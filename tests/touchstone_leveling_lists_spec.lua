@@ -111,6 +111,36 @@ for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
   check(V.WEIGHTS.WARRIOR[key].leveling and V.WEIGHTS.WARRIOR[key].leveling.url == V.WEIGHTS.WARRIOR.prot.leveling.url,
     "WARRIOR." .. key .. " shares the one Protection leveling list")
 end
+-- Review on d670f2f: Icy Veins defines Protection Paladin's "Block" as the
+-- chance to block, so it is Block Chance only; Protection Warrior's page names
+-- both, so it keeps the tie.
+for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
+  local lv = V.WEIGHTS.PALADIN[key] and V.WEIGHTS.PALADIN[key].leveling
+  local blockTier
+  for _, t in ipairs(lv and lv.tiers or {}) do
+    if t.name:find("Block", 1, true) then blockTier = t end
+  end
+  check(blockTier and blockTier.name == "Block Chance" and #blockTier.stats == 1 and blockTier.stats[1] == "BlockChance",
+    "PALADIN." .. key .. " leveling Block is Block Chance only")
+end
+do
+  local wt = V.WEIGHTS.WARRIOR.prot.leveling.tiers
+  local last = wt[#wt].stats
+  local hasValue, hasChance = false, false
+  for _, w in ipairs(last) do
+    if w == "Block" then hasValue = true end
+    if w == "BlockChance" then hasChance = true end
+  end
+  check(hasValue and hasChance, "WARRIOR.prot leveling keeps Block Value and Block Chance tied")
+end
+-- Review on d670f2f: the live Restoration Shaman page lists 7 items.
+do
+  local rs = V.WEIGHTS.SHAMAN.resto or V.WEIGHTS.SHAMAN.restoration
+  local rsNames = {}
+  for _, t in ipairs(rs and rs.tiers or {}) do rsNames[#rsNames + 1] = t.name end
+  check(table.concat(rsNames, ",") == "Healing Power,Crit,Haste,Intellect,Spirit,MP5,Spell Damage",
+    "the Restoration Shaman endgame list is the page's 7 items (got " .. table.concat(rsNames, ",") .. ")")
+end
 local lock = V.WEIGHTS.WARLOCK.affliction.leveling
 local lockNames = {}
 for _, t in ipairs(lock.tiers) do lockNames[#lockNames + 1] = t.name end

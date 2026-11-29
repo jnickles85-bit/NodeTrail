@@ -9,11 +9,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 ## [Unreleased]
 
 ### Changed
-- **Fresh stat priorities from Wowhead** (checked Nov 29). Fourteen lists changed since Nov 11.
+- **Fresh stat priorities from Wowhead** (checked Nov 29). Thirteen lists changed since Nov 11.
   The big one is Retribution: Wowhead rewrote it, so Hit, Expertise, Crit and Haste now come
   first and Strength sits in the middle. Hunters drop to an 8% hit cap and add Haste, Protection
-  Warriors pick up Block Value, Enhancement and Elemental Shamans get reordered lists, and
-  Restoration Shaman now shows the full list. The rest are small renames or new page dates.
+  Warriors pick up Block Value, Feral Bear (Offensive) puts Crit above Haste, and Enhancement and
+  Elemental Shamans get reordered lists. The rest are small renames or new page dates.
 - **Leveling has its own lists now.** When Context is set to Leveling and you're under 60,
   Touchstone uses the leveling stat priority for your spec from Icy Veins (Mobalytics for
   Warlocks). Dungeon, Raid and level 60 still use the Wowhead lists. Feral Bear has no leveling
