@@ -479,26 +479,38 @@ do
       check(cv ~= "UPGRADE", tag .. ": a Crit loss beside the Agility loss is judged as usual (got " .. tostring(cv) .. ")")
     end
   end
-  -- Arms Leveling ranks Agility/Crit above Strength/Attack Power. Mightie's
-  -- rule overrides that list on purpose: amounts do not matter.
+  -- Arms Leveling now ranks Strength/Attack Power above Agility/Crit (the Icy
+  -- Veins page's numbered sections are not a ranking; see the list's order
+  -- note), so the list and Mightie's rule agree. Amounts do not matter.
   local AL = spec("WARRIOR", "arms", "leveling")
   AL.level = 30
   local pAL = V.profileFor(AL)
+  check(pAL.tiers[3].stats[1] == "Strength" and pAL.tiers[4].stats[1] == "Agility",
+    "Arms Leveling: Strength & Attack Power sit above Agility & Crit")
   local l1 = V.orderVerdict({ Strength = 1 }, { Agility = 20 }, AL, nil, pAL)
   check(l1 == "UPGRADE", "Arms Leveling: +1 Strength vs -20 Agility is an Upgrade (got " .. tostring(l1) .. ")")
   local l2 = V.orderVerdict({ Agility = 20 }, { Strength = 1 }, AL, nil, pAL)
   check(l2 == "NOT_UPGRADE", "Arms Leveling: +20 Agility vs -1 Strength is a Downgrade (got " .. tostring(l2) .. ")")
-  -- The Agility gain is set aside, so the #69 small-loss relief no longer
-  -- covers the Strength loss: +1 Expertise +4 Agility vs +5 Strength.
+  -- +1 Expertise +4 Agility vs +5 Strength: Strength is no longer on the
+  -- bottom tier, so the #69 small-loss relief does not cover its loss, with or
+  -- without the rule (the rule also sets the Agility gain aside).
   local l3, l3r = V.orderVerdict({ Expertise = 1, Agility = 4 }, { Strength = 5 }, AL, nil, pAL)
   check(l3 == "TRADE_OFF" and type(l3r) == "string" and l3r:find("small loss", 1, true) == nil,
     "Arms Leveling: +1 Expertise +4 Agility vs +5 Strength is a Trade-off, not a forgiven loss (got "
       .. tostring(l3) .. ": " .. tostring(l3r) .. ")")
+  -- With the rule off, the list alone: +10 Strength (weight 2) vs -20
+  -- Agility (weight 1) is 20 vs 20, a Trade-off, and +1 Strength vs -20
+  -- Agility is the lopsided Downgrade. The rule makes both Upgrades.
   local savedDom = V.STAT_DOMINANCE
   V.STAT_DOMINANCE = {}
-  local l1off = V.orderVerdict({ Strength = 1 }, { Agility = 20 }, AL, nil, pAL)
+  local o10 = V.orderVerdict({ Strength = 10 }, { Agility = 20 }, AL, nil, pAL)
+  local o1, o1r = V.orderVerdict({ Strength = 1 }, { Agility = 20 }, AL, nil, pAL)
+  local o3 = V.orderVerdict({ Expertise = 1, Agility = 4 }, { Strength = 5 }, AL, nil, pAL)
   V.STAT_DOMINANCE = savedDom
-  check(l1off == "NOT_UPGRADE", "without the rule the Arms Leveling list alone reads Downgrade (got " .. tostring(l1off) .. ")")
+  check(o10 == "TRADE_OFF", "rule off, Arms Leveling: +10 Strength vs -20 Agility is a Trade-off (got " .. tostring(o10) .. ")")
+  check(o1 == "NOT_UPGRADE" and type(o1r) == "string" and o1r:find("loses much more", 1, true),
+    "rule off, Arms Leveling: +1 Strength vs -20 Agility is the lopsided Downgrade (got " .. tostring(o1) .. ")")
+  check(o3 == "TRADE_OFF", "rule off, Arms Leveling: +1 Expertise +4 Agility vs +5 Strength is a Trade-off (got " .. tostring(o3) .. ")")
   -- Other specs are not touched.
   for _, row in ipairs({ { "WARRIOR", "prot" }, { "PALADIN", "ret" }, { "SHAMAN", "enhancement" }, { "DRUID", "feral_cat" } }) do
     check(V.dominanceFor(spec(row[1], row[2], "dungeon")) == nil, row[1] .. " " .. row[2] .. ": no dominance")

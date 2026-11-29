@@ -740,6 +740,9 @@ def emit_leveling(display: str, rec: dict, class_name: str, profile_kind: str) -
     lines.append(f"\t\t\t\turl = {lua_str(rec['url'])},")
     lines.append(f"\t\t\t\tupdated = {lua_str(rec.get('updated') or '')},")
     lines.append(f"\t\t\t\tfetched = {lua_str(rec.get('fetched') or '')},")
+    if rec.get("orderNote"):
+        # A list whose order departs from the page's numbering says why.
+        lines.append(f"\t\t\t\t-- order note: {rec['orderNote']}")
     lines.append("\t\t\t\ttiers = {")
     for raw in tiers_raw:
         t = build_tier(raw, "", {}, class_name, profile_kind)
