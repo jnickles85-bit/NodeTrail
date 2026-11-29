@@ -6610,6 +6610,14 @@ Verdict.LOPSIDED_POINT_WORDS = {
 -- compare Agility as usual. Keyed by class and spec key, so it covers every
 -- list the spec uses (Leveling, Dungeon, Raid). Only Arms and Fury Warriors,
 -- as Mightie said; other specs need his word first.
+-- Mightie's rule, in his words (Nov 29 2:14 PM): "For a dps warrior gaining
+-- 10 str and losing agility is always an upgrade". As built and kept on
+-- purpose: amounts do not matter (+1 Strength for -50 Agility is an Upgrade),
+-- it applies on Arms and Fury Leveling too, where the Arms Leveling list ranks
+-- Agility/Crit above Strength (this rule overrides that list), and since the
+-- Agility difference is set aside, an Agility gain cannot help forgive a
+-- Strength loss (#69). A worse armor material does not soften the resulting
+-- Upgrade (#71). Mightie, 2:27 PM: Warriors only; no reason text for it.
 Verdict.STAT_DOMINANCE = {
 	WARRIOR = {
 		arms = { Strength = { "Agility" } },

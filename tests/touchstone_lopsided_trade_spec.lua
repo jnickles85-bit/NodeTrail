@@ -169,6 +169,19 @@ do
   local okNo = V.spellPowerHealsFor(nonHealer) == false
   V.profileFor = savedPF
   check(okNo, "spellPowerHealsFor is false for a list ranking both, outside a healing evaluation")
+  -- The true cases: a list ranking Healing only, and a healing evaluation.
+  -- A Resto spec with no healer role recorded: only the list makes it true.
+  local restoEnd = spec("DRUID", "resto", "dungeon", { recordedRole = "melee" })
+  restoEnd.level = 60
+  check(V.healingContext(restoEnd) == false and V.spellPowerHealsFor(restoEnd) == true,
+    "spellPowerHealsFor is true on Resto's Healing-only list, outside a healing evaluation")
+  local savedHC = V.healingContext
+  V.profileFor = function() return BOTH end
+  V.healingContext = function() return true end
+  local okYes = V.spellPowerHealsFor(nonHealer) == true
+  V.healingContext = savedHC
+  V.profileFor = savedPF
+  check(okYes, "spellPowerHealsFor is true in a healing evaluation even on a list ranking both")
   local bv, _, bd = V.orderVerdict({ SpellPower = 4 }, { Healing = 4 }, nil, nil, BOTH)
   -- Folded, +4 Spell Power vs -4 Healing would cancel to no change; kept
   -- apart, it is a Trade-off decided by Spell Power.
@@ -466,6 +479,26 @@ do
       check(cv ~= "UPGRADE", tag .. ": a Crit loss beside the Agility loss is judged as usual (got " .. tostring(cv) .. ")")
     end
   end
+  -- Arms Leveling ranks Agility/Crit above Strength/Attack Power. Mightie's
+  -- rule overrides that list on purpose: amounts do not matter.
+  local AL = spec("WARRIOR", "arms", "leveling")
+  AL.level = 30
+  local pAL = V.profileFor(AL)
+  local l1 = V.orderVerdict({ Strength = 1 }, { Agility = 20 }, AL, nil, pAL)
+  check(l1 == "UPGRADE", "Arms Leveling: +1 Strength vs -20 Agility is an Upgrade (got " .. tostring(l1) .. ")")
+  local l2 = V.orderVerdict({ Agility = 20 }, { Strength = 1 }, AL, nil, pAL)
+  check(l2 == "NOT_UPGRADE", "Arms Leveling: +20 Agility vs -1 Strength is a Downgrade (got " .. tostring(l2) .. ")")
+  -- The Agility gain is set aside, so the #69 small-loss relief no longer
+  -- covers the Strength loss: +1 Expertise +4 Agility vs +5 Strength.
+  local l3, l3r = V.orderVerdict({ Expertise = 1, Agility = 4 }, { Strength = 5 }, AL, nil, pAL)
+  check(l3 == "TRADE_OFF" and type(l3r) == "string" and l3r:find("small loss", 1, true) == nil,
+    "Arms Leveling: +1 Expertise +4 Agility vs +5 Strength is a Trade-off, not a forgiven loss (got "
+      .. tostring(l3) .. ": " .. tostring(l3r) .. ")")
+  local savedDom = V.STAT_DOMINANCE
+  V.STAT_DOMINANCE = {}
+  local l1off = V.orderVerdict({ Strength = 1 }, { Agility = 20 }, AL, nil, pAL)
+  V.STAT_DOMINANCE = savedDom
+  check(l1off == "NOT_UPGRADE", "without the rule the Arms Leveling list alone reads Downgrade (got " .. tostring(l1off) .. ")")
   -- Other specs are not touched.
   for _, row in ipairs({ { "WARRIOR", "prot" }, { "PALADIN", "ret" }, { "SHAMAN", "enhancement" }, { "DRUID", "feral_cat" } }) do
     check(V.dominanceFor(spec(row[1], row[2], "dungeon")) == nil, row[1] .. " " .. row[2] .. ": no dominance")
@@ -480,6 +513,11 @@ do
   local av = V.evaluate({ canUse = true, line = { "C", "Chest Plate", "400 Armor", "+10 Strength" } },
     { line = { "W", "Chest Plate", "400 Armor", "+20 Agility" } }, ARMS)
   check(av == "UPGRADE", "Arms armor: +10 Strength vs -20 Agility is an Upgrade (got " .. tostring(av) .. ")")
+  -- Worse material does not soften an Upgrade (#71), so mail +1 Strength
+  -- against plate +20 Agility reads Upgrade for a plate-wearing Arms.
+  local mv = V.evaluate({ canUse = true, line = { "C", "Chest Mail", "300 Armor", "+1 Strength" } },
+    { line = { "W", "Chest Plate", "500 Armor", "+20 Agility" } }, ARMS)
+  check(mv == "UPGRADE", "Arms: mail +1 Strength vs plate +20 Agility is an Upgrade (got " .. tostring(mv) .. ")")
   local wv = V.compareWeapon({ "C", "Two-Hand  Sword", "22 - 34 Damage  Speed 3.10", "(9.0 damage per second)", "+10 Strength" },
     { "W", "Two-Hand  Sword", "22 - 34 Damage  Speed 3.10", "(9.0 damage per second)", "+20 Agility" }, true, ARMS, true)
   check(wv == "UPGRADE", "Arms weapon: +10 Strength vs -20 Agility is an Upgrade (got " .. tostring(wv) .. ")")
