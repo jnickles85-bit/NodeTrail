@@ -101,12 +101,14 @@ local v, r, d = V.orderVerdict({ Intellect = 2, Spirit = 2 }, { Intellect = 6, A
 check(v == "NOT_UPGRADE", "Resto: +2 Spirit vs -4 Intellect is a Downgrade (got " .. tostring(v) .. ")")
 check(r == "decided by Intellect [Restoration (talents)] — loses much more than it gains (+Spirit vs −Intellect)",
   "Resto: the reason names the biggest loss and both sides (got " .. tostring(r) .. ")")
-check(type(d) == "table" and type(d.lopsided) == "table" and d.lopsided.gained == 2 and d.lopsided.lost == 4,
-  "the detail carries the points")
+-- Tier-weighted (7 tiers): Spirit tier 4 (4/7), Intellect tier 5 (3/7).
+check(type(d) == "table" and type(d.lopsided) == "table"
+    and math.abs(d.lopsided.gained - 8 / 7) < 1e-9 and math.abs(d.lopsided.lost - 12 / 7) < 1e-9,
+  "the detail carries the tier-weighted points (8/7 vs 12/7)")
 v = V.orderVerdict({ Spirit = 3 }, { Intellect = 1 }, RESTO_END, nil, pEnd)
 check(v == "TRADE_OFF", "Resto: +3 Spirit vs -1 Intellect stays a Trade-off (got " .. tostring(v) .. ")")
 v = V.orderVerdict({ Spirit = 2 }, { Intellect = 3 }, RESTO_END, nil, pEnd)
-check(v == "TRADE_OFF", "Resto: +2 Spirit vs -3 Intellect (under twice) stays a Trade-off (got " .. tostring(v) .. ")")
+check(v == "TRADE_OFF", "Resto: +2 Spirit vs -3 Intellect (under 1.5x) stays a Trade-off (got " .. tostring(v) .. ")")
 
 -- ---- 4. The rule under a caster, a melee and a tank -------------------------
 local CASES = {
@@ -206,8 +208,10 @@ check(v == "TRADE_OFF" and type(r) == "string" and r:find("loses much more", 1, 
 v, r, d = V.orderVerdict({ SpellPower = 2 }, { Intellect = 5, Spirit = 3 }, FROST, nil, pFrost)
 check(v == "NOT_UPGRADE" and type(r) == "string" and r:find("loses much more than it gains", 1, true),
   "Frost: +2 Spell Power vs -5 Intellect -3 Spirit is a lopsided Downgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
-check(type(d) == "table" and type(d.lopsided) == "table" and d.lopsided.gained == 2 and d.lopsided.lost == 8,
-  "Frost: 2 points gained, 8 lost")
+-- Frost Dungeon, 6 tiers: Spell Power tier 3 (4/6), Intellect 4 (3/6), Spirit 5 (2/6).
+check(type(d) == "table" and type(d.lopsided) == "table"
+    and math.abs(d.lopsided.gained - 8 / 6) < 1e-9 and math.abs(d.lopsided.lost - 21 / 6) < 1e-9,
+  "Frost: 8/6 gained, 21/6 lost")
 v = V.orderVerdict({ SpellPower = 3 }, { Intellect = 5 }, FROST, nil, pFrost)
 check(v == "TRADE_OFF", "Frost: +3 Spell Power vs -5 Intellect stays a Trade-off (got " .. tostring(v) .. ")")
 
@@ -251,6 +255,98 @@ do
   check(tiersSeen.Spirit == 4 and tiersSeen.Intellect == 5,
     "Verdict.lopsidedPoints gets each word's tier (got Spirit " .. tostring(tiersSeen.Spirit)
       .. ", Intellect " .. tostring(tiersSeen.Intellect) .. ")")
+end
+
+-- ---- 13. Tier weight (Mightie, Nov 29 1:39 PM) ------------------------------
+-- "I think the damage gain would outweigh the life loss for a dps class".
+do
+  local function ov(class, key, c, e)
+    local s = spec(class, key, "dungeon")
+    s.level = 60
+    return V.orderVerdict(c, e, s, nil, V.profileFor(s))
+  end
+  local fv, fr = ov("MAGE", "frost", { SpellPower = 10 }, { Stamina = 20 })
+  check(fv == "TRADE_OFF", "Frost: +10 Spell Power vs -20 Stamina is a Trade-off, not lopsided (got "
+    .. tostring(fv) .. ": " .. tostring(fr) .. ")")
+  local pv, pr = ov("WARRIOR", "prot", { Stamina = 10 }, { Strength = 20 })
+  check(pv == "TRADE_OFF", "Prot Warrior: +10 Stamina (tier 2) vs -20 Strength (tier 9) is a Trade-off (got "
+    .. tostring(pv) .. ": " .. tostring(pr) .. ")")
+  local av, ar = ov("WARRIOR", "arms", { Strength = 10 }, { Agility = 20 })
+  check(av == "NOT_UPGRADE" and type(ar) == "string" and ar:find("loses much more", 1, true),
+    "Arms: +10 Strength vs -20 Agility (the next tier down) is still lopsided (got "
+      .. tostring(av) .. ": " .. tostring(ar) .. ")")
+  check(V.lopsidedTierWeight(1, pEnd) == 1 and math.abs(V.lopsidedTierWeight(7, pEnd) - 1 / 7) < 1e-9
+    and V.lopsidedTierWeight(nil, pEnd) == 1, "the weight runs from 1 at the top to 1/N at the bottom")
+  local savedT = V.LOPSIDED_TIER_WEIGHT
+  V.LOPSIDED_TIER_WEIGHT = false
+  local fv2 = ov("MAGE", "frost", { SpellPower = 10 }, { Stamina = 20 })
+  V.LOPSIDED_TIER_WEIGHT = savedT
+  check(fv2 == "NOT_UPGRADE", "with the weight off, Frost +10 SP vs -20 Sta is the flat-points Downgrade")
+end
+
+-- ---- 14. The 1.5x boundary --------------------------------------------------
+-- Two tiers: the top counts 1, the bottom 1/2. +2 Stamina = 2 points.
+do
+  local TWO_T = { name = "Boundary", kind = "order", tiers = {
+    { name = "Stamina", stats = { "Stamina" } },
+    { name = "Strength", stats = { "Strength" } },
+  } }
+  check(V.LOPSIDED_LOSS_RATIO == 1.5, "the ratio is 1.5")
+  local bv = V.orderVerdict({ Stamina = 2 }, { Strength = 6 }, nil, nil, TWO_T)
+  check(bv == "NOT_UPGRADE", "exactly 1.5x (3 lost vs 2 gained) is a Downgrade (got " .. tostring(bv) .. ")")
+  local uv = V.orderVerdict({ Stamina = 2 }, { Strength = 5 }, nil, nil, TWO_T)
+  check(uv == "TRADE_OFF", "just under (2.5 lost vs 2 gained) stays a Trade-off (got " .. tostring(uv) .. ")")
+end
+
+-- ---- 15. Weapons use the rule ------------------------------------------------
+local W_SPI = { "Club", "Two-Hand  Mace", "22 - 34 Damage  Speed 3.10", "(9.0 damage per second)", "+2 Spirit" }
+local W_INT = { "Staff", "Two-Hand  Mace", "22 - 34 Damage  Speed 3.10", "(9.0 damage per second)", "+4 Intellect" }
+local RESTO60 = spec("DRUID", "resto", "dungeon", RESTO_EXTRA)
+RESTO60.level = 60
+do
+  local wv, wr = V.compareWeapon(W_SPI, W_INT, true, RESTO60, true)
+  check(V.LOPSIDED_WEAPONS == true and wv == "NOT_UPGRADE" and type(wr) == "string"
+      and wr:find("loses much more than it gains", 1, true),
+    "a weapon giving 4 Intellect for 2 Spirit is a lopsided Downgrade (got " .. tostring(wv) .. ": " .. tostring(wr) .. ")")
+end
+
+-- ---- 16. Healer math wins ----------------------------------------------------
+-- Where the healer model is asked and answers, its answer stands; the lopsided
+-- Downgrade stands only where the model is not asked or declines.
+do
+  local HOLY = spec("PRIEST", "holy", "dungeon", { role = "spell", clientRole = "HEALER",
+    talentTree = "Holy", profileSource = "talents" })
+  HOLY.level = 60
+  local C = { canUse = true, line = { "C", "Chest Cloth", "40 Armor", "+3 Intellect" } }
+  local W = { line = { "W", "Chest Cloth", "40 Armor", "+8 Spirit" } }
+  local nv, nr = V.evaluate(C, W, HOLY, nil, nil, nil)
+  check(nv == "NOT_UPGRADE" and type(nr) == "string" and nr:find("loses much more", 1, true),
+    "Holy, no totals: +3 Intellect vs -8 Spirit is the lopsided Downgrade (got " .. tostring(nv) .. ": " .. tostring(nr) .. ")")
+  local hv, hr, hd = V.evaluate(C, W, HOLY, nil, nil, CASTER_TOTALS)
+  check(hv == "UPGRADE" and type(hr) == "string" and hr:find("healing: an upgrade", 1, true)
+      and type(hd) == "table" and type(hd.arbitration) == "table",
+    "Holy, with totals: the healer model's Upgrade wins (got " .. tostring(hv) .. ": " .. tostring(hr) .. ")")
+  -- Weapon seam: the model answers the deferred Trade-off.
+  local wv, wr, wd = V.compareWeapon(W_SPI, W_INT, true, RESTO60, true, nil, nil, CASTER_TOTALS)
+  check(type(wr) == "string" and wr:find("healing:", 1, true) and wr:find("loses much more", 1, true) == nil
+      and type(wd) == "table" and type(wd.arbitration) == "table",
+    "Resto weapon, with totals: the healer model answers (got " .. tostring(wv) .. ": " .. tostring(wr) .. ")")
+  -- Model off: nobody answers, so the Downgrade stands on both paths.
+  local A = _G.Arbitration
+  local savedOn = A.ENABLED
+  A.ENABLED = false
+  local ov1 = V.evaluate(C, W, HOLY, nil, nil, CASTER_TOTALS)
+  local ov2, or2 = V.compareWeapon(W_SPI, W_INT, true, RESTO60, true, nil, nil, CASTER_TOTALS)
+  A.ENABLED = savedOn
+  check(ov1 == "NOT_UPGRADE", "Holy armor, model off: the lopsided Downgrade stands (got " .. tostring(ov1) .. ")")
+  check(ov2 == "NOT_UPGRADE" and type(or2) == "string" and or2:find("loses much more", 1, true),
+    "Resto weapon, model off: the lopsided Downgrade stands (got " .. tostring(ov2) .. ": " .. tostring(or2) .. ")")
+  -- The switch puts the rule back in front of the model.
+  local savedH = V.LOPSIDED_HEALER_MATH_WINS
+  V.LOPSIDED_HEALER_MATH_WINS = false
+  local sv = V.evaluate(C, W, HOLY, nil, nil, CASTER_TOTALS)
+  V.LOPSIDED_HEALER_MATH_WINS = savedH
+  check(sv == "NOT_UPGRADE", "with LOPSIDED_HEALER_MATH_WINS off the Downgrade beats the model (got " .. tostring(sv) .. ")")
 end
 
 if failed > 0 then

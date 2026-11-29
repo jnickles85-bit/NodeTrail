@@ -6469,8 +6469,9 @@ end
 -- minor-loss rule's Verdict.minorLossPoints), the answer is Downgrade instead
 -- of Trade-off, for every profile, and for weapons while
 -- Verdict.LOPSIDED_WEAPONS is true.
--- +2 Spirit against -4 Intellect is 4 vs 2: a Downgrade. +3 Spirit against -1
--- Intellect stays a Trade-off. It runs after the minor-loss and enchant-only
+-- On Resto's 7-tier Dungeon list, +2 Spirit (tier 4, 4/7 each) against -4
+-- Intellect (tier 5, 3/7 each) is 12/7 lost vs 8/7 gained, exactly 1.5x: a
+-- Downgrade. +2 Spirit against -3 Intellect (1.125x) stays a Trade-off. It runs after the minor-loss and enchant-only
 -- reliefs, so a loss they forgive is never counted here.
 --
 -- Only stats whose points sit on one scale are counted: the primaries and the
@@ -6483,17 +6484,53 @@ end
 -- The knobs pending Mightie's policy answers, each in one place:
 --   Verdict.LOPSIDED_LOSS_RATIO   the ratio (2).
 --   Verdict.LOPSIDED_WEAPONS      whether strict (weapon) comparisons use it.
---   Verdict.lopsidedPoints        how one word's points are scored; it gets the
---                                 tier index and the profile, so a tier weight
---                                 can be added there without touching the walk.
---   Ordering: the rule runs in Verdict.orderVerdict only, after the #69 reliefs
---   and before the Trade-off return, so any later layer (the healer model on a
---   Trade-off) never sees a pair it turned into a Downgrade. Moving it after
---   the healer model means moving that one block (lopsidedVerdict below).
-Verdict.LOPSIDED_LOSS_RATIO = 2
+--   Verdict.lopsidedPoints        how one word's points are scored: parser
+--                                 points times Verdict.lopsidedTierWeight (by
+--                                 tier position; LOPSIDED_TIER_WEIGHT switches
+--                                 it off).
+--   Verdict.LOPSIDED_HEALER_MATH_WINS
+--                                 ordering against the healer model. The rule
+--                                 runs in Verdict.orderVerdict (after the #69
+--                                 reliefs, before the Trade-off return) and
+--                                 carries the Trade-off it replaced on its
+--                                 detail. While this is true, the two healer
+--                                 seams (armor and weapon) still ask the model
+--                                 about that Trade-off, and a model answer
+--                                 wins; the Downgrade stands only where the
+--                                 model is not asked or declines
+--                                 (Verdict.lopsidedDeferred is the one test).
+--
+-- Mightie, Nov 29 1:38 PM: 1.5x; weapons too; "Healer math wins". 1:39 PM:
+-- lower-ranked stats count for less (the tier weight below).
+Verdict.LOPSIDED_LOSS_RATIO = 1.5
 Verdict.LOPSIDED_WEAPONS = true
-function Verdict.lopsidedPoints(word, units, tierIdx, profile) -- luacheck: ignore 212
-	return Verdict.minorLossPoints(word, units)
+Verdict.LOPSIDED_HEALER_MATH_WINS = true
+
+-- The Trade-off a lopsided Downgrade replaced, as (v, r, d), when the healer
+-- model should still be asked about it; nil otherwise.
+function Verdict.lopsidedDeferred(v, d)
+	if Verdict.LOPSIDED_HEALER_MATH_WINS ~= true then return nil end
+	if v ~= "NOT_UPGRADE" or type(d) ~= "table" or type(d.lopsided) ~= "table" then return nil end
+	local t = d.lopsidedTradeOff
+	if type(t) ~= "table" or t[1] ~= TRADE_OFF then return nil end
+	return t[1], t[2], t[3]
+end
+-- TIER WEIGHT (Mightie, Nov 29 1:39 PM: "I think the damage gain would
+-- outweigh the life loss for a dps class"). A stat's points count by where it
+-- sits on the list: the top tier counts in full, and each tier down counts one
+-- step less, down to 1/N on the last of N tiers. Weight = (N - tier + 1) / N.
+-- So on Frost's 6-tier Dungeon list, +10 Spell Power (tier 3, 4/6) against
+-- -20 Stamina (tier 6, 1/6) is 6.7 gained vs 3.3 lost: a Trade-off.
+Verdict.LOPSIDED_TIER_WEIGHT = true
+function Verdict.lopsidedTierWeight(tierIdx, profile)
+	if Verdict.LOPSIDED_TIER_WEIGHT ~= true then return 1 end
+	local n = (type(profile) == "table" and type(profile.tiers) == "table") and #profile.tiers or 0
+	local t = tonumber(tierIdx)
+	if n < 1 or t == nil or t < 1 or t > n then return 1 end
+	return (n - t + 1) / n
+end
+function Verdict.lopsidedPoints(word, units, tierIdx, profile)
+	return Verdict.minorLossPoints(word, units) * Verdict.lopsidedTierWeight(tierIdx, profile)
 end
 Verdict.LOPSIDED_POINT_WORDS = {
 	Strength = true, Agility = true, Stamina = true, Intellect = true, Spirit = true,
@@ -6891,8 +6928,23 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 		end
 	end
 
+	-- First differing tier is a gain (or an intra-tier conflict) and a
+	-- ranked loss exists, or mixed Expertise units could not be compared.
+	local function tradeOffAnswer()
+		local extra
+		if #gains > 0 and #losses > 0 then
+			extra = Verdict.tradeOffText(gains, losses)
+		else
+			extra = unitConflictExtra or "those stats conflict"
+		end
+		return finish(TRADE_OFF,
+			Verdict.orderReason(profile, "trade-off", firstLabel, src, extra),
+			firstLabel, "trade-off", extra)
+	end
+
 	-- The lopsided-trade rule (see Verdict.LOPSIDED_LOSS_RATIO). This block is
-	-- its one ordering point (lopsidedVerdict).
+	-- its one place in the walk; Verdict.lopsidedDeferred orders it against
+	-- the healer model.
 	local ratio = tonumber(Verdict.LOPSIDED_LOSS_RATIO)
 	local pointWords = type(Verdict.LOPSIDED_POINT_WORDS) == "table" and Verdict.LOPSIDED_POINT_WORDS or {}
 	local gainsComparable = #gains > 0
@@ -6923,22 +6975,14 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 			if type(d) == "table" then
 				d.lopsided = { gained = up, lost = down }
 				d.lopsidedNote = note
+				local tv, tr, td = tradeOffAnswer()
+				d.lopsidedTradeOff = { tv, tr, td }
 			end
 			return v, r, d
 		end
 	end
 
-	-- First differing tier is a gain (or an intra-tier conflict) and a
-	-- ranked loss exists, or mixed Expertise units could not be compared.
-	local extra
-	if #gains > 0 and #losses > 0 then
-		extra = Verdict.tradeOffText(gains, losses)
-	else
-		extra = unitConflictExtra or "those stats conflict"
-	end
-	return finish(TRADE_OFF,
-		Verdict.orderReason(profile, "trade-off", firstLabel, src, extra),
-		firstLabel, "trade-off", extra)
+	return tradeOffAnswer()
 end
 
 function Verdict.weightedTotal(candStats, eqStats, profile)
@@ -7951,11 +7995,16 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	-- `allow` runs on the model's answer for the same reason it runs above: the
 	-- lower-material rule outranks both answers, and a pair it softened was
 	-- already answered before `weightedVerdict` returned a TRADE_OFF here.
-	if v == TRADE_OFF and type(totals) == "table" and Verdict.healerModelFor(spec_) then
+	-- (fk/healer-spellpower-fold) "Healer math wins": a lopsided Downgrade
+	-- still sends its Trade-off to the model, and only a model answer
+	-- replaces it (Verdict.lopsidedDeferred).
+	local lopV, lopR, lopD = Verdict.lopsidedDeferred(v, d)
+	if (v == TRADE_OFF or lopV ~= nil) and type(totals) == "table" and Verdict.healerModelFor(spec_) then
 		local Arb = rawget(_G, "Arbitration")
 		if type(Arb) == "table" and Arb.ENABLED == true then
 			local av, aReason, aDetail = Verdict.arbitrate(candStats, eqStats, spec_, totals)
 			if av ~= nil then
+				if lopV ~= nil then d = lopD end
 				local fv, fr = allow(av, aReason)
 				-- The model's table RIDES the row's detail, never in place of it:
 				-- the weighted total and the profile name are this path's own
@@ -7982,6 +8031,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 				d.arbitration = aDetail
 				return v, r, d
 			end
+			local _ = lopR
 		end
 	end
 	if v ~= nil then return v, r, d end
@@ -10018,6 +10068,17 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			if wornNumbers.speed then tierEq.WeaponSpeed = wornNumbers.speed end
 		end
 		local tv, tr, td = Verdict.orderVerdict(tierCand, tierEq, spec, nil, orderProfile, true)
+		-- (fk/healer-spellpower-fold) "Healer math wins": a lopsided Downgrade
+		-- goes through the seam as the Trade-off it replaced; if the model does
+		-- not answer, the Downgrade is put back below (Verdict.lopsidedDeferred).
+		local lopV, lopR, lopD
+		if type(totals) == "table" then
+			local dv, dr, dd = Verdict.lopsidedDeferred(tv, td)
+			if dv ~= nil then
+				lopV, lopR, lopD = tv, tr, td
+				tv, tr, td = dv, dr, dd
+			end
+		end
 		-- THE HEALER WEAPON SEAM (see Verdict.healingContext). The armour rule:
 		-- the strict layer has answered, and ONLY its Trade-off bucket goes to
 		-- the model, only with totals, only while the flag is on, and only in a
@@ -10074,6 +10135,13 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 					tr = tostring(tr or "") .. ". " .. Verdict.HEALER_ROLE_HINT
 				end
 			end
+		end
+		if lopV ~= nil then
+			-- Not answered by the model: the lopsided Downgrade stands.
+			if type(td) == "table" and td.arbitration ~= nil and type(lopD) == "table" then
+				lopD.arbitration = td.arbitration
+			end
+			tv, tr, td = lopV, lopR, lopD
 		end
 		local av, ar = answer(tv, tr)
 		return av, ar, td

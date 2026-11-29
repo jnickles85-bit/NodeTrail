@@ -231,8 +231,11 @@ check(vg == "NOT_UPGRADE", "the gloves pair is a lopsided Downgrade, got " .. to
 check(type(rg) == "string" and rg:find("decided by Agility", 1, true)
     and rg:find("loses much more than it gains (+Strength vs −Agility)", 1, true),
   "Dagmire vs Fang names both sides (got " .. tostring(rg) .. ")")
-check(type(wg) == "table" and type(wg.lopsided) == "table" and wg.lopsided.gained == 1 and wg.lopsided.lost == 4,
-  "the gloves detail carries the points (1 gained, 4 lost)")
+-- Tier-weighted points (Verdict.lopsidedTierWeight, 13 tiers): Strength is
+-- tier 7 (7/13), Agility tier 9 (5/13), so 7/13 gained vs 20/13 lost.
+check(type(wg) == "table" and type(wg.lopsided) == "table"
+    and math.abs(wg.lopsided.gained - 7 / 13) < 1e-9 and math.abs(wg.lopsided.lost - 20 / 13) < 1e-9,
+  "the gloves detail carries the tier-weighted points (7/13 gained, 20/13 lost)")
 local candStats = V.statTable(DAG_LINES, "candidate")
 local wornStats = V.statTable(FANG_LINES, "worn")
 check(type(candStats) == "table" and candStats.Agility == 2 and candStats.Strength == 5,

@@ -21,13 +21,16 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ### Fixed
 - **Giving up a lot for a little now reads Downgrade, for every role.** If the top stat that
-  changes is a gain, but the item loses at least twice as many stat points as it gains (counting
-  the main stats and spell power), it's a Downgrade instead of a Trade-off. Spiked Club of the Owl
-  against Staff of Orgrimmar (+2 Spirit for -4 Intellect and the staff's +18 spell power) is now a
-  Downgrade. So is +1 Spirit for -20 Stamina, which 0.3.15-beta's notes called "still a
-  Trade-off"; that line no longer holds. Hit, Crit, Haste, Expertise, Defense, MP5, weapon DPS,
-  weapon skill, Attack Power and Armor aren't counted. If the item gains any of those, the rule
-  stays off and it reads Trade-off as before.
+  changes is a gain, but the item loses at least 1.5 times as many stat points as it gains, it's a
+  Downgrade instead of a Trade-off. Points count the main stats and spell power, and a stat counts
+  for less the lower it sits on your list: the top stat counts in full and the last of N counts
+  1/N. So a caster's +10 spell power against -20 Stamina stays a Trade-off, while +2 Spirit for
+  -4 Intellect on Restoration is a Downgrade. Spiked Club of the Owl against Staff of Orgrimmar
+  reads Downgrade for every spec. So does +1 Spirit for -20 Stamina, which 0.3.15-beta's notes
+  called "still a Trade-off"; that line no longer holds. Weapons use the rule too. For healers,
+  the healer model goes first: when it can judge the pair, its answer stands. Hit, Crit, Haste,
+  Expertise, Defense, MP5, weapon DPS, weapon skill, Attack Power and Armor aren't counted. If
+  the item gains any of those, the rule stays off and it reads Trade-off as before.
 - **Spell power counts for healers.** "Increases damage and healing done" now counts as Healing
   Power on healer lists that only name Healing Power, and healer weapon comparisons that move it
   are judged instead of skipped. Casters, melee and tanks are unchanged: their spell power is
