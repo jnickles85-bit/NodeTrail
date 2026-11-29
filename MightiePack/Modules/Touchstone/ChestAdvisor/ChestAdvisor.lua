@@ -1255,7 +1255,11 @@ end
 
 function ChestAdvisor.setGearFor(key)
 	if key == nil or key == "auto" then
-		if type(ChestAdvisorDB) == "table" then ChestAdvisorDB.gearFor = nil end
+		-- (fk/gearfor-auto-label) Auto is stored as the word "auto", never nil:
+		-- the saved key is kept (SavedVariables are add-only). gearForKey()
+		-- already reads "auto" as Auto.
+		if type(ChestAdvisorDB) ~= "table" then ChestAdvisorDB = {} end
+		ChestAdvisorDB.gearFor = "auto"
 		if type(ChestAdvisor.scan) == "function" then pcall(ChestAdvisor.scan) end
 		return true
 	end
@@ -1709,6 +1713,16 @@ function ChestAdvisor.autoRoleText(token)
 	local pick = ChestAdvisor.autoTalentPick(token or classToken())
 	if not pick then return "Auto" end
 	return "Auto (" .. tostring(pick.tree) .. ": " .. ChestAdvisor.autoRoleWord(pick.entry) .. ")"
+end
+
+--- (fk/gearfor-auto-label) The Gear-for Auto label: "Auto (Holy)" when Auto
+--- picked a talent tree, plain "Auto" otherwise. One wording for the Pack
+--- Settings button and `/up spec`. The words are a placeholder; the owner
+--- approves the wording.
+function ChestAdvisor.autoGearForText(token)
+	local pick = ChestAdvisor.autoTalentPick(token or classToken())
+	if not pick then return "Auto" end
+	return "Auto (" .. tostring(pick.tree) .. ")"
 end
 
 --- `/ts talents` (and the tail of `/up diag`): what the client reports and what
@@ -9034,7 +9048,7 @@ local function helpText()
 		.. "  /ts help       this help\n"
 		.. "  /ts scale <0.5-1.5>  window scale (also the Settings slider; saved across /reload)\n"
 		.. "  A green arrow marks an upgrade. An amber square marks a trade-off (better on some stats, worse on others). On the character sheet the arrow means a bag item is an upgrade for that slot.\n"
-		.. "  /up role <r>   record the focus role for a hybrid class (melee|spell; the client spec read is used automatically when unset)\n"
+		.. "  /up role <r>   record the focus role for a hybrid class (melee|spell; when unset, Auto follows your talents)\n"
 		.. "  /up role clear clear the recorded role for this class\n"
 		.. "  /up spec [key|name|auto]  which spec Touchstone scores gear for (overrides talents and /up role; auto follows talents)\n"
 		.. "  /up talents    show the talent trees Touchstone reads and what Auto picked (read-only)\n"
@@ -9124,14 +9138,15 @@ local function cmdSpec(msg)
 		end
 		-- Precedence is chosen spec > /up role > talents. Auto names a
 		-- recorded role when one is set, so the line is not read as
-		-- "talents only".
+		-- "talents only". (fk/gearfor-auto-label) The tree is the talent
+		-- pick (autoTalentPick), not the client spec read, which on Forever
+		-- names the class.
+		local auto = ChestAdvisor.autoGearForText(token)
 		local role = playerRole(token)
-		local si = readSpecIdentity()
-		local name = (si and type(si.name) == "string" and si.name ~= "") and si.name or "current talents"
 		if type(role) == "string" and role ~= "" then
-			return "Auto (/up role " .. role .. "; talents: " .. name .. ")"
+			return auto .. ", with /up role " .. role
 		end
-		return "Auto (talents: " .. name .. ")"
+		return auto
 	end
 	if rest == "" then
 		return true, "gearing for " .. currentText()
@@ -9141,11 +9156,7 @@ local function cmdSpec(msg)
 	local parsed = ChestAdvisor.parseSpecArg(token, rest)
 	if parsed == "auto" then
 		ChestAdvisor.setGearFor(nil)
-		local role = playerRole(token)
-		if type(role) == "string" and role ~= "" then
-			return true, "gearing for Auto (/up role " .. role .. "; follow talents)"
-		end
-		return true, "gearing for Auto (follow talents)"
+		return true, "gearing for " .. currentText()
 	end
 	if parsed then
 		ChestAdvisor.setGearFor(parsed)

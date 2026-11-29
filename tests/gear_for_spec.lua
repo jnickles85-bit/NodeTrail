@@ -1380,6 +1380,129 @@ ChestAdvisor.setGearFor("ret")
 check(scans >= 1, "setGearFor triggers an immediate rescan")
 ChestAdvisor.scan = realScan
 
+-- ── (fk/gearfor-auto-label) The Auto label names the talent tree pick ─────
+-- On Forever the client spec read answers the CLASS name ("Paladin"), so the
+-- Gear-for label must come from the #65 talent pick (autoTalentPick):
+-- "Auto (Holy)" when a tree was read, plain "Auto" when nothing was. Choosing
+-- Auto stores the word "auto" (the saved key is kept), never nil.
+asClass("PALADIN", "Paladin", "Paladin", "DAMAGER")
+ChestAdvisorDB.role = {}
+local treePoints = { 31, 5, 0 }
+local function installTrees(names)
+  C_ClassTalents = {
+    GetActiveConfigID = function() return 7 end,
+    GetTraitTreeForSpec = function() return 860 end,
+  }
+  C_Traits = {
+    GetConfigInfo = function() return { treeIDs = { 860 } } end,
+    GetGroupDisplayInfoByTreeID = function()
+      local out = {}
+      for i, n in ipairs(names) do
+        out[#out + 1] = { groupID = 100 + i, orderIndex = i - 1, displayName = n }
+      end
+      return out
+    end,
+    GetGroupCurrencyInfo = function(_, ids)
+      local out = {}
+      for _, id in ipairs(ids) do
+        out[#out + 1] = { traitNodeGroupID = id, currencyInfos = { { spent = treePoints[id - 100] } } }
+      end
+      return out
+    end,
+  }
+  ChestAdvisor._onTalentsChanged("test")
+end
+local function removeTrees()
+  C_ClassTalents, C_Traits = nil, nil
+  ChestAdvisor._onTalentsChanged("test")
+end
+local function buttonText()
+  if type(pkg.SyncOptionsRows) == "function" then pcall(pkg.SyncOptionsRows) end
+  return boxes and boxes.GearFor and boxes.GearFor.GetText and boxes.GearFor:GetText() or nil
+end
+
+check(type(ChestAdvisor.autoGearForText) == "function", "ChestAdvisor.autoGearForText is published")
+installTrees({ "Holy", "Protection", "Retribution" })
+ChestAdvisor.setGearFor(nil)
+check(ChestAdvisor.autoGearForText() == "Auto (Holy)",
+  "AL: Holy talents read as Auto (Holy) (got " .. tostring(ChestAdvisor.autoGearForText()) .. ")")
+check(buttonText() == "Auto (Holy)",
+  "AL: the Pack Settings Gear-for button says Auto (Holy) (got " .. tostring(buttonText()) .. ")")
+out = slash("spec")
+check(out:find("gearing for Auto (Holy)", 1, true) ~= nil,
+  "AL: bare /up spec names the tree pick: " .. out)
+check(out:find("Paladin", 1, true) == nil and out:find("current talents", 1, true) == nil,
+  "AL: bare /up spec does not echo the class-name spec read: " .. out)
+ChestAdvisorDB.role = { PALADIN = "spell" }
+out = slash("spec")
+check(out:find("gearing for Auto (Holy), with /up role spell", 1, true) ~= nil,
+  "AL: a recorded role is still named beside Auto: " .. out)
+ChestAdvisorDB.role = {}
+
+-- A localized tree name is shown as the client prints it.
+installTrees({ "Sagrado", "Protección", "Reprensión" })
+check(ChestAdvisor.autoGearForText() == "Auto (Sagrado)",
+  "AL: a localized tree name is shown as read (got " .. tostring(ChestAdvisor.autoGearForText()) .. ")")
+
+-- Retribution talents follow the pick.
+treePoints = { 0, 5, 31 }
+installTrees({ "Holy", "Protection", "Retribution" })
+check(buttonText() == "Auto (Retribution)",
+  "AL: Ret talents read as Auto (Retribution) (got " .. tostring(buttonText()) .. ")")
+
+-- Nothing read: plain Auto everywhere (no class name, no "(talents)").
+removeTrees()
+check(ChestAdvisor.autoGearForText() == "Auto",
+  "AL: no talent read says plain Auto (got " .. tostring(ChestAdvisor.autoGearForText()) .. ")")
+check(buttonText() == "Auto",
+  "AL: the button says plain Auto when nothing was read (got " .. tostring(buttonText()) .. ")")
+out = slash("spec")
+check(out:find("gearing for Auto —", 1, true) ~= nil or out:find("gearing for Auto -", 1, true) ~= nil,
+  "AL: bare /up spec says plain Auto when nothing was read: " .. out)
+-- A tie is no pick, so plain Auto.
+treePoints = { 20, 20, 0 }
+installTrees({ "Holy", "Protection", "Retribution" })
+check(ChestAdvisor.autoGearForText() == "Auto", "AL: a tie between trees says plain Auto")
+treePoints = { 31, 5, 0 }
+installTrees({ "Holy", "Protection", "Retribution" })
+
+-- Auto is stored as the word "auto": the key stays in the saved table.
+ChestAdvisor.setGearFor("ret")
+check(ChestAdvisorDB.gearFor == "ret", "AS: a chosen spec is stored by key")
+out = slash("spec auto")
+check(ChestAdvisorDB.gearFor == "auto",
+  "AS: /up spec auto stores the word auto (got " .. tostring(ChestAdvisorDB.gearFor) .. ")")
+check(ChestAdvisor.gearForKey() == nil, "AS: a stored auto reads as no override")
+check(out:find("gearing for Auto (Holy)", 1, true) ~= nil, "AS: /up spec auto confirms with the tree: " .. out)
+ChestAdvisor.setGearFor("prot")
+ChestAdvisor.setGearFor(nil)
+check(ChestAdvisorDB.gearFor == "auto", "AS: setGearFor(nil) stores auto, not nil")
+ChestAdvisor.setGearFor("prot")
+ChestAdvisor.setGearFor("auto")
+check(ChestAdvisorDB.gearFor == "auto", "AS: setGearFor('auto') stores auto")
+local savedDB = ChestAdvisorDB
+ChestAdvisorDB = nil
+ChestAdvisor.setGearFor(nil)
+check(type(ChestAdvisorDB) == "table" and ChestAdvisorDB.gearFor == "auto",
+  "AS: Auto with no saved table yet creates it with gearFor = auto")
+ChestAdvisorDB = savedDB
+local spec = ChestAdvisor.buildSpec()
+check(spec and spec.profileSource == "talents" and spec.weightsKey == "holy",
+  "AS: a stored auto follows the talent pick (got " .. tostring(spec and spec.weightsKey) .. ")")
+-- Cycling the Pack Settings button from a stored auto moves to the first spec.
+if boxes and boxes.GearFor and type(boxes.GearFor.scripts) == "table"
+    and type(boxes.GearFor.scripts.OnClick) == "function" then
+  boxes.GearFor.scripts.OnClick(boxes.GearFor)
+  check(ChestAdvisor.gearForKey() == "holy",
+    "AS: one click from Auto picks the first spec (got " .. tostring(ChestAdvisor.gearForKey()) .. ")")
+end
+out = slash("help")
+check(out:find("when unset, Auto follows your talents", 1, true) ~= nil
+    and out:find("client spec read is used automatically", 1, true) == nil,
+  "AH: the /up role help line says Auto follows your talents")
+removeTrees()
+ChestAdvisor.setGearFor(nil)
+
 if failed > 0 then
   io.stderr:write(failed .. " check(s) failed\n")
   os.exit(1)
