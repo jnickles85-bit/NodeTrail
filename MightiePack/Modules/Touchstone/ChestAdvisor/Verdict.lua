@@ -4593,13 +4593,19 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/arms-warrior-leveling",
 				updated = "2026-11-16",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Arms line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026 from ConquestCapped, Icy Veins, Method, mmonster, MythicSim and Wowhead Forever guides), one stat per tier: Weapon DPS > Hit > Expertise > Crit > Strength > Haste > Agility > Attack Power > Stamina. Mightie, 2026-11-29: "Here is a priority list. I know it's not the way I want us to determine upgrades, and at the end game, at level 60, but this has to help on the way there for leveling". The Icy Veins page above is the original leveling source; its numbered sections list the stats to look for and are not a ranking (Mightie: "it just lists stats not the actual ranking"). The doc's caps (Hit 8%, Expertise 6.5%) are for level 63 raid bosses and are not used while leveling. Strength above Agility also matches his rule that a DPS warrior gaining Strength and losing Agility is an upgrade (Verdict.STAT_DOMINANCE).
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
-					{ name = "Hit & Expertise", stats = { "Hit", "Expertise" } },
-					{ name = "Agility & Critical Strike Chance", stats = { "Agility", "Crit" } },
-					{ name = "Strength & Attack Power", stats = { "Strength", "AttackPower" } },
+					{ name = "Hit", stats = { "Hit" } },
+					{ name = "Expertise", stats = { "Expertise" } },
+					{ name = "Crit", stats = { "Crit" } },
+					{ name = "Strength", stats = { "Strength" } },
+					{ name = "Haste", stats = { "Haste" } },
+					{ name = "Agility", stats = { "Agility" } },
+					{ name = "Attack Power", stats = { "AttackPower" } },
+					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/arms-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Arms Warrior leveling stat priority, by Abide. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/arms-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Arms Warrior leveling stat priority, by Abide. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Arms (2H): Weapon DPS > Hit 8% > Expertise 6.5% > Crit > Strength > Haste > Agility > Attack Power > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
 			},
 		},
 		fury = {
@@ -6404,6 +6410,271 @@ function Verdict.minorLossPoints(word, units)
 	return tonumber(units) or 0
 end
 
+-- (fk/healer-spellpower-fold, Mightie Nov 29) SPELL POWER HEALS. The parser
+-- reads "Increases damage and healing done by magical spells and effects by up
+-- to N" as SpellPower: N healing AND N damage. The Wowhead healer lists (Resto
+-- Druid, Holy Paladin, Holy Priest) rank "Healing Power" and never name Spell
+-- Power, so before this the line was unranked and silently dropped: a staff with
+-- +18 Spell Power read as a Spirit Trade-off against a club with +2 Spirit. On a
+-- list that ranks Healing and does NOT rank SpellPower, the SpellPower amount is
+-- added to Healing (one point of each is one point of healing, so this is a sum,
+-- not a conversion). A list that ranks SpellPower itself keeps it where the page
+-- put it, untouched.
+local function ranksWord(profile, word)
+	if type(profile) ~= "table" or type(profile.tiers) ~= "table" then return false end
+	for _, tier in ipairs(profile.tiers) do
+		for _, w in ipairs(type(tier) == "table" and type(tier.stats) == "table" and tier.stats or {}) do
+			if w == word then return true end
+		end
+	end
+	return false
+end
+
+--- A copy of `stats` with SpellPower folded into Healing, or `stats` itself.
+function Verdict.foldSpellPowerIntoHealing(stats)
+	if type(stats) ~= "table" then return stats end
+	local sp = tonumber(stats.SpellPower)
+	if sp == nil or sp == 0 then return stats end
+	local out = {}
+	for k, x in pairs(stats) do out[k] = x end
+	out.Healing = (tonumber(out.Healing) or 0) + sp
+	out.SpellPower = nil
+	return out
+end
+
+--- True when this order profile should read SpellPower as Healing.
+function Verdict.healingAbsorbsSpellPower(profile)
+	return ranksWord(profile, "Healing") and not ranksWord(profile, "SpellPower")
+end
+
+-- Whether the healer model may judge this spec's armor Trade-offs: its profile
+-- ranks Healing Power (a healer list), or the evaluation is a healing one. A
+-- caster, melee or tank list never reaches the model (Review on 16cc41e).
+function Verdict.healerModelFor(spec)
+	if type(spec) ~= "table" then return false end
+	local ok, profile = pcall(Verdict.profileFor, spec)
+	if ok and ranksWord(profile, "Healing") then return true end
+	return type(Verdict.healingContext) == "function" and Verdict.healingContext(spec) == true
+end
+
+-- Whether Spell Power counts as healing for this spec in the healer model:
+-- its profile ranks Healing Power and not Spell Power, or the evaluation is a
+-- healing one (Verdict.healingContext).
+function Verdict.spellPowerHealsFor(spec)
+	if type(spec) ~= "table" then return false end
+	local ok, profile = pcall(Verdict.profileFor, spec)
+	if ok and Verdict.healingAbsorbsSpellPower(profile) then return true end
+	return type(Verdict.healingContext) == "function" and Verdict.healingContext(spec) == true
+end
+
+-- (fk/healer-spellpower-fold, Mightie Nov 29: "with any role something like
+-- this shouldnt be considered. Way to many stat losses") A LOPSIDED TRADE IS A
+-- DOWNGRADE. When the first changed ranked tier is a gain (not an intra-tier
+-- conflict) but the ranked losses add up to at least this many times the ranked
+-- gains (usable points, scored by Verdict.lopsidedPoints, by default the
+-- minor-loss rule's Verdict.minorLossPoints), the answer is Downgrade instead
+-- of Trade-off, for every profile, and for weapons while
+-- Verdict.LOPSIDED_WEAPONS is true.
+-- On Resto's 7-position Dungeon list, +2 Spirit (position 4, 4/7 each)
+-- against -4 Intellect (position 5, 3/7 each) is 12/7 lost vs 8/7 gained,
+-- exactly 1.5x: a Downgrade. +2 Spirit against -3 Intellect (1.125x) stays a
+-- Trade-off. It runs after the minor-loss and enchant-only reliefs, so a loss
+-- they forgive is never counted here. A pair the lower-armor material rule
+-- already turned into Not an upgrade keeps that answer and its wording; the
+-- lopsided wording appears only where this rule changed the verdict.
+--
+-- Only stats whose points sit on one scale are counted: the primaries and the
+-- spell power family. A rating lifted from percent text (Hit, Crit, Haste,
+-- Expertise, Defense), weapon DPS, weapon skill, Attack Power, MP5 and Armor are
+-- on other scales, and nothing here converts them. So a gain on one of those
+-- turns the rule off (it cannot say the gain is small), and a loss on one of
+-- those is left out of the count (it can only make the rule fire less often).
+--
+-- The knobs pending Mightie's policy answers, each in one place:
+--   Verdict.LOPSIDED_LOSS_RATIO   the ratio (1.5), compared exactly as a
+--                                 fraction (Verdict.lopsidedRatioParts).
+--   Verdict.LOPSIDED_WEAPONS      whether strict (weapon) comparisons use it.
+--   Verdict.lopsidedUnits         how one word's points are scored: parser
+--                                 points times the whole-number tier weight
+--                                 (Verdict.lopsidedTierRank; LOPSIDED_TIER_WEIGHT
+--                                 switches it off). Verdict.lopsidedPoints is
+--                                 the same number divided by N, for display.
+--   Verdict.LOPSIDED_HEALER_MATH_WINS
+--                                 ordering against the healer model. The rule
+--                                 runs in Verdict.orderVerdict (after the #69
+--                                 reliefs, before the Trade-off return) and
+--                                 carries the Trade-off it replaced on its
+--                                 detail. While this is true, the two healer
+--                                 seams (armor and weapon) still ask the model
+--                                 about that Trade-off, and a model answer
+--                                 wins; the Downgrade stands only where the
+--                                 model is not asked or declines
+--                                 (Verdict.lopsidedDeferred is the one test).
+--
+-- Mightie, Nov 29 1:38 PM: 1.5x; weapons too; "Healer math wins". 1:39 PM:
+-- lower-ranked stats count for less (the tier weight below).
+Verdict.LOPSIDED_LOSS_RATIO = 1.5
+Verdict.LOPSIDED_WEAPONS = true
+Verdict.LOPSIDED_HEALER_MATH_WINS = true
+
+-- The Trade-off a lopsided Downgrade replaced, as (v, r, d), when the healer
+-- model should still be asked about it; nil otherwise.
+function Verdict.lopsidedDeferred(v, d)
+	if Verdict.LOPSIDED_HEALER_MATH_WINS ~= true then return nil end
+	if v ~= "NOT_UPGRADE" or type(d) ~= "table" or type(d.lopsided) ~= "table" then return nil end
+	local t = d.lopsidedTradeOff
+	if type(t) ~= "table" or t[1] ~= TRADE_OFF then return nil end
+	return t[1], t[2], t[3]
+end
+-- TIER WEIGHT (Mightie, Nov 29 1:39 PM: "I think the damage gain would
+-- outweigh the life loss for a dps class"). A stat's points count by where it
+-- sits on the list: the top position counts in full, and each position down
+-- counts one step less, down to 1/N on the last of N positions.
+-- Weight = (N - position + 1) / N.
+-- Positions count DISTINCT ranked stats: a tier is a position only when it
+-- names a stat no tier above it named. A cap window's second row (Hit until
+-- 8%, then Hit again lower down) or a repeated stat does not add a position,
+-- so it does not dilute the weights; a repeated tier sits at the position of
+-- the distinct tier above it. So on Frost's Dungeon list (6 positions), +10
+-- Spell Power (position 3, 4/6) against -20 Stamina (position 6, 1/6) is 6.7
+-- gained vs 3.3 lost: a Trade-off. Arms Dungeon lists Hit twice, so it has 6
+-- positions, not 7: +10 Strength (position 4, 3/6) against -20 Agility
+-- (position 5, 2/6) is 5 gained vs 6.7 lost, 1.33x: a Trade-off.
+--
+-- The rule compares whole numbers: each side is the sum of units times
+-- (N - position + 1), and the ratio p/q, so the 1.5x line is
+-- 2 * lost >= 3 * gained with no rounding.
+Verdict.LOPSIDED_TIER_WEIGHT = true
+
+-- Position of each tier (1..N) and N, counting distinct ranked stats only.
+local function distinctPositions(profile)
+	local posOf, seen, pos = {}, {}, 0
+	if type(profile) ~= "table" or type(profile.tiers) ~= "table" then return posOf, 0 end
+	for i, tier in ipairs(profile.tiers) do
+		local new = false
+		for _, w in ipairs(type(tier) == "table" and type(tier.stats) == "table" and tier.stats or {}) do
+			if not seen[w] then
+				seen[w] = true
+				new = true
+			end
+		end
+		if new then pos = pos + 1 end
+		posOf[i] = math.max(pos, 1)
+	end
+	return posOf, pos
+end
+
+--- Whole-number weight (N - position + 1) and N for tier `tierIdx`; (1, 1)
+--- when the weight is off or the tier is unknown.
+function Verdict.lopsidedTierRank(tierIdx, profile)
+	if Verdict.LOPSIDED_TIER_WEIGHT ~= true then return 1, 1 end
+	local posOf, n = distinctPositions(profile)
+	local t = posOf[tonumber(tierIdx) or -1]
+	if n < 1 or t == nil then return 1, 1 end
+	return n - t + 1, n
+end
+function Verdict.lopsidedTierWeight(tierIdx, profile)
+	local w, n = Verdict.lopsidedTierRank(tierIdx, profile)
+	return w / n
+end
+--- One word's points in whole-number weight units, and N (the divisor).
+function Verdict.lopsidedUnits(word, units, tierIdx, profile)
+	local w, n = Verdict.lopsidedTierRank(tierIdx, profile)
+	return Verdict.minorLossPoints(word, units) * w, n
+end
+function Verdict.lopsidedPoints(word, units, tierIdx, profile)
+	local u, n = Verdict.lopsidedUnits(word, units, tierIdx, profile)
+	return u / n
+end
+--- LOPSIDED_LOSS_RATIO as a fraction p, q (1.5 is 3, 2), so the test is
+--- q * lost >= p * gained in whole numbers.
+function Verdict.lopsidedRatioParts(ratio)
+	local r = tonumber(ratio)
+	if r == nil or r <= 0 then return nil end
+	for q = 1, 1000 do
+		local p = math.floor(r * q + 0.5)
+		if math.abs(p - r * q) < 1e-9 then return p, q end
+	end
+	return r, 1
+end
+Verdict.LOPSIDED_POINT_WORDS = {
+	Strength = true, Agility = true, Stamina = true, Intellect = true, Spirit = true,
+	Healing = true, SpellPower = true, SpellDamage = true, HolyPower = true,
+	FirePower = true, FrostPower = true, ShadowPower = true, NaturePower = true,
+	ArcanePower = true,
+}
+
+-- (fk/healer-spellpower-fold, Mightie Nov 29 2:14 PM: "For a dps warrior
+-- gaining 10 str and losing agility is always an upgrade") STAT DOMINANCE.
+-- For the specs listed here, the first stat decides before the stats it
+-- dominates: when one item has more Strength and the other more Agility, the
+-- Agility difference is set aside before the tier walk, however large. An
+-- item ahead on both keeps both gains. So +10 Strength for -20
+-- Agility is an Upgrade, and by the same token the reverse (+20 Agility for
+-- -10 Strength) is a Downgrade. Every other stat on the item is judged by the
+-- normal rules (minor losses, lopsided, Trade-off). Items with equal Strength
+-- compare Agility as usual. Keyed by class and spec key, so it covers every
+-- list the spec uses (Leveling, Dungeon, Raid). Only Arms and Fury Warriors,
+-- as Mightie said; other specs need his word first.
+-- Mightie's rule, in his words (Nov 29 2:14 PM): "For a dps warrior gaining
+-- 10 str and losing agility is always an upgrade". As built and kept on
+-- purpose: amounts do not matter (+1 Strength for -50 Agility is an Upgrade),
+-- and it applies on every list, Leveling included. Fury Leveling ranks
+-- Strength above Agility, and so does Arms Leveling, whose order comes from
+-- Mightie's WoW Forever level 60 stat priority doc (see that list's order
+-- note). The lists alone would still let amounts count (+1 Strength for -20
+-- Agility is a lopsided Downgrade without this rule), so the rule stays.
+-- Since the Agility difference is set aside, an Agility gain cannot help
+-- forgive a Strength loss (#69). A worse armor material does not soften the
+-- resulting Upgrade (#71). Mightie, 2:27 PM: Warriors only; no reason text
+-- for it.
+Verdict.STAT_DOMINANCE = {
+	WARRIOR = {
+		arms = { Strength = { "Agility" } },
+		fury = { Strength = { "Agility" } },
+	},
+}
+
+--- The dominance map for `spec` ({ [word] = { dominatedWord, ... } }) or nil.
+function Verdict.dominanceFor(spec)
+	if type(spec) ~= "table" or type(Verdict.STAT_DOMINANCE) ~= "table" then return nil end
+	local byClass = Verdict.STAT_DOMINANCE[spec.class]
+	if type(byClass) ~= "table" then return nil end
+	local m = byClass[spec.weightsKey]
+	return type(m) == "table" and m or nil
+end
+
+--- `cand`, `eq` with each dominated difference set aside (copies, or the
+--- tables themselves), and the list of { word, by, gained } it set aside.
+function Verdict.setAsideDominated(cand, eq, spec)
+	local m = Verdict.dominanceFor(spec)
+	if m == nil then return cand, eq, nil end
+	local c2, e2, setAside = cand, eq, nil
+	local function copy(t)
+		local out = {}
+		for k, x in pairs(t) do out[k] = x end
+		return out
+	end
+	for word, dominated in pairs(m) do
+		local cw, ew = tonumber(cand[word]) or 0, tonumber(eq[word]) or 0
+		if cw ~= ew then
+			for _, w in ipairs(type(dominated) == "table" and dominated or {}) do
+				local cd, ed = tonumber(c2[w]) or 0, tonumber(e2[w]) or 0
+				-- Only a difference the other way: an item ahead on both
+				-- keeps both gains.
+				if cd ~= ed and (cd > ed) ~= (cw > ew) then
+					if c2 == cand then c2 = copy(cand) end
+					if e2 == eq then e2 = copy(eq) end
+					c2[w], e2[w] = nil, nil
+					setAside = setAside or {}
+					setAside[#setAside + 1] = { word = w, by = word, gained = cw > ew }
+				end
+			end
+		end
+	end
+	return c2, e2, setAside
+end
+
 -- `strict` (optional, sixth): true keeps the Nov 12 rule exactly, with no
 -- minor-loss or enchant-only relief. compareWeapon passes it, so weapons are
 -- judged as before.
@@ -6417,6 +6688,15 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 	end
 	local cand = (type(candStats) == "table") and candStats or {}
 	local eq   = (type(eqStats)   == "table") and eqStats   or {}
+	if Verdict.healingAbsorbsSpellPower(profile) then
+		cand = Verdict.foldSpellPowerIntoHealing(cand)
+		eq = Verdict.foldSpellPowerIntoHealing(eq)
+	end
+	-- The set-aside list rides the detail as data only; the reason keeps the
+	-- normal verdict wording (Mightie, Nov 29 2:27 PM: no justification of
+	-- one stat over another in the tooltip).
+	local forgiven
+	cand, eq, forgiven = Verdict.setAsideDominated(cand, eq, spec)
 	local src  = type(spec) == "table" and spec.profileSource or nil
 	local pname = orderProfileLabel(profile, src)
 	local speedNote = nil
@@ -6430,6 +6710,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 			speedNote = speedNote,
 			caveat = Verdict.profileCaveat(profile),
 			tradeOffText = tradeOffText,
+			dominated = forgiven,
 		}
 		if verdict == "UPGRADE" then
 			local v, r = allow(verdict, reason)
@@ -6489,7 +6770,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 	local gains, losses = {}, {}
 	-- Tier positions for the minor-loss rule: the tier being walked, the first
 	-- differing tier, and each loss's tier (parallel to `losses`).
-	local curTier, firstTier, lossTier = nil, nil, {}
+	local curTier, firstTier, lossTier, gainTier = nil, nil, {}, {}
 	-- Usable signed amount per ranked word, in the parser's unit. A capped
 	-- tier records only its clamped (in-window) part, so over-cap points never
 	-- count as a gain in the minor-loss size check.
@@ -6502,6 +6783,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 	local function note(kind, label, upWords, downWords)
 		for _, word in ipairs(upWords or {}) do
 			gains[#gains + 1] = word
+			gainTier[#gainTier + 1] = curTier
 		end
 		for _, word in ipairs(downWords or {}) do
 			losses[#losses + 1] = word
@@ -6670,6 +6952,35 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 	-- answer is Upgrade and the reason names the forgiven stats. A first-tier
 	-- conflict, an Expertise unit conflict, or any loss closer to the top still
 	-- falls through to the checks below.
+	-- Ranked points gained and lost for the lopsided rule (each word once, at
+	-- its first tier, usable part only). `only`: count just the words it names.
+	local function rankedPoints(only)
+		-- Sums are in whole-number weight units; `n` is the common divisor.
+		local up, down, seen, n = 0, 0, {}, 1
+		for i, word in ipairs(gains) do
+			if not seen[word] then
+				seen[word] = true
+				local pts, k = Verdict.lopsidedUnits(word,
+					math.max(0, math.min(usable[word] or 0, signedDelta(word))), gainTier[i], profile)
+				up = up + pts
+				n = k or n
+			end
+		end
+		seen = {}
+		local biggest, biggestPts = nil, -1
+		for i, word in ipairs(losses) do
+			if not seen[word] and (only == nil or only[word]) then
+				seen[word] = true
+				local pts, k = Verdict.lopsidedUnits(word,
+					math.max(0, math.min(-(usable[word] or 0), -signedDelta(word))), lossTier[i], profile)
+				down = down + pts
+				n = k or n
+				if pts > biggestPts then biggest, biggestPts = word, pts end
+			end
+		end
+		return up, down, biggest, n
+	end
+
 	local bottom = tonumber(Verdict.MINOR_LOSS_BOTTOM_TIERS) or 0
 	if not strict and firstKind == "upgrade" and #losses > 0 and bottom > 0
 		and unitConflictExtra == nil and type(firstTier) == "number" then
@@ -6763,17 +7074,101 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 		end
 	end
 
+	-- (Mightie, Nov 29: "Still list the lost Agility in the tooltip, it just
+	-- doesn't count") The stats STAT_DOMINANCE set aside are left out of every
+	-- count above, but the Trade-off text still lists them where they sit on
+	-- the list, the same way any other gain or loss shows. No reason text.
+	local function shownGainsLosses()
+		if forgiven == nil then return gains, losses end
+		local firstTierOf = {}
+		for i, tier in ipairs(profile.tiers) do
+			for _, w in ipairs(type(tier) == "table" and type(tier.stats) == "table" and tier.stats or {}) do
+				if firstTierOf[w] == nil then firstTierOf[w] = i end
+			end
+		end
+		local function withWord(words, word)
+			local out, placed = {}, false
+			local at = firstTierOf[word] or math.huge
+			for _, w in ipairs(words) do
+				if w == word then placed = true end
+				if not placed and (firstTierOf[w] or math.huge) > at then
+					out[#out + 1] = word
+					placed = true
+				end
+				out[#out + 1] = w
+			end
+			if not placed then out[#out + 1] = word end
+			return out
+		end
+		local g, l = gains, losses
+		for _, f in ipairs(forgiven) do
+			if f.gained then l = withWord(l, f.word) else g = withWord(g, f.word) end
+		end
+		return g, l
+	end
+
 	-- First differing tier is a gain (or an intra-tier conflict) and a
 	-- ranked loss exists, or mixed Expertise units could not be compared.
-	local extra
-	if #gains > 0 and #losses > 0 then
-		extra = Verdict.tradeOffText(gains, losses)
-	else
-		extra = unitConflictExtra or "those stats conflict"
+	local function tradeOffAnswer()
+		local extra
+		if #gains > 0 and #losses > 0 then
+			extra = Verdict.tradeOffText(shownGainsLosses())
+		else
+			extra = unitConflictExtra or "those stats conflict"
+		end
+		return finish(TRADE_OFF,
+			Verdict.orderReason(profile, "trade-off", firstLabel, src, extra),
+			firstLabel, "trade-off", extra)
 	end
-	return finish(TRADE_OFF,
-		Verdict.orderReason(profile, "trade-off", firstLabel, src, extra),
-		firstLabel, "trade-off", extra)
+
+	-- The lopsided-trade rule (see Verdict.LOPSIDED_LOSS_RATIO). This block is
+	-- its one place in the walk; Verdict.lopsidedDeferred orders it against
+	-- the healer model.
+	local ratioP, ratioQ = Verdict.lopsidedRatioParts(Verdict.LOPSIDED_LOSS_RATIO)
+	local pointWords = type(Verdict.LOPSIDED_POINT_WORDS) == "table" and Verdict.LOPSIDED_POINT_WORDS or {}
+	local gainsComparable = #gains > 0
+	for _, word in ipairs(gains) do
+		if not pointWords[word] then gainsComparable = false end
+	end
+	if ratioP ~= nil and firstKind == "upgrade" and gainsComparable and #losses > 0
+		and unitConflictExtra == nil and (not strict or Verdict.LOPSIDED_WEAPONS == true) then
+		local up, down, biggest, n = rankedPoints(pointWords)
+		-- The Trade-off this pair would read. When the lower-armor material
+		-- rule already made it Not an upgrade, that answer and its wording
+		-- stand: this rule did not change the verdict.
+		local tv, tr, td = tradeOffAnswer()
+		if tv ~= TRADE_OFF then return tv, tr, td end
+		if up > 0 and ratioQ * down >= ratioP * up then
+			-- Named after the tier of the biggest loss: that is what sinks it.
+			local label = firstLabel
+			for _, tier in ipairs(profile.tiers) do
+				local hit = false
+				for _, w in ipairs(type(tier) == "table" and type(tier.stats) == "table" and tier.stats or {}) do
+					if w == biggest then hit = true end
+				end
+				if hit then
+					label = tier.name
+					break
+				end
+			end
+			-- Only the stats that were counted: a set-aside stat listed here
+			-- would read as part of the "much more". The Trade-off text above
+			-- is the one place that lists it.
+			local both = Verdict.tradeOffText(gains, losses):gsub("^Trade%-off: ", "")
+			local note = "loses much more than it gains (" .. both .. ")"
+			local v, r, d = finish("NOT_UPGRADE",
+				Verdict.orderReason(profile, "downgrade", label, src) .. " — " .. note,
+				label, "downgrade")
+			if type(d) == "table" then
+				d.lopsided = { gained = up / n, lost = down / n }
+				d.lopsidedNote = note
+				d.lopsidedTradeOff = { tv, tr, td }
+			end
+			return v, r, d
+		end
+	end
+
+	return tradeOffAnswer()
 end
 
 function Verdict.weightedTotal(candStats, eqStats, profile)
@@ -7340,6 +7735,15 @@ function Verdict.arbitrate(candStats, eqStats, spec, totals)
 	if type(totals) ~= "table" then return nil end
 	local A = rawget(_G, "Arbitration")
 	if type(A) ~= "table" or type(A.judge) ~= "function" then return nil end
+	-- (fk/healer-spellpower-fold) The model prices Healing (its BonusHealing
+	-- term). For a healer, a Spell Power line heals by the same amount, so the
+	-- model sees it as Healing instead of refusing the pair as "moves
+	-- SpellPower". Only for a healer: a caster's Spell Power is damage, and the
+	-- model keeps refusing it there (Review on 16cc41e).
+	if Verdict.spellPowerHealsFor(spec) then
+		candStats = Verdict.foldSpellPowerIntoHealing(candStats)
+		eqStats = Verdict.foldSpellPowerIntoHealing(eqStats)
+	end
 	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
 	if not ok then return nil end
 	if type(v) ~= "table" then
@@ -7777,11 +8181,16 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	-- `allow` runs on the model's answer for the same reason it runs above: the
 	-- lower-material rule outranks both answers, and a pair it softened was
 	-- already answered before `weightedVerdict` returned a TRADE_OFF here.
-	if v == TRADE_OFF and type(totals) == "table" then
+	-- (fk/healer-spellpower-fold) "Healer math wins": a lopsided Downgrade
+	-- still sends its Trade-off to the model, and only a model answer
+	-- replaces it (Verdict.lopsidedDeferred).
+	local lopV, _, lopD = Verdict.lopsidedDeferred(v, d)
+	if (v == TRADE_OFF or lopV ~= nil) and type(totals) == "table" and Verdict.healerModelFor(spec_) then
 		local Arb = rawget(_G, "Arbitration")
 		if type(Arb) == "table" and Arb.ENABLED == true then
 			local av, aReason, aDetail = Verdict.arbitrate(candStats, eqStats, spec_, totals)
 			if av ~= nil then
+				if lopV ~= nil then d = lopD end
 				local fv, fr = allow(av, aReason)
 				-- The model's table RIDES the row's detail, never in place of it:
 				-- the weighted total and the profile name are this path's own
@@ -9422,8 +9831,8 @@ function Verdict.healerView(cand, eq, profile)
 	end
 	-- Spell Power ("Increases damage and healing done by magical spells") HEALS.
 	-- It is never left out of a healing view, so no answer can call it "not
-	-- counted for healing". The model does not price it, so a pair that moves
-	-- it is never sent (see the seam); an unmoved one carries no weight.
+	-- counted for healing". Verdict.arbitrate adds it to Healing before the
+	-- model prices the pair (fk/healer-spellpower-fold).
 	keep.SpellPower = true
 	local cv, ev, excluded, seen = {}, {}, {}, {}
 	for _, pair in ipairs({ { cand, cv }, { eq, ev } }) do
@@ -9844,6 +10253,17 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			if wornNumbers.speed then tierEq.WeaponSpeed = wornNumbers.speed end
 		end
 		local tv, tr, td = Verdict.orderVerdict(tierCand, tierEq, spec, nil, orderProfile, true)
+		-- (fk/healer-spellpower-fold) "Healer math wins": a lopsided Downgrade
+		-- goes through the seam as the Trade-off it replaced; if the model does
+		-- not answer, the Downgrade is put back below (Verdict.lopsidedDeferred).
+		local lopV, lopR, lopD
+		if type(totals) == "table" then
+			local dv, dr, dd = Verdict.lopsidedDeferred(tv, td)
+			if dv ~= nil then
+				lopV, lopR, lopD = tv, tr, td
+				tv, tr, td = dv, dr, dd
+			end
+		end
 		-- THE HEALER WEAPON SEAM (see Verdict.healingContext). The armour rule:
 		-- the strict layer has answered, and ONLY its Trade-off bucket goes to
 		-- the model, only with totals, only while the flag is on, and only in a
@@ -9864,23 +10284,18 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 					end
 					tr = tostring(tr or "") .. ". Healer model: " .. tostring(why)
 				end
-				-- The model is asked only about a pair it can see whole. Two
-				-- things it cannot see keep the pair out (and are named): a Spell
-				-- Power difference (it heals; the model does not price it) and an
-				-- enchant on either side that may change healing (never priced).
-				local spDelta = (tonumber(tierCand.SpellPower) or 0) - (tonumber(tierEq.SpellPower) or 0)
+				-- The model is asked only about a pair it can see whole. An
+				-- enchant on either side that may change healing (never priced)
+				-- keeps the pair out, and is named. (fk/healer-spellpower-fold)
+				-- A Spell Power difference no longer does: Verdict.arbitrate
+				-- hands it to the model as the Healing it is.
 				local blind
-				if Verdict.ranksAsDifferent(spDelta) then
-					blind = "not asked — the pair moves Spell Power, which heals,"
-						.. " and the model does not price it yet"
-				else
-					local eSide, ePayload = Verdict.healingEnchant(candLines, wornLines)
-					if eSide ~= nil then
-						local whose = (eSide == "worn") and "the equipped weapon's" or "the hovered weapon's"
-						blind = "not asked — " .. whose .. " enchant"
-							.. ((ePayload ~= "") and (", " .. ePayload .. ",") or "")
-							.. " may change healing, and enchants are never priced"
-					end
+				local eSide, ePayload = Verdict.healingEnchant(candLines, wornLines)
+				if eSide ~= nil then
+					local whose = (eSide == "worn") and "the equipped weapon's" or "the hovered weapon's"
+					blind = "not asked — " .. whose .. " enchant"
+						.. ((ePayload ~= "") and (", " .. ePayload .. ",") or "")
+						.. " may change healing, and enchants are never priced"
 				end
 				if Verdict.healingContext(spec) then
 					local hc, he, excluded = Verdict.healerView(tierCand, tierEq, orderProfile)
@@ -9905,6 +10320,13 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 					tr = tostring(tr or "") .. ". " .. Verdict.HEALER_ROLE_HINT
 				end
 			end
+		end
+		if lopV ~= nil then
+			-- Not answered by the model: the lopsided Downgrade stands.
+			if type(td) == "table" and td.arbitration ~= nil and type(lopD) == "table" then
+				lopD.arbitration = td.arbitration
+			end
+			tv, tr, td = lopV, lopR, lopD
 		end
 		local av, ar = answer(tv, tr)
 		return av, ar, td

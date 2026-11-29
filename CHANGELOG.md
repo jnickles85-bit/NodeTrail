@@ -14,12 +14,49 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   first and Strength sits in the middle. Hunters drop to an 8% hit cap and add Haste, Protection
   Warriors pick up Block Value, Feral Bear (Offensive) puts Crit above Haste, and Enhancement and
   Elemental Shamans get reordered lists. The rest are small renames or new page dates.
+- **Arms leveling has a new stat order.** It now follows the Arms line of a WoW: Forever level 60
+  stat priority list compiled Nov 29 from several Forever guides: Weapon DPS, Hit, Expertise,
+  Crit, Strength, Haste, Agility, Attack Power, Stamina. The Icy Veins leveling page stays the
+  source of the list; its numbered sections name the stats to look for but don't rank them.
+  Compared with the page's order, Strength and Crit now beat Agility, Hit beats Expertise,
+  Strength beats Attack Power, and Haste and Stamina count. A small Stamina loss can read Upgrade,
+  but a small Strength, Attack Power or Agility loss no longer does. Hit and Expertise caps aren't
+  used while leveling. Other specs' lists are unchanged.
 - **Leveling has its own lists now.** When Context is set to Leveling and you're under 60,
   Touchstone uses the leveling stat priority for your spec from Icy Veins (Mobalytics for
   Warlocks). Dungeon, Raid and level 60 still use the Wowhead lists. Feral Bear has no leveling
   list, so it keeps its usual one.
 
 ### Fixed
+- **Giving up a lot for a little now reads Downgrade, for every role.** If the top stat that
+  changes is a gain, but the item loses at least 1.5 times as many stat points as it gains, it's a
+  Downgrade instead of a Trade-off. Points count the main stats and spell power, and a stat counts
+  for less the lower it sits on your list: the top stat counts in full and the last of N counts
+  1/N, where N counts each stat once (a stat listed twice, like Hit before and after its cap,
+  doesn't add a place). So a caster's +10 spell power against -20 Stamina stays a Trade-off, while
+  +2 Spirit for -4 Intellect on Restoration is a Downgrade. Spiked Club of the Owl against Staff
+  of Orgrimmar reads Downgrade for every spec. So does +1 Spirit for -20 Stamina, which
+  0.3.15-beta's notes called "still a Trade-off"; that line no longer holds. Weapons use the rule
+  too. For healers, the healer model goes first: when it can judge the pair, its answer stands.
+  Hit, Crit, Haste, Expertise, Defense, MP5, weapon DPS, weapon skill, Attack Power and Armor
+  aren't counted. If the item gains any of those that your list ranks, the rule stays off and it
+  reads Trade-off as before. An item already marked Not an upgrade for its lighter armor type
+  keeps that reason.
+- **Strength comes before Agility for Arms and Fury Warriors.** When one item has more
+  Strength and the other more Agility, the Agility difference is set aside. How much of each
+  doesn't matter: +1 Strength for -20 Agility reads Upgrade, and +20 Agility for -1 Strength
+  reads Downgrade. It applies on every list, Leveling included, and for weapons too. Any other
+  stat the item loses is still judged as usual. The set-aside Agility doesn't count, but a
+  Trade-off still lists it with the other stats (for example "+Strength vs -Agility, -Haste").
+  The "loses much more than it gains" note lists only the stats that counted.
+  Only Arms and Fury Warriors work this way; other specs are unchanged.
+- **Spell power counts for healers.** "Increases damage and healing done" now counts as Healing
+  Power on healer lists that only name Healing Power, and healer weapon comparisons that move it
+  are judged instead of skipped. Casters, melee and tanks keep spell power as damage.
+- **The healer model no longer judges caster, melee or tank gear.** In 0.3.15-beta a caster's
+  armor Trade-off could come back with a healing answer (a Mage's Intellect against Spirit read
+  "Leveling healing ..."). Only healer specs get the healer model now; everyone else keeps their
+  own Trade-off.
 - **The healer hint pointed at a setting that's gone.** It used to say "Set Role to Spell". It
   now says to type `/up role spell`, which Settings shows under Gear for. The `/up talents`
   report says "Recorded /up role" instead of "Role setting" for the same reason.

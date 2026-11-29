@@ -121,11 +121,11 @@ check(v == "TRADE_OFF", "3c: a Crit loss under a Healing gain stays Trade-off (g
 -- 3d. MP5 (tier 6, second from the bottom) still blocks.
 v, r = V.orderVerdict({ Spirit = 3 }, { MP5 = 1 }, RESTO, nil, prof)
 check(v == "TRADE_OFF", "3d: an MP5 loss under a Spirit gain stays Trade-off (got " .. tostring(v) .. ")")
--- 3e. A LARGE bottom-tier loss is not minor: more Stamina points lost than
--- ranked points gained stays a Trade-off (one Spirit vs 20 Stamina), and the
--- boundary is inclusive (3 Spirit vs 3 Stamina is an Upgrade).
+-- 3e. A LARGE bottom-tier loss is not minor, and the boundary is inclusive
+-- (3 Spirit vs 3 Stamina is an Upgrade). One Spirit vs 20 Stamina loses far
+-- more than it gains, so since Nov 29 it is a Downgrade (it was a Trade-off).
 v, r = V.orderVerdict({ Spirit = 1 }, { Stamina = 20 }, RESTO, nil, prof)
-check(v == "TRADE_OFF", "3e: +1 Spirit vs -20 Stamina stays Trade-off (got " .. tostring(v) .. ")")
+check(v == "NOT_UPGRADE", "3e: +1 Spirit vs -20 Stamina is a lopsided Downgrade (got " .. tostring(v) .. ")")
 v = verdictOf(SHOES, boots({ "+4 Stamina" }))
 check(v == "TRADE_OFF", "3e: the shoes vs +4 Stamina boots stays Trade-off (got " .. tostring(v) .. ")")
 v = V.orderVerdict({ Spirit = 3 }, { Stamina = 3 }, RESTO, nil, prof)
