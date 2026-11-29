@@ -525,36 +525,120 @@ local function settings()
 end
 setDB(nil, nil)
 local host = settings()
-local label = host and host.roleClear and host.roleClear.label and host.roleClear.label:GetText()
-check(label == "Auto (Holy: healer)", "G: the Auto box names what Auto picked (got " .. tostring(label) .. ")")
-check(host and host.roleClear:GetChecked() == true, "G: Auto is the checked box with no recorded role")
+-- (fk/gearfor-dropdown) Role is folded into Gear for (Mightie, Nov 29): no
+-- Melee/Spell/Auto row; the section heading is Gear for, and the note says
+-- what Auto follows and names a recorded /up role so it is never hidden.
+check(host and host.roleRow == nil and host.roleMelee == nil and host.roleSpell == nil
+  and host.roleClear == nil, "G: the Role row is gone")
+check(_G.TouchstoneOptRoleRow == nil or host == nil, "G: no TouchstoneOptRoleRow frame is built")
+check(host and host.roleHeader and host.roleHeader:GetText() == "Gear for",
+  "G: the section heading is Gear for (got " .. tostring(host and host.roleHeader and host.roleHeader:GetText()) .. ")")
 local note = host and host.roleNote and host.roleNote:GetText()
-check(note == "Role selects the stat order. Auto follows your talents.", "G: the role note (got " .. tostring(note) .. ")")
--- (owner test of 5e9ec81) ONE source of truth for the role: the Settings row and
--- the /ts talents probe both read ChestAdvisorDB.role[token]. His saved state:
--- Gear-for Holy, Role Spell, Holy talents.
+check(note == "Auto follows your talents. A chosen spec overrides them.", "G: the note with no recorded role (got " .. tostring(note) .. ")")
+local hint = host and host.gearForHint and host.gearForHint() or {}
+check(#hint == 1, "G: the hover has one line with no recorded role (got " .. #hint .. ")")
+-- (owner test of 5e9ec81) ONE source of truth for the role: ChestAdvisorDB.role[token].
+-- His saved state: Gear-for Holy, Role Spell, Holy talents. The saved role is
+-- kept (add-only) and shown.
 setDB("holy", "spell")
 host = settings()
 local function probeRole()
   local r = call("talentsReport")
   return type(r) == "string" and r:match("Role setting: ([^\n]+)") or nil
 end
-check(host and host.roleSpell:GetChecked() == true and host.roleClear:GetChecked() ~= true
-  and host.roleMelee:GetChecked() ~= true,
-  "G: a recorded Spell role: the Settings row checks Spell, not Auto")
+note = host and host.roleNote and host.roleNote:GetText()
+check(note == "Auto follows your talents. Your recorded /up role Spell is still in effect (/up role clear removes it). A chosen spec overrides both.",
+  "G: a recorded Spell role is named in the note (got " .. tostring(note) .. ")")
+hint = host and host.gearForHint and host.gearForHint() or {}
+check(#hint == 2 and tostring(hint[2]):find("Recorded /up role: Spell", 1, true) ~= nil
+    and tostring(hint[2]):find("still in effect", 1, true) ~= nil,
+  "G: the hover names the recorded role (got " .. tostring(hint[2]) .. ")")
+check(ChestAdvisorDB.role[CLASS[2]] == "spell", "G: rendering the tab leaves the saved role in place")
 check(probeRole() == "Spell (overrides Auto)", "G: and the probe says Spell (got " .. tostring(probeRole()) .. ")")
-local clearClick = host and host.roleClear:GetScript("OnClick")
-check(type(clearClick) == "function", "G: the Auto box has its click")
-if type(clearClick) == "function" then pcall(clearClick, host.roleClear) end
-check(ChestAdvisorDB.role[CLASS[2]] == nil, "G: clicking Auto clears the recorded role")
-check(host and host.roleClear:GetChecked() == true and host.roleSpell:GetChecked() ~= true,
-  "G: after the click the row shows Auto")
+-- /up role still works as a command, and the tab follows it.
+local roleFn = SlashCmdList and SlashCmdList.CHESTADVISOR
+if type(roleFn) == "function" then pcall(roleFn, "role melee") end
+check(ChestAdvisorDB.role[CLASS[2]] == "melee", "G: /up role melee still records the role")
+host = settings()
+note = host and host.roleNote and host.roleNote:GetText() or ""
+check(note:find("/up role Melee", 1, true) ~= nil, "G: the note follows /up role (got " .. note .. ")")
+if type(roleFn) == "function" then pcall(roleFn, "role clear") end
+check(ChestAdvisorDB.role[CLASS[2]] == nil, "G: /up role clear still clears it")
 check(probeRole() == "Auto", "G: and the probe agrees: Auto (got " .. tostring(probeRole()) .. ")")
+host = settings()
+note = host and host.roleNote and host.roleNote:GetText()
+check(note == "Auto follows your talents. A chosen spec overrides them.", "G: after the clear the note drops the role (got " .. tostring(note) .. ")")
 setDB(nil, nil)
+
+-- ---- H. the Gear-for dropdown (fk/gearfor-dropdown, option A) --------------
+-- A "Gear for" row under Role: the button shows what is in force, the list is
+-- Auto first ("Auto (Holy)") then the class's specs, and a pick stores the key
+-- through setGearFor (Auto stores "auto").
+local function btnText(b)
+  if type(b) ~= "table" then return nil end
+  if type(b.GetText) == "function" then return b:GetText() end
+  return b.label and b.label.GetText and b.label:GetText() or nil
+end
+setClass("Paladin", "PALADIN")
+install({ names = { "Holy", "Protection", "Retribution" }, points = { 31, 5, 0 } })
+setDB(nil, nil)
+host = settings()
+check(host and host.gearForRow ~= nil and host.gearForButton ~= nil and host.gearForMenu ~= nil,
+  "H: the Gear-for row, button and list exist")
+local inBlocks = false
+for _, b in ipairs((host and host.blocks) or {}) do
+  if b.region == (host and host.gearForRow) then inBlocks = true end
+end
+check(inBlocks, "H: the Gear-for row is a block in the flow (it scrolls and clips with the stack)")
+check(btnText(host and host.gearForButton) == "Auto (Holy)  v",
+  "H: the button shows Auto (Holy) (got " .. tostring(btnText(host and host.gearForButton)) .. ")")
+check(host and host.gearForMenu:GetParent() == host,
+  "H: the list is parented to the host, so the viewport does not clip it")
+local open = host and host.gearForButton:GetScript("OnClick")
+check(type(open) == "function", "H: the button has its click")
+if type(open) == "function" then pcall(open, host.gearForButton) end
+check(host and host.gearForMenu:IsShown() == true, "H: a click opens the list")
+local items = (host and host.gearForItems) or {}
+local want = { "> Auto (Holy)", "Holy", "Protection (Balanced)", "Protection (Defensive)",
+  "Protection (Offensive)", "Retribution" }
+check(#items == #want, "H: Auto plus the five Paladin specs (got " .. #items .. ")")
+for i, w in ipairs(want) do
+  check(items[i] and btnText(items[i]) == w,
+    "H: item " .. i .. " is " .. w .. " (got " .. tostring(items[i] and btnText(items[i])) .. ")")
+end
+local pickRet = items[6] and items[6]:GetScript("OnClick")
+if type(pickRet) == "function" then pcall(pickRet, items[6]) end
+check(ChestAdvisorDB.gearFor == "ret", "H: picking Retribution stores ret (got " .. tostring(ChestAdvisorDB.gearFor) .. ")")
+check(host and host.gearForMenu:IsShown() ~= true, "H: a pick closes the list")
+check(btnText(host and host.gearForButton) == "Retribution  v",
+  "H: the button shows the chosen spec (got " .. tostring(btnText(host and host.gearForButton)) .. ")")
+check(build().weightsKey == "ret", "H: the chosen spec drives the verdicts")
+if type(open) == "function" then pcall(open, host.gearForButton) end
+check(items[6] and btnText(items[6]) == "> Retribution", "H: the list marks the chosen spec")
+local pickAuto = items[1] and items[1]:GetScript("OnClick")
+if type(pickAuto) == "function" then pcall(pickAuto, items[1]) end
+check(ChestAdvisorDB.gearFor == "auto", "H: picking Auto stores the word auto (got " .. tostring(ChestAdvisorDB.gearFor) .. ")")
+check(btnText(host and host.gearForButton) == "Auto (Holy)  v", "H: and the button says Auto (Holy) again")
+-- A second click on the button closes an open list.
+if type(open) == "function" then pcall(open, host.gearForButton); pcall(open, host.gearForButton) end
+check(host and host.gearForMenu:IsShown() ~= true, "H: a second click closes the list")
+-- Nothing read: plain Auto.
 uninstall()
 host = settings()
-label = host and host.roleClear and host.roleClear.label and host.roleClear.label:GetText()
-check(label == "Auto", "G: no pick: the box says Auto (got " .. tostring(label) .. ")")
+check(btnText(host and host.gearForButton) == "Auto  v",
+  "H: no talent pick: the button says plain Auto (got " .. tostring(btnText(host and host.gearForButton)) .. ")")
+-- A pure class gets the row too (Role is hidden there; Gear-for is not).
+setClass("Mage", "MAGE")
+host = settings()
+check(host and host.gearForRow:IsShown() ~= false, "H: a Mage still has the Gear-for row")
+if type(open) == "function" then
+  local o = host.gearForButton:GetScript("OnClick")
+  if type(o) == "function" then pcall(o, host.gearForButton) end
+end
+check(#(host.gearForItems or {}) >= 4 and btnText(host.gearForItems[4]) == "Frost",
+  "H: a Mage lists Auto, Arcane, Fire, Frost")
+setClass("Paladin", "PALADIN")
+setDB(nil, nil)
 
 -- ---- M. mutations ----------------------------------------------------------
 local function runLeg(caPath, optPath)
@@ -638,9 +722,11 @@ if not IN_LEG then
       ("{ name = %q, key = %q }"):format(e[2][1], e[3][2]), at = s1 }
   end
   local OPT_MUTANTS = {
-    { "the Auto box never labelled", "    host.roleClear.label:SetText(autoRoleText(token))\n", "" },
-    { "the old role note", "Role selects the stat order. Auto follows your talents.",
-      "Role selects the stat order. Leave it clear to use the spec." },
+    { "the recorded role hidden from the note", "    host.roleNote:SetText(gearForNote(role))\n",
+      "    host.roleNote:SetText(gearForNote(nil))\n" },
+    { "the recorded role hidden from the hover", "    lines[#lines + 1] = \"Recorded /up role: \" .. w\n",
+      "    lines[#lines + 0] = \"Recorded /up role: \" .. w\n" },
+    { "the Auto item not named from the tree", "    if ok and type(text) == \"string\" and text ~= \"\" then autoLabel = text end\n", "" },
   }
   for _, m in ipairs(OPT_MUTANTS) do m.opt = true; MUTANTS[#MUTANTS + 1] = m end
   for _, m in ipairs(MUTANTS) do
