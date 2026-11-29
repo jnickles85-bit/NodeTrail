@@ -36,15 +36,16 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 - **An old item that's only ahead because of its enchant** no longer blocks an upgrade (#69).
   Touchstone checks the pair again without your worn item's enchant, and if the new piece wins,
   it says Upgrade and notes "the old item is ahead only by its enchant". You can always move the
-  enchant over.
+  enchant over. An enchant on your top stat still counts, so losing it reads Downgrade.
 - **Hit, Defense and Expertise past the cap don't count toward that check** (#69). Only the part
   of a gain you can actually use is weighed against the loss, and a stat is never counted twice
   when Touchstone can't read your current value. Weapons are judged exactly as before.
 - **A worse armor material no longer spoils a clean stat upgrade** (#71). Cloth on a leather
   wearer (or leather on mail, and so on) used to knock a pure stat gain down to Trade-off or
-  Sidegrade. Now armor type works like armor value: it only breaks ties, and your stats win. So
-  +3 Intellect cloth bracers over plain leather bracers read Upgrade for a Resto druid. A truly
-  mixed trade on a worse material still reads Not an upgrade.
+  Sidegrade. Armor type no longer blocks a stat upgrade; it only turns a real mixed trade into
+  Not an upgrade. So +3 Intellect cloth bracers over plain leather bracers read Upgrade for a
+  Resto druid. The small losses forgiven above (a little Stamina, or only the old item's
+  enchant) also read Upgrade on a worse material.
 
 ## [0.3.14-beta] - 2026-11-29
 
