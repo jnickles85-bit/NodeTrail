@@ -67,23 +67,20 @@ local function playerClassToken()
   return nil
 end
 
-local function talentSpecName()
-  if not (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization
-      and C_SpecializationInfo.GetSpecializationInfo) then
-    return nil
+-- (fk/gearfor-auto-label) What Auto is following, in the advisor's words:
+-- "Auto (Holy)" when it read a talent tree (the #65 pick), plain "Auto" when it
+-- could not. The client's spec read is not asked: on Forever it names the class.
+local function autoGearForLabel()
+  if type(ChestAdvisor) == "table" and type(ChestAdvisor.autoGearForText) == "function" then
+    local ok, text = pcall(ChestAdvisor.autoGearForText, playerClassToken())
+    if ok and type(text) == "string" and text ~= "" then return text end
   end
-  local ok, idx = pcall(C_SpecializationInfo.GetSpecialization)
-  if not ok or type(idx) ~= "number" or idx == 0 then return nil end
-  local ok2, _, name = pcall(C_SpecializationInfo.GetSpecializationInfo, idx)
-  if ok2 and type(name) == "string" and name ~= "" then return name end
-  return nil
+  return "Auto"
 end
 
 -- ── "Gear for": the one sub-option the pack still has ─────────────────────
 local function gearForChoices()
-  local talent = talentSpecName()
-  local autoLabel = talent and ("Auto (talents: " .. talent .. ")") or "Auto (talents)"
-  local out = { { key = nil, label = autoLabel } }
+  local out = { { key = nil, label = autoGearForLabel() } }
   if type(ChestAdvisor) == "table" and type(ChestAdvisor.specsFor) == "function" then
     local list = ChestAdvisor.specsFor(playerClassToken())
     if type(list) == "table" then
@@ -115,7 +112,7 @@ local function gearForLabelFor(key)
       return c.label
     end
   end
-  return "Auto (talents)"
+  return "Auto"
 end
 
 local function refreshGearForButton()
