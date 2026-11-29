@@ -14,9 +14,14 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   first and Strength sits in the middle. Hunters drop to an 8% hit cap and add Haste, Protection
   Warriors pick up Block Value, Feral Bear (Offensive) puts Crit above Haste, and Enhancement and
   Elemental Shamans get reordered lists. The rest are small renames or new page dates.
-- **Arms leveling ranks Strength above Agility.** The Icy Veins page lists Agility and Crit
-  before Strength, but its numbered sections are a list of stats to look for, not a ranking: it
-  calls Strength one of your best leveling stats. Fury's list already had Strength first.
+- **Arms leveling no longer ranks Agility above Strength.** The Icy Veins page lists Agility and
+  Crit before Strength, but its numbered sections are a list of stats to look for, not a ranking:
+  it calls Strength one of your best leveling stats. Only Agility moves. It now shares Strength
+  and Attack Power's place, where Strength beats it (see below), and Attack Power and Agility
+  are even. Crit stays above Strength, as the page has it. Because Agility now sits at the bottom
+  of the list, a small Agility loss next to a Hit, Expertise or Crit gain can read Upgrade, and
+  Crit now beats Agility. Comparisons without Agility read as before. Fury's list already had
+  Strength first.
 - **Leveling has its own lists now.** When Context is set to Leveling and you're under 60,
   Touchstone uses the leveling stat priority for your spec from Icy Veins (Mobalytics for
   Warlocks). Dungeon, Raid and level 60 still use the Wowhead lists. Feral Bear has no leveling
@@ -43,6 +48,7 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   reads Downgrade. It applies on every list, Leveling included, and for weapons too. Any other
   stat the item loses is still judged as usual. The set-aside Agility doesn't count, but a
   Trade-off still lists it with the other stats (for example "+Strength vs -Agility, -Haste").
+  The "loses much more than it gains" note lists only the stats that counted.
   Only Arms and Fury Warriors work this way; other specs are unchanged.
 - **Spell power counts for healers.** "Increases damage and healing done" now counts as Healing
   Power on healer lists that only name Healing Power, and healer weapon comparisons that move it

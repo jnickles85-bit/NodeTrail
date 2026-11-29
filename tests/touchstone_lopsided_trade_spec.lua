@@ -459,8 +459,11 @@ do
       local p = V.profileFor(s)
       local tag = key .. " " .. ctx
       local uv, ur, ud = V.orderVerdict({ Strength = 10 }, { Agility = 20 }, s, nil, p)
+      -- No reason text after the tier label (Arms Leveling's label itself
+      -- names Agility, since Agility shares the Strength tier there).
       check(uv == "UPGRADE" and type(ur) == "string" and ur:find("outranks", 1, true) == nil
-          and ur:find("Agility", 1, true) == nil
+          and ur:find("\226\128\148", 1, true) == nil
+          and (ur:find("Agility", 1, true) == nil or ur:find("Strength & Attack Power & Agility", 1, true))
           and type(ud) == "table" and type(ud.dominated) == "table",
         tag .. ": +10 Strength vs -20 Agility is an Upgrade (got " .. tostring(uv) .. ": " .. tostring(ur) .. ")")
       local bv = V.orderVerdict({ Strength = 1 }, { Agility = 60 }, s, nil, p)
@@ -479,38 +482,60 @@ do
       check(cv ~= "UPGRADE", tag .. ": a Crit loss beside the Agility loss is judged as usual (got " .. tostring(cv) .. ")")
     end
   end
-  -- Arms Leveling now ranks Strength/Attack Power above Agility/Crit (the Icy
-  -- Veins page's numbered sections are not a ranking; see the list's order
-  -- note), so the list and Mightie's rule agree. Amounts do not matter.
+  -- Arms Leveling: only Agility moves (the Icy Veins page's numbered sections
+  -- are not a ranking; see the list's order note). It joins the Strength &
+  -- Attack Power tier; Critical Strike keeps its place above them, as on the
+  -- page, so Crit against Strength reads exactly as it did. Mightie's rule
+  -- settles Strength against Agility on that shared tier. Amounts do not matter.
   local AL = spec("WARRIOR", "arms", "leveling")
   AL.level = 30
   local pAL = V.profileFor(AL)
-  check(pAL.tiers[3].stats[1] == "Strength" and pAL.tiers[4].stats[1] == "Agility",
-    "Arms Leveling: Strength & Attack Power sit above Agility & Crit")
+  local function tierOf(word)
+    for i, t in ipairs(pAL.tiers) do
+      for _, w in ipairs(t.stats) do if w == word then return i end end
+    end
+  end
+  check(tierOf("Hit") == 2 and tierOf("Crit") == 3 and tierOf("Strength") == 4 and tierOf("AttackPower") == 4
+      and tierOf("Agility") == 4 and #pAL.tiers == 4,
+    "Arms Leveling: Hit & Expertise, then Crit, then Strength, Attack Power and Agility on one tier")
   local l1 = V.orderVerdict({ Strength = 1 }, { Agility = 20 }, AL, nil, pAL)
   check(l1 == "UPGRADE", "Arms Leveling: +1 Strength vs -20 Agility is an Upgrade (got " .. tostring(l1) .. ")")
   local l2 = V.orderVerdict({ Agility = 20 }, { Strength = 1 }, AL, nil, pAL)
   check(l2 == "NOT_UPGRADE", "Arms Leveling: +20 Agility vs -1 Strength is a Downgrade (got " .. tostring(l2) .. ")")
-  -- +1 Expertise +4 Agility vs +5 Strength: Strength is no longer on the
-  -- bottom tier, so the #69 small-loss relief does not cover its loss, with or
-  -- without the rule (the rule also sets the Agility gain aside).
+  -- Crit against Strength is untouched by the move (Review on 9e673db).
+  local c1, c1r = V.orderVerdict({ Crit = 2 }, { Strength = 10 }, AL, nil, pAL)
+  check(c1 == "TRADE_OFF" and type(c1r) == "string" and c1r:find("decided by Crit", 1, true),
+    "Arms Leveling: +2 Crit vs -10 Strength stays a Trade-off decided by Crit (got " .. tostring(c1) .. ": " .. tostring(c1r) .. ")")
+  local c2, c2r = V.orderVerdict({ Strength = 10 }, { Crit = 2 }, AL, nil, pAL)
+  check(c2 == "NOT_UPGRADE" and type(c2r) == "string" and c2r:find("small loss", 1, true) == nil,
+    "Arms Leveling: +10 Strength vs -2 Crit stays a Downgrade, not a forgiven loss (got " .. tostring(c2) .. ": " .. tostring(c2r) .. ")")
+  local c3 = V.orderVerdict({ Crit = 1 }, { AttackPower = 20 }, AL, nil, pAL)
+  check(c3 == "TRADE_OFF", "Arms Leveling: +1 Crit vs -20 Attack Power stays a Trade-off (got " .. tostring(c3) .. ")")
+  -- Hit against Strength keeps the #69 small-loss relief (Strength is still
+  -- on the bottom tier).
+  local h1, h1r = V.orderVerdict({ Hit = 1 }, { Strength = 1 }, AL, nil, pAL)
+  check(h1 == "UPGRADE" and type(h1r) == "string" and h1r:find("small loss", 1, true),
+    "Arms Leveling: +1 Hit vs -1 Strength stays a forgiven small loss (got " .. tostring(h1) .. ": " .. tostring(h1r) .. ")")
+  -- +1 Expertise +4 Agility vs +5 Strength reads as it did: a Trade-off.
   local l3, l3r = V.orderVerdict({ Expertise = 1, Agility = 4 }, { Strength = 5 }, AL, nil, pAL)
   check(l3 == "TRADE_OFF" and type(l3r) == "string" and l3r:find("small loss", 1, true) == nil,
     "Arms Leveling: +1 Expertise +4 Agility vs +5 Strength is a Trade-off, not a forgiven loss (got "
       .. tostring(l3) .. ": " .. tostring(l3r) .. ")")
-  -- With the rule off, the list alone: +10 Strength (weight 2) vs -20
-  -- Agility (weight 1) is 20 vs 20, a Trade-off, and +1 Strength vs -20
-  -- Agility is the lopsided Downgrade. The rule makes both Upgrades.
+  -- With the rule off, the list alone: Strength and Agility share a tier, so
+  -- it cannot separate them (+10 Strength vs -20 Agility and +1 Strength vs
+  -- -20 Agility are Trade-offs), and +1 Expertise +4 Agility vs +5 Strength
+  -- gets the #69 small-loss relief. The rule makes the first two Upgrades and
+  -- sets the Agility gain aside in the third, which leaves a Trade-off, as
+  -- before Agility moved.
   local savedDom = V.STAT_DOMINANCE
   V.STAT_DOMINANCE = {}
   local o10 = V.orderVerdict({ Strength = 10 }, { Agility = 20 }, AL, nil, pAL)
-  local o1, o1r = V.orderVerdict({ Strength = 1 }, { Agility = 20 }, AL, nil, pAL)
+  local o1 = V.orderVerdict({ Strength = 1 }, { Agility = 20 }, AL, nil, pAL)
   local o3 = V.orderVerdict({ Expertise = 1, Agility = 4 }, { Strength = 5 }, AL, nil, pAL)
   V.STAT_DOMINANCE = savedDom
   check(o10 == "TRADE_OFF", "rule off, Arms Leveling: +10 Strength vs -20 Agility is a Trade-off (got " .. tostring(o10) .. ")")
-  check(o1 == "NOT_UPGRADE" and type(o1r) == "string" and o1r:find("loses much more", 1, true),
-    "rule off, Arms Leveling: +1 Strength vs -20 Agility is the lopsided Downgrade (got " .. tostring(o1) .. ")")
-  check(o3 == "TRADE_OFF", "rule off, Arms Leveling: +1 Expertise +4 Agility vs +5 Strength is a Trade-off (got " .. tostring(o3) .. ")")
+  check(o1 == "TRADE_OFF", "rule off, Arms Leveling: +1 Strength vs -20 Agility is a Trade-off (got " .. tostring(o1) .. ")")
+  check(o3 == "UPGRADE", "rule off, Arms Leveling: +1 Expertise +4 Agility vs +5 Strength is a forgiven Upgrade (got " .. tostring(o3) .. ")")
   -- Mightie: "Still list the lost Agility in the tooltip, it just doesn't
   -- count". The set-aside Agility shows in the Trade-off text like any other
   -- stat, and the verdict is the one it had without it. No reason text.
@@ -538,6 +563,19 @@ do
     local uv, ur = V.orderVerdict({ Strength = 1 }, { Agility = 50 }, AD, nil, pAD)
     check(uv == "UPGRADE" and ur == "decided by Strength [Arms]",
       "Arms: +1 Strength vs -50 Agility is a plain Upgrade (got " .. tostring(uv) .. ": " .. tostring(ur) .. ")")
+    -- The lopsided note lists only the stats that counted: the set-aside
+    -- Agility would read as part of the "much more". Fury Dungeon, +1
+    -- Strength vs -50 Agility -30 Stamina.
+    local FD = spec("WARRIOR", "fury", "dungeon")
+    FD.level = 60
+    local lv, lr, ld = V.orderVerdict({ Strength = 1 }, { Agility = 50, Stamina = 30 }, FD, nil, V.profileFor(FD))
+    check(lv == "NOT_UPGRADE" and type(ld) == "table" and ld.lopsidedNote
+        == "loses much more than it gains (+Strength vs " .. "\226\136\146" .. "Stamina)"
+        and type(lr) == "string" and lr:find("Agility", 1, true) == nil,
+      "Fury: the lopsided note leaves out the set-aside Agility (got " .. tostring(lv) .. ": " .. tostring(lr) .. ")")
+    check(type(ld) == "table" and type(ld.lopsidedTradeOff) == "table" and type(ld.lopsidedTradeOff[2]) == "string"
+        and ld.lopsidedTradeOff[2]:find("Agility", 1, true),
+      "Fury: the Trade-off it would have read still lists the Agility")
     -- Armor path, same text.
     local ev, er = V.evaluate({ canUse = true, line = { "C", "Chest Plate", "400 Armor", "+1 Strength" } },
       { line = { "W", "Chest Plate", "400 Armor", "+50 Agility", "Equip: Improves your haste rating by 1." } }, AD)

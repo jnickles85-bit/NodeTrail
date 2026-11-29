@@ -4593,12 +4593,12 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/arms-warrior-leveling",
 				updated = "2026-11-16",
 				fetched = "2026-11-29",
-				-- order note: Strength & Attack Power is ranked above Agility & Critical Strike here, though the page numbers them 4 and 3. The page's numbered sections list the stats to look for; they are not a ranking: it never says Agility beats Strength, and it calls Strength "one of your best stats for leveling" and items with both "some of your best possible gear choices". Mightie, 2026-11-29: "it just lists stats not the actual ranking". This also matches his rule that a DPS warrior gaining Strength and losing Agility is an upgrade (Verdict.STAT_DOMINANCE).
+				-- order note: Only Agility moves. The page puts it with Critical Strike at 3, above Strength & Attack Power at 4; here it sits on one tier with Strength & Attack Power, and Critical Strike keeps its place above them, as the page's numbering and its intro ("look for Hit, Expertise, Critical Strike and Strength") have it. The page's numbered sections list the stats to look for; they are not a ranking: it never says Agility beats Strength, and it calls Strength "one of your best stats for leveling" and items with both "some of your best possible gear choices". Mightie, 2026-11-29: "it just lists stats not the actual ranking". He ruled on Strength vs Agility only: a DPS warrior gaining Strength and losing Agility is an upgrade, which Verdict.STAT_DOMINANCE decides within this tier. Agility joins the Strength tier rather than going below it so that every comparison that doesn't involve Agility (Strength and Attack Power against Hit, Expertise or Critical Strike) stays exactly as the page has it.
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
 					{ name = "Hit & Expertise", stats = { "Hit", "Expertise" } },
-					{ name = "Strength & Attack Power", stats = { "Strength", "AttackPower" } },
-					{ name = "Agility & Critical Strike Chance", stats = { "Agility", "Crit" } },
+					{ name = "Crit", stats = { "Crit" } },
+					{ name = "Strength & Attack Power & Agility", stats = { "Strength", "AttackPower", "Agility" } },
 				},
 				source = "https://www.icy-veins.com/wow-forever/arms-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Arms Warrior leveling stat priority, by Abide. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
 			},
@@ -6614,10 +6614,10 @@ Verdict.LOPSIDED_POINT_WORDS = {
 -- Mightie's rule, in his words (Nov 29 2:14 PM): "For a dps warrior gaining
 -- 10 str and losing agility is always an upgrade". As built and kept on
 -- purpose: amounts do not matter (+1 Strength for -50 Agility is an Upgrade),
--- and it applies on every list, Leveling included. The Arms and Fury Leveling
--- lists rank Strength above Agility, so the rule agrees with them (the Icy
--- Veins Arms page's numbered sections are not a ranking; see that list's order
--- note). Since the Agility difference is set aside, an Agility gain cannot
+-- and it applies on every list, Leveling included. Fury Leveling ranks
+-- Strength above Agility; Arms Leveling puts Agility on the Strength & Attack
+-- Power tier, where this rule settles the two (the Icy Veins Arms page's
+-- numbered sections are not a ranking; see that list's order note). Since the Agility difference is set aside, an Agility gain cannot
 -- help forgive a Strength loss (#69). A worse armor material does not soften the resulting
 -- Upgrade (#71). Mightie, 2:27 PM: Warriors only; no reason text for it.
 Verdict.STAT_DOMINANCE = {
@@ -7143,7 +7143,10 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 					break
 				end
 			end
-			local both = Verdict.tradeOffText(shownGainsLosses()):gsub("^Trade%-off: ", "")
+			-- Only the stats that were counted: a set-aside stat listed here
+			-- would read as part of the "much more". The Trade-off text above
+			-- is the one place that lists it.
+			local both = Verdict.tradeOffText(gains, losses):gsub("^Trade%-off: ", "")
 			local note = "loses much more than it gains (" .. both .. ")"
 			local v, r, d = finish("NOT_UPGRADE",
 				Verdict.orderReason(profile, "downgrade", label, src) .. " — " .. note,

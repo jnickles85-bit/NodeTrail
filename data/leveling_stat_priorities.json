@@ -1,7 +1,7 @@
 {
   "source": "Leveling-context stat lists for WoW: Forever",
   "fetched": "2026-11-29",
-  "rule": "Mightie, 2026-11-29: Icy Veins spec leveling pages are the source for the Leveling context, and Mobalytics for Warlock (Icy Veins shows Warlock as an unnumbered bullet list). This is an exception to the Wowhead-only rule, which still governs every endgame list in wowhead_stat_priorities.json. Feral Bear has no leveling list of its own, so it keeps its endgame list. Lists are verbatim; items joined by '&' or ',' under one number are ties on one tier. Exception: Arms Warrior's tiers are reordered (Strength above Agility); see its orderNote.",
+  "rule": "Mightie, 2026-11-29: Icy Veins spec leveling pages are the source for the Leveling context, and Mobalytics for Warlock (Icy Veins shows Warlock as an unnumbered bullet list). This is an exception to the Wowhead-only rule, which still governs every endgame list in wowhead_stat_priorities.json. Feral Bear has no leveling list of its own, so it keeps its endgame list. Lists are verbatim; items joined by '&' or ',' under one number are ties on one tier. Exception: Arms Warrior's list moves Agility alone, onto the Strength & Attack Power tier (Critical Strike keeps its place); see its orderNote.",
   "specs": [
     {
       "class": "Warrior",
@@ -26,19 +26,19 @@
           "Expertise"
         ],
         [
-          "Strength",
-          "Attack Power"
+          "Critical Strike"
         ],
         [
-          "Agility",
-          "Critical Strike"
+          "Strength",
+          "Attack Power",
+          "Agility"
         ]
       ],
       "notes": [
         "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier.",
-        "Tiers 3 and 4 are swapped from the page's numbering; see orderNote."
+        "The page's '3. Agility & Critical Strike' is split: Critical Strike keeps its place above Strength & Attack Power, and only Agility moves, onto the Strength & Attack Power tier; see orderNote."
       ],
-      "orderNote": "Strength & Attack Power is ranked above Agility & Critical Strike here, though the page numbers them 4 and 3. The page's numbered sections list the stats to look for; they are not a ranking: it never says Agility beats Strength, and it calls Strength \"one of your best stats for leveling\" and items with both \"some of your best possible gear choices\". Mightie, 2026-11-29: \"it just lists stats not the actual ranking\". This also matches his rule that a DPS warrior gaining Strength and losing Agility is an upgrade (Verdict.STAT_DOMINANCE)."
+      "orderNote": "Only Agility moves. The page puts it with Critical Strike at 3, above Strength & Attack Power at 4; here it sits on one tier with Strength & Attack Power, and Critical Strike keeps its place above them, as the page's numbering and its intro (\"look for Hit, Expertise, Critical Strike and Strength\") have it. The page's numbered sections list the stats to look for; they are not a ranking: it never says Agility beats Strength, and it calls Strength \"one of your best stats for leveling\" and items with both \"some of your best possible gear choices\". Mightie, 2026-11-29: \"it just lists stats not the actual ranking\". He ruled on Strength vs Agility only: a DPS warrior gaining Strength and losing Agility is an upgrade, which Verdict.STAT_DOMINANCE decides within this tier. Agility joins the Strength tier rather than going below it so that every comparison that doesn't involve Agility (Strength and Attack Power against Hit, Expertise or Critical Strike) stays exactly as the page has it."
     },
     {
       "class": "Warrior",
