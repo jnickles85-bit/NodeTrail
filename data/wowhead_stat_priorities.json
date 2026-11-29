@@ -746,7 +746,7 @@
       "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Retribution Paladin Stat Priority in WoW Forever",
-      "intro": "The priority below is built from the data we have based on the beta. Expect it to shift once Level 60 dungeon and raid gear is available.",
+      "intro": "The priority below is built from the data we have based on the third-party simulators. Expect it to shift over time.",
       "verbatim": [
         "1. Hit Chance (1%)",
         "2. Expertise (1%)",
@@ -1281,11 +1281,7 @@
         "4. Intellect",
         "5. Spirit",
         "6. Mp5",
-        "7. Spell Damage (Only while leveling)",
-        "8. Hit Chance until 17% (Only while leveling)",
-        "9. Spell Piercing (Only while leveling)",
-        "10. Strength (Only while leveling)",
-        "11. Stamina"
+        "7. Spell Damage (Only while leveling)"
       ],
       "tiers": [
         [
@@ -1309,28 +1305,15 @@
         ],
         [
           "Spell Damage"
-        ],
-        [
-          "Hit Chance"
-        ],
-        [
-          "Spell Piercing"
-        ],
-        [
-          "Strength"
-        ],
-        [
-          "Stamina"
         ]
       ],
-      "caps": {
-        "Hit Chance": "17% (tagged only while leveling)"
-      },
+      "caps": {},
       "notes": [
-        "Items 7-10 are tagged '(Only while leveling)'."
+        "Item 7 is tagged '(Only while leveling)'.",
+        "The live page lists 7 items (read Nov 29 twice by Review, and again for this fix); the body text after item 7 starts with the stat explanations. Items 8-11 from an earlier capture (Hit Chance until 17%, Spell Piercing, Strength, Stamina) had no page evidence and were dropped."
       ],
       "leveling_variant": "tagged-item-on-endgame-list",
-      "change_since_2026_11_11": "Page date unchanged (2026/11/01). Today's read shows 11 items; the Nov 11 capture had 7. WebFetch today still cuts the list after item 7 (an inline icon after it breaks that reader), so the Nov 11 capture was truncated, not changed. Items 8-11 were already on the page."
+      "change_since_2026_11_11": "Page date unchanged (2026/11/01). Still 7 items, same as the Nov 11 capture."
     },
     {
       "class": "Priest",
