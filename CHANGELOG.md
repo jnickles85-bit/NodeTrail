@@ -20,14 +20,18 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   list, so it keeps its usual one.
 
 ### Fixed
-- **Giving up a lot for a little now reads Downgrade, for every role.** If an item loses at
-  least twice as many stat points as it gains (counting the main stats and spell power), it's a
-  Downgrade instead of a Trade-off. Spiked Club of the Owl against Staff of Orgrimmar (+2 Spirit
-  for -4 Intellect and the staff's +18 spell power) is now a Downgrade, and so is +1 Spirit for
-  -20 Stamina. Hit, Crit, weapon DPS, Attack Power and Armor aren't counted this way.
+- **Giving up a lot for a little now reads Downgrade, for every role.** If the top stat that
+  changes is a gain, but the item loses at least twice as many stat points as it gains (counting
+  the main stats and spell power), it's a Downgrade instead of a Trade-off. Spiked Club of the Owl
+  against Staff of Orgrimmar (+2 Spirit for -4 Intellect and the staff's +18 spell power) is now a
+  Downgrade. So is +1 Spirit for -20 Stamina, which 0.3.15-beta's notes called "still a
+  Trade-off"; that line no longer holds. Hit, Crit, Haste, Expertise, Defense, MP5, weapon DPS,
+  weapon skill, Attack Power and Armor aren't counted. If the item gains any of those, the rule
+  stays off and it reads Trade-off as before.
 - **Spell power counts for healers.** "Increases damage and healing done" now counts as Healing
   Power on healer lists that only name Healing Power, and healer weapon comparisons that move it
-  are judged instead of skipped.
+  are judged instead of skipped. Casters, melee and tanks are unchanged: their spell power is
+  still damage, and the healer model never judges their gear.
 - **The healer hint pointed at a setting that's gone.** It used to say "Set Role to Spell". It
   now says to type `/up role spell`, which Settings shows under Gear for. The `/up talents`
   report says "Recorded /up role" instead of "Role setting" for the same reason.

@@ -732,7 +732,7 @@ if os.getenv("TS_VERDICT_SRC") == nil and os.getenv("TS_ADVISOR_SRC") == nil the
     { "the Spell Power fold dropped from the tier walk",
       "\t\tcand = Verdict.foldSpellPowerIntoHealing(cand)\n\t\teq = Verdict.foldSpellPowerIntoHealing(eq)\n", "" },
     { "the Spell Power fold dropped from the model",
-      "\tcandStats = Verdict.foldSpellPowerIntoHealing(candStats)\n\teqStats = Verdict.foldSpellPowerIntoHealing(eqStats)\n", "" },
+      "\t\tcandStats = Verdict.foldSpellPowerIntoHealing(candStats)\n\t\teqStats = Verdict.foldSpellPowerIntoHealing(eqStats)\n", "" },
     { "the enchant guard dropped", "\t\t\t\tif eSide ~= nil then\n", "\t\t\t\tif false then\n" },
     { "the enchant scan finds nothing",
       "if Verdict.enchantMayHeal(payload) then return side[2], payload end", "" },

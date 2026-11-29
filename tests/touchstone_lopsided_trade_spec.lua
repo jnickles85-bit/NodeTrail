@@ -157,6 +157,102 @@ check(V.healingAbsorbsSpellPower(pRet) == false, "Retribution does not fold")
 local f = V.foldSpellPowerIntoHealing({ SpellPower = 18, Intellect = 6 })
 check(f.SpellPower == nil and f.Healing == 18 and f.Intellect == 6, "the fold moves Spell Power into Healing Power")
 
+-- ---- 8. Review on 16cc41e: Spell Power is healing only for a healer ---------
+-- A caster's armor Trade-off with totals must not reach the healer model, and
+-- the model must not price a caster's Spell Power as healing.
+-- Measured totals the model can price (a Holy Light record), so a caster that
+-- reached the model would get a healing answer: Review saw "UPGRADE: Leveling
+-- healing" for exactly this pair on 16cc41e.
+local CASTER_TOTALS = { pool = 2060, regenCasting = 5.5885, crit = 6.38, bonusHealing = 36, level = 34,
+  regenMeasured = true, spell = { id = 19939, name = "Holy Light", rank = 5, cost = 190, castTimeMs = 2500 },
+  stats = { Intellect = 101, Spirit = 80 } }
+local arbCalls = 0
+local realJudge = _G.Arbitration.judge
+_G.Arbitration.judge = function(...) arbCalls = arbCalls + 1; return realJudge(...) end
+for _, row in ipairs({ { "Frost Mage", "MAGE", "frost" }, { "Destruction Warlock", "WARLOCK", "destruction" } }) do
+  local cs = spec(row[2], row[3], "leveling", { role = "spell", clientRole = "DAMAGER" })
+  cs.level = 34
+  check(V.spellPowerHealsFor(cs) == false, row[1] .. ": Spell Power is not healing")
+  check(V.healerModelFor(cs) == false, row[1] .. ": not a healer-model spec")
+  arbCalls = 0
+  local av, ar, ad = V.evaluate({ canUse = true, line = { "Cand", "Chest Cloth", "40 Armor",
+      "Equip: Increases damage and healing done by magical spells and effects by up to 12." } },
+    { line = { "Worn", "Chest Cloth", "40 Armor", "+5 Intellect" } }, cs, nil, nil, CASTER_TOTALS)
+  check(av == "TRADE_OFF", row[1] .. ": +12 Spell Power vs -5 Intellect with totals stays a Trade-off (got "
+    .. tostring(av) .. ": " .. tostring(ar) .. ")")
+  check(arbCalls == 0 and not (type(ad) == "table" and ad.arbitration),
+    row[1] .. ": the healer model is never asked (asked " .. arbCalls .. ")")
+  check(type(ar) == "string" and ar:lower():find("heal", 1, true) == nil,
+    row[1] .. ": nothing about healing in the reason (got " .. tostring(ar) .. ")")
+end
+-- Verdict.arbitrate called directly for a caster keeps the model's refusal.
+do
+  local cs = spec("MAGE", "frost", "leveling", { role = "spell", clientRole = "DAMAGER" })
+  local fv, _, fd = V.arbitrate({ SpellPower = 12 }, { Intellect = 5 }, cs, CASTER_TOTALS)
+  check(fv == nil and type(fd) == "table" and fd.declined == true,
+    "a caster's Spell Power pair is still declined by the model, not priced as healing")
+end
+_G.Arbitration.judge = realJudge
+
+-- ---- 9. Only when the first changed ranked tier is a gain -------------------
+local FROST = spec("MAGE", "frost", "dungeon")
+local pFrost = V.profileFor(FROST)
+v, r = V.orderVerdict({ SpellPower = 1 }, { FrostPower = 3 }, FROST, nil, pFrost)
+check(v == "TRADE_OFF" and type(r) == "string" and r:find("loses much more", 1, true) == nil,
+  "an intra-tier conflict (+1 Spell Power vs -3 Frost Damage) is not a lopsided Downgrade (got "
+    .. tostring(v) .. ": " .. tostring(r) .. ")")
+
+-- ---- 10. A caster Spell Power lopsided case --------------------------------
+v, r, d = V.orderVerdict({ SpellPower = 2 }, { Intellect = 5, Spirit = 3 }, FROST, nil, pFrost)
+check(v == "NOT_UPGRADE" and type(r) == "string" and r:find("loses much more than it gains", 1, true),
+  "Frost: +2 Spell Power vs -5 Intellect -3 Spirit is a lopsided Downgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+check(type(d) == "table" and type(d.lopsided) == "table" and d.lopsided.gained == 2 and d.lopsided.lost == 8,
+  "Frost: 2 points gained, 8 lost")
+v = V.orderVerdict({ SpellPower = 3 }, { Intellect = 5 }, FROST, nil, pFrost)
+check(v == "TRADE_OFF", "Frost: +3 Spell Power vs -5 Intellect stays a Trade-off (got " .. tostring(v) .. ")")
+
+-- ---- 11. A stat in two windows on the loss side -----------------------------
+-- A word named by two tiers is counted once.
+local TWO = { name = "Two windows", kind = "order", tiers = {
+  { name = "Stamina", stats = { "Stamina" } },
+  { name = "Strength", stats = { "Strength" } },
+  { name = "Agility", stats = { "Agility" } },
+  { name = "Strength again", stats = { "Strength" } },
+} }
+v = V.orderVerdict({ Stamina = 2 }, { Strength = 3 }, nil, nil, TWO)
+check(v == "TRADE_OFF", "a Strength loss on two tiers counts once: 3 vs 2 stays a Trade-off (got " .. tostring(v) .. ")")
+v = V.orderVerdict({ Stamina = 2 }, { Strength = 4 }, nil, nil, TWO)
+check(v == "NOT_UPGRADE", "4 Strength vs 2 Stamina is the 2x Downgrade (got " .. tostring(v) .. ")")
+-- Protection Paladin's Hit sits in two capped windows; Hit is not a point word,
+-- so losing it in both never feeds the count.
+local PP = spec("PALADIN", "prot", "dungeon")
+local pPP = V.profileFor(PP)
+v, r = V.orderVerdict({ Stamina = 1 }, { Hit = 60 }, PP, nil, pPP)
+check(v == "TRADE_OFF" and type(r) == "string" and r:find("loses much more", 1, true) == nil,
+  "Prot Paladin: a Hit loss across both windows is not counted (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+
+-- ---- 12. The knobs ---------------------------------------------------------
+do
+  local savedW = V.LOPSIDED_WEAPONS
+  V.LOPSIDED_WEAPONS = false
+  local wv = V.orderVerdict({ Intellect = 2, Spirit = 2 }, { Intellect = 6, Agility = 6 }, RESTO_END, nil, pEnd, true)
+  V.LOPSIDED_WEAPONS = savedW
+  check(wv == "TRADE_OFF", "with LOPSIDED_WEAPONS off a strict comparison keeps the Trade-off (got " .. tostring(wv) .. ")")
+  local wv2 = V.orderVerdict({ Intellect = 2, Spirit = 2 }, { Intellect = 6, Agility = 6 }, RESTO_END, nil, pEnd, true)
+  check(wv2 == "NOT_UPGRADE", "with LOPSIDED_WEAPONS on (today) a strict comparison uses the rule")
+  local savedP = V.lopsidedPoints
+  local tiersSeen = {}
+  V.lopsidedPoints = function(word, units, tierIdx, prof)
+    tiersSeen[word] = tierIdx
+    return savedP(word, units, tierIdx, prof)
+  end
+  V.orderVerdict({ Spirit = 2 }, { Intellect = 4 }, RESTO_END, nil, pEnd)
+  V.lopsidedPoints = savedP
+  check(tiersSeen.Spirit == 4 and tiersSeen.Intellect == 5,
+    "Verdict.lopsidedPoints gets each word's tier (got Spirit " .. tostring(tiersSeen.Spirit)
+      .. ", Intellect " .. tostring(tiersSeen.Intellect) .. ")")
+end
+
 if failed > 0 then
   io.stderr:write(("%d check(s) failed\n"):format(failed))
   os.exit(1)
