@@ -78,6 +78,9 @@
 # (Review round 1). Amounts become points in one helper,
 # Verdict.minorLossPoints (parser units today; 1 point per percent is a
 # one-line switch there if the owner prefers it).
+# Per stat, usable points never exceed the item's raw difference, so a stat
+# listed in two cap windows (Hit, Defense, Expertise) counts once when the
+# current value is unreadable (Review round 2).
 # tests/touchstone_enchant_only_loss_spec.lua drives both pairs and the guards.
 --- a/ChestAdvisor/Verdict.lua
 +++ b/ChestAdvisor/Verdict.lua
@@ -497,7 +500,7 @@
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4201,12 +4487,1877 @@
+@@ -4201,12 +4487,1887 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -2097,18 +2100,28 @@
 +		if allMinor then
 +			-- Small: usable points lost on the bottom tiers <= usable points
 +			-- gained above (capped tiers count only their in-window part).
++			-- Per stat, the usable amount never exceeds the item's raw
++			-- difference: a stat listed in two cap windows with an unreadable
++			-- current value gets the full delta from each window, and must
++			-- still count once (Review round 2).
++			local function usableGain(word)
++				return math.max(0, math.min(usable[word] or 0, signedDelta(word)))
++			end
++			local function usableLoss(word)
++				return math.max(0, math.min(-(usable[word] or 0), -signedDelta(word)))
++			end
 +			local up, down, seen = 0, 0, {}
 +			for _, word in ipairs(gains) do
 +				if not seen[word] then
 +					seen[word] = true
-+					up = up + Verdict.minorLossPoints(word, math.max(0, usable[word] or 0))
++					up = up + Verdict.minorLossPoints(word, usableGain(word))
 +				end
 +			end
 +			seen = {}
 +			for _, word in ipairs(losses) do
 +				if not seen[word] then
 +					seen[word] = true
-+					down = down + Verdict.minorLossPoints(word, math.max(0, -(usable[word] or 0)))
++					down = down + Verdict.minorLossPoints(word, usableLoss(word))
 +				end
 +			end
 +			if down > up then allMinor = false end
@@ -2381,7 +2394,7 @@
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4958,123 +7109,161 @@
+@@ -4958,123 +7119,161 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -2591,8 +2604,8 @@
 +		for _, word in ipairs(terms) do
 +			if termSign(word, rawget(candStats, word), rawget(eqStats, word)) < 0 then
 +				return "NOT_UPGRADE", loseReason(word)
-+			end
-+		end
+ 			end
+ 		end
 +		return "NOT_UPGRADE", "not better than what's equipped"
 +	end
 +
@@ -2639,18 +2652,18 @@
 +			if c > e then
 +				return allow("UPGRADE", "upgrade: more " .. word .. " (" .. c .. " vs "
 +					.. e .. ") on an otherwise equal item")
- 			end
++			end
 +			return "NOT_UPGRADE", "less " .. word .. " (" .. c .. " vs "
 +				.. e .. ") on an otherwise equal item"
- 		end
++		end
++	end
++	return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
 -	return allowedV, allowedR
-+	return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
-+	end
  end
  
  
-@@ -5140,7 +7329,7 @@
+@@ -5140,7 +7339,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -2659,7 +2672,7 @@
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5875,12 +8064,20 @@
+@@ -5875,12 +8074,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -2683,7 +2696,7 @@
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5939,10 +8136,12 @@
+@@ -5939,10 +8146,12 @@
  		end
  	end
  
@@ -2700,7 +2713,7 @@
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6502,6 +8701,251 @@
+@@ -6502,6 +8711,251 @@
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
  
@@ -2952,7 +2965,7 @@
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
  	local wornNumbers = weaponNumbers(wornLines)
-@@ -6690,6 +9134,146 @@
+@@ -6690,6 +9144,146 @@
  		end
  	end
  
@@ -3099,7 +3112,7 @@
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6862,6 +9446,7 @@
+@@ -6862,6 +9456,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  

@@ -6077,18 +6077,28 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 		if allMinor then
 			-- Small: usable points lost on the bottom tiers <= usable points
 			-- gained above (capped tiers count only their in-window part).
+			-- Per stat, the usable amount never exceeds the item's raw
+			-- difference: a stat listed in two cap windows with an unreadable
+			-- current value gets the full delta from each window, and must
+			-- still count once (Review round 2).
+			local function usableGain(word)
+				return math.max(0, math.min(usable[word] or 0, signedDelta(word)))
+			end
+			local function usableLoss(word)
+				return math.max(0, math.min(-(usable[word] or 0), -signedDelta(word)))
+			end
 			local up, down, seen = 0, 0, {}
 			for _, word in ipairs(gains) do
 				if not seen[word] then
 					seen[word] = true
-					up = up + Verdict.minorLossPoints(word, math.max(0, usable[word] or 0))
+					up = up + Verdict.minorLossPoints(word, usableGain(word))
 				end
 			end
 			seen = {}
 			for _, word in ipairs(losses) do
 				if not seen[word] then
 					seen[word] = true
-					down = down + Verdict.minorLossPoints(word, math.max(0, -(usable[word] or 0)))
+					down = down + Verdict.minorLossPoints(word, usableLoss(word))
 				end
 			end
 			if down > up then allMinor = false end
