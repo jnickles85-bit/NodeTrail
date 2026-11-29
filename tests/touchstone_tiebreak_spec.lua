@@ -132,15 +132,12 @@ if type(prof) == "table" then
     "Retribution cites the Wowhead stat-priority page")
   local names = {}
   for _, tier in ipairs(prof.tiers) do names[#names + 1] = tier.name end
-  check(names[1] == "Weapon Skill" and names[2] == "Weapon DPS & Speed"
-      and names[3] == "Hit" and names[4] == "Expertise"
-      and names[5] == "Spell Damage" and names[6] == "Intellect"
-      and names[7] == "Strength & Attack Power"
-      and names[8] == "Agility & Critical Strike Chance"
-      and names[9] == "Stamina",
-    "the published Wowhead order is the shipped tier list")
-  check(prof.tiers[3].capPercent == 9 and prof.tiers[4].capPercent == 6.5,
-    "Hit is capped at 9% and Expertise at 6.5%")
+  -- Wowhead rewrote the list on 2026-11-23 (fetched 2026-11-29).
+  check(table.concat(names, ",") == "Hit,Expertise,Crit,Haste,Weapon Skill,Weapon DPS,"
+      .. "Strength,Spell Damage,Agility,Intellect,Attack Power,Spell Penetration,Stamina",
+    "the published Wowhead order is the shipped tier list (got " .. table.concat(names, ",") .. ")")
+  check(prof.tiers[1].capPercent == 8 and prof.tiers[2].capPercent == 6.5,
+    "Hit is capped at 8% and Expertise at 6.5%")
 end
 check(type(V.WEIGHT_EPSILON) == "number" and V.WEIGHT_EPSILON > 0,
   "epsilon is still a named constant (used by numeric fixture packs)")
@@ -173,21 +170,21 @@ local ONE_STR_CAND = { "X", "Back", "500 Armor", "+5 Strength", "+10 Stamina" }
 local ONE_STR_WORN = { "Y", "Back", "10 Armor", "+4 Strength" }
 local v1, r1, w1 = judge(ONE_STR_CAND, ONE_STR_WORN, RET_SPEC)
 check(v1 == "UPGRADE", "one more Strength is an upgrade, got " .. tostring(v1))
-check(type(r1) == "string" and r1:find("decided by Strength & Attack Power", 1, true),
+check(type(r1) == "string" and r1:find("decided by Strength", 1, true),
   "Strength decides before Stamina (got " .. tostring(r1) .. ")")
 local v1b = judge(ONE_STR_WORN, ONE_STR_CAND, RET_SPEC)
 check(v1b == "NOT_UPGRADE",
   "one point of Strength LESS is a downgrade, however much stamina comes with it (got "
     .. tostring(v1b) .. ")")
 
--- ---- 1e. Agility (tier 8) vs a Stamina-only swing is a Trade-off -----------
+-- ---- 1e. Agility (tier 9) vs a Stamina-only swing is a Trade-off -----------
 -- Agility is ranked above Stamina, and Armor is unlisted, so +1 Agi against
 -- 500 Armor / +10 Sta is a Trade-off — a later ranked loss is not ignored.
 local ONE_AGI_CAND = { "X", "Back", "10 Armor", "+1 Agility" }
 local ONE_AGI_WORN = { "Y", "Back", "500 Armor", "+10 Stamina" }
 local v2, r2, w2 = judge(ONE_AGI_CAND, ONE_AGI_WORN, RET_SPEC)
 check(v2 == "TRADE_OFF", "one more Agility vs more Stamina is a Trade-off, got " .. tostring(v2))
-check(type(r2) == "string" and r2:find("decided by Agility & Critical Strike Chance", 1, true)
+check(type(r2) == "string" and r2:find("decided by Agility", 1, true)
     and r2:find("Trade-off: +Agility vs −Stamina", 1, true),
   "Agility vs Stamina names both sides (got " .. tostring(r2) .. ")")
 local v2b, r2b = judge(ONE_AGI_WORN, ONE_AGI_CAND, RET_SPEC)
@@ -213,19 +210,19 @@ check(v3b == "UPGRADE",
 -- Strength is the first ranked difference.
 local vc, rc, wc = judge(CLOAK_CAND, CLOAK_WORN, RET_SPEC)
 check(vc == "NOT_UPGRADE", "the cloak case is still a downgrade, got " .. tostring(vc))
-check(type(wc) == "table" and wc.decidedBy == "Strength & Attack Power",
+check(type(wc) == "table" and wc.decidedBy == "Strength",
   "the cloak case is decided by Strength (got " .. tostring(wc and wc.decidedBy) .. ")")
 check(type(wc) == "table" and wc.tiebreak == nil, "and no tiebreaker is involved")
-check(rc == "decided by Strength & Attack Power [Retribution]",
+check(rc == "decided by Strength [Retribution]",
   "the cloak reason names the deciding tier (got " .. tostring(rc) .. ")")
 
 -- ---- 1h. Gloves: +1 Strength vs an Agility loss is a Trade-off -------------
 -- Equipped Gloves of the Fang (52 Armor, +4 Str, +6 Agi); hovering Dagmire
 -- Gauntlets (110 Armor, +5 Str, +2 Agi). Strength is tier 7 and Agility is
--- tier 8, so this is a Trade-off, not an Upgrade.
+-- tier 9, so this is a Trade-off, not an Upgrade.
 local vg, rg, wg = judge(DAG_LINES, FANG_LINES, RET_SPEC)
 check(vg == "TRADE_OFF", "the gloves pair is a Trade-off, got " .. tostring(vg))
-check(type(rg) == "string" and rg:find("decided by Strength & Attack Power", 1, true)
+check(type(rg) == "string" and rg:find("decided by Strength", 1, true)
     and rg:find("Trade-off: +Strength vs −Agility", 1, true),
   "Dagmire vs Fang names both sides (got " .. tostring(rg) .. ")")
 local candStats = V.statTable(DAG_LINES, "candidate")
@@ -235,11 +232,18 @@ check(type(candStats) == "table" and candStats.Agility == 2 and candStats.Streng
 check(type(wornStats) == "table" and wornStats.Agility == 6 and wornStats.Strength == 4,
   "the Fang parse is the client's (4 Str, 6 Agi)")
 
--- ---- 1j. Trophy Belt vs Stormbringer Belt is a Trade-off (live Ret case) --
+-- ---- 1j. Trophy Belt vs Stormbringer Belt (live Ret case) ------------------
 -- Worn: Stormbringer Belt, Mail, 104 Armor, +5 Str, +2 Sta.
 -- Candidate: Trophy Belt, Mail, 101 Armor, +5 Int, +3 Spi.
--- Intellect is first, but Strength and Stamina are later ranked losses.
--- Unranked Spirit and Armor must not appear in the Trade-off clause.
+-- This paladin is level 20, so at Leveling context the Icy Veins leveling
+-- list is in force (2026-11-29): Intellect (tier 4) is first, Strength
+-- (tier 6) is a later ranked loss, Stamina is not on that list. Unranked
+-- Spirit and Armor must not appear in the Trade-off clause. On the Wowhead
+-- endgame list (Dungeon / Raid, or no context) Strength (tier 7) outranks
+-- Intellect (tier 10), so the same pair is a Downgrade decided by Strength.
+local RET_LEVELING = {}
+for k, val in pairs(RET_SPEC) do RET_LEVELING[k] = val end
+RET_LEVELING.context = "leveling"
 local STORM_NAME = "Stormbringer Belt"
 local STORM_LINES = {
   STORM_NAME, "Binds when equipped", "Waist Mail",
@@ -251,17 +255,22 @@ local TROPHY_LINES = {
   "101 Armor", "+5 Intellect", "+3 Spirit",
 }
 local STORM_LINK = link(14783, STORM_NAME)
-local vt, rt, wt = judge(TROPHY_LINES, STORM_LINES, RET_SPEC)
+local vte, rte, wte = judge(TROPHY_LINES, STORM_LINES, RET_SPEC)
+check(vte == "NOT_UPGRADE" and type(wte) == "table" and wte.decidedBy == "Strength"
+    and rte == "decided by Strength [Retribution]",
+  "endgame: Trophy Belt vs Stormbringer Belt is a Downgrade by Strength (got "
+    .. tostring(vte) .. ": " .. tostring(rte) .. ")")
+local vt, rt, wt = judge(TROPHY_LINES, STORM_LINES, RET_LEVELING)
 check(vt == "TRADE_OFF", "Trophy Belt vs Stormbringer Belt is a Trade-off, got " .. tostring(vt))
 check(type(wt) == "table" and wt.decidedBy == "Intellect",
   "the belt pair is decided by Intellect (got " .. tostring(wt and wt.decidedBy) .. ")")
 check(type(rt) == "string" and rt:find("decided by Intellect", 1, true)
-    and rt:find("Trade-off: +Intellect vs −Strength, −Stamina", 1, true),
+    and rt:find("Trade-off: +Intellect vs −Strength", 1, true),
   "the belt reason names both sides (got " .. tostring(rt) .. ")")
 check(type(rt) == "string" and rt:find("Spirit", 1, true) == nil
     and rt:find("Armor", 1, true) == nil,
   "unranked Spirit and Armor do not decide the belt pair (got " .. tostring(rt) .. ")")
-check(type(wt) == "table" and wt.tradeOffText == "Trade-off: +Intellect vs −Strength, −Stamina",
+check(type(wt) == "table" and wt.tradeOffText == "Trade-off: +Intellect vs −Strength",
   "detail.tradeOffText is the both-sides clause (got " .. tostring(wt and wt.tradeOffText) .. ")")
 
 -- ---- 1k. Ranked equality uses WEIGHT_EPSILON, not exact signedDelta ~= 0 --
@@ -475,7 +484,7 @@ local cloakRow = rowFor(CLOAK_CAND, CLOAK_WORN, CLOAK_WORN_LINK, RET_SPEC)
 local cloakLines = ChestAdvisor.tooltipLines(cloakRow)
 local cloakHead = plain(cloakLines and cloakLines[1] and cloakLines[1].text)
 print("rendered: " .. cloakHead)
-check(cloakHead == "Downgrade — decided by Strength & Attack Power vs Lambent Scale Cloak [Retribution]",
+check(cloakHead == "Downgrade — decided by Strength vs Lambent Scale Cloak [Retribution]",
   "the cloak headline names the deciding tier (got " .. cloakHead .. ")")
 check(cloakRow.tiebreak == nil, "and the cloak row carries no tiebreaker flag")
 
@@ -485,14 +494,14 @@ local PLAIN_WORN = { "Y", "Back", "19 Armor", "+4 Strength" }
 local plainLines = ChestAdvisor.tooltipLines(rowFor(PLAIN_CAND, PLAIN_WORN, CLOAK_WORN_LINK, RET_SPEC))
 local plainHead = plain(plainLines and plainLines[1] and plainLines[1].text)
 print("rendered: " .. plainHead)
-check(plainHead == "Upgrade — decided by Strength & Attack Power vs Lambent Scale Cloak [Retribution]",
+check(plainHead == "Upgrade — decided by Strength vs Lambent Scale Cloak [Retribution]",
   "a Strength upgrade uses the decided-by sentence (got " .. plainHead .. ")")
 
 -- ---- 2e. Trophy Belt tooltip keeps decided-by and names both sides ---------
-local beltLines = ChestAdvisor.tooltipLines(rowFor(TROPHY_LINES, STORM_LINES, STORM_LINK, RET_SPEC))
+local beltLines = ChestAdvisor.tooltipLines(rowFor(TROPHY_LINES, STORM_LINES, STORM_LINK, RET_LEVELING))
 local beltHead = plain(beltLines and beltLines[1] and beltLines[1].text)
 print("rendered: " .. beltHead)
-check(beltHead == "Trade-off: +Intellect vs −Strength, −Stamina — decided by Intellect vs " .. STORM_NAME .. " [Retribution]",
+check(beltHead == "Trade-off: +Intellect vs −Strength — decided by Intellect vs " .. STORM_NAME .. " [Retribution]",
   "the belt headline names both sides and keeps decided-by (got " .. beltHead .. ")")
 check(beltLines and beltLines[1] and beltLines[1].colour == "amber",
   "a Trade-off keeps the amber chip colour (got "

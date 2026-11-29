@@ -1,8 +1,8 @@
 {
   "source": "Wowhead WoW: Forever class stat-priority guides",
   "hub": "https://www.wowhead.com/forever/guides/classes",
-  "fetched": "2026-11-11",
-  "fetched_note": "updated dates are Wowhead page dates (YYYY-MM-DD as printed, e.g. Updated: 2026/10/31). Fetched on 2026-11-11 in America/New_York. Curl to wowhead.com returned HTTP 403; pages were read with WebFetch.",
+  "fetched": "2026-11-29",
+  "fetched_note": "updated dates are Wowhead page dates (YYYY-MM-DD as printed, e.g. Updated: 2026/10/31). Fetched on 2026-11-11 in America/New_York. Curl to wowhead.com returned HTTP 403; pages were read with WebFetch. Refreshed 2026-11-29 (America/New_York) from the same Wowhead pages; each spec's change_since_2026_11_11 says what moved.",
   "rule": "Wowhead is the sole source. No ForeverDB, Icy Veins, or invented weights. Lists are verbatim from the numbered priority on each page.",
   "specs": [
     {
@@ -14,7 +14,7 @@
       "author": "shoop",
       "reviewed_by": null,
       "updated": "2026-11-04",
-      "fetched": "2026-11-11",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Arms Warrior Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Arms Warrior, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -55,13 +55,13 @@
         "Expertise": "6.5%"
       },
       "notes": [
-        "No separate leveling list.",
         "Author rule of thumb: an item with 1.5 times more Agility than Strength may yield more DPS; breakpoint depends on total Strength and Crit.",
         "Hit above 8% still has value (white hits) but ranks below Crit.",
         "Weapon Skill is discussed in the body (glancing-blow table) but is not in the numbered priority list.",
         "Impale raises ability crits to 220%. Crit Cap is mentioned as dynamic with Hit; it does not limit racial or ability crit."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
     },
     {
       "class": "Warrior",
@@ -72,7 +72,7 @@
       "author": "Babyhoof",
       "reviewed_by": null,
       "updated": "2026-10-29",
-      "fetched": "2026-11-11",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Fury Warrior Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Fury Warrior, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -109,12 +109,13 @@
         "Hit Chance": "9% (listed soft cap); body also cites 8% ability miss vs a raid boss and 27% dual-wield white miss, plus 10% off-hand hit from Furious Precision"
       },
       "notes": [
-        "No separate leveling list. Spirit is called valuable while leveling, nearly useless at endgame.",
+        "This Wowhead page has no separate leveling list. Spirit is called valuable while leveling, nearly useless at endgame.",
         "List says Hit until 9%; body says base 8% ability miss vs a raid boss. Recorded verbatim; this internal mismatch is flagged.",
         "Body: +5 Weapon Skill (305) reduces the hit cap from 8% to 6% and reduces glancing blows. No Expertise and no Haste on the numbered list.",
         "Fury talents raise ability crits to 220%. Stamina is last and is described as having no DPS benefit."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
     },
     {
       "class": "Warrior",
@@ -124,8 +125,8 @@
       "url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/stat-priority-pve-tank",
       "author": "Riyani",
       "reviewed_by": null,
-      "updated": "2026-11-03",
-      "fetched": "2026-11-11",
+      "updated": "2026-11-21",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Protection Warrior Stat Priority in WoW Forever — Defensive Priority",
       "intro": "In everything from gearing, talents, and rotation, you should think of the balance between defensiveness and offensive throughput/threat as a spectrum, and it's seldom wise to be on either end of that spectrum. As such, when we look at a stat priority, we have to be a bit cautious when we say outline which stats to pursue. Below, you have the best stat priorities for a Defensive, Balanced, and Offensive build, which will be the correct option for your party/raid may be different from other Warriors, but starting with a more balanced approach will be a good idea.",
@@ -137,13 +138,14 @@
         "5. Defense after 440",
         "6. Parry",
         "7. Dodge",
-        "8. Expertise (6.5%) — Soft Cap",
-        "9. Block Chance",
-        "10. Attack Power/Strength",
-        "11. Hit (8%) — Melee Cap",
-        "12. Crit",
-        "13. Expertise (14%) — Hard Cap",
-        "14. Haste"
+        "8. Block Value",
+        "9. Expertise (6.5%) — Soft Cap",
+        "10. Block Chance",
+        "11. Attack Power/Strength",
+        "12. Hit (8%) — Melee Cap",
+        "13. Crit",
+        "14. Expertise (14%) — Hard Cap",
+        "15. Haste"
       ],
       "tiers": [
         [
@@ -166,6 +168,9 @@
         ],
         [
           "Dodge"
+        ],
+        [
+          "Block Value"
         ],
         [
           "Expertise"
@@ -192,19 +197,13 @@
       ],
       "caps": {
         "Defense": "440",
-        "Expertise soft": "6.5%",
+        "Expertise (soft)": "6.5%",
         "Hit (melee)": "8%",
-        "Expertise hard": "14%"
+        "Expertise (hard)": "14%"
       },
-      "notes": [
-        "Three profiles on one page. Author recommends starting with Balanced.",
-        "No separate numbered leveling list. Spirit is called useful while leveling.",
-        "Rough single-target equivalences (Deep Protection Impale build): 1% Expertise before soft cap = 115 AP; 1% Hit before melee cap = 60 AP; 1% Expertise after soft cap before hard cap = 46 AP; 1% Crit = 34 AP; 1% Haste = 21 AP.",
-        "Defense cap is 440 total Defense (unclear how necessary it will be in Forever). Expertise soft cap 6.5%, hard cap 14%; value past 6% is cut in half, past 14% is 0.",
-        "Melee/spell hit caps vs enemy level: 60: 5%/4%; 61: 5.5%/6%; 62: 6%/11%; 63: 8%/17%. Spell hit is not worth pursuing (except Taunt).",
-        "Author warns not to be dogmatic; efficiently itemized threat pieces (e.g. Lionheart Helm) can beat a 'tank-looking' item."
-      ],
-      "leveling_variant": "none"
+      "notes": [],
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "Block Value added at #8; Expertise soft cap, Block Chance, AP/Str, Hit, Crit, Expertise hard cap, Haste each moved down one slot (list grew from 14 to 15 items)."
     },
     {
       "class": "Warrior",
@@ -214,52 +213,62 @@
       "url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/stat-priority-pve-tank",
       "author": "Riyani",
       "reviewed_by": null,
-      "updated": "2026-11-03",
-      "fetched": "2026-11-11",
+      "updated": "2026-11-21",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Protection Warrior Stat Priority in WoW Forever — Balanced Priority",
       "intro": "In everything from gearing, talents, and rotation, you should think of the balance between defensiveness and offensive throughput/threat as a spectrum, and it's seldom wise to be on either end of that spectrum. As such, when we look at a stat priority, we have to be a bit cautious when we say outline which stats to pursue. Below, you have the best stat priorities for a Defensive, Balanced, and Offensive build, which will be the correct option for your party/raid may be different from other Warriors, but starting with a more balanced approach will be a good idea.",
       "verbatim": [
-        "1. Stamina",
-        "2. Expertise (6.5%) — Soft Cap",
+        "1. Expertise (6.5%) — Soft Cap",
+        "2. Stamina",
         "3. Hit (8%) — Melee Cap",
-        "4. Defense until 440",
-        "5. Expertise (14%) — Hard Cap",
+        "4. Expertise (14%) — Hard Cap",
+        "5. Crit",
         "6. Armor",
-        "7. Attack Power/Strength",
-        "8. Agility",
-        "9. Defense after 440",
-        "10. Parry",
-        "11. Dodge",
-        "12. Crit",
-        "13. Block Chance",
-        "14. Haste"
+        "7. Agility",
+        "8. Block Value",
+        "9. Attack Power/Strength",
+        "10. Defense until 440",
+        "11. Haste",
+        "12. Defense after 440",
+        "13. Parry",
+        "14. Dodge",
+        "15. Block Chance"
       ],
       "tiers": [
         [
-          "Stamina"
+          "Expertise"
         ],
         [
-          "Expertise"
+          "Stamina"
         ],
         [
           "Hit"
         ],
         [
-          "Defense"
-        ],
-        [
           "Expertise"
         ],
         [
+          "Crit"
+        ],
+        [
           "Armor"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Block Value"
         ],
         [
           "Attack Power",
           "Strength"
         ],
         [
-          "Agility"
+          "Defense"
+        ],
+        [
+          "Haste"
         ],
         [
           "Defense"
@@ -271,31 +280,18 @@
           "Dodge"
         ],
         [
-          "Crit"
-        ],
-        [
           "Block Chance"
-        ],
-        [
-          "Haste"
         ]
       ],
       "caps": {
-        "Expertise soft": "6.5%",
+        "Expertise (soft)": "6.5%",
         "Hit (melee)": "8%",
-        "Defense": "440",
-        "Expertise hard": "14%"
+        "Expertise (hard)": "14%",
+        "Defense": "440"
       },
-      "notes": [
-        "Three profiles on one page. Author recommends starting with Balanced.",
-        "No separate numbered leveling list. Spirit is called useful while leveling.",
-        "Rough single-target equivalences (Deep Protection Impale build): 1% Expertise before soft cap = 115 AP; 1% Hit before melee cap = 60 AP; 1% Expertise after soft cap before hard cap = 46 AP; 1% Crit = 34 AP; 1% Haste = 21 AP.",
-        "Defense cap is 440 total Defense (unclear how necessary it will be in Forever). Expertise soft cap 6.5%, hard cap 14%; value past 6% is cut in half, past 14% is 0.",
-        "Melee/spell hit caps vs enemy level: 60: 5%/4%; 61: 5.5%/6%; 62: 6%/11%; 63: 8%/17%. Spell hit is not worth pursuing (except Taunt).",
-        "Author warns not to be dogmatic; efficiently itemized threat pieces (e.g. Lionheart Helm) can beat a 'tank-looking' item.",
-        "Recommended starting profile."
-      ],
-      "leveling_variant": "none"
+      "notes": [],
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "Reordered: Expertise soft cap now #1 (was #2, Stamina was #1); Defense until 440 dropped from #4 to #10; Crit rose from #12 to #5; Block Value added at #8; Agility above AP/Strength now."
     },
     {
       "class": "Warrior",
@@ -305,8 +301,8 @@
       "url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/stat-priority-pve-tank",
       "author": "Riyani",
       "reviewed_by": null,
-      "updated": "2026-11-03",
-      "fetched": "2026-11-11",
+      "updated": "2026-11-21",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Protection Warrior Stat Priority in WoW Forever — Offensive Priority",
       "intro": "In everything from gearing, talents, and rotation, you should think of the balance between defensiveness and offensive throughput/threat as a spectrum, and it's seldom wise to be on either end of that spectrum. As such, when we look at a stat priority, we have to be a bit cautious when we say outline which stats to pursue. Below, you have the best stat priorities for a Defensive, Balanced, and Offensive build, which will be the correct option for your party/raid may be different from other Warriors, but starting with a more balanced approach will be a good idea.",
@@ -319,12 +315,13 @@
         "6. Stamina (Still need to survive)",
         "7. Haste",
         "8. Agility",
-        "9. Defense before 440",
-        "10. Armor",
-        "11. Defense after 440",
-        "12. Parry",
-        "13. Dodge",
-        "14. Block Chance"
+        "9. Block Value",
+        "10. Defense before 440",
+        "11. Armor",
+        "12. Defense after 440",
+        "13. Parry",
+        "14. Dodge",
+        "15. Block Chance"
       ],
       "tiers": [
         [
@@ -353,6 +350,9 @@
           "Agility"
         ],
         [
+          "Block Value"
+        ],
+        [
           "Defense"
         ],
         [
@@ -372,20 +372,14 @@
         ]
       ],
       "caps": {
-        "Expertise soft": "6.5%",
+        "Expertise (soft)": "6.5%",
         "Hit (melee)": "8%",
-        "Expertise hard": "14%",
+        "Expertise (hard)": "14%",
         "Defense": "440"
       },
-      "notes": [
-        "Three profiles on one page. Author recommends starting with Balanced.",
-        "No separate numbered leveling list. Spirit is called useful while leveling.",
-        "Rough single-target equivalences (Deep Protection Impale build): 1% Expertise before soft cap = 115 AP; 1% Hit before melee cap = 60 AP; 1% Expertise after soft cap before hard cap = 46 AP; 1% Crit = 34 AP; 1% Haste = 21 AP.",
-        "Defense cap is 440 total Defense (unclear how necessary it will be in Forever). Expertise soft cap 6.5%, hard cap 14%; value past 6% is cut in half, past 14% is 0.",
-        "Melee/spell hit caps vs enemy level: 60: 5%/4%; 61: 5.5%/6%; 62: 6%/11%; 63: 8%/17%. Spell hit is not worth pursuing (except Taunt).",
-        "Author warns not to be dogmatic; efficiently itemized threat pieces (e.g. Lionheart Helm) can beat a 'tank-looking' item."
-      ],
-      "leveling_variant": "none"
+      "notes": [],
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "Block Value added at #9; items 9-14 shifted down one."
     },
     {
       "class": "Paladin",
@@ -396,7 +390,7 @@
       "author": "Harreks",
       "reviewed_by": null,
       "updated": "2026-10-29",
-      "fetched": "2026-11-11",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Holy Paladin Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Holy Paladin, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -422,12 +416,13 @@
       ],
       "caps": {},
       "notes": [
-        "No separate leveling list. Strength is described as relevant only if you want more damage; Agility is least important.",
+        "This Wowhead page has no separate leveling list. Strength is described as relevant only if you want more damage; Agility is least important.",
         "Heals do not need Hit. Offensive Hit, if wanted, is covered by maxed Divine Precision, so the author says you do not need Hit on gear.",
         "Reverence lets 30% of Spirit mana regen continue while casting.",
         "Healing Power items also carry Spell Power; prefer the ones with a much higher healing-power amount."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
     },
     {
       "class": "Paladin",
@@ -438,7 +433,7 @@
       "author": "Riyani",
       "reviewed_by": null,
       "updated": "2026-10-28",
-      "fetched": "2026-11-11",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Protection Paladin Stat Priority in WoW Forever — Defensive Priority",
       "intro": "In everything from gearing, talents, and rotation, you should think of the balance between defensiveness and offensive throughput/threat as a spectrum, and it's seldom wise to be on either end of that spectrum. As such, when we look at a stat priority, we have to be a bit cautious when we say outline which stats to pursue. Below, you have stat priorities for a Defensive, Balanced, and Offensive build, which will be the correct option for your party/raid may be different from other Paladins, but starting with a more balanced approach will be a good idea.",
@@ -529,7 +524,8 @@
         "Spell Penetration does nothing (no Holy resistance). Expertise is called less valuable than for other tanks because it only affects melee attacks.",
         "Author warns not to skip efficiently itemized threat pieces such as Stalwart Helm."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
     },
     {
       "class": "Paladin",
@@ -540,7 +536,7 @@
       "author": "Riyani",
       "reviewed_by": null,
       "updated": "2026-10-28",
-      "fetched": "2026-11-11",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Protection Paladin Stat Priority in WoW Forever — Balanced Priority",
       "intro": "In everything from gearing, talents, and rotation, you should think of the balance between defensiveness and offensive throughput/threat as a spectrum, and it's seldom wise to be on either end of that spectrum. As such, when we look at a stat priority, we have to be a bit cautious when we say outline which stats to pursue. Below, you have stat priorities for a Defensive, Balanced, and Offensive build, which will be the correct option for your party/raid may be different from other Paladins, but starting with a more balanced approach will be a good idea.",
@@ -632,7 +628,8 @@
         "Author warns not to skip efficiently itemized threat pieces such as Stalwart Helm.",
         "Recommended starting profile."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
     },
     {
       "class": "Paladin",
@@ -643,7 +640,7 @@
       "author": "Riyani",
       "reviewed_by": null,
       "updated": "2026-10-28",
-      "fetched": "2026-11-11",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Protection Paladin Stat Priority in WoW Forever — Offensive Priority",
       "intro": "In everything from gearing, talents, and rotation, you should think of the balance between defensiveness and offensive throughput/threat as a spectrum, and it's seldom wise to be on either end of that spectrum. As such, when we look at a stat priority, we have to be a bit cautious when we say outline which stats to pursue. Below, you have stat priorities for a Defensive, Balanced, and Offensive build, which will be the correct option for your party/raid may be different from other Paladins, but starting with a more balanced approach will be a good idea.",
@@ -734,7 +731,8 @@
         "Spell Penetration does nothing (no Holy resistance). Expertise is called less valuable than for other tanks because it only affects melee attacks.",
         "Author warns not to skip efficiently itemized threat pieces such as Stalwart Helm."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
     },
     {
       "class": "Paladin",
@@ -744,30 +742,27 @@
       "url": "https://www.wowhead.com/forever/guide/classes/paladin/retribution/stat-priority-pve-dps",
       "author": "Surveillant",
       "reviewed_by": null,
-      "updated": "2026-10-31",
-      "fetched": "2026-11-11",
+      "updated": "2026-11-23",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Retribution Paladin Stat Priority in WoW Forever",
-      "intro": "The priority below is built from the data we have based on the beta. Expect it to shift once Level 60 dungeon and raid gear is available.",
+      "intro": "The priority below is built from the data we have based on the third-party simulators. Expect it to shift over time.",
       "verbatim": [
-        "1. Weapon Skill",
-        "2. Weapon DPS & Speed",
-        "3. Hit Chance (9%)",
-        "4. Expertise (6.5%)",
-        "5. Spell Damage",
-        "6. Intellect",
-        "7. Strength & Attack Power",
-        "8. Agility & Critical Strike Chance",
-        "9. Stamina"
+        "1. Hit Chance (1%)",
+        "2. Expertise (1%)",
+        "3. Critical Strike (1%)",
+        "4. Haste (1%)",
+        "5. Weapon Skill (+1)",
+        "6. Weapon DPS (+1)",
+        "7. Strength",
+        "8. Spell Damage",
+        "9. Agility",
+        "10. Intellect",
+        "11. Attack Power",
+        "12. Spell Piercing",
+        "13. Stamina"
       ],
       "tiers": [
-        [
-          "Weapon Skill"
-        ],
-        [
-          "Weapon DPS",
-          "Speed"
-        ],
         [
           "Hit Chance"
         ],
@@ -775,35 +770,52 @@
           "Expertise"
         ],
         [
+          "Critical Strike"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Weapon Skill"
+        ],
+        [
+          "Weapon DPS"
+        ],
+        [
+          "Strength"
+        ],
+        [
           "Spell Damage"
+        ],
+        [
+          "Agility"
         ],
         [
           "Intellect"
         ],
         [
-          "Strength",
           "Attack Power"
         ],
         [
-          "Agility",
-          "Critical Strike Chance"
+          "Spell Piercing"
         ],
         [
           "Stamina"
         ]
       ],
       "caps": {
-        "Hit Chance": "9% (safe melee target vs raid bosses; body notes sources disagree on whether Classic hit suppression was removed, and spells have a 16% miss vs a level-63 boss, but Seals/Judgement are melee so only the melee cap is needed)",
-        "Expertise": "6.5% (historical; not confirmed for level-63 bosses)"
+        "Melee Hit Cap": "8%",
+        "Spell Hit Cap": "17% (Holy spell hit)",
+        "Expertise (soft)": "6.5% (dodge)",
+        "Expertise (hard)": "14% (parry, attacking from the front)"
       },
       "notes": [
-        "No separate leveling list. Stamina is called more valuable while leveling, in Hardcore, or in PvP.",
-        "Weapon is by far the most important item. Shockadin / Seal of Righteousness wants a faster two-hander; otherwise prefer slower two-handers. First +5 Weapon Skill is called the most valuable PvE breakpoint (up to 3% hit); first +8 reduces glancing penalty.",
-        "Author comment on the same page (not in the list): \"I'm aware of the recent major reworks to Retribution Paladin and am working on updating the guide as soon as possible to reflect that information and the latest theorycrafting.\" Page last updated 2026-10-31, so this list may be pending a rewrite.",
-        "Champion of the Light currently converts 60% of Intellect to Spell Power at 3/3; author says this may change again.",
-        "Haste is discussed in the body as traditionally strong but 'more testing is required' and is not on the numbered list."
+        "Page now also publishes an 'attack power equivalent' table (numeric). Not copied here per the no-weights rule.",
+        "Ranks are 'per 1%' for Hit/Expertise/Crit/Haste and 'per +1' for Weapon Skill/Weapon DPS, per point for the rest.",
+        "Weapon guidance in body: slow 2H for SoC/Unsealed Wrath; faster 2H for Shockadin (Seal of Righteousness)."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "Rewritten. Old: Weapon Skill > Weapon DPS & Speed > Hit (9%) > Expertise (6.5%) > Spell Damage > Intellect > Strength & AP > Agility & Crit > Stamina. New list ranks per 1%/+1 from 'third-party simulators': Hit > Expertise > Crit > Haste > Weapon Skill > Weapon DPS > Strength > Spell Damage > Agility > Intellect > AP > Spell Piercing > Stamina. Hit cap now stated as 8% melee (was 9%), plus 17% spell and 14% expertise hard cap."
     },
     {
       "class": "Druid",
@@ -814,7 +826,7 @@
       "author": "DrWonder",
       "reviewed_by": null,
       "updated": "2026-10-30",
-      "fetched": "2026-11-11",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Balance Druid Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Balance Druid, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -858,12 +870,12 @@
         "Hit Chance": "17% (4% from Nature's Reach, so 13% from gear)"
       },
       "notes": [
-        "No separate leveling list.",
         "List says Spell Penetration; body heading is 'Spell Penetration / Spell Pierce'.",
         "Body says casters have a 16% miss vs bosses, then 'once you collect 17% hit, your spells will never miss on targets 3 levels or more higher than you.'",
         "Vengeance raises spell crits to 200%."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
     },
     {
       "class": "Druid",
@@ -874,7 +886,7 @@
       "author": "Lexolas",
       "reviewed_by": null,
       "updated": "2026-10-29",
-      "fetched": "2026-11-11",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Feral Druid Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Feral Druid, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -929,11 +941,12 @@
       },
       "notes": [
         "Separate page from Feral Tank. This is the Cat / DPS list. Ranked per 1% for the percentage stats (author lists '1% Crit', '1% Hit', etc.).",
-        "No separate leveling list. Author: Intellect, Spirit, and Stamina give no throughput but help Health and Mana; if you ever tank, Stamina is number 1.",
+        "This Wowhead page has no separate leveling list. Author: Intellect, Spirit, and Stamina give no throughput but help Health and Mana; if you ever tank, Stamina is number 1.",
         "Agility and Strength are explicitly tied. Feral Druids get no Hit from talents, so all 8% comes from gear. Missed abilities do not spend full Energy.",
         "Body does not expand much on Expertise/Haste beyond the list."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
     },
     {
       "class": "Druid",
@@ -943,8 +956,8 @@
       "url": "https://www.wowhead.com/forever/guide/classes/druid/feral/stat-priority-pve-tank",
       "author": "L0uki",
       "reviewed_by": null,
-      "updated": "2026-11-03",
-      "fetched": "2026-11-11",
+      "updated": "2026-11-26",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Feral Druid Tank Stat Priority in WoW Forever — Defensive Priority",
       "intro": "With limited information at hand about level 60 content, definite stat priorities cannot be established. That said, the priorities listed below offer a safe, reliable starting point suited to a wide range of encounters and scenarios. The defensive priorities emphasize a druid's ability to build up a huge effective health pool, which is further embellished by reaching 440 defense, effectively preventing critical strikes. This gearing approach limits worst-case events while accepting slightly worse average-case performance. Similarly, the offensive priority seeks to limit misses, dodges, and parries before stacking straight damage: since many of our abilities carry a threat modifier, the raw value matters less---as long as the ability connects.",
@@ -986,7 +999,8 @@
         "Hit aim is the 8% melee cap. Expertise soft cap 6.5% (dodge), hard cap 14% (parry). Armor is useful up to the armor cap of 17,265. Weapon speed is largely irrelevant (Bear Form is a fixed 2.5s before Haste).",
         "Offensive list item 6 and item 8 are both 'Strength' on the live page. Recorded verbatim; likely a typo."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "Page date moved to 2026/11/26; the Defensive list is word-for-word the same as Nov 11 (only the Offensive list changed)."
     },
     {
       "class": "Druid",
@@ -996,33 +1010,36 @@
       "url": "https://www.wowhead.com/forever/guide/classes/druid/feral/stat-priority-pve-tank",
       "author": "L0uki",
       "reviewed_by": null,
-      "updated": "2026-11-03",
-      "fetched": "2026-11-11",
+      "updated": "2026-11-26",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Feral Druid Tank Stat Priority in WoW Forever — Offensive Priority",
       "intro": "With limited information at hand about level 60 content, definite stat priorities cannot be established. That said, the priorities listed below offer a safe, reliable starting point suited to a wide range of encounters and scenarios. The defensive priorities emphasize a druid's ability to build up a huge effective health pool, which is further embellished by reaching 440 defense, effectively preventing critical strikes. This gearing approach limits worst-case events while accepting slightly worse average-case performance. Similarly, the offensive priority seeks to limit misses, dodges, and parries before stacking straight damage: since many of our abilities carry a threat modifier, the raw value matters less---as long as the ability connects.",
       "verbatim": [
-        "1. Hit",
-        "2. Reduced Chance to Be Dodged/Parried",
-        "3. Haste",
-        "4. Crit",
-        "5. Weapon DPS",
-        "6. Strength",
-        "7. Agility",
-        "8. Strength"
+        "1. Reduced Chance to Be Dodged/Parried",
+        "2. Hit",
+        "3. Crit",
+        "4. Haste",
+        "5. Feral Combat Skill",
+        "6. Weapon DPS",
+        "7. Strength",
+        "8. Agility"
       ],
       "tiers": [
+        [
+          "Reduced Chance to Be Dodged/Parried"
+        ],
         [
           "Hit"
         ],
         [
-          "Reduced Chance to Be Dodged/Parried"
+          "Crit"
         ],
         [
           "Haste"
         ],
         [
-          "Crit"
+          "Feral Combat Skill"
         ],
         [
           "Weapon DPS"
@@ -1032,23 +1049,18 @@
         ],
         [
           "Agility"
-        ],
-        [
-          "Strength"
         ]
       ],
       "caps": {
-        "Hit Chance": "8%",
-        "Expertise soft": "6.5%",
-        "Expertise hard": "14%"
+        "Hit (melee)": "8%",
+        "Expertise (soft)": "6.5% (dodge)",
+        "Expertise (hard)": "14% (parry)"
       },
       "notes": [
-        "Separate page from Feral DPS (Cat). Defensive and Offensive lists only — no Balanced list.",
-        "No separate numbered leveling list. Spell Power is called a niche leveling/dungeon benefit via Thorns, not pursued at max level.",
-        "Hit aim is the 8% melee cap. Expertise soft cap 6.5% (dodge), hard cap 14% (parry). Armor is useful up to the armor cap of 17,265. Weapon speed is largely irrelevant (Bear Form is a fixed 2.5s before Haste).",
-        "Offensive list item 6 and item 8 are both 'Strength' on the live page. Recorded verbatim; likely a typo."
+        "The page now includes a WoWSims Pawn string (numeric weights). Not copied, per the no-weights rule."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "Reduced Dodged/Parried is now #1 (was #2, Hit was #1); Crit now above Haste; 'Feral Combat Skill' added at #5; the duplicate trailing 'Strength' is gone (8 items, ends with Agility)."
     },
     {
       "class": "Druid",
@@ -1059,7 +1071,7 @@
       "author": "Frankensteak",
       "reviewed_by": null,
       "updated": "2026-11-01",
-      "fetched": "2026-11-11",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Restoration Druid Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Restoration Druid, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -1099,10 +1111,11 @@
         "GCD": "cannot be reduced below 1.0 seconds"
       },
       "notes": [
-        "No separate leveling list. Author says the real job is balancing throughput vs mana, and this ranked list focuses on throughput first because consumables and cooldowns can cover mana. Do not ignore mana stats; a big mana gain for a small Spell Healing loss can still be an upgrade.",
+        "This Wowhead page has no separate leveling list. Author says the real job is balancing throughput vs mana, and this ranked list focuses on throughput first because consumables and cooldowns can cover mana. Do not ignore mana stats; a big mana gain for a small Spell Healing loss can still be an upgrade.",
         "HoTs are intended to crit in Forever. Reflection lets 50% of Spirit regen continue while casting. Living Spirit increases Spirit. Bloom is said to maths out to roughly 1 Spell Healing per point of Spirit if leveraged. 1 Spirit = 0.3 MP5 with Reflection."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
     },
     {
       "class": "Shaman",
@@ -1112,17 +1125,17 @@
       "url": "https://www.wowhead.com/forever/guide/classes/shaman/elemental/stat-priority-pve-dps",
       "author": "Lucenia",
       "reviewed_by": null,
-      "updated": "2026-11-04",
-      "fetched": "2026-11-11",
+      "updated": "2026-11-22",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Elemental Shaman Stat Priority in WoW Forever",
       "intro": "Our end-game stat priority is roughly",
       "verbatim": [
-        "1. Spell Piercing",
-        "2. Haste / Cast Speed",
-        "3. Hit Chance until 17%",
-        "4. Spell Damage",
-        "5. Critical Strike Chance",
+        "1. Haste / Cast Speed",
+        "2. Hit Chance until 17%",
+        "3. Critical Strike Chance",
+        "4. Spell Piercing",
+        "5. Spell Damage",
         "6. Nature Damage / Fire Damage",
         "7. Intellect",
         "8. Spirit",
@@ -1131,9 +1144,6 @@
       ],
       "tiers": [
         [
-          "Spell Piercing"
-        ],
-        [
           "Haste",
           "Cast Speed"
         ],
@@ -1141,10 +1151,13 @@
           "Hit Chance"
         ],
         [
-          "Spell Damage"
+          "Critical Strike Chance"
         ],
         [
-          "Critical Strike Chance"
+          "Spell Piercing"
+        ],
+        [
+          "Spell Damage"
         ],
         [
           "Nature Damage",
@@ -1164,15 +1177,13 @@
         ]
       ],
       "caps": {
-        "Hit Chance": "17% (up to 5% from Tidal Focus, rest from gear)"
+        "Hit Chance": "17%"
       },
       "notes": [
-        "This is labeled an end-game priority. Strength is explicitly '(Only while leveling)'. Author: there isn't necessarily one right answer for how to gear while leveling; find a balance that feels good.",
-        "Unusual among casters: Spell Piercing and Haste are listed above Hit and Spell Damage.",
-        "Body: Elemental ST damage is roughly 70% Nature / 30% Fire; cleave/AoE closer to 40% Nature / 60% Fire. Elemental Fury raises crits to 200%. 10 Spell Piercing vs no resistance adds about 1.8% damage on average at level 60. Haste/Cast Speed stack multiplicatively; GCD floors at 1 second.",
-        "Body says spells have a 17% chance to miss against bosses (other caster pages sometimes say 16% then cap at 17%)."
+        "Item 9 is tagged '(Only while leveling)' on the endgame list."
       ],
-      "leveling_variant": "tagged-item-on-endgame-list"
+      "leveling_variant": "tagged-item-on-endgame-list",
+      "change_since_2026_11_11": "Spell Piercing moved from #1 to #4; Haste now #1, Hit #2, Critical Strike Chance up from #5 to #3; Spell Damage down from #4 to #5."
     },
     {
       "class": "Shaman",
@@ -1182,23 +1193,24 @@
       "url": "https://www.wowhead.com/forever/guide/classes/shaman/enhancement/stat-priority-pve-dps",
       "author": "Yebb",
       "reviewed_by": null,
-      "updated": "2026-11-03",
-      "fetched": "2026-11-11",
+      "updated": "2026-11-16",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Enhancement Shaman Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Enhancement Shaman, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. Hit Chance to minimum 8%",
         "2. Expertise to 6.5%",
-        "3. Intellect",
-        "4. Spell Damage",
-        "5. Strength",
+        "3. Critical Strike Chance",
+        "4. Strength",
+        "5. Intellect",
         "6. Spell Piercing",
         "7. Haste",
-        "8. Critical Strike Chance",
-        "9. Agility",
-        "10. Spirit",
-        "11. Stamina"
+        "8. Agility",
+        "9. Spell Damage",
+        "10. Attack Power",
+        "11. Spirit",
+        "12. Stamina"
       ],
       "tiers": [
         [
@@ -1208,13 +1220,13 @@
           "Expertise"
         ],
         [
-          "Intellect"
-        ],
-        [
-          "Spell Damage"
+          "Critical Strike Chance"
         ],
         [
           "Strength"
+        ],
+        [
+          "Intellect"
         ],
         [
           "Spell Piercing"
@@ -1223,10 +1235,13 @@
           "Haste"
         ],
         [
-          "Critical Strike Chance"
+          "Agility"
         ],
         [
-          "Agility"
+          "Spell Damage"
+        ],
+        [
+          "Attack Power"
         ],
         [
           "Spirit"
@@ -1236,16 +1251,15 @@
         ]
       ],
       "caps": {
-        "Hit Chance": "8% melee minimum (going above is useful because of spell damage, but should not be prioritized after the initial 8%)",
+        "Hit (melee)": "8% minimum (going above is useful for spells, but don't prioritize it after 8%)",
         "Expertise": "6.5%",
-        "Hit Chance (spells)": "17% mentioned in the body"
+        "Hit (spells, body text)": "17% chance to miss vs bosses"
       },
       "notes": [
-        "No separate numbered leveling list.",
-        "Page updated 2026-11-03, before the Nov 10 Mental Dexterity hotfix (150% to 100%). Intellect is still #3, above Strength. Body says 'especially Intelligence has a lot of scaling due to and .' (talent names were stripped from the page text). Flag this as potentially stale relative to the hotfix.",
-        "Author: Enhancement is shaping up to be very spell-centered, so raw Spell Damage is worth focusing on. 10 Spell Piercing vs no resistance adds about 1.8% damage on average at level 60."
+        "Body text still says 'especially Intelligence has a lot of scaling'; a reader comment by Ztormur says the page 'needs to be updated because of the changes made in November 2026. Strength should now be more valuable than Intellect' (comment undated in the capture)."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "Updated 2026-11-16 (after the Nov 10 hotfix). Crit moved from #8 to #3; Strength from #5 to #4, now above Intellect (#3 -> #5); Spell Damage fell from #4 to #9; Attack Power newly added at #10."
     },
     {
       "class": "Shaman",
@@ -1256,7 +1270,7 @@
       "author": "Woah",
       "reviewed_by": null,
       "updated": "2026-11-01",
-      "fetched": "2026-11-11",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Restoration Shaman Stat Priority in WoW Forever",
       "intro": "Our end-game stat priority is roughly",
@@ -1295,11 +1309,11 @@
       ],
       "caps": {},
       "notes": [
-        "Labeled an end-game priority. Spell Damage is explicitly '(Only while leveling)'. Author: there isn't necessarily one right answer for how to gear while leveling; aim for the best stats you can find.",
-        "No Stamina on the list. Crit has extra synergy via Water Shield and Ancestral Healing. Haste can make you spend mana faster, a particular concern for healing. GCD floors at 1 second.",
-        "Hit and Spell Piercing are discussed in the body (17% spell hit cap, up to 5% from Tidal Focus) but are not on the healer priority list. Author says you generally will not need Hit on gear for Earth Shock interrupts at endgame."
+        "Item 7 is tagged '(Only while leveling)'.",
+        "The live page lists 7 items (read Nov 29 twice by Review, and again for this fix); the body text after item 7 starts with the stat explanations. Items 8-11 from an earlier capture (Hit Chance until 17%, Spell Piercing, Strength, Stamina) had no page evidence and were dropped."
       ],
-      "leveling_variant": "tagged-item-on-endgame-list"
+      "leveling_variant": "tagged-item-on-endgame-list",
+      "change_since_2026_11_11": "Page date unchanged (2026/11/01). Still 7 items, same as the Nov 11 capture."
     },
     {
       "class": "Priest",
@@ -1310,7 +1324,7 @@
       "author": "Voulk",
       "reviewed_by": null,
       "updated": "2026-10-30",
-      "fetched": "2026-11-11",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Discipline Priest Stat Priority in WoW Forever",
       "intro": "The beta was level-locked at Level 30 and we did not get to see any endgame content so there are still some outlying questions in regards to which stats will be best and which ones will even be available. This guide therefore includes a lot of speculation for now, though it will be quickly updated shortly after the game goes live.",
@@ -1349,7 +1363,8 @@
         "Heals don't need Hit. When DPS is valuable, cap via Holy Precision rather than Hit on gear. Haste is mentioned in the body (rare; GCD/cast floor 1s; does not affect HoT tick rate) but is not on the list.",
         "Crit bonuses: Divine Aegis (15% shield) and Renewed Hope (reduces Weakened Soul duration)."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
     },
     {
       "class": "Priest",
@@ -1360,7 +1375,7 @@
       "author": "Spanklord",
       "reviewed_by": null,
       "updated": "2026-10-31",
-      "fetched": "2026-11-11",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Holy Priest Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are ultimately going to be the most important for Holy Priest, but also the general availability of specific stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -1394,12 +1409,13 @@
       ],
       "caps": {},
       "notes": [
-        "No separate leveling list. Spell Hit is explicitly not relevant (heals do not miss).",
+        "This Wowhead page has no separate leveling list. Spell Hit is explicitly not relevant (heals do not miss).",
         "In Forever, bonus healing also includes one-third as much bonus damage (a Forever change). Spiritual Guidance at 5 points increases spell healing by up to 25% of total Spirit and spell damage by up to 8% of total Spirit (Classic gave 25% to both).",
         "Author treats MP5 and Spirit as roughly equal depending on content: MP5 works during chain pulls; Spirit is more available below high-tier gear. Note: Renew cannot critically strike. Inspiration (armor buff on crit heals) is the main reason to take Spell Crit.",
         "Body formula for Spirit regen while casting uses a 0.15 multiplier 'assuming 3/3 Meditation'; 3/3 Meditation is normally 50%. Flag this as a possible typo on the page, not used in the priority list."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
     },
     {
       "class": "Priest",
@@ -1409,8 +1425,8 @@
       "url": "https://www.wowhead.com/forever/guide/classes/priest/shadow/stat-priority-pve-dps",
       "author": "Jereico",
       "reviewed_by": null,
-      "updated": "2026-10-30",
-      "fetched": "2026-11-11",
+      "updated": "2026-11-25",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Shadow Priest Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are ultimately going to be the most important for Shadow Priest, but also the general availability of specific stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -1447,10 +1463,11 @@
         "Hit Chance": "17% (Shadow Focus covers part of this; remaining 12% from gear)"
       },
       "notes": [
-        "No separate leveling list. No Haste or Spell Pierce on the list.",
+        "This Wowhead page has no separate leveling list. No Haste or Spell Pierce on the list.",
         "Shadowform raises crits to 200%. Missing long-cooldown spells like Devouring Plague is called a substantial loss; missed spells still cost mana and cooldown."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "Page date moved to 2026/11/25 but the numbered list is word-for-word the same as Nov 11. Body changes, if any, were not diffed."
     },
     {
       "class": "Mage",
@@ -1460,14 +1477,14 @@
       "url": "https://www.wowhead.com/forever/guide/classes/mage/arcane/stat-priority-pve-dps",
       "author": "Foolipe",
       "reviewed_by": null,
-      "updated": "2026-10-28",
-      "fetched": "2026-11-11",
+      "updated": "2026-11-17",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Arcane Mage Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Arcane Mage, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. Hit Chance until 17%",
-        "2. Spell Damage (+ Arcane Damage)",
+        "2. Spell Damage",
         "3. Critical Strike Chance",
         "4. Spell Piercing",
         "5. Haste",
@@ -1480,8 +1497,7 @@
           "Hit Chance"
         ],
         [
-          "Spell Damage",
-          "Arcane Damage"
+          "Spell Damage"
         ],
         [
           "Critical Strike Chance"
@@ -1503,15 +1519,11 @@
         ]
       ],
       "caps": {
-        "Hit Chance": "17% (Arcane Focus 5% to main Arcane spells; Precision 6% to Fire and Frost fillers)"
+        "Hit Chance": "17% (body: Precision gives 6% to all schools)"
       },
-      "notes": [
-        "No separate leveling list.",
-        "Author: Hit value drops as you near the cap, and you can risk being slightly under cap for more offensive stats (more variance). Unlike Classic, you can now fully cap.",
-        "Arcane also scales with Intellect and Max Mana via Arcane Blast and Arcane Wrath. Arcane Mind raises crit damage. Arcane Subtlety gives 15 Spell Piercing passively. Haste is called good but very limited (Troll Berserking, Sky Elf Wind Blessed, maybe Mind Quickening Gem).",
-        "Spell Piercing value at level 60 is 'still not yet confirmed.' Beta appeared to increase damage in 10% buckets (10 to 30%)."
-      ],
-      "leveling_variant": "none"
+      "notes": [],
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "Order unchanged. Item 2 renamed from 'Spell Damage (+ Arcane Damage)' to 'Spell Damage'. Body now cites Precision 6% to all schools (Nov 11 capture cited Arcane Focus 5% + Precision 6% to Fire/Frost)."
     },
     {
       "class": "Mage",
@@ -1522,7 +1534,7 @@
       "author": "Foolipe",
       "reviewed_by": null,
       "updated": "2026-11-03",
-      "fetched": "2026-11-11",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Fire Mage Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Fire Mage, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -1567,11 +1579,12 @@
         "Hit Chance": "17% (Precision provides 6% to all schools)"
       },
       "notes": [
-        "No separate leveling list. Same skeleton as Arcane, with school damage swapped to Fire.",
+        "This Wowhead page has no separate leveling list. Same skeleton as Arcane, with school damage swapped to Fire.",
         "Ignite turns 40% of a Fire crit into a DoT. Heating Up also needs crits. Author says you can risk being slightly under the Hit cap for more offensive stats.",
         "Likely to take Arcane Subtlety (15 Spell Piercing). Haste sources same as Arcane. Spell Piercing value at 60 still unconfirmed."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
     },
     {
       "class": "Mage",
@@ -1582,7 +1595,7 @@
       "author": "Porom",
       "reviewed_by": null,
       "updated": "2026-10-29",
-      "fetched": "2026-11-11",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Frost Mage Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Frost Mage, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -1620,12 +1633,13 @@
         "Hit Chance": "11-12% from gear (5-6% from talents; body: 6% for Fire and Frost spells and another 5% for Arcane spells in the Arcane tree, toward the usual 17% boss cap)"
       },
       "notes": [
-        "No separate leveling list. No Haste or Spell Piercing on the list, unlike Arcane and Fire.",
+        "This Wowhead page has no separate leveling list. No Haste or Spell Piercing on the list, unlike Arcane and Fire.",
         "Crit is ranked above Spell Damage. Author notes crits are already very common due to Shatter with Fingers of Frost, 'so it remains to be seen how valuable it will be relative to Hit and Spell Power.'",
         "Body Intellect conversion text mistakenly says 'Druids receive 1% Spell Critical Strike Chance for every 60 points of Intellect' on a Mage page.",
         "Strength, Agility, and Attack Power are called useless."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
     },
     {
       "class": "Warlock",
@@ -1636,7 +1650,7 @@
       "author": "Zephan",
       "reviewed_by": null,
       "updated": "2026-11-11",
-      "fetched": "2026-11-11",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Affliction Warlock Stat Priority in WoW: Forever",
       "intro": "This order comes from level 60 stat weights in Warlock simulation tools for the Wrack raid build. The SM Ruin build uses the same order.",
@@ -1677,11 +1691,12 @@
         "Hit Chance": "12% from gear and buffs with 5/5 Suppression (17% total; 4% vs same-level targets)"
       },
       "notes": [
-        "Most recently updated page of the set (2026-11-11). Unlike most Wowhead Forever lists, this one is explicitly from level-60 sim weights, not only a beta estimate. No Stamina on the list. No separate leveling list.",
+        "Most recently updated page of the set (2026-11-11). Unlike most Wowhead Forever lists, this one is explicitly from level-60 sim weights, not only a beta estimate. No Stamina on the list. This Wowhead page has no separate leveling list.",
         "Author-stated sim equivalences: Wrack build 1% Crit ≈ 9 SP, 1% Hit ≈ 7.5 SP, 1% Haste ≈ 2.5 SP, 1 Spell Pierce ≈ 1.25 SP. SM Ruin: 1% Crit ≈ 11 SP, 1% Hit ≈ 9 SP, 1% Haste ≈ 6.5 SP.",
         "DoT ticks can crit. Pandemic (DoTs/drains/Wrack) and Ruin (Shadow Bolt/Immolate) make almost every crit deal double damage. Haste does not speed DoT ticks, DoT durations, or channeled Wrack/Drain Life. Spell Pierce is 1/10th as effective on DoTs. Past the Hit cap, swap Hit for Spell Power or Crit."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
     },
     {
       "class": "Warlock",
@@ -1692,7 +1707,7 @@
       "author": "Zephan",
       "reviewed_by": null,
       "updated": "2026-11-03",
-      "fetched": "2026-11-11",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Demonology Warlock Stat Priority in WoW: Forever",
       "intro": "The Beta was capped at level 30, so this order is a best estimate for level 60. It comes from stat weights in Warlock simulation tools for the top 2 Demonology raid builds: the Fire build with the Imp and Searing Pain, and the Shadow build with the Sayaad, Shadow Bolt and 5/5 Improved Shadow Bolt.",
@@ -1734,11 +1749,12 @@
         "Hit Chance": "17% from gear minus 1% per point in Suppression (Fire build typically 1 point / 16% from gear; Shadow build typically 0 points / full 17%)"
       },
       "notes": [
-        "No separate leveling list. No Stamina on the list. Hit is ranked above Crit, unlike Affliction and Destruction.",
+        "This Wowhead page has no separate leveling list. No Stamina on the list. Hit is ranked above Crit, unlike Affliction and Destruction.",
         "School-specific damage is nearly as good for the matching build and only about a fifth of Spell Power for the other build.",
         "Author-stated sim equivalences: 1% Hit ≈ 10 SP in both builds. Shadow: Crit ≈ Hit, 1% Haste ≈ 7 SP. Fire: 1% Crit ≈ 7 SP, 1% Haste ≈ 6 SP. Both builds take 5/5 Ruin. Haste does not speed the demon's casts."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
     },
     {
       "class": "Warlock",
@@ -1749,7 +1765,7 @@
       "author": "Zephan",
       "reviewed_by": null,
       "updated": "2026-11-03",
-      "fetched": "2026-11-11",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Destruction Warlock Stat Priority in WoW: Forever",
       "intro": "The Beta was capped at level 30, so this order is a best estimate for level 60. It comes from stat weights in Warlock simulation tools for the Destruction raid build, which uses Incinerate as its filler with the Sayaad out.",
@@ -1790,11 +1806,12 @@
         "Hit Chance": "12% from gear and buffs with 5/5 Suppression (17% total)"
       },
       "notes": [
-        "No separate leveling list. No Stamina on the list. Same skeleton as Affliction, with Fire school damage.",
+        "This Wowhead page has no separate leveling list. No Stamina on the list. Same skeleton as Affliction, with Fire school damage.",
         "Author: + Fire Damage is worth about two-thirds of Spell Power; + Shadow Damage about a third. 1% Crit and 1% Hit are nearly tied at roughly 9 SP, Crit slightly ahead. 1% Haste ≈ 7 SP. Past the Hit cap, swap Hit for Spell Power or Crit.",
         "Raid build takes 5/5 Ruin and 3/3 Pandemic. Haste does not speed DoT ticks or the demon."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
     },
     {
       "class": "Rogue",
@@ -1805,7 +1822,7 @@
       "author": "warstry",
       "reviewed_by": null,
       "updated": "2026-11-09",
-      "fetched": "2026-11-11",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Assassination Rogue Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Assassination Rogue, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -1867,7 +1884,8 @@
         "Crit and Haste are 'currently equal in value,' with Haste likely much harder to find. Haste does not increase Energy regen. 29 Agility = 1% physical Crit; Agility does not convert to Poison Crit, but secondary Crit on items does.",
         "Assassination uniquely emphasizes Hit through the 17% poison cap because of heavy Poison damage, and values Crit more than the other Rogue specs due to Seal Fate."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
     },
     {
       "class": "Rogue",
@@ -1878,7 +1896,7 @@
       "author": "warstry",
       "reviewed_by": "Simonize",
       "updated": "2026-10-30",
-      "fetched": "2026-11-11",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Combat Rogue Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Combat Rogue, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -1939,7 +1957,8 @@
         "Main-hand weapon DPS is called the biggest damage factor but is not itself a numbered list item (unlike Ret and Feral). Auto-attack Hit still has some value up to the 27% dual-wield cap, below the other caps.",
         "Crit and Haste are 'currently equal in value,' with Haste likely much harder to find. Haste does not increase Energy regen. 29 Agility = 1% physical Crit; Agility does not convert to Poison Crit, but secondary Crit on items does."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
     },
     {
       "class": "Rogue",
@@ -1950,7 +1969,7 @@
       "author": "warstry",
       "reviewed_by": null,
       "updated": "2026-10-30",
-      "fetched": "2026-11-11",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Subtlety Rogue Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Subtlety Rogue, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -2011,7 +2030,8 @@
         "Main-hand weapon DPS is called the biggest damage factor but is not itself a numbered list item (unlike Ret and Feral). Auto-attack Hit still has some value up to the 27% dual-wield cap, below the other caps.",
         "Crit and Haste are 'currently equal in value,' with Haste likely much harder to find. Haste does not increase Energy regen. 29 Agility = 1% physical Crit; Agility does not convert to Poison Crit, but secondary Crit on items does."
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
     },
     {
       "class": "Hunter",
@@ -2021,131 +2041,18 @@
       "url": "https://www.wowhead.com/forever/guide/classes/hunter/beast-mastery/stat-priority-pve-dps",
       "author": "Docoda",
       "reviewed_by": "Neteyes",
-      "updated": "2026-11-04",
-      "fetched": "2026-11-11",
+      "updated": "2026-11-20",
+      "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Beast Mastery Hunter Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Beast Mastery Hunter, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
-        "1. % Hit Chance until 9%",
+        "1. % Hit Chance until 8%",
         "2. % Critical Strike Chance",
-        "3. Agility",
-        "4. Intellect",
-        "5. (Ranged) Attack Power",
-        "6. Spirit",
-        "7. Stamina"
-      ],
-      "tiers": [
-        [
-          "Hit Chance"
-        ],
-        [
-          "Critical Strike Chance"
-        ],
-        [
-          "Agility"
-        ],
-        [
-          "Intellect"
-        ],
-        [
-          "Ranged Attack Power"
-        ],
-        [
-          "Spirit"
-        ],
-        [
-          "Stamina"
-        ]
-      ],
-      "caps": {
-        "Hit Chance": "9%"
-      },
-      "notes": [
-        "No separate leveling list. Marksmanship uniquely says this list 'ranks every stat per 1% or 1 point, depending on how they show up on gear.' BM and Survival do not repeat that sentence but use the same '% Hit' / '% Crit' wording for the first two ranks.",
-        "Body Hit target is 9% so yellow hits never miss on skull-level bosses; also covers normal ranged and two-handed white hits. One-hand whites need more Hit.",
-        "Careful Aim converts Intellect to ranged Attack Power 1-to-1. Body Agility bullets say '1 Agility = 1 ranged Attack Power' immediately after prose that says Hunters gain 2 ranged Attack Power per point of Agility — an internal inconsistency on the page.",
-        "Strength is discussed in the body as only slightly useful for melee weaving and is not on the BM list (unlike Survival).",
-        "Bestial Discipline lets mana regen continue while casting."
-      ],
-      "leveling_variant": "none"
-    },
-    {
-      "class": "Hunter",
-      "spec": "Marksmanship",
-      "profile": null,
-      "role": "dps",
-      "url": "https://www.wowhead.com/forever/guide/classes/hunter/marksmanship/stat-priority-pve-dps",
-      "author": "Docoda",
-      "reviewed_by": null,
-      "updated": "2026-11-04",
-      "fetched": "2026-11-11",
-      "status": "captured",
-      "heading": "Marksmanship Hunter Stat Priority in WoW Forever",
-      "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Marksmanship Hunter, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60. This list ranks every stat per 1% or 1 point, depending on how they show up on gear.",
-      "verbatim": [
-        "1. % Hit Chance until 9%",
-        "2. % Critical Strike Chance",
-        "3. Agility",
-        "4. Intellect",
-        "5. (Ranged) Attack Power",
-        "6. Spirit",
-        "7. Stamina"
-      ],
-      "tiers": [
-        [
-          "Hit Chance"
-        ],
-        [
-          "Critical Strike Chance"
-        ],
-        [
-          "Agility"
-        ],
-        [
-          "Intellect"
-        ],
-        [
-          "Ranged Attack Power"
-        ],
-        [
-          "Spirit"
-        ],
-        [
-          "Stamina"
-        ]
-      ],
-      "caps": {
-        "Hit Chance": "9%"
-      },
-      "notes": [
-        "No separate leveling list. Marksmanship uniquely says this list 'ranks every stat per 1% or 1 point, depending on how they show up on gear.' BM and Survival do not repeat that sentence but use the same '% Hit' / '% Crit' wording for the first two ranks.",
-        "Body Hit target is 9% so yellow hits never miss on skull-level bosses; also covers normal ranged and two-handed white hits. One-hand whites need more Hit.",
-        "Careful Aim converts Intellect to ranged Attack Power 1-to-1. Body Agility bullets say '1 Agility = 1 ranged Attack Power' immediately after prose that says Hunters gain 2 ranged Attack Power per point of Agility — an internal inconsistency on the page.",
-        "Same numbered list as Beast Mastery. Rapid Recuperation lets mana regen continue while casting."
-      ],
-      "leveling_variant": "none"
-    },
-    {
-      "class": "Hunter",
-      "spec": "Survival",
-      "profile": null,
-      "role": "dps",
-      "url": "https://www.wowhead.com/forever/guide/classes/hunter/survival/stat-priority-pve-dps",
-      "author": "Docoda",
-      "reviewed_by": "Neteyes",
-      "updated": "2026-11-04",
-      "fetched": "2026-11-11",
-      "status": "captured",
-      "heading": "Survival Hunter Stat Priority in WoW Forever",
-      "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Survival Hunter, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
-      "verbatim": [
-        "1. % Hit Chance",
-        "2. % Critical Strike Chance",
-        "3. Agility",
-        "4. Strength",
-        "5. Attack Power",
-        "6. Intellect",
+        "3. % Haste",
+        "4. Agility",
+        "5. Intellect",
+        "6. (Ranged) Attack Power",
         "7. Spirit",
         "8. Stamina"
       ],
@@ -2155,6 +2062,126 @@
         ],
         [
           "Critical Strike Chance"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Ranged Attack Power"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "caps": {
+        "Hit Chance": "8% (yellow hits, ranged autos and 2H autos vs skull bosses)"
+      },
+      "notes": [
+        "Page: 'This list ranks every stat per 1% or 1 point, depending on how they show up on gear.'"
+      ],
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "Hit cap changed from 9% to 8%; '% Haste' added at #3."
+    },
+    {
+      "class": "Hunter",
+      "spec": "Marksmanship",
+      "profile": null,
+      "role": "dps",
+      "url": "https://www.wowhead.com/forever/guide/classes/hunter/marksmanship/stat-priority-pve-dps",
+      "author": "Docoda",
+      "reviewed_by": null,
+      "updated": "2026-11-20",
+      "fetched": "2026-11-29",
+      "status": "captured",
+      "heading": "Marksmanship Hunter Stat Priority in WoW Forever",
+      "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Marksmanship Hunter, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60. This list ranks every stat per 1% or 1 point, depending on how they show up on gear.",
+      "verbatim": [
+        "1. % Hit Chance until 8%",
+        "2. % Critical Strike Chance",
+        "3. % Haste",
+        "4. Agility",
+        "5. Intellect",
+        "6. (Ranged) Attack Power",
+        "7. Spirit",
+        "8. Stamina"
+      ],
+      "tiers": [
+        [
+          "Hit Chance"
+        ],
+        [
+          "Critical Strike Chance"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Ranged Attack Power"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "caps": {
+        "Hit Chance": "8% (yellow hits, ranged autos and 2H autos vs skull bosses)"
+      },
+      "notes": [
+        "Page: 'This list ranks every stat per 1% or 1 point, depending on how they show up on gear.'"
+      ],
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "Hit cap changed from 9% to 8%; '% Haste' added at #3."
+    },
+    {
+      "class": "Hunter",
+      "spec": "Survival",
+      "profile": null,
+      "role": "dps",
+      "url": "https://www.wowhead.com/forever/guide/classes/hunter/survival/stat-priority-pve-dps",
+      "author": "Docoda",
+      "reviewed_by": "Neteyes",
+      "updated": "2026-11-20",
+      "fetched": "2026-11-29",
+      "status": "captured",
+      "heading": "Survival Hunter Stat Priority in WoW Forever",
+      "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Survival Hunter, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
+      "verbatim": [
+        "1. % Hit Chance",
+        "2. % Critical Strike Chance",
+        "3. % Haste",
+        "4. Agility",
+        "5. Strength",
+        "6. Attack Power",
+        "7. Intellect",
+        "8. Spirit",
+        "9. Stamina"
+      ],
+      "tiers": [
+        [
+          "Hit Chance"
+        ],
+        [
+          "Critical Strike Chance"
+        ],
+        [
+          "Haste"
         ],
         [
           "Agility"
@@ -2176,17 +2203,13 @@
         ]
       ],
       "caps": {
-        "Hit Chance": "9% (stated in the body for yellow hits on skull bosses; the numbered list does not print 'until 9%', unlike BM and Marksmanship)"
+        "Hit Chance": "8% for abilities and 2H/single-weapon white hits (body); dual-wield whites 'at least formerly' 27%"
       },
       "notes": [
-        "No separate leveling list. Marksmanship uniquely says this list 'ranks every stat per 1% or 1 point, depending on how they show up on gear.' BM and Survival do not repeat that sentence but use the same '% Hit' / '% Crit' wording for the first two ranks.",
-        "Body Hit target is 9% so yellow hits never miss on skull-level bosses; also covers normal ranged and two-handed white hits. One-hand whites need more Hit.",
-        "Careful Aim converts Intellect to ranged Attack Power 1-to-1. Body Agility bullets say '1 Agility = 1 ranged Attack Power' immediately after prose that says Hunters gain 2 ranged Attack Power per point of Agility — an internal inconsistency on the page.",
-        "Different from BM/MM: Strength is #4, Attack Power is unparenthesized, and Intellect drops below Strength and Attack Power. The numbered Hit line has no 9% cap printed, but the body still cites 9%.",
-        "Resourcefulness lets mana regen continue while casting. Predator's Edge (melee) and Mortal Shots (ranged) increase crit damage.",
-        "Body still says Intellect 'gets quite some value due to the Careful Aim talent (when talented)' even though Intellect is #6 here."
+        "Page: 'This list ranks every stat per 1% or 1 point, depending on how they show up on gear.'"
       ],
-      "leveling_variant": "none"
+      "leveling_variant": "none",
+      "change_since_2026_11_11": "'% Haste' added at #3. Body hit cap is now 8% (Nov 11 capture: 9%)."
     }
   ],
   "coverage": {

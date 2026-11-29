@@ -52,15 +52,36 @@ local RESTO = {
   context = "leveling",
   order = V.classRoleOrder("DRUID", "spell"),
 }
-local prof = V.profileFor(RESTO)
-check(type(prof) == "table" and prof.name == "Restoration" and prof.kind == "order",
-  "the Resto druid profile is the Wowhead order-only list")
-if type(prof) == "table" and type(prof.tiers) == "table" then
+-- The same druid at Dungeon context: the Wowhead endgame list. The guards in
+-- section 2 were written against that list, so they use this spec.
+local RESTO_END = {}
+for k, val in pairs(RESTO) do RESTO_END[k] = val end
+RESTO_END.context = "dungeon"
+
+local function tierNames(p)
   local names = {}
-  for _, tier in ipairs(prof.tiers) do names[#names + 1] = tier.name end
+  for _, tier in ipairs(p.tiers) do names[#names + 1] = tier.name end
+  return table.concat(names, ",")
+end
+
+-- Leveling below 60 reads the Icy Veins leveling list (Mightie, 2026-11-29).
+local prof = V.profileFor(RESTO)
+check(type(prof) == "table" and prof.name == "Restoration" and prof.kind == "order"
+    and prof.context == "leveling",
+  "the leveling Resto druid profile is the order-only leveling list")
+if type(prof) == "table" and type(prof.tiers) == "table" then
+  local want = "Spell Damage,Healing Power,Intellect,Crit,Haste,Spirit,MP5"
+  check(tierNames(prof) == want,
+    "leveling Resto tiers include Intellect and not Armor (got " .. tierNames(prof) .. ")")
+end
+local profEnd = V.profileFor(RESTO_END)
+check(type(profEnd) == "table" and profEnd.name == "Restoration" and profEnd.kind == "order"
+    and profEnd.context == nil,
+  "the dungeon Resto druid profile is the Wowhead order-only list")
+if type(profEnd) == "table" and type(profEnd.tiers) == "table" then
   local want = "Healing Power,Crit,Haste,Spirit,Intellect,MP5,Stamina"
-  check(table.concat(names, ",") == want,
-    "Resto tiers include Intellect and not Armor (got " .. table.concat(names, ",") .. ")")
+  check(tierNames(profEnd) == want,
+    "Resto tiers include Intellect and not Armor (got " .. tierNames(profEnd) .. ")")
 end
 
 local FEATHER = {
@@ -126,19 +147,19 @@ check(v == "NOT_UPGRADE",
 -- Spirit (tier 4) vs Intellect (tier 5) is a real ranked trade.
 local TRADE_C = { "Cand", "Wrist  Cloth", "14 Armor", "+3 Spirit" }
 local TRADE_E = { "Worn", "Wrist  Leather", "21 Armor", "+1 Intellect" }
-v, r = judge(TRADE_C, TRADE_E)
+v, r = judge(TRADE_C, TRADE_E, RESTO_END)
 check(v == "NOT_UPGRADE" and type(r) == "string" and r:find("cloth: you're wearing leather", 1, true),
   "2b: a Spirit vs Intellect trade on cloth vs leather stays Not-an-upgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
 
 -- 2c. The same trade, same material, stays a Trade-off (material rule silent).
 v, r, d = judge({ "Cand", "Wrist  Leather", "14 Armor", "+3 Spirit" },
-  { "Worn", "Wrist  Leather", "21 Armor", "+1 Intellect" })
+  { "Worn", "Wrist  Leather", "21 Armor", "+1 Intellect" }, RESTO_END)
 check(v == "TRADE_OFF" and type(d) == "table" and d.tradeOffText == "Trade-off: +Spirit vs −Intellect",
   "2c: the same trade, both leather, stays Trade-off (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
 
 -- 2d. A first-tier loss on cloth vs leather is still a Downgrade.
 v, r = judge({ "Cand", "Wrist  Cloth", "14 Armor", "+3 Intellect" },
-  { "Worn", "Wrist  Leather", "21 Armor", "+2 Spirit" })
+  { "Worn", "Wrist  Leather", "21 Armor", "+2 Spirit" }, RESTO_END)
 check(v == "NOT_UPGRADE",
   "2d: losing Spirit on cloth vs leather stays a Downgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
 
@@ -152,11 +173,11 @@ local RET = { class = "PALADIN", role = "melee", clientRole = "DAMAGER",
   order = V.classRoleOrder("PALADIN", "melee"), level = 20 }
 v, r, d = judge({ "Cand", "Wrist  Cloth", "10 Armor", "+5 Strength" },
   { "Worn", "Wrist  Mail", "16 Armor" }, RET)
-check(v == "UPGRADE" and type(d) == "table" and d.decidedBy == "Strength & Attack Power",
+check(v == "UPGRADE" and type(d) == "table" and d.decidedBy == "Strength",
   "2f: paladin +5 Strength cloth vs mail is an Upgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
 
 -- 2g. A paladin Trade-off on cloth vs mail is still Not-an-upgrade.
--- Strength (tier 7) vs Agility (tier 8) is a real ranked trade; Stamina is
+-- Strength (tier 7) vs Agility (tier 9) is a real ranked trade; Stamina is
 -- the only minor-loss tier, so this does not get waved off as Upgrade.
 v, r = judge({ "Cand", "Wrist  Cloth", "10 Armor", "+5 Strength" },
   { "Worn", "Wrist  Mail", "16 Armor", "+4 Agility" }, RET)

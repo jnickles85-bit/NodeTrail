@@ -565,7 +565,10 @@ local function build(host)
   -- `content`, and a list near the bottom of the body must not be cut off.
   local gearMenu = CreateFrame("Frame", "TouchstoneOptGearForMenu", host, "BackdropTemplate")
   gearMenu:SetSize(240, 24)
-  if type(gearMenu.SetFrameStrata) == "function" then gearMenu:SetFrameStrata("DIALOG") end
+  -- (fk/touchstone-data-refresh) one strata above the outside-click catcher
+  -- below, which is one above the window (DIALOG). Strata only orders the
+  -- frames; nothing about how the list looks changes.
+  if type(gearMenu.SetFrameStrata) == "function" then gearMenu:SetFrameStrata("FULLSCREEN_DIALOG") end
   if type(gearMenu.SetToplevel) == "function" then gearMenu:SetToplevel(true) end
   if type(gearMenu.SetBackdrop) == "function" then
     gearMenu:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8",
@@ -576,6 +579,23 @@ local function build(host)
     end
   end
   gearMenu:Hide()
+  -- (fk/touchstone-data-refresh) A click anywhere outside the open list closes
+  -- it, the way a client dropdown does. An invisible, mouse-enabled catcher
+  -- covers the screen in the strata between the window and the list, and is
+  -- shown only while the list is: the outside click lands on it (and is used up
+  -- closing the list), a click on an item still reaches the item, and a click on
+  -- the button closes the list just as the button's own toggle would. The
+  -- catcher draws nothing. It is parented to the host so it can never outlive
+  -- the window, and anchored to the whole screen so a click beside the window
+  -- closes the list too.
+  local gearCatcher = CreateFrame("Frame", "TouchstoneOptGearForCatcher", host)
+  gearCatcher:SetAllPoints(rawget(_G, "UIParent") or host)
+  if type(gearCatcher.SetFrameStrata) == "function" then gearCatcher:SetFrameStrata("FULLSCREEN") end
+  gearCatcher:EnableMouse(true)
+  gearCatcher:SetScript("OnMouseDown", function() gearMenu:Hide() end)
+  gearCatcher:Hide()
+  gearMenu:SetScript("OnShow", function() gearCatcher:Show() end)
+  gearMenu:SetScript("OnHide", function() gearCatcher:Hide() end)
   local gearItems = {}
   local function rebuildGearForMenu()
     local _, token = classIdentity()
@@ -635,6 +655,7 @@ local function build(host)
   host.gearForButton = gearBtn
   host.gearForMenu = gearMenu
   host.gearForItems = gearItems
+  host.gearForCatcher = gearCatcher
 
   -- Card t_1c9d5a17: the CONTEXT — what the advice is judged for. It is the
   -- other per-character judgement setting (the role picks WHICH stat order the

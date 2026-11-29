@@ -78,8 +78,21 @@ DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) chat[#chat + 1] = tostring(m)
 local frames = {}
 local REJECTED = "ACTIVE_COMBAT_CONFIG_CHANGED"
 local realCreate = CreateFrame
+-- (fk/touchstone-data-refresh) The model has no HookScript, so the Gear-for
+-- hover hook never ran under test. Section H2 turns this on for the one host it
+-- builds: HookScript then chains after any script already set, like the client.
+local HOOKABLE = false
 CreateFrame = function(...)
   local f = realCreate(...)
+  if HOOKABLE and f.HookScript == nil then
+    f.HookScript = function(self, n, fn)
+      local prev = self:GetScript(n)
+      self:SetScript(n, function(...)
+        if prev then prev(...) end
+        return fn(...)
+      end)
+    end
+  end
   f.__events = {}
   f.RegisterEvent = function(self, e)
     if e == REJECTED then error("unknown event " .. e) end
@@ -447,7 +460,8 @@ check(report:find("tree 1: Holy, orderIndex 0, 25 points spent", 1, true)
   and report:find("tree 3: Retribution, orderIndex 2, 0 points spent", 1, true),
   "F: each tree's name, orderIndex and points")
 check(report:find("Auto picked: Holy (healer), gear for Holy", 1, true) ~= nil, "F: what Auto picked")
-check(report:find("Role setting: Auto", 1, true) ~= nil, "F: the Role setting")
+check(report:find("Recorded /up role: none (Gear for decides)", 1, true) ~= nil, "F: the recorded role line")
+check(report:find("Role setting", 1, true) == nil, "F: no stale Role setting line (the row is gone)")
 local db1 = snap(ChestAdvisorDB)
 local same = true
 for k, x in pairs(db0) do if db1[k] ~= x then same = false end end
@@ -455,7 +469,7 @@ for k in pairs(db1) do if db0[k] == nil then same = false end end
 check(same, "F: the probe writes nothing to ChestAdvisorDB")
 setDB("ret", "melee")
 local r2 = call("talentsReport") or ""
-check(r2:find("Role setting: Melee (overrides Auto)", 1, true) and r2:find("Gear for: Retribution (chosen; overrides Auto)", 1, true),
+check(r2:find("Recorded /up role: Melee (overrides Auto; Settings names it under Gear for)", 1, true) and r2:find("Gear for: Retribution (chosen; overrides Auto)", 1, true),
   "F: an override is named (got " .. r2 .. ")")
 setDB(nil, nil)
 install({ names = EXPECT.PALADIN[2], points = { 9, 9, 0 } })
@@ -544,7 +558,7 @@ setDB("holy", "spell")
 host = settings()
 local function probeRole()
   local r = call("talentsReport")
-  return type(r) == "string" and r:match("Role setting: ([^\n]+)") or nil
+  return type(r) == "string" and r:match("Recorded /up role: ([^\n]+)") or nil
 end
 note = host and host.roleNote and host.roleNote:GetText()
 check(note == "Auto follows your talents. Your recorded /up role Spell is still in effect (/up role clear removes it). A chosen spec overrides both.",
@@ -554,7 +568,7 @@ check(#hint == 2 and tostring(hint[2]):find("Recorded /up role: Spell", 1, true)
     and tostring(hint[2]):find("still in effect", 1, true) ~= nil,
   "G: the hover names the recorded role (got " .. tostring(hint[2]) .. ")")
 check(ChestAdvisorDB.role[CLASS[2]] == "spell", "G: rendering the tab leaves the saved role in place")
-check(probeRole() == "Spell (overrides Auto)", "G: and the probe says Spell (got " .. tostring(probeRole()) .. ")")
+check(probeRole() == "Spell (overrides Auto; Settings names it under Gear for)", "G: and the probe says Spell (got " .. tostring(probeRole()) .. ")")
 -- /up role still works as a command, and the tab follows it.
 local roleFn = SlashCmdList and SlashCmdList.CHESTADVISOR
 if type(roleFn) == "function" then pcall(roleFn, "role melee") end
@@ -564,7 +578,7 @@ note = host and host.roleNote and host.roleNote:GetText() or ""
 check(note:find("/up role Melee", 1, true) ~= nil, "G: the note follows /up role (got " .. note .. ")")
 if type(roleFn) == "function" then pcall(roleFn, "role clear") end
 check(ChestAdvisorDB.role[CLASS[2]] == nil, "G: /up role clear still clears it")
-check(probeRole() == "Auto", "G: and the probe agrees: Auto (got " .. tostring(probeRole()) .. ")")
+check(probeRole() == "none (Gear for decides)", "G: and the probe agrees: none (got " .. tostring(probeRole()) .. ")")
 host = settings()
 note = host and host.roleNote and host.roleNote:GetText()
 check(note == "Auto follows your talents. A chosen spec overrides them.", "G: after the clear the note drops the role (got " .. tostring(note) .. ")")
@@ -638,6 +652,102 @@ end
 check(#(host.gearForItems or {}) >= 4 and btnText(host.gearForItems[4]) == "Frost",
   "H: a Mage lists Auto, Arcane, Fire, Frost")
 setClass("Paladin", "PALADIN")
+setDB(nil, nil)
+
+-- ---- H2. the dropdown paths H does not reach (fk/touchstone-data-refresh) --
+-- An outside click closes the list (new), the button's OnHide takes the list
+-- with it, a shorter class list hides the surplus items, the real OnEnter hook
+-- fills the tooltip, and an open list and the note follow a change live.
+install({ names = { "Holy", "Protection", "Retribution" }, points = { 31, 5, 0 } })
+setDB(nil, nil)
+local tip = { lines = {}, shown = false }
+local realTip = { AddLine = GameTooltip.AddLine, Show = GameTooltip.Show, Hide = GameTooltip.Hide }
+GameTooltip.AddLine = function(_, t) tip.lines[#tip.lines + 1] = tostring(t) end
+GameTooltip.Show = function() tip.shown = true end
+GameTooltip.Hide = function() tip.shown = false end
+HOOKABLE = true
+host = settings()
+HOOKABLE = false
+local gBtn = host and host.gearForButton
+local gMenu = host and host.gearForMenu
+local gCatch = host and host.gearForCatcher
+local gOpen = gBtn and gBtn:GetScript("OnClick")
+check(gCatch ~= nil and gCatch:IsShown() ~= true, "H2: the outside-click catcher exists and is hidden while the list is closed")
+check(gCatch and gCatch:IsMouseEnabled() == true and gCatch:GetAllPoints() == UIParent,
+  "H2: the catcher takes the mouse and covers the whole screen")
+check(gCatch and gCatch:GetParent() == host, "H2: the catcher is parented to the host, so it cannot outlive the window")
+check(gCatch and gMenu and C.StrataRank(gCatch:GetFrameStrata()) < C.StrataRank(gMenu:GetFrameStrata())
+    and C.StrataRank(gCatch:GetFrameStrata()) > C.StrataRank("DIALOG"),
+  "H2: the catcher sits between the window and the list")
+
+-- Outside click.
+if type(gOpen) == "function" then pcall(gOpen, gBtn) end
+check(gMenu and gMenu:IsShown() == true and gCatch:IsShown() == true, "H2: opening the list shows the catcher")
+check(C.MouseOwnerAt(1900, -1070) == gCatch, "H2: a click far outside the window lands on the catcher (got "
+  .. tostring(C.MouseOwnerAt(1900, -1070) and C.MouseOwnerAt(1900, -1070):GetName()) .. ")")
+local item2 = host and host.gearForItems and host.gearForItems[2]
+local ix, iy = C.Centre(item2)
+check(item2 ~= nil and C.MouseOwnerAt(ix, iy) == item2, "H2: a click on an item still reaches the item")
+local bx, by = C.Centre(gBtn)
+check(C.MouseOwnerAt(bx, by) == gCatch, "H2: a click on the button while open lands on the catcher (it closes the list)")
+C.FireScript(gCatch, "OnMouseDown", "LeftButton")
+check(gMenu:IsShown() ~= true, "H2: an outside click closes the list")
+check(gCatch:IsShown() ~= true, "H2: and the catcher goes with it")
+check(ChestAdvisorDB.gearFor == nil, "H2: an outside click picks nothing (got " .. tostring(ChestAdvisorDB.gearFor) .. ")")
+check(C.MouseOwnerAt(1900, -1070) ~= gCatch, "H2: with the list closed the catcher takes no clicks")
+
+-- OnHide: the button hiding (tab left, stack scrolled away) closes the list.
+if type(gOpen) == "function" then pcall(gOpen, gBtn) end
+check(gMenu:IsShown() == true, "H2: reopened")
+gBtn:Hide()
+check(gMenu:IsShown() ~= true and gCatch:IsShown() ~= true, "H2: the button's OnHide closes the list and the catcher")
+gBtn:Show()
+
+-- Surplus items: six Paladin rows, then a Mage's four on the same host.
+if type(gOpen) == "function" then pcall(gOpen, gBtn) end
+local gItems = host.gearForItems or {}
+check(#gItems == 6, "H2: six Paladin rows (got " .. #gItems .. ")")
+C.FireScript(gCatch, "OnMouseDown", "LeftButton")
+setClass("Mage", "MAGE")
+if type(gOpen) == "function" then pcall(gOpen, gBtn) end
+check(btnText(gItems[4]) == "Frost" and gItems[4]:IsShown() == true, "H2: the Mage's fourth row is Frost")
+check(gItems[5] and gItems[5]:IsShown() ~= true and gItems[6] and gItems[6]:IsShown() ~= true,
+  "H2: the two surplus rows are hidden")
+check(gMenu.height == 4 + 4 * 22, "H2: the list is four rows tall (got " .. tostring(gMenu.height) .. ")")
+C.FireScript(gCatch, "OnMouseDown", "LeftButton")
+setClass("Paladin", "PALADIN")
+
+-- The real OnEnter hover, through the hook.
+tip.lines, tip.shown = {}, false
+C.FireScript(gBtn, "OnEnter")
+check(tip.shown == true and tip.lines[1] == "Gear for" and #tip.lines == 2
+    and tip.lines[2]:find("Auto follows your talents", 1, true) ~= nil,
+  "H2: hovering the button shows the heading and the hint (got " .. table.concat(tip.lines, " | ") .. ")")
+setDB(nil, "spell")
+tip.lines = {}
+C.FireScript(gBtn, "OnEnter")
+check(#tip.lines == 3 and tip.lines[3]:find("Recorded /up role: Spell", 1, true) ~= nil,
+  "H2: the hover names a recorded role (got " .. table.concat(tip.lines, " | ") .. ")")
+C.FireScript(gBtn, "OnLeave")
+check(tip.shown == false, "H2: leaving the button hides the tooltip")
+setDB(nil, nil)
+
+-- Live refresh: with the list open, a change made elsewhere shows up on the
+-- next sync (a Context click here) without reopening, and so does the note.
+if type(gOpen) == "function" then pcall(gOpen, gBtn) end
+call("setGearFor", "ret")
+setDB("ret", "melee")
+local lvl = host.contextChecks and host.contextChecks.leveling
+local lvlClick = lvl and lvl:GetScript("OnClick")
+if type(lvlClick) == "function" then pcall(lvlClick, lvl) end
+check(gMenu:IsShown() == true, "H2: the open list stays open through a sync")
+check(btnText(gItems[6]) == "> Retribution" and btnText(gItems[1]) == "Auto (Holy)",
+  "H2: the open list re-marks the chosen spec live (got " .. tostring(btnText(gItems[6])) .. ")")
+check(btnText(gBtn) == "Retribution  v", "H2: the button follows live (got " .. tostring(btnText(gBtn)) .. ")")
+local liveNote = host.roleNote and host.roleNote:GetText() or ""
+check(liveNote:find("/up role Melee", 1, true) ~= nil, "H2: the note follows a recorded role live (got " .. liveNote .. ")")
+C.FireScript(gCatch, "OnMouseDown", "LeftButton")
+GameTooltip.AddLine, GameTooltip.Show, GameTooltip.Hide = realTip.AddLine, realTip.Show, realTip.Hide
 setDB(nil, nil)
 
 -- ---- M. mutations ----------------------------------------------------------
