@@ -165,6 +165,44 @@ end
 v = V.compareWeapon(staff("A", { "+3 Spirit" }), staff("B", { "+1 Stamina" }), true, RESTO, true, nil, nil, nil)
 check(v == "TRADE_OFF", "3l: a weapon Spirit vs Stamina pair stays Trade-off (got " .. tostring(v) .. ")")
 
+-- ---- 3m-3r. Review round 1 on #69 (cap clamp and surviving mutants) ------
+-- 3m. Over-cap points are not gains in the size check (Review's repro):
+-- Balance druid L60 at 16.5% spell hit (cap 17%). +2% spell hit is only 0.5%
+-- (5 points) usable, which does not cover -15 Stamina.
+local BAL = { class = "DRUID", role = "spell", clientRole = "DAMAGER", weightsKey = "balance",
+  profileSource = "talents", talentTree = "Balance", level = 60,
+  order = V.classRoleOrder("DRUID", "spell"), playerSpellHitPercent = 16.5, playerHitPercent = 16.5 }
+local HIT2 = { "Cand", "Chest Leather", "40 Armor", "Equip: Improves your chance to hit with spells by 2%." }
+v, r = judge(HIT2, { "Worn", "Chest Leather", "40 Armor", "+15 Stamina" }, BAL)
+check(v == "TRADE_OFF", "3m: near-cap +2% hit (5 usable) vs -15 Stamina stays Trade-off (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+v = judge(HIT2, { "Worn", "Chest Leather", "40 Armor", "+5 Stamina" }, BAL)
+check(v == "UPGRADE", "3m: the same hit (5 usable) covers -5 Stamina (got " .. tostring(v) .. ")")
+BAL.playerSpellHitPercent, BAL.playerHitPercent = 10, 10
+v = judge(HIT2, { "Worn", "Chest Leather", "40 Armor", "+15 Stamina" }, BAL)
+check(v == "UPGRADE", "3m: well below cap, +2% hit (20 usable) covers -15 Stamina (got " .. tostring(v) .. ")")
+-- 3n. The enchant path only takes an Upgrade from its re-walk: an item
+-- Intellect loss with an enchant Stamina loss stays a Trade-off.
+v, r = verdictOf(SHOES, boots({ "+1 Intellect", "Enchanted: Stamina +1" }))
+check(v == "TRADE_OFF", "3n: item Intellect + enchant Stamina stays Trade-off (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+-- 3o. Every ranked gain counts toward the size check, not just the first.
+v = V.orderVerdict({ Spirit = 2, Intellect = 2 }, { Stamina = 3 }, RESTO, nil, prof)
+check(v == "UPGRADE", "3o: +2 Spirit +2 Intellect covers -3 Stamina (got " .. tostring(v) .. ")")
+-- 3p/3q. An Expertise unit conflict (percent vs rating) is never waved off,
+-- by the minor-loss path or by the enchant path. Ret, level 20, uncapped.
+local RETX = { class = "PALADIN", role = "melee", clientRole = "DAMAGER",
+  order = V.classRoleOrder("PALADIN", "melee"), level = 20,
+  playerHitPercent = 0, playerExpertisePercent = 0 }
+local XCAND = { "Cand", "Back", "10 Armor", "Equip: Improves your chance to hit by 1%.", "Equip: Increases your expertise by 1%." }
+v, r = judge(XCAND, { "Worn", "Back", "10 Armor", "+10 Expertise Rating", "+1 Stamina" }, RETX)
+check(v == "TRADE_OFF",
+  "3p: an Expertise unit conflict blocks the minor-loss path (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+v, r = judge(XCAND, { "Worn", "Back", "10 Armor", "+10 Expertise Rating", "Enchanted: Intellect +1" }, RETX)
+check(v == "TRADE_OFF",
+  "3q: an Expertise unit conflict blocks the enchant path (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+-- 3r. The unit helper is the one place points are counted (parser units today).
+check(V.minorLossPoints("Crit", 14) == 14 and V.minorLossPoints("Stamina", 3) == 3,
+  "3r: Verdict.minorLossPoints counts parser units")
+
 -- ---- 4. The threshold is tunable -------------------------------------------
 V.MINOR_LOSS_BOTTOM_TIERS = 0
 v = verdictOf(SHOES, boots({ "+1 Stamina" }))
