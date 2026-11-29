@@ -25,20 +25,22 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   Downgrade instead of a Trade-off. Points count the main stats and spell power, and a stat counts
   for less the lower it sits on your list: the top stat counts in full and the last of N counts
   1/N, where N counts each stat once (a stat listed twice, like Hit before and after its cap,
-  doesn't add a place). So a caster's +10 spell power against -20 Stamina stays a Trade-off, while +2 Spirit for
-  -4 Intellect on Restoration is a Downgrade. Spiked Club of the Owl against Staff of Orgrimmar
-  reads Downgrade for every spec. So does +1 Spirit for -20 Stamina, which 0.3.15-beta's notes
-  called "still a Trade-off"; that line no longer holds. Weapons use the rule too. For healers,
-  the healer model goes first: when it can judge the pair, its answer stands. Hit, Crit, Haste,
-  Expertise, Defense, MP5, weapon DPS, weapon skill, Attack Power and Armor aren't counted. If
-  the item gains any of those that your list ranks, the rule stays off and it reads Trade-off as
-  before. An item already marked Not an upgrade for its lighter armor type keeps that reason.
-- **Strength comes before Agility for Arms and Fury Warriors.** When one item has more Strength
-  and the other more Agility, the Agility difference is set aside, on every list (Leveling, Dungeon and Raid) and
-  for weapons too. So +10 Strength for -20 Agility reads Upgrade, and +20 Agility for -10
-  Strength reads Downgrade. Any other stat the item loses is still judged as usual, and the
-  tooltip keeps its usual wording. Only Arms and Fury Warriors work this way; other specs are
-  unchanged.
+  doesn't add a place). So a caster's +10 spell power against -20 Stamina stays a Trade-off, while
+  +2 Spirit for -4 Intellect on Restoration is a Downgrade. Spiked Club of the Owl against Staff
+  of Orgrimmar reads Downgrade for every spec. So does +1 Spirit for -20 Stamina, which
+  0.3.15-beta's notes called "still a Trade-off"; that line no longer holds. Weapons use the rule
+  too. For healers, the healer model goes first: when it can judge the pair, its answer stands.
+  Hit, Crit, Haste, Expertise, Defense, MP5, weapon DPS, weapon skill, Attack Power and Armor
+  aren't counted. If the item gains any of those that your list ranks, the rule stays off and it
+  reads Trade-off as before. An item already marked Not an upgrade for its lighter armor type
+  keeps that reason.
+- **Strength comes before Agility for Arms and Fury Warriors.** When one item has more
+  Strength and the other more Agility, the Agility difference is set aside. How much of each
+  doesn't matter: +1 Strength for -20 Agility reads Upgrade, and +20 Agility for -1 Strength
+  reads Downgrade. It applies on every list, Leveling included (the Arms leveling list ranks
+  Agility above Strength, and this rule takes priority there), and for weapons too. Any other
+  stat the item loses is still judged as usual, and the tooltip keeps its usual wording. Only
+  Arms and Fury Warriors work this way; other specs are unchanged.
 - **Spell power counts for healers.** "Increases damage and healing done" now counts as Healing
   Power on healer lists that only name Healing Power, and healer weapon comparisons that move it
   are judged instead of skipped. Casters, melee and tanks keep spell power as damage.
