@@ -185,6 +185,40 @@
 # 2 * lost >= 3 * gained); positions count distinct ranked stats only
 # (Verdict.lopsidedTierRank), so cap and repeated tiers add none; a pair the
 # lower-armor material rule already made Not an upgrade keeps that wording.
+#
+# (fk/touchstone-data-refresh) The generated WEIGHTS region is the 2026-11-29
+# Wowhead refresh, and each pack may carry a nested `leveling` order (Icy Veins
+# spec leveling pages, Mobalytics for Warlock; Mightie's 2026-11-29 exception).
+# Verdict.levelingListFor / profileFor hand back that list when the spec's
+# context is "leveling" and the player is below 60 (an unknown level counts as
+# below). HEALER_ROLE_HINT names /up role spell and where Settings shows it,
+# since the Role row is gone. Wording is a placeholder for the owner.
+#
+# (fk/healer-spellpower-fold) Spell Power heals: a profile that ranks Healing
+# Power but not Spell Power counts Spell Power as Healing Power, in the tier
+# walk and in the healer model, so the weapon seam no longer refuses pairs
+# that move Spell Power. A lopsided trade is a Downgrade for every role: when
+# the ranked losses are at least Verdict.LOPSIDED_LOSS_RATIO (2) times the
+# ranked gains, counted only on same-scale stats (primaries and the spell power
+# family), the answer is Downgrade instead of Trade-off.
+# The healer model judges armor Trade-offs only for healer lists or a healing
+# evaluation (Verdict.healerModelFor), and folds Spell Power only there
+# (Verdict.spellPowerHealsFor). The lopsided rule fires only when the first
+# changed ranked tier is a gain; its knobs (ratio, weapons, per-word points)
+# are Verdict.LOPSIDED_LOSS_RATIO, Verdict.LOPSIDED_WEAPONS and
+# Verdict.lopsidedPoints.
+# Mightie, Nov 29 1:38-1:39 PM: ratio 1.5, weapons included, healer model
+# first (Verdict.lopsidedDeferred: the two healer seams ask the model about the
+# Trade-off a lopsided Downgrade replaced), and points weighted by tier position
+# (Verdict.lopsidedTierWeight: (N - tier + 1) / N).
+# Review on f06cb08: the 1.5x test is exact (whole-number weights
+# N - position + 1 and the ratio as p/q via Verdict.lopsidedRatioParts, so
+# 2 * lost >= 3 * gained); positions count distinct ranked stats only
+# (Verdict.lopsidedTierRank), so cap and repeated tiers add none; a pair the
+# lower-armor material rule already made Not an upgrade keeps that wording.
+# Mightie, Nov 29 2:14 PM: Arms and Fury Warriors, Strength decides before
+# Agility (Verdict.STAT_DOMINANCE, Verdict.setAsideDominated): when the items
+# differ on Strength, the Agility difference is set aside before the tier walk.
 --- a/ChestAdvisor/Verdict.lua
 +++ b/ChestAdvisor/Verdict.lua
 @@ -347,8 +347,10 @@
@@ -616,7 +650,7 @@
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4201,12 +4489,2769 @@
+@@ -4201,12 +4489,2844 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -2735,6 +2769,65 @@
 +	ArcanePower = true,
 +}
 +
++-- (fk/healer-spellpower-fold, Mightie Nov 29 2:14 PM: "For a dps warrior
++-- gaining 10 str and losing agility is always an upgrade") STAT DOMINANCE.
++-- For the specs listed here, the first stat decides before the stats it
++-- dominates: when one item has more Strength and the other more Agility, the
++-- Agility difference is set aside before the tier walk, however large. An
++-- item ahead on both keeps both gains. So +10 Strength for -20
++-- Agility is an Upgrade, and by the same token the reverse (+20 Agility for
++-- -10 Strength) is a Downgrade. Every other stat on the item is judged by the
++-- normal rules (minor losses, lopsided, Trade-off). Items with equal Strength
++-- compare Agility as usual. Keyed by class and spec key, so it covers every
++-- list the spec uses (Leveling, Dungeon, Raid). Only Arms and Fury Warriors,
++-- as Mightie said; other specs need his word first.
++Verdict.STAT_DOMINANCE = {
++	WARRIOR = {
++		arms = { Strength = { "Agility" } },
++		fury = { Strength = { "Agility" } },
++	},
++}
++
++--- The dominance map for `spec` ({ [word] = { dominatedWord, ... } }) or nil.
++function Verdict.dominanceFor(spec)
++	if type(spec) ~= "table" or type(Verdict.STAT_DOMINANCE) ~= "table" then return nil end
++	local byClass = Verdict.STAT_DOMINANCE[spec.class]
++	if type(byClass) ~= "table" then return nil end
++	local m = byClass[spec.weightsKey]
++	return type(m) == "table" and m or nil
++end
++
++--- `cand`, `eq` with each dominated difference set aside (copies, or the
++--- tables themselves), and the list of { word, by, gained } it set aside.
++function Verdict.setAsideDominated(cand, eq, spec)
++	local m = Verdict.dominanceFor(spec)
++	if m == nil then return cand, eq, nil end
++	local c2, e2, setAside = cand, eq, nil
++	local function copy(t)
++		local out = {}
++		for k, x in pairs(t) do out[k] = x end
++		return out
++	end
++	for word, dominated in pairs(m) do
++		local cw, ew = tonumber(cand[word]) or 0, tonumber(eq[word]) or 0
++		if cw ~= ew then
++			for _, w in ipairs(type(dominated) == "table" and dominated or {}) do
++				local cd, ed = tonumber(c2[w]) or 0, tonumber(e2[w]) or 0
++				-- Only a difference the other way: an item ahead on both
++				-- keeps both gains.
++				if cd ~= ed and (cd > ed) ~= (cw > ew) then
++					if c2 == cand then c2 = copy(cand) end
++					if e2 == eq then e2 = copy(eq) end
++					c2[w], e2[w] = nil, nil
++					setAside = setAside or {}
++					setAside[#setAside + 1] = { word = w, by = word, gained = cw > ew }
++				end
++			end
++		end
++	end
++	return c2, e2, setAside
++end
++
 +-- `strict` (optional, sixth): true keeps the Nov 12 rule exactly, with no
 +-- minor-loss or enchant-only relief. compareWeapon passes it, so weapons are
 +-- judged as before.
@@ -2752,12 +2845,26 @@
 +		cand = Verdict.foldSpellPowerIntoHealing(cand)
 +		eq = Verdict.foldSpellPowerIntoHealing(eq)
 +	end
++	local forgiven
++	cand, eq, forgiven = Verdict.setAsideDominated(cand, eq, spec)
++	local dominanceNote = nil
++	if forgiven ~= nil then
++		local parts = {}
++		for _, f in ipairs(forgiven) do
++			parts[#parts + 1] = playerWord(f.by) .. " outranks the " .. playerWord(f.word)
++				.. (f.gained and " it costs" or " it adds")
++		end
++		dominanceNote = table.concat(parts, "; ")
++	end
 +	local src  = type(spec) == "table" and spec.profileSource or nil
 +	local pname = orderProfileLabel(profile, src)
 +	local speedNote = nil
 +	local level = Verdict.playerLevel(spec)
 +
 +	local function finish(verdict, reason, decidedBy, kind, tradeOffText)
++		if dominanceNote ~= nil and type(reason) == "string" then
++			reason = reason .. " — " .. dominanceNote
++		end
 +		local detail = {
 +			profile = pname,
 +			decidedBy = decidedBy,
@@ -2765,6 +2872,8 @@
 +			speedNote = speedNote,
 +			caveat = Verdict.profileCaveat(profile),
 +			tradeOffText = tradeOffText,
++			dominated = forgiven,
++			dominanceNote = dominanceNote,
 +		}
 +		if verdict == "UPGRADE" then
 +			local v, r = allow(verdict, reason)
@@ -3392,7 +3501,7 @@
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4571,6 +7616,15 @@
+@@ -4571,6 +7691,15 @@
  	if type(totals) ~= "table" then return nil end
  	local A = rawget(_G, "Arbitration")
  	if type(A) ~= "table" or type(A.judge) ~= "function" then return nil end
@@ -3408,7 +3517,7 @@
  	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
  	if not ok then return nil end
  	if type(v) ~= "table" then
-@@ -4788,9 +7842,14 @@
+@@ -4788,9 +7917,14 @@
  	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
  	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
  	-- candidate against the class's best and hard-blocked upgrades the player
@@ -3426,7 +3535,7 @@
  	-- Unknown lines have already returned, so this does not hide a stat we
  	-- failed to read, and an unreadable WORN material falls through unchanged.
  	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
-@@ -4811,8 +7870,15 @@
+@@ -4811,8 +7945,15 @@
  		if emptySlot then return verdict, reason end
  		local why = Verdict.lowerArmorReason(candLines, eqLines)
  		if why ~= nil then
@@ -3443,7 +3552,7 @@
  			end
  			return "NOT_UPGRADE", why
  		end
-@@ -4958,123 +8024,166 @@
+@@ -4958,123 +8099,166 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -3717,7 +3826,7 @@
  end
  
  
-@@ -5140,7 +8249,7 @@
+@@ -5140,7 +8324,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -3726,7 +3835,7 @@
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5875,12 +8984,20 @@
+@@ -5875,12 +9059,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -3750,7 +3859,7 @@
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5939,10 +9056,12 @@
+@@ -5939,10 +9131,12 @@
  		end
  	end
  
@@ -3767,7 +3876,7 @@
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6502,6 +9621,256 @@
+@@ -6502,6 +9696,256 @@
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
  
@@ -4024,7 +4133,7 @@
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
  	local wornNumbers = weaponNumbers(wornLines)
-@@ -6690,6 +10059,159 @@
+@@ -6690,6 +10134,159 @@
  		end
  	end
  
@@ -4184,7 +4293,7 @@
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6862,6 +10384,7 @@
+@@ -6862,6 +10459,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  
