@@ -60,14 +60,19 @@
 # for the talents only: a Gear-for pick the talents do not back and the
 # client-role fallback keep the round-1 rule and its hint.
 #
-# (fk/verdict-enchant-only-loss) A LOSS THAT IS ONLY THE OLD ITEM'S ENCHANT is
-# not a trade-off (Mightie's Resto druid boots/gloves, 2026-11-29). parseSide
-# still folds the worn enchant into the worn stats (t_ea70928d), and now also
-# records that bonus in a weak-keyed side table. In Verdict.orderVerdict, when
-# the top changed tier is a gain and every ranked loss vanishes once the worn
-# enchant bonus is taken off, the answer is Upgrade with the reason "the old
-# item is ahead only by its enchant (<stats>)". First-tier losses stay
-# Downgrade; item-carried losses stay Trade-off. Wording is a placeholder.
+# (fk/verdict-enchant-only-loss) MINOR LOSSES ARE NOT A TRADE-OFF (Mightie,
+# 2026-11-29: "one stam loss shouldnt equal gaining more stats ... its an
+# upgrade"), loosening the Nov 12 rule for low-priority losses only. In
+# Verdict.orderVerdict, when the first differing tier is a gain, a ranked loss
+# on the profile's bottom Verdict.MINOR_LOSS_BOTTOM_TIERS (1) tier(s) does not
+# block Upgrade when those losses total no more stat points than the ranked
+# gains above (+3 Spirit forgives -1 Stamina; +1 Agility does not forgive -10
+# Stamina); the reason adds "small loss on low-priority stat (<stats>)". A
+# closer loss that is only the worn item's enchant is also forgiven: parseSide
+# records the worn enchant bonus in a weak-keyed side table (t_ea70928d's fold
+# is unchanged) and the walk is retried without it. First-tier losses stay
+# Downgrade. compareWeapon passes orderVerdict's new `strict` argument, so
+# weapons are unchanged. Wording is a placeholder.
 # tests/touchstone_enchant_only_loss_spec.lua drives both pairs and the guards.
 --- a/ChestAdvisor/Verdict.lua
 +++ b/ChestAdvisor/Verdict.lua
@@ -487,7 +492,7 @@
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4201,12 +4487,1774 @@
+@@ -4201,12 +4487,1846 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -1777,7 +1782,27 @@
 +-- cannot mint an Upgrade. Intra-tier bundles and cap clamps are
 +-- unchanged; only the early return that ignored later ranked losses
 +-- is gone.
-+function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile)
++-- (fk/verdict-enchant-only-loss, Mightie 2026-11-29: "one stam loss shouldnt
++-- equal gaining more stats ... its an upgrade. Especially for a non hardcore
++-- server.") This loosens the Nov 12 Conservative Pareto rule for the LOWEST
++-- PRIORITY stats only. When the highest-ranked changed tier is a gain, a loss
++-- on one of the profile's bottom MINOR_LOSS_BOTTOM_TIERS tiers is minor and no
++-- longer blocks Upgrade. At 1 that is the profile's last tier: Stamina for most
++-- DPS and healer lists (Resto druid, Ret, Balance, Hunters, Mages, Priests,
++-- Rogues), Spirit for Warlocks and Holy paladin; a tank list's last tier is
++-- an offensive stat. It is the bottom of the list on purpose, not "N tiers
++-- below the gain": Ret ranks Strength 7th of 9, and a distance rule would wave
++-- off a Strength loss. The loss must also be SMALL: no more stat points lost
++-- on those tiers than gained on the ranked tiers above (+3 Spirit forgives -1
++-- Stamina; +1 Agility does not forgive -10 Stamina). Raise the constant to
++-- forgive more, 0 restores the Nov 12 rule. No invented weights: tier
++-- positions and the item's own numbers only.
++Verdict.MINOR_LOSS_BOTTOM_TIERS = 1
++
++-- `strict` (optional, sixth): true keeps the Nov 12 rule exactly, with no
++-- minor-loss or enchant-only relief. compareWeapon passes it, so weapons are
++-- judged as before.
++function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 +	if type(allow) ~= "function" then
 +		allow = function(verdict, reason) return verdict, reason end
 +	end
@@ -1857,6 +1882,9 @@
 +
 +	local firstKind, firstLabel = nil, nil
 +	local gains, losses = {}, {}
++	-- Tier positions for the minor-loss rule: the tier being walked, the first
++	-- differing tier, and each loss's tier (parallel to `losses`).
++	local curTier, firstTier, lossTier = nil, nil, {}
 +	local unitConflictExtra = nil
 +
 +	local function note(kind, label, upWords, downWords)
@@ -1865,14 +1893,17 @@
 +		end
 +		for _, word in ipairs(downWords or {}) do
 +			losses[#losses + 1] = word
++			lossTier[#lossTier + 1] = curTier
 +		end
 +		if firstKind == nil then
 +			firstKind = kind
 +			firstLabel = label
++			firstTier = curTier
 +		end
 +	end
 +
-+	for _, tier in ipairs(profile.tiers) do
++	for tierIdx, tier in ipairs(profile.tiers) do
++		curTier = tierIdx
 +		if type(tier) == "table" and type(tier.stats) == "table" then
 +			-- Leveling-only tags apply below 60 only. Unknown level
 +			-- includes the tier; we do not invent a level.
@@ -2015,6 +2046,52 @@
 +			firstLabel, "upgrade")
 +	end
 +
++	-- (fk/verdict-enchant-only-loss, Mightie 2026-11-29) MINOR LOSSES DO NOT
++	-- MAKE A TRADE-OFF. The first differing tier is a clean gain; if every
++	-- ranked loss sits on the profile's bottom Verdict.MINOR_LOSS_BOTTOM_TIERS
++	-- tiers and those losses total no more points than the ranked gains, the
++	-- answer is Upgrade and the reason names the forgiven stats. A first-tier
++	-- conflict, an Expertise unit conflict, or any loss closer to the top still
++	-- falls through to the checks below.
++	local bottom = tonumber(Verdict.MINOR_LOSS_BOTTOM_TIERS) or 0
++	if not strict and firstKind == "upgrade" and #losses > 0 and bottom > 0
++		and unitConflictExtra == nil and type(firstTier) == "number" then
++		local minorFrom = #profile.tiers - bottom + 1
++		local allMinor = true
++		for i = 1, #losses do
++			local at = lossTier[i]
++			if type(at) ~= "number" or at < minorFrom or at <= firstTier then
++				allMinor = false
++				break
++			end
++		end
++		if allMinor then
++			-- Small: points lost on the bottom tiers <= points gained above.
++			local up, down, seen = 0, 0, {}
++			for _, word in ipairs(gains) do
++				if not seen[word] then seen[word] = true; up = up + math.max(0, signedDelta(word)) end
++			end
++			seen = {}
++			for _, word in ipairs(losses) do
++				if not seen[word] then seen[word] = true; down = down + math.max(0, -signedDelta(word)) end
++			end
++			if down > up then allMinor = false end
++		end
++		if allMinor then
++			local named = {}
++			for _, word in ipairs(losses) do named[#named + 1] = playerWord(word) end
++			local note = "small loss on low-priority stat (" .. table.concat(named, ", ") .. ")"
++			local v, r, d = finish("UPGRADE",
++				Verdict.orderReason(profile, "upgrade", firstLabel, src) .. " — " .. note,
++				firstLabel, "upgrade")
++			if type(d) == "table" then
++				d.minorLosses = losses
++				d.minorNote = note
++			end
++			return v, r, d
++		end
++	end
++
 +	-- (fk/verdict-enchant-only-loss, Mightie's Resto druid boots and gloves,
 +	-- 2026-11-29) A LOSS THAT IS ONLY THE OLD ITEM'S ENCHANT does not make a
 +	-- trade-off. The top changed ranked tier is already a gain here (a first-tier
@@ -2026,7 +2103,7 @@
 +	-- can be re-applied; the item's own stats cannot). Same order, same tiers,
 +	-- unvalued stats still count as 0: the walk below is this function again on
 +	-- the worn stats minus the enchant.
-+	local bonus = (#losses > 0 and type(eqStats) == "table")
++	local bonus = (not strict and #losses > 0 and type(eqStats) == "table")
 +		and rawget(wornEnchantBonus, eqStats) or nil
 +	if bonus ~= nil and unitConflictExtra == nil then
 +		local base = {}
@@ -2268,7 +2345,7 @@
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4958,123 +7006,161 @@
+@@ -4958,123 +7078,161 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -2446,9 +2523,10 @@
 +				d = (type(d) == "table") and d or {}
 +				d.arbitration = aDetail
 +				return v, r, d
-+			end
-+		end
-+	end
+ 			end
+ 		end
+ 	end
+-	return allowedV, allowedR
 +	if v ~= nil then return v, r, d end
 +end
 +
@@ -2478,8 +2556,8 @@
 +		for _, word in ipairs(terms) do
 +			if termSign(word, rawget(candStats, word), rawget(eqStats, word)) < 0 then
 +				return "NOT_UPGRADE", loseReason(word)
- 			end
- 		end
++			end
++		end
 +		return "NOT_UPGRADE", "not better than what's equipped"
 +	end
 +
@@ -2532,12 +2610,11 @@
 +		end
 +	end
 +	return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
- 	end
--	return allowedV, allowedR
++	end
  end
  
  
-@@ -5140,7 +7226,7 @@
+@@ -5140,7 +7298,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -2546,7 +2623,7 @@
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5875,12 +7961,20 @@
+@@ -5875,12 +8033,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -2570,7 +2647,7 @@
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5939,10 +8033,12 @@
+@@ -5939,10 +8105,12 @@
  		end
  	end
  
@@ -2587,7 +2664,7 @@
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6502,6 +8598,251 @@
+@@ -6502,6 +8670,251 @@
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
  
@@ -2839,7 +2916,7 @@
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
  	local wornNumbers = weaponNumbers(wornLines)
-@@ -6690,6 +9031,146 @@
+@@ -6690,6 +9103,146 @@
  		end
  	end
  
@@ -2917,7 +2994,7 @@
 +			if wornNumbers.dps then tierEq.WeaponDps = wornNumbers.dps end
 +			if wornNumbers.speed then tierEq.WeaponSpeed = wornNumbers.speed end
 +		end
-+		local tv, tr, td = Verdict.orderVerdict(tierCand, tierEq, spec, nil, orderProfile)
++		local tv, tr, td = Verdict.orderVerdict(tierCand, tierEq, spec, nil, orderProfile, true)
 +		-- THE HEALER WEAPON SEAM (see Verdict.healingContext). The armour rule:
 +		-- the strict layer has answered, and ONLY its Trade-off bucket goes to
 +		-- the model, only with totals, only while the flag is on, and only in a
@@ -2986,7 +3063,7 @@
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6862,6 +9343,7 @@
+@@ -6862,6 +9415,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  
