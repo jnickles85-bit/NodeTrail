@@ -525,36 +525,50 @@ local function settings()
 end
 setDB(nil, nil)
 local host = settings()
-local label = host and host.roleClear and host.roleClear.label and host.roleClear.label:GetText()
-check(label == "Auto (Holy: healer)", "G: the Auto box names what Auto picked (got " .. tostring(label) .. ")")
-check(host and host.roleClear:GetChecked() == true, "G: Auto is the checked box with no recorded role")
+-- (fk/gearfor-dropdown) Role is folded into Gear for (Mightie, Nov 29): no
+-- Melee/Spell/Auto row; the section heading is Gear for, and the note says
+-- what Auto follows and names a recorded /up role so it is never hidden.
+check(host and host.roleRow == nil and host.roleMelee == nil and host.roleSpell == nil
+  and host.roleClear == nil, "G: the Role row is gone")
+check(_G.TouchstoneOptRoleRow == nil or host == nil, "G: no TouchstoneOptRoleRow frame is built")
+check(host and host.roleHeader and host.roleHeader:GetText() == "Gear for",
+  "G: the section heading is Gear for (got " .. tostring(host and host.roleHeader and host.roleHeader:GetText()) .. ")")
 local note = host and host.roleNote and host.roleNote:GetText()
-check(note == "Role selects the stat order. Auto follows your talents.", "G: the role note (got " .. tostring(note) .. ")")
--- (owner test of 5e9ec81) ONE source of truth for the role: the Settings row and
--- the /ts talents probe both read ChestAdvisorDB.role[token]. His saved state:
--- Gear-for Holy, Role Spell, Holy talents.
+check(note == "Auto follows your talents. A chosen spec overrides them.", "G: the note with no recorded role (got " .. tostring(note) .. ")")
+local hint = host and host.gearForHint and host.gearForHint() or {}
+check(#hint == 1, "G: the hover has one line with no recorded role (got " .. #hint .. ")")
+-- (owner test of 5e9ec81) ONE source of truth for the role: ChestAdvisorDB.role[token].
+-- His saved state: Gear-for Holy, Role Spell, Holy talents. The saved role is
+-- kept (add-only) and shown.
 setDB("holy", "spell")
 host = settings()
 local function probeRole()
   local r = call("talentsReport")
   return type(r) == "string" and r:match("Role setting: ([^\n]+)") or nil
 end
-check(host and host.roleSpell:GetChecked() == true and host.roleClear:GetChecked() ~= true
-  and host.roleMelee:GetChecked() ~= true,
-  "G: a recorded Spell role: the Settings row checks Spell, not Auto")
+note = host and host.roleNote and host.roleNote:GetText()
+check(note == "Auto follows your talents. Your recorded /up role Spell is still in effect (/up role clear removes it). A chosen spec overrides both.",
+  "G: a recorded Spell role is named in the note (got " .. tostring(note) .. ")")
+hint = host and host.gearForHint and host.gearForHint() or {}
+check(#hint == 2 and tostring(hint[2]):find("Recorded /up role: Spell", 1, true) ~= nil
+    and tostring(hint[2]):find("still in effect", 1, true) ~= nil,
+  "G: the hover names the recorded role (got " .. tostring(hint[2]) .. ")")
+check(ChestAdvisorDB.role[CLASS[2]] == "spell", "G: rendering the tab leaves the saved role in place")
 check(probeRole() == "Spell (overrides Auto)", "G: and the probe says Spell (got " .. tostring(probeRole()) .. ")")
-local clearClick = host and host.roleClear:GetScript("OnClick")
-check(type(clearClick) == "function", "G: the Auto box has its click")
-if type(clearClick) == "function" then pcall(clearClick, host.roleClear) end
-check(ChestAdvisorDB.role[CLASS[2]] == nil, "G: clicking Auto clears the recorded role")
-check(host and host.roleClear:GetChecked() == true and host.roleSpell:GetChecked() ~= true,
-  "G: after the click the row shows Auto")
-check(probeRole() == "Auto", "G: and the probe agrees: Auto (got " .. tostring(probeRole()) .. ")")
-setDB(nil, nil)
-uninstall()
+-- /up role still works as a command, and the tab follows it.
+local roleFn = SlashCmdList and SlashCmdList.CHESTADVISOR
+if type(roleFn) == "function" then pcall(roleFn, "role melee") end
+check(ChestAdvisorDB.role[CLASS[2]] == "melee", "G: /up role melee still records the role")
 host = settings()
-label = host and host.roleClear and host.roleClear.label and host.roleClear.label:GetText()
-check(label == "Auto", "G: no pick: the box says Auto (got " .. tostring(label) .. ")")
+note = host and host.roleNote and host.roleNote:GetText() or ""
+check(note:find("/up role Melee", 1, true) ~= nil, "G: the note follows /up role (got " .. note .. ")")
+if type(roleFn) == "function" then pcall(roleFn, "role clear") end
+check(ChestAdvisorDB.role[CLASS[2]] == nil, "G: /up role clear still clears it")
+check(probeRole() == "Auto", "G: and the probe agrees: Auto (got " .. tostring(probeRole()) .. ")")
+host = settings()
+note = host and host.roleNote and host.roleNote:GetText()
+check(note == "Auto follows your talents. A chosen spec overrides them.", "G: after the clear the note drops the role (got " .. tostring(note) .. ")")
+setDB(nil, nil)
 
 -- ---- H. the Gear-for dropdown (fk/gearfor-dropdown, option A) --------------
 -- A "Gear for" row under Role: the button shows what is in force, the list is
@@ -708,9 +722,11 @@ if not IN_LEG then
       ("{ name = %q, key = %q }"):format(e[2][1], e[3][2]), at = s1 }
   end
   local OPT_MUTANTS = {
-    { "the Auto box never labelled", "    host.roleClear.label:SetText(autoRoleText(token))\n", "" },
-    { "the old role note", "Role selects the stat order. Auto follows your talents.",
-      "Role selects the stat order. Leave it clear to use the spec." },
+    { "the recorded role hidden from the note", "    host.roleNote:SetText(gearForNote(role))\n",
+      "    host.roleNote:SetText(gearForNote(nil))\n" },
+    { "the recorded role hidden from the hover", "    lines[#lines + 1] = \"Recorded /up role: \" .. w\n",
+      "    lines[#lines + 0] = \"Recorded /up role: \" .. w\n" },
+    { "the Auto item not named from the tree", "    if ok and type(text) == \"string\" and text ~= \"\" then autoLabel = text end\n", "" },
   }
   for _, m in ipairs(OPT_MUTANTS) do m.opt = true; MUTANTS[#MUTANTS + 1] = m end
   for _, m in ipairs(MUTANTS) do
