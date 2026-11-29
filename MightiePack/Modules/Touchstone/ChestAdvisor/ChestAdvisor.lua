@@ -1752,9 +1752,12 @@ function ChestAdvisor.talentsReport()
 	end
 	local role = playerRole(token)
 	if role == "melee" or role == "spell" then
-		lines[#lines + 1] = "  Role setting: " .. (role == "melee" and "Melee" or "Spell") .. " (overrides Auto)"
+		-- (fk/touchstone-data-refresh) the Settings Role row is gone; the
+		-- recorded /up role is named under Gear for. Placeholder words.
+		lines[#lines + 1] = "  Recorded /up role: " .. (role == "melee" and "Melee" or "Spell")
+			.. " (overrides Auto; Settings names it under Gear for)"
 	else
-		lines[#lines + 1] = "  Role setting: Auto"
+		lines[#lines + 1] = "  Recorded /up role: none (Gear for decides)"
 	end
 	local chosen = ChestAdvisor.gearForKey()
 	local entry = chosen and ChestAdvisor.lookupSpec(token, chosen) or nil

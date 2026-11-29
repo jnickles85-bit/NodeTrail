@@ -8,6 +8,23 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Changed
+- **Fresh stat priorities from Wowhead** (checked Nov 29). Fourteen lists changed since Nov 11.
+  The big one is Retribution: Wowhead rewrote it, so Hit, Expertise, Crit and Haste now come
+  first and Strength sits in the middle. Hunters drop to an 8% hit cap and add Haste, Protection
+  Warriors pick up Block Value, Enhancement and Elemental Shamans get reordered lists, and
+  Restoration Shaman now shows the full list. The rest are small renames or new page dates.
+- **Leveling has its own lists now.** When Context is set to Leveling and you're under 60,
+  Touchstone uses the leveling stat priority for your spec from Icy Veins (Mobalytics for
+  Warlocks). Dungeon, Raid and level 60 still use the Wowhead lists. Feral Bear has no leveling
+  list, so it keeps its usual one.
+
+### Fixed
+- **The healer hint pointed at a setting that's gone.** It used to say "Set Role to Spell". It
+  now says to type `/up role spell`, which Settings shows under Gear for. The `/up talents`
+  report says "Recorded /up role" instead of "Role setting" for the same reason.
+- **The Gear for list closes when you click somewhere else**, like other dropdowns do.
+
 ### Held for the next release
 - **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
   re-derives the M11 pin first.

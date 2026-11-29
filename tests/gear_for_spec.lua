@@ -248,12 +248,12 @@ for class, byRole in pairs(Verdict.WEIGHTS) do
         class .. "." .. tostring(word) .. " records the Wowhead URL")
       check(type(pack.updated) == "string" and pack.updated:find("^%d%d%d%d%-%d%d%-%d%d$"),
         class .. "." .. tostring(word) .. " records the page updated date")
-      check(pack.fetched == "2026-11-11",
-        class .. "." .. tostring(word) .. " records fetched 2026-11-11")
+      check(pack.fetched == "2026-11-29",
+        class .. "." .. tostring(word) .. " records fetched 2026-11-29")
       check(pack.source:find("wowhead.com/forever/guide/classes/", 1, true),
         class .. "." .. tostring(word) .. " source cites the Wowhead page")
       check(pack.source:find("updated " .. pack.updated, 1, true)
-          and pack.source:find("fetched 2026-11-11", 1, true),
+          and pack.source:find("fetched 2026-11-29", 1, true),
         class .. "." .. tostring(word) .. " source records updated + fetched dates")
       check(pack.source:find("Order-only", 1, true),
         class .. "." .. tostring(word) .. " source says the profile is order-only")
@@ -267,7 +267,7 @@ end
 local ret = Verdict.WEIGHTS.PALADIN and Verdict.WEIGHTS.PALADIN.ret
 check(ret ~= nil and type(ret.source) == "string" and ret.source ~= "",
   "Retribution (PALADIN.ret) has a non-empty source citation")
-check(ret.source:find("updated 2026-10-31", 1, true)
+check(ret.source:find("updated 2026-11-23", 1, true)
     and (ret.source:find("shift", 1, true) or ret.source:find("beta", 1, true)),
   "Retribution source notes the page date and that it is beta-based and will shift")
 check(unsourced == 0, "every shipped profile is sourced (no leftover 4/1/0 tables)")
@@ -543,9 +543,11 @@ local policy = Verdict.shieldPolicy(protOff)
 check(policy == "required",
   "a chosen Protection paladin requires a shield (got " .. tostring(policy) .. ")")
 
+-- buildSpec defaults Context to Leveling and this paladin is below 60, so
+-- the pack's nested leveling list is the one in force (2026-11-29).
 local tankProfile = Verdict.profileFor(protSpec)
-check(tankProfile ~= nil and tankProfile == Verdict.WEIGHTS.PALADIN.prot,
-  "chosen Protection scores with the sourced Paladin Protection table")
+check(tankProfile ~= nil and tankProfile == Verdict.WEIGHTS.PALADIN.prot.leveling,
+  "chosen Protection scores with the sourced Paladin Protection table (leveling list)")
 -- A Stamina/Block shield vs a Strength-heavy one is a Trade-off on the
 -- tank pack: Stamina is first, but Strength is a later ranked loss.
 local shieldV, shieldR = Verdict.weightedVerdict(
@@ -594,8 +596,8 @@ check(restoSpec and restoSpec.profileSource == "chosen"
     and restoSpec.weightsKey == "resto",
   "chosen Restoration resolves identity/gates")
 local restoPack = Verdict.profileFor(restoSpec)
-check(restoPack ~= nil and restoPack == Verdict.WEIGHTS.DRUID.resto,
-  "chosen Restoration scores with the sourced resto table, not Balance")
+check(restoPack ~= nil and restoPack == Verdict.WEIGHTS.DRUID.resto.leveling,
+  "chosen Restoration scores with the sourced resto table (leveling list), not Balance")
 local rv, rr = Verdict.weightedVerdict({ Intellect = 10 }, { Intellect = 0 }, restoSpec)
 check(rv == "UPGRADE", "Restoration with sourced weights scores Intellect (got " .. tostring(rv) .. ")")
 check(type(rr) == "string" and rr:find("Restoration", 1, true) and rr:find("(chosen)", 1, true),
@@ -641,8 +643,8 @@ local autoFeral = ChestAdvisor.buildSpec()
 check(autoFeral and autoFeral.weightsKey == "feral_cat" and autoFeral.profileLabel == "Feral (Cat)",
   "Auto Feral + DAMAGER resolves to the Cat registry entry")
 check(Verdict.profileFor(autoFeral) ~= nil
-    and Verdict.profileFor(autoFeral) == Verdict.WEIGHTS.DRUID.feral_cat,
-  "Auto Feral (Cat) scores with the Cat Wowhead profile")
+    and Verdict.profileFor(autoFeral) == Verdict.WEIGHTS.DRUID.feral_cat.leveling,
+  "Auto Feral (Cat) scores with the Cat profile (leveling list)")
 local afv, afr = Verdict.weightedVerdict({ Agility = 10 }, { Agility = 0 }, autoFeral)
 check(afv == "UPGRADE", "Auto Feral (Cat) scores Agility (got " .. tostring(afv) .. ")")
 check(type(afr) == "string" and afr:find("Feral (Cat)", 1, true),
@@ -659,7 +661,7 @@ local vHit, rHit, dHit = Verdict.evaluate(
   { canUse = true, line = { "Hit Charm", "Improves your chance to hit by 1%." } },
   { canUse = true, line = { "Str Charm", "+20 Strength" } },
   retOrderSpec)
-check(vHit == "TRADE_OFF", "Hit (tier 3) vs Strength (tier 7) on Ret is a Trade-off (got "
+check(vHit == "TRADE_OFF", "Hit (tier 1) vs Strength (tier 7) on Ret is a Trade-off (got "
   .. tostring(vHit) .. " " .. tostring(rHit) .. ")")
 check(type(rHit) == "string" and rHit:find("decided by Hit", 1, true)
     and rHit:find("cap status unknown", 1, true),
@@ -667,20 +669,24 @@ check(type(rHit) == "string" and rHit:find("decided by Hit", 1, true)
 check(dHit and dHit.decidedBy and dHit.decidedBy:find("Hit", 1, true),
   "detail.decidedBy names Hit")
 
--- On Ret, Strength outranks Crit, so +4 Str vs +1% crit is a Trade-off
--- (the inverse of Arms still names Strength first).
+-- On Ret (Wowhead 2026-11-23) Crit (tier 3) outranks Strength (tier 7), so
+-- +4 Str vs +1% crit loses Crit first: a Downgrade decided by Crit.
 local vRetStr, rRetStr = Verdict.evaluate(
   { canUse = true, line = strItem }, { canUse = true, line = critItem }, retOrderSpec)
-check(vRetStr == "TRADE_OFF" and type(rRetStr) == "string"
-    and rRetStr:find("decided by Strength & Attack Power", 1, true),
-  "Ret order: +4 Strength vs +1% crit is a Trade-off (got " .. tostring(rRetStr) .. ")")
+check(vRetStr == "NOT_UPGRADE" and type(rRetStr) == "string"
+    and rRetStr:find("decided by Crit", 1, true),
+  "Ret order: +4 Strength vs +1% crit is a Downgrade by Crit (got " .. tostring(rRetStr) .. ")")
 
 -- Intra-tier conflict: Strength up, Attack Power down → TRADE_OFF naming them.
--- Equal everything else.
+-- Equal everything else. Ret split Strength and AP into separate tiers on
+-- 2026-11-23, so the bundle cases run on Warrior Protection (Balanced),
+-- which still ties them on one tier.
+local bundleSpec = { class = "WARRIOR", role = "melee", clientRole = "TANK",
+  weightsKey = "prot", level = 70 }
 local vConf, rConf = Verdict.evaluate(
   { canUse = true, line = { "A", "+10 Strength", "+4 Attack Power" } },
   { canUse = true, line = { "B", "+6 Strength", "+12 Attack Power" } },
-  retOrderSpec)
+  bundleSpec)
 check(vConf == "TRADE_OFF", "intra-tier Strength/AP conflict is TRADE_OFF (got "
   .. tostring(vConf) .. " " .. tostring(rConf) .. ")")
 check(type(rConf) == "string" and rConf:find("decided by Strength & Attack Power", 1, true)
@@ -692,32 +698,33 @@ check(type(rConf) == "string" and rConf:find("decided by Strength & Attack Power
 local vSame, rSame = Verdict.evaluate(
   { canUse = true, line = { "A", "+10 Strength", "+8 Attack Power" } },
   { canUse = true, line = { "B", "+6 Strength", "+4 Attack Power" } },
-  retOrderSpec)
+  bundleSpec)
 check(vSame == "UPGRADE" and type(rSame) == "string"
     and rSame:find("decided by Strength & Attack Power", 1, true),
   "same-direction Strength and AP is an upgrade (got " .. tostring(rSame) .. ")")
 
--- Cap clamp: player at 9% hit. A +20 hit-rating gain is entirely past cap
--- and must not decide; equal Strength → no change.
+-- Cap clamp: player at 8% hit (the Ret melee cap since 2026-11-23). A +20
+-- hit-rating gain is entirely past cap and must not decide; equal Strength
+-- → no change.
 local atCap = { class = "PALADIN", role = "melee", clientRole = "DAMAGER",
-  weightsKey = "ret", playerHitPercent = 9 }
+  weightsKey = "ret", playerHitPercent = 8 }
 local vCapGain, rCapGain = Verdict.evaluate(
   { canUse = true, line = { "A", "+10 Strength", "+20 Hit Rating" } },
   { canUse = true, line = { "B", "+10 Strength" } },
   atCap)
 check(vCapGain == "NOT_UPGRADE" and type(rCapGain) == "string"
     and rCapGain:find("no change", 1, true),
-  "a hit gain that is already at the 9% cap does not count (got " .. tostring(rCapGain) .. ")")
+  "a hit gain that is already at the 8% cap does not count (got " .. tostring(rCapGain) .. ")")
 
--- Cap clamp the other way: player at 9%, worn has the +20 hit rating, candidate
+-- Cap clamp the other way: player at 8%, worn has the +20 hit rating, candidate
 -- drops it. The loss falls below cap and decides a downgrade.
 local vCapLoss, rCapLoss, dCapLoss = Verdict.evaluate(
   { canUse = true, line = { "A", "+10 Strength" } },
   { canUse = true, line = { "B", "+10 Strength", "+20 Hit Rating" } },
   atCap)
-check(vCapLoss == "NOT_UPGRADE", "a hit loss that drops below the 9% cap counts (got "
+check(vCapLoss == "NOT_UPGRADE", "a hit loss that drops below the 8% cap counts (got "
   .. tostring(vCapLoss) .. " " .. tostring(rCapLoss) .. ")")
-check(type(rCapLoss) == "string" and rCapLoss:find("decided by Hit (below 9% cap)", 1, true),
+check(type(rCapLoss) == "string" and rCapLoss:find("decided by Hit (below 8% cap)", 1, true),
   "hit loss below cap is worded with the cap (got " .. tostring(rCapLoss) .. ")")
 
 -- Below-cap gain still ranks, and the verdict names the cap.
@@ -728,7 +735,7 @@ local vBelow, rBelow = Verdict.evaluate(
   { canUse = true, line = { "B", "+10 Strength" } },
   belowCap)
 check(vBelow == "UPGRADE" and type(rBelow) == "string"
-    and rBelow:find("decided by Hit (below 9% cap)", 1, true),
+    and rBelow:find("decided by Hit (below 8% cap)", 1, true),
   "a hit gain while below cap is decided by Hit (got " .. tostring(rBelow) .. ")")
 
 -- Forced unknown cap still ranks the raw delta.
@@ -743,7 +750,7 @@ check(vUnk == "TRADE_OFF" and type(rUnk) == "string"
     and rUnk:find("cap status unknown", 1, true),
   "unreadable cap still ranks Hit and says unknown (got " .. tostring(rUnk) .. ")")
 
--- Weapon DPS is first, but losing Strength makes this a Trade-off.
+-- Weapon DPS outranks Strength, so losing Strength makes this a Trade-off.
 local vDps, rDps = Verdict.evaluate(
   { canUse = true, line = { "Fast", "Two-Hand Sword", "(20.0 damage per second)", "Speed 2.00", "+2 Strength" } },
   { canUse = true, line = { "Slow", "Two-Hand Sword", "(15.0 damage per second)", "Speed 3.60", "+20 Strength" } },
@@ -751,11 +758,26 @@ local vDps, rDps = Verdict.evaluate(
 check(vDps == "TRADE_OFF" and type(rDps) == "string" and rDps:find("decided by Weapon DPS", 1, true),
   "higher weapon DPS vs more Strength is a Trade-off (got " .. tostring(rDps) .. ")")
 
+-- The dps_then_speed tier (Ret's 2026-10-31 "Weapon DPS & Speed") left the
+-- live data when Wowhead rewrote Ret on 2026-11-23, but the comparator still
+-- supports it. A test-only fixture pack keeps those two cases covered; it is
+-- removed right after them so no other check sees it.
+Verdict.WEIGHTS.PALADIN.speed_fixture = {
+  name = "Retribution", kind = "order",
+  tiers = {
+    { name = "Weapon DPS & Speed", stats = { "WeaponDps", "WeaponSpeed" }, special = "dps_then_speed" },
+    { name = "Strength & Attack Power", stats = { "Strength", "AttackPower" } },
+  },
+  source = "test fixture (the 2026-10-31 Ret tiers 2 and 7)",
+}
+local speedSpec = { class = "PALADIN", role = "melee", clientRole = "DAMAGER",
+  weightsKey = "speed_fixture" }
+
 -- Equal DPS, different speed, later tier (Strength) decides; speed is not ranked.
 local vSpd, rSpd, dSpd = Verdict.evaluate(
   { canUse = true, line = { "Fast", "Two-Hand Sword", "(18.0 damage per second)", "Speed 2.00", "+12 Strength" } },
   { canUse = true, line = { "Slow", "Two-Hand Sword", "(18.0 damage per second)", "Speed 3.60", "+8 Strength" } },
-  retOrderSpec)
+  speedSpec)
 check(vSpd == "UPGRADE" and type(rSpd) == "string"
     and rSpd:find("decided by Strength & Attack Power", 1, true)
     and not rSpd:find("Weapon DPS", 1, true),
@@ -767,14 +789,15 @@ check(dSpd and type(dSpd.speedNote) == "string" and dSpd.speedNote:find("not ran
 local vSpdOnly, rSpdOnly = Verdict.evaluate(
   { canUse = true, line = { "Fast", "Two-Hand Sword", "(18.0 damage per second)", "Speed 2.00", "+8 Strength" } },
   { canUse = true, line = { "Slow", "Two-Hand Sword", "(18.0 damage per second)", "Speed 3.60", "+8 Strength" } },
-  retOrderSpec)
+  speedSpec)
 check(vSpdOnly == "NOT_UPGRADE" and type(rSpdOnly) == "string"
     and rSpdOnly:find("no change", 1, true)
     and rSpdOnly:find("weapon speed differs", 1, true)
     and rSpdOnly:find("not ranked", 1, true),
   "speed-only difference is no change, reported unranked (got " .. tostring(rSpdOnly) .. ")")
+Verdict.WEIGHTS.PALADIN.speed_fixture = nil
 
--- Weapon Skill is first, but losing Weapon DPS makes this a Trade-off.
+-- Weapon Skill outranks Weapon DPS, so losing DPS makes this a Trade-off.
 local vSk, rSk = Verdict.evaluate(
   { canUse = true, line = { "Skill", "Two-Hand Sword", "+1 Swords", "(12.0 damage per second)", "Speed 3.60" } },
   { canUse = true, line = { "Dps",   "Two-Hand Sword", "(20.0 damage per second)", "Speed 3.60" } },
@@ -941,21 +964,20 @@ expectParse("DRUID", "bear offensive", "feral_bear_offensive")
 
 
 -- Enhancement keeps the published Wowhead order, but verdicts carry a
--- one-line caveat (profile.caveat) about the Nov 10 Mental Dexterity
--- hotfix. Other specs have no caveat field, so their reasons stay exact.
+-- one-line caveat (profile.caveat) about Hit past the 8% minimum (the Nov 10
+-- Mental Dexterity note went once the page caught up on Nov 16). Other specs have no caveat field, so their reasons stay exact.
 local enhPack = Verdict.WEIGHTS.SHAMAN.enhancement
 check(enhPack and enhPack.kind == "order" and type(enhPack.caveat) == "string"
-    and enhPack.caveat == "Wowhead list predates the Nov 10 Mental Dexterity hotfix; Intellect may be overrated. Hit past the listed 8% melee minimum is not scored.",
-  "Enhancement has the Mental Dexterity caveat as a profile data field")
+    and enhPack.caveat == "Hit past the listed 8% melee minimum is not scored.",
+  "Enhancement has the Hit caveat as a profile data field")
 local enhNames = {}
 if type(enhPack) == "table" and type(enhPack.tiers) == "table" then
   for _, tier in ipairs(enhPack.tiers) do enhNames[#enhNames + 1] = tier.name end
 end
-check(#enhNames == 11
-    and enhNames[1] == "Hit" and enhNames[2] == "Expertise" and enhNames[3] == "Intellect"
-    and enhNames[4] == "Spell Damage" and enhNames[5] == "Strength"
-    and enhNames[11] == "Stamina",
-  "Enhancement keeps the Wowhead numbered list exactly (11 tiers, no extra Hit window)")
+check(table.concat(enhNames, ",") == "Hit,Expertise,Crit,Strength,Intellect,Spell Penetration,"
+    .. "Haste,Agility,Spell Damage,Attack Power,Spirit,Stamina",
+  "Enhancement keeps the Wowhead numbered list exactly (12 tiers, no extra Hit window; got "
+    .. table.concat(enhNames, ",") .. ")")
 local enhSpec = { class = "SHAMAN", weightsKey = "enhancement", clientRole = "DAMAGER" }
 local vEnh, rEnh, dEnh = Verdict.weightedVerdict({ Intellect = 10 }, { Intellect = 0 }, enhSpec)
 check(vEnh == "UPGRADE", "Enhancement still scores Intellect (got " .. tostring(vEnh) .. ")")
