@@ -81,6 +81,61 @@ local function autoRoleText(token)
   return "Auto"
 end
 
+-- (fk/gearfor-dropdown) The Gear-for choices, in the advisor's own words: Auto
+-- first ("Auto (Holy)" or "Auto", from ChestAdvisor.autoGearForText), then the
+-- class's specs from ChestAdvisor.specsFor. A missing advisor gives Auto alone.
+local function gearForChoices(token)
+  local advisor = rawget(_G, "ChestAdvisor")
+  local autoLabel = "Auto"
+  if type(advisor) == "table" and type(advisor.autoGearForText) == "function" then
+    local ok, text = pcall(advisor.autoGearForText, token)
+    if ok and type(text) == "string" and text ~= "" then autoLabel = text end
+  end
+  local out = { { key = "auto", label = autoLabel } }
+  if type(advisor) == "table" and type(advisor.specsFor) == "function" and token then
+    local ok, list = pcall(advisor.specsFor, token)
+    if ok and type(list) == "table" then
+      for _, e in ipairs(list) do
+        if type(e) == "table" and type(e.key) == "string" then
+          out[#out + 1] = { key = e.key, label = tostring(e.name or e.key) }
+        end
+      end
+    end
+  end
+  return out
+end
+
+-- The chosen key ("auto" when no valid spec is chosen) and the text the
+-- dropdown shows for it.
+local function gearForState(token)
+  local advisor = rawget(_G, "ChestAdvisor")
+  local key
+  if type(advisor) == "table" and type(advisor.gearForKey) == "function" then
+    local ok, k = pcall(advisor.gearForKey)
+    if ok and type(k) == "string" then key = k end
+  end
+  local choices = gearForChoices(token)
+  for _, c in ipairs(choices) do
+    if c.key == (key or "auto") then return key or "auto", c.label, choices end
+  end
+  return "auto", choices[1].label, choices
+end
+
+-- A button's text, whichever way this button can take it.
+local function setButtonText(btn, text)
+  if type(btn) ~= "table" then return end
+  if type(btn.SetLabel) == "function" then btn:SetLabel(text)
+  elseif type(btn.label) == "table" and type(btn.label.SetText) == "function" then btn.label:SetText(text)
+  elseif type(btn.SetText) == "function" then btn:SetText(text) end
+end
+
+local function setGearFor(key)
+  local advisor = rawget(_G, "ChestAdvisor")
+  if type(advisor) == "table" and type(advisor.setGearFor) == "function" then
+    pcall(advisor.setGearFor, key)
+  end
+end
+
 local function currentDetail()
   local advisor = rawget(_G, "ChestAdvisor")
   local ui = type(advisor) == "table" and advisor.tooltipUI or nil
@@ -167,6 +222,14 @@ local function syncShown(host)
   if host.roleClear then host.roleClear:SetChecked(role == nil) end
   if host.roleClear and host.roleClear.label then
     host.roleClear.label:SetText(autoRoleText(token))
+  end
+  -- (fk/gearfor-dropdown) the Gear-for dropdown shows what is in force.
+  if host.gearForButton then
+    local _, label = gearForState(token)
+    setButtonText(host.gearForButton, label .. "  v")
+    if host.gearForMenu and host.gearForMenu:IsShown() and host.rebuildGearForMenu then
+      host.rebuildGearForMenu()
+    end
   end
 
   -- Card t_1c9d5a17: exactly one context box is checked, always. The stored word
@@ -500,6 +563,88 @@ local function build(host)
   host.roleSpell = roleSpell
   host.roleClear = roleClear
 
+  -- (fk/gearfor-dropdown) GEAR FOR, option A: which spec Touchstone judges gear
+  -- for, on its own row under Role (Role is kept; the stack scrolls, so the row
+  -- costs one line of flow and moves nothing sideways). The button opens a list:
+  -- Auto first, labelled with what Auto follows ("Auto (Holy)"), then the
+  -- class's specs. A pick calls ChestAdvisor.setGearFor, which stores the key
+  -- per character (Auto stores "auto") and rescans. The wording is a
+  -- placeholder; the owner approves it.
+  local gearRow = CreateFrame("Frame", "TouchstoneOptGearForRow", content)
+  gearRow:SetSize(640, 28)
+  local gearLabel = SF.UI_CreateLabel(gearRow, "Gear for", "GameFontHighlight")
+  gearLabel:SetPoint("LEFT", gearRow, "LEFT", 4, 0)
+  local gearBtn = SF.UI_CreateButton(gearRow, "Auto  v", 240, 24)
+  gearBtn:SetPoint("LEFT", gearRow, "LEFT", 80, 0)
+  -- The list is parented to the HOST, not to `content`: the viewport clips
+  -- `content`, and a list near the bottom of the body must not be cut off.
+  local gearMenu = CreateFrame("Frame", "TouchstoneOptGearForMenu", host, "BackdropTemplate")
+  gearMenu:SetSize(240, 24)
+  if type(gearMenu.SetFrameStrata) == "function" then gearMenu:SetFrameStrata("DIALOG") end
+  if type(gearMenu.SetToplevel) == "function" then gearMenu:SetToplevel(true) end
+  if type(gearMenu.SetBackdrop) == "function" then
+    gearMenu:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8",
+      edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+    if type(gearMenu.SetBackdropColor) == "function" then gearMenu:SetBackdropColor(0.06, 0.06, 0.07, 0.97) end
+    if type(gearMenu.SetBackdropBorderColor) == "function" then
+      gearMenu:SetBackdropBorderColor(C.accent[1], C.accent[2], C.accent[3], 0.6)
+    end
+  end
+  gearMenu:Hide()
+  local gearItems = {}
+  local function rebuildGearForMenu()
+    local _, token = classIdentity()
+    local key, _, choices = gearForState(token)
+    for i, c in ipairs(choices) do
+      local item = gearItems[i]
+      if not item then
+        item = SF.UI_CreateButton(gearMenu, "", 236, 22)
+        gearItems[i] = item
+      end
+      item:ClearAllPoints()
+      item:SetPoint("TOPLEFT", gearMenu, "TOPLEFT", 2, -2 - (i - 1) * 22)
+      setButtonText(item, (c.key == key and "> " or "") .. c.label)
+      item.gearKey = c.key
+      item:SetScript("OnClick", function(self)
+        setGearFor(self.gearKey)
+        gearMenu:Hide()
+        syncShown(host)
+      end)
+      item:Show()
+    end
+    for i = #choices + 1, #gearItems do gearItems[i]:Hide() end
+    gearMenu:SetHeight(4 + #choices * 22)
+  end
+  host.rebuildGearForMenu = rebuildGearForMenu
+  gearBtn:SetScript("OnClick", function()
+    if gearMenu:IsShown() then gearMenu:Hide() return end
+    rebuildGearForMenu()
+    gearMenu:ClearAllPoints()
+    gearMenu:SetPoint("TOPLEFT", gearBtn, "BOTTOMLEFT", 0, -2)
+    gearMenu:Show()
+  end)
+  -- Scrolling the stack away or leaving the tab hides the button; the list goes
+  -- with it rather than floating over another tab.
+  gearBtn:SetScript("OnHide", function() gearMenu:Hide() end)
+  -- The plate's own hover paint stays: the hint is HOOKED on, where the client
+  -- offers HookScript.
+  if type(gearBtn.HookScript) == "function" then
+    gearBtn:HookScript("OnEnter", function(self)
+      if not GameTooltip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:AddLine("Gear for", C.accent[1], C.accent[2], C.accent[3])
+      GameTooltip:AddLine("Which spec Touchstone judges gear for. Auto follows your talents; a chosen spec wins over talents and Role. Also /up spec.",
+        0.85, 0.85, 0.85, true)
+      GameTooltip:Show()
+    end)
+    gearBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  end
+  host.gearForRow = gearRow
+  host.gearForLabel = gearLabel
+  host.gearForButton = gearBtn
+  host.gearForMenu = gearMenu
+  host.gearForItems = gearItems
+
   -- Card t_1c9d5a17: the CONTEXT — what the advice is judged for. It is the
   -- other per-character judgement setting (the role picks WHICH stat order the
   -- character is judged by; the context picks what the character is doing), so
@@ -681,6 +826,7 @@ local function build(host)
     { region = classLabel,  x = 20, gap = 4 },
     { region = roleNote,    x = 20, gap = 4 },
     { region = roleRow,     x = 16, gap = 4 },
+    { region = gearRow,     x = 16, gap = 6 },
     { region = about,       x = 20, gap = 8 },
   }
 
