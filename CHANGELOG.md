@@ -15,6 +15,38 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   tiebreak (`t_a4124aed`; fix written and held).
 - Contract Y (`t_0bf5c207`) — parked, not scheduled. Superseded by the engine measurement, not by neglect.
 
+## [0.3.15-beta] - 2026-11-29
+
+### Changed
+- **Gear for is now a dropdown in the Touchstone tab** (#68). Click it to pick Auto or any of
+  your class's specs, and Touchstone judges gear for that pick. The old Melee/Spell Role row is
+  gone: Gear for is the one place to choose now. `/up role` still works, and a role you set
+  before is kept and named under the Gear for heading and in the dropdown's hover.
+- **Auto shows what it picked** (#67). The Gear for button and `/up spec` read "Auto (Holy)"
+  (or whichever talent tree you have the most points in), and plain "Auto" when your talents
+  can't be read. Choosing Auto now saves the word "auto" instead of clearing the setting. Your
+  old saves still read as Auto, and nothing is removed.
+
+### Fixed
+- **A tiny Stamina loss no longer makes an upgrade a Trade-off** (#69). If a new piece gains you
+  higher-priority stats and only loses a little on your lowest-priority stat (Stamina for most
+  specs), it now reads Upgrade, with a short note about the small loss. The loss has to be no
+  bigger than what you gain, so +3 Spirit beats -1 Stamina, but +1 Spirit against -20 Stamina is
+  still a Trade-off. Losing a stat near the top of your list still reads Trade-off or Downgrade.
+- **An old item that's only ahead because of its enchant** no longer blocks an upgrade (#69).
+  Touchstone checks the pair again without your worn item's enchant, and if the new piece wins,
+  it says Upgrade and notes "the old item is ahead only by its enchant". You can always move the
+  enchant over. An enchant on your top stat still counts, so losing it reads Downgrade.
+- **Hit, Defense and Expertise past the cap don't count toward that check** (#69). Only the part
+  of a gain you can actually use is weighed against the loss, and a stat is never counted twice
+  when Touchstone can't read your current value. Weapons are judged exactly as before.
+- **A worse armor material no longer spoils a clean stat upgrade** (#71). Cloth on a leather
+  wearer (or leather on mail, and so on) used to knock a pure stat gain down to Trade-off or
+  Sidegrade. Armor type no longer blocks a stat upgrade; it only turns a real mixed trade into
+  Not an upgrade. So +3 Intellect cloth bracers over plain leather bracers read Upgrade for a
+  Resto druid. The small losses forgiven above (a little Stamina, or only the old item's
+  enchant) also read Upgrade on a worse material.
+
 ## [0.3.14-beta] - 2026-11-29
 
 ### Changed
