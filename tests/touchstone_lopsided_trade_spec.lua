@@ -156,6 +156,26 @@ check(V.healingAbsorbsSpellPower(pEnd) == true, "Resto endgame ranks Healing Pow
 check(V.healingAbsorbsSpellPower(V.profileFor(spec("DRUID", "resto", "leveling", RESTO_EXTRA))) == false,
   "Resto leveling ranks Spell Damage itself, so it does not fold")
 check(V.healingAbsorbsSpellPower(pRet) == false, "Retribution does not fold")
+-- A list that ranks BOTH Healing and Spell Power keeps them apart: no fold, and
+-- outside a healing evaluation Spell Power is not healing (Review on f06cb08).
+do
+  local BOTH = { name = "Both", kind = "order", tiers = {
+    { name = "Spell Power", stats = { "SpellPower" } }, { name = "Healing Power", stats = { "Healing" } },
+    { name = "Intellect", stats = { "Intellect" } } } }
+  check(V.healingAbsorbsSpellPower(BOTH) == false, "a list ranking Healing and Spell Power does not fold")
+  local savedPF = V.profileFor
+  V.profileFor = function() return BOTH end
+  local nonHealer = spec("MAGE", "frost", "dungeon")
+  local okNo = V.spellPowerHealsFor(nonHealer) == false
+  V.profileFor = savedPF
+  check(okNo, "spellPowerHealsFor is false for a list ranking both, outside a healing evaluation")
+  local bv, _, bd = V.orderVerdict({ SpellPower = 4 }, { Healing = 4 }, nil, nil, BOTH)
+  -- Folded, +4 Spell Power vs -4 Healing would cancel to no change; kept
+  -- apart, it is a Trade-off decided by Spell Power.
+  check(bv == "TRADE_OFF" and type(bd) == "table" and bd.decidedBy == "Spell Power",
+    "with both ranked, Spell Power stays at its own tier (got " .. tostring(bv) .. ", "
+      .. tostring(type(bd) == "table" and bd.decidedBy) .. ")")
+end
 local f = V.foldSpellPowerIntoHealing({ SpellPower = 18, Intellect = 6 })
 check(f.SpellPower == nil and f.Healing == 18 and f.Intellect == 6, "the fold moves Spell Power into Healing Power")
 
@@ -223,10 +243,12 @@ local TWO = { name = "Two windows", kind = "order", tiers = {
   { name = "Agility", stats = { "Agility" } },
   { name = "Strength again", stats = { "Strength" } },
 } }
-v = V.orderVerdict({ Stamina = 2 }, { Strength = 3 }, nil, nil, TWO)
-check(v == "TRADE_OFF", "a Strength loss on two tiers counts once: 3 vs 2 stays a Trade-off (got " .. tostring(v) .. ")")
+-- 3 distinct positions (Strength again adds none): Stamina weighs 3, Strength 2.
+-- +2 Stamina = 6. -4 Strength = 8 (1.33x) if counted once, 16 if counted twice.
 v = V.orderVerdict({ Stamina = 2 }, { Strength = 4 }, nil, nil, TWO)
-check(v == "NOT_UPGRADE", "4 Strength vs 2 Stamina is the 2x Downgrade (got " .. tostring(v) .. ")")
+check(v == "TRADE_OFF", "a Strength loss on two tiers counts once: 8 vs 6 stays a Trade-off (got " .. tostring(v) .. ")")
+v = V.orderVerdict({ Stamina = 2 }, { Strength = 5 }, nil, nil, TWO)
+check(v == "NOT_UPGRADE", "5 Strength vs 2 Stamina (10 vs 6) is the 1.5x Downgrade (got " .. tostring(v) .. ")")
 -- Protection Paladin's Hit sits in two capped windows; Hit is not a point word,
 -- so losing it in both never feeds the count.
 local PP = spec("PALADIN", "prot", "dungeon")
@@ -244,16 +266,16 @@ do
   check(wv == "TRADE_OFF", "with LOPSIDED_WEAPONS off a strict comparison keeps the Trade-off (got " .. tostring(wv) .. ")")
   local wv2 = V.orderVerdict({ Intellect = 2, Spirit = 2 }, { Intellect = 6, Agility = 6 }, RESTO_END, nil, pEnd, true)
   check(wv2 == "NOT_UPGRADE", "with LOPSIDED_WEAPONS on (today) a strict comparison uses the rule")
-  local savedP = V.lopsidedPoints
+  local savedP = V.lopsidedUnits
   local tiersSeen = {}
-  V.lopsidedPoints = function(word, units, tierIdx, prof)
+  V.lopsidedUnits = function(word, units, tierIdx, prof)
     tiersSeen[word] = tierIdx
     return savedP(word, units, tierIdx, prof)
   end
   V.orderVerdict({ Spirit = 2 }, { Intellect = 4 }, RESTO_END, nil, pEnd)
-  V.lopsidedPoints = savedP
+  V.lopsidedUnits = savedP
   check(tiersSeen.Spirit == 4 and tiersSeen.Intellect == 5,
-    "Verdict.lopsidedPoints gets each word's tier (got Spirit " .. tostring(tiersSeen.Spirit)
+    "Verdict.lopsidedUnits gets each word's tier (got Spirit " .. tostring(tiersSeen.Spirit)
       .. ", Intellect " .. tostring(tiersSeen.Intellect) .. ")")
 end
 
@@ -271,12 +293,34 @@ do
   local pv, pr = ov("WARRIOR", "prot", { Stamina = 10 }, { Strength = 20 })
   check(pv == "TRADE_OFF", "Prot Warrior: +10 Stamina (tier 2) vs -20 Strength (tier 9) is a Trade-off (got "
     .. tostring(pv) .. ": " .. tostring(pr) .. ")")
+  -- Arms Dungeon names Hit twice (capped at 8%, then again last), so it has 6
+  -- distinct positions: Strength 3/6, Agility 2/6. 30 vs 40 is 1.33x.
   local av, ar = ov("WARRIOR", "arms", { Strength = 10 }, { Agility = 20 })
-  check(av == "NOT_UPGRADE" and type(ar) == "string" and ar:find("loses much more", 1, true),
-    "Arms: +10 Strength vs -20 Agility (the next tier down) is still lopsided (got "
+  check(av == "TRADE_OFF",
+    "Arms: +10 Strength vs -20 Agility is 1.33x on distinct positions, a Trade-off (got "
       .. tostring(av) .. ": " .. tostring(ar) .. ")")
+  local av2 = ov("WARRIOR", "arms", { Strength = 10 }, { Agility = 23 })
+  check(av2 == "NOT_UPGRADE", "Arms: +10 Strength vs -23 Agility (46 vs 30) is lopsided (got " .. tostring(av2) .. ")")
   check(V.lopsidedTierWeight(1, pEnd) == 1 and math.abs(V.lopsidedTierWeight(7, pEnd) - 1 / 7) < 1e-9
     and V.lopsidedTierWeight(nil, pEnd) == 1, "the weight runs from 1 at the top to 1/N at the bottom")
+  -- Distinct positions: a repeated or cap tier adds no position.
+  local s60 = spec("WARRIOR", "prot", "dungeon")
+  s60.level = 60
+  local pProt = V.profileFor(s60)
+  local strTier
+  for i, tier in ipairs(pProt.tiers) do
+    for _, w in ipairs(tier.stats) do if w == "Strength" and strTier == nil then strTier = i end end
+  end
+  local w, n = V.lopsidedTierRank(strTier, pProt)
+  check(#pProt.tiers == 15 and n == 13 and w == 6,
+    "Prot Warrior: 15 rows, 13 distinct positions, Strength weighs 6/13 (got " .. tostring(w) .. "/" .. tostring(n) .. ")")
+  local DUP = { name = "Dup", kind = "order", tiers = {
+    { name = "Hit (cap)", stats = { "Hit" } }, { name = "Strength", stats = { "Strength" } },
+    { name = "Hit", stats = { "Hit" } }, { name = "Stamina", stats = { "Stamina" } } } }
+  local w3, n3 = V.lopsidedTierRank(3, DUP)
+  local w4, n4 = V.lopsidedTierRank(4, DUP)
+  check(n3 == 3 and w3 == 2 and n4 == 3 and w4 == 1,
+    "a repeated tier sits at the position above it and adds none (got " .. w3 .. "/" .. n3 .. ", " .. w4 .. "/" .. n4 .. ")")
   local savedT = V.LOPSIDED_TIER_WEIGHT
   V.LOPSIDED_TIER_WEIGHT = false
   local fv2 = ov("MAGE", "frost", { SpellPower = 10 }, { Stamina = 20 })
@@ -292,10 +336,48 @@ do
     { name = "Strength", stats = { "Strength" } },
   } }
   check(V.LOPSIDED_LOSS_RATIO == 1.5, "the ratio is 1.5")
+  local p, q = V.lopsidedRatioParts(1.5)
+  check(p == 3 and q == 2, "1.5 is compared as 3/2")
   local bv = V.orderVerdict({ Stamina = 2 }, { Strength = 6 }, nil, nil, TWO_T)
   check(bv == "NOT_UPGRADE", "exactly 1.5x (3 lost vs 2 gained) is a Downgrade (got " .. tostring(bv) .. ")")
   local uv = V.orderVerdict({ Stamina = 2 }, { Strength = 5 }, nil, nil, TWO_T)
   check(uv == "TRADE_OFF", "just under (2.5 lost vs 2 gained) stays a Trade-off (got " .. tostring(uv) .. ")")
+end
+
+-- Review on f06cb08 (M1): exactly 1.5x must fire on a real list, where the
+-- float weights used to round under it. Survival Hunter Dungeon, 9 positions:
+-- Spirit position 8 (2/9), Stamina position 9 (1/9). +5 Spirit = 10/9 and
+-- -15 Stamina = 15/9, exactly 1.5x.
+do
+  local SV = spec("HUNTER", "survival", "dungeon")
+  SV.level = 60
+  local sv, sr, sd = V.orderVerdict({ Spirit = 5 }, { Stamina = 15 }, SV, nil, V.profileFor(SV))
+  check(sv == "NOT_UPGRADE" and type(sr) == "string" and sr:find("loses much more", 1, true),
+    "Survival: +5 Spirit vs -15 Stamina is exactly 1.5x, a Downgrade (got " .. tostring(sv) .. ": " .. tostring(sr) .. ")")
+  check(type(sd) == "table" and type(sd.lopsided) == "table"
+      and math.abs(sd.lopsided.gained - 10 / 9) < 1e-9 and math.abs(sd.lopsided.lost - 15 / 9) < 1e-9,
+    "Survival: 10/9 gained, 15/9 lost")
+  local sv2 = V.orderVerdict({ Spirit = 5 }, { Stamina = 14 }, SV, nil, V.profileFor(SV))
+  check(sv2 == "TRADE_OFF", "Survival: +5 Spirit vs -14 Stamina (1.4x) stays a Trade-off (got " .. tostring(sv2) .. ")")
+end
+
+-- Review on f06cb08: a pair the lower-armor material rule already made Not an
+-- upgrade keeps the material reason; the lopsided wording is only for a pair
+-- this rule actually changed.
+do
+  local SV = spec("HUNTER", "survival", "dungeon")
+  SV.level = 60
+  _G.UnitLevel = function() return 60 end
+  local mv, mr = V.evaluate({ canUse = true, line = { "C", "Chest Leather", "40 Armor", "+5 Spirit" } },
+    { line = { "W", "Chest Mail", "40 Armor", "+20 Stamina" } }, SV)
+  check(mv == "NOT_UPGRADE" and type(mr) == "string" and mr:find("wearing mail", 1, true)
+      and mr:find("loses much more", 1, true) == nil,
+    "worse material: the material reason stays (got " .. tostring(mv) .. ": " .. tostring(mr) .. ")")
+  local lv, lr = V.evaluate({ canUse = true, line = { "C", "Chest Leather", "40 Armor", "+5 Spirit" } },
+    { line = { "W", "Chest Leather", "40 Armor", "+20 Stamina" } }, SV)
+  check(lv == "NOT_UPGRADE" and type(lr) == "string" and lr:find("loses much more", 1, true),
+    "same material: the lopsided reason (got " .. tostring(lv) .. ": " .. tostring(lr) .. ")")
+  _G.UnitLevel = function() return 14 end
 end
 
 -- ---- 15. Weapons use the rule ------------------------------------------------

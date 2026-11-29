@@ -6469,10 +6469,13 @@ end
 -- minor-loss rule's Verdict.minorLossPoints), the answer is Downgrade instead
 -- of Trade-off, for every profile, and for weapons while
 -- Verdict.LOPSIDED_WEAPONS is true.
--- On Resto's 7-tier Dungeon list, +2 Spirit (tier 4, 4/7 each) against -4
--- Intellect (tier 5, 3/7 each) is 12/7 lost vs 8/7 gained, exactly 1.5x: a
--- Downgrade. +2 Spirit against -3 Intellect (1.125x) stays a Trade-off. It runs after the minor-loss and enchant-only
--- reliefs, so a loss they forgive is never counted here.
+-- On Resto's 7-position Dungeon list, +2 Spirit (position 4, 4/7 each)
+-- against -4 Intellect (position 5, 3/7 each) is 12/7 lost vs 8/7 gained,
+-- exactly 1.5x: a Downgrade. +2 Spirit against -3 Intellect (1.125x) stays a
+-- Trade-off. It runs after the minor-loss and enchant-only reliefs, so a loss
+-- they forgive is never counted here. A pair the lower-armor material rule
+-- already turned into Not an upgrade keeps that answer and its wording; the
+-- lopsided wording appears only where this rule changed the verdict.
 --
 -- Only stats whose points sit on one scale are counted: the primaries and the
 -- spell power family. A rating lifted from percent text (Hit, Crit, Haste,
@@ -6482,12 +6485,14 @@ end
 -- those is left out of the count (it can only make the rule fire less often).
 --
 -- The knobs pending Mightie's policy answers, each in one place:
---   Verdict.LOPSIDED_LOSS_RATIO   the ratio (2).
+--   Verdict.LOPSIDED_LOSS_RATIO   the ratio (1.5), compared exactly as a
+--                                 fraction (Verdict.lopsidedRatioParts).
 --   Verdict.LOPSIDED_WEAPONS      whether strict (weapon) comparisons use it.
---   Verdict.lopsidedPoints        how one word's points are scored: parser
---                                 points times Verdict.lopsidedTierWeight (by
---                                 tier position; LOPSIDED_TIER_WEIGHT switches
---                                 it off).
+--   Verdict.lopsidedUnits         how one word's points are scored: parser
+--                                 points times the whole-number tier weight
+--                                 (Verdict.lopsidedTierRank; LOPSIDED_TIER_WEIGHT
+--                                 switches it off). Verdict.lopsidedPoints is
+--                                 the same number divided by N, for display.
 --   Verdict.LOPSIDED_HEALER_MATH_WINS
 --                                 ordering against the healer model. The rule
 --                                 runs in Verdict.orderVerdict (after the #69
@@ -6517,20 +6522,74 @@ function Verdict.lopsidedDeferred(v, d)
 end
 -- TIER WEIGHT (Mightie, Nov 29 1:39 PM: "I think the damage gain would
 -- outweigh the life loss for a dps class"). A stat's points count by where it
--- sits on the list: the top tier counts in full, and each tier down counts one
--- step less, down to 1/N on the last of N tiers. Weight = (N - tier + 1) / N.
--- So on Frost's 6-tier Dungeon list, +10 Spell Power (tier 3, 4/6) against
--- -20 Stamina (tier 6, 1/6) is 6.7 gained vs 3.3 lost: a Trade-off.
+-- sits on the list: the top position counts in full, and each position down
+-- counts one step less, down to 1/N on the last of N positions.
+-- Weight = (N - position + 1) / N.
+-- Positions count DISTINCT ranked stats: a tier is a position only when it
+-- names a stat no tier above it named. A cap window's second row (Hit until
+-- 8%, then Hit again lower down) or a repeated stat does not add a position,
+-- so it does not dilute the weights; a repeated tier sits at the position of
+-- the distinct tier above it. So on Frost's Dungeon list (6 positions), +10
+-- Spell Power (position 3, 4/6) against -20 Stamina (position 6, 1/6) is 6.7
+-- gained vs 3.3 lost: a Trade-off. Arms Dungeon lists Hit twice, so it has 6
+-- positions, not 7: +10 Strength (position 4, 3/6) against -20 Agility
+-- (position 5, 2/6) is 5 gained vs 6.7 lost, 1.33x: a Trade-off.
+--
+-- The rule compares whole numbers: each side is the sum of units times
+-- (N - position + 1), and the ratio p/q, so the 1.5x line is
+-- 2 * lost >= 3 * gained with no rounding.
 Verdict.LOPSIDED_TIER_WEIGHT = true
+
+-- Position of each tier (1..N) and N, counting distinct ranked stats only.
+local function distinctPositions(profile)
+	local posOf, seen, pos = {}, {}, 0
+	if type(profile) ~= "table" or type(profile.tiers) ~= "table" then return posOf, 0 end
+	for i, tier in ipairs(profile.tiers) do
+		local new = false
+		for _, w in ipairs(type(tier) == "table" and type(tier.stats) == "table" and tier.stats or {}) do
+			if not seen[w] then
+				seen[w] = true
+				new = true
+			end
+		end
+		if new then pos = pos + 1 end
+		posOf[i] = math.max(pos, 1)
+	end
+	return posOf, pos
+end
+
+--- Whole-number weight (N - position + 1) and N for tier `tierIdx`; (1, 1)
+--- when the weight is off or the tier is unknown.
+function Verdict.lopsidedTierRank(tierIdx, profile)
+	if Verdict.LOPSIDED_TIER_WEIGHT ~= true then return 1, 1 end
+	local posOf, n = distinctPositions(profile)
+	local t = posOf[tonumber(tierIdx) or -1]
+	if n < 1 or t == nil then return 1, 1 end
+	return n - t + 1, n
+end
 function Verdict.lopsidedTierWeight(tierIdx, profile)
-	if Verdict.LOPSIDED_TIER_WEIGHT ~= true then return 1 end
-	local n = (type(profile) == "table" and type(profile.tiers) == "table") and #profile.tiers or 0
-	local t = tonumber(tierIdx)
-	if n < 1 or t == nil or t < 1 or t > n then return 1 end
-	return (n - t + 1) / n
+	local w, n = Verdict.lopsidedTierRank(tierIdx, profile)
+	return w / n
+end
+--- One word's points in whole-number weight units, and N (the divisor).
+function Verdict.lopsidedUnits(word, units, tierIdx, profile)
+	local w, n = Verdict.lopsidedTierRank(tierIdx, profile)
+	return Verdict.minorLossPoints(word, units) * w, n
 end
 function Verdict.lopsidedPoints(word, units, tierIdx, profile)
-	return Verdict.minorLossPoints(word, units) * Verdict.lopsidedTierWeight(tierIdx, profile)
+	local u, n = Verdict.lopsidedUnits(word, units, tierIdx, profile)
+	return u / n
+end
+--- LOPSIDED_LOSS_RATIO as a fraction p, q (1.5 is 3, 2), so the test is
+--- q * lost >= p * gained in whole numbers.
+function Verdict.lopsidedRatioParts(ratio)
+	local r = tonumber(ratio)
+	if r == nil or r <= 0 then return nil end
+	for q = 1, 1000 do
+		local p = math.floor(r * q + 0.5)
+		if math.abs(p - r * q) < 1e-9 then return p, q end
+	end
+	return r, 1
 end
 Verdict.LOPSIDED_POINT_WORDS = {
 	Strength = true, Agility = true, Stamina = true, Intellect = true, Spirit = true,
@@ -6813,12 +6872,15 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 	-- Ranked points gained and lost for the lopsided rule (each word once, at
 	-- its first tier, usable part only). `only`: count just the words it names.
 	local function rankedPoints(only)
-		local up, down, seen = 0, 0, {}
+		-- Sums are in whole-number weight units; `n` is the common divisor.
+		local up, down, seen, n = 0, 0, {}, 1
 		for i, word in ipairs(gains) do
 			if not seen[word] then
 				seen[word] = true
-				up = up + Verdict.lopsidedPoints(word,
+				local pts, k = Verdict.lopsidedUnits(word,
 					math.max(0, math.min(usable[word] or 0, signedDelta(word))), gainTier[i], profile)
+				up = up + pts
+				n = k or n
 			end
 		end
 		seen = {}
@@ -6826,13 +6888,14 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 		for i, word in ipairs(losses) do
 			if not seen[word] and (only == nil or only[word]) then
 				seen[word] = true
-				local pts = Verdict.lopsidedPoints(word,
+				local pts, k = Verdict.lopsidedUnits(word,
 					math.max(0, math.min(-(usable[word] or 0), -signedDelta(word))), lossTier[i], profile)
 				down = down + pts
+				n = k or n
 				if pts > biggestPts then biggest, biggestPts = word, pts end
 			end
 		end
-		return up, down, biggest
+		return up, down, biggest, n
 	end
 
 	local bottom = tonumber(Verdict.MINOR_LOSS_BOTTOM_TIERS) or 0
@@ -6945,16 +7008,21 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 	-- The lopsided-trade rule (see Verdict.LOPSIDED_LOSS_RATIO). This block is
 	-- its one place in the walk; Verdict.lopsidedDeferred orders it against
 	-- the healer model.
-	local ratio = tonumber(Verdict.LOPSIDED_LOSS_RATIO)
+	local ratioP, ratioQ = Verdict.lopsidedRatioParts(Verdict.LOPSIDED_LOSS_RATIO)
 	local pointWords = type(Verdict.LOPSIDED_POINT_WORDS) == "table" and Verdict.LOPSIDED_POINT_WORDS or {}
 	local gainsComparable = #gains > 0
 	for _, word in ipairs(gains) do
 		if not pointWords[word] then gainsComparable = false end
 	end
-	if ratio ~= nil and ratio > 0 and firstKind == "upgrade" and gainsComparable and #losses > 0
+	if ratioP ~= nil and firstKind == "upgrade" and gainsComparable and #losses > 0
 		and unitConflictExtra == nil and (not strict or Verdict.LOPSIDED_WEAPONS == true) then
-		local up, down, biggest = rankedPoints(pointWords)
-		if up > 0 and down >= ratio * up then
+		local up, down, biggest, n = rankedPoints(pointWords)
+		-- The Trade-off this pair would read. When the lower-armor material
+		-- rule already made it Not an upgrade, that answer and its wording
+		-- stand: this rule did not change the verdict.
+		local tv, tr, td = tradeOffAnswer()
+		if tv ~= TRADE_OFF then return tv, tr, td end
+		if up > 0 and ratioQ * down >= ratioP * up then
 			-- Named after the tier of the biggest loss: that is what sinks it.
 			local label = firstLabel
 			for _, tier in ipairs(profile.tiers) do
@@ -6973,9 +7041,8 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 				Verdict.orderReason(profile, "downgrade", label, src) .. " — " .. note,
 				label, "downgrade")
 			if type(d) == "table" then
-				d.lopsided = { gained = up, lost = down }
+				d.lopsided = { gained = up / n, lost = down / n }
 				d.lopsidedNote = note
-				local tv, tr, td = tradeOffAnswer()
 				d.lopsidedTradeOff = { tv, tr, td }
 			end
 			return v, r, d
@@ -7998,7 +8065,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	-- (fk/healer-spellpower-fold) "Healer math wins": a lopsided Downgrade
 	-- still sends its Trade-off to the model, and only a model answer
 	-- replaces it (Verdict.lopsidedDeferred).
-	local lopV, lopR, lopD = Verdict.lopsidedDeferred(v, d)
+	local lopV, _, lopD = Verdict.lopsidedDeferred(v, d)
 	if (v == TRADE_OFF or lopV ~= nil) and type(totals) == "table" and Verdict.healerModelFor(spec_) then
 		local Arb = rawget(_G, "Arbitration")
 		if type(Arb) == "table" and Arb.ENABLED == true then
@@ -8031,7 +8098,6 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 				d.arbitration = aDetail
 				return v, r, d
 			end
-			local _ = lopR
 		end
 	end
 	if v ~= nil then return v, r, d end
