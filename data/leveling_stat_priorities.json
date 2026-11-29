@@ -190,7 +190,7 @@
           "Strength"
         ],
         [
-          "Block"
+          "Block Chance"
         ],
         [
           "Hit Chance"
@@ -209,7 +209,8 @@
         ]
       ],
       "notes": [
-        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier.",
+        "Icy Veins defines Block on this page as the chance to block, so '4. Block' is Block Chance only (not Block Value)."
       ]
     },
     {
@@ -870,7 +871,7 @@
       "source": "Mobalytics",
       "url": "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide",
       "author": "Crix",
-      "updated": "2026-11-22",
+      "updated": "2026-11-23",
       "fetched": "2026-11-29",
       "scope": "class-wide (Affliction and Demonology tabs)",
       "verbatim": [
@@ -915,7 +916,7 @@
       "source": "Mobalytics",
       "url": "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide",
       "author": "Crix",
-      "updated": "2026-11-22",
+      "updated": "2026-11-23",
       "fetched": "2026-11-29",
       "scope": "class-wide (Affliction and Demonology tabs)",
       "verbatim": [
@@ -960,7 +961,7 @@
       "source": "Mobalytics",
       "url": "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide",
       "author": "Crix",
-      "updated": "2026-11-22",
+      "updated": "2026-11-23",
       "fetched": "2026-11-29",
       "scope": "class-wide (Affliction and Demonology tabs)",
       "verbatim": [
