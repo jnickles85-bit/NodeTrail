@@ -5767,7 +5767,27 @@ end
 -- cannot mint an Upgrade. Intra-tier bundles and cap clamps are
 -- unchanged; only the early return that ignored later ranked losses
 -- is gone.
-function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile)
+-- (fk/verdict-enchant-only-loss, Mightie 2026-11-29: "one stam loss shouldnt
+-- equal gaining more stats ... its an upgrade. Especially for a non hardcore
+-- server.") This loosens the Nov 12 Conservative Pareto rule for the LOWEST
+-- PRIORITY stats only. When the highest-ranked changed tier is a gain, a loss
+-- on one of the profile's bottom MINOR_LOSS_BOTTOM_TIERS tiers is minor and no
+-- longer blocks Upgrade. At 1 that is the profile's last tier: Stamina for most
+-- DPS and healer lists (Resto druid, Ret, Balance, Hunters, Mages, Priests,
+-- Rogues), Spirit for Warlocks and Holy paladin; a tank list's last tier is
+-- an offensive stat. It is the bottom of the list on purpose, not "N tiers
+-- below the gain": Ret ranks Strength 7th of 9, and a distance rule would wave
+-- off a Strength loss. The loss must also be SMALL: no more stat points lost
+-- on those tiers than gained on the ranked tiers above (+3 Spirit forgives -1
+-- Stamina; +1 Agility does not forgive -10 Stamina). Raise the constant to
+-- forgive more, 0 restores the Nov 12 rule. No invented weights: tier
+-- positions and the item's own numbers only.
+Verdict.MINOR_LOSS_BOTTOM_TIERS = 1
+
+-- `strict` (optional, sixth): true keeps the Nov 12 rule exactly, with no
+-- minor-loss or enchant-only relief. compareWeapon passes it, so weapons are
+-- judged as before.
+function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 	if type(allow) ~= "function" then
 		allow = function(verdict, reason) return verdict, reason end
 	end
@@ -5847,6 +5867,9 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile)
 
 	local firstKind, firstLabel = nil, nil
 	local gains, losses = {}, {}
+	-- Tier positions for the minor-loss rule: the tier being walked, the first
+	-- differing tier, and each loss's tier (parallel to `losses`).
+	local curTier, firstTier, lossTier = nil, nil, {}
 	local unitConflictExtra = nil
 
 	local function note(kind, label, upWords, downWords)
@@ -5855,14 +5878,17 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile)
 		end
 		for _, word in ipairs(downWords or {}) do
 			losses[#losses + 1] = word
+			lossTier[#lossTier + 1] = curTier
 		end
 		if firstKind == nil then
 			firstKind = kind
 			firstLabel = label
+			firstTier = curTier
 		end
 	end
 
-	for _, tier in ipairs(profile.tiers) do
+	for tierIdx, tier in ipairs(profile.tiers) do
+		curTier = tierIdx
 		if type(tier) == "table" and type(tier.stats) == "table" then
 			-- Leveling-only tags apply below 60 only. Unknown level
 			-- includes the tier; we do not invent a level.
@@ -6005,6 +6031,52 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile)
 			firstLabel, "upgrade")
 	end
 
+	-- (fk/verdict-enchant-only-loss, Mightie 2026-11-29) MINOR LOSSES DO NOT
+	-- MAKE A TRADE-OFF. The first differing tier is a clean gain; if every
+	-- ranked loss sits on the profile's bottom Verdict.MINOR_LOSS_BOTTOM_TIERS
+	-- tiers and those losses total no more points than the ranked gains, the
+	-- answer is Upgrade and the reason names the forgiven stats. A first-tier
+	-- conflict, an Expertise unit conflict, or any loss closer to the top still
+	-- falls through to the checks below.
+	local bottom = tonumber(Verdict.MINOR_LOSS_BOTTOM_TIERS) or 0
+	if not strict and firstKind == "upgrade" and #losses > 0 and bottom > 0
+		and unitConflictExtra == nil and type(firstTier) == "number" then
+		local minorFrom = #profile.tiers - bottom + 1
+		local allMinor = true
+		for i = 1, #losses do
+			local at = lossTier[i]
+			if type(at) ~= "number" or at < minorFrom or at <= firstTier then
+				allMinor = false
+				break
+			end
+		end
+		if allMinor then
+			-- Small: points lost on the bottom tiers <= points gained above.
+			local up, down, seen = 0, 0, {}
+			for _, word in ipairs(gains) do
+				if not seen[word] then seen[word] = true; up = up + math.max(0, signedDelta(word)) end
+			end
+			seen = {}
+			for _, word in ipairs(losses) do
+				if not seen[word] then seen[word] = true; down = down + math.max(0, -signedDelta(word)) end
+			end
+			if down > up then allMinor = false end
+		end
+		if allMinor then
+			local named = {}
+			for _, word in ipairs(losses) do named[#named + 1] = playerWord(word) end
+			local note = "small loss on low-priority stat (" .. table.concat(named, ", ") .. ")"
+			local v, r, d = finish("UPGRADE",
+				Verdict.orderReason(profile, "upgrade", firstLabel, src) .. " — " .. note,
+				firstLabel, "upgrade")
+			if type(d) == "table" then
+				d.minorLosses = losses
+				d.minorNote = note
+			end
+			return v, r, d
+		end
+	end
+
 	-- (fk/verdict-enchant-only-loss, Mightie's Resto druid boots and gloves,
 	-- 2026-11-29) A LOSS THAT IS ONLY THE OLD ITEM'S ENCHANT does not make a
 	-- trade-off. The top changed ranked tier is already a gain here (a first-tier
@@ -6016,7 +6088,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile)
 	-- can be re-applied; the item's own stats cannot). Same order, same tiers,
 	-- unvalued stats still count as 0: the walk below is this function again on
 	-- the worn stats minus the enchant.
-	local bonus = (#losses > 0 and type(eqStats) == "table")
+	local bonus = (not strict and #losses > 0 and type(eqStats) == "table")
 		and rawget(wornEnchantBonus, eqStats) or nil
 	if bonus ~= nil and unitConflictExtra == nil then
 		local base = {}
@@ -9105,7 +9177,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			if wornNumbers.dps then tierEq.WeaponDps = wornNumbers.dps end
 			if wornNumbers.speed then tierEq.WeaponSpeed = wornNumbers.speed end
 		end
-		local tv, tr, td = Verdict.orderVerdict(tierCand, tierEq, spec, nil, orderProfile)
+		local tv, tr, td = Verdict.orderVerdict(tierCand, tierEq, spec, nil, orderProfile, true)
 		-- THE HEALER WEAPON SEAM (see Verdict.healingContext). The armour rule:
 		-- the strict layer has answered, and ONLY its Trade-off bucket goes to
 		-- the model, only with totals, only while the flag is on, and only in a

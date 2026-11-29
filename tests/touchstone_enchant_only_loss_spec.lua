@@ -1,5 +1,7 @@
--- A LOSS THAT IS ONLY THE OLD ITEM'S ENCHANT is not a trade-off
--- (fk/verdict-enchant-only-loss, Mightie's screenshots on 0.3.14-beta, Nov 29).
+-- MINOR LOSSES ARE NOT A TRADE-OFF (fk/verdict-enchant-only-loss, Mightie's
+-- screenshots on 0.3.14-beta and his ruling, Nov 29: "one stam loss shouldnt
+-- equal gaining more stats. It shouldnt be counted as a trade off, its an
+-- upgrade. Especially for a non hardcore server.").
 --
 -- His Tauren druid (Restoration by talents, Leveling, level 14) hovered two
 -- leather pieces that read Trade-off:
@@ -9,18 +11,17 @@
 --   Inscribed Leather Gloves  47 Armor, +2 Agility, +3 Spirit
 --     vs Ragged Leather Gloves       17 Armor, Enchanted: Stamina +1 and Armor +8
 --
--- Both read "decided by Spirit [Restoration (talents)] — Trade-off: +Spirit vs
--- −Stamina". The root cause is Verdict.orderVerdict: once the top changed tier
--- is a gain, ANY later ranked loss makes a Trade-off, and parseSide folds the
--- worn item's enchant into its stats, so the old boots' +1 Stamina enchant was a
--- "ranked loss" (Stamina is the Resto profile's last tier). The items
--- themselves: the candidate is equal or better on every ranked stat.
+-- Root cause: Verdict.orderVerdict made ANY later ranked loss a Trade-off once
+-- the top changed tier was a gain (Nov 12 Conservative Pareto), and the worn
+-- enchant's +1 Stamina is folded into the worn stats. Stamina is the Resto
+-- profile's last tier (7); Spirit is tier 4.
 --
--- The rule: when every ranked loss disappears once the worn item's enchant bonus
--- is taken off, the pair is an Upgrade (an enchant can be re-applied), and the
--- reason says so. A first-tier loss is still a Downgrade, a loss the ITEM
--- carries is still a Trade-off, and Conservative Pareto (Nov 12) holds item for
--- item. The order, the tiers and "unvalued stats count as 0" are untouched.
+-- The rule now: when the highest-ranked changed tier is a gain, a loss on the
+-- profile's bottom Verdict.MINOR_LOSS_BOTTOM_TIERS (1) tier(s) is minor and does
+-- not block Upgrade, whether the enchant or the item carries it, as long as no
+-- more points are lost there than gained on the ranked tiers above. Closer losses still make
+-- a Trade-off, except one that is only the old item's enchant. A first-tier
+-- loss is still a Downgrade; unvalued stats count 0; weapons are unchanged.
 --
 -- Run from the repo root:  lua5.1 tests/touchstone_enchant_only_loss_spec.lua
 
@@ -65,72 +66,119 @@ local BOOTS = { "Handstitched Leather Boots", "Feet Leather", "31 Armor", "Encha
 local INSCRIBED = { "Inscribed Leather Gloves", "Hands Leather", "47 Armor", "+2 Agility", "+3 Spirit" }
 local RAGGED = { "Ragged Leather Gloves", "Hands Leather", "17 Armor", "Enchanted: Stamina +1 and Armor +8" }
 
-local function upgradeBySpirit(tag, cand, worn)
+local MINOR = "decided by Spirit [Restoration (talents)] — small loss on low-priority stat (Stamina)"
+local ENCH = "decided by Spirit [Restoration (talents)] — the old item is ahead only by its enchant (Intellect)"
+
+local function upgrade(tag, cand, worn, wantReason)
   local v, r, d = judge(cand, worn)
   check(v == "UPGRADE", tag .. ": Upgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
   check(type(d) == "table" and d.decidedBy == "Spirit" and d.orderOutcome == "upgrade",
     tag .. ": decided by Spirit (got " .. tostring(d and d.decidedBy) .. ")")
-  check(r == "decided by Spirit [Restoration (talents)] — the old item is ahead only by its enchant (Stamina)",
-    tag .. ": the reason names the enchant (got " .. tostring(r) .. ")")
+  if wantReason then
+    check(r == wantReason, tag .. ": reason (got " .. tostring(r) .. ")")
+  end
   check(type(d) == "table" and d.tradeOffText == nil, tag .. ": no trade-off text")
   return v, r, d
 end
-
--- ---- 1. Mightie's two pairs ------------------------------------------------
-upgradeBySpirit("case 1 shoes vs boots", SHOES, BOOTS)
-upgradeBySpirit("case 2 gloves", INSCRIBED, RAGGED)
--- The same enchant printed as two lines folds the same way.
-upgradeBySpirit("case 1, enchant on two lines", SHOES,
-  { "Handstitched Leather Boots", "Feet Leather", "31 Armor", "Enchanted: Stamina +1", "Enchanted: Armor +8" })
-
--- ---- 2. Guards that must NOT become Upgrade --------------------------------
 local function verdictOf(cand, worn)
-  local v, r, d = judge(cand, worn)
-  return v, r, d
+  return judge(cand, worn)
+end
+local function boots(extra)
+  local t = { "Worn Boots", "Feet Leather", "31 Armor" }
+  for _, l in ipairs(extra) do t[#t + 1] = l end
+  return t
 end
 
--- 2a. The ITEM carries the Stamina (no enchant): still a Trade-off.
-local v, r, d = verdictOf(SHOES, { "Plain Boots", "Feet Leather", "31 Armor", "+1 Stamina" })
-check(v == "TRADE_OFF" and d and d.tradeOffText == "Trade-off: +Spirit vs −Stamina",
-  "2a: a Stamina loss the item carries stays Trade-off (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+check(V.MINOR_LOSS_BOTTOM_TIERS == 1, "the minor-loss threshold is one named constant: the bottom tier")
 
--- 2b. Item Stamina plus enchant Stamina: the item alone still loses -> Trade-off.
-v, r = verdictOf(SHOES, { "Plain Boots", "Feet Leather", "31 Armor", "+1 Stamina", "Enchanted: Stamina +1" })
-check(v == "TRADE_OFF", "2b: an enchant that explains only part of the loss stays Trade-off (got " .. tostring(v) .. ")")
+-- ---- 1. Mightie's two pairs ------------------------------------------------
+upgrade("case 1 shoes vs boots", SHOES, BOOTS, MINOR)
+upgrade("case 2 gloves", INSCRIBED, RAGGED, MINOR)
+upgrade("case 1, enchant on two lines", SHOES,
+  { "Handstitched Leather Boots", "Feet Leather", "31 Armor", "Enchanted: Stamina +1", "Enchanted: Armor +8" }, MINOR)
 
--- 2c. The enchant explains Stamina, but the item also loses Intellect -> Trade-off.
-v, r, d = verdictOf(SHOES, { "Plain Boots", "Feet Leather", "31 Armor", "+1 Intellect", "Enchanted: Stamina +1" })
-check(v == "TRADE_OFF", "2c: a ranked loss on the item itself stays Trade-off (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+-- ---- 2. Now Upgrade (his ruling) --------------------------------------------
+-- 2a. The ITEM carries the Stamina (no enchant).
+upgrade("2a: item-carried Stamina loss", SHOES, boots({ "+1 Stamina" }), MINOR)
+-- 2b. Item Stamina plus enchant Stamina.
+upgrade("2b: item plus enchant Stamina loss", SHOES, boots({ "+1 Stamina", "Enchanted: Stamina +1" }), MINOR)
+-- 2c. A near-tier loss that is ONLY the enchant (Intellect, one tier below
+-- Spirit) is still forgiven by the enchant rule.
+upgrade("2c: enchant-only Intellect loss", SHOES, boots({ "Enchanted: Intellect +1" }), ENCH)
 
--- 2d. Losing a higher-ranked stat than the gain (top-tier loss), even from an
--- enchant, is never rescued: Spirit 3 vs the worn 5 is a first-tier loss.
-v, r = verdictOf({ "Cand", "Feet Leather", "51 Armor", "+3 Spirit", "+2 Intellect" },
-  { "Worn", "Feet Leather", "31 Armor", "Enchanted: Spirit +5" })
-check(v == "NOT_UPGRADE", "2d: a first-tier loss from an enchant stays a Downgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
-
--- 2e. Top-tier loss on the item with a lower gain: Downgrade, unchanged.
-v, r = verdictOf({ "Cand", "Feet Leather", "51 Armor", "+3 Intellect", "+3 Stamina" },
-  { "Worn", "Feet Leather", "31 Armor", "+2 Spirit", "Enchanted: Stamina +1" })
-check(v == "NOT_UPGRADE", "2e: losing Spirit (ranked above the gains) stays a Downgrade (got " .. tostring(v) .. ")")
-
--- 2f. Oct 30 rule: an unvalued stat (Agility for Resto) counts as 0. Agility
--- alone over an enchanted Stamina item is not an upgrade.
+-- ---- 3. Guards that must stay Trade-off / Downgrade -------------------------
+-- 3a. Intellect (tier 5, one below the Spirit gain) carried by the item.
+local v, r, d = verdictOf(SHOES, boots({ "+1 Intellect" }))
+check(v == "TRADE_OFF" and d and d.tradeOffText == "Trade-off: +Spirit vs −Intellect",
+  "3a: an item Intellect loss stays Trade-off (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+-- 3b. One minor loss plus one near loss: the near loss still blocks.
+v, r = verdictOf(SHOES, boots({ "+1 Intellect", "+1 Stamina" }))
+check(v == "TRADE_OFF", "3b: Intellect + Stamina losses stay Trade-off (got " .. tostring(v) .. ")")
+-- 3c. Top-half loss: Crit (tier 2) under a Healing Power gain (tier 1).
+local prof = V.profileFor(RESTO)
+v, r = V.orderVerdict({ Healing = 4 }, { Crit = 1 }, RESTO, nil, prof)
+check(v == "TRADE_OFF", "3c: a Crit loss under a Healing gain stays Trade-off (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+-- 3d. MP5 (tier 6, second from the bottom) still blocks.
+v, r = V.orderVerdict({ Spirit = 3 }, { MP5 = 1 }, RESTO, nil, prof)
+check(v == "TRADE_OFF", "3d: an MP5 loss under a Spirit gain stays Trade-off (got " .. tostring(v) .. ")")
+-- 3e. A LARGE bottom-tier loss is not minor: more Stamina points lost than
+-- ranked points gained stays a Trade-off (one Spirit vs 20 Stamina), and the
+-- boundary is inclusive (3 Spirit vs 3 Stamina is an Upgrade).
+v, r = V.orderVerdict({ Spirit = 1 }, { Stamina = 20 }, RESTO, nil, prof)
+check(v == "TRADE_OFF", "3e: +1 Spirit vs -20 Stamina stays Trade-off (got " .. tostring(v) .. ")")
+v = verdictOf(SHOES, boots({ "+4 Stamina" }))
+check(v == "TRADE_OFF", "3e: the shoes vs +4 Stamina boots stays Trade-off (got " .. tostring(v) .. ")")
+v = V.orderVerdict({ Spirit = 3 }, { Stamina = 3 }, RESTO, nil, prof)
+check(v == "UPGRADE", "3e: +3 Spirit vs -3 Stamina is an Upgrade (got " .. tostring(v) .. ")")
+-- 3f. A first-tier loss from an enchant is still a Downgrade.
+v, r = verdictOf({ "Cand", "Feet Leather", "51 Armor", "+3 Spirit", "+2 Intellect" }, boots({ "Enchanted: Spirit +5" }))
+check(v == "NOT_UPGRADE", "3f: a first-tier enchant loss stays a Downgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+-- 3g. Losing Spirit (ranked above the gains) is a Downgrade.
+v, r = verdictOf({ "Cand", "Feet Leather", "51 Armor", "+3 Intellect", "+3 Stamina" }, boots({ "+2 Spirit", "Enchanted: Stamina +1" }))
+check(v == "NOT_UPGRADE", "3g: losing Spirit stays a Downgrade (got " .. tostring(v) .. ")")
+-- 3h. Oct 30 rule: unvalued Agility counts 0, so Agility alone is no upgrade.
 v, r = verdictOf({ "Cand", "Feet Leather", "51 Armor", "+5 Agility" }, BOOTS)
-check(v ~= "UPGRADE", "2f: an unvalued Agility gain does not buy an Upgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
-
--- 2g. A candidate-side enchant is still not counted (AC-C, unchanged).
-v = verdictOf({ "Cand", "Feet Leather", "51 Armor", "+3 Spirit", "Enchanted: Stamina +9" },
-  { "Worn", "Feet Leather", "31 Armor", "+1 Stamina" })
-check(v == "TRADE_OFF", "2g: the candidate's own enchant still does not count (got " .. tostring(v) .. ")")
-
--- 2h. Ret cloak ruling (a non-enchant order pair) is untouched.
+check(v ~= "UPGRADE", "3h: an unvalued Agility gain does not buy an Upgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+-- 3i. The hovered item's own enchant still does not count.
+v = verdictOf({ "Cand", "Feet Leather", "51 Armor", "+3 Spirit", "Enchanted: Intellect +9" }, boots({ "+1 Intellect" }))
+check(v == "TRADE_OFF", "3i: the candidate's own enchant still does not count (got " .. tostring(v) .. ")")
+-- 3j. Ret cloak ruling is untouched.
 local RET = { class = "PALADIN", role = "melee", clientRole = "DAMAGER",
   order = V.classRoleOrder("PALADIN", "melee"), level = 20 }
 v = judge({ "Barkeeper's Cloak", "Back", "16 Armor", "+3 Stamina" },
   { "Lambent Scale Cloak", "Back", "19 Armor", "+4 Strength", "+2 Spirit" }, RET)
-check(v == "NOT_UPGRADE", "2h: the Ret cloak is still a downgrade (got " .. tostring(v) .. ")")
+check(v == "NOT_UPGRADE", "3j: the Ret cloak is still a downgrade (got " .. tostring(v) .. ")")
+-- 3k. Ret ranks Strength 7th of 9: a Hit gain over a Strength loss stays a
+-- Trade-off (Strength is not the bottom tier), while Strength over Stamina
+-- (Ret's bottom tier) is now an Upgrade.
+local retProf = V.profileFor(RET)
+v = V.orderVerdict({ Hit = 10 }, { Strength = 4 }, RET, nil, retProf)
+check(v == "TRADE_OFF", "3k: Ret Hit vs Strength stays Trade-off (got " .. tostring(v) .. ")")
+v = V.orderVerdict({ Strength = 4 }, { Stamina = 2 }, RET, nil, retProf)
+check(v == "UPGRADE", "3k: Ret Strength vs Stamina is an Upgrade (got " .. tostring(v) .. ")")
+-- 3l. Weapons are unchanged (compareWeapon asks the strict walk).
+local function staff(name, extra)
+  local t = { name, "Two-Hand  Staff", "20 - 30 Damage  Speed 3.00", "(8.3 damage per second)" }
+  for _, l in ipairs(extra) do t[#t + 1] = l end
+  return t
+end
+v = V.compareWeapon(staff("A", { "+3 Spirit" }), staff("B", { "+1 Stamina" }), true, RESTO, true, nil, nil, nil)
+check(v == "TRADE_OFF", "3l: a weapon Spirit vs Stamina pair stays Trade-off (got " .. tostring(v) .. ")")
 
--- ---- 3. The line the player reads ------------------------------------------
+-- ---- 4. The threshold is tunable -------------------------------------------
+V.MINOR_LOSS_BOTTOM_TIERS = 0
+v = verdictOf(SHOES, boots({ "+1 Stamina" }))
+check(v == "TRADE_OFF", "4: 0 restores the Nov 12 rule for item losses (got " .. tostring(v) .. ")")
+v = verdictOf(SHOES, BOOTS)
+check(v == "UPGRADE", "4: the enchant-only rule still forgives the boots at 0 (got " .. tostring(v) .. ")")
+V.MINOR_LOSS_BOTTOM_TIERS = 2
+v = V.orderVerdict({ Spirit = 3 }, { MP5 = 1 }, RESTO, nil, prof)
+check(v == "UPGRADE", "4: the bottom 2 tiers forgive MP5 under Spirit (got " .. tostring(v) .. ")")
+v = V.orderVerdict({ Spirit = 3 }, { Intellect = 1 }, RESTO, nil, prof)
+check(v == "TRADE_OFF", "4: but not Intellect (got " .. tostring(v) .. ")")
+V.MINOR_LOSS_BOTTOM_TIERS = 1
+
+-- ---- 5. The line the player reads ------------------------------------------
 local chat, frames = {}, {}
 local function makeTexture()
   local t = {}
