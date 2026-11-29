@@ -379,6 +379,53 @@
 # in data/leveling_stat_priorities.json); STAT_DOMINANCE now agrees with it.
 # Mightie, Nov 29 2:36 PM: "Still list the lost Agility in the tooltip, it
 # just doesn't count": the Trade-off text lists set-aside stats; no counting.
+#
+# (fk/touchstone-data-refresh) The generated WEIGHTS region is the 2026-11-29
+# Wowhead refresh, and each pack may carry a nested `leveling` order (Icy Veins
+# spec leveling pages, Mobalytics for Warlock; Mightie's 2026-11-29 exception).
+# Verdict.levelingListFor / profileFor hand back that list when the spec's
+# context is "leveling" and the player is below 60 (an unknown level counts as
+# below). HEALER_ROLE_HINT names /up role spell and where Settings shows it,
+# since the Role row is gone. Wording is a placeholder for the owner.
+#
+# (fk/healer-spellpower-fold) Spell Power heals: a profile that ranks Healing
+# Power but not Spell Power counts Spell Power as Healing Power, in the tier
+# walk and in the healer model, so the weapon seam no longer refuses pairs
+# that move Spell Power. A lopsided trade is a Downgrade for every role: when
+# the ranked losses are at least Verdict.LOPSIDED_LOSS_RATIO (2) times the
+# ranked gains, counted only on same-scale stats (primaries and the spell power
+# family), the answer is Downgrade instead of Trade-off.
+# The healer model judges armor Trade-offs only for healer lists or a healing
+# evaluation (Verdict.healerModelFor), and folds Spell Power only there
+# (Verdict.spellPowerHealsFor). The lopsided rule fires only when the first
+# changed ranked tier is a gain; its knobs (ratio, weapons, per-word points)
+# are Verdict.LOPSIDED_LOSS_RATIO, Verdict.LOPSIDED_WEAPONS and
+# Verdict.lopsidedPoints.
+# Mightie, Nov 29 1:38-1:39 PM: ratio 1.5, weapons included, healer model
+# first (Verdict.lopsidedDeferred: the two healer seams ask the model about the
+# Trade-off a lopsided Downgrade replaced), and points weighted by tier position
+# (Verdict.lopsidedTierWeight: (N - tier + 1) / N).
+# Review on f06cb08: the 1.5x test is exact (whole-number weights
+# N - position + 1 and the ratio as p/q via Verdict.lopsidedRatioParts, so
+# 2 * lost >= 3 * gained); positions count distinct ranked stats only
+# (Verdict.lopsidedTierRank), so cap and repeated tiers add none; a pair the
+# lower-armor material rule already made Not an upgrade keeps that wording.
+# Mightie, Nov 29 2:14 PM: Arms and Fury Warriors, Strength decides before
+# Agility (Verdict.STAT_DOMINANCE, Verdict.setAsideDominated): when the items
+# differ on Strength, the Agility difference is set aside before the tier walk.
+# Mightie, Nov 29 2:27 PM: no reason text for the set-aside Agility; the
+# tooltip keeps the normal verdict wording (detail.dominated is data only).
+# Review on 4c6bbc5: STAT_DOMINANCE kept as built (amounts do not matter;
+# Arms/Fury Leveling included, overriding the Arms Leveling order).
+# Mightie, Nov 29 2:31 PM: the Icy Veins Arms leveling page's numbered
+# sections are not a ranking ("it just lists stats not the actual ranking"), so
+# Arms Leveling ranks Strength & Attack Power above Agility & Crit (order note
+# in data/leveling_stat_priorities.json); STAT_DOMINANCE now agrees with it.
+# Mightie, Nov 29 2:36 PM: "Still list the lost Agility in the tooltip, it
+# just doesn't count": the Trade-off text lists set-aside stats; no counting.
+# Review on 9e673db (B2): Arms Leveling moves only Agility, onto the Strength &
+# Attack Power tier; Crit keeps its place above them. The lopsided note lists
+# only counted stats; the Trade-off text alone lists set-aside Agility.
 --- a/ChestAdvisor/Verdict.lua
 +++ b/ChestAdvisor/Verdict.lua
 @@ -347,8 +347,10 @@
@@ -810,7 +857,7 @@
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4201,12 +4489,2877 @@
+@@ -4201,12 +4489,2880 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -924,12 +971,12 @@
 +				url = "https://www.icy-veins.com/wow-forever/arms-warrior-leveling",
 +				updated = "2026-11-16",
 +				fetched = "2026-11-29",
-+				-- order note: Strength & Attack Power is ranked above Agility & Critical Strike here, though the page numbers them 4 and 3. The page's numbered sections list the stats to look for; they are not a ranking: it never says Agility beats Strength, and it calls Strength "one of your best stats for leveling" and items with both "some of your best possible gear choices". Mightie, 2026-11-29: "it just lists stats not the actual ranking". This also matches his rule that a DPS warrior gaining Strength and losing Agility is an upgrade (Verdict.STAT_DOMINANCE).
++				-- order note: Only Agility moves. The page puts it with Critical Strike at 3, above Strength & Attack Power at 4; here it sits on one tier with Strength & Attack Power, and Critical Strike keeps its place above them, as the page's numbering and its intro ("look for Hit, Expertise, Critical Strike and Strength") have it. The page's numbered sections list the stats to look for; they are not a ranking: it never says Agility beats Strength, and it calls Strength "one of your best stats for leveling" and items with both "some of your best possible gear choices". Mightie, 2026-11-29: "it just lists stats not the actual ranking". He ruled on Strength vs Agility only: a DPS warrior gaining Strength and losing Agility is an upgrade, which Verdict.STAT_DOMINANCE decides within this tier. Agility joins the Strength tier rather than going below it so that every comparison that doesn't involve Agility (Strength and Attack Power against Hit, Expertise or Critical Strike) stays exactly as the page has it.
 +				tiers = {
 +					{ name = "Weapon DPS", stats = { "WeaponDps" } },
 +					{ name = "Hit & Expertise", stats = { "Hit", "Expertise" } },
-+					{ name = "Strength & Attack Power", stats = { "Strength", "AttackPower" } },
-+					{ name = "Agility & Critical Strike Chance", stats = { "Agility", "Crit" } },
++					{ name = "Crit", stats = { "Crit" } },
++					{ name = "Strength & Attack Power & Agility", stats = { "Strength", "AttackPower", "Agility" } },
 +				},
 +				source = "https://www.icy-veins.com/wow-forever/arms-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Arms Warrior leveling stat priority, by Abide. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
 +			},
@@ -2945,10 +2992,10 @@
 +-- Mightie's rule, in his words (Nov 29 2:14 PM): "For a dps warrior gaining
 +-- 10 str and losing agility is always an upgrade". As built and kept on
 +-- purpose: amounts do not matter (+1 Strength for -50 Agility is an Upgrade),
-+-- and it applies on every list, Leveling included. The Arms and Fury Leveling
-+-- lists rank Strength above Agility, so the rule agrees with them (the Icy
-+-- Veins Arms page's numbered sections are not a ranking; see that list's order
-+-- note). Since the Agility difference is set aside, an Agility gain cannot
++-- and it applies on every list, Leveling included. Fury Leveling ranks
++-- Strength above Agility; Arms Leveling puts Agility on the Strength & Attack
++-- Power tier, where this rule settles the two (the Icy Veins Arms page's
++-- numbered sections are not a ranking; see that list's order note). Since the Agility difference is set aside, an Agility gain cannot
 +-- help forgive a Strength loss (#69). A worse armor material does not soften the resulting
 +-- Upgrade (#71). Mightie, 2:27 PM: Warriors only; no reason text for it.
 +Verdict.STAT_DOMINANCE = {
@@ -3474,7 +3521,10 @@
 +					break
 +				end
 +			end
-+			local both = Verdict.tradeOffText(shownGainsLosses()):gsub("^Trade%-off: ", "")
++			-- Only the stats that were counted: a set-aside stat listed here
++			-- would read as part of the "much more". The Trade-off text above
++			-- is the one place that lists it.
++			local both = Verdict.tradeOffText(gains, losses):gsub("^Trade%-off: ", "")
 +			local note = "loses much more than it gains (" .. both .. ")"
 +			local v, r, d = finish("NOT_UPGRADE",
 +				Verdict.orderReason(profile, "downgrade", label, src) .. " — " .. note,
@@ -3694,7 +3744,7 @@
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4571,6 +7724,15 @@
+@@ -4571,6 +7727,15 @@
  	if type(totals) ~= "table" then return nil end
  	local A = rawget(_G, "Arbitration")
  	if type(A) ~= "table" or type(A.judge) ~= "function" then return nil end
@@ -3710,7 +3760,7 @@
  	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
  	if not ok then return nil end
  	if type(v) ~= "table" then
-@@ -4788,9 +7950,14 @@
+@@ -4788,9 +7953,14 @@
  	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
  	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
  	-- candidate against the class's best and hard-blocked upgrades the player
@@ -3728,7 +3778,7 @@
  	-- Unknown lines have already returned, so this does not hide a stat we
  	-- failed to read, and an unreadable WORN material falls through unchanged.
  	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
-@@ -4811,8 +7978,15 @@
+@@ -4811,8 +7981,15 @@
  		if emptySlot then return verdict, reason end
  		local why = Verdict.lowerArmorReason(candLines, eqLines)
  		if why ~= nil then
@@ -3745,7 +3795,7 @@
  			end
  			return "NOT_UPGRADE", why
  		end
-@@ -4958,123 +8132,166 @@
+@@ -4958,123 +8135,166 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -4019,7 +4069,7 @@
  end
  
  
-@@ -5140,7 +8357,7 @@
+@@ -5140,7 +8360,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -4028,7 +4078,7 @@
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5875,12 +9092,20 @@
+@@ -5875,12 +9095,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -4052,7 +4102,7 @@
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5939,10 +9164,12 @@
+@@ -5939,10 +9167,12 @@
  		end
  	end
  
@@ -4069,7 +4119,7 @@
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6502,6 +9729,256 @@
+@@ -6502,6 +9732,256 @@
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
  
@@ -4326,7 +4376,7 @@
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
  	local wornNumbers = weaponNumbers(wornLines)
-@@ -6690,6 +10167,159 @@
+@@ -6690,6 +10170,159 @@
  		end
  	end
  
@@ -4486,7 +4536,7 @@
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6862,6 +10492,7 @@
+@@ -6862,6 +10495,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  

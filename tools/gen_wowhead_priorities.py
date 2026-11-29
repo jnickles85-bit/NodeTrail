@@ -730,7 +730,14 @@ def emit_leveling(display: str, rec: dict, class_name: str, profile_kind: str) -
     advice, not a cap, so each tier is built from its stat names alone."""
     verbatim = list(rec.get("verbatim") or [])
     tiers_raw = list(rec.get("tiers") or [])
-    if len(verbatim) != len(tiers_raw):
+    note = rec.get("orderNote")
+    if note is not None and (not isinstance(note, str) or not note.strip() or "\n" in note or "\r" in note):
+        # It is emitted as a one-line Lua comment, so a newline would end the
+        # comment and turn the rest of the note into code.
+        raise SystemExit(f"leveling orderNote must be one non-empty line for {rec['class']} {rec['spec']}")
+    if len(verbatim) != len(tiers_raw) and not note:
+        # A list reshaped from the page's numbering (tiers split or moved) must
+        # say why in its orderNote; any other mismatch is a transcription slip.
         raise SystemExit(f"leveling verbatim/tiers length mismatch for {rec['class']} {rec['spec']}")
     lines = ["\t\t\tleveling = {"]
     lines.append(f"\t\t\t\tname = {lua_str(display)},")
@@ -740,9 +747,9 @@ def emit_leveling(display: str, rec: dict, class_name: str, profile_kind: str) -
     lines.append(f"\t\t\t\turl = {lua_str(rec['url'])},")
     lines.append(f"\t\t\t\tupdated = {lua_str(rec.get('updated') or '')},")
     lines.append(f"\t\t\t\tfetched = {lua_str(rec.get('fetched') or '')},")
-    if rec.get("orderNote"):
+    if note:
         # A list whose order departs from the page's numbering says why.
-        lines.append(f"\t\t\t\t-- order note: {rec['orderNote']}")
+        lines.append(f"\t\t\t\t-- order note: {note}")
     lines.append("\t\t\t\ttiers = {")
     for raw in tiers_raw:
         t = build_tier(raw, "", {}, class_name, profile_kind)
