@@ -203,6 +203,39 @@ check(v == "TRADE_OFF",
 check(V.minorLossPoints("Crit", 14) == 14 and V.minorLossPoints("Stamina", 3) == 3,
   "3r: Verdict.minorLossPoints counts parser units")
 
+-- ---- 3s-3u. Review round 2 on #69 (a stat in two cap windows) -----------
+-- Per stat, usable points never exceed the item's raw difference. With the
+-- current value unreadable each window returns the full delta; it counts once.
+local function rogue(extra)
+  local sp = { class = "ROGUE", role = "melee", clientRole = "DAMAGER", weightsKey = "combat",
+    profileSource = "talents", level = 60, order = V.classRoleOrder("ROGUE", "melee") }
+  for k, x in pairs(extra) do sp[k] = x end
+  return sp
+end
+local HIT1 = { "C", "Chest Leather", "40 Armor", "Equip: Improves your chance to hit by 1%." }
+local function staWorn(n) return { "W", "Chest Leather", "40 Armor", "+" .. n .. " Stamina" } end
+-- 3s. Rogue Combat, hit unreadable: +1% hit (10) does not cover -15 Stamina,
+-- and covers -10 exactly.
+v, r = judge(HIT1, staWorn(15), rogue({ playerHitPercent = false }))
+check(v == "TRADE_OFF", "3s: rogue, hit unknown, +1% hit vs -15 Stamina stays Trade-off (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+v = judge(HIT1, staWorn(10), rogue({ playerHitPercent = false }))
+check(v == "UPGRADE", "3s: rogue, hit unknown, +1% hit covers -10 Stamina (got " .. tostring(v) .. ")")
+-- 3t. Prot paladin, defense unreadable: +4 Defense (listed twice) does not
+-- cover -6 Intellect (its bottom tier), and covers -3.
+local PROT = { class = "PALADIN", role = "melee", clientRole = "TANK", weightsKey = "prot",
+  profileSource = "chosen", level = 60, order = V.classRoleOrder("PALADIN", "melee"), playerDefense = false }
+local DEF4 = { "C", "Chest Plate", "400 Armor", "+4 Defense" }
+v, r = judge(DEF4, { "W", "Chest Plate", "400 Armor", "+6 Intellect" }, PROT)
+check(v == "TRADE_OFF", "3t: prot, defense unknown, +4 Defense vs -6 Intellect stays Trade-off (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+v = judge(DEF4, { "W", "Chest Plate", "400 Armor", "+3 Intellect" }, PROT)
+check(v == "UPGRADE", "3t: prot, defense unknown, +4 Defense covers -3 Intellect (got " .. tostring(v) .. ")")
+-- 3u. Known status straddling the two Hit windows still sums correctly: at
+-- 7.5% hit, +1% is 0.5% in [.., 8] plus 0.5% in [8, 17] = 10 points.
+v = judge(HIT1, staWorn(10), rogue({ playerHitPercent = 7.5 }))
+check(v == "UPGRADE", "3u: rogue straddle, 5 + 5 usable covers -10 Stamina (got " .. tostring(v) .. ")")
+v = judge(HIT1, staWorn(11), rogue({ playerHitPercent = 7.5 }))
+check(v == "TRADE_OFF", "3u: rogue straddle, 10 usable does not cover -11 Stamina (got " .. tostring(v) .. ")")
+
 -- ---- 4. The threshold is tunable -------------------------------------------
 V.MINOR_LOSS_BOTTOM_TIERS = 0
 v = verdictOf(SHOES, boots({ "+1 Stamina" }))
