@@ -40,6 +40,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 - **Hit, Defense and Expertise past the cap don't count toward that check** (#69). Only the part
   of a gain you can actually use is weighed against the loss, and a stat is never counted twice
   when Touchstone can't read your current value. Weapons are judged exactly as before.
+- **A worse armor material no longer spoils a clean stat upgrade** (#71). Cloth on a leather
+  wearer (or leather on mail, and so on) used to knock a pure stat gain down to Trade-off or
+  Sidegrade. Now armor type works like armor value: it only breaks ties, and your stats win. So
+  +3 Intellect cloth bracers over plain leather bracers read Upgrade for a Resto druid. A truly
+  mixed trade on a worse material still reads Not an upgrade.
 
 ## [0.3.14-beta] - 2026-11-29
 
