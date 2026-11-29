@@ -295,12 +295,15 @@ do
     .. tostring(pv) .. ": " .. tostring(pr) .. ")")
   -- Arms Dungeon names Hit twice (capped at 8%, then again last), so it has 6
   -- distinct positions: Strength 3/6, Agility 2/6. 30 vs 40 is 1.33x.
+  -- Arms: Strength decides before Agility (section 17), so this is an Upgrade.
   local av, ar = ov("WARRIOR", "arms", { Strength = 10 }, { Agility = 20 })
-  check(av == "TRADE_OFF",
-    "Arms: +10 Strength vs -20 Agility is 1.33x on distinct positions, a Trade-off (got "
-      .. tostring(av) .. ": " .. tostring(ar) .. ")")
-  local av2 = ov("WARRIOR", "arms", { Strength = 10 }, { Agility = 23 })
-  check(av2 == "NOT_UPGRADE", "Arms: +10 Strength vs -23 Agility (46 vs 30) is lopsided (got " .. tostring(av2) .. ")")
+  check(av == "UPGRADE",
+    "Arms: +10 Strength vs -20 Agility is an Upgrade (got " .. tostring(av) .. ": " .. tostring(ar) .. ")")
+  -- The weights themselves: Arms Dungeon names Hit twice, so 6 distinct
+  -- positions; Strength 3/6, Agility 2/6.
+  local pArms = V.profileFor((function() local x = spec("WARRIOR", "arms", "dungeon"); x.level = 60; return x end)())
+  check(math.abs(V.lopsidedTierWeight(4, pArms) - 3 / 6) < 1e-9 and math.abs(V.lopsidedTierWeight(5, pArms) - 2 / 6) < 1e-9,
+    "Arms: Strength weighs 3/6 and Agility 2/6")
   check(V.lopsidedTierWeight(1, pEnd) == 1 and math.abs(V.lopsidedTierWeight(7, pEnd) - 1 / 7) < 1e-9
     and V.lopsidedTierWeight(nil, pEnd) == 1, "the weight runs from 1 at the top to 1/N at the bottom")
   -- Distinct positions: a repeated or cap tier adds no position.
@@ -429,6 +432,57 @@ do
   local sv = V.evaluate(C, W, HOLY, nil, nil, CASTER_TOTALS)
   V.LOPSIDED_HEALER_MATH_WINS = savedH
   check(sv == "NOT_UPGRADE", "with LOPSIDED_HEALER_MATH_WINS off the Downgrade beats the model (got " .. tostring(sv) .. ")")
+end
+
+-- ---- 17. Strength decides before Agility for DPS warriors -----------------
+-- Mightie, Nov 29 2:14 PM: "For a dps warrior gaining 10 str and losing
+-- agility is always an upgrade".
+do
+  _G.UnitLevel = function() return 60 end
+  for _, key in ipairs({ "arms", "fury" }) do
+    for _, ctx in ipairs({ "leveling", "dungeon", "raid" }) do
+      local s = spec("WARRIOR", key, ctx)
+      s.level = ctx == "leveling" and 30 or 60
+      local p = V.profileFor(s)
+      local tag = key .. " " .. ctx
+      local uv, ur, ud = V.orderVerdict({ Strength = 10 }, { Agility = 20 }, s, nil, p)
+      check(uv == "UPGRADE" and type(ur) == "string" and ur:find("Strength outranks the Agility it costs", 1, true)
+          and type(ud) == "table" and type(ud.dominated) == "table",
+        tag .. ": +10 Strength vs -20 Agility is an Upgrade (got " .. tostring(uv) .. ": " .. tostring(ur) .. ")")
+      local bv = V.orderVerdict({ Strength = 1 }, { Agility = 60 }, s, nil, p)
+      check(bv == "UPGRADE", tag .. ": no ratio limit, +1 Strength vs -60 Agility is an Upgrade (got " .. tostring(bv) .. ")")
+      local sv = V.orderVerdict({ Strength = 10 }, { Agility = 20, Stamina = 10 }, s, nil, p)
+      check(sv == "UPGRADE", tag .. ": +10 Strength vs -20 Agility -10 Stamina is an Upgrade (got " .. tostring(sv) .. ")")
+      local rv, rr = V.orderVerdict({ Agility = 20 }, { Strength = 10 }, s, nil, p)
+      check(rv == "NOT_UPGRADE" and type(rr) == "string" and rr:find("Strength outranks the Agility it adds", 1, true),
+        tag .. ": +20 Agility vs -10 Strength is a Downgrade (got " .. tostring(rv) .. ": " .. tostring(rr) .. ")")
+      local bothv, _, bothd = V.orderVerdict({ Strength = 5, Agility = 5 }, { Stamina = 4 }, s, nil, p)
+      check(type(bothd) == "table" and bothd.dominated == nil and bothv ~= "NOT_UPGRADE",
+        tag .. ": an item ahead on Strength and Agility keeps both gains (got " .. tostring(bothv) .. ")")
+      local ev = V.orderVerdict({ Agility = 5, Strength = 3 }, { Strength = 3 }, s, nil, p)
+      check(ev == "UPGRADE", tag .. ": with Strength equal, Agility still counts (got " .. tostring(ev) .. ")")
+      local cv = V.orderVerdict({ Strength = 10 }, { Agility = 20, Crit = 70 }, s, nil, p)
+      check(cv ~= "UPGRADE", tag .. ": a Crit loss beside the Agility loss is judged as usual (got " .. tostring(cv) .. ")")
+    end
+  end
+  -- Other specs are not touched.
+  for _, row in ipairs({ { "WARRIOR", "prot" }, { "PALADIN", "ret" }, { "SHAMAN", "enhancement" }, { "DRUID", "feral_cat" } }) do
+    check(V.dominanceFor(spec(row[1], row[2], "dungeon")) == nil, row[1] .. " " .. row[2] .. ": no dominance")
+  end
+  local PW = spec("WARRIOR", "prot", "dungeon")
+  PW.level = 60
+  local pv = V.orderVerdict({ Strength = 10 }, { Agility = 20 }, PW, nil, V.profileFor(PW))
+  check(pv == "NOT_UPGRADE", "Prot Warrior: +10 Strength vs -20 Agility keeps its own reading (got " .. tostring(pv) .. ")")
+  -- Armor and weapon paths.
+  local ARMS = spec("WARRIOR", "arms", "dungeon")
+  ARMS.level = 60
+  local av = V.evaluate({ canUse = true, line = { "C", "Chest Plate", "400 Armor", "+10 Strength" } },
+    { line = { "W", "Chest Plate", "400 Armor", "+20 Agility" } }, ARMS)
+  check(av == "UPGRADE", "Arms armor: +10 Strength vs -20 Agility is an Upgrade (got " .. tostring(av) .. ")")
+  local wv = V.compareWeapon({ "C", "Two-Hand  Sword", "22 - 34 Damage  Speed 3.10", "(9.0 damage per second)", "+10 Strength" },
+    { "W", "Two-Hand  Sword", "22 - 34 Damage  Speed 3.10", "(9.0 damage per second)", "+20 Agility" }, true, ARMS, true)
+  check(wv == "UPGRADE", "Arms weapon: +10 Strength vs -20 Agility is an Upgrade (got " .. tostring(wv) .. ")")
+  _G.UnitLevel = function() return 14 end
 end
 
 if failed > 0 then

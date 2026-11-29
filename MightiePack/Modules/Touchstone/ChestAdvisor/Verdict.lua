@@ -6598,6 +6598,65 @@ Verdict.LOPSIDED_POINT_WORDS = {
 	ArcanePower = true,
 }
 
+-- (fk/healer-spellpower-fold, Mightie Nov 29 2:14 PM: "For a dps warrior
+-- gaining 10 str and losing agility is always an upgrade") STAT DOMINANCE.
+-- For the specs listed here, the first stat decides before the stats it
+-- dominates: when one item has more Strength and the other more Agility, the
+-- Agility difference is set aside before the tier walk, however large. An
+-- item ahead on both keeps both gains. So +10 Strength for -20
+-- Agility is an Upgrade, and by the same token the reverse (+20 Agility for
+-- -10 Strength) is a Downgrade. Every other stat on the item is judged by the
+-- normal rules (minor losses, lopsided, Trade-off). Items with equal Strength
+-- compare Agility as usual. Keyed by class and spec key, so it covers every
+-- list the spec uses (Leveling, Dungeon, Raid). Only Arms and Fury Warriors,
+-- as Mightie said; other specs need his word first.
+Verdict.STAT_DOMINANCE = {
+	WARRIOR = {
+		arms = { Strength = { "Agility" } },
+		fury = { Strength = { "Agility" } },
+	},
+}
+
+--- The dominance map for `spec` ({ [word] = { dominatedWord, ... } }) or nil.
+function Verdict.dominanceFor(spec)
+	if type(spec) ~= "table" or type(Verdict.STAT_DOMINANCE) ~= "table" then return nil end
+	local byClass = Verdict.STAT_DOMINANCE[spec.class]
+	if type(byClass) ~= "table" then return nil end
+	local m = byClass[spec.weightsKey]
+	return type(m) == "table" and m or nil
+end
+
+--- `cand`, `eq` with each dominated difference set aside (copies, or the
+--- tables themselves), and the list of { word, by, gained } it set aside.
+function Verdict.setAsideDominated(cand, eq, spec)
+	local m = Verdict.dominanceFor(spec)
+	if m == nil then return cand, eq, nil end
+	local c2, e2, setAside = cand, eq, nil
+	local function copy(t)
+		local out = {}
+		for k, x in pairs(t) do out[k] = x end
+		return out
+	end
+	for word, dominated in pairs(m) do
+		local cw, ew = tonumber(cand[word]) or 0, tonumber(eq[word]) or 0
+		if cw ~= ew then
+			for _, w in ipairs(type(dominated) == "table" and dominated or {}) do
+				local cd, ed = tonumber(c2[w]) or 0, tonumber(e2[w]) or 0
+				-- Only a difference the other way: an item ahead on both
+				-- keeps both gains.
+				if cd ~= ed and (cd > ed) ~= (cw > ew) then
+					if c2 == cand then c2 = copy(cand) end
+					if e2 == eq then e2 = copy(eq) end
+					c2[w], e2[w] = nil, nil
+					setAside = setAside or {}
+					setAside[#setAside + 1] = { word = w, by = word, gained = cw > ew }
+				end
+			end
+		end
+	end
+	return c2, e2, setAside
+end
+
 -- `strict` (optional, sixth): true keeps the Nov 12 rule exactly, with no
 -- minor-loss or enchant-only relief. compareWeapon passes it, so weapons are
 -- judged as before.
@@ -6615,12 +6674,26 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 		cand = Verdict.foldSpellPowerIntoHealing(cand)
 		eq = Verdict.foldSpellPowerIntoHealing(eq)
 	end
+	local forgiven
+	cand, eq, forgiven = Verdict.setAsideDominated(cand, eq, spec)
+	local dominanceNote = nil
+	if forgiven ~= nil then
+		local parts = {}
+		for _, f in ipairs(forgiven) do
+			parts[#parts + 1] = playerWord(f.by) .. " outranks the " .. playerWord(f.word)
+				.. (f.gained and " it costs" or " it adds")
+		end
+		dominanceNote = table.concat(parts, "; ")
+	end
 	local src  = type(spec) == "table" and spec.profileSource or nil
 	local pname = orderProfileLabel(profile, src)
 	local speedNote = nil
 	local level = Verdict.playerLevel(spec)
 
 	local function finish(verdict, reason, decidedBy, kind, tradeOffText)
+		if dominanceNote ~= nil and type(reason) == "string" then
+			reason = reason .. " — " .. dominanceNote
+		end
 		local detail = {
 			profile = pname,
 			decidedBy = decidedBy,
@@ -6628,6 +6701,8 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 			speedNote = speedNote,
 			caveat = Verdict.profileCaveat(profile),
 			tradeOffText = tradeOffText,
+			dominated = forgiven,
+			dominanceNote = dominanceNote,
 		}
 		if verdict == "UPGRADE" then
 			local v, r = allow(verdict, reason)
