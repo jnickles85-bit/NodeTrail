@@ -7066,12 +7066,45 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 		end
 	end
 
+	-- (Mightie, Nov 29: "Still list the lost Agility in the tooltip, it just
+	-- doesn't count") The stats STAT_DOMINANCE set aside are left out of every
+	-- count above, but the Trade-off text still lists them where they sit on
+	-- the list, the same way any other gain or loss shows. No reason text.
+	local function shownGainsLosses()
+		if forgiven == nil then return gains, losses end
+		local firstTierOf = {}
+		for i, tier in ipairs(profile.tiers) do
+			for _, w in ipairs(type(tier) == "table" and type(tier.stats) == "table" and tier.stats or {}) do
+				if firstTierOf[w] == nil then firstTierOf[w] = i end
+			end
+		end
+		local function withWord(words, word)
+			local out, placed = {}, false
+			local at = firstTierOf[word] or math.huge
+			for _, w in ipairs(words) do
+				if w == word then placed = true end
+				if not placed and (firstTierOf[w] or math.huge) > at then
+					out[#out + 1] = word
+					placed = true
+				end
+				out[#out + 1] = w
+			end
+			if not placed then out[#out + 1] = word end
+			return out
+		end
+		local g, l = gains, losses
+		for _, f in ipairs(forgiven) do
+			if f.gained then l = withWord(l, f.word) else g = withWord(g, f.word) end
+		end
+		return g, l
+	end
+
 	-- First differing tier is a gain (or an intra-tier conflict) and a
 	-- ranked loss exists, or mixed Expertise units could not be compared.
 	local function tradeOffAnswer()
 		local extra
 		if #gains > 0 and #losses > 0 then
-			extra = Verdict.tradeOffText(gains, losses)
+			extra = Verdict.tradeOffText(shownGainsLosses())
 		else
 			extra = unitConflictExtra or "those stats conflict"
 		end
@@ -7110,7 +7143,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 					break
 				end
 			end
-			local both = Verdict.tradeOffText(gains, losses):gsub("^Trade%-off: ", "")
+			local both = Verdict.tradeOffText(shownGainsLosses()):gsub("^Trade%-off: ", "")
 			local note = "loses much more than it gains (" .. both .. ")"
 			local v, r, d = finish("NOT_UPGRADE",
 				Verdict.orderReason(profile, "downgrade", label, src) .. " — " .. note,
