@@ -719,7 +719,8 @@ def leveling_source_string(rec: dict) -> str:
     return (
         f"{rec['url']} (updated {updated}, fetched {fetched}). "
         f"{rec['source']} {rec['spec']} {rec['class']} leveling stat priority, by {author}. "
-        "Leveling context below 60 only (Mightie, 2026-11-29). "
+        + (f"Order from {rec['orderSource']}: {rec['orderVerbatim']}. " if rec.get("orderSource") else "")
+        + "Leveling context below 60 only (Mightie, 2026-11-29). "
         "Order-only; no invented numeric weights."
     )
 
@@ -730,7 +731,20 @@ def emit_leveling(display: str, rec: dict, class_name: str, profile_kind: str) -
     advice, not a cap, so each tier is built from its stat names alone."""
     verbatim = list(rec.get("verbatim") or [])
     tiers_raw = list(rec.get("tiers") or [])
-    if len(verbatim) != len(tiers_raw):
+    note = rec.get("orderNote")
+    if note is not None and (not isinstance(note, str) or not note.strip() or "\n" in note or "\r" in note):
+        # It is emitted as a one-line Lua comment, so a newline would end the
+        # comment and turn the rest of the note into code.
+        raise SystemExit(f"leveling orderNote must be one non-empty line for {rec['class']} {rec['spec']}")
+    for field in ("orderSource", "orderVerbatim"):
+        val = rec.get(field)
+        if val is not None and (not isinstance(val, str) or not val.strip() or "\n" in val or "\r" in val):
+            raise SystemExit(f"leveling {field} must be one non-empty line for {rec['class']} {rec['spec']}")
+    if bool(rec.get("orderSource")) != bool(rec.get("orderVerbatim")) or (rec.get("orderSource") and not note):
+        raise SystemExit(f"leveling orderSource needs orderVerbatim and an orderNote for {rec['class']} {rec['spec']}")
+    if len(verbatim) != len(tiers_raw) and not note:
+        # A list reshaped from the page's numbering (tiers split or moved) must
+        # say why in its orderNote; any other mismatch is a transcription slip.
         raise SystemExit(f"leveling verbatim/tiers length mismatch for {rec['class']} {rec['spec']}")
     lines = ["\t\t\tleveling = {"]
     lines.append(f"\t\t\t\tname = {lua_str(display)},")
@@ -740,6 +754,9 @@ def emit_leveling(display: str, rec: dict, class_name: str, profile_kind: str) -
     lines.append(f"\t\t\t\turl = {lua_str(rec['url'])},")
     lines.append(f"\t\t\t\tupdated = {lua_str(rec.get('updated') or '')},")
     lines.append(f"\t\t\t\tfetched = {lua_str(rec.get('fetched') or '')},")
+    if note:
+        # A list whose order departs from the page's numbering says why.
+        lines.append(f"\t\t\t\t-- order note: {note}")
     lines.append("\t\t\t\ttiers = {")
     for raw in tiers_raw:
         t = build_tier(raw, "", {}, class_name, profile_kind)

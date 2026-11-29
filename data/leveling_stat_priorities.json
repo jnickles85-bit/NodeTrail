@@ -1,7 +1,7 @@
 {
   "source": "Leveling-context stat lists for WoW: Forever",
   "fetched": "2026-11-29",
-  "rule": "Mightie, 2026-11-29: Icy Veins spec leveling pages are the source for the Leveling context, and Mobalytics for Warlock (Icy Veins shows Warlock as an unnumbered bullet list). This is an exception to the Wowhead-only rule, which still governs every endgame list in wowhead_stat_priorities.json. Feral Bear has no leveling list of its own, so it keeps its endgame list. Lists are verbatim; items joined by '&' or ',' under one number are ties on one tier.",
+  "rule": "Mightie, 2026-11-29: Icy Veins spec leveling pages are the source for the Leveling context, and Mobalytics for Warlock (Icy Veins shows Warlock as an unnumbered bullet list). This is an exception to the Wowhead-only rule, which still governs every endgame list in wowhead_stat_priorities.json. Feral Bear has no leveling list of its own, so it keeps its endgame list. Lists are verbatim; items joined by '&' or ',' under one number are ties on one tier. Exception: Arms Warrior's order comes from Mightie's WoW Forever level 60 stat priority doc (Nov 29, 2026), with the Icy Veins page kept as its original source; see its orderSource and orderNote.",
   "specs": [
     {
       "class": "Warrior",
@@ -22,21 +22,39 @@
           "Weapon Damage"
         ],
         [
-          "Hit",
+          "Hit"
+        ],
+        [
           "Expertise"
         ],
         [
-          "Agility",
           "Critical Strike"
         ],
         [
-          "Strength",
+          "Strength"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Agility"
+        ],
+        [
           "Attack Power"
+        ],
+        [
+          "Stamina"
         ]
       ],
       "notes": [
-        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
-      ]
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier.",
+        "The order is not the page's: it is the Arms line of Mightie's WoW Forever level 60 stat priority doc (Nov 29, 2026); see orderVerbatim and orderNote. The page above stays the original source.",
+        "No caps: the doc's 'Hit 8%' and 'Expertise 6.5%' are level 63 raid boss caps, and leveling tiers carry none, so Hit and Expertise are plain tiers.",
+        "Every stat the page's list carried (Weapon Damage, Hit, Expertise, Crit, Strength, Attack Power, Agility) is on the doc's line, so none needed placing. Haste and Stamina are new to this list, from the doc."
+      ],
+      "orderSource": "Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides)",
+      "orderVerbatim": "Arms (2H): Weapon DPS > Hit 8% > Expertise 6.5% > Crit > Strength > Haste > Agility > Attack Power > Stamina",
+      "orderNote": "The tier order is the Arms line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026 from ConquestCapped, Icy Veins, Method, mmonster, MythicSim and Wowhead Forever guides), one stat per tier: Weapon DPS > Hit > Expertise > Crit > Strength > Haste > Agility > Attack Power > Stamina. Mightie, 2026-11-29: \"Here is a priority list. I know it's not the way I want us to determine upgrades, and at the end game, at level 60, but this has to help on the way there for leveling\". The Icy Veins page above is the original leveling source; its numbered sections list the stats to look for and are not a ranking (Mightie: \"it just lists stats not the actual ranking\"). The doc's caps (Hit 8%, Expertise 6.5%) are for level 63 raid bosses and are not used while leveling. Strength above Agility also matches his rule that a DPS warrior gaining Strength and losing Agility is an upgrade (Verdict.STAT_DOMINANCE)."
     },
     {
       "class": "Warrior",
