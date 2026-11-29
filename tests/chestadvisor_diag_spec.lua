@@ -62,7 +62,7 @@ check(type(w) == "table", "the comparator returns the weighted record, got " .. 
 if type(w) == "table" then
   check(w.profile == "Retribution",
     "the weighted record names the profile, got " .. tostring(w.profile))
-  check(w.decidedBy == "Strength & Attack Power",
+  check(w.decidedBy == "Strength",
     "the record names the deciding tier, got " .. tostring(w.decidedBy))
 end
 

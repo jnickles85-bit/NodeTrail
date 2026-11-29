@@ -92,19 +92,19 @@ local PROT_SPEC = {
 
 -- ---- 1a. The live case is a DOWNGRADE decided by Strength ------------------
 -- Retribution is order-only (Wowhead priority). The first ranked difference
--- is -4 Strength, so Strength & Attack Power decides; Stamina is a later tier
+-- is -4 Strength, so Strength decides; Stamina is a later tier
 -- and Armor / Spirit are unlisted.
 local v, reason, weighted = judge(CAND_LINES, WORN_LINES, RET_SPEC)
 check(v == "NOT_UPGRADE",
   "live case: the verdict is a downgrade (NOT_UPGRADE), got " .. tostring(v))
 check(type(weighted) == "table" and weighted.profile == "Retribution",
   "live case: the profile is named, got " .. tostring(weighted and weighted.profile))
-check(type(weighted) == "table" and weighted.decidedBy == "Strength & Attack Power",
-  "live case: decided by Strength & Attack Power, got "
+check(type(weighted) == "table" and weighted.decidedBy == "Strength",
+  "live case: decided by Strength, got "
     .. tostring(weighted and weighted.decidedBy))
 check(type(reason) == "string" and reason:find("Retribution", 1, true) ~= nil,
   "live case: the reason quotes the profile (got " .. tostring(reason) .. ")")
-check(type(reason) == "string" and reason:find("decided by Strength & Attack Power", 1, true) ~= nil,
+check(type(reason) == "string" and reason:find("decided by Strength [", 1, true) ~= nil,
   "live case: the reason names the deciding tier (got " .. tostring(reason) .. ")")
 
 -- ---- 1b. The SAME pair is a Trade-off for Protection (Balanced) ------------
@@ -128,10 +128,14 @@ check(type(V.WEIGHT_EPSILON) == "number" and V.WEIGHT_EPSILON > 0,
 
 -- ---- 1d. A genuine intra-tier conflict still says trade-off ---------------
 -- Strength up and Attack Power down in the same Wowhead tier: no unit
--- conversion, so the tier conflicts and the verdict is TRADE_OFF.
+-- conversion, so the tier conflicts and the verdict is TRADE_OFF. Since the
+-- 2026-11-23 Ret rewrite split Strength and Attack Power into separate tiers,
+-- this runs on Warrior Protection (Balanced), which still ties them.
 local SIDE_WORN = { "X", "+11 Strength", "+12 Attack Power" }
 local SIDE_CAND = { "Y", "+12 Strength", "+8 Attack Power" }
-local vs_, rs, ws = judge(SIDE_CAND, SIDE_WORN, RET_SPEC)
+local WARRIOR_PROT_SPEC = { class = "WARRIOR", role = "melee", clientRole = "TANK",
+  weightsKey = "prot", level = 70 }
+local vs_, rs, ws = judge(SIDE_CAND, SIDE_WORN, WARRIOR_PROT_SPEC)
 check(vs_ == "TRADE_OFF", "a genuine sidegrade is a trade-off, got " .. tostring(vs_))
 check(type(rs) == "string" and rs:find("decided by Strength & Attack Power", 1, true)
     and rs:find("Trade-off: +Strength vs ", 1, true)
@@ -318,7 +322,7 @@ if type(lines) == "table" and lines[2] then print("detail:   " .. plain(lines[2]
 
 check(headline:sub(1, #"Downgrade") == "Downgrade",
   "the headline word is Downgrade (got " .. headline .. ")")
-check(headline:find("decided by Strength & Attack Power", 1, true) ~= nil,
+check(headline:find("decided by Strength vs", 1, true) ~= nil,
   "the headline names the deciding tier (got " .. headline .. ")")
 check(headline:find("vs " .. WORN_NAME, 1, true) ~= nil,
   "the headline names the item it was compared against (got " .. headline .. ")")

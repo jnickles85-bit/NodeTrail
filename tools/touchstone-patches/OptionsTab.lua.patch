@@ -25,6 +25,11 @@
 # works as a command and ChestAdvisorDB.role is untouched; a recorded role is
 # named in the note under the heading and in the dropdown's hover. Wording is a
 # placeholder for the owner. This supersedes the Auto-box label above.
+#
+# (fk/touchstone-data-refresh) A click outside the open Gear-for list closes it:
+# an invisible, mouse-enabled catcher covers the screen in FULLSCREEN strata,
+# shown only while the list is (the list moves up to FULLSCREEN_DIALOG). No
+# visible change.
 --- a/OptionsTab.lua
 +++ b/OptionsTab.lua
 @@ -24,6 +24,16 @@
@@ -420,7 +425,7 @@
    host.classLabel = classLabel
    -- The reset control and class label are unnamed, so tests reach them here.
    -- Named checkboxes and the role row register themselves in CreateFrame.
-@@ -400,34 +543,98 @@
+@@ -400,34 +543,119 @@
      classLabel = classLabel,
    }
  
@@ -470,7 +475,10 @@
 +  -- `content`, and a list near the bottom of the body must not be cut off.
 +  local gearMenu = CreateFrame("Frame", "TouchstoneOptGearForMenu", host, "BackdropTemplate")
 +  gearMenu:SetSize(240, 24)
-+  if type(gearMenu.SetFrameStrata) == "function" then gearMenu:SetFrameStrata("DIALOG") end
++  -- (fk/touchstone-data-refresh) one strata above the outside-click catcher
++  -- below, which is one above the window (DIALOG). Strata only orders the
++  -- frames; nothing about how the list looks changes.
++  if type(gearMenu.SetFrameStrata) == "function" then gearMenu:SetFrameStrata("FULLSCREEN_DIALOG") end
 +  if type(gearMenu.SetToplevel) == "function" then gearMenu:SetToplevel(true) end
 +  if type(gearMenu.SetBackdrop) == "function" then
 +    gearMenu:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8",
@@ -481,6 +489,23 @@
 +    end
 +  end
 +  gearMenu:Hide()
++  -- (fk/touchstone-data-refresh) A click anywhere outside the open list closes
++  -- it, the way a client dropdown does. An invisible, mouse-enabled catcher
++  -- covers the screen in the strata between the window and the list, and is
++  -- shown only while the list is: the outside click lands on it (and is used up
++  -- closing the list), a click on an item still reaches the item, and a click on
++  -- the button closes the list just as the button's own toggle would. The
++  -- catcher draws nothing. It is parented to the host so it can never outlive
++  -- the window, and anchored to the whole screen so a click beside the window
++  -- closes the list too.
++  local gearCatcher = CreateFrame("Frame", "TouchstoneOptGearForCatcher", host)
++  gearCatcher:SetAllPoints(rawget(_G, "UIParent") or host)
++  if type(gearCatcher.SetFrameStrata) == "function" then gearCatcher:SetFrameStrata("FULLSCREEN") end
++  gearCatcher:EnableMouse(true)
++  gearCatcher:SetScript("OnMouseDown", function() gearMenu:Hide() end)
++  gearCatcher:Hide()
++  gearMenu:SetScript("OnShow", function() gearCatcher:Show() end)
++  gearMenu:SetScript("OnHide", function() gearCatcher:Hide() end)
 +  local gearItems = {}
 +  local function rebuildGearForMenu()
 +    local _, token = classIdentity()
@@ -540,10 +565,11 @@
 +  host.gearForButton = gearBtn
 +  host.gearForMenu = gearMenu
 +  host.gearForItems = gearItems
++  host.gearForCatcher = gearCatcher
  
    -- Card t_1c9d5a17: the CONTEXT — what the advice is judged for. It is the
    -- other per-character judgement setting (the role picks WHICH stat order the
-@@ -453,16 +660,56 @@
+@@ -453,16 +681,56 @@
    -- table (ChestAdvisor.contextOptions): the command and this tab cannot drift.
    -- A host whose advisor did not resolve draws the heading and no boxes rather
    -- than a second, hand-copied list of words.
@@ -605,7 +631,7 @@
      cb:SetScript("OnClick", function()
        advisorSlash("context " .. opt.word)
        syncShown(host)
-@@ -482,7 +729,6 @@
+@@ -482,7 +750,6 @@
      end)
      cb:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
      host.contextChecks[opt.word] = cb
@@ -613,7 +639,7 @@
    end
    -- The heading is unnamed, so a test reaches it the way it reaches the reset
    -- button and the class label.
-@@ -491,24 +737,23 @@
+@@ -491,24 +758,23 @@
      SF.optionControls.contextChecks = host.contextChecks
    end
  
@@ -654,7 +680,7 @@
    about:SetWidth(840)
    about:SetJustifyH("LEFT")
    -- The heading carries the accent as a colour CODE inside the string, so no
-@@ -537,14 +782,128 @@
+@@ -537,14 +803,128 @@
    end
    about:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
    host.about = about
@@ -783,7 +809,7 @@
    local hideMini = StatForgeDB and StatForgeDB.minimapHide
    if host.minimapCheck then host.minimapCheck:SetChecked(not hideMini) end
    if host.scaleSlider and type(SF.GetWindowScale) == "function" then
-@@ -556,6 +915,11 @@
+@@ -556,6 +936,11 @@
      end
    end
    syncShown(host)

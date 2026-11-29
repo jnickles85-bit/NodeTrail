@@ -1,0 +1,1130 @@
+{
+  "source": "Leveling-context stat lists for WoW: Forever",
+  "fetched": "2026-11-29",
+  "rule": "Mightie, 2026-11-29: Icy Veins spec leveling pages are the source for the Leveling context, and Mobalytics for Warlock (Icy Veins shows Warlock as an unnumbered bullet list). This is an exception to the Wowhead-only rule, which still governs every endgame list in wowhead_stat_priorities.json. Feral Bear has no leveling list of its own, so it keeps its endgame list. Lists are verbatim; items joined by '&' or ',' under one number are ties on one tier.",
+  "specs": [
+    {
+      "class": "Warrior",
+      "spec": "Arms",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/arms-warrior-leveling",
+      "author": "Abide",
+      "updated": "2026-11-16",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Weapon Damage",
+        "2. Hit & Expertise",
+        "3. Agility & Critical Strike",
+        "4. Strength & Attack Power"
+      ],
+      "tiers": [
+        [
+          "Weapon Damage"
+        ],
+        [
+          "Hit",
+          "Expertise"
+        ],
+        [
+          "Agility",
+          "Critical Strike"
+        ],
+        [
+          "Strength",
+          "Attack Power"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Warrior",
+      "spec": "Fury",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/fury-warrior-leveling",
+      "author": "Abide",
+      "updated": "2026-11-16",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Weapon Damage",
+        "2. Hit & Expertise",
+        "3. Strength & Attack Power",
+        "4. Agility & Critical Strike"
+      ],
+      "tiers": [
+        [
+          "Weapon Damage"
+        ],
+        [
+          "Hit",
+          "Expertise"
+        ],
+        [
+          "Strength",
+          "Attack Power"
+        ],
+        [
+          "Agility",
+          "Critical Strike"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Warrior",
+      "spec": "Protection",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/protection-warrior-leveling",
+      "author": "Abide",
+      "updated": "2026-11-16",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Weapon Damage",
+        "2. Hit & Expertise",
+        "3. Strength & Attack Power",
+        "4. Agility & Critical Strike",
+        "5. Armor & Stamina",
+        "6. Defense, Dodge, Parry & Block"
+      ],
+      "tiers": [
+        [
+          "Weapon Damage"
+        ],
+        [
+          "Hit",
+          "Expertise"
+        ],
+        [
+          "Strength",
+          "Attack Power"
+        ],
+        [
+          "Agility",
+          "Critical Strike"
+        ],
+        [
+          "Armor",
+          "Stamina"
+        ],
+        [
+          "Defense",
+          "Dodge",
+          "Parry",
+          "Block"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Paladin",
+      "spec": "Holy",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/holy-paladin-leveling",
+      "author": "Mytholxgy",
+      "updated": "2026-11-16",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Healing Power",
+        "2. Intellect",
+        "3. MP5",
+        "4. Critical Strike",
+        "5. Haste",
+        "6. Spirit"
+      ],
+      "tiers": [
+        [
+          "Healing Power"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "MP5"
+        ],
+        [
+          "Critical Strike"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Spirit"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Paladin",
+      "spec": "Protection",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/protection-paladin-leveling",
+      "author": "Mytholxgy",
+      "updated": "2026-11-16",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Stamina",
+        "2. Spell Power",
+        "3. Strength",
+        "4. Block",
+        "5. Hit Chance",
+        "6. Defense",
+        "7. Armor",
+        "8. Intellect",
+        "9. Agility"
+      ],
+      "tiers": [
+        [
+          "Stamina"
+        ],
+        [
+          "Spell Power"
+        ],
+        [
+          "Strength"
+        ],
+        [
+          "Block"
+        ],
+        [
+          "Hit Chance"
+        ],
+        [
+          "Defense"
+        ],
+        [
+          "Armor"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Agility"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Paladin",
+      "spec": "Retribution",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/retribution-paladin-leveling",
+      "author": "Meyra",
+      "updated": "2026-11-15",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Weapon DPS/Damage",
+        "2. Hit & Expertise",
+        "3. Spell Power",
+        "4. Intellect",
+        "5. Critical Strike",
+        "6. Strength & Attack Power (AP)",
+        "7. Agility"
+      ],
+      "tiers": [
+        [
+          "Weapon DPS/Damage"
+        ],
+        [
+          "Hit",
+          "Expertise"
+        ],
+        [
+          "Spell Power"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Critical Strike"
+        ],
+        [
+          "Strength",
+          "Attack Power (AP)"
+        ],
+        [
+          "Agility"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Hunter",
+      "spec": "Beast Mastery",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/beast-mastery-hunter-leveling",
+      "author": "Impakt",
+      "updated": "2026-11-16",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Weapon Damage",
+        "2. Hit",
+        "3. Agility",
+        "4. Critical Strike",
+        "5. Intellect",
+        "6. Spirit",
+        "7. Stamina"
+      ],
+      "tiers": [
+        [
+          "Weapon Damage"
+        ],
+        [
+          "Hit"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Critical Strike"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Hunter",
+      "spec": "Marksmanship",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/marksmanship-hunter-leveling",
+      "author": "Impakt",
+      "updated": "2026-11-16",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Weapon Damage",
+        "2. Hit",
+        "3. Agility",
+        "4. Critical Strike",
+        "5. Intellect",
+        "6. Spirit",
+        "7. Stamina"
+      ],
+      "tiers": [
+        [
+          "Weapon Damage"
+        ],
+        [
+          "Hit"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Critical Strike"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Hunter",
+      "spec": "Survival",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/survival-hunter-leveling",
+      "author": "Impakt",
+      "updated": "2026-11-20",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Weapon Damage",
+        "2. Agility",
+        "3. Critical Strike",
+        "4. Intellect",
+        "5. Spirit",
+        "6. Stamina"
+      ],
+      "tiers": [
+        [
+          "Weapon Damage"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Critical Strike"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Rogue",
+      "spec": "Assassination",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/assassination-rogue-leveling",
+      "author": "Sellin",
+      "updated": "2026-11-18",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Weapon Damage",
+        "2. Hit & Expertise",
+        "3. Agility",
+        "4. Critical Strike",
+        "5. Strength",
+        "6. Stamina"
+      ],
+      "tiers": [
+        [
+          "Weapon Damage"
+        ],
+        [
+          "Hit",
+          "Expertise"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Critical Strike"
+        ],
+        [
+          "Strength"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Rogue",
+      "spec": "Combat",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/combat-rogue-leveling",
+      "author": "Sellin",
+      "updated": "2026-11-18",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Weapon Damage",
+        "2. Hit & Expertise",
+        "3. Agility",
+        "4. Critical Strike",
+        "5. Strength",
+        "6. Stamina"
+      ],
+      "tiers": [
+        [
+          "Weapon Damage"
+        ],
+        [
+          "Hit",
+          "Expertise"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Critical Strike"
+        ],
+        [
+          "Strength"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Rogue",
+      "spec": "Subtlety",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/subtlety-rogue-leveling",
+      "author": "Seliathan",
+      "updated": "2026-11-04",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Weapon Damage",
+        "2. Hit & Expertise",
+        "3. Agility",
+        "4. Attack Power (AP)",
+        "5. Critical Strike",
+        "6. Strength"
+      ],
+      "tiers": [
+        [
+          "Weapon Damage"
+        ],
+        [
+          "Hit",
+          "Expertise"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Attack Power (AP)"
+        ],
+        [
+          "Critical Strike"
+        ],
+        [
+          "Strength"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Priest",
+      "spec": "Discipline",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/discipline-priest-leveling",
+      "author": "Rainy",
+      "updated": "2026-11-16",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Healing Power",
+        "2. Mana Per 5 (MP5)",
+        "3. Intellect",
+        "4. Spirit",
+        "5. Critical Strike"
+      ],
+      "tiers": [
+        [
+          "Healing Power"
+        ],
+        [
+          "Mana Per 5 (MP5)"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Critical Strike"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Priest",
+      "spec": "Holy",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/holy-priest-leveling",
+      "author": "Rainy",
+      "updated": "2026-11-16",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Healing Power",
+        "2. Mana Per 5 (MP5)",
+        "3. Spirit",
+        "4. Intellect",
+        "5. Critical Strike"
+      ],
+      "tiers": [
+        [
+          "Healing Power"
+        ],
+        [
+          "Mana Per 5 (MP5)"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Critical Strike"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Priest",
+      "spec": "Shadow",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/shadow-priest-leveling",
+      "author": "Anshlun",
+      "updated": "2026-11-17",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Spell Power",
+        "2. Critical Strike Chance",
+        "3. Hit Chance",
+        "4. Intellect",
+        "5. Spirit",
+        "6. Stamina",
+        "7. Mana Per 5"
+      ],
+      "tiers": [
+        [
+          "Spell Power"
+        ],
+        [
+          "Critical Strike Chance"
+        ],
+        [
+          "Hit Chance"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Stamina"
+        ],
+        [
+          "Mana Per 5"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Shaman",
+      "spec": "Elemental",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/elemental-shaman-leveling",
+      "author": "Seksixeny",
+      "updated": "2026-11-20",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Spell Damage",
+        "2. Critical Strike",
+        "3. Hit",
+        "4. Intellect",
+        "5. MP5",
+        "6. Spirit",
+        "7. Stamina"
+      ],
+      "tiers": [
+        [
+          "Spell Damage"
+        ],
+        [
+          "Critical Strike"
+        ],
+        [
+          "Hit"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "MP5"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier.",
+        "Wowhead's endgame list for this spec tags some items '(Only while leveling)'. See the endgame entry."
+      ]
+    },
+    {
+      "class": "Shaman",
+      "spec": "Enhancement",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/enhancement-shaman-leveling",
+      "author": "Wordup",
+      "updated": "2026-11-21",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Weapon DPS",
+        "2. Intellect",
+        "3. Strength",
+        "4. Spirit",
+        "5. Agility",
+        "6. Stamina"
+      ],
+      "tiers": [
+        [
+          "Weapon DPS"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Strength"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Shaman",
+      "spec": "Restoration",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/restoration-shaman-leveling",
+      "author": "Seksixeny",
+      "updated": "2026-11-16",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Spell Healing",
+        "2. Critical Strike",
+        "3. Intellect",
+        "4. Spirit",
+        "5. MP5",
+        "6. Stamina"
+      ],
+      "tiers": [
+        [
+          "Spell Healing"
+        ],
+        [
+          "Critical Strike"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "MP5"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier.",
+        "Wowhead's endgame list for this spec tags some items '(Only while leveling)'. See the endgame entry."
+      ]
+    },
+    {
+      "class": "Mage",
+      "spec": "Arcane",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/arcane-mage-leveling",
+      "author": "Farmerfarms",
+      "updated": "2026-11-19",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Spell Power",
+        "2. Intellect",
+        "3. Spirit",
+        "4. Critical Strike",
+        "5. Stamina"
+      ],
+      "tiers": [
+        [
+          "Spell Power"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Critical Strike"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Mage",
+      "spec": "Fire",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/fire-mage-leveling",
+      "author": "Farmerfarms",
+      "updated": "2026-11-19",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Spell Power",
+        "2. Critical Strike",
+        "3. Intellect",
+        "4. Spirit",
+        "5. Stamina"
+      ],
+      "tiers": [
+        [
+          "Spell Power"
+        ],
+        [
+          "Critical Strike"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Mage",
+      "spec": "Frost",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/frost-mage-leveling",
+      "author": "Teloril",
+      "updated": "2026-11-17",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Hit Chance",
+        "2. Spell Damage / Frost Damage",
+        "3. Critical Chance",
+        "4. Spirit",
+        "5. Intellect",
+        "6. Stamina"
+      ],
+      "tiers": [
+        [
+          "Hit Chance"
+        ],
+        [
+          "Spell Damage",
+          "Frost Damage"
+        ],
+        [
+          "Critical Chance"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Warlock",
+      "spec": "Affliction",
+      "source": "Mobalytics",
+      "url": "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide",
+      "author": "Crix",
+      "updated": "2026-11-22",
+      "fetched": "2026-11-29",
+      "scope": "class-wide (Affliction and Demonology tabs)",
+      "verbatim": [
+        "1. **Spell Power:** This is our strongest stat. Spell Power increases the damage of all of your spells and this should be on every piece of gear if possible.",
+        "2. **Hit Chance**: Reduces the chance for your spells to miss, which is important as this also saves you Mana. Suppression in the Affliction can give you up to 5%.",
+        "3. **Intellect:** Our main primary stat. This gives you more Mana and some Crit Chance. This should be on every piece of gear.",
+        "4. **Stamina****:** Our other primary stat. This gives you Health, which is vital while leveling. This will naturally be on most of your gear, so you shouldn't ever have to focus on finding it.",
+        "5. **Critical Strike Chance:**This gives you a higher chance to Crit. Since our DoTs, Drains and Hellfire can Crit, we love Critical Strike Chance.",
+        "6. **Spirit:**  Life Tap scales off Spirit, so we like it, but shouldn't be targetting it over Intellect and Stamina.",
+        "7. **Haste:** This increases your casting speed, which *sounds* fantastic, but does not make our DoT's tick faster or effect our Drain Channels, making this the least important stat to focus on while leveling."
+      ],
+      "tiers": [
+        [
+          "Spell Power"
+        ],
+        [
+          "Hit Chance"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Stamina"
+        ],
+        [
+          "Critical Strike Chance"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Haste"
+        ]
+      ],
+      "notes": [
+        "Page: 'Below, we've covered stats to look out for in order of priority'."
+      ]
+    },
+    {
+      "class": "Warlock",
+      "spec": "Demonology",
+      "source": "Mobalytics",
+      "url": "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide",
+      "author": "Crix",
+      "updated": "2026-11-22",
+      "fetched": "2026-11-29",
+      "scope": "class-wide (Affliction and Demonology tabs)",
+      "verbatim": [
+        "1. **Spell Power:** This is our strongest stat. Spell Power increases the damage of all of your spells and this should be on every piece of gear if possible.",
+        "2. **Hit Chance**: Reduces the chance for your spells to miss, which is important as this also saves you Mana. Suppression in the Affliction can give you up to 5%.",
+        "3. **Intellect:** Our main primary stat. This gives you more Mana and some Crit Chance. This should be on every piece of gear.",
+        "4. **Stamina****:** Our other primary stat. This gives you Health, which is vital while leveling. This will naturally be on most of your gear, so you shouldn't ever have to focus on finding it.",
+        "5. **Critical Strike Chance:**This gives you a higher chance to Crit. Since our DoTs, Drains and Hellfire can Crit, we love Critical Strike Chance.",
+        "6. **Spirit:**  Life Tap scales off Spirit, so we like it, but shouldn't be targetting it over Intellect and Stamina.",
+        "7. **Haste:** This increases your casting speed, which *sounds* fantastic, but does not make our DoT's tick faster or effect our Drain Channels, making this the least important stat to focus on while leveling."
+      ],
+      "tiers": [
+        [
+          "Spell Power"
+        ],
+        [
+          "Hit Chance"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Stamina"
+        ],
+        [
+          "Critical Strike Chance"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Haste"
+        ]
+      ],
+      "notes": [
+        "Page: 'Below, we've covered stats to look out for in order of priority'."
+      ]
+    },
+    {
+      "class": "Warlock",
+      "spec": "Destruction",
+      "source": "Mobalytics",
+      "url": "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide",
+      "author": "Crix",
+      "updated": "2026-11-22",
+      "fetched": "2026-11-29",
+      "scope": "class-wide (Affliction and Demonology tabs)",
+      "verbatim": [
+        "1. **Spell Power:** This is our strongest stat. Spell Power increases the damage of all of your spells and this should be on every piece of gear if possible.",
+        "2. **Hit Chance**: Reduces the chance for your spells to miss, which is important as this also saves you Mana. Suppression in the Affliction can give you up to 5%.",
+        "3. **Intellect:** Our main primary stat. This gives you more Mana and some Crit Chance. This should be on every piece of gear.",
+        "4. **Stamina****:** Our other primary stat. This gives you Health, which is vital while leveling. This will naturally be on most of your gear, so you shouldn't ever have to focus on finding it.",
+        "5. **Critical Strike Chance:**This gives you a higher chance to Crit. Since our DoTs, Drains and Hellfire can Crit, we love Critical Strike Chance.",
+        "6. **Spirit:**  Life Tap scales off Spirit, so we like it, but shouldn't be targetting it over Intellect and Stamina.",
+        "7. **Haste:** This increases your casting speed, which *sounds* fantastic, but does not make our DoT's tick faster or effect our Drain Channels, making this the least important stat to focus on while leveling."
+      ],
+      "tiers": [
+        [
+          "Spell Power"
+        ],
+        [
+          "Hit Chance"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Stamina"
+        ],
+        [
+          "Critical Strike Chance"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Haste"
+        ]
+      ],
+      "notes": [
+        "Page: 'Below, we've covered stats to look out for in order of priority'.",
+        "Mobalytics has Affliction and Demonology tabs; Destruction uses the same class-wide list."
+      ]
+    },
+    {
+      "class": "Druid",
+      "spec": "Balance",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/balance-druid-leveling",
+      "author": "Voulk",
+      "updated": "2026-11-04",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Intellect",
+        "2. Spell Power",
+        "3. Critical Strike",
+        "4. Haste",
+        "5. Spirit",
+        "6. MP5 (\"Mana per 5\")"
+      ],
+      "tiers": [
+        [
+          "Intellect"
+        ],
+        [
+          "Spell Power"
+        ],
+        [
+          "Critical Strike"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "MP5 (\"Mana per 5\")"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Druid",
+      "spec": "Feral (Cat)",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/feral-druid-leveling",
+      "author": "Meyra",
+      "updated": "2026-11-15",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Weapon DPS",
+        "2. Hit Chance & Expertise",
+        "3. Critical Strike Chance",
+        "4. Agility",
+        "5. Strength & Attack Power (AP)",
+        "6. Stamina"
+      ],
+      "tiers": [
+        [
+          "Weapon DPS"
+        ],
+        [
+          "Hit Chance",
+          "Expertise"
+        ],
+        [
+          "Critical Strike Chance"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Strength",
+          "Attack Power (AP)"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    },
+    {
+      "class": "Druid",
+      "spec": "Restoration",
+      "source": "Icy Veins",
+      "url": "https://www.icy-veins.com/wow-forever/restoration-druid-leveling",
+      "author": "Voulk",
+      "updated": "2026-11-04",
+      "fetched": "2026-11-29",
+      "verbatim": [
+        "1. Spell Power",
+        "2. Healing Power",
+        "3. Intellect",
+        "4. Critical Strike",
+        "5. Haste",
+        "6. Spirit",
+        "7. MP5 (\"Mana per 5\")"
+      ],
+      "tiers": [
+        [
+          "Spell Power"
+        ],
+        [
+          "Healing Power"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Critical Strike"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "MP5 (\"Mana per 5\")"
+        ]
+      ],
+      "notes": [
+        "Items joined with '&' or ',' sit under one number on the page, so they're kept as ties on one tier."
+      ]
+    }
+  ]
+}
