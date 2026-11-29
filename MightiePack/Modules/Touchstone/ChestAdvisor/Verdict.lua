@@ -347,8 +347,10 @@ end
 -- candidate replaces, so the worn item is what it must be measured against.
 -- For the slots that HAVE an armor type, and only when the worn material is
 -- readable:
---   * worn material ranked ABOVE the candidate is a real cost, never a veto —
---     an UPGRADE softens to TRADE_OFF, and a TRADE_OFF becomes NOT_UPGRADE;
+--   * worn material ranked ABOVE the candidate is a real cost on a TRADE,
+--     never a veto of a win — a TRADE_OFF becomes NOT_UPGRADE; an UPGRADE
+--     stays an Upgrade (armor type, like armor value, does not block a
+--     ranked role-stat gain; Mightie 2026-11-29, Featherbead Bracers);
 --   * worn material equal to or below the candidate changes nothing;
 --   * an empty slot, or a worn material the tooltip did not yield, falls
 --     through UNCHANGED (an unreadable worn item is not a downgrade).
@@ -6949,9 +6951,14 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
 	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
 	-- candidate against the class's best and hard-blocked upgrades the player
-	-- could actually wear). A worn material ranked above the candidate turns an
-	-- UPGRADE into TRADE_OFF and, exactly as before, a TRADE_OFF into
-	-- NOT_UPGRADE. `emptySlot` short-circuits the rule where nothing is worn.
+	-- could actually wear). A worn material ranked above the candidate still
+	-- turns a TRADE_OFF into NOT_UPGRADE. An UPGRADE is no longer softened
+	-- (Mightie 2026-11-29, Featherbead Bracers): armor type, like armor value,
+	-- does not block a ranked role-stat gain. Softening that Upgrade to
+	-- Trade-off used to hand the pair to the healer model, which then printed
+	-- Sidegrade because a small Intellect gain sits under the 1% floor in a
+	-- 12-second leveling fight. `emptySlot` short-circuits the rule where
+	-- nothing is worn.
 	-- Unknown lines have already returned, so this does not hide a stat we
 	-- failed to read, and an unreadable WORN material falls through unchanged.
 	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
@@ -6972,8 +6979,15 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 		if emptySlot then return verdict, reason end
 		local why = Verdict.lowerArmorReason(candLines, eqLines)
 		if why ~= nil then
+			-- (fk/verdict-material-upgrade, Mightie 2026-11-29, Featherbead
+			-- Bracers) A ranked-stat Upgrade is not softened by a worse armor
+			-- material. Armor type, like armor value, only breaks a tie: it
+			-- must not turn a clean Intellect win into a Trade-off that the
+			-- healer model then reads as a Sidegrade (a 12-second leveling
+			-- fight leaves +3 Int under the 1% floor). A genuine Trade-off
+			-- on a worse material still becomes Not-an-upgrade.
 			if verdict == "UPGRADE" then
-				return TRADE_OFF, reason .. "; " .. why
+				return verdict, reason
 			end
 			return "NOT_UPGRADE", why
 		end
