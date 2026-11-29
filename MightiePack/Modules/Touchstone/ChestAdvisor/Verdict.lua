@@ -4593,11 +4593,12 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/arms-warrior-leveling",
 				updated = "2026-11-16",
 				fetched = "2026-11-29",
+				-- order note: Strength & Attack Power is ranked above Agility & Critical Strike here, though the page numbers them 4 and 3. The page's numbered sections list the stats to look for; they are not a ranking: it never says Agility beats Strength, and it calls Strength "one of your best stats for leveling" and items with both "some of your best possible gear choices". Mightie, 2026-11-29: "it just lists stats not the actual ranking". This also matches his rule that a DPS warrior gaining Strength and losing Agility is an upgrade (Verdict.STAT_DOMINANCE).
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
 					{ name = "Hit & Expertise", stats = { "Hit", "Expertise" } },
-					{ name = "Agility & Critical Strike Chance", stats = { "Agility", "Crit" } },
 					{ name = "Strength & Attack Power", stats = { "Strength", "AttackPower" } },
+					{ name = "Agility & Critical Strike Chance", stats = { "Agility", "Crit" } },
 				},
 				source = "https://www.icy-veins.com/wow-forever/arms-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Arms Warrior leveling stat priority, by Abide. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
 			},
@@ -6613,10 +6614,11 @@ Verdict.LOPSIDED_POINT_WORDS = {
 -- Mightie's rule, in his words (Nov 29 2:14 PM): "For a dps warrior gaining
 -- 10 str and losing agility is always an upgrade". As built and kept on
 -- purpose: amounts do not matter (+1 Strength for -50 Agility is an Upgrade),
--- it applies on Arms and Fury Leveling too, where the Arms Leveling list ranks
--- Agility/Crit above Strength (this rule overrides that list), and since the
--- Agility difference is set aside, an Agility gain cannot help forgive a
--- Strength loss (#69). A worse armor material does not soften the resulting
+-- and it applies on every list, Leveling included. The Arms and Fury Leveling
+-- lists rank Strength above Agility, so the rule agrees with them (the Icy
+-- Veins Arms page's numbered sections are not a ranking; see that list's order
+-- note). Since the Agility difference is set aside, an Agility gain cannot
+-- help forgive a Strength loss (#69). A worse armor material does not soften the resulting
 -- Upgrade (#71). Mightie, 2:27 PM: Warriors only; no reason text for it.
 Verdict.STAT_DOMINANCE = {
 	WARRIOR = {

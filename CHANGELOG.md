@@ -14,6 +14,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   first and Strength sits in the middle. Hunters drop to an 8% hit cap and add Haste, Protection
   Warriors pick up Block Value, Feral Bear (Offensive) puts Crit above Haste, and Enhancement and
   Elemental Shamans get reordered lists. The rest are small renames or new page dates.
+- **Arms leveling ranks Strength above Agility.** The Icy Veins page lists Agility and Crit
+  before Strength, but its numbered sections are a list of stats to look for, not a ranking: it
+  calls Strength one of your best leveling stats. Fury's list already had Strength first.
 - **Leveling has its own lists now.** When Context is set to Leveling and you're under 60,
   Touchstone uses the leveling stat priority for your spec from Icy Veins (Mobalytics for
   Warlocks). Dungeon, Raid and level 60 still use the Wowhead lists. Feral Bear has no leveling
@@ -37,8 +40,7 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 - **Strength comes before Agility for Arms and Fury Warriors.** When one item has more
   Strength and the other more Agility, the Agility difference is set aside. How much of each
   doesn't matter: +1 Strength for -20 Agility reads Upgrade, and +20 Agility for -1 Strength
-  reads Downgrade. It applies on every list, Leveling included (the Arms leveling list ranks
-  Agility above Strength, and this rule takes priority there), and for weapons too. Any other
+  reads Downgrade. It applies on every list, Leveling included, and for weapons too. Any other
   stat the item loses is still judged as usual, and the tooltip keeps its usual wording. Only
   Arms and Fury Warriors work this way; other specs are unchanged.
 - **Spell power counts for healers.** "Increases damage and healing done" now counts as Healing
