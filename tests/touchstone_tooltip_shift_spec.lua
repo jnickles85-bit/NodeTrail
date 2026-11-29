@@ -269,7 +269,7 @@ local PRE_CLAUSE = " (judged, with an unpriced on-hit effect and an unpriced enc
 local HEAD = "Trade-off: +Healing vs −Intellect — decided by Healing Power [Holy (chosen)]"
 local orderRow = { id = 2, verdict = "TRADE_OFF",
   reason = "decided by Healing Power [Holy (chosen)] — Trade-off: +Healing vs −Intellect."
-    .. " Set Role to Spell (/up role spell) to judge this as a healer" .. PRE_CLAUSE,
+    .. " Type /up role spell to judge this as a healer (Settings shows it under Gear for)" .. PRE_CLAUSE,
   decidedBy = "Healing Power", profile = "Holy (chosen)", tradeOffText = "Trade-off: +Healing vs −Intellect" }
 local declinedRow = {}
 for k, x in pairs(orderRow) do declinedRow[k] = x end

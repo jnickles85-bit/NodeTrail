@@ -145,7 +145,7 @@ local TOTALS = {
 local PRE_SEAM_HEAD = "decided by Healing Power [Holy (chosen)] — Trade-off: +Healing vs −Intellect"
 local PRE_CLAUSE = " (judged, with an unpriced on-hit effect and an unpriced enchant on the equipped weapon)"
 local PRE_SEAM = PRE_SEAM_HEAD .. PRE_CLAUSE
-local HINT = ". Set Role to Spell (/up role spell) to judge this as a healer"
+local HINT = ". Type /up role spell to judge this as a healer (Settings shows it under Gear for)"
 local HEALER_CLAUSE = " (judged, with Spell Damage, Weapon DPS, an on-hit effect and an enchant"
   .. " not counted for healing; you'd lose Wolfsbane's on-hit effect and its Weapon Damage +5 enchant)"
 

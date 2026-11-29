@@ -6,6 +6,11 @@ Wowhead is the sole source for every shipped Touchstone profile (Mightie,
 order-only, cap-aware Lua tables. Re-run after updating the JSON:
 
     python3 tools/gen_wowhead_priorities.py
+    python3 tools/gen_wowhead_priorities.py --check   # exit 1 if stale, write nothing
+
+data/leveling_stat_priorities.json adds a nested Leveling-context list to
+each pack it names (Icy Veins, plus Mobalytics for Warlock; Mightie's
+2026-11-29 exception, which covers only those lists).
 
 The marked region in MightiePack/Modules/Touchstone/ChestAdvisor/Verdict.lua
 is replaced in place. Do not hand-edit that region.
@@ -20,6 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 JSON_PATH = ROOT / "data" / "wowhead_stat_priorities.json"
 CAVEATS_PATH = ROOT / "data" / "wowhead_profile_caveats.json"
+LEVELING_PATH = ROOT / "data" / "leveling_stat_priorities.json"
 VERDICT_PATH = ROOT / "MightiePack" / "Modules" / "Touchstone" / "ChestAdvisor" / "Verdict.lua"
 
 START = "-- <wowhead-priorities-start>"
@@ -76,19 +82,38 @@ STAT_MAP = {
     "(ranged) attack power": ["RangedAttackPower", "AttackPower"],
     "spell damage": ["SpellDamage", "SpellPower"],
     "spell power": ["SpellPower", "SpellDamage"],
-    "healing power": ["HealingPower"],
-    "spell healing": ["HealingPower"],
-    "shadow damage": ["ShadowDamage"],
-    "fire damage": ["FireDamage"],
-    "frost damage": ["FrostDamage"],
-    "nature damage": ["NatureDamage"],
-    "arcane damage": ["ArcaneDamage"],
-    "holy damage": ["HolyDamage"],
+    # Parser words (Verdict.lua WEIGHT_WORD): healing power is "Healing" and
+    # each school is "<School>Power", never "<School>Damage".
+    "healing power": ["Healing"],
+    "spell healing": ["Healing"],
+    "shadow damage": ["ShadowPower"],
+    "fire damage": ["FirePower"],
+    "frost damage": ["FrostPower"],
+    "nature damage": ["NaturePower"],
+    "arcane damage": ["ArcanePower"],
+    "holy damage": ["HolyPower"],
     "spell penetration": ["SpellPenetration"],
     "spell piercing": ["SpellPenetration"],
     "spell pierce": ["SpellPenetration"],
     "weapon skill": ["WeaponSkill"],
     "weapon dps": ["WeaponDps"],
+    # Leveling pages (Icy Veins) say "Weapon Damage"; the item line is DPS.
+    "weapon damage": ["WeaponDps"],
+    "weapon dps/damage": ["WeaponDps"],
+    # "+5 Feral Combat Skill" parses as WeaponSkill (Verdict skill parser).
+    "feral combat skill": ["WeaponSkill"],
+    "block value": ["Block"],
+    # Leveling pages say just "Block". Where the page does not split value
+    # from chance (Protection Warrior names both in its text) it is a tie.
+    # Protection Paladin's Icy Veins page defines Block as the chance to block,
+    # so that record's tier says "Block Chance" and maps to BlockChance only.
+    "block": ["Block", "BlockChance"],
+    "critical chance": ["Crit"],
+    "attack power (ap)": ["AttackPower"],
+    "mana per 5": ["MP5"],
+    "mana per 5 (mp5)": ["MP5"],
+    'mp5 ("mana per 5")': ["MP5"],
+    "haste / cast speed": ["Haste"],
     "speed": ["WeaponSpeed"],
     "mp5": ["MP5"],
     "mp5": ["MP5"],
@@ -163,17 +188,17 @@ TIER_NAME = {
     frozenset(["WeaponDps", "WeaponSpeed"]): "Weapon DPS & Speed",
     frozenset(["Strength", "AttackPower"]): "Strength & Attack Power",
     frozenset(["Agility", "Crit"]): "Agility & Critical Strike Chance",
-    frozenset(["SpellDamage", "SpellPower", "HolyDamage"]): "Spell Damage",
+    frozenset(["SpellDamage", "SpellPower", "HolyPower"]): "Spell Damage",
     frozenset(["SpellDamage", "SpellPower"]): "Spell Damage",
     frozenset(["SpellPower", "SpellDamage"]): "Spell Damage",
-    frozenset(["SpellDamage", "SpellPower", "ShadowDamage"]): "Spell Damage & Shadow Damage",
-    frozenset(["SpellPower", "SpellDamage", "ShadowDamage"]): "Spell Damage & Shadow Damage",
-    frozenset(["SpellDamage", "SpellPower", "FireDamage"]): "Spell Damage & Fire Damage",
-    frozenset(["SpellPower", "SpellDamage", "FireDamage"]): "Spell Damage & Fire Damage",
-    frozenset(["SpellPower", "SpellDamage", "FireDamage", "ShadowDamage"]): "Spell Damage, Fire Damage & Shadow Damage",
-    frozenset(["SpellDamage", "SpellPower", "FrostDamage", "ArcaneDamage"]): "Spell Damage, Frost Damage & Arcane Damage",
-    frozenset(["SpellDamage", "SpellPower", "ArcaneDamage"]): "Spell Damage & Arcane Damage",
-    frozenset(["NatureDamage", "FireDamage"]): "Nature Damage & Fire Damage",
+    frozenset(["SpellDamage", "SpellPower", "ShadowPower"]): "Spell Damage & Shadow Damage",
+    frozenset(["SpellPower", "SpellDamage", "ShadowPower"]): "Spell Damage & Shadow Damage",
+    frozenset(["SpellDamage", "SpellPower", "FirePower"]): "Spell Damage & Fire Damage",
+    frozenset(["SpellPower", "SpellDamage", "FirePower"]): "Spell Damage & Fire Damage",
+    frozenset(["SpellPower", "SpellDamage", "FirePower", "ShadowPower"]): "Spell Damage, Fire Damage & Shadow Damage",
+    frozenset(["SpellDamage", "SpellPower", "FrostPower", "ArcanePower"]): "Spell Damage, Frost Damage & Arcane Damage",
+    frozenset(["SpellDamage", "SpellPower", "ArcanePower"]): "Spell Damage & Arcane Damage",
+    frozenset(["NaturePower", "FirePower"]): "Nature Damage & Fire Damage",
     frozenset(["Agility", "Strength"]): "Agility & Strength",
     frozenset(["Dodge", "Parry"]): "Avoidance",
     frozenset(["RangedAttackPower", "AttackPower"]): "Ranged Attack Power",
@@ -194,13 +219,14 @@ WORD_NAME = {
     "RangedAttackPower": "Ranged Attack Power",
     "SpellDamage": "Spell Damage",
     "SpellPower": "Spell Power",
-    "HealingPower": "Healing Power",
-    "ShadowDamage": "Shadow Damage",
-    "FireDamage": "Fire Damage",
-    "FrostDamage": "Frost Damage",
-    "NatureDamage": "Nature Damage",
-    "ArcaneDamage": "Arcane Damage",
-    "HolyDamage": "Holy Damage",
+    "Healing": "Healing Power",
+    "ShadowPower": "Shadow Damage",
+    "FirePower": "Fire Damage",
+    "FrostPower": "Frost Damage",
+    "NaturePower": "Nature Damage",
+    "ArcanePower": "Arcane Damage",
+    "HolyPower": "Holy Damage",
+    "Block": "Block Value",
     "SpellPenetration": "Spell Penetration",
     "WeaponSkill": "Weapon Skill",
     "WeaponDps": "Weapon DPS",
@@ -492,9 +518,9 @@ def build_tier(raw_stats: list[str], verbatim: str, caps: dict, class_name: str,
     # Paladin "Spell Damage" / "Spell Power" also includes Holy Damage
     # (the Ret page body treats Holy Damage as the same stat family).
     if class_name == "Paladin" and any(w in ("SpellDamage", "SpellPower") for w in words):
-        if "HolyDamage" not in seen:
-            words.append("HolyDamage")
-            seen.add("HolyDamage")
+        if "HolyPower" not in seen:
+            words.append("HolyPower")
+            seen.add("HolyPower")
     if not words:
         return None
     # Hunter "Attack Power" (Survival) also accepts ranged AP on items.
@@ -627,12 +653,17 @@ def source_string(rec: dict) -> str:
     intro = rec.get("intro") or ""
     notes = " ".join(rec.get("notes") or []) if isinstance(rec.get("notes"), list) else (rec.get("notes") or "")
     blob = intro + " " + str(notes)
-    if rec.get("spec") == "Retribution" or re.search(r"\bbeta\b", blob, re.I) or "will shift" in blob.lower():
-        if "beta" in blob.lower() or "will shift" in blob.lower() or rec.get("spec") == "Retribution":
-            bits.append(
-                "The page is built from beta data and says the priority will shift once "
-                "level 60 dungeon and raid gear is available. "
-            )
+    low = blob.lower()
+    if "third-party simulator" in low:
+        bits.append(
+            "The page is built from third-party simulator data and says to expect "
+            "it to shift over time. "
+        )
+    elif re.search(r"\bbeta\b", blob, re.I) or "will shift" in low:
+        bits.append(
+            "The page is built from beta data and says the priority will shift once "
+            "level 60 dungeon and raid gear is available. "
+        )
     bits.append("Order-only; no invented numeric weights.")
     return "".join(bits)
 
@@ -666,7 +697,62 @@ def load_caveats() -> tuple[dict[str, str], dict[str, str]]:
     return out, sources
 
 
-def emit_profile(key: str, display: str, rec: dict, tiers: list[dict], extra_comments: list[str], caveat: str | None = None, caveat_source: str | None = None) -> str:
+def load_leveling() -> dict[tuple[str, str], dict]:
+    """Leveling-context lists keyed (class, spec). One list per spec; a
+    Protection list covers every variant of that spec."""
+    if not LEVELING_PATH.is_file():
+        return {}
+    data = json.loads(LEVELING_PATH.read_text())
+    out: dict[tuple[str, str], dict] = {}
+    for rec in data.get("specs") or []:
+        k = (rec["class"], rec["spec"])
+        if k in out:
+            raise SystemExit(f"duplicate leveling list for {k}")
+        out[k] = rec
+    return out
+
+
+def leveling_source_string(rec: dict) -> str:
+    updated = rec.get("updated") or "unknown"
+    fetched = rec.get("fetched") or "unknown"
+    author = rec.get("author") or "unknown"
+    return (
+        f"{rec['url']} (updated {updated}, fetched {fetched}). "
+        f"{rec['source']} {rec['spec']} {rec['class']} leveling stat priority, by {author}. "
+        "Leveling context below 60 only (Mightie, 2026-11-29). "
+        "Order-only; no invented numeric weights."
+    )
+
+
+def emit_leveling(display: str, rec: dict, class_name: str, profile_kind: str) -> str:
+    """The nested `leveling` order inside a pack. Tiers carry no caps: the
+    leveling pages publish none, and a phrase like "up to 5%" in a list is
+    advice, not a cap, so each tier is built from its stat names alone."""
+    verbatim = list(rec.get("verbatim") or [])
+    tiers_raw = list(rec.get("tiers") or [])
+    if len(verbatim) != len(tiers_raw):
+        raise SystemExit(f"leveling verbatim/tiers length mismatch for {rec['class']} {rec['spec']}")
+    lines = ["\t\t\tleveling = {"]
+    lines.append(f"\t\t\t\tname = {lua_str(display)},")
+    lines.append('\t\t\t\tkind = "order",')
+    lines.append('\t\t\t\tcontext = "leveling",')
+    lines.append(f"\t\t\t\tlistSource = {lua_str(rec['source'])},")
+    lines.append(f"\t\t\t\turl = {lua_str(rec['url'])},")
+    lines.append(f"\t\t\t\tupdated = {lua_str(rec.get('updated') or '')},")
+    lines.append(f"\t\t\t\tfetched = {lua_str(rec.get('fetched') or '')},")
+    lines.append("\t\t\t\ttiers = {")
+    for raw in tiers_raw:
+        t = build_tier(raw, "", {}, class_name, profile_kind)
+        if t is None:
+            raise SystemExit(f"empty leveling tier for {rec['class']} {rec['spec']}: {raw}")
+        lines.append(emit_tier(t, "\t\t\t\t\t"))
+    lines.append("\t\t\t\t},")
+    lines.append(f"\t\t\t\tsource = {lua_str(leveling_source_string(rec))},")
+    lines.append("\t\t\t},")
+    return "\n".join(lines)
+
+
+def emit_profile(key: str, display: str, rec: dict, tiers: list[dict], extra_comments: list[str], caveat: str | None = None, caveat_source: str | None = None, leveling: str | None = None) -> str:
     lines = []
     lines.append(f"\t\t{key} = {{")
     lines.append(f"\t\t\tname = {lua_str(display)},")
@@ -690,6 +776,8 @@ def emit_profile(key: str, display: str, rec: dict, tiers: list[dict], extra_com
     # Lua long string concat like the existing Ret source, wrapped.
     # Keep one quoted string; Lua allows long lines.
     lines.append(f"\t\t\tsource = {lua_str(src)},")
+    if leveling:
+        lines.append(leveling)
     lines.append("\t\t},")
     return "\n".join(lines)
 
@@ -701,7 +789,7 @@ HEADER = '''-- THE WEIGHTS. One order-only profile per class AND talent spec, ke
 --
 -- Generated by tools/gen_wowhead_priorities.py from
 -- data/wowhead_stat_priorities.json (28 Wowhead Forever pages, fetched
--- 2026-11-11) and optional data/wowhead_profile_caveats.json. Re-run
+-- 2026-11-29), data/leveling_stat_priorities.json and optional data/wowhead_profile_caveats.json. Re-run
 -- the generator after updating either file; do not hand-edit this
 -- region. A profile.caveat is a one-line note appended to verdicts;
 -- it does not change the published order. Remove the entry when the
@@ -717,8 +805,14 @@ HEADER = '''-- THE WEIGHTS. One order-only profile per class AND talent spec, ke
 -- list (Protection) or Defensive (Feral Bear; that page has no
 -- Balanced list). Variants are also in the picker.
 --
--- Feral Bear Offensive lists Strength twice (verbatim items 6 and 8);
--- that is a typo, and only the first occurrence is used.
+-- LEVELING CONTEXT (Mightie, 2026-11-29). A pack may also carry a
+-- nested `leveling` order from data/leveling_stat_priorities.json: the
+-- Icy Veins spec leveling page, or Mobalytics for Warlock. That one
+-- exception to the Wowhead-only rule covers only this list. It is in
+-- force when the Context setting is Leveling and the player is below
+-- 60 (an unknown level counts as below); Dungeon, Raid and level 60
+-- keep the Wowhead list. Feral Bear has no leveling list. Leveling
+-- tiers carry no caps; the leveling pages publish none.
 '''
 
 
@@ -727,6 +821,8 @@ def generate_lua(data: dict) -> str:
     comments_for: dict[tuple, list[str]] = {}
     seen_keys = set()
     caveats, caveat_sources = load_caveats()
+    leveling = load_leveling()
+    leveling_used = set()
 
     for rec in data["specs"]:
         class_name = rec["class"]
@@ -755,12 +851,16 @@ def generate_lua(data: dict) -> str:
             )
         if spec_name == "Survival":
             extra.append(
-                "The numbered list is '% Hit Chance' with no 'until 9%'; the same page "
-                "states the 9% yellow-hit cap in the body, and that cap is applied."
+                "The numbered list is '% Hit Chance' with no 'until' cap; the same page "
+                "states the 8% yellow-hit cap in the body (9% before 2026-11-20), and that cap is applied."
             )
         caps = rec.get("caps") or {}
         tiers = []
         for raw, line in zip(tiers_raw, verbatim):
+            # Retribution (2026-11-23) ranks "per 1%" / "per +1": "Hit Chance
+            # (1%)" and "Weapon Skill (+1)" are unit markers, not caps. Strip
+            # them so the page's real caps (its caps map) are what apply.
+            line = re.sub(r"\s*\((?:1%|\+1)\)", "", line)
             t = build_tier(raw, line, caps, class_name, profile_kind)
             if t is None:
                 raise SystemExit(f"empty tier for {ident}: {raw}")
@@ -768,12 +868,21 @@ def generate_lua(data: dict) -> str:
         apply_second_caps(tiers)
         caveat = caveats.get(f"{token}.{key}")
         caveat_source = caveat_sources.get(f"{token}.{key}")
-        block = emit_profile(key, display, rec, tiers, extra, caveat, caveat_source)
+        lv_rec = leveling.get((class_name, spec_name))
+        lv_block = None
+        if lv_rec is not None:
+            lv_block = emit_leveling(display, lv_rec, class_name, profile_kind)
+            leveling_used.add((class_name, spec_name))
+        block = emit_profile(key, display, rec, tiers, extra, caveat, caveat_source, lv_block)
         grouped[token].append(block)
         k = (token, key)
         if k in seen_keys:
             raise SystemExit(f"duplicate key {k}")
         seen_keys.add(k)
+
+    unused = set(leveling) - leveling_used
+    if unused:
+        raise SystemExit(f"leveling list with no endgame profile: {sorted(unused)}")
 
     expected = set((CLASS_TOKEN[c], v[0]) for (c, s, p), v in SPEC_KEYS.items())
     if seen_keys != expected:
@@ -809,6 +918,7 @@ def splice(lua: str, verdict_text: str) -> str:
 
 
 def main() -> int:
+    check_only = "--check" in sys.argv[1:]
     data = json.loads(JSON_PATH.read_text())
     lua = generate_lua(data)
     text = VERDICT_PATH.read_text()
@@ -816,6 +926,9 @@ def main() -> int:
     if new == text:
         print("Verdict.lua already up to date")
         return 0
+    if check_only:
+        print("Verdict.lua is out of date with the data files; re-run tools/gen_wowhead_priorities.py")
+        return 1
     VERDICT_PATH.write_text(new)
     print(f"wrote {VERDICT_PATH.relative_to(ROOT)} ({len(lua.splitlines())} generated lines)")
     return 0
