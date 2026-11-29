@@ -6674,26 +6674,17 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 		cand = Verdict.foldSpellPowerIntoHealing(cand)
 		eq = Verdict.foldSpellPowerIntoHealing(eq)
 	end
+	-- The set-aside list rides the detail as data only; the reason keeps the
+	-- normal verdict wording (Mightie, Nov 29 2:27 PM: no justification of
+	-- one stat over another in the tooltip).
 	local forgiven
 	cand, eq, forgiven = Verdict.setAsideDominated(cand, eq, spec)
-	local dominanceNote = nil
-	if forgiven ~= nil then
-		local parts = {}
-		for _, f in ipairs(forgiven) do
-			parts[#parts + 1] = playerWord(f.by) .. " outranks the " .. playerWord(f.word)
-				.. (f.gained and " it costs" or " it adds")
-		end
-		dominanceNote = table.concat(parts, "; ")
-	end
 	local src  = type(spec) == "table" and spec.profileSource or nil
 	local pname = orderProfileLabel(profile, src)
 	local speedNote = nil
 	local level = Verdict.playerLevel(spec)
 
 	local function finish(verdict, reason, decidedBy, kind, tradeOffText)
-		if dominanceNote ~= nil and type(reason) == "string" then
-			reason = reason .. " — " .. dominanceNote
-		end
 		local detail = {
 			profile = pname,
 			decidedBy = decidedBy,
@@ -6702,7 +6693,6 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 			caveat = Verdict.profileCaveat(profile),
 			tradeOffText = tradeOffText,
 			dominated = forgiven,
-			dominanceNote = dominanceNote,
 		}
 		if verdict == "UPGRADE" then
 			local v, r = allow(verdict, reason)
