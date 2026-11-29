@@ -177,16 +177,21 @@ check(v1b == "NOT_UPGRADE",
   "one point of Strength LESS is a downgrade, however much stamina comes with it (got "
     .. tostring(v1b) .. ")")
 
--- ---- 1e. Agility (tier 9) vs a Stamina-only swing is a Trade-off -----------
--- Agility is ranked above Stamina, and Armor is unlisted, so +1 Agi against
--- 500 Armor / +10 Sta is a Trade-off — a later ranked loss is not ignored.
+-- ---- 1e. Agility (tier 9) vs a Stamina-only swing ---------------------------
+-- Agility is ranked above Stamina, and Armor is unlisted. +1 Agi against
+-- 500 Armor / +10 Sta loses ten times what it gains: since Nov 29 (Mightie:
+-- "Way to many stat losses") that lopsided trade is a Downgrade, named after
+-- the Stamina loss. +2 Agi against +3 Sta is still a Trade-off.
 local ONE_AGI_CAND = { "X", "Back", "10 Armor", "+1 Agility" }
 local ONE_AGI_WORN = { "Y", "Back", "500 Armor", "+10 Stamina" }
 local v2, r2, w2 = judge(ONE_AGI_CAND, ONE_AGI_WORN, RET_SPEC)
-check(v2 == "TRADE_OFF", "one more Agility vs more Stamina is a Trade-off, got " .. tostring(v2))
-check(type(r2) == "string" and r2:find("decided by Agility", 1, true)
-    and r2:find("Trade-off: +Agility vs −Stamina", 1, true),
-  "Agility vs Stamina names both sides (got " .. tostring(r2) .. ")")
+check(v2 == "NOT_UPGRADE", "one Agility vs ten Stamina is a lopsided Downgrade, got " .. tostring(v2))
+check(type(r2) == "string" and r2:find("decided by Stamina", 1, true)
+    and r2:find("loses much more than it gains (+Agility vs −Stamina)", 1, true),
+  "the lopsided Downgrade names both sides (got " .. tostring(r2) .. ")")
+local v2c, r2c = judge({ "X", "Back", "10 Armor", "+2 Agility" }, { "Y", "Back", "500 Armor", "+3 Stamina" }, RET_SPEC)
+check(v2c == "TRADE_OFF" and type(r2c) == "string" and r2c:find("Trade-off: +Agility vs −Stamina", 1, true),
+  "+2 Agility vs +3 Stamina is still a Trade-off (got " .. tostring(v2c) .. " " .. tostring(r2c) .. ")")
 local v2b, r2b = judge(ONE_AGI_WORN, ONE_AGI_CAND, RET_SPEC)
 check(v2b == "NOT_UPGRADE",
   "one point of Agility LESS is still a downgrade, even with more Stamina (got "
@@ -216,15 +221,18 @@ check(type(wc) == "table" and wc.tiebreak == nil, "and no tiebreaker is involved
 check(rc == "decided by Strength [Retribution]",
   "the cloak reason names the deciding tier (got " .. tostring(rc) .. ")")
 
--- ---- 1h. Gloves: +1 Strength vs an Agility loss is a Trade-off -------------
+-- ---- 1h. Gloves: +1 Strength vs an Agility loss ----------------------------
 -- Equipped Gloves of the Fang (52 Armor, +4 Str, +6 Agi); hovering Dagmire
 -- Gauntlets (110 Armor, +5 Str, +2 Agi). Strength is tier 7 and Agility is
--- tier 9, so this is a Trade-off, not an Upgrade.
+-- tier 9, so it is never an Upgrade. It gives up 4 Agility for 1 Strength, so
+-- since Nov 29 the lopsided-trade rule calls it a Downgrade (it was a Trade-off).
 local vg, rg, wg = judge(DAG_LINES, FANG_LINES, RET_SPEC)
-check(vg == "TRADE_OFF", "the gloves pair is a Trade-off, got " .. tostring(vg))
-check(type(rg) == "string" and rg:find("decided by Strength", 1, true)
-    and rg:find("Trade-off: +Strength vs −Agility", 1, true),
+check(vg == "NOT_UPGRADE", "the gloves pair is a lopsided Downgrade, got " .. tostring(vg))
+check(type(rg) == "string" and rg:find("decided by Agility", 1, true)
+    and rg:find("loses much more than it gains (+Strength vs −Agility)", 1, true),
   "Dagmire vs Fang names both sides (got " .. tostring(rg) .. ")")
+check(type(wg) == "table" and type(wg.lopsided) == "table" and wg.lopsided.gained == 1 and wg.lopsided.lost == 4,
+  "the gloves detail carries the points (1 gained, 4 lost)")
 local candStats = V.statTable(DAG_LINES, "candidate")
 local wornStats = V.statTable(FANG_LINES, "worn")
 check(type(candStats) == "table" and candStats.Agility == 2 and candStats.Strength == 5,

@@ -1,0 +1,164 @@
+-- A LOPSIDED TRADE IS A DOWNGRADE (fk/healer-spellpower-fold, Mightie, Nov 29).
+--
+-- His level-14 Restoration druid hovered Spiked Club of the Owl (Two-Hand Mace,
+-- 9.0 DPS, +2 Intellect, +2 Spirit, req 8) while wearing Staff of Orgrimmar
+-- (11.8 DPS, +6 Agility, +6 Intellect, "Increases damage and healing done by
+-- magical spells and effects by up to 18"). It read "Trade-off: +2 Spirit vs
+-- -4 Intellect". His words: "this shouldnt be a trade off in my opinion, way to
+-- much is lost overall for the gain of the spirit. should be a downgrade", and
+-- "with any role something like this shouldnt be considered. Way to many stat
+-- losses".
+--
+-- Two causes, two fixes:
+--   1. The staff's 18 reads as Spell Power, and the Wowhead Resto list names
+--      only Healing Power, so the 18 counted for nothing. Spell Power heals:
+--      a profile that ranks Healing Power but not Spell Power now counts it
+--      as Healing Power (Verdict.foldSpellPowerIntoHealing), in the tier walk
+--      and in the healer model.
+--   2. For every role: when the first changed ranked tier is a gain but the
+--      ranked losses are at least Verdict.LOPSIDED_LOSS_RATIO (2) times the
+--      ranked gains, in the minor-loss rule's points, the answer is Downgrade.
+--
+-- Run from the repo root:  lua5.1 tests/touchstone_lopsided_trade_spec.lua
+
+local here = (arg and arg[0] or "tests/touchstone_lopsided_trade_spec.lua"):match("^(.*)[/\\][^/\\]*$") or "."
+local root = here:gsub("[/\\]tests$", "")
+if root == "tests" then root = "." end
+local TOUCH = root .. "/MightiePack/Modules/Touchstone/"
+
+local failed = 0
+local function check(cond, msg)
+  if not cond then
+    failed = failed + 1
+    io.stderr:write("FAIL: " .. tostring(msg) .. "\n")
+  end
+end
+
+_G.UnitLevel = function() return 14 end
+local V = assert(loadfile(TOUCH .. "ChestAdvisor/Verdict.lua"))()
+_G.Verdict = V
+_G.Arbitration = assert(loadfile(TOUCH .. "ChestAdvisor/Arbitration.lua"))()
+check(type(V) == "table" and type(_G.Arbitration) == "table", "Verdict and Arbitration load")
+
+local STAFF = { "Staff of Orgrimmar", "Soulbound", "Two-Hand  Staff", "31 - 47 Damage  Speed 3.30",
+  "(11.8 damage per second)", "+6 Agility", "+6 Intellect",
+  "Equip: Increases damage and healing done by magical spells and effects by up to 18." }
+local CLUB = { "Spiked Club of the Owl", "Binds when equipped", "Two-Hand  Mace", "22 - 34 Damage  Speed 3.10",
+  "(9.0 damage per second)", "+2 Intellect", "+2 Spirit", "Requires Level 8" }
+-- The druid's measured numbers, so the healer model can be asked.
+local TOTALS = { pool = 600, regenCasting = 2, crit = 3, bonusHealing = 18, level = 14, regenMeasured = true,
+  spell = { id = 5185, name = "Healing Touch", rank = 2, cost = 55, castTimeMs = 2000 },
+  stats = { Intellect = 40, Spirit = 45, Armor = 100 } }
+
+local function spec(class, key, ctx, extra)
+  local s = { class = class, weightsKey = key, level = 14, context = ctx }
+  for k, v in pairs(extra or {}) do s[k] = v end
+  return s
+end
+local RESTO_EXTRA = { role = "spell", clientRole = "HEALER", profileSource = "talents",
+  talentTree = "Restoration", order = V.classRoleOrder("DRUID", "spell") }
+
+check(V.statTable(STAFF, "worn").SpellPower == 18, "the staff's heals-too line reads as 18 Spell Power")
+
+-- ---- 1. The exact pair, Restoration, both contexts, with and without totals --
+for _, ctx in ipairs({ "leveling", "dungeon" }) do
+  for _, tot in ipairs({ false, true }) do
+    local v, r = V.compareWeapon(CLUB, STAFF, true, spec("DRUID", "resto", ctx, RESTO_EXTRA), true, nil, nil,
+      tot and TOTALS or nil)
+    local tag = "Resto " .. ctx .. (tot and " with totals" or " without totals")
+    check(v == "NOT_UPGRADE", tag .. ": the club is a Downgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+    check(type(r) == "string" and r:find("Trade-off", 1, true) == nil and r:find("not asked", 1, true) == nil,
+      tag .. ": no Trade-off and no 'not asked' text (got " .. tostring(r) .. ")")
+  end
+end
+local _, rDung = V.compareWeapon(CLUB, STAFF, true, spec("DRUID", "resto", "dungeon", RESTO_EXTRA), true)
+check(rDung == "decided by Healing Power [Restoration (talents)]",
+  "Resto dungeon: the staff's Spell Power counts as Healing Power (got " .. tostring(rDung) .. ")")
+
+-- ---- 2. The exact pair under a caster, a melee and a tank -------------------
+local ROLES = {
+  { "caster (Frost Mage)", "MAGE", "frost" },
+  { "caster (Balance Druid)", "DRUID", "balance" },
+  { "melee (Retribution Paladin)", "PALADIN", "ret" },
+  { "melee (Arms Warrior)", "WARRIOR", "arms" },
+  { "tank (Protection Warrior)", "WARRIOR", "prot" },
+  { "tank (Feral Bear)", "DRUID", "feral_bear" },
+}
+for _, row in ipairs(ROLES) do
+  for _, ctx in ipairs({ "leveling", "dungeon" }) do
+    local v, r = V.compareWeapon(CLUB, STAFF, true, spec(row[2], row[3], ctx), true)
+    check(v == "NOT_UPGRADE", row[1] .. " " .. ctx .. ": the club is a Downgrade (got "
+      .. tostring(v) .. ": " .. tostring(r) .. ")")
+  end
+end
+
+-- ---- 3. The rule itself: the pair's stats without the Spell Power line -----
+-- +2 Spirit against -4 Intellect: 2 points gained, 4 lost. Downgrade even
+-- where nothing else would catch it (Resto endgame ranks Spirit over Intellect).
+local RESTO_END = spec("DRUID", "resto", "dungeon", RESTO_EXTRA)
+local pEnd = V.profileFor(RESTO_END)
+local v, r, d = V.orderVerdict({ Intellect = 2, Spirit = 2 }, { Intellect = 6, Agility = 6 }, RESTO_END, nil, pEnd)
+check(v == "NOT_UPGRADE", "Resto: +2 Spirit vs -4 Intellect is a Downgrade (got " .. tostring(v) .. ")")
+check(r == "decided by Intellect [Restoration (talents)] — loses much more than it gains (+Spirit vs −Intellect)",
+  "Resto: the reason names the biggest loss and both sides (got " .. tostring(r) .. ")")
+check(type(d) == "table" and type(d.lopsided) == "table" and d.lopsided.gained == 2 and d.lopsided.lost == 4,
+  "the detail carries the points")
+v = V.orderVerdict({ Spirit = 3 }, { Intellect = 1 }, RESTO_END, nil, pEnd)
+check(v == "TRADE_OFF", "Resto: +3 Spirit vs -1 Intellect stays a Trade-off (got " .. tostring(v) .. ")")
+v = V.orderVerdict({ Spirit = 2 }, { Intellect = 3 }, RESTO_END, nil, pEnd)
+check(v == "TRADE_OFF", "Resto: +2 Spirit vs -3 Intellect (under twice) stays a Trade-off (got " .. tostring(v) .. ")")
+
+-- ---- 4. The rule under a caster, a melee and a tank -------------------------
+local CASES = {
+  -- label, spec, lopsided pair (cand, worn), close pair (cand, worn)
+  { "caster (Frost Mage)", spec("MAGE", "frost", "dungeon"),
+    { Intellect = 2 }, { Spirit = 6, Stamina = 6 }, { Intellect = 3 }, { Spirit = 2 } },
+  { "melee (Retribution Paladin)", spec("PALADIN", "ret", "dungeon"),
+    { Strength = 1 }, { Agility = 3, Intellect = 2 }, { Strength = 2 }, { Agility = 3 } },
+  { "tank (Protection Warrior)", spec("WARRIOR", "prot", "dungeon"),
+    { Stamina = 1 }, { Agility = 4, Strength = 3 }, { Stamina = 3 }, { Agility = 4 } },
+}
+for _, c in ipairs(CASES) do
+  local prof = V.profileFor(c[2])
+  local lv, lr = V.orderVerdict(c[3], c[4], c[2], nil, prof)
+  check(lv == "NOT_UPGRADE" and type(lr) == "string" and lr:find("loses much more than it gains", 1, true),
+    c[1] .. ": a small gain for many losses is a Downgrade (got " .. tostring(lv) .. ": " .. tostring(lr) .. ")")
+  local cv, cr = V.orderVerdict(c[5], c[6], c[2], nil, prof)
+  check(cv == "TRADE_OFF", c[1] .. ": a close trade stays a Trade-off (got " .. tostring(cv) .. ": " .. tostring(cr) .. ")")
+  -- Off switch: without the ratio the lopsided pair is the old Trade-off.
+  local saved = V.LOPSIDED_LOSS_RATIO
+  V.LOPSIDED_LOSS_RATIO = nil
+  local ov = V.orderVerdict(c[3], c[4], c[2], nil, prof)
+  V.LOPSIDED_LOSS_RATIO = saved
+  check(ov == "TRADE_OFF", c[1] .. ": the rule is what changes it (got " .. tostring(ov) .. " with it off)")
+end
+
+-- ---- 5. Units the points cannot compare stay out ----------------------------
+local RET = spec("PALADIN", "ret", "dungeon")
+local pRet = V.profileFor(RET)
+v = V.orderVerdict({ Hit = 10 }, { Strength = 20 }, RET, nil, pRet)
+check(v == "TRADE_OFF", "a Hit rating gain is not called small against Strength (got " .. tostring(v) .. ")")
+v = V.orderVerdict({ WeaponDps = 5 }, { Strength = 18 }, RET, nil, pRet)
+check(v == "TRADE_OFF", "a Weapon DPS gain is not called small against Strength (got " .. tostring(v) .. ")")
+local PROT = spec("WARRIOR", "prot", "dungeon")
+v = V.orderVerdict({ Stamina = 3 }, { Strength = 4, Armor = 300 }, PROT, nil, V.profileFor(PROT))
+check(v == "TRADE_OFF", "Armor is not counted as points, so +3 Stamina vs -4 Strength stays a Trade-off (got "
+  .. tostring(v) .. ")")
+
+-- ---- 6. It never touches a forgiven minor loss (#69) -------------------------
+v = V.orderVerdict({ Spirit = 3 }, { Stamina = 3 }, RESTO_END, nil, pEnd)
+check(v == "UPGRADE", "+3 Spirit vs -3 Stamina is still the minor-loss Upgrade (got " .. tostring(v) .. ")")
+
+-- ---- 7. The fold helpers ----------------------------------------------------
+check(V.healingAbsorbsSpellPower(pEnd) == true, "Resto endgame ranks Healing Power only, so it folds")
+check(V.healingAbsorbsSpellPower(V.profileFor(spec("DRUID", "resto", "leveling", RESTO_EXTRA))) == false,
+  "Resto leveling ranks Spell Damage itself, so it does not fold")
+check(V.healingAbsorbsSpellPower(pRet) == false, "Retribution does not fold")
+local f = V.foldSpellPowerIntoHealing({ SpellPower = 18, Intellect = 6 })
+check(f.SpellPower == nil and f.Healing == 18 and f.Intellect == 6, "the fold moves Spell Power into Healing Power")
+
+if failed > 0 then
+  io.stderr:write(("%d check(s) failed\n"):format(failed))
+  os.exit(1)
+end
+print("ok")

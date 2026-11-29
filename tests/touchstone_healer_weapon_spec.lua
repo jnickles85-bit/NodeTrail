@@ -329,16 +329,33 @@ do
   check(V.statTable(ZWEI, "candidate", nil).SpellPower == nil,
     "S: the ZweiHander's '+11 damage' is damage-only Spell Damage, not Spell Power")
   setDB("holy", "raid", nil)
+  -- Since Nov 29 Spell Power heals in a profile that ranks Healing Power but
+  -- not Spell Power: the worn 18 counts as 18 Healing Power, so the hovered
+  -- sword's 10 is a first-tier loss and the pair is a Downgrade.
   local v, r, d = judge(TOTALS, SP_CAND, SP_EQ)
   print("S. moves SP: " .. tostring(v) .. "  " .. tostring(r))
-  check(arbCalls == 0, "S: a pair that moves Spell Power is not sent to the model (asked " .. arbCalls .. ")")
-  check(v == "TRADE_OFF", "S: it stays Trade-off (got " .. tostring(v) .. ")")
-  check(type(r) == "string" and r:find("Trade-off: +10 Healing Power vs −1 Intellect.", 1, true) ~= nil
-    and r:find("Healer model: not asked — the pair moves Spell Power, which heals, and the model does not price it yet", 1, true) ~= nil,
-    "S: the reason prints the sizes and the cause (got " .. tostring(r) .. ")")
-  check(type(r) == "string" and r:find("not counted", 1, true) == nil,
-    "S: nothing is called not counted on that pair")
-  check(not (type(d) == "table" and d.arbitration), "S: no model table on a pair it was not asked about")
+  check(arbCalls == 0, "S: a Downgrade is never sent to the model (asked " .. arbCalls .. ")")
+  check(v == "NOT_UPGRADE", "S: 10 healing against 18 Spell Power is a Downgrade (got " .. tostring(v) .. ")")
+  check(r == "decided by Healing Power [Holy (chosen)]",
+    "S: decided by Healing Power, with no Spell Power cause (got " .. tostring(r) .. ")")
+  check(not (type(d) == "table" and d.arbitration), "S: no model table on a Downgrade")
+  -- Less worn Spell Power: the hovered sword now gains 2 Healing Power for 1
+  -- Intellect, a Trade-off, and the model IS asked (it prices the fold).
+  local spEq8 = {}
+  for i, l in ipairs(SP_EQ) do spEq8[i] = l end
+  spEq8[#spEq8] = "Equip: Increases damage and healing done by magical spells and effects by up to 8."
+  local v3, r3, d3 = judge(TOTALS, SP_CAND, spEq8)
+  print("S. SP 8 vs heal 10: " .. tostring(v3) .. "  " .. tostring(r3))
+  check(arbCalls == 1 and type(d3) == "table" and type(d3.arbitration) == "table"
+    and d3.arbitration.declined ~= true,
+    "S: a Spell Power pair reaches the model and is priced (asked " .. arbCalls .. ", got " .. tostring(r3) .. ")")
+  check(type(r3) == "string" and r3:find("Spell Power", 1, true) == nil,
+    "S: nothing calls Spell Power unpriced or not counted (got " .. tostring(r3) .. ")")
+  check(V.healingAbsorbsSpellPower(V.profileFor(CA.buildSpec())) == true,
+    "S: Holy ranks Healing Power and not Spell Power, so it folds")
+  local folded = V.foldSpellPowerIntoHealing({ SpellPower = 18, Healing = 2, Intellect = 6 })
+  check(folded.SpellPower == nil and folded.Healing == 20 and folded.Intellect == 6,
+    "S: the fold moves Spell Power into Healing Power and keeps the rest")
   -- Equal Spell Power on both sides moves nothing, so the pair is still judged,
   -- and the disclosure does not name Spell Power.
   local zweiSP, wolfSP = {}, {}
@@ -418,7 +435,7 @@ do
     "N: Leveling, Role clear, healing enchant: no hint (got " .. tostring(r1) .. ")")
   local _, r2 = judge(TOTALS, SP_CAND, SP_EQ)
   check(arbCalls == 0 and type(r2) == "string" and r2:find("/up role spell", 1, true) == nil,
-    "N: Leveling, Role clear, Spell Power moves: no hint (got " .. tostring(r2) .. ")")
+    "N: Leveling, Role clear, a Spell Power Downgrade: no hint (got " .. tostring(r2) .. ")")
 end
 
 -- ── L2. the hint needs NO recorded role, and a spec with no context is Leveling
@@ -466,7 +483,7 @@ do
   local PROT_CAND = { "Guard's Greatsword", "Two-Hand  Sword", "69 - 105 Damage  Speed 3.40",
     "(25.6 damage per second)", "+12 Stamina" }
   local PROT_EQ = { "Old Greatsword", "Two-Hand  Sword", "69 - 105 Damage  Speed 3.40",
-    "(25.6 damage per second)", "+9 Stamina", "+10 Intellect" }
+    "(25.6 damage per second)", "+9 Stamina", "+4 Intellect" }
   setDB("prot", "raid", nil)
   local v, r, d, spec = judge(TOTALS, PROT_CAND, PROT_EQ)
   print("D. prot T-O: " .. tostring(v) .. "  " .. tostring(r))
@@ -712,9 +729,11 @@ if os.getenv("TS_VERDICT_SRC") == nil and os.getenv("TS_ADVISOR_SRC") == nil the
     { "the 'spell' order-word check dropped", " and spec.role == \"spell\"", "" },
     { "the model-on check dropped", "\t\t\tif type(Arb) == \"table\" and Arb.ENABLED == true then\n\t\t\t\ttd =",
       "\t\t\tif type(Arb) == \"table\" then\n\t\t\t\ttd =" },
-    { "the Spell Power guard dropped", "\t\t\t\tif Verdict.ranksAsDifferent(spDelta) then\n",
-      "\t\t\t\tif false then\n" },
-    { "the enchant guard dropped", "\t\t\t\t\tif eSide ~= nil then\n", "\t\t\t\t\tif false then\n" },
+    { "the Spell Power fold dropped from the tier walk",
+      "\t\tcand = Verdict.foldSpellPowerIntoHealing(cand)\n\t\teq = Verdict.foldSpellPowerIntoHealing(eq)\n", "" },
+    { "the Spell Power fold dropped from the model",
+      "\tcandStats = Verdict.foldSpellPowerIntoHealing(candStats)\n\teqStats = Verdict.foldSpellPowerIntoHealing(eqStats)\n", "" },
+    { "the enchant guard dropped", "\t\t\t\tif eSide ~= nil then\n", "\t\t\t\tif false then\n" },
     { "the enchant scan finds nothing",
       "if Verdict.enchantMayHeal(payload) then return side[2], payload end", "" },
     { "the healing-words check dropped",
