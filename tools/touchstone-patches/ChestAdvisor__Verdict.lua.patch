@@ -84,7 +84,20 @@
 # tests/touchstone_enchant_only_loss_spec.lua drives both pairs and the guards.
 --- a/ChestAdvisor/Verdict.lua
 +++ b/ChestAdvisor/Verdict.lua
-@@ -623,6 +623,37 @@
+@@ -347,8 +347,10 @@
+ -- candidate replaces, so the worn item is what it must be measured against.
+ -- For the slots that HAVE an armor type, and only when the worn material is
+ -- readable:
+---   * worn material ranked ABOVE the candidate is a real cost, never a veto —
+---     an UPGRADE softens to TRADE_OFF, and a TRADE_OFF becomes NOT_UPGRADE;
++--   * worn material ranked ABOVE the candidate is a real cost on a TRADE,
++--     never a veto of a win — a TRADE_OFF becomes NOT_UPGRADE; an UPGRADE
++--     stays an Upgrade (armor type, like armor value, does not block a
++--     ranked role-stat gain; Mightie 2026-11-29, Featherbead Bracers);
+ --   * worn material equal to or below the candidate changes nothing;
+ --   * an empty slot, or a worn material the tooltip did not yield, falls
+ --     through UNCHANGED (an unreadable worn item is not a downgrade).
+@@ -623,6 +625,37 @@
  	["Hit"]            = true,
  	["Crit"]           = true,
  	["FeralAttackPower"] = true,
@@ -122,7 +135,7 @@
  	-- Card t_4e1e1b1d (DD-2): healing-only and SCHOOL-specific spell damage.
  	-- Until this card every one of these sentences suppressed the item
  	-- ("cannot classify: Equip: Increases healing done by spells and effects by
-@@ -790,6 +821,28 @@
+@@ -790,6 +823,28 @@
  	-- ITEM_MOD_DAMAGE_PER_SECOND_SHORT): the packs price it as weaponDps, and
  	-- where they do, the table prices it as WDN.
  	ITEM_MOD_DAMAGE_PER_SECOND   = "WeaponDps",
@@ -151,7 +164,7 @@
  }
  
  -- May the client's own stat read EXPLAIN this tooltip line?
-@@ -1203,16 +1256,30 @@
+@@ -1203,16 +1258,30 @@
  -- still fires (AC-5).
  Verdict.HIT_RATING_PER_PERCENT  = 10
  Verdict.CRIT_RATING_PER_PERCENT = 14
@@ -188,7 +201,7 @@
  }
  
  -- ── CARD t_9d718a77: THE SPELLINGS THE CLIENT PRINTS FOR THOSE WORDS ──────
-@@ -1616,9 +1683,87 @@
+@@ -1616,9 +1685,87 @@
  	-- A chest's bare armor line ("12 Armor") lands here too and reads as
  	-- the known stat Armor — inert in practice, since no order in ORDERS
  	-- consumes Armor, and never a suppression trigger.
@@ -277,7 +290,7 @@
  	end
  	-- ── card t_9d718a77: THE RATING-TIP SPELLINGS OF THE TWO SCALE WORDS ────
  	-- The generic clause above reads "+12 Crit" / "+10 Hit" and nothing else,
-@@ -1660,6 +1805,14 @@
+@@ -1660,6 +1807,14 @@
  		end
  	end
  	-- proc line:  "Equip: +X Foo"
@@ -292,7 +305,7 @@
  	local pnum, pword = trimmed:match("^%s*Equip:%s*%+%s*(%d+)%s+(%a+)")
  	if pnum and pword then
  		return nil, "Equip:" .. pword
-@@ -1667,6 +1820,22 @@
+@@ -1667,6 +1822,22 @@
  	-- "Adds X" style lines, if the client ever uses them here.
  	local an, aw = trimmed:match("^%s*Adds%s*(%d+)%s+(%a+)")
  	if an and aw then return tonumber(an), aw end
@@ -315,7 +328,7 @@
  	-- ── card t_3cdbb70a (DD-1): the HIT and CRIT sentences ────────────────
  	-- The client prints these four phrasings, and until this card NOT ONE of
  	-- them was placeable: they carry a number, so they suppressed the item
-@@ -1752,6 +1921,62 @@
+@@ -1752,6 +1923,62 @@
  	if meleehitp then return Verdict.ratingFromPercent("Hit", tonumber(meleehitp)), "Hit" end
  	local meleecritp = stat_sentence:match("^improves your chance to get a critical strike by (%d+%.?%d*)%%$")
  	if meleecritp then return Verdict.ratingFromPercent("Crit", tonumber(meleecritp)), "Crit" end
@@ -378,7 +391,7 @@
  	-- Structural tooltip chrome (gate C1). Case-insensitive, anchored.
  	-- Matched against `plain` (color/|r stripped) so a colored stat line
  	-- (e.g. "|cff9d9d9d+12 agility|r") still classifies as a stat below,
-@@ -1982,7 +2207,23 @@
+@@ -1982,7 +2209,23 @@
  	-- cites (see the SPELL POWER note in Weights.lua).
  	local spn = plain:match(
  		"^equip:%s*increases damage and healing done by magical spells and effects by up to (%d+)%.?$")
@@ -402,7 +415,7 @@
  	-- ── card t_4e1e1b1d (DD-2): healing-only and school-specific damage ────
  	-- The two shapes the note above used to send to the suppression bucket.
  	-- They are exact matches, in the same style as the generic clause above:
-@@ -2173,8 +2414,16 @@
+@@ -2173,8 +2416,16 @@
  	Intellect  = { "intellect" },
  	Spirit     = { "spirit" },
  	Armor      = { "armor" },
@@ -421,7 +434,7 @@
  	-- card t_795eee9e: the extended reader's own phrasings. The plain one-word
  	-- lines (a "N Hit"-style spelling) fall back to the word's lowercased name
  	-- in lineNamesWord, so the entries below exist for the shapes the fallback
-@@ -2453,6 +2702,15 @@
+@@ -2453,6 +2704,15 @@
  -- not captured AND the line's own text talks about that stat. Nothing else about
  -- the parse changes, and with `apiWords` nil every branch below is byte-identical
  -- to the pre-card behaviour — the fail-closed answer for an absent API.
@@ -437,7 +450,7 @@
  local parseSide = function(lines, side, apiWords)
  	local stats, procWord, unknown, ignored, foreign = {}, nil, nil, {}, {}
  	if type(lines) ~= "table" then return stats, procWord, unknown, ignored, foreign end
-@@ -2545,9 +2803,12 @@
+@@ -2545,9 +2805,12 @@
  						local payload = line:match("^%s*[eE]nchanted%s*:%s*(.+)$")
  						unknown = unknown or ("Enchanted: " .. (payload or line))
  					else
@@ -450,7 +463,7 @@
  					end
  				end
  				-- side ~= "worn": the enchant line is dropped (not counted,
-@@ -2701,6 +2962,30 @@
+@@ -2701,6 +2964,30 @@
  			for i = 1, #pending do fold(pending[i]) end
  		end
  	end
@@ -481,7 +494,7 @@
  	return stats, procWord, unknown, ignored, foreign
  end
  
-@@ -3665,12 +3950,13 @@
+@@ -3665,12 +3952,13 @@
  --    and ranged critical chance."
  --
  -- — and a word that does not exist needs no entry, no factor and no guard.
@@ -500,7 +513,7 @@
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4201,12 +4487,1887 @@
+@@ -4201,12 +4489,1887 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -2394,7 +2407,42 @@
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4958,123 +7119,161 @@
+@@ -4788,9 +6951,14 @@
+ 	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
+ 	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
+ 	-- candidate against the class's best and hard-blocked upgrades the player
+-	-- could actually wear). A worn material ranked above the candidate turns an
+-	-- UPGRADE into TRADE_OFF and, exactly as before, a TRADE_OFF into
+-	-- NOT_UPGRADE. `emptySlot` short-circuits the rule where nothing is worn.
++	-- could actually wear). A worn material ranked above the candidate still
++	-- turns a TRADE_OFF into NOT_UPGRADE. An UPGRADE is no longer softened
++	-- (Mightie 2026-11-29, Featherbead Bracers): armor type, like armor value,
++	-- does not block a ranked role-stat gain. Softening that Upgrade to
++	-- Trade-off used to hand the pair to the healer model, which then printed
++	-- Sidegrade because a small Intellect gain sits under the 1% floor in a
++	-- 12-second leveling fight. `emptySlot` short-circuits the rule where
++	-- nothing is worn.
+ 	-- Unknown lines have already returned, so this does not hide a stat we
+ 	-- failed to read, and an unreadable WORN material falls through unchanged.
+ 	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
+@@ -4811,8 +6979,15 @@
+ 		if emptySlot then return verdict, reason end
+ 		local why = Verdict.lowerArmorReason(candLines, eqLines)
+ 		if why ~= nil then
++			-- (fk/verdict-material-upgrade, Mightie 2026-11-29, Featherbead
++			-- Bracers) A ranked-stat Upgrade is not softened by a worse armor
++			-- material. Armor type, like armor value, only breaks a tie: it
++			-- must not turn a clean Intellect win into a Trade-off that the
++			-- healer model then reads as a Sidegrade (a 12-second leveling
++			-- fight leaves +3 Int under the 1% floor). A genuine Trade-off
++			-- on a worse material still becomes Not-an-upgrade.
+ 			if verdict == "UPGRADE" then
+-				return TRADE_OFF, reason .. "; " .. why
++				return verdict, reason
+ 			end
+ 			return "NOT_UPGRADE", why
+ 		end
+@@ -4958,123 +7133,161 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -2486,16 +2534,6 @@
 -	-- model is never asked about it and its bytes cannot move. A nil from the
 -	-- judge (every caller that passes no totals, every refusal, any raise)
 -	-- falls through to the same `allowed` answer, which is today's.
--	--
--	-- THE FLAG (card t_ce1c4a4f). This call used to run whenever totals were
--	-- present, so the model was live while `Arbitration.ENABLED` read false and
--	-- the flag only LOOKED like a switch. It is the switch now: the flag is the
--	-- whole gate, read through the global at CALL time exactly as arbitrate
--	-- resolves the module (a VM that loads the two files separately is the same
--	-- machine as the client). Turning it back to false restores the bytes that
--	-- predate the seam with no revert, which is why the gate is kept.
--	local allowedV, allowedR = allow(verdict, reason)
--	if state == "trade_off" and allowedV == verdict and type(totals) == "table" then
 +	-- (card t_da23ec75) THE PROOF'S TERM LIST — order first (wording), then
 +	-- every word this pair's own pack prices (proof). One list, built by one
 +	-- function, read by the proof AND by the two loops that word its answer
@@ -2518,7 +2556,16 @@
 +	-- card t_58762500). The arbitration call belongs in THIS region: a trade-off
 +	-- pair is the only thing this engine ever offers the model, and this is the
 +	-- only place the shipped path hands one back.
-+	--
+ 	--
+-	-- THE FLAG (card t_ce1c4a4f). This call used to run whenever totals were
+-	-- present, so the model was live while `Arbitration.ENABLED` read false and
+-	-- the flag only LOOKED like a switch. It is the switch now: the flag is the
+-	-- whole gate, read through the global at CALL time exactly as arbitrate
+-	-- resolves the module (a VM that loads the two files separately is the same
+-	-- machine as the client). Turning it back to false restores the bytes that
+-	-- predate the seam with no revert, which is why the gate is kept.
+-	local allowedV, allowedR = allow(verdict, reason)
+-	if state == "trade_off" and allowedV == verdict and type(totals) == "table" then
 +	-- WHY IT WAS MISSING, named so the next re-cut can look for it: the region
 +	-- was replaced WHOLE by the weighted layer (card t_3a744b4a), and the
 +	-- replacement did not carry the call across with it. The old side of that
@@ -2572,9 +2619,10 @@
 +				d = (type(d) == "table") and d or {}
 +				d.arbitration = aDetail
 +				return v, r, d
-+			end
-+		end
-+	end
+ 			end
+ 		end
+ 	end
+-	return allowedV, allowedR
 +	if v ~= nil then return v, r, d end
 +end
 +
@@ -2604,8 +2652,8 @@
 +		for _, word in ipairs(terms) do
 +			if termSign(word, rawget(candStats, word), rawget(eqStats, word)) < 0 then
 +				return "NOT_UPGRADE", loseReason(word)
- 			end
- 		end
++			end
++		end
 +		return "NOT_UPGRADE", "not better than what's equipped"
 +	end
 +
@@ -2658,12 +2706,11 @@
 +		end
 +	end
 +	return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
- 	end
--	return allowedV, allowedR
++	end
  end
  
  
-@@ -5140,7 +7339,7 @@
+@@ -5140,7 +7353,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -2672,7 +2719,7 @@
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5875,12 +8074,20 @@
+@@ -5875,12 +8088,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -2696,7 +2743,7 @@
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5939,10 +8146,12 @@
+@@ -5939,10 +8160,12 @@
  		end
  	end
  
@@ -2713,7 +2760,7 @@
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6502,6 +8711,251 @@
+@@ -6502,6 +8725,251 @@
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
  
@@ -2965,7 +3012,7 @@
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
  	local wornNumbers = weaponNumbers(wornLines)
-@@ -6690,6 +9144,146 @@
+@@ -6690,6 +9158,146 @@
  		end
  	end
  
@@ -3112,7 +3159,7 @@
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6862,6 +9456,7 @@
+@@ -6862,6 +9470,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  
