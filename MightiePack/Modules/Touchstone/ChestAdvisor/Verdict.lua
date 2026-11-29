@@ -2702,6 +2702,15 @@ end
 -- not captured AND the line's own text talks about that stat. Nothing else about
 -- the parse changes, and with `apiWords` nil every branch below is byte-identical
 -- to the pre-card behaviour — the fail-closed answer for an absent API.
+-- (fk/verdict-enchant-only-loss) The WORN side's enchant bonus, kept apart
+-- from the item's own stats. parseSide still folds it in (t_ea70928d is
+-- unchanged); this weak-keyed side table only remembers WHICH part of the worn
+-- stats came from the enchant, keyed by the stats table parseSide returns, so
+-- Verdict.orderVerdict can ask "is the worn item ahead only by its enchant?".
+-- Nothing is added to the stats table itself, so every pairs() walk is
+-- byte-identical.
+local wornEnchantBonus = setmetatable({}, { __mode = "k" })
+
 local parseSide = function(lines, side, apiWords)
 	local stats, procWord, unknown, ignored, foreign = {}, nil, nil, {}, {}
 	if type(lines) ~= "table" then return stats, procWord, unknown, ignored, foreign end
@@ -2794,9 +2803,12 @@ local parseSide = function(lines, side, apiWords)
 						local payload = line:match("^%s*[eE]nchanted%s*:%s*(.+)$")
 						unknown = unknown or ("Enchanted: " .. (payload or line))
 					else
+						local bonus = wornEnchantBonus[stats] or {}
 						for w, v in pairs(encStats) do
 							stats[w] = (stats[w] or 0) + v
+							bonus[w] = (bonus[w] or 0) + v
 						end
+						wornEnchantBonus[stats] = bonus
 					end
 				end
 				-- side ~= "worn": the enchant line is dropped (not counted,
@@ -5991,6 +6003,43 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile)
 		return finish("UPGRADE",
 			Verdict.orderReason(profile, "upgrade", firstLabel, src),
 			firstLabel, "upgrade")
+	end
+
+	-- (fk/verdict-enchant-only-loss, Mightie's Resto druid boots and gloves,
+	-- 2026-11-29) A LOSS THAT IS ONLY THE OLD ITEM'S ENCHANT does not make a
+	-- trade-off. The top changed ranked tier is already a gain here (a first-tier
+	-- loss returned Downgrade above, enchant or not). If the worn item's ranked
+	-- losses all vanish once its enchant bonus is taken off — i.e. the candidate
+	-- item is equal or better on every ranked stat, item for item (the Nov 12
+	-- Conservative Pareto rule, applied to the items) — the answer is Upgrade,
+	-- and the reason says the old item was ahead only by its enchant (an enchant
+	-- can be re-applied; the item's own stats cannot). Same order, same tiers,
+	-- unvalued stats still count as 0: the walk below is this function again on
+	-- the worn stats minus the enchant.
+	local bonus = (#losses > 0 and type(eqStats) == "table")
+		and rawget(wornEnchantBonus, eqStats) or nil
+	if bonus ~= nil and unitConflictExtra == nil then
+		local base = {}
+		for w, v in pairs(eq) do base[w] = v end
+		for w, v in pairs(bonus) do
+			local left = (tonumber(base[w]) or 0) - v
+			if Verdict.ranksAsDifferent(left) then base[w] = left else base[w] = nil end
+		end
+		local bv, _, bd = Verdict.orderVerdict(cand, base, spec, nil, profile)
+		if bv == "UPGRADE" and type(bd) == "table" and type(bd.decidedBy) == "string" then
+			local named = {}
+			for _, word in ipairs(losses) do named[#named + 1] = playerWord(word) end
+			local note = "the old item is ahead only by its enchant ("
+				.. table.concat(named, ", ") .. ")"
+			local v, r, d = finish("UPGRADE",
+				Verdict.orderReason(profile, "upgrade", bd.decidedBy, src) .. " — " .. note,
+				bd.decidedBy, "upgrade")
+			if type(d) == "table" then
+				d.enchantOnly = losses
+				d.enchantNote = note
+			end
+			return v, r, d
+		end
 	end
 
 	-- First differing tier is a gain (or an intra-tier conflict) and a
