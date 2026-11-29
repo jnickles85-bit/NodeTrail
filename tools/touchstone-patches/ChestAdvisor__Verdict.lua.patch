@@ -73,6 +73,11 @@
 # is unchanged) and the walk is retried without it. First-tier losses stay
 # Downgrade. compareWeapon passes orderVerdict's new `strict` argument, so
 # weapons are unchanged. Wording is a placeholder.
+# The size check sums USABLE points: a capped tier (Hit, Expertise, Defense)
+# counts only its clamped in-window part, so over-cap points are not gains
+# (Review round 1). Amounts become points in one helper,
+# Verdict.minorLossPoints (parser units today; 1 point per percent is a
+# one-line switch there if the owner prefers it).
 # tests/touchstone_enchant_only_loss_spec.lua drives both pairs and the guards.
 --- a/ChestAdvisor/Verdict.lua
 +++ b/ChestAdvisor/Verdict.lua
@@ -492,7 +497,7 @@
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4201,12 +4487,1846 @@
+@@ -4201,12 +4487,1877 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -1799,6 +1804,18 @@
 +-- positions and the item's own numbers only.
 +Verdict.MINOR_LOSS_BOTTOM_TIERS = 1
 +
++-- The ONE place the minor-loss size check turns a stat amount into points.
++-- `units` is the usable amount in the parser's own unit for `word` (a rating
++-- for Hit/Crit/Haste/Parry/Block, which the parser lifts from percent text at
++-- Verdict.PERCENT_TO_RATING's rate; a plain number for primaries). Today a
++-- point is a parser unit, so 1% crit (14 rating) weighs 14 Stamina. That is an
++-- open question for Mightie; to count one point per percent instead, return
++-- units / (Verdict.ratingFromPercent(word, 1) or 1) here.
++function Verdict.minorLossPoints(word, units)
++	local _ = word
++	return tonumber(units) or 0
++end
++
 +-- `strict` (optional, sixth): true keeps the Nov 12 rule exactly, with no
 +-- minor-loss or enchant-only relief. compareWeapon passes it, so weapons are
 +-- judged as before.
@@ -1885,6 +1902,13 @@
 +	-- Tier positions for the minor-loss rule: the tier being walked, the first
 +	-- differing tier, and each loss's tier (parallel to `losses`).
 +	local curTier, firstTier, lossTier = nil, nil, {}
++	-- Usable signed amount per ranked word, in the parser's unit. A capped
++	-- tier records only its clamped (in-window) part, so over-cap points never
++	-- count as a gain in the minor-loss size check.
++	local usable = {}
++	local function addUsable(word, amount)
++		usable[word] = (usable[word] or 0) + (tonumber(amount) or 0)
++	end
 +	local unitConflictExtra = nil
 +
 +	local function note(kind, label, upWords, downWords)
@@ -1990,6 +2014,10 @@
 +						scale, unit)
 +					if ranksAsDifferent(delta) then
 +						local label = capLabel(tier, status)
++						-- Back to the parser's unit: a percent-unit clamp with a
++						-- known scale is percent; otherwise it is already raw.
++						local back = (unit ~= "raw" and type(scale) == "number" and scale ~= 0) and scale or 1
++						addUsable(word, delta * back)
 +						if delta > 0 then
 +							note("upgrade", label, { word }, nil)
 +						else
@@ -2004,6 +2032,7 @@
 +				for _, word in ipairs(tier.stats) do
 +					local delta = signedDelta(word)
 +					if ranksAsDifferent(delta) then
++						addUsable(word, delta)
 +						if delta > 0 then
 +							up[#up + 1] = word
 +						else
@@ -2066,14 +2095,21 @@
 +			end
 +		end
 +		if allMinor then
-+			-- Small: points lost on the bottom tiers <= points gained above.
++			-- Small: usable points lost on the bottom tiers <= usable points
++			-- gained above (capped tiers count only their in-window part).
 +			local up, down, seen = 0, 0, {}
 +			for _, word in ipairs(gains) do
-+				if not seen[word] then seen[word] = true; up = up + math.max(0, signedDelta(word)) end
++				if not seen[word] then
++					seen[word] = true
++					up = up + Verdict.minorLossPoints(word, math.max(0, usable[word] or 0))
++				end
 +			end
 +			seen = {}
 +			for _, word in ipairs(losses) do
-+				if not seen[word] then seen[word] = true; down = down + math.max(0, -signedDelta(word)) end
++				if not seen[word] then
++					seen[word] = true
++					down = down + Verdict.minorLossPoints(word, math.max(0, -(usable[word] or 0)))
++				end
 +			end
 +			if down > up then allMinor = false end
 +		end
@@ -2345,7 +2381,7 @@
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4958,123 +7078,161 @@
+@@ -4958,123 +7109,161 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -2523,10 +2559,9 @@
 +				d = (type(d) == "table") and d or {}
 +				d.arbitration = aDetail
 +				return v, r, d
- 			end
- 		end
- 	end
--	return allowedV, allowedR
++			end
++		end
++	end
 +	if v ~= nil then return v, r, d end
 +end
 +
@@ -2604,17 +2639,18 @@
 +			if c > e then
 +				return allow("UPGRADE", "upgrade: more " .. word .. " (" .. c .. " vs "
 +					.. e .. ") on an otherwise equal item")
-+			end
+ 			end
 +			return "NOT_UPGRADE", "less " .. word .. " (" .. c .. " vs "
 +				.. e .. ") on an otherwise equal item"
-+		end
-+	end
+ 		end
+ 	end
+-	return allowedV, allowedR
 +	return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
 +	end
  end
  
  
-@@ -5140,7 +7298,7 @@
+@@ -5140,7 +7329,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -2623,7 +2659,7 @@
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5875,12 +8033,20 @@
+@@ -5875,12 +8064,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -2647,7 +2683,7 @@
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5939,10 +8105,12 @@
+@@ -5939,10 +8136,12 @@
  		end
  	end
  
@@ -2664,7 +2700,7 @@
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6502,6 +8670,251 @@
+@@ -6502,6 +8701,251 @@
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
  
@@ -2916,7 +2952,7 @@
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
  	local wornNumbers = weaponNumbers(wornLines)
-@@ -6690,6 +9103,146 @@
+@@ -6690,6 +9134,146 @@
  		end
  	end
  
@@ -3063,7 +3099,7 @@
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6862,6 +9415,7 @@
+@@ -6862,6 +9446,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  

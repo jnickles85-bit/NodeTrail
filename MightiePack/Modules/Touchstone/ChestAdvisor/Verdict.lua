@@ -5784,6 +5784,18 @@ end
 -- positions and the item's own numbers only.
 Verdict.MINOR_LOSS_BOTTOM_TIERS = 1
 
+-- The ONE place the minor-loss size check turns a stat amount into points.
+-- `units` is the usable amount in the parser's own unit for `word` (a rating
+-- for Hit/Crit/Haste/Parry/Block, which the parser lifts from percent text at
+-- Verdict.PERCENT_TO_RATING's rate; a plain number for primaries). Today a
+-- point is a parser unit, so 1% crit (14 rating) weighs 14 Stamina. That is an
+-- open question for Mightie; to count one point per percent instead, return
+-- units / (Verdict.ratingFromPercent(word, 1) or 1) here.
+function Verdict.minorLossPoints(word, units)
+	local _ = word
+	return tonumber(units) or 0
+end
+
 -- `strict` (optional, sixth): true keeps the Nov 12 rule exactly, with no
 -- minor-loss or enchant-only relief. compareWeapon passes it, so weapons are
 -- judged as before.
@@ -5870,6 +5882,13 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 	-- Tier positions for the minor-loss rule: the tier being walked, the first
 	-- differing tier, and each loss's tier (parallel to `losses`).
 	local curTier, firstTier, lossTier = nil, nil, {}
+	-- Usable signed amount per ranked word, in the parser's unit. A capped
+	-- tier records only its clamped (in-window) part, so over-cap points never
+	-- count as a gain in the minor-loss size check.
+	local usable = {}
+	local function addUsable(word, amount)
+		usable[word] = (usable[word] or 0) + (tonumber(amount) or 0)
+	end
 	local unitConflictExtra = nil
 
 	local function note(kind, label, upWords, downWords)
@@ -5975,6 +5994,10 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 						scale, unit)
 					if ranksAsDifferent(delta) then
 						local label = capLabel(tier, status)
+						-- Back to the parser's unit: a percent-unit clamp with a
+						-- known scale is percent; otherwise it is already raw.
+						local back = (unit ~= "raw" and type(scale) == "number" and scale ~= 0) and scale or 1
+						addUsable(word, delta * back)
 						if delta > 0 then
 							note("upgrade", label, { word }, nil)
 						else
@@ -5989,6 +6012,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 				for _, word in ipairs(tier.stats) do
 					local delta = signedDelta(word)
 					if ranksAsDifferent(delta) then
+						addUsable(word, delta)
 						if delta > 0 then
 							up[#up + 1] = word
 						else
@@ -6051,14 +6075,21 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 			end
 		end
 		if allMinor then
-			-- Small: points lost on the bottom tiers <= points gained above.
+			-- Small: usable points lost on the bottom tiers <= usable points
+			-- gained above (capped tiers count only their in-window part).
 			local up, down, seen = 0, 0, {}
 			for _, word in ipairs(gains) do
-				if not seen[word] then seen[word] = true; up = up + math.max(0, signedDelta(word)) end
+				if not seen[word] then
+					seen[word] = true
+					up = up + Verdict.minorLossPoints(word, math.max(0, usable[word] or 0))
+				end
 			end
 			seen = {}
 			for _, word in ipairs(losses) do
-				if not seen[word] then seen[word] = true; down = down + math.max(0, -signedDelta(word)) end
+				if not seen[word] then
+					seen[word] = true
+					down = down + Verdict.minorLossPoints(word, math.max(0, -(usable[word] or 0)))
+				end
 			end
 			if down > up then allMinor = false end
 		end
