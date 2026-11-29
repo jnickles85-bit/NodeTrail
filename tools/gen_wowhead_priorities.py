@@ -719,7 +719,8 @@ def leveling_source_string(rec: dict) -> str:
     return (
         f"{rec['url']} (updated {updated}, fetched {fetched}). "
         f"{rec['source']} {rec['spec']} {rec['class']} leveling stat priority, by {author}. "
-        "Leveling context below 60 only (Mightie, 2026-11-29). "
+        + (f"Order from {rec['orderSource']}: {rec['orderVerbatim']}. " if rec.get("orderSource") else "")
+        + "Leveling context below 60 only (Mightie, 2026-11-29). "
         "Order-only; no invented numeric weights."
     )
 
@@ -735,6 +736,12 @@ def emit_leveling(display: str, rec: dict, class_name: str, profile_kind: str) -
         # It is emitted as a one-line Lua comment, so a newline would end the
         # comment and turn the rest of the note into code.
         raise SystemExit(f"leveling orderNote must be one non-empty line for {rec['class']} {rec['spec']}")
+    for field in ("orderSource", "orderVerbatim"):
+        val = rec.get(field)
+        if val is not None and (not isinstance(val, str) or not val.strip() or "\n" in val or "\r" in val):
+            raise SystemExit(f"leveling {field} must be one non-empty line for {rec['class']} {rec['spec']}")
+    if bool(rec.get("orderSource")) != bool(rec.get("orderVerbatim")) or (rec.get("orderSource") and not note):
+        raise SystemExit(f"leveling orderSource needs orderVerbatim and an orderNote for {rec['class']} {rec['spec']}")
     if len(verbatim) != len(tiers_raw) and not note:
         # A list reshaped from the page's numbering (tiers split or moved) must
         # say why in its orderNote; any other mismatch is a transcription slip.

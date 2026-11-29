@@ -4593,14 +4593,19 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/arms-warrior-leveling",
 				updated = "2026-11-16",
 				fetched = "2026-11-29",
-				-- order note: Only Agility moves. The page puts it with Critical Strike at 3, above Strength & Attack Power at 4; here it sits on one tier with Strength & Attack Power, and Critical Strike keeps its place above them, as the page's numbering and its intro ("look for Hit, Expertise, Critical Strike and Strength") have it. The page's numbered sections list the stats to look for; they are not a ranking: it never says Agility beats Strength, and it calls Strength "one of your best stats for leveling" and items with both "some of your best possible gear choices". Mightie, 2026-11-29: "it just lists stats not the actual ranking". He ruled on Strength vs Agility only: a DPS warrior gaining Strength and losing Agility is an upgrade, which Verdict.STAT_DOMINANCE decides within this tier. Agility joins the Strength tier rather than going below it so that every comparison that doesn't involve Agility (Strength and Attack Power against Hit, Expertise or Critical Strike) stays exactly as the page has it.
+				-- order note: The tier order is the Arms line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026 from ConquestCapped, Icy Veins, Method, mmonster, MythicSim and Wowhead Forever guides), one stat per tier: Weapon DPS > Hit > Expertise > Crit > Strength > Haste > Agility > Attack Power > Stamina. Mightie, 2026-11-29: "Here is a priority list. I know it's not the way I want us to determine upgrades, and at the end game, at level 60, but this has to help on the way there for leveling". The Icy Veins page above is the original leveling source; its numbered sections list the stats to look for and are not a ranking (Mightie: "it just lists stats not the actual ranking"). The doc's caps (Hit 8%, Expertise 6.5%) are for level 63 raid bosses and are not used while leveling. Strength above Agility also matches his rule that a DPS warrior gaining Strength and losing Agility is an upgrade (Verdict.STAT_DOMINANCE).
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
-					{ name = "Hit & Expertise", stats = { "Hit", "Expertise" } },
+					{ name = "Hit", stats = { "Hit" } },
+					{ name = "Expertise", stats = { "Expertise" } },
 					{ name = "Crit", stats = { "Crit" } },
-					{ name = "Strength & Attack Power & Agility", stats = { "Strength", "AttackPower", "Agility" } },
+					{ name = "Strength", stats = { "Strength" } },
+					{ name = "Haste", stats = { "Haste" } },
+					{ name = "Agility", stats = { "Agility" } },
+					{ name = "Attack Power", stats = { "AttackPower" } },
+					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/arms-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Arms Warrior leveling stat priority, by Abide. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/arms-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Arms Warrior leveling stat priority, by Abide. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Arms (2H): Weapon DPS > Hit 8% > Expertise 6.5% > Crit > Strength > Haste > Agility > Attack Power > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
 			},
 		},
 		fury = {
@@ -6615,11 +6620,14 @@ Verdict.LOPSIDED_POINT_WORDS = {
 -- 10 str and losing agility is always an upgrade". As built and kept on
 -- purpose: amounts do not matter (+1 Strength for -50 Agility is an Upgrade),
 -- and it applies on every list, Leveling included. Fury Leveling ranks
--- Strength above Agility; Arms Leveling puts Agility on the Strength & Attack
--- Power tier, where this rule settles the two (the Icy Veins Arms page's
--- numbered sections are not a ranking; see that list's order note). Since the Agility difference is set aside, an Agility gain cannot
--- help forgive a Strength loss (#69). A worse armor material does not soften the resulting
--- Upgrade (#71). Mightie, 2:27 PM: Warriors only; no reason text for it.
+-- Strength above Agility, and so does Arms Leveling, whose order comes from
+-- Mightie's WoW Forever level 60 stat priority doc (see that list's order
+-- note). The lists alone would still let amounts count (+1 Strength for -20
+-- Agility is a lopsided Downgrade without this rule), so the rule stays.
+-- Since the Agility difference is set aside, an Agility gain cannot help
+-- forgive a Strength loss (#69). A worse armor material does not soften the
+-- resulting Upgrade (#71). Mightie, 2:27 PM: Warriors only; no reason text
+-- for it.
 Verdict.STAT_DOMINANCE = {
 	WARRIOR = {
 		arms = { Strength = { "Agility" } },

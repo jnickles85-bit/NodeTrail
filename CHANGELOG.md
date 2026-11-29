@@ -14,14 +14,14 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   first and Strength sits in the middle. Hunters drop to an 8% hit cap and add Haste, Protection
   Warriors pick up Block Value, Feral Bear (Offensive) puts Crit above Haste, and Enhancement and
   Elemental Shamans get reordered lists. The rest are small renames or new page dates.
-- **Arms leveling no longer ranks Agility above Strength.** The Icy Veins page lists Agility and
-  Crit before Strength, but its numbered sections are a list of stats to look for, not a ranking:
-  it calls Strength one of your best leveling stats. Only Agility moves. It now shares Strength
-  and Attack Power's place, where Strength beats it (see below), and Attack Power and Agility
-  are even. Crit stays above Strength, as the page has it. Because Agility now sits at the bottom
-  of the list, a small Agility loss next to a Hit, Expertise or Crit gain can read Upgrade, and
-  Crit now beats Agility. Comparisons without Agility read as before. Fury's list already had
-  Strength first.
+- **Arms leveling has a new stat order.** It now follows the Arms line of a WoW: Forever level 60
+  stat priority list compiled Nov 29 from several Forever guides: Weapon DPS, Hit, Expertise,
+  Crit, Strength, Haste, Agility, Attack Power, Stamina. The Icy Veins leveling page stays the
+  source of the list; its numbered sections name the stats to look for but don't rank them.
+  Compared with the page's order, Strength and Crit now beat Agility, Hit beats Expertise,
+  Strength beats Attack Power, and Haste and Stamina count. A small Stamina loss can read Upgrade,
+  but a small Strength, Attack Power or Agility loss no longer does. Hit and Expertise caps aren't
+  used while leveling. Other specs' lists are unchanged.
 - **Leveling has its own lists now.** When Context is set to Leveling and you're under 60,
   Touchstone uses the leveling stat priority for your spec from Icy Veins (Mobalytics for
   Warlocks). Dungeon, Raid and level 60 still use the Wowhead lists. Feral Bear has no leveling
