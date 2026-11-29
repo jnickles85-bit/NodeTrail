@@ -103,7 +103,10 @@ STAT_MAP = {
     # "+5 Feral Combat Skill" parses as WeaponSkill (Verdict skill parser).
     "feral combat skill": ["WeaponSkill"],
     "block value": ["Block"],
-    # Leveling pages say just "Block" (value or chance not split): a tie.
+    # Leveling pages say just "Block". Where the page does not split value
+    # from chance (Protection Warrior names both in its text) it is a tie.
+    # Protection Paladin's Icy Veins page defines Block as the chance to block,
+    # so that record's tier says "Block Chance" and maps to BlockChance only.
     "block": ["Block", "BlockChance"],
     "critical chance": ["Crit"],
     "attack power (ap)": ["AttackPower"],
@@ -650,12 +653,17 @@ def source_string(rec: dict) -> str:
     intro = rec.get("intro") or ""
     notes = " ".join(rec.get("notes") or []) if isinstance(rec.get("notes"), list) else (rec.get("notes") or "")
     blob = intro + " " + str(notes)
-    if rec.get("spec") == "Retribution" or re.search(r"\bbeta\b", blob, re.I) or "will shift" in blob.lower():
-        if "beta" in blob.lower() or "will shift" in blob.lower() or rec.get("spec") == "Retribution":
-            bits.append(
-                "The page is built from beta data and says the priority will shift once "
-                "level 60 dungeon and raid gear is available. "
-            )
+    low = blob.lower()
+    if "third-party simulator" in low:
+        bits.append(
+            "The page is built from third-party simulator data and says to expect "
+            "it to shift over time. "
+        )
+    elif re.search(r"\bbeta\b", blob, re.I) or "will shift" in low:
+        bits.append(
+            "The page is built from beta data and says the priority will shift once "
+            "level 60 dungeon and raid gear is available. "
+        )
     bits.append("Order-only; no invented numeric weights.")
     return "".join(bits)
 

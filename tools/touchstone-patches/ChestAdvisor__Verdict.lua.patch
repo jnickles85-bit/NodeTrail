@@ -537,7 +537,7 @@
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4201,12 +4489,2622 @@
+@@ -4201,12 +4489,2618 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -897,7 +897,7 @@
 +					{ name = "Stamina", stats = { "Stamina" } },
 +					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage", "HolyPower" } },
 +					{ name = "Strength", stats = { "Strength" } },
-+					{ name = "Block Value & Block Chance", stats = { "Block", "BlockChance" } },
++					{ name = "Block Chance", stats = { "BlockChance" } },
 +					{ name = "Hit", stats = { "Hit" } },
 +					{ name = "Defense", stats = { "Defense" } },
 +					{ name = "Armor", stats = { "Armor" } },
@@ -946,7 +946,7 @@
 +					{ name = "Stamina", stats = { "Stamina" } },
 +					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage", "HolyPower" } },
 +					{ name = "Strength", stats = { "Strength" } },
-+					{ name = "Block Value & Block Chance", stats = { "Block", "BlockChance" } },
++					{ name = "Block Chance", stats = { "BlockChance" } },
 +					{ name = "Hit", stats = { "Hit" } },
 +					{ name = "Defense", stats = { "Defense" } },
 +					{ name = "Armor", stats = { "Armor" } },
@@ -995,7 +995,7 @@
 +					{ name = "Stamina", stats = { "Stamina" } },
 +					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage", "HolyPower" } },
 +					{ name = "Strength", stats = { "Strength" } },
-+					{ name = "Block Value & Block Chance", stats = { "Block", "BlockChance" } },
++					{ name = "Block Chance", stats = { "BlockChance" } },
 +					{ name = "Hit", stats = { "Hit" } },
 +					{ name = "Defense", stats = { "Defense" } },
 +					{ name = "Armor", stats = { "Armor" } },
@@ -1026,7 +1026,7 @@
 +				{ name = "Spell Penetration", stats = { "SpellPenetration" } },
 +				{ name = "Stamina", stats = { "Stamina" } },
 +			},
-+			source = "https://www.wowhead.com/forever/guide/classes/paladin/retribution/stat-priority-pve-dps (updated 2026-11-23, fetched 2026-11-29). Wowhead Retribution Paladin Stat Priority in WoW Forever, by Surveillant. The page is built from beta data and says the priority will shift once level 60 dungeon and raid gear is available. Order-only; no invented numeric weights.",
++			source = "https://www.wowhead.com/forever/guide/classes/paladin/retribution/stat-priority-pve-dps (updated 2026-11-23, fetched 2026-11-29). Wowhead Retribution Paladin Stat Priority in WoW Forever, by Surveillant. The page is built from third-party simulator data and says to expect it to shift over time. Order-only; no invented numeric weights.",
 +			leveling = {
 +				name = "Retribution",
 +				kind = "order",
@@ -1292,10 +1292,6 @@
 +				{ name = "Spirit", stats = { "Spirit" } },
 +				{ name = "MP5", stats = { "MP5" } },
 +				{ name = "Spell Damage", stats = { "SpellDamage", "SpellPower" }, levelingOnly = true },
-+				{ name = "Hit", stats = { "Hit" }, levelingOnly = true, capPercent = 17, hitKind = "spell", ratingPerPercent = 10 },
-+				{ name = "Spell Penetration", stats = { "SpellPenetration" }, levelingOnly = true },
-+				{ name = "Strength", stats = { "Strength" }, levelingOnly = true },
-+				{ name = "Stamina", stats = { "Stamina" } },
 +			},
 +			source = "https://www.wowhead.com/forever/guide/classes/shaman/restoration/stat-priority-pve-healer (updated 2026-11-01, fetched 2026-11-29). Wowhead Restoration Shaman Stat Priority in WoW Forever, by Woah. Order-only; no invented numeric weights.",
 +			leveling = {
@@ -1550,7 +1546,7 @@
 +				context = "leveling",
 +				listSource = "Mobalytics",
 +				url = "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide",
-+				updated = "2026-11-22",
++				updated = "2026-11-23",
 +				fetched = "2026-11-29",
 +				tiers = {
 +					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage" } },
@@ -1561,7 +1557,7 @@
 +					{ name = "Spirit", stats = { "Spirit" } },
 +					{ name = "Haste", stats = { "Haste" } },
 +				},
-+				source = "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide (updated 2026-11-22, fetched 2026-11-29). Mobalytics Affliction Warlock leveling stat priority, by Crix. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
++				source = "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide (updated 2026-11-23, fetched 2026-11-29). Mobalytics Affliction Warlock leveling stat priority, by Crix. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
 +			},
 +		},
 +		demonology = {
@@ -1586,7 +1582,7 @@
 +				context = "leveling",
 +				listSource = "Mobalytics",
 +				url = "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide",
-+				updated = "2026-11-22",
++				updated = "2026-11-23",
 +				fetched = "2026-11-29",
 +				tiers = {
 +					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage" } },
@@ -1597,7 +1593,7 @@
 +					{ name = "Spirit", stats = { "Spirit" } },
 +					{ name = "Haste", stats = { "Haste" } },
 +				},
-+				source = "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide (updated 2026-11-22, fetched 2026-11-29). Mobalytics Demonology Warlock leveling stat priority, by Crix. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
++				source = "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide (updated 2026-11-23, fetched 2026-11-29). Mobalytics Demonology Warlock leveling stat priority, by Crix. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
 +			},
 +		},
 +		destruction = {
@@ -1622,7 +1618,7 @@
 +				context = "leveling",
 +				listSource = "Mobalytics",
 +				url = "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide",
-+				updated = "2026-11-22",
++				updated = "2026-11-23",
 +				fetched = "2026-11-29",
 +				tiers = {
 +					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage" } },
@@ -1633,7 +1629,7 @@
 +					{ name = "Spirit", stats = { "Spirit" } },
 +					{ name = "Haste", stats = { "Haste" } },
 +				},
-+				source = "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide (updated 2026-11-22, fetched 2026-11-29). Mobalytics Destruction Warlock leveling stat priority, by Crix. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
++				source = "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide (updated 2026-11-23, fetched 2026-11-29). Mobalytics Destruction Warlock leveling stat priority, by Crix. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
 +			},
 +		},
 +	},
@@ -3166,7 +3162,7 @@
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4571,6 +7469,11 @@
+@@ -4571,6 +7465,11 @@
  	if type(totals) ~= "table" then return nil end
  	local A = rawget(_G, "Arbitration")
  	if type(A) ~= "table" or type(A.judge) ~= "function" then return nil end
@@ -3178,7 +3174,7 @@
  	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
  	if not ok then return nil end
  	if type(v) ~= "table" then
-@@ -4788,9 +7691,14 @@
+@@ -4788,9 +7687,14 @@
  	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
  	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
  	-- candidate against the class's best and hard-blocked upgrades the player
@@ -3196,7 +3192,7 @@
  	-- Unknown lines have already returned, so this does not hide a stat we
  	-- failed to read, and an unreadable WORN material falls through unchanged.
  	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
-@@ -4811,8 +7719,15 @@
+@@ -4811,8 +7715,15 @@
  		if emptySlot then return verdict, reason end
  		local why = Verdict.lowerArmorReason(candLines, eqLines)
  		if why ~= nil then
@@ -3213,7 +3209,7 @@
  			end
  			return "NOT_UPGRADE", why
  		end
-@@ -4958,123 +7873,161 @@
+@@ -4958,123 +7869,161 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -3482,7 +3478,7 @@
  end
  
  
-@@ -5140,7 +8093,7 @@
+@@ -5140,7 +8089,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -3491,7 +3487,7 @@
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5875,12 +8828,20 @@
+@@ -5875,12 +8824,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -3515,7 +3511,7 @@
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5939,10 +8900,12 @@
+@@ -5939,10 +8896,12 @@
  		end
  	end
  
@@ -3532,7 +3528,7 @@
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6502,6 +9465,256 @@
+@@ -6502,6 +9461,256 @@
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
  
@@ -3789,7 +3785,7 @@
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
  	local wornNumbers = weaponNumbers(wornLines)
-@@ -6690,6 +9903,141 @@
+@@ -6690,6 +9899,141 @@
  		end
  	end
  
@@ -3931,7 +3927,7 @@
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6862,6 +10210,7 @@
+@@ -6862,6 +10206,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  
