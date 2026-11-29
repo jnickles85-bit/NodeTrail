@@ -41,8 +41,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   Strength and the other more Agility, the Agility difference is set aside. How much of each
   doesn't matter: +1 Strength for -20 Agility reads Upgrade, and +20 Agility for -1 Strength
   reads Downgrade. It applies on every list, Leveling included, and for weapons too. Any other
-  stat the item loses is still judged as usual, and the tooltip keeps its usual wording. Only
-  Arms and Fury Warriors work this way; other specs are unchanged.
+  stat the item loses is still judged as usual. The set-aside Agility doesn't count, but a
+  Trade-off still lists it with the other stats (for example "+Strength vs -Agility, -Haste").
+  Only Arms and Fury Warriors work this way; other specs are unchanged.
 - **Spell power counts for healers.** "Increases damage and healing done" now counts as Healing
   Power on healer lists that only name Healing Power, and healer weapon comparisons that move it
   are judged instead of skipped. Casters, melee and tanks keep spell power as damage.

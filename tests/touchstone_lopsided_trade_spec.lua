@@ -511,6 +511,39 @@ do
   check(o1 == "NOT_UPGRADE" and type(o1r) == "string" and o1r:find("loses much more", 1, true),
     "rule off, Arms Leveling: +1 Strength vs -20 Agility is the lopsided Downgrade (got " .. tostring(o1) .. ")")
   check(o3 == "TRADE_OFF", "rule off, Arms Leveling: +1 Expertise +4 Agility vs +5 Strength is a Trade-off (got " .. tostring(o3) .. ")")
+  -- Mightie: "Still list the lost Agility in the tooltip, it just doesn't
+  -- count". The set-aside Agility shows in the Trade-off text like any other
+  -- stat, and the verdict is the one it had without it. No reason text.
+  do
+    local AD = spec("WARRIOR", "arms", "dungeon")
+    AD.level = 60
+    local pAD = V.profileFor(AD)
+    local tv, tr, td = V.orderVerdict({ Strength = 1 }, { Agility = 50, Haste = 1 }, AD, nil, pAD)
+    check(tv == "TRADE_OFF" and type(tr) == "string"
+        and tr:find("Trade-off: +Strength vs " .. "\226\136\146" .. "Agility, " .. "\226\136\146" .. "Haste", 1, true)
+        and tr:find("outranks", 1, true) == nil,
+      "Arms: +1 Strength vs -50 Agility -1 Haste lists the Agility and stays a Trade-off (got "
+        .. tostring(tv) .. ": " .. tostring(tr) .. ")")
+    check(type(td) == "table" and type(td.tradeOffText) == "string" and td.tradeOffText:find("Agility", 1, true),
+      "Arms: the detail's Trade-off text lists the Agility too")
+    -- Same verdict and decider as the pair without any Agility.
+    local nv, nr = V.orderVerdict({ Strength = 1 }, { Haste = 1 }, AD, nil, pAD)
+    check(nv == tv and type(nr) == "string" and nr:find("decided by Strength", 1, true) and tr:find("decided by Strength", 1, true),
+      "Arms: the Agility does not count (same verdict as +1 Strength vs -1 Haste, got " .. tostring(nv) .. ")")
+    -- The reverse: a set-aside Agility gain is listed with the gains.
+    local rv, rr = V.orderVerdict({ Agility = 50, Hit = 10 }, { Strength = 1 }, AD, nil, pAD)
+    check(rv == "TRADE_OFF" and type(rr) == "string" and rr:find("+Agility vs", 1, true),
+      "Arms: +Hit +50 Agility vs -1 Strength lists the Agility gain (got " .. tostring(rv) .. ": " .. tostring(rr) .. ")")
+    -- A pure Strength-for-Agility Upgrade names no stats, like any Upgrade.
+    local uv, ur = V.orderVerdict({ Strength = 1 }, { Agility = 50 }, AD, nil, pAD)
+    check(uv == "UPGRADE" and ur == "decided by Strength [Arms]",
+      "Arms: +1 Strength vs -50 Agility is a plain Upgrade (got " .. tostring(uv) .. ": " .. tostring(ur) .. ")")
+    -- Armor path, same text.
+    local ev, er = V.evaluate({ canUse = true, line = { "C", "Chest Plate", "400 Armor", "+1 Strength" } },
+      { line = { "W", "Chest Plate", "400 Armor", "+50 Agility", "Equip: Improves your haste rating by 1." } }, AD)
+    check(ev == "TRADE_OFF" and type(er) == "string" and er:find("Agility", 1, true),
+      "Arms armor: the Trade-off lists the Agility (got " .. tostring(ev) .. ": " .. tostring(er) .. ")")
+  end
   -- Other specs are not touched.
   for _, row in ipairs({ { "WARRIOR", "prot" }, { "PALADIN", "ret" }, { "SHAMAN", "enhancement" }, { "DRUID", "feral_cat" } }) do
     check(V.dominanceFor(spec(row[1], row[2], "dungeon")) == nil, row[1] .. " " .. row[2] .. ": no dominance")
