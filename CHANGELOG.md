@@ -8,6 +8,15 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Held for the next release
+- **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
+  re-derives the M11 pin first.
+- **A two-sided Block tie** reads "no change" in the pack where upstream decides it on the ordinal
+  tiebreak (`t_a4124aed`; fix written and held).
+- Contract Y (`t_0bf5c207`) — parked, not scheduled. Superseded by the engine measurement, not by neglect.
+
+## [0.3.14-beta] - 2026-11-29
+
 ### Changed
 - **Touchstone re-pinned to StatForge `bb03d13`** (#128, #129, #130). It brings:
   - **One Ledger colours.** Every surface draws the same pair: the tooltip line, the bag arrow's
@@ -101,13 +110,6 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   with its three boxes. It now sits on Role's row in the same right-hand column and moves and clips
   with the stack. `tests/touchstone_context_scroll_spec.lua` pins it and fails on the old shape.
   The change is in `tools/touchstone-patches/OptionsTab.lua.patch`, and `--verify-shipped` passes.
-
-### Held for the next release
-- **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
-  re-derives the M11 pin first.
-- **A two-sided Block tie** reads "no change" in the pack where upstream decides it on the ordinal
-  tiebreak (`t_a4124aed`; fix written and held).
-- Contract Y (`t_0bf5c207`) — parked, not scheduled. Superseded by the engine measurement, not by neglect.
 
 ## [0.3.13-beta] - 2026-11-18
 
