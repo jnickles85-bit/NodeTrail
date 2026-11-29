@@ -324,8 +324,8 @@ check(bv == "UNKNOWN" and br == "cannot classify: Bananas (on the equipped item)
 -- ---- 7. The tokens the summary strip counts are unchanged -----------------
 -- window_summary_strip_spec buckets on these three strings. All three still
 -- come out of the reader at this pin:
-local tv, tr = V.evaluate({ canUse = true, line = { "X", "Back", "10 Armor", "+1 Agility" } },
-  { line = { "Y", "Back", "500 Armor", "+10 Stamina" } }, RET_SPEC, nil)
+local tv, tr = V.evaluate({ canUse = true, line = { "X", "Back", "10 Armor", "+2 Agility" } },
+  { line = { "Y", "Back", "500 Armor", "+3 Stamina" } }, RET_SPEC, nil)
 check(tv == "TRADE_OFF",
   "a one-sided Agility gain against a Stamina loss is still a TRADE_OFF; got "
     .. tostring(tv) .. " | " .. tostring(tr))

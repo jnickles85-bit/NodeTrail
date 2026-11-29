@@ -6408,6 +6408,67 @@ function Verdict.minorLossPoints(word, units)
 	return tonumber(units) or 0
 end
 
+-- (fk/healer-spellpower-fold, Mightie Nov 29) SPELL POWER HEALS. The parser
+-- reads "Increases damage and healing done by magical spells and effects by up
+-- to N" as SpellPower: N healing AND N damage. The Wowhead healer lists (Resto
+-- Druid, Holy Paladin, Holy Priest) rank "Healing Power" and never name Spell
+-- Power, so before this the line was unranked and silently dropped: a staff with
+-- +18 Spell Power read as a Spirit Trade-off against a club with +2 Spirit. On a
+-- list that ranks Healing and does NOT rank SpellPower, the SpellPower amount is
+-- added to Healing (one point of each is one point of healing, so this is a sum,
+-- not a conversion). A list that ranks SpellPower itself keeps it where the page
+-- put it, untouched.
+local function ranksWord(profile, word)
+	if type(profile) ~= "table" or type(profile.tiers) ~= "table" then return false end
+	for _, tier in ipairs(profile.tiers) do
+		for _, w in ipairs(type(tier) == "table" and type(tier.stats) == "table" and tier.stats or {}) do
+			if w == word then return true end
+		end
+	end
+	return false
+end
+
+--- A copy of `stats` with SpellPower folded into Healing, or `stats` itself.
+function Verdict.foldSpellPowerIntoHealing(stats)
+	if type(stats) ~= "table" then return stats end
+	local sp = tonumber(stats.SpellPower)
+	if sp == nil or sp == 0 then return stats end
+	local out = {}
+	for k, x in pairs(stats) do out[k] = x end
+	out.Healing = (tonumber(out.Healing) or 0) + sp
+	out.SpellPower = nil
+	return out
+end
+
+--- True when this order profile should read SpellPower as Healing.
+function Verdict.healingAbsorbsSpellPower(profile)
+	return ranksWord(profile, "Healing") and not ranksWord(profile, "SpellPower")
+end
+
+-- (fk/healer-spellpower-fold, Mightie Nov 29: "with any role something like
+-- this shouldnt be considered. Way to many stat losses") A LOPSIDED TRADE IS A
+-- DOWNGRADE. When the first changed ranked tier is a gain but the ranked losses
+-- add up to at least this many times the ranked gains (usable points, scored by
+-- Verdict.minorLossPoints, the same scale the minor-loss rule uses), the answer
+-- is Downgrade instead of Trade-off, for every profile and for weapons too.
+-- +2 Spirit against -4 Intellect is 4 vs 2: a Downgrade. +3 Spirit against -1
+-- Intellect stays a Trade-off. It runs after the minor-loss and enchant-only
+-- reliefs, so a loss they forgive is never counted here.
+--
+-- Only stats whose points sit on one scale are counted: the primaries and the
+-- spell power family. A rating lifted from percent text (Hit, Crit, Haste,
+-- Expertise, Defense), weapon DPS, weapon skill, Attack Power, MP5 and Armor are
+-- on other scales, and nothing here converts them. So a gain on one of those
+-- turns the rule off (it cannot say the gain is small), and a loss on one of
+-- those is left out of the count (it can only make the rule fire less often).
+Verdict.LOPSIDED_LOSS_RATIO = 2
+Verdict.LOPSIDED_POINT_WORDS = {
+	Strength = true, Agility = true, Stamina = true, Intellect = true, Spirit = true,
+	Healing = true, SpellPower = true, SpellDamage = true, HolyPower = true,
+	FirePower = true, FrostPower = true, ShadowPower = true, NaturePower = true,
+	ArcanePower = true,
+}
+
 -- `strict` (optional, sixth): true keeps the Nov 12 rule exactly, with no
 -- minor-loss or enchant-only relief. compareWeapon passes it, so weapons are
 -- judged as before.
@@ -6421,6 +6482,10 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 	end
 	local cand = (type(candStats) == "table") and candStats or {}
 	local eq   = (type(eqStats)   == "table") and eqStats   or {}
+	if Verdict.healingAbsorbsSpellPower(profile) then
+		cand = Verdict.foldSpellPowerIntoHealing(cand)
+		eq = Verdict.foldSpellPowerIntoHealing(eq)
+	end
 	local src  = type(spec) == "table" and spec.profileSource or nil
 	local pname = orderProfileLabel(profile, src)
 	local speedNote = nil
@@ -6674,6 +6739,31 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 	-- answer is Upgrade and the reason names the forgiven stats. A first-tier
 	-- conflict, an Expertise unit conflict, or any loss closer to the top still
 	-- falls through to the checks below.
+	-- Ranked points gained and lost (each word once, usable part only).
+	-- `only` (optional): count just the words it names.
+	local function rankedPoints(only)
+		local up, down, seen = 0, 0, {}
+		for _, word in ipairs(gains) do
+			if not seen[word] then
+				seen[word] = true
+				up = up + Verdict.minorLossPoints(word,
+					math.max(0, math.min(usable[word] or 0, signedDelta(word))))
+			end
+		end
+		seen = {}
+		local biggest, biggestPts = nil, -1
+		for _, word in ipairs(losses) do
+			if not seen[word] and (only == nil or only[word]) then
+				seen[word] = true
+				local pts = Verdict.minorLossPoints(word,
+					math.max(0, math.min(-(usable[word] or 0), -signedDelta(word))))
+				down = down + pts
+				if pts > biggestPts then biggest, biggestPts = word, pts end
+			end
+		end
+		return up, down, biggest
+	end
+
 	local bottom = tonumber(Verdict.MINOR_LOSS_BOTTOM_TIERS) or 0
 	if not strict and firstKind == "upgrade" and #losses > 0 and bottom > 0
 		and unitConflictExtra == nil and type(firstTier) == "number" then
@@ -6762,6 +6852,41 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 			if type(d) == "table" then
 				d.enchantOnly = losses
 				d.enchantNote = note
+			end
+			return v, r, d
+		end
+	end
+
+	-- The lopsided-trade rule (see Verdict.LOPSIDED_LOSS_RATIO).
+	local ratio = tonumber(Verdict.LOPSIDED_LOSS_RATIO)
+	local pointWords = type(Verdict.LOPSIDED_POINT_WORDS) == "table" and Verdict.LOPSIDED_POINT_WORDS or {}
+	local gainsComparable = #gains > 0
+	for _, word in ipairs(gains) do
+		if not pointWords[word] then gainsComparable = false end
+	end
+	if ratio ~= nil and ratio > 0 and gainsComparable and #losses > 0 and unitConflictExtra == nil then
+		local up, down, biggest = rankedPoints(pointWords)
+		if up > 0 and down >= ratio * up then
+			-- Named after the tier of the biggest loss: that is what sinks it.
+			local label = firstLabel
+			for _, tier in ipairs(profile.tiers) do
+				local hit = false
+				for _, w in ipairs(type(tier) == "table" and type(tier.stats) == "table" and tier.stats or {}) do
+					if w == biggest then hit = true end
+				end
+				if hit then
+					label = tier.name
+					break
+				end
+			end
+			local both = Verdict.tradeOffText(gains, losses):gsub("^Trade%-off: ", "")
+			local note = "loses much more than it gains (" .. both .. ")"
+			local v, r, d = finish("NOT_UPGRADE",
+				Verdict.orderReason(profile, "downgrade", label, src) .. " — " .. note,
+				label, "downgrade")
+			if type(d) == "table" then
+				d.lopsided = { gained = up, lost = down }
+				d.lopsidedNote = note
 			end
 			return v, r, d
 		end
@@ -7344,6 +7469,11 @@ function Verdict.arbitrate(candStats, eqStats, spec, totals)
 	if type(totals) ~= "table" then return nil end
 	local A = rawget(_G, "Arbitration")
 	if type(A) ~= "table" or type(A.judge) ~= "function" then return nil end
+	-- (fk/healer-spellpower-fold) The model prices Healing (its BonusHealing
+	-- term). A Spell Power line heals by the same amount, so the model sees it
+	-- as Healing instead of refusing the pair as "moves SpellPower".
+	candStats = Verdict.foldSpellPowerIntoHealing(candStats)
+	eqStats = Verdict.foldSpellPowerIntoHealing(eqStats)
 	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
 	if not ok then return nil end
 	if type(v) ~= "table" then
@@ -9426,8 +9556,8 @@ function Verdict.healerView(cand, eq, profile)
 	end
 	-- Spell Power ("Increases damage and healing done by magical spells") HEALS.
 	-- It is never left out of a healing view, so no answer can call it "not
-	-- counted for healing". The model does not price it, so a pair that moves
-	-- it is never sent (see the seam); an unmoved one carries no weight.
+	-- counted for healing". Verdict.arbitrate adds it to Healing before the
+	-- model prices the pair (fk/healer-spellpower-fold).
 	keep.SpellPower = true
 	local cv, ev, excluded, seen = {}, {}, {}, {}
 	for _, pair in ipairs({ { cand, cv }, { eq, ev } }) do
@@ -9868,23 +9998,18 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 					end
 					tr = tostring(tr or "") .. ". Healer model: " .. tostring(why)
 				end
-				-- The model is asked only about a pair it can see whole. Two
-				-- things it cannot see keep the pair out (and are named): a Spell
-				-- Power difference (it heals; the model does not price it) and an
-				-- enchant on either side that may change healing (never priced).
-				local spDelta = (tonumber(tierCand.SpellPower) or 0) - (tonumber(tierEq.SpellPower) or 0)
+				-- The model is asked only about a pair it can see whole. An
+				-- enchant on either side that may change healing (never priced)
+				-- keeps the pair out, and is named. (fk/healer-spellpower-fold)
+				-- A Spell Power difference no longer does: Verdict.arbitrate
+				-- hands it to the model as the Healing it is.
 				local blind
-				if Verdict.ranksAsDifferent(spDelta) then
-					blind = "not asked — the pair moves Spell Power, which heals,"
-						.. " and the model does not price it yet"
-				else
-					local eSide, ePayload = Verdict.healingEnchant(candLines, wornLines)
-					if eSide ~= nil then
-						local whose = (eSide == "worn") and "the equipped weapon's" or "the hovered weapon's"
-						blind = "not asked — " .. whose .. " enchant"
-							.. ((ePayload ~= "") and (", " .. ePayload .. ",") or "")
-							.. " may change healing, and enchants are never priced"
-					end
+				local eSide, ePayload = Verdict.healingEnchant(candLines, wornLines)
+				if eSide ~= nil then
+					local whose = (eSide == "worn") and "the equipped weapon's" or "the hovered weapon's"
+					blind = "not asked — " .. whose .. " enchant"
+						.. ((ePayload ~= "") and (", " .. ePayload .. ",") or "")
+						.. " may change healing, and enchants are never priced"
 				end
 				if Verdict.healingContext(spec) then
 					local hc, he, excluded = Verdict.healerView(tierCand, tierEq, orderProfile)
