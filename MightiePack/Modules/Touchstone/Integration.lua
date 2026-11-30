@@ -27,6 +27,41 @@ local function openWindow()
   end
 end
 
+-- B2 (Wonder audit Part B; also the Nov audit tail's C6): the panel's
+-- content, shared by both registration paths so they cannot drift. It used
+-- to be a title and one sentence — a dead end: no way to open the window
+-- from the place a player naturally looks, and no pointer to where the
+-- module is turned on and off (the MightiePack panel owns that). Now: the
+-- sentence, a button that opens the window (the same SF.ToggleMain the
+-- compartment entry calls), and a line naming where on/off lives. Every
+-- step is guarded the way the rest of this file is: a client that cannot
+-- build one piece still gets the rest.
+local function fillPanel(panel)
+  local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+  if title and title.SetPoint then
+    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetText("Touchstone")
+  end
+  local body = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  if body and body.SetPoint and title then
+    body:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
+    body:SetText("In-game item advisor. Open it with /ts.")
+  end
+  local btn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+  if btn then
+    if btn.SetSize then btn:SetSize(160, 24) end
+    if btn.SetPoint and body then btn:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 0, -12) end
+    if btn.SetText then btn:SetText("Open Touchstone") end
+    if btn.SetScript then btn:SetScript("OnClick", openWindow) end
+    panel.openButton = btn
+  end
+  local note = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  if note and note.SetPoint and btn then
+    note:SetPoint("TOPLEFT", btn, "BOTTOMLEFT", 0, -10)
+    note:SetText("Turn Touchstone on or off in the MightiePack settings panel.")
+  end
+end
+
 -- Returns true when a panel was registered, false when this client has
 -- neither API (or the call raised). Never errors.
 function SF.RegisterBlizzardSettings()
@@ -36,18 +71,7 @@ function SF.RegisterBlizzardSettings()
     local ok = pcall(function()
       local panel = CreateFrame("Frame")
       panel.name = "Touchstone"
-      pcall(function()
-        local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-        if title and title.SetPoint then
-          title:SetPoint("TOPLEFT", 16, -16)
-          title:SetText("Touchstone")
-        end
-        local body = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        if body and body.SetPoint and title then
-          body:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
-          body:SetText("In-game item advisor. Open it with /ts.")
-        end
-      end)
+      pcall(function() fillPanel(panel) end)
       local category = Settings.RegisterCanvasLayoutCategory(panel, "Touchstone")
       if category ~= nil then
         Settings.RegisterAddOnCategory(category)
@@ -63,6 +87,7 @@ function SF.RegisterBlizzardSettings()
     local ok = pcall(function()
       local panel = CreateFrame("Frame")
       panel.name = "Touchstone"
+      pcall(function() fillPanel(panel) end)
       InterfaceOptions_AddCategory(panel)
     end)
     if ok then
