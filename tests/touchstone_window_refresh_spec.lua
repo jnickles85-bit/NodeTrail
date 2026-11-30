@@ -45,6 +45,40 @@ end
 
 local C = dofile(root .. "/tests/support/wowclient.lua")
 C.Install({ width = 1920, height = 1080 })
+
+-- B11 (Wonder audit Part B): the bag/equip scan is debounced through
+-- C_Timer.After (0.10 s), and the client stub's After never fires. Give
+-- the spec the client's clock — a virtual one, advanced by hand — so the
+-- debounced scan lands exactly when the real client's would. Installed
+-- before the pack loads; every event helper below flushes it.
+local clock, pending = 0, {}
+local function schedule(delay, fn)
+  pending[#pending + 1] = { at = clock + (delay or 0), fn = fn }
+end
+local function advanceTimers(dt)
+  local target = clock + dt
+  while true do
+    local bi, best = nil, nil
+    for i, t in ipairs(pending) do
+      if t.at <= target and (best == nil or t.at < best.at) then bi, best = i, t end
+    end
+    if not bi then break end
+    table.remove(pending, bi)
+    clock = best.at
+    best.fn()
+  end
+  clock = target
+end
+_G.C_Timer = {
+  After = function(d, fn) schedule(d, fn) end,
+  NewTimer = function(d, fn)
+    local obj = { cancelled = false }
+    schedule(d, function() if not obj.cancelled then fn() end end)
+    obj.Cancel = function() obj.cancelled = true end
+    return obj
+  end,
+  NewTicker = function() return { Cancel = function() end } end,
+}
 tinsert, tremove, tsort = table.insert, table.remove, table.sort
 format = string.format
 wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
@@ -254,6 +288,7 @@ local eventFrame = rawget(_G, "ChestAdvisor_Frame")
 check(type(eventFrame) == "table", "the advisor's event frame exists (ChestAdvisor_Frame)")
 local function bagChanged()
   if type(eventFrame) == "table" and C.FireScript(eventFrame, "OnEvent", "BAG_UPDATE_DELAYED") then
+    advanceTimers(0.2) -- B11: the debounced scan lands
     return true
   end
   -- No event script: fall back to the entry point the event calls. Still the
@@ -370,6 +405,7 @@ wornSlot5 = CAND_LINK
 BAG = {}
 check(C.FireScript(eventFrame, "OnEvent", "PLAYER_EQUIPMENT_CHANGED", 5),
   "E. the equip event runs")
+advanceTimers(0.2) -- B11: the equip's scan is debounced; let it land
 local entries = type(CA.getLog) == "function" and CA.getLog() or nil
 local recorded = type(entries) == "table" and #entries or 0
 logTotal, logHead = logCount()
