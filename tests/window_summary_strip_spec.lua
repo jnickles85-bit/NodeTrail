@@ -235,6 +235,35 @@ check(type(s) == "table" and s.total == 3 and s.worth == 2,
 local sameColour, detail = countColourIsToken()
 check(sameColour, "the count is drawn in the upgrade token " .. tostring(detail))
 
+-- ── 5. UNKNOWN IS NOT "REFUSED" (Wonder audit A-10) ────────────────────────
+-- A row the advisor could not judge (verdict UNKNOWN, its own word "Can't
+-- judge") used to fall into the summary's else bucket and be presented as a
+-- refusal — the opposite of the addon's vocabulary. It counts separately
+-- now, and the strip says so when any exist.
+local mixedUnknown = {
+  ["[U1]"] = { verdict = "UPGRADE" },
+  ["[U2]"] = { verdict = "TRADE_OFF" },
+  ["[U3]"] = { verdict = "NOT_UPGRADE" },
+  ["[U4]"] = { verdict = "UNKNOWN" },
+  ["[U5]"] = { verdict = "UNKNOWN" },
+}
+local su = useList(mixedUnknown)
+check(type(su) == "table" and su.total == 5 and su.upgrade == 1 and su.tradeoff == 1
+    and su.refused == 1 and su.unknown == 2,
+  ("A-10: UNKNOWN rows count as can't-judge, not refused (total %s, refused %s, unknown %s)")
+    :format(tostring(su and su.total), tostring(su and su.refused), tostring(su and su.unknown)))
+check(type(su) == "table"
+    and su.upgrade + su.tradeoff + su.refused + (su.unknown or 0) == su.total,
+  "A-10: the four parts still add up to the whole")
+check(textOf(W.summaryDetail) == "1 trade-off · 1 refused · 2 can't judge",
+  "A-10: the strip names the can't-judge rows (got "
+    .. tostring(textOf(W.summaryDetail)) .. ")")
+local sNoUnknown = useList(listOf(1, 1, 1))
+check(type(sNoUnknown) == "table" and (sNoUnknown.unknown or 0) == 0
+    and textOf(W.summaryDetail) == "1 trade-off · 1 refused",
+  "A-10: with no UNKNOWN rows the strip reads exactly as before (got "
+    .. tostring(textOf(W.summaryDetail)) .. ")")
+
 if type(CA) == "table" and realGet then CA.getVerdicts = realGet end
 
 if failed == 0 then
