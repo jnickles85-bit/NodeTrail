@@ -170,6 +170,45 @@ log entry (and reading it back in `LogTab.lua`). Until then the pack's entry car
 
 ---
 
+## 4. `GearAPI.OnChanged` fires on a changed answer set, not only on a re-judge — **pending**
+
+**What differs.** The pin fires the public `GearAPI.OnChanged` surface from `scan()` only
+when `ChestAdvisor._engineCallsThisScan > 0` — that is, only when the comparator actually
+ran. The pack fires it in one more case: the set of judged links is not the one the
+previous scan left. Selling, mailing, banking or equipping an item takes it out of the
+bag walk while every link still in the bags answers from the judgement memo, so the pin's
+scan rebuilds a smaller verdict store with zero engine calls and says nothing. A scan
+whose answer set is identical still fires **nothing**, exactly as the pin promises, and a
+scan that re-judged still fires once.
+
+| scan | engine calls | judged links | pin | pack |
+|---|---|---|---|---|
+| a bag refresh with nothing changed | 0 | same set | silent | silent |
+| a new item looted | ≥1 | +1 | fires | fires |
+| an item sold / mailed / banked | 0 | −1 | **silent** | fires |
+| every judged item gone | 0 | empty | **silent** | fires |
+
+**Why.** The card is audit K5: an open Upgrades or Log tab showed the previous scan's rows
+after the bag arrows had already moved. The listener the pack adds
+(`SF.WatchAdvisorChanges`, registered from `SF.EnableIntegrations`) repaints the open tab
+through `SF.RefreshActiveTab` — the same entry point the tab toggle and the Log tab's own
+hooks already use — so the window agrees with the arrows. A listener alone cannot cover
+the shrink case: there is no event to listen to, because the pin's gate is the engine
+counter and the engine did not run.
+
+**Who else could notice.** A third-party consumer of `GearAPI.OnChanged` now receives one
+call it would not have received upstream: a scan that removed a row without re-judging.
+That call says "my answers changed", which is true, and every reader of the surface
+(`GetGain`, `IsUpgrade`) already answers nil for a link that is no longer in the store.
+No verdict, weight or mark changes.
+
+**What it would take to retire.** Upstream firing `OnChanged` on a changed answer set
+(the same comparison, at the same tail site), or the window subscribing to something
+finer-grained than "the scan finished".
+
+
+---
+
 ## Keeping this document true
 
 - A new behaviour divergence needs an entry here **in the same commit** as the patch
