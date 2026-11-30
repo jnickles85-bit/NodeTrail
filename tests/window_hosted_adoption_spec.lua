@@ -87,17 +87,25 @@ local function shownEdges(rootFrame)
 end
 
 local ACCENT = SF.Colors.accent
+-- The colour the post-adoption audit hunts is the RETIRED teal, pinned
+-- here as a migration record (Concept A Phase 1, Nov 30, 2026): the
+-- vendored accent is now the craft gold, identical to the host's claim
+-- by design (upstream StatForge PR #133), so "the vendored colour must
+-- not appear" stopped discriminating. The teal is what must not appear.
+local RETIRED_TEAL = { 0.400, 0.988, 0.945 }
 local function nearAccent(r, g, b)
-  return type(r) == "number" and math.abs(r - ACCENT[1]) < 0.02
-    and math.abs(g - ACCENT[2]) < 0.02 and math.abs(b - ACCENT[3]) < 0.02
+  return type(r) == "number" and math.abs(r - RETIRED_TEAL[1]) < 0.02
+    and math.abs(g - RETIRED_TEAL[2]) < 0.02 and math.abs(b - RETIRED_TEAL[3]) < 0.02
 end
 
 -- The PRE-STATE runs after the pack's modules have started, so the palette claim
 -- has already run and the body paints the HOST's accent, not the vendored teal.
 -- That is correct behaviour and it is what Section 2 proves survives adoption; the
 -- pre-state's job is only to prove this walker sees painted accent, so it accepts
--- the accent in force. The post-adoption audit above stays pinned to the vendored
+-- the accent in force. The post-adoption audit stays pinned to the retired
 -- teal — that is the colour that must not appear once the pack owns the window.
+-- (Phase 1 made the vendored accent the craft gold, the host's own colour;
+-- the audit now hunts the teal by value, above.)
 local function nearAccentInForce(r, g, b)
   local ac = (type(SF.ThemeAccent) == "function" and SF.ThemeAccent()) or ACCENT
   return type(r) == "number" and math.abs(r - ac[1]) < 0.02
@@ -167,7 +175,7 @@ check(#postEdges == 0,
     .. table.concat(postEdges, "\n    "))
 local postAccent = shownAccent(body)
 check(#postAccent == 0,
-  "after adoption no shown string under the body carries the vendored accent ("
+  "after adoption no shown string under the body carries the retired teal accent ("
     .. #postAccent .. "):\n    " .. table.concat(postAccent, "\n    "))
 check(type(contentFrame) == "table" and type(contentFrame.backdrop) == "table"
   and not contentFrame.backdrop.edgeFile,

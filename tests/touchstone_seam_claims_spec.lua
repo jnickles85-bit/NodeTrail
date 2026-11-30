@@ -113,14 +113,17 @@ do
 
   check(type(seen.theme) == "table", "claims a palette")
   if type(seen.theme) == "table" then
-    local ar, ag, ab = T.Ledger("text")
+    -- Concept A (2026-11-30): the host claims the redesign's gold, from the
+    -- pack's craft tokens — superseding the ledger-reading-white claim this
+    -- leg pinned before the redesign was approved.
+    local ar, ag, ab = T.Craft("gold")
     check(type(seen.theme.accent) == "table" and seen.theme.accent[1] == ar
       and seen.theme.accent[2] == ag and seen.theme.accent[3] == ab,
-      "the accent is the ledger's reading white (what hosted mode painted), not the body's teal")
-    local ur, ug, ub = T.Dim("text")
+      "the accent is the pack's craft gold (what hosted mode paints), not the body's brand")
+    local ur, ug, ub = T.Craft("gold")
     check(type(seen.theme.underline) == "table" and seen.theme.underline[1] == ur
       and seen.theme.underline[2] == ug and seen.theme.underline[3] == ub,
-      "the tab underline is the pack's text token")
+      "the tab underline is the pack's craft gold token")
     check(seen.theme.underlineHeight == T.size.underline,
       "the underline height is the pack's own token")
   end

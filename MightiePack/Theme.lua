@@ -39,15 +39,15 @@ pkg.Theme = T
 -- arrives late), the window still paints with the body's real values rather
 -- than with a snapshot that has already drifted.
 T.fallback = {
-  accent = { 0.400, 0.988, 0.945 },
-  accentDim = { 0.271, 0.635, 0.620 },
-  bg = { 0.043, 0.047, 0.063 },
-  surface = { 0.075, 0.082, 0.110 },
-  surfaceHover = { 0.102, 0.114, 0.153 },
-  border = { 0.137, 0.149, 0.200 },
-  text = { 0.886, 0.894, 0.918 },
-  textMuted = { 0.482, 0.506, 0.588 },
-  textDim = { 0.290, 0.314, 0.400 },
+  accent = { 0.855, 0.690, 0.365 },
+  accentDim = { 0.480, 0.385, 0.200 },
+  bg = { 0.055, 0.052, 0.047 },
+  surface = { 0.086, 0.082, 0.075 },
+  surfaceHover = { 0.125, 0.118, 0.106 },
+  border = { 0.200, 0.180, 0.145 },
+  text = { 0.918, 0.898, 0.855 },
+  textMuted = { 0.640, 0.610, 0.555 },
+  textDim = { 0.420, 0.395, 0.355 },
   success = { 0.133, 0.773, 0.369 },
   warning = { 0.961, 0.620, 0.043 },
   danger = { 0.937, 0.267, 0.267 },
@@ -89,7 +89,7 @@ T.pack = {
   tabOff = { base = "black", alpha = 0.0 },
   tabHover = { base = "surfaceHover", alpha = 0.70 },
   tabActive = { base = "bg", alpha = 0.90 },
-  tabUnder = { base = "text", alpha = 1 },   -- the render draws it WHITE, not the body's teal
+  tabUnder = { craft = "gold", alpha = 1 },  -- the Concept A render draws it GOLD (2026-11-30); pack-owned, not the body's accent
   -- The status dot, one colour per real state (see Window.Status).
   dotOff = { base = "textDim", alpha = 1 },
   dotMissing = { base = "danger", alpha = 1 },
@@ -130,6 +130,10 @@ function T.R(name, alpha)
   if type(spec) == "table" and type(spec.ledger) == "string" then
     -- A ledger token: absolute, from the pack's own palette (PART B).
     return T.Ledger(spec.ledger, alpha)
+  end
+  if type(spec) == "table" and type(spec.craft) == "string" then
+    -- A craft token: absolute, from the redesign's pack-owned palette.
+    return T.Craft(spec.craft, alpha)
   end
   if type(spec) == "table" and type(spec.base) == "string" then
     local c = T.Dim(spec.base)
@@ -180,6 +184,30 @@ T.ledgerPalette = {
 --- reason T.R is: a nil colour raises in SetTextColor.
 function T.Ledger(name, alpha)
   local c = T.ledgerPalette[name]
+  if type(c) ~= "table" then return 1, 1, 1, (alpha ~= nil) and alpha or 1 end
+  local a = alpha
+  if a == nil then a = c[4] or 1 end
+  return c[1], c[2], c[3], a
+end
+
+-- ── The craft palette (Concept A, approved 2026-11-30) ─────────────────────
+-- The MasterCraft-pattern redesign's pack-owned colours. The body's brand
+-- (SF.Colors) migrated to the same values upstream, so hosted and standalone
+-- paint one product; these tokens stay pack-owned for the surfaces the render
+-- assigns to the PACK (the tab underline, the host claim), so a future brand
+-- change cannot silently repaint them — the Nov 14 underline lesson, kept.
+T.craftPalette = {
+  gold       = { 0.855, 0.690, 0.365 },  -- #DAB05D  the accent of the redesign
+  goldBright = { 0.965, 0.820, 0.480 },  -- #F6D17A  primary-button highlights
+  goldDim    = { 0.480, 0.385, 0.200 },  -- #7A6233  rules and quiet trim
+  panel      = { 0.086, 0.082, 0.075 },  -- #161513  a raised surface
+  panelRaised = { 0.125, 0.118, 0.106 }, -- #201E1B  an open / hovered surface
+  panelDeep  = { 0.055, 0.052, 0.047 },  -- #0E0D0C  the sheet
+}
+
+--- r, g, b, a for a craft token. Unknown is white, never nil (see T.Ledger).
+function T.Craft(name, alpha)
+  local c = T.craftPalette[name]
   if type(c) ~= "table" then return 1, 1, 1, (alpha ~= nil) and alpha or 1 end
   local a = alpha
   if a == nil then a = c[4] or 1 end
