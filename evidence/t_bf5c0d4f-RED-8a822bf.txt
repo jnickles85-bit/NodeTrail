@@ -1,0 +1,30 @@
+FAIL: D: no record is used when the class is unknown
+FAIL: E: the pack publishes which class a measured record belongs to
+K4. class unknown         totals=table spell=Holy Light
+FAIL: the DRUID leg reported 0 failed (got 8 of 36)
+FAIL: Restoration Druid: Holy Light is not offered as this character's spell (got Holy Light)
+FAIL: Restoration Druid: the spell actually used belongs to DRUID (got nil for Holy Light)
+FAIL: Restoration Druid: the totals say which class they were read for (got nil)
+FAIL: Restoration Druid: a character with no measured spell is never an Upgrade (got UPGRADE)
+FAIL: Restoration Druid: a refusal keeps the Trade-off word (got UPGRADE)
+FAIL: Restoration Druid: the model says it declined (got table)
+FAIL: Restoration Druid: the refusal carries its NAMED cause (got nil)
+FAIL: Restoration Druid: the reason prints the model's own refusal (got Raid healing: an upgrade — the extra healing per cast outruns the smaller pool, and you would run dry after about 20 casts either way. (confidence low: crit multiplier unmeasured) (judged, with Spell Damage, Weapon DPS, an on-hit effect and an enchant not counted for healing; you'd lose Wolfsbane's on-hit effect and its Weapon Damage +5 enchant))
+K4. Restoration Druid      totals=table why=nil class=nil spell=Holy Light
+K4. Restoration Druid      model=UPGRADE  Raid healing: an upgrade — the extra healing per cast outruns the smaller pool, and you would run dry after about 20 casts either way. (confidence low: crit multiplier unmeasured) (judged, with Spell Damage, Weapon DPS, an on-hit effect and an enchant not counted for healing; you'd lose Wolfsbane's on-hit effect and its Weapon Damage +5 enchant)
+FAIL: the PRIEST leg reported 0 failed (got 8 of 36)
+FAIL: Holy Priest: Holy Light is not offered as this character's spell (got Holy Light)
+FAIL: Holy Priest: the spell actually used belongs to PRIEST (got nil for Holy Light)
+FAIL: Holy Priest: the totals say which class they were read for (got nil)
+FAIL: Holy Priest: a character with no measured spell is never an Upgrade (got UPGRADE)
+FAIL: Holy Priest: a refusal keeps the Trade-off word (got UPGRADE)
+FAIL: Holy Priest: the model says it declined (got table)
+FAIL: Holy Priest: the refusal carries its NAMED cause (got nil)
+FAIL: Holy Priest: the reason prints the model's own refusal (got Raid healing: an upgrade — the extra healing per cast outruns the smaller pool, and you would run dry after about 20 casts either way. (confidence low: crit multiplier unmeasured) (judged, with Spell Damage, Weapon DPS, an on-hit effect and an enchant not counted for healing; you'd lose Wolfsbane's on-hit effect and its Weapon Damage +5 enchant))
+K4. Holy Priest            totals=table why=nil class=nil spell=Holy Light
+K4. Holy Priest            model=UPGRADE  Raid healing: an upgrade — the extra healing per cast outruns the smaller pool, and you would run dry after about 20 casts either way. (confidence low: crit multiplier unmeasured) (judged, with Spell Damage, Weapon DPS, an on-hit effect and an enchant not counted for healing; you'd lose Wolfsbane's on-hit effect and its Weapon Damage +5 enchant)
+K4. Holy Paladin (control) totals=table class=nil spell=Holy Light cost=190 castMs=2500
+K4. Holy Paladin (control) model=UPGRADE  Raid healing: an upgrade — the extra healing per cast outruns the smaller pool, and you would run dry after about 20 casts either way. (confidence low: crit multiplier unmeasured) (judged, with Spell Damage, Weapon DPS, an on-hit effect and an enchant not counted for healing; you'd lose Wolfsbane's on-hit effect and its Weapon Damage +5 enchant)
+34 check(s), 4 failed
+exit=1
+8a822bf2dc5b99a07b390145a70a08f090c6b13d
