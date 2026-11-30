@@ -46,38 +46,12 @@
 # setting (Full / Compact / Upgrades only) still governs the numbers line. A
 # MODIFIER_STATE_CHANGED frame asks the client to rebuild one of our item
 # tooltips on Shift, and the pre-call rebuilds its own lines on a cached rebuild.
-
 #
-# (fk/talent-auto-role) Auto role from talents. ChestAdvisor.TALENT_TREES maps
-# each class's three talent trees (by orderIndex, the name as a cross-check) to
-# a spec; readTalentTrees reads them through C_ClassTalents/C_Traits with every
-# call guarded, and the tree with the most points spent is Auto's pick. A tie,
-# no points, a wrong tree count or any failed read is no pick: Touchstone
-# behaves exactly as before. A manual role or Gear-for pick still wins. The
-# read is cached until a talent event or PLAYER_ENTERING_WORLD (so a 0-point
-# read at login does not stick). The spec built from the tree pick carries
-# `talentTree`, and so does a Gear-for or recorded-role spec that agrees with
-# the tree (Gear-for Holy on Holy talents); no other spec carries it. `/up talents` (and the end of
-# `/up diag`) print the read-only probe.
-#
-# (fk/gearfor-auto-label) The Gear-for Auto label names the talent tree pick:
-# ChestAdvisor.autoGearForText answers "Auto (Holy)", or plain "Auto" when no
-# tree was read, and `/up spec` (bare and `auto`) uses it instead of the client
-# spec read, which on Forever names the class. setGearFor(nil|"auto") stores
-# the word "auto" instead of nil, so the saved key is kept. The `/up role` help
-# line says Auto follows your talents. Wording is a placeholder for the owner.
-#
-# (fk/touchstone-data-refresh) The talents probe's "Role setting:" line is now
-# "Recorded /up role:", naming where Settings shows it (under Gear for), since
-# the Role row is gone. Wording is a placeholder for the owner.
-#
-# (Wonder audit A-1) The bag-mark and quest-mark hover data tables now carry
-# the row's arbitration: makeMarker / makeQuestMarker take it from the judged
-# row and anchorMarker / anchorQuestMarker write it into the button's hover
-# data, so a chip hover can say Sidegrade for a pair the model answered
-# instead of describing it as an unanswered Trade-off. clearMarkers drops
-# the frame's copy with the verdict it rode in on.
-#
+# (bruce/b9-log-format) B9 (Wonder audit Part B): the /up log chat line takes
+# the Log tab's shape — stamp, slot word, item name (logItemName, the tab's
+# own derivation), the player verdict word, the reason — and drops the
+# role=(source) pair and the raw link it used to dump. The stored entry,
+# the tab and /up log clear are untouched.
 --- a/ChestAdvisor/ChestAdvisor.lua
 +++ b/ChestAdvisor/ChestAdvisor.lua
 @@ -217,6 +217,15 @@
@@ -96,10 +70,13 @@
  		tostring(type(order) == "table" and #order or nil),
  		-- Card t_8e171c28: the healing context is an INPUT to an arbitrated
  		-- trade-off (the model prices three of them), so it belongs in the key
-@@ -296,6 +305,24 @@
- 	return row
- end
- 
+@@ -293,6 +302,24 @@
+ 	local row = ChestAdvisor._judgements[link]
+ 	if type(row) ~= "table" then return nil end
+ 	if row.__epoch ~= ChestAdvisor._judgeEpoch then return nil end
++	return row
++end
++
 +--- May a surface serve this stored row as a current answer? The serving
 +--- readers (the item tooltip, the Ledger/window feed) hold rows from the
 +--- scan's published table, not from `_judgements`, so they make the epoch
@@ -115,12 +92,9 @@
 +	if type(row.__epoch) == "number" and row.__epoch ~= ChestAdvisor._judgeEpoch then
 +		return nil
 +	end
-+	return row
-+end
-+
- --- THE decision — TRI-STATE, never a binary with a lie in it.
- ---   true  — judged better
- ---   false — judged, and NOT better (an equal item, a downgrade). This is a
+ 	return row
+ end
+ 
 @@ -626,6 +653,12 @@
  		frame:RegisterEvent("UNIT_AURA")                  -- buffs on/off (posBuff)
  		frame:RegisterEvent("PLAYER_TALENT_UPDATE")        -- talents (coef, mana break)
@@ -134,7 +108,7 @@
  		frame:SetScript("OnEvent", function(self, ev, ...)
  			-- B11: the item-data pair. Handled FIRST and separately — these
  			-- must NOT run the equip/scan bookkeeping below (there is no
-@@ -699,9 +732,17 @@
+@@ -699,7 +732,15 @@
  			end
  			if ev == "SPELL_POWER_CHANGED" or ev == "COMBAT_RATING_UPDATE"
  				or ev == "PLAYER_TALENT_UPDATE" or ev == "ACTIVE_TALENT_GROUP_CHANGED" then
@@ -142,16 +116,14 @@
 +					ChestAdvisor._onTalentsChanged(ev)
 +				end
  				ChestAdvisor._invalidateTotals(ev)
- 				return
- 			end
++				return
++			end
 +			if ev == "CHARACTER_POINTS_CHANGED" or ev == "TRAIT_CONFIG_UPDATED"
 +				or ev == "TRAIT_CONFIG_LIST_UPDATED" or ev == "ACTIVE_COMBAT_CONFIG_CHANGED" then
 +				ChestAdvisor._onTalentsChanged(ev)
-+				return
-+			end
+ 				return
+ 			end
  			-- Card t_ee6dec52: the bank surface. Opening it adds the bank's
- 			-- containers to the walk (the bank window is now up, so its item
- 			-- buttons exist); closing it re-walks WITHOUT them, which is what
 @@ -722,6 +763,12 @@
  				or ev == "BAG_UPDATE_DELAYED"
  				or ev == "PLAYER_EQUIPMENT_CHANGED"
@@ -837,7 +809,7 @@
  	local role  = resolvedRole(token, si)
  	local order = (Verdict and Verdict.classRoleOrder) and Verdict.classRoleOrder(token, role) or nil
  	-- A hybrid without a resolved role is not "acting as its class token":
-@@ -1216,18 +1908,17 @@
+@@ -1216,17 +1908,16 @@
  	if label == nil and token and not isHybridWithoutRole(token) then
  		label = token
  	end
@@ -853,31 +825,30 @@
  	-- ("spell") that the order needs. Nothing else reads this field, and it is
  	-- nil wherever the client does not offer the read — which the weights layer
  	-- treats as "no literal", never as a default.
- 	--
++	--
 +	-- profileSource is "talents" on the Auto path so the tooltip / Upgrades
 +	-- tab can say so; callers that build a spec table by hand leave it unset
 +	-- and keep the existing "[Retribution]" wording.
-+	--
+ 	--
  	-- `name` and `classDisplay` (card t_1677cd39) are the spec identity the
  	-- weapon path needs to ask a SPEC-specific question at all (a rogue's
- 	-- Assassination is a dagger spec; its Combat build is not, and the triple
-@@ -1246,9 +1937,15 @@
+@@ -1246,8 +1937,14 @@
  	         clientRole = (si and si.role) or nil,
  	         name = (si and si.name) or nil,
  	         classDisplay = classDisplayName(),
 -	         context = contextWord() }
+-end
 +	         profileSource = "talents",
 +	         context = contextWord(),
 +	         -- the recorded `/up role` word, read only (healer weapon seam)
 +	         recordedRole = playerRole(token) }
- end
- 
++end
++
 +ChestAdvisor.buildSpec = buildSpec
 +ChestAdvisor.readOffHandSpec = readOffHandSpec
-+
+ 
  --- Card t_ee6dec52 (GearAPI.GetSpec): the spec identity the verdicts were
  --- judged for, as a COPY. Defined here, after buildSpec, because it calls the
- --- local function — a `_spec` declared above buildSpec would resolve the name
 @@ -1298,7 +1995,12 @@
  -- additive helpers in Verdict.lua — no second parser lives here). The reason
  -- text is the row's own stored reason, inherited rather than re-derived.
@@ -905,10 +876,12 @@
  	},
  	detailDefault = "full",
  	details = { full = true, compact = true, upgrades = true },
-@@ -1372,6 +2080,75 @@
+@@ -1370,6 +2078,75 @@
+ -- back, never removes the headline).
+ function TOOLTIP_UI.shiftHeld()
  	return type(IsShiftKeyDown) == "function" and IsShiftKeyDown() == true
- end
- 
++end
++
 +-- ---- SHORT BY DEFAULT, FULL ON SHIFT (fk/tooltip-shift-details) ------------
 +--
 +-- The owner's ask (Nov 26, after testing ca8804f): a verdict's long DISCLOSURE —
@@ -976,15 +949,15 @@
 +	end
 +	if not ours then return false end
 +	return (pcall(tip.RefreshDataNextUpdate, tip))
-+end
-+
- -- Does this row deserve a line under the "Upgrades" setting? Only the two
- -- non-answers are suppressed (the card's "no line on not-upgrades / can't-judge").
- function TOOLTIP_UI.worthALine(row)
-@@ -1432,6 +2209,22 @@
- 	return " (better on some stats, worse on others — your call)"
  end
  
+ -- Does this row deserve a line under the "Upgrades" setting? Only the two
+@@ -1430,6 +2207,22 @@
+ 		return " (inside the band either way — your call)"
+ 	end
+ 	return " (better on some stats, worse on others — your call)"
++end
++
 +--- The player word for a STORED disagreement-log entry (card t_baea7949). A log
 +--- entry keeps the verdict token and, since that card, the arbitration's own
 +--- state (`arbState`), so the word is asked of `wordFor` -- the one helper the
@@ -999,11 +972,9 @@
 +		row.arbitration = { state = entry.arbState }
 +	end
 +	return TOOLTIP_UI.wordFor(row)
-+end
-+
+ end
+ 
  --- The situation, in player words, from the model's own context table. Never a
- --- second label table: Arbitration.CONTEXTS is where a context is named, and a
- --- copy here could name a context the model does not price.
 @@ -1551,6 +2344,14 @@
  		head = head .. ", decided by " .. TOOLTIP_UI.drivingPhrase(arb.driving)
  	end
@@ -1019,7 +990,7 @@
  	local reason = type(row.reason) == "string" and row.reason or "no reason recorded"
  	out[2] = { text = TOOLTIP_GREY .. reason .. (type(note) == "string" and note or ""),
  		colour = "grey" }
-@@ -1926,16 +2727,64 @@
+@@ -1926,15 +2727,63 @@
  --      same epoch `_judgement` refuses stale rows on, so a totals reading can
  --      never outlive the judgements it produced. New inputs bump that epoch
  --      (the event list in the frame's registration block below).
@@ -1042,7 +1013,7 @@
 +--      Druid with the paladin's Holy Light. See SPELL_CLASS below.)
  ChestAdvisor._totalsCache = nil
  ChestAdvisor._totalsWhy = nil
- 
++
 +-- ---- K4 (card t_bf5c0d4f): WHOSE MEASUREMENT IS THE RECORD? -----------------
 +--
 +-- A record is only exact for the character it was measured on, and the pin's
@@ -1087,11 +1058,10 @@
 +	if type(token) ~= "string" or token == "" then return nil end
 +	return token
 +end
-+
+ 
  local function readTotals()
  	local function inCombat()
- 		if type(InCombatLockdown) ~= "function" then return false end
-@@ -2054,16 +2903,30 @@
+@@ -2054,15 +2903,29 @@
  		t.regenMeasured = true
  	end
  	local recs = type(A) == "table" and A.SPELL_RECORDS or nil
@@ -1113,7 +1083,7 @@
 +				end
  			end
  		end
- 	end
++	end
 +	if rec == nil then
 +		-- No measured spell FOR THIS CHARACTER. The shape still leaves `spell` unset,
 +		-- so the ladder answers its own `no_spell`; this is the sharper reason, for a
@@ -1121,10 +1091,9 @@
 +		t.spellWhy = t.class == nil
 +			and "no measured spell: the client did not name this character's class"
 +			or ("no measured spell for " .. t.class .. ": no record is claimed for that class")
-+	end
+ 	end
  	if rec ~= nil and type(rec.spellID) == "number" then
  		local spell = { id = rec.spellID, name = rec.name, rank = rec.rank }
- 		local cs = rawget(_G, "C_Spell")
 @@ -2313,6 +3176,118 @@
  	return tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255
  end
@@ -2079,7 +2048,7 @@
  	end
  	-- Draw now only if nothing is on screen; otherwise the queue drains as each
  	-- toast's lifetime expires.
-@@ -6491,8 +7877,64 @@
+@@ -6491,7 +7877,63 @@
  		lifetime = toastLifetime(),
  		held = #toastRT.held,
  		deferred = toastRT.deferred,
@@ -2096,7 +2065,7 @@
 +		revived = toastRT.revived or 0,
 +		alphaRestored = toastRT.alphaRestored or 0,
  	}
- end
++end
 +-- ---- t_4bae0617: the deterministic test toast ---------------------------
 +--
 +-- An upgrade toast otherwise needs a real bag item the scan happens to judge
@@ -2140,10 +2109,9 @@
 +		end
 +	end
 +	return { started = started, queued = queued, dropped = dropped }
-+end
+ end
  ChestAdvisor._maybeToastUpgrades = maybeToastUpgrades
  ChestAdvisor._toastIsEnabled = toastIsEnabled
- -- The lifetime as a SETTING (card t_d88b7f28, item 4). The slash handler lives
 @@ -6512,7 +7954,9 @@
  ChestAdvisor._toastLifetimeMin = TOAST_LIFETIME_MIN
  ChestAdvisor._toastLifetimeMax = TOAST_LIFETIME_MAX
@@ -2204,20 +2172,20 @@
  		return ChestAdvisor.__verdicts or {}
  	end
  	ChestAdvisor._scanDeferred = nil
-@@ -6555,6 +8024,13 @@
+@@ -6554,6 +8023,13 @@
+ 	-- answer in the judgement memo leaves this at 0 — that is the AC4 observable
  	-- ("a bag refresh does not re-run the engine").
  	ChestAdvisor._engineCallsThisScan = 0
- 
++
 +	-- Fold (card t_67fccbc5, audit K5): the verdict table the LAST scan left,
 +	-- captured before this scan replaces it (ChestAdvisor.__verdicts is assigned
 +	-- the new table above the bag walk). The tail compares the two key sets: a
 +	-- scan can change the ROWS without running the engine, and the open window
 +	-- has to hear about that too.
 +	local previousVerdicts = ChestAdvisor.__verdicts
-+
+ 
  	-- B17: one tooltip read per item link for THIS call. The same link is
  	-- the candidate in several bag slots and the worn side of every row
- 	-- that compares against it. The lines are a function of the link, so a
 @@ -6758,6 +8234,10 @@
  					itemsWalked = itemsWalked + 1
  					local v, reason, arbDet
@@ -2408,10 +2376,12 @@
  		.. "  /up log        list the disagreement log — items you equipped that Touchstone did not call an upgrade (persisted; last 50)\n"
  		.. "  /up log clear  empty the disagreement log\n"
  		.. "  /up rescan     re-scan your bags now — the marks are drawn from a fresh read (an upgrade, a trade-off, or no mark)\n"
-@@ -7742,6 +9312,53 @@
+@@ -7740,6 +9310,53 @@
+ 			.. (token or "a pure class has a single documented order") .. ")"
+ 	end
  	return false, "usage: /up role <melee|spell|clear>"
- end
- 
++end
++
 +local function cmdSpec(msg)
 +	local rest = msg:match("^spec%s*(.*)$") or ""
 +	rest = rest:gsub("^%s+", ""):gsub("%s+$", "")
@@ -2457,11 +2427,9 @@
 +		return true, "gearing for " .. ((e and e.name) or parsed) .. " (chosen)"
 +	end
 +	return false, "rejected: '" .. rest .. "' is not a spec for this class — options: " .. listText()
-+end
-+
+ end
+ 
  -- /up context — WHAT the advice is judged for (card t_1c9d5a17). Bare prints the
- -- current context and its one-line meaning, because "is it still on leveling?"
- -- is the question a player actually types; a word sets it, in any casing.
 @@ -7827,6 +9444,40 @@
  	return true, "toast " .. w
  end
@@ -2523,7 +2491,26 @@
  end
  
  -- /ts scale <0.5-1.5> — the window scale the Settings slider also writes.
-@@ -8007,12 +9663,16 @@
+@@ -7977,6 +9633,18 @@
+ -- distinguishable from a broken command). /up log clear empties it with a
+ -- plain `= {}`: no file operation, no SavedVariables write beyond the table
+ -- itself, which the client persists on logout as always.
++-- The item's name for a log line: the same derivation the Log tab uses
++-- (LogTab.lua's itemName) — the client's own name for the link when it
++-- answers, else the bracketed name the link itself carries, else the link.
++local function logItemName(link)
++	if type(link) ~= "string" then return tostring(link) end
++	if C_Item and type(C_Item.GetItemInfo) == "function" then
++		local ok, n = pcall(C_Item.GetItemInfo, link)
++		if ok and type(n) == "string" and n ~= "" then return n end
++	end
++	return link:match("%[(.-)%]") or link
++end
++
+ local function cmdLog(msg)
+ 	local w = (msg:match("^log%s+(%a+)%s*$") or ""):lower()
+ 	if w == "clear" then
+@@ -8007,13 +9675,23 @@
  			-- map cannot be absent here (unlike LogTab, a separate TOC entry
  			-- that can paint before this file loads). No second table and no
  			-- fallback branch: word() already owns both degenerate cases.
@@ -2531,17 +2518,26 @@
 +			-- own recorded arbitration state -- the same helper the Log tab
 +			-- reads, so this list and the tab cannot name one entry two ways.
 +			-- The token map alone prints the pre-arbitration word.
++			-- B9 (Wonder audit Part B): the line is the Log tab's shape —
++			-- stamp, slot word, item NAME, player word, reason. It used to
++			-- end `role=%s(%s) link=%s reason=%s`: a developer's fields
++			-- (the role and its source, the raw link) in a player's chat.
++			-- The role stays in the stored entry and in /up diag; the tab
++			-- never showed it either, and this list now matches the tab.
  			local stamp = formatEntryTime(e.at, e.time)
  			local slotLabel = type(e.slotName) == "string" and e.slotName
  				or ("slot " .. tostring(e.slot))
  			lines[#lines + 1] = string.format(
- 				"%d) %s  %s  %s role=%s(%s) link=%s reason=%s",
+-				"%d) %s  %s  %s role=%s(%s) link=%s reason=%s",
 -				i, stamp, slotLabel, TOOLTIP_UI.word(e.verdict),
-+				i, stamp, slotLabel, TOOLTIP_UI.entryWord(e),
- 				tostring(e.role), tostring(e.roleSource), tostring(e.link), tostring(e.reason))
+-				tostring(e.role), tostring(e.roleSource), tostring(e.link), tostring(e.reason))
++				"%d) %s  %s  %s  %s — %s",
++				i, stamp, slotLabel, logItemName(e.link), TOOLTIP_UI.entryWord(e),
++				tostring(e.reason))
  		end
  	end
-@@ -8218,6 +9878,36 @@
+ 	return true, table.concat(lines, "\n")
+@@ -8218,6 +9896,36 @@
  	-- the token is what identifies WHY something was skipped (a weapon
  	-- skip is a different skip from a neck skip and both should read
  	-- differently on this line).
@@ -2578,7 +2574,7 @@
  	if type(d.ledger) == "table" then
  		local ld = d.ledger
  		summary = summary
-@@ -8230,21 +9920,6 @@
+@@ -8230,21 +9938,6 @@
  		-- t_632f27e9: the toast's own state — the notification layer's behaviour
  		-- belongs in the DIAG path (a human explicitly asking), never in the
  		-- toast itself, which carries no suppression/debug text (AC-E2).
@@ -2600,7 +2596,7 @@
  		-- t_c3fe7d1d: the quest-reward surface's own state, same reasoning as the
  		-- toast block above — the reward arrows' behaviour belongs in the diag
  		-- path (a human asking), never as on-screen debug text.
-@@ -8294,6 +9969,8 @@
+@@ -8294,6 +9987,8 @@
  	end
  	chatOut("AnchorLookupType(ContainerFrameUtil_GetItemButtonAndContainer)="
  		.. tostring(anchorLookupType) .. "\n" .. summary)
@@ -2609,7 +2605,7 @@
  	return true, summary
  end
  
-@@ -8572,10 +10249,19 @@
+@@ -8572,10 +10267,19 @@
  	elseif subword == "context" then
  		-- t_1c9d5a17: what the advice is judged for (leveling | dungeon | raid).
  		ok, out = cmdContext(trimmed)
@@ -2629,7 +2625,7 @@
  	elseif subword == "tooltip" then
  		ok, out = cmdTooltip(trimmed)
  	elseif subword == "detail" then
-@@ -8663,7 +10349,15 @@
+@@ -8663,7 +10367,15 @@
  	return ok, out
  end
  end
@@ -2646,7 +2642,7 @@
  end
  
  
-@@ -8720,25 +10414,38 @@
+@@ -8720,25 +10432,38 @@
  	frame:RegisterEvent("MERCHANT_UPDATE")
  	frame:RegisterEvent("MERCHANT_CLOSED")
  end
