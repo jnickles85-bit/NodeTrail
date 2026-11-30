@@ -173,6 +173,10 @@ local TOTALS = {
 local PRE_SEAM_HEAD = "decided by Intellect [Holy (chosen)] — Trade-off: +Intellect vs −Spirit"
 local PRE_CLAUSE = " (judged, with an unpriced on-hit effect and an unpriced enchant on the equipped weapon)"
 local PRE_SEAM = PRE_SEAM_HEAD .. PRE_CLAUSE
+-- FIN-11: Holy Paladin's Leveling list is the doc's Holy line, which ranks
+-- Stamina last; the pair also loses Stamina, so a Leveling Trade-off names it.
+local LV_SEAM_HEAD = PRE_SEAM_HEAD .. ", −Stamina"
+local LV_SEAM = LV_SEAM_HEAD .. PRE_CLAUSE
 local HINT = ". Type /up role spell to judge this as a healer (Settings shows it under Gear for)"
 local HEALER_CLAUSE = " (judged, with Spell Damage, Weapon DPS, an on-hit effect and an enchant"
   .. " not counted for healing; you'd lose Wolfsbane's on-hit effect and its Weapon Damage +5 enchant)"
@@ -283,7 +287,7 @@ do
   print("L. leveling Role clear  " .. tostring(v) .. "  " .. tostring(r))
   check(V.healingContext and V.healingContext(spec) == false, "L: Leveling with Role clear is not healing")
   check(arbCalls == 0, "L: the model is not asked (asked " .. arbCalls .. ")")
-  check(v == "TRADE_OFF" and r == PRE_SEAM_HEAD .. HINT .. PRE_CLAUSE,
+  check(v == "TRADE_OFF" and r == LV_SEAM_HEAD .. HINT .. PRE_CLAUSE,
     "L: the pre-seam verdict and reason, plus only the role hint (got " .. tostring(r) .. ")")
   check(not (type(d) == "table" and d.arbitration), "L: no model table")
   -- (fk/talent-auto-role, Review round 1) a Gear-for pick is not the talent
@@ -520,7 +524,7 @@ do
   setDB("holy", "leveling", "melee")
   local v, r = judge(TOTALS)
   print("L. leveling Role melee  " .. tostring(v) .. "  " .. tostring(r))
-  check(arbCalls == 0 and v == "TRADE_OFF" and r == PRE_SEAM,
+  check(arbCalls == 0 and v == "TRADE_OFF" and r == LV_SEAM,
     "L: Leveling with a recorded Melee role: the pre-seam bytes, no hint (got " .. tostring(r) .. ")")
   setDB("holy", "raid", nil)
   local spec = CA.buildSpec()
@@ -680,7 +684,7 @@ do
   local gv, gr, gd, gspec = judge(TOTALS)
   check(gspec.weightsKey == "holy" and gspec.profileSource == "chosen" and gspec.talentTree == nil
     and V.healingContext(gspec) == false and arbCalls == 0 and not (type(gd) == "table" and gd.arbitration)
-    and gv == "TRADE_OFF" and gr == PRE_SEAM_HEAD .. HINT .. PRE_CLAUSE,
+    and gv == "TRADE_OFF" and gr == LV_SEAM_HEAD .. HINT .. PRE_CLAUSE,
     "AU: Gear-for Holy on Ret talents at Leveling: not healing, the hint (got " .. tostring(gv) .. " " .. tostring(gr) .. ")")
   -- THE OWNER'S SAVED STATE (in-game test of 5e9ec81, Nov 26): Holy 27 / Prot 0
   -- / Ret 0 (orderIndex 0..2), Gear-for Holy, Leveling. With Role Spell AND

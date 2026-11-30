@@ -9,8 +9,12 @@ order-only, cap-aware Lua tables. Re-run after updating the JSON:
     python3 tools/gen_wowhead_priorities.py --check   # exit 1 if stale, write nothing
 
 data/leveling_stat_priorities.json adds a nested Leveling-context list to
-each pack it names (Icy Veins, plus Mobalytics for Warlock; Mightie's
-2026-11-29 exception, which covers only those lists).
+each pack it names. Each list's order is its spec's line in Mightie's WoW
+Forever stat priority doc (docs/forever-l60-stat-priorities-2026-11-29.txt,
+sha256 recorded in the JSON and checked on every run). Hit, Expertise and
+Defense carry the doc's caps (Mightie, 2026-11-30). The Icy Veins page (or
+Mobalytics for Warlock) each list first came from stays recorded as its
+original source.
 
 The marked region in MightiePack/Modules/Touchstone/ChestAdvisor/Verdict.lua
 is replaced in place. Do not hand-edit that region.
@@ -123,6 +127,13 @@ STAT_MAP = {
     "dodge": ["Dodge"],
     "parry": ["Parry"],
     "avoidance": ["Dodge", "Parry"],
+    # Leveling doc lines (docs/forever-l60-stat-priorities-2026-11-29.txt).
+    # Every weapon-damage phrase is the item's Weapon DPS line.
+    "ranged weapon damage": ["WeaponDps"],
+    "dagger damage": ["WeaponDps"],
+    "main-hand weapon damage": ["WeaponDps"],
+    "main-hand dagger damage": ["WeaponDps"],
+    "ap": ["AttackPower"],
 }
 
 # Registry keys. Default tank variants use the short key (prot, feral_bear).
@@ -488,6 +499,9 @@ def tier_display_name(words: list[str], raw_names: list[str]) -> str:
         return TIER_NAME[key]
     if len(words) == 1:
         return WORD_NAME.get(words[0], words[0])
+    if "SpellDamage" in words and "SpellPower" in words:
+        # The parser reads either name as the same item line; name it once.
+        words = [w for w in words if w != "SpellPower"]
     return " & ".join(WORD_NAME.get(w, w) for w in words)
 
 
@@ -697,18 +711,185 @@ def load_caveats() -> tuple[dict[str, str], dict[str, str]]:
     return out, sources
 
 
-def load_leveling() -> dict[tuple[str, str], dict]:
-    """Leveling-context lists keyed (class, spec). One list per spec; a
-    Protection list covers every variant of that spec."""
+# Leveling caps (Mightie, 2026-11-30): Hit, Expertise and Defense carry
+# caps on leveling lists at the doc's numbers. Hit uses the doc's
+# same-level line ("5% vs same level" weapon, "4% vs same level" spell).
+# Expertise and Defense use the number the spec's line prints (6.5%, 14%,
+# 440); the doc gives no same-level figure for either. A line that names
+# Expertise with no number ("take any you find") gets the doc's 6.5%.
+LEVELING_HIT_CAP = {"melee": 5, "spell": 4}
+LEVELING_EXPERTISE_CAP = 6.5
+LEVELING_DEFENSE_CAP = 440
+# "Hit past 8%" with no upper number: the doc's CAPS section puts the
+# dual-wield auto-attack (white hit) cap at 27%.
+LEVELING_WHITE_HIT_CAP = 27
+LEVELING_CAPPED_WORDS = ("Hit", "Expertise", "Defense")
+SCHOOL_WORDS = {"shadow", "fire", "frost", "arcane", "nature", "holy"}
+
+
+def leveling_doc_sha256(path: Path) -> str:
+    """sha256 of the doc with CRLF folded to LF, so a Windows checkout
+    (core.autocrlf) hashes the same as CI."""
+    import hashlib
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def leveling_doc_lines(data: dict) -> set[str]:
+    doc = data.get("orderDoc")
+    if not isinstance(doc, dict) or not doc.get("path") or not doc.get("sha256"):
+        raise SystemExit("leveling JSON needs orderDoc.path and orderDoc.sha256")
+    path = ROOT / doc["path"]
+    if not path.is_file():
+        raise SystemExit(f"leveling order doc missing: {doc['path']}")
+    got = leveling_doc_sha256(path)
+    if got != doc["sha256"]:
+        raise SystemExit(f"leveling order doc sha256 mismatch for {doc['path']}: recorded {doc['sha256']}, file {got}")
+    text = path.read_bytes().replace(b"\r\n", b"\n").decode("utf-8")
+    return {ln.strip() for ln in text.split("\n") if ln.strip()}
+
+
+def _split_top(text: str, seps: tuple[str, ...]) -> list[str]:
+    """Split on any separator outside parentheses."""
+    out, buf, depth, i = [], "", 0, 0
+    while i < len(text):
+        ch = text[i]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        if depth == 0:
+            hit = next((sep for sep in seps if text.startswith(sep, i)), None)
+            if hit:
+                out.append(buf.strip())
+                buf = ""
+                i += len(hit)
+                continue
+        buf += ch
+        i += 1
+    out.append(buf.strip())
+    return [x for x in out if x]
+
+
+def _first_upper(text: str) -> float | None:
+    m = re.search(r"\b(?:up to|toward|to)\s+(\d+(?:\.\d+)?)\s*%", text, re.I)
+    return _num(m.group(1)) if m else None
+
+
+def parse_order_line(line: str, profile_kind: str) -> list[dict]:
+    """A doc line ("Spec: A > B ≈ C > ...") -> leveling tiers, each
+    {"raw": [stat names], "cap": {...}}.
+
+    ">" separates tiers; "≈", "/" and "," inside one step are ties on one
+    tier. Parentheticals are notes, except three shapes the doc uses:
+    "(generic > Arcane > Nature)" ranks school damage under Spell Power,
+    "(then to 14%)" is a second Expertise window, and "up to / toward N%"
+    is the upper end of a second Hit window. A capped stat (Hit,
+    Expertise, Defense) tied with others gets its own tier in the order
+    written, because a tier carries one cap; uncapped neighbours stay tied.
+    """
+    if ": " not in line:
+        raise SystemExit(f"leveling orderVerbatim has no 'Spec: ' label: {line!r}")
+    body = line.split(": ", 1)[1]
+    tiers: list[dict] = []
+    last_cap: dict[str, float] = {}
+
+    def capped_tier(word: str, raw_name: str, item_text: str, continuation_upper: float | None, force_cont: bool = False) -> dict:
+        cont = force_cont or word in last_cap
+        cap: dict = {}
+        if word == "Hit":
+            kind = hit_kind_for(item_text, profile_kind)
+            if cont:
+                upper = continuation_upper if continuation_upper is not None else LEVELING_WHITE_HIT_CAP
+                cap = {"afterPercent": last_cap["Hit"], "capPercent": upper, "hitKind": kind,
+                       "comment": f"leveling: the doc's second Hit window, after the {lua_num(last_cap['Hit'])}% leveling cap up to {lua_num(upper)}%"}
+            else:
+                cap = {"capPercent": LEVELING_HIT_CAP[kind], "hitKind": kind,
+                       "comment": f"leveling: the doc's same-level {'spell' if kind == 'spell' else 'weapon'} hit cap (Mightie, 2026-11-30)"}
+            last_cap["Hit"] = cap["capPercent"]
+        elif word == "Expertise":
+            if cont:
+                upper = continuation_upper
+                if upper is None:
+                    raise SystemExit(f"second Expertise window with no upper number: {item_text!r}")
+                cap = {"afterPercent": last_cap["Expertise"], "capPercent": upper,
+                       "comment": f"leveling: the doc's second Expertise window, {lua_num(last_cap['Expertise'])}% to {lua_num(upper)}%"}
+            else:
+                m = re.search(r"(\d+(?:\.\d+)?)\s*%", re.sub(r"\([^()]*\)", "", item_text))
+                val = _num(m.group(1)) if m else LEVELING_EXPERTISE_CAP
+                cap = {"capPercent": val,
+                       "comment": "leveling: the doc's Expertise cap" + ("" if m else " (the line prints no number; the doc's 6.5%)")}
+            last_cap["Expertise"] = cap["capPercent"]
+        elif word == "Defense":
+            m = re.search(r"\b(\d{3})\b", item_text)
+            val = int(m.group(1)) if m else LEVELING_DEFENSE_CAP
+            cap = {"capValue": val, "capUnit": "raw", "comment": "leveling: the doc's Defense cap"}
+            last_cap["Defense"] = val
+        return {"raw": [raw_name], "cap": cap}
+
+    for group in _split_top(body, (" > ",)):
+        pending: list[str] = []
+
+        def flush():
+            if pending:
+                tiers.append({"raw": list(pending), "cap": {}})
+                pending.clear()
+
+        for item in _split_top(group, (" ≈ ", " / ", "/", ", ")):
+            parens = re.findall(r"\(([^()]*)\)", item)
+            base = re.sub(r"\([^()]*\)", "", item).strip()
+            low = base.lower()
+            is_extra = bool(re.search(r"\b(?:extra|past|up to|toward)\b|^expertise to\b", low))
+            name = re.sub(r"\b(?:extra|past|up to|toward|to)\b", " ", low)
+            name = re.sub(r"(?<![a-z])\d+(?:\.\d+)?\s*%?", " ", name)
+            name = re.sub(r"\s+", " ", name).strip(" ,")
+            if name in SCHOOL_WORDS:
+                name += " damage"
+            words = map_stat(name)
+            if words and words[0] in LEVELING_CAPPED_WORDS and len(words) == 1:
+                flush()
+                upper = _first_upper(base) or next((u for u in (_first_upper(p) for p in parens) if u is not None), None)
+                if any(re.search(r"\bthen to\b", p_, re.I) for p_ in parens):
+                    # "Expertise 6.5% (then to 14%)": first window, then the second.
+                    tiers.append(capped_tier(words[0], name, base, None))
+                    tiers.append(capped_tier(words[0], name, item, upper, force_cont=True))
+                else:
+                    tiers.append(capped_tier(words[0], name, item, upper if is_extra else None))
+                continue
+            pending.append(name)
+            for p_ in parens:
+                if " > " in p_:
+                    subs = [x.strip().lower() for x in p_.split(" > ")]
+                    if subs[0] != "generic":
+                        raise SystemExit(f"unrecognised sub-order in {item!r}")
+                    flush()
+                    for sub in subs[1:]:
+                        tiers.append({"raw": [sub + " damage" if sub in SCHOOL_WORDS else sub], "cap": {}})
+        flush()
+    return tiers
+
+
+def load_leveling() -> dict[tuple[str, str, str | None], dict]:
+    """Leveling-context lists keyed (class, spec, profile). A record with no
+    profile covers every variant of that spec (one Protection list for
+    Balanced, Defensive and Offensive); a record with a profile covers
+    that variant only (Feral Bear: Survival is Defensive, Threat is
+    Offensive)."""
     if not LEVELING_PATH.is_file():
         return {}
     data = json.loads(LEVELING_PATH.read_text())
-    out: dict[tuple[str, str], dict] = {}
+    doc_lines = leveling_doc_lines(data)
+    out: dict[tuple[str, str, str | None], dict] = {}
     for rec in data.get("specs") or []:
-        k = (rec["class"], rec["spec"])
+        k = (rec["class"], rec["spec"], rec.get("profile"))
         if k in out:
             raise SystemExit(f"duplicate leveling list for {k}")
+        verb = rec.get("orderVerbatim")
+        if isinstance(verb, str) and "\n" not in verb and "\r" not in verb and verb.strip() and verb.strip() not in doc_lines:
+            raise SystemExit(f"leveling orderVerbatim is not a line of the order doc for {rec['class']} {rec['spec']}: {verb!r}")
         out[k] = rec
+    for (c, s_, p_) in out:
+        if p_ is not None and (c, s_, None) in out:
+            raise SystemExit(f"leveling list for {(c, s_)} is given both per variant and for every variant")
     return out
 
 
@@ -719,33 +900,53 @@ def leveling_source_string(rec: dict) -> str:
     return (
         f"{rec['url']} (updated {updated}, fetched {fetched}). "
         f"{rec['source']} {rec['spec']} {rec['class']} leveling stat priority, by {author}. "
-        + (f"Order from {rec['orderSource']}: {rec['orderVerbatim']}. " if rec.get("orderSource") else "")
+        + f"Order from {rec['orderSource']}: {rec['orderVerbatim']}. "
         + "Leveling context below 60 only (Mightie, 2026-11-29). "
+        "Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). "
         "Order-only; no invented numeric weights."
     )
 
 
+def _leveling_words(raw: list[str], rec: dict, class_name: str, profile_kind: str) -> list[str]:
+    t = build_tier(raw, "", {}, class_name, profile_kind)
+    if t is None:
+        raise SystemExit(f"empty leveling tier for {rec['class']} {rec['spec']}: {raw}")
+    return t["stats"]
+
+
 def emit_leveling(display: str, rec: dict, class_name: str, profile_kind: str) -> str:
-    """The nested `leveling` order inside a pack. Tiers carry no caps: the
-    leveling pages publish none, and a phrase like "up to 5%" in a list is
-    advice, not a cap, so each tier is built from its stat names alone."""
-    verbatim = list(rec.get("verbatim") or [])
-    tiers_raw = list(rec.get("tiers") or [])
-    note = rec.get("orderNote")
-    if note is not None and (not isinstance(note, str) or not note.strip() or "\n" in note or "\r" in note):
-        # It is emitted as a one-line Lua comment, so a newline would end the
-        # comment and turn the rest of the note into code.
-        raise SystemExit(f"leveling orderNote must be one non-empty line for {rec['class']} {rec['spec']}")
-    for field in ("orderSource", "orderVerbatim"):
+    """The nested `leveling` order inside a pack. The tiers are the spec's
+    line in the order doc (orderVerbatim). Hit, Expertise and Defense carry
+    the doc's caps (Mightie, 2026-11-30); see parse_order_line."""
+    who = f"{rec['class']} {rec['spec']}" + (f" ({rec['profile']})" if rec.get("profile") else "")
+    for field in ("orderNote", "orderSource", "orderVerbatim"):
         val = rec.get(field)
-        if val is not None and (not isinstance(val, str) or not val.strip() or "\n" in val or "\r" in val):
-            raise SystemExit(f"leveling {field} must be one non-empty line for {rec['class']} {rec['spec']}")
-    if bool(rec.get("orderSource")) != bool(rec.get("orderVerbatim")) or (rec.get("orderSource") and not note):
-        raise SystemExit(f"leveling orderSource needs orderVerbatim and an orderNote for {rec['class']} {rec['spec']}")
-    if len(verbatim) != len(tiers_raw) and not note:
-        # A list reshaped from the page's numbering (tiers split or moved) must
-        # say why in its orderNote; any other mismatch is a transcription slip.
-        raise SystemExit(f"leveling verbatim/tiers length mismatch for {rec['class']} {rec['spec']}")
+        if not isinstance(val, str) or not val.strip() or "\n" in val or "\r" in val:
+            # Each is emitted inside a one-line Lua comment or string, so a
+            # newline would end the comment and turn the rest into code.
+            raise SystemExit(f"leveling {field} must be one non-empty line for {who}")
+    # Page match: the original page's numbered lines and their stats stay
+    # one-for-one, and every stat the page ranked is on the doc's line or
+    # is named in pageStatsNotOnDocLine.
+    verbatim = list(rec.get("verbatim") or [])
+    page_tiers = list(rec.get("pageTiers") or [])
+    if len(verbatim) != len(page_tiers):
+        raise SystemExit(f"leveling verbatim/pageTiers length mismatch for {who}: {len(verbatim)} vs {len(page_tiers)}")
+    tiers_raw = list(rec.get("tiers") or [])
+    tier_words = [_leveling_words(raw, rec, class_name, profile_kind) for raw in tiers_raw]
+    on_line = {w for ws in tier_words for w in ws}
+    page_words = {w for raw in page_tiers for w in _leveling_words(raw, rec, class_name, profile_kind)}
+    declared = set(rec.get("pageStatsNotOnDocLine") or [])
+    if page_words - on_line != declared:
+        raise SystemExit(
+            f"leveling page stats not on the doc line for {who}: found {sorted(page_words - on_line)}, "
+            f"pageStatsNotOnDocLine says {sorted(declared)}"
+        )
+    # Order match: the tiers are the doc line's tiers, one for one.
+    parsed = parse_order_line(rec["orderVerbatim"], profile_kind)
+    want = [_leveling_words(t["raw"], rec, class_name, profile_kind) for t in parsed]
+    if want != tier_words:
+        raise SystemExit(f"leveling tiers do not match orderVerbatim for {who}: tiers {tier_words}, line {want}")
     lines = ["\t\t\tleveling = {"]
     lines.append(f"\t\t\t\tname = {lua_str(display)},")
     lines.append('\t\t\t\tkind = "order",')
@@ -754,14 +955,21 @@ def emit_leveling(display: str, rec: dict, class_name: str, profile_kind: str) -
     lines.append(f"\t\t\t\turl = {lua_str(rec['url'])},")
     lines.append(f"\t\t\t\tupdated = {lua_str(rec.get('updated') or '')},")
     lines.append(f"\t\t\t\tfetched = {lua_str(rec.get('fetched') or '')},")
-    if note:
-        # A list whose order departs from the page's numbering says why.
-        lines.append(f"\t\t\t\t-- order note: {note}")
+    lines.append(f"\t\t\t\t-- order note: {rec['orderNote']}")
     lines.append("\t\t\t\ttiers = {")
-    for raw in tiers_raw:
+    for raw, ptier in zip(tiers_raw, parsed):
         t = build_tier(raw, "", {}, class_name, profile_kind)
-        if t is None:
-            raise SystemExit(f"empty leveling tier for {rec['class']} {rec['spec']}: {raw}")
+        cap = dict(ptier["cap"])
+        comment = cap.pop("comment", None)
+        t.update(cap)
+        if "capPercent" in t or "afterPercent" in t:
+            words = t["stats"]
+            if "Expertise" in words:
+                t["valueUnit"] = "percent"
+            elif words[0] in PERCENT_SCALE:
+                t["ratingPerPercent"] = PERCENT_SCALE[words[0]]
+        if comment:
+            t["comment"] = comment
         lines.append(emit_tier(t, "\t\t\t\t\t"))
     lines.append("\t\t\t\t},")
     lines.append(f"\t\t\t\tsource = {lua_str(leveling_source_string(rec))},")
@@ -823,13 +1031,17 @@ HEADER = '''-- THE WEIGHTS. One order-only profile per class AND talent spec, ke
 -- Balanced list). Variants are also in the picker.
 --
 -- LEVELING CONTEXT (Mightie, 2026-11-29). A pack may also carry a
--- nested `leveling` order from data/leveling_stat_priorities.json: the
--- Icy Veins spec leveling page, or Mobalytics for Warlock. That one
--- exception to the Wowhead-only rule covers only this list. It is in
--- force when the Context setting is Leveling and the player is below
--- 60 (an unknown level counts as below); Dungeon, Raid and level 60
--- keep the Wowhead list. Feral Bear has no leveling list. Leveling
--- tiers carry no caps; the leveling pages publish none.
+-- nested `leveling` order from data/leveling_stat_priorities.json. Its
+-- order is the spec's line in Mightie's WoW Forever stat priority doc
+-- (docs/forever-l60-stat-priorities-2026-11-29.txt); the Icy Veins page,
+-- or Mobalytics for Warlock, it first came from stays named as its
+-- original source. It is in force when the Context setting is Leveling
+-- and the player is below 60 (an unknown level counts as below);
+-- Dungeon, Raid and level 60 keep the Wowhead list. Feral Bear's
+-- Defensive list is the doc's Survival line and its Offensive list the
+-- Threat line. Leveling Hit, Expertise and Defense carry the doc's caps
+-- (Mightie, 2026-11-30): Hit at the doc's same-level 5% weapon or 4%
+-- spell, Expertise and Defense at the line's number.
 '''
 
 
@@ -885,11 +1097,12 @@ def generate_lua(data: dict) -> str:
         apply_second_caps(tiers)
         caveat = caveats.get(f"{token}.{key}")
         caveat_source = caveat_sources.get(f"{token}.{key}")
-        lv_rec = leveling.get((class_name, spec_name))
+        lv_key = (class_name, spec_name, profile) if (class_name, spec_name, profile) in leveling else (class_name, spec_name, None)
+        lv_rec = leveling.get(lv_key)
         lv_block = None
         if lv_rec is not None:
             lv_block = emit_leveling(display, lv_rec, class_name, profile_kind)
-            leveling_used.add((class_name, spec_name))
+            leveling_used.add(lv_key)
         block = emit_profile(key, display, rec, tiers, extra, caveat, caveat_source, lv_block)
         grouped[token].append(block)
         k = (token, key)
