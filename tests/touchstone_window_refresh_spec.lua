@@ -70,9 +70,12 @@ local LINES = {
 -- WHAT IS IN THE BAGS, right now. The legs mutate this table; the client read
 -- below is the same read the bag walk makes.
 local BAG = {}
+-- What the player is WEARING in the chest slot. Leg E changes it (the player
+-- equips the item), which is what the disagreement log records.
+local wornSlot5 = WORN_LINK
 
 function GetInventoryItemLink(unit, slot)
-  if unit == "player" and slot == 5 then return WORN_LINK end
+  if unit == "player" and slot == 5 then return wornSlot5 end
   return nil
 end
 function UnitClass(unit) if unit == "player" then return "Paladin", "PALADIN", 2 end end
@@ -155,13 +158,14 @@ end
 -- ── Reading the live window ────────────────────────────────────────────────
 -- Every FontString under the window, drawn or not: a row that is on screen has
 -- its text, a row that is not has none.
-local function allTexts()
+local function allTexts(onlyVisible)
   local out, seen, stack = {}, {}, { W.Frame() }
   while #stack > 0 do
     local f = table.remove(stack)
     if type(f) == "table" and not seen[f] then
       seen[f] = true
-      if type(f.GetText) == "function" then
+      local drawn = (not onlyVisible) or C.Visible(f)
+      if drawn and type(f.GetText) == "function" then
         local ok, t = pcall(f.GetText, f)
         if ok and type(t) == "string" and t ~= "" then out[#out + 1] = t end
       end
@@ -183,6 +187,25 @@ local function upgradesCount()
     end
   end
   return nil, nil, nil
+end
+
+-- The Log tab's head: "<n> recorded disagreement(s)", counted by that renderer.
+local function logCount()
+  for _, t in ipairs(allTexts()) do
+    local n = t:match("^(%d+) recorded disagreement")
+    if n then return tonumber(n), t end
+  end
+  return nil, nil
+end
+
+--- Is this exact text on screen — i.e. in the tab that is showing, not in a
+--- hidden tab's retained frame tree? (A hidden tab keeps its last render; only
+--- the VISIBLE tree is what the player sees.)
+local function hasVisibleText(needle)
+  for _, t in ipairs(allTexts(true)) do
+    if t == needle then return true end
+  end
+  return false
 end
 
 -- The unified window's own summary strip ("N of M are worth taking"). It is the
@@ -319,6 +342,45 @@ stripTotal, stripWorth = stripSummary()
 print(("   window strip: %s of %s"):format(tostring(stripWorth), tostring(stripTotal)))
 check(stripTotal == nil or stripTotal == 0,
   "C. the window's own strip drops back to zero rows (got " .. tostring(stripTotal) .. ")")
+
+-- ── E. THE LOG TAB: the same refresh, through a different renderer ─────────
+-- The audit named the Log tab as well. Its rows come from the disagreement log
+-- rather than from the verdict store, and the event that fills it — the player
+-- equipping an item the advisor did not call an upgrade — runs a scan in the
+-- same beat. So it is a second renderer over the same refresh path, and the
+-- same question: does the open tab follow the scan without a tab switch?
+BAG = { [1] = CAND_LINK }
+check(bagChanged(), "E. the item is back in the bags and judged")
+check(type(CA.getVerdicts() and CA.getVerdicts()[CAND_LINK]) == "table",
+  "E. the advisor holds a verdict for the item again")
+check(pcall(SF.SelectTab, "log"), "E. the Log tab opens")
+local switchesOnLog = tabSwitches
+local logTotal, logHead = logCount()
+print(("E. Log tab open:    head=%q  switches=%d"):format(
+  tostring(logHead), switchesOnLog - switchesAfterA))
+check(logTotal == 0, "E. the log starts empty (got " .. tostring(logTotal) .. ")")
+
+-- The player equips the item he was told is a trade-off. The event handler
+-- records the disagreement and then runs the scan — the real path, in order.
+wornSlot5 = CAND_LINK
+BAG = {}
+check(C.FireScript(eventFrame, "OnEvent", "PLAYER_EQUIPMENT_CHANGED", 5),
+  "E. the equip event runs")
+local entries = type(CA.getLog) == "function" and CA.getLog() or nil
+local recorded = type(entries) == "table" and #entries or 0
+logTotal, logHead = logCount()
+print(("E. item equipped:   head=%q  recorded=%d  switches=%d"):format(
+  tostring(logHead), recorded, tabSwitches - switchesOnLog))
+check(recorded == 1, "E. the disagreement was recorded (got " .. tostring(recorded) .. " entry(s))")
+check(logTotal == 1,
+  "E. THE OPEN LOG TAB FOLLOWS THE SCAN: the head counts the new entry (got "
+    .. tostring(logTotal) .. ", expected 1) — the window was not refreshed")
+check(hasVisibleText(CAND_NAME),
+  "E. the log draws the entry for the item on the tab that is showing (no visible row "
+    .. "carrying " .. CAND_NAME .. ")")
+check(tabSwitches == switchesOnLog,
+  "E. the log was NOT re-selected to do it (the player switched tabs "
+    .. (tabSwitches - switchesOnLog) .. " time(s))")
 
 -- ── D. NON-VACUITY: the listener is the mechanism, and it is registered ────
 -- Legs A-C would also pass if the window repainted itself every frame by some

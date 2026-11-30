@@ -1,9 +1,12 @@
 == a fix that only listens (the Integration fold alone, advisor untouched) ==
-the window now follows a scan that RUNS THE ENGINE — and still lies about a row that left the bags
+the window now follows a scan that RUNS THE ENGINE — and still lies about a row that left the bags,
+on both tabs, because in those scans the engine does not run at all
 
 FAIL: C. THE OPEN WINDOW FOLLOWS THE SCAN when the engine did NOT run: the head counts zero rows again (got 1 judged, expected 0) — a fire condition that only watches the engine leaves a sold item's row on screen
 FAIL: C. the ledger row for the item is gone (still reads Parity Chest of the Trade)
 FAIL: C. the window's own strip drops back to zero rows (got 1)
+FAIL: E. THE OPEN LOG TAB FOLLOWS THE SCAN: the head counts the new entry (got 0, expected 1) — the window was not refreshed
+FAIL: E. the log draws the entry for the item on the tab that is showing (no visible row carrying Parity Chest of the Trade)
 |cffeef1f5Touchstone:|r ready — hover your bags
 A. empty bags:      head="0 judged · 0 worth taking"  switches=0
    window strip: 0 of 0
@@ -12,6 +15,8 @@ B. item looted:     head="1 judged · 0 worth taking"  row="Parity Chest of the 
    window strip: 0 of 1
 C. item sold:       head="1 judged · 0 worth taking"  row="Parity Chest of the Trade"  stored=nil
    window strip: 0 of 1
+E. Log tab open:    head="0 recorded disagreements"  switches=1
+E. item equipped:   head="0 recorded disagreements"  recorded=1  switches=0
 D. OnChanged listeners: 1
-touchstone_window_refresh_spec: 3 failure(s)
+touchstone_window_refresh_spec: 5 failure(s)
 exit=1
