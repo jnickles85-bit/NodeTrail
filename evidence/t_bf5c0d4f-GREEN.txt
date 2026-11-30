@@ -1,0 +1,11 @@
+== K4 GREEN — tests/touchstone_class_spell_spec.lua on the fixed tree
+== HEAD before commit: 8a822bf2dc5b99a07b390145a70a08f090c6b13d (branch fk/k4-class-appropriate-spell)
+K4. class unknown         totals=table spell=nil
+K4. Restoration Druid      totals=table why=nil class=DRUID spell=nil
+K4. Restoration Druid      model=TRADE_OFF  decided by Healing Power [Restoration (chosen)] — Trade-off: +34 Healing Power vs −1 Intellect, −9 Stamina. Healer model: the representative spell cannot be resolved (judged, with an unpriced on-hit effect and an unpriced enchant on the equipped weapon)
+K4. Holy Priest            totals=table why=nil class=PRIEST spell=nil
+K4. Holy Priest            model=TRADE_OFF  decided by Healing Power [Holy (chosen)] — Trade-off: +34 Healing Power vs −1 Intellect, −9 Stamina. Healer model: the representative spell cannot be resolved (judged, with an unpriced on-hit effect and an unpriced enchant on the equipped weapon)
+K4. Holy Paladin (control) totals=table class=PALADIN spell=Holy Light cost=190 castMs=2500
+K4. Holy Paladin (control) model=UPGRADE  Raid healing: an upgrade — the extra healing per cast outruns the smaller pool, and you would run dry after about 20 casts either way. (confidence low: crit multiplier unmeasured) (judged, with Spell Damage, Weapon DPS, an on-hit effect and an enchant not counted for healing; you'd lose Wolfsbane's on-hit effect and its Weapon Damage +5 enchant)
+36 check(s), 0 failed
+exit=0

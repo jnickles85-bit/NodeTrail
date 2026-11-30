@@ -116,4 +116,44 @@ end
 function SF.EnableIntegrations()
   SF.RegisterBlizzardSettings()
   SF.RegisterCompartment()
+  -- Fold (card t_67fccbc5, audit K5): the open window follows the scan.
+  SF.WatchAdvisorChanges()
+end
+
+-- Fold (card t_67fccbc5, audit K5): THE OPEN WINDOW FOLLOWS THE SCAN.
+--
+-- ChestAdvisor.scan() re-judges the bags and fires GearAPI.OnChanged once the
+-- answers have changed; every other surface (the bag arrows, the quest arrows,
+-- the vendor marks, the paper-doll hint) redraws inside that scan. Until this
+-- fold nothing inside the addon LISTENED, so an already-open Upgrades or Log
+-- tab kept the rows and the "N judged" head of the PREVIOUS scan until the
+-- player switched tabs or reopened the window: the list disagreeing with the
+-- arrows drawn on the same items a moment earlier.
+--
+-- The listener is one line of policy. It repaints the tab that is open through
+-- the SAME entry point the tab toggle and the Log tab's own hooks use
+-- (SF.RefreshActiveTab), which is a no-op while the window is closed — so a
+-- scan during ordinary play costs one function call and nothing else, and
+-- there is no second repaint path to keep in step with the first.
+--
+-- SF.RefreshActiveTab is read AT CALL TIME, never captured: a host is free to
+-- replace it after this file loads (MightiePack's own window seam does exactly
+-- that, so the unified window's status line and summary strip repaint too), and
+-- a captured reference would keep repainting the surface nobody is looking at.
+function SF.WatchAdvisorChanges()
+  if SF._advisorWatch == true then return true end
+  local api = rawget(_G, "GearAPI")
+  if type(api) ~= "table" then api = SF.GearAPI end
+  if type(api) ~= "table" or type(api.OnChanged) ~= "function" then
+    -- No advisor surface to listen to. Record nothing, so the next enable tries
+    -- again rather than leaving a listener that was never registered.
+    return false
+  end
+  local function repaintOpenTab()
+    if type(SF.RefreshActiveTab) == "function" then
+      pcall(SF.RefreshActiveTab)
+    end
+  end
+  SF._advisorWatch = api.OnChanged(repaintOpenTab) and true or false
+  return SF._advisorWatch
 end

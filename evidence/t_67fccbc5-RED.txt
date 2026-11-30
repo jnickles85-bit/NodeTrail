@@ -1,0 +1,25 @@
+== the new spec on the BASE BUILD (8a822bf), before the fix ==
+worktree: 8a822bf — the pre-fix vendored tree
+8834ca59f4b5034acb15753c9e218caf6f54784d0161a7f183f9465d88c05420  MightiePack/Modules/Touchstone/Integration.lua
+8f31845a1c4d6d38cc7e93112ba9d383db9a977999a9c5df53c66adaa1cae1ce  MightiePack/Modules/Touchstone/ChestAdvisor/ChestAdvisor.lua
+
+FAIL: B. THE OPEN WINDOW FOLLOWS THE SCAN: the head counts the newly judged row (got 0 judged, expected 1) — the window was not refreshed
+FAIL: B. the ledger drew the new row (got nil, expected Parity Chest of the Trade)
+FAIL: B. the row's verdict word is the advisor's own word for it (got nil, expected Sidegrade)
+FAIL: B. the window's own strip counts the newly judged row (got 0)
+FAIL: E. THE OPEN LOG TAB FOLLOWS THE SCAN: the head counts the new entry (got 0, expected 1) — the window was not refreshed
+FAIL: E. the log draws the entry for the item on the tab that is showing (no visible row carrying Parity Chest of the Trade)
+FAIL: D. the addon listens for its own re-judgements (GearAPI.OnChanged, 0 listener(s)) — the window has no way to know otherwise
+|cffeef1f5Touchstone:|r ready — hover your bags
+A. empty bags:      head="0 judged · 0 worth taking"  switches=0
+   window strip: 0 of 0
+   scan #2: 1 row(s) judged, 1 engine call(s)
+B. item looted:     head="0 judged · 0 worth taking"  row="nil" word="nil"
+   window strip: 0 of 0
+C. item sold:       head="0 judged · 0 worth taking"  row="nil"  stored=nil
+   window strip: 0 of 0
+E. Log tab open:    head="0 recorded disagreements"  switches=1
+E. item equipped:   head="0 recorded disagreements"  recorded=1  switches=0
+D. OnChanged listeners: 0
+touchstone_window_refresh_spec: 7 failure(s)
+exit=1
