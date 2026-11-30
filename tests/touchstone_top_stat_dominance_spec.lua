@@ -277,6 +277,64 @@ do
   check(fv == "UPGRADE", "F. equal DPS defers to Strength; speed is not set aside or ranked (got " .. tostring(fv) .. ")")
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- G. THE POOL FENCE (Mightie, Nov 30, 2026): a dominated loss larger
+-- than a tenth of the character's pool for that stat is NOT forgiven.
+-- ═══════════════════════════════════════════════════════════════════════════════
+local function verdictP(cand, eq, class, key, ctx, level, pool)
+  local s = spec(class, key, ctx, level)
+  return V.orderVerdict(cand, eq, s, nil, V.profileFor(s), nil, pool)
+end
+
+-- Mightie's own pair. Protection (dungeon list): Stamina on top,
+-- Strength ranked below it.
+local pv, pr, pd = verdictP({ Stamina = 10 }, { Strength = 20 },
+  "WARRIOR", "prot", "dungeon", 60, { Strength = 150 })
+print(("G. Prot +10 Stamina vs -20 Strength, pool 150: %s"):format(tostring(pv)))
+check(pv == "TRADE_OFF", "G. Prot: +10 Stamina vs -20 Strength on a 150 Strength "
+  .. "pool is a Trade-off, not an Upgrade (got " .. tostring(pv) .. ")")
+check(type(pr) == "string" and pr:find("more than a tenth", 1, true) ~= nil,
+  "G. Prot: the reason names the fence (got " .. tostring(pr) .. ")")
+check(type(pd) == "table" and type(pd.poolFenced) == "table" and #pd.poolFenced == 1
+    and pd.poolFenced[1].word == "Strength",
+  "G. Prot: the detail records the fenced loss")
+-- No pool read: nothing to measure against, the plain rule stands.
+local nv = verdictP({ Stamina = 10 }, { Strength = 20 },
+  "WARRIOR", "prot", "dungeon", 60, nil)
+check(nv == "UPGRADE", "G. Prot: with no pool the pair keeps the plain rule (got "
+  .. tostring(nv) .. ")")
+-- Exactly a tenth is not MORE than a tenth.
+local bv2 = verdictP({ Stamina = 10 }, { Strength = 20 },
+  "WARRIOR", "prot", "dungeon", 60, { Strength = 200 })
+check(bv2 == "UPGRADE", "G. Prot: a loss of exactly a tenth is still forgiven (got "
+  .. tostring(bv2) .. ")")
+-- A bigger pool forgives the same loss.
+local gv = verdictP({ Stamina = 10 }, { Strength = 20 },
+  "WARRIOR", "prot", "dungeon", 60, { Strength = 250 })
+check(gv == "UPGRADE", "G. Prot: on a 250 pool the same pair is an Upgrade (got "
+  .. tostring(gv) .. ")")
+-- A small loss on the same pool is forgiven.
+local sv = verdictP({ Stamina = 10 }, { Strength = 12 },
+  "WARRIOR", "prot", "dungeon", 60, { Strength = 150 })
+check(sv == "UPGRADE", "G. Prot: -12 Strength on a 150 pool is forgiven (got "
+  .. tostring(sv) .. ")")
+-- The fence never softens a loss ON the top stat.
+local dv = verdictP({ Strength = 20 }, { Stamina = 10 },
+  "WARRIOR", "prot", "dungeon", 60, { Strength = 150 })
+check(dv == "NOT_UPGRADE", "G. Prot reversed: -10 Stamina stays a Downgrade (got "
+  .. tostring(dv) .. ")")
+-- A dominated stat with no pool read (Armor) keeps the plain rule.
+local av2 = verdictP({ Stamina = 10 }, { Armor = 30 },
+  "WARRIOR", "prot", "dungeon", 60, { Strength = 150 })
+check(av2 == "UPGRADE", "G. Prot: a loss on a stat with no pool read keeps the "
+  .. "plain rule (got " .. tostring(av2) .. ")")
+-- The NAMED Warrior rule (Strength over Agility) is a separate ruling
+-- and is not fenced, even with a pool in hand.
+local wv2 = verdictP({ Strength = 1 }, { Agility = 50 },
+  "WARRIOR", "arms", "dungeon", 60, { Agility = 100 })
+check(wv2 == "UPGRADE", "G. Arms: the named pair is not fenced (got "
+  .. tostring(wv2) .. ")")
+
 print("")
 if failed > 0 then
   print(("%d of %d check(s) failed"):format(failed, checks))
