@@ -2,9 +2,12 @@
 --
 --   1. Every endgame list is the Wowhead page fetched 2026-11-29, and the
 --      generated region matches the data files (the generator's --check).
---   2. Each pack except Feral Bear carries a nested Leveling list: Icy Veins,
---      or Mobalytics for Warlock (Mightie's 2026-11-29 exception to the
---      Wowhead-only rule; it covers these lists and nothing else).
+--   2. Every pack carries a nested Leveling list. Since FIN-11 its order is
+--      the spec's line in Mightie's WoW Forever stat priority doc, with Hit,
+--      Expertise and Defense capped at the doc's numbers (Mightie,
+--      2026-11-30); the Icy Veins page, or Mobalytics for Warlock, stays its
+--      original source. Feral Bear's Defensive list is the doc's Survival
+--      line and its Offensive list the Threat line.
 --   3. Verdict.profileFor hands back the Leveling list only when the context
 --      is "leveling" and the player is below 60 (an unknown level counts as
 --      below). Dungeon, Raid, level 60 and a spec with no context keep the
@@ -80,9 +83,9 @@ check(enh.caveat == "Hit past the listed 8% melee minimum is not scored.",
   "the stale Mental Dexterity caveat is gone from Enhancement")
 
 -- ---- 2. the leveling lists -------------------------------------------------
-check(withLeveling == 31, "31 packs carry a Leveling list: 33 less the two Feral Bear lists (got " .. withLeveling .. ")")
-check(V.WEIGHTS.DRUID.feral_bear.leveling == nil and V.WEIGHTS.DRUID.feral_bear_offensive.leveling == nil,
-  "Feral Bear has no Leveling list")
+check(withLeveling == 33, "all 33 packs carry a Leveling list (got " .. withLeveling .. ")")
+local SPELL_KEYS = { holy = true, balance = true, resto = true, elemental = true, disc = true, shadow = true,
+  arcane = true, fire = true, frost = true, affliction = true, demonology = true, destruction = true }
 for class, byKey in pairs(V.WEIGHTS) do
   for key, pack in pairs(byKey) do
     local lv = pack.leveling
@@ -94,15 +97,48 @@ for class, byKey in pairs(V.WEIGHTS) do
       check(lv.w == nil, id .. " invents no numeric weights")
       if class == "WARLOCK" then
         check(lv.listSource == "Mobalytics" and lv.url:find("mobalytics.gg", 1, true),
-          id .. " is the Mobalytics list")
+          id .. " keeps Mobalytics as its original source")
+      elseif class == "DRUID" and (key == "feral_bear" or key == "feral_bear_offensive") then
+        check(lv.url == "docs/forever-l60-stat-priorities-2026-11-29.txt",
+          id .. " has no original page; it names the doc")
       else
         check(lv.listSource == "Icy Veins" and lv.url:find("icy-veins.com/wow-forever/", 1, true),
-          id .. " is the Icy Veins list")
+          id .. " keeps Icy Veins as its original source")
       end
       check(lv.source:find("Leveling context below 60 only", 1, true) ~= nil, id .. " source says when it applies")
+      check(lv.source:find("Order from Mightie's WoW Forever level 60", 1, true) ~= nil,
+        id .. " source cites the doc line its order comes from")
+      -- Caps (Mightie, 2026-11-30): Hit, Expertise and Defense only, at the
+      -- doc's numbers. A second Hit or Expertise tier is the line's second
+      -- window, starting at the first cap.
+      local firstCap = {}
+      local isSpell = SPELL_KEYS[key] == true and not (class == "PALADIN" and key ~= "holy")
       for i, tier in ipairs(lv.tiers) do
-        check(tier.capPercent == nil and tier.capValue == nil and tier.levelingOnly == nil,
-          id .. " tier " .. i .. " carries no cap (the leveling pages publish none)")
+        local w = tier.stats[1]
+        local capped = tier.capPercent ~= nil or tier.capValue ~= nil or tier.afterPercent ~= nil or tier.afterValue ~= nil
+        local tag = id .. " tier " .. i .. " (" .. tostring(tier.name) .. ")"
+        check(tier.levelingOnly == nil, tag .. " is not tagged leveling-only")
+        if w == "Hit" or w == "Expertise" or w == "Defense" then
+          check(capped and #tier.stats == 1, tag .. " is capped and alone on its tier")
+          if firstCap[w] == nil then
+            check(tier.afterPercent == nil and tier.afterValue == nil, tag .. " first window starts at zero")
+            if w == "Hit" then
+              local want = isSpell and 4 or 5
+              check(tier.capPercent == want and tier.hitKind == (isSpell and "spell" or "melee"),
+                tag .. " is the doc's same-level " .. want .. "% hit cap (got " .. tostring(tier.capPercent) .. ")")
+            elseif w == "Expertise" then
+              check(tier.capPercent == 6.5 and tier.valueUnit == "percent", tag .. " is the doc's 6.5% Expertise cap")
+            else
+              check(tier.capValue == 440 and tier.capUnit == "raw", tag .. " is the doc's 440 Defense cap")
+            end
+            firstCap[w] = tier.capPercent or tier.capValue
+          else
+            check(tier.afterPercent == firstCap[w] and type(tier.capPercent) == "number" and tier.capPercent > firstCap[w],
+              tag .. " second window starts at the first cap")
+          end
+        else
+          check(not capped, tag .. " carries no cap")
+        end
       end
     end
   end
@@ -111,27 +147,41 @@ for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
   check(V.WEIGHTS.WARRIOR[key].leveling and V.WEIGHTS.WARRIOR[key].leveling.url == V.WEIGHTS.WARRIOR.prot.leveling.url,
     "WARRIOR." .. key .. " shares the one Protection leveling list")
 end
--- Review on d670f2f: Icy Veins defines Protection Paladin's "Block" as the
--- chance to block, so it is Block Chance only; Protection Warrior's page names
--- both, so it keeps the tie.
+-- Feral Bear (Mightie, 2026-11-30): Defensive is the doc's Survival line,
+-- Offensive the Threat line.
+do
+  local function names(p)
+    local t = {}
+    for _, x in ipairs(p.tiers) do t[#t + 1] = x.name end
+    return table.concat(t, ",")
+  end
+  local def = V.WEIGHTS.DRUID.feral_bear.leveling
+  local off = V.WEIGHTS.DRUID.feral_bear_offensive.leveling
+  check(def and names(def) == "Armor & Stamina,Defense,Agility,Dodge",
+    "Feral Bear Defensive leveling is the Survival line (got " .. tostring(def and names(def)) .. ")")
+  check(off and names(off) == "Weapon DPS,Hit,Expertise,Expertise,Strength,Agility & Critical Strike Chance",
+    "Feral Bear Offensive leveling is the Threat line (got " .. tostring(off and names(off)) .. ")")
+  check(off and off.tiers[3].capPercent == 6.5 and off.tiers[4].afterPercent == 6.5 and off.tiers[4].capPercent == 14,
+    "Threat's 'Expertise 6.5% (then to 14%)' is two windows")
+end
+-- The doc's Protection Paladin line ties Armor with Block chance; Block Value
+-- is not on it.
 for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
   local lv = V.WEIGHTS.PALADIN[key] and V.WEIGHTS.PALADIN[key].leveling
   local blockTier
   for _, t in ipairs(lv and lv.tiers or {}) do
     if t.name:find("Block", 1, true) then blockTier = t end
   end
-  check(blockTier and blockTier.name == "Block Chance" and #blockTier.stats == 1 and blockTier.stats[1] == "BlockChance",
-    "PALADIN." .. key .. " leveling Block is Block Chance only")
+  check(blockTier and blockTier.name == "Armor & Block Chance" and #blockTier.stats == 2
+      and blockTier.stats[1] == "Armor" and blockTier.stats[2] == "BlockChance",
+    "PALADIN." .. key .. " leveling Block is Block Chance, tied with Armor")
 end
+-- The doc's Protection Warrior line ends Parry / Dodge / Block Value.
 do
   local wt = V.WEIGHTS.WARRIOR.prot.leveling.tiers
   local last = wt[#wt].stats
-  local hasValue, hasChance = false, false
-  for _, w in ipairs(last) do
-    if w == "Block" then hasValue = true end
-    if w == "BlockChance" then hasChance = true end
-  end
-  check(hasValue and hasChance, "WARRIOR.prot leveling keeps Block Value and Block Chance tied")
+  check(#last == 3 and last[1] == "Parry" and last[2] == "Dodge" and last[3] == "Block",
+    "WARRIOR.prot leveling ends with Parry, Dodge and Block Value tied")
 end
 -- Review on d670f2f: the live Restoration Shaman page lists 7 items.
 do
@@ -144,8 +194,8 @@ end
 local lock = V.WEIGHTS.WARLOCK.affliction.leveling
 local lockNames = {}
 for _, t in ipairs(lock.tiers) do lockNames[#lockNames + 1] = t.name end
-check(table.concat(lockNames, ",") == "Spell Damage,Hit,Intellect,Stamina,Crit,Spirit,Haste",
-  "the Mobalytics Warlock list (got " .. table.concat(lockNames, ",") .. ")")
+check(table.concat(lockNames, ",") == "Hit,Spell Damage & Shadow Damage,Crit & Haste,Intellect,Spirit",
+  "the doc's Affliction line (got " .. table.concat(lockNames, ",") .. ")")
 
 -- ---- 3. which list profileFor hands back -----------------------------------
 local function spec(o)
@@ -166,7 +216,11 @@ check(V.profileFor(spec({ context = "dungeon", level = 14 })) == resto, "Dungeon
 check(V.profileFor(spec({ context = "raid", level = 14 })) == resto, "Raid: the Wowhead list")
 check(V.profileFor(spec({ level = 14 })) == resto, "no context word: the Wowhead list")
 check(V.profileFor({ class = "DRUID", weightsKey = "feral_bear", context = "leveling", level = 14 })
-    == V.WEIGHTS.DRUID.feral_bear, "Feral Bear at Leveling keeps its Wowhead list")
+    == V.WEIGHTS.DRUID.feral_bear.leveling, "Feral Bear at Leveling gets its Survival leveling list")
+check(V.profileFor({ class = "DRUID", weightsKey = "feral_bear_offensive", context = "leveling", level = 14 })
+    == V.WEIGHTS.DRUID.feral_bear_offensive.leveling, "Feral Bear Offensive at Leveling gets its Threat leveling list")
+check(V.profileFor({ class = "DRUID", weightsKey = "feral_bear", context = "leveling", level = 60 })
+    == V.WEIGHTS.DRUID.feral_bear, "Feral Bear at 60 keeps its Wowhead list")
 -- The role-word lookups go through the same choice.
 check(V.profileFor({ class = "PALADIN", role = "melee", clientRole = "DAMAGER", context = "leveling", level = 20 })
     == ret.leveling, "a role-word Retribution spec at Leveling gets the Leveling list")

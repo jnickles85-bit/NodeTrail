@@ -168,8 +168,11 @@ check(v == "UPGRADE", "+3 Spirit vs -3 Stamina is still the minor-loss Upgrade (
 
 -- ---- 7. The fold helpers ----------------------------------------------------
 check(V.healingAbsorbsSpellPower(pEnd) == true, "Resto endgame ranks Healing Power only, so it folds")
-check(V.healingAbsorbsSpellPower(V.profileFor(spec("DRUID", "resto", "leveling", RESTO_EXTRA))) == false,
-  "Resto leveling ranks Spell Damage itself, so it does not fold")
+-- Since FIN-11 Resto's leveling list is the doc's Restoration line, which
+-- ranks Healing Power and no Spell Damage, so it folds like the endgame list.
+-- A list ranking both is the BOTH fixture below.
+check(V.healingAbsorbsSpellPower(V.profileFor(spec("DRUID", "resto", "leveling", RESTO_EXTRA))) == true,
+  "Resto leveling ranks Healing Power only, so it folds")
 check(V.healingAbsorbsSpellPower(pRet) == false, "Retribution does not fold")
 -- A list that ranks BOTH Healing and Spell Power keeps them apart: no fold, and
 -- outside a healing evaluation Spell Power is not healing (Review on f06cb08).
@@ -223,20 +226,32 @@ local arbCalls = 0
 local realJudge = _G.Arbitration.judge
 _G.Arbitration.judge = function(...) arbCalls = arbCalls + 1; return realJudge(...) end
 -- The expected strict verdict differs by spec since the top-stat
--- rollout (Nov 30, 2026): Spell Power is Destruction's top tier, so its
--- pair is an Upgrade at the strict layer; Frost's top stat is Crit, so
--- its pair stays a Trade-off. Neither reaches the healer model — which
--- is this section's point — and neither reason talks about healing.
-for _, row in ipairs({ { "Frost Mage", "MAGE", "frost", "TRADE_OFF" }, { "Destruction Warlock", "WARLOCK", "destruction", "UPGRADE" } }) do
+-- rollout (Nov 30, 2026). Since FIN-11 every caster's leveling list is its
+-- doc line (Hit > Spell Power > ...) and Hit carries the 4% cap, so Spell
+-- Power is the top uncapped tier: +12 Spell Power vs -5 Intellect is an
+-- Upgrade at the strict layer for Frost and Destruction alike. The Trade-off
+-- leg keeps a caster Trade-off with totals in the test: +1% spell hit vs -12
+-- Spell Power on Frost (Hit first, Spell Power lost). None reaches the
+-- healer model, which is this section's point, and no reason talks about
+-- healing.
+local SP12 = "Equip: Increases damage and healing done by magical spells and effects by up to 12."
+local SP_PAIR = { { "Cand", "Chest Cloth", "40 Armor", SP12 }, { "Worn", "Chest Cloth", "40 Armor", "+5 Intellect" },
+  "+12 Spell Power vs -5 Intellect" }
+local HIT_PAIR = { { "Cand", "Chest Cloth", "40 Armor", "Equip: Improves your chance to hit with spells by 1%." },
+  { "Worn", "Chest Cloth", "40 Armor", SP12 }, "+1% spell hit vs -12 Spell Power" }
+for _, row in ipairs({
+  { "Frost Mage", "MAGE", "frost", "UPGRADE", SP_PAIR },
+  { "Destruction Warlock", "WARLOCK", "destruction", "UPGRADE", SP_PAIR },
+  { "Frost Mage", "MAGE", "frost", "TRADE_OFF", HIT_PAIR },
+}) do
   local cs = spec(row[2], row[3], "leveling", { role = "spell", clientRole = "DAMAGER" })
   cs.level = 34
   check(V.spellPowerHealsFor(cs) == false, row[1] .. ": Spell Power is not healing")
   check(V.healerModelFor(cs) == false, row[1] .. ": not a healer-model spec")
   arbCalls = 0
-  local av, ar, ad = V.evaluate({ canUse = true, line = { "Cand", "Chest Cloth", "40 Armor",
-      "Equip: Increases damage and healing done by magical spells and effects by up to 12." } },
-    { line = { "Worn", "Chest Cloth", "40 Armor", "+5 Intellect" } }, cs, nil, nil, CASTER_TOTALS)
-  check(av == row[4], row[1] .. ": +12 Spell Power vs -5 Intellect with totals reads " .. row[4] .. " (got "
+  local pair = row[5]
+  local av, ar, ad = V.evaluate({ canUse = true, line = pair[1] }, { line = pair[2] }, cs, nil, nil, CASTER_TOTALS)
+  check(av == row[4], row[1] .. ": " .. pair[3] .. " with totals reads " .. row[4] .. " (got "
     .. tostring(av) .. ": " .. tostring(ar) .. ")")
   check(arbCalls == 0 and not (type(ad) == "table" and ad.arbitration),
     row[1] .. ": the healer model is never asked (asked " .. arbCalls .. ")")
@@ -521,17 +536,23 @@ do
   -- Arms Leveling takes its order from Mightie's WoW Forever level 60 stat
   -- priority doc (Nov 29, 2026), one stat per tier: Weapon DPS > Hit >
   -- Expertise > Crit > Strength > Haste > Agility > Attack Power > Stamina.
-  -- The Icy Veins page stays the list's original source. No caps.
+  -- The Icy Veins page stays the list's original source. Since FIN-11 Hit
+  -- and Expertise carry the doc's caps (Mightie, 2026-11-30): Hit at the
+  -- same-level 5% weapon cap, Expertise at the line's 6.5%. No other tier
+  -- is capped.
   local AL = spec("WARRIOR", "arms", "leveling")
   AL.level = 30
   local pAL = V.profileFor(AL)
   local want = { "WeaponDps", "Hit", "Expertise", "Crit", "Strength", "Haste", "Agility", "AttackPower", "Stamina" }
+  local wantCap = { Hit = 5, Expertise = 6.5 }
   local shapeOk = #pAL.tiers == #want
   for i, w in ipairs(want) do
     local t = pAL.tiers[i]
-    if not (t and #t.stats == 1 and t.stats[1] == w and t.cap == nil) then shapeOk = false end
+    if not (t and #t.stats == 1 and t.stats[1] == w and t.capPercent == wantCap[w]
+        and t.capValue == nil and t.afterPercent == nil and t.afterValue == nil) then shapeOk = false end
   end
-  check(shapeOk, "Arms Leveling: one stat per tier in the doc's order, no caps")
+  check(shapeOk and pAL.tiers[2].hitKind == "melee",
+    "Arms Leveling: one stat per tier in the doc's order, Hit 5% (melee) and Expertise 6.5% capped")
   local lv = V.WEIGHTS.WARRIOR.arms.leveling
   check(lv.listSource == "Icy Veins" and lv.url:find("icy-veins.com/wow-forever/arms-warrior-leveling", 1, true)
       and lv.source:find("Order from Mightie's WoW Forever level 60", 1, true)

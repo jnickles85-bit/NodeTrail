@@ -64,13 +64,14 @@ local function tierNames(p)
   return table.concat(names, ",")
 end
 
--- Leveling below 60 reads the Icy Veins leveling list (Mightie, 2026-11-29).
+-- Leveling below 60 reads the leveling list: since FIN-11 the Restoration
+-- Druid line of Mightie's stat priority doc (Mightie, 2026-11-29 and 11-30).
 local prof = V.profileFor(RESTO)
 check(type(prof) == "table" and prof.name == "Restoration" and prof.kind == "order"
     and prof.context == "leveling",
   "the leveling Resto druid profile is the order-only leveling list")
 if type(prof) == "table" and type(prof.tiers) == "table" then
-  local want = "Spell Damage,Healing Power,Intellect,Crit,Haste,Spirit,MP5"
+  local want = "Healing Power,Intellect,Spirit,MP5,Crit,Haste,Stamina"
   check(tierNames(prof) == want,
     "leveling Resto tiers include Intellect and not Armor (got " .. tierNames(prof) .. ")")
 end

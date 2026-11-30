@@ -4560,13 +4560,17 @@ end
 -- Balanced list). Variants are also in the picker.
 --
 -- LEVELING CONTEXT (Mightie, 2026-11-29). A pack may also carry a
--- nested `leveling` order from data/leveling_stat_priorities.json: the
--- Icy Veins spec leveling page, or Mobalytics for Warlock. That one
--- exception to the Wowhead-only rule covers only this list. It is in
--- force when the Context setting is Leveling and the player is below
--- 60 (an unknown level counts as below); Dungeon, Raid and level 60
--- keep the Wowhead list. Feral Bear has no leveling list. Leveling
--- tiers carry no caps; the leveling pages publish none.
+-- nested `leveling` order from data/leveling_stat_priorities.json. Its
+-- order is the spec's line in Mightie's WoW Forever stat priority doc
+-- (docs/forever-l60-stat-priorities-2026-11-29.txt); the Icy Veins page,
+-- or Mobalytics for Warlock, it first came from stays named as its
+-- original source. It is in force when the Context setting is Leveling
+-- and the player is below 60 (an unknown level counts as below);
+-- Dungeon, Raid and level 60 keep the Wowhead list. Feral Bear's
+-- Defensive list is the doc's Survival line and its Offensive list the
+-- Threat line. Leveling Hit, Expertise and Defense carry the doc's caps
+-- (Mightie, 2026-11-30): Hit at the doc's same-level 5% weapon or 4%
+-- spell, Expertise and Defense at the line's number.
 Verdict.WEIGHTS = {
 	WARRIOR = {
 		arms = {
@@ -4593,11 +4597,11 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/arms-warrior-leveling",
 				updated = "2026-11-16",
 				fetched = "2026-11-29",
-				-- order note: The tier order is the Arms line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026 from ConquestCapped, Icy Veins, Method, mmonster, MythicSim and Wowhead Forever guides), one stat per tier: Weapon DPS > Hit > Expertise > Crit > Strength > Haste > Agility > Attack Power > Stamina. Mightie, 2026-11-29: "Here is a priority list. I know it's not the way I want us to determine upgrades, and at the end game, at level 60, but this has to help on the way there for leveling". The Icy Veins page above is the original leveling source; its numbered sections list the stats to look for and are not a ranking (Mightie: "it just lists stats not the actual ranking"). The doc's caps (Hit 8%, Expertise 6.5%) are for level 63 raid bosses and are not used while leveling. Strength above Agility also matches his rule that a DPS warrior gaining Strength and losing Agility is an upgrade (Verdict.STAT_DOMINANCE).
+				-- order note: The tier order is the Arms Warrior line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
-					{ name = "Hit", stats = { "Hit" } },
-					{ name = "Expertise", stats = { "Expertise" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's same-level weapon hit cap (Mightie, 2026-11-30)
+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's Expertise cap
 					{ name = "Crit", stats = { "Crit" } },
 					{ name = "Strength", stats = { "Strength" } },
 					{ name = "Haste", stats = { "Haste" } },
@@ -4605,7 +4609,7 @@ Verdict.WEIGHTS = {
 					{ name = "Attack Power", stats = { "AttackPower" } },
 					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/arms-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Arms Warrior leveling stat priority, by Abide. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Arms (2H): Weapon DPS > Hit 8% > Expertise 6.5% > Crit > Strength > Haste > Agility > Attack Power > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/arms-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Arms Warrior leveling stat priority, by Abide. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Arms (2H): Weapon DPS > Hit 8% > Expertise 6.5% > Crit > Strength > Haste > Agility > Attack Power > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		fury = {
@@ -4631,13 +4635,17 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/fury-warrior-leveling",
 				updated = "2026-11-16",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Fury Warrior line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
-					{ name = "Hit & Expertise", stats = { "Hit", "Expertise" } },
-					{ name = "Strength & Attack Power", stats = { "Strength", "AttackPower" } },
-					{ name = "Agility & Critical Strike Chance", stats = { "Agility", "Crit" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's same-level weapon hit cap (Mightie, 2026-11-30)
+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's Expertise cap
+					{ name = "Crit", stats = { "Crit" } },
+					{ name = "Strength", stats = { "Strength" } },
+					{ name = "Haste & Agility & Attack Power", stats = { "Haste", "Agility", "AttackPower" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 27, afterPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's second Hit window, after the 5% leveling cap up to 27%
 				},
-				source = "https://www.icy-veins.com/wow-forever/fury-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Fury Warrior leveling stat priority, by Abide. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/fury-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Fury Warrior leveling stat priority, by Abide. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Fury (dual wield): Weapon DPS (main hand first) > Hit 8% > Expertise 6.5% > Crit > Strength > Haste ≈ Agility ≈ AP ≈ extra Hit (toward 27%). Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		prot_defensive = {
@@ -4673,15 +4681,19 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/protection-warrior-leveling",
 				updated = "2026-11-16",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Protection Warrior line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
-					{ name = "Weapon DPS", stats = { "WeaponDps" } },
-					{ name = "Hit & Expertise", stats = { "Hit", "Expertise" } },
-					{ name = "Strength & Attack Power", stats = { "Strength", "AttackPower" } },
+					{ name = "Stamina", stats = { "Stamina" } },
+					{ name = "Defense", stats = { "Defense" }, capValue = 440, capUnit = "raw" }, -- leveling: the doc's Defense cap
+					{ name = "Hit", stats = { "Hit" }, capPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's same-level weapon hit cap (Mightie, 2026-11-30)
+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's Expertise cap
+					{ name = "Armor", stats = { "Armor" } },
 					{ name = "Agility & Critical Strike Chance", stats = { "Agility", "Crit" } },
-					{ name = "Armor & Stamina", stats = { "Armor", "Stamina" } },
-					{ name = "Defense & Dodge & Parry & Block Value & Block Chance", stats = { "Defense", "Dodge", "Parry", "Block", "BlockChance" } },
+					{ name = "Strength", stats = { "Strength" } },
+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 14, afterPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's second Expertise window, 6.5% to 14%
+					{ name = "Parry & Dodge & Block Value", stats = { "Parry", "Dodge", "Block" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/protection-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Protection Warrior leveling stat priority, by Abide. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/protection-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Protection Warrior leveling stat priority, by Abide. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Protection: Stamina ≈ Defense 440 ≈ Hit 8% ≈ Expertise 6.5% (these four are always at the top; sources order them differently) > Armor > Agility / Crit > Strength > Expertise to 14% > Parry / Dodge / Block Value. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		prot = {
@@ -4717,15 +4729,19 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/protection-warrior-leveling",
 				updated = "2026-11-16",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Protection Warrior line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
-					{ name = "Weapon DPS", stats = { "WeaponDps" } },
-					{ name = "Hit & Expertise", stats = { "Hit", "Expertise" } },
-					{ name = "Strength & Attack Power", stats = { "Strength", "AttackPower" } },
+					{ name = "Stamina", stats = { "Stamina" } },
+					{ name = "Defense", stats = { "Defense" }, capValue = 440, capUnit = "raw" }, -- leveling: the doc's Defense cap
+					{ name = "Hit", stats = { "Hit" }, capPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's same-level weapon hit cap (Mightie, 2026-11-30)
+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's Expertise cap
+					{ name = "Armor", stats = { "Armor" } },
 					{ name = "Agility & Critical Strike Chance", stats = { "Agility", "Crit" } },
-					{ name = "Armor & Stamina", stats = { "Armor", "Stamina" } },
-					{ name = "Defense & Dodge & Parry & Block Value & Block Chance", stats = { "Defense", "Dodge", "Parry", "Block", "BlockChance" } },
+					{ name = "Strength", stats = { "Strength" } },
+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 14, afterPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's second Expertise window, 6.5% to 14%
+					{ name = "Parry & Dodge & Block Value", stats = { "Parry", "Dodge", "Block" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/protection-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Protection Warrior leveling stat priority, by Abide. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/protection-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Protection Warrior leveling stat priority, by Abide. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Protection: Stamina ≈ Defense 440 ≈ Hit 8% ≈ Expertise 6.5% (these four are always at the top; sources order them differently) > Armor > Agility / Crit > Strength > Expertise to 14% > Parry / Dodge / Block Value. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		prot_offensive = {
@@ -4761,15 +4777,19 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/protection-warrior-leveling",
 				updated = "2026-11-16",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Protection Warrior line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
-					{ name = "Weapon DPS", stats = { "WeaponDps" } },
-					{ name = "Hit & Expertise", stats = { "Hit", "Expertise" } },
-					{ name = "Strength & Attack Power", stats = { "Strength", "AttackPower" } },
+					{ name = "Stamina", stats = { "Stamina" } },
+					{ name = "Defense", stats = { "Defense" }, capValue = 440, capUnit = "raw" }, -- leveling: the doc's Defense cap
+					{ name = "Hit", stats = { "Hit" }, capPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's same-level weapon hit cap (Mightie, 2026-11-30)
+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's Expertise cap
+					{ name = "Armor", stats = { "Armor" } },
 					{ name = "Agility & Critical Strike Chance", stats = { "Agility", "Crit" } },
-					{ name = "Armor & Stamina", stats = { "Armor", "Stamina" } },
-					{ name = "Defense & Dodge & Parry & Block Value & Block Chance", stats = { "Defense", "Dodge", "Parry", "Block", "BlockChance" } },
+					{ name = "Strength", stats = { "Strength" } },
+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 14, afterPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's second Expertise window, 6.5% to 14%
+					{ name = "Parry & Dodge & Block Value", stats = { "Parry", "Dodge", "Block" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/protection-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Protection Warrior leveling stat priority, by Abide. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/protection-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Protection Warrior leveling stat priority, by Abide. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Protection: Stamina ≈ Defense 440 ≈ Hit 8% ≈ Expertise 6.5% (these four are always at the top; sources order them differently) > Armor > Agility / Crit > Strength > Expertise to 14% > Parry / Dodge / Block Value. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 	},
@@ -4795,15 +4815,16 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/holy-paladin-leveling",
 				updated = "2026-11-16",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Holy Paladin line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Healing Power", stats = { "Healing" } },
 					{ name = "Intellect", stats = { "Intellect" } },
-					{ name = "MP5", stats = { "MP5" } },
 					{ name = "Crit", stats = { "Crit" } },
-					{ name = "Haste", stats = { "Haste" } },
+					{ name = "MP5", stats = { "MP5" } },
 					{ name = "Spirit", stats = { "Spirit" } },
+					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/holy-paladin-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Holy Paladin leveling stat priority, by Mytholxgy. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/holy-paladin-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Holy Paladin leveling stat priority, by Mytholxgy. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Holy: Healing Power > Intellect > Crit > MP5 > Spirit > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		prot_defensive = {
@@ -4841,18 +4862,18 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/protection-paladin-leveling",
 				updated = "2026-11-16",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Protection Paladin line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
+					{ name = "Defense", stats = { "Defense" }, capValue = 440, capUnit = "raw" }, -- leveling: the doc's Defense cap
 					{ name = "Stamina", stats = { "Stamina" } },
 					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage", "HolyPower" } },
-					{ name = "Strength", stats = { "Strength" } },
-					{ name = "Block Chance", stats = { "BlockChance" } },
-					{ name = "Hit", stats = { "Hit" } },
-					{ name = "Defense", stats = { "Defense" } },
-					{ name = "Armor", stats = { "Armor" } },
-					{ name = "Intellect", stats = { "Intellect" } },
-					{ name = "Agility", stats = { "Agility" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's same-level weapon hit cap (Mightie, 2026-11-30)
+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's Expertise cap
+					{ name = "Armor & Block Chance", stats = { "Armor", "BlockChance" } },
+					{ name = "Avoidance", stats = { "Dodge", "Parry" } },
+					{ name = "Crit & Strength & Intellect", stats = { "Crit", "Strength", "Intellect" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/protection-paladin-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Protection Paladin leveling stat priority, by Mytholxgy. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/protection-paladin-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Protection Paladin leveling stat priority, by Mytholxgy. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Protection: Defense 440 > Stamina > Spell Power (main threat stat) > Hit 8% > Expertise 6.5% > Armor / Block chance > Dodge / Parry > Crit, Strength, Intellect. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		prot = {
@@ -4890,18 +4911,18 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/protection-paladin-leveling",
 				updated = "2026-11-16",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Protection Paladin line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
+					{ name = "Defense", stats = { "Defense" }, capValue = 440, capUnit = "raw" }, -- leveling: the doc's Defense cap
 					{ name = "Stamina", stats = { "Stamina" } },
 					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage", "HolyPower" } },
-					{ name = "Strength", stats = { "Strength" } },
-					{ name = "Block Chance", stats = { "BlockChance" } },
-					{ name = "Hit", stats = { "Hit" } },
-					{ name = "Defense", stats = { "Defense" } },
-					{ name = "Armor", stats = { "Armor" } },
-					{ name = "Intellect", stats = { "Intellect" } },
-					{ name = "Agility", stats = { "Agility" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's same-level weapon hit cap (Mightie, 2026-11-30)
+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's Expertise cap
+					{ name = "Armor & Block Chance", stats = { "Armor", "BlockChance" } },
+					{ name = "Avoidance", stats = { "Dodge", "Parry" } },
+					{ name = "Crit & Strength & Intellect", stats = { "Crit", "Strength", "Intellect" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/protection-paladin-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Protection Paladin leveling stat priority, by Mytholxgy. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/protection-paladin-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Protection Paladin leveling stat priority, by Mytholxgy. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Protection: Defense 440 > Stamina > Spell Power (main threat stat) > Hit 8% > Expertise 6.5% > Armor / Block chance > Dodge / Parry > Crit, Strength, Intellect. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		prot_offensive = {
@@ -4939,18 +4960,18 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/protection-paladin-leveling",
 				updated = "2026-11-16",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Protection Paladin line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
+					{ name = "Defense", stats = { "Defense" }, capValue = 440, capUnit = "raw" }, -- leveling: the doc's Defense cap
 					{ name = "Stamina", stats = { "Stamina" } },
 					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage", "HolyPower" } },
-					{ name = "Strength", stats = { "Strength" } },
-					{ name = "Block Chance", stats = { "BlockChance" } },
-					{ name = "Hit", stats = { "Hit" } },
-					{ name = "Defense", stats = { "Defense" } },
-					{ name = "Armor", stats = { "Armor" } },
-					{ name = "Intellect", stats = { "Intellect" } },
-					{ name = "Agility", stats = { "Agility" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's same-level weapon hit cap (Mightie, 2026-11-30)
+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's Expertise cap
+					{ name = "Armor & Block Chance", stats = { "Armor", "BlockChance" } },
+					{ name = "Avoidance", stats = { "Dodge", "Parry" } },
+					{ name = "Crit & Strength & Intellect", stats = { "Crit", "Strength", "Intellect" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/protection-paladin-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Protection Paladin leveling stat priority, by Mytholxgy. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/protection-paladin-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Protection Paladin leveling stat priority, by Mytholxgy. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Protection: Defense 440 > Stamina > Spell Power (main threat stat) > Hit 8% > Expertise 6.5% > Armor / Block chance > Dodge / Parry > Crit, Strength, Intellect. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		ret = {
@@ -4983,16 +5004,17 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/retribution-paladin-leveling",
 				updated = "2026-11-15",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Retribution Paladin line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
-					{ name = "Hit & Expertise", stats = { "Hit", "Expertise" } },
-					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage", "HolyPower" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's same-level weapon hit cap (Mightie, 2026-11-30)
+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's Expertise cap
+					{ name = "Strength & Spell Damage & Holy Damage", stats = { "Strength", "SpellPower", "SpellDamage", "HolyPower" } },
 					{ name = "Intellect", stats = { "Intellect" } },
 					{ name = "Crit", stats = { "Crit" } },
-					{ name = "Strength & Attack Power", stats = { "Strength", "AttackPower" } },
-					{ name = "Agility", stats = { "Agility" } },
+					{ name = "Agility & Attack Power", stats = { "Agility", "AttackPower" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/retribution-paladin-leveling (updated 2026-11-15, fetched 2026-11-29). Icy Veins Retribution Paladin leveling stat priority, by Meyra. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/retribution-paladin-leveling (updated 2026-11-15, fetched 2026-11-29). Icy Veins Retribution Paladin leveling stat priority, by Meyra. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Retribution (2H): Weapon damage > Hit 8% > Expertise 6.5% > Strength ≈ Spell Power > Intellect > Crit > Agility / AP. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 	},
@@ -5022,15 +5044,20 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/balance-druid-leveling",
 				updated = "2026-11-04",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Balance Druid line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
-					{ name = "Intellect", stats = { "Intellect" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 4, hitKind = "spell", ratingPerPercent = 10 }, -- leveling: the doc's same-level spell hit cap (Mightie, 2026-11-30)
 					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage" } },
+					{ name = "Arcane Damage", stats = { "ArcanePower" } },
+					{ name = "Nature Damage", stats = { "NaturePower" } },
 					{ name = "Crit", stats = { "Crit" } },
 					{ name = "Haste", stats = { "Haste" } },
-					{ name = "Spirit", stats = { "Spirit" } },
-					{ name = "MP5", stats = { "MP5" } },
+					{ name = "Spell Penetration", stats = { "SpellPenetration" } },
+					{ name = "Intellect", stats = { "Intellect" } },
+					{ name = "Spirit & MP5", stats = { "Spirit", "MP5" } },
+					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/balance-druid-leveling (updated 2026-11-04, fetched 2026-11-29). Icy Veins Balance Druid leveling stat priority, by Voulk. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/balance-druid-leveling (updated 2026-11-04, fetched 2026-11-29). Icy Veins Balance Druid leveling stat priority, by Voulk. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Balance: Hit 17% (Nature's Reach gives 4%) > Spell Power (generic > Arcane > Nature) > Crit > Haste > Spell Piercing > Intellect > Spirit / MP5 > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		feral_cat = {
@@ -5060,15 +5087,19 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/feral-druid-leveling",
 				updated = "2026-11-15",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Feral (Cat) Druid line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
-					{ name = "Hit & Expertise", stats = { "Hit", "Expertise" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's same-level weapon hit cap (Mightie, 2026-11-30)
+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's Expertise cap
 					{ name = "Crit", stats = { "Crit" } },
-					{ name = "Agility", stats = { "Agility" } },
-					{ name = "Strength & Attack Power", stats = { "Strength", "AttackPower" } },
+					{ name = "Agility & Strength", stats = { "Agility", "Strength" } },
+					{ name = "Attack Power", stats = { "AttackPower" } },
+					{ name = "Haste", stats = { "Haste" } },
+					{ name = "Intellect & Spirit", stats = { "Intellect", "Spirit" } },
 					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/feral-druid-leveling (updated 2026-11-15, fetched 2026-11-29). Icy Veins Feral (Cat) Druid leveling stat priority, by Meyra. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/feral-druid-leveling (updated 2026-11-15, fetched 2026-11-29). Icy Veins Feral (Cat) Druid leveling stat priority, by Meyra. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Feral Cat: Weapon DPS (speed doesn't matter) > Hit 8% (Nature's Reach gives 4%) > Expertise 6.5% > Crit > Agility ≈ Strength > Attack Power > Haste > Intellect / Spirit > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		feral_bear = {
@@ -5088,6 +5119,23 @@ Verdict.WEIGHTS = {
 				{ name = "Defense", stats = { "Defense" }, afterValue = 440, capUnit = "raw" },
 			},
 			source = "https://www.wowhead.com/forever/guide/classes/druid/feral/stat-priority-pve-tank (updated 2026-11-26, fetched 2026-11-29). Wowhead Feral Druid Tank Stat Priority in WoW Forever — Defensive Priority, by L0uki. Order-only; no invented numeric weights.",
+			leveling = {
+				name = "Feral (Bear, Defensive)",
+				kind = "order",
+				context = "leveling",
+				listSource = "Mightie's WoW Forever stat priority doc",
+				url = "docs/forever-l60-stat-priorities-2026-11-29.txt",
+				updated = "2026-11-29",
+				fetched = "2026-11-29",
+				-- order note: The tier order is the Feral Bear Survival line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. Feral Bear had no leveling page, so there is no original page. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
+				tiers = {
+					{ name = "Armor & Stamina", stats = { "Armor", "Stamina" } },
+					{ name = "Defense", stats = { "Defense" }, capValue = 440, capUnit = "raw" }, -- leveling: the doc's Defense cap
+					{ name = "Agility", stats = { "Agility" } },
+					{ name = "Dodge", stats = { "Dodge" } },
+				},
+				source = "docs/forever-l60-stat-priorities-2026-11-29.txt (updated 2026-11-29, fetched 2026-11-29). Mightie's WoW Forever stat priority doc Feral (Bear) Druid leveling stat priority, by Mightie (compiled from ConquestCapped, Icy Veins, Method, mmonster, MythicSim and Wowhead Forever guides). Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Survival: Armor ≈ Stamina > Defense 440 > Agility > Dodge (armor cap 17,265). Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
+			},
 		},
 		feral_bear_offensive = {
 			name = "Feral (Bear, Offensive)",
@@ -5107,6 +5155,25 @@ Verdict.WEIGHTS = {
 				{ name = "Agility", stats = { "Agility" } },
 			},
 			source = "https://www.wowhead.com/forever/guide/classes/druid/feral/stat-priority-pve-tank (updated 2026-11-26, fetched 2026-11-29). Wowhead Feral Druid Tank Stat Priority in WoW Forever — Offensive Priority, by L0uki. Order-only; no invented numeric weights.",
+			leveling = {
+				name = "Feral (Bear, Offensive)",
+				kind = "order",
+				context = "leveling",
+				listSource = "Mightie's WoW Forever stat priority doc",
+				url = "docs/forever-l60-stat-priorities-2026-11-29.txt",
+				updated = "2026-11-29",
+				fetched = "2026-11-29",
+				-- order note: The tier order is the Feral Bear Threat line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. Feral Bear had no leveling page, so there is no original page. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
+				tiers = {
+					{ name = "Weapon DPS", stats = { "WeaponDps" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's same-level weapon hit cap (Mightie, 2026-11-30)
+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's Expertise cap
+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 14, afterPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's second Expertise window, 6.5% to 14%
+					{ name = "Strength", stats = { "Strength" } },
+					{ name = "Agility & Critical Strike Chance", stats = { "Agility", "Crit" } },
+				},
+				source = "docs/forever-l60-stat-priorities-2026-11-29.txt (updated 2026-11-29, fetched 2026-11-29). Mightie's WoW Forever stat priority doc Feral (Bear) Druid leveling stat priority, by Mightie (compiled from ConquestCapped, Icy Veins, Method, mmonster, MythicSim and Wowhead Forever guides). Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Threat: Weapon DPS > Hit 8% > Expertise 6.5% (then to 14%) > Strength > Agility / Crit. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
+			},
 		},
 		resto = {
 			name = "Restoration",
@@ -5132,16 +5199,17 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/restoration-druid-leveling",
 				updated = "2026-11-04",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Restoration Druid line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
-					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage" } },
 					{ name = "Healing Power", stats = { "Healing" } },
 					{ name = "Intellect", stats = { "Intellect" } },
-					{ name = "Crit", stats = { "Crit" } },
-					{ name = "Haste", stats = { "Haste" } },
 					{ name = "Spirit", stats = { "Spirit" } },
 					{ name = "MP5", stats = { "MP5" } },
+					{ name = "Crit", stats = { "Crit" } },
+					{ name = "Haste", stats = { "Haste" } },
+					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/restoration-druid-leveling (updated 2026-11-04, fetched 2026-11-29). Icy Veins Restoration Druid leveling stat priority, by Voulk. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/restoration-druid-leveling (updated 2026-11-04, fetched 2026-11-29). Icy Veins Restoration Druid leveling stat priority, by Voulk. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Restoration: Healing Power > Intellect > Spirit > MP5 > Crit > Haste > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 	},
@@ -5173,16 +5241,18 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/elemental-shaman-leveling",
 				updated = "2026-11-20",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Elemental Shaman line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
-					{ name = "Spell Damage", stats = { "SpellDamage", "SpellPower" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 4, hitKind = "spell", ratingPerPercent = 10 }, -- leveling: the doc's same-level spell hit cap (Mightie, 2026-11-30)
+					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage" } },
 					{ name = "Crit", stats = { "Crit" } },
-					{ name = "Hit", stats = { "Hit" } },
+					{ name = "Nature Damage", stats = { "NaturePower" } },
 					{ name = "Intellect", stats = { "Intellect" } },
 					{ name = "MP5", stats = { "MP5" } },
 					{ name = "Spirit", stats = { "Spirit" } },
 					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/elemental-shaman-leveling (updated 2026-11-20, fetched 2026-11-29). Icy Veins Elemental Shaman leveling stat priority, by Seksixeny. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/elemental-shaman-leveling (updated 2026-11-20, fetched 2026-11-29). Icy Veins Elemental Shaman leveling stat priority, by Seksixeny. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Elemental: Hit 17% (Tidal Focus gives 5%, so 12% from gear) > Spell Power > Crit > Nature damage > Intellect > MP5 > Spirit > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		enhancement = {
@@ -5215,15 +5285,18 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/enhancement-shaman-leveling",
 				updated = "2026-11-21",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Enhancement Shaman line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's same-level weapon hit cap (Mightie, 2026-11-30)
+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's Expertise cap
+					{ name = "Strength & Crit", stats = { "Strength", "Crit" } },
 					{ name = "Intellect", stats = { "Intellect" } },
-					{ name = "Strength", stats = { "Strength" } },
-					{ name = "Spirit", stats = { "Spirit" } },
+					{ name = "Attack Power", stats = { "AttackPower" } },
 					{ name = "Agility", stats = { "Agility" } },
-					{ name = "Stamina", stats = { "Stamina" } },
+					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/enhancement-shaman-leveling (updated 2026-11-21, fetched 2026-11-29). Icy Veins Enhancement Shaman leveling stat priority, by Wordup. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/enhancement-shaman-leveling (updated 2026-11-21, fetched 2026-11-29). Icy Veins Enhancement Shaman leveling stat priority, by Wordup. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Enhancement (2H, no dual wield in Forever): Weapon DPS (slow 2H, 3.3-3.8 speed) > Hit 8% > Expertise 6.5% > Strength ≈ Crit > Intellect > Attack Power > Agility > Spell Power. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		resto = {
@@ -5250,15 +5323,17 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/restoration-shaman-leveling",
 				updated = "2026-11-16",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Restoration Shaman line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Healing Power", stats = { "Healing" } },
 					{ name = "Crit", stats = { "Crit" } },
 					{ name = "Intellect", stats = { "Intellect" } },
 					{ name = "Spirit", stats = { "Spirit" } },
 					{ name = "MP5", stats = { "MP5" } },
+					{ name = "Haste", stats = { "Haste" } },
 					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/restoration-shaman-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Restoration Shaman leveling stat priority, by Seksixeny. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/restoration-shaman-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Restoration Shaman leveling stat priority, by Seksixeny. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Restoration: Healing Power > Crit > Intellect > Spirit > MP5 > Haste > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 	},
@@ -5286,14 +5361,15 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/discipline-priest-leveling",
 				updated = "2026-11-16",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Discipline Priest line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Healing Power", stats = { "Healing" } },
-					{ name = "MP5", stats = { "MP5" } },
-					{ name = "Intellect", stats = { "Intellect" } },
+					{ name = "Intellect & MP5", stats = { "Intellect", "MP5" } },
 					{ name = "Spirit", stats = { "Spirit" } },
 					{ name = "Crit", stats = { "Crit" } },
+					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/discipline-priest-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Discipline Priest leveling stat priority, by Rainy. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/discipline-priest-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Discipline Priest leveling stat priority, by Rainy. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Discipline: Healing Power > Intellect ≈ MP5 > Spirit > Crit > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		holy = {
@@ -5319,14 +5395,15 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/holy-priest-leveling",
 				updated = "2026-11-16",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Holy Priest line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Healing Power", stats = { "Healing" } },
-					{ name = "MP5", stats = { "MP5" } },
-					{ name = "Spirit", stats = { "Spirit" } },
+					{ name = "Spirit & MP5", stats = { "Spirit", "MP5" } },
 					{ name = "Intellect", stats = { "Intellect" } },
 					{ name = "Crit", stats = { "Crit" } },
+					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/holy-priest-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Holy Priest leveling stat priority, by Rainy. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/holy-priest-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Holy Priest leveling stat priority, by Rainy. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Holy: Healing Power > Spirit ≈ MP5 > Intellect > Crit > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		shadow = {
@@ -5352,16 +5429,16 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/shadow-priest-leveling",
 				updated = "2026-11-17",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Shadow Priest line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
-					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 4, hitKind = "spell", ratingPerPercent = 10 }, -- leveling: the doc's same-level spell hit cap (Mightie, 2026-11-30)
+					{ name = "Spell Damage & Shadow Damage", stats = { "ShadowPower", "SpellPower", "SpellDamage" } },
 					{ name = "Crit", stats = { "Crit" } },
-					{ name = "Hit", stats = { "Hit" } },
-					{ name = "Intellect", stats = { "Intellect" } },
+					{ name = "Intellect & Spell Penetration", stats = { "Intellect", "SpellPenetration" } },
 					{ name = "Spirit", stats = { "Spirit" } },
 					{ name = "Stamina", stats = { "Stamina" } },
-					{ name = "MP5", stats = { "MP5" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/shadow-priest-leveling (updated 2026-11-17, fetched 2026-11-29). Icy Veins Shadow Priest leveling stat priority, by Anshlun. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/shadow-priest-leveling (updated 2026-11-17, fetched 2026-11-29). Icy Veins Shadow Priest leveling stat priority, by Anshlun. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Shadow: Hit 17% (Shadow Focus gives 5%, so 12% from gear) > Shadow damage / Spell Power > Crit > Intellect ≈ Spell Piercing > Spirit > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 	},
@@ -5391,14 +5468,18 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/arcane-mage-leveling",
 				updated = "2026-11-19",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Arcane Mage line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
+					{ name = "Hit", stats = { "Hit" }, capPercent = 4, hitKind = "spell", ratingPerPercent = 10 }, -- leveling: the doc's same-level spell hit cap (Mightie, 2026-11-30)
 					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage" } },
-					{ name = "Intellect", stats = { "Intellect" } },
-					{ name = "Spirit", stats = { "Spirit" } },
 					{ name = "Crit", stats = { "Crit" } },
-					{ name = "Stamina", stats = { "Stamina" } },
+					{ name = "Intellect", stats = { "Intellect" } },
+					{ name = "Haste", stats = { "Haste" } },
+					{ name = "Spell Penetration", stats = { "SpellPenetration" } },
+					{ name = "Spirit", stats = { "Spirit" } },
+					{ name = "MP5 & Stamina", stats = { "MP5", "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/arcane-mage-leveling (updated 2026-11-19, fetched 2026-11-29). Icy Veins Arcane Mage leveling stat priority, by Farmerfarms. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/arcane-mage-leveling (updated 2026-11-19, fetched 2026-11-29). Icy Veins Arcane Mage leveling stat priority, by Farmerfarms. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Arcane: Hit 17% > Spell Power > Crit > Intellect > Haste > Spell Piercing > Spirit > MP5 / Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		fire = {
@@ -5426,14 +5507,18 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/fire-mage-leveling",
 				updated = "2026-11-19",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Fire Mage line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
-					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 4, hitKind = "spell", ratingPerPercent = 10 }, -- leveling: the doc's same-level spell hit cap (Mightie, 2026-11-30)
+					{ name = "Spell Damage & Fire Damage", stats = { "SpellPower", "SpellDamage", "FirePower" } },
 					{ name = "Crit", stats = { "Crit" } },
+					{ name = "Haste", stats = { "Haste" } },
+					{ name = "Spell Penetration", stats = { "SpellPenetration" } },
 					{ name = "Intellect", stats = { "Intellect" } },
 					{ name = "Spirit", stats = { "Spirit" } },
-					{ name = "Stamina", stats = { "Stamina" } },
+					{ name = "MP5 & Stamina", stats = { "MP5", "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/fire-mage-leveling (updated 2026-11-19, fetched 2026-11-29). Icy Veins Fire Mage leveling stat priority, by Farmerfarms. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/fire-mage-leveling (updated 2026-11-19, fetched 2026-11-29). Icy Veins Fire Mage leveling stat priority, by Farmerfarms. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Fire: Hit 17% > Spell Power ≈ Fire damage > Crit > Haste > Spell Piercing > Intellect > Spirit > MP5 / Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		frost = {
@@ -5459,15 +5544,18 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/frost-mage-leveling",
 				updated = "2026-11-17",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Frost Mage line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
-					{ name = "Hit", stats = { "Hit" } },
-					{ name = "Spell Damage & Spell Power & Frost Damage", stats = { "SpellDamage", "SpellPower", "FrostPower" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 4, hitKind = "spell", ratingPerPercent = 10 }, -- leveling: the doc's same-level spell hit cap (Mightie, 2026-11-30)
+					{ name = "Spell Damage & Frost Damage", stats = { "SpellPower", "SpellDamage", "FrostPower" } },
 					{ name = "Crit", stats = { "Crit" } },
-					{ name = "Spirit", stats = { "Spirit" } },
 					{ name = "Intellect", stats = { "Intellect" } },
+					{ name = "Haste", stats = { "Haste" } },
+					{ name = "Spell Penetration", stats = { "SpellPenetration" } },
+					{ name = "Spirit & MP5", stats = { "Spirit", "MP5" } },
 					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/frost-mage-leveling (updated 2026-11-17, fetched 2026-11-29). Icy Veins Frost Mage leveling stat priority, by Teloril. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/frost-mage-leveling (updated 2026-11-17, fetched 2026-11-29). Icy Veins Frost Mage leveling stat priority, by Teloril. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Frost: Hit 17% > Spell Power ≈ Frost damage > Crit > Intellect > Haste > Spell Piercing > Spirit / MP5 > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 	},
@@ -5496,16 +5584,15 @@ Verdict.WEIGHTS = {
 				url = "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide",
 				updated = "2026-11-23",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Affliction Warlock line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Mobalytics page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
-					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage" } },
-					{ name = "Hit", stats = { "Hit" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 4, hitKind = "spell", ratingPerPercent = 10 }, -- leveling: the doc's same-level spell hit cap (Mightie, 2026-11-30)
+					{ name = "Spell Damage & Shadow Damage", stats = { "SpellPower", "SpellDamage", "ShadowPower" } },
+					{ name = "Crit & Haste", stats = { "Crit", "Haste" } },
 					{ name = "Intellect", stats = { "Intellect" } },
-					{ name = "Stamina", stats = { "Stamina" } },
-					{ name = "Crit", stats = { "Crit" } },
 					{ name = "Spirit", stats = { "Spirit" } },
-					{ name = "Haste", stats = { "Haste" } },
 				},
-				source = "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide (updated 2026-11-23, fetched 2026-11-29). Mobalytics Affliction Warlock leveling stat priority, by Crix. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide (updated 2026-11-23, fetched 2026-11-29). Mobalytics Affliction Warlock leveling stat priority, by Crix. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Affliction: Hit 17% (Suppression gives 5%, so 12% from gear) > Spell Power ≈ Shadow damage > Crit ≈ Haste > Intellect > Spirit. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		demonology = {
@@ -5532,16 +5619,18 @@ Verdict.WEIGHTS = {
 				url = "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide",
 				updated = "2026-11-23",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Demonology Warlock line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Mobalytics page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
-					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage" } },
-					{ name = "Hit", stats = { "Hit" } },
-					{ name = "Intellect", stats = { "Intellect" } },
-					{ name = "Stamina", stats = { "Stamina" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 4, hitKind = "spell", ratingPerPercent = 10 }, -- leveling: the doc's same-level spell hit cap (Mightie, 2026-11-30)
+					{ name = "Spell Damage, Fire Damage & Shadow Damage", stats = { "SpellPower", "SpellDamage", "ShadowPower", "FirePower" } },
 					{ name = "Crit", stats = { "Crit" } },
-					{ name = "Spirit", stats = { "Spirit" } },
 					{ name = "Haste", stats = { "Haste" } },
+					{ name = "Spell Penetration", stats = { "SpellPenetration" } },
+					{ name = "Intellect", stats = { "Intellect" } },
+					{ name = "Spirit", stats = { "Spirit" } },
+					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide (updated 2026-11-23, fetched 2026-11-29). Mobalytics Demonology Warlock leveling stat priority, by Crix. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide (updated 2026-11-23, fetched 2026-11-29). Mobalytics Demonology Warlock leveling stat priority, by Crix. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Demonology: Hit 17% (one point of Suppression, so 16% from gear) > Spell Power ≈ Shadow / Fire damage > Crit > Haste > Spell Piercing > Intellect > Spirit > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		destruction = {
@@ -5568,16 +5657,16 @@ Verdict.WEIGHTS = {
 				url = "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide",
 				updated = "2026-11-23",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Destruction Warlock line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Mobalytics page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
-					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage" } },
-					{ name = "Hit", stats = { "Hit" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 4, hitKind = "spell", ratingPerPercent = 10 }, -- leveling: the doc's same-level spell hit cap (Mightie, 2026-11-30)
+					{ name = "Spell Damage & Fire Damage", stats = { "SpellPower", "SpellDamage", "FirePower" } },
+					{ name = "Haste & Crit", stats = { "Haste", "Crit" } },
 					{ name = "Intellect", stats = { "Intellect" } },
-					{ name = "Stamina", stats = { "Stamina" } },
-					{ name = "Crit", stats = { "Crit" } },
+					{ name = "Spell Penetration", stats = { "SpellPenetration" } },
 					{ name = "Spirit", stats = { "Spirit" } },
-					{ name = "Haste", stats = { "Haste" } },
 				},
-				source = "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide (updated 2026-11-23, fetched 2026-11-29). Mobalytics Destruction Warlock leveling stat priority, by Crix. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide (updated 2026-11-23, fetched 2026-11-29). Mobalytics Destruction Warlock leveling stat priority, by Crix. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Destruction: Hit 17% > Spell Power ≈ Fire damage > Haste ≈ Crit > Intellect > Spell Piercing > Spirit. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 	},
@@ -5609,15 +5698,17 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/assassination-rogue-leveling",
 				updated = "2026-11-18",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Assassination Rogue line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
-					{ name = "Hit & Expertise", stats = { "Hit", "Expertise" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's same-level weapon hit cap (Mightie, 2026-11-30)
+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's Expertise cap
+					{ name = "Hit", stats = { "Hit" }, capPercent = 17, afterPercent = 5, hitKind = "spell", ratingPerPercent = 10 }, -- leveling: the doc's second Hit window, after the 5% leveling cap up to 17%
 					{ name = "Agility", stats = { "Agility" } },
 					{ name = "Crit", stats = { "Crit" } },
-					{ name = "Strength", stats = { "Strength" } },
-					{ name = "Stamina", stats = { "Stamina" } },
+					{ name = "Strength & Attack Power", stats = { "Strength", "AttackPower" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/assassination-rogue-leveling (updated 2026-11-18, fetched 2026-11-29). Icy Veins Assassination Rogue leveling stat priority, by Sellin. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/assassination-rogue-leveling (updated 2026-11-18, fetched 2026-11-29). Icy Veins Assassination Rogue leveling stat priority, by Sellin. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Assassination: Dagger damage (both) > Hit 8% (Precision gives 3%) > Expertise 6.5% > Hit up to 17% (poisons use spell hit) > Agility > Crit > Strength / AP. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		combat = {
@@ -5647,15 +5738,18 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/combat-rogue-leveling",
 				updated = "2026-11-18",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Combat Rogue line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
-					{ name = "Hit & Expertise", stats = { "Hit", "Expertise" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's same-level weapon hit cap (Mightie, 2026-11-30)
+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's Expertise cap
 					{ name = "Agility", stats = { "Agility" } },
 					{ name = "Crit", stats = { "Crit" } },
-					{ name = "Strength", stats = { "Strength" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 27, afterPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's second Hit window, after the 5% leveling cap up to 27%
+					{ name = "Strength & Attack Power", stats = { "Strength", "AttackPower" } },
 					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/combat-rogue-leveling (updated 2026-11-18, fetched 2026-11-29). Icy Veins Combat Rogue leveling stat priority, by Sellin. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/combat-rogue-leveling (updated 2026-11-18, fetched 2026-11-29). Icy Veins Combat Rogue leveling stat priority, by Sellin. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Combat: Main-hand weapon damage > Hit 8% > Expertise 6.5% (Weapon Expertise talent gives 2%) > Agility > Crit > Hit past 8% (white hits only, up to 27%) > Strength / AP > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		subtlety = {
@@ -5685,15 +5779,18 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/subtlety-rogue-leveling",
 				updated = "2026-11-04",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Subtlety Rogue line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
-					{ name = "Hit & Expertise", stats = { "Hit", "Expertise" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's same-level weapon hit cap (Mightie, 2026-11-30)
+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's Expertise cap (the line prints no number; the doc's 6.5%)
 					{ name = "Agility", stats = { "Agility" } },
-					{ name = "Attack Power", stats = { "AttackPower" } },
-					{ name = "Crit", stats = { "Crit" } },
+					{ name = "Crit & Attack Power", stats = { "Crit", "AttackPower" } },
 					{ name = "Strength", stats = { "Strength" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 27, afterPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's second Hit window, after the 5% leveling cap up to 27%
+					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/subtlety-rogue-leveling (updated 2026-11-04, fetched 2026-11-29). Icy Veins Subtlety Rogue leveling stat priority, by Seliathan. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/subtlety-rogue-leveling (updated 2026-11-04, fetched 2026-11-29). Icy Veins Subtlety Rogue leveling stat priority, by Seliathan. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Subtlety: Main-hand dagger damage > Hit 8% > Expertise (take any you find) > Agility > Crit ≈ Attack Power > Strength > Hit past 8% > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 	},
@@ -5723,16 +5820,17 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/beast-mastery-hunter-leveling",
 				updated = "2026-11-16",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Beast Mastery Hunter line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
-					{ name = "Hit", stats = { "Hit" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's same-level weapon hit cap (Mightie, 2026-11-30)
 					{ name = "Agility", stats = { "Agility" } },
 					{ name = "Crit", stats = { "Crit" } },
 					{ name = "Intellect", stats = { "Intellect" } },
-					{ name = "Spirit", stats = { "Spirit" } },
+					{ name = "Ranged Attack Power", stats = { "AttackPower", "RangedAttackPower" } },
 					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/beast-mastery-hunter-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Beast Mastery Hunter leveling stat priority, by Impakt. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/beast-mastery-hunter-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Beast Mastery Hunter leveling stat priority, by Impakt. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Beast Mastery: Ranged weapon damage > Hit 8% (all from gear) > Agility > Crit > Intellect > Attack Power > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		marksmanship = {
@@ -5760,16 +5858,17 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/marksmanship-hunter-leveling",
 				updated = "2026-11-16",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Marksmanship Hunter line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
-					{ name = "Hit", stats = { "Hit" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's same-level weapon hit cap (Mightie, 2026-11-30)
 					{ name = "Agility", stats = { "Agility" } },
 					{ name = "Crit", stats = { "Crit" } },
 					{ name = "Intellect", stats = { "Intellect" } },
-					{ name = "Spirit", stats = { "Spirit" } },
+					{ name = "Ranged Attack Power", stats = { "AttackPower", "RangedAttackPower" } },
 					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/marksmanship-hunter-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Marksmanship Hunter leveling stat priority, by Impakt. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/marksmanship-hunter-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Marksmanship Hunter leveling stat priority, by Impakt. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Marksmanship: Ranged weapon damage (slow is better) > Hit 8% > Agility > Crit > Intellect > Attack Power > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 		survival = {
@@ -5799,15 +5898,18 @@ Verdict.WEIGHTS = {
 				url = "https://www.icy-veins.com/wow-forever/survival-hunter-leveling",
 				updated = "2026-11-20",
 				fetched = "2026-11-29",
+				-- order note: The tier order is the Survival Hunter line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's same-level weapon hit cap (Mightie, 2026-11-30)
 					{ name = "Agility", stats = { "Agility" } },
-					{ name = "Crit", stats = { "Crit" } },
 					{ name = "Intellect", stats = { "Intellect" } },
-					{ name = "Spirit", stats = { "Spirit" } },
-					{ name = "Stamina", stats = { "Stamina" } },
+					{ name = "Crit", stats = { "Crit" } },
+					{ name = "Ranged Attack Power", stats = { "AttackPower", "RangedAttackPower" } },
+					{ name = "Strength", stats = { "Strength" } },
+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's Expertise cap
 				},
-				source = "https://www.icy-veins.com/wow-forever/survival-hunter-leveling (updated 2026-11-20, fetched 2026-11-29). Icy Veins Survival Hunter leveling stat priority, by Impakt. Leveling context below 60 only (Mightie, 2026-11-29). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/survival-hunter-leveling (updated 2026-11-20, fetched 2026-11-29). Icy Veins Survival Hunter leveling stat priority, by Impakt. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Survival (melee weave): Weapon damage (slow 2H plus ranged) > Hit 8% (Surefooted gives 3%) > Agility > Intellect > Crit > Attack Power > Strength > Expertise 6.5%. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
 	},
