@@ -9633,6 +9633,18 @@ end
 -- distinguishable from a broken command). /up log clear empties it with a
 -- plain `= {}`: no file operation, no SavedVariables write beyond the table
 -- itself, which the client persists on logout as always.
+-- The item's name for a log line: the same derivation the Log tab uses
+-- (LogTab.lua's itemName) — the client's own name for the link when it
+-- answers, else the bracketed name the link itself carries, else the link.
+local function logItemName(link)
+	if type(link) ~= "string" then return tostring(link) end
+	if C_Item and type(C_Item.GetItemInfo) == "function" then
+		local ok, n = pcall(C_Item.GetItemInfo, link)
+		if ok and type(n) == "string" and n ~= "" then return n end
+	end
+	return link:match("%[(.-)%]") or link
+end
+
 local function cmdLog(msg)
 	local w = (msg:match("^log%s+(%a+)%s*$") or ""):lower()
 	if w == "clear" then
@@ -9667,13 +9679,19 @@ local function cmdLog(msg)
 			-- own recorded arbitration state -- the same helper the Log tab
 			-- reads, so this list and the tab cannot name one entry two ways.
 			-- The token map alone prints the pre-arbitration word.
+			-- B9 (Wonder audit Part B): the line is the Log tab's shape —
+			-- stamp, slot word, item NAME, player word, reason. It used to
+			-- end `role=%s(%s) link=%s reason=%s`: a developer's fields
+			-- (the role and its source, the raw link) in a player's chat.
+			-- The role stays in the stored entry and in /up diag; the tab
+			-- never showed it either, and this list now matches the tab.
 			local stamp = formatEntryTime(e.at, e.time)
 			local slotLabel = type(e.slotName) == "string" and e.slotName
 				or ("slot " .. tostring(e.slot))
 			lines[#lines + 1] = string.format(
-				"%d) %s  %s  %s role=%s(%s) link=%s reason=%s",
-				i, stamp, slotLabel, TOOLTIP_UI.entryWord(e),
-				tostring(e.role), tostring(e.roleSource), tostring(e.link), tostring(e.reason))
+				"%d) %s  %s  %s  %s — %s",
+				i, stamp, slotLabel, logItemName(e.link), TOOLTIP_UI.entryWord(e),
+				tostring(e.reason))
 		end
 	end
 	return true, table.concat(lines, "\n")
