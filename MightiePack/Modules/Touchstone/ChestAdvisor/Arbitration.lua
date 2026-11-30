@@ -709,35 +709,48 @@ function A.why(candStats, eqStats, spec, totals)
 	return refusal(candStats, eqStats, spec, totals)
 end
 
+-- §7's flip sentence, in the words the reason lines themselves use. The
+-- state is rendered from this table, never by lowering the token: the
+-- lowered NOT_UPGRADE token is not English.
+local FLIP_WORDS = {
+	UPGRADE = "an upgrade", NOT_UPGRADE = "not an upgrade", SIDEGRADE = "a sidegrade",
+}
+
 local function reasonLine(verdict, ctx, extras)
 	local label = ctx.label .. " healing"
 	local conf = ""
 	if extras.confidence == "low" then
 		conf = " (confidence low: " .. table.concat(extras.lowWhy, "; ") .. ")"
 	end
+	-- The flip (§7: "the reason may name the context the pair is better
+	-- for") is recorded only between two DECISIVE verdicts, so it belongs
+	-- to the decisive sentences below. It used to be read only in the
+	-- SIDEGRADE branch, where it can never exist — the sentence was dead
+	-- code, and would have printed the raw state token if it ever fired
+	-- (Wonder audit A-5, via the pack).
+	local flip = ""
+	if extras.flip ~= nil then
+		flip = " It reads as " .. (FLIP_WORDS[extras.flip.state] or "differently") .. " for "
+			.. A.CONTEXTS[extras.flip.context].label:lower() .. " healing."
+	end
 	local castsN = math.floor(verdict.casts + 0.5)
 	if verdict.state == "SIDEGRADE" then
-		local flip = ""
-		if extras.flip ~= nil then
-			flip = " It reads " .. extras.flip.state:lower() .. " for "
-				.. A.CONTEXTS[extras.flip.context].label:lower() .. " healing."
-		end
 		return label .. ": under the band either way — pick the one you like." .. flip .. conf
 	end
 	if verdict.binding == "mana" then
 		if verdict.state == "UPGRADE" then
 			return label .. ": an upgrade — the extra healing per cast outruns the smaller pool,"
-				.. " and you would run dry after about " .. castsN .. " casts either way." .. conf
+				.. " and you would run dry after about " .. castsN .. " casts either way." .. flip .. conf
 		end
 		return label .. ": not an upgrade — the mana it costs buys fewer casts than the healing"
-			.. " it adds, and you would run dry after about " .. castsN .. " casts." .. conf
+			.. " it adds, and you would run dry after about " .. castsN .. " casts." .. flip .. conf
 	end
 	if verdict.state == "UPGRADE" then
 		return label .. ": an upgrade — more healing per cast, and the fight ends before your"
-			.. " mana does." .. conf
+			.. " mana does." .. flip .. conf
 	end
 	return label .. ": not an upgrade — less healing per cast, and the clock is what limits"
-		.. " the fight." .. conf
+		.. " the fight." .. flip .. conf
 end
 
 --- judge(candStats, eqStats, spec, totals) -> nil | verdict table

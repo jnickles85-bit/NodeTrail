@@ -129,7 +129,7 @@ SOURCE_URL = "https://github.com/jnickles85-bit/StatForge.git"
 # patch header says how). Verdict.lua did not move. What the re-cut patches do
 # with the new code is asked of the shipped bytes by
 # tests/touchstone_repin_bb03d13_spec.lua.
-SOURCE_REF = "bb03d13bdaac686e11b61e7262fcc2acdabc0e43"
+SOURCE_REF = "24cef3db7e54010c47ed0158f782ca9758e015d8"
 
 # Order is load-bearing. Verdict.lua must load before ChestAdvisor.lua
 # (ChestAdvisor reads _G.Verdict at load time). Weights.lua sits directly after
