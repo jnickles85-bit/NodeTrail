@@ -3807,7 +3807,7 @@ end
 -- Naming the pool frame ChestAdvisorMarker_<n> preserves the countable
 -- convention the shipped tests already rely on (tests/upgrade_test.js:939,
 -- tests/upgrade_test.js:1209, tests/upgrade_test.js:1361).
-local function makeMarker(index, link, verdict, reason, roleLabel, slotWordText)
+local function makeMarker(index, link, verdict, reason, roleLabel, slotWordText, arbitration)
 	local f = markerPool[index]
 	if not f then
 		f = CreateFrame("Frame", "ChestAdvisorMarker_" .. index)
@@ -3854,6 +3854,10 @@ local function makeMarker(index, link, verdict, reason, roleLabel, slotWordText)
 	f.__reason   = reason
 	f.__role     = roleLabel
 	f.__link     = link
+	-- Wonder audit A-1: the row's arbitration rides the frame, so anchorMarker
+	-- can write it into the button's hover data. Without it the chip hover's
+	-- data table has no `arbitration` key and wordFor can never say Sidegrade.
+	f.__arbitration = arbitration
 	-- Card t_e9a07624 (B4): the row's own slot WORD travels with the row. The
 	-- hover used to recover it by parsing the link, which could never work (see
 	-- installOnEnter). Stored here and copied onto the bag button at anchor time.
@@ -4234,6 +4238,7 @@ local function anchorMarker(f, bag, slot, link, slotWordText)
 		button.__chestAdvisorBagData = {
 			link = link, verdict = f.__verdict, reason = f.__reason,
 			role = f.__role, slotWord = slotWordText,
+			arbitration = f.__arbitration,
 		}
 		installOnEnter(button)
 		-- Re-show the arrow we are drawing on this button. This is the HAZARD
@@ -4363,6 +4368,7 @@ local function clearMarkers()
 			f.__kind = nil
 			f.__arrow = nil
 			f.__slotWord = nil
+			f.__arbitration = nil
 		end
 	end
 	for link in pairs(activeMarkers) do
@@ -5466,7 +5472,7 @@ local function questMarkFrame(index)
 	return f
 end
 
-local function makeQuestMarker(index, link, verdict, reason, roleLabel)
+local function makeQuestMarker(index, link, verdict, reason, roleLabel, arbitration)
 	local f = questMarkFrame(index)
 	-- Card t_89440dfa: "arrow" for UPGRADE, "chip" for TRADE_OFF — the same two
 	-- marks the bag surface draws, from the same verdict. Set from the verdict
@@ -5476,6 +5482,9 @@ local function makeQuestMarker(index, link, verdict, reason, roleLabel)
 	f.__reason = reason
 	f.__role = roleLabel
 	f.__link = link
+	-- Wonder audit A-1: same ride as the bag marker — the judged row's
+	-- arbitration, so the quest hover data can say Sidegrade too.
+	f.__arbitration = arbitration
 	return f
 end
 
@@ -5621,7 +5630,7 @@ local function anchorQuestMarker(f, button, link, slotWordText)
 	f.__button = button
 	button.__chestAdvisorQuestData = {
 		link = link, verdict = f.__verdict, reason = f.__reason, role = f.__role,
-		slotWord = slotWordText,
+		slotWord = slotWordText, arbitration = f.__arbitration,
 	}
 	installQuestHover(button)
 	if type(f.__arrow) == "table" and type(f.__arrow.SetShown) == "function" then
@@ -5755,7 +5764,8 @@ local function refreshQuestMarkers()
 					if questMarkerNext < QUEST_MARKER_MAX then
 						questMarkerNext = questMarkerNext + 1
 						local f = makeQuestMarker(questMarkerNext, link, v, reason,
-							spec and spec.role or "class")
+							spec and spec.role or "class",
+							type(qrow) == "table" and qrow.arbitration or nil)
 						anchorQuestMarker(f, button, link, slotWord(wornSlotFor(loc)))
 						if v == "UPGRADE" then
 							questUpgrades = questUpgrades + 1
@@ -8716,7 +8726,7 @@ ChestAdvisor.scan = function()
 								-- above from this row's own invSlot.
 								local slotWordText = slotWord(invSlot)
 								local markVerdict = (markKind == "chip") and TRADE_OFF_VERDICT or "UPGRADE"
-								local f = makeMarker(markerNext, link, markVerdict, reason, roleLabel, slotWordText)
+								local f = makeMarker(markerNext, link, markVerdict, reason, roleLabel, slotWordText, diagRow.arbitration)
 								local anchored = anchorMarker(f, bag, slot, link, slotWordText)
 								-- Attach the anchor diagnostic to the verdict so
 								-- /upgrade diag and the tests can explain "why
