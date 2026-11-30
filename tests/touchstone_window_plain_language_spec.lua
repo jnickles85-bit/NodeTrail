@@ -3,7 +3,7 @@
 --
 -- THE GAP. The tooltip shortens and maps what it shows: an eligibility
 -- UNKNOWN reads "eligibility unconfirmed", and a pair the model declined
--- carries its plain clause ("throughput not judged: ..."). The Upgrades
+-- carries its plain clause ("output not judged: ..."). The Upgrades
 -- and Log tabs printed the stored reason byte for byte — the fail-closed
 -- eligibility string, "verdict unavailable: ..." — and never showed the
 -- decline clause at all. The Ledger is the surface a player sits and
@@ -209,9 +209,9 @@ check(hasVisibleText("eligibility unconfirmed"),
   .. table.concat(allTexts(true), " | "))
 check(not anyVisibleTextContaining("fail-closed"),
   "1. the raw fail-closed string is nowhere on screen")
-check(hasVisibleText(DECL_REASON .. " (throughput not judged: no mana reading yet — it is read out of combat)"),
+check(hasVisibleText(DECL_REASON .. " (output not judged: no mana reading yet — it is read out of combat)"),
   "2. the declined row carries the mapped clause")
-check(hasVisibleText(FALL_REASON .. " (throughput not judged: the numbers do not price this trade)"),
+check(hasVisibleText(FALL_REASON .. " (output not judged: the numbers do not price this trade)"),
   "2. an unmapped cause carries the fallback clause")
 check(hasVisibleText(CTRL_REASON), "3. the ordinary row's reason is byte-identical")
 check(CA.__verdicts[ELIG_LINK].reason == ELIG_REASON
@@ -245,7 +245,7 @@ ChestAdvisorDB.log = {
 SF.SelectTab("log")
 if type(SF.RefreshActiveTab) == "function" then SF.RefreshActiveTab() end
 check(hasVisibleText("decided by Healing Power — Trade-off: +Healing vs −Intellect"
-  .. " (throughput not judged: no role chosen — /upgrade role <melee|spell>)"),
+  .. " (output not judged: no role chosen — /upgrade role <melee|spell>)"),
   "6. the Log tab appends the clause for an entry with a recorded cause")
 check(hasVisibleText(CTRL_REASON),
   "6. the legacy entry (no cause) renders exactly as stored")
