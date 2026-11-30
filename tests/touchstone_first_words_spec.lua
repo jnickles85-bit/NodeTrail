@@ -130,5 +130,19 @@ check(CA._tooltipUI.declineClause({ arbitration = { declined = true, cause = "no
   "3. the no-role clause teaches /up role (got "
   .. tostring(CA._tooltipUI.declineClause({ arbitration = { declined = true, cause = "no_role" } })) .. ")")
 
+-- ── 3b: the stored reasons agree (the sweep that followed B8(i)) ─────────
+-- Two comparator reasons taught the same command with the long spelling.
+-- The shipped bytes are the pin: no player string teaches "run /upgrade
+-- role" any more, and the short form is what both reasons say.
+do
+  local f = assert(io.open(root .. "/MightiePack/Modules/Touchstone/ChestAdvisor/ChestAdvisor.lua", "r"))
+  local text = f:read("*a")
+  f:close()
+  check(text:find("run /upgrade role", 1, true) == nil,
+    "3b. no shipped reason teaches the long spelling")
+  local _, count = text:gsub("run /up role <melee|spell>", "")
+  check(count == 2, "3b. both reasons teach /up role (found " .. count .. ")")
+end
+
 io.stderr:write(checks .. " checks, " .. failed .. " failed\n")
 os.exit(failed == 0 and 0 or 1)
