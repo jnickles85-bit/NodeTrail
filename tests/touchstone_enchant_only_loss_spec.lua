@@ -114,10 +114,18 @@ check(v == "TRADE_OFF" and d and d.tradeOffText == "Trade-off: +Spirit vs −Int
 -- 3b. One minor loss plus one near loss: the near loss still blocks.
 v, r = verdictOf(SHOES, boots({ "+1 Intellect", "+1 Stamina" }))
 check(v == "TRADE_OFF", "3b: Intellect + Stamina losses stay Trade-off (got " .. tostring(v) .. ")")
--- 3c. Top-half loss: Crit (tier 2) under a Healing Power gain (tier 1).
+-- 3c. Top-half loss under a gain. The original pair (Crit under a Healing
+-- gain) is decided by the top-stat rollout since Nov 30, 2026 — Healing is
+-- Resto's top stat, so the Crit loss is set aside and it reads Upgrade;
+-- that is asserted first so the change is on record. The guard itself —
+-- the minor-loss and enchant reliefs never forgive a top-half loss —
+-- now runs on a gain that is NOT the top stat: Crit (tier 2) over a
+-- Haste (tier 3) loss.
 local prof = V.profileFor(RESTO)
 v, r = V.orderVerdict({ Healing = 4 }, { Crit = 1 }, RESTO, nil, prof)
-check(v == "TRADE_OFF", "3c: a Crit loss under a Healing gain stays Trade-off (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+check(v == "UPGRADE", "3c: a Crit loss under a Healing gain is an Upgrade since the top-stat rollout (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+v, r = V.orderVerdict({ Crit = 4 }, { Haste = 1 }, RESTO, nil, prof)
+check(v == "TRADE_OFF", "3c: a Haste loss under a Crit gain stays Trade-off (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
 -- 3d. MP5 (tier 6, second from the bottom) still blocks.
 v, r = V.orderVerdict({ Spirit = 3 }, { MP5 = 1 }, RESTO, nil, prof)
 check(v == "TRADE_OFF", "3d: an MP5 loss under a Spirit gain stays Trade-off (got " .. tostring(v) .. ")")

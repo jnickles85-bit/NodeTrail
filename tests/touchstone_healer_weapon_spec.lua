@@ -11,16 +11,31 @@
 -- Verdict.orderVerdict: Conservative Pareto read +34 Healing against -1 Intellect
 -- as TRADE_OFF and the healer model was never asked (Verdict.arbitrate: 0 calls).
 --
+-- RE-BASED Nov 30, 2026 (top-stat rollout, Mightie's ruling: "All classes
+-- should prioritize their top stats"). The owner's pair gains Healing Power,
+-- Holy's top stat, so the strict layer now decides it — Upgrade, model never
+-- asked (leg R). The seam legs below run on a Healing-EQUAL pair built to
+-- reach the model the way the owner's pair used to: +30 Intellect against
+-- −31 Spirit, the worn sword keeping the proc and the enchant so the
+-- disclosure clause is the same bytes. On the harness totals the model
+-- answers SIDEGRADE on that pair in every context (the Int/Spirit exchange
+-- sits inside its band) — which is the post-rollout shape of this seam: the
+-- decisive pairs are decided by the top-stat rule, and the model is left
+-- the close ones.
+--
 -- What this spec pins, on the SHIPPED bytes:
 --   A. HEALING EVALUATION. Gear-for Holy with Role clear in Dungeon and Raid, and
---      with Role Spell in Leveling: the pair is not amber. The model is asked once, on the healing view (Weapon DPS,
+--      with Role Spell in Leveling: the pair reaches the model. The model is asked once, on the healing view (Weapon DPS,
 --      Weapon Speed and Spell Damage left out, Stamina kept as survival data),
 --      and the answer names what it did not count — "not counted for healing",
 --      never "worthless" — and what the swap gives up.
+--   R. THE OWNER'S PAIR under the Nov 30 ruling: a top-stat (Healing Power)
+--      gain is decided at the strict layer — Upgrade, the model not asked.
 --   B. THE SURFACE. The same row through ChestAdvisor.tooltipLines: the word is
---      Upgrade and the engine's clause survives the renderer whole.
---   C. A DECLINE STAYS AMBER AND SAYS WHY: sizes ("+34 Healing Power vs −1
---      Intellect") and the model's own cause sentence.
+--      Sidegrade (the model's answer) and the engine's clause survives the
+--      renderer whole.
+--   C. A DECLINE STAYS AMBER AND SAYS WHY: sizes ("+30 Intellect vs −31
+--      Spirit") and the model's own cause sentence.
 --   L. LEVELING WITH ROLE CLEAR (Review round 1): the pre-seam Trade-off stands,
 --      the model is not asked, and the reason gains only the role hint.
 --   S. SPELL POWER heals and the model does not price it: a pair that moves it is
@@ -123,14 +138,26 @@ end
 pcall(CA.Enable)
 ChestAdvisorDB.gearFor, ChestAdvisorDB.context, ChestAdvisorDB.role = "holy", "leveling", {}
 
--- ── the pair ─────────────────────────────────────────────────────────────────
+-- ── the pairs ────────────────────────────────────────────────────────────────
 local PROC = "Chance on hit: Sear the target with a vortex of blazing wind,"
   .. " dealing 39 to 59 Holystorm damage. Deals 3 times as much damage to Wolves and Worgen."
+-- The seam pair (Nov 30 re-base): Healing Power EQUAL on both swords, so the
+-- top-stat rule cannot decide it; +30 Intellect against −31 Spirit reaches
+-- the model, which answers SIDEGRADE on the harness totals.
 local ZWEI = { "Polished ZweiHander of Healing", "Two-Hand  Sword",
+  "37 - 57 Damage  Speed 3.60", "(13.1 damage per second)", "+40 Intellect",
+  "Equip: Increases healing done by up to 20 and damage done by up to 7"
+    .. " for all magical spells and effects" }
+local WOLF = { "Wolfsbane", "Two-Hand  Sword", "69 - 105 Damage  Speed 3.40",
+  "(25.6 damage per second)", "+9 Stamina", "+10 Intellect", "+31 Spirit",
+  "Equip: Increases healing done by up to 20 for all magical spells and effects",
+  PROC, "Enchanted: Weapon Damage +5" }
+-- The owner's original pair, kept for leg R (the rollout record).
+local OWNER_ZWEI = { "Polished ZweiHander of Healing", "Two-Hand  Sword",
   "37 - 57 Damage  Speed 3.60", "(13.1 damage per second)", "+9 Intellect",
   "Equip: Increases healing done by up to 34 and damage done by up to 11"
     .. " for all magical spells and effects" }
-local WOLF = { "Wolfsbane", "Two-Hand  Sword", "69 - 105 Damage  Speed 3.40",
+local OWNER_WOLF = { "Wolfsbane", "Two-Hand  Sword", "69 - 105 Damage  Speed 3.40",
   "(25.6 damage per second)", "+9 Stamina", "+10 Intellect", PROC,
   "Enchanted: Weapon Damage +5" }
 
@@ -141,8 +168,9 @@ local TOTALS = {
   stats = { Intellect = 101, Spirit = 80 },
 }
 
--- The pre-seam reason, byte for byte (what the owner's tooltip printed).
-local PRE_SEAM_HEAD = "decided by Healing Power [Holy (chosen)] — Trade-off: +Healing vs −Intellect"
+-- The strict-layer reason for the seam pair, byte for byte (what a tooltip
+-- printed before the seam, and still prints wherever the model is not asked).
+local PRE_SEAM_HEAD = "decided by Intellect [Holy (chosen)] — Trade-off: +Intellect vs −Spirit"
 local PRE_CLAUSE = " (judged, with an unpriced on-hit effect and an unpriced enchant on the equipped weapon)"
 local PRE_SEAM = PRE_SEAM_HEAD .. PRE_CLAUSE
 local HINT = ". Type /up role spell to judge this as a healer (Settings shows it under Gear for)"
@@ -201,13 +229,13 @@ end
 
 local function decided(label, ctx, v, r, d)
   local arb = type(d) == "table" and d.arbitration or nil
-  local declinedWithCause = type(arb) == "table" and arb.declined == true
-    and type(r) == "string" and r:find("Healer model: ", 1, true) ~= nil
   check(arbCalls == 1, label .. ": the healer model is asked exactly once (asked " .. arbCalls .. ")")
-  check(v ~= "TRADE_OFF" or declinedWithCause,
-    label .. ": not amber unless the model declines with a printed cause (got " .. tostring(v) .. ")")
-  check(v == "UPGRADE", label .. ": with the harness totals the model decides UPGRADE (got " .. tostring(v) .. ")")
-  check(type(arb) == "table" and arb.state == "UPGRADE" and arb.context == ctx,
+  -- Nov 30 re-base: on the seam pair the model answers SIDEGRADE (the token
+  -- stays TRADE_OFF; the model's state is what the surfaces render).
+  check(v == "TRADE_OFF" and type(arb) == "table" and arb.state == "SIDEGRADE" and arb.declined ~= true,
+    label .. ": the model answers Sidegrade on this pair (got " .. tostring(v) .. "/"
+      .. tostring(type(arb) == "table" and arb.state) .. ")")
+  check(type(arb) == "table" and arb.context == ctx,
     label .. ": the model's table rides the detail, for " .. ctx
       .. " (got " .. tostring(type(arb) == "table" and arb.context) .. ")")
   check(type(r) == "string" and r:sub(-#HEALER_CLAUSE) == HEALER_CLAUSE,
@@ -234,6 +262,18 @@ do
   check(spec.recordedRole == "spell", "A: the recorded spell role reaches the spec")
   check(V.healingContext and V.healingContext(spec) == true, "A: Leveling with Role Spell is healing")
   decided("leveling / Role spell", "leveling", v, r, d)
+end
+
+-- ── R. the owner's pair under the Nov 30 top-stat ruling ────────────────────
+do
+  setDB("holy", "raid", nil)
+  local v, r, d = judge(TOTALS, OWNER_ZWEI, OWNER_WOLF)
+  print("R. owner's pair, Raid: " .. tostring(v) .. "  " .. tostring(r))
+  check(arbCalls == 0, "R: the model is not asked — the strict layer decides (asked " .. arbCalls .. ")")
+  check(v == "UPGRADE", "R: a Healing Power gain with losses only below it is an Upgrade (got " .. tostring(v) .. ")")
+  check(not (type(d) == "table" and d.arbitration), "R: no model table on a strict-layer Upgrade")
+  check(r == "decided by Healing Power [Holy (chosen)]" .. PRE_CLAUSE,
+    "R: decided by Healing Power, the proc and enchant still disclosed (got " .. tostring(r) .. ")")
 end
 
 -- ── L. Leveling with Role clear: old verdict, plus the hint ────────────────
@@ -285,8 +325,8 @@ do
   local all = {}
   for _, l in ipairs(type(lines) == "table" and lines or {}) do all[#all + 1] = plain(l.text) end
   print("B. tooltip: " .. table.concat(all, " / "))
-  check(all[1] ~= nil and all[1]:find("Upgrade", 1, true) ~= nil,
-    "the tooltip's word is Upgrade (got " .. tostring(all[1]) .. ")")
+  check(all[1] ~= nil and all[1]:find("Sidegrade", 1, true) ~= nil,
+    "the tooltip's word is Sidegrade — the model's answer (got " .. tostring(all[1]) .. ")")
   check(table.concat(all, "\n"):find(HEALER_CLAUSE, 1, true) ~= nil,
     "the engine's clause reaches the tooltip whole")
   local _, clause = CA._disclosureClause(r)
@@ -311,7 +351,7 @@ do
   check(v == "TRADE_OFF", "C: a decline keeps the Trade-off word (got " .. tostring(v) .. ")")
   check(type(d) == "table" and type(d.arbitration) == "table" and d.arbitration.declined == true
     and d.arbitration.cause == "secret_totals", "C: the decline and its cause ride the detail")
-  check(r == "decided by Healing Power [Holy (chosen)] — Trade-off: +34 Healing Power vs −1 Intellect."
+  check(r == "decided by Intellect [Holy (chosen)] — Trade-off: +30 Intellect vs −31 Spirit."
     .. " Healer model: totals are secret: the client would not hand them over" .. PRE_CLAUSE,
     "C: the reason prints the sizes and the model's cause (got " .. tostring(r) .. ")")
 end
@@ -340,15 +380,18 @@ do
     "S: decided by Healing Power, with no Spell Power cause (got " .. tostring(r) .. ")")
   check(not (type(d) == "table" and d.arbitration), "S: no model table on a Downgrade")
   -- Less worn Spell Power: the hovered sword now gains 2 Healing Power for 1
-  -- Intellect, a Trade-off, and the model IS asked (it prices the fold).
+  -- Intellect. Before Nov 30 that was a Trade-off and the model priced the
+  -- fold; since the rollout the fold gain is a top-stat gain, so the strict
+  -- layer decides it and the model is not asked. The fold itself is still
+  -- proven by the Downgrade above (worn 18 Spell Power counts as Healing).
   local spEq8 = {}
   for i, l in ipairs(SP_EQ) do spEq8[i] = l end
   spEq8[#spEq8] = "Equip: Increases damage and healing done by magical spells and effects by up to 8."
   local v3, r3, d3 = judge(TOTALS, SP_CAND, spEq8)
   print("S. SP 8 vs heal 10: " .. tostring(v3) .. "  " .. tostring(r3))
-  check(arbCalls == 1 and type(d3) == "table" and type(d3.arbitration) == "table"
-    and d3.arbitration.declined ~= true,
-    "S: a Spell Power pair reaches the model and is priced (asked " .. arbCalls .. ", got " .. tostring(r3) .. ")")
+  check(arbCalls == 0 and v3 == "UPGRADE" and not (type(d3) == "table" and d3.arbitration),
+    "S: a folded Healing Power gain is a top-stat gain — strict Upgrade, model not asked (asked "
+      .. arbCalls .. ", got " .. tostring(v3) .. ")")
   check(type(r3) == "string" and r3:find("Spell Power", 1, true) == nil,
     "S: nothing calls Spell Power unpriced or not counted (got " .. tostring(r3) .. ")")
   check(V.healingAbsorbsSpellPower(V.profileFor(CA.buildSpec())) == true,
@@ -363,12 +406,37 @@ do
   for i, l in ipairs(WOLF) do wolfSP[i] = l end
   table.insert(zweiSP, 6, "Equip: Increases damage and healing done by magical spells and effects by up to 7.")
   table.insert(wolfSP, 7, "Equip: Increases damage and healing done by magical spells and effects by up to 7.")
-  local v2, r2 = judge(TOTALS, zweiSP, wolfSP)
+  local v2, r2, d2 = judge(TOTALS, zweiSP, wolfSP)
   print("S. equal SP: " .. tostring(v2) .. "  " .. tostring(r2))
-  check(arbCalls == 1 and v2 == "UPGRADE", "S: equal Spell Power still reaches the model (got "
-    .. tostring(v2) .. ", asked " .. arbCalls .. ")")
+  check(arbCalls == 1 and type(d2) == "table" and type(d2.arbitration) == "table"
+    and d2.arbitration.state == "SIDEGRADE",
+    "S: equal Spell Power still reaches the model, which answers Sidegrade (got "
+      .. tostring(v2) .. ", asked " .. arbCalls .. ")")
   check(type(r2) == "string" and r2:find("Spell Power", 1, true) == nil,
     "S: the disclosure never names Spell Power as not counted")
+  -- A Spell Power DIFFERENCE the fold cancels: the hovered sword's raw 54
+  -- healing against the worn sword's 20 healing + 34 Spell Power. Folded,
+  -- Healing is equal, the Int/Spirit exchange reaches the model and reads
+  -- Sidegrade. Unfolded, the worn Spell Power would reach the seam as a
+  -- word the model does not price — this leg is what kills the "fold dropped
+  -- from the model" mutant.
+  local SP54_CAND = { "Polished ZweiHander of Healing", "Two-Hand  Sword",
+    "37 - 57 Damage  Speed 3.60", "(13.1 damage per second)", "+40 Intellect",
+    "Equip: Increases healing done by up to 54 and damage done by up to 7"
+      .. " for all magical spells and effects" }
+  local SP54_WORN = { "Wolfsbane", "Two-Hand  Sword", "69 - 105 Damage  Speed 3.40",
+    "(25.6 damage per second)", "+9 Stamina", "+10 Intellect", "+31 Spirit",
+    "Equip: Increases healing done by up to 20 for all magical spells and effects",
+    "Equip: Increases damage and healing done by magical spells and effects by up to 34.",
+    PROC, "Enchanted: Weapon Damage +5" }
+  local v4, r4, d4 = judge(TOTALS, SP54_CAND, SP54_WORN)
+  print("S. SP fold cancels: " .. tostring(v4) .. "  " .. tostring(r4))
+  check(arbCalls == 1 and type(d4) == "table" and type(d4.arbitration) == "table"
+    and d4.arbitration.state == "SIDEGRADE" and d4.arbitration.declined ~= true,
+    "S: a fold-cancelled Spell Power difference reaches the model and is priced (asked "
+      .. arbCalls .. ", got " .. tostring(r4) .. ")")
+  check(type(r4) == "string" and r4:find("Spell Power", 1, true) == nil,
+    "S: the fold-cancelled answer never names Spell Power (got " .. tostring(r4) .. ")")
 end
 
 -- ── N. enchants that may change healing ─────────────────────────────────────
@@ -377,42 +445,51 @@ local function sword(name, extra)
   for _, l in ipairs(extra) do t[#t + 1] = l end
   return t
 end
-local HEAL20 = sword("Mender's Greatsword", { "+9 Intellect",
+-- Nov 30 re-base: the enchant pairs are Healing-EQUAL (+12 Intellect against
+-- −13 Spirit), so the top-stat rule cannot decide them and the enchant gate
+-- is what keeps them out of the model — the behaviour these legs pin.
+local HEAL20 = sword("Mender's Greatsword", { "+22 Intellect",
   "Equip: Increases healing done by up to 20 and damage done by up to 7 for all magical spells and effects" })
+local function wornMace(enchant)
+  local extra = { "+10 Intellect", "+13 Spirit",
+    "Equip: Increases healing done by up to 20 for all magical spells and effects" }
+  if enchant then extra[#extra + 1] = enchant end
+  return sword("Worn Mace", extra)
+end
 local function enchantCase(label, cand, worn, cause)
   setDB("holy", "raid", nil)
   local v, r, d = judge(TOTALS, cand, worn)
   print(("N. %-22s %s  %s"):format(label, tostring(v), tostring(r)))
   check(arbCalls == 0, "N: " .. label .. ": the model is not asked (asked " .. arbCalls .. ")")
   check(v == "TRADE_OFF", "N: " .. label .. ": it stays Trade-off (got " .. tostring(v) .. ")")
-  check(type(r) == "string" and r:find("Trade-off: +20 Healing Power vs −1 Intellect. Healer model: "
+  check(type(r) == "string" and r:find("Trade-off: +12 Intellect vs −13 Spirit. Healer model: "
       .. cause, 1, true) ~= nil,
     "N: " .. label .. ": the reason prints the sizes and the cause (got " .. tostring(r) .. ")")
   check(type(r) == "string" and r:find("not counted for healing", 1, true) == nil,
     "N: " .. label .. ": nothing is called not counted for healing")
   check(not (type(d) == "table" and d.arbitration), "N: " .. label .. ": no model table")
 end
-enchantCase("worn Healing Power", HEAL20, sword("Worn Mace", { "+10 Intellect", "Enchanted: Healing Power +30" }),
+enchantCase("worn Healing Power", HEAL20, wornMace("Enchanted: Healing Power +30"),
   "not asked — the equipped weapon's enchant, Healing Power +30, may change healing, and enchants are never priced")
-enchantCase("worn Spell Power", HEAL20, sword("Worn Mace", { "+10 Intellect", "Enchanted: Spell Power +30" }),
+enchantCase("worn Spell Power", HEAL20, wornMace("Enchanted: Spell Power +30"),
   "not asked — the equipped weapon's enchant, Spell Power +30, may change healing, and enchants are never priced")
 do
   local cand = {}
   for i, l in ipairs(HEAL20) do cand[i] = l end
   cand[#cand + 1] = "|cff00ff00Enchanted: Spell Damage and Healing +12|r"
-  enchantCase("hovered dmg+healing", cand, sword("Worn Mace", { "+10 Intellect" }),
+  enchantCase("hovered dmg+healing", cand, wornMace(nil),
     "not asked — the hovered weapon's enchant, Spell Damage and Healing +12, may change healing,"
       .. " and enchants are never priced")
 end
-enchantCase("worn Spell Damage", HEAL20, sword("Worn Mace", { "+10 Intellect", "Enchanted: Spell Damage +40" }),
+enchantCase("worn Spell Damage", HEAL20, wornMace("Enchanted: Spell Damage +40"),
   "not asked — the equipped weapon's enchant, Spell Damage +40, may change healing, and enchants are never priced")
-enchantCase("worn unknown text", HEAL20, sword("Worn Mace", { "+10 Intellect", "Enchanted: Crusader" }),
+enchantCase("worn unknown text", HEAL20, wornMace("Enchanted: Crusader"),
   "not asked — the equipped weapon's enchant, Crusader, may change healing, and enchants are never priced")
 do
   -- A melee-only enchant keeps the earlier behaviour: judged, excluded, disclosed,
   -- and the possessive reads once ("Worn Mace's Weapon Damage +5 enchant").
   setDB("holy", "raid", nil)
-  local v, r = judge(TOTALS, HEAL20, sword("Worn Mace", { "+10 Intellect", "Enchanted: Weapon Damage +5" }))
+  local v, r = judge(TOTALS, HEAL20, wornMace("Enchanted: Weapon Damage +5"))
   print("N. melee-only enchant    " .. tostring(v) .. "  " .. tostring(r))
   check(arbCalls == 1, "N: a melee-only enchant still lets the model judge (asked " .. arbCalls .. ")")
   check(type(r) == "string" and r:sub(-#"; you'd lose Worn Mace's Weapon Damage +5 enchant)")
@@ -430,7 +507,7 @@ do
   -- The hint promises a judgement, so it is absent where Role Spell would still
   -- not ask the model (a healing enchant, a Spell Power difference).
   setDB("holy", "leveling", nil)
-  local _, r1 = judge(TOTALS, HEAL20, sword("Worn Mace", { "+10 Intellect", "Enchanted: Healing Power +30" }))
+  local _, r1 = judge(TOTALS, HEAL20, wornMace("Enchanted: Healing Power +30"))
   check(arbCalls == 0 and type(r1) == "string" and r1:find("/up role spell", 1, true) == nil,
     "N: Leveling, Role clear, healing enchant: no hint (got " .. tostring(r1) .. ")")
   local _, r2 = judge(TOTALS, SP_CAND, SP_EQ)
@@ -480,8 +557,11 @@ end
 do
   -- Protection (TANK + the "spell" order word) on a pair its own order calls a
   -- Trade-off: the seam's gate is reached, and it is not a healing evaluation.
+  -- Nov 30 re-base: Stamina is EQUAL (it is Protection's top stat — a gain
+  -- there would be decided by the rollout rule, not read as a Trade-off);
+  -- the Trade-off is Agility against Intellect.
   local PROT_CAND = { "Guard's Greatsword", "Two-Hand  Sword", "69 - 105 Damage  Speed 3.40",
-    "(25.6 damage per second)", "+12 Stamina" }
+    "(25.6 damage per second)", "+9 Stamina", "+12 Agility" }
   local PROT_EQ = { "Old Greatsword", "Two-Hand  Sword", "69 - 105 Damage  Speed 3.40",
     "(25.6 damage per second)", "+9 Stamina", "+4 Intellect" }
   setDB("prot", "raid", nil)
@@ -574,7 +654,10 @@ do
     "AU: Auto read Holy from the talent points (got " .. tostring(spec.weightsKey) .. "/" .. tostring(spec.clientRole) .. ")")
   check(spec.talentTree == "Holy" and V.specNamesHealer(spec) == true and V.healerRoleHint(spec) == false,
     "AU: the tree pick names the healer (talentTree " .. tostring(spec.talentTree) .. "), no hint")
-  check(v == "UPGRADE", "AU: Leveling + Auto Holy: the Zweihander is an Upgrade without touching Role (got " .. tostring(v) .. ")")
+  check(v == "TRADE_OFF" and type(d) == "table" and type(d.arbitration) == "table"
+    and d.arbitration.state == "SIDEGRADE",
+    "AU: Leveling + Auto Holy: the pair is judged by the model (Sidegrade) without touching Role (got "
+      .. tostring(v) .. ")")
   decided("leveling / Auto Holy", "leveling", v, r, d)
   -- A recorded Melee role still wins: the questing healer who melees.
   setDB(nil, "leveling", "melee")
@@ -601,7 +684,7 @@ do
     "AU: Gear-for Holy on Ret talents at Leveling: not healing, the hint (got " .. tostring(gv) .. " " .. tostring(gr) .. ")")
   -- THE OWNER'S SAVED STATE (in-game test of 5e9ec81, Nov 26): Holy 27 / Prot 0
   -- / Ret 0 (orderIndex 0..2), Gear-for Holy, Leveling. With Role Spell AND
-  -- with Role Auto, the Zweihander is an Upgrade and no hint is printed: the
+  -- with Role Auto, the pair is judged by the model and no hint is printed: the
   -- Gear-for pick agrees with the tree, so the tree still counts.
   talentClient({ 27, 0, 0 })
   for _, role in ipairs({ "spell", false }) do
@@ -612,8 +695,11 @@ do
     check(ospec.profileSource == "chosen" and ospec.weightsKey == "holy" and ospec.talentTree == "Holy",
       label .. ": the chosen spec carries the agreeing tree (got " .. tostring(ospec.talentTree) .. ")")
     check(V.healingContext(ospec) == true and V.healerRoleHint(ospec) == false, label .. ": healing, no hint")
-    check(ov == "UPGRADE" and type(orr) == "string" and orr:find("/up role spell", 1, true) == nil,
-      label .. ": the Zweihander is an Upgrade (got " .. tostring(ov) .. " " .. tostring(orr) .. ")")
+    check(ov == "TRADE_OFF" and type(od) == "table" and type(od.arbitration) == "table"
+      and od.arbitration.state == "SIDEGRADE"
+      and type(orr) == "string" and orr:find("/up role spell", 1, true) == nil,
+      label .. ": the pair is judged by the model (Sidegrade), no hint (got "
+        .. tostring(ov) .. " " .. tostring(orr) .. ")")
     decided(label, "leveling", ov, orr, od)
   end
   -- The same Gear-for Holy with a recorded Melee role: Melee still overrides.

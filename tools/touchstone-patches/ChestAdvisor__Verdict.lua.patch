@@ -476,6 +476,19 @@
 # Mightie, Nov 29 3:2x PM: Arms Leveling order from his WoW Forever level 60
 # stat priority doc (Weapon DPS > Hit > Expertise > Crit > Strength > Haste >
 # Agility > Attack Power > Stamina); the Icy Veins page stays the source.
+#
+# ⚠ AND IT CARRIES THE TOP-STAT ROLLOUT (Nov 30, 2026; Mightie's ruling:
+# "All classes should prioritize their top stats"). orderVerdict now derives
+# a dominance set-aside from the profile the verdict itself walks
+# (Verdict.profileDominance): a gain on the profile's highest-priority
+# UNCAPPED tier, with losses only on lower-ranked stats, reads Upgrade
+# regardless of the loss size — the general form of the Warrior
+# Strength-over-Agility set-aside, which stays as the named rule beside it.
+# Capped tiers (the Hit/Expertise/Defense families) never dominate, and
+# comparator (special) tiers take no part. A re-cut that drops the derived
+# set-aside silently restores the warriors-only scope the ruling replaced;
+# tests/touchstone_top_stat_dominance_spec.lua drives every shipped profile
+# in both directions and asks.
 --- a/ChestAdvisor/Verdict.lua
 +++ b/ChestAdvisor/Verdict.lua
 @@ -347,8 +347,10 @@
@@ -907,7 +920,7 @@
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4201,12 +4489,2888 @@
+@@ -4201,12 +4489,2993 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -3072,11 +3085,14 @@
 +	return type(m) == "table" and m or nil
 +end
 +
-+--- `cand`, `eq` with each dominated difference set aside (copies, or the
-+--- tables themselves), and the list of { word, by, gained } it set aside.
-+function Verdict.setAsideDominated(cand, eq, spec)
-+	local m = Verdict.dominanceFor(spec)
-+	if m == nil then return cand, eq, nil end
++--- The set-aside itself, over one dominance map ({ [word] = { dominated,
++--- ... } }): `cand`, `eq` with each dominated difference set aside (copies,
++--- or the tables themselves), and the list of { word, by, gained } it set
++--- aside. Both dominance sources (the named map and the profile-derived
++--- map below) run through this one loop, so the semantics can never drift
++--- between them.
++local function setAsideWithMap(cand, eq, m)
++	if type(m) ~= "table" then return cand, eq, nil end
 +	local c2, e2, setAside = cand, eq, nil
 +	local function copy(t)
 +		local out = {}
@@ -3103,6 +3119,94 @@
 +	return c2, e2, setAside
 +end
 +
++--- `cand`, `eq` with each NAMED dominated difference set aside (the
++--- Warrior pair above), and the list it set aside.
++function Verdict.setAsideDominated(cand, eq, spec)
++	return setAsideWithMap(cand, eq, Verdict.dominanceFor(spec))
++end
++
++-- STAT DOMINANCE, GENERALISED (the top-stat rollout; Mightie, Nov 30,
++-- 2026: "All classes should prioritize their top stats" — the Warrior
++-- rule above, extended to every spec, with the scope settled the same
++-- day):
++--
++--   * The dominant stat is read off the profile IN FORCE — the very list
++--     the verdict walks — so the rule follows the lists when they are
++--     revised instead of drifting from a second table. (The named
++--     Warrior pair is NOT derived: Strength sits mid-list on both
++--     Warrior lists, so it stays the named entry it already was.)
++--   * It dominates EVERY stat ranked below it, not just the next one:
++--     a gain on the top stat with losses only below it is an Upgrade
++--     regardless of the loss size, and a loss on it cannot be forgiven
++--     by gains below it (the per-spec form of the #69/#71 notes).
++--   * A CAPPED stat never dominates. Hit, Expertise and Defense lose
++--     their value at the cap (the priority sheet's own use note), so
++--     the dominant tier is the profile's highest UNCAPPED one, and a
++--     capped stat's post-cap continuation tier does not make the stat
++--     "lower" either: a stat is dominated only when its FIRST listing
++--     in the profile is below the dominant tier.
++--   * A leveling-only tier is out of the list at 60, for the dominant
++--     pick and the dominated set alike — the tier walk's own rule.
++--   * A tier with a comparator `special` (dps_then_speed) is not a
++--     ranked stat tier at all: its words are handled by the special
++--     path (weapon speed is reported, never ranked), so it can neither
++--     dominate nor be set aside.
++--
++-- The map has the named map's shape ({ [word] = { dominated, ... } }),
++-- one entry per stat in the dominant tier (a bundled tier dominates
++-- with all of its stats). nil when the profile has no uncapped tier or
++-- nothing ranks below it.
++function Verdict.profileDominance(profile, level)
++	if not Verdict.isOrderProfile(profile) then return nil end
++	local tiers = profile.tiers
++	local function outAt60(tier)
++		return type(tier) == "table" and tier.levelingOnly == true
++			and type(level) == "number" and level >= 60
++	end
++	local function capped(tier)
++		return tier.capPercent ~= nil or tier.capValue ~= nil
++			or tier.afterPercent ~= nil or tier.afterValue ~= nil
++	end
++	for i = 1, #tiers do
++		local tier = tiers[i]
++		if type(tier) == "table" and not capped(tier) and not outAt60(tier)
++			and tier.special == nil
++			and type(tier.stats) == "table" and #tier.stats > 0 then
++			-- Every stat listed at or above the dominant tier: none of
++			-- these can be dominated, whatever a later tier repeats.
++			local above = {}
++			for j = 1, i do
++				for _, w in ipairs(type(tiers[j]) == "table" and tiers[j].stats or {}) do
++					above[w] = true
++				end
++			end
++			local dominated, seen = {}, {}
++			for j = i + 1, #tiers do
++				local lt = tiers[j]
++				if type(lt) == "table" and not outAt60(lt) and lt.special == nil then
++					for _, w in ipairs(type(lt.stats) == "table" and lt.stats or {}) do
++						if not above[w] and not seen[w] then
++							seen[w] = true
++							dominated[#dominated + 1] = w
++						end
++					end
++				end
++			end
++			if #dominated == 0 then return nil end
++			local m = {}
++			for _, w in ipairs(tier.stats) do m[w] = dominated end
++			return m
++		end
++	end
++	return nil
++end
++
++--- `cand`, `eq` with each profile-derived dominated difference set aside,
++--- and the list it set aside.
++function Verdict.setAsideProfileDominance(cand, eq, profile, level)
++	return setAsideWithMap(cand, eq, Verdict.profileDominance(profile, level))
++end
++
 +-- `strict` (optional, sixth): true keeps the Nov 12 rule exactly, with no
 +-- minor-loss or enchant-only relief. compareWeapon passes it, so weapons are
 +-- judged as before.
@@ -3125,6 +3229,20 @@
 +	-- one stat over another in the tooltip).
 +	local forgiven
 +	cand, eq, forgiven = Verdict.setAsideDominated(cand, eq, spec)
++	-- The top-stat rollout: the profile-derived set-aside, through the same
++	-- loop, its list merged into the same disclosure.
++	local profileForgiven
++	cand, eq, profileForgiven = Verdict.setAsideProfileDominance(
++		cand, eq, profile, Verdict.playerLevel(spec))
++	if profileForgiven then
++		if forgiven then
++			for _, entry in ipairs(profileForgiven) do
++				forgiven[#forgiven + 1] = entry
++			end
++		else
++			forgiven = profileForgiven
++		end
++	end
 +	local src  = type(spec) == "table" and spec.profileSource or nil
 +	local pname = orderProfileLabel(profile, src)
 +	local speedNote = nil
@@ -3802,7 +3920,7 @@
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4571,6 +7735,15 @@
+@@ -4571,6 +7840,15 @@
  	if type(totals) ~= "table" then return nil end
  	local A = rawget(_G, "Arbitration")
  	if type(A) ~= "table" or type(A.judge) ~= "function" then return nil end
@@ -3818,7 +3936,7 @@
  	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
  	if not ok then return nil end
  	if type(v) ~= "table" then
-@@ -4788,9 +7961,14 @@
+@@ -4788,9 +8066,14 @@
  	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
  	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
  	-- candidate against the class's best and hard-blocked upgrades the player
@@ -3836,7 +3954,7 @@
  	-- Unknown lines have already returned, so this does not hide a stat we
  	-- failed to read, and an unreadable WORN material falls through unchanged.
  	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
-@@ -4811,8 +7989,15 @@
+@@ -4811,8 +8094,15 @@
  		if emptySlot then return verdict, reason end
  		local why = Verdict.lowerArmorReason(candLines, eqLines)
  		if why ~= nil then
@@ -3853,7 +3971,7 @@
  			end
  			return "NOT_UPGRADE", why
  		end
-@@ -4958,123 +8143,166 @@
+@@ -4958,123 +8248,166 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -4127,7 +4245,7 @@
  end
  
  
-@@ -5140,7 +8368,7 @@
+@@ -5140,7 +8473,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -4136,7 +4254,7 @@
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5875,12 +9103,20 @@
+@@ -5875,12 +9208,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -4160,7 +4278,7 @@
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5939,10 +9175,12 @@
+@@ -5939,10 +9280,12 @@
  		end
  	end
  
@@ -4177,7 +4295,7 @@
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6502,6 +9740,256 @@
+@@ -6502,6 +9845,256 @@
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
  
@@ -4434,7 +4552,7 @@
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
  	local wornNumbers = weaponNumbers(wornLines)
-@@ -6690,6 +10178,159 @@
+@@ -6690,6 +10283,159 @@
  		end
  	end
  
@@ -4594,7 +4712,7 @@
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6862,6 +10503,7 @@
+@@ -6862,6 +10608,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  

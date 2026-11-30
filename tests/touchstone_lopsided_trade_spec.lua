@@ -117,8 +117,13 @@ local CASES = {
     { Intellect = 2 }, { Spirit = 6, Stamina = 6 }, { Intellect = 3 }, { Spirit = 2 } },
   { "melee (Retribution Paladin)", spec("PALADIN", "ret", "dungeon"),
     { Strength = 1 }, { Agility = 3, Intellect = 2 }, { Strength = 2 }, { Agility = 3 } },
+  -- The tank leg trades Agility, not Stamina: Stamina is Protection's
+  -- top stat, so a Stamina pair is decided by the top-stat rollout
+  -- (Nov 30, 2026) before the ratio is ever consulted. (Crit would not
+  -- do either: rating stats are not point words.) Agility (position 6,
+  -- 8/13) against Strength (8, 6/13) and Block (7, 7/13).
   { "tank (Protection Warrior)", spec("WARRIOR", "prot", "dungeon"),
-    { Stamina = 1 }, { Agility = 4, Strength = 3 }, { Stamina = 3 }, { Agility = 4 } },
+    { Agility = 1 }, { Strength = 4, Block = 4 }, { Agility = 3 }, { Strength = 4 } },
 }
 for _, c in ipairs(CASES) do
   local prof = V.profileFor(c[2])
@@ -142,9 +147,19 @@ v = V.orderVerdict({ Hit = 10 }, { Strength = 20 }, RET, nil, pRet)
 check(v == "TRADE_OFF", "a Hit rating gain is not called small against Strength (got " .. tostring(v) .. ")")
 v = V.orderVerdict({ WeaponDps = 5 }, { Strength = 18 }, RET, nil, pRet)
 check(v == "TRADE_OFF", "a Weapon DPS gain is not called small against Strength (got " .. tostring(v) .. ")")
-local PROT = spec("WARRIOR", "prot", "dungeon")
-v = V.orderVerdict({ Stamina = 3 }, { Strength = 4, Armor = 300 }, PROT, nil, V.profileFor(PROT))
-check(v == "TRADE_OFF", "Armor is not counted as points, so +3 Stamina vs -4 Strength stays a Trade-off (got "
+-- Armor is not counted as points. This runs on a fixture: on Protection's
+-- own list the only flat gain above the Armor tier is Stamina, and a
+-- Stamina pair is the top-stat rollout's case now. Fixture positions:
+-- Strength 3/4, Agility 2/4 — 9/4 gained, 8/4 lost; the 300 Armor would
+-- swamp the count if it were scored.
+local ARMOR_T = { name = "Armor points", kind = "order", tiers = {
+  { name = "Spirit", stats = { "Spirit" } },
+  { name = "Strength", stats = { "Strength" } },
+  { name = "Agility", stats = { "Agility" } },
+  { name = "Armor", stats = { "Armor" } },
+} }
+v = V.orderVerdict({ Strength = 3 }, { Agility = 4, Armor = 300 }, nil, nil, ARMOR_T)
+check(v == "TRADE_OFF", "Armor is not counted as points, so +3 Strength vs -4 Agility -300 Armor stays a Trade-off (got "
   .. tostring(v) .. ")")
 
 -- ---- 6. It never touches a forgiven minor loss (#69) -------------------------
@@ -184,8 +199,11 @@ do
   check(okYes, "spellPowerHealsFor is true in a healing evaluation even on a list ranking both")
   local bv, _, bd = V.orderVerdict({ SpellPower = 4 }, { Healing = 4 }, nil, nil, BOTH)
   -- Folded, +4 Spell Power vs -4 Healing would cancel to no change; kept
-  -- apart, it is a Trade-off decided by Spell Power.
-  check(bv == "TRADE_OFF" and type(bd) == "table" and bd.decidedBy == "Spell Power",
+  -- apart, Spell Power stays at its own tier, and since the top-stat
+  -- rollout (Nov 30, 2026) the Healing loss below it is set aside: an
+  -- Upgrade decided by Spell Power. (Before the rollout this read
+  -- Trade-off, decided by Spell Power — the decider is the fold proof.)
+  check(bv == "UPGRADE" and type(bd) == "table" and bd.decidedBy == "Spell Power",
     "with both ranked, Spell Power stays at its own tier (got " .. tostring(bv) .. ", "
       .. tostring(type(bd) == "table" and bd.decidedBy) .. ")")
 end
@@ -204,7 +222,12 @@ local CASTER_TOTALS = { pool = 2060, regenCasting = 5.5885, crit = 6.38, bonusHe
 local arbCalls = 0
 local realJudge = _G.Arbitration.judge
 _G.Arbitration.judge = function(...) arbCalls = arbCalls + 1; return realJudge(...) end
-for _, row in ipairs({ { "Frost Mage", "MAGE", "frost" }, { "Destruction Warlock", "WARLOCK", "destruction" } }) do
+-- The expected strict verdict differs by spec since the top-stat
+-- rollout (Nov 30, 2026): Spell Power is Destruction's top tier, so its
+-- pair is an Upgrade at the strict layer; Frost's top stat is Crit, so
+-- its pair stays a Trade-off. Neither reaches the healer model — which
+-- is this section's point — and neither reason talks about healing.
+for _, row in ipairs({ { "Frost Mage", "MAGE", "frost", "TRADE_OFF" }, { "Destruction Warlock", "WARLOCK", "destruction", "UPGRADE" } }) do
   local cs = spec(row[2], row[3], "leveling", { role = "spell", clientRole = "DAMAGER" })
   cs.level = 34
   check(V.spellPowerHealsFor(cs) == false, row[1] .. ": Spell Power is not healing")
@@ -213,7 +236,7 @@ for _, row in ipairs({ { "Frost Mage", "MAGE", "frost" }, { "Destruction Warlock
   local av, ar, ad = V.evaluate({ canUse = true, line = { "Cand", "Chest Cloth", "40 Armor",
       "Equip: Increases damage and healing done by magical spells and effects by up to 12." } },
     { line = { "Worn", "Chest Cloth", "40 Armor", "+5 Intellect" } }, cs, nil, nil, CASTER_TOTALS)
-  check(av == "TRADE_OFF", row[1] .. ": +12 Spell Power vs -5 Intellect with totals stays a Trade-off (got "
+  check(av == row[4], row[1] .. ": +12 Spell Power vs -5 Intellect with totals reads " .. row[4] .. " (got "
     .. tostring(av) .. ": " .. tostring(ar) .. ")")
   check(arbCalls == 0 and not (type(ad) == "table" and ad.arbitration),
     row[1] .. ": the healer model is never asked (asked " .. arbCalls .. ")")
@@ -249,24 +272,28 @@ v = V.orderVerdict({ SpellPower = 3 }, { Intellect = 5 }, FROST, nil, pFrost)
 check(v == "TRADE_OFF", "Frost: +3 Spell Power vs -5 Intellect stays a Trade-off (got " .. tostring(v) .. ")")
 
 -- ---- 11. A stat in two windows on the loss side -----------------------------
--- A word named by two tiers is counted once.
+-- A word named by two tiers is counted once. The gain is Agility, not
+-- the fixture's top tier: a Stamina pair would be decided by the
+-- top-stat rollout (Nov 30, 2026) before the count is ever consulted.
 local TWO = { name = "Two windows", kind = "order", tiers = {
   { name = "Stamina", stats = { "Stamina" } },
-  { name = "Strength", stats = { "Strength" } },
   { name = "Agility", stats = { "Agility" } },
+  { name = "Strength", stats = { "Strength" } },
   { name = "Strength again", stats = { "Strength" } },
 } }
--- 3 distinct positions (Strength again adds none): Stamina weighs 3, Strength 2.
--- +2 Stamina = 6. -4 Strength = 8 (1.33x) if counted once, 16 if counted twice.
-v = V.orderVerdict({ Stamina = 2 }, { Strength = 4 }, nil, nil, TWO)
-check(v == "TRADE_OFF", "a Strength loss on two tiers counts once: 8 vs 6 stays a Trade-off (got " .. tostring(v) .. ")")
-v = V.orderVerdict({ Stamina = 2 }, { Strength = 5 }, nil, nil, TWO)
-check(v == "NOT_UPGRADE", "5 Strength vs 2 Stamina (10 vs 6) is the 1.5x Downgrade (got " .. tostring(v) .. ")")
+-- 3 distinct positions (Strength again adds none): Agility weighs 2/3, Strength 1/3.
+-- +2 Agility = 4/3. -4 Strength = 4/3 (1.0x) if counted once, 8/3 if counted twice.
+v = V.orderVerdict({ Agility = 2 }, { Strength = 4 }, nil, nil, TWO)
+check(v == "TRADE_OFF", "a Strength loss on two tiers counts once: 4/3 vs 4/3 stays a Trade-off (got " .. tostring(v) .. ")")
+v = V.orderVerdict({ Agility = 2 }, { Strength = 7 }, nil, nil, TWO)
+check(v == "NOT_UPGRADE", "7 Strength vs 2 Agility (7/3 vs 4/3) is past 1.5x: a Downgrade (got " .. tostring(v) .. ")")
 -- Protection Paladin's Hit sits in two capped windows; Hit is not a point word,
--- so losing it in both never feeds the count.
+-- so losing it in both never feeds the count. The gain is Spell Power
+-- (tier 2), not Stamina (the top stat, equal here), so the rollout does
+-- not decide the pair first.
 local PP = spec("PALADIN", "prot", "dungeon")
 local pPP = V.profileFor(PP)
-v, r = V.orderVerdict({ Stamina = 1 }, { Hit = 60 }, PP, nil, pPP)
+v, r = V.orderVerdict({ SpellPower = 1 }, { Hit = 60 }, PP, nil, pPP)
 check(v == "TRADE_OFF" and type(r) == "string" and r:find("loses much more", 1, true) == nil,
   "Prot Paladin: a Hit loss across both windows is not counted (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
 
@@ -303,8 +330,15 @@ do
   local fv, fr = ov("MAGE", "frost", { SpellPower = 10 }, { Stamina = 20 })
   check(fv == "TRADE_OFF", "Frost: +10 Spell Power vs -20 Stamina is a Trade-off, not lopsided (got "
     .. tostring(fv) .. ": " .. tostring(fr) .. ")")
-  local pv, pr = ov("WARRIOR", "prot", { Stamina = 10 }, { Strength = 20 })
-  check(pv == "TRADE_OFF", "Prot Warrior: +10 Stamina (tier 2) vs -20 Strength (tier 9) is a Trade-off (got "
+  -- The Stamina pair itself is decided by the top-stat rollout now
+  -- (Stamina is Protection's top stat); asserted so the change is on
+  -- record. The tier-weight point runs on Agility (position 6) instead:
+  -- 80/13 gained vs 96/13 lost is 1.2x, a Trade-off, not lopsided.
+  local pv0 = ov("WARRIOR", "prot", { Stamina = 10 }, { Strength = 20 })
+  check(pv0 == "UPGRADE", "Prot Warrior: +10 Stamina vs -20 Strength is an Upgrade since the top-stat rollout (got "
+    .. tostring(pv0) .. ")")
+  local pv, pr = ov("WARRIOR", "prot", { Agility = 10 }, { Strength = 16 })
+  check(pv == "TRADE_OFF", "Prot Warrior: +10 Agility (position 6) vs -16 Strength (position 8) is a Trade-off (got "
     .. tostring(pv) .. ": " .. tostring(pr) .. ")")
   -- Arms Dungeon names Hit twice (capped at 8%, then again last), so it has 6
   -- distinct positions: Strength 3/6, Agility 2/6. 30 vs 40 is 1.33x.
@@ -345,19 +379,22 @@ do
 end
 
 -- ---- 14. The 1.5x boundary --------------------------------------------------
--- Two tiers: the top counts 1, the bottom 1/2. +2 Stamina = 2 points.
+-- Three tiers; the gain sits on the MIDDLE tier (Strength, weight 2/3),
+-- because a gain on the top tier is the top-stat rollout's case, not the
+-- ratio's. +2 Strength = 4/3 points; the bottom tier (Agility) counts 1/3.
 do
   local TWO_T = { name = "Boundary", kind = "order", tiers = {
     { name = "Stamina", stats = { "Stamina" } },
     { name = "Strength", stats = { "Strength" } },
+    { name = "Agility", stats = { "Agility" } },
   } }
   check(V.LOPSIDED_LOSS_RATIO == 1.5, "the ratio is 1.5")
   local p, q = V.lopsidedRatioParts(1.5)
   check(p == 3 and q == 2, "1.5 is compared as 3/2")
-  local bv = V.orderVerdict({ Stamina = 2 }, { Strength = 6 }, nil, nil, TWO_T)
-  check(bv == "NOT_UPGRADE", "exactly 1.5x (3 lost vs 2 gained) is a Downgrade (got " .. tostring(bv) .. ")")
-  local uv = V.orderVerdict({ Stamina = 2 }, { Strength = 5 }, nil, nil, TWO_T)
-  check(uv == "TRADE_OFF", "just under (2.5 lost vs 2 gained) stays a Trade-off (got " .. tostring(uv) .. ")")
+  local bv = V.orderVerdict({ Strength = 2 }, { Agility = 6 }, nil, nil, TWO_T)
+  check(bv == "NOT_UPGRADE", "exactly 1.5x (2 lost vs 4/3 gained) is a Downgrade (got " .. tostring(bv) .. ")")
+  local uv = V.orderVerdict({ Strength = 2 }, { Agility = 5 }, nil, nil, TWO_T)
+  check(uv == "TRADE_OFF", "just under (5/3 lost vs 4/3 gained) stays a Trade-off (got " .. tostring(uv) .. ")")
 end
 
 -- Review on f06cb08 (M1): exactly 1.5x must fire on a real list, where the
