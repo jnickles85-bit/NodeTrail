@@ -86,6 +86,12 @@
 # (bruce/role-spelling-sweep) The two stored 'no role resolved'
 # reasons teach /up role, completing B8(i)'s sweep: every player
 # surface now names the command the same way.
+#
+# (Nov 30, 2026, Concept A Phase 1 re-pin) The pin moved to StatForge
+# 3bf42d21 (PR #133): SF.Colors is the craft palette and the toast
+# accent follows it. This patch's toast-lifetime hunk sat on the
+# accent comment as context; regenerated against the new pin,
+# no pack change of its own in the delta.
 @@ -217,6 +217,15 @@
  		tostring(type(spec) == "table" and spec.role or nil),
  		tostring(type(spec) == "table" and spec.level or nil),
@@ -1785,7 +1791,7 @@
 @@ -5534,15 +6706,21 @@
  --                 how long a toast may outlive its stated lifetime.
  local TOAST = {
- 	accent = { 0.400, 0.988, 0.945 },   -- #66FCF1, the window's own accent
+ 	accent = { 0.855, 0.690, 0.365 },   -- #DAB05D, the window's own accent
 -	fadeIn = 0.25,
 -	fadeOut = 1.0,
 +	-- Fold: the toast's timing is the module's shipped contract (and what

@@ -97,9 +97,12 @@ local function claimPresentation()
   end
 
   if type(sf.SetTheme) == "function" and type(T) == "table"
-    and type(T.Ledger) == "function" and type(T.Dim) == "function" then
-    local r, g, b = T.Ledger("text")
-    local ur, ug, ub = T.Dim("text")
+    and type(T.Craft) == "function" and type(T.Dim) == "function" then
+    -- Concept A (2026-11-30): the host claims the redesign's gold for the
+    -- body's headings, selected tabs and primary buttons, from the pack's
+    -- own craft tokens — the same gold the tab underline draws with.
+    local r, g, b = T.Craft("gold")
+    local ur, ug, ub = T.Craft("gold")
     local ok = pcall(sf.SetTheme, {
       accent = { r, g, b },
       underline = { ur, ug, ub },

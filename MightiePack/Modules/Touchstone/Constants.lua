@@ -48,17 +48,20 @@ SF.TOC_INTERFACE_TARGETS = SF.ParseInterfaceTargets(SF.TOC_INTERFACE)
 -- Equipped slots compared by the snapshot and reported by diagnostics.
 SF.EQUIPMENT_SLOTS = 19
 
--- Brand palette (matches StatForge-App: cyan accent on near-black)
+-- Brand palette. Concept A (owner-approved 2026-11-30, the MasterCraft-
+-- pattern redesign): gold accent on warm near-black, replacing the cyan
+-- brand. Verdict colours (success / warning / danger) do NOT move — gold
+-- is chrome, never a verdict.
 SF.Colors = {
-  accent      = { 0.400, 0.988, 0.945 }, -- #66FCF1
-  accentDim   = { 0.271, 0.635, 0.620 }, -- #45A29E
-  bg          = { 0.043, 0.047, 0.063 }, -- #0B0C10
-  surface     = { 0.075, 0.082, 0.110 }, -- #13151C
-  surfaceHover= { 0.102, 0.114, 0.153 }, -- #1A1D27
-  border      = { 0.137, 0.149, 0.200 }, -- #232633
-  text        = { 0.886, 0.894, 0.918 }, -- #E2E4EA
-  textMuted   = { 0.482, 0.506, 0.588 }, -- #7B8196
-  textDim     = { 0.290, 0.314, 0.400 }, -- #4A5066
+  accent      = { 0.855, 0.690, 0.365 }, -- #DAB05D
+  accentDim   = { 0.480, 0.385, 0.200 }, -- #7A6233
+  bg          = { 0.055, 0.052, 0.047 }, -- #0E0D0C
+  surface     = { 0.086, 0.082, 0.075 }, -- #161513
+  surfaceHover= { 0.125, 0.118, 0.106 }, -- #201E1B
+  border      = { 0.200, 0.180, 0.145 }, -- #332E25
+  text        = { 0.918, 0.898, 0.855 }, -- #EAE5DA
+  textMuted   = { 0.640, 0.610, 0.555 }, -- #A39B8E
+  textDim     = { 0.420, 0.395, 0.355 }, -- #6B655A
   success     = { 0.133, 0.773, 0.369 }, -- #22C55E
   warning     = { 0.961, 0.620, 0.043 }, -- #F59E0B
   danger      = { 0.937, 0.267, 0.267 }, -- #EF4444
@@ -219,10 +222,10 @@ function SF.SetTheme(tokens)
 end
 
 --- `text` wrapped in the accent in play as a colour code. Was a fixed
---- "|cff66fcf1", which painted the brand teal inside a string (the Settings
+--- "|cffdab05d", which painted the brand gold inside a string (the Settings
 --- About block) where no SetTextColor call can reach it — the one place a host's
---- palette could not follow. Unclaimed, the code is byte-identical to the old
---- literal: SF.Colors.accent is 0.400/0.988/0.945 = 66/fc/f1.
+--- palette could not follow. Unclaimed, the code is byte-identical to the
+--- literal: SF.Colors.accent is 0.855/0.690/0.365 = da/b0/5d.
 function SF.Accent(text)
   local ac = SF.ThemeAccent()
   return string.format("|cff%02x%02x%02x%s|r",

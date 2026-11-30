@@ -6699,13 +6699,13 @@ local TOAST_GOOD = { 0.33, 1.0, 0.33 }
 --                 ruled green, so the mock's layout is not repainted. The value
 --                 is hard-coded rather than read from StatForge.Colors.accent
 --                 because this module takes NO runtime dependency on the host
---                 core — it is the same #66FCF1 triple Constants.lua publishes.
+--                 core — it is the same #DAB05D triple Constants.lua publishes.
 --   fadeIn/Out  — U3/1, the animation durations (seconds).
 --   slide       — U3/1, px the panel travels while fading in.
 --   tick        — U3/2, the lifetime countdown's resolution. Short, so it bounds
 --                 how long a toast may outlive its stated lifetime.
 local TOAST = {
-	accent = { 0.400, 0.988, 0.945 },   -- #66FCF1, the window's own accent
+	accent = { 0.855, 0.690, 0.365 },   -- #DAB05D, the window's own accent
 	-- Fold: the toast's timing is the module's shipped contract (and what
 	-- tests/toast_test_spec.lua + tests/toast_trace_spec.lua grade), so the
 	-- vendored copy keeps its own fade-in/fade-out lengths.
