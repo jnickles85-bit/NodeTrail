@@ -8,7 +8,26 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Held for the next release
+- **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
+  re-derives the M11 pin first.
+- **A two-sided Block tie** reads "no change" in the pack where upstream decides it on the ordinal
+  tiebreak (`t_a4124aed`; fix written and held).
+- Contract Y (`t_0bf5c207`) — parked, not scheduled. Superseded by the engine measurement, not by neglect.
+
+## [0.3.18-beta] - 2026-11-30
+
 ### Changed
+- **Leveling stat lists, rebuilt from the priorities sheet.** While leveling, Hit,
+  Expertise and Defense now cap at the sheet's numbers instead of ranking forever;
+  weapons are no longer compared by speed; Feral Bear gets its own survival and
+  threat lists; Protection Warrior leveling puts Stamina first. Endgame lists are
+  unchanged. (PR #96.)
+- **The top-stat rule has a limit now.** Gaining your top stat still forgives losses
+  on lower stats — but not an outsized one: giving up more than a tenth of everything
+  you currently have of a stat is too much, and the pair reads Trade-off instead of
+  Upgrade, with the reason naming the loss. Mightie's call, from a Protection Warrior
+  case (+10 Stamina against −20 Strength). (PR #98.)
 - **Concept A, Phase 1: the craft palette.** Touchstone's chrome goes warm — brass-gold
   accents, deep brown-black panels, warm paper text — the MasterCraft direction Mightie
   picked from the redesign concepts. The palette moved upstream first (StatForge PR #133,
@@ -17,13 +36,6 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   last. Verdict colours are untouched: gold is chrome, never a verdict. This is the
   first of four phases; cards and pill badges, the sidebar, and the consistency pass
   follow, each reviewed in game before the next begins.
-
-### Held for the next release
-- **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
-  re-derives the M11 pin first.
-- **A two-sided Block tie** reads "no change" in the pack where upstream decides it on the ordinal
-  tiebreak (`t_a4124aed`; fix written and held).
-- Contract Y (`t_0bf5c207`) — parked, not scheduled. Superseded by the engine measurement, not by neglect.
 
 ## [0.3.17-beta] - 2026-11-30
 
