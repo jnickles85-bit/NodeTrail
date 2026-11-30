@@ -5456,6 +5456,14 @@ local function clearQuestMarkers()
 					pcall(coin.SetShown, coin, false)
 				end
 				ChestAdvisor._paintGlyph(btn, nil)
+				-- Wonder audit A-4: the hover data dies with its markers.
+				-- anchorQuestMarker wrote `btn.__chestAdvisorQuestData` and
+				-- the quest hover reads exactly that table; the bag teardown
+				-- drops its twin (__chestAdvisorBagData in clearMarkers) but
+				-- this one never did, so a reward button the client reused
+				-- for a reward that earns no mark kept the PREVIOUS quest's
+				-- record and hovering it explained the previous item.
+				btn.__chestAdvisorQuestData = nil
 			end
 			-- The frame is reused: drop the previous pass's identity so a coin
 			-- frame cannot be mistaken for an arrow frame (or vice versa) by a
