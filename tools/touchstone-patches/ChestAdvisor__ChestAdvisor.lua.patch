@@ -82,6 +82,10 @@
 # decline clause teaches /up role, the spelling every other surface
 # uses (/upgrade stays a registered alias; the clause now matches
 # the help text).
+#
+# (bruce/role-spelling-sweep) The two stored 'no role resolved'
+# reasons teach /up role, completing B8(i)'s sweep: every player
+# surface now names the command the same way.
 @@ -217,6 +217,15 @@
  		tostring(type(spec) == "table" and spec.role or nil),
  		tostring(type(spec) == "table" and spec.level or nil),
@@ -1656,6 +1660,15 @@
  		return v, reason, row
  	end
  	if not invSlot then
+@@ -4298,7 +5449,7 @@
+ 	if order == nil then
+ 		local roleLabel = spec and spec.role
+ 		if roleLabel == nil or roleLabel == "class" then
+-			return done("UNKNOWN", "no role resolved for this class (the client spec read gave no usable role); run /upgrade role <melee|spell>")
++			return done("UNKNOWN", "no role resolved for this class (the client spec read gave no usable role); run /up role <melee|spell>")
+ 		end
+ 		return done("UNKNOWN", "no stat order resolved for this character")
+ 	end
 @@ -4333,7 +5484,7 @@
  	-- The row's own slot word (card t_d88b7f28, item 3): the empty-slot reason
  	-- names the slot it fills instead of saying "chest" for every row. Taken from
@@ -2376,6 +2389,15 @@
  					local ulevel = (UnitLevel and UnitLevel("player")) or nil
  					-- Card t_119d120c: every judged row's lines come from the
  					-- ONE item reader. A third-party annotation on the rendered
+@@ -7057,7 +8610,7 @@
+ 					elseif classIsUnknown then
+ 						v = "UNKNOWN"
+ 						if order == nil and (not type(roleLabel) or roleLabel == "class") then
+-							reason = "no role resolved for this class (the client spec read gave no usable role); run /upgrade role <melee|spell>"
++							reason = "no role resolved for this class (the client spec read gave no usable role); run /up role <melee|spell>"
+ 						else
+ 							reason = "no stat order resolved for this character"
+ 						end
 @@ -7068,7 +8621,8 @@
  						-- equipped; …" at the SOURCE. The frozen gate-6 sentinel
  						-- and its rewrite are gone: one vocabulary (SLOT_WORD),

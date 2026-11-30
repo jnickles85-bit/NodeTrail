@@ -5449,7 +5449,7 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 	if order == nil then
 		local roleLabel = spec and spec.role
 		if roleLabel == nil or roleLabel == "class" then
-			return done("UNKNOWN", "no role resolved for this class (the client spec read gave no usable role); run /upgrade role <melee|spell>")
+			return done("UNKNOWN", "no role resolved for this class (the client spec read gave no usable role); run /up role <melee|spell>")
 		end
 		return done("UNKNOWN", "no stat order resolved for this character")
 	end
@@ -8610,7 +8610,7 @@ ChestAdvisor.scan = function()
 					elseif classIsUnknown then
 						v = "UNKNOWN"
 						if order == nil and (not type(roleLabel) or roleLabel == "class") then
-							reason = "no role resolved for this class (the client spec read gave no usable role); run /upgrade role <melee|spell>"
+							reason = "no role resolved for this class (the client spec read gave no usable role); run /up role <melee|spell>"
 						else
 							reason = "no stat order resolved for this character"
 						end
