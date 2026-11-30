@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: K4 live probe
+## Notes: Read-only. Card t_bf5c0d4f (audit K4): reports what THIS client answers for the paladin's measured spell, on whatever character is logged in, and what the installed MightiePack totals read used. Saves to K4ProbeDB and prints to chat. No writes anywhere else.
+## Author: MightiePack worker (d4cloud)
+## Version: 1
+## SavedVariables: K4ProbeDB
+K4Probe.lua
