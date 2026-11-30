@@ -1,0 +1,16 @@
+== luac5.1 -p (every shipping file) ==
+luac: 25 files, 0 failures
+
+== specs (lua5.1) ==
+specs: 62 run, 0 failure(s)
+
+== luacheck ==
+
+Total: [0m[0m[1m0[0m warnings / [0m[0m[1m0[0m errors in 25 files
+
+== sync_touchstone --verify-shipped ==
+sync_touchstone: COPY   8 pristine files are the pin's blobs
+sync_touchstone: PATCH  8 patches reverse to the pin's blobs
+
+== sync_touchstone --self-test-patches ==
+sync_touchstone patch self-test: ok
