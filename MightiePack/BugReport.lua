@@ -361,10 +361,20 @@ local function ensureCopyPopup(key, opts)
       -- popup was see-through too. WHITE8X8 resolves there and is tinted by
       -- SetBackdropColor below.
       bgFile = "Interface\\Buttons\\WHITE8X8",
-      edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-      tile = true, tileSize = 32, edgeSize = 32,
-      insets = { left = 8, right = 8, top = 8, bottom = 8 },
+      edgeFile = "Interface\\Buttons\\WHITE8X8",
+      tile = false, edgeSize = 1,
+      insets = { left = 1, right = 1, top = 1, bottom = 1 },
     })
+    -- The tint the comment above always promised and the code never made:
+    -- the redesign's deep panel (Theme.lua craft panelDeep), at window
+    -- opacity. This file takes no theme dependency, so the value is stated
+    -- here the way Diagnostics states its own.
+    if type(frame.SetBackdropColor) == "function" then
+      pcall(frame.SetBackdropColor, frame, 0.055, 0.052, 0.047, 0.97)
+    end
+    if type(frame.SetBackdropBorderColor) == "function" then
+      pcall(frame.SetBackdropBorderColor, frame, 0.200, 0.180, 0.145, 1)
+    end
   end
 
   local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")

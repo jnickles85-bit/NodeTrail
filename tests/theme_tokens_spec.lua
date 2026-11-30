@@ -210,14 +210,20 @@ check(MightiePackTheme == T, "MightiePackTheme is the same table as pkg.Theme")
 -- `base = "accent"` resolves against the BODY's brand, so the window inherits
 -- the module's colour with no hex literal anywhere — which is exactly why the
 -- raw-hex scan could not catch it.
-if type(T.R) == "function" and type(T.Dim) == "function" then
+-- Concept A (2026-11-30) supersedes the white rule: the approved render now
+-- draws the underline GOLD. The mechanism lesson stands — the underline is
+-- still resolved from a PACK-owned palette (the craft tokens), never from
+-- the body's brand, even though the migrated brand accent is now the same
+-- gold by design. What is pinned here is the source, not the coincidence.
+if type(T.R) == "function" and type(T.Craft) == "function" then
   local ur, ug, ub = T.R("tabUnder")
-  local t = T.Dim("text") or {}
-  local b = T.Dim("accent") or {}
-  check(ur == t[1] and ug == t[2] and ub == t[3],
-    "the current tab's underline is the pack's text token")
-  check(not (ur == b[1] and ug == b[2] and ub == b[3]),
-    "the current tab's underline is NOT the vendored body's accent (teal)")
+  local cr, cg, cb = T.Craft("gold")
+  check(ur == cr and ug == cg and ub == cb,
+    "the current tab's underline is the pack's craft gold (Concept A)")
+  if type(T.pack) == "table" and type(T.pack.tabUnder) == "table" then
+    check(T.pack.tabUnder.craft == "gold",
+      "the underline token names the pack's craft palette, not the body's brand")
+  end
 end
 
 if failed == 0 then
