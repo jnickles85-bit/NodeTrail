@@ -2119,8 +2119,10 @@ end
 --
 -- The owner's ask (Nov 26, after testing ca8804f): a verdict's long DISCLOSURE —
 -- the engine's "(judged, with …)" clause, the healer model's paragraph and its
--- confidence, a "throughput not judged" decline — reads as a wall under the
--- headline. His follow-up: "the less info for the tooltip the better". By
+-- confidence, an "output not judged" decline — reads as a wall under the
+-- headline. (B7, Nov 30: the decline clause has since left this folded class —
+-- it is the plain-language "why not" the tooltip exists to give, so it prints
+-- by default outside Compact; what still folds is the disclosure proper.) His follow-up: "the less info for the tooltip the better". By
 -- default the tooltip now shows the HEADLINE plus one small grey marker,
 -- "(Shift: details)", and only when Shift would show more; the full current
 -- text is shown, unchanged, while Shift is held. "low confidence" is part of
@@ -2374,7 +2376,7 @@ function TOOLTIP_UI.arbitratedLines(row, showDetail, note)
 	end
 	local head = TOOLTIP_PREFIX .. word .. " — " .. TOOLTIP_UI.contextLabel(arb.context)
 	if arb.state == "SIDEGRADE" then
-		head = head .. ", inside the band on throughput"
+		head = head .. ", too close to call on output"
 	else
 		head = head .. ", decided by " .. TOOLTIP_UI.drivingPhrase(arb.driving)
 	end
@@ -2414,7 +2416,7 @@ end
 --
 -- WHAT IT NEVER SAYS: "unavailable", "error", "failed", "model". The player reads
 -- what did not get judged, and — where it is actionable — what to do about it.
-local DECLINE_MANA = "throughput not judged: the client did not give your mana numbers"
+local DECLINE_MANA = "output not judged: the client did not give your mana numbers"
 -- THE SAME FAMILY, ONE STATE APART (card t_d1685fd1). `no_totals` is not a refusal:
 -- it is the numbers not being in hand YET. The client hands these readings over OUT
 -- OF COMBAT only (the totals snapshot's rule 1 — on the restricted map every one of
@@ -2424,12 +2426,21 @@ local DECLINE_MANA = "throughput not judged: the client did not give your mana n
 -- numbers" reads as a broken addon for a state that clears — and it is the state a
 -- first hover after logging in lands in most often. This clause says which state it
 -- is and what produces the reading, in the same voice as the spell and spirit ones.
-local DECLINE_MANA_YET = "throughput not judged: no mana reading yet — it is read out of combat"
-local DECLINE_SPELL = "throughput not judged: no spell reading for this character"
-local DECLINE_SPIRIT = "throughput not judged: no spirit reading for this character"
-local DECLINE_ROLE = "throughput not judged: no role chosen — /upgrade role <melee|spell>"
-local DECLINE_NOTHING = "throughput moves nothing either way"
-local DECLINE_DEFAULT = "throughput not judged: the numbers do not price this trade"
+local DECLINE_MANA_YET = "output not judged: no mana reading yet — it is read out of combat"
+local DECLINE_SPELL = "output not judged: no spell reading for this character"
+local DECLINE_SPIRIT = "output not judged: no spirit reading for this character"
+local DECLINE_ROLE = "output not judged: no role chosen — /upgrade role <melee|spell>"
+local DECLINE_NOTHING = "output moves nothing either way"
+local DECLINE_DEFAULT = "output not judged: the numbers do not price this trade"
+-- B4 (Wonder audit Part B): three causes used to fall through to the
+-- DEFAULT above, which misdescribes at least two of them. Each is keyed
+-- here with what the ladder actually said (Arbitration's own table):
+-- moves_unpriced moves a word the model does not price; not_healer_pair
+-- moves only survival words, so no healing changes; no_output resolved
+-- and produced no positive output.
+local DECLINE_UNPRICED = "output not judged: this pair moves a stat the numbers don't price"
+local DECLINE_NOT_HEALER = "output not judged: nothing here changes your healing"
+local DECLINE_NO_OUTPUT = "output not judged: the numbers came out at zero for this pair"
 local DECLINE_CLAUSE = {
 	-- not in hand yet: the read is taken out of combat, so this state clears by
 	-- itself (card t_d1685fd1)
@@ -2451,6 +2462,10 @@ local DECLINE_CLAUSE = {
 	no_role = DECLINE_ROLE,
 	-- the trade itself is not one there is anything to say about
 	moves_nothing = DECLINE_NOTHING,
+	-- B4: the three the fallback used to misdescribe
+	moves_unpriced = DECLINE_UNPRICED,
+	not_healer_pair = DECLINE_NOT_HEALER,
+	no_output = DECLINE_NO_OUTPUT,
 }
 
 --- The clause for a DECLINED row, in player words, or "" for every other row.
@@ -3419,14 +3434,19 @@ local function verdictLines(row, order)
 		-- a declined trade-off still carries its weighted detail (`d.total` rides the
 		-- row beside `d.arbitration`), so the row renders HERE — this is the branch
 		-- it actually reaches, and a clause map the renderer never calls is the
-		-- 0.3.10/0.3.11 shape this card exists to prevent. Same helper and the same
-		-- `showDetail` gate as upstream's: Compact never widens, and the helper
-		-- answers "" on every row that was not declined, so those lines stay
-		-- byte-identical.
-		local decline = showDetail and TOOLTIP_UI.declineClause(row) or ""
+		-- 0.3.10/0.3.11 shape this card exists to prevent.
+		--
+		-- B7 (Wonder audit Part B): the clause no longer rides the fold. It is
+		-- the plain-language explanation of why this item is not an upgrade —
+		-- the sentence the tooltip doctrine exists for — so it prints by
+		-- default in the Full and Upgrades-only views, appended AFTER the
+		-- folded disclosure tail. Compact, the truly minimal view, never
+		-- carries it. The helper answers "" on every row that was not
+		-- declined, so those lines stay byte-identical.
+		local decline = (setting ~= "compact") and TOOLTIP_UI.declineClause(row) or ""
 		out[#out + 1] = {
 			text = esc .. TOOLTIP_PREFIX .. weighted.word .. " — " .. weighted.head
-				.. TOOLTIP_UI.foldTail(clause .. decline),
+				.. TOOLTIP_UI.foldTail(clause) .. decline,
 			colour = colour,
 		}
 		if weighted.detail and showDetail then
@@ -3481,12 +3501,13 @@ local function verdictLines(row, order)
 			end
 		end
 		-- A8 (card t_eff0caec): a pair the model was ASKED and turned away says so,
-		-- on THIS line and behind the same detail rule as everything else — so it never
-		-- widens a Compact tooltip, and a row the model never saw adds nothing here.
-		local decline = showDetail and TOOLTIP_UI.declineClause(row) or ""
+		-- on THIS line. B7 (Wonder audit Part B): outside the fold, on the same
+		-- rule as the weighted branch — shown by default outside Compact, never
+		-- in Compact — and a row the model never saw adds nothing here.
+		local decline = (setting ~= "compact") and TOOLTIP_UI.declineClause(row) or ""
 		out[#out + 1] = {
 			text = TOOLTIP_AMBER .. TOOLTIP_PREFIX .. TOOLTIP_UI.word(row.verdict)
-				.. " — " .. reason .. TOOLTIP_UI.foldTail(clause .. decline),
+				.. " — " .. reason .. TOOLTIP_UI.foldTail(clause) .. decline,
 			colour = "amber",
 		}
 		if detail and showDetail then
@@ -9750,10 +9771,18 @@ local function cmdLog(msg)
 			local stamp = formatEntryTime(e.at, e.time)
 			local slotLabel = type(e.slotName) == "string" and e.slotName
 				or ("slot " .. tostring(e.slot))
+			-- B6 consistency: the reason is the DISPLAY reason — what the
+			-- Log tab shows, decline clause included — asked with what the
+			-- entry recorded, in the shape displayReason reads. The stored
+			-- reason stays raw in the entry and in /up diag.
 			lines[#lines + 1] = string.format(
 				"%d) %s  %s  %s  %s — %s",
 				i, stamp, slotLabel, logItemName(e.link), TOOLTIP_UI.entryWord(e),
-				tostring(e.reason))
+				TOOLTIP_UI.displayReason({
+					verdict = e.verdict, reason = e.reason,
+					arbitration = (type(e.arbCause) == "string")
+						and { declined = true, cause = e.arbCause } or nil,
+				}))
 		end
 	end
 	return true, table.concat(lines, "\n")

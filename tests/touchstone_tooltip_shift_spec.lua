@@ -279,12 +279,19 @@ for _, mode in ipairs(MODES) do
     "2/" .. mode .. ": an order-only Trade-off folds its clause (got " .. tostring(render(orderRow, mode, false)[1]) .. ")")
   check(render(orderRow, mode, true)[1] == HEAD .. PRE_CLAUSE,
     "2/" .. mode .. ": Shift down: the clause, byte for byte")
-  check(render(declinedRow, mode, false)[1] == HEAD .. HINT,
-    "2/" .. mode .. ": a declined Trade-off folds the clause AND the decline into one marker (got "
+  -- B7 re-base (Nov 30, Wonder audit Part B): the DECLINE left the fold.
+  -- The disclosure clause still folds exactly as this spec's other legs
+  -- pin; the decline rides AFTER the fold, printed by default in Full
+  -- and Upgrades-only, and Compact — the truly minimal view — never
+  -- carries it, Shift or no Shift.
+  local DECLINE = " (output not judged: the client did not give your mana numbers)"
+  local wantUp = (mode == "compact") and (HEAD .. HINT) or (HEAD .. HINT .. DECLINE)
+  check(render(declinedRow, mode, false)[1] == wantUp,
+    "2/" .. mode .. ": Shift up: the clause folds, the decline rides after it (got "
       .. tostring(render(declinedRow, mode, false)[1]) .. ")")
-  check(render(declinedRow, mode, true)[1] == HEAD .. PRE_CLAUSE
-    .. " (throughput not judged: the client did not give your mana numbers)",
-    "2/" .. mode .. ": Shift down: the clause and the decline (got " .. tostring(render(declinedRow, mode, true)[1]) .. ")")
+  local wantDown = (mode == "compact") and (HEAD .. PRE_CLAUSE) or (HEAD .. PRE_CLAUSE .. DECLINE)
+  check(render(declinedRow, mode, true)[1] == wantDown,
+    "2/" .. mode .. ": Shift down: the clause, and the decline where the view carries it (got " .. tostring(render(declinedRow, mode, true)[1]) .. ")")
 end
 do
   -- The ordinal UPGRADE branch (no worn lines, so the clause rides the headline).
@@ -425,9 +432,11 @@ if ADVISOR_SRC == nil then
     { "the arbitrated row always short", "\tif not TOOLTIP_UI.shiftHeld() then\n\t\tout[1].text", "\tif true then\n\t\tout[1].text" },
     { "the arbitrated marker dropped", "out[1].text = out[1].text .. TOOLTIP_UI.shiftHint() .. ", "out[1].text = out[1].text .. " },
     { "the upgrade branch not folded", "head = sentence .. TOOLTIP_UI.foldTail(clause)", "head = sentence .. clause" },
-    { "the trade-off branch not folded", ".. \" — \" .. reason .. TOOLTIP_UI.foldTail(clause .. decline),",
+    -- B7: the fold now wraps the disclosure clause only; the decline rides
+    -- after it. The mutants below break the fold itself, as before.
+    { "the trade-off branch not folded", ".. \" — \" .. reason .. TOOLTIP_UI.foldTail(clause) .. decline,",
       ".. \" — \" .. reason .. clause .. decline," },
-    { "the weighted branch not folded", "\t\t\t\t.. TOOLTIP_UI.foldTail(clause .. decline),\n\t\t\tcolour = colour,",
+    { "the weighted branch not folded", "\t\t\t\t.. TOOLTIP_UI.foldTail(clause) .. decline,\n\t\t\tcolour = colour,",
       "\t\t\t\t.. clause .. decline,\n\t\t\tcolour = colour," },
     { "Full hides the numbers without Shift", "local showDetail = (setting ~= \"compact\") or TOOLTIP_UI.shiftHeld()",
       "local showDetail = TOOLTIP_UI.shiftHeld()" },
