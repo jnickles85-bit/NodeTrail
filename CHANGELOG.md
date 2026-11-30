@@ -15,6 +15,57 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   tiebreak (`t_a4124aed`; fix written and held).
 - Contract Y (`t_0bf5c207`) — parked, not scheduled. Superseded by the engine measurement, not by neglect.
 
+## [0.3.17-beta] - 2026-11-30
+
+### Added
+- **A Bag arrows toggle in Settings.** The "What Touchstone shows" family gains its fourth
+  control, beside the toast, the verdict glyphs and the mark style. Until now the bag arrows
+  could only be switched with `/up bagmark`; the checkbox and the command now write through
+  the same switch, so they can't disagree.
+- **An "Open Touchstone" button on the Blizzard addons panel.** The Touchstone page in
+  Interface → AddOns was a sentence with nowhere to go. It now has a button that opens the
+  window, and a line pointing at the MightiePack panel for turning the module on or off.
+- **An "Upgrade toast stays" slider in Settings.** How long the upgrade toast lingers —
+  1 to 30 seconds, dragged like the window-scale slider — instead of being fixed at the
+  built-in three and a half seconds.
+
+### Changed
+- **The window's reasons read like the tooltip's.** The Upgrades and Log tabs used to print
+  the stored reason word for word — the long "eligibility unconfirmed (fail-closed)" string
+  included — and never showed the sentence that explains a declined judgement. Rows now get
+  the tooltip's own treatment: the short "eligibility unconfirmed", and the decline clause
+  appended where the model turned a pair away. The disagreement log records the decline's
+  cause from now on, so new entries can show their clause; older entries show what they
+  recorded, unchanged. The stored reasons themselves are untouched — diagnostics still
+  show the raw text.
+- **The decline clause shows by default.** The plain "output not judged: …" sentence that
+  explains why an item was not judged used to hide behind Shift, and Compact hid it
+  outright. It now prints by default in the Full and "Upgrades only" tooltip views.
+  Compact stays the minimal view and never carries it, and the engine's own disclosure
+  clause still waits behind Shift, as before.
+- **Three declines say what actually happened.** A pair that moves a stat the numbers
+  don't price, a pair that changes nothing about your healing, and a pair the numbers
+  priced at zero used to share one catch-all sentence. Each now has its own.
+- **Plainer words.** The pack's own sentences say "output" where they said "throughput",
+  and a Sidegrade headline reads "too close to call on output".
+- **`/up log` matches the Log tab.** The chat list now prints in the tab's shape — stamp,
+  slot, item name, verdict word, reason — with the same displayed reason, decline clause
+  included, instead of the old developer-style fields.
+- **The first words a new user reads.** The one-time ready line names the window
+  ("ready — hover your bags, or type /ts for the window"), and the first-open guide
+  invites you to hover any piece of gear — the advisor judges every slot, not only
+  chest, weapon and armour pieces.
+- **One spelling for the role command.** The decline clause and the stored "no role"
+  reasons teach `/up role`, like the help text and every other surface. `/upgrade`
+  still works as an alias.
+
+### Fixed
+- **Loot and mailbox bursts no longer stack bag scans.** Opening a mailbox or looting
+  several items at once fired a full walk of your bags for every single event, each one
+  re-reading every item's tooltip. Those scans now settle into one walk per burst. The
+  disagreement record an equip makes is still written the moment it happens, before
+  the scan — only the scan waits.
+
 ## [0.3.16-beta] - 2026-11-30
 
 ### Changed
