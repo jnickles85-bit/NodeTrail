@@ -8,6 +8,15 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Held for the next release
+- **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
+  re-derives the M11 pin first.
+- **A two-sided Block tie** reads "no change" in the pack where upstream decides it on the ordinal
+  tiebreak (`t_a4124aed`; fix written and held).
+- Contract Y (`t_0bf5c207`) — parked, not scheduled. Superseded by the engine measurement, not by neglect.
+
+## [0.3.16-beta] - 2026-11-30
+
 ### Changed
 - **Fresh stat priorities from Wowhead** (checked Nov 29). Thirteen lists changed since Nov 11.
   The big one is Retribution: Wowhead rewrote it, so Hit, Expertise, Crit and Haste now come
@@ -26,6 +35,15 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   Touchstone uses the leveling stat priority for your spec from Icy Veins (Mobalytics for
   Warlocks). Dungeon, Raid and level 60 still use the Wowhead lists. Feral Bear has no leveling
   list, so it keeps its usual one.
+- **Your top stat decides, for every class and spec.** If an item gains the highest-ranked
+  stat on your list and loses only on stats ranked below it, it reads Upgrade — however much
+  it loses below. Losing your top stat can't be made up for by gains below it, either. The
+  rule reads your list as it stands, caps included: a stat already at its cap can't be the
+  decider, so the next uncapped stat down becomes the top stat. Until now only Arms and Fury
+  Warriors had a rule like this (the Strength-over-Agility set-aside below); that pair rule
+  is unchanged, and every other spec now gets the same treatment from its own list. This rule
+  goes first: when it fires, the "giving up a lot for a little" check below never sees the
+  pair. For healers, the healer model still goes first when it can judge the pair.
 
 ### Fixed
 - **The Upgrades and Log tabs keep up with your bags.** With the window open, looting, selling,
@@ -38,9 +56,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   Downgrade instead of a Trade-off. Points count the main stats and spell power, and a stat counts
   for less the lower it sits on your list: the top stat counts in full and the last of N counts
   1/N, where N counts each stat once (a stat listed twice, like Hit before and after its cap,
-  doesn't add a place). So a caster's +10 spell power against -20 Stamina stays a Trade-off, while
-  +2 Spirit for -4 Intellect on Restoration is a Downgrade. Spiked Club of the Owl against Staff
-  of Orgrimmar reads Downgrade for every spec. So does +1 Spirit for -20 Stamina, which
+  doesn't add a place). So +2 Spirit for -4 Intellect on Restoration is a Downgrade, and a caster's
+  +10 spell power against -20 Stamina stays a Trade-off — unless spell power tops that
+  caster's list, in which case the top-stat rule above reads it Upgrade. Spiked Club of the Owl
+  against Staff of Orgrimmar reads Downgrade for every spec. So does +1 Spirit for -20 Stamina, which
   0.3.15-beta's notes called "still a Trade-off"; that line no longer holds. Weapons use the rule
   too. For healers, the healer model goes first: when it can judge the pair, its answer stands.
   Hit, Crit, Haste, Expertise, Defense, MP5, weapon DPS, weapon skill, Attack Power and Armor
@@ -54,7 +73,8 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   stat the item loses is still judged as usual. The set-aside Agility doesn't count, but a
   Trade-off still lists it with the other stats (for example "+Strength vs -Agility, -Haste").
   The "loses much more than it gains" note lists only the stats that counted.
-  Only Arms and Fury Warriors work this way; other specs are unchanged.
+  Only Arms and Fury Warriors have this named pair; the general top-stat rule
+  above now covers the other specs from their own lists.
 - **Spell power counts for healers.** "Increases damage and healing done" now counts as Healing
   Power on healer lists that only name Healing Power, and healer weapon comparisons that move it
   are judged instead of skipped. Casters, melee and tanks keep spell power as damage.
@@ -62,6 +82,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   armor Trade-off could come back with a healing answer (a Mage's Intellect against Spirit read
   "Leveling healing ..."). Only healer specs get the healer model now; everyone else keeps their
   own Trade-off.
+- **Healers are judged with their own class's spells.** Every healer who isn't a Paladin
+  was being judged with the Paladin's Holy Light — its mana cost and its healing — so the
+  healer model's answers for a Restoration Druid or Shaman were computed from the wrong
+  spell. Each healer class is now judged on its own main heal, and a spell record measured
+  on one character is only ever used for that character.
 - **The healer hint pointed at a setting that's gone.** It used to say "Set Role to Spell". It
   now says to type `/up role spell`, which Settings shows under Gear for. The `/up talents`
   report says "Recorded /up role" instead of "Role setting" for the same reason.
@@ -71,13 +96,29 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   character could read "no change [Arms (chosen)]" while Fury's own answer was Upgrade. The old
   answer was cached under a key that couldn't tell two same-role specs apart. A Gear for change
   now drops every cached verdict and judges your bag again for the spec you picked.
-
-### Held for the next release
-- **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
-  re-derives the M11 pin first.
-- **A two-sided Block tie** reads "no change" in the pack where upstream decides it on the ordinal
-  tiebreak (`t_a4124aed`; fix written and held).
-- Contract Y (`t_0bf5c207`) — parked, not scheduled. Superseded by the engine measurement, not by neglect.
+- **Bag and quest hovers show the same explanation as the tooltip.** The small chip hover
+  over a bag slot or a quest reward showed the verdict without the plain-language reason
+  the main tooltip gives — including why an item isn't an upgrade. The hovers now carry
+  the full answer, arbitration included.
+- **Verdicts for items that have left your bags are gone for good.** An item you sold,
+  banked or destroyed could keep answering through the gear API after it was gone, and
+  some surfaces kept serving the previous scan's rows after a Gear for change. A scan now
+  forgets every item it didn't just judge, and the tooltip, window and API all serve only
+  the current scan's answers.
+- **Quest reward buttons no longer show the previous quest's reward.** A reward button
+  reused for the next quest could keep the old item's hover. The hover now clears with
+  the quest's markers.
+- **A verdict that flips in another context now says so.** When a pair reads Upgrade for
+  Leveling but not for Raid, the reason adds a line like "It reads as an upgrade for raid
+  healing." — naming the context where the answer differs. The addon always worked this
+  out; until now it threw the sentence away.
+- **Healer explanations now match on armor and weapons.** The "set your role" hint and
+  the healer model's disclosure could show on a weapon comparison and silently vanish on
+  the same pair as armor, or the reverse; both now give the same explanation. The Sidegrade
+  tie line — "pick the one you like" — also only appears when the pair actually tied.
+- **The window summary counts "can't judge" separately.** Items Touchstone couldn't
+  judge at all were lumped in with the refusals in the summary strip. They now get their
+  own count, so "refused" means refused.
 
 ## [0.3.15-beta] - 2026-11-29
 
