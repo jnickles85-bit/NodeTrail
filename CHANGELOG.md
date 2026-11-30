@@ -8,6 +8,16 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Changed
+- **Concept A, Phase 1: the craft palette.** Touchstone's chrome goes warm — brass-gold
+  accents, deep brown-black panels, warm paper text — the MasterCraft direction Mightie
+  picked from the redesign concepts. The palette moved upstream first (StatForge PR #133,
+  pin 3bf42d21) so the standalone and the pack can never drift apart; the pack claims the
+  same gold for its own window, and the bug-report popup joins the house flat style at
+  last. Verdict colours are untouched: gold is chrome, never a verdict. This is the
+  first of four phases; cards and pill badges, the sidebar, and the consistency pass
+  follow, each reviewed in game before the next begins.
+
 ### Held for the next release
 - **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
   re-derives the M11 pin first.

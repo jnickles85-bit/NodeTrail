@@ -138,7 +138,11 @@ local function hex(c)
     math.floor((c[3] or 0) * 255 + 0.5))
 end
 
-local ACCENT = type(SF.Colors) == "table" and SF.Colors.accent or { 0.4, 0.988, 0.945 }
+-- Concept A (2026-11-30): the brand migrated to the craft gold, so the
+-- vendored accent is no longer a leak — hosted and standalone share it by
+-- design. This scan's quarry is now the RETIRED teal: a surface still
+-- painting it is a migration leak. Retire the pin when the migration is old.
+local ACCENT = { 0.400, 0.988, 0.945 }  -- the retired brand teal, #66fcf1
 local ACCENT_HEX = hex(ACCENT)
 local function nearAccent(r, g, b)
   if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then return false end
@@ -172,11 +176,11 @@ local function auditAccent(rootFrame)
     if f.kind == "FontString" then
       local r, g, b = f:GetTextColor()
       if nearAccent(r, g, b) then
-        out[#out + 1] = nameOf(f) .. " paints in the vendored accent " .. hex({ r, g, b })
+        out[#out + 1] = nameOf(f) .. " paints in the retired teal " .. hex({ r, g, b })
       end
       local text = tostring(f.text or ""):lower()
       if text:find("|cff" .. ACCENT_HEX:gsub("#", ""), 1, true) then
-        out[#out + 1] = nameOf(f) .. " embeds the vendored accent in its text: "
+        out[#out + 1] = nameOf(f) .. " embeds the retired teal in its text: "
           .. tostring(f.text)
       end
     end
@@ -234,7 +238,7 @@ check(#edgeHits == 0,
 
 local accentHits = auditAccent(body)
 check(#accentHits == 0,
-  "no shown FontString under the hosted body carries the vendored accent " .. ACCENT_HEX
+  "no shown FontString under the hosted body carries the retired teal " .. ACCENT_HEX
     .. " (" .. #accentHits .. "):\n    " .. table.concat(accentHits, "\n    "))
 
 -- The tree must CONTAIN things, or "no offenders" would be vacuous.
@@ -313,18 +317,18 @@ check(#settingsEdgeHits == 0,
     .. #settingsEdgeHits .. "):\n    " .. table.concat(settingsEdgeHits, "\n    "))
 local settingsAccentHits = auditAccent(body)
 check(#settingsAccentHits == 0,
-  "no shown FontString under the body carries the vendored accent on the Settings tab ("
+  "no shown FontString under the body carries the retired teal on the Settings tab ("
     .. #settingsAccentHits .. "):\n    " .. table.concat(settingsAccentHits, "\n    "))
 
--- A heading IS painted — in the pack's reading colour, not the module's teal.
+-- A heading IS painted — in the pack's claimed craft gold (Concept A).
 local sawHeading = false
 for _, f in ipairs(shownUnder(body)) do
   if f.kind == "FontString" and tostring(f.text) == "What Touchstone shows" then
     sawHeading = true
     local r, g, b = f:GetTextColor()
-    local tr, tg, tb = T.Ledger("text")
+    local tr, tg, tb = T.Craft("gold")
     check(math.abs(r - tr) < 0.02 and math.abs(g - tg) < 0.02 and math.abs(b - tb) < 0.02,
-      "the Settings heading paints in the ledger's reading colour (got " .. hex({ r, g, b }) .. ")")
+      "the Settings heading paints in the pack's craft gold (got " .. hex({ r, g, b }) .. ")")
   end
 end
 check(sawHeading, "the Settings tab's headings are on screen (the scan had something to read)")
@@ -356,7 +360,7 @@ end
 check(namedEdge, "the edge checker NAMES a re-introduced border: "
   .. table.concat(badEdgeHits, "; "))
 
--- 6b. Re-introduce the vendored accent on a visible string.
+-- 6b. Re-introduce the retired teal on a visible string.
 local badLabel = badRoot:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 badLabel:SetText("Touchstone")
 badLabel:SetTextColor(ACCENT[1], ACCENT[2], ACCENT[3])
@@ -364,7 +368,7 @@ badLabel:SetPoint("TOPLEFT", badRoot, "TOPLEFT", 0, 0)
 local badAccentHits = auditAccent(badRoot)
 local namedAccent = false
 for _, hit in ipairs(badAccentHits) do
-  if hit:find("re-introduced", 1, true) or hit:find("accent", 1, true) then
+  if hit:find("re-introduced", 1, true) or hit:find("retired teal", 1, true) then
     namedAccent = namedAccent or hit:find(ACCENT_HEX, 1, true) ~= nil
   end
 end
