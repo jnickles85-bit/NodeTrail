@@ -192,6 +192,18 @@ local function glyphsOn()
   return true -- audit C2: glyphs default on
 end
 
+-- B1 (Wonder audit Part B): bag arrows join the Settings family. The reader
+-- is the advisor's own, the same one `/up bagmark` reports with: a missing
+-- key reads as ON, so a character whose saved table predates the key keeps
+-- the arrows it has always had.
+local function bagmarkOn()
+  local advisor = rawget(_G, "ChestAdvisor")
+  if type(advisor) == "table" and type(advisor._bagMarkOn) == "function" then
+    return advisor._bagMarkOn() == true
+  end
+  return true -- bag arrows default on (card t_ee6dec52)
+end
+
 -- Card t_1c9d5a17: the CONTEXT, read from the advisor's own table so this tab
 -- cannot hold a second copy of the three words or of what they mean. Returns
 -- the option array, the word in force and its one-line meaning; an advisor
@@ -221,6 +233,7 @@ local function syncShown(host)
   if host.tooltipCheck then host.tooltipCheck:SetChecked(tooltipLineOn()) end
   if host.toastCheck then host.toastCheck:SetChecked(toastOn()) end
   if host.glyphCheck then host.glyphCheck:SetChecked(glyphsOn()) end
+  if host.bagmarkCheck then host.bagmarkCheck:SetChecked(bagmarkOn()) end
 
   local name, token = classIdentity()
   if host.classLabel then
@@ -499,6 +512,17 @@ local function build(host)
     syncShown(host)
   end)
   host.glyphCheck = glyphCheck
+
+  -- B1: the fourth member of the shows family gets its own row — the row
+  -- above is full, and a checkbox squeezed beside the glyphs label would
+  -- collide with it. It writes through the same slash handler as the slash
+  -- command itself, then syncShown re-reads.
+  local bagmarkCheck = labelledCheck(content, "TouchstoneOptBagMark", "Bag arrows")
+  bagmarkCheck:SetScript("OnClick", function(self)
+    advisorSlash(self:GetChecked() and "bagmark on" or "bagmark off")
+    syncShown(host)
+  end)
+  host.bagmarkCheck = bagmarkCheck
 
   local resetBtn = SF.UI_CreateButton(content, "Reset to defaults", 180, 28)
   -- Card t_4ddeae90 (defect 2): ONE command, ONE chat line. This used to fire
@@ -832,6 +856,7 @@ local function build(host)
     { region = detailFull,  x = 16, gap = 4 },
     { region = detailHint,  x = 20, gap = 4 },
     { region = tooltipCheck, x = 16, gap = 6 },
+    { region = bagmarkCheck, x = 16, gap = 4 },
     { region = resetBtn,    x = 16, gap = 10,
       h = function() return math.max(resetBtn:GetHeight() or 0, resetHint:GetHeight() or 0) end },
     { region = roleHeader,  x = 20, gap = 10 },
