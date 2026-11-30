@@ -66,6 +66,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   now says to type `/up role spell`, which Settings shows under Gear for. The `/up talents`
   report says "Recorded /up role" instead of "Role setting" for the same reason.
 - **The Gear for list closes when you click somewhere else**, like other dropdowns do.
+- **Changing Gear for re-judges every item, even between two specs of the same role.** Switching
+  from Arms to Fury (or Fury to Arms) could keep showing the previous spec's answer — a Fury
+  character could read "no change [Arms (chosen)]" while Fury's own answer was Upgrade. The old
+  answer was cached under a key that couldn't tell two same-role specs apart. A Gear for change
+  now drops every cached verdict and judges your bag again for the spec you picked.
 
 ### Held for the next release
 - **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
