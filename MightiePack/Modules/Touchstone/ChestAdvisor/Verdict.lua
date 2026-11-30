@@ -7874,10 +7874,15 @@ function Verdict.arbitrate(candStats, eqStats, spec, totals)
 	-- §4.4, in ONE place: the survival axis may only speak inside the band.
 	if v.state == "SIDEGRADE" then
 		local sv = survivalVerdict(v.survival)
-		v.survivalVerdict = sv
 		if sv ~= nil then
 			local pos = reason:find(TIE_SENTENCE, 1, true)
 			if pos ~= nil then
+				-- Wonder audit A-9: the field is assigned ONLY here, with
+				-- the anchor found. It used to be assigned before the
+				-- search, so a reworded tie sentence left the detail
+				-- claiming a survival winner the reason never made — and
+				-- the tooltip's survival line reads the field on its own.
+				v.survivalVerdict = sv
 				reason = reason:sub(1, pos - 1) .. SURVIVAL_SENTENCE[sv]
 					.. reason:sub(pos + #TIE_SENTENCE)
 			end
@@ -8338,10 +8343,10 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	-- Wonder audit A-6, the other half: when the gate withheld the model
 	-- for the ONE reason the player can act on — a healer in Leveling with
 	-- no recorded role — the row says so, with the same words the weapon
-	-- seam appends (Verdict.HEALER_ROLE_HINT). Only the standing TRADE_OFF
-	-- is annotated: a lopsided Downgrade (lopV) keeps its own reason,
-	-- exactly as the weapon path's lopsided restore discards its hint.
-	if v == TRADE_OFF and lopV == nil and type(totals) == "table"
+	-- seam appends (Verdict.HEALER_ROLE_HINT). A lopsided Downgrade is
+	-- annotated too: the weapon path's restore carries its hint the same
+	-- way since A-8, and the two slots do not split on this either.
+	if (v == TRADE_OFF or lopV ~= nil) and type(totals) == "table"
 		and Verdict.healerRoleHint(spec_) then
 		r = tostring(r or "") .. ". " .. Verdict.HEALER_ROLE_HINT
 	end
@@ -10395,6 +10400,10 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 		-- the model, only with totals, only while the flag is on, and only in a
 		-- healing evaluation. The model sees the healing view of the pair; what
 		-- that view leaves out is disclosed on the answer, never dropped.
+		-- Wonder audit A-8: the disclosure this seam appends to the trade-off
+		-- reason (the cause sentence, the role hint), kept so the lopsided
+		-- restore below can carry it onto the Downgrade it restores.
+		local seamSuffix = nil
 		if tv == TRADE_OFF and type(totals) == "table" then
 			local Arb = rawget(_G, "Arbitration")
 			if type(Arb) == "table" and Arb.ENABLED == true then
@@ -10409,6 +10418,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 						if i ~= nil then tr = tr:sub(1, i - 1) .. sized .. tr:sub(j + 1) end
 					end
 					tr = tostring(tr or "") .. ". Healer model: " .. tostring(why)
+					seamSuffix = ". Healer model: " .. tostring(why)
 				end
 				-- The model is asked only about a pair it can see whole. An
 				-- enchant on either side that may change healing (never priced)
@@ -10444,6 +10454,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 					-- The hint promises a judgement, so it appears only where
 					-- `/up role spell` really would send the pair to the model.
 					tr = tostring(tr or "") .. ". " .. Verdict.HEALER_ROLE_HINT
+					seamSuffix = ". " .. Verdict.HEALER_ROLE_HINT
 				end
 			end
 		end
@@ -10451,6 +10462,15 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			-- Not answered by the model: the lopsided Downgrade stands.
 			if type(td) == "table" and td.arbitration ~= nil and type(lopD) == "table" then
 				lopD.arbitration = td.arbitration
+			end
+			-- Wonder audit A-8: when no arbitration detail carries the
+			-- seam's disclosure (the blind case sets none), the suffix the
+			-- seam appended to the trade-off reason rides onto the restored
+			-- Downgrade — the identical non-lopsided pair keeps its cause
+			-- text, and so does this one.
+			if not (type(td) == "table" and td.arbitration ~= nil)
+				and seamSuffix ~= nil and type(lopR) == "string" then
+				lopR = lopR .. seamSuffix
 			end
 			tv, tr, td = lopV, lopR, lopD
 		end
