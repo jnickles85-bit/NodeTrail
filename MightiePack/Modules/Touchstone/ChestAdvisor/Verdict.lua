@@ -6756,9 +6756,17 @@ end
 --- aside. Both dominance sources (the named map and the profile-derived
 --- map below) run through this one loop, so the semantics can never drift
 --- between them.
-local function setAsideWithMap(cand, eq, m)
+
+--- between them.
+-- `fenceFn` (optional) is asked about each difference before it is set
+-- aside: fenceFn(word, candVal, eqVal, dominantWord, domCand, domEq)
+-- returns a blocked entry to KEEP the difference in the walk (the entry
+-- rides out as the fourth return), or nil to set it aside as usual.
+-- Only the profile-derived set-aside passes one (the pool fence); the
+-- named map's call passes none and is unchanged.
+local function setAsideWithMap(cand, eq, m, fenceFn)
 	if type(m) ~= "table" then return cand, eq, nil end
-	local c2, e2, setAside = cand, eq, nil
+	local c2, e2, setAside, blocked = cand, eq, nil, nil
 	local function copy(t)
 		local out = {}
 		for k, x in pairs(t) do out[k] = x end
@@ -6772,16 +6780,23 @@ local function setAsideWithMap(cand, eq, m)
 				-- Only a difference the other way: an item ahead on both
 				-- keeps both gains.
 				if cd ~= ed and (cd > ed) ~= (cw > ew) then
-					if c2 == cand then c2 = copy(cand) end
-					if e2 == eq then e2 = copy(eq) end
-					c2[w], e2[w] = nil, nil
-					setAside = setAside or {}
-					setAside[#setAside + 1] = { word = w, by = word, gained = cw > ew }
+					local entry = type(fenceFn) == "function"
+						and fenceFn(w, cd, ed, word, cw, ew) or nil
+					if entry ~= nil then
+						blocked = blocked or {}
+						blocked[#blocked + 1] = entry
+					else
+						if c2 == cand then c2 = copy(cand) end
+						if e2 == eq then e2 = copy(eq) end
+						c2[w], e2[w] = nil, nil
+						setAside = setAside or {}
+						setAside[#setAside + 1] = { word = w, by = word, gained = cw > ew }
+					end
 				end
 			end
 		end
 	end
-	return c2, e2, setAside
+	return c2, e2, setAside, blocked
 end
 
 --- `cand`, `eq` with each NAMED dominated difference set aside (the
@@ -6821,6 +6836,24 @@ end
 -- one entry per stat in the dominant tier (a bundled tier dominates
 -- with all of its stats). nil when the profile has no uncapped tier or
 -- nothing ranks below it.
+-- THE POOL FENCE (Mightie, Nov 30, 2026, amending the rollout above —
+-- his Prot Warrior case: "+10 Stamina vs -20 Strength shouldn't be an
+-- upgrade; that is way too much Strength loss"). A dominated loss is
+-- forgiven only while it is small against the character's own pool: a
+-- loss of more than a tenth of everything the character currently has
+-- of that stat is NOT set aside, and the pair is walked on its merits.
+-- The comparison is exact (loss * DEN > pool * NUM, no floats). Pools
+-- are the snapshot's primary stats (totals.stats, read by the advisor
+-- on every hover); a dominated stat with no pool read keeps the plain
+-- rule — there is nothing to measure it against. The fence binds only
+-- the forgiveness direction (the candidate gains the dominant stat):
+-- a dominant loss was never forgivable and is not softened here. The
+-- NAMED Warrior map above is Mightie's separate Nov 29 ruling and is
+-- not fenced. The lopsided ratio rule below is its own mechanism and
+-- still applies its own test to whatever the walk leaves it.
+Verdict.POOL_FENCE_NUM = 1
+Verdict.POOL_FENCE_DEN = 10
+
 function Verdict.profileDominance(profile, level)
 	if not Verdict.isOrderProfile(profile) then return nil end
 	local tiers = profile.tiers
@@ -6868,8 +6901,19 @@ end
 
 --- `cand`, `eq` with each profile-derived dominated difference set aside,
 --- and the list it set aside.
+
+--- blocked entries ride out as the fourth return.
 function Verdict.setAsideProfileDominance(cand, eq, profile, level)
 	return setAsideWithMap(cand, eq, Verdict.profileDominance(profile, level))
+end
+
+
+--- to measure against (the fence then does not bind).
+local function poolFromTotals(totals)
+	if type(totals) == "table" and type(totals.stats) == "table" then
+		return totals.stats
+	end
+	return nil
 end
 
 -- `strict` (optional, sixth): true keeps the Nov 12 rule exactly, with no
@@ -7502,7 +7546,7 @@ end
 -- `allow` is evaluate's own armour-material veto (a cloth item on a plate wearer
 -- is never an upgrade, however the weights add up); a caller outside evaluate
 -- passes nil and gets the raw weighted verdict.
-function Verdict.weightedVerdict(candStats, eqStats, spec, allow)
+function Verdict.weightedVerdict(candStats, eqStats, spec, allow, pool)
 	if type(allow) ~= "function" then
 		allow = function(verdict, reason) return verdict, reason end
 	end
@@ -7526,7 +7570,7 @@ function Verdict.weightedVerdict(candStats, eqStats, spec, allow)
 	-- a numeric total. They share this entry point so evaluate(), the
 	-- tooltip, and the tests stay on one call.
 	if Verdict.isOrderProfile(profile) then
-		return Verdict.orderVerdict(candStats, eqStats, spec, allow, profile)
+		return Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, nil, pool)
 	end
 	local w = Verdict.weightedTotal(candStats, eqStats, profile)
 	if w == nil then
@@ -8376,7 +8420,7 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 -- comparators in one VM and diffed). It is read here, so the switch really does
 -- switch: with it set, the weighted path is skipped and the old block runs.
 if not Verdict.LEGACY_DOMINANCE_DECIDES then
-	local v, r, d = Verdict.weightedVerdict(candStats, eqStats, spec_, allow)
+	local v, r, d = Verdict.weightedVerdict(candStats, eqStats, spec_, allow, poolFromTotals(totals))
 	-- ⚠ THE TRADE-OFF SEAM (upstream cards t_8e171c28 / t_ce1c4a4f; this cut,
 	-- card t_58762500). The arbitration call belongs in THIS region: a trade-off
 	-- pair is the only thing this engine ever offers the model, and this is the
