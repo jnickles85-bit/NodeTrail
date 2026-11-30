@@ -139,23 +139,29 @@ check(type(CA._totals) == "function", "ChestAdvisor._totals is the shipped read"
 local HOLY_LIGHT_ID, HOLY_LIGHT_NAME = 19939, "Holy Light"
 
 -- ── the pairs ────────────────────────────────────────────────────────────────
-local PROC = "Chance on hit: Sear the target with a vortex of blazing wind,"
-  .. " dealing 39 to 59 Holystorm damage. Deals 3 times as much damage to Wolves and Worgen."
 -- A/B pair (Nov 30 re-base, top-stat rollout): Healing Power EQUAL on both
 -- swords — the owner's original pair gained Healing, which every healer's
 -- top-stat rule now decides at the strict layer before the model is asked.
--- This pair trades Crit and Intellect against Spirit and Stamina below the
--- top stat, a Trade-off under both the Resto Druid and Holy Priest orders
--- (the Crit gain sits above the Spirit loss on both, so neither order reads
--- it as a downgrade), so the pair still reaches the model and the no_spell
--- refusal is what the legs measure.
+--
+-- RE-BASED AGAIN the same day, on Review's audit catch: the first re-base
+-- traded Crit and Intellect against Spirit and Stamina, but Crit is a stat
+-- the healer model does not price — so with the K4 bug restored (a record
+-- chosen with no class gate), the pair declined as `moves_unpriced` before
+-- the spell question was ever reached, and the legs' verdict, Trade-off
+-- and declined checks all passed on the wrong refusal. The pair now moves
+-- only stats the model prices: Intellect gained, Stamina lost, Spirit and
+-- Healing equal. The highest moved tier is the Intellect gain under both
+-- the Resto Druid and Holy Priest orders, so the strict layer reads a
+-- Trade-off and the model is asked; given a spell it PRICES the pair (on
+-- these totals, an Upgrade), so without one the only possible answer is
+-- the no_spell refusal the legs measure. A pair that can decline for any
+-- other reason cannot prove this refusal.
 local ZWEI = { "Polished ZweiHander of Healing", "Two-Hand  Sword",
-  "37 - 57 Damage  Speed 3.60", "(13.1 damage per second)", "+12 Intellect", "+3 Crit Rating",
+  "37 - 57 Damage  Speed 3.60", "(13.1 damage per second)", "+12 Intellect", "+8 Spirit",
   "Equip: Increases healing done by up to 34 for all magical spells and effects" }
 local WOLF = { "Wolfsbane", "Two-Hand  Sword", "69 - 105 Damage  Speed 3.40",
   "(25.6 damage per second)", "+9 Stamina", "+6 Intellect", "+8 Spirit",
-  "Equip: Increases healing done by up to 34 for all magical spells and effects",
-  PROC, "Enchanted: Weapon Damage +5" }
+  "Equip: Increases healing done by up to 34 for all magical spells and effects" }
 -- Control pair (leg C): +6 Intellect against −8 Spirit, Healing equal — a
 -- Trade-off the paladin's own model prices (Sidegrade on these totals).
 local CTRL_ZWEI = { "Polished ZweiHander of Healing", "Two-Hand  Sword",
@@ -216,6 +222,13 @@ local function noHolyLightLeg(label, classTab, gearFor, expectedClass)
   check(totals.class == expectedClass,
     label .. ": the totals say which class they were read for (got "
       .. tostring(totals.class) .. ")")
+  -- ...and the totals carry the explanation the advisor wrote for the
+  -- missing spell, naming this class. (The advisor's own comment claims
+  -- this spec asserts that text; until this leg it never did.)
+  check(type(totals.spellWhy) == "string"
+      and totals.spellWhy:find("no measured spell for " .. expectedClass, 1, true) ~= nil,
+    label .. ": the totals explain the missing spell by name (got "
+      .. tostring(totals.spellWhy) .. ")")
 
   -- 2. THE MODEL DECLINES BY NAME, and never upgrades on the paladin spell.
   local spec = CA.buildSpec()
@@ -282,6 +295,9 @@ local function classUnknownLeg()
   if type(totals) ~= "table" then return end
   check(not isHolyLight(totals.spell), "D: no record is used when the class is unknown")
   check(totals.class == nil, "D: no class is invented (got " .. tostring(totals.class) .. ")")
+  check(type(totals.spellWhy) == "string"
+      and totals.spellWhy:find("did not name this character's class", 1, true) ~= nil,
+    "D: the totals say why no spell was read (got " .. tostring(totals.spellWhy) .. ")")
 end
 
 -- ── E: every record the pin ships is claimed by the pack's ownership table ───
