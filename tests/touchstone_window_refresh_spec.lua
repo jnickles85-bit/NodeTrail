@@ -58,12 +58,16 @@ local WORN_LINK = "|cnIQ3:|Hitem:9100::::::::70:1::::::|h[Worn Chest of the Pari
 local CAND_LINK = "|cnIQ3:|Hitem:9001::::::::70:1::::::|h[Parity Chest of the Trade]|h|r"
 local CAND_NAME = "Parity Chest of the Trade"
 
--- The pair the shipped engine calls TRADE_OFF (measured in
--- tests/touchstone_shipped_seam_spec.lua: an item with more of the stat the
--- spec weights lower). It is the fixture only for its VERDICT row; the legs
--- below never assume which verdict it gets.
+-- A pair the shipped engine does not call an Upgrade (it reads Not an
+-- upgrade: the Intellect loss outranks the Crit gain). It is the fixture
+-- only for its VERDICT row; the legs below never assume which verdict it gets.
+-- Healing (Holy's top stat) is EQUAL on both sides, so the top-stat
+-- rollout (Nov 30, 2026) does not decide the pair; the Intellect loss
+-- against the Crit gain is the trade. (The original lines carried +20
+-- Healing against the worn +8 — a top-stat gain that read Trade-off
+-- before the rollout and Upgrade since.)
 local LINES = {
-  [CAND_LINK] = { CAND_NAME, "Chest", "16 Armor", "+6 Intellect", "+20 Healing" },
+  [CAND_LINK] = { CAND_NAME, "Chest", "16 Armor", "+6 Intellect", "+8 Healing", "+28 Crit Rating" },
   [WORN_LINK] = { "Worn Chest of the Parish", "Chest", "14 Armor", "+9 Intellect", "+8 Healing" },
 }
 

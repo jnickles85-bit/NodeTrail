@@ -29,8 +29,9 @@
 --      used, and the real model must decline BY NAME through the real ladder.
 --   B. Holy Priest, level 34: a second non-Paladin healer, same contract.
 --   C. PALADIN, level 34 (the control): the same client stub must still yield Holy
---      Light and the same UPGRADE — the gate is class-selective, not a blanket
---      refusal that would silently disable every healer judgement.
+--      Light and the model must still PRICE the paladin's pair (a Sidegrade on
+--      the control pair) — the gate is class-selective, not a blanket refusal
+--      that would silently disable every healer judgement.
 --   D. CLASS UNKNOWN (`UnitClass` says nothing): fail closed — no record is used and
 --      no class is invented.
 --   E. The pack's ownership table claims EVERY record the pin ships, so a re-sync
@@ -137,16 +138,32 @@ check(type(CA._totals) == "function", "ChestAdvisor._totals is the shipped read"
 
 local HOLY_LIGHT_ID, HOLY_LIGHT_NAME = 19939, "Holy Light"
 
--- ── the pair: the owner's healer weapon swap (the healer spec's own fixture) ──
+-- ── the pairs ────────────────────────────────────────────────────────────────
 local PROC = "Chance on hit: Sear the target with a vortex of blazing wind,"
   .. " dealing 39 to 59 Holystorm damage. Deals 3 times as much damage to Wolves and Worgen."
+-- A/B pair (Nov 30 re-base, top-stat rollout): Healing Power EQUAL on both
+-- swords — the owner's original pair gained Healing, which every healer's
+-- top-stat rule now decides at the strict layer before the model is asked.
+-- This pair trades Crit and Intellect against Spirit and Stamina below the
+-- top stat, a Trade-off under both the Resto Druid and Holy Priest orders
+-- (the Crit gain sits above the Spirit loss on both, so neither order reads
+-- it as a downgrade), so the pair still reaches the model and the no_spell
+-- refusal is what the legs measure.
 local ZWEI = { "Polished ZweiHander of Healing", "Two-Hand  Sword",
-  "37 - 57 Damage  Speed 3.60", "(13.1 damage per second)", "+9 Intellect",
-  "Equip: Increases healing done by up to 34 and damage done by up to 11"
-    .. " for all magical spells and effects" }
+  "37 - 57 Damage  Speed 3.60", "(13.1 damage per second)", "+12 Intellect", "+3 Crit Rating",
+  "Equip: Increases healing done by up to 34 for all magical spells and effects" }
 local WOLF = { "Wolfsbane", "Two-Hand  Sword", "69 - 105 Damage  Speed 3.40",
-  "(25.6 damage per second)", "+9 Stamina", "+10 Intellect", PROC,
-  "Enchanted: Weapon Damage +5" }
+  "(25.6 damage per second)", "+9 Stamina", "+6 Intellect", "+8 Spirit",
+  "Equip: Increases healing done by up to 34 for all magical spells and effects",
+  PROC, "Enchanted: Weapon Damage +5" }
+-- Control pair (leg C): +6 Intellect against −8 Spirit, Healing equal — a
+-- Trade-off the paladin's own model prices (Sidegrade on these totals).
+local CTRL_ZWEI = { "Polished ZweiHander of Healing", "Two-Hand  Sword",
+  "37 - 57 Damage  Speed 3.60", "(13.1 damage per second)", "+15 Intellect",
+  "Equip: Increases healing done by up to 34 for all magical spells and effects" }
+local CTRL_WOLF = { "Wolfsbane", "Two-Hand  Sword", "69 - 105 Damage  Speed 3.40",
+  "(25.6 damage per second)", "+9 Intellect", "+8 Spirit",
+  "Equip: Increases healing done by up to 34 for all magical spells and effects" }
 
 -- A totals read is cached per judgement epoch; each leg asks about a different
 -- character, so each leg drops the cache the way a new epoch would.
@@ -166,9 +183,9 @@ end
 
 -- The model path, asked the way a hover asks it: the shipped comparator, the
 -- shipped seam, the shipped model — with the totals the shipped edge just read.
-local function judgePair(totals)
+local function judgePair(totals, cand, worn)
   local spec = CA.buildSpec()
-  local v, r, d = V.compareWeapon(ZWEI, WOLF, true, spec, true, nil, nil, totals)
+  local v, r, d = V.compareWeapon(cand or ZWEI, worn or WOLF, true, spec, true, nil, nil, totals)
   return v, r, d, spec
 end
 
@@ -242,13 +259,14 @@ local function paladinControlLeg()
   check(type(totals.spell) == "table" and totals.spell.cost == 190
     and totals.spell.castTimeMs == 2500,
     "C: the client's cost and cast time are still read for it")
-  local v, r, d = judgePair(totals)
+  local v, r, d = judgePair(totals, CTRL_ZWEI, CTRL_WOLF)
   print(("K4. %-22s model=%s  %s"):format("Holy Paladin (control)", tostring(v), tostring(r)))
-  check(v == "UPGRADE", "C: the same client stub still prices the paladin pair (got "
+  check(v == "TRADE_OFF", "C: the control pair stays a Trade-off for the strict layer (got "
     .. tostring(v) .. ")")
   local arb = type(d) == "table" and d.arbitration or nil
-  check(type(arb) == "table" and arb.state == "UPGRADE" and arb.declined ~= true,
-    "C: and the model's judgement rides the detail (got " .. tostring(type(arb)) .. ")")
+  check(type(arb) == "table" and arb.state == "SIDEGRADE" and arb.declined ~= true,
+    "C: and the model PRICES it — a Sidegrade answer, not the named refusal the other "
+      .. "classes get (got " .. tostring(type(arb)) .. ")")
 end
 
 -- ── D: the class the client will not name — fail closed ─────────────────────

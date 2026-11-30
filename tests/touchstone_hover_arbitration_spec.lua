@@ -35,9 +35,11 @@ local TOUCH = root .. "/MightiePack/Modules/Touchstone/"
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- The world: a Holy paladin, one worn chest, one candidate chest in bag 0
--- slot 1. The pair is a trade-off (Intellect down, Healing up) that the healer
--- model arbitrates to SIDEGRADE once a totals reading is in hand — the same
--- pair the decline-clause spec measures, driven here through the mark path.
+-- slot 1. The pair is a trade-off (Intellect up, Spirit down, Healing equal)
+-- that the healer model arbitrates to SIDEGRADE once a totals reading is in
+-- hand — the same pair the decline-clause spec measures, driven here through
+-- the mark path. (Nov 30 re-base: Healing is equal because a Healing gain is
+-- decided by the top-stat rule at the strict layer since the rollout.)
 -- ═══════════════════════════════════════════════════════════════════════════════
 local C = dofile(root .. "/tests/support/wowclient.lua")
 C.Install({ width = 1920, height = 1080 })
@@ -55,8 +57,8 @@ _G.MightiePack = pkg
 local WORN_LINK = "|cnIQ3:|Hitem:9100::::::::70:1::::::|h[Worn Chest of the Parish]|h|r"
 local CAND_LINK = "|cnIQ3:|Hitem:9001::::::::70:1::::::|h[Parity Chest of the Trade]|h|r"
 local LINES = {
-  [CAND_LINK] = { "Parity Chest of the Trade", "Chest", "16 Armor", "+6 Intellect", "+20 Healing" },
-  [WORN_LINK] = { "Worn Chest of the Parish", "Chest", "14 Armor", "+9 Intellect", "+8 Healing" },
+  [CAND_LINK] = { "Parity Chest of the Trade", "Chest", "16 Armor", "+12 Intellect", "+8 Healing" },
+  [WORN_LINK] = { "Worn Chest of the Parish", "Chest", "14 Armor", "+9 Intellect", "+8 Healing", "+5 Spirit" },
 }
 
 function GetInventoryItemLink(unit, slot)

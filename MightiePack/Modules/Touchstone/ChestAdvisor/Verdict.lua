@@ -6644,11 +6644,14 @@ function Verdict.dominanceFor(spec)
 	return type(m) == "table" and m or nil
 end
 
---- `cand`, `eq` with each dominated difference set aside (copies, or the
---- tables themselves), and the list of { word, by, gained } it set aside.
-function Verdict.setAsideDominated(cand, eq, spec)
-	local m = Verdict.dominanceFor(spec)
-	if m == nil then return cand, eq, nil end
+--- The set-aside itself, over one dominance map ({ [word] = { dominated,
+--- ... } }): `cand`, `eq` with each dominated difference set aside (copies,
+--- or the tables themselves), and the list of { word, by, gained } it set
+--- aside. Both dominance sources (the named map and the profile-derived
+--- map below) run through this one loop, so the semantics can never drift
+--- between them.
+local function setAsideWithMap(cand, eq, m)
+	if type(m) ~= "table" then return cand, eq, nil end
 	local c2, e2, setAside = cand, eq, nil
 	local function copy(t)
 		local out = {}
@@ -6675,6 +6678,94 @@ function Verdict.setAsideDominated(cand, eq, spec)
 	return c2, e2, setAside
 end
 
+--- `cand`, `eq` with each NAMED dominated difference set aside (the
+--- Warrior pair above), and the list it set aside.
+function Verdict.setAsideDominated(cand, eq, spec)
+	return setAsideWithMap(cand, eq, Verdict.dominanceFor(spec))
+end
+
+-- STAT DOMINANCE, GENERALISED (the top-stat rollout; Mightie, Nov 30,
+-- 2026: "All classes should prioritize their top stats" — the Warrior
+-- rule above, extended to every spec, with the scope settled the same
+-- day):
+--
+--   * The dominant stat is read off the profile IN FORCE — the very list
+--     the verdict walks — so the rule follows the lists when they are
+--     revised instead of drifting from a second table. (The named
+--     Warrior pair is NOT derived: Strength sits mid-list on both
+--     Warrior lists, so it stays the named entry it already was.)
+--   * It dominates EVERY stat ranked below it, not just the next one:
+--     a gain on the top stat with losses only below it is an Upgrade
+--     regardless of the loss size, and a loss on it cannot be forgiven
+--     by gains below it (the per-spec form of the #69/#71 notes).
+--   * A CAPPED stat never dominates. Hit, Expertise and Defense lose
+--     their value at the cap (the priority sheet's own use note), so
+--     the dominant tier is the profile's highest UNCAPPED one, and a
+--     capped stat's post-cap continuation tier does not make the stat
+--     "lower" either: a stat is dominated only when its FIRST listing
+--     in the profile is below the dominant tier.
+--   * A leveling-only tier is out of the list at 60, for the dominant
+--     pick and the dominated set alike — the tier walk's own rule.
+--   * A tier with a comparator `special` (dps_then_speed) is not a
+--     ranked stat tier at all: its words are handled by the special
+--     path (weapon speed is reported, never ranked), so it can neither
+--     dominate nor be set aside.
+--
+-- The map has the named map's shape ({ [word] = { dominated, ... } }),
+-- one entry per stat in the dominant tier (a bundled tier dominates
+-- with all of its stats). nil when the profile has no uncapped tier or
+-- nothing ranks below it.
+function Verdict.profileDominance(profile, level)
+	if not Verdict.isOrderProfile(profile) then return nil end
+	local tiers = profile.tiers
+	local function outAt60(tier)
+		return type(tier) == "table" and tier.levelingOnly == true
+			and type(level) == "number" and level >= 60
+	end
+	local function capped(tier)
+		return tier.capPercent ~= nil or tier.capValue ~= nil
+			or tier.afterPercent ~= nil or tier.afterValue ~= nil
+	end
+	for i = 1, #tiers do
+		local tier = tiers[i]
+		if type(tier) == "table" and not capped(tier) and not outAt60(tier)
+			and tier.special == nil
+			and type(tier.stats) == "table" and #tier.stats > 0 then
+			-- Every stat listed at or above the dominant tier: none of
+			-- these can be dominated, whatever a later tier repeats.
+			local above = {}
+			for j = 1, i do
+				for _, w in ipairs(type(tiers[j]) == "table" and tiers[j].stats or {}) do
+					above[w] = true
+				end
+			end
+			local dominated, seen = {}, {}
+			for j = i + 1, #tiers do
+				local lt = tiers[j]
+				if type(lt) == "table" and not outAt60(lt) and lt.special == nil then
+					for _, w in ipairs(type(lt.stats) == "table" and lt.stats or {}) do
+						if not above[w] and not seen[w] then
+							seen[w] = true
+							dominated[#dominated + 1] = w
+						end
+					end
+				end
+			end
+			if #dominated == 0 then return nil end
+			local m = {}
+			for _, w in ipairs(tier.stats) do m[w] = dominated end
+			return m
+		end
+	end
+	return nil
+end
+
+--- `cand`, `eq` with each profile-derived dominated difference set aside,
+--- and the list it set aside.
+function Verdict.setAsideProfileDominance(cand, eq, profile, level)
+	return setAsideWithMap(cand, eq, Verdict.profileDominance(profile, level))
+end
+
 -- `strict` (optional, sixth): true keeps the Nov 12 rule exactly, with no
 -- minor-loss or enchant-only relief. compareWeapon passes it, so weapons are
 -- judged as before.
@@ -6697,6 +6788,20 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 	-- one stat over another in the tooltip).
 	local forgiven
 	cand, eq, forgiven = Verdict.setAsideDominated(cand, eq, spec)
+	-- The top-stat rollout: the profile-derived set-aside, through the same
+	-- loop, its list merged into the same disclosure.
+	local profileForgiven
+	cand, eq, profileForgiven = Verdict.setAsideProfileDominance(
+		cand, eq, profile, Verdict.playerLevel(spec))
+	if profileForgiven then
+		if forgiven then
+			for _, entry in ipairs(profileForgiven) do
+				forgiven[#forgiven + 1] = entry
+			end
+		else
+			forgiven = profileForgiven
+		end
+	end
 	local src  = type(spec) == "table" and spec.profileSource or nil
 	local pname = orderProfileLabel(profile, src)
 	local speedNote = nil

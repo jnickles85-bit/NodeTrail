@@ -18,8 +18,11 @@
 --   1. the COMPARATOR (Verdict.lua, loaded on its own): the weighted total
 --      decides, epsilon is a named constant, a zero-weight stat cannot move the
 --      verdict, a missing profile is "unavailable" and never a trade-off, and the
---      same item pair flips to TRADE_OFF under Protection (Balanced) —
---      which is what proves the WEIGHTS are driving it;
+--      same item pair flips under Protection (Balanced) — TRADE_OFF when
+--      this spec was written, an Upgrade since the top-stat rollout
+--      (Mightie, Nov 30, 2026: Stamina is Protection's top stat, so the
+--      Armor and Strength losses are set aside) — which is what proves
+--      the WEIGHTS are driving it;
 --   2. the ROW the scan builds (Verdict.evaluate's third return) and
 --   3. the LINE the player reads (ChestAdvisor.tooltipLines), which must lead
 --      with the deciding Ret tier ("Downgrade — decided by Strength & Attack
@@ -107,18 +110,19 @@ check(type(reason) == "string" and reason:find("Retribution", 1, true) ~= nil,
 check(type(reason) == "string" and reason:find("decided by Strength [", 1, true) ~= nil,
   "live case: the reason names the deciding tier (got " .. tostring(reason) .. ")")
 
--- ---- 1b. The SAME pair is a Trade-off for Protection (Balanced) ------------
--- Stamina is first and a gain, but Armor and Strength are later ranked losses,
--- so this is no longer an Upgrade.
+-- ---- 1b. The SAME pair under Protection (Balanced) --------------------------
+-- Stamina is Protection's top stat and a gain here; Armor and Strength are
+-- ranked losses below it. Before the top-stat rollout that read Trade-off;
+-- since Nov 30, 2026 the losses are set aside and it is an Upgrade.
 local vp, rp, wp = judge(CAND_LINES, WORN_LINES, PROT_SPEC)
-check(vp == "TRADE_OFF",
-  "the same pair is a Trade-off for Protection, got " .. tostring(vp))
+check(vp == "UPGRADE",
+  "the same pair is an Upgrade for Protection (top-stat rollout), got " .. tostring(vp))
 check(type(wp) == "table" and wp.decidedBy == "Stamina",
   "Protection (Balanced) still names Stamina first (got "
     .. tostring(wp and wp.decidedBy) .. ")")
 check(type(rp) == "string" and rp:find("decided by Stamina", 1, true)
-    and rp:find("Trade-off: +Stamina vs −Armor, −Strength", 1, true),
-  "Protection Trade-off names both sides (got " .. tostring(rp) .. ")")
+    and rp:find("Trade-off", 1, true) == nil,
+  "Protection Upgrade names the decider and no Trade-off (got " .. tostring(rp) .. ")")
 check(type(wp) == "table" and wp.profile == "Protection (Balanced)",
   "Protection names its Balanced profile, got " .. tostring(wp and wp.profile))
 
@@ -341,13 +345,14 @@ check(detail == "-4 Str, +3 Sta, -3 Armor, -2 Spi",
 check(detail:find("Retribution", 1, true) == nil,
   "the profile is named once, in the headline (got " .. detail .. ")")
 
--- ---- 3b. The same pair under Protection reads as a Trade-off ----------------
+-- ---- 3b. The same pair under Protection reads as an Upgrade -----------------
+-- (Top-stat rollout, Nov 30, 2026 — see 1b. It read Trade-off before.)
 local protLines = ChestAdvisor.tooltipLines(rowFor(PROT_SPEC))
 local protHead = plain(protLines and protLines[1] and protLines[1].text)
-check(protHead == "Trade-off: +Stamina vs −Armor, −Strength — decided by Stamina vs " .. WORN_NAME .. " [Protection (Balanced)]",
-  "Protection sees a Trade-off for the same pair (got " .. protHead .. ")")
-check(protLines and protLines[1] and protLines[1].colour == "amber",
-  "a Trade-off keeps the amber the chip uses (got "
+check(protHead == "Upgrade — decided by Stamina vs " .. WORN_NAME .. " [Protection (Balanced)]",
+  "Protection sees an Upgrade for the same pair (got " .. protHead .. ")")
+check(protLines and protLines[1] and protLines[1].colour == "green",
+  "an Upgrade takes the green the chip uses (got "
     .. tostring(protLines and protLines[1] and protLines[1].colour) .. ")")
 
 -- ---- 3c. A genuine sidegrade is still an amber Trade-off --------------------
