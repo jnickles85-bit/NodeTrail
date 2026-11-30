@@ -12,6 +12,12 @@
 --      unpriced on-hit effect and an unpriced enchant on the hovered item)"
 --                                                          ← clause present
 --
+-- Nov 30, 2026 (top-stat rollout): the hovered direction's VERDICT changed —
+-- the pair gains Healing Power, Holy's top stat, so it now reads Upgrade
+-- ("Upgrade — decided by Healing Power vs Wolfsbane [Holy]" + the clause).
+-- The defect this card pins is unchanged: the clause must survive BOTH
+-- renderers, on whatever verdict the engine returns.
+--
 -- The ENGINE is right in both: Verdict.compareWeapon appends the clause to
 -- `reason` for every judged weapon verdict (asserted here FIRST, on the shipped
 -- bytes). The clause was lost by TOOLTIP_UI.weighted, which builds its own
@@ -204,8 +210,8 @@ local EQUIPPED = " (judged, with an unpriced on-hit effect and an unpriced encha
 local HOVERED = " (judged, with an unpriced on-hit effect and an unpriced enchant on the hovered item)"
 
 -- The row the fold's weapon emitter writes: the ENGINE's verdict and reason
--- (which carry the clause), plus the detail the order layer produced — the words
--- the owner saw on screen ("Healing Power", "Trade-off: +Healing vs −Intellect").
+-- (which carry the clause), plus the detail the order layer produced — the
+-- decider the owner sees on screen ("Healing Power").
 local function weaponRow(candLines, wornLines, candLink, wornLink)
   local v, r = Verdict.compareWeapon(candLines, wornLines, true, SPEC, true, nil)
   local cand = Verdict.statTable(candLines, "candidate", nil)
@@ -250,8 +256,9 @@ local rowRev = weaponRow(WOLF_DISCLOSED, ZWEI, WOLF_LINK, ZWEI_LINK)
 
 -- 1. THE ENGINE IS RIGHT IN BOTH DIRECTIONS. This is what makes the display the
 --    defect, and it is asserted on the shipped bytes rather than assumed.
-check(rowFwd.verdict == "TRADE_OFF",
-  "the ZweiHander-hovered direction is a trade-off (got " .. tostring(rowFwd.verdict) .. ")")
+check(rowFwd.verdict == "UPGRADE",
+  "the ZweiHander-hovered direction is an Upgrade since the Nov 30 top-stat rollout (got "
+    .. tostring(rowFwd.verdict) .. ")")
 check(engineClause(rowFwd.reason) == EQUIPPED,
   "the engine discloses the EQUIPPED weapon's enchant and proc (got: " .. tostring(rowFwd.reason) .. ")")
 check(engineClause(rowRev.reason) == HOVERED,
@@ -265,8 +272,8 @@ local weightedFwd = render(rowFwd)
 print("weighted (ZweiHander hovered): " .. weightedFwd)
 check(weightedFwd:find("decided by Healing Power", 1, true) ~= nil,
   "the weighted line names the decider (got: " .. weightedFwd .. ")")
-check(weightedFwd:find("Trade-off: +Healing", 1, true) ~= nil,
-  "the weighted line keeps the trade-off word (got: " .. weightedFwd .. ")")
+check(weightedFwd == "Upgrade — decided by Healing Power vs Wolfsbane [Holy]" .. EQUIPPED,
+  "the weighted line is the rollout's Upgrade headline (got: " .. weightedFwd .. ")")
 check(weightedFwd:sub(-#EQUIPPED) == EQUIPPED,
   "the WEIGHTED line carries the engine's clause, verbatim (got: " .. weightedFwd .. ")")
 check(select(2, weightedFwd:gsub("%(judged", "")) == 1,
@@ -313,12 +320,12 @@ local weightedBare = render(rowBare)
 print("weighted (no enchant/proc):    " .. weightedBare)
 check(weightedBare:find("(judged", 1, true) == nil,
   "a pair with no disclosure gains none (got: " .. weightedBare .. ")")
-check(weightedBare == "Trade-off: +Healing vs −Intellect — decided by Healing Power vs Wolfsbane [Holy]",
-  "the no-clause weighted line is the pre-card bytes (got: " .. weightedBare .. ")")
+check(weightedBare == "Upgrade — decided by Healing Power vs Wolfsbane [Holy]",
+  "the no-clause weighted line is the rollout's Upgrade headline (got: " .. weightedBare .. ")")
 local ordinalBare = render(ordinal(rowBare))
 print("ordinal  (no enchant/proc):    " .. ordinalBare)
-check(ordinalBare == "Trade-off — decided by Healing Power [Holy] — Trade-off: +Healing vs −Intellect",
-  "the no-clause ordinal line is the pre-card bytes (got: " .. ordinalBare .. ")")
+check(ordinalBare == "Upgrade — decided by Healing Power [Holy]",
+  "the no-clause ordinal line is the rollout's Upgrade headline (got: " .. ordinalBare .. ")")
 
 -- 6. REFUSAL: nothing on a refused row may carry a disclosure (the t_fc11dd1c
 --    rule). The engine's own refusals never carry one (pinned in StatForge's

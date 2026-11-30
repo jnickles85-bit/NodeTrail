@@ -122,12 +122,14 @@ _G.MightiePack = pkg
 local WORN_LINK = "|cnIQ3:|Hitem:9100::::::::70:1::::::|h[Worn Chest of the Parish]|h|r"
 local CAND_LINK = "|cnIQ3:|Hitem:9001::::::::70:1::::::|h[Parity Chest of the Trade]|h|r"
 
--- The pair: more Intellect on the worn side, more Healing on the hovered one —
--- a wash the weighted engine calls TRADE_OFF and the model answers inside the
--- band. (Measured through the shipped engine; see leg B's print.)
+-- The pair: more Intellect on the hovered side, more Spirit on the worn one,
+-- Healing equal — a wash the weighted engine calls TRADE_OFF and the model
+-- answers inside the band. (Measured through the shipped engine; see leg B's
+-- print.) Nov 30 re-base: the original pair gained Healing Power, which the
+-- top-stat rollout now decides at the strict layer before the seam.
 local LINES = {
-  [CAND_LINK] = { "Parity Chest of the Trade", "Chest", "16 Armor", "+6 Intellect", "+20 Healing" },
-  [WORN_LINK] = { "Worn Chest of the Parish", "Chest", "14 Armor", "+9 Intellect", "+8 Healing" },
+  [CAND_LINK] = { "Parity Chest of the Trade", "Chest", "16 Armor", "+12 Intellect", "+8 Healing" },
+  [WORN_LINK] = { "Worn Chest of the Parish", "Chest", "14 Armor", "+9 Intellect", "+8 Healing", "+5 Spirit" },
 }
 
 function GetInventoryItemLink(unit, slot)
