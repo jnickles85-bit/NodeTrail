@@ -63,7 +63,7 @@ function SF.MaybeAnnounceReady()
   local veteran = advisorDBLooksUsed(db)
   db.readyAnnounced = true
   if veteran then return end
-  SF.Print("ready — hover your bags")
+  SF.Print("ready — hover your bags, or type /ts for the window")
 end
 
 -- Fold (MightiePack Touchstone module): the ADDON_LOADED / PLAYER_LOGIN

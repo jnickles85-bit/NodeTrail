@@ -164,7 +164,7 @@ check(type(SlashCmdList) == "table" and type(SlashCmdList.CHESTADVISOR) == "func
   "precondition: the slash handler exists")
 C.ClearChat()
 SlashCmdList.CHESTADVISOR("log")
-check(C.ChatHas("(output not judged: no role chosen — /upgrade role <melee|spell>)"),
+check(C.ChatHas("(output not judged: no role chosen — /up role <melee|spell>)"),
   "5. the chat line ends with the clause, in the new words; chat was: "
   .. table.concat(C.chat or {}, " | "))
 

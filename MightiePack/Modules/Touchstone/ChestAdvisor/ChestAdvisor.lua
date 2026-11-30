@@ -2429,7 +2429,7 @@ local DECLINE_MANA = "output not judged: the client did not give your mana numbe
 local DECLINE_MANA_YET = "output not judged: no mana reading yet — it is read out of combat"
 local DECLINE_SPELL = "output not judged: no spell reading for this character"
 local DECLINE_SPIRIT = "output not judged: no spirit reading for this character"
-local DECLINE_ROLE = "output not judged: no role chosen — /upgrade role <melee|spell>"
+local DECLINE_ROLE = "output not judged: no role chosen — /up role <melee|spell>"
 local DECLINE_NOTHING = "output moves nothing either way"
 local DECLINE_DEFAULT = "output not judged: the numbers do not price this trade"
 -- B4 (Wonder audit Part B): three causes used to fall through to the
