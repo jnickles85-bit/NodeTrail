@@ -217,6 +217,15 @@ ChestAdvisor._judgeKey = function(kind, a, b, slot, spec, candLines, wornLines, 
 		tostring(type(spec) == "table" and spec.role or nil),
 		tostring(type(spec) == "table" and spec.level or nil),
 		tostring(type(spec) == "table" and spec.clientRole or nil),
+		-- Card t_12d78c44 (audit K3): the spec's WEIGHTS identity. `order`
+		-- above is the CLASS+ROLE order, which two same-role specs share (Arms
+		-- and Fury are both WARRIOR / melee / DAMAGER, and their orders are the
+		-- same table), so without this line those two specs produced identical
+		-- keys and a memo hit served the Arms answer to a Fury character.
+		-- weightsKey is the profile identity the weights layer itself keys on
+		-- (Verdict.WEIGHTS[class][weightsKey]), so the memo can never answer
+		-- for a different profile than the one it was asked about.
+		tostring(type(spec) == "table" and spec.weightsKey or nil),
 		tostring(type(order) == "table" and #order or nil),
 		-- Card t_8e171c28: the healing context is an INPUT to an arbitrated
 		-- trade-off (the model prices three of them), so it belongs in the key
@@ -1253,6 +1262,22 @@ function ChestAdvisor.gearForKey()
 	return key
 end
 
+-- Card t_12d78c44 (audit K3): a Gear-for change is a RE-JUDGE, not a
+-- presentation change. Bumping the judgement epoch drops the whole judgement
+-- memo, so the rescan that follows recomputes every verdict for the NEW spec —
+-- including a same-role switch (Arms <-> Fury) that a role-only memo key could
+-- not see. Rows judged for the previous spec stop being served in the same
+-- beat: _judgement refuses an older epoch and the scan immediately below
+-- repopulates the store, exactly as the equipment / level / totals triggers do.
+-- (If the scan is deferred in combat, the old rows stay unserved until
+-- PLAYER_REGEN_ENABLED runs it — no answer is better than another spec's.)
+local function rejudgeForGearFor()
+	if type(ChestAdvisor._invalidateJudgements) == "function" then
+		ChestAdvisor._invalidateJudgements("gear-for change")
+	end
+	if type(ChestAdvisor.scan) == "function" then pcall(ChestAdvisor.scan) end
+end
+
 function ChestAdvisor.setGearFor(key)
 	if key == nil or key == "auto" then
 		-- (fk/gearfor-auto-label) Auto is stored as the word "auto", never nil:
@@ -1260,7 +1285,7 @@ function ChestAdvisor.setGearFor(key)
 		-- already reads "auto" as Auto.
 		if type(ChestAdvisorDB) ~= "table" then ChestAdvisorDB = {} end
 		ChestAdvisorDB.gearFor = "auto"
-		if type(ChestAdvisor.scan) == "function" then pcall(ChestAdvisor.scan) end
+		rejudgeForGearFor()
 		return true
 	end
 	if type(key) ~= "string" or not ChestAdvisor.lookupSpec(classToken(), key) then
@@ -1268,7 +1293,7 @@ function ChestAdvisor.setGearFor(key)
 	end
 	ChestAdvisorDB = ChestAdvisorDB or {}
 	ChestAdvisorDB.gearFor = key
-	if type(ChestAdvisor.scan) == "function" then pcall(ChestAdvisor.scan) end
+	rejudgeForGearFor()
 	return true
 end
 
