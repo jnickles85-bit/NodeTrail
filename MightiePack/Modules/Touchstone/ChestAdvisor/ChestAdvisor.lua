@@ -2709,15 +2709,63 @@ end
 --      same epoch `_judgement` refuses stale rows on, so a totals reading can
 --      never outlive the judgements it produced. New inputs bump that epoch
 --      (the event list in the frame's registration block below).
---   4. THE SPELL IS THE MODEL'S OWN. `Arbitration.SPELL_RECORDS` is the
---      measured record set (§5a); the edge reads the record for THIS level when
---      there is one (else the first, which the model treats as an extrapolation
---      and flags low-confidence) and asks the client only for the two numbers
---      the record does not carry: the mana cost and the base cast time. With no
---      record, or no resolvable cost/cast time, `spell` is nil and the judge
---      refuses — it never invents a spell.
+--   4. THE SPELL IS THE MODEL'S OWN, AND IT IS THIS CHARACTER'S. `Arbitration.
+--      SPELL_RECORDS` is the measured record set (§5a); the edge reads the record
+--      for THIS level AND THIS CLASS when there is one (else the first record of
+--      that class, which the model treats as an extrapolation and flags
+--      low-confidence) and asks the client only for the two numbers the record does
+--      not carry: the mana cost and the base cast time. With no record for this
+--      class, or no resolvable cost/cast time, `spell` is nil and the judge refuses
+--      — it never invents a spell and never lends it another class's measurement.
+--      (Card t_bf5c0d4f, audit K4: choosing by level alone priced a Restoration
+--      Druid with the paladin's Holy Light. See SPELL_CLASS below.)
 ChestAdvisor._totalsCache = nil
 ChestAdvisor._totalsWhy = nil
+
+-- ---- K4 (card t_bf5c0d4f): WHOSE MEASUREMENT IS THE RECORD? -----------------
+--
+-- A record is only exact for the character it was measured on, and the pin's
+-- records do not carry the class: `Arbitration.SPELL_RECORDS` ships ONE measurement,
+-- Holy Light rank 5 at level 34, taken on the owner's PALADIN. Those bytes are
+-- vendored pristine, so the class lives HERE, beside the read that consumes it.
+--
+-- WHY IT IS NOT THE CLIENT'S JOB. `C_Spell.GetSpellPowerCost` describes a spell ID,
+-- not the player's spellbook: it answers for a spell the character has never
+-- learned, so a class-blind read prices a Druid with a paladin heal on a live client
+-- as readily as in the audit's harness. The guard has to be the addon's.
+--
+-- FAIL CLOSED. A record with no entry here has no owner the pack can vouch for, and
+-- a player whose class the client will not name has nothing to match against. Both
+-- leave `spell` unset, so the ladder refuses with `no_spell` — the player's clause
+-- reads "no spell reading for this character", which is exactly true — instead of
+-- judging the pair on someone else's spell. A record the pin adds later needs an
+-- entry here: tests/touchstone_class_spell_spec.lua reddens BY NAME if the pin grows
+-- one this table does not claim, so a re-sync cannot silently re-open the hole.
+local SPELL_CLASS = {
+	[19939] = "PALADIN",   -- Holy Light rank 5, level 34 (Arbitration.SPELL_RECORDS)
+}
+
+--- The class a measured spell record belongs to, or nil when the pack has no claim.
+local function recordClass(rec)
+	if type(rec) ~= "table" then return nil end
+	local owned = type(rec.spellID) == "number" and SPELL_CLASS[rec.spellID] or nil
+	if type(owned) == "string" and owned ~= "" then return owned end
+	return nil
+end
+-- Published for the K4 spec: which record belongs to whom is the fact under test,
+-- and a spec that re-implemented this table would prove nothing about the read.
+ChestAdvisor._spellRecordClass = recordClass
+
+--- The player's class TOKEN ("PALADIN"), or nil when the client will not say.
+--- UnitClass's SECOND return is the stable token; the first is localized and is
+--- never compared against anything stored.
+local function playerClass()
+	if type(UnitClass) ~= "function" then return nil end
+	local ok, _, token = pcall(UnitClass, "player")
+	if not ok or safeIsSecret(token) then return nil end
+	if type(token) ~= "string" or token == "" then return nil end
+	return token
+end
 
 local function readTotals()
 	local function inCombat()
@@ -2837,15 +2885,29 @@ local function readTotals()
 		t.regenMeasured = true
 	end
 	local recs = type(A) == "table" and A.SPELL_RECORDS or nil
+	-- K4: the record must be THIS character's measurement (SPELL_CLASS, above). The
+	-- class is read fresh on every totals read — it cannot move inside a session, but
+	-- the read must never lean on a value cached by some earlier call.
+	t.class = playerClass()
 	local rec = nil
 	if type(recs) == "table" then
 		for i = 1, #recs do
 			local r = recs[i]
-			if type(r) == "table" and (rec == nil or (type(t.level) == "number" and r.level == t.level)) then
-				rec = r
-				if type(t.level) == "number" and r.level == t.level then break end
+			if type(r) == "table" and recordClass(r) == t.class then
+				if rec == nil or (type(t.level) == "number" and r.level == t.level) then
+					rec = r
+					if type(t.level) == "number" and r.level == t.level then break end
+				end
 			end
 		end
+	end
+	if rec == nil then
+		-- No measured spell FOR THIS CHARACTER. The shape still leaves `spell` unset,
+		-- so the ladder answers its own `no_spell`; this is the sharper reason, for a
+		-- developer reading the totals (the K4 spec asserts it) and never a player line.
+		t.spellWhy = t.class == nil
+			and "no measured spell: the client did not name this character's class"
+			or ("no measured spell for " .. t.class .. ": no record is claimed for that class")
 	end
 	if rec ~= nil and type(rec.spellID) == "number" then
 		local spell = { id = rec.spellID, name = rec.name, rank = rec.rank }
@@ -7918,6 +7980,13 @@ ChestAdvisor.scan = function()
 	-- ("a bag refresh does not re-run the engine").
 	ChestAdvisor._engineCallsThisScan = 0
 
+	-- Fold (card t_67fccbc5, audit K5): the verdict table the LAST scan left,
+	-- captured before this scan replaces it (ChestAdvisor.__verdicts is assigned
+	-- the new table above the bag walk). The tail compares the two key sets: a
+	-- scan can change the ROWS without running the engine, and the open window
+	-- has to hear about that too.
+	local previousVerdicts = ChestAdvisor.__verdicts
+
 	-- B17: one tooltip read per item link for THIS call. The same link is
 	-- the candidate in several bag slots and the worn side of every row
 	-- that compares against it. The lines are a function of the link, so a
@@ -8750,7 +8819,29 @@ ChestAdvisor.scan = function()
 	-- invalidate and rescan), so the public OnChanged surface fires once, here,
 	-- after every surface has read the same store. A scan that answered purely
 	-- from the memo re-drew the same marks and is not a change: no fire.
-	if ChestAdvisor._engineCallsThisScan > 0 then
+	-- Fold (card t_67fccbc5, audit K5): "the engine did not run" is NOT the same
+	-- thing as "nothing changed". Selling, mailing, banking or equipping an item
+	-- takes it out of the bag walk while every link still in the bags answers
+	-- from the memo — _engineCallsThisScan is 0, and a row that was on screen is
+	-- gone. So the condition is the pair: the engine ran, OR the judged link set
+	-- is not the one the last scan left. A scan whose answer set is identical
+	-- still fires nothing, which is what this gate has always promised.
+	local answersChanged = ChestAdvisor._engineCallsThisScan > 0
+	if not answersChanged then
+		if type(previousVerdicts) ~= "table" then
+			answersChanged = next(verdicts) ~= nil
+		else
+			for link in pairs(verdicts) do
+				if previousVerdicts[link] == nil then answersChanged = true; break end
+			end
+			if not answersChanged then
+				for link in pairs(previousVerdicts) do
+					if verdicts[link] == nil then answersChanged = true; break end
+				end
+			end
+		end
+	end
+	if answersChanged then
 		ChestAdvisor._fireChanged()
 	end
 

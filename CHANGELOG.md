@@ -28,6 +28,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   list, so it keeps its usual one.
 
 ### Fixed
+- **The Upgrades and Log tabs keep up with your bags.** With the window open, looting, selling,
+  mailing, banking or equipping something used to leave the old rows and the old "N judged" count
+  on screen until you switched tabs or reopened the window — while the arrows over the bags had
+  already changed. The window now redraws the moment a scan has new answers, and a row for an item
+  that has left your bags goes away with it.
 - **Giving up a lot for a little now reads Downgrade, for every role.** If the top stat that
   changes is a gain, but the item loses at least 1.5 times as many stat points as it gains, it's a
   Downgrade instead of a Trade-off. Points count the main stats and spell power, and a stat counts
