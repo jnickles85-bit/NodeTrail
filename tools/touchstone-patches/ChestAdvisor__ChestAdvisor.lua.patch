@@ -77,6 +77,11 @@
 # sentences say 'output' where they said 'throughput', and the
 # Sidegrade headline reads 'too close to call on output'; /up log's
 # chat lines take the display reason, matching the Log tab (B6).
+#
+# (bruce/b3-first-words) B8(i) (Wonder audit Part B): the no-role
+# decline clause teaches /up role, the spelling every other surface
+# uses (/upgrade stays a registered alias; the clause now matches
+# the help text).
 @@ -217,6 +217,15 @@
  		tostring(type(spec) == "table" and spec.role or nil),
  		tostring(type(spec) == "table" and spec.level or nil),
@@ -1100,7 +1105,7 @@
 +local DECLINE_MANA_YET = "output not judged: no mana reading yet — it is read out of combat"
 +local DECLINE_SPELL = "output not judged: no spell reading for this character"
 +local DECLINE_SPIRIT = "output not judged: no spirit reading for this character"
-+local DECLINE_ROLE = "output not judged: no role chosen — /upgrade role <melee|spell>"
++local DECLINE_ROLE = "output not judged: no role chosen — /up role <melee|spell>"
 +local DECLINE_NOTHING = "output moves nothing either way"
 +local DECLINE_DEFAULT = "output not judged: the numbers do not price this trade"
 +-- B4 (Wonder audit Part B): three causes used to fall through to the
