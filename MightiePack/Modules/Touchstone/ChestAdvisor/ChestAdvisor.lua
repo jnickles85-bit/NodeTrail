@@ -599,6 +599,40 @@ local function rescanForItemData()
 end
 ChestAdvisor._rescanForItemData = rescanForItemData
 
+-- B11 (Wonder audit Part B): the bag/equip arm's scan joins the debounce.
+--
+-- THE BURST. The item-data pair above and the totals triggers are both
+-- debounced (0.10 s, generation counter) because their events arrive in
+-- bursts. The plain bag arm — PLAYER_LOGIN, PLAYER_ENTERING_WORLD,
+-- BAG_UPDATE_DELAYED, PLAYER_EQUIPMENT_CHANGED — called scan() directly,
+-- once per event, and its events burst too: a mass loot or a mailbox
+-- opening stacks several full bag walks back-to-back, each reading up to
+-- 30 tooltip lines per item. Same medicine, same shape: a burst inside
+-- the window re-arms the one timer, a superseded pass bails on its
+-- generation number, and a client with no C_Timer scans at once.
+--
+-- WHAT DOES NOT MOVE is everything the arm does before this call: the
+-- talent re-read, the hook installs, the memo invalidation and — the
+-- ordering the equip arm has always depended on — the disagreement
+-- record all stay synchronous, in the same order, on the event itself.
+-- Only the scan waits. A scan the timer delivers during combat defers
+-- through scan()'s own _scanDeferred path, exactly as a direct call did.
+local bagScanGen = 0
+local function scheduleBagScan()
+	bagScanGen = bagScanGen + 1
+	local myGen = bagScanGen
+	local function pass()
+		if myGen ~= bagScanGen then return end
+		ChestAdvisor.scan()
+	end
+	if C_Timer and type(C_Timer.After) == "function" then
+		C_Timer.After(0.10, pass)
+	else
+		pass()
+	end
+end
+ChestAdvisor._scheduleBagScan = scheduleBagScan
+
 -- Test + inspection access to the event surface B11 added (read-only).
 ChestAdvisor.itemDataEvents = function()
 	return { "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT" }
@@ -811,10 +845,11 @@ local function getFrame()
 					local changedSlot = ...
 					ChestAdvisor._logDisagreement(changedSlot)
 				end
-				-- Defer the scan one tick past the fire, so the client has
-				-- finished its own bookkeeping for the event by the time we
-				-- read the world.
-				ChestAdvisor.scan()
+				-- The scan itself is debounced (B11): a burst of these
+				-- events inside 0.10 s walks the bags once, not once per
+				-- event. Everything above this line — the record included
+				-- — has already run, synchronously and in order.
+				scheduleBagScan()
 			end
 		end)
 	end
