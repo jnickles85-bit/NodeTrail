@@ -8825,6 +8825,26 @@ ChestAdvisor.scan = function()
 		ChestAdvisor.refreshVendorMarkers()
 	end
 
+	-- Wonder audit A-2: the judgement store follows THIS scan. The walk above
+	-- filed one row per judged link in `_judgements` and never removed any,
+	-- while this scan's own verdict table is rebuilt from scratch — so the
+	-- tooltip and the Ledger dropped an item the moment it left the bags, but
+	-- GearAPI (which reads the store through `_judgement`) kept answering for
+	-- it: sell an upgrade, rescan, and IsUpgrade still said true and GetGain
+	-- still handed out the old verdict for an item the player no longer has.
+	-- A bag change does NOT invalidate, by the store's own design, so the
+	-- epoch gate cannot retire these rows; the scan that owns the store has
+	-- to. Reconcile here, at the tail of a COMPLETED scan: a combat-deferred
+	-- scan returns earlier with the previous verdicts and must not prune
+	-- against a set it did not build. Rows from a superseded epoch are not
+	-- this block's business — `_judgement` already refuses those, and the
+	-- next invalidation's scan reconciles the store then.
+	for link in pairs(ChestAdvisor._judgements) do
+		if verdicts[link] == nil then
+			ChestAdvisor._judgements[link] = nil
+		end
+	end
+
 	-- Card t_ee6dec52: the arrows have been re-judged (the four triggers all
 	-- invalidate and rescan), so the public OnChanged surface fires once, here,
 	-- after every surface has read the same store. A scan that answered purely
