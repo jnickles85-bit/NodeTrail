@@ -1920,6 +1920,17 @@
  		ChestAdvisor._scanDeferred = true
  		return ChestAdvisor.__verdicts or {}
  	end
+@@ -6556,3 +7876,11 @@
+ 	ChestAdvisor._engineCallsThisScan = 0
+ 
++	-- Fold (card t_67fccbc5, audit K5): the verdict table the LAST scan left,
++	-- captured before this scan replaces it (ChestAdvisor.__verdicts is assigned
++	-- the new table above the bag walk). The tail compares the two key sets: a
++	-- scan can change the ROWS without running the engine, and the open window
++	-- has to hear about that too.
++	local previousVerdicts = ChestAdvisor.__verdicts
++
+ 	-- B17: one tooltip read per item link for THIS call. The same link is
 @@ -6758,6 +8096,10 @@
  					itemsWalked = itemsWalked + 1
  					local v, reason, arbDet
@@ -1981,6 +1992,35 @@
  							-- The richer diag row (t_9ad3d462 part 3): everything plan s4
  							-- PASS/FIX/KILL grades from, per item. Raw stat lines (<=30, already
  							-- capped by TooltipLines), raw CanUseItem type+value, the player level
+@@ -7364,3 +8694,26 @@
+-	if ChestAdvisor._engineCallsThisScan > 0 then
+-		ChestAdvisor._fireChanged()
+-	end
++	-- Fold (card t_67fccbc5, audit K5): "the engine did not run" is NOT the same
++	-- thing as "nothing changed". Selling, mailing, banking or equipping an item
++	-- takes it out of the bag walk while every link still in the bags answers
++	-- from the memo — _engineCallsThisScan is 0, and a row that was on screen is
++	-- gone. So the condition is the pair: the engine ran, OR the judged link set
++	-- is not the one the last scan left. A scan whose answer set is identical
++	-- still fires nothing, which is what this gate has always promised.
++	local answersChanged = ChestAdvisor._engineCallsThisScan > 0
++	if not answersChanged then
++		if type(previousVerdicts) ~= "table" then
++			answersChanged = next(verdicts) ~= nil
++		else
++			for link in pairs(verdicts) do
++				if previousVerdicts[link] == nil then answersChanged = true; break end
++			end
++			if not answersChanged then
++				for link in pairs(previousVerdicts) do
++					if verdicts[link] == nil then answersChanged = true; break end
++				end
++			end
++		end
++	end
++	if answersChanged then
++		ChestAdvisor._fireChanged()
++	end
 @@ -7599,6 +8963,17 @@
  		reason     = row.reason,
  		role       = row.role,

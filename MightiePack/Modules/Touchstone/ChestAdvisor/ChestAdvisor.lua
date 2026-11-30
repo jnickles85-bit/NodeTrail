@@ -7893,6 +7893,13 @@ ChestAdvisor.scan = function()
 	-- ("a bag refresh does not re-run the engine").
 	ChestAdvisor._engineCallsThisScan = 0
 
+	-- Fold (card t_67fccbc5, audit K5): the verdict table the LAST scan left,
+	-- captured before this scan replaces it (ChestAdvisor.__verdicts is assigned
+	-- the new table above the bag walk). The tail compares the two key sets: a
+	-- scan can change the ROWS without running the engine, and the open window
+	-- has to hear about that too.
+	local previousVerdicts = ChestAdvisor.__verdicts
+
 	-- B17: one tooltip read per item link for THIS call. The same link is
 	-- the candidate in several bag slots and the worn side of every row
 	-- that compares against it. The lines are a function of the link, so a
@@ -8725,7 +8732,29 @@ ChestAdvisor.scan = function()
 	-- invalidate and rescan), so the public OnChanged surface fires once, here,
 	-- after every surface has read the same store. A scan that answered purely
 	-- from the memo re-drew the same marks and is not a change: no fire.
-	if ChestAdvisor._engineCallsThisScan > 0 then
+	-- Fold (card t_67fccbc5, audit K5): "the engine did not run" is NOT the same
+	-- thing as "nothing changed". Selling, mailing, banking or equipping an item
+	-- takes it out of the bag walk while every link still in the bags answers
+	-- from the memo — _engineCallsThisScan is 0, and a row that was on screen is
+	-- gone. So the condition is the pair: the engine ran, OR the judged link set
+	-- is not the one the last scan left. A scan whose answer set is identical
+	-- still fires nothing, which is what this gate has always promised.
+	local answersChanged = ChestAdvisor._engineCallsThisScan > 0
+	if not answersChanged then
+		if type(previousVerdicts) ~= "table" then
+			answersChanged = next(verdicts) ~= nil
+		else
+			for link in pairs(verdicts) do
+				if previousVerdicts[link] == nil then answersChanged = true; break end
+			end
+			if not answersChanged then
+				for link in pairs(previousVerdicts) do
+					if verdicts[link] == nil then answersChanged = true; break end
+				end
+			end
+		end
+	end
+	if answersChanged then
 		ChestAdvisor._fireChanged()
 	end
 
