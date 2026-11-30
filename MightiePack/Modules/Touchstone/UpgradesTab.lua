@@ -155,6 +155,20 @@ local function verdictWord(row)
   return tostring(token)
 end
 
+-- The reason a ROW shows (B6, Wonder audit Part B). The transform lives on
+-- the advisor (TOOLTIP_UI.displayReason) — the same shortening and clause
+-- the item tooltip applies — so this tab keeps no second version of it.
+-- The stored reason is never touched; an advisor that predates the helper
+-- leaves the row showing the stored text, as it did before.
+local function displayReason(row)
+  local ui = ChestAdvisor and ChestAdvisor.tooltipUI
+  if type(ui) == "table" and type(ui.displayReason) == "function" then
+    local text = ui.displayReason(row)
+    if type(text) == "string" then return text end
+  end
+  return (type(row) == "table" and type(row.reason) == "string") and row.reason or ""
+end
+
 -- NO RARITY COLOUR ON THE NAME (card t_07f778ca, PART B). The drawing's rule is
 -- that "the verdict carries the colour and the weight": a row with a blue item
 -- name AND a green verdict AND an amber trade-off is five colours in three
@@ -576,7 +590,7 @@ local function repopulate(host)
 
         -- The reason: its OWN line under the name, muted — secondary, but
         -- readable; never dimmed into the background and never beside the name.
-        row.reason:SetText(r.reason)
+        row.reason:SetText(displayReason(r))
         local rr, rg, rb, ra = ledgerColor("ledgerMuted", C.textMuted)
         row.reason:SetTextColor(rr, rg, rb, ra)
 
