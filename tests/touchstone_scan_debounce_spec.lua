@@ -17,11 +17,16 @@
 --   2. a second burst is a second scan — bursts collapse, events are
 --      not swallowed;
 --   3. PLAYER_EQUIPMENT_CHANGED keeps its ordering: the disagreement
---      record happens synchronously, BEFORE any scan runs, and the
---      scan follows on the debounce;
+--      record happens synchronously, BEFORE any scan runs, no scan runs
+--      inside the window either, and the scan follows on the debounce;
 --   4. PLAYER_LOGIN rides the same debounce;
 --   5. with no C_Timer at all, the arm still scans (the fallback every
---      debounce in this file carries).
+--      debounce in this file carries);
+--   6. a second event inside the window RESTARTS the delay: the scan
+--      lands a full window after the LAST event, not the first.
+-- Legs 3's in-window check and 6 were added on Review's audit of #77–#95:
+-- the original legs could not catch an equip arm that scans immediately
+-- after its record, nor a debounce that never re-arms.
 
 local src = debug.getinfo(1, "S").source:gsub("^@", "")
 local root = src:match("^(.*)/tests/[^/]+$") or "."
@@ -138,7 +143,10 @@ check(#recorded == 1 and recorded[1].slot == 5,
   "3. the disagreement record ran synchronously for the equip")
 check(#recorded == 1 and recorded[1].scansAtRecord == base,
   "3. and it ran BEFORE any scan (record first, scan second)")
-advance(0.11)
+advance(0.09)
+check(scans == base, "3. and the equip runs no scan inside the window either (got "
+  .. (scans - base) .. ")")
+advance(0.02)
 check(scans == base + 1, "3. the equip's scan follows on the debounce (got " .. (scans - base) .. ")")
 CA._logDisagreement = realLog
 
@@ -148,6 +156,18 @@ fire("PLAYER_LOGIN")
 check(scans == base, "4. login runs no scan synchronously")
 advance(0.11)
 check(scans == base + 1, "4. login's scan lands after the window (got " .. (scans - base) .. ")")
+
+-- ── 6: a fresh event restarts the delay ──────────────────────────────────
+base = scans
+fire("BAG_UPDATE_DELAYED")
+advance(0.06)
+fire("BAG_UPDATE_DELAYED")
+advance(0.05)
+check(scans == base, "6. no scan on the FIRST event's deadline — the second event "
+  .. "restarted the delay (got " .. (scans - base) .. ")")
+advance(0.06)
+check(scans == base + 1, "6. the scan lands a full window after the LAST event, once "
+  .. "(got " .. (scans - base) .. ")")
 
 -- ── 5: no C_Timer, no problem ────────────────────────────────────────────
 local savedTimer = _G.C_Timer
