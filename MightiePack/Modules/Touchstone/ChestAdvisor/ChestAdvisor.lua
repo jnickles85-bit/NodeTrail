@@ -305,6 +305,24 @@ ChestAdvisor._judgement = function(link)
 	return row
 end
 
+--- May a surface serve this stored row as a current answer? The serving
+--- readers (the item tooltip, the Ledger/window feed) hold rows from the
+--- scan's published table, not from `_judgements`, so they make the epoch
+--- check themselves — Wonder audit A-3: without it they kept printing a
+--- superseded verdict while `_judgement` (and so GearAPI) already answered
+--- nil for the same item, and the surfaces contradicted each other for the
+--- whole invalidation window. A row carrying an epoch stamp from an older
+--- epoch is refused. A row with NO stamp is not this gate's business:
+--- quest-reward rows are built fresh per refresh and carry none, and their
+--- freshness is the quest refresh's own contract.
+local function servedRow(row)
+	if type(row) ~= "table" then return nil end
+	if type(row.__epoch) == "number" and row.__epoch ~= ChestAdvisor._judgeEpoch then
+		return nil
+	end
+	return row
+end
+
 --- THE decision — TRI-STATE, never a binary with a lie in it.
 ---   true  — judged better
 ---   false — judged, and NOT better (an equal item, a downgrade). This is a
@@ -3512,10 +3530,12 @@ end
 local function tooltipRowFor(tip, data)
 	local link = displayedLinkOf(tip, data)
 	if type(link) ~= "string" then return nil end
-	local bagRow = ChestAdvisor.__verdicts and ChestAdvisor.__verdicts[link]
-	if type(bagRow) == "table" then return bagRow end
-	local questRow = questTooltipRows[link]
-	if type(questRow) == "table" then return questRow end
+	-- Wonder audit A-3: both sources pass the epoch gate (servedRow), so a
+	-- superseded scan's row is never printed as a current answer.
+	local bagRow = servedRow(ChestAdvisor.__verdicts and ChestAdvisor.__verdicts[link])
+	if bagRow ~= nil then return bagRow end
+	local questRow = servedRow(questTooltipRows[link])
+	if questRow ~= nil then return questRow end
 	return nil
 end
 
@@ -7981,6 +8001,12 @@ ChestAdvisor.scan = function()
 	end
 	if inCombat then
 		ChestAdvisor._scanDeferred = true
+		-- Wonder audit A-3: the marks are a served answer too. A scan that
+		-- completes clears them at its top; a deferred scan must not leave
+		-- the previous scan's arrows (and their hover data) standing for the
+		-- whole fight while the epoch gate already refuses the same rows to
+		-- every other reader. The post-combat scan re-anchors them.
+		clearMarkers()
 		return ChestAdvisor.__verdicts or {}
 	end
 	ChestAdvisor._scanDeferred = nil
@@ -8878,9 +8904,19 @@ ChestAdvisor.scan = function()
 	return verdicts
 end
 
--- Test + slash diag access.
+-- Test + slash diag access. Wonder audit A-3: the feed serves only
+-- current-epoch rows (servedRow), so the Ledger and the pack window go
+-- quiet in the invalidation window instead of listing superseded verdicts
+-- GearAPI already refuses. A fresh table per call: the stored table itself
+-- is NOT filtered — the disagreement log and the diagnostics read the
+-- previous scan's rows on purpose — and no consumer can mutate the store
+-- through the feed.
 ChestAdvisor.getVerdicts = function()
-	return ChestAdvisor.__verdicts or {}
+	local out = {}
+	for link, row in pairs(ChestAdvisor.__verdicts or {}) do
+		if servedRow(row) ~= nil then out[link] = row end
+	end
+	return out
 end
 
 ChestAdvisor.roleFor = function(token)
