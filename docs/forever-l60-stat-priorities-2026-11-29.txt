@@ -1,0 +1,124 @@
+WOW FOREVER: LEVEL 60 PVE STAT PRIORITIES, ALL CLASSES AND SPECS (HORDE)
+Compiled Nov 29, 2026 from Forever-specific guides (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead), dated Nov 4 to Nov 29, 2026.
+Status: pre-raid theory. Raids open Dec 9, 2026, so no list has been tested on level 63 bosses yet. Re-check after the first raid week.
+Do NOT use Classic Era, Season of Discovery, or retail stat lists. Forever changed how the stats work.
+
+FOREVER STAT RULES
+• Hit and Crit are single percentages that cover melee, ranged and spells. No rating conversion: gear lists +X% directly.
+• Expertise is a new stat that reduces your chance to be dodged or parried.
+• Healing power also adds 1/3 of its value as spell damage.
+• HoTs and DoTs can crit.
+• No Resilience. Weapon skill racials are removed. Weapon skill on gear still exists in small amounts.
+• Spell Piercing replaces Spell Penetration.
+• Stamina gives 10 health per point. Intellect gives 15 mana per point.
+• Strength gives 2 AP for Warrior, Paladin, Shaman and Druid (Cat), and 1 AP for others.
+• Agility per 1% crit: 20 for Warrior, Paladin, Shaman and Druid. 29 for Rogue. 53 for Hunter.
+
+CAPS
+• Weapon hit: 8% vs level 63 raid bosses, 6% vs level 62 dungeon bosses, 5% vs same level.
+• Spell hit: 17% vs raid bosses, 6% vs dungeon bosses, 4% vs same level.
+• Dual-wield auto-attack hit: 27% vs raid bosses. Hit past 8% still helps white hits only.
+• Expertise: 6.5% removes dodge (attacking from behind). 14% also removes front parry (tanks).
+• Tank Defense: 440 makes raid bosses unable to crit you. 435 is enough for level 62 dungeon bosses.
+• Healers need no hit.
+
+====================================================
+WARRIOR
+====================================================
+Arms (2H): Weapon DPS > Hit 8% > Expertise 6.5% > Crit > Strength > Haste > Agility > Attack Power > Stamina
+  Notes: rage comes from weapon speed, not damage. Crits give extra rage and feed Deep Wounds and Impale. Weaponmaster bonus is only a tiebreaker. Method skips Expertise: Hit > Crit > Haste > Str.
+Fury (dual wield): Weapon DPS (main hand first) > Hit 8% > Expertise 6.5% > Crit > Strength > Haste ≈ Agility ≈ AP ≈ extra Hit (toward 27%)
+  Notes: Furious Precision adds 10% off-hand hit, so 17% from gear stops off-hand misses. Crit drives rage and Flurry.
+Protection: Stamina ≈ Defense 440 ≈ Hit 8% ≈ Expertise 6.5% (these four are always at the top; sources order them differently) > Armor > Agility / Crit > Strength > Expertise to 14% > Parry / Dodge / Block Value
+  Notes: for dungeons or threat problems, move Expertise, Hit and Strength up. Defensive Stance +80% threat, Defiance +20%. Shield Slam scales with Block Value.
+
+====================================================
+PALADIN (Undead on Horde)
+====================================================
+Holy: Healing Power > Intellect > Crit > MP5 > Spirit > Stamina
+  Notes: crit matters most of any healer. Illumination refunds half a heal's base mana cost on a crit. Holy Power makes crit heals 50% bigger. Reverence keeps 30% of Spirit regen while casting. If you run out of mana on long fights, move MP5 above Crit.
+Protection: Defense 440 > Stamina > Spell Power (main threat stat) > Hit 8% > Expertise 6.5% > Armor / Block chance > Dodge / Parry > Crit, Strength, Intellect
+  Notes: threat is mostly Holy damage under Righteous Fury, so Spell Power beats Strength. Don't chase 17% spell hit. Judgement uses ranged hit (since the Nov 11 hotfix). Seal of Fury judges as a taunt. Precision gives 3% hit.
+Retribution (2H): Weapon damage > Hit 8% > Expertise 6.5% > Strength ≈ Spell Power > Intellect > Crit > Agility / AP
+  Notes: hybrid. Swings and Seal of Command scale with Strength. Judgement, Hammer of Wrath and Seals scale with Spell Power. Champion of the Light converts 60% of Intellect to Spell Power. A missed or dodged swing can't trigger a Seal. Use a slow 2H for Seal of Command. Shockadin build: Weapon DPS > Hit 8% > Spell Power > Crit > Expertise 6.5%.
+
+====================================================
+HUNTER
+====================================================
+Beast Mastery: Ranged weapon damage > Hit 8% (all from gear) > Agility > Crit > Intellect > Attack Power > Stamina
+  Notes: the pet copies 100% of your crit but only 10% of your AP. Intellect works through Careful Aim at about half the value of Agility. Expertise does nothing for shots.
+Marksmanship: Ranged weapon damage (slow is better) > Hit 8% > Agility > Crit > Intellect > Attack Power > Stamina
+  Notes: Mortal Shots makes crits hit for 230%. Aimed Shot is baseline.
+Survival (melee weave): Weapon damage (slow 2H plus ranged) > Hit 8% (Surefooted gives 3%) > Agility > Intellect > Crit > Attack Power > Strength > Expertise 6.5%
+  Notes: Survival is a melee spec in Forever, so Expertise counts. Don't chase 27%.
+
+====================================================
+ROGUE
+====================================================
+Assassination: Dagger damage (both) > Hit 8% (Precision gives 3%) > Expertise 6.5% > Hit up to 17% (poisons use spell hit) > Agility > Crit > Strength / AP
+  Notes: a Mutilate crit gives a bonus combo point (Seal Fate).
+Combat: Main-hand weapon damage > Hit 8% > Expertise 6.5% (Weapon Expertise talent gives 2%) > Agility > Crit > Hit past 8% (white hits only, up to 27%) > Strength / AP > Stamina
+  Notes: Haste gives no energy. The Nov 20 Blade Flurry hotfix didn't change stat values.
+Subtlety: Main-hand dagger damage > Hit 8% > Expertise (take any you find) > Agility > Crit ≈ Attack Power > Strength > Hit past 8% > Stamina
+  Notes: AP scales bleeds and the Death Mark finisher.
+
+====================================================
+PRIEST
+====================================================
+Discipline: Healing Power > Intellect ≈ MP5 > Spirit > Crit > Stamina
+  Notes: Divine Aegis turns crit heals into a 15% shield (up to 1,200). Meditation keeps 50% of Spirit regen. Mental Strength adds 10% Intellect.
+Holy: Healing Power > Spirit ≈ MP5 > Intellect > Crit > Stamina
+  Notes: Spiritual Guidance turns 25% of Spirit into healing. Crit mostly overheals.
+Shadow: Hit 17% (Shadow Focus gives 5%, so 12% from gear) > Shadow damage / Spell Power > Crit > Intellect ≈ Spell Piercing > Spirit > Stamina
+  Notes: Shadowform crits deal 200% and DoTs can crit. Haste doesn't help DoTs or channels. Stamina offsets the Shadow Word: Death backlash.
+
+====================================================
+SHAMAN
+====================================================
+Elemental: Hit 17% (Tidal Focus gives 5%, so 12% from gear) > Spell Power > Crit > Nature damage > Intellect > MP5 > Spirit > Stamina
+  Notes: Elemental Fury makes crits deal 200%. Water Shield returns mana on spell crits. Haste is strong but rare.
+Enhancement (2H, no dual wield in Forever): Weapon DPS (slow 2H, 3.3-3.8 speed) > Hit 8% > Expertise 6.5% > Strength ≈ Crit > Intellect > Attack Power > Agility > Spell Power
+  Notes: updated after the Nov 10-13 hotfixes. Mental Dexterity was cut to 100% of Intellect as AP, so Strength now beats Intellect.
+Restoration: Healing Power > Crit > Intellect > Spirit > MP5 > Haste > Stamina
+  Notes: crit heals refill mana through Water Shield and add armor through Ancestral Healing. Mindfulness keeps 50% of Spirit regen.
+
+====================================================
+MAGE
+====================================================
+All specs take Precision 3/3 (6% hit), so you need 11% from gear for raids.
+Arcane: Hit 17% > Spell Power > Crit > Intellect > Haste > Spell Piercing > Spirit > MP5 / Stamina
+  Notes: Arcane Blast stacks turn up to 48% of Intellect into spell damage. Arcane Mind adds 10% Intellect.
+Fire: Hit 17% > Spell Power ≈ Fire damage > Crit > Haste > Spell Piercing > Intellect > Spirit > MP5 / Stamina
+  Notes: crit feeds Heating Up and Ignite (+40%, tracked per mage). Master of Elements refunds mana on crits.
+Frost: Hit 17% > Spell Power ≈ Frost damage > Crit > Intellect > Haste > Spell Piercing > Spirit / MP5 > Stamina
+  Notes: Ice Shards makes crits deal 200%. Fingers of Frost enables Shatter. Spell Piercing may stop helping once target resistance is 0 (likely a bug).
+
+====================================================
+WARLOCK
+====================================================
+Affliction: Hit 17% (Suppression gives 5%, so 12% from gear) > Spell Power ≈ Shadow damage > Crit ≈ Haste > Intellect > Spirit
+  Notes: sources disagree (a simulator ranks Spell Power above Hit). DoT and drain ticks can crit, and Pandemic doubles DoT crit damage. The Nov 10 Wrack rework may change this. Lowest confidence list in this document.
+Demonology: Hit 17% (one point of Suppression, so 16% from gear) > Spell Power ≈ Shadow / Fire damage > Crit > Haste > Spell Piercing > Intellect > Spirit > Stamina
+  Notes: your demon uses your hit, crit and spell power, so hit counts twice.
+Destruction: Hit 17% > Spell Power ≈ Fire damage > Haste ≈ Crit > Intellect > Spell Piercing > Spirit
+  Notes: Ruin doubles crit damage. Immolate ticks can crit. Spirit adds mana to Life Tap.
+
+====================================================
+DRUID
+====================================================
+Balance: Hit 17% (Nature's Reach gives 4%) > Spell Power (generic > Arcane > Nature) > Crit > Haste > Spell Piercing > Intellect > Spirit / MP5 > Stamina
+  Notes: a missed Wrath gives no Eclipse charges. Vengeance doubles crit damage. Icy Veins ranks Crit above Spell Power.
+Feral Cat: Weapon DPS (speed doesn't matter) > Hit 8% (Nature's Reach gives 4%) > Expertise 6.5% > Crit > Agility ≈ Strength > Attack Power > Haste > Intellect / Spirit > Stamina
+  Notes: cat damage now comes from your weapon. Shred hits for 200%, Ravage for 435%. Crit triggers Blood Frenzy for an extra combo point.
+Feral Bear (tank):
+  Survival: Armor ≈ Stamina > Defense 440 > Agility > Dodge (armor cap 17,265)
+  Threat: Weapon DPS > Hit 8% > Expertise 6.5% (then to 14%) > Strength > Agility / Crit
+  Notes: bear threat is now 115%. Auto attacks use weapon DPS on a 2.5 sec swing. Primal Bite and Lacerate scale with weapon damage.
+Restoration: Healing Power > Intellect > Spirit > MP5 > Crit > Haste > Stamina
+  Notes: Bloom heals for 100% of your Spirit when Rejuvenation or Regrowth expires, so Spirit is a healing stat too. HoT ticks can crit. Haste doesn't speed up HoT ticks. Some sources rank Spirit above Intellect.
+
+USE NOTES FOR AGENTS
+• ">" means higher priority. "≈" means close: compare item by item.
+• A stat with a cap (Hit, Expertise, Defense) drops to near zero value once the cap is reached. Check current totals before valuing it.
+• For 5-man dungeons, the hit cap is 6% for both weapons and spells.
+• Weapon damage is listed first for melee and hunters because it is the biggest single upgrade. Weigh it separately from stats on other slots.
