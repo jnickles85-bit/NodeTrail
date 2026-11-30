@@ -245,7 +245,7 @@ ChestAdvisorDB.log = {
 SF.SelectTab("log")
 if type(SF.RefreshActiveTab) == "function" then SF.RefreshActiveTab() end
 check(hasVisibleText("decided by Healing Power — Trade-off: +Healing vs −Intellect"
-  .. " (output not judged: no role chosen — /upgrade role <melee|spell>)"),
+  .. " (output not judged: no role chosen — /up role <melee|spell>)"),
   "6. the Log tab appends the clause for an entry with a recorded cause")
 check(hasVisibleText(CTRL_REASON),
   "6. the legacy entry (no cause) renders exactly as stored")

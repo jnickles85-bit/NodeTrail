@@ -762,7 +762,7 @@ function SF.ShowFirstUseSplash()
   local function bodyText()
     return
       "Touchstone reads the gear you are holding and tells you, in the game, whether it beats what you wear.\n\n" ..
-      SF.Accent("1.") .. "  Hover a chest, weapon or armour piece in your bags to see the call.\n\n" ..
+      SF.Accent("1.") .. "  Hover any piece of gear in your bags to see the call.\n\n" ..
       SF.Accent("2.") .. "  A green |cffffffffarrow|r marks an upgrade. An amber |cffffffffsquare|r marks a trade-off: better on some stats, worse on others.\n\n" ..
       SF.Accent("3.") .. "  |cffffffff/ts|r opens this window; |cffffffff/ts help|r lists the commands."
   end

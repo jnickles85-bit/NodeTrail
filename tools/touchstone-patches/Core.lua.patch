@@ -13,8 +13,11 @@
 # applies to: Core.lua at that commit. The sync applies this patch to the pin's
 # blob and hashes the result; --verify-shipped reverses it and checks the pin's
 # blob hash, so a patch that stops applying fails BY NAME in CI.
---- a/Core.lua
-+++ b/Core.lua
+#
+# (bruce/b3-first-words) B3 (Wonder audit Part B): the one-time ready
+# line names /ts — 'ready — hover your bags, or type /ts for the
+# window'. The off-by-default posture and the veteran gating are
+# untouched; only the line's words change.
 @@ -33,44 +33,45 @@
    -- minimap state, deep-probe history), so nothing purges it.
  end
@@ -66,7 +69,7 @@
 +  local veteran = advisorDBLooksUsed(db)
    db.readyAnnounced = true
 +  if veteran then return end
-+  SF.Print("ready — hover your bags")
++  SF.Print("ready — hover your bags, or type /ts for the window")
  end
  
 -local events = CreateFrame("Frame")
