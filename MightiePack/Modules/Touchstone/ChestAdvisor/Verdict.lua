@@ -6447,9 +6447,13 @@ function Verdict.healingAbsorbsSpellPower(profile)
 	return ranksWord(profile, "Healing") and not ranksWord(profile, "SpellPower")
 end
 
--- Whether the healer model may judge this spec's armor Trade-offs: its profile
--- ranks Healing Power (a healer list), or the evaluation is a healing one. A
--- caster, melee or tank list never reaches the model (Review on 16cc41e).
+-- Whether this spec is a healer-model spec AT ALL: its profile ranks Healing
+-- Power (a healer list), or the evaluation is a healing one. A caster, melee
+-- or tank list is not (Review on 16cc41e). NOTE (Wonder audit A-6): this
+-- broader predicate no longer GATES the armour seam — the seam asks
+-- Verdict.healingContext, the same gate as weapons, so a healer the weapon
+-- gate holds back for a role choice is held back here too. This function
+-- remains the "is it a healer list" question its other readers ask.
 function Verdict.healerModelFor(spec)
 	if type(spec) ~= "table" then return false end
 	local ok, profile = pcall(Verdict.profileFor, spec)
@@ -8290,7 +8294,14 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	-- still sends its Trade-off to the model, and only a model answer
 	-- replaces it (Verdict.lopsidedDeferred).
 	local lopV, _, lopD = Verdict.lopsidedDeferred(v, d)
-	if (v == TRADE_OFF or lopV ~= nil) and type(totals) == "table" and Verdict.healerModelFor(spec_) then
+	-- Wonder audit A-6: the gate is Verdict.healingContext — the SAME gate
+	-- the weapon seam uses. This seam used to gate on the broader
+	-- Verdict.healerModelFor (any profile ranking Healing), so a healer in
+	-- Leveling with no recorded role had ARMOUR trade-offs silently decided
+	-- by the model while WEAPON trade-offs were held back pending a role
+	-- choice. The gate is per-pair-shape, not per-slot: a questing healer
+	-- who has not chosen a role is not a healing evaluation on either path.
+	if (v == TRADE_OFF or lopV ~= nil) and type(totals) == "table" and Verdict.healingContext(spec_) then
 		local Arb = rawget(_G, "Arbitration")
 		if type(Arb) == "table" and Arb.ENABLED == true then
 			local av, aReason, aDetail = Verdict.arbitrate(candStats, eqStats, spec_, totals)
@@ -8323,6 +8334,16 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 				return v, r, d
 			end
 		end
+	end
+	-- Wonder audit A-6, the other half: when the gate withheld the model
+	-- for the ONE reason the player can act on — a healer in Leveling with
+	-- no recorded role — the row says so, with the same words the weapon
+	-- seam appends (Verdict.HEALER_ROLE_HINT). Only the standing TRADE_OFF
+	-- is annotated: a lopsided Downgrade (lopV) keeps its own reason,
+	-- exactly as the weapon path's lopsided restore discards its hint.
+	if v == TRADE_OFF and lopV == nil and type(totals) == "table"
+		and Verdict.healerRoleHint(spec_) then
+		r = tostring(r or "") .. ". " .. Verdict.HEALER_ROLE_HINT
 	end
 	if v ~= nil then return v, r, d end
 end
@@ -10659,12 +10680,20 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 	-- t_4590ab7e, item 2); the weights the layer consults are reached through
 	-- class/role/clientRole, which are carried across unchanged.
 	--
-	-- (card t_8e171c28) `totals` rides through to the same TRADE_OFF_SEAM the
-	-- armour path uses, so a weapon trade-off is arbitrated by the same model,
-	-- in the same place, with the same nil-means-today's-bytes rule. The third
-	-- return is the judge's detail; `answer` passes it out without reading it.
+	-- `totals` deliberately does NOT ride through (Wonder audit A-7). A
+	-- former comment claimed this call reaches the same TRADE_OFF_SEAM the
+	-- armour path uses; with shipped profiles it cannot — every shipped
+	-- profile is order-kind, the order branch above has already returned
+	-- for any spec whose profile resolves, and where no profile resolves
+	-- `Verdict.evaluate` answers UNKNOWN before a trade-off exists for the
+	-- seam to act on. Weapon arbitration has exactly one live route: the
+	-- order branch's healer seam, with its healingContext gate, healerView
+	-- and enchant blind guard. If a numeric weights pack ever makes this
+	-- call arbitrable, it must be routed through that same contract first,
+	-- not silently through this one. The third return is the judge's
+	-- detail; `answer` passes it out without reading it.
 	local ev, er, ed = Verdict.evaluate({ canUse = canUse, line = candSide },
-		{ line = eqSide }, cmpSpec, api, nil, totals)
+		{ line = eqSide }, cmpSpec, api, nil, nil)
 	return answer(ev, er, ed)
 end
 
