@@ -6756,9 +6756,15 @@ end
 --- aside. Both dominance sources (the named map and the profile-derived
 --- map below) run through this one loop, so the semantics can never drift
 --- between them.
-local function setAsideWithMap(cand, eq, m)
+-- `fenceFn` (optional) is asked about each difference before it is set
+-- aside: fenceFn(word, candVal, eqVal, dominantWord, domCand, domEq)
+-- returns a blocked entry to KEEP the difference in the walk (the entry
+-- rides out as the fourth return), or nil to set it aside as usual.
+-- Only the profile-derived set-aside passes one (the pool fence); the
+-- named map's call passes none and is unchanged.
+local function setAsideWithMap(cand, eq, m, fenceFn)
 	if type(m) ~= "table" then return cand, eq, nil end
-	local c2, e2, setAside = cand, eq, nil
+	local c2, e2, setAside, blocked = cand, eq, nil, nil
 	local function copy(t)
 		local out = {}
 		for k, x in pairs(t) do out[k] = x end
@@ -6772,16 +6778,23 @@ local function setAsideWithMap(cand, eq, m)
 				-- Only a difference the other way: an item ahead on both
 				-- keeps both gains.
 				if cd ~= ed and (cd > ed) ~= (cw > ew) then
-					if c2 == cand then c2 = copy(cand) end
-					if e2 == eq then e2 = copy(eq) end
-					c2[w], e2[w] = nil, nil
-					setAside = setAside or {}
-					setAside[#setAside + 1] = { word = w, by = word, gained = cw > ew }
+					local entry = type(fenceFn) == "function"
+						and fenceFn(w, cd, ed, word, cw, ew) or nil
+					if entry ~= nil then
+						blocked = blocked or {}
+						blocked[#blocked + 1] = entry
+					else
+						if c2 == cand then c2 = copy(cand) end
+						if e2 == eq then e2 = copy(eq) end
+						c2[w], e2[w] = nil, nil
+						setAside = setAside or {}
+						setAside[#setAside + 1] = { word = w, by = word, gained = cw > ew }
+					end
 				end
 			end
 		end
 	end
-	return c2, e2, setAside
+	return c2, e2, setAside, blocked
 end
 
 --- `cand`, `eq` with each NAMED dominated difference set aside (the
@@ -6821,6 +6834,25 @@ end
 -- one entry per stat in the dominant tier (a bundled tier dominates
 -- with all of its stats). nil when the profile has no uncapped tier or
 -- nothing ranks below it.
+
+-- THE POOL FENCE (Mightie, Nov 30, 2026, amending the rollout above —
+-- his Prot Warrior case: "+10 Stamina vs -20 Strength shouldn't be an
+-- upgrade; that is way too much Strength loss"). A dominated loss is
+-- forgiven only while it is small against the character's own pool: a
+-- loss of more than a tenth of everything the character currently has
+-- of that stat is NOT set aside, and the pair is walked on its merits.
+-- The comparison is exact (loss * DEN > pool * NUM, no floats). Pools
+-- are the snapshot's primary stats (totals.stats, read by the advisor
+-- on every hover); a dominated stat with no pool read keeps the plain
+-- rule — there is nothing to measure it against. The fence binds only
+-- the forgiveness direction (the candidate gains the dominant stat):
+-- a dominant loss was never forgivable and is not softened here. The
+-- NAMED Warrior map above is Mightie's separate Nov 29 ruling and is
+-- not fenced. The lopsided ratio rule below is its own mechanism and
+-- still applies its own test to whatever the walk leaves it.
+Verdict.POOL_FENCE_NUM = 1
+Verdict.POOL_FENCE_DEN = 10
+
 function Verdict.profileDominance(profile, level)
 	if not Verdict.isOrderProfile(profile) then return nil end
 	local tiers = profile.tiers
@@ -6867,15 +6899,44 @@ function Verdict.profileDominance(profile, level)
 end
 
 --- `cand`, `eq` with each profile-derived dominated difference set aside,
---- and the list it set aside.
-function Verdict.setAsideProfileDominance(cand, eq, profile, level)
-	return setAsideWithMap(cand, eq, Verdict.profileDominance(profile, level))
+--- and the list it set aside. With `pool` (the snapshot's primary stats,
+--- keyed by stat word), the pool fence keeps any forgiveness-direction
+--- loss larger than the fence fraction of its pool in the walk; the
+--- blocked entries ride out as the fourth return.
+function Verdict.setAsideProfileDominance(cand, eq, profile, level, pool)
+	local m = Verdict.profileDominance(profile, level)
+	if type(m) ~= "table" or type(pool) ~= "table" then
+		return setAsideWithMap(cand, eq, m)
+	end
+	local num = tonumber(Verdict.POOL_FENCE_NUM) or 1
+	local den = tonumber(Verdict.POOL_FENCE_DEN) or 10
+	local function fenceFn(w, cd, ed, byWord, cw, ew)
+		if cw <= ew then return nil end -- forgiveness direction only
+		if cd >= ed then return nil end -- a loss for the candidate
+		local p = tonumber(pool[w])
+		if type(p) ~= "number" or p <= 0 then return nil end
+		local loss = ed - cd
+		if loss * den > p * num then
+			return { word = w, by = byWord, loss = loss, pool = p }
+		end
+		return nil
+	end
+	return setAsideWithMap(cand, eq, m, fenceFn)
+end
+
+--- The stat pools a totals snapshot carries, or nil when there is none
+--- to measure against (the fence then does not bind).
+local function poolFromTotals(totals)
+	if type(totals) == "table" and type(totals.stats) == "table" then
+		return totals.stats
+	end
+	return nil
 end
 
 -- `strict` (optional, sixth): true keeps the Nov 12 rule exactly, with no
 -- minor-loss or enchant-only relief. compareWeapon passes it, so weapons are
 -- judged as before.
-function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
+function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, pool)
 	if type(allow) ~= "function" then
 		allow = function(verdict, reason) return verdict, reason end
 	end
@@ -6896,9 +6957,9 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 	cand, eq, forgiven = Verdict.setAsideDominated(cand, eq, spec)
 	-- The top-stat rollout: the profile-derived set-aside, through the same
 	-- loop, its list merged into the same disclosure.
-	local profileForgiven
-	cand, eq, profileForgiven = Verdict.setAsideProfileDominance(
-		cand, eq, profile, Verdict.playerLevel(spec))
+	local profileForgiven, profileFenced
+	cand, eq, profileForgiven, profileFenced = Verdict.setAsideProfileDominance(
+		cand, eq, profile, Verdict.playerLevel(spec), pool)
 	if profileForgiven then
 		if forgiven then
 			for _, entry in ipairs(profileForgiven) do
@@ -6922,6 +6983,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 			caveat = Verdict.profileCaveat(profile),
 			tradeOffText = tradeOffText,
 			dominated = forgiven,
+			poolFenced = profileFenced,
 		}
 		if verdict == "UPGRADE" then
 			local v, r = allow(verdict, reason)
@@ -7268,7 +7330,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 			local left = (tonumber(base[w]) or 0) - v
 			if Verdict.ranksAsDifferent(left) then base[w] = left else base[w] = nil end
 		end
-		local bv, _, bd = Verdict.orderVerdict(cand, base, spec, nil, profile)
+		local bv, _, bd = Verdict.orderVerdict(cand, base, spec, nil, profile, nil, pool)
 		if bv == "UPGRADE" and type(bd) == "table" and type(bd.decidedBy) == "string" then
 			local named = {}
 			for _, word in ipairs(losses) do named[#named + 1] = playerWord(word) end
@@ -7327,9 +7389,21 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict)
 		else
 			extra = unitConflictExtra or "those stats conflict"
 		end
-		return finish(TRADE_OFF,
-			Verdict.orderReason(profile, "trade-off", firstLabel, src, extra),
-			firstLabel, "trade-off", extra)
+		local reason = Verdict.orderReason(profile, "trade-off", firstLabel, src, extra)
+		-- The pool fence kept a loss in this walk: say so, naming the
+		-- largest blocked loss (Mightie's doctrine: the tooltip explains
+		-- why an item is not an upgrade, in plain terms).
+		if profileFenced ~= nil and #profileFenced > 0 then
+			local f = profileFenced[1]
+			for i = 2, #profileFenced do
+				if (profileFenced[i].loss or 0) > (f.loss or 0) then f = profileFenced[i] end
+			end
+			reason = reason .. (" — the %s %s you'd give up is more than a tenth "
+				.. "of the %s %s you have, so the top-stat rule does not forgive it")
+				:format(string.format("%g", f.loss or 0), playerWord(f.word),
+					string.format("%g", f.pool or 0), playerWord(f.word))
+		end
+		return finish(TRADE_OFF, reason, firstLabel, "trade-off", extra)
 	end
 
 	-- The lopsided-trade rule (see Verdict.LOPSIDED_LOSS_RATIO). This block is
@@ -7502,7 +7576,7 @@ end
 -- `allow` is evaluate's own armour-material veto (a cloth item on a plate wearer
 -- is never an upgrade, however the weights add up); a caller outside evaluate
 -- passes nil and gets the raw weighted verdict.
-function Verdict.weightedVerdict(candStats, eqStats, spec, allow)
+function Verdict.weightedVerdict(candStats, eqStats, spec, allow, pool)
 	if type(allow) ~= "function" then
 		allow = function(verdict, reason) return verdict, reason end
 	end
@@ -7526,7 +7600,7 @@ function Verdict.weightedVerdict(candStats, eqStats, spec, allow)
 	-- a numeric total. They share this entry point so evaluate(), the
 	-- tooltip, and the tests stay on one call.
 	if Verdict.isOrderProfile(profile) then
-		return Verdict.orderVerdict(candStats, eqStats, spec, allow, profile)
+		return Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, nil, pool)
 	end
 	local w = Verdict.weightedTotal(candStats, eqStats, profile)
 	if w == nil then
@@ -8376,7 +8450,7 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 -- comparators in one VM and diffed). It is read here, so the switch really does
 -- switch: with it set, the weighted path is skipped and the old block runs.
 if not Verdict.LEGACY_DOMINANCE_DECIDES then
-	local v, r, d = Verdict.weightedVerdict(candStats, eqStats, spec_, allow)
+	local v, r, d = Verdict.weightedVerdict(candStats, eqStats, spec_, allow, poolFromTotals(totals))
 	-- ⚠ THE TRADE-OFF SEAM (upstream cards t_8e171c28 / t_ce1c4a4f; this cut,
 	-- card t_58762500). The arbitration call belongs in THIS region: a trade-off
 	-- pair is the only thing this engine ever offers the model, and this is the
@@ -10485,7 +10559,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			if wornNumbers.dps then tierEq.WeaponDps = wornNumbers.dps end
 			if wornNumbers.speed then tierEq.WeaponSpeed = wornNumbers.speed end
 		end
-		local tv, tr, td = Verdict.orderVerdict(tierCand, tierEq, spec, nil, orderProfile, true)
+		local tv, tr, td = Verdict.orderVerdict(tierCand, tierEq, spec, nil, orderProfile, true, poolFromTotals(totals))
 		-- (fk/healer-spellpower-fold) "Healer math wins": a lopsided Downgrade
 		-- goes through the seam as the Trade-off it replaced; if the model does
 		-- not answer, the Downgrade is put back below (Verdict.lopsidedDeferred).
