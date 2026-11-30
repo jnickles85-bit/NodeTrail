@@ -184,6 +184,20 @@ local function toastOn()
   return true
 end
 
+-- B10 (Wonder audit Part B): the toast lifetime joins Settings. The reader
+-- is the advisor's toastState — the CLAMPED setting the next toast will
+-- get — so the slider can never show a number the setter would refuse.
+local function toastLifetime()
+  local advisor = rawget(_G, "ChestAdvisor")
+  if type(advisor) == "table" and type(advisor.toastState) == "function" then
+    local state = advisor.toastState()
+    if type(state) == "table" and type(state.lifetime) == "number" then
+      return state.lifetime
+    end
+  end
+  return 3.5 -- the shipped default (TOAST_DEFAULTS.lifetime)
+end
+
 local function glyphsOn()
   local advisor = rawget(_G, "ChestAdvisor")
   if type(advisor) == "table" and type(advisor._glyphsOn) == "function" then
@@ -524,6 +538,93 @@ local function build(host)
   end)
   host.bagmarkCheck = bagmarkCheck
 
+  -- B10: how long the upgrade toast stays, as a slider under the shows
+  -- family — the toast checkbox's own neighbour in spirit, on its own
+  -- flowed block because the shows row is full. The pattern is the window
+  -- scale slider's, for the same reason: a drag updates the label only and
+  -- the value applies on mouse-up, so the control never moves under the
+  -- cursor mid-drag. Writing goes through the slash setter
+  -- (`toast lifetime <s>`), the one owner of ChestAdvisorDB.toast.lifetime,
+  -- and the label always reads back the clamped setting it reports.
+  local toastLifeLabel = SF.UI_CreateLabel(content, "Upgrade toast stays", "GameFontHighlight")
+  host.toastLifeLabel = toastLifeLabel
+
+  local toastLifeSlider = CreateFrame("Slider", nil, content)
+  toastLifeSlider:SetOrientation("HORIZONTAL")
+  toastLifeSlider:SetSize(240, 20)
+  toastLifeSlider:SetPoint("TOPLEFT", toastLifeLabel, "BOTTOMLEFT", 0, -3)
+  toastLifeSlider:SetMinMaxValues(1, 30)
+  toastLifeSlider:SetValueStep(0.5)
+  if type(toastLifeSlider.SetObeyStepOnDrag) == "function" then
+    toastLifeSlider:SetObeyStepOnDrag(true)
+  end
+  local lifeTrack = toastLifeSlider:CreateTexture(nil, "BACKGROUND")
+  if type(lifeTrack.SetColorTexture) == "function" then
+    lifeTrack:SetColorTexture(0.28, 0.24, 0.16, 0.95)
+  end
+  lifeTrack:SetPoint("LEFT", toastLifeSlider, "LEFT", 0, 0)
+  lifeTrack:SetPoint("RIGHT", toastLifeSlider, "RIGHT", 0, 0)
+  lifeTrack:SetHeight(6)
+  local lifeThumb = toastLifeSlider:CreateTexture(nil, "OVERLAY")
+  lifeThumb:SetSize(20, 20)
+  local lifePainted = false
+  if type(lifeThumb.SetTexture) == "function" then
+    lifePainted = lifeThumb:SetTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+  end
+  if not lifePainted and type(lifeThumb.SetColorTexture) == "function" then
+    lifeThumb:SetColorTexture(0.9, 0.78, 0.35, 1)
+  end
+  if type(toastLifeSlider.SetThumbTexture) == "function" then
+    toastLifeSlider:SetThumbTexture(lifeThumb)
+  end
+  local toastLifeValue = SF.UI_CreateLabel(content, "", "GameFontHighlight")
+  toastLifeValue:SetPoint("LEFT", toastLifeSlider, "RIGHT", 12, 0)
+  host.toastLifeValue = toastLifeValue
+  host.toastLifeSlider = toastLifeSlider
+
+  local function showLife(n)
+    toastLifeValue:SetText(string.format("%gs", n))
+  end
+  -- Tenths, so the 0.5 step (and the 3.5 default) stay exact.
+  local function snapLife(value)
+    if type(value) ~= "number" then return nil end
+    return math.floor(value * 10 + 0.5) / 10
+  end
+  local function applyLife(value)
+    local stepped = snapLife(value)
+    if type(stepped) ~= "number" then return end
+    advisorSlash("toast lifetime " .. tostring(stepped))
+    local applied = toastLifetime()
+    toastLifeSlider._silent = true
+    toastLifeSlider:SetValue(applied)
+    toastLifeSlider._silent = false
+    showLife(applied)
+  end
+  toastLifeSlider:SetScript("OnMouseDown", function(self)
+    self._dragging = true
+  end)
+  toastLifeSlider:SetScript("OnMouseUp", function(self)
+    self._dragging = false
+    if type(self._pending) == "number" then
+      local pending = self._pending
+      self._pending = nil
+      applyLife(pending)
+    end
+  end)
+  toastLifeSlider:SetScript("OnValueChanged", function(self, value)
+    if self._silent then return end
+    if dragInProgress(self) then
+      self._pending = snapLife(value) or value
+      showLife(self._pending)
+      return
+    end
+    applyLife(value)
+  end)
+  toastLifeSlider._silent = true
+  toastLifeSlider:SetValue(toastLifetime())
+  toastLifeSlider._silent = false
+  showLife(toastLifetime())
+
   local resetBtn = SF.UI_CreateButton(content, "Reset to defaults", 180, 28)
   -- Card t_4ddeae90 (defect 2): ONE command, ONE chat line. This used to fire
   -- the four settings subcommands in a row, and the success echo prints once
@@ -857,6 +958,8 @@ local function build(host)
     { region = detailHint,  x = 20, gap = 4 },
     { region = tooltipCheck, x = 16, gap = 6 },
     { region = bagmarkCheck, x = 16, gap = 4 },
+    { region = toastLifeLabel, x = 20, gap = 8,
+      h = function() return (toastLifeLabel:GetHeight() or 0) + 3 + (toastLifeSlider:GetHeight() or 0) end },
     { region = resetBtn,    x = 16, gap = 10,
       h = function() return math.max(resetBtn:GetHeight() or 0, resetHint:GetHeight() or 0) end },
     { region = roleHeader,  x = 20, gap = 10 },
@@ -958,6 +1061,14 @@ local function render(host)
     host.scaleSlider._silent = false
     if host.scaleValue then
       host.scaleValue:SetText(string.format("%.2f", SF.GetWindowScale()))
+    end
+  end
+  if host.toastLifeSlider then
+    host.toastLifeSlider._silent = true
+    host.toastLifeSlider:SetValue(toastLifetime())
+    host.toastLifeSlider._silent = false
+    if host.toastLifeValue then
+      host.toastLifeValue:SetText(string.format("%gs", toastLifetime()))
     end
   end
   syncShown(host)
