@@ -272,7 +272,9 @@ W.WORD_REFUSED = "refused"
 
 --- Count the advisor's own verdict list: how many rows, how many are worth
 --- taking (an UPGRADE — the verdict that means "equip it"), how many are
---- trade-offs, and how many were refused. The three parts add up to the total.
+--- trade-offs, how many were refused, and how many the advisor could not
+--- judge (UNKNOWN — its own word is "Can't judge", and a row it could not
+--- judge is not a refusal; Wonder audit A-10). The parts add up to the total.
 function W.Summary()
   local rows = {}
   local ca = rawget(_G, "ChestAdvisor")
@@ -281,7 +283,7 @@ function W.Summary()
     if ok and type(list) == "table" then rows = list end
   end
   local trade = tradeOffToken()
-  local out = { total = 0, upgrade = 0, tradeoff = 0, refused = 0, worth = 0 }
+  local out = { total = 0, upgrade = 0, tradeoff = 0, refused = 0, unknown = 0, worth = 0 }
   -- pairs(), not ipairs(): the list is keyed by item link (see above).
   for _, r in pairs(rows) do
     if type(r) == "table" then
@@ -291,6 +293,8 @@ function W.Summary()
         out.upgrade = out.upgrade + 1
       elseif v == trade or v == "TRADE_OFF" then
         out.tradeoff = out.tradeoff + 1
+      elseif v == "UNKNOWN" then
+        out.unknown = out.unknown + 1
       else
         out.refused = out.refused + 1
       end
@@ -309,10 +313,14 @@ function W.SummaryText(s)
   local worth = tonumber(s.worth) or 0
   local trade = tonumber(s.tradeoff) or 0
   local refused = tonumber(s.refused) or 0
+  local unknown = tonumber(s.unknown) or 0
   local count = tostring(worth)
   local rest = " of " .. tostring(total) .. (total == 1 and " is worth taking" or " are worth taking")
   local right = tostring(trade) .. " trade-off" .. (trade == 1 and "" or "s")
     .. " · " .. tostring(refused) .. " " .. W.WORD_REFUSED
+  if unknown > 0 then
+    right = right .. " · " .. tostring(unknown) .. " can't judge"
+  end
   return count, rest, right
 end
 
