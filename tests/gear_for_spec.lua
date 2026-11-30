@@ -379,8 +379,10 @@ mustClassify("wand dps remaps off WeaponDps",
   { "Eq Wand",   "Ranged Wand", "(10.0 damage per second)", "+5 Intellect" })
 
 -- Parser unit: a percent sentence lifts to rating (14 crit rating = 1%).
--- On the Arms Wowhead order, Crit is above Strength, so +1% crit against
--- +4 Strength is a Trade-off (a later ranked loss is not ignored).
+-- On the Arms Wowhead order, Crit is above Strength. Since the top-stat
+-- rollout (Mightie, Nov 30, 2026) Crit is also Arms' dominant stat — the
+-- highest UNCAPPED tier, Hit and Expertise being capped — so +1% crit
+-- against +4 Strength is an Upgrade: the Strength loss is set aside.
 -- Retribution is checked separately below (Strength outranks Crit there).
 local armsSpec = { class = "WARRIOR", weightsKey = "arms", clientRole = "DAMAGER" }
 local critItem = { "Crit Charm", "+1 Intellect", "Improves your chance to get a critical strike by 1%." }
@@ -390,13 +392,13 @@ check(type(parsedCrit) == "table" and parsedCrit.Crit == 14,
   "a +1% crit sentence lifts to 14 rating (got " .. tostring(parsedCrit and parsedCrit.Crit) .. ")")
 local vCrit, rCrit, wCrit = Verdict.evaluate(
   { canUse = true, line = critItem }, { canUse = true, line = strItem }, armsSpec)
-check(vCrit == "TRADE_OFF",
-  "a +1% crit item vs +4 Strength on Arms is a Trade-off (got " .. tostring(vCrit) .. " " .. tostring(rCrit) .. ")")
+check(vCrit == "UPGRADE",
+  "a +1% crit item vs +4 Strength on Arms is an Upgrade (top-stat rollout: Crit dominates) (got " .. tostring(vCrit) .. " " .. tostring(rCrit) .. ")")
 check(type(wCrit) == "table" and wCrit.decidedBy == "Crit",
   "Arms still names Crit as the first differing tier (got " .. tostring(wCrit and wCrit.decidedBy) .. ")")
 check(type(rCrit) == "string" and rCrit:find("decided by Crit", 1, true)
-    and rCrit:find("Trade-off: +Crit vs −Strength", 1, true),
-  "Arms Trade-off names both sides (got " .. tostring(rCrit) .. ")")
+    and rCrit:find("Trade-off", 1, true) == nil,
+  "Arms Upgrade names the decider and no Trade-off (got " .. tostring(rCrit) .. ")")
 
 -- ── Override precedence ────────────────────────────────────────────
 local function asClass(token, display, name, role)
@@ -548,15 +550,18 @@ check(policy == "required",
 local tankProfile = Verdict.profileFor(protSpec)
 check(tankProfile ~= nil and tankProfile == Verdict.WEIGHTS.PALADIN.prot.leveling,
   "chosen Protection scores with the sourced Paladin Protection table (leveling list)")
--- A Stamina/Block shield vs a Strength-heavy one is a Trade-off on the
--- tank pack: Stamina is first, but Strength is a later ranked loss.
+-- A Stamina/Block shield vs a Strength-heavy one on the tank pack:
+-- Stamina is the leveling list's first (uncapped) tier, so under the
+-- top-stat rollout (Mightie, Nov 30, 2026) the Strength loss is set
+-- aside and the shield is an Upgrade decided by Stamina. (Before the
+-- rollout this read Trade-off.)
 local shieldV, shieldR = Verdict.weightedVerdict(
   { Stamina = 12, BlockChance = 8, Strength = 0 },
   { Stamina = 0,  BlockChance = 0, Strength = 10 },
   protSpec)
-check(shieldV == "TRADE_OFF" and type(shieldR) == "string"
+check(shieldV == "UPGRADE" and type(shieldR) == "string"
     and shieldR:find("decided by Stamina", 1, true),
-  "a Stamina/Block shield vs Strength is a Trade-off on Protection (got "
+  "a Stamina/Block shield vs Strength is an Upgrade on Protection (top-stat rollout) (got "
     .. tostring(shieldV) .. " " .. tostring(shieldR) .. ")")
 
 -- Verdict text carries (chosen) only when profileSource is set.

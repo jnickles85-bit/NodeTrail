@@ -157,9 +157,13 @@ _G.MightiePack = pkg
 
 local WORN_LINK = "|cnIQ3:|Hitem:9100::::::::70:1::::::|h[Worn Chest of the Parish]|h|r"
 local CAND_LINK = "|cnIQ3:|Hitem:9001::::::::70:1::::::|h[Parity Chest of the Trade]|h|r"
+-- Nov 30 re-base (top-stat rollout): Healing Power is EQUAL on the pair, so
+-- the strict layer leaves the Int/Spirit exchange a Trade-off and the pair
+-- still reaches the model. The original pair (+20 Healing against +8) gains
+-- the top stat and is decided at the strict layer since the ruling.
 local LINES = {
-  [CAND_LINK] = { "Parity Chest of the Trade", "Chest", "16 Armor", "+6 Intellect", "+20 Healing" },
-  [WORN_LINK] = { "Worn Chest of the Parish", "Chest", "14 Armor", "+9 Intellect", "+8 Healing" },
+  [CAND_LINK] = { "Parity Chest of the Trade", "Chest", "16 Armor", "+12 Intellect", "+8 Healing" },
+  [WORN_LINK] = { "Worn Chest of the Parish", "Chest", "14 Armor", "+9 Intellect", "+8 Healing", "+5 Spirit" },
 }
 
 function GetInventoryItemLink(unit, slot)
