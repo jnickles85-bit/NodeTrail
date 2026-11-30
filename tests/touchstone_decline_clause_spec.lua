@@ -16,7 +16,8 @@
 --
 --   A. SHIPPED BYTES. `DECLINE_CLAUSE` and the two distinct sentences exist, the
 --      renderer `TOOLTIP_UI.declineClause` exists, and it is CALLED from the
---      shipped renderer twice — the weighted headline and the ordinal tail — with
+--      shipped renderer twice — the weighted headline and the ordinal tail —
+--      plus once from TOOLTIP_UI.displayReason (B6's window transform), with
 --      line numbers printed, because "the map exists" and "the map is asked" are
 --      different facts. The Verdict seam's declined passthrough is asserted on the
 --      same bytes.
@@ -109,11 +110,28 @@ do
 
   check(#mapLine == 1, "THE CLAUSE MAP IS IN THE SHIPPED FILE (DECLINE_CLAUSE)")
   check(#renderer == 1, "THE RENDERER IS IN THE SHIPPED FILE (TOOLTIP_UI.declineClause)")
-  -- Two call sites are required: the weighted headline (where a declined trade-off
-  -- lands in THIS pack) and upstream's ordinal tail. A definition is not a call.
-  check(#calls == 2,
-    "the renderer is CALLED from the shipped verdict lines twice (found "
-      .. #calls .. " call site(s), expected 2)")
+  -- Two call sites are required in the verdict lines: the weighted headline
+  -- (where a declined trade-off lands in THIS pack) and upstream's ordinal
+  -- tail. A definition is not a call.
+  -- B6 re-base (Nov 30, Wonder audit Part B): ONE further caller is now
+  -- legitimate — TOOLTIP_UI.displayReason, the shared transform the window
+  -- tabs read, which appends the clause to a window row's reason. It is
+  -- named here rather than absorbed into the count, so a fourth caller
+  -- still fails this leg: every new surface that asks for the clause is a
+  -- decision, not an accident.
+  local verdictLineCalls, displayReasonCalls = 0, 0
+  for _, hit in ipairs(calls) do
+    if hit.line:find("local decline = ", 1, true) then
+      verdictLineCalls = verdictLineCalls + 1
+    elseif hit.line:find("return reason .. TOOLTIP_UI.declineClause(row)", 1, true) then
+      displayReasonCalls = displayReasonCalls + 1
+    end
+  end
+  check(verdictLineCalls == 2 and displayReasonCalls == 1 and #calls == 3,
+    "the renderer is CALLED from the shipped verdict lines twice, plus "
+      .. "displayReason once (found " .. #calls .. " call site(s): "
+      .. verdictLineCalls .. " verdict-line, " .. displayReasonCalls
+      .. " displayReason)")
 
   check(#manaLine == 1 and manaLine[1].line:find(
     "the client did not give your mana numbers", 1, true) ~= nil,

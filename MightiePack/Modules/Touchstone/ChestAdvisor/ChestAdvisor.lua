@@ -2731,6 +2731,23 @@ local function cannotEquipTail(row)
 	return r:sub(#CANNOT_EQUIP_LEAD + 1)
 end
 
+-- B6 (Wonder audit Part B): the reason a WINDOW row shows. The tooltip has
+-- always shortened and mapped what it prints; the Upgrades and Log tabs
+-- printed the stored reason byte for byte — the fail-closed eligibility
+-- string, and never the decline clause at all — so the Ledger, the surface
+-- a player sits and reads, was the one surface still talking like a debug
+-- console. This is the tooltip's own treatment, published as one function
+-- so the tabs cannot drift from it: an eligibility UNKNOWN reads the short
+-- form the tooltip uses, and a declined row gains its clause (above). The
+-- STORED reason is never touched — diag and the store keep the raw text.
+-- Defined here, below eligibilitySuppressed, because it reads it.
+function TOOLTIP_UI.displayReason(row)
+	if type(row) ~= "table" then return "" end
+	if eligibilitySuppressed(row) then return "eligibility unconfirmed" end
+	local reason = type(row.reason) == "string" and row.reason or ""
+	return reason .. TOOLTIP_UI.declineClause(row)
+end
+
 -- ---- Step 3 C7 (card t_8e171c28): THE TOTALS SNAPSHOT ----------------------
 --
 -- WHAT THIS IS. The impure edge of the arbitration layer: the character's own
@@ -9199,6 +9216,16 @@ local function logOne(slot, link)
 		arbState   = (type(row.arbitration) == "table"
 			and type(row.arbitration.state) == "string")
 			and row.arbitration.state or nil,
+		-- B6 (Wonder audit Part B): the decline CAUSE, recorded the same way
+		-- and for the same reason — the Log tab shows the decline clause for
+		-- an entry, and the clause is keyed by cause. One short string, nil
+		-- on every row the model did not decline; an entry written before
+		-- this field existed has no key and shows no clause, which is what
+		-- that entry recorded.
+		arbCause   = (type(row.arbitration) == "table"
+			and row.arbitration.declined == true
+			and type(row.arbitration.cause) == "string")
+			and row.arbitration.cause or nil,
 	})
 	while #log > LOG_CAP do table.remove(log, 1) end
 end

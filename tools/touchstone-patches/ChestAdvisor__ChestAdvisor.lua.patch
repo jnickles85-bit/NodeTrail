@@ -61,6 +61,13 @@
 # the memo invalidation, the disagreement record) stays synchronous and
 # in order; only the scan waits. The window-refresh spec's harness gains
 # a virtual C_Timer clock so the debounced scan can land there.
+#
+# (bruce/b6-window-plain-language) B6 (Wonder audit Part B), the advisor's
+# half: TOOLTIP_UI.displayReason publishes the tooltip's own reason
+# treatment (eligibility shortening + the decline clause) as one function
+# the window tabs read, and the disagreement log records the decline
+# cause (arbCause, beside arbState) so the Log tab can show the clause
+# for entries written from now on. Stored reasons are never touched.
 --- a/ChestAdvisor/ChestAdvisor.lua
 +++ b/ChestAdvisor/ChestAdvisor.lua
 @@ -217,6 +217,15 @@
@@ -1056,7 +1063,31 @@
  	local reason = type(row.reason) == "string" and row.reason or "no reason recorded"
  	out[2] = { text = TOOLTIP_GREY .. reason .. (type(note) == "string" and note or ""),
  		colour = "grey" }
-@@ -1926,15 +2762,63 @@
+@@ -1895,6 +2731,23 @@
+ 	return r:sub(#CANNOT_EQUIP_LEAD + 1)
+ end
+ 
++-- B6 (Wonder audit Part B): the reason a WINDOW row shows. The tooltip has
++-- always shortened and mapped what it prints; the Upgrades and Log tabs
++-- printed the stored reason byte for byte — the fail-closed eligibility
++-- string, and never the decline clause at all — so the Ledger, the surface
++-- a player sits and reads, was the one surface still talking like a debug
++-- console. This is the tooltip's own treatment, published as one function
++-- so the tabs cannot drift from it: an eligibility UNKNOWN reads the short
++-- form the tooltip uses, and a declined row gains its clause (above). The
++-- STORED reason is never touched — diag and the store keep the raw text.
++-- Defined here, below eligibilitySuppressed, because it reads it.
++function TOOLTIP_UI.displayReason(row)
++	if type(row) ~= "table" then return "" end
++	if eligibilitySuppressed(row) then return "eligibility unconfirmed" end
++	local reason = type(row.reason) == "string" and row.reason or ""
++	return reason .. TOOLTIP_UI.declineClause(row)
++end
++
+ -- ---- Step 3 C7 (card t_8e171c28): THE TOTALS SNAPSHOT ----------------------
+ --
+ -- WHAT THIS IS. The impure edge of the arbitration layer: the character's own
+@@ -1926,15 +2779,63 @@
  --      same epoch `_judgement` refuses stale rows on, so a totals reading can
  --      never outlive the judgements it produced. New inputs bump that epoch
  --      (the event list in the frame's registration block below).
@@ -1127,7 +1158,7 @@
  
  local function readTotals()
  	local function inCombat()
-@@ -2054,15 +2938,29 @@
+@@ -2054,15 +2955,29 @@
  		t.regenMeasured = true
  	end
  	local recs = type(A) == "table" and A.SPELL_RECORDS or nil
@@ -1160,7 +1191,7 @@
  	end
  	if rec ~= nil and type(rec.spellID) == "number" then
  		local spell = { id = rec.spellID, name = rec.name, rank = rec.rank }
-@@ -2313,6 +3211,118 @@
+@@ -2313,6 +3228,118 @@
  	return tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255
  end
  
@@ -1279,7 +1310,7 @@
  -- One verdict, as the tooltip renders it: a coloured HEADLINE (the verdict in
  -- the player's own words + the leading reason) and, when the setting allows, a
  -- muted DETAIL line (the read arithmetic). Two lines rather than one wall —
-@@ -2342,6 +3352,7 @@
+@@ -2342,6 +3369,7 @@
  	local note = partialReadSuffix(row)
  
  	local out = {}
@@ -1287,7 +1318,7 @@
  	-- A2 (card t_ce1c4a4f): the SAME question `arbitratedLines` asks, asked
  	-- once. A table on `row.arbitration` that is not a real arbitration falls
  	-- through to the ordinal branches below — the renderer answers for the row,
-@@ -2363,8 +3374,53 @@
+@@ -2363,8 +3391,53 @@
  	end
  	if arbitrated ~= nil then
  		out = arbitrated
@@ -1341,7 +1372,7 @@
  		out[#out + 1] = {
  			text = TOOLTIP_GREEN .. TOOLTIP_PREFIX .. TOOLTIP_UI.word(row.verdict)
  				.. " — " .. head,
-@@ -2388,7 +3444,7 @@
+@@ -2388,7 +3461,7 @@
  		-- is the one being dropped, and the two are told apart by the helper.
  		local sentence, clause = disclosureClause(type(row.reason) == "string" and row.reason
  			or "better on some stats, worse on others")
@@ -1350,7 +1381,7 @@
  		local detail = nil
  		if type(row.chestWornLines) == "table" and #row.chestWornLines > 0
  			and Verdict and type(Verdict.statTable) == "function"
-@@ -2413,7 +3469,7 @@
+@@ -2413,7 +3486,7 @@
  		local decline = showDetail and TOOLTIP_UI.declineClause(row) or ""
  		out[#out + 1] = {
  			text = TOOLTIP_AMBER .. TOOLTIP_PREFIX .. TOOLTIP_UI.word(row.verdict)
@@ -1359,7 +1390,7 @@
  			colour = "amber",
  		}
  		if detail and showDetail then
-@@ -2482,13 +3538,22 @@
+@@ -2482,13 +3555,22 @@
  	for i = n, math.max(1, n - 3), -1 do
  		local fs = _G[name .. "TextLeft" .. i]
  		local ok2, text = pcall(function() return fs and fs.GetText and fs:GetText() end)
@@ -1389,7 +1420,7 @@
  		end
  	end
  	return false
-@@ -2500,10 +3565,12 @@
+@@ -2500,10 +3582,12 @@
  local function tooltipRowFor(tip, data)
  	local link = displayedLinkOf(tip, data)
  	if type(link) ~= "string" then return nil end
@@ -1406,7 +1437,7 @@
  	return nil
  end
  
-@@ -2557,6 +3624,7 @@
+@@ -2557,6 +3641,7 @@
  -- and anchors a FRAME at the end), so the data list is the only supported
  -- insertion point. Nothing here reads or patches another addon's files.
  local TOOLTIP_LINE_MARK = "__touchstoneVerdict"
@@ -1414,7 +1445,7 @@
  
  -- A colour object for the client's line-data model: AddLineDataText does
  -- `leftColor:GetRGB()` (AddLineDataText -> GameTooltip_AddColoredLine), so this
-@@ -2590,7 +3658,14 @@
+@@ -2590,7 +3675,14 @@
  	-- reuses a CACHED data table when the info carries no getter, so the guard has
  	-- to live in the data itself; a re-fetch hands us a fresh table and the line
  	-- is rebuilt from scratch. Either way: exactly one verdict line, always.
@@ -1429,7 +1460,7 @@
  	local at = #lines
  	for i = 1, at do
  		local ld = lines[i]
-@@ -2652,6 +3727,22 @@
+@@ -2652,6 +3744,22 @@
  -- kept as the fallback for a client without AddTooltipPreCall, and it is
  -- registered INSTEAD of the pre-call, never both, so the line can never print
  -- twice.
@@ -1452,7 +1483,7 @@
  local tooltipHooked = false
  local function installTooltipHook()
  	if tooltipHooked then return end
-@@ -2662,6 +3753,7 @@
+@@ -2662,6 +3770,7 @@
  	if type(processor) == "table" and dataType ~= nil then
  		if type(processor.AddTooltipPreCall) == "function" then
  			processor.AddTooltipPreCall(dataType, tooltipPreCall)
@@ -1460,7 +1491,7 @@
  			return
  		end
  		if type(processor.AddTooltipPostCall) == "function" then
-@@ -2770,7 +3862,7 @@
+@@ -2770,7 +3879,7 @@
  -- Naming the pool frame ChestAdvisorMarker_<n> preserves the countable
  -- convention the shipped tests already rely on (tests/upgrade_test.js:939,
  -- tests/upgrade_test.js:1209, tests/upgrade_test.js:1361).
@@ -1469,7 +1500,7 @@
  	local f = markerPool[index]
  	if not f then
  		f = CreateFrame("Frame", "ChestAdvisorMarker_" .. index)
-@@ -2817,6 +3909,10 @@
+@@ -2817,6 +3926,10 @@
  	f.__reason   = reason
  	f.__role     = roleLabel
  	f.__link     = link
@@ -1480,7 +1511,7 @@
  	-- Card t_e9a07624 (B4): the row's own slot WORD travels with the row. The
  	-- hover used to recover it by parsing the link, which could never work (see
  	-- installOnEnter). Stored here and copied onto the bag button at anchor time.
-@@ -3197,6 +4293,7 @@
+@@ -3197,6 +4310,7 @@
  		button.__chestAdvisorBagData = {
  			link = link, verdict = f.__verdict, reason = f.__reason,
  			role = f.__role, slotWord = slotWordText,
@@ -1488,7 +1519,7 @@
  		}
  		installOnEnter(button)
  		-- Re-show the arrow we are drawing on this button. This is the HAZARD
-@@ -3326,6 +4423,7 @@
+@@ -3326,6 +4440,7 @@
  			f.__kind = nil
  			f.__arrow = nil
  			f.__slotWord = nil
@@ -1496,7 +1527,7 @@
  		end
  	end
  	for link in pairs(activeMarkers) do
-@@ -3535,8 +4633,9 @@
+@@ -3535,8 +4650,9 @@
  	return ChestAdvisor._onContentRefresh()
  end
  
@@ -1508,7 +1539,7 @@
  
  -- ---- Quest reward arrows (t_c3fe7d1d) ---------------------------------------
  --
-@@ -4136,14 +5235,28 @@
+@@ -4136,14 +5252,28 @@
  local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
  	local invSlot = wornSlotFor(loc)
  	local row = { link = link }
@@ -1543,7 +1574,7 @@
  		return v, reason, row
  	end
  	if not invSlot then
-@@ -4333,7 +5446,7 @@
+@@ -4333,7 +5463,7 @@
  	-- The row's own slot word (card t_d88b7f28, item 3): the empty-slot reason
  	-- names the slot it fills instead of saying "chest" for every row. Taken from
  	-- the addon's ONE slot vocabulary (slotWord → SLOT_WORD), not a second one.
@@ -1552,7 +1583,7 @@
  		ChestAdvisor._judgeKey("quest", link, wornLink, loc, spec, lines, wornLines, canUseV),
  		function()
  			return Verdict.evaluate(
-@@ -4345,7 +5458,7 @@
+@@ -4345,7 +5475,7 @@
  				(ChestAdvisor._totals())
  			)
  		end)
@@ -1561,7 +1592,7 @@
  end
  
  -- Clear every quest marker and every arrow texture we drew on a reward button.
-@@ -4378,6 +5491,14 @@
+@@ -4378,6 +5508,14 @@
  					pcall(coin.SetShown, coin, false)
  				end
  				ChestAdvisor._paintGlyph(btn, nil)
@@ -1576,7 +1607,7 @@
  			end
  			-- The frame is reused: drop the previous pass's identity so a coin
  			-- frame cannot be mistaken for an arrow frame (or vice versa) by a
-@@ -4414,7 +5535,7 @@
+@@ -4414,7 +5552,7 @@
  	return f
  end
  
@@ -1585,7 +1616,7 @@
  	local f = questMarkFrame(index)
  	-- Card t_89440dfa: "arrow" for UPGRADE, "chip" for TRADE_OFF — the same two
  	-- marks the bag surface draws, from the same verdict. Set from the verdict
-@@ -4424,6 +5545,9 @@
+@@ -4424,6 +5562,9 @@
  	f.__reason = reason
  	f.__role = roleLabel
  	f.__link = link
@@ -1595,7 +1626,7 @@
  	return f
  end
  
-@@ -4569,7 +5693,7 @@
+@@ -4569,7 +5710,7 @@
  	f.__button = button
  	button.__chestAdvisorQuestData = {
  		link = link, verdict = f.__verdict, reason = f.__reason, role = f.__role,
@@ -1604,7 +1635,7 @@
  	}
  	installQuestHover(button)
  	if type(f.__arrow) == "table" and type(f.__arrow.SetShown) == "function" then
-@@ -4703,7 +5827,8 @@
+@@ -4703,7 +5844,8 @@
  					if questMarkerNext < QUEST_MARKER_MAX then
  						questMarkerNext = questMarkerNext + 1
  						local f = makeQuestMarker(questMarkerNext, link, v, reason,
@@ -1614,7 +1645,7 @@
  						anchorQuestMarker(f, button, link, slotWord(wornSlotFor(loc)))
  						if v == "UPGRADE" then
  							questUpgrades = questUpgrades + 1
-@@ -4901,7 +6026,9 @@
+@@ -4901,7 +6043,9 @@
  ChestAdvisor._judgeQuestReward = judgeQuestReward
  ChestAdvisor._readWornLinks = readWornLinks
  end
@@ -1625,7 +1656,7 @@
  end
  
  
-@@ -5284,8 +6411,16 @@
+@@ -5284,8 +6428,16 @@
  
  -- Same function objects the quest surface just published. Bound once,
  -- so the vendor walk calls the quest walk's judge rather than a copy.
@@ -1644,7 +1675,7 @@
  
  local function refreshVendorMarkers()
  	-- Clear FIRST: this refresh is the only author of a vendor mark, so clearing
-@@ -5459,9 +6594,8 @@
+@@ -5459,9 +6611,8 @@
  	end)
  end
  
@@ -1656,7 +1687,7 @@
  
  -- ---- Toast (t_632f27e9): the "Upgrade found!" notification layer -------------
  --
-@@ -5534,15 +6668,21 @@
+@@ -5534,15 +6685,21 @@
  --                 how long a toast may outlive its stated lifetime.
  local TOAST = {
  	accent = { 0.400, 0.988, 0.945 },   -- #66FCF1, the window's own accent
@@ -1681,7 +1712,7 @@
  local function toastIsEnabled()
  	local t = ChestAdvisorDB and ChestAdvisorDB.toast
  	if type(t) ~= "table" then return TOAST_DEFAULTS.enabled end
-@@ -5600,6 +6740,17 @@
+@@ -5600,6 +6757,17 @@
  	current = nil, hovered = false, lifetimeLeft = 0,
  	held = {}, deferred = false,
  	fadeIn = nil, fadeOut = nil, ticker = nil, afterId = 0,
@@ -1699,7 +1730,7 @@
  }
  
  -- Stop whichever countdown driver is running. ONE stop path, used by arming, by
-@@ -5619,7 +6770,91 @@
+@@ -5619,7 +6787,91 @@
  	toastRT.afterId = (toastRT.afterId or 0) + 1
  end
  
@@ -1792,7 +1823,7 @@
  
  -- ---- The toast emit point (host seam) -------------------------------------
  --
-@@ -5788,13 +7023,29 @@
+@@ -5788,13 +7040,29 @@
  -- Fade+slide the panel in. Both animation groups live on the frame and are
  -- re-used forever; only their offsets are rewritten per show, so a rotation
  -- through TOAST_MAX toasts does not leak an animation object per toast.
@@ -1823,7 +1854,7 @@
  			-- THE RESTING ALPHA, set the moment the animation takes over. A
  			-- finished Alpha animation restores the frame's OWN alpha — the one
  			-- this function just set to 0 — and the classic client drops a
-@@ -5856,6 +7107,21 @@
+@@ -5856,6 +7124,21 @@
  				end
  			end)
  		end
@@ -1845,7 +1876,7 @@
  		toastRT.fadeIn = ag
  	end
  	do
-@@ -5878,7 +7144,10 @@
+@@ -5878,7 +7161,10 @@
  		-- must not leave the panel up. toastExpire also arms a timer.
  		if type(ag.SetScript) == "function" then
  			ag:SetScript("OnFinished", function()
@@ -1857,7 +1888,7 @@
  			end)
  		end
  		toastRT.fadeOut = ag
-@@ -5991,6 +7260,21 @@
+@@ -5991,6 +7277,21 @@
  					id = type(item) == "table" and item.id or nil,
  					name = type(item) == "table" and item.name or nil,
  				})
@@ -1879,7 +1910,7 @@
  				-- Dismiss THIS toast. Anything still queued is a DIFFERENT upgrade
  				-- the player has not seen, and it is already marked "told" — so
  				-- dropping the queue here would lose it silently. Continue the
-@@ -6125,10 +7409,46 @@
+@@ -6125,10 +7426,46 @@
  	toastRT.ticker = C_Timer.NewTicker(TOAST.tick, function()
  		if not toastActive then return end
  		if showId ~= nil and toastRT.showId ~= showId then return end
@@ -1927,7 +1958,7 @@
  		end
  	end)
  end
-@@ -6144,6 +7464,36 @@
+@@ -6144,6 +7481,36 @@
  	-- time a host could read it back.
  	local finished = toastRT.current
  	reason = reason or "finish"
@@ -1964,7 +1995,7 @@
  	toastRT.showId = (toastRT.showId or 0) + 1
  	local f = toastFrame
  	toastActive = false
-@@ -6183,11 +7533,21 @@
+@@ -6183,11 +7550,21 @@
  -- OnFinished on the classic client while the alpha still runs, which is the
  -- stuck near-transparent "...und!" panel. A timer finishes the show anyway, and
  -- so does a finish step that errors.
@@ -1987,7 +2018,7 @@
  	local f = toastFrame
  	local fade = toastRT.fadeOut
  	local fadeFinishes = type(fade) == "table" and type(fade.Play) == "function"
-@@ -6202,12 +7562,12 @@
+@@ -6202,12 +7579,12 @@
  		if played and type(C_Timer) == "table" and type(C_Timer.After) == "function" then
  			local delay = (TOAST.fadeOut or 0.25) + 0.05
  			C_Timer.After(delay, function()
@@ -2002,7 +2033,7 @@
  end
  
  -- Put ONE item on screen. The single place a toast becomes visible, so the
-@@ -6215,6 +7575,7 @@
+@@ -6215,6 +7592,7 @@
  showToastItem = function(item)
  	toastRT.showId = (toastRT.showId or 0) + 1
  	local showId = toastRT.showId
@@ -2010,7 +2041,7 @@
  	local f = ensureToast()
  	if type(f) ~= "table" then
  		toastActive = false
-@@ -6267,6 +7628,16 @@
+@@ -6267,6 +7645,16 @@
  		-- the screen under a stationary mouse) the pointer never left the panel — so
  		-- clearing it would silently un-pause the new toast.
  		toastRT.lifetimeLeft = toastLifetime()
@@ -2027,7 +2058,7 @@
  		-- Re-anchor from the persisted position on every show: the panel may have
  		-- been dragged since it was built, and the resting point is what is saved.
  		if type(f.dragging) ~= "boolean" or not f.dragging then
-@@ -6279,8 +7650,41 @@
+@@ -6279,8 +7667,41 @@
  			phase = "show", showId = showId, link = item.link,
  			id = item.id, name = item.name,
  		})
@@ -2070,7 +2101,7 @@
  	end)
  	if not ok then
  		if type(f.Hide) == "function" then pcall(f.Hide, f) end
-@@ -6297,7 +7701,9 @@
+@@ -6297,7 +7718,9 @@
  -- showToastItem/toastExpire, so this is a thin shim over the same two paths.
  advanceToast = function()
  	if toastActive then
@@ -2081,7 +2112,7 @@
  		return
  	end
  	local item = table.remove(toastQueue, 1)
-@@ -6319,6 +7725,12 @@
+@@ -6319,6 +7742,12 @@
  local function maybeToastUpgrades(verdicts)
  	if not toastIsEnabled() then
  		toastQueue = {}
@@ -2094,7 +2125,7 @@
  		if toastFrame then toastFrame:Hide() end
  		toastActive = false
  		return
-@@ -6380,8 +7792,17 @@
+@@ -6380,8 +7809,17 @@
  	-- A toast whose lifetime already elapsed must not stay up. OnFinished is
  	-- supposed to hide it; if that step never ran, toastActive would block
  	-- every later upgrade behind a faded panel.
@@ -2114,7 +2145,7 @@
  	end
  	-- Draw now only if nothing is on screen; otherwise the queue drains as each
  	-- toast's lifetime expires.
-@@ -6491,7 +7912,63 @@
+@@ -6491,7 +7929,63 @@
  		lifetime = toastLifetime(),
  		held = #toastRT.held,
  		deferred = toastRT.deferred,
@@ -2178,7 +2209,7 @@
  end
  ChestAdvisor._maybeToastUpgrades = maybeToastUpgrades
  ChestAdvisor._toastIsEnabled = toastIsEnabled
-@@ -6512,7 +7989,9 @@
+@@ -6512,7 +8006,9 @@
  ChestAdvisor._toastLifetimeMin = TOAST_LIFETIME_MIN
  ChestAdvisor._toastLifetimeMax = TOAST_LIFETIME_MAX
  end
@@ -2189,7 +2220,7 @@
  end
  
  
-@@ -6535,17 +8014,42 @@
+@@ -6535,17 +8031,42 @@
  --   6. Draw the marker for UPGRADE; explain the reason for every row.
  -- Captured once, here, under the names scan already calls. These are the
  -- function objects the surfaces published above, not live lookups.
@@ -2238,7 +2269,7 @@
  		return ChestAdvisor.__verdicts or {}
  	end
  	ChestAdvisor._scanDeferred = nil
-@@ -6554,6 +8058,13 @@
+@@ -6554,6 +8075,13 @@
  	-- answer in the judgement memo leaves this at 0 — that is the AC4 observable
  	-- ("a bag refresh does not re-run the engine").
  	ChestAdvisor._engineCallsThisScan = 0
@@ -2252,7 +2283,7 @@
  
  	-- B17: one tooltip read per item link for THIS call. The same link is
  	-- the candidate in several bag slots and the worn side of every row
-@@ -6758,6 +8269,10 @@
+@@ -6758,6 +8286,10 @@
  					itemsWalked = itemsWalked + 1
  					local v, reason, arbDet
  					local canUseV
@@ -2263,7 +2294,7 @@
  					local ulevel = (UnitLevel and UnitLevel("player")) or nil
  					-- Card t_119d120c: every judged row's lines come from the
  					-- ONE item reader. A third-party annotation on the rendered
-@@ -7068,7 +8583,8 @@
+@@ -7068,7 +8600,8 @@
  						-- equipped; …" at the SOURCE. The frozen gate-6 sentinel
  						-- and its rewrite are gone: one vocabulary (SLOT_WORD),
  						-- one place the sentence is built.
@@ -2273,7 +2304,7 @@
  							ChestAdvisor._judgeKey("armour", link, wornLink, invSlot, spec, lines, wornLines, canUseV),
  							function()
  								return Verdict.evaluate(
-@@ -7083,7 +8599,7 @@
+@@ -7083,7 +8616,7 @@
  									(ChestAdvisor._totals())
  								)
  							end)
@@ -2282,7 +2313,7 @@
  					end
  					-- Card t_d8de0090: WHAT was set aside, recorded at the
  					-- read the verdict was decided on. AC-D: the raw
-@@ -7126,8 +8642,29 @@
+@@ -7126,8 +8659,29 @@
  							-- SavedVariables (diagHistory keeps headers only —
  							-- card t_6696b35a — so this table lives and dies with
  							-- the scan, exactly like `lines`/`api` above).
@@ -2313,7 +2344,7 @@
  							-- The richer diag row (t_9ad3d462 part 3): everything plan s4
  							-- PASS/FIX/KILL grades from, per item. Raw stat lines (<=30, already
  							-- capped by TooltipLines), raw CanUseItem type+value, the player level
-@@ -7258,7 +8795,7 @@
+@@ -7258,7 +8812,7 @@
  								-- above from this row's own invSlot.
  								local slotWordText = slotWord(invSlot)
  								local markVerdict = (markKind == "chip") and TRADE_OFF_VERDICT or "UPGRADE"
@@ -2322,7 +2353,7 @@
  								local anchored = anchorMarker(f, bag, slot, link, slotWordText)
  								-- Attach the anchor diagnostic to the verdict so
  								-- /upgrade diag and the tests can explain "why
-@@ -7357,20 +8894,72 @@
+@@ -7357,20 +8911,72 @@
  		ChestAdvisor.refreshVendorMarkers()
  	end
  
@@ -2398,7 +2429,7 @@
  end
  
  ChestAdvisor.roleFor = function(token)
-@@ -7599,6 +9188,17 @@
+@@ -7599,6 +9205,27 @@
  		reason     = row.reason,
  		role       = row.role,
  		roleSource = roleSource,
@@ -2413,10 +2444,20 @@
 +		arbState   = (type(row.arbitration) == "table"
 +			and type(row.arbitration.state) == "string")
 +			and row.arbitration.state or nil,
++		-- B6 (Wonder audit Part B): the decline CAUSE, recorded the same way
++		-- and for the same reason — the Log tab shows the decline clause for
++		-- an entry, and the clause is keyed by cause. One short string, nil
++		-- on every row the model did not decline; an entry written before
++		-- this field existed has no key and shows no clause, which is what
++		-- that entry recorded.
++		arbCause   = (type(row.arbitration) == "table"
++			and row.arbitration.declined == true
++			and type(row.arbitration.cause) == "string")
++			and row.arbitration.cause or nil,
  	})
  	while #log > LOG_CAP do table.remove(log, 1) end
  end
-@@ -7676,17 +9276,22 @@
+@@ -7676,17 +9303,22 @@
  		.. "  /ts help       this help\n"
  		.. "  /ts scale <0.5-1.5>  window scale (also the Settings slider; saved across /reload)\n"
  		.. "  A green arrow marks an upgrade. An amber square marks a trade-off (better on some stats, worse on others). On the character sheet the arrow means a bag item is an upgrade for that slot.\n"
@@ -2442,7 +2483,7 @@
  		.. "  /up log        list the disagreement log — items you equipped that Touchstone did not call an upgrade (persisted; last 50)\n"
  		.. "  /up log clear  empty the disagreement log\n"
  		.. "  /up rescan     re-scan your bags now — the marks are drawn from a fresh read (an upgrade, a trade-off, or no mark)\n"
-@@ -7740,6 +9345,53 @@
+@@ -7740,6 +9372,53 @@
  			.. (token or "a pure class has a single documented order") .. ")"
  	end
  	return false, "usage: /up role <melee|spell|clear>"
@@ -2496,7 +2537,7 @@
  end
  
  -- /up context — WHAT the advice is judged for (card t_1c9d5a17). Bare prints the
-@@ -7827,6 +9479,40 @@
+@@ -7827,6 +9506,40 @@
  	return true, "toast " .. w
  end
  
@@ -2537,7 +2578,7 @@
  -- /up tooltip <on|off> — the sibling of /up toast, on the SAME per-character
  -- store (AC-F: no new store). A missing key reads as ON (TOOLTIP_UI.enabled treats
  -- anything but an explicit `false` as enabled), so a fresh character sees the
-@@ -7934,13 +9620,18 @@
+@@ -7934,13 +9647,18 @@
  -- has exactly one place its values are spelled, and it returns one summary. The
  -- four writers' own confirmations are discarded on purpose: their writes are the
  -- point, the line below is what the player sees.
@@ -2557,7 +2598,7 @@
  end
  
  -- /ts scale <0.5-1.5> — the window scale the Settings slider also writes.
-@@ -7977,6 +9668,18 @@
+@@ -7977,6 +9695,18 @@
  -- distinguishable from a broken command). /up log clear empties it with a
  -- plain `= {}`: no file operation, no SavedVariables write beyond the table
  -- itself, which the client persists on logout as always.
@@ -2576,7 +2617,7 @@
  local function cmdLog(msg)
  	local w = (msg:match("^log%s+(%a+)%s*$") or ""):lower()
  	if w == "clear" then
-@@ -8007,13 +9710,23 @@
+@@ -8007,13 +9737,23 @@
  			-- map cannot be absent here (unlike LogTab, a separate TOC entry
  			-- that can paint before this file loads). No second table and no
  			-- fallback branch: word() already owns both degenerate cases.
@@ -2603,7 +2644,7 @@
  		end
  	end
  	return true, table.concat(lines, "\n")
-@@ -8218,6 +9931,36 @@
+@@ -8218,6 +9958,36 @@
  	-- the token is what identifies WHY something was skipped (a weapon
  	-- skip is a different skip from a neck skip and both should read
  	-- differently on this line).
@@ -2640,7 +2681,7 @@
  	if type(d.ledger) == "table" then
  		local ld = d.ledger
  		summary = summary
-@@ -8230,21 +9973,6 @@
+@@ -8230,21 +10000,6 @@
  		-- t_632f27e9: the toast's own state — the notification layer's behaviour
  		-- belongs in the DIAG path (a human explicitly asking), never in the
  		-- toast itself, which carries no suppression/debug text (AC-E2).
@@ -2662,7 +2703,7 @@
  		-- t_c3fe7d1d: the quest-reward surface's own state, same reasoning as the
  		-- toast block above — the reward arrows' behaviour belongs in the diag
  		-- path (a human asking), never as on-screen debug text.
-@@ -8294,6 +10022,8 @@
+@@ -8294,6 +10049,8 @@
  	end
  	chatOut("AnchorLookupType(ContainerFrameUtil_GetItemButtonAndContainer)="
  		.. tostring(anchorLookupType) .. "\n" .. summary)
@@ -2671,7 +2712,7 @@
  	return true, summary
  end
  
-@@ -8572,10 +10302,19 @@
+@@ -8572,10 +10329,19 @@
  	elseif subword == "context" then
  		-- t_1c9d5a17: what the advice is judged for (leveling | dungeon | raid).
  		ok, out = cmdContext(trimmed)
@@ -2691,7 +2732,7 @@
  	elseif subword == "tooltip" then
  		ok, out = cmdTooltip(trimmed)
  	elseif subword == "detail" then
-@@ -8663,7 +10402,15 @@
+@@ -8663,7 +10429,15 @@
  	return ok, out
  end
  end
@@ -2708,7 +2749,7 @@
  end
  
  
-@@ -8720,25 +10467,38 @@
+@@ -8720,25 +10494,38 @@
  	frame:RegisterEvent("MERCHANT_UPDATE")
  	frame:RegisterEvent("MERCHANT_CLOSED")
  end

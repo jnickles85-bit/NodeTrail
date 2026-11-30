@@ -146,6 +146,28 @@ local function playerWord(entry)
   return entry.verdict
 end
 
+-- The reason an ENTRY shows (B6, Wonder audit Part B). The transform is the
+-- advisor's (TOOLTIP_UI.displayReason), asked with what the entry itself
+-- recorded: its reason, and — for a pair the model declined — the cause the
+-- log has recorded beside arbState since B6, presented in the shape the
+-- helper reads. An entry written before the cause was recorded carries no
+-- clause, which is what that entry recorded; the stored text is untouched.
+local function displayReason(entry)
+  if type(entry) ~= "table" then return "" end
+  local ui = ChestAdvisor and ChestAdvisor.tooltipUI
+  if type(ui) == "table" and type(ui.displayReason) == "function" then
+    local shim = {
+      verdict = entry.verdict,
+      reason = entry.reason,
+      arbitration = (type(entry.arbCause) == "string")
+        and { declined = true, cause = entry.arbCause } or nil,
+    }
+    local text = ui.displayReason(shim)
+    if type(text) == "string" then return text end
+  end
+  return type(entry.reason) == "string" and entry.reason or ""
+end
+
 local state = {
   rows   = {},
   pool   = {},
@@ -177,7 +199,7 @@ local function readRows()
         -- answered this pair. Absent on an entry written before the field
         -- existed; `entryWord` then renders the token's word.
         arbState = (type(e.arbState) == "string") and e.arbState or nil,
-        reason  = tostring(e.reason),
+        reason  = displayReason(e),
       }
     end
   end
