@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+- **Shift-click links an item even when chat is closed.** On 0.3.28 the link only landed while a chat edit box was already open; with chat closed the click silently did nothing (the owner's in-game report). A shift-click on an Upgrades or Log row now opens the chat with the link in the box when no edit box is open, the way shift-clicking an item in your bags behaves. Plain clicks are unchanged.
+
 ### Held for the next release
 - **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
   re-derives the M11 pin first.
