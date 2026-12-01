@@ -228,13 +228,21 @@ if type(bgFill) == "table" and #bgFill == 9 then
     "the fill's bottom-right slice sits on the frame's bottom-right corner")
 end
 local bandBd = backdropOf(W.titleBar)
-check(type(bandBd) == "table" and hasFile(bandBd.bgFile),
-  "the title band is a flat fill (W.titleBar has a bgFile)")
-if type(bandBd) == "table" then
-  for _, side in ipairs(SIDES) do
-    check(insetOf(bandBd, side) == 0,
-      "the title band reaches the window's top edge (" .. side .. " inset is 0)")
-  end
+check(bandBd == nil or not hasFile(bandBd.bgFile),
+  "the title band is DRAWN, not backdropped — a square band's top corners "
+    .. "sat outside the ring's arc as little square ears (v0.3.23-beta)")
+local bandFill = W.bandFill
+check(type(bandFill) == "table" and #bandFill == 9,
+  "the title band is nine panel-band slices (got "
+    .. tostring(type(bandFill) == "table" and #bandFill or bandFill) .. ")")
+if type(bandFill) == "table" and #bandFill == 9 then
+  local btl = (bandFill[1].points or {})[1] or {}
+  check(btl[1] == "TOPLEFT" and (btl[4] or 0) == 0 and (btl[5] or 0) == 0,
+    "the band's top-left slice sits on the band's top-left corner")
+  local bpath = bandFill[1]:GetTexture()
+  check(type(bpath) == "string" and bpath:find("panel%-band%.tga$") ~= nil,
+    "the band's slices come from the shipped panel-band art (got "
+      .. tostring(bpath) .. ")")
 end
 
 -- ── 2. NEGATIVE LEG: a flat fill with 8px insets is named ──────────────────

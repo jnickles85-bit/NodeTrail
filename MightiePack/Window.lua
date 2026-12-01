@@ -614,9 +614,54 @@ function W._Ensure()
   -- One plane across the top: the pack's name, its version, the status line,
   -- and the close button. It is also the drag handle — a band that looks like a
   -- header should behave like one.
-  local band = T.Fill(f, "titleBand") or newFrame("Frame", nil, f, "BackdropTemplate")
+  local band = newFrame("Frame", nil, f, "BackdropTemplate")
     or newFrame("Frame", nil, f)
   W.titleBar = band
+  -- THE ROUNDED BAND (Phase 3 fix, second defect): the header strip's fill
+  -- is drawn from the shipped panel-band art — rounded at the top, square
+  -- at the bottom (interior) — for the same reason as the window fill: a
+  -- flat backdrop band is a square sheet, and its top corners sat outside
+  -- the ring's arc as little square ears (the owner's v0.3.23-beta
+  -- screenshots). The flat fill stands if the art cannot be resolved.
+  if type(band) == "table" then
+    local bandDrawn = false
+    if type(SF) == "table" and type(SF.AssetPath) == "function"
+      and type(band.CreateTexture) == "function" then
+      local path = SF.AssetPath("panel-band.tga")
+      local T3, CORNER = 1 / 3, 24
+      local br, bgc, bb, ba = T.R("titleBand")
+      local pieces = {}
+      local function bpiece(coords, point, relPoint, x, y, w, h,
+                            point2, relPoint2, x2, y2)
+        local t = band:CreateTexture(nil, "BACKGROUND")
+        t:SetTexture(path)
+        t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+        t:SetVertexColor(br, bgc, bb, ba or 1)
+        if w then t:SetSize(w, h) end
+        t:SetPoint(point, band, relPoint, x, y)
+        if point2 then t:SetPoint(point2, band, relPoint2, x2, y2) end
+        pieces[#pieces + 1] = t
+        return t
+      end
+      bpiece({ 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER)
+      bpiece({ 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER)
+      bpiece({ 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 0, 0, CORNER, CORNER)
+      bpiece({ 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0, CORNER, CORNER)
+      bpiece({ T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", CORNER, 0, nil, nil,
+        "TOPRIGHT", "TOPRIGHT", -CORNER, 0):SetHeight(CORNER)
+      bpiece({ T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", CORNER, 0, nil, nil,
+        "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, 0):SetHeight(CORNER)
+      bpiece({ 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", 0, -CORNER, nil, nil,
+        "BOTTOMLEFT", "BOTTOMLEFT", 0, CORNER):SetWidth(CORNER)
+      bpiece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", 0, -CORNER, nil, nil,
+        "BOTTOMRIGHT", "BOTTOMRIGHT", 0, CORNER):SetWidth(CORNER)
+      bpiece({ T3, 2 * T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", CORNER, -CORNER,
+        nil, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, CORNER)
+      W.bandFill = pieces
+      bandDrawn = true
+    end
+    if not bandDrawn then T.FillBackdrop(band, "titleBand", {}) end
+  end
   call(band, "SetPoint", "TOPLEFT", f, "TOPLEFT", 0, 0)
   call(band, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", 0, 0)
   call(band, "SetHeight", T.size.titleBand)
