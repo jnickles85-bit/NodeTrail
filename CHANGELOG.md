@@ -9,6 +9,7 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 ## [Unreleased]
 
 ### Fixed
+- **A ring or trinket you are wearing can no longer read as an empty slot.** If one worn ring's or trinket's link failed to read during a scan, the whole pair was treated as empty, so a candidate could be judged a free upgrade against "no finger equipped" while you were wearing two rings (the owner's in-game report). The pair pick now probes a slot that won't read by its item ID: if an item answers, the pair is reported as unreadable and the verdict says so, instead of claiming the slot is empty. A slot empty on both probes still reads as empty, as before. Quest-reward compares are fixed the same way.
 - **Shift-click links an item even when chat is closed.** On 0.3.28 the link only landed while a chat edit box was already open; with chat closed the click silently did nothing (the owner's in-game report). A shift-click on an Upgrades or Log row now opens the chat with the link in the box when no edit box is open, the way shift-clicking an item in your bags behaves. Plain clicks are unchanged.
 
 ### Held for the next release
