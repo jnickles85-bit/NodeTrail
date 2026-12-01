@@ -594,17 +594,39 @@ refreshChip = function()
     local ok, l = pcall(UnitLevel, "player")
     if ok and type(l) == "number" then level = l end
   end
+  local classFile
   if type(UnitClass) == "function" then
-    local ok, n = pcall(UnitClass, "player")
+    local ok, n, f2 = pcall(UnitClass, "player")
     if ok and type(n) == "string" then className = n end
+    if ok and type(f2) == "string" then classFile = f2 end
   end
   chipName:SetText(name or "")
   local sub = ""
   if level and className then sub = level .. " " .. className
   elseif className then sub = className end
   chipSub:SetText(sub)
-  if chipPortrait and type(chipPortrait.SetPortraitTexture) == "function" then
-    pcall(chipPortrait.SetPortraitTexture, chipPortrait, "player")
+  -- The medallion wears the class badge, not the unit portrait:
+  -- SetPortraitTexture renders black on this client (the owner's v0.3.25
+  -- check: a gold ring around nothing), and the badge is round art that
+  -- always answers. Coords are the targeting-frame sheet's, by class file.
+  if chipPortrait then
+    local CC = {
+      WARRIOR = { 0, 0.25, 0, 0.25 }, MAGE = { 0.25, 0.5, 0, 0.25 },
+      ROGUE = { 0.5, 0.75, 0, 0.25 }, DRUID = { 0.75, 1, 0, 0.25 },
+      HUNTER = { 0, 0.25, 0.25, 0.5 }, SHAMAN = { 0.25, 0.5, 0.25, 0.5 },
+      PRIEST = { 0.5, 0.75, 0.25, 0.5 }, WARLOCK = { 0.75, 1, 0.25, 0.5 },
+      PALADIN = { 0, 0.25, 0.5, 0.75 },
+    }
+    local cc = classFile and CC[classFile]
+    if cc then
+      chipPortrait:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles")
+      if type(chipPortrait.SetTexCoord) == "function" then
+        chipPortrait:SetTexCoord(cc[1], cc[2], cc[3], cc[4])
+      end
+      chipPortrait:Show()
+    else
+      chipPortrait:Hide()
+    end
   end
   local spec = chipSpecWord()
   chipPill.__spec = spec
@@ -836,19 +858,23 @@ local function createMainFrame()
   chipPortrait:SetSize(36, 36)
   chipPortrait:SetPoint("CENTER", chipMedallion, "CENTER", 0, 0)
   if type(SF.AssetPath) == "function" then
-    -- The mask paints the surface colour everywhere except a circular
-    -- hole, so the square portrait reads round; the ring rides on top.
-    local mask = chipMedallion:CreateTexture(nil, "ARTWORK")
-    mask:SetTexture(SF.AssetPath("medallion-mask.tga"))
-    mask:SetAllPoints(chipMedallion)
-    -- The mask's colour must be whatever is behind the chip: the body's own
-    -- bg standalone, the host window's surface when hosted (the same hex —
-    -- SetHostedChrome re-tints if hosting arrives after creation).
-    local mc = hostedChrome and C.surface or C.bg
-    if type(mask.SetVertexColor) == "function" then
-      mask:SetVertexColor(mc[1], mc[2], mc[3], 1)
+    -- The badge is round art on transparency, so it reads round on its
+    -- own; where the client offers mask textures, an alpha disc crops it
+    -- exactly. (The first build PAINTED a surface-coloured square with a
+    -- hole in it — the square's tint never quite matched the window fill
+    -- behind the chip, and the owner's screenshot showed its edges.)
+    if type(chipMedallion.CreateMaskTexture) == "function"
+      and type(chipPortrait.AddMaskTexture) == "function" then
+      local okMask, mask = pcall(function()
+        local m = chipMedallion:CreateMaskTexture(nil, "ARTWORK")
+        m:SetTexture(SF.AssetPath("medallion-mask.tga"))
+        m:SetAllPoints(chipPortrait)
+        return m
+      end)
+      if okMask and mask then
+        pcall(chipPortrait.AddMaskTexture, chipPortrait, mask)
+      end
     end
-    chipMedallion.__mask = mask
     local ring = chipMedallion:CreateTexture(nil, "OVERLAY")
     ring:SetTexture(SF.AssetPath("medallion-ring.tga"))
     ring:SetAllPoints(chipMedallion)
@@ -876,23 +902,37 @@ local function createMainFrame()
   chipPill:SetSize(60, 16)
   chipPill:SetPoint("LEFT", chipSub, "RIGHT", 8, 0)
   if type(SF.AssetPath) == "function" then
+    -- pill-cap.tga is a CAP, not a strip: the card pills draw the whole
+    -- texture at half height for the left cap, the same texture flipped
+    -- for the right, and a plain stretch between. The chip's first build
+    -- sliced it in thirds instead, and the owner's screenshot showed the
+    -- ribbon that makes. Same anatomy here, at the same size.
     local path = SF.AssetPath("pill-cap.tga")
-    local T3 = 1 / 3
-    local function cap(coords, point, relPoint, x, point2, relPoint2, x2)
+    local function capTex(flip)
       local t = chipPill:CreateTexture(nil, "BACKGROUND")
       t:SetTexture(path)
-      t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+      if flip and type(t.SetTexCoord) == "function" then
+        t:SetTexCoord(1, 0, 0, 1)
+      end
       if type(t.SetVertexColor) == "function" then
         t:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 1)
       end
-      t:SetPoint(point, chipPill, relPoint, x, 0)
-      if point2 then t:SetPoint(point2, chipPill, relPoint2, x2, 0) end
       return t
     end
-    cap({ 0, T3, 0, 1 }, "TOPLEFT", "TOPLEFT", 0):SetSize(8, 16)
-    cap({ 2 * T3, 1, 0, 1 }, "TOPRIGHT", "TOPRIGHT", 0):SetSize(8, 16)
-    cap({ T3, 2 * T3, 0, 1 }, "TOPLEFT", "TOPLEFT", 8, "TOPRIGHT", "TOPRIGHT", -8)
-      :SetHeight(16)
+    local capL = capTex(false)
+    capL:SetSize(8, 16)
+    capL:SetPoint("TOPLEFT", chipPill, "TOPLEFT", 0, 0)
+    local capR = capTex(true)
+    capR:SetSize(8, 16)
+    capR:SetPoint("TOPRIGHT", chipPill, "TOPRIGHT", 0, 0)
+    local mid = chipPill:CreateTexture(nil, "BACKGROUND")
+    mid:SetTexture("Interface\\Buttons\\WHITE8X8")
+    if type(mid.SetVertexColor) == "function" then
+      mid:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 1)
+    end
+    mid:SetPoint("TOPLEFT", capL, "TOPRIGHT", 0, 0)
+    mid:SetPoint("BOTTOMRIGHT", capR, "BOTTOMLEFT", 0, 0)
+    chipPill.__capL, chipPill.__capR, chipPill.__mid = capL, capR, mid
   end
   chipPillText = chipPill:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   chipPillText:SetPoint("CENTER", chipPill, "CENTER", 0, 0)
@@ -1000,13 +1040,6 @@ function SF.SetHostedChrome(on)
     chrome.strip:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -8)
     chrome.strip:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 12, 16)
     chrome.strip:SetWidth(RAIL_W)
-  end
-  -- The chip's portrait mask was tinted for the standalone body; hosted,
-  -- the host's surface is what sits behind it.
-  if type(chipMedallion) == "table" and chipMedallion.__mask
-    and type(chipMedallion.__mask.SetVertexColor) == "function" then
-    chipMedallion.__mask:SetVertexColor(
-      C.surface[1], C.surface[2], C.surface[3], 1)
   end
   return true
 end

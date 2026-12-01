@@ -85,6 +85,14 @@ check(math.abs(contentR.top - (chipR.bottom - 10)) < 0.5,
 
 check(math.abs(chipR.height - 54) < 0.5, "C2: the chip is full height (54) on Upgrades")
 check(type(chrome.chipPortrait) == "table", "C2: the medallion portrait exists")
+if type(chrome.chipPortrait) == "table" then
+  local ptex = chrome.chipPortrait:GetTexture()
+  check(type(ptex) == "string" and ptex:find("UI%-Classes%-Circles$") ~= nil,
+    "C2: the medallion wears the class badge sheet (got " .. tostring(ptex) .. ")")
+  local tc = chrome.chipPortrait.texCoord or {}
+  check(tc[1] == 0.75 and tc[2] == 1 and tc[3] == 0 and tc[4] == 0.25,
+    "C2: the badge is the DRUID cell of the sheet")
+end
 check(chrome.chipName:GetText() == "Mightie Drood",
   "C2: the chip names the player (got " .. tostring(chrome.chipName:GetText()) .. ")")
 check(type(chrome.chipName.fontPath) == "string"
@@ -98,6 +106,20 @@ local pillText = chrome.chipPillText
 check(pillText ~= nil and pillText:GetText() == "Restoration",
   "C3: the spec pill names the spec in force (got "
     .. tostring(pillText and pillText:GetText()) .. ")")
+local pill = chrome.chipPill
+if type(pill) == "table" and type(pill.__capL) == "table" then
+  local lc = pill.__capL.texCoord
+  check(lc == nil or (lc[1] == 0 and lc[2] == 1 and lc[3] == 0 and lc[4] == 1),
+    "C3: the pill's left cap is the whole cap texture, unsliced")
+  local rc = pill.__capR.texCoord or {}
+  check(rc[1] == 1 and rc[2] == 0 and rc[3] == 0 and rc[4] == 1,
+    "C3: the pill's right cap is the cap texture flipped")
+  local mtex = pill.__mid and pill.__mid:GetTexture()
+  check(type(mtex) == "string" and mtex:find("WHITE8X8$") ~= nil,
+    "C3: the pill's middle is a plain stretch (got " .. tostring(mtex) .. ")")
+else
+  check(false, "C3: the pill carries its cap pieces")
+end
 check(C.Visible(chrome.chipPill), "C3: the pill shows in full mode")
 local countText = chrome.chipCount:GetText() or ""
 check(countText:find("2") ~= nil and countText:find("upgrades in your bags") ~= nil,
