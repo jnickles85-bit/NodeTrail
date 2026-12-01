@@ -15,6 +15,14 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   tiebreak (`t_a4124aed`; fix written and held).
 - Contract Y (`t_0bf5c207`) — parked, not scheduled. Superseded by the engine measurement, not by neglect.
 
+### Added
+- **Concept A, Phase 4 — the character chip.** At the top of the Touchstone body: your portrait in a gold-ringed medallion, your name, level and class, the spec Touchstone is judging for as a gold pill, and how many upgrades are in your bags. On the Log and Settings tabs it collapses to one line (name · spec · context) so it takes no room there. The count refreshes whenever the Upgrades list re-judges.
+- **A heading serif.** Headings — the window title, the Touchstone brand name, the character name, the tab titles — are set in EB Garamond SemiBold, shipped with the pack under the SIL Open Font License (the licence ships beside it). Body text stays on the client's fonts; if the font cannot be set on a client, the heading keeps the client font.
+
+### Changed
+- **Concept A, Phase 4 — the leftover surfaces join the drawing.** The first-use splash's panel wears a drawn gold ring like the window's; the minimap button's icon is the compass mark and its ring takes the accent; the Bug Report popup's fill and border are drawn from the rounded panel art instead of a square sheet and hairline.
+- **The Settings sliders are the palette's gold now.** Their tracks and thumb fallbacks carried gold-brown literals; they read the palette's dim and full gold instead.
+
 ## [0.3.24-beta] - 2026-11-30
 
 ### Changed

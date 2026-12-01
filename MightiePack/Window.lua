@@ -698,6 +698,13 @@ function W._Ensure()
     local r, g, b, a = T.R("text")
     call(title, "SetTextColor", r, g, b, a)
     call(title, "SetText", "MightiePack")
+    -- The heading serif (Concept A Phase 4): the pack title takes the
+    -- shipped serif when the Touchstone body has loaded it; the client
+    -- font stands otherwise.
+    local SFg = rawget(_G, "StatForge")
+    if type(SFg) == "table" and type(SFg.ApplyHeadingFont) == "function" then
+      pcall(SFg.ApplyHeadingFont, title)
+    end
   end
 
   -- The version is secondary: dim, small, beside the name rather than in it, so

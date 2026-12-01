@@ -450,6 +450,7 @@ local function build(host)
   title:SetPoint("TOPLEFT", BODY_PAD, -BODY_PAD)
   local tr, tg, tb, ta = ledgerColor("ledgerText", C.text)
   title:SetTextColor(tr, tg, tb, ta)
+  if type(SF.ApplyHeadingFont) == "function" then SF.ApplyHeadingFont(title) end
   host.title = title
 
   local count = SF.UI_CreateLabel(host, "", "GameFontNormalSmall")

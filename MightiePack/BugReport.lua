@@ -354,7 +354,56 @@ local function ensureCopyPopup(key, opts)
       if type(self.StopMovingOrSizing) == "function" then self:StopMovingOrSizing() end
     end)
   end
-  if type(frame.SetBackdrop) == "function" then
+  -- The craft skin (Concept A Phase 4): the popup takes the window's own
+  -- anatomy — fill drawn from the rounded panel art, tinted the same deep
+  -- panel the flat fill used, and a ring of panel-edge slices in the card
+  -- line gold — when the Touchstone body's art path is available. This
+  -- file states its colours as values (it takes no theme dependency), so
+  -- the tints are stated here too. If the art cannot be resolved, the flat
+  -- backdrop below stands.
+  local skinned = false
+  local SFg = rawget(_G, "StatForge")
+  if type(SFg) == "table" and type(SFg.AssetPath) == "function"
+    and type(frame.CreateTexture) == "function" then
+    local okSkin = pcall(function()
+      local T3, CORNER = 1 / 3, 24
+      local function slice(host, layer, path, coords, point, relPoint,
+                           x, y, w, h, point2, relPoint2, x2, y2, r, g, b, a)
+        local t = host:CreateTexture(nil, layer)
+        t:SetTexture(path)
+        t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+        t:SetVertexColor(r, g, b, a)
+        if w then t:SetSize(w, h) end
+        t:SetPoint(point, host, relPoint, x, y)
+        if point2 then t:SetPoint(point2, host, relPoint2, x2, y2) end
+        return t
+      end
+      local fillPath = SFg.AssetPath("panel-fill.tga")
+      local FR, FG, FB, FA = 0.055, 0.052, 0.047, 0.97
+      slice(frame, "BACKGROUND", fillPath, { 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, FR, FG, FB, FA)
+      slice(frame, "BACKGROUND", fillPath, { 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, FR, FG, FB, FA)
+      slice(frame, "BACKGROUND", fillPath, { 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, FR, FG, FB, FA)
+      slice(frame, "BACKGROUND", fillPath, { 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, FR, FG, FB, FA)
+      slice(frame, "BACKGROUND", fillPath, { T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", CORNER, 0, nil, nil, "TOPRIGHT", "TOPRIGHT", -CORNER, 0, FR, FG, FB, FA):SetHeight(CORNER)
+      slice(frame, "BACKGROUND", fillPath, { T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", CORNER, 0, nil, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, 0, FR, FG, FB, FA):SetHeight(CORNER)
+      slice(frame, "BACKGROUND", fillPath, { 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", 0, -CORNER, nil, nil, "BOTTOMLEFT", "BOTTOMLEFT", 0, CORNER, FR, FG, FB, FA):SetWidth(CORNER)
+      slice(frame, "BACKGROUND", fillPath, { 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", 0, -CORNER, nil, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, CORNER, FR, FG, FB, FA):SetWidth(CORNER)
+      slice(frame, "BACKGROUND", fillPath, { T3, 2 * T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", CORNER, -CORNER, nil, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, CORNER, FR, FG, FB, FA)
+      local ringPath = SFg.AssetPath("panel-edge.tga")
+      local RR, RG, RB = 0.478, 0.385, 0.200
+      slice(frame, "BORDER", ringPath, { 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, RR, RG, RB, 1)
+      slice(frame, "BORDER", ringPath, { 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, RR, RG, RB, 1)
+      slice(frame, "BORDER", ringPath, { 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, RR, RG, RB, 1)
+      slice(frame, "BORDER", ringPath, { 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, RR, RG, RB, 1)
+      slice(frame, "BORDER", ringPath, { T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", CORNER, 0, nil, nil, "TOPRIGHT", "TOPRIGHT", -CORNER, 0, RR, RG, RB, 1):SetHeight(CORNER)
+      slice(frame, "BORDER", ringPath, { T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", CORNER, 0, nil, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, 0, RR, RG, RB, 1):SetHeight(CORNER)
+      slice(frame, "BORDER", ringPath, { 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", 0, -CORNER, nil, nil, "BOTTOMLEFT", "BOTTOMLEFT", 0, CORNER, RR, RG, RB, 1):SetWidth(CORNER)
+      slice(frame, "BORDER", ringPath, { 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", 0, -CORNER, nil, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, CORNER, RR, RG, RB, 1):SetWidth(CORNER)
+      p.ringDrawn = true
+    end)
+    skinned = okSkin and p.ringDrawn == true
+  end
+  if not skinned and type(frame.SetBackdrop) == "function" then
     pcall(frame.SetBackdrop, frame, {
       -- AC-N7 (card t_ea66cd84): the same unresolved path the main window had.
       -- On the owner's client UI-DialogBox-Background paints nothing, so this

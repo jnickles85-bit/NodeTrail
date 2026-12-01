@@ -31,6 +31,7 @@
 Phase 2 card fix (Nov 30, Bruce): the card frame is created with BackdropTemplate (a plain frame has no SetBackdrop on this client, so the first Phase 2 build's cards painted nothing in game), and the Upgrades icon's item id falls back to the id parsed from the row's own link when the verdict record carries none.
 Phase 2 edge/icon fix (Nov 30, Bruce): the card border is eight textures hand-sliced from card-edge.tga (the backdrop edgeFile tiles a ring texture into dashes on this client), the backdrop is a flat fill only, and the Upgrades icon tries C_Item, the legacy GetItemIcon, then the container reads on the item's bag/slot (which buildRows now carries).
 Phase 3 (Concept A, Nov 30): ROW_W is dead — the list width derives from the host (listWidth, the pre-rail 780 kept only as a fallback), the SLOT column is right-anchored to the labels frame, and the row parent re-reads its width on every layout pass.
+Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.ApplyHeadingFont), and every layout ends by refreshing the character chip's count (SF.RefreshChip), so a re-judge lands on the chip without a tab switch.
 @@ -15,9 +15,11 @@
  ---   * the verdict data — ChestAdvisor.getVerdicts();
  ---   * the item's real client icon — C_Item.GetItemIconByID (the toast's own read);
@@ -570,7 +571,7 @@ Phase 3 (Concept A, Nov 30): ROW_W is dead — the list width derives from the h
      if GameTooltip then GameTooltip:Hide() end
    end)
    -- Click opens the bags. Flashing the cell is the sweep card's business; this
-@@ -317,56 +563,110 @@
+@@ -317,56 +563,111 @@
    return row
  end
  
@@ -600,6 +601,7 @@ Phase 3 (Concept A, Nov 30): ROW_W is dead — the list width derives from the h
 +  title:SetPoint("TOPLEFT", BODY_PAD, -BODY_PAD)
 +  local tr, tg, tb, ta = ledgerColor("ledgerText", C.text)
 +  title:SetTextColor(tr, tg, tb, ta)
++  if type(SF.ApplyHeadingFont) == "function" then SF.ApplyHeadingFont(title) end
    host.title = title
  
    local count = SF.UI_CreateLabel(host, "", "GameFontNormalSmall")
@@ -703,7 +705,7 @@ Phase 3 (Concept A, Nov 30): ROW_W is dead — the list width derives from the h
      state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
      if state.layout then state.layout() end
    end
-@@ -405,42 +705,133 @@
+@@ -405,42 +706,136 @@
      end
    end
  
@@ -856,10 +858,13 @@ Phase 3 (Concept A, Nov 30): ROW_W is dead — the list width derives from the h
 +    -- holds, so a grown row can never be pushed outside the panel.
 +    host.rowParent:SetHeight(math.max(y, 1))
 +    state.shown = count
++    -- The character chip's count reads this tab's rows (Phase 4): refresh
++    -- it at the end of every layout, so a re-judge lands on the chip too.
++    if type(SF.RefreshChip) == "function" then pcall(SF.RefreshChip) end
    end
    state.layout()
  end
-@@ -455,20 +846,38 @@
+@@ -455,20 +850,38 @@
    host.toggle:SetLabel(state.showAll and "Upgrades only" or "Show all")
  
    local total = #state.rows
