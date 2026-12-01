@@ -1106,7 +1106,8 @@ end
 -- Tank defaults are Wowhead's Balanced list (Protection) or Defensive
 -- (Feral Bear). Offensive / Defensive variants are also in the picker.
 --
--- Each entry: key (saved in ChestAdvisorDB.gearFor), name (display),
+-- Each entry: key (saved per talent spec in ChestAdvisorDB.gearForBySpec;
+-- the legacy ChestAdvisorDB.gearFor word mirrors the latest pick), name (display),
 -- role (TANK|HEALER|DAMAGER — the client literal the gates use),
 -- weightsKey (Verdict.WEIGHTS[class][weightsKey]; nil table => unsourced),
 -- orderWord (melee|spell — the documented stat-order word).
@@ -1306,10 +1307,63 @@ function ChestAdvisor.specFromTalents(class, name, role)
 	return nil
 end
 
+-- (fk/gearfor-per-spec) The pick is remembered PER TALENT SPEC. The bucket
+-- is the Auto talent pick's registry key for the tree the player is in
+-- (holy / prot / ret / ...); ChestAdvisorDB.gearForBySpec[bucket] holds the
+-- word chosen while in that tree, "auto" included. Before this, the DB held
+-- one word per character, so a pick made in one spec silently judged every
+-- other spec the character respecced into — the K3 stale-answer class by
+-- calendar instead of by memo. The legacy ChestAdvisorDB.gearFor word is
+-- still written on every set (a build rolled back reads the most recent
+-- pick) and is still the read when no talent pick exists. An old save's
+-- lone word is seeded under the tree the player is in at the session's
+-- first talent observation (in _onTalentsChanged — an event handler, never
+-- a judgement read: judgements write nothing). Once the table exists it is
+-- authoritative — an unwritten bucket reads as Auto, never as a sibling
+-- tree's pick. A save with no table at all reads exactly as it did before
+-- this change, in every tree, until the player's first set on this build.
+local function gearForBucket()
+	if type(ChestAdvisor.autoTalentPick) ~= "function" then return nil end
+	local ok, pick = pcall(ChestAdvisor.autoTalentPick, classToken())
+	if not ok or type(pick) ~= "table" or type(pick.entry) ~= "table" then return nil end
+	local key = pick.entry.key
+	if type(key) ~= "string" or key == "" then return nil end
+	return key
+end
+
+local function gearForStoredWord()
+	local bucket = gearForBucket()
+	if not bucket then
+		return ChestAdvisorDB and ChestAdvisorDB.gearFor or nil
+	end
+	if type(ChestAdvisorDB) ~= "table" then return nil end
+	local bySpec = ChestAdvisorDB.gearForBySpec
+	if type(bySpec) == "table" then
+		local word = bySpec[bucket]
+		if type(word) == "string" and word ~= "" then return word end
+		return nil
+	end
+	local legacy = ChestAdvisorDB.gearFor
+	if type(legacy) == "string" and legacy ~= "" then return legacy end
+	return nil
+end
+
+local function gearForWriteBucket(word)
+	local bucket = gearForBucket()
+	if not bucket then return end
+	if type(ChestAdvisorDB) ~= "table" then ChestAdvisorDB = {} end
+	local bySpec = ChestAdvisorDB.gearForBySpec
+	if type(bySpec) ~= "table" then
+		bySpec = {}
+		ChestAdvisorDB.gearForBySpec = bySpec
+	end
+	bySpec[bucket] = word
+end
+
 -- gearFor is defaulted at the read site: SavedVariables replace the load-time
 -- default table, so a key added later must not live only on that default.
 function ChestAdvisor.gearForKey()
-	local key = ChestAdvisorDB and ChestAdvisorDB.gearFor or nil
+	local key = gearForStoredWord()
 	if type(key) ~= "string" or key == "" or key == "auto" then return nil end
 	if not ChestAdvisor.lookupSpec(classToken(), key) then return nil end
 	return key
@@ -1338,6 +1392,7 @@ function ChestAdvisor.setGearFor(key)
 		-- already reads "auto" as Auto.
 		if type(ChestAdvisorDB) ~= "table" then ChestAdvisorDB = {} end
 		ChestAdvisorDB.gearFor = "auto"
+		gearForWriteBucket("auto")
 		rejudgeForGearFor()
 		return true
 	end
@@ -1346,6 +1401,7 @@ function ChestAdvisor.setGearFor(key)
 	end
 	ChestAdvisorDB = ChestAdvisorDB or {}
 	ChestAdvisorDB.gearFor = key
+	gearForWriteBucket(key)
 	rejudgeForGearFor()
 	return true
 end
@@ -1771,6 +1827,19 @@ function ChestAdvisor._onTalentsChanged(ev)
 	cache.dirty = true
 	local pick = ChestAdvisor.autoTalentPick(classToken())
 	local after = pick and pick.entry.key or nil
+	-- (fk/gearfor-per-spec) The session's first observation of a tree: an old
+	-- save's lone gearFor word is in force for the tree the player is in, so
+	-- record it under that tree. From here the per-spec table rules and the
+	-- word stops travelling between trees. This is an event handler, not a
+	-- judgement read — the write is legal here and happens once per save.
+	if before == nil and after ~= nil
+		and type(ChestAdvisorDB) == "table"
+		and type(ChestAdvisorDB.gearForBySpec) ~= "table" then
+		local legacy = ChestAdvisorDB.gearFor
+		if type(legacy) == "string" and legacy ~= "" then
+			ChestAdvisorDB.gearForBySpec = { [after] = legacy }
+		end
+	end
 	if before == after then return false end
 	ChestAdvisor._invalidateJudgements("talents " .. tostring(after or "none") .. " (" .. tostring(ev) .. ")")
 	if type(ChestAdvisor.scan) == "function" then pcall(ChestAdvisor.scan) end

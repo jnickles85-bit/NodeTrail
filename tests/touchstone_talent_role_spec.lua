@@ -198,6 +198,10 @@ local function setClass(display, token)
 end
 local function setDB(gearFor, role)
   ChestAdvisorDB.gearFor = gearFor
+  -- setDB presents a whole save state. A save written before per-spec
+  -- Gear-for memory has no bucket table, so each leg starts from that
+  -- shape and the seeding in _onTalentsChanged re-derives from the word.
+  ChestAdvisorDB.gearForBySpec = nil
   ChestAdvisorDB.role = role and { [CLASS[2]] = role } or {}
 end
 local function pickKey(token)

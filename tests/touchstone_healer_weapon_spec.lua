@@ -228,6 +228,10 @@ do
 end
 local function setDB(gearFor, context, role)
   ChestAdvisorDB.gearFor, ChestAdvisorDB.context = gearFor, context
+  -- setDB presents a whole save state. A save written before per-spec
+  -- Gear-for memory has no bucket table, so each scenario starts from
+  -- that shape and the legacy word rules until a real setGearFor.
+  ChestAdvisorDB.gearForBySpec = nil
   ChestAdvisorDB.role = role and { PALADIN = role } or {}
 end
 
