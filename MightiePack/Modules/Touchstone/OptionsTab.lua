@@ -351,6 +351,7 @@ local function build(host)
 
   local title = SF.UI_CreateLabel(content, "Options", "GameFontNormalLarge")
   SF.UI_SetAccent(title)
+  if type(SF.ApplyHeadingFont) == "function" then SF.ApplyHeadingFont(title) end
   host.title = title
 
   local hideMini = StatForgeDB and StatForgeDB.minimapHide
@@ -404,7 +405,7 @@ local function build(host)
   end
   local track = slider:CreateTexture(nil, "BACKGROUND")
   if type(track.SetColorTexture) == "function" then
-    track:SetColorTexture(0.28, 0.24, 0.16, 0.95)
+    track:SetColorTexture(C.accentDim[1], C.accentDim[2], C.accentDim[3], 0.95)
   end
   track:SetPoint("LEFT", slider, "LEFT", 0, 0)
   track:SetPoint("RIGHT", slider, "RIGHT", 0, 0)
@@ -416,7 +417,7 @@ local function build(host)
     painted = thumb:SetTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
   end
   if not painted and type(thumb.SetColorTexture) == "function" then
-    thumb:SetColorTexture(0.9, 0.78, 0.35, 1)
+    thumb:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 1)
   end
   if type(slider.SetThumbTexture) == "function" then
     slider:SetThumbTexture(thumb)
@@ -570,7 +571,7 @@ local function build(host)
   end
   local lifeTrack = toastLifeSlider:CreateTexture(nil, "BACKGROUND")
   if type(lifeTrack.SetColorTexture) == "function" then
-    lifeTrack:SetColorTexture(0.28, 0.24, 0.16, 0.95)
+    lifeTrack:SetColorTexture(C.accentDim[1], C.accentDim[2], C.accentDim[3], 0.95)
   end
   lifeTrack:SetPoint("LEFT", toastLifeSlider, "LEFT", 0, 0)
   lifeTrack:SetPoint("RIGHT", toastLifeSlider, "RIGHT", 0, 0)
@@ -582,7 +583,7 @@ local function build(host)
     lifePainted = lifeThumb:SetTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
   end
   if not lifePainted and type(lifeThumb.SetColorTexture) == "function" then
-    lifeThumb:SetColorTexture(0.9, 0.78, 0.35, 1)
+    lifeThumb:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 1)
   end
   if type(toastLifeSlider.SetThumbTexture) == "function" then
     toastLifeSlider:SetThumbTexture(lifeThumb)

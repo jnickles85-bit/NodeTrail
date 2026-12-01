@@ -4,7 +4,7 @@
 -- stack by hardcoded y offsets from the top (-24, -60, -94, -135, -152, -203,
 -- -258, -293, -309) and anchored the About/help block to the content frame's
 -- BOTTOM edge. The offsets were tuned for a 555-unit body; inside the unified
--- window the body is 481 units (the rail took width, not height: the panel's
+-- window the body is 455 units (the rail took width, not height: the panel's
 -- interior spans 661 px at 1.5 px per unit), so the bottom-anchored block climbed
 -- 74 units up into the stack and printed the About paragraph over Role, Class and
 -- the role note. Role and Class themselves sit 16 units apart, which is a
@@ -15,7 +15,7 @@
 --   S2 Role and Class: do not overlap, and Class is BELOW Role;
 --   S3 the About block does not overlap anything above it, and its last line
 --      (the Tip line) is inside the content and collides with nothing;
---   S4 the same numbers at 481 and at 555: every block's offset from the top is
+--   S4 the same numbers at 455 and at 529: every block's offset from the top is
 --      independent of the body height (this is what "flowing layout" buys);
 --   S5 the content is taller than the body, so it is reached by SCROLLING, and
 --      the scroll ends exactly at the content's bottom (no lost tail);
@@ -133,8 +133,8 @@ if not L then
 end
 
 local body = C.Rect(content)
-check(math.abs(body.height - 481) < 0.5,
-  "precondition: the modelled body is 481 units (got " .. string.format("%.1f", body.height) .. ")")
+check(math.abs(body.height - 455) < 0.5,
+  "precondition: the modelled body is 455 units (got " .. string.format("%.1f", body.height) .. ")")
 
 local host = L.host
 local blocks = {}
@@ -201,15 +201,15 @@ if type(about) == "table" then
 end
 
 -- S4 — the flow does not depend on the body height.
-local tops481 = {}
+local tops455 = {}
 for i, b in ipairs(blocks) do
-  tops481[i] = C.Rect(b.region).top - C.Rect(L.content).top
+  tops455[i] = C.Rect(b.region).top - C.Rect(L.content).top
 end
 
-local L2 = layoutAt(920, 579)   -- standalone model: content 555
+local L2 = layoutAt(920, 579)   -- standalone model: content 529
 check(L2 ~= nil, "the tab renders again at the standalone body height")
 local body2 = C.Rect(content)
-check(math.abs(body2.height - 555) < 0.5,
+check(math.abs(body2.height - 529) < 0.5,
   "precondition: the standalone body is 555 units (got " .. string.format("%.1f", body2.height) .. ")")
 
 local blocks2 = {}
@@ -224,9 +224,9 @@ check(#blocks2 == #blocks, "S4 the same blocks are placed at both heights ("
 if #blocks2 == #blocks then
   for i = 1, #blocks do
     local off2 = C.Rect(blocks2[i].region).top - C.Rect(L2.content).top
-    check(math.abs(off2 - tops481[i]) < EPS,
+    check(math.abs(off2 - tops455[i]) < EPS,
       "S4 block " .. i .. " is at the same offset from the top at 481 and 555 ("
-        .. string.format("%.2f", tops481[i]) .. " vs " .. string.format("%.2f", off2) .. ")")
+        .. string.format("%.2f", tops455[i]) .. " vs " .. string.format("%.2f", off2) .. ")")
   end
 end
 

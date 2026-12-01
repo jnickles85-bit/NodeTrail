@@ -25,8 +25,11 @@
 --      clamp with a taller box;
 --   A5 the page is what FITS: every shown row is inside the viewport, and the
 --      next admitted row would not fit (so nothing is pushed outside the panel);
---   A6 the same holds at the unified window's body height (481 units) as at the
---      standalone 555: the stacking rule depends on the text, not the body.
+--   A6 the same holds at the unified window's body height as at the
+--      standalone body: the stacking rule depends on the text, not the body.
+--      (Phase 4: the character chip takes the content's top — 54 units on
+--      Upgrades, 24 collapsed elsewhere, plus the 10-unit gap — so the
+--      modelled window body on the Log tab measures 455.)
 --
 -- The heights come from tests/support/wowclient.lua, which now measures a
 -- FontString the way the client does (wrapped lines included). Before this card
@@ -154,8 +157,9 @@ local main = content and content:GetParent()
 --- Model the body the tab actually gets inside the unified window: the vendored
 --- frame is SetAllPoints(host), the rail is re-anchored to the frame's top-left
 --- (SF.SetHostedChrome, via Window.AttachTouchstone) and the content frame runs
---- beside it — 8 below the frame's top, 16 above its bottom. 481 is the height
---- that leaves at this modelled size (the rail took width, not height).
+--- beside it — 8 below the frame's top, 16 above its bottom. (Phase 4: the
+--- content now hangs off the character chip's bottom; the chip's collapsed
+--- height is what this modelled size leaves.)
 local function setBody(width, height)
   if type(main) ~= "table" then return end
   main:SetSize(width, height)
@@ -262,7 +266,7 @@ local function checkList(label, firstRowName, reasonOf, viewportOf, rowsOf, admi
   end
 end
 
--- ── Standalone body (555 units) ─────────────────────────────────────────────
+-- ── Standalone body ────────────────────────────────────────────────────────
 SF.SelectTab("upgrades")
 
 local upgradeState = SF.UpgradesTabState()
@@ -271,7 +275,7 @@ check(upgradeState.total == #UPGRADE_LINKS,
 check(upgradeState.admitted == #UPGRADE_LINKS,
   "every verdict is admitted (Show all is the default)")
 
-checkList("Upgrades@555", "TouchstoneUpgradeRow1",
+checkList("Upgrades@standalone", "TouchstoneUpgradeRow1",
   function(row) return row.reason end,
   function(row) return row:GetParent():GetParent() end,
   function(row) return row:GetParent():GetChildren() end,
@@ -283,28 +287,28 @@ local logState = SF.LogTabState()
 check(logState.total == #LOG_ENTRIES,
   "the fixture's log entries reach the tab (" .. tostring(logState.total) .. ")")
 
-checkList("Log@555", "TouchstoneLogRow1",
+checkList("Log@standalone", "TouchstoneLogRow1",
   function(row) return row.reason end,
   function(row) return row:GetParent():GetParent() end,
   function(row) return row:GetParent():GetChildren() end,
   logState.total)
 
--- ── The unified window's body (481 units) ───────────────────────────────────
+-- ── The unified window's body (455 units on the Log tab) ──────────────────
 -- A6: the same rule at the height the tab actually has inside MightiePack.
 setBody(936, 505)
 local bodyHeight = C.Rect(content).height
-check(math.abs(bodyHeight - 481) < 0.5,
-  "precondition: the modelled body is 481 units (got " .. string.format("%.1f", bodyHeight) .. ")")
+check(math.abs(bodyHeight - 455) < 0.5,
+  "precondition: the modelled body is 455 units (got " .. string.format("%.1f", bodyHeight) .. ")")
 
 SF.SelectTab("upgrades")
-checkList("Upgrades@481", "TouchstoneUpgradeRow1",
+checkList("Upgrades@window", "TouchstoneUpgradeRow1",
   function(row) return row.reason end,
   function(row) return row:GetParent():GetParent() end,
   function(row) return row:GetParent():GetChildren() end,
   SF.UpgradesTabState().admitted)
 
 SF.SelectTab("log")
-checkList("Log@481", "TouchstoneLogRow1",
+checkList("Log@window", "TouchstoneLogRow1",
   function(row) return row.reason end,
   function(row) return row:GetParent():GetParent() end,
   function(row) return row:GetParent():GetChildren() end,
