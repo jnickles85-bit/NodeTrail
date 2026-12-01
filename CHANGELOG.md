@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+- **The Phase 2 cards paint in the live client now.** v0.3.19-beta's card frames were created without BackdropTemplate, and on this client a plain frame has no backdrop at all — so the pills and shadows drew but the cards themselves (and the item icons, whose id is now also read from the row's own link when the record carries none) never appeared in game. The card frames are templated now, the way every other backdropped surface in the pack already was, and a spec pins both facts.
+
 ### Held for the next release
 - **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
   re-derives the M11 pin first.
