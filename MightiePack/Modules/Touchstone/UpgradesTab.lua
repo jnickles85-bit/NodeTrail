@@ -235,14 +235,23 @@ end
 -- handed over, so the caller keeps its plain-click behaviour otherwise.
 -- Both client surfaces are probed at call time, like every other surface
 -- this file reads: an absent insert or an unshifted click changes nothing.
+-- The insert only lands while a chat edit box is open; with none open the
+-- click opens the chat with the link in the box instead, as a bag
+-- shift-click does (Dec 1: the link silently went nowhere otherwise).
 local function shiftLink(link)
   if type(link) ~= "string" then return false end
   if type(IsShiftKeyDown) ~= "function" or not IsShiftKeyDown() then
     return false
   end
-  if type(ChatEdit_InsertLink) ~= "function" then return false end
-  local ok = pcall(ChatEdit_InsertLink, link)
-  return ok
+  if type(ChatEdit_InsertLink) == "function" then
+    local ok, inserted = pcall(ChatEdit_InsertLink, link)
+    if ok and inserted then return true end
+  end
+  if type(ChatFrame_OpenChat) == "function" then
+    local ok = pcall(ChatFrame_OpenChat, link)
+    if ok then return true end
+  end
+  return false
 end
 
 -- Rows, in the card's order: UPGRADE, then TRADE_OFF, then the rest. The tail

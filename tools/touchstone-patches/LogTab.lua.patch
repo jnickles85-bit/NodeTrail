@@ -30,6 +30,7 @@ Phase 2 edge fix (Nov 30, Bruce): the card border is eight textures hand-sliced 
 Phase 3 (Concept A, Nov 30): ROW_W is dead — the list width derives from the host (listWidth, the pre-rail 780 kept only as a fallback), the CHANGE column is right-anchored to the labels frame, and the row parent re-reads its width on every layout pass.
 Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyHeadingFont).
 (shift-link) Log rows are Buttons now (a plain Frame takes no click on this client) and bind row.__link in the layout, so SHIFT-click puts the logged item's link in chat (UI/UX audit §4.1); hover and geometry unchanged, plain click stays inert.
+(shift-click-open-chat) shiftLink: when the insert reports nowhere to land (no chat edit box open), open the chat with the link via ChatFrame_OpenChat instead of silently dropping it — Jeremy's Dec 1 in-game report (the link only appeared when chat was already open). ChatFrame_OpenChat joins .luacheckrc's globals.
 @@ -19,8 +19,53 @@
  local SF = StatForge
  local C = SF.Colors
@@ -198,7 +199,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
        }
      end
    end
-@@ -144,82 +240,300 @@
+@@ -144,82 +240,309 @@
  end
  
  function SF.LogTabState()
@@ -296,14 +297,23 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
 +-- handed over, so the caller keeps its plain-click behaviour otherwise.
 +-- Both client surfaces are probed at call time, like every other surface
 +-- this file reads: an absent insert or an unshifted click changes nothing.
++-- The insert only lands while a chat edit box is open; with none open the
++-- click opens the chat with the link in the box instead, as a bag
++-- shift-click does (Dec 1: the link silently went nowhere otherwise).
 +local function shiftLink(link)
 +  if type(link) ~= "string" then return false end
 +  if type(IsShiftKeyDown) ~= "function" or not IsShiftKeyDown() then
 +    return false
 +  end
-+  if type(ChatEdit_InsertLink) ~= "function" then return false end
-+  local ok = pcall(ChatEdit_InsertLink, link)
-+  return ok
++  if type(ChatEdit_InsertLink) == "function" then
++    local ok, inserted = pcall(ChatEdit_InsertLink, link)
++    if ok and inserted then return true end
++  end
++  if type(ChatFrame_OpenChat) == "function" then
++    local ok = pcall(ChatFrame_OpenChat, link)
++    if ok then return true end
++  end
++  return false
  end
  
  local function buildRow(parent, index)
@@ -544,7 +554,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
      state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
      if state.layout then state.layout() end
    end
-@@ -247,28 +561,66 @@
+@@ -247,28 +570,66 @@
      end
    end
  
@@ -623,7 +633,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
    end
    state.layout()
  end
-@@ -279,19 +631,22 @@
+@@ -279,19 +640,22 @@
    repopulate(host)
  
    local total = #state.rows
