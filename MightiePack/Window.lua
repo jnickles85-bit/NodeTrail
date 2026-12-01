@@ -476,11 +476,48 @@ function W._Ensure()
     end
   end
 
-  -- The chrome frame keeps a border and no fill: a hairline edge, not the old
-  -- 32px dialog frame. The fill is W.bg above; a bgFile here would sit in
-  -- DIALOG, above every hosted body, which is exactly the defect t_5d0cc41a
-  -- fixed.
-  if type(f.SetBackdrop) == "function" then
+  -- The chrome frame's border (Concept A Phase 3): a rounded, gold-trimmed
+  -- ring drawn as eight textures sliced from the shipped panel-edge art —
+  -- the card borders' mechanism, adopted after the backdrop's edge tiling
+  -- shredded a ring texture on the cards (v0.3.20-beta). The frame keeps NO
+  -- fill: the fill is W.bg above; a bgFile here would sit in DIALOG, above
+  -- every hosted body, which is exactly the defect t_5d0cc41a fixed. If the
+  -- art cannot be resolved, the old hairline backdrop stands instead.
+  local ringDrawn = false
+  local SF = rawget(_G, "StatForge")
+  if type(SF) == "table" and type(SF.AssetPath) == "function"
+    and type(f.CreateTexture) == "function" then
+    local path = SF.AssetPath("panel-edge.tga")
+    local T3, CORNER = 1 / 3, 24
+    local r, g, b = T.R("cardLine")
+    local pieces = {}
+    local function piece(coords, point, relPoint, x, y, w, h, point2, relPoint2, x2, y2)
+      local t = f:CreateTexture(nil, "BORDER")
+      t:SetTexture(path)
+      t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+      t:SetVertexColor(r, g, b, 1)
+      if w then t:SetSize(w, h) end
+      t:SetPoint(point, f, relPoint, x, y)
+      if point2 then t:SetPoint(point2, f, relPoint2, x2, y2) end
+      pieces[#pieces + 1] = t
+      return t
+    end
+    piece({ 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER)
+    piece({ 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER)
+    piece({ 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 0, 0, CORNER, CORNER)
+    piece({ 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0, CORNER, CORNER)
+    piece({ T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", CORNER, 0, nil, nil,
+      "TOPRIGHT", "TOPRIGHT", -CORNER, 0):SetHeight(CORNER)
+    piece({ T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", CORNER, 0, nil, nil,
+      "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, 0):SetHeight(CORNER)
+    piece({ 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", 0, -CORNER, nil, nil,
+      "BOTTOMLEFT", "BOTTOMLEFT", 0, CORNER):SetWidth(CORNER)
+    piece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", 0, -CORNER, nil, nil,
+      "BOTTOMRIGHT", "BOTTOMRIGHT", 0, CORNER):SetWidth(CORNER)
+    W.frameRing = pieces
+    ringDrawn = true
+  end
+  if not ringDrawn and type(f.SetBackdrop) == "function" then
     call(f, "SetBackdrop", {
       edgeFile = T.tex.edge,
       tile = false, edgeSize = T.size.windowEdge,

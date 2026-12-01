@@ -25,8 +25,8 @@
 --      clamp with a taller box;
 --   A5 the page is what FITS: every shown row is inside the viewport, and the
 --      next admitted row would not fit (so nothing is pushed outside the panel);
---   A6 the same holds at the unified window's body height (441 units) as at the
---      standalone 515: the stacking rule depends on the text, not the body.
+--   A6 the same holds at the unified window's body height (481 units) as at the
+--      standalone 555: the stacking rule depends on the text, not the body.
 --
 -- The heights come from tests/support/wowclient.lua, which now measures a
 -- FontString the way the client does (wrapped lines included). Before this card
@@ -152,18 +152,21 @@ check(type(content) == "table", "the window built its content frame")
 local main = content and content:GetParent()
 
 --- Model the body the tab actually gets inside the unified window: the vendored
---- frame is SetAllPoints(host), the inner strip is re-anchored to the frame's top
---- (Window.AttachTouchstone) and the content frame hangs 48 below it and 16 above
---- the bottom. 441 is the height measured on the owner's screenshot.
+--- frame is SetAllPoints(host), the rail is re-anchored to the frame's top-left
+--- (SF.SetHostedChrome, via Window.AttachTouchstone) and the content frame runs
+--- beside it — 8 below the frame's top, 16 above its bottom. 481 is the height
+--- that leaves at this modelled size (the rail took width, not height).
 local function setBody(width, height)
   if type(main) ~= "table" then return end
   main:SetSize(width, height)
-  for _, child in ipairs(main:GetChildren()) do
-    if child ~= content and child:GetHeight() == 32 then
-      child:ClearAllPoints()
-      child:SetPoint("TOPLEFT", main, "TOPLEFT", 12, -8)
-      child:SetPoint("TOPRIGHT", main, "TOPRIGHT", -12, -8)
-    end
+  -- Model the hosted re-anchor (SF.SetHostedChrome, via AttachTouchstone):
+  -- the rail moves to the frame's own top-left and runs its full height.
+  local rail = SF.Chrome() and SF.Chrome().strip
+  if type(rail) == "table" then
+    rail:ClearAllPoints()
+    rail:SetPoint("TOPLEFT", main, "TOPLEFT", 12, -8)
+    rail:SetPoint("BOTTOMLEFT", main, "BOTTOMLEFT", 12, 16)
+    rail:SetWidth(176)
   end
 end
 
@@ -259,7 +262,7 @@ local function checkList(label, firstRowName, reasonOf, viewportOf, rowsOf, admi
   end
 end
 
--- ── Standalone body (515 units) ─────────────────────────────────────────────
+-- ── Standalone body (555 units) ─────────────────────────────────────────────
 SF.SelectTab("upgrades")
 
 local upgradeState = SF.UpgradesTabState()
@@ -268,7 +271,7 @@ check(upgradeState.total == #UPGRADE_LINKS,
 check(upgradeState.admitted == #UPGRADE_LINKS,
   "every verdict is admitted (Show all is the default)")
 
-checkList("Upgrades@515", "TouchstoneUpgradeRow1",
+checkList("Upgrades@555", "TouchstoneUpgradeRow1",
   function(row) return row.reason end,
   function(row) return row:GetParent():GetParent() end,
   function(row) return row:GetParent():GetChildren() end,
@@ -280,28 +283,28 @@ local logState = SF.LogTabState()
 check(logState.total == #LOG_ENTRIES,
   "the fixture's log entries reach the tab (" .. tostring(logState.total) .. ")")
 
-checkList("Log@515", "TouchstoneLogRow1",
+checkList("Log@555", "TouchstoneLogRow1",
   function(row) return row.reason end,
   function(row) return row:GetParent():GetParent() end,
   function(row) return row:GetParent():GetChildren() end,
   logState.total)
 
--- ── The unified window's body (441 units) ───────────────────────────────────
+-- ── The unified window's body (481 units) ───────────────────────────────────
 -- A6: the same rule at the height the tab actually has inside MightiePack.
 setBody(936, 505)
 local bodyHeight = C.Rect(content).height
-check(math.abs(bodyHeight - 441) < 0.5,
-  "precondition: the modelled body is 441 units (got " .. string.format("%.1f", bodyHeight) .. ")")
+check(math.abs(bodyHeight - 481) < 0.5,
+  "precondition: the modelled body is 481 units (got " .. string.format("%.1f", bodyHeight) .. ")")
 
 SF.SelectTab("upgrades")
-checkList("Upgrades@441", "TouchstoneUpgradeRow1",
+checkList("Upgrades@481", "TouchstoneUpgradeRow1",
   function(row) return row.reason end,
   function(row) return row:GetParent():GetParent() end,
   function(row) return row:GetParent():GetChildren() end,
   SF.UpgradesTabState().admitted)
 
 SF.SelectTab("log")
-checkList("Log@441", "TouchstoneLogRow1",
+checkList("Log@481", "TouchstoneLogRow1",
   function(row) return row.reason end,
   function(row) return row:GetParent():GetParent() end,
   function(row) return row:GetParent():GetChildren() end,

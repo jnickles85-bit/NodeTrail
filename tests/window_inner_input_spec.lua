@@ -156,16 +156,16 @@ end
 check(body:GetParent() == host, "the Touchstone body is parented into the touchstone host")
 check(C.Visible(body), "the Touchstone body is visible inside the open window")
 
---- The vendored inner strip: the body's 32px child (the same frame
---- AttachTouchstone re-anchors). Found by measurement, not by name, because the
---- vendored UI names none of its strip frames.
-local strip
-for _, child in ipairs(body:GetChildren()) do
-  if math.abs(C.Rect(child).height - 32) < 0.5 then strip = child end
-end
-check(type(strip) == "table", "the body has its 32px inner tab strip")
+--- The vendored inner rail: the body's navigation child (the same frame
+--- AttachTouchstone's hosted path re-anchors). Found through the vendored
+--- UI's own published chrome references, because it names none of its rail
+--- frames.
+local strip = SF.Chrome() and SF.Chrome().strip
+check(type(strip) == "table" and strip:GetParent() == body
+  and math.abs(C.Rect(strip).width - 176) < 0.5,
+  "the body has its inner rail (176 wide)")
 if type(strip) ~= "table" then
-  print("window_inner_input_spec: cannot measure without the inner strip")
+  print("window_inner_input_spec: cannot measure without the inner rail")
   os.exit(1)
 end
 
@@ -179,7 +179,7 @@ for _, btn in ipairs(strip:GetChildren()) do
   end
 end
 check(#innerTabs == 3,
-  "the inner strip carries the three tabs (Upgrades / Log / Settings), found " .. #innerTabs)
+  "the inner rail carries the three tabs (Upgrades / Log / Settings), found " .. #innerTabs)
 if #innerTabs ~= 3 then
   print("window_inner_input_spec: cannot measure without the three inner tabs")
   os.exit(1)

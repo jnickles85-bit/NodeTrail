@@ -46,8 +46,7 @@
 # ChestAdvisorDB.toast.lifetime and always reading back the clamped
 # setting from toastState. render() re-reads it beside the scale slider.
 # The slash command and the persisted key are untouched.
---- a/OptionsTab.lua
-+++ b/OptionsTab.lua
+Phase 3 (Concept A, Nov 30): the Context column's offset and the paragraph widths derive from the content frame's real width (contentW / contextX), replacing the fixed 540 / 820 / 840 constants tuned for the pre-rail body.
 @@ -24,6 +24,16 @@
  local SF = StatForge
  local C = SF.Colors
@@ -239,7 +238,7 @@
  
    -- Card t_1c9d5a17: exactly one context box is checked, always. The stored word
    -- is the truth and a click only ASKS the slash handler to change it, so a
-@@ -157,37 +280,76 @@
+@@ -157,37 +280,84 @@
    end
  end
  
@@ -320,6 +319,14 @@
 +  host.content = content
 +  host.scroll = 0
 +
++  -- The body's width is DERIVED (Concept A Phase 3): the rail narrowed the
++  -- body, so this layout's wide constants — the Context column's offset, the
++  -- paragraph widths — read the content frame's real width instead, with the
++  -- pre-rail measure as the fallback for a frame reporting nothing yet.
++  local contentW = content:GetWidth() or 0
++  if type(contentW) ~= "number" or contentW <= 0 then contentW = 868 end
++  local contextX = math.max(340, contentW - 208)
++
 +  local title = SF.UI_CreateLabel(content, "Options", "GameFontNormalLarge")
 +  SF.UI_SetAccent(title)
    host.title = title
@@ -334,7 +341,7 @@
    l1:SetPoint("LEFT", cb1, "RIGHT", 4, 0)
    cb1:SetScript("OnClick", function(self)
      if not StatForgeDB then return end
-@@ -199,10 +361,9 @@
+@@ -199,10 +369,9 @@
    -- Card t_b7b5f60c (audit U1 §4): diagnostics behind a BUTTON. The panel and
    -- the `/sf diag` / `/up diag` chat commands are unchanged — this is an
    -- additional surface, not a replacement, so the command path keeps working.
@@ -347,7 +354,7 @@
      "GameFontHighlight")
    l2:SetPoint("LEFT", diagBtn, "RIGHT", 10, 0)
    l2:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
-@@ -217,8 +378,7 @@
+@@ -217,8 +386,7 @@
    -- rescales the window under the cursor, so a small drag runs the value to the
    -- end of the track. A drag updates the label only; the scale is applied on
    -- mouse-up. A SetValue that is not a drag still applies immediately.
@@ -357,7 +364,7 @@
    host.scaleLabel = scaleLabel
  
    local lo, hi = 0.5, 1.5
-@@ -226,7 +386,7 @@
+@@ -226,7 +394,7 @@
      lo, hi = SF.WindowScaleBounds()
    end
    local SLIDER_STEP = 0.05
@@ -366,7 +373,7 @@
    slider:SetOrientation("HORIZONTAL")
    slider:SetSize(360, 20)
    slider:SetPoint("TOPLEFT", scaleLabel, "BOTTOMLEFT", 0, -3)
-@@ -254,7 +414,7 @@
+@@ -254,7 +422,7 @@
    if type(slider.SetThumbTexture) == "function" then
      slider:SetThumbTexture(thumb)
    end
@@ -375,7 +382,7 @@
    scaleValue:SetPoint("LEFT", slider, "RIGHT", 12, 0)
    host.scaleValue = scaleValue
    host.scaleSlider = slider
-@@ -306,18 +466,20 @@
+@@ -306,18 +474,20 @@
  
    -- "What Touchstone shows". Every control writes through the slash handler
    -- that already owns the ChestAdvisorDB key, then syncShown re-reads it.
@@ -404,7 +411,7 @@
    detailFull:SetScript("OnClick", function()
      advisorSlash("detail full")
      syncShown(host)
-@@ -334,38 +496,136 @@
+@@ -334,38 +504,136 @@
    host.detailCompact = detailCompact
    host.detailUpgrades = detailUpgrades
  
@@ -413,7 +420,8 @@
      "Full always includes the numbers. Compact shows them while Shift is held. Upgrades only hides not-an-upgrade lines.",
      "GameFontHighlight")
 -  detailHint:SetPoint("TOPLEFT", 20, -203)
-   detailHint:SetWidth(820)
+-  detailHint:SetWidth(820)
++  detailHint:SetWidth(contentW - 8)
    detailHint:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
    host.detailHint = detailHint
  
@@ -549,7 +557,7 @@
    -- Card t_4ddeae90 (defect 2): ONE command, ONE chat line. This used to fire
    -- the four settings subcommands in a row, and the success echo prints once
    -- per call, so a single click produced four lines ("tooltip detail full",
-@@ -379,19 +639,27 @@
+@@ -379,19 +647,27 @@
      advisorSlash("reset")
      syncShown(host)
    end)
@@ -583,14 +591,15 @@
    host.classLabel = classLabel
    -- The reset control and class label are unnamed, so tests reach them here.
    -- Named checkboxes and the role row register themselves in CreateFrame.
-@@ -400,34 +668,119 @@
+@@ -400,34 +676,119 @@
      classLabel = classLabel,
    }
  
 -  local roleNote = SF.UI_CreateLabel(host, "", "GameFontHighlight")
 -  roleNote:SetPoint("TOPLEFT", classLabel, "BOTTOMLEFT", 0, -4)
+-  roleNote:SetWidth(820)
 +  local roleNote = SF.UI_CreateLabel(content, "", "GameFontHighlight")
-   roleNote:SetWidth(820)
++  roleNote:SetWidth(contentW - 8)
    roleNote:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
    host.roleNote = roleNote
  
@@ -626,7 +635,7 @@
 +  -- per character (Auto stores "auto") and rescans. The wording is a
 +  -- placeholder; the owner approves it.
 +  local gearRow = CreateFrame("Frame", "TouchstoneOptGearForRow", content)
-+  gearRow:SetSize(640, 28)
++  gearRow:SetSize(math.min(640, contentW - 8), 28)
 +  local gearBtn = SF.UI_CreateButton(gearRow, "Auto  v", 240, 24)
 +  gearBtn:SetPoint("LEFT", gearRow, "LEFT", 4, 0)
 +  -- The list is parented to the HOST, not to `content`: the viewport clips
@@ -727,7 +736,7 @@
  
    -- Card t_1c9d5a17: the CONTEXT — what the advice is judged for. It is the
    -- other per-character judgement setting (the role picks WHICH stat order the
-@@ -453,16 +806,56 @@
+@@ -453,16 +814,56 @@
    -- table (ChestAdvisor.contextOptions): the command and this tab cannot drift.
    -- A host whose advisor did not resolve draws the heading and no boxes rather
    -- than a second, hand-copied list of words.
@@ -744,7 +753,7 @@
 +  -- and no y of its own, so it goes wherever relayout() puts Role. The boxes hang
 +  -- off this heading (below), so the whole column scrolls and clips as one.
 +  local contextHeader = SF.UI_CreateLabel(content, "Context", "GameFontNormal")
-+  contextHeader:SetPoint("TOPLEFT", roleHeader, "TOPLEFT", 540, 0)
++  contextHeader:SetPoint("TOPLEFT", roleHeader, "TOPLEFT", contextX, 0)
 +  -- Fold (MightiePack host): the heading is painted with the accent IN FORCE and
 +  -- registered for the host's late repaint through the pin's own hook. In force
 +  -- means the host's claimed palette when one was claimed (SF.SetTheme), and the
@@ -789,7 +798,7 @@
      cb:SetScript("OnClick", function()
        advisorSlash("context " .. opt.word)
        syncShown(host)
-@@ -482,7 +875,6 @@
+@@ -482,7 +883,6 @@
      end)
      cb:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
      host.contextChecks[opt.word] = cb
@@ -797,7 +806,7 @@
    end
    -- The heading is unnamed, so a test reaches it the way it reaches the reset
    -- button and the class label.
-@@ -491,24 +883,23 @@
+@@ -491,25 +891,24 @@
      SF.optionControls.contextChecks = host.contextChecks
    end
  
@@ -823,6 +832,7 @@
 -  -- the bottom of its 32-tall checkboxes.
 -  local about = SF.UI_CreateLabel(host, "", "GameFontHighlight")
 -  about:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 20, 4)
+-  about:SetWidth(840)
 +  -- History, because this is the second time its tail left the panel. Card
 +  -- t_4ddeae90 pinned the block to the BOTTOM of a fixed 515-unit stack so it
 +  -- could not fall outside at any line height. Card t_4e5ad8a4 then replaced
@@ -835,10 +845,11 @@
 +  -- scale 1.00). Same miss as the Context heading (audit A3).
 +  -- tests/touchstone_settings_clip_spec.lua pins it.
 +  local about = SF.UI_CreateLabel(content, "", "GameFontHighlight")
-   about:SetWidth(840)
++  about:SetWidth(contentW - 8)
    about:SetJustifyH("LEFT")
    -- The heading carries the accent as a colour CODE inside the string, so no
-@@ -537,14 +928,131 @@
+   -- SetTextColor can repaint it. It is built through ONE function that a host's
+@@ -537,14 +936,131 @@
    end
    about:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
    host.about = about
@@ -970,7 +981,7 @@
    local hideMini = StatForgeDB and StatForgeDB.minimapHide
    if host.minimapCheck then host.minimapCheck:SetChecked(not hideMini) end
    if host.scaleSlider and type(SF.GetWindowScale) == "function" then
-@@ -555,7 +1063,20 @@
+@@ -555,7 +1071,20 @@
        host.scaleValue:SetText(string.format("%.2f", SF.GetWindowScale()))
      end
    end
