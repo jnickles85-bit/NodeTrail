@@ -15,17 +15,19 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   tiebreak (`t_a4124aed`; fix written and held).
 - Contract Y (`t_0bf5c207`) — parked, not scheduled. Superseded by the engine measurement, not by neglect.
 
+## [0.3.26-beta] - 2026-11-30
+
 ### Fixed
 - **The character chip's spec pill and medallion, from the owner's v0.3.25 check.** The pill sliced its cap texture in thirds — but pill-cap.tga is a cap, not a strip, so the pill drew as a gold ribbon and its word sat half on the dark: it now uses the card pills' own anatomy (whole cap, flipped cap, plain stretch between). The medallion's portrait rendered black on this client and its painted mask square showed its edges: the medallion now wears the class badge (round art that always answers), cropped by a real alpha mask where the client offers one, and the painted square is gone.
+
+### Changed
+- **Diagnostics wears the palette now.** Its window kept three colour literals the redesign never reached — a blue-black fill, the retired teal border, a slate hint line — because the file ships pristine from upstream. A small ninth patch (palette reads only, recorded in the sync tool as a bridge) points those three at the same palette every other surface reads; the matching upstream fold is carded, and the patch retires at the first re-pin that carries it.
 
 ## [0.3.25-beta] - 2026-11-30
 
 ### Added
 - **Concept A, Phase 4 — the character chip.** At the top of the Touchstone body: your portrait in a gold-ringed medallion, your name, level and class, the spec Touchstone is judging for as a gold pill, and how many upgrades are in your bags. On the Log and Settings tabs it collapses to one line (name · spec · context) so it takes no room there. The count refreshes whenever the Upgrades list re-judges.
 - **A heading serif.** Headings — the window title, the Touchstone brand name, the character name, the tab titles — are set in EB Garamond SemiBold, shipped with the pack under the SIL Open Font License (the licence ships beside it). Body text stays on the client's fonts; if the font cannot be set on a client, the heading keeps the client font.
-
-### Changed
-- **Diagnostics wears the palette now.** Its window kept three colour literals the redesign never reached — a blue-black fill, the retired teal border, a slate hint line — because the file ships pristine from upstream. A small ninth patch (palette reads only, recorded in the sync tool as a bridge) points those three at the same palette every other surface reads; the matching upstream fold is carded, and the patch retires at the first re-pin that carries it.
 
 ### Changed
 - **Concept A, Phase 4 — the leftover surfaces join the drawing.** The first-use splash's panel wears a drawn gold ring like the window's; the minimap button's icon is the compass mark and its ring takes the accent; the Bug Report popup's fill and border are drawn from the rounded panel art instead of a square sheet and hairline.
