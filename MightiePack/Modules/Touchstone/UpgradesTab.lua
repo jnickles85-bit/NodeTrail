@@ -228,6 +228,23 @@ local function openBags()
   return false
 end
 
+-- Shift-click a row: put the item's link in the chat edit box, the way every
+-- other item list in the game does (UI/UX audit §4.1: links were displayed
+-- everywhere and insertable nowhere — the player had to find the physical
+-- item in their bags to show it to anyone). True only when the link was
+-- handed over, so the caller keeps its plain-click behaviour otherwise.
+-- Both client surfaces are probed at call time, like every other surface
+-- this file reads: an absent insert or an unshifted click changes nothing.
+local function shiftLink(link)
+  if type(link) ~= "string" then return false end
+  if type(IsShiftKeyDown) ~= "function" or not IsShiftKeyDown() then
+    return false
+  end
+  if type(ChatEdit_InsertLink) ~= "function" then return false end
+  local ok = pcall(ChatEdit_InsertLink, link)
+  return ok
+end
+
 -- Rows, in the card's order: UPGRADE, then TRADE_OFF, then the rest. The tail
 -- inside a rank is ordered by name then link, so the list is repeatable rather
 -- than dependent on pairs() order.
@@ -557,8 +574,12 @@ local function buildRow(parent, index)
     if GameTooltip then GameTooltip:Hide() end
   end)
   -- Click opens the bags. Flashing the cell is the sweep card's business; this
-  -- only gets the player to the right window.
-  row:SetScript("OnClick", function() openBags() end)
+  -- only gets the player to the right window. SHIFT-click instead puts the
+  -- item's link in chat (shiftLink, above) and leaves the bags shut.
+  row:SetScript("OnClick", function(self)
+    if shiftLink(self.__link) then return end
+    openBags()
+  end)
 
   return row
 end

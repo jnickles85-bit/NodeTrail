@@ -32,6 +32,7 @@ Phase 2 card fix (Nov 30, Bruce): the card frame is created with BackdropTemplat
 Phase 2 edge/icon fix (Nov 30, Bruce): the card border is eight textures hand-sliced from card-edge.tga (the backdrop edgeFile tiles a ring texture into dashes on this client), the backdrop is a flat fill only, and the Upgrades icon tries C_Item, the legacy GetItemIcon, then the container reads on the item's bag/slot (which buildRows now carries).
 Phase 3 (Concept A, Nov 30): ROW_W is dead — the list width derives from the host (listWidth, the pre-rail 780 kept only as a fallback), the SLOT column is right-anchored to the labels frame, and the row parent re-reads its width on every layout pass.
 Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.ApplyHeadingFont), and every layout ends by refreshing the character chip's count (SF.RefreshChip), so a re-judge lands on the chip without a tab switch.
+(shift-link) SHIFT-click on an Upgrades row puts the item's link in the chat edit box (UI/UX audit §4.1) instead of opening the bags; plain click unchanged. New local shiftLink probes IsShiftKeyDown and ChatEdit_InsertLink at call time.
 @@ -15,9 +15,11 @@
  ---   * the verdict data — ChestAdvisor.getVerdicts();
  ---   * the item's real client icon — C_Item.GetItemIconByID (the toast's own read);
@@ -226,7 +227,31 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
  
  -- Open the bags so the player can see the cell the row is about. Guarded against
  -- every name this client family has used; the sweep card owns marker behaviour,
-@@ -154,9 +240,18 @@
+@@ -140,6 +226,23 @@
+     end
+   end
+   return false
++end
++
++-- Shift-click a row: put the item's link in the chat edit box, the way every
++-- other item list in the game does (UI/UX audit §4.1: links were displayed
++-- everywhere and insertable nowhere — the player had to find the physical
++-- item in their bags to show it to anyone). True only when the link was
++-- handed over, so the caller keeps its plain-click behaviour otherwise.
++-- Both client surfaces are probed at call time, like every other surface
++-- this file reads: an absent insert or an unshifted click changes nothing.
++local function shiftLink(link)
++  if type(link) ~= "string" then return false end
++  if type(IsShiftKeyDown) ~= "function" or not IsShiftKeyDown() then
++    return false
++  end
++  if type(ChatEdit_InsertLink) ~= "function" then return false end
++  local ok = pcall(ChatEdit_InsertLink, link)
++  return ok
+ end
+ 
+ -- Rows, in the card's order: UPGRADE, then TRADE_OFF, then the rest. The tail
+@@ -154,9 +257,18 @@
        rows[#rows + 1] = {
          link     = link,
          verdict  = row.verdict,
@@ -245,7 +270,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
          name     = name,
          quality  = quality,
          rank     = verdictRank(row.verdict),
-@@ -182,40 +277,36 @@
+@@ -182,40 +294,36 @@
    rendered = {},   -- the rows the toggle admits
    pool     = {},   -- one Button per index, created once
    offset   = 0,
@@ -303,7 +328,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
      offset   = state.offset,
      rows     = {},
      rendered = {},
-@@ -232,17 +323,12 @@
+@@ -232,17 +340,12 @@
        slotWord = r.slotWord, name = r.name, rank = r.rank,
      }
    end
@@ -324,7 +349,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
    return out
  end
  
-@@ -259,55 +345,215 @@
+@@ -259,114 +362,333 @@
  
  -- ---------------------------------------------------------------------------
  -- One-time widget build. Everything created here is created exactly once.
@@ -571,7 +596,15 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
      if GameTooltip then GameTooltip:Hide() end
    end)
    -- Click opens the bags. Flashing the cell is the sweep card's business; this
-@@ -317,56 +563,111 @@
+-  -- only gets the player to the right window.
+-  row:SetScript("OnClick", function() openBags() end)
++  -- only gets the player to the right window. SHIFT-click instead puts the
++  -- item's link in chat (shiftLink, above) and leaves the bags shut.
++  row:SetScript("OnClick", function(self)
++    if shiftLink(self.__link) then return end
++    openBags()
++  end)
+ 
    return row
  end
  
@@ -705,7 +738,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
      state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
      if state.layout then state.layout() end
    end
-@@ -405,42 +706,136 @@
+@@ -405,42 +727,136 @@
      end
    end
  
@@ -864,7 +897,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
    end
    state.layout()
  end
-@@ -455,20 +850,38 @@
+@@ -455,20 +871,38 @@
    host.toggle:SetLabel(state.showAll and "Upgrades only" or "Show all")
  
    local total = #state.rows
