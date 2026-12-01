@@ -359,8 +359,9 @@ function SF.ShowDiagnosticsPanel()
     edgeSize = 1,
     insets = { left = 1, right = 1, top = 1, bottom = 1 },
   })
-  f:SetBackdropColor(0.043, 0.047, 0.063, 0.97)
-  f:SetBackdropBorderColor(0.271, 0.635, 0.620, 0.85)
+  local DC = SF.Colors
+  f:SetBackdropColor(DC.bg[1], DC.bg[2], DC.bg[3], 0.97)
+  f:SetBackdropBorderColor(DC.border[1], DC.border[2], DC.border[3], 0.85)
 
   local titleBar = CreateFrame("Frame", nil, f, "BackdropTemplate")
   titleBar:SetPoint("TOPLEFT", 1, -1)
@@ -384,7 +385,7 @@ function SF.ShowDiagnosticsPanel()
   hint:SetJustifyH("LEFT")
   hint:SetText("Every API is listed as PRESENT or ABSENT — the first ABSENT line is usually the bug. "
     .. "Re-run this after changing zones or reloading; it always reads live state.")
-  hint:SetTextColor(0.482, 0.506, 0.588)
+  hint:SetTextColor(DC.textMuted[1], DC.textMuted[2], DC.textMuted[3])
 
   local refreshBtn = SF.UI_CreateButton(f, "Refresh", 110, 26)
   refreshBtn:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", -8, -10)
