@@ -42,7 +42,7 @@ local CARD_PAD    = LIST.cardPad or 10
 local PILL_H      = LIST.pillH or 16
 local PILL_SIZE   = LIST.pillSize or 10.5
 local PILL_GAP    = 3
-local ROW_W       = 780
+local ROW_W_FALLBACK = 780   -- the pre-rail list width; fallback only
 local BODY_PAD    = (type(MightiePackTheme) == "table"
   and type(MightiePackTheme.size) == "table"
   and tonumber(MightiePackTheme.size.bodyPad)) or 20
@@ -177,6 +177,19 @@ local state = {
   host   = nil,
   layout = nil,
 }
+
+-- The list's width is DERIVED (Concept A Phase 3), as in the Upgrades tab:
+-- the host's width minus the body's pads, read when layout runs; the
+-- pre-rail measure survives only as the fallback.
+local function listWidth(host)
+  local h = host or state.host
+  local w = 0
+  if type(h) == "table" and type(h.GetWidth) == "function" then
+    w = h:GetWidth() or 0
+  end
+  if type(w) ~= "number" or w <= 0 then return ROW_W_FALLBACK end
+  return math.max(320, w - BODY_PAD * 2)
+end
 
 -- Read the log into render rows, oldest-first (the stored order), capped read.
 local function readRows()
@@ -368,7 +381,7 @@ local function buildRow(parent, index)
   row.pill, row.pillCapL, row.pillCapR, row.pillMid = pill, capL, capR, mid
   row.verdictWord = verdict
 
-  local textWidth = ROW_W - ROW_INSET * 2 - CARD_PAD - CHANGE_W - CARD_PAD - 8
+  local textWidth = listWidth() - ROW_INSET * 2 - CARD_PAD - CHANGE_W - CARD_PAD - 8
   if textWidth < 120 then textWidth = 120 end
 
   local name = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -469,8 +482,13 @@ local function build(host)
   -- Phase 2: the pill sits inside the item column, as in Upgrades — no
   -- separate VERDICT column to label.
   host.colItem = columnLabel("ITEM AND REASON", ROW_INSET + CARD_PAD,
-    ROW_W - (ROW_INSET + CARD_PAD) - CHANGE_W - 8)
-  host.colChange = columnLabel("CHANGE", ROW_W - ROW_INSET * 2 - CHANGE_W, CHANGE_W, "RIGHT")
+    listWidth(host) - (ROW_INSET + CARD_PAD) - CHANGE_W - 8)
+  host.colChange = columnLabel("CHANGE", listWidth(host) - ROW_INSET * 2 - CHANGE_W, CHANGE_W, "RIGHT")
+  -- Right-anchored to the labels frame (Phase 3), as in the Upgrades tab:
+  -- the right edge is a fact about the frame, not a width constant.
+  host.colChange:ClearAllPoints()
+  host.colChange:SetPoint("TOPRIGHT", labels, "TOPRIGHT", -ROW_INSET * 2, 0)
+  host.colChange:SetWidth(CHANGE_W)
   host.columns = labels
 
   local viewport = CreateFrame("Frame", "TouchstoneLogViewport", host)
@@ -486,7 +504,7 @@ local function build(host)
 
   local rowParent = CreateFrame("Frame", nil, viewport)
   rowParent:SetPoint("TOPLEFT")
-  rowParent:SetWidth(ROW_W)
+  rowParent:SetWidth(listWidth(host))
   host.rowParent = rowParent
 
   local function scrollBy(delta)
@@ -529,6 +547,8 @@ local function repopulate(host)
   -- bottoms. SF.PageRows / SF.StackRow are the shared rule, so a change to one
   -- list's geometry cannot leave the other behind.
   state.layout = function()
+    -- The row parent's width follows the host (Phase 3), as in Upgrades.
+    if host.rowParent then host.rowParent:SetWidth(listWidth()) end
     for i, row in ipairs(state.pool) do
       local r = state.rows[i]
       if r then

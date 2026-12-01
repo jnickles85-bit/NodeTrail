@@ -166,9 +166,20 @@ end
 check(C.FillAlpha(win) == nil,
   "the window frame paints NO fill of its own: a fill on the DIALOG frame is the "
     .. "defect itself, whatever its colour (fill alpha " .. tostring(C.FillAlpha(win)) .. ")")
-local wbd = win:GetBackdrop() or {}
-check(type(wbd.edgeFile) == "string" and wbd.edgeFile ~= "",
-  "the window keeps its border texture (" .. tostring(wbd.edgeFile) .. ")")
+-- The border is DRAWN, not backdropped (Concept A Phase 3): eight textures
+-- sliced from the shipped panel-edge art, on the window frame itself. The
+-- backdrop edgeFile it replaced is the mechanism that tiled a ring texture
+-- into dashes on the cards (v0.3.20-beta) — it does not come back.
+local ring = W.frameRing
+check(type(ring) == "table" and #ring == 8,
+  "the window keeps its border: eight ring textures (got "
+    .. tostring(type(ring) == "table" and #ring or nil) .. ")")
+if type(ring) == "table" and type(ring[1]) == "table"
+  and type(ring[1].GetTexture) == "function" then
+  local tex = ring[1]:GetTexture()
+  check(type(tex) == "string" and tex:find("panel%-edge%.tga$") ~= nil,
+    "the ring is sliced from the shipped panel-edge art (" .. tostring(tex) .. ")")
+end
 
 -- ── 3. THE ORDER: fill < content < chrome ─────────────────────────────────
 if type(bg) == "table" then

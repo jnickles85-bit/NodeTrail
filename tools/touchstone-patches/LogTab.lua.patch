@@ -27,6 +27,7 @@
 # bag item). The gutter, its marker and the row rule retire.
 Phase 2 card fix (Nov 30, Bruce): the card frame is created with BackdropTemplate (a plain frame has no SetBackdrop on this client, so the first Phase 2 build's cards painted nothing in game).
 Phase 2 edge fix (Nov 30, Bruce): the card border is eight textures hand-sliced from card-edge.tga (the backdrop edgeFile tiles a ring texture into dashes on this client); the backdrop is a flat fill only.
+Phase 3 (Concept A, Nov 30): ROW_W is dead — the list width derives from the host (listWidth, the pre-rail 780 kept only as a fallback), the CHANGE column is right-anchored to the labels frame, and the row parent re-reads its width on every layout pass.
 @@ -19,8 +19,53 @@
  local SF = StatForge
  local C = SF.Colors
@@ -56,7 +57,7 @@ Phase 2 edge fix (Nov 30, Bruce): the card border is eight textures hand-sliced 
 +local PILL_H      = LIST.pillH or 16
 +local PILL_SIZE   = LIST.pillSize or 10.5
 +local PILL_GAP    = 3
-+local ROW_W       = 780
++local ROW_W_FALLBACK = 780   -- the pre-rail list width; fallback only
 +local BODY_PAD    = (type(MightiePackTheme) == "table"
 +  and type(MightiePackTheme.size) == "table"
 +  and tonumber(MightiePackTheme.size.bodyPad)) or 20
@@ -83,7 +84,7 @@ Phase 2 edge fix (Nov 30, Bruce): the card border is eight textures hand-sliced 
  
  -- The wall-clock stamp the log entry carries (`at`). The advisor's formatter
  -- is the one the chat print uses. This fallback is the same rule for a host
-@@ -70,31 +115,65 @@
+@@ -70,34 +115,81 @@
  end
  
  -- Which verdict colour: a recorded disagreement is a named negative, so it is
@@ -166,7 +167,23 @@ Phase 2 edge fix (Nov 30, Bruce): the card border is eight textures hand-sliced 
    host   = nil,
    layout = nil,
  }
-@@ -117,7 +196,11 @@
++
++-- The list's width is DERIVED (Concept A Phase 3), as in the Upgrades tab:
++-- the host's width minus the body's pads, read when layout runs; the
++-- pre-rail measure survives only as the fallback.
++local function listWidth(host)
++  local h = host or state.host
++  local w = 0
++  if type(h) == "table" and type(h.GetWidth) == "function" then
++    w = h:GetWidth() or 0
++  end
++  if type(w) ~= "number" or w <= 0 then return ROW_W_FALLBACK end
++  return math.max(320, w - BODY_PAD * 2)
++end
+ 
+ -- Read the log into render rows, oldest-first (the stored order), capped read.
+ local function readRows()
+@@ -117,7 +209,11 @@
          link    = e.link,
          name    = itemName(e.link),
          verdict = tostring(e.verdict),
@@ -179,7 +196,7 @@ Phase 2 edge fix (Nov 30, Bruce): the card border is eight textures hand-sliced 
        }
      end
    end
-@@ -144,82 +227,273 @@
+@@ -144,82 +240,278 @@
  end
  
  function SF.LogTabState()
@@ -334,7 +351,7 @@ Phase 2 edge fix (Nov 30, Bruce): the card border is eight textures hand-sliced 
 +  row.pill, row.pillCapL, row.pillCapR, row.pillMid = pill, capL, capR, mid
 +  row.verdictWord = verdict
 +
-+  local textWidth = ROW_W - ROW_INSET * 2 - CARD_PAD - CHANGE_W - CARD_PAD - 8
++  local textWidth = listWidth() - ROW_INSET * 2 - CARD_PAD - CHANGE_W - CARD_PAD - 8
 +  if textWidth < 120 then textWidth = 120 end
 +
 +  local name = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -465,8 +482,13 @@ Phase 2 edge fix (Nov 30, Bruce): the card border is eight textures hand-sliced 
 +  -- Phase 2: the pill sits inside the item column, as in Upgrades — no
 +  -- separate VERDICT column to label.
 +  host.colItem = columnLabel("ITEM AND REASON", ROW_INSET + CARD_PAD,
-+    ROW_W - (ROW_INSET + CARD_PAD) - CHANGE_W - 8)
-+  host.colChange = columnLabel("CHANGE", ROW_W - ROW_INSET * 2 - CHANGE_W, CHANGE_W, "RIGHT")
++    listWidth(host) - (ROW_INSET + CARD_PAD) - CHANGE_W - 8)
++  host.colChange = columnLabel("CHANGE", listWidth(host) - ROW_INSET * 2 - CHANGE_W, CHANGE_W, "RIGHT")
++  -- Right-anchored to the labels frame (Phase 3), as in the Upgrades tab:
++  -- the right edge is a fact about the frame, not a width constant.
++  host.colChange:ClearAllPoints()
++  host.colChange:SetPoint("TOPRIGHT", labels, "TOPRIGHT", -ROW_INSET * 2, 0)
++  host.colChange:SetWidth(CHANGE_W)
 +  host.columns = labels
 +
    local viewport = CreateFrame("Frame", "TouchstoneLogViewport", host)
@@ -485,7 +507,7 @@ Phase 2 edge fix (Nov 30, Bruce): the card border is eight textures hand-sliced 
    local rowParent = CreateFrame("Frame", nil, viewport)
    rowParent:SetPoint("TOPLEFT")
 -  rowParent:SetSize(780, VISIBLE * ROW_H)
-+  rowParent:SetWidth(ROW_W)
++  rowParent:SetWidth(listWidth(host))
    host.rowParent = rowParent
  
    local function scrollBy(delta)
@@ -497,7 +519,7 @@ Phase 2 edge fix (Nov 30, Bruce): the card border is eight textures hand-sliced 
      state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
      if state.layout then state.layout() end
    end
-@@ -247,28 +521,63 @@
+@@ -247,28 +539,65 @@
      end
    end
  
@@ -510,6 +532,8 @@ Phase 2 edge fix (Nov 30, Bruce): the card border is eight textures hand-sliced 
 +  -- bottoms. SF.PageRows / SF.StackRow are the shared rule, so a change to one
 +  -- list's geometry cannot leave the other behind.
    state.layout = function()
++    -- The row parent's width follows the host (Phase 3), as in Upgrades.
++    if host.rowParent then host.rowParent:SetWidth(listWidth()) end
      for i, row in ipairs(state.pool) do
        local r = state.rows[i]
 -      local visible = (r ~= nil) and (i > state.offset) and (i <= state.offset + VISIBLE)
@@ -573,7 +597,7 @@ Phase 2 edge fix (Nov 30, Bruce): the card border is eight textures hand-sliced 
    end
    state.layout()
  end
-@@ -279,19 +588,22 @@
+@@ -279,19 +608,22 @@
    repopulate(host)
  
    local total = #state.rows

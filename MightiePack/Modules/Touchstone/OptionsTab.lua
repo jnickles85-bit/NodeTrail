@@ -342,6 +342,14 @@ local function build(host)
   host.content = content
   host.scroll = 0
 
+  -- The body's width is DERIVED (Concept A Phase 3): the rail narrowed the
+  -- body, so this layout's wide constants — the Context column's offset, the
+  -- paragraph widths — read the content frame's real width instead, with the
+  -- pre-rail measure as the fallback for a frame reporting nothing yet.
+  local contentW = content:GetWidth() or 0
+  if type(contentW) ~= "number" or contentW <= 0 then contentW = 868 end
+  local contextX = math.max(340, contentW - 208)
+
   local title = SF.UI_CreateLabel(content, "Options", "GameFontNormalLarge")
   SF.UI_SetAccent(title)
   host.title = title
@@ -499,7 +507,7 @@ local function build(host)
   local detailHint = SF.UI_CreateLabel(content,
     "Full always includes the numbers. Compact shows them while Shift is held. Upgrades only hides not-an-upgrade lines.",
     "GameFontHighlight")
-  detailHint:SetWidth(820)
+  detailHint:SetWidth(contentW - 8)
   detailHint:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
   host.detailHint = detailHint
 
@@ -669,7 +677,7 @@ local function build(host)
   }
 
   local roleNote = SF.UI_CreateLabel(content, "", "GameFontHighlight")
-  roleNote:SetWidth(820)
+  roleNote:SetWidth(contentW - 8)
   roleNote:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
   host.roleNote = roleNote
 
@@ -683,7 +691,7 @@ local function build(host)
   -- per character (Auto stores "auto") and rescans. The wording is a
   -- placeholder; the owner approves it.
   local gearRow = CreateFrame("Frame", "TouchstoneOptGearForRow", content)
-  gearRow:SetSize(640, 28)
+  gearRow:SetSize(math.min(640, contentW - 8), 28)
   local gearBtn = SF.UI_CreateButton(gearRow, "Auto  v", 240, 24)
   gearBtn:SetPoint("LEFT", gearRow, "LEFT", 4, 0)
   -- The list is parented to the HOST, not to `content`: the viewport clips
@@ -816,7 +824,7 @@ local function build(host)
   -- and no y of its own, so it goes wherever relayout() puts Role. The boxes hang
   -- off this heading (below), so the whole column scrolls and clips as one.
   local contextHeader = SF.UI_CreateLabel(content, "Context", "GameFontNormal")
-  contextHeader:SetPoint("TOPLEFT", roleHeader, "TOPLEFT", 540, 0)
+  contextHeader:SetPoint("TOPLEFT", roleHeader, "TOPLEFT", contextX, 0)
   -- Fold (MightiePack host): the heading is painted with the accent IN FORCE and
   -- registered for the host's late repaint through the pin's own hook. In force
   -- means the host's claimed palette when one was claimed (SF.SetTheme), and the
@@ -900,7 +908,7 @@ local function build(host)
   -- scale 1.00). Same miss as the Context heading (audit A3).
   -- tests/touchstone_settings_clip_spec.lua pins it.
   local about = SF.UI_CreateLabel(content, "", "GameFontHighlight")
-  about:SetWidth(840)
+  about:SetWidth(contentW - 8)
   about:SetJustifyH("LEFT")
   -- The heading carries the accent as a colour CODE inside the string, so no
   -- SetTextColor can repaint it. It is built through ONE function that a host's

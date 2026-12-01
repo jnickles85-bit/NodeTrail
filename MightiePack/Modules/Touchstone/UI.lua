@@ -35,6 +35,13 @@ local contentHost
 -- surface (role / toast / tooltip / minimap / diagnostics).
 local TAB_ORDER = { "upgrades", "log", "options" }
 local TAB_LABELS = { upgrades = "Upgrades", log = "Log", options = "Settings" }
+-- The rail (Concept A Phase 3, Nov 30): the body's navigation as a left
+-- sidebar — brand block, then the live tabs as items. The content area is
+-- whatever the rail leaves, so list widths derive from it, never from a
+-- constant (the fixed ROW_W the tabs carried died with this change).
+local RAIL_W, RAIL_BRAND_H, RAIL_ITEM_H, RAIL_ITEM_GAP, RAIL_ICON = 176, 54, 36, 4, 18
+local RAIL_GLYPHS = { upgrades = "rail-upgrades.tga", log = "rail-log.tga",
+  options = "rail-settings.tga" }
 -- A tab id that is not registered (a caller asked for a tab that does not
 -- exist, or the registry loaded late) falls back to the default rather than
 -- rendering an empty host.
@@ -211,17 +218,38 @@ paintTabPlate = function(btn, selected)
     btn.label:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
   end
 
+  -- Rail items (Phase 3): the glyph takes the state's colour — the accent
+  -- when selected, the muted text colour when not.
+  if btn.__rail and type(btn.icon) == "table"
+    and type(btn.icon.SetVertexColor) == "function" then
+    if selected then
+      local ac = accentInPlay()
+      btn.icon:SetVertexColor(ac[1], ac[2], ac[3], 1)
+    else
+      btn.icon:SetVertexColor(C.textMuted[1], C.textMuted[2], C.textMuted[3], 1)
+    end
+  end
+
   local colour, height = nil, nil
   if type(SF.ThemeUnderline) == "function" then colour, height = SF.ThemeUnderline() end
   if colour and selected then
     if type(btn.__underline) ~= "table" and type(btn.CreateTexture) == "function" then
       btn.__underline = btn:CreateTexture(nil, "OVERLAY")
-      btn.__underline:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 0)
-      btn.__underline:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, 0)
     end
     if type(btn.__underline) == "table" then
+      -- A rail item's rule runs down its LEFT edge; a strip tab's runs along
+      -- its bottom. Same texture, same colour — the anchor is the grammar.
+      btn.__underline:ClearAllPoints()
+      if btn.__rail then
+        btn.__underline:SetPoint("TOPLEFT", btn, "TOPLEFT", 0, 0)
+        btn.__underline:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 0)
+        btn.__underline:SetWidth(height or 2)
+      else
+        btn.__underline:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 0)
+        btn.__underline:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, 0)
+        btn.__underline:SetHeight(height or 2)
+      end
       btn.__underline:SetColorTexture(colour[1], colour[2], colour[3], 1)
-      btn.__underline:SetHeight(height or 2)
       btn.__underline:Show()
     end
   elseif type(btn.__underline) == "table" then
@@ -538,49 +566,99 @@ local function createMainFrame()
     chrome.close = close
   end
 
-  -- tab strip
-  local tabStrip = CreateFrame("Frame", nil, f)
+  -- THE RAIL (Concept A Phase 3). The body's top tab strip becomes a left
+  -- sidebar: a brand block (the shipped compass + the product's name), then
+  -- the live tabs as full-width items with glyphs. chrome.strip keeps its
+  -- name — it is the reference SetHostedChrome re-anchors and SF.Chrome()
+  -- hands out — and now names the rail.
+  local rail = CreateFrame("Frame", nil, f)
   if hostedChrome then
-    -- No title band to hang under: the strip is the body's own top edge.
-    tabStrip:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -8)
-    tabStrip:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -8)
+    -- No title band to hang under: the rail starts at the body's own top edge.
+    rail:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -8)
   else
-    tabStrip:SetPoint("TOPLEFT", titleBar, "BOTTOMLEFT", 12, -8)
-    tabStrip:SetPoint("TOPRIGHT", titleBar, "BOTTOMRIGHT", -12, -8)
+    rail:SetPoint("TOPLEFT", titleBar, "BOTTOMLEFT", 12, -8)
   end
-  tabStrip:SetHeight(32)
-  chrome.strip = tabStrip
+  rail:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 12, 16)
+  rail:SetWidth(RAIL_W)
+  chrome.strip = rail
+  chrome.rail = rail
 
-  -- Tab strip. The buttons come from the LIVE registry (card t_b7b5f60c): a tab
-  -- appears iff a module registered it, so a retired tab cannot leave a dead
-  -- button behind and a new tab cannot be invisible. The order and labels are
-  -- the window's own (TAB_ORDER / TAB_LABELS); the Upgrades tab leads.
+  -- The brand block: compass mark, the name in the accent, the descriptor
+  -- muted under it, and one hairline to close the block.
+  local brand = CreateFrame("Frame", nil, rail)
+  brand:SetPoint("TOPLEFT", rail, "TOPLEFT", 4, -2)
+  brand:SetPoint("TOPRIGHT", rail, "TOPRIGHT", -4, -2)
+  brand:SetHeight(RAIL_BRAND_H)
+  local mark = brand:CreateTexture(nil, "ARTWORK")
+  mark:SetTexture(SF.AssetPath("compass.tga"))
+  mark:SetSize(30, 30)
+  mark:SetPoint("TOPLEFT", brand, "TOPLEFT", 2, -4)
+  local function paintBrand()
+    local ac = accentInPlay()
+    mark:SetVertexColor(ac[1], ac[2], ac[3], 1)
+  end
+  paintBrand()
+  chrome.brandMark = mark
+  local brandTitle = brand:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+  brandTitle:SetPoint("LEFT", mark, "RIGHT", 8, 7)
+  brandTitle:SetText(SF.Accent("Touchstone"))
+  SF.UI_SetAccent(brandTitle)
+  chrome.brandTitle = brandTitle
+  local brandSub = brand:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  brandSub:SetPoint("LEFT", mark, "RIGHT", 8, -9)
+  brandSub:SetText("Gear Upgrade Advisor")
+  brandSub:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
+  chrome.brandSub = brandSub
+  local brandRule = brand:CreateTexture(nil, "ARTWORK")
+  brandRule:SetPoint("BOTTOMLEFT", brand, "BOTTOMLEFT", 2, 0)
+  brandRule:SetPoint("BOTTOMRIGHT", brand, "BOTTOMRIGHT", -2, 0)
+  brandRule:SetHeight(1)
+  brandRule:SetColorTexture(C.border[1], C.border[2], C.border[3], 0.8)
+  chrome.brandRule = brandRule
+  if type(SF.OnAccentRepaint) == "function" then
+    SF.OnAccentRepaint(function()
+      paintBrand()
+      SF.UI_SetAccent(brandTitle)
+    end)
+  end
+
+  -- Rail items. The buttons come from the LIVE registry (card t_b7b5f60c): a
+  -- tab appears iff a module registered it, so a retired tab cannot leave a
+  -- dead button behind and a new tab cannot be invisible. The order and
+  -- labels are the window's own (TAB_ORDER / TAB_LABELS); Upgrades leads.
   local tabs = {}
   for _, id in ipairs(liveTabIds()) do
     tabs[#tabs + 1] = { id = id, label = TAB_LABELS[id] or id }
   end
 
-  local x = 0
+  local y = RAIL_BRAND_H + 12
   for _, t in ipairs(tabs) do
-    local btn = CreateFrame("Button", nil, tabStrip, "BackdropTemplate")
-    btn:SetSize(100, 30)
-    btn:SetPoint("LEFT", x, 0)
-    x = x + 108
+    local btn = CreateFrame("Button", nil, rail, "BackdropTemplate")
+    btn:SetSize(RAIL_W - 8, RAIL_ITEM_H)
+    btn:SetPoint("TOPLEFT", rail, "TOPLEFT", 4, -y)
+    y = y + RAIL_ITEM_H + RAIL_ITEM_GAP
+
+    local icon = btn:CreateTexture(nil, "ARTWORK")
+    icon:SetTexture(SF.AssetPath(RAIL_GLYPHS[t.id] or "rail-upgrades.tga"))
+    icon:SetSize(RAIL_ICON, RAIL_ICON)
+    icon:SetPoint("LEFT", btn, "LEFT", 10, 0)
+    btn.icon = icon
 
     local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    fs:SetPoint("CENTER")
+    fs:SetPoint("LEFT", icon, "RIGHT", 8, 0)
     fs:SetText(t.label)
     btn.label = fs
     btn.tabId = t.id
+    btn.__rail = true
     paintTabPlate(btn, false)
 
     btn:SetScript("OnClick", function() selectTab(t.id) end)
     tabButtons[t.id] = btn
   end
 
-  -- content area
+  -- content area: whatever the rail leaves.
   contentFrame = CreateFrame("Frame", nil, f, "BackdropTemplate")
-  contentFrame:SetPoint("TOPLEFT", tabStrip, "BOTTOMLEFT", 0, -8)
+  contentFrame:SetPoint("TOPLEFT", rail, "TOPRIGHT", 16, 0)
   contentFrame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 16)
   if hostedChrome then
     -- ONE FLAT PLANE. Hosted, the content frame paints no border and no fill:
@@ -658,11 +736,12 @@ function SF.SetHostedChrome(on)
   if type(chrome.close) == "table" then chrome.close:Hide() end
   if type(chrome.title) == "table" then chrome.title:Hide() end
   if type(chrome.subtitle) == "table" then chrome.subtitle:Hide() end
-  -- No hidden 40px band at the top: the strip moves to the frame's own top edge.
+  -- No hidden 40px band at the top: the rail moves to the frame's own top edge.
   if type(chrome.strip) == "table" then
     chrome.strip:ClearAllPoints()
     chrome.strip:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -8)
-    chrome.strip:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -8)
+    chrome.strip:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 12, 16)
+    chrome.strip:SetWidth(RAIL_W)
   end
   return true
 end
