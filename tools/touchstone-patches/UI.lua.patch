@@ -14,6 +14,7 @@
 # every slot, not only chest, weapon and armour.
 Phase 3 (Concept A, Nov 30): the body's top tab strip becomes a left rail â€” a brand block (compass mark, the product name, the descriptor), the live tabs as items with glyphs, the selection rule running down the item's left edge; the content frame runs beside the rail, and SetHostedChrome re-anchors the rail to the frame's top-left.
 Concept A Phase 4 (UI): the character chip (A4) at the top of the content area â€” medallion (portrait + drawn mask/ring), name in the heading serif, level/class, the spec-in-force as a gold pill, the judged upgrade count, a one-line collapsed form on the other tabs, and SF.RefreshChip for the Upgrades tab's layout; the heading serif helper (SF.ApplyHeadingFont, EB Garamond SemiBold shipped by the pack) on the brand title and chip name; the first-use splash panel's ring drawn from panel-edge; the minimap button's compass icon and accent-tinted ring.
+(chip-fix) the spec pill takes the card pills' anatomy (whole cap, flipped cap, plain stretch â€” pill-cap.tga is a cap, not a strip), and the medallion wears the class badge from UI-Classes-Circles (SetPortraitTexture renders black on this client); the painted-square mask is gone, an alpha-disc mask texture crops the badge where the client offers one.
 @@ -35,6 +35,13 @@
  -- surface (role / toast / tooltip / minimap / diagnostics).
  local TAB_ORDER = { "upgrades", "log", "options" }
@@ -115,7 +116,7 @@ Concept A Phase 4 (UI): the character chip (A4) at the top of the content area â
  end
  
  function SF.SelectTab(id)
-@@ -477,6 +532,144 @@
+@@ -477,6 +532,166 @@
  
  function SF.ActiveTab()
    return activeTab
@@ -181,17 +182,39 @@ Concept A Phase 4 (UI): the character chip (A4) at the top of the content area â
 +    local ok, l = pcall(UnitLevel, "player")
 +    if ok and type(l) == "number" then level = l end
 +  end
++  local classFile
 +  if type(UnitClass) == "function" then
-+    local ok, n = pcall(UnitClass, "player")
++    local ok, n, f2 = pcall(UnitClass, "player")
 +    if ok and type(n) == "string" then className = n end
++    if ok and type(f2) == "string" then classFile = f2 end
 +  end
 +  chipName:SetText(name or "")
 +  local sub = ""
 +  if level and className then sub = level .. " " .. className
 +  elseif className then sub = className end
 +  chipSub:SetText(sub)
-+  if chipPortrait and type(chipPortrait.SetPortraitTexture) == "function" then
-+    pcall(chipPortrait.SetPortraitTexture, chipPortrait, "player")
++  -- The medallion wears the class badge, not the unit portrait:
++  -- SetPortraitTexture renders black on this client (the owner's v0.3.25
++  -- check: a gold ring around nothing), and the badge is round art that
++  -- always answers. Coords are the targeting-frame sheet's, by class file.
++  if chipPortrait then
++    local CC = {
++      WARRIOR = { 0, 0.25, 0, 0.25 }, MAGE = { 0.25, 0.5, 0, 0.25 },
++      ROGUE = { 0.5, 0.75, 0, 0.25 }, DRUID = { 0.75, 1, 0, 0.25 },
++      HUNTER = { 0, 0.25, 0.25, 0.5 }, SHAMAN = { 0.25, 0.5, 0.25, 0.5 },
++      PRIEST = { 0.5, 0.75, 0.25, 0.5 }, WARLOCK = { 0.75, 1, 0.25, 0.5 },
++      PALADIN = { 0, 0.25, 0.5, 0.75 },
++    }
++    local cc = classFile and CC[classFile]
++    if cc then
++      chipPortrait:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles")
++      if type(chipPortrait.SetTexCoord) == "function" then
++        chipPortrait:SetTexCoord(cc[1], cc[2], cc[3], cc[4])
++      end
++      chipPortrait:Show()
++    else
++      chipPortrait:Hide()
++    end
 +  end
 +  local spec = chipSpecWord()
 +  chipPill.__spec = spec
@@ -260,7 +283,7 @@ Concept A Phase 4 (UI): the character chip (A4) at the top of the content area â
  end
  
  local function createMainFrame()
-@@ -538,49 +731,192 @@
+@@ -538,49 +753,210 @@
      chrome.close = close
    end
  
@@ -391,19 +414,23 @@ Concept A Phase 4 (UI): the character chip (A4) at the top of the content area â
 +  chipPortrait:SetSize(36, 36)
 +  chipPortrait:SetPoint("CENTER", chipMedallion, "CENTER", 0, 0)
 +  if type(SF.AssetPath) == "function" then
-+    -- The mask paints the surface colour everywhere except a circular
-+    -- hole, so the square portrait reads round; the ring rides on top.
-+    local mask = chipMedallion:CreateTexture(nil, "ARTWORK")
-+    mask:SetTexture(SF.AssetPath("medallion-mask.tga"))
-+    mask:SetAllPoints(chipMedallion)
-+    -- The mask's colour must be whatever is behind the chip: the body's own
-+    -- bg standalone, the host window's surface when hosted (the same hex â€”
-+    -- SetHostedChrome re-tints if hosting arrives after creation).
-+    local mc = hostedChrome and C.surface or C.bg
-+    if type(mask.SetVertexColor) == "function" then
-+      mask:SetVertexColor(mc[1], mc[2], mc[3], 1)
++    -- The badge is round art on transparency, so it reads round on its
++    -- own; where the client offers mask textures, an alpha disc crops it
++    -- exactly. (The first build PAINTED a surface-coloured square with a
++    -- hole in it â€” the square's tint never quite matched the window fill
++    -- behind the chip, and the owner's screenshot showed its edges.)
++    if type(chipMedallion.CreateMaskTexture) == "function"
++      and type(chipPortrait.AddMaskTexture) == "function" then
++      local okMask, mask = pcall(function()
++        local m = chipMedallion:CreateMaskTexture(nil, "ARTWORK")
++        m:SetTexture(SF.AssetPath("medallion-mask.tga"))
++        m:SetAllPoints(chipPortrait)
++        return m
++      end)
++      if okMask and mask then
++        pcall(chipPortrait.AddMaskTexture, chipPortrait, mask)
++      end
 +    end
-+    chipMedallion.__mask = mask
 +    local ring = chipMedallion:CreateTexture(nil, "OVERLAY")
 +    ring:SetTexture(SF.AssetPath("medallion-ring.tga"))
 +    ring:SetAllPoints(chipMedallion)
@@ -431,23 +458,37 @@ Concept A Phase 4 (UI): the character chip (A4) at the top of the content area â
 +  chipPill:SetSize(60, 16)
 +  chipPill:SetPoint("LEFT", chipSub, "RIGHT", 8, 0)
 +  if type(SF.AssetPath) == "function" then
++    -- pill-cap.tga is a CAP, not a strip: the card pills draw the whole
++    -- texture at half height for the left cap, the same texture flipped
++    -- for the right, and a plain stretch between. The chip's first build
++    -- sliced it in thirds instead, and the owner's screenshot showed the
++    -- ribbon that makes. Same anatomy here, at the same size.
 +    local path = SF.AssetPath("pill-cap.tga")
-+    local T3 = 1 / 3
-+    local function cap(coords, point, relPoint, x, point2, relPoint2, x2)
++    local function capTex(flip)
 +      local t = chipPill:CreateTexture(nil, "BACKGROUND")
 +      t:SetTexture(path)
-+      t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
++      if flip and type(t.SetTexCoord) == "function" then
++        t:SetTexCoord(1, 0, 0, 1)
++      end
 +      if type(t.SetVertexColor) == "function" then
 +        t:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 1)
 +      end
-+      t:SetPoint(point, chipPill, relPoint, x, 0)
-+      if point2 then t:SetPoint(point2, chipPill, relPoint2, x2, 0) end
 +      return t
 +    end
-+    cap({ 0, T3, 0, 1 }, "TOPLEFT", "TOPLEFT", 0):SetSize(8, 16)
-+    cap({ 2 * T3, 1, 0, 1 }, "TOPRIGHT", "TOPRIGHT", 0):SetSize(8, 16)
-+    cap({ T3, 2 * T3, 0, 1 }, "TOPLEFT", "TOPLEFT", 8, "TOPRIGHT", "TOPRIGHT", -8)
-+      :SetHeight(16)
++    local capL = capTex(false)
++    capL:SetSize(8, 16)
++    capL:SetPoint("TOPLEFT", chipPill, "TOPLEFT", 0, 0)
++    local capR = capTex(true)
++    capR:SetSize(8, 16)
++    capR:SetPoint("TOPRIGHT", chipPill, "TOPRIGHT", 0, 0)
++    local mid = chipPill:CreateTexture(nil, "BACKGROUND")
++    mid:SetTexture("Interface\\Buttons\\WHITE8X8")
++    if type(mid.SetVertexColor) == "function" then
++      mid:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 1)
++    end
++    mid:SetPoint("TOPLEFT", capL, "TOPRIGHT", 0, 0)
++    mid:SetPoint("BOTTOMRIGHT", capR, "BOTTOMLEFT", 0, 0)
++    chipPill.__capL, chipPill.__capR, chipPill.__mid = capL, capR, mid
 +  end
 +  chipPillText = chipPill:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 +  chipPillText:SetPoint("CENTER", chipPill, "CENTER", 0, 0)
@@ -476,7 +517,7 @@ Concept A Phase 4 (UI): the character chip (A4) at the top of the content area â
    contentFrame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 16)
    if hostedChrome then
      -- ONE FLAT PLANE. Hosted, the content frame paints no border and no fill:
-@@ -658,11 +994,19 @@
+@@ -658,11 +1034,12 @@
    if type(chrome.close) == "table" then chrome.close:Hide() end
    if type(chrome.title) == "table" then chrome.title:Hide() end
    if type(chrome.subtitle) == "table" then chrome.subtitle:Hide() end
@@ -488,17 +529,10 @@ Concept A Phase 4 (UI): the character chip (A4) at the top of the content area â
 -    chrome.strip:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -8)
 +    chrome.strip:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 12, 16)
 +    chrome.strip:SetWidth(RAIL_W)
-+  end
-+  -- The chip's portrait mask was tinted for the standalone body; hosted,
-+  -- the host's surface is what sits behind it.
-+  if type(chipMedallion) == "table" and chipMedallion.__mask
-+    and type(chipMedallion.__mask.SetVertexColor) == "function" then
-+    chipMedallion.__mask:SetVertexColor(
-+      C.surface[1], C.surface[2], C.surface[3], 1)
    end
    return true
  end
-@@ -749,7 +1093,41 @@
+@@ -749,7 +1126,41 @@
    local panel = CreateFrame("Frame", nil, cover, "BackdropTemplate")
    panel:SetSize(520, 360)
    panel:SetPoint("CENTER")
@@ -541,7 +575,7 @@ Concept A Phase 4 (UI): the character chip (A4) at the top of the content area â
  
    local h = SF.UI_CreateLabel(panel, SF.Accent("Welcome to Touchstone"), "GameFontNormalLarge")
    h:SetPoint("TOP", 0, -24)
-@@ -762,7 +1140,7 @@
+@@ -762,7 +1173,7 @@
    local function bodyText()
      return
        "Touchstone reads the gear you are holding and tells you, in the game, whether it beats what you wear.\n\n" ..
@@ -550,7 +584,7 @@ Concept A Phase 4 (UI): the character chip (A4) at the top of the content area â
        SF.Accent("2.") .. "  A green |cffffffffarrow|r marks an upgrade. An amber |cffffffffsquare|r marks a trade-off: better on some stats, worse on others.\n\n" ..
        SF.Accent("3.") .. "  |cffffffff/ts|r opens this window; |cffffffff/ts help|r lists the commands."
    end
-@@ -814,12 +1192,25 @@
+@@ -814,12 +1225,25 @@
    overlay:SetSize(54, 54)
    overlay:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
    overlay:SetPoint("TOPLEFT")
@@ -578,7 +612,7 @@ Concept A Phase 4 (UI): the character chip (A4) at the top of the content area â
    btn.icon = icon
  
    local angle = (StatForgeDB and StatForgeDB.minimapAngle) or 220
-@@ -880,3 +1271,49 @@
+@@ -880,3 +1304,49 @@
    minimapBtn = btn
    return btn
  end
