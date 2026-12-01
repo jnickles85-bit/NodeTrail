@@ -7,6 +7,7 @@ Touchstone still carries its own upstream module version, which may appear in
 About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
+<!-- ci probe -->
 
 ### Held for the next release
 - **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
