@@ -269,7 +269,9 @@ local function buildRow(parent, index)
   -- cells and the stacking pass places it (SF.StackRow).
   row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
 
-  local card = CreateFrame("Frame", nil, row)
+  -- BackdropTemplate, as in Upgrades: a plain frame has no SetBackdrop on
+  -- this client, and an untemplated card paints nothing.
+  local card = CreateFrame("Frame", nil, row, "BackdropTemplate")
   card:SetPoint("TOPLEFT", row, "TOPLEFT", ROW_INSET, 0)
   card:SetPoint("TOPRIGHT", row, "TOPRIGHT", -ROW_INSET, 0)
   card:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", ROW_INSET, CARD_GAP)
