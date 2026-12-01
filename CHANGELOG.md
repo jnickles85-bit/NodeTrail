@@ -15,6 +15,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   tiebreak (`t_a4124aed`; fix written and held).
 - Contract Y (`t_0bf5c207`) — parked, not scheduled. Superseded by the engine measurement, not by neglect.
 
+### Changed
+- **Concept A, Phase 3 fix (second) — the header band's corners.** The title band's fill is drawn from rounded-top panel art now, the window fill's own treatment one level up: as a flat square sheet its top corners sat outside the gold ring's arc as little square ears. Its bottom edge stays square, being interior.
+
 ## [0.3.23-beta] - 2026-11-30
 
 ### Changed
