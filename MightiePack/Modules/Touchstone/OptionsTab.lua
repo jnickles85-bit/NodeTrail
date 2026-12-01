@@ -858,13 +858,20 @@ local function build(host)
     -- placement to the caller — and this call still passed the ghost of the old
     -- fixed layout, (contextX, -309), which Lua discarded. All three boxes
     -- landed on the parent's origin, on top of each other, because nothing in
-    -- this loop anchored `cb` at all. The caller anchors them now, in a row: the
-    -- first under the Context heading, each next one 110 units to the right of
-    -- the previous box, so the three can never share a point.
+    -- this loop anchored `cb` at all. The caller anchors them now: the first
+    -- under the Context heading, each next one under the previous box.
+    --
+    -- They STACK; they no longer run in a row. The row stepped 110 units a
+    -- box from a heading relayout parks 208 from the content's right edge,
+    -- so the row needed ~300 units the column never had: in the owner's
+    -- v0.3.26 check the Dungeon label clipped at the edge ('Dungeo') and
+    -- Raid sat off the window entirely. A stack needs one box's width,
+    -- which the column has at any window size; the flow below pays for its
+    -- height (gearRowHeight), so it can never reach the About block either.
     if contextRow == nil then
       cb:SetPoint("TOPLEFT", contextHeader, "BOTTOMLEFT", 0, -4)
     else
-      cb:SetPoint("TOPLEFT", contextRow, "TOPLEFT", 110, 0)
+      cb:SetPoint("TOPLEFT", contextRow, "BOTTOMLEFT", 0, -2)
     end
     contextRow = cb
     cb:SetScript("OnClick", function()
@@ -957,6 +964,25 @@ local function build(host)
   --   h      — optional, the block's height when it is more than one region tall.
   -- There is no y anywhere: relayout() derives it as the sum of the gaps and the
   -- measured heights above. Adding a control means adding a line here.
+  -- The Context stack hangs off the Role heading and reaches below the
+  -- gear row's own bottom; the flow measures THIS block by the further of
+  -- the two, so the About block starts under both columns, never inside
+  -- the stack's last box.
+  local function gearRowHeight()
+    local gh = gearRow:GetHeight() or 0
+    local checks = host.contextChecks
+    local last = type(checks) == "table"
+      and (checks.raid or checks.dungeon or checks.leveling) or nil
+    if type(last) == "table" and type(last.GetBottom) == "function"
+      and type(gearRow.GetTop) == "function" then
+      local t, b = gearRow:GetTop(), last:GetBottom()
+      if type(t) == "number" and type(b) == "number" and t - b > gh then
+        return t - b
+      end
+    end
+    return gh
+  end
+
   host.blocks = {
     { region = title,       x = 20, gap = 4 },
     { region = cb1,         x = 16, gap = 8 },
@@ -977,7 +1003,7 @@ local function build(host)
     { region = roleHeader,  x = 20, gap = 10 },
     { region = classLabel,  x = 20, gap = 4 },
     { region = roleNote,    x = 20, gap = 4 },
-    { region = gearRow,     x = 16, gap = 6 },
+    { region = gearRow,     x = 16, gap = 6, h = gearRowHeight },
     { region = about,       x = 20, gap = 8 },
   }
 
