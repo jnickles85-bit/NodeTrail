@@ -12,11 +12,18 @@
 --       bags open.
 --   S3  Log: SHIFT-click a row -> the logged entry's link is inserted.
 --   S4  Log: a plain click inserts nothing (a log row has no other click).
---   S5  With the insert surface ABSENT, a SHIFT-click falls back to the
---       plain behaviour (Upgrades opens the bags; Log does nothing) — the
---       probe at call time, not a load-time assumption.
+--   S5  With NO chat surface able to take the link, a SHIFT-click falls
+--       back to the plain behaviour (Upgrades opens the bags; Log does
+--       nothing) — the probe at call time, not a load-time assumption.
 --   S6  The shipped sources carry the wiring this spec drives (a rewritten
 --       handler fails here rather than passing on a stale fixture).
+--   S7  Chat CLOSED (the insert reports nowhere to land), Upgrades:
+--       SHIFT-click opens the chat with the row's link in the box — the
+--       bags stay shut. (Jeremy's in-game report, Dec 1: the link only
+--       appeared when a chat box was already open.)
+--   S8  Chat CLOSED, Log: SHIFT-click opens the chat with the logged link.
+--   S9  The insert surface ABSENT but the open surface present: the link
+--       still lands, via the open.
 
 local src = debug.getinfo(1, "S").source:gsub("^@", "")
 local root = src:match("^(.*)/tests/[^/]+$") or "."
@@ -32,12 +39,26 @@ end
 local C = dofile(root .. "/tests/support/wowclient.lua")
 C.Install({ width = 1920, height = 1080 })
 
--- The client's chat surfaces, as recorders the spec drives.
+-- The client's chat surfaces, as recorders the spec drives. The insert
+-- models the real surface: it lands the link (and returns true) only while
+-- a chat edit box is open; with none open it returns false and takes
+-- nothing. The open surface records what it was asked to open with and
+-- leaves the chat open, as the real one does.
 local shiftDown = false
+local chatOpen = true
 local inserted = {}
+local openedWith = {}
 local bagsOpened = 0
 IsShiftKeyDown = function() return shiftDown end
-ChatEdit_InsertLink = function(link) inserted[#inserted + 1] = link end
+ChatEdit_InsertLink = function(link)
+  if not chatOpen then return false end
+  inserted[#inserted + 1] = link
+  return true
+end
+ChatFrame_OpenChat = function(text)
+  openedWith[#openedWith + 1] = text
+  chatOpen = true
+end
 OpenAllBags = function() bagsOpened = bagsOpened + 1 end
 
 local pkg = { PackVersion = function() return "0.5.0" end }
@@ -138,21 +159,60 @@ if lRow then
   check(bagsOpened == 1, "S4: a log click never opens the bags")
 end
 
--- ── S5: the insert surface absent ────────────────────────────────────────
+-- ── S7/S8: chat closed — the link opens the chat ─────────────────────────
+chatOpen = false
+if uRow then
+  local openedBefore, insertedBefore = #openedWith, #inserted
+  shiftDown = true
+  click(uRow)
+  check(#openedWith == openedBefore + 1 and openedWith[#openedWith] == uRow.__link,
+    "S7: chat closed — SHIFT-click opens the chat with the row's link")
+  check(#inserted == insertedBefore, "S7: nothing inserted into a closed chat")
+  check(bagsOpened == 1, "S7: the bags stay shut")
+end
+chatOpen = false
+if lRow then
+  local openedBefore = #openedWith
+  click(lRow)
+  check(#openedWith == openedBefore + 1 and openedWith[#openedWith] == lRow.__link,
+    "S8: chat closed — a log SHIFT-click opens the chat with the logged link")
+end
+shiftDown = false
+
+-- ── S9: insert surface absent, open surface present ──────────────────────
 local savedInsert = ChatEdit_InsertLink
 ChatEdit_InsertLink = nil
+chatOpen = false
+if uRow then
+  local openedBefore = #openedWith
+  shiftDown = true
+  click(uRow)
+  check(#openedWith == openedBefore + 1 and openedWith[#openedWith] == uRow.__link,
+    "S9: no insert surface — the link still lands, via the open")
+  check(bagsOpened == 1, "S9: the bags stay shut")
+end
+shiftDown = false
+
+-- ── S5: no surface can take the link — plain behaviour ───────────────────
+local savedOpen = ChatFrame_OpenChat
+ChatFrame_OpenChat = nil
+chatOpen = false
 if uRow then
   shiftDown = true
   click(uRow)
-  check(bagsOpened == 2, "S5: no insert surface — SHIFT-click falls back to the bags")
-end
-if lRow then
-  local before = #inserted
-  click(lRow)
-  check(#inserted == before, "S5: no insert surface — a log SHIFT-click stays inert")
+  check(bagsOpened == 2, "S5: nowhere for the link to land — SHIFT-click falls back to the bags")
 end
 ChatEdit_InsertLink = savedInsert
+if lRow then
+  local before = #inserted
+  local openedBefore = #openedWith
+  click(lRow)
+  check(#inserted == before and #openedWith == openedBefore,
+    "S5: nowhere for the link to land — a log SHIFT-click stays inert")
+end
+ChatFrame_OpenChat = savedOpen
 shiftDown = false
+chatOpen = true
 
 -- ── S6: the wiring is in the shipped sources ─────────────────────────────
 for _, path in ipairs({ "UpgradesTab.lua", "LogTab.lua" }) do
@@ -161,6 +221,8 @@ for _, path in ipairs({ "UpgradesTab.lua", "LogTab.lua" }) do
   fh:close()
   check(text:find("ChatEdit_InsertLink", 1, true) ~= nil,
     "S6: " .. path .. " carries the chat-insert wiring")
+  check(text:find("ChatFrame_OpenChat", 1, true) ~= nil,
+    "S6: " .. path .. " carries the chat-open wiring")
   check(text:find("shiftLink(self.__link)", 1, true) ~= nil,
     "S6: " .. path .. "'s row click goes through shiftLink")
 end
@@ -169,5 +231,6 @@ if failed > 0 then
   io.stderr:write(tostring(failed) .. " check(s) failed\n")
   os.exit(1)
 end
-io.write("PASS: SHIFT-click links the row's item in both lists; plain clicks keep "
-  .. "their behaviour; an absent insert surface falls back cleanly.\n")
+io.write("PASS: SHIFT-click links the row's item in both lists — into an open "
+  .. "chat box, or opening the chat with the link when none is open; plain "
+  .. "clicks keep their behaviour; no surface to land in falls back cleanly.\n")

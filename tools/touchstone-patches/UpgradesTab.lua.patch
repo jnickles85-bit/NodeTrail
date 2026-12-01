@@ -33,6 +33,7 @@ Phase 2 edge/icon fix (Nov 30, Bruce): the card border is eight textures hand-sl
 Phase 3 (Concept A, Nov 30): ROW_W is dead — the list width derives from the host (listWidth, the pre-rail 780 kept only as a fallback), the SLOT column is right-anchored to the labels frame, and the row parent re-reads its width on every layout pass.
 Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.ApplyHeadingFont), and every layout ends by refreshing the character chip's count (SF.RefreshChip), so a re-judge lands on the chip without a tab switch.
 (shift-link) SHIFT-click on an Upgrades row puts the item's link in the chat edit box (UI/UX audit §4.1) instead of opening the bags; plain click unchanged. New local shiftLink probes IsShiftKeyDown and ChatEdit_InsertLink at call time.
+(shift-click-open-chat) shiftLink: when the insert reports nowhere to land (no chat edit box open), open the chat with the link via ChatFrame_OpenChat instead of silently dropping it — Jeremy's Dec 1 in-game report (the link only appeared when chat was already open). ChatFrame_OpenChat joins .luacheckrc's globals.
 @@ -15,9 +15,11 @@
  ---   * the verdict data — ChestAdvisor.getVerdicts();
  ---   * the item's real client icon — C_Item.GetItemIconByID (the toast's own read);
@@ -227,10 +228,12 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
  
  -- Open the bags so the player can see the cell the row is about. Guarded against
  -- every name this client family has used; the sweep card owns marker behaviour,
-@@ -140,6 +226,23 @@
+@@ -138,6 +224,32 @@
+       pcall(fn)
+       return true
      end
-   end
-   return false
++  end
++  return false
 +end
 +
 +-- Shift-click a row: put the item's link in the chat edit box, the way every
@@ -240,18 +243,25 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
 +-- handed over, so the caller keeps its plain-click behaviour otherwise.
 +-- Both client surfaces are probed at call time, like every other surface
 +-- this file reads: an absent insert or an unshifted click changes nothing.
++-- The insert only lands while a chat edit box is open; with none open the
++-- click opens the chat with the link in the box instead, as a bag
++-- shift-click does (Dec 1: the link silently went nowhere otherwise).
 +local function shiftLink(link)
 +  if type(link) ~= "string" then return false end
 +  if type(IsShiftKeyDown) ~= "function" or not IsShiftKeyDown() then
 +    return false
 +  end
-+  if type(ChatEdit_InsertLink) ~= "function" then return false end
-+  local ok = pcall(ChatEdit_InsertLink, link)
-+  return ok
++  if type(ChatEdit_InsertLink) == "function" then
++    local ok, inserted = pcall(ChatEdit_InsertLink, link)
++    if ok and inserted then return true end
++  end
++  if type(ChatFrame_OpenChat) == "function" then
++    local ok = pcall(ChatFrame_OpenChat, link)
++    if ok then return true end
+   end
+   return false
  end
- 
- -- Rows, in the card's order: UPGRADE, then TRADE_OFF, then the rest. The tail
-@@ -154,9 +257,18 @@
+@@ -154,9 +266,18 @@
        rows[#rows + 1] = {
          link     = link,
          verdict  = row.verdict,
@@ -270,7 +280,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
          name     = name,
          quality  = quality,
          rank     = verdictRank(row.verdict),
-@@ -182,40 +294,36 @@
+@@ -182,40 +303,36 @@
    rendered = {},   -- the rows the toggle admits
    pool     = {},   -- one Button per index, created once
    offset   = 0,
@@ -328,7 +338,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
      offset   = state.offset,
      rows     = {},
      rendered = {},
-@@ -232,17 +340,12 @@
+@@ -232,17 +349,12 @@
        slotWord = r.slotWord, name = r.name, rank = r.rank,
      }
    end
@@ -349,7 +359,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
    return out
  end
  
-@@ -259,114 +362,333 @@
+@@ -259,114 +371,333 @@
  
  -- ---------------------------------------------------------------------------
  -- One-time widget build. Everything created here is created exactly once.
@@ -738,7 +748,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
      state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
      if state.layout then state.layout() end
    end
-@@ -405,42 +727,136 @@
+@@ -405,42 +736,136 @@
      end
    end
  
@@ -897,7 +907,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
    end
    state.layout()
  end
-@@ -455,20 +871,38 @@
+@@ -455,20 +880,38 @@
    host.toggle:SetLabel(state.showAll and "Upgrades only" or "Show all")
  
    local total = #state.rows
