@@ -195,22 +195,40 @@ if m.ok then
   check(k3(m), "K3: scrolled, the heading and every box moved exactly as far as the Role heading")
 end
 
--- ── non-vacuity: the pre-fix heading, in a second copy ─────────────────────
-local FROM = '  local contextHeader = SF.UI_CreateLabel(content, "Context", "GameFontNormal")\n'
-  .. '  contextHeader:SetPoint("TOPLEFT", roleHeader, "TOPLEFT", contextX, 0)\n'
-local TO = '  local contextHeader = SF.UI_CreateLabel(host, "Context", "GameFontNormal")\n'
+-- ── non-vacuity: the heading anchored off the content, in a second copy ────
+-- Since the Phase 3 fix the derivation lives in relayout (build time is too
+-- early — the client has not sized the host), so the mutation reverts BOTH
+-- halves to the pre-fix disease: the heading created on the host and
+-- relayout's re-anchor pointed at the host too — a heading that neither
+-- scrolls nor clips with the stack.
+local FROM = '  if host.contextHeader and host.roleHeader then\n'
+  .. '    host.contextHeader:ClearAllPoints()\n'
+  .. '    host.contextHeader:SetPoint("TOPLEFT", host.roleHeader, "TOPLEFT",\n'
+  .. '      math.max(340, w - 208), 0)\n'
+  .. '  end\n'
+local TO = '  if host.contextHeader then\n'
+  .. '    host.contextHeader:ClearAllPoints()\n'
+  .. '    host.contextHeader:SetPoint("TOPLEFT", host, "TOPLEFT", 560, -293)\n'
+  .. '  end\n'
+local FROM_BUILD = '  local contextHeader = SF.UI_CreateLabel(content, "Context", "GameFontNormal")\n'
+  .. '  contextHeader:SetPoint("TOPLEFT", roleHeader, "TOPLEFT", 540, 0)\n'
+local TO_BUILD = '  local contextHeader = SF.UI_CreateLabel(host, "Context", "GameFontNormal")\n'
   .. '  contextHeader:SetPoint("TOPLEFT", 560, -293)\n'
 local at = SOURCE:find(FROM, 1, true)
-check(at ~= nil, "the heading lines this spec reverts are present in the shipped source")
-if at then
+local atB = SOURCE:find(FROM_BUILD, 1, true)
+check(at ~= nil and atB ~= nil,
+  "the relayout and build lines this spec reverts are present in the shipped source")
+if at and atB then
   local mutated = SOURCE:sub(1, at - 1) .. TO .. SOURCE:sub(at + #FROM)
+  local at2 = mutated:find(FROM_BUILD, 1, true)
+  mutated = mutated:sub(1, at2 - 1) .. TO_BUILD .. mutated:sub(at2 + #FROM_BUILD)
   local m2 = measure(renderedShort(loadTab(mutated, makeSF())))
   check(m2.ok, "mutation: the pre-fix copy still renders the Context column")
   if m2.ok then
     io.write(string.format("  pre-fix  scroll %.1f -> role moved %.1f, heading %.1f, boxes %.1f/%.1f/%.1f\n",
       m2.scroll, m2.roleDy, m2.headerDy, m2.boxDy[1], m2.boxDy[2], m2.boxDy[3]))
-    check(not k1(m2), "NON-VACUITY: the pre-fix heading is not a child of the scrolled content")
-    check(not k3(m2), "NON-VACUITY: the pre-fix heading stays put while the stack scrolls")
+    check(not k1(m2), "NON-VACUITY: the host-anchored heading is not a child of the scrolled content")
+    check(not k3(m2), "NON-VACUITY: the host-anchored heading stays put while the stack scrolls")
   end
 end
 
