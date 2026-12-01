@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+- **The card borders draw as borders, and the icons land.** v0.3.20-beta's cards wore a picket fence of gold dashes: the backdrop's edge mechanism tiles its texture in small steps along the border, which shreds a ring-shaped texture. The border is now eight textures sliced by hand from the same shipped ring art (corners plus straight runs), the backdrop is a plain flat fill, and the Upgrades icon tries every read this client might answer — the item id through two APIs, then the item's own bag slot through the container — instead of betting on one.
+
 ### Held for the next release
 - **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
   re-derives the M11 pin first.

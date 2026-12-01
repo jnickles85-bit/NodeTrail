@@ -94,6 +94,8 @@ local function newTexture()
   end
   function t:SetColorTexture(r, g, b, a) self.color = { r, g, b, a } end
   function t:SetTexture(r, g, b, a) self.color = { r, g, b, a } end
+  function t:SetTexCoord(...) self.texCoord = { ... } end
+  function t:SetVertexColor(...) self.vertexColor = { ... } end
   function t:GetColor() return self.color end
   function t:SetWidth(w) self.width = w end
   function t:SetHeight(h) self.height = h end

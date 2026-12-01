@@ -248,6 +248,53 @@ end
 -- one bright pill here, exactly the rows the old drawing marked.
 -- ---------------------------------------------------------------------------
 
+-- The card's rounded border, drawn by hand (Phase 2 fix, Nov 30): eight
+-- textures sliced from the shipped card-edge.tga — four corners and four
+-- straight runs, the runs stretched only along their own axis, where the
+-- art is a straight line. The backdrop's own edgeFile tiling mangles a ring
+-- texture on this client: it repeats the file in edgeSize steps along the
+-- border, which printed the ring's uprights as a picket fence of gold
+-- dashes across v0.3.20-beta's cards (the owner's screenshot). Plain
+-- textures — the pill caps' mechanism — have no such surprise in them.
+local CARD_EDGE_PX = 16
+local function buildCardEdges(card)
+  local path = SF.AssetPath("card-edge.tga")
+  local third = 1 / 3
+  local edges = {}
+  local function piece(l, r, t, b)
+    local tex = card:CreateTexture(nil, "BORDER")
+    tex:SetTexture(path)
+    tex:SetTexCoord(l, r, t, b)
+    edges[#edges + 1] = tex
+    return tex
+  end
+  local tl = piece(0, third, 0, third)
+  tl:SetSize(CARD_EDGE_PX, CARD_EDGE_PX)
+  tl:SetPoint("TOPLEFT", card, "TOPLEFT", 0, 0)
+  local tr = piece(2 * third, 1, 0, third)
+  tr:SetSize(CARD_EDGE_PX, CARD_EDGE_PX)
+  tr:SetPoint("TOPRIGHT", card, "TOPRIGHT", 0, 0)
+  local bl = piece(0, third, 2 * third, 1)
+  bl:SetSize(CARD_EDGE_PX, CARD_EDGE_PX)
+  bl:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 0, 0)
+  local br = piece(2 * third, 1, 2 * third, 1)
+  br:SetSize(CARD_EDGE_PX, CARD_EDGE_PX)
+  br:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", 0, 0)
+  local top = piece(third, 2 * third, 0, third)
+  top:SetPoint("TOPLEFT", tl, "TOPRIGHT", 0, 0)
+  top:SetPoint("BOTTOMRIGHT", tr, "BOTTOMLEFT", 0, 0)
+  local bottom = piece(third, 2 * third, 2 * third, 1)
+  bottom:SetPoint("BOTTOMLEFT", bl, "TOPRIGHT", 0, 0)
+  bottom:SetPoint("TOPRIGHT", br, "TOPLEFT", 0, 0)
+  local left = piece(0, third, third, 2 * third)
+  left:SetPoint("TOPLEFT", tl, "BOTTOMLEFT", 0, 0)
+  left:SetPoint("BOTTOMRIGHT", bl, "TOPRIGHT", 0, 0)
+  local right = piece(2 * third, 1, third, 2 * third)
+  right:SetPoint("TOPRIGHT", tr, "BOTTOMRIGHT", 0, 0)
+  right:SetPoint("BOTTOMLEFT", br, "TOPRIGHT", 0, 0)
+  return edges
+end
+
 -- Paint a row's card: the resting fill and edge, or the hover pair — the same
 -- helper shape Upgrades uses, so the two lists hover alike.
 local function paintCard(row, hover)
@@ -257,8 +304,12 @@ local function paintCard(row, hover)
     row.card:SetBackdropColor(br, bg, bb, ba)
   end
   local lr, lg, lb, la = ledgerColor(hover and "cardLineHover" or "cardLine", C.border)
-  if type(row.card.SetBackdropBorderColor) == "function" then
-    row.card:SetBackdropBorderColor(lr, lg, lb, la)
+  if type(row.cardEdges) == "table" then
+    for _, tex in ipairs(row.cardEdges) do
+      if type(tex) == "table" and type(tex.SetVertexColor) == "function" then
+        tex:SetVertexColor(lr, lg, lb, la)
+      end
+    end
   end
 end
 
@@ -275,15 +326,15 @@ local function buildRow(parent, index)
   card:SetPoint("TOPLEFT", row, "TOPLEFT", ROW_INSET, 0)
   card:SetPoint("TOPRIGHT", row, "TOPRIGHT", -ROW_INSET, 0)
   card:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", ROW_INSET, CARD_GAP)
+  -- The backdrop is the flat FILL only (the window_fill_inset rule: a flat
+  -- fill takes no insets and no edge). The border is buildCardEdges' eight
+  -- textures — the backdrop edgeFile mechanism tiles a ring texture into
+  -- dashes on this client (see buildCardEdges).
   if type(card.SetBackdrop) == "function" then
-    card:SetBackdrop({
-      bgFile = "Interface\\Buttons\\WHITE8X8",
-      edgeFile = SF.AssetPath("card-edge.tga"),
-      edgeSize = 16,
-      insets = { left = 5, right = 5, top = 5, bottom = 5 },
-    })
+    card:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
   end
   row.card = card
+  row.cardEdges = buildCardEdges(card)
   paintCard(row, false)
 
   local shadow = row:CreateTexture(nil, "BACKGROUND")
