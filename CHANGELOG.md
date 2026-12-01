@@ -15,6 +15,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   tiebreak (`t_a4124aed`; fix written and held).
 - Contract Y (`t_0bf5c207`) — parked, not scheduled. Superseded by the engine measurement, not by neglect.
 
+### Fixed
+- **The Settings Context column fits.** Its three checkboxes ran in a row from a heading parked near the right edge, so the third context (Raid) sat off the window entirely and the second's label clipped at the edge ("Dungeo", from the owner's v0.3.26 check). The boxes now stack under the Context heading — one box's width, at any window size — and the layout flow pays for the stack's height, so the About block still starts beneath it.
+
 ## [0.3.26-beta] - 2026-11-30
 
 ### Fixed
