@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Changed
+- **Concept A, Phase 3 — the sidebar, and a frame for the window.** The Touchstone body's top tab strip is now a left rail: a brand block (a shipped compass mark, the product's name, "Gear Upgrade Advisor"), then Upgrades / Log / Settings as items with their own glyphs, the selected one on a raised plate with a gold rule down its left edge. The lists beside it lay out to the body's real width — the fixed 780-unit row width is gone, and Settings' Context column hangs off the measured body instead of a tuned offset. The pack window itself wears the drawing too: a rounded, gold-trimmed ring around its edge, drawn from shipped art the way the card borders are. Five new textures ship with the pack (compass, three rail glyphs, the panel edge).
+
 ### Held for the next release
 - **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
   re-derives the M11 pin first.

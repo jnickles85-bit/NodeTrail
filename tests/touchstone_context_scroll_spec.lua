@@ -12,7 +12,7 @@
 -- enough that the stack must scroll):
 --   K1  the heading and the three boxes are children of `host.content`, so the
 --       viewport clips them with the rest of the stack.
---   K2  the heading sits on the Role heading's row, at content x 560 (the column
+--   K2  the heading sits on the Role heading's row, at the derived content x (the column
 --       the tab's own comment and tests/t_1c9d5a17-settings.js measure).
 --   K3  the stack scrolls (precondition), and after the wheel moves it the
 --       heading and every box have moved by EXACTLY the Role heading's distance.
@@ -143,6 +143,7 @@ local function measure(host)
   local hr, rr, cr = C.Rect(header), C.Rect(role), C.Rect(content)
   m.headerTop0, m.roleTop0 = hr.top, rr.top
   m.headerX = hr.left - cr.left
+  m.contentW = cr.width
   local boxTop0 = {}
   for i = 1, 3 do boxTop0[i] = C.Rect(boxes[i]).top end
   -- Wheel down until the stack has moved; the clamp keeps it inside the overflow.
@@ -182,8 +183,13 @@ if m.ok then
   check(k1(m), "K1: the Context heading and its three boxes are children of the scrolled content")
   check(math.abs(m.headerTop0 - m.roleTop0) < EPS,
     "K2: the Context heading sits on the Role heading's row")
-  check(math.abs(m.headerX - 560) < EPS,
-    "K2: the Context heading is at content x 560 (got " .. string.format("%.1f", m.headerX) .. ")")
+  -- Phase 3: the column's offset is DERIVED from the content width (the
+  -- Role heading's own 20 + the content-derived contextX), so the expected
+  -- x is computed from this model's own content frame, not a constant.
+  local expectedX = 20 + math.max(340, m.contentW - 208)
+  check(math.abs(m.headerX - expectedX) < EPS,
+    "K2: the Context heading is at the derived content x " .. string.format("%.1f", expectedX)
+      .. " (got " .. string.format("%.1f", m.headerX) .. ")")
   check(m.scroll > 0, "K3 precondition: the stack scrolls in a 240-unit body (scroll "
     .. string.format("%.1f", m.scroll) .. " of " .. string.format("%.1f", m.scrollMax) .. ")")
   check(k3(m), "K3: scrolled, the heading and every box moved exactly as far as the Role heading")
@@ -191,7 +197,7 @@ end
 
 -- ── non-vacuity: the pre-fix heading, in a second copy ─────────────────────
 local FROM = '  local contextHeader = SF.UI_CreateLabel(content, "Context", "GameFontNormal")\n'
-  .. '  contextHeader:SetPoint("TOPLEFT", roleHeader, "TOPLEFT", 540, 0)\n'
+  .. '  contextHeader:SetPoint("TOPLEFT", roleHeader, "TOPLEFT", contextX, 0)\n'
 local TO = '  local contextHeader = SF.UI_CreateLabel(host, "Context", "GameFontNormal")\n'
   .. '  contextHeader:SetPoint("TOPLEFT", 560, -293)\n'
 local at = SOURCE:find(FROM, 1, true)
@@ -212,5 +218,5 @@ if failed > 0 then
   io.stderr:write(tostring(failed) .. " check(s) failed\n")
   os.exit(1)
 end
-io.write("PASS: the Context column is on the scrolled content, on Role's row at x 560, and "
+io.write("PASS: the Context column is on the scrolled content, on Role's row at the derived x, and "
   .. "scrolls with it — and the pinned pre-fix shape is measured red.\n")

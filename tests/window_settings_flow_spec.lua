@@ -3,8 +3,8 @@
 -- The defect (owner retest of 7e300c3, 2026-11-14): the Settings tab placed its
 -- stack by hardcoded y offsets from the top (-24, -60, -94, -135, -152, -203,
 -- -258, -293, -309) and anchored the About/help block to the content frame's
--- BOTTOM edge. The offsets were tuned for a 515-unit body; inside the unified
--- window the body is 441 units (measured on the owner's screenshot: the panel's
+-- BOTTOM edge. The offsets were tuned for a 555-unit body; inside the unified
+-- window the body is 481 units (the rail took width, not height: the panel's
 -- interior spans 661 px at 1.5 px per unit), so the bottom-anchored block climbed
 -- 74 units up into the stack and printed the About paragraph over Role, Class and
 -- the role note. Role and Class themselves sit 16 units apart, which is a
@@ -15,7 +15,7 @@
 --   S2 Role and Class: do not overlap, and Class is BELOW Role;
 --   S3 the About block does not overlap anything above it, and its last line
 --      (the Tip line) is inside the content and collides with nothing;
---   S4 the same numbers at 441 and at 515: every block's offset from the top is
+--   S4 the same numbers at 481 and at 555: every block's offset from the top is
 --      independent of the body height (this is what "flowing layout" buys);
 --   S5 the content is taller than the body, so it is reached by SCROLLING, and
 --      the scroll ends exactly at the content's bottom (no lost tail);
@@ -83,12 +83,14 @@ local main = content and content:GetParent()
 local function setBody(width, height)
   if type(main) ~= "table" then return end
   main:SetSize(width, height)
-  for _, child in ipairs(main:GetChildren()) do
-    if child ~= content and child:GetHeight() == 32 then
-      child:ClearAllPoints()
-      child:SetPoint("TOPLEFT", main, "TOPLEFT", 12, -8)
-      child:SetPoint("TOPRIGHT", main, "TOPRIGHT", -12, -8)
-    end
+  -- Model the hosted re-anchor (SF.SetHostedChrome, via AttachTouchstone):
+  -- the rail moves to the frame's own top-left and runs its full height.
+  local rail = SF.Chrome() and SF.Chrome().strip
+  if type(rail) == "table" then
+    rail:ClearAllPoints()
+    rail:SetPoint("TOPLEFT", main, "TOPLEFT", 12, -8)
+    rail:SetPoint("BOTTOMLEFT", main, "BOTTOMLEFT", 12, 16)
+    rail:SetWidth(176)
   end
 end
 
@@ -131,8 +133,8 @@ if not L then
 end
 
 local body = C.Rect(content)
-check(math.abs(body.height - 441) < 0.5,
-  "precondition: the modelled body is 441 units (got " .. string.format("%.1f", body.height) .. ")")
+check(math.abs(body.height - 481) < 0.5,
+  "precondition: the modelled body is 481 units (got " .. string.format("%.1f", body.height) .. ")")
 
 local host = L.host
 local blocks = {}
@@ -199,16 +201,16 @@ if type(about) == "table" then
 end
 
 -- S4 — the flow does not depend on the body height.
-local tops441 = {}
+local tops481 = {}
 for i, b in ipairs(blocks) do
-  tops441[i] = C.Rect(b.region).top - C.Rect(L.content).top
+  tops481[i] = C.Rect(b.region).top - C.Rect(L.content).top
 end
 
-local L2 = layoutAt(920, 579)   -- standalone: 920x620 window, content 515
+local L2 = layoutAt(920, 579)   -- standalone model: content 555
 check(L2 ~= nil, "the tab renders again at the standalone body height")
 local body2 = C.Rect(content)
-check(math.abs(body2.height - 515) < 0.5,
-  "precondition: the standalone body is 515 units (got " .. string.format("%.1f", body2.height) .. ")")
+check(math.abs(body2.height - 555) < 0.5,
+  "precondition: the standalone body is 555 units (got " .. string.format("%.1f", body2.height) .. ")")
 
 local blocks2 = {}
 for _, b in ipairs(L2.blocks) do
@@ -222,16 +224,16 @@ check(#blocks2 == #blocks, "S4 the same blocks are placed at both heights ("
 if #blocks2 == #blocks then
   for i = 1, #blocks do
     local off2 = C.Rect(blocks2[i].region).top - C.Rect(L2.content).top
-    check(math.abs(off2 - tops441[i]) < EPS,
-      "S4 block " .. i .. " is at the same offset from the top at 441 and 515 ("
-        .. string.format("%.2f", tops441[i]) .. " vs " .. string.format("%.2f", off2) .. ")")
+    check(math.abs(off2 - tops481[i]) < EPS,
+      "S4 block " .. i .. " is at the same offset from the top at 481 and 555 ("
+        .. string.format("%.2f", tops481[i]) .. " vs " .. string.format("%.2f", off2) .. ")")
   end
 end
 
 -- S2/S3 again at the standalone height: the same rules, a different body.
 if host.roleHeader and host.classLabel then
   check(not overlaps(host.roleHeader, host.classLabel),
-    "S4 Role and Class do not overlap at 515 either")
+    "S4 Role and Class do not overlap at 555 either")
 end
 
 -- ── S5/S6 — the content is reached by scrolling, and the scroll is exact ────
@@ -242,7 +244,7 @@ check(type(viewport) == "table", "the tab has a viewport")
 local vprect = C.Rect(viewport)
 
 check(L.scrollMax > 0,
-  "S5 the stack is taller than the 441-unit body, so it scrolls (overflow "
+  "S5 the stack is taller than the 481-unit body, so it scrolls (overflow "
     .. string.format("%.1f", L.scrollMax) .. ")")
 check(math.abs(L.scrollMax - (C.Rect(L.content).height - vprect.height)) < EPS,
   "S5 the scroll range is exactly the content over the viewport")
