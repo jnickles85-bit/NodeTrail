@@ -15,6 +15,8 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   tiebreak (`t_a4124aed`; fix written and held).
 - Contract Y (`t_0bf5c207`) — parked, not scheduled. Superseded by the engine measurement, not by neglect.
 
+## [0.3.28-beta] - 2026-11-30
+
 ### Added
 - **Shift-click a list row to link its item in chat.** The Upgrades and Log lists showed item links everywhere and let you insert one nowhere — showing an item to your party meant finding the physical item in your bags. Shift-clicking a row now puts its link in the chat box, the way every other item list in the game does. A plain click on an Upgrades row still opens your bags; a plain click on a Log row still does nothing.
 
