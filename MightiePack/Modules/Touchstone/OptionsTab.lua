@@ -342,13 +342,12 @@ local function build(host)
   host.content = content
   host.scroll = 0
 
-  -- The body's width is DERIVED (Concept A Phase 3): the rail narrowed the
-  -- body, so this layout's wide constants — the Context column's offset, the
-  -- paragraph widths — read the content frame's real width instead, with the
-  -- pre-rail measure as the fallback for a frame reporting nothing yet.
-  local contentW = content:GetWidth() or 0
-  if type(contentW) ~= "number" or contentW <= 0 then contentW = 868 end
-  local contextX = math.max(340, contentW - 208)
+  -- The body's width is DERIVED — but in relayout(), not here (Phase 3
+  -- fix): at build time the client has not sized the host yet, and a
+  -- build-time measure fell back to the pre-rail width, which pushed the
+  -- Context column and the long labels off the right edge in game
+  -- (v0.3.22-beta). Widths set below are initials only; relayout re-derives
+  -- them from the content frame's real width on every pass.
 
   local title = SF.UI_CreateLabel(content, "Options", "GameFontNormalLarge")
   SF.UI_SetAccent(title)
@@ -507,7 +506,7 @@ local function build(host)
   local detailHint = SF.UI_CreateLabel(content,
     "Full always includes the numbers. Compact shows them while Shift is held. Upgrades only hides not-an-upgrade lines.",
     "GameFontHighlight")
-  detailHint:SetWidth(contentW - 8)
+  detailHint:SetWidth(840)
   detailHint:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
   host.detailHint = detailHint
 
@@ -526,9 +525,12 @@ local function build(host)
   end)
   host.toastCheck = toastCheck
 
+  -- The glyphs check gets its own row in the flow (Phase 3 fix): its label
+  -- is the tab's longest, it hung off the shows row at a fixed +404, and
+  -- the rail-narrowed body left that no room — it clipped at the window's
+  -- edge in v0.3.22-beta. B1's reasoning, applied to the row itself.
   local glyphCheck = labelledCheck(content, "TouchstoneOptGlyphs",
     "Colorblind-safe markers (+ upgrade, ^ trade-off)")
-  glyphCheck:SetPoint("TOPLEFT", tooltipCheck, "TOPLEFT", 404, 0)
   glyphCheck:SetScript("OnClick", function(self)
     advisorSlash(self:GetChecked() and "glyphs on" or "glyphs off")
     syncShown(host)
@@ -677,7 +679,7 @@ local function build(host)
   }
 
   local roleNote = SF.UI_CreateLabel(content, "", "GameFontHighlight")
-  roleNote:SetWidth(contentW - 8)
+  roleNote:SetWidth(840)
   roleNote:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
   host.roleNote = roleNote
 
@@ -691,7 +693,7 @@ local function build(host)
   -- per character (Auto stores "auto") and rescans. The wording is a
   -- placeholder; the owner approves it.
   local gearRow = CreateFrame("Frame", "TouchstoneOptGearForRow", content)
-  gearRow:SetSize(math.min(640, contentW - 8), 28)
+  gearRow:SetSize(640, 28)
   local gearBtn = SF.UI_CreateButton(gearRow, "Auto  v", 240, 24)
   gearBtn:SetPoint("LEFT", gearRow, "LEFT", 4, 0)
   -- The list is parented to the HOST, not to `content`: the viewport clips
@@ -824,7 +826,7 @@ local function build(host)
   -- and no y of its own, so it goes wherever relayout() puts Role. The boxes hang
   -- off this heading (below), so the whole column scrolls and clips as one.
   local contextHeader = SF.UI_CreateLabel(content, "Context", "GameFontNormal")
-  contextHeader:SetPoint("TOPLEFT", roleHeader, "TOPLEFT", contextX, 0)
+  contextHeader:SetPoint("TOPLEFT", roleHeader, "TOPLEFT", 540, 0)
   -- Fold (MightiePack host): the heading is painted with the accent IN FORCE and
   -- registered for the host's late repaint through the pin's own hook. In force
   -- means the host's claimed palette when one was claimed (SF.SetTheme), and the
@@ -842,9 +844,9 @@ local function build(host)
 
   host.contextChecks = {}
   local contextOptions = contextState()
-  -- Card t_ce1c4a4f (pack defect): the row's anchor. `contextX` is gone with
-  -- the fixed layout this loop outlived; the boxes flow off the heading and off
-  -- each other instead.
+  -- Card t_ce1c4a4f (pack defect): the row's anchor. The fixed offset is
+  -- gone with the layout this loop outlived; the boxes flow off the heading
+  -- and off each other instead.
   local contextRow
   for _, opt in ipairs(contextOptions or {}) do
     -- Audit A3: on `content`, like every other control in the stack, so the
@@ -908,7 +910,7 @@ local function build(host)
   -- scale 1.00). Same miss as the Context heading (audit A3).
   -- tests/touchstone_settings_clip_spec.lua pins it.
   local about = SF.UI_CreateLabel(content, "", "GameFontHighlight")
-  about:SetWidth(contentW - 8)
+  about:SetWidth(840)
   about:SetJustifyH("LEFT")
   -- The heading carries the accent as a colour CODE inside the string, so no
   -- SetTextColor can repaint it. It is built through ONE function that a host's
@@ -965,6 +967,7 @@ local function build(host)
     { region = detailFull,  x = 16, gap = 4 },
     { region = detailHint,  x = 20, gap = 4 },
     { region = tooltipCheck, x = 16, gap = 6 },
+    { region = glyphCheck,   x = 16, gap = 4 },
     { region = bagmarkCheck, x = 16, gap = 4 },
     { region = toastLifeLabel, x = 20, gap = 8,
       h = function() return (toastLifeLabel:GetHeight() or 0) + 3 + (toastLifeSlider:GetHeight() or 0) end },
@@ -1003,6 +1006,23 @@ end
 relayout = function(host)
   local content = type(host) == "table" and host.content or nil
   if type(content) ~= "table" or type(host.blocks) ~= "table" then return end
+  -- Widths, derived HERE (Phase 3 fix): the content frame's real width,
+  -- read on every pass — build time is too early (the client has not sized
+  -- the host), and the rail narrowed the body, so the pre-rail constants
+  -- pushed the Context column and the long labels off the right edge in
+  -- game. The paragraphs go first: the flow below measures their heights,
+  -- and a height measured at the wrong width is the wrong height.
+  local w = content:GetWidth() or 0
+  if type(w) ~= "number" or w <= 0 then w = 868 end
+  if host.detailHint then host.detailHint:SetWidth(w - 28) end
+  if host.roleNote then host.roleNote:SetWidth(w - 28) end
+  if host.about then host.about:SetWidth(w - 28) end
+  if host.gearForRow then host.gearForRow:SetWidth(math.min(640, w - 24)) end
+  if host.contextHeader and host.roleHeader then
+    host.contextHeader:ClearAllPoints()
+    host.contextHeader:SetPoint("TOPLEFT", host.roleHeader, "TOPLEFT",
+      math.max(340, w - 208), 0)
+  end
   local y = 0
   for _, b in ipairs(host.blocks) do
     local r = b.region

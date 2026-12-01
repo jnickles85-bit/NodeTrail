@@ -133,30 +133,40 @@ if type(bg) == "table" then
     and math.abs(rw.top - rf.top) < 0.5 and math.abs(rw.bottom - rf.bottom) < 0.5
   check(same, ("the fill frame covers exactly the window (SetAllPoints; window %.0f..%.0f x %.0f..%.0f, fill %.0f..%.0f x %.0f..%.0f)")
     :format(rw.left, rw.right, rw.top, rw.bottom, rf.left, rf.right, rf.top, rf.bottom))
-  -- Card t_2d2c37b0: the fill is still opaque, and its COLOUR is now the
-  -- theme's windowBg rather than a literal of the window's own. Asserting the
-  -- token (not a pinned triple) is the point: one palette, checked against the
-  -- one source. The invariant this spec exists for — the fill is opaque, on
-  -- BACKGROUND, and covers the window — is unchanged.
-  local alpha = C.FillAlpha(bg)
-  check(alpha ~= nil and alpha >= 0.9,
-    "the fill paints an opaque window backdrop (alpha " .. tostring(alpha) .. ")")
-  local bd = bg:GetBackdrop() or {}
-  check(type(bd.bgFile) == "string" and bd.bgFile:upper():find("WHITE8X8", 1, true) ~= nil,
-    "the fill uses the texture that resolves on this client (WHITE8X8), got "
-      .. tostring(bd.bgFile))
+  -- Card t_2d2c37b0: the fill is still opaque, and its COLOUR is the theme's
+  -- windowBg rather than a literal of the window's own. Asserting the token
+  -- (not a pinned triple) is the point: one palette, checked against the one
+  -- source. The invariant this spec exists for — the fill is opaque, on
+  -- BACKGROUND, and covers the window — is unchanged. The fill itself is
+  -- DRAWN now (Phase 3 fix): nine textures sliced from the shipped
+  -- panel-fill art — a flat backdrop fill is a square, and its corners poked
+  -- past the ring's rounded corners in game — so the colour is read off the
+  -- centre slice's vertex colour.
+  local pieces = W.bgFill
+  check(type(pieces) == "table" and #pieces == 9,
+    "the fill is drawn from nine panel-fill slices (got "
+      .. tostring(type(pieces) == "table" and #pieces or pieces) .. ")")
   local theme = pkg.Theme
   check(type(theme) == "table" and type(theme.R) == "function",
     "the window's fill colour comes from the theme (t_2d2c37b0)")
-  if type(theme) == "table" and type(theme.R) == "function" then
+  if type(pieces) == "table" and #pieces == 9
+    and type(theme) == "table" and type(theme.R) == "function" then
     local tr, tg, tb, ta = theme.R("windowBg")
-    local r, g, b, a = bg:GetBackdropColor()
-    check(r == tr and g == tg and b == tb and math.abs((a or ta) - ta) < 0.001,
+    local centre = pieces[9]
+    local vc = centre.vertexColor or {}
+    check(math.abs((vc[1] or -1) - tr) < 0.001 and math.abs((vc[2] or -1) - tg) < 0.001
+      and math.abs((vc[3] or -1) - tb) < 0.001 and math.abs((vc[4] or -1) - ta) < 0.001,
       ("the fill is the theme's windowBg (%.3f %.3f %.3f %.2f), not a second palette")
         :format(tr, tg, tb, ta))
+    check(ta >= 0.9, "the fill paints an opaque window backdrop (alpha "
+      .. tostring(ta) .. ")")
     check(math.abs(tr - 0.06) > 0.005 or math.abs(tg - 0.06) > 0.005,
       "the fill is no longer the old standalone gold-window grey — it moved to the "
         .. "body's brand")
+    local path = centre:GetTexture()
+    check(type(path) == "string" and path:find("panel%-fill%.tga$") ~= nil,
+      "the fill slices come from the shipped panel-fill art (got "
+        .. tostring(path) .. ")")
   end
 else
   check(false, "without W.bg the fill is back on the window frame, in DIALOG")
