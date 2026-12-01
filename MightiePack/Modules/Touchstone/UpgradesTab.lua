@@ -71,7 +71,7 @@ local WELL        = ICON + 4              -- the well the icon sits in
 local PILL_H      = LIST.pillH or 16      -- the verdict pill's height
 local PILL_SIZE   = LIST.pillSize or 10.5 -- the verdict pill's word
 local PILL_GAP    = 3                     -- pill -> name
-local ROW_W       = 780                   -- the list's own width
+local ROW_W_FALLBACK = 780                -- the pre-rail list width; fallback only
 local BODY_PAD    = (type(MightiePackTheme) == "table"
   and type(MightiePackTheme.size) == "table"
   and type(MightiePackTheme.size.bodyPad) == "number")
@@ -281,6 +281,20 @@ local state = {
   host     = nil,
   layout   = nil,
 }
+
+-- The list's width is DERIVED (Concept A Phase 3): the rail took a fixed
+-- slice of the body, so the old ROW_W constant could only be wrong. The
+-- host's width minus the body's pads, read when layout runs; the pre-rail
+-- measure survives only as the fallback for a host reporting nothing yet.
+local function listWidth(host)
+  local h = host or state.host
+  local w = 0
+  if type(h) == "table" and type(h.GetWidth) == "function" then
+    w = h:GetWidth() or 0
+  end
+  if type(w) ~= "number" or w <= 0 then return ROW_W_FALLBACK end
+  return math.max(320, w - BODY_PAD * 2)
+end
 
 -- A read-only snapshot for the tests. Mirrors the toastState() convention: the
 -- tab exposes what it drew, it does not re-derive it.
@@ -500,7 +514,7 @@ local function buildRow(parent, index)
 
   -- The name and the reason share one column under the pill, so they wrap at
   -- the same width.
-  local textWidth = ROW_W - ROW_INSET * 2 - textLeft - CHANGE_W - CARD_PAD - 8
+  local textWidth = listWidth() - ROW_INSET * 2 - textLeft - CHANGE_W - CARD_PAD - 8
   if textWidth < 120 then textWidth = 120 end
 
   local name = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -612,13 +626,19 @@ local function build(host)
   -- is no separate VERDICT column to label — the item label starts where the
   -- cards' text column starts.
   host.colItem = columnLabel("ITEM AND REASON", ROW_INSET + CARD_PAD + WELL + 10,
-    ROW_W - (ROW_INSET + CARD_PAD + WELL + 10) - CHANGE_W - 8)
+    listWidth(host) - (ROW_INSET + CARD_PAD + WELL + 10) - CHANGE_W - 8)
   -- StatForge #129: the third column is labelled SLOT (it holds the slot word).
   -- colSlot is the same font string under upstream's name, so the tests and the
   -- render rule below read one header, never a second one.
   host.colChange = columnLabel("SLOT",
-    ROW_W - ROW_INSET * 2 - CHANGE_W, CHANGE_W, "RIGHT")
+    listWidth(host) - ROW_INSET * 2 - CHANGE_W, CHANGE_W, "RIGHT")
   host.colSlot = host.colChange
+  -- The change column is RIGHT-anchored to the labels frame (Phase 3): its
+  -- right edge is a fact about the frame, not about a width constant, so it
+  -- stays true whatever width the rail leaves the body.
+  host.colChange:ClearAllPoints()
+  host.colChange:SetPoint("TOPRIGHT", labels, "TOPRIGHT", -ROW_INSET * 2, 0)
+  host.colChange:SetWidth(CHANGE_W)
   host.columns = labels
 
   -- The viewport. A plain frame with a wheel handler: no UIPanelScrollFrameTemplate,
@@ -638,7 +658,7 @@ local function build(host)
 
   local rowParent = CreateFrame("Frame", nil, viewport)
   rowParent:SetPoint("TOPLEFT")
-  rowParent:SetWidth(ROW_W)
+  rowParent:SetWidth(listWidth(host))
   host.rowParent = rowParent
 
   local function scrollBy(delta)
@@ -694,6 +714,9 @@ local function repopulate(host)
   -- Upgrades and Log run the same two helpers (SF.PageRows / SF.StackRow), so
   -- the two lists cannot drift apart.
   state.layout = function()
+    -- The row parent's width follows the host (Phase 3): re-read on every
+    -- pass so the cards always span the body's real width.
+    if host.rowParent then host.rowParent:SetWidth(listWidth()) end
     for i, row in ipairs(state.pool) do
       local r = state.rendered[i]
       if r then
