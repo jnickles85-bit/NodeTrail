@@ -29,6 +29,7 @@ Phase 2 card fix (Nov 30, Bruce): the card frame is created with BackdropTemplat
 Phase 2 edge fix (Nov 30, Bruce): the card border is eight textures hand-sliced from card-edge.tga (the backdrop edgeFile tiles a ring texture into dashes on this client); the backdrop is a flat fill only.
 Phase 3 (Concept A, Nov 30): ROW_W is dead — the list width derives from the host (listWidth, the pre-rail 780 kept only as a fallback), the CHANGE column is right-anchored to the labels frame, and the row parent re-reads its width on every layout pass.
 Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyHeadingFont).
+(shift-link) Log rows are Buttons now (a plain Frame takes no click on this client) and bind row.__link in the layout, so SHIFT-click puts the logged item's link in chat (UI/UX audit §4.1); hover and geometry unchanged, plain click stays inert.
 @@ -19,8 +19,53 @@
  local SF = StatForge
  local C = SF.Colors
@@ -197,7 +198,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
        }
      end
    end
-@@ -144,82 +240,279 @@
+@@ -144,82 +240,300 @@
  end
  
  function SF.LogTabState()
@@ -286,10 +287,27 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
 +      end
 +    end
 +  end
++end
++
++-- Shift-click a row: put the item's link in the chat edit box, the way every
++-- other item list in the game does (UI/UX audit §4.1: links were displayed
++-- everywhere and insertable nowhere — the player had to find the physical
++-- item in their bags to show it to anyone). True only when the link was
++-- handed over, so the caller keeps its plain-click behaviour otherwise.
++-- Both client surfaces are probed at call time, like every other surface
++-- this file reads: an absent insert or an unshifted click changes nothing.
++local function shiftLink(link)
++  if type(link) ~= "string" then return false end
++  if type(IsShiftKeyDown) ~= "function" or not IsShiftKeyDown() then
++    return false
++  end
++  if type(ChatEdit_InsertLink) ~= "function" then return false end
++  local ok = pcall(ChatEdit_InsertLink, link)
++  return ok
  end
  
  local function buildRow(parent, index)
-   local row = CreateFrame("Frame", "TouchstoneLogRow" .. index, parent)
+-  local row = CreateFrame("Frame", "TouchstoneLogRow" .. index, parent)
 -  row:SetHeight(ROW_H)
 -  row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -((index - 1) * ROW_H))
 -  row:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -((index - 1) * ROW_H))
@@ -299,6 +317,9 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
 -  stamp:SetWidth(84)
 -  stamp:SetJustifyH("LEFT")
 -  stamp:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
++  -- A Button, as Upgrades' rows are: a plain Frame takes no click on this
++  -- client, and the row needs one now (shift-click links the item, below).
++  local row = CreateFrame("Button", "TouchstoneLogRow" .. index, parent)
 +  row:SetHeight(CARD_MIN)
 +  -- No pitch (card t_4e5ad8a4): the row's height comes from its own measured
 +  -- cells and the stacking pass places it (SF.StackRow).
@@ -417,11 +438,13 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
 -  reason:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
 -  row.reason = reason
 +  -- Hover: the card lifts, as Upgrades' does (the audit's missing hover
-+  -- background). A log row has no tooltip and no click; mouse is enabled for
-+  -- the hover alone.
++  -- background). A log row has no tooltip; its one click is SHIFT-click,
++  -- which puts the logged item's link in chat (shiftLink, above) — the
++  -- entry's item is equipped or gone, so there is no bag cell to open to.
 +  if type(row.EnableMouse) == "function" then row:EnableMouse(true) end
 +  row:SetScript("OnEnter", function(self) paintCard(self, true) end)
 +  row:SetScript("OnLeave", function(self) paintCard(self, false) end)
++  row:SetScript("OnClick", function(self) shiftLink(self.__link) end)
  
    return row
 +end
@@ -521,7 +544,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
      state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
      if state.layout then state.layout() end
    end
-@@ -247,28 +540,65 @@
+@@ -247,28 +561,66 @@
      end
    end
  
@@ -541,6 +564,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
 -      local visible = (r ~= nil) and (i > state.offset) and (i <= state.offset + VISIBLE)
 -      if visible then
 +      if r then
++        row.__link = r.link
          row.stamp:SetText(r.stamp)
 -        row.slot:SetText(r.slot)
 +        row.change:SetText(r.slot)
@@ -599,7 +623,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
    end
    state.layout()
  end
-@@ -279,19 +609,22 @@
+@@ -279,19 +631,22 @@
    repopulate(host)
  
    local total = #state.rows
