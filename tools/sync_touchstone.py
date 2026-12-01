@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Vendor Touchstone from StatForge into MightiePack/Modules/Touchstone.
 
-THE SHAPE. Eight of the sixteen vendored files are the pin's own blobs, byte for
-byte. The other eight are the pin's blob plus one patch each, and every patch
+THE SHAPE. Seven of the sixteen vendored files are the pin's own blobs, byte for
+byte. The other nine are the pin's blob plus one patch each, and every patch
 starts with a header that names its reason. There is no third mechanism: no
 anchored text editors, no asset retargeting, no guard insertion. If a file is not
 pristine it is a patch, and every patch says why it exists.
@@ -38,6 +38,13 @@ docs/touchstone-divergences.md), the pack's product surface (gear-for-spec
 registry, toast block and its commands, tooltip line), and three presentation
 layers upstream has no seam or model for (the measured row stack, the ledger
 drawing, the Settings flow).
+
+A NINTH PATCH IS A BRIDGE, AND IT SAYS SO (2026-11-30, the owner's word).
+Diagnostics.lua's frame colours are literals that never took the palette — a
+blue-black fill, the retired teal border, a slate hint line. Its patch swaps
+exactly those three literals for SF.Colors reads and nothing else. The same
+fold is carded for the upstream cleanup pass; this patch retires at the first
+re-pin that carries it, and the count returns to eight.
 
 The source is StatForge at SOURCE_REF, cloned at run time, and the resolved commit
 is printed so every sync names the upstream it was generated from::
@@ -165,6 +172,7 @@ LUA_FILES = [
     "GearAPI.lua",
     "Integration.lua",
     "Core.lua",
+    "Diagnostics.lua",
 ]
 ASSET_FILES = ["ChestAdvisor/marker.tga"]
 
@@ -181,6 +189,7 @@ PATCHED = [
     "ChestAdvisor/ChestAdvisor.lua",
     "Integration.lua",
     "Core.lua",
+    "Diagnostics.lua",
 ]
 PRISTINE = [name for name in LUA_FILES if name not in PATCHED]
 

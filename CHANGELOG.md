@@ -22,6 +22,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 - **A heading serif.** Headings — the window title, the Touchstone brand name, the character name, the tab titles — are set in EB Garamond SemiBold, shipped with the pack under the SIL Open Font License (the licence ships beside it). Body text stays on the client's fonts; if the font cannot be set on a client, the heading keeps the client font.
 
 ### Changed
+- **Diagnostics wears the palette now.** Its window kept three colour literals the redesign never reached — a blue-black fill, the retired teal border, a slate hint line — because the file ships pristine from upstream. A small ninth patch (palette reads only, recorded in the sync tool as a bridge) points those three at the same palette every other surface reads; the matching upstream fold is carded, and the patch retires at the first re-pin that carries it.
+
+### Changed
 - **Concept A, Phase 4 — the leftover surfaces join the drawing.** The first-use splash's panel wears a drawn gold ring like the window's; the minimap button's icon is the compass mark and its ring takes the accent; the Bug Report popup's fill and border are drawn from the rounded panel art instead of a square sheet and hairline.
 - **The Settings sliders are the palette's gold now.** Their tracks and thumb fallbacks carried gold-brown literals; they read the palette's dim and full gold instead.
 

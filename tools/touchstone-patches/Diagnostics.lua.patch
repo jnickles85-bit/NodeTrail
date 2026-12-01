@@ -1,0 +1,38 @@
+# reason: no upstream seam
+#
+# (concept-a-phase4-bridge) Diagnostics.lua's frame colours are literals that
+# never took the palette: a blue-black fill (0.043, 0.047, 0.063), the retired
+# teal border (0.271, 0.635, 0.620) and a slate hint line (0.482, 0.506, 0.588).
+# The patch swaps exactly those three literals for SF.Colors reads (bg,
+# border, textMuted) and nothing else. It is a BRIDGE: the same fold is carded
+# for the upstream cleanup pass, and this patch retires at the first re-pin
+# that carries it — the sync tool's header records the amendment.
+#
+# base: StatForge 3bf42d21bfae79b1f7335025d38b48f99822261d
+# applies to: Diagnostics.lua at that commit. Re-pin: re-derive against the
+# new blob; if upstream has folded the palette in, delete this patch and move
+# the file back to the COPY lane.
+# (concept-a-phase4-bridge) the ninth patch, palette only: Diagnostics' fill, border
+# and hint literals read SF.Colors (bg, border, textMuted). Bridge — retires at the
+# first re-pin carrying the upstream fold.
+@@ -359,8 +359,9 @@
+     edgeSize = 1,
+     insets = { left = 1, right = 1, top = 1, bottom = 1 },
+   })
+-  f:SetBackdropColor(0.043, 0.047, 0.063, 0.97)
+-  f:SetBackdropBorderColor(0.271, 0.635, 0.620, 0.85)
++  local DC = SF.Colors
++  f:SetBackdropColor(DC.bg[1], DC.bg[2], DC.bg[3], 0.97)
++  f:SetBackdropBorderColor(DC.border[1], DC.border[2], DC.border[3], 0.85)
+ 
+   local titleBar = CreateFrame("Frame", nil, f, "BackdropTemplate")
+   titleBar:SetPoint("TOPLEFT", 1, -1)
+@@ -384,7 +385,7 @@
+   hint:SetJustifyH("LEFT")
+   hint:SetText("Every API is listed as PRESENT or ABSENT — the first ABSENT line is usually the bug. "
+     .. "Re-run this after changing zones or reloading; it always reads live state.")
+-  hint:SetTextColor(0.482, 0.506, 0.588)
++  hint:SetTextColor(DC.textMuted[1], DC.textMuted[2], DC.textMuted[3])
+ 
+   local refreshBtn = SF.UI_CreateButton(f, "Refresh", 110, 26)
+   refreshBtn:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", -8, -10)
