@@ -587,6 +587,7 @@ local function build(host)
   title:SetPoint("TOPLEFT", BODY_PAD, -BODY_PAD)
   local tr, tg, tb, ta = ledgerColor("ledgerText", C.text)
   title:SetTextColor(tr, tg, tb, ta)
+  if type(SF.ApplyHeadingFont) == "function" then SF.ApplyHeadingFont(title) end
   host.title = title
 
   local count = SF.UI_CreateLabel(host, "", "GameFontNormalSmall")
@@ -832,6 +833,9 @@ local function repopulate(host)
     -- holds, so a grown row can never be pushed outside the panel.
     host.rowParent:SetHeight(math.max(y, 1))
     state.shown = count
+    -- The character chip's count reads this tab's rows (Phase 4): refresh
+    -- it at the end of every layout, so a re-judge lands on the chip too.
+    if type(SF.RefreshChip) == "function" then pcall(SF.RefreshChip) end
   end
   state.layout()
 end

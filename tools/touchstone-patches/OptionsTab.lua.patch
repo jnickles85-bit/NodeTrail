@@ -48,6 +48,7 @@
 # The slash command and the persisted key are untouched.
 Phase 3 (Concept A, Nov 30): the Context column's offset and the paragraph widths derive from the content frame's real width (contentW / contextX), replacing the fixed 540 / 820 / 840 constants tuned for the pre-rail body.
 Phase 3 fix: the width derivation moves from build to relayout — at build time the client has not sized the host, and the fallback to the pre-rail width pushed the Context column and the long labels off the right edge in game (v0.3.22-beta). relayout reads the content frame's real width on every pass and derives the paragraph widths, the gear row's width, and the Context column's offset from it. The glyphs check also leaves the shows row for its own flow block: its label is the tab's longest, it hung at a fixed +404, and the narrowed body clipped it at the window's edge.
+Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two sliders' gold-brown literals die — tracks read C.accentDim and thumb fallbacks C.accent, the palette's actual gold on tokens.
 @@ -24,6 +24,16 @@
  local SF = StatForge
  local C = SF.Colors
@@ -239,7 +240,7 @@ Phase 3 fix: the width derivation moves from build to relayout — at build time
  
    -- Card t_1c9d5a17: exactly one context box is checked, always. The stored word
    -- is the truth and a click only ASKS the slash handler to change it, so a
-@@ -157,37 +280,83 @@
+@@ -157,37 +280,84 @@
    end
  end
  
@@ -329,6 +330,7 @@ Phase 3 fix: the width derivation moves from build to relayout — at build time
 +
 +  local title = SF.UI_CreateLabel(content, "Options", "GameFontNormalLarge")
 +  SF.UI_SetAccent(title)
++  if type(SF.ApplyHeadingFont) == "function" then SF.ApplyHeadingFont(title) end
    host.title = title
  
    local hideMini = StatForgeDB and StatForgeDB.minimapHide
@@ -341,7 +343,7 @@ Phase 3 fix: the width derivation moves from build to relayout — at build time
    l1:SetPoint("LEFT", cb1, "RIGHT", 4, 0)
    cb1:SetScript("OnClick", function(self)
      if not StatForgeDB then return end
-@@ -199,10 +368,9 @@
+@@ -199,10 +369,9 @@
    -- Card t_b7b5f60c (audit U1 §4): diagnostics behind a BUTTON. The panel and
    -- the `/sf diag` / `/up diag` chat commands are unchanged — this is an
    -- additional surface, not a replacement, so the command path keeps working.
@@ -354,7 +356,7 @@ Phase 3 fix: the width derivation moves from build to relayout — at build time
      "GameFontHighlight")
    l2:SetPoint("LEFT", diagBtn, "RIGHT", 10, 0)
    l2:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
-@@ -217,8 +385,7 @@
+@@ -217,8 +386,7 @@
    -- rescales the window under the cursor, so a small drag runs the value to the
    -- end of the track. A drag updates the label only; the scale is applied on
    -- mouse-up. A SetValue that is not a drag still applies immediately.
@@ -364,7 +366,7 @@ Phase 3 fix: the width derivation moves from build to relayout — at build time
    host.scaleLabel = scaleLabel
  
    local lo, hi = 0.5, 1.5
-@@ -226,7 +393,7 @@
+@@ -226,7 +394,7 @@
      lo, hi = SF.WindowScaleBounds()
    end
    local SLIDER_STEP = 0.05
@@ -373,7 +375,22 @@ Phase 3 fix: the width derivation moves from build to relayout — at build time
    slider:SetOrientation("HORIZONTAL")
    slider:SetSize(360, 20)
    slider:SetPoint("TOPLEFT", scaleLabel, "BOTTOMLEFT", 0, -3)
-@@ -254,7 +421,7 @@
+@@ -237,7 +405,7 @@
+   end
+   local track = slider:CreateTexture(nil, "BACKGROUND")
+   if type(track.SetColorTexture) == "function" then
+-    track:SetColorTexture(0.28, 0.24, 0.16, 0.95)
++    track:SetColorTexture(C.accentDim[1], C.accentDim[2], C.accentDim[3], 0.95)
+   end
+   track:SetPoint("LEFT", slider, "LEFT", 0, 0)
+   track:SetPoint("RIGHT", slider, "RIGHT", 0, 0)
+@@ -249,12 +417,12 @@
+     painted = thumb:SetTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+   end
+   if not painted and type(thumb.SetColorTexture) == "function" then
+-    thumb:SetColorTexture(0.9, 0.78, 0.35, 1)
++    thumb:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 1)
+   end
    if type(slider.SetThumbTexture) == "function" then
      slider:SetThumbTexture(thumb)
    end
@@ -382,7 +399,7 @@ Phase 3 fix: the width derivation moves from build to relayout — at build time
    scaleValue:SetPoint("LEFT", slider, "RIGHT", 12, 0)
    host.scaleValue = scaleValue
    host.scaleSlider = slider
-@@ -306,18 +473,20 @@
+@@ -306,18 +474,20 @@
  
    -- "What Touchstone shows". Every control writes through the slash handler
    -- that already owns the ChestAdvisorDB key, then syncShown re-reads it.
@@ -411,7 +428,7 @@ Phase 3 fix: the width derivation moves from build to relayout — at build time
    detailFull:SetScript("OnClick", function()
      advisorSlash("detail full")
      syncShown(host)
-@@ -334,38 +503,139 @@
+@@ -334,38 +504,139 @@
    host.detailCompact = detailCompact
    host.detailUpgrades = detailUpgrades
  
@@ -491,7 +508,7 @@ Phase 3 fix: the width derivation moves from build to relayout — at build time
 +  end
 +  local lifeTrack = toastLifeSlider:CreateTexture(nil, "BACKGROUND")
 +  if type(lifeTrack.SetColorTexture) == "function" then
-+    lifeTrack:SetColorTexture(0.28, 0.24, 0.16, 0.95)
++    lifeTrack:SetColorTexture(C.accentDim[1], C.accentDim[2], C.accentDim[3], 0.95)
 +  end
 +  lifeTrack:SetPoint("LEFT", toastLifeSlider, "LEFT", 0, 0)
 +  lifeTrack:SetPoint("RIGHT", toastLifeSlider, "RIGHT", 0, 0)
@@ -503,7 +520,7 @@ Phase 3 fix: the width derivation moves from build to relayout — at build time
 +    lifePainted = lifeThumb:SetTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
 +  end
 +  if not lifePainted and type(lifeThumb.SetColorTexture) == "function" then
-+    lifeThumb:SetColorTexture(0.9, 0.78, 0.35, 1)
++    lifeThumb:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 1)
 +  end
 +  if type(toastLifeSlider.SetThumbTexture) == "function" then
 +    toastLifeSlider:SetThumbTexture(lifeThumb)
@@ -560,7 +577,7 @@ Phase 3 fix: the width derivation moves from build to relayout — at build time
    -- Card t_4ddeae90 (defect 2): ONE command, ONE chat line. This used to fire
    -- the four settings subcommands in a row, and the success echo prints once
    -- per call, so a single click produced four lines ("tooltip detail full",
-@@ -379,19 +649,27 @@
+@@ -379,19 +650,27 @@
      advisorSlash("reset")
      syncShown(host)
    end)
@@ -594,7 +611,7 @@ Phase 3 fix: the width derivation moves from build to relayout — at build time
    host.classLabel = classLabel
    -- The reset control and class label are unnamed, so tests reach them here.
    -- Named checkboxes and the role row register themselves in CreateFrame.
-@@ -400,34 +678,119 @@
+@@ -400,34 +679,119 @@
      classLabel = classLabel,
    }
  
@@ -739,7 +756,7 @@ Phase 3 fix: the width derivation moves from build to relayout — at build time
  
    -- Card t_1c9d5a17: the CONTEXT — what the advice is judged for. It is the
    -- other per-character judgement setting (the role picks WHICH stat order the
-@@ -453,16 +816,56 @@
+@@ -453,16 +817,56 @@
    -- table (ChestAdvisor.contextOptions): the command and this tab cannot drift.
    -- A host whose advisor did not resolve draws the heading and no boxes rather
    -- than a second, hand-copied list of words.
@@ -801,7 +818,7 @@ Phase 3 fix: the width derivation moves from build to relayout — at build time
      cb:SetScript("OnClick", function()
        advisorSlash("context " .. opt.word)
        syncShown(host)
-@@ -482,7 +885,6 @@
+@@ -482,7 +886,6 @@
      end)
      cb:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
      host.contextChecks[opt.word] = cb
@@ -809,7 +826,7 @@ Phase 3 fix: the width derivation moves from build to relayout — at build time
    end
    -- The heading is unnamed, so a test reaches it the way it reaches the reset
    -- button and the class label.
-@@ -491,24 +893,23 @@
+@@ -491,24 +894,23 @@
      SF.optionControls.contextChecks = host.contextChecks
    end
  
@@ -850,7 +867,7 @@ Phase 3 fix: the width derivation moves from build to relayout — at build time
    about:SetWidth(840)
    about:SetJustifyH("LEFT")
    -- The heading carries the accent as a colour CODE inside the string, so no
-@@ -537,14 +938,149 @@
+@@ -537,14 +939,149 @@
    end
    about:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
    host.about = about
@@ -1000,7 +1017,7 @@ Phase 3 fix: the width derivation moves from build to relayout — at build time
    local hideMini = StatForgeDB and StatForgeDB.minimapHide
    if host.minimapCheck then host.minimapCheck:SetChecked(not hideMini) end
    if host.scaleSlider and type(SF.GetWindowScale) == "function" then
-@@ -555,7 +1091,20 @@
+@@ -555,7 +1092,20 @@
        host.scaleValue:SetText(string.format("%.2f", SF.GetWindowScale()))
      end
    end

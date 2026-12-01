@@ -28,6 +28,7 @@
 Phase 2 card fix (Nov 30, Bruce): the card frame is created with BackdropTemplate (a plain frame has no SetBackdrop on this client, so the first Phase 2 build's cards painted nothing in game).
 Phase 2 edge fix (Nov 30, Bruce): the card border is eight textures hand-sliced from card-edge.tga (the backdrop edgeFile tiles a ring texture into dashes on this client); the backdrop is a flat fill only.
 Phase 3 (Concept A, Nov 30): ROW_W is dead — the list width derives from the host (listWidth, the pre-rail 780 kept only as a fallback), the CHANGE column is right-anchored to the labels frame, and the row parent re-reads its width on every layout pass.
+Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyHeadingFont).
 @@ -19,8 +19,53 @@
  local SF = StatForge
  local C = SF.Colors
@@ -196,7 +197,7 @@ Phase 3 (Concept A, Nov 30): ROW_W is dead — the list width derives from the h
        }
      end
    end
-@@ -144,82 +240,278 @@
+@@ -144,82 +240,279 @@
  end
  
  function SF.LogTabState()
@@ -447,6 +448,7 @@ Phase 3 (Concept A, Nov 30): ROW_W is dead — the list width derives from the h
 +  title:SetPoint("TOPLEFT", BODY_PAD, -BODY_PAD)
 +  local tr, tg, tb, ta = ledgerColor("ledgerText", C.text)
 +  title:SetTextColor(tr, tg, tb, ta)
++  if type(SF.ApplyHeadingFont) == "function" then SF.ApplyHeadingFont(title) end
    host.title = title
  
    local count = SF.UI_CreateLabel(host, "", "GameFontNormalSmall")
@@ -519,7 +521,7 @@ Phase 3 (Concept A, Nov 30): ROW_W is dead — the list width derives from the h
      state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
      if state.layout then state.layout() end
    end
-@@ -247,28 +539,65 @@
+@@ -247,28 +540,65 @@
      end
    end
  
@@ -597,7 +599,7 @@ Phase 3 (Concept A, Nov 30): ROW_W is dead — the list width derives from the h
    end
    state.layout()
  end
-@@ -279,19 +608,22 @@
+@@ -279,19 +609,22 @@
    repopulate(host)
  
    local total = #state.rows

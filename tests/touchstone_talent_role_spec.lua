@@ -495,7 +495,8 @@ if type(slash) == "function" then
 end
 
 -- ---- G. the Settings row ---------------------------------------------------
-local COLOR = { accent = { 0.4, 0.9, 0.95 }, textMuted = { 0.6, 0.6, 0.6 } }
+local COLOR = { accent = { 0.4, 0.9, 0.95 }, accentDim = { 0.48, 0.385, 0.2 },
+  textMuted = { 0.6, 0.6, 0.6 } }
 local function makeSF()
   local SF = { Colors = COLOR, optionControls = {}, VERSION = "spec" }
   SF.RegisterTab = function(name, render) SF._tab = { name = name, render = render } end

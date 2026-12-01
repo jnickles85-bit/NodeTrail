@@ -133,10 +133,32 @@ function SF.OnAccentRepaint(fn)
   if type(fn) == "function" then accentPainters[#accentPainters + 1] = fn end
 end
 
+-- ── Heading serif (Concept A Phase 4; decision D4 as amended) ────────────
+-- A shipped open-license serif (EB Garamond SemiBold, SIL OFL — the licence
+-- ships beside it in MightiePack/Fonts) for the HEADINGS only; body text
+-- stays on the client fonts. Probed like every other call on this client:
+-- if the font cannot be set, the label keeps the font it was created with.
+-- Garamond's x-height runs small next to the client's faces, so headings
+-- take +2 to hold their visual size.
+SF.HeadingFontPath = "Interface\\AddOns\\MightiePack\\Fonts\\EBGaramond-SemiBold.ttf"
+function SF.ApplyHeadingFont(fs)
+  if type(fs) ~= "table" or type(fs.SetFont) ~= "function" then return end
+  local size = 14
+  if type(fs.GetFont) == "function" then
+    local _, s = fs:GetFont()
+    if type(s) == "number" and s > 0 then size = s end
+  end
+  pcall(fs.SetFont, fs, SF.HeadingFontPath, size + 2, "")
+end
+
 -- The two painters are used by SF.RepaintAccent above their definitions, so they
 -- are forward-declared: a Lua closure captures the local, and a plain
 -- `local function` further down would leave the reference resolving to a global.
 local paintButtonPlate, paintTabPlate
+-- The chip's two workers, likewise: selectTab (above their definitions)
+-- calls them, so they are forward-declared here and assigned in the chip
+-- section below.
+local layoutChip, refreshChip
 
 --- Repaint everything that carries the accent: registered painters plus the
 --- live chrome. A host calls this after SF.SetTheme, so a palette set late is
@@ -426,6 +448,11 @@ local function selectTab(id)
     tabRenderers[id](contentHost)
     renderedTab = id
   end
+
+  -- The chip (Phase 4): full on Upgrades, one line on the other tabs, and
+  -- refreshed after the renderer so its count reads this tab's fresh state.
+  layoutChip(id == "upgrades")
+  refreshChip()
 end
 
 function SF.SelectTab(id)
@@ -505,6 +532,144 @@ end
 
 function SF.ActiveTab()
   return activeTab
+end
+
+-- ── The character chip (Concept A Phase 4, element A4) ───────────────────
+-- At the top of the content area: the player's portrait in a gold-ringed
+-- medallion, their name, level and class, the spec Touchstone is judging
+-- for as a gold pill, and the count of upgrades in their bags. On the Log
+-- and Settings tabs it collapses to one line (name · spec · context) so it
+-- does not eat those tabs' room. Every client read is probed — this
+-- client's unit APIs are not guaranteed (Constants.lua's own warning) — and
+-- a missing read hides its element rather than erroring.
+local chip, chipMedallion, chipPortrait, chipName, chipSub, chipPill,
+  chipPillText, chipCount, chipLine
+local chipFull = true
+local CHIP_H_FULL, CHIP_H_MINI = 54, 24
+
+local function chipSpecWord()
+  local advisor = rawget(_G, "ChestAdvisor")
+  if type(advisor) ~= "table" then return nil end
+  local token
+  if type(UnitClass) == "function" then
+    local _, t = UnitClass("player")
+    token = t
+  end
+  local key
+  if type(advisor.gearForKey) == "function" then
+    local ok, k = pcall(advisor.gearForKey)
+    if ok and type(k) == "string" then key = k end
+  end
+  if key and key ~= "auto" then
+    if type(advisor.specsFor) == "function" and token then
+      local ok, list = pcall(advisor.specsFor, token)
+      if ok and type(list) == "table" then
+        for _, e in ipairs(list) do
+          if type(e) == "table" and e.key == key
+            and type(e.name) == "string" then
+            return e.name
+          end
+        end
+      end
+    end
+    return key
+  end
+  if type(advisor.autoGearForText) == "function" then
+    local ok, text = pcall(advisor.autoGearForText, token)
+    if ok and type(text) == "string" then
+      return text:match("^Auto %((.+)%)$")
+    end
+  end
+  return nil
+end
+
+refreshChip = function()
+  if not chip then return end
+  local name, level, className
+  if type(UnitName) == "function" then
+    local ok, n = pcall(UnitName, "player")
+    if ok and type(n) == "string" then name = n end
+  end
+  if type(UnitLevel) == "function" then
+    local ok, l = pcall(UnitLevel, "player")
+    if ok and type(l) == "number" then level = l end
+  end
+  if type(UnitClass) == "function" then
+    local ok, n = pcall(UnitClass, "player")
+    if ok and type(n) == "string" then className = n end
+  end
+  chipName:SetText(name or "")
+  local sub = ""
+  if level and className then sub = level .. " " .. className
+  elseif className then sub = className end
+  chipSub:SetText(sub)
+  if chipPortrait and type(chipPortrait.SetPortraitTexture) == "function" then
+    pcall(chipPortrait.SetPortraitTexture, chipPortrait, "player")
+  end
+  local spec = chipSpecWord()
+  chipPill.__spec = spec
+  if spec and spec ~= "" then
+    chipPillText:SetText(spec)
+    local w = 40
+    if type(chipPillText.GetStringWidth) == "function" then
+      w = chipPillText:GetStringWidth() or 40
+    end
+    chipPill:SetSize(w + 16, 16)
+    if chipFull then chipPill:Show() end
+  else
+    chipPill:Hide()
+  end
+  local n = 0
+  if type(SF.UpgradesTabState) == "function" then
+    local ok, st = pcall(SF.UpgradesTabState)
+    if ok and type(st) == "table" and type(st.rows) == "table" then
+      for _, r in ipairs(st.rows) do
+        if type(r) == "table" and r.verdict == "UPGRADE" then n = n + 1 end
+      end
+    end
+  end
+  chipCount:SetText(SF.Accent(tostring(n))
+    .. (n == 1 and " upgrade in your bags" or " upgrades in your bags"))
+  local ctx
+  local advisor = rawget(_G, "ChestAdvisor")
+  if type(advisor) == "table" and type(advisor.context) == "function" then
+    local ok, w = pcall(advisor.context)
+    if ok and type(w) == "string" and w ~= "" then
+      ctx = w:sub(1, 1):upper() .. w:sub(2)
+    end
+  end
+  local parts = {}
+  if name then parts[#parts + 1] = name end
+  if spec then parts[#parts + 1] = spec end
+  if ctx then parts[#parts + 1] = ctx end
+  chipLine:SetText(table.concat(parts, "  ·  "))
+end
+
+--- The seam the Upgrades tab's layout calls after a re-judge, so the count
+--- never waits for a tab switch to catch up.
+function SF.RefreshChip()
+  refreshChip()
+end
+
+layoutChip = function(full)
+  chipFull = full
+  if not chip then return end
+  chip:SetHeight(full and CHIP_H_FULL or CHIP_H_MINI)
+  if full then
+    chipMedallion:Show()
+    chipName:Show()
+    chipSub:Show()
+    chipCount:Show()
+    if chipPill.__spec then chipPill:Show() else chipPill:Hide() end
+    chipLine:Hide()
+  else
+    chipMedallion:Hide()
+    chipName:Hide()
+    chipSub:Hide()
+    chipCount:Hide()
+    chipPill:Hide()
+    chipLine:Show()
+  end
 end
 
 local function createMainFrame()
@@ -603,6 +768,7 @@ local function createMainFrame()
   brandTitle:SetPoint("LEFT", mark, "RIGHT", 8, 7)
   brandTitle:SetText(SF.Accent("Touchstone"))
   SF.UI_SetAccent(brandTitle)
+  SF.ApplyHeadingFont(brandTitle)
   chrome.brandTitle = brandTitle
   local brandSub = brand:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   brandSub:SetPoint("LEFT", mark, "RIGHT", 8, -9)
@@ -656,9 +822,101 @@ local function createMainFrame()
     tabButtons[t.id] = btn
   end
 
-  -- content area: whatever the rail leaves.
+  -- The character chip (Phase 4): across the top of the content area. The
+  -- content frame hangs off the chip's bottom, so the chip's two heights
+  -- (full on Upgrades, one line elsewhere) move the content with it.
+  chip = CreateFrame("Frame", nil, f)
+  chip:SetPoint("TOPLEFT", rail, "TOPRIGHT", 16, 0)
+  chip:SetPoint("TOPRIGHT", f, "TOPRIGHT", -16, 0)
+  chip:SetHeight(CHIP_H_FULL)
+  chipMedallion = CreateFrame("Frame", nil, chip)
+  chipMedallion:SetSize(40, 40)
+  chipMedallion:SetPoint("LEFT", chip, "LEFT", 0, 0)
+  chipPortrait = chipMedallion:CreateTexture(nil, "BACKGROUND")
+  chipPortrait:SetSize(36, 36)
+  chipPortrait:SetPoint("CENTER", chipMedallion, "CENTER", 0, 0)
+  if type(SF.AssetPath) == "function" then
+    -- The mask paints the surface colour everywhere except a circular
+    -- hole, so the square portrait reads round; the ring rides on top.
+    local mask = chipMedallion:CreateTexture(nil, "ARTWORK")
+    mask:SetTexture(SF.AssetPath("medallion-mask.tga"))
+    mask:SetAllPoints(chipMedallion)
+    -- The mask's colour must be whatever is behind the chip: the body's own
+    -- bg standalone, the host window's surface when hosted (the same hex —
+    -- SetHostedChrome re-tints if hosting arrives after creation).
+    local mc = hostedChrome and C.surface or C.bg
+    if type(mask.SetVertexColor) == "function" then
+      mask:SetVertexColor(mc[1], mc[2], mc[3], 1)
+    end
+    chipMedallion.__mask = mask
+    local ring = chipMedallion:CreateTexture(nil, "OVERLAY")
+    ring:SetTexture(SF.AssetPath("medallion-ring.tga"))
+    ring:SetAllPoints(chipMedallion)
+    local function paintRing()
+      local c = accentInPlay()
+      if type(ring.SetVertexColor) == "function" then
+        ring:SetVertexColor(c[1], c[2], c[3], 1)
+      end
+    end
+    paintRing()
+    accentPainters[#accentPainters + 1] = paintRing
+    chipMedallion.__ring = ring
+  end
+  chipName = SF.UI_CreateLabel(chip, "", "GameFontNormalLarge")
+  chipName:SetPoint("TOPLEFT", chipMedallion, "TOPRIGHT", 10, 2)
+  chipName:SetTextColor(C.text[1], C.text[2], C.text[3])
+  SF.ApplyHeadingFont(chipName)
+  chipSub = SF.UI_CreateLabel(chip, "", "GameFontNormalSmall")
+  chipSub:SetPoint("TOPLEFT", chipName, "BOTTOMLEFT", 0, -3)
+  chipSub:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
+  -- The spec tag: a gold pill, the marked verdict pills' anatomy in
+  -- miniature (caps + stretched middle from pill-cap.tga, gold fill, dark
+  -- word).
+  chipPill = CreateFrame("Frame", nil, chip)
+  chipPill:SetSize(60, 16)
+  chipPill:SetPoint("LEFT", chipSub, "RIGHT", 8, 0)
+  if type(SF.AssetPath) == "function" then
+    local path = SF.AssetPath("pill-cap.tga")
+    local T3 = 1 / 3
+    local function cap(coords, point, relPoint, x, point2, relPoint2, x2)
+      local t = chipPill:CreateTexture(nil, "BACKGROUND")
+      t:SetTexture(path)
+      t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+      if type(t.SetVertexColor) == "function" then
+        t:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 1)
+      end
+      t:SetPoint(point, chipPill, relPoint, x, 0)
+      if point2 then t:SetPoint(point2, chipPill, relPoint2, x2, 0) end
+      return t
+    end
+    cap({ 0, T3, 0, 1 }, "TOPLEFT", "TOPLEFT", 0):SetSize(8, 16)
+    cap({ 2 * T3, 1, 0, 1 }, "TOPRIGHT", "TOPRIGHT", 0):SetSize(8, 16)
+    cap({ T3, 2 * T3, 0, 1 }, "TOPLEFT", "TOPLEFT", 8, "TOPRIGHT", "TOPRIGHT", -8)
+      :SetHeight(16)
+  end
+  chipPillText = chipPill:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  chipPillText:SetPoint("CENTER", chipPill, "CENTER", 0, 0)
+  chipPillText:SetTextColor(C.bg[1], C.bg[2], C.bg[3])
+  chipCount = SF.UI_CreateLabel(chip, "", "GameFontHighlight")
+  chipCount:SetPoint("RIGHT", chip, "RIGHT", 0, 0)
+  chipCount:SetJustifyH("RIGHT")
+  chipCount:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
+  chipLine = SF.UI_CreateLabel(chip, "", "GameFontHighlight")
+  chipLine:SetPoint("LEFT", chip, "LEFT", 2, 0)
+  chipLine:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
+  chipLine:Hide()
+  chrome.chip = chip
+  chrome.chipPortrait = chipPortrait
+  chrome.chipName = chipName
+  chrome.chipPill = chipPill
+  chrome.chipPillText = chipPillText
+  chrome.chipCount = chipCount
+  chrome.chipLine = chipLine
+
+  -- content area: whatever the rail and the chip leave.
   contentFrame = CreateFrame("Frame", nil, f, "BackdropTemplate")
-  contentFrame:SetPoint("TOPLEFT", rail, "TOPRIGHT", 16, 0)
+  contentFrame:SetPoint("TOPLEFT", chip, "BOTTOMLEFT", 0, -10)
+  contentFrame:SetPoint("TOPRIGHT", chip, "BOTTOMRIGHT", 0, -10)
   contentFrame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 16)
   if hostedChrome then
     -- ONE FLAT PLANE. Hosted, the content frame paints no border and no fill:
@@ -742,6 +1000,13 @@ function SF.SetHostedChrome(on)
     chrome.strip:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -8)
     chrome.strip:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 12, 16)
     chrome.strip:SetWidth(RAIL_W)
+  end
+  -- The chip's portrait mask was tinted for the standalone body; hosted,
+  -- the host's surface is what sits behind it.
+  if type(chipMedallion) == "table" and chipMedallion.__mask
+    and type(chipMedallion.__mask.SetVertexColor) == "function" then
+    chipMedallion.__mask:SetVertexColor(
+      C.surface[1], C.surface[2], C.surface[3], 1)
   end
   return true
 end
@@ -828,7 +1093,41 @@ function SF.ShowFirstUseSplash()
   local panel = CreateFrame("Frame", nil, cover, "BackdropTemplate")
   panel:SetSize(520, 360)
   panel:SetPoint("CENTER")
-  applyBackdrop(panel, C.surface, C.accent, 1, 0.6)
+  applyBackdrop(panel, C.surface, C.accent, 1, 0)
+  -- The splash panel wears the craft drawing too (Phase 4): a ring of
+  -- panel-edge slices in the accent, the window frame's own anatomy,
+  -- instead of a backdrop edge.
+  if type(SF.AssetPath) == "function"
+    and type(panel.CreateTexture) == "function" then
+    local path = SF.AssetPath("panel-edge.tga")
+    local T3, CORNER = 1 / 3, 24
+    local ac = accentInPlay()
+    local function spiece(coords, point, relPoint, x, y, w, h,
+                          point2, relPoint2, x2, y2)
+      local t = panel:CreateTexture(nil, "BORDER")
+      t:SetTexture(path)
+      t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+      if type(t.SetVertexColor) == "function" then
+        t:SetVertexColor(ac[1], ac[2], ac[3], 1)
+      end
+      if w then t:SetSize(w, h) end
+      t:SetPoint(point, panel, relPoint, x, y)
+      if point2 then t:SetPoint(point2, panel, relPoint2, x2, y2) end
+      return t
+    end
+    spiece({ 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER)
+    spiece({ 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER)
+    spiece({ 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 0, 0, CORNER, CORNER)
+    spiece({ 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0, CORNER, CORNER)
+    spiece({ T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", CORNER, 0, nil, nil,
+      "TOPRIGHT", "TOPRIGHT", -CORNER, 0):SetHeight(CORNER)
+    spiece({ T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", CORNER, 0, nil, nil,
+      "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, 0):SetHeight(CORNER)
+    spiece({ 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", 0, -CORNER, nil, nil,
+      "BOTTOMLEFT", "BOTTOMLEFT", 0, CORNER):SetWidth(CORNER)
+    spiece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", 0, -CORNER, nil, nil,
+      "BOTTOMRIGHT", "BOTTOMRIGHT", 0, CORNER):SetWidth(CORNER)
+  end
 
   local h = SF.UI_CreateLabel(panel, SF.Accent("Welcome to Touchstone"), "GameFontNormalLarge")
   h:SetPoint("TOP", 0, -24)
@@ -893,12 +1192,25 @@ function SF.CreateMinimapButton()
   overlay:SetSize(54, 54)
   overlay:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
   overlay:SetPoint("TOPLEFT")
+  -- The button joins the brand (Phase 4): the tracking ring takes the
+  -- accent, and the icon is the compass mark the rail wears, not the stock
+  -- gear. If the art cannot be resolved the stock icon stands.
+  if type(overlay.SetVertexColor) == "function" then
+    overlay:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 1)
+  end
 
   local icon = btn:CreateTexture(nil, "BACKGROUND")
   icon:SetSize(20, 20)
   icon:SetPoint("CENTER", 0, 1)
-  -- sword-ish bag icon fallback — classic interface texture
-  icon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
+  if type(SF.AssetPath) == "function" then
+    icon:SetTexture(SF.AssetPath("compass.tga"))
+    if type(icon.SetVertexColor) == "function" then
+      icon:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 1)
+    end
+  else
+    -- sword-ish bag icon fallback — classic interface texture
+    icon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
+  end
   btn.icon = icon
 
   local angle = (StatForgeDB and StatForgeDB.minimapAngle) or 220
