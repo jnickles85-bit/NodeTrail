@@ -34,7 +34,8 @@ end
 local C = dofile(root .. "/tests/support/wowclient.lua")
 C.Install({ width = 1920, height = 1080 })
 
-local COLOR = { accent = { 0.4, 0.9, 0.95 }, textMuted = { 0.6, 0.6, 0.6 } }
+local COLOR = { accent = { 0.4, 0.9, 0.95 }, accentDim = { 0.48, 0.385, 0.2 },
+  textMuted = { 0.6, 0.6, 0.6 } }
 
 -- The smallest StatForge a standalone load of the tab needs. Nothing here
 -- implements the tab's behaviour: it is the host surface the file reads.
