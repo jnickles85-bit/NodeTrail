@@ -12,7 +12,13 @@
 --   C1  three Context checkboxes exist, one per context the advisor offers.
 --   C2  EVERY one of them carries exactly one anchor (GetNumPoints() == 1).
 --   C3  the three anchors are distinct points, and the geometry the harness
---       measures puts them side by side: no two rects overlap.
+--       measures STACKS them in a column: same left edge, each under the
+--       one before, no two rects overlapping.
+--   C4  every box's LABEL ends inside the content's right edge. (The row
+--       this spec once pinned ran off it: 'Dungeo' at the edge and Raid
+--       off the window in the owner's v0.3.26 check.)
+--   C5  the About block starts under the stack, not inside it: the flow
+--       measures the gear row by the stack's reach (gearRowHeight).
 --
 -- AND ITS OWN NON-VACUITY: the same spec runs a SECOND copy of the shipped
 -- source with the anchor block removed (the pre-card shape). On that copy a box
@@ -181,8 +187,34 @@ for i = 1, 3 do
   end
 end
 if rects[1] and rects[2] and rects[3] then
-  check(rects[1].left < rects[2].left and rects[2].left < rects[3].left,
-    "C3: the three boxes run left to right in the contexts' own order")
+  check(math.abs(rects[1].left - rects[2].left) < 0.5
+    and math.abs(rects[2].left - rects[3].left) < 0.5,
+    "C3: the three boxes share one left edge — a column, not a row")
+  check(rects[1].top > rects[2].top and rects[2].top > rects[3].top,
+    "C3: the three boxes stack downward in the contexts' own order")
+end
+
+-- C4: the labels end inside the content. The content frame is the tab's own
+-- (host.content); a label past its right edge is the 'Dungeo' defect.
+if type(host.content) == "table" then
+  local contentR = C.Rect(host.content)
+  for i, cb in ipairs(boxes) do
+    if cb and cb.label then
+      local lr = C.Rect(cb.label)
+      check(lr.right <= contentR.right + 0.5,
+        "C4: the " .. CONTEXTS[i].word .. " label ends inside the content"
+          .. " (label right " .. tostring(lr.right)
+          .. ", content right " .. tostring(contentR.right) .. ")")
+    end
+  end
+  -- C5: About starts under the stack.
+  if type(host.about) == "table" and rects[3] then
+    local aboutR = C.Rect(host.about)
+    check(aboutR.top <= rects[3].bottom + 0.5,
+      "C5: the About block starts under the last Context box"
+        .. " (about top " .. tostring(aboutR.top)
+        .. ", raid bottom " .. tostring(rects[3].bottom) .. ")")
+  end
 end
 
 -- ── non-vacuity: the pre-card shape, in a second copy ──────────────────────
@@ -191,7 +223,7 @@ end
 local FROM = '    if contextRow == nil then\n'
   .. '      cb:SetPoint("TOPLEFT", contextHeader, "BOTTOMLEFT", 0, -4)\n'
   .. '    else\n'
-  .. '      cb:SetPoint("TOPLEFT", contextRow, "TOPLEFT", 110, 0)\n'
+  .. '      cb:SetPoint("TOPLEFT", contextRow, "BOTTOMLEFT", 0, -2)\n'
   .. '    end\n'
 local at = SOURCE:find(FROM, 1, true)
 check(at ~= nil, "the anchor block this spec reverts is present in the shipped source")
@@ -211,9 +243,33 @@ if at then
   end
 end
 
+-- ── non-vacuity for C5: the flow without the stack's reach paid for ──────
+local FROM2 = '    { region = gearRow,     x = 16, gap = 6, h = gearRowHeight },'
+local at2 = SOURCE:find(FROM2, 1, true)
+check(at2 ~= nil, "the gear-row height line this spec reverts is present in the shipped source")
+if at2 then
+  local mutated2 = SOURCE:sub(1, at2 - 1)
+    .. '    { region = gearRow,     x = 16, gap = 6 },'
+    .. SOURCE:sub(at2 + #FROM2)
+  local sf3 = makeSF()
+  local tab3 = loadTab(mutated2, sf3)
+  local host3 = rendered(tab3)
+  local raid3 = boxOf(host3, "raid")
+  if type(host3.about) == "table" and raid3 then
+    local aboutR3 = C.Rect(host3.about)
+    local raidR3 = C.Rect(raid3)
+    io.write(string.format("  mutated  about top=%.1f  raid bottom=%.1f  (the climb C5 forbids)\n",
+      aboutR3.top, raidR3.bottom))
+    check(aboutR3.top > raidR3.bottom + 0.5,
+      "NON-VACUITY: without gearRowHeight, the About block climbs into the stack")
+  else
+    check(false, "mutation 2: the About block and the raid box both exist")
+  end
+end
+
 if failed > 0 then
   io.stderr:write(tostring(failed) .. " check(s) failed\n")
   os.exit(1)
 end
-io.write("PASS: three Context checkboxes, each anchored, distinct, none overlapping — "
-  .. "and the unanchored shape is measured red.\n")
+io.write("PASS: three Context checkboxes, each anchored, distinct, stacked, labels inside "
+  .. "the content, About under the stack — and both defected shapes are measured red.\n")
