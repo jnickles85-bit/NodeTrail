@@ -15,6 +15,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   tiebreak (`t_a4124aed`; fix written and held).
 - Contract Y (`t_0bf5c207`) — parked, not scheduled. Superseded by the engine measurement, not by neglect.
 
+### Fixed
+- **The character chip's spec pill and medallion, from the owner's v0.3.25 check.** The pill sliced its cap texture in thirds — but pill-cap.tga is a cap, not a strip, so the pill drew as a gold ribbon and its word sat half on the dark: it now uses the card pills' own anatomy (whole cap, flipped cap, plain stretch between). The medallion's portrait rendered black on this client and its painted mask square showed its edges: the medallion now wears the class badge (round art that always answers), cropped by a real alpha mask where the client offers one, and the painted square is gone.
+
 ## [0.3.25-beta] - 2026-11-30
 
 ### Added
