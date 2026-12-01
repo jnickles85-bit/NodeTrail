@@ -463,8 +463,8 @@ function W._Ensure()
   -- The colour is the theme's windowBg (the body's brand bg, ours for alpha):
   -- one palette, and the fill is still opaque so the interior never goes
   -- see-through over live terrain (AC-N7).
-  local bg = T.Fill(f, "windowBg", { name = W.NAME .. "Background" })
-    or newFrame("Frame", W.NAME .. "Background", f)
+  local SF = rawget(_G, "StatForge")
+  local bg = newFrame("Frame", W.NAME .. "Background", f, "BackdropTemplate")
   if type(bg) == "table" then
     W.bg = bg
     call(bg, "SetAllPoints", f)
@@ -474,6 +474,49 @@ function W._Ensure()
     if okLevel and type(winLevel) == "number" then
       call(bg, "SetFrameLevel", math.max(1, winLevel - 1))
     end
+    -- THE ROUNDED FILL (Phase 3 fix): nine textures sliced from the shipped
+    -- panel-fill art, tinted the window's bg colour, so the fill's
+    -- silhouette follows the ring's curve. A flat backdrop fill is a
+    -- SQUARE — its corners poked past the ring's rounded corners in game
+    -- (the owner's v0.3.22-beta screenshots). If the art cannot be
+    -- resolved, the flat fill stands instead.
+    local fillDrawn = false
+    if type(SF) == "table" and type(SF.AssetPath) == "function"
+      and type(bg.CreateTexture) == "function" then
+      local path = SF.AssetPath("panel-fill.tga")
+      local T3, CORNER = 1 / 3, 24
+      local fr, fg, fb, fa = T.R("windowBg")
+      local pieces = {}
+      local function fpiece(coords, point, relPoint, x, y, w, h,
+                            point2, relPoint2, x2, y2)
+        local t = bg:CreateTexture(nil, "BACKGROUND")
+        t:SetTexture(path)
+        t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+        t:SetVertexColor(fr, fg, fb, fa or 1)
+        if w then t:SetSize(w, h) end
+        t:SetPoint(point, bg, relPoint, x, y)
+        if point2 then t:SetPoint(point2, bg, relPoint2, x2, y2) end
+        pieces[#pieces + 1] = t
+        return t
+      end
+      fpiece({ 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER)
+      fpiece({ 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER)
+      fpiece({ 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 0, 0, CORNER, CORNER)
+      fpiece({ 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0, CORNER, CORNER)
+      fpiece({ T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", CORNER, 0, nil, nil,
+        "TOPRIGHT", "TOPRIGHT", -CORNER, 0):SetHeight(CORNER)
+      fpiece({ T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", CORNER, 0, nil, nil,
+        "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, 0):SetHeight(CORNER)
+      fpiece({ 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", 0, -CORNER, nil, nil,
+        "BOTTOMLEFT", "BOTTOMLEFT", 0, CORNER):SetWidth(CORNER)
+      fpiece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", 0, -CORNER, nil, nil,
+        "BOTTOMRIGHT", "BOTTOMRIGHT", 0, CORNER):SetWidth(CORNER)
+      fpiece({ T3, 2 * T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", CORNER, -CORNER,
+        nil, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, CORNER)
+      W.bgFill = pieces
+      fillDrawn = true
+    end
+    if not fillDrawn then T.FillBackdrop(bg, "windowBg", {}) end
   end
 
   -- The chrome frame's border (Concept A Phase 3): a rounded, gold-trimmed
@@ -484,7 +527,6 @@ function W._Ensure()
   -- every hosted body, which is exactly the defect t_5d0cc41a fixed. If the
   -- art cannot be resolved, the old hairline backdrop stands instead.
   local ringDrawn = false
-  local SF = rawget(_G, "StatForge")
   if type(SF) == "table" and type(SF.AssetPath) == "function"
     and type(f.CreateTexture) == "function" then
     local path = SF.AssetPath("panel-edge.tga")
@@ -515,6 +557,34 @@ function W._Ensure()
     piece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", 0, -CORNER, nil, nil,
       "BOTTOMRIGHT", "BOTTOMRIGHT", 0, CORNER):SetWidth(CORNER)
     W.frameRing = pieces
+    -- The inner hairline (the owner's pick, Phase 3 fix): the same ring,
+    -- inset 5 and dimmed — a double-rule frame.
+    local inner = {}
+    local function ipiece(coords, point, relPoint, x, y, w, h,
+                          point2, relPoint2, x2, y2)
+      local t = f:CreateTexture(nil, "BORDER")
+      t:SetTexture(path)
+      t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+      t:SetVertexColor(r, g, b, 0.45)
+      if w then t:SetSize(w, h) end
+      t:SetPoint(point, f, relPoint, x, y)
+      if point2 then t:SetPoint(point2, f, relPoint2, x2, y2) end
+      inner[#inner + 1] = t
+      return t
+    end
+    ipiece({ 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 5, -5, CORNER, CORNER)
+    ipiece({ 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", -5, -5, CORNER, CORNER)
+    ipiece({ 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 5, 5, CORNER, CORNER)
+    ipiece({ 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", -5, 5, CORNER, CORNER)
+    ipiece({ T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 5 + CORNER, -5, nil, nil,
+      "TOPRIGHT", "TOPRIGHT", -5 - CORNER, -5):SetHeight(CORNER)
+    ipiece({ T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 5 + CORNER, 5, nil, nil,
+      "BOTTOMRIGHT", "BOTTOMRIGHT", -5 - CORNER, 5):SetHeight(CORNER)
+    ipiece({ 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", 5, -5 - CORNER, nil, nil,
+      "BOTTOMLEFT", "BOTTOMLEFT", 5, 5 + CORNER):SetWidth(CORNER)
+    ipiece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", -5, -5 - CORNER, nil, nil,
+      "BOTTOMRIGHT", "BOTTOMRIGHT", -5, 5 + CORNER):SetWidth(CORNER)
+    W.frameRingInner = inner
     ringDrawn = true
   end
   if not ringDrawn and type(f.SetBackdrop) == "function" then

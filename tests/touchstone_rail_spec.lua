@@ -226,6 +226,20 @@ if type(ring) == "table" and ring[1] then
   local wbd = window and window:GetBackdrop() or nil
   check(not (type(wbd) == "table" and type(wbd.edgeFile) == "string"),
     "R5: the window frame's border is not a backdrop edgeFile (no tiling)")
+  local inner = W.frameRingInner
+  check(type(inner) == "table" and #inner == 8,
+    "R5: the window ALSO wears the inner hairline — eight more panel-edge "
+      .. "slices (the double-rule frame the owner picked)")
+  if type(inner) == "table" and inner[1] then
+    local ip = (inner[1].points or {})[1] or {}
+    check(ip[4] == 5 and ip[5] == -5,
+      "R5: the inner ring is inset 5 from the frame's edge (got "
+        .. tostring(ip[4]) .. ", " .. tostring(ip[5]) .. ")")
+    local ivc = inner[1].vertexColor or {}
+    check(math.abs((ivc[4] or -1) - 0.45) < 0.01,
+      "R5: the inner ring is dimmed to 0.45 alpha (got "
+        .. tostring(ivc[4]) .. ")")
+  end
 end
 
 if failed > 0 then
