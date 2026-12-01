@@ -15,6 +15,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   tiebreak (`t_a4124aed`; fix written and held).
 - Contract Y (`t_0bf5c207`) — parked, not scheduled. Superseded by the engine measurement, not by neglect.
 
+## [0.3.29-beta] - 2026-12-01
+
+### Fixed
+- **Gear-for picks are remembered per talent spec.** The pick used to be one word per character, so a Holy pick made on your healer spec kept judging your gear after you respecced to Retribution — another spec's answer served as yours until you noticed and re-picked. Each talent spec now keeps its own pick (Auto included): respec and your choice for that spec is the one in force, and a pick made in one spec never travels to another. A pick saved by an older version is kept, under the spec you are in when you first log in on this build.
+
 ## [0.3.28-beta] - 2026-11-30
 
 ### Added
