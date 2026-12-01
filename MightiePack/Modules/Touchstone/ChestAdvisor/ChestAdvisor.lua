@@ -4869,6 +4869,25 @@ local function pairBothUnreadable(lines1, link1, lines2, link2)
 	return next(t2) == nil
 end
 
+-- The pair pickers' second probe: is this pair member's slot FILLED though
+-- its link read answered nil? The worn tables hold only the slots the LINK
+-- api answered for, so a missing link is ambiguous — the member is either
+-- genuinely empty or filled while its read failed (a scan runs at zone-in,
+-- before the inventory api can necessarily answer for every slot; the
+-- Snake Hoop sighting, Dec 1 2026: both rings worn, one link missing, and
+-- the pair read "no finger equipped"). GetInventoryItemID is the
+-- disambiguator: an answering id means an item IS there and only its link
+-- failed, so the picker must fail closed with the ONE word above, never
+-- call the pair empty. A nil id — or a client without the probe — keeps
+-- the pre-fix reading: the member is treated as empty and AC-C's free
+-- upgrade stands. The probe is pcalled for the same reason the quest
+-- reward read is: a client api must never be able to kill a walk.
+local function pairSlotFilled(slot)
+	if type(GetInventoryItemID) ~= "function" then return false end
+	local ok, id = pcall(GetInventoryItemID, "player", slot)
+	return ok and type(id) == "number"
+end
+
 -- The quest surface is its own scope. Lua 5.1 allows 200 locals in the
 -- main chunk; this block used to spend dozens of them. What it defines
 -- lives here and is published on ChestAdvisor for the walks that run
@@ -5048,12 +5067,20 @@ end
 -- Card t_379344b6: a pair whose TWO members are both unreadable has no weaker
 -- member to name — the second return says so, and the caller answers UNKNOWN
 -- with the ONE word above instead of picking member 1 (a fixed pick is not
--- a verdict).
+-- a verdict). A member whose LINK is missing but whose slot the ID probe
+-- shows filled is the same failure one step earlier (the pair is not
+-- empty, so "no <word> equipped" would be false): the second return
+-- carries the ONE word for it too.
 local function questWornLink(loc, invSlot, wornLinks, spec)
 	local pair = PAIR_SLOTS[loc]
 	if not pair then return wornLinks[invSlot] end
 	local l1, l2 = wornLinks[pair[1]], wornLinks[pair[2]]
-	if not l1 or not l2 then return nil end
+	if not l1 or not l2 then
+		if (not l1 and pairSlotFilled(pair[1])) or (not l2 and pairSlotFilled(pair[2])) then
+			return nil, PAIR_UNREADABLE_REASON
+		end
+		return nil
+	end
 	if pairBothUnreadable(itemLines(l1), l1, itemLines(l2), l2) then
 		return nil, PAIR_UNREADABLE_REASON
 	end
@@ -8405,11 +8432,21 @@ ChestAdvisor.scan = function()
 						local s1, s2 = pair[1], pair[2]
 						local l1, l2 = wornLinks[s1], wornLinks[s2]
 						if not l1 or not l2 then
-							-- Empty member: the pick is nil and the row reads UPGRADE
-							-- via the "no <word> equipped" reason, worded by
-							-- evaluate's gate 6 from the slot word the row's own
-							-- evaluate call below supplies (card t_d88b7f28).
-							wornLink = nil
+							-- A missing link is ambiguous — genuinely empty, or
+							-- filled while the link read failed. Probe each
+							-- missing member's slot by ID (pairSlotFilled): an
+							-- answering ID fails the row closed with the ONE
+							-- word, because gate 6's "no <word> equipped"
+							-- would be a false claim about this pair.
+							if (not l1 and pairSlotFilled(s1)) or (not l2 and pairSlotFilled(s2)) then
+								pairDecline = PAIR_UNREADABLE_REASON
+							else
+								-- Empty member: the pick is nil and the row reads UPGRADE
+								-- via the "no <word> equipped" reason, worded by
+								-- evaluate's gate 6 from the slot word the row's own
+								-- evaluate call below supplies (card t_d88b7f28).
+								wornLink = nil
+							end
 						else
 							local l1lines, l2lines = cachedLines(l1), cachedLines(l2)
 							-- Card t_379344b6: a pair whose TWO members are both
