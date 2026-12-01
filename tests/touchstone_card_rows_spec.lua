@@ -20,8 +20,13 @@
 --     (cardLine tint, ledgerText word) for the rest — Log mirrors it, with
 --     TRADE_OFF as its one bright pill;
 --   * the Upgrades icon is the client's own read: shown with the texture
---     C_Item.GetItemIconByID returns for the row's id, hidden (well kept)
---     when the row carries no id; Log rows carry no icon at all;
+--     C_Item.GetItemIconByID returns for the row's id — the record's id
+--     field, or the id parsed from the row's own link when the record
+--     carries none — hidden (well kept) when neither yields one; Log rows
+--     carry no icon at all;
+--   * every card frame is created with BackdropTemplate — on the live
+--     client a plain frame has no SetBackdrop, so an untemplated card
+--     paints nothing (the first Phase 2 build's in-game failure, Nov 30);
 --   * hover lifts the card (cardBg -> cardBgHover and back on leave).
 --
 -- TEETH. The Drawn checker is first run on a hand-built zero-height pill,
@@ -110,6 +115,11 @@ local FIXTURE = {
     reason = "not an upgrade" },
   ["[Tattered Shawl]"] = { verdict = "NOT_UPGRADE", slotWord = "back",
     reason = "not an upgrade" },
+  -- No id field at all: the item id rides the LINK (a live hyperlink carries
+  -- item:<id>). The first Phase 2 build read only the field, and such a row
+  -- showed no icon in the live client — this fixture is that regression.
+  ["|Hitem:7001:0:0:0:0:0:0:0|h[Linked Blade]|h"] = { verdict = "UPGRADE",
+    slotWord = "one-hand", reason = "decided by Strength" },
 }
 CA.getVerdicts = function() return FIXTURE end
 CA.getLog = function()
@@ -149,6 +159,13 @@ local function checkCard(tab, row, brightToken)
   local label = tab .. "/" .. name
   check(type(row.card) == "table", label .. ": the row has a card")
   if type(row.card) == "table" then
+    -- The client-truth pin: on the live client a frame has a backdrop ONLY
+    -- when created with BackdropTemplate (a plain frame has no SetBackdrop,
+    -- and the first Phase 2 build's untemplated cards painted nothing in
+    -- game while this stub — which grants SetBackdrop to every frame —
+    -- stayed green). The template string is the checkable fact.
+    check(row.card.template == "BackdropTemplate",
+      label .. ": the card frame is created with BackdropTemplate")
     local edge = type(row.card.backdrop) == "table" and row.card.backdrop.edgeFile or nil
     check(type(edge) == "string" and edge:find("card%-edge%.tga$") ~= nil,
       label .. ": the card's edge is the shipped card-edge.tga (got " .. tostring(edge) .. ")")
@@ -195,8 +212,9 @@ end
 -- ── 1. Upgrades ────────────────────────────────────────────────────────────
 if type(SF.SelectTab) == "function" then pcall(SF.SelectTab, "upgrades") end
 local up = rowsOf("TouchstoneUpgradeRow")
-check(#up == 4, "the Upgrades tab built one row per verdict (got " .. #up .. ")")
-local BRIGHT = { ["Hunter's Boomstick"] = "ledgerUpgrade", ["Mystic Robe"] = "ledgerTradeoff" }
+check(#up == 5, "the Upgrades tab built one row per verdict (got " .. #up .. ")")
+local BRIGHT = { ["Hunter's Boomstick"] = "ledgerUpgrade", ["Mystic Robe"] = "ledgerTradeoff",
+  ["Linked Blade"] = "ledgerUpgrade" }
 local sawIcon, sawNoIcon = false, false
 local checkedRows = {}
 local function checkUpgradesRow(row)
@@ -227,6 +245,11 @@ local function checkUpgradesRow(row)
           "leaving restores the cardBg fill")
       end
     end
+    if name == "Linked Blade" then
+      check(type(row.icon) == "table" and row.icon:GetTexture() == "Interface\\Icons\\INV_Test_7001",
+        "the Linked Blade card's icon is the client's read for the id in its link")
+      check(row.icon:IsShown(), "the Linked Blade card's icon is shown")
+    end
     if name == "Tattered Shawl" then
       sawNoIcon = true
       check(type(row.icon) == "table" and not row.icon:IsShown(),
@@ -242,9 +265,11 @@ for _, row in ipairs(up) do
 end
 local upHost = up[1] and up[1]:GetParent() and up[1]:GetParent():GetParent()
   and up[1]:GetParent():GetParent():GetParent()
-if upHost and type(upHost.scrollBy) == "function" then upHost.scrollBy(1) end
-for _, row in ipairs(up) do
-  if row:IsVisible() then checkUpgradesRow(row) end
+for _ = 1, 3 do
+  if upHost and type(upHost.scrollBy) == "function" then upHost.scrollBy(1) end
+  for _, row in ipairs(up) do
+    if row:IsVisible() then checkUpgradesRow(row) end
+  end
 end
 local nChecked = 0
 for _ in pairs(checkedRows) do nChecked = nChecked + 1 end

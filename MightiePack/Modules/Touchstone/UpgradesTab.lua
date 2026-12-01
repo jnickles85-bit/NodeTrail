@@ -371,7 +371,12 @@ local function buildRow(parent, index)
   -- the inter-card gap at its bottom; its rounded edge is the shipped
   -- card-edge.tga over a WHITE8X8 fill, tinted from the craft tokens. The
   -- shadow is the shipped shadow.tga, slipped a few px down behind it.
-  local card = CreateFrame("Frame", nil, row)
+  -- The frame is created WITH BackdropTemplate: on this client a plain frame
+  -- has no SetBackdrop at all (every other backdropped surface in the pack —
+  -- BugReport, Diagnostics, the gear menu — is templated for this reason),
+  -- and the first Phase 2 build's untemplated card silently painted nothing
+  -- in the live client while the pills and shadows around it drew fine.
+  local card = CreateFrame("Frame", nil, row, "BackdropTemplate")
   card:SetPoint("TOPLEFT", row, "TOPLEFT", ROW_INSET, 0)
   card:SetPoint("TOPRIGHT", row, "TOPRIGHT", -ROW_INSET, 0)
   card:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", ROW_INSET, CARD_GAP)
@@ -680,12 +685,18 @@ local function repopulate(host)
           row.verdictWord:SetTextColor(tr, tg, tb, ta)
         end
 
-        -- The icon: the toast's own guarded read, on the row's recorded id.
+        -- The icon: the toast's own guarded read. The item id comes from the
+        -- row's recorded id when it carries one, else from the row's own LINK
+        -- (a live hyperlink carries item:<id> — the same parse the advisor's
+        -- itemIDOf makes; the first Phase 2 build read only the field, and
+        -- rows whose record carried none showed no icon in the live client).
         -- A miss leaves the well empty and the layout unmoved.
         local iconTex = nil
-        if type(r.id) == "number" and C_Item
+        local itemID = (type(r.id) == "number") and r.id
+          or tonumber((type(r.link) == "string") and r.link:match("item:(%d+)") or "")
+        if type(itemID) == "number" and C_Item
           and type(C_Item.GetItemIconByID) == "function" then
-          local ok, t = pcall(C_Item.GetItemIconByID, r.id)
+          local ok, t = pcall(C_Item.GetItemIconByID, itemID)
           if ok and type(t) == "string" then iconTex = t end
         end
         if iconTex then

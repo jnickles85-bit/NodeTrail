@@ -28,6 +28,7 @@
 # card-edge/pill-cap/shadow art, the item icon in a well, the verdict on a
 # pill above the name, hover lift. The gutter, its marker and the row rule
 # retire. Metrics ride MightiePackTheme.list card tokens.
+Phase 2 card fix (Nov 30, Bruce): the card frame is created with BackdropTemplate (a plain frame has no SetBackdrop on this client, so the first Phase 2 build's cards painted nothing in game), and the Upgrades icon's item id falls back to the id parsed from the row's own link when the verdict record carries none.
 @@ -15,9 +15,11 @@
  ---   * the verdict data — ChestAdvisor.getVerdicts();
  ---   * the item's real client icon — C_Item.GetItemIconByID (the toast's own read);
@@ -298,7 +299,7 @@
    return out
  end
  
-@@ -259,55 +327,159 @@
+@@ -259,55 +327,164 @@
  
  -- ---------------------------------------------------------------------------
  -- One-time widget build. Everything created here is created exactly once.
@@ -351,7 +352,12 @@
 +  -- the inter-card gap at its bottom; its rounded edge is the shipped
 +  -- card-edge.tga over a WHITE8X8 fill, tinted from the craft tokens. The
 +  -- shadow is the shipped shadow.tga, slipped a few px down behind it.
-+  local card = CreateFrame("Frame", nil, row)
++  -- The frame is created WITH BackdropTemplate: on this client a plain frame
++  -- has no SetBackdrop at all (every other backdropped surface in the pack —
++  -- BugReport, Diagnostics, the gear menu — is templated for this reason),
++  -- and the first Phase 2 build's untemplated card silently painted nothing
++  -- in the live client while the pills and shadows around it drew fine.
++  local card = CreateFrame("Frame", nil, row, "BackdropTemplate")
 +  card:SetPoint("TOPLEFT", row, "TOPLEFT", ROW_INSET, 0)
 +  card:SetPoint("TOPRIGHT", row, "TOPRIGHT", -ROW_INSET, 0)
 +  card:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", ROW_INSET, CARD_GAP)
@@ -489,7 +495,7 @@
      if GameTooltip then GameTooltip:Hide() end
    end)
    -- Click opens the bags. Flashing the cell is the sweep card's business; this
-@@ -317,56 +489,104 @@
+@@ -317,56 +494,104 @@
    return row
  end
  
@@ -616,7 +622,7 @@
      state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
      if state.layout then state.layout() end
    end
-@@ -405,42 +625,99 @@
+@@ -405,42 +630,105 @@
      end
    end
  
@@ -696,12 +702,18 @@
          end
  
 -        row:Show()
-+        -- The icon: the toast's own guarded read, on the row's recorded id.
++        -- The icon: the toast's own guarded read. The item id comes from the
++        -- row's recorded id when it carries one, else from the row's own LINK
++        -- (a live hyperlink carries item:<id> — the same parse the advisor's
++        -- itemIDOf makes; the first Phase 2 build read only the field, and
++        -- rows whose record carried none showed no icon in the live client).
 +        -- A miss leaves the well empty and the layout unmoved.
 +        local iconTex = nil
-+        if type(r.id) == "number" and C_Item
++        local itemID = (type(r.id) == "number") and r.id
++          or tonumber((type(r.link) == "string") and r.link:match("item:(%d+)") or "")
++        if type(itemID) == "number" and C_Item
 +          and type(C_Item.GetItemIconByID) == "function" then
-+          local ok, t = pcall(C_Item.GetItemIconByID, r.id)
++          local ok, t = pcall(C_Item.GetItemIconByID, itemID)
 +          if ok and type(t) == "string" then iconTex = t end
 +        end
 +        if iconTex then
@@ -738,7 +750,7 @@
    end
    state.layout()
  end
-@@ -455,20 +732,38 @@
+@@ -455,20 +743,38 @@
    host.toggle:SetLabel(state.showAll and "Upgrades only" or "Show all")
  
    local total = #state.rows

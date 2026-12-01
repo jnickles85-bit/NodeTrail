@@ -25,6 +25,7 @@
 # Concept A Phase 2 (Nov 30): the log row takes the same card as Upgrades
 # (pill above the name, hover lift, no icon — a log entry is a record, not a
 # bag item). The gutter, its marker and the row rule retire.
+Phase 2 card fix (Nov 30, Bruce): the card frame is created with BackdropTemplate (a plain frame has no SetBackdrop on this client, so the first Phase 2 build's cards painted nothing in game).
 @@ -19,8 +19,53 @@
  local SF = StatForge
  local C = SF.Colors
@@ -177,7 +178,7 @@
        }
      end
    end
-@@ -144,82 +227,220 @@
+@@ -144,82 +227,222 @@
  end
  
  function SF.LogTabState()
@@ -233,7 +234,9 @@
 +  -- cells and the stacking pass places it (SF.StackRow).
 +  row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
 +
-+  local card = CreateFrame("Frame", nil, row)
++  -- BackdropTemplate, as in Upgrades: a plain frame has no SetBackdrop on
++  -- this client, and an untemplated card paints nothing.
++  local card = CreateFrame("Frame", nil, row, "BackdropTemplate")
 +  card:SetPoint("TOPLEFT", row, "TOPLEFT", ROW_INSET, 0)
 +  card:SetPoint("TOPRIGHT", row, "TOPRIGHT", -ROW_INSET, 0)
 +  card:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", ROW_INSET, CARD_GAP)
@@ -442,7 +445,7 @@
      state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
      if state.layout then state.layout() end
    end
-@@ -247,28 +468,63 @@
+@@ -247,28 +470,63 @@
      end
    end
  
@@ -518,7 +521,7 @@
    end
    state.layout()
  end
-@@ -279,19 +535,22 @@
+@@ -279,19 +537,22 @@
    repopulate(host)
  
    local total = #state.rows
