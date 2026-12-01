@@ -248,6 +248,10 @@ local function buildRows(verdicts)
         reason   = (type(row.reason) == "string") and row.reason or "",
         slotWord = (type(row.slotWord) == "string") and row.slotWord or "slot",
         id       = row.id,
+        -- The item's bag and slot ride along (the advisor's record carries
+        -- them): the icon's last-resort read asks the container directly.
+        bag      = row.bag,
+        slot     = row.slot,
         name     = name,
         quality  = quality,
         rank     = verdictRank(row.verdict),
@@ -343,6 +347,53 @@ end
 -- The cards separate themselves (a gap and a shadow, no hairline), and the
 -- row's height is still MEASURED from its text (card t_4e5ad8a4 stands).
 -- ---------------------------------------------------------------------------
+-- The card's rounded border, drawn by hand (Phase 2 fix, Nov 30): eight
+-- textures sliced from the shipped card-edge.tga — four corners and four
+-- straight runs, the runs stretched only along their own axis, where the
+-- art is a straight line. The backdrop's own edgeFile tiling mangles a ring
+-- texture on this client: it repeats the file in edgeSize steps along the
+-- border, which printed the ring's uprights as a picket fence of gold
+-- dashes across v0.3.20-beta's cards (the owner's screenshot). Plain
+-- textures — the pill caps' mechanism — have no such surprise in them.
+local CARD_EDGE_PX = 16
+local function buildCardEdges(card)
+  local path = SF.AssetPath("card-edge.tga")
+  local third = 1 / 3
+  local edges = {}
+  local function piece(l, r, t, b)
+    local tex = card:CreateTexture(nil, "BORDER")
+    tex:SetTexture(path)
+    tex:SetTexCoord(l, r, t, b)
+    edges[#edges + 1] = tex
+    return tex
+  end
+  local tl = piece(0, third, 0, third)
+  tl:SetSize(CARD_EDGE_PX, CARD_EDGE_PX)
+  tl:SetPoint("TOPLEFT", card, "TOPLEFT", 0, 0)
+  local tr = piece(2 * third, 1, 0, third)
+  tr:SetSize(CARD_EDGE_PX, CARD_EDGE_PX)
+  tr:SetPoint("TOPRIGHT", card, "TOPRIGHT", 0, 0)
+  local bl = piece(0, third, 2 * third, 1)
+  bl:SetSize(CARD_EDGE_PX, CARD_EDGE_PX)
+  bl:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 0, 0)
+  local br = piece(2 * third, 1, 2 * third, 1)
+  br:SetSize(CARD_EDGE_PX, CARD_EDGE_PX)
+  br:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", 0, 0)
+  local top = piece(third, 2 * third, 0, third)
+  top:SetPoint("TOPLEFT", tl, "TOPRIGHT", 0, 0)
+  top:SetPoint("BOTTOMRIGHT", tr, "BOTTOMLEFT", 0, 0)
+  local bottom = piece(third, 2 * third, 2 * third, 1)
+  bottom:SetPoint("BOTTOMLEFT", bl, "TOPRIGHT", 0, 0)
+  bottom:SetPoint("TOPRIGHT", br, "TOPLEFT", 0, 0)
+  local left = piece(0, third, third, 2 * third)
+  left:SetPoint("TOPLEFT", tl, "BOTTOMLEFT", 0, 0)
+  left:SetPoint("BOTTOMRIGHT", bl, "TOPRIGHT", 0, 0)
+  local right = piece(2 * third, 1, third, 2 * third)
+  right:SetPoint("TOPRIGHT", tr, "BOTTOMRIGHT", 0, 0)
+  right:SetPoint("BOTTOMLEFT", br, "TOPRIGHT", 0, 0)
+  return edges
+end
+
 -- Paint a row's card: the resting fill and edge, or the hover pair. ONE
 -- function, called from the bind and from the hover scripts, so the card a
 -- row rests with is the card its hover leaves it with.
@@ -353,8 +404,12 @@ local function paintCard(row, hover)
     row.card:SetBackdropColor(br, bg, bb, ba)
   end
   local lr, lg, lb, la = ledgerColor(hover and "cardLineHover" or "cardLine", C.border)
-  if type(row.card.SetBackdropBorderColor) == "function" then
-    row.card:SetBackdropBorderColor(lr, lg, lb, la)
+  if type(row.cardEdges) == "table" then
+    for _, tex in ipairs(row.cardEdges) do
+      if type(tex) == "table" and type(tex.SetVertexColor) == "function" then
+        tex:SetVertexColor(lr, lg, lb, la)
+      end
+    end
   end
 end
 
@@ -380,15 +435,15 @@ local function buildRow(parent, index)
   card:SetPoint("TOPLEFT", row, "TOPLEFT", ROW_INSET, 0)
   card:SetPoint("TOPRIGHT", row, "TOPRIGHT", -ROW_INSET, 0)
   card:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", ROW_INSET, CARD_GAP)
+  -- The backdrop is the flat FILL only (the window_fill_inset rule: a flat
+  -- fill takes no insets and no edge). The border is buildCardEdges' eight
+  -- textures — the backdrop edgeFile mechanism tiles a ring texture into
+  -- dashes on this client (see buildCardEdges).
   if type(card.SetBackdrop) == "function" then
-    card:SetBackdrop({
-      bgFile = "Interface\\Buttons\\WHITE8X8",
-      edgeFile = SF.AssetPath("card-edge.tga"),
-      edgeSize = 16,
-      insets = { left = 5, right = 5, top = 5, bottom = 5 },
-    })
+    card:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
   end
   row.card = card
+  row.cardEdges = buildCardEdges(card)
   paintCard(row, false)
 
   local shadow = row:CreateTexture(nil, "BACKGROUND")
@@ -691,15 +746,40 @@ local function repopulate(host)
         -- itemIDOf makes; the first Phase 2 build read only the field, and
         -- rows whose record carried none showed no icon in the live client).
         -- A miss leaves the well empty and the layout unmoved.
+        -- The icon, by whichever read this client answers (Phase 2 fix,
+        -- Nov 30): the advisor's id (the record's field, else parsed from
+        -- the row's own link) through C_Item, the same id through the
+        -- legacy global, then the item's own bag slot through the
+        -- container APIs. v0.3.19-beta and v0.3.20-beta both shipped wells
+        -- that stayed empty in game — the first build read only the field,
+        -- the second only C_Item — so the row now tries each read in turn.
+        -- A full miss leaves the well empty and the layout unmoved.
         local iconTex = nil
         local itemID = (type(r.id) == "number") and r.id
           or tonumber((type(r.link) == "string") and r.link:match("item:(%d+)") or "")
-        if type(itemID) == "number" and C_Item
-          and type(C_Item.GetItemIconByID) == "function" then
-          local ok, t = pcall(C_Item.GetItemIconByID, itemID)
-          if ok and type(t) == "string" then iconTex = t end
+        if type(itemID) == "number" then
+          if C_Item and type(C_Item.GetItemIconByID) == "function" then
+            local ok, t = pcall(C_Item.GetItemIconByID, itemID)
+            if ok and type(t) == "string" then iconTex = t end
+          end
+          if iconTex == nil and type(GetItemIcon) == "function" then
+            local ok, t = pcall(GetItemIcon, itemID)
+            if ok and type(t) == "string" then iconTex = t end
+          end
         end
-        if iconTex then
+        if iconTex == nil and type(r.bag) == "number" and type(r.slot) == "number" then
+          if C_Container and type(C_Container.GetContainerItemInfo) == "function" then
+            local ok, info = pcall(C_Container.GetContainerItemInfo, r.bag, r.slot)
+            if ok and type(info) == "table" and type(info.iconFileID) == "number" then
+              iconTex = info.iconFileID
+            end
+          end
+          if iconTex == nil and type(GetContainerItemInfo) == "function" then
+            local ok, t = pcall(GetContainerItemInfo, r.bag, r.slot)
+            if ok and type(t) == "string" then iconTex = t end
+          end
+        end
+        if iconTex ~= nil then
           row.icon:SetTexture(iconTex)
           row.icon:Show()
         else

@@ -10,8 +10,11 @@
 -- the guarantee moves to the new anatomy rather than dying with the old one.
 --
 -- WHAT IT PINS, on the real rows both tabs build inside the real window:
---   * every row is a card: a backdropped panel whose edge is the shipped
---     card-edge.tga, over the shipped shadow.tga;
+--   * every row is a card: a flat-filled panel whose border is eight
+--     textures hand-sliced from the shipped card-edge.tga (never the
+--     backdrop's edgeFile — that mechanism tiled the ring into a picket
+--     fence of dashes on the owner's client, v0.3.20-beta), over the
+--     shipped shadow.tga;
 --   * the retired anatomy stays retired: no gutter, no mark, no rule fields;
 --   * the pill's word is DRAWN (C.Drawn — area, visibility and text, the
 --     7439f02 test), and the pill is at least as wide as its word;
@@ -105,6 +108,13 @@ C_Item = {
   GetItemInfo = function() return nil end,
   GetItemIconByID = function(id) return "Interface\\Icons\\INV_Test_" .. tostring(id) end,
 }
+-- The container read, for the icon's last-resort leg: one known bag slot.
+C_Container = {
+  GetContainerItemInfo = function(bag, slot)
+    if bag == 0 and slot == 3 then return { iconFileID = 4242 } end
+    return nil
+  end,
+}
 
 local FIXTURE = {
   ["[Hunter's Boomstick]"] = { verdict = "UPGRADE", id = 2511, slotWord = "ranged",
@@ -120,6 +130,12 @@ local FIXTURE = {
   -- showed no icon in the live client — this fixture is that regression.
   ["|Hitem:7001:0:0:0:0:0:0:0|h[Linked Blade]|h"] = { verdict = "UPGRADE",
     slotWord = "one-hand", reason = "decided by Strength" },
+  -- No id anywhere: no field, a bracket link with nothing to parse. The
+  -- icon's last resort is the item's own bag slot, read through the
+  -- container API — v0.3.20-beta's wells stayed empty in game even with
+  -- the link parse, so this chain leg exists.
+  ["[Satchel Blade]"] = { verdict = "UPGRADE", slotWord = "one-hand",
+    reason = "decided by Strength", bag = 0, slot = 3 },
 }
 CA.getVerdicts = function() return FIXTURE end
 CA.getLog = function()
@@ -166,9 +182,26 @@ local function checkCard(tab, row, brightToken)
     -- stayed green). The template string is the checkable fact.
     check(row.card.template == "BackdropTemplate",
       label .. ": the card frame is created with BackdropTemplate")
-    local edge = type(row.card.backdrop) == "table" and row.card.backdrop.edgeFile or nil
-    check(type(edge) == "string" and edge:find("card%-edge%.tga$") ~= nil,
-      label .. ": the card's edge is the shipped card-edge.tga (got " .. tostring(edge) .. ")")
+    -- The border is NOT the backdrop's edgeFile: that mechanism tiles a
+    -- ring texture in edgeSize steps on the live client, which printed a
+    -- picket fence of dashes across v0.3.20-beta's cards. The border is
+    -- eight hand-sliced textures from the same shipped file.
+    check(type(row.card.backdrop) == "table" and row.card.backdrop.edgeFile == nil,
+      label .. ": the card backdrop is a flat fill — no edgeFile (the tiling trap stays out)")
+    check(type(row.cardEdges) == "table" and #row.cardEdges == 8,
+      label .. ": the card border is eight hand-sliced edge textures")
+    if type(row.cardEdges) == "table" and type(row.cardEdges[1]) == "table" then
+      local p = row.cardEdges[1]:GetTexture()
+      check(type(p) == "string" and p:find("card%-edge%.tga$") ~= nil,
+        label .. ": the edge textures are the shipped card-edge.tga")
+      local tc = row.cardEdges[1].texCoord
+      check(type(tc) == "table" and tc[1] == 0 and math.abs((tc[2] or 0) - 1 / 3) < 1e-9
+        and tc[3] == 0 and math.abs((tc[4] or 0) - 1 / 3) < 1e-9,
+        label .. ": the first edge piece is the ring's top-left third")
+      local lr, lg, lb = T.R("cardLine")
+      check(rgbEq(row.cardEdges[1].vertexColor, lr, lg, lb),
+        label .. ": the border rests at the cardLine token")
+    end
     local br, bg, bb = T.R("cardBg")
     check(rgbEq(row.card.backdropColor, br, bg, bb),
       label .. ": the card rests at the cardBg token")
@@ -212,9 +245,9 @@ end
 -- ── 1. Upgrades ────────────────────────────────────────────────────────────
 if type(SF.SelectTab) == "function" then pcall(SF.SelectTab, "upgrades") end
 local up = rowsOf("TouchstoneUpgradeRow")
-check(#up == 5, "the Upgrades tab built one row per verdict (got " .. #up .. ")")
+check(#up == 6, "the Upgrades tab built one row per verdict (got " .. #up .. ")")
 local BRIGHT = { ["Hunter's Boomstick"] = "ledgerUpgrade", ["Mystic Robe"] = "ledgerTradeoff",
-  ["Linked Blade"] = "ledgerUpgrade" }
+  ["Linked Blade"] = "ledgerUpgrade", ["Satchel Blade"] = "ledgerUpgrade" }
 local sawIcon, sawNoIcon = false, false
 local checkedRows = {}
 local function checkUpgradesRow(row)
@@ -239,16 +272,29 @@ local function checkUpgradesRow(row)
         local hr, hg, hb = T.R("cardBgHover")
         check(rgbEq(row.card.backdropColor, hr, hg, hb),
           "hover paints the cardBgHover fill")
+        local er, eg, eb = T.R("cardLineHover")
+        check(type(row.cardEdges) == "table" and type(row.cardEdges[1]) == "table"
+          and rgbEq(row.cardEdges[1].vertexColor, er, eg, eb),
+          "hover brightens the card border (cardLineHover)")
         pcall(leave, row)
         local rr, rg, rb = T.R("cardBg")
         check(rgbEq(row.card.backdropColor, rr, rg, rb),
           "leaving restores the cardBg fill")
+        local lr2, lg2, lb2 = T.R("cardLine")
+        check(type(row.cardEdges) == "table" and type(row.cardEdges[1]) == "table"
+          and rgbEq(row.cardEdges[1].vertexColor, lr2, lg2, lb2),
+          "leaving restores the card border (cardLine)")
       end
     end
     if name == "Linked Blade" then
       check(type(row.icon) == "table" and row.icon:GetTexture() == "Interface\\Icons\\INV_Test_7001",
         "the Linked Blade card's icon is the client's read for the id in its link")
       check(row.icon:IsShown(), "the Linked Blade card's icon is shown")
+    end
+    if name == "Satchel Blade" then
+      check(type(row.icon) == "table" and row.icon:GetTexture() == 4242,
+        "the Satchel Blade card's icon is the container read for its bag slot")
+      check(row.icon:IsShown(), "the Satchel Blade card's icon is shown")
     end
     if name == "Tattered Shawl" then
       sawNoIcon = true
