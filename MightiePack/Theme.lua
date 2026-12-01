@@ -119,6 +119,18 @@ T.pack = {
   ledgerUpgrade   = { ledger = "upgrade" },
   ledgerTradeoff  = { ledger = "tradeoff" },
   ledgerNoUpgrade = { ledger = "noupgrade" },
+
+  -- ── Concept A Phase 2: the card surfaces (Nov 30) ───────────────────────
+  -- The summary band moves off the ledger slate (its Phase 1 miss — the one
+  -- blue-grey strip in the deployed screenshots) and the verdict rows become
+  -- cards: a panel fill, a goldDim edge at rest, gold on hover. The vendored
+  -- tabs read these through the same T.R the ledger tokens use.
+  craftBand       = { craft = "panel" },
+  cardBg          = { craft = "panel" },
+  cardBgHover     = { craft = "panelRaised" },
+  cardLine        = { craft = "goldDim" },
+  cardLineHover   = { craft = "gold" },
+  pillText        = { craft = "panelDeep" },
 }
 
 --- r, g, b, a for a token name. A pack token is resolved against the brand on
@@ -331,6 +343,15 @@ T.list = {
   nameSize = 14.5,
   reasonSize = 12,
   labelSize = 9.5,
+  -- Concept A Phase 2 card metrics (Nov 30): the row is a CARD now — its own
+  -- floor, the air between cards, the card's inner padding, the item icon and
+  -- the verdict pill that replaced the gutter.
+  cardMin = 64,
+  cardGap = 6,
+  cardPad = 10,
+  icon = 36,
+  pillH = 16,
+  pillSize = 10.5,
 }
 
 -- ── The kit: the three primitives every surface is built from ─────────────

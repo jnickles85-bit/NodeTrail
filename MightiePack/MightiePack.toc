@@ -6,7 +6,7 @@
 ## X-Curse-Project-ID: 1788533
 ## SavedVariables: MightiePackDB, NodeTrailDB, StatForgeDB
 ## SavedVariablesPerCharacter: ChestAdvisorDB
-## Assets: Modules/Touchstone/ChestAdvisor/marker.tga
+## Assets: Modules/Touchstone/ChestAdvisor/marker.tga, Modules/Touchstone/ChestAdvisor/card-edge.tga, Modules/Touchstone/ChestAdvisor/pill-cap.tga, Modules/Touchstone/ChestAdvisor/shadow.tga
 ## OptionalDeps: GatherMate2, BugGrabber
 ## DefaultState: enabled
 

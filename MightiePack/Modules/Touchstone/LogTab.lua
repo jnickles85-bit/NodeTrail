@@ -19,28 +19,29 @@ StatForge = StatForge or {}
 local SF = StatForge
 local C = SF.Colors
 
-local ROW_MIN   = 34               -- the LEAST a row may be (a one-line reason)
 local ROW_INSET = (type(MightiePackTheme) == "table"
   and type(MightiePackTheme.list) == "table"
   and tonumber(MightiePackTheme.list.inset)) or 6
-local MARK      = (type(MightiePackTheme) == "table"
-  and type(MightiePackTheme.list) == "table"
-  and tonumber(MightiePackTheme.list.mark)) or 14
 local NAME_GAP  = 1
 
 -- The ledger's columns and type (card t_07f778ca, PART B): the same tokens the
 -- Upgrades list uses, so the two tabs cannot draw two different ledgers.
 local LIST = (type(MightiePackTheme) == "table"
   and type(MightiePackTheme.list) == "table") and MightiePackTheme.list or {}
-local GUTTER      = LIST.gutter or 88
 local CHANGE_W    = LIST.change or 110
 local PAD_TOP     = LIST.padTop or 11
 local PAD_BOTTOM  = LIST.padBottom or 12
-local RULE_H      = LIST.rule or 1
-local NAME_GAP_X  = LIST.nameGapX or 12
 local NAME_SIZE   = LIST.nameSize or 14.5
 local REASON_SIZE = LIST.reasonSize or 12
 local LABEL_SIZE  = LIST.labelSize or 9.5
+-- Concept A Phase 2 (Nov 30): the same card metrics Upgrades reads, from the
+-- same tokens — the two lists still cannot draw two different drawings.
+local CARD_MIN    = LIST.cardMin or 64
+local CARD_GAP    = LIST.cardGap or 6
+local CARD_PAD    = LIST.cardPad or 10
+local PILL_H      = LIST.pillH or 16
+local PILL_SIZE   = LIST.pillSize or 10.5
+local PILL_GAP    = 3
 local ROW_W       = 780
 local BODY_PAD    = (type(MightiePackTheme) == "table"
   and type(MightiePackTheme.size) == "table"
@@ -230,67 +231,103 @@ function SF.LogTabState()
 end
 
 -- ---------------------------------------------------------------------------
--- THE LEDGER ROW (card t_07f778ca, PART B) — the same three columns as Upgrades,
--- so the two lists read as one drawing:
+-- THE CARD ROW (Concept A Phase 2, Nov 30) — the same card Upgrades draws, so
+-- the two lists read as one drawing:
 --
---   verdict gutter (88)   marker above the verdict word, both in its colour
---   name                  the item, on its own line
+--   pill                  the verdict word on a pill in the verdict's colour
+--   name                  the item, on its own line under the pill
 --     reason              beneath it, muted
 --   change (110, right)   the slot the entry is about, dim — and, BENEATH it,
 --                         the wall-clock stamp: a log row's "when" belongs with
 --                         its "what changed", and the drawing has no fourth
 --                         column for it
 --
--- plus the row rule. Log entries are all negatives, so most rows have no marker
--- glyph — the verdict word alone is the statement (the bag grammar has no mark
--- for a refusal either).
+-- No icon: a log entry is a record, not a bag item (the stored entry carries a
+-- link, not an icon read, and this tab does not invent one). Log entries are
+-- all negatives, so most pills are the dim bronze — a trade-off's amber is the
+-- one bright pill here, exactly the rows the old drawing marked.
 -- ---------------------------------------------------------------------------
+
+-- Paint a row's card: the resting fill and edge, or the hover pair — the same
+-- helper shape Upgrades uses, so the two lists hover alike.
+local function paintCard(row, hover)
+  if type(row.card) ~= "table" then return end
+  local br, bg, bb, ba = ledgerColor(hover and "cardBgHover" or "cardBg", C.surface)
+  if type(row.card.SetBackdropColor) == "function" then
+    row.card:SetBackdropColor(br, bg, bb, ba)
+  end
+  local lr, lg, lb, la = ledgerColor(hover and "cardLineHover" or "cardLine", C.border)
+  if type(row.card.SetBackdropBorderColor) == "function" then
+    row.card:SetBackdropBorderColor(lr, lg, lb, la)
+  end
+end
+
 local function buildRow(parent, index)
   local row = CreateFrame("Frame", "TouchstoneLogRow" .. index, parent)
-  row:SetHeight(ROW_MIN)
+  row:SetHeight(CARD_MIN)
   -- No pitch (card t_4e5ad8a4): the row's height comes from its own measured
   -- cells and the stacking pass places it (SF.StackRow).
   row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
 
-  local gutter = CreateFrame("Frame", nil, row)
-  gutter:SetWidth(GUTTER)
-  gutter:SetPoint("TOPLEFT", row, "TOPLEFT", ROW_INSET, -PAD_TOP)
-  -- The gutter needs a HEIGHT, not just a width: the client paints none of a
-  -- frame's regions while its rect has no area, so a TOPLEFT + SetWidth gutter
-  -- (88 x 0) drew neither the mark nor the word on 7439f02. The second anchor
-  -- spans it down the row's inner box, which rowHeight() keeps at least as tall
-  -- as the mark plus the word, so it grows with the row and never needs a
-  -- height of its own (tests/touchstone_ledger_gutter_drawn_spec.lua).
-  gutter:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", ROW_INSET, PAD_BOTTOM + RULE_H)
-  row.gutter = gutter
+  local card = CreateFrame("Frame", nil, row)
+  card:SetPoint("TOPLEFT", row, "TOPLEFT", ROW_INSET, 0)
+  card:SetPoint("TOPRIGHT", row, "TOPRIGHT", -ROW_INSET, 0)
+  card:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", ROW_INSET, CARD_GAP)
+  if type(card.SetBackdrop) == "function" then
+    card:SetBackdrop({
+      bgFile = "Interface\\Buttons\\WHITE8X8",
+      edgeFile = SF.AssetPath("card-edge.tga"),
+      edgeSize = 16,
+      insets = { left = 5, right = 5, top = 5, bottom = 5 },
+    })
+  end
+  row.card = card
+  paintCard(row, false)
 
-  local mark = gutter:CreateTexture(nil, "OVERLAY")
-  mark:SetSize(MARK, MARK)
-  mark:SetPoint("TOPLEFT", gutter, "TOPLEFT", 0, 0)
-  mark:Hide()
-  row.mark = mark
+  local shadow = row:CreateTexture(nil, "BACKGROUND")
+  shadow:SetTexture(SF.AssetPath("shadow.tga"))
+  shadow:SetPoint("TOPLEFT", card, "TOPLEFT", -2, -5)
+  shadow:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", 2, -5)
+  row.shadow = shadow
 
-  local verdict = gutter:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  ledgerFont(verdict, NAME_SIZE)
-  verdict:SetPoint("TOPLEFT", gutter, "TOPLEFT", 0, -(MARK + 4))
-  verdict:SetWidth(GUTTER)
-  verdict:SetJustifyH("LEFT")
+  -- The verdict pill: two shipped caps and a WHITE8X8 middle, tinted at bind.
+  local pill = CreateFrame("Frame", nil, card)
+  pill:SetHeight(PILL_H)
+  pill:SetWidth(64)
+  pill:SetPoint("TOPLEFT", card, "TOPLEFT", CARD_PAD, -PAD_TOP)
+  local capL = pill:CreateTexture(nil, "ARTWORK")
+  capL:SetTexture(SF.AssetPath("pill-cap.tga"))
+  capL:SetSize(PILL_H / 2, PILL_H)
+  capL:SetPoint("TOPLEFT", pill, "TOPLEFT", 0, 0)
+  local capR = pill:CreateTexture(nil, "ARTWORK")
+  capR:SetTexture(SF.AssetPath("pill-cap.tga"))
+  if type(capR.SetTexCoord) == "function" then capR:SetTexCoord(1, 0, 0, 1) end
+  capR:SetSize(PILL_H / 2, PILL_H)
+  capR:SetPoint("TOPRIGHT", pill, "TOPRIGHT", 0, 0)
+  local mid = pill:CreateTexture(nil, "ARTWORK")
+  mid:SetTexture("Interface\\Buttons\\WHITE8X8")
+  mid:SetPoint("TOPLEFT", capL, "TOPRIGHT", 0, 0)
+  mid:SetPoint("BOTTOMRIGHT", capR, "BOTTOMLEFT", 0, 0)
+  local verdict = pill:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  ledgerFont(verdict, PILL_SIZE)
+  verdict:SetPoint("CENTER", pill, "CENTER", 0, 0)
+  verdict:SetJustifyH("CENTER")
+  row.pill, row.pillCapL, row.pillCapR, row.pillMid = pill, capL, capR, mid
   row.verdictWord = verdict
 
-  local textLeft = GUTTER + NAME_GAP_X
-  local textWidth = ROW_W - ROW_INSET * 2 - textLeft - CHANGE_W - 8
+  local textWidth = ROW_W - ROW_INSET * 2 - CARD_PAD - CHANGE_W - CARD_PAD - 8
   if textWidth < 120 then textWidth = 120 end
 
-  local name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  local name = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   ledgerFont(name, NAME_SIZE)
-  name:SetPoint("TOPLEFT", row, "TOPLEFT", textLeft, -PAD_TOP)
+  name:SetPoint("TOPLEFT", pill, "BOTTOMLEFT", 0, -PILL_GAP)
   name:SetWidth(textWidth)
   name:SetJustifyH("LEFT")
   local nr, ng, nb, na = ledgerColor("ledgerText", C.text)
   name:SetTextColor(nr, ng, nb, na)
   row.itemName = name
 
-  local reason = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  local reason = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   ledgerFont(reason, REASON_SIZE)
   reason:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -NAME_GAP)
   reason:SetWidth(textWidth)
@@ -299,16 +336,16 @@ local function buildRow(parent, index)
   reason:SetTextColor(rr, rg, rb, ra)
   row.reason = reason
 
-  local change = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  local change = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   ledgerFont(change, REASON_SIZE)
-  change:SetPoint("TOPRIGHT", row, "TOPRIGHT", -ROW_INSET, -PAD_TOP)
+  change:SetPoint("TOPRIGHT", card, "TOPRIGHT", -CARD_PAD, -PAD_TOP)
   change:SetWidth(CHANGE_W)
   change:SetJustifyH("RIGHT")
   local dr, dg, db, da = ledgerColor("ledgerDim", C.textDim)
   change:SetTextColor(dr, dg, db, da)
   row.change = change
 
-  local stamp = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  local stamp = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   ledgerFont(stamp, REASON_SIZE)
   stamp:SetPoint("TOPRIGHT", change, "BOTTOMRIGHT", 0, -NAME_GAP)
   stamp:SetWidth(CHANGE_W)
@@ -317,29 +354,28 @@ local function buildRow(parent, index)
   stamp:SetTextColor(sr, sg, sb, sa)
   row.stamp = stamp
 
-  local rule = row:CreateTexture(nil, "ARTWORK")
-  rule:SetHeight(RULE_H)
-  rule:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", ROW_INSET, 0)
-  rule:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -ROW_INSET, 0)
-  local lr, lg, lb, la = ledgerColor("ledgerLine")
-  rule:SetColorTexture(lr, lg, lb, la)
-  row.rule = rule
+  -- Hover: the card lifts, as Upgrades' does (the audit's missing hover
+  -- background). A log row has no tooltip and no click; mouse is enabled for
+  -- the hover alone.
+  if type(row.EnableMouse) == "function" then row:EnableMouse(true) end
+  row:SetScript("OnEnter", function(self) paintCard(self, true) end)
+  row:SetScript("OnLeave", function(self) paintCard(self, false) end)
 
   return row
 end
 
 -- One row's height: the TALLEST column, measured (wrapped lines included), plus
--- the row's padding and its rule. ROW_MIN is a floor, not a pitch: a three-line
--- reason grows the row and the next entry starts below it (card t_4e5ad8a4).
+-- the card's padding and the inter-card gap. CARD_MIN is a floor, not a pitch:
+-- a three-line reason grows the card and the next entry starts below it
+-- (card t_4e5ad8a4).
 local function rowHeight(row)
-  local gutterH = MARK + 4 + (row.verdictWord:GetHeight() or 0)
-  local textH = (row.itemName:GetHeight() or 0) + NAME_GAP + (row.reason:GetHeight() or 0)
+  local textH = PILL_H + PILL_GAP + (row.itemName:GetHeight() or 0)
+    + NAME_GAP + (row.reason:GetHeight() or 0)
   local changeH = (row.change:GetHeight() or 0) + NAME_GAP + (row.stamp:GetHeight() or 0)
-  local inner = gutterH
-  if textH > inner then inner = textH end
+  local inner = textH
   if changeH > inner then inner = changeH end
-  local h = PAD_TOP + inner + PAD_BOTTOM + RULE_H
-  if h < ROW_MIN then h = ROW_MIN end
+  local h = PAD_TOP + inner + PAD_BOTTOM + CARD_GAP
+  if h < CARD_MIN then h = CARD_MIN end
   return h
 end
 
@@ -377,9 +413,10 @@ local function build(host)
     fs:SetTextColor(r, g, b, a)
     return fs
   end
-  host.colVerdict = columnLabel("VERDICT", ROW_INSET, GUTTER)
-  host.colItem = columnLabel("ITEM AND REASON", GUTTER + NAME_GAP_X,
-    ROW_W - ROW_INSET * 2 - GUTTER - NAME_GAP_X - CHANGE_W - 8)
+  -- Phase 2: the pill sits inside the item column, as in Upgrades — no
+  -- separate VERDICT column to label.
+  host.colItem = columnLabel("ITEM AND REASON", ROW_INSET + CARD_PAD,
+    ROW_W - (ROW_INSET + CARD_PAD) - CHANGE_W - 8)
   host.colChange = columnLabel("CHANGE", ROW_W - ROW_INSET * 2 - CHANGE_W, CHANGE_W, "RIGHT")
   host.columns = labels
 
@@ -445,17 +482,28 @@ local function repopulate(host)
         row.stamp:SetText(r.stamp)
         row.change:SetText(r.slot)
         row.itemName:SetText(r.name)
-        -- Player word, not the stored token (card t_385a0817), in the verdict's
-        -- colour — the word and the marker are one colour, read once.
+        -- Player word, not the stored token (card t_385a0817), on the pill.
+        -- A trade-off — the one verdict the old drawing marked here — gets the
+        -- bright amber pill with the dark word; every other entry gets the dim
+        -- bronze pill with the paper word.
         row.verdictWord:SetText(playerWord(r))
-        local vc = { verdictColor(r.verdict) }
-        row.verdictWord:SetTextColor(vc[1], vc[2], vc[3], vc[4] or 1)
+        local pillW = (row.verdictWord:GetStringWidth() or 0) + PILL_H + 8
+        if pillW < 54 then pillW = 54 end
+        row.pill:SetWidth(pillW)
         if r.verdict == "TRADE_OFF" then
-          row.mark:SetTexture(nil)
-          row.mark:SetColorTexture(vc[1], vc[2], vc[3], 0.95)
-          row.mark:Show()
+          local vc = { verdictColor(r.verdict) }
+          row.pillCapL:SetVertexColor(vc[1], vc[2], vc[3], 1)
+          row.pillCapR:SetVertexColor(vc[1], vc[2], vc[3], 1)
+          row.pillMid:SetVertexColor(vc[1], vc[2], vc[3], 1)
+          local pr, pg, pb, pa = ledgerColor("pillText", C.bg)
+          row.verdictWord:SetTextColor(pr, pg, pb, pa)
         else
-          row.mark:Hide()
+          local dr, dg, db = ledgerColor("cardLine", C.border)
+          row.pillCapL:SetVertexColor(dr, dg, db, 1)
+          row.pillCapR:SetVertexColor(dr, dg, db, 1)
+          row.pillMid:SetVertexColor(dr, dg, db, 1)
+          local tr, tg, tb, ta = ledgerColor("ledgerText", C.text)
+          row.verdictWord:SetTextColor(tr, tg, tb, ta)
         end
         row.reason:SetText(r.reason)
         row:SetHeight(rowHeight(row))

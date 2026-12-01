@@ -1,0 +1,272 @@
+-- touchstone_card_rows_spec.lua — the card row must PAINT, whole.
+--
+-- LINEAGE. This spec succeeds touchstone_ledger_gutter_drawn_spec.lua, which
+-- pinned the 7439f02 lesson: on the owner's live client the ledger's VERDICT
+-- column drew NOTHING, because the gutter frame that owned the mark and the
+-- word had a width and no height, and the client paints none of a frame's
+-- regions while its rect has no area. Concept A Phase 2 (Nov 30) retired the
+-- gutter: the verdict now rides a PILL inside a CARD. The defect class is the
+-- same — a verdict presentation that exists on paper and paints nothing — so
+-- the guarantee moves to the new anatomy rather than dying with the old one.
+--
+-- WHAT IT PINS, on the real rows both tabs build inside the real window:
+--   * every row is a card: a backdropped panel whose edge is the shipped
+--     card-edge.tga, over the shipped shadow.tga;
+--   * the retired anatomy stays retired: no gutter, no mark, no rule fields;
+--   * the pill's word is DRAWN (C.Drawn — area, visibility and text, the
+--     7439f02 test), and the pill is at least as wide as its word;
+--   * the pill carries the verdict's colour: bright (ledgerUpgrade /
+--     ledgerTradeoff tint, pillText word) for a marked verdict, dim bronze
+--     (cardLine tint, ledgerText word) for the rest — Log mirrors it, with
+--     TRADE_OFF as its one bright pill;
+--   * the Upgrades icon is the client's own read: shown with the texture
+--     C_Item.GetItemIconByID returns for the row's id, hidden (well kept)
+--     when the row carries no id; Log rows carry no icon at all;
+--   * hover lifts the card (cardBg -> cardBgHover and back on leave).
+--
+-- TEETH. The Drawn checker is first run on a hand-built zero-height pill,
+-- which it must call undrawn, and on the same pill given a height, which it
+-- must call drawn — so a green pass is about the shipped rows.
+--
+-- Run from the repo root:  lua5.1 tests/touchstone_card_rows_spec.lua
+
+local src = debug.getinfo(1, "S").source:gsub("^@", "")
+local root = src:match("^(.*)/tests/[^/]+$") or "."
+
+local failed = 0
+local function check(cond, msg)
+  if not cond then
+    failed = failed + 1
+    io.stderr:write("FAIL: " .. tostring(msg) .. "\n")
+  end
+end
+
+local C = dofile(root .. "/tests/support/wowclient.lua")
+C.Install({ width = 1920, height = 1080 })
+
+-- ── 0. The checker has teeth ───────────────────────────────────────────────
+do
+  local row = CreateFrame("Frame", nil, UIParent)
+  row:SetSize(780, 60)
+  row:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 10, -10)
+  local pill = CreateFrame("Frame", nil, row)
+  pill:SetWidth(64)                        -- the 7439f02 shape: width, no height
+  pill:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -11)
+  local word = pill:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  word:SetPoint("CENTER", pill, "CENTER", 0, 0)
+  word:SetText("Upgrade")
+  check(not C.Drawn(word), "teeth: a word in a zero-height pill is NOT drawn")
+  pill:SetHeight(16)
+  check(C.Drawn(word), "teeth: the same word IS drawn once its pill has a height")
+  row:Hide()
+end
+
+-- ── The real pack, the real window ─────────────────────────────────────────
+local pkg = {}
+local function loadFile(path)
+  local chunk, err = loadfile(root .. "/MightiePack/" .. path)
+  check(chunk ~= nil, "loadfile " .. path .. ": " .. tostring(err))
+  if not chunk then return end
+  local ok, e = pcall(chunk, "MightiePack", pkg)
+  check(ok, "load " .. path .. ": " .. tostring(e))
+end
+
+MightiePackDB = { modules = { Touchstone = true }, seen = { firstRun = true }, bugCount = 0 }
+StatForgeDB = { ui = { scale = 1 }, firstUse = false }
+
+local toc = assert(io.open(root .. "/MightiePack/MightiePack.toc", "r"))
+local tocText = toc:read("*a")
+toc:close()
+for line in tocText:gmatch("[^\r\n]+") do
+  local t = line:gsub("^%s+", ""):gsub("%s+$", "")
+  if t ~= "" and not t:match("^##") then loadFile(t) end
+end
+check(pcall(pkg.EnableModules), "the enabled modules start (as they do at login)")
+
+local W = pkg.Window
+local SF = rawget(_G, "StatForge")
+local CA = rawget(_G, "ChestAdvisor")
+local T = rawget(_G, "MightiePackTheme")
+check(type(W) == "table" and type(SF) == "table" and type(CA) == "table",
+  "the window, the vendored module and the advisor loaded")
+check(type(T) == "table" and type(T.R) == "function", "the pack's theme loaded")
+if failed > 0 then os.exit(1) end
+
+-- The client's icon read, stubbed the way the toast specs stub it: a texture
+-- per id, so the row's icon can be checked against the exact read. GetItemInfo
+-- returns nothing, so names fall back to the links' bracket text (the tabs'
+-- own documented fallback).
+C_Item = {
+  GetItemInfo = function() return nil end,
+  GetItemIconByID = function(id) return "Interface\\Icons\\INV_Test_" .. tostring(id) end,
+}
+
+local FIXTURE = {
+  ["[Hunter's Boomstick]"] = { verdict = "UPGRADE", id = 2511, slotWord = "ranged",
+    reason = "upgrade: more weapon damage per second (5.00 vs 3.00)" },
+  ["[Mystic Robe]"] = { verdict = "TRADE_OFF", id = 1003, slotWord = "chest",
+    reason = "better on some stats, worse on others" },
+  ["[Ragged Gloves]"] = { verdict = "NOT_UPGRADE", id = 1004, slotWord = "hands",
+    reason = "not an upgrade" },
+  ["[Tattered Shawl]"] = { verdict = "NOT_UPGRADE", slotWord = "back",
+    reason = "not an upgrade" },
+}
+CA.getVerdicts = function() return FIXTURE end
+CA.getLog = function()
+  return {
+    { at = 1700000000, slot = 16, slotName = "main hand", link = "[Worn Axe]",
+      verdict = "NOT_UPGRADE", reason = "you equipped it anyway" },
+    { at = 1700000060, slot = 5, slotName = "chest", link = "[Mystic Robe]",
+      verdict = "TRADE_OFF", reason = "you equipped it anyway" },
+  }
+end
+
+check(W.Frame() ~= nil, "the window frame is created")
+W.Open("touchstone")
+
+local function rowsOf(prefix)
+  local out = {}
+  for i = 1, 20 do
+    local r = rawget(_G, prefix .. i)
+    if type(r) ~= "table" then break end
+    out[#out + 1] = r
+  end
+  return out
+end
+
+local function rgbEq(c, r, g, b)
+  return type(c) == "table"
+    and math.abs((c[1] or -1) - r) < 1e-6
+    and math.abs((c[2] or -1) - g) < 1e-6
+    and math.abs((c[3] or -1) - b) < 1e-6
+end
+
+-- One row's card anatomy. `brightToken` is the verdict token a bright pill
+-- wears, or nil when this row's pill must be the dim bronze.
+local checked = 0
+local function checkCard(tab, row, brightToken)
+  local name = row.itemName and row.itemName:GetText() or "?"
+  local label = tab .. "/" .. name
+  check(type(row.card) == "table", label .. ": the row has a card")
+  if type(row.card) == "table" then
+    local edge = type(row.card.backdrop) == "table" and row.card.backdrop.edgeFile or nil
+    check(type(edge) == "string" and edge:find("card%-edge%.tga$") ~= nil,
+      label .. ": the card's edge is the shipped card-edge.tga (got " .. tostring(edge) .. ")")
+    local br, bg, bb = T.R("cardBg")
+    check(rgbEq(row.card.backdropColor, br, bg, bb),
+      label .. ": the card rests at the cardBg token")
+  end
+  local shadowTex = type(row.shadow) == "table" and row.shadow:GetTexture() or nil
+  check(type(shadowTex) == "string" and shadowTex:find("shadow%.tga$") ~= nil,
+    label .. ": the card's shadow is the shipped shadow.tga")
+  check(row.gutter == nil and row.mark == nil and row.rule == nil,
+    label .. ": the retired anatomy (gutter / mark / rule) stays retired")
+  check(type(row.pill) == "table", label .. ": the row has a verdict pill")
+  local word = row.verdictWord
+  local text = word and word:GetText() or ""
+  check(text ~= "", label .. ": the verdict word has text")
+  local ok, why = C.Drawn(word)
+  check(ok, ("%s: the verdict word %q is DRAWN (%s)"):format(label, text, tostring(why)))
+  if type(row.pill) == "table" and type(word) == "table" then
+    check((row.pill:GetWidth() or 0) >= (word:GetStringWidth() or 0),
+      label .. ": the pill is at least as wide as its word")
+  end
+  local tint = type(row.pillMid) == "table" and row.pillMid.vertexColor or nil
+  local wr, wg, wb
+  if word then wr, wg, wb = word:GetTextColor() end
+  if brightToken then
+    local er, eg, eb = T.R(brightToken)
+    check(rgbEq(tint, er, eg, eb),
+      label .. ": the pill wears the " .. brightToken .. " colour")
+    local pr, pg, pb = T.R("pillText")
+    check(rgbEq({ wr, wg, wb }, pr, pg, pb),
+      label .. ": the bright pill's word is the sheet's dark (pillText)")
+  else
+    local er, eg, eb = T.R("cardLine")
+    check(rgbEq(tint, er, eg, eb),
+      label .. ": the dim pill wears the bronze (cardLine)")
+    local pr, pg, pb = T.R("ledgerText")
+    check(rgbEq({ wr, wg, wb }, pr, pg, pb),
+      label .. ": the dim pill's word is the paper text (ledgerText)")
+  end
+  checked = checked + 1
+end
+
+-- ── 1. Upgrades ────────────────────────────────────────────────────────────
+if type(SF.SelectTab) == "function" then pcall(SF.SelectTab, "upgrades") end
+local up = rowsOf("TouchstoneUpgradeRow")
+check(#up == 4, "the Upgrades tab built one row per verdict (got " .. #up .. ")")
+local BRIGHT = { ["Hunter's Boomstick"] = "ledgerUpgrade", ["Mystic Robe"] = "ledgerTradeoff" }
+local sawIcon, sawNoIcon = false, false
+local checkedRows = {}
+local function checkUpgradesRow(row)
+  if checkedRows[row] then return end
+  checkedRows[row] = true
+  local name = row.itemName and row.itemName:GetText() or "?"
+  checkCard("Upgrades", row, BRIGHT[name])
+  if name == "Hunter's Boomstick" then
+      sawIcon = true
+      check(type(row.icon) == "table" and row.icon:GetTexture() == "Interface\\Icons\\INV_Test_2511",
+        "the Boomstick card's icon is the client's read for its id")
+      check(row.icon:IsShown(), "the Boomstick card's icon is shown")
+      -- Hover lifts the card, and leaving restores it.
+      local enter = row:GetScript("OnEnter")
+      local leave = row:GetScript("OnLeave")
+      check(type(enter) == "function" and type(leave) == "function",
+        "the card row carries hover handlers")
+      if enter and leave then
+        -- pcall: the handler also opens the item tooltip, and this harness's
+        -- GameTooltip is partial — the PAINT is what this leg pins.
+        pcall(enter, row)
+        local hr, hg, hb = T.R("cardBgHover")
+        check(rgbEq(row.card.backdropColor, hr, hg, hb),
+          "hover paints the cardBgHover fill")
+        pcall(leave, row)
+        local rr, rg, rb = T.R("cardBg")
+        check(rgbEq(row.card.backdropColor, rr, rg, rb),
+          "leaving restores the cardBg fill")
+      end
+    end
+    if name == "Tattered Shawl" then
+      sawNoIcon = true
+      check(type(row.icon) == "table" and not row.icon:IsShown(),
+        "a row with no id keeps its well and hides the icon")
+      check(type(row.iconWell) == "table", "the icon well is present")
+    end
+end
+
+-- Page 1 first, then page down: cards are taller than the ledger's lines, so
+-- three fit this window and the fixture's fourth row waits on page 2.
+for _, row in ipairs(up) do
+  if row:IsVisible() then checkUpgradesRow(row) end
+end
+local upHost = up[1] and up[1]:GetParent() and up[1]:GetParent():GetParent()
+  and up[1]:GetParent():GetParent():GetParent()
+if upHost and type(upHost.scrollBy) == "function" then upHost.scrollBy(1) end
+for _, row in ipairs(up) do
+  if row:IsVisible() then checkUpgradesRow(row) end
+end
+local nChecked = 0
+for _ in pairs(checkedRows) do nChecked = nChecked + 1 end
+check(sawIcon and sawNoIcon, "both icon branches were exercised")
+check(nChecked == #up, ("every Upgrades row was card-checked (%d of %d)"):format(nChecked, #up))
+
+-- ── 2. Log ─────────────────────────────────────────────────────────────────
+checked = 0
+if type(SF.SelectTab) == "function" then pcall(SF.SelectTab, "log") end
+local log = rowsOf("TouchstoneLogRow")
+check(#log == 2, "the Log tab built one row per entry (got " .. #log .. ")")
+for _, row in ipairs(log) do
+  if row:IsVisible() then
+    local name = row.itemName and row.itemName:GetText() or "?"
+    checkCard("Log", row, name == "Mystic Robe" and "ledgerTradeoff" or nil)
+    check(row.icon == nil, "Log/" .. name .. ": a log card carries no icon")
+  end
+end
+check(checked == #log, ("every Log row was card-checked (%d of %d)"):format(checked, #log))
+
+if failed > 0 then
+  io.stderr:write(("touchstone_card_rows_spec: %d failure(s)\n"):format(failed))
+  os.exit(1)
+end
+print("touchstone_card_rows_spec: ok")

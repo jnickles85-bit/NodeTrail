@@ -1,15 +1,18 @@
--- window_ledger_spec.lua — card t_07f778ca, PART B (B4: the drawing is PINNED).
+-- window_ledger_spec.lua — card t_07f778ca, PART B (B4: the drawing is PINNED);
+-- re-based for Concept A Phase 2 (Nov 30), the drawing the owner picked next.
 --
--- The owner picked V1 · Ledger from the pictures. What he approved is a set of
--- structural promises, not a mood:
+-- What he approved is a set of structural promises, not a mood:
 --
---   * the verdict gutter is the token's width (88), and the marker glyph and the
---     verdict WORD share the verdict's colour — the row's colour belongs to the
---     judgement, not to the item;
+--   * the row is a CARD (shipped rounded edge, craft fill) and the verdict
+--     rides a PILL inside it: a marked verdict tints the pill with the
+--     verdict's colour and sets the word in the sheet's dark; the rest wear
+--     the dim bronze pill with the paper word — the row's colour belongs to
+--     the judgement, not to the item;
 --   * the item name is the anchor and the REASON is on its own line BENEATH it,
 --     muted and readable, never inline beside it;
---   * the change column is the token's width (110), right-aligned, dim;
---   * the row grows to its reason (ROW_MIN is a floor, not a pitch).
+--   * the change column is the token's width (110), right-aligned, dim, ending
+--     at the CARD's right edge (the row's inset + the card's padding);
+--   * the card grows to its reason (CARD_MIN is a floor, not a pitch).
 --
 -- Every leg here is a measurement of the real rows the pack builds inside the
 -- window — not a restatement of the code. The negative legs then build a row the
@@ -175,9 +178,9 @@ for _, token in ipairs({ "line", "line2" }) do
   check(type(c) == "table" and type(c[4]) == "number" and c[4] > 0 and c[4] < 1,
     "the ledger's " .. token .. " is a white at a partial alpha")
 end
-check(T.list.gutter == 88 and T.list.change == 110,
-  ("the columns are the drawing's (gutter %s, change %s)")
-    :format(tostring(T.list.gutter), tostring(T.list.change)))
+check(T.list.change == 110 and T.list.cardPad == 10 and T.list.cardMin == 64,
+  ("the columns are the drawing's (change %s, cardPad %s, cardMin %s)")
+    :format(tostring(T.list.change), tostring(T.list.cardPad), tostring(T.list.cardMin)))
 check(T.list.nameSize == 14.5 and T.list.reasonSize == 12 and T.list.labelSize == 9.5,
   "the type sizes are the drawing's (14.5 / 12 / 9.5)")
 
@@ -207,26 +210,33 @@ local function auditRow(row, expectToken)
     return { "no row" }
   end
 
-  -- 1. The verdict gutter is the token's width.
-  local gutter = row.gutter
-  if type(gutter) ~= "table" then
-    add("no verdict gutter")
+  -- 1. The card: a backdropped panel with the shipped rounded edge, and the
+  -- verdict pill inside it (Phase 2 — the gutter and its marker retired).
+  local card = row.card
+  if type(card) ~= "table" then
+    add("no card")
   else
-    local gw = C.Rect(gutter).width
-    if math.abs(gw - LIST.gutter) > EPS then
-      add(("the verdict gutter is %s wide, the token is %s"):format(tostring(gw), tostring(LIST.gutter)))
+    local edge = type(card.backdrop) == "table" and card.backdrop.edgeFile or nil
+    if type(edge) ~= "string" or not edge:find("card%-edge%.tga$") then
+      add("the card's edge is not the shipped card-edge.tga")
     end
   end
+  if type(row.pill) ~= "table" then add("no verdict pill") end
 
-  -- 2. The verdict word and the marker share the verdict's colour.
+  -- 2. The pill carries the verdict's colour; the word rides on it. Marked
+  -- verdicts (upgrade / trade-off) tint the pill with the verdict token and
+  -- set the word in the sheet's dark (pillText); the rest wear the dim bronze
+  -- pill (cardLine) with the paper word (ledgerText).
   local word = row.verdictWord
+  local marked = expectToken ~= "ledgerNoUpgrade"
   local tr, tg, tb = T.R(expectToken)
   if type(word) ~= "table" then
     add("no verdict word")
   else
     local okW, wr, wg, wb = pcall(word.GetTextColor, word)
-    if not okW or not rgbEqual({ wr, wg, wb }, tr, tg, tb) then
-      add(("the verdict word is not the %s colour"):format(expectToken))
+    local er, eg, eb = T.R(marked and "pillText" or "ledgerText")
+    if not okW or not rgbEqual({ wr, wg, wb }, er, eg, eb) then
+      add(("the verdict word is not the %s colour"):format(marked and "pillText" or "ledgerText"))
     end
     if type(word.GetText) == "function" then
       local text = word:GetText()
@@ -236,12 +246,15 @@ local function auditRow(row, expectToken)
       end
     end
   end
-  local mark = row.mark
-  if type(mark) == "table" and mark.shown ~= false then
-    local mc = markerColour(mark)
-    if not rgbEqual(mc, tr, tg, tb) then
-      add(("the marker is not the %s colour"):format(expectToken))
+  local mid = row.pillMid
+  if type(mid) == "table" then
+    local mc = markerColour(mid)
+    local pr, pg, pb = T.R(marked and expectToken or "cardLine")
+    if not rgbEqual(mc, pr, pg, pb) then
+      add(("the pill is not the %s colour"):format(marked and expectToken or "cardLine"))
     end
+  else
+    add("no pill middle to tint")
   end
 
   -- 3. The reason is on its own line BELOW the name — never beside it.
@@ -284,9 +297,9 @@ local function auditRow(row, expectToken)
     if math.abs(cr.width - LIST.change) > EPS then
       add(("the change column is %s wide, the token is %s"):format(tostring(cr.width), tostring(LIST.change)))
     end
-    if math.abs(cr.right - (rowRect.right - LIST.inset)) > EPS then
-      add(("the change column does not end at the row's right edge (%.1f vs %.1f)")
-        :format(cr.right, rowRect.right - LIST.inset))
+    if math.abs(cr.right - (rowRect.right - LIST.inset - LIST.cardPad)) > EPS then
+      add(("the change column does not end at the card's right edge (%.1f vs %.1f)")
+        :format(cr.right, rowRect.right - LIST.inset - LIST.cardPad))
     end
     if type(change.GetJustifyH) == "function" then
       local okJ, j = pcall(change.GetJustifyH, change)
@@ -299,7 +312,7 @@ local function auditRow(row, expectToken)
   -- 6. The row contains its content: height >= the measured columns.
   if type(label) == "table" and type(reason) == "table" then
     local nr, rr, rowRect = C.Rect(label), C.Rect(reason), C.Rect(row)
-    local contentH = LIST.padTop + (nr.top - rr.bottom) + LIST.padBottom + LIST.rule
+    local contentH = LIST.padTop + (nr.top - rr.bottom) + LIST.padBottom + LIST.cardGap
     if rowRect.height + EPS < contentH then
       add(("the row is shorter than its content (row %.1f, content %.1f)")
         :format(rowRect.height, contentH))
@@ -324,7 +337,7 @@ for i, row in ipairs(rows) do
   if type(row) == "table" then
     local problems = auditRow(row, expectations[i])
     check(#problems == 0,
-      ("row %d is the ledger drawing (%d problem(s)):\n    %s")
+      ("row %d is the card drawing (%d problem(s)):\n    %s")
         :format(i, #problems, table.concat(problems, "\n    ")))
   end
 end
@@ -384,9 +397,11 @@ end
 local columns = findNamed(upgradesHost, "TouchstoneUpgradesColumns", {})
 check(type(columns) == "table", "the ledger has a column-label line")
 if type(columns) == "table" then
-  check(hasText(columns, "VERDICT") ~= nil, "the first column is labelled VERDICT")
-  check(hasText(columns, "ITEM AND REASON") ~= nil, "the second column is labelled ITEM AND REASON")
-  check(hasText(columns, "SLOT") ~= nil, "the third column is labelled SLOT (StatForge #129)")
+  -- Phase 2: the pill lives inside the item column, so VERDICT has no column
+  -- of its own to label — the line names the item column and the slot.
+  check(hasText(columns, "VERDICT") == nil, "there is no VERDICT column label (the pill is in the item column)")
+  check(hasText(columns, "ITEM AND REASON") ~= nil, "the first column is labelled ITEM AND REASON")
+  check(hasText(columns, "SLOT") ~= nil, "the second column is labelled SLOT (StatForge #129)")
   check(hasText(columns, "CHANGE") == nil, "the old CHANGE label is gone (one header, not two)")
 end
 local head = findText(upgradesHost, "judged")
@@ -443,18 +458,18 @@ check(namedOld, "the offender is NAMED, not merely counted: " .. table.concat(ol
 check(sawInline, "it is named for the inline reason: " .. table.concat(oldProblems, "; "))
 check(sawSqueezed, "a dimmed reason is named too: " .. table.concat(oldProblems, "; "))
 
--- And the marker/word disagreement is caught on its own: a row whose word is the
--- verdict colour but whose glyph is not.
-if type(rows[1]) == "table" and type(rows[1].mark) == "table" then
-  local realColour = rows[1].mark.vertexColor
-  rows[1].mark.vertexColor = { 1, 0, 0, 1 }
+-- And the pill/word disagreement is caught on its own: a row whose pill is
+-- tinted away from its verdict's colour.
+if type(rows[1]) == "table" and type(rows[1].pillMid) == "table" then
+  local realColour = rows[1].pillMid.vertexColor
+  rows[1].pillMid.vertexColor = { 1, 0, 0, 1 }
   local problems = auditRow(rows[1], "ledgerUpgrade")
-  rows[1].mark.vertexColor = realColour
+  rows[1].pillMid.vertexColor = realColour
   local caught = false
   for _, p in ipairs(problems) do
-    if p:find("the marker is not the", 1, true) then caught = true end
+    if p:find("the pill is not the", 1, true) then caught = true end
   end
-  check(caught, "a marker in a different colour from the word is named")
+  check(caught, "a pill in a different colour from its verdict is named")
 end
 
 if failed == 0 then
