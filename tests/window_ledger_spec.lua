@@ -210,15 +210,27 @@ local function auditRow(row, expectToken)
     return { "no row" }
   end
 
-  -- 1. The card: a backdropped panel with the shipped rounded edge, and the
-  -- verdict pill inside it (Phase 2 — the gutter and its marker retired).
+  -- 1. The card: a flat-filled panel whose border is eight textures
+  -- hand-sliced from the shipped card-edge.tga, and the verdict pill inside
+  -- it (Phase 2 — the gutter and its marker retired). The backdrop itself
+  -- carries NO edgeFile: that mechanism tiles a ring texture in edgeSize
+  -- steps on the owner's client, which printed a picket fence of gold
+  -- dashes across v0.3.20-beta's cards.
   local card = row.card
   if type(card) ~= "table" then
     add("no card")
   else
-    local edge = type(card.backdrop) == "table" and card.backdrop.edgeFile or nil
-    if type(edge) ~= "string" or not edge:find("card%-edge%.tga$") then
-      add("the card's edge is not the shipped card-edge.tga")
+    if type(card.backdrop) == "table" and card.backdrop.edgeFile ~= nil then
+      add("the card's backdrop carries an edgeFile (the tiling trap)")
+    end
+    local edges = row.cardEdges
+    if type(edges) ~= "table" or #edges ~= 8 then
+      add("the card's border is not the eight hand-sliced edge textures")
+    else
+      local p = type(edges[1]) == "table" and edges[1]:GetTexture() or nil
+      if type(p) ~= "string" or not p:find("card%-edge%.tga$") then
+        add("the card's edge is not the shipped card-edge.tga")
+      end
     end
   end
   if type(row.pill) ~= "table" then add("no verdict pill") end
