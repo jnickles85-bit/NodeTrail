@@ -326,8 +326,27 @@ local function paintCard(row, hover)
   end
 end
 
+-- Shift-click a row: put the item's link in the chat edit box, the way every
+-- other item list in the game does (UI/UX audit §4.1: links were displayed
+-- everywhere and insertable nowhere — the player had to find the physical
+-- item in their bags to show it to anyone). True only when the link was
+-- handed over, so the caller keeps its plain-click behaviour otherwise.
+-- Both client surfaces are probed at call time, like every other surface
+-- this file reads: an absent insert or an unshifted click changes nothing.
+local function shiftLink(link)
+  if type(link) ~= "string" then return false end
+  if type(IsShiftKeyDown) ~= "function" or not IsShiftKeyDown() then
+    return false
+  end
+  if type(ChatEdit_InsertLink) ~= "function" then return false end
+  local ok = pcall(ChatEdit_InsertLink, link)
+  return ok
+end
+
 local function buildRow(parent, index)
-  local row = CreateFrame("Frame", "TouchstoneLogRow" .. index, parent)
+  -- A Button, as Upgrades' rows are: a plain Frame takes no click on this
+  -- client, and the row needs one now (shift-click links the item, below).
+  local row = CreateFrame("Button", "TouchstoneLogRow" .. index, parent)
   row:SetHeight(CARD_MIN)
   -- No pitch (card t_4e5ad8a4): the row's height comes from its own measured
   -- cells and the stacking pass places it (SF.StackRow).
@@ -421,11 +440,13 @@ local function buildRow(parent, index)
   row.stamp = stamp
 
   -- Hover: the card lifts, as Upgrades' does (the audit's missing hover
-  -- background). A log row has no tooltip and no click; mouse is enabled for
-  -- the hover alone.
+  -- background). A log row has no tooltip; its one click is SHIFT-click,
+  -- which puts the logged item's link in chat (shiftLink, above) — the
+  -- entry's item is equipped or gone, so there is no bag cell to open to.
   if type(row.EnableMouse) == "function" then row:EnableMouse(true) end
   row:SetScript("OnEnter", function(self) paintCard(self, true) end)
   row:SetScript("OnLeave", function(self) paintCard(self, false) end)
+  row:SetScript("OnClick", function(self) shiftLink(self.__link) end)
 
   return row
 end
@@ -553,6 +574,7 @@ local function repopulate(host)
     for i, row in ipairs(state.pool) do
       local r = state.rows[i]
       if r then
+        row.__link = r.link
         row.stamp:SetText(r.stamp)
         row.change:SetText(r.slot)
         row.itemName:SetText(r.name)
