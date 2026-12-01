@@ -675,7 +675,7 @@ function W._Ensure()
   -- It RECOMPUTES from the verdict list on every activation and every vendored
   -- refresh (W.PaintSummary); nothing here is cached or hardcoded, and an empty
   -- list renders as "0 of 0" with an empty meter rather than dividing by zero.
-  local summary = T.Fill(f, "ledgerBand", { name = W.NAME .. "Summary" })
+  local summary = T.Fill(f, "craftBand", { name = W.NAME .. "Summary" })
   W.summaryFrame = summary
   if type(summary) == "table" then
     call(summary, "SetPoint", "TOPLEFT", strip, "BOTTOMLEFT", 0, 0)

@@ -181,14 +181,16 @@ check(upg:find("MightiePackTheme", 1, true) ~= nil,
   "the item list reads the pack's theme (MightiePackTheme) for its metrics")
 check(upg:find("local ROW_H   = 34", 1, true) == nil,
   "the item list no longer states ROW_H as a bare literal of its own")
--- The keys the LEDGER rows take from the theme (card t_07f778ca, PART B).
--- rowPad and icon left this list with the ledger: the drawing's row pads top and
--- bottom by token (11/12), and it has no icon column — an unused metric in the
--- theme is the start of a second layout.
+-- The keys the CARD rows take from the theme (Concept A Phase 2, Nov 30 —
+-- the ledger's gutter/mark/rule/nameGapX reads retired with the gutter; the
+-- card's own metrics joined: cardMin, cardGap, cardPad, icon, pillH, pillSize).
+-- An unused metric in the theme is the start of a second layout, so this list
+-- is exactly what the item list reads.
 local LEDGER_KEYS = {
-  "rowMin", "mark", "inset", "nameGap",
-  "gutter", "change", "padTop", "padBottom", "rule", "nameGapX",
+  "inset", "nameGap",
+  "change", "padTop", "padBottom",
   "nameSize", "reasonSize", "labelSize",
+  "cardMin", "cardGap", "cardPad", "icon", "pillH", "pillSize",
 }
 for _, key in ipairs(LEDGER_KEYS) do
   check(upg:find("LIST%." .. key) ~= nil,

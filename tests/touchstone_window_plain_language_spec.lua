@@ -204,11 +204,32 @@ check(pcall(SF.ShowMain, "upgrades"), "the window opens on the Upgrades tab")
 SF.SelectTab("upgrades")
 if type(SF.RefreshActiveTab) == "function" then SF.RefreshActiveTab() end
 
+-- Phase 2 (Nov 30): the rows are CARDS now — taller than the ledger's lines,
+-- so this fixture's four rows no longer share one page (three cards fit the
+-- window). The eligibility row sorts last; page to it for its two checks,
+-- then page back for the rest. The checks themselves are unchanged.
+local function upgradesHost()
+  local seen, stack = {}, { W.Frame() }
+  while #stack > 0 do
+    local f = table.remove(stack)
+    if type(f) == "table" and not seen[f] then
+      seen[f] = true
+      if type(f.scrollBy) == "function" and f.colSlot ~= nil then return f end
+      for _, kid in ipairs(f:GetChildren() or {}) do stack[#stack + 1] = kid end
+    end
+  end
+  return nil
+end
+local host = upgradesHost()
+check(host ~= nil, "the upgrades host is reachable for paging")
+if host then host.scrollBy(1) end
+
 check(hasVisibleText("eligibility unconfirmed"),
   "1. the eligibility row reads the short form; visible texts include: "
   .. table.concat(allTexts(true), " | "))
 check(not anyVisibleTextContaining("fail-closed"),
   "1. the raw fail-closed string is nowhere on screen")
+if host then host.scrollBy(-1) end
 check(hasVisibleText(DECL_REASON .. " (output not judged: no mana reading yet — it is read out of combat)"),
   "2. the declined row carries the mapped clause")
 check(hasVisibleText(FALL_REASON .. " (output not judged: the numbers do not price this trade)"),
