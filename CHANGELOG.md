@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Changed
+- **Concept A Phase 2 — the verdict rows are cards now.** Upgrades and Log rows draw as raised cards with rounded gold-trimmed edges and a soft shadow: the item's real icon in a well on the left (Upgrades), the verdict as a coloured pill above the item name (bright green/amber with dark text for upgrades and trade-offs, dim bronze for the rest), and a hover lift the flat list never had. The old verdict gutter, its marker glyph and the hairline rules are gone; rows still grow to fit their reason, and the "rows N–M" cue still counts the pages. Three small textures ship with the pack (card edge, pill cap, shadow). The pack window's summary band also leaves the old ledger slate for the warm craft panel.
+
 ### Held for the next release
 - **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
   re-derives the M11 pin first.
