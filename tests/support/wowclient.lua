@@ -564,7 +564,7 @@ local function newFrame(kind, name, parent, template)
     function t:GetTexture() return self.texture end
     function t:SetColorTexture(...) self.colorTexture = { ... } end
     function t:SetVertexColor(...) self.vertexColor = { ... } end
-    function t:SetTexCoord() end
+    function t:SetTexCoord(...) self.texCoord = { ... } end
     function t:SetDrawLayer(l) self.layer = l end
     function t:SetBlendMode() end
     function t:SetAlpha(a) self.alpha = a end
