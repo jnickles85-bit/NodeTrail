@@ -207,13 +207,25 @@ check(#offenders == 0,
 -- them — a tree-wide pass is only as good as the tree it walked.
 local function backdropOf(f) return (type(f) == "table") and f.backdrop or nil end
 local bgBd = backdropOf(W.bg)
-check(type(bgBd) == "table" and hasFile(bgBd.bgFile),
-  "the window fill is a flat fill (W.bg has a bgFile)")
-if type(bgBd) == "table" then
-  for _, side in ipairs(SIDES) do
-    check(insetOf(bgBd, side) == 0,
-      "the window fill reaches the frame edge (" .. side .. " inset is 0)")
-  end
+check(bgBd == nil or not hasFile(bgBd.bgFile),
+  "the window fill is DRAWN, not backdropped — a flat backdrop fill is a "
+    .. "square, and its corners poked past the ring's rounded corners in game "
+    .. "(v0.3.22-beta)")
+local bgFill = W.bgFill
+check(type(bgFill) == "table" and #bgFill == 9,
+  "the window fill is nine panel-fill slices (got "
+    .. tostring(type(bgFill) == "table" and #bgFill or bgFill) .. ")")
+if type(bgFill) == "table" and #bgFill == 9 then
+  -- The corner slices sit ON the frame's corners: the fill reaches the
+  -- frame edge on every side — the invariant this spec exists for. Only a
+  -- corner's extreme point is transparent, and that transparency is the
+  -- art's own curve, not an inset.
+  local tl = (bgFill[1].points or {})[1] or {}
+  check(tl[1] == "TOPLEFT" and (tl[4] or 0) == 0 and (tl[5] or 0) == 0,
+    "the fill's top-left slice sits on the frame's top-left corner")
+  local brp = (bgFill[4].points or {})[1] or {}
+  check(brp[1] == "BOTTOMRIGHT" and (brp[4] or 0) == 0 and (brp[5] or 0) == 0,
+    "the fill's bottom-right slice sits on the frame's bottom-right corner")
 end
 local bandBd = backdropOf(W.titleBar)
 check(type(bandBd) == "table" and hasFile(bandBd.bgFile),

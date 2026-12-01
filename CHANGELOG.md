@@ -15,6 +15,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   tiebreak (`t_a4124aed`; fix written and held).
 - Contract Y (`t_0bf5c207`) — parked, not scheduled. Superseded by the engine measurement, not by neglect.
 
+### Changed
+- **Concept A, Phase 3 fix — the panel's corners, and Settings' right edge.** The window's fill is drawn from rounded panel art now, so its silhouette follows the gold ring's curve instead of a square corner poking past it, and the frame wears a second, dimmer ring inside the first — a double rule. In Settings, the widths are measured when the tab is laid out rather than when it is built (the earlier measure happened before the window had its size, so the Context heading and the longest labels ran off the right edge); the Colorblind-safe markers checkbox also gets a row of its own, where its label has room.
+
 ## [0.3.22-beta] - 2026-11-30
 
 ### Changed
