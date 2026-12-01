@@ -367,15 +367,15 @@ local function ensureCopyPopup(key, opts)
     and type(frame.CreateTexture) == "function" then
     local okSkin = pcall(function()
       local T3, CORNER = 1 / 3, 24
-      local function slice(parent, layer, path, coords, point, relPoint,
+      local function slice(host, layer, path, coords, point, relPoint,
                            x, y, w, h, point2, relPoint2, x2, y2, r, g, b, a)
-        local t = parent:CreateTexture(nil, layer)
+        local t = host:CreateTexture(nil, layer)
         t:SetTexture(path)
         t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
         t:SetVertexColor(r, g, b, a)
         if w then t:SetSize(w, h) end
-        t:SetPoint(point, parent, relPoint, x, y)
-        if point2 then t:SetPoint(point2, parent, relPoint2, x2, y2) end
+        t:SetPoint(point, host, relPoint, x, y)
+        if point2 then t:SetPoint(point2, host, relPoint2, x2, y2) end
         return t
       end
       local fillPath = SFg.AssetPath("panel-fill.tga")
