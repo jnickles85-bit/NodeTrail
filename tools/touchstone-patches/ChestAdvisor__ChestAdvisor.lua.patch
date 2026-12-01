@@ -93,6 +93,7 @@
 # accent comment as context; regenerated against the new pin,
 # no pack change of its own in the delta.
 Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is stored per talent tree in ChestAdvisorDB.gearForBySpec (bucket = the Auto talent pick's registry key), seeded from the legacy gearFor word at the session's first talent observation in _onTalentsChanged; reads are pure (judgements write nothing), the legacy word still mirrors the latest pick for rollback builds, and a save with no bucket table reads exactly as before. Pack-side until the upstream cleanup fold carries it into StatForge. Proven by tests/touchstone_gearfor_perspec_spec.lua.
+Plus the pair-slot second probe (the Snake Hoop fix): the pair pickers (the bag walk and questWornLink) no longer read a pair member's missing link as an empty slot. When a finger/trinket member's link is absent from the worn table, the picker probes that slot with GetInventoryItemID (pairSlotFilled, defined beside pairBothUnreadable): an answering ID means the slot is filled but unread, and the row fails closed as UNKNOWN with the shared PAIR_UNREADABLE_REASON instead of Verdict gate 6's false 'no finger/trinket equipped' upgrade; an ID that is also nil means the member is genuinely empty and the Tier A AC-C free upgrade stands unchanged. Pinned by tests/touchstone_pair_slot_read_spec.lua (P2/P4 fail on the pre-fix tree).
 @@ -217,6 +217,15 @@
  		tostring(type(spec) == "table" and spec.role or nil),
  		tostring(type(spec) == "table" and spec.level or nil),
@@ -1701,7 +1702,56 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  
  -- ---- Quest reward arrows (t_c3fe7d1d) ---------------------------------------
  --
-@@ -4136,14 +5342,28 @@
+@@ -3661,6 +4867,25 @@
+ 	if next(t1) ~= nil then return false end
+ 	local t2 = Verdict.statTable(lines2, "worn", apiStatsOf(link2))
+ 	return next(t2) == nil
++end
++
++-- The pair pickers' second probe: is this pair member's slot FILLED though
++-- its link read answered nil? The worn tables hold only the slots the LINK
++-- api answered for, so a missing link is ambiguous — the member is either
++-- genuinely empty or filled while its read failed (a scan runs at zone-in,
++-- before the inventory api can necessarily answer for every slot; the
++-- Snake Hoop sighting, Dec 1 2026: both rings worn, one link missing, and
++-- the pair read "no finger equipped"). GetInventoryItemID is the
++-- disambiguator: an answering id means an item IS there and only its link
++-- failed, so the picker must fail closed with the ONE word above, never
++-- call the pair empty. A nil id — or a client without the probe — keeps
++-- the pre-fix reading: the member is treated as empty and AC-C's free
++-- upgrade stands. The probe is pcalled for the same reason the quest
++-- reward read is: a client api must never be able to kill a walk.
++local function pairSlotFilled(slot)
++	if type(GetInventoryItemID) ~= "function" then return false end
++	local ok, id = pcall(GetInventoryItemID, "player", slot)
++	return ok and type(id) == "number"
+ end
+ 
+ -- The quest surface is its own scope. Lua 5.1 allows 200 locals in the
+@@ -3842,12 +5067,20 @@
+ -- Card t_379344b6: a pair whose TWO members are both unreadable has no weaker
+ -- member to name — the second return says so, and the caller answers UNKNOWN
+ -- with the ONE word above instead of picking member 1 (a fixed pick is not
+--- a verdict).
++-- a verdict). A member whose LINK is missing but whose slot the ID probe
++-- shows filled is the same failure one step earlier (the pair is not
++-- empty, so "no <word> equipped" would be false): the second return
++-- carries the ONE word for it too.
+ local function questWornLink(loc, invSlot, wornLinks, spec)
+ 	local pair = PAIR_SLOTS[loc]
+ 	if not pair then return wornLinks[invSlot] end
+ 	local l1, l2 = wornLinks[pair[1]], wornLinks[pair[2]]
+-	if not l1 or not l2 then return nil end
++	if not l1 or not l2 then
++		if (not l1 and pairSlotFilled(pair[1])) or (not l2 and pairSlotFilled(pair[2])) then
++			return nil, PAIR_UNREADABLE_REASON
++		end
++		return nil
++	end
+ 	if pairBothUnreadable(itemLines(l1), l1, itemLines(l2), l2) then
+ 		return nil, PAIR_UNREADABLE_REASON
+ 	end
+@@ -4136,14 +5369,28 @@
  local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
  	local invSlot = wornSlotFor(loc)
  	local row = { link = link }
@@ -1736,7 +1786,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  		return v, reason, row
  	end
  	if not invSlot then
-@@ -4298,7 +5518,7 @@
+@@ -4298,7 +5545,7 @@
  	if order == nil then
  		local roleLabel = spec and spec.role
  		if roleLabel == nil or roleLabel == "class" then
@@ -1745,7 +1795,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  		end
  		return done("UNKNOWN", "no stat order resolved for this character")
  	end
-@@ -4333,7 +5553,7 @@
+@@ -4333,7 +5580,7 @@
  	-- The row's own slot word (card t_d88b7f28, item 3): the empty-slot reason
  	-- names the slot it fills instead of saying "chest" for every row. Taken from
  	-- the addon's ONE slot vocabulary (slotWord → SLOT_WORD), not a second one.
@@ -1754,7 +1804,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  		ChestAdvisor._judgeKey("quest", link, wornLink, loc, spec, lines, wornLines, canUseV),
  		function()
  			return Verdict.evaluate(
-@@ -4345,7 +5565,7 @@
+@@ -4345,7 +5592,7 @@
  				(ChestAdvisor._totals())
  			)
  		end)
@@ -1763,7 +1813,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  end
  
  -- Clear every quest marker and every arrow texture we drew on a reward button.
-@@ -4378,6 +5598,14 @@
+@@ -4378,6 +5625,14 @@
  					pcall(coin.SetShown, coin, false)
  				end
  				ChestAdvisor._paintGlyph(btn, nil)
@@ -1778,7 +1828,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  			end
  			-- The frame is reused: drop the previous pass's identity so a coin
  			-- frame cannot be mistaken for an arrow frame (or vice versa) by a
-@@ -4414,7 +5642,7 @@
+@@ -4414,7 +5669,7 @@
  	return f
  end
  
@@ -1787,7 +1837,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  	local f = questMarkFrame(index)
  	-- Card t_89440dfa: "arrow" for UPGRADE, "chip" for TRADE_OFF — the same two
  	-- marks the bag surface draws, from the same verdict. Set from the verdict
-@@ -4424,6 +5652,9 @@
+@@ -4424,6 +5679,9 @@
  	f.__reason = reason
  	f.__role = roleLabel
  	f.__link = link
@@ -1797,7 +1847,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  	return f
  end
  
-@@ -4569,7 +5800,7 @@
+@@ -4569,7 +5827,7 @@
  	f.__button = button
  	button.__chestAdvisorQuestData = {
  		link = link, verdict = f.__verdict, reason = f.__reason, role = f.__role,
@@ -1806,7 +1856,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  	}
  	installQuestHover(button)
  	if type(f.__arrow) == "table" and type(f.__arrow.SetShown) == "function" then
-@@ -4703,7 +5934,8 @@
+@@ -4703,7 +5961,8 @@
  					if questMarkerNext < QUEST_MARKER_MAX then
  						questMarkerNext = questMarkerNext + 1
  						local f = makeQuestMarker(questMarkerNext, link, v, reason,
@@ -1816,7 +1866,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  						anchorQuestMarker(f, button, link, slotWord(wornSlotFor(loc)))
  						if v == "UPGRADE" then
  							questUpgrades = questUpgrades + 1
-@@ -4901,7 +6133,9 @@
+@@ -4901,7 +6160,9 @@
  ChestAdvisor._judgeQuestReward = judgeQuestReward
  ChestAdvisor._readWornLinks = readWornLinks
  end
@@ -1827,7 +1877,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  end
  
  
-@@ -5284,8 +6518,16 @@
+@@ -5284,8 +6545,16 @@
  
  -- Same function objects the quest surface just published. Bound once,
  -- so the vendor walk calls the quest walk's judge rather than a copy.
@@ -1846,7 +1896,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  
  local function refreshVendorMarkers()
  	-- Clear FIRST: this refresh is the only author of a vendor mark, so clearing
-@@ -5459,9 +6701,8 @@
+@@ -5459,9 +6728,8 @@
  	end)
  end
  
@@ -1858,7 +1908,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  
  -- ---- Toast (t_632f27e9): the "Upgrade found!" notification layer -------------
  --
-@@ -5534,15 +6775,21 @@
+@@ -5534,15 +6802,21 @@
  --                 how long a toast may outlive its stated lifetime.
  local TOAST = {
  	accent = { 0.855, 0.690, 0.365 },   -- #DAB05D, the window's own accent
@@ -1883,7 +1933,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  local function toastIsEnabled()
  	local t = ChestAdvisorDB and ChestAdvisorDB.toast
  	if type(t) ~= "table" then return TOAST_DEFAULTS.enabled end
-@@ -5600,6 +6847,17 @@
+@@ -5600,6 +6874,17 @@
  	current = nil, hovered = false, lifetimeLeft = 0,
  	held = {}, deferred = false,
  	fadeIn = nil, fadeOut = nil, ticker = nil, afterId = 0,
@@ -1901,7 +1951,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  }
  
  -- Stop whichever countdown driver is running. ONE stop path, used by arming, by
-@@ -5619,7 +6877,91 @@
+@@ -5619,7 +6904,91 @@
  	toastRT.afterId = (toastRT.afterId or 0) + 1
  end
  
@@ -1994,7 +2044,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  
  -- ---- The toast emit point (host seam) -------------------------------------
  --
-@@ -5788,13 +7130,29 @@
+@@ -5788,13 +7157,29 @@
  -- Fade+slide the panel in. Both animation groups live on the frame and are
  -- re-used forever; only their offsets are rewritten per show, so a rotation
  -- through TOAST_MAX toasts does not leak an animation object per toast.
@@ -2025,7 +2075,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  			-- THE RESTING ALPHA, set the moment the animation takes over. A
  			-- finished Alpha animation restores the frame's OWN alpha — the one
  			-- this function just set to 0 — and the classic client drops a
-@@ -5856,6 +7214,21 @@
+@@ -5856,6 +7241,21 @@
  				end
  			end)
  		end
@@ -2047,7 +2097,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  		toastRT.fadeIn = ag
  	end
  	do
-@@ -5878,7 +7251,10 @@
+@@ -5878,7 +7278,10 @@
  		-- must not leave the panel up. toastExpire also arms a timer.
  		if type(ag.SetScript) == "function" then
  			ag:SetScript("OnFinished", function()
@@ -2059,7 +2109,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  			end)
  		end
  		toastRT.fadeOut = ag
-@@ -5991,6 +7367,21 @@
+@@ -5991,6 +7394,21 @@
  					id = type(item) == "table" and item.id or nil,
  					name = type(item) == "table" and item.name or nil,
  				})
@@ -2081,7 +2131,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  				-- Dismiss THIS toast. Anything still queued is a DIFFERENT upgrade
  				-- the player has not seen, and it is already marked "told" — so
  				-- dropping the queue here would lose it silently. Continue the
-@@ -6125,10 +7516,46 @@
+@@ -6125,10 +7543,46 @@
  	toastRT.ticker = C_Timer.NewTicker(TOAST.tick, function()
  		if not toastActive then return end
  		if showId ~= nil and toastRT.showId ~= showId then return end
@@ -2129,7 +2179,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  		end
  	end)
  end
-@@ -6144,6 +7571,36 @@
+@@ -6144,6 +7598,36 @@
  	-- time a host could read it back.
  	local finished = toastRT.current
  	reason = reason or "finish"
@@ -2166,7 +2216,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  	toastRT.showId = (toastRT.showId or 0) + 1
  	local f = toastFrame
  	toastActive = false
-@@ -6183,11 +7640,21 @@
+@@ -6183,11 +7667,21 @@
  -- OnFinished on the classic client while the alpha still runs, which is the
  -- stuck near-transparent "...und!" panel. A timer finishes the show anyway, and
  -- so does a finish step that errors.
@@ -2189,7 +2239,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  	local f = toastFrame
  	local fade = toastRT.fadeOut
  	local fadeFinishes = type(fade) == "table" and type(fade.Play) == "function"
-@@ -6202,12 +7669,12 @@
+@@ -6202,12 +7696,12 @@
  		if played and type(C_Timer) == "table" and type(C_Timer.After) == "function" then
  			local delay = (TOAST.fadeOut or 0.25) + 0.05
  			C_Timer.After(delay, function()
@@ -2204,7 +2254,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  end
  
  -- Put ONE item on screen. The single place a toast becomes visible, so the
-@@ -6215,6 +7682,7 @@
+@@ -6215,6 +7709,7 @@
  showToastItem = function(item)
  	toastRT.showId = (toastRT.showId or 0) + 1
  	local showId = toastRT.showId
@@ -2212,7 +2262,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  	local f = ensureToast()
  	if type(f) ~= "table" then
  		toastActive = false
-@@ -6267,6 +7735,16 @@
+@@ -6267,6 +7762,16 @@
  		-- the screen under a stationary mouse) the pointer never left the panel — so
  		-- clearing it would silently un-pause the new toast.
  		toastRT.lifetimeLeft = toastLifetime()
@@ -2229,7 +2279,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  		-- Re-anchor from the persisted position on every show: the panel may have
  		-- been dragged since it was built, and the resting point is what is saved.
  		if type(f.dragging) ~= "boolean" or not f.dragging then
-@@ -6279,8 +7757,41 @@
+@@ -6279,8 +7784,41 @@
  			phase = "show", showId = showId, link = item.link,
  			id = item.id, name = item.name,
  		})
@@ -2272,7 +2322,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  	end)
  	if not ok then
  		if type(f.Hide) == "function" then pcall(f.Hide, f) end
-@@ -6297,7 +7808,9 @@
+@@ -6297,7 +7835,9 @@
  -- showToastItem/toastExpire, so this is a thin shim over the same two paths.
  advanceToast = function()
  	if toastActive then
@@ -2283,7 +2333,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  		return
  	end
  	local item = table.remove(toastQueue, 1)
-@@ -6319,6 +7832,12 @@
+@@ -6319,6 +7859,12 @@
  local function maybeToastUpgrades(verdicts)
  	if not toastIsEnabled() then
  		toastQueue = {}
@@ -2296,7 +2346,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  		if toastFrame then toastFrame:Hide() end
  		toastActive = false
  		return
-@@ -6380,8 +7899,17 @@
+@@ -6380,8 +7926,17 @@
  	-- A toast whose lifetime already elapsed must not stay up. OnFinished is
  	-- supposed to hide it; if that step never ran, toastActive would block
  	-- every later upgrade behind a faded panel.
@@ -2316,7 +2366,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  	end
  	-- Draw now only if nothing is on screen; otherwise the queue drains as each
  	-- toast's lifetime expires.
-@@ -6491,7 +8019,63 @@
+@@ -6491,7 +8046,63 @@
  		lifetime = toastLifetime(),
  		held = #toastRT.held,
  		deferred = toastRT.deferred,
@@ -2380,7 +2430,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  end
  ChestAdvisor._maybeToastUpgrades = maybeToastUpgrades
  ChestAdvisor._toastIsEnabled = toastIsEnabled
-@@ -6512,7 +8096,9 @@
+@@ -6512,7 +8123,9 @@
  ChestAdvisor._toastLifetimeMin = TOAST_LIFETIME_MIN
  ChestAdvisor._toastLifetimeMax = TOAST_LIFETIME_MAX
  end
@@ -2391,7 +2441,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  end
  
  
-@@ -6535,17 +8121,42 @@
+@@ -6535,17 +8148,42 @@
  --   6. Draw the marker for UPGRADE; explain the reason for every row.
  -- Captured once, here, under the names scan already calls. These are the
  -- function objects the surfaces published above, not live lookups.
@@ -2440,7 +2490,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  		return ChestAdvisor.__verdicts or {}
  	end
  	ChestAdvisor._scanDeferred = nil
-@@ -6554,6 +8165,13 @@
+@@ -6554,6 +8192,13 @@
  	-- answer in the judgement memo leaves this at 0 — that is the AC4 observable
  	-- ("a bag refresh does not re-run the engine").
  	ChestAdvisor._engineCallsThisScan = 0
@@ -2454,7 +2504,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  
  	-- B17: one tooltip read per item link for THIS call. The same link is
  	-- the candidate in several bag slots and the worn side of every row
-@@ -6758,6 +8376,10 @@
+@@ -6758,6 +8403,10 @@
  					itemsWalked = itemsWalked + 1
  					local v, reason, arbDet
  					local canUseV
@@ -2465,7 +2515,34 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  					local ulevel = (UnitLevel and UnitLevel("player")) or nil
  					-- Card t_119d120c: every judged row's lines come from the
  					-- ONE item reader. A third-party annotation on the rendered
-@@ -7057,7 +8679,7 @@
+@@ -6783,11 +8432,21 @@
+ 						local s1, s2 = pair[1], pair[2]
+ 						local l1, l2 = wornLinks[s1], wornLinks[s2]
+ 						if not l1 or not l2 then
+-							-- Empty member: the pick is nil and the row reads UPGRADE
+-							-- via the "no <word> equipped" reason, worded by
+-							-- evaluate's gate 6 from the slot word the row's own
+-							-- evaluate call below supplies (card t_d88b7f28).
+-							wornLink = nil
++							-- A missing link is ambiguous — genuinely empty, or
++							-- filled while the link read failed. Probe each
++							-- missing member's slot by ID (pairSlotFilled): an
++							-- answering ID fails the row closed with the ONE
++							-- word, because gate 6's "no <word> equipped"
++							-- would be a false claim about this pair.
++							if (not l1 and pairSlotFilled(s1)) or (not l2 and pairSlotFilled(s2)) then
++								pairDecline = PAIR_UNREADABLE_REASON
++							else
++								-- Empty member: the pick is nil and the row reads UPGRADE
++								-- via the "no <word> equipped" reason, worded by
++								-- evaluate's gate 6 from the slot word the row's own
++								-- evaluate call below supplies (card t_d88b7f28).
++								wornLink = nil
++							end
+ 						else
+ 							local l1lines, l2lines = cachedLines(l1), cachedLines(l2)
+ 							-- Card t_379344b6: a pair whose TWO members are both
+@@ -7057,7 +8716,7 @@
  					elseif classIsUnknown then
  						v = "UNKNOWN"
  						if order == nil and (not type(roleLabel) or roleLabel == "class") then
@@ -2474,7 +2551,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  						else
  							reason = "no stat order resolved for this character"
  						end
-@@ -7068,7 +8690,8 @@
+@@ -7068,7 +8727,8 @@
  						-- equipped; …" at the SOURCE. The frozen gate-6 sentinel
  						-- and its rewrite are gone: one vocabulary (SLOT_WORD),
  						-- one place the sentence is built.
@@ -2484,7 +2561,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  							ChestAdvisor._judgeKey("armour", link, wornLink, invSlot, spec, lines, wornLines, canUseV),
  							function()
  								return Verdict.evaluate(
-@@ -7083,7 +8706,7 @@
+@@ -7083,7 +8743,7 @@
  									(ChestAdvisor._totals())
  								)
  							end)
@@ -2493,7 +2570,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  					end
  					-- Card t_d8de0090: WHAT was set aside, recorded at the
  					-- read the verdict was decided on. AC-D: the raw
-@@ -7126,8 +8749,29 @@
+@@ -7126,8 +8786,29 @@
  							-- SavedVariables (diagHistory keeps headers only —
  							-- card t_6696b35a — so this table lives and dies with
  							-- the scan, exactly like `lines`/`api` above).
@@ -2524,7 +2601,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  							-- The richer diag row (t_9ad3d462 part 3): everything plan s4
  							-- PASS/FIX/KILL grades from, per item. Raw stat lines (<=30, already
  							-- capped by TooltipLines), raw CanUseItem type+value, the player level
-@@ -7258,7 +8902,7 @@
+@@ -7258,7 +8939,7 @@
  								-- above from this row's own invSlot.
  								local slotWordText = slotWord(invSlot)
  								local markVerdict = (markKind == "chip") and TRADE_OFF_VERDICT or "UPGRADE"
@@ -2533,7 +2610,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  								local anchored = anchorMarker(f, bag, slot, link, slotWordText)
  								-- Attach the anchor diagnostic to the verdict so
  								-- /upgrade diag and the tests can explain "why
-@@ -7357,20 +9001,72 @@
+@@ -7357,20 +9038,72 @@
  		ChestAdvisor.refreshVendorMarkers()
  	end
  
@@ -2609,7 +2686,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  end
  
  ChestAdvisor.roleFor = function(token)
-@@ -7599,6 +9295,27 @@
+@@ -7599,6 +9332,27 @@
  		reason     = row.reason,
  		role       = row.role,
  		roleSource = roleSource,
@@ -2637,7 +2714,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  	})
  	while #log > LOG_CAP do table.remove(log, 1) end
  end
-@@ -7676,17 +9393,22 @@
+@@ -7676,17 +9430,22 @@
  		.. "  /ts help       this help\n"
  		.. "  /ts scale <0.5-1.5>  window scale (also the Settings slider; saved across /reload)\n"
  		.. "  A green arrow marks an upgrade. An amber square marks a trade-off (better on some stats, worse on others). On the character sheet the arrow means a bag item is an upgrade for that slot.\n"
@@ -2663,7 +2740,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  		.. "  /up log        list the disagreement log — items you equipped that Touchstone did not call an upgrade (persisted; last 50)\n"
  		.. "  /up log clear  empty the disagreement log\n"
  		.. "  /up rescan     re-scan your bags now — the marks are drawn from a fresh read (an upgrade, a trade-off, or no mark)\n"
-@@ -7740,6 +9462,53 @@
+@@ -7740,6 +9499,53 @@
  			.. (token or "a pure class has a single documented order") .. ")"
  	end
  	return false, "usage: /up role <melee|spell|clear>"
@@ -2717,7 +2794,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  end
  
  -- /up context — WHAT the advice is judged for (card t_1c9d5a17). Bare prints the
-@@ -7827,6 +9596,40 @@
+@@ -7827,6 +9633,40 @@
  	return true, "toast " .. w
  end
  
@@ -2758,7 +2835,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  -- /up tooltip <on|off> — the sibling of /up toast, on the SAME per-character
  -- store (AC-F: no new store). A missing key reads as ON (TOOLTIP_UI.enabled treats
  -- anything but an explicit `false` as enabled), so a fresh character sees the
-@@ -7934,13 +9737,18 @@
+@@ -7934,13 +9774,18 @@
  -- has exactly one place its values are spelled, and it returns one summary. The
  -- four writers' own confirmations are discarded on purpose: their writes are the
  -- point, the line below is what the player sees.
@@ -2778,7 +2855,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  end
  
  -- /ts scale <0.5-1.5> — the window scale the Settings slider also writes.
-@@ -7977,6 +9785,18 @@
+@@ -7977,6 +9822,18 @@
  -- distinguishable from a broken command). /up log clear empties it with a
  -- plain `= {}`: no file operation, no SavedVariables write beyond the table
  -- itself, which the client persists on logout as always.
@@ -2797,7 +2874,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  local function cmdLog(msg)
  	local w = (msg:match("^log%s+(%a+)%s*$") or ""):lower()
  	if w == "clear" then
-@@ -8007,13 +9827,31 @@
+@@ -8007,13 +9864,31 @@
  			-- map cannot be absent here (unlike LogTab, a separate TOC entry
  			-- that can paint before this file loads). No second table and no
  			-- fallback branch: word() already owns both degenerate cases.
@@ -2832,7 +2909,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  		end
  	end
  	return true, table.concat(lines, "\n")
-@@ -8218,6 +10056,36 @@
+@@ -8218,6 +10093,36 @@
  	-- the token is what identifies WHY something was skipped (a weapon
  	-- skip is a different skip from a neck skip and both should read
  	-- differently on this line).
@@ -2869,7 +2946,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  	if type(d.ledger) == "table" then
  		local ld = d.ledger
  		summary = summary
-@@ -8230,21 +10098,6 @@
+@@ -8230,21 +10135,6 @@
  		-- t_632f27e9: the toast's own state — the notification layer's behaviour
  		-- belongs in the DIAG path (a human explicitly asking), never in the
  		-- toast itself, which carries no suppression/debug text (AC-E2).
@@ -2891,7 +2968,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  		-- t_c3fe7d1d: the quest-reward surface's own state, same reasoning as the
  		-- toast block above — the reward arrows' behaviour belongs in the diag
  		-- path (a human asking), never as on-screen debug text.
-@@ -8294,6 +10147,8 @@
+@@ -8294,6 +10184,8 @@
  	end
  	chatOut("AnchorLookupType(ContainerFrameUtil_GetItemButtonAndContainer)="
  		.. tostring(anchorLookupType) .. "\n" .. summary)
@@ -2900,7 +2977,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  	return true, summary
  end
  
-@@ -8572,10 +10427,19 @@
+@@ -8572,10 +10464,19 @@
  	elseif subword == "context" then
  		-- t_1c9d5a17: what the advice is judged for (leveling | dungeon | raid).
  		ok, out = cmdContext(trimmed)
@@ -2920,7 +2997,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  	elseif subword == "tooltip" then
  		ok, out = cmdTooltip(trimmed)
  	elseif subword == "detail" then
-@@ -8663,7 +10527,15 @@
+@@ -8663,7 +10564,15 @@
  	return ok, out
  end
  end
@@ -2937,7 +3014,7 @@ Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is
  end
  
  
-@@ -8720,25 +10592,38 @@
+@@ -8720,25 +10629,38 @@
  	frame:RegisterEvent("MERCHANT_UPDATE")
  	frame:RegisterEvent("MERCHANT_CLOSED")
  end

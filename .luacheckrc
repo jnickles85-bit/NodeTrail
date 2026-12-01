@@ -25,7 +25,7 @@ globals = {
     CopyTable = { other_fields = true }, CreateColor = { other_fields = true }, CreateFrame = { other_fields = true }, CreateFromMixins = { other_fields = true },
     DEFAULT_CHAT_FRAME = { other_fields = true }, Enum = { other_fields = true }, GameFontNormalSmall = { other_fields = true },
     GameTooltip = { other_fields = true }, GetAddOnMetadata = { other_fields = true }, GetBuildInfo = { other_fields = true },
-    GetCVar = { other_fields = true }, GetCombatRatingBonus = { other_fields = true }, GetContainerItemInfo = { other_fields = true }, GetCursorPosition = { other_fields = true }, GetExpertisePercent = { other_fields = true }, GetInventoryItemLink = { other_fields = true }, GetItemIcon = { other_fields = true }, GetItemInfoInstant = { other_fields = true },
+    GetCVar = { other_fields = true }, GetCombatRatingBonus = { other_fields = true }, GetContainerItemInfo = { other_fields = true }, GetCursorPosition = { other_fields = true }, GetExpertisePercent = { other_fields = true }, GetInventoryItemID = { other_fields = true }, GetInventoryItemLink = { other_fields = true }, GetItemIcon = { other_fields = true }, GetItemInfoInstant = { other_fields = true },
     GetItemInfo = { other_fields = true }, GetItemQualityColor = { other_fields = true }, GetHitModifier = { other_fields = true }, GetLocale = { other_fields = true },
     GetLootSlotInfo = { other_fields = true }, GetLootSlotLink = { other_fields = true }, GetLootSourceInfo = { other_fields = true },
     GetLootSourceName = { other_fields = true }, GetMinimapShape = { other_fields = true }, GetNumLootItems = { other_fields = true },
