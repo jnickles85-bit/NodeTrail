@@ -12,6 +12,8 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 - **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
   re-derives the M11 pin first.
 
+## [0.3.32-beta] - 2026-12-01
+
 ### Changed
 - **Contract Y is closed.** On a weapon pair whose damage per second is equal, upstream lets no weight decide the Step 1 verdict (Contract Y); the pack lets the spec's weighted profile decide it and names the tier that decided it. That was already the shipped behaviour and a recorded divergence; it is now a settled one. The pack keeps its answer, and the divergence stands in `docs/touchstone-divergences.md` as deliberate. (Owner decision, 2026-12-01; `t_0bf5c207`.)
 
