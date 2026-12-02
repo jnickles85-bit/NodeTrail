@@ -124,7 +124,8 @@ check(panel:GetParent() == W.hosts.settings, "the panel is hosted by the setting
 
 local boxes = pkg.optionsBoxes
 check(type(boxes) == "table", "optionsBoxes exists")
-check(boxes.Touchstone ~= nil, "the Touchstone module row exists (the pack's one module)")
+check(boxes.Touchstone ~= nil, "the Touchstone module row exists")
+check(boxes.Forager ~= nil, "the Forager module row exists (the pack's second module)")
 for _, dead in ipairs({ "NodeTrail", "Skinning", "AutoRefresh", "SkinRoute", "Recipes" }) do
   check(boxes[dead] == nil, "there is no " .. dead .. " widget in the panel")
 end
@@ -174,7 +175,7 @@ check(cardRect.height % T.space.grid == 0,
 
 local pad = T.space.md
 local pitch = T.size.rowPitch
-local rows = 1 -- Touchstone
+local rows = 2 -- Touchstone, Forager
 local subRows = (boxes.GearFor and boxes.GearFor:IsShown()) and 1 or 0
 local expected = pad + pitch + (rows + subRows) * pitch + pad
 check(math.abs(cardRect.height - expected) < 0.5,

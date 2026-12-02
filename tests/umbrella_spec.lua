@@ -33,7 +33,7 @@ check(#tocLines > 0, "TOC has lines")
 check(tocLines[1] == "ErrorHandler.lua", "TOC first is ErrorHandler.lua, got " .. tostring(tocLines[1]))
 check(tocLines[2] == "Core.lua", "TOC second is Core.lua, got " .. tostring(tocLines[2]))
 check(tocLines[3] == "Modules.lua", "TOC third is Modules.lua, got " .. tostring(tocLines[3]))
-check(tocLines[#tocLines] == "Window/TouchstoneTab.lua",
+check(tocLines[#tocLines] == "Window/ForagerTab.lua",
   "TOC last is the last window tab file, got " .. tostring(tocLines[#tocLines]))
 -- Card t_a5de2f16: the ONE window's shell loads before its tab files, and both
 -- load after Options.lua (the Pack Settings tab is that panel).
@@ -355,8 +355,9 @@ check(type(pkg.Window) == "table" and pkg.Window.IsShown() == true,
   "/mp shows the window")
 check(type(pkg.Window) == "table" and pkg.Window.Current() == "settings",
   "/mp selects the Pack Settings tab (got " .. tostring(pkg.Window and pkg.Window.Current()) .. ")")
-check(#pkg.Window.TABS == 2 and pkg.Window.TABS[1] == "touchstone" and pkg.Window.TABS[2] == "settings",
-  "the window has the pack's two tabs (got " .. tostring(#pkg.Window.TABS) .. ")")
+check(#pkg.Window.TABS == 3 and pkg.Window.TABS[1] == "touchstone" and pkg.Window.TABS[2] == "forager"
+  and pkg.Window.TABS[3] == "settings",
+  "the window has the pack's three tabs (got " .. tostring(#pkg.Window.TABS) .. ")")
 for _, gone in ipairs({ "herbs", "skinning" }) do
   check(pkg.Window.hosts[gone] == nil, "the window builds no host for " .. gone)
   check(pkg.Window.TAB_LABELS[gone] == nil, "the window has no label for " .. gone)

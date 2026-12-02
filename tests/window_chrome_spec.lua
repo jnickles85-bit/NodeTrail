@@ -98,12 +98,13 @@ local function findByText(parent, needle)
   return nil
 end
 
--- ── 1. THE SHAPE: two tabs, and only two ─────────────────────────────────
-check(#W.TABS == 2, "the window has two outer tabs (got " .. tostring(#W.TABS) .. ")")
-check(W.TABS[1] == "touchstone" and W.TABS[2] == "settings",
-  "the two tabs are Touchstone then Pack Settings")
-check(W.tabButtons.touchstone ~= nil and W.tabButtons.settings ~= nil,
-  "both tab buttons exist")
+-- ── 1. THE SHAPE: three tabs, and only three ─────────────────────────────
+check(#W.TABS == 3, "the window has three outer tabs (got " .. tostring(#W.TABS) .. ")")
+check(W.TABS[1] == "touchstone" and W.TABS[2] == "forager" and W.TABS[3] == "settings",
+  "the three tabs are Touchstone, Forager, then Pack Settings")
+check(W.tabButtons.touchstone ~= nil and W.tabButtons.forager ~= nil
+  and W.tabButtons.settings ~= nil,
+  "all three tab buttons exist")
 check(W.tabButtons.herbs == nil and W.tabButtons.skinning == nil,
   "there is no Herbs or Skinning tab button left anywhere in the frame")
 check(W.hosts.herbs == nil and W.hosts.skinning == nil,
@@ -185,7 +186,7 @@ end
 
 -- Nothing in the chrome overlaps anything else in it. (Overlap is how a band
 -- and a strip become one grey smear in the client.)
-local chrome = { W.titleBar, W.tabStrip, W.summaryFrame, W.hosts[W.TABS[1]], W.hosts[W.TABS[2]] }
+local chrome = { W.titleBar, W.tabStrip, W.summaryFrame, W.hosts[W.TABS[1]], W.hosts[W.TABS[2]], W.hosts[W.TABS[3]] }
 for i = 1, #chrome do
   for j = i + 1, #chrome do
     -- Two content hosts share the same rect by design: only one is visible at
@@ -197,8 +198,9 @@ for i = 1, #chrome do
     end
   end
 end
-local tabs = { W.tabButtons[W.TABS[1]], W.tabButtons[W.TABS[2]] }
-check(not C.Overlaps(tabs[1], tabs[2]), "the two tab buttons do not overlap")
+local tabs = { W.tabButtons[W.TABS[1]], W.tabButtons[W.TABS[2]], W.tabButtons[W.TABS[3]] }
+check(not C.Overlaps(tabs[1], tabs[2]), "the first two tab buttons do not overlap")
+check(not C.Overlaps(tabs[2], tabs[3]), "the last two tab buttons do not overlap")
 
 -- ── 3. THE STATUS LINE: five real states, five honest lines ───────────────
 check(W.statusText ~= nil and W.statusDot ~= nil,
