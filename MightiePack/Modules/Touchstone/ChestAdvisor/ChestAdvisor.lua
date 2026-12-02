@@ -5240,9 +5240,19 @@ local function twoHandCombinedWorn(mainFilled, mainLines, offFilled, offLines, o
 		local offClear
 		if not offFilled then
 			offClear = true
-		elseif offToken == "INVTYPE_WEAPONOFFHAND" then
-			-- The ONE off-hand class that deals weapon damage (Verdict.
-			-- WEAPON_TOKENS deliberately excludes it: Tier B owns slot 17).
+		elseif offToken == "INVTYPE_WEAPONOFFHAND" or offToken == "INVTYPE_WEAPON" then
+			-- The off-hand classes that deal weapon damage. WEAPONOFFHAND
+			-- is the client's own off-hand weapon class (Verdict.
+			-- WEAPON_TOKENS deliberately excludes it: Tier B owns slot
+			-- 17). INVTYPE_WEAPON is the generic one-hander token, and
+			-- the item the caller hands us is BY CONSTRUCTION the one
+			-- worn in slot 17 — the token is positional and the slot
+			-- resolves it (offHandGate's G6 rules the same fact: a
+			-- one-hander worn in the off hand is a WEAPON). Until this
+			-- arm named it, a generic one-hander in the off hand was
+			-- "not classified", the pair sum was never injected, and a
+			-- 1.0-dps Fishing Pole read UPGRADE over a dual-wield pair
+			-- (the friend's verdict, Dec 1 2026).
 			offDps = halfDps(offLines)
 			offClear = type(offDps) == "number"
 		elseif type(offToken) == "string" and offToken ~= ""
@@ -5300,7 +5310,17 @@ local function twoHandCombinedWorn(mainFilled, mainLines, offFilled, offLines, o
 		if type(Verdict.weaponStatLines) == "function" then
 			local input = {}
 			for _, l in ipairs(mainLines or {}) do input[#input + 1] = l end
-			for _, l in ipairs(offKept or {}) do input[#input + 1] = l end
+			-- The off half's NAME line (its first) is dropped: the
+			-- comparator reads a side's name from position 1 only, so a
+			-- second name mid-list is not a name to it — the reader
+			-- filed it as an ignored line and W0 rows disclosed
+			-- "(partial read: '<off-hand name>' ignored)", which reads
+			-- as if the off hand had been skipped when its stats were
+			-- counted all along (the friend's row, Dec 1 2026). The
+			-- row's opponent stays named by the main hand's link.
+			for i, l in ipairs(offKept or {}) do
+				if i > 1 then input[#input + 1] = l end
+			end
 			combined = Verdict.weaponStatLines(input)
 		else
 			combined = both()
@@ -5334,7 +5354,8 @@ local function twoHandCombinedWorn(mainFilled, mainLines, offFilled, offLines, o
 				notes[#notes + 1] = ("(the off-hand's %s are set aside from this comparison — you lose them on the swap)"):format(joined)
 			end
 		end
-		if pairInjected and offToken == "INVTYPE_WEAPONOFFHAND"
+		if pairInjected and (offToken == "INVTYPE_WEAPONOFFHAND"
+			or offToken == "INVTYPE_WEAPON")
 			and type(offDps) == "number" then
 			notes[#notes + 1] = "(the off-hand weapon's damage is counted at 50%)"
 		end
