@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+- **A two-handed weapon can no longer be called an upgrade over both of a dual-wielder's weapons.** When a two-hander was judged against a main-hand and off-hand pair, a plain one-hand weapon worn in the off hand was not counted in the pair's combined damage, and the missing damage read as zero — so a 1.0-DPS fishing pole could be called an upgrade over an axe and dagger (a user's in-game report). The pair now counts any weapon worn in the off hand, and if a worn weapon's damage cannot be read, the verdict declines to judge instead of reading it as zero.
+
 ### Held for the next release
 - **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
   re-derives the M11 pin first.
