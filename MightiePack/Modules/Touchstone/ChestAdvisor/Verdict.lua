@@ -10551,6 +10551,22 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 		if unconfirmed ~= nil then
 			return answer("UNKNOWN", Verdict.unpricedWordReason(unconfirmed))
 		end
+		-- A FILLED worn slot whose side yielded no DPS, against a
+		-- candidate that carries one, fails closed HERE rather than at
+		-- the walk: the fold below would enter the candidate's WeaponDps
+		-- against an ABSENT worn entry, and orderVerdict reads an absent
+		-- word as 0 — the two-hand combined-worn shape (an off half the
+		-- seam could not clear leaves the combined side with no DPS
+		-- line) turned a 1.0-dps Fishing Pole's 1 - 0 into a first-tier
+		-- gain over a dual-wield pair (the friend's verdict, Dec 1
+		-- 2026). compareDPS fails this exact shape closed on its own
+		-- path; the order branch spends the same sentence rather than be
+		-- the weaker of the two. A candidate with no readable DPS folds
+		-- nothing either way and is untouched, as today.
+		if wornSlotFilled and weaponDPS(candNumbers) ~= nil
+			and weaponDPS(wornNumbers) == nil then
+			return answer("UNKNOWN", "cannot read the worn weapon's damage-per-second")
+		end
 		if type(candNumbers) == "table" then
 			if candNumbers.dps then tierCand.WeaponDps = candNumbers.dps end
 			if candNumbers.speed then tierCand.WeaponSpeed = candNumbers.speed end
