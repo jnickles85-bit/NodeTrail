@@ -8,12 +8,14 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
-### Added
-- **Forager: a second module — "where do I get this?" for gathering and crafting materials.** Pick a material and Forager answers side by side with the zones it comes from, from a sourced floor of 42 materials: herbs, ores, every cloth tier, and the leather bands with the beasts that drop them named. It speaks only to the relevant profession — a skinner hovering a beast sees what it skins into, leather and hide (the skill verdict is held back until the requirement formula is verified in the client) — and a button beside each reagent in the profession window opens the lookup already landed on that material. What you find yourself is remembered account-wide as presence, not counts — this material, in this zone, at this spot — and the map pins come from your own recorded spots; no pin coordinates ship in the addon. (PR #144.)
-
 ### Held for the next release
 - **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
   re-derives the M11 pin first.
+
+## [0.3.33-beta] - 2026-12-02
+
+### Added
+- **Forager: a second module — "where do I get this?" for gathering and crafting materials.** Pick a material and Forager answers side by side with the zones it comes from, from a sourced floor of 42 materials: herbs, ores, every cloth tier, and the leather bands with the beasts that drop them named. It speaks only to the relevant profession — a skinner hovering a beast sees what it skins into, leather and hide (the skill verdict is held back until the requirement formula is verified in the client) — and a button beside each reagent in the profession window opens the lookup already landed on that material. What you find yourself is remembered account-wide as presence, not counts — this material, in this zone, at this spot — and the map pins come from your own recorded spots; no pin coordinates ship in the addon. (PR #144.)
 
 ## [0.3.32-beta] - 2026-12-01
 
