@@ -523,6 +523,7 @@
 # set-aside forgiveness checks each forgiven loss against the
 # character's pool for that stat (Verdict.POOL_FENCE_NUM/DEN;
 # strictly more than a tenth is not forgiven). PR #98.
+The weapon comparator's order branch now fails closed when a filled worn slot's side yielded no readable DPS but the candidate carries one: UNKNOWN, 'cannot read the worn weapon's damage-per-second' (compareDPS's own sentence), instead of folding the candidate's WeaponDps into the tier walk against an absent worn entry the walk reads as 0. That one-sided fold turned a 1.0-dps Fishing Pole into a first-tier gain over a dual-wield pair whose combined worn side carried no DPS line (a friend's live verdict, Dec 1 2026).
 @@ -347,8 +347,10 @@
  -- candidate replaces, so the worn item is what it must be measured against.
  -- For the slots that HAVE an armor type, and only when the worn material is
@@ -4797,7 +4798,7 @@
  
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
-@@ -6690,6 +10485,174 @@
+@@ -6690,6 +10485,190 @@
  		end
  	end
  
@@ -4866,6 +4867,22 @@
 +		local unconfirmed = Verdict.unconfirmedDifference(tierCand, tierEq)
 +		if unconfirmed ~= nil then
 +			return answer("UNKNOWN", Verdict.unpricedWordReason(unconfirmed))
++		end
++		-- A FILLED worn slot whose side yielded no DPS, against a
++		-- candidate that carries one, fails closed HERE rather than at
++		-- the walk: the fold below would enter the candidate's WeaponDps
++		-- against an ABSENT worn entry, and orderVerdict reads an absent
++		-- word as 0 — the two-hand combined-worn shape (an off half the
++		-- seam could not clear leaves the combined side with no DPS
++		-- line) turned a 1.0-dps Fishing Pole's 1 - 0 into a first-tier
++		-- gain over a dual-wield pair (the friend's verdict, Dec 1
++		-- 2026). compareDPS fails this exact shape closed on its own
++		-- path; the order branch spends the same sentence rather than be
++		-- the weaker of the two. A candidate with no readable DPS folds
++		-- nothing either way and is untouched, as today.
++		if wornSlotFilled and weaponDPS(candNumbers) ~= nil
++			and weaponDPS(wornNumbers) == nil then
++			return answer("UNKNOWN", "cannot read the worn weapon's damage-per-second")
 +		end
 +		if type(candNumbers) == "table" then
 +			if candNumbers.dps then tierCand.WeaponDps = candNumbers.dps end
@@ -4972,7 +4989,7 @@
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6862,6 +10825,7 @@
+@@ -6862,6 +10841,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  
@@ -4980,7 +4997,7 @@
  	if not suppressed and next(eqStats) == nil then
  		-- The worn weapon carries NO stat at all: a KNOWN absence (every line on
  		-- it parsed cleanly, so nothing suppressed and no stat is hidden), not a
-@@ -6912,12 +10876,20 @@
+@@ -6912,12 +10892,20 @@
  	-- t_4590ab7e, item 2); the weights the layer consults are reached through
  	-- class/role/clientRole, which are carried across unchanged.
  	--
