@@ -56,21 +56,70 @@ FG.KNOWN_PROFS = {
   Leatherworking = true, Tailoring = true, ["First Aid"] = true,
 }
 
---- Read the character's professions and ranks through the skill-line
---- API (§5.1). Returns { [professionName] = rank }. Defensive by shape:
---- a client (or a spec stub) without the API answers an empty table,
---- and the module then simply has nothing to say.
+--- The modern profession API (§5.1): GetProfessions names the
+--- character's profession slots (two primaries, then the secondaries)
+--- and GetProfessionInfo answers (name, icon, skillLevel, ...) for a
+--- slot. This is the only profession surface the Forever client has —
+--- measured on build 69913, its legacy skill-line API
+--- (GetNumSkillLines / GetSkillLineInfo) does not exist there, so a
+--- skill-line-only read silently returns nothing in game (Jeremy's
+--- Herbalism/Alchemy paladin read as professionless, Dec 2, 2026).
+--- Every step is guarded; any surprise leaves `out` untouched and the
+--- caller falls back. Returns true when at least one known profession
+--- was read.
+local function readModernProfessions(out)
+  if type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then
+    return false
+  end
+  local ok, p1, p2, arch, fish, cook, aid = pcall(GetProfessions)
+  if not ok then return false end
+  local found = false
+  -- Each slot is taken explicitly, never via ipairs over a packed
+  -- table: untrained slots come back nil, and a nil hole would stop
+  -- ipairs before the later slots (a First Aid behind untrained
+  -- Fishing/Cooking is exactly the common case).
+  local function take(slot)
+    if type(slot) ~= "number" then return end
+    local okInfo, name, _, skill = pcall(GetProfessionInfo, slot)
+    if okInfo and type(name) == "string" and FG.KNOWN_PROFS[name] then
+      out[name] = tonumber(skill) or 0
+      found = true
+    end
+  end
+  take(p1)
+  take(p2)
+  take(arch)
+  take(fish)
+  take(cook)
+  take(aid)
+  return found
+end
+
+--- Read the character's professions and ranks (§5.1). Returns
+--- { [professionName] = rank }. The modern API is preferred; the
+--- legacy skill-line scan is the fallback for clients that still have
+--- it. Defensive by shape: a client (or a spec stub) with neither API
+--- answers an empty table, and the module then simply has nothing to
+--- say.
 function FG.ReadProfessions()
   local out = {}
+  if readModernProfessions(out) then return out end
   if type(GetNumSkillLines) ~= "function" or type(GetSkillLineInfo) ~= "function" then
     return out
   end
   local ok, n = pcall(GetNumSkillLines)
   if not ok or type(n) ~= "number" then return out end
   for i = 1, n do
-    local okLine, name, isHeader, _, rank = pcall(GetSkillLineInfo, i)
-    if okLine and type(name) == "string" and not isHeader and FG.KNOWN_PROFS[name] then
-      out[name] = tonumber(rank) or 0
+    -- GetSkillLineInfo returns (name, isHeader, isExpanded, skillRank,
+    -- numTempPoints, ...): the rank is the FOURTH return. The returns
+    -- are bound as one table so the position is explicit — line[1] is
+    -- pcall's status, so the rank sits at line[5] and numTempPoints
+    -- at line[6]; reading line[6] as the rank would report every
+    -- profession at its temp-points value.
+    local line = { pcall(GetSkillLineInfo, i) }
+    if line[1] and type(line[2]) == "string" and not line[3]
+      and FG.KNOWN_PROFS[line[2]] then
+      out[line[2]] = tonumber(line[5]) or 0
     end
   end
   return out
@@ -382,7 +431,10 @@ end
 --- the can-skin line is the same leather answer (case 1).
 function FG.TooltipLine(level, creatureType, profs)
   if creatureType ~= "Beast" then return nil end
-  profs = profs or FG.Professions()
+  -- A non-table profs is no profs at all: degrade to the cached read,
+  -- never index the stray value (defence in depth behind the hook
+  -- sites' truncation — a numeric profs crashed this line in game).
+  if type(profs) ~= "table" then profs = FG.Professions() end
   local skill = profs["Skinning"]
   if skill == nil then return nil end
   local leather, secondary, hide = FG.LeatherForLevel(level)
@@ -544,7 +596,12 @@ local function installTooltipHook()
         if type(tooltip) ~= "table" or type(tooltip.AddLine) ~= "function" then return end
         local _, unit = tooltip:GetUnit()
         if not unit then return end
-        local line = FG.TooltipLine(UnitLevel(unit), UnitCreatureType(unit))
+        -- UnitCreatureType returns (name, id) on this client; a call in
+        -- last argument position expands BOTH into TooltipLine, and the
+        -- numeric id landed in `profs` and crashed the Skinning read
+        -- (Jeremy's Dec 2 error). Bind the name to a local first.
+        local creatureType = UnitCreatureType(unit)
+        local line = FG.TooltipLine(UnitLevel(unit), creatureType)
         if line then pcall(tooltip.AddLine, tooltip, line) end
       end)
     if ok then
@@ -557,7 +614,11 @@ local function installTooltipHook()
     local ok = pcall(tip.HookScript, tip, "OnTooltipSetUnit", function(self)
       local _, unit = self:GetUnit()
       if not unit then return end
-      local line = FG.TooltipLine(UnitLevel(unit), UnitCreatureType(unit))
+      -- Same truncation as the processor hook above: bind the creature
+      -- type name before the call so its numeric id cannot expand
+      -- into TooltipLine's `profs` argument.
+      local creatureType = UnitCreatureType(unit)
+      local line = FG.TooltipLine(UnitLevel(unit), creatureType)
       if line then pcall(self.AddLine, self, line) end
     end)
     if ok then
