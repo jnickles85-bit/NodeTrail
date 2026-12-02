@@ -1,0 +1,608 @@
+-- MightiePack / Forager — the gathering companion (design:
+-- bruce/2026-12-02-gathering-module-design.md, rulings of Dec 2, 2026).
+--
+-- One question, answered where it is asked: "Where do I get this?"
+-- This file is the module's logic — the profession check (§5), the
+-- recorder and the account-wide memory (§6), the answer merge (§7.2),
+-- the pin choice (§7.3) and the skinning tooltip line (§8). The shipped
+-- floor lives in Data.lua; the window page lives in Window/ForagerTab.lua.
+-- Presentation never reads raw data directly: it asks this file what is
+-- true and whether it may speak (§4).
+--
+-- Deliberate difference from Touchstone, ruled not accidental (§6.3):
+-- ForagerDB is an ACCOUNT-WIDE SavedVariables store. Gear picks are a
+-- character's business; gathering memory is the player's — "Jeremy
+-- knows, not just Merciful Mightie."
+
+local _, pkg = ...
+
+local FG = {}
+pkg.Forager = FG
+
+local D = pkg.ForagerData
+
+-- ── Constants (design §6.2, accepted as designed Dec 2) ────────────────
+FG.DEDUPE_RADIUS = 0.04   -- map-coordinate distance that is "the same spot"
+FG.MAX_SPOTS = 12         -- hard cap of spots per material per zone
+FG.MAX_REAGENTS = 8       -- the trade-skill detail pane's reagent rows
+
+-- The skinning requirement formula is published-sourced (Wowpedia,
+-- "Skinning", stated verbatim; Wowhead's WoW Forever overview; the
+-- Forever skinning guide at theforeverguides.com) but NOT yet verified
+-- on the Forever client. Until Jeremy's in-game boundary check verifies
+-- it, the tooltip prints NO skill verdict (design §3.2 / §8 case 4):
+-- leather and hide only, never a guessed "too high". Flipping this flag
+-- is the verification act, not a code change.
+FG.VERIFIED_FORMULA = false
+
+-- ── The profession check (§5) ──────────────────────────────────────────
+FG.GATHER_PROF = { herb = "Herbalism", ore = "Mining", leather = "Skinning" }
+
+-- Which kinds each craft consumes, at kind granularity (§5.1: the check
+-- is written generally, so any craft that consumes a covered kind
+-- counts). First Aid counts for cloth — Jeremy's ruling, Dec 2.
+FG.CRAFT_USES = {
+  Alchemy = { herb = true },
+  Blacksmithing = { ore = true },
+  Engineering = { ore = true },
+  Leatherworking = { leather = true },
+  Tailoring = { cloth = true },
+  ["First Aid"] = { cloth = true },
+}
+
+FG.KNOWN_PROFS = {
+  Herbalism = true, Mining = true, Skinning = true,
+  Alchemy = true, Blacksmithing = true, Engineering = true,
+  Leatherworking = true, Tailoring = true, ["First Aid"] = true,
+}
+
+--- Read the character's professions and ranks through the skill-line
+--- API (§5.1). Returns { [professionName] = rank }. Defensive by shape:
+--- a client (or a spec stub) without the API answers an empty table,
+--- and the module then simply has nothing to say.
+function FG.ReadProfessions()
+  local out = {}
+  if type(GetNumSkillLines) ~= "function" or type(GetSkillLineInfo) ~= "function" then
+    return out
+  end
+  local ok, n = pcall(GetNumSkillLines)
+  if not ok or type(n) ~= "number" then return out end
+  for i = 1, n do
+    local okLine, name, isHeader, _, rank = pcall(GetSkillLineInfo, i)
+    if okLine and type(name) == "string" and not isHeader and FG.KNOWN_PROFS[name] then
+      out[name] = tonumber(rank) or 0
+    end
+  end
+  return out
+end
+
+--- The cached profession table, read on first use and refreshed on
+--- skill changes (§5.1) by the runtime's SKILL_LINES_CHANGED handler.
+function FG.Professions()
+  if type(FG._profs) ~= "table" then
+    FG._profs = FG.ReadProfessions()
+  end
+  return FG._profs
+end
+
+function FG.RefreshProfessions()
+  FG._profs = FG.ReadProfessions()
+  return FG._profs
+end
+
+function FG.HasProfession(name, profs)
+  profs = profs or FG.Professions()
+  return profs[name] ~= nil
+end
+
+--- The relevance function every surface consults (R2): a material is
+--- this character's when they GATHER it or CRAFT WITH it.
+function FG.IsRelevant(mat, profs)
+  if type(mat) ~= "table" then return false end
+  profs = profs or FG.Professions()
+  local gather = FG.GATHER_PROF[mat.kind]
+  if gather and profs[gather] ~= nil then return true end
+  for craft, kinds in pairs(FG.CRAFT_USES) do
+    if profs[craft] ~= nil and kinds[mat.kind] then return true end
+  end
+  return false
+end
+
+--- The lookup's order (§5.2.2): the character's materials first, the
+--- rest after — each half in floor order. The tab draws the divider
+--- between the two halves and dims the second.
+function FG.OrderedMaterials(profs)
+  profs = profs or FG.Professions()
+  local relevant, other = {}, {}
+  for _, mat in ipairs(D and D.Materials or {}) do
+    if FG.IsRelevant(mat, profs) then
+      relevant[#relevant + 1] = mat
+    else
+      other[#other + 1] = mat
+    end
+  end
+  return relevant, other
+end
+
+--- Cross-listing (R3, §5.2.3): for a DUAL gatherer, the other gathering
+--- kind's materials that share the looked-up material's zones. A single
+--- gatherer gets an empty list — no noise from a profession they do not
+--- practise.
+function FG.CrossList(mat, profs)
+  local out = {}
+  if type(mat) ~= "table" then return out end
+  profs = profs or FG.Professions()
+  local otherKind
+  if mat.kind == "herb" then otherKind = "ore"
+  elseif mat.kind == "ore" then otherKind = "herb"
+  else return out end
+  -- Dual means dual: the character gathers BOTH kinds.
+  if profs[FG.GATHER_PROF[mat.kind]] == nil then return out end
+  if profs[FG.GATHER_PROF[otherKind]] == nil then return out end
+  local zoneSet = {}
+  for _, z in ipairs(mat.zones or {}) do zoneSet[z] = true end
+  for _, m in ipairs(D and D.Materials or {}) do
+    if m.kind == otherKind then
+      for _, z in ipairs(m.zones or {}) do
+        if zoneSet[z] then
+          out[#out + 1] = m.name
+          break
+        end
+      end
+    end
+  end
+  return out
+end
+
+-- ── Memory: the account-wide store (§6) ────────────────────────────────
+--- The store, created on first touch. Shape:
+---   ForagerDB.finds = { [itemName] = { [zone] = { {x, y, sub}, ... } } }
+--- Presence only (R5): no timestamps, no counters.
+function FG.Store()
+  if type(ForagerDB) ~= "table" then ForagerDB = {} end
+  if type(ForagerDB.finds) ~= "table" then ForagerDB.finds = {} end
+  return ForagerDB
+end
+
+local function dist2(ax, ay, bx, by)
+  local dx, dy = (ax or 0) - (bx or 0), (ay or 0) - (by or 0)
+  return dx * dx + dy * dy
+end
+
+--- Record one find (§6.2). `place` = { zone, sub, x, y } (x/y may be
+--- nil when the client cannot position the player; the subzone then
+--- carries the dedupe). Returns true when a NEW spot was stored —
+--- a find inside the dedupe radius of a known spot, or beyond the
+--- per-zone cap, stores nothing and returns false. That pair of rules
+--- is the size bound (§6.4): records can never exceed
+--- materials × zones × MAX_SPOTS.
+function FG.RecordFind(itemName, place)
+  if type(itemName) ~= "string" or not (D and D.ByName[itemName]) then return false end
+  if type(place) ~= "table" or type(place.zone) ~= "string" or place.zone == "" then
+    return false
+  end
+  local store = FG.Store()
+  local byZone = store.finds[itemName]
+  if type(byZone) ~= "table" then
+    byZone = {}
+    store.finds[itemName] = byZone
+  end
+  local spots = byZone[place.zone]
+  if type(spots) ~= "table" then
+    spots = {}
+    byZone[place.zone] = spots
+  end
+  local r2 = FG.DEDUPE_RADIUS * FG.DEDUPE_RADIUS
+  for _, spot in ipairs(spots) do
+    if place.x ~= nil and spot.x ~= nil then
+      if dist2(place.x, place.y, spot.x, spot.y) < r2 then return false end
+    elseif (place.sub or "") == (spot.sub or "") then
+      -- No coordinates to tell two finds apart: same zone and subzone
+      -- is the same spot as far as anyone can honestly say.
+      return false
+    end
+  end
+  if #spots >= FG.MAX_SPOTS then return false end
+  spots[#spots + 1] = { x = place.x, y = place.y, sub = place.sub }
+  return true
+end
+
+--- Feed a looted set of item names into memory (§6.1). Only covered
+--- materials record; anything else in the loot window is not ours.
+--- Returns how many NEW spots were stored.
+function FG.RecordLoot(itemNames, place)
+  local added = 0
+  if type(itemNames) ~= "table" then return 0 end
+  local seen = {}
+  for _, name in ipairs(itemNames) do
+    if type(name) == "string" and not seen[name] then
+      seen[name] = true
+      if FG.RecordFind(name, place) then added = added + 1 end
+    end
+  end
+  return added
+end
+
+--- The player's finds for one material: { [zone] = spots } or nil.
+function FG.FindsFor(itemName)
+  local store = FG.Store()
+  local byZone = store.finds[itemName]
+  if type(byZone) ~= "table" then return nil end
+  return byZone
+end
+
+--- Does the module have anything to say about this material — a floor
+--- (zones or areas) or any recorded find? The profession-window button
+--- shows only for covered materials (§7.4): a dead button is how
+--- addons lose trust.
+function FG.Covered(itemName)
+  local mat = D and D.ByName[itemName]
+  if not mat then return false end
+  if (mat.zones and #mat.zones > 0) or (mat.areas and #mat.areas > 0) then
+    return true
+  end
+  return FG.FindsFor(itemName) ~= nil
+end
+
+-- ── The answer (§7.2): floor and memory as one document ────────────────
+--- { mat, zones, found = { [zone] = spots }, gap, cross }
+--- `gap` is the honest-gap case (§2.2): the material is ours to list
+--- but no sourced floor exists for it yet.
+function FG.Answer(itemName, profs)
+  local mat = D and D.ByName[itemName]
+  if not mat then return nil end
+  profs = profs or FG.Professions()
+  local found = FG.FindsFor(itemName) or {}
+  return {
+    mat = mat,
+    zones = mat.zones or {},
+    found = found,
+    gap = not (mat.zones and #mat.zones > 0),
+    cross = FG.CrossList(mat, profs),
+  }
+end
+
+-- ── The pin (§7.3): drops only, one pin, own spot outranks area ────────
+--- Returns a pin { x, y, label, own } or nil plus a reason:
+---   "notdroppable" — herbs and ore never get a pin (R6);
+---   "unmarked"     — a farming area is known but carries no measured
+---                    coordinates yet, and the player has no own spot;
+---   "none"         — nothing to mark in this zone.
+function FG.PinFor(itemName, zone, px, py)
+  local mat = D and D.ByName[itemName]
+  if not mat then return nil, "none" end
+  if mat.kind ~= "cloth" and mat.kind ~= "leather" then
+    return nil, "notdroppable"
+  end
+  local byZone = FG.FindsFor(itemName)
+  local spots = byZone and byZone[zone]
+  if type(spots) == "table" and #spots > 0 then
+    local best, bestD = nil, nil
+    for _, spot in ipairs(spots) do
+      if spot.x ~= nil then
+        local d = dist2(px, py, spot.x, spot.y)
+        if bestD == nil or d < bestD then best, bestD = spot, d end
+      end
+    end
+    if best then
+      return { x = best.x, y = best.y, label = best.sub or zone, own = true }
+    end
+  end
+  if type(mat.areas) == "table" then
+    for _, area in ipairs(mat.areas) do
+      if area.zone == zone then
+        if area.x ~= nil and area.y ~= nil then
+          return { x = area.x, y = area.y, label = area.label, own = false }
+        end
+        return nil, "unmarked"
+      end
+    end
+  end
+  return nil, "none"
+end
+
+--- The live pin state. Choosing another material clears it (§7.3);
+--- it never persists across sessions (it lives here, not in the DB).
+function FG.SetPin(itemName, zone, pin)
+  FG._pin = { name = itemName, zone = zone, pin = pin }
+  return FG._pin
+end
+
+function FG.Pin()
+  return FG._pin
+end
+
+function FG.ClearPin()
+  FG._pin = nil
+end
+
+--- The lookup's selected material. The profession-window buttons set
+--- it through OpenLookup; the tab reads it on every render.
+function FG.SelectMaterial(itemName)
+  if FG._selected ~= itemName then FG.ClearPin() end
+  FG._selected = itemName
+  return FG._selected
+end
+
+function FG.SelectedMaterial()
+  return FG._selected
+end
+
+--- R4's one click: land the lookup on a material and open the window.
+function FG.OpenLookup(itemName)
+  FG.SelectMaterial(itemName)
+  local W = pkg.Window
+  if type(W) == "table" and type(W.Open) == "function" then
+    pcall(W.Open, "forager")
+  end
+  return true
+end
+
+-- ── Skinning: bands, requirement, tooltip (§3, §8) ─────────────────────
+--- The band answer for a beast level: the primary tier (highest `min`
+--- in range), the secondary tier it overlaps, and the primary's hide
+--- when this level is in the hide's range. Nil outside the table —
+--- the tooltip never guesses a leather (§8).
+function FG.LeatherForLevel(level)
+  if type(level) ~= "number" then return nil end
+  local primary, secondary = nil, nil
+  for _, band in ipairs(D and D.LeatherBands or {}) do
+    if level >= band.min and level <= band.max then
+      if not primary or band.min > primary.min then
+        secondary = primary
+        primary = band
+      elseif not secondary or band.min > secondary.min then
+        secondary = band
+      end
+    end
+  end
+  if not primary then return nil end
+  local hide = nil
+  if primary.hide and level >= (primary.hideMin or primary.min)
+    and level <= (primary.hideMax or primary.max) then
+    hide = primary.hide
+  end
+  return primary.leather, secondary and secondary.leather or nil, hide
+end
+
+--- The published requirement formula (see VERIFIED_FORMULA above):
+--- level 1–10 → 1; 11–20 → (level − 10) × 10; 21+ → level × 5.
+function FG.SkinningRequired(level)
+  if type(level) ~= "number" then return nil end
+  if level <= 10 then return 1 end
+  if level <= 20 then return (level - 10) * 10 end
+  return level * 5
+end
+
+--- The tooltip line (§8), or nil for silence. Silence is the feature:
+--- non-skinners, non-beasts and out-of-table beasts get nothing.
+--- With the formula unverified (the shipped state), the line is the
+--- leather answer with NO skill verdict (case 4). Once verified, a
+--- beast above the character's skill names itself too high (case 2);
+--- the can-skin line is the same leather answer (case 1).
+function FG.TooltipLine(level, creatureType, profs)
+  if creatureType ~= "Beast" then return nil end
+  profs = profs or FG.Professions()
+  local skill = profs["Skinning"]
+  if skill == nil then return nil end
+  local leather, secondary, hide = FG.LeatherForLevel(level)
+  if not leather then return nil end
+  if FG.VERIFIED_FORMULA then
+    local required = FG.SkinningRequired(level)
+    if required and skill < required then
+      return "Skins: " .. leather .. " · too high for your skinning yet"
+    end
+  end
+  local parts = { "Skins: " .. leather }
+  if secondary then parts[#parts + 1] = "sometimes " .. secondary end
+  if hide then parts[#parts + 1] = "sometimes " .. hide end
+  return table.concat(parts, " · ")
+end
+
+-- ── Where the player is standing (§6.1) ────────────────────────────────
+--- { zone, sub, x, y } from the client's own surfaces, each piece
+--- guarded: a missing surface degrades the record, never errors.
+function FG.CurrentPlace()
+  local place = {}
+  if type(GetRealZoneText) == "function" then
+    local ok, zone = pcall(GetRealZoneText)
+    if ok and type(zone) == "string" then place.zone = zone end
+  end
+  if type(GetSubZoneText) == "function" then
+    local ok, sub = pcall(GetSubZoneText)
+    if ok and type(sub) == "string" and sub ~= "" then place.sub = sub end
+  end
+  local cmap = rawget(_G, "C_Map")
+  if type(cmap) == "table" and type(cmap.GetBestMapForUnit) == "function"
+    and type(cmap.GetPlayerMapPosition) == "function" then
+    local ok, mapID = pcall(cmap.GetBestMapForUnit, "player")
+    if ok and mapID then
+      local okPos, pos = pcall(cmap.GetPlayerMapPosition, mapID, "player")
+      if okPos and type(pos) == "table" and type(pos.GetXY) == "function" then
+        local okXY, x, y = pcall(pos.GetXY, pos)
+        if okXY and type(x) == "number" and type(y) == "number" then
+          place.x, place.y = x, y
+        end
+      end
+    end
+  end
+  return place
+end
+
+-- ── Profession-window buttons (R4, §7.4) ───────────────────────────────
+-- A small button beside each reagent row of the trade-skill detail
+-- pane, shown only for materials the module covers. The integration is
+-- written FAIL-QUIET, as the design requires: the 1.60.1 trade-skill
+-- frame's row structure cannot be verified from outside the client, so
+-- every surface here is probed and guarded, and a frame that differs
+-- simply gets no buttons — never an error, never a dead button.
+FG._reagentButtons = {}
+
+local function reagentButton(i)
+  local btn = FG._reagentButtons[i]
+  if type(btn) == "table" then return btn end
+  local host = rawget(_G, "TradeSkillFrame")
+  if type(host) ~= "table" or type(CreateFrame) ~= "function" then return nil end
+  local ok, b = pcall(CreateFrame, "Button", nil, host)
+  if not ok or type(b) ~= "table" then return nil end
+  btn = b
+  FG._reagentButtons[i] = btn
+  if type(btn.CreateFontString) == "function" then
+    local okFs, fs = pcall(btn.CreateFontString, btn, nil, "OVERLAY", "GameFontNormalSmall")
+    if okFs and type(fs) == "table" then
+      btn.label = fs
+      pcall(fs.SetPoint, fs, "CENTER", btn, "CENTER", 0, 0)
+      pcall(fs.SetText, fs, "?")
+    end
+  end
+  if type(btn.SetSize) == "function" then pcall(btn.SetSize, btn, 18, 18) end
+  if type(btn.SetScript) == "function" then
+    pcall(btn.SetScript, btn, "OnClick", function()
+      if type(btn._material) == "string" then FG.OpenLookup(btn._material) end
+    end)
+  end
+  if type(btn.Hide) == "function" then pcall(btn.Hide, btn) end
+  return btn
+end
+
+--- Re-evaluate the reagent buttons for the current selection. Called
+--- from the selection hook; safe to call any time (it hides everything
+--- when the surface is not what it expects).
+function FG.RefreshReagentButtons()
+  local sel = nil
+  if type(GetTradeSkillSelectionIndex) == "function" then
+    local ok, idx = pcall(GetTradeSkillSelectionIndex)
+    if ok then sel = idx end
+  end
+  for i = 1, FG.MAX_REAGENTS do
+    local btn = FG._reagentButtons[i] or reagentButton(i)
+    if type(btn) == "table" then
+      local name = nil
+      if sel and type(GetTradeSkillReagentInfo) == "function" then
+        local ok, reagentName = pcall(GetTradeSkillReagentInfo, sel, i)
+        if ok and type(reagentName) == "string" then name = reagentName end
+      end
+      local anchor = rawget(_G, "TradeSkillReagent" .. i)
+      if name and type(anchor) == "table" and FG.Covered(name) then
+        btn._material = name
+        if type(btn.SetPoint) == "function" then
+          pcall(btn.ClearAllPoints, btn)
+          pcall(btn.SetPoint, btn, "LEFT", anchor, "RIGHT", 4, 0)
+        end
+        if type(btn.Show) == "function" then pcall(btn.Show, btn) end
+      else
+        btn._material = nil
+        if type(btn.Hide) == "function" then pcall(btn.Hide, btn) end
+      end
+    end
+  end
+  return true
+end
+
+--- Hook the trade-skill selection surface, if this client has it.
+function FG.AttachReagentButtons()
+  if FG._buttonsAttached then return true end
+  if type(hooksecurefunc) ~= "function" then return false end
+  if type(rawget(_G, "TradeSkillFrame_SetSelection")) ~= "function" then
+    return false
+  end
+  local ok = pcall(hooksecurefunc, "TradeSkillFrame_SetSelection", function()
+    pcall(FG.RefreshReagentButtons)
+  end)
+  if not ok then return false end
+  FG._buttonsAttached = true
+  return true
+end
+
+-- ── Runtime: events and the tooltip hook ───────────────────────────────
+-- Everything in this section is created by Enable (the module toggle),
+-- never at file load: a pack with Forager off pays nothing for it.
+local function readLootNames()
+  local names = {}
+  if type(GetNumLootItems) ~= "function" or type(GetLootSlotInfo) ~= "function" then
+    return names
+  end
+  local ok, n = pcall(GetNumLootItems)
+  if not ok or type(n) ~= "number" then return names end
+  for i = 1, n do
+    local okSlot, _, name = pcall(GetLootSlotInfo, i)
+    if okSlot and type(name) == "string" and name ~= "" then
+      names[#names + 1] = name
+    end
+  end
+  return names
+end
+
+local function installTooltipHook()
+  if FG._tooltipHooked then return true end
+  local processor = rawget(_G, "TooltipDataProcessor")
+  if type(processor) == "table" and type(processor.AddTooltipPostCall) == "function"
+    and type(Enum) == "table" and type(Enum.TooltipDataType) == "table"
+    and Enum.TooltipDataType.Unit ~= nil then
+    local ok = pcall(processor.AddTooltipPostCall, Enum.TooltipDataType.Unit,
+      function(tooltip)
+        if type(tooltip) ~= "table" or type(tooltip.AddLine) ~= "function" then return end
+        local _, unit = tooltip:GetUnit()
+        if not unit then return end
+        local line = FG.TooltipLine(UnitLevel(unit), UnitCreatureType(unit))
+        if line then pcall(tooltip.AddLine, tooltip, line) end
+      end)
+    if ok then
+      FG._tooltipHooked = true
+      return true
+    end
+  end
+  local tip = rawget(_G, "GameTooltip")
+  if type(tip) == "table" and type(tip.HookScript) == "function" then
+    local ok = pcall(tip.HookScript, tip, "OnTooltipSetUnit", function(self)
+      local _, unit = self:GetUnit()
+      if not unit then return end
+      local line = FG.TooltipLine(UnitLevel(unit), UnitCreatureType(unit))
+      if line then pcall(self.AddLine, self, line) end
+    end)
+    if ok then
+      FG._tooltipHooked = true
+      return true
+    end
+  end
+  return false
+end
+
+--- The module's single initialisation point (called by the registry's
+--- Enable). Creates the event frame, installs the hooks, reads the
+--- character's professions. Returns false only when the client refuses
+--- the frame outright.
+function FG.EnableRuntime()
+  if FG._runtime then return true end
+  FG.RefreshProfessions()
+  installTooltipHook()
+  FG.AttachReagentButtons()
+  if type(CreateFrame) ~= "function" then return false end
+  local ok, frame = pcall(CreateFrame, "Frame")
+  if not ok or type(frame) ~= "table" then return false end
+  FG._frame = frame
+  -- Loot is read while the loot window is open (LOOT_OPENED) and the
+  -- find is recorded as it closes (LOOT_CLOSED, §6.1): the snapshot is
+  -- what makes "loot events only" enforceable — bag changes through
+  -- trade, mail or vendors never pass through here.
+  frame:SetScript("OnEvent", function(_, event)
+    if event == "LOOT_OPENED" then
+      FG._lootSnapshot = readLootNames()
+    elseif event == "LOOT_CLOSED" then
+      local snapshot = FG._lootSnapshot
+      FG._lootSnapshot = nil
+      if type(snapshot) == "table" and #snapshot > 0 then
+        FG.RecordLoot(snapshot, FG.CurrentPlace())
+      end
+    elseif event == "SKILL_LINES_CHANGED" then
+      FG.RefreshProfessions()
+    end
+  end)
+  if type(frame.RegisterEvent) == "function" then
+    pcall(frame.RegisterEvent, frame, "LOOT_OPENED")
+    pcall(frame.RegisterEvent, frame, "LOOT_CLOSED")
+    pcall(frame.RegisterEvent, frame, "SKILL_LINES_CHANGED")
+  end
+  FG._runtime = true
+  return true
+end

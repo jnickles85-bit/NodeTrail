@@ -1,0 +1,428 @@
+-- MightiePack — the Forager tab (design §7.1–7.3).
+--
+-- The module's page inside the pack window: the coverage line, then the
+-- side-by-side lookup Jeremy ruled — the material list on one side, the
+-- answer panel beside it. All colour, font and spacing comes from
+-- MightiePack/Theme.lua (the pack's one vocabulary); this file states
+-- layout, not values.
+--
+-- The page is presentation only: ordering, relevance, answers and pin
+-- choice are pkg.Forager's (Modules/Forager/Core.lua). What is drawn
+-- here is rebuilt on every activation from that live state, so a find
+-- recorded a minute ago is already in the answer.
+
+local _, pkg = ...
+
+local W = pkg.Window
+local T = pkg.Theme
+local FG = pkg.Forager
+local TAB = {}
+if type(W) == "table" then W.ForagerTab = TAB end
+
+TAB.COVERAGE_LINE = "Where to find what you need. The zone guide covers the leveling materials; your own finds are remembered everywhere."
+TAB.GAP_LINE = "No zone guide for this one yet — your own finds will still be remembered."
+TAB.NO_SPOT_LINE = "No farming spot marked here yet — yours will be remembered when you find one."
+TAB.NO_PROF_LINE = "Forager speaks to a character's professions: learn Herbalism, Mining, Skinning, or a craft that uses these materials, and this page answers for them."
+
+local ROW_H = 18
+local MAX_ROWS = 56
+local PANEL_X = 216
+
+local function call(obj, name, ...)
+  local f = type(obj) == "table" and obj[name]
+  if type(f) ~= "function" then return false end
+  local ok, r = pcall(f, obj, ...)
+  if not ok then return false end
+  return true, r
+end
+
+local function setText(fs, text, token)
+  if type(fs) ~= "table" then return end
+  if token and type(T) == "table" then
+    local r, g, b, a = T.R(token)
+    call(fs, "SetTextColor", r, g, b, a)
+  end
+  call(fs, "SetText", text or "")
+end
+
+--- The row model the list draws: headers, material rows, one divider.
+--- Ordering is FG.OrderedMaterials'; this only flattens it for paint.
+function TAB.ListRows(profs)
+  local rows = {}
+  if type(FG) ~= "table" then return rows end
+  local relevant, other = FG.OrderedMaterials(profs)
+  local function addGroup(list, dimmed)
+    local byKind = {}
+    for _, mat in ipairs(list) do
+      byKind[mat.kind] = byKind[mat.kind] or {}
+      local bucket = byKind[mat.kind]
+      bucket[#bucket + 1] = mat
+    end
+    for _, kind in ipairs({ "herb", "ore", "cloth", "leather" }) do
+      local bucket = byKind[kind]
+      if bucket then
+        rows[#rows + 1] = { header = TAB.KIND_LABELS[kind], dimmed = dimmed }
+        for _, mat in ipairs(bucket) do
+          rows[#rows + 1] = { name = mat.name, dimmed = dimmed }
+        end
+      end
+    end
+  end
+  addGroup(relevant, false)
+  if #other > 0 then
+    rows[#rows + 1] = { divider = true }
+    addGroup(other, true)
+  end
+  return rows
+end
+
+TAB.KIND_LABELS = {
+  herb = "Herbs", ore = "Ore", cloth = "Cloth", leather = "Leather",
+}
+
+--- The answer panel's lines for a material (§7.2): zones with found
+--- zones marked, the finds named by subzone, the cross-listing, and —
+--- for cloth and leather — the farming-area labels with their beasts.
+function TAB.AnswerLines(itemName, profs)
+  local lines = {}
+  if type(FG) ~= "table" then return lines end
+  local ans = FG.Answer(itemName, profs)
+  if not ans then return lines end
+  local mat = ans.mat
+  lines[#lines + 1] = { text = mat.name, token = "text" }
+  if mat.skill then
+    lines[#lines + 1] = { text = "Gathering skill " .. tostring(mat.skill), token = "textDim" }
+  elseif mat.band then
+    lines[#lines + 1] = {
+      text = "Drops from level " .. tostring(mat.band[1]) .. "–" .. tostring(mat.band[2])
+        .. (mat.kind == "cloth" and " humanoids" or " beasts"),
+      token = "textDim",
+    }
+  end
+  if ans.gap then
+    lines[#lines + 1] = { text = TAB.GAP_LINE, token = "textMuted" }
+  else
+    lines[#lines + 1] = { text = "Zones", token = "accent" }
+    for _, zone in ipairs(ans.zones) do
+      local suffix = ""
+      local spots = ans.found[zone]
+      if type(spots) == "table" and #spots > 0 then
+        suffix = " — you've found this here before"
+        if spots[1].sub then suffix = suffix .. " (" .. spots[1].sub .. ")" end
+      end
+      lines[#lines + 1] = { text = "  " .. zone .. suffix, token = "text" }
+    end
+  end
+  -- Finds in zones the floor does not list still answer (§7.2 block 2).
+  local floorSet = {}
+  for _, zone in ipairs(ans.zones) do floorSet[zone] = true end
+  local extra = {}
+  for zone, spots in pairs(ans.found) do
+    if not floorSet[zone] and type(spots) == "table" and #spots > 0 then
+      extra[#extra + 1] = zone
+    end
+  end
+  table.sort(extra)
+  for _, zone in ipairs(extra) do
+    local spots = ans.found[zone]
+    local suffix = ""
+    if spots[1].sub then suffix = " (" .. spots[1].sub .. ")" end
+    lines[#lines + 1] = {
+      text = "  " .. zone .. " — you've found this here before" .. suffix, token = "text",
+    }
+  end
+  if type(mat.areas) == "table" then
+    for _, area in ipairs(mat.areas) do
+      lines[#lines + 1] = {
+        text = "  Farm: " .. tostring(area.label or "") .. " — " .. tostring(area.zone),
+        token = "textMuted",
+      }
+    end
+  end
+  if #ans.cross > 0 then
+    lines[#lines + 1] = { text = "Also in these zones", token = "accent" }
+    lines[#lines + 1] = { text = "  " .. table.concat(ans.cross, ", "), token = "text" }
+  end
+  return lines
+end
+
+--- Which zone the "Show on map" button would pin, and its pin (§7.3):
+--- the first answer zone (floor order) where the player has a spot,
+--- else the first with a floor area. The pin itself is FG.PinFor's.
+function TAB.PinTarget(itemName, px, py)
+  if type(FG) ~= "table" then return nil end
+  local ans = FG.Answer(itemName)
+  if not ans then return nil end
+  local mat = ans.mat
+  if mat.kind ~= "cloth" and mat.kind ~= "leather" then return nil end
+  for _, zone in ipairs(ans.zones) do
+    local spots = ans.found[zone]
+    if type(spots) == "table" and #spots > 0 then
+      local pin = FG.PinFor(itemName, zone, px, py)
+      if pin then return zone, pin end
+    end
+  end
+  for _, zone in ipairs(ans.zones) do
+    local pin = FG.PinFor(itemName, zone, px, py)
+    if pin then return zone, pin end
+  end
+  return nil
+end
+
+-- ── Widgets ────────────────────────────────────────────────────────────
+local function build(host)
+  if type(TAB.widgets) == "table" then return TAB.widgets end
+  local C = W and W.UI
+  if type(C) ~= "table" or type(host) ~= "table" then return nil end
+  local w = {}
+  TAB.widgets = w
+
+  w.coverage = C.Label(host, "small", TAB.COVERAGE_LINE)
+  if type(w.coverage) == "table" then
+    setText(w.coverage, TAB.COVERAGE_LINE, "textMuted")
+    call(w.coverage, "SetPoint", "TOPLEFT", host, "TOPLEFT", T.space.md, -T.space.sm)
+    call(w.coverage, "SetPoint", "RIGHT", host, "RIGHT", -T.space.md, 0)
+    call(w.coverage, "SetJustifyH", "LEFT")
+  end
+
+  -- The material list scrolls: the full guide is longer than the host.
+  local scroll = C.NewFrame("ScrollFrame", nil, host)
+  w.scroll = scroll
+  local content = host
+  if type(scroll) == "table" then
+    call(scroll, "SetPoint", "TOPLEFT", host, "TOPLEFT", T.space.md, -T.space.lg)
+    call(scroll, "SetPoint", "BOTTOMLEFT", host, "BOTTOMLEFT", T.space.md, T.space.md)
+    call(scroll, "SetWidth", 192)
+    local inner = C.NewFrame("Frame", nil, scroll)
+    if type(inner) == "table" then
+      call(inner, "SetSize", 192, MAX_ROWS * ROW_H)
+      if type(scroll.SetScrollChild) == "function" then
+        pcall(scroll.SetScrollChild, scroll, inner)
+      end
+      content = inner
+    end
+    if type(scroll.EnableMouseWheel) == "function" then
+      pcall(scroll.EnableMouseWheel, scroll, true)
+      if type(scroll.SetScript) == "function" then
+        pcall(scroll.SetScript, scroll, "OnMouseWheel", function(_, delta)
+          local cur = 0
+          if type(scroll.GetVerticalScroll) == "function" then
+            local okS, v = pcall(scroll.GetVerticalScroll, scroll)
+            if okS and type(v) == "number" then cur = v end
+          end
+          local nextPos = cur - (tonumber(delta) or 0) * ROW_H * 3
+          if nextPos < 0 then nextPos = 0 end
+          if type(scroll.SetVerticalScroll) == "function" then
+            pcall(scroll.SetVerticalScroll, scroll, nextPos)
+          end
+        end)
+      end
+    end
+  end
+
+  w.rows = {}
+  for i = 1, MAX_ROWS do
+    local btn = C.NewFrame("Button", nil, content)
+    if type(btn) == "table" then
+      call(btn, "SetHeight", ROW_H)
+      call(btn, "SetPoint", "TOPLEFT", content, "TOPLEFT", 0, -((i - 1) * ROW_H))
+      call(btn, "SetWidth", 190)
+      local fs = C.Label(btn, "body", "")
+      if type(fs) == "table" then
+        call(fs, "SetPoint", "LEFT", btn, "LEFT", T.space.xs, 0)
+        call(fs, "SetJustifyH", "LEFT")
+      end
+      btn.label = fs
+      btn.rowIndex = i
+      if type(btn.SetScript) == "function" then
+        pcall(btn.SetScript, btn, "OnClick", function()
+          if type(btn._material) == "string" then
+            FG.SelectMaterial(btn._material)
+            TAB.Render()
+          end
+        end)
+      end
+      call(btn, "Hide")
+      w.rows[i] = btn
+    end
+  end
+
+  w.panel = {}
+  for i = 1, 26 do
+    local fs = C.Label(host, "body", "")
+    if type(fs) == "table" then
+      call(fs, "SetPoint", "TOPLEFT", host, "TOPLEFT",
+        T.space.md + PANEL_X, -(T.space.lg + (i - 1) * ROW_H))
+      call(fs, "SetPoint", "RIGHT", host, "RIGHT", -T.space.md, 0)
+      call(fs, "SetJustifyH", "LEFT")
+      call(fs, "Hide")
+      w.panel[i] = fs
+    end
+  end
+
+  w.pinButton = C.NewFrame("Button", nil, host, "UIPanelButtonTemplate")
+    or C.NewFrame("Button", nil, host)
+  if type(w.pinButton) == "table" then
+    call(w.pinButton, "SetSize", 120, 22)
+    call(w.pinButton, "SetPoint", "BOTTOMLEFT", host, "BOTTOMLEFT",
+      T.space.md + PANEL_X, T.space.md)
+    if type(w.pinButton.SetText) == "function" then
+      pcall(w.pinButton.SetText, w.pinButton, "Show on map")
+    end
+    if type(w.pinButton.SetScript) == "function" then
+      pcall(w.pinButton.SetScript, w.pinButton, "OnClick", function()
+        TAB.ShowPin()
+      end)
+    end
+    call(w.pinButton, "Hide")
+  end
+  return w
+end
+
+local function sayOff(host)
+  local C = W and W.UI
+  if type(C) ~= "table" or type(host) ~= "table" then return end
+  if type(TAB.offLabel) ~= "table" then
+    local fs = C.Label(host, "display", "")
+    if type(fs) ~= "table" then return end
+    setText(fs, "", "textMuted")
+    call(fs, "SetPoint", "TOPLEFT", host, "TOPLEFT", T.space.md, -T.space.md)
+    TAB.offLabel = fs
+  end
+  setText(TAB.offLabel, W.MODULE_OFF_TEXT.forager)
+  call(TAB.offLabel, "Show")
+end
+
+--- Place the pin for the selected material (§7.3). Resolving a zone
+--- name to a map ID is a client surface that cannot be verified from
+--- outside the game, so the whole attempt is guarded: any refusal
+--- degrades to a printed line, never an error (the design's fail-quiet
+--- rule for client surfaces).
+function TAB.ShowPin()
+  local name = type(FG) == "table" and FG.SelectedMaterial() or nil
+  if not name then return false end
+  local place = FG.CurrentPlace()
+  local zone, pin = TAB.PinTarget(name, place.x, place.y)
+  if not zone or not pin then
+    if type(pkg.Print) == "function" then
+      pkg.Print("Forager: " .. TAB.NO_SPOT_LINE)
+    end
+    return false
+  end
+  FG.SetPin(name, zone, pin)
+  local cmap = rawget(_G, "C_Map")
+  if type(cmap) == "table" and type(cmap.GetMapInfo) == "function"
+    and type(cmap.SetUserWaypoint) == "function" then
+    for mapID = 1, 2000 do
+      local ok, info = pcall(cmap.GetMapInfo, mapID)
+      if ok and type(info) == "table" and info.name == zone then
+        local point = { uiMapID = mapID, position = { x = pin.x, y = pin.y } }
+        local uiPoint = rawget(_G, "UiMapPoint")
+        if type(uiPoint) == "table" and type(uiPoint.CreateFromCoordinates) == "function" then
+          local okP, p = pcall(uiPoint.CreateFromCoordinates, mapID, pin.x, pin.y)
+          if okP and p then point = p end
+        end
+        pcall(cmap.SetUserWaypoint, point)
+        return true
+      end
+    end
+  end
+  return false
+end
+
+--- The tab's renderer.
+function TAB.Render()
+  local host = W.hosts and W.hosts.forager
+  if type(host) ~= "table" then return false end
+  local enabled = false
+  if type(pkg.IsModuleEnabled) == "function" then
+    local ok, on = pcall(pkg.IsModuleEnabled, "Forager")
+    enabled = ok and on == true
+  end
+  if not enabled or type(FG) ~= "table" then
+    if type(TAB.widgets) == "table" then
+      for _, btn in ipairs(TAB.widgets.rows or {}) do call(btn, "Hide") end
+      for _, fs in ipairs(TAB.widgets.panel or {}) do call(fs, "Hide") end
+      if type(TAB.widgets.coverage) == "table" then call(TAB.widgets.coverage, "Hide") end
+      if type(TAB.widgets.pinButton) == "table" then call(TAB.widgets.pinButton, "Hide") end
+      if type(TAB.widgets.scroll) == "table" then call(TAB.widgets.scroll, "Hide") end
+    end
+    sayOff(host)
+    return false
+  end
+  if type(TAB.offLabel) == "table" then call(TAB.offLabel, "Hide") end
+  local w = build(host)
+  if not w then return false end
+  if type(w.coverage) == "table" then call(w.coverage, "Show") end
+  if type(w.scroll) == "table" then call(w.scroll, "Show") end
+
+  local profs = FG.Professions()
+  local rows = TAB.ListRows(profs)
+  local selected = FG.SelectedMaterial()
+  if not selected then
+    local relevant = FG.OrderedMaterials(profs)
+    if relevant and relevant[1] then
+      selected = relevant[1].name
+      FG.SelectMaterial(selected)
+    elseif rows[1] and rows[1].name then
+      selected = rows[1].name
+      FG.SelectMaterial(selected)
+    end
+  end
+  for i, btn in ipairs(w.rows) do
+    local row = rows[i]
+    if row and type(btn) == "table" then
+      if row.header then
+        btn._material = nil
+        setText(btn.label, row.header, row.dimmed and "textDim" or "accent")
+        call(btn, "EnableMouse", false)
+      elseif row.divider then
+        btn._material = nil
+        setText(btn.label, "— not your professions —", "textDim")
+        call(btn, "EnableMouse", false)
+      else
+        btn._material = row.name
+        local token = row.dimmed and "textDim" or "text"
+        if row.name == selected then token = "accent" end
+        setText(btn.label, row.name, token)
+        call(btn, "EnableMouse", true)
+      end
+      call(btn, "Show")
+    elseif type(btn) == "table" then
+      call(btn, "Hide")
+    end
+  end
+
+  local lines = {}
+  if selected then
+    lines = TAB.AnswerLines(selected, profs)
+  end
+  local relevant = FG.OrderedMaterials(profs)
+  if #relevant == 0 and not selected then
+    lines = { { text = TAB.NO_PROF_LINE, token = "textMuted" } }
+  end
+  for i, fs in ipairs(w.panel) do
+    local line = lines[i]
+    if line and type(fs) == "table" then
+      setText(fs, line.text, line.token)
+      call(fs, "Show")
+    elseif type(fs) == "table" then
+      call(fs, "Hide")
+    end
+  end
+
+  if type(w.pinButton) == "table" then
+    local place = FG.CurrentPlace()
+    local zone = selected and TAB.PinTarget(selected, place.x, place.y) or nil
+    if zone then
+      call(w.pinButton, "Show")
+    else
+      call(w.pinButton, "Hide")
+    end
+  end
+  return true
+end
+
+if type(W) == "table" and type(W.OnSelect) == "function" then
+  W.OnSelect("forager", TAB.Render)
+end

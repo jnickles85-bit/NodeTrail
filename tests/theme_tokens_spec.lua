@@ -120,6 +120,7 @@ end
 local WINDOW_FILES = {
   "Window.lua",
   "Window/TouchstoneTab.lua",
+  "Window/ForagerTab.lua",
   "Options.lua",
 }
 

@@ -1,11 +1,12 @@
 -- window_tabs_spec.lua — t_a5de2f16 (audit group 4), after t_75309c97: ONE
--- window, the pack's two tabs.
+-- window, the pack's tabs. (Forager, the second module, earned the middle
+-- tab on Dec 2, 2026; the counts below are three from that day.)
 --
 -- What this pins, and why each is a fact rather than a restatement:
 --
---   1. ONE outer frame: MightiePackWindow, 960x640, movable, with TWO tab
---      buttons in order — Touchstone / Pack Settings. Herbs and Skinning moved
---      out with NodeTrail, which is its own addon again.
+--   1. ONE outer frame: MightiePackWindow, 960x640, movable, with THREE tab
+--      buttons in order — Touchstone / Forager / Pack Settings. Herbs and
+--      Skinning moved out with NodeTrail, which is its own addon again.
 --   2. Tab switching: exactly one host visible at a time, Current() follows.
 --   3. Slash retargeting: /mp -> Pack Settings, and every Touchstone alias
 --      reaches the ONE window because the vendored entry points are rerouted to
@@ -293,7 +294,7 @@ loadFile("Window/TouchstoneTab.lua")
 local okEnable = pcall(pkg.EnableModules)
 check(okEnable, "the enabled modules start (as they do at login)")
 
--- ── 1. one frame, four tabs ─────────────────────────────────────────────
+-- ── 1. one frame, three tabs ────────────────────────────────────────────
 local f = W.Frame()
 check(type(f) == "table", "the window frame is created")
 check(f and f.Name == "MightiePackWindow", "the frame is MightiePackWindow (got " .. tostring(f and f.Name) .. ")")
@@ -303,18 +304,19 @@ check(type(f.points[1]) == "table" and f.points[1][1] == "CENTER",
   "with no saved position the window opens centred (got " .. tostring(f.points[1] and f.points[1][1]) .. ")")
 
 local order = W.TABS
-check(#order == 2, "two tabs (got " .. tostring(#order) .. ")")
-check(order[1] == "touchstone" and order[2] == "settings",
-  "tab order is Touchstone / Pack Settings (the pack's own two tabs)")
-check(W.TAB_LABELS.touchstone == "Touchstone" and W.TAB_LABELS.settings == "Pack Settings",
-  "tab labels are the pack's own two")
+check(#order == 3, "three tabs (got " .. tostring(#order) .. ")")
+check(order[1] == "touchstone" and order[2] == "forager" and order[3] == "settings",
+  "tab order is Touchstone / Forager / Pack Settings (Forager earned the middle tab)")
+check(W.TAB_LABELS.touchstone == "Touchstone" and W.TAB_LABELS.forager == "Forager"
+  and W.TAB_LABELS.settings == "Pack Settings",
+  "tab labels are the pack's own three")
 check(W.TAB_LABELS.herbs == nil and W.TAB_LABELS.skinning == nil,
   "Herbs and Skinning moved out with NodeTrail, which is its own addon now")
 local seenButtons = 0
 for _, id in ipairs(order) do
   if W.tabButtons[id] then seenButtons = seenButtons + 1 end
 end
-check(seenButtons == 2, "two tab buttons exist (got " .. tostring(seenButtons) .. ")")
+check(seenButtons == 3, "three tab buttons exist (got " .. tostring(seenButtons) .. ")")
 check(W.titleBar ~= nil and type(W.titleBar.RegisterForDrag) == "function",
   "the window has a drag handle")
 
