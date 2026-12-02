@@ -40,6 +40,11 @@
 --   [GCY]   gamingcy.com, "WoW Classic Skinning Guide" — per-bracket best
 --           zones with the beasts in them (Wetlands, Desolace, Tanaris,
 --           Feralas, Eastern Plaguelands, Winterspring).
+--   [WMAP]  Wowpedia, "UiMapID" — the Classic (1.13.2) uiMapID rows for
+--           the two continents, cross-checked against AzerDex's WoW
+--           Forever atlas (azerdex.com/zones), which publishes the
+--           Forever client's own map list: the two agree on every zone
+--           both name. Feeds D.ZoneMapIDs at the foot of this file.
 --
 -- ITEM KEYS: materials are keyed by item NAME in v1. The design (§2.1)
 -- anchors on item IDs, but its own example IDs are marked "illustrative
@@ -218,4 +223,38 @@ D.LeatherBands = {
   { min = 25, max = 45, leather = "Heavy Leather",  hide = "Heavy Hide",  hideMin = 25, hideMax = 45 },
   { min = 36, max = 63, leather = "Thick Leather",  hide = "Thick Hide",  hideMin = 40, hideMax = 60 },
   { min = 46, max = 63, leather = "Rugged Leather", hide = "Rugged Hide", hideMin = 46, hideMax = 63 },
+}
+
+-- ── Zone maps: zone name → uiMapID [WMAP] ──────────────────────────────
+-- What makes an answer panel's zone rows clickable: a click opens the
+-- world map at the zone. The IDs are transcribed from Wowpedia's
+-- UiMapID listing (the Classic 1.13.2 rows) and cross-checked against
+-- AzerDex's WoW Forever atlas — the two agree on every zone both name,
+-- and Elwynn Forest's 1429 is the ID this client's own map API reports
+-- for the zone. The three Forever-new zones (Riverglades, Mount Hyjal,
+-- Shen'dralas) rest on AzerDex alone, the only published Forever list.
+--
+-- A zone with no row here is NOT clickable, by the sourcing rule: the
+-- tab renders it as plain text rather than guess an ID. Zephras Isle is
+-- deliberately absent — AzerDex lists two different maps under that one
+-- name, so no single ID can be honestly transcribed for it.
+D.ZoneMapIDs = {
+  ["Durotar"] = 1411, ["Mulgore"] = 1412, ["The Barrens"] = 1413,
+  ["Alterac Mountains"] = 1416, ["Arathi Highlands"] = 1417,
+  ["Badlands"] = 1418, ["Blasted Lands"] = 1419,
+  ["Tirisfal Glades"] = 1420, ["Silverpine Forest"] = 1421,
+  ["Western Plaguelands"] = 1422, ["Eastern Plaguelands"] = 1423,
+  ["Hillsbrad Foothills"] = 1424, ["The Hinterlands"] = 1425,
+  ["Dun Morogh"] = 1426, ["Searing Gorge"] = 1427,
+  ["Burning Steppes"] = 1428, ["Elwynn Forest"] = 1429,
+  ["Duskwood"] = 1431, ["Loch Modan"] = 1432,
+  ["Redridge Mountains"] = 1433, ["Stranglethorn Vale"] = 1434,
+  ["Swamp of Sorrows"] = 1435, ["Westfall"] = 1436, ["Wetlands"] = 1437,
+  ["Teldrassil"] = 1438, ["Darkshore"] = 1439, ["Ashenvale"] = 1440,
+  ["Thousand Needles"] = 1441, ["Stonetalon Mountains"] = 1442,
+  ["Desolace"] = 1443, ["Feralas"] = 1444, ["Dustwallow Marsh"] = 1445,
+  ["Tanaris"] = 1446, ["Azshara"] = 1447, ["Felwood"] = 1448,
+  ["Un'Goro Crater"] = 1449, ["Silithus"] = 1451,
+  ["Winterspring"] = 1452,
+  ["Riverglades"] = 2548, ["Mount Hyjal"] = 2482, ["Shen'dralas"] = 2652,
 }
