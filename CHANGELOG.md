@@ -8,13 +8,15 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
-### Fixed
-- **Hovering a beast no longer throws a Lua error.** Forager's beast tooltip asked the client for the creature type in a way that let a second, numeric answer slip into the wrong slot, and the lookup crashed on it — an error on every beast hover (the owner's in-game report). The answer is now taken by name only, and the tooltip ignores anything that is not the professions table it expects. (PR #147.)
-- **Forager now reads your professions from the client's modern profession data.** The first build read professions through the old skill-list calls, which this client no longer answers — so in game it read no professions at all: every material sorted as "not your professions" and the skinning tooltip stayed silent even for skinners. Professions, with their ranks, now come from the client's current profession calls, with the old scan kept as a fallback, so the lookup sorts by the character's actual professions and a skinner's beast tooltip can speak. (PR #147.)
-
 ### Held for the next release
 - **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
   re-derives the M11 pin first.
+
+## [0.3.34-beta] - 2026-12-02
+
+### Fixed
+- **Hovering a beast no longer throws a Lua error.** Forager's beast tooltip asked the client for the creature type in a way that let a second, numeric answer slip into the wrong slot, and the lookup crashed on it — an error on every beast hover (the owner's in-game report). The answer is now taken by name only, and the tooltip ignores anything that is not the professions table it expects. (PR #147.)
+- **Forager now reads your professions from the client's modern profession data.** The first build read professions through the old skill-list calls, which this client no longer answers — so in game it read no professions at all: every material sorted as "not your professions" and the skinning tooltip stayed silent even for skinners. Professions, with their ranks, now come from the client's current profession calls, with the old scan kept as a fallback, so the lookup sorts by the character's actual professions and a skinner's beast tooltip can speak. (PR #147.)
 
 ## [0.3.33-beta] - 2026-12-02
 
