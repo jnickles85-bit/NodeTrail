@@ -17,6 +17,7 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ### Fixed
 - **A two-sided Armor/Block tie now decides instead of reading "no change."** When no ranked stat separated a pair, a tie on Armor or Block was answered "no change" even when one item plainly carried more of it — +20 Block against +10 Block read as no change. The tie now breaks on the ordinal tiebreak, Armor first, then Block, matching upstream. (`t_a4124aed`; PR #139.)
+- **An "Enchanted:" line the fold cannot read no longer refuses the pair.** An armor kit — or any enchant whose wording the reader cannot fold, like "Enchanted: Attack Power +4 and Armor +16" on the owner's equipped gloves (an in-game report) — failed the whole comparison as unclassifiable, even though the enchant is never what is being judged and can be re-applied to the new item. The line is now set aside and disclosed as an unpriced enchant naming its side, and the pair is judged on its base stats — the same basis the game's own replace preview uses. Enchants whose wording does fold are unchanged. (PR #140.)
 
 ## [0.3.31-beta] - 2026-12-01
 
