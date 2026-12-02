@@ -2771,6 +2771,23 @@ local parseSide = function(lines, side, apiWords)
 		apiUsed[word] = true
 		stats[word] = api[word]
 	end
+	-- Is this side a WEAPON side? A weapon's tooltip always carries its
+	-- parenthesised damage-per-second line; no armour side does. The
+	-- Enchanted branch below needs the answer: the weapon comparator
+	-- strips enchant lines before this parse ever sees them
+	-- (weaponDisclosureLines) and discloses them itself, so an enchant
+	-- line reaches that branch on a weapon side only when a caller
+	-- re-parses the raw lines for display (statTable / ignoredLines) —
+	-- where the branch's armour behaviour must not double-disclose what
+	-- the weapon path already names.
+	local sideIsWeapon = false
+	for _, l in ipairs(lines) do
+		if type(l) == "string"
+			and deColour_(l:lower()):find("damage per second", 1, true) then
+			sideIsWeapon = true
+			break
+		end
+	end
 	-- Name-line rule (gate C1): a real item tooltip's position 1 is the item
 	-- NAME — free text no content pattern can enumerate, and a chest's name
 	-- may itself start with "Chest "+material. A name-shape is a letter-first
@@ -2795,15 +2812,39 @@ local parseSide = function(lines, side, apiWords)
 				-- only understate it, and the evidence base is n=1 (AC-C).
 				if side == "worn" then
 					local encStats = parseEnchantPayload(line)
-					if encStats == nil then
-						-- Fail-closed (AC-J): an unrecognised shape names the
-						-- raw payload — no partial parse, no silent drop.
-						-- Case-insensitive: the capture ships "Enchanted:" (cap E);
-						-- parseLine_ already matched it via a lower-cased form, so
-						-- this must too, or the payload match returns nil and the
-						-- reason string concatenates against it below (AC-J crash).
+					if encStats == nil and sideIsWeapon then
+						-- A WEAPON side (see sideIsWeapon above): the
+						-- weapon path strips and discloses this line
+						-- itself, so this branch keeps the pre-fix
+						-- behaviour byte-for-byte — the suppression the
+						-- statTable note reports and the comparator
+						-- never sees (its parse had the line stripped).
+						-- Case-insensitive: the capture ships "Enchanted:"
+						-- (cap E); parseLine_ already matched it via a
+						-- lower-cased form, so this must too, or the
+						-- payload match returns nil and the reason string
+						-- concatenates against it below (AC-J crash).
 						local payload = line:match("^%s*[eE]nchanted%s*:%s*(.+)$")
 						unknown = unknown or ("Enchanted: " .. (payload or line))
+					elseif encStats == nil then
+						-- A payload outside the fold grammar (Dec 1,
+						-- 2026 — the owner's own gloves: "Enchanted:
+						-- Attack Power +4 and Armor +16", an armor kit
+						-- whose stat name is two words; also number-first
+						-- kit wordings, 3+-part payloads and no-number
+						-- enchants). The owner's ruling (Nov 15, 2026):
+						-- an enchant is NEVER a blocker and is never
+						-- priced — it is disclosed, naming its side, the
+						-- treatment the weapon path gives every
+						-- Enchanted: line. So the line is set aside into
+						-- `ignored`, the disclosure this parse hands
+						-- back, and the pair is judged on base stats.
+						-- AC-J's honesty is preserved: NO part of the
+						-- payload folds (no partial parse) — a kit the
+						-- grammar cannot read contributes nothing; it
+						-- does not refuse. A genuinely unreadable
+						-- NON-enchant line still suppresses, unchanged.
+						ignored[#ignored + 1] = line
 					else
 						local bonus = wornEnchantBonus[stats] or {}
 						for w, v in pairs(encStats) do
