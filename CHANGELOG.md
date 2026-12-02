@@ -13,7 +13,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   re-derives the M11 pin first.
 - **A two-sided Block tie** reads "no change" in the pack where upstream decides it on the ordinal
   tiebreak (`t_a4124aed`; fix written and held).
-- Contract Y (`t_0bf5c207`) — parked, not scheduled. Superseded by the engine measurement, not by neglect.
+
+### Changed
+- **Contract Y is closed.** On a weapon pair whose damage per second is equal, upstream lets no weight decide the Step 1 verdict (Contract Y); the pack lets the spec's weighted profile decide it and names the tier that decided it. That was already the shipped behaviour and a recorded divergence; it is now a settled one. The pack keeps its answer, and the divergence stands in `docs/touchstone-divergences.md` as deliberate. (Owner decision, 2026-12-01; `t_0bf5c207`.)
 
 ## [0.3.31-beta] - 2026-12-01
 
