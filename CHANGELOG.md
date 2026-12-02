@@ -11,11 +11,12 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 ### Held for the next release
 - **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
   re-derives the M11 pin first.
-- **A two-sided Block tie** reads "no change" in the pack where upstream decides it on the ordinal
-  tiebreak (`t_a4124aed`; fix written and held).
 
 ### Changed
 - **Contract Y is closed.** On a weapon pair whose damage per second is equal, upstream lets no weight decide the Step 1 verdict (Contract Y); the pack lets the spec's weighted profile decide it and names the tier that decided it. That was already the shipped behaviour and a recorded divergence; it is now a settled one. The pack keeps its answer, and the divergence stands in `docs/touchstone-divergences.md` as deliberate. (Owner decision, 2026-12-01; `t_0bf5c207`.)
+
+### Fixed
+- **A two-sided Armor/Block tie now decides instead of reading "no change."** When no ranked stat separated a pair, a tie on Armor or Block was answered "no change" even when one item plainly carried more of it — +20 Block against +10 Block read as no change. The tie now breaks on the ordinal tiebreak, Armor first, then Block, matching upstream. (`t_a4124aed`; PR #139.)
 
 ## [0.3.31-beta] - 2026-12-01
 
