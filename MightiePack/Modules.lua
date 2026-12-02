@@ -159,3 +159,21 @@ pkg.RegisterModule("Touchstone", {
     return true
   end,
 })
+
+-- Forager: the pack's second module, a gathering companion ("Where do I
+-- get this?"). Its logic lives in Modules/Forager/ (floor data, the
+-- profession check, the account-wide memory, the tooltip, the reagent
+-- buttons) and its page in Window/ForagerTab.lua. Enable is the single
+-- initialisation point, as with Touchstone: the recorder's event frame
+-- and the hooks exist only while the module is on.
+pkg.RegisterModule("Forager", {
+  title = "Forager",
+  notes = "Where to find herbs, ore, cloth and leather: a sourced zone guide plus your own remembered finds, shared across your characters. Off by default.",
+  Enable = function()
+    local FG = pkg.Forager
+    if type(FG) == "table" and type(FG.EnableRuntime) == "function" then
+      return FG.EnableRuntime()
+    end
+    return false
+  end,
+})
