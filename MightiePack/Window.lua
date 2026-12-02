@@ -7,7 +7,8 @@
 --
 -- Herbs and Skinning were this window's other two tabs until NodeTrail left the
 -- pack (card t_75309c97). They are gone, not hidden: there is no placeholder, no
--- "coming soon" panel and no link. The window simply has two tabs.
+-- "coming soon" panel and no link. Forager, the pack's second module, earned
+-- the middle tab when it shipped (Dec 2, 2026): the window has three tabs.
 --
 -- ── The design pass (card t_2d2c37b0) ────────────────────────────────────
 -- The chrome is built from MightiePack/Theme.lua and nothing else. Three
@@ -31,7 +32,7 @@
 --
 -- What this file owns:
 --   * the frame, its title band, its drag, its close and its ESC entry;
---   * the two outer tab buttons and the two content hosts;
+--   * the outer tab buttons and the content hosts;
 --   * the status line and the state it reads;
 --   * where the window was last put — ONE SavedVariables key with a default,
 --     never an existing position key (hard rule 1);
@@ -73,9 +74,10 @@ W.HEIGHT = T.size.windowH
 W.TITLE_HEIGHT = T.size.titleBand
 W.TABS_HEIGHT = T.size.tabStrip
 W.DEFAULT_TAB = "settings"
-W.TABS = { "touchstone", "settings" }
+W.TABS = { "touchstone", "forager", "settings" }
 W.TAB_LABELS = {
   touchstone = "Touchstone",
+  forager = "Forager",
   settings = "Pack Settings",
 }
 -- The new key. Hard rule 1: add-only, defaulted, and it never reads or writes
@@ -1154,4 +1156,5 @@ end
 --- tab module and every spec says the same words.
 W.MODULE_OFF_TEXT = {
   touchstone = "Touchstone is off. Turn it on in Pack Settings.",
+  forager = "Forager is off. Turn it on in Pack Settings.",
 }

@@ -102,6 +102,7 @@ end
 -- this card's business.
 pkg.moduleDefaults = {
   Touchstone = false,
+  Forager = false,
 }
 
 function pkg.GetSettings()

@@ -1,10 +1,10 @@
 ## Interface: 16001
 ## Title: MightiePack
-## Notes: Umbrella addon. NodeTrail (herb and skinning recorder, route guidance) is its own addon now; this pack ships Touchstone (gear upgrade advice). It keeps the NodeTrailDB declaration so an existing history can still be carried over to NodeTrail on the first login with both installed.
+## Notes: Umbrella addon. NodeTrail (herb and skinning recorder, route guidance) is its own addon now; this pack ships Touchstone (gear upgrade advice) and Forager (where to find herbs, ore, cloth and leather). It keeps the NodeTrailDB declaration so an existing history can still be carried over to NodeTrail on the first login with both installed.
 ## Author: Mightie
 ## Version: @project-version@
 ## X-Curse-Project-ID: 1788533
-## SavedVariables: MightiePackDB, NodeTrailDB, StatForgeDB
+## SavedVariables: MightiePackDB, NodeTrailDB, StatForgeDB, ForagerDB
 ## SavedVariablesPerCharacter: ChestAdvisorDB
 ## Assets: Modules/Touchstone/ChestAdvisor/marker.tga, Modules/Touchstone/ChestAdvisor/card-edge.tga, Modules/Touchstone/ChestAdvisor/pill-cap.tga, Modules/Touchstone/ChestAdvisor/shadow.tga, Modules/Touchstone/ChestAdvisor/compass.tga, Modules/Touchstone/ChestAdvisor/rail-upgrades.tga, Modules/Touchstone/ChestAdvisor/rail-log.tga, Modules/Touchstone/ChestAdvisor/rail-settings.tga, Modules/Touchstone/ChestAdvisor/panel-edge.tga, Modules/Touchstone/ChestAdvisor/panel-fill.tga, Modules/Touchstone/ChestAdvisor/panel-band.tga, Modules/Touchstone/ChestAdvisor/medallion-ring.tga, Modules/Touchstone/ChestAdvisor/medallion-mask.tga, Fonts/EBGaramond-SemiBold.ttf
 ## OptionalDeps: GatherMate2, BugGrabber
@@ -14,6 +14,8 @@ ErrorHandler.lua
 Core.lua
 Modules.lua
 Theme.lua
+Modules/Forager/Data.lua
+Modules/Forager/Core.lua
 Modules/Touchstone/Bootstrap.lua
 Modules/Touchstone/Constants.lua
 Modules/Touchstone/Weights.lua
@@ -35,3 +37,4 @@ BugReport.lua
 Options.lua
 Window.lua
 Window/TouchstoneTab.lua
+Window/ForagerTab.lua

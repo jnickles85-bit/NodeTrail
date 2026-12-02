@@ -35,7 +35,11 @@ globals = {
     GetRealmName = { other_fields = true }, GetRealZoneText = { other_fields = true }, GetSkillLineInfo = { other_fields = true }, GetSpellInfo = { other_fields = true }, GetSpellHitModifier = { other_fields = true },
     GetSubzone = { other_fields = true }, GetTime = { other_fields = true }, GetTradeSkillInfo = { other_fields = true },
     GetTradeSkillLine = { other_fields = true }, GetTradeSkillNumAvailable = { other_fields = true }, GetTradeSkillNumReagents = { other_fields = true },
-    GetTradeSkillReagentInfo = { other_fields = true }, GetTradeSkillReagentItemLink = { other_fields = true }, GetUnitGUID = { other_fields = true },
+    GetTradeSkillReagentInfo = { other_fields = true }, GetTradeSkillReagentItemLink = { other_fields = true }, GetTradeSkillSelectionIndex = { other_fields = true }, GetSubZoneText = { other_fields = true }, GetUnitGUID = { other_fields = true },
+    -- Forager's account-wide memory store (declared in the TOC's
+    -- SavedVariables; deliberately NOT per-character — see
+    -- Modules/Forager/Core.lua).
+    ForagerDB = { other_fields = true },
     GetUnitName = { other_fields = true }, GetZone = { other_fields = true }, InCombatLockdown = { other_fields = true },
     InterfaceOptionsFrame_OpenToCategory = { other_fields = true }, InterfaceOptions_AddCategory = { other_fields = true }, IsAddOnLoaded = { other_fields = true },
     IsFishingLoot = { other_fields = true }, IsShiftKeyDown = { other_fields = true }, LibStub = { other_fields = true },
