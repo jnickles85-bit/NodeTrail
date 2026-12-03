@@ -9,7 +9,7 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 ## [Unreleased]
 
 ### Changed
-- **Touchstone is updated to the current upstream build.** Melee weapon pairs are now judged the way casters already were: if a line on either weapon cannot be read, the pair fails closed and names the line instead of claiming the two are equal on damage alone. Stamina now converts at 15 health per point, matching the game's December 1 hotfix. The healer mana warning now says "1 cast" when it means one. The Diagnostics panel takes its colours from the shared palette, as the rest of the window does.
+- **Touchstone is updated to the current upstream build.** Melee weapon pairs are now judged the way casters already were: if a line on either weapon cannot be read, the pair fails closed and names the line instead of claiming the two are equal on damage alone. Stamina now converts at 15 health per point, matching the game's December 1 hotfix. The healer mana warning now says "1 cast" when it means one. The Diagnostics panel takes its colours from the shared palette, as the rest of the window does. (PR #161.)
 
 ## [0.3.37-beta] - 2026-12-02
 
