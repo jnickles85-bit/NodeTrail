@@ -6,7 +6,7 @@
 # in CI by name without needing StatForge (a private repository).
 #
 # Regenerate it ONLY when SOURCE_REF moves, and in the same commit.
-ref 6381864607fb28ea6992a8753856f2970d7743e6
+ref 4eafceda0258e953afcb4bc1299070b1af4e065f
 8fa22187771d8d0f3d4967a67a6f4caade0ac2a7660000022a1bf34f2528e017  Constants.lua
 c74a764b2541dc9b02b073b9c7a29fa4d1fa6f13c84a215fb33cbaa03e9341cf  Weights.lua
 c1951ea21ae2f9f356185e82e0d3c5857572e50eea4c8595a38df7fac89bbee5  UI.lua
@@ -19,7 +19,7 @@ c1951ea21ae2f9f356185e82e0d3c5857572e50eea4c8595a38df7fac89bbee5  UI.lua
 860edbd2a379cb8ef9fd80b0dbef8788e8a75306a106033fe601570f6a85afb4  ChestAdvisor/Verdict.lua
 6c9a7b8404e9f6b3d6529ba40d14bebb1aefe750698e3dd251a938f9e981d07a  ChestAdvisor/StatOrders.lua
 0536e7961f77a224b2d95a8ad785117bad189bbdc269eca30ae572df59344f3a  ChestAdvisor/Arbitration.lua
-b1e0e0834a101c519300c30fb7d8e478d5b311e43339652b8be7b5cd11eb0395  ChestAdvisor/ChestAdvisor.lua
+4d31ac21112a0f8e57ddbcb82d925b549832760507c629f7c5c09853dfa2c71d  ChestAdvisor/ChestAdvisor.lua
 f8888a1d31e909e68fd922206a8c4ad03e5ee54102e33ee49ecd25b73318a0e7  GearAPI.lua
 18b82d8e00b3ec97734f8a01a1329b764ff0061e9eec7a02970134f83e737055  Integration.lua
 351c9d3ae2e10e36101a0f115d9a513129c9f004cc0eeda1cb1fe25a3fe3cb5c  Core.lua
