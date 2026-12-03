@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Vendor Touchstone from StatForge into MightiePack/Modules/Touchstone.
 
-THE SHAPE. Seven of the sixteen vendored files are the pin's own blobs, byte for
-byte. The other nine are the pin's blob plus one patch each, and every patch
+THE SHAPE. Eight of the sixteen vendored files are the pin's own blobs, byte for
+byte. The other eight are the pin's blob plus one patch each, and every patch
 starts with a header that names its reason. There is no third mechanism: no
 anchored text editors, no asset retargeting, no guard insertion. If a file is not
 pristine it is a patch, and every patch says why it exists.
@@ -39,12 +39,15 @@ registry, toast block and its commands, tooltip line), and three presentation
 layers upstream has no seam or model for (the measured row stack, the ledger
 drawing, the Settings flow).
 
-A NINTH PATCH IS A BRIDGE, AND IT SAYS SO (2026-11-30, the owner's word).
-Diagnostics.lua's frame colours are literals that never took the palette — a
-blue-black fill, the retired teal border, a slate hint line. Its patch swaps
-exactly those three literals for SF.Colors reads and nothing else. The same
-fold is carded for the upstream cleanup pass; this patch retires at the first
-re-pin that carries it, and the count returns to eight.
+A NINTH PATCH WAS A BRIDGE, AND IT SAID SO (2026-11-30, the owner's word;
+retired 2026-12-03). Diagnostics.lua's frame colours were literals that never
+took the palette — a blue-black fill, the retired teal border, a slate hint
+line. Its patch swapped exactly those three literals for SF.Colors reads and
+nothing else. The same fold was carded for the upstream cleanup pass, and the
+patch retired at the first re-pin that carried it — StatForge PR #135, whose
+folded blob is byte-identical to the shipped file the bridge produced — exactly
+as it promised: Diagnostics.lua is a COPY-lane file again and the count is
+eight.
 
 The source is StatForge at SOURCE_REF, cloned at run time, and the resolved commit
 is printed so every sync names the upstream it was generated from::
@@ -136,7 +139,28 @@ SOURCE_URL = "https://github.com/jnickles85-bit/StatForge.git"
 # patch header says how). Verdict.lua did not move. What the re-cut patches do
 # with the new code is asked of the shipped bytes by
 # tests/touchstone_repin_bb03d13_spec.lua.
-SOURCE_REF = "3bf42d21bfae79b1f7335025d38b48f99822261d"
+#
+# Provenance of 920d811b (NodeTrail re-pin, 2026-12-03): "Merge pull request
+# #137 from jnickles85-bit/bruce/melee-fail-closed" (StatForge main). It carries
+# the whole Dec 2 upstream queue: #134 (the cleanup — the "1 cast" grammar fix
+# and the comment-vocabulary care in Arbitration.lua, palette comment typos
+# cyan/teal -> gold in Constants.lua, UI.lua and ChestAdvisor.lua, the digest
+# stand-down), #135 (the Diagnostics palette fold — the bridge patch retires
+# here, its work now upstream's own blob), #136 (Stamina: hpPerStamina 10 -> 15,
+# Blizzard's 2026-12-01 hotfix, in Arbitration.lua) and #137 (melee fail-closed:
+# the unified cannotClassify refusal on the shared parse in Verdict.lua;
+# Verdict.unreadEqualReason is gone upstream and the pack patch never carried
+# it). Six vendored files moved. COPY lane: Constants.lua, Arbitration.lua,
+# Diagnostics.lua (returned). PATCH lane: UI.lua, ChestAdvisor.lua and
+# Verdict.lua — all eight surviving patches applied unchanged to the new blobs;
+# no re-cut was needed. What the moved patches do with the new code is asked of
+# the shipped bytes by the suite (the decline-clause and pin-checks specs among
+# them). This re-pin also removes a duplicate Diagnostics.lua entry that had
+# sat at the end of LUA_FILES since the bridge patch was added: the shipped
+# .toc loads the file once, pin.txt always recorded it once, and the duplicate
+# made every full generate fail the TOC audit (CI's --verify-shipped never
+# sees it, which is how it survived until a re-pin ran the full path).
+SOURCE_REF = "920d811bd5360fae3b1ef308a4ea707434eab1e4"
 
 # Order is load-bearing. Verdict.lua must load before ChestAdvisor.lua
 # (ChestAdvisor reads _G.Verdict at load time). Weights.lua sits directly after
@@ -172,7 +196,6 @@ LUA_FILES = [
     "GearAPI.lua",
     "Integration.lua",
     "Core.lua",
-    "Diagnostics.lua",
 ]
 ASSET_FILES = ["ChestAdvisor/marker.tga"]
 
@@ -180,6 +203,8 @@ ASSET_FILES = ["ChestAdvisor/marker.tga"]
 # named here is vendored pristine — and the copy check proves it. This list is
 # explicit on purpose: deriving it from the presence of a patch file would let a
 # missing patch file silently turn a patched file into a "pristine" one.
+# Diagnostics.lua was the ninth until 2026-12-03: its bridge patch retired at
+# the 920d811b re-pin, when the palette fold landed upstream (StatForge #135).
 PATCHED = [
     "UI.lua",
     "OptionsTab.lua",
@@ -189,7 +214,6 @@ PATCHED = [
     "ChestAdvisor/ChestAdvisor.lua",
     "Integration.lua",
     "Core.lua",
-    "Diagnostics.lua",
 ]
 PRISTINE = [name for name in LUA_FILES if name not in PATCHED]
 
