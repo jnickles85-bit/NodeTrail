@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Changed
+- **Touchstone is updated to the current upstream build — the advisor does less work to reach the same verdicts.** Its event listening is limited to your own character now, it compares your stat totals before rescanning so an unchanged character is never re-judged, and skill-up scans are gathered into a single pass about a second after the last one instead of a full scan per point. A profession skill-up still runs the scan, so gear gated behind a required skill — engineering goggles that need Engineering 200, say — flips to usable the moment your rank crosses the requirement instead of waiting for some other event to notice. (PR #168.)
+
 ### Fixed
 - **Forager's map and answer panel behave.** Dropping a pin from the lookup no longer scans the client's whole map table matching zone names — it uses the same sourced zone-to-map table the clickable zone rows use, so the click is instant and right in any language. Opening the map from a zone row now goes through the client's map API, with the old direct route kept as a fallback. And a long answer line that wraps onto two lines now pushes the lines below it down instead of printing over them.
 
