@@ -312,10 +312,30 @@ function FG.Answer(itemName, profs)
 end
 
 -- ── The pin (§7.3): drops only, one pin, own spot outranks area ────────
+--- The floor's farming pin for a material in a zone: the first floor
+--- area for the zone that carries SOURCED coordinates (Data.lua's pin
+--- rule). Drops only — herbs and ore have no areas and never pin (R6).
+--- Returns { x, y, label } or nil. A material can name more than one
+--- area in a zone (a labelled camp beside a pinned one), so the scan
+--- does not stop at an unpinned entry.
+function FG.FloorPin(itemName, zone)
+  local mat = D and D.ByName[itemName]
+  if not mat then return nil end
+  if mat.kind ~= "cloth" and mat.kind ~= "leather" then return nil end
+  if type(mat.areas) ~= "table" then return nil end
+  for _, area in ipairs(mat.areas) do
+    if area.zone == zone and type(area.x) == "number" and type(area.y) == "number" then
+      return { x = area.x, y = area.y, label = area.label }
+    end
+  end
+  return nil
+end
+
 --- Returns a pin { x, y, label, own } or nil plus a reason:
 ---   "notdroppable" — herbs and ore never get a pin (R6);
----   "unmarked"     — a farming area is known but carries no measured
----                    coordinates yet, and the player has no own spot;
+---   "unmarked"     — a farming area is known for this zone but none
+---                    carries sourced coordinates, and the player has
+---                    no own spot;
 ---   "none"         — nothing to mark in this zone.
 function FG.PinFor(itemName, zone, px, py)
   local mat = D and D.ByName[itemName]
@@ -337,14 +357,13 @@ function FG.PinFor(itemName, zone, px, py)
       return { x = best.x, y = best.y, label = best.sub or zone, own = true }
     end
   end
+  local floor = FG.FloorPin(itemName, zone)
+  if floor then
+    return { x = floor.x, y = floor.y, label = floor.label, own = false }
+  end
   if type(mat.areas) == "table" then
     for _, area in ipairs(mat.areas) do
-      if area.zone == zone then
-        if area.x ~= nil and area.y ~= nil then
-          return { x = area.x, y = area.y, label = area.label, own = false }
-        end
-        return nil, "unmarked"
-      end
+      if area.zone == zone then return nil, "unmarked" end
     end
   end
   return nil, "none"

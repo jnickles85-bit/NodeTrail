@@ -15,7 +15,9 @@
 --   [VWWH]  Vanilla WoW Wiki, "Herb" — per-node skill thresholds and the
 --           zones it names outright (Wintersbite, Firebloom, Arthas'
 --           Tears, Gromsblood, Plaguebloom, Icecap, Black Lotus,
---           Blindweed).
+--           Blindweed). Its "Wool Cloth" article names the Blackrock
+--           clan's Redridge camps as a wool farm (the pin itself is
+--           [KEL]'s).
 --   [WG]    wow-guides.com, "WoW Classic Herbalism Leveling Guide" —
 --           spawn-count-backed zone lists per skill band (13,004 recorded
 --           spawns) for the early herbs the wiki only calls "low level
@@ -45,6 +47,24 @@
 --           Forever atlas (azerdex.com/zones), which publishes the
 --           Forever client's own map list: the two agree on every zone
 --           both name. Feeds D.ZoneMapIDs at the foot of this file.
+--   [WT]    Warcraft Tavern, "WoW Classic Cloth Farming Guide" — per-tier
+--           camps with the coordinates stated in the guide text (Wool in
+--           Stonetalon/Ashenvale, Silk, Mageweave).
+--   [BT]    ByteTavern's WoW Forever farming guides (the Linen, Runecloth
+--           and leather pages) — camp tables that state each camp's zone
+--           coordinates outright, Forever-frame.
+--   [WC]    wowcamp.fun, "WoW Forever leather farming" — per-tier camps
+--           with the coordinates stated in the guide text.
+--   [WM]    WarcraftMaps, WoW Forever material and zone pages — the
+--           "best stop" per zone for a material, computed from Classic
+--           spawn positions on Forever's terrain; coordinates stated as
+--           zone map percent on the page.
+--   [WF]    wow-farming.info, Classic skinning maps — per-material farm
+--           areas with the marker coordinates stated in the page text
+--           (corroborates [WM] on Stonemaul Ruins).
+--   [AG]    almostgaming.com, "AoE Leather Farming Guide" — camp table
+--           with stated locations; consulted for the Barrens Light
+--           Leather disagreement recorded below, not shipped.
 --
 -- ITEM KEYS: materials are keyed by item NAME in v1. The design (§2.1)
 -- anchors on item IDs, but its own example IDs are marked "illustrative
@@ -52,11 +72,35 @@
 -- matches loot and reagents by the name the client itself reports, and
 -- IDs can be pinned in-client later without changing behaviour.
 --
--- FARMING-AREA COORDINATES: no source consulted publishes coordinates
--- that can be transcribed with confidence, so every `areas` entry below
--- ships with x/y = nil: the label and its beasts are the sourced answer,
--- and the map pin (§7.3) activates from the player's own recorded spots
--- until coordinates are measured in-client. Nothing here invents a dot.
+-- FARMING-AREA COORDINATES (the Dec 2 pin sourcing pass): an `areas`
+-- entry carries x/y ONLY where a named source states the coordinates
+-- for that camp in its own text — [WT], [BT], [WC], [WM], [WF] and
+-- [KEL] above. Coordinates are transcribed at the source's own
+-- precision (percent ÷ 100); none is eyeballed off a map image, none
+-- estimated, none carried in from another zone or game version.
+-- Entries without x/y keep the v1 behaviour: the label is the answer
+-- and the pin (§7.3) activates from the player's own recorded spots.
+-- Coverage is partial on purpose: 45 of the 54 cloth/leather
+-- material-zone pairs carry a pin; the gaps (Ruined Leather Scraps
+-- everywhere, Light Leather in Mulgore, Light Hide in Ashenvale,
+-- Rugged in Azshara, Runecloth in the Blasted Lands) are pairs no
+-- consulted source states coordinates for.
+--
+-- Where sources disagreed, the Forever-specific source won and the
+-- disagreement is recorded, not silently resolved: the Barrens Light
+-- Leather camp is [WC]'s Crossroads spot (52, 28) over [WF]'s Camp
+-- Taurajo (48, 62) and almostgaming's Sludge Fen (53, 30); Linen's
+-- Loch Modan pin is [BT]'s Stonesplinter Valley (33, 79) over [WT]'s
+-- western-hills pair (28, 56)/(31, 71), and its Barrens pin is [BT]'s
+-- Thorn Hill (57, 26) over [WT]'s Kolkar camp (43, 24); Medium
+-- Leather's Wetlands pin is [WM]'s Raptor Ridge (68.7, 31.3), with
+-- [WC]'s Razormaw hills (63, 31) naming the same raptor ground;
+-- Thick Leather's Tanaris pin is [WC]'s basilisk camp (43, 60) over
+-- [WM]'s Gadgetzan stop (47.1, 28.2), while in Feralas the two agree
+-- ((72, 44) [WC] ≈ (70.5, 44.9) [WM], east of Camp Mojache).
+-- Hide pins ride on the paired leather's camp: a hide skins off the
+-- same beasts as its leather ([WH-S]; [WGF] says it outright for
+-- Light Hide), so a hide entry repeats its leather's sourced camp.
 --
 -- COVERAGE (stated honestly, per §2.2): the leveling set — herbs and ores
 -- of the leveling zones with sourced zone lists, all six cloth tiers, and
@@ -139,18 +183,42 @@ D.Materials = {
   -- ── Cloth (farmed drops: areas allowed) ──────────────────────────────
   { name = "Linen Cloth", kind = "cloth", band = { 5, 20 }, zones = {
     "Loch Modan", "Westfall", "The Barrens" }, areas = { -- [WH-C][WGF]
-      -- The design's own worked example (§2.1): the label is the answer;
-      -- coordinates are measured in-client, never transcribed (see header).
-      { zone = "Westfall", label = "Defias camps" },
+      -- The design's own worked example (§2.1). The Westfall camp now
+      -- carries [BT]'s stated coordinates for the Jangolode Mine camp
+      -- (its best Alliance linen camp); see the header's pin rule.
+      { zone = "Westfall", label = "Defias camps at Jangolode Mine", x = 0.47, y = 0.19 }, -- [BT]
+      { zone = "Loch Modan", label = "Stonesplinter Valley", x = 0.33, y = 0.79 }, -- [BT]
+      { zone = "The Barrens", label = "Thorn Hill", x = 0.57, y = 0.26 }, -- [BT]
     } },
   { name = "Wool Cloth", kind = "cloth", band = { 16, 30 }, zones = {
-    "Redridge Mountains", "Stonetalon Mountains", "Ashenvale" } }, -- [WH-C][WGF]
+    "Redridge Mountains", "Stonetalon Mountains", "Ashenvale" }, areas = { -- [WH-C][WGF]
+      -- Redridge: the Blackrock clan is the wool answer [VWWH]; the pin
+      -- is [KEL]'s Blackrock Gladiator spawn centre ("most of them
+      -- around 68.2, 54.9"), the camp's wool mob.
+      { zone = "Redridge Mountains", label = "Blackrock orc camps", x = 0.682, y = 0.549 }, -- [KEL]
+      { zone = "Stonetalon Mountains", label = "Charred Vale", x = 0.37, y = 0.67 }, -- [WT]
+      { zone = "Ashenvale", label = "Thistlefur furbolgs", x = 0.31, y = 0.46 }, -- [WT]
+    } },
   { name = "Silk Cloth", kind = "cloth", band = { 28, 40 }, zones = {
-    "Desolace", "Thousand Needles", "Stranglethorn Vale" } }, -- [WH-C][WGF]
+    "Desolace", "Thousand Needles", "Stranglethorn Vale" }, areas = { -- [WH-C][WGF]
+      { zone = "Desolace", label = "Burning Blade camp", x = 0.57, y = 0.31 }, -- [WT]
+      { zone = "Thousand Needles", label = "Galak centaur camps", x = 0.19, y = 0.22 }, -- [WT]
+      { zone = "Stranglethorn Vale", label = "Bloodscalp ruins", x = 0.29, y = 0.20 }, -- [WT]
+    } },
   { name = "Mageweave Cloth", kind = "cloth", band = { 38, 50 }, zones = {
-    "Felwood", "Tanaris", "Feralas" } }, -- [WH-C][WGF]
+    "Felwood", "Tanaris", "Feralas" }, areas = { -- [WH-C][WGF]
+      { zone = "Felwood", label = "Deadwood Village", x = 0.49, y = 0.89 }, -- [WT]
+      { zone = "Tanaris", label = "Dunemaul Compound", x = 0.43, y = 0.56 }, -- [WT]
+      { zone = "Feralas", label = "Grimtotem camps", x = 0.70, y = 0.41 }, -- [WT]
+    } },
   { name = "Runecloth", kind = "cloth", band = { 50, 60 }, zones = {
-    "Eastern Plaguelands", "Western Plaguelands", "Blasted Lands" } }, -- [WH-C][WGF]
+    "Eastern Plaguelands", "Western Plaguelands", "Blasted Lands" }, areas = { -- [WH-C][WGF]
+      { zone = "Eastern Plaguelands", label = "Zul'Mashar", x = 0.61, y = 0.12 }, -- [BT]
+      { zone = "Western Plaguelands", label = "Gahrron's Withering", x = 0.63, y = 0.58 }, -- [BT]
+      -- Blasted Lands: [WT] names Dreadmaul Hold but states no
+      -- coordinates for it, so this area stays unmarked on purpose.
+      { zone = "Blasted Lands", label = "Dreadmaul Hold" }, -- [WT]
+    } },
   -- Felcloth: the tier and its demon band are sourced [WH-C]; no consulted
   -- source names its zones with confidence, so the floor is honestly empty
   -- (§2.2) — the lookup shows the gap line and memory still records it.
@@ -161,43 +229,77 @@ D.Materials = {
     "Mulgore", "Durotar", "Elwynn Forest", "Dun Morogh" } }, -- [WGF]
   { name = "Light Leather", kind = "leather", zones = {
     "The Barrens", "Darkshore", "Loch Modan", "Elwynn Forest", "Mulgore" }, areas = { -- [WGF][WH-L]
-      { zone = "The Barrens", label = "Raptors, Plainstriders, Zhevras", beasts = { "Raptors", "Plainstriders", "Zhevras" } },
-      { zone = "Darkshore", label = "Bears, Foreststriders", beasts = { "Bears", "Foreststriders" } },
-      { zone = "Loch Modan", label = "Boars, Bears, Crocolisks", beasts = { "Boars", "Bears", "Crocolisks" } },
+      { zone = "The Barrens", label = "Raptors, Plainstriders, Zhevras", beasts = { "Raptors", "Plainstriders", "Zhevras" }, x = 0.52, y = 0.28 }, -- [WC]
+      { zone = "Darkshore", label = "Bears, Foreststriders", beasts = { "Bears", "Foreststriders" }, x = 0.46, y = 0.40 }, -- [WC]
+      { zone = "Loch Modan", label = "Boars, Bears, Crocolisks", beasts = { "Boars", "Bears", "Crocolisks" }, x = 0.61, y = 0.53 }, -- [WC]
+      { zone = "Elwynn Forest", label = "Tower of Azora", x = 0.604, y = 0.713 }, -- [WM]
     } },
   { name = "Light Hide", kind = "leather", zones = {
     "The Barrens", "Darkshore", "Ashenvale" }, areas = { -- [WGF]
-      { zone = "The Barrens", label = "Raptors, Plainstriders, Zhevras", beasts = { "Raptors", "Plainstriders", "Zhevras" } },
-      { zone = "Darkshore", label = "Bears, Foreststriders", beasts = { "Bears", "Foreststriders" } },
+      -- The hide pins repeat the paired leather's camps (see header):
+      -- the same beasts, the same stated coordinates.
+      { zone = "The Barrens", label = "Raptors, Plainstriders, Zhevras", beasts = { "Raptors", "Plainstriders", "Zhevras" }, x = 0.52, y = 0.28 }, -- [WC]
+      { zone = "Darkshore", label = "Bears, Foreststriders", beasts = { "Bears", "Foreststriders" }, x = 0.46, y = 0.40 }, -- [WC]
     } },
   { name = "Medium Leather", kind = "leather", zones = {
     "The Barrens", "Ashenvale", "Thousand Needles", "Wetlands" }, areas = { -- [WGF]
-      { zone = "Wetlands", label = "Crocolisks, Raptors", beasts = { "Crocolisks", "Raptors" } }, -- [GCY]
+      { zone = "Wetlands", label = "Crocolisks, Raptors", beasts = { "Crocolisks", "Raptors" }, x = 0.687, y = 0.313 }, -- [GCY][WM]
       { zone = "Thousand Needles", label = "Tortoises", beasts = { "Tortoises" } }, -- [WGF]
+      { zone = "Thousand Needles", label = "Hyenas, Cougars", beasts = { "Hyenas", "Cougars" }, x = 0.31, y = 0.36 }, -- [WC]
+      { zone = "Ashenvale", label = "Stags, Wolves, Terrowulfs", beasts = { "Stags", "Wolves", "Terrowulfs" }, x = 0.62, y = 0.49 }, -- [WC]
+      { zone = "The Barrens", label = "Stormhide, Hecklefang Stalkers", beasts = { "Stormhide", "Hecklefang Stalkers" }, x = 0.47, y = 0.77 }, -- [WC]
     } },
   { name = "Medium Hide", kind = "leather", zones = {
-    "The Barrens", "Ashenvale", "Thousand Needles" } }, -- [WGF]
+    "The Barrens", "Ashenvale", "Thousand Needles" }, areas = { -- [WGF]
+      -- The paired leather's camps, repeated for the hide (see header).
+      { zone = "The Barrens", label = "Stormhide, Hecklefang Stalkers", beasts = { "Stormhide", "Hecklefang Stalkers" }, x = 0.47, y = 0.77 }, -- [WC]
+      { zone = "Ashenvale", label = "Stags, Wolves, Terrowulfs", beasts = { "Stags", "Wolves", "Terrowulfs" }, x = 0.62, y = 0.49 }, -- [WC]
+      { zone = "Thousand Needles", label = "Hyenas, Cougars", beasts = { "Hyenas", "Cougars" }, x = 0.31, y = 0.36 }, -- [WC]
+    } },
   { name = "Heavy Leather", kind = "leather", zones = {
     "Dustwallow Marsh", "Stranglethorn Vale", "Tanaris", "Desolace" }, areas = { -- [WGF]
       { zone = "Desolace", label = "Hyenas, Scorpids, Basilisks", beasts = { "Hyenas", "Scorpids", "Basilisks" } }, -- [GCY]
       { zone = "Stranglethorn Vale", label = "Beasts around Nesingwary's camp" }, -- [GCY]
+      { zone = "Dustwallow Marsh", label = "Bloodfen Raptors, Drywallow Crocolisks", beasts = { "Bloodfen Raptors", "Drywallow Crocolisks" }, x = 0.42, y = 0.60 }, -- [WC]
+      { zone = "Stranglethorn Vale", label = "Panthers, Tigresses", beasts = { "Panthers", "Tigresses" }, x = 0.40, y = 0.33 }, -- [WC]
+      { zone = "Desolace", label = "Kodo Graveyard", beasts = { "Kodos", "Basilisks" }, x = 0.55, y = 0.52 }, -- [WC]
+      -- Tanaris: [WC]'s western camp, whose Glasshide and Blisterpaw
+      -- beasts [WGF]'s table shows yielding Heavy at this level.
+      { zone = "Tanaris", label = "Basilisks, Hyenas", beasts = { "Glasshide Basilisks", "Blisterpaw Hyenas" }, x = 0.43, y = 0.60 }, -- [WC][WGF]
     } },
   { name = "Heavy Hide", kind = "leather", zones = {
-    "Dustwallow Marsh", "Stranglethorn Vale", "Tanaris" } }, -- [WGF]
+    "Dustwallow Marsh", "Stranglethorn Vale", "Tanaris" }, areas = { -- [WGF]
+      -- The paired leather's camps, repeated for the hide (see header).
+      { zone = "Dustwallow Marsh", label = "Bloodfen Raptors, Drywallow Crocolisks", beasts = { "Bloodfen Raptors", "Drywallow Crocolisks" }, x = 0.42, y = 0.60 }, -- [WC]
+      { zone = "Stranglethorn Vale", label = "Panthers, Tigresses", beasts = { "Panthers", "Tigresses" }, x = 0.40, y = 0.33 }, -- [WC]
+      { zone = "Tanaris", label = "Basilisks, Hyenas", beasts = { "Glasshide Basilisks", "Blisterpaw Hyenas" }, x = 0.43, y = 0.60 }, -- [WC][WGF]
+    } },
   { name = "Thick Leather", kind = "leather", zones = {
     "Dustwallow Marsh", "Tanaris", "Feralas", "Azshara" }, areas = { -- [WGF]
-      { zone = "Tanaris", label = "Scorpids, Basilisks, Hyenas", beasts = { "Scorpids", "Basilisks", "Hyenas" } }, -- [GCY]
-      { zone = "Feralas", label = "Bears, Wolves, Hippogryphs", beasts = { "Bears", "Wolves", "Hippogryphs" } }, -- [GCY]
+      { zone = "Tanaris", label = "Scorpids, Basilisks, Hyenas", beasts = { "Scorpids", "Basilisks", "Hyenas" }, x = 0.43, y = 0.60 }, -- [GCY][WC]
+      { zone = "Feralas", label = "Bears, Wolves, Hippogryphs", beasts = { "Bears", "Wolves", "Hippogryphs" }, x = 0.72, y = 0.44 }, -- [GCY][WC]
+      { zone = "Dustwallow Marsh", label = "Stonemaul Ruins", beasts = { "Dragonkin" }, x = 0.447, y = 0.663 }, -- [WM][WF]
+      { zone = "Azshara", label = "Lake Mennar", x = 0.429, y = 0.796 }, -- [WM]
     } },
   { name = "Thick Hide", kind = "leather", zones = {
-    "Tanaris", "Azshara", "Feralas" } }, -- [WGF]
+    "Tanaris", "Azshara", "Feralas" }, areas = { -- [WGF]
+      -- The paired leather's camps, repeated for the hide (see header).
+      { zone = "Tanaris", label = "Scorpids, Basilisks, Hyenas", beasts = { "Scorpids", "Basilisks", "Hyenas" }, x = 0.43, y = 0.60 }, -- [WC]
+      { zone = "Azshara", label = "Lake Mennar", x = 0.429, y = 0.796 }, -- [WM]
+      { zone = "Feralas", label = "Bears, Wolves, Hippogryphs", beasts = { "Bears", "Wolves", "Hippogryphs" }, x = 0.72, y = 0.44 }, -- [WC]
+    } },
   { name = "Rugged Leather", kind = "leather", zones = {
     "Azshara", "Eastern Plaguelands", "Winterspring" }, areas = { -- [WGF]
-      { zone = "Eastern Plaguelands", label = "Plaguehounds, Plaguebats", beasts = { "Plaguehounds", "Plaguebats" } }, -- [GCY]
+      { zone = "Eastern Plaguelands", label = "Plaguehounds, Plaguebats", beasts = { "Plaguehounds", "Plaguebats" }, x = 0.48, y = 0.40 }, -- [GCY][WC]
       { zone = "Winterspring", label = "Bears, Chimerae", beasts = { "Bears", "Chimerae" } }, -- [GCY]
+      { zone = "Winterspring", label = "Frostsabers", beasts = { "Frostsabers", "Shardtooth Bears", "Chillwinds" }, x = 0.55, y = 0.25 }, -- [WC]
     } },
   { name = "Rugged Hide", kind = "leather", zones = {
-    "Winterspring", "Eastern Plaguelands", "Azshara" } }, -- [WGF]
+    "Winterspring", "Eastern Plaguelands", "Azshara" }, areas = { -- [WGF]
+      -- The paired leather's camps, repeated for the hide (see header).
+      { zone = "Winterspring", label = "Frostsabers", beasts = { "Frostsabers", "Shardtooth Bears", "Chillwinds" }, x = 0.55, y = 0.25 }, -- [WC]
+      { zone = "Eastern Plaguelands", label = "Plaguehounds, Plaguebats", beasts = { "Plaguehounds", "Plaguebats" }, x = 0.48, y = 0.40 }, -- [WC]
+    } },
 }
 
 -- Name index, built once at load: the recorder and the reagent buttons

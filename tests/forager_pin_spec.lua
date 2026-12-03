@@ -3,8 +3,10 @@
 --   * map marks are for farmed drops only: herbs and ore never pin;
 --   * the player's own recorded spot outranks the floor's generic area;
 --   * the pin is the NEAREST own spot to where the player stands;
---   * a known area without measured coordinates is honestly "unmarked"
---     (coordinates are never transcribed from a guess — see Data.lua);
+--   * a floor area whose camp carries SOURCED coordinates pins (the
+--     Dec 2 sourcing pass — see Data.lua's pin rule); a known area
+--     without sourced coordinates is honestly "unmarked" (coordinates
+--     are never transcribed from a guess);
 --   * choosing another material clears the live pin.
 --
 -- Fails on unmodified main: Modules/Forager does not exist there.
@@ -48,13 +50,22 @@ FG.RecordFind("Peacebloom", { zone = "Westfall", x = 0.40, y = 0.60 })
 pin, why = FG.PinFor("Peacebloom", "Westfall", 0.5, 0.5)
 check(pin == nil and why == "notdroppable", "a found herb still gets no pin")
 
--- ── Known area, no coordinates yet: honestly unmarked ──────────────────
+-- ── Sourced floor pins, and the honestly unmarked remainder ───────────
+-- (The Dec 2 sourcing pass: these checks pin the shipped data's
+-- coordinates to the sources Data.lua's header cites.)
 pin, why = FG.PinFor("Linen Cloth", "Westfall", 0.5, 0.5)
-check(pin == nil and why == "unmarked",
-  "the Defias-camps area is labelled but unmeasured: no pin, and the reason says so")
+check(type(pin) == "table" and pin.own == false and pin.x == 0.47 and pin.y == 0.19,
+  "the Jangolode Mine camp carries its sourced coordinates: a floor pin, not the player's")
 pin, why = FG.PinFor("Medium Leather", "Wetlands", 0.5, 0.5)
-check(pin == nil and why == "unmarked", "a leather area without coordinates is unmarked too")
+check(type(pin) == "table" and pin.own == false and pin.x == 0.687 and pin.y == 0.313,
+  "the Raptor Ridge camp pins from its sourced coordinates too")
+pin, why = FG.PinFor("Runecloth", "Blasted Lands", 0.5, 0.5)
+check(pin == nil and why == "unmarked",
+  "Dreadmaul Hold is named but no source states its coordinates: honestly unmarked")
 pin, why = FG.PinFor("Linen Cloth", "Loch Modan", 0.5, 0.5)
+check(type(pin) == "table" and pin.own == false and pin.x == 0.33 and pin.y == 0.79,
+  "Stonesplinter Valley pins from its sourced coordinates")
+pin, why = FG.PinFor("Light Leather", "Mulgore", 0.5, 0.5)
 check(pin == nil and why == "none", "a zone with no area and no find has nothing to mark")
 
 -- ── The player's own spot outranks the area, and the nearest wins ──────

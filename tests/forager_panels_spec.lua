@@ -230,8 +230,13 @@ if westfall then
   local before = #mapCalls.waypoints
   click(westfall)
   check(mapCalls.mapID == 1436, "the map opens at Westfall (1436)")
-  check(#mapCalls.waypoints == before,
-    "no recorded find in Westfall: the map opens with no waypoint")
+  check(#mapCalls.waypoints == before + 1,
+    "no recorded find in Westfall: the floor's farming pin drops the waypoint")
+  local wp = mapCalls.waypoints[#mapCalls.waypoints]
+  check(type(wp) == "table" and wp.uiMapID == 1436
+    and type(wp.position) == "table"
+    and wp.position.x == 0.47 and wp.position.y == 0.19,
+    "the waypoint sits on the Jangolode Mine farming area (0.47, 0.19)")
 end
 
 check(zoneButton("Zephras Isle") == nil,
