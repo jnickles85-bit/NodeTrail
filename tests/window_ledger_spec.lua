@@ -158,10 +158,16 @@ end
 -- The card states the palette as hex; the theme must hold those values, not
 -- "something close". A drifted token changes the drawing without changing a row,
 -- so it is pinned here rather than left to the eye.
+-- The VALUES below are the warm set (Jeremy's Dec 2, 2026 overhaul ruling:
+-- the blue-grey slate read "outer spacey" and is out, pack-wide). The
+-- Ledger's structure — one flat ruled sheet, these token names, the type
+-- sizes — is the Nov 14 drawing unchanged; only its colours warmed. The
+-- verdict pair stays #22C55E / #F59E0B: it is the One Ledger parity line
+-- with the vendored body (Constants.lua), not a palette choice.
 local HEX = {
-  bg = "14161a", band = "191c22", surface = "1b1f26", raised = "20242c",
-  text = "eef1f5", muted = "a8b2c0", dim = "7c8695",
-  upgrade = "22c55e", tradeoff = "f59e0b", noupgrade = "8b95a5", -- One Ledger (StatForge C2)
+  bg = "171310", band = "1e1913", surface = "262019", raised = "322a1f",
+  text = "ede3cb", muted = "b3a487", dim = "877a63",
+  upgrade = "22c55e", tradeoff = "f59e0b", noupgrade = "9a8c74", -- One Ledger (StatForge C2)
 }
 check(type(T.ledgerPalette) == "table", "the theme publishes the ledger palette")
 for name, hex in pairs(HEX) do

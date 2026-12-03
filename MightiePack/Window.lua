@@ -19,20 +19,27 @@
 -- frame and its content cannot drift apart. tests/theme_tokens_spec.lua holds
 -- the line: a colour literal written inline here fails the suite.
 --
--- The hierarchy is three bands and one body:
+-- The hierarchy is a sidebar and one body (the warm overhaul, Dec 2,
+-- 2026 — the Polestar layout lessons Jeremy kept, on the MasterCraft
+-- palette he picked; the top title band and tab strip are gone):
 --
---   title band   the pack's name, its version, the status line, the close
---                button — one plane, one hairline under it
+--   sidebar      the pack's brand ("MightiePack" + version) at its head,
+--                the status line under it, the module entries as the
+--                navigation, and Pack Settings at its foot. It is also
+--                the drag handle.
 --   status line  what Touchstone knows right now (off / waiting / no data /
 --                scored / verdicts present). Jeremy's promise is "see yes, and
 --                trust it", so the frame states the real state at a glance and
 --                never a state the data does not support.
---   tab strip    two text tabs; the current one carries an accent underline
---   content      one host per tab, inset from the frame on the grid
+--   content      one host per tab, right of the sidebar; the active
+--                module's own heading leads it. The Touchstone verdict
+--                summary strip heads the Touchstone content ONLY — it
+--                never rides over another module's tab, and the counts
+--                are stated once, there, not also in the sidebar.
 --
 -- What this file owns:
---   * the frame, its title band, its drag, its close and its ESC entry;
---   * the outer tab buttons and the content hosts;
+--   * the frame, its sidebar, its drag, its close and its ESC entry;
+--   * the sidebar's navigation buttons and the content hosts;
 --   * the status line and the state it reads;
 --   * where the window was last put — ONE SavedVariables key with a default,
 --     never an existing position key (hard rule 1);
@@ -71,8 +78,6 @@ end
 W.NAME = "MightiePackWindow"
 W.WIDTH = T.size.windowW
 W.HEIGHT = T.size.windowH
-W.TITLE_HEIGHT = T.size.titleBand
-W.TABS_HEIGHT = T.size.tabStrip
 W.DEFAULT_TAB = "settings"
 W.TABS = { "touchstone", "forager", "settings" }
 W.TAB_LABELS = {
@@ -161,7 +166,7 @@ end
 -- There is no separate "scanning" flag in the advisor: a scan either runs to
 -- completion inside the call or is deferred by combat (ChestAdvisor._scanDeferred,
 -- B17). "waiting" is that deferral — the only honest in-flight state there is,
--- and it says exactly what it is, so the band cannot claim a scan is running
+-- and it says exactly what it is, so the line cannot claim a scan is running
 -- when nothing is.
 local TRADE_OFF_FALLBACK = "TRADE_OFF"
 
@@ -372,9 +377,9 @@ function W.PaintSummary()
 end
 
 -- ── Frame ─────────────────────────────────────────────────────────────────
---- Paint one tab: its label colour, its plate, its underline and its button
---- state. One helper, so the hover script and the state repaint cannot
---- disagree.
+--- Paint one nav entry: its label colour, its plate, its accent bar and
+--- its button state. One helper, so the hover script and the state
+--- repaint cannot disagree.
 function W.PaintTab(id)
   local btn = W.tabButtons and W.tabButtons[id]
   if type(btn) ~= "table" then return false end
@@ -392,8 +397,8 @@ function W.PaintTab(id)
     local er, eg, eb, ea = T.R("hairline", current and 0.85 or 0.35)
     call(btn, "SetBackdropBorderColor", er, eg, eb, ea)
   end
-  if type(btn.underline) == "table" then
-    if current then call(btn.underline, "Show") else call(btn.underline, "Hide") end
+  if type(btn.accent) == "table" then
+    if current then call(btn.accent, "Show") else call(btn.accent, "Hide") end
   end
   if type(btn.SetButtonState) == "function" then
     -- No lock. `SetButtonState(state, true)` was passed here once, which locks
@@ -401,7 +406,7 @@ function W.PaintTab(id)
     -- three to NORMAL. A locked button ignores mouse-driven state changes, and
     -- this was the one thing in the code that applied to all buttons at once,
     -- i.e. consistent with the whole row being dead rather than one tab.
-    -- The plate and the underline are what distinguish current from the rest,
+    -- The plate and the accent bar are what distinguish current from the rest,
     -- so the lock bought nothing.
     pcall(btn.SetButtonState, btn, current and "PUSHED" or "NORMAL")
   end
@@ -432,9 +437,9 @@ function W._Ensure()
   -- present, wired and correct, and never reached; the OUTER tabs worked
   -- because they are children of this frame, in the same DIALOG strata.
   --
-  -- Nothing is lost by turning it off: dragging lives on the title band
-  -- (`band:EnableMouse(true)` + RegisterForDrag, below), the tab row and the
-  -- close button are their own buttons, and the "do not click through to the
+  -- Nothing is lost by turning it off: dragging lives on the sidebar
+  -- (`side:EnableMouse(true)` + RegisterForDrag, below), the nav entries
+  -- and the close button are their own buttons, and the "do not click through to the
   -- world" duty moves DOWN to the fill, which is the only frame that should
   -- own empty window space. See W.bg, below.
   call(f, "EnableMouse", false)
@@ -612,91 +617,112 @@ function W._Ensure()
     end
   end)
 
-  -- ── The title band ───────────────────────────────────────────────────────
-  -- One plane across the top: the pack's name, its version, the status line,
-  -- and the close button. It is also the drag handle — a band that looks like a
-  -- header should behave like one.
-  local band = newFrame("Frame", nil, f, "BackdropTemplate")
-    or newFrame("Frame", nil, f)
-  W.titleBar = band
-  -- THE ROUNDED BAND (Phase 3 fix, second defect): the header strip's fill
-  -- is drawn from the shipped panel-band art — rounded at the top, square
-  -- at the bottom (interior) — for the same reason as the window fill: a
-  -- flat backdrop band is a square sheet, and its top corners sat outside
-  -- the ring's arc as little square ears (the owner's v0.3.23-beta
-  -- screenshots). The flat fill stands if the art cannot be resolved.
-  if type(band) == "table" then
-    local bandDrawn = false
-    if type(SF) == "table" and type(SF.AssetPath) == "function"
-      and type(band.CreateTexture) == "function" then
-      local path = SF.AssetPath("panel-band.tga")
-      local T3, CORNER = 1 / 3, 24
-      local br, bgc, bb, ba = T.R("titleBand")
-      local pieces = {}
-      local function bpiece(coords, point, relPoint, x, y, w, h,
-                            point2, relPoint2, x2, y2)
-        local t = band:CreateTexture(nil, "BACKGROUND")
-        t:SetTexture(path)
-        t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
-        t:SetVertexColor(br, bgc, bb, ba or 1)
-        if w then t:SetSize(w, h) end
-        t:SetPoint(point, band, relPoint, x, y)
-        if point2 then t:SetPoint(point2, band, relPoint2, x2, y2) end
-        pieces[#pieces + 1] = t
-        return t
-      end
-      bpiece({ 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER)
-      bpiece({ 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER)
-      bpiece({ 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 0, 0, CORNER, CORNER)
-      bpiece({ 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0, CORNER, CORNER)
-      bpiece({ T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", CORNER, 0, nil, nil,
-        "TOPRIGHT", "TOPRIGHT", -CORNER, 0):SetHeight(CORNER)
-      bpiece({ T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", CORNER, 0, nil, nil,
-        "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, 0):SetHeight(CORNER)
-      bpiece({ 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", 0, -CORNER, nil, nil,
-        "BOTTOMLEFT", "BOTTOMLEFT", 0, CORNER):SetWidth(CORNER)
-      bpiece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", 0, -CORNER, nil, nil,
-        "BOTTOMRIGHT", "BOTTOMRIGHT", 0, CORNER):SetWidth(CORNER)
-      bpiece({ T3, 2 * T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", CORNER, -CORNER,
+  -- Nine-slice art, tinted: the mechanism the window fill and the frame
+  -- ring above already use, factored for the sidebar's two skins (its
+  -- wood fill and its brass edge). Returns the pieces, or nil when the
+  -- art cannot be resolved — the caller then falls back to a flat fill.
+  local function slice9(host, path, layer, r, g, b, a, withCentre)
+    if type(host) ~= "table" or type(host.CreateTexture) ~= "function" then
+      return nil
+    end
+    local T3, CORNER = 1 / 3, 24
+    local pieces = {}
+    local function piece(coords, point, relPoint, x, y, w, h,
+                         point2, relPoint2, x2, y2)
+      local t = host:CreateTexture(nil, layer)
+      t:SetTexture(path)
+      t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+      t:SetVertexColor(r, g, b, a or 1)
+      if w then t:SetSize(w, h) end
+      t:SetPoint(point, host, relPoint, x, y)
+      if point2 then t:SetPoint(point2, host, relPoint2, x2, y2) end
+      pieces[#pieces + 1] = t
+      return t
+    end
+    piece({ 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER)
+    piece({ 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER)
+    piece({ 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 0, 0, CORNER, CORNER)
+    piece({ 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0, CORNER, CORNER)
+    piece({ T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", CORNER, 0, nil, nil,
+      "TOPRIGHT", "TOPRIGHT", -CORNER, 0):SetHeight(CORNER)
+    piece({ T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", CORNER, 0, nil, nil,
+      "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, 0):SetHeight(CORNER)
+    piece({ 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", 0, -CORNER, nil, nil,
+      "BOTTOMLEFT", "BOTTOMLEFT", 0, CORNER):SetWidth(CORNER)
+    piece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", 0, -CORNER, nil, nil,
+      "BOTTOMRIGHT", "BOTTOMRIGHT", 0, CORNER):SetWidth(CORNER)
+    if withCentre then
+      piece({ T3, 2 * T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", CORNER, -CORNER,
         nil, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, CORNER)
-      W.bandFill = pieces
-      bandDrawn = true
     end
-    if not bandDrawn then T.FillBackdrop(band, "titleBand", {}) end
-  end
-  call(band, "SetPoint", "TOPLEFT", f, "TOPLEFT", 0, 0)
-  call(band, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", 0, 0)
-  call(band, "SetHeight", T.size.titleBand)
-  call(band, "EnableMouse", true)
-  if type(band.RegisterForDrag) == "function" then
-    pcall(band.RegisterForDrag, band, "LeftButton")
-    pcall(band.SetScript, band, "OnDragStart", function()
-      if type(f.StartMoving) == "function" then pcall(f.StartMoving, f) end
-    end)
-    pcall(band.SetScript, band, "OnDragStop", function()
-      -- Save the position ONLY here: a drag is the one event that moves it.
-      if type(f.StopMovingOrSizing) == "function" then
-        pcall(f.StopMovingOrSizing, f)
-      end
-      W.SavePosition()
-    end)
-  end
-  -- The hairline that separates the band from the tab strip.
-  local rule = type(band.CreateTexture) == "function" and band:CreateTexture(nil, "ARTWORK") or nil
-  if type(rule) == "table" then
-    local r, g, b, a = T.R("hairline")
-    if type(rule.SetColorTexture) == "function" then
-      pcall(rule.SetColorTexture, rule, r, g, b, a)
-    end
-    call(rule, "SetHeight", T.space.hair)
-    call(rule, "SetPoint", "BOTTOMLEFT", band, "BOTTOMLEFT", 0, 0)
-    call(rule, "SetPoint", "BOTTOMRIGHT", band, "BOTTOMRIGHT", 0, 0)
+    return pieces
   end
 
-  local title = newFontString(band, T.font.display)
+  -- ── The sidebar ──────────────────────────────────────────────────────────
+  -- The pack's furniture, down the left: the brand at its head, the
+  -- status line under it, the module entries as the navigation, and
+  -- Pack Settings at its foot. It replaces the title band AND the tab
+  -- strip (the warm overhaul, Dec 2, 2026): there is no band across the
+  -- top any more, so the content's own heading leads the content. The
+  -- sidebar is also the drag handle — the surface that names the pack
+  -- is the surface that moves it.
+  --
+  -- Its skin is DRAWN, not backdropped, for the reason the band's was:
+  -- the sidebar spans the window's full height at its left edge, and a
+  -- flat square fill's corners would poke past the frame ring's rounded
+  -- corners (the owner's v0.3.23-beta "square ears" on the old band).
+  -- So the wood fill and the brass edge are nine-slice art tinted from
+  -- the theme; the flat fill stands if the art cannot be resolved. The
+  -- frame sits at the fill's level — below the window frame's own — so
+  -- the ring draws over its outer edge, the same ordering W.bg's level
+  -- already guarantees for the field (card t_5d0cc41a).
+  local side = newFrame("Frame", nil, f, "BackdropTemplate")
+    or newFrame("Frame", nil, f)
+  W.sidebar = side
+  if type(side) == "table" then
+    call(side, "SetPoint", "TOPLEFT", f, "TOPLEFT", T.space.sm, -T.space.sm)
+    call(side, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", T.space.sm, T.space.sm)
+    call(side, "SetWidth", T.size.sidebarW - T.space.md)
+    local okSideLevel, winLevel = call(f, "GetFrameLevel")
+    if okSideLevel and type(winLevel) == "number" then
+      call(side, "SetFrameLevel", math.max(1, winLevel - 1))
+    end
+    call(side, "EnableMouse", true)
+    if type(side.RegisterForDrag) == "function" then
+      pcall(side.RegisterForDrag, side, "LeftButton")
+      pcall(side.SetScript, side, "OnDragStart", function()
+        if type(f.StartMoving) == "function" then pcall(f.StartMoving, f) end
+      end)
+      pcall(side.SetScript, side, "OnDragStop", function()
+        -- Save the position ONLY here: a drag is the one event that moves it.
+        if type(f.StopMovingOrSizing) == "function" then
+          pcall(f.StopMovingOrSizing, f)
+        end
+        W.SavePosition()
+      end)
+    end
+    local sideDrawn = false
+    if type(SF) == "table" and type(SF.AssetPath) == "function" then
+      local sr, sg, sb, sa = T.R("sidebarBg")
+      local fill = slice9(side, SF.AssetPath("panel-fill.tga"), "BACKGROUND",
+        sr, sg, sb, sa, true)
+      if fill then
+        W.sidebarFill = fill
+        local er, eg, eb = T.R("cardLine")
+        local edge = slice9(side, SF.AssetPath("panel-edge.tga"), "BORDER",
+          er, eg, eb, 1, false)
+        if edge then W.sidebarEdge = edge end
+        sideDrawn = true
+      end
+    end
+    if not sideDrawn then T.FillBackdrop(side, "sidebarBg", { edge = "cardLine" }) end
+  end
+
+  -- ── The brand block: the pack's name and version, at the sidebar's head ──
+  local title = newFontString(side, T.font.display)
   W.title = title
   if type(title) == "table" then
-    call(title, "SetPoint", "TOPLEFT", band, "TOPLEFT", T.space.md, -T.space.sm)
+    call(title, "SetPoint", "TOPLEFT", side, "TOPLEFT", T.space.md, -T.space.md)
     local r, g, b, a = T.R("text")
     call(title, "SetTextColor", r, g, b, a)
     call(title, "SetText", "MightiePack")
@@ -721,7 +747,7 @@ function W._Ensure()
     if okV then label = pkg.VersionLabel(v) end
   end
   if type(title) == "table" and label then
-    local version = newFontString(band, T.font.small)
+    local version = newFontString(side, T.font.small)
     W.version = version
     if type(version) == "table" then
       call(version, "SetPoint", "LEFT", title, "RIGHT", T.space.sm, 0)
@@ -731,28 +757,40 @@ function W._Ensure()
     end
   end
 
-  -- The status line: a dot and a sentence. It is the window's promise that what
-  -- the player sees is what Touchstone actually knows.
-  local dot = swatch(band, "dotOff", T.size.statusDot, T.size.statusDot)
+  -- The status line: a dot and a sentence, under the brand. It is the
+  -- window's promise that what the player sees is what Touchstone
+  -- actually knows. (It states the ADVISOR's state once, here — the
+  -- verdict counts themselves live on the Touchstone tab's summary
+  -- strip and nowhere else.)
+  local dot = swatch(side, "dotOff", T.size.statusDot, T.size.statusDot)
   if type(dot) == "table" then
     W.statusDot = dot
-    call(dot, "SetPoint", "TOPLEFT", band, "TOPLEFT", T.space.md, -(T.space.lg + T.space.xs))
-    local fs = newFontString(band, T.font.small)
+    call(dot, "SetPoint", "TOPLEFT", side, "TOPLEFT",
+      T.space.md, -(T.space.md + T.space.xl))
+    local fs = newFontString(side, T.font.small)
     W.statusText = fs
     if type(fs) == "table" then
       call(fs, "SetPoint", "LEFT", dot, "RIGHT", T.space.sm, 0)
-      -- Left of the close button, so a long line cannot run under it.
-      call(fs, "SetPoint", "RIGHT", band, "RIGHT", -(T.space.xl + T.space.md), 0)
+      -- Left of the sidebar's right edge, so a long line cannot run past it.
+      call(fs, "SetPoint", "RIGHT", side, "RIGHT", -T.space.md, 0)
       call(fs, "SetJustifyH", "LEFT")
       local r, g, b, a = T.R("textMuted")
       call(fs, "SetTextColor", r, g, b, a)
     end
   end
 
-  local close = newFrame("Button", nil, band, "UIPanelCloseButton") or newFrame("Button", nil, band)
+  -- The close button floats over the content column's top-right corner
+  -- (the band that used to carry it is gone). Its level is raised above
+  -- the hosts, so a hosted panel filling its host can never take its
+  -- clicks — the same +N level trick the nav buttons use.
+  local close = newFrame("Button", nil, f, "UIPanelCloseButton") or newFrame("Button", nil, f)
   if type(close) == "table" then
     call(close, "ClearAllPoints")
-    call(close, "SetPoint", "TOPRIGHT", band, "TOPRIGHT", -T.space.sm, -T.space.sm)
+    call(close, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -T.space.sm, -T.space.sm)
+    local okCloseLevel, closeBase = call(f, "GetFrameLevel")
+    if okCloseLevel and type(closeBase) == "number" then
+      call(close, "SetFrameLevel", closeBase + 20)
+    end
     -- The template brings its own art. Only a client that refused the template
     -- needs the fallback, and even that draws from the theme's texture list.
     if type(close.GetNormalTexture) ~= "function" and type(close.SetNormalTexture) == "function" then
@@ -762,56 +800,48 @@ function W._Ensure()
     W.close = close
   end
 
-  -- ── The tab strip ────────────────────────────────────────────────────────
-  -- Text tabs on the grid: no boxes, no plates at rest. The current tab is the
-  -- one with the accent underline; hover lifts only the label. The plate
-  -- backdrop still exists (transparent at rest) because it is what the click
-  -- affordance is drawn on and what the hover tint uses.
-  local strip = newFrame("Frame", nil, f)
-  W.tabStrip = strip
-  call(strip, "SetPoint", "TOPLEFT", band, "BOTTOMLEFT", T.space.md, 0)
-  call(strip, "SetPoint", "TOPRIGHT", band, "BOTTOMRIGHT", -T.space.md, 0)
-  call(strip, "SetHeight", T.size.tabStrip)
+  -- ── The navigation ───────────────────────────────────────────────────────
+  -- The entries are the sidebar's rows: a plate, a left-aligned label,
+  -- and the current entry's brass accent bar inside its left edge.
+  -- Pack Settings is also an entry, but anchored to the sidebar's FOOT
+  -- rather than stacked with the modules — it is the house's own room,
+  -- not a module. The buttons keep the name W.tabButtons: they are
+  -- still the tab switch; only their furniture moved.
   W.tabButtons = {}
-  local x = 0
-  for _, id in ipairs(W.TABS) do
-    local btn = newFrame("Button", nil, strip, "BackdropTemplate") or newFrame("Button", nil, strip)
+  local function navButton(id, foot)
+    local btn = newFrame("Button", nil, side, "BackdropTemplate")
+      or newFrame("Button", nil, side)
+    if type(btn) ~= "table" then return nil end
     call(btn, "SetHeight", T.size.tabH)
-    call(btn, "SetPoint", "TOPLEFT", strip, "TOPLEFT", x, 0)
+    if foot then
+      call(btn, "SetPoint", "BOTTOMLEFT", side, "BOTTOMLEFT", T.space.sm, T.space.sm)
+      call(btn, "SetPoint", "BOTTOMRIGHT", side, "BOTTOMRIGHT", -T.space.sm, T.space.sm)
+    end
     call(btn, "EnableMouse", true)
-    -- A tab plate: a fill PLUS the hairline it is judged by, so T.Fill takes
-    -- the edge — the fill then starts exactly where the border ends and the
-    -- plate has no transparent ring of its own (card t_07f778ca).
+    -- A nav plate: a fill PLUS the hairline it is judged by, so T.Fill
+    -- takes the edge — the fill then starts exactly where the border
+    -- ends and the plate has no transparent ring of its own
+    -- (card t_07f778ca).
     T.FillBackdrop(btn, "tabOff", { edge = "hairline" })
-    -- Above every sibling the window creates, so nothing added later can draw
-    -- over the row and take its clicks (card t_ea66cd84).
-    local okLevel, stripLevel = call(strip, "GetFrameLevel")
-    if okLevel and type(stripLevel) == "number" then
-      call(btn, "SetFrameLevel", stripLevel + 5)
+    -- Above the sidebar's skin, so nothing in the sidebar can draw over
+    -- the row and take its clicks (card t_ea66cd84).
+    local okLevel, sideLevel = call(side, "GetFrameLevel")
+    if okLevel and type(sideLevel) == "number" then
+      call(btn, "SetFrameLevel", sideLevel + 5)
     end
     local fs = newFontString(btn, T.font.heading)
     if type(fs) == "table" then
       call(fs, "SetText", W.TAB_LABELS[id])
-      call(fs, "SetPoint", "CENTER", btn, "CENTER", 0, 0)
+      call(fs, "SetPoint", "LEFT", btn, "LEFT", T.space.md, 0)
+      call(fs, "SetJustifyH", "LEFT")
     end
     btn.label = fs
-    -- The tab's width is its own label plus the theme's padding: a text tab is
-    -- as wide as its word, which is the point of not using plates at rest.
-    local labelW = 0
-    if type(fs) == "table" and type(fs.GetStringWidth) == "function" then
-      local okW, w = pcall(fs.GetStringWidth, fs)
-      if okW and type(w) == "number" then labelW = w end
-    end
-    if labelW <= 0 then labelW = T.space.xl * 3 end
-    local width = math.floor(labelW + T.size.tabPadX * 2)
-    call(btn, "SetWidth", width)
-    -- The current tab's accent underline, inside the plate's bottom edge.
-    local under = swatch(btn, "tabUnder", width, T.size.underline)
-    if type(under) == "table" then
-      btn.underline = under
-      call(under, "SetPoint", "BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 1)
-      call(under, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, 1)
-      call(under, "Hide")
+    -- The current entry's accent bar, inside the plate's left edge.
+    local bar = swatch(btn, "tabUnder", T.size.underline, T.size.tabH)
+    if type(bar) == "table" then
+      btn.accent = bar
+      call(bar, "SetPoint", "LEFT", btn, "LEFT", 1, 0)
+      call(bar, "Hide")
     end
     btn._hover = false
     call(btn, "SetScript", "OnEnter", function()
@@ -824,14 +854,33 @@ function W._Ensure()
     end)
     call(btn, "SetScript", "OnClick", function() W.SelectTab(id) end)
     W.tabButtons[id] = btn
-    x = x + width + T.size.tabGutter
+    return btn
   end
+  -- The module entries stack under the status line; Pack Settings
+  -- takes the foot.
+  local navTop = -(T.space.xl + T.space.xl + T.space.md)
+  for i, id in ipairs({ "touchstone", "forager" }) do
+    local btn = navButton(id, false)
+    if type(btn) == "table" then
+      local y = navTop - (i - 1) * (T.size.tabH + T.space.sm)
+      call(btn, "SetPoint", "TOPLEFT", side, "TOPLEFT", T.space.sm, y)
+      call(btn, "SetPoint", "TOPRIGHT", side, "TOPRIGHT", -T.space.sm, y)
+    end
+  end
+  navButton("settings", true)
 
   -- ── The summary strip (card t_07f778ca, PART B3) ─────────────────────────
-  -- V4's line, under V1's tab bar: what the advisor actually found, in one
-  -- line — "2 of 5 are worth taking", the count in the upgrade colour, and
-  -- "1 trade-off · 2 refused" on the right — over a 3px meter segmented in the
-  -- three verdict colours by proportion.
+  -- V4's line: what the advisor actually found, in one line — "2 of 5 are
+  -- worth taking", the count in the upgrade colour, and "1 trade-off ·
+  -- 2 refused" on the right — over a 3px meter segmented in the three
+  -- verdict colours by proportion.
+  --
+  -- It heads the TOUCHSTONE content only (the warm overhaul): it sits at
+  -- the top of the content column, the Touchstone host hangs under it,
+  -- and W.SelectTab shows it on that tab and hides it on every other —
+  -- the strip is the Touchstone tab's own heading, not window chrome,
+  -- and it never rides over Forager or Pack Settings. The sidebar's
+  -- status line states the advisor's state; the counts live here alone.
   --
   -- It RECOMPUTES from the verdict list on every activation and every vendored
   -- refresh (W.PaintSummary); nothing here is cached or hardcoded, and an empty
@@ -839,8 +888,10 @@ function W._Ensure()
   local summary = T.Fill(f, "craftBand", { name = W.NAME .. "Summary" })
   W.summaryFrame = summary
   if type(summary) == "table" then
-    call(summary, "SetPoint", "TOPLEFT", strip, "BOTTOMLEFT", 0, 0)
-    call(summary, "SetPoint", "TOPRIGHT", strip, "BOTTOMRIGHT", 0, 0)
+    call(summary, "SetPoint", "TOPLEFT", f, "TOPLEFT",
+      T.size.sidebarW + T.space.md, -T.space.md)
+    call(summary, "SetPoint", "TOPRIGHT", f, "TOPRIGHT",
+      -(T.space.md + T.space.xl + T.space.xs), -T.space.md)
     call(summary, "SetHeight", T.size.summaryStrip)
     W.summaryCount = T.Text(summary, "heading", "ledgerUpgrade", "0")
     W.summaryLine = T.Text(summary, "heading", "ledgerMuted", "")
@@ -856,7 +907,7 @@ function W._Ensure()
       call(W.summaryDetail, "SetJustifyH", "RIGHT")
     end
     -- The meter: three segments, laid out left to right by PaintSummary. It sits
-    -- on the strip's hairline (below), so the band's own bottom edge is never
+    -- on the strip's hairline (below), so the strip's own bottom edge is never
     -- the thing the meter is drawn over.
     local meter = newFrame("Frame", nil, summary)
     W.summaryMeter = meter
@@ -882,16 +933,20 @@ function W._Ensure()
     end
   end
 
-  -- One content host per tab, inset from the frame on the grid. They are always
-  -- created, so switching tabs is a Show/Hide of frames we own, never a frame
-  -- creation mid-fight.
+  -- One content host per tab, in the content column right of the
+  -- sidebar. They are always created, so switching tabs is a Show/Hide
+  -- of frames we own, never a frame creation mid-fight. The Touchstone
+  -- host hangs under its summary strip; the other hosts take the
+  -- column's full height, their own headings leading.
   W.hosts = {}
   for _, id in ipairs(W.TABS) do
     local host = newFrame("Frame", nil, f)
-    -- Under the summary strip when it exists; the strip is chrome, the host is
-    -- the tab's own content (card t_07f778ca, PART B3).
-    local topAnchor = type(W.summaryFrame) == "table" and W.summaryFrame or strip
-    call(host, "SetPoint", "TOPLEFT", topAnchor, "BOTTOMLEFT", 0, -T.space.sm)
+    if id == "touchstone" and type(W.summaryFrame) == "table" then
+      call(host, "SetPoint", "TOPLEFT", W.summaryFrame, "BOTTOMLEFT", 0, -T.space.sm)
+    else
+      call(host, "SetPoint", "TOPLEFT", f, "TOPLEFT",
+        T.size.sidebarW + T.space.md, -T.space.md)
+    end
     call(host, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", -T.space.md, T.space.md)
     call(host, "Hide")
     W.hosts[id] = host
@@ -946,6 +1001,16 @@ function W.SelectTab(id)
     local host = W.hosts and W.hosts[t]
     if type(host) == "table" then
       if t == id then call(host, "Show") else call(host, "Hide") end
+    end
+  end
+  -- The summary strip is the Touchstone tab's heading: shown on that
+  -- tab, hidden on every other, so it never rides over another
+  -- module's content (Jeremy's Dec 1 diagnosis).
+  if type(W.summaryFrame) == "table" then
+    if id == "touchstone" then
+      call(W.summaryFrame, "Show")
+    else
+      call(W.summaryFrame, "Hide")
     end
   end
   paintTabs()
@@ -1108,7 +1173,7 @@ function W.AttachTouchstone()
   -- Card t_5d0cc41a. The invariant, not a workaround:
   --     fill (W.bg, BACKGROUND)  <  content (this frame, MEDIUM)  <  chrome (DIALOG)
   -- The body stays on MEDIUM so it can never climb into the chrome and cover the
-  -- title band, the tab row or the close button. What made it fatal inside the
+  -- sidebar or the close button. What made it fatal inside the
   -- window was the window painting its own opaque fill in DIALOG: strata beats
   -- frame level, so the fill drew over this whole body. The fill now lives on a
   -- BACKGROUND-strata frame (W.bg), and this line keeps the body above it.
