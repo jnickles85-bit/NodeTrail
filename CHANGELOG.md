@@ -8,6 +8,8 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.40-beta] - 2026-12-03
+
 ### Changed
 - **Touchstone is updated to the current upstream build — the advisor does less work to reach the same verdicts.** Its event listening is limited to your own character now, it compares your stat totals before rescanning so an unchanged character is never re-judged, and skill-up scans are gathered into a single pass about a second after the last one instead of a full scan per point. A profession skill-up still runs the scan, so gear gated behind a required skill — engineering goggles that need Engineering 200, say — flips to usable the moment your rank crosses the requirement instead of waiting for some other event to notice. (PR #168.)
 
