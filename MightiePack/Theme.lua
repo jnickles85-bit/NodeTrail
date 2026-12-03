@@ -77,18 +77,22 @@ end
 -- (it does: the TOC puts this file before the vendored block, so the item list
 -- can read T.list at load).
 T.pack = {
-  -- The window's own near-black, a shade deeper than the body's so the body
-  -- reads as content ON the frame rather than as a second frame.
-  windowBg = { base = "bg", alpha = 0.97 },
-  -- The title band: the body's surface, opaque, so the band is a plane.
-  titleBand = { base = "surface", alpha = 0.98 },
-  -- One hairline, used for the band's underline and every section rule.
+  -- The window's own field: deep wood, a shade deeper than the sidebar so
+  -- the sidebar reads as the frame's furniture and the field as its room.
+  -- (Was the body's bg; the warm overhaul — Jeremy's Dec 2, 2026 ruling
+  -- that the blue-grey look reads "outer spacey" and is out, pack-wide —
+  -- moves the pack's own surfaces onto the craft palette's woods.)
+  windowBg = { craft = "woodDeep", alpha = 0.97 },
+  -- The sidebar: the pack's brand block and navigation live on it.
+  sidebarBg = { craft = "wood", alpha = 1 },
+  -- One hairline, used for the plates' edges and every section rule.
   hairline = { base = "border", alpha = 0.85 },
-  -- Tab plates: nothing at rest, a surface tint on hover, the recessed bg on
-  -- the current tab. The accent underline is the only saturated element.
+  -- Nav plates: nothing at rest, a leather tint on hover, the deep wood
+  -- recess on the current entry. The accent bar is the only saturated
+  -- element.
   tabOff = { base = "black", alpha = 0.0 },
-  tabHover = { base = "surfaceHover", alpha = 0.70 },
-  tabActive = { base = "bg", alpha = 0.90 },
+  tabHover = { craft = "leather", alpha = 0.55 },
+  tabActive = { craft = "woodDeep", alpha = 0.92 },
   tabUnder = { craft = "gold", alpha = 1 },  -- the Concept A render draws it GOLD (2026-11-30); pack-owned, not the body's accent
   -- The status dot, one colour per real state (see Window.Status).
   dotOff = { base = "textDim", alpha = 1 },
@@ -97,8 +101,9 @@ T.pack = {
   dotEmpty = { base = "textMuted", alpha = 1 },
   dotScored = { base = "accentDim", alpha = 1 },
   dotVerdict = { base = "success", alpha = 1 },
-  -- Pack Settings: a card surface for the sections, and its rule.
-  panelBg = { base = "bg", alpha = 0.55 },
+  -- Pack Settings: a card surface for the sections, and its rule. The
+  -- craft panel is the warm near-black the redesign already draws with.
+  panelBg = { craft = "panel", alpha = 0.85 },
   sectionRule = { base = "border", alpha = 0.55 },
   -- Forager's two panels (the lookup page): a raised fill for the list
   -- panel and a firmer border than the hairline, so each panel reads as
@@ -182,21 +187,23 @@ end
 -- otherwise: FontStrings have no letter-spacing (uppercase at 9.5px is the
 -- substitute), no text shadow, and no corner radius. See T.SetFont.
 T.ledgerPalette = {
-  bg        = { 0.078, 0.086, 0.102 },        -- #14161a  the sheet
-  band      = { 0.098, 0.110, 0.133 },        -- #191c22  a section band
-  surface   = { 0.106, 0.122, 0.149 },        -- #1b1f26  a raised row
-  raised    = { 0.125, 0.141, 0.173 },        -- #20242c  an open / hovered surface
+  bg        = { 0.090, 0.075, 0.063 },        -- #171310  the sheet (warm, Dec 2 overhaul)
+  band      = { 0.118, 0.098, 0.075 },        -- #1e1913  a section band
+  surface   = { 0.149, 0.125, 0.098 },        -- #262019  a raised row
+  raised    = { 0.196, 0.165, 0.122 },        -- #322a1f  an open / hovered surface
   line      = { 1.000, 1.000, 1.000, 0.075 }, -- white @ 7.5%: the row rule
   line2     = { 1.000, 1.000, 1.000, 0.120 }, -- white @ 12%: a section rule
-  text      = { 0.933, 0.945, 0.961 },        -- #eef1f5
-  muted     = { 0.659, 0.698, 0.753 },        -- #a8b2c0
-  dim       = { 0.486, 0.525, 0.584 },        -- #7c8695
+  text      = { 0.929, 0.890, 0.796 },        -- #ede3cb  parchment
+  muted     = { 0.702, 0.643, 0.529 },        -- #b3a487
+  dim       = { 0.529, 0.478, 0.388 },        -- #877a63
   -- One Ledger (StatForge audit C2): the ledger's verdict colours ARE the
   -- palette's success / warning, the same pair the tooltip line, the bag arrow
-  -- glow and the trade-off chip draw (was #6fcf97 / #e6a94c).
+  -- glow and the trade-off chip draw (was #6fcf97 / #e6a94c). The Dec 2 warm
+  -- overhaul warms the sheet around them; the pair itself is the vendored
+  -- parity line (Constants.lua) and does not move.
   upgrade   = { 0.133, 0.773, 0.369 },        -- #22C55E
   tradeoff  = { 0.961, 0.620, 0.043 },        -- #F59E0B
-  noupgrade = { 0.545, 0.584, 0.647 },        -- #8b95a5
+  noupgrade = { 0.604, 0.549, 0.455 },        -- #9a8c74  a warm grey, not the slate
 }
 
 --- r, g, b, a for a ledger token. Unknown is white, never nil, for the same
@@ -222,6 +229,12 @@ T.craftPalette = {
   panel      = { 0.086, 0.082, 0.075 },  -- #161513  a raised surface
   panelRaised = { 0.125, 0.118, 0.106 }, -- #201E1B  an open / hovered surface
   panelDeep  = { 0.055, 0.052, 0.047 },  -- #0E0D0C  the sheet
+  -- The warm overhaul's woods and leather (Dec 2, 2026): the frame's
+  -- furniture. The sidebar is wood, the field is the deeper wood, a
+  -- hovered nav entry is leather.
+  wood       = { 0.216, 0.157, 0.102 },  -- #37281A  the sidebar
+  woodDeep   = { 0.106, 0.078, 0.055 },  -- #1B140E  the window field
+  leather    = { 0.322, 0.227, 0.133 },  -- #523A22  a hover tint
 }
 
 --- r, g, b, a for a craft token. Unknown is white, never nil (see T.Ledger).
@@ -283,12 +296,9 @@ T.space = {
 T.size = {
   windowW = 960,
   windowH = 640,
-  titleBand = 48,     -- name, status and the close button, one plane
-  tabStrip = 40,      -- the text tabs and their underline
+  sidebarW = 200,     -- the sidebar's column: brand, nav, settings at its foot
   tabH = 32,
-  tabPadX = 16,       -- a tab's own padding, left and right of its label
-  tabGutter = 24,     -- between two tabs
-  underline = 2,      -- the current tab's accent rule
+  underline = 2,      -- the current entry's accent bar
   statusDot = 6,
   contentPad = 16,    -- the body's distance from the frame's edges
   bodyPad = 20,       -- the ledger's body inset (card t_07f778ca, PART B)

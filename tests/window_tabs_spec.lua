@@ -317,8 +317,8 @@ for _, id in ipairs(order) do
   if W.tabButtons[id] then seenButtons = seenButtons + 1 end
 end
 check(seenButtons == 3, "three tab buttons exist (got " .. tostring(seenButtons) .. ")")
-check(W.titleBar ~= nil and type(W.titleBar.RegisterForDrag) == "function",
-  "the window has a drag handle")
+check(W.sidebar ~= nil and type(W.sidebar.RegisterForDrag) == "function",
+  "the window has a drag handle (the sidebar)")
 
 -- One outer frame: the window is the only frame with a 960x640 size.
 local sized = 0
