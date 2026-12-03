@@ -100,6 +100,13 @@ T.pack = {
   -- Pack Settings: a card surface for the sections, and its rule.
   panelBg = { base = "bg", alpha = 0.55 },
   sectionRule = { base = "border", alpha = 0.55 },
+  -- Forager's two panels (the lookup page): a raised fill for the list
+  -- panel and a firmer border than the hairline, so each panel reads as
+  -- its own surface against the window field (windowBg) rather than as
+  -- text floating on it. Neutral derivations for now — the window
+  -- overhaul warms the bases, not these names.
+  panelFill = { base = "surface", alpha = 0.9 },
+  panelBorder = { base = "border", alpha = 0.9 },
 
   -- ── The ledger's surfaces (card t_07f778ca, PART B) ─────────────────────
   -- The drawing the owner picked from the pictures is the pack's OWN sheet, not

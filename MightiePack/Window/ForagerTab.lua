@@ -36,12 +36,15 @@ local function call(obj, name, ...)
   return true, r
 end
 
+local function setColour(fs, token)
+  if type(fs) ~= "table" or type(T) ~= "table" then return end
+  local r, g, b, a = T.R(token)
+  call(fs, "SetTextColor", r, g, b, a)
+end
+
 local function setText(fs, text, token)
   if type(fs) ~= "table" then return end
-  if token and type(T) == "table" then
-    local r, g, b, a = T.R(token)
-    call(fs, "SetTextColor", r, g, b, a)
-  end
+  if token then setColour(fs, token) end
   call(fs, "SetText", text or "")
 end
 
@@ -110,7 +113,7 @@ function TAB.AnswerLines(itemName, profs)
         suffix = " — you've found this here before"
         if spots[1].sub then suffix = suffix .. " (" .. spots[1].sub .. ")" end
       end
-      lines[#lines + 1] = { text = "  " .. zone .. suffix, token = "text" }
+      lines[#lines + 1] = { text = "  " .. zone .. suffix, token = "text", zone = zone }
     end
   end
   -- Finds in zones the floor does not list still answer (§7.2 block 2).
@@ -129,6 +132,7 @@ function TAB.AnswerLines(itemName, profs)
     if spots[1].sub then suffix = " (" .. spots[1].sub .. ")" end
     lines[#lines + 1] = {
       text = "  " .. zone .. " — you've found this here before" .. suffix, token = "text",
+      zone = zone,
     }
   end
   if type(mat.areas) == "table" then
@@ -185,13 +189,36 @@ local function build(host)
     call(w.coverage, "SetJustifyH", "LEFT")
   end
 
+  -- The two panels: the list and the answer are separate surfaces, each
+  -- with its own fill and border, so the page reads as a list beside an
+  -- answer rather than as text floating on the window field. Fills and
+  -- border come from the theme's panel tokens, never from literals.
+  w.listPanel = C.Panel(host, { bg = "panelFill", edge = "panelBorder" })
+  if type(w.listPanel) == "table" then
+    call(w.listPanel, "SetPoint", "TOPLEFT", host, "TOPLEFT",
+      T.space.sm, -(T.space.lg + T.space.sm))
+    call(w.listPanel, "SetPoint", "BOTTOMLEFT", host, "BOTTOMLEFT",
+      T.space.sm, T.space.sm)
+    call(w.listPanel, "SetWidth", 192 + T.space.md)
+  end
+  local listHost = type(w.listPanel) == "table" and w.listPanel or host
+
+  w.answerPanel = C.Panel(host, { bg = "panelBg", edge = "panelBorder" })
+  if type(w.answerPanel) == "table" then
+    call(w.answerPanel, "SetPoint", "TOPLEFT", host, "TOPLEFT",
+      PANEL_X + T.space.sm, -(T.space.lg + T.space.sm))
+    call(w.answerPanel, "SetPoint", "BOTTOMRIGHT", host, "BOTTOMRIGHT",
+      -T.space.sm, T.space.sm)
+  end
+  local answerHost = type(w.answerPanel) == "table" and w.answerPanel or host
+
   -- The material list scrolls: the full guide is longer than the host.
-  local scroll = C.NewFrame("ScrollFrame", nil, host)
+  local scroll = C.NewFrame("ScrollFrame", nil, listHost)
   w.scroll = scroll
-  local content = host
+  local content = listHost
   if type(scroll) == "table" then
-    call(scroll, "SetPoint", "TOPLEFT", host, "TOPLEFT", T.space.md, -T.space.lg)
-    call(scroll, "SetPoint", "BOTTOMLEFT", host, "BOTTOMLEFT", T.space.md, T.space.md)
+    call(scroll, "SetPoint", "TOPLEFT", listHost, "TOPLEFT", T.space.sm, -T.space.sm)
+    call(scroll, "SetPoint", "BOTTOMLEFT", listHost, "BOTTOMLEFT", T.space.sm, T.space.sm)
     call(scroll, "SetWidth", 192)
     local inner = C.NewFrame("Frame", nil, scroll)
     if type(inner) == "table" then
@@ -249,23 +276,69 @@ local function build(host)
 
   w.panel = {}
   for i = 1, 26 do
-    local fs = C.Label(host, "body", "")
+    local fs = C.Label(answerHost, "body", "")
     if type(fs) == "table" then
-      call(fs, "SetPoint", "TOPLEFT", host, "TOPLEFT",
-        T.space.md + PANEL_X, -(T.space.lg + (i - 1) * ROW_H))
-      call(fs, "SetPoint", "RIGHT", host, "RIGHT", -T.space.md, 0)
+      call(fs, "SetPoint", "TOPLEFT", answerHost, "TOPLEFT",
+        T.space.md, -(T.space.sm + (i - 1) * ROW_H))
+      call(fs, "SetPoint", "RIGHT", answerHost, "RIGHT", -T.space.md, 0)
       call(fs, "SetJustifyH", "LEFT")
       call(fs, "Hide")
       w.panel[i] = fs
     end
   end
 
-  w.pinButton = C.NewFrame("Button", nil, host, "UIPanelButtonTemplate")
-    or C.NewFrame("Button", nil, host)
+  -- The clickable zone rows share the answer lines' rows: a zone line
+  -- whose map ID is sourced (FG.MapIDFor) draws as a button over its
+  -- row instead of a plain line; a click opens the world map at the
+  -- zone and drops the waypoint on the player's nearest recorded find
+  -- there, when they have one. An unsourced zone keeps the plain line.
+  w.zoneRows = {}
+  for i = 1, 26 do
+    local btn = C.NewFrame("Button", nil, answerHost)
+    if type(btn) == "table" then
+      call(btn, "SetHeight", ROW_H)
+      call(btn, "SetPoint", "TOPLEFT", answerHost, "TOPLEFT",
+        T.space.sm, -(T.space.sm + (i - 1) * ROW_H))
+      call(btn, "SetPoint", "RIGHT", answerHost, "RIGHT", -T.space.sm, 0)
+      local fs = C.Label(btn, "body", "")
+      if type(fs) == "table" then
+        call(fs, "SetPoint", "LEFT", btn, "LEFT", T.space.xs, 0)
+        call(fs, "SetJustifyH", "LEFT")
+      end
+      btn.label = fs
+      if type(btn.SetScript) == "function" then
+        pcall(btn.SetScript, btn, "OnClick", function()
+          local zone = btn._zone
+          if type(zone) ~= "string" or type(FG) ~= "table" then return end
+          local x, y
+          if type(btn._material) == "string" then
+            local place = FG.CurrentPlace()
+            local spot = FG.NearestFind(btn._material, zone, place.x, place.y)
+            if spot then x, y = spot.x, spot.y end
+          end
+          FG.OpenZoneMap(zone, x, y)
+        end)
+        pcall(btn.SetScript, btn, "OnEnter", function()
+          if type(btn.label) == "table" then setColour(btn.label, "accent") end
+        end)
+        pcall(btn.SetScript, btn, "OnLeave", function()
+          if type(btn.label) == "table" then
+            setColour(btn.label, btn._token or "text")
+          end
+        end)
+      end
+      call(btn, "EnableMouse", false)
+      call(btn, "Hide")
+      w.zoneRows[i] = btn
+    end
+  end
+
+  w.pinButton = C.NewFrame("Button", nil, answerHost, "UIPanelButtonTemplate")
+    or C.NewFrame("Button", nil, answerHost)
   if type(w.pinButton) == "table" then
     call(w.pinButton, "SetSize", 120, 22)
-    call(w.pinButton, "SetPoint", "BOTTOMLEFT", host, "BOTTOMLEFT",
-      T.space.md + PANEL_X, T.space.md)
+    call(w.pinButton, "SetPoint", "BOTTOMLEFT", answerHost, "BOTTOMLEFT",
+      T.space.md, T.space.sm)
     if type(w.pinButton.SetText) == "function" then
       pcall(w.pinButton.SetText, w.pinButton, "Show on map")
     end
@@ -343,9 +416,12 @@ function TAB.Render()
     if type(TAB.widgets) == "table" then
       for _, btn in ipairs(TAB.widgets.rows or {}) do call(btn, "Hide") end
       for _, fs in ipairs(TAB.widgets.panel or {}) do call(fs, "Hide") end
+      for _, btn in ipairs(TAB.widgets.zoneRows or {}) do call(btn, "Hide") end
       if type(TAB.widgets.coverage) == "table" then call(TAB.widgets.coverage, "Hide") end
       if type(TAB.widgets.pinButton) == "table" then call(TAB.widgets.pinButton, "Hide") end
       if type(TAB.widgets.scroll) == "table" then call(TAB.widgets.scroll, "Hide") end
+      if type(TAB.widgets.listPanel) == "table" then call(TAB.widgets.listPanel, "Hide") end
+      if type(TAB.widgets.answerPanel) == "table" then call(TAB.widgets.answerPanel, "Hide") end
     end
     sayOff(host)
     return false
@@ -355,6 +431,8 @@ function TAB.Render()
   if not w then return false end
   if type(w.coverage) == "table" then call(w.coverage, "Show") end
   if type(w.scroll) == "table" then call(w.scroll, "Show") end
+  if type(w.listPanel) == "table" then call(w.listPanel, "Show") end
+  if type(w.answerPanel) == "table" then call(w.answerPanel, "Show") end
 
   local profs = FG.Professions()
   local rows = TAB.ListRows(profs)
@@ -403,11 +481,33 @@ function TAB.Render()
   end
   for i, fs in ipairs(w.panel) do
     local line = lines[i]
-    if line and type(fs) == "table" then
+    local btn = type(w.zoneRows) == "table" and w.zoneRows[i] or nil
+    local clickable = line and type(line.zone) == "string"
+      and type(FG.MapIDFor) == "function" and FG.MapIDFor(line.zone) ~= nil
+    if line and clickable and type(btn) == "table" then
+      -- A sourced zone row is a button; its plain line stays hidden.
+      btn._zone = line.zone
+      btn._material = selected
+      btn._token = line.token
+      setText(btn.label, line.text, line.token)
+      call(btn, "EnableMouse", true)
+      call(btn, "Show")
+      if type(fs) == "table" then call(fs, "Hide") end
+    elseif line and type(fs) == "table" then
       setText(fs, line.text, line.token)
       call(fs, "Show")
+      if type(btn) == "table" then
+        btn._zone = nil
+        call(btn, "EnableMouse", false)
+        call(btn, "Hide")
+      end
     elseif type(fs) == "table" then
       call(fs, "Hide")
+      if type(btn) == "table" then
+        btn._zone = nil
+        call(btn, "EnableMouse", false)
+        call(btn, "Hide")
+      end
     end
   end
 
