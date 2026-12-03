@@ -661,6 +661,38 @@ local function readLootNames()
   return names
 end
 
+--- The tooltip line for a hovered unit token, or nil — shared by both
+--- hook sites so the guards live in exactly one place. Two failure
+--- shapes must both end in silence, never an error on hover:
+---   * A world-cursor tooltip can hand the addon a SECRET unit token
+---     on this client, and feeding a secret value to UnitCreatureType
+---     or UnitLevel from addon code is a hard error ("Secret values
+---     are only allowed during untainted execution", Jeremy's Dec 2
+---     world-hover error). Frame hovers give clean tokens, which is
+---     why beast hovers worked all evening and only the world hover
+---     errored. Where the client exposes a secret-value check, a
+---     secret token is silence up front; regardless, the reads run
+---     under pcall and any failure is silence too.
+---   * UnitCreatureType returns (name, id) on this client; the name is
+---     bound to a local before TooltipLine is called — a call in last
+---     argument position expands BOTH, and the numeric id landed in
+---     TooltipLine's `profs` and crashed the Skinning read (Jeremy's
+---     first Dec 2 error).
+local function unitTooltipLine(unit)
+  if not unit then return nil end
+  local isSecret = rawget(_G, "issecretvalue")
+  if type(isSecret) == "function" then
+    local okSecret, secret = pcall(isSecret, unit)
+    if okSecret and secret then return nil end
+  end
+  local ok, line = pcall(function()
+    local creatureType = UnitCreatureType(unit)
+    return FG.TooltipLine(UnitLevel(unit), creatureType)
+  end)
+  if ok then return line end
+  return nil
+end
+
 local function installTooltipHook()
   if FG._tooltipHooked then return true end
   local processor = rawget(_G, "TooltipDataProcessor")
@@ -671,13 +703,7 @@ local function installTooltipHook()
       function(tooltip)
         if type(tooltip) ~= "table" or type(tooltip.AddLine) ~= "function" then return end
         local _, unit = tooltip:GetUnit()
-        if not unit then return end
-        -- UnitCreatureType returns (name, id) on this client; a call in
-        -- last argument position expands BOTH into TooltipLine, and the
-        -- numeric id landed in `profs` and crashed the Skinning read
-        -- (Jeremy's Dec 2 error). Bind the name to a local first.
-        local creatureType = UnitCreatureType(unit)
-        local line = FG.TooltipLine(UnitLevel(unit), creatureType)
+        local line = unitTooltipLine(unit)
         if line then pcall(tooltip.AddLine, tooltip, line) end
       end)
     if ok then
@@ -689,12 +715,9 @@ local function installTooltipHook()
   if type(tip) == "table" and type(tip.HookScript) == "function" then
     local ok = pcall(tip.HookScript, tip, "OnTooltipSetUnit", function(self)
       local _, unit = self:GetUnit()
-      if not unit then return end
-      -- Same truncation as the processor hook above: bind the creature
-      -- type name before the call so its numeric id cannot expand
-      -- into TooltipLine's `profs` argument.
-      local creatureType = UnitCreatureType(unit)
-      local line = FG.TooltipLine(UnitLevel(unit), creatureType)
+      -- Same shared guard as the processor hook above: a secret token
+      -- or a failed read is silence, never an error on hover.
+      local line = unitTooltipLine(unit)
       if line then pcall(self.AddLine, self, line) end
     end)
     if ok then
