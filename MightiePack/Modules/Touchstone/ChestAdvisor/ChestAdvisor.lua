@@ -283,12 +283,144 @@ end
 --
 -- The totals cache is keyed on that same epoch (ChestAdvisor._totals), so a
 -- bump drops the cached totals too: the next judgement re-reads them.
+--
+-- THE COMPARE (perf audit R1). The debounce merges a burst, but it cannot
+-- tell a burst that MOVED a number from one that did not: mounting, eating
+-- or a proc refresh fires UNIT_AURA for the player with every total the
+-- model reads exactly as it was, and the old pass still dropped the whole
+-- memo and re-judged every bag item. So the pass now PROVES the move first:
+-- it re-reads the totals fresh and compares them, field by field, against
+-- the totals the live memo was judged against. Equal — nothing is
+-- invalidated and nothing is rescanned. Different, unreadable or secret —
+-- the pass invalidates exactly as it always has. The invariant above is
+-- untouched: a row is served only while it is PROVED about this character;
+-- the compare is what does the proving for the no-change case.
+--
+-- The baseline is the epoch cache itself when it belongs to this epoch
+-- (that IS the reading the live rows were judged against). When this epoch
+-- never needed a totals read, no live row can depend on totals at all, and
+-- the fallback is the last fingerprint this section proved. When this
+-- epoch's rows were judged against a REFUSAL (the cache holds nil or the
+-- secret sentinel), a fresh reading can never be "the same" as that — the
+-- pass fails closed and invalidates.
+--
+-- The two TALENT events are never proven by this compare: the model's
+-- talent inputs (coefficients, the mana break) are not totals, so a talent
+-- change with identical totals would be a real change this fingerprint
+-- cannot see. PLAYER_TALENT_UPDATE and ACTIVE_TALENT_GROUP_CHANGED
+-- invalidate unconditionally, as before.
+--
+-- `totalsFreshRead` is the Step 3 C7 reader (readTotals, far below),
+-- reached through this forward declaration: the W1 upvalue trap means a
+-- direct reference from here would bind a global. It is bound immediately
+-- after readTotals is defined; until then (and if it ever goes missing)
+-- the compare reads nothing and fails closed.
+local totalsFreshRead = nil
+
+-- The comparable shape of one totals reading: every scalar the model can
+-- be handed, copied out of the read table. A successful read has already
+-- screened every value through its secret filter, so a non-number where a
+-- number belongs means the shape is not one this compare understands —
+-- nil, and the caller fails closed. The mitigation closure is not copied:
+-- it is derived from the level (compared) and the client's own function,
+-- so equal levels make it the same judge input.
+local TOTALS_SCALARS = { "pool", "regenCasting", "crit", "bonusHealing",
+	"haste", "level", "hpPerStamina" }
+local function totalsFingerprint(t)
+	if type(t) ~= "table" or type(t.stats) ~= "table" then return nil end
+	local fp = { stats = {} }
+	for k, v in pairs(t.stats) do
+		if type(v) ~= "number" then return nil end
+		fp.stats[k] = v
+	end
+	for _, k in ipairs(TOTALS_SCALARS) do
+		local v = t[k]
+		if v ~= nil and type(v) ~= "number" then return nil end
+		fp[k] = v
+	end
+	fp.buffed = t.buffed and true or false
+	fp.regenMeasured = t.regenMeasured and true or false
+	if t.spell ~= nil then
+		if type(t.spell) ~= "table" then return nil end
+		for _, k in ipairs({ "id", "cost", "castTimeMs" }) do
+			local v = t.spell[k]
+			if v ~= nil and type(v) ~= "number" then return nil end
+			fp["spell_" .. k] = v
+		end
+	end
+	return fp
+end
+
+local function totalsFingerprintsEqual(a, b)
+	for k, v in pairs(a.stats) do if b.stats[k] ~= v then return false end end
+	for k, v in pairs(b.stats) do if a.stats[k] ~= v then return false end end
+	for _, k in ipairs(TOTALS_SCALARS) do
+		if a[k] ~= b[k] then return false end
+	end
+	if a.buffed ~= b.buffed or a.regenMeasured ~= b.regenMeasured then
+		return false
+	end
+	for _, k in ipairs({ "spell_id", "spell_cost", "spell_castTimeMs" }) do
+		if a[k] ~= b[k] then return false end
+	end
+	return true
+end
+
+-- The fingerprint of the totals the live memo was judged against, the last
+-- time this section could prove what they were. nil = unproven.
+local totalsProof = nil
+
+-- True only when the pass can PROVE the totals did not move. Every doubt —
+-- an unreadable or secret reading, a shape the fingerprint cannot take, an
+-- epoch judged against a refusal — answers false, and the caller then
+-- invalidates exactly as it did before this compare existed.
+local function totalsProvablyUnchanged(why)
+	if why == "PLAYER_TALENT_UPDATE" or why == "ACTIVE_TALENT_GROUP_CHANGED" then
+		return false
+	end
+	if type(totalsFreshRead) ~= "function" then return false end
+	local ok, t = pcall(totalsFreshRead)
+	if not ok or type(t) ~= "table" or t.secret then
+		totalsProof = nil
+		return false
+	end
+	local fresh = totalsFingerprint(t)
+	if fresh == nil then
+		totalsProof = nil
+		return false
+	end
+	local base = nil
+	local c = ChestAdvisor._totalsCache
+	if type(c) == "table" and c.epoch == ChestAdvisor._judgeEpoch then
+		if type(c.value) == "table" and not c.value.secret then
+			base = totalsFingerprint(c.value)
+			if base == nil then
+				totalsProof = nil
+				return false
+			end
+		else
+			-- Judged against a refusal: nothing fresh can equal that.
+			totalsProof = nil
+			return false
+		end
+	else
+		base = totalsProof
+	end
+	if base ~= nil and totalsFingerprintsEqual(base, fresh) then
+		totalsProof = fresh
+		return true
+	end
+	totalsProof = fresh
+	return false
+end
+
 local totalsGen = 0
 ChestAdvisor._invalidateTotals = function(why)
 	totalsGen = totalsGen + 1
 	local myGen = totalsGen
 	local function pass()
 		if myGen ~= totalsGen then return end
+		if totalsProvablyUnchanged(why) then return end
 		ChestAdvisor._invalidateJudgements(why)
 		if type(ChestAdvisor.scan) == "function" then
 			ChestAdvisor.scan()
@@ -686,11 +818,18 @@ local function getFrame()
 		-- old totals is not an answer about this character any more. Nothing
 		-- else changes about the rule — a stale row still reads nil to every
 		-- reader until the next scan repopulates the store.
-		frame:RegisterEvent("UNIT_STATS")                 -- a stat total moved
-		frame:RegisterEvent("UNIT_MAXHEALTH")             -- Stamina/HP per point moved
+		--
+		-- Perf audit R2: the three UNIT_* names are registered FOR THE
+		-- PLAYER ONLY (RegisterUnitEvent), so a party member's or a
+		-- nameplate's aura change never enters this handler at all. The
+		-- handler's own unit check stays as the second lock — it is also
+		-- what keeps a non-player payload from falling through to the
+		-- equip/scan arms if a registration ever changes shape.
+		frame:RegisterUnitEvent("UNIT_STATS", "player")     -- a stat total moved
+		frame:RegisterUnitEvent("UNIT_MAXHEALTH", "player") -- Stamina/HP per point moved
 		frame:RegisterEvent("SPELL_POWER_CHANGED")        -- bonus healing/damage moved
 		frame:RegisterEvent("COMBAT_RATING_UPDATE")       -- crit/haste rating moved
-		frame:RegisterEvent("UNIT_AURA")                  -- buffs on/off (posBuff)
+		frame:RegisterUnitEvent("UNIT_AURA", "player")      -- buffs on/off (posBuff)
 		frame:RegisterEvent("PLAYER_TALENT_UPDATE")        -- talents (coef, mana break)
 		frame:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED") -- the spec the model assumes
 		-- (fk/talent-auto-role) talent points move the Auto role. Guarded: an
@@ -751,10 +890,15 @@ local function getFrame()
 			-- Card t_ee6dec52: level and weapon-skill changes move verdicts
 			-- (a higher level unlocks an item; a learned weapon skill changes
 			-- how a weapon is judged), so they invalidate the judgement memo
-			-- and re-scan in the same beat. Presentation events do not.
+			-- and re-scan. Presentation events do not. Perf audit R4: the
+			-- invalidation is DEBOUNCED (about a second) and, for a skill
+			-- change, PROVEN — a profession skill-up alone no longer
+			-- re-judges anything. The one function below owns both rules;
+			-- it is declared with the totals snapshot, far below this arm
+			-- (the handler reaches it through the ChestAdvisor table, like
+			-- every other late-bound surface here).
 			if ev == "PLAYER_LEVEL_UP" or ev == "SKILL_LINES_CHANGED" then
-				ChestAdvisor._invalidateJudgements(ev)
-				ChestAdvisor.scan()
+				ChestAdvisor._invalidateSkillOrLevel(ev)
 				return
 			end
 			-- Card t_8e171c28 (Step 3 C7): the totals triggers. Three of the
@@ -763,7 +907,10 @@ local function getFrame()
 			-- non-player token returns WITHOUT invalidating anything (it must
 			-- still return, or it would fall through to the equip/scan arms
 			-- below and scan the bags on every group aura). The other four are
-			-- player-scoped by definition and carry no unit argument.
+			-- player-scoped by definition and carry no unit argument. The
+			-- three are registered for the player only (perf audit R2), so in
+			-- game this check should never see another unit at all — it stays
+			-- as the second lock, not the first.
 			if ev == "UNIT_STATS" or ev == "UNIT_MAXHEALTH" or ev == "UNIT_AURA" then
 				local unit = ...
 				if unit ~= "player" then return end
@@ -3087,6 +3234,12 @@ local function readTotals()
 	return t, nil
 end
 
+-- The totals-triggers section (far above) proves an aura burst moved
+-- nothing by re-reading the totals through this reader; it reaches the
+-- local through the forward declaration bound here, where the reader
+-- exists (the W1 upvalue trap is why it is not referenced from up there).
+totalsFreshRead = readTotals
+
 --- The character's totals for THIS epoch, or (nil, why).
 ---
 --- Cached per epoch on purpose: the read is ~15 client calls and a fight does
@@ -3104,6 +3257,151 @@ function ChestAdvisor._totals()
 	ChestAdvisor._totalsCache = { epoch = epoch, value = value, why = why }
 	ChestAdvisor._totalsWhy = why
 	return value, why
+end
+
+-- ---- Level and skill triggers (perf audit R4) -------------------------------
+--
+-- THE BURST THIS REMOVES. SKILL_LINES_CHANGED fires on EVERY skill point —
+-- weapon and profession alike — and the old arm invalidated and rescanned
+-- in the same beat: crafting twenty items was twenty full re-judges of
+-- every bag item, though no profession rank moves any number the stat
+-- model reads. PLAYER_LEVEL_UP rode the same arm and paid the same
+-- instant cost.
+--
+-- THE RULE NOW. Both events schedule ONE debounced pass (about a second,
+-- re-armed rather than stacked, generation-guarded like the totals pass;
+-- a level event inside a skill burst still forces the pass, via
+-- skillForced). A level change always invalidates in the pass — the level
+-- feeds the model, the totals and the item gates, and there is nothing to
+-- prove. A skill change invalidates only when the pass can see a rank move
+-- on a skill line that is NOT one of the character's professions: weapon
+-- lines are the verdict-relevant ones (card t_ee6dec52 names weapon skill
+-- one of the four invalidation triggers), and this client exposes no
+-- weapon-line flag the code can cite, so "not a profession" is the
+-- provable form of the rule. Any other unattributable change — a new line,
+-- a vanished line, a secret rank, an unreadable list, no baseline yet —
+-- fails closed and invalidates, exactly as the old arm did.
+--
+-- THE PROFESSION STAND-DOWN, AND ITS ONE EXCEPTION. A pass whose only
+-- deltas are profession ranks does not invalidate: no epoch bump, no memo
+-- clear. But it DOES still scan. A profession rank is not an input to
+-- the stat model, yet it IS an input to eligibility: canUse() asks
+-- C_PlayerInfo.CanUseItem, and that answer checks an item's required
+-- skill — engineering goggles that need Engineering 200 are refused at
+-- 199 and usable at 200. The eligibility answer rides in the judge key
+-- (_judgeKey), so a scan with the memo intact re-judges exactly the rows
+-- whose eligibility flipped and serves every other row from the memo.
+-- Standing down WITHOUT the scan would strand a just-crossed row on its
+-- stored "can't use" answer until some unrelated event rescanned.
+--
+-- The skill surface is the client's own C_SkillInfo (the bare
+-- GetNumSkillLines / GetSkillLineInfo globals do not exist on Forever),
+-- and a profession is identified by the canonical skill-line ID
+-- GetProfessionInfo returns seventh — never by a localised name. The
+-- reader accepts the documented field spellings and treats any other
+-- shape as unreadable: a shape it cannot parse is a proof it cannot make.
+local skillGen = 0
+local skillForced = false
+local skillProof = nil -- { ranks = { [skillLineID] = rank }, profs = { [skillLineID] = true } }
+
+local function readSkillRanks()
+	local cs = rawget(_G, "C_SkillInfo")
+	if type(cs) ~= "table" or type(cs.GetNumSkillLines) ~= "function"
+		or type(cs.GetSkillLineInfo) ~= "function" then
+		return nil
+	end
+	local okN, n = pcall(cs.GetNumSkillLines)
+	if not okN or type(n) ~= "number" or n < 0 then return nil end
+	local ranks = {}
+	for i = 1, n do
+		local ok, info = pcall(cs.GetSkillLineInfo, i)
+		if not ok or type(info) ~= "table" then return nil end
+		local id = info.skillLineID or info.skillLineId or info.id
+		local rank = info.rank or info.skillRank
+		if type(id) ~= "number" or type(rank) ~= "number" then return nil end
+		if safeIsSecret(id) or safeIsSecret(rank) then return nil end
+		ranks[id] = rank
+	end
+	if type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then
+		return nil
+	end
+	local res = { pcall(GetProfessions) }
+	if not res[1] then return nil end
+	local profs = {}
+	-- GetProfessions returns a fixed handful of slots (two primaries, then
+	-- the secondaries); walk a fixed range, because the returns carry nils
+	-- and a length operator over a holed table is not a count.
+	for i = 2, 8 do
+		local idx = res[i]
+		if type(idx) == "number" then
+			local out = { pcall(GetProfessionInfo, idx) }
+			if not out[1] then return nil end
+			-- The pcall flag shifts the returns by one: out[8] is the
+			-- seventh return, the canonical skill-line ID.
+			local lineID = out[8]
+			if type(lineID) ~= "number" or safeIsSecret(lineID) then
+				return nil
+			end
+			profs[lineID] = true
+		end
+	end
+	return { ranks = ranks, profs = profs }
+end
+
+local function skillChangeIsProfessionOnly(prev, now)
+	for id, r in pairs(now.ranks) do
+		if prev.ranks[id] ~= r and not (now.profs[id] or prev.profs[id]) then
+			return false
+		end
+	end
+	for id in pairs(prev.ranks) do
+		if now.ranks[id] == nil and not (now.profs[id] or prev.profs[id]) then
+			return false
+		end
+	end
+	return true
+end
+
+ChestAdvisor._invalidateSkillOrLevel = function(why)
+	skillGen = skillGen + 1
+	local myGen = skillGen
+	if why == "PLAYER_LEVEL_UP" then skillForced = true end
+	local function pass()
+		if myGen ~= skillGen then return end
+		local forced = skillForced
+		skillForced = false
+		local now = readSkillRanks()
+		if now ~= nil then
+			if not forced and skillProof ~= nil
+				and skillChangeIsProfessionOnly(skillProof, now) then
+				skillProof = now
+				-- No invalidation — the model's inputs provably did not
+				-- move — but the scan still runs: eligibility may have
+				-- (see the header). The memo keys carry the eligibility
+				-- answer, so only a flipped row is re-judged.
+				if type(ChestAdvisor.scan) == "function" then
+					ChestAdvisor.scan()
+				end
+				return
+			end
+			skillProof = now
+		end
+		ChestAdvisor._invalidateJudgements(why)
+		if type(ChestAdvisor.scan) == "function" then
+			ChestAdvisor.scan()
+		end
+	end
+	if C_Timer and type(C_Timer.After) == "function" then
+		-- One second, on purpose: skill points arrive one per craft,
+		-- seconds apart, and every event re-arms the window, so a whole
+		-- crafting burst coalesces into a single pass. The pass reads
+		-- only the state it finds when it fires, so the window's length
+		-- costs nothing in correctness — it shapes the burst, it is not
+		-- a timing guarantee.
+		C_Timer.After(1.0, pass)
+	else
+		pass()
+	end
 end
 
 -- ---- The engine's disclosure clause (card t_6f0c7eaf) ------------------------

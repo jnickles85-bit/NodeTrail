@@ -30,7 +30,7 @@
 # and takes upstream's palette colours; /up reset turns the glyphs ON (upstream's
 # new default) and still clears the chosen Gear-for spec.
 #
-# base: StatForge bb03d13bdaac686e11b61e7262fcc2acdabc0e43
+# base: StatForge 4eafceda0258e953afcb4bc1299070b1af4e065f
 # applies to: ChestAdvisor/ChestAdvisor.lua at that commit. The sync applies this patch to the pin's
 # blob and hashes the result; --verify-shipped reverses it and checks the pin's
 # blob hash, so a patch that stops applying fails BY NAME in CI.
@@ -95,6 +95,15 @@
 Per-spec Gear-for memory (fk/gearfor-per-spec), 2026-12-01: the Gear-for pick is stored per talent tree in ChestAdvisorDB.gearForBySpec (bucket = the Auto talent pick's registry key), seeded from the legacy gearFor word at the session's first talent observation in _onTalentsChanged; reads are pure (judgements write nothing), the legacy word still mirrors the latest pick for rollback builds, and a save with no bucket table reads exactly as before. Pack-side until the upstream cleanup fold carries it into StatForge. Proven by tests/touchstone_gearfor_perspec_spec.lua.
 Plus the pair-slot second probe (the Snake Hoop fix): the pair pickers (the bag walk and questWornLink) no longer read a pair member's missing link as an empty slot. When a finger/trinket member's link is absent from the worn table, the picker probes that slot with GetInventoryItemID (pairSlotFilled, defined beside pairBothUnreadable): an answering ID means the slot is filled but unread, and the row fails closed as UNKNOWN with the shared PAIR_UNREADABLE_REASON instead of Verdict gate 6's false 'no finger/trinket equipped' upgrade; an ID that is also nil means the member is genuinely empty and the Tier A AC-C free upgrade stands unchanged. Pinned by tests/touchstone_pair_slot_read_spec.lua (P2/P4 fail on the pre-fix tree).
 The two-hand combined-worn seam now classifies a generic one-hander worn in the off hand (INVTYPE_WEAPON) as a weapon half alongside INVTYPE_WEAPONOFFHAND, so its DPS joins the pair sum at the 50% off-hand factor and the factor note names it; and the combined line list drops the off half's name line, which the reader filed as an ignored line and disclosed as a misleading partial-read note on two-hander rows. Before this, an INVTYPE_WEAPON off hand was unclassifiable, no pair DPS was injected, and a 1.0-dps Fishing Pole read UPGRADE over a dual-wield pair (a friend's live verdict, Dec 1 2026).
+#
+# Re-cut for 4eafceda (StatForge #140, the performance pack): ONE context
+# line moved. Upstream registers UNIT_AURA for the player only now
+# (RegisterUnitEvent), and that call is the first context line of the
+# (fk/talent-auto-role) hunk — the hunk that inserts the pack's guarded
+# talent-event registration loop after ACTIVE_TALENT_GROUP_CHANGED. The
+# pack's own lines are byte-identical, and so are the other 97 hunks: the
+# re-pin's delta audit compares this patch's added and removed lines
+# before and after the re-cut and finds them identical.
 @@ -217,6 +217,15 @@
  		tostring(type(spec) == "table" and spec.role or nil),
  		tostring(type(spec) == "table" and spec.level or nil),
@@ -178,7 +187,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  ChestAdvisor.itemDataEvents = function()
  	return { "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT" }
 @@ -626,6 +687,12 @@
- 		frame:RegisterEvent("UNIT_AURA")                  -- buffs on/off (posBuff)
+ 		frame:RegisterUnitEvent("UNIT_AURA", "player")      -- buffs on/off (posBuff)
  		frame:RegisterEvent("PLAYER_TALENT_UPDATE")        -- talents (coef, mana break)
  		frame:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED") -- the spec the model assumes
 +		-- (fk/talent-auto-role) talent points move the Auto role. Guarded: an
