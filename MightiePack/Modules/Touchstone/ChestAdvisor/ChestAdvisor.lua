@@ -124,14 +124,20 @@ local TRADE_OFF_VERDICT = (Verdict and Verdict.TRADE_OFF) or "TRADE_OFF"
 -- The per-character focus role for hybrid classes. Per-class by design:
 -- a Warrior's choice is a Warrior's choice, not a Hunter's choice.
 --
--- This assignment runs while the file loads, BEFORE the client restores
--- SavedVariablesPerCharacter (that restore lands on this global after the
--- addon's files finish and before ADDON_LOADED). The table below is only the
--- first-run default. It is replaced wholesale by the saved table, so it must
--- not be captured in an upvalue, and every key added after a player's first
--- save (tooltip, toast, markers, log) has to default at the read site. A
+-- This assignment runs while the file loads, and which client order it
+-- meets depends on the client. On the author's client the
+-- SavedVariablesPerCharacter restore lands on this global AFTER the addon's
+-- files finish and before ADDON_LOADED, so the saved table replaces the
+-- table below wholesale. On a standard-order client the restore lands
+-- BEFORE this file loads, and a bare assignment here would wipe the saved
+-- table — every setting the player has, gone on load. The `or` guard makes
+-- the line safe under both orders: a table the client already restored
+-- survives untouched, and the table below is installed only when no saved
+-- table exists. It is only the first-run default, so it must not be
+-- captured in an upvalue, and every key added after a player's first save
+-- (tooltip, toast, markers, log) has to default at the read site. A
 -- missing key is not "the default table was wiped".
-ChestAdvisorDB = {
+ChestAdvisorDB = ChestAdvisorDB or {
 	role = {},
 }
 

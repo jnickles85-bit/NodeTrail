@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+- **Touchstone's saved settings can no longer be wiped at load.** On a client that restores saved data before the addon's files load, the per-character settings table was replaced by the empty first-run default, losing the saved role picks and options. The default now installs only when nothing was restored, so the saved table survives on either load order.
+
 ## [0.3.38-beta] - 2026-12-03
 
 ### Changed
