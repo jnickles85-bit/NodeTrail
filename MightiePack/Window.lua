@@ -754,6 +754,12 @@ function W._Ensure()
       local r, g, b, a = T.R("textDim")
       call(version, "SetTextColor", r, g, b, a)
       call(version, "SetText", label)
+      -- The version is SET at the theme's smaller size, not left at its
+      -- font object's own: the name takes the heading serif at size + 2,
+      -- and at the small font's native size the pair ran to the sidebar's
+      -- right edge (Jeremy's v0.3.35-beta screenshots). The font object
+      -- and the anchor beside the name are unchanged — only the set size.
+      T.SetFont(version, T.size.versionSize)
     end
   end
 

@@ -24,6 +24,12 @@ TAB.GAP_LINE = "No zone guide for this one yet — your own finds will still be 
 TAB.NO_SPOT_LINE = "No farming spot marked here yet — yours will be remembered when you find one."
 TAB.NO_PROF_LINE = "Forager speaks to a character's professions: learn Herbalism, Mining, Skinning, or a craft that uses these materials, and this page answers for them."
 
+-- The answer panel's header band: the selected material's name sits on
+-- it, over a brass rule with a centre diamond (the decoration pass).
+-- Its height is stated here because the answer column's first offset
+-- derives from it when the band is shown.
+TAB.HEADER_BAND_H = 22
+
 local ROW_H = 18
 local MAX_ROWS = 56
 local PANEL_X = 216
@@ -174,6 +180,23 @@ function TAB.PinTarget(itemName, px, py)
 end
 
 -- ── Widgets ────────────────────────────────────────────────────────────
+-- The answer column's placement: slot i hangs `topOff` below the panel's
+-- top (plus its row), so Render can move the whole column under the
+-- header band when the band is shown and back to the top when it is not.
+local function placeLine(fs, host, i, topOff)
+  call(fs, "ClearAllPoints")
+  call(fs, "SetPoint", "TOPLEFT", host, "TOPLEFT",
+    T.space.md, -(topOff + (i - 1) * ROW_H))
+  call(fs, "SetPoint", "RIGHT", host, "RIGHT", -T.space.md, 0)
+end
+
+local function placeZone(btn, host, i, topOff)
+  call(btn, "ClearAllPoints")
+  call(btn, "SetPoint", "TOPLEFT", host, "TOPLEFT",
+    T.space.sm, -(topOff + (i - 1) * ROW_H))
+  call(btn, "SetPoint", "RIGHT", host, "RIGHT", -T.space.sm, 0)
+end
+
 local function build(host)
   if type(TAB.widgets) == "table" then return TAB.widgets end
   local C = W and W.UI
@@ -211,6 +234,59 @@ local function build(host)
       -T.space.sm, T.space.sm)
   end
   local answerHost = type(w.answerPanel) == "table" and w.answerPanel or host
+  w.answerHost = answerHost
+
+  -- Brass corner accents on both panels (the decoration pass): the
+  -- corner slices of the shipped panel-edge ring, tinted from the theme
+  -- (T.Corners) — the same art the window's own ring is drawn from.
+  -- When the art cannot be resolved the panels keep their plain borders.
+  if type(C.Corners) == "function" then
+    if type(w.listPanel) == "table" then
+      w.listCorners = C.Corners(w.listPanel, "cardLine")
+    end
+    if type(w.answerPanel) == "table" then
+      w.answerCorners = C.Corners(w.answerPanel, "cardLine")
+    end
+  end
+
+  -- The answer's header band: a leather plaque across the panel's top
+  -- carrying the selected material's name. Its silhouette is the shipped
+  -- header-strip art (T.BandFill) drawn over a flat fill of the same
+  -- token; a brass rule runs along its foot with a diamond centred on
+  -- the rule — the list's category headers wear the same diamond, so
+  -- the two panels read as a set. Render shows the band only when a
+  -- material's answer is on the panel.
+  w.band = C.Panel(answerHost, { bg = "panelBand", edge = false })
+  if type(w.band) == "table" then
+    call(w.band, "SetPoint", "TOPLEFT", answerHost, "TOPLEFT", T.space.sm, -T.space.sm)
+    call(w.band, "SetPoint", "TOPRIGHT", answerHost, "TOPRIGHT", -T.space.sm, -T.space.sm)
+    call(w.band, "SetHeight", TAB.HEADER_BAND_H)
+    if type(C.BandFill) == "function" then
+      w.bandArt = C.BandFill(w.band, "panelBand")
+    end
+    local nameFs = C.Label(w.band, "heading", "")
+    if type(nameFs) == "table" then
+      call(nameFs, "SetPoint", "LEFT", w.band, "LEFT", T.space.md, 0)
+      call(nameFs, "SetJustifyH", "LEFT")
+      w.bandName = nameFs
+    end
+    if type(C.Rule) == "function" then
+      local rule = C.Rule(w.band, "cardLine", T.space.hair)
+      if type(rule) == "table" then
+        call(rule, "SetPoint", "BOTTOMLEFT", w.band, "BOTTOMLEFT", 0, 0)
+        call(rule, "SetPoint", "BOTTOMRIGHT", w.band, "BOTTOMRIGHT", 0, 0)
+        w.bandRule = rule
+      end
+    end
+    if type(C.Diamond) == "function" then
+      local orn = C.Diamond(w.band, "tabUnder", T.space.sm)
+      if type(orn) == "table" then
+        call(orn, "SetPoint", "CENTER", w.band, "BOTTOM", 0, 0)
+        w.bandDiamond = orn
+      end
+    end
+    call(w.band, "Hide")
+  end
 
   -- The material list scrolls: the full guide is longer than the host.
   local scroll = C.NewFrame("ScrollFrame", nil, listHost)
@@ -260,6 +336,17 @@ local function build(host)
         call(fs, "SetJustifyH", "LEFT")
       end
       btn.label = fs
+      -- The category headers' ornament: the header band's diamond, worn
+      -- small before the header's name. Render shows it on header rows
+      -- only and moves the label past it; other rows keep the plain left.
+      if type(C.Diamond) == "function" then
+        local orn = C.Diamond(btn, "tabUnder", 7)
+        if type(orn) == "table" then
+          call(orn, "SetPoint", "LEFT", btn, "LEFT", T.space.xs, 0)
+          call(orn, "Hide")
+          btn.ornament = orn
+        end
+      end
       btn.rowIndex = i
       if type(btn.SetScript) == "function" then
         pcall(btn.SetScript, btn, "OnClick", function()
@@ -278,9 +365,7 @@ local function build(host)
   for i = 1, 26 do
     local fs = C.Label(answerHost, "body", "")
     if type(fs) == "table" then
-      call(fs, "SetPoint", "TOPLEFT", answerHost, "TOPLEFT",
-        T.space.md, -(T.space.sm + (i - 1) * ROW_H))
-      call(fs, "SetPoint", "RIGHT", answerHost, "RIGHT", -T.space.md, 0)
+      placeLine(fs, answerHost, i, T.space.sm)
       call(fs, "SetJustifyH", "LEFT")
       call(fs, "Hide")
       w.panel[i] = fs
@@ -297,9 +382,7 @@ local function build(host)
     local btn = C.NewFrame("Button", nil, answerHost)
     if type(btn) == "table" then
       call(btn, "SetHeight", ROW_H)
-      call(btn, "SetPoint", "TOPLEFT", answerHost, "TOPLEFT",
-        T.space.sm, -(T.space.sm + (i - 1) * ROW_H))
-      call(btn, "SetPoint", "RIGHT", answerHost, "RIGHT", -T.space.sm, 0)
+      placeZone(btn, answerHost, i, T.space.sm)
       local fs = C.Label(btn, "body", "")
       if type(fs) == "table" then
         call(fs, "SetPoint", "LEFT", btn, "LEFT", T.space.xs, 0)
@@ -422,6 +505,7 @@ function TAB.Render()
       if type(TAB.widgets.scroll) == "table" then call(TAB.widgets.scroll, "Hide") end
       if type(TAB.widgets.listPanel) == "table" then call(TAB.widgets.listPanel, "Hide") end
       if type(TAB.widgets.answerPanel) == "table" then call(TAB.widgets.answerPanel, "Hide") end
+      if type(TAB.widgets.band) == "table" then call(TAB.widgets.band, "Hide") end
     end
     sayOff(host)
     return false
@@ -450,6 +534,16 @@ function TAB.Render()
   for i, btn in ipairs(w.rows) do
     local row = rows[i]
     if row and type(btn) == "table" then
+      -- A header row wears the diamond and its label moves past it;
+      -- every other row keeps the plain left and no ornament.
+      if type(btn.ornament) == "table" then
+        if row.header then call(btn.ornament, "Show") else call(btn.ornament, "Hide") end
+      end
+      if type(btn.label) == "table" then
+        call(btn.label, "ClearAllPoints")
+        call(btn.label, "SetPoint", "LEFT", btn, "LEFT",
+          row.header and (T.space.xs + T.space.sm + T.space.xs) or T.space.xs, 0)
+      end
       if row.header then
         btn._material = nil
         setText(btn.label, row.header, row.dimmed and "textDim" or "accent")
@@ -479,8 +573,35 @@ function TAB.Render()
   if #relevant == 0 and not selected then
     lines = { { text = TAB.NO_PROF_LINE, token = "textMuted" } }
   end
+  -- The header band carries the material's name when an answer is on
+  -- the panel: the name line leaves the column, the band shows, and the
+  -- whole column hangs below the band. Without an answer (the
+  -- no-profession line) the band hides and the column starts at the top.
+  local showBand = selected ~= nil and #lines > 0 and lines[1].text == selected
+  local drawLines = lines
+  local topOff = T.space.sm
+  if showBand then
+    drawLines = {}
+    for i = 2, #lines do drawLines[#drawLines + 1] = lines[i] end
+    topOff = T.space.sm + TAB.HEADER_BAND_H + T.space.sm
+  end
+  if type(w.band) == "table" then
+    if showBand then
+      setText(w.bandName, selected, "text")
+      call(w.band, "Show")
+    else
+      call(w.band, "Hide")
+    end
+  end
+  local answerHost = type(w.answerHost) == "table" and w.answerHost or host
+  for i = 1, #w.panel do
+    placeLine(w.panel[i], answerHost, i, topOff)
+    local zb = type(w.zoneRows) == "table" and w.zoneRows[i] or nil
+    if type(zb) == "table" then placeZone(zb, answerHost, i, topOff) end
+  end
+
   for i, fs in ipairs(w.panel) do
-    local line = lines[i]
+    local line = drawLines[i]
     local btn = type(w.zoneRows) == "table" and w.zoneRows[i] or nil
     local clickable = line and type(line.zone) == "string"
       and type(FG.MapIDFor) == "function" and FG.MapIDFor(line.zone) ~= nil

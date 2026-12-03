@@ -112,6 +112,10 @@ T.pack = {
   -- overhaul warms the bases, not these names.
   panelFill = { base = "surface", alpha = 0.9 },
   panelBorder = { base = "border", alpha = 0.9 },
+  -- The answer panel's header band (the Forager decoration pass): a
+  -- leather plaque the selected material's name sits on, distinct from
+  -- the panel's own fill the way a hovered nav entry is from the field.
+  panelBand = { craft = "leather", alpha = 1 },
 
   -- ── The ledger's surfaces (card t_07f778ca, PART B) ─────────────────────
   -- The drawing the owner picked from the pictures is the pack's OWN sheet, not
@@ -297,6 +301,9 @@ T.size = {
   windowW = 960,
   windowH = 640,
   sidebarW = 200,     -- the sidebar's column: brand, nav, settings at its foot
+  versionSize = 9,    -- the size the sidebar's version label is SET at: below
+                      -- its font object's own size, so name + version fit the
+                      -- sidebar's column (see Window.lua's brand block)
   tabH = 32,
   underline = 2,      -- the current entry's accent bar
   statusDot = 6,
@@ -507,5 +514,87 @@ end
 function T.Swatch(parent, colorToken, w, h)
   local tex = T.Rule(parent, colorToken, h)
   if type(tex) == "table" then call(tex, "SetWidth", w) end
+  return tex
+end
+
+-- ── Drawn ornaments: the shipped panel art, tinted ────────────────────────
+-- The window's ring and the sidebar's skin are slices of the body's shipped
+-- art (panel-edge / panel-fill), resolved through SF.AssetPath and tinted
+-- from tokens. These helpers give the tab files the same discipline: a path
+-- is only ever the body's own art, a colour is only ever a token, and an
+-- unresolvable path is a quiet nil — the caller keeps its flat surface,
+-- exactly as the sidebar does when its art cannot be resolved.
+
+local ART_CORNER = 24  -- the panel art's corner slice, as the ring draws it
+
+local function artPath(name)
+  local sf = rawget(_G, "StatForge")
+  if type(sf) == "table" and type(sf.AssetPath) == "function" then
+    local ok, p = pcall(sf.AssetPath, name)
+    if ok and type(p) == "string" and p ~= "" then return p end
+  end
+  return nil
+end
+
+local function artTexture(host, path, layer)
+  if type(host) ~= "table" or type(host.CreateTexture) ~= "function" then
+    return nil
+  end
+  local ok, t = pcall(host.CreateTexture, host, nil, layer or "ARTWORK")
+  if not ok or type(t) ~= "table" then return nil end
+  call(t, "SetTexture", path)
+  return t
+end
+
+--- Four brass corner accents for a panel: the corner slices of the shipped
+--- panel-edge ring, tinted from a token, one at each of the host's corners.
+--- Returns the four textures, or nil when the art cannot be resolved (the
+--- panel then keeps its plain border — no substitute shape is invented).
+function T.Corners(host, colorToken)
+  local path = artPath("panel-edge.tga")
+  if not path then return nil end
+  local r, g, b, a = T.R(colorToken or "cardLine")
+  local T3 = 1 / 3
+  local corners = {
+    { coords = { 0, T3, 0, T3 }, point = "TOPLEFT" },
+    { coords = { 2 * T3, 1, 0, T3 }, point = "TOPRIGHT" },
+    { coords = { 0, T3, 2 * T3, 1 }, point = "BOTTOMLEFT" },
+    { coords = { 2 * T3, 1, 2 * T3, 1 }, point = "BOTTOMRIGHT" },
+  }
+  local pieces = {}
+  for _, c in ipairs(corners) do
+    local t = artTexture(host, path, "ARTWORK")
+    if not t then return nil end
+    call(t, "SetTexCoord", c.coords[1], c.coords[2], c.coords[3], c.coords[4])
+    call(t, "SetVertexColor", r, g, b, a)
+    call(t, "SetSize", ART_CORNER, ART_CORNER)
+    call(t, "SetPoint", c.point, host, c.point, 0, 0)
+    pieces[#pieces + 1] = t
+  end
+  return pieces
+end
+
+--- The header strip's own silhouette (panel-band.tga: filled, rounded at
+--- the top, square at the bottom where it meets the content), drawn as one
+--- texture over the whole host and tinted from a token. Returns the
+--- texture, or nil when the art cannot be resolved.
+function T.BandFill(host, colorToken)
+  local path = artPath("panel-band.tga")
+  if not path then return nil end
+  local t = artTexture(host, path, "ARTWORK")
+  if not t then return nil end
+  local r, g, b, a = T.R(colorToken or "panelBand")
+  call(t, "SetVertexColor", r, g, b, a)
+  call(t, "SetAllPoints", host)
+  return t
+end
+
+--- A small diamond: the pack's solid swatch turned 45 degrees, the
+--- rotation being the client's own texture transform. Where a surface
+--- cannot rotate (a spec's fake client), the call is guarded and the
+--- swatch stands square — the shape is never faked with another texture.
+function T.Diamond(parent, colorToken, size)
+  local tex = T.Swatch(parent, colorToken, size, size)
+  if type(tex) == "table" then call(tex, "SetRotation", math.pi / 4) end
   return tex
 end
