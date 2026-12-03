@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+- **Hovering a unit in the world no longer throws a Lua error.** When the mouse passes over a unit in the world rather than over a unit frame, this client can hand the tooltip a protected unit token, and Forager's beast tooltip fed that token to unit calls that refuse it — an error on the hover (the owner's in-game report). Both tooltip hooks now share one guarded read: a protected token, or any failed read, means the tooltip stays silent instead of erroring. Frame hovers are unchanged. (PR #158.)
+
 ### Held for the next release
 - **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
   re-derives the M11 pin first.
