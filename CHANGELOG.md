@@ -8,16 +8,18 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Held for the next release
+- **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
+  re-derives the M11 pin first.
+
+## [0.3.36-beta] - 2026-12-02
+
 ### Added
 - **Cloth and leather zone answers now carry a farming-area pin.** Clicking a cloth or leather zone in Forager's lookup opens the world map at that zone and drops the waypoint on the farming area for that material, so the hunt starts at a named camp instead of somewhere in a whole zone. Every pin is a published farming area whose coordinates its source states outright, cited in the data — 45 of the 54 cloth and leather material-zone pairs the floor names; where no source states coordinates, the zone stays unmarked rather than guessed. A find you recorded yourself still takes precedence over the floor's pin. Herbs and ore are unchanged: their zone answers carry no marks. (PR #155.)
 
 ### Changed
 - **Forager's panels wear their brass now.** The two lookup panels gain brass corner work, the answer panel's material name sits on an ornamented header plaque, and the list's category headers carry the same small diamond motif — the warm MasterCraft dress, finished on the panels themselves. (PR #154.)
 - **The sidebar's version text fits its width.** The pack version beside the MightiePack brand ran tight against the sidebar's edge; it is set smaller now and sits inside the sidebar. (PR #154.)
-
-### Held for the next release
-- **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
-  re-derives the M11 pin first.
 
 ## [0.3.35-beta] - 2026-12-02
 
