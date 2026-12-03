@@ -419,15 +419,27 @@ end
 --- Open the world map at a zone, and — when (x, y) names a recorded
 --- spot — drop the user waypoint there too. Every client surface is
 --- probed and the attempt is fail-quiet, like the pin (§7.3): a client
---- without the map frame or the waypoint API simply does less, never
+--- without the map API or the waypoint API simply does less, never
 --- errors. Returns true when the map was asked to open at the zone.
+---
+--- The open itself prefers C_Map.OpenWorldMap — Forever's documented
+--- route, which goes through the client's own panel handling. Showing
+--- the WorldMapFrame directly stays as the fallback for a client
+--- without that API (or one where the call refuses).
 function FG.OpenZoneMap(zone, x, y)
   local mapID = FG.MapIDFor(zone)
   if not mapID then return false end
-  local wmf = rawget(_G, "WorldMapFrame")
-  if type(wmf) ~= "table" then return false end
-  if type(wmf.Show) == "function" then pcall(wmf.Show, wmf) end
-  if type(wmf.SetMapID) == "function" then pcall(wmf.SetMapID, wmf, mapID) end
+  local opened = false
+  local cmapOpen = rawget(_G, "C_Map")
+  if type(cmapOpen) == "table" and type(cmapOpen.OpenWorldMap) == "function" then
+    opened = pcall(cmapOpen.OpenWorldMap, mapID)
+  end
+  if not opened then
+    local wmf = rawget(_G, "WorldMapFrame")
+    if type(wmf) ~= "table" then return false end
+    if type(wmf.Show) == "function" then pcall(wmf.Show, wmf) end
+    if type(wmf.SetMapID) == "function" then pcall(wmf.SetMapID, wmf, mapID) end
+  end
   if type(x) == "number" and type(y) == "number" then
     local cmap = rawget(_G, "C_Map")
     local uiPoint = rawget(_G, "UiMapPoint")
