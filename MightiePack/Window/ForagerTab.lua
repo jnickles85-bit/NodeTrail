@@ -143,8 +143,14 @@ function TAB.AnswerLines(itemName, profs)
   end
   if type(mat.areas) == "table" then
     for _, area in ipairs(mat.areas) do
+      -- An area carrying sourced coordinates names itself a farming
+      -- area: clicking its zone drops the waypoint on it. An area
+      -- without keeps the plain "Farm:" label — the camp is named,
+      -- but there is no sourced spot to mark.
+      local prefix = (type(area.x) == "number" and type(area.y) == "number")
+        and "  Farming area: " or "  Farm: "
       lines[#lines + 1] = {
-        text = "  Farm: " .. tostring(area.label or "") .. " — " .. tostring(area.zone),
+        text = prefix .. tostring(area.label or "") .. " — " .. tostring(area.zone),
         token = "textMuted",
       }
     end
@@ -376,7 +382,10 @@ local function build(host)
   -- whose map ID is sourced (FG.MapIDFor) draws as a button over its
   -- row instead of a plain line; a click opens the world map at the
   -- zone and drops the waypoint on the player's nearest recorded find
-  -- there, when they have one. An unsourced zone keeps the plain line.
+  -- there, when they have one; failing that, on the floor's farming
+  -- pin for a drop material whose camp carries sourced coordinates
+  -- (FG.FloorPin). An unsourced zone keeps the plain line, and a zone
+  -- with neither a find nor a pin just opens the map.
   w.zoneRows = {}
   for i = 1, 26 do
     local btn = C.NewFrame("Button", nil, answerHost)
@@ -397,7 +406,12 @@ local function build(host)
           if type(btn._material) == "string" then
             local place = FG.CurrentPlace()
             local spot = FG.NearestFind(btn._material, zone, place.x, place.y)
-            if spot then x, y = spot.x, spot.y end
+            if spot then
+              x, y = spot.x, spot.y
+            else
+              local pin = FG.FloorPin(btn._material, zone)
+              if pin then x, y = pin.x, pin.y end
+            end
           end
           FG.OpenZoneMap(zone, x, y)
         end)
