@@ -365,6 +365,63 @@ function FG.ClearPin()
   FG._pin = nil
 end
 
+-- ── Zone maps: the answer panel's clickable zones ──────────────────────
+--- The uiMapID for a zone name, from the sourced table in Data.lua
+--- ([WMAP]: Wowpedia's UiMapID listing, cross-checked against
+--- AzerDex's Forever atlas). Nil for any zone the sources do not name —
+--- the tab then renders the row as plain text: no sourced ID, no
+--- click, never an invented one.
+function FG.MapIDFor(zone)
+  if type(zone) ~= "string" then return nil end
+  local map = D and D.ZoneMapIDs
+  if type(map) ~= "table" then return nil end
+  return map[zone]
+end
+
+--- The player's recorded spot for this material in this zone, nearest
+--- to (px, py) — the waypoint a zone click drops. Spots without
+--- coordinates cannot anchor a waypoint and are skipped; with no
+--- player position to measure from, the first recorded spot answers.
+function FG.NearestFind(itemName, zone, px, py)
+  local byZone = FG.FindsFor(itemName)
+  local spots = byZone and byZone[zone]
+  if type(spots) ~= "table" then return nil end
+  local best, bestD = nil, nil
+  for _, spot in ipairs(spots) do
+    if type(spot.x) == "number" and type(spot.y) == "number" then
+      if type(px) ~= "number" or type(py) ~= "number" then return spot end
+      local d = dist2(px, py, spot.x, spot.y)
+      if bestD == nil or d < bestD then best, bestD = spot, d end
+    end
+  end
+  return best
+end
+
+--- Open the world map at a zone, and — when (x, y) names a recorded
+--- spot — drop the user waypoint there too. Every client surface is
+--- probed and the attempt is fail-quiet, like the pin (§7.3): a client
+--- without the map frame or the waypoint API simply does less, never
+--- errors. Returns true when the map was asked to open at the zone.
+function FG.OpenZoneMap(zone, x, y)
+  local mapID = FG.MapIDFor(zone)
+  if not mapID then return false end
+  local wmf = rawget(_G, "WorldMapFrame")
+  if type(wmf) ~= "table" then return false end
+  if type(wmf.Show) == "function" then pcall(wmf.Show, wmf) end
+  if type(wmf.SetMapID) == "function" then pcall(wmf.SetMapID, wmf, mapID) end
+  if type(x) == "number" and type(y) == "number" then
+    local cmap = rawget(_G, "C_Map")
+    local uiPoint = rawget(_G, "UiMapPoint")
+    if type(cmap) == "table" and type(cmap.SetUserWaypoint) == "function"
+      and type(uiPoint) == "table"
+      and type(uiPoint.CreateFromCoordinates) == "function" then
+      local okP, point = pcall(uiPoint.CreateFromCoordinates, mapID, x, y)
+      if okP and point then pcall(cmap.SetUserWaypoint, point) end
+    end
+  end
+  return true
+end
+
 --- The lookup's selected material. The profession-window buttons set
 --- it through OpenLookup; the tab reads it on every render.
 function FG.SelectMaterial(itemName)
