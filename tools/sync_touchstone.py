@@ -172,7 +172,25 @@ SOURCE_URL = "https://github.com/jnickles85-bit/StatForge.git"
 # upstream's new leg 158 proves both load orders). One vendored file moved:
 # ChestAdvisor.lua (PATCH lane — the pack patch applied unchanged to the new
 # blob; no re-cut was needed).
-SOURCE_REF = "6381864607fb28ea6992a8753856f2970d7743e6"
+#
+# Provenance of 4eafceda (NodeTrail re-pin, 2026-12-03): "Merge pull request
+# #140 from jnickles85-bit/perf/totals-compare-skill-debounce" (StatForge
+# main). It carries the performance pack: the totals triggers compare a
+# fingerprint of the totals before invalidating (an unchanged reading costs
+# no epoch bump and no rescan; an unreadable or secret one fails closed and
+# invalidates), the three UNIT_* totals triggers register for the player
+# only (RegisterUnitEvent), and SKILL_LINES_CHANGED routes through a ~1 s
+# debounced pass — a profession-only skill-up still scans (eligibility is
+# part of the stored-verdict key; Review's catch on the first #140 head)
+# but does not invalidate, while a weapon-skill move or a level change
+# does. Review GO at ef56bfbc, 158/158 at the exact head, merged on
+# Jeremy's word. One vendored file moved: ChestAdvisor.lua (PATCH lane —
+# the pack patch was RE-CUT for this pin: upstream's RegisterUnitEvent
+# rewrite drifted one context line of the (fk/talent-auto-role) hunk, the
+# pack's own lines are unchanged, and the patch's added/removed lines are
+# identical before and after the re-cut — the delta audit the re-pin PR
+# carries).
+SOURCE_REF = "4eafceda0258e953afcb4bc1299070b1af4e065f"
 
 # Order is load-bearing. Verdict.lua must load before ChestAdvisor.lua
 # (ChestAdvisor reads _G.Verdict at load time). Weights.lua sits directly after
