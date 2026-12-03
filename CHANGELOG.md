@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+- **Forager's map and answer panel behave.** Dropping a pin from the lookup no longer scans the client's whole map table matching zone names — it uses the same sourced zone-to-map table the clickable zone rows use, so the click is instant and right in any language. Opening the map from a zone row now goes through the client's map API, with the old direct route kept as a fallback. And a long answer line that wraps onto two lines now pushes the lines below it down instead of printing over them.
+
 ## [0.3.39-beta] - 2026-12-03
 
 ### Fixed
