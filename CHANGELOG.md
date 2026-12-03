@@ -8,16 +8,18 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Held for the next release
+- **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
+  re-derives the M11 pin first.
+
+## [0.3.35-beta] - 2026-12-02
+
 ### Added
 - **Forager's zone rows are clickable.** Clicking a zone in the lookup opens the world map at that zone — and when you have recorded a find of that material there yourself, the same click drops the map waypoint on your own nearest recorded spot. A zone whose map reference cannot be sourced stays plain text rather than guess. (PR #150.)
 
 ### Changed
 - **Forager's lookup is two framed panels now.** The material list and the answer beside it each get their own filled, bordered panel, instead of reading as one dark field with text floating in it. (PR #150.)
 - **The pack window is reworked around a sidebar, in warm wood, leather and brass.** The title band and the tab strip are gone: a left sidebar carries the MightiePack brand at its head, Touchstone and Forager as its entries, and Pack Settings at its foot, and every surface in the window wears the warm palette. Touchstone's verdict summary — which used to ride above every tab, Forager's included — now heads the Touchstone tab only, and the counts are stated once. (PR #151.)
-
-### Held for the next release
-- **Melee may not claim equality over a line it never read** — verified and unmerged; `t_dc1decd1`
-  re-derives the M11 pin first.
 
 ## [0.3.34-beta] - 2026-12-02
 
