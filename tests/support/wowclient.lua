@@ -549,6 +549,30 @@ local function newFrame(kind, name, parent, template)
       if not self.fontPath then return 0 end
       return #self.text * (self.size or C.defaultFontSize) * C.charWidth
     end
+    -- The client's GetStringHeight: the height the text renders at given
+    -- the string's CURRENT width — for an anchored string, the width its
+    -- anchors give it (C.Rect), not only an explicit SetWidth. Same line
+    -- model as measure() above; it exists so layout code that stacks by
+    -- measured height (Forager's answer column) can be exercised here
+    -- exactly as the client would lay it out.
+    function fs:GetStringHeight()
+      if not self.fontPath then return 0 end
+      local size = self.size or C.defaultFontSize
+      local text = tostring(self.text or "")
+      if text == "" then return 0 end
+      local limit = tonumber(self.explicitWidth)
+      if not limit or limit <= 0 then limit = C.Rect(self).width end
+      local lines = 0
+      for para in string.gmatch(text .. "\n", "(.-)\n") do
+        local w = #para * size * C.charWidth
+        local n = 1
+        if limit and limit > 0 then
+          n = math.max(1, math.ceil(w / limit))
+        end
+        lines = lines + n
+      end
+      return lines * size * C.lineHeight
+    end
     function fs:GetHeight()
       if not self.fontPath then return 0 end
       return self.height or 0
