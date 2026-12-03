@@ -220,11 +220,11 @@ do
 end
 
 -- ── 5. AFFORDANCE (AC-N4, reshaped by t_2d2c37b0) ─────────────────────────
--- The strip is now TEXT tabs: no plates at rest, the current tab carried by an
--- accent underline and an accent label. What is asserted here is what the
+-- The strip is now the sidebar's nav rows: no plates at rest, the current
+-- entry carried by a brass accent bar at its left edge and an accent label. What is asserted here is what the
 -- control must communicate, not how it looks:
 --   * every tab still draws a control (a plate to hit and to tint);
---   * the CURRENT tab has the underline and the accent label;
+--   * the CURRENT tab has the accent bar and the accent label;
 --   * a NON-current tab has neither, and hovering it changes what it draws;
 --   * hovering the current tab changes nothing — it is already the tab you are
 --     on, and a hover state there would be a lie about which tab is current.
@@ -252,13 +252,13 @@ for _, id in ipairs(W.TABS) do
 
     local current = (W.current == id)
     if current then
-      check(type(btn.underline) == "table" and btn.underline:IsShown(),
-        "the CURRENT tab (" .. id .. ") carries the accent underline")
+      check(type(btn.accent) == "table" and btn.accent:IsShown(),
+        "the CURRENT tab (" .. id .. ") carries the accent bar")
       check(sameColor(btn.label, ar, ag, ab),
         "the CURRENT tab (" .. id .. ") label is the theme's accent")
     else
-      check(type(btn.underline) ~= "table" or btn.underline:IsShown() == false,
-        "the non-current tab (" .. id .. ") has no underline")
+      check(type(btn.accent) ~= "table" or btn.accent:IsShown() == false,
+        "the non-current tab (" .. id .. ") has no accent bar")
       if type(enter) == "function" and type(leave) == "function" then
         pcall(leave, btn)
         local r0, g0, b0, a0 = btn:GetBackdropColor()
