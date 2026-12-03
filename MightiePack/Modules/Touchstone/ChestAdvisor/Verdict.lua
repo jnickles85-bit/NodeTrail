@@ -7885,22 +7885,16 @@ end
 -- one of those is the same fail-open shape the Sell Price rule closed (a claim
 -- may never rest on a line you did not read).
 --
--- So the weapon path's equal branch asks THIS question before it claims
--- sameness, and names the line it could not place. The sentence is
--- cannotClassify's — ONE refusal grammar in this file, so a reader who has seen
--- "cannot classify: <line>" elsewhere already knows what it means — with a
--- qualifier that states both halves of what the tool really knows: the tie on
--- damage per second (which IS true), and the line that stopped the pair from
--- being called the same. The side is named because a player looking at the
--- tooltip needs to know which item carried the line.
-function Verdict.unreadEqualReason(line, side)
-	-- ONE value out of cannotClassify: the sentence, not its (verdict, sentence)
-	-- pair — a two-value return here would expand into the caller's return list
-	-- and hand the verdict slot the word "UNKNOWN" as the reason.
-	local _, reason = cannotClassify(side, line,
-		"the weapons tie on damage per second, but that line could not be placed")
-	return reason
-end
+-- This card first shipped that refusal inside the equal branch, in a sentence
+-- of its own — cannotClassify carrying a tie qualifier, spelled by a
+-- Verdict.unreadEqualReason helper. That helper is GONE (card t_f304a91c, the
+-- owner's ruling of 2026-12-01: ONE refusal — honour the client read). The
+-- refusal now lives in compareWeapon's non-stat-led branch, where it fires on
+-- EVERY melee pair and not only on the tie, reads the client's own stat read
+-- exactly as the stat-led branch does, and speaks through cannotClassify
+-- itself, side clause and all — the one refusal grammar in this file. What
+-- survives of this card here is its gate: Verdict.beyondResolution over the
+-- placed words, which the equal branch still asks on the shared parse.
 
 -- ---- A DEFINITE NO is not a CANNOT-JUDGE (card t_8d3af71d) ------------------
 -- The client's eligibility answer has two failure shapes, and until this card
@@ -10144,14 +10138,17 @@ end
 --                           assumed: the eligibility gate is a HARD gate
 --                           everywhere else in this file.
 --   apiBySide             — OPTIONAL. The same { candidate = ..., worn = ... }
---                           client-read table Verdict.evaluate takes. nil (what
---                           both shipped callers pass today) leaves every branch
---                           byte-identical; when present, the stat-led branch
---                           reads the client's own stat words through
---                           apiSideResolve exactly as evaluate does, which is
---                           the only way a Dodge/Parry read (words the text
---                           reader cannot place on a weapon line) reaches the
---                           weapon path's two gates.
+--                           client-read table Verdict.evaluate takes. nil leaves
+--                           every branch byte-identical; when present, the
+--                           stat-led branch reads the client's own stat words
+--                           through apiSideResolve exactly as evaluate does,
+--                           which is the only way a Dodge/Parry read (words the
+--                           text reader cannot place on a weapon line) reaches
+--                           the weapon path's two gates. Since card t_f304a91c
+--                           the NON-stat-led branch reads it too, for the one
+--                           question it asks before returning a dps claim: is
+--                           every line on these tooltips read (see the refusal
+--                           below). Both shipped callers pass it.
 -- Returns verdict, reason — the same contract as compareDPS.
 --
 -- WEAPON_JUDGED (card t_fc11dd1c) — the verdict words this path emits as a
@@ -10791,8 +10788,72 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 	if not statLed then
 		-- EVERY other case — a melee role, a hybrid with no resolved role, an
 		-- unknown class, a stat-led class whose order did not resolve, no spec at
-		-- all — is today's comparator, byte-for-byte, reason string included.
+		-- all — is today's comparator, byte-for-byte, reason string included, for
+		-- every pair it can actually READ. The one exception to "byte-for-byte"
+		-- is the refusal immediately below: a pair carrying a line nobody read.
 		local verdict, reason, tie = compareDPS(candNumbers, wornNumbers, wornSlotFilled, spec)
+		-- (card t_f304a91c) A CLAIM MAY NOT BE MADE OVER A LINE NOBODY READ.
+		--
+		-- The pair above IS judged on damage per second — that ruling does not
+		-- move — but this path used to return that answer over a tooltip whose
+		-- stat lines it had never parsed, so a melee weapon carrying "+15 Frost
+		-- Resistance" answered "equal weapon damage per second (5.90)": a
+		-- confident claim over text nobody read. Card t_d5c915f2 (#93) set the
+		-- caster side's answer for exactly that state — fail closed, name the
+		-- line — and this is the SAME refusal, not a second one: the same
+		-- cannotClassify wording (side clause included, as card t_fc11dd1c left
+		-- it), the same suppression channel (parseSide's proc/unknown returns),
+		-- the same CANDIDATE-then-WORN order evaluate's gates 5 and 8 use, and
+		-- the same line list the stat-led branch judges on — chrome stripped,
+		-- and the named-not-priced lines (an on-hit proc, an enchant) set aside
+		-- by weaponDisclosureLines, because both are NAMED by `answer` below
+		-- and refusing for either would silence every proc or enchanted weapon
+		-- in the game (the #93 doctrine, and card t_c65cc350's).
+		--
+		-- It fires on every pair carrying such a line, not only on the equal
+		-- claim: the ruling's own words are "an unreadable line on a melee pair
+		-- fails closed and names the line", and a more/less answer is as much a
+		-- verdict over text nobody read as an equality is. What it never does is
+		-- judge a READABLE pair differently — the dps answer is returned
+		-- untouched below, which is the ruling's other half.
+		--
+		-- The client's own stat read is passed exactly as the stat-led branch
+		-- passes it, so a line the CLIENT can name is read rather than refused —
+		-- the live "Equip: Increases attack power by 20." is a sentence the text
+		-- reader cannot place and the client's ITEM_MOD_ATTACK_POWER explains.
+		-- It is the same channel that keeps the caster side off that wall, and
+		-- an absent read (nil apiBySide) fails closed exactly as it does there.
+		--
+		-- (the unification, owner's ruling 2026-12-01) Card t_9d718a77 had
+		-- already refused the EQUAL claim over an unplaced line, from inside
+		-- the tie branch, parsing BLIND (no client read) and in a tie-qualified
+		-- sentence of its own. That refusal is superseded by this one: one
+		-- refusal, the client read honoured, so a line the client can place is
+		-- placed and the dps answer stands, and only a genuinely unplaceable
+		-- line refuses. The card's GATE — Verdict.beyondResolution over the
+		-- placed words — is kept, and runs on this same parse below.
+		--
+		-- COST: the parse now runs on EVERY melee row (before card t_f304a91c
+		-- it ran only on the equal branch). It is the same parse, over the same
+		-- handful of lines, that the stat-led branch has always run on every
+		-- caster row; a melee row is not more frequent than a caster row in the
+		-- bag walk, and nothing here allocates per frame.
+		local api = type(apiBySide) == "table" and apiBySide or nil
+		local candWords = apiSideResolve(api and rawget(api, "candidate"))
+		local wornWords = apiSideResolve(api and rawget(api, "worn"))
+		local candSide = weaponDisclosureLines(weaponStatLines(candLines))
+		local eqSide   = weaponDisclosureLines(weaponStatLines(wornLines))
+		local candStats, candProc, candUnknown = parseSide(candSide, "candidate", candWords)
+		local eqStats,   eqProc,   eqUnknown   = parseSide(eqSide,   "worn",      wornWords)
+		-- CANDIDATE first, then WORN — the order evaluate's gates 5 and 8 speak
+		-- in. One refusal: the pair is refused by the FIRST line nobody read,
+		-- and the reason names that line and its side, through the one helper
+		-- every suppression gate in this file speaks through.
+		local unread, unreadSide = candProc or candUnknown, "candidate"
+		if unread == nil then unread, unreadSide = eqProc or eqUnknown, "worn" end
+		if unread ~= nil then
+			return cannotClassify(unreadSide, unread)
+		end
 		-- (card t_ee04ad6d) THE ONE EXCEPTION, and it is the claim this path
 		-- cannot support: an "equal" on damage per second while the two sides
 		-- differ MORE than the tooltip's own step on a word it can measure (Hit,
@@ -10801,32 +10862,11 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 		-- NAMES the word instead of asserting sameness. The more/less branches
 		-- are deliberately NOT gated: they claim an ordering on the DPS channel,
 		-- which stays true, and widening this into "a melee weapon is judged on
-		-- its stats" is the re-basing card t_16448f75 ruled out. The parse runs
-		-- only on the equal branch, so every other weapon row costs exactly what
-		-- it cost before this card.
+		-- its stats" is the re-basing card t_16448f75 ruled out.
+		--
+		-- (card t_f304a91c) The stats this gate reads are the ones parsed above,
+		-- so the gate and the refusal cannot disagree about what the pair says.
 		if tie == "equal" then
-			-- (card t_c65cc350) the same view the judgement used: an enchant is not
-			-- a word this pair can be equal on, so it must not reach this parse.
-			-- (card t_9d718a77) AND THE PARSE'S SILENCE IS NOW HEARD. Until this
-			-- card only the FIRST return was kept, so a digit-bearing line the
-			-- parser could not place vanished from this branch entirely: both
-			-- sides parsed to an empty table, beyondResolution found no gap
-			-- between two empties, and a confident "equal weapon damage per
-			-- second" went out over a stat line nothing had read (the measured
-			-- matrix is under Verdict.STAT_TIP_SPELLINGS). The unread line is now
-			-- the FIRST question asked, because the gap question rests on the
-			-- read being complete: a pair with an unplaced line declines and
-			-- names it, before any claim about what the placed lines say.
-			local candStats, _, candUnknown =
-				parseSide(weaponDisclosureLines(weaponStatLines(candLines)), "candidate", nil)
-			local eqStats,   _, eqUnknown   =
-				parseSide(weaponDisclosureLines(weaponStatLines(wornLines)), "worn",      nil)
-			if candUnknown ~= nil then
-				return "UNKNOWN", Verdict.unreadEqualReason(candUnknown, "candidate")
-			end
-			if eqUnknown ~= nil then
-				return "UNKNOWN", Verdict.unreadEqualReason(eqUnknown, "worn")
-			end
 			local hidden = Verdict.beyondResolution(candStats, eqStats)
 			if hidden ~= nil then
 				return "UNKNOWN", Verdict.equalClaimReason(hidden)
