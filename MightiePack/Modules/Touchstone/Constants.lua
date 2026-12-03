@@ -76,7 +76,7 @@ SF.Colors = {
 -- carrying its own literal. The advisor files (ChestAdvisor.lua, Marks.lua) read
 -- them at load or build time and keep a fallback copy only for a harness that
 -- loads them without this file; tests/t_c_pr3_ledger_gearapi_arrow.js fails if a
--- fallback drifts from these values. The accent cyan is chrome only, never a
+-- fallback drifts from these values. The accent gold is chrome only, never a
 -- verdict colour.
 SF.VERDICT_KINDS = { upgrade = "success", tradeoff = "warning" }
 

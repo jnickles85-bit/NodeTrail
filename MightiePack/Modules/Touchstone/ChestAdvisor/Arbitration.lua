@@ -136,7 +136,7 @@ A.ENABLED = true
 ---   critPerInt           0.0288 %  linear, 100 vs 101 Int, API agrees to 4 dp
 ---   spiritToRegenCasting 0.0375    mana/s per Spirit while casting (0.625 base x 30 %)
 ---   regenCastingRatio    0.30      casting regen is exactly 30 % of base at both points
----   hpPerStamina         10        UnitHPPerStamina
+---   hpPerStamina         15        UnitHPPerStamina; 15 since the 2026-12-01 hotfix (was 10)
 A.MEASURED = {
 	level = 34,
 	manaPerInt = 15.0,
@@ -144,7 +144,7 @@ A.MEASURED = {
 	critPerInt = 0.0288,
 	spiritToRegenCasting = 0.0375,
 	regenCastingRatio = 0.30,
-	hpPerStamina = 10,
+	hpPerStamina = 15,
 	name = "level-34 paladin, two-hover + three swap probes, 2026-11-16 (§5a)",
 }
 
@@ -711,7 +711,10 @@ end
 
 -- §7's flip sentence, in the words the reason lines themselves use. The
 -- state is rendered from this table, never by lowering the token: the
--- lowered NOT_UPGRADE token is not English.
+-- lowered token ("not_upgrade") is not English. (This comment may quote
+-- the token freely since the cleanup card taught leg 151's vocabulary
+-- derivation to skip comments; before that, quoting it here minted a
+-- cause that does not exist.)
 local FLIP_WORDS = {
 	UPGRADE = "an upgrade", NOT_UPGRADE = "not an upgrade", SIDEGRADE = "a sidegrade",
 }
@@ -734,16 +737,18 @@ local function reasonLine(verdict, ctx, extras)
 			.. A.CONTEXTS[extras.flip.context].label:lower() .. " healing."
 	end
 	local castsN = math.floor(verdict.casts + 0.5)
+	-- The wart was "after about 1 casts": the noun agrees with the number.
+	local castsWord = castsN == 1 and "cast" or "casts"
 	if verdict.state == "SIDEGRADE" then
 		return label .. ": under the band either way — pick the one you like." .. flip .. conf
 	end
 	if verdict.binding == "mana" then
 		if verdict.state == "UPGRADE" then
 			return label .. ": an upgrade — the extra healing per cast outruns the smaller pool,"
-				.. " and you would run dry after about " .. castsN .. " casts either way." .. flip .. conf
+				.. " and you would run dry after about " .. castsN .. " " .. castsWord .. " either way." .. flip .. conf
 		end
 		return label .. ": not an upgrade — the mana it costs buys fewer casts than the healing"
-			.. " it adds, and you would run dry after about " .. castsN .. " casts." .. flip .. conf
+			.. " it adds, and you would run dry after about " .. castsN .. " " .. castsWord .. "." .. flip .. conf
 	end
 	if verdict.state == "UPGRADE" then
 		return label .. ": an upgrade — more healing per cast, and the fight ends before your"

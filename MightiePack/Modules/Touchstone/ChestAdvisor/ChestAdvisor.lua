@@ -6809,8 +6809,8 @@ local TOAST_GOOD = { 0.33, 1.0, 0.33 }
 -- a scarce resource. Tune here.
 --
 --   accent      — U3/6, the ONE accent. The audit flagged THREE palettes in play
---                 (the tooltip's green-on-grey, the window's cyan, chat's orange).
---                 The window's cyan is the product's established identity, so
+--                 (the tooltip's green-on-grey, the window's gold, chat's orange).
+--                 The window's gold is the product's established identity, so
 --                 the toast's border and its "Upgrade found!" header take it. The
 --                 item NAME stays the client's white and the sub line keeps the
 --                 ruled green, so the mock's layout is not repainted. The value
