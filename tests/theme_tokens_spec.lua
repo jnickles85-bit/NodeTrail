@@ -229,6 +229,40 @@ if type(T.R) == "function" and type(T.Craft) == "function" then
   end
 end
 
+-- ── The warm overhaul (Dec 2, 2026): the pack's surfaces are wood ────────
+-- Jeremy's ruling: the blue-grey look reads "outer spacey / sci-fi" and
+-- is out, pack-wide. What is pinned here is the DIRECTION, measurably:
+-- a warm colour's red channel beats its blue; the old slate's did not.
+-- The sidebar is the craft palette's wood, the window field its deep
+-- wood, and the ledger sheet — the last blue-grey surface — is warm
+-- too. The verdict pair (ledger upgrade/tradeoff) is NOT part of this:
+-- it is the One Ledger parity line with the vendored body and stays.
+if type(T) == "table" and type(T.R) == "function" and type(T.Craft) == "function" then
+  local function warm(r, g, b) return r ~= nil and r > b end
+  local wr, wg, wb = T.R("windowBg")
+  check(warm(wr, wg, wb), "the window field is warm (deep wood, not slate)")
+  local sr, sg, sb = T.R("sidebarBg")
+  local cr2, cg2, cb2 = T.Craft("wood")
+  check(sr == cr2 and sg == cg2 and sb == cb2,
+    "the sidebar paints the craft palette's wood")
+  check(warm(sr, sg, sb), "the sidebar's wood is warm")
+  local hr, hg, hb = T.R("tabHover")
+  local lr, lg, lb = T.Craft("leather")
+  check(hr == lr and hg == lg and hb == lb,
+    "a hovered nav entry tints with the craft palette's leather")
+  if type(T.ledgerPalette) == "table" and type(T.ledgerPalette.bg) == "table" then
+    local lbg = T.ledgerPalette.bg
+    check(warm(lbg[1], lbg[2], lbg[3]), "the ledger sheet is warm (no slate left)")
+    local lt = T.ledgerPalette.text
+    check(type(lt) == "table" and warm(lt[1], lt[2], lt[3]),
+      "the ledger's text is parchment-warm")
+  end
+  check(type(T.size) == "table" and type(T.size.sidebarW) == "number",
+    "the theme sizes the sidebar's column")
+  check(type(T.size) == "table" and T.size.titleBand == nil and T.size.tabStrip == nil,
+    "the title band and tab strip are gone from the vocabulary")
+end
+
 if failed == 0 then
   print("theme_tokens_spec: ok")
 else

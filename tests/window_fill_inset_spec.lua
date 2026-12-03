@@ -227,21 +227,22 @@ if type(bgFill) == "table" and #bgFill == 9 then
   check(brp[1] == "BOTTOMRIGHT" and (brp[4] or 0) == 0 and (brp[5] or 0) == 0,
     "the fill's bottom-right slice sits on the frame's bottom-right corner")
 end
-local bandBd = backdropOf(W.titleBar)
-check(bandBd == nil or not hasFile(bandBd.bgFile),
-  "the title band is DRAWN, not backdropped — a square band's top corners "
-    .. "sat outside the ring's arc as little square ears (v0.3.23-beta)")
-local bandFill = W.bandFill
+local sideBd = backdropOf(W.sidebar)
+check(sideBd == nil or not hasFile(sideBd.bgFile),
+  "the sidebar is DRAWN, not backdropped — a flat sidebar fill is a "
+    .. "square, and its corners would poke past the ring's rounded corners "
+    .. "(the v0.3.23-beta band lesson, applied to the sidebar)")
+local bandFill = W.sidebarFill
 check(type(bandFill) == "table" and #bandFill == 9,
-  "the title band is nine panel-band slices (got "
+  "the sidebar fill is nine panel-fill slices (got "
     .. tostring(type(bandFill) == "table" and #bandFill or bandFill) .. ")")
 if type(bandFill) == "table" and #bandFill == 9 then
   local btl = (bandFill[1].points or {})[1] or {}
   check(btl[1] == "TOPLEFT" and (btl[4] or 0) == 0 and (btl[5] or 0) == 0,
-    "the band's top-left slice sits on the band's top-left corner")
+    "the sidebar fill's top-left slice sits on the sidebar's top-left corner")
   local bpath = bandFill[1]:GetTexture()
-  check(type(bpath) == "string" and bpath:find("panel%-band%.tga$") ~= nil,
-    "the band's slices come from the shipped panel-band art (got "
+  check(type(bpath) == "string" and bpath:find("panel%-fill%.tga$") ~= nil,
+    "the sidebar fill's slices come from the shipped panel-fill art (got "
       .. tostring(bpath) .. ")")
 end
 

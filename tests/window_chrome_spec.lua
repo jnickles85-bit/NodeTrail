@@ -5,10 +5,13 @@
 --   1. THE SHAPE. The window has exactly two tabs (Touchstone, Pack Settings)
 --      and no third surface hiding anywhere in the frame. Herbs and Skinning
 --      left with NodeTrail; they are gone, not hidden.
---   2. THE HIERARCHY. A title band across the top with one hairline under it, a
---      tab strip on the grid, and content inset from the frame by one token.
+--   2. THE HIERARCHY. A sidebar down the left — brand at its head, the
+--      module entries as its navigation, Pack Settings at its foot — and
+--      the content column right of it, its geometry read from the theme.
 --      Every one of those numbers is READ FROM THE THEME, so a value cannot be
---      "close enough" in one file and different in another.
+--      "close enough" in one file and different in another. The title band
+--      and tab strip the sidebar replaced are asserted GONE: a leftover
+--      band is how a window ends up with two competing chromes.
 --   3. THE STATUS LINE. The frame states what Touchstone knows — off, waiting,
 --      no data, scored, verdict — and the spec drives each state through real
 --      inputs (the advisor's verdict table, its combat deferral flag, the
@@ -16,7 +19,7 @@
 --      status line that says "ready" when there is no data is worse than none:
 --      Jeremy's product promise is "see yes, and trust it".
 --   4. LIVE, NOT PAINTED ONCE. A state change followed by a tab activation
---      repaints the line. The band is a readout, not an ornament.
+--      repaints the line. The line is a readout, not an ornament.
 --   5. THE GRID. The bands and insets are the theme's; the chrome rects do not
 --      overlap each other.
 --
@@ -110,83 +113,108 @@ check(W.tabButtons.herbs == nil and W.tabButtons.skinning == nil,
 check(W.hosts.herbs == nil and W.hosts.skinning == nil,
   "there is no Herbs or Skinning host left anywhere in the frame")
 
--- ── 2. THE HIERARCHY: bands and insets from the theme ─────────────────────
+-- ── 2. THE HIERARCHY: the sidebar and the column, from the theme ─────────────────────
 local win = rect(f)
-check(W.titleBar ~= nil, "the title band exists (W.titleBar)")
-local band = rect(W.titleBar)
-check(band.height == T.size.titleBand,
-  ("the title band is the theme's height (%s, expected %s)")
-    :format(tostring(band.height), tostring(T.size.titleBand)))
-check(band.top == win.top and band.left == win.left and band.right == win.right,
-  "the title band spans the top of the window, edge to edge")
-check(T.size.titleBand % T.space.grid == 0,
-  "the title band's height sits on the 8px grid")
-
-local hairline = nil
-for _, kid in ipairs(W.titleBar:GetChildren()) do
-  if kid.kind == "Texture" and (kid.height or 0) == T.space.hair then hairline = kid end
-end
-check(hairline ~= nil, "one hairline closes the title band (a 1px rule)")
-check(hairline and hairline.colorTexture ~= nil,
-  "the hairline is drawn from a theme colour, not left uncoloured")
+check(W.sidebar ~= nil, "the sidebar exists (W.sidebar)")
+check(W.titleBar == nil and W.tabStrip == nil,
+  "the title band and the tab strip are gone — the sidebar replaced both")
+local side = rect(W.sidebar)
+check(math.abs(side.left - (win.left + T.space.sm)) < 0.5
+  and math.abs(side.top - (win.top - T.space.sm)) < 0.5
+  and math.abs(side.bottom - (win.bottom + T.space.sm)) < 0.5,
+  "the sidebar hugs the window's left edge, top to bottom")
+check(side.width == T.size.sidebarW - T.space.md,
+  ("the sidebar is the theme's width (%s, expected %s)")
+    :format(tostring(side.width), tostring(T.size.sidebarW - T.space.md)))
+check(T.size.sidebarW % T.space.grid == 0,
+  "the sidebar's column sits on the 8px grid")
+check(W.sidebar:GetParent() == f, "the sidebar hangs off the window frame itself")
+check(type(W.sidebarFill) == "table" and #W.sidebarFill == 9,
+  "the sidebar's wood fill is drawn (nine slices), not a flat square")
+check(type(W.sidebarEdge) == "table" and #W.sidebarEdge == 8,
+  "the sidebar carries a drawn brass edge (eight slices)")
 
 check(text(W.title) == "MightiePack",
-  "the band states the pack's name (got " .. tostring(text(W.title)) .. ")")
+  "the sidebar states the pack's name (got " .. tostring(text(W.title)) .. ")")
 local tr, tg, tb = T.R("text", 1)
 local titler, titleg, titleb = W.title:GetTextColor()
 check(titler == tr and titleg == tg and titleb == tb,
   "the name is painted with the theme's text colour")
+check(W.title:GetParent() == W.sidebar, "the name lives in the sidebar")
 
-local strip = rect(W.tabStrip)
-check(strip.height == T.size.tabStrip,
-  ("the tab strip is the theme's height (%s, expected %s)")
-    :format(tostring(strip.height), tostring(T.size.tabStrip)))
-check(strip.top == band.bottom, "the tab strip starts exactly where the band ends")
+-- The nav entries live in the sidebar: the modules stack in tab order
+-- under the brand, and Pack Settings sits at the foot.
+for _, id in ipairs(W.TABS) do
+  local b = rect(W.tabButtons[id])
+  check(W.tabButtons[id]:GetParent() == W.sidebar,
+    (id .. ": the nav entry is a child of the sidebar"))
+  check(b.left >= side.left - 0.5 and b.right <= side.right + 0.5,
+    (id .. ": the nav entry lives inside the sidebar's column"))
+end
+check(rect(W.tabButtons.touchstone).top > rect(W.tabButtons.forager).top,
+  "Touchstone's entry sits above Forager's in the sidebar")
+check(math.abs(rect(W.tabButtons.settings).bottom - (side.bottom + T.space.sm)) < 0.5,
+  "Pack Settings sits at the sidebar's foot")
+check(rect(W.tabButtons.settings).top < rect(W.tabButtons.forager).bottom,
+  "Pack Settings is below the module entries, not stacked with them")
 
 local pad = T.space.md
--- CHANGED by card t_07f778ca (PART B3): the tab's content no longer starts one
--- step below the TAB STRIP — the summary strip (V4's line, under V1's tab bar)
--- now sits between them, so the content starts one step below the STRIP'S
--- SUMMARY BAND. The rule is the same rule (one step of air, then the content);
--- the frame it measures from is new. The summary band itself is chrome and is
--- added to the overlap check below.
+-- The content column starts right of the sidebar. The Touchstone host
+-- hangs under the summary strip (that tab's heading); the other hosts
+-- take the column's full height, their own headings leading.
 local summaryRect = rect(W.summaryFrame)
-local contentTop = summaryRect.bottom - T.space.sm
+local contentLeft = win.left + T.size.sidebarW + pad
 for _, id in ipairs(W.TABS) do
   local h = rect(W.hosts[id])
-  check(math.abs(h.left - (win.left + pad)) < 0.5,
-    (id .. ": the content starts one content-pad from the frame's left (%.0f vs %.0f)")
-      :format(h.left, win.left + pad))
+  check(math.abs(h.left - contentLeft) < 0.5,
+    (id .. ": the content starts right of the sidebar (%.0f vs %.0f)")
+      :format(h.left, contentLeft))
   check(math.abs(h.right - (win.right - pad)) < 0.5,
     (id .. ": the content ends one content-pad from the frame's right (%.0f vs %.0f)")
       :format(h.right, win.right - pad))
   check(math.abs(h.bottom - (win.bottom + pad)) < 0.5,
     (id .. ": the content ends one content-pad above the frame's bottom (%.0f vs %.0f)")
       :format(h.bottom, win.bottom + pad))
-  check(math.abs(h.top - contentTop) < 0.5,
-    (id .. ": the content starts one step below the summary strip (%.0f vs %.0f)")
-      :format(h.top, contentTop))
+  local wantTop = (id == "touchstone") and (summaryRect.bottom - T.space.sm)
+    or (win.top - pad)
+  check(math.abs(h.top - wantTop) < 0.5,
+    (id .. ": the content top is " .. (id == "touchstone"
+      and "one step below the summary strip" or "the column's top")
+      .. (" (%.0f vs %.0f)"):format(h.top, wantTop)))
   check(h.height % T.space.grid == 0,
     (id .. ": the content height is on the grid (%.0f)")
       :format(h.height))
 end
 
--- The summary strip is a band of the chrome, measured from the theme like the
--- rest of them: under the tab strip, above the content, with the V4 meter on it.
+-- The summary strip heads the content column, measured from the theme
+-- like the rest of the chrome, with the V4 meter on it.
 check(type(W.summaryFrame) == "table", "the window carries a summary strip (W.summaryFrame)")
 if type(W.summaryFrame) == "table" then
   check(math.abs(summaryRect.height - T.size.summaryStrip) < 0.5,
     ("the summary strip is the theme's height (%.0f, expected %s)")
       :format(summaryRect.height, tostring(T.size.summaryStrip)))
-  check(math.abs(summaryRect.top - strip.bottom) < 0.5,
-    "the summary strip starts exactly where the tab strip ends")
+  check(math.abs(summaryRect.left - contentLeft) < 0.5,
+    "the summary strip starts where the content column starts")
+  check(math.abs(summaryRect.top - (win.top - pad)) < 0.5,
+    "the summary strip heads the content column")
   check(T.size.summaryStrip % T.space.grid == 0,
     "the summary strip's height sits on the 8px grid")
 end
 
+-- The strip is the Touchstone tab's heading, not window chrome: present
+-- on that tab, absent on the others, so the verdict counts are stated
+-- once — on the tab they describe — and never ride over another module.
+W.SelectTab("touchstone")
+check(W.summaryFrame:IsShown(), "the summary strip is shown on the Touchstone tab")
+W.SelectTab("forager")
+check(not W.summaryFrame:IsShown(), "the summary strip is absent on the Forager tab")
+W.SelectTab("settings")
+check(not W.summaryFrame:IsShown(), "the summary strip is absent on Pack Settings")
+W.SelectTab("touchstone")
+
 -- Nothing in the chrome overlaps anything else in it. (Overlap is how a band
 -- and a strip become one grey smear in the client.)
-local chrome = { W.titleBar, W.tabStrip, W.summaryFrame, W.hosts[W.TABS[1]], W.hosts[W.TABS[2]], W.hosts[W.TABS[3]] }
+local chrome = { W.sidebar, W.summaryFrame, W.hosts[W.TABS[1]], W.hosts[W.TABS[2]], W.hosts[W.TABS[3]] }
 for i = 1, #chrome do
   for j = i + 1, #chrome do
     -- Two content hosts share the same rect by design: only one is visible at
@@ -204,7 +232,7 @@ check(not C.Overlaps(tabs[2], tabs[3]), "the last two tab buttons do not overlap
 
 -- ── 3. THE STATUS LINE: five real states, five honest lines ───────────────
 check(W.statusText ~= nil and W.statusDot ~= nil,
-  "the band carries a status dot and a status line")
+  "the sidebar carries a status dot and a status line")
 check(W.statusDot.width == T.size.statusDot and W.statusDot.height == T.size.statusDot,
   "the status dot is the theme's size")
 local function dotIs(token)
@@ -295,14 +323,14 @@ end
 -- Restore the body's real function for anything loaded after this point.
 if CA and realGet then CA.getVerdicts = realGet end
 
--- ── 5. THE BAND IS NOT PART OF THE CONTENT ───────────────────────────────
--- The title band is chrome: it must not be inside a content host, or a body
+-- ── 5. THE SIDEBAR IS NOT PART OF THE CONTENT ─────────────────────────────
+-- The sidebar is chrome: it must not be inside a content host, or a body
 -- reparented into that host would be laid out under it.
 for _, id in ipairs(W.TABS) do
   local host = W.hosts[id]
-  local parent = W.titleBar and W.titleBar:GetParent()
-  check(parent == f, "the title band hangs off the window frame itself")
-  check(host ~= parent, "the title band is not inside the " .. id .. " host")
+  local parent = W.sidebar and W.sidebar:GetParent()
+  check(parent == f, "the sidebar hangs off the window frame itself")
+  check(host ~= parent, "the sidebar is not inside the " .. id .. " host")
 end
 
 if failed == 0 then
