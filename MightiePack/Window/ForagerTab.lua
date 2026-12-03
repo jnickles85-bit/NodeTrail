@@ -186,21 +186,34 @@ function TAB.PinTarget(itemName, px, py)
 end
 
 -- ── Widgets ────────────────────────────────────────────────────────────
--- The answer column's placement: slot i hangs `topOff` below the panel's
--- top (plus its row), so Render can move the whole column under the
--- header band when the band is shown and back to the top when it is not.
-local function placeLine(fs, host, i, topOff)
+-- The answer column's placement: each slot hangs at an absolute offset
+-- below the panel's top, so Render can move the whole column under the
+-- header band when the band is shown and back to the top when it is
+-- not — and can stack the slots by measured height (below).
+local function placeLine(fs, host, yOff)
   call(fs, "ClearAllPoints")
   call(fs, "SetPoint", "TOPLEFT", host, "TOPLEFT",
-    T.space.md, -(topOff + (i - 1) * ROW_H))
+    T.space.md, -yOff)
   call(fs, "SetPoint", "RIGHT", host, "RIGHT", -T.space.md, 0)
 end
 
-local function placeZone(btn, host, i, topOff)
+local function placeZone(btn, host, yOff)
   call(btn, "ClearAllPoints")
   call(btn, "SetPoint", "TOPLEFT", host, "TOPLEFT",
-    T.space.sm, -(topOff + (i - 1) * ROW_H))
+    T.space.sm, -yOff)
   call(btn, "SetPoint", "RIGHT", host, "RIGHT", -T.space.sm, 0)
+end
+
+--- The vertical space a shown answer line actually takes: its measured
+--- text height when the client reports one taller than the row pitch,
+--- else the pitch itself. Render advances the column by this, so a
+--- line that word-wraps pushes the lines below it down instead of
+--- overprinting them — the measured-stack row model Touchstone's
+--- SF.StackRow uses. A single-line answer keeps the familiar pitch.
+local function lineAdvance(fs)
+  local ok, h = call(fs, "GetStringHeight")
+  if ok and type(h) == "number" and h > ROW_H then return h end
+  return ROW_H
 end
 
 local function build(host)
@@ -371,7 +384,7 @@ local function build(host)
   for i = 1, 26 do
     local fs = C.Label(answerHost, "body", "")
     if type(fs) == "table" then
-      placeLine(fs, answerHost, i, T.space.sm)
+      placeLine(fs, answerHost, T.space.sm + (i - 1) * ROW_H)
       call(fs, "SetJustifyH", "LEFT")
       call(fs, "Hide")
       w.panel[i] = fs
@@ -391,7 +404,7 @@ local function build(host)
     local btn = C.NewFrame("Button", nil, answerHost)
     if type(btn) == "table" then
       call(btn, "SetHeight", ROW_H)
-      placeZone(btn, answerHost, i, T.space.sm)
+      placeZone(btn, answerHost, T.space.sm + (i - 1) * ROW_H)
       local fs = C.Label(btn, "body", "")
       if type(fs) == "table" then
         call(fs, "SetPoint", "LEFT", btn, "LEFT", T.space.xs, 0)
@@ -463,11 +476,13 @@ local function sayOff(host)
   call(TAB.offLabel, "Show")
 end
 
---- Place the pin for the selected material (§7.3). Resolving a zone
---- name to a map ID is a client surface that cannot be verified from
---- outside the game, so the whole attempt is guarded: any refusal
---- degrades to a printed line, never an error (the design's fail-quiet
---- rule for client surfaces).
+--- Place the pin for the selected material (§7.3). The zone resolves
+--- through FG.MapIDFor — the sourced table the zone rows already use —
+--- never by scanning the client's map IDs and matching the localized
+--- name (a hitch on every click, and wrong on any client whose zone
+--- names differ). The waypoint attempt itself stays guarded: any
+--- refusal degrades to a printed line, never an error (the design's
+--- fail-quiet rule for client surfaces).
 function TAB.ShowPin()
   local name = type(FG) == "table" and FG.SelectedMaterial() or nil
   if not name then return false end
@@ -480,22 +495,17 @@ function TAB.ShowPin()
     return false
   end
   FG.SetPin(name, zone, pin)
+  local mapID = type(FG.MapIDFor) == "function" and FG.MapIDFor(zone) or nil
   local cmap = rawget(_G, "C_Map")
-  if type(cmap) == "table" and type(cmap.GetMapInfo) == "function"
-    and type(cmap.SetUserWaypoint) == "function" then
-    for mapID = 1, 2000 do
-      local ok, info = pcall(cmap.GetMapInfo, mapID)
-      if ok and type(info) == "table" and info.name == zone then
-        local point = { uiMapID = mapID, position = { x = pin.x, y = pin.y } }
-        local uiPoint = rawget(_G, "UiMapPoint")
-        if type(uiPoint) == "table" and type(uiPoint.CreateFromCoordinates) == "function" then
-          local okP, p = pcall(uiPoint.CreateFromCoordinates, mapID, pin.x, pin.y)
-          if okP and p then point = p end
-        end
-        pcall(cmap.SetUserWaypoint, point)
-        return true
-      end
+  if mapID and type(cmap) == "table" and type(cmap.SetUserWaypoint) == "function" then
+    local point = { uiMapID = mapID, position = { x = pin.x, y = pin.y } }
+    local uiPoint = rawget(_G, "UiMapPoint")
+    if type(uiPoint) == "table" and type(uiPoint.CreateFromCoordinates) == "function" then
+      local okP, p = pcall(uiPoint.CreateFromCoordinates, mapID, pin.x, pin.y)
+      if okP and p then point = p end
     end
+    pcall(cmap.SetUserWaypoint, point)
+    return true
   end
   return false
 end
@@ -608,12 +618,11 @@ function TAB.Render()
     end
   end
   local answerHost = type(w.answerHost) == "table" and w.answerHost or host
-  for i = 1, #w.panel do
-    placeLine(w.panel[i], answerHost, i, topOff)
-    local zb = type(w.zoneRows) == "table" and w.zoneRows[i] or nil
-    if type(zb) == "table" then placeZone(zb, answerHost, i, topOff) end
-  end
-
+  -- Content first, placement second: what each slot shows decides how
+  -- much vertical room it takes, and a wrapped line can only be
+  -- measured once its text is set. slotKind records the outcome of the
+  -- show/hide decisions below for the stacking pass that follows.
+  local slotKind = {}
   for i, fs in ipairs(w.panel) do
     local line = drawLines[i]
     local btn = type(w.zoneRows) == "table" and w.zoneRows[i] or nil
@@ -628,6 +637,7 @@ function TAB.Render()
       call(btn, "EnableMouse", true)
       call(btn, "Show")
       if type(fs) == "table" then call(fs, "Hide") end
+      slotKind[i] = "zone"
     elseif line and type(fs) == "table" then
       setText(fs, line.text, line.token)
       call(fs, "Show")
@@ -636,6 +646,7 @@ function TAB.Render()
         call(btn, "EnableMouse", false)
         call(btn, "Hide")
       end
+      slotKind[i] = "line"
     elseif type(fs) == "table" then
       call(fs, "Hide")
       if type(btn) == "table" then
@@ -643,6 +654,24 @@ function TAB.Render()
         call(btn, "EnableMouse", false)
         call(btn, "Hide")
       end
+    end
+  end
+
+  -- The stacking pass: each slot hangs where the slots above it ended.
+  -- A plain line advances by its measured height (lineAdvance), a zone
+  -- button by its fixed row height, a hidden slot by nothing — so a
+  -- wrapped line pushes everything below it down instead of printing
+  -- over the next line, and unwrapped answers keep the old pitch.
+  local yOff = topOff
+  for i = 1, #w.panel do
+    local fs = w.panel[i]
+    local zb = type(w.zoneRows) == "table" and w.zoneRows[i] or nil
+    if type(fs) == "table" then placeLine(fs, answerHost, yOff) end
+    if type(zb) == "table" then placeZone(zb, answerHost, yOff) end
+    if slotKind[i] == "line" then
+      yOff = yOff + lineAdvance(fs)
+    elseif slotKind[i] == "zone" then
+      yOff = yOff + ROW_H
     end
   end
 
