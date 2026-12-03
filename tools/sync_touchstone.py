@@ -160,7 +160,19 @@ SOURCE_URL = "https://github.com/jnickles85-bit/StatForge.git"
 # .toc loads the file once, pin.txt always recorded it once, and the duplicate
 # made every full generate fail the TOC audit (CI's --verify-shipped never
 # sees it, which is how it survived until a re-pin ran the full path).
-SOURCE_REF = "920d811bd5360fae3b1ef308a4ea707434eab1e4"
+#
+# Provenance of 63818646 (NodeTrail re-pin, 2026-12-03): "Merge pull request
+# #139 from jnickles85-bit/bruce/a5-savedvariables-guard" (StatForge main).
+# It carries #138 (Review's #134 follow-ups — the "1 cast" grammar test and
+# leg 153's per-row flip-context checks; tests and leg descriptions only, no
+# shipped Lua) and #139 (A5: the per-character settings table is guarded at
+# load — `ChestAdvisorDB = ChestAdvisorDB or { role = {} }` — so on a client
+# that restores SavedVariablesPerCharacter BEFORE the addon's files load, the
+# saved table survives instead of being replaced by the first-run default;
+# upstream's new leg 158 proves both load orders). One vendored file moved:
+# ChestAdvisor.lua (PATCH lane — the pack patch applied unchanged to the new
+# blob; no re-cut was needed).
+SOURCE_REF = "6381864607fb28ea6992a8753856f2970d7743e6"
 
 # Order is load-bearing. Verdict.lua must load before ChestAdvisor.lua
 # (ChestAdvisor reads _G.Verdict at load time). Weights.lua sits directly after
