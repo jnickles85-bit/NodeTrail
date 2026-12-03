@@ -111,7 +111,7 @@ local function accentInPlay()
 end
 
 --- Set a FontString's colour to the accent in play, and remember it so a body
---- adopted LATER is repainted rather than left in the brand teal.
+--- adopted LATER is repainted rather than left in the brand gold.
 function SF.UI_SetAccent(fs)
   if type(fs) ~= "table" then return false end
   local ac = accentInPlay()
