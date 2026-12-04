@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Changed
+- **Touchstone weighs the size of the top-stat loss, too.** The mirror of the gain rule below: until now any loss on your top stat, however small, settled a swap as a Downgrade — giving up 2 Healing Power read Downgrade against +9 Intellect, because the top stat had no sense of proportion in that direction either. Now, when the top-stat loss is a tenth or less of everything you have of that stat and a lower-ranked stat gains more, in proportion to what you have of it, than the top stat lost, the pair reads Trade-off instead. The verdict line names the trade with its percentages, so you can see the small loss and the bigger gain it was weighed against.
+
 ## [0.3.42-beta] - 2026-12-03
 
 ### Changed
