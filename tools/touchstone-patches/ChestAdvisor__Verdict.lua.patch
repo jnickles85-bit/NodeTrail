@@ -578,6 +578,7 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
 # suppressed from the conversion at its one finish call. Proof pair
 # and boundaries are pinned in tests/touchstone_mirror_fence_spec.lua.
 THE VETO NAMING (Jeremy, Dec 3, 2026, later the same evening: "make the verdict line name what vetoed it (like 'Trade-off, loses 34% weapon DPS') so you can audit it at a glance"). The gain fence's converted line now names the counted loss with the largest share of its own pool, with that share; the pool fence's line names its blocked loss with its share the same way. Reason text only — no verdict changes. Pinned in tests/touchstone_gain_fence_spec.lua (Pair A in both pool shapes) and tests/touchstone_top_stat_dominance_spec.lua section G.
+THE MIRROR FENCE'S UPGRADE TIER (Mightie, Dec 3, 2026, later the same evening: Pair B "is an upgrade, not a trade-off"). The ordinal layer in this patch gains Verdict.MIRROR_UPGRADE_NUM/DEN and the second tier inside the mirror fence's conversion in Verdict.orderVerdict: where the mirror fence has caught a pair, the conversion reads Upgrade instead of Trade-off when the qualifying gain's pool share is at least 3-to-1 against the deciding loss's share AND strictly beats the combined pool share of the candidate's other priced losses, each against its own pool. The 3-to-1 is held only against the deciding stat; no multiple applies to the other losses. The converted line names all three percentages. Proof pair and boundaries are pinned in tests/touchstone_mirror_fence_spec.lua (section A as amended, section G).
 @@ -347,8 +347,10 @@
  -- candidate replaces, so the worn item is what it must be measured against.
  -- For the slots that HAVE an armor type, and only when the worn material is
@@ -1072,7 +1073,7 @@ THE VETO NAMING (Jeremy, Dec 3, 2026, later the same evening: "make the verdict 
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4201,12 +4530,3597 @@
+@@ -4201,12 +4530,3720 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -3568,6 +3569,27 @@ THE VETO NAMING (Jeremy, Dec 3, 2026, later the same evening: "make the verdict 
 +Verdict.MIRROR_FENCE_NUM = 1
 +Verdict.MIRROR_FENCE_DEN = 10
 +
++-- THE MIRROR FENCE'S UPGRADE TIER (Mightie, Dec 3, 2026, later the
++-- same evening: Pair B "is an upgrade, not a trade-off"). Where the
++-- mirror fence has caught a pair, the conversion goes one step
++-- further — Trade-off becomes Upgrade — when the qualifying gain
++-- clears two tests: (i) its share of its pool is at least THREE
++-- times the deciding loss's share of its pool (the 3-to-1 is held
++-- only against the top stat: "hold the 3-to-1 only against the
++-- healing loss"); and (ii) that same share strictly beats the
++-- COMBINED share of the candidate's other priced losses, each
++-- against its own pool ("Against Stamina and Spirit, the gain just
++-- needs to beat their combined share... At 3-to-1 on Stamina too,
++-- the cuffs would fail, and that's the wrong answer"). No multiple
++-- is applied to the other losses, and no other gain is netted into
++-- the second test. A loss with no pool read is not counted in the
++-- combined share — nothing to measure it against, the fences' usual
++-- doctrine. Either test failed, the pair stays the mirror fence's
++-- Trade-off. The converted line names all three numbers: the loss's
++-- share, the gain's share, and the other losses' combined share.
++Verdict.MIRROR_UPGRADE_NUM = 3
++Verdict.MIRROR_UPGRADE_DEN = 1
++
 +function Verdict.profileDominance(profile, level)
 +	if not Verdict.isOrderProfile(profile) then return nil end
 +	local tiers = profile.tiers
@@ -3933,6 +3955,97 @@ THE VETO NAMING (Jeremy, Dec 3, 2026, later the same evening: "make the verdict 
 +							string.format("%g", best.gainPool), playerWord(best.gainWord)),
 +					data = best,
 +				}
++				-- THE UPGRADE TIER (see Verdict.MIRROR_UPGRADE_NUM):
++				-- the mirror fence has caught this pair; whether the
++				-- conversion stops at Trade-off or goes on to Upgrade
++				-- is decided here, on the same pair the fence named.
++				local unum = tonumber(Verdict.MIRROR_UPGRADE_NUM) or 3
++				local uden = tonumber(Verdict.MIRROR_UPGRADE_DEN) or 1
++				-- (i) The gain's share is at least 3-to-1 against the
++				-- deciding loss's share: gain * pool * UDEN >=
++				-- UNUM * loss * gainPool, exact.
++				if best.gain * best.pool * uden >= unum * best.loss * best.gainPool then
++					-- (ii) The candidate's OTHER priced losses, each
++					-- against its own pool, summed: the gain's share
++					-- must strictly beat their combined share. The
++					-- deciding words are out (the 3-to-1 already
++					-- priced them); a loss with no pool read is not
++					-- counted. Whole-number terms accumulate as an
++					-- exact fraction, the gain fence's discipline.
++					local domSet = {}
++					for _, dw in ipairs(domWords) do domSet[dw] = true end
++					local terms, seenTerm = {}, {}
++					for _, tier in ipairs(profile.tiers) do
++						for _, w in ipairs(type(tier) == "table"
++							and type(tier.stats) == "table" and tier.stats or {}) do
++							if not seenTerm[w] then
++								seenTerm[w] = true
++								if not domSet[w] then
++									local l2 = (tonumber(eqPre[w]) or 0)
++										- (tonumber(candPre[w]) or 0)
++									local p2 = tonumber(pool[w])
++									if l2 > 0 and type(p2) == "number" and p2 > 0 then
++										terms[#terms + 1] = { word = w, loss = l2, pool = p2 }
++									end
++								end
++							end
++						end
++					end
++					local function gcd(a, b)
++						while b ~= 0 do a, b = b, a % b end
++						return a
++					end
++					local sn, sd2, rest = 0, 1, 0
++					for _, t in ipairs(terms) do
++						if t.loss == math.floor(t.loss) and t.pool == math.floor(t.pool) then
++							local g1 = gcd(t.loss, t.pool)
++							local l, p = t.loss / g1, t.pool / g1
++							sn, sd2 = sn * p + l * sd2, sd2 * p
++							local g2 = gcd(sn, sd2)
++							if g2 > 1 then sn, sd2 = sn / g2, sd2 / g2 end
++						else
++							rest = rest + t.loss / t.pool
++						end
++					end
++					local beats
++					if rest == 0 then
++						beats = best.gain * sd2 > sn * best.gainPool
++					else
++						beats = best.gain / best.gainPool > sn / sd2 + rest
++					end
++					if beats then
++						local otherNames = {}
++						for _, t in ipairs(terms) do
++							otherNames[#otherNames + 1] = Verdict.orderStatLabel(t.word)
++						end
++						local share = sn / sd2 + rest
++						local sharePct = math.floor(share * 100 + 0.5)
++						local shareText = (sharePct == 0 and share > 0)
++							and "<1" or string.format("%d", sharePct)
++						local versus = #terms > 0
++							and ("more than the " .. shareText .. "% the "
++								.. table.concat(otherNames, ", ")
++								.. " you'd give up adds up to")
++							or "with nothing else priced given up"
++						mirrorFence.upgradeClause = (" — the %s %s you'd give up "
++							.. "is only %s%% of the %s %s you have, and the %s %s "
++							.. "you'd gain is %s%% of the %s %s you have — three "
++							.. "times the share the top stat loses, and %s — so the "
++							.. "top-stat loss does not settle it: the pair is an "
++							.. "upgrade")
++							:format(string.format("%g", best.loss), playerWord(best.word),
++								poolPct(best.loss, best.pool),
++								string.format("%g", best.pool), playerWord(best.word),
++								string.format("%g", best.gain), playerWord(best.gainWord),
++								poolPct(best.gain, best.gainPool),
++								string.format("%g", best.gainPool), playerWord(best.gainWord),
++								versus)
++						mirrorFence.upgradeData = { word = best.word, loss = best.loss,
++							pool = best.pool, gainWord = best.gainWord,
++							gain = best.gain, gainPool = best.gainPool,
++							others = terms }
++					end
++				end
 +			end
 +		end
 +	end
@@ -3960,17 +4073,27 @@ THE VETO NAMING (Jeremy, Dec 3, 2026, later the same evening: "make the verdict 
 +			fenced = gainFence.data
 +		end
 +		-- The mirror fence: a profile-dominance Downgrade it catches is
-+		-- a Trade-off. The converted verdict goes through allow() below
-+		-- like any other Trade-off, so the armour veto still applies.
-+		local mirrored = nil
++		-- a Trade-off — or, where its upgrade tier fired, an Upgrade.
++		-- The converted verdict goes through allow() below like any
++		-- other verdict of its kind, so the armour veto still applies.
++		local mirrored, upgradedTier = nil, nil
 +		if verdict == "NOT_UPGRADE" and kind == "downgrade"
 +			and mirrorFence ~= nil and not mirrorSuppress then
-+			verdict = TRADE_OFF
-+			kind = "trade-off"
-+			tradeOffText = mirrorFence.text
-+			reason = Verdict.orderReason(profile, "trade-off", decidedBy, src,
-+				mirrorFence.text) .. mirrorFence.clause
 +			mirrored = mirrorFence.data
++			if mirrorFence.upgradeData ~= nil then
++				verdict = "UPGRADE"
++				kind = "upgrade"
++				tradeOffText = nil
++				reason = Verdict.orderReason(profile, "upgrade", decidedBy, src)
++					.. mirrorFence.upgradeClause
++				upgradedTier = mirrorFence.upgradeData
++			else
++				verdict = TRADE_OFF
++				kind = "trade-off"
++				tradeOffText = mirrorFence.text
++				reason = Verdict.orderReason(profile, "trade-off", decidedBy, src,
++					mirrorFence.text) .. mirrorFence.clause
++			end
 +		end
 +		local detail = {
 +			profile = pname,
@@ -3983,6 +4106,7 @@ THE VETO NAMING (Jeremy, Dec 3, 2026, later the same evening: "make the verdict 
 +			poolFenced = profileFenced,
 +			gainFenced = fenced,
 +			mirrorFenced = mirrored,
++			mirrorUpgraded = upgradedTier,
 +		}
 +		if verdict == "UPGRADE" then
 +			local v, r = allow(verdict, reason)
@@ -4676,7 +4800,7 @@ THE VETO NAMING (Jeremy, Dec 3, 2026, later the same evening: "make the verdict 
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4565,6 +8479,15 @@
+@@ -4565,6 +8602,15 @@
  	if type(totals) ~= "table" then return nil end
  	local A = rawget(_G, "Arbitration")
  	if type(A) ~= "table" or type(A.judge) ~= "function" then return nil end
@@ -4692,7 +4816,7 @@ THE VETO NAMING (Jeremy, Dec 3, 2026, later the same evening: "make the verdict 
  	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
  	if not ok then return nil end
  	if type(v) ~= "table" then
-@@ -4586,10 +8509,15 @@
+@@ -4586,10 +8632,15 @@
  	-- §4.4, in ONE place: the survival axis may only speak inside the band.
  	if v.state == "SIDEGRADE" then
  		local sv = survivalVerdict(v.survival)
@@ -4709,7 +4833,7 @@ THE VETO NAMING (Jeremy, Dec 3, 2026, later the same evening: "make the verdict 
  				reason = reason:sub(1, pos - 1) .. SURVIVAL_SENTENCE[sv]
  					.. reason:sub(pos + #TIE_SENTENCE)
  			end
-@@ -4782,9 +8710,14 @@
+@@ -4782,9 +8833,14 @@
  	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
  	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
  	-- candidate against the class's best and hard-blocked upgrades the player
@@ -4727,7 +4851,7 @@ THE VETO NAMING (Jeremy, Dec 3, 2026, later the same evening: "make the verdict 
  	-- Unknown lines have already returned, so this does not hide a stat we
  	-- failed to read, and an unreadable WORN material falls through unchanged.
  	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
-@@ -4805,8 +8738,15 @@
+@@ -4805,8 +8861,15 @@
  		if emptySlot then return verdict, reason end
  		local why = Verdict.lowerArmorReason(candLines, eqLines)
  		if why ~= nil then
@@ -4744,7 +4868,7 @@ THE VETO NAMING (Jeremy, Dec 3, 2026, later the same evening: "make the verdict 
  			end
  			return "NOT_UPGRADE", why
  		end
-@@ -4952,123 +8892,178 @@
+@@ -4952,123 +9015,178 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -5029,7 +5153,7 @@ THE VETO NAMING (Jeremy, Dec 3, 2026, later the same evening: "make the verdict 
  end
  
  
-@@ -5134,7 +9129,7 @@
+@@ -5134,7 +9252,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -5038,7 +5162,7 @@ THE VETO NAMING (Jeremy, Dec 3, 2026, later the same evening: "make the verdict 
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5869,12 +9864,20 @@
+@@ -5869,12 +9987,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -5062,7 +5186,7 @@ THE VETO NAMING (Jeremy, Dec 3, 2026, later the same evening: "make the verdict 
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5933,10 +9936,12 @@
+@@ -5933,10 +10059,12 @@
  		end
  	end
  
@@ -5079,7 +5203,7 @@ THE VETO NAMING (Jeremy, Dec 3, 2026, later the same evening: "make the verdict 
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6498,6 +10503,256 @@
+@@ -6498,6 +10626,256 @@
  -- its own value (spelled ONCE, at its definition above) so a re-spelling of that
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
@@ -5336,7 +5460,7 @@ THE VETO NAMING (Jeremy, Dec 3, 2026, later the same evening: "make the verdict 
  
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
-@@ -6687,6 +10942,190 @@
+@@ -6687,6 +11065,190 @@
  		end
  	end
  
@@ -5527,7 +5651,7 @@ THE VETO NAMING (Jeremy, Dec 3, 2026, later the same evening: "make the verdict 
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6902,6 +11341,7 @@
+@@ -6902,6 +11464,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  
@@ -5535,7 +5659,7 @@ THE VETO NAMING (Jeremy, Dec 3, 2026, later the same evening: "make the verdict 
  	if not suppressed and next(eqStats) == nil then
  		-- The worn weapon carries NO stat at all: a KNOWN absence (every line on
  		-- it parsed cleanly, so nothing suppressed and no stat is hidden), not a
-@@ -6952,12 +11392,20 @@
+@@ -6952,12 +11515,20 @@
  	-- t_4590ab7e, item 2); the weights the layer consults are reached through
  	-- class/role/clientRole, which are carried across unchanged.
  	--
