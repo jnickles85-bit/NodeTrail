@@ -7037,6 +7037,33 @@ Verdict.MIRROR_FENCE_DEN = 10
 Verdict.MIRROR_UPGRADE_NUM = 3
 Verdict.MIRROR_UPGRADE_DEN = 1
 
+-- THE LEVELING VETO (Mightie, Dec 3, 2026, late evening — Bruce's
+-- proposal from the Pair A ruling, built on his word: "lets finish
+-- what we can"). The gain fence counts spell damage and weapon DPS
+-- as losses in its sum, but only when the top-stat gain is small;
+-- a big gain rode free, and no fence ever looked at an unpriced
+-- loss once the gain was large. Hark named the shape first: a
+-- profile that prices damage at zero is right for a dungeon role
+-- and wrong for a leveling character who kills things with it.
+-- The veto points the pool fence's own test at the two damage
+-- words such a profile cannot see: in the Leveling context only,
+-- below 60, where the candidate gained the profile's dominant
+-- stat, a spell-damage or weapon-DPS loss of more than a tenth of
+-- its pool converts the Upgrade to a Trade-off. It vetoes a
+-- forgiveness and nothing else — it never wins a verdict, never
+-- decides one, and never fires where the profile prices damage
+-- itself (its own tiers weigh the loss there), in Dungeon or
+-- Raid, or at 60. Same discipline as the other fences: exact
+-- compares, profile-derived dominance only (the named Warrior map
+-- is never consulted), and a loss with no pool read cannot trip
+-- it — the spell-damage arm stays silent until the snapshot
+-- carries a +damage read, exactly as the gain fence's spell-
+-- damage term does today. The converted line names the veto: the
+-- tripping loss with the larger share of its pool, with that
+-- share.
+Verdict.LEVELING_VETO_NUM = 1
+Verdict.LEVELING_VETO_DEN = 10
+
 function Verdict.profileDominance(profile, level)
 	if not Verdict.isOrderProfile(profile) then return nil end
 	local tiers = profile.tiers
@@ -7111,16 +7138,20 @@ end
 --- The stat pools a totals snapshot carries, or nil when there is none
 --- to measure against (the fences then do not bind). The snapshot's
 --- +healing read (totals.bonusHealing) folds in as the Healing pool —
---- the gain fence's measure for a healer's top stat — on a COPY: the
---- snapshot itself is fingerprinted elsewhere (the totals compare)
---- and is never mutated here.
+--- the gain fence's measure for a healer's top stat — and its
+--- +damage read (totals.bonusDamage) folds in as the SpellDamage
+--- pool the same way, on a COPY: the snapshot itself is fingerprinted
+--- elsewhere (the totals compare) and is never mutated here. A
+--- snapshot carrying neither read is returned as it stands.
 local function poolFromTotals(totals)
 	if type(totals) == "table" and type(totals.stats) == "table" then
 		local bh = tonumber(totals.bonusHealing)
-		if bh == nil then return totals.stats end
+		local bd = tonumber(totals.bonusDamage)
+		if bh == nil and bd == nil then return totals.stats end
 		local out = {}
 		for k, x in pairs(totals.stats) do out[k] = x end
-		out.Healing = bh
+		if bh ~= nil then out.Healing = bh end
+		if bd ~= nil then out.SpellDamage = bd end
 		return out
 	end
 	return nil
@@ -7316,6 +7347,96 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 								poolPct(veto.loss, veto.pool)),
 						data = { word = nameWord, gain = nameGain, pool = namePool,
 							losses = terms },
+					}
+				end
+			end
+		end
+	end
+	-- THE LEVELING VETO (see Verdict.LEVELING_VETO_NUM): computed
+	-- here, beside the gain fence it extends, and applied in the
+	-- finish funnel below — an Upgrade it catches is a Trade-off,
+	-- whatever exit produced it, provided the gain fence did not
+	-- already convert the pair.
+	local levelingVeto = nil
+	do
+		local vnum = tonumber(Verdict.LEVELING_VETO_NUM) or 1
+		local vden = tonumber(Verdict.LEVELING_VETO_DEN) or 10
+		local lvl = Verdict.playerLevel(spec)
+		if type(spec) == "table" and spec.context == "leveling"
+			and not (type(lvl) == "number" and lvl >= 60)
+			and type(pool) == "table"
+			and not ranksWord(profile, "SpellDamage")
+			and not ranksWord(profile, "SpellPower") then
+			-- The candidate gained the dominant stat: a word the
+			-- profile's own dominance map keys, measured on the pair
+			-- as it arrived (folded, before any set-aside — the gain
+			-- fence's candPre/eqPre). Profile-derived only; the named
+			-- Warrior map is never consulted here.
+			local domMap = Verdict.profileDominance(profile, lvl)
+			local domGain = {}
+			if type(domMap) == "table" then
+				for w in pairs(domMap) do
+					if (tonumber(candPre[w]) or 0) > (tonumber(eqPre[w]) or 0) then
+						domGain[#domGain + 1] = w
+					end
+				end
+			end
+			if #domGain > 0 then
+				table.sort(domGain)
+				-- The two arms. Each is the pool fence's exact
+				-- compare against its own pool; a loss with no pool
+				-- read cannot trip its arm.
+				local arms = {}
+				local sdDelta = ((tonumber(candStats.SpellDamage) or 0)
+					+ (tonumber(candStats.SpellPower) or 0))
+					- ((tonumber(eqStats.SpellDamage) or 0)
+					+ (tonumber(eqStats.SpellPower) or 0))
+				if sdDelta < 0 then
+					local p = tonumber(pool.SpellDamage)
+					if type(p) == "number" and p > 0
+						and (-sdDelta) * vden > p * vnum then
+						arms[#arms + 1] = { word = "SpellDamage", loss = -sdDelta, pool = p }
+					end
+				end
+				local cdps, edps = tonumber(candStats.WeaponDps), tonumber(eqStats.WeaponDps)
+				if cdps ~= nil and edps ~= nil and cdps < edps then
+					local p = tonumber(pool.WeaponDps) or edps
+					if type(p) == "number" and p > 0
+						and (edps - cdps) * vden > p * vnum then
+						arms[#arms + 1] = { word = "WeaponDps", loss = edps - cdps, pool = p }
+					end
+				end
+				if #arms > 0 then
+					-- The veto, named: the tripping loss with the
+					-- largest share of its own pool (ties named
+					-- together), picked by cross-multiplication so
+					-- the choice is exact, like the fence itself.
+					local veto, vetoNames = nil, {}
+					for _, t in ipairs(arms) do
+						if veto == nil
+							or t.loss * veto.pool > veto.loss * t.pool then
+							veto = t
+							vetoNames = { Verdict.orderStatLabel(t.word) }
+						elseif t.loss * veto.pool == veto.loss * t.pool then
+							vetoNames[#vetoNames + 1] = Verdict.orderStatLabel(t.word)
+						end
+					end
+					local lossWords = {}
+					for _, t in ipairs(arms) do
+						lossWords[#lossWords + 1] = t.word
+					end
+					levelingVeto = {
+						text = Verdict.tradeOffText(domGain, lossWords),
+						clause = (" — the %s you'd give up is %s%% "
+							.. "of the %s %s you have, more than a tenth, "
+							.. "and this spec does not price it — while "
+							.. "leveling, that loss is not forgiven")
+							:format(table.concat(vetoNames, " and "),
+								poolPct(veto.loss, veto.pool),
+								string.format("%g", veto.pool),
+								Verdict.orderStatLabel(veto.word)),
+						data = { word = veto.word, loss = veto.loss,
+							pool = veto.pool, losses = arms },
 					}
 				end
 			end
@@ -7519,6 +7640,19 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				gainFence.text) .. gainFence.clause
 			fenced = gainFence.data
 		end
+		-- The leveling veto: an Upgrade it catches is a Trade-off.
+		-- It stands behind the gain fence — a pair the fence already
+		-- converted is no longer an Upgrade here, and keeps the
+		-- fence's name on the detail.
+		local vetoed = nil
+		if verdict == "UPGRADE" and levelingVeto ~= nil then
+			verdict = TRADE_OFF
+			kind = "trade-off"
+			tradeOffText = levelingVeto.text
+			reason = Verdict.orderReason(profile, "trade-off", decidedBy, src,
+				levelingVeto.text) .. levelingVeto.clause
+			vetoed = levelingVeto.data
+		end
 		-- The mirror fence: a profile-dominance Downgrade it catches is
 		-- a Trade-off — or, where its upgrade tier fired, an Upgrade.
 		-- The converted verdict goes through allow() below like any
@@ -7552,6 +7686,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			dominated = forgiven,
 			poolFenced = profileFenced,
 			gainFenced = fenced,
+			levelingVetoed = vetoed,
 			mirrorFenced = mirrored,
 			mirrorUpgraded = upgradedTier,
 		}
