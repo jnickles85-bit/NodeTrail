@@ -325,7 +325,7 @@ local totalsFreshRead = nil
 -- it is derived from the level (compared) and the client's own function,
 -- so equal levels make it the same judge input.
 local TOTALS_SCALARS = { "pool", "regenCasting", "crit", "bonusHealing",
-	"haste", "level", "hpPerStamina" }
+	"bonusDamage", "haste", "level", "hpPerStamina" }
 local function totalsFingerprint(t)
 	if type(t) ~= "table" or type(t.stats) ~= "table" then return nil end
 	local fp = { stats = {} }
@@ -3144,6 +3144,30 @@ local function readTotals()
 	if type(GetSpellBonusHealing) == "function" then
 		local ok, heal = pcall(GetSpellBonusHealing)
 		if ok then t.bonusHealing = numOf(heal) end
+	end
+	-- +damage, read per school (2..7 — Holy..Arcane in Calibration's
+	-- SCHOOL_NAMES; school 1 is Physical, not a spell school). The
+	-- generic damage on gear applies to every school, while a
+	-- school-specific bonus inflates only its own, so the MINIMUM
+	-- across the schools is the damage every spell is guaranteed: the
+	-- pool a spell-damage loss is measured against. Each value passes
+	-- the same secret screen as every read above (numOf), so a secret
+	-- in any school marks the snapshot secret at the check below and
+	-- the whole reading is refused — never averaged away. A school
+	-- that does not answer, or raises, is skipped; no school answering
+	-- leaves the field absent, the healing read's nil shape. Nothing
+	-- upstream consumes the field yet; it is carried for the pack's
+	-- pool fold at the next re-pin.
+	if type(GetSpellBonusDamage) == "function" then
+		local best = nil
+		for school = 2, 7 do
+			local ok, dmg = pcall(GetSpellBonusDamage, school)
+			if ok then
+				local n = numOf(dmg)
+				if n ~= nil and (best == nil or n < best) then best = n end
+			end
+		end
+		if best ~= nil then t.bonusDamage = best end
 	end
 	if type(UnitSpellHaste) == "function" then
 		local ok, haste = pcall(UnitSpellHaste, "player")
