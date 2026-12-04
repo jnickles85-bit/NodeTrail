@@ -1,11 +1,13 @@
 -- MightiePack — the Touchstone tab (card t_a5de2f16, review layout item 3).
 --
 -- The vendored window's CONTENT moves into the unified window in whole: its
--- inner strip (Upgrades / Log / Settings), its renderers, its scale memory
--- (StatForgeDB.ui.scale, applied to the frame itself) and its first-use splash
--- all stay exactly as upstream wrote them. Only the outer chrome goes — the
--- title bar is hidden by Window.AttachTouchstone and the close button with it,
--- because the unified window has the only title and the only close.
+-- renderers, its scale memory (StatForgeDB.ui.scale, applied to the frame
+-- itself) and its first-use splash all stay exactly as upstream wrote them.
+-- Only the outer chrome goes — the title bar is hidden by
+-- Window.AttachTouchstone and the close button with it, because the unified
+-- window has the only title and the only close — and, since Phase 1 of the
+-- visual pass, its inner rail goes too: the vendored hosted mode retires it
+-- itself, and this window's sidebar switches the body's pages instead.
 --
 -- This file is the seam, and it is deliberately thin:
 --
@@ -18,7 +20,9 @@
 --     first activation and asks the vendored module to repaint afterwards.
 --
 -- No vendored file is edited for any of this (hard rule 3): the seam is a
--- runtime replacement of five public functions on a table the fold owns.
+-- runtime replacement of five public functions on a table the fold owns,
+-- plus two Phase 1 claims the vendored UI offers a host (its nav hook and
+-- its summary provider).
 
 local _, pkg = ...
 
@@ -79,16 +83,20 @@ function T.Render()
 end
 
 -- ── The seam ──────────────────────────────────────────────────────────────
--- Five public functions on StatForge, replaced once. Each replacement keeps the
--- original in W so nothing is lost: the attach path still calls the vendored
--- creator to build the frame, and the refresh still asks the vendored module to
--- repaint.
+-- Five public functions on StatForge, replaced once, a sixth captured for
+-- the page route, and the body's two host seams claimed. Each replacement
+-- keeps the original in W so nothing is lost: the attach path still calls
+-- the vendored creator to build the frame, and the refresh still asks the
+-- vendored module to repaint.
 if type(SF) == "table" and type(W) == "table" then
   W._sfShowMain = type(SF.ShowMain) == "function" and SF.ShowMain or nil
   W._sfHideMain = type(SF.HideMain) == "function" and SF.HideMain or nil
   W._sfToggleMain = type(SF.ToggleMain) == "function" and SF.ToggleMain or nil
   W._sfIsMainShown = type(SF.IsMainShown) == "function" and SF.IsMainShown or nil
   W._sfRefresh = type(SF.RefreshActiveTab) == "function" and SF.RefreshActiveTab or nil
+  -- Captured, NOT replaced: the page route below calls the original, and
+  -- the body's own callers keep reaching the vendored function untouched.
+  W._sfSelectTab = type(SF.SelectTab) == "function" and SF.SelectTab or nil
 
   SF.ShowMain = function(tabId)
     W.Open("touchstone")
@@ -97,6 +105,8 @@ if type(SF) == "table" and type(W) == "table" then
     if type(tabId) == "string" and type(SF.SelectTab) == "function" then
       pcall(SF.SelectTab, tabId)
     end
+    -- The sidebar's accent follows the page this landed on.
+    if type(W.PaintNavAll) == "function" then pcall(W.PaintNavAll) end
     return true
   end
 
@@ -115,13 +125,40 @@ if type(SF) == "table" and type(W) == "table" then
   end
 
   SF.RefreshActiveTab = function()
-    -- The status line reads live state, so a refresh is exactly when it can
-    -- have changed (a bag open, a rescan, a deferral clearing).
+    -- The window's readouts (the nav's active entry, the body's tiles)
+    -- read live state, so a refresh is exactly when they can have changed
+    -- (a bag open, a rescan, a deferral clearing).
     if type(W.PaintStatus) == "function" then pcall(W.PaintStatus) end
     if W.IsOn("touchstone") and type(W._sfRefresh) == "function" then
       return W._sfRefresh()
     end
     return false
+  end
+
+  -- The page route (Phase 1): the pack sidebar's TOUCHSTONE entries call
+  -- this to switch the body's page. It calls the ORIGINAL SelectTab; the
+  -- vendored function itself is not replaced, so nothing that probes the
+  -- body's page state can open this window as a side effect.
+  W.SelectPage = function(page)
+    if type(W._sfSelectTab) == "function" then
+      return pcall(W._sfSelectTab, page)
+    end
+    return false
+  end
+
+  -- The Phase 1 host seams, claimed at load so a body created later is
+  -- born hosted-shaped: the nav hook (a page switch, by any route,
+  -- repaints the pack sidebar's active entry) and the summary provider
+  -- (the body's tiles paint W.Summary's counts; the attach claims it
+  -- again, harmlessly).
+  if type(SF.SetHostNav) == "function" then
+    pcall(SF.SetHostNav, function()
+      if type(W.PaintNavAll) == "function" then pcall(W.PaintNavAll) end
+    end)
+  end
+  if type(SF.SetSummaryProvider) == "function"
+    and type(W.SummaryProvider) == "function" then
+    pcall(SF.SetSummaryProvider, W.SummaryProvider)
   end
 end
 

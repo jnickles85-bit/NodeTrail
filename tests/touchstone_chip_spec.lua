@@ -1,19 +1,30 @@
--- touchstone_chip_spec.lua — Concept A Phase 4, element A4.
+-- touchstone_chip_spec.lua — Concept A Phase 4, element A4; reshaped by
+-- Phase 1 of the visual pass.
 --
--- The character chip at the top of the Touchstone body's content area:
---   C1 it exists, spans the content area's top, and the content frame
---      hangs off its bottom (chip bottom - 10);
---   C2 full on Upgrades (54): medallion + portrait, the player's name in
---      the heading serif, "level class" under it;
---   C3 the spec pill names the spec in force ("Restoration", out of the
---      advisor's "Auto (Restoration)"), and the count reads the judged
---      rows ("2 upgrades in your bags");
---   C4 collapsed on the Log tab (24): the medallion and parts hide, one
---      line reads "name · spec · context";
+-- The character chip at the top of the Touchstone body's content area.
+-- Hosted (the only way this spec opens it — through the pack window), it
+-- is the window's header now:
+--   C1 it exists, spans the content area's top starting at the body's own
+--      left edge (no rail), and the content frame hangs off its bottom
+--      (chip bottom - 10);
+--   C2 full on Upgrades (54 of header + 52 of tiles = 106): medallion +
+--      portrait, the player's name in the heading serif AND in their
+--      class colour, "spec class · scenario" under it;
+--   C3 the spec pill and the chip's own count line are retired hosted —
+--      the spec lives in the sub line, the counts on the four tiles
+--      (2 of 3 / 0 of 3 / 1 of 3 / 0 of 3 for this fixture);
+--   C4 collapsed on the Log tab (24 + 52 = 76): the medallion and parts
+--      hide, one line reads "name · spec · context", tiles still shown;
 --   C5 the minimap button wears the compass, not the stock gear icon.
 local root = (arg and arg[0] or ""):match("^(.*)/tests/[^/]*$") or "."
 local C = dofile(root .. "/tests/support/wowclient.lua")
 C.Install()
+-- The client's own globals (the vendored creator calls tinsert for its
+-- ESC entry; without it the creation aborts mid-frame inside the attach's
+-- pcall and the harness's cached rects go stale).
+tinsert, tremove, tsort = table.insert, table.remove, table.sort
+format = string.format
+wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
 
 local failed = 0
 local function check(cond, msg)
@@ -52,10 +63,12 @@ check(type(SF) == "table" and type(CA) == "table", "the module and advisor loade
 if failed > 0 then os.exit(1) end
 
 -- The player, as the client would report them (probed APIs, installed the
--- way a spec installs any global).
+-- way a spec installs any global) — including the client's class-colour
+-- table, with a DRUID entry in array form.
 UnitName = function() return "Mightie Drood" end
 UnitLevel = function() return 34 end
 UnitClass = function() return "Druid", "DRUID" end
+RAID_CLASS_COLORS = { DRUID = { 1.0, 0.49, 0.04 } }
 CA.autoGearForText = function() return "Auto (Restoration)" end
 CA.getVerdicts = function()
   return {
@@ -75,15 +88,18 @@ local chip = chrome.chip
 check(type(chip) == "table", "C1: the chip exists")
 if type(chip) ~= "table" then os.exit(1) end
 
-local rail = chrome.strip
+local body = rawget(_G, "StatForgeMainFrame")
 local content = SF.ContentFrame()
-local chipR, railR, contentR = C.Rect(chip), C.Rect(rail), C.Rect(content)
-check(math.abs(chipR.left - (railR.right + 16)) < 0.5,
-  "C1: the chip starts where the content area starts (rail right + 16)")
+local chipR, bodyR, contentR = C.Rect(chip), C.Rect(body), C.Rect(content)
+check(chrome.strip == nil, "C1: hosted, the body has no inner rail")
+check(math.abs(chipR.left - (bodyR.left + 12)) < 0.5,
+  "C1: the chip starts at the body's own left edge (+12)")
 check(math.abs(contentR.top - (chipR.bottom - 10)) < 0.5,
   "C1: the content hangs off the chip's bottom (-10)")
 
-check(math.abs(chipR.height - 54) < 0.5, "C2: the chip is full height (54) on Upgrades")
+check(math.abs(chipR.height - 106) < 0.5,
+  "C2: the chip is full height on Upgrades (54 header + 6 + 46 tiles = 106, got "
+    .. string.format("%.1f", chipR.height) .. ")")
 check(type(chrome.chipPortrait) == "table", "C2: the medallion portrait exists")
 if type(chrome.chipPortrait) == "table" then
   local ptex = chrome.chipPortrait:GetTexture()
@@ -98,39 +114,42 @@ check(chrome.chipName:GetText() == "Mightie Drood",
 check(type(chrome.chipName.fontPath) == "string"
   and chrome.chipName.fontPath:find("EBGaramond%-SemiBold%.ttf$") ~= nil,
   "C2: the name is set in the shipped heading serif")
-check(type(chrome.brandTitle.fontPath) == "string"
-  and chrome.brandTitle.fontPath:find("EBGaramond%-SemiBold%.ttf$") ~= nil,
-  "C2: the brand title takes the heading serif too")
+local nr, ng, nb = chrome.chipName:GetTextColor()
+check(math.abs(nr - 1.0) < 0.01 and math.abs(ng - 0.49) < 0.01
+  and math.abs(nb - 0.04) < 0.01,
+  "C2: the name wears the DRUID class colour (got "
+    .. tostring(nr) .. ", " .. tostring(ng) .. ", " .. tostring(nb) .. ")")
+-- The sub line: spec and scenario beneath the name. (The rail's brand
+-- title and its serif moved to touchstone_rail_spec's standalone legs —
+-- hosted, there is no rail brand to read.)
+local sub = chrome.chipSub and chrome.chipSub:GetText() or ""
+check(sub == "Restoration Druid · Leveling",
+  "C2: the sub line reads spec, class, scenario (got " .. tostring(sub) .. ")")
 
-local pillText = chrome.chipPillText
-check(pillText ~= nil and pillText:GetText() == "Restoration",
-  "C3: the spec pill names the spec in force (got "
-    .. tostring(pillText and pillText:GetText()) .. ")")
-local pill = chrome.chipPill
-if type(pill) == "table" and type(pill.__capL) == "table" then
-  local lc = pill.__capL.texCoord
-  check(lc == nil or (lc[1] == 0 and lc[2] == 1 and lc[3] == 0 and lc[4] == 1),
-    "C3: the pill's left cap is the whole cap texture, unsliced")
-  local rc = pill.__capR.texCoord or {}
-  check(rc[1] == 1 and rc[2] == 0 and rc[3] == 0 and rc[4] == 1,
-    "C3: the pill's right cap is the cap texture flipped")
-  local mtex = pill.__mid and pill.__mid:GetTexture()
-  check(type(mtex) == "string" and mtex:find("WHITE8X8$") ~= nil,
-    "C3: the pill's middle is a plain stretch (got " .. tostring(mtex) .. ")")
-else
-  check(false, "C3: the pill carries its cap pieces")
+check(not C.Visible(chrome.chipPill),
+  "C3: the spec pill is retired hosted (the spec is in the sub line)")
+check(not C.Visible(chrome.chipCount),
+  "C3: the chip's count line is retired hosted (the counts are on the tiles)")
+check(type(chrome.tileList) == "table" and #chrome.tileList == 4,
+  "C3: the header carries the four tiles")
+if type(chrome.tileList) == "table" then
+  local want = { "2", "0", "1", "0" }
+  for i, tile in ipairs(chrome.tileList) do
+    check(tile.count:GetText() == want[i] and tile.of:GetText() == "of 3",
+      "C3: tile " .. i .. " reads " .. want[i] .. " of 3 (got "
+        .. tostring(tile.count:GetText()) .. " " .. tostring(tile.of:GetText()) .. ")")
+  end
 end
-check(C.Visible(chrome.chipPill), "C3: the pill shows in full mode")
-local countText = chrome.chipCount:GetText() or ""
-check(countText:find("2") ~= nil and countText:find("upgrades in your bags") ~= nil,
-  "C3: the count reads the judged rows (got " .. countText .. ")")
 
 SF.SelectTab("log")
 local chipR2 = C.Rect(chip)
-check(math.abs(chipR2.height - 24) < 0.5, "C4: the chip collapses (24) on the Log tab")
+check(math.abs(chipR2.height - 76) < 0.5,
+  "C4: the chip collapses on the Log tab (24 header + 52 of tiles = 76, got "
+    .. string.format("%.1f", chipR2.height) .. ")")
 check(not C.Visible(chrome.chipPortrait), "C4: the medallion hides when collapsed")
 check(not C.Visible(chrome.chipPill), "C4: the pill hides when collapsed")
 check(C.Visible(chrome.chipLine), "C4: the one-line form shows")
+check(C.Visible(chrome.tiles), "C4: the tiles stay shown when collapsed")
 local line = chrome.chipLine:GetText() or ""
 check(line:find("Mightie Drood") ~= nil and line:find("Restoration") ~= nil
   and line:find("Leveling") ~= nil,
