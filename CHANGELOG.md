@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.47-beta] - 2026-12-04
+
+### Changed
+- **Touchstone's verdict lines name the veto in two more places.** When the pool rule blocks a big loss and the swap then loses on its own merits, the Not-an-upgrade line used to drop the block's name — it now names the blocked loss and its share anyway ("the 20 Spell Damage you'd give up is 67% of the 30 Spell Damage you have, more than a tenth"), the same wording the Trade-off line uses. And when the mirror rule's upgrade step fails only because everything else the swap costs adds up to more than the gain, the Trade-off line now says so — "but you'd give up 67% of your Spell Damage, so it stays a Trade-off". Wording only; no verdict changes.
+
 ## [0.3.46-beta] - 2026-12-04
 
 ### Changed
