@@ -6979,6 +6979,12 @@ Verdict.POOL_FENCE_DEN = 10
 -- sum — a leveling healer kills things with them — though they still
 -- never WIN a verdict, and Dungeon and Raid keep the pure role
 -- pricing the pair was judged by today.
+-- The converted verdict's line names the veto: the largest counted
+-- loss, with its share of its pool (Jeremy, Dec 3, later the same
+-- evening: "make the verdict line name what vetoed it (like
+-- 'Trade-off, loses 34% weapon DPS') so you can audit it at a
+-- glance"). The pool fence's line names its blocked loss with its
+-- share the same way. Reason text only — no verdict changes.
 Verdict.GAIN_FENCE_NUM = 1
 Verdict.GAIN_FENCE_DEN = 10
 
@@ -7144,6 +7150,15 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			forgiven = profileForgiven
 		end
 	end
+	-- A share of a pool as a whole percentage, for the fence lines:
+	-- rounded to the nearest, with "<1" for a share that rounds to
+	-- zero (the mirror fence's rounding, shared with tradeOffAnswer).
+	local function poolPct(part, whole)
+		local pct = part * 100 / whole
+		local rounded = math.floor(pct + 0.5)
+		if rounded == 0 and pct > 0 then return "<1" end
+		return string.format("%d", rounded)
+	end
 	-- THE GAIN FENCE (see Verdict.GAIN_FENCE_NUM): computed here, where
 	-- the set-asides are known, and applied in the finish funnel below —
 	-- every Upgrade this walk returns passes through that funnel.
@@ -7252,15 +7267,32 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 						lossWords[#lossWords + 1] = t.word
 						lossNames[#lossNames + 1] = Verdict.orderStatLabel(t.word)
 					end
+					-- The veto, named: the counted loss with the
+					-- largest share of its own pool (ties named
+					-- together), picked by cross-multiplication so
+					-- the choice is exact, like the fence itself.
+					local veto, vetoNames = nil, {}
+					for _, t in ipairs(terms) do
+						if veto == nil
+							or t.loss * veto.pool > veto.loss * t.pool then
+							veto = t
+							vetoNames = { Verdict.orderStatLabel(t.word) }
+						elseif t.loss * veto.pool == veto.loss * t.pool then
+							vetoNames[#vetoNames + 1] = Verdict.orderStatLabel(t.word)
+						end
+					end
 					gainFence = {
 						text = Verdict.tradeOffText(domGain, lossWords),
 						clause = (" — the %s %s you'd gain is only a small part "
 							.. "of the %s %s you have, and the %s you'd give up adds up "
-							.. "to more than a tenth of what you have, so the top-stat "
-							.. "rule does not forgive it")
+							.. "to more than a tenth of what you have — the biggest "
+							.. "loss is the %s, %s%% of what you have — so the "
+							.. "top-stat rule does not forgive it")
 							:format(string.format("%g", nameGain), playerWord(nameWord),
 								string.format("%g", namePool), playerWord(nameWord),
-								table.concat(lossNames, ", ")),
+								table.concat(lossNames, ", "),
+								table.concat(vetoNames, " and "),
+								poolPct(veto.loss, veto.pool)),
 						data = { word = nameWord, gain = nameGain, pool = namePool,
 							losses = terms },
 					}
@@ -7818,16 +7850,20 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 		end
 		local reason = Verdict.orderReason(profile, "trade-off", firstLabel, src, extra)
 		-- The pool fence kept a loss in this walk: say so, naming the
-		-- largest blocked loss (Mightie's doctrine: the tooltip explains
-		-- why an item is not an upgrade, in plain terms).
+		-- largest blocked loss with its share of its pool (Mightie's
+		-- doctrine: the tooltip explains why an item is not an upgrade,
+		-- in plain terms — and the veto-naming pass, Dec 3, so the line
+		-- can be audited at a glance like the gain fence's).
 		if profileFenced ~= nil and #profileFenced > 0 then
 			local f = profileFenced[1]
 			for i = 2, #profileFenced do
 				if (profileFenced[i].loss or 0) > (f.loss or 0) then f = profileFenced[i] end
 			end
-			reason = reason .. (" — the %s %s you'd give up is more than a tenth "
-				.. "of the %s %s you have, so the top-stat rule does not forgive it")
+			reason = reason .. (" — the %s %s you'd give up is %s%% "
+				.. "of the %s %s you have, more than a tenth, so the top-stat "
+				.. "rule does not forgive it")
 				:format(string.format("%g", f.loss or 0), playerWord(f.word),
+					poolPct(f.loss or 0, f.pool or 0),
 					string.format("%g", f.pool or 0), playerWord(f.word))
 		end
 		return finish(TRADE_OFF, reason, firstLabel, "trade-off", extra)
