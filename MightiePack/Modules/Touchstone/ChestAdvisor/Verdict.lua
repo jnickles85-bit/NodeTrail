@@ -7612,6 +7612,37 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 							pool = best.pool, gainWord = best.gainWord,
 							gain = best.gain, gainPool = best.gainPool,
 							others = terms }
+					else
+						-- The tier failed on (ii) alone: the 3-to-1
+						-- passed, but the gain's share did not beat the
+						-- combined share of the other losses. Name what
+						-- failed it on the Trade-off line (Jeremy,
+						-- Dec 4, on the #7/#8/#10 sample lines: "but
+						-- you'd give up 67% of your Spell Damage, so it
+						-- stays a Trade-off"). A failure on (i) never
+						-- reaches here and keeps the plain mirror line.
+						-- Reason text only — the verdict and every
+						-- detail mark are the mirror fence's own.
+						if #terms == 1 then
+							local t = terms[1]
+							mirrorFence.tierClause = (" — but you'd give up "
+								.. "%s%% of your %s, so it stays a Trade-off")
+								:format(poolPct(t.loss, t.pool),
+									Verdict.orderStatLabel(t.word))
+						elseif #terms > 1 then
+							local otherNames = {}
+							for _, t in ipairs(terms) do
+								otherNames[#otherNames + 1] = Verdict.orderStatLabel(t.word)
+							end
+							local share = sn / sd2 + rest
+							local sharePct = math.floor(share * 100 + 0.5)
+							local shareText = (sharePct == 0 and share > 0)
+								and "<1" or string.format("%d", sharePct)
+							mirrorFence.tierClause = (" — but the %s you'd "
+								.. "give up adds up to %s%%, so it stays a "
+								.. "Trade-off")
+								:format(table.concat(otherNames, ", "), shareText)
+						end
 					end
 				end
 			end
@@ -7674,7 +7705,46 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				tradeOffText = mirrorFence.text
 				reason = Verdict.orderReason(profile, "trade-off", decidedBy, src,
 					mirrorFence.text) .. mirrorFence.clause
+					.. (mirrorFence.tierClause or "")
 			end
+		end
+		-- The pool fence's name on a merits loss (Jeremy, Dec 4, on
+		-- the #2 sample line): the fence blocked a loss, the walk
+		-- then decided the pair on its merits, and the answer stayed
+		-- Not an upgrade — the line names the blocked veto anyway,
+		-- in the pool fence's own idiom, so the block is auditable
+		-- wherever the pair lands. Trade-off outcomes keep the lines
+		-- the fences already give them; this names the veto only on
+		-- the pair that stayed a Downgrade. The veto named is the
+		-- blocked loss with the largest share of its pool, ties
+		-- named together — the gain fence's cross-multiplication
+		-- discipline. Reason text only: no verdict, no detail mark.
+		if verdict == "NOT_UPGRADE" and kind == "downgrade"
+			and type(profileFenced) == "table" and #profileFenced > 0 then
+			local veto, vetoList = nil, {}
+			for _, f in ipairs(profileFenced) do
+				local fl, fp = tonumber(f.loss) or 0, tonumber(f.pool) or 0
+				if veto == nil
+					or fl * (tonumber(veto.pool) or 0)
+						> (tonumber(veto.loss) or 0) * fp then
+					veto, vetoList = f, { f }
+				elseif fl * (tonumber(veto.pool) or 0)
+					== (tonumber(veto.loss) or 0) * fp then
+					vetoList[#vetoList + 1] = f
+				end
+			end
+			local phrases = {}
+			for _, f in ipairs(vetoList) do
+				phrases[#phrases + 1] = ("the %s %s you'd give up is %s%% "
+					.. "of the %s %s you have")
+					:format(string.format("%g", tonumber(f.loss) or 0),
+						playerWord(f.word),
+						poolPct(tonumber(f.loss) or 0, tonumber(f.pool) or 0),
+						string.format("%g", tonumber(f.pool) or 0),
+						playerWord(f.word))
+			end
+			reason = reason .. " — " .. table.concat(phrases, ", and ")
+				.. ", more than a tenth, so the top-stat rule does not forgive it"
 		end
 		local detail = {
 			profile = pname,

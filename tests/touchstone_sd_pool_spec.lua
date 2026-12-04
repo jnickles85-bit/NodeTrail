@@ -40,6 +40,14 @@
 -- gain below it reads Downgrade without the pool and Trade-off
 -- with it, the line naming both shares.
 --
+-- §§C–D pin the TEXT-ONLY follow-up Jeremy ordered the same
+-- morning, on the sample lines he had just read: when the pool
+-- fence blocks a loss and the pair then loses on its merits, the
+-- line still names the veto (§C, sample #2); when a loss fails the
+-- mirror tier's combined-losses test, the line names it (§D,
+-- samples #7/#8/#10). No verdict or detail mark changes — the
+-- zero-flip grid run is the follow-up's corpus proof.
+--
 -- Run from the repo root:  lua5.1 tests/touchstone_sd_pool_spec.lua
 
 local here = (arg and arg[0] or "tests/touchstone_sd_pool_spec.lua"):match("^(.*)[/\\][^/\\]*$") or "."
@@ -175,9 +183,116 @@ check(type(nd) == "table" and nd.orderOutcome == "downgrade"
   "B. without the pool: no mirror fence is recorded — the loss was "
   .. "never measured")
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- C. THE POOL FENCE'S NAME ON A MERITS LOSS (Jeremy, Dec 4, on
+--    sample #2 of the flips he reviewed: "when the fence blocks
+--    forgiveness and the pair then loses on its merits, the line
+--    should still name the veto (the 67%)"). TEXT ONLY. §C is the
+--    sample pair itself: Protection (Offensive) Paladin, Leveling.
+--    The candidate gains +10 Stamina and gives up 20 Spell Damage
+--    (and 10 Spell Power, unmeasured — no pool reads it). With the
+--    SpellDamage pool the 20 is 67% of the 30 the character has:
+--    the pool fence blocks its forgiveness, the walk then decides
+--    the pair on its merits — the lopsided rule: "loses much more
+--    than it gains" — and the answer is Not an upgrade. Before this
+--    follow-up the headline line dropped the veto's name (it
+--    survived only in the detail); now the line names it, in the
+--    pool fence's own idiom. The verdict and the detail are the
+--    fence's and the walk's own, unchanged.
+-- ═══════════════════════════════════════════════════════════════════════════════
+local C_CAND = { Stamina = 60, SpellPower = 40, SpellDamage = 5, WeaponDps = 10 }
+local C_EQ = { Stamina = 50, SpellPower = 50, SpellDamage = 25, WeaponDps = 16 }
+
+local cv2, cr, cd = verdictP(C_CAND, C_EQ, "PALADIN", "prot_offensive", "leveling", 39, POOL)
+print(("C. Prot (Offensive) merits loss, with the pool: %s — %s"):format(tostring(cv2), tostring(cr)))
+check(cv2 == "NOT_UPGRADE", "C. with the pool: the blocked pair loses on "
+  .. "its merits (got " .. tostring(cv2) .. ")")
+check(type(cd) == "table" and type(cd.poolFenced) == "table"
+    and #cd.poolFenced == 1 and cd.poolFenced[1].word == "SpellDamage"
+    and cd.poolFenced[1].loss == 20 and cd.poolFenced[1].pool == 30,
+  "C. with the pool: the detail records the block (Spell Damage, 20 of 30)")
+check(type(cr) == "string"
+    and cr:find("loses much more than it gains", 1, true) ~= nil
+    and cr:find("the 20 Spell Damage you'd give up is 67% of the 30 "
+      .. "Spell Damage you have, more than a tenth", 1, true) ~= nil
+    and cr:find("does not forgive it", 1, true) ~= nil,
+  "C. with the pool: the merits-loss line still names the veto — the "
+  .. "blocked loss with its pool share (got " .. tostring(cr) .. ")")
+
+-- The boundary: a merits loss with NO block keeps the plain walk
+-- line. A plain downgrade (the candidate loses the deciding stat
+-- outright) blocks nothing, and its line gains no veto clause.
+local dv, dr, dd = verdictP({ Crit = 40, SpellDamage = 25 }, { Crit = 50, SpellDamage = 25 },
+  "MAGE", "frost", "dungeon", 60, POOL)
+print(("C. Frost plain downgrade, no block: %s — %s"):format(tostring(dv), tostring(dr)))
+check(dv == "NOT_UPGRADE", "C. no block: the plain downgrade stands "
+  .. "(got " .. tostring(dv) .. ")")
+check(not (type(dd) == "table" and dd.poolFenced),
+  "C. no block: no pool fence is recorded")
+check(type(dr) == "string"
+    and dr:find("you'd give up is", 1, true) == nil
+    and dr:find("more than a tenth", 1, true) == nil,
+  "C. no block: the line is the plain walk line, no veto named "
+  .. "(got " .. tostring(dr) .. ")")
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- D. THE MIRROR TIER'S NAME ON A COMBINED-LOSSES FAILURE (Jeremy,
+--    Dec 4, on samples #7/#8/#10: "when a loss fails the mirror
+--    tier's combined-losses test, name it on the line, e.g. 'but
+--    you'd give up 67% of your Spell Damage, so it stays a
+--    Trade-off'"). TEXT ONLY. In each pair the mirror fence has
+--    caught the pair and the upgrade tier's 3-to-1 test (i) PASSES,
+--    but test (ii) fails: the qualifying gain's share does not beat
+--    the combined share of the candidate's other priced losses —
+--    here a 20 Spell Damage loss on the 30 pool, 67%, against a
+--    26% Intellect gain (§D1, Discipline Priest, Dungeon — sample
+--    #10's shape). The conversion stays the mirror fence's
+--    Trade-off; the line now names what failed the tier. §D2 adds
+--    an 18 Spirit loss (18/105) composing the same failure: the
+--    combined share is 84%, and the names ride together. §D3 is
+--    the boundary: a tier failure on test (i) ALONE (§B's pair)
+--    keeps the plain mirror line — no clause is appended.
+-- ═══════════════════════════════════════════════════════════════════════════════
+local D_CAND = { Healing = 50, Intellect = 70, SpellDamage = 5, WeaponDps = 10 }
+local D_EQ = { Healing = 51, Intellect = 40, SpellDamage = 25, WeaponDps = 16 }
+
+local ev, er, ed = verdictP(D_CAND, D_EQ, "PRIEST", "disc", "dungeon", 60, POOL)
+print(("D1. Disc mirror tier, one composing loss: %s — %s"):format(tostring(ev), tostring(er)))
+check(ev == "TRADE_OFF", "D1. the mirror conversion stands (got "
+  .. tostring(ev) .. ")")
+check(type(ed) == "table" and type(ed.mirrorFenced) == "table"
+    and not ed.mirrorUpgraded,
+  "D1. the detail records the mirror fence and no upgrade tier")
+check(type(er) == "string"
+    and er:find("but you'd give up 67% of your Spell Damage, so it "
+      .. "stays a Trade-off", 1, true) ~= nil,
+  "D1. the line names the loss that failed the tier, in Jeremy's "
+  .. "shape (got " .. tostring(er) .. ")")
+
+local D2_CAND = { Healing = 50, Intellect = 70, SpellDamage = 5, Spirit = 30, WeaponDps = 10 }
+local D2_EQ = { Healing = 51, Intellect = 40, SpellDamage = 25, Spirit = 48, WeaponDps = 16 }
+local fv, fr, fd = verdictP(D2_CAND, D2_EQ, "PRIEST", "disc", "dungeon", 60, POOL)
+print(("D2. Disc mirror tier, two composing losses: %s — %s"):format(tostring(fv), tostring(fr)))
+check(fv == "TRADE_OFF", "D2. the mirror conversion stands (got "
+  .. tostring(fv) .. ")")
+check(type(fd) == "table" and type(fd.mirrorFenced) == "table"
+    and not fd.mirrorUpgraded,
+  "D2. the detail records the mirror fence and no upgrade tier")
+check(type(fr) == "string"
+    and fr:find("but the Spirit, Spell Damage you'd give up adds up "
+      .. "to 84%, so it stays a Trade-off", 1, true) ~= nil,
+  "D2. the line names the composing losses together with their "
+  .. "combined share (got " .. tostring(fr) .. ")")
+
+print(("D3. Arcane mirror tier, test (i) fails alone: %s — %s"):format(tostring(mv), tostring(mr)))
+check(type(mr) == "string"
+    and mr:find("so it stays a Trade-off", 1, true) == nil,
+  "D3. a tier failure on the 3-to-1 alone keeps the plain mirror "
+  .. "line — no tier clause (got " .. tostring(mr) .. ")")
+
 print("")
 if failed > 0 then
   print(("%d of %d check(s) failed"):format(failed, checks))
   os.exit(1)
 end
-print(("%d check(s) passed: the SpellDamage pool is measured by the fences like any priced stat's"):format(checks))
+print(("%d check(s) passed: the SpellDamage pool is measured by the fences like any priced stat's, and the fence lines name their vetoes"):format(checks))
