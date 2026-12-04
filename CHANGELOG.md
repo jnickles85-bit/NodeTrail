@@ -8,6 +8,8 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.44-beta] - 2026-12-03
+
 ### Changed
 - **Touchstone can call the mirror swap an Upgrade, not just a Trade-off.** The mirror rule below stops at Trade-off whenever a small top-stat loss is outweighed below — but some of those swaps are not close calls. Now, when the lower-ranked gain that outweighs the loss is at least three times the loss, measured against what you have of each, and also outweighs everything else the swap costs added together, the pair reads Upgrade outright. The 3-to-1 is held only against the top stat; the other losses just have to be beaten together. The verdict line names all three numbers — the loss's share, the gain's share, and what the rest of the swap costs — so the call can still be audited at a glance.
 
