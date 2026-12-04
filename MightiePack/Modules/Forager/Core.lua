@@ -24,7 +24,6 @@ local D = pkg.ForagerData
 -- ── Constants (design §6.2, accepted as designed Dec 2) ────────────────
 FG.DEDUPE_RADIUS = 0.04   -- map-coordinate distance that is "the same spot"
 FG.MAX_SPOTS = 12         -- hard cap of spots per material per zone
-FG.MAX_REAGENTS = 8       -- the trade-skill detail pane's reagent rows
 
 -- The skinning requirement formula is published-sourced (Wowpedia,
 -- "Skinning", stated verbatim; Wowhead's WoW Forever overview; the
@@ -570,23 +569,61 @@ function FG.CurrentPlace()
 end
 
 -- ── Profession-window buttons (R4, §7.4) ───────────────────────────────
--- A small button beside each reagent row of the trade-skill detail
--- pane, shown only for materials the module covers. The integration is
--- written FAIL-QUIET, as the design requires: the 1.60.1 trade-skill
--- frame's row structure cannot be verified from outside the client, so
--- every surface here is probed and guarded, and a frame that differs
--- simply gets no buttons — never an error, never a dead button.
-FG._reagentButtons = {}
+-- A small "?" badge on the corner of each covered reagent's icon in
+-- the player's own crafting window, opening the lookup on that
+-- material. Only covered materials get a badge (§7.4): a dead button
+-- is how addons lose trust.
+--
+-- Forever has no Blizzard_TradeSkillUI — the Classic surface this
+-- feature was first written against (TradeSkillFrame_SetSelection
+-- and friends) does not exist on this client, so the original
+-- integration probed for it, found nothing, and silently never
+-- appeared (pack audit G1, Dec 3, 2026). The port targets the surface
+-- Forever actually has: Blizzard_Professions, a load-on-demand addon
+-- whose schematic form builds one pooled slot per reagent on every
+-- recipe display. Design: bruce/2026-12-03-forager-professions-port-
+-- design.md — frame chain, slot pooling and the Init hook point are
+-- read from the Forever branch of the client source, not assumed.
+--
+-- Placement (D1, Jeremy's call, refined by his Dec 3 screenshot):
+-- reagents are full-width rows, icon at the left; the icon's
+-- TOP-RIGHT corner already carries another addon's badge, so the
+-- Forager badge sits at the icon's BOTTOM-RIGHT, inside the slot.
+--
+-- The integration stays FAIL-QUIET, as the design requires: every
+-- surface is probed and guarded, and a client that differs simply
+-- gets no badges — never an error, never a dead button.
 
-local function reagentButton(i)
-  local btn = FG._reagentButtons[i]
+--- An item's name, or nil when the client has not cached it yet.
+--- C_Item.GetItemInfo answers nil for an uncached item; that is a
+--- deferral, not a conclusion (the refresh re-runs when it lands).
+local function itemName(itemID)
+  local ci = rawget(_G, "C_Item")
+  if type(ci) == "table" and type(ci.GetItemInfo) == "function" then
+    local ok, name = pcall(ci.GetItemInfo, itemID)
+    if ok and type(name) == "string" and name ~= "" then return name end
+  end
+  if type(GetItemInfo) == "function" then
+    local ok, name = pcall(GetItemInfo, itemID)
+    if ok and type(name) == "string" and name ~= "" then return name end
+  end
+  return nil
+end
+
+--- The badge for a pooled reagent slot, created lazily and parented
+--- to the slot itself. The pool recycles slots wholesale — releasing
+--- a slot takes its children with it — so a badge parented to its
+--- slot rides the recycling for free, and the next refresh simply
+--- re-evaluates it. Returns nil when the client refuses the frame;
+--- the caller treats that as "no badge", silently.
+local function slotBadge(slot)
+  local btn = slot._fgButton
   if type(btn) == "table" then return btn end
-  local host = rawget(_G, "TradeSkillFrame")
-  if type(host) ~= "table" or type(CreateFrame) ~= "function" then return nil end
-  local ok, b = pcall(CreateFrame, "Button", nil, host)
+  if type(CreateFrame) ~= "function" then return nil end
+  local ok, b = pcall(CreateFrame, "Button", nil, slot)
   if not ok or type(b) ~= "table" then return nil end
   btn = b
-  FG._reagentButtons[i] = btn
+  slot._fgButton = btn
   if type(btn.CreateFontString) == "function" then
     local okFs, fs = pcall(btn.CreateFontString, btn, nil, "OVERLAY", "GameFontNormalSmall")
     if okFs and type(fs) == "table" then
@@ -595,7 +632,15 @@ local function reagentButton(i)
       pcall(fs.SetText, fs, "?")
     end
   end
-  if type(btn.SetSize) == "function" then pcall(btn.SetSize, btn, 18, 18) end
+  if type(btn.SetSize) == "function" then pcall(btn.SetSize, btn, 16, 16) end
+  -- Draw above the slot's own item button, whose corner it shares.
+  if type(slot.Button) == "table" and type(btn.SetFrameLevel) == "function"
+    and type(slot.Button.GetFrameLevel) == "function" then
+    local okLvl, lvl = pcall(slot.Button.GetFrameLevel, slot.Button)
+    if okLvl and type(lvl) == "number" then
+      pcall(btn.SetFrameLevel, btn, lvl + 5)
+    end
+  end
   if type(btn.SetScript) == "function" then
     pcall(btn.SetScript, btn, "OnClick", function()
       if type(btn._material) == "string" then FG.OpenLookup(btn._material) end
@@ -605,53 +650,140 @@ local function reagentButton(i)
   return btn
 end
 
---- Re-evaluate the reagent buttons for the current selection. Called
---- from the selection hook; safe to call any time (it hides everything
---- when the surface is not what it expects).
-function FG.RefreshReagentButtons()
-  local sel = nil
-  if type(GetTradeSkillSelectionIndex) == "function" then
-    local ok, idx = pcall(GetTradeSkillSelectionIndex)
-    if ok then sel = idx end
+--- Resolve a slot's badge material: the first of its reagent entries
+--- whose item resolves to a name the module covers (D2 — a slot can
+--- list several items; the first covered one wins). Returns the name,
+--- or nil plus the itemIDs whose names are not cached yet, so the
+--- caller can defer rather than conclude "not covered".
+local function slotMaterial(slot)
+  if type(slot.GetReagentSlotSchematic) ~= "function" then return nil end
+  local okS, schematic = pcall(slot.GetReagentSlotSchematic, slot)
+  if not okS or type(schematic) ~= "table" then return nil end
+  -- Basic reagents only: the optional/finishing/modifying slots are
+  -- a different question (they are chosen, not farmed as listed).
+  if type(Enum) ~= "table" or type(Enum.CraftingReagentType) ~= "table"
+    or schematic.reagentType ~= Enum.CraftingReagentType.Basic then
+    return nil
   end
-  for i = 1, FG.MAX_REAGENTS do
-    local btn = FG._reagentButtons[i] or reagentButton(i)
-    if type(btn) == "table" then
-      local name = nil
-      if sel and type(GetTradeSkillReagentInfo) == "function" then
-        local ok, reagentName = pcall(GetTradeSkillReagentInfo, sel, i)
-        if ok and type(reagentName) == "string" then name = reagentName end
+  if type(schematic.reagents) ~= "table" then return nil end
+  local pending = nil
+  for _, entry in ipairs(schematic.reagents) do
+    local itemID = type(entry) == "table" and entry.itemID or nil
+    if type(itemID) == "number" then
+      local name = itemName(itemID)
+      if name then
+        if FG.Covered(name) then return name end
+      else
+        pending = pending or {}
+        pending[#pending + 1] = itemID
       end
-      local anchor = rawget(_G, "TradeSkillReagent" .. i)
-      if name and type(anchor) == "table" and FG.Covered(name) then
+    end
+  end
+  return nil, pending
+end
+
+--- Re-run the form's refresh once an uncached item's data lands —
+--- the deferral pattern the client's own slot code uses. One
+--- outstanding deferral per item; the refresh itself is idempotent.
+local function deferRefresh(form, itemID)
+  FG._fgDeferred = FG._fgDeferred or {}
+  if FG._fgDeferred[itemID] then return end
+  local item = rawget(_G, "Item")
+  if type(item) ~= "table" or type(item.CreateFromItemID) ~= "function" then return end
+  local ok, obj = pcall(item.CreateFromItemID, item, itemID)
+  if not ok or type(obj) ~= "table" or type(obj.ContinueOnItemLoad) ~= "function" then
+    return
+  end
+  FG._fgDeferred[itemID] = true
+  pcall(obj.ContinueOnItemLoad, obj, function()
+    FG._fgDeferred[itemID] = nil
+    pcall(FG.RefreshReagentButtons, form)
+  end)
+end
+
+--- Re-evaluate the badges on a schematic form's live slots. Called
+--- from the Init hook; safe to call any time (a form that is not what
+--- it expects simply gets no badges).
+function FG.RefreshReagentButtons(form)
+  if type(form) ~= "table" then return false end
+  -- The inspect-recipe window renders through the same form class;
+  -- the badges belong to the player's own crafting only (D3).
+  if form.isInspection then return false end
+  if type(form.GetSlots) ~= "function" then return false end
+  local ok, slots = pcall(form.GetSlots, form)
+  if not ok or type(slots) ~= "table" then return false end
+  for _, slot in ipairs(slots) do
+    if type(slot) == "table" then
+      local name, pending = slotMaterial(slot)
+      local btn = nil
+      if name and type(slot.Button) == "table" then btn = slotBadge(slot) end
+      if type(btn) == "table" then
         btn._material = name
         if type(btn.SetPoint) == "function" then
           pcall(btn.ClearAllPoints, btn)
-          pcall(btn.SetPoint, btn, "LEFT", anchor, "RIGHT", 4, 0)
+          pcall(btn.SetPoint, btn, "BOTTOMRIGHT", slot.Button, "BOTTOMRIGHT", 2, -2)
         end
         if type(btn.Show) == "function" then pcall(btn.Show, btn) end
-      else
-        btn._material = nil
-        if type(btn.Hide) == "function" then pcall(btn.Hide, btn) end
+      elseif type(slot._fgButton) == "table" then
+        slot._fgButton._material = nil
+        if type(slot._fgButton.Hide) == "function" then
+          pcall(slot._fgButton.Hide, slot._fgButton)
+        end
+      end
+      if pending then
+        for _, itemID in ipairs(pending) do deferRefresh(form, itemID) end
       end
     end
   end
   return true
 end
 
---- Hook the trade-skill selection surface, if this client has it.
-function FG.AttachReagentButtons()
+--- Attach to the Professions surface, if it is present. Every probe
+--- is fail-quiet; any miss returns false and leaves the feature off.
+local function tryAttachProfessions()
   if FG._buttonsAttached then return true end
   if type(hooksecurefunc) ~= "function" then return false end
-  if type(rawget(_G, "TradeSkillFrame_SetSelection")) ~= "function" then
+  local frame = rawget(_G, "ProfessionsFrame")
+  local mixin = rawget(_G, "ProfessionsRecipeSchematicFormMixin")
+  if type(frame) ~= "table" or type(mixin) ~= "table"
+    or type(mixin.Init) ~= "function" then
     return false
   end
-  local ok = pcall(hooksecurefunc, "TradeSkillFrame_SetSelection", function()
-    pcall(FG.RefreshReagentButtons)
+  local page = frame.CraftingPage
+  if type(page) ~= "table" or type(page.SchematicForm) ~= "table" then
+    return false
+  end
+  -- Slots are built inside Init, so by the time the hook runs every
+  -- live slot already carries its schematic: one hook point suffices,
+  -- and it fires for every recipe the player opens from then on.
+  local ok = pcall(hooksecurefunc, mixin, "Init", function(form)
+    pcall(FG.RefreshReagentButtons, form)
   end)
   if not ok then return false end
   FG._buttonsAttached = true
+  -- A recipe may already be on screen (the window was open before
+  -- Forager enabled): evaluate it now rather than waiting for the
+  -- player's next click.
+  pcall(FG.RefreshReagentButtons, page.SchematicForm)
   return true
+end
+
+--- Hook the profession window's schematic form. Blizzard_Professions
+--- is load-on-demand — it does not exist until the player first opens
+--- a profession — so when it is not loaded yet, register once for its
+--- arrival instead of probing for it on a timer.
+function FG.AttachReagentButtons()
+  if FG._buttonsAttached then return true end
+  if tryAttachProfessions() then return true end
+  local eu = rawget(_G, "EventUtil")
+  if type(eu) == "table" and type(eu.ContinueOnAddOnLoaded) == "function"
+    and not FG._buttonsWatching then
+    local ok = pcall(eu.ContinueOnAddOnLoaded, "Blizzard_Professions", function()
+      pcall(tryAttachProfessions)
+    end)
+    if ok then FG._buttonsWatching = true end
+  end
+  return FG._buttonsAttached == true
 end
 
 -- ── Runtime: events and the tooltip hook ───────────────────────────────
