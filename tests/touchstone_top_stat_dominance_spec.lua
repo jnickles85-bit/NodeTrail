@@ -295,6 +295,14 @@ check(pv == "TRADE_OFF", "G. Prot: +10 Stamina vs -20 Strength on a 150 Strength
   .. "pool is a Trade-off, not an Upgrade (got " .. tostring(pv) .. ")")
 check(type(pr) == "string" and pr:find("more than a tenth", 1, true) ~= nil,
   "G. Prot: the reason names the fence (got " .. tostring(pr) .. ")")
+-- The veto-naming pass (Jeremy, Dec 3): the blocked loss is named
+-- with its share of the pool — 20 of 150 is 13% — so the line can
+-- be audited at a glance, the same as the gain fence's line.
+check(type(pr) == "string"
+    and pr:find("20 Strength you'd give up is 13% of the 150 Strength you have",
+      1, true) ~= nil,
+  "G. Prot: the reason names the blocked loss with its pool share (got "
+  .. tostring(pr) .. ")")
 check(type(pd) == "table" and type(pd.poolFenced) == "table" and #pd.poolFenced == 1
     and pd.poolFenced[1].word == "Strength",
   "G. Prot: the detail records the fenced loss")
