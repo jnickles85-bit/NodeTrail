@@ -556,6 +556,17 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
 # arm keeps the pre-fix behaviour byte-for-byte rather than disclosing the
 # same enchant a second time as "ignored".
 # tests/touchstone_enchant_unreadable_spec.lua asks, on the shipped bytes.
+#
+# THE GAIN FENCE (Mightie, Dec 3, 2026, on Bruce's recommendation). The
+# ordinal layer in this patch gains Verdict.GAIN_FENCE_NUM/DEN and the
+# finish-funnel conversion in Verdict.orderVerdict: when the top-stat
+# gain that set a loss aside is a tenth or less of its pool, the
+# forgiven losses are summed against their own pools and a total over
+# a tenth reads Trade-off, not Upgrade. Leveling only, for a profile
+# pricing neither, spell damage and weapon DPS also count in the sum.
+# poolFromTotals folds the snapshot's bonusHealing in as the Healing
+# pool, on a copy. Proof pair and boundaries are pinned in
+# tests/touchstone_gain_fence_spec.lua.
 @@ -347,8 +347,10 @@
  -- candidate replaces, so the worn item is what it must be measured against.
  -- For the slots that HAVE an armor type, and only when the worn material is
@@ -1050,7 +1061,7 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4201,12 +4530,3253 @@
+@@ -4201,12 +4530,3429 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -3488,6 +3499,30 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
 +Verdict.POOL_FENCE_NUM = 1
 +Verdict.POOL_FENCE_DEN = 10
 +
++-- THE GAIN FENCE (Mightie, Dec 3, 2026, on Bruce's recommendation —
++-- his own pair: a +34 Healing Power sword against his equipped +30
++-- hammer read Upgrade on a +4 gain while giving up Intellect, Spirit,
++-- spell damage and weapon DPS). The pool fence above weighs a single
++-- forgiven LOSS; it never weighs the GAIN that does the forgiving,
++-- and it never adds the forgiven losses together. The gain fence
++-- closes both gaps: when the top-stat gain that set a loss aside is
++-- itself small — a tenth or less of the character's pool for that
++-- stat — the forgiven losses are added up, each against its own
++-- pool, and if the total comes to more than a tenth the pair is a
++-- Trade-off, not an Upgrade. Same discipline as the pool fence: exact
++-- compares, profile-derived dominance only (the named Warrior map is
++-- not gain-fenced either), and the fence binds only where a loss was
++-- actually forgiven. A dominant gain with no pool read is not
++-- measured, and an unmeasured gain is never small — with nothing to
++-- measure against, the plain rule stands, as with the pool fence.
++-- In the Leveling context only, and only for a profile that prices
++-- neither, spell damage and weapon DPS also count as losses in the
++-- sum — a leveling healer kills things with them — though they still
++-- never WIN a verdict, and Dungeon and Raid keep the pure role
++-- pricing the pair was judged by today.
++Verdict.GAIN_FENCE_NUM = 1
++Verdict.GAIN_FENCE_DEN = 10
++
 +function Verdict.profileDominance(profile, level)
 +	if not Verdict.isOrderProfile(profile) then return nil end
 +	local tiers = profile.tiers
@@ -3560,10 +3595,19 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
 +end
 +
 +--- The stat pools a totals snapshot carries, or nil when there is none
-+--- to measure against (the fence then does not bind).
++--- to measure against (the fences then do not bind). The snapshot's
++--- +healing read (totals.bonusHealing) folds in as the Healing pool —
++--- the gain fence's measure for a healer's top stat — on a COPY: the
++--- snapshot itself is fingerprinted elsewhere (the totals compare)
++--- and is never mutated here.
 +local function poolFromTotals(totals)
 +	if type(totals) == "table" and type(totals.stats) == "table" then
-+		return totals.stats
++		local bh = tonumber(totals.bonusHealing)
++		if bh == nil then return totals.stats end
++		local out = {}
++		for k, x in pairs(totals.stats) do out[k] = x end
++		out.Healing = bh
++		return out
 +	end
 +	return nil
 +end
@@ -3589,6 +3633,11 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
 +		cand = Verdict.foldSpellPowerIntoHealing(cand)
 +		eq = Verdict.foldSpellPowerIntoHealing(eq)
 +	end
++	-- The gain fence measures the pair as it arrived — folded, before
++	-- any set-aside. The set-asides below rewrite cand/eq (copies; the
++	-- originals are never mutated), and the fence needs the very
++	-- differences they are about to remove.
++	local candPre, eqPre = cand, eq
 +	-- The set-aside list rides the detail as data only; the reason keeps the
 +	-- normal verdict wording (Mightie, Nov 29 2:27 PM: no justification of
 +	-- one stat over another in the tooltip).
@@ -3608,12 +3657,149 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
 +			forgiven = profileForgiven
 +		end
 +	end
++	-- THE GAIN FENCE (see Verdict.GAIN_FENCE_NUM): computed here, where
++	-- the set-asides are known, and applied in the finish funnel below —
++	-- every Upgrade this walk returns passes through that funnel.
++	local gainFence = nil
++	do
++		local gnum = tonumber(Verdict.GAIN_FENCE_NUM) or 1
++		local gden = tonumber(Verdict.GAIN_FENCE_DEN) or 10
++		-- (a) A forgiveness-direction profile set-aside: the candidate
++		-- gained the dominant stat and a loss below it was set aside.
++		local domGain, forgivenLoss, anyForgiven = {}, {}, false
++		if type(profileForgiven) == "table" and type(pool) == "table" then
++			local seenGain, seenLoss = {}, {}
++			for _, e in ipairs(profileForgiven) do
++				if e.gained then
++					anyForgiven = true
++					if not seenGain[e.by] then
++						seenGain[e.by] = true
++						domGain[#domGain + 1] = e.by
++					end
++					if not seenLoss[e.word] then
++						seenLoss[e.word] = true
++						forgivenLoss[#forgivenLoss + 1] = e.word
++					end
++				end
++			end
++		end
++		if anyForgiven then
++			-- (b) Every MEASURED dominant gain is small: gain * DEN <=
++			-- pool * NUM, the pool fence's exact compare. An unmeasured
++			-- gain (no pool read) neither binds nor excuses. The gain
++			-- the reason names is the one closest to not being small.
++			local measured, small = 0, true
++			local nameWord, nameGain, namePool = nil, nil, nil
++			for _, w in ipairs(domGain) do
++				local p = tonumber(pool[w])
++				local g = (tonumber(candPre[w]) or 0) - (tonumber(eqPre[w]) or 0)
++				if type(p) == "number" and p > 0 and g > 0 then
++					measured = measured + 1
++					if g * gden > p * gnum then small = false end
++					if nameWord == nil or g * namePool > nameGain * p then
++						nameWord, nameGain, namePool = w, g, p
++					end
++				end
++			end
++			if measured > 0 and small then
++				-- (c) The counted losses, each against its own pool,
++				-- summed: the forgiven losses first, then — Leveling
++				-- only, for a profile that prices neither — spell
++				-- damage and weapon DPS. A loss with no pool read
++				-- cannot be weighed and is not counted.
++				local terms = {}
++				for _, w in ipairs(forgivenLoss) do
++					local loss = (tonumber(eqPre[w]) or 0) - (tonumber(candPre[w]) or 0)
++					local p = tonumber(pool[w])
++					if loss > 0 and type(p) == "number" and p > 0 then
++						terms[#terms + 1] = { word = w, loss = loss, pool = p }
++					end
++				end
++				local lvl = Verdict.playerLevel(spec)
++				if type(spec) == "table" and spec.context == "leveling"
++					and not (type(lvl) == "number" and lvl >= 60)
++					and not ranksWord(profile, "SpellDamage")
++					and not ranksWord(profile, "SpellPower") then
++					local sdDelta = ((tonumber(candStats.SpellDamage) or 0)
++						+ (tonumber(candStats.SpellPower) or 0))
++						- ((tonumber(eqStats.SpellDamage) or 0)
++						+ (tonumber(eqStats.SpellPower) or 0))
++					if sdDelta < 0 then
++						local p = tonumber(pool.SpellDamage)
++						if type(p) == "number" and p > 0 then
++							terms[#terms + 1] = { word = "SpellDamage", loss = -sdDelta, pool = p }
++						end
++					end
++					local cdps, edps = tonumber(candStats.WeaponDps), tonumber(eqStats.WeaponDps)
++					if cdps ~= nil and edps ~= nil and cdps < edps then
++						local p = tonumber(pool.WeaponDps) or edps
++						if type(p) == "number" and p > 0 then
++							terms[#terms + 1] = { word = "WeaponDps", loss = edps - cdps, pool = p }
++						end
++					end
++				end
++				-- The sum, against the fence fraction. Whole-number
++				-- terms accumulate as an exact fraction, reduced as
++				-- they go — a sum of exactly a tenth must not turn on
++				-- a float crumb. Fractional terms (a DPS pool) add as
++				-- they are.
++				local function gcd(a, b)
++					while b ~= 0 do a, b = b, a % b end
++					return a
++				end
++				local sn, sd2, rest = 0, 1, 0
++				for _, t in ipairs(terms) do
++					if t.loss == math.floor(t.loss) and t.pool == math.floor(t.pool) then
++						local g1 = gcd(t.loss, t.pool)
++						local l, p = t.loss / g1, t.pool / g1
++						sn, sd2 = sn * p + l * sd2, sd2 * p
++						local g2 = gcd(sn, sd2)
++						if g2 > 1 then sn, sd2 = sn / g2, sd2 / g2 end
++					else
++						rest = rest + t.loss / t.pool
++					end
++				end
++				if sn / sd2 + rest > gnum / gden then
++					local lossWords, lossNames = {}, {}
++					for _, t in ipairs(terms) do
++						lossWords[#lossWords + 1] = t.word
++						lossNames[#lossNames + 1] = Verdict.orderStatLabel(t.word)
++					end
++					gainFence = {
++						text = Verdict.tradeOffText(domGain, lossWords),
++						clause = (" — the %s %s you'd gain is only a small part "
++							.. "of the %s %s you have, and the %s you'd give up adds up "
++							.. "to more than a tenth of what you have, so the top-stat "
++							.. "rule does not forgive it")
++							:format(string.format("%g", nameGain), playerWord(nameWord),
++								string.format("%g", namePool), playerWord(nameWord),
++								table.concat(lossNames, ", ")),
++						data = { word = nameWord, gain = nameGain, pool = namePool,
++							losses = terms },
++					}
++				end
++			end
++		end
++	end
 +	local src  = type(spec) == "table" and spec.profileSource or nil
 +	local pname = orderProfileLabel(profile, src)
 +	local speedNote = nil
 +	local level = Verdict.playerLevel(spec)
 +
 +	local function finish(verdict, reason, decidedBy, kind, tradeOffText)
++		-- The gain fence: an Upgrade it catches is a Trade-off, whatever
++		-- exit produced it. The converted verdict goes through allow()
++		-- below like any other Trade-off, so the armour veto still
++		-- applies to it.
++		local fenced = nil
++		if verdict == "UPGRADE" and gainFence ~= nil then
++			verdict = TRADE_OFF
++			kind = "trade-off"
++			tradeOffText = gainFence.text
++			reason = Verdict.orderReason(profile, "trade-off", decidedBy, src,
++				gainFence.text) .. gainFence.clause
++			fenced = gainFence.data
++		end
 +		local detail = {
 +			profile = pname,
 +			decidedBy = decidedBy,
@@ -3623,6 +3809,7 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
 +			tradeOffText = tradeOffText,
 +			dominated = forgiven,
 +			poolFenced = profileFenced,
++			gainFenced = fenced,
 +		}
 +		if verdict == "UPGRADE" then
 +			local v, r = allow(verdict, reason)
@@ -3953,7 +4140,7 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
 +			local v, r, d = finish("UPGRADE",
 +				Verdict.orderReason(profile, "upgrade", firstLabel, src) .. " — " .. note,
 +				firstLabel, "upgrade")
-+			if type(d) == "table" then
++			if v == "UPGRADE" and type(d) == "table" then
 +				d.minorLosses = losses
 +				d.minorNote = note
 +			end
@@ -3990,7 +4177,7 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
 +			local v, r, d = finish("UPGRADE",
 +				Verdict.orderReason(profile, "upgrade", bd.decidedBy, src) .. " — " .. note,
 +				bd.decidedBy, "upgrade")
-+			if type(d) == "table" then
++			if v == "UPGRADE" and type(d) == "table" then
 +				d.enchantOnly = losses
 +				d.enchantNote = note
 +			end
@@ -4310,7 +4497,7 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4571,6 +8141,15 @@
+@@ -4565,6 +8311,15 @@
  	if type(totals) ~= "table" then return nil end
  	local A = rawget(_G, "Arbitration")
  	if type(A) ~= "table" or type(A.judge) ~= "function" then return nil end
@@ -4326,7 +4513,7 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
  	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
  	if not ok then return nil end
  	if type(v) ~= "table" then
-@@ -4592,10 +8171,15 @@
+@@ -4586,10 +8341,15 @@
  	-- §4.4, in ONE place: the survival axis may only speak inside the band.
  	if v.state == "SIDEGRADE" then
  		local sv = survivalVerdict(v.survival)
@@ -4343,7 +4530,7 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
  				reason = reason:sub(1, pos - 1) .. SURVIVAL_SENTENCE[sv]
  					.. reason:sub(pos + #TIE_SENTENCE)
  			end
-@@ -4788,9 +8372,14 @@
+@@ -4782,9 +8542,14 @@
  	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
  	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
  	-- candidate against the class's best and hard-blocked upgrades the player
@@ -4361,7 +4548,7 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
  	-- Unknown lines have already returned, so this does not hide a stat we
  	-- failed to read, and an unreadable WORN material falls through unchanged.
  	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
-@@ -4811,8 +8400,15 @@
+@@ -4805,8 +8570,15 @@
  		if emptySlot then return verdict, reason end
  		local why = Verdict.lowerArmorReason(candLines, eqLines)
  		if why ~= nil then
@@ -4378,7 +4565,7 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
  			end
  			return "NOT_UPGRADE", why
  		end
-@@ -4958,123 +8554,178 @@
+@@ -4952,123 +8724,178 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -4663,7 +4850,7 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
  end
  
  
-@@ -5140,7 +8791,7 @@
+@@ -5134,7 +8961,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -4672,7 +4859,7 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5875,12 +9526,20 @@
+@@ -5869,12 +9696,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -4696,7 +4883,7 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5939,10 +9598,12 @@
+@@ -5933,10 +9768,12 @@
  		end
  	end
  
@@ -4713,7 +4900,7 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6501,6 +10162,256 @@
+@@ -6498,6 +10335,256 @@
  -- its own value (spelled ONCE, at its definition above) so a re-spelling of that
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
@@ -4970,7 +5157,7 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
  
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
-@@ -6690,6 +10601,190 @@
+@@ -6687,6 +10774,190 @@
  		end
  	end
  
@@ -5161,7 +5348,7 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6862,6 +10957,7 @@
+@@ -6902,6 +11173,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  
@@ -5169,7 +5356,7 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
  	if not suppressed and next(eqStats) == nil then
  		-- The worn weapon carries NO stat at all: a KNOWN absence (every line on
  		-- it parsed cleanly, so nothing suppressed and no stat is hidden), not a
-@@ -6912,12 +11008,20 @@
+@@ -6952,12 +11224,20 @@
  	-- t_4590ab7e, item 2); the weights the layer consults are reached through
  	-- class/role/clientRole, which are carried across unchanged.
  	--
