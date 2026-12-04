@@ -28,6 +28,13 @@
 -- kills things with them. They still never WIN a verdict: in Dungeon
 -- and Raid the same pair keeps the pure role pricing.
 --
+-- THE VETO NAMING (Jeremy, Dec 3, later the same evening: "make
+-- the verdict line name what vetoed it (like 'Trade-off, loses 34%
+-- weapon DPS') so you can audit it at a glance"). The converted
+-- line names the counted loss with the largest share of its pool,
+-- with that share: the biggest single thing the small gain failed
+-- to forgive. Reason text only — no verdict changes.
+--
 -- This spec drives Verdict.orderVerdict directly, the seam the
 -- dominance spec's §G uses for the pool fence.
 --
@@ -89,6 +96,31 @@ check(type(lr) == "string" and lr:find("does not forgive it", 1, true) ~= nil
     and lr:find("Spell Damage", 1, true) ~= nil,
   "A. Leveling: the reason names the fence and the counted losses (got "
   .. tostring(lr) .. ")")
+-- The veto, named: with this stubbed pool the counted losses are
+-- Intellect (2 of 114), Spirit (8 of 105), Spell Damage (19 of 30)
+-- and Weapon DPS (6.7 of 19.8) — the largest share is the spell
+-- damage, 63% of its pool.
+check(type(lr) == "string"
+    and lr:find("the biggest loss is the Spell Damage, 63% of what you have",
+      1, true) ~= nil,
+  "A. Leveling: the reason names the veto — the largest counted loss "
+  .. "with its pool share (got " .. tostring(lr) .. ")")
+
+-- The production shape of the same pair: the client's snapshot has
+-- no spell-damage pool read, so spell damage is never counted and
+-- the veto is the weapon DPS — 6.7 of the equipped 19.8, 34%. This
+-- is the line Jeremy's example named.
+local pv2, pr2 = verdictP(ZWEI, HAMMER, "PALADIN", "holy", "leveling", 39,
+  { Intellect = 114, Spirit = 105, Healing = 100 })
+print(("A. proof pair, Leveling, no spell-damage pool: %s — %s")
+  :format(tostring(pv2), tostring(pr2)))
+check(pv2 == "TRADE_OFF", "A. no spell-damage pool: the pair still converts "
+  .. "on the priced losses plus weapon DPS (got " .. tostring(pv2) .. ")")
+check(type(pr2) == "string"
+    and pr2:find("the biggest loss is the Weapon DPS, 34% of what you have",
+      1, true) ~= nil,
+  "A. no spell-damage pool: the reason names the veto — the weapon DPS "
+  .. "at 34% (got " .. tostring(pr2) .. ")")
 
 -- The same pair in Dungeon: damage counts for nothing, and the priced
 -- losses (Int 1.75% + Spirit 7.6% = 9.4%) sum under the line.
