@@ -190,7 +190,28 @@ SOURCE_URL = "https://github.com/jnickles85-bit/StatForge.git"
 # pack's own lines are unchanged, and the patch's added/removed lines are
 # identical before and after the re-cut — the delta audit the re-pin PR
 # carries).
-SOURCE_REF = "4eafceda0258e953afcb4bc1299070b1af4e065f"
+# Provenance of 20419a04 (NodeTrail re-pin, 2026-12-04): "Merge pull request
+# #141 from jnickles85-bit/totals/bonus-damage-read" (StatForge main). It
+# carries #141 only: the +damage totals read. readTotals now reads
+# GetSpellBonusDamage for schools 2..7 (Holy..Arcane; school 1 is Physical)
+# and records totals.bonusDamage as the MINIMUM across the schools that
+# answer — generic gear damage applies to every school, a school-specific
+# bonus inflates only its own, so the minimum is the damage every spell is
+# guaranteed. Each value passes the reader's own secret screen, so a secret
+# in any school refuses the whole snapshot, exactly like the healing read;
+# no school answering leaves the field absent. "bonusDamage" also joins
+# TOTALS_SCALARS, so a damage-only swap now invalidates instead of riding
+# the totals-compare skip. Review GO at bb6520a6, 159/159 at the exact head,
+# merged on Jeremy's word. One vendored file moved: ChestAdvisor.lua (PATCH
+# lane — the pack patch applied unchanged to the new blob; no re-cut was
+# needed). Nothing upstream consumes the field; this re-pin is its first
+# consumer — the pack's poolFromTotals fold (shipped in v0.3.45-beta) turns
+# totals.bonusDamage into the SpellDamage pool the gain fence and the
+# leveling veto measure against, so both fences' spell-damage arms weigh
+# live from this pin. Review's neutrality condition rides with the re-pin
+# PR: the fence grid run with and without a SpellDamage pool differs only
+# by the designed Leveling conversions.
+SOURCE_REF = "20419a041fb366fec78c419be0e9dac13cbcb927"
 
 # Order is load-bearing. Verdict.lua must load before ChestAdvisor.lua
 # (ChestAdvisor reads _G.Verdict at load time). Weights.lua sits directly after
