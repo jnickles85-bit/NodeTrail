@@ -6958,6 +6958,30 @@ end
 Verdict.POOL_FENCE_NUM = 1
 Verdict.POOL_FENCE_DEN = 10
 
+-- THE GAIN FENCE (Mightie, Dec 3, 2026, on Bruce's recommendation —
+-- his own pair: a +34 Healing Power sword against his equipped +30
+-- hammer read Upgrade on a +4 gain while giving up Intellect, Spirit,
+-- spell damage and weapon DPS). The pool fence above weighs a single
+-- forgiven LOSS; it never weighs the GAIN that does the forgiving,
+-- and it never adds the forgiven losses together. The gain fence
+-- closes both gaps: when the top-stat gain that set a loss aside is
+-- itself small — a tenth or less of the character's pool for that
+-- stat — the forgiven losses are added up, each against its own
+-- pool, and if the total comes to more than a tenth the pair is a
+-- Trade-off, not an Upgrade. Same discipline as the pool fence: exact
+-- compares, profile-derived dominance only (the named Warrior map is
+-- not gain-fenced either), and the fence binds only where a loss was
+-- actually forgiven. A dominant gain with no pool read is not
+-- measured, and an unmeasured gain is never small — with nothing to
+-- measure against, the plain rule stands, as with the pool fence.
+-- In the Leveling context only, and only for a profile that prices
+-- neither, spell damage and weapon DPS also count as losses in the
+-- sum — a leveling healer kills things with them — though they still
+-- never WIN a verdict, and Dungeon and Raid keep the pure role
+-- pricing the pair was judged by today.
+Verdict.GAIN_FENCE_NUM = 1
+Verdict.GAIN_FENCE_DEN = 10
+
 function Verdict.profileDominance(profile, level)
 	if not Verdict.isOrderProfile(profile) then return nil end
 	local tiers = profile.tiers
@@ -7030,10 +7054,19 @@ function Verdict.setAsideProfileDominance(cand, eq, profile, level, pool)
 end
 
 --- The stat pools a totals snapshot carries, or nil when there is none
---- to measure against (the fence then does not bind).
+--- to measure against (the fences then do not bind). The snapshot's
+--- +healing read (totals.bonusHealing) folds in as the Healing pool —
+--- the gain fence's measure for a healer's top stat — on a COPY: the
+--- snapshot itself is fingerprinted elsewhere (the totals compare)
+--- and is never mutated here.
 local function poolFromTotals(totals)
 	if type(totals) == "table" and type(totals.stats) == "table" then
-		return totals.stats
+		local bh = tonumber(totals.bonusHealing)
+		if bh == nil then return totals.stats end
+		local out = {}
+		for k, x in pairs(totals.stats) do out[k] = x end
+		out.Healing = bh
+		return out
 	end
 	return nil
 end
@@ -7059,6 +7092,11 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 		cand = Verdict.foldSpellPowerIntoHealing(cand)
 		eq = Verdict.foldSpellPowerIntoHealing(eq)
 	end
+	-- The gain fence measures the pair as it arrived — folded, before
+	-- any set-aside. The set-asides below rewrite cand/eq (copies; the
+	-- originals are never mutated), and the fence needs the very
+	-- differences they are about to remove.
+	local candPre, eqPre = cand, eq
 	-- The set-aside list rides the detail as data only; the reason keeps the
 	-- normal verdict wording (Mightie, Nov 29 2:27 PM: no justification of
 	-- one stat over another in the tooltip).
@@ -7078,12 +7116,149 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			forgiven = profileForgiven
 		end
 	end
+	-- THE GAIN FENCE (see Verdict.GAIN_FENCE_NUM): computed here, where
+	-- the set-asides are known, and applied in the finish funnel below —
+	-- every Upgrade this walk returns passes through that funnel.
+	local gainFence = nil
+	do
+		local gnum = tonumber(Verdict.GAIN_FENCE_NUM) or 1
+		local gden = tonumber(Verdict.GAIN_FENCE_DEN) or 10
+		-- (a) A forgiveness-direction profile set-aside: the candidate
+		-- gained the dominant stat and a loss below it was set aside.
+		local domGain, forgivenLoss, anyForgiven = {}, {}, false
+		if type(profileForgiven) == "table" and type(pool) == "table" then
+			local seenGain, seenLoss = {}, {}
+			for _, e in ipairs(profileForgiven) do
+				if e.gained then
+					anyForgiven = true
+					if not seenGain[e.by] then
+						seenGain[e.by] = true
+						domGain[#domGain + 1] = e.by
+					end
+					if not seenLoss[e.word] then
+						seenLoss[e.word] = true
+						forgivenLoss[#forgivenLoss + 1] = e.word
+					end
+				end
+			end
+		end
+		if anyForgiven then
+			-- (b) Every MEASURED dominant gain is small: gain * DEN <=
+			-- pool * NUM, the pool fence's exact compare. An unmeasured
+			-- gain (no pool read) neither binds nor excuses. The gain
+			-- the reason names is the one closest to not being small.
+			local measured, small = 0, true
+			local nameWord, nameGain, namePool = nil, nil, nil
+			for _, w in ipairs(domGain) do
+				local p = tonumber(pool[w])
+				local g = (tonumber(candPre[w]) or 0) - (tonumber(eqPre[w]) or 0)
+				if type(p) == "number" and p > 0 and g > 0 then
+					measured = measured + 1
+					if g * gden > p * gnum then small = false end
+					if nameWord == nil or g * namePool > nameGain * p then
+						nameWord, nameGain, namePool = w, g, p
+					end
+				end
+			end
+			if measured > 0 and small then
+				-- (c) The counted losses, each against its own pool,
+				-- summed: the forgiven losses first, then — Leveling
+				-- only, for a profile that prices neither — spell
+				-- damage and weapon DPS. A loss with no pool read
+				-- cannot be weighed and is not counted.
+				local terms = {}
+				for _, w in ipairs(forgivenLoss) do
+					local loss = (tonumber(eqPre[w]) or 0) - (tonumber(candPre[w]) or 0)
+					local p = tonumber(pool[w])
+					if loss > 0 and type(p) == "number" and p > 0 then
+						terms[#terms + 1] = { word = w, loss = loss, pool = p }
+					end
+				end
+				local lvl = Verdict.playerLevel(spec)
+				if type(spec) == "table" and spec.context == "leveling"
+					and not (type(lvl) == "number" and lvl >= 60)
+					and not ranksWord(profile, "SpellDamage")
+					and not ranksWord(profile, "SpellPower") then
+					local sdDelta = ((tonumber(candStats.SpellDamage) or 0)
+						+ (tonumber(candStats.SpellPower) or 0))
+						- ((tonumber(eqStats.SpellDamage) or 0)
+						+ (tonumber(eqStats.SpellPower) or 0))
+					if sdDelta < 0 then
+						local p = tonumber(pool.SpellDamage)
+						if type(p) == "number" and p > 0 then
+							terms[#terms + 1] = { word = "SpellDamage", loss = -sdDelta, pool = p }
+						end
+					end
+					local cdps, edps = tonumber(candStats.WeaponDps), tonumber(eqStats.WeaponDps)
+					if cdps ~= nil and edps ~= nil and cdps < edps then
+						local p = tonumber(pool.WeaponDps) or edps
+						if type(p) == "number" and p > 0 then
+							terms[#terms + 1] = { word = "WeaponDps", loss = edps - cdps, pool = p }
+						end
+					end
+				end
+				-- The sum, against the fence fraction. Whole-number
+				-- terms accumulate as an exact fraction, reduced as
+				-- they go — a sum of exactly a tenth must not turn on
+				-- a float crumb. Fractional terms (a DPS pool) add as
+				-- they are.
+				local function gcd(a, b)
+					while b ~= 0 do a, b = b, a % b end
+					return a
+				end
+				local sn, sd2, rest = 0, 1, 0
+				for _, t in ipairs(terms) do
+					if t.loss == math.floor(t.loss) and t.pool == math.floor(t.pool) then
+						local g1 = gcd(t.loss, t.pool)
+						local l, p = t.loss / g1, t.pool / g1
+						sn, sd2 = sn * p + l * sd2, sd2 * p
+						local g2 = gcd(sn, sd2)
+						if g2 > 1 then sn, sd2 = sn / g2, sd2 / g2 end
+					else
+						rest = rest + t.loss / t.pool
+					end
+				end
+				if sn / sd2 + rest > gnum / gden then
+					local lossWords, lossNames = {}, {}
+					for _, t in ipairs(terms) do
+						lossWords[#lossWords + 1] = t.word
+						lossNames[#lossNames + 1] = Verdict.orderStatLabel(t.word)
+					end
+					gainFence = {
+						text = Verdict.tradeOffText(domGain, lossWords),
+						clause = (" — the %s %s you'd gain is only a small part "
+							.. "of the %s %s you have, and the %s you'd give up adds up "
+							.. "to more than a tenth of what you have, so the top-stat "
+							.. "rule does not forgive it")
+							:format(string.format("%g", nameGain), playerWord(nameWord),
+								string.format("%g", namePool), playerWord(nameWord),
+								table.concat(lossNames, ", ")),
+						data = { word = nameWord, gain = nameGain, pool = namePool,
+							losses = terms },
+					}
+				end
+			end
+		end
+	end
 	local src  = type(spec) == "table" and spec.profileSource or nil
 	local pname = orderProfileLabel(profile, src)
 	local speedNote = nil
 	local level = Verdict.playerLevel(spec)
 
 	local function finish(verdict, reason, decidedBy, kind, tradeOffText)
+		-- The gain fence: an Upgrade it catches is a Trade-off, whatever
+		-- exit produced it. The converted verdict goes through allow()
+		-- below like any other Trade-off, so the armour veto still
+		-- applies to it.
+		local fenced = nil
+		if verdict == "UPGRADE" and gainFence ~= nil then
+			verdict = TRADE_OFF
+			kind = "trade-off"
+			tradeOffText = gainFence.text
+			reason = Verdict.orderReason(profile, "trade-off", decidedBy, src,
+				gainFence.text) .. gainFence.clause
+			fenced = gainFence.data
+		end
 		local detail = {
 			profile = pname,
 			decidedBy = decidedBy,
@@ -7093,6 +7268,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			tradeOffText = tradeOffText,
 			dominated = forgiven,
 			poolFenced = profileFenced,
+			gainFenced = fenced,
 		}
 		if verdict == "UPGRADE" then
 			local v, r = allow(verdict, reason)
@@ -7423,7 +7599,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			local v, r, d = finish("UPGRADE",
 				Verdict.orderReason(profile, "upgrade", firstLabel, src) .. " — " .. note,
 				firstLabel, "upgrade")
-			if type(d) == "table" then
+			if v == "UPGRADE" and type(d) == "table" then
 				d.minorLosses = losses
 				d.minorNote = note
 			end
@@ -7460,7 +7636,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			local v, r, d = finish("UPGRADE",
 				Verdict.orderReason(profile, "upgrade", bd.decidedBy, src) .. " — " .. note,
 				bd.decidedBy, "upgrade")
-			if type(d) == "table" then
+			if v == "UPGRADE" and type(d) == "table" then
 				d.enchantOnly = losses
 				d.enchantNote = note
 			end
