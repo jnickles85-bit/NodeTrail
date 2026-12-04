@@ -8,6 +8,8 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.42-beta] - 2026-12-03
+
 ### Changed
 - **Touchstone weighs the size of the gain, not just the losses.** Until now a swap could read Upgrade on a sliver of your top stat — +4 Healing Power, say — while quietly giving up Intellect, Spirit and weapon damage underneath, as long as no single loss was large on its own. Now, when the gain that wins the verdict is a tenth or less of everything you have of that stat, the losses it forgives are added up, each against what you have of it; if they come to more than a tenth in total, the pair reads Trade-off instead. While leveling, the spell damage and weapon DPS you give up count in that sum too — in dungeons and raids the pure role pricing is unchanged.
 
