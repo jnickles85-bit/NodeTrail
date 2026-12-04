@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+- **Forager's profession-window buttons exist again.** They were written against the old Classic trade-skill window, which this client does not have, so they silently never appeared. They are now built on the client's Professions window: a small "?" badge sits at the bottom-right corner of each covered reagent's icon — herbs, cloth, leather and ore your Forager knows about — and clicking it opens the lookup on that material. Reagents the guide does not cover get no badge, and neither does the inspect window.
+
 ## [0.3.40-beta] - 2026-12-03
 
 ### Changed
