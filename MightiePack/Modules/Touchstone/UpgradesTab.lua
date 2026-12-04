@@ -322,6 +322,21 @@ local function listWidth(host)
   return math.max(320, w - BODY_PAD * 2)
 end
 
+-- The text column's width, taken from the list's CURRENT width: the row
+-- insets, the icon well, the change column and the card's pads are not text.
+-- Read it where it is used, never only where a row is built — rows are pooled
+-- and outlive the body they were born in, so a width baked at build time (the
+-- 780 fallback before the host settles, a wider window) wraps a reason at a
+-- width the card no longer has: its lines run past the card's right edge and
+-- the viewport clips them (Phase 0 of the visual pass). buildRow takes its
+-- first width here; every layout pass re-applies it before measuring.
+local function textColumnWidth()
+  local textLeft = CARD_PAD + WELL + 10
+  local w = listWidth() - ROW_INSET * 2 - textLeft - CHANGE_W - CARD_PAD - 8
+  if w < 120 then w = 120 end
+  return w
+end
+
 -- A read-only snapshot for the tests. Mirrors the toastState() convention: the
 -- tab exposes what it drew, it does not re-derive it.
 --   * `rows`    — every row, in the card's sort order (the full verdict set);
@@ -540,8 +555,7 @@ local function buildRow(parent, index)
 
   -- The name and the reason share one column under the pill, so they wrap at
   -- the same width.
-  local textWidth = listWidth() - ROW_INSET * 2 - textLeft - CHANGE_W - CARD_PAD - 8
-  if textWidth < 120 then textWidth = 120 end
+  local textWidth = textColumnWidth()
 
   local name = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   ledgerFont(name, NAME_SIZE)
@@ -748,6 +762,14 @@ local function repopulate(host)
     -- The row parent's width follows the host (Phase 3): re-read on every
     -- pass so the cards always span the body's real width.
     if host.rowParent then host.rowParent:SetWidth(listWidth()) end
+    -- Phase 0: the pooled rows take the text column's width from THIS pass's
+    -- list width, before any row is bound or measured — a row born under
+    -- another width would otherwise keep wrapping at it.
+    local textWidth = textColumnWidth()
+    for _, pooled in ipairs(state.pool) do
+      pooled.itemName:SetWidth(textWidth)
+      pooled.reason:SetWidth(textWidth)
+    end
     for i, row in ipairs(state.pool) do
       local r = state.rendered[i]
       if r then

@@ -34,6 +34,7 @@ Phase 3 (Concept A, Nov 30): ROW_W is dead — the list width derives from the h
 Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.ApplyHeadingFont), and every layout ends by refreshing the character chip's count (SF.RefreshChip), so a re-judge lands on the chip without a tab switch.
 (shift-link) SHIFT-click on an Upgrades row puts the item's link in the chat edit box (UI/UX audit §4.1) instead of opening the bags; plain click unchanged. New local shiftLink probes IsShiftKeyDown and ChatEdit_InsertLink at call time.
 (shift-click-open-chat) shiftLink: when the insert reports nowhere to land (no chat edit box open), open the chat with the link via ChatFrame_OpenChat instead of silently dropping it — Jeremy's Dec 1 in-game report (the link only appeared when chat was already open). ChatFrame_OpenChat joins .luacheckrc's globals.
+(phase-0-reason-wrap) Phase 0 of the visual pass (Dec 4): a pooled row's name/reason width was computed once in buildRow from whatever listWidth() returned at build time — the 780 fallback before the host settles, or a wider window — and no layout pass ever re-set it, so at a narrower width the reason wrapped at the stale width, ran past the card's right edge and was clipped by the viewport (Jeremy's Silkstream Cuffs screenshot). The text column's width now comes from one helper, textColumnWidth: buildRow takes its first width from it, and every layout pass re-applies it to each pooled row before heights are measured. tests/window_reason_wrap_spec.lua pins the column across a resize cycle.
 @@ -15,9 +15,11 @@
  ---   * the verdict data — ChestAdvisor.getVerdicts();
  ---   * the item's real client icon — C_Item.GetItemIconByID (the toast's own read);
@@ -280,7 +281,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
          name     = name,
          quality  = quality,
          rank     = verdictRank(row.verdict),
-@@ -182,40 +303,36 @@
+@@ -182,40 +303,51 @@
    rendered = {},   -- the rows the toggle admits
    pool     = {},   -- one Button per index, created once
    offset   = 0,
@@ -301,6 +302,21 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
 +  end
 +  if type(w) ~= "number" or w <= 0 then return ROW_W_FALLBACK end
 +  return math.max(320, w - BODY_PAD * 2)
++end
++
++-- The text column's width, taken from the list's CURRENT width: the row
++-- insets, the icon well, the change column and the card's pads are not text.
++-- Read it where it is used, never only where a row is built — rows are pooled
++-- and outlive the body they were born in, so a width baked at build time (the
++-- 780 fallback before the host settles, a wider window) wraps a reason at a
++-- width the card no longer has: its lines run past the card's right edge and
++-- the viewport clips them (Phase 0 of the visual pass). buildRow takes its
++-- first width here; every layout pass re-applies it before measuring.
++local function textColumnWidth()
++  local textLeft = CARD_PAD + WELL + 10
++  local w = listWidth() - ROW_INSET * 2 - textLeft - CHANGE_W - CARD_PAD - 8
++  if w < 120 then w = 120 end
++  return w
 +end
  
  -- A read-only snapshot for the tests. Mirrors the toastState() convention: the
@@ -338,7 +354,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
      offset   = state.offset,
      rows     = {},
      rendered = {},
-@@ -232,17 +349,12 @@
+@@ -232,17 +364,12 @@
        slotWord = r.slotWord, name = r.name, rank = r.rank,
      }
    end
@@ -359,7 +375,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
    return out
  end
  
-@@ -259,114 +371,333 @@
+@@ -259,114 +386,332 @@
  
  -- ---------------------------------------------------------------------------
  -- One-time widget build. Everything created here is created exactly once.
@@ -550,8 +566,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
 +
 +  -- The name and the reason share one column under the pill, so they wrap at
 +  -- the same width.
-+  local textWidth = listWidth() - ROW_INSET * 2 - textLeft - CHANGE_W - CARD_PAD - 8
-+  if textWidth < 120 then textWidth = 120 end
++  local textWidth = textColumnWidth()
 +
 +  local name = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 +  ledgerFont(name, NAME_SIZE)
@@ -748,7 +763,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
      state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
      if state.layout then state.layout() end
    end
-@@ -405,42 +736,136 @@
+@@ -405,42 +750,144 @@
      end
    end
  
@@ -765,6 +780,14 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
 +    -- The row parent's width follows the host (Phase 3): re-read on every
 +    -- pass so the cards always span the body's real width.
 +    if host.rowParent then host.rowParent:SetWidth(listWidth()) end
++    -- Phase 0: the pooled rows take the text column's width from THIS pass's
++    -- list width, before any row is bound or measured — a row born under
++    -- another width would otherwise keep wrapping at it.
++    local textWidth = textColumnWidth()
++    for _, pooled in ipairs(state.pool) do
++      pooled.itemName:SetWidth(textWidth)
++      pooled.reason:SetWidth(textWidth)
++    end
      for i, row in ipairs(state.pool) do
        local r = state.rendered[i]
 -      local visible = (r ~= nil) and (i > state.offset) and (i <= state.offset + VISIBLE)
@@ -907,7 +930,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
    end
    state.layout()
  end
-@@ -455,20 +880,38 @@
+@@ -455,20 +902,38 @@
    host.toggle:SetLabel(state.showAll and "Upgrades only" or "Show all")
  
    local total = #state.rows
