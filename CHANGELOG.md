@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.46-beta] - 2026-12-04
+
+### Changed
+- **Touchstone can see your spell damage now — and weighs it like everything else.** The advisor learned to read your total spell damage (the lowest of your school bonuses, so the number is the damage every spell you cast is guaranteed). Until now that pool was invisible to it, so a spell-damage loss was set aside at any size: a caster could give up two-thirds of all their spell damage for a sliver of a higher-ranked stat and still read a clean Upgrade. Now spell damage is measured against what you have of it, exactly like Strength, Spirit or Intellect always were — a loss of more than a tenth of it is no longer forgiven, in any setting, and the mirror and gain rules can measure spell-damage gains and losses the same way. The verdict line names the share, as with the other fences. Specs whose lists don't price damage are unchanged: their leveling rule from 0.3.45-beta simply gains its spell-damage arm in full.
+
 ## [0.3.45-beta] - 2026-12-03
 
 ### Changed
