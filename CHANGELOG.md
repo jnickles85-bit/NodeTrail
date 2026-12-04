@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.45-beta] - 2026-12-03
+
+### Changed
+- **Touchstone no longer lets a big leveling gain bury a big damage loss.** The gain rule from 0.3.42-beta adds up what a *small* top-stat gain forgives — but a large gain forgave everything underneath it, however much spell damage or weapon DPS the swap cost. Now, while leveling, a swap that wins on your top stat but gives up more than a tenth of all the spell damage or weapon DPS you have reads Trade-off instead of Upgrade, when your spec's list doesn't price damage itself. The verdict line names the loss and its share — "the Spell Damage you'd give up is 63% of the 30 Spell Damage you have, more than a tenth" — so the call can be audited at a glance. Dungeons and raids keep the pure role pricing, and the rule lets go at 60.
+
 ## [0.3.44-beta] - 2026-12-03
 
 ### Changed
