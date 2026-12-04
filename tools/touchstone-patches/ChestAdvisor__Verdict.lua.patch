@@ -580,6 +580,7 @@ The weapon comparator's order branch now fails closed when a filled worn slot's 
 THE VETO NAMING (Jeremy, Dec 3, 2026, later the same evening: "make the verdict line name what vetoed it (like 'Trade-off, loses 34% weapon DPS') so you can audit it at a glance"). The gain fence's converted line now names the counted loss with the largest share of its own pool, with that share; the pool fence's line names its blocked loss with its share the same way. Reason text only — no verdict changes. Pinned in tests/touchstone_gain_fence_spec.lua (Pair A in both pool shapes) and tests/touchstone_top_stat_dominance_spec.lua section G.
 THE MIRROR FENCE'S UPGRADE TIER (Mightie, Dec 3, 2026, later the same evening: Pair B "is an upgrade, not a trade-off"). The ordinal layer in this patch gains Verdict.MIRROR_UPGRADE_NUM/DEN and the second tier inside the mirror fence's conversion in Verdict.orderVerdict: where the mirror fence has caught a pair, the conversion reads Upgrade instead of Trade-off when the qualifying gain's pool share is at least 3-to-1 against the deciding loss's share AND strictly beats the combined pool share of the candidate's other priced losses, each against its own pool. The 3-to-1 is held only against the deciding stat; no multiple applies to the other losses. The converted line names all three percentages. Proof pair and boundaries are pinned in tests/touchstone_mirror_fence_spec.lua (section A as amended, section G).
 THE LEVELING VETO (Mightie, Dec 3, 2026, late evening — Bruce's proposal from the Pair A ruling, built on his word: "lets finish what we can"). The ordinal layer in this patch gains Verdict.LEVELING_VETO_NUM/DEN, the computation beside the gain fence in Verdict.orderVerdict, and the finish-funnel conversion behind the gain fence's: in the Leveling context only, below 60, for a profile pricing neither spell damage nor spell power, a spell-damage or weapon-DPS loss of more than a tenth of its pool converts an Upgrade earned on the profile's dominant stat to a Trade-off — closing the hole the gain fence leaves, since it only acts when the top-stat gain is small. The converted line names the veto: the tripping loss with the larger share of its pool, with that share. poolFromTotals also folds the snapshot's bonusDamage in as the SpellDamage pool, on the same copy as the Healing fold — inert until the upstream +damage totals read lands and the pack re-pins; the fold alone changes no verdict. Proof pairs and boundaries are pinned in tests/touchstone_leveling_veto_spec.lua; the gain fence spec's sections B, C, D and F are amended to the veto's readings, each still pinning that the gain fence itself does not bind there. Grid: 82,656 cases, 388 flips, all UPGRADE to TRADE_OFF, Leveling only, profiles pricing neither damage word only.
+THE FENCE LINES NAME THE VETO EVERYWHERE (Jeremy, Dec 4, 2026, on the ten sample lines he reviewed for the v0.3.46 re-pin — 'They read right. Cut v0.3.46' — and, in the same message, this text-only follow-up). Two naming gaps the samples exposed, closed with reason text only: (1) when the pool fence blocks a loss and the pair then loses on its merits (sample #2, Protection (Offensive): the lopsided line dropped the veto's name), the Not-an-upgrade line now still names the blocked veto — the blocked loss with the largest share of its pool, ties named together — in the pool fence's own idiom; Trade-off outcomes keep the lines the fences already give them. (2) When the mirror fence's upgrade tier fails on its combined-losses test alone (samples #7/#8/#10), the Trade-off line now names what failed it: a single composing loss in Jeremy's shape ('but you'd give up 67% of your Spell Damage, so it stays a Trade-off'), several named together with their combined share; a failure on the 3-to-1 test alone keeps the plain mirror line. No verdict changes and no detail-mark changes: the zero-flip grid (82,656 cases, pools with and without a SpellDamage entry) shows 0 verdict flips, 0 mark changes, and reason differences only as strict suffix appends in those two situations (1,340 + 936 merits-loss namings, 576 + 400 tier namings). Pinned in tests/touchstone_sd_pool_spec.lua sections C and D; three of its checks fail on the v0.3.46 tree, on the new-line assertions only.
 @@ -347,8 +347,10 @@
  -- candidate replaces, so the worn item is what it must be measured against.
  -- For the slots that HAVE an armor type, and only when the worn material is
@@ -1074,7 +1075,7 @@ THE LEVELING VETO (Mightie, Dec 3, 2026, late evening — Bruce's proposal from 
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4201,12 +4530,3855 @@
+@@ -4201,12 +4530,3925 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -4166,6 +4167,37 @@ THE LEVELING VETO (Mightie, Dec 3, 2026, late evening — Bruce's proposal from 
 +							pool = best.pool, gainWord = best.gainWord,
 +							gain = best.gain, gainPool = best.gainPool,
 +							others = terms }
++					else
++						-- The tier failed on (ii) alone: the 3-to-1
++						-- passed, but the gain's share did not beat the
++						-- combined share of the other losses. Name what
++						-- failed it on the Trade-off line (Jeremy,
++						-- Dec 4, on the #7/#8/#10 sample lines: "but
++						-- you'd give up 67% of your Spell Damage, so it
++						-- stays a Trade-off"). A failure on (i) never
++						-- reaches here and keeps the plain mirror line.
++						-- Reason text only — the verdict and every
++						-- detail mark are the mirror fence's own.
++						if #terms == 1 then
++							local t = terms[1]
++							mirrorFence.tierClause = (" — but you'd give up "
++								.. "%s%% of your %s, so it stays a Trade-off")
++								:format(poolPct(t.loss, t.pool),
++									Verdict.orderStatLabel(t.word))
++						elseif #terms > 1 then
++							local otherNames = {}
++							for _, t in ipairs(terms) do
++								otherNames[#otherNames + 1] = Verdict.orderStatLabel(t.word)
++							end
++							local share = sn / sd2 + rest
++							local sharePct = math.floor(share * 100 + 0.5)
++							local shareText = (sharePct == 0 and share > 0)
++								and "<1" or string.format("%d", sharePct)
++							mirrorFence.tierClause = (" — but the %s you'd "
++								.. "give up adds up to %s%%, so it stays a "
++								.. "Trade-off")
++								:format(table.concat(otherNames, ", "), shareText)
++						end
 +					end
 +				end
 +			end
@@ -4228,7 +4260,46 @@ THE LEVELING VETO (Mightie, Dec 3, 2026, late evening — Bruce's proposal from 
 +				tradeOffText = mirrorFence.text
 +				reason = Verdict.orderReason(profile, "trade-off", decidedBy, src,
 +					mirrorFence.text) .. mirrorFence.clause
++					.. (mirrorFence.tierClause or "")
 +			end
++		end
++		-- The pool fence's name on a merits loss (Jeremy, Dec 4, on
++		-- the #2 sample line): the fence blocked a loss, the walk
++		-- then decided the pair on its merits, and the answer stayed
++		-- Not an upgrade — the line names the blocked veto anyway,
++		-- in the pool fence's own idiom, so the block is auditable
++		-- wherever the pair lands. Trade-off outcomes keep the lines
++		-- the fences already give them; this names the veto only on
++		-- the pair that stayed a Downgrade. The veto named is the
++		-- blocked loss with the largest share of its pool, ties
++		-- named together — the gain fence's cross-multiplication
++		-- discipline. Reason text only: no verdict, no detail mark.
++		if verdict == "NOT_UPGRADE" and kind == "downgrade"
++			and type(profileFenced) == "table" and #profileFenced > 0 then
++			local veto, vetoList = nil, {}
++			for _, f in ipairs(profileFenced) do
++				local fl, fp = tonumber(f.loss) or 0, tonumber(f.pool) or 0
++				if veto == nil
++					or fl * (tonumber(veto.pool) or 0)
++						> (tonumber(veto.loss) or 0) * fp then
++					veto, vetoList = f, { f }
++				elseif fl * (tonumber(veto.pool) or 0)
++					== (tonumber(veto.loss) or 0) * fp then
++					vetoList[#vetoList + 1] = f
++				end
++			end
++			local phrases = {}
++			for _, f in ipairs(vetoList) do
++				phrases[#phrases + 1] = ("the %s %s you'd give up is %s%% "
++					.. "of the %s %s you have")
++					:format(string.format("%g", tonumber(f.loss) or 0),
++						playerWord(f.word),
++						poolPct(tonumber(f.loss) or 0, tonumber(f.pool) or 0),
++						string.format("%g", tonumber(f.pool) or 0),
++						playerWord(f.word))
++			end
++			reason = reason .. " — " .. table.concat(phrases, ", and ")
++				.. ", more than a tenth, so the top-stat rule does not forgive it"
 +		end
 +		local detail = {
 +			profile = pname,
@@ -4936,7 +5007,7 @@ THE LEVELING VETO (Mightie, Dec 3, 2026, late evening — Bruce's proposal from 
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4565,6 +8737,15 @@
+@@ -4565,6 +8807,15 @@
  	if type(totals) ~= "table" then return nil end
  	local A = rawget(_G, "Arbitration")
  	if type(A) ~= "table" or type(A.judge) ~= "function" then return nil end
@@ -4952,7 +5023,7 @@ THE LEVELING VETO (Mightie, Dec 3, 2026, late evening — Bruce's proposal from 
  	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
  	if not ok then return nil end
  	if type(v) ~= "table" then
-@@ -4586,10 +8767,15 @@
+@@ -4586,10 +8837,15 @@
  	-- §4.4, in ONE place: the survival axis may only speak inside the band.
  	if v.state == "SIDEGRADE" then
  		local sv = survivalVerdict(v.survival)
@@ -4969,7 +5040,7 @@ THE LEVELING VETO (Mightie, Dec 3, 2026, late evening — Bruce's proposal from 
  				reason = reason:sub(1, pos - 1) .. SURVIVAL_SENTENCE[sv]
  					.. reason:sub(pos + #TIE_SENTENCE)
  			end
-@@ -4782,9 +8968,14 @@
+@@ -4782,9 +9038,14 @@
  	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
  	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
  	-- candidate against the class's best and hard-blocked upgrades the player
@@ -4987,7 +5058,7 @@ THE LEVELING VETO (Mightie, Dec 3, 2026, late evening — Bruce's proposal from 
  	-- Unknown lines have already returned, so this does not hide a stat we
  	-- failed to read, and an unreadable WORN material falls through unchanged.
  	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
-@@ -4805,8 +8996,15 @@
+@@ -4805,8 +9066,15 @@
  		if emptySlot then return verdict, reason end
  		local why = Verdict.lowerArmorReason(candLines, eqLines)
  		if why ~= nil then
@@ -5004,7 +5075,7 @@ THE LEVELING VETO (Mightie, Dec 3, 2026, late evening — Bruce's proposal from 
  			end
  			return "NOT_UPGRADE", why
  		end
-@@ -4952,123 +9150,178 @@
+@@ -4952,123 +9220,178 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -5289,7 +5360,7 @@ THE LEVELING VETO (Mightie, Dec 3, 2026, late evening — Bruce's proposal from 
  end
  
  
-@@ -5134,7 +9387,7 @@
+@@ -5134,7 +9457,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -5298,7 +5369,7 @@ THE LEVELING VETO (Mightie, Dec 3, 2026, late evening — Bruce's proposal from 
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5869,12 +10122,20 @@
+@@ -5869,12 +10192,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -5322,7 +5393,7 @@ THE LEVELING VETO (Mightie, Dec 3, 2026, late evening — Bruce's proposal from 
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5933,10 +10194,12 @@
+@@ -5933,10 +10264,12 @@
  		end
  	end
  
@@ -5339,7 +5410,7 @@ THE LEVELING VETO (Mightie, Dec 3, 2026, late evening — Bruce's proposal from 
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6498,6 +10761,256 @@
+@@ -6498,6 +10831,256 @@
  -- its own value (spelled ONCE, at its definition above) so a re-spelling of that
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
@@ -5596,7 +5667,7 @@ THE LEVELING VETO (Mightie, Dec 3, 2026, late evening — Bruce's proposal from 
  
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
-@@ -6687,6 +11200,190 @@
+@@ -6687,6 +11270,190 @@
  		end
  	end
  
@@ -5787,7 +5858,7 @@ THE LEVELING VETO (Mightie, Dec 3, 2026, late evening — Bruce's proposal from 
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6902,6 +11599,7 @@
+@@ -6902,6 +11669,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  
@@ -5795,7 +5866,7 @@ THE LEVELING VETO (Mightie, Dec 3, 2026, late evening — Bruce's proposal from 
  	if not suppressed and next(eqStats) == nil then
  		-- The worn weapon carries NO stat at all: a KNOWN absence (every line on
  		-- it parsed cleanly, so nothing suppressed and no stat is hidden), not a
-@@ -6952,12 +11650,20 @@
+@@ -6952,12 +11720,20 @@
  	-- t_4590ab7e, item 2); the weights the layer consults are reached through
  	-- class/role/clientRole, which are carried across unchanged.
  	--
