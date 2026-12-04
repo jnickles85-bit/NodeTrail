@@ -31,6 +31,7 @@ Phase 3 (Concept A, Nov 30): ROW_W is dead — the list width derives from the h
 Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyHeadingFont).
 (shift-link) Log rows are Buttons now (a plain Frame takes no click on this client) and bind row.__link in the layout, so SHIFT-click puts the logged item's link in chat (UI/UX audit §4.1); hover and geometry unchanged, plain click stays inert.
 (shift-click-open-chat) shiftLink: when the insert reports nowhere to land (no chat edit box open), open the chat with the link via ChatFrame_OpenChat instead of silently dropping it — Jeremy's Dec 1 in-game report (the link only appeared when chat was already open). ChatFrame_OpenChat joins .luacheckrc's globals.
+(phase-0-reason-wrap) Phase 0 of the visual pass (Dec 4): the identical defect as the Upgrades tab — a pooled row's name/reason width was computed once in buildRow and never re-set by a layout pass, so at a narrower width the reason wrapped at the stale width, ran past the card's right edge and was clipped by the viewport. The text column's width now comes from one helper, textColumnWidth, re-applied by every layout pass before heights are measured — the same change as Upgrades, because the two lists cannot drift apart. tests/window_reason_wrap_spec.lua pins both tabs.
 @@ -19,8 +19,53 @@
  local SF = StatForge
  local C = SF.Colors
@@ -87,7 +88,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
  
  -- The wall-clock stamp the log entry carries (`at`). The advisor's formatter
  -- is the one the chat print uses. This fallback is the same rule for a host
-@@ -70,34 +115,81 @@
+@@ -70,34 +115,94 @@
  end
  
  -- Which verdict colour: a recorded disagreement is a named negative, so it is
@@ -183,10 +184,23 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
 +  if type(w) ~= "number" or w <= 0 then return ROW_W_FALLBACK end
 +  return math.max(320, w - BODY_PAD * 2)
 +end
++
++-- The text column's width, taken from the list's CURRENT width, as in the
++-- Upgrades tab: the row insets, the card's pads and the change column are not
++-- text. Read it where it is used, never only where a row is built — rows are
++-- pooled, and a width baked at build time wraps a reason at a width the card
++-- no longer has, so its lines run past the card's right edge and the viewport
++-- clips them (Phase 0 of the visual pass). buildRow takes its first width
++-- here; every layout pass re-applies it before measuring.
++local function textColumnWidth()
++  local w = listWidth() - ROW_INSET * 2 - CARD_PAD - CHANGE_W - CARD_PAD - 8
++  if w < 120 then w = 120 end
++  return w
++end
  
  -- Read the log into render rows, oldest-first (the stored order), capped read.
  local function readRows()
-@@ -117,7 +209,11 @@
+@@ -117,7 +222,11 @@
          link    = e.link,
          name    = itemName(e.link),
          verdict = tostring(e.verdict),
@@ -199,7 +213,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
        }
      end
    end
-@@ -144,82 +240,309 @@
+@@ -144,82 +253,308 @@
  end
  
  function SF.LogTabState()
@@ -383,8 +397,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
 +  row.pill, row.pillCapL, row.pillCapR, row.pillMid = pill, capL, capR, mid
 +  row.verdictWord = verdict
 +
-+  local textWidth = listWidth() - ROW_INSET * 2 - CARD_PAD - CHANGE_W - CARD_PAD - 8
-+  if textWidth < 120 then textWidth = 120 end
++  local textWidth = textColumnWidth()
 +
 +  local name = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 +  ledgerFont(name, NAME_SIZE)
@@ -554,7 +567,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
      state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
      if state.layout then state.layout() end
    end
-@@ -247,28 +570,66 @@
+@@ -247,28 +582,73 @@
      end
    end
  
@@ -569,6 +582,13 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
    state.layout = function()
 +    -- The row parent's width follows the host (Phase 3), as in Upgrades.
 +    if host.rowParent then host.rowParent:SetWidth(listWidth()) end
++    -- Phase 0, as in Upgrades: the pooled rows take the text column's width
++    -- from THIS pass's list width, before any row is bound or measured.
++    local textWidth = textColumnWidth()
++    for _, pooled in ipairs(state.pool) do
++      pooled.itemName:SetWidth(textWidth)
++      pooled.reason:SetWidth(textWidth)
++    end
      for i, row in ipairs(state.pool) do
        local r = state.rows[i]
 -      local visible = (r ~= nil) and (i > state.offset) and (i <= state.offset + VISIBLE)
@@ -633,7 +653,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
    end
    state.layout()
  end
-@@ -279,19 +640,22 @@
+@@ -279,19 +659,22 @@
    repopulate(host)
  
    local total = #state.rows

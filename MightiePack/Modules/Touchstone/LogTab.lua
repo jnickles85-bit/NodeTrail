@@ -191,6 +191,19 @@ local function listWidth(host)
   return math.max(320, w - BODY_PAD * 2)
 end
 
+-- The text column's width, taken from the list's CURRENT width, as in the
+-- Upgrades tab: the row insets, the card's pads and the change column are not
+-- text. Read it where it is used, never only where a row is built — rows are
+-- pooled, and a width baked at build time wraps a reason at a width the card
+-- no longer has, so its lines run past the card's right edge and the viewport
+-- clips them (Phase 0 of the visual pass). buildRow takes its first width
+-- here; every layout pass re-applies it before measuring.
+local function textColumnWidth()
+  local w = listWidth() - ROW_INSET * 2 - CARD_PAD - CHANGE_W - CARD_PAD - 8
+  if w < 120 then w = 120 end
+  return w
+end
+
 -- Read the log into render rows, oldest-first (the stored order), capped read.
 local function readRows()
   local log = nil
@@ -409,8 +422,7 @@ local function buildRow(parent, index)
   row.pill, row.pillCapL, row.pillCapR, row.pillMid = pill, capL, capR, mid
   row.verdictWord = verdict
 
-  local textWidth = listWidth() - ROW_INSET * 2 - CARD_PAD - CHANGE_W - CARD_PAD - 8
-  if textWidth < 120 then textWidth = 120 end
+  local textWidth = textColumnWidth()
 
   local name = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   ledgerFont(name, NAME_SIZE)
@@ -580,6 +592,13 @@ local function repopulate(host)
   state.layout = function()
     -- The row parent's width follows the host (Phase 3), as in Upgrades.
     if host.rowParent then host.rowParent:SetWidth(listWidth()) end
+    -- Phase 0, as in Upgrades: the pooled rows take the text column's width
+    -- from THIS pass's list width, before any row is bound or measured.
+    local textWidth = textColumnWidth()
+    for _, pooled in ipairs(state.pool) do
+      pooled.itemName:SetWidth(textWidth)
+      pooled.reason:SetWidth(textWidth)
+    end
     for i, row in ipairs(state.pool) do
       local r = state.rows[i]
       if r then
