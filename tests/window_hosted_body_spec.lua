@@ -15,7 +15,7 @@
 -- The fix is a HOSTED MODE in the vendored UI (tools/touchstone-patches/
 -- UI.lua.patch): told by the pack, the body's own creation path skips its title
 -- bar and close button, draws no border and no fill on itself or its content
--- frame, keeps the inner strip as navigation, and resolves every accent through
+-- frame, retires the inner strip (Phase 1: the pack sidebar navigates), and resolves every accent through
 -- the pack's theme. Nothing is recognised by height, order or name.
 --
 -- So this spec asserts the RENDERED state of the whole subtree under the body,
@@ -28,8 +28,8 @@
 --      measuring it; a frame created in hosted mode has none of them at all;
 --   4. no visible FontString under the body carries the vendored accent
 --      (#66fcf1), by colour value AND by colour code in its text;
---   5. the inner strip still offers Upgrades / Log / Settings and still
---      switches tabs (navigation preserved, not deleted);
+--   5. navigation moved, not deleted: the pack sidebar's TOUCHSTONE group
+--      offers Upgrades / Log / Settings and still switches the body's tabs;
 --   6. the Settings tab's own headings are painted from the pack's palette.
 --
 -- Every leg has a negative leg: the SAME checker that is silent on the live tree
@@ -276,16 +276,19 @@ check(#chromeHits == 0,
     .. table.concat(chromeHits, "\n    "))
 check(chrome.titleBar == nil and chrome.close == nil,
   "hosted, the title bar and its close button are not even created")
-check(type(chrome.strip) == "table", "the inner tab strip IS created (navigation, not chrome)")
+check(chrome.strip == nil,
+  "hosted, the inner strip is NOT created — the pack sidebar navigates (Phase 1)")
 
--- ── 4. THE INNER STRIP STILL NAVIGATES ───────────────────────────────────
--- Restyled is not removed: the three inner tabs must exist, be visible, and
--- still switch the body's tab.
+-- ── 4. NAVIGATION MOVED TO THE PACK SIDEBAR ──────────────────────────────
+-- Removed from the body, not from the product: the three pages are offered
+-- by the pack sidebar's TOUCHSTONE group, and firing an entry still
+-- switches the body's tab.
 local function findTabButton(label)
-  for _, f in ipairs(shownUnder(body)) do
-    if f.kind == "Button" and type(f.label) == "table"
-      and tostring(f.label.text) == label then
-      return f
+  for _, key in ipairs({ "upgrades", "log", "options" }) do
+    local btn = W.navButtons and W.navButtons[key]
+    if type(btn) == "table" and type(btn.label) == "table"
+      and tostring(btn.label.text) == label then
+      return btn
     end
   end
   return nil
@@ -295,7 +298,7 @@ local upgradesBtn = findTabButton("Upgrades")
 local logBtn = findTabButton("Log")
 local settingsBtn = findTabButton("Settings")
 check(upgradesBtn ~= nil and logBtn ~= nil and settingsBtn ~= nil,
-  "the inner strip still offers Upgrades / Log / Settings")
+  "the pack sidebar still offers Upgrades / Log / Settings")
 
 if logBtn then
   C.FireScript(logBtn, "OnClick")
