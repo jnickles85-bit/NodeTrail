@@ -29,6 +29,17 @@
 -- its pool percentages, so the decisive numbers are on the line
 -- itself.
 --
+-- THE UPGRADE TIER (Mightie, Dec 3, 2026, later still: Pair B "is an
+-- upgrade, not a trade-off"). Where the mirror fence has caught a
+-- pair, the conversion goes one step further — Trade-off becomes
+-- Upgrade — when the qualifying gain clears two tests: (i) its share
+-- of its pool is at least 3-to-1 against the deciding loss's share
+-- (the 3-to-1 held only against the top stat); and (ii) that share
+-- strictly beats the COMBINED share of the candidate's other priced
+-- losses, each against its own pool. Either test failed, the pair
+-- stays the mirror fence's Trade-off. Section G pins the tier and
+-- its boundaries; section A's proof pair now reads Upgrade under it.
+--
 -- This spec drives Verdict.orderVerdict directly, the seam the
 -- dominance and gain-fence specs use.
 --
@@ -54,6 +65,9 @@ _G.Verdict = V
 check(type(V) == "table", "Verdict loads")
 check(type(V.MIRROR_FENCE_NUM) == "number" and type(V.MIRROR_FENCE_DEN) == "number",
   "Verdict.MIRROR_FENCE_NUM/DEN exist (the mirror fence's fraction)")
+check(type(V.MIRROR_UPGRADE_NUM) == "number" and type(V.MIRROR_UPGRADE_DEN) == "number"
+    and V.MIRROR_UPGRADE_NUM / V.MIRROR_UPGRADE_DEN == 3,
+  "Verdict.MIRROR_UPGRADE_NUM/DEN exist and stand at 3-to-1 (the upgrade tier)")
 
 local function spec(class, key, ctx, level)
   return { class = class, weightsKey = key, level = level, context = ctx }
@@ -80,33 +94,47 @@ local POOL = { Healing = 100, Intellect = 134, Stamina = 117, Spirit = 105 }
 
 local lv, lr, ld = verdictP(CUFFS, BRACERS, "PALADIN", "holy", "leveling", 39, POOL)
 print(("A. proof pair B, Leveling: %s — %s"):format(tostring(lv), tostring(lr)))
-check(lv == "TRADE_OFF", "A. Leveling: a −2 Healing loss does not settle "
-  .. "the pair against +9 Intellect (got " .. tostring(lv) .. ")")
+check(lv == "UPGRADE", "A. Leveling: the upgrade tier — a −2 Healing loss "
+  .. "does not settle the pair against +9 Intellect, and the gain clears "
+  .. "both tier tests, so the pair is an Upgrade (got " .. tostring(lv) .. ")")
 check(type(ld) == "table" and type(ld.mirrorFenced) == "table"
     and ld.mirrorFenced.word == "Healing" and ld.mirrorFenced.loss == 2
     and ld.mirrorFenced.pool == 100 and ld.mirrorFenced.gainWord == "Intellect"
     and ld.mirrorFenced.gain == 9 and ld.mirrorFenced.gainPool == 134,
   "A. Leveling: the detail records the mirror fence (the small loss and "
   .. "the bigger gain it caught)")
-check(type(ld) == "table" and ld.orderOutcome == "trade-off",
-  "A. Leveling: the detail's outcome is the trade-off it became")
+check(type(ld) == "table" and type(ld.mirrorUpgraded) == "table"
+    and ld.mirrorUpgraded.word == "Healing" and ld.mirrorUpgraded.loss == 2
+    and ld.mirrorUpgraded.gainWord == "Intellect" and ld.mirrorUpgraded.gain == 9
+    and type(ld.mirrorUpgraded.others) == "table"
+    and #ld.mirrorUpgraded.others == 2,
+  "A. Leveling: the detail records the upgrade tier (the deciding loss, "
+  .. "the qualifying gain, and the two other losses it outweighed)")
+check(type(ld) == "table" and ld.orderOutcome == "upgrade",
+  "A. Leveling: the detail's outcome is the upgrade it became")
 check(not (type(ld) == "table" and ld.gainFenced),
   "A. Leveling: the gain fence is not blamed for the mirror's conversion")
--- The veto is named on the line itself, with pool percentages.
+-- The tier is named on the line itself, with all three percentages:
+-- the ~2% Healing loss, the ~7% Intellect gain, and the ~5% the
+-- Stamina and Spirit losses add up to.
 check(type(lr) == "string" and lr:find("2% of the 100 Healing", 1, true) ~= nil
-    and lr:find("7% of the 134 Intellect", 1, true) ~= nil,
-  "A. Leveling: the reason names the veto with pool percentages — the "
-  .. "~2% Healing loss and the ~7% Intellect gain (got " .. tostring(lr) .. ")")
+    and lr:find("7% of the 134 Intellect", 1, true) ~= nil
+    and lr:find("more than the 5% the", 1, true) ~= nil
+    and lr:find("the pair is an upgrade", 1, true) ~= nil,
+  "A. Leveling: the reason names the tier with its percentages — the "
+  .. "~2% Healing loss, the ~7% Intellect gain, the ~5% combined other "
+  .. "losses (got " .. tostring(lr) .. ")")
 check(type(lr) == "string" and lr:find("does not settle it", 1, true) ~= nil,
   "A. Leveling: the reason names the fence (got " .. tostring(lr) .. ")")
 
 -- The same pair in Dungeon: the ruling carries no context gate.
 local dv, _, dd = verdictP(CUFFS, BRACERS, "PALADIN", "holy", "dungeon", 39, POOL)
 print(("A. proof pair B, Dungeon: %s"):format(tostring(dv)))
-check(dv == "TRADE_OFF", "A. Dungeon: no context gate — the mirror fence "
-  .. "binds there too (got " .. tostring(dv) .. ")")
-check(type(dd) == "table" and type(dd.mirrorFenced) == "table",
-  "A. Dungeon: the detail records the mirror fence")
+check(dv == "UPGRADE", "A. Dungeon: no context gate — the mirror fence "
+  .. "and its upgrade tier bind there too (got " .. tostring(dv) .. ")")
+check(type(dd) == "table" and type(dd.mirrorFenced) == "table"
+    and type(dd.mirrorUpgraded) == "table",
+  "A. Dungeon: the detail records the mirror fence and its upgrade tier")
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- B. THE LOSS GATE: a loss of exactly a tenth of its pool converts;
@@ -214,6 +242,52 @@ local wv, _, wd = verdictP({ Agility = 50 }, { Strength = 5 },
 check(wv == "NOT_UPGRADE" and not (type(wd) == "table" and wd.mirrorFenced),
   "F. Arms reversed: the named pair is not mirror-fenced (got "
   .. tostring(wv) .. ")")
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- G. THE UPGRADE TIER'S BOUNDARIES. Both tests must clear; either one
+--    failed, the pair stays the mirror fence's Trade-off.
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- G1. The gain beats the loss but not 3-to-1: +9 Intellect on a 300
+--     pool is 3%, against the same 2% Healing loss. The mirror fence
+--     fires (3 > 2); the tier does not (3 < 3×2).
+local g1, _, g1d = verdictP(CUFFS, BRACERS, "PALADIN", "holy", "leveling", 39,
+  { Healing = 100, Intellect = 300, Stamina = 117, Spirit = 105 })
+check(g1 == "TRADE_OFF" and type(g1d) == "table"
+    and type(g1d.mirrorFenced) == "table" and not g1d.mirrorUpgraded,
+  "G. a gain between 1-to-1 and 3-to-1 against the loss stays Trade-off "
+  .. "(got " .. tostring(g1) .. ")")
+-- G2. The gain clears 3-to-1 but the other losses outweigh it: Pair B
+--     with a 20 Spirit pool — the −2 Spirit is 10% of it, so Stamina
+--     and Spirit together (~13%) beat the ~7% Intellect gain.
+local g2, _, g2d = verdictP(CUFFS, BRACERS, "PALADIN", "holy", "leveling", 39,
+  { Healing = 100, Intellect = 134, Stamina = 117, Spirit = 20 })
+check(g2 == "TRADE_OFF" and type(g2d) == "table"
+    and type(g2d.mirrorFenced) == "table" and not g2d.mirrorUpgraded,
+  "G. 3-to-1 cleared but the combined other losses beat the gain: "
+  .. "Trade-off (got " .. tostring(g2) .. ")")
+-- G3. Exactly 3-to-1 converts: +9 Intellect on a 150 pool is 6%, the
+--     2% loss three times over; the other losses (~5%) stay under it.
+local g3, _, g3d = verdictP(CUFFS, BRACERS, "PALADIN", "holy", "leveling", 39,
+  { Healing = 100, Intellect = 150, Stamina = 117, Spirit = 105 })
+check(g3 == "UPGRADE" and type(g3d) == "table"
+    and type(g3d.mirrorUpgraded) == "table",
+  "G. a gain of exactly 3-to-1 against the loss converts (got "
+  .. tostring(g3) .. ")")
+-- G4/G5. The combined test is strict: a pair whose only other loss is
+--     −6 Stamina, the gain exactly 3-to-1 (Intellect pool 150, 6%).
+--     On a 100 Stamina pool the other loss is also 6% — equal does not
+--     beat. On a 120 pool it is 5% — beaten, and the pair upgrades.
+local NOSPIRIT = { Stamina = 6, SpellPower = 2, Armor = 19 }
+local g4, _, g4d = verdictP(CUFFS, NOSPIRIT, "PALADIN", "holy", "leveling", 39,
+  { Healing = 100, Intellect = 150, Stamina = 100, Spirit = 105 })
+check(g4 == "TRADE_OFF" and type(g4d) == "table" and not g4d.mirrorUpgraded,
+  "G. other losses exactly equal to the gain do not beat: Trade-off "
+  .. "(got " .. tostring(g4) .. ")")
+local g5, _, g5d = verdictP(CUFFS, NOSPIRIT, "PALADIN", "holy", "leveling", 39,
+  { Healing = 100, Intellect = 150, Stamina = 120, Spirit = 105 })
+check(g5 == "UPGRADE" and type(g5d) == "table"
+    and type(g5d.mirrorUpgraded) == "table",
+  "G. other losses under the gain: Upgrade (got " .. tostring(g5) .. ")")
 
 print("")
 if failed > 0 then

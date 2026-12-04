@@ -7016,6 +7016,27 @@ Verdict.GAIN_FENCE_DEN = 10
 Verdict.MIRROR_FENCE_NUM = 1
 Verdict.MIRROR_FENCE_DEN = 10
 
+-- THE MIRROR FENCE'S UPGRADE TIER (Mightie, Dec 3, 2026, later the
+-- same evening: Pair B "is an upgrade, not a trade-off"). Where the
+-- mirror fence has caught a pair, the conversion goes one step
+-- further — Trade-off becomes Upgrade — when the qualifying gain
+-- clears two tests: (i) its share of its pool is at least THREE
+-- times the deciding loss's share of its pool (the 3-to-1 is held
+-- only against the top stat: "hold the 3-to-1 only against the
+-- healing loss"); and (ii) that same share strictly beats the
+-- COMBINED share of the candidate's other priced losses, each
+-- against its own pool ("Against Stamina and Spirit, the gain just
+-- needs to beat their combined share... At 3-to-1 on Stamina too,
+-- the cuffs would fail, and that's the wrong answer"). No multiple
+-- is applied to the other losses, and no other gain is netted into
+-- the second test. A loss with no pool read is not counted in the
+-- combined share — nothing to measure it against, the fences' usual
+-- doctrine. Either test failed, the pair stays the mirror fence's
+-- Trade-off. The converted line names all three numbers: the loss's
+-- share, the gain's share, and the other losses' combined share.
+Verdict.MIRROR_UPGRADE_NUM = 3
+Verdict.MIRROR_UPGRADE_DEN = 1
+
 function Verdict.profileDominance(profile, level)
 	if not Verdict.isOrderProfile(profile) then return nil end
 	local tiers = profile.tiers
@@ -7381,6 +7402,97 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 							string.format("%g", best.gainPool), playerWord(best.gainWord)),
 					data = best,
 				}
+				-- THE UPGRADE TIER (see Verdict.MIRROR_UPGRADE_NUM):
+				-- the mirror fence has caught this pair; whether the
+				-- conversion stops at Trade-off or goes on to Upgrade
+				-- is decided here, on the same pair the fence named.
+				local unum = tonumber(Verdict.MIRROR_UPGRADE_NUM) or 3
+				local uden = tonumber(Verdict.MIRROR_UPGRADE_DEN) or 1
+				-- (i) The gain's share is at least 3-to-1 against the
+				-- deciding loss's share: gain * pool * UDEN >=
+				-- UNUM * loss * gainPool, exact.
+				if best.gain * best.pool * uden >= unum * best.loss * best.gainPool then
+					-- (ii) The candidate's OTHER priced losses, each
+					-- against its own pool, summed: the gain's share
+					-- must strictly beat their combined share. The
+					-- deciding words are out (the 3-to-1 already
+					-- priced them); a loss with no pool read is not
+					-- counted. Whole-number terms accumulate as an
+					-- exact fraction, the gain fence's discipline.
+					local domSet = {}
+					for _, dw in ipairs(domWords) do domSet[dw] = true end
+					local terms, seenTerm = {}, {}
+					for _, tier in ipairs(profile.tiers) do
+						for _, w in ipairs(type(tier) == "table"
+							and type(tier.stats) == "table" and tier.stats or {}) do
+							if not seenTerm[w] then
+								seenTerm[w] = true
+								if not domSet[w] then
+									local l2 = (tonumber(eqPre[w]) or 0)
+										- (tonumber(candPre[w]) or 0)
+									local p2 = tonumber(pool[w])
+									if l2 > 0 and type(p2) == "number" and p2 > 0 then
+										terms[#terms + 1] = { word = w, loss = l2, pool = p2 }
+									end
+								end
+							end
+						end
+					end
+					local function gcd(a, b)
+						while b ~= 0 do a, b = b, a % b end
+						return a
+					end
+					local sn, sd2, rest = 0, 1, 0
+					for _, t in ipairs(terms) do
+						if t.loss == math.floor(t.loss) and t.pool == math.floor(t.pool) then
+							local g1 = gcd(t.loss, t.pool)
+							local l, p = t.loss / g1, t.pool / g1
+							sn, sd2 = sn * p + l * sd2, sd2 * p
+							local g2 = gcd(sn, sd2)
+							if g2 > 1 then sn, sd2 = sn / g2, sd2 / g2 end
+						else
+							rest = rest + t.loss / t.pool
+						end
+					end
+					local beats
+					if rest == 0 then
+						beats = best.gain * sd2 > sn * best.gainPool
+					else
+						beats = best.gain / best.gainPool > sn / sd2 + rest
+					end
+					if beats then
+						local otherNames = {}
+						for _, t in ipairs(terms) do
+							otherNames[#otherNames + 1] = Verdict.orderStatLabel(t.word)
+						end
+						local share = sn / sd2 + rest
+						local sharePct = math.floor(share * 100 + 0.5)
+						local shareText = (sharePct == 0 and share > 0)
+							and "<1" or string.format("%d", sharePct)
+						local versus = #terms > 0
+							and ("more than the " .. shareText .. "% the "
+								.. table.concat(otherNames, ", ")
+								.. " you'd give up adds up to")
+							or "with nothing else priced given up"
+						mirrorFence.upgradeClause = (" — the %s %s you'd give up "
+							.. "is only %s%% of the %s %s you have, and the %s %s "
+							.. "you'd gain is %s%% of the %s %s you have — three "
+							.. "times the share the top stat loses, and %s — so the "
+							.. "top-stat loss does not settle it: the pair is an "
+							.. "upgrade")
+							:format(string.format("%g", best.loss), playerWord(best.word),
+								poolPct(best.loss, best.pool),
+								string.format("%g", best.pool), playerWord(best.word),
+								string.format("%g", best.gain), playerWord(best.gainWord),
+								poolPct(best.gain, best.gainPool),
+								string.format("%g", best.gainPool), playerWord(best.gainWord),
+								versus)
+						mirrorFence.upgradeData = { word = best.word, loss = best.loss,
+							pool = best.pool, gainWord = best.gainWord,
+							gain = best.gain, gainPool = best.gainPool,
+							others = terms }
+					end
+				end
 			end
 		end
 	end
@@ -7408,17 +7520,27 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			fenced = gainFence.data
 		end
 		-- The mirror fence: a profile-dominance Downgrade it catches is
-		-- a Trade-off. The converted verdict goes through allow() below
-		-- like any other Trade-off, so the armour veto still applies.
-		local mirrored = nil
+		-- a Trade-off — or, where its upgrade tier fired, an Upgrade.
+		-- The converted verdict goes through allow() below like any
+		-- other verdict of its kind, so the armour veto still applies.
+		local mirrored, upgradedTier = nil, nil
 		if verdict == "NOT_UPGRADE" and kind == "downgrade"
 			and mirrorFence ~= nil and not mirrorSuppress then
-			verdict = TRADE_OFF
-			kind = "trade-off"
-			tradeOffText = mirrorFence.text
-			reason = Verdict.orderReason(profile, "trade-off", decidedBy, src,
-				mirrorFence.text) .. mirrorFence.clause
 			mirrored = mirrorFence.data
+			if mirrorFence.upgradeData ~= nil then
+				verdict = "UPGRADE"
+				kind = "upgrade"
+				tradeOffText = nil
+				reason = Verdict.orderReason(profile, "upgrade", decidedBy, src)
+					.. mirrorFence.upgradeClause
+				upgradedTier = mirrorFence.upgradeData
+			else
+				verdict = TRADE_OFF
+				kind = "trade-off"
+				tradeOffText = mirrorFence.text
+				reason = Verdict.orderReason(profile, "trade-off", decidedBy, src,
+					mirrorFence.text) .. mirrorFence.clause
+			end
 		end
 		local detail = {
 			profile = pname,
@@ -7431,6 +7553,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			poolFenced = profileFenced,
 			gainFenced = fenced,
 			mirrorFenced = mirrored,
+			mirrorUpgraded = upgradedTier,
 		}
 		if verdict == "UPGRADE" then
 			local v, r = allow(verdict, reason)
