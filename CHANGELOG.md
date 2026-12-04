@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.48-beta] - 2026-12-04
+
+### Fixed
+- **Touchstone's verdict reasons wrap inside the card now.** A row kept the width from the moment it was first drawn, so when the window was narrower than that first draw, a long reason line went on wrapping at the old width — its lines ran past the card's right edge and were cut off mid-sentence. Rows on the Upgrades and Log tabs now take the list's current width every time the layout refreshes, so the reason wraps inside the card at any window width and the row grows taller to fit it. This is Phase 0 of the visual pass; display only, no verdict or engine changes.
+
 ## [0.3.47-beta] - 2026-12-04
 
 ### Changed
