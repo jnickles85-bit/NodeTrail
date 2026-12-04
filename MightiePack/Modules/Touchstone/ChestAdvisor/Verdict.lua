@@ -6982,6 +6982,34 @@ Verdict.POOL_FENCE_DEN = 10
 Verdict.GAIN_FENCE_NUM = 1
 Verdict.GAIN_FENCE_DEN = 10
 
+-- THE MIRROR FENCE (Mightie, Dec 3, 2026, the same evening as the gain
+-- fence: "when the top-stat loss is a tenth of its pool or less and a
+-- priced stat below it gains more, in pool terms, than the top stat
+-- lost, the pair reads Trade-off, not Downgrade" — his Pair B: the
+-- Windchaser Cuffs, +9 Intellect, against his equipped Elder's
+-- Bracers of the Channeler read Downgrade, decided by Healing Power,
+-- over a −2 Healing loss). The pool fence weighs a single forgiven
+-- loss and the gain fence weighs a small gain; neither gives the top
+-- stat a sense of proportion in the LOSS direction, where a loss of
+-- any size settled the pair outright. The mirror fence closes that
+-- side: where a candidate would read Downgrade by profile dominance
+-- because it loses the deciding stat, the pair reads Trade-off
+-- instead when the deciding loss is a tenth or less of its pool AND
+-- a priced stat below it gains, in pool terms, strictly more than
+-- the deciding stat lost. Same discipline as the other fences: exact
+-- compares, profile-derived dominance only (the named Warrior map is
+-- not mirror-fenced), no context gate, and the fence binds only
+-- where a dominated gain was actually set aside. A deciding loss
+-- with no pool read cannot be called small, and a gaining stat with
+-- no pool cannot qualify — there is nothing to measure either
+-- against. There is no damage term: weapon DPS is not a priced stat
+-- and never qualifies as the bigger gain (DPS belongs to weapon
+-- swaps, judged on the weapon path). The verdict line names the
+-- veto with its pool percentages, so the decisive numbers are on
+-- the line itself.
+Verdict.MIRROR_FENCE_NUM = 1
+Verdict.MIRROR_FENCE_DEN = 10
+
 function Verdict.profileDominance(profile, level)
 	if not Verdict.isOrderProfile(profile) then return nil end
 	local tiers = profile.tiers
@@ -7240,11 +7268,99 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			end
 		end
 	end
+	-- THE MIRROR FENCE (see Verdict.MIRROR_FENCE_NUM): computed here,
+	-- from the same set-asides, and applied in the finish funnel below —
+	-- every Downgrade this walk returns passes through that funnel.
+	local mirrorFence = nil
+	do
+		local mnum = tonumber(Verdict.MIRROR_FENCE_NUM) or 1
+		local mden = tonumber(Verdict.MIRROR_FENCE_DEN) or 10
+		-- The profile set-asides where the candidate LOST the dominant
+		-- stat (gained == false): each names a dominated gain that was
+		-- set aside under that loss, grouped by the dominant word.
+		local lostBy, gainWords, seenGain = {}, {}, {}
+		if type(profileForgiven) == "table" and type(pool) == "table" then
+			for _, e in ipairs(profileForgiven) do
+				if not e.gained then
+					if lostBy[e.by] == nil then lostBy[e.by] = {} end
+					local bucket = lostBy[e.by]
+					bucket[#bucket + 1] = e.word
+					if not seenGain[e.word] then
+						seenGain[e.word] = true
+						gainWords[#gainWords + 1] = e.word
+					end
+				end
+			end
+		end
+		local domWords = {}
+		for w in pairs(lostBy) do domWords[#domWords + 1] = w end
+		table.sort(domWords)
+		if #domWords > 0 then
+			-- (a) Every deciding loss is measured and small: loss * DEN
+			-- <= pool * NUM, the pool fence's exact compare. An
+			-- unmeasured or over-the-line loss keeps the plain rule.
+			local allSmall, best = true, nil
+			for _, dw in ipairs(domWords) do
+				local p = tonumber(pool[dw])
+				local loss = (tonumber(eqPre[dw]) or 0) - (tonumber(candPre[dw]) or 0)
+				if type(p) ~= "number" or p <= 0 or loss <= 0
+					or loss * mden > p * mnum then
+					allSmall = false
+					break
+				end
+				-- (b) A priced stat below it gains more, in pool terms,
+				-- than the deciding stat lost: gain * lossPool > loss *
+				-- gainPool, strictly. The pair the reason names is the
+				-- loss closest to not being small, with its largest
+				-- qualifying gain.
+				for _, w in ipairs(lostBy[dw]) do
+					local gp = tonumber(pool[w])
+					local g = (tonumber(candPre[w]) or 0) - (tonumber(eqPre[w]) or 0)
+					if g > 0 and type(gp) == "number" and gp > 0
+						and g * p > loss * gp then
+						if best == nil
+							or loss * best.pool > best.loss * p
+							or (loss * best.pool == best.loss * p
+								and g * best.gainPool > best.gain * gp) then
+							best = { word = dw, loss = loss, pool = p,
+								gainWord = w, gain = g, gainPool = gp }
+						end
+					end
+				end
+			end
+			if allSmall and best ~= nil then
+				local function poolPct(part, whole)
+					local pct = part * 100 / whole
+					local rounded = math.floor(pct + 0.5)
+					if rounded == 0 and pct > 0 then return "<1" end
+					return string.format("%d", rounded)
+				end
+				mirrorFence = {
+					text = Verdict.tradeOffText(gainWords, domWords),
+					clause = (" — the %s %s you'd give up is only %s%% "
+						.. "of the %s %s you have, and the %s %s you'd gain "
+						.. "is %s%% of the %s %s you have, so the top-stat "
+						.. "loss does not settle it")
+						:format(string.format("%g", best.loss), playerWord(best.word),
+							poolPct(best.loss, best.pool),
+							string.format("%g", best.pool), playerWord(best.word),
+							string.format("%g", best.gain), playerWord(best.gainWord),
+							poolPct(best.gain, best.gainPool),
+							string.format("%g", best.gainPool), playerWord(best.gainWord)),
+					data = best,
+				}
+			end
+		end
+	end
 	local src  = type(spec) == "table" and spec.profileSource or nil
 	local pname = orderProfileLabel(profile, src)
 	local speedNote = nil
 	local level = Verdict.playerLevel(spec)
 
+	-- The lopsided rule's Downgrade is its own Nov 29 ruling, not a
+	-- profile-dominance Downgrade: its one finish call raises this flag
+	-- so the mirror fence below never reaches it.
+	local mirrorSuppress = false
 	local function finish(verdict, reason, decidedBy, kind, tradeOffText)
 		-- The gain fence: an Upgrade it catches is a Trade-off, whatever
 		-- exit produced it. The converted verdict goes through allow()
@@ -7259,6 +7375,19 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				gainFence.text) .. gainFence.clause
 			fenced = gainFence.data
 		end
+		-- The mirror fence: a profile-dominance Downgrade it catches is
+		-- a Trade-off. The converted verdict goes through allow() below
+		-- like any other Trade-off, so the armour veto still applies.
+		local mirrored = nil
+		if verdict == "NOT_UPGRADE" and kind == "downgrade"
+			and mirrorFence ~= nil and not mirrorSuppress then
+			verdict = TRADE_OFF
+			kind = "trade-off"
+			tradeOffText = mirrorFence.text
+			reason = Verdict.orderReason(profile, "trade-off", decidedBy, src,
+				mirrorFence.text) .. mirrorFence.clause
+			mirrored = mirrorFence.data
+		end
 		local detail = {
 			profile = pname,
 			decidedBy = decidedBy,
@@ -7269,6 +7398,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			dominated = forgiven,
 			poolFenced = profileFenced,
 			gainFenced = fenced,
+			mirrorFenced = mirrored,
 		}
 		if verdict == "UPGRADE" then
 			local v, r = allow(verdict, reason)
@@ -7738,9 +7868,11 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			-- is the one place that lists it.
 			local both = Verdict.tradeOffText(gains, losses):gsub("^Trade%-off: ", "")
 			local note = "loses much more than it gains (" .. both .. ")"
+			mirrorSuppress = true
 			local v, r, d = finish("NOT_UPGRADE",
 				Verdict.orderReason(profile, "downgrade", label, src) .. " — " .. note,
 				label, "downgrade")
+			mirrorSuppress = false
 			if type(d) == "table" then
 				d.lopsided = { gained = up / n, lost = down / n }
 				d.lopsidedNote = note
