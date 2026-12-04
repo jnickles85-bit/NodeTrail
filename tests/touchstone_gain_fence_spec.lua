@@ -140,28 +140,56 @@ local b40 = verdictP(ZWEI, HAMMER, "PALADIN", "holy", "leveling", 39,
   { Intellect = 114, Spirit = 105, Healing = 40, SpellDamage = 30 })
 check(b40 == "TRADE_OFF", "B. a gain of exactly a tenth (4 on 40) is small — "
   .. "the fence binds (got " .. tostring(b40) .. ")")
-local b39 = verdictP(ZWEI, HAMMER, "PALADIN", "holy", "leveling", 39,
+local b39, _, b39d = verdictP(ZWEI, HAMMER, "PALADIN", "holy", "leveling", 39,
   { Intellect = 114, Spirit = 105, Healing = 39, SpellDamage = 30 })
-check(b39 == "UPGRADE", "B. a gain over a tenth (4 on 39) is not small — "
-  .. "the plain rule stands (got " .. tostring(b39) .. ")")
+-- The gain fence does not bind here — but since the leveling veto
+-- shipped (Dec 3, late evening), the pair no longer keeps the plain
+-- rule in Leveling: the veto does not measure the gain at all, and
+-- the −19 spell damage is 63% of its pool. The fence's own gate is
+-- what this section pins: no gainFenced mark.
+check(b39 == "TRADE_OFF", "B. a gain over a tenth (4 on 39) is not small — "
+  .. "the gain fence does not bind; the leveling veto answers the pair "
+  .. "instead (got " .. tostring(b39) .. ")")
+check(type(b39d) == "table" and not b39d.gainFenced
+    and type(b39d.levelingVetoed) == "table",
+  "B. the detail credits the veto, not the gain fence")
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- C. NO POOL FOR THE DOMINANT STAT: the gain is not measured, and an
 --    unmeasured gain is never small — the plain rule stands.
 -- ═══════════════════════════════════════════════════════════════════════════════
-local cv = verdictP(ZWEI, HAMMER, "PALADIN", "holy", "leveling", 39,
+local cv, _, cvd = verdictP(ZWEI, HAMMER, "PALADIN", "holy", "leveling", 39,
   { Intellect = 114, Spirit = 105, SpellDamage = 30 })
-check(cv == "UPGRADE", "C. no Healing pool read: the proof pair keeps the "
-  .. "plain rule (got " .. tostring(cv) .. ")")
+-- The gain fence still cannot measure this gain — but the leveling
+-- veto measures only the LOSSES, and the spell damage has a pool:
+-- the pair converts on the veto, with no gainFenced mark.
+check(cv == "TRADE_OFF", "C. no Healing pool read: the gain fence cannot "
+  .. "measure the gain, but the veto does not measure gains — the pair "
+  .. "converts on its spell-damage loss (got " .. tostring(cv) .. ")")
+check(type(cvd) == "table" and not cvd.gainFenced
+    and type(cvd.levelingVetoed) == "table",
+  "C. the detail credits the veto, not the gain fence")
 
 -- ═══════════════════════════════════════════════════════════════════════════════
--- D. A BIG GAIN forgives the same losses: +30 Healing on a 100 pool
---    is not small, whatever is given up below it.
+-- D. A BIG GAIN and the gain fence: +30 Healing on a 100 pool is
+--    not small, so the fence never engages, whatever is given up
+--    below it. In DUNGEON the pair is the Upgrade it always was.
+--    In LEVELING it is now the leveling veto's canonical case (the
+--    veto spec's §A): the unpriced damage losses — spell damage at
+--    63% of its pool, weapon DPS at 34% — veto the big gain there.
 -- ═══════════════════════════════════════════════════════════════════════════════
 local BIG = { Intellect = 9, Healing = 60, SpellDamage = 11, WeaponDps = 13.1 }
-local dv2 = verdictP(BIG, HAMMER, "PALADIN", "holy", "leveling", 39, POOL)
-check(dv2 == "UPGRADE", "D. a +30 Healing gain is an Upgrade over the same "
-  .. "losses (got " .. tostring(dv2) .. ")")
+local dv2, _, dv2d = verdictP(BIG, HAMMER, "PALADIN", "holy", "dungeon", 39, POOL)
+check(dv2 == "UPGRADE", "D. Dungeon: a +30 Healing gain is an Upgrade over "
+  .. "the same losses (got " .. tostring(dv2) .. ")")
+check(type(dv2d) == "table" and not dv2d.gainFenced,
+  "D. Dungeon: no gain fence on the big gain")
+local dv3, _, dv3d = verdictP(BIG, HAMMER, "PALADIN", "holy", "leveling", 39, POOL)
+check(dv3 == "TRADE_OFF", "D. Leveling: the same big gain is vetoed on its "
+  .. "unpriced damage losses (got " .. tostring(dv3) .. ")")
+check(type(dv3d) == "table" and not dv3d.gainFenced
+    and type(dv3d.levelingVetoed) == "table",
+  "D. Leveling: the detail credits the veto, not the gain fence")
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- E. SMALL GAIN, TINY LOSSES: the fence adds the losses up, and a
@@ -190,16 +218,23 @@ check(yv == "TRADE_OFF", "E. the same losses on a 159 Spirit pool cross the "
   .. "line (got " .. tostring(yv) .. ")")
 
 -- ═══════════════════════════════════════════════════════════════════════════════
--- F. NO SET-ASIDE, NO FENCE: the Leveling extras count only when the
---    fence is already engaged. The proof pair minus its Intellect
---    and Spirit differences forgives nothing, so the spell damage
---    and DPS losses are never the fence's to weigh.
+-- F. NO SET-ASIDE, NO FENCE: the gain fence's Leveling extras count
+--    only when the fence is already engaged. The proof pair minus
+--    its Intellect and Spirit differences forgives nothing, so the
+--    spell damage and DPS losses are never the FENCE's to weigh —
+--    no gainFenced mark. The leveling veto needs no set-aside, only
+--    a dominant gain, so the pair still converts on the veto: the
+--    +4 Healing gain carries a 63% spell-damage loss.
 -- ═══════════════════════════════════════════════════════════════════════════════
-local fv = verdictP({ Healing = 34, SpellDamage = 11, WeaponDps = 13.1 },
+local fv, _, fvd = verdictP({ Healing = 34, SpellDamage = 11, WeaponDps = 13.1 },
   { SpellPower = 30, WeaponDps = 19.8 },
   "PALADIN", "holy", "leveling", 39, POOL)
-check(fv == "UPGRADE", "F. with nothing set aside, the fence does not engage "
-  .. "(got " .. tostring(fv) .. ")")
+check(fv == "TRADE_OFF", "F. with nothing set aside, the gain fence does "
+  .. "not engage — the leveling veto converts the pair instead (got "
+  .. tostring(fv) .. ")")
+check(type(fvd) == "table" and not fvd.gainFenced
+    and type(fvd.levelingVetoed) == "table",
+  "F. the detail credits the veto, not the gain fence")
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- G. THE TWO FENCES STAY DISTINCT, and the named Warrior rule is
