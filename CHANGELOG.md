@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.60-beta] - 2026-12-05
+
+### Fixed
+- **Pools remembered under the broken gear sums are cleared — once.** The 0.3.59-beta fix taught the advisor to add up your gear from the items' own tooltips, but pools it had already remembered under the old, half-blind sums stayed on file, and a remembered pool filed at a value you never carried quietly skews every share measured against it. The first time you log in on this build, the advisor forgets every remembered pool and starts the memory over: anything sound is re-learned from your next clean snapshots, under the fixed sums. The clear happens exactly once, and `/sf probe`'s pool section says so — how much was removed, and when — so the empty memory never looks like the silent failures that came before it. Nothing about how verdicts are priced changes.
+
 ## [0.3.59-beta] - 2026-12-05
 
 ### Fixed
