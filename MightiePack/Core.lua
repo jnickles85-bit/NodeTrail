@@ -181,6 +181,13 @@ SLASH_MIGHTIEPACK2 = "/mpack"
 -- this window by Window/TouchstoneTab.lua's seam; this file does not re-register
 -- them, it only names them, so the inventory and the code cannot disagree
 -- silently (tests/slash_retirement_spec.lua checks both ends).
+--
+-- One more live subcommand, diagnostic rather than a surface:
+--
+--   /mp texcheck        Phase 2 groundwork: per art slot, whether this
+--                       client carries the Blizzard texture ID the finish
+--                       wants (Theme.lua's T.art) — the owner's one-screen
+--                       verification before the art ships.
 pkg.SlashAliases = {
   { aliases = { "/mightiepack", "/mpack", "/mp" }, tab = "settings", owner = "mightiepack" },
   { aliases = { "/up", "/upgrade", "/chestadvice", "/ts" }, tab = "touchstone", owner = "chestadvisor" },
@@ -340,6 +347,23 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     else
       pkg.Print("bug report form unavailable (BugReport module did not load)")
     end
+  elseif first == "texcheck" then
+    -- Phase 2 groundwork (Dec 5, 2026): the finish's Blizzard art is
+    -- referenced by file ID, and this client's file table is a fork's,
+    -- not retail's — so the owner verifies every ID on HIS client in
+    -- one screen before the art ships. One line per slot: the chosen
+    -- ID, whether it loaded, the backup ID and its state, and what the
+    -- window is therefore wearing. Read-only: it probes textures and
+    -- prints; it changes nothing.
+    local theme = pkg.Theme
+    if type(theme) == "table" and type(theme.ArtReport) == "function" then
+      pkg.Print("texcheck - Phase 2 art, probed on this client:")
+      for _, line in ipairs(theme.ArtReport()) do
+        pkg.Print("  " .. line)
+      end
+    else
+      pkg.Print("texcheck unavailable (Theme module did not load)")
+    end
   elseif first == "idea" then
     -- Same popup as the options-panel "Suggest an idea" button.
     -- Only the first token of the rest selects Area (e.g. `/mp idea
@@ -353,6 +377,7 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     -- keep the historical usage line verbatim (existing callers/tests
     -- rely on it).
     pkg.Print("/mpack [options|status]")
+    pkg.Print("/mpack texcheck — report which Phase 2 art textures this client carries")
     pkg.Print("/mpack bug — open the bug report form (no upload — copy and paste into Discord)")
     pkg.Print("/mpack idea — open the idea form (no upload — copy and paste into Discord)")
     if type(pkg.NodeTrailInstalled) == "function" and pkg.NodeTrailInstalled() == true then
