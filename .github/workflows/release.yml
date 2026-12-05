@@ -22,11 +22,34 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Only upload tags whose commit is already on origin/main (or an
-      # ancestor of it). Fetch main explicitly; a tag checkout may not
+      # The release type is decided by the tag name alone, here and in
+      # the packager: a tag ending in -beta is a CurseForge Beta, any
+      # other tag is a Release. The pinned packager derives its
+      # CurseForge releaseType from the tag name the same way (a tag
+      # containing "beta" uploads as beta, "alpha" as alpha, anything
+      # else as release) and takes no argument or input that could
+      # override that, so a -beta tag cannot be talked into uploading
+      # as a Release.
+      - name: Resolve the release type from the tag
+        id: reltype
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_NAME}" == *-beta ]]; then
+            echo "type=beta" >> "$GITHUB_OUTPUT"
+            echo "Tag ${GITHUB_REF_NAME}: beta tag - may publish from any branch, as a CurseForge Beta only."
+          else
+            echo "type=release" >> "$GITHUB_OUTPUT"
+            echo "Tag ${GITHUB_REF_NAME}: release tag - must be on origin/main, publishes as a CurseForge Release."
+          fi
+
+      # Only upload release tags whose commit is already on origin/main
+      # (or an ancestor of it). Beta tags skip this check: branch betas
+      # are the test channel and may publish from any branch (Jeremy's
+      # ruling, Dec 5). Fetch main explicitly; a tag checkout may not
       # have that ref, and persist-credentials is off so this is a public
       # unauthenticated fetch.
       - name: Require the tag to be on main
+        if: steps.reltype.outputs.type == 'release'
         run: |
           set -euo pipefail
           git fetch origin refs/heads/main:refs/remotes/origin/main
@@ -34,6 +57,20 @@ jobs:
             echo "::error::Tagged commit $(git rev-parse HEAD) is not an ancestor of origin/main ($(git rev-parse origin/main)). Refusing to upload."
             exit 1
           fi
+
+      # Belt and braces for beta tags: re-derive the release type with
+      # the packager's own rules and refuse to run if this -beta tag
+      # would upload as anything but a Beta file.
+      - name: Assert a beta tag can only upload as Beta
+        if: steps.reltype.outputs.type == 'beta'
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME,,}"
+          if [[ "$tag" == *"alpha"* || "$tag" != *"beta"* ]]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} would not upload as a CurseForge Beta. Refusing to upload."
+            exit 1
+          fi
+          echo "Tag ${GITHUB_REF_NAME} resolves to a CurseForge Beta upload. Proceeding."
 
       # Pin v2.7.0 (SHA of the released tag). No extra args: do not pass -p 0
       # (that unsets TOC X-Curse-Project-ID 1788533). Do not set GITHUB_OAUTH,
