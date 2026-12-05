@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.54-beta] - 2026-12-05
+
+### Fixed
+- **A swap that gains something real no longer reads "Not an upgrade" just because the gain's share is the smaller one.** When a piece cost a little of your top stat — a tenth of its pool or less — and gained on a stat below it, the advisor only called it a trade-off if the gain's share of its pool beat the loss's share of its own. So the answer leaned on the size of your pools: one pair of bracers read **Not an upgrade** with one weapon worn and an upgrade with another, over the same −2 Healing, because the weapon changed the healing pool the loss was measured against. A small top-stat loss beside any priced gain is a **Trade-off** on its face now; the share comparison still decides whether the pair goes further, to an upgrade, exactly as before. The same fix reaches swaps whose gain sits in a stat your pools don't measure at all — spell power on a Protection list, for one — which the old comparison couldn't even attempt.
+
 ## [0.3.53-beta] - 2026-12-05
 
 ### Changed
