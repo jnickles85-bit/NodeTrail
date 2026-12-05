@@ -2978,10 +2978,35 @@ end
 -- form the tooltip uses, and a declined row gains its clause (above). The
 -- STORED reason is never touched — diag and the store keep the raw text.
 -- Defined here, below eligibilitySuppressed, because it reads it.
+--
+-- ONE EXCEPTION (Jeremy's ruling, Dec 4, 2026): the SPIRIT clause does not
+-- ride a window row. A pair turned away over the unmeasured spirit slope
+-- is a character-wide condition, not a per-pair fact — on a healer nearly
+-- every judged pair moves Spirit, so the clause repeated at the end of
+-- every row of the Ledger and taught nothing after the first. The fact
+-- itself is not dropped: the Upgrades tab prints it ONCE above its list
+-- whenever a judged row carries it (it asks spiritUnmeasured over its
+-- rows and prints spiritNoteText), and the item tooltip — the full text
+-- a player opens on ONE pair — keeps the clause exactly as before.
+-- Every other decline still rides its row: those ARE per-pair facts.
+function TOOLTIP_UI.spiritUnmeasured(row)
+	local arb = type(row) == "table" and row.arbitration or nil
+	return type(arb) == "table" and arb.declined == true
+		and arb.cause == "spirit_slope_unmeasured"
+end
+
+--- The list-level note's words: the decline clause's own sentence, so the
+--- note at the top of the list and the clause in the tooltip can never
+--- spell the one fact two ways.
+function TOOLTIP_UI.spiritNoteText()
+	return DECLINE_SPIRIT
+end
+
 function TOOLTIP_UI.displayReason(row)
 	if type(row) ~= "table" then return "" end
 	if eligibilitySuppressed(row) then return "eligibility unconfirmed" end
 	local reason = type(row.reason) == "string" and row.reason or ""
+	if TOOLTIP_UI.spiritUnmeasured(row) then return reason end
 	return reason .. TOOLTIP_UI.declineClause(row)
 end
 
