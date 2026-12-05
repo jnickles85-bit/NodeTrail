@@ -332,6 +332,159 @@ T.tex = {
   close = "Interface\\Buttons\\UI-Panel-MinimizeButton-Up",
 }
 
+-- ── Blizzard art (Phase 2 groundwork, Jeremy's go Dec 5, 2026) ────────────
+-- The MasterCraft-style finish, drawn with the CLIENT'S OWN art: every
+-- texture below is Blizzard's, named by file ID and referenced from the
+-- game client at runtime. Nothing is extracted, copied or shipped — the
+-- repo holds seven numbers per slot, never a pixel. (Another addon's
+-- files are never used either; MasterCraft is a style reference only.)
+--
+-- Every slot carries a PRIMARY and a BACKUP id, because this client's
+-- file table is a fork's, not retail's: an id that exists on retail may
+-- not exist here. Resolution is a probe, not a hope — T.ArtFile asks
+-- SetTexture itself, on a scratch texture, and believes only its `true`.
+-- A slot that resolves draws Blizzard art; a slot that does not leaves
+-- the pack's current art (the Phase 1 flat/token surfaces) exactly as it
+-- stands, so nothing ever renders blank. `/mp texcheck` prints the
+-- probe's answers, one line per slot, for the owner's in-game check.
+--
+-- The ids (wago.tools, all long-standing files, present since 6.0.1):
+--   131072 UI-DialogBox-Border        137057 UI-Tooltip-Border
+--   131071 UI-DialogBox-Background    137056 UI-Tooltip-Background
+--   136580 UI-Character-Tab-Highlight 130782 UI-Listbox-Highlight
+--   130828 UI-Panel-Button-Up         312922 UI-DialogBox-Background-Dark
+--   136430 Minimap-TrackingBorder     130656 UI-Achievement-IconFrame
+--   384754 UI-Toast-CloseButton-Up    384752 UI-Toast-CloseButton-Down
+--   384753 UI-Toast-CloseButton-Highlight
+T.art = {
+  -- The window's frame: the classic dialog border, an edge file by
+  -- design (it tiles as a backdrop edge, which a sliced ring cannot).
+  frameBorder = { label = "Window frame", primary = 131072, backup = 137057, edge = 32 },
+  -- The sidebar's skin: the dialog panel's own fill, tiled.
+  sidebarBg = { label = "Sidebar backdrop", primary = 131071, backup = 137056 },
+  -- The current nav entry's glow: the character sheet's tab highlight.
+  tabHi = { label = "Active tab glow", primary = 136580, backup = 130782 },
+  -- A tile's plate: the panel button's face, centre-cropped.
+  tileBg = { label = "Tile background", primary = 130828, backup = 312922 },
+  -- A card's border: the tooltip's edge file — a thin gold rule made
+  -- to tile along a backdrop edge at small sizes.
+  cardBorder = { label = "Card border", primary = 137057, backup = 131072, edge = 16 },
+  -- The header medallion's ring: the minimap tracking button's ring —
+  -- a true circle with a clear centre for the class badge.
+  medallion = { label = "Header medallion", primary = 136430, backup = 130656 },
+  -- The close button's three states (the toast close glyphs). The
+  -- backup is the same glyph's pressed face: if the Up face is absent
+  -- but its own family is present, the button still wears an X.
+  closeButton = { label = "Close button", primary = 384754, backup = 384752,
+    pushed = 384752, highlight = 384753 },
+}
+T.artOrder = {
+  "frameBorder", "sidebarBg", "tabHi", "tileBg",
+  "cardBorder", "medallion", "closeButton",
+}
+
+-- slot -> { primaryOk, backupOk, using = <id or nil>, via = "primary"|"backup" }
+T.artStatus = {}
+
+local artProbeTex
+local function artProbe()
+  if artProbeTex then return artProbeTex end
+  if type(CreateFrame) ~= "function" then return nil end
+  local ok, host = pcall(CreateFrame, "Frame")
+  if not ok or type(host) ~= "table" or type(host.CreateTexture) ~= "function" then
+    return nil
+  end
+  local okT, tex = pcall(host.CreateTexture, host, nil, "BACKGROUND")
+  if not okT or type(tex) ~= "table" or type(tex.SetTexture) ~= "function" then
+    return nil
+  end
+  if type(host.Hide) == "function" then pcall(host.Hide, host) end
+  if type(tex.Hide) == "function" then pcall(tex.Hide, tex) end
+  artProbeTex = tex
+  return tex
+end
+
+--- Does THIS client carry file `id`? The only witness believed is
+--- SetTexture's own return: on this client it answers true only when
+--- the file is there. A client (or a spec) whose SetTexture answers
+--- anything else is treated as "not carried" — the fallback's side.
+function T.ArtLoads(id)
+  if type(id) ~= "number" then return false end
+  local tex = artProbe()
+  if not tex then return false end
+  local ok, r = pcall(tex.SetTexture, tex, id)
+  return ok and r == true
+end
+
+--- The file id a slot draws with on this client: the primary when the
+--- client carries it, else the backup, else nil — nil being the whole
+--- fallback contract: the caller draws the pack's current art instead.
+--- Resolved once per slot and remembered (T.artStatus), so the window
+--- and `/mp texcheck` can never disagree about what was found.
+function T.ArtFile(slot)
+  local spec = T.art[slot]
+  if type(spec) ~= "table" then return nil end
+  local st = T.artStatus[slot]
+  if type(st) == "table" then return st.using end
+  st = {
+    primaryOk = T.ArtLoads(spec.primary),
+    backupOk = T.ArtLoads(spec.backup),
+  }
+  if st.primaryOk then
+    st.using, st.via = spec.primary, "primary"
+  elseif st.backupOk then
+    st.using, st.via = spec.backup, "backup"
+  end
+  T.artStatus[slot] = st
+  return st.using
+end
+
+--- Set `tex` to a slot's resolved art. Returns true when the texture
+--- now wears Blizzard art; false when the slot did not resolve (or the
+--- texture itself refused), in which case the texture is hidden and
+--- whatever the caller drew beneath it — the current art — stands.
+function T.ArtApply(tex, slot)
+  if type(tex) ~= "table" then return false end
+  local id = T.ArtFile(slot)
+  local ok = false
+  if id and type(tex.SetTexture) == "function" then
+    local okc, r = pcall(tex.SetTexture, tex, id)
+    ok = okc and r == true
+  end
+  if ok then
+    if type(tex.Show) == "function" then pcall(tex.Show, tex) end
+    return true
+  end
+  if type(tex.Hide) == "function" then pcall(tex.Hide, tex) end
+  return false
+end
+
+--- One line per slot, in T.artOrder: what was probed, what answered,
+--- and what the window is therefore wearing. `/mp texcheck` prints
+--- these verbatim; resolving here means the report is the client's
+--- live answer even if the window was never opened.
+function T.ArtReport()
+  local lines = {}
+  for _, slot in ipairs(T.artOrder) do
+    local spec = T.art[slot]
+    if type(spec) == "table" then
+      T.ArtFile(slot)
+      local st = T.artStatus[slot] or {}
+      local function mark(ok) return ok and "loaded" or "MISSING" end
+      local using
+      if st.using then
+        using = ("using %d (%s)"):format(st.using, tostring(st.via))
+      else
+        using = "using the pack's own art (fallback)"
+      end
+      lines[#lines + 1] = ("%s: %d %s, backup %d %s - %s"):format(
+        spec.label, spec.primary, mark(st.primaryOk),
+        spec.backup, mark(st.backupOk), using)
+    end
+  end
+  return lines
+end
+
 -- ── Insets ────────────────────────────────────────────────────────────────
 T.inset = {
   edge = { left = 1, right = 1, top = 1, bottom = 1 },
