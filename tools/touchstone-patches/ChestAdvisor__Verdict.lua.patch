@@ -586,6 +586,26 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 # (net-sized-text) Jeremy's Dec 4 ruling ("Yes to the +34 net fix"): Verdict.sizedTradeOffText folds Spell Power into Healing on both tables — when the profile reads Spell Power as Healing, the same fold orderVerdict judges with — before it differences them, so the sized segment prints NET swap deltas (+4 Healing Power for the owner's Zweihander against his +30 Spell Power hammer) instead of the candidate's gross word (+34) the unfolded healer view carried. Text only: no ranking, verdict or detail changes; the model's tables are untouched (the fold copies). tests/touchstone_net_sized_text_spec.lua pins the owner's full line.
 THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's detail gains two computed fields for the pair fold in ChestAdvisor.lua: decidingLoss (the priced loss the verdict names — a fence's own named loss where a fence decided, else the first priced loss in the profile's tier order on the pair as it arrived) and lossShare (the total pool-share loss over the pair as it arrived). Neither feeds back into any verdict. Verdict.poolFromTotals is also published so the fold's fallback share uses the verdicts' own pool derivation.
 # Combined at the v0.3.51 ship merge (PRs #195 + #197): this patch also carries Verdict.cannotEquipLevel — the cannot-equip gate's level member named structurally, so Verdict.evaluate can promote a level decline to BLOCKED — alongside the pair fold's decidingLoss / lossShare detail fields and the published poolFromTotals. Regenerated against the pin; the hunks were not hand-merged.
+#
+# THE DUNGEON HEALER ARM + THE NET DELTA LINE (Jeremy, Dec 5, 2026).
+# Two changes ride this patch from this commit. (1) The mirror
+# tier's multiple: in the Dungeon context a list that ranks Healing
+# takes the Leveling 1-to-1 (strictly greater) instead of the
+# 3-to-1 — Intellect is worth more to a dungeon healer (mana for
+# long pulls, no drinking between packs); Raid keeps 3-to-1 for
+# every list and Dungeon non-healers keep it. Corpus receipt:
+# exactly 47 kind flips with the SpellDamage pool (60 without), all
+# Trade-off -> Upgrade, all Dungeon healers, nothing else moved.
+# (2) Verdict.statDeltas takes the row's resolved profile and, on a
+# list that reads Spell Power as Healing, prints the NET delta
+# line: Spell Power folded into Healing (the sizedTerms seam) and
+# the damage family collapsed per side ((SpellDamage + SpellPower)
+# summed per side, the gain fence's own sum), so the Zweihander
+# line reads +4 Healing / -19 Spell Damage, the client's own
+# replace-box numbers. Text only — no verdict moves. Specs:
+# tests/touchstone_dungeon_healer_tier_spec.lua,
+# tests/touchstone_net_delta_line_spec.lua,
+# tests/touchstone_zweihander_fixture_spec.lua.
 @@ -347,8 +347,10 @@
  -- candidate replaces, so the worn item is what it must be measured against.
  -- For the slots that HAVE an armor type, and only when the worn material is
@@ -1080,7 +1100,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4201,12 +4530,4170 @@
+@@ -4201,12 +4530,4204 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -3610,11 +3630,19 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
 +-- 1-to-1, STRICTLY greater — gain * pool > loss * gainPool, the
 +-- same strict compare the mirror fence's own qualifying test (b)
 +-- already makes, so in Leveling the tier's real gate is test (ii),
-+-- the combined other losses. Dungeon and Raid keep the 3-to-1, >=
-+-- as ruled Dec 3, and level 60 keeps it everywhere. Test (ii) is
++-- the combined other losses. Raid keeps the 3-to-1, >= as ruled
++-- Dec 3, and level 60 keeps it everywhere. Test (ii) is
 +-- unchanged in every context. The converted line names the
 +-- multiple it used: at 1-to-1 it says the gain's share is "a bigger
 +-- share than the top stat loses", never "three times".
++--
++-- THE DUNGEON HEALER ARM (Mightie, Dec 5, 2026): the same 1-to-1
++-- now also stands in the Dungeon context for a list that ranks
++-- Healing — the healer arm at the tier site reads these same two
++-- constants and makes the same strictly-greater compare. Dungeon
++-- lists that do not rank Healing keep the 3-to-1, and Raid keeps
++-- it for every list, healers included, until the totals-aware
++-- model lands.
 +Verdict.MIRROR_UPGRADE_LEVELING_NUM = 1
 +Verdict.MIRROR_UPGRADE_LEVELING_DEN = 1
 +
@@ -4162,14 +4190,40 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
 +				-- is decided here, on the same pair the fence named.
 +				-- The multiple is context-keyed (Mightie, Dec 4, 2026):
 +				-- in the Leveling context below 60 it stands at 1-to-1
-+				-- (see Verdict.MIRROR_UPGRADE_LEVELING_NUM); Dungeon
-+				-- and Raid keep the 3-to-1 of the Dec 3 ruling.
++				-- (see Verdict.MIRROR_UPGRADE_LEVELING_NUM); Raid keeps
++				-- the 3-to-1 of the Dec 3 ruling for every list, and
++				-- Dungeon keeps it for every list but a healer's (the
++				-- arm below, Dec 5).
 +				local unum = tonumber(Verdict.MIRROR_UPGRADE_NUM) or 3
 +				local uden = tonumber(Verdict.MIRROR_UPGRADE_DEN) or 1
 +				local levelingTier = false
 +				local tierLevel = Verdict.playerLevel(spec)
 +				if type(spec) == "table" and spec.context == "leveling"
 +					and not (type(tierLevel) == "number" and tierLevel >= 60) then
++					unum = tonumber(Verdict.MIRROR_UPGRADE_LEVELING_NUM) or 1
++					uden = tonumber(Verdict.MIRROR_UPGRADE_LEVELING_DEN) or 1
++					levelingTier = true
++				end
++				-- THE DUNGEON HEALER ARM (Mightie, Dec 5, 2026, from
++				-- live play on the shipped build): in the Dungeon
++				-- context a HEALER list — one that ranks Healing, the
++				-- profile arm of Verdict.healerModelFor — takes the
++				-- same 1-to-1 strictly-greater tier as Leveling.
++				-- Intellect is worth more to a healer in a dungeon
++				-- than on the road (mana for long pulls, no drinking
++				-- between packs), so the 3-to-1 stopped exactly the
++				-- conversions a dungeon healer makes: his Windchaser
++				-- and Silkstream Cuffs both read Trade-off in Dungeon
++				-- on numbers that convert in Leveling. Raid keeps the
++				-- 3-to-1 for healers too, until the totals-aware model
++				-- lands; a Dungeon list that does not rank Healing is
++				-- untouched. The flag is the Leveling one on purpose:
++				-- test (i) below then makes the same strictly-greater
++				-- compare, so the two 1-to-1 contexts can never drift
++				-- into different tiers.
++				if not levelingTier and type(spec) == "table"
++					and spec.context == "dungeon"
++					and ranksWord(profile, "Healing") then
 +					unum = tonumber(Verdict.MIRROR_UPGRADE_LEVELING_NUM) or 1
 +					uden = tonumber(Verdict.MIRROR_UPGRADE_LEVELING_DEN) or 1
 +					levelingTier = true
@@ -5257,7 +5311,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4458,6 +8945,24 @@
+@@ -4458,6 +8979,24 @@
  	return CANNOT_EQUIP_LEAD .. "this character cannot use it"
  end
  
@@ -5282,7 +5336,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  -- `slotWord` (card t_d88b7f28, item 3) is OPTIONAL and is the display word for
  -- the worn slot this pair is judged in ("chest", "legs", "finger"). It is used by
  -- ONE branch — the empty-slot shortcut, gate 6 — so that the reason names the
-@@ -4565,6 +9070,15 @@
+@@ -4565,6 +9104,15 @@
  	if type(totals) ~= "table" then return nil end
  	local A = rawget(_G, "Arbitration")
  	if type(A) ~= "table" or type(A.judge) ~= "function" then return nil end
@@ -5298,7 +5352,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
  	if not ok then return nil end
  	if type(v) ~= "table" then
-@@ -4586,10 +9100,15 @@
+@@ -4586,10 +9134,15 @@
  	-- §4.4, in ONE place: the survival axis may only speak inside the band.
  	if v.state == "SIDEGRADE" then
  		local sv = survivalVerdict(v.survival)
@@ -5315,7 +5369,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  				reason = reason:sub(1, pos - 1) .. SURVIVAL_SENTENCE[sv]
  					.. reason:sub(pos + #TIE_SENTENCE)
  			end
-@@ -4695,12 +9214,24 @@
+@@ -4695,12 +9248,24 @@
  	--     "eligibility unconfirmed" wording, byte for byte. The secret check
  	--     comes FIRST: a secret value that compares equal to `false` is not a
  	--     decision we are allowed to read, so it stays unconfirmed.
@@ -5341,7 +5395,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  			return "UNKNOWN", Verdict.cannotEquipReason(candLines, spec_)
  		end
  		local detail
-@@ -4782,9 +9313,14 @@
+@@ -4782,9 +9347,14 @@
  	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
  	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
  	-- candidate against the class's best and hard-blocked upgrades the player
@@ -5359,7 +5413,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  	-- Unknown lines have already returned, so this does not hide a stat we
  	-- failed to read, and an unreadable WORN material falls through unchanged.
  	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
-@@ -4805,8 +9341,15 @@
+@@ -4805,8 +9375,15 @@
  		if emptySlot then return verdict, reason end
  		local why = Verdict.lowerArmorReason(candLines, eqLines)
  		if why ~= nil then
@@ -5376,7 +5430,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  			end
  			return "NOT_UPGRADE", why
  		end
-@@ -4952,123 +9495,181 @@
+@@ -4952,123 +9529,181 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -5664,7 +5718,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  end
  
  
-@@ -5134,7 +9735,7 @@
+@@ -5134,7 +9769,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -5673,7 +5727,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5869,12 +10470,20 @@
+@@ -5869,12 +10504,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -5697,7 +5751,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5933,10 +10542,12 @@
+@@ -5933,10 +10576,12 @@
  		end
  	end
  
@@ -5714,7 +5768,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6498,6 +11109,291 @@
+@@ -6498,6 +11143,291 @@
  -- its own value (spelled ONCE, at its definition above) so a re-spelling of that
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
@@ -6006,7 +6060,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
-@@ -6687,6 +11583,194 @@
+@@ -6687,6 +11617,194 @@
  		end
  	end
  
@@ -6201,7 +6255,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6902,6 +11986,7 @@
+@@ -6902,6 +12020,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  
@@ -6209,7 +6263,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  	if not suppressed and next(eqStats) == nil then
  		-- The worn weapon carries NO stat at all: a KNOWN absence (every line on
  		-- it parsed cleanly, so nothing suppressed and no stat is hidden), not a
-@@ -6952,12 +12037,20 @@
+@@ -6952,12 +12071,20 @@
  	-- t_4590ab7e, item 2); the weights the layer consults are reached through
  	-- class/role/clientRole, which are carried across unchanged.
  	--
@@ -6235,3 +6289,72 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  	return answer(ev, er, ed)
  end
  
+@@ -7134,14 +12261,54 @@
+ --
+ -- Returns an array of { word = <stat word>, delta = <candidate - equipped> }.
+ -- Neither input table is mutated.
+-function Verdict.statDeltas(candStats, eqStats, order)
++--
++-- THE NET LINE (Mightie, Dec 5, 2026). The optional fourth argument is
++-- the row's resolved profile, and on a list that reads Spell Power as
++-- Healing (Verdict.healingAbsorbsSpellPower) the line speaks the same
++-- NET the verdict judged, in the engine's two spell conventions:
++-- Spell Power folds into Healing (the sizedTerms seam — a +34 Healing
++-- candidate against a worn +30 Spell Power is a +4 gain, never the
++-- gross +34 beside a separate −30), and the damage family collapses
++-- PER SIDE — (SpellDamage + SpellPower) summed on each side before
++-- the difference, the gain fence's and the veto's own sum — so that
++-- pair reads −19 Spell Damage, the number the client's own
++-- "if you replace this item" box prints. The damage sum is taken on
++-- the pair AS IT ARRIVED, before the fold moves Spell Power into
++-- Healing, exactly as the fence takes it; Spell Power itself is
++-- never printed on a folded line, because both conventions have
++-- already spent it. No profile, or a list that ranks Spell Power
++-- itself, and every byte is the line this function has always
++-- printed: a list that ranks the word keeps it where the page put
++-- it, here as there. Text only — nothing here feeds a verdict — and
++-- the fold copies, so neither input table is mutated.
++function Verdict.statDeltas(candStats, eqStats, order, profile)
+ 	local out, seen = {}, {}
+ 	local cand = (type(candStats) == "table") and candStats or nil
+ 	local eq   = (type(eqStats)   == "table") and eqStats   or nil
+ 
++	local folding = type(profile) == "table"
++		and Verdict.healingAbsorbsSpellPower(profile)
++	local damageDelta = nil
++	if folding then
++		damageDelta = ((tonumber(cand and cand.SpellDamage) or 0)
++				+ (tonumber(cand and cand.SpellPower) or 0))
++			- ((tonumber(eq and eq.SpellDamage) or 0)
++				+ (tonumber(eq and eq.SpellPower) or 0))
++		local foldedCand = Verdict.foldSpellPowerIntoHealing(cand)
++		local foldedEq = Verdict.foldSpellPowerIntoHealing(eq)
++		cand, eq = foldedCand, foldedEq
++	end
++
+ 	local function consider(word)
+ 		if type(word) ~= "string" or seen[word] then return end
+ 		seen[word] = true
++		if folding and word == "SpellPower" then return end
++		if folding and word == "SpellDamage" then
++			if damageDelta ~= 0 then
++				out[#out + 1] = { word = word, delta = damageDelta }
++			end
++			return
++		end
+ 		local c = (cand and cand[word]) or 0
+ 		local e = (eq   and eq[word])   or 0
+ 		if c ~= e then out[#out + 1] = { word = word, delta = c - e } end
+@@ -7158,6 +12325,12 @@
+ 	end
+ 	for word in pairs(eq or {}) do
+ 		if not seen[word] then rest[#rest + 1] = word end
++	end
++	-- A folded pair can carry its whole damage movement in Spell Power
++	-- alone, a word the fold removes from both tables: the collapsed
++	-- Spell Damage term must still be offered to the tail.
++	if folding and not seen["SpellDamage"] then
++		rest[#rest + 1] = "SpellDamage"
+ 	end
+ 	table.sort(rest)
+ 	for _, word in ipairs(rest) do consider(word) end
