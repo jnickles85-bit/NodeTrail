@@ -950,6 +950,15 @@ local function getFrame()
 				or ev == "BAG_UPDATE_DELAYED"
 				or ev == "PLAYER_EQUIPMENT_CHANGED"
 			then
+				-- The pool floor's one-time purge (v0.3.60) runs at
+				-- login, before the scan below can learn or judge
+				-- against the pre-fix store — and ONLY here, never
+				-- from a judgement's own reads (a judgement writes
+				-- nothing).
+				if ev == "PLAYER_LOGIN"
+					and type(ChestAdvisor._purgePoolFloorsOnce) == "function" then
+					pcall(ChestAdvisor._purgePoolFloorsOnce)
+				end
 				-- (fk/talent-auto-role, Review round 1) a read taken before the
 				-- talent configs loaded (0 points at login) must not stay cached
 				-- until the next talent event: re-read on entering the world.
@@ -3881,7 +3890,9 @@ end
 -- the memory behind that seam: the store, the learner, the provider
 -- Verdict calls, and the Probe surface (the table + a per-spec reset,
 -- wired into Core.lua's /sf probe arm, plus — v0.3.56 — the record of
--- the last learn attempt and its outcome).
+-- the last learn attempt and its outcome, plus — v0.3.60 — the
+-- one-time purge of everything learned before the attribution fix
+-- and the Probe note its record renders).
 --
 -- THE RULES, as adopted (grid-verified before the build):
 --   * SELF-OBSERVED. floor[word] is the largest live pool word seen in
@@ -3912,6 +3923,89 @@ do
 		if type(n) ~= "number" then return tostring(n) end
 		if n == math.floor(n) then return string.format("%d", n) end
 		return string.format("%.1f", n)
+	end
+
+	-- THE ONE-TIME PURGE (v0.3.60-beta, Jeremy's order, Dec 5, 2026).
+	-- Floors learned under v0.3.57/.58 were learned through the broken
+	-- gear attribution (the base-template read the .59 build replaced):
+	-- its sums explained about half the columns they claimed to, so a
+	-- word could sit in this store at a value the character never
+	-- carried, and the store itself cannot tell a sound entry from a
+	-- poisoned one. The only honest repair is to clear the WHOLE store
+	-- once — anything already in it predates the fixed read, and
+	-- anything sound is re-learned on the next clean snapshot. The
+	-- purge runs from the PLAYER_LOGIN arm, and ONLY there: not at
+	-- file scope (SavedVariables replace the load-time default
+	-- table, so a file-scope purge could run against the default
+	-- and be replaced along with it), and never from this store's
+	-- readers — the provider below is consulted INSIDE judgements,
+	-- and a judgement must write nothing (the healer-weapon seam's
+	-- law, pinned by its spec's section F). Login precedes every
+	-- scan, learn and judgement the client can make, so no path
+	-- reaches the old floors first. The record it leaves
+	-- (ChestAdvisorDB.poolFloorPurge — the version, the date, and
+	-- how many profile tables / words were cleared) is what makes
+	-- it one-time, and the Probe renders the record while it
+	-- stands: a silent clear would be indistinguishable from the
+	-- silent refusals this section exists to end.
+	local purgeChecked = false
+	local function purgeStamp()
+		local d, t = rawget(_G, "date"), rawget(_G, "time")
+		if type(d) == "function" and type(t) == "function" then
+			local ok, s = pcall(d, "%Y-%m-%d %H:%M:%S", t())
+			if ok and type(s) == "string" then return s end
+		end
+		return nil
+	end
+	local function purgePoolFloorsOnce()
+		if purgeChecked then return end
+		if type(ChestAdvisorDB) ~= "table" then return end
+		purgeChecked = true
+		if ChestAdvisorDB.poolFloorPurge ~= nil then return end
+		local store = ChestAdvisorDB.poolFloors
+		local profiles, words = 0, 0
+		if type(store) == "table" then
+			for _, prof in pairs(store) do
+				if type(prof) == "table" then
+					profiles = profiles + 1
+					for _, tbl in pairs(prof) do
+						if type(tbl) == "table" then
+							for _ in pairs(tbl) do words = words + 1 end
+						end
+					end
+				end
+			end
+		end
+		ChestAdvisorDB.poolFloors = nil
+		ChestAdvisorDB.poolFloorPurge = {
+			by = "v0.3.60-beta",
+			when = purgeStamp(),
+			profiles = profiles,
+			words = words,
+		}
+	end
+	-- Published for the PLAYER_LOGIN arm and the specs.
+	ChestAdvisor._purgePoolFloorsOnce = purgePoolFloorsOnce
+
+	-- The Probe's purge note, rendered from the record: what was
+	-- removed, when, and by which build. Silent when nothing was
+	-- removed — a fresh install has nothing to explain — while the
+	-- record itself stands in the DB either way, which is what keeps
+	-- the purge one-time across relogs.
+	local function poolFloorPurgeLine()
+		if type(ChestAdvisorDB) ~= "table" then return nil end
+		local rec = ChestAdvisorDB.poolFloorPurge
+		if type(rec) ~= "table" then return nil end
+		local words = tonumber(rec.words) or 0
+		if words <= 0 then return nil end
+		local profiles = tonumber(rec.profiles) or 0
+		return string.format(
+			"pool floors: cleared once by %s (floors learned before the attribution fix were unreliable)"
+			.. " — %d entr%s in %d profile table%s removed%s",
+			tostring(rec.by or "v0.3.60-beta"),
+			words, (words == 1) and "y" or "ies",
+			profiles, (profiles == 1) and "" or "s",
+			(type(rec.when) == "string") and (" on " .. rec.when) or "")
 	end
 
 	local function floorStore(create)
@@ -4369,7 +4463,9 @@ do
 		local lines = {}
 		if type(store) ~= "table" then
 			lines[1] = "pool floors: none learned yet — verdicts use live pools"
-			lines[2] = ChestAdvisor._poolFloorDiag()
+			local purgeLine = poolFloorPurgeLine()
+			if purgeLine ~= nil then lines[#lines + 1] = purgeLine end
+			lines[#lines + 1] = ChestAdvisor._poolFloorDiag()
 			return lines
 		end
 		local keys = {}
@@ -4410,6 +4506,11 @@ do
 		if not any then
 			lines[1] = "pool floors: none learned yet — verdicts use live pools"
 		end
+		-- The one-time purge's note (v0.3.60) rides above the attempt
+		-- line, from its DB record — it survives relogs exactly as
+		-- long as the record does.
+		local purgeLine = poolFloorPurgeLine()
+		if purgeLine ~= nil then lines[#lines + 1] = purgeLine end
 		-- The last learn attempt rides the same surface (v0.3.56):
 		-- when it happened, and what it did or why it was skipped.
 		lines[#lines + 1] = ChestAdvisor._poolFloorDiag()
