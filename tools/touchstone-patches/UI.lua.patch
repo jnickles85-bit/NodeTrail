@@ -19,14 +19,8 @@ Phase 1 (the pack's visual pass, structure): the hosted body loses its inner rai
 Phase 2 groundwork (the pack's visual pass, Dec 5): the header medallion and the summary tiles take the client's own art when the host theme's probe finds it on this client - the medallion's shipped ring hides for the client's ring (T.art 'medallion'), and each tile gains the client's panel-button plate under its counts (T.art 'tileBg'), centre-cropped. Both read the host's published theme (MightiePackTheme.ArtApply); an unresolved slot changes nothing - the shipped ring and the flat tile stand exactly as before. Presentation only; no verdict or layout change.
 Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is withdrawn - the panel-button texture probed fine on the owner's client and rendered as a red slab that never filled the tile, so the tiles keep their flat fill and verdict edge, and the host theme's art table records the slot as pack art by choice (no texture is probed for it). The medallion hunk stands as written above: the client's ring still replaces the shipped ring when the probe finds it.
 (upgrades-view-fixes) Dec 5, 2026: the four summary tiles take mouse clicks — a click sets the Upgrades tab's verdict filter through SF.UpgradesTabSetFilter (looked up at click time) and selects the Upgrades page. Tile art, counts and layout are unchanged.
-@@ -28,20 +28,27 @@ local C = SF.Colors
- local mainFrame
- local tabButtons = {}
- local contentFrame
- local contentHost
- -- The tab ids the window can show. "upgrades" is the default (audit U1): it is
- -- the advisor's own verdict list, it exists after the export retirement, and it
- -- is the product. "log" is the disagreement log; "options" is the settings
+(upgrades-view-fixes) Dec 5, 2026: the summary tiles are created as Buttons, not Frames. The tile click sets an OnClick script, and OnClick is a Button script type: the real client throws on SetScript("OnClick") for a plain Frame, and the throw landed inside createMainFrame before the content frame was created, so the hosted window opened with every page empty (the blank-window bug). One word — the EnableMouse call and the click body are unchanged.
+@@ -35,6 +35,13 @@
  -- surface (role / toast / tooltip / minimap / diagnostics).
  local TAB_ORDER = { "upgrades", "log", "options" }
  local TAB_LABELS = { upgrades = "Upgrades", log = "Log", options = "Settings" }
@@ -40,21 +34,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
  -- A tab id that is not registered (a caller asked for a tab that does not
  -- exist, or the registry loaded late) falls back to the default rather than
  -- rendering an empty host.
- local FALLBACK_TAB = "upgrades"
- local activeTab = "upgrades"
- -- The tab whose renderer last ran, so a releaser fires on a real switch only.
- local renderedTab
- local tabRenderers = {}
- local tabReleasers = {}
- -- One host frame per tab id, created lazily on first show and NEVER unparented.
-@@ -72,20 +79,26 @@ end
- -- created loses what it has). Unclaimed — the normal standalone case — every
- -- path below is the code that was here before.
- --
- -- `chrome` holds direct references to the parts hosting removes, and is empty
- -- when the flag was set before creation. Nothing here matches a child by its
- -- height or its name: that is how the previous attempt at this got it wrong.
- local hostedChrome = false
+@@ -79,6 +86,12 @@
  local chrome = {}        -- titleBar / close / title / subtitle / strip, when built
  local uiButtons = {}     -- every button SF.UI_CreateButton made, for late repaint
  local accentPainters = {} -- repaint callbacks for accent content built earlier
@@ -67,21 +47,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
  
  -- A flat fill: no border art, so NO insets. A WHITE8X8 fill with insets paints
  -- its colour inside them, leaving a transparent ring between the fill and the
- -- frame's edge. Backdrop insets belong to border art; a flat colour never needs
- -- them.
- local FLAT_BACKDROP = {
-   bgFile = "Interface\\Buttons\\WHITE8x8",
-   tile = false, tileSize = 0,
-   insets = { left = 0, right = 0, top = 0, bottom = 0 },
- }
-@@ -119,24 +132,46 @@ function SF.UI_SetAccent(fs)
-   return true
- end
- 
- --- Register a repaint for accent-coloured content that is not a plain
- --- FontString colour (a string that carries its accent as a colour CODE, e.g.
- --- the Settings About block). SF.RepaintAccent runs every registered painter.
- function SF.OnAccentRepaint(fn)
+@@ -126,10 +139,32 @@
    if type(fn) == "function" then accentPainters[#accentPainters + 1] = fn end
  end
  
@@ -114,21 +80,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
  
  --- Repaint everything that carries the accent: registered painters plus the
  --- live chrome. A host calls this after SF.SetTheme, so a palette set late is
- --- applied to widgets that already exist.
- function SF.RepaintAccent()
-   for _, btn in pairs(tabButtons) do
-     paintTabPlate(btn, btn.tabId == activeTab)
-   end
-   for _, btn in ipairs(uiButtons) do
-     if btn._primary then
-@@ -204,31 +239,52 @@ paintTabPlate = function(btn, selected)
-       btn.label:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
-     end
-   elseif selected then
-     applyBackdrop(btn, C.surfaceHover, C.accent, 1, 0.9)
-     SF.UI_SetAccent(btn.label)
-   else
-     applyBackdrop(btn, C.bg, C.border, 0.6, 0.7)
+@@ -211,17 +246,38 @@
      btn.label:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
    end
  
@@ -170,21 +122,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
        btn.__underline:Show()
      end
    elseif type(btn.__underline) == "table" then
-     btn.__underline:Hide()
-   end
-   return true
- end
- 
- function SF.UI_CreateButton(parent, text, width, height)
-   local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
-@@ -391,20 +447,30 @@ local function selectTab(id)
-   -- Show THIS tab's persistent host; hide every other. No CreateFrame, no
-   -- SetParent(nil) — the hosts are made once and live for the session.
-   for tid, h in pairs(tabHosts) do
-     if tid == id then h:Show() else h:Hide() end
-   end
- 
-   if tabRenderers[id] and contentHost then
+@@ -398,6 +454,16 @@
      tabRenderers[id](contentHost)
      renderedTab = id
    end
@@ -201,24 +139,12 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
  end
  
  function SF.SelectTab(id)
-   if not mainFrame then
-     SF.ShowMain()
-   end
-   selectTab(id)
- end
- 
- local function savePosition()
-@@ -472,20 +538,309 @@ function SF.GetWindowScale()
- end
- 
- function SF.WindowScaleBounds()
-   return SCALE_MIN, SCALE_MAX, SCALE_STEP
- end
+@@ -477,6 +543,295 @@
  
  function SF.ActiveTab()
    return activeTab
- end
- 
++end
++
 +-- ── The character chip (Concept A Phase 4, element A4) ───────────────────
 +-- At the top of the content area: the player's portrait in a gold-ringed
 +-- medallion, their name, level and class, the spec Touchstone is judging
@@ -506,26 +432,10 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
 +      tile.edge:SetColorTexture(col[1], col[2], col[3], 1)
 +    end
 +  end
-+end
-+
+ end
+ 
  local function createMainFrame()
-   if mainFrame then return mainFrame end
- 
-   local f = CreateFrame("Frame", "StatForgeMainFrame", UIParent, "BackdropTemplate")
-   f:SetSize(920, 620)
-   f:SetFrameStrata("HIGH")
-   f:SetToplevel(true)
-   f:SetMovable(true)
-   f:EnableMouse(true)
-   f:SetClampedToScreen(true)
-@@ -531,63 +886,319 @@ local function createMainFrame()
-     subtitle:SetText("Classic-era item advisor  ·  v" .. SF.VERSION)
-     subtitle:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
-     chrome.subtitle = subtitle
- 
-     local close = CreateFrame("Button", nil, titleBar, "UIPanelCloseButton")
-     close:SetPoint("RIGHT", -4, 0)
-     close:SetScript("OnClick", function() f:Hide() end)
+@@ -538,49 +893,309 @@
      chrome.close = close
    end
  
@@ -538,6 +448,14 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
 -  else
 -    tabStrip:SetPoint("TOPLEFT", titleBar, "BOTTOMLEFT", 12, -8)
 -    tabStrip:SetPoint("TOPRIGHT", titleBar, "BOTTOMRIGHT", -12, -8)
+-  end
+-  tabStrip:SetHeight(32)
+-  chrome.strip = tabStrip
+-
+-  -- Tab strip. The buttons come from the LIVE registry (card t_b7b5f60c): a tab
+-  -- appears iff a module registered it, so a retired tab cannot leave a dead
+-  -- button behind and a new tab cannot be invisible. The order and labels are
+-  -- the window's own (TAB_ORDER / TAB_LABELS); the Upgrades tab leads.
 +  -- THE RAIL (Concept A Phase 3). The body's top tab strip becomes a left
 +  -- sidebar: a brand block (the shipped compass + the product's name), then
 +  -- the live tabs as full-width items with glyphs. chrome.strip keeps its
@@ -596,14 +514,8 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
 +      paintBrand()
 +      SF.UI_SetAccent(brandTitle)
 +    end)
-   end
--  tabStrip:SetHeight(32)
--  chrome.strip = tabStrip
- 
--  -- Tab strip. The buttons come from the LIVE registry (card t_b7b5f60c): a tab
--  -- appears iff a module registered it, so a retired tab cannot leave a dead
--  -- button behind and a new tab cannot be invisible. The order and labels are
--  -- the window's own (TAB_ORDER / TAB_LABELS); the Upgrades tab leads.
++  end
++
 +  -- Rail items. The buttons come from the LIVE registry (card t_b7b5f60c): a
 +  -- tab appears iff a module registered it, so a retired tab cannot leave a
 +  -- dead button behind and a new tab cannot be invisible. The order and
@@ -643,9 +555,10 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
      btn:SetScript("OnClick", function() selectTab(t.id) end)
      tabButtons[t.id] = btn
    end
-+  end
- 
+-
 -  -- content area
++  end
++
 +  -- The character chip (Phase 4): across the top of the content area. The
 +  -- content frame hangs off the chip's bottom, so the chip's two heights
 +  -- (full on Upgrades, one line elsewhere) move the content with it.
@@ -801,7 +714,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
 +    { key = "unknown", label = "CAN'T JUDGE" },
 +  }
 +  for i, def in ipairs(TILE_DEFS) do
-+    local tile = CreateFrame("Frame", nil, chipTiles, "BackdropTemplate")
++    local tile = CreateFrame("Button", nil, chipTiles, "BackdropTemplate")
 +    if i == 1 then
 +      tile:SetPoint("TOPLEFT", chipTiles, "TOPLEFT", 0, 0)
 +      tile:SetPoint("BOTTOMLEFT", chipTiles, "BOTTOMLEFT", 0, 0)
@@ -833,7 +746,11 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
 +    -- (Dec 5, 2026): the filter itself lives on the tab and is looked
 +    -- up at click time — a build without the tab makes the click a
 +    -- no-op — and the click lands the player on that list, where the
-+    -- toggle's label names the filter the tile set.
++    -- toggle's label names the filter the tile set. The tile is a
++    -- Button because OnClick is a Button script type: the real client
++    -- throws when a plain Frame is given one, and that throw landed
++    -- inside createMainFrame before the content frame existed — the
++    -- blank-window bug of Dec 5, 2026.
 +    if type(tile.EnableMouse) == "function" then tile:EnableMouse(true) end
 +    tile:SetScript("OnClick", function()
 +      if type(SF.UpgradesTabSetFilter) == "function" then
@@ -854,21 +771,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
    contentFrame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 16)
    if hostedChrome then
      -- ONE FLAT PLANE. Hosted, the content frame paints no border and no fill:
-     -- the host window's own plane is the only one, and a vendored border here is
-     -- the bordered box around the body that hosting removes.
-     applyFlat(contentFrame, C.surface, 0)
-   else
-     applyBackdrop(contentFrame, C.surface, C.border, 0.6, 0.5)
-   end
- 
-@@ -651,40 +1262,75 @@ function SF.SetHostedChrome(on)
-   if not mainFrame then return true end
-   local f = mainFrame
-   applyFlat(f, C.bg, 0)
-   if type(contentFrame) == "table" then applyFlat(contentFrame, C.surface, 0) end
-   -- The parts hosting removes, by reference. A frame created in hosted mode has
-   -- none of them (the creation path skipped them).
-   if type(chrome.titleBar) == "table" then chrome.titleBar:Hide() end
+@@ -658,12 +1273,19 @@
    if type(chrome.close) == "table" then chrome.close:Hide() end
    if type(chrome.title) == "table" then chrome.title:Hide() end
    if type(chrome.subtitle) == "table" then chrome.subtitle:Hide() end
@@ -877,6 +780,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
 -    chrome.strip:ClearAllPoints()
 -    chrome.strip:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -8)
 -    chrome.strip:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -8)
+-  end
 +  -- No hidden 40px band at the top — and no rail (Phase 1). A frame built
 +  -- standalone keeps its rail frame, frames being undestroyable, but
 +  -- hosting hides it for good; the chip takes the body's left edge, the
@@ -887,23 +791,18 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
 +    chip:ClearAllPoints()
 +    chip:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -8)
 +    chip:SetPoint("TOPRIGHT", f, "TOPRIGHT", -16, 0)
-   end
++  end
 +  layoutChip(activeTab == "upgrades")
 +  refreshChip()
    return true
  end
  
- --- Is a host embedding this window right now?
- function SF.IsHostedChrome()
-   return hostedChrome
- end
- 
- --- The chrome parts hosting removes, by reference (titleBar / close / title /
+@@ -676,6 +1298,34 @@
  --- subtitle / strip). Empty when the frame was created in hosted mode.
  function SF.Chrome()
    return chrome
- end
- 
++end
++
 +--- The host's summary provider (Phase 1): a function returning the verdict
 +--- summary the chip's tiles paint — total / upgrade / tradeoff / refused /
 +--- unknown. The host claims its own summary (the pack window's W.Summary),
@@ -930,26 +829,10 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
 +function SF.SetHostNav(fn)
 +  hostNavHook = type(fn) == "function" and fn or nil
 +  return hostNavHook ~= nil
-+end
-+
- --- The frame the inner tabs render into (a handle, not a measured height).
- function SF.ContentFrame()
-   return contentFrame
  end
  
- function SF.ShowMain(tabId)
-   createMainFrame()
-   mainFrame:Show()
-   mainFrame:Raise()
-   -- U6: an explicit tab wins; otherwise the tab saved last session. The
-@@ -742,34 +1388,68 @@ function SF.ShowFirstUseSplash()
- 
-   local cover = CreateFrame("Frame", nil, mainFrame, "BackdropTemplate")
-   cover:SetAllPoints(mainFrame)
-   cover:SetFrameLevel(mainFrame:GetFrameLevel() + 50)
-   applyBackdrop(cover, C.black, C.border, 0.78, 0)
-   cover:EnableMouse(true)
- 
+ --- The frame the inner tabs render into (a handle, not a measured height).
+@@ -749,7 +1399,41 @@
    local panel = CreateFrame("Frame", nil, cover, "BackdropTemplate")
    panel:SetSize(520, 360)
    panel:SetPoint("CENTER")
@@ -992,12 +875,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
  
    local h = SF.UI_CreateLabel(panel, SF.Accent("Welcome to Touchstone"), "GameFontNormalLarge")
    h:SetPoint("TOP", 0, -24)
-   h:SetJustifyH("CENTER")
- 
-   local body = SF.UI_CreateLabel(panel, "", "GameFontHighlight")
-   body:SetPoint("TOP", h, "BOTTOM", 0, -20)
-   body:SetWidth(460)
-   body:SetJustifyH("LEFT")
+@@ -762,7 +1446,7 @@
    local function bodyText()
      return
        "Touchstone reads the gear you are holding and tells you, in the game, whether it beats what you wear.\n\n" ..
@@ -1006,21 +884,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
        SF.Accent("2.") .. "  A green |cffffffffarrow|r marks an upgrade. An amber |cffffffffsquare|r marks a trade-off: better on some stats, worse on others.\n\n" ..
        SF.Accent("3.") .. "  |cffffffff/ts|r opens this window; |cffffffff/ts help|r lists the commands."
    end
-   body:SetText(bodyText())
-   if type(SF.OnAccentRepaint) == "function" then
-     SF.OnAccentRepaint(function() body:SetText(bodyText()) end)
-   end
-   body:SetTextColor(C.text[1], C.text[2], C.text[3])
- 
-   local ok = SF.UI_CreateButton(panel, "Got it", 140, 32)
-@@ -807,26 +1487,39 @@ function SF.CreateMinimapButton()
-   local btn = CreateFrame("Button", "StatForgeMinimapButton", Minimap)
-   btn:SetSize(32, 32)
-   btn:SetFrameStrata("MEDIUM")
-   btn:SetFrameLevel(8)
-   btn:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
- 
-   local overlay = btn:CreateTexture(nil, "OVERLAY")
+@@ -814,12 +1498,25 @@
    overlay:SetSize(54, 54)
    overlay:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
    overlay:SetPoint("TOPLEFT")
@@ -1048,21 +912,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
    btn.icon = icon
  
    local angle = (StatForgeDB and StatForgeDB.minimapAngle) or 220
-   local function updatePos()
-     local rad = math.rad(angle)
-     local x = math.cos(rad) * 80
-     local y = math.sin(rad) * 80
-     btn:ClearAllPoints()
-     btn:SetPoint("CENTER", Minimap, "CENTER", x, y)
-   end
-@@ -873,10 +1566,56 @@ function SF.CreateMinimapButton()
-     GameTooltip:AddLine("/touchstone  ·  /ts  ·  /up  ·  /sf", 0.5, 0.5, 0.5)
-     GameTooltip:Show()
-   end)
-   btn:SetScript("OnLeave", function()
-     GameTooltip:Hide()
-   end)
- 
+@@ -880,3 +1577,49 @@
    minimapBtn = btn
    return btn
  end

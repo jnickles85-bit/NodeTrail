@@ -1143,7 +1143,7 @@ local function createMainFrame()
     { key = "unknown", label = "CAN'T JUDGE" },
   }
   for i, def in ipairs(TILE_DEFS) do
-    local tile = CreateFrame("Frame", nil, chipTiles, "BackdropTemplate")
+    local tile = CreateFrame("Button", nil, chipTiles, "BackdropTemplate")
     if i == 1 then
       tile:SetPoint("TOPLEFT", chipTiles, "TOPLEFT", 0, 0)
       tile:SetPoint("BOTTOMLEFT", chipTiles, "BOTTOMLEFT", 0, 0)
@@ -1175,7 +1175,11 @@ local function createMainFrame()
     -- (Dec 5, 2026): the filter itself lives on the tab and is looked
     -- up at click time — a build without the tab makes the click a
     -- no-op — and the click lands the player on that list, where the
-    -- toggle's label names the filter the tile set.
+    -- toggle's label names the filter the tile set. The tile is a
+    -- Button because OnClick is a Button script type: the real client
+    -- throws when a plain Frame is given one, and that throw landed
+    -- inside createMainFrame before the content frame existed — the
+    -- blank-window bug of Dec 5, 2026.
     if type(tile.EnableMouse) == "function" then tile:EnableMouse(true) end
     tile:SetScript("OnClick", function()
       if type(SF.UpgradesTabSetFilter) == "function" then
