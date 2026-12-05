@@ -8,6 +8,13 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.49-beta] - 2026-12-04
+
+### Changed
+- **Close-call upgrades are easier to earn while leveling.** When a piece trades a small loss on your top stat for a gain on a lower one, Touchstone used to demand that the gain's share of its pool be three times the loss's share before calling the pair an upgrade — an endgame bar. While leveling (below level 60) the gain now only has to beat the loss's share, one-to-one. Dungeon and Raid judgements are unchanged, and the gain still has to outweigh everything else the swap costs, combined.
+- **The leveling damage guard now watches those upgrades too.** For specs that don't price damage, a swap that would cost more than a tenth of your spell damage or weapon DPS reads Trade-off, with the loss named on its line. The guard now applies to upgrades earned on the close-call test above — and it also catches some pairs earlier builds already called upgrades under the old three-times test, which now read Trade-off with the damage loss named.
+- **Reason lines tell the truth about the bar.** A leveling upgrade decided at the one-to-one test no longer claims the gain was "three times the share" of the loss; it says the gain is a bigger share than the top stat loses.
+
 ## [0.3.48-beta] - 2026-12-04
 
 ### Fixed
