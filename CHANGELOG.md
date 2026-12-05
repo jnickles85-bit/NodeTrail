@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.57-beta] - 2026-12-05
+
+### Fixed
+- **The pool memory now learns in town, camp buffs and all.** The learner from 0.3.55-beta only trusted snapshots with nothing in the buff columns — but on this client those columns carry your gear's own sums, and Camp Benefits can't be cancelled and refreshes in every town, so the memory could go whole sessions without learning a thing. The advisor now does the arithmetic instead: it adds up what your worn gear contributes, subtracts the camp benefits it knows by name (the Enchanted Lute's +9 to every stat and the Faction Banner's +19 Spirit), and learns each stat from what's left — a word is held back only when something it can't account for is still standing in its number, and `/sf probe`'s last-attempt line says which words were held and the exact residue ("Intellect residue +12 after gear and known auras"), or names the camp benefits it attributed when it learns through them. Healing, which no attribute buff touches, learns even while other stats are held. An aura the advisor doesn't know still holds its stats back — that caution is deliberate. Nothing about how verdicts are priced changes.
+
 ## [0.3.56-beta] - 2026-12-05
 
 ### Fixed
