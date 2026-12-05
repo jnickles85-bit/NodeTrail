@@ -8,6 +8,13 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.50-beta] - 2026-12-05
+
+### Changed
+- **One window, one sidebar.** Touchstone's body no longer carries its own inner rail: the pack's sidebar now holds the body's pages (Upgrades / Log / Settings) and Forager's Lookup in labelled groups, with Pack Settings at the foot, and the freed width goes to the gear list. The two summaries the window used to print — the sidebar status line and the strip across the top — are replaced by four tiles at the head of the Touchstone body: Upgrades, Trade-offs, Refused and Can't judge, each "N of M" with an edge in its verdict's colour, counted from the same verdict list the rows below show. The character header is reshaped to match: your portrait in a framed well, your name in your class colour, and your spec and setting beneath it.
+- **Trade-off lines quote net numbers.** Where the piece you are wearing already turns its spell power into healing, the trade-off segment at the head of a verdict line used to quote the candidate's gross figure anyway — "+34 Healing Power" for a swap whose own line then explained the gain was 4. The segment now nets the worn piece's contribution, like the rest of the line: "+4 Healing Power". Verdicts are unchanged; only the quoted size was wrong.
+- **The unmeasured-spirit note prints once.** On a healer whose Spirit regen has not been measured, the sentence "(output not judged: no spirit reading for this character)" used to ride at the end of nearly every row. It now prints once, as a single line above the Upgrades list, and the rows show the bare reason. The item tooltip keeps the full sentence, as before.
+
 ## [0.3.49-beta] - 2026-12-04
 
 ### Changed
