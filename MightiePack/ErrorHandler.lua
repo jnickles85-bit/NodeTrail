@@ -130,6 +130,47 @@ function pkg.ObserveLuaError(msg)
   lastError = body
 end
 
+-- ── Caught errors in dev builds (Jeremy's ruling, Dec 5, 2026) ──────────
+-- The pack's protected wrappers — the window attach, the tab refresh,
+-- the page route — pcall the vendored entry points so a throw can never
+-- crash the window. But a swallowed error is an invisible one: the
+-- blank-window bug lived behind exactly such a wrapper and reached the
+-- owner as silent empty pages, with nothing in chat and nothing in this
+-- capture. So in a DEV build a caught error is surfaced: fed to the
+-- capture above (the bug log the Report-a-bug flow reads) and printed
+-- to chat, once per distinct error so a failing refresh cannot flood
+-- the frame. In a release build the reporter is a no-op and the
+-- wrappers behave exactly as they always have — protected, and silent.
+local surfacedCaught = {}
+
+--- Is this a dev build? The same source the window header's "dev" tag
+--- reads: pkg.PackVersion() answers "dev" when the packager never
+--- substituted a version (a source checkout). Resolved at call time,
+--- like every provider in this pack — never cached at load.
+function pkg.IsDevBuild()
+  if type(pkg.PackVersion) ~= "function" then return false end
+  local ok, v = pcall(pkg.PackVersion)
+  return ok and v == "dev"
+end
+
+--- Surface an error a protected wrapper caught. `site` names the
+--- wrapper; `err` is the pcall's error value. Dev builds only.
+function pkg.ReportCaughtError(site, err)
+  if not pkg.IsDevBuild() then return end
+  local msg = tostring(err or "")
+  if type(pkg.ObserveLuaError) == "function" then
+    pcall(pkg.ObserveLuaError, msg)
+  end
+  if surfacedCaught[msg] then return end
+  surfacedCaught[msg] = true
+  if type(DEFAULT_CHAT_FRAME) == "table"
+    and type(DEFAULT_CHAT_FRAME.AddMessage) == "function" then
+    DEFAULT_CHAT_FRAME:AddMessage(
+      "|cffff6b6bMightiePack dev|r: a protected call failed at "
+      .. tostring(site or "an unnamed site") .. " - " .. msg)
+  end
+end
+
 function pkg.InstallErrorHandler()
   if installed then return end
   if type(seterrorhandler) ~= "function" then return end

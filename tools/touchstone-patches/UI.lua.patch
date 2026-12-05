@@ -16,6 +16,10 @@ Phase 3 (Concept A, Nov 30): the body's top tab strip becomes a left rail — a 
 Concept A Phase 4 (UI): the character chip (A4) at the top of the content area — medallion (portrait + drawn mask/ring), name in the heading serif, level/class, the spec-in-force as a gold pill, the judged upgrade count, a one-line collapsed form on the other tabs, and SF.RefreshChip for the Upgrades tab's layout; the heading serif helper (SF.ApplyHeadingFont, EB Garamond SemiBold shipped by the pack) on the brand title and chip name; the first-use splash panel's ring drawn from panel-edge; the minimap button's compass icon and accent-tinted ring.
 (chip-fix) the spec pill takes the card pills' anatomy (whole cap, flipped cap, plain stretch — pill-cap.tga is a cap, not a strip), and the medallion wears the class badge from UI-Classes-Circles (SetPortraitTexture renders black on this client); the painted-square mask is gone, an alpha-disc mask texture crops the badge where the client offers one.
 Phase 1 (the pack's visual pass, structure): the hosted body loses its inner rail — the pack window's sidebar carries the navigation now, its TOUCHSTONE group switching these pages through the new SF.SetHostNav hook, which every page switch reports to. The character chip becomes the header: anchored at the body's own left edge, the player's name in their class colour (the client's class-colour table; nothing else takes a class colour), spec and scenario beneath it, the spec pill and the chip's own count line retired, and the sub line published on the chrome table with the chip's other parts (chrome.chipSub — Phase 4 never published it). Four summary tiles hang under the header zone — Upgrades / Trade-offs / Refused / Can't judge, each a count of the total with a verdict-coloured left edge — painted from the host's claimed summary provider (SF.SetSummaryProvider / SF.RefreshTiles), the same W.Summary table the pack's retired sidebar line and top strip read, so the tiles cannot count the verdicts a second way. Edge colours resolve through the host theme's ledger tokens. Standalone is untouched: no provider is ever claimed there, the rail builds exactly as before, and the chip keeps its Phase 4 shape.
+Phase 2 groundwork (the pack's visual pass, Dec 5): the header medallion and the summary tiles take the client's own art when the host theme's probe finds it on this client - the medallion's shipped ring hides for the client's ring (T.art 'medallion'), and each tile gains the client's panel-button plate under its counts (T.art 'tileBg'), centre-cropped. Both read the host's published theme (MightiePackTheme.ArtApply); an unresolved slot changes nothing - the shipped ring and the flat tile stand exactly as before. Presentation only; no verdict or layout change.
+Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is withdrawn - the panel-button texture probed fine on the owner's client and rendered as a red slab that never filled the tile, so the tiles keep their flat fill and verdict edge, and the host theme's art table records the slot as pack art by choice (no texture is probed for it). The medallion hunk stands as written above: the client's ring still replaces the shipped ring when the probe finds it.
+(upgrades-view-fixes) Dec 5, 2026: the four summary tiles take mouse clicks — a click sets the Upgrades tab's verdict filter through SF.UpgradesTabSetFilter (looked up at click time) and selects the Upgrades page. Tile art, counts and layout are unchanged.
+(upgrades-view-fixes) Dec 5, 2026: the summary tiles are created as Buttons, not Frames. The tile click sets an OnClick script, and OnClick is a Button script type: the real client throws on SetScript("OnClick") for a plain Frame, and the throw landed inside createMainFrame before the content frame was created, so the hosted window opened with every page empty (the blank-window bug). One word — the EnableMouse call and the click body are unchanged.
 @@ -35,6 +35,13 @@
  -- surface (role / toast / tooltip / minimap / diagnostics).
  local TAB_ORDER = { "upgrades", "log", "options" }
@@ -431,7 +435,7 @@ Phase 1 (the pack's visual pass, structure): the hosted body loses its inner rai
  end
  
  local function createMainFrame()
-@@ -538,49 +893,273 @@
+@@ -538,49 +893,309 @@
      chrome.close = close
    end
  
@@ -607,6 +611,21 @@ Phase 1 (the pack's visual pass, structure): the hosted body loses its inner rai
 +    paintRing()
 +    accentPainters[#accentPainters + 1] = paintRing
 +    chipMedallion.__ring = ring
++    -- Phase 2 groundwork (the pack's visual pass): the client's own ring
++    -- around the badge, when this client carries it. The host theme's
++    -- probe decides (MightiePackTheme — the same published read the
++    -- tiles take below); the art texture draws where the shipped ring
++    -- draws, and when it answers the shipped ring hides. When it does
++    -- not, the shipped ring stands exactly as it was.
++    local theme = rawget(_G, "MightiePackTheme")
++    if type(theme) == "table" and type(theme.ArtApply) == "function" then
++      local art = chipMedallion:CreateTexture(nil, "OVERLAY")
++      art:SetAllPoints(chipMedallion)
++      if theme.ArtApply(art, "medallion") then
++        ring:Hide()
++        chipMedallion.__artRing = art
++      end
++    end
 +  end
 +  chipName = SF.UI_CreateLabel(chip, "", "GameFontNormalLarge")
 +  chipName:SetPoint("TOPLEFT", chipMedallion, "TOPRIGHT", 10, 2)
@@ -695,7 +714,7 @@ Phase 1 (the pack's visual pass, structure): the hosted body loses its inner rai
 +    { key = "unknown", label = "CAN'T JUDGE" },
 +  }
 +  for i, def in ipairs(TILE_DEFS) do
-+    local tile = CreateFrame("Frame", nil, chipTiles, "BackdropTemplate")
++    local tile = CreateFrame("Button", nil, chipTiles, "BackdropTemplate")
 +    if i == 1 then
 +      tile:SetPoint("TOPLEFT", chipTiles, "TOPLEFT", 0, 0)
 +      tile:SetPoint("BOTTOMLEFT", chipTiles, "BOTTOMLEFT", 0, 0)
@@ -704,6 +723,11 @@ Phase 1 (the pack's visual pass, structure): the hosted body loses its inner rai
 +      tile:SetPoint("BOTTOMLEFT", chipTileList[i - 1], "BOTTOMRIGHT", TILE_GAP, 0)
 +    end
 +    applyFlat(tile, C.surface, 1)
++    -- The tiles wear this flat fill and their verdict edge, full stop
++    -- (Phase 2 fix pass): the groundwork's panel-button plate probed
++    -- fine on the owner's client and rendered as a red slab that never
++    -- filled the tile, so the slot is pack art by choice — the host
++    -- theme's art table records it, and /mp texcheck reports it so.
 +    local edge = tile:CreateTexture(nil, "ARTWORK")
 +    edge:SetPoint("TOPLEFT", tile, "TOPLEFT", 0, 0)
 +    edge:SetPoint("BOTTOMLEFT", tile, "BOTTOMLEFT", 0, 0)
@@ -718,6 +742,22 @@ Phase 1 (the pack's visual pass, structure): the hosted body loses its inner rai
 +    of:SetTextColor(C.textDim[1], C.textDim[2], C.textDim[3])
 +    tile.key, tile.edge, tile.label, tile.count, tile.of =
 +      def.key, edge, label, count, of
++    -- Clicking a tile filters the Upgrades list to the tile's verdict
++    -- (Dec 5, 2026): the filter itself lives on the tab and is looked
++    -- up at click time — a build without the tab makes the click a
++    -- no-op — and the click lands the player on that list, where the
++    -- toggle's label names the filter the tile set. The tile is a
++    -- Button because OnClick is a Button script type: the real client
++    -- throws when a plain Frame is given one, and that throw landed
++    -- inside createMainFrame before the content frame existed — the
++    -- blank-window bug of Dec 5, 2026.
++    if type(tile.EnableMouse) == "function" then tile:EnableMouse(true) end
++    tile:SetScript("OnClick", function()
++      if type(SF.UpgradesTabSetFilter) == "function" then
++        pcall(SF.UpgradesTabSetFilter, def.key)
++      end
++      selectTab("upgrades")
++    end)
 +    chipTileList[#chipTileList + 1] = tile
 +  end
 +  chrome.tiles = chipTiles
@@ -731,7 +771,7 @@ Phase 1 (the pack's visual pass, structure): the hosted body loses its inner rai
    contentFrame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 16)
    if hostedChrome then
      -- ONE FLAT PLANE. Hosted, the content frame paints no border and no fill:
-@@ -658,12 +1237,19 @@
+@@ -658,12 +1273,19 @@
    if type(chrome.close) == "table" then chrome.close:Hide() end
    if type(chrome.title) == "table" then chrome.title:Hide() end
    if type(chrome.subtitle) == "table" then chrome.subtitle:Hide() end
@@ -757,7 +797,7 @@ Phase 1 (the pack's visual pass, structure): the hosted body loses its inner rai
    return true
  end
  
-@@ -676,6 +1262,34 @@
+@@ -676,6 +1298,34 @@
  --- subtitle / strip). Empty when the frame was created in hosted mode.
  function SF.Chrome()
    return chrome
@@ -792,7 +832,7 @@ Phase 1 (the pack's visual pass, structure): the hosted body loses its inner rai
  end
  
  --- The frame the inner tabs render into (a handle, not a measured height).
-@@ -749,7 +1363,41 @@
+@@ -749,7 +1399,41 @@
    local panel = CreateFrame("Frame", nil, cover, "BackdropTemplate")
    panel:SetSize(520, 360)
    panel:SetPoint("CENTER")
@@ -835,7 +875,7 @@ Phase 1 (the pack's visual pass, structure): the hosted body loses its inner rai
  
    local h = SF.UI_CreateLabel(panel, SF.Accent("Welcome to Touchstone"), "GameFontNormalLarge")
    h:SetPoint("TOP", 0, -24)
-@@ -762,7 +1410,7 @@
+@@ -762,7 +1446,7 @@
    local function bodyText()
      return
        "Touchstone reads the gear you are holding and tells you, in the game, whether it beats what you wear.\n\n" ..
@@ -844,7 +884,7 @@ Phase 1 (the pack's visual pass, structure): the hosted body loses its inner rai
        SF.Accent("2.") .. "  A green |cffffffffarrow|r marks an upgrade. An amber |cffffffffsquare|r marks a trade-off: better on some stats, worse on others.\n\n" ..
        SF.Accent("3.") .. "  |cffffffff/ts|r opens this window; |cffffffff/ts help|r lists the commands."
    end
-@@ -814,12 +1462,25 @@
+@@ -814,12 +1498,25 @@
    overlay:SetSize(54, 54)
    overlay:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
    overlay:SetPoint("TOPLEFT")
@@ -872,7 +912,7 @@ Phase 1 (the pack's visual pass, structure): the hosted body loses its inner rai
    btn.icon = icon
  
    local angle = (StatForgeDB and StatForgeDB.minimapAngle) or 220
-@@ -880,3 +1541,49 @@
+@@ -880,3 +1577,49 @@
    minimapBtn = btn
    return btn
  end

@@ -78,7 +78,12 @@ function T.Render()
   end
   -- Repaint the inner tab that is active. The vendored refresh is a no-op when
   -- the frame is hidden; this window is visible by definition here.
-  if type(W._sfRefresh) == "function" then pcall(W._sfRefresh) end
+  if type(W._sfRefresh) == "function" then
+    local ok, err = pcall(W._sfRefresh)
+    if not ok and type(pkg.ReportCaughtError) == "function" then
+      pkg.ReportCaughtError("the Touchstone refresh", err)
+    end
+  end
   return true
 end
 
@@ -103,7 +108,10 @@ if type(SF) == "table" and type(W) == "table" then
     -- An explicit inner tab (Upgrades / Log / Settings) still wins, exactly as
     -- the vendored ShowMain's own argument did.
     if type(tabId) == "string" and type(SF.SelectTab) == "function" then
-      pcall(SF.SelectTab, tabId)
+      local ok, err = pcall(SF.SelectTab, tabId)
+      if not ok and type(pkg.ReportCaughtError) == "function" then
+        pkg.ReportCaughtError("the page route", err)
+      end
     end
     -- The sidebar's accent follows the page this landed on.
     if type(W.PaintNavAll) == "function" then pcall(W.PaintNavAll) end
@@ -141,7 +149,11 @@ if type(SF) == "table" and type(W) == "table" then
   -- body's page state can open this window as a side effect.
   W.SelectPage = function(page)
     if type(W._sfSelectTab) == "function" then
-      return pcall(W._sfSelectTab, page)
+      local res = { pcall(W._sfSelectTab, page) }
+      if not res[1] and type(pkg.ReportCaughtError) == "function" then
+        pkg.ReportCaughtError("the page route", res[2])
+      end
+      return unpack(res)
     end
     return false
   end

@@ -267,9 +267,14 @@ local function auditRow(row, expectToken)
   local mid = row.pillMid
   if type(mid) == "table" then
     local mc = markerColour(mid)
-    local pr, pg, pb = T.R(marked and expectToken or "cardLine")
+    -- Dec 5, 2026: an unmarked Not-an-upgrade pill no longer wears the
+    -- cardLine bronze — it has its own muted red-brown (ledgerRefused),
+    -- so the three unmarked kinds can be told apart. (Blocked, not in
+    -- this fixture, wears ledgerBlocked grey by the same rule.)
+    local pillToken = marked and expectToken or "ledgerRefused"
+    local pr, pg, pb = T.R(pillToken)
     if not rgbEqual(mc, pr, pg, pb) then
-      add(("the pill is not the %s colour"):format(marked and expectToken or "cardLine"))
+      add(("the pill is not the %s colour"):format(pillToken))
     end
   else
     add("no pill middle to tint")

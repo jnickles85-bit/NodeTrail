@@ -1040,6 +1040,21 @@ local function createMainFrame()
     paintRing()
     accentPainters[#accentPainters + 1] = paintRing
     chipMedallion.__ring = ring
+    -- Phase 2 groundwork (the pack's visual pass): the client's own ring
+    -- around the badge, when this client carries it. The host theme's
+    -- probe decides (MightiePackTheme — the same published read the
+    -- tiles take below); the art texture draws where the shipped ring
+    -- draws, and when it answers the shipped ring hides. When it does
+    -- not, the shipped ring stands exactly as it was.
+    local theme = rawget(_G, "MightiePackTheme")
+    if type(theme) == "table" and type(theme.ArtApply) == "function" then
+      local art = chipMedallion:CreateTexture(nil, "OVERLAY")
+      art:SetAllPoints(chipMedallion)
+      if theme.ArtApply(art, "medallion") then
+        ring:Hide()
+        chipMedallion.__artRing = art
+      end
+    end
   end
   chipName = SF.UI_CreateLabel(chip, "", "GameFontNormalLarge")
   chipName:SetPoint("TOPLEFT", chipMedallion, "TOPRIGHT", 10, 2)
@@ -1128,7 +1143,7 @@ local function createMainFrame()
     { key = "unknown", label = "CAN'T JUDGE" },
   }
   for i, def in ipairs(TILE_DEFS) do
-    local tile = CreateFrame("Frame", nil, chipTiles, "BackdropTemplate")
+    local tile = CreateFrame("Button", nil, chipTiles, "BackdropTemplate")
     if i == 1 then
       tile:SetPoint("TOPLEFT", chipTiles, "TOPLEFT", 0, 0)
       tile:SetPoint("BOTTOMLEFT", chipTiles, "BOTTOMLEFT", 0, 0)
@@ -1137,6 +1152,11 @@ local function createMainFrame()
       tile:SetPoint("BOTTOMLEFT", chipTileList[i - 1], "BOTTOMRIGHT", TILE_GAP, 0)
     end
     applyFlat(tile, C.surface, 1)
+    -- The tiles wear this flat fill and their verdict edge, full stop
+    -- (Phase 2 fix pass): the groundwork's panel-button plate probed
+    -- fine on the owner's client and rendered as a red slab that never
+    -- filled the tile, so the slot is pack art by choice — the host
+    -- theme's art table records it, and /mp texcheck reports it so.
     local edge = tile:CreateTexture(nil, "ARTWORK")
     edge:SetPoint("TOPLEFT", tile, "TOPLEFT", 0, 0)
     edge:SetPoint("BOTTOMLEFT", tile, "BOTTOMLEFT", 0, 0)
@@ -1151,6 +1171,22 @@ local function createMainFrame()
     of:SetTextColor(C.textDim[1], C.textDim[2], C.textDim[3])
     tile.key, tile.edge, tile.label, tile.count, tile.of =
       def.key, edge, label, count, of
+    -- Clicking a tile filters the Upgrades list to the tile's verdict
+    -- (Dec 5, 2026): the filter itself lives on the tab and is looked
+    -- up at click time — a build without the tab makes the click a
+    -- no-op — and the click lands the player on that list, where the
+    -- toggle's label names the filter the tile set. The tile is a
+    -- Button because OnClick is a Button script type: the real client
+    -- throws when a plain Frame is given one, and that throw landed
+    -- inside createMainFrame before the content frame existed — the
+    -- blank-window bug of Dec 5, 2026.
+    if type(tile.EnableMouse) == "function" then tile:EnableMouse(true) end
+    tile:SetScript("OnClick", function()
+      if type(SF.UpgradesTabSetFilter) == "function" then
+        pcall(SF.UpgradesTabSetFilter, def.key)
+      end
+      selectTab("upgrades")
+    end)
     chipTileList[#chipTileList + 1] = tile
   end
   chrome.tiles = chipTiles
