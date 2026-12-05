@@ -187,21 +187,16 @@ check(type(chrome.close) == "table" and C.Visible(chrome.close) == false,
 check(type(chrome.title) == "table" and C.Visible(chrome.title) == false,
   "after adoption the title fontstring it already had is hidden")
 
--- Navigation is still there, and still switches.
-local function findTabButton(label)
-  for _, f in ipairs(walk(body)) do
-    if C.Visible(f) and f.kind == "Button" and type(f.label) == "table"
-      and tostring(f.label.text) == label then
-      return f
-    end
-  end
-  return nil
-end
-local logBtn = findTabButton("Log")
-check(logBtn ~= nil, "the inner strip survives adoption")
+-- Navigation after adoption (Phase 1): the rail the standalone body
+-- already had is hidden for good, and the pack sidebar's entries switch
+-- the pages instead.
+check(type(chrome.strip) == "table" and C.Visible(chrome.strip) == false,
+  "after adoption the inner rail it already had is hidden")
+local logBtn = W.navButtons and W.navButtons.log
+check(type(logBtn) == "table", "the pack sidebar offers the Log entry")
 if logBtn then
   C.FireScript(logBtn, "OnClick")
-  check(SF.ActiveTab() == "log", "the inner strip still switches tabs after adoption (got "
+  check(SF.ActiveTab() == "log", "the pack sidebar still switches tabs after adoption (got "
     .. tostring(SF.ActiveTab()) .. ")")
 end
 

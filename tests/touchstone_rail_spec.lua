@@ -1,24 +1,41 @@
--- touchstone_rail_spec.lua — Concept A Phase 3: the sidebar rail, the
--- derived list width, and the window's drawn ring.
+-- touchstone_rail_spec.lua — Concept A Phase 3's rail, and Phase 1 of the
+-- visual pass retiring it hosted.
 --
--- Pins:
---   R1 the rail: a 176-wide child of the body; a brand block (compass mark,
---      the product name, the descriptor); three items (Upgrades / Log /
---      Settings) with their glyphs, from the live registry.
+-- The rail is the STANDALONE window's sidebar. Phase 1 removes it from
+-- the HOSTED body only: the pack window's sidebar carries the navigation
+-- there, and the content takes the freed width. So this spec runs in two
+-- phases over one body:
+--
+--   Phase A (standalone, the body before the pack window hosts it):
+--   R1 the rail: a 176-wide child of the body; a brand block (compass
+--      mark, the product name in the heading serif, the descriptor);
+--      three items (Upgrades / Log / Settings) with their glyphs, from
+--      the live registry.
 --   R2 selection: firing a rail item's OnClick switches the tab (never
 --      SF.SelectTab directly — the wire is what is pinned); the selected
---      item carries its rule down its LEFT edge and its glyph in the accent;
---      an unselected item has no rule.
---   R3 the content frame runs beside the rail: its left edge is the rail's
---      right + 16.
---   R4 ROW_W is dead: the Upgrades row spans the DERIVED width (the content
---      width minus the body's pads), not the retired 780 constant.
+--      item carries its rule down its LEFT edge and its glyph in the
+--      accent; an unselected item has no rule.
+--   R3 the content frame runs beside the rail: its left edge is the
+--      rail's right + 16.
+--   R4 ROW_W is dead: the Upgrades row spans the DERIVED width (the
+--      content width minus the body's pads), not the retired 780.
+--
+--   Phase B (the pack window hosts the same body):
+--   R6 the rail is hidden for good, the chip starts at the body's own
+--      left edge, the pack sidebar's entries switch the pages, and the
+--      rows span the wider derived width the freed rail leaves.
 --   R5 the window's border is the drawn ring: W.frameRing holds eight
---      textures sliced from panel-edge.tga, tinted the card-line gold, and
---      the window frame's border is not a backdrop edgeFile.
+--      textures sliced from panel-edge.tga, tinted the card-line gold,
+--      and the window frame's border is not a backdrop edgeFile.
 local root = (arg and arg[0] or ""):match("^(.*)/tests/[^/]*$") or "."
 local C = dofile(root .. "/tests/support/wowclient.lua")
 C.Install()
+-- The client's own globals (the vendored creator calls tinsert for its
+-- ESC entry; the pack path used to swallow that call's absence inside the
+-- attach's pcall, but Phase A below calls the creator directly).
+tinsert, tremove, tsort = table.insert, table.remove, table.sort
+format = string.format
+wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
 
 local failed = 0
 local function check(cond, msg)
@@ -98,11 +115,19 @@ local function findNamed(frame, name)
   return nil
 end
 
-check(W.Frame() ~= nil, "the window frame is created")
-W.Open("touchstone")
-local window = W.Frame()
+local function fireClick(btn)
+  local fn = type(btn) == "table" and btn.GetScript and btn:GetScript("OnClick")
+  if fn then fn(btn) end
+end
+
+-- ── Phase A: the standalone body ───────────────────────────────────────────
+-- The vendored creator, before any hosting: W._sfShowMain is the original
+-- SF.ShowMain the seam captured. The rail is born here, and everything
+-- Phase 3 pinned about it must still hold.
+check(type(W._sfShowMain) == "function", "the seam captured the vendored creator")
+W._sfShowMain("upgrades")
 local main = rawget(_G, "StatForgeMainFrame")
-check(type(main) == "table", "the Touchstone body exists inside the window")
+check(type(main) == "table", "the Touchstone body exists (standalone)")
 local chrome = SF.Chrome()
 local rail = chrome and chrome.strip
 
@@ -124,6 +149,9 @@ local brandTitle = chrome and chrome.brandTitle
 check(type(brandTitle) == "table"
   and tostring(brandTitle:GetText()):find("Touchstone", 1, true) ~= nil,
   "R1: the brand block names the product (Touchstone)")
+check(type(brandTitle) == "table" and type(brandTitle.fontPath) == "string"
+  and brandTitle.fontPath:find("EBGaramond%-SemiBold%.ttf$") ~= nil,
+  "R1: the brand title is set in the shipped heading serif")
 local brandSub = chrome and chrome.brandSub
 check(type(brandSub) == "table"
   and brandSub:GetText() == "Gear Upgrade Advisor",
@@ -161,10 +189,6 @@ if type(rail) == "table" and type(content) == "table" then
 end
 
 -- ── R2: selection through the wire ─────────────────────────────────────────
-local function fireClick(btn)
-  local fn = btn:GetScript("OnClick")
-  if fn then fn(btn) end
-end
 if items.log then fireClick(items.log) end
 check(SF.ActiveTab() == "log",
   "R2: firing the Log item's click selects the Log tab")
@@ -199,13 +223,56 @@ end
 if items.upgrades then fireClick(items.upgrades) end
 local row1 = findNamed(UIParent, "TouchstoneUpgradeRow1")
 check(type(row1) == "table", "R4: the Upgrades list drew its rows")
+local standaloneRowW
 if type(row1) == "table" and type(content) == "table" then
-  local rw = C.Rect(row1).width
+  standaloneRowW = C.Rect(row1).width
+  local derived = C.Rect(content).width - 40
+  check(math.abs(standaloneRowW - derived) < 0.5,
+    "R4: the row spans the derived width " .. string.format("%.1f", derived)
+      .. " (got " .. string.format("%.1f", standaloneRowW) .. ")")
+  check(math.abs(standaloneRowW - 780) > 1, "R4: the row is NOT the retired 780 constant")
+end
+
+-- ── Phase B: the pack window hosts the body — the rail retires ─────────────
+W.Open("touchstone")
+local window = W.Frame()
+check(type(window) == "table", "the window frame is created")
+check(not C.Visible(rail),
+  "R6: hosted, the rail is not shown (it retires, it does not move)")
+local chip = chrome and chrome.chip
+if type(chip) == "table" and type(main) == "table" then
+  check(math.abs(C.Rect(chip).left - (C.Rect(main).left + 12)) < 0.5,
+    "R6: the chip starts at the body's own left edge (+12)")
+end
+-- Page switching now rides the pack sidebar.
+fireClick(W.navButtons and W.navButtons.log)
+check(SF.ActiveTab() == "log",
+  "R6: the pack sidebar's Log entry selects the Log page")
+fireClick(W.navButtons and W.navButtons.upgrades)
+check(SF.ActiveTab() == "upgrades",
+  "R6: the pack sidebar's Upgrades entry selects the Upgrades page")
+-- The rows take the freed width: same derived rule, wider content.
+local row1b = findNamed(UIParent, "TouchstoneUpgradeRow1")
+check(type(row1b) == "table" and type(content) == "table",
+  "R6: the Upgrades list still draws its rows, hosted")
+if type(row1b) == "table" and type(content) == "table" then
+  local rw = C.Rect(row1b).width
   local derived = C.Rect(content).width - 40
   check(math.abs(rw - derived) < 0.5,
-    "R4: the row spans the derived width " .. string.format("%.1f", derived)
-      .. " (got " .. string.format("%.1f", rw) .. ")")
-  check(math.abs(rw - 780) > 1, "R4: the row is NOT the retired 780 constant")
+    "R6: hosted, the row spans the new derived width "
+      .. string.format("%.1f", derived) .. " (got " .. string.format("%.1f", rw) .. ")")
+  -- The freed width, stated against the OLD hosted layout rather than the
+  -- standalone body: the standalone frame is 920 wide, so its railed
+  -- content coincidentally derives the same 660. Inside the pack's
+  -- 728-wide host, the rail used to leave 508 of content — a 468 row.
+  -- The content now takes the host's width minus the chip's own pads.
+  check(math.abs(C.Rect(content).width - (C.Rect(main).width - 28)) < 0.5,
+    "R6: the content takes the body's width minus the chip pads alone "
+      .. "(no rail subtraction: " .. string.format("%.1f", C.Rect(content).width)
+      .. " of " .. string.format("%.1f", C.Rect(main).width) .. ")")
+  check(rw > 600,
+    "R6: the hosted row beats the railed layout's 468 ceiling at this "
+      .. "window size (got " .. string.format("%.1f", rw) .. ")")
 end
 
 -- ── R5: the window's drawn ring ────────────────────────────────────────────

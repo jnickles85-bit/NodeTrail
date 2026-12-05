@@ -86,6 +86,12 @@ local hostedChrome = false
 local chrome = {}        -- titleBar / close / title / subtitle / strip, when built
 local uiButtons = {}     -- every button SF.UI_CreateButton made, for late repaint
 local accentPainters = {} -- repaint callbacks for accent content built earlier
+-- The Phase 1 host seams, claimed the way hostedChrome is: the summary
+-- provider the character chip's tiles paint from, and the nav hook a page
+-- switch reports itself to. Both nil in the standalone window, where the
+-- rail navigates and the chip carries its own count, exactly as before.
+local summaryProvider
+local hostNavHook
 
 -- A flat fill: no border art, so NO insets. A WHITE8X8 fill with insets paints
 -- its colour inside them, leaving a transparent ring between the fill and the
@@ -158,7 +164,7 @@ local paintButtonPlate, paintTabPlate
 -- The chip's two workers, likewise: selectTab (above their definitions)
 -- calls them, so they are forward-declared here and assigned in the chip
 -- section below.
-local layoutChip, refreshChip
+local layoutChip, refreshChip, paintTiles
 
 --- Repaint everything that carries the accent: registered painters plus the
 --- live chrome. A host calls this after SF.SetTheme, so a palette set late is
@@ -453,6 +459,11 @@ local function selectTab(id)
   -- refreshed after the renderer so its count reads this tab's fresh state.
   layoutChip(id == "upgrades")
   refreshChip()
+
+  -- Phase 1: hosted, the host's sidebar carries the navigation, so a page
+  -- switch reports itself and the host repaints its active entry — by
+  -- every route that lands here, not only the host's own clicks.
+  if hostNavHook then pcall(hostNavHook, id) end
 end
 
 function SF.SelectTab(id)
@@ -546,6 +557,21 @@ local chip, chipMedallion, chipPortrait, chipName, chipSub, chipPill,
   chipPillText, chipCount, chipLine
 local chipFull = true
 local CHIP_H_FULL, CHIP_H_MINI = 54, 24
+local chipTiles, chipTileList
+-- The summary tiles (Phase 1): a row under the chip's header zone, part of
+-- the chip frame so the content hangs off the whole header. TILE_H is the
+-- tile height the pack's design mock settles; TILE_GAP is the air between
+-- the header zone and the row, and between the tiles themselves.
+local TILE_H, TILE_GAP = 46, 6
+
+--- Are the tiles part of the chip right now? Hosted, with a summary
+--- provider claimed: the pack window owns the navigation, and the tiles
+--- are where the verdict counts live — they replace the pack's sidebar
+--- line and its top strip. Standalone, or a host that claims no provider,
+--- the chip keeps its Phase 4 shape exactly.
+local function tilesActive()
+  return hostedChrome and type(summaryProvider) == "function"
+end
 
 local function chipSpecWord()
   local advisor = rawget(_G, "ChestAdvisor")
@@ -600,10 +626,50 @@ refreshChip = function()
     if ok and type(n) == "string" then className = n end
     if ok and type(f2) == "string" then classFile = f2 end
   end
+  -- The spec word and the scenario, read once: the sub line, the pill and
+  -- the one-line chip all speak from these two reads.
+  local spec = chipSpecWord()
+  local ctx
+  local advisor = rawget(_G, "ChestAdvisor")
+  if type(advisor) == "table" and type(advisor.context) == "function" then
+    local ok, w = pcall(advisor.context)
+    if ok and type(w) == "string" and w ~= "" then
+      ctx = w:sub(1, 1):upper() .. w:sub(2)
+    end
+  end
   chipName:SetText(name or "")
-  local sub = ""
-  if level and className then sub = level .. " " .. className
-  elseif className then sub = className end
+  if hostedChrome then
+    -- Phase 1: the player's name wears their class colour — the client's
+    -- own class-colour table, probed like every other read here, falling
+    -- back to the plain text colour when it has no answer. Nothing else in
+    -- the window takes a class colour: item names stay the ledger colour.
+    local cc
+    local cct = rawget(_G, "CUSTOM_CLASS_COLORS") or rawget(_G, "RAID_CLASS_COLORS")
+    if type(cct) == "table" and classFile then cc = cct[classFile] end
+    if type(cc) == "table" then
+      chipName:SetTextColor(cc.r or cc[1] or 1, cc.g or cc[2] or 1, cc.b or cc[3] or 1)
+    else
+      chipName:SetTextColor(C.text[1], C.text[2], C.text[3])
+    end
+  end
+  local sub
+  if hostedChrome then
+    -- Spec and scenario beneath the name: "Holy Paladin · Dungeon". The
+    -- level line is the fallback when no spec word answers.
+    local head = ""
+    if spec and className then head = spec .. " " .. className
+    elseif spec then head = spec
+    elseif level and className then head = level .. " " .. className
+    elseif className then head = className end
+    sub = head
+    if ctx and ctx ~= "" then
+      sub = (sub ~= "" and (sub .. " · ") or "") .. ctx
+    end
+  else
+    sub = ""
+    if level and className then sub = level .. " " .. className
+    elseif className then sub = className end
+  end
   chipSub:SetText(sub)
   -- The medallion wears the class badge, not the unit portrait:
   -- SetPortraitTexture renders black on this client (the owner's v0.3.25
@@ -628,9 +694,11 @@ refreshChip = function()
       chipPortrait:Hide()
     end
   end
-  local spec = chipSpecWord()
   chipPill.__spec = spec
-  if spec and spec ~= "" then
+  if hostedChrome then
+    -- The spec word lives in the sub line now; the pill is retired hosted.
+    chipPill:Hide()
+  elseif spec and spec ~= "" then
     chipPillText:SetText(spec)
     local w = 40
     if type(chipPillText.GetStringWidth) == "function" then
@@ -650,21 +718,20 @@ refreshChip = function()
       end
     end
   end
-  chipCount:SetText(SF.Accent(tostring(n))
-    .. (n == 1 and " upgrade in your bags" or " upgrades in your bags"))
-  local ctx
-  local advisor = rawget(_G, "ChestAdvisor")
-  if type(advisor) == "table" and type(advisor.context) == "function" then
-    local ok, w = pcall(advisor.context)
-    if ok and type(w) == "string" and w ~= "" then
-      ctx = w:sub(1, 1):upper() .. w:sub(2)
-    end
+  if hostedChrome then
+    -- The counts live on the tiles now; the chip's own count line retires.
+    chipCount:Hide()
+  else
+    chipCount:SetText(SF.Accent(tostring(n))
+      .. (n == 1 and " upgrade in your bags" or " upgrades in your bags"))
   end
   local parts = {}
   if name then parts[#parts + 1] = name end
   if spec then parts[#parts + 1] = spec end
   if ctx then parts[#parts + 1] = ctx end
   chipLine:SetText(table.concat(parts, "  ·  "))
+  -- The tiles repaint with the chip: a verdict change is a tile change.
+  paintTiles()
 end
 
 --- The seam the Upgrades tab's layout calls after a re-judge, so the count
@@ -676,13 +743,45 @@ end
 layoutChip = function(full)
   chipFull = full
   if not chip then return end
-  chip:SetHeight(full and CHIP_H_FULL or CHIP_H_MINI)
+  local tiles = tilesActive()
+  -- With the tiles live the chip grows by the row and its gap; the header
+  -- zone itself keeps its Phase 4 heights, so the portrait well, name and
+  -- sub line sit in the same band in both shapes.
+  chip:SetHeight((full and CHIP_H_FULL or CHIP_H_MINI)
+    + (tiles and (TILE_GAP + TILE_H) or 0))
+  if type(chipTiles) == "table" then
+    if tiles then chipTiles:Show() else chipTiles:Hide() end
+    if tiles then
+      -- Four equal tiles across the chip's width, TILE_GAP apart.
+      local w = chip:GetWidth() or 0
+      local tw = math.max(0, (w - TILE_GAP * 3) / 4)
+      for _, tile in ipairs(chipTileList) do tile:SetWidth(tw) end
+    end
+  end
+  -- The medallion and the one-line chip anchor to the header zone: with
+  -- the tiles below, the zone is the chip's TOP band, not its middle.
+  chipMedallion:ClearAllPoints()
+  chipLine:ClearAllPoints()
+  if tiles then
+    chipMedallion:SetPoint("TOPLEFT", chip, "TOPLEFT", 0, -((CHIP_H_FULL - 40) / 2))
+    chipLine:SetPoint("TOPLEFT", chip, "TOPLEFT", 2, -5)
+  else
+    chipMedallion:SetPoint("LEFT", chip, "LEFT", 0, 0)
+    chipLine:SetPoint("LEFT", chip, "LEFT", 2, 0)
+  end
   if full then
     chipMedallion:Show()
     chipName:Show()
     chipSub:Show()
-    chipCount:Show()
-    if chipPill.__spec then chipPill:Show() else chipPill:Hide() end
+    if hostedChrome then
+      -- Retired hosted (Phase 1): the spec is in the sub line, the counts
+      -- are on the tiles. Standalone they show exactly as before.
+      chipCount:Hide()
+      chipPill:Hide()
+    else
+      chipCount:Show()
+      if chipPill.__spec then chipPill:Show() else chipPill:Hide() end
+    end
     chipLine:Hide()
   else
     chipMedallion:Hide()
@@ -691,6 +790,47 @@ layoutChip = function(full)
     chipCount:Hide()
     chipPill:Hide()
     chipLine:Show()
+  end
+end
+
+-- The tiles' verdict edges, named in the host theme's ledger tokens (the
+-- pack's Theme.lua publishes itself as the MightiePackTheme global before
+-- this file loads, and the Upgrades tab's patch already reads it the same
+-- way). The fallbacks are this file's own palette, for a host theme that
+-- somehow is not there.
+local TILE_EDGE_TOKEN = {
+  upgrade = "ledgerUpgrade", tradeoff = "ledgerTradeoff",
+  refused = "ledgerNoUpgrade", unknown = "ledgerDim",
+}
+local TILE_EDGE_FALLBACK = {
+  upgrade = C.success, tradeoff = C.warning,
+  refused = C.textMuted, unknown = C.textDim,
+}
+
+--- Paint the four tiles from the host's summary provider: the same
+--- summary table the pack window's retired sidebar line and top strip
+--- read (its W.Summary), so the tiles can never disagree with the
+--- advisor's list by counting it a second way. No provider, no tiles.
+paintTiles = function()
+  if type(chipTiles) ~= "table" then return end
+  if not tilesActive() then chipTiles:Hide() return end
+  local s = summaryProvider()
+  if type(s) ~= "table" then chipTiles:Hide() return end
+  chipTiles:Show()
+  local theme = rawget(_G, "MightiePackTheme")
+  local total = tonumber(s.total) or 0
+  for _, tile in ipairs(chipTileList) do
+    local n = tonumber(s[tile.key]) or 0
+    tile.count:SetText(tostring(n))
+    tile.of:SetText("of " .. tostring(total))
+    local col = TILE_EDGE_FALLBACK[tile.key]
+    if type(theme) == "table" and type(theme.R) == "function" then
+      local r, g, b = theme.R(TILE_EDGE_TOKEN[tile.key])
+      if type(r) == "number" then col = { r, g, b } end
+    end
+    if col and type(tile.edge.SetColorTexture) == "function" then
+      tile.edge:SetColorTexture(col[1], col[2], col[3], 1)
+    end
   end
 end
 
@@ -758,18 +898,21 @@ local function createMainFrame()
   -- the live tabs as full-width items with glyphs. chrome.strip keeps its
   -- name — it is the reference SetHostedChrome re-anchors and SF.Chrome()
   -- hands out — and now names the rail.
-  local rail = CreateFrame("Frame", nil, f)
-  if hostedChrome then
-    -- No title band to hang under: the rail starts at the body's own top edge.
-    rail:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -8)
-  else
+  -- Phase 1: hosted, there is NO rail. The pack window's sidebar carries
+  -- the navigation now — its TOUCHSTONE group switches these pages — and
+  -- the content takes the width the rail used to hold. The rail remains
+  -- the standalone window's own sidebar, built exactly as it was.
+  local rail
+  if not hostedChrome then
+    rail = CreateFrame("Frame", nil, f)
     rail:SetPoint("TOPLEFT", titleBar, "BOTTOMLEFT", 12, -8)
+    rail:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 12, 16)
+    rail:SetWidth(RAIL_W)
+    chrome.strip = rail
+    chrome.rail = rail
   end
-  rail:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 12, 16)
-  rail:SetWidth(RAIL_W)
-  chrome.strip = rail
-  chrome.rail = rail
 
+  if rail then
   -- The brand block: compass mark, the name in the accent, the descriptor
   -- muted under it, and one hairline to close the block.
   local brand = CreateFrame("Frame", nil, rail)
@@ -843,12 +986,22 @@ local function createMainFrame()
     btn:SetScript("OnClick", function() selectTab(t.id) end)
     tabButtons[t.id] = btn
   end
+  end
 
   -- The character chip (Phase 4): across the top of the content area. The
   -- content frame hangs off the chip's bottom, so the chip's two heights
   -- (full on Upgrades, one line elsewhere) move the content with it.
+  -- Phase 1 reshapes the hosted chip into the window's header: no rail to
+  -- hang off, so it starts at the body's own left edge and the content
+  -- takes the freed width; the name wears the class colour; spec and
+  -- scenario sit beneath it; and the summary tiles hang under the header
+  -- zone (see the tile block below the chip's own widgets).
   chip = CreateFrame("Frame", nil, f)
-  chip:SetPoint("TOPLEFT", rail, "TOPRIGHT", 16, 0)
+  if hostedChrome then
+    chip:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -8)
+  else
+    chip:SetPoint("TOPLEFT", rail, "TOPRIGHT", 16, 0)
+  end
   chip:SetPoint("TOPRIGHT", f, "TOPRIGHT", -16, 0)
   chip:SetHeight(CHIP_H_FULL)
   chipMedallion = CreateFrame("Frame", nil, chip)
@@ -948,10 +1101,60 @@ local function createMainFrame()
   chrome.chip = chip
   chrome.chipPortrait = chipPortrait
   chrome.chipName = chipName
+  chrome.chipSub = chipSub
   chrome.chipPill = chipPill
   chrome.chipPillText = chipPillText
   chrome.chipCount = chipCount
   chrome.chipLine = chipLine
+
+  -- The summary tiles (Phase 1): four counts along the chip's bottom —
+  -- Upgrades / Trade-offs / Refused / Can't judge, each "N of M" with a
+  -- thin verdict-coloured left edge. Built always (frames are cheap and
+  -- the provider can be claimed after the frame exists) but only ever
+  -- shown hosted with a provider claimed; layoutChip owns their geometry
+  -- and paintTiles their contents. The counts come from the host's
+  -- provider (SF.SetSummaryProvider) — the pack's own verdict summary, the
+  -- table its retired sidebar line and top strip read.
+  chipTiles = CreateFrame("Frame", nil, chip)
+  chipTiles:SetPoint("BOTTOMLEFT", chip, "BOTTOMLEFT", 0, 0)
+  chipTiles:SetPoint("BOTTOMRIGHT", chip, "BOTTOMRIGHT", 0, 0)
+  chipTiles:SetHeight(TILE_H)
+  chipTiles:Hide()
+  chipTileList = {}
+  local TILE_DEFS = {
+    { key = "upgrade", label = "UPGRADES" },
+    { key = "tradeoff", label = "TRADE-OFFS" },
+    { key = "refused", label = "REFUSED" },
+    { key = "unknown", label = "CAN'T JUDGE" },
+  }
+  for i, def in ipairs(TILE_DEFS) do
+    local tile = CreateFrame("Frame", nil, chipTiles, "BackdropTemplate")
+    if i == 1 then
+      tile:SetPoint("TOPLEFT", chipTiles, "TOPLEFT", 0, 0)
+      tile:SetPoint("BOTTOMLEFT", chipTiles, "BOTTOMLEFT", 0, 0)
+    else
+      tile:SetPoint("TOPLEFT", chipTileList[i - 1], "TOPRIGHT", TILE_GAP, 0)
+      tile:SetPoint("BOTTOMLEFT", chipTileList[i - 1], "BOTTOMRIGHT", TILE_GAP, 0)
+    end
+    applyFlat(tile, C.surface, 1)
+    local edge = tile:CreateTexture(nil, "ARTWORK")
+    edge:SetPoint("TOPLEFT", tile, "TOPLEFT", 0, 0)
+    edge:SetPoint("BOTTOMLEFT", tile, "BOTTOMLEFT", 0, 0)
+    edge:SetWidth(3)
+    local label = SF.UI_CreateLabel(tile, def.label, "GameFontNormalSmall")
+    label:SetPoint("TOPLEFT", tile, "TOPLEFT", 10, -6)
+    label:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
+    local count = SF.UI_CreateLabel(tile, "0", "GameFontNormalLarge")
+    count:SetPoint("BOTTOMLEFT", tile, "BOTTOMLEFT", 10, 5)
+    local of = SF.UI_CreateLabel(tile, "", "GameFontNormalSmall")
+    of:SetPoint("LEFT", count, "RIGHT", 5, 0)
+    of:SetTextColor(C.textDim[1], C.textDim[2], C.textDim[3])
+    tile.key, tile.edge, tile.label, tile.count, tile.of =
+      def.key, edge, label, count, of
+    chipTileList[#chipTileList + 1] = tile
+  end
+  chrome.tiles = chipTiles
+  chrome.tileList = chipTileList
 
   -- content area: whatever the rail and the chip leave.
   contentFrame = CreateFrame("Frame", nil, f, "BackdropTemplate")
@@ -1034,13 +1237,19 @@ function SF.SetHostedChrome(on)
   if type(chrome.close) == "table" then chrome.close:Hide() end
   if type(chrome.title) == "table" then chrome.title:Hide() end
   if type(chrome.subtitle) == "table" then chrome.subtitle:Hide() end
-  -- No hidden 40px band at the top: the rail moves to the frame's own top edge.
-  if type(chrome.strip) == "table" then
-    chrome.strip:ClearAllPoints()
-    chrome.strip:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -8)
-    chrome.strip:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 12, 16)
-    chrome.strip:SetWidth(RAIL_W)
+  -- No hidden 40px band at the top — and no rail (Phase 1). A frame built
+  -- standalone keeps its rail frame, frames being undestroyable, but
+  -- hosting hides it for good; the chip takes the body's left edge, the
+  -- same anchor the hosted creation path gives it, and re-lays itself in
+  -- the hosted header shape (class-coloured name, tiles and all).
+  if type(chrome.strip) == "table" then chrome.strip:Hide() end
+  if type(chip) == "table" then
+    chip:ClearAllPoints()
+    chip:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -8)
+    chip:SetPoint("TOPRIGHT", f, "TOPRIGHT", -16, 0)
   end
+  layoutChip(activeTab == "upgrades")
+  refreshChip()
   return true
 end
 
@@ -1053,6 +1262,34 @@ end
 --- subtitle / strip). Empty when the frame was created in hosted mode.
 function SF.Chrome()
   return chrome
+end
+
+--- The host's summary provider (Phase 1): a function returning the verdict
+--- summary the chip's tiles paint — total / upgrade / tradeoff / refused /
+--- unknown. The host claims its own summary (the pack window's W.Summary),
+--- the same table its retired sidebar line and top strip read, so the
+--- tiles can never disagree with the advisor's list by counting it a
+--- second way. Claiming re-lays the chip: the tiles are part of its height.
+function SF.SetSummaryProvider(fn)
+  summaryProvider = type(fn) == "function" and fn or nil
+  if mainFrame then
+    layoutChip(activeTab == "upgrades")
+    paintTiles()
+  end
+  return summaryProvider ~= nil
+end
+
+--- Repaint the tiles from the provider (the host calls this on refresh).
+function SF.RefreshTiles()
+  paintTiles()
+end
+
+--- The host's nav hook (Phase 1): called with the tab id whenever the
+--- body's page changes, by any route. The host's sidebar carries the
+--- navigation now; it repaints its active entry from this.
+function SF.SetHostNav(fn)
+  hostNavHook = type(fn) == "function" and fn or nil
+  return hostNavHook ~= nil
 end
 
 --- The frame the inner tabs render into (a handle, not a measured height).

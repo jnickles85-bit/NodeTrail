@@ -12,14 +12,17 @@
 --      "close enough" in one file and different in another. The title band
 --      and tab strip the sidebar replaced are asserted GONE: a leftover
 --      band is how a window ends up with two competing chromes.
---   3. THE STATUS LINE. The frame states what Touchstone knows — off, waiting,
---      no data, scored, verdict — and the spec drives each state through real
---      inputs (the advisor's verdict table, its combat deferral flag, the
---      module switch) and requires the words and the dot colour to follow. A
---      status line that says "ready" when there is no data is worse than none:
---      Jeremy's product promise is "see yes, and trust it".
+--   3. THE READOUT. What Touchstone knows is stated on the body's tiles
+--      now: the sidebar status line and the summary strip that used to
+--      repeat the counts are both gone (Phase 1 of the visual pass). The
+--      spec drives the verdict list through real inputs and requires
+--      W.PaintStatus — the repaint every activation and vendored refresh
+--      runs — to keep the cached summary, and the tiles fed from it,
+--      honest. A readout that says "ready" when there is no data is worse
+--      than none: Jeremy's product promise is "see yes, and trust it".
 --   4. LIVE, NOT PAINTED ONCE. A state change followed by a tab activation
---      repaints the line. The line is a readout, not an ornament.
+--      or a vendored refresh repaints the readout. It is a readout, not
+--      an ornament.
 --   5. THE GRID. The bands and insets are the theme's; the chrome rects do not
 --      overlap each other.
 --
@@ -159,10 +162,9 @@ check(rect(W.tabButtons.settings).top < rect(W.tabButtons.forager).bottom,
   "Pack Settings is below the module entries, not stacked with them")
 
 local pad = T.space.md
--- The content column starts right of the sidebar. The Touchstone host
--- hangs under the summary strip (that tab's heading); the other hosts
--- take the column's full height, their own headings leading.
-local summaryRect = rect(W.summaryFrame)
+-- The content column starts right of the sidebar. Every host takes the
+-- column's full height (Phase 1: no summary strip heads the Touchstone
+-- host any more), its own heading leading.
 local contentLeft = win.left + T.size.sidebarW + pad
 for _, id in ipairs(W.TABS) do
   local h = rect(W.hosts[id])
@@ -175,46 +177,24 @@ for _, id in ipairs(W.TABS) do
   check(math.abs(h.bottom - (win.bottom + pad)) < 0.5,
     (id .. ": the content ends one content-pad above the frame's bottom (%.0f vs %.0f)")
       :format(h.bottom, win.bottom + pad))
-  local wantTop = (id == "touchstone") and (summaryRect.bottom - T.space.sm)
-    or (win.top - pad)
+  local wantTop = win.top - pad
   check(math.abs(h.top - wantTop) < 0.5,
-    (id .. ": the content top is " .. (id == "touchstone"
-      and "one step below the summary strip" or "the column's top")
+    (id .. ": the content top is the column's top"
       .. (" (%.0f vs %.0f)"):format(h.top, wantTop)))
   check(h.height % T.space.grid == 0,
     (id .. ": the content height is on the grid (%.0f)")
       :format(h.height))
 end
 
--- The summary strip heads the content column, measured from the theme
--- like the rest of the chrome, with the V4 meter on it.
-check(type(W.summaryFrame) == "table", "the window carries a summary strip (W.summaryFrame)")
-if type(W.summaryFrame) == "table" then
-  check(math.abs(summaryRect.height - T.size.summaryStrip) < 0.5,
-    ("the summary strip is the theme's height (%.0f, expected %s)")
-      :format(summaryRect.height, tostring(T.size.summaryStrip)))
-  check(math.abs(summaryRect.left - contentLeft) < 0.5,
-    "the summary strip starts where the content column starts")
-  check(math.abs(summaryRect.top - (win.top - pad)) < 0.5,
-    "the summary strip heads the content column")
-  check(T.size.summaryStrip % T.space.grid == 0,
-    "the summary strip's height sits on the 8px grid")
-end
-
--- The strip is the Touchstone tab's heading, not window chrome: present
--- on that tab, absent on the others, so the verdict counts are stated
--- once — on the tab they describe — and never ride over another module.
-W.SelectTab("touchstone")
-check(W.summaryFrame:IsShown(), "the summary strip is shown on the Touchstone tab")
-W.SelectTab("forager")
-check(not W.summaryFrame:IsShown(), "the summary strip is absent on the Forager tab")
-W.SelectTab("settings")
-check(not W.summaryFrame:IsShown(), "the summary strip is absent on Pack Settings")
+-- No summary strip (Phase 1): the strip that headed the Touchstone
+-- content is retired, with the sidebar line it duplicated. The counts
+-- live on the Touchstone body's tiles (window_tiles_spec pins them).
+check(W.summaryFrame == nil, "the summary strip is gone (W.summaryFrame is nil)")
 W.SelectTab("touchstone")
 
 -- Nothing in the chrome overlaps anything else in it. (Overlap is how a band
 -- and a strip become one grey smear in the client.)
-local chrome = { W.sidebar, W.summaryFrame, W.hosts[W.TABS[1]], W.hosts[W.TABS[2]], W.hosts[W.TABS[3]] }
+local chrome = { W.sidebar, W.hosts[W.TABS[1]], W.hosts[W.TABS[2]], W.hosts[W.TABS[3]] }
 for i = 1, #chrome do
   for j = i + 1, #chrome do
     -- Two content hosts share the same rect by design: only one is visible at
@@ -230,92 +210,70 @@ local tabs = { W.tabButtons[W.TABS[1]], W.tabButtons[W.TABS[2]], W.tabButtons[W.
 check(not C.Overlaps(tabs[1], tabs[2]), "the first two tab buttons do not overlap")
 check(not C.Overlaps(tabs[2], tabs[3]), "the last two tab buttons do not overlap")
 
--- ── 3. THE STATUS LINE: five real states, five honest lines ───────────────
-check(W.statusText ~= nil and W.statusDot ~= nil,
-  "the sidebar carries a status dot and a status line")
-check(W.statusDot.width == T.size.statusDot and W.statusDot.height == T.size.statusDot,
-  "the status dot is the theme's size")
-local function dotIs(token)
-  local r, g, b, a = T.R(token)
-  local got = W.statusDot.colorTexture
-  if type(got) ~= "table" then return false end
-  return got[1] == r and got[2] == g and got[3] == b and got[4] == a
-end
+-- ── 3. THE READOUT: the summary follows the advisor's list ───────────────
+check(W.statusText == nil and W.statusDot == nil,
+  "the sidebar status line is gone (Phase 1: no dot, no status text)")
 
 local CA = rawget(_G, "ChestAdvisor")
 check(type(CA) == "table", "precondition: the Touchstone body loaded (ChestAdvisor)")
 local realGet = CA and CA.getVerdicts
-local realEnabled = pkg.IsModuleEnabled
 
 -- State: no data.
 CA.getVerdicts = function() return {} end
-CA._scanDeferred = nil
-W.PaintStatus()
-check(W.statusText:GetText() == "No verdicts yet — open your bags",
-  "no verdicts: the line says so (got " .. tostring(W.statusText:GetText()) .. ")")
-check(dotIs("dotEmpty"), "no verdicts: the dot is the muted 'nothing yet' colour")
+local s0 = W.PaintStatus()
+check(type(s0) == "table" and s0.total == 0
+  and type(W.summary) == "table" and W.summary.total == 0,
+  "no verdicts: the cached summary is an honest 0 of 0")
 
 -- State: verdicts present (2 upgrades, 1 trade-off, 6 unchanged).
 CA.getVerdicts = function()
   return {
-    a = { verdict = "UPGRADE" }, b = { verdict = "UPGRADE" },
-    c = { verdict = "TRADE_OFF" },
-    d = { verdict = "NOT_UPGRADE" }, e = { verdict = "NOT_UPGRADE" },
-    f = { verdict = "NOT_UPGRADE" }, g = { verdict = "NOT_UPGRADE" },
-    h = { verdict = "NOT_UPGRADE" }, i = { verdict = "NOT_UPGRADE" },
+    a = { verdict = "UPGRADE", id = 9101 }, b = { verdict = "UPGRADE", id = 9102 },
+    c = { verdict = "TRADE_OFF", id = 9103 },
+    d = { verdict = "NOT_UPGRADE", id = 9104 }, e = { verdict = "NOT_UPGRADE", id = 9105 },
+    f = { verdict = "NOT_UPGRADE", id = 9106 }, g = { verdict = "NOT_UPGRADE", id = 9107 },
+    h = { verdict = "NOT_UPGRADE", id = 9108 }, i = { verdict = "NOT_UPGRADE", id = 9109 },
   }
 end
-W.PaintStatus()
-check(W.statusText:GetText() == "2 upgrades · 1 trade-off · 9 items scored",
-  "verdicts present: the line counts them honestly (got "
-    .. tostring(W.statusText:GetText()) .. ")")
-check(dotIs("dotVerdict"), "verdicts present: the dot is the success colour")
-check(W.status and W.status.state == "verdict", "the state key is 'verdict'")
+local s1 = W.PaintStatus()
+check(type(s1) == "table" and s1.total == 9 and s1.upgrade == 2
+  and s1.tradeoff == 1 and s1.refused == 6 and s1.unknown == 0,
+  "verdicts present: the summary counts them honestly (got total "
+    .. tostring(s1 and s1.total) .. ", upgrade " .. tostring(s1 and s1.upgrade)
+    .. ", tradeoff " .. tostring(s1 and s1.tradeoff)
+    .. ", refused " .. tostring(s1 and s1.refused) .. ")")
 
--- State: scored, and none of them a change. Saying "ready" here would be the
--- polite lie the card forbids.
-CA.getVerdicts = function()
-  return { a = { verdict = "NOT_UPGRADE" }, b = { verdict = "NOT_UPGRADE" },
-           c = { verdict = "NOT_UPGRADE" } }
+-- The tiles the summary feeds, on the live body.
+W.Open("touchstone")
+local SF = rawget(_G, "StatForge")
+local bodyChrome = type(SF) == "table" and SF.Chrome() or {}
+check(type(bodyChrome.tileList) == "table" and #bodyChrome.tileList == 4,
+  "the body carries the four tiles")
+if type(bodyChrome.tileList) == "table" then
+  local tl = bodyChrome.tileList
+  check(tl[1].count:GetText() == "2" and tl[1].of:GetText() == "of 9",
+    "the Upgrades tile reads the summary (got "
+      .. tostring(tl[1].count:GetText()) .. " " .. tostring(tl[1].of:GetText()) .. ")")
+  check(tl[2].count:GetText() == "1" and tl[3].count:GetText() == "6"
+    and tl[4].count:GetText() == "0",
+    "the Trade-offs / Refused / Can't judge tiles read the summary too")
 end
-W.PaintStatus()
-check(W.statusText:GetText() == "3 items scored · no change",
-  "scored with no upgrades: the line says 'no change' (got "
-    .. tostring(W.statusText:GetText()) .. ")")
-check(dotIs("dotScored"), "scored with no upgrades: the dot is the calm accent")
-
--- State: a scan was deferred by combat (the advisor's only in-flight signal).
-CA._scanDeferred = true
-W.PaintStatus()
-check(W.statusText:GetText() == "Scan waits for combat to end",
-  "a deferred scan says it is waiting (got " .. tostring(W.statusText:GetText()) .. ")")
-check(dotIs("dotWaiting"), "a deferred scan warns rather than claims progress")
-CA._scanDeferred = nil
-
--- State: the module is off.
-pkg.IsModuleEnabled = function(name) return name ~= "Touchstone" end
-W.PaintStatus()
-check(W.statusText:GetText() == "Touchstone off — see Pack Settings",
-  "module off: the line points at the switch (got " .. tostring(W.statusText:GetText()) .. ")")
-check(dotIs("dotOff"), "module off: the dot is dim, not a warning")
-pkg.IsModuleEnabled = realEnabled
 
 -- ── 4. LIVE, NOT PAINTED ONCE ────────────────────────────────────────────
-CA.getVerdicts = function() return { only = { verdict = "UPGRADE" } } end
+CA.getVerdicts = function() return { only = { verdict = "UPGRADE", id = 9110 } } end
 W.SelectTab("settings")
 W.SelectTab("touchstone")
-check(W.statusText:GetText() == "1 upgrade · 1 item scored",
-  "activating the tab repaints the line from live state (got "
-    .. tostring(W.statusText:GetText()) .. ") — singular forms are not '1 upgrades'")
+check(type(W.summary) == "table" and W.summary.total == 1 and W.summary.upgrade == 1,
+  "activating the tab repaints the summary from live state (got total "
+    .. tostring(W.summary and W.summary.total) .. ")")
 
 -- A refresh (bag open, rescan) repaints too, without a tab switch.
 CA.getVerdicts = function() return {} end
-local SF = rawget(_G, "StatForge")
 if type(SF) == "table" and type(SF.RefreshActiveTab) == "function" then
   pcall(SF.RefreshActiveTab)
-  check(W.statusText:GetText() == "No verdicts yet — open your bags",
-    "a vendored refresh repaints the status line (got "
-      .. tostring(W.statusText:GetText()) .. ")")
+  check(type(W.summary) == "table" and W.summary.total == 0,
+    "a vendored refresh repaints the summary (got total "
+      .. tostring(W.summary and W.summary.total) .. ")")
 else
   check(false, "the Touchstone seam is in place (SF.RefreshActiveTab)")
 end
