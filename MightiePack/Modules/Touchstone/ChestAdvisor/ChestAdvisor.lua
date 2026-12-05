@@ -3463,8 +3463,18 @@ local function readTotals()
 			-- The model prices Int (pool + the mana-per-Int break) and Spirit
 			-- (regen) and reports Stamina (the survival line); Strength and
 			-- Agility are never read by it, so a Strength buff is not a warning.
+			-- The tripping stats are NAMED on the snapshot (buffedStats) so
+			-- the pool floor's Probe line can say which column refused the
+			-- read — "stats modified" alone cannot be diagnosed from a
+			-- screenshot (v0.3.56). The test itself is unchanged, and it is
+			-- a STAT-COLUMN test: it never scans the buff list, so a
+			-- paladin's aura or seal — neither moves a UnitStat column —
+			-- cannot set it.
 			if posN ~= nil and posN > 0 and (i == 3 or i == 4 or i == 5) then
 				t.buffed = true
+				t.buffedStats = t.buffedStats or {}
+				t.buffedStats[#t.buffedStats + 1] =
+					{ word = statWord[i], pos = posN }
 			end
 		end
 	end
@@ -3637,6 +3647,13 @@ function ChestAdvisor._totals()
 	-- snapshot's own floored pool — its live words are already in it.
 	if type(value) == "table" and type(ChestAdvisor._learnPoolFloors) == "function" then
 		pcall(ChestAdvisor._learnPoolFloors, value)
+	elseif value == nil and type(ChestAdvisor._notePoolFloorSkip) == "function" then
+		-- A refused read is a learn attempt too, and the Probe line
+		-- records it with the read's own reason (in combat, a raised
+		-- read, ...) — otherwise a session whose reads all failed
+		-- would report "none yet" and hide the cause (v0.3.56).
+		pcall(ChestAdvisor._notePoolFloorSkip,
+			"no fresh totals to learn from — " .. tostring(why))
 	end
 	return value, why
 end
@@ -3649,7 +3666,8 @@ end
 -- 62 -> 32) cannot flip verdicts on arithmetic alone. This section is
 -- the memory behind that seam: the store, the learner, the provider
 -- Verdict calls, and the Probe surface (the table + a per-spec reset,
--- wired into Core.lua's /sf probe arm).
+-- wired into Core.lua's /sf probe arm, plus — v0.3.56 — the record of
+-- the last learn attempt and its outcome).
 --
 -- THE RULES, as adopted (grid-verified before the build):
 --   * SELF-OBSERVED. floor[word] is the largest live pool word seen in
@@ -3692,29 +3710,127 @@ do
 		return classKey .. ":" .. weightsKey
 	end
 
+	-- THE LAST LEARN ATTEMPT (v0.3.56, the owner's ask). Every learn
+	-- attempt — the learner's exits and _totals' refused reads alike —
+	-- leaves one line here: when it happened, and what it did or why
+	-- it was skipped, specifically enough to diagnose the next failure
+	-- from a screenshot. Runtime only, never saved: a /reload starts
+	-- it over, and the line then says "none yet this session" rather
+	-- than letting a stale line pose as this session's evidence. The
+	-- record exists because v0.3.55 shipped a learner that refused
+	-- silently on every read of a live session (the key defect, in
+	-- the learner's own note below) and nothing anywhere said so.
+	local lastAttempt = nil
+	local function attemptClock()
+		local d, t = rawget(_G, "date"), rawget(_G, "time")
+		if type(d) == "function" and type(t) == "function" then
+			local ok, s = pcall(d, "%H:%M:%S", t())
+			if ok and type(s) == "string" then return s end
+		end
+		if type(GetTime) == "function" then
+			local ok, s = pcall(GetTime)
+			if ok and type(s) == "number" then
+				return string.format("%.0fs into the session", s)
+			end
+		end
+		return "this session"
+	end
+	local function recordAttempt(text)
+		lastAttempt = { when = attemptClock(), text = text }
+	end
+	-- _totals' refused reads land here (a nil snapshot never reaches
+	-- the learner, but it is still an attempt with a reason).
+	function ChestAdvisor._notePoolFloorSkip(why)
+		recordAttempt("skipped — " .. tostring(why))
+	end
+	-- The Probe's diagnostic line; also the tail of _poolFloorLines.
+	function ChestAdvisor._poolFloorDiag()
+		if lastAttempt == nil then
+			return "pool floor, last learn attempt: none yet this session"
+				.. " — no fresh totals read has reached the learner"
+		end
+		return string.format("pool floor, last learn attempt (%s): %s",
+			lastAttempt.when, lastAttempt.text)
+	end
+
 	-- The learner. Called from _totals on every fresh read (and by the
 	-- specs with an explicit spec); learns only from a snapshot the
 	-- read flags unbuffed and non-secret, into the table for the spec
-	-- in force at the snapshot's own level.
-	function ChestAdvisor._learnPoolFloors(totals, spec)
-		if type(totals) ~= "table" or totals.secret == true or totals.buffed == true then return end
-		if type(totals.stats) ~= "table" then return end
-		if not (Verdict and type(Verdict.poolFromTotals) == "function") then return end
+	-- in force at the snapshot's own level. Every exit returns its
+	-- outcome line for the attempt record above — a silent return is
+	-- what let the v0.3.55 defect run for a whole live session.
+	--
+	-- THE KEY (the v0.3.55 defect, diagnosed Dec 5, 2026). The store
+	-- key's spec half is Verdict.weightsKeyFor(spec) — the key
+	-- profileFor itself prices by — NOT the raw spec.weightsKey. A
+	-- spec built on buildSpec's fallback path carries no weightsKey
+	-- at all (its profile resolves through the client-role / folded
+	-- aliases), so the old derivation answered nil for exactly those
+	-- characters: every snapshot of the owner's live .55 session was
+	-- refused at the key while his verdicts, priced through the
+	-- aliases, read correctly — and the Probe's reset, building its
+	-- key from the word the player typed, reported the empty store
+	-- as though the writer had ever been able to write there. Writer
+	-- and reader now share the one derivation.
+	local function learnPoolFloorsImpl(totals, spec)
+		if type(totals) ~= "table" then
+			return "skipped — no totals snapshot was handed over"
+		end
+		if totals.secret == true then
+			return "skipped — the totals are secret:"
+				.. " the client would not hand them over"
+		end
+		if totals.buffed == true then
+			local named = nil
+			if type(totals.buffedStats) == "table" then
+				local parts = {}
+				for _, b in ipairs(totals.buffedStats) do
+					if type(b) == "table" and type(b.word) == "string" then
+						parts[#parts + 1] = string.format(
+							"%s buff column +%s", b.word, fmtNum(tonumber(b.pos) or 0))
+					end
+				end
+				if #parts > 0 then named = table.concat(parts, ", ") end
+			end
+			return "skipped — stats modified ("
+				.. (named or "a priced stat carries a buff") .. ")"
+		end
+		if type(totals.stats) ~= "table" then
+			return "skipped — the snapshot carried no stat table"
+		end
+		if not (Verdict and type(Verdict.poolFromTotals) == "function") then
+			return "skipped — the comparator is not loaded"
+		end
 		if type(spec) ~= "table" then
 			local ok, s = pcall(buildSpec)
 			if ok and type(s) == "table" then spec = s end
 		end
-		if type(spec) ~= "table" then return end
-		local key = profileKey(spec.class, spec.weightsKey)
-		if key == nil then return end
+		if type(spec) ~= "table" then
+			return "skipped — no spec could be built for this character"
+		end
+		local weightsKey = (type(Verdict.weightsKeyFor) == "function")
+			and Verdict.weightsKeyFor(spec) or spec.weightsKey
+		local key = profileKey(spec.class, weightsKey)
+		if key == nil then
+			return string.format(
+				"skipped — no profile key for this spec (class %s, client role %s,"
+				.. " order word %s): the floor has nowhere to file this character",
+				tostring(spec.class), tostring(spec.clientRole), tostring(spec.role))
+		end
 		local level = tonumber(totals.level) or tonumber(spec.level)
-		if type(level) ~= "number" or level <= 0 then return end
+		if type(level) ~= "number" or level <= 0 then
+			return "skipped — the snapshot carried no usable level"
+		end
 		-- No spec argument: the LIVE pool. Learning must never read a
 		-- floored pool back into the store as if it were observed.
 		local pool = Verdict.poolFromTotals(totals)
-		if type(pool) ~= "table" then return end
+		if type(pool) ~= "table" then
+			return "skipped — the snapshot produced no pool"
+		end
 		local store = floorStore(true)
-		if store == nil then return end
+		if store == nil then
+			return "skipped — the per-character store is not available"
+		end
 		local prof = store[key]
 		if type(prof) ~= "table" then prof = {} store[key] = prof end
 		local tbl = prof[level]
@@ -3743,13 +3859,41 @@ do
 				end
 			end
 		end
+		local changed = {}
 		for word, value in pairs(pool) do
 			if type(value) == "number" then
 				local e = tbl[word]
 				if type(e) ~= "table" or type(e.v) ~= "number" or value > e.v then
 					tbl[word] = { v = value, at = level }
+					changed[#changed + 1] =
+						string.format("%s %s", word, fmtNum(value))
 				end
 			end
+		end
+		table.sort(changed)
+		local held = 0
+		for _ in pairs(tbl) do held = held + 1 end
+		if #changed > 0 then
+			return string.format(
+				"learned for %s @%s — new best: %s (%d word%s held)",
+				key, fmtNum(level), table.concat(changed, ", "),
+				held, (held == 1) and "" or "s")
+		end
+		return string.format(
+			"learned for %s @%s — nothing beat the floors already held (%d word%s)",
+			key, fmtNum(level), held, (held == 1) and "" or "s")
+	end
+
+	-- The published learner: the impl above, with its outcome recorded
+	-- on the attempt line — including the outcome "the learner itself
+	-- failed", which the _totals pcall used to swallow whole.
+	function ChestAdvisor._learnPoolFloors(totals, spec)
+		local ok, text = pcall(learnPoolFloorsImpl, totals, spec)
+		if ok and type(text) == "string" then
+			recordAttempt(text)
+		else
+			recordAttempt("skipped — the learn attempt itself failed: "
+				.. tostring(text))
 		end
 	end
 
@@ -3799,6 +3943,7 @@ do
 		local lines = {}
 		if type(store) ~= "table" then
 			lines[1] = "pool floors: none learned yet — verdicts use live pools"
+			lines[2] = ChestAdvisor._poolFloorDiag()
 			return lines
 		end
 		local keys = {}
@@ -3839,6 +3984,9 @@ do
 		if not any then
 			lines[1] = "pool floors: none learned yet — verdicts use live pools"
 		end
+		-- The last learn attempt rides the same surface (v0.3.56):
+		-- when it happened, and what it did or why it was skipped.
+		lines[#lines + 1] = ChestAdvisor._poolFloorDiag()
 		return lines
 	end
 

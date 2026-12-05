@@ -6066,6 +6066,50 @@ function Verdict.profileFor(spec)
 	return nil
 end
 
+-- The weights KEY profileFor would price this spec by, or nil when it
+-- would price nothing. The pool floor files its memory under this key:
+-- the learner (ChestAdvisor) writes by it and poolFromTotals reads by
+-- it, so writer and reader can never part company. That parting is
+-- the v0.3.55 defect this function exists to close: a spec built on
+-- ChestAdvisor's fallback path carries NO weightsKey (its profile
+-- resolves through the client-role / folded aliases below), so a
+-- floor keyed on spec.weightsKey alone was nil for exactly the
+-- characters whose verdicts still priced correctly — the learner
+-- silently never wrote, and the Probe's reset, which builds its key
+-- from the word the player types, confidently reported an empty
+-- store. The ladder here is profileFor's own, step for step,
+-- including its silence: a named weightsKey with no table is nil,
+-- never a fall-through to an alias.
+function Verdict.weightsKeyFor(spec)
+	if type(spec) ~= "table" then return nil end
+	local class = spec.class
+	local byRole = (type(class) == "string") and Verdict.WEIGHTS[class] or nil
+	if type(byRole) ~= "table" then return nil end
+	if type(spec.weightsKey) == "string" then
+		if type(byRole[spec.weightsKey]) == "table" then return spec.weightsKey end
+		return nil
+	end
+	local alias = (type(class) == "string") and Verdict.PROFILE_ROLE[class] or nil
+	local client = type(spec.clientRole) == "string" and spec.clientRole or nil
+	if client ~= nil and type(alias) == "table" then
+		local word = alias[client]
+		if type(word) == "string" and type(byRole[word]) == "table" then
+			return word
+		end
+	end
+	local folded = (type(class) == "string") and Verdict.ROLE_WEIGHT_ALIAS[class] or nil
+	if type(spec.role) == "string" and type(folded) == "table" then
+		local word = folded[spec.role]
+		if type(word) == "string" and type(byRole[word]) == "table" then
+			return word
+		end
+	end
+	if type(spec.role) == "string" and type(byRole[spec.role]) == "table" then
+		return spec.role
+	end
+	return nil
+end
+
 -- A signed number as the tooltip and the reason print it: "+16", "-16", "0",
 -- "1.5". Only the sign is added; the value is the arithmetic itself.
 function Verdict.numText(n)
@@ -7225,7 +7269,10 @@ local function poolFromTotals(totals, spec)
 	local provider = Verdict.poolFloorProvider
 	if type(provider) == "function" and type(spec) == "table" then
 		local level = tonumber(totals.level) or tonumber(spec.level)
-		local ok, entries = pcall(provider, spec.class, spec.weightsKey, level)
+		-- The key is weightsKeyFor's, not the raw spec.weightsKey: the
+		-- reader must derive the key exactly as the learner derived it
+		-- when it wrote (see weightsKeyFor — the v0.3.55 defect).
+		local ok, entries = pcall(provider, spec.class, Verdict.weightsKeyFor(spec), level)
 		if ok and type(entries) == "table" then
 			return Verdict.applyPoolFloors(live, entries)
 		end
