@@ -119,6 +119,7 @@ THE TWO-OPPONENT FOLD (Jeremy, Dec 5, 2026). A pair-slot candidate (finger, trin
 # same date. ChestAdvisor.tooltipLines keeps its old call shape, so
 # the harness surface is byte-identical.
 THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carries the verdict's reverseTiered mark through, and the list headline for a reverse-tier demotion reads 'Trade-off: +4 Healing Power doesn't outweigh −8 Spirit.' — the gain term first with its display name and signed size, then the loss that beat it likewise, from the verdict's own labels, so the list and the tooltip agree. The engine change lives in Verdict.lua; see that patch's ledger entry of the same date. Spec: tests/touchstone_reverse_tier_spec.lua.
+The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in ChestAdvisorDB (class:spec -> level -> word, learned only from unbuffed snapshots via the _totals hook; a new level's table is seeded from the level it inherits so a weaker read never lowers a floor), the provider Verdict.poolFromTotals consults (nearest-lower-level warm-up), the Probe table and per-spec reset, the detail's poolFloor field plumbed onto the bag and quest rows, its grey disclosure line in the tooltip detail, and the pair fold's fallback pool floored via the threaded spec.
 @@ -223,6 +223,15 @@
  		tostring(type(spec) == "table" and spec.role or nil),
  		tostring(type(spec) == "table" and spec.level or nil),
@@ -1715,7 +1716,254 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	end
  	if rec ~= nil and type(rec.spellID) == "number" then
  		local spell = { id = rec.spellID, name = rec.name, rank = rec.rank }
-@@ -2484,7 +3833,7 @@
+@@ -2281,7 +3630,246 @@
+ 	if not ok then value, why = nil, "the totals read raised: " .. tostring(value) end
+ 	ChestAdvisor._totalsCache = { epoch = epoch, value = value, why = why }
+ 	ChestAdvisor._totalsWhy = why
++	-- The pool floor learns from this read (the floor section below):
++	-- a fresh unbuffed snapshot is the only teacher, and this cache-miss
++	-- branch is the one place every judging read passes through once
++	-- per epoch. Learning from the snapshot never changes that same
++	-- snapshot's own floored pool — its live words are already in it.
++	if type(value) == "table" and type(ChestAdvisor._learnPoolFloors) == "function" then
++		pcall(ChestAdvisor._learnPoolFloors, value)
++	end
+ 	return value, why
++end
++
++-- ---- The pool floor (Jeremy, Dec 5, 2026) ----------------------------------
++--
++-- WHAT IT IS. Verdict.poolFromTotals floors every pool at the best pool
++-- this character has been SEEN carrying for the spec in force, so a
++-- gear swap that shrinks a pool (the owner's weapon swap took Healing
++-- 62 -> 32) cannot flip verdicts on arithmetic alone. This section is
++-- the memory behind that seam: the store, the learner, the provider
++-- Verdict calls, and the Probe surface (the table + a per-spec reset,
++-- wired into Core.lua's /sf probe arm).
++--
++-- THE RULES, as adopted (grid-verified before the build):
++--   * SELF-OBSERVED. floor[word] is the largest live pool word seen in
++--     an UNBUFFED totals snapshot — buffed reads would bake a buff
++--     into every later verdict, and a secret read teaches nothing.
++--     Nothing is sourced from a table of expected values; there is no
++--     per-level chart, by doctrine (no unsourced numbers).
++--   * PER SPEC. The store keys class:weightsKey -> level -> word,
++--     because the same character plays more than one spec (the owner
++--     plays Ret and Holy on one paladin): a Retribution best must
++--     never floor a Holy judgement. This DB is per-character already
++--     (SavedVariablesPerCharacter), so the character key is free.
++--   * WARM-UP. A level with no table of its own inherits the nearest
++--     lower level's table; a snapshot at the new level then replaces
++--     entries per word only where it exceeds what is held — a weaker
++--     read never lowers a floor.
++--   * PRESENT WORDS ONLY. The provider hands Verdict entries; the
++--     application (Verdict.applyPoolFloors) raises only words the live
++--     pool carries. No floor is materialised for an absent word.
++do
++	local function fmtNum(n)
++		if type(n) ~= "number" then return tostring(n) end
++		if n == math.floor(n) then return string.format("%d", n) end
++		return string.format("%.1f", n)
++	end
++
++	local function floorStore(create)
++		if type(ChestAdvisorDB) ~= "table" then return nil end
++		local s = ChestAdvisorDB.poolFloors
++		if type(s) ~= "table" then
++			if not create then return nil end
++			s = {}
++			ChestAdvisorDB.poolFloors = s
++		end
++		return s
++	end
++
++	local function profileKey(classKey, weightsKey)
++		if type(classKey) ~= "string" or type(weightsKey) ~= "string" then return nil end
++		return classKey .. ":" .. weightsKey
++	end
++
++	-- The learner. Called from _totals on every fresh read (and by the
++	-- specs with an explicit spec); learns only from a snapshot the
++	-- read flags unbuffed and non-secret, into the table for the spec
++	-- in force at the snapshot's own level.
++	function ChestAdvisor._learnPoolFloors(totals, spec)
++		if type(totals) ~= "table" or totals.secret == true or totals.buffed == true then return end
++		if type(totals.stats) ~= "table" then return end
++		if not (Verdict and type(Verdict.poolFromTotals) == "function") then return end
++		if type(spec) ~= "table" then
++			local ok, s = pcall(buildSpec)
++			if ok and type(s) == "table" then spec = s end
++		end
++		if type(spec) ~= "table" then return end
++		local key = profileKey(spec.class, spec.weightsKey)
++		if key == nil then return end
++		local level = tonumber(totals.level) or tonumber(spec.level)
++		if type(level) ~= "number" or level <= 0 then return end
++		-- No spec argument: the LIVE pool. Learning must never read a
++		-- floored pool back into the store as if it were observed.
++		local pool = Verdict.poolFromTotals(totals)
++		if type(pool) ~= "table" then return end
++		local store = floorStore(true)
++		if store == nil then return end
++		local prof = store[key]
++		if type(prof) ~= "table" then prof = {} store[key] = prof end
++		local tbl = prof[level]
++		if type(tbl) ~= "table" then
++			-- A new level's table starts from what it would inherit
++			-- (the warm-up rule): the snapshot then replaces entries
++			-- per word only where it EXCEEDS the inherited value, so
++			-- a weaker first read at the new level — the Wolfsbane
++			-- state at 32 against an inherited 36 — never lowers a
++			-- floor. Inherited entries keep their own learned-at
++			-- level: the display names where the best was seen.
++			tbl = {}
++			prof[level] = tbl
++			local best = nil
++			for lv in pairs(prof) do
++				if type(lv) == "number" and lv < level
++					and (best == nil or lv > best) then
++					best = lv
++				end
++			end
++			if best ~= nil and type(prof[best]) == "table" then
++				for w, e in pairs(prof[best]) do
++					if type(e) == "table" and type(e.v) == "number" then
++						tbl[w] = { v = e.v, at = tonumber(e.at) or best }
++					end
++				end
++			end
++		end
++		for word, value in pairs(pool) do
++			if type(value) == "number" then
++				local e = tbl[word]
++				if type(e) ~= "table" or type(e.v) ~= "number" or value > e.v then
++					tbl[word] = { v = value, at = level }
++				end
++			end
++		end
++	end
++
++	-- The provider Verdict.poolFromTotals consults: the entries for
++	-- (class, weightsKey, level) — the level's own table, or the
++	-- nearest lower level's under the warm-up rule — as
++	-- { [word] = { value = <best>, level = <level learned at> } }.
++	local function poolFloorEntries(classKey, weightsKey, level)
++		local key = profileKey(classKey, weightsKey)
++		level = tonumber(level)
++		if key == nil or level == nil then return nil end
++		local store = floorStore(false)
++		local prof = (type(store) == "table") and store[key] or nil
++		if type(prof) ~= "table" then return nil end
++		local tbl = prof[level]
++		if type(tbl) ~= "table" then
++			local best = nil
++			for lv in pairs(prof) do
++				if type(lv) == "number" and lv < level
++					and (best == nil or lv > best) then
++					best = lv
++				end
++			end
++			if best == nil then return nil end
++			tbl = prof[best]
++		end
++		if type(tbl) ~= "table" then return nil end
++		local out = nil
++		for word, e in pairs(tbl) do
++			if type(e) == "table" and type(e.v) == "number" then
++				out = out or {}
++				out[word] = { value = e.v, level = tonumber(e.at) }
++			end
++		end
++		return out
++	end
++	if Verdict and type(Verdict) == "table" then
++		Verdict.poolFloorProvider = poolFloorEntries
++	end
++	-- Published for the specs: the same resolution the provider runs.
++	ChestAdvisor._poolFloorEntries = poolFloorEntries
++
++	-- The Probe table: one line per profile and level, words sorted,
++	-- each with the level it was learned at.
++	function ChestAdvisor._poolFloorLines()
++		local store = floorStore(false)
++		local lines = {}
++		if type(store) ~= "table" then
++			lines[1] = "pool floors: none learned yet — verdicts use live pools"
++			return lines
++		end
++		local keys = {}
++		for k in pairs(store) do keys[#keys + 1] = k end
++		table.sort(keys)
++		local any = false
++		for _, key in ipairs(keys) do
++			local prof = store[key]
++			if type(prof) == "table" then
++				local levels = {}
++				for lv in pairs(prof) do
++					if type(lv) == "number" then levels[#levels + 1] = lv end
++				end
++				table.sort(levels)
++				for _, lv in ipairs(levels) do
++					local tbl = prof[lv]
++					if type(tbl) == "table" then
++						local words = {}
++						for w in pairs(tbl) do words[#words + 1] = w end
++						table.sort(words)
++						local parts = {}
++						for _, w in ipairs(words) do
++							local e = tbl[w]
++							if type(e) == "table" and type(e.v) == "number" then
++								parts[#parts + 1] = string.format("%s %s (at %s)",
++									w, fmtNum(e.v), fmtNum(tonumber(e.at) or lv))
++							end
++						end
++						if #parts > 0 then
++							any = true
++							lines[#lines + 1] = string.format("pool floors %s @%s: %s",
++								key, fmtNum(lv), table.concat(parts, ", "))
++						end
++					end
++				end
++			end
++		end
++		if not any then
++			lines[1] = "pool floors: none learned yet — verdicts use live pools"
++		end
++		return lines
++	end
++
++	-- The per-spec reset: clears ONLY the named profile's tables (all
++	-- its levels) for this character. The word the player types is the
++	-- spec's weights key (holy, ret, prot_defensive, ...); the class is
++	-- the character's own, so a reset can never reach another class's
++	-- floors. Returns the lines for the caller to print.
++	function ChestAdvisor._resetPoolFloors(weightsKey)
++		if type(weightsKey) ~= "string" or weightsKey == "" then
++			return { "pool floors: name the spec to reset (e.g. probe reset holy)" }
++		end
++		local classKey = nil
++		local ok, spec = pcall(buildSpec)
++		if ok and type(spec) == "table" then classKey = spec.class end
++		if type(classKey) ~= "string" and type(UnitClass) == "function" then
++			local _, ck = UnitClass("player")
++			classKey = ck
++		end
++		local key = profileKey(classKey, weightsKey)
++		if key == nil then return { "pool floors: could not resolve this character's class" } end
++		local store = floorStore(false)
++		if type(store) ~= "table" or type(store[key]) ~= "table" then
++			return { string.format("pool floors: nothing learned for %s — nothing to reset", key) }
++		end
++		local n = 0
++		for _ in pairs(store[key]) do n = n + 1 end
++		store[key] = nil
++		return { string.format("pool floors: reset %s (%d level table%s cleared)",
++			key, n, (n == 1) and "" or "s") }
++	end
+ end
+ 
+ -- ---- Level and skill triggers (perf audit R4) -------------------------------
+@@ -2484,7 +4072,7 @@
  -- "upgrade: better on <Word>" and the armour tiebreak "upgrade: more <Word> (c
  -- vs e)"), so the tooltip and the verdict cannot disagree about WHY. The numbers
  -- are the two sides' parsed stat tables subtracted — read values, never weights.
@@ -1724,7 +1972,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	local reason = type(row.reason) == "string" and row.reason or "upgrade"
  	-- (card t_6f0c7eaf) The engine's disclosure clause is split OFF the reason
  	-- first, and every head this function returns carries it back at the end.
-@@ -2537,7 +3886,7 @@
+@@ -2537,7 +4125,7 @@
  		and itemIDOf(row.wornLink) or nil)
  	local cand = Verdict.statTable(row.lines, "candidate", api and api.candidate or nil)
  	local eq   = Verdict.statTable(row.chestWornLines, "worn", api and api.worn or nil)
@@ -1733,7 +1981,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	local dtext = Verdict.deltaText(deltas, TOOLTIP_DELTA_MAX)
  	if dtext == "" then
  		-- No readable arithmetic on this pair (a weapon row judged on DPS, a
-@@ -2641,6 +3990,158 @@
+@@ -2641,6 +4229,158 @@
  	return tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255
  end
  
@@ -1892,7 +2140,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  -- One verdict, as the tooltip renders it: a coloured HEADLINE (the verdict in
  -- the player's own words + the leading reason) and, when the setting allows, a
  -- muted DETAIL line (the read arithmetic). Two lines rather than one wall —
-@@ -2650,7 +4151,7 @@
+@@ -2650,7 +4390,7 @@
  -- nil when the row carries nothing to say. Colour is the same grammar the marker
  -- uses: green for the answer the arrow draws, amber for the trade-off, grey for
  -- every other outcome.
@@ -1901,7 +2149,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	if row == nil or type(row.verdict) ~= "string" then return nil end
  
  	local setting = TOOLTIP_UI.detail()
-@@ -2670,6 +4171,7 @@
+@@ -2670,6 +4410,7 @@
  	local note = partialReadSuffix(row)
  
  	local out = {}
@@ -1909,7 +2157,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	-- A2 (card t_ce1c4a4f): the SAME question `arbitratedLines` asks, asked
  	-- once. A table on `row.arbitration` that is not a real arbitration falls
  	-- through to the ordinal branches below — the renderer answers for the row,
-@@ -2691,8 +4193,58 @@
+@@ -2691,8 +4432,58 @@
  	end
  	if arbitrated ~= nil then
  		out = arbitrated
@@ -1969,7 +2217,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  		out[#out + 1] = {
  			text = TOOLTIP_GREEN .. TOOLTIP_PREFIX .. TOOLTIP_UI.word(row.verdict)
  				.. " — " .. head,
-@@ -2716,7 +4268,7 @@
+@@ -2716,7 +4507,7 @@
  		-- is the one being dropped, and the two are told apart by the helper.
  		local sentence, clause = disclosureClause(type(row.reason) == "string" and row.reason
  			or "better on some stats, worse on others")
@@ -1978,7 +2226,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  		local detail = nil
  		if type(row.chestWornLines) == "table" and #row.chestWornLines > 0
  			and Verdict and type(Verdict.statTable) == "function"
-@@ -2726,7 +4278,7 @@
+@@ -2726,7 +4517,7 @@
  				and itemIDOf(row.wornLink) or nil)
  			local cand = Verdict.statTable(row.lines, "candidate", api and api.candidate or nil)
  			local eq   = Verdict.statTable(row.chestWornLines, "worn", api and api.worn or nil)
@@ -1987,7 +2235,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  			if dtext ~= "" then
  				local vs = ""
  				if type(row.wornLink) == "string" then
-@@ -2736,17 +4288,28 @@
+@@ -2736,17 +4527,28 @@
  			end
  		end
  		-- A8 (card t_eff0caec): a pair the model was ASKED and turned away says so,
@@ -2020,7 +2268,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	elseif cannotEquipTail(row) ~= nil then
  		-- Card t_8d3af71d: the client has DECIDED against this character, so the
  		-- line reads as a cannot-EQUIP — the item's requirement, no gain (there
-@@ -2787,6 +4350,17 @@
+@@ -2787,6 +4589,48 @@
  	if note ~= "" and arbitrated == nil then
  		out[#out].text = out[#out].text .. note
  	end
@@ -2035,10 +2283,41 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
 +			out[#out + 1] = { text = TOOLTIP_GREY .. altLine, colour = "grey" }
 +		end
 +	end
++	-- The pool floor's disclosure (Jeremy's display amendment, Dec 5,
++	-- 2026): when a floored pool DECIDED this verdict — the comparator's
++	-- ablation test named the word on the detail — the detail line says
++	-- which pool the shares were measured against, in his shape:
++	-- "Healing pool: 62 (your best at 39), live 32." Shown where the
++	-- detail line is shown (Full always, Compact only while Shift is
++	-- held); a verdict no floor decided adds nothing.
++	if showDetail then
++		local pf = (type(row.judgement) == "table" and row.judgement.poolFloor)
++			or row.poolFloor
++		if type(pf) == "table" then
++			for _, e in ipairs(pf) do
++				if type(e) == "table" and type(e.word) == "string" then
++					local function num(n)
++						if type(n) ~= "number" then return tostring(n) end
++						if n == math.floor(n) then return string.format("%d", n) end
++						return string.format("%.1f", n)
++					end
++					local best = ""
++					if type(e.level) == "number" then
++						best = string.format(" (your best at %s)", num(e.level))
++					end
++					out[#out + 1] = {
++						text = TOOLTIP_GREY .. string.format("%s pool: %s%s, live %s.",
++							e.word, num(e.floor), best, num(e.live)),
++						colour = "grey",
++					}
++				end
++			end
++		end
++	end
  	-- Close EVERY line with the reset. Each line opens with its own colour
  	-- escape, and the tooltip is the CLIENT's shared surface: an unclosed
  	-- escape would bleed that colour into whatever another addon appends next.
-@@ -2810,13 +4384,22 @@
+@@ -2810,13 +4654,22 @@
  	for i = n, math.max(1, n - 3), -1 do
  		local fs = _G[name .. "TextLeft" .. i]
  		local ok2, text = pcall(function() return fs and fs.GetText and fs:GetText() end)
@@ -2068,7 +2347,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  		end
  	end
  	return false
-@@ -2828,10 +4411,12 @@
+@@ -2828,10 +4681,12 @@
  local function tooltipRowFor(tip, data)
  	local link = displayedLinkOf(tip, data)
  	if type(link) ~= "string" then return nil end
@@ -2085,7 +2364,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	return nil
  end
  
-@@ -2841,12 +4426,21 @@
+@@ -2841,12 +4696,21 @@
  local function tooltipVerdictFor(tip, data)
  	local row = tooltipRowFor(tip, data)
  	if row == nil then return nil end
@@ -2110,7 +2389,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  end
  
  -- ---------------------------------------------------------------------------
-@@ -2885,6 +4479,7 @@
+@@ -2885,6 +4749,7 @@
  -- and anchors a FRAME at the end), so the data list is the only supported
  -- insertion point. Nothing here reads or patches another addon's files.
  local TOOLTIP_LINE_MARK = "__touchstoneVerdict"
@@ -2118,7 +2397,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  
  -- A colour object for the client's line-data model: AddLineDataText does
  -- `leftColor:GetRGB()` (AddLineDataText -> GameTooltip_AddColoredLine), so this
-@@ -2918,7 +4513,14 @@
+@@ -2918,7 +4783,14 @@
  	-- reuses a CACHED data table when the info carries no getter, so the guard has
  	-- to live in the data itself; a re-fetch hands us a fresh table and the line
  	-- is rebuilt from scratch. Either way: exactly one verdict line, always.
@@ -2133,7 +2412,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	local at = #lines
  	for i = 1, at do
  		local ld = lines[i]
-@@ -2980,6 +4582,22 @@
+@@ -2980,6 +4852,22 @@
  -- kept as the fallback for a client without AddTooltipPreCall, and it is
  -- registered INSTEAD of the pre-call, never both, so the line can never print
  -- twice.
@@ -2156,7 +2435,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  local tooltipHooked = false
  local function installTooltipHook()
  	if tooltipHooked then return end
-@@ -2990,6 +4608,7 @@
+@@ -2990,6 +4878,7 @@
  	if type(processor) == "table" and dataType ~= nil then
  		if type(processor.AddTooltipPreCall) == "function" then
  			processor.AddTooltipPreCall(dataType, tooltipPreCall)
@@ -2164,7 +2443,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  			return
  		end
  		if type(processor.AddTooltipPostCall) == "function" then
-@@ -3098,7 +4717,7 @@
+@@ -3098,7 +4987,7 @@
  -- Naming the pool frame ChestAdvisorMarker_<n> preserves the countable
  -- convention the shipped tests already rely on (tests/upgrade_test.js:939,
  -- tests/upgrade_test.js:1209, tests/upgrade_test.js:1361).
@@ -2173,7 +2452,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	local f = markerPool[index]
  	if not f then
  		f = CreateFrame("Frame", "ChestAdvisorMarker_" .. index)
-@@ -3145,6 +4764,10 @@
+@@ -3145,6 +5034,10 @@
  	f.__reason   = reason
  	f.__role     = roleLabel
  	f.__link     = link
@@ -2184,7 +2463,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	-- Card t_e9a07624 (B4): the row's own slot WORD travels with the row. The
  	-- hover used to recover it by parsing the link, which could never work (see
  	-- installOnEnter). Stored here and copied onto the bag button at anchor time.
-@@ -3525,6 +5148,7 @@
+@@ -3525,6 +5418,7 @@
  		button.__chestAdvisorBagData = {
  			link = link, verdict = f.__verdict, reason = f.__reason,
  			role = f.__role, slotWord = slotWordText,
@@ -2192,7 +2471,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  		}
  		installOnEnter(button)
  		-- Re-show the arrow we are drawing on this button. This is the HAZARD
-@@ -3654,6 +5278,7 @@
+@@ -3654,6 +5548,7 @@
  			f.__kind = nil
  			f.__arrow = nil
  			f.__slotWord = nil
@@ -2200,7 +2479,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  		end
  	end
  	for link in pairs(activeMarkers) do
-@@ -3863,8 +5488,9 @@
+@@ -3863,8 +5758,9 @@
  	return ChestAdvisor._onContentRefresh()
  end
  
@@ -2212,7 +2491,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  
  -- ---- Quest reward arrows (t_c3fe7d1d) ---------------------------------------
  --
-@@ -3989,6 +5615,164 @@
+@@ -3989,6 +5885,166 @@
  	if next(t1) ~= nil then return false end
  	local t2 = Verdict.statTable(lines2, "worn", apiStatsOf(link2))
  	return next(t2) == nil
@@ -2301,7 +2580,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
 +-- and their stat tables are the only loss read they have. 0 when
 +-- nothing can be read: two unreadable shares tie and fall through to
 +-- the lower slot, deterministically.
-+local function pairFoldLossShare(j, candLines)
++local function pairFoldLossShare(j, candLines, spec)
 +	if type(j.det) == "table" and type(j.det.lossShare) == "number" then
 +		return j.det.lossShare
 +	end
@@ -2309,7 +2588,9 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
 +		and type(Verdict.poolFromTotals) == "function") then
 +		return 0
 +	end
-+	local pool = Verdict.poolFromTotals(ChestAdvisor._totals())
++	-- The spec rides along so the fallback pool is the FLOORED pool —
++	-- the same pool the verdicts themselves were measured against.
++	local pool = Verdict.poolFromTotals(ChestAdvisor._totals(), spec)
 +	if type(pool) ~= "table" then return 0 end
 +	local cand = Verdict.statTable(candLines, "candidate", nil)
 +	local eq = Verdict.statTable(j.lines, "worn", nil)
@@ -2326,7 +2607,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
 +
 +-- Keep the better of two judgements of ONE candidate against two worn
 +-- members. Returns (winner, loser). Pure: every input is an argument.
-+local function pairFoldJudgements(a, b, candLines)
++local function pairFoldJudgements(a, b, candLines, spec)
 +	local ra = PAIR_FOLD_RANK[a.v] or 0
 +	local rb = PAIR_FOLD_RANK[b.v] or 0
 +	if ra ~= rb then
@@ -2344,8 +2625,8 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
 +		return b, a
 +	end
 +	-- (2) The total pool-share loss.
-+	local sa = pairFoldLossShare(a, candLines)
-+	local sb = pairFoldLossShare(b, candLines)
++	local sa = pairFoldLossShare(a, candLines, spec)
++	local sb = pairFoldLossShare(b, candLines, spec)
 +	if sa ~= sb then
 +		if sa < sb then return a, b end
 +		return b, a
@@ -2377,7 +2658,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  end
  
  -- The quest surface is its own scope. Lua 5.1 allows 200 locals in the
-@@ -4170,14 +5954,34 @@
+@@ -4170,14 +6226,34 @@
  -- Card t_379344b6: a pair whose TWO members are both unreadable has no weaker
  -- member to name — the second return says so, and the caller answers UNKNOWN
  -- with the ONE word above instead of picking member 1 (a fixed pick is not
@@ -2414,7 +2695,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	end
  	local v12 = Verdict.evaluate(
  		{ canUse = true, line = itemLines(l1) },
-@@ -4335,9 +6139,19 @@
+@@ -4335,9 +6411,19 @@
  		local offClear
  		if not offFilled then
  			offClear = true
@@ -2437,7 +2718,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  			offDps = halfDps(offLines)
  			offClear = type(offDps) == "number"
  		elseif type(offToken) == "string" and offToken ~= ""
-@@ -4395,7 +6209,17 @@
+@@ -4395,7 +6481,17 @@
  		if type(Verdict.weaponStatLines) == "function" then
  			local input = {}
  			for _, l in ipairs(mainLines or {}) do input[#input + 1] = l end
@@ -2456,7 +2737,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  			combined = Verdict.weaponStatLines(input)
  		else
  			combined = both()
-@@ -4429,7 +6253,8 @@
+@@ -4429,7 +6525,8 @@
  				notes[#notes + 1] = ("(the off-hand's %s are set aside from this comparison — you lose them on the swap)"):format(joined)
  			end
  		end
@@ -2466,7 +2747,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  			and type(offDps) == "number" then
  			notes[#notes + 1] = "(the off-hand weapon's damage is counted at 50%)"
  		end
-@@ -4451,6 +6276,24 @@
+@@ -4451,6 +6548,24 @@
  -- table for the walks that run later (vendor, scan). The quest-reward path,
  -- inside this same scope, calls twoHandCombinedWorn directly as a local.
  ChestAdvisor._twoHandCombinedWorn = twoHandCombinedWorn
@@ -2491,7 +2772,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  
  -- The judgement: the SAME comparator the bag walk uses, on a reward candidate.
  -- Returns verdict, reason, row. Branch order matches the bag walk exactly:
-@@ -4464,20 +6307,34 @@
+@@ -4464,20 +6579,37 @@
  local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
  	local invSlot = wornSlotFor(loc)
  	local row = { link = link }
@@ -2522,6 +2803,9 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
 +			-- the model answered says the model's word on this surface too,
 +			-- instead of the weighted headline the bag row no longer prints.
 +			row.arbitration = weighted.arbitration
++			-- The pool floor's attribution rides the same way, so the
++			-- reward tooltip's detail line can name a deciding floor.
++			row.poolFloor = weighted.poolFloor
 +		end
  		return v, reason, row
  	end
@@ -2533,7 +2817,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	if pairDecline ~= nil then
  		-- Card t_379344b6: neither worn member's stats could be read, so there
  		-- is no opponent for this reward to beat — fail closed with the ONE
-@@ -4508,7 +6365,7 @@
+@@ -4508,7 +6640,7 @@
  		-- judgement — same order as the bag walk.
  		if isOffHandWeaponRow and type(Verdict.offHandGate) == "function" then
  			local ohDecline = Verdict.offHandGate(loc, wornOffLoc, mainHandLoc, offHandSpec)
@@ -2542,7 +2826,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  		end
  		-- Tier C path. Card t_119d120c: the reader is the ONE item reader —
  		-- weapons were simply its first callers.
-@@ -4561,7 +6418,17 @@
+@@ -4561,7 +6693,17 @@
  				-- phraser as the armour gate (Verdict.cannotEquipReason); this
  				-- path owns no second wording. The two arms below are the
  				-- refusals and keep their sentences byte for byte.
@@ -2561,7 +2845,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  			elseif type(issecretvalue) == "function" and issecretvalue(canUseV) then
  				return done("UNKNOWN", "the client returned the secret-value sentinel")
  			end
-@@ -4620,13 +6487,13 @@
+@@ -4620,13 +6762,13 @@
  	if Verdict and type(Verdict.offHandGate) == "function" then
  		offHandDecline = Verdict.offHandGate(loc, wornOffLoc, mainHandLoc, offHandSpec)
  	end
@@ -2577,7 +2861,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  		end
  		return done("UNKNOWN", "no stat order resolved for this character")
  	end
-@@ -4656,12 +6523,51 @@
+@@ -4656,12 +6798,51 @@
  	-- so adding a duplicate stat table to each one would grow the player's
  	-- saved data for information the bag path can already re-derive from
  	-- row.id. A bag row needs no such key; this one does.
@@ -2613,7 +2897,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
 +		local win, lose = pairFoldJudgements(
 +			{ v = av, r = ar, det = adet, link = pairFold.link1, lines = alines, slot = pairFold.slot1 },
 +			{ v = bv, r = br, det = bdet, link = pairFold.link2, lines = blines, slot = pairFold.slot2 },
-+			lines)
++			lines, spec)
 +		wornLink, wornLines = win.link, win.lines
 +		row.wornLink, row.chestWornLines = wornLink, wornLines
 +		row.pairAlt = pairAltRecord(lose)
@@ -2630,7 +2914,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  		ChestAdvisor._judgeKey("quest", link, wornLink, loc, spec, lines, wornLines, canUseV),
  		function()
  			return Verdict.evaluate(
-@@ -4673,7 +6579,7 @@
+@@ -4673,7 +6854,7 @@
  				(ChestAdvisor._totals())
  			)
  		end)
@@ -2639,7 +2923,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  end
  
  -- Clear every quest marker and every arrow texture we drew on a reward button.
-@@ -4706,6 +6612,14 @@
+@@ -4706,6 +6887,14 @@
  					pcall(coin.SetShown, coin, false)
  				end
  				ChestAdvisor._paintGlyph(btn, nil)
@@ -2654,7 +2938,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  			end
  			-- The frame is reused: drop the previous pass's identity so a coin
  			-- frame cannot be mistaken for an arrow frame (or vice versa) by a
-@@ -4742,7 +6656,7 @@
+@@ -4742,7 +6931,7 @@
  	return f
  end
  
@@ -2663,7 +2947,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	local f = questMarkFrame(index)
  	-- Card t_89440dfa: "arrow" for UPGRADE, "chip" for TRADE_OFF — the same two
  	-- marks the bag surface draws, from the same verdict. Set from the verdict
-@@ -4752,6 +6666,9 @@
+@@ -4752,6 +6941,9 @@
  	f.__reason = reason
  	f.__role = roleLabel
  	f.__link = link
@@ -2673,7 +2957,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	return f
  end
  
-@@ -4897,7 +6814,7 @@
+@@ -4897,7 +7089,7 @@
  	f.__button = button
  	button.__chestAdvisorQuestData = {
  		link = link, verdict = f.__verdict, reason = f.__reason, role = f.__role,
@@ -2682,7 +2966,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	}
  	installQuestHover(button)
  	if type(f.__arrow) == "table" and type(f.__arrow.SetShown) == "function" then
-@@ -5031,7 +6948,8 @@
+@@ -5031,7 +7223,8 @@
  					if questMarkerNext < QUEST_MARKER_MAX then
  						questMarkerNext = questMarkerNext + 1
  						local f = makeQuestMarker(questMarkerNext, link, v, reason,
@@ -2692,7 +2976,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  						anchorQuestMarker(f, button, link, slotWord(wornSlotFor(loc)))
  						if v == "UPGRADE" then
  							questUpgrades = questUpgrades + 1
-@@ -5229,7 +7147,9 @@
+@@ -5229,7 +7422,9 @@
  ChestAdvisor._judgeQuestReward = judgeQuestReward
  ChestAdvisor._readWornLinks = readWornLinks
  end
@@ -2703,7 +2987,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  end
  
  
-@@ -5612,8 +7532,16 @@
+@@ -5612,8 +7807,16 @@
  
  -- Same function objects the quest surface just published. Bound once,
  -- so the vendor walk calls the quest walk's judge rather than a copy.
@@ -2722,7 +3006,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  
  local function refreshVendorMarkers()
  	-- Clear FIRST: this refresh is the only author of a vendor mark, so clearing
-@@ -5787,9 +7715,8 @@
+@@ -5787,9 +7990,8 @@
  	end)
  end
  
@@ -2734,7 +3018,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  
  -- ---- Toast (t_632f27e9): the "Upgrade found!" notification layer -------------
  --
-@@ -5862,15 +7789,21 @@
+@@ -5862,15 +8064,21 @@
  --                 how long a toast may outlive its stated lifetime.
  local TOAST = {
  	accent = { 0.855, 0.690, 0.365 },   -- #DAB05D, the window's own accent
@@ -2759,7 +3043,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  local function toastIsEnabled()
  	local t = ChestAdvisorDB and ChestAdvisorDB.toast
  	if type(t) ~= "table" then return TOAST_DEFAULTS.enabled end
-@@ -5928,6 +7861,17 @@
+@@ -5928,6 +8136,17 @@
  	current = nil, hovered = false, lifetimeLeft = 0,
  	held = {}, deferred = false,
  	fadeIn = nil, fadeOut = nil, ticker = nil, afterId = 0,
@@ -2777,7 +3061,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  }
  
  -- Stop whichever countdown driver is running. ONE stop path, used by arming, by
-@@ -5947,7 +7891,91 @@
+@@ -5947,7 +8166,91 @@
  	toastRT.afterId = (toastRT.afterId or 0) + 1
  end
  
@@ -2870,7 +3154,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  
  -- ---- The toast emit point (host seam) -------------------------------------
  --
-@@ -6116,13 +8144,29 @@
+@@ -6116,13 +8419,29 @@
  -- Fade+slide the panel in. Both animation groups live on the frame and are
  -- re-used forever; only their offsets are rewritten per show, so a rotation
  -- through TOAST_MAX toasts does not leak an animation object per toast.
@@ -2901,7 +3185,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  			-- THE RESTING ALPHA, set the moment the animation takes over. A
  			-- finished Alpha animation restores the frame's OWN alpha — the one
  			-- this function just set to 0 — and the classic client drops a
-@@ -6184,6 +8228,21 @@
+@@ -6184,6 +8503,21 @@
  				end
  			end)
  		end
@@ -2923,7 +3207,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  		toastRT.fadeIn = ag
  	end
  	do
-@@ -6206,7 +8265,10 @@
+@@ -6206,7 +8540,10 @@
  		-- must not leave the panel up. toastExpire also arms a timer.
  		if type(ag.SetScript) == "function" then
  			ag:SetScript("OnFinished", function()
@@ -2935,7 +3219,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  			end)
  		end
  		toastRT.fadeOut = ag
-@@ -6319,6 +8381,21 @@
+@@ -6319,6 +8656,21 @@
  					id = type(item) == "table" and item.id or nil,
  					name = type(item) == "table" and item.name or nil,
  				})
@@ -2957,7 +3241,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  				-- Dismiss THIS toast. Anything still queued is a DIFFERENT upgrade
  				-- the player has not seen, and it is already marked "told" — so
  				-- dropping the queue here would lose it silently. Continue the
-@@ -6453,10 +8530,46 @@
+@@ -6453,10 +8805,46 @@
  	toastRT.ticker = C_Timer.NewTicker(TOAST.tick, function()
  		if not toastActive then return end
  		if showId ~= nil and toastRT.showId ~= showId then return end
@@ -3005,7 +3289,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  		end
  	end)
  end
-@@ -6472,6 +8585,36 @@
+@@ -6472,6 +8860,36 @@
  	-- time a host could read it back.
  	local finished = toastRT.current
  	reason = reason or "finish"
@@ -3042,7 +3326,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	toastRT.showId = (toastRT.showId or 0) + 1
  	local f = toastFrame
  	toastActive = false
-@@ -6511,11 +8654,21 @@
+@@ -6511,11 +8929,21 @@
  -- OnFinished on the classic client while the alpha still runs, which is the
  -- stuck near-transparent "...und!" panel. A timer finishes the show anyway, and
  -- so does a finish step that errors.
@@ -3065,7 +3349,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	local f = toastFrame
  	local fade = toastRT.fadeOut
  	local fadeFinishes = type(fade) == "table" and type(fade.Play) == "function"
-@@ -6530,12 +8683,12 @@
+@@ -6530,12 +8958,12 @@
  		if played and type(C_Timer) == "table" and type(C_Timer.After) == "function" then
  			local delay = (TOAST.fadeOut or 0.25) + 0.05
  			C_Timer.After(delay, function()
@@ -3080,7 +3364,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  end
  
  -- Put ONE item on screen. The single place a toast becomes visible, so the
-@@ -6543,6 +8696,7 @@
+@@ -6543,6 +8971,7 @@
  showToastItem = function(item)
  	toastRT.showId = (toastRT.showId or 0) + 1
  	local showId = toastRT.showId
@@ -3088,7 +3372,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	local f = ensureToast()
  	if type(f) ~= "table" then
  		toastActive = false
-@@ -6595,6 +8749,16 @@
+@@ -6595,6 +9024,16 @@
  		-- the screen under a stationary mouse) the pointer never left the panel — so
  		-- clearing it would silently un-pause the new toast.
  		toastRT.lifetimeLeft = toastLifetime()
@@ -3105,7 +3389,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  		-- Re-anchor from the persisted position on every show: the panel may have
  		-- been dragged since it was built, and the resting point is what is saved.
  		if type(f.dragging) ~= "boolean" or not f.dragging then
-@@ -6607,8 +8771,41 @@
+@@ -6607,8 +9046,41 @@
  			phase = "show", showId = showId, link = item.link,
  			id = item.id, name = item.name,
  		})
@@ -3148,7 +3432,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	end)
  	if not ok then
  		if type(f.Hide) == "function" then pcall(f.Hide, f) end
-@@ -6625,7 +8822,9 @@
+@@ -6625,7 +9097,9 @@
  -- showToastItem/toastExpire, so this is a thin shim over the same two paths.
  advanceToast = function()
  	if toastActive then
@@ -3159,7 +3443,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  		return
  	end
  	local item = table.remove(toastQueue, 1)
-@@ -6647,6 +8846,12 @@
+@@ -6647,6 +9121,12 @@
  local function maybeToastUpgrades(verdicts)
  	if not toastIsEnabled() then
  		toastQueue = {}
@@ -3172,7 +3456,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  		if toastFrame then toastFrame:Hide() end
  		toastActive = false
  		return
-@@ -6708,8 +8913,17 @@
+@@ -6708,8 +9188,17 @@
  	-- A toast whose lifetime already elapsed must not stay up. OnFinished is
  	-- supposed to hide it; if that step never ran, toastActive would block
  	-- every later upgrade behind a faded panel.
@@ -3192,7 +3476,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	end
  	-- Draw now only if nothing is on screen; otherwise the queue drains as each
  	-- toast's lifetime expires.
-@@ -6819,7 +9033,63 @@
+@@ -6819,7 +9308,63 @@
  		lifetime = toastLifetime(),
  		held = #toastRT.held,
  		deferred = toastRT.deferred,
@@ -3256,7 +3540,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  end
  ChestAdvisor._maybeToastUpgrades = maybeToastUpgrades
  ChestAdvisor._toastIsEnabled = toastIsEnabled
-@@ -6840,7 +9110,9 @@
+@@ -6840,7 +9385,9 @@
  ChestAdvisor._toastLifetimeMin = TOAST_LIFETIME_MIN
  ChestAdvisor._toastLifetimeMax = TOAST_LIFETIME_MAX
  end
@@ -3267,7 +3551,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  end
  
  
-@@ -6863,17 +9135,42 @@
+@@ -6863,17 +9410,42 @@
  --   6. Draw the marker for UPGRADE; explain the reason for every row.
  -- Captured once, here, under the names scan already calls. These are the
  -- function objects the surfaces published above, not live lookups.
@@ -3316,7 +3600,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  		return ChestAdvisor.__verdicts or {}
  	end
  	ChestAdvisor._scanDeferred = nil
-@@ -6882,6 +9179,13 @@
+@@ -6882,6 +9454,13 @@
  	-- answer in the judgement memo leaves this at 0 — that is the AC4 observable
  	-- ("a bag refresh does not re-run the engine").
  	ChestAdvisor._engineCallsThisScan = 0
@@ -3330,7 +3614,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  
  	-- B17: one tooltip read per item link for THIS call. The same link is
  	-- the candidate in several bag slots and the worn side of every row
-@@ -7086,6 +9390,10 @@
+@@ -7086,6 +9665,10 @@
  					itemsWalked = itemsWalked + 1
  					local v, reason, arbDet
  					local canUseV
@@ -3341,7 +3625,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  					local ulevel = (UnitLevel and UnitLevel("player")) or nil
  					-- Card t_119d120c: every judged row's lines come from the
  					-- ONE item reader. A third-party annotation on the rendered
-@@ -7103,6 +9411,14 @@
+@@ -7103,6 +9686,14 @@
  					-- Card t_379344b6: set when the pair pick fails closed —
  					-- both members unreadable — before the verdict chain runs.
  					local pairDecline
@@ -3356,7 +3640,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  					local pair = PAIR_SLOTS[loc]
  					if pair then
  						-- Tier A (AC-C): an EMPTY pair member is a legitimate free
-@@ -7111,11 +9427,21 @@
+@@ -7111,11 +9702,21 @@
  						local s1, s2 = pair[1], pair[2]
  						local l1, l2 = wornLinks[s1], wornLinks[s2]
  						if not l1 or not l2 then
@@ -3383,7 +3667,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  						else
  							local l1lines, l2lines = cachedLines(l1), cachedLines(l2)
  							-- Card t_379344b6: a pair whose TWO members are both
-@@ -7128,6 +9454,24 @@
+@@ -7128,6 +9729,24 @@
  							-- quest picker shares, and names no member.
  							if pairBothUnreadable(l1lines, l1, l2lines, l2) then
  								pairDecline = PAIR_UNREADABLE_REASON
@@ -3408,7 +3692,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  							else
  								-- Both members present: pick the WEAKER worn member to
  								-- compare against. The candidate's verdict does NOT need
-@@ -7225,7 +9569,9 @@
+@@ -7225,7 +9844,9 @@
  						-- hand; G4: the worn slot holds another off-hand class)
  						-- outranks the judgement — the slot is not available, so
  						-- there is nothing to judge. Named reason, no marker.
@@ -3419,7 +3703,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  					elseif isWeaponRow then
  						-- The weapon read is the SAME reader every other
  						-- path uses (card t_119d120c): C_TooltipInfo
-@@ -7305,6 +9651,14 @@
+@@ -7305,6 +9926,14 @@
  									-- the generic sentence inside the phraser
  									-- rather than guessing a requirement.
  									reason = Verdict.cannotEquipReason(lines, spec)
@@ -3434,7 +3718,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  								elseif type(issecretvalue) == "function"
  									and issecretvalue(canUseV) then
  									reason = "the client returned the secret-value sentinel"
-@@ -7378,14 +9732,60 @@
+@@ -7378,14 +10007,60 @@
  										reason = reason .. " " .. n
  									end
  								end
@@ -3476,7 +3760,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
 +										local win, lose = pairFoldJudgements(
 +											{ v = v, r = reason, det = arbDet, link = wornLink, lines = wornLines, slot = invSlot },
 +											{ v = ov, r = oreason, det = oarb, link = ohLink, lines = ohLines, slot = 17 },
-+											wlines)
++											wlines, spec)
 +										if win.link ~= wornLink then
 +											v, reason, arbDet = win.v, win.r, win.det
 +											wornLink, wornLines = win.link, win.lines
@@ -3497,7 +3781,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  						else
  							reason = "no stat order resolved for this character"
  						end
-@@ -7396,22 +9796,63 @@
+@@ -7396,22 +10071,63 @@
  						-- equipped; …" at the SOURCE. The frozen gate-6 sentinel
  						-- and its rewrite are gone: one vocabulary (SLOT_WORD),
  						-- one place the sentence is built.
@@ -3552,7 +3836,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
 +							local win, lose = pairFoldJudgements(
 +								{ v = av, r = ar, det = adet, link = pairFold.link1, lines = alines, slot = pairFold.slot1 },
 +								{ v = bv, r = br, det = bdet, link = pairFold.link2, lines = blines, slot = pairFold.slot2 },
-+								lines)
++								lines, spec)
 +							v2, r2, w2 = win.v, win.r, win.det
 +							wornLink, wornLines = win.link, win.lines
 +							pairAlt = pairAltRecord(lose)
@@ -3577,7 +3861,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  					end
  					-- Card t_d8de0090: WHAT was set aside, recorded at the
  					-- read the verdict was decided on. AC-D: the raw
-@@ -7454,8 +9895,67 @@
+@@ -7454,8 +10170,68 @@
  							-- SavedVariables (diagHistory keeps headers only —
  							-- card t_6696b35a — so this table lives and dies with
  							-- the scan, exactly like `lines`/`api` above).
@@ -3616,6 +3900,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
 +								mirrorFenced = arbDet.mirrorFenced,
 +								mirrorUpgraded = arbDet.mirrorUpgraded,
 +								reverseTiered = arbDet.reverseTiered,
++								poolFloor = arbDet.poolFloor,
 +								sized = arbDet.sized,
 +							} or nil,
  							role = roleLabel,
@@ -3646,7 +3931,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  							-- The richer diag row (t_9ad3d462 part 3): everything plan s4
  							-- PASS/FIX/KILL grades from, per item. Raw stat lines (<=30, already
  							-- capped by TooltipLines), raw CanUseItem type+value, the player level
-@@ -7586,7 +10086,7 @@
+@@ -7586,7 +10362,7 @@
  								-- above from this row's own invSlot.
  								local slotWordText = slotWord(invSlot)
  								local markVerdict = (markKind == "chip") and TRADE_OFF_VERDICT or "UPGRADE"
@@ -3655,7 +3940,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  								local anchored = anchorMarker(f, bag, slot, link, slotWordText)
  								-- Attach the anchor diagnostic to the verdict so
  								-- /upgrade diag and the tests can explain "why
-@@ -7685,20 +10185,72 @@
+@@ -7685,20 +10461,72 @@
  		ChestAdvisor.refreshVendorMarkers()
  	end
  
@@ -3731,7 +4016,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  end
  
  ChestAdvisor.roleFor = function(token)
-@@ -7927,6 +10479,27 @@
+@@ -7927,6 +10755,27 @@
  		reason     = row.reason,
  		role       = row.role,
  		roleSource = roleSource,
@@ -3759,7 +4044,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	})
  	while #log > LOG_CAP do table.remove(log, 1) end
  end
-@@ -8004,17 +10577,22 @@
+@@ -8004,17 +10853,22 @@
  		.. "  /ts help       this help\n"
  		.. "  /ts scale <0.5-1.5>  window scale (also the Settings slider; saved across /reload)\n"
  		.. "  A green arrow marks an upgrade. An amber square marks a trade-off (better on some stats, worse on others). On the character sheet the arrow means a bag item is an upgrade for that slot.\n"
@@ -3785,7 +4070,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  		.. "  /up log        list the disagreement log — items you equipped that Touchstone did not call an upgrade (persisted; last 50)\n"
  		.. "  /up log clear  empty the disagreement log\n"
  		.. "  /up rescan     re-scan your bags now — the marks are drawn from a fresh read (an upgrade, a trade-off, or no mark)\n"
-@@ -8068,6 +10646,53 @@
+@@ -8068,6 +10922,53 @@
  			.. (token or "a pure class has a single documented order") .. ")"
  	end
  	return false, "usage: /up role <melee|spell|clear>"
@@ -3839,7 +4124,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  end
  
  -- /up context — WHAT the advice is judged for (card t_1c9d5a17). Bare prints the
-@@ -8155,6 +10780,40 @@
+@@ -8155,6 +11056,40 @@
  	return true, "toast " .. w
  end
  
@@ -3880,7 +4165,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  -- /up tooltip <on|off> — the sibling of /up toast, on the SAME per-character
  -- store (AC-F: no new store). A missing key reads as ON (TOOLTIP_UI.enabled treats
  -- anything but an explicit `false` as enabled), so a fresh character sees the
-@@ -8262,13 +10921,18 @@
+@@ -8262,13 +11197,18 @@
  -- has exactly one place its values are spelled, and it returns one summary. The
  -- four writers' own confirmations are discarded on purpose: their writes are the
  -- point, the line below is what the player sees.
@@ -3900,7 +4185,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  end
  
  -- /ts scale <0.5-1.5> — the window scale the Settings slider also writes.
-@@ -8305,6 +10969,18 @@
+@@ -8305,6 +11245,18 @@
  -- distinguishable from a broken command). /up log clear empties it with a
  -- plain `= {}`: no file operation, no SavedVariables write beyond the table
  -- itself, which the client persists on logout as always.
@@ -3919,7 +4204,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  local function cmdLog(msg)
  	local w = (msg:match("^log%s+(%a+)%s*$") or ""):lower()
  	if w == "clear" then
-@@ -8335,13 +11011,31 @@
+@@ -8335,13 +11287,31 @@
  			-- map cannot be absent here (unlike LogTab, a separate TOC entry
  			-- that can paint before this file loads). No second table and no
  			-- fallback branch: word() already owns both degenerate cases.
@@ -3954,7 +4239,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  		end
  	end
  	return true, table.concat(lines, "\n")
-@@ -8546,6 +11240,36 @@
+@@ -8546,6 +11516,36 @@
  	-- the token is what identifies WHY something was skipped (a weapon
  	-- skip is a different skip from a neck skip and both should read
  	-- differently on this line).
@@ -3991,7 +4276,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	if type(d.ledger) == "table" then
  		local ld = d.ledger
  		summary = summary
-@@ -8558,21 +11282,6 @@
+@@ -8558,21 +11558,6 @@
  		-- t_632f27e9: the toast's own state — the notification layer's behaviour
  		-- belongs in the DIAG path (a human explicitly asking), never in the
  		-- toast itself, which carries no suppression/debug text (AC-E2).
@@ -4013,7 +4298,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  		-- t_c3fe7d1d: the quest-reward surface's own state, same reasoning as the
  		-- toast block above — the reward arrows' behaviour belongs in the diag
  		-- path (a human asking), never as on-screen debug text.
-@@ -8622,6 +11331,8 @@
+@@ -8622,6 +11607,8 @@
  	end
  	chatOut("AnchorLookupType(ContainerFrameUtil_GetItemButtonAndContainer)="
  		.. tostring(anchorLookupType) .. "\n" .. summary)
@@ -4022,7 +4307,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	return true, summary
  end
  
-@@ -8900,10 +11611,19 @@
+@@ -8900,10 +11887,19 @@
  	elseif subword == "context" then
  		-- t_1c9d5a17: what the advice is judged for (leveling | dungeon | raid).
  		ok, out = cmdContext(trimmed)
@@ -4042,7 +4327,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  	elseif subword == "tooltip" then
  		ok, out = cmdTooltip(trimmed)
  	elseif subword == "detail" then
-@@ -8991,7 +11711,15 @@
+@@ -8991,7 +11987,15 @@
  	return ok, out
  end
  end
@@ -4059,7 +4344,7 @@ THE REVERSE TIER'S HEADLINE (Jeremy, Dec 5, 2026). The judgement sub-table carri
  end
  
  
-@@ -9048,25 +11776,38 @@
+@@ -9048,25 +12052,38 @@
  	frame:RegisterEvent("MERCHANT_UPDATE")
  	frame:RegisterEvent("MERCHANT_CLOSED")
  end
