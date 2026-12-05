@@ -1040,6 +1040,21 @@ local function createMainFrame()
     paintRing()
     accentPainters[#accentPainters + 1] = paintRing
     chipMedallion.__ring = ring
+    -- Phase 2 groundwork (the pack's visual pass): the client's own ring
+    -- around the badge, when this client carries it. The host theme's
+    -- probe decides (MightiePackTheme — the same published read the
+    -- tiles take below); the art texture draws where the shipped ring
+    -- draws, and when it answers the shipped ring hides. When it does
+    -- not, the shipped ring stands exactly as it was.
+    local theme = rawget(_G, "MightiePackTheme")
+    if type(theme) == "table" and type(theme.ArtApply) == "function" then
+      local art = chipMedallion:CreateTexture(nil, "OVERLAY")
+      art:SetAllPoints(chipMedallion)
+      if theme.ArtApply(art, "medallion") then
+        ring:Hide()
+        chipMedallion.__artRing = art
+      end
+    end
   end
   chipName = SF.UI_CreateLabel(chip, "", "GameFontNormalLarge")
   chipName:SetPoint("TOPLEFT", chipMedallion, "TOPRIGHT", 10, 2)
@@ -1137,6 +1152,21 @@ local function createMainFrame()
       tile:SetPoint("BOTTOMLEFT", chipTileList[i - 1], "BOTTOMRIGHT", TILE_GAP, 0)
     end
     applyFlat(tile, C.surface, 1)
+    -- Phase 2 groundwork: the client's panel-button plate under the
+    -- tile's counts, centre-cropped, when this client carries it (the
+    -- host theme's probe decides). The flat fill stays beneath the art
+    -- either way — ArtApply hides the art texture when the slot did not
+    -- resolve, and the tile is the flat Phase 1 tile again.
+    local tileTheme = rawget(_G, "MightiePackTheme")
+    if type(tileTheme) == "table" and type(tileTheme.ArtApply) == "function" then
+      local art = tile:CreateTexture(nil, "BACKGROUND")
+      art:SetPoint("TOPLEFT", tile, "TOPLEFT", 1, -1)
+      art:SetPoint("BOTTOMRIGHT", tile, "BOTTOMRIGHT", -1, 1)
+      if type(art.SetTexCoord) == "function" then
+        art:SetTexCoord(0.08, 0.92, 0.22, 0.78)
+      end
+      if tileTheme.ArtApply(art, "tileBg") then tile.__artBg = art end
+    end
     local edge = tile:CreateTexture(nil, "ARTWORK")
     edge:SetPoint("TOPLEFT", tile, "TOPLEFT", 0, 0)
     edge:SetPoint("BOTTOMLEFT", tile, "BOTTOMLEFT", 0, 0)

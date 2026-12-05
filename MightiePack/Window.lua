@@ -300,6 +300,11 @@ function W.PaintNav(key)
   if type(btn.accent) == "table" then
     if current then call(btn.accent, "Show") else call(btn.accent, "Hide") end
   end
+  if type(btn.artHi) == "table" then
+    -- The Phase 2 glow rides with the accent bar: the current entry
+    -- wears it, no other does. Absent entirely when the slot fell back.
+    if current then call(btn.artHi, "Show") else call(btn.artHi, "Hide") end
+  end
   if type(btn.SetButtonState) == "function" then
     -- No lock. `SetButtonState(state, true)` was passed here once, which locks
     -- the button's state on EVERY tab — the current one to PUSHED and the other
@@ -447,6 +452,30 @@ function W._Ensure()
     if not fillDrawn then T.FillBackdrop(bg, "windowBg", {}) end
   end
 
+  -- Phase 2 groundwork: the client's own dialog border, when this client
+  -- carries it. The theme's probe decides BEFORE anything draws (see
+  -- Theme.lua's T.art): resolved, the frame takes a border-only backdrop
+  -- with the resolved edge file — the same shape the hairline fallback
+  -- below already uses, so the fill stays W.bg's and nothing about the
+  -- strata story changes — and the shipped ring never draws. Unresolved,
+  -- the ring and its hairline stand exactly as they were: the fallback
+  -- is the current art, untouched.
+  local ringDrawn = false
+  local artBorderId = (type(T.ArtFile) == "function")
+    and T.ArtFile("frameBorder") or nil
+  if artBorderId and type(f.SetBackdrop) == "function" then
+    local spec = type(T.art) == "table" and T.art.frameBorder or nil
+    call(f, "SetBackdrop", {
+      edgeFile = artBorderId,
+      tile = false, edgeSize = (spec and spec.edge) or 32,
+      insets = T.inset.edge,
+    })
+    local r, g, b, a = T.R("cardLine")
+    call(f, "SetBackdropBorderColor", r, g, b, a)
+    W.frameArtBorder = artBorderId
+    ringDrawn = true
+  end
+
   -- The chrome frame's border (Concept A Phase 3): a rounded, gold-trimmed
   -- ring drawn as eight textures sliced from the shipped panel-edge art —
   -- the card borders' mechanism, adopted after the backdrop's edge tiling
@@ -454,8 +483,7 @@ function W._Ensure()
   -- fill: the fill is W.bg above; a bgFile here would sit in DIALOG, above
   -- every hosted body, which is exactly the defect t_5d0cc41a fixed. If the
   -- art cannot be resolved, the old hairline backdrop stands instead.
-  local ringDrawn = false
-  if type(SF) == "table" and type(SF.AssetPath) == "function"
+  if not ringDrawn and type(SF) == "table" and type(SF.AssetPath) == "function"
     and type(f.CreateTexture) == "function" then
     local path = SF.AssetPath("panel-edge.tga")
     local T3, CORNER = 1 / 3, 24
@@ -623,7 +651,30 @@ function W._Ensure()
       end)
     end
     local sideDrawn = false
-    if type(SF) == "table" and type(SF.AssetPath) == "function" then
+    -- Phase 2 groundwork: the client's dialog-panel fill as the sidebar's
+    -- skin, when this client carries it (the theme's probe decides). The
+    -- brass slice9 edge still frames it — the slot is the backdrop, not
+    -- the furniture's trim. Unresolved, the shipped wood fill below
+    -- stands exactly as it was.
+    local sideArtId = (type(T.ArtFile) == "function")
+      and T.ArtFile("sidebarBg") or nil
+    if sideArtId and type(side.SetBackdrop) == "function" then
+      call(side, "SetBackdrop", {
+        bgFile = sideArtId, tile = true, tileSize = 32,
+        insets = T.inset.zero,
+      })
+      local wr, wg, wb, wa = T.R("white")
+      call(side, "SetBackdropColor", wr, wg, wb, wa)
+      W.sidebarArt = sideArtId
+      if type(SF) == "table" and type(SF.AssetPath) == "function" then
+        local er, eg, eb = T.R("cardLine")
+        local edge = slice9(side, SF.AssetPath("panel-edge.tga"), "BORDER",
+          er, eg, eb, 1, false)
+        if edge then W.sidebarEdge = edge end
+      end
+      sideDrawn = true
+    end
+    if not sideDrawn and type(SF) == "table" and type(SF.AssetPath) == "function" then
       local sr, sg, sb, sa = T.R("sidebarBg")
       local fill = slice9(side, SF.AssetPath("panel-fill.tga"), "BACKGROUND",
         sr, sg, sb, sa, true)
@@ -693,7 +744,33 @@ function W._Ensure()
   -- (the band that used to carry it is gone). Its level is raised above
   -- the hosts, so a hosted panel filling its host can never take its
   -- clicks — the same +N level trick the nav buttons use.
-  local close = newFrame("Button", nil, f, "UIPanelCloseButton") or newFrame("Button", nil, f)
+  -- Phase 2 groundwork: the close glyph from the client's own files, by
+  -- ID, when this client carries them — the toast close family's three
+  -- states, probed before the button exists. Unresolved, the
+  -- UIPanelCloseButton template stands exactly as it was (the template
+  -- is the client's own art too, drawn its own way).
+  local closeArtId = (type(T.ArtFile) == "function")
+    and T.ArtFile("closeButton") or nil
+  local close
+  if closeArtId then
+    close = newFrame("Button", nil, f)
+    if type(close) == "table" then
+      local spec = type(T.art) == "table" and T.art.closeButton or nil
+      call(close, "SetSize", 32, 32)
+      call(close, "SetNormalTexture", closeArtId)
+      if spec and type(spec.pushed) == "number" then
+        call(close, "SetPushedTexture", spec.pushed)
+      end
+      if spec and type(spec.highlight) == "number" then
+        call(close, "SetHighlightTexture", spec.highlight)
+      end
+      W.closeArt = closeArtId
+    end
+  end
+  if type(close) ~= "table" then
+    close = newFrame("Button", nil, f, "UIPanelCloseButton")
+      or newFrame("Button", nil, f)
+  end
   if type(close) == "table" then
     call(close, "ClearAllPoints")
     call(close, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -T.space.sm, -T.space.sm)
@@ -752,6 +829,25 @@ function W._Ensure()
       call(fs, "SetJustifyH", "LEFT")
     end
     btn.label = fs
+    -- Phase 2 groundwork: the current entry's glow, from the client's
+    -- own tab-highlight art when this client carries it. It lies over
+    -- the plate (BACKGROUND layer: above the backdrop fill, below the
+    -- label) and PaintNav shows it for the current entry only. The
+    -- theme's ArtApply hides it again when the slot did not resolve —
+    -- the plate and the accent bar below are then the whole story,
+    -- exactly as before.
+    if type(btn.CreateTexture) == "function"
+      and type(T.ArtApply) == "function" then
+      local okHi, hi = pcall(btn.CreateTexture, btn, nil, "BACKGROUND")
+      if okHi and type(hi) == "table" then
+        call(hi, "SetPoint", "TOPLEFT", btn, "TOPLEFT", 1, -1)
+        call(hi, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
+        local hr, hg, hb, ha = T.R("accent")
+        call(hi, "SetVertexColor", hr, hg, hb, ha)
+        if T.ArtApply(hi, "tabHi") then btn.artHi = hi end
+        call(hi, "Hide")
+      end
+    end
     -- The current entry's accent bar, inside the plate's left edge.
     local bar = swatch(btn, "tabUnder", T.size.underline, T.size.tabH)
     if type(bar) == "table" then
