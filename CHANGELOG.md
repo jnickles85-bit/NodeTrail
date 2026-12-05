@@ -8,6 +8,31 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.60-beta] - 2026-12-05
+
+### Fixed
+- **Pools remembered under the broken gear sums are cleared — once.** The 0.3.59-beta fix taught the advisor to add up your gear from the items' own tooltips, but pools it had already remembered under the old, half-blind sums stayed on file, and a remembered pool filed at a value you never carried quietly skews every share measured against it. The first time you log in on this build, the advisor forgets every remembered pool and starts the memory over: anything sound is re-learned from your next clean snapshots, under the fixed sums. The clear happens exactly once, and `/sf probe`'s pool section says so — how much was removed, and when — so the empty memory never looks like the silent failures that came before it. Nothing about how verdicts are priced changes.
+
+## [0.3.59-beta] - 2026-12-05
+
+### Fixed
+- **The pool memory finally learns from the gear you're actually wearing.** The learner added up your gear using a client read that answers for an item's base template — the plain version before any "of the Owl"-style suffix — so half or more of your worn stats never reached its sums, every snapshot looked "modified", and the memory stayed empty session after session (the probe's last-attempt line showed the same unexplained residues, like "Stamina residue +77", on completely clean reads). The learner now adds up your gear the same way the advisor prices it: from the items' own tooltips, suffixes and enchants included, so the sums it checks against are the sums your verdicts already trust. And when a worn item genuinely can't be accounted for — a tooltip that won't read, a stat line the advisor can't place — the attempt line now says "attribution incomplete" and names the item's slot and the cause, instead of blaming buffs that aren't there. Nothing about how verdicts are priced changes.
+
+## [0.3.58-beta] - 2026-12-05
+
+### Changed
+- **A clearly better weapon no longer reads "Trade-off" over a minor stat it costs you.** When a weapon won on weapon DPS, the advisor used to hold the swap for any priced loss below it on your spec's list, however small — in the dungeon and raid lists that was absolute: a −5 Intellect loss could stop a weapon with twice the DPS. The loss is now weighed the way the rest of the advisor weighs losses: one that sits below weapon DPS on your list is forgiven when it is no more than a tenth of what you have (or isn't measured at all), and when the weapon's DPS gain is 25% or more, a bigger loss below it is forgiven too. The tooltip says what was forgiven, in so many words: "Upgrade: weapon +64% outweighs −30 Spell Power, −11 Intellect (8% of pool)." One exception, and it is absolute: on a tank spec, Stamina, Armor and Defense losses are never forgiven this way — inside that tenth or past it — so they keep the swap a Trade-off, and the line names the loss that held it.
+
+## [0.3.57-beta] - 2026-12-05
+
+### Fixed
+- **The pool memory now learns in town, camp buffs and all.** The learner from 0.3.55-beta only trusted snapshots with nothing in the buff columns — but on this client those columns carry your gear's own sums, and Camp Benefits can't be cancelled and refreshes in every town, so the memory could go whole sessions without learning a thing. The advisor now does the arithmetic instead: it adds up what your worn gear contributes, subtracts the camp benefits it knows by name (the Enchanted Lute's +9 to every stat and the Faction Banner's +19 Spirit), and learns each stat from what's left — a word is held back only when something it can't account for is still standing in its number, and `/sf probe`'s last-attempt line says which words were held and the exact residue ("Intellect residue +12 after gear and known auras"), or names the camp benefits it attributed when it learns through them. Healing, which no attribute buff touches, learns even while other stats are held. An aura the advisor doesn't know still holds its stats back — that caution is deliberate. Nothing about how verdicts are priced changes.
+
+## [0.3.56-beta] - 2026-12-05
+
+### Fixed
+- **The pool memory from 0.3.55-beta now actually learns.** On characters whose spec the advisor settles without a named profile — no Gear-for pick, and a talent read that doesn't resolve — verdicts still priced correctly, but the remembered pools were filed under a key that never existed, so nothing was ever learned and `/sf probe` reported an empty memory no matter how long you played. The memory is now filed under the same profile key your verdicts are priced by, for every character. And the probe's pool table now ends with the last learn attempt — when it happened, and either what it learned or the specific reason it was skipped ("stats modified (Intellect buff column +12)") — so a memory that isn't learning says why, in the open. Nothing about how verdicts are priced changes.
+
 ## [0.3.55-beta] - 2026-12-05
 
 ### Changed
