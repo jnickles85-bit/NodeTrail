@@ -18,6 +18,7 @@
 # line names /ts — 'ready — hover your bags, or type /ts for the
 # window'. The off-by-default posture and the veteran gating are
 # untouched; only the line's words change.
+The pool floor's Probe surface (Jeremy, Dec 5, 2026): /sf probe also prints the learned floor table (ChestAdvisor._poolFloorLines), and /sf probe reset <spec> clears that spec's floors (ChestAdvisor._resetPoolFloors).
 @@ -33,44 +33,45 @@
    -- minimap state, deep-probe history), so nothing purges it.
  end
@@ -105,7 +106,42 @@
    local arg = (msg or ""):match("^%s*(.-)%s*$"):lower()
    -- NOTE (card t_adf556d6): the `debug` arm is gone too. It called
    -- SF.DebugContainers, which lived in the deleted Snapshot.lua and reported
-@@ -133,6 +136,23 @@
+@@ -98,10 +101,34 @@
+     SF.ShowDiagnosticsPanel()
+     return
+   end
++  local probeReset = arg:match("^probe%s+reset%s+(%S+)$")
++  if probeReset ~= nil then
++    -- The pool floor's per-spec reset (Jeremy, Dec 5, 2026): clears
++    -- only the named spec's learned floors for this character.
++    local ca = rawget(_G, "ChestAdvisor")
++    if type(ca) == "table" and type(ca._resetPoolFloors) == "function" then
++      local ok, lines = pcall(ca._resetPoolFloors, probeReset)
++      if ok and type(lines) == "table" then
++        for _, l in ipairs(lines) do SF.Print(l) end
++        return
++      end
++    end
++    SF.Print("pool floors: the advisor is not loaded")
++    return
++  end
+   if arg == "probe" then
+     -- Writes the readout into SavedVariables so it reaches disk on /reload,
+     -- instead of asking the tester to copy an uncopyable chat frame.
+     SF.DeepProbe()
++    -- The pool floor table rides the same surface (Jeremy, Dec 5,
++    -- 2026): the best unbuffed pools learned per spec and level.
++    local ca = rawget(_G, "ChestAdvisor")
++    if type(ca) == "table" and type(ca._poolFloorLines) == "function" then
++      local ok, lines = pcall(ca._poolFloorLines)
++      if ok and type(lines) == "table" then
++        for _, l in ipairs(lines) do SF.Print("probe: " .. l) end
++      end
++    end
+     return
+   end
+   if arg == "stats" or (arg:match("^stats%s") ~= nil) then
+@@ -133,6 +160,23 @@
    end
    SF.ToggleMain()
  end

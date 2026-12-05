@@ -101,10 +101,34 @@ local function touchstoneSlash(msg)
     SF.ShowDiagnosticsPanel()
     return
   end
+  local probeReset = arg:match("^probe%s+reset%s+(%S+)$")
+  if probeReset ~= nil then
+    -- The pool floor's per-spec reset (Jeremy, Dec 5, 2026): clears
+    -- only the named spec's learned floors for this character.
+    local ca = rawget(_G, "ChestAdvisor")
+    if type(ca) == "table" and type(ca._resetPoolFloors) == "function" then
+      local ok, lines = pcall(ca._resetPoolFloors, probeReset)
+      if ok and type(lines) == "table" then
+        for _, l in ipairs(lines) do SF.Print(l) end
+        return
+      end
+    end
+    SF.Print("pool floors: the advisor is not loaded")
+    return
+  end
   if arg == "probe" then
     -- Writes the readout into SavedVariables so it reaches disk on /reload,
     -- instead of asking the tester to copy an uncopyable chat frame.
     SF.DeepProbe()
+    -- The pool floor table rides the same surface (Jeremy, Dec 5,
+    -- 2026): the best unbuffed pools learned per spec and level.
+    local ca = rawget(_G, "ChestAdvisor")
+    if type(ca) == "table" and type(ca._poolFloorLines) == "function" then
+      local ok, lines = pcall(ca._poolFloorLines)
+      if ok and type(lines) == "table" then
+        for _, l in ipairs(lines) do SF.Print("probe: " .. l) end
+      end
+    end
     return
   end
   if arg == "stats" or (arg:match("^stats%s") ~= nil) then
