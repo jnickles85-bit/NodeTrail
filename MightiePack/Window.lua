@@ -292,7 +292,11 @@ function W.PaintNav(key)
   local current = navActive(key)
   local hovered = btn._hover == true
   if type(btn.label) == "table" then
-    local token = current and "accent" or (hovered and "text" or "textMuted")
+    -- The current entry's word is DARK (Jeremy, Dec 5, 2026): it sits on
+    -- the flat gold plate (the tabHi art shown below), where the gold
+    -- accent word was gold on gold. Inactive and hovered entries keep
+    -- the words they had.
+    local token = current and "navActiveText" or (hovered and "text" or "textMuted")
     local r, g, b, a = T.R(token)
     call(btn.label, "SetTextColor", r, g, b, a)
   end

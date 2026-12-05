@@ -307,5 +307,63 @@ branch = byName("Native Branch of Stamina")
 check(branch.verdict ~= "BLOCKED",
 	"one-hander equipped: the branch is judged on its merits, not Blocked")
 
+-- ── Scenario C: the level gate is Blocked (Jeremy, Dec 5, 2026) ───────
+-- Two more bag items. The Slime-encrusted Pads require level 30 and this
+-- druid is 24: the client says no and the item's own lines name the bar,
+-- so the row is Blocked with the level named — a known reason, not
+-- missing data. The Mooncloth Vest is priest-only: the family's class
+-- member stays Can't judge. Only the level member moved.
+local PADS = link(9308, "Slime-encrusted Pads")
+local ROBE = link(9309, "Mooncloth Vest")
+LINES[PADS] = { "Slime-encrusted Pads", "Shoulder  Cloth", "12 Armor",
+	"Requires Level 30", "+4 Stamina" }
+LINES[ROBE] = { "Mooncloth Vest", "Chest  Cloth", "20 Armor",
+	"Classes: Priest", "+6 Intellect" }
+TOKEN[9308] = "INVTYPE_SHOULDER"
+TOKEN[9309] = "INVTYPE_CHEST"
+BAG[6] = { hyperlink = PADS, itemID = 9308 }
+BAG[7] = { hyperlink = ROBE, itemID = 9309 }
+C_Container.GetContainerNumSlots = function(bag) if bag == 0 then return 7 end return 0 end
+C_PlayerInfo.CanUseItem = function(x)
+	local s = tostring(x)
+	if s:find("9306", 1, true) or s:find("9308", 1, true)
+		or s:find("9309", 1, true) then return false end
+	return true
+end
+CA._invalidateJudgements()
+rows = CA.scan()
+local pads = byName("Slime-encrusted Pads")
+check(pads ~= nil, "pads row exists")
+eq(pads.verdict, "BLOCKED", "level-gated pads are Blocked, not Can't judge")
+eq(pads.reason, "cannot equip \226\128\148 requires level 30",
+	"stored reason stays the family's own sentence")
+eq(CA.tooltipUI.displayReason(pads), "Blocked: requires level 30.",
+	"display reason names the level (Jeremy's sentence, the item's own number)")
+eq(CA.tooltipUI.wordFor(pads), "Blocked", "pads pill word is Blocked")
+local padsTip = {}
+for _, line in ipairs(CA.tooltipLines(pads)) do padsTip[#padsTip + 1] = line.text end
+check(table.concat(padsTip, "\n"):find("Blocked \226\128\148 requires level 30.", 1, true) ~= nil,
+	"pads tooltip names the level cause, not the two-hander's")
+local robe = byName("Mooncloth Vest")
+check(robe ~= nil, "robe row exists")
+eq(robe.verdict, "UNKNOWN", "the class member of the family stays Can't judge")
+check(type(robe.reason) == "string"
+	and robe.reason:find("cannot equip", 1, true) ~= nil,
+	"robe keeps its family sentence (got " .. tostring(robe.reason) .. ")")
+-- The helper itself: the level member, and only the level member.
+eq(Verdict.cannotEquipLevel(LINES[PADS], { level = 24 }), 30,
+	"cannotEquipLevel names the bar")
+eq(Verdict.cannotEquipLevel(LINES[PADS], { level = 30 }), nil,
+	"at the required level there is no bar")
+eq(Verdict.cannotEquipLevel(LINES[ROBE], { level = 24, classDisplay = "Druid" }), nil,
+	"the class member is not the level member")
+-- Counting at the tab: Blocked counts as judged, never as Can't judge.
+SF.ShowMain("upgrades")
+eq(SF.UpgradesTabState().admitted, 7, "all seven rows admitted unfiltered")
+SF.UpgradesTabSetFilter("unknown")
+eq(SF.UpgradesTabState().admitted, 3,
+	"can't judge admits the shield, the axe and the robe — the pads are Blocked now")
+SF.UpgradesTabSetFilter("all")
+
 print(("upgrades_view_fixes_spec: %d checks, %d failures"):format(checks, failures))
 if failures > 0 then os.exit(1) end

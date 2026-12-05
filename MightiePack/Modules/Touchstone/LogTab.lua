@@ -337,6 +337,13 @@ local function paintCard(row, hover)
       end
     end
   end
+  -- The Phase 2 art border (buildRow) takes the same tint through its
+  -- backdrop, so a hovered card warms whichever border it is wearing —
+  -- the same line Upgrades' paintCard carries.
+  if type(row.cardArtBorder) == "table"
+    and type(row.cardArtBorder.SetBackdropBorderColor) == "function" then
+    row.cardArtBorder:SetBackdropBorderColor(lr, lg, lb, la)
+  end
 end
 
 -- Shift-click a row: put the item's link in the chat edit box, the way every
@@ -389,7 +396,6 @@ local function buildRow(parent, index)
   end
   row.card = card
   row.cardEdges = buildCardEdges(card)
-  paintCard(row, false)
 
   local shadow = row:CreateTexture(nil, "BACKGROUND")
   shadow:SetTexture(SF.AssetPath("shadow.tga"))
@@ -468,6 +474,40 @@ local function buildRow(parent, index)
   row:SetScript("OnEnter", function(self) paintCard(self, true) end)
   row:SetScript("OnLeave", function(self) paintCard(self, false) end)
   row:SetScript("OnClick", function(self) shiftLink(self.__link) end)
+
+  -- The Phase 2 card border, the SAME construction the Upgrades cards
+  -- wear (Dec 5, 2026): the Log cards kept the shipped ring slices,
+  -- whose bottom corners break, while the Upgrades cards wear the
+  -- client's tooltip border as an overlay. Built LAST and as a child of
+  -- the ROW anchored to the card — the Upgrades first-row fix's shape —
+  -- so both tabs' cards are framed identically: overlay when the client
+  -- carries the file (the slices hide), slices when it does not.
+  if THEME and type(THEME.ArtFile) == "function" then
+    local artId = THEME.ArtFile("cardBorder")
+    if artId then
+      local artFrame = CreateFrame("Frame", nil, row, "BackdropTemplate")
+      artFrame:SetPoint("TOPLEFT", card, "TOPLEFT", 0, 0)
+      artFrame:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", 0, 0)
+      if type(artFrame.EnableMouse) == "function" then
+        artFrame:EnableMouse(false)
+      end
+      local spec = type(THEME.art) == "table" and THEME.art.cardBorder or nil
+      if type(artFrame.SetBackdrop) == "function" then
+        artFrame:SetBackdrop({
+          edgeFile = artId, tile = false,
+          edgeSize = (spec and spec.edge) or 16,
+          insets = { left = 4, right = 4, top = 4, bottom = 4 },
+        })
+      end
+      row.cardArtBorder = artFrame
+      for _, tex in ipairs(row.cardEdges) do
+        if type(tex) == "table" and type(tex.Hide) == "function" then
+          tex:Hide()
+        end
+      end
+    end
+  end
+  paintCard(row, false)
 
   return row
 end
@@ -622,7 +662,15 @@ local function repopulate(host)
           local pr, pg, pb, pa = ledgerColor("pillText", C.bg)
           row.verdictWord:SetTextColor(pr, pg, pb, pa)
         else
+          -- The same pill tints the Upgrades list wears (Jeremy, Dec 5,
+          -- 2026): Blocked grey, Not an upgrade the muted red-brown,
+          -- everything else the cardLine tan it already had.
           local dr, dg, db = ledgerColor("cardLine", C.border)
+          if r.verdict == "BLOCKED" then
+            dr, dg, db = ledgerColor("ledgerBlocked", C.border)
+          elseif r.verdict == "NOT_UPGRADE" then
+            dr, dg, db = ledgerColor("ledgerRefused", C.border)
+          end
           row.pillCapL:SetVertexColor(dr, dg, db, 1)
           row.pillCapR:SetVertexColor(dr, dg, db, 1)
           row.pillMid:SetVertexColor(dr, dg, db, 1)

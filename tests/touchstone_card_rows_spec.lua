@@ -224,17 +224,20 @@ local function checkCard(tab, row, brightToken)
   local tint = type(row.pillMid) == "table" and row.pillMid.vertexColor or nil
   local wr, wg, wb
   if word then wr, wg, wb = word:GetTextColor() end
-  if brightToken then
-    local er, eg, eb = T.R(brightToken)
-    check(rgbEq(tint, er, eg, eb),
-      label .. ": the pill wears the " .. brightToken .. " colour")
+  -- The pill's token is the row's own (Dec 5, 2026): the marked kinds wear
+  -- their verdict colour with the dark word; of the unmarked kinds,
+  -- Blocked wears ledgerBlocked grey and Not an upgrade ledgerRefused
+  -- red-brown, both with the paper word; Can't judge (brightToken nil)
+  -- keeps the cardLine bronze.
+  local bright = brightToken == "ledgerUpgrade" or brightToken == "ledgerTradeoff"
+  local er, eg, eb = T.R(brightToken or "cardLine")
+  check(rgbEq(tint, er, eg, eb),
+    label .. ": the pill wears the " .. (brightToken or "cardLine") .. " colour")
+  if bright then
     local pr, pg, pb = T.R("pillText")
     check(rgbEq({ wr, wg, wb }, pr, pg, pb),
       label .. ": the bright pill's word is the sheet's dark (pillText)")
   else
-    local er, eg, eb = T.R("cardLine")
-    check(rgbEq(tint, er, eg, eb),
-      label .. ": the dim pill wears the bronze (cardLine)")
     local pr, pg, pb = T.R("ledgerText")
     check(rgbEq({ wr, wg, wb }, pr, pg, pb),
       label .. ": the dim pill's word is the paper text (ledgerText)")
@@ -247,7 +250,8 @@ if type(SF.SelectTab) == "function" then pcall(SF.SelectTab, "upgrades") end
 local up = rowsOf("TouchstoneUpgradeRow")
 check(#up == 6, "the Upgrades tab built one row per verdict (got " .. #up .. ")")
 local BRIGHT = { ["Hunter's Boomstick"] = "ledgerUpgrade", ["Mystic Robe"] = "ledgerTradeoff",
-  ["Linked Blade"] = "ledgerUpgrade", ["Satchel Blade"] = "ledgerUpgrade" }
+  ["Linked Blade"] = "ledgerUpgrade", ["Satchel Blade"] = "ledgerUpgrade",
+  ["Ragged Gloves"] = "ledgerRefused", ["Tattered Shawl"] = "ledgerRefused" }
 local sawIcon, sawNoIcon = false, false
 local checkedRows = {}
 local function checkUpgradesRow(row)
@@ -330,7 +334,8 @@ check(#log == 2, "the Log tab built one row per entry (got " .. #log .. ")")
 for _, row in ipairs(log) do
   if row:IsVisible() then
     local name = row.itemName and row.itemName:GetText() or "?"
-    checkCard("Log", row, name == "Mystic Robe" and "ledgerTradeoff" or nil)
+    checkCard("Log", row, name == "Mystic Robe" and "ledgerTradeoff"
+      or name == "Worn Axe" and "ledgerRefused" or nil)
     check(row.icon == nil, "Log/" .. name .. ": a log card carries no icon")
   end
 end
