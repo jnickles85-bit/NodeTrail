@@ -45,6 +45,21 @@
 --   6. DRAWN is a separate question from VISIBLE (`C.Drawn`): a region is
 --      painted only when the frame that owns it has a non-zero rect. A
 --      height-less frame shows every flag as true and paints nothing.
+--   7. SCRIPT TYPES ARE PER-KIND (the blank-window bug, Dec 5, 2026). The
+--      client's script table is not one list for every frame: the click
+--      family (OnClick, OnDoubleClick, PreClick, PostClick) belongs to
+--      Button and its CheckButton child, and `SetScript` with a script
+--      the kind does not carry THROWS on the real client. The vendored
+--      summary tiles were plain Frames given an OnClick; the throw
+--      landed inside createMainFrame before the content frame existed,
+--      every page rendered empty, and this model — whose SetScript
+--      accepted anything — kept the suite green throughout. SetScript
+--      here validates the same way, as narrowly as the evidence
+--      supports: the click family is the proven case (the owner's
+--      client threw on exactly it, and every other click receiver in
+--      the pack is born a Button), while the hover scripts
+--      (OnEnter/OnLeave) stay universal because the client's Frame
+--      table itself carries them.
 --
 -- It is not a Blizzard emulator: it models the API surface this pack calls.
 -- Anything it does not model is absent rather than silently benign, so a spec
@@ -312,6 +327,12 @@ end
 C.FireScript = fire
 
 -- ── Frame construction ──────────────────────────────────────────────────────
+-- Rule 7's tables: the click family, and the kinds whose script table
+-- carries it (CheckButton derives from Button in the client).
+local CLICK_SCRIPTS = { OnClick = true, OnDoubleClick = true,
+  PreClick = true, PostClick = true }
+local BUTTON_KINDS = { Button = true, CheckButton = true }
+
 local function newFrame(kind, name, parent, template)
   C.createCount = C.createCount + 1
   local f = {
@@ -330,7 +351,17 @@ local function newFrame(kind, name, parent, template)
     strata = nil,          -- nil -> inherit the parent's
     _order = C.createCount,
   }
-  function f:SetScript(n, fn) self.scripts[n] = fn end
+  -- Rule 7 (see the header): the click family is a Button script type.
+  -- The real client throws on SetScript with a script the frame's kind
+  -- does not carry; so does this model, with the same blast radius —
+  -- the error propagates out of whatever build pass made the call.
+  function f:SetScript(n, fn)
+    if CLICK_SCRIPTS[n] and not BUTTON_KINDS[self.kind] then
+      error(("'%s' script is not available on a %s (Button scripts only)"):format(
+        tostring(n), tostring(self.kind)), 2)
+    end
+    self.scripts[n] = fn
+  end
   function f:GetScript(n) return self.scripts[n] end
   function f:HasScript(n) return self.scripts[n] ~= nil end
   function f:SetPoint(...) self.points[#self.points + 1] = { ... }; invalidateRect(self) end
@@ -515,13 +546,19 @@ local function newFrame(kind, name, parent, template)
         end
         lines = lines + n
       end
-      self.height = lines * size * C.lineHeight
+      -- Line spacing (FontString:SetSpacing) adds its value between every
+      -- pair of lines, exactly as the client renders it: N lines carry
+      -- N-1 gaps. A string that never set it measures as before.
+      local spacing = tonumber(self.spacing) or 0
+      self.height = lines * size * C.lineHeight + (lines - 1) * spacing
       if not limit then self.width = widest end
     end
     fs.__measure = measure
 
     function fs:SetText(t) self.text = tostring(t or ""); measure(self); invalidateRect(self) end
     function fs:GetText() return self.text end
+    function fs:SetSpacing(v) self.spacing = tonumber(v) or 0; measure(self); invalidateRect(self) end
+    function fs:GetSpacing() return tonumber(self.spacing) or 0 end
     function fs:SetTextColor(...) self.color = { ... } end
     function fs:GetTextColor() local c = self.color or {}; return c[1], c[2], c[3], c[4] end
     function fs:SetJustifyH(j) self.justify = j end
@@ -571,7 +608,9 @@ local function newFrame(kind, name, parent, template)
         end
         lines = lines + n
       end
-      return lines * size * C.lineHeight
+      if lines == 0 then return 0 end
+      local spacing = tonumber(self.spacing) or 0
+      return lines * size * C.lineHeight + (lines - 1) * spacing
     end
     function fs:GetHeight()
       if not self.fontPath then return 0 end

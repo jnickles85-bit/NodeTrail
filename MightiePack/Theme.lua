@@ -141,6 +141,8 @@ T.pack = {
   ledgerUpgrade   = { ledger = "upgrade" },
   ledgerTradeoff  = { ledger = "tradeoff" },
   ledgerNoUpgrade = { ledger = "noupgrade" },
+  ledgerBlocked   = { ledger = "blocked" },
+  ledgerRefused   = { ledger = "refused" },
 
   -- ── Concept A Phase 2: the card surfaces (Nov 30) ───────────────────────
   -- The summary band moves off the ledger slate (its Phase 1 miss — the one
@@ -153,6 +155,11 @@ T.pack = {
   cardLine        = { craft = "goldDim" },
   cardLineHover   = { craft = "gold" },
   pillText        = { craft = "panelDeep" },
+  -- The CURRENT nav entry's word (Jeremy, Dec 5, 2026): it sits on the
+  -- flat gold plate (the tabHi art), where the gold accent word read
+  -- gold on gold. Dark, like the pill words; inactive entries keep the
+  -- accent/muted pair PaintNav already used.
+  navActiveText   = { craft = "panelDeep" },
 }
 
 --- r, g, b, a for a token name. A pack token is resolved against the brand on
@@ -214,6 +221,12 @@ T.ledgerPalette = {
   upgrade   = { 0.133, 0.773, 0.369 },        -- #22C55E
   tradeoff  = { 0.961, 0.620, 0.043 },        -- #F59E0B
   noupgrade = { 0.604, 0.549, 0.455 },        -- #9a8c74  a warm grey, not the slate
+  -- The pill tints (Jeremy, Dec 5, 2026): Blocked, Can't judge and Not an
+  -- upgrade shared one tan pill, so the three kinds read as one. Blocked
+  -- takes a true neutral grey (its specced colour), Not an upgrade its own
+  -- muted red-brown; Can't judge keeps the cardLine tan it already had.
+  blocked   = { 0.502, 0.502, 0.502 },        -- #808080  a true neutral grey
+  refused   = { 0.482, 0.271, 0.208 },        -- #7B4535  a muted red-brown
 }
 
 --- r, g, b, a for a ledger token. Unknown is white, never nil, for the same

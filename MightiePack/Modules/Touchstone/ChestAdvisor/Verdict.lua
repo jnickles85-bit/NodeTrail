@@ -7477,6 +7477,19 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 					lossWords = lossWords, arms = arms }
 				if #domGain > 0 then
 					table.sort(domGain)
+					-- The gain the veto refused to forgive, named for
+					-- the window row's headline: the largest dominant
+					-- gain on the pair as it arrived (candPre/eqPre,
+					-- the veto's own measuring tables). Data only —
+					-- the clause above keeps its own words.
+					local gainWord, gainAmt = nil, nil
+					for _, w in ipairs(domGain) do
+						local g = (tonumber(candPre[w]) or 0)
+							- (tonumber(eqPre[w]) or 0)
+						if g > 0 and (gainAmt == nil or g > gainAmt) then
+							gainWord, gainAmt = w, g
+						end
+					end
 					levelingVeto = {
 						text = Verdict.tradeOffText(domGain, lossWords),
 						clause = (" — the %s you'd give up is %s%% "
@@ -7488,7 +7501,8 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 								string.format("%g", veto.pool),
 								Verdict.orderStatLabel(veto.word)),
 						data = { word = veto.word, loss = veto.loss,
-							pool = veto.pool, losses = arms },
+							pool = veto.pool, losses = arms,
+							gainWord = gainWord, gain = gainAmt },
 					}
 				end
 			end
@@ -7718,7 +7732,8 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 										string.format("%g", pick.veto.pool),
 										Verdict.orderStatLabel(pick.veto.word)),
 								data = { word = pick.veto.word, loss = pick.veto.loss,
-									pool = pick.veto.pool, losses = pick.arms },
+									pool = pick.veto.pool, losses = pick.arms,
+									gainWord = best.gainWord, gain = best.gain },
 							}
 						end
 					else
@@ -7889,6 +7904,12 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			levelingVetoed = vetoed,
 			mirrorFenced = mirrored,
 			mirrorUpgraded = upgradedTier,
+			-- The sized movement as structured terms (gains/losses with
+			-- amounts), computed on the pair as it arrived — the same
+			-- tables and fold sizedTradeOffText formats for the tooltip.
+			-- The window row's headline composes from THIS, never from
+			-- the reason prose. Data only: no verdict reads it.
+			sized = Verdict.sizedTerms(candStats, eqStats, profile),
 		}
 		if verdict == "UPGRADE" then
 			local v, r = allow(verdict, reason)
@@ -8830,6 +8851,24 @@ function Verdict.cannotEquipReason(lines, spec)
 	return CANNOT_EQUIP_LEAD .. "this character cannot use it"
 end
 
+--- The LEVEL member of the cannot-equip family, as a number: the required
+--- level when that is the requirement cannotEquipReason names for this
+--- pair, else nil. The level branch is checked FIRST in the phraser, so
+--- the two can never disagree about which member fired. The Blocked kind
+--- (Jeremy, Dec 5, 2026) keys on this: a level the character has not
+--- reached is a KNOWN bar, not missing data, so the row is Blocked rather
+--- than Can't judge. The class and material members stay Can't judge —
+--- only the level member is named here.
+function Verdict.cannotEquipLevel(lines, spec)
+	local s = type(spec) == "table" and spec or {}
+	local playerLevel = type(s.level) == "number" and s.level or nil
+	local level = requiredLevelOf(lines)
+	if level ~= nil and playerLevel ~= nil and playerLevel < level then
+		return level
+	end
+	return nil
+end
+
 -- `slotWord` (card t_d88b7f28, item 3) is OPTIONAL and is the display word for
 -- the worn slot this pair is judged in ("chest", "legs", "finger"). It is used by
 -- ONE branch — the empty-slot shortcut, gate 6 — so that the reason names the
@@ -9081,12 +9120,24 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 	--     "eligibility unconfirmed" wording, byte for byte. The secret check
 	--     comes FIRST: a secret value that compares equal to `false` is not a
 	--     decision we are allowed to read, so it stays unconfirmed.
+	--     (Dec 5, 2026: one member of the DECISION family is promoted out of
+	--     UNKNOWN below — a level requirement the character has not reached
+	--     answers BLOCKED, a known bar rather than a refusal to judge. The
+	--     absence shapes are untouched.)
 	if candExplicit and candCanUse ~= true then
 		if type(issecretvalue) == "function" and issecretvalue(candCanUse) then
 			return "UNKNOWN", "eligibility unconfirmed (fail-closed): client returned the secret-value sentinel"
 				.. " — the client did not affirmatively confirm this character can use this item"
 		elseif candCanUse == false then
-			-- A definite no: not a cannot-judge.
+			-- A definite no: not a cannot-judge. The LEVEL member of the
+			-- family is stronger still (Jeremy, Dec 5, 2026): a known bar
+			-- the character simply has not reached is Blocked, the same
+			-- kind the two-hander gate answers — judged, with the cause
+			-- named. The stored reason stays the family's own sentence;
+			-- the display surface translates it.
+			if Verdict.cannotEquipLevel(candLines, spec_) ~= nil then
+				return "BLOCKED", Verdict.cannotEquipReason(candLines, spec_)
+			end
 			return "UNKNOWN", Verdict.cannotEquipReason(candLines, spec_)
 		end
 		local detail
@@ -9442,6 +9493,9 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	if (v == TRADE_OFF or lopV ~= nil) and type(totals) == "table"
 		and Verdict.healerRoleHint(spec_) then
 		r = tostring(r or "") .. ". " .. Verdict.HEALER_ROLE_HINT
+		-- The mark, beside the sentence: the window row's detail names
+		-- the same note from the detail, not from the prose.
+		if type(d) == "table" then d.healerHint = true end
 	end
 	if v ~= nil then return v, r, d end
 end
@@ -11074,30 +11128,29 @@ function Verdict.healerView(cand, eq, profile)
 	return cv, ev, excluded
 end
 
--- "Trade-off: +34 Healing Power vs −1 Intellect": the ranked movement with its
--- SIZES, in tier order, read off the two stat tables (no weights).
-function Verdict.sizedTradeOffText(cand, eq, profile)
+-- The ranked movement as STRUCTURED TERMS: gains and losses, each
+-- { word, label, amount } with amount a positive magnitude, in tier
+-- order, read off the two stat tables (no weights). nil when either
+-- side is empty — the same condition sizedTradeOffText has always
+-- answered nil on, because a one-sided movement is not a trade.
+-- The sizes are NET swap deltas, in the same folded maths the verdict
+-- itself used: on a list that reads Spell Power as Healing (the fold
+-- orderVerdict applies before it judges), the worn side's Spell Power
+-- is part of its Healing, so a candidate's +34 Healing against a worn
+-- +30 Spell Power is a +4 gain. This segment once read the UNFOLDED
+-- healer view and printed the gross +34 in a line whose fence clause
+-- had already netted the same gain to 4 — two numbers for one fact,
+-- the owner's Dec 4 report. The fold copies; the tables the model
+-- ranked on are untouched, and a list that ranks Spell Power itself
+-- never folds, here or there.
+function Verdict.sizedTerms(cand, eq, profile)
 	if type(profile) ~= "table" or type(profile.tiers) ~= "table" then return nil end
-	-- The sizes are NET swap deltas, in the same folded maths the verdict
-	-- itself used: on a list that reads Spell Power as Healing (the fold
-	-- orderVerdict applies before it judges), the worn side's Spell Power
-	-- is part of its Healing, so a candidate's +34 Healing against a worn
-	-- +30 Spell Power is a +4 gain. This segment once read the UNFOLDED
-	-- healer view and printed the gross +34 in a line whose fence clause
-	-- had already netted the same gain to 4 — two numbers for one fact,
-	-- the owner's Dec 4 report. The fold copies; the tables the model
-	-- ranked on are untouched, and a list that ranks Spell Power itself
-	-- never folds, here or there.
 	local sizeCand, sizeEq = cand, eq
 	if Verdict.healingAbsorbsSpellPower(profile) then
 		sizeCand = Verdict.foldSpellPowerIntoHealing(cand)
 		sizeEq = Verdict.foldSpellPowerIntoHealing(eq)
 	end
 	local gains, losses = {}, {}
-	local function amount(n)
-		if n == math.floor(n) then return string.format("%d", n) end
-		return (string.format("%.2f", n):gsub("0+$", ""):gsub("%.$", ""))
-	end
 	for _, tier in ipairs(profile.tiers) do
 		local stats = type(tier.stats) == "table" and tier.stats or {}
 		for _, w in ipairs(stats) do
@@ -11106,14 +11159,35 @@ function Verdict.sizedTradeOffText(cand, eq, profile)
 				local label = (#stats == 1 and type(tier.name) == "string") and tier.name
 					or tostring(Verdict.orderStatLabel(w))
 				if d > 0 then
-					gains[#gains + 1] = "+" .. amount(d) .. " " .. label
+					gains[#gains + 1] = { word = w, label = label, amount = d }
 				else
-					losses[#losses + 1] = TRADE_OFF_MINUS .. amount(-d) .. " " .. label
+					losses[#losses + 1] = { word = w, label = label, amount = -d }
 				end
 			end
 		end
 	end
 	if #gains == 0 or #losses == 0 then return nil end
+	return { gains = gains, losses = losses }
+end
+
+-- "Trade-off: +34 Healing Power vs −1 Intellect": the sized terms
+-- above, formatted. The one formatter, so the tooltip's segment and
+-- the window row's headline/detail can never spell the same movement
+-- two ways.
+function Verdict.sizedTradeOffText(cand, eq, profile)
+	local terms = Verdict.sizedTerms(cand, eq, profile)
+	if terms == nil then return nil end
+	local function amount(n)
+		if n == math.floor(n) then return string.format("%d", n) end
+		return (string.format("%.2f", n):gsub("0+$", ""):gsub("%.$", ""))
+	end
+	local gains, losses = {}, {}
+	for _, t in ipairs(terms.gains) do
+		gains[#gains + 1] = "+" .. amount(t.amount) .. " " .. t.label
+	end
+	for _, t in ipairs(terms.losses) do
+		losses[#losses + 1] = TRADE_OFF_MINUS .. amount(t.amount) .. " " .. t.label
+	end
 	return "Trade-off: " .. table.concat(gains, ", ") .. " vs " .. table.concat(losses, ", ")
 end
 
@@ -11577,6 +11651,10 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 					-- `/up role spell` really would send the pair to the model.
 					tr = tostring(tr or "") .. ". " .. Verdict.HEALER_ROLE_HINT
 					seamSuffix = ". " .. Verdict.HEALER_ROLE_HINT
+					-- The mark, beside the sentence (the armour seam's
+					-- own discipline): the window row's detail names the
+					-- note from the detail, not from the prose.
+					if type(td) == "table" then td.healerHint = true end
 				end
 			end
 		end
