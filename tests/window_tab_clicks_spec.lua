@@ -229,8 +229,11 @@ end
 --   * hovering the current tab changes nothing — it is already the tab you are
 --     on, and a hover state there would be a lie about which tab is current.
 local Theme = pkg.Theme
+-- Dec 5, 2026: the current entry's label is DARK (navActiveText) — it
+-- sits on the flat gold plate, where the gold accent word was gold on
+-- gold. The accent bar still carries the accent; only the word changed.
 local function accentRgb()
-  local r, g, b = Theme.R("accent", 1)
+  local r, g, b = Theme.R("navActiveText", 1)
   return r, g, b
 end
 local function sameColor(fs, r, g, b)
@@ -255,7 +258,7 @@ for _, id in ipairs(W.TABS) do
       check(type(btn.accent) == "table" and btn.accent:IsShown(),
         "the CURRENT tab (" .. id .. ") carries the accent bar")
       check(sameColor(btn.label, ar, ag, ab),
-        "the CURRENT tab (" .. id .. ") label is the theme's accent")
+        "the CURRENT tab (" .. id .. ") label is the theme's dark nav word (navActiveText)")
     else
       check(type(btn.accent) ~= "table" or btn.accent:IsShown() == false,
         "the non-current tab (" .. id .. ") has no accent bar")

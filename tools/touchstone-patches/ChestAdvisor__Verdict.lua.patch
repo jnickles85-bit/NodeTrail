@@ -585,6 +585,7 @@ THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build
 THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "hold #189. Fix the veto gate"). The leveling veto's arming gate — the candidate gained the profile's dominant stat — never met a mirror-fence pair, which gains the dominated word by construction, so the tier's Upgrades rode past it: the audit counted 145 Leveling corpus pairs the tier had upgraded over the corpus's unpriced damage arm (−20 spell damage, 67% of its pool; −6 weapon DPS, 38%) with no veto, 51 of them new at the 1-to-1 and 94 the tier had already converted at 3-to-1, though the funnel's comment claimed the veto catches an Upgrade "whatever exit produced it". The veto block now computes its two arms and its naming pick once, whether or not a dominant word was gained; the dominance veto is built from that pick exactly as before, and the same pick is carried to the mirror fence, which names it on the pair its tier converts — the veto's own clause, with the tier's qualifying gain standing where the dominance text names the dominant gain — and the finish funnel applies it where the tier produces the Upgrade. Same scope as the veto itself: Leveling only, below 60, profiles pricing neither damage word; a pair the tier did not convert keeps the mirror fence's own line. Grid: 82,656 cases, both pool modes — the 145 pairs convert to Trade-off; the 1-to-1 flips without the damage arm stay Upgrade (61 with a spell-damage pool, 51 without — the other 10 are Arcane/Elemental pairs that need the pool to be mirror pairs at all); nothing outside Leveling moves. Pinned in tests/touchstone_mirror_fence_spec.lua section I, with section H's live cuffs pairs carrying his full pools (SpellDamage 54: their −2 loss is ≈4% of it, under the tenth, and both Upgrades stand).
 # (net-sized-text) Jeremy's Dec 4 ruling ("Yes to the +34 net fix"): Verdict.sizedTradeOffText folds Spell Power into Healing on both tables — when the profile reads Spell Power as Healing, the same fold orderVerdict judges with — before it differences them, so the sized segment prints NET swap deltas (+4 Healing Power for the owner's Zweihander against his +30 Spell Power hammer) instead of the candidate's gross word (+34) the unfolded healer view carried. Text only: no ranking, verdict or detail changes; the model's tables are untouched (the fold copies). tests/touchstone_net_sized_text_spec.lua pins the owner's full line.
 THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's detail gains two computed fields for the pair fold in ChestAdvisor.lua: decidingLoss (the priced loss the verdict names — a fence's own named loss where a fence decided, else the first priced loss in the profile's tier order on the pair as it arrived) and lossShare (the total pool-share loss over the pair as it arrived). Neither feeds back into any verdict. Verdict.poolFromTotals is also published so the fold's fallback share uses the verdicts' own pool derivation.
+# Combined at the v0.3.51 ship merge (PRs #195 + #197): this patch also carries Verdict.cannotEquipLevel — the cannot-equip gate's level member named structurally, so Verdict.evaluate can promote a level decline to BLOCKED — alongside the pair fold's decidingLoss / lossShare detail fields and the published poolFromTotals. Regenerated against the pin; the hunks were not hand-merged.
 @@ -347,8 +347,10 @@
  -- candidate replaces, so the worn item is what it must be measured against.
  -- For the slots that HAVE an armor type, and only when the worn material is
@@ -1079,7 +1080,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4201,12 +4530,4149 @@
+@@ -4201,12 +4530,4170 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -4043,6 +4044,19 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
 +					lossWords = lossWords, arms = arms }
 +				if #domGain > 0 then
 +					table.sort(domGain)
++					-- The gain the veto refused to forgive, named for
++					-- the window row's headline: the largest dominant
++					-- gain on the pair as it arrived (candPre/eqPre,
++					-- the veto's own measuring tables). Data only —
++					-- the clause above keeps its own words.
++					local gainWord, gainAmt = nil, nil
++					for _, w in ipairs(domGain) do
++						local g = (tonumber(candPre[w]) or 0)
++							- (tonumber(eqPre[w]) or 0)
++						if g > 0 and (gainAmt == nil or g > gainAmt) then
++							gainWord, gainAmt = w, g
++						end
++					end
 +					levelingVeto = {
 +						text = Verdict.tradeOffText(domGain, lossWords),
 +						clause = (" — the %s you'd give up is %s%% "
@@ -4054,7 +4068,8 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
 +								string.format("%g", veto.pool),
 +								Verdict.orderStatLabel(veto.word)),
 +						data = { word = veto.word, loss = veto.loss,
-+							pool = veto.pool, losses = arms },
++							pool = veto.pool, losses = arms,
++							gainWord = gainWord, gain = gainAmt },
 +					}
 +				end
 +			end
@@ -4284,7 +4299,8 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
 +										string.format("%g", pick.veto.pool),
 +										Verdict.orderStatLabel(pick.veto.word)),
 +								data = { word = pick.veto.word, loss = pick.veto.loss,
-+									pool = pick.veto.pool, losses = pick.arms },
++									pool = pick.veto.pool, losses = pick.arms,
++									gainWord = best.gainWord, gain = best.gain },
 +							}
 +						end
 +					else
@@ -4455,6 +4471,12 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
 +			levelingVetoed = vetoed,
 +			mirrorFenced = mirrored,
 +			mirrorUpgraded = upgradedTier,
++			-- The sized movement as structured terms (gains/losses with
++			-- amounts), computed on the pair as it arrived — the same
++			-- tables and fold sizedTradeOffText formats for the tooltip.
++			-- The window row's headline composes from THIS, never from
++			-- the reason prose. Data only: no verdict reads it.
++			sized = Verdict.sizedTerms(candStats, eqStats, profile),
 +		}
 +		-- THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026: a
 +		-- pair-slot candidate is judged against BOTH worn members and the
@@ -5235,7 +5257,32 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4565,6 +9031,15 @@
+@@ -4458,6 +8945,24 @@
+ 	return CANNOT_EQUIP_LEAD .. "this character cannot use it"
+ end
+ 
++--- The LEVEL member of the cannot-equip family, as a number: the required
++--- level when that is the requirement cannotEquipReason names for this
++--- pair, else nil. The level branch is checked FIRST in the phraser, so
++--- the two can never disagree about which member fired. The Blocked kind
++--- (Jeremy, Dec 5, 2026) keys on this: a level the character has not
++--- reached is a KNOWN bar, not missing data, so the row is Blocked rather
++--- than Can't judge. The class and material members stay Can't judge —
++--- only the level member is named here.
++function Verdict.cannotEquipLevel(lines, spec)
++	local s = type(spec) == "table" and spec or {}
++	local playerLevel = type(s.level) == "number" and s.level or nil
++	local level = requiredLevelOf(lines)
++	if level ~= nil and playerLevel ~= nil and playerLevel < level then
++		return level
++	end
++	return nil
++end
++
+ -- `slotWord` (card t_d88b7f28, item 3) is OPTIONAL and is the display word for
+ -- the worn slot this pair is judged in ("chest", "legs", "finger"). It is used by
+ -- ONE branch — the empty-slot shortcut, gate 6 — so that the reason names the
+@@ -4565,6 +9070,15 @@
  	if type(totals) ~= "table" then return nil end
  	local A = rawget(_G, "Arbitration")
  	if type(A) ~= "table" or type(A.judge) ~= "function" then return nil end
@@ -5251,7 +5298,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
  	if not ok then return nil end
  	if type(v) ~= "table" then
-@@ -4586,10 +9061,15 @@
+@@ -4586,10 +9100,15 @@
  	-- §4.4, in ONE place: the survival axis may only speak inside the band.
  	if v.state == "SIDEGRADE" then
  		local sv = survivalVerdict(v.survival)
@@ -5268,7 +5315,33 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  				reason = reason:sub(1, pos - 1) .. SURVIVAL_SENTENCE[sv]
  					.. reason:sub(pos + #TIE_SENTENCE)
  			end
-@@ -4782,9 +9262,14 @@
+@@ -4695,12 +9214,24 @@
+ 	--     "eligibility unconfirmed" wording, byte for byte. The secret check
+ 	--     comes FIRST: a secret value that compares equal to `false` is not a
+ 	--     decision we are allowed to read, so it stays unconfirmed.
++	--     (Dec 5, 2026: one member of the DECISION family is promoted out of
++	--     UNKNOWN below — a level requirement the character has not reached
++	--     answers BLOCKED, a known bar rather than a refusal to judge. The
++	--     absence shapes are untouched.)
+ 	if candExplicit and candCanUse ~= true then
+ 		if type(issecretvalue) == "function" and issecretvalue(candCanUse) then
+ 			return "UNKNOWN", "eligibility unconfirmed (fail-closed): client returned the secret-value sentinel"
+ 				.. " — the client did not affirmatively confirm this character can use this item"
+ 		elseif candCanUse == false then
+-			-- A definite no: not a cannot-judge.
++			-- A definite no: not a cannot-judge. The LEVEL member of the
++			-- family is stronger still (Jeremy, Dec 5, 2026): a known bar
++			-- the character simply has not reached is Blocked, the same
++			-- kind the two-hander gate answers — judged, with the cause
++			-- named. The stored reason stays the family's own sentence;
++			-- the display surface translates it.
++			if Verdict.cannotEquipLevel(candLines, spec_) ~= nil then
++				return "BLOCKED", Verdict.cannotEquipReason(candLines, spec_)
++			end
+ 			return "UNKNOWN", Verdict.cannotEquipReason(candLines, spec_)
+ 		end
+ 		local detail
+@@ -4782,9 +9313,14 @@
  	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
  	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
  	-- candidate against the class's best and hard-blocked upgrades the player
@@ -5286,7 +5359,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  	-- Unknown lines have already returned, so this does not hide a stat we
  	-- failed to read, and an unreadable WORN material falls through unchanged.
  	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
-@@ -4805,8 +9290,15 @@
+@@ -4805,8 +9341,15 @@
  		if emptySlot then return verdict, reason end
  		local why = Verdict.lowerArmorReason(candLines, eqLines)
  		if why ~= nil then
@@ -5303,7 +5376,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  			end
  			return "NOT_UPGRADE", why
  		end
-@@ -4952,123 +9444,178 @@
+@@ -4952,123 +9495,181 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -5505,6 +5578,9 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
 +	if (v == TRADE_OFF or lopV ~= nil) and type(totals) == "table"
 +		and Verdict.healerRoleHint(spec_) then
 +		r = tostring(r or "") .. ". " .. Verdict.HEALER_ROLE_HINT
++		-- The mark, beside the sentence: the window row's detail names
++		-- the same note from the detail, not from the prose.
++		if type(d) == "table" then d.healerHint = true end
 +	end
 +	if v ~= nil then return v, r, d end
 +end
@@ -5588,7 +5664,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  end
  
  
-@@ -5134,7 +9681,7 @@
+@@ -5134,7 +9735,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -5597,7 +5673,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5869,12 +10416,20 @@
+@@ -5869,12 +10470,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -5621,7 +5697,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5933,10 +10488,12 @@
+@@ -5933,10 +10542,12 @@
  		end
  	end
  
@@ -5638,7 +5714,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6498,6 +11055,271 @@
+@@ -6498,6 +11109,291 @@
  -- its own value (spelled ONCE, at its definition above) so a re-spelling of that
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
@@ -5755,30 +5831,29 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
 +	return cv, ev, excluded
 +end
 +
-+-- "Trade-off: +34 Healing Power vs −1 Intellect": the ranked movement with its
-+-- SIZES, in tier order, read off the two stat tables (no weights).
-+function Verdict.sizedTradeOffText(cand, eq, profile)
++-- The ranked movement as STRUCTURED TERMS: gains and losses, each
++-- { word, label, amount } with amount a positive magnitude, in tier
++-- order, read off the two stat tables (no weights). nil when either
++-- side is empty — the same condition sizedTradeOffText has always
++-- answered nil on, because a one-sided movement is not a trade.
++-- The sizes are NET swap deltas, in the same folded maths the verdict
++-- itself used: on a list that reads Spell Power as Healing (the fold
++-- orderVerdict applies before it judges), the worn side's Spell Power
++-- is part of its Healing, so a candidate's +34 Healing against a worn
++-- +30 Spell Power is a +4 gain. This segment once read the UNFOLDED
++-- healer view and printed the gross +34 in a line whose fence clause
++-- had already netted the same gain to 4 — two numbers for one fact,
++-- the owner's Dec 4 report. The fold copies; the tables the model
++-- ranked on are untouched, and a list that ranks Spell Power itself
++-- never folds, here or there.
++function Verdict.sizedTerms(cand, eq, profile)
 +	if type(profile) ~= "table" or type(profile.tiers) ~= "table" then return nil end
-+	-- The sizes are NET swap deltas, in the same folded maths the verdict
-+	-- itself used: on a list that reads Spell Power as Healing (the fold
-+	-- orderVerdict applies before it judges), the worn side's Spell Power
-+	-- is part of its Healing, so a candidate's +34 Healing against a worn
-+	-- +30 Spell Power is a +4 gain. This segment once read the UNFOLDED
-+	-- healer view and printed the gross +34 in a line whose fence clause
-+	-- had already netted the same gain to 4 — two numbers for one fact,
-+	-- the owner's Dec 4 report. The fold copies; the tables the model
-+	-- ranked on are untouched, and a list that ranks Spell Power itself
-+	-- never folds, here or there.
 +	local sizeCand, sizeEq = cand, eq
 +	if Verdict.healingAbsorbsSpellPower(profile) then
 +		sizeCand = Verdict.foldSpellPowerIntoHealing(cand)
 +		sizeEq = Verdict.foldSpellPowerIntoHealing(eq)
 +	end
 +	local gains, losses = {}, {}
-+	local function amount(n)
-+		if n == math.floor(n) then return string.format("%d", n) end
-+		return (string.format("%.2f", n):gsub("0+$", ""):gsub("%.$", ""))
-+	end
 +	for _, tier in ipairs(profile.tiers) do
 +		local stats = type(tier.stats) == "table" and tier.stats or {}
 +		for _, w in ipairs(stats) do
@@ -5787,14 +5862,35 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
 +				local label = (#stats == 1 and type(tier.name) == "string") and tier.name
 +					or tostring(Verdict.orderStatLabel(w))
 +				if d > 0 then
-+					gains[#gains + 1] = "+" .. amount(d) .. " " .. label
++					gains[#gains + 1] = { word = w, label = label, amount = d }
 +				else
-+					losses[#losses + 1] = TRADE_OFF_MINUS .. amount(-d) .. " " .. label
++					losses[#losses + 1] = { word = w, label = label, amount = -d }
 +				end
 +			end
 +		end
 +	end
 +	if #gains == 0 or #losses == 0 then return nil end
++	return { gains = gains, losses = losses }
++end
++
++-- "Trade-off: +34 Healing Power vs −1 Intellect": the sized terms
++-- above, formatted. The one formatter, so the tooltip's segment and
++-- the window row's headline/detail can never spell the same movement
++-- two ways.
++function Verdict.sizedTradeOffText(cand, eq, profile)
++	local terms = Verdict.sizedTerms(cand, eq, profile)
++	if terms == nil then return nil end
++	local function amount(n)
++		if n == math.floor(n) then return string.format("%d", n) end
++		return (string.format("%.2f", n):gsub("0+$", ""):gsub("%.$", ""))
++	end
++	local gains, losses = {}, {}
++	for _, t in ipairs(terms.gains) do
++		gains[#gains + 1] = "+" .. amount(t.amount) .. " " .. t.label
++	end
++	for _, t in ipairs(terms.losses) do
++		losses[#losses + 1] = TRADE_OFF_MINUS .. amount(t.amount) .. " " .. t.label
++	end
 +	return "Trade-off: " .. table.concat(gains, ", ") .. " vs " .. table.concat(losses, ", ")
 +end
 +
@@ -5910,7 +6006,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
-@@ -6687,6 +11509,190 @@
+@@ -6687,6 +11583,194 @@
  		end
  	end
  
@@ -6076,6 +6172,10 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
 +					-- `/up role spell` really would send the pair to the model.
 +					tr = tostring(tr or "") .. ". " .. Verdict.HEALER_ROLE_HINT
 +					seamSuffix = ". " .. Verdict.HEALER_ROLE_HINT
++					-- The mark, beside the sentence (the armour seam's
++					-- own discipline): the window row's detail names the
++					-- note from the detail, not from the prose.
++					if type(td) == "table" then td.healerHint = true end
 +				end
 +			end
 +		end
@@ -6101,7 +6201,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6902,6 +11908,7 @@
+@@ -6902,6 +11986,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  
@@ -6109,7 +6209,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  	if not suppressed and next(eqStats) == nil then
  		-- The worn weapon carries NO stat at all: a KNOWN absence (every line on
  		-- it parsed cleanly, so nothing suppressed and no stat is hidden), not a
-@@ -6952,12 +11959,20 @@
+@@ -6952,12 +12037,20 @@
  	-- t_4590ab7e, item 2); the weights the layer consults are reached through
  	-- class/role/clientRole, which are carried across unchanged.
  	--

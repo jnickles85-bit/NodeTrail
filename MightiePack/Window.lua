@@ -217,9 +217,13 @@ end
 
 --- Count the advisor's own verdict list: how many rows, how many are worth
 --- taking (an UPGRADE — the verdict that means "equip it"), how many are
---- trade-offs, how many were refused, and how many the advisor could not
+--- trade-offs, how many were refused, how many the advisor could not
 --- judge (UNKNOWN — its own word is "Can't judge", and a row it could not
---- judge is not a refusal; Wonder audit A-10). The parts add up to the total.
+--- judge is not a refusal; Wonder audit A-10), and how many are BLOCKED
+--- (Dec 5, 2026: an off-hand item the equipped two-hander makes unusable
+--- — its own kind, counted in the total and in NO tile: the four tiles
+--- keep their four buckets, and a blocked row is not a can't-judge). The
+--- parts add up to the total.
 function W.Summary()
   local rows = {}
   local ca = rawget(_G, "ChestAdvisor")
@@ -228,7 +232,7 @@ function W.Summary()
     if ok and type(list) == "table" then rows = list end
   end
   local trade = tradeOffToken()
-  local out = { total = 0, upgrade = 0, tradeoff = 0, refused = 0, unknown = 0, worth = 0 }
+  local out = { total = 0, upgrade = 0, tradeoff = 0, refused = 0, unknown = 0, blocked = 0, worth = 0 }
   -- pairs(), not ipairs(): the list is keyed by item link (see above).
   for _, r in pairs(rows) do
     if type(r) == "table" then
@@ -240,6 +244,8 @@ function W.Summary()
         out.tradeoff = out.tradeoff + 1
       elseif v == "UNKNOWN" then
         out.unknown = out.unknown + 1
+      elseif v == "BLOCKED" then
+        out.blocked = out.blocked + 1
       else
         out.refused = out.refused + 1
       end
@@ -286,7 +292,11 @@ function W.PaintNav(key)
   local current = navActive(key)
   local hovered = btn._hover == true
   if type(btn.label) == "table" then
-    local token = current and "accent" or (hovered and "text" or "textMuted")
+    -- The current entry's word is DARK (Jeremy, Dec 5, 2026): it sits on
+    -- the flat gold plate (the tabHi art shown below), where the gold
+    -- accent word was gold on gold. Inactive and hovered entries keep
+    -- the words they had.
+    local token = current and "navActiveText" or (hovered and "text" or "textMuted")
     local r, g, b, a = T.R(token)
     call(btn.label, "SetTextColor", r, g, b, a)
   end
@@ -299,6 +309,11 @@ function W.PaintNav(key)
   end
   if type(btn.accent) == "table" then
     if current then call(btn.accent, "Show") else call(btn.accent, "Hide") end
+  end
+  if type(btn.artHi) == "table" then
+    -- The Phase 2 glow rides with the accent bar: the current entry
+    -- wears it, no other does. Absent entirely when the slot fell back.
+    if current then call(btn.artHi, "Show") else call(btn.artHi, "Hide") end
   end
   if type(btn.SetButtonState) == "function" then
     -- No lock. `SetButtonState(state, true)` was passed here once, which locks
@@ -447,6 +462,30 @@ function W._Ensure()
     if not fillDrawn then T.FillBackdrop(bg, "windowBg", {}) end
   end
 
+  -- Phase 2 groundwork: the client's own dialog border, when this client
+  -- carries it. The theme's probe decides BEFORE anything draws (see
+  -- Theme.lua's T.art): resolved, the frame takes a border-only backdrop
+  -- with the resolved edge file — the same shape the hairline fallback
+  -- below already uses, so the fill stays W.bg's and nothing about the
+  -- strata story changes — and the shipped ring never draws. Unresolved,
+  -- the ring and its hairline stand exactly as they were: the fallback
+  -- is the current art, untouched.
+  local ringDrawn = false
+  local artBorderId = (type(T.ArtFile) == "function")
+    and T.ArtFile("frameBorder") or nil
+  if artBorderId and type(f.SetBackdrop) == "function" then
+    local spec = type(T.art) == "table" and T.art.frameBorder or nil
+    call(f, "SetBackdrop", {
+      edgeFile = artBorderId,
+      tile = false, edgeSize = (spec and spec.edge) or 32,
+      insets = T.inset.edge,
+    })
+    local r, g, b, a = T.R("cardLine")
+    call(f, "SetBackdropBorderColor", r, g, b, a)
+    W.frameArtBorder = artBorderId
+    ringDrawn = true
+  end
+
   -- The chrome frame's border (Concept A Phase 3): a rounded, gold-trimmed
   -- ring drawn as eight textures sliced from the shipped panel-edge art —
   -- the card borders' mechanism, adopted after the backdrop's edge tiling
@@ -454,8 +493,7 @@ function W._Ensure()
   -- fill: the fill is W.bg above; a bgFile here would sit in DIALOG, above
   -- every hosted body, which is exactly the defect t_5d0cc41a fixed. If the
   -- art cannot be resolved, the old hairline backdrop stands instead.
-  local ringDrawn = false
-  if type(SF) == "table" and type(SF.AssetPath) == "function"
+  if not ringDrawn and type(SF) == "table" and type(SF.AssetPath) == "function"
     and type(f.CreateTexture) == "function" then
     local path = SF.AssetPath("panel-edge.tga")
     local T3, CORNER = 1 / 3, 24
@@ -623,7 +661,30 @@ function W._Ensure()
       end)
     end
     local sideDrawn = false
-    if type(SF) == "table" and type(SF.AssetPath) == "function" then
+    -- Phase 2 groundwork: the client's dialog-panel fill as the sidebar's
+    -- skin, when this client carries it (the theme's probe decides). The
+    -- brass slice9 edge still frames it — the slot is the backdrop, not
+    -- the furniture's trim. Unresolved, the shipped wood fill below
+    -- stands exactly as it was.
+    local sideArtId = (type(T.ArtFile) == "function")
+      and T.ArtFile("sidebarBg") or nil
+    if sideArtId and type(side.SetBackdrop) == "function" then
+      call(side, "SetBackdrop", {
+        bgFile = sideArtId, tile = true, tileSize = 32,
+        insets = T.inset.zero,
+      })
+      local wr, wg, wb, wa = T.R("white")
+      call(side, "SetBackdropColor", wr, wg, wb, wa)
+      W.sidebarArt = sideArtId
+      if type(SF) == "table" and type(SF.AssetPath) == "function" then
+        local er, eg, eb = T.R("cardLine")
+        local edge = slice9(side, SF.AssetPath("panel-edge.tga"), "BORDER",
+          er, eg, eb, 1, false)
+        if edge then W.sidebarEdge = edge end
+      end
+      sideDrawn = true
+    end
+    if not sideDrawn and type(SF) == "table" and type(SF.AssetPath) == "function" then
       local sr, sg, sb, sa = T.R("sidebarBg")
       local fill = slice9(side, SF.AssetPath("panel-fill.tga"), "BACKGROUND",
         sr, sg, sb, sa, true)
@@ -693,6 +754,11 @@ function W._Ensure()
   -- (the band that used to carry it is gone). Its level is raised above
   -- the hosts, so a hosted panel filling its host can never take its
   -- clicks — the same +N level trick the nav buttons use.
+  -- The template button, by choice (Phase 2 fix pass): the groundwork
+  -- build probed the toast close glyph by ID and it rendered as a pale
+  -- blue X in a light box, so the slot is closed — the shipped template
+  -- (the red X in the brass square) is the button, and Theme's art
+  -- table records the choice for /mp texcheck to report honestly.
   local close = newFrame("Button", nil, f, "UIPanelCloseButton") or newFrame("Button", nil, f)
   if type(close) == "table" then
     call(close, "ClearAllPoints")
@@ -752,6 +818,31 @@ function W._Ensure()
       call(fs, "SetJustifyH", "LEFT")
     end
     btn.label = fs
+    -- Phase 2: the current entry's glow. The art is the flat gold
+    -- plate from the theme's tokens (ArtFlat), BY CHOICE: both texture
+    -- picks for the slot probed fine and depicted wrong on the owner's
+    -- client, so the slot resolves no file and ArtApply stands down,
+    -- leaving ArtFlat to paint the plate. It lies over the plate
+    -- (BACKGROUND layer: above the backdrop fill, below the label) and
+    -- PaintNav shows it for the current entry only. If the plate were
+    -- ever refused, the plate and the accent bar below are the whole
+    -- story, exactly as before Phase 2.
+    if type(btn.CreateTexture) == "function"
+      and type(T.ArtApply) == "function" then
+      local okHi, hi = pcall(btn.CreateTexture, btn, nil, "BACKGROUND")
+      if okHi and type(hi) == "table" then
+        call(hi, "SetPoint", "TOPLEFT", btn, "TOPLEFT", 1, -1)
+        call(hi, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
+        if T.ArtApply(hi, "tabHi") then
+          local hr, hg, hb, ha = T.R("accent")
+          call(hi, "SetVertexColor", hr, hg, hb, ha)
+          btn.artHi = hi
+        elseif type(T.ArtFlat) == "function" and T.ArtFlat(hi, "tabHi") then
+          btn.artHi = hi
+        end
+        call(hi, "Hide")
+      end
+    end
     -- The current entry's accent bar, inside the plate's left edge.
     local bar = swatch(btn, "tabUnder", T.size.underline, T.size.tabH)
     if type(bar) == "table" then
@@ -1089,7 +1180,10 @@ function W.AttachTouchstone()
     -- Not created yet: the vendored entry point creates it, selects a tab and
     -- may show the splash.
     if type(W._sfShowMain) == "function" then
-      pcall(W._sfShowMain, "upgrades")
+      local ok, err = pcall(W._sfShowMain, "upgrades")
+      if not ok and type(pkg.ReportCaughtError) == "function" then
+        pkg.ReportCaughtError("the window attach", err)
+      end
       main = rawget(_G, "StatForgeMainFrame")
     end
   end
