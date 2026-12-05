@@ -7037,6 +7037,27 @@ Verdict.MIRROR_FENCE_DEN = 10
 Verdict.MIRROR_UPGRADE_NUM = 3
 Verdict.MIRROR_UPGRADE_DEN = 1
 
+-- THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on
+-- the shipped build). The 3-to-1 was calibrated on a level-39 proof
+-- pair whose gain happened to clear it; two more of his own pairs
+-- showed it too steep for the road: Silkstream Cuffs (+5 Intellect,
+-- a 4.07% share of his 123 pool, against −2 Healing, 3.23% of 62 —
+-- a 1.26-to-1 ratio) and the Windchaser Cuffs (+9 Intellect, 7.32%,
+-- against the same −2 Healing — 2.27-to-1) both stopped at
+-- Trade-off, though each gain's share beat the deciding loss's
+-- share and cleared the combined-other-losses test too. His
+-- ruling: in the Leveling context, below 60, test (i) stands at
+-- 1-to-1, STRICTLY greater — gain * pool > loss * gainPool, the
+-- same strict compare the mirror fence's own qualifying test (b)
+-- already makes, so in Leveling the tier's real gate is test (ii),
+-- the combined other losses. Dungeon and Raid keep the 3-to-1, >=
+-- as ruled Dec 3, and level 60 keeps it everywhere. Test (ii) is
+-- unchanged in every context. The converted line names the
+-- multiple it used: at 1-to-1 it says the gain's share is "a bigger
+-- share than the top stat loses", never "three times".
+Verdict.MIRROR_UPGRADE_LEVELING_NUM = 1
+Verdict.MIRROR_UPGRADE_LEVELING_DEN = 1
+
 -- THE LEVELING VETO (Mightie, Dec 3, 2026, late evening — Bruce's
 -- proposal from the Pair A ruling, built on his word: "lets finish
 -- what we can"). The gain fence counts spell damage and weapon DPS
@@ -7527,16 +7548,40 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				-- the mirror fence has caught this pair; whether the
 				-- conversion stops at Trade-off or goes on to Upgrade
 				-- is decided here, on the same pair the fence named.
+				-- The multiple is context-keyed (Mightie, Dec 4, 2026):
+				-- in the Leveling context below 60 it stands at 1-to-1
+				-- (see Verdict.MIRROR_UPGRADE_LEVELING_NUM); Dungeon
+				-- and Raid keep the 3-to-1 of the Dec 3 ruling.
 				local unum = tonumber(Verdict.MIRROR_UPGRADE_NUM) or 3
 				local uden = tonumber(Verdict.MIRROR_UPGRADE_DEN) or 1
-				-- (i) The gain's share is at least 3-to-1 against the
-				-- deciding loss's share: gain * pool * UDEN >=
-				-- UNUM * loss * gainPool, exact.
-				if best.gain * best.pool * uden >= unum * best.loss * best.gainPool then
+				local levelingTier = false
+				local tierLevel = Verdict.playerLevel(spec)
+				if type(spec) == "table" and spec.context == "leveling"
+					and not (type(tierLevel) == "number" and tierLevel >= 60) then
+					unum = tonumber(Verdict.MIRROR_UPGRADE_LEVELING_NUM) or 1
+					uden = tonumber(Verdict.MIRROR_UPGRADE_LEVELING_DEN) or 1
+					levelingTier = true
+				end
+				-- (i) The gain's share clears the multiple against the
+				-- deciding loss's share: gain * pool * UDEN against
+				-- UNUM * loss * gainPool, exact. At 3-to-1 the compare
+				-- is >= (exactly 3-to-1 converts, Dec 3); at the
+				-- Leveling 1-to-1 it is strictly greater — the mirror
+				-- fence's own qualifying compare, so an exactly equal
+				-- share never reaches here as a tier clear.
+				local tierClears
+				if levelingTier then
+					tierClears = best.gain * best.pool * uden
+						> unum * best.loss * best.gainPool
+				else
+					tierClears = best.gain * best.pool * uden
+						>= unum * best.loss * best.gainPool
+				end
+				if tierClears then
 					-- (ii) The candidate's OTHER priced losses, each
 					-- against its own pool, summed: the gain's share
 					-- must strictly beat their combined share. The
-					-- deciding words are out (the 3-to-1 already
+					-- deciding words are out (test (i) already
 					-- priced them); a loss with no pool read is not
 					-- counted. Whole-number terms accumulate as an
 					-- exact fraction, the gain fence's discipline.
@@ -7595,10 +7640,17 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 								.. table.concat(otherNames, ", ")
 								.. " you'd give up adds up to")
 							or "with nothing else priced given up"
+						-- The clause names the multiple it used: at the
+						-- Leveling 1-to-1 the gain's share is only "a
+						-- bigger share", and the line must not claim
+						-- three times it does not have (Mightie, Dec 4).
+						local multiplePhrase = levelingTier
+							and "a bigger share than the top stat loses"
+							or "three times the share the top stat loses"
 						mirrorFence.upgradeClause = (" — the %s %s you'd give up "
 							.. "is only %s%% of the %s %s you have, and the %s %s "
-							.. "you'd gain is %s%% of the %s %s you have — three "
-							.. "times the share the top stat loses, and %s — so the "
+							.. "you'd gain is %s%% of the %s %s you have — %s, "
+							.. "and %s — so the "
 							.. "top-stat loss does not settle it: the pair is an "
 							.. "upgrade")
 							:format(string.format("%g", best.loss), playerWord(best.word),
@@ -7607,13 +7659,13 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 								string.format("%g", best.gain), playerWord(best.gainWord),
 								poolPct(best.gain, best.gainPool),
 								string.format("%g", best.gainPool), playerWord(best.gainWord),
-								versus)
+								multiplePhrase, versus)
 						mirrorFence.upgradeData = { word = best.word, loss = best.loss,
 							pool = best.pool, gainWord = best.gainWord,
 							gain = best.gain, gainPool = best.gainPool,
 							others = terms }
 					else
-						-- The tier failed on (ii) alone: the 3-to-1
+						-- The tier failed on (ii) alone: test (i)
 						-- passed, but the gain's share did not beat the
 						-- combined share of the other losses. Name what
 						-- failed it on the Trade-off line (Jeremy,
