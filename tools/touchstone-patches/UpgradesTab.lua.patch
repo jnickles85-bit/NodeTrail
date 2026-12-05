@@ -36,6 +36,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
 (shift-click-open-chat) shiftLink: when the insert reports nowhere to land (no chat edit box open), open the chat with the link via ChatFrame_OpenChat instead of silently dropping it — Jeremy's Dec 1 in-game report (the link only appeared when chat was already open). ChatFrame_OpenChat joins .luacheckrc's globals.
 (phase-0-reason-wrap) Phase 0 of the visual pass (Dec 4): a pooled row's name/reason width was computed once in buildRow from whatever listWidth() returned at build time — the 780 fallback before the host settles, or a wider window — and no layout pass ever re-set it, so at a narrower width the reason wrapped at the stale width, ran past the card's right edge and was clipped by the viewport (Jeremy's Silkstream Cuffs screenshot). The text column's width now comes from one helper, textColumnWidth: buildRow takes its first width from it, and every layout pass re-applies it to each pooled row before heights are measured. tests/window_reason_wrap_spec.lua pins the column across a resize cycle.
 # (spirit-tail-rows) Jeremy's Dec 4 ruling: the Upgrades list prints the unmeasured-spirit note ONCE above the list when any judged row carries the decline (the advisor's spiritUnmeasured/spiritNoteText, asked at render), the column labels shift down by NOTE_H to make its room, and UpgradesTabState exposes the note. The build carries a RE-HOME NOTE for PR #188's held restructure. tests/touchstone_spirit_tail_spec.lua pins it.
+Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's tooltip border (T.art 'cardBorder', an edge file on a mouse-dead overlay frame) when the host theme's probe finds it on this client, replacing the shipped card-edge slices, and paintCard tints it with the same cardLine/cardLineHover tokens. Unresolved, no overlay is built and the slices stand exactly as before. Presentation only.
 @@ -15,9 +15,11 @@
  ---   * the verdict data — ChestAdvisor.getVerdicts();
  ---   * the item's real client icon — C_Item.GetItemIconByID (the toast's own read);
@@ -373,15 +374,15 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
    local colSlot = state.host and state.host.colSlot
    out.slotHeader = colSlot and colSlot:GetText() or nil
    out.slotHeaderShown = colSlot and colSlot:IsShown() or false
+-  out.summary = summaryText()
 +  -- The spirit note, as drawn: its text and whether it is on screen.
 +  local note = state.host and state.host.spiritNote
 +  out.spiritNote = note and note:GetText() or nil
 +  out.spiritNoteShown = note and note:IsShown() or false
--  out.summary = summaryText()
    return out
  end
  
-@@ -259,114 +391,350 @@
+@@ -259,114 +391,388 @@
  
  -- ---------------------------------------------------------------------------
  -- One-time widget build. Everything created here is created exactly once.
@@ -465,6 +466,12 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
 +      end
 +    end
 +  end
++  -- The Phase 2 art border (buildRow) takes the same tint through its
++  -- backdrop, so a hovered card warms whichever border it is wearing.
++  if type(row.cardArtBorder) == "table"
++    and type(row.cardArtBorder.SetBackdropBorderColor) == "function" then
++    row.cardArtBorder:SetBackdropBorderColor(lr, lg, lb, la)
++  end
 +end
 +
  local function buildRow(parent, index)
@@ -503,6 +510,38 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
 +  end
 +  row.card = card
 +  row.cardEdges = buildCardEdges(card)
++  -- Phase 2 groundwork: the client's tooltip border around the card,
++  -- when this client carries it (the host theme's probe decides). It is
++  -- an edge file on its own overlay frame — the backdrop mechanism the
++  -- shipped ring slices cannot use, safe here because THIS texture is
++  -- made to tile as an edge. When it answers, it replaces the shipped
++  -- slices (they hide, and paintCard tints the art border with the same
++  -- tokens); when it does not, no overlay is built and the slices stand
++  -- exactly as they were.
++  if THEME and type(THEME.ArtFile) == "function" then
++    local artId = THEME.ArtFile("cardBorder")
++    if artId then
++      local artFrame = CreateFrame("Frame", nil, card, "BackdropTemplate")
++      artFrame:SetAllPoints(card)
++      if type(artFrame.EnableMouse) == "function" then
++        artFrame:EnableMouse(false)
++      end
++      local spec = type(THEME.art) == "table" and THEME.art.cardBorder or nil
++      if type(artFrame.SetBackdrop) == "function" then
++        artFrame:SetBackdrop({
++          edgeFile = artId, tile = false,
++          edgeSize = (spec and spec.edge) or 16,
++          insets = { left = 4, right = 4, top = 4, bottom = 4 },
++        })
++      end
++      row.cardArtBorder = artFrame
++      for _, tex in ipairs(row.cardEdges) do
++        if type(tex) == "table" and type(tex.Hide) == "function" then
++          tex:Hide()
++        end
++      end
++    end
++  end
 +  paintCard(row, false)
 +
 +  local shadow = row:CreateTexture(nil, "BACKGROUND")
@@ -675,7 +714,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
 +  local mr, mg, mb, ma = ledgerColor("ledgerMuted", C.textMuted)
 +  count:SetTextColor(mr, mg, mb, ma)
    host.count = count
- 
++
 +  -- The spirit note (Jeremy's ruling, Dec 4, 2026): the unmeasured-spirit
 +  -- decline, printed ONCE here when any judged row carries it, instead of
 +  -- as a tail on every healer row (the rows no longer carry it — the
@@ -693,7 +732,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
 +  note:SetTextColor(nr, ng, nb, na)
 +  note:Hide()
 +  host.spiritNote = note
-+
+ 
    -- The show/hide toggle. Its label states what a click will DO.
    local toggle = SF.UI_CreateButton(host, "Show all", 130, 24)
 -  toggle:SetPoint("TOPRIGHT", -18, -12)
@@ -787,7 +826,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
      state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
      if state.layout then state.layout() end
    end
-@@ -405,42 +773,144 @@
+@@ -405,42 +811,144 @@
      end
    end
  
@@ -954,7 +993,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
    end
    state.layout()
  end
-@@ -455,20 +925,62 @@
+@@ -455,21 +963,63 @@
    host.toggle:SetLabel(state.showAll and "Upgrades only" or "Show all")
  
    local total = #state.rows
@@ -979,6 +1018,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
 -    -- an empty column.
 -    if #state.rendered > 0 then host.colSlot:Show() else host.colSlot:Hide() end
 -    host.count:SetText(summaryText())
+-  end
 +    -- The section head's second half, in the ledger's own words: how many rows
 +    -- the advisor judged and how many are worth taking. Both are COUNTED from
 +    -- the list on this render — never carried over from the last one.
@@ -997,7 +1037,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
 +    -- Upgrades-only mode a list with no marked row draws nothing, and a header
 +    -- there would label an empty column.
 +    if (state.shown or 0) > 0 then host.colSlot:Show() else host.colSlot:Hide() end
-   end
++  end
 +
 +  -- The spirit note, decided on THIS render's rows: shown when any judged
 +  -- pair carries the unmeasured-spirit decline, and the column labels move
@@ -1024,3 +1064,4 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
 +  host.columns:SetPoint("TOPRIGHT", host, "TOPRIGHT", -BODY_PAD, -labelTop)
  end
  
+ local function release()

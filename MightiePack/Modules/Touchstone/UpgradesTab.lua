@@ -471,6 +471,12 @@ local function paintCard(row, hover)
       end
     end
   end
+  -- The Phase 2 art border (buildRow) takes the same tint through its
+  -- backdrop, so a hovered card warms whichever border it is wearing.
+  if type(row.cardArtBorder) == "table"
+    and type(row.cardArtBorder.SetBackdropBorderColor) == "function" then
+    row.cardArtBorder:SetBackdropBorderColor(lr, lg, lb, la)
+  end
 end
 
 local function buildRow(parent, index)
@@ -504,6 +510,38 @@ local function buildRow(parent, index)
   end
   row.card = card
   row.cardEdges = buildCardEdges(card)
+  -- Phase 2 groundwork: the client's tooltip border around the card,
+  -- when this client carries it (the host theme's probe decides). It is
+  -- an edge file on its own overlay frame — the backdrop mechanism the
+  -- shipped ring slices cannot use, safe here because THIS texture is
+  -- made to tile as an edge. When it answers, it replaces the shipped
+  -- slices (they hide, and paintCard tints the art border with the same
+  -- tokens); when it does not, no overlay is built and the slices stand
+  -- exactly as they were.
+  if THEME and type(THEME.ArtFile) == "function" then
+    local artId = THEME.ArtFile("cardBorder")
+    if artId then
+      local artFrame = CreateFrame("Frame", nil, card, "BackdropTemplate")
+      artFrame:SetAllPoints(card)
+      if type(artFrame.EnableMouse) == "function" then
+        artFrame:EnableMouse(false)
+      end
+      local spec = type(THEME.art) == "table" and THEME.art.cardBorder or nil
+      if type(artFrame.SetBackdrop) == "function" then
+        artFrame:SetBackdrop({
+          edgeFile = artId, tile = false,
+          edgeSize = (spec and spec.edge) or 16,
+          insets = { left = 4, right = 4, top = 4, bottom = 4 },
+        })
+      end
+      row.cardArtBorder = artFrame
+      for _, tex in ipairs(row.cardEdges) do
+        if type(tex) == "table" and type(tex.Hide) == "function" then
+          tex:Hide()
+        end
+      end
+    end
+  end
   paintCard(row, false)
 
   local shadow = row:CreateTexture(nil, "BACKGROUND")
