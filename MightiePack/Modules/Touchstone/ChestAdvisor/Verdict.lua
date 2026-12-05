@@ -7347,6 +7347,37 @@ local function poolFloorAttribution(verdict, flooredPool, applied, rerun)
 	return decided
 end
 
+-- THE WEAPON RELIEF's tank carve-out (Jeremy, Dec 5, 2026 — the
+-- ruling that tightened "Go B, with guardrails" the same afternoon):
+-- on a tank profile, a Stamina, Armor or Defense loss on the weapon
+-- path is NEVER forgiven — inside the fence or past it, by the
+-- relief's fence arm (A) or by its big-gain override (B). The tank
+-- set is keyed by class and profile key, the pool floor's own
+-- derivation (Verdict.weightsKeyFor): the Prot variants of both
+-- plate classes and the two Bear profiles. (No shipped tank profile
+-- prices WeaponDps at all — Prot and Bear lists have no Weapon DPS
+-- tier — so with today's lists the carve-out can only ever bind on a
+-- future list that gives a tank a Weapon DPS tier; it is pinned by
+-- constructed fixtures, and stated here so the guardrail is a rule
+-- of the engine, not a property of the current lists.)
+local WEAPON_RELIEF_TANK_KEYS = {
+	PALADIN = { prot = true, prot_defensive = true, prot_offensive = true },
+	WARRIOR = { prot = true, prot_defensive = true, prot_offensive = true },
+	DRUID = { feral_bear = true, feral_bear_offensive = true },
+}
+local WEAPON_RELIEF_CARVE = { Stamina = true, Armor = true, Defense = true }
+
+local function weaponReliefTankProfile(spec)
+	if type(spec) ~= "table" then return false end
+	local keys = WEAPON_RELIEF_TANK_KEYS[spec.class]
+	if type(keys) ~= "table" then return false end
+	local key = Verdict.weightsKeyFor(spec)
+	if key == nil and type(spec.weightsKey) == "string" then
+		key = spec.weightsKey
+	end
+	return key ~= nil and keys[key] == true
+end
+
 -- `strict` (optional, sixth): true keeps the Nov 12 rule exactly, with no
 -- minor-loss or enchant-only relief. compareWeapon passes it, so weapons are
 -- judged as before.
@@ -8779,6 +8810,136 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 		end
 	end
 
+	-- THE WEAPON RELIEF (Jeremy, Dec 5, 2026 — "Go B, with guardrails";
+	-- the Ret report that bought it: in the endgame lists the plain
+	-- walk blocked EVERY minor loss under a Weapon DPS decision —
+	-- 108 of 108 Ret dungeon/raid cells, a −5 Intellect loss stopping
+	-- a +100% weapon — because the minor-loss relief above is gated
+	-- `not strict` and the weapon path passes strict). The rule, only
+	-- here, only on the weapon path (strict), only when Weapon DPS
+	-- itself decides the pair (the first differing tier's sole gain):
+	--   (A) a priced loss in a tier STRICTLY BELOW the deciding tier
+	--       is forgiven when it is unmeasured (no pool entry) or
+	--       within a tenth of its pool — the pool fence's own compare;
+	--   (B) when the Weapon DPS gain is 25% or more, a lower-tier
+	--       loss past the fence is forgiven too.
+	-- Guardrails, as ruled: a loss tied with the deciding tier (same
+	-- tier — the walk reads that as an intra-tier conflict, so this
+	-- block never even sees it as a clean gain) or above it is never
+	-- forgiven; when any other stat decides, this rule does not
+	-- exist; and on a tank profile a Stamina, Armor or Defense loss
+	-- is never forgiven by either arm (see WEAPON_RELIEF_CARVE above)
+	-- — such a loss keeps the pair a Trade-off, and tradeOffAnswer
+	-- below names it. Forgiven losses are named in the reason, with
+	-- their pool share when measured, in Jeremy's shape: "weapon
+	-- +50% outweighs −10 Spell Damage (20% of pool)".
+	local reliefForgiven, reliefHeldCarve, reliefPct = nil, nil, nil
+	if strict and firstKind == "upgrade" and unitConflictExtra == nil
+		and #losses > 0 then
+		-- WeaponDps must be the deciding gain: the only word gained
+		-- at the first differing tier. Every shipped profile lists
+		-- WeaponDps alone in its tier (the dps_then_speed tier notes
+		-- it alone too); a bundled deciding gain fails closed.
+		local soleDps = true
+		for i, w in ipairs(gains) do
+			if gainTier[i] == firstTier and w ~= "WeaponDps" then
+				soleDps = false
+				break
+			end
+		end
+		local wornDps = tonumber(eqPre.WeaponDps) or 0
+		local candDps = tonumber(candPre.WeaponDps) or 0
+		if soleDps and wornDps > 0 and candDps > wornDps then
+			local bigGain = (candDps - wornDps) * 4 >= wornDps
+			local tank = weaponReliefTankProfile(spec)
+			local forgiven, allForgiven = {}, true
+			for i, w in ipairs(losses) do
+				local amt = (tonumber(eq[w]) or 0) - (tonumber(cand[w]) or 0)
+				local p = (type(pool) == "table") and tonumber(pool[w]) or nil
+				local measured = type(p) == "number" and p > 0
+				local by = nil
+				if lossTier[i] > firstTier then
+					if not measured or amt * 10 <= p then
+						by = "A"
+					elseif bigGain then by = "B" end
+				end
+				local preCarve = by
+				if tank and WEAPON_RELIEF_CARVE[w] and by ~= nil then by = nil end
+				if by ~= nil then
+					forgiven[#forgiven + 1] = {
+						word = w, loss = amt,
+						pool = measured and p or nil, by = by,
+					}
+				else
+					allForgiven = false
+					-- The carve-out loss that held the pair: the
+					-- one the carve-out took back from forgiveness
+					-- (a loss neither arm would forgive anyway is
+					-- not the carve-out's doing and is not named
+					-- for it). Largest share named, first on a
+					-- tie — the veto-naming discipline; an
+					-- unmeasured loss ranks below any measured one.
+					if tank and WEAPON_RELIEF_CARVE[w] and preCarve ~= nil
+						and lossTier[i] > firstTier then
+						local share = measured and amt / p or -1
+						if reliefHeldCarve == nil
+							or share > reliefHeldCarve.share then
+							reliefHeldCarve = {
+								word = w, loss = amt,
+								pool = measured and p or nil, share = share,
+							}
+						end
+					end
+				end
+			end
+			if allForgiven then
+				reliefForgiven = forgiven
+				reliefPct = math.floor((candDps - wornDps) * 100 / wornDps + 0.5)
+			end
+		end
+	end
+	if reliefForgiven ~= nil then
+		-- The labels sizedTerms would print for these words (a
+		-- lone-stat tier's own name, else the order label), so the
+		-- reason and the sized segment can never spell the same
+		-- stat two ways — the reverse tier's own discipline.
+		local function tierLabel(word)
+			for _, tier in ipairs(profile.tiers) do
+				local stats = type(tier) == "table"
+					and type(tier.stats) == "table"
+					and tier.stats or {}
+				for _, w in ipairs(stats) do
+					if w == word then
+						if #stats == 1 and type(tier.name) == "string" then
+							return tier.name
+						end
+						return Verdict.orderStatLabel(word)
+					end
+				end
+			end
+			return Verdict.orderStatLabel(word)
+		end
+		local bits = {}
+		for _, f in ipairs(reliefForgiven) do
+			local bit = TRADE_OFF_MINUS .. string.format("%g", f.loss)
+				.. " " .. tierLabel(f.word)
+			if f.pool ~= nil then
+				bit = bit .. " (" .. poolPct(f.loss, f.pool) .. "% of pool)"
+			end
+			bits[#bits + 1] = bit
+		end
+		local note = "weapon +" .. string.format("%d", reliefPct)
+			.. "% outweighs " .. table.concat(bits, ", ")
+		local v, r, d = finish("UPGRADE",
+			Verdict.orderReason(profile, "upgrade", firstLabel, src)
+				.. " — " .. note,
+			firstLabel, "upgrade")
+		if v == "UPGRADE" and type(d) == "table" then
+			d.weaponRelief = { dpsPct = reliefPct, forgiven = reliefForgiven }
+		end
+		return v, r, d
+	end
+
 	-- (Mightie, Nov 29: "Still list the lost Agility in the tooltip, it just
 	-- doesn't count") The stats STAT_DOMINANCE set aside are left out of every
 	-- count above, but the Trade-off text still lists them where they sit on
@@ -8839,7 +9000,33 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 					poolPct(f.loss or 0, f.pool or 0),
 					string.format("%g", f.pool or 0), playerWord(f.word))
 		end
-		return finish(TRADE_OFF, reason, firstLabel, "trade-off", extra)
+		-- The weapon relief's tank carve-out held this pair (see the
+		-- relief block above): the loss it took back from forgiveness
+		-- is named, with its share when measured, so the line says
+		-- why a tank's Stamina, Armor or Defense loss stays a loss
+		-- even under a weapon that outgains it (Jeremy, Dec 5, 2026).
+		if reliefHeldCarve ~= nil then
+			local f = reliefHeldCarve
+			local shareText = ""
+			if f.pool ~= nil then
+				shareText = (" (%s%% of the %s %s you have)")
+					:format(poolPct(f.loss, f.pool),
+						string.format("%g", f.pool), playerWord(f.word))
+			end
+			reason = reason .. (" — the %s %s you'd give up%s is never "
+				.. "forgiven on a tank profile: the weapon rule does not "
+				.. "forgive Stamina, Armor or Defense")
+				:format(string.format("%g", f.loss), playerWord(f.word),
+					shareText)
+		end
+		local v, r, d = finish(TRADE_OFF, reason, firstLabel, "trade-off", extra)
+		if type(d) == "table" and reliefHeldCarve ~= nil then
+			d.weaponReliefHeld = {
+				word = reliefHeldCarve.word, loss = reliefHeldCarve.loss,
+				pool = reliefHeldCarve.pool,
+			}
+		end
+		return v, r, d
 	end
 
 	-- The lopsided-trade rule (see Verdict.LOPSIDED_LOSS_RATIO). This block is
