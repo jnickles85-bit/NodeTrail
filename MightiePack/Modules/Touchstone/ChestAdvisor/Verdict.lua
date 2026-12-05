@@ -7193,6 +7193,13 @@ local function poolFromTotals(totals)
 	return nil
 end
 
+-- Published for the two-opponent fold in ChestAdvisor.lua (Jeremy, Dec 5,
+-- 2026): a weapon judgement the comparator answered on DPS alone carries
+-- no order detail, so the fold's pool-share tie-break recomputes the share
+-- from the stat tables — against THIS pool, the very derivation the
+-- verdicts themselves used, never a second copy of it.
+Verdict.poolFromTotals = poolFromTotals
+
 -- `strict` (optional, sixth): true keeps the Nov 12 rule exactly, with no
 -- minor-loss or enchant-only relief. compareWeapon passes it, so weapons are
 -- judged as before.
@@ -7911,6 +7918,93 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			-- the reason prose. Data only: no verdict reads it.
 			sized = Verdict.sizedTerms(candStats, eqStats, profile),
 		}
+		-- THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026: a
+		-- pair-slot candidate is judged against BOTH worn members and the
+		-- better verdict stands). When two judgements tie on the verdict
+		-- kind, the fold needs the loss each one turns on — and
+		-- `decidedBy` cannot supply it: it names the GAIN side
+		-- ("Strength & Crit"). Two measures ride the detail for the fold
+		-- in ChestAdvisor.lua, computed here, where the pair the verdict
+		-- judged is in scope. Neither feeds back into any verdict: the
+		-- grid's byte-identity is the proof.
+		--
+		--   decidingLoss — { word, loss } or nil: the priced loss the
+		--   verdict names. A fence that decided the outcome names its
+		--   own loss: the leveling veto's pick, the mirror fence's
+		--   largest-share loss (or its upgrade tier's), the gain fence's
+		--   largest-share term, and — on a Downgrade the pool fence
+		--   vetoed — the same blocked loss its reason clause names (the
+		--   largest, first on a tie, exactly the pick the naming code
+		--   above makes). Where no fence fired it is the FIRST priced
+		--   loss in the profile's own tier order on the pair as it
+		--   arrived (folded, before any set-aside): the first loss the
+		--   verdict's trade-off text names — the loss-side mirror of
+		--   `decidedBy`, and the engine's ordinal doctrine applied to
+		--   the loss side (priority first, size second).
+		--
+		--   lossShare — the total pool-share loss: every word the worn
+		--   side holds more of, summed as (loss / that word's pool) over
+		--   the pair as it arrived. Words the pool does not carry
+		--   contribute nothing. The fold's second tie-break.
+		local decidingLoss = nil
+		if vetoed ~= nil and vetoed.word ~= nil then
+			decidingLoss = { word = vetoed.word, loss = vetoed.loss }
+		elseif mirrored ~= nil then
+			local md = upgradedTier or mirrored
+			if md ~= nil and md.word ~= nil then
+				decidingLoss = { word = md.word, loss = md.loss }
+			end
+		elseif fenced ~= nil and type(fenced.losses) == "table" then
+			local bestTerm = nil
+			for _, t in ipairs(fenced.losses) do
+				if type(t.loss) == "number" and type(t.pool) == "number"
+					and (bestTerm == nil
+						or t.loss * bestTerm.pool > bestTerm.loss * t.pool) then
+					bestTerm = t
+				end
+			end
+			if bestTerm ~= nil then
+				decidingLoss = { word = bestTerm.word, loss = bestTerm.loss }
+			end
+		elseif verdict == "NOT_UPGRADE" and profileFenced ~= nil
+			and #profileFenced > 0 then
+			local f = profileFenced[1]
+			for i = 2, #profileFenced do
+				if (profileFenced[i].loss or 0) > (f.loss or 0) then
+					f = profileFenced[i]
+				end
+			end
+			if f ~= nil and f.word ~= nil then
+				decidingLoss = { word = f.word, loss = f.loss }
+			end
+		end
+		if decidingLoss == nil and type(profile) == "table"
+			and type(profile.tiers) == "table" then
+			for _, tier in ipairs(profile.tiers) do
+				for _, w in ipairs(tier.stats or {}) do
+					local d = (tonumber(eqPre[w]) or 0)
+						- (tonumber(candPre[w]) or 0)
+					if d > 0 and Verdict.ranksAsDifferent(d) then
+						decidingLoss = { word = w, loss = d }
+						break
+					end
+				end
+				if decidingLoss ~= nil then break end
+			end
+		end
+		detail.decidingLoss = decidingLoss
+		local lossShare = 0
+		if type(pool) == "table" then
+			for w, ev in pairs(eqPre) do
+				local e = tonumber(ev) or 0
+				local c = tonumber(candPre[w]) or 0
+				local p = tonumber(pool[w])
+				if e > c and p ~= nil and p > 0 then
+					lossShare = lossShare + (e - c) / p
+				end
+			end
+		end
+		detail.lossShare = lossShare
 		if verdict == "UPGRADE" then
 			local v, r = allow(verdict, reason)
 			if v ~= "UPGRADE" then return v, r end
