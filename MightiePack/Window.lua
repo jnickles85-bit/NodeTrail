@@ -808,14 +808,14 @@ function W._Ensure()
       call(fs, "SetJustifyH", "LEFT")
     end
     btn.label = fs
-    -- Phase 2: the current entry's glow. The art is the dialog button's
-    -- own highlight — a warm gold wash (the groundwork's character-tab
-    -- highlight rendered blue-teal on this client and was retired).
-    -- It lies over the plate (BACKGROUND layer: above the backdrop
-    -- fill, below the label) and PaintNav shows it for the current
-    -- entry only. When this client does not carry the file, the slot's
-    -- backup is a flat gold plate from the theme's tokens (ArtFlat);
-    -- with neither, the plate and the accent bar below are the whole
+    -- Phase 2: the current entry's glow. The art is the flat gold
+    -- plate from the theme's tokens (ArtFlat), BY CHOICE: both texture
+    -- picks for the slot probed fine and depicted wrong on the owner's
+    -- client, so the slot resolves no file and ArtApply stands down,
+    -- leaving ArtFlat to paint the plate. It lies over the plate
+    -- (BACKGROUND layer: above the backdrop fill, below the label) and
+    -- PaintNav shows it for the current entry only. If the plate were
+    -- ever refused, the plate and the accent bar below are the whole
     -- story, exactly as before Phase 2.
     if type(btn.CreateTexture) == "function"
       and type(T.ArtApply) == "function" then

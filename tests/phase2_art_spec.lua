@@ -13,12 +13,15 @@
 --     HIDES the art texture and answers false, so the caller keeps the
 --     pack's current art and nothing renders blank.
 --
---   FLAT-BACKUP (tabHi): a numeric primary (130762, the dialog button's
---     warm gold highlight — the groundwork's 136580 character-tab
---     highlight rendered blue-teal on the owner's client and was
---     retired) and NO file backup: when the file does not resolve,
---     T.ArtFlat paints the texture with the tabGlow colour token, a
---     flat gold plate that can never go missing itself.
+--   FLAT BY CHOICE (tabHi): no IDs at all. Both texture picks for the
+--     slot probed fine and depicted wrong on the owner's client (136580
+--     rendered blue-teal; 130762, the dialog button's highlight, depicts
+--     a red-toned streak — a probe proves a file loads, never what it
+--     depicts). The owner's ruling closed the slot to files: its chosen
+--     art is the flat gold plate itself, the tabGlow colour token
+--     painted by T.ArtFlat — a plate that can never go missing. Like
+--     the other by-choice slots, T.ArtFile resolves it to nil on every
+--     client without probing; unlike them, ArtFlat then PAINTS it.
 --
 --   BY CHOICE (tileBg, closeButton): no IDs at all. The groundwork's
 --     textures probed fine and rendered wrong (a red plate on the
@@ -33,7 +36,10 @@
 -- On main (no T.art, no seam, no texcheck) every leg below fails. On
 -- the groundwork build the fix-pass legs fail in their own shape: the
 -- tiles and close button still carry IDs, the tab primary is the blue
--- one, and there is no ArtFlat and no by-choice report.
+-- one, and there is no ArtFlat and no by-choice report. On the fix-pass
+-- build the flat-by-choice legs fail in theirs: the tab slot still
+-- carries 130762 as a probed primary and its report dresses the plate
+-- up as a mere backup.
 
 local src = debug.getinfo(1, "S").source:gsub("^@", "")
 local root = src:match("^(.*)/tests/[^/]+$") or "."
@@ -135,21 +141,24 @@ if type(T0) == "table" then
         end
       end
     end
-    -- The tab glow: the warm dialog-button highlight, and a token for
-    -- a backup — never a second file.
+    -- The tab glow: no file at all — the flat gold plate is the chosen
+    -- art, named by its colour token.
     local tab = T0.art.tabHi
     check(type(tab) == "table", "slot registered: tabHi")
     if type(tab) == "table" then
-      check(tab.primary == 130762,
-        "tabHi: the primary is the dialog-button highlight (130762), not the retired blue 136580")
-      check(tab.backup == nil, "tabHi: no file backup — the backup is the flat plate")
-      check(tab.flat == "tabGlow", "tabHi: the flat backup names the tabGlow token")
+      check(tab.primary == nil and tab.backup == nil,
+        "tabHi: no file IDs — the flat plate is the chosen art, never a probed file")
+      check(tab.choice == "flat", "tabHi: the slot is the flat plate by choice")
+      check(tab.flat == "tabGlow", "tabHi: the flat plate names the tabGlow token")
+      check(type(tab.note) == "string"
+        and tab.note:find("by choice", 1, true) ~= nil
+        and tab.note:find("flat gold plate", 1, true) ~= nil,
+        "tabHi: the slot carries its honest report sentence")
       check(type(tab.label) == "string" and tab.label ~= "",
         "tabHi: the slot carries its report label")
-      if type(tab.primary) == "number" then allKnown[tab.primary] = true end
     end
     check(type(T0.pack) == "table" and type(T0.pack.tabGlow) == "table",
-      "the theme registers the tabGlow colour token the flat backup paints with")
+      "the theme registers the tabGlow colour token the flat plate paints with")
     -- The by-choice slots: a choice and a report sentence, no IDs.
     for _, slot in ipairs(CHOICE) do
       local spec = T0.art[slot]
@@ -202,8 +211,8 @@ if type(T0) == "table" and type(T0.art) == "table" then
       check(text:find(tostring(tab.primary), 1, true) == nil,
         rel .. " does not restate the tabHi ID " .. tostring(tab.primary))
     end
-    -- The retired groundwork IDs are gone from every consumer too.
-    for _, id in ipairs({ 136580, 130782, 130828, 312922, 384754, 384752, 384753 }) do
+    -- The retired IDs are gone from every consumer too.
+    for _, id in ipairs({ 136580, 130782, 130828, 312922, 384754, 384752, 384753, 130762 }) do
       check(text:find(tostring(id), 1, true) == nil,
         rel .. " does not restate the retired ID " .. id)
     end
@@ -218,7 +227,7 @@ if type(T0) == "table" and type(T0.art) == "table" then
   check(win:find('ArtApply(hi, "tabHi")', 1, true) ~= nil,
     "the nav glow reaches the tabHi slot")
   check(win:find('ArtFlat(hi, "tabHi")', 1, true) ~= nil,
-    "the nav glow's flat backup is wired in the window")
+    "the nav glow's flat plate is wired in the window")
   check(win:find('ArtFile("closeButton")', 1, true) == nil,
     "the close button no longer reaches for a texture file")
   check(win:find("UIPanelCloseButton", 1, true) ~= nil,
@@ -243,8 +252,8 @@ if type(TA) == "table" and type(TA.ArtFile) == "function" then
     check(TA.ArtFile(slot) == TA.art[slot].primary,
       slot .. ": a carried primary is the resolved file")
   end
-  check(TA.ArtFile("tabHi") == TA.art.tabHi.primary,
-    "tabHi: a carried primary is the resolved file")
+  check(TA.ArtFile("tabHi") == nil,
+    "tabHi: the flat plate is chosen on every client — no file resolves, even a carried one")
   for _, slot in ipairs(CHOICE) do
     check(TA.ArtFile(slot) == nil,
       slot .. ": a by-choice slot resolves to nil even on a full client")
@@ -255,8 +264,11 @@ if type(TA) == "table" and type(TA.ArtFile) == "function" then
     and lines[1]:find("(primary)", 1, true) ~= nil,
     "the report states a loaded primary as the one in use: " .. tostring(lines[1]))
   local tabLine = reportLine(TA, "Active tab glow")
-  check(tabLine ~= nil and tabLine:find("(primary)", 1, true) ~= nil,
-    "the report states the tab glow's primary as the one in use: " .. tostring(tabLine))
+  check(tabLine ~= nil and tabLine:find("by choice", 1, true) ~= nil
+    and tabLine:find("flat gold plate", 1, true) ~= nil
+    and tabLine:find("fallback", 1, true) == nil,
+    "the report states the tab glow's plate as a choice, never a fallback: "
+      .. tostring(tabLine))
   for _, slot in ipairs(CHOICE) do
     local line = reportLine(TA, TA.art[slot].label)
     check(line ~= nil and line:find("by choice", 1, true) ~= nil
@@ -271,15 +283,16 @@ if type(TA) == "table" and type(TA.ArtFile) == "function" then
   check(TA.ArtApply(tex, "cardBorder") == true, "ArtApply answers true on a carried slot")
   check(tex.texture == TA.art.cardBorder.primary and tex.shown == true,
     "ArtApply sets the primary and shows the texture")
-  -- ArtFlat refuses a slot whose file resolved.
+  -- ArtFlat paints the tab glow's plate even here: the plate is the
+  -- slot's chosen art, not a stand-in for a missing file.
   local flat = { shown = true }
   function flat:SetTexture(id) self.texture = id return allKnown[id] == true end
   function flat:SetColorTexture(r, g, b, a) self.colour = { r, g, b, a } return true end
   function flat:Hide() self.shown = false end
   function flat:Show() self.shown = true end
-  check(type(TA.ArtFlat) == "function" and TA.ArtFlat(flat, "tabHi") == false
-    and flat.colour == nil,
-    "ArtFlat stands down when the tab glow's file resolved")
+  check(type(TA.ArtFlat) == "function" and TA.ArtFlat(flat, "tabHi") == true
+    and type(flat.colour) == "table",
+    "ArtFlat paints the tab glow's plate on a full client too — the choice, not a fallback")
 else
   check(false, "scenario B1 needs T.ArtFile")
 end
@@ -315,27 +328,31 @@ else
   check(false, "scenario B2 needs the registration")
 end
 
--- ── B2b. The tab glow's flat backup ──────────────────────────────────────
--- A client carrying nothing the glow wants: no file resolves, and the
--- flat plate — a colour token, painted by ArtFlat — is the backup.
+-- ── B2b. The tab glow's flat plate, by choice ────────────────────────────
+-- The slot names no file, so no client state changes anything: no file
+-- resolves, and the flat plate — a colour token, painted by ArtFlat —
+-- is simply what the slot wears.
 local TF = loadTheme({})
 if type(TF) == "table" and type(TF.ArtFile) == "function" then
   check(TF.ArtFile("tabHi") == nil,
-    "tabHi: an uncarried primary resolves to nil (the flat plate is not a file)")
+    "tabHi: the by-choice slot resolves to nil (the flat plate is not a file)")
   local tex = { shown = false }
   function tex:SetTexture(id) self.texture = id return false end
   function tex:SetColorTexture(r, g, b, a) self.colour = { r, g, b, a } return true end
   function tex:Hide() self.shown = false end
   function tex:Show() self.shown = true end
   check(type(TF.ArtFlat) == "function" and TF.ArtFlat(tex, "tabHi") == true,
-    "ArtFlat paints the tab glow's flat backup")
+    "ArtFlat paints the tab glow's flat plate")
   check(type(tex.colour) == "table" and tex.colour[1] > tex.colour[3],
     "the flat plate is a WARM gold (red over blue), not the retired teal")
   check(tex.shown == true, "ArtFlat shows the plate it painted")
   local line = reportLine(TF, "Active tab glow")
-  check(line ~= nil and line:find("MISSING", 1, true) ~= nil
-    and line:find("flat gold plate", 1, true) ~= nil,
-    "the report names the missing file and the flat plate in use: " .. tostring(line))
+  check(line ~= nil and line:find("by choice", 1, true) ~= nil
+    and line:find("flat gold plate", 1, true) ~= nil
+    and line:find("MISSING", 1, true) == nil
+    and line:find("fallback", 1, true) == nil,
+    "the report states the plate as the choice — nothing probed, nothing missing: "
+      .. tostring(line))
   -- ArtFlat is the tab glow's alone: probed and by-choice slots refuse.
   check(type(TF.ArtFlat) == "function" and TF.ArtFlat(tex, "medallion") == false,
     "ArtFlat refuses a probed slot (its backup is a file)")
@@ -354,6 +371,11 @@ if type(TC) == "table" and type(TC.ArtFile) == "function" then
   end
   check(TC.ArtFile("tabHi") == nil,
     "tabHi: an uncarried slot resolves to nil (the fallback contract)")
+  local tabLineC = reportLine(TC, "Active tab glow")
+  check(tabLineC ~= nil and tabLineC:find("by choice", 1, true) ~= nil
+    and tabLineC:find("fallback", 1, true) == nil,
+    "tabHi: even on an empty client the report states the choice, not a fallback: "
+      .. tostring(tabLineC))
   for _, slot in ipairs(CHOICE) do
     check(TC.ArtFile(slot) == nil,
       slot .. ": a by-choice slot resolves to nil on an empty client too")
