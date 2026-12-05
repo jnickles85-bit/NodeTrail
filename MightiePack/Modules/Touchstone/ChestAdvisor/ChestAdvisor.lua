@@ -3777,6 +3777,46 @@ function TOOLTIP_UI.weighted(row, order)
 	return { word = word, head = head, detail = detail }
 end
 
+-- The second judgement of a two-opponent fold (Jeremy, Dec 5, 2026), as
+-- ONE muted line: the losing judgement's own word, the member it was
+-- judged against, what decided it, and the read arithmetic against that
+-- member — the same facts the winning judgement's headline and detail
+-- line carry, in one line. Shown only where the detail line is shown
+-- (Full always; Compact while Shift is held): the compact/default
+-- tooltip stays the winning judgement only. nil when the row carries
+-- no fold, so every pre-fold tooltip is byte-identical.
+local function pairAltLine(row, order)
+	local alt = row.pairAlt
+	if type(alt) ~= "table" or type(alt.wornLink) ~= "string" then return nil end
+	local word = TOOLTIP_UI.word(alt.verdict)
+	if alt.verdict == "NOT_UPGRADE" and alt.orderOutcome == "no change" then
+		word = TOOLTIP_UI.words.NO_CHANGE
+	elseif alt.verdict == TRADE_OFF_VERDICT
+		and type(alt.tradeOffText) == "string" and alt.tradeOffText ~= "" then
+		word = alt.tradeOffText
+	end
+	local bits = { word .. " vs " .. itemNameOf(alt.wornLink) }
+	if type(alt.decidedBy) == "string" and alt.decidedBy ~= "" then
+		bits[#bits + 1] = "decided by " .. alt.decidedBy
+	end
+	if alt.verdict == "UNKNOWN" and type(alt.reason) == "string" then
+		-- A decline IS the judgement's content (the comparator could not
+		-- read that member); the word alone would hide why.
+		bits[#bits + 1] = alt.reason
+	elseif type(alt.wornLines) == "table" and #alt.wornLines > 0
+		and Verdict and type(Verdict.statTable) == "function"
+		and type(Verdict.statDeltas) == "function"
+		and type(Verdict.deltaText) == "function" then
+		local api = apiBySideOf(row.id, type(alt.wornLink) == "string"
+			and itemIDOf(alt.wornLink) or nil)
+		local cand = Verdict.statTable(row.lines, "candidate", api and api.candidate or nil)
+		local eq = Verdict.statTable(alt.wornLines, "worn", api and api.worn or nil)
+		local dtext = Verdict.deltaText(Verdict.statDeltas(cand, eq, order), TOOLTIP_DELTA_MAX)
+		if dtext ~= "" then bits[#bits + 1] = dtext end
+	end
+	return table.concat(bits, " — ")
+end
+
 -- One verdict, as the tooltip renders it: a coloured HEADLINE (the verdict in
 -- the player's own words + the leading reason) and, when the setting allows, a
 -- muted DETAIL line (the read arithmetic). Two lines rather than one wall —
@@ -3974,6 +4014,17 @@ local function verdictLines(row, order)
 	-- ordinal branches above, so it still needs the note on its last line.)
 	if note ~= "" and arbitrated == nil then
 		out[#out].text = out[#out].text .. note
+	end
+	-- The two-opponent fold's second judgement (Jeremy, Dec 5, 2026):
+	-- one muted line under the winning judgement's lines, shown where
+	-- the detail line is shown — Full always, Compact only while Shift
+	-- is held. The compact/default tooltip stays the winning judgement
+	-- only, and a row the fold did not decide adds nothing here.
+	if showDetail then
+		local altLine = pairAltLine(row, order)
+		if altLine ~= nil then
+			out[#out + 1] = { text = TOOLTIP_GREY .. altLine, colour = "grey" }
+		end
 	end
 	-- Close EVERY line with the reset. Each line opens with its own colour
 	-- escape, and the tooltip is the CLIENT's shared surface: an unclosed
@@ -5241,6 +5292,145 @@ local function pairSlotFilled(slot)
 	return ok and type(id) == "number"
 end
 
+-- Can THIS pair member be read — does it yield a single stat through the
+-- comparator's own read (the same probe pairBothUnreadable makes, per
+-- member)? The two-opponent fold below is entered only when BOTH members
+-- read: a pair with exactly one readable member keeps the legacy
+-- head-to-head pick byte-for-byte (the Dec 1 invariance pairBothUnreadable
+-- states), and a pair with neither readable member has already failed
+-- closed above. `false` is the only safe default when the reader does not
+-- exist — the fold degrades to the legacy pick, the posture the gates
+-- beside take.
+local function pairMemberReadable(lines, link)
+	if not (Verdict and type(Verdict.statTable) == "function") then return false end
+	local t = Verdict.statTable(lines, "worn", apiStatsOf(link))
+	return next(t) ~= nil
+end
+
+-- ════════════════════════════════════════════════════════════════════════
+-- THE TWO-OPPONENT FOLD (Jeremy, Dec 5, 2026)
+--
+-- THE RULING. A candidate for a pair slot (a finger, a trinket) is judged
+-- against BOTH worn members, not only against the member a head-to-head
+-- between the two worn items names as "the weaker" — and the BETTER
+-- verdict stands. The same fold judges a one-hander against the off-hand
+-- weapon as well as the main hand, when the class can dual-wield and the
+-- item can go in the off-hand. The head-to-head it replaces was decisive
+-- in only 41.7% of pair scenarios on the shipped corpus; on every
+-- indecisive one the pick silently defaulted to the FIRST member, so a
+-- candidate could be refused against a ring it would have beaten the
+-- other ring over (the friend's Topaz Ring, Dec 5: judged only against
+-- the Bloodsport Band, never against the Archaeic Stone it trades
+-- near-evenly with).
+--
+-- THE RANK. UPGRADE > TRADE_OFF > NOT_UPGRADE > UNKNOWN.
+--
+-- THE TIE-BREAK, in order (Jeremy's words: "the 'vs' line should answer
+-- what I give up in the stat the verdict turns on"):
+--   (1) the smaller loss in the DECIDING stat — the priced loss the
+--       verdict names, carried on the detail as `decidingLoss` (see
+--       Verdict.orderVerdict: a fence's own named loss where a fence
+--       decided, else the first priced loss in the profile's tier
+--       order). It applies only when BOTH judgements name the SAME
+--       stat; a tie on different stats is not a tie this step can read.
+--   (2) the smaller TOTAL pool-share loss — the summed (loss / pool)
+--       over the pair as it arrived, carried as `lossShare`.
+--   (3) the LOWER SLOT — Finger 1 before Finger 2, Trinket 1 before
+--       Trinket 2, the main hand before the off hand. This fallback
+--       exists so a perfect tie still has a named, stable answer; it
+--       is also what the pre-fold pick did on every indecisive
+--       head-to-head, so a true tie keeps today's opponent.
+--
+-- A judgement is a table { v, r, det, link, lines, slot }: the verdict,
+-- its reason, its detail (nil where the comparator produced none — a
+-- weapon answered on DPS alone), the worn member it was judged against,
+-- that member's lines, and the member's slot (the third tie-break).
+-- ════════════════════════════════════════════════════════════════════════
+local PAIR_FOLD_RANK = { UPGRADE = 4, TRADE_OFF = 3, NOT_UPGRADE = 2, UNKNOWN = 1 }
+
+-- The fold's second measure for one judgement: the detail's own
+-- lossShare when the comparator carried one (every orderVerdict answer
+-- does), else the same sum computed from the stat tables against the
+-- verdicts' own pool derivation (Verdict.poolFromTotals over the
+-- scan's totals) — the weapon channel's DPS answers carry no detail,
+-- and their stat tables are the only loss read they have. 0 when
+-- nothing can be read: two unreadable shares tie and fall through to
+-- the lower slot, deterministically.
+local function pairFoldLossShare(j, candLines)
+	if type(j.det) == "table" and type(j.det.lossShare) == "number" then
+		return j.det.lossShare
+	end
+	if not (Verdict and type(Verdict.statTable) == "function"
+		and type(Verdict.poolFromTotals) == "function") then
+		return 0
+	end
+	local pool = Verdict.poolFromTotals(ChestAdvisor._totals())
+	if type(pool) ~= "table" then return 0 end
+	local cand = Verdict.statTable(candLines, "candidate", nil)
+	local eq = Verdict.statTable(j.lines, "worn", nil)
+	if type(cand) ~= "table" or type(eq) ~= "table" then return 0 end
+	local sum = 0
+	for w, ev in pairs(eq) do
+		local e = tonumber(ev) or 0
+		local c = tonumber(cand[w]) or 0
+		local p = tonumber(pool[w])
+		if e > c and p ~= nil and p > 0 then sum = sum + (e - c) / p end
+	end
+	return sum
+end
+
+-- Keep the better of two judgements of ONE candidate against two worn
+-- members. Returns (winner, loser). Pure: every input is an argument.
+local function pairFoldJudgements(a, b, candLines)
+	local ra = PAIR_FOLD_RANK[a.v] or 0
+	local rb = PAIR_FOLD_RANK[b.v] or 0
+	if ra ~= rb then
+		if ra > rb then return a, b end
+		return b, a
+	end
+	-- (1) The deciding-stat loss, when both judgements name the same one.
+	local da = type(a.det) == "table" and a.det.decidingLoss or nil
+	local db = type(b.det) == "table" and b.det.decidingLoss or nil
+	if type(da) == "table" and type(db) == "table"
+		and da.word ~= nil and da.word == db.word
+		and type(da.loss) == "number" and type(db.loss) == "number"
+		and da.loss ~= db.loss then
+		if da.loss < db.loss then return a, b end
+		return b, a
+	end
+	-- (2) The total pool-share loss.
+	local sa = pairFoldLossShare(a, candLines)
+	local sb = pairFoldLossShare(b, candLines)
+	if sa ~= sb then
+		if sa < sb then return a, b end
+		return b, a
+	end
+	-- (3) The lower slot.
+	if (a.slot or 0) <= (b.slot or 0) then return a, b end
+	return b, a
+end
+
+-- The losing judgement of a fold, as the row carries it: the fields the
+-- Full tooltip detail renders the second judgement line from — its
+-- verdict, the member it was judged against, and the same detail
+-- scalars the winning judgement's own row fields carry. nil-safe: a
+-- judgement with no detail (a DPS weapon answer) still records its
+-- verdict, its reason and its opponent.
+local function pairAltRecord(j)
+	local det = type(j.det) == "table" and j.det or nil
+	return {
+		verdict = j.v,
+		reason = j.r,
+		wornLink = j.link,
+		wornLines = j.lines,
+		decidedBy = det and det.decidedBy or nil,
+		profile = det and det.profile or nil,
+		tradeOffText = det and det.tradeOffText or nil,
+		orderOutcome = det and det.orderOutcome or nil,
+		caveat = det and det.caveat or nil,
+	}
+end
+
 -- The quest surface is its own scope. Lua 5.1 allows 200 locals in the
 -- main chunk; this block used to spend dozens of them. What it defines
 -- lives here and is published on ChestAdvisor for the walks that run
@@ -5436,6 +5626,18 @@ local function questWornLink(loc, invSlot, wornLinks, spec)
 	end
 	if pairBothUnreadable(itemLines(l1), l1, itemLines(l2), l2) then
 		return nil, PAIR_UNREADABLE_REASON
+	end
+	if pairMemberReadable(itemLines(l1), l1)
+		and pairMemberReadable(itemLines(l2), l2) then
+		-- THE TWO-OPPONENT FOLD (Jeremy, Dec 5, 2026): both members can
+		-- be read, so the reward is judged against EACH of them in the
+		-- caller's armour branch and the better verdict stands — the
+		-- head-to-head pick below would name only one opponent. The
+		-- member-1 link returned here is provisional; the third return
+		-- carries the pair the branch folds over. A pair with exactly
+		-- one readable member never reaches here: it keeps the legacy
+		-- pick below, byte-for-byte (the Dec 1 invariance).
+		return l1, nil, { link1 = l1, link2 = l2, slot1 = pair[1], slot2 = pair[2] }
 	end
 	local v12 = Verdict.evaluate(
 		{ canUse = true, line = itemLines(l1) },
@@ -5770,7 +5972,7 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 	if not invSlot then
 		return done("UNKNOWN", "out of scope: this reward is not a slot the advisor judges")
 	end
-	local wornLink, pairDecline = questWornLink(loc, invSlot, wornLinks, spec)
+	local wornLink, pairDecline, pairFold = questWornLink(loc, invSlot, wornLinks, spec)
 	if pairDecline ~= nil then
 		-- Card t_379344b6: neither worn member's stats could be read, so there
 		-- is no opponent for this reward to beat — fail closed with the ONE
@@ -5949,6 +6151,45 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 	-- so adding a duplicate stat table to each one would grow the player's
 	-- saved data for information the bag path can already re-derive from
 	-- row.id. A bag row needs no such key; this one does.
+	-- THE TWO-OPPONENT FOLD, quest surface (Jeremy, Dec 5, 2026): the
+	-- picker reported a pair whose BOTH members read, so the reward is
+	-- judged against EACH member — through the very memo keys this
+	-- branch would use for either member alone, so the fold and a
+	-- single-member scan can never disagree about a judgement — and the
+	-- better verdict stands (pairFoldJudgements: rank, then the
+	-- deciding-stat loss, then the total pool-share loss, then the
+	-- lower slot). The losing judgement rides the row as pairAlt, so
+	-- the Full tooltip detail can show both judgements, one line each.
+	if pairFold ~= nil then
+		local function judgeMember(mlink)
+			local mlines = itemLines(mlink)
+			local mapi = apiBySideOf(id, itemIDOf(mlink))
+			local mv, mr, mdet = ChestAdvisor._memoVerdict(
+				ChestAdvisor._judgeKey("quest", link, mlink, loc, spec, lines, mlines, canUseV),
+				function()
+					return Verdict.evaluate(
+						{ canUse = canUseV, line = lines },
+						{ line = mlines },
+						spec,
+						mapi,
+						slotWord(invSlot),
+						(ChestAdvisor._totals())
+					)
+				end)
+			return mv, mr, mdet, mlines, mapi
+		end
+		local av, ar, adet, alines, aapi = judgeMember(pairFold.link1)
+		local bv, br, bdet, blines, bapi = judgeMember(pairFold.link2)
+		local win, lose = pairFoldJudgements(
+			{ v = av, r = ar, det = adet, link = pairFold.link1, lines = alines, slot = pairFold.slot1 },
+			{ v = bv, r = br, det = bdet, link = pairFold.link2, lines = blines, slot = pairFold.slot2 },
+			lines)
+		wornLink, wornLines = win.link, win.lines
+		row.wornLink, row.chestWornLines = wornLink, wornLines
+		row.pairAlt = pairAltRecord(lose)
+		row.api = (win.link == pairFold.link1) and aapi or bapi
+		return done(win.v, win.r, win.det)
+	end
 	local api = apiBySideOf(id, wornLink and itemIDOf(wornLink) or nil)
 	row.api = api
 	-- The row's own slot word (card t_d88b7f28, item 3): the empty-slot reason
@@ -8798,6 +9039,14 @@ ChestAdvisor.scan = function()
 					-- Card t_379344b6: set when the pair pick fails closed —
 					-- both members unreadable — before the verdict chain runs.
 					local pairDecline
+					-- The two-opponent fold (Jeremy, Dec 5, 2026): pairFold
+					-- is set when BOTH pair members are present and readable
+					-- — the armour branch then judges the candidate against
+					-- each member and keeps the better verdict, and pairAlt
+					-- carries the losing judgement onto the row. The weapon
+					-- branch sets pairAlt the same way when a one-hander is
+					-- also judged against the off-hand weapon.
+					local pairFold, pairAlt
 					local pair = PAIR_SLOTS[loc]
 					if pair then
 						-- Tier A (AC-C): an EMPTY pair member is a legitimate free
@@ -8833,6 +9082,24 @@ ChestAdvisor.scan = function()
 							-- quest picker shares, and names no member.
 							if pairBothUnreadable(l1lines, l1, l2lines, l2) then
 								pairDecline = PAIR_UNREADABLE_REASON
+							elseif pairMemberReadable(l1lines, l1)
+								and pairMemberReadable(l2lines, l2) then
+								-- THE TWO-OPPONENT FOLD (Jeremy, Dec 5,
+								-- 2026): both members read, so neither is
+								-- picked as "the weaker" — the armour
+								-- branch below judges the candidate
+								-- against EACH member and keeps the
+								-- better verdict. The pick here is
+								-- provisional (member 1, the pre-fold
+								-- default); the branch replaces it with
+								-- the fold's winner and records the
+								-- losing judgement on the row. A pair
+								-- with exactly one readable member
+								-- keeps the head-to-head pick in the
+								-- else arm, byte-for-byte (the Dec 1
+								-- invariance).
+								pairFold = { link1 = l1, link2 = l2, slot1 = s1, slot2 = s2 }
+								wornLink = l1
 							else
 								-- Both members present: pick the WEAKER worn member to
 								-- compare against. The candidate's verdict does NOT need
@@ -9083,6 +9350,52 @@ ChestAdvisor.scan = function()
 										reason = reason .. " " .. n
 									end
 								end
+								-- THE TWO-OPPONENT FOLD, weapon arm
+								-- (Jeremy, Dec 5, 2026): a generic
+								-- one-hander can go in EITHER hand, so on
+								-- a character whose off hand holds a
+								-- weapon it is ALSO judged against the
+								-- worn off-hand weapon — through the
+								-- comparator's off-hand channel, the very
+								-- call an off-hand row makes — and the
+								-- better verdict stands. The guards stand
+								-- in for the off-hand gate, which by
+								-- design routes an INVTYPE_WEAPON
+								-- candidate to this channel (its G6)
+								-- rather than judging it: the worn off
+								-- hand must hold a weapon (like-for-like),
+								-- and the slot must be filled. The losing
+								-- judgement rides the row as pairAlt.
+								if loc == "INVTYPE_WEAPON" and not isOffHandWeaponRow
+									and w0Notes == nil
+									and type(Verdict.compareWeapon) == "function"
+									and type(Verdict.offHandHoldsWeapon) == "function"
+									and Verdict.offHandHoldsWeapon(offHandSpec) then
+									local ohLink = wornLinks[17]
+									if ohLink ~= nil and ohLink ~= wornLink
+										and (wornOffLoc == "INVTYPE_WEAPON"
+											or wornOffLoc == "INVTYPE_WEAPONOFFHAND") then
+										local ohLines = cachedLines(ohLink)
+										local ohApi = apiBySideOf(id, itemIDOf(ohLink))
+										local ohCtx = { offHand = true }
+										local ov, oreason, oarb = ChestAdvisor._memoVerdict(
+											ChestAdvisor._judgeKey("weapon", link, ohLink, 17, spec, wlines, ohLines, canUseV, ohCtx),
+											function()
+												return Verdict.compareWeapon(wlines,
+													ohLines, true, spec, canUseV, ohApi, ohCtx,
+													(ChestAdvisor._totals()))
+											end)
+										local win, lose = pairFoldJudgements(
+											{ v = v, r = reason, det = arbDet, link = wornLink, lines = wornLines, slot = invSlot },
+											{ v = ov, r = oreason, det = oarb, link = ohLink, lines = ohLines, slot = 17 },
+											wlines)
+										if win.link ~= wornLink then
+											v, reason, arbDet = win.v, win.r, win.det
+											wornLink, wornLines = win.link, win.lines
+										end
+										pairAlt = pairAltRecord(lose)
+									end
+								end
 							end
 						end
 					elseif offHandDecline ~= nil then
@@ -9102,21 +9415,61 @@ ChestAdvisor.scan = function()
 						-- and its rewrite are gone: one vocabulary (SLOT_WORD),
 						-- one place the sentence is built.
 						local v2, r2
-						v2, r2, w2 = ChestAdvisor._memoVerdict(
-							ChestAdvisor._judgeKey("armour", link, wornLink, invSlot, spec, lines, wornLines, canUseV),
-							function()
-								return Verdict.evaluate(
-									{ canUse = canUseV, line = lines },
-									{ line = wornLines },
-									spec,
-									-- Card t_548f0341 (Defect 2): the client's own
-									-- stat read for both sides; nil when the API
-									-- cannot read them (fail-closed, unchanged).
-									apiBySideOf(id, wornLink and itemIDOf(wornLink) or nil),
-									slotWord(invSlot),
-									(ChestAdvisor._totals())
-								)
-							end)
+						if pairFold ~= nil then
+							-- THE TWO-OPPONENT FOLD (Jeremy, Dec 5, 2026):
+							-- the candidate is judged against EACH worn
+							-- member of the pair — through the very memo
+							-- keys this branch would use for either member
+							-- alone, so the fold and a single-member scan
+							-- can never disagree about a judgement — and
+							-- the better verdict stands (pairFoldJudgements:
+							-- rank, then the deciding-stat loss, then the
+							-- total pool-share loss, then the lower slot).
+							-- The winner becomes the row's opponent; the
+							-- losing judgement rides the row as pairAlt, so
+							-- the Full tooltip detail can show both.
+							local function judgeMember(mlink)
+								local mlines = cachedLines(mlink)
+								local mv, mr, mdet = ChestAdvisor._memoVerdict(
+									ChestAdvisor._judgeKey("armour", link, mlink, invSlot, spec, lines, mlines, canUseV),
+									function()
+										return Verdict.evaluate(
+											{ canUse = canUseV, line = lines },
+											{ line = mlines },
+											spec,
+											apiBySideOf(id, itemIDOf(mlink)),
+											slotWord(invSlot),
+											(ChestAdvisor._totals())
+										)
+									end)
+								return mv, mr, mdet, mlines
+							end
+							local av, ar, adet, alines = judgeMember(pairFold.link1)
+							local bv, br, bdet, blines = judgeMember(pairFold.link2)
+							local win, lose = pairFoldJudgements(
+								{ v = av, r = ar, det = adet, link = pairFold.link1, lines = alines, slot = pairFold.slot1 },
+								{ v = bv, r = br, det = bdet, link = pairFold.link2, lines = blines, slot = pairFold.slot2 },
+								lines)
+							v2, r2, w2 = win.v, win.r, win.det
+							wornLink, wornLines = win.link, win.lines
+							pairAlt = pairAltRecord(lose)
+						else
+							v2, r2, w2 = ChestAdvisor._memoVerdict(
+								ChestAdvisor._judgeKey("armour", link, wornLink, invSlot, spec, lines, wornLines, canUseV),
+								function()
+									return Verdict.evaluate(
+										{ canUse = canUseV, line = lines },
+										{ line = wornLines },
+										spec,
+										-- Card t_548f0341 (Defect 2): the client's own
+										-- stat read for both sides; nil when the API
+										-- cannot read them (fail-closed, unchanged).
+										apiBySideOf(id, wornLink and itemIDOf(wornLink) or nil),
+										slotWord(invSlot),
+										(ChestAdvisor._totals())
+									)
+								end)
+						end
 						v, reason, arbDet = v2, r2, w2
 					end
 					-- Card t_d8de0090: WHAT was set aside, recorded at the
@@ -9183,6 +9536,15 @@ ChestAdvisor.scan = function()
 							-- two-scalar economy as `weighted`/`profile`: one
 							-- short string, and only on tiebroken rows).
 							tiebreak = w2 and w2.tiebreak or nil,
+							-- The two-opponent fold (Jeremy, Dec 5, 2026): the
+							-- LOSING judgement of a pair fold — a pair-slot
+							-- candidate judged against both worn members, or
+							-- a one-hander judged against both hands — so
+							-- the Full tooltip detail can show both
+							-- judgements, one line each. nil on every row
+							-- the fold did not decide, so a pre-fold row
+							-- shape is unchanged.
+							pairAlt = pairAlt,
 							-- The richer diag row (t_9ad3d462 part 3): everything plan s4
 							-- PASS/FIX/KILL grades from, per item. Raw stat lines (<=30, already
 							-- capped by TooltipLines), raw CanUseItem type+value, the player level
