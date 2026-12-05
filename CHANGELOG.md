@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.58-beta] - 2026-12-05
+
+### Changed
+- **A clearly better weapon no longer reads "Trade-off" over a minor stat it costs you.** When a weapon won on weapon DPS, the advisor used to hold the swap for any priced loss below it on your spec's list, however small — in the dungeon and raid lists that was absolute: a −5 Intellect loss could stop a weapon with twice the DPS. The loss is now weighed the way the rest of the advisor weighs losses: one that sits below weapon DPS on your list is forgiven when it is no more than a tenth of what you have (or isn't measured at all), and when the weapon's DPS gain is 25% or more, a bigger loss below it is forgiven too. The tooltip says what was forgiven, in so many words: "Upgrade: weapon +64% outweighs −30 Spell Power, −11 Intellect (8% of pool)." One exception, and it is absolute: on a tank spec, Stamina, Armor and Defense losses are never forgiven this way — inside that tenth or past it — so they keep the swap a Trade-off, and the line names the loss that held it.
+
 ## [0.3.57-beta] - 2026-12-05
 
 ### Fixed
