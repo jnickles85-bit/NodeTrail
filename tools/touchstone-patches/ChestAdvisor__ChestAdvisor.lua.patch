@@ -104,6 +104,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
 # pack's own lines are byte-identical, and so are the other 97 hunks: the
 # re-pin's delta audit compares this patch's added and removed lines
 # before and after the re-cut and finds them identical.
+# (spirit-tail-rows) Jeremy's Dec 4 ruling (approving Bruce's proposal): the unmeasured-spirit decline clause no longer rides window rows — TOOLTIP_UI.displayReason returns the bare reason for a spirit_slope_unmeasured row, and two helpers are published beside it: spiritUnmeasured(row), the condition, and spiritNoteText(), the clause's own sentence for the Upgrades list's once-only note. The tooltip's declineClause is untouched and still speaks the clause on the item tooltip. tests/touchstone_spirit_tail_spec.lua pins rows, note and tooltip.
 @@ -217,6 +217,15 @@
  		tostring(type(spec) == "table" and spec.role or nil),
  		tostring(type(spec) == "table" and spec.level or nil),
@@ -1222,7 +1223,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  }
  
  --- The clause for a DECLINED row, in player words, or "" for every other row.
-@@ -1895,6 +2815,23 @@
+@@ -1895,6 +2815,48 @@
  	return r:sub(#CANNOT_EQUIP_LEAD + 1)
  end
  
@@ -1236,17 +1237,42 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
 +-- form the tooltip uses, and a declined row gains its clause (above). The
 +-- STORED reason is never touched — diag and the store keep the raw text.
 +-- Defined here, below eligibilitySuppressed, because it reads it.
++--
++-- ONE EXCEPTION (Jeremy's ruling, Dec 4, 2026): the SPIRIT clause does not
++-- ride a window row. A pair turned away over the unmeasured spirit slope
++-- is a character-wide condition, not a per-pair fact — on a healer nearly
++-- every judged pair moves Spirit, so the clause repeated at the end of
++-- every row of the Ledger and taught nothing after the first. The fact
++-- itself is not dropped: the Upgrades tab prints it ONCE above its list
++-- whenever a judged row carries it (it asks spiritUnmeasured over its
++-- rows and prints spiritNoteText), and the item tooltip — the full text
++-- a player opens on ONE pair — keeps the clause exactly as before.
++-- Every other decline still rides its row: those ARE per-pair facts.
++function TOOLTIP_UI.spiritUnmeasured(row)
++	local arb = type(row) == "table" and row.arbitration or nil
++	return type(arb) == "table" and arb.declined == true
++		and arb.cause == "spirit_slope_unmeasured"
++end
++
++--- The list-level note's words: the decline clause's own sentence, so the
++--- note at the top of the list and the clause in the tooltip can never
++--- spell the one fact two ways.
++function TOOLTIP_UI.spiritNoteText()
++	return DECLINE_SPIRIT
++end
++
 +function TOOLTIP_UI.displayReason(row)
 +	if type(row) ~= "table" then return "" end
 +	if eligibilitySuppressed(row) then return "eligibility unconfirmed" end
 +	local reason = type(row.reason) == "string" and row.reason or ""
++	if TOOLTIP_UI.spiritUnmeasured(row) then return reason end
 +	return reason .. TOOLTIP_UI.declineClause(row)
 +end
 +
  -- ---- Step 3 C7 (card t_8e171c28): THE TOTALS SNAPSHOT ----------------------
  --
  -- WHAT THIS IS. The impure edge of the arbitration layer: the character's own
-@@ -1926,15 +2863,63 @@
+@@ -1926,15 +2888,63 @@
  --      same epoch `_judgement` refuses stale rows on, so a totals reading can
  --      never outlive the judgements it produced. New inputs bump that epoch
  --      (the event list in the frame's registration block below).
@@ -1317,7 +1343,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  
  local function readTotals()
  	local function inCombat()
-@@ -2054,15 +3039,29 @@
+@@ -2054,15 +3064,29 @@
  		t.regenMeasured = true
  	end
  	local recs = type(A) == "table" and A.SPELL_RECORDS or nil
@@ -1350,7 +1376,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  	end
  	if rec ~= nil and type(rec.spellID) == "number" then
  		local spell = { id = rec.spellID, name = rec.name, rank = rec.rank }
-@@ -2313,6 +3312,118 @@
+@@ -2313,6 +3337,118 @@
  	return tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255
  end
  
@@ -1469,7 +1495,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  -- One verdict, as the tooltip renders it: a coloured HEADLINE (the verdict in
  -- the player's own words + the leading reason) and, when the setting allows, a
  -- muted DETAIL line (the read arithmetic). Two lines rather than one wall —
-@@ -2342,6 +3453,7 @@
+@@ -2342,6 +3478,7 @@
  	local note = partialReadSuffix(row)
  
  	local out = {}
@@ -1477,7 +1503,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  	-- A2 (card t_ce1c4a4f): the SAME question `arbitratedLines` asks, asked
  	-- once. A table on `row.arbitration` that is not a real arbitration falls
  	-- through to the ordinal branches below — the renderer answers for the row,
-@@ -2363,8 +3475,58 @@
+@@ -2363,8 +3500,58 @@
  	end
  	if arbitrated ~= nil then
  		out = arbitrated
@@ -1536,7 +1562,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  		out[#out + 1] = {
  			text = TOOLTIP_GREEN .. TOOLTIP_PREFIX .. TOOLTIP_UI.word(row.verdict)
  				.. " — " .. head,
-@@ -2388,7 +3550,7 @@
+@@ -2388,7 +3575,7 @@
  		-- is the one being dropped, and the two are told apart by the helper.
  		local sentence, clause = disclosureClause(type(row.reason) == "string" and row.reason
  			or "better on some stats, worse on others")
@@ -1545,7 +1571,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  		local detail = nil
  		if type(row.chestWornLines) == "table" and #row.chestWornLines > 0
  			and Verdict and type(Verdict.statTable) == "function"
-@@ -2408,12 +3570,13 @@
+@@ -2408,12 +3595,13 @@
  			end
  		end
  		-- A8 (card t_eff0caec): a pair the model was ASKED and turned away says so,
@@ -1563,7 +1589,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  			colour = "amber",
  		}
  		if detail and showDetail then
-@@ -2482,13 +3645,22 @@
+@@ -2482,13 +3670,22 @@
  	for i = n, math.max(1, n - 3), -1 do
  		local fs = _G[name .. "TextLeft" .. i]
  		local ok2, text = pcall(function() return fs and fs.GetText and fs:GetText() end)
@@ -1593,7 +1619,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  		end
  	end
  	return false
-@@ -2500,10 +3672,12 @@
+@@ -2500,10 +3697,12 @@
  local function tooltipRowFor(tip, data)
  	local link = displayedLinkOf(tip, data)
  	if type(link) ~= "string" then return nil end
@@ -1610,7 +1636,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  	return nil
  end
  
-@@ -2557,6 +3731,7 @@
+@@ -2557,6 +3756,7 @@
  -- and anchors a FRAME at the end), so the data list is the only supported
  -- insertion point. Nothing here reads or patches another addon's files.
  local TOOLTIP_LINE_MARK = "__touchstoneVerdict"
@@ -1618,7 +1644,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  
  -- A colour object for the client's line-data model: AddLineDataText does
  -- `leftColor:GetRGB()` (AddLineDataText -> GameTooltip_AddColoredLine), so this
-@@ -2590,7 +3765,14 @@
+@@ -2590,7 +3790,14 @@
  	-- reuses a CACHED data table when the info carries no getter, so the guard has
  	-- to live in the data itself; a re-fetch hands us a fresh table and the line
  	-- is rebuilt from scratch. Either way: exactly one verdict line, always.
@@ -1633,7 +1659,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  	local at = #lines
  	for i = 1, at do
  		local ld = lines[i]
-@@ -2652,6 +3834,22 @@
+@@ -2652,6 +3859,22 @@
  -- kept as the fallback for a client without AddTooltipPreCall, and it is
  -- registered INSTEAD of the pre-call, never both, so the line can never print
  -- twice.
@@ -1656,7 +1682,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  local tooltipHooked = false
  local function installTooltipHook()
  	if tooltipHooked then return end
-@@ -2662,6 +3860,7 @@
+@@ -2662,6 +3885,7 @@
  	if type(processor) == "table" and dataType ~= nil then
  		if type(processor.AddTooltipPreCall) == "function" then
  			processor.AddTooltipPreCall(dataType, tooltipPreCall)
@@ -1664,7 +1690,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  			return
  		end
  		if type(processor.AddTooltipPostCall) == "function" then
-@@ -2770,7 +3969,7 @@
+@@ -2770,7 +3994,7 @@
  -- Naming the pool frame ChestAdvisorMarker_<n> preserves the countable
  -- convention the shipped tests already rely on (tests/upgrade_test.js:939,
  -- tests/upgrade_test.js:1209, tests/upgrade_test.js:1361).
@@ -1673,7 +1699,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  	local f = markerPool[index]
  	if not f then
  		f = CreateFrame("Frame", "ChestAdvisorMarker_" .. index)
-@@ -2817,6 +4016,10 @@
+@@ -2817,6 +4041,10 @@
  	f.__reason   = reason
  	f.__role     = roleLabel
  	f.__link     = link
@@ -1684,7 +1710,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  	-- Card t_e9a07624 (B4): the row's own slot WORD travels with the row. The
  	-- hover used to recover it by parsing the link, which could never work (see
  	-- installOnEnter). Stored here and copied onto the bag button at anchor time.
-@@ -3197,6 +4400,7 @@
+@@ -3197,6 +4425,7 @@
  		button.__chestAdvisorBagData = {
  			link = link, verdict = f.__verdict, reason = f.__reason,
  			role = f.__role, slotWord = slotWordText,
@@ -1692,7 +1718,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  		}
  		installOnEnter(button)
  		-- Re-show the arrow we are drawing on this button. This is the HAZARD
-@@ -3326,6 +4530,7 @@
+@@ -3326,6 +4555,7 @@
  			f.__kind = nil
  			f.__arrow = nil
  			f.__slotWord = nil
@@ -1700,7 +1726,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  		end
  	end
  	for link in pairs(activeMarkers) do
-@@ -3535,8 +4740,9 @@
+@@ -3535,8 +4765,9 @@
  	return ChestAdvisor._onContentRefresh()
  end
  
@@ -1712,7 +1738,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  
  -- ---- Quest reward arrows (t_c3fe7d1d) ---------------------------------------
  --
-@@ -3661,6 +4867,25 @@
+@@ -3661,6 +4892,25 @@
  	if next(t1) ~= nil then return false end
  	local t2 = Verdict.statTable(lines2, "worn", apiStatsOf(link2))
  	return next(t2) == nil
@@ -1738,7 +1764,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  end
  
  -- The quest surface is its own scope. Lua 5.1 allows 200 locals in the
-@@ -3842,12 +5067,20 @@
+@@ -3842,12 +5092,20 @@
  -- Card t_379344b6: a pair whose TWO members are both unreadable has no weaker
  -- member to name — the second return says so, and the caller answers UNKNOWN
  -- with the ONE word above instead of picking member 1 (a fixed pick is not
@@ -1761,7 +1787,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  	if pairBothUnreadable(itemLines(l1), l1, itemLines(l2), l2) then
  		return nil, PAIR_UNREADABLE_REASON
  	end
-@@ -4007,9 +5240,19 @@
+@@ -4007,9 +5265,19 @@
  		local offClear
  		if not offFilled then
  			offClear = true
@@ -1784,7 +1810,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  			offDps = halfDps(offLines)
  			offClear = type(offDps) == "number"
  		elseif type(offToken) == "string" and offToken ~= ""
-@@ -4067,7 +5310,17 @@
+@@ -4067,7 +5335,17 @@
  		if type(Verdict.weaponStatLines) == "function" then
  			local input = {}
  			for _, l in ipairs(mainLines or {}) do input[#input + 1] = l end
@@ -1803,7 +1829,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  			combined = Verdict.weaponStatLines(input)
  		else
  			combined = both()
-@@ -4101,7 +5354,8 @@
+@@ -4101,7 +5379,8 @@
  				notes[#notes + 1] = ("(the off-hand's %s are set aside from this comparison — you lose them on the swap)"):format(joined)
  			end
  		end
@@ -1813,7 +1839,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  			and type(offDps) == "number" then
  			notes[#notes + 1] = "(the off-hand weapon's damage is counted at 50%)"
  		end
-@@ -4136,14 +5390,28 @@
+@@ -4136,14 +5415,28 @@
  local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
  	local invSlot = wornSlotFor(loc)
  	local row = { link = link }
@@ -1848,7 +1874,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  		return v, reason, row
  	end
  	if not invSlot then
-@@ -4298,7 +5566,7 @@
+@@ -4298,7 +5591,7 @@
  	if order == nil then
  		local roleLabel = spec and spec.role
  		if roleLabel == nil or roleLabel == "class" then
@@ -1857,7 +1883,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  		end
  		return done("UNKNOWN", "no stat order resolved for this character")
  	end
-@@ -4333,7 +5601,7 @@
+@@ -4333,7 +5626,7 @@
  	-- The row's own slot word (card t_d88b7f28, item 3): the empty-slot reason
  	-- names the slot it fills instead of saying "chest" for every row. Taken from
  	-- the addon's ONE slot vocabulary (slotWord → SLOT_WORD), not a second one.
@@ -1866,7 +1892,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  		ChestAdvisor._judgeKey("quest", link, wornLink, loc, spec, lines, wornLines, canUseV),
  		function()
  			return Verdict.evaluate(
-@@ -4345,7 +5613,7 @@
+@@ -4345,7 +5638,7 @@
  				(ChestAdvisor._totals())
  			)
  		end)
@@ -1875,7 +1901,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  end
  
  -- Clear every quest marker and every arrow texture we drew on a reward button.
-@@ -4378,6 +5646,14 @@
+@@ -4378,6 +5671,14 @@
  					pcall(coin.SetShown, coin, false)
  				end
  				ChestAdvisor._paintGlyph(btn, nil)
@@ -1890,7 +1916,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  			end
  			-- The frame is reused: drop the previous pass's identity so a coin
  			-- frame cannot be mistaken for an arrow frame (or vice versa) by a
-@@ -4414,7 +5690,7 @@
+@@ -4414,7 +5715,7 @@
  	return f
  end
  
@@ -1899,7 +1925,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  	local f = questMarkFrame(index)
  	-- Card t_89440dfa: "arrow" for UPGRADE, "chip" for TRADE_OFF — the same two
  	-- marks the bag surface draws, from the same verdict. Set from the verdict
-@@ -4424,6 +5700,9 @@
+@@ -4424,6 +5725,9 @@
  	f.__reason = reason
  	f.__role = roleLabel
  	f.__link = link
@@ -1909,7 +1935,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  	return f
  end
  
-@@ -4569,7 +5848,7 @@
+@@ -4569,7 +5873,7 @@
  	f.__button = button
  	button.__chestAdvisorQuestData = {
  		link = link, verdict = f.__verdict, reason = f.__reason, role = f.__role,
@@ -1918,7 +1944,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  	}
  	installQuestHover(button)
  	if type(f.__arrow) == "table" and type(f.__arrow.SetShown) == "function" then
-@@ -4703,7 +5982,8 @@
+@@ -4703,7 +6007,8 @@
  					if questMarkerNext < QUEST_MARKER_MAX then
  						questMarkerNext = questMarkerNext + 1
  						local f = makeQuestMarker(questMarkerNext, link, v, reason,
@@ -1928,7 +1954,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  						anchorQuestMarker(f, button, link, slotWord(wornSlotFor(loc)))
  						if v == "UPGRADE" then
  							questUpgrades = questUpgrades + 1
-@@ -4901,7 +6181,9 @@
+@@ -4901,7 +6206,9 @@
  ChestAdvisor._judgeQuestReward = judgeQuestReward
  ChestAdvisor._readWornLinks = readWornLinks
  end
@@ -1939,7 +1965,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  end
  
  
-@@ -5284,8 +6566,16 @@
+@@ -5284,8 +6591,16 @@
  
  -- Same function objects the quest surface just published. Bound once,
  -- so the vendor walk calls the quest walk's judge rather than a copy.
@@ -1958,7 +1984,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  
  local function refreshVendorMarkers()
  	-- Clear FIRST: this refresh is the only author of a vendor mark, so clearing
-@@ -5459,9 +6749,8 @@
+@@ -5459,9 +6774,8 @@
  	end)
  end
  
@@ -1970,7 +1996,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  
  -- ---- Toast (t_632f27e9): the "Upgrade found!" notification layer -------------
  --
-@@ -5534,15 +6823,21 @@
+@@ -5534,15 +6848,21 @@
  --                 how long a toast may outlive its stated lifetime.
  local TOAST = {
  	accent = { 0.855, 0.690, 0.365 },   -- #DAB05D, the window's own accent
@@ -1995,7 +2021,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  local function toastIsEnabled()
  	local t = ChestAdvisorDB and ChestAdvisorDB.toast
  	if type(t) ~= "table" then return TOAST_DEFAULTS.enabled end
-@@ -5600,6 +6895,17 @@
+@@ -5600,6 +6920,17 @@
  	current = nil, hovered = false, lifetimeLeft = 0,
  	held = {}, deferred = false,
  	fadeIn = nil, fadeOut = nil, ticker = nil, afterId = 0,
@@ -2013,7 +2039,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  }
  
  -- Stop whichever countdown driver is running. ONE stop path, used by arming, by
-@@ -5619,7 +6925,91 @@
+@@ -5619,7 +6950,91 @@
  	toastRT.afterId = (toastRT.afterId or 0) + 1
  end
  
@@ -2106,7 +2132,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  
  -- ---- The toast emit point (host seam) -------------------------------------
  --
-@@ -5788,13 +7178,29 @@
+@@ -5788,13 +7203,29 @@
  -- Fade+slide the panel in. Both animation groups live on the frame and are
  -- re-used forever; only their offsets are rewritten per show, so a rotation
  -- through TOAST_MAX toasts does not leak an animation object per toast.
@@ -2137,7 +2163,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  			-- THE RESTING ALPHA, set the moment the animation takes over. A
  			-- finished Alpha animation restores the frame's OWN alpha — the one
  			-- this function just set to 0 — and the classic client drops a
-@@ -5856,6 +7262,21 @@
+@@ -5856,6 +7287,21 @@
  				end
  			end)
  		end
@@ -2159,7 +2185,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  		toastRT.fadeIn = ag
  	end
  	do
-@@ -5878,7 +7299,10 @@
+@@ -5878,7 +7324,10 @@
  		-- must not leave the panel up. toastExpire also arms a timer.
  		if type(ag.SetScript) == "function" then
  			ag:SetScript("OnFinished", function()
@@ -2171,7 +2197,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  			end)
  		end
  		toastRT.fadeOut = ag
-@@ -5991,6 +7415,21 @@
+@@ -5991,6 +7440,21 @@
  					id = type(item) == "table" and item.id or nil,
  					name = type(item) == "table" and item.name or nil,
  				})
@@ -2193,7 +2219,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  				-- Dismiss THIS toast. Anything still queued is a DIFFERENT upgrade
  				-- the player has not seen, and it is already marked "told" — so
  				-- dropping the queue here would lose it silently. Continue the
-@@ -6125,10 +7564,46 @@
+@@ -6125,10 +7589,46 @@
  	toastRT.ticker = C_Timer.NewTicker(TOAST.tick, function()
  		if not toastActive then return end
  		if showId ~= nil and toastRT.showId ~= showId then return end
@@ -2241,7 +2267,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  		end
  	end)
  end
-@@ -6144,6 +7619,36 @@
+@@ -6144,6 +7644,36 @@
  	-- time a host could read it back.
  	local finished = toastRT.current
  	reason = reason or "finish"
@@ -2278,7 +2304,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  	toastRT.showId = (toastRT.showId or 0) + 1
  	local f = toastFrame
  	toastActive = false
-@@ -6183,11 +7688,21 @@
+@@ -6183,11 +7713,21 @@
  -- OnFinished on the classic client while the alpha still runs, which is the
  -- stuck near-transparent "...und!" panel. A timer finishes the show anyway, and
  -- so does a finish step that errors.
@@ -2301,7 +2327,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  	local f = toastFrame
  	local fade = toastRT.fadeOut
  	local fadeFinishes = type(fade) == "table" and type(fade.Play) == "function"
-@@ -6202,12 +7717,12 @@
+@@ -6202,12 +7742,12 @@
  		if played and type(C_Timer) == "table" and type(C_Timer.After) == "function" then
  			local delay = (TOAST.fadeOut or 0.25) + 0.05
  			C_Timer.After(delay, function()
@@ -2316,7 +2342,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  end
  
  -- Put ONE item on screen. The single place a toast becomes visible, so the
-@@ -6215,6 +7730,7 @@
+@@ -6215,6 +7755,7 @@
  showToastItem = function(item)
  	toastRT.showId = (toastRT.showId or 0) + 1
  	local showId = toastRT.showId
@@ -2324,7 +2350,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  	local f = ensureToast()
  	if type(f) ~= "table" then
  		toastActive = false
-@@ -6267,6 +7783,16 @@
+@@ -6267,6 +7808,16 @@
  		-- the screen under a stationary mouse) the pointer never left the panel — so
  		-- clearing it would silently un-pause the new toast.
  		toastRT.lifetimeLeft = toastLifetime()
@@ -2341,7 +2367,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  		-- Re-anchor from the persisted position on every show: the panel may have
  		-- been dragged since it was built, and the resting point is what is saved.
  		if type(f.dragging) ~= "boolean" or not f.dragging then
-@@ -6279,8 +7805,41 @@
+@@ -6279,8 +7830,41 @@
  			phase = "show", showId = showId, link = item.link,
  			id = item.id, name = item.name,
  		})
@@ -2384,7 +2410,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  	end)
  	if not ok then
  		if type(f.Hide) == "function" then pcall(f.Hide, f) end
-@@ -6297,7 +7856,9 @@
+@@ -6297,7 +7881,9 @@
  -- showToastItem/toastExpire, so this is a thin shim over the same two paths.
  advanceToast = function()
  	if toastActive then
@@ -2395,7 +2421,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  		return
  	end
  	local item = table.remove(toastQueue, 1)
-@@ -6319,6 +7880,12 @@
+@@ -6319,6 +7905,12 @@
  local function maybeToastUpgrades(verdicts)
  	if not toastIsEnabled() then
  		toastQueue = {}
@@ -2408,7 +2434,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  		if toastFrame then toastFrame:Hide() end
  		toastActive = false
  		return
-@@ -6380,8 +7947,17 @@
+@@ -6380,8 +7972,17 @@
  	-- A toast whose lifetime already elapsed must not stay up. OnFinished is
  	-- supposed to hide it; if that step never ran, toastActive would block
  	-- every later upgrade behind a faded panel.
@@ -2428,7 +2454,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  	end
  	-- Draw now only if nothing is on screen; otherwise the queue drains as each
  	-- toast's lifetime expires.
-@@ -6491,7 +8067,63 @@
+@@ -6491,7 +8092,63 @@
  		lifetime = toastLifetime(),
  		held = #toastRT.held,
  		deferred = toastRT.deferred,
@@ -2492,7 +2518,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  end
  ChestAdvisor._maybeToastUpgrades = maybeToastUpgrades
  ChestAdvisor._toastIsEnabled = toastIsEnabled
-@@ -6512,7 +8144,9 @@
+@@ -6512,7 +8169,9 @@
  ChestAdvisor._toastLifetimeMin = TOAST_LIFETIME_MIN
  ChestAdvisor._toastLifetimeMax = TOAST_LIFETIME_MAX
  end
@@ -2503,7 +2529,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  end
  
  
-@@ -6535,17 +8169,42 @@
+@@ -6535,17 +8194,42 @@
  --   6. Draw the marker for UPGRADE; explain the reason for every row.
  -- Captured once, here, under the names scan already calls. These are the
  -- function objects the surfaces published above, not live lookups.
@@ -2552,7 +2578,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  		return ChestAdvisor.__verdicts or {}
  	end
  	ChestAdvisor._scanDeferred = nil
-@@ -6554,6 +8213,13 @@
+@@ -6554,6 +8238,13 @@
  	-- answer in the judgement memo leaves this at 0 — that is the AC4 observable
  	-- ("a bag refresh does not re-run the engine").
  	ChestAdvisor._engineCallsThisScan = 0
@@ -2566,7 +2592,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  
  	-- B17: one tooltip read per item link for THIS call. The same link is
  	-- the candidate in several bag slots and the worn side of every row
-@@ -6758,6 +8424,10 @@
+@@ -6758,6 +8449,10 @@
  					itemsWalked = itemsWalked + 1
  					local v, reason, arbDet
  					local canUseV
@@ -2577,7 +2603,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  					local ulevel = (UnitLevel and UnitLevel("player")) or nil
  					-- Card t_119d120c: every judged row's lines come from the
  					-- ONE item reader. A third-party annotation on the rendered
-@@ -6783,11 +8453,21 @@
+@@ -6783,11 +8478,21 @@
  						local s1, s2 = pair[1], pair[2]
  						local l1, l2 = wornLinks[s1], wornLinks[s2]
  						if not l1 or not l2 then
@@ -2604,7 +2630,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  						else
  							local l1lines, l2lines = cachedLines(l1), cachedLines(l2)
  							-- Card t_379344b6: a pair whose TWO members are both
-@@ -7057,7 +8737,7 @@
+@@ -7057,7 +8762,7 @@
  					elseif classIsUnknown then
  						v = "UNKNOWN"
  						if order == nil and (not type(roleLabel) or roleLabel == "class") then
@@ -2613,7 +2639,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  						else
  							reason = "no stat order resolved for this character"
  						end
-@@ -7068,7 +8748,8 @@
+@@ -7068,7 +8773,8 @@
  						-- equipped; …" at the SOURCE. The frozen gate-6 sentinel
  						-- and its rewrite are gone: one vocabulary (SLOT_WORD),
  						-- one place the sentence is built.
@@ -2623,7 +2649,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  							ChestAdvisor._judgeKey("armour", link, wornLink, invSlot, spec, lines, wornLines, canUseV),
  							function()
  								return Verdict.evaluate(
-@@ -7083,7 +8764,7 @@
+@@ -7083,7 +8789,7 @@
  									(ChestAdvisor._totals())
  								)
  							end)
@@ -2632,7 +2658,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  					end
  					-- Card t_d8de0090: WHAT was set aside, recorded at the
  					-- read the verdict was decided on. AC-D: the raw
-@@ -7126,8 +8807,29 @@
+@@ -7126,8 +8832,29 @@
  							-- SavedVariables (diagHistory keeps headers only —
  							-- card t_6696b35a — so this table lives and dies with
  							-- the scan, exactly like `lines`/`api` above).
@@ -2663,7 +2689,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  							-- The richer diag row (t_9ad3d462 part 3): everything plan s4
  							-- PASS/FIX/KILL grades from, per item. Raw stat lines (<=30, already
  							-- capped by TooltipLines), raw CanUseItem type+value, the player level
-@@ -7258,7 +8960,7 @@
+@@ -7258,7 +8985,7 @@
  								-- above from this row's own invSlot.
  								local slotWordText = slotWord(invSlot)
  								local markVerdict = (markKind == "chip") and TRADE_OFF_VERDICT or "UPGRADE"
@@ -2672,7 +2698,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  								local anchored = anchorMarker(f, bag, slot, link, slotWordText)
  								-- Attach the anchor diagnostic to the verdict so
  								-- /upgrade diag and the tests can explain "why
-@@ -7357,20 +9059,72 @@
+@@ -7357,20 +9084,72 @@
  		ChestAdvisor.refreshVendorMarkers()
  	end
  
@@ -2748,7 +2774,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  end
  
  ChestAdvisor.roleFor = function(token)
-@@ -7599,6 +9353,27 @@
+@@ -7599,6 +9378,27 @@
  		reason     = row.reason,
  		role       = row.role,
  		roleSource = roleSource,
@@ -2776,7 +2802,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  	})
  	while #log > LOG_CAP do table.remove(log, 1) end
  end
-@@ -7676,17 +9451,22 @@
+@@ -7676,17 +9476,22 @@
  		.. "  /ts help       this help\n"
  		.. "  /ts scale <0.5-1.5>  window scale (also the Settings slider; saved across /reload)\n"
  		.. "  A green arrow marks an upgrade. An amber square marks a trade-off (better on some stats, worse on others). On the character sheet the arrow means a bag item is an upgrade for that slot.\n"
@@ -2802,7 +2828,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  		.. "  /up log        list the disagreement log — items you equipped that Touchstone did not call an upgrade (persisted; last 50)\n"
  		.. "  /up log clear  empty the disagreement log\n"
  		.. "  /up rescan     re-scan your bags now — the marks are drawn from a fresh read (an upgrade, a trade-off, or no mark)\n"
-@@ -7740,6 +9520,53 @@
+@@ -7740,6 +9545,53 @@
  			.. (token or "a pure class has a single documented order") .. ")"
  	end
  	return false, "usage: /up role <melee|spell|clear>"
@@ -2856,7 +2882,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  end
  
  -- /up context — WHAT the advice is judged for (card t_1c9d5a17). Bare prints the
-@@ -7827,6 +9654,40 @@
+@@ -7827,6 +9679,40 @@
  	return true, "toast " .. w
  end
  
@@ -2897,7 +2923,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  -- /up tooltip <on|off> — the sibling of /up toast, on the SAME per-character
  -- store (AC-F: no new store). A missing key reads as ON (TOOLTIP_UI.enabled treats
  -- anything but an explicit `false` as enabled), so a fresh character sees the
-@@ -7934,13 +9795,18 @@
+@@ -7934,13 +9820,18 @@
  -- has exactly one place its values are spelled, and it returns one summary. The
  -- four writers' own confirmations are discarded on purpose: their writes are the
  -- point, the line below is what the player sees.
@@ -2917,7 +2943,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  end
  
  -- /ts scale <0.5-1.5> — the window scale the Settings slider also writes.
-@@ -7977,6 +9843,18 @@
+@@ -7977,6 +9868,18 @@
  -- distinguishable from a broken command). /up log clear empties it with a
  -- plain `= {}`: no file operation, no SavedVariables write beyond the table
  -- itself, which the client persists on logout as always.
@@ -2936,7 +2962,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  local function cmdLog(msg)
  	local w = (msg:match("^log%s+(%a+)%s*$") or ""):lower()
  	if w == "clear" then
-@@ -8007,13 +9885,31 @@
+@@ -8007,13 +9910,31 @@
  			-- map cannot be absent here (unlike LogTab, a separate TOC entry
  			-- that can paint before this file loads). No second table and no
  			-- fallback branch: word() already owns both degenerate cases.
@@ -2971,7 +2997,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  		end
  	end
  	return true, table.concat(lines, "\n")
-@@ -8218,6 +10114,36 @@
+@@ -8218,6 +10139,36 @@
  	-- the token is what identifies WHY something was skipped (a weapon
  	-- skip is a different skip from a neck skip and both should read
  	-- differently on this line).
@@ -3008,7 +3034,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  	if type(d.ledger) == "table" then
  		local ld = d.ledger
  		summary = summary
-@@ -8230,21 +10156,6 @@
+@@ -8230,21 +10181,6 @@
  		-- t_632f27e9: the toast's own state — the notification layer's behaviour
  		-- belongs in the DIAG path (a human explicitly asking), never in the
  		-- toast itself, which carries no suppression/debug text (AC-E2).
@@ -3030,7 +3056,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  		-- t_c3fe7d1d: the quest-reward surface's own state, same reasoning as the
  		-- toast block above — the reward arrows' behaviour belongs in the diag
  		-- path (a human asking), never as on-screen debug text.
-@@ -8294,6 +10205,8 @@
+@@ -8294,6 +10230,8 @@
  	end
  	chatOut("AnchorLookupType(ContainerFrameUtil_GetItemButtonAndContainer)="
  		.. tostring(anchorLookupType) .. "\n" .. summary)
@@ -3039,7 +3065,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  	return true, summary
  end
  
-@@ -8572,10 +10485,19 @@
+@@ -8572,10 +10510,19 @@
  	elseif subword == "context" then
  		-- t_1c9d5a17: what the advice is judged for (leveling | dungeon | raid).
  		ok, out = cmdContext(trimmed)
@@ -3059,7 +3085,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  	elseif subword == "tooltip" then
  		ok, out = cmdTooltip(trimmed)
  	elseif subword == "detail" then
-@@ -8663,7 +10585,15 @@
+@@ -8663,7 +10610,15 @@
  	return ok, out
  end
  end
@@ -3076,7 +3102,7 @@ The two-hand combined-worn seam now classifies a generic one-hander worn in the 
  end
  
  
-@@ -8720,25 +10650,38 @@
+@@ -8720,25 +10675,38 @@
  	frame:RegisterEvent("MERCHANT_UPDATE")
  	frame:RegisterEvent("MERCHANT_CLOSED")
  end

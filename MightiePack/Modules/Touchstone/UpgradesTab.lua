@@ -76,6 +76,7 @@ local BODY_PAD    = (type(MightiePackTheme) == "table"
   and type(MightiePackTheme.size) == "table"
   and type(MightiePackTheme.size.bodyPad) == "number")
   and MightiePackTheme.size.bodyPad or 20
+local NOTE_H      = 16  -- the spirit note's line, when it shows (below)
 
 -- The pack's palette and type, through ONE read each (card t_07f778ca, PART B).
 -- When the theme is loaded — it is, inside the window — the ledger takes its
@@ -370,6 +371,10 @@ function SF.UpgradesTabState()
   local colSlot = state.host and state.host.colSlot
   out.slotHeader = colSlot and colSlot:GetText() or nil
   out.slotHeaderShown = colSlot and colSlot:IsShown() or false
+  -- The spirit note, as drawn: its text and whether it is on screen.
+  local note = state.host and state.host.spiritNote
+  out.spiritNote = note and note:GetText() or nil
+  out.spiritNoteShown = note and note:IsShown() or false
   return out
 end
 
@@ -639,6 +644,24 @@ local function build(host)
   local mr, mg, mb, ma = ledgerColor("ledgerMuted", C.textMuted)
   count:SetTextColor(mr, mg, mb, ma)
   host.count = count
+
+  -- The spirit note (Jeremy's ruling, Dec 4, 2026): the unmeasured-spirit
+  -- decline, printed ONCE here when any judged row carries it, instead of
+  -- as a tail on every healer row (the rows no longer carry it — the
+  -- advisor's displayReason). The words are the advisor's own
+  -- (TOOLTIP_UI.spiritNoteText, the decline clause's sentence); this tab
+  -- only decides whether the condition is present in its rows, at render.
+  -- RE-HOME NOTE for the Phase 1 restructure (PR #188, held unmerged):
+  -- the note is anchored into THIS header layout. When that restructure
+  -- lands, give the note a home in the new header — do not drop it.
+  local note = SF.UI_CreateLabel(host, "", "GameFontNormalSmall")
+  note:SetPoint("TOPLEFT", host, "TOPLEFT", BODY_PAD, -(BODY_PAD + 22))
+  note:SetWidth(listWidth(host))
+  note:SetJustifyH("LEFT")
+  local nr, ng, nb, na = ledgerColor("ledgerMuted", C.textMuted)
+  note:SetTextColor(nr, ng, nb, na)
+  note:Hide()
+  host.spiritNote = note
 
   -- The show/hide toggle. Its label states what a click will DO.
   local toggle = SF.UI_CreateButton(host, "Show all", 130, 24)
@@ -935,6 +958,30 @@ local function render(host)
     -- there would label an empty column.
     if (state.shown or 0) > 0 then host.colSlot:Show() else host.colSlot:Hide() end
   end
+
+  -- The spirit note, decided on THIS render's rows: shown when any judged
+  -- pair carries the unmeasured-spirit decline, and the column labels move
+  -- down to make its room (the viewport hangs off the labels, so it
+  -- follows). Hidden, the list keeps its exact pre-note layout. An advisor
+  -- that predates the helpers leaves the note hidden, as before.
+  local noteText = nil
+  local ui = ChestAdvisor and ChestAdvisor.tooltipUI
+  if type(ui) == "table" and type(ui.spiritUnmeasured) == "function"
+    and type(ui.spiritNoteText) == "function" then
+    for _, r in ipairs(state.rows) do
+      if ui.spiritUnmeasured(r) then noteText = ui.spiritNoteText() break end
+    end
+  end
+  if noteText ~= nil then
+    host.spiritNote:SetText(noteText)
+    host.spiritNote:Show()
+  else
+    host.spiritNote:Hide()
+  end
+  local labelTop = BODY_PAD + 34 + (noteText ~= nil and NOTE_H or 0)
+  host.columns:ClearAllPoints()
+  host.columns:SetPoint("TOPLEFT", host, "TOPLEFT", BODY_PAD, -labelTop)
+  host.columns:SetPoint("TOPRIGHT", host, "TOPRIGHT", -BODY_PAD, -labelTop)
 end
 
 local function release()

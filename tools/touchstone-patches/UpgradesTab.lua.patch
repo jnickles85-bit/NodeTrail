@@ -35,6 +35,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
 (shift-link) SHIFT-click on an Upgrades row puts the item's link in the chat edit box (UI/UX audit §4.1) instead of opening the bags; plain click unchanged. New local shiftLink probes IsShiftKeyDown and ChatEdit_InsertLink at call time.
 (shift-click-open-chat) shiftLink: when the insert reports nowhere to land (no chat edit box open), open the chat with the link via ChatFrame_OpenChat instead of silently dropping it — Jeremy's Dec 1 in-game report (the link only appeared when chat was already open). ChatFrame_OpenChat joins .luacheckrc's globals.
 (phase-0-reason-wrap) Phase 0 of the visual pass (Dec 4): a pooled row's name/reason width was computed once in buildRow from whatever listWidth() returned at build time — the 780 fallback before the host settles, or a wider window — and no layout pass ever re-set it, so at a narrower width the reason wrapped at the stale width, ran past the card's right edge and was clipped by the viewport (Jeremy's Silkstream Cuffs screenshot). The text column's width now comes from one helper, textColumnWidth: buildRow takes its first width from it, and every layout pass re-applies it to each pooled row before heights are measured. tests/window_reason_wrap_spec.lua pins the column across a resize cycle.
+# (spirit-tail-rows) Jeremy's Dec 4 ruling: the Upgrades list prints the unmeasured-spirit note ONCE above the list when any judged row carries the decline (the advisor's spiritUnmeasured/spiritNoteText, asked at render), the column labels shift down by NOTE_H to make its room, and UpgradesTabState exposes the note. The build carries a RE-HOME NOTE for PR #188's held restructure. tests/touchstone_spirit_tail_spec.lua pins it.
 @@ -15,9 +15,11 @@
  ---   * the verdict data — ChestAdvisor.getVerdicts();
  ---   * the item's real client icon — C_Item.GetItemIconByID (the toast's own read);
@@ -50,7 +51,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
  ---   * the tooltip — the client's own GameTooltip: SetOwner + SetHyperlink, which
  ---     is exactly the surface the advisor's existing TooltipDataProcessor post-call
  ---     already annotates with the Touchstone verdict line. Hovering a row shows the
-@@ -40,11 +42,63 @@
+@@ -40,11 +42,64 @@
  -- path comes from SF.AssetPath, resolved where the texture is set: a host that
  -- vendors these files keeps them under its own folder and sets the base once.
  
@@ -93,6 +94,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
 +  and type(MightiePackTheme.size) == "table"
 +  and type(MightiePackTheme.size.bodyPad) == "number")
 +  and MightiePackTheme.size.bodyPad or 20
++local NOTE_H      = 16  -- the spirit note's line, when it shows (below)
 +
 +-- The pack's palette and type, through ONE read each (card t_07f778ca, PART B).
 +-- When the theme is loaded — it is, inside the window — the ledger takes its
@@ -119,7 +121,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
  
  -- The verdict the advisor reports for a genuine trade-off. Read off the
  -- comparator when it is present (never a second hard-coded truth), with the bare
-@@ -71,28 +125,64 @@
+@@ -71,28 +126,64 @@
    return verdictRank(v) <= 2
  end
  
@@ -206,7 +208,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
  
  -- The item's name and rarity from the client's own read. Never fabricated: a
  -- miss falls back to the link's own bracket text, and only then to a literal.
-@@ -116,16 +206,12 @@
+@@ -116,16 +207,12 @@
    return name, quality
  end
  
@@ -229,7 +231,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
  
  -- Open the bags so the player can see the cell the row is about. Guarded against
  -- every name this client family has used; the sweep card owns marker behaviour,
-@@ -138,6 +224,32 @@
+@@ -138,6 +225,32 @@
        pcall(fn)
        return true
      end
@@ -262,7 +264,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
    end
    return false
  end
-@@ -154,9 +266,18 @@
+@@ -154,9 +267,18 @@
        rows[#rows + 1] = {
          link     = link,
          verdict  = row.verdict,
@@ -281,7 +283,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
          name     = name,
          quality  = quality,
          rank     = verdictRank(row.verdict),
-@@ -182,40 +303,51 @@
+@@ -182,40 +304,51 @@
    rendered = {},   -- the rows the toggle admits
    pool     = {},   -- one Button per index, created once
    offset   = 0,
@@ -354,7 +356,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
      offset   = state.offset,
      rows     = {},
      rendered = {},
-@@ -232,17 +364,12 @@
+@@ -232,17 +365,16 @@
        slotWord = r.slotWord, name = r.name, rank = r.rank,
      }
    end
@@ -371,11 +373,15 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
    local colSlot = state.host and state.host.colSlot
    out.slotHeader = colSlot and colSlot:GetText() or nil
    out.slotHeaderShown = colSlot and colSlot:IsShown() or false
++  -- The spirit note, as drawn: its text and whether it is on screen.
++  local note = state.host and state.host.spiritNote
++  out.spiritNote = note and note:GetText() or nil
++  out.spiritNoteShown = note and note:IsShown() or false
 -  out.summary = summaryText()
    return out
  end
  
-@@ -259,114 +386,332 @@
+@@ -259,114 +391,350 @@
  
  -- ---------------------------------------------------------------------------
  -- One-time widget build. Everything created here is created exactly once.
@@ -670,6 +676,24 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
 +  count:SetTextColor(mr, mg, mb, ma)
    host.count = count
  
++  -- The spirit note (Jeremy's ruling, Dec 4, 2026): the unmeasured-spirit
++  -- decline, printed ONCE here when any judged row carries it, instead of
++  -- as a tail on every healer row (the rows no longer carry it — the
++  -- advisor's displayReason). The words are the advisor's own
++  -- (TOOLTIP_UI.spiritNoteText, the decline clause's sentence); this tab
++  -- only decides whether the condition is present in its rows, at render.
++  -- RE-HOME NOTE for the Phase 1 restructure (PR #188, held unmerged):
++  -- the note is anchored into THIS header layout. When that restructure
++  -- lands, give the note a home in the new header — do not drop it.
++  local note = SF.UI_CreateLabel(host, "", "GameFontNormalSmall")
++  note:SetPoint("TOPLEFT", host, "TOPLEFT", BODY_PAD, -(BODY_PAD + 22))
++  note:SetWidth(listWidth(host))
++  note:SetJustifyH("LEFT")
++  local nr, ng, nb, na = ledgerColor("ledgerMuted", C.textMuted)
++  note:SetTextColor(nr, ng, nb, na)
++  note:Hide()
++  host.spiritNote = note
++
    -- The show/hide toggle. Its label states what a click will DO.
    local toggle = SF.UI_CreateButton(host, "Show all", 130, 24)
 -  toggle:SetPoint("TOPRIGHT", -18, -12)
@@ -763,7 +787,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
      state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
      if state.layout then state.layout() end
    end
-@@ -405,42 +750,144 @@
+@@ -405,42 +773,144 @@
      end
    end
  
@@ -930,7 +954,7 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
    end
    state.layout()
  end
-@@ -455,20 +902,38 @@
+@@ -455,20 +925,62 @@
    host.toggle:SetLabel(state.showAll and "Upgrades only" or "Show all")
  
    local total = #state.rows
@@ -974,5 +998,29 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
 +    -- there would label an empty column.
 +    if (state.shown or 0) > 0 then host.colSlot:Show() else host.colSlot:Hide() end
    end
++
++  -- The spirit note, decided on THIS render's rows: shown when any judged
++  -- pair carries the unmeasured-spirit decline, and the column labels move
++  -- down to make its room (the viewport hangs off the labels, so it
++  -- follows). Hidden, the list keeps its exact pre-note layout. An advisor
++  -- that predates the helpers leaves the note hidden, as before.
++  local noteText = nil
++  local ui = ChestAdvisor and ChestAdvisor.tooltipUI
++  if type(ui) == "table" and type(ui.spiritUnmeasured) == "function"
++    and type(ui.spiritNoteText) == "function" then
++    for _, r in ipairs(state.rows) do
++      if ui.spiritUnmeasured(r) then noteText = ui.spiritNoteText() break end
++    end
++  end
++  if noteText ~= nil then
++    host.spiritNote:SetText(noteText)
++    host.spiritNote:Show()
++  else
++    host.spiritNote:Hide()
++  end
++  local labelTop = BODY_PAD + 34 + (noteText ~= nil and NOTE_H or 0)
++  host.columns:ClearAllPoints()
++  host.columns:SetPoint("TOPLEFT", host, "TOPLEFT", BODY_PAD, -labelTop)
++  host.columns:SetPoint("TOPRIGHT", host, "TOPRIGHT", -BODY_PAD, -labelTop)
  end
  
