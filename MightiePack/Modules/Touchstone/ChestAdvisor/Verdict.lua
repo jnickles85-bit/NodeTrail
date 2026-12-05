@@ -11078,6 +11078,21 @@ end
 -- SIZES, in tier order, read off the two stat tables (no weights).
 function Verdict.sizedTradeOffText(cand, eq, profile)
 	if type(profile) ~= "table" or type(profile.tiers) ~= "table" then return nil end
+	-- The sizes are NET swap deltas, in the same folded maths the verdict
+	-- itself used: on a list that reads Spell Power as Healing (the fold
+	-- orderVerdict applies before it judges), the worn side's Spell Power
+	-- is part of its Healing, so a candidate's +34 Healing against a worn
+	-- +30 Spell Power is a +4 gain. This segment once read the UNFOLDED
+	-- healer view and printed the gross +34 in a line whose fence clause
+	-- had already netted the same gain to 4 — two numbers for one fact,
+	-- the owner's Dec 4 report. The fold copies; the tables the model
+	-- ranked on are untouched, and a list that ranks Spell Power itself
+	-- never folds, here or there.
+	local sizeCand, sizeEq = cand, eq
+	if Verdict.healingAbsorbsSpellPower(profile) then
+		sizeCand = Verdict.foldSpellPowerIntoHealing(cand)
+		sizeEq = Verdict.foldSpellPowerIntoHealing(eq)
+	end
 	local gains, losses = {}, {}
 	local function amount(n)
 		if n == math.floor(n) then return string.format("%d", n) end
@@ -11086,7 +11101,7 @@ function Verdict.sizedTradeOffText(cand, eq, profile)
 	for _, tier in ipairs(profile.tiers) do
 		local stats = type(tier.stats) == "table" and tier.stats or {}
 		for _, w in ipairs(stats) do
-			local d = (tonumber(cand and cand[w]) or 0) - (tonumber(eq and eq[w]) or 0)
+			local d = (tonumber(sizeCand and sizeCand[w]) or 0) - (tonumber(sizeEq and sizeEq[w]) or 0)
 			if Verdict.ranksAsDifferent(d) then
 				local label = (#stats == 1 and type(tier.name) == "string") and tier.name
 					or tostring(Verdict.orderStatLabel(w))
