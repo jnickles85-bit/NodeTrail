@@ -1176,7 +1176,10 @@ function W.AttachTouchstone()
     -- Not created yet: the vendored entry point creates it, selects a tab and
     -- may show the splash.
     if type(W._sfShowMain) == "function" then
-      pcall(W._sfShowMain, "upgrades")
+      local ok, err = pcall(W._sfShowMain, "upgrades")
+      if not ok and type(pkg.ReportCaughtError) == "function" then
+        pkg.ReportCaughtError("the window attach", err)
+      end
       main = rawget(_G, "StatForgeMainFrame")
     end
   end

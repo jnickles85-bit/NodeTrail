@@ -45,6 +45,21 @@
 --   6. DRAWN is a separate question from VISIBLE (`C.Drawn`): a region is
 --      painted only when the frame that owns it has a non-zero rect. A
 --      height-less frame shows every flag as true and paints nothing.
+--   7. SCRIPT TYPES ARE PER-KIND (the blank-window bug, Dec 5, 2026). The
+--      client's script table is not one list for every frame: the click
+--      family (OnClick, OnDoubleClick, PreClick, PostClick) belongs to
+--      Button and its CheckButton child, and `SetScript` with a script
+--      the kind does not carry THROWS on the real client. The vendored
+--      summary tiles were plain Frames given an OnClick; the throw
+--      landed inside createMainFrame before the content frame existed,
+--      every page rendered empty, and this model — whose SetScript
+--      accepted anything — kept the suite green throughout. SetScript
+--      here validates the same way, as narrowly as the evidence
+--      supports: the click family is the proven case (the owner's
+--      client threw on exactly it, and every other click receiver in
+--      the pack is born a Button), while the hover scripts
+--      (OnEnter/OnLeave) stay universal because the client's Frame
+--      table itself carries them.
 --
 -- It is not a Blizzard emulator: it models the API surface this pack calls.
 -- Anything it does not model is absent rather than silently benign, so a spec
@@ -312,6 +327,12 @@ end
 C.FireScript = fire
 
 -- ── Frame construction ──────────────────────────────────────────────────────
+-- Rule 7's tables: the click family, and the kinds whose script table
+-- carries it (CheckButton derives from Button in the client).
+local CLICK_SCRIPTS = { OnClick = true, OnDoubleClick = true,
+  PreClick = true, PostClick = true }
+local BUTTON_KINDS = { Button = true, CheckButton = true }
+
 local function newFrame(kind, name, parent, template)
   C.createCount = C.createCount + 1
   local f = {
@@ -330,7 +351,17 @@ local function newFrame(kind, name, parent, template)
     strata = nil,          -- nil -> inherit the parent's
     _order = C.createCount,
   }
-  function f:SetScript(n, fn) self.scripts[n] = fn end
+  -- Rule 7 (see the header): the click family is a Button script type.
+  -- The real client throws on SetScript with a script the frame's kind
+  -- does not carry; so does this model, with the same blast radius —
+  -- the error propagates out of whatever build pass made the call.
+  function f:SetScript(n, fn)
+    if CLICK_SCRIPTS[n] and not BUTTON_KINDS[self.kind] then
+      error(("'%s' script is not available on a %s (Button scripts only)"):format(
+        tostring(n), tostring(self.kind)), 2)
+    end
+    self.scripts[n] = fn
+  end
   function f:GetScript(n) return self.scripts[n] end
   function f:HasScript(n) return self.scripts[n] ~= nil end
   function f:SetPoint(...) self.points[#self.points + 1] = { ... }; invalidateRect(self) end
