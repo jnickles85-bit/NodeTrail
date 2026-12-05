@@ -37,7 +37,15 @@ Concept A Phase 4 (UpgradesTab): the section title takes the heading serif (SF.A
 (phase-0-reason-wrap) Phase 0 of the visual pass (Dec 4): a pooled row's name/reason width was computed once in buildRow from whatever listWidth() returned at build time — the 780 fallback before the host settles, or a wider window — and no layout pass ever re-set it, so at a narrower width the reason wrapped at the stale width, ran past the card's right edge and was clipped by the viewport (Jeremy's Silkstream Cuffs screenshot). The text column's width now comes from one helper, textColumnWidth: buildRow takes its first width from it, and every layout pass re-applies it to each pooled row before heights are measured. tests/window_reason_wrap_spec.lua pins the column across a resize cycle.
 # (spirit-tail-rows) Jeremy's Dec 4 ruling: the Upgrades list prints the unmeasured-spirit note ONCE above the list when any judged row carries the decline (the advisor's spiritUnmeasured/spiritNoteText, asked at render), the column labels shift down by NOTE_H to make its room, and UpgradesTabState exposes the note. The build carries a RE-HOME NOTE for PR #188's held restructure. tests/touchstone_spirit_tail_spec.lua pins it.
 Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's tooltip border (T.art 'cardBorder', an edge file on a mouse-dead overlay frame) when the host theme's probe finds it on this client, replacing the shipped card-edge slices, and paintCard tints it with the same cardLine/cardLineHover tokens. Unresolved, no overlay is built and the slices stand exactly as before. Presentation only.
-@@ -15,9 +15,11 @@
+(upgrades-view-fixes) Dec 5, 2026: the binary Show-all toggle becomes a verdict filter whose button label names the current state (Showing: All / Upgrades / Trade-offs / Refused / Can't judge), set by the button (All <-> Upgrades; from a tile verdict, back to All) or by the stat tiles through SF.UpgradesTabSetFilter; rows gain a DETAIL font string under the headline reason (smaller, dimmer), both reason strings take 2px line spacing, and headline + detail are capped at three lines together in the layout pass (the tooltip keeps the full text). The spirit note's stale PR #188 comment is corrected — the restructure shipped in v0.3.50-beta and kept the note's home.
+@@ -8,23 +8,25 @@ if TouchstoneSkip then return end
+ --- advisor's own answer list. Every row is one bag item that has a verdict, read
+ --- from `ChestAdvisor.getVerdicts()` — the scan's own record — and NOTHING here
+ --- judges anything. There is no second comparator, no re-derived number and no
+ --- second source of truth. If a row is missing, the scan did not produce it; if a
+ --- row is wrong, the scan produced it wrong. This file is a VIEW.
+ ---
+ --- Reuses, deliberately, rather than rebuilding:
  ---   * the verdict data — ChestAdvisor.getVerdicts();
  ---   * the item's real client icon — C_Item.GetItemIconByID (the toast's own read);
  ---   * the item's name / rarity — C_Item.GetItemInfo (the tooltip's own read);
@@ -52,7 +60,21 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
  ---   * the tooltip — the client's own GameTooltip: SetOwner + SetHyperlink, which
  ---     is exactly the surface the advisor's existing TooltipDataProcessor post-call
  ---     already annotates with the Touchstone verdict line. Hovering a row shows the
-@@ -40,11 +42,64 @@
+ ---     REAL item tooltip with the SAME line the bag hover shows; a second tooltip
+ ---     implementation is exactly what the card forbids.
+ ---
+ --- B8 (card t_b7b5f60c). Every widget below is created ONCE per host frame and is
+ --- then re-bound. `build` runs on the first render only; `repopulate` runs on every
+ --- later refresh and only ever calls SetText / SetTexture / Show / Hide on pooled
+ --- objects. WoW never frees a frame, so a tab that re-creates its tree on each
+@@ -33,25 +35,84 @@ if TouchstoneSkip then return end
+ 
+ StatForge = StatForge or {}
+ local SF = StatForge
+ local C = SF.Colors
+ 
+ -- The marker texture the bag arrow and the toast both use. Loaded BY PATH (a
+ -- texture is not a loadable file — listing it in the TOC raises at login). The
  -- path comes from SF.AssetPath, resolved where the texture is set: a host that
  -- vendors these files keeps them under its own folder and sets the base once.
  
@@ -79,6 +101,12 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +local PAD_BOTTOM  = LIST.padBottom or 12
 +local NAME_SIZE   = LIST.nameSize or 14.5
 +local REASON_SIZE = LIST.reasonSize or 12
++-- The reason's second voice (Dec 5, 2026): the DETAIL line under the
++-- headline — smaller than the reason by a step, in the dim token, with
++-- the same 2px of line spacing the headline carries.
++local DETAIL_SIZE = math.max(9, REASON_SIZE - 2)
++local DETAIL_GAP  = 1     -- headline -> detail
++local REASON_SPACING = 2  -- px of line spacing on the reason text
 +local LABEL_SIZE  = LIST.labelSize or 9.5 -- the column-label line, uppercase
 +-- Concept A Phase 2 (Nov 30): the row is a CARD. Its metrics ride the same
 +-- token read, with the same literal fallbacks for a load without the pack.
@@ -122,7 +150,21 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
  
  -- The verdict the advisor reports for a genuine trade-off. Read off the
  -- comparator when it is present (never a second hard-coded truth), with the bare
-@@ -71,28 +126,64 @@
+ -- literal only as the load-order fallback — the same posture ChestAdvisor.lua
+ -- itself takes toward Verdict.
+ local function tradeOffWord()
+   local V = rawget(_G, "Verdict")
+   if type(V) == "table" and type(V.TRADE_OFF) == "string" then return V.TRADE_OFF end
+   return "TRADE_OFF"
+ end
+@@ -64,43 +125,94 @@ local function verdictRank(v)
+   if v == tradeOffWord() then return 2 end
+   return 3
+ end
+ 
+ -- Does this row carry a MARK (an arrow or a chip)? The toggle narrows the list
+ -- to these; everything else is the "no change" tail.
+ local function isMarked(v)
    return verdictRank(v) <= 2
  end
  
@@ -143,11 +185,6 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 -    local ok, r, g, b = pcall(GetItemQualityColor, quality)
 -    if ok and type(r) == "number" and type(g) == "number" and type(b) == "number" then
 -      return r, g, b
--    end
--  end
--  local c = FALLBACK_QUALITY[quality or 1] or FALLBACK_QUALITY[1]
--  return c[1], c[2], c[3]
--end
 +-- The verdict's COLOUR is the information (card t_07f778ca, PART B): green when
 +-- equipping is right, amber when it is a trade-off, grey when it is refused.
 +-- One function, so the marker glyph and the verdict word beside it can never be
@@ -177,7 +214,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +    if type(ui.wordFor) == "function" then
 +      local word = ui.wordFor(row)
 +      if word ~= nil then return tostring(word) end
-+    end
+     end
 +    if type(ui.word) == "function" then
 +      local word = ui.word(token)
 +      if word ~= nil then return tostring(word) end
@@ -200,16 +237,48 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  return (type(row) == "table" and type(row.reason) == "string") and row.reason or ""
 +end
 +
++-- The row's HEADLINE and DETAIL (Jeremy, Dec 5, 2026): the advisor
++-- composes both from the row's structured fields (TOOLTIP_UI.rowText —
++-- the decider first, the sized trade and notes after), so this tab
++-- keeps no second composer either. nil headline when the row's shape
++-- carries no structured decider: the row then shows displayReason, as
++-- it did before this change.
++local function rowTextOf(row)
++  local ui = ChestAdvisor and ChestAdvisor.tooltipUI
++  if type(ui) == "table" and type(ui.rowText) == "function" then
++    local head, det = ui.rowText(row)
++    if type(head) == "string" then return head, det end
+   end
+-  local c = FALLBACK_QUALITY[quality or 1] or FALLBACK_QUALITY[1]
+-  return c[1], c[2], c[3]
++  return nil, nil
+ end
+ 
 +-- NO RARITY COLOUR ON THE NAME (card t_07f778ca, PART B). The drawing's rule is
 +-- that "the verdict carries the colour and the weight": a row with a blue item
 +-- name AND a green verdict AND an amber trade-off is five colours in three
 +-- lines, which is the "panel of panels" look the reshape card ended. The name is
 +-- the anchor in the ledger's text colour; the verdict is the only coloured word.
 +-- (The rarity is still recorded on the row — `quality` — it is just not painted.)
- 
++
  -- The item's name and rarity from the client's own read. Never fabricated: a
  -- miss falls back to the link's own bracket text, and only then to a literal.
-@@ -116,16 +207,12 @@
+ local function itemIdentity(link)
+   local name, quality = nil, nil
+   if C_Item and type(C_Item.GetItemInfo) == "function" then
+     -- pcall prepends the success flag, so the client's returns shift by one:
+     -- [1]=ok, [2]=name, [3]=link, [4]=quality. Collected in a table because the
+     -- call returns many values and only two of them are wanted here.
+     local r = { pcall(C_Item.GetItemInfo, link) }
+     if r[1] then
+@@ -109,271 +221,772 @@ local function itemIdentity(link)
+     end
+   end
+   if name == nil and type(link) == "string" then
+     local bracket = link:match("%[(.-)%]")
+     if bracket and bracket ~= "" then name = bracket end
+   end
+   if name == nil then name = "item" end
    return name, quality
  end
  
@@ -232,14 +301,19 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
  
  -- Open the bags so the player can see the cell the row is about. Guarded against
  -- every name this client family has used; the sweep card owns marker behaviour,
-@@ -138,6 +225,32 @@
+ -- so nothing here flashes or touches a cell.
+ local OPENERS = { "OpenAllBags", "ToggleAllBags", "OpenBackpack", "ToggleBackpack" }
+ local function openBags()
+   for _, name in ipairs(OPENERS) do
+     local fn = rawget(_G, name)
+     if type(fn) == "function" then
        pcall(fn)
        return true
      end
-+  end
-+  return false
-+end
-+
+   end
+   return false
+ end
+ 
 +-- Shift-click a row: put the item's link in the chat edit box, the way every
 +-- other item list in the game does (UI/UX audit §4.1: links were displayed
 +-- everywhere and insertable nowhere — the player had to find the physical
@@ -262,11 +336,21 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  if type(ChatFrame_OpenChat) == "function" then
 +    local ok = pcall(ChatFrame_OpenChat, link)
 +    if ok then return true end
-   end
-   return false
- end
-@@ -154,9 +267,18 @@
-       rows[#rows + 1] = {
++  end
++  return false
++end
++
+ -- Rows, in the card's order: UPGRADE, then TRADE_OFF, then the rest. The tail
+ -- inside a rank is ordered by name then link, so the list is repeatable rather
+ -- than dependent on pairs() order.
+ local function buildRows(verdicts)
+   local rows = {}
+   if type(verdicts) ~= "table" then return rows end
+   for link, row in pairs(verdicts) do
+     if type(row) == "table" and type(row.verdict) == "string" then
+       local name, quality = itemIdentity(link)
+-      rows[#rows + 1] = {
++      local tabRow = {
          link     = link,
          verdict  = row.verdict,
 +        -- Card t_c8970547: the model's own answer rides into the tab with the
@@ -274,6 +358,17 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +        -- advisor), never re-derived from the token, and it is nil on every row
 +        -- the model did not answer — exactly the shape the advisor records.
 +        arbitration = (type(row.arbitration) == "table") and row.arbitration or nil,
++        -- The judgement record (Dec 5, 2026): the comparator detail's
++        -- structured fields, the headline composer's whole input. The
++        -- flat fields under it are the record's own, carried so the
++        -- composer's fallbacks (a weighted row's total and tiebreak)
++        -- read the same values the tooltip reads.
++        judgement = (type(row.judgement) == "table") and row.judgement or nil,
++        weighted = row.weighted,
++        tiebreak = (type(row.tiebreak) == "string") and row.tiebreak or nil,
++        decidedBy = (type(row.decidedBy) == "string") and row.decidedBy or nil,
++        caveat = (type(row.caveat) == "string") and row.caveat or nil,
++        tradeOffText = (type(row.tradeOffText) == "string") and row.tradeOffText or nil,
          reason   = (type(row.reason) == "string") and row.reason or "",
          slotWord = (type(row.slotWord) == "string") and row.slotWord or "slot",
          id       = row.id,
@@ -284,14 +379,95 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
          name     = name,
          quality  = quality,
          rank     = verdictRank(row.verdict),
-@@ -182,40 +304,51 @@
-   rendered = {},   -- the rows the toggle admits
+       }
++      -- The headline and the detail, composed ONCE per row build from
++      -- the structured fields (rowTextOf). headline nil keeps the
++      -- displayReason path; detailText nil draws no second string.
++      tabRow.headline, tabRow.detailText = rowTextOf(tabRow)
++      rows[#rows + 1] = tabRow
+     end
+   end
+   table.sort(rows, function(a, b)
+     if a.rank ~= b.rank then return a.rank < b.rank end
+     if a.name ~= b.name then return a.name < b.name end
+     return tostring(a.link) < tostring(b.link)
+   end)
+   return rows
+ end
+ 
+ -- ---------------------------------------------------------------------------
+--- Tab state. `showAll` gates the non-marked tail. It defaults ON so that a fresh
+--- window shows exactly the rows getVerdicts() returned (AC-B); the toggle is an
+--- explicit narrowing, never a hidden filter.
++-- Tab state. The FILTER names the verdict bucket the list is narrowed
++-- to: nil (every row — the default, so a fresh window shows exactly
++-- what getVerdicts() returned, AC-B), "UPGRADE", the trade-off token,
++-- "REFUSED" (every row that is none of the named buckets and not
++-- BLOCKED), or "UNKNOWN". The toggle button's label always names the
++-- CURRENT state ("Showing: All" / "Showing: Upgrades" / …) — Jeremy,
++-- Dec 5, 2026: the old label stated what a click would DO ("Upgrades
++-- only" over an unfiltered list), which read as the filter already on.
++-- The stat tiles set the same filter (SF.UpgradesTabSetFilter); the
++-- button toggles All <-> Upgrades, and from a tile-set verdict a click
++-- returns to All.
+ -- ---------------------------------------------------------------------------
+ local state = {
+-  showAll  = true,
++  filter   = nil,
+   rows     = {},   -- every row, sorted (the card's order)
+-  rendered = {},   -- the rows the toggle admits
++  rendered = {},   -- the rows the filter admits
    pool     = {},   -- one Button per index, created once
    offset   = 0,
 +  shown    = 0,    -- rows on the page the layout last placed
    host     = nil,
    layout   = nil,
  }
+ 
+--- A read-only snapshot for the tests. Mirrors the toastState() convention: the
+--- tab exposes what it drew, it does not re-derive it.
+---   * `rows`    — every row, in the card's sort order (the full verdict set);
+---   * `admitted`— the rows the toggle currently admits (a subset of `rows`);
+---   * `shown`   — how many of the admitted rows are inside the visible window.
++-- The toggle's label for a filter value: the state named, never the
++-- action. The trade-off label is keyed by the comparator's own token.
++local function filterLabel(filter)
++  if filter == nil then return "Showing: All" end
++  if filter == "UPGRADE" then return "Showing: Upgrades" end
++  if filter == tradeOffWord() then return "Showing: Trade-offs" end
++  if filter == "REFUSED" then return "Showing: Refused" end
++  if filter == "UNKNOWN" then return "Showing: Can't judge" end
++  return "Showing: All"
++end
+ 
+-local function summaryText()
+-  local total = #state.rows
+-  if total == 0 then return "" end
+-  local n = 0
+-  for _, r in ipairs(state.rows) do
+-    if r.verdict == "UPGRADE" then n = n + 1 end
++-- Does the current filter admit this row? The REFUSED bucket mirrors
++-- the summary's counting exactly (W.Summary in the pack window): a
++-- row that is not an upgrade, a trade-off or a can't-judge — and not
++-- BLOCKED, which is its own kind with no tile and no filter entry, so
++-- it shows under All alone.
++local function filterAdmits(row)
++  local f = state.filter
++  if f == nil then return true end
++  local v = row.verdict
++  if f == "REFUSED" then
++    return v ~= "UPGRADE" and v ~= tradeOffWord()
++      and v ~= "UNKNOWN" and v ~= "BLOCKED"
+   end
+-  local shown = #state.rendered
+-  local lead = (n == 0) and "nothing worth taking" or (n .. " worth taking")
+-  local s = lead .. "  ·  " .. shown .. " of " .. total
+-    .. " item" .. (total == 1 and "" or "s")
+-  if shown > VISIBLE then
+-    s = s .. "  ·  rows " .. tostring(state.offset + 1) .. "-"
+-      .. tostring(math.min(state.offset + VISIBLE, shown))
++  return v == f
++end
 +
 +-- The list's width is DERIVED (Concept A Phase 3): the rail took a fixed
 +-- slice of the body, so the old ROW_W constant could only be wrong. The
@@ -302,7 +478,8 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  local w = 0
 +  if type(h) == "table" and type(h.GetWidth) == "function" then
 +    w = h:GetWidth() or 0
-+  end
+   end
+-  return s
 +  if type(w) ~= "number" or w <= 0 then return ROW_W_FALLBACK end
 +  return math.max(320, w - BODY_PAD * 2)
 +end
@@ -320,36 +497,18 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  local w = listWidth() - ROW_INSET * 2 - textLeft - CHANGE_W - CARD_PAD - 8
 +  if w < 120 then w = 120 end
 +  return w
-+end
+ end
  
- -- A read-only snapshot for the tests. Mirrors the toastState() convention: the
- -- tab exposes what it drew, it does not re-derive it.
- --   * `rows`    — every row, in the card's sort order (the full verdict set);
- --   * `admitted`— the rows the toggle currently admits (a subset of `rows`);
----   * `shown`   — how many of the admitted rows are inside the visible window.
--
--local function summaryText()
--  local total = #state.rows
--  if total == 0 then return "" end
--  local n = 0
--  for _, r in ipairs(state.rows) do
--    if r.verdict == "UPGRADE" then n = n + 1 end
--  end
--  local shown = #state.rendered
--  local lead = (n == 0) and "nothing worth taking" or (n .. " worth taking")
--  local s = lead .. "  ·  " .. shown .. " of " .. total
--    .. " item" .. (total == 1 and "" or "s")
--  if shown > VISIBLE then
--    s = s .. "  ·  rows " .. tostring(state.offset + 1) .. "-"
--      .. tostring(math.min(state.offset + VISIBLE, shown))
--  end
--  return s
--end
--
++-- A read-only snapshot for the tests. Mirrors the toastState() convention: the
++-- tab exposes what it drew, it does not re-derive it.
++--   * `rows`    — every row, in the card's sort order (the full verdict set);
++--   * `admitted`— the rows the toggle currently admits (a subset of `rows`);
 +--   * `shown`   — how many of the admitted rows the layout placed on the page.
  function SF.UpgradesTabState()
    local out = {
-     showAll  = state.showAll,
+-    showAll  = state.showAll,
++    showAll  = state.filter == nil,
++    filter   = state.filter or "ALL",
      total    = #state.rows,
      admitted = #state.rendered,
 -    shown    = 0,
@@ -357,8 +516,19 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
      offset   = state.offset,
      rows     = {},
      rendered = {},
-@@ -232,17 +365,16 @@
+   }
+   for i, r in ipairs(state.rows) do
+     out.rows[i] = {
+       link = r.link, verdict = r.verdict, reason = r.reason,
        slotWord = r.slotWord, name = r.name, rank = r.rank,
++      headline = r.headline, detail = r.detailText,
+     }
+   end
+   for i, r in ipairs(state.rendered) do
+     out.rendered[i] = {
+       link = r.link, verdict = r.verdict, reason = r.reason,
+       slotWord = r.slotWord, name = r.name, rank = r.rank,
++      headline = r.headline, detail = r.detailText,
      }
    end
 -  for i = 1, #state.rendered do
@@ -368,6 +538,13 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 -  end
 -  -- nil when the header was never built: a literal fallback here would let a
 -  -- missing header pass for a present one.
++  -- The toggle's label and the section head's count line, as drawn:
++  -- the filter's public face, read off the widgets rather than
++  -- re-derived, so a spec sees what the player sees.
++  local toggle = state.host and state.host.toggle
++  out.toggleLabel = toggle and toggle.label and toggle.label:GetText() or nil
++  local count = state.host and state.host.count
++  out.subheader = count and count:GetText() or nil
 +  -- StatForge #129, folded: the pack's third column label IS the slot header
 +  -- (one font string, not a second one). nil when the header was never built:
 +  -- a literal fallback here would let a missing header pass for a present one.
@@ -382,7 +559,67 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    return out
  end
  
-@@ -259,114 +391,388 @@
+--- The show/hide toggle, callable from a test as well as from the button. Returns
+--- the new setting. It changes the ROW SET only — the verdict data is untouched.
+-function SF.UpgradesTabSetShowAll(on)
+-  state.showAll = on and true or false
++-- Set the verdict filter, by the SUMMARY's key — the stat tiles'
++-- vocabulary (UI.lua's TILE_DEFS) plus "all". Callable from the tiles
++-- and from a test, as well as reached by the toggle through
++-- SF.UpgradesTabToggleFilter. It changes the ROW SET only — the
++-- verdict data is untouched. Returns the filter now in force (nil for
++-- All).
++local FILTER_BY_KEY = {
++  all      = false,  -- false marks "clear the filter" below
++  upgrade  = "UPGRADE",
++  refused  = "REFUSED",
++  unknown  = "UNKNOWN",
++}
++function SF.UpgradesTabSetFilter(key)
++  if key == "tradeoff" then
++    state.filter = tradeOffWord()
++  elseif FILTER_BY_KEY[key] ~= nil then
++    local f = FILTER_BY_KEY[key]
++    -- Written out longhand on purpose: `cond and nil or f` evaluates
++    -- to f when cond holds (the and-nil collapses), which would park
++    -- the filter at false — a state nothing admits and the label
++    -- reads as All.
++    if f == false then state.filter = nil else state.filter = f end
++  else
++    return state.filter
++  end
+   state.offset = 0
+   if state.host and state.layout then
+     SF.RefreshActiveTab()
+   end
+-  return state.showAll
++  return state.filter
++end
++
++-- The toggle button's own action: All <-> Upgrades. From a tile-set
++-- verdict (Trade-offs / Refused / Can't judge) a click returns to All
++-- — the reading flagged in the change's PR: the button is the way
++-- back, the tiles are the way in.
++function SF.UpgradesTabToggleFilter()
++  if state.filter == nil then
++    return SF.UpgradesTabSetFilter("upgrade")
++  end
++  return SF.UpgradesTabSetFilter("all")
++end
++
++-- The pre-filter seam, kept for its existing callers: "show all" is
++-- the All filter, and its opposite is the Upgrades filter the button
++-- toggles to (the old marked-only middle state — upgrades AND
++-- trade-offs — is retired with the binary toggle; the trade-off tile
++-- is that view now). Returns whether the list is unfiltered.
++function SF.UpgradesTabSetShowAll(on)
++  if on then
++    SF.UpgradesTabSetFilter("all")
++  else
++    SF.UpgradesTabSetFilter("upgrade")
++  end
++  return state.filter == nil
+ end
  
  -- ---------------------------------------------------------------------------
  -- One-time widget build. Everything created here is created exactly once.
@@ -479,8 +716,6 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 -  row:SetHeight(ROW_H)
 -  row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -((index - 1) * ROW_H))
 -  row:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -((index - 1) * ROW_H))
--
--  local icon = row:CreateTexture(nil, "ARTWORK")
 +  row:SetHeight(CARD_MIN)
 +  -- No pitch baked in here (card t_4e5ad8a4). The row's own height is set from
 +  -- its measured text and it is PLACED by the stacking pass (SF.StackRow), so a
@@ -559,7 +794,8 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  local wr, wg, wb = ledgerColor("pillText", C.bg)
 +  well:SetColorTexture(wr, wg, wb, 0.9)
 +  row.iconWell = well
-+
+ 
+-  local icon = row:CreateTexture(nil, "ARTWORK")
 +  local icon = card:CreateTexture(nil, "OVERLAY")
    icon:SetSize(ICON, ICON)
 -  icon:SetPoint("LEFT", ROW_INSET, 0)
@@ -628,6 +864,11 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  reason:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -NAME_GAP)
 +  reason:SetWidth(textWidth)
    reason:SetJustifyH("LEFT")
++  -- 2px of line spacing on the reason text (Jeremy, Dec 5, 2026).
++  -- Probed: a client (or harness) without the call keeps the default.
++  if type(reason.SetSpacing) == "function" then
++    reason:SetSpacing(REASON_SPACING)
++  end
    row.reason = reason
  
 -  local slot = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -635,10 +876,25 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 -  slot:SetJustifyH("RIGHT")
 -  slot:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
 -  row.slot = slot
--
--  -- Hover: the client's own tooltip, on the item's own link. The advisor's
--  -- existing post-call adds the Touchstone verdict line to it on the live
--  -- client; no second tooltip path is built here.
++  -- The DETAIL string: the reason's second line of voice — the sized
++  -- trade and the notes, smaller and dimmer than the headline above
++  -- it, sharing its column and its spacing. Hidden unless the row
++  -- carries detail text; the layout pass owns its width exactly as it
++  -- owns the reason's (Phase 0's rule: widths are re-applied before
++  -- measuring, never baked at build).
++  local detail = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
++  ledgerFont(detail, DETAIL_SIZE)
++  detail:SetPoint("TOPLEFT", reason, "BOTTOMLEFT", 0, -DETAIL_GAP)
++  detail:SetWidth(textWidth)
++  detail:SetJustifyH("LEFT")
++  local dtr, dtg, dtb, dta = ledgerColor("ledgerDim", C.textDim)
++  detail:SetTextColor(dtr, dtg, dtb, dta)
++  if type(detail.SetSpacing) == "function" then
++    detail:SetSpacing(REASON_SPACING)
++  end
++  detail:Hide()
++  row.detail = detail
++
 +  -- The change column: the same width as the token, right-aligned, dim.
 +  local change = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 +  ledgerFont(change, REASON_SIZE)
@@ -648,7 +904,10 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  local dr, dg, db, da = ledgerColor("ledgerDim", C.textDim)
 +  change:SetTextColor(dr, dg, db, da)
 +  row.change = change
-+
+ 
+-  -- Hover: the client's own tooltip, on the item's own link. The advisor's
+-  -- existing post-call adds the Touchstone verdict line to it on the live
+-  -- client; no second tooltip path is built here.
 +  -- Hover: the card lifts (the audit's missing hover background) AND the
 +  -- client's own tooltip opens on the item's own link. The advisor's existing
 +  -- post-call adds the Touchstone verdict line to it on the live client; no
@@ -683,9 +942,61 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +-- padding and the inter-card gap. CARD_MIN is a floor, not a pitch: a one-line
 +-- row keeps the floor, a three-line reason makes the card taller and the next
 +-- card starts below it — the rule this file must never lose (card t_4e5ad8a4).
++-- A font string's wrapped line count at its current width, from its
++-- measured height: a line is the glyph size at the client's 1.35
++-- line-height factor (the harness models the same factor), plus the
++-- string's own line spacing between lines.
++local function fsLines(fs)
++  if type(fs) ~= "table" or type(fs.GetHeight) ~= "function" then return 1 end
++  local h = fs:GetHeight() or 0
++  if h <= 0 then return 0 end
++  local size = REASON_SIZE
++  if type(fs.GetFont) == "function" then
++    local _, s = fs:GetFont()
++    if type(s) == "number" and s > 0 then size = s end
++  end
++  local spacing = 0
++  if type(fs.GetSpacing) == "function" then spacing = fs:GetSpacing() or 0 end
++  local lh = size * 1.35 + spacing
++  if lh <= 0 then return 1 end
++  return math.max(1, math.floor((h + spacing) / lh + 0.5))
++end
++
++-- THE 3-LINE CAP (Jeremy, Dec 5, 2026): the visible reason — headline
++-- plus detail together — never runs past three lines in the card;
++-- whatever does not fit lives in the item tooltip, which keeps the
++-- full text. The DETAIL is what gives: its trailing words drop until
++-- the pair fits. The row record's stored detail is never touched —
++-- the trim is re-derived from it on every layout pass, so a wider
++-- window restores the words.
++local REASON_MAX_LINES = 3
++local function capRowText(row)
++  local detail = row.detail
++  if type(detail) ~= "table" or not detail:IsShown() then return end
++  local full = row.__detailFull
++  if type(full) ~= "string" then return end
++  local text = full
++  local guard = 0
++  while fsLines(row.reason) + fsLines(detail) > REASON_MAX_LINES
++    and guard < 200 do
++    guard = guard + 1
++    local shorter = text:gsub("%s+[^%s]+$", "")
++    if shorter == text or shorter == "" then
++      text = ""
++      break
++    end
++    text = shorter
++    detail:SetText(text)
++  end
++  if text == "" then detail:Hide() end
++end
++
 +local function rowHeight(row)
 +  local textH = PILL_H + PILL_GAP + (row.itemName:GetHeight() or 0)
 +    + NAME_GAP + (row.reason:GetHeight() or 0)
++  if type(row.detail) == "table" and row.detail:IsShown() then
++    textH = textH + DETAIL_GAP + (row.detail:GetHeight() or 0)
++  end
 +  local changeH = row.change:GetHeight() or 0
 +  local inner = WELL
 +  if textH > inner then inner = textH end
@@ -714,16 +1025,20 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  local mr, mg, mb, ma = ledgerColor("ledgerMuted", C.textMuted)
 +  count:SetTextColor(mr, mg, mb, ma)
    host.count = count
-+
+ 
+-  -- The show/hide toggle. Its label states what a click will DO.
+-  local toggle = SF.UI_CreateButton(host, "Show all", 130, 24)
+-  toggle:SetPoint("TOPRIGHT", -18, -12)
 +  -- The spirit note (Jeremy's ruling, Dec 4, 2026): the unmeasured-spirit
 +  -- decline, printed ONCE here when any judged row carries it, instead of
 +  -- as a tail on every healer row (the rows no longer carry it — the
 +  -- advisor's displayReason). The words are the advisor's own
 +  -- (TOOLTIP_UI.spiritNoteText, the decline clause's sentence); this tab
 +  -- only decides whether the condition is present in its rows, at render.
-+  -- RE-HOME NOTE for the Phase 1 restructure (PR #188, held unmerged):
-+  -- the note is anchored into THIS header layout. When that restructure
-+  -- lands, give the note a home in the new header — do not drop it.
++  -- The Phase 1 restructure (PR #188, shipped in v0.3.50-beta) kept the
++  -- note in THIS header layout — between the tiles and the list, its
++  -- placement pinned by tests/window_spirit_note_placement_spec.lua.
++  -- It stays here: do not drop it in a future restructure.
 +  local note = SF.UI_CreateLabel(host, "", "GameFontNormalSmall")
 +  note:SetPoint("TOPLEFT", host, "TOPLEFT", BODY_PAD, -(BODY_PAD + 22))
 +  note:SetWidth(listWidth(host))
@@ -732,13 +1047,15 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  note:SetTextColor(nr, ng, nb, na)
 +  note:Hide()
 +  host.spiritNote = note
- 
-   -- The show/hide toggle. Its label states what a click will DO.
-   local toggle = SF.UI_CreateButton(host, "Show all", 130, 24)
--  toggle:SetPoint("TOPRIGHT", -18, -12)
++
++  -- The filter toggle. Its label states the CURRENT filter ("Showing:
++  -- All"), never what a click will do — the widest label ("Showing:
++  -- Can't judge") sets the width.
++  local toggle = SF.UI_CreateButton(host, "Showing: All", 160, 24)
 +  toggle:SetPoint("TOPRIGHT", -BODY_PAD, -(BODY_PAD - 8))
    toggle:SetScript("OnClick", function()
-     SF.UpgradesTabSetShowAll(not state.showAll)
+-    SF.UpgradesTabSetShowAll(not state.showAll)
++    SF.UpgradesTabToggleFilter()
    end)
    host.toggle = toggle
  
@@ -802,7 +1119,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 -  rowParent:SetSize(780, VISIBLE * ROW_H)
 +  rowParent:SetWidth(listWidth(host))
    host.rowParent = rowParent
--
+ 
 -  -- Column header over the slot text. Anchored to rowParent, not the viewport:
 -  -- row slot text sits at rowParent's right edge minus 10, and rowParent is a
 -  -- fixed 780 wide while the viewport stretches with the window. The viewport's
@@ -815,7 +1132,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 -  colSlot:SetText("SLOT")
 -  colSlot:Hide()
 -  host.colSlot = colSlot
- 
+-
    local function scrollBy(delta)
      if type(delta) ~= "number" or delta == 0 then return end
      local shown = #state.rendered
@@ -826,7 +1143,37 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
      state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
      if state.layout then state.layout() end
    end
-@@ -405,42 +811,144 @@
+   viewport:SetScript("OnMouseWheel", function(_, delta) scrollBy(-(delta or 0)) end)
+   host.scrollBy = scrollBy
+ 
+   local empty = SF.UI_CreateLabel(host,
+     "No verdicts yet — open your bags, or run /up rescan.", "GameFontHighlight")
+   empty:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 20, -40)
+   empty:SetWidth(600)
+@@ -383,98 +996,264 @@ local function build(host)
+ 
+   state.host = host
+ end
+ 
+ -- ---------------------------------------------------------------------------
+ -- Repopulate. Reads the pool; creates a row only when the pool is too small, so
+ -- a tab switch or a rescan reuses the same frames.
+ -- ---------------------------------------------------------------------------
+ local function repopulate(host)
+   state.rows = buildRows(ChestAdvisor and ChestAdvisor.getVerdicts())
+-  local keepAll = state.showAll
+   state.rendered = {}
+   for _, r in ipairs(state.rows) do
+-    if keepAll or isMarked(r.verdict) then
++    if filterAdmits(r) then
+       state.rendered[#state.rendered + 1] = r
+     end
+   end
+ 
+   local n = #state.rendered
+   for i = 1, n do
+     if not state.pool[i] then
+       state.pool[i] = buildRow(host.rowParent, i)
      end
    end
  
@@ -850,6 +1197,9 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +    for _, pooled in ipairs(state.pool) do
 +      pooled.itemName:SetWidth(textWidth)
 +      pooled.reason:SetWidth(textWidth)
++      if type(pooled.detail) == "table" then
++        pooled.detail:SetWidth(textWidth)
++      end
 +    end
      for i, row in ipairs(state.pool) do
        local r = state.rendered[i]
@@ -858,12 +1208,11 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +      if r then
          row.__link = r.link
 -        row.slot:SetText(r.slotWord)
--
--        local qr, qg, qb = qualityColor(r.quality)
 +        -- The change column: what this verdict would change (the advisor's own
 +        -- slot word — the same word its tooltip uses), dim and right-aligned.
 +        row.change:SetText(r.slotWord or "")
-+
+ 
+-        local qr, qg, qb = qualityColor(r.quality)
 +        -- The name is the anchor: one line, the ledger's text colour (PART B).
 +        -- The verdict, not the item's rarity, carries the colour.
          row.itemName:SetText(r.name)
@@ -885,9 +1234,29 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +
 +        -- The reason: its OWN line under the name, muted — secondary, but
 +        -- readable; never dimmed into the background and never beside the name.
-+        row.reason:SetText(displayReason(r))
++        -- Dec 5, 2026: the line is the HEADLINE (the decider, composed
++        -- from the row's structured fields at build) when the row carries
++        -- one, and the display reason when it does not; the DETAIL string
++        -- under it carries the trade and the notes, capped with the
++        -- headline at three lines between them (capRowText).
++        if r.headline ~= nil then
++          row.reason:SetText(r.headline)
++        else
++          row.reason:SetText(displayReason(r))
++        end
 +        local rr, rg, rb, ra = ledgerColor("ledgerMuted", C.textMuted)
 +        row.reason:SetTextColor(rr, rg, rb, ra)
++        if type(row.detail) == "table" then
++          if type(r.detailText) == "string" and r.detailText ~= "" then
++            row.__detailFull = r.detailText
++            row.detail:SetText(r.detailText)
++            row.detail:Show()
++          else
++            row.__detailFull = nil
++            row.detail:Hide()
++          end
++          capRowText(row)
++        end
 +
 +        -- The verdict: the WORD is the row's (card t_c8970547 — an arbitrated
 +        -- pair reads the model's word here exactly as it does in the tooltip),
@@ -906,17 +1275,15 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +          row.pillMid:SetVertexColor(vr, vg, vb, 1)
 +          local pr, pg, pb, pa = ledgerColor("pillText", C.bg)
 +          row.verdictWord:SetTextColor(pr, pg, pb, pa)
-         else
--          row.mark:Hide()
++        else
 +          local dr, dg, db = ledgerColor("cardLine", C.border)
 +          row.pillCapL:SetVertexColor(dr, dg, db, 1)
 +          row.pillCapR:SetVertexColor(dr, dg, db, 1)
 +          row.pillMid:SetVertexColor(dr, dg, db, 1)
 +          local tr, tg, tb, ta = ledgerColor("ledgerText", C.text)
 +          row.verdictWord:SetTextColor(tr, tg, tb, ta)
-         end
- 
--        row:Show()
++        end
++
 +        -- The icon: the toast's own guarded read. The item id comes from the
 +        -- row's recorded id when it carries one, else from the row's own LINK
 +        -- (a live hyperlink carries item:<id> — the same parse the advisor's
@@ -959,10 +1326,12 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +        if iconTex ~= nil then
 +          row.icon:SetTexture(iconTex)
 +          row.icon:Show()
-+        else
+         else
+-          row.mark:Hide()
 +          row.icon:Hide()
-+        end
-+
+         end
+ 
+-        row:Show()
 +        row:SetHeight(rowHeight(row))
        else
          row.__link = nil
@@ -993,8 +1362,16 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    end
    state.layout()
  end
-@@ -455,21 +963,63 @@
-   host.toggle:SetLabel(state.showAll and "Upgrades only" or "Show all")
+ 
+ local function render(host)
+   if state.host ~= host then
+     build(host)
+   end
+ 
+   repopulate(host)
+ 
+-  host.toggle:SetLabel(state.showAll and "Upgrades only" or "Show all")
++  host.toggle:SetLabel(filterLabel(state.filter))
  
    local total = #state.rows
 -  host.title:SetText(SF.Accent("Upgrades"))
@@ -1018,7 +1395,6 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 -    -- an empty column.
 -    if #state.rendered > 0 then host.colSlot:Show() else host.colSlot:Hide() end
 -    host.count:SetText(summaryText())
--  end
 +    -- The section head's second half, in the ledger's own words: how many rows
 +    -- the advisor judged and how many are worth taking. Both are COUNTED from
 +    -- the list on this render — never carried over from the last one.
@@ -1057,7 +1433,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +    host.spiritNote:Show()
 +  else
 +    host.spiritNote:Hide()
-+  end
+   end
 +  local labelTop = BODY_PAD + 34 + (noteText ~= nil and NOTE_H or 0)
 +  host.columns:ClearAllPoints()
 +  host.columns:SetPoint("TOPLEFT", host, "TOPLEFT", BODY_PAD, -labelTop)
@@ -1065,3 +1441,8 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
  end
  
  local function release()
+   -- Nothing session-scoped is held: the host and the row pool outlive a hide, and
+   -- the tooltip is the client's own. The rows keep no state that must be dropped.
+ end
+ 
+ SF.RegisterTab("upgrades", render, release)

@@ -1171,6 +1171,18 @@ local function createMainFrame()
     of:SetTextColor(C.textDim[1], C.textDim[2], C.textDim[3])
     tile.key, tile.edge, tile.label, tile.count, tile.of =
       def.key, edge, label, count, of
+    -- Clicking a tile filters the Upgrades list to the tile's verdict
+    -- (Dec 5, 2026): the filter itself lives on the tab and is looked
+    -- up at click time — a build without the tab makes the click a
+    -- no-op — and the click lands the player on that list, where the
+    -- toggle's label names the filter the tile set.
+    if type(tile.EnableMouse) == "function" then tile:EnableMouse(true) end
+    tile:SetScript("OnClick", function()
+      if type(SF.UpgradesTabSetFilter) == "function" then
+        pcall(SF.UpgradesTabSetFilter, def.key)
+      end
+      selectTab("upgrades")
+    end)
     chipTileList[#chipTileList + 1] = tile
   end
   chrome.tiles = chipTiles

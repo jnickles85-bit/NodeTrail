@@ -584,7 +584,15 @@ THE FENCE LINES NAME THE VETO EVERYWHERE (Jeremy, Dec 4, 2026, on the ten sample
 THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build): the mirror fence's upgrade tier now keys its test (i) multiple by context — in the Leveling context below 60 it stands at 1-to-1 strictly greater (Verdict.MIRROR_UPGRADE_LEVELING_NUM/DEN = 1/1, gain * pool > loss * gainPool), while Dungeon and Raid keep the Dec 3 ruling's 3-to-1 >=. Test (ii) is unchanged everywhere. The upgrade clause names the multiple it used ('a bigger share than the top stat loses' at 1-to-1; 'three times the share' at 3-to-1). His proof pairs: Silkstream Cuffs (1.26-to-1) and Windchaser Cuffs (2.27-to-1) against Elder's Bracers of the Channeler, pools Intellect 123 / Healing 62 — Trade-off before, Upgrade in Leveling now, Trade-off still in Raid.
 THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "hold #189. Fix the veto gate"). The leveling veto's arming gate — the candidate gained the profile's dominant stat — never met a mirror-fence pair, which gains the dominated word by construction, so the tier's Upgrades rode past it: the audit counted 145 Leveling corpus pairs the tier had upgraded over the corpus's unpriced damage arm (−20 spell damage, 67% of its pool; −6 weapon DPS, 38%) with no veto, 51 of them new at the 1-to-1 and 94 the tier had already converted at 3-to-1, though the funnel's comment claimed the veto catches an Upgrade "whatever exit produced it". The veto block now computes its two arms and its naming pick once, whether or not a dominant word was gained; the dominance veto is built from that pick exactly as before, and the same pick is carried to the mirror fence, which names it on the pair its tier converts — the veto's own clause, with the tier's qualifying gain standing where the dominance text names the dominant gain — and the finish funnel applies it where the tier produces the Upgrade. Same scope as the veto itself: Leveling only, below 60, profiles pricing neither damage word; a pair the tier did not convert keeps the mirror fence's own line. Grid: 82,656 cases, both pool modes — the 145 pairs convert to Trade-off; the 1-to-1 flips without the damage arm stay Upgrade (61 with a spell-damage pool, 51 without — the other 10 are Arcane/Elemental pairs that need the pool to be mirror pairs at all); nothing outside Leveling moves. Pinned in tests/touchstone_mirror_fence_spec.lua section I, with section H's live cuffs pairs carrying his full pools (SpellDamage 54: their −2 loss is ≈4% of it, under the tenth, and both Upgrades stand).
 # (net-sized-text) Jeremy's Dec 4 ruling ("Yes to the +34 net fix"): Verdict.sizedTradeOffText folds Spell Power into Healing on both tables — when the profile reads Spell Power as Healing, the same fold orderVerdict judges with — before it differences them, so the sized segment prints NET swap deltas (+4 Healing Power for the owner's Zweihander against his +30 Spell Power hammer) instead of the candidate's gross word (+34) the unfolded healer view carried. Text only: no ranking, verdict or detail changes; the model's tables are untouched (the fold copies). tests/touchstone_net_sized_text_spec.lua pins the owner's full line.
-@@ -347,8 +347,10 @@
+(upgrades-view-fixes) Dec 5, 2026: Verdict.sizedTerms is factored out of sizedTradeOffText (the formatter now spells the terms; output bytes unchanged), orderVerdict's detail carries the terms as `sized`, and the leveling veto's data (both the dominance veto and the mirror tier's veto) names the gain it refused — gainWord/gain — so the window row's headline composes from structured fields. Data only: no verdict, reason or clause changes.
+@@ -340,22 +340,24 @@ end
+ -- ---- Armor type (install-17 playtest; re-ruled by the owner 2026-11-03) ------
+ --
+ -- Armor value only breaks a tie. It does not notice that a cloth belt is the
+ -- wrong material for a mail-wearing paladin, so a cloth quest reward used to
+ -- read TRADE_OFF against equipped mail. The install-17 rule compared the
+ -- CANDIDATE against the best type this class can wear at this level, which
+ -- blocked a leather drop for a paladin wearing CLOTH: the worn item is what the
  -- candidate replaces, so the worn item is what it must be measured against.
  -- For the slots that HAVE an armor type, and only when the worn material is
  -- readable:
@@ -597,7 +605,21 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  --   * worn material equal to or below the candidate changes nothing;
  --   * an empty slot, or a worn material the tooltip did not yield, falls
  --     through UNCHANGED (an unreadable worn item is not a downgrade).
-@@ -623,6 +625,37 @@
+ --
+ -- ASSUMPTION (WoW: Forever classic beta). This client is Classic-era (1.12
+ -- rules, no GetTalentInfo). Nothing in this repo or in the Forever UI extracts
+ -- it vendors shows a different armor-proficiency breakpoint, so the table is
+ -- the vanilla one: warriors and paladins wear mail until 40 and plate after;
+ -- hunters and shamans wear leather until 40 and mail after; rogues and druids
+ -- stay leather; mages, priests and warlocks stay cloth. If Forever trains the
+@@ -616,20 +618,51 @@ local KNOWN = {
+ 	-- Card t_3cdbb70a (DD-1): the four sentences parseLine_ now reads — the
+ 	-- hit and crit phrasings, melee and spell. All four read ONE hit word and
+ 	-- ONE crit word: the two spellings print the same stat, and the client's
+ 	-- own recap says so verbatim ("Spell, melee, and ranged hit chance are
+ 	-- combined, as are spell, melee, and ranged critical chance." — the ruling
+ 	-- lives in the retirement note under WEIGHT_KEYS). Whether a word PRICES
+ 	-- for a given class is the weight table's answer, never this table's.
  	["Hit"]            = true,
  	["Crit"]           = true,
  	["FeralAttackPower"] = true,
@@ -635,7 +657,21 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  	-- Card t_4e1e1b1d (DD-2): healing-only and SCHOOL-specific spell damage.
  	-- Until this card every one of these sentences suppressed the item
  	-- ("cannot classify: Equip: Increases healing done by spells and effects by
-@@ -790,6 +823,28 @@
+ 	-- up to 22."), which is why a healer and a school-focused caster could get
+ 	-- no verdict at all. They are separate words on purpose: +22 healing is not
+ 	-- +22 spell power (it does nothing for a Warlock's Shadow Bolt), and Fire
+ 	-- damage is not Frost damage (a Frost mage's Frostbolt gets nothing from
+ 	-- Fire power). Which of them are worth anything to a given class is the
+ 	-- weight table's answer, never this table's — see the SCHOOL POWER note in
+ 	-- Weights.lua and, for the one class rule the packs imply, the MAGE
+@@ -783,20 +816,42 @@ Verdict.ITEM_STAT_KEYS = {
+ 	-- Block VALUE is the Tier-B "N Block" stat, which the client's API names
+ 	-- ITEM_MOD_BLOCK_VALUE_SHORT. The owner's worn shield shows the API can
+ 	-- also OMIT it (Block 9 on the tooltip, no key in the read) — the text
+ 	-- path stays the reader there (AC-F), and this mapping only adds the API's
+ 	-- shape of the same line when the client does return it.
+ 	ITEM_MOD_BLOCK_VALUE         = "Block",
+ 	-- Weapon DPS, when the client names it (the inventory spells it
  	-- ITEM_MOD_DAMAGE_PER_SECOND_SHORT): the packs price it as weaponDps, and
  	-- where they do, the table prices it as WDN.
  	ITEM_MOD_DAMAGE_PER_SECOND   = "WeaponDps",
@@ -664,7 +700,21 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  }
  
  -- May the client's own stat read EXPLAIN this tooltip line?
-@@ -1203,16 +1258,30 @@
+ --
+ -- Card t_548f0341 (Defect 2) widens what is readable, so it must not overturn a
+ -- line that is suppressive BY DESIGN. The design (t_97a8ea03 scoping / E1 AC-E8)
+ -- keeps exactly ONE shape suppressive with no exception, including when
+ -- color-coded: "Set: <name>" — a set bonus, and this client has no set API.
+ --
+ -- The guard is not cosmetic. A set NAME is free text a player picks from, and it
+@@ -1196,30 +1251,44 @@ end
+ -- melee halves already did — instead of failing closed on a difference the
+ -- units invented. Pinned by the mixed-unit case in
+ -- ChestAdvisor/tests/t_9d3273cb.js.
+ --
+ -- DODGE and PARRY are deliberately NOT in this table: nobody has measured their
+ -- scale, and inventing a factor for them would be an unmeasured claim wearing
+ -- the same clothes as a measured one. They stay unconfirmed and their guard
  -- still fires (AC-5).
  Verdict.HIT_RATING_PER_PERCENT  = 10
  Verdict.CRIT_RATING_PER_PERCENT = 14
@@ -701,7 +751,21 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  }
  
  -- ── CARD t_9d718a77: THE SPELLINGS THE CLIENT PRINTS FOR THOSE WORDS ──────
-@@ -1616,9 +1685,87 @@
+ -- The equal-damage-per-second gate reads Hit and Crit through
+ -- Verdict.beyondResolution, which compares the keys of PERCENT_TO_RATING. That
+ -- gate was STARVED: the parser placed exactly ONE spelling of each word — the
+ -- bare "+12 Crit" / "+10 Hit" the generic clause already read — and every other
+ -- shape the client prints fell into the unknown bucket, where the weapon path
+ -- DROPPED it instead of refusing. Measured at c7b7997 on a Retribution paladin,
+ -- both weapons at 10.00 dps with only the candidate's stat line changing:
+@@ -1609,23 +1678,101 @@ local function parseLine_(line)
+ 	-- leaves "<made by …>" which matches a narrow clause below (patch 3).
+ 	-- Without this, a broad shape rule ("^%|c") accepts a colored "Set: …" as
+ 	-- structural when the card rule says Set: must suppress (AC-E8, the gate
+ 	-- run-63).
+ 	local plain = deColour_(low)
+ 	-- "+12 Agility" -> num + word. The prefix class is only signs and
+ 	-- whitespace (never digits) so the captured number is the whole value.
  	-- A chest's bare armor line ("12 Armor") lands here too and reads as
  	-- the known stat Armor — inert in practice, since no order in ORDERS
  	-- consumes Armor, and never a suppression trigger.
@@ -790,7 +854,21 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  	end
  	-- ── card t_9d718a77: THE RATING-TIP SPELLINGS OF THE TWO SCALE WORDS ────
  	-- The generic clause above reads "+12 Crit" / "+10 Hit" and nothing else,
-@@ -1660,6 +1807,14 @@
+ 	-- so every OTHER spelling the client prints for the same two words —
+ 	-- "+12 Crit Rating", "+1% Crit", "+10 Hit Rating" — parsed as nothing. On
+ 	-- the armour path that refused the item (the line was digit-bearing and
+ 	-- unplaceable); on the weapon path's equal-DPS branch it did NOT, and the
+ 	-- pair was called "the same" over a number that had never been read (the
+ 	-- measurement is quoted under Verdict.STAT_TIP_SPELLINGS above).
+ 	--
+@@ -1653,27 +1800,51 @@ local function parseLine_(line)
+ 				return Verdict.ratingFromPercent(tipWord, tonumber(tipPct)), tipWord
+ 			end
+ 		end
+ 		local tipNum, tipNumTail = plain:match("^%+?%s*(%d+)%s+(.+)$")
+ 		if tipNum then
+ 			local tipWord = rawget(tipSpellings, tipNumTail)
+ 			if tipWord ~= nil then return tonumber(tipNum), tipWord end
  		end
  	end
  	-- proc line:  "Equip: +X Foo"
@@ -805,7 +883,7 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  	local pnum, pword = trimmed:match("^%s*Equip:%s*%+%s*(%d+)%s+(%a+)")
  	if pnum and pword then
  		return nil, "Equip:" .. pword
-@@ -1667,6 +1822,22 @@
+ 	end
  	-- "Adds X" style lines, if the client ever uses them here.
  	local an, aw = trimmed:match("^%s*Adds%s*(%d+)%s+(%a+)")
  	if an and aw then return tonumber(an), aw end
@@ -828,7 +906,21 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  	-- ── card t_3cdbb70a (DD-1): the HIT and CRIT sentences ────────────────
  	-- The client prints these four phrasings, and until this card NOT ONE of
  	-- them was placeable: they carry a number, so they suppressed the item
-@@ -1752,6 +1923,62 @@
+ 	-- ("cannot classify: Improves your chance to hit with spells by 1%.") and
+ 	-- every caster that read one got no verdict at all until the client's own
+ 	-- stat read happened to name the key — which is exactly the state DD-2
+ 	-- describes for the healing/school lines it owns.
+ 	--
+ 	-- ALL FOUR sentences are ONE stat each, as of card t_9d3273cb: the two
+ 	-- spell spellings and the two bare (melee/ranged) spellings read the SAME
+@@ -1745,20 +1916,76 @@ local function parseLine_(line)
+ 	-- same stat, refused on one spelling. Pinned by W6 of
+ 	-- ChestAdvisor/tests/t_9d3273cb.js.
+ 	local hitp = stat_sentence:match("^improves your chance to hit with spells by (%d+%.?%d*)%%$")
+ 	if hitp then return Verdict.ratingFromPercent("Hit", tonumber(hitp)), "Hit" end
+ 	local critp = stat_sentence:match("^improves your chance to get a critical strike with spells by (%d+%.?%d*)%%$")
+ 	if critp then return Verdict.ratingFromPercent("Crit", tonumber(critp)), "Crit" end
+ 	local meleehitp = stat_sentence:match("^improves your chance to hit by (%d+%.?%d*)%%$")
  	if meleehitp then return Verdict.ratingFromPercent("Hit", tonumber(meleehitp)), "Hit" end
  	local meleecritp = stat_sentence:match("^improves your chance to get a critical strike by (%d+%.?%d*)%%$")
  	if meleecritp then return Verdict.ratingFromPercent("Crit", tonumber(meleecritp)), "Crit" end
@@ -891,7 +983,21 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  	-- Structural tooltip chrome (gate C1). Case-insensitive, anchored.
  	-- Matched against `plain` (color/|r stripped) so a colored stat line
  	-- (e.g. "|cff9d9d9d+12 agility|r") still classifies as a stat below,
-@@ -1982,7 +2209,23 @@
+ 	-- never as chrome.
+ 	if plain:match("^durability%s+%d") then return nil, nil, "structural" end
+ 	if plain:match("^requires level%s+%d") then return nil, nil, "structural" end
+ 	if plain:match("^reqs%.%s*level%s+%d") then return nil, nil, "structural" end
+ 	if plain:match("^sell%s*price%s*:") then return nil, nil, "structural" end
+ 	if plain:match("^sells for%s*$") then return nil, nil, "structural" end
+ 	-- The type line: "<slot word> <material>" for every in-scope armour
+@@ -1975,21 +2202,37 @@ local function parseLine_(line)
+ 	-- ORDINAL verdict is unchanged by it: a melee character is judged on the
+ 	-- item's other stats, and a caster is still judged on the documented
+ 	-- int/spi/sta order, and a pair whose only difference is spell power
+ 	-- stays level on the relevance set. What the owner's later ruling added
+ 	-- (card t_b7cd07e1, "Spell power gets a weight from the packs") is a
+ 	-- WEIGHT: this word now enters the weighted sum of an ordinal trade-off
+ 	-- as the SPOW word of WEIGHT_KEYS below, priced from the pack the table
  	-- cites (see the SPELL POWER note in Weights.lua).
  	local spn = plain:match(
  		"^equip:%s*increases damage and healing done by magical spells and effects by up to (%d+)%.?$")
@@ -915,7 +1021,21 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  	-- ── card t_4e1e1b1d (DD-2): healing-only and school-specific damage ────
  	-- The two shapes the note above used to send to the suppression bucket.
  	-- They are exact matches, in the same style as the generic clause above:
-@@ -2173,8 +2416,16 @@
+ 	-- a lower-cased, de-coloured sentence, an integer N, an optional trailing
+ 	-- period, and NOTHING else. A near miss is still unplaceable and still
+ 	-- suppresses the item, which is the card's AC-A ("…by up to 12 against
+ 	-- Undead" still blocks): the clauses do not widen to a prefix match, and
+ 	-- the school is a FIXED list rather than any word, so no invented school
+ 	-- can be read as damage power.
+ 	--
+@@ -2166,22 +2409,30 @@ end
+ -- The other entries are the plain English names of stats the tooltip already
+ -- prints as "+N <Word>" (a stat the text parse handles anyway — these exist so
+ -- that a WORN-side unplaceable phrasing of the same stat reconciles too).
+ local API_WORD_TEXT = {
+ 	Stamina    = { "stamina" },
+ 	Strength   = { "strength" },
+ 	Agility    = { "agility" },
  	Intellect  = { "intellect" },
  	Spirit     = { "spirit" },
  	Armor      = { "armor" },
@@ -934,7 +1054,21 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  	-- card t_795eee9e: the extended reader's own phrasings. The plain one-word
  	-- lines (a "N Hit"-style spelling) fall back to the word's lowercased name
  	-- in lineNamesWord, so the entries below exist for the shapes the fallback
-@@ -2453,6 +2704,15 @@
+ 	-- cannot see — the two-word and sentence spellings — and to say, in the
+ 	-- source, which lines claim which word.
+ 	Hit   = { "hit" },
+ 	Crit  = { "crit" },
+ 	-- card t_9d3273cb: there is no separate spell needle set any more, because
+ 	-- there is no separate spell word. The "hit" and "crit" needles above cover
+ 	-- the spell phrasings too, and that is not a loss of precision — a "hit with
+@@ -2446,20 +2697,29 @@ end
+ -- has no business being in. Empty when nothing was set aside (always empty on a
+ -- client whose structured read is present, because nothing foreign is in it).
+ --
+ -- `apiWords` (card t_548f0341, OPTIONAL) is the client's own stat read, already
+ -- mapped to this module's stat words by Verdict.apiStats at the impure edge.
+ -- It is used for ONE thing: a line the text parser cannot place is EXPLAINED
+ -- (and therefore no longer suppresses) when the API names a stat this parse has
  -- not captured AND the line's own text talks about that stat. Nothing else about
  -- the parse changes, and with `apiWords` nil every branch below is byte-identical
  -- to the pre-card behaviour — the fail-closed answer for an absent API.
@@ -950,11 +1084,24 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  local parseSide = function(lines, side, apiWords)
  	local stats, procWord, unknown, ignored, foreign = {}, nil, nil, {}, {}
  	if type(lines) ~= "table" then return stats, procWord, unknown, ignored, foreign end
-@@ -2510,6 +2770,23 @@
+ 	-- Card t_4ff4ebef: the foreign split happens HERE, at the parse boundary, and
+ 	-- not as a caller's option. Anything set aside below never reaches the
+ 	-- classifier, so a line another addon composed can never be counted as this
+ 	-- item's "cosmetic" prose (nor suppress it) — while `foreign` is handed back
+ 	-- so the disclosure can say what was set aside instead of implying a
+ 	-- complete read.
+ 	local kept, setAside = Verdict.splitForeign(lines)
+@@ -2504,20 +2764,37 @@ local parseSide = function(lines, side, apiWords)
+ 				and lineNamesWord(low, w) then
+ 				return w
+ 			end
+ 		end
+ 		return nil
+ 	end
  	local function fold(word)
  		apiUsed[word] = true
  		stats[word] = api[word]
-+	end
+ 	end
 +	-- Is this side a WEAPON side? A weapon's tooltip always carries its
 +	-- parenthesised damage-per-second line; no armour side does. The
 +	-- Enchanted branch below needs the answer: the weapon comparator
@@ -971,10 +1118,25 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 +			sideIsWeapon = true
 +			break
 +		end
- 	end
++	end
  	-- Name-line rule (gate C1): a real item tooltip's position 1 is the item
  	-- NAME — free text no content pattern can enumerate, and a chest's name
-@@ -2535,19 +2812,46 @@
+ 	-- may itself start with "Chest "+material. A name-shape is a letter-first
+ 	-- line ("Trailblazer Vest", "Chest of Frost Mail"); a stat-shape always
+ 	-- leads with a sign or digit, so it still classifies normally even at
+ 	-- position 1 (bare-list comparator tests keep their first stat). The
+ 	-- "Unknown" sentinel is ours, never a real line.
+ 	for i, line in ipairs(lines) do
+ 		local isNameShape = nonblank(line) and i == 1
+ 			and line:match("^%s*[%a]") ~= nil
+@@ -2528,33 +2805,60 @@ local parseSide = function(lines, side, apiWords)
+ 			local num, word, kind, also = parseLine_(line)
+ 			if word == "Enchanted" then
+ 				-- Anchant line on the WORN side (t_ea70928d): fold BOTH halves
+ 				-- of the enchant payload into this side's stats — the bonus is
+ 				-- additive to base (an enchant budget is not part of the item
+ 				-- budget). The CANDIDATE side still drops the line (unchanged,
+ 				-- non-suppressive): counting the candidate's own enchant would
  				-- only understate it, and the evidence base is n=1 (AC-C).
  				if side == "worn" then
  					local encStats = parseEnchantPayload(line)
@@ -1028,7 +1190,21 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  					end
  				end
  				-- side ~= "worn": the enchant line is dropped (not counted,
-@@ -2701,6 +3005,30 @@
+ 				-- not suppressed) — the AC-C candidate behaviour.
+ 			elseif type(word) == "string" then
+ 				if word:match("^Equip:") then
+ 					-- Reconciliation: a proc line the client's own stat read can
+ 					-- name is not a proc — it is a stat we could not phrase.
+ 					local claimed = explain(line)
+ 					if claimed ~= nil then
+@@ -2694,20 +2998,44 @@ local parseSide = function(lines, side, apiWords)
+ 			for w, flagged in pairs(unconfirmed) do
+ 				if flagged == true and not apiUsed[w] and rawget(stats, w) == nil
+ 					and type(rawget(api, w)) == "number" then
+ 					pending[#pending + 1] = w
+ 				end
+ 			end
+ 			table.sort(pending)
  			for i = 1, #pending do fold(pending[i]) end
  		end
  	end
@@ -1059,7 +1235,21 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  	return stats, procWord, unknown, ignored, foreign
  end
  
-@@ -3665,12 +3993,13 @@
+ -- Compare two sides along an ordered list of stat names.
+ --   "wins"     — the candidate is strictly better at the first differing stat
+ --   "loses"    — the candidate is strictly worse  at the first differing stat
+ --   "equal"    — every shared stat is exactly equal
+ -- A missing stat (word not in the table) is treated as 0 for purposes of the
+ -- ordering — the item simply doesn't have that stat.
+ local orderedCompare = function(candidate, equipped, order)
+@@ -3658,26 +3986,27 @@ end
+ --
+ -- ── CARD t_9d3273cb: THE LAST TWO ENTRIES RETIRE ───────────────────────────
+ -- The two spell words leave with their two weight keys (see the retirement note
+ -- under WEIGHT_KEYS). They were never a different stat from Hit and Crit — the
+ -- client's own recap, read verbatim:
+ --
+ --   "Spell, melee, and ranged hit chance are combined, as are spell, melee,
  --    and ranged critical chance."
  --
  -- — and a word that does not exist needs no entry, no factor and no guard.
@@ -1078,7 +1268,21 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4201,12 +4530,4055 @@
+ 	-- crit item is a Crit item and prices at the crit weight, measured at 14
+ 	-- rating per 1%. Nothing else about this list changed.
+ 	--
+ 	-- Dodge and Parry are its remaining members, both by PRESENCE. The
+ 	-- difference-only set below is therefore EMPTY, which is the designed end
+ 	-- state its own note has described since t_d53877b1 — not an accident. The
+ 	-- predicate and its two call sites stay, so a future ruling can populate the
+@@ -4194,218 +4523,4282 @@ local function weightedResolution(candStats, eqStats, spec)
+ 	-- otherwise the largest RAW one (largestRawGainWord) — so a resolved loss is
+ 	-- never worded as a clean loss over an item that clearly adds something.
+ 	local reason = loseReason(lossWord)
+ 	local gain = gainWord or largestRawGainWord(candStats, eqStats, spec and spec.order)
+ 	if gain ~= nil and gain ~= lossWord then
+ 		reason = reason .. " — the weighted loss outweighs the " .. playerWord(gain) .. " gain"
+ 	end
  	return "NOT_UPGRADE", reason
  end
  
@@ -2534,7 +2738,69 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 +	local eps = Verdict.WEIGHT_EPSILON or 0
 +	return delta > eps or delta < -eps
 +end
-+
+ 
+--- The tri-state comparator.
+---   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
+---                (a bag item; an empty slot is the caller's choice to send)
+---   equipped   — table { line = [raw lines or nil] }  or nil (empty slot)
+---   spec       — table { order = [stat words in priority order], role = [string for display] }
+---   returns    — "UPGRADE" | "NOT_UPGRADE" | "UNKNOWN", reason (string)
+---
+--- Hard gates, in priority order:
+---   1. both sides unreadable                          -> UNKNOWN  (nothing to compare)
+---   2. candidate unreadable                            -> UNKNOWN  (unreadable candidate)
+---   3. client gate false  (canUse == false, explicit)  -> UNKNOWN  (armour/proficiency gate;
+---                                                           PRECEDES the empty-slot shortcut)
+---   4. client gate absent (canUse == nil, explicit)    -> UNKNOWN  (client could not classify)
+---   5. a suppressing line (proc / unknown word / unplaceable) on the CANDIDATE
+---                                                          -> UNKNOWN  (preceding BOTH the
+---                                                           empty-slot shortcut and the
+---                                                           armour tiebreak — AC-E13(a):
+---                                                           "in both slot states")
+---   6. genuinely empty slot (equipped == nil)          -> UPGRADE  (filling the slot beats
+---                                                           having nothing)
+---   7. equipped side present but not readable          -> UNKNOWN  (a filled slot whose
+---                                                           stats we could not read is NOT an
+---                                                           empty slot; no fabricated zeros)
+---   8. a suppressing line on the EQUIPPED side         -> UNKNOWN  (suppression, not fabrication)
+---   9. dominance over the relevance SET (t_89440dfa): dominant -> UPGRADE |
+---                                                  dominated -> NOT_UPGRADE |
+---                                                  trade-off -> TRADE_OFF |
+---                                                  all-equal -> NOT_UPGRADE.
+---      ⚠ SUPERSEDED IN PART (card t_984bc8ac, owner's ruling 2026-10-13): the
+---      trade-off arm now FIRST offers the pair to the weighted layer
+---      (weightedResolution above), which may resolve it to UPGRADE when the
+---      weights clearly favour the candidate. Every other arm is unchanged, and
+---      with no weights table the trade-off arm returns exactly what it always
+---      did. (The 2026-10-04 "no stat weight anywhere" text that used to sit
+---      here is quoted, dated, in the layer's own section.)
+---      The role's stat ORDER no longer decides; it words the reason only.
+---      Armor/Block keep their ruled two-sided tiebreak wording when they are
+---      the only term that moved, and a one-sided term is never a 0 (AC-F).
+---
+--- Bare line tables (a list of strings, no "line" key) are accepted so a unit
+--- can drive the comparator directly. A bare side carries no client gate, so
+---  * bare line-list candidate, no canUse (comparator tests) -- the nil-canUse
+---    and canUse=false gates above do not apply to it; the real scan path
+---    always passes the { canUse = ..., line = ... } form for the candidate.
+---   apiBySide — (card t_548f0341, OPTIONAL) { candidate = <API words|nil>,
+---               worn = <API words|nil> } as resolved by Verdict.apiStats at the
+---               impure edge. Purely additive: read only by parseSide's
+---               reconciliation, and nil leaves every branch byte-identical.
+--- One side of `apiBySide`, resolved into (word table, unverified-key list).
+--- Two shapes cross from the impure edge (card t_548f0341 introduced the read;
+--- card t_795eee9e added the key list): the legacy plain words table — the
+--- Defect-2 suites and direct test drivers still hand these in — and the
+--- wrapper the live edge now ships: { words = <word table>,
+--- unmapped = <sorted array of keys|nil> }. Both resolve the same way, so a
+--- caller that prints the read (Verdict.statTable) and the verdict (evaluate)
+--- never diverge on it. A non-table side is "no data", exactly like a nil side.
+-local function apiSideResolve(side)
+-	if type(side) ~= "table" then return nil, nil end
+-	local words = rawget(side, "words")
+-	if type(words) == "table" then
+-		local unmapped = rawget(side, "unmapped")
+-		return words, (type(unmapped) == "table" and unmapped or nil)
 +-- The client's three-word role vocabulary (TANK / HEALER / DAMAGER) to a
 +-- weights key, used only when that role maps to exactly one sourced pack.
 +-- A class/role with two packs (Warrior DAMAGER is Arms or Fury; Priest
@@ -2602,7 +2868,8 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 +		local pack = byRole[spec.weightsKey]
 +		if type(pack) == "table" then return packForContext(pack, spec) end
 +		return nil
-+	end
+ 	end
+-	return side, nil
 +	local alias = (type(class) == "string") and Verdict.PROFILE_ROLE[class] or nil
 +	local client = type(spec.clientRole) == "string" and spec.clientRole or nil
 +	if client ~= nil and type(alias) == "table" then
@@ -2622,8 +2889,37 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 +		return packForContext(byRole[spec.role], spec)
 +	end
 +	return nil
-+end
-+
+ end
+ 
+--- ---- Refusal wording (card t_fc11dd1c) --------------------------------------
+--- "cannot classify: <line>" is the reason this module gives when a suppression
+--- gate stops a pair, and that gate always fires for ONE side. Until this card
+--- the string threw that knowledge away, and the owner read the consequence off
+--- his first live hover: a Fishing Pole (no enchant of its own) compared against
+--- a permanently-enchanted Wolfsbane refused
+---
+---     cannot classify: Enchanted: Weapon Damage +5
+---
+--- which points at the item in the player's bag when the unreadable line is on
+--- the weapon being WORN. That is not cosmetic: "try another item" and "take the
+--- enchant off what you are wearing" are different instructions.
+---
+--- ONE spelling, ONE place. Every suppression gate that names a line calls this
+--- helper — gates 5 and 5a (candidate) and 8 and 8a (equipped) on the armour
+--- path, and the two unmapped-key gates on the weapon path — so the two sides
+--- cannot drift apart, and a gate added later inherits the wording instead of
+--- inventing a sixth dialect.
+---
+--- The vocabulary is the PLAYER's, not this module's: `candidate`/`worn` are
+--- parseSide's internal labels; what the player is looking at is the HOVERED item
+--- and the EQUIPPED one. "item" rather than "weapon" because this helper serves
+--- both comparators, and a weapon is an item.
+-local REFUSAL_SIDE_WORD = { candidate = "hovered", worn = "equipped" }
+-local function cannotClassify(side, line, qualifier)
+-	local which = REFUSAL_SIDE_WORD[side] or tostring(side)
+-	local reason = "cannot classify: " .. tostring(line)
+-	if qualifier ~= nil then
+-		return "UNKNOWN", reason .. " (" .. qualifier .. "; on the " .. which .. " item)"
 +-- A signed number as the tooltip and the reason print it: "+16", "-16", "0",
 +-- "1.5". Only the sign is added; the value is the arithmetic itself.
 +function Verdict.numText(n)
@@ -2705,19 +3001,71 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 +	if type(issecretvalue) == "function" then
 +		local ok, r = pcall(issecretvalue, v)
 +		if ok and r then return true end
-+	end
+ 	end
+-	return "UNKNOWN", reason .. " (on the " .. which .. " item)"
 +	if type(canaccessvalue) == "function" then
 +		local ok, r = pcall(canaccessvalue, v)
 +		if ok and r == false then return true end
 +	end
 +	return false
-+end
-+
+ end
+ 
+--- ── CARD t_9d718a77: SILENCE IS NOT "NOTHING THERE" ───────────────────────
+--- The equal-damage-per-second claim is a claim ABOUT THE READ: "these two
+--- weapons are the same" is only sayable over two tooltips that were both
+--- understood. A digit-bearing line the parser could not place is not a line
+--- with nothing in it — it is a line nobody read — and a confident "equal" over
+--- one of those is the same fail-open shape the Sell Price rule closed (a claim
+--- may never rest on a line you did not read).
+---
+--- This card first shipped that refusal inside the equal branch, in a sentence
+--- of its own — cannotClassify carrying a tie qualifier, spelled by a
+--- Verdict.unreadEqualReason helper. That helper is GONE (card t_f304a91c, the
+--- owner's ruling of 2026-12-01: ONE refusal — honour the client read). The
+--- refusal now lives in compareWeapon's non-stat-led branch, where it fires on
+--- EVERY melee pair and not only on the tie, reads the client's own stat read
+--- exactly as the stat-led branch does, and speaks through cannotClassify
+--- itself, side clause and all — the one refusal grammar in this file. What
+--- survives of this card here is its gate: Verdict.beyondResolution over the
+--- placed words, which the equal branch still asks on the shared parse.
 +local function usableNumber(v)
 +	if type(v) ~= "number" or isSecretNumber(v) then return nil end
 +	return v
 +end
-+
+ 
+--- ---- A DEFINITE NO is not a CANNOT-JUDGE (card t_8d3af71d) ------------------
+--- The client's eligibility answer has two failure shapes, and until this card
+--- they were reported as one:
+---
+---   * `false` — a DECISION the game has already made. This character cannot use
+---     the item. That is a cannot-EQUIP: the requirement the item states, no
+---     gain (there is none to give), no pretence of a comparison.
+---   * nil / the secret sentinel / any non-boolean — an ABSENCE of information.
+---     That stays exactly what it was: "eligibility unconfirmed (fail-closed)",
+---     naming what was unconfirmed. The doctrine does not move.
+---
+--- The audit measured the defect on origin/main (ec947b3, fixture S6b): a Rogue
+--- 20 holding a "Requires Level 40" item read
+---     UNKNOWN — eligibility unconfirmed (fail-closed): client returned false …
+--- where the spec's §15 case 6 asks for the requirement with no gain. The player
+--- was told the addon did not know something the client had in fact settled.
+---
+--- WHAT MAY BE NAMED. Only a requirement the ITEM'S OWN LINES state and that the
+--- character is demonstrably on the wrong side of — the level line against the
+--- player's level, a class list that does not contain the player's class, an
+--- armour material above the best this class can wear at this level. Anything
+--- else is the generic sentence below: the client said no and we will not invent
+--- a reason for it. An ambiguous answer never reaches this function at all —
+--- gate 3 only calls it for `false`.
+---
+--- WHY THE TOKEN STAYS UNKNOWN. The four-token vocabulary is the comparator's
+--- contract (the row's `verdict`, the arrow, GearAPI.IsUpgrade/GetGain). A
+--- definite no offers no gain and no comparison, so it must answer exactly like
+--- every other non-answer to those consumers — nil from GetGain, nil from
+--- IsUpgrade, no arrow. Only the WORDS change, which is what the card asks for,
+--- and it is why a fifth token would be a wider change for a worse contract.
+-Verdict.CANNOT_EQUIP = "cannot equip"
+-local CANNOT_EQUIP_LEAD = Verdict.CANNOT_EQUIP .. " — "
 +-- Second return is true when the client handed back a secret, so a
 +-- caller that would add this to another number can refuse the whole
 +-- sum instead of silently dropping the secret half.
@@ -2729,7 +3077,11 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 +	if type(a) ~= "number" then return nil, false end
 +	return a, false
 +end
-+
+ 
+--- The four armour materials, worst to best — the module's ONE ranking
+--- (Verdict.ARMOR_RANK, above). This section adds no second table: it compares an
+--- item's own material against the best its class can wear (Verdict.bestArmor)
+--- and never prices anything.
 +-- Combat-rating bonus for a named CR_* global. The index is only used
 +-- when the client actually exposes it; we do not invent 6, 24, or any
 +-- other fallback index.
@@ -2738,7 +3090,14 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 +	if idx == nil then return nil, false end
 +	return pcallNumber(GetCombatRatingBonus, idx)
 +end
-+
+ 
+--- One line, de-coloured (an unmet requirement ships red on this client),
+--- trimmed and lower-cased. The ONE normaliser every reader here uses.
+-local function requirementLine(line)
+-	if type(line) ~= "string" then return nil end
+-	local plain = deColour_(line):gsub("^%s+", ""):gsub("%s+$", "")
+-	if plain == "" then return nil end
+-	return plain
 +-- First readable named combat-rating bonus. A secret result stops the
 +-- search: we must not substitute a different CR_* for one the client
 +-- hid, and we must not add a later readable modifier to a secret rating.
@@ -2749,8 +3108,19 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 +		if n ~= nil then return n, false end
 +	end
 +	return nil, false
-+end
-+
+ end
+ 
+--- "Requires Level 40" -> 40. Anchored to the whole line: a requirement quoted
+--- inside a longer sentence is not the item's requirement line.
+-local function requiredLevelOf(lines)
+-	if type(lines) ~= "table" then return nil end
+-	for i = 1, #lines do
+-		local plain = requirementLine(lines[i])
+-		if plain then
+-			local n = plain:lower():match("^requires%s+level%s+(%d+)$")
+-			if n then
+-				local level = tonumber(n)
+-				if level and level > 0 then return level end
 +-- The player's current Hit chance, in percent, or nil when unreadable.
 +-- `kind` is "spell" for a spell (or poison) 17% cap, or "melee" (default)
 +-- for an 8% / 9% ability cap. Spell caps use GetSpellHitModifier, never
@@ -2854,13 +3224,21 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 +			if offhandWeaponEquipped() and type(offBase) == "number" then
 +				local off = offBase + (usableNumber(offMod) or 0)
 +				if off < main then return off end
-+			end
+ 			end
 +			return main
-+		end
-+	end
-+	return nil
-+end
-+
+ 		end
+ 	end
+ 	return nil
+ end
+ 
+--- "Classes: Priest, Mage" -> <display list>, <lower-cased set>. Both nil when
+--- the item states no class restriction. The list is the CLIENT's own words, so
+--- the named requirement is the item's, not ours.
+-local function classListOf(lines)
+-	if type(lines) ~= "table" then return nil, nil end
+-	for i = 1, #lines do
+-		local plain = requirementLine(lines[i])
+-		if plain then
 +function Verdict.playerLevel(spec)
 +	if type(spec) == "table" and type(spec.level) == "number" then
 +		return spec.level
@@ -4035,6 +4413,19 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 +					lossWords = lossWords, arms = arms }
 +				if #domGain > 0 then
 +					table.sort(domGain)
++					-- The gain the veto refused to forgive, named for
++					-- the window row's headline: the largest dominant
++					-- gain on the pair as it arrived (candPre/eqPre,
++					-- the veto's own measuring tables). Data only —
++					-- the clause above keeps its own words.
++					local gainWord, gainAmt = nil, nil
++					for _, w in ipairs(domGain) do
++						local g = (tonumber(candPre[w]) or 0)
++							- (tonumber(eqPre[w]) or 0)
++						if g > 0 and (gainAmt == nil or g > gainAmt) then
++							gainWord, gainAmt = w, g
++						end
++					end
 +					levelingVeto = {
 +						text = Verdict.tradeOffText(domGain, lossWords),
 +						clause = (" — the %s you'd give up is %s%% "
@@ -4046,7 +4437,8 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 +								string.format("%g", veto.pool),
 +								Verdict.orderStatLabel(veto.word)),
 +						data = { word = veto.word, loss = veto.loss,
-+							pool = veto.pool, losses = arms },
++							pool = veto.pool, losses = arms,
++							gainWord = gainWord, gain = gainAmt },
 +					}
 +				end
 +			end
@@ -4276,7 +4668,8 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 +										string.format("%g", pick.veto.pool),
 +										Verdict.orderStatLabel(pick.veto.word)),
 +								data = { word = pick.veto.word, loss = pick.veto.loss,
-+									pool = pick.veto.pool, losses = pick.arms },
++									pool = pick.veto.pool, losses = pick.arms,
++									gainWord = best.gainWord, gain = best.gain },
 +							}
 +						end
 +					else
@@ -4447,6 +4840,12 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 +			levelingVetoed = vetoed,
 +			mirrorFenced = mirrored,
 +			mirrorUpgraded = upgradedTier,
++			-- The sized movement as structured terms (gains/losses with
++			-- amounts), computed on the pair as it arrived — the same
++			-- tables and fold sizedTradeOffText formats for the tooltip.
++			-- The window row's headline composes from THIS, never from
++			-- the reason prose. Data only: no verdict reads it.
++			sized = Verdict.sizedTerms(candStats, eqStats, profile),
 +		}
 +		if verdict == "UPGRADE" then
 +			local v, r = allow(verdict, reason)
@@ -5137,10 +5536,216 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 +-- `true` restores the pre-card direction count so a fixture can be run through
 +-- both comparators in one VM and diffed. No shipped path sets it.
 +Verdict.LEGACY_DOMINANCE_DECIDES = false
++
++-- The tri-state comparator.
++--   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
++--                (a bag item; an empty slot is the caller's choice to send)
++--   equipped   — table { line = [raw lines or nil] }  or nil (empty slot)
++--   spec       — table { order = [stat words in priority order], role = [string for display] }
++--   returns    — "UPGRADE" | "NOT_UPGRADE" | "UNKNOWN", reason (string)
++--
++-- Hard gates, in priority order:
++--   1. both sides unreadable                          -> UNKNOWN  (nothing to compare)
++--   2. candidate unreadable                            -> UNKNOWN  (unreadable candidate)
++--   3. client gate false  (canUse == false, explicit)  -> UNKNOWN  (armour/proficiency gate;
++--                                                           PRECEDES the empty-slot shortcut)
++--   4. client gate absent (canUse == nil, explicit)    -> UNKNOWN  (client could not classify)
++--   5. a suppressing line (proc / unknown word / unplaceable) on the CANDIDATE
++--                                                          -> UNKNOWN  (preceding BOTH the
++--                                                           empty-slot shortcut and the
++--                                                           armour tiebreak — AC-E13(a):
++--                                                           "in both slot states")
++--   6. genuinely empty slot (equipped == nil)          -> UPGRADE  (filling the slot beats
++--                                                           having nothing)
++--   7. equipped side present but not readable          -> UNKNOWN  (a filled slot whose
++--                                                           stats we could not read is NOT an
++--                                                           empty slot; no fabricated zeros)
++--   8. a suppressing line on the EQUIPPED side         -> UNKNOWN  (suppression, not fabrication)
++--   9. dominance over the relevance SET (t_89440dfa): dominant -> UPGRADE |
++--                                                  dominated -> NOT_UPGRADE |
++--                                                  trade-off -> TRADE_OFF |
++--                                                  all-equal -> NOT_UPGRADE.
++--      ⚠ SUPERSEDED IN PART (card t_984bc8ac, owner's ruling 2026-10-13): the
++--      trade-off arm now FIRST offers the pair to the weighted layer
++--      (weightedResolution above), which may resolve it to UPGRADE when the
++--      weights clearly favour the candidate. Every other arm is unchanged, and
++--      with no weights table the trade-off arm returns exactly what it always
++--      did. (The 2026-10-04 "no stat weight anywhere" text that used to sit
++--      here is quoted, dated, in the layer's own section.)
++--      The role's stat ORDER no longer decides; it words the reason only.
++--      Armor/Block keep their ruled two-sided tiebreak wording when they are
++--      the only term that moved, and a one-sided term is never a 0 (AC-F).
++--
++-- Bare line tables (a list of strings, no "line" key) are accepted so a unit
++-- can drive the comparator directly. A bare side carries no client gate, so
++--  * bare line-list candidate, no canUse (comparator tests) -- the nil-canUse
++--    and canUse=false gates above do not apply to it; the real scan path
++--    always passes the { canUse = ..., line = ... } form for the candidate.
++--   apiBySide — (card t_548f0341, OPTIONAL) { candidate = <API words|nil>,
++--               worn = <API words|nil> } as resolved by Verdict.apiStats at the
++--               impure edge. Purely additive: read only by parseSide's
++--               reconciliation, and nil leaves every branch byte-identical.
++-- One side of `apiBySide`, resolved into (word table, unverified-key list).
++-- Two shapes cross from the impure edge (card t_548f0341 introduced the read;
++-- card t_795eee9e added the key list): the legacy plain words table — the
++-- Defect-2 suites and direct test drivers still hand these in — and the
++-- wrapper the live edge now ships: { words = <word table>,
++-- unmapped = <sorted array of keys|nil> }. Both resolve the same way, so a
++-- caller that prints the read (Verdict.statTable) and the verdict (evaluate)
++-- never diverge on it. A non-table side is "no data", exactly like a nil side.
++local function apiSideResolve(side)
++	if type(side) ~= "table" then return nil, nil end
++	local words = rawget(side, "words")
++	if type(words) == "table" then
++		local unmapped = rawget(side, "unmapped")
++		return words, (type(unmapped) == "table" and unmapped or nil)
++	end
++	return side, nil
++end
++
++-- ---- Refusal wording (card t_fc11dd1c) --------------------------------------
++-- "cannot classify: <line>" is the reason this module gives when a suppression
++-- gate stops a pair, and that gate always fires for ONE side. Until this card
++-- the string threw that knowledge away, and the owner read the consequence off
++-- his first live hover: a Fishing Pole (no enchant of its own) compared against
++-- a permanently-enchanted Wolfsbane refused
++--
++--     cannot classify: Enchanted: Weapon Damage +5
++--
++-- which points at the item in the player's bag when the unreadable line is on
++-- the weapon being WORN. That is not cosmetic: "try another item" and "take the
++-- enchant off what you are wearing" are different instructions.
++--
++-- ONE spelling, ONE place. Every suppression gate that names a line calls this
++-- helper — gates 5 and 5a (candidate) and 8 and 8a (equipped) on the armour
++-- path, and the two unmapped-key gates on the weapon path — so the two sides
++-- cannot drift apart, and a gate added later inherits the wording instead of
++-- inventing a sixth dialect.
++--
++-- The vocabulary is the PLAYER's, not this module's: `candidate`/`worn` are
++-- parseSide's internal labels; what the player is looking at is the HOVERED item
++-- and the EQUIPPED one. "item" rather than "weapon" because this helper serves
++-- both comparators, and a weapon is an item.
++local REFUSAL_SIDE_WORD = { candidate = "hovered", worn = "equipped" }
++local function cannotClassify(side, line, qualifier)
++	local which = REFUSAL_SIDE_WORD[side] or tostring(side)
++	local reason = "cannot classify: " .. tostring(line)
++	if qualifier ~= nil then
++		return "UNKNOWN", reason .. " (" .. qualifier .. "; on the " .. which .. " item)"
++	end
++	return "UNKNOWN", reason .. " (on the " .. which .. " item)"
++end
++
++-- ── CARD t_9d718a77: SILENCE IS NOT "NOTHING THERE" ───────────────────────
++-- The equal-damage-per-second claim is a claim ABOUT THE READ: "these two
++-- weapons are the same" is only sayable over two tooltips that were both
++-- understood. A digit-bearing line the parser could not place is not a line
++-- with nothing in it — it is a line nobody read — and a confident "equal" over
++-- one of those is the same fail-open shape the Sell Price rule closed (a claim
++-- may never rest on a line you did not read).
++--
++-- This card first shipped that refusal inside the equal branch, in a sentence
++-- of its own — cannotClassify carrying a tie qualifier, spelled by a
++-- Verdict.unreadEqualReason helper. That helper is GONE (card t_f304a91c, the
++-- owner's ruling of 2026-12-01: ONE refusal — honour the client read). The
++-- refusal now lives in compareWeapon's non-stat-led branch, where it fires on
++-- EVERY melee pair and not only on the tie, reads the client's own stat read
++-- exactly as the stat-led branch does, and speaks through cannotClassify
++-- itself, side clause and all — the one refusal grammar in this file. What
++-- survives of this card here is its gate: Verdict.beyondResolution over the
++-- placed words, which the equal branch still asks on the shared parse.
++
++-- ---- A DEFINITE NO is not a CANNOT-JUDGE (card t_8d3af71d) ------------------
++-- The client's eligibility answer has two failure shapes, and until this card
++-- they were reported as one:
++--
++--   * `false` — a DECISION the game has already made. This character cannot use
++--     the item. That is a cannot-EQUIP: the requirement the item states, no
++--     gain (there is none to give), no pretence of a comparison.
++--   * nil / the secret sentinel / any non-boolean — an ABSENCE of information.
++--     That stays exactly what it was: "eligibility unconfirmed (fail-closed)",
++--     naming what was unconfirmed. The doctrine does not move.
++--
++-- The audit measured the defect on origin/main (ec947b3, fixture S6b): a Rogue
++-- 20 holding a "Requires Level 40" item read
++--     UNKNOWN — eligibility unconfirmed (fail-closed): client returned false …
++-- where the spec's §15 case 6 asks for the requirement with no gain. The player
++-- was told the addon did not know something the client had in fact settled.
++--
++-- WHAT MAY BE NAMED. Only a requirement the ITEM'S OWN LINES state and that the
++-- character is demonstrably on the wrong side of — the level line against the
++-- player's level, a class list that does not contain the player's class, an
++-- armour material above the best this class can wear at this level. Anything
++-- else is the generic sentence below: the client said no and we will not invent
++-- a reason for it. An ambiguous answer never reaches this function at all —
++-- gate 3 only calls it for `false`.
++--
++-- WHY THE TOKEN STAYS UNKNOWN. The four-token vocabulary is the comparator's
++-- contract (the row's `verdict`, the arrow, GearAPI.IsUpgrade/GetGain). A
++-- definite no offers no gain and no comparison, so it must answer exactly like
++-- every other non-answer to those consumers — nil from GetGain, nil from
++-- IsUpgrade, no arrow. Only the WORDS change, which is what the card asks for,
++-- and it is why a fifth token would be a wider change for a worse contract.
++Verdict.CANNOT_EQUIP = "cannot equip"
++local CANNOT_EQUIP_LEAD = Verdict.CANNOT_EQUIP .. " — "
++
++-- The four armour materials, worst to best — the module's ONE ranking
++-- (Verdict.ARMOR_RANK, above). This section adds no second table: it compares an
++-- item's own material against the best its class can wear (Verdict.bestArmor)
++-- and never prices anything.
++
++-- One line, de-coloured (an unmet requirement ships red on this client),
++-- trimmed and lower-cased. The ONE normaliser every reader here uses.
++local function requirementLine(line)
++	if type(line) ~= "string" then return nil end
++	local plain = deColour_(line):gsub("^%s+", ""):gsub("%s+$", "")
++	if plain == "" then return nil end
++	return plain
++end
++
++-- "Requires Level 40" -> 40. Anchored to the whole line: a requirement quoted
++-- inside a longer sentence is not the item's requirement line.
++local function requiredLevelOf(lines)
++	if type(lines) ~= "table" then return nil end
++	for i = 1, #lines do
++		local plain = requirementLine(lines[i])
++		if plain then
++			local n = plain:lower():match("^requires%s+level%s+(%d+)$")
++			if n then
++				local level = tonumber(n)
++				if level and level > 0 then return level end
++			end
++		end
++	end
++	return nil
++end
++
++-- "Classes: Priest, Mage" -> <display list>, <lower-cased set>. Both nil when
++-- the item states no class restriction. The list is the CLIENT's own words, so
++-- the named requirement is the item's, not ours.
++local function classListOf(lines)
++	if type(lines) ~= "table" then return nil, nil end
++	for i = 1, #lines do
++		local plain = requirementLine(lines[i])
++		if plain then
+ 			local rest = plain:match("^[Cc]lasses%s*:%s*(.+)$")
+ 			if rest then
+ 				local shown, seen, any = {}, {}, false
+ 				for name in rest:gmatch("[^,]+") do
+ 					local w = name:gsub("^%s+", ""):gsub("%s+$", "")
+ 					if w ~= "" then
+ 						any = true
+ 						seen[w:lower()] = true
+ 						shown[#shown + 1] = w
+ 					end
+@@ -4558,20 +8951,29 @@ local function survivalVerdict(s)
+ 	if hp == nil or mit == nil then return nil end
+ 	if hp >= 0 and mit >= 0 and (hp > 0 or mit > 0) then return "candidate" end
+ 	if hp <= 0 and mit <= 0 and (hp < 0 or mit < 0) then return "equipped" end
+ 	return nil
+ end
  
- -- The tri-state comparator.
- --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4565,6 +8937,15 @@
+ function Verdict.arbitrate(candStats, eqStats, spec, totals)
  	if type(totals) ~= "table" then return nil end
  	local A = rawget(_G, "Arbitration")
  	if type(A) ~= "table" or type(A.judge) ~= "function" then return nil end
@@ -5156,7 +5761,21 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
  	if not ok then return nil end
  	if type(v) ~= "table" then
-@@ -4586,10 +8967,15 @@
+ 		-- THE DECLINE, DISCLOSED (card t_eff0caec). The judge answers `nil, why, cause`
+ 		-- when the model has no opinion; before this card the why was dropped on the
+ 		-- floor here and the player could not tell "no opinion" from "never called".
+ 		-- The refusal rides out in the detail slot the callers already pass through,
+ 		-- marked `declined = true` so nothing can read it as a judgement. THE VERDICT
+ 		-- WORD DOES NOT MOVE: this is a disclosure, and the caller keeps its own token.
+ 		-- A raise, an absent module or an unmappable state stay plain silence — those are
+@@ -4579,24 +8981,29 @@ function Verdict.arbitrate(candStats, eqStats, spec, totals)
+ 		-- would be this module guessing.
+ 		if type(why) ~= "string" or why == "" then return nil end
+ 		return nil, why, { declined = true, why = why, cause = cause }
+ 	end
+ 	local token = ARBITRATION_STATE_TOKEN[v.state]
+ 	if token == nil then return nil end
+ 	local reason = type(v.reason) == "string" and v.reason or ""
  	-- §4.4, in ONE place: the survival axis may only speak inside the band.
  	if v.state == "SIDEGRADE" then
  		local sv = survivalVerdict(v.survival)
@@ -5173,7 +5792,21 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  				reason = reason:sub(1, pos - 1) .. SURVIVAL_SENTENCE[sv]
  					.. reason:sub(pos + #TIE_SENTENCE)
  			end
-@@ -4782,9 +9168,14 @@
+ 			-- No anchor found means the model reworded its tie sentence. Then
+ 			-- NO survival claim is made at all (the reason and the survival
+ 			-- line would otherwise contradict each other) — the battery pins
+ 			-- the anchor so the reword is caught in CI, not in a hover.
+ 		end
+ 	end
+ 	if v.buffed == true then
+@@ -4775,45 +9182,57 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
+ 		return "UNKNOWN", Verdict.unpricedWordReason(candUnpriced)
+ 	end
+ 
+ 	-- Gate (6) — genuinely empty slot (the caller sent nil).
+ 	--     Only reachable when candCanUse == true (gate 3 above already
+ 	--     failed every other case) and the candidate carries no suppress
+ 	--     (gate 5 above).
  	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
  	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
  	-- candidate against the class's best and hard-blocked upgrades the player
@@ -5191,7 +5824,20 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  	-- Unknown lines have already returned, so this does not hide a stat we
  	-- failed to read, and an unreadable WORN material falls through unchanged.
  	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
-@@ -4805,8 +9196,15 @@
+ 	-- supplied, or — for a caller that has no slot identity to give — a phrase
+ 	-- true of every slot. The reason used to be the constant "no chest equipped;
+ 	-- this item would fill the slot" for every row, head to ring, and each
+ 	-- display caller had to string-match that sentence and rewrite it. One such
+ 	-- rewrite still exists in the git history of ChestAdvisor.lua; this is the
+ 	-- contract that replaces it.
+ 	local slotName = nil
+ 	if type(slotWord) == "string" and slotWord:match("%S") ~= nil then
+ 		slotName = slotWord
+ 	end
+ 	local function allow(verdict, reason, emptySlot)
+ 		if verdict ~= "UPGRADE" and verdict ~= TRADE_OFF then
+ 			return verdict, reason
+ 		end
  		if emptySlot then return verdict, reason end
  		local why = Verdict.lowerArmorReason(candLines, eqLines)
  		if why ~= nil then
@@ -5208,34 +5854,26 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  			end
  			return "NOT_UPGRADE", why
  		end
-@@ -4952,123 +9350,178 @@
+ 		return verdict, reason
+ 	end
+ 
+ 	if eqLines == nil and candExplicit and candCanUse == true then
+ 		if slotName ~= nil then
+ 			return allow("UPGRADE",
+ 				"no " .. slotName .. " equipped; this item would fill the slot", true)
+@@ -4945,137 +9364,195 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
+ 			if cBlock > eBlock then
+ 				return "UPGRADE", "upgrade: more Block (" .. cBlock .. " vs "
+ 					.. eBlock .. ") on an otherwise equal item"
+ 			end
+ 			return "NOT_UPGRADE", "less Block (" .. cBlock .. " vs "
+ 				.. eBlock .. ") on an otherwise equal item"
+ 		end
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
 -	-- (card t_0bf5c207, Touchstone Step 1) THE ORDERED VERDICT.
-+	-- (card t_da23ec75) THE PROOF'S TERM LIST — order first (wording), then
-+	-- every word this pair's own pack prices (proof). One list, built by one
-+	-- function, read by the proof AND by the two loops that word its answer
-+	-- below, so the term that decided a pair is always the term the reason
-+	-- names. `specWeights` is gate 5b's resolution: the same table both sides
-+	-- of this comparison were already priced against.
-+	local terms = Verdict.proofTerms(order, specWeights)
-+-- ⚠ THE WEIGHTED VERDICT (card t_3a744b4a). This is the shipped decision:
-+-- the profile's weighted total, in the threshold order the card spells out. The
-+-- number (and the profile's own name) travel back to the caller as the third
-+-- return value so a rendered line can quote them.
-+--
-+-- The direction count below is reachable ONLY through LEGACY_DOMINANCE_DECIDES,
-+-- which is test instrumentation (it exists so a fixture can be run through both
-+-- comparators in one VM and diffed). It is read here, so the switch really does
-+-- switch: with it set, the weighted path is skipped and the old block runs.
-+if not Verdict.LEGACY_DOMINANCE_DECIDES then
-+	local v, r, d = Verdict.weightedVerdict(candStats, eqStats, spec_, allow, poolFromTotals(totals))
-+	-- ⚠ THE TRADE-OFF SEAM (upstream cards t_8e171c28 / t_ce1c4a4f; this cut,
-+	-- card t_58762500). The arbitration call belongs in THIS region: a trade-off
-+	-- pair is the only thing this engine ever offers the model, and this is the
-+	-- only place the shipped path hands one back.
- 	--
+-	--
 -	-- The cascade itself lives in ONE place — Verdict.rankedVerdict above — and
 -	-- takes the ORDER AS AN INPUT (`order`, this spec's resolved list). Nothing
 -	-- in it reads Verdict.ORDERS, so Step 2 can hand it a leveling or endgame
@@ -5322,7 +5960,29 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 -	-- model is never asked about it and its bytes cannot move. A nil from the
 -	-- judge (every caller that passes no totals, every refusal, any raise)
 -	-- falls through to the same `allowed` answer, which is today's.
--	--
++	-- (card t_da23ec75) THE PROOF'S TERM LIST — order first (wording), then
++	-- every word this pair's own pack prices (proof). One list, built by one
++	-- function, read by the proof AND by the two loops that word its answer
++	-- below, so the term that decided a pair is always the term the reason
++	-- names. `specWeights` is gate 5b's resolution: the same table both sides
++	-- of this comparison were already priced against.
++	local terms = Verdict.proofTerms(order, specWeights)
++-- ⚠ THE WEIGHTED VERDICT (card t_3a744b4a). This is the shipped decision:
++-- the profile's weighted total, in the threshold order the card spells out. The
++-- number (and the profile's own name) travel back to the caller as the third
++-- return value so a rendered line can quote them.
++--
++-- The direction count below is reachable ONLY through LEGACY_DOMINANCE_DECIDES,
++-- which is test instrumentation (it exists so a fixture can be run through both
++-- comparators in one VM and diffed). It is read here, so the switch really does
++-- switch: with it set, the weighted path is skipped and the old block runs.
++if not Verdict.LEGACY_DOMINANCE_DECIDES then
++	local v, r, d = Verdict.weightedVerdict(candStats, eqStats, spec_, allow, poolFromTotals(totals))
++	-- ⚠ THE TRADE-OFF SEAM (upstream cards t_8e171c28 / t_ce1c4a4f; this cut,
++	-- card t_58762500). The arbitration call belongs in THIS region: a trade-off
++	-- pair is the only thing this engine ever offers the model, and this is the
++	-- only place the shipped path hands one back.
+ 	--
 -	-- THE FLAG (card t_ce1c4a4f). This call used to run whenever totals were
 -	-- present, so the model was live while `Arbitration.ENABLED` read false and
 -	-- the flag only LOOKED like a switch. It is the switch now: the flag is the
@@ -5410,6 +6070,9 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 +	if (v == TRADE_OFF or lopV ~= nil) and type(totals) == "table"
 +		and Verdict.healerRoleHint(spec_) then
 +		r = tostring(r or "") .. ". " .. Verdict.HEALER_ROLE_HINT
++		-- The mark, beside the sentence: the window row's detail names
++		-- the same note from the detail, not from the prose.
++		if type(d) == "table" then d.healerHint = true end
 +	end
 +	if v ~= nil then return v, r, d end
 +end
@@ -5493,7 +6156,21 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  end
  
  
-@@ -5134,7 +9587,7 @@
+ -- ---- Tier B (t_73e20edb): the off-hand slot ----------------------------------
+ --
+ -- The off-hand slot is special: a shield, a held-in-off-hand item and an
+ -- off-hand weapon are three different things that share one wear slot. The
+ -- client itself groups them (review §2: `isEquippedInOffhand` = SHIELD |
+ -- WEAPONOFFHAND | HOLDABLE), so the ONLY comparison this addon ever allows in
+ -- slot 17 is LIKE-FOR-LIKE — candidate and worn item in the same off-hand
+@@ -5127,21 +9604,21 @@ Verdict.TWO_HAND_TOKENS = {
+ -- main-hand item in this class leave slot 17 structurally closed?" — the G0
+ -- test at `offHandGate`. On this client a bow, gun, crossbow or thrown weapon
+ -- worn in the MAIN HAND genuinely does preclude a normal off-hand (G0's ruling,
+ -- unchanged), which is why the four-token set above is right for G0.
+ --
+ -- But a ranged weapon as a CANDIDATE lands in slot 18, and slot 18 never
+ -- displaces slot 17. `weaponGate` had reused `TWO_HAND_TOKENS` for that
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -5502,7 +6179,21 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5869,12 +10322,20 @@
+ --   * `TWO_HAND_TOKENS`      — G0's worn-main-hand question. FOUR tokens.
+ --   * `OFFHAND_CLOSING_TOKENS` — Tier C's candidate question. ONE token.
+ -- Narrowing `TWO_HAND_TOKENS` in place would silently reopen G0 for a bow/gun/
+ -- thrown worn in the main hand — a ruled behaviour. Both directions are pinned
+ -- by permanent tests (card t_e6103123 AC-B and AC-D).
+ Verdict.OFFHAND_CLOSING_TOKENS = {
+ 	["INVTYPE_2HWEAPON"] = true,
+@@ -5862,26 +10339,34 @@ end
+ --      priced, because the printed range excludes it and adding a contribution
+ --      the client did not print would invent a comparable number. parseWeaponLine
+ --      refuses the line outright, so a payload spelled like a range
+ --      ("Enchanted: 5 - 10 Damage") can never become the weapon's range or dps.
+ --   3. Is it a STAT? No. The worn side's additive enchant fold (t_ea70928d) is
+ --      the ARMOUR rule and stays where it is; on the weapon path the line is out
+ --      of the side the parse judges, so it can neither be folded into the score
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -5526,7 +6217,21 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5933,10 +10394,12 @@
+ 	-- the tooltip's own read can carry "|cff00ff00Enchanted: ...|r".
+ 	local low = line:lower():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+ 	low = low:gsub("^%s+", "")
+ 	return low:match("^enchanted%s*:") ~= nil
+ end
+ 
+ -- Parse one tooltip line for weapon numbers. Returns a table of whichever of
+@@ -5926,24 +10411,26 @@ local function parseWeaponLine(line)
+ 	local lo, hi = trimmed:match(WEAPON_RANGE.read)
+ 	if lo and hi then
+ 		local a, b = tonumber(lo), tonumber(hi)
+ 		if a and b then
+ 			if a > b then a, b = b, a end   -- low<->high, tolerate reversed input
+ 			out = out or {}
+ 			out.minDamage, out.maxDamage = a, b
  		end
  	end
  
@@ -5543,11 +6248,24 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6498,6 +10961,271 @@
+ 		if v and v >= 0.5 and v <= 10 then
+ 			out = out or {}
+ 			out.speed = v
+ 		end
+ 	end
+ 
+ 	-- Parenthesised DPS: "(1.05 damage per second)", and the school-named
+@@ -6492,20 +10979,305 @@ end
+ --
+ -- WEAPON_JUDGED (card t_fc11dd1c) — the verdict words this path emits as a
+ -- DECISION. Spelled ONCE, here, and read by `answer` below: an UNKNOWN is the one
+ -- word this path emits as a REFUSAL, and a refusal must not inherit a clause that
+ -- says "and here is what I judged it on". A new verdict word has to be added here
+ -- deliberately rather than getting the clause by default. TRADE_OFF is keyed by
  -- its own value (spelled ONCE, at its definition above) so a re-spelling of that
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
-+
+ 
 +-- ---- THE HEALER WEAPON SEAM (NodeTrail fk/healer-weapon-verdict) -----------
 +--
 +-- WHY. The order-only weapon path below returned straight out of
@@ -5660,30 +6378,29 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 +	return cv, ev, excluded
 +end
 +
-+-- "Trade-off: +34 Healing Power vs −1 Intellect": the ranked movement with its
-+-- SIZES, in tier order, read off the two stat tables (no weights).
-+function Verdict.sizedTradeOffText(cand, eq, profile)
++-- The ranked movement as STRUCTURED TERMS: gains and losses, each
++-- { word, label, amount } with amount a positive magnitude, in tier
++-- order, read off the two stat tables (no weights). nil when either
++-- side is empty — the same condition sizedTradeOffText has always
++-- answered nil on, because a one-sided movement is not a trade.
++-- The sizes are NET swap deltas, in the same folded maths the verdict
++-- itself used: on a list that reads Spell Power as Healing (the fold
++-- orderVerdict applies before it judges), the worn side's Spell Power
++-- is part of its Healing, so a candidate's +34 Healing against a worn
++-- +30 Spell Power is a +4 gain. This segment once read the UNFOLDED
++-- healer view and printed the gross +34 in a line whose fence clause
++-- had already netted the same gain to 4 — two numbers for one fact,
++-- the owner's Dec 4 report. The fold copies; the tables the model
++-- ranked on are untouched, and a list that ranks Spell Power itself
++-- never folds, here or there.
++function Verdict.sizedTerms(cand, eq, profile)
 +	if type(profile) ~= "table" or type(profile.tiers) ~= "table" then return nil end
-+	-- The sizes are NET swap deltas, in the same folded maths the verdict
-+	-- itself used: on a list that reads Spell Power as Healing (the fold
-+	-- orderVerdict applies before it judges), the worn side's Spell Power
-+	-- is part of its Healing, so a candidate's +34 Healing against a worn
-+	-- +30 Spell Power is a +4 gain. This segment once read the UNFOLDED
-+	-- healer view and printed the gross +34 in a line whose fence clause
-+	-- had already netted the same gain to 4 — two numbers for one fact,
-+	-- the owner's Dec 4 report. The fold copies; the tables the model
-+	-- ranked on are untouched, and a list that ranks Spell Power itself
-+	-- never folds, here or there.
 +	local sizeCand, sizeEq = cand, eq
 +	if Verdict.healingAbsorbsSpellPower(profile) then
 +		sizeCand = Verdict.foldSpellPowerIntoHealing(cand)
 +		sizeEq = Verdict.foldSpellPowerIntoHealing(eq)
 +	end
 +	local gains, losses = {}, {}
-+	local function amount(n)
-+		if n == math.floor(n) then return string.format("%d", n) end
-+		return (string.format("%.2f", n):gsub("0+$", ""):gsub("%.$", ""))
-+	end
 +	for _, tier in ipairs(profile.tiers) do
 +		local stats = type(tier.stats) == "table" and tier.stats or {}
 +		for _, w in ipairs(stats) do
@@ -5692,14 +6409,35 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 +				local label = (#stats == 1 and type(tier.name) == "string") and tier.name
 +					or tostring(Verdict.orderStatLabel(w))
 +				if d > 0 then
-+					gains[#gains + 1] = "+" .. amount(d) .. " " .. label
++					gains[#gains + 1] = { word = w, label = label, amount = d }
 +				else
-+					losses[#losses + 1] = TRADE_OFF_MINUS .. amount(-d) .. " " .. label
++					losses[#losses + 1] = { word = w, label = label, amount = -d }
 +				end
 +			end
 +		end
 +	end
 +	if #gains == 0 or #losses == 0 then return nil end
++	return { gains = gains, losses = losses }
++end
++
++-- "Trade-off: +34 Healing Power vs −1 Intellect": the sized terms
++-- above, formatted. The one formatter, so the tooltip's segment and
++-- the window row's headline/detail can never spell the same movement
++-- two ways.
++function Verdict.sizedTradeOffText(cand, eq, profile)
++	local terms = Verdict.sizedTerms(cand, eq, profile)
++	if terms == nil then return nil end
++	local function amount(n)
++		if n == math.floor(n) then return string.format("%d", n) end
++		return (string.format("%.2f", n):gsub("0+$", ""):gsub("%.$", ""))
++	end
++	local gains, losses = {}, {}
++	for _, t in ipairs(terms.gains) do
++		gains[#gains + 1] = "+" .. amount(t.amount) .. " " .. t.label
++	end
++	for _, t in ipairs(terms.losses) do
++		losses[#losses + 1] = TRADE_OFF_MINUS .. amount(t.amount) .. " " .. t.label
++	end
 +	return "Trade-off: " .. table.concat(gains, ", ") .. " vs " .. table.concat(losses, ", ")
 +end
 +
@@ -5812,10 +6550,25 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 +	end
 +	return out .. ")"
 +end
- 
++
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
-@@ -6687,6 +11415,190 @@
+ 	local wornNumbers = weaponNumbers(wornLines)
+ 
+ 	-- (card t_d5c915f2, the operator's Fishing Pole) AN ON-HIT PROC IS NAMED, NOT
+ 	-- REFUSED. A "Chance on hit:" effect is not comparable arithmetic and not a
+ 	-- stat, so nothing on this path can price it — but refusing the weapon for it
+ 	-- would make the advisor silent on every proc weapon in the game. The pair is
+ 	-- judged on what IS comparable and the answer carries this clause, so the
+ 	-- player is told the effect exists and was not priced. `answer` is the ONE
+@@ -6680,20 +11452,208 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
+ 			local offNumbers = weaponNumbers(ctx.offLines)
+ 			local offDpsRead = weaponDPS(offNumbers)
+ 			local _, _, tie = compareDPS(wornNumbers, offNumbers, true, spec)
+ 			if offDpsRead ~= nil and (tie == "more" or tie == "equal") then
+ 				promotionNote = (" (judged as a pair: your equipped weapon moves to your "
+ 					.. "off hand, ahead of the %.2f dps there)"):format(offDpsRead)
+ 			end
  		end
  	end
  
@@ -5981,6 +6734,10 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
 +					-- `/up role spell` really would send the pair to the model.
 +					tr = tostring(tr or "") .. ". " .. Verdict.HEALER_ROLE_HINT
 +					seamSuffix = ". " .. Verdict.HEALER_ROLE_HINT
++					-- The mark, beside the sentence (the armour seam's
++					-- own discipline): the window row's detail names the
++					-- note from the detail, not from the prose.
++					if type(td) == "table" then td.healerHint = true end
 +				end
 +			end
 +		end
@@ -6006,7 +6763,21 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6902,6 +11814,7 @@
+ 	if not statLed then
+ 		-- EVERY other case — a melee role, a hybrid with no resolved role, an
+ 		-- unknown class, a stat-led class whose order did not resolve, no spec at
+ 		-- all — is today's comparator, byte-for-byte, reason string included, for
+ 		-- every pair it can actually READ. The one exception to "byte-for-byte"
+ 		-- is the refusal immediately below: a pair carrying a line nobody read.
+ 		local verdict, reason, tie = compareDPS(candNumbers, wornNumbers, wornSlotFilled, spec)
+@@ -6895,20 +11855,21 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
+ 		local unconfirmedDiff = Verdict.unconfirmedDifference(candStats, eqStats)
+ 		if unconfirmedDiff ~= nil then
+ 			return "UNKNOWN", Verdict.unpricedWordReason(unconfirmedDiff)
+ 		end
+ 	end
+ 	local outcome = nil
+ 	if not suppressed then
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  
@@ -6014,7 +6785,21 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  	if not suppressed and next(eqStats) == nil then
  		-- The worn weapon carries NO stat at all: a KNOWN absence (every line on
  		-- it parsed cleanly, so nothing suppressed and no stat is hidden), not a
-@@ -6952,12 +11865,20 @@
+ 		-- failed read.
+ 		if outcome == "dominant" then
+ 			-- The candidate carries something the worn item does not. Dominance's
+ 			-- own one-sided rule counts that as a gain, and the reason is worded
+ 			-- with the same winReason() grammar evaluate() uses, so the tooltip's
+ 			-- reason-word parsing cannot tell the two apart.
+ 			-- (No `allow` wrapper is needed here: a weapon tooltip names no typed
+@@ -6945,26 +11906,34 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
+ 	end
+ 
+ 	-- The stats decide — or a line suppressed somewhere, which is fail-closed
+ 	-- exactly as on the armour path. This IS the armour comparator, called with
+ 	-- the same spec the armour rows are judged by: one dominance walk, one
+ 	-- weighted layer, one set of reason strings. `cmpSpec` differs from `spec`
+ 	-- ONLY in its `order` — and only where the client named TANK (card
  	-- t_4590ab7e, item 2); the weights the layer consults are reached through
  	-- class/role/clientRole, which are carried across unchanged.
  	--
@@ -6040,3 +6825,10 @@ THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "
  	return answer(ev, er, ed)
  end
  
+ -- Tank path (card t_89440dfa): the relevance-set and dominance helpers are
+ -- exposed beside the additive tooltip helpers above, for the same reason — the
+ -- tooltip surface and the tests read through THESE functions rather than
+ -- re-implementing the vocabulary, so a second, divergent copy of the
+ -- dominance rule cannot exist.
+ -- (Verdict.relevanceSet and Verdict.dominance are defined above; these
+ -- assignments are the explicit export list the module's own tests read.)

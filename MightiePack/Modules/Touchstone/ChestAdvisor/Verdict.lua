@@ -7477,6 +7477,19 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 					lossWords = lossWords, arms = arms }
 				if #domGain > 0 then
 					table.sort(domGain)
+					-- The gain the veto refused to forgive, named for
+					-- the window row's headline: the largest dominant
+					-- gain on the pair as it arrived (candPre/eqPre,
+					-- the veto's own measuring tables). Data only —
+					-- the clause above keeps its own words.
+					local gainWord, gainAmt = nil, nil
+					for _, w in ipairs(domGain) do
+						local g = (tonumber(candPre[w]) or 0)
+							- (tonumber(eqPre[w]) or 0)
+						if g > 0 and (gainAmt == nil or g > gainAmt) then
+							gainWord, gainAmt = w, g
+						end
+					end
 					levelingVeto = {
 						text = Verdict.tradeOffText(domGain, lossWords),
 						clause = (" — the %s you'd give up is %s%% "
@@ -7488,7 +7501,8 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 								string.format("%g", veto.pool),
 								Verdict.orderStatLabel(veto.word)),
 						data = { word = veto.word, loss = veto.loss,
-							pool = veto.pool, losses = arms },
+							pool = veto.pool, losses = arms,
+							gainWord = gainWord, gain = gainAmt },
 					}
 				end
 			end
@@ -7718,7 +7732,8 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 										string.format("%g", pick.veto.pool),
 										Verdict.orderStatLabel(pick.veto.word)),
 								data = { word = pick.veto.word, loss = pick.veto.loss,
-									pool = pick.veto.pool, losses = pick.arms },
+									pool = pick.veto.pool, losses = pick.arms,
+									gainWord = best.gainWord, gain = best.gain },
 							}
 						end
 					else
@@ -7889,6 +7904,12 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			levelingVetoed = vetoed,
 			mirrorFenced = mirrored,
 			mirrorUpgraded = upgradedTier,
+			-- The sized movement as structured terms (gains/losses with
+			-- amounts), computed on the pair as it arrived — the same
+			-- tables and fold sizedTradeOffText formats for the tooltip.
+			-- The window row's headline composes from THIS, never from
+			-- the reason prose. Data only: no verdict reads it.
+			sized = Verdict.sizedTerms(candStats, eqStats, profile),
 		}
 		if verdict == "UPGRADE" then
 			local v, r = allow(verdict, reason)
@@ -9442,6 +9463,9 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	if (v == TRADE_OFF or lopV ~= nil) and type(totals) == "table"
 		and Verdict.healerRoleHint(spec_) then
 		r = tostring(r or "") .. ". " .. Verdict.HEALER_ROLE_HINT
+		-- The mark, beside the sentence: the window row's detail names
+		-- the same note from the detail, not from the prose.
+		if type(d) == "table" then d.healerHint = true end
 	end
 	if v ~= nil then return v, r, d end
 end
@@ -11074,30 +11098,29 @@ function Verdict.healerView(cand, eq, profile)
 	return cv, ev, excluded
 end
 
--- "Trade-off: +34 Healing Power vs −1 Intellect": the ranked movement with its
--- SIZES, in tier order, read off the two stat tables (no weights).
-function Verdict.sizedTradeOffText(cand, eq, profile)
+-- The ranked movement as STRUCTURED TERMS: gains and losses, each
+-- { word, label, amount } with amount a positive magnitude, in tier
+-- order, read off the two stat tables (no weights). nil when either
+-- side is empty — the same condition sizedTradeOffText has always
+-- answered nil on, because a one-sided movement is not a trade.
+-- The sizes are NET swap deltas, in the same folded maths the verdict
+-- itself used: on a list that reads Spell Power as Healing (the fold
+-- orderVerdict applies before it judges), the worn side's Spell Power
+-- is part of its Healing, so a candidate's +34 Healing against a worn
+-- +30 Spell Power is a +4 gain. This segment once read the UNFOLDED
+-- healer view and printed the gross +34 in a line whose fence clause
+-- had already netted the same gain to 4 — two numbers for one fact,
+-- the owner's Dec 4 report. The fold copies; the tables the model
+-- ranked on are untouched, and a list that ranks Spell Power itself
+-- never folds, here or there.
+function Verdict.sizedTerms(cand, eq, profile)
 	if type(profile) ~= "table" or type(profile.tiers) ~= "table" then return nil end
-	-- The sizes are NET swap deltas, in the same folded maths the verdict
-	-- itself used: on a list that reads Spell Power as Healing (the fold
-	-- orderVerdict applies before it judges), the worn side's Spell Power
-	-- is part of its Healing, so a candidate's +34 Healing against a worn
-	-- +30 Spell Power is a +4 gain. This segment once read the UNFOLDED
-	-- healer view and printed the gross +34 in a line whose fence clause
-	-- had already netted the same gain to 4 — two numbers for one fact,
-	-- the owner's Dec 4 report. The fold copies; the tables the model
-	-- ranked on are untouched, and a list that ranks Spell Power itself
-	-- never folds, here or there.
 	local sizeCand, sizeEq = cand, eq
 	if Verdict.healingAbsorbsSpellPower(profile) then
 		sizeCand = Verdict.foldSpellPowerIntoHealing(cand)
 		sizeEq = Verdict.foldSpellPowerIntoHealing(eq)
 	end
 	local gains, losses = {}, {}
-	local function amount(n)
-		if n == math.floor(n) then return string.format("%d", n) end
-		return (string.format("%.2f", n):gsub("0+$", ""):gsub("%.$", ""))
-	end
 	for _, tier in ipairs(profile.tiers) do
 		local stats = type(tier.stats) == "table" and tier.stats or {}
 		for _, w in ipairs(stats) do
@@ -11106,14 +11129,35 @@ function Verdict.sizedTradeOffText(cand, eq, profile)
 				local label = (#stats == 1 and type(tier.name) == "string") and tier.name
 					or tostring(Verdict.orderStatLabel(w))
 				if d > 0 then
-					gains[#gains + 1] = "+" .. amount(d) .. " " .. label
+					gains[#gains + 1] = { word = w, label = label, amount = d }
 				else
-					losses[#losses + 1] = TRADE_OFF_MINUS .. amount(-d) .. " " .. label
+					losses[#losses + 1] = { word = w, label = label, amount = -d }
 				end
 			end
 		end
 	end
 	if #gains == 0 or #losses == 0 then return nil end
+	return { gains = gains, losses = losses }
+end
+
+-- "Trade-off: +34 Healing Power vs −1 Intellect": the sized terms
+-- above, formatted. The one formatter, so the tooltip's segment and
+-- the window row's headline/detail can never spell the same movement
+-- two ways.
+function Verdict.sizedTradeOffText(cand, eq, profile)
+	local terms = Verdict.sizedTerms(cand, eq, profile)
+	if terms == nil then return nil end
+	local function amount(n)
+		if n == math.floor(n) then return string.format("%d", n) end
+		return (string.format("%.2f", n):gsub("0+$", ""):gsub("%.$", ""))
+	end
+	local gains, losses = {}, {}
+	for _, t in ipairs(terms.gains) do
+		gains[#gains + 1] = "+" .. amount(t.amount) .. " " .. t.label
+	end
+	for _, t in ipairs(terms.losses) do
+		losses[#losses + 1] = TRADE_OFF_MINUS .. amount(t.amount) .. " " .. t.label
+	end
 	return "Trade-off: " .. table.concat(gains, ", ") .. " vs " .. table.concat(losses, ", ")
 end
 
@@ -11577,6 +11621,10 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 					-- `/up role spell` really would send the pair to the model.
 					tr = tostring(tr or "") .. ". " .. Verdict.HEALER_ROLE_HINT
 					seamSuffix = ". " .. Verdict.HEALER_ROLE_HINT
+					-- The mark, beside the sentence (the armour seam's
+					-- own discipline): the window row's detail names the
+					-- note from the detail, not from the prose.
+					if type(td) == "table" then td.healerHint = true end
 				end
 			end
 		end
