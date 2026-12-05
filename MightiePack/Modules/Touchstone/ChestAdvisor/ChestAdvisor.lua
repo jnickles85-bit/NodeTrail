@@ -3024,15 +3024,20 @@ end
 -- tooltip compose from this one helper, so the cause can never be named
 -- two ways.
 local BLOCKED_LEVEL_LEAD = CANNOT_EQUIP_LEAD .. "requires level "
-local function blockedCause(row)
+local function blockedLevel(row)
 	local reason = type(row) == "table" and row.reason or nil
 	if type(reason) == "string"
 		and reason:sub(1, #BLOCKED_LEVEL_LEAD) == BLOCKED_LEVEL_LEAD then
 		local digits = reason:sub(#BLOCKED_LEVEL_LEAD + 1)
 		if digits ~= "" and digits:find("%D") == nil then
-			return "requires level " .. digits .. "."
+			return digits
 		end
 	end
+	return nil
+end
+local function blockedCause(row)
+	local lvl = blockedLevel(row)
+	if lvl ~= nil then return "requires level " .. lvl .. "." end
 	return "your two-handed weapon uses both hands."
 end
 TOOLTIP_UI.blockedCause = blockedCause
@@ -3040,9 +3045,19 @@ TOOLTIP_UI.blockedCause = blockedCause
 local BLOCKED_TEXT = "Blocked: your two-handed weapon uses both hands."
 TOOLTIP_UI.BLOCKED_TEXT = BLOCKED_TEXT
 
+-- The Blocked row's full sentence, as the window surfaces print it —
+-- composed here so the level form stands in the source as the player
+-- reads it, with the item's own level in it.
+local function blockedText(row)
+	local lvl = blockedLevel(row)
+	if lvl ~= nil then return "Blocked: requires level " .. lvl .. "." end
+	return BLOCKED_TEXT
+end
+TOOLTIP_UI.blockedText = blockedText
+
 function TOOLTIP_UI.displayReason(row)
 	if type(row) ~= "table" then return "" end
-	if row.verdict == "BLOCKED" then return "Blocked: " .. blockedCause(row) end
+	if row.verdict == "BLOCKED" then return blockedText(row) end
 	if eligibilitySuppressed(row) then return "eligibility unconfirmed" end
 	local reason = type(row.reason) == "string" and row.reason or ""
 	if TOOLTIP_UI.spiritUnmeasured(row) then return reason end
