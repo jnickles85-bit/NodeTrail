@@ -54,6 +54,22 @@
 -- the 3-to-1 boundaries in Dungeon, where they still rule; section H
 -- pins the Leveling 1-to-1 on his two live pairs.
 --
+-- THE VETO ON THE TIER'S UPGRADE (Mightie, Dec 4, 2026, on the
+-- 1-to-1 grid audit). The leveling veto's funnel comment always
+-- claimed it catches an Upgrade "whatever exit produced it", but
+-- its computation armed only on a dominant-stat gain — and a
+-- mirror pair gains the dominated word by construction, so a
+-- tier-converted pair rode past it carrying an unpriced damage
+-- loss of any size. The audit counted 145 Leveling corpus pairs
+-- the tier had upgraded over a −20 spell damage / −6 weapon DPS
+-- loss nothing weighed (51 of them new at the 1-to-1; the other
+-- 94 the tier had already converted at 3-to-1). His ruling: the
+-- veto arms on the tier's Upgrade too — same arms, same
+-- thresholds, same naming — and section H's live pairs stay
+-- pinned with his full pools, spell damage included: their −2
+-- loss is 2 of 54, under the veto's tenth, so both stand.
+-- Section I pins the arming; the dominance path is untouched.
+--
 -- This spec drives Verdict.orderVerdict directly, the seam the
 -- dominance and gain-fence specs use.
 --
@@ -331,12 +347,19 @@ check(g5 == "UPGRADE" and type(g5d) == "table"
 --    build). His two cuff pairs against the same equipped Elder's
 --    Bracers of the Channeler, with his real pools of the day:
 --    Intellect 123, Healing 62 (Stamina 117, Spirit 105 from his
---    sheet). Holy Paladin, Leveling, 38. Both stopped at Trade-off
+--    sheet; SpellDamage 54 from the same snapshot — the pool his
+--    Zweihander line measures its 19-point loss against and calls
+--    35%). Holy Paladin, Leveling, 38. Both stopped at Trade-off
 --    under the flat 3-to-1; his ruling stands them at Upgrade in
---    Leveling and leaves them Trade-off in Raid.
+--    Leveling and leaves them Trade-off in Raid. The spell-damage
+--    pool rides along because the veto now arms on the tier (see
+--    the header): both pairs lose the bracers' 2 spell damage, and
+--    2 of 54 (≈4%) is under the veto's tenth, so both Upgrades
+--    stand — pinned below, not just expected.
 -- ═══════════════════════════════════════════════════════════════════════════════
 local SILK = { Intellect = 5, Spirit = 2, Armor = 22 }
-local LPOOL = { Healing = 62, Intellect = 123, Stamina = 117, Spirit = 105 }
+local LPOOL = { Healing = 62, Intellect = 123, Stamina = 117, Spirit = 105,
+  SpellDamage = 54 }
 
 -- H1. Silkstream Cuffs: +5 Intellect (5/123 ≈ 4.07%) and +2 Spirit
 --     against −2 Healing (2/62 ≈ 3.23%) — a 1.26-to-1 ratio. The
@@ -354,6 +377,10 @@ check(type(h1d) == "table" and type(h1d.mirrorUpgraded) == "table"
     and h1d.mirrorUpgraded.others[1].word == "Stamina",
   "H. Silkstream: the tier records the gain and its one other loss "
   .. "(the −4 Stamina), which its share beats")
+check(type(h1d) == "table" and not h1d.levelingVetoed,
+  "H. Silkstream: no veto — the pair's spell-damage loss is the "
+  .. "bracers' 2, and 2 of his 54 pool (≈4%) is under the veto's "
+  .. "tenth, so the tier's Upgrade stands")
 check(type(h1r) == "string" and h1r:find("3% of the 62 Healing", 1, true) ~= nil
     and h1r:find("4% of the 123 Intellect", 1, true) ~= nil
     and h1r:find("more than the 3% the Stamina", 1, true) ~= nil
@@ -375,6 +402,10 @@ check(type(h2d) == "table" and type(h2d.mirrorUpgraded) == "table"
     and type(h2d.mirrorUpgraded.others) == "table"
     and #h2d.mirrorUpgraded.others == 2,
   "H. Windchaser: the tier records both other losses it outweighed")
+check(type(h2d) == "table" and not h2d.levelingVetoed,
+  "H. Windchaser: no veto — the same −2 spell damage on the same "
+  .. "54 pool (≈4%) is under the veto's tenth, so the tier's "
+  .. "Upgrade stands")
 check(type(h2r) == "string" and h2r:find("7% of the 123 Intellect", 1, true) ~= nil
     and h2r:find("more than the 5% the", 1, true) ~= nil
     and h2r:find("a bigger share than the top stat loses", 1, true) ~= nil
@@ -428,6 +459,110 @@ check(type(h6r) == "string" and h6r:find("adds up to 13%", 1, true) ~= nil
     and h6r:find("stays a Trade-off", 1, true) ~= nil,
   "H. the (ii) failure is named on the Leveling line (got "
   .. tostring(h6r) .. ")")
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- I. THE LEVELING VETO ON THE TIER'S UPGRADE (Mightie, Dec 4, 2026,
+--    on the 1-to-1 grid audit). The corpus's damage arm bolted onto
+--    the Windchaser pair: the candidate carries 5 spell damage and
+--    10.0 weapon DPS against the equipped side's 25 and 16.0 (the
+--    bracers' own +2 rides on top of the 25, so the spell-damage
+--    loss the veto measures is 22). On his real pools that is 22 of
+--    54 (41%) and 6.0 of the equipped 16.0 (38%) — both arms over
+--    the tenth, neither priced by Holy. The tier converts the pair
+--    exactly as in H2; the veto now converts it back, naming the
+--    larger share. On the pre-fix branch head this section's I1/I2
+--    read Upgrade — the hole, in the reported shape.
+-- ═══════════════════════════════════════════════════════════════════════════════
+local CUFFS_SD = { Intellect = 9, Armor = 25, Agility = 2,
+  SpellDamage = 5, WeaponDps = 10.0 }
+local BRACERS_SD = { Stamina = 4, Spirit = 2, SpellPower = 2, Armor = 19,
+  SpellDamage = 25, WeaponDps = 16.0 }
+
+local i1, i1r, i1d = verdictP(CUFFS_SD, BRACERS_SD, "PALADIN", "holy",
+  "leveling", 38, LPOOL)
+print(("I. cuffs with the damage arm, Leveling: %s — %s")
+  :format(tostring(i1), tostring(i1r)))
+check(i1 == "TRADE_OFF", "I. a tier Upgrade carrying a 41% "
+  .. "spell-damage loss is vetoed back to Trade-off in Leveling "
+  .. "(got " .. tostring(i1) .. ")")
+check(type(i1d) == "table" and type(i1d.levelingVetoed) == "table"
+    and i1d.levelingVetoed.word == "SpellDamage"
+    and i1d.levelingVetoed.loss == 22 and i1d.levelingVetoed.pool == 54,
+  "I. the detail records the veto (the spell damage, 22 of 54 — "
+  .. "the larger of the two tripping shares)")
+check(type(i1d) == "table" and type(i1d.mirrorFenced) == "table"
+    and not i1d.mirrorUpgraded,
+  "I. the mirror fence is still credited; the tier's Upgrade is "
+  .. "not — the veto, not the tier, has the last word")
+check(type(i1r) == "string"
+    and i1r:find("41% of the 54 Spell Damage", 1, true) ~= nil
+    and i1r:find("more than a tenth", 1, true) ~= nil
+    and i1r:find("this spec does not price it", 1, true) ~= nil,
+  "I. the converted line names the veto in the veto's own style — "
+  .. "the loss, its share, its pool (got " .. tostring(i1r) .. ")")
+check(type(i1d) == "table" and type(i1d.tradeOffText) == "string"
+    and i1d.tradeOffText:find("+Intellect", 1, true) ~= nil
+    and i1d.tradeOffText:find("Spell Damage", 1, true) ~= nil,
+  "I. the sized text names the tier's gain against the damage loss")
+
+-- I2. A gain no multiple argues with — +30 Intellect, 24% of its
+--     pool against the same −2 Healing — is still vetoed in
+--     Leveling, and still an Upgrade in Dungeon, where the veto
+--     does not bind: the conversion is the veto's, not the tier's.
+local BIGCUFFS_SD = { Intellect = 30, Armor = 25, Agility = 2,
+  SpellDamage = 5, WeaponDps = 10.0 }
+local i2, _, i2d = verdictP(BIGCUFFS_SD, BRACERS_SD, "PALADIN", "holy",
+  "leveling", 38, LPOOL)
+check(i2 == "TRADE_OFF" and type(i2d) == "table"
+    and type(i2d.levelingVetoed) == "table",
+  "I. the big-gain pair in Leveling: vetoed (got " .. tostring(i2) .. ")")
+local i2b, _, i2bd = verdictP(BIGCUFFS_SD, BRACERS_SD, "PALADIN", "holy",
+  "dungeon", 38, LPOOL)
+check(i2b == "UPGRADE" and type(i2bd) == "table"
+    and type(i2bd.mirrorUpgraded) == "table" and not i2bd.levelingVetoed,
+  "I. the same pair in Dungeon: the tier's Upgrade stands, no veto "
+  .. "(got " .. tostring(i2b) .. ")")
+
+-- I3. A PROFILE THAT PRICES DAMAGE keeps its current handling:
+--    Arcane's deciding word is spell damage itself, so the pair is
+--    the tier's own business and the veto never arms — the −2 loss
+--    (7% of 30) against +10 Crit (7% of 140) converts at the
+--    Leveling 1-to-1, unvetoed, exactly as before this fix.
+local i3, _, i3d = verdictP({ SpellDamage = 48, Crit = 50 },
+  { SpellDamage = 50, Crit = 40 }, "MAGE", "arcane", "leveling", 39,
+  { SpellDamage = 30, Crit = 140, Intellect = 114 })
+check(i3 == "UPGRADE" and type(i3d) == "table"
+    and type(i3d.mirrorUpgraded) == "table" and not i3d.levelingVetoed,
+  "I. Arcane: a pricing profile's tier Upgrade is not vetoed (got "
+  .. tostring(i3) .. ")")
+
+-- I4. RAID: the veto is a Leveling rule. The I1 pair there stops
+--     at the mirror fence's own Trade-off under the 3-to-1, and
+--     the veto neither fires nor lends the pair its wording.
+local i4, i4r, i4d = verdictP(CUFFS_SD, BRACERS_SD, "PALADIN", "holy",
+  "raid", 38, LPOOL)
+check(i4 == "TRADE_OFF" and type(i4d) == "table"
+    and type(i4d.mirrorFenced) == "table" and not i4d.levelingVetoed
+    and type(i4r) == "string"
+    and i4r:find("this spec does not price it", 1, true) == nil,
+  "I. Raid: the mirror fence's Trade-off, unvetoed and unrenamed "
+  .. "(got " .. tostring(i4) .. ")")
+
+-- I5. CONVERSIONS ONLY: a pair the tier itself stops — Windchaser
+--     with a 20 Spirit pool, where test (ii) fails as in H6 —
+--     keeps the mirror fence's line even with the damage arm
+--     attached. The veto names only the Upgrades it converts.
+local i5, i5r, i5d = verdictP(CUFFS_SD, BRACERS_SD, "PALADIN", "holy",
+  "leveling", 38,
+  { Healing = 62, Intellect = 123, Stamina = 117, Spirit = 20,
+    SpellDamage = 54 })
+check(i5 == "TRADE_OFF" and type(i5d) == "table"
+    and type(i5d.mirrorFenced) == "table" and not i5d.levelingVetoed
+    and type(i5r) == "string"
+    and i5r:find("stays a Trade-off", 1, true) ~= nil
+    and i5r:find("this spec does not price it", 1, true) == nil,
+  "I. a pair already at Trade-off is not re-worded by the veto "
+  .. "(got " .. tostring(i5) .. ")")
 
 print("")
 if failed > 0 then

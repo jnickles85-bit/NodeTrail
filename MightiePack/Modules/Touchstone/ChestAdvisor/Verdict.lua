@@ -7082,6 +7082,21 @@ Verdict.MIRROR_UPGRADE_LEVELING_DEN = 1
 -- damage term does today. The converted line names the veto: the
 -- tripping loss with the larger share of its pool, with that
 -- share.
+--
+-- THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the
+-- 1-to-1 grid audit). The arming condition above was written for
+-- the dominance path — the candidate gained the dominant stat —
+-- and the mirror fence's upgrade tier, which converts a pair that
+-- LOST the dominant stat, never met it: the audit counted 145
+-- Leveling corpus pairs the tier had upgraded over an unpriced
+-- damage loss over the line (51 of them new at the 1-to-1), none
+-- vetoed, though the finish funnel's own comment claimed the
+-- veto catches an Upgrade "whatever exit produced it". The claim
+-- is now true: the same arms, thresholds and naming arm on the
+-- tier's Upgrade as well, and the tier's converted line names the
+-- veto the same way. The dominance path is unchanged, and a pair
+-- the tier did not convert keeps the mirror fence's own line —
+-- the veto names only its conversions.
 Verdict.LEVELING_VETO_NUM = 1
 Verdict.LEVELING_VETO_DEN = 10
 
@@ -7377,8 +7392,14 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 	-- here, beside the gain fence it extends, and applied in the
 	-- finish funnel below — an Upgrade it catches is a Trade-off,
 	-- whatever exit produced it, provided the gain fence did not
-	-- already convert the pair.
+	-- already convert the pair. The mirror fence's tier produces
+	-- its Upgrade inside that funnel, after the funnel's veto
+	-- step, so the arms are picked here for the tier as well:
+	-- mirrorVetoPick carries the same pick, and the mirror block
+	-- below builds the tier's own veto text from it (Jeremy,
+	-- Dec 4, 2026 — the audit's 145).
 	local levelingVeto = nil
+	local mirrorVetoPick = nil
 	do
 		local vnum = tonumber(Verdict.LEVELING_VETO_NUM) or 1
 		local vden = tonumber(Verdict.LEVELING_VETO_DEN) or 10
@@ -7402,50 +7423,60 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 					end
 				end
 			end
-			if #domGain > 0 then
-				table.sort(domGain)
-				-- The two arms. Each is the pool fence's exact
-				-- compare against its own pool; a loss with no pool
-				-- read cannot trip its arm.
-				local arms = {}
-				local sdDelta = ((tonumber(candStats.SpellDamage) or 0)
-					+ (tonumber(candStats.SpellPower) or 0))
-					- ((tonumber(eqStats.SpellDamage) or 0)
-					+ (tonumber(eqStats.SpellPower) or 0))
-				if sdDelta < 0 then
-					local p = tonumber(pool.SpellDamage)
-					if type(p) == "number" and p > 0
-						and (-sdDelta) * vden > p * vnum then
-						arms[#arms + 1] = { word = "SpellDamage", loss = -sdDelta, pool = p }
+			-- The two arms. Each is the pool fence's exact compare
+			-- against its own pool; a loss with no pool read cannot
+			-- trip its arm. They are computed whether or not the
+			-- candidate gained a dominant word: the dominance path
+			-- below is the only one that ever armed on them, but
+			-- the mirror tier's Upgrade needs the same pick, and
+			-- the pick must be one computation, not two.
+			local arms = {}
+			local sdDelta = ((tonumber(candStats.SpellDamage) or 0)
+				+ (tonumber(candStats.SpellPower) or 0))
+				- ((tonumber(eqStats.SpellDamage) or 0)
+				+ (tonumber(eqStats.SpellPower) or 0))
+			if sdDelta < 0 then
+				local p = tonumber(pool.SpellDamage)
+				if type(p) == "number" and p > 0
+					and (-sdDelta) * vden > p * vnum then
+					arms[#arms + 1] = { word = "SpellDamage", loss = -sdDelta, pool = p }
+				end
+			end
+			local cdps, edps = tonumber(candStats.WeaponDps), tonumber(eqStats.WeaponDps)
+			if cdps ~= nil and edps ~= nil and cdps < edps then
+				local p = tonumber(pool.WeaponDps) or edps
+				if type(p) == "number" and p > 0
+					and (edps - cdps) * vden > p * vnum then
+					arms[#arms + 1] = { word = "WeaponDps", loss = edps - cdps, pool = p }
+				end
+			end
+			if #arms > 0 then
+				-- The veto, named: the tripping loss with the
+				-- largest share of its own pool (ties named
+				-- together), picked by cross-multiplication so
+				-- the choice is exact, like the fence itself.
+				local veto, vetoNames = nil, {}
+				for _, t in ipairs(arms) do
+					if veto == nil
+						or t.loss * veto.pool > veto.loss * t.pool then
+						veto = t
+						vetoNames = { Verdict.orderStatLabel(t.word) }
+					elseif t.loss * veto.pool == veto.loss * t.pool then
+						vetoNames[#vetoNames + 1] = Verdict.orderStatLabel(t.word)
 					end
 				end
-				local cdps, edps = tonumber(candStats.WeaponDps), tonumber(eqStats.WeaponDps)
-				if cdps ~= nil and edps ~= nil and cdps < edps then
-					local p = tonumber(pool.WeaponDps) or edps
-					if type(p) == "number" and p > 0
-						and (edps - cdps) * vden > p * vnum then
-						arms[#arms + 1] = { word = "WeaponDps", loss = edps - cdps, pool = p }
-					end
+				local lossWords = {}
+				for _, t in ipairs(arms) do
+					lossWords[#lossWords + 1] = t.word
 				end
-				if #arms > 0 then
-					-- The veto, named: the tripping loss with the
-					-- largest share of its own pool (ties named
-					-- together), picked by cross-multiplication so
-					-- the choice is exact, like the fence itself.
-					local veto, vetoNames = nil, {}
-					for _, t in ipairs(arms) do
-						if veto == nil
-							or t.loss * veto.pool > veto.loss * t.pool then
-							veto = t
-							vetoNames = { Verdict.orderStatLabel(t.word) }
-						elseif t.loss * veto.pool == veto.loss * t.pool then
-							vetoNames[#vetoNames + 1] = Verdict.orderStatLabel(t.word)
-						end
-					end
-					local lossWords = {}
-					for _, t in ipairs(arms) do
-						lossWords[#lossWords + 1] = t.word
-					end
+				-- The same pick, carried to the mirror fence: if
+				-- its tier converts this pair, the funnel applies
+				-- the veto there, with the tier's gain standing
+				-- where the dominance text names the dominant gain.
+				mirrorVetoPick = { veto = veto, vetoNames = vetoNames,
+					lossWords = lossWords, arms = arms }
+				if #domGain > 0 then
+					table.sort(domGain)
 					levelingVeto = {
 						text = Verdict.tradeOffText(domGain, lossWords),
 						clause = (" — the %s you'd give up is %s%% "
@@ -7664,6 +7695,32 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 							pool = best.pool, gainWord = best.gainWord,
 							gain = best.gain, gainPool = best.gainPool,
 							others = terms }
+						-- THE LEVELING VETO ON THE TIER'S UPGRADE
+						-- (Jeremy, Dec 4, 2026): the veto block's
+						-- pick, named on the pair the tier just
+						-- converted — the veto's own clause verbatim,
+						-- with the tier's qualifying gain standing
+						-- where the dominance veto's text names the
+						-- dominant gain. The funnel applies it where
+						-- the Upgrade is produced; a pair the tier
+						-- did not convert never sees it.
+						if mirrorVetoPick ~= nil then
+							local pick = mirrorVetoPick
+							mirrorFence.veto = {
+								text = Verdict.tradeOffText({ best.gainWord },
+									pick.lossWords),
+								clause = (" — the %s you'd give up is %s%% "
+									.. "of the %s %s you have, more than a tenth, "
+									.. "and this spec does not price it — while "
+									.. "leveling, that loss is not forgiven")
+									:format(table.concat(pick.vetoNames, " and "),
+										poolPct(pick.veto.loss, pick.veto.pool),
+										string.format("%g", pick.veto.pool),
+										Verdict.orderStatLabel(pick.veto.word)),
+								data = { word = pick.veto.word, loss = pick.veto.loss,
+									pool = pick.veto.pool, losses = pick.arms },
+							}
+						end
 					else
 						-- The tier failed on (ii) alone: test (i)
 						-- passed, but the gain's share did not beat the
@@ -7751,6 +7808,27 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				reason = Verdict.orderReason(profile, "upgrade", decidedBy, src)
 					.. mirrorFence.upgradeClause
 				upgradedTier = mirrorFence.upgradeData
+				-- The leveling veto on the tier's Upgrade: the
+				-- funnel's veto step above ran before this
+				-- conversion existed, so the veto is applied
+				-- here, where the Upgrade is produced —
+				-- "whatever exit produced it" (Jeremy, Dec 4,
+				-- 2026). A pair that also gained a dominant word
+				-- keeps the dominance veto's own text; the
+				-- tier's pick names the tier's gain. The
+				-- converted pair is a Trade-off like any other
+				-- vetoed pair, and the detail credits the veto,
+				-- not the tier.
+				local tierVeto = levelingVeto or mirrorFence.veto
+				if tierVeto ~= nil then
+					verdict = TRADE_OFF
+					kind = "trade-off"
+					tradeOffText = tierVeto.text
+					reason = Verdict.orderReason(profile, "trade-off", decidedBy, src,
+						tierVeto.text) .. tierVeto.clause
+					vetoed = tierVeto.data
+					upgradedTier = nil
+				end
 			else
 				verdict = TRADE_OFF
 				kind = "trade-off"
