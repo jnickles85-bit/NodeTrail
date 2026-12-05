@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.59-beta] - 2026-12-05
+
+### Fixed
+- **The pool memory finally learns from the gear you're actually wearing.** The learner added up your gear using a client read that answers for an item's base template — the plain version before any "of the Owl"-style suffix — so half or more of your worn stats never reached its sums, every snapshot looked "modified", and the memory stayed empty session after session (the probe's last-attempt line showed the same unexplained residues, like "Stamina residue +77", on completely clean reads). The learner now adds up your gear the same way the advisor prices it: from the items' own tooltips, suffixes and enchants included, so the sums it checks against are the sums your verdicts already trust. And when a worn item genuinely can't be accounted for — a tooltip that won't read, a stat line the advisor can't place — the attempt line now says "attribution incomplete" and names the item's slot and the cause, instead of blaming buffs that aren't there. Nothing about how verdicts are priced changes.
+
 ## [0.3.58-beta] - 2026-12-05
 
 ### Changed
