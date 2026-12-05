@@ -94,6 +94,23 @@
 -- The camp fixtures themselves live in
 -- touchstone_pool_floor_camp_spec.lua.
 --
+-- ── v0.3.59 ADDENDUM (the attribution rides the comparator's read) ──
+-- The .57 world above modelled the gear sums through C_Item's stat
+-- read alone — the seam Jeremy's .57 live session proved partial:
+-- ── v0.3.59 ADDENDUM (the attribution rides the comparator's read) ──
+-- The .57 world above modelled the gear sums through C_Item's stat
+-- read alone — the seam Jeremy's .57 live session proved partial:
+-- C_Item.GetItemStats answers for the item's BASE TEMPLATE (the
+-- read is keyed by the bare item id), so a suffix's stats and every
+-- enchant are invisible to it, and the shipped sums explained about
+-- half the columns they claimed to. The learner now attributes
+-- through the comparator's own worn read (tooltip lines through
+-- Verdict.statTable, the API read as its explainer), so this world
+-- carries the items' LINES with the same sums; the C_Item mock
+-- stays, demoted to the explainer input it always was for the
+-- verdicts. No assertion below moves. The live-number fixtures are
+-- in touchstone_pool_floor_attribution_spec.lua.
+--
 -- Run from the repo root:  lua5.1 tests/touchstone_pool_floor_learn_spec.lua
 
 local src = debug.getinfo(1, "S").source:gsub("^@", "")
@@ -173,7 +190,36 @@ C_Item = {
   end,
 }
 C_PlayerInfo = { CanUseItem = function() return true end }
-C_TooltipInfo = { GetHyperlink = function() return nil end }
+-- (v0.3.59) The attribution reads the TOOLTIP LINES now (the
+-- comparator's own read), so this world carries them: the hammer's
+-- combined sentence prices Spell Power 30, the bracers' two-number
+-- sentence Healing 32 + Spell Damage 24, the swapped piece adds a
+-- healing-only sentence of 8 — the same sums the .57 world modelled
+-- through C_Item alone. The API mock above stays as the parse's
+-- explainer input, exactly as it rides along live.
+local ITEM_LINES = {
+  [9001] = { "Stone Hammer", "One-Hand  Mace",
+    "43 - 79 Damage  Speed 2.70", "(19.8 damage per second)",
+    "Equip: Increases damage and healing done by magical spells"
+      .. " and effects by up to 30.",
+    "Durability 96 / 100", "Requires Level 38" },
+  [9002] = { "Elder's Bracers", "Wrist  Cloth",
+    "Equip: Increases healing done by up to 32 and damage done by"
+      .. " up to 24 for all magical spells and effects.",
+    "Durability 20 / 25", "Requires Level 26" },
+  [9003] = { "Healing Mace", "One-Hand  Mace",
+    "40 - 74 Damage  Speed 2.60", "(21.9 damage per second)",
+    "Equip: Increases damage and healing done by magical spells"
+      .. " and effects by up to 30.",
+    "Equip: Increases healing done by spells and effects by up to 8.",
+    "Durability 90 / 100", "Requires Level 38" },
+}
+C_TooltipInfo = { GetHyperlink = function(link)
+  local id = tonumber(tostring(link):match("item:(%d+)") or "")
+  local lines = ITEM_LINES[id]
+  if lines == nil then return nil end
+  return { lines = lines }
+end }
 
 -- The stat read, mutable per section: base, effective, posBuff,
 -- negBuff per UnitStat index (1 Str, 2 Agi, 3 Sta, 4 Int, 5 Spi).

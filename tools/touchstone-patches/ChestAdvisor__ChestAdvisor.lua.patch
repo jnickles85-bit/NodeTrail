@@ -138,6 +138,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
 # scanned the buff list, so an aura or seal cannot set it).
 v0.3.57 camp attribution: totals reads carry the full positive-buff columns (UnitStat for all five primaries, the armor column), per-word gear sums via the API read, and the aura name list; the floor learner attributes known flat auras (Camp Benefits' Enchanted Lute +9 all stats/+211 armor and Faction Banner +19 Spirit, keyed also under the combined Camp Benefits name) and gear, gates each word on its own residue, and says which words it held and why.
 The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy carries the order detail's weaponRelief / weaponReliefHeld fields, rowText headlines a relieved Upgrade in Jeremy's shape ('Upgrade: weapon +64% outweighs −30 Spell Power, −11 Intellect (8% of pool).') and notes the tank carve-out on the Trade-off it held. Pinned by tests/touchstone_weapon_relief_spec.lua.
+v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's gear attribution rode C_Item.GetItemStats keyed by the bare item id — the BASE TEMPLATE read, blind to suffix stats and enchants — so its sums explained about half the columns they claimed to and every clean snapshot read as modified (Probe B, Dec 5 17:07: Stamina residue +77 on an unbuffed Ret read). The attribution now rides the comparator's own worn read (tooltip lines through Verdict.statTable, the API read as the parse's explainer input, weapon sides through compareWeapon's strips), completeness is judged by coverage rather than presence, and an attribution that cannot cover the gear reports the distinct outcome 'attribution incomplete' with the slot and cause instead of a false 'stats modified'. Learner-side only: no verdict behaviour moves (82,656-case corpus byte-identical, both pool modes). The apiStatsOf unmapped-capture defect found on the way (it feeds evaluate()'s AC-C gates) is deliberately NOT repaired here — carded separately.
 @@ -223,6 +223,15 @@
  		tostring(type(spec) == "table" and spec.role or nil),
  		tostring(type(spec) == "table" and spec.level or nil),
@@ -1839,7 +1840,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	end
  	if rec ~= nil and type(rec.spellID) == "number" then
  		local spell = { id = rec.spellID, name = rec.name, rank = rec.rank }
-@@ -2255,6 +3673,63 @@
+@@ -2255,6 +3673,161 @@
  		end
  		if secret then return { secret = true }, "totals are secret: the client would not hand them over" end
  		t.spell = spell
@@ -1849,18 +1850,72 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
 +	-- this client lump gear and temporary flat buffs into one number,
 +	-- so the learner can only judge what is LEFT after the gear is
 +	-- subtracted — and the gear sums must come from the read's own
-+	-- worn side: the same C_Item.GetItemStats read, over the same
-+	-- worn-slot union readWornLinks walks, that judgements price the
-+	-- worn item by. A worn item whose stats cannot be read makes the
-+	-- attribution INCOMPLETE (gearComplete false), and the learner
-+	-- then holds every gated word back: an unattributed column is
-+	-- not a clean one. The aura NAMES ride along for the learner's
-+	-- known-flat table (the camp benefits); the list is evidence for
-+	-- that one subtraction, never a gate of its own — an aura the
-+	-- table does not know simply subtracts nothing, and whatever it
-+	-- adds shows up as residue.
++	-- worn side, over the same worn-slot union readWornLinks walks.
++	-- The aura NAMES ride along for the learner's known-flat table
++	-- (the camp benefits); the list is evidence for that one
++	-- subtraction, never a gate of its own — an aura the table does
++	-- not know simply subtracts nothing, and whatever it adds shows
++	-- up as residue.
++	--
++	-- (v0.3.59) THE READ THE ATTRIBUTION RIDES — the v0.3.57 defect,
++	-- diagnosed from the owner's live session (Dec 5, 2026). The .57
++	-- sums came from C_Item.GetItemStats alone, and that read does
++	-- NOT describe the worn item: the argument funnel above
++	-- (getItemStatsArg) hands the API the BARE item id, and the bare
++	-- id names the item's BASE TEMPLATE. Every stat a random suffix
++	-- carries ("of the Elder", "of the Bear", ...) is invisible to
++	-- it, and so is every enchant — the read is a partial vocabulary
++	-- BY DESIGN (the Defect-2 note at apiStatsOf: the owner's shield
++	-- reads Block 9 on its tooltip and nothing for Block from the
++	-- API), which is why the comparator only ever used it to EXPLAIN
++	-- a line the text parse could not place. Measured live: on a
++	-- clean Ret read the .57 learner's implied sums were Stamina 24,
++	-- Intellect 42, Spirit 26 and 13 for the whole spell-power
++	-- family — roughly HALF the attribution his worn tooltips carry
++	-- (the Stone Hammer's suffix alone is +11 Intellect, +8 Spirit
++	-- and the +30 spell-power sentence) — so every word's residue
++	-- stayed positive and the floor starved on a clean character,
++	-- while gearComplete reported TRUE: the old guard asked only
++	-- whether a read ANSWERED for each filled slot, never whether
++	-- its sums could explain the column (an EMPTY words table — a
++	-- stat-less base template — counted as a read). His verdicts
++	-- were right all along because the comparator prices a worn item
++	-- from its TOOLTIP LINES (itemLines -> Verdict.statTable: the
++	-- item as worn, suffix, worn-side enchant fold and sentence
++	-- stats included), with the API in its explaining seat.
++	--
++	-- So the attribution now rides THE SAME READ, slot by slot: the
++	-- words summed here are the words the comparator credits the
++	-- worn item with, and the two can never diverge. COMPLETENESS is
++	-- judged by COVERAGE, not presence. A filled slot makes the
++	-- attribution INCOMPLETE when its lines cannot be read at all;
++	-- when its parse leaves a stat line UNPLACED (statTable's note —
++	-- the proc tokens excepted: a proc is classified, named and no
++	-- stat by doctrine; and a weapon side is read through
++	-- compareWeapon's own strips first, so its damage chrome and
++	-- its named-not-priced proc and enchant lines never reach the
++	-- parse, exactly as they never reach the weapon verdict).
++	-- Completeness is judged against the COMPARATOR's read, no
++	-- wider: the client's API read rides along only as the parse's
++	-- explainer input, exactly as it does for the verdicts, so a
++	-- key that read cannot verify — invisible to the comparator
++	-- too — is not this sum's gap to claim. (The wrapper's
++	-- `unmapped` field cannot carry that channel today in any
++	-- case: apiStatsOf captures apiStats' SECOND return — the
++	-- named-word set — into it, not the third, the unverified-key
++	-- array its own header documents. That capture is evaluate()'s
++	-- AC-C gate input, so repairing it moves verdict behaviour
++	-- and is carded separately, NOT folded into this learner fix.)
++	-- gearIncompleteWhy names the slot and the cause, and the
++	-- learner's attempt line reports the outcome as what it is —
++	-- "attribution incomplete", never a false "stats modified". An
++	-- unattributed column is not a clean one.
 +	do
-+		local gear, complete = {}, true
++		local gear, complete, incompleteWhy = {}, true, nil
++		local function incomplete(why)
++			complete = false
++			if incompleteWhy == nil then incompleteWhy = why end
++		end
 +		if type(GetInventoryItemLink) == "function" then
 +			local slots, seen = {}, {}
 +			for _, s in pairs(EQUIP_SLOTS) do
@@ -1875,13 +1930,56 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
 +			for _, s in ipairs(slots) do
 +				local okL, link = pcall(GetInventoryItemLink, "player", s)
 +				if okL and link ~= nil then
++					local slotWord = SLOT_WORD[s]
++						or ("slot " .. tostring(s))
 +					local a = apiStatsOf(link)
-+					if a == nil then
-+						complete = false
++					local lines = itemLines(link)
++					if #lines == 0 then
++						incomplete("the item in the " .. slotWord
++							.. " slot: its tooltip could not be read")
++					elseif not (Verdict and type(Verdict.statTable) == "function") then
++						incomplete("the comparator's stat read"
++							.. " is not loaded")
 +					else
-+						for w, v in pairs(a.words) do
-+							if type(v) == "number" then
-+								gear[w] = (gear[w] or 0) + v
++						-- The comparator's own view of the item: a
++						-- WEAPON side is read through its strips
++						-- (compareWeapon's parse: the damage chrome
++						-- out, then the named-not-priced lines — the
++						-- on-hit proc and the enchant — out), an
++						-- armour side as it stands (its enchant fold
++						-- is part of the read). The weapon tell is
++						-- parseSide's own: a damage-per-second line.
++						local wlines = lines
++						local isWeapon = false
++						for _, l in ipairs(lines) do
++							if type(l) == "string"
++								and l:lower():find("damage per second", 1, true) then
++								isWeapon = true
++								break
++							end
++						end
++						if isWeapon
++							and type(Verdict.weaponStatLines) == "function"
++							and type(Verdict.weaponDisclosureLines) == "function" then
++							wlines = Verdict.weaponDisclosureLines(
++								Verdict.weaponStatLines(lines))
++						end
++						local stats, note =
++							Verdict.statTable(wlines, "worn", a)
++						if type(stats) ~= "table" then
++							incomplete("the item in the " .. slotWord
++								.. " slot: its stats could not be read")
++						else
++							if type(note) == "string"
++								and not note:match("^Equip:%a+$") then
++								incomplete("the item in the " .. slotWord
++									.. " slot: a line on it could not"
++									.. " be placed (" .. note .. ")")
++							end
++							for w, v in pairs(stats) do
++								if type(v) == "number" then
++									gear[w] = (gear[w] or 0) + v
++								end
 +							end
 +						end
 +					end
@@ -1890,6 +1988,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
 +		end
 +		t.gearStats = gear
 +		t.gearComplete = complete
++		t.gearIncompleteWhy = incompleteWhy
 +		local auras = {}
 +		local unitBuff = rawget(_G, "UnitBuff")
 +		if type(unitBuff) == "function" then
@@ -1903,7 +2002,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	end
  	return t, nil
  end
-@@ -2281,7 +3756,588 @@
+@@ -2281,7 +3854,596 @@
  	if not ok then value, why = nil, "the totals read raised: " .. tostring(value) end
  	ChestAdvisor._totalsCache = { epoch = epoch, value = value, why = why }
  	ChestAdvisor._totalsWhy = why
@@ -2155,9 +2254,17 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
 +			local gear = (type(totals.gearStats) == "table")
 +				and totals.gearStats or {}
 +			if totals.gearComplete == false then
-+				return "skipped — a worn item's stats could not be read,"
-+					.. " so the gear cannot be attributed and this"
-+					.. " snapshot cannot be proven clean"
++				-- (v0.3.59) A DISTINCT outcome from "stats modified":
++				-- the snapshot may be perfectly clean — it is the
++				-- ATTRIBUTION that failed, so the line says that,
++				-- with the slot and cause the read recorded, instead
++				-- of blaming the character's buffs. (The .57 wording
++				-- also claimed a worn item "could not be read" for
++				-- what was usually a read that answered too little.)
++				return "skipped — attribution incomplete: "
++					.. tostring(totals.gearIncompleteWhy
++						or "a worn item's stats could not be read")
++					.. " — this snapshot cannot be proven clean"
 +			end
 +			local LUTE = { Strength = 9, Agility = 9, Stamina = 9,
 +				Intellect = 9, Spirit = 9, Armor = 211 }
@@ -2492,7 +2599,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  end
  
  -- ---- Level and skill triggers (perf audit R4) -------------------------------
-@@ -2484,7 +4540,7 @@
+@@ -2484,7 +4646,7 @@
  -- "upgrade: better on <Word>" and the armour tiebreak "upgrade: more <Word> (c
  -- vs e)"), so the tooltip and the verdict cannot disagree about WHY. The numbers
  -- are the two sides' parsed stat tables subtracted — read values, never weights.
@@ -2501,7 +2608,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	local reason = type(row.reason) == "string" and row.reason or "upgrade"
  	-- (card t_6f0c7eaf) The engine's disclosure clause is split OFF the reason
  	-- first, and every head this function returns carries it back at the end.
-@@ -2537,7 +4593,7 @@
+@@ -2537,7 +4699,7 @@
  		and itemIDOf(row.wornLink) or nil)
  	local cand = Verdict.statTable(row.lines, "candidate", api and api.candidate or nil)
  	local eq   = Verdict.statTable(row.chestWornLines, "worn", api and api.worn or nil)
@@ -2510,7 +2617,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	local dtext = Verdict.deltaText(deltas, TOOLTIP_DELTA_MAX)
  	if dtext == "" then
  		-- No readable arithmetic on this pair (a weapon row judged on DPS, a
-@@ -2641,6 +4697,158 @@
+@@ -2641,6 +4803,158 @@
  	return tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255
  end
  
@@ -2669,7 +2776,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  -- One verdict, as the tooltip renders it: a coloured HEADLINE (the verdict in
  -- the player's own words + the leading reason) and, when the setting allows, a
  -- muted DETAIL line (the read arithmetic). Two lines rather than one wall —
-@@ -2650,7 +4858,7 @@
+@@ -2650,7 +4964,7 @@
  -- nil when the row carries nothing to say. Colour is the same grammar the marker
  -- uses: green for the answer the arrow draws, amber for the trade-off, grey for
  -- every other outcome.
@@ -2678,7 +2785,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	if row == nil or type(row.verdict) ~= "string" then return nil end
  
  	local setting = TOOLTIP_UI.detail()
-@@ -2670,6 +4878,7 @@
+@@ -2670,6 +4984,7 @@
  	local note = partialReadSuffix(row)
  
  	local out = {}
@@ -2686,7 +2793,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	-- A2 (card t_ce1c4a4f): the SAME question `arbitratedLines` asks, asked
  	-- once. A table on `row.arbitration` that is not a real arbitration falls
  	-- through to the ordinal branches below — the renderer answers for the row,
-@@ -2691,8 +4900,58 @@
+@@ -2691,8 +5006,58 @@
  	end
  	if arbitrated ~= nil then
  		out = arbitrated
@@ -2746,7 +2853,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  		out[#out + 1] = {
  			text = TOOLTIP_GREEN .. TOOLTIP_PREFIX .. TOOLTIP_UI.word(row.verdict)
  				.. " — " .. head,
-@@ -2716,7 +4975,7 @@
+@@ -2716,7 +5081,7 @@
  		-- is the one being dropped, and the two are told apart by the helper.
  		local sentence, clause = disclosureClause(type(row.reason) == "string" and row.reason
  			or "better on some stats, worse on others")
@@ -2755,7 +2862,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  		local detail = nil
  		if type(row.chestWornLines) == "table" and #row.chestWornLines > 0
  			and Verdict and type(Verdict.statTable) == "function"
-@@ -2726,7 +4985,7 @@
+@@ -2726,7 +5091,7 @@
  				and itemIDOf(row.wornLink) or nil)
  			local cand = Verdict.statTable(row.lines, "candidate", api and api.candidate or nil)
  			local eq   = Verdict.statTable(row.chestWornLines, "worn", api and api.worn or nil)
@@ -2764,7 +2871,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  			if dtext ~= "" then
  				local vs = ""
  				if type(row.wornLink) == "string" then
-@@ -2736,17 +4995,28 @@
+@@ -2736,17 +5101,28 @@
  			end
  		end
  		-- A8 (card t_eff0caec): a pair the model was ASKED and turned away says so,
@@ -2797,7 +2904,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	elseif cannotEquipTail(row) ~= nil then
  		-- Card t_8d3af71d: the client has DECIDED against this character, so the
  		-- line reads as a cannot-EQUIP — the item's requirement, no gain (there
-@@ -2787,6 +5057,48 @@
+@@ -2787,6 +5163,48 @@
  	if note ~= "" and arbitrated == nil then
  		out[#out].text = out[#out].text .. note
  	end
@@ -2846,7 +2953,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	-- Close EVERY line with the reset. Each line opens with its own colour
  	-- escape, and the tooltip is the CLIENT's shared surface: an unclosed
  	-- escape would bleed that colour into whatever another addon appends next.
-@@ -2810,13 +5122,22 @@
+@@ -2810,13 +5228,22 @@
  	for i = n, math.max(1, n - 3), -1 do
  		local fs = _G[name .. "TextLeft" .. i]
  		local ok2, text = pcall(function() return fs and fs.GetText and fs:GetText() end)
@@ -2876,7 +2983,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  		end
  	end
  	return false
-@@ -2828,10 +5149,12 @@
+@@ -2828,10 +5255,12 @@
  local function tooltipRowFor(tip, data)
  	local link = displayedLinkOf(tip, data)
  	if type(link) ~= "string" then return nil end
@@ -2893,7 +3000,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	return nil
  end
  
-@@ -2841,12 +5164,21 @@
+@@ -2841,12 +5270,21 @@
  local function tooltipVerdictFor(tip, data)
  	local row = tooltipRowFor(tip, data)
  	if row == nil then return nil end
@@ -2918,7 +3025,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  end
  
  -- ---------------------------------------------------------------------------
-@@ -2885,6 +5217,7 @@
+@@ -2885,6 +5323,7 @@
  -- and anchors a FRAME at the end), so the data list is the only supported
  -- insertion point. Nothing here reads or patches another addon's files.
  local TOOLTIP_LINE_MARK = "__touchstoneVerdict"
@@ -2926,7 +3033,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  
  -- A colour object for the client's line-data model: AddLineDataText does
  -- `leftColor:GetRGB()` (AddLineDataText -> GameTooltip_AddColoredLine), so this
-@@ -2918,7 +5251,14 @@
+@@ -2918,7 +5357,14 @@
  	-- reuses a CACHED data table when the info carries no getter, so the guard has
  	-- to live in the data itself; a re-fetch hands us a fresh table and the line
  	-- is rebuilt from scratch. Either way: exactly one verdict line, always.
@@ -2941,7 +3048,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	local at = #lines
  	for i = 1, at do
  		local ld = lines[i]
-@@ -2980,6 +5320,22 @@
+@@ -2980,6 +5426,22 @@
  -- kept as the fallback for a client without AddTooltipPreCall, and it is
  -- registered INSTEAD of the pre-call, never both, so the line can never print
  -- twice.
@@ -2964,7 +3071,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  local tooltipHooked = false
  local function installTooltipHook()
  	if tooltipHooked then return end
-@@ -2990,6 +5346,7 @@
+@@ -2990,6 +5452,7 @@
  	if type(processor) == "table" and dataType ~= nil then
  		if type(processor.AddTooltipPreCall) == "function" then
  			processor.AddTooltipPreCall(dataType, tooltipPreCall)
@@ -2972,7 +3079,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  			return
  		end
  		if type(processor.AddTooltipPostCall) == "function" then
-@@ -3098,7 +5455,7 @@
+@@ -3098,7 +5561,7 @@
  -- Naming the pool frame ChestAdvisorMarker_<n> preserves the countable
  -- convention the shipped tests already rely on (tests/upgrade_test.js:939,
  -- tests/upgrade_test.js:1209, tests/upgrade_test.js:1361).
@@ -2981,7 +3088,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	local f = markerPool[index]
  	if not f then
  		f = CreateFrame("Frame", "ChestAdvisorMarker_" .. index)
-@@ -3145,6 +5502,10 @@
+@@ -3145,6 +5608,10 @@
  	f.__reason   = reason
  	f.__role     = roleLabel
  	f.__link     = link
@@ -2992,7 +3099,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	-- Card t_e9a07624 (B4): the row's own slot WORD travels with the row. The
  	-- hover used to recover it by parsing the link, which could never work (see
  	-- installOnEnter). Stored here and copied onto the bag button at anchor time.
-@@ -3525,6 +5886,7 @@
+@@ -3525,6 +5992,7 @@
  		button.__chestAdvisorBagData = {
  			link = link, verdict = f.__verdict, reason = f.__reason,
  			role = f.__role, slotWord = slotWordText,
@@ -3000,7 +3107,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  		}
  		installOnEnter(button)
  		-- Re-show the arrow we are drawing on this button. This is the HAZARD
-@@ -3654,6 +6016,7 @@
+@@ -3654,6 +6122,7 @@
  			f.__kind = nil
  			f.__arrow = nil
  			f.__slotWord = nil
@@ -3008,7 +3115,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  		end
  	end
  	for link in pairs(activeMarkers) do
-@@ -3863,8 +6226,9 @@
+@@ -3863,8 +6332,9 @@
  	return ChestAdvisor._onContentRefresh()
  end
  
@@ -3020,7 +3127,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  
  -- ---- Quest reward arrows (t_c3fe7d1d) ---------------------------------------
  --
-@@ -3989,6 +6353,166 @@
+@@ -3989,6 +6459,166 @@
  	if next(t1) ~= nil then return false end
  	local t2 = Verdict.statTable(lines2, "worn", apiStatsOf(link2))
  	return next(t2) == nil
@@ -3187,7 +3294,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  end
  
  -- The quest surface is its own scope. Lua 5.1 allows 200 locals in the
-@@ -4170,14 +6694,34 @@
+@@ -4170,14 +6800,34 @@
  -- Card t_379344b6: a pair whose TWO members are both unreadable has no weaker
  -- member to name — the second return says so, and the caller answers UNKNOWN
  -- with the ONE word above instead of picking member 1 (a fixed pick is not
@@ -3224,7 +3331,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	end
  	local v12 = Verdict.evaluate(
  		{ canUse = true, line = itemLines(l1) },
-@@ -4335,9 +6879,19 @@
+@@ -4335,9 +6985,19 @@
  		local offClear
  		if not offFilled then
  			offClear = true
@@ -3247,7 +3354,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  			offDps = halfDps(offLines)
  			offClear = type(offDps) == "number"
  		elseif type(offToken) == "string" and offToken ~= ""
-@@ -4395,7 +6949,17 @@
+@@ -4395,7 +7055,17 @@
  		if type(Verdict.weaponStatLines) == "function" then
  			local input = {}
  			for _, l in ipairs(mainLines or {}) do input[#input + 1] = l end
@@ -3266,7 +3373,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  			combined = Verdict.weaponStatLines(input)
  		else
  			combined = both()
-@@ -4429,7 +6993,8 @@
+@@ -4429,7 +7099,8 @@
  				notes[#notes + 1] = ("(the off-hand's %s are set aside from this comparison — you lose them on the swap)"):format(joined)
  			end
  		end
@@ -3276,7 +3383,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  			and type(offDps) == "number" then
  			notes[#notes + 1] = "(the off-hand weapon's damage is counted at 50%)"
  		end
-@@ -4451,6 +7016,24 @@
+@@ -4451,6 +7122,24 @@
  -- table for the walks that run later (vendor, scan). The quest-reward path,
  -- inside this same scope, calls twoHandCombinedWorn directly as a local.
  ChestAdvisor._twoHandCombinedWorn = twoHandCombinedWorn
@@ -3301,7 +3408,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  
  -- The judgement: the SAME comparator the bag walk uses, on a reward candidate.
  -- Returns verdict, reason, row. Branch order matches the bag walk exactly:
-@@ -4464,20 +7047,37 @@
+@@ -4464,20 +7153,37 @@
  local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
  	local invSlot = wornSlotFor(loc)
  	local row = { link = link }
@@ -3346,7 +3453,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	if pairDecline ~= nil then
  		-- Card t_379344b6: neither worn member's stats could be read, so there
  		-- is no opponent for this reward to beat — fail closed with the ONE
-@@ -4508,7 +7108,7 @@
+@@ -4508,7 +7214,7 @@
  		-- judgement — same order as the bag walk.
  		if isOffHandWeaponRow and type(Verdict.offHandGate) == "function" then
  			local ohDecline = Verdict.offHandGate(loc, wornOffLoc, mainHandLoc, offHandSpec)
@@ -3355,7 +3462,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  		end
  		-- Tier C path. Card t_119d120c: the reader is the ONE item reader —
  		-- weapons were simply its first callers.
-@@ -4561,7 +7161,17 @@
+@@ -4561,7 +7267,17 @@
  				-- phraser as the armour gate (Verdict.cannotEquipReason); this
  				-- path owns no second wording. The two arms below are the
  				-- refusals and keep their sentences byte for byte.
@@ -3374,7 +3481,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  			elseif type(issecretvalue) == "function" and issecretvalue(canUseV) then
  				return done("UNKNOWN", "the client returned the secret-value sentinel")
  			end
-@@ -4620,13 +7230,13 @@
+@@ -4620,13 +7336,13 @@
  	if Verdict and type(Verdict.offHandGate) == "function" then
  		offHandDecline = Verdict.offHandGate(loc, wornOffLoc, mainHandLoc, offHandSpec)
  	end
@@ -3390,7 +3497,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  		end
  		return done("UNKNOWN", "no stat order resolved for this character")
  	end
-@@ -4656,12 +7266,51 @@
+@@ -4656,12 +7372,51 @@
  	-- so adding a duplicate stat table to each one would grow the player's
  	-- saved data for information the bag path can already re-derive from
  	-- row.id. A bag row needs no such key; this one does.
@@ -3443,7 +3550,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  		ChestAdvisor._judgeKey("quest", link, wornLink, loc, spec, lines, wornLines, canUseV),
  		function()
  			return Verdict.evaluate(
-@@ -4673,7 +7322,7 @@
+@@ -4673,7 +7428,7 @@
  				(ChestAdvisor._totals())
  			)
  		end)
@@ -3452,7 +3559,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  end
  
  -- Clear every quest marker and every arrow texture we drew on a reward button.
-@@ -4706,6 +7355,14 @@
+@@ -4706,6 +7461,14 @@
  					pcall(coin.SetShown, coin, false)
  				end
  				ChestAdvisor._paintGlyph(btn, nil)
@@ -3467,7 +3574,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  			end
  			-- The frame is reused: drop the previous pass's identity so a coin
  			-- frame cannot be mistaken for an arrow frame (or vice versa) by a
-@@ -4742,7 +7399,7 @@
+@@ -4742,7 +7505,7 @@
  	return f
  end
  
@@ -3476,7 +3583,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	local f = questMarkFrame(index)
  	-- Card t_89440dfa: "arrow" for UPGRADE, "chip" for TRADE_OFF — the same two
  	-- marks the bag surface draws, from the same verdict. Set from the verdict
-@@ -4752,6 +7409,9 @@
+@@ -4752,6 +7515,9 @@
  	f.__reason = reason
  	f.__role = roleLabel
  	f.__link = link
@@ -3486,7 +3593,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	return f
  end
  
-@@ -4897,7 +7557,7 @@
+@@ -4897,7 +7663,7 @@
  	f.__button = button
  	button.__chestAdvisorQuestData = {
  		link = link, verdict = f.__verdict, reason = f.__reason, role = f.__role,
@@ -3495,7 +3602,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	}
  	installQuestHover(button)
  	if type(f.__arrow) == "table" and type(f.__arrow.SetShown) == "function" then
-@@ -5031,7 +7691,8 @@
+@@ -5031,7 +7797,8 @@
  					if questMarkerNext < QUEST_MARKER_MAX then
  						questMarkerNext = questMarkerNext + 1
  						local f = makeQuestMarker(questMarkerNext, link, v, reason,
@@ -3505,7 +3612,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  						anchorQuestMarker(f, button, link, slotWord(wornSlotFor(loc)))
  						if v == "UPGRADE" then
  							questUpgrades = questUpgrades + 1
-@@ -5229,7 +7890,9 @@
+@@ -5229,7 +7996,9 @@
  ChestAdvisor._judgeQuestReward = judgeQuestReward
  ChestAdvisor._readWornLinks = readWornLinks
  end
@@ -3516,7 +3623,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  end
  
  
-@@ -5612,8 +8275,16 @@
+@@ -5612,8 +8381,16 @@
  
  -- Same function objects the quest surface just published. Bound once,
  -- so the vendor walk calls the quest walk's judge rather than a copy.
@@ -3535,7 +3642,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  
  local function refreshVendorMarkers()
  	-- Clear FIRST: this refresh is the only author of a vendor mark, so clearing
-@@ -5787,9 +8458,8 @@
+@@ -5787,9 +8564,8 @@
  	end)
  end
  
@@ -3547,7 +3654,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  
  -- ---- Toast (t_632f27e9): the "Upgrade found!" notification layer -------------
  --
-@@ -5862,15 +8532,21 @@
+@@ -5862,15 +8638,21 @@
  --                 how long a toast may outlive its stated lifetime.
  local TOAST = {
  	accent = { 0.855, 0.690, 0.365 },   -- #DAB05D, the window's own accent
@@ -3572,7 +3679,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  local function toastIsEnabled()
  	local t = ChestAdvisorDB and ChestAdvisorDB.toast
  	if type(t) ~= "table" then return TOAST_DEFAULTS.enabled end
-@@ -5928,6 +8604,17 @@
+@@ -5928,6 +8710,17 @@
  	current = nil, hovered = false, lifetimeLeft = 0,
  	held = {}, deferred = false,
  	fadeIn = nil, fadeOut = nil, ticker = nil, afterId = 0,
@@ -3590,7 +3697,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  }
  
  -- Stop whichever countdown driver is running. ONE stop path, used by arming, by
-@@ -5947,7 +8634,91 @@
+@@ -5947,7 +8740,91 @@
  	toastRT.afterId = (toastRT.afterId or 0) + 1
  end
  
@@ -3683,7 +3790,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  
  -- ---- The toast emit point (host seam) -------------------------------------
  --
-@@ -6116,13 +8887,29 @@
+@@ -6116,13 +8993,29 @@
  -- Fade+slide the panel in. Both animation groups live on the frame and are
  -- re-used forever; only their offsets are rewritten per show, so a rotation
  -- through TOAST_MAX toasts does not leak an animation object per toast.
@@ -3714,7 +3821,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  			-- THE RESTING ALPHA, set the moment the animation takes over. A
  			-- finished Alpha animation restores the frame's OWN alpha — the one
  			-- this function just set to 0 — and the classic client drops a
-@@ -6184,6 +8971,21 @@
+@@ -6184,6 +9077,21 @@
  				end
  			end)
  		end
@@ -3736,7 +3843,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  		toastRT.fadeIn = ag
  	end
  	do
-@@ -6206,7 +9008,10 @@
+@@ -6206,7 +9114,10 @@
  		-- must not leave the panel up. toastExpire also arms a timer.
  		if type(ag.SetScript) == "function" then
  			ag:SetScript("OnFinished", function()
@@ -3748,7 +3855,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  			end)
  		end
  		toastRT.fadeOut = ag
-@@ -6319,6 +9124,21 @@
+@@ -6319,6 +9230,21 @@
  					id = type(item) == "table" and item.id or nil,
  					name = type(item) == "table" and item.name or nil,
  				})
@@ -3770,7 +3877,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  				-- Dismiss THIS toast. Anything still queued is a DIFFERENT upgrade
  				-- the player has not seen, and it is already marked "told" — so
  				-- dropping the queue here would lose it silently. Continue the
-@@ -6453,10 +9273,46 @@
+@@ -6453,10 +9379,46 @@
  	toastRT.ticker = C_Timer.NewTicker(TOAST.tick, function()
  		if not toastActive then return end
  		if showId ~= nil and toastRT.showId ~= showId then return end
@@ -3818,7 +3925,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  		end
  	end)
  end
-@@ -6472,6 +9328,36 @@
+@@ -6472,6 +9434,36 @@
  	-- time a host could read it back.
  	local finished = toastRT.current
  	reason = reason or "finish"
@@ -3855,7 +3962,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	toastRT.showId = (toastRT.showId or 0) + 1
  	local f = toastFrame
  	toastActive = false
-@@ -6511,11 +9397,21 @@
+@@ -6511,11 +9503,21 @@
  -- OnFinished on the classic client while the alpha still runs, which is the
  -- stuck near-transparent "...und!" panel. A timer finishes the show anyway, and
  -- so does a finish step that errors.
@@ -3878,7 +3985,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	local f = toastFrame
  	local fade = toastRT.fadeOut
  	local fadeFinishes = type(fade) == "table" and type(fade.Play) == "function"
-@@ -6530,12 +9426,12 @@
+@@ -6530,12 +9532,12 @@
  		if played and type(C_Timer) == "table" and type(C_Timer.After) == "function" then
  			local delay = (TOAST.fadeOut or 0.25) + 0.05
  			C_Timer.After(delay, function()
@@ -3893,7 +4000,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  end
  
  -- Put ONE item on screen. The single place a toast becomes visible, so the
-@@ -6543,6 +9439,7 @@
+@@ -6543,6 +9545,7 @@
  showToastItem = function(item)
  	toastRT.showId = (toastRT.showId or 0) + 1
  	local showId = toastRT.showId
@@ -3901,7 +4008,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	local f = ensureToast()
  	if type(f) ~= "table" then
  		toastActive = false
-@@ -6595,6 +9492,16 @@
+@@ -6595,6 +9598,16 @@
  		-- the screen under a stationary mouse) the pointer never left the panel — so
  		-- clearing it would silently un-pause the new toast.
  		toastRT.lifetimeLeft = toastLifetime()
@@ -3918,7 +4025,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  		-- Re-anchor from the persisted position on every show: the panel may have
  		-- been dragged since it was built, and the resting point is what is saved.
  		if type(f.dragging) ~= "boolean" or not f.dragging then
-@@ -6607,8 +9514,41 @@
+@@ -6607,8 +9620,41 @@
  			phase = "show", showId = showId, link = item.link,
  			id = item.id, name = item.name,
  		})
@@ -3961,7 +4068,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	end)
  	if not ok then
  		if type(f.Hide) == "function" then pcall(f.Hide, f) end
-@@ -6625,7 +9565,9 @@
+@@ -6625,7 +9671,9 @@
  -- showToastItem/toastExpire, so this is a thin shim over the same two paths.
  advanceToast = function()
  	if toastActive then
@@ -3972,7 +4079,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  		return
  	end
  	local item = table.remove(toastQueue, 1)
-@@ -6647,6 +9589,12 @@
+@@ -6647,6 +9695,12 @@
  local function maybeToastUpgrades(verdicts)
  	if not toastIsEnabled() then
  		toastQueue = {}
@@ -3985,7 +4092,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  		if toastFrame then toastFrame:Hide() end
  		toastActive = false
  		return
-@@ -6708,8 +9656,17 @@
+@@ -6708,8 +9762,17 @@
  	-- A toast whose lifetime already elapsed must not stay up. OnFinished is
  	-- supposed to hide it; if that step never ran, toastActive would block
  	-- every later upgrade behind a faded panel.
@@ -4005,7 +4112,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	end
  	-- Draw now only if nothing is on screen; otherwise the queue drains as each
  	-- toast's lifetime expires.
-@@ -6819,7 +9776,63 @@
+@@ -6819,7 +9882,63 @@
  		lifetime = toastLifetime(),
  		held = #toastRT.held,
  		deferred = toastRT.deferred,
@@ -4069,7 +4176,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  end
  ChestAdvisor._maybeToastUpgrades = maybeToastUpgrades
  ChestAdvisor._toastIsEnabled = toastIsEnabled
-@@ -6840,7 +9853,9 @@
+@@ -6840,7 +9959,9 @@
  ChestAdvisor._toastLifetimeMin = TOAST_LIFETIME_MIN
  ChestAdvisor._toastLifetimeMax = TOAST_LIFETIME_MAX
  end
@@ -4080,7 +4187,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  end
  
  
-@@ -6863,17 +9878,42 @@
+@@ -6863,17 +9984,42 @@
  --   6. Draw the marker for UPGRADE; explain the reason for every row.
  -- Captured once, here, under the names scan already calls. These are the
  -- function objects the surfaces published above, not live lookups.
@@ -4129,7 +4236,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  		return ChestAdvisor.__verdicts or {}
  	end
  	ChestAdvisor._scanDeferred = nil
-@@ -6882,6 +9922,13 @@
+@@ -6882,6 +10028,13 @@
  	-- answer in the judgement memo leaves this at 0 — that is the AC4 observable
  	-- ("a bag refresh does not re-run the engine").
  	ChestAdvisor._engineCallsThisScan = 0
@@ -4143,7 +4250,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  
  	-- B17: one tooltip read per item link for THIS call. The same link is
  	-- the candidate in several bag slots and the worn side of every row
-@@ -7086,6 +10133,10 @@
+@@ -7086,6 +10239,10 @@
  					itemsWalked = itemsWalked + 1
  					local v, reason, arbDet
  					local canUseV
@@ -4154,7 +4261,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  					local ulevel = (UnitLevel and UnitLevel("player")) or nil
  					-- Card t_119d120c: every judged row's lines come from the
  					-- ONE item reader. A third-party annotation on the rendered
-@@ -7103,6 +10154,14 @@
+@@ -7103,6 +10260,14 @@
  					-- Card t_379344b6: set when the pair pick fails closed —
  					-- both members unreadable — before the verdict chain runs.
  					local pairDecline
@@ -4169,7 +4276,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  					local pair = PAIR_SLOTS[loc]
  					if pair then
  						-- Tier A (AC-C): an EMPTY pair member is a legitimate free
-@@ -7111,11 +10170,21 @@
+@@ -7111,11 +10276,21 @@
  						local s1, s2 = pair[1], pair[2]
  						local l1, l2 = wornLinks[s1], wornLinks[s2]
  						if not l1 or not l2 then
@@ -4196,7 +4303,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  						else
  							local l1lines, l2lines = cachedLines(l1), cachedLines(l2)
  							-- Card t_379344b6: a pair whose TWO members are both
-@@ -7128,6 +10197,24 @@
+@@ -7128,6 +10303,24 @@
  							-- quest picker shares, and names no member.
  							if pairBothUnreadable(l1lines, l1, l2lines, l2) then
  								pairDecline = PAIR_UNREADABLE_REASON
@@ -4221,7 +4328,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  							else
  								-- Both members present: pick the WEAKER worn member to
  								-- compare against. The candidate's verdict does NOT need
-@@ -7225,7 +10312,9 @@
+@@ -7225,7 +10418,9 @@
  						-- hand; G4: the worn slot holds another off-hand class)
  						-- outranks the judgement — the slot is not available, so
  						-- there is nothing to judge. Named reason, no marker.
@@ -4232,7 +4339,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  					elseif isWeaponRow then
  						-- The weapon read is the SAME reader every other
  						-- path uses (card t_119d120c): C_TooltipInfo
-@@ -7305,6 +10394,14 @@
+@@ -7305,6 +10500,14 @@
  									-- the generic sentence inside the phraser
  									-- rather than guessing a requirement.
  									reason = Verdict.cannotEquipReason(lines, spec)
@@ -4247,7 +4354,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  								elseif type(issecretvalue) == "function"
  									and issecretvalue(canUseV) then
  									reason = "the client returned the secret-value sentinel"
-@@ -7378,14 +10475,60 @@
+@@ -7378,14 +10581,60 @@
  										reason = reason .. " " .. n
  									end
  								end
@@ -4310,7 +4417,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  						else
  							reason = "no stat order resolved for this character"
  						end
-@@ -7396,22 +10539,63 @@
+@@ -7396,22 +10645,63 @@
  						-- equipped; …" at the SOURCE. The frozen gate-6 sentinel
  						-- and its rewrite are gone: one vocabulary (SLOT_WORD),
  						-- one place the sentence is built.
@@ -4390,7 +4497,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  					end
  					-- Card t_d8de0090: WHAT was set aside, recorded at the
  					-- read the verdict was decided on. AC-D: the raw
-@@ -7454,8 +10638,70 @@
+@@ -7454,8 +10744,70 @@
  							-- SavedVariables (diagHistory keeps headers only —
  							-- card t_6696b35a — so this table lives and dies with
  							-- the scan, exactly like `lines`/`api` above).
@@ -4462,7 +4569,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  							-- The richer diag row (t_9ad3d462 part 3): everything plan s4
  							-- PASS/FIX/KILL grades from, per item. Raw stat lines (<=30, already
  							-- capped by TooltipLines), raw CanUseItem type+value, the player level
-@@ -7586,7 +10832,7 @@
+@@ -7586,7 +10938,7 @@
  								-- above from this row's own invSlot.
  								local slotWordText = slotWord(invSlot)
  								local markVerdict = (markKind == "chip") and TRADE_OFF_VERDICT or "UPGRADE"
@@ -4471,7 +4578,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  								local anchored = anchorMarker(f, bag, slot, link, slotWordText)
  								-- Attach the anchor diagnostic to the verdict so
  								-- /upgrade diag and the tests can explain "why
-@@ -7685,20 +10931,72 @@
+@@ -7685,20 +11037,72 @@
  		ChestAdvisor.refreshVendorMarkers()
  	end
  
@@ -4547,7 +4654,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  end
  
  ChestAdvisor.roleFor = function(token)
-@@ -7927,6 +11225,27 @@
+@@ -7927,6 +11331,27 @@
  		reason     = row.reason,
  		role       = row.role,
  		roleSource = roleSource,
@@ -4575,7 +4682,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	})
  	while #log > LOG_CAP do table.remove(log, 1) end
  end
-@@ -8004,17 +11323,22 @@
+@@ -8004,17 +11429,22 @@
  		.. "  /ts help       this help\n"
  		.. "  /ts scale <0.5-1.5>  window scale (also the Settings slider; saved across /reload)\n"
  		.. "  A green arrow marks an upgrade. An amber square marks a trade-off (better on some stats, worse on others). On the character sheet the arrow means a bag item is an upgrade for that slot.\n"
@@ -4601,7 +4708,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  		.. "  /up log        list the disagreement log — items you equipped that Touchstone did not call an upgrade (persisted; last 50)\n"
  		.. "  /up log clear  empty the disagreement log\n"
  		.. "  /up rescan     re-scan your bags now — the marks are drawn from a fresh read (an upgrade, a trade-off, or no mark)\n"
-@@ -8068,6 +11392,53 @@
+@@ -8068,6 +11498,53 @@
  			.. (token or "a pure class has a single documented order") .. ")"
  	end
  	return false, "usage: /up role <melee|spell|clear>"
@@ -4655,7 +4762,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  end
  
  -- /up context — WHAT the advice is judged for (card t_1c9d5a17). Bare prints the
-@@ -8155,6 +11526,40 @@
+@@ -8155,6 +11632,40 @@
  	return true, "toast " .. w
  end
  
@@ -4696,7 +4803,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  -- /up tooltip <on|off> — the sibling of /up toast, on the SAME per-character
  -- store (AC-F: no new store). A missing key reads as ON (TOOLTIP_UI.enabled treats
  -- anything but an explicit `false` as enabled), so a fresh character sees the
-@@ -8262,13 +11667,18 @@
+@@ -8262,13 +11773,18 @@
  -- has exactly one place its values are spelled, and it returns one summary. The
  -- four writers' own confirmations are discarded on purpose: their writes are the
  -- point, the line below is what the player sees.
@@ -4716,7 +4823,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  end
  
  -- /ts scale <0.5-1.5> — the window scale the Settings slider also writes.
-@@ -8305,6 +11715,18 @@
+@@ -8305,6 +11821,18 @@
  -- distinguishable from a broken command). /up log clear empties it with a
  -- plain `= {}`: no file operation, no SavedVariables write beyond the table
  -- itself, which the client persists on logout as always.
@@ -4735,7 +4842,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  local function cmdLog(msg)
  	local w = (msg:match("^log%s+(%a+)%s*$") or ""):lower()
  	if w == "clear" then
-@@ -8335,13 +11757,31 @@
+@@ -8335,13 +11863,31 @@
  			-- map cannot be absent here (unlike LogTab, a separate TOC entry
  			-- that can paint before this file loads). No second table and no
  			-- fallback branch: word() already owns both degenerate cases.
@@ -4770,7 +4877,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  		end
  	end
  	return true, table.concat(lines, "\n")
-@@ -8546,6 +11986,36 @@
+@@ -8546,6 +12092,36 @@
  	-- the token is what identifies WHY something was skipped (a weapon
  	-- skip is a different skip from a neck skip and both should read
  	-- differently on this line).
@@ -4807,7 +4914,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	if type(d.ledger) == "table" then
  		local ld = d.ledger
  		summary = summary
-@@ -8558,21 +12028,6 @@
+@@ -8558,21 +12134,6 @@
  		-- t_632f27e9: the toast's own state — the notification layer's behaviour
  		-- belongs in the DIAG path (a human explicitly asking), never in the
  		-- toast itself, which carries no suppression/debug text (AC-E2).
@@ -4829,7 +4936,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  		-- t_c3fe7d1d: the quest-reward surface's own state, same reasoning as the
  		-- toast block above — the reward arrows' behaviour belongs in the diag
  		-- path (a human asking), never as on-screen debug text.
-@@ -8622,6 +12077,8 @@
+@@ -8622,6 +12183,8 @@
  	end
  	chatOut("AnchorLookupType(ContainerFrameUtil_GetItemButtonAndContainer)="
  		.. tostring(anchorLookupType) .. "\n" .. summary)
@@ -4838,7 +4945,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	return true, summary
  end
  
-@@ -8900,10 +12357,19 @@
+@@ -8900,10 +12463,19 @@
  	elseif subword == "context" then
  		-- t_1c9d5a17: what the advice is judged for (leveling | dungeon | raid).
  		ok, out = cmdContext(trimmed)
@@ -4858,7 +4965,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  	elseif subword == "tooltip" then
  		ok, out = cmdTooltip(trimmed)
  	elseif subword == "detail" then
-@@ -8991,7 +12457,15 @@
+@@ -8991,7 +12563,15 @@
  	return ok, out
  end
  end
@@ -4875,7 +4982,7 @@ The weapon relief's row surface (Jeremy, Dec 5, 2026): the scan's judgement copy
  end
  
  
-@@ -9048,25 +12522,38 @@
+@@ -9048,25 +12628,38 @@
  	frame:RegisterEvent("MERCHANT_UPDATE")
  	frame:RegisterEvent("MERCHANT_CLOSED")
  end

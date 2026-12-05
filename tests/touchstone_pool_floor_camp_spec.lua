@@ -47,6 +47,19 @@
 --   6. A worn item whose stats cannot be read: the attribution
 --      is incomplete and NOTHING learns — the line says why.
 --
+-- ── v0.3.59 ADDENDUM ─────────────────────────────────────────────
+-- The attribution rides the comparator's own worn read now (tooltip
+-- lines through Verdict.statTable; the C_Item read is the parse's
+-- explainer input only) — Jeremy's .57 session proved the API-only
+-- sums explain about half the columns they claim to, because the
+-- read is keyed by the bare item id and answers for the BASE
+-- TEMPLATE: suffix stats and enchants never reach it. This world's
+-- items therefore carry their LINES with the same sums the .57
+-- world put in C_Item, and §6's broken mechanism moves from the API
+-- read to the lines, with its line re-pinned to the distinct
+-- "attribution incomplete" outcome. The live-number fixtures are
+-- in touchstone_pool_floor_attribution_spec.lua.
+--
 -- Run from the repo root:  lua5.1 tests/touchstone_pool_floor_camp_spec.lua
 
 local src = debug.getinfo(1, "S").source:gsub("^@", "")
@@ -91,7 +104,7 @@ function UnitName(unit) if unit == "player" then return "Mightie Stank" end end
 
 -- The worn side: slot 16 the hammer, slot 9 the bracers, slot 5
 -- the chest. SWAPPED puts the stronger healing piece in hand;
--- BROKEN makes the bracers' stats unreadable.
+-- BROKEN makes the bracers' tooltip lines unreadable (v0.3.59).
 local SWAPPED, BROKEN = false, false
 function GetInventoryItemLink(unit, slot)
   if unit ~= "player" then return nil end
@@ -125,7 +138,40 @@ C_Item = {
   end,
 }
 C_PlayerInfo = { CanUseItem = function() return true end }
-C_TooltipInfo = { GetHyperlink = function() return nil end }
+-- (v0.3.59) The attribution reads the TOOLTIP LINES (the
+-- comparator's own read), so the world carries them — the same sums
+-- the .57 world modelled through C_Item alone: the hammer's
+-- combined sentence is Spell Power 30, the bracers' two-number
+-- sentence Healing 32 + Spell Damage 24, the chest's own line is
+-- its 589 Armor. BROKEN (§6) now empties the bracers' LINES: the
+-- structured read answers with nothing on it — the unreadable
+-- shape — where the .57 world broke the API read instead.
+local ITEM_LINES = {
+  [9001] = { "Stone Hammer", "One-Hand  Mace",
+    "43 - 79 Damage  Speed 2.70", "(19.8 damage per second)",
+    "Equip: Increases damage and healing done by magical spells"
+      .. " and effects by up to 30.",
+    "Durability 96 / 100", "Requires Level 38" },
+  [9002] = { "Elder's Bracers", "Wrist  Cloth",
+    "Equip: Increases healing done by up to 32 and damage done by"
+      .. " up to 24 for all magical spells and effects.",
+    "Durability 20 / 25", "Requires Level 26" },
+  [9003] = { "Healing Mace", "One-Hand  Mace",
+    "40 - 74 Damage  Speed 2.60", "(21.9 damage per second)",
+    "Equip: Increases damage and healing done by magical spells"
+      .. " and effects by up to 30.",
+    "Equip: Increases healing done by spells and effects by up to 8.",
+    "Durability 90 / 100", "Requires Level 38" },
+  [9004] = { "Chestpiece", "Chest  Cloth", "589 Armor",
+    "Durability 80 / 80", "Requires Level 30" },
+}
+C_TooltipInfo = { GetHyperlink = function(link)
+  local id = tonumber(tostring(link):match("item:(%d+)") or "")
+  if BROKEN and id == 9002 then return { lines = {} } end
+  local lines = ITEM_LINES[id]
+  if lines == nil then return nil end
+  return { lines = lines }
+end }
 
 -- The stat read, in three modes: NONE (no camp), TWO (camp as two
 -- auras), ONE (camp as the combined aura). EFF/POS are recomputed
@@ -343,6 +389,11 @@ check(diagHas("learned for PALADIN:holy @40")
 -- ════════════════════════════════════════════════════════════════════
 -- 6. INCOMPLETE ATTRIBUTION: a worn item's stats cannot be read —
 --    nothing learns, and the line says why.
+-- (v0.3.59 re-pin, in the open: the mechanism is the item's LINES
+-- being unreadable — the read the attribution now rides — and the
+-- refusal is the DISTINCT "attribution incomplete" outcome, not
+-- "stats modified": the snapshot may be clean; the attribution
+-- failed. What the section proves is unchanged.)
 -- ════════════════════════════════════════════════════════════════════
 reset()
 BROKEN = true
@@ -350,7 +401,8 @@ freshRead()
 BROKEN = false
 check(entries() == nil,
   "6: with a worn item unreadable, no floor is learned at all")
-check(diagHas("skipped — a worn item's stats could not be read"),
+check(diagHas("skipped — attribution incomplete")
+    and diagHas("the item in the wrists slot: its tooltip could not be read"),
   "6: the attempt line names the incomplete attribution (got: "
     .. tostring(CA._poolFloorDiag()) .. ")")
 

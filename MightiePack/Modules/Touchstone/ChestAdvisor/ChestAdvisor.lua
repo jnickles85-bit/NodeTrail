@@ -3679,18 +3679,72 @@ local function readTotals()
 	-- this client lump gear and temporary flat buffs into one number,
 	-- so the learner can only judge what is LEFT after the gear is
 	-- subtracted — and the gear sums must come from the read's own
-	-- worn side: the same C_Item.GetItemStats read, over the same
-	-- worn-slot union readWornLinks walks, that judgements price the
-	-- worn item by. A worn item whose stats cannot be read makes the
-	-- attribution INCOMPLETE (gearComplete false), and the learner
-	-- then holds every gated word back: an unattributed column is
-	-- not a clean one. The aura NAMES ride along for the learner's
-	-- known-flat table (the camp benefits); the list is evidence for
-	-- that one subtraction, never a gate of its own — an aura the
-	-- table does not know simply subtracts nothing, and whatever it
-	-- adds shows up as residue.
+	-- worn side, over the same worn-slot union readWornLinks walks.
+	-- The aura NAMES ride along for the learner's known-flat table
+	-- (the camp benefits); the list is evidence for that one
+	-- subtraction, never a gate of its own — an aura the table does
+	-- not know simply subtracts nothing, and whatever it adds shows
+	-- up as residue.
+	--
+	-- (v0.3.59) THE READ THE ATTRIBUTION RIDES — the v0.3.57 defect,
+	-- diagnosed from the owner's live session (Dec 5, 2026). The .57
+	-- sums came from C_Item.GetItemStats alone, and that read does
+	-- NOT describe the worn item: the argument funnel above
+	-- (getItemStatsArg) hands the API the BARE item id, and the bare
+	-- id names the item's BASE TEMPLATE. Every stat a random suffix
+	-- carries ("of the Elder", "of the Bear", ...) is invisible to
+	-- it, and so is every enchant — the read is a partial vocabulary
+	-- BY DESIGN (the Defect-2 note at apiStatsOf: the owner's shield
+	-- reads Block 9 on its tooltip and nothing for Block from the
+	-- API), which is why the comparator only ever used it to EXPLAIN
+	-- a line the text parse could not place. Measured live: on a
+	-- clean Ret read the .57 learner's implied sums were Stamina 24,
+	-- Intellect 42, Spirit 26 and 13 for the whole spell-power
+	-- family — roughly HALF the attribution his worn tooltips carry
+	-- (the Stone Hammer's suffix alone is +11 Intellect, +8 Spirit
+	-- and the +30 spell-power sentence) — so every word's residue
+	-- stayed positive and the floor starved on a clean character,
+	-- while gearComplete reported TRUE: the old guard asked only
+	-- whether a read ANSWERED for each filled slot, never whether
+	-- its sums could explain the column (an EMPTY words table — a
+	-- stat-less base template — counted as a read). His verdicts
+	-- were right all along because the comparator prices a worn item
+	-- from its TOOLTIP LINES (itemLines -> Verdict.statTable: the
+	-- item as worn, suffix, worn-side enchant fold and sentence
+	-- stats included), with the API in its explaining seat.
+	--
+	-- So the attribution now rides THE SAME READ, slot by slot: the
+	-- words summed here are the words the comparator credits the
+	-- worn item with, and the two can never diverge. COMPLETENESS is
+	-- judged by COVERAGE, not presence. A filled slot makes the
+	-- attribution INCOMPLETE when its lines cannot be read at all;
+	-- when its parse leaves a stat line UNPLACED (statTable's note —
+	-- the proc tokens excepted: a proc is classified, named and no
+	-- stat by doctrine; and a weapon side is read through
+	-- compareWeapon's own strips first, so its damage chrome and
+	-- its named-not-priced proc and enchant lines never reach the
+	-- parse, exactly as they never reach the weapon verdict).
+	-- Completeness is judged against the COMPARATOR's read, no
+	-- wider: the client's API read rides along only as the parse's
+	-- explainer input, exactly as it does for the verdicts, so a
+	-- key that read cannot verify — invisible to the comparator
+	-- too — is not this sum's gap to claim. (The wrapper's
+	-- `unmapped` field cannot carry that channel today in any
+	-- case: apiStatsOf captures apiStats' SECOND return — the
+	-- named-word set — into it, not the third, the unverified-key
+	-- array its own header documents. That capture is evaluate()'s
+	-- AC-C gate input, so repairing it moves verdict behaviour
+	-- and is carded separately, NOT folded into this learner fix.)
+	-- gearIncompleteWhy names the slot and the cause, and the
+	-- learner's attempt line reports the outcome as what it is —
+	-- "attribution incomplete", never a false "stats modified". An
+	-- unattributed column is not a clean one.
 	do
-		local gear, complete = {}, true
+		local gear, complete, incompleteWhy = {}, true, nil
+		local function incomplete(why)
+			complete = false
+			if incompleteWhy == nil then incompleteWhy = why end
+		end
 		if type(GetInventoryItemLink) == "function" then
 			local slots, seen = {}, {}
 			for _, s in pairs(EQUIP_SLOTS) do
@@ -3705,13 +3759,56 @@ local function readTotals()
 			for _, s in ipairs(slots) do
 				local okL, link = pcall(GetInventoryItemLink, "player", s)
 				if okL and link ~= nil then
+					local slotWord = SLOT_WORD[s]
+						or ("slot " .. tostring(s))
 					local a = apiStatsOf(link)
-					if a == nil then
-						complete = false
+					local lines = itemLines(link)
+					if #lines == 0 then
+						incomplete("the item in the " .. slotWord
+							.. " slot: its tooltip could not be read")
+					elseif not (Verdict and type(Verdict.statTable) == "function") then
+						incomplete("the comparator's stat read"
+							.. " is not loaded")
 					else
-						for w, v in pairs(a.words) do
-							if type(v) == "number" then
-								gear[w] = (gear[w] or 0) + v
+						-- The comparator's own view of the item: a
+						-- WEAPON side is read through its strips
+						-- (compareWeapon's parse: the damage chrome
+						-- out, then the named-not-priced lines — the
+						-- on-hit proc and the enchant — out), an
+						-- armour side as it stands (its enchant fold
+						-- is part of the read). The weapon tell is
+						-- parseSide's own: a damage-per-second line.
+						local wlines = lines
+						local isWeapon = false
+						for _, l in ipairs(lines) do
+							if type(l) == "string"
+								and l:lower():find("damage per second", 1, true) then
+								isWeapon = true
+								break
+							end
+						end
+						if isWeapon
+							and type(Verdict.weaponStatLines) == "function"
+							and type(Verdict.weaponDisclosureLines) == "function" then
+							wlines = Verdict.weaponDisclosureLines(
+								Verdict.weaponStatLines(lines))
+						end
+						local stats, note =
+							Verdict.statTable(wlines, "worn", a)
+						if type(stats) ~= "table" then
+							incomplete("the item in the " .. slotWord
+								.. " slot: its stats could not be read")
+						else
+							if type(note) == "string"
+								and not note:match("^Equip:%a+$") then
+								incomplete("the item in the " .. slotWord
+									.. " slot: a line on it could not"
+									.. " be placed (" .. note .. ")")
+							end
+							for w, v in pairs(stats) do
+								if type(v) == "number" then
+									gear[w] = (gear[w] or 0) + v
+								end
 							end
 						end
 					end
@@ -3720,6 +3817,7 @@ local function readTotals()
 		end
 		t.gearStats = gear
 		t.gearComplete = complete
+		t.gearIncompleteWhy = incompleteWhy
 		local auras = {}
 		local unitBuff = rawget(_G, "UnitBuff")
 		if type(unitBuff) == "function" then
@@ -4004,9 +4102,17 @@ do
 			local gear = (type(totals.gearStats) == "table")
 				and totals.gearStats or {}
 			if totals.gearComplete == false then
-				return "skipped — a worn item's stats could not be read,"
-					.. " so the gear cannot be attributed and this"
-					.. " snapshot cannot be proven clean"
+				-- (v0.3.59) A DISTINCT outcome from "stats modified":
+				-- the snapshot may be perfectly clean — it is the
+				-- ATTRIBUTION that failed, so the line says that,
+				-- with the slot and cause the read recorded, instead
+				-- of blaming the character's buffs. (The .57 wording
+				-- also claimed a worn item "could not be read" for
+				-- what was usually a read that answered too little.)
+				return "skipped — attribution incomplete: "
+					.. tostring(totals.gearIncompleteWhy
+						or "a worn item's stats could not be read")
+					.. " — this snapshot cannot be proven clean"
 			end
 			local LUTE = { Strength = 9, Agility = 9, Stamina = 9,
 				Intellect = 9, Spirit = 9, Armor = 211 }
