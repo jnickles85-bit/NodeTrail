@@ -195,8 +195,13 @@ for _, f in ipairs(packFrames) do
     if hasFile(bd.bgFile) and hasFile(bd.edgeFile) then edged = edged + 1 end
   end
 end
-check(filled > 0, "the pack creates flat fills (found " .. tostring(filled) .. ")")
-check(edged >= 0, "the pack's bordered backdrops are counted")
+-- Phase 1 of the visual pass retired the summary strip — the pack's last
+-- flat fill — so `filled` is honestly 0 now. The audit's coverage is
+-- proven by the bordered backdrops instead (the nav plates), and the
+-- negative legs below still prove the checker names a flat fill the
+-- moment one exists.
+check(edged > 0, "the pack creates bordered backdrops for the audit to walk (found "
+  .. tostring(edged) .. ")")
 
 local offenders = auditBackdrops(packFrames)
 check(#offenders == 0,

@@ -2,7 +2,8 @@
 --
 -- The window is the pack's house, and the pack's product is Touchstone:
 --
---   Touchstone     the vendored window's content, its inner strip intact
+--   Touchstone     the vendored window's content, its pages switched from
+--                  this window's sidebar (Phase 1 retired its inner rail)
 --   Pack Settings  the options panel (Options.lua)
 --
 -- Herbs and Skinning were this window's other two tabs until NodeTrail left the
@@ -24,23 +25,23 @@
 -- palette he picked; the top title band and tab strip are gone):
 --
 --   sidebar      the pack's brand ("MightiePack" + version) at its head,
---                the status line under it, the module entries as the
---                navigation, and Pack Settings at its foot. It is also
---                the drag handle.
---   status line  what Touchstone knows right now (off / waiting / no data /
---                scored / verdicts present). Jeremy's promise is "see yes, and
---                trust it", so the frame states the real state at a glance and
---                never a state the data does not support.
+--                the navigation under it — grouped: TOUCHSTONE (the
+--                body's three pages: Upgrades / Log / Settings) and
+--                FORAGER (Lookup) — with Report a bug and Pack Settings
+--                at its foot. It is also the drag handle.
 --   content      one host per tab, right of the sidebar; the active
---                module's own heading leads it. The Touchstone verdict
---                summary strip heads the Touchstone content ONLY — it
---                never rides over another module's tab, and the counts
---                are stated once, there, not also in the sidebar.
+--                module's own heading leads it. The Touchstone content
+--                is headed by the body's own header — the character chip
+--                and the four verdict tiles — and the counts are stated
+--                once, there, not in the sidebar: the sidebar status
+--                line and the summary strip that used to repeat them
+--                are both gone (Phase 1 of the visual pass).
 --
 -- What this file owns:
 --   * the frame, its sidebar, its drag, its close and its ESC entry;
 --   * the sidebar's navigation buttons and the content hosts;
---   * the status line and the state it reads;
+--   * the navigation — the groups, the page switching it drives, and the
+--     verdict summary the body's tiles are fed from;
 --   * where the window was last put — ONE SavedVariables key with a default,
 --     never an existing position key (hard rule 1);
 --   * open / close / toggle / select, which the slashes call.
@@ -55,7 +56,7 @@
 -- Touchstone content frame) — the same operations a player's click already
 -- performs on them today. There is no combat-time layout churn beyond that
 -- single reparent, which happens once per session per surface and is a no-op
--- afterwards. The status line reads public addon state only; it changes no
+-- afterwards. The navigation reads public addon state only; it changes no
 -- protected value and calls no protected function.
 
 local _, pkg = ...
@@ -85,6 +86,26 @@ W.TAB_LABELS = {
   forager = "Forager",
   settings = "Pack Settings",
 }
+-- The sidebar's navigation (Phase 1 of the visual pass): grouped entries.
+-- The TOUCHSTONE group's three entries are the vendored body's PAGES, not
+-- window tabs — the window still has one Touchstone tab, and these switch
+-- the page inside it (through W.SelectPage, the seam's route, with the
+-- body's own page switches reported back through its nav hook). FORAGER's
+-- Lookup is the Forager tab itself. Pack Settings is the settings tab,
+-- pinned to the sidebar's foot rather than stacked with the groups.
+W.NAV = {
+  { group = "TOUCHSTONE" },
+  { key = "upgrades", label = "Upgrades", tab = "touchstone", page = "upgrades" },
+  { key = "log", label = "Log", tab = "touchstone", page = "log" },
+  { key = "options", label = "Settings", tab = "touchstone", page = "options" },
+  { group = "FORAGER" },
+  { key = "forager", label = "Lookup", tab = "forager" },
+  { key = "settings", label = "Pack Settings", tab = "settings" },
+}
+W.NAV_BY_KEY = {}
+for _, e in ipairs(W.NAV) do
+  if e.key then W.NAV_BY_KEY[e.key] = e end
+end
 -- The new key. Hard rule 1: add-only, defaulted, and it never reads or writes
 -- StatForgeDB.ui.* or any other existing position/scale key.
 W.POS_KEY = "windowPos"
@@ -153,129 +174,46 @@ function W.SavePosition()
   return true
 end
 
--- ── Status: what Touchstone knows, in one line ────────────────────────────
--- Five states, every one of them read from real state — never invented:
---
---   missing   the body's module table is absent            (danger)
---   off       the player turned Touchstone off             (dim)
---   waiting   a scan was deferred because of combat         (warning)
---   empty     no verdicts in hand                          (muted)
---   scored    verdicts in hand, none of them a change      (accent dim)
---   verdict   at least one upgrade or trade-off            (success)
---
--- There is no separate "scanning" flag in the advisor: a scan either runs to
--- completion inside the call or is deferred by combat (ChestAdvisor._scanDeferred,
--- B17). "waiting" is that deferral — the only honest in-flight state there is,
--- and it says exactly what it is, so the line cannot claim a scan is running
--- when nothing is.
-local TRADE_OFF_FALLBACK = "TRADE_OFF"
-
-local function verdictRows()
-  local CA = rawget(_G, "ChestAdvisor")
-  if type(CA) ~= "table" or type(CA.getVerdicts) ~= "function" then return nil, CA end
-  local ok, rows = pcall(CA.getVerdicts)
-  if not ok or type(rows) ~= "table" then return nil, CA end
-  return rows, CA
-end
-
-local function tradeOffWord()
-  local V = rawget(_G, "Verdict")
-  if type(V) == "table" and type(V.TRADE_OFF) == "string" then return V.TRADE_OFF end
-  return TRADE_OFF_FALLBACK
-end
-
-local function plural(n, one, many)
-  return tostring(n) .. " " .. (n == 1 and one or many)
-end
-
---- The status table: { state = <key>, dot = <colour token>, text = <line> }.
-function W.Status()
-  local state = W.TouchstoneState()
-  if state == "missing" then
-    return { state = "missing", dot = "dotMissing", text = "Touchstone did not load" }
-  end
-  if state == "off" then
-    return { state = "off", dot = "dotOff", text = "Touchstone off — see Pack Settings" }
-  end
-
-  local rows, CA = verdictRows()
-  if type(CA) == "table" and CA._scanDeferred == true then
-    return { state = "waiting", dot = "dotWaiting", text = "Scan waits for combat to end" }
-  end
-  if not rows then
-    return { state = "empty", dot = "dotEmpty", text = "No verdicts yet — open your bags" }
-  end
-
-  local trade = tradeOffWord()
-  local total, upgrades, trades = 0, 0, 0
-  for _, row in pairs(rows) do
-    if type(row) == "table" then
-      total = total + 1
-      if row.verdict == "UPGRADE" then
-        upgrades = upgrades + 1
-      elseif row.verdict == trade then
-        trades = trades + 1
-      end
-    end
-  end
-  if total == 0 then
-    return { state = "empty", dot = "dotEmpty", text = "No verdicts yet — open your bags" }
-  end
-  if upgrades == 0 and trades == 0 then
-    return {
-      state = "scored",
-      dot = "dotScored",
-      text = plural(total, "item scored", "items scored") .. " · no change",
-    }
-  end
-  local parts = {}
-  if upgrades > 0 then parts[#parts + 1] = plural(upgrades, "upgrade", "upgrades") end
-  if trades > 0 then parts[#parts + 1] = plural(trades, "trade-off", "trade-offs") end
-  parts[#parts + 1] = plural(total, "item scored", "items scored")
-  return { state = "verdict", dot = "dotVerdict", text = table.concat(parts, " · ") }
-end
-
---- Paint the status line. Cheap (a dot colour and a string) and called on every
---- open, every tab switch and every vendored refresh, so the line cannot go
---- stale while the window is up.
+-- ── The refresh repaint ───────────────────────────────────────────────────
+-- The sidebar status line is GONE (Phase 1 of the visual pass): it repeated
+-- the verdict counts the summary strip stated, and the strip repeated them
+-- back — the duplication this file's own comments used to apologise for.
+-- Both are replaced by the four tiles on the Touchstone body's header,
+-- fed from W.Summary below. What remains here is the repaint the seam
+-- calls on every vendored refresh and SelectTab calls on every
+-- activation: refresh the cached summary, repaint the navigation's
+-- active entries, and ask the body to repaint its tiles — so none of
+-- them can go stale while the window is up.
 function W.PaintStatus()
-  local s = W.Status()
-  W.status = s
-  local dot, fs = W.statusDot, W.statusText
-  if type(dot) == "table" and type(dot.SetColorTexture) == "function" then
-    local r, g, b, a = T.R(s.dot)
-    pcall(dot.SetColorTexture, dot, r, g, b, a)
+  local s = W.Summary()
+  W.summary = s
+  W.PaintNavAll()
+  local SF = rawget(_G, "StatForge")
+  if type(SF) == "table" and type(SF.RefreshTiles) == "function" then
+    pcall(SF.RefreshTiles)
   end
-  if type(fs) == "table" then
-    local r, g, b, a = T.R(s.state == "verdict" and "text" or "textMuted")
-    call(fs, "SetTextColor", r, g, b, a)
-    call(fs, "SetText", s.text)
-  end
-  -- The summary strip is the same kind of readout as this line — it says what
-  -- the advisor found, from the advisor's own list — so it repaints wherever the
-  -- status does, and it cannot go stale either (card t_07f778ca, PART B3).
-  W.PaintSummary()
   return s
 end
 
--- ── The summary strip (card t_07f778ca, PART B3) ───────────────────────────
--- "2 of 5 are worth taking" · "1 trade-off · 2 refused" over a 3px meter.
---
--- The counts come from the verdict LIST, every time: no cached total, no number
--- typed in. An empty list is a real answer (0 of 0, an empty meter) and must not
--- divide by zero.
+-- ── The verdict summary: the tiles' source ────────────────────────────────
+-- The counts come from the verdict LIST, every time: no cached total, no
+-- number typed in.
 --
 -- THE SHAPE MATTERS: ChestAdvisor.getVerdicts() returns a table KEYED BY LINK
 -- (`verdicts[link] = { verdict = … }`), not an array — so this walks it with
--- pairs(). Walking it with ipairs() reads an empty list and prints "0 of 0" over
--- a full one, which is the exact class of lie this strip must never tell.
+-- pairs(). Walking it with ipairs() reads an empty list and prints "0 of 0"
+-- over a full one, which is the exact class of lie a summary must never tell.
+--
+-- This table is the ONE counting path. The sidebar status line and the top
+-- summary strip both read it before Phase 1 retired them; the body's four
+-- tiles read it now, through W.SummaryProvider — claimed by the attach as
+-- the body's SF.SetSummaryProvider — so the tiles can never disagree with
+-- the advisor's list by counting it a second way.
 local function tradeOffToken()
   local V = rawget(_G, "Verdict")
   if type(V) == "table" and type(V.TRADE_OFF) == "string" then return V.TRADE_OFF end
   return "TRADE_OFF"
 end
-
-W.WORD_REFUSED = "refused"
 
 --- Count the advisor's own verdict list: how many rows, how many are worth
 --- taking (an UPGRADE — the verdict that means "equip it"), how many are
@@ -311,79 +249,41 @@ function W.Summary()
   return out
 end
 
---- The three strings the strip draws: the count (its own label, in the upgrade
---- colour), the rest of the line, and the right-hand pair. Pure, so a spec can
---- ask for the words without a frame.
-function W.SummaryText(s)
-  s = s or W.Summary()
-  local total = tonumber(s.total) or 0
-  local worth = tonumber(s.worth) or 0
-  local trade = tonumber(s.tradeoff) or 0
-  local refused = tonumber(s.refused) or 0
-  local unknown = tonumber(s.unknown) or 0
-  local count = tostring(worth)
-  local rest = " of " .. tostring(total) .. (total == 1 and " is worth taking" or " are worth taking")
-  local right = tostring(trade) .. " trade-off" .. (trade == 1 and "" or "s")
-    .. " · " .. tostring(refused) .. " " .. W.WORD_REFUSED
-  if unknown > 0 then
-    right = right .. " · " .. tostring(unknown) .. " can't judge"
-  end
-  return count, rest, right
-end
-
---- The meter's segment widths for a given strip width. Proportional to the row
---- count; the last segment takes the rounding remainder so the three segments
---- always fill the meter exactly (and an empty list is all zeroes, not NaN).
-function W.SummaryMeter(s, width)
-  local total = math.max(0, tonumber(s and s.total) or 0)
-  local w = math.max(0, tonumber(width) or 0)
-  if total == 0 or w == 0 then
-    return { upgrade = 0, tradeoff = 0, noupgrade = 0 }
-  end
-  local up = (math.max(0, tonumber(s.upgrade) or 0) / total) * w
-  local tr = (math.max(0, tonumber(s.tradeoff) or 0) / total) * w
-  local no = w - up - tr
-  if no < 0 then no = 0 end
-  return { upgrade = up, tradeoff = tr, noupgrade = no }
-end
-
---- Repaint the strip from the live list.
-function W.PaintSummary()
-  local meter, seg = W.summaryMeter, W.summarySegments
-  if type(meter) ~= "table" or type(seg) ~= "table" then return false end
+--- The tiles' provider: the summary itself, cached on W as it is handed
+--- over, so a reader sees the same table the tiles painted.
+function W.SummaryProvider()
   local s = W.Summary()
   W.summary = s
-  local count, rest, right = W.SummaryText(s)
-  if type(W.summaryCount) == "table" then call(W.summaryCount, "SetText", count) end
-  if type(W.summaryLine) == "table" then call(W.summaryLine, "SetText", rest) end
-  if type(W.summaryDetail) == "table" then call(W.summaryDetail, "SetText", right) end
-  local width = 0
-  local okW, w = call(meter, "GetWidth")
-  if okW and type(w) == "number" then width = w end
-  local widths = W.SummaryMeter(s, width)
-  local x = 0
-  for _, key in ipairs({ "upgrade", "tradeoff", "noupgrade" }) do
-    local tex = seg[key]
-    if type(tex) == "table" then
-      local sw = widths[key] or 0
-      call(tex, "SetWidth", sw)
-      call(tex, "ClearAllPoints")
-      call(tex, "SetPoint", "BOTTOMLEFT", meter, "BOTTOMLEFT", x, 0)
-      if sw > 0 then call(tex, "Show") else call(tex, "Hide") end
-      x = x + sw
-    end
-  end
   return s
 end
 
 -- ── Frame ─────────────────────────────────────────────────────────────────
+--- Is a nav entry the current one? A page entry is current when the
+--- window is on its tab AND the body is showing its page; the body's own
+--- page switches report back through the nav hook, so this reads the
+--- body's live page rather than remembering the last click.
+local function navActive(key)
+  local e = W.NAV_BY_KEY[key]
+  if not e then return false end
+  if e.page then
+    if W.current ~= e.tab then return false end
+    local SF = rawget(_G, "StatForge")
+    if type(SF) == "table" and type(SF.ActiveTab) == "function" then
+      local ok, page = pcall(SF.ActiveTab)
+      if ok and type(page) == "string" then return page == e.page end
+    end
+    return e.page == "upgrades"
+  end
+  return W.current == e.tab
+end
+
 --- Paint one nav entry: its label colour, its plate, its accent bar and
 --- its button state. One helper, so the hover script and the state
 --- repaint cannot disagree.
-function W.PaintTab(id)
-  local btn = W.tabButtons and W.tabButtons[id]
+function W.PaintNav(key)
+  local btn = W.navButtons and W.navButtons[key]
   if type(btn) ~= "table" then return false end
-  local current = (id == W.current)
+  local current = navActive(key)
   local hovered = btn._hover == true
   if type(btn.label) == "table" then
     local token = current and "accent" or (hovered and "text" or "textMuted")
@@ -409,6 +309,27 @@ function W.PaintTab(id)
     -- The plate and the accent bar are what distinguish current from the rest,
     -- so the lock bought nothing.
     pcall(btn.SetButtonState, btn, current and "PUSHED" or "NORMAL")
+  end
+  return true
+end
+
+--- Repaint every nav entry (the group labels carry no paint).
+function W.PaintNavAll()
+  if type(W.navButtons) ~= "table" then return end
+  for _, e in ipairs(W.NAV) do
+    if e.key then W.PaintNav(e.key) end
+  end
+end
+
+--- The tab-level painter, kept for the callers that think in tabs: a tab
+--- id repaints the nav entries that belong to it.
+function W.PaintTab(id)
+  if id == "touchstone" then
+    W.PaintNav("upgrades")
+    W.PaintNav("log")
+    W.PaintNav("options")
+  else
+    W.PaintNav(id)
   end
   return true
 end
@@ -660,8 +581,8 @@ function W._Ensure()
 
   -- ── The sidebar ──────────────────────────────────────────────────────────
   -- The pack's furniture, down the left: the brand at its head, the
-  -- status line under it, the module entries as the navigation, and
-  -- Pack Settings at its foot. It replaces the title band AND the tab
+  -- grouped navigation under it, and Report a bug with Pack Settings
+  -- at its foot. It replaces the title band AND the tab
   -- strip (the warm overhaul, Dec 2, 2026): there is no band across the
   -- top any more, so the content's own heading leads the content. The
   -- sidebar is also the drag handle — the surface that names the pack
@@ -763,27 +684,10 @@ function W._Ensure()
     end
   end
 
-  -- The status line: a dot and a sentence, under the brand. It is the
-  -- window's promise that what the player sees is what Touchstone
-  -- actually knows. (It states the ADVISOR's state once, here — the
-  -- verdict counts themselves live on the Touchstone tab's summary
-  -- strip and nowhere else.)
-  local dot = swatch(side, "dotOff", T.size.statusDot, T.size.statusDot)
-  if type(dot) == "table" then
-    W.statusDot = dot
-    call(dot, "SetPoint", "TOPLEFT", side, "TOPLEFT",
-      T.space.md, -(T.space.md + T.space.xl))
-    local fs = newFontString(side, T.font.small)
-    W.statusText = fs
-    if type(fs) == "table" then
-      call(fs, "SetPoint", "LEFT", dot, "RIGHT", T.space.sm, 0)
-      -- Left of the sidebar's right edge, so a long line cannot run past it.
-      call(fs, "SetPoint", "RIGHT", side, "RIGHT", -T.space.md, 0)
-      call(fs, "SetJustifyH", "LEFT")
-      local r, g, b, a = T.R("textMuted")
-      call(fs, "SetTextColor", r, g, b, a)
-    end
-  end
+  -- No status line (Phase 1): the dot-and-sentence that sat here repeated
+  -- the verdict counts, and the summary strip repeated them back. The
+  -- counts live on the Touchstone body's tiles now, stated once. The
+  -- navigation starts directly under the brand.
 
   -- The close button floats over the content column's top-right corner
   -- (the band that used to carry it is gone). Its level is raised above
@@ -808,13 +712,19 @@ function W._Ensure()
 
   -- ── The navigation ───────────────────────────────────────────────────────
   -- The entries are the sidebar's rows: a plate, a left-aligned label,
-  -- and the current entry's brass accent bar inside its left edge.
-  -- Pack Settings is also an entry, but anchored to the sidebar's FOOT
-  -- rather than stacked with the modules — it is the house's own room,
-  -- not a module. The buttons keep the name W.tabButtons: they are
-  -- still the tab switch; only their furniture moved.
-  W.tabButtons = {}
-  local function navButton(id, foot)
+  -- and the current entry's brass accent bar inside its left edge. They
+  -- stack in W.NAV's order under their group labels (TOUCHSTONE, then
+  -- FORAGER). The TOUCHSTONE entries switch the vendored body's PAGE
+  -- (W.SelectNav, through the seam's page route); Lookup and Pack
+  -- Settings switch the window's tab. Pack Settings is anchored to the
+  -- sidebar's FOOT rather than stacked — it is the house's own room, not
+  -- a module — with Report a bug directly above it, the foot pair the
+  -- design mock settles. W.tabButtons keeps the three TAB ids mapped
+  -- onto their entries for the callers that think in tabs.
+  W.navButtons = {}
+  W.groupLabels = {}
+  local function navButton(key, foot)
+    local e = W.NAV_BY_KEY[key]
     local btn = newFrame("Button", nil, side, "BackdropTemplate")
       or newFrame("Button", nil, side)
     if type(btn) ~= "table" then return nil end
@@ -837,7 +747,7 @@ function W._Ensure()
     end
     local fs = newFontString(btn, T.font.heading)
     if type(fs) == "table" then
-      call(fs, "SetText", W.TAB_LABELS[id])
+      call(fs, "SetText", e and e.label or key)
       call(fs, "SetPoint", "LEFT", btn, "LEFT", T.space.md, 0)
       call(fs, "SetJustifyH", "LEFT")
     end
@@ -850,109 +760,115 @@ function W._Ensure()
       call(bar, "Hide")
     end
     btn._hover = false
+    btn.navKey = key
     call(btn, "SetScript", "OnEnter", function()
       btn._hover = true
-      W.PaintTab(id)
+      W.PaintNav(key)
     end)
     call(btn, "SetScript", "OnLeave", function()
       btn._hover = false
-      W.PaintTab(id)
+      W.PaintNav(key)
     end)
-    call(btn, "SetScript", "OnClick", function() W.SelectTab(id) end)
-    W.tabButtons[id] = btn
+    call(btn, "SetScript", "OnClick", function()
+      if e and e.page then
+        W.SelectNav(key)
+      else
+        W.SelectTab(e and e.tab or key)
+      end
+    end)
+    W.navButtons[key] = btn
     return btn
   end
-  -- The module entries stack under the status line; Pack Settings
-  -- takes the foot.
-  local navTop = -(T.space.xl + T.space.xl + T.space.md)
-  for i, id in ipairs({ "touchstone", "forager" }) do
-    local btn = navButton(id, false)
-    if type(btn) == "table" then
-      local y = navTop - (i - 1) * (T.size.tabH + T.space.sm)
-      call(btn, "SetPoint", "TOPLEFT", side, "TOPLEFT", T.space.sm, y)
-      call(btn, "SetPoint", "TOPRIGHT", side, "TOPRIGHT", -T.space.sm, y)
+  -- The groups stack under the brand; the foot pair is anchored, not stacked.
+  local navY = -(T.space.md + T.space.xl)
+  for _, e in ipairs(W.NAV) do
+    if e.group then
+      local fs = newFontString(side, T.font.small)
+      if type(fs) == "table" then
+        call(fs, "SetPoint", "TOPLEFT", side, "TOPLEFT", T.space.md, navY)
+        local r, g, b, a = T.R("textDim")
+        call(fs, "SetTextColor", r, g, b, a)
+        call(fs, "SetText", e.group)
+        W.groupLabels[e.group] = fs
+      end
+      navY = navY - (T.space.md + 2)
+    elseif e.key ~= "settings" then
+      local btn = navButton(e.key, false)
+      if type(btn) == "table" then
+        call(btn, "SetPoint", "TOPLEFT", side, "TOPLEFT", T.space.sm, navY)
+        call(btn, "SetPoint", "TOPRIGHT", side, "TOPRIGHT", -T.space.sm, navY)
+      end
+      navY = navY - (T.size.tabH + T.space.sm)
     end
   end
   navButton("settings", true)
-
-  -- ── The summary strip (card t_07f778ca, PART B3) ─────────────────────────
-  -- V4's line: what the advisor actually found, in one line — "2 of 5 are
-  -- worth taking", the count in the upgrade colour, and "1 trade-off ·
-  -- 2 refused" on the right — over a 3px meter segmented in the three
-  -- verdict colours by proportion.
-  --
-  -- It heads the TOUCHSTONE content only (the warm overhaul): it sits at
-  -- the top of the content column, the Touchstone host hangs under it,
-  -- and W.SelectTab shows it on that tab and hides it on every other —
-  -- the strip is the Touchstone tab's own heading, not window chrome,
-  -- and it never rides over Forager or Pack Settings. The sidebar's
-  -- status line states the advisor's state; the counts live here alone.
-  --
-  -- It RECOMPUTES from the verdict list on every activation and every vendored
-  -- refresh (W.PaintSummary); nothing here is cached or hardcoded, and an empty
-  -- list renders as "0 of 0" with an empty meter rather than dividing by zero.
-  local summary = T.Fill(f, "craftBand", { name = W.NAME .. "Summary" })
-  W.summaryFrame = summary
-  if type(summary) == "table" then
-    call(summary, "SetPoint", "TOPLEFT", f, "TOPLEFT",
-      T.size.sidebarW + T.space.md, -T.space.md)
-    call(summary, "SetPoint", "TOPRIGHT", f, "TOPRIGHT",
-      -(T.space.md + T.space.xl + T.space.xs), -T.space.md)
-    call(summary, "SetHeight", T.size.summaryStrip)
-    W.summaryCount = T.Text(summary, "heading", "ledgerUpgrade", "0")
-    W.summaryLine = T.Text(summary, "heading", "ledgerMuted", "")
-    W.summaryDetail = T.Text(summary, "heading", "ledgerDim", "")
-    if type(W.summaryCount) == "table" then
-      call(W.summaryCount, "SetPoint", "BOTTOMLEFT", summary, "BOTTOMLEFT", 0, T.space.xs + T.size.meter + 2)
+  -- Report a bug, directly above Pack Settings at the foot: the same form
+  -- the /mpack bug slash and the Options panel's button open
+  -- (pkg.OpenBugReport). A plain plate with a danger-coloured label — it
+  -- is furniture, not navigation, so it carries no accent bar and no
+  -- current state.
+  local bug = newFrame("Button", nil, side, "BackdropTemplate")
+    or newFrame("Button", nil, side)
+  if type(bug) == "table" then
+    W.bugButton = bug
+    call(bug, "SetHeight", T.size.tabH)
+    call(bug, "SetPoint", "BOTTOMLEFT", side, "BOTTOMLEFT",
+      T.space.sm, T.space.sm + T.size.tabH + T.space.sm)
+    call(bug, "SetPoint", "BOTTOMRIGHT", side, "BOTTOMRIGHT",
+      -T.space.sm, T.space.sm + T.size.tabH + T.space.sm)
+    call(bug, "EnableMouse", true)
+    T.FillBackdrop(bug, "tabOff", { edge = "hairline" })
+    local okLevel, sideLevel = call(side, "GetFrameLevel")
+    if okLevel and type(sideLevel) == "number" then
+      call(bug, "SetFrameLevel", sideLevel + 5)
     end
-    if type(W.summaryLine) == "table" then
-      call(W.summaryLine, "SetPoint", "BOTTOMLEFT", W.summaryCount, "BOTTOMRIGHT", 0, 0)
+    local bfs = newFontString(bug, T.font.heading)
+    if type(bfs) == "table" then
+      call(bfs, "SetText", "Report a bug")
+      call(bfs, "SetPoint", "LEFT", bug, "LEFT", T.space.md, 0)
+      call(bfs, "SetJustifyH", "LEFT")
+      local r, g, b, a = T.R("danger")
+      call(bfs, "SetTextColor", r, g, b, a)
     end
-    if type(W.summaryDetail) == "table" then
-      call(W.summaryDetail, "SetPoint", "BOTTOMRIGHT", summary, "BOTTOMRIGHT", 0, T.space.xs + T.size.meter + 2)
-      call(W.summaryDetail, "SetJustifyH", "RIGHT")
-    end
-    -- The meter: three segments, laid out left to right by PaintSummary. It sits
-    -- on the strip's hairline (below), so the strip's own bottom edge is never
-    -- the thing the meter is drawn over.
-    local meter = newFrame("Frame", nil, summary)
-    W.summaryMeter = meter
-    if type(meter) == "table" then
-      call(meter, "SetPoint", "BOTTOMLEFT", summary, "BOTTOMLEFT", 0, T.space.hair)
-      call(meter, "SetPoint", "BOTTOMRIGHT", summary, "BOTTOMRIGHT", 0, T.space.hair)
-      call(meter, "SetHeight", T.size.meter)
-      W.summarySegments = {
-        upgrade = swatch(meter, "ledgerUpgrade", 0, T.size.meter),
-        tradeoff = swatch(meter, "ledgerTradeoff", 0, T.size.meter),
-        noupgrade = swatch(meter, "ledgerNoUpgrade", 0, T.size.meter),
-      }
-      for _, key in ipairs({ "upgrade", "tradeoff", "noupgrade" }) do
-        local seg = W.summarySegments[key]
-        if type(seg) == "table" then call(seg, "SetPoint", "BOTTOMLEFT", meter, "BOTTOMLEFT", 0, 0) end
+    bug.label = bfs
+    bug._hover = false
+    local function paintBug()
+      if type(bug.SetBackdropColor) == "function" then
+        local r, g, b, a = T.R(bug._hover and "tabHover" or "tabOff")
+        call(bug, "SetBackdropColor", r, g, b, a)
       end
     end
-    -- A hairline under the strip, so it reads as a band rather than floating.
-    local under = T.Rule(summary, "ledgerLine2", T.space.hair)
-    if type(under) == "table" then
-      call(under, "SetPoint", "BOTTOMLEFT", summary, "BOTTOMLEFT", 0, 0)
-      call(under, "SetPoint", "BOTTOMRIGHT", summary, "BOTTOMRIGHT", 0, 0)
-    end
+    call(bug, "SetScript", "OnEnter", function() bug._hover = true paintBug() end)
+    call(bug, "SetScript", "OnLeave", function() bug._hover = false paintBug() end)
+    call(bug, "SetScript", "OnClick", function()
+      if type(pkg.OpenBugReport) == "function" then
+        pcall(pkg.OpenBugReport)
+      elseif type(pkg.Print) == "function" then
+        pkg.Print("the bug report form is unavailable (the BugReport module did not load)")
+      end
+    end)
   end
+  -- The tab-id view of the same buttons, for the callers that think in tabs.
+  W.tabButtons = {
+    touchstone = W.navButtons.upgrades,
+    forager = W.navButtons.forager,
+    settings = W.navButtons.settings,
+  }
+
+  -- No summary strip (Phase 1): the strip that headed the Touchstone
+  -- content here is retired with the sidebar line it duplicated. The
+  -- counts live on the Touchstone body's own tiles, and every host takes
+  -- the content column's full height, its own heading leading.
 
   -- One content host per tab, in the content column right of the
   -- sidebar. They are always created, so switching tabs is a Show/Hide
-  -- of frames we own, never a frame creation mid-fight. The Touchstone
-  -- host hangs under its summary strip; the other hosts take the
-  -- column's full height, their own headings leading.
+  -- of frames we own, never a frame creation mid-fight. Every host
+  -- takes the column's full height, its own heading leading.
   W.hosts = {}
   for _, id in ipairs(W.TABS) do
     local host = newFrame("Frame", nil, f)
-    if id == "touchstone" and type(W.summaryFrame) == "table" then
-      call(host, "SetPoint", "TOPLEFT", W.summaryFrame, "BOTTOMLEFT", 0, -T.space.sm)
-    else
-      call(host, "SetPoint", "TOPLEFT", f, "TOPLEFT",
-        T.size.sidebarW + T.space.md, -T.space.md)
-    end
+    call(host, "SetPoint", "TOPLEFT", f, "TOPLEFT",
+      T.size.sidebarW + T.space.md, -T.space.md)
     call(host, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", -T.space.md, T.space.md)
     call(host, "Hide")
     W.hosts[id] = host
@@ -990,10 +906,21 @@ function W.Current()
   return W.current
 end
 
-local function paintTabs()
-  for _, id in ipairs(W.TABS) do
-    W.PaintTab(id)
+--- Select a sidebar nav entry. A page entry lands the window on its tab
+--- and switches the vendored body to its page (through the seam's
+--- W.SelectPage); a plain entry is simply its tab. The body's own page
+--- switches report back through the nav hook and repaint the same
+--- entries, so the accent follows the page by either route.
+function W.SelectNav(key)
+  local e = W.NAV_BY_KEY[key]
+  if not e then return false end
+  if e.page then
+    W.SelectTab(e.tab)
+    if type(W.SelectPage) == "function" then pcall(W.SelectPage, e.page) end
+    W.PaintNavAll()
+    return true
   end
+  return W.SelectTab(e.tab)
 end
 
 --- Make a tab the visible one. Safe at any time, including in combat: it only
@@ -1009,17 +936,7 @@ function W.SelectTab(id)
       if t == id then call(host, "Show") else call(host, "Hide") end
     end
   end
-  -- The summary strip is the Touchstone tab's heading: shown on that
-  -- tab, hidden on every other, so it never rides over another
-  -- module's content (Jeremy's Dec 1 diagnosis).
-  if type(W.summaryFrame) == "table" then
-    if id == "touchstone" then
-      call(W.summaryFrame, "Show")
-    else
-      call(W.summaryFrame, "Hide")
-    end
-  end
-  paintTabs()
+  W.PaintNavAll()
   -- The Pack Settings body is Options.lua's panel. Claim it on every
   -- activation: the Settings canvas can take it (a player opening
   -- AddOns > MightiePack), and the next visit to this tab must get it back.
@@ -1133,10 +1050,14 @@ function W.HideSettingsPanel()
 end
 
 -- ── The vendored Touchstone frame becomes the Touchstone tab ──────────────
---- Move StatForgeMainFrame in whole. Its inner strip (Upgrades / Log /
---- Settings) stays as navigation: the frame keeps its own tab renderers, its
+--- Move StatForgeMainFrame in whole. Its pages (Upgrades / Log / Settings)
+--- are switched from this window's sidebar — the body's inner rail is
+--- retired hosted (Phase 1) — and the frame keeps its own tab renderers, its
 --- own scale memory (StatForgeDB.ui.scale, applied to this frame) and its own
---- first-use splash.
+--- first-use splash. The attach also claims the body's summary provider —
+--- the table its tiles paint from (W.SummaryProvider, the same W.Summary
+--- the retired sidebar line and summary strip read); the nav hook is
+--- claimed in the seam file (Window/TouchstoneTab.lua).
 ---
 --- HOSTED, THE BODY DRAWS NO CHROME OF ITS OWN (card t_07f778ca, review 2).
 --- The window owns the only title, the only close button and the only frame, so
@@ -1158,6 +1079,11 @@ function W.AttachTouchstone()
   -- and hide afterwards, which is the mistake).
   local hostedHook = type(SF.SetHostedChrome) == "function" and SF.SetHostedChrome or nil
   if hostedHook then pcall(hostedHook, true) end
+  -- The tiles' provider, claimed before anything is created, so a body
+  -- born hosted is born with its tiles live.
+  if type(SF.SetSummaryProvider) == "function" then
+    pcall(SF.SetSummaryProvider, W.SummaryProvider)
+  end
   local main = rawget(_G, "StatForgeMainFrame")
   if type(main) ~= "table" then
     -- Not created yet: the vendored entry point creates it, selects a tab and
@@ -1171,6 +1097,9 @@ function W.AttachTouchstone()
   if W._touchstoneHosted and select(2, call(main, "GetParent")) == host then
     call(main, "Show")
     if hostedHook then pcall(hostedHook, true) end
+    if type(SF.SetSummaryProvider) == "function" then
+      pcall(SF.SetSummaryProvider, W.SummaryProvider)
+    end
     return true
   end
   call(main, "SetParent", host)

@@ -25,9 +25,11 @@
 -- This file pins the BEHAVIOUR, not the structure — what the client's own
 -- `GetMouseFocus()` would answer at a point, modelled by the harness:
 --
---   AC-1  a click at the centre of an inner tab (Upgrades / Log / Settings) is
---         owned by that button, and the owner's ancestor chain contains
---         StatForgeMainFrame. Same for a panel button inside an inner tab.
+--   AC-1  a click at the centre of a page entry (Upgrades / Log / Settings —
+--         since Phase 1 of the visual pass, entries in the PACK SIDEBAR; the
+--         body's inner rail is retired hosted) is owned by that button, and
+--         firing it switches the body's page. Same for a panel button inside
+--         a page of the body.
 --   AC-2  a click at the centre of an OUTER tab button is still owned by that
 --         button (the window_tab_clicks_spec invariant, re-measured here
 --         because this fix moves the input ordering the whole window sits on).
@@ -156,61 +158,57 @@ end
 check(body:GetParent() == host, "the Touchstone body is parented into the touchstone host")
 check(C.Visible(body), "the Touchstone body is visible inside the open window")
 
---- The vendored inner rail: the body's navigation child (the same frame
---- AttachTouchstone's hosted path re-anchors). Found through the vendored
---- UI's own published chrome references, because it names none of its rail
---- frames.
+--- Phase 1: the hosted body has NO inner rail — the pack sidebar's
+--- TOUCHSTONE group carries the three page entries now. They are children
+--- of the sidebar, found through the window's own published nav table.
 local strip = SF.Chrome() and SF.Chrome().strip
-check(type(strip) == "table" and strip:GetParent() == body
-  and math.abs(C.Rect(strip).width - 176) < 0.5,
-  "the body has its inner rail (176 wide)")
-if type(strip) ~= "table" then
-  print("window_inner_input_spec: cannot measure without the inner rail")
-  os.exit(1)
-end
-
+check(strip == nil, "the hosted body has no inner rail (Phase 1)")
 local innerTabs = {}
-for _, btn in ipairs(strip:GetChildren()) do
-  if btn.kind == "Button" and type(btn.label) == "table" and type(btn.label.GetText) == "function" then
-    local text = btn.label:GetText()
-    if text == "Upgrades" or text == "Log" or text == "Settings" then
-      innerTabs[#innerTabs + 1] = { text = text, btn = btn }
-    end
+for _, key in ipairs({ "upgrades", "log", "options" }) do
+  local btn = W.navButtons and W.navButtons[key]
+  if type(btn) == "table" and type(btn.label) == "table"
+    and type(btn.label.GetText) == "function" then
+    innerTabs[#innerTabs + 1] = { text = btn.label:GetText(), btn = btn }
   end
 end
 check(#innerTabs == 3,
-  "the inner rail carries the three tabs (Upgrades / Log / Settings), found " .. #innerTabs)
+  "the sidebar carries the three page entries (Upgrades / Log / Settings), found " .. #innerTabs)
 if #innerTabs ~= 3 then
-  print("window_inner_input_spec: cannot measure without the three inner tabs")
+  print("window_inner_input_spec: cannot measure without the three page entries")
   os.exit(1)
 end
+for _, t in ipairs(innerTabs) do
+  check(t.btn:GetParent() == W.sidebar,
+    "the " .. t.text .. " entry is a child of the sidebar")
+end
 
--- ── AC-1a: the INNER TABS get their own clicks ─────────────────────────────
+-- ── AC-1a: the PAGE ENTRIES get their own clicks ───────────────────────────
 -- This is the owner's report, measured: his click over "Log" went to the
--- window, so the Log button's own handler never ran.
+-- window, so the Log button's own handler never ran. The entries live in
+-- the sidebar now, so the chain runs to the window, not the body.
 for _, t in ipairs(innerTabs) do
   local owner, x, y = ownerAt(t.btn, t.text)
-  local okChain = type(owner) == "table" and contains(owner, body)
+  local okChain = type(owner) == "table" and contains(owner, win)
   check(owner == t.btn and okChain,
-    ("a click at the centre of the inner \"%s\" tab (%.0f,%.0f) reaches the body: "
-      .. "got %s; chain %s")
+    ("a click at the centre of the sidebar \"%s\" entry (%.0f,%.0f) reaches "
+      .. "the entry: got %s; chain %s")
       :format(t.text, x, y, nameOf(owner), ancestorChain(owner)))
-  print(("inner tab \"%s\" (%.0f,%.0f) -> %s | %s")
+  print(("sidebar entry \"%s\" (%.0f,%.0f) -> %s | %s")
     :format(t.text, x, y, nameOf(owner), ancestorChain(owner)))
 end
 
--- The inner strip must also SWITCH when its own button's script is fired: the
+-- The entry must also SWITCH the body's page when its script is fired: the
 -- hit test alone proves the click would arrive, not that the wire behind it
 -- works. Firing the button's OnClick is the closest a harness comes to the
 -- client's dispatch (window_tab_clicks_spec's rule: never call SelectTab).
 -- Done below, AFTER the Upgrades panel button is measured, because switching
--- tabs hides the Upgrades host.
+-- pages hides the Upgrades host.
 local logTab
 for _, t in ipairs(innerTabs) do
   if t.text == "Log" then logTab = t.btn end
 end
 
--- ── AC-1b: the PANEL BUTTONS inside an inner tab get their clicks ──────────
+-- ── AC-1b: the PANEL BUTTONS inside a body page get their clicks ──────────
 -- Two tabs, because the owner said the whole panel is dead, not one strip:
 -- the Upgrades tab's own button (the tab the window opens on) and the Log
 -- tab's "Clear log", which only exists after the strip above switched tabs.
@@ -245,13 +243,16 @@ else
   check(false, "the Upgrades tab button exists")
 end
 
--- After the switch: the Log tab's own button. Measured after the inner strip
--- above fired the Log tab's OnClick, so this reads the panel the click built.
+-- After the switch: the Log page's own button. Measured after the sidebar
+-- entry above fired the Log entry's OnClick, so this reads the panel the
+-- click built.
 local logScript = type(logTab) == "table" and logTab:GetScript("OnClick")
-check(type(logScript) == "function", "the inner Log tab has its own OnClick script")
+check(type(logScript) == "function", "the sidebar Log entry has its own OnClick script")
 if type(logScript) == "function" then
   local okFire, err = pcall(logScript, logTab, "LeftButton")
-  check(okFire, "firing the inner Log tab's OnClick does not raise: " .. tostring(err))
+  check(okFire, "firing the sidebar Log entry's OnClick does not raise: " .. tostring(err))
+  check(SF.ActiveTab() == "log",
+    "firing it switches the body to the Log page (got " .. tostring(SF.ActiveTab()) .. ")")
 end
 local logHost
 for _, h in ipairs(type(SFcontent) == "table" and SFcontent:GetChildren() or {}) do
@@ -336,7 +337,7 @@ for _, p in ipairs(emptyPoints) do
 end
 
 -- ── TEETH: the detector can fail ──────────────────────────────────────────
--- Put a transparent, mouse-enabled DIALOG frame over the inner Log tab — the
+-- Put a transparent, mouse-enabled DIALOG frame over the sidebar Log entry — the
 -- exact shape of the defect this file exists for — and require the same
 -- measurement to name it. Without this leg, AC-1 going green would only prove
 -- that nothing was found.
@@ -349,14 +350,14 @@ do
   cover:EnableMouse(true)
   local owner = C.MouseOwnerAt(C.Centre(logTab))
   check(owner == cover,
-    "the detector NAMES a mouse-enabled DIALOG cover placed over an inner tab "
+    "the detector NAMES a mouse-enabled DIALOG cover placed over a page entry "
       .. "(got " .. nameOf(owner) .. ")")
-  check(not contains(owner, body),
-    "and that cover is correctly reported as outside the body's chain")
+  check(not contains(owner, W.sidebar),
+    "and that cover is correctly reported as outside the sidebar's chain")
   cover:Hide()
   local after = C.MouseOwnerAt(C.Centre(logTab))
   check(after == logTab,
-    "hiding the cover hands the inner Log tab back to itself (got " .. nameOf(after) .. ")")
+    "hiding the cover hands the sidebar Log entry back to itself (got " .. nameOf(after) .. ")")
   cover:SetParent(nil)
 end
 
