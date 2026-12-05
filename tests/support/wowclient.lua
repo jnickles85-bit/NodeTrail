@@ -515,13 +515,19 @@ local function newFrame(kind, name, parent, template)
         end
         lines = lines + n
       end
-      self.height = lines * size * C.lineHeight
+      -- Line spacing (FontString:SetSpacing) adds its value between every
+      -- pair of lines, exactly as the client renders it: N lines carry
+      -- N-1 gaps. A string that never set it measures as before.
+      local spacing = tonumber(self.spacing) or 0
+      self.height = lines * size * C.lineHeight + (lines - 1) * spacing
       if not limit then self.width = widest end
     end
     fs.__measure = measure
 
     function fs:SetText(t) self.text = tostring(t or ""); measure(self); invalidateRect(self) end
     function fs:GetText() return self.text end
+    function fs:SetSpacing(v) self.spacing = tonumber(v) or 0; measure(self); invalidateRect(self) end
+    function fs:GetSpacing() return tonumber(self.spacing) or 0 end
     function fs:SetTextColor(...) self.color = { ... } end
     function fs:GetTextColor() local c = self.color or {}; return c[1], c[2], c[3], c[4] end
     function fs:SetJustifyH(j) self.justify = j end
@@ -571,7 +577,9 @@ local function newFrame(kind, name, parent, template)
         end
         lines = lines + n
       end
-      return lines * size * C.lineHeight
+      if lines == 0 then return 0 end
+      local spacing = tonumber(self.spacing) or 0
+      return lines * size * C.lineHeight + (lines - 1) * spacing
     end
     function fs:GetHeight()
       if not self.fontPath then return 0 end

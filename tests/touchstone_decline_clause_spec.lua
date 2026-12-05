@@ -119,19 +119,29 @@ do
   -- named here rather than absorbed into the count, so a fourth caller
   -- still fails this leg: every new surface that asks for the clause is a
   -- decision, not an accident.
-  local verdictLineCalls, displayReasonCalls = 0, 0
+  -- Dec 5 re-base (Jeremy's Upgrades-view fixes): ONE further caller is
+  -- legitimate on the same terms — TOOLTIP_UI.rowText, the row headline /
+  -- detail composer, which carries the clause as the detail's healer-model
+  -- segment (the row's headline leads with the decider; the clause is
+  -- detail, not headline). Named here, not absorbed: a fifth caller still
+  -- fails this leg.
+  local verdictLineCalls, displayReasonCalls, rowTextCalls = 0, 0, 0
   for _, hit in ipairs(calls) do
-    if hit.line:find("local decline = ", 1, true) then
+    if hit.line:find("local declineSeg = ", 1, true) then
+      rowTextCalls = rowTextCalls + 1
+    elseif hit.line:find("local decline = ", 1, true) then
       verdictLineCalls = verdictLineCalls + 1
     elseif hit.line:find("return reason .. TOOLTIP_UI.declineClause(row)", 1, true) then
       displayReasonCalls = displayReasonCalls + 1
     end
   end
-  check(verdictLineCalls == 2 and displayReasonCalls == 1 and #calls == 3,
+  check(verdictLineCalls == 2 and displayReasonCalls == 1 and rowTextCalls == 1
+      and #calls == 4,
     "the renderer is CALLED from the shipped verdict lines twice, plus "
-      .. "displayReason once (found " .. #calls .. " call site(s): "
-      .. verdictLineCalls .. " verdict-line, " .. displayReasonCalls
-      .. " displayReason)")
+      .. "displayReason once, plus rowText once (found " .. #calls
+      .. " call site(s): " .. verdictLineCalls .. " verdict-line, "
+      .. displayReasonCalls .. " displayReason, " .. rowTextCalls
+      .. " rowText)")
 
   check(#manaLine == 1 and manaLine[1].line:find(
     "the client did not give your mana numbers", 1, true) ~= nil,
