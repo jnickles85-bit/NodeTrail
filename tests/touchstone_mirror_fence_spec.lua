@@ -85,6 +85,28 @@
 -- loss is 2 of 54, under the veto's tenth, so both stand.
 -- Section I pins the arming; the dominance path is untouched.
 --
+-- THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on
+-- v0.3.52-beta). The catch as written above required BOTH (a) and
+-- (b) — and his Silkstream Cuffs on Wolfsbane failed (b) alone:
+-- the weapon swap halved his Healing pool (62 → 32), the −2
+-- loss's share doubled past the +5 Intellect's, and the pair read
+-- Downgrade beside a priced gain. His principle: a priced gain
+-- plus a priced loss should never be Downgrade. The catch is
+-- narrowed in the open: (b) no longer gates it — the fence
+-- catches on (a) plus any set-aside gain, measured or not (a gain
+-- in a word the pool carries no number for — SpellPower on a
+-- Prot list, ArcanePower on Balance — could never even attempt
+-- the compare; 184 corpus pairs sat in that bucket). The tier is
+-- untouched and cannot convert a narrow catch: its test (i) is
+-- the (b) compare against the named pair, which every such gain
+-- has already failed, and an unmeasured gain gives the tier no
+-- share to run on. Sections C and D are re-pinned below: the
+-- pairs they kept at Downgrade for failing (b) now stop at the
+-- fence's Trade-off, never higher. The live fixtures themselves
+-- (the Wolfsbane pair, its hammer-state twin, the bucket-B Prot
+-- pair, and the lopsided gain-orientation pair this fix must not
+-- touch) are pinned in touchstone_narrow_fence_spec.lua.
+--
 -- This spec drives Verdict.orderVerdict directly, the seam the
 -- dominance and gain-fence specs use.
 --
@@ -192,7 +214,10 @@ check(type(dd) == "table" and type(dd.mirrorFenced) == "table"
 --    the loss is 2. The Intellect pool is set to 80 so the +9 gain,
 --    11.25%, clears the boundary loss's 10% — at the proof pair's
 --    own 134 pool its 7% would not, which is condition (b) working,
---    not the gate. The Spirit pool is set to 20 so the tier's test
+--    not the gate. (Since the narrow catch, Dec 5, the fence
+--    reaches the pair either way — the catch no longer turns on
+--    (b) — and the tier still stops it at Trade-off, so the gate
+--    this section pins is unchanged.) The Spirit pool is set to 20 so the tier's test
 --    (ii) fails here — Stamina and Spirit together (~13%) outweigh
 --    the gain — and the pair stops at the fence's Trade-off, which
 --    is the conversion this section pins; without that, the Dec 4
@@ -208,34 +233,65 @@ check(b19 == "NOT_UPGRADE", "B. a loss over a tenth (2 on 19) keeps the "
   .. "Downgrade (got " .. tostring(b19) .. ")")
 
 -- ═══════════════════════════════════════════════════════════════════════════════
--- C. NO POOL, NO CONVERSION: an unmeasured loss cannot be called
---    small, and an unmeasured gain cannot qualify.
+-- C. NO POOL READ ON THE LOSS, NO CONVERSION: an unmeasured loss
+--    cannot be called small. An unmeasured gain is a different
+--    matter since the narrow catch (Dec 5): it cannot qualify
+--    for the tier — there is no share to run the tier's tests
+--    on — but it no longer bars the catch, and the pair stops
+--    at Trade-off with the gain's missing measure named.
 -- ═══════════════════════════════════════════════════════════════════════════════
 local c1 = verdictP(CUFFS, BRACERS, "PALADIN", "holy", "leveling", 39,
   { Intellect = 134, Stamina = 117, Spirit = 105 })
 check(c1 == "NOT_UPGRADE", "C. no Healing pool read: the plain rule stands "
   .. "(got " .. tostring(c1) .. ")")
-local c2 = verdictP(CUFFS, BRACERS, "PALADIN", "holy", "leveling", 39,
+local c2, c2r, c2d = verdictP(CUFFS, BRACERS, "PALADIN", "holy", "leveling", 39,
   { Healing = 100, Stamina = 117, Spirit = 105 })
-check(c2 == "NOT_UPGRADE", "C. no Intellect pool read: the gain cannot "
-  .. "qualify (got " .. tostring(c2) .. ")")
+check(c2 == "TRADE_OFF", "C. no Intellect pool read: the narrow catch "
+  .. "hears the gain anyway — Trade-off (got " .. tostring(c2) .. ")")
+check(type(c2d) == "table" and type(c2d.mirrorFenced) == "table"
+    and c2d.mirrorFenced.gainWord == "Intellect"
+    and c2d.mirrorFenced.gain == 9
+    and c2d.mirrorFenced.gainPool == nil
+    and c2d.mirrorFenced.narrowCatch == true
+    and not c2d.mirrorUpgraded,
+  "C. the detail records the narrow catch (the unmeasured gain, "
+  .. "no pool) and no tier conversion")
+check(type(c2r) == "string"
+    and c2r:find("has no pool read to weigh it against", 1, true) ~= nil,
+  "C. the line names the gain's missing pool read (got "
+  .. tostring(c2r) .. ")")
 
 -- ═══════════════════════════════════════════════════════════════════════════════
--- D. NO QUALIFYING GAIN: the bigger gain must be bigger IN POOL
---    TERMS, strictly.
+-- D. NO QUALIFYING GAIN: no priced gain below beats the loss in
+--    pool terms — one smaller, one exactly equal. Before the
+--    narrow catch (Dec 5) these pairs kept the Downgrade; now
+--    the fence hears them and they stop at its Trade-off. The
+--    tier still cannot convert them: its test (i) is the
+--    compare both gains just failed.
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- +2 Intellect on a 134 pool (≈1.5%) against the same −2 Healing (2%).
-local d1 = verdictP({ Intellect = 2, Armor = 25, Agility = 2 }, BRACERS,
+local d1, _, d1d = verdictP({ Intellect = 2, Armor = 25, Agility = 2 }, BRACERS,
   "PALADIN", "holy", "leveling", 39, POOL)
-check(d1 == "NOT_UPGRADE", "D. a lower gain smaller in pool terms than the "
-  .. "loss does not convert (got " .. tostring(d1) .. ")")
+check(d1 == "TRADE_OFF", "D. a lower gain smaller in pool terms than "
+  .. "the loss converts at the fence, and no higher (got "
+  .. tostring(d1) .. ")")
+check(type(d1d) == "table" and type(d1d.mirrorFenced) == "table"
+    and d1d.mirrorFenced.narrowCatch == true
+    and not d1d.mirrorUpgraded,
+  "D. the detail records the narrow catch, not the tier")
 -- +2 Intellect on a 100 pool is exactly the loss's fraction (2%):
--- strictly more is required.
-local d2 = verdictP({ Intellect = 2, Armor = 25, Agility = 2 }, BRACERS,
+-- strictly more is required for the tier, and it is not there.
+local d2, _, d2d = verdictP({ Intellect = 2, Armor = 25, Agility = 2 }, BRACERS,
   "PALADIN", "holy", "leveling", 39,
   { Healing = 100, Intellect = 100, Stamina = 117, Spirit = 105 })
-check(d2 == "NOT_UPGRADE", "D. a lower gain equal in pool terms to the loss "
-  .. "does not convert (got " .. tostring(d2) .. ")")
+check(d2 == "TRADE_OFF", "D. a lower gain equal in pool terms to the "
+  .. "loss converts at the fence, and no higher (got "
+  .. tostring(d2) .. ")")
+check(type(d2d) == "table" and type(d2d.mirrorFenced) == "table"
+    and d2d.mirrorFenced.narrowCatch == true
+    and not d2d.mirrorUpgraded,
+  "D. the equal-share pair is likewise the narrow catch's, "
+  .. "not the tier's")
 -- Weapon DPS is not a priced stat: a pair whose only candidate gain
 -- is DPS (both sides carrying a WeaponDps value, on a non-weapon
 -- pair) gains nothing the fence can hear. DPS terms belong to weapon
