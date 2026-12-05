@@ -136,6 +136,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
 # (totals.buffedStats) so the skipped reason can name the stat; the
 # buffed TEST itself is unchanged (a stat-column test — it has never
 # scanned the buff list, so an aura or seal cannot set it).
+v0.3.57 camp attribution: totals reads carry the full positive-buff columns (UnitStat for all five primaries, the armor column), per-word gear sums via the API read, and the aura name list; the floor learner attributes known flat auras (Camp Benefits' Enchanted Lute +9 all stats/+211 armor and Faction Banner +19 Spirit, keyed also under the combined Camp Benefits name) and gear, gates each word on its own residue, and says which words it held and why.
 @@ -223,6 +223,15 @@
  		tostring(type(spec) == "table" and spec.role or nil),
  		tostring(type(spec) == "table" and spec.level or nil),
@@ -1699,7 +1700,31 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  
  local function readTotals()
  	local function inCombat()
-@@ -2128,8 +3463,18 @@
+@@ -2111,6 +3446,16 @@
+ 	-- UnitStat("player", i) -> current, effective, posBuff, negBuff. Index order
+ 	-- is the client's LE_UNIT_STAT_*: 1 Str, 2 Agi, 3 Sta, 4 Int, 5 Spi.
+ 	local statWord = { "Strength", "Agility", "Stamina", "Intellect", "Spirit" }
++	-- (v0.3.57) The raw positive-buff columns, ALL five, kept on the
++	-- snapshot as the pool floor learner's attribution surface: on
++	-- this client the column carries the character's GEAR sums as
++	-- well as temporary flat buffs (the owner's live read: Stamina
++	-- +63 under camp benefits worth +9), so the learner subtracts
++	-- the read's own gear attribution and the known flat auras (see
++	-- the floor section) and judges the RESIDUE, per word. The
++	-- buffed flag below keeps its exact old meaning — the verdict
++	-- side's warning reads it, not the learner.
++	local statColumns = {}
+ 	if type(UnitStat) ~= "function" then return nil, "the client has no UnitStat" end
+ 	for i = 1, 5 do
+ 		local ok, cur, eff, pos, neg = pcall(UnitStat, "player", i)
+@@ -2122,17 +3467,29 @@
+ 		local effN = numOf(eff)
+ 		local posN = numOf(pos)
+ 		numOf(neg)
++		if posN ~= nil then statColumns[statWord[i]] = posN end
+ 		if effN ~= nil then
+ 			t.stats[statWord[i]] = effN
+ 			-- §3: any posBuff > 0 on a stat the model uses sets the warning.
  			-- The model prices Int (pool + the mana-per-Int break) and Spirit
  			-- (regen) and reports Stamina (the survival line); Strength and
  			-- Agility are never read by it, so a Strength buff is not a warning.
@@ -1718,7 +1743,31 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  			end
  		end
  	end
-@@ -2231,15 +3576,29 @@
++	t.statColumns = statColumns
+ 	if secret then return { secret = true }, "totals are secret: the client would not hand them over" end
+ 
+ 	local manaType = 0
+@@ -2201,9 +3558,18 @@
+ 	if type(UnitArmor) == "function" then
+ 		local ok, baseArmor, effArmor = pcall(UnitArmor, "player")
+ 		if ok then
+-			numOf(baseArmor)
++			local baseN = numOf(baseArmor)
+ 			local effN = numOf(effArmor)
+ 			if effN ~= nil then t.stats.Armor = effN end
++			-- (v0.3.57) The armor column: everything the effective
++			-- armor carries above the base read — gear and flat buffs
++			-- together, the UnitStat columns' shape for the one pool
++			-- word UnitStat does not cover. The learner's Armor gate
++			-- subtracts the gear attribution and the known auras from
++			-- it exactly as it does for the five stats.
++			if effN ~= nil and baseN ~= nil then
++				t.armorColumn = effN - baseN
++			end
+ 		end
+ 	end
+ 	do
+@@ -2231,15 +3597,29 @@
  		t.regenMeasured = true
  	end
  	local recs = type(A) == "table" and A.SPELL_RECORDS or nil
@@ -1751,7 +1800,71 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	end
  	if rec ~= nil and type(rec.spellID) == "number" then
  		local spell = { id = rec.spellID, name = rec.name, rank = rec.rank }
-@@ -2281,7 +3640,384 @@
+@@ -2255,6 +3635,63 @@
+ 		end
+ 		if secret then return { secret = true }, "totals are secret: the client would not hand them over" end
+ 		t.spell = spell
++	end
++	-- (v0.3.57) THE FLOOR'S ATTRIBUTION EVIDENCE: what this snapshot's
++	-- gear explains, and which auras are up. The UnitStat columns on
++	-- this client lump gear and temporary flat buffs into one number,
++	-- so the learner can only judge what is LEFT after the gear is
++	-- subtracted — and the gear sums must come from the read's own
++	-- worn side: the same C_Item.GetItemStats read, over the same
++	-- worn-slot union readWornLinks walks, that judgements price the
++	-- worn item by. A worn item whose stats cannot be read makes the
++	-- attribution INCOMPLETE (gearComplete false), and the learner
++	-- then holds every gated word back: an unattributed column is
++	-- not a clean one. The aura NAMES ride along for the learner's
++	-- known-flat table (the camp benefits); the list is evidence for
++	-- that one subtraction, never a gate of its own — an aura the
++	-- table does not know simply subtracts nothing, and whatever it
++	-- adds shows up as residue.
++	do
++		local gear, complete = {}, true
++		if type(GetInventoryItemLink) == "function" then
++			local slots, seen = {}, {}
++			for _, s in pairs(EQUIP_SLOTS) do
++				if not seen[s] then slots[#slots + 1] = s; seen[s] = true end
++			end
++			for _, pair in pairs(PAIR_SLOTS) do
++				for _, s in ipairs(pair) do
++					if not seen[s] then slots[#slots + 1] = s; seen[s] = true end
++				end
++			end
++			if not seen[16] then slots[#slots + 1] = 16; seen[16] = true end
++			for _, s in ipairs(slots) do
++				local okL, link = pcall(GetInventoryItemLink, "player", s)
++				if okL and link ~= nil then
++					local a = apiStatsOf(link)
++					if a == nil then
++						complete = false
++					else
++						for w, v in pairs(a.words) do
++							if type(v) == "number" then
++								gear[w] = (gear[w] or 0) + v
++							end
++						end
++					end
++				end
++			end
++		end
++		t.gearStats = gear
++		t.gearComplete = complete
++		local auras = {}
++		local unitBuff = rawget(_G, "UnitBuff")
++		if type(unitBuff) == "function" then
++			for i = 1, 40 do
++				local okB, name = pcall(unitBuff, "player", i)
++				if not okB or type(name) ~= "string" then break end
++				auras[#auras + 1] = name
++			end
++		end
++		t.auras = auras
+ 	end
+ 	return t, nil
+ end
+@@ -2281,7 +3718,588 @@
  	if not ok then value, why = nil, "the totals read raised: " .. tostring(value) end
  	ChestAdvisor._totalsCache = { epoch = epoch, value = value, why = why }
  	ChestAdvisor._totalsWhy = why
@@ -1790,6 +1903,12 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
 +--     into every later verdict, and a secret read teaches nothing.
 +--     Nothing is sourced from a table of expected values; there is no
 +--     per-level chart, by doctrine (no unsourced numbers).
++--     (v0.3.57: "unbuffed" is now judged PER WORD, on residue — the
++--     snapshot's read for the word, minus the gear attribution, minus
++--     the known flat auras (the camp benefits, treated like gear).
++--     The old wholesale test could never pass on this client, whose
++--     UnitStat buff columns carry the gear sums themselves. See THE
++--     GATE in the learner.)
 +--   * PER SPEC. The store keys class:weightsKey -> level -> word,
 +--     because the same character plays more than one spec (the owner
 +--     plays Ret and Holy on one paladin): a Retribution best must
@@ -1869,11 +1988,15 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
 +	end
 +
 +	-- The learner. Called from _totals on every fresh read (and by the
-+	-- specs with an explicit spec); learns only from a snapshot the
-+	-- read flags unbuffed and non-secret, into the table for the spec
-+	-- in force at the snapshot's own level. Every exit returns its
-+	-- outcome line for the attempt record above — a silent return is
-+	-- what let the v0.3.55 defect run for a whole live session.
++	-- specs with an explicit spec); learns from a non-secret snapshot
++	-- into the table for the spec in force at the snapshot's own
++	-- level — per word, through THE GATE below (v0.3.57: a word
++	-- learns when nothing unexplained modifies it; the old
++	-- whole-snapshot unbuffed test is the legacy fallback for a
++	-- snapshot carrying no attribution surface). Every exit returns
++	-- its outcome line for the attempt record above — a silent
++	-- return is what let the v0.3.55 defect run for a whole live
++	-- session.
 +	--
 +	-- THE KEY (the v0.3.55 defect, diagnosed Dec 5, 2026). The store
 +	-- key's spec half is Verdict.weightsKeyFor(spec) — the key
@@ -1895,21 +2018,14 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
 +			return "skipped — the totals are secret:"
 +				.. " the client would not hand them over"
 +		end
-+		if totals.buffed == true then
-+			local named = nil
-+			if type(totals.buffedStats) == "table" then
-+				local parts = {}
-+				for _, b in ipairs(totals.buffedStats) do
-+					if type(b) == "table" and type(b.word) == "string" then
-+						parts[#parts + 1] = string.format(
-+							"%s buff column +%s", b.word, fmtNum(tonumber(b.pos) or 0))
-+					end
-+				end
-+				if #parts > 0 then named = table.concat(parts, ", ") end
-+			end
-+			return "skipped — stats modified ("
-+				.. (named or "a priced stat carries a buff") .. ")"
-+		end
++		-- (v0.3.57) The buffed flag no longer refuses the snapshot
++		-- wholesale: the gate is per word and sits below, where the
++		-- live pool is in hand — see THE GATE. totals.buffed keeps
++		-- its meaning for the verdict side's warning; the learner
++		-- reads the attribution surface (statColumns / gearStats /
++		-- auras) the read now carries, and only a snapshot WITHOUT
++		-- that surface (a hand-built totals in a spec, never a live
++		-- read) falls back to the flag's old all-or-nothing answer.
 +		if type(totals.stats) ~= "table" then
 +			return "skipped — the snapshot carried no stat table"
 +		end
@@ -1941,6 +2057,185 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
 +		local pool = Verdict.poolFromTotals(totals)
 +		if type(pool) ~= "table" then
 +			return "skipped — the snapshot produced no pool"
++		end
++		-- ── THE GATE (v0.3.57, the owner's ruling, Dec 5) ───────────
++		-- PER WORD, ON RESIDUE. The old gate refused the whole
++		-- snapshot when any UnitStat positive-buff column was
++		-- nonzero — and on this client the column carries the
++		-- character's GEAR sums (his live read: Stamina column +63
++		-- under camp benefits worth +9), so the gate could never
++		-- pass on a geared character, in a town or out of one. The
++		-- gate now asks, for each pool word separately, whether
++		-- anything UNEXPLAINED modifies it:
++		--   residue = (the read that carries the word)
++		--             − (the gear attribution for the word)
++		--             − (the known flat auras' contribution)
++		-- A residue of zero (or less — an over-attributed column
++		-- hides nothing) is clean. A positive residue — an unknown
++		-- buff, a set bonus the item read cannot see, a percentage
++		-- talent if this client ever puts one in the column — holds
++		-- THAT word back and is named on the attempt line; the
++		-- clean words still learn. The TALENT QUESTION, settled as
++		-- far as this client lets code settle it: the owner's live
++		-- columns decompose EXACTLY as gear + the camp flats on all
++		-- three gated stats (Stamina 54+9, Intellect 77+9, Spirit
++		-- 50+9+19) — no percentage component is measurable in them,
++		-- and no per-talent rank read exists on this client to
++		-- attribute one by. So no talent handling is built: a
++		-- percentage contribution, if one ever lands in a column,
++		-- is indistinguishable from an unknown buff and takes the
++		-- same conservative answer — that word held back, the
++		-- residue named. Fail-closed, and diagnosable.
++		--
++		-- THE WORDS AND THEIR READS. The five primaries read their
++		-- UnitStat column; Healing reads GetSpellBonusHealing
++		-- against the gear's Healing + SpellPower (spell power
++		-- feeds healing; no attribute buff touches the bonus read,
++		-- which is why the Holy Healing floor learns with camp up —
++		-- the owner's own point); SpellDamage reads the +damage
++		-- read against the gear's SpellDamage + SpellPower. Armor
++		-- reads its column (effective − base) and RIDES the
++		-- snapshot: its decomposition is the least proven of the
++		-- set, so it learns only when every other word is clean
++		-- too. A word this gate has no read for is held back — the
++		-- gate does not guess.
++		--
++		-- KNOWN FLAT AURAS are treated like gear: subtracted by
++		-- name when present, and the value LEARNED is the live pool
++		-- with the aura's flat taken back off — attribution never
++		-- bakes a buff into a floor. The table is the whole list;
++		-- anything else leaves residue. The camp benefits are the
++		-- owner's case: they cannot be cancelled and they refresh
++		-- in towns, so a skip-only gate would rarely learn at all.
++		-- The client may expose them as two auras or as the one
++		-- combined "Camp Benefits" (the title on his buff tooltip);
++		-- both shapes are keyed, to the same flat set, and the
++		-- combined name covers the two singles if both ever show.
++		local learnValues, heldParts, attributedText = nil, nil, nil
++		if type(totals.statColumns) == "table" then
++			local gear = (type(totals.gearStats) == "table")
++				and totals.gearStats or {}
++			if totals.gearComplete == false then
++				return "skipped — a worn item's stats could not be read,"
++					.. " so the gear cannot be attributed and this"
++					.. " snapshot cannot be proven clean"
++			end
++			local LUTE = { Strength = 9, Agility = 9, Stamina = 9,
++				Intellect = 9, Spirit = 9, Armor = 211 }
++			local BANNER = { Spirit = 19 }
++			local CAMP = { Strength = 9, Agility = 9, Stamina = 9,
++				Intellect = 9, Spirit = 28, Armor = 211 }
++			local present = {}
++			if type(totals.auras) == "table" then
++				for _, n in ipairs(totals.auras) do present[n] = true end
++			end
++			local auraFlat, shows = {}, {}
++			local function attribute(flat, names)
++				for w, v in pairs(flat) do
++					auraFlat[w] = (auraFlat[w] or 0) + v
++				end
++				for _, n in ipairs(names) do shows[#shows + 1] = n end
++			end
++			if present["Camp Benefits"] then
++				attribute(CAMP, { "Enchanted Lute", "Faction Banner" })
++			else
++				if present["Enchanted Lute"] then
++					attribute(LUTE, { "Enchanted Lute" })
++				end
++				if present["Faction Banner"] then
++					attribute(BANNER, { "Faction Banner" })
++				end
++			end
++			if #shows > 0 then
++				attributedText = "camp benefits attributed ("
++					.. table.concat(shows, ", ") .. ")"
++			end
++			local function gearSum(...)
++				local s = 0
++				for _, w in ipairs({ ... }) do
++					s = s + (tonumber(gear[w]) or 0)
++				end
++				return s
++			end
++			learnValues, heldParts = {}, {}
++			local heldResidue = {}
++			local function judge(word, read, attributed, flat)
++				if type(read) ~= "number" then
++					heldResidue[word] = "no read to attribute it against"
++					return
++				end
++				local residue = read - attributed - (flat or 0)
++				if residue > 0 then
++					heldResidue[word] = string.format(
++						"residue +%s after gear and known auras",
++						fmtNum(residue))
++				else
++					learnValues[word] =
++						(pool[word] or 0) - (flat or 0)
++				end
++			end
++			local armorHeld = nil
++			for word in pairs(pool) do
++				if word == "Strength" or word == "Agility"
++					or word == "Stamina" or word == "Intellect"
++					or word == "Spirit" then
++					judge(word, totals.statColumns[word],
++						gearSum(word), auraFlat[word])
++				elseif word == "Healing" then
++					judge(word, tonumber(totals.bonusHealing),
++						gearSum("Healing", "SpellPower"), nil)
++				elseif word == "SpellDamage" then
++					judge(word, tonumber(totals.bonusDamage),
++						gearSum("SpellDamage", "SpellPower"), nil)
++				elseif word == "Armor" then
++					armorHeld = word -- decided after the other words
++				else
++					heldResidue[word] =
++						"no governing check the gate can run"
++				end
++			end
++			if armorHeld ~= nil then
++				local othersHeld = false
++				for _ in pairs(heldResidue) do othersHeld = true break end
++				if othersHeld then
++					heldResidue.Armor =
++						"held back with the snapshot (another word"
++						.. " carries an unexplained modification)"
++				else
++					judge("Armor", tonumber(totals.armorColumn),
++						gearSum("Armor"), auraFlat.Armor)
++				end
++			end
++			local heldWords = {}
++			for w in pairs(heldResidue) do heldWords[#heldWords + 1] = w end
++			table.sort(heldWords)
++			for _, w in ipairs(heldWords) do
++				heldParts[#heldParts + 1] =
++					string.format("%s %s", w, heldResidue[w])
++			end
++			local anyClean = false
++			for _ in pairs(learnValues) do anyClean = true break end
++			if not anyClean and #heldParts > 0 then
++				return "skipped — stats modified ("
++					.. table.concat(heldParts, ", ") .. ")"
++			end
++		elseif totals.buffed == true then
++			-- The legacy fallback (a snapshot with no attribution
++			-- surface): the flag's old all-or-nothing answer, with
++			-- the tripping stats named as v0.3.56 named them.
++			local named = nil
++			if type(totals.buffedStats) == "table" then
++				local parts = {}
++				for _, b in ipairs(totals.buffedStats) do
++					if type(b) == "table" and type(b.word) == "string" then
++						parts[#parts + 1] = string.format(
++							"%s buff column +%s", b.word, fmtNum(tonumber(b.pos) or 0))
++					end
++				end
++				if #parts > 0 then named = table.concat(parts, ", ") end
++			end
++			return "skipped — stats modified ("
++				.. (named or "a priced stat carries a buff") .. ")"
 +		end
 +		local store = floorStore(true)
 +		if store == nil then
@@ -1974,8 +2269,13 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
 +				end
 +			end
 +		end
++		-- The words that may learn, at the values they may learn:
++		-- the gate's table on the attribution path (known auras
++		-- already taken back off), the live pool itself on the
++		-- legacy path.
++		local learnSource = learnValues or pool
 +		local changed = {}
-+		for word, value in pairs(pool) do
++		for word, value in pairs(learnSource) do
 +			if type(value) == "number" then
 +				local e = tbl[word]
 +				if type(e) ~= "table" or type(e.v) ~= "number" or value > e.v then
@@ -1988,15 +2288,32 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
 +		table.sort(changed)
 +		local held = 0
 +		for _ in pairs(tbl) do held = held + 1 end
++		-- An attempt that taught nothing AND had words refused is a
++		-- skip, and headlines as one — the same "skipped — stats
++		-- modified" shape as the gate's own all-words-held return,
++		-- naming the residues. (A clean read that merely beats
++		-- nothing is a learned attempt and says so below.)
++		if #changed == 0 and type(heldParts) == "table" and #heldParts > 0 then
++			return "skipped — stats modified ("
++				.. table.concat(heldParts, ", ") .. ")"
++		end
++		local head = string.format("learned for %s @%s", key, fmtNum(level))
++		if attributedText ~= nil then
++			head = head .. " — " .. attributedText
++		end
++		local tail = ""
++		if type(heldParts) == "table" and #heldParts > 0 then
++			tail = "; held back: " .. table.concat(heldParts, ", ")
++		end
 +		if #changed > 0 then
 +			return string.format(
-+				"learned for %s @%s — new best: %s (%d word%s held)",
-+				key, fmtNum(level), table.concat(changed, ", "),
-+				held, (held == 1) and "" or "s")
++				"%s — new best: %s (%d word%s held)%s",
++				head, table.concat(changed, ", "),
++				held, (held == 1) and "" or "s", tail)
 +		end
 +		return string.format(
-+			"learned for %s @%s — nothing beat the floors already held (%d word%s)",
-+			key, fmtNum(level), held, (held == 1) and "" or "s")
++			"%s — nothing beat the floors already held (%d word%s)%s",
++			head, held, (held == 1) and "" or "s", tail)
 +	end
 +
 +	-- The published learner: the impl above, with its outcome recorded
@@ -2136,7 +2453,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  end
  
  -- ---- Level and skill triggers (perf audit R4) -------------------------------
-@@ -2484,7 +4220,7 @@
+@@ -2484,7 +4502,7 @@
  -- "upgrade: better on <Word>" and the armour tiebreak "upgrade: more <Word> (c
  -- vs e)"), so the tooltip and the verdict cannot disagree about WHY. The numbers
  -- are the two sides' parsed stat tables subtracted — read values, never weights.
@@ -2145,7 +2462,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	local reason = type(row.reason) == "string" and row.reason or "upgrade"
  	-- (card t_6f0c7eaf) The engine's disclosure clause is split OFF the reason
  	-- first, and every head this function returns carries it back at the end.
-@@ -2537,7 +4273,7 @@
+@@ -2537,7 +4555,7 @@
  		and itemIDOf(row.wornLink) or nil)
  	local cand = Verdict.statTable(row.lines, "candidate", api and api.candidate or nil)
  	local eq   = Verdict.statTable(row.chestWornLines, "worn", api and api.worn or nil)
@@ -2154,7 +2471,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	local dtext = Verdict.deltaText(deltas, TOOLTIP_DELTA_MAX)
  	if dtext == "" then
  		-- No readable arithmetic on this pair (a weapon row judged on DPS, a
-@@ -2641,6 +4377,158 @@
+@@ -2641,6 +4659,158 @@
  	return tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255
  end
  
@@ -2313,7 +2630,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  -- One verdict, as the tooltip renders it: a coloured HEADLINE (the verdict in
  -- the player's own words + the leading reason) and, when the setting allows, a
  -- muted DETAIL line (the read arithmetic). Two lines rather than one wall —
-@@ -2650,7 +4538,7 @@
+@@ -2650,7 +4820,7 @@
  -- nil when the row carries nothing to say. Colour is the same grammar the marker
  -- uses: green for the answer the arrow draws, amber for the trade-off, grey for
  -- every other outcome.
@@ -2322,7 +2639,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	if row == nil or type(row.verdict) ~= "string" then return nil end
  
  	local setting = TOOLTIP_UI.detail()
-@@ -2670,6 +4558,7 @@
+@@ -2670,6 +4840,7 @@
  	local note = partialReadSuffix(row)
  
  	local out = {}
@@ -2330,7 +2647,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	-- A2 (card t_ce1c4a4f): the SAME question `arbitratedLines` asks, asked
  	-- once. A table on `row.arbitration` that is not a real arbitration falls
  	-- through to the ordinal branches below — the renderer answers for the row,
-@@ -2691,8 +4580,58 @@
+@@ -2691,8 +4862,58 @@
  	end
  	if arbitrated ~= nil then
  		out = arbitrated
@@ -2390,7 +2707,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  		out[#out + 1] = {
  			text = TOOLTIP_GREEN .. TOOLTIP_PREFIX .. TOOLTIP_UI.word(row.verdict)
  				.. " — " .. head,
-@@ -2716,7 +4655,7 @@
+@@ -2716,7 +4937,7 @@
  		-- is the one being dropped, and the two are told apart by the helper.
  		local sentence, clause = disclosureClause(type(row.reason) == "string" and row.reason
  			or "better on some stats, worse on others")
@@ -2399,7 +2716,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  		local detail = nil
  		if type(row.chestWornLines) == "table" and #row.chestWornLines > 0
  			and Verdict and type(Verdict.statTable) == "function"
-@@ -2726,7 +4665,7 @@
+@@ -2726,7 +4947,7 @@
  				and itemIDOf(row.wornLink) or nil)
  			local cand = Verdict.statTable(row.lines, "candidate", api and api.candidate or nil)
  			local eq   = Verdict.statTable(row.chestWornLines, "worn", api and api.worn or nil)
@@ -2408,7 +2725,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  			if dtext ~= "" then
  				local vs = ""
  				if type(row.wornLink) == "string" then
-@@ -2736,17 +4675,28 @@
+@@ -2736,17 +4957,28 @@
  			end
  		end
  		-- A8 (card t_eff0caec): a pair the model was ASKED and turned away says so,
@@ -2441,7 +2758,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	elseif cannotEquipTail(row) ~= nil then
  		-- Card t_8d3af71d: the client has DECIDED against this character, so the
  		-- line reads as a cannot-EQUIP — the item's requirement, no gain (there
-@@ -2787,6 +4737,48 @@
+@@ -2787,6 +5019,48 @@
  	if note ~= "" and arbitrated == nil then
  		out[#out].text = out[#out].text .. note
  	end
@@ -2490,7 +2807,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	-- Close EVERY line with the reset. Each line opens with its own colour
  	-- escape, and the tooltip is the CLIENT's shared surface: an unclosed
  	-- escape would bleed that colour into whatever another addon appends next.
-@@ -2810,13 +4802,22 @@
+@@ -2810,13 +5084,22 @@
  	for i = n, math.max(1, n - 3), -1 do
  		local fs = _G[name .. "TextLeft" .. i]
  		local ok2, text = pcall(function() return fs and fs.GetText and fs:GetText() end)
@@ -2520,7 +2837,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  		end
  	end
  	return false
-@@ -2828,10 +4829,12 @@
+@@ -2828,10 +5111,12 @@
  local function tooltipRowFor(tip, data)
  	local link = displayedLinkOf(tip, data)
  	if type(link) ~= "string" then return nil end
@@ -2537,7 +2854,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	return nil
  end
  
-@@ -2841,12 +4844,21 @@
+@@ -2841,12 +5126,21 @@
  local function tooltipVerdictFor(tip, data)
  	local row = tooltipRowFor(tip, data)
  	if row == nil then return nil end
@@ -2562,7 +2879,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  end
  
  -- ---------------------------------------------------------------------------
-@@ -2885,6 +4897,7 @@
+@@ -2885,6 +5179,7 @@
  -- and anchors a FRAME at the end), so the data list is the only supported
  -- insertion point. Nothing here reads or patches another addon's files.
  local TOOLTIP_LINE_MARK = "__touchstoneVerdict"
@@ -2570,7 +2887,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  
  -- A colour object for the client's line-data model: AddLineDataText does
  -- `leftColor:GetRGB()` (AddLineDataText -> GameTooltip_AddColoredLine), so this
-@@ -2918,7 +4931,14 @@
+@@ -2918,7 +5213,14 @@
  	-- reuses a CACHED data table when the info carries no getter, so the guard has
  	-- to live in the data itself; a re-fetch hands us a fresh table and the line
  	-- is rebuilt from scratch. Either way: exactly one verdict line, always.
@@ -2585,7 +2902,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	local at = #lines
  	for i = 1, at do
  		local ld = lines[i]
-@@ -2980,6 +5000,22 @@
+@@ -2980,6 +5282,22 @@
  -- kept as the fallback for a client without AddTooltipPreCall, and it is
  -- registered INSTEAD of the pre-call, never both, so the line can never print
  -- twice.
@@ -2608,7 +2925,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  local tooltipHooked = false
  local function installTooltipHook()
  	if tooltipHooked then return end
-@@ -2990,6 +5026,7 @@
+@@ -2990,6 +5308,7 @@
  	if type(processor) == "table" and dataType ~= nil then
  		if type(processor.AddTooltipPreCall) == "function" then
  			processor.AddTooltipPreCall(dataType, tooltipPreCall)
@@ -2616,7 +2933,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  			return
  		end
  		if type(processor.AddTooltipPostCall) == "function" then
-@@ -3098,7 +5135,7 @@
+@@ -3098,7 +5417,7 @@
  -- Naming the pool frame ChestAdvisorMarker_<n> preserves the countable
  -- convention the shipped tests already rely on (tests/upgrade_test.js:939,
  -- tests/upgrade_test.js:1209, tests/upgrade_test.js:1361).
@@ -2625,7 +2942,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	local f = markerPool[index]
  	if not f then
  		f = CreateFrame("Frame", "ChestAdvisorMarker_" .. index)
-@@ -3145,6 +5182,10 @@
+@@ -3145,6 +5464,10 @@
  	f.__reason   = reason
  	f.__role     = roleLabel
  	f.__link     = link
@@ -2636,7 +2953,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	-- Card t_e9a07624 (B4): the row's own slot WORD travels with the row. The
  	-- hover used to recover it by parsing the link, which could never work (see
  	-- installOnEnter). Stored here and copied onto the bag button at anchor time.
-@@ -3525,6 +5566,7 @@
+@@ -3525,6 +5848,7 @@
  		button.__chestAdvisorBagData = {
  			link = link, verdict = f.__verdict, reason = f.__reason,
  			role = f.__role, slotWord = slotWordText,
@@ -2644,7 +2961,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  		}
  		installOnEnter(button)
  		-- Re-show the arrow we are drawing on this button. This is the HAZARD
-@@ -3654,6 +5696,7 @@
+@@ -3654,6 +5978,7 @@
  			f.__kind = nil
  			f.__arrow = nil
  			f.__slotWord = nil
@@ -2652,7 +2969,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  		end
  	end
  	for link in pairs(activeMarkers) do
-@@ -3863,8 +5906,9 @@
+@@ -3863,8 +6188,9 @@
  	return ChestAdvisor._onContentRefresh()
  end
  
@@ -2664,7 +2981,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  
  -- ---- Quest reward arrows (t_c3fe7d1d) ---------------------------------------
  --
-@@ -3989,6 +6033,166 @@
+@@ -3989,6 +6315,166 @@
  	if next(t1) ~= nil then return false end
  	local t2 = Verdict.statTable(lines2, "worn", apiStatsOf(link2))
  	return next(t2) == nil
@@ -2831,7 +3148,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  end
  
  -- The quest surface is its own scope. Lua 5.1 allows 200 locals in the
-@@ -4170,14 +6374,34 @@
+@@ -4170,14 +6656,34 @@
  -- Card t_379344b6: a pair whose TWO members are both unreadable has no weaker
  -- member to name — the second return says so, and the caller answers UNKNOWN
  -- with the ONE word above instead of picking member 1 (a fixed pick is not
@@ -2868,7 +3185,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	end
  	local v12 = Verdict.evaluate(
  		{ canUse = true, line = itemLines(l1) },
-@@ -4335,9 +6559,19 @@
+@@ -4335,9 +6841,19 @@
  		local offClear
  		if not offFilled then
  			offClear = true
@@ -2891,7 +3208,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  			offDps = halfDps(offLines)
  			offClear = type(offDps) == "number"
  		elseif type(offToken) == "string" and offToken ~= ""
-@@ -4395,7 +6629,17 @@
+@@ -4395,7 +6911,17 @@
  		if type(Verdict.weaponStatLines) == "function" then
  			local input = {}
  			for _, l in ipairs(mainLines or {}) do input[#input + 1] = l end
@@ -2910,7 +3227,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  			combined = Verdict.weaponStatLines(input)
  		else
  			combined = both()
-@@ -4429,7 +6673,8 @@
+@@ -4429,7 +6955,8 @@
  				notes[#notes + 1] = ("(the off-hand's %s are set aside from this comparison — you lose them on the swap)"):format(joined)
  			end
  		end
@@ -2920,7 +3237,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  			and type(offDps) == "number" then
  			notes[#notes + 1] = "(the off-hand weapon's damage is counted at 50%)"
  		end
-@@ -4451,6 +6696,24 @@
+@@ -4451,6 +6978,24 @@
  -- table for the walks that run later (vendor, scan). The quest-reward path,
  -- inside this same scope, calls twoHandCombinedWorn directly as a local.
  ChestAdvisor._twoHandCombinedWorn = twoHandCombinedWorn
@@ -2945,7 +3262,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  
  -- The judgement: the SAME comparator the bag walk uses, on a reward candidate.
  -- Returns verdict, reason, row. Branch order matches the bag walk exactly:
-@@ -4464,20 +6727,37 @@
+@@ -4464,20 +7009,37 @@
  local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
  	local invSlot = wornSlotFor(loc)
  	local row = { link = link }
@@ -2990,7 +3307,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	if pairDecline ~= nil then
  		-- Card t_379344b6: neither worn member's stats could be read, so there
  		-- is no opponent for this reward to beat — fail closed with the ONE
-@@ -4508,7 +6788,7 @@
+@@ -4508,7 +7070,7 @@
  		-- judgement — same order as the bag walk.
  		if isOffHandWeaponRow and type(Verdict.offHandGate) == "function" then
  			local ohDecline = Verdict.offHandGate(loc, wornOffLoc, mainHandLoc, offHandSpec)
@@ -2999,7 +3316,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  		end
  		-- Tier C path. Card t_119d120c: the reader is the ONE item reader —
  		-- weapons were simply its first callers.
-@@ -4561,7 +6841,17 @@
+@@ -4561,7 +7123,17 @@
  				-- phraser as the armour gate (Verdict.cannotEquipReason); this
  				-- path owns no second wording. The two arms below are the
  				-- refusals and keep their sentences byte for byte.
@@ -3018,7 +3335,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  			elseif type(issecretvalue) == "function" and issecretvalue(canUseV) then
  				return done("UNKNOWN", "the client returned the secret-value sentinel")
  			end
-@@ -4620,13 +6910,13 @@
+@@ -4620,13 +7192,13 @@
  	if Verdict and type(Verdict.offHandGate) == "function" then
  		offHandDecline = Verdict.offHandGate(loc, wornOffLoc, mainHandLoc, offHandSpec)
  	end
@@ -3034,7 +3351,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  		end
  		return done("UNKNOWN", "no stat order resolved for this character")
  	end
-@@ -4656,12 +6946,51 @@
+@@ -4656,12 +7228,51 @@
  	-- so adding a duplicate stat table to each one would grow the player's
  	-- saved data for information the bag path can already re-derive from
  	-- row.id. A bag row needs no such key; this one does.
@@ -3087,7 +3404,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  		ChestAdvisor._judgeKey("quest", link, wornLink, loc, spec, lines, wornLines, canUseV),
  		function()
  			return Verdict.evaluate(
-@@ -4673,7 +7002,7 @@
+@@ -4673,7 +7284,7 @@
  				(ChestAdvisor._totals())
  			)
  		end)
@@ -3096,7 +3413,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  end
  
  -- Clear every quest marker and every arrow texture we drew on a reward button.
-@@ -4706,6 +7035,14 @@
+@@ -4706,6 +7317,14 @@
  					pcall(coin.SetShown, coin, false)
  				end
  				ChestAdvisor._paintGlyph(btn, nil)
@@ -3111,7 +3428,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  			end
  			-- The frame is reused: drop the previous pass's identity so a coin
  			-- frame cannot be mistaken for an arrow frame (or vice versa) by a
-@@ -4742,7 +7079,7 @@
+@@ -4742,7 +7361,7 @@
  	return f
  end
  
@@ -3120,7 +3437,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	local f = questMarkFrame(index)
  	-- Card t_89440dfa: "arrow" for UPGRADE, "chip" for TRADE_OFF — the same two
  	-- marks the bag surface draws, from the same verdict. Set from the verdict
-@@ -4752,6 +7089,9 @@
+@@ -4752,6 +7371,9 @@
  	f.__reason = reason
  	f.__role = roleLabel
  	f.__link = link
@@ -3130,7 +3447,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	return f
  end
  
-@@ -4897,7 +7237,7 @@
+@@ -4897,7 +7519,7 @@
  	f.__button = button
  	button.__chestAdvisorQuestData = {
  		link = link, verdict = f.__verdict, reason = f.__reason, role = f.__role,
@@ -3139,7 +3456,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	}
  	installQuestHover(button)
  	if type(f.__arrow) == "table" and type(f.__arrow.SetShown) == "function" then
-@@ -5031,7 +7371,8 @@
+@@ -5031,7 +7653,8 @@
  					if questMarkerNext < QUEST_MARKER_MAX then
  						questMarkerNext = questMarkerNext + 1
  						local f = makeQuestMarker(questMarkerNext, link, v, reason,
@@ -3149,7 +3466,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  						anchorQuestMarker(f, button, link, slotWord(wornSlotFor(loc)))
  						if v == "UPGRADE" then
  							questUpgrades = questUpgrades + 1
-@@ -5229,7 +7570,9 @@
+@@ -5229,7 +7852,9 @@
  ChestAdvisor._judgeQuestReward = judgeQuestReward
  ChestAdvisor._readWornLinks = readWornLinks
  end
@@ -3160,7 +3477,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  end
  
  
-@@ -5612,8 +7955,16 @@
+@@ -5612,8 +8237,16 @@
  
  -- Same function objects the quest surface just published. Bound once,
  -- so the vendor walk calls the quest walk's judge rather than a copy.
@@ -3179,7 +3496,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  
  local function refreshVendorMarkers()
  	-- Clear FIRST: this refresh is the only author of a vendor mark, so clearing
-@@ -5787,9 +8138,8 @@
+@@ -5787,9 +8420,8 @@
  	end)
  end
  
@@ -3191,7 +3508,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  
  -- ---- Toast (t_632f27e9): the "Upgrade found!" notification layer -------------
  --
-@@ -5862,15 +8212,21 @@
+@@ -5862,15 +8494,21 @@
  --                 how long a toast may outlive its stated lifetime.
  local TOAST = {
  	accent = { 0.855, 0.690, 0.365 },   -- #DAB05D, the window's own accent
@@ -3216,7 +3533,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  local function toastIsEnabled()
  	local t = ChestAdvisorDB and ChestAdvisorDB.toast
  	if type(t) ~= "table" then return TOAST_DEFAULTS.enabled end
-@@ -5928,6 +8284,17 @@
+@@ -5928,6 +8566,17 @@
  	current = nil, hovered = false, lifetimeLeft = 0,
  	held = {}, deferred = false,
  	fadeIn = nil, fadeOut = nil, ticker = nil, afterId = 0,
@@ -3234,7 +3551,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  }
  
  -- Stop whichever countdown driver is running. ONE stop path, used by arming, by
-@@ -5947,7 +8314,91 @@
+@@ -5947,7 +8596,91 @@
  	toastRT.afterId = (toastRT.afterId or 0) + 1
  end
  
@@ -3327,7 +3644,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  
  -- ---- The toast emit point (host seam) -------------------------------------
  --
-@@ -6116,13 +8567,29 @@
+@@ -6116,13 +8849,29 @@
  -- Fade+slide the panel in. Both animation groups live on the frame and are
  -- re-used forever; only their offsets are rewritten per show, so a rotation
  -- through TOAST_MAX toasts does not leak an animation object per toast.
@@ -3358,7 +3675,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  			-- THE RESTING ALPHA, set the moment the animation takes over. A
  			-- finished Alpha animation restores the frame's OWN alpha — the one
  			-- this function just set to 0 — and the classic client drops a
-@@ -6184,6 +8651,21 @@
+@@ -6184,6 +8933,21 @@
  				end
  			end)
  		end
@@ -3380,7 +3697,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  		toastRT.fadeIn = ag
  	end
  	do
-@@ -6206,7 +8688,10 @@
+@@ -6206,7 +8970,10 @@
  		-- must not leave the panel up. toastExpire also arms a timer.
  		if type(ag.SetScript) == "function" then
  			ag:SetScript("OnFinished", function()
@@ -3392,7 +3709,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  			end)
  		end
  		toastRT.fadeOut = ag
-@@ -6319,6 +8804,21 @@
+@@ -6319,6 +9086,21 @@
  					id = type(item) == "table" and item.id or nil,
  					name = type(item) == "table" and item.name or nil,
  				})
@@ -3414,7 +3731,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  				-- Dismiss THIS toast. Anything still queued is a DIFFERENT upgrade
  				-- the player has not seen, and it is already marked "told" — so
  				-- dropping the queue here would lose it silently. Continue the
-@@ -6453,10 +8953,46 @@
+@@ -6453,10 +9235,46 @@
  	toastRT.ticker = C_Timer.NewTicker(TOAST.tick, function()
  		if not toastActive then return end
  		if showId ~= nil and toastRT.showId ~= showId then return end
@@ -3462,7 +3779,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  		end
  	end)
  end
-@@ -6472,6 +9008,36 @@
+@@ -6472,6 +9290,36 @@
  	-- time a host could read it back.
  	local finished = toastRT.current
  	reason = reason or "finish"
@@ -3499,7 +3816,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	toastRT.showId = (toastRT.showId or 0) + 1
  	local f = toastFrame
  	toastActive = false
-@@ -6511,11 +9077,21 @@
+@@ -6511,11 +9359,21 @@
  -- OnFinished on the classic client while the alpha still runs, which is the
  -- stuck near-transparent "...und!" panel. A timer finishes the show anyway, and
  -- so does a finish step that errors.
@@ -3522,7 +3839,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	local f = toastFrame
  	local fade = toastRT.fadeOut
  	local fadeFinishes = type(fade) == "table" and type(fade.Play) == "function"
-@@ -6530,12 +9106,12 @@
+@@ -6530,12 +9388,12 @@
  		if played and type(C_Timer) == "table" and type(C_Timer.After) == "function" then
  			local delay = (TOAST.fadeOut or 0.25) + 0.05
  			C_Timer.After(delay, function()
@@ -3537,7 +3854,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  end
  
  -- Put ONE item on screen. The single place a toast becomes visible, so the
-@@ -6543,6 +9119,7 @@
+@@ -6543,6 +9401,7 @@
  showToastItem = function(item)
  	toastRT.showId = (toastRT.showId or 0) + 1
  	local showId = toastRT.showId
@@ -3545,7 +3862,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	local f = ensureToast()
  	if type(f) ~= "table" then
  		toastActive = false
-@@ -6595,6 +9172,16 @@
+@@ -6595,6 +9454,16 @@
  		-- the screen under a stationary mouse) the pointer never left the panel — so
  		-- clearing it would silently un-pause the new toast.
  		toastRT.lifetimeLeft = toastLifetime()
@@ -3562,7 +3879,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  		-- Re-anchor from the persisted position on every show: the panel may have
  		-- been dragged since it was built, and the resting point is what is saved.
  		if type(f.dragging) ~= "boolean" or not f.dragging then
-@@ -6607,8 +9194,41 @@
+@@ -6607,8 +9476,41 @@
  			phase = "show", showId = showId, link = item.link,
  			id = item.id, name = item.name,
  		})
@@ -3605,7 +3922,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	end)
  	if not ok then
  		if type(f.Hide) == "function" then pcall(f.Hide, f) end
-@@ -6625,7 +9245,9 @@
+@@ -6625,7 +9527,9 @@
  -- showToastItem/toastExpire, so this is a thin shim over the same two paths.
  advanceToast = function()
  	if toastActive then
@@ -3616,7 +3933,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  		return
  	end
  	local item = table.remove(toastQueue, 1)
-@@ -6647,6 +9269,12 @@
+@@ -6647,6 +9551,12 @@
  local function maybeToastUpgrades(verdicts)
  	if not toastIsEnabled() then
  		toastQueue = {}
@@ -3629,7 +3946,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  		if toastFrame then toastFrame:Hide() end
  		toastActive = false
  		return
-@@ -6708,8 +9336,17 @@
+@@ -6708,8 +9618,17 @@
  	-- A toast whose lifetime already elapsed must not stay up. OnFinished is
  	-- supposed to hide it; if that step never ran, toastActive would block
  	-- every later upgrade behind a faded panel.
@@ -3649,7 +3966,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	end
  	-- Draw now only if nothing is on screen; otherwise the queue drains as each
  	-- toast's lifetime expires.
-@@ -6819,7 +9456,63 @@
+@@ -6819,7 +9738,63 @@
  		lifetime = toastLifetime(),
  		held = #toastRT.held,
  		deferred = toastRT.deferred,
@@ -3713,7 +4030,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  end
  ChestAdvisor._maybeToastUpgrades = maybeToastUpgrades
  ChestAdvisor._toastIsEnabled = toastIsEnabled
-@@ -6840,7 +9533,9 @@
+@@ -6840,7 +9815,9 @@
  ChestAdvisor._toastLifetimeMin = TOAST_LIFETIME_MIN
  ChestAdvisor._toastLifetimeMax = TOAST_LIFETIME_MAX
  end
@@ -3724,7 +4041,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  end
  
  
-@@ -6863,17 +9558,42 @@
+@@ -6863,17 +9840,42 @@
  --   6. Draw the marker for UPGRADE; explain the reason for every row.
  -- Captured once, here, under the names scan already calls. These are the
  -- function objects the surfaces published above, not live lookups.
@@ -3773,7 +4090,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  		return ChestAdvisor.__verdicts or {}
  	end
  	ChestAdvisor._scanDeferred = nil
-@@ -6882,6 +9602,13 @@
+@@ -6882,6 +9884,13 @@
  	-- answer in the judgement memo leaves this at 0 — that is the AC4 observable
  	-- ("a bag refresh does not re-run the engine").
  	ChestAdvisor._engineCallsThisScan = 0
@@ -3787,7 +4104,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  
  	-- B17: one tooltip read per item link for THIS call. The same link is
  	-- the candidate in several bag slots and the worn side of every row
-@@ -7086,6 +9813,10 @@
+@@ -7086,6 +10095,10 @@
  					itemsWalked = itemsWalked + 1
  					local v, reason, arbDet
  					local canUseV
@@ -3798,7 +4115,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  					local ulevel = (UnitLevel and UnitLevel("player")) or nil
  					-- Card t_119d120c: every judged row's lines come from the
  					-- ONE item reader. A third-party annotation on the rendered
-@@ -7103,6 +9834,14 @@
+@@ -7103,6 +10116,14 @@
  					-- Card t_379344b6: set when the pair pick fails closed —
  					-- both members unreadable — before the verdict chain runs.
  					local pairDecline
@@ -3813,7 +4130,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  					local pair = PAIR_SLOTS[loc]
  					if pair then
  						-- Tier A (AC-C): an EMPTY pair member is a legitimate free
-@@ -7111,11 +9850,21 @@
+@@ -7111,11 +10132,21 @@
  						local s1, s2 = pair[1], pair[2]
  						local l1, l2 = wornLinks[s1], wornLinks[s2]
  						if not l1 or not l2 then
@@ -3840,7 +4157,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  						else
  							local l1lines, l2lines = cachedLines(l1), cachedLines(l2)
  							-- Card t_379344b6: a pair whose TWO members are both
-@@ -7128,6 +9877,24 @@
+@@ -7128,6 +10159,24 @@
  							-- quest picker shares, and names no member.
  							if pairBothUnreadable(l1lines, l1, l2lines, l2) then
  								pairDecline = PAIR_UNREADABLE_REASON
@@ -3865,7 +4182,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  							else
  								-- Both members present: pick the WEAKER worn member to
  								-- compare against. The candidate's verdict does NOT need
-@@ -7225,7 +9992,9 @@
+@@ -7225,7 +10274,9 @@
  						-- hand; G4: the worn slot holds another off-hand class)
  						-- outranks the judgement — the slot is not available, so
  						-- there is nothing to judge. Named reason, no marker.
@@ -3876,7 +4193,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  					elseif isWeaponRow then
  						-- The weapon read is the SAME reader every other
  						-- path uses (card t_119d120c): C_TooltipInfo
-@@ -7305,6 +10074,14 @@
+@@ -7305,6 +10356,14 @@
  									-- the generic sentence inside the phraser
  									-- rather than guessing a requirement.
  									reason = Verdict.cannotEquipReason(lines, spec)
@@ -3891,7 +4208,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  								elseif type(issecretvalue) == "function"
  									and issecretvalue(canUseV) then
  									reason = "the client returned the secret-value sentinel"
-@@ -7378,14 +10155,60 @@
+@@ -7378,14 +10437,60 @@
  										reason = reason .. " " .. n
  									end
  								end
@@ -3954,7 +4271,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  						else
  							reason = "no stat order resolved for this character"
  						end
-@@ -7396,22 +10219,63 @@
+@@ -7396,22 +10501,63 @@
  						-- equipped; …" at the SOURCE. The frozen gate-6 sentinel
  						-- and its rewrite are gone: one vocabulary (SLOT_WORD),
  						-- one place the sentence is built.
@@ -4034,7 +4351,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  					end
  					-- Card t_d8de0090: WHAT was set aside, recorded at the
  					-- read the verdict was decided on. AC-D: the raw
-@@ -7454,8 +10318,68 @@
+@@ -7454,8 +10600,68 @@
  							-- SavedVariables (diagHistory keeps headers only —
  							-- card t_6696b35a — so this table lives and dies with
  							-- the scan, exactly like `lines`/`api` above).
@@ -4104,7 +4421,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  							-- The richer diag row (t_9ad3d462 part 3): everything plan s4
  							-- PASS/FIX/KILL grades from, per item. Raw stat lines (<=30, already
  							-- capped by TooltipLines), raw CanUseItem type+value, the player level
-@@ -7586,7 +10510,7 @@
+@@ -7586,7 +10792,7 @@
  								-- above from this row's own invSlot.
  								local slotWordText = slotWord(invSlot)
  								local markVerdict = (markKind == "chip") and TRADE_OFF_VERDICT or "UPGRADE"
@@ -4113,7 +4430,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  								local anchored = anchorMarker(f, bag, slot, link, slotWordText)
  								-- Attach the anchor diagnostic to the verdict so
  								-- /upgrade diag and the tests can explain "why
-@@ -7685,20 +10609,72 @@
+@@ -7685,20 +10891,72 @@
  		ChestAdvisor.refreshVendorMarkers()
  	end
  
@@ -4189,7 +4506,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  end
  
  ChestAdvisor.roleFor = function(token)
-@@ -7927,6 +10903,27 @@
+@@ -7927,6 +11185,27 @@
  		reason     = row.reason,
  		role       = row.role,
  		roleSource = roleSource,
@@ -4217,7 +4534,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	})
  	while #log > LOG_CAP do table.remove(log, 1) end
  end
-@@ -8004,17 +11001,22 @@
+@@ -8004,17 +11283,22 @@
  		.. "  /ts help       this help\n"
  		.. "  /ts scale <0.5-1.5>  window scale (also the Settings slider; saved across /reload)\n"
  		.. "  A green arrow marks an upgrade. An amber square marks a trade-off (better on some stats, worse on others). On the character sheet the arrow means a bag item is an upgrade for that slot.\n"
@@ -4243,7 +4560,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  		.. "  /up log        list the disagreement log — items you equipped that Touchstone did not call an upgrade (persisted; last 50)\n"
  		.. "  /up log clear  empty the disagreement log\n"
  		.. "  /up rescan     re-scan your bags now — the marks are drawn from a fresh read (an upgrade, a trade-off, or no mark)\n"
-@@ -8068,6 +11070,53 @@
+@@ -8068,6 +11352,53 @@
  			.. (token or "a pure class has a single documented order") .. ")"
  	end
  	return false, "usage: /up role <melee|spell|clear>"
@@ -4297,7 +4614,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  end
  
  -- /up context — WHAT the advice is judged for (card t_1c9d5a17). Bare prints the
-@@ -8155,6 +11204,40 @@
+@@ -8155,6 +11486,40 @@
  	return true, "toast " .. w
  end
  
@@ -4338,7 +4655,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  -- /up tooltip <on|off> — the sibling of /up toast, on the SAME per-character
  -- store (AC-F: no new store). A missing key reads as ON (TOOLTIP_UI.enabled treats
  -- anything but an explicit `false` as enabled), so a fresh character sees the
-@@ -8262,13 +11345,18 @@
+@@ -8262,13 +11627,18 @@
  -- has exactly one place its values are spelled, and it returns one summary. The
  -- four writers' own confirmations are discarded on purpose: their writes are the
  -- point, the line below is what the player sees.
@@ -4358,7 +4675,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  end
  
  -- /ts scale <0.5-1.5> — the window scale the Settings slider also writes.
-@@ -8305,6 +11393,18 @@
+@@ -8305,6 +11675,18 @@
  -- distinguishable from a broken command). /up log clear empties it with a
  -- plain `= {}`: no file operation, no SavedVariables write beyond the table
  -- itself, which the client persists on logout as always.
@@ -4377,7 +4694,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  local function cmdLog(msg)
  	local w = (msg:match("^log%s+(%a+)%s*$") or ""):lower()
  	if w == "clear" then
-@@ -8335,13 +11435,31 @@
+@@ -8335,13 +11717,31 @@
  			-- map cannot be absent here (unlike LogTab, a separate TOC entry
  			-- that can paint before this file loads). No second table and no
  			-- fallback branch: word() already owns both degenerate cases.
@@ -4412,7 +4729,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  		end
  	end
  	return true, table.concat(lines, "\n")
-@@ -8546,6 +11664,36 @@
+@@ -8546,6 +11946,36 @@
  	-- the token is what identifies WHY something was skipped (a weapon
  	-- skip is a different skip from a neck skip and both should read
  	-- differently on this line).
@@ -4449,7 +4766,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	if type(d.ledger) == "table" then
  		local ld = d.ledger
  		summary = summary
-@@ -8558,21 +11706,6 @@
+@@ -8558,21 +11988,6 @@
  		-- t_632f27e9: the toast's own state — the notification layer's behaviour
  		-- belongs in the DIAG path (a human explicitly asking), never in the
  		-- toast itself, which carries no suppression/debug text (AC-E2).
@@ -4471,7 +4788,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  		-- t_c3fe7d1d: the quest-reward surface's own state, same reasoning as the
  		-- toast block above — the reward arrows' behaviour belongs in the diag
  		-- path (a human asking), never as on-screen debug text.
-@@ -8622,6 +11755,8 @@
+@@ -8622,6 +12037,8 @@
  	end
  	chatOut("AnchorLookupType(ContainerFrameUtil_GetItemButtonAndContainer)="
  		.. tostring(anchorLookupType) .. "\n" .. summary)
@@ -4480,7 +4797,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	return true, summary
  end
  
-@@ -8900,10 +12035,19 @@
+@@ -8900,10 +12317,19 @@
  	elseif subword == "context" then
  		-- t_1c9d5a17: what the advice is judged for (leveling | dungeon | raid).
  		ok, out = cmdContext(trimmed)
@@ -4500,7 +4817,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  	elseif subword == "tooltip" then
  		ok, out = cmdTooltip(trimmed)
  	elseif subword == "detail" then
-@@ -8991,7 +12135,15 @@
+@@ -8991,7 +12417,15 @@
  	return ok, out
  end
  end
@@ -4517,7 +4834,7 @@ The pool floor's memory (Jeremy, Dec 5, 2026): the self-observed floor store in 
  end
  
  
-@@ -9048,25 +12200,38 @@
+@@ -9048,25 +12482,38 @@
  	frame:RegisterEvent("MERCHANT_UPDATE")
  	frame:RegisterEvent("MERCHANT_CLOSED")
  end
