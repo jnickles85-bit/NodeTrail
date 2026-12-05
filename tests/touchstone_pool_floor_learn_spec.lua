@@ -70,6 +70,30 @@
 -- side and stays untouched: floors learned from a state still
 -- reproduce that state's verdicts.
 --
+-- ── v0.3.57 ADDENDUM (the camp-attribution build) ──────────────────
+-- The learner's gate is per word now, on residue: the snapshot's
+-- read for a word, minus the GEAR attribution for it, minus the
+-- known flat auras. This spec's world therefore carries a gear
+-- model it did not need before: a worn hammer (+30 Spell Power)
+-- and bracers (+32 Healing, +24 Spell Damage) whose C_Item stats
+-- explain the bonus reads exactly (Healing 32+30 = 62, SpellDamage
+-- 24+30 = 54), and no primary stats on any piece, so the primary
+-- columns stay the buff-only columns this spec always modelled.
+-- Two pins move with the ruling, in the open:
+--   * Section 2's attempt-line needle: the refusal now names
+--     RESIDUES after gear and known auras ("Intellect residue +12
+--     after gear and known auras"), not raw columns — and the
+--     inflated Healing read is refused by its OWN residue (+937),
+--     not by the Intellect column beside it. What the section
+--     proves is unchanged: the buffed read teaches nothing, and
+--     the line names why.
+--   * Section 1's stronger-piece sub-check now swaps the worn
+--     piece as well as the bonus read (a swap changes both in the
+--     world; the read alone would leave a residue of 8 and the
+--     gate would — correctly — hold the word back).
+-- The camp fixtures themselves live in
+-- touchstone_pool_floor_camp_spec.lua.
+--
 -- Run from the repo root:  lua5.1 tests/touchstone_pool_floor_learn_spec.lua
 
 local src = debug.getinfo(1, "S").source:gsub("^@", "")
@@ -110,7 +134,17 @@ CreateColor = function(r, g, b)
   return { GetRGB = function() return r, g, b end }
 end
 
-function GetInventoryItemLink() return nil end
+-- The worn side (v0.3.57: the learner attributes the snapshot's
+-- reads against the gear, so the world carries gear — see the
+-- addendum at the top). Slot 16 the hammer, slot 9 the bracers;
+-- SWAPPED puts the stronger healing piece in the main hand.
+local SWAPPED = false
+function GetInventoryItemLink(unit, slot)
+  if unit ~= "player" then return nil end
+  if slot == 16 then return SWAPPED and "item:9003" or "item:9001" end
+  if slot == 9 then return "item:9002" end
+  return nil
+end
 function GetInventoryItemID() return nil end
 function UnitClass(unit) if unit == "player" then return "Paladin", "PALADIN", 2 end end
 function UnitLevel(unit) if unit == "player" then return 40 end end
@@ -120,6 +154,23 @@ C_Item = {
     return id, "Item " .. tostring(id), nil, "INVTYPE_WRIST", 0, 14, 4
   end,
   GetItemInfo = function() return nil end,
+  -- The gear attribution's raw reads, in the client's own keys:
+  -- the hammer's +30 spell power, the bracers' +32 healing and
+  -- +24 spell damage, and the swapped-in piece's extra +8 healing.
+  GetItemStats = function(arg)
+    if arg == "item:9001" then
+      return { ITEM_MOD_SPELL_POWER_SHORT = 30 }
+    end
+    if arg == "item:9002" then
+      return { ITEM_MOD_SPELL_HEALING_DONE_SHORT = 32,
+        ITEM_MOD_SPELL_DAMAGE_DONE_SHORT = 24 }
+    end
+    if arg == "item:9003" then
+      return { ITEM_MOD_SPELL_POWER_SHORT = 30,
+        ITEM_MOD_SPELL_HEALING_DONE_SHORT = 8 }
+    end
+    return nil
+  end,
 }
 C_PlayerInfo = { CanUseItem = function() return true end }
 C_TooltipInfo = { GetHyperlink = function() return nil end }
@@ -137,7 +188,10 @@ function GetSpellBonusHealing() return HEAL_BONUS end
 function GetSpellBonusDamage() return 54 end
 function UnitSpellHaste() return 0 end
 function UnitHPPerStamina() return 10 end
-function UnitArmor() return 500, 520 end
+-- Base armor == effective armor in this world: the gear carries no
+-- armor the read can attribute and no buff is up, so the armor
+-- column (effective − base) is 0 and the Armor word is clean.
+function UnitArmor() return 520, 520 end
 
 -- The camelot spec read: one spec per class, GetSpecialization = 1
 -- (Jeremy's probe). The role it answers for his Holy-talented
@@ -231,12 +285,16 @@ check(diagHas("learned for PALADIN:holy @40"),
   "3: the attempt line records the learn, its key and its level")
 
 -- The buff list absent entirely: learning must not notice. A better
--- Healing read (a weapon swap to a stronger healing piece) raises it.
+-- Healing read (a weapon swap to a stronger healing piece — the
+-- piece itself swaps too, v0.3.57, so the gear attribution rises
+-- with the read and the residue stays 0) raises it.
 local savedUnitBuff = UnitBuff
 UnitBuff = nil
+SWAPPED = true
 HEAL_BONUS = 70
 freshRead()
 UnitBuff = savedUnitBuff
+SWAPPED = false
 HEAL_BONUS = 62
 e = CA._poolFloorEntries("PALADIN", "holy", 40)
 check(type(e) == "table" and e.Healing ~= nil and e.Healing.value == 70,
@@ -257,8 +315,16 @@ check(type(buffedTotals) == "table" and buffedTotals.buffed == true,
 e = CA._poolFloorEntries("PALADIN", "holy", 40)
 check(type(e) == "table" and e.Healing ~= nil and e.Healing.value == 70,
   "2: the buffed 999 read teaches nothing (Healing floor stays 70)")
-check(diagHas("skipped — stats modified (Intellect buff column +12)"),
-  "3: the attempt line names the stat and column that refused the read")
+-- (v0.3.57 re-pin, see the addendum: the refusal names the RESIDUE
+-- after gear and known auras, per word — the Intellect column's
+-- unexplained +12, and the Healing read's own unexplained +937.
+-- The clean words beat nothing they already hold, so the attempt
+-- as a whole is a skip, and the line says so.)
+check(diagHas("skipped — stats modified")
+    and diagHas("Intellect residue +12 after gear and known auras")
+    and diagHas("Healing residue +937 after gear and known auras"),
+  "3: the attempt line names the residues that refused the read "
+    .. "(got: " .. tostring(CA._poolFloorDiag()) .. ")")
 
 -- ════════════════════════════════════════════════════════════════════
 -- 3 (continued). A REFUSED READ IS AN ATTEMPT WITH A REASON.

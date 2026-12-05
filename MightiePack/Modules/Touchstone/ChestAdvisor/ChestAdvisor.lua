@@ -3446,6 +3446,16 @@ local function readTotals()
 	-- UnitStat("player", i) -> current, effective, posBuff, negBuff. Index order
 	-- is the client's LE_UNIT_STAT_*: 1 Str, 2 Agi, 3 Sta, 4 Int, 5 Spi.
 	local statWord = { "Strength", "Agility", "Stamina", "Intellect", "Spirit" }
+	-- (v0.3.57) The raw positive-buff columns, ALL five, kept on the
+	-- snapshot as the pool floor learner's attribution surface: on
+	-- this client the column carries the character's GEAR sums as
+	-- well as temporary flat buffs (the owner's live read: Stamina
+	-- +63 under camp benefits worth +9), so the learner subtracts
+	-- the read's own gear attribution and the known flat auras (see
+	-- the floor section) and judges the RESIDUE, per word. The
+	-- buffed flag below keeps its exact old meaning — the verdict
+	-- side's warning reads it, not the learner.
+	local statColumns = {}
 	if type(UnitStat) ~= "function" then return nil, "the client has no UnitStat" end
 	for i = 1, 5 do
 		local ok, cur, eff, pos, neg = pcall(UnitStat, "player", i)
@@ -3457,6 +3467,7 @@ local function readTotals()
 		local effN = numOf(eff)
 		local posN = numOf(pos)
 		numOf(neg)
+		if posN ~= nil then statColumns[statWord[i]] = posN end
 		if effN ~= nil then
 			t.stats[statWord[i]] = effN
 			-- §3: any posBuff > 0 on a stat the model uses sets the warning.
@@ -3478,6 +3489,7 @@ local function readTotals()
 			end
 		end
 	end
+	t.statColumns = statColumns
 	if secret then return { secret = true }, "totals are secret: the client would not hand them over" end
 
 	local manaType = 0
@@ -3546,9 +3558,18 @@ local function readTotals()
 	if type(UnitArmor) == "function" then
 		local ok, baseArmor, effArmor = pcall(UnitArmor, "player")
 		if ok then
-			numOf(baseArmor)
+			local baseN = numOf(baseArmor)
 			local effN = numOf(effArmor)
 			if effN ~= nil then t.stats.Armor = effN end
+			-- (v0.3.57) The armor column: everything the effective
+			-- armor carries above the base read — gear and flat buffs
+			-- together, the UnitStat columns' shape for the one pool
+			-- word UnitStat does not cover. The learner's Armor gate
+			-- subtracts the gear attribution and the known auras from
+			-- it exactly as it does for the five stats.
+			if effN ~= nil and baseN ~= nil then
+				t.armorColumn = effN - baseN
+			end
 		end
 	end
 	do
@@ -3615,6 +3636,63 @@ local function readTotals()
 		if secret then return { secret = true }, "totals are secret: the client would not hand them over" end
 		t.spell = spell
 	end
+	-- (v0.3.57) THE FLOOR'S ATTRIBUTION EVIDENCE: what this snapshot's
+	-- gear explains, and which auras are up. The UnitStat columns on
+	-- this client lump gear and temporary flat buffs into one number,
+	-- so the learner can only judge what is LEFT after the gear is
+	-- subtracted — and the gear sums must come from the read's own
+	-- worn side: the same C_Item.GetItemStats read, over the same
+	-- worn-slot union readWornLinks walks, that judgements price the
+	-- worn item by. A worn item whose stats cannot be read makes the
+	-- attribution INCOMPLETE (gearComplete false), and the learner
+	-- then holds every gated word back: an unattributed column is
+	-- not a clean one. The aura NAMES ride along for the learner's
+	-- known-flat table (the camp benefits); the list is evidence for
+	-- that one subtraction, never a gate of its own — an aura the
+	-- table does not know simply subtracts nothing, and whatever it
+	-- adds shows up as residue.
+	do
+		local gear, complete = {}, true
+		if type(GetInventoryItemLink) == "function" then
+			local slots, seen = {}, {}
+			for _, s in pairs(EQUIP_SLOTS) do
+				if not seen[s] then slots[#slots + 1] = s; seen[s] = true end
+			end
+			for _, pair in pairs(PAIR_SLOTS) do
+				for _, s in ipairs(pair) do
+					if not seen[s] then slots[#slots + 1] = s; seen[s] = true end
+				end
+			end
+			if not seen[16] then slots[#slots + 1] = 16; seen[16] = true end
+			for _, s in ipairs(slots) do
+				local okL, link = pcall(GetInventoryItemLink, "player", s)
+				if okL and link ~= nil then
+					local a = apiStatsOf(link)
+					if a == nil then
+						complete = false
+					else
+						for w, v in pairs(a.words) do
+							if type(v) == "number" then
+								gear[w] = (gear[w] or 0) + v
+							end
+						end
+					end
+				end
+			end
+		end
+		t.gearStats = gear
+		t.gearComplete = complete
+		local auras = {}
+		local unitBuff = rawget(_G, "UnitBuff")
+		if type(unitBuff) == "function" then
+			for i = 1, 40 do
+				local okB, name = pcall(unitBuff, "player", i)
+				if not okB or type(name) ~= "string" then break end
+				auras[#auras + 1] = name
+			end
+		end
+		t.auras = auras
+	end
 	return t, nil
 end
 
@@ -3675,6 +3753,12 @@ end
 --     into every later verdict, and a secret read teaches nothing.
 --     Nothing is sourced from a table of expected values; there is no
 --     per-level chart, by doctrine (no unsourced numbers).
+--     (v0.3.57: "unbuffed" is now judged PER WORD, on residue — the
+--     snapshot's read for the word, minus the gear attribution, minus
+--     the known flat auras (the camp benefits, treated like gear).
+--     The old wholesale test could never pass on this client, whose
+--     UnitStat buff columns carry the gear sums themselves. See THE
+--     GATE in the learner.)
 --   * PER SPEC. The store keys class:weightsKey -> level -> word,
 --     because the same character plays more than one spec (the owner
 --     plays Ret and Holy on one paladin): a Retribution best must
@@ -3754,11 +3838,15 @@ do
 	end
 
 	-- The learner. Called from _totals on every fresh read (and by the
-	-- specs with an explicit spec); learns only from a snapshot the
-	-- read flags unbuffed and non-secret, into the table for the spec
-	-- in force at the snapshot's own level. Every exit returns its
-	-- outcome line for the attempt record above — a silent return is
-	-- what let the v0.3.55 defect run for a whole live session.
+	-- specs with an explicit spec); learns from a non-secret snapshot
+	-- into the table for the spec in force at the snapshot's own
+	-- level — per word, through THE GATE below (v0.3.57: a word
+	-- learns when nothing unexplained modifies it; the old
+	-- whole-snapshot unbuffed test is the legacy fallback for a
+	-- snapshot carrying no attribution surface). Every exit returns
+	-- its outcome line for the attempt record above — a silent
+	-- return is what let the v0.3.55 defect run for a whole live
+	-- session.
 	--
 	-- THE KEY (the v0.3.55 defect, diagnosed Dec 5, 2026). The store
 	-- key's spec half is Verdict.weightsKeyFor(spec) — the key
@@ -3780,21 +3868,14 @@ do
 			return "skipped — the totals are secret:"
 				.. " the client would not hand them over"
 		end
-		if totals.buffed == true then
-			local named = nil
-			if type(totals.buffedStats) == "table" then
-				local parts = {}
-				for _, b in ipairs(totals.buffedStats) do
-					if type(b) == "table" and type(b.word) == "string" then
-						parts[#parts + 1] = string.format(
-							"%s buff column +%s", b.word, fmtNum(tonumber(b.pos) or 0))
-					end
-				end
-				if #parts > 0 then named = table.concat(parts, ", ") end
-			end
-			return "skipped — stats modified ("
-				.. (named or "a priced stat carries a buff") .. ")"
-		end
+		-- (v0.3.57) The buffed flag no longer refuses the snapshot
+		-- wholesale: the gate is per word and sits below, where the
+		-- live pool is in hand — see THE GATE. totals.buffed keeps
+		-- its meaning for the verdict side's warning; the learner
+		-- reads the attribution surface (statColumns / gearStats /
+		-- auras) the read now carries, and only a snapshot WITHOUT
+		-- that surface (a hand-built totals in a spec, never a live
+		-- read) falls back to the flag's old all-or-nothing answer.
 		if type(totals.stats) ~= "table" then
 			return "skipped — the snapshot carried no stat table"
 		end
@@ -3826,6 +3907,185 @@ do
 		local pool = Verdict.poolFromTotals(totals)
 		if type(pool) ~= "table" then
 			return "skipped — the snapshot produced no pool"
+		end
+		-- ── THE GATE (v0.3.57, the owner's ruling, Dec 5) ───────────
+		-- PER WORD, ON RESIDUE. The old gate refused the whole
+		-- snapshot when any UnitStat positive-buff column was
+		-- nonzero — and on this client the column carries the
+		-- character's GEAR sums (his live read: Stamina column +63
+		-- under camp benefits worth +9), so the gate could never
+		-- pass on a geared character, in a town or out of one. The
+		-- gate now asks, for each pool word separately, whether
+		-- anything UNEXPLAINED modifies it:
+		--   residue = (the read that carries the word)
+		--             − (the gear attribution for the word)
+		--             − (the known flat auras' contribution)
+		-- A residue of zero (or less — an over-attributed column
+		-- hides nothing) is clean. A positive residue — an unknown
+		-- buff, a set bonus the item read cannot see, a percentage
+		-- talent if this client ever puts one in the column — holds
+		-- THAT word back and is named on the attempt line; the
+		-- clean words still learn. The TALENT QUESTION, settled as
+		-- far as this client lets code settle it: the owner's live
+		-- columns decompose EXACTLY as gear + the camp flats on all
+		-- three gated stats (Stamina 54+9, Intellect 77+9, Spirit
+		-- 50+9+19) — no percentage component is measurable in them,
+		-- and no per-talent rank read exists on this client to
+		-- attribute one by. So no talent handling is built: a
+		-- percentage contribution, if one ever lands in a column,
+		-- is indistinguishable from an unknown buff and takes the
+		-- same conservative answer — that word held back, the
+		-- residue named. Fail-closed, and diagnosable.
+		--
+		-- THE WORDS AND THEIR READS. The five primaries read their
+		-- UnitStat column; Healing reads GetSpellBonusHealing
+		-- against the gear's Healing + SpellPower (spell power
+		-- feeds healing; no attribute buff touches the bonus read,
+		-- which is why the Holy Healing floor learns with camp up —
+		-- the owner's own point); SpellDamage reads the +damage
+		-- read against the gear's SpellDamage + SpellPower. Armor
+		-- reads its column (effective − base) and RIDES the
+		-- snapshot: its decomposition is the least proven of the
+		-- set, so it learns only when every other word is clean
+		-- too. A word this gate has no read for is held back — the
+		-- gate does not guess.
+		--
+		-- KNOWN FLAT AURAS are treated like gear: subtracted by
+		-- name when present, and the value LEARNED is the live pool
+		-- with the aura's flat taken back off — attribution never
+		-- bakes a buff into a floor. The table is the whole list;
+		-- anything else leaves residue. The camp benefits are the
+		-- owner's case: they cannot be cancelled and they refresh
+		-- in towns, so a skip-only gate would rarely learn at all.
+		-- The client may expose them as two auras or as the one
+		-- combined "Camp Benefits" (the title on his buff tooltip);
+		-- both shapes are keyed, to the same flat set, and the
+		-- combined name covers the two singles if both ever show.
+		local learnValues, heldParts, attributedText = nil, nil, nil
+		if type(totals.statColumns) == "table" then
+			local gear = (type(totals.gearStats) == "table")
+				and totals.gearStats or {}
+			if totals.gearComplete == false then
+				return "skipped — a worn item's stats could not be read,"
+					.. " so the gear cannot be attributed and this"
+					.. " snapshot cannot be proven clean"
+			end
+			local LUTE = { Strength = 9, Agility = 9, Stamina = 9,
+				Intellect = 9, Spirit = 9, Armor = 211 }
+			local BANNER = { Spirit = 19 }
+			local CAMP = { Strength = 9, Agility = 9, Stamina = 9,
+				Intellect = 9, Spirit = 28, Armor = 211 }
+			local present = {}
+			if type(totals.auras) == "table" then
+				for _, n in ipairs(totals.auras) do present[n] = true end
+			end
+			local auraFlat, shows = {}, {}
+			local function attribute(flat, names)
+				for w, v in pairs(flat) do
+					auraFlat[w] = (auraFlat[w] or 0) + v
+				end
+				for _, n in ipairs(names) do shows[#shows + 1] = n end
+			end
+			if present["Camp Benefits"] then
+				attribute(CAMP, { "Enchanted Lute", "Faction Banner" })
+			else
+				if present["Enchanted Lute"] then
+					attribute(LUTE, { "Enchanted Lute" })
+				end
+				if present["Faction Banner"] then
+					attribute(BANNER, { "Faction Banner" })
+				end
+			end
+			if #shows > 0 then
+				attributedText = "camp benefits attributed ("
+					.. table.concat(shows, ", ") .. ")"
+			end
+			local function gearSum(...)
+				local s = 0
+				for _, w in ipairs({ ... }) do
+					s = s + (tonumber(gear[w]) or 0)
+				end
+				return s
+			end
+			learnValues, heldParts = {}, {}
+			local heldResidue = {}
+			local function judge(word, read, attributed, flat)
+				if type(read) ~= "number" then
+					heldResidue[word] = "no read to attribute it against"
+					return
+				end
+				local residue = read - attributed - (flat or 0)
+				if residue > 0 then
+					heldResidue[word] = string.format(
+						"residue +%s after gear and known auras",
+						fmtNum(residue))
+				else
+					learnValues[word] =
+						(pool[word] or 0) - (flat or 0)
+				end
+			end
+			local armorHeld = nil
+			for word in pairs(pool) do
+				if word == "Strength" or word == "Agility"
+					or word == "Stamina" or word == "Intellect"
+					or word == "Spirit" then
+					judge(word, totals.statColumns[word],
+						gearSum(word), auraFlat[word])
+				elseif word == "Healing" then
+					judge(word, tonumber(totals.bonusHealing),
+						gearSum("Healing", "SpellPower"), nil)
+				elseif word == "SpellDamage" then
+					judge(word, tonumber(totals.bonusDamage),
+						gearSum("SpellDamage", "SpellPower"), nil)
+				elseif word == "Armor" then
+					armorHeld = word -- decided after the other words
+				else
+					heldResidue[word] =
+						"no governing check the gate can run"
+				end
+			end
+			if armorHeld ~= nil then
+				local othersHeld = false
+				for _ in pairs(heldResidue) do othersHeld = true break end
+				if othersHeld then
+					heldResidue.Armor =
+						"held back with the snapshot (another word"
+						.. " carries an unexplained modification)"
+				else
+					judge("Armor", tonumber(totals.armorColumn),
+						gearSum("Armor"), auraFlat.Armor)
+				end
+			end
+			local heldWords = {}
+			for w in pairs(heldResidue) do heldWords[#heldWords + 1] = w end
+			table.sort(heldWords)
+			for _, w in ipairs(heldWords) do
+				heldParts[#heldParts + 1] =
+					string.format("%s %s", w, heldResidue[w])
+			end
+			local anyClean = false
+			for _ in pairs(learnValues) do anyClean = true break end
+			if not anyClean and #heldParts > 0 then
+				return "skipped — stats modified ("
+					.. table.concat(heldParts, ", ") .. ")"
+			end
+		elseif totals.buffed == true then
+			-- The legacy fallback (a snapshot with no attribution
+			-- surface): the flag's old all-or-nothing answer, with
+			-- the tripping stats named as v0.3.56 named them.
+			local named = nil
+			if type(totals.buffedStats) == "table" then
+				local parts = {}
+				for _, b in ipairs(totals.buffedStats) do
+					if type(b) == "table" and type(b.word) == "string" then
+						parts[#parts + 1] = string.format(
+							"%s buff column +%s", b.word, fmtNum(tonumber(b.pos) or 0))
+					end
+				end
+				if #parts > 0 then named = table.concat(parts, ", ") end
+			end
+			return "skipped — stats modified ("
+				.. (named or "a priced stat carries a buff") .. ")"
 		end
 		local store = floorStore(true)
 		if store == nil then
@@ -3859,8 +4119,13 @@ do
 				end
 			end
 		end
+		-- The words that may learn, at the values they may learn:
+		-- the gate's table on the attribution path (known auras
+		-- already taken back off), the live pool itself on the
+		-- legacy path.
+		local learnSource = learnValues or pool
 		local changed = {}
-		for word, value in pairs(pool) do
+		for word, value in pairs(learnSource) do
 			if type(value) == "number" then
 				local e = tbl[word]
 				if type(e) ~= "table" or type(e.v) ~= "number" or value > e.v then
@@ -3873,15 +4138,32 @@ do
 		table.sort(changed)
 		local held = 0
 		for _ in pairs(tbl) do held = held + 1 end
+		-- An attempt that taught nothing AND had words refused is a
+		-- skip, and headlines as one — the same "skipped — stats
+		-- modified" shape as the gate's own all-words-held return,
+		-- naming the residues. (A clean read that merely beats
+		-- nothing is a learned attempt and says so below.)
+		if #changed == 0 and type(heldParts) == "table" and #heldParts > 0 then
+			return "skipped — stats modified ("
+				.. table.concat(heldParts, ", ") .. ")"
+		end
+		local head = string.format("learned for %s @%s", key, fmtNum(level))
+		if attributedText ~= nil then
+			head = head .. " — " .. attributedText
+		end
+		local tail = ""
+		if type(heldParts) == "table" and #heldParts > 0 then
+			tail = "; held back: " .. table.concat(heldParts, ", ")
+		end
 		if #changed > 0 then
 			return string.format(
-				"learned for %s @%s — new best: %s (%d word%s held)",
-				key, fmtNum(level), table.concat(changed, ", "),
-				held, (held == 1) and "" or "s")
+				"%s — new best: %s (%d word%s held)%s",
+				head, table.concat(changed, ", "),
+				held, (held == 1) and "" or "s", tail)
 		end
 		return string.format(
-			"learned for %s @%s — nothing beat the floors already held (%d word%s)",
-			key, fmtNum(level), held, (held == 1) and "" or "s")
+			"%s — nothing beat the floors already held (%d word%s)%s",
+			head, held, (held == 1) and "" or "s", tail)
 	end
 
 	-- The published learner: the impl above, with its outcome recorded
