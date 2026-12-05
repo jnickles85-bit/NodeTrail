@@ -8,6 +8,19 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.51-beta] - 2026-12-05
+
+### Changed
+- **The pack window is finished in the game's own art.** The window frame, the sidebar and the card borders are now drawn from Blizzard's own interface textures — referenced from the client, never bundled — and the active sidebar entry sits on a flat gold plate with a dark word you can actually read. The four summary tiles keep their flat faces and verdict-coloured edges, and Log cards wear the same frame as Upgrades cards, corners joined.
+- **A ring, trinket or one-hander is now judged against both pieces you are wearing.** Until now a candidate faced only one of your two rings: the one a head-to-head between them picked as weaker — and when that head-to-head was itself a trade-off, as any two differently-shaped rings tend to be, it silently defaulted to your first finger. Now both worn pieces judge the candidate and the better verdict stands; a tie goes to the swap that costs less of the stat the verdict turns on, then less overall. The verdict line names the piece it would replace, and the Full tooltip shows both judgements, one line each. Quest rewards are judged the same way, and a dual-wielder's one-hander also faces the off-hand weapon it could actually replace.
+- **Upgrades rows lead with the reason that decided them.** The first line is now a single sentence naming the deciding factor — "Not worth it: gives up 47% of your weapon DPS (15.2 now) for +33 Healing Power." — with the stat trade and any notes beneath it in smaller type. A row shows at most three lines; the item tooltip keeps the full text, as before.
+- **The filter button says what the list is showing.** It used to read "Upgrades only" while showing everything. It now reads "Showing: All", "Showing: Upgrades" and so on, following the filter — including when you click a summary tile to filter by that tile's verdict.
+- **Verdict pills each have their own colour.** Blocked is grey, Not an upgrade a muted red-brown, and Can't judge keeps its tan, so the three read apart at a glance.
+
+### Fixed
+- **"Can't use that yet" no longer reads "Can't judge".** A piece blocked by something known — an off-hand item while your two-handed weapon uses both hands, or a piece whose level requirement you have not reached — now reads **Blocked**, with the reason on its line ("Blocked: requires level 20."). Blocked pieces count as judged, and Can't judge is kept for the verdicts the advisor genuinely lacks the data for. When a one-handed weapon in the same list is an upgrade, a blocked off-hand names it: "Usable with Trogg Scepter."
+- **Forager no longer offers to skin your party members.** A shapeshifted druid reads as a beast to the client, so the skinning line ("Skins: Medium Leather…") could appear on a player. It never appears on players now, in any form; beasts are unchanged.
+
 ## [0.3.50-beta] - 2026-12-05
 
 ### Changed
