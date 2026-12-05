@@ -3221,6 +3221,31 @@ function TOOLTIP_UI.rowText(row)
 			headlineHasTrade = tradeText ~= nil
 		end
 	end
+	if headline == nil and v == "UPGRADE" and j ~= nil
+		and type(j.weaponRelief) == "table" then
+		-- The weapon relief (Jeremy's shape, Dec 5): the weapon's
+		-- DPS gain as a percent, and every forgiven loss named with
+		-- its pool share when measured — "Upgrade: weapon +64%
+		-- outweighs −30 Spell Power, −11 Intellect (8% of pool)."
+		local d = j.weaponRelief
+		if type(d.dpsPct) == "number" and type(d.forgiven) == "table"
+			and #d.forgiven > 0 then
+			local bits = {}
+			for _, f in ipairs(d.forgiven) do
+				local bit = ROW_MINUS .. rowAmt(f.loss) .. " "
+					.. rowLabel(f.word)
+				local pct = (type(f.pool) == "number")
+					and rowPct(f.loss, f.pool) or nil
+				if pct ~= nil then
+					bit = bit .. " (" .. pct .. "% of pool)"
+				end
+				bits[#bits + 1] = bit
+			end
+			headline = "Upgrade: weapon +" .. rowAmt(d.dpsPct)
+				.. "% outweighs " .. table.concat(bits, ", ") .. "."
+			headlineHasTrade = tradeText ~= nil
+		end
+	end
 	if headline == nil and (v == TRADE_OFF_VERDICT or v == "TRADE_OFF")
 		and j ~= nil and type(j.mirrorFenced) == "table" then
 		local d = j.mirrorFenced
@@ -3297,6 +3322,19 @@ function TOOLTIP_UI.rowText(row)
 					.. rowAmt(f0.pool)
 					.. " — more than a tenth, so the top-stat rule does not forgive it."
 			end
+		end
+	end
+
+	-- The weapon relief's tank carve-out, on the Trade-off it held
+	-- (orderVerdict names it in the reason; the row names it here,
+	-- from the same data).
+	if note == nil and (v == TRADE_OFF_VERDICT or v == "TRADE_OFF")
+		and j ~= nil and type(j.weaponReliefHeld) == "table" then
+		local f = j.weaponReliefHeld
+		if type(f.loss) == "number" and type(f.word) == "string" then
+			note = "The " .. rowAmt(f.loss) .. " " .. rowLabel(f.word)
+				.. " you'd give up is never forgiven on a tank profile: "
+				.. "the weapon rule does not forgive Stamina, Armor or Defense."
 		end
 	end
 
@@ -10634,6 +10672,8 @@ ChestAdvisor.scan = function()
 								mirrorFenced = arbDet.mirrorFenced,
 								mirrorUpgraded = arbDet.mirrorUpgraded,
 								reverseTiered = arbDet.reverseTiered,
+								weaponRelief = arbDet.weaponRelief,
+								weaponReliefHeld = arbDet.weaponReliefHeld,
 								poolFloor = arbDet.poolFloor,
 								sized = arbDet.sized,
 							} or nil,
