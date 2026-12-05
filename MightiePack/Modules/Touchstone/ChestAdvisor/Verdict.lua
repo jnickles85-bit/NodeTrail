@@ -7567,7 +7567,10 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				-- than the deciding stat lost: gain * lossPool > loss *
 				-- gainPool, strictly. The pair the reason names is the
 				-- loss closest to not being small, with its largest
-				-- qualifying gain.
+				-- qualifying gain. Since the narrow catch below
+				-- (Dec 5), this compare no longer gates the catch —
+				-- it selects the named pair when a gain qualifies,
+				-- and the upgrade tier still runs on it.
 				for _, w in ipairs(lostBy[dw]) do
 					local gp = tonumber(pool[w])
 					local g = (tonumber(candPre[w]) or 0) - (tonumber(eqPre[w]) or 0)
@@ -7583,6 +7586,67 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 					end
 				end
 			end
+			-- THE NARROW CATCH (Jeremy, Dec 5, 2026): the share
+			-- compare in (b) no longer gates the catch. It failed
+			-- two live shapes it had no business failing: a gain
+			-- whose share merely loses to the loss's share on a
+			-- shrunken pool (his Silkstream Cuffs on Wolfsbane —
+			-- the Healing pool halved, so the −2 loss's share
+			-- doubled past the +5 Intellect's, and the pair read
+			-- Downgrade beside a priced gain), and a gain in a
+			-- word the pool carries no number for at all
+			-- (SpellPower on a Prot list, ArcanePower on
+			-- Balance), where the compare could not even be
+			-- attempted. His principle: a priced gain beside a
+			-- priced loss is a trade-off by shape. The fence now
+			-- catches on (a) plus any set-aside gain, measured
+			-- or not. The pair the reason names is picked by the
+			-- old discipline — the loss closest to not being
+			-- small; at the same loss share, a measured gain
+			-- over an unmeasured one (so the line can print
+			-- both shares), then the larger gain share, then
+			-- the larger gain. The upgrade tier below cannot
+			-- convert what this catch names: its test (i) is
+			-- the (b) compare against the named pair — or the
+			-- harder 3-to-1 multiple of it — and every gain
+			-- here has already failed that compare against the
+			-- loss it was set aside under; an unmeasured gain
+			-- gives the tier no share to run on at all. A
+			-- narrow catch stops at Trade-off, always.
+			if allSmall and best == nil then
+				for _, dw in ipairs(domWords) do
+					local p = tonumber(pool[dw])
+					local loss = (tonumber(eqPre[dw]) or 0)
+						- (tonumber(candPre[dw]) or 0)
+					for _, w in ipairs(lostBy[dw]) do
+						local gp = tonumber(pool[w])
+						local g = (tonumber(candPre[w]) or 0)
+							- (tonumber(eqPre[w]) or 0)
+						if g > 0 then
+							local wins = best == nil
+								or loss * best.pool > best.loss * p
+							if not wins and best ~= nil
+								and loss * best.pool == best.loss * p then
+								local bMeas = type(best.gainPool) == "number"
+									and best.gainPool > 0
+								local cMeas = type(gp) == "number" and gp > 0
+								if cMeas and not bMeas then
+									wins = true
+								elseif cMeas and bMeas then
+									wins = g * best.gainPool > best.gain * gp
+								elseif not cMeas and not bMeas then
+									wins = g > best.gain
+								end
+							end
+							if wins then
+								best = { word = dw, loss = loss, pool = p,
+									gainWord = w, gain = g, gainPool = gp,
+									narrowCatch = true }
+							end
+						end
+					end
+				end
+			end
 			if allSmall and best ~= nil then
 				local function poolPct(part, whole)
 					local pct = part * 100 / whole
@@ -7590,9 +7654,16 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 					if rounded == 0 and pct > 0 then return "<1" end
 					return string.format("%d", rounded)
 				end
-				mirrorFence = {
-					text = Verdict.tradeOffText(gainWords, domWords),
-					clause = (" — the %s %s you'd give up is only %s%% "
+				-- The clause prints both shares when the named
+				-- gain has a pool read — and claims neither is
+				-- bigger, which stays true on a narrow catch,
+				-- where the gain's share is the smaller one.
+				-- A named gain with no pool read (the narrow
+				-- catch's second shape) gets the same sentence
+				-- with the gain's share honestly absent.
+				local fenceClause
+				if type(best.gainPool) == "number" then
+					fenceClause = (" — the %s %s you'd give up is only %s%% "
 						.. "of the %s %s you have, and the %s %s you'd gain "
 						.. "is %s%% of the %s %s you have, so the top-stat "
 						.. "loss does not settle it")
@@ -7601,7 +7672,20 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 							string.format("%g", best.pool), playerWord(best.word),
 							string.format("%g", best.gain), playerWord(best.gainWord),
 							poolPct(best.gain, best.gainPool),
-							string.format("%g", best.gainPool), playerWord(best.gainWord)),
+							string.format("%g", best.gainPool), playerWord(best.gainWord))
+				else
+					fenceClause = (" — the %s %s you'd give up is only %s%% "
+						.. "of the %s %s you have, and the %s %s you'd gain "
+						.. "has no pool read to weigh it against, so the "
+						.. "top-stat loss does not settle it")
+						:format(string.format("%g", best.loss), playerWord(best.word),
+							poolPct(best.loss, best.pool),
+							string.format("%g", best.pool), playerWord(best.word),
+							string.format("%g", best.gain), playerWord(best.gainWord))
+				end
+				mirrorFence = {
+					text = Verdict.tradeOffText(gainWords, domWords),
+					clause = fenceClause,
 					data = best,
 				}
 				-- THE UPGRADE TIER (see Verdict.MIRROR_UPGRADE_NUM):
@@ -7655,13 +7739,19 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				-- Leveling 1-to-1 it is strictly greater — the mirror
 				-- fence's own qualifying compare, so an exactly equal
 				-- share never reaches here as a tier clear.
-				local tierClears
-				if levelingTier then
-					tierClears = best.gain * best.pool * uden
-						> unum * best.loss * best.gainPool
-				else
-					tierClears = best.gain * best.pool * uden
-						>= unum * best.loss * best.gainPool
+				-- A narrow catch whose named gain has no pool
+				-- read gives the tier no share to run on: the
+				-- tier does not arm (the catch stops at
+				-- Trade-off, per the narrow-catch note above).
+				local tierClears = false
+				if type(best.gainPool) == "number" then
+					if levelingTier then
+						tierClears = best.gain * best.pool * uden
+							> unum * best.loss * best.gainPool
+					else
+						tierClears = best.gain * best.pool * uden
+							>= unum * best.loss * best.gainPool
+					end
 				end
 				if tierClears then
 					-- (ii) The candidate's OTHER priced losses, each
