@@ -3014,12 +3014,35 @@ end
 -- engine's named G0 string, so the diag ledger still names the rule
 -- that fired; this is the display translation, in the one place every
 -- window surface reads (the eligibility short form's own pattern).
+-- The Blocked kind has TWO causes (Jeremy, Dec 5, 2026): the equipped
+-- two-hander closing the off hand, and a level requirement the character
+-- has not reached — the cannot-equip family's level member, promoted out
+-- of Can't judge because a known bar is not missing data. The cause is
+-- read off the STORED reason, which for the level member is the family's
+-- own constant text (Verdict.cannotEquipReason's first branch, byte for
+-- byte); no client string is matched here. Both window surfaces and the
+-- tooltip compose from this one helper, so the cause can never be named
+-- two ways.
+local BLOCKED_LEVEL_LEAD = CANNOT_EQUIP_LEAD .. "requires level "
+local function blockedCause(row)
+	local reason = type(row) == "table" and row.reason or nil
+	if type(reason) == "string"
+		and reason:sub(1, #BLOCKED_LEVEL_LEAD) == BLOCKED_LEVEL_LEAD then
+		local digits = reason:sub(#BLOCKED_LEVEL_LEAD + 1)
+		if digits ~= "" and digits:find("%D") == nil then
+			return "requires level " .. digits .. "."
+		end
+	end
+	return "your two-handed weapon uses both hands."
+end
+TOOLTIP_UI.blockedCause = blockedCause
+
 local BLOCKED_TEXT = "Blocked: your two-handed weapon uses both hands."
 TOOLTIP_UI.BLOCKED_TEXT = BLOCKED_TEXT
 
 function TOOLTIP_UI.displayReason(row)
 	if type(row) ~= "table" then return "" end
-	if row.verdict == "BLOCKED" then return BLOCKED_TEXT end
+	if row.verdict == "BLOCKED" then return "Blocked: " .. blockedCause(row) end
 	if eligibilitySuppressed(row) then return "eligibility unconfirmed" end
 	local reason = type(row.reason) == "string" and row.reason or ""
 	if TOOLTIP_UI.spiritUnmeasured(row) then return reason end
@@ -4211,7 +4234,7 @@ local function verdictLines(row, order)
 		-- Grey, like every other non-answer.
 		out[#out + 1] = {
 			text = TOOLTIP_GREY .. TOOLTIP_PREFIX .. TOOLTIP_UI.words.BLOCKED
-				.. " — your two-handed weapon uses both hands.",
+				.. " — " .. blockedCause(row),
 			colour = "grey",
 		}
 	elseif cannotEquipTail(row) ~= nil then
@@ -6151,7 +6174,17 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 				-- phraser as the armour gate (Verdict.cannotEquipReason); this
 				-- path owns no second wording. The two arms below are the
 				-- refusals and keep their sentences byte for byte.
-				return done("UNKNOWN", Verdict.cannotEquipReason(candLines, spec))
+				local ceReason = Verdict.cannotEquipReason(candLines, spec)
+				-- The level member of the family is Blocked, not Can't
+				-- judge (Jeremy, Dec 5, 2026) — the same promotion the
+				-- armour gate makes inside Verdict.evaluate. Guarded like
+				-- the compareWeapon read below: a Verdict.lua that
+				-- predates the helper keeps the UNKNOWN it always had.
+				if type(Verdict.cannotEquipLevel) == "function"
+					and Verdict.cannotEquipLevel(candLines, spec) ~= nil then
+					return done("BLOCKED", ceReason)
+				end
+				return done("UNKNOWN", ceReason)
 			elseif type(issecretvalue) == "function" and issecretvalue(canUseV) then
 				return done("UNKNOWN", "the client returned the secret-value sentinel")
 			end
@@ -9309,6 +9342,14 @@ ChestAdvisor.scan = function()
 									-- the generic sentence inside the phraser
 									-- rather than guessing a requirement.
 									reason = Verdict.cannotEquipReason(lines, spec)
+									-- The level member of the family is
+									-- Blocked, not Can't judge (Jeremy,
+									-- Dec 5, 2026) — the same promotion the
+									-- quest path above makes.
+									if type(Verdict.cannotEquipLevel) == "function"
+										and Verdict.cannotEquipLevel(lines, spec) ~= nil then
+										v = "BLOCKED"
+									end
 								elseif type(issecretvalue) == "function"
 									and issecretvalue(canUseV) then
 									reason = "the client returned the secret-value sentinel"

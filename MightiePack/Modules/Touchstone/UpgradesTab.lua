@@ -117,6 +117,21 @@ local function tradeOffWord()
   return "TRADE_OFF"
 end
 
+-- The engine's name for the two-hander gate's decline (Verdict.REASON.G0),
+-- read off the comparator like the trade-off word above. A Blocked row
+-- whose stored reason is this string is the TWO-HANDER kind of Blocked —
+-- the only kind the "usable with" note (buildRows, below) may attach to;
+-- a level-Blocked row's stored reason is the cannot-equip family's and
+-- never matches.
+local function twoHandGateReason()
+  local V = rawget(_G, "Verdict")
+  if type(V) == "table" and type(V.REASON) == "table"
+    and type(V.REASON.G0) == "string" then
+    return V.REASON.G0
+  end
+  return nil
+end
+
 -- Rank for the card's own sort order: UPGRADE first, then TRADE_OFF, then the
 -- rest. A verdict the advisor did not produce (a future word) lands in "the
 -- rest" rather than being dropped.
@@ -306,6 +321,11 @@ local function buildRows(verdicts)
         tradeOffText = (type(row.tradeOffText) == "string") and row.tradeOffText or nil,
         reason   = (type(row.reason) == "string") and row.reason or "",
         slotWord = (type(row.slotWord) == "string") and row.slotWord or "slot",
+        -- The candidate's equip token rides along for ONE reader: the
+        -- "usable with" pass below, which must tell a one-handed
+        -- main-hand candidate from a two-handed one (their slot words
+        -- are the same "main hand").
+        equipLoc = (type(row.equipLoc) == "string") and row.equipLoc or nil,
         id       = row.id,
         -- The item's bag and slot ride along (the advisor's record carries
         -- them): the icon's last-resort read asks the container directly.
@@ -327,6 +347,34 @@ local function buildRows(verdicts)
     if a.name ~= b.name then return a.name < b.name end
     return tostring(a.link) < tostring(b.link)
   end)
+  -- "Usable with …" (Jeremy, Dec 5, 2026): a two-hander-Blocked row is
+  -- blocked only while the two-hander is equipped — when this same list
+  -- carries a one-handed main-hand Upgrade, naming it tells the player
+  -- the swap that unblocks the slot ("Blocked: your two-handed weapon
+  -- uses both hands. Usable with Trogg Scepter."). The FIRST qualifying
+  -- row in list order is the one named. A two-handed Upgrade does not
+  -- qualify (equipping it keeps the slot closed), and a level-Blocked
+  -- row never takes the note — its block is not the equipped weapon.
+  local g0 = twoHandGateReason()
+  if g0 ~= nil then
+    local enabler = nil
+    for _, r in ipairs(rows) do
+      if r.verdict == "UPGRADE" and r.slotWord == "main hand"
+        and type(r.name) == "string" and r.name ~= ""
+        and (r.equipLoc == "INVTYPE_WEAPON"
+          or r.equipLoc == "INVTYPE_WEAPONMAINHAND") then
+        enabler = r
+        break
+      end
+    end
+    if enabler ~= nil then
+      for _, r in ipairs(rows) do
+        if r.verdict == "BLOCKED" and r.reason == g0 then
+          r.usableWith = enabler.name
+        end
+      end
+    end
+  end
   return rows
 end
 
@@ -638,39 +686,6 @@ local function buildRow(parent, index)
   end
   row.card = card
   row.cardEdges = buildCardEdges(card)
-  -- Phase 2 groundwork: the client's tooltip border around the card,
-  -- when this client carries it (the host theme's probe decides). It is
-  -- an edge file on its own overlay frame — the backdrop mechanism the
-  -- shipped ring slices cannot use, safe here because THIS texture is
-  -- made to tile as an edge. When it answers, it replaces the shipped
-  -- slices (they hide, and paintCard tints the art border with the same
-  -- tokens); when it does not, no overlay is built and the slices stand
-  -- exactly as they were.
-  if THEME and type(THEME.ArtFile) == "function" then
-    local artId = THEME.ArtFile("cardBorder")
-    if artId then
-      local artFrame = CreateFrame("Frame", nil, card, "BackdropTemplate")
-      artFrame:SetAllPoints(card)
-      if type(artFrame.EnableMouse) == "function" then
-        artFrame:EnableMouse(false)
-      end
-      local spec = type(THEME.art) == "table" and THEME.art.cardBorder or nil
-      if type(artFrame.SetBackdrop) == "function" then
-        artFrame:SetBackdrop({
-          edgeFile = artId, tile = false,
-          edgeSize = (spec and spec.edge) or 16,
-          insets = { left = 4, right = 4, top = 4, bottom = 4 },
-        })
-      end
-      row.cardArtBorder = artFrame
-      for _, tex in ipairs(row.cardEdges) do
-        if type(tex) == "table" and type(tex.Hide) == "function" then
-          tex:Hide()
-        end
-      end
-    end
-  end
-  paintCard(row, false)
 
   local shadow = row:CreateTexture(nil, "BACKGROUND")
   shadow:SetTexture(SF.AssetPath("shadow.tga"))
@@ -798,6 +813,55 @@ local function buildRow(parent, index)
     if shiftLink(self.__link) then return end
     openBags()
   end)
+
+  -- Phase 2 groundwork: the client's tooltip border around the card,
+  -- when this client carries it (the host theme's probe decides). It is
+  -- an edge file on its own overlay frame — the backdrop mechanism the
+  -- shipped ring slices cannot use, safe here because THIS texture is
+  -- made to tile as an edge. When it answers, it replaces the shipped
+  -- slices (they hide, and paintCard tints the art border with the same
+  -- tokens); when it does not, no overlay is built and the slices stand
+  -- exactly as they were.
+  --
+  -- The overlay is built LAST and as a child of the ROW, anchored to the
+  -- card (Dec 5, 2026, the first-row fix): the groundwork build created
+  -- it mid-construction, parented to the card, BEFORE the card's text
+  -- regions existed — and on the live client the first pooled row's
+  -- name, headline and detail then never painted, in a settled window,
+  -- while its pill, icon and slot word (built before or outside the
+  -- card's text chain) painted and the card measured its full height.
+  -- The Log tab, which builds no overlay, never showed it; the harness,
+  -- which models no render pipeline, cannot reproduce it. The overlay
+  -- now stands outside the card's construction sequence entirely; what
+  -- it draws is unchanged. (repopulate also resolves the slot before
+  -- the pool loop, so the theme's one-time probe can never fire inside
+  -- a row's construction either.)
+  if THEME and type(THEME.ArtFile) == "function" then
+    local artId = THEME.ArtFile("cardBorder")
+    if artId then
+      local artFrame = CreateFrame("Frame", nil, row, "BackdropTemplate")
+      artFrame:SetPoint("TOPLEFT", card, "TOPLEFT", 0, 0)
+      artFrame:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", 0, 0)
+      if type(artFrame.EnableMouse) == "function" then
+        artFrame:EnableMouse(false)
+      end
+      local spec = type(THEME.art) == "table" and THEME.art.cardBorder or nil
+      if type(artFrame.SetBackdrop) == "function" then
+        artFrame:SetBackdrop({
+          edgeFile = artId, tile = false,
+          edgeSize = (spec and spec.edge) or 16,
+          insets = { left = 4, right = 4, top = 4, bottom = 4 },
+        })
+      end
+      row.cardArtBorder = artFrame
+      for _, tex in ipairs(row.cardEdges) do
+        if type(tex) == "table" and type(tex.Hide) == "function" then
+          tex:Hide()
+        end
+      end
+    end
+  end
+  paintCard(row, false)
 
   return row
 end
@@ -1010,6 +1074,19 @@ local function repopulate(host)
     end
   end
 
+  -- The card-border slot resolves BEFORE any pooled row is built
+  -- (Dec 5, 2026, the first-row fix): the slot's first read runs the
+  -- theme's one-time probe — a scratch frame and texture created inside
+  -- Theme.ArtFile — and that work must never land inside a row's own
+  -- construction. The first pooled row is the only row it could ever
+  -- coincide with, and on the live client that row's name, headline and
+  -- detail never painted (its pill, icon and card painted, and the card
+  -- still measured its full height: the text was set and measured, it
+  -- simply never drew). Later rows read the remembered answer.
+  if THEME and type(THEME.ArtFile) == "function" then
+    pcall(THEME.ArtFile, "cardBorder")
+  end
+
   local n = #state.rendered
   for i = 1, n do
     if not state.pool[i] then
@@ -1063,6 +1140,12 @@ local function repopulate(host)
         -- headline at three lines between them (capRowText).
         if r.headline ~= nil then
           row.reason:SetText(r.headline)
+        elseif r.usableWith ~= nil then
+          -- The Blocked row's own sentence, plus the swap that unblocks
+          -- it (buildRows named the enabler). The tooltip keeps the
+          -- advisor's text, as it always has — this note is the list's.
+          row.reason:SetText(displayReason(r)
+            .. " Usable with " .. r.usableWith .. ".")
         else
           row.reason:SetText(displayReason(r))
         end
@@ -1098,7 +1181,17 @@ local function repopulate(host)
           local pr, pg, pb, pa = ledgerColor("pillText", C.bg)
           row.verdictWord:SetTextColor(pr, pg, pb, pa)
         else
+          -- The unmarked kinds no longer share one tan pill (Jeremy,
+          -- Dec 5, 2026): Blocked wears its specced grey, Not an upgrade
+          -- its own muted red-brown, and Can't judge keeps the cardLine
+          -- tan it already had. The word stays the paper text on all
+          -- three — readable on each, as it was on the tan.
           local dr, dg, db = ledgerColor("cardLine", C.border)
+          if r.verdict == "BLOCKED" then
+            dr, dg, db = ledgerColor("ledgerBlocked", C.border)
+          elseif r.verdict == "NOT_UPGRADE" then
+            dr, dg, db = ledgerColor("ledgerRefused", C.border)
+          end
           row.pillCapL:SetVertexColor(dr, dg, db, 1)
           row.pillCapR:SetVertexColor(dr, dg, db, 1)
           row.pillMid:SetVertexColor(dr, dg, db, 1)

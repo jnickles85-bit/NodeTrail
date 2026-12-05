@@ -8851,6 +8851,24 @@ function Verdict.cannotEquipReason(lines, spec)
 	return CANNOT_EQUIP_LEAD .. "this character cannot use it"
 end
 
+--- The LEVEL member of the cannot-equip family, as a number: the required
+--- level when that is the requirement cannotEquipReason names for this
+--- pair, else nil. The level branch is checked FIRST in the phraser, so
+--- the two can never disagree about which member fired. The Blocked kind
+--- (Jeremy, Dec 5, 2026) keys on this: a level the character has not
+--- reached is a KNOWN bar, not missing data, so the row is Blocked rather
+--- than Can't judge. The class and material members stay Can't judge —
+--- only the level member is named here.
+function Verdict.cannotEquipLevel(lines, spec)
+	local s = type(spec) == "table" and spec or {}
+	local playerLevel = type(s.level) == "number" and s.level or nil
+	local level = requiredLevelOf(lines)
+	if level ~= nil and playerLevel ~= nil and playerLevel < level then
+		return level
+	end
+	return nil
+end
+
 -- `slotWord` (card t_d88b7f28, item 3) is OPTIONAL and is the display word for
 -- the worn slot this pair is judged in ("chest", "legs", "finger"). It is used by
 -- ONE branch — the empty-slot shortcut, gate 6 — so that the reason names the
@@ -9102,12 +9120,24 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 	--     "eligibility unconfirmed" wording, byte for byte. The secret check
 	--     comes FIRST: a secret value that compares equal to `false` is not a
 	--     decision we are allowed to read, so it stays unconfirmed.
+	--     (Dec 5, 2026: one member of the DECISION family is promoted out of
+	--     UNKNOWN below — a level requirement the character has not reached
+	--     answers BLOCKED, a known bar rather than a refusal to judge. The
+	--     absence shapes are untouched.)
 	if candExplicit and candCanUse ~= true then
 		if type(issecretvalue) == "function" and issecretvalue(candCanUse) then
 			return "UNKNOWN", "eligibility unconfirmed (fail-closed): client returned the secret-value sentinel"
 				.. " — the client did not affirmatively confirm this character can use this item"
 		elseif candCanUse == false then
-			-- A definite no: not a cannot-judge.
+			-- A definite no: not a cannot-judge. The LEVEL member of the
+			-- family is stronger still (Jeremy, Dec 5, 2026): a known bar
+			-- the character simply has not reached is Blocked, the same
+			-- kind the two-hander gate answers — judged, with the cause
+			-- named. The stored reason stays the family's own sentence;
+			-- the display surface translates it.
+			if Verdict.cannotEquipLevel(candLines, spec_) ~= nil then
+				return "BLOCKED", Verdict.cannotEquipReason(candLines, spec_)
+			end
 			return "UNKNOWN", Verdict.cannotEquipReason(candLines, spec_)
 		end
 		local detail
