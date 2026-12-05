@@ -94,6 +94,10 @@ T.pack = {
   tabHover = { craft = "leather", alpha = 0.55 },
   tabActive = { craft = "woodDeep", alpha = 0.92 },
   tabUnder = { craft = "gold", alpha = 1 },  -- the Concept A render draws it GOLD (2026-11-30); pack-owned, not the body's accent
+  -- The tab glow's flat backup (Phase 2 fix pass): a plain gold wash that
+  -- stands in when this client does not carry the glow's texture file —
+  -- a token, not a texture, so the backup can never go missing itself.
+  tabGlow = { craft = "gold", alpha = 0.38 },
   -- The status dot, one colour per real state (see Window.Status).
   dotOff = { base = "textDim", alpha = 1 },
   dotMissing = { base = "danger", alpha = 1 },
@@ -339,44 +343,58 @@ T.tex = {
 -- repo holds seven numbers per slot, never a pixel. (Another addon's
 -- files are never used either; MasterCraft is a style reference only.)
 --
--- Every slot carries a PRIMARY and a BACKUP id, because this client's
+-- A probed slot carries a PRIMARY and a BACKUP id, because this client's
 -- file table is a fork's, not retail's: an id that exists on retail may
 -- not exist here. Resolution is a probe, not a hope — T.ArtFile asks
 -- SetTexture itself, on a scratch texture, and believes only its `true`.
 -- A slot that resolves draws Blizzard art; a slot that does not leaves
 -- the pack's current art (the Phase 1 flat/token surfaces) exactly as it
--- stands, so nothing ever renders blank. `/mp texcheck` prints the
--- probe's answers, one line per slot, for the owner's in-game check.
+-- stands, so nothing ever renders blank. Two variations on that shape,
+-- both from the owner's in-game verdict on the groundwork build:
+-- a slot whose backup is a flat colour token (spec.flat, T.ArtFlat) —
+-- a plate that can never go missing — and a slot that wears the pack's
+-- own art BY CHOICE (spec.choice), which is never probed at all and
+-- whose report line says so. `/mp texcheck` prints one line per slot.
 --
 -- The ids (wago.tools, all long-standing files, present since 6.0.1):
 --   131072 UI-DialogBox-Border        137057 UI-Tooltip-Border
 --   131071 UI-DialogBox-Background    137056 UI-Tooltip-Background
---   136580 UI-Character-Tab-Highlight 130782 UI-Listbox-Highlight
---   130828 UI-Panel-Button-Up         312922 UI-DialogBox-Background-Dark
+--   130762 UI-DialogBox-Button-Highlight
 --   136430 Minimap-TrackingBorder     130656 UI-Achievement-IconFrame
---   384754 UI-Toast-CloseButton-Up    384752 UI-Toast-CloseButton-Down
---   384753 UI-Toast-CloseButton-Highlight
+-- Retired by the fix pass (Dec 5, 2026), each for what it did on this
+-- client: 136580 UI-Character-Tab-Highlight (the tab glow's first
+-- pick) renders BLUE-TEAL against the warm palette; 130828
+-- UI-Panel-Button-Up (the tiles' plate) renders as a red slab that
+-- never fills the tile; 384754 UI-Toast-CloseButton-Up renders as a
+-- pale blue X in a light box. The first is one token change away if
+-- the owner ever prefers it back; the other two slots are closed.
 T.art = {
   -- The window's frame: the classic dialog border, an edge file by
   -- design (it tiles as a backdrop edge, which a sliced ring cannot).
   frameBorder = { label = "Window frame", primary = 131072, backup = 137057, edge = 32 },
   -- The sidebar's skin: the dialog panel's own fill, tiled.
   sidebarBg = { label = "Sidebar backdrop", primary = 131071, backup = 137056 },
-  -- The current nav entry's glow: the character sheet's tab highlight.
-  tabHi = { label = "Active tab glow", primary = 136580, backup = 130782 },
-  -- A tile's plate: the panel button's face, centre-cropped.
-  tileBg = { label = "Tile background", primary = 130828, backup = 312922 },
+  -- The current nav entry's glow: the dialog button's own highlight —
+  -- a warm gold wash, in family with the frame and sidebar. Its backup
+  -- is no file at all: the flat tabGlow token plate (T.ArtFlat).
+  tabHi = { label = "Active tab glow", primary = 130762, flat = "tabGlow" },
+  -- The tiles wear the pack's flat art BY CHOICE (fix pass): the
+  -- panel-button plate probed fine and rendered wrong, so this slot
+  -- resolves to pack art on every client and is never probed.
+  tileBg = { label = "Tile background", choice = "pack",
+    note = "using the pack's flat tile art, by choice" },
   -- A card's border: the tooltip's edge file — a thin gold rule made
   -- to tile along a backdrop edge at small sizes.
   cardBorder = { label = "Card border", primary = 137057, backup = 131072, edge = 16 },
   -- The header medallion's ring: the minimap tracking button's ring —
   -- a true circle with a clear centre for the class badge.
   medallion = { label = "Header medallion", primary = 136430, backup = 130656 },
-  -- The close button's three states (the toast close glyphs). The
-  -- backup is the same glyph's pressed face: if the Up face is absent
-  -- but its own family is present, the button still wears an X.
-  closeButton = { label = "Close button", primary = 384754, backup = 384752,
-    pushed = 384752, highlight = 384753 },
+  -- The close button is the client's UIPanelCloseButton template BY
+  -- CHOICE (fix pass): the toast glyph probed fine and rendered as a
+  -- pale blue X, so the slot is closed — the template (the red X in
+  -- the brass square the pack shipped with) is the button.
+  closeButton = { label = "Close button", choice = "pack",
+    note = "using the client's template close button, by choice" },
 }
 T.artOrder = {
   "frameBorder", "sidebarBg", "tabHi", "tileBg",
@@ -384,6 +402,7 @@ T.artOrder = {
 }
 
 -- slot -> { primaryOk, backupOk, using = <id or nil>, via = "primary"|"backup" }
+-- A by-choice slot's entry is { choice = "pack" } and nothing else.
 T.artStatus = {}
 
 local artProbeTex
@@ -426,6 +445,13 @@ function T.ArtFile(slot)
   if type(spec) ~= "table" then return nil end
   local st = T.artStatus[slot]
   if type(st) == "table" then return st.using end
+  if spec.choice == "pack" then
+    -- By choice, not by probe: this slot wears the pack's own art on
+    -- every client. Nothing is probed — the answer was a verdict, not
+    -- a missing file — and the report line says exactly that.
+    T.artStatus[slot] = { choice = "pack" }
+    return nil
+  end
   st = {
     primaryOk = T.ArtLoads(spec.primary),
     backupOk = T.ArtLoads(spec.backup),
@@ -459,10 +485,31 @@ function T.ArtApply(tex, slot)
   return false
 end
 
+--- The flat backup: a slot whose backup is a colour token (spec.flat)
+--- rather than a second file. When the slot's file did not resolve,
+--- ArtFlat paints `tex` with the token's colour and answers true — a
+--- plate that can never go missing itself. A slot with no flat token,
+--- or one whose file DID resolve, answers false and leaves the
+--- texture exactly as it found it.
+function T.ArtFlat(tex, slot)
+  if type(tex) ~= "table" then return false end
+  local spec = T.art[slot]
+  if type(spec) ~= "table" or type(spec.flat) ~= "string" then return false end
+  if T.ArtFile(slot) ~= nil then return false end
+  if type(tex.SetColorTexture) ~= "function" then return false end
+  local r, g, b, a = T.R(spec.flat)
+  local ok = pcall(tex.SetColorTexture, tex, r, g, b, a)
+  if not ok then return false end
+  if type(tex.Show) == "function" then pcall(tex.Show, tex) end
+  return true
+end
+
 --- One line per slot, in T.artOrder: what was probed, what answered,
 --- and what the window is therefore wearing. `/mp texcheck` prints
 --- these verbatim; resolving here means the report is the client's
---- live answer even if the window was never opened.
+--- live answer even if the window was never opened. A by-choice slot's
+--- line states the choice and names no file: nothing was probed, and
+--- the report does not pretend otherwise.
 function T.ArtReport()
   local lines = {}
   for _, slot in ipairs(T.artOrder) do
@@ -471,15 +518,28 @@ function T.ArtReport()
       T.ArtFile(slot)
       local st = T.artStatus[slot] or {}
       local function mark(ok) return ok and "loaded" or "MISSING" end
-      local using
-      if st.using then
-        using = ("using %d (%s)"):format(st.using, tostring(st.via))
+      if spec.choice == "pack" then
+        lines[#lines + 1] = ("%s: %s"):format(spec.label, tostring(spec.note))
+      elseif type(spec.flat) == "string" then
+        local using
+        if st.using then
+          using = ("using %d (primary)"):format(st.using)
+        else
+          using = "using the flat gold plate (token backup)"
+        end
+        lines[#lines + 1] = ("%s: %d %s, backup is a flat gold plate - %s"):format(
+          spec.label, spec.primary, mark(st.primaryOk), using)
       else
-        using = "using the pack's own art (fallback)"
+        local using
+        if st.using then
+          using = ("using %d (%s)"):format(st.using, tostring(st.via))
+        else
+          using = "using the pack's own art (fallback)"
+        end
+        lines[#lines + 1] = ("%s: %d %s, backup %d %s - %s"):format(
+          spec.label, spec.primary, mark(st.primaryOk),
+          spec.backup, mark(st.backupOk), using)
       end
-      lines[#lines + 1] = ("%s: %d %s, backup %d %s - %s"):format(
-        spec.label, spec.primary, mark(st.primaryOk),
-        spec.backup, mark(st.backupOk), using)
     end
   end
   return lines

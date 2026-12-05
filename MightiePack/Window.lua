@@ -744,33 +744,12 @@ function W._Ensure()
   -- (the band that used to carry it is gone). Its level is raised above
   -- the hosts, so a hosted panel filling its host can never take its
   -- clicks — the same +N level trick the nav buttons use.
-  -- Phase 2 groundwork: the close glyph from the client's own files, by
-  -- ID, when this client carries them — the toast close family's three
-  -- states, probed before the button exists. Unresolved, the
-  -- UIPanelCloseButton template stands exactly as it was (the template
-  -- is the client's own art too, drawn its own way).
-  local closeArtId = (type(T.ArtFile) == "function")
-    and T.ArtFile("closeButton") or nil
-  local close
-  if closeArtId then
-    close = newFrame("Button", nil, f)
-    if type(close) == "table" then
-      local spec = type(T.art) == "table" and T.art.closeButton or nil
-      call(close, "SetSize", 32, 32)
-      call(close, "SetNormalTexture", closeArtId)
-      if spec and type(spec.pushed) == "number" then
-        call(close, "SetPushedTexture", spec.pushed)
-      end
-      if spec and type(spec.highlight) == "number" then
-        call(close, "SetHighlightTexture", spec.highlight)
-      end
-      W.closeArt = closeArtId
-    end
-  end
-  if type(close) ~= "table" then
-    close = newFrame("Button", nil, f, "UIPanelCloseButton")
-      or newFrame("Button", nil, f)
-  end
+  -- The template button, by choice (Phase 2 fix pass): the groundwork
+  -- build probed the toast close glyph by ID and it rendered as a pale
+  -- blue X in a light box, so the slot is closed — the shipped template
+  -- (the red X in the brass square) is the button, and Theme's art
+  -- table records the choice for /mp texcheck to report honestly.
+  local close = newFrame("Button", nil, f, "UIPanelCloseButton") or newFrame("Button", nil, f)
   if type(close) == "table" then
     call(close, "ClearAllPoints")
     call(close, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -T.space.sm, -T.space.sm)
@@ -829,22 +808,28 @@ function W._Ensure()
       call(fs, "SetJustifyH", "LEFT")
     end
     btn.label = fs
-    -- Phase 2 groundwork: the current entry's glow, from the client's
-    -- own tab-highlight art when this client carries it. It lies over
-    -- the plate (BACKGROUND layer: above the backdrop fill, below the
-    -- label) and PaintNav shows it for the current entry only. The
-    -- theme's ArtApply hides it again when the slot did not resolve —
-    -- the plate and the accent bar below are then the whole story,
-    -- exactly as before.
+    -- Phase 2: the current entry's glow. The art is the dialog button's
+    -- own highlight — a warm gold wash (the groundwork's character-tab
+    -- highlight rendered blue-teal on this client and was retired).
+    -- It lies over the plate (BACKGROUND layer: above the backdrop
+    -- fill, below the label) and PaintNav shows it for the current
+    -- entry only. When this client does not carry the file, the slot's
+    -- backup is a flat gold plate from the theme's tokens (ArtFlat);
+    -- with neither, the plate and the accent bar below are the whole
+    -- story, exactly as before Phase 2.
     if type(btn.CreateTexture) == "function"
       and type(T.ArtApply) == "function" then
       local okHi, hi = pcall(btn.CreateTexture, btn, nil, "BACKGROUND")
       if okHi and type(hi) == "table" then
         call(hi, "SetPoint", "TOPLEFT", btn, "TOPLEFT", 1, -1)
         call(hi, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
-        local hr, hg, hb, ha = T.R("accent")
-        call(hi, "SetVertexColor", hr, hg, hb, ha)
-        if T.ArtApply(hi, "tabHi") then btn.artHi = hi end
+        if T.ArtApply(hi, "tabHi") then
+          local hr, hg, hb, ha = T.R("accent")
+          call(hi, "SetVertexColor", hr, hg, hb, ha)
+          btn.artHi = hi
+        elseif type(T.ArtFlat) == "function" and T.ArtFlat(hi, "tabHi") then
+          btn.artHi = hi
+        end
         call(hi, "Hide")
       end
     end
