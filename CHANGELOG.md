@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.55-beta] - 2026-12-05
+
+### Changed
+- **Your pools are now measured against the best you've carried, not the gear you happen to be wearing.** Every share the advisor computes — the tenth-of-a-pool fences, the one-to-one tests — divides by a stat pool read from your current gear, so one swap could move the yardstick itself: changing weapons dropped one player's healing pool from 62 to 32, and the same pair of bracers flipped verdicts because the same −2 Healing suddenly counted double. The advisor now remembers the largest pool it has seen you carry for each stat, per spec and per level, learned only from snapshots taken while you were unbuffed, and measures against that. A new level starts from the previous level's best until your own reads there replace it, stat by stat — a weaker read never lowers the mark. When that remembered pool is what decided a verdict, the item's detail line says so: "Healing pool: 62 (your best at 39), live 32." `/sf probe` prints the remembered pools, and `/sf probe reset <spec>` forgets one spec's.
+
 ## [0.3.54-beta] - 2026-12-05
 
 ### Fixed
