@@ -829,6 +829,17 @@ local function unitTooltipLine(unit)
     local okSecret, secret = pcall(isSecret, unit)
     if okSecret and secret then return nil end
   end
+  -- A player is never a skinning answer, whatever shape they are in:
+  -- a shapeshifted druid's creature type reads "Beast", so the Beast
+  -- check alone handed Jeremy's party member the line in Wailing
+  -- Caverns (Dec 5). The exclusion lives here, at the shared seam, so
+  -- both hook sites inherit it. A failed read falls through to the
+  -- guarded reads below, which fail silent on their own.
+  local unitIsPlayer = rawget(_G, "UnitIsPlayer")
+  if type(unitIsPlayer) == "function" then
+    local okPlayer, isPlayer = pcall(unitIsPlayer, unit)
+    if okPlayer and isPlayer then return nil end
+  end
   local ok, line = pcall(function()
     local creatureType = UnitCreatureType(unit)
     return FG.TooltipLine(UnitLevel(unit), creatureType)
