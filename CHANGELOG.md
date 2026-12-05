@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.56-beta] - 2026-12-05
+
+### Fixed
+- **The pool memory from 0.3.55-beta now actually learns.** On characters whose spec the advisor settles without a named profile — no Gear-for pick, and a talent read that doesn't resolve — verdicts still priced correctly, but the remembered pools were filed under a key that never existed, so nothing was ever learned and `/sf probe` reported an empty memory no matter how long you played. The memory is now filed under the same profile key your verdicts are priced by, for every character. And the probe's pool table now ends with the last learn attempt — when it happened, and either what it learned or the specific reason it was skipped ("stats modified (Intellect buff column +12)") — so a memory that isn't learning says why, in the open. Nothing about how verdicts are priced changes.
+
 ## [0.3.55-beta] - 2026-12-05
 
 ### Changed
