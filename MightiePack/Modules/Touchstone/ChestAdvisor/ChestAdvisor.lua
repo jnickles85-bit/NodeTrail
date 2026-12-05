@@ -2305,6 +2305,12 @@ local TOOLTIP_UI = {
 		UPGRADE     = "Upgrade",
 		NOT_UPGRADE = "Not an upgrade",
 		UNKNOWN     = "Can't judge",
+		-- Blocked is its own verdict kind (Jeremy, Dec 5, 2026): an
+		-- off-hand item the equipped two-hander makes unusable is not
+		-- a "can't judge" — nothing is missing, the slot is closed.
+		-- The bag walk records the kind where the off-hand gate's G0
+		-- decline lands (offHandGateVerdict below).
+		BLOCKED     = "Blocked",
 		-- Card t_3a744b4a: two DISPLAY words, not two new tokens. A weighted
 		-- row is still NOT_UPGRADE; which of these the player sees comes from
 		-- the sign of the weighted total. They live in this closed table so the
@@ -3002,12 +3008,313 @@ function TOOLTIP_UI.spiritNoteText()
 	return DECLINE_SPIRIT
 end
 
+-- The Blocked row's sentence (Jeremy, Dec 5, 2026 — his words for the
+-- kind): the pill says "Blocked", the reason says why, and neither
+-- borrows the engine's gate string. The STORED reason keeps the
+-- engine's named G0 string, so the diag ledger still names the rule
+-- that fired; this is the display translation, in the one place every
+-- window surface reads (the eligibility short form's own pattern).
+-- The Blocked kind has TWO causes (Jeremy, Dec 5, 2026): the equipped
+-- two-hander closing the off hand, and a level requirement the character
+-- has not reached — the cannot-equip family's level member, promoted out
+-- of Can't judge because a known bar is not missing data. The cause is
+-- read off the STORED reason, which for the level member is the family's
+-- own constant text (Verdict.cannotEquipReason's first branch, byte for
+-- byte); no client string is matched here. Both window surfaces and the
+-- tooltip compose from this one helper, so the cause can never be named
+-- two ways.
+local BLOCKED_LEVEL_LEAD = CANNOT_EQUIP_LEAD .. "requires level "
+local function blockedLevel(row)
+	local reason = type(row) == "table" and row.reason or nil
+	if type(reason) == "string"
+		and reason:sub(1, #BLOCKED_LEVEL_LEAD) == BLOCKED_LEVEL_LEAD then
+		local digits = reason:sub(#BLOCKED_LEVEL_LEAD + 1)
+		if digits ~= "" and digits:find("%D") == nil then
+			return digits
+		end
+	end
+	return nil
+end
+local function blockedCause(row)
+	local lvl = blockedLevel(row)
+	if lvl ~= nil then return "requires level " .. lvl .. "." end
+	return "your two-handed weapon uses both hands."
+end
+TOOLTIP_UI.blockedCause = blockedCause
+
+local BLOCKED_TEXT = "Blocked: your two-handed weapon uses both hands."
+TOOLTIP_UI.BLOCKED_TEXT = BLOCKED_TEXT
+
+-- The Blocked row's full sentence, as the window surfaces print it —
+-- composed here so the level form stands in the source as the player
+-- reads it, with the item's own level in it.
+local function blockedText(row)
+	local lvl = blockedLevel(row)
+	if lvl ~= nil then return "Blocked: requires level " .. lvl .. "." end
+	return BLOCKED_TEXT
+end
+TOOLTIP_UI.blockedText = blockedText
+
 function TOOLTIP_UI.displayReason(row)
 	if type(row) ~= "table" then return "" end
+	if row.verdict == "BLOCKED" then return blockedText(row) end
 	if eligibilitySuppressed(row) then return "eligibility unconfirmed" end
 	local reason = type(row.reason) == "string" and row.reason or ""
 	if TOOLTIP_UI.spiritUnmeasured(row) then return reason end
 	return reason .. TOOLTIP_UI.declineClause(row)
+end
+
+-- ── THE ROW TEXT (Jeremy, Dec 5, 2026): the headline leads ─────────────
+--
+-- The Upgrades row no longer opens with the engine's whole sentence.
+-- It leads with a HEADLINE — one sentence naming the deciding factor —
+-- and follows with DETAIL segments (the sized stat trade, the fence /
+-- veto mechanism, the profile caveat, the model's decline clause) that
+-- the tab caps at three visible lines between them, the full text
+-- staying in the item tooltip exactly as before.
+--
+-- COMPOSED FROM STRUCTURE ONLY. Every word below is built from the
+-- row's structured fields — the judgement record the scan carried off
+-- the comparator's detail (decidedBy, the fence/veto marks WITH their
+-- data, the sized movement as terms), the arbitration's state/context/
+-- driving term, or the weighted total. The stored reason prose is
+-- NEVER read here: a headline scraped out of a sentence would break
+-- the day the sentence is reworded, and would say nothing the fields
+-- did not already know. A shape whose decider is not in the fields —
+-- a weapon row the DPS fall-through decided inside compareWeapon,
+-- which returns no detail — answers nil, and the tab keeps that row's
+-- displayReason, unchanged, rather than inventing a headline.
+local ROW_MINUS = "\226\136\146"  -- U+2212, the engine's own minus sign
+
+local function rowAmt(n)
+	return string.format("%g", tonumber(n) or 0)
+end
+
+-- A pool share as the fences print it: nearest whole percent, "<1" for
+-- a share that rounds to zero (orderVerdict's poolPct, same rounding).
+local function rowPct(part, whole)
+	if type(part) ~= "number" or type(whole) ~= "number" or whole <= 0 then
+		return nil
+	end
+	local pct = part * 100 / whole
+	local rounded = math.floor(pct + 0.5)
+	if rounded == 0 and pct > 0 then return "<1" end
+	return string.format("%d", rounded)
+end
+
+local function rowLabel(word)
+	if Verdict and type(Verdict.orderStatLabel) == "function" then
+		return Verdict.orderStatLabel(word)
+	end
+	return tostring(word)
+end
+
+--- The row's headline and detail, or nil when this row's shape carries
+--- no structured decider (the tab then shows displayReason, as before).
+--- Returns headline, detail — detail nil when nothing follows.
+function TOOLTIP_UI.rowText(row)
+	if type(row) ~= "table" then return nil end
+	local v = row.verdict
+	if type(v) ~= "string" or v == "UNKNOWN" or v == "BLOCKED" then return nil end
+	local j = type(row.judgement) == "table" and row.judgement or nil
+
+	-- The sized trade, from the terms: "+33 Healing Power" /
+	-- "−1 Spirit", gains vs losses.
+	local gainsText, lossesText = nil, nil
+	if j and type(j.sized) == "table" then
+		local g, l = {}, {}
+		for _, t in ipairs(type(j.sized.gains) == "table" and j.sized.gains or {}) do
+			g[#g + 1] = "+" .. rowAmt(t.amount) .. " " .. tostring(t.label)
+		end
+		for _, t in ipairs(type(j.sized.losses) == "table" and j.sized.losses or {}) do
+			l[#l + 1] = ROW_MINUS .. rowAmt(t.amount) .. " " .. tostring(t.label)
+		end
+		if #g > 0 then gainsText = table.concat(g, ", ") end
+		if #l > 0 then lossesText = table.concat(l, ", ") end
+	end
+	local tradeText = (gainsText ~= nil and lossesText ~= nil)
+		and (gainsText .. " vs " .. lossesText) or nil
+
+	local headline, note = nil, nil
+	local headlineHasTrade = false
+	local arb = type(row.arbitration) == "table" and row.arbitration or nil
+	if arb ~= nil and type(arb.state) == "string" then
+		-- The model answered this pair: its state, its context and its
+		-- driving term are the decider — the arbitrated tooltip line's
+		-- own grammar, read off the same fields.
+		if arb.state == "SIDEGRADE" then
+			headline = "Sidegrade — " .. TOOLTIP_UI.contextLabel(arb.context)
+				.. ", too close to call on output."
+		elseif arb.state == "UPGRADE" or arb.state == "NOT_UPGRADE" then
+			headline = TOOLTIP_UI.word(arb.state) .. " — "
+				.. TOOLTIP_UI.contextLabel(arb.context)
+				.. ", decided by " .. TOOLTIP_UI.drivingPhrase(arb.driving) .. "."
+		end
+		-- A state with no word falls through to the ordinal fields,
+		-- exactly as arbitratedLines refuses it and falls through.
+	end
+	if headline == nil and j ~= nil and type(j.levelingVetoed) == "table" then
+		-- The leveling veto (Jeremy's own example, Dec 5): the tripping
+		-- arm, its share of its pool, the pool itself, and what the pair
+		-- was bought for — every number from the veto's data.
+		local d = j.levelingVetoed
+		local pct = rowPct(d.loss, d.pool)
+		if pct ~= nil then
+			local arm = d.word == "WeaponDps" and "weapon DPS"
+				or d.word == "SpellDamage" and "spell damage"
+				or rowLabel(d.word)
+			local gain = gainsText
+			if gain == nil and d.gainWord ~= nil and type(d.gain) == "number" then
+				gain = "+" .. rowAmt(d.gain) .. " " .. rowLabel(d.gainWord)
+			end
+			headline = "Not worth it: gives up " .. pct .. "% of your " .. arm
+				.. " (" .. rowAmt(d.pool) .. " now)"
+				.. (gain ~= nil and (" for " .. gain) or "") .. "."
+			note = "While leveling, a loss this spec does not price is not "
+				.. "forgiven past a tenth of its pool."
+		end
+	end
+	if headline == nil and j ~= nil and type(j.gainFenced) == "table" then
+		local d = j.gainFenced
+		local pct = (d.word ~= nil) and rowPct(d.gain, d.pool) or nil
+		if pct ~= nil then
+			headline = "Not worth it: the +" .. rowAmt(d.gain) .. " "
+				.. rowLabel(d.word) .. " you'd gain is only " .. pct
+				.. "% of your " .. rowAmt(d.pool)
+				.. ", and the losses add up past a tenth."
+		end
+	end
+	if headline == nil and v == "UPGRADE" and j ~= nil
+		and type(j.mirrorUpgraded) == "table" then
+		local d = j.mirrorUpgraded
+		local gp, lp = rowPct(d.gain, d.gainPool), rowPct(d.loss, d.pool)
+		if gp ~= nil and lp ~= nil then
+			headline = "Upgrade: +" .. rowAmt(d.gain) .. " "
+				.. rowLabel(d.gainWord) .. " (" .. gp .. "% of your "
+				.. rowAmt(d.gainPool) .. ") outweighs the " .. rowAmt(d.loss)
+				.. " " .. rowLabel(d.word) .. " (" .. lp .. "% of "
+				.. rowAmt(d.pool) .. ") you'd give up."
+			if type(d.others) == "table" and #d.others > 0 then
+				note = "The gain's share is also more than the other losses' "
+					.. "shares added together."
+			else
+				note = "And nothing else priced is given up."
+			end
+			headlineHasTrade = tradeText ~= nil
+		end
+	end
+	if headline == nil and (v == TRADE_OFF_VERDICT or v == "TRADE_OFF")
+		and j ~= nil and type(j.mirrorFenced) == "table" then
+		local d = j.mirrorFenced
+		local lp = rowPct(d.loss, d.pool)
+		if lp ~= nil then
+			headline = "Trade-off: +" .. rowAmt(d.gain) .. " "
+				.. rowLabel(d.gainWord) .. " against " .. ROW_MINUS
+				.. rowAmt(d.loss) .. " " .. rowLabel(d.word)
+				.. " — too close for the top-stat rule to settle."
+			note = "The deciding loss is only " .. lp .. "% of your "
+				.. rowAmt(d.pool) .. " " .. rowLabel(d.word) .. "."
+			headlineHasTrade = tradeText ~= nil
+		end
+	end
+	if headline == nil and type(row.tiebreak) == "string" and row.tiebreak ~= "" then
+		local word = (v == "UPGRADE") and TOOLTIP_UI.words.UPGRADE
+			or TOOLTIP_UI.words.NOT_UPGRADE
+		headline = word .. ": decided by the tiebreaker (" .. row.tiebreak .. ")."
+	end
+	if headline == nil and type(row.weighted) == "number" then
+		local num = (Verdict and type(Verdict.numText) == "function")
+			and Verdict.numText(row.weighted) or tostring(row.weighted)
+		if v == "UPGRADE" then
+			headline = "Upgrade: ahead on the weighted total (" .. num .. ")."
+		elseif row.weighted < 0 then
+			headline = "Not an upgrade: behind on the weighted total (" .. num .. ")."
+		else
+			headline = "No change: the weighted total is level (" .. num .. ")."
+		end
+	end
+	local decidedBy = (j ~= nil and j.decidedBy) or row.decidedBy
+	local orderOutcome = (j ~= nil and j.orderOutcome) or row.orderOutcome
+	if headline == nil then
+		if v == "UPGRADE" then
+			if decidedBy ~= nil then
+				headline = "Upgrade: decided by " .. rowLabel(decidedBy) .. "."
+			elseif gainsText ~= nil then
+				headline = "Upgrade: " .. gainsText .. "."
+			end
+		elseif v == "NOT_UPGRADE" then
+			if orderOutcome == "no change" then
+				headline = "No change: nothing ranked moves either way."
+			elseif decidedBy ~= nil then
+				headline = "Not an upgrade: decided by " .. rowLabel(decidedBy) .. "."
+			end
+		elseif v == TRADE_OFF_VERDICT or v == "TRADE_OFF" then
+			local tot = (j ~= nil and j.tradeOffText) or row.tradeOffText
+			if tradeText ~= nil then
+				headline = "Trade-off: " .. tradeText .. " — your call."
+				headlineHasTrade = true
+			elseif type(tot) == "string" and tot ~= "" then
+				headline = tot .. " — your call."
+			end
+		end
+	end
+	if headline == nil then return nil end
+
+	-- The pool fence's name, on the downgrade it blocked (finish names
+	-- it in the reason; the row names it here, from the same data).
+	if note == nil and v == "NOT_UPGRADE" and j ~= nil
+		and type(j.poolFenced) == "table" and #j.poolFenced > 0 then
+		local f0 = nil
+		for _, f in ipairs(j.poolFenced) do
+			if type(f) == "table" and type(f.loss) == "number"
+				and type(f.pool) == "number" and f.pool > 0 then
+				if f0 == nil or f.loss * f0.pool > f0.loss * f.pool then f0 = f end
+			end
+		end
+		if f0 ~= nil then
+			local pct = rowPct(f0.loss, f0.pool)
+			if pct ~= nil then
+				note = "The " .. rowAmt(f0.loss) .. " " .. rowLabel(f0.word)
+					.. " you'd give up is " .. pct .. "% of your "
+					.. rowAmt(f0.pool)
+					.. " — more than a tenth, so the top-stat rule does not forgive it."
+			end
+		end
+	end
+
+	-- ── The detail segments ──────────────────────────────────────────
+	local segs = {}
+	-- The sized trade, unless the headline already states both sides
+	-- (the mirror pair and the plain trade-off name them there).
+	if tradeText ~= nil and not headlineHasTrade then
+		segs[#segs + 1] = tradeText
+	end
+	if note ~= nil then segs[#segs + 1] = note end
+	local speedNote = j ~= nil and j.speedNote or nil
+	if type(speedNote) == "string" and speedNote ~= "" then
+		segs[#segs + 1] = speedNote
+	end
+	local caveat = (j ~= nil and j.caveat) or row.caveat
+	if type(caveat) == "string" and caveat ~= "" then
+		segs[#segs + 1] = caveat
+	end
+	-- The healer-model note: the role hint the seam marked on the
+	-- detail (never read off the reason prose), in the engine's own
+	-- published words.
+	if j ~= nil and j.healerHint == true and Verdict
+		and type(Verdict.HEALER_ROLE_HINT) == "string" then
+		segs[#segs + 1] = Verdict.HEALER_ROLE_HINT
+	end
+	-- The healer-model note: the model's decline clause, as its own
+	-- segment. The spirit clause stays off the row (Dec 4 ruling: it
+	-- prints once above the list, and in the tooltip).
+	if not TOOLTIP_UI.spiritUnmeasured(row) then
+		local declineSeg = TOOLTIP_UI.declineClause(row)
+		if declineSeg ~= "" then
+			segs[#segs + 1] = (declineSeg:gsub("^%s+", ""))
+		end
+	end
+	return headline, (#segs > 0 and table.concat(segs, " ") or nil)
 end
 
 -- ---- Step 3 C7 (card t_8e171c28): THE TOTALS SNAPSHOT ----------------------
@@ -3935,6 +4242,16 @@ local function verdictLines(row, order)
 		if detail and showDetail then
 			out[#out + 1] = { text = TOOLTIP_GREY .. detail, colour = "grey" }
 		end
+	elseif row.verdict == "BLOCKED" then
+		-- Blocked (Jeremy, Dec 5, 2026): the slot is closed by the
+		-- equipped two-hander — a fact, not a missing reading, so the
+		-- line names the kind and the cause and never "Can't judge".
+		-- Grey, like every other non-answer.
+		out[#out + 1] = {
+			text = TOOLTIP_GREY .. TOOLTIP_PREFIX .. TOOLTIP_UI.words.BLOCKED
+				.. " — " .. blockedCause(row),
+			colour = "grey",
+		}
 	elseif cannotEquipTail(row) ~= nil then
 		-- Card t_8d3af71d: the client has DECIDED against this character, so the
 		-- line reads as a cannot-EQUIP — the item's requirement, no gain (there
@@ -5731,6 +6048,24 @@ end
 -- inside this same scope, calls twoHandCombinedWorn directly as a local.
 ChestAdvisor._twoHandCombinedWorn = twoHandCombinedWorn
 
+-- The verdict kind for an off-hand gate decline (Jeremy, Dec 5, 2026).
+-- G0 — the equipped two-hander closes the off-hand slot — is its own
+-- kind, BLOCKED: nothing failed to read, the slot is simply closed,
+-- and "Can't judge" must stay the word for a genuinely missing
+-- reading. Every other decline (G1–G6) keeps UNKNOWN. The comparison
+-- is against the engine's own published constant (Verdict.REASON.G0),
+-- never a copied string, so a reworded gate cannot silently unmap it.
+local function offHandGateVerdict(decline)
+	if decline ~= nil and Verdict and type(Verdict.REASON) == "table"
+		and decline == Verdict.REASON.G0 then
+		return "BLOCKED"
+	end
+	return "UNKNOWN"
+end
+-- Published for the bag walk, which runs in a later scope (the standing
+-- rule above: locals here are published on the table for the walks).
+ChestAdvisor._offHandGateVerdict = offHandGateVerdict
+
 -- The judgement: the SAME comparator the bag walk uses, on a reward candidate.
 -- Returns verdict, reason, row. Branch order matches the bag walk exactly:
 -- weapon -> off-hand decline -> unresolved role/order -> armour evaluate.
@@ -5801,7 +6136,7 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 		-- judgement — same order as the bag walk.
 		if isOffHandWeaponRow and type(Verdict.offHandGate) == "function" then
 			local ohDecline = Verdict.offHandGate(loc, wornOffLoc, mainHandLoc, offHandSpec)
-			if ohDecline ~= nil then return done("UNKNOWN", ohDecline) end
+			if ohDecline ~= nil then return done(offHandGateVerdict(ohDecline), ohDecline) end
 		end
 		-- Tier C path. Card t_119d120c: the reader is the ONE item reader —
 		-- weapons were simply its first callers.
@@ -5854,7 +6189,17 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 				-- phraser as the armour gate (Verdict.cannotEquipReason); this
 				-- path owns no second wording. The two arms below are the
 				-- refusals and keep their sentences byte for byte.
-				return done("UNKNOWN", Verdict.cannotEquipReason(candLines, spec))
+				local ceReason = Verdict.cannotEquipReason(candLines, spec)
+				-- The level member of the family is Blocked, not Can't
+				-- judge (Jeremy, Dec 5, 2026) — the same promotion the
+				-- armour gate makes inside Verdict.evaluate. Guarded like
+				-- the compareWeapon read below: a Verdict.lua that
+				-- predates the helper keeps the UNKNOWN it always had.
+				if type(Verdict.cannotEquipLevel) == "function"
+					and Verdict.cannotEquipLevel(candLines, spec) ~= nil then
+					return done("BLOCKED", ceReason)
+				end
+				return done("UNKNOWN", ceReason)
 			elseif type(issecretvalue) == "function" and issecretvalue(canUseV) then
 				return done("UNKNOWN", "the client returned the secret-value sentinel")
 			end
@@ -5913,7 +6258,7 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 	if Verdict and type(Verdict.offHandGate) == "function" then
 		offHandDecline = Verdict.offHandGate(loc, wornOffLoc, mainHandLoc, offHandSpec)
 	end
-	if offHandDecline ~= nil then return done("UNKNOWN", offHandDecline) end
+	if offHandDecline ~= nil then return done(offHandGateVerdict(offHandDecline), offHandDecline) end
 
 	local order = spec and spec.order
 	if order == nil then
@@ -8930,7 +9275,9 @@ ChestAdvisor.scan = function()
 						-- hand; G4: the worn slot holds another off-hand class)
 						-- outranks the judgement — the slot is not available, so
 						-- there is nothing to judge. Named reason, no marker.
-						v, reason = "UNKNOWN", offHandDecline
+						-- G0 alone carries the BLOCKED kind (the published
+						-- offHandGateVerdict, defined with the quest path).
+						v, reason = ChestAdvisor._offHandGateVerdict(offHandDecline), offHandDecline
 					elseif isWeaponRow then
 						-- The weapon read is the SAME reader every other
 						-- path uses (card t_119d120c): C_TooltipInfo
@@ -9010,6 +9357,14 @@ ChestAdvisor.scan = function()
 									-- the generic sentence inside the phraser
 									-- rather than guessing a requirement.
 									reason = Verdict.cannotEquipReason(lines, spec)
+									-- The level member of the family is
+									-- Blocked, not Can't judge (Jeremy,
+									-- Dec 5, 2026) — the same promotion the
+									-- quest path above makes.
+									if type(Verdict.cannotEquipLevel) == "function"
+										and Verdict.cannotEquipLevel(lines, spec) ~= nil then
+										v = "BLOCKED"
+									end
 								elseif type(issecretvalue) == "function"
 									and issecretvalue(canUseV) then
 									reason = "the client returned the secret-value sentinel"
@@ -9086,7 +9441,7 @@ ChestAdvisor.scan = function()
 							end
 						end
 					elseif offHandDecline ~= nil then
-						v, reason = "UNKNOWN", offHandDecline
+						v, reason = ChestAdvisor._offHandGateVerdict(offHandDecline), offHandDecline
 					elseif classIsUnknown then
 						v = "UNKNOWN"
 						if order == nil and (not type(roleLabel) or roleLabel == "class") then
@@ -9167,6 +9522,34 @@ ChestAdvisor.scan = function()
 							arbitration = (type(arbDet) == "table"
 								and type(arbDet.arbitration) == "table")
 								and arbDet.arbitration or nil,
+							-- The order detail's structured fields, carried
+							-- flat for the window row's headline (Jeremy,
+							-- Dec 5, 2026): the deciding stat, the fence /
+							-- veto marks with their data, and the sized
+							-- movement as terms. Read from arbDet — the
+							-- detail BOTH paths produce (evaluate's w2 on
+							-- the armour path, compareWeapon's detail on
+							-- the weapon path, whose rows never carried
+							-- decidedBy before) — and kept under its own
+							-- key so no existing reader of the flat fields
+							-- above changes what it sees. nil when the
+							-- comparator produced no detail (the DPS-only
+							-- fall-through): those rows keep the stored
+							-- reason as their row text.
+							judgement = (type(arbDet) == "table") and {
+								decidedBy = arbDet.decidedBy,
+								orderOutcome = arbDet.orderOutcome,
+								speedNote = arbDet.speedNote,
+								healerHint = arbDet.healerHint,
+								caveat = arbDet.caveat,
+								tradeOffText = arbDet.tradeOffText,
+								poolFenced = arbDet.poolFenced,
+								gainFenced = arbDet.gainFenced,
+								levelingVetoed = arbDet.levelingVetoed,
+								mirrorFenced = arbDet.mirrorFenced,
+								mirrorUpgraded = arbDet.mirrorUpgraded,
+								sized = arbDet.sized,
+							} or nil,
 							role = roleLabel,
 							-- Card t_3a744b4a: the weighted total this row was decided on
 							-- and the profile that supplied the weights. Two scalars, so a

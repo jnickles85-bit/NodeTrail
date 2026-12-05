@@ -217,9 +217,13 @@ end
 
 --- Count the advisor's own verdict list: how many rows, how many are worth
 --- taking (an UPGRADE — the verdict that means "equip it"), how many are
---- trade-offs, how many were refused, and how many the advisor could not
+--- trade-offs, how many were refused, how many the advisor could not
 --- judge (UNKNOWN — its own word is "Can't judge", and a row it could not
---- judge is not a refusal; Wonder audit A-10). The parts add up to the total.
+--- judge is not a refusal; Wonder audit A-10), and how many are BLOCKED
+--- (Dec 5, 2026: an off-hand item the equipped two-hander makes unusable
+--- — its own kind, counted in the total and in NO tile: the four tiles
+--- keep their four buckets, and a blocked row is not a can't-judge). The
+--- parts add up to the total.
 function W.Summary()
   local rows = {}
   local ca = rawget(_G, "ChestAdvisor")
@@ -228,7 +232,7 @@ function W.Summary()
     if ok and type(list) == "table" then rows = list end
   end
   local trade = tradeOffToken()
-  local out = { total = 0, upgrade = 0, tradeoff = 0, refused = 0, unknown = 0, worth = 0 }
+  local out = { total = 0, upgrade = 0, tradeoff = 0, refused = 0, unknown = 0, blocked = 0, worth = 0 }
   -- pairs(), not ipairs(): the list is keyed by item link (see above).
   for _, r in pairs(rows) do
     if type(r) == "table" then
@@ -240,6 +244,8 @@ function W.Summary()
         out.tradeoff = out.tradeoff + 1
       elseif v == "UNKNOWN" then
         out.unknown = out.unknown + 1
+      elseif v == "BLOCKED" then
+        out.blocked = out.blocked + 1
       else
         out.refused = out.refused + 1
       end
@@ -286,7 +292,11 @@ function W.PaintNav(key)
   local current = navActive(key)
   local hovered = btn._hover == true
   if type(btn.label) == "table" then
-    local token = current and "accent" or (hovered and "text" or "textMuted")
+    -- The current entry's word is DARK (Jeremy, Dec 5, 2026): it sits on
+    -- the flat gold plate (the tabHi art shown below), where the gold
+    -- accent word was gold on gold. Inactive and hovered entries keep
+    -- the words they had.
+    local token = current and "navActiveText" or (hovered and "text" or "textMuted")
     local r, g, b, a = T.R(token)
     call(btn.label, "SetTextColor", r, g, b, a)
   end
@@ -1170,7 +1180,10 @@ function W.AttachTouchstone()
     -- Not created yet: the vendored entry point creates it, selects a tab and
     -- may show the splash.
     if type(W._sfShowMain) == "function" then
-      pcall(W._sfShowMain, "upgrades")
+      local ok, err = pcall(W._sfShowMain, "upgrades")
+      if not ok and type(pkg.ReportCaughtError) == "function" then
+        pkg.ReportCaughtError("the window attach", err)
+      end
       main = rawget(_G, "StatForgeMainFrame")
     end
   end
