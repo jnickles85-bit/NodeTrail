@@ -582,6 +582,7 @@ THE MIRROR FENCE'S UPGRADE TIER (Mightie, Dec 3, 2026, later the same evening: P
 THE LEVELING VETO (Mightie, Dec 3, 2026, late evening — Bruce's proposal from the Pair A ruling, built on his word: "lets finish what we can"). The ordinal layer in this patch gains Verdict.LEVELING_VETO_NUM/DEN, the computation beside the gain fence in Verdict.orderVerdict, and the finish-funnel conversion behind the gain fence's: in the Leveling context only, below 60, for a profile pricing neither spell damage nor spell power, a spell-damage or weapon-DPS loss of more than a tenth of its pool converts an Upgrade earned on the profile's dominant stat to a Trade-off — closing the hole the gain fence leaves, since it only acts when the top-stat gain is small. The converted line names the veto: the tripping loss with the larger share of its pool, with that share. poolFromTotals also folds the snapshot's bonusDamage in as the SpellDamage pool, on the same copy as the Healing fold — inert until the upstream +damage totals read lands and the pack re-pins; the fold alone changes no verdict. Proof pairs and boundaries are pinned in tests/touchstone_leveling_veto_spec.lua; the gain fence spec's sections B, C, D and F are amended to the veto's readings, each still pinning that the gain fence itself does not bind there. Grid: 82,656 cases, 388 flips, all UPGRADE to TRADE_OFF, Leveling only, profiles pricing neither damage word only.
 THE FENCE LINES NAME THE VETO EVERYWHERE (Jeremy, Dec 4, 2026, on the ten sample lines he reviewed for the v0.3.46 re-pin — 'They read right. Cut v0.3.46' — and, in the same message, this text-only follow-up). Two naming gaps the samples exposed, closed with reason text only: (1) when the pool fence blocks a loss and the pair then loses on its merits (sample #2, Protection (Offensive): the lopsided line dropped the veto's name), the Not-an-upgrade line now still names the blocked veto — the blocked loss with the largest share of its pool, ties named together — in the pool fence's own idiom; Trade-off outcomes keep the lines the fences already give them. (2) When the mirror fence's upgrade tier fails on its combined-losses test alone (samples #7/#8/#10), the Trade-off line now names what failed it: a single composing loss in Jeremy's shape ('but you'd give up 67% of your Spell Damage, so it stays a Trade-off'), several named together with their combined share; a failure on the 3-to-1 test alone keeps the plain mirror line. No verdict changes and no detail-mark changes: the zero-flip grid (82,656 cases, pools with and without a SpellDamage entry) shows 0 verdict flips, 0 mark changes, and reason differences only as strict suffix appends in those two situations (1,340 + 936 merits-loss namings, 576 + 400 tier namings). Pinned in tests/touchstone_sd_pool_spec.lua sections C and D; three of its checks fail on the v0.3.46 tree, on the new-line assertions only.
 THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build): the mirror fence's upgrade tier now keys its test (i) multiple by context — in the Leveling context below 60 it stands at 1-to-1 strictly greater (Verdict.MIRROR_UPGRADE_LEVELING_NUM/DEN = 1/1, gain * pool > loss * gainPool), while Dungeon and Raid keep the Dec 3 ruling's 3-to-1 >=. Test (ii) is unchanged everywhere. The upgrade clause names the multiple it used ('a bigger share than the top stat loses' at 1-to-1; 'three times the share' at 3-to-1). His proof pairs: Silkstream Cuffs (1.26-to-1) and Windchaser Cuffs (2.27-to-1) against Elder's Bracers of the Channeler, pools Intellect 123 / Healing 62 — Trade-off before, Upgrade in Leveling now, Trade-off still in Raid.
+THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the 1-to-1 grid audit: "hold #189. Fix the veto gate"). The leveling veto's arming gate — the candidate gained the profile's dominant stat — never met a mirror-fence pair, which gains the dominated word by construction, so the tier's Upgrades rode past it: the audit counted 145 Leveling corpus pairs the tier had upgraded over the corpus's unpriced damage arm (−20 spell damage, 67% of its pool; −6 weapon DPS, 38%) with no veto, 51 of them new at the 1-to-1 and 94 the tier had already converted at 3-to-1, though the funnel's comment claimed the veto catches an Upgrade "whatever exit produced it". The veto block now computes its two arms and its naming pick once, whether or not a dominant word was gained; the dominance veto is built from that pick exactly as before, and the same pick is carried to the mirror fence, which names it on the pair its tier converts — the veto's own clause, with the tier's qualifying gain standing where the dominance text names the dominant gain — and the finish funnel applies it where the tier produces the Upgrade. Same scope as the veto itself: Leveling only, below 60, profiles pricing neither damage word; a pair the tier did not convert keeps the mirror fence's own line. Grid: 82,656 cases, both pool modes — the 145 pairs convert to Trade-off; the 1-to-1 flips without the damage arm stay Upgrade (61 with a spell-damage pool, 51 without — the other 10 are Arcane/Elemental pairs that need the pool to be mirror pairs at all); nothing outside Leveling moves. Pinned in tests/touchstone_mirror_fence_spec.lua section I, with section H's live cuffs pairs carrying his full pools (SpellDamage 54: their −2 loss is ≈4% of it, under the tenth, and both Upgrades stand).
 @@ -347,8 +347,10 @@
  -- candidate replaces, so the worn item is what it must be measured against.
  -- For the slots that HAVE an armor type, and only when the worn material is
@@ -1076,7 +1077,7 @@ THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4201,12 +4530,3977 @@
+@@ -4201,12 +4530,4055 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -3638,6 +3639,21 @@ THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build
 +-- damage term does today. The converted line names the veto: the
 +-- tripping loss with the larger share of its pool, with that
 +-- share.
++--
++-- THE VETO ON THE TIER'S UPGRADE (Jeremy, Dec 4, 2026, on the
++-- 1-to-1 grid audit). The arming condition above was written for
++-- the dominance path — the candidate gained the dominant stat —
++-- and the mirror fence's upgrade tier, which converts a pair that
++-- LOST the dominant stat, never met it: the audit counted 145
++-- Leveling corpus pairs the tier had upgraded over an unpriced
++-- damage loss over the line (51 of them new at the 1-to-1), none
++-- vetoed, though the finish funnel's own comment claimed the
++-- veto catches an Upgrade "whatever exit produced it". The claim
++-- is now true: the same arms, thresholds and naming arm on the
++-- tier's Upgrade as well, and the tier's converted line names the
++-- veto the same way. The dominance path is unchanged, and a pair
++-- the tier did not convert keeps the mirror fence's own line —
++-- the veto names only its conversions.
 +Verdict.LEVELING_VETO_NUM = 1
 +Verdict.LEVELING_VETO_DEN = 10
 +
@@ -3933,8 +3949,14 @@ THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build
 +	-- here, beside the gain fence it extends, and applied in the
 +	-- finish funnel below — an Upgrade it catches is a Trade-off,
 +	-- whatever exit produced it, provided the gain fence did not
-+	-- already convert the pair.
++	-- already convert the pair. The mirror fence's tier produces
++	-- its Upgrade inside that funnel, after the funnel's veto
++	-- step, so the arms are picked here for the tier as well:
++	-- mirrorVetoPick carries the same pick, and the mirror block
++	-- below builds the tier's own veto text from it (Jeremy,
++	-- Dec 4, 2026 — the audit's 145).
 +	local levelingVeto = nil
++	local mirrorVetoPick = nil
 +	do
 +		local vnum = tonumber(Verdict.LEVELING_VETO_NUM) or 1
 +		local vden = tonumber(Verdict.LEVELING_VETO_DEN) or 10
@@ -3958,50 +3980,60 @@ THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build
 +					end
 +				end
 +			end
-+			if #domGain > 0 then
-+				table.sort(domGain)
-+				-- The two arms. Each is the pool fence's exact
-+				-- compare against its own pool; a loss with no pool
-+				-- read cannot trip its arm.
-+				local arms = {}
-+				local sdDelta = ((tonumber(candStats.SpellDamage) or 0)
-+					+ (tonumber(candStats.SpellPower) or 0))
-+					- ((tonumber(eqStats.SpellDamage) or 0)
-+					+ (tonumber(eqStats.SpellPower) or 0))
-+				if sdDelta < 0 then
-+					local p = tonumber(pool.SpellDamage)
-+					if type(p) == "number" and p > 0
-+						and (-sdDelta) * vden > p * vnum then
-+						arms[#arms + 1] = { word = "SpellDamage", loss = -sdDelta, pool = p }
++			-- The two arms. Each is the pool fence's exact compare
++			-- against its own pool; a loss with no pool read cannot
++			-- trip its arm. They are computed whether or not the
++			-- candidate gained a dominant word: the dominance path
++			-- below is the only one that ever armed on them, but
++			-- the mirror tier's Upgrade needs the same pick, and
++			-- the pick must be one computation, not two.
++			local arms = {}
++			local sdDelta = ((tonumber(candStats.SpellDamage) or 0)
++				+ (tonumber(candStats.SpellPower) or 0))
++				- ((tonumber(eqStats.SpellDamage) or 0)
++				+ (tonumber(eqStats.SpellPower) or 0))
++			if sdDelta < 0 then
++				local p = tonumber(pool.SpellDamage)
++				if type(p) == "number" and p > 0
++					and (-sdDelta) * vden > p * vnum then
++					arms[#arms + 1] = { word = "SpellDamage", loss = -sdDelta, pool = p }
++				end
++			end
++			local cdps, edps = tonumber(candStats.WeaponDps), tonumber(eqStats.WeaponDps)
++			if cdps ~= nil and edps ~= nil and cdps < edps then
++				local p = tonumber(pool.WeaponDps) or edps
++				if type(p) == "number" and p > 0
++					and (edps - cdps) * vden > p * vnum then
++					arms[#arms + 1] = { word = "WeaponDps", loss = edps - cdps, pool = p }
++				end
++			end
++			if #arms > 0 then
++				-- The veto, named: the tripping loss with the
++				-- largest share of its own pool (ties named
++				-- together), picked by cross-multiplication so
++				-- the choice is exact, like the fence itself.
++				local veto, vetoNames = nil, {}
++				for _, t in ipairs(arms) do
++					if veto == nil
++						or t.loss * veto.pool > veto.loss * t.pool then
++						veto = t
++						vetoNames = { Verdict.orderStatLabel(t.word) }
++					elseif t.loss * veto.pool == veto.loss * t.pool then
++						vetoNames[#vetoNames + 1] = Verdict.orderStatLabel(t.word)
 +					end
 +				end
-+				local cdps, edps = tonumber(candStats.WeaponDps), tonumber(eqStats.WeaponDps)
-+				if cdps ~= nil and edps ~= nil and cdps < edps then
-+					local p = tonumber(pool.WeaponDps) or edps
-+					if type(p) == "number" and p > 0
-+						and (edps - cdps) * vden > p * vnum then
-+						arms[#arms + 1] = { word = "WeaponDps", loss = edps - cdps, pool = p }
-+					end
++				local lossWords = {}
++				for _, t in ipairs(arms) do
++					lossWords[#lossWords + 1] = t.word
 +				end
-+				if #arms > 0 then
-+					-- The veto, named: the tripping loss with the
-+					-- largest share of its own pool (ties named
-+					-- together), picked by cross-multiplication so
-+					-- the choice is exact, like the fence itself.
-+					local veto, vetoNames = nil, {}
-+					for _, t in ipairs(arms) do
-+						if veto == nil
-+							or t.loss * veto.pool > veto.loss * t.pool then
-+							veto = t
-+							vetoNames = { Verdict.orderStatLabel(t.word) }
-+						elseif t.loss * veto.pool == veto.loss * t.pool then
-+							vetoNames[#vetoNames + 1] = Verdict.orderStatLabel(t.word)
-+						end
-+					end
-+					local lossWords = {}
-+					for _, t in ipairs(arms) do
-+						lossWords[#lossWords + 1] = t.word
-+					end
++				-- The same pick, carried to the mirror fence: if
++				-- its tier converts this pair, the funnel applies
++				-- the veto there, with the tier's gain standing
++				-- where the dominance text names the dominant gain.
++				mirrorVetoPick = { veto = veto, vetoNames = vetoNames,
++					lossWords = lossWords, arms = arms }
++				if #domGain > 0 then
++					table.sort(domGain)
 +					levelingVeto = {
 +						text = Verdict.tradeOffText(domGain, lossWords),
 +						clause = (" — the %s you'd give up is %s%% "
@@ -4220,6 +4252,32 @@ THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build
 +							pool = best.pool, gainWord = best.gainWord,
 +							gain = best.gain, gainPool = best.gainPool,
 +							others = terms }
++						-- THE LEVELING VETO ON THE TIER'S UPGRADE
++						-- (Jeremy, Dec 4, 2026): the veto block's
++						-- pick, named on the pair the tier just
++						-- converted — the veto's own clause verbatim,
++						-- with the tier's qualifying gain standing
++						-- where the dominance veto's text names the
++						-- dominant gain. The funnel applies it where
++						-- the Upgrade is produced; a pair the tier
++						-- did not convert never sees it.
++						if mirrorVetoPick ~= nil then
++							local pick = mirrorVetoPick
++							mirrorFence.veto = {
++								text = Verdict.tradeOffText({ best.gainWord },
++									pick.lossWords),
++								clause = (" — the %s you'd give up is %s%% "
++									.. "of the %s %s you have, more than a tenth, "
++									.. "and this spec does not price it — while "
++									.. "leveling, that loss is not forgiven")
++									:format(table.concat(pick.vetoNames, " and "),
++										poolPct(pick.veto.loss, pick.veto.pool),
++										string.format("%g", pick.veto.pool),
++										Verdict.orderStatLabel(pick.veto.word)),
++								data = { word = pick.veto.word, loss = pick.veto.loss,
++									pool = pick.veto.pool, losses = pick.arms },
++							}
++						end
 +					else
 +						-- The tier failed on (ii) alone: test (i)
 +						-- passed, but the gain's share did not beat the
@@ -4307,6 +4365,27 @@ THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build
 +				reason = Verdict.orderReason(profile, "upgrade", decidedBy, src)
 +					.. mirrorFence.upgradeClause
 +				upgradedTier = mirrorFence.upgradeData
++				-- The leveling veto on the tier's Upgrade: the
++				-- funnel's veto step above ran before this
++				-- conversion existed, so the veto is applied
++				-- here, where the Upgrade is produced —
++				-- "whatever exit produced it" (Jeremy, Dec 4,
++				-- 2026). A pair that also gained a dominant word
++				-- keeps the dominance veto's own text; the
++				-- tier's pick names the tier's gain. The
++				-- converted pair is a Trade-off like any other
++				-- vetoed pair, and the detail credits the veto,
++				-- not the tier.
++				local tierVeto = levelingVeto or mirrorFence.veto
++				if tierVeto ~= nil then
++					verdict = TRADE_OFF
++					kind = "trade-off"
++					tradeOffText = tierVeto.text
++					reason = Verdict.orderReason(profile, "trade-off", decidedBy, src,
++						tierVeto.text) .. tierVeto.clause
++					vetoed = tierVeto.data
++					upgradedTier = nil
++				end
 +			else
 +				verdict = TRADE_OFF
 +				kind = "trade-off"
@@ -5060,7 +5139,7 @@ THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4565,6 +8859,15 @@
+@@ -4565,6 +8937,15 @@
  	if type(totals) ~= "table" then return nil end
  	local A = rawget(_G, "Arbitration")
  	if type(A) ~= "table" or type(A.judge) ~= "function" then return nil end
@@ -5076,7 +5155,7 @@ THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build
  	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
  	if not ok then return nil end
  	if type(v) ~= "table" then
-@@ -4586,10 +8889,15 @@
+@@ -4586,10 +8967,15 @@
  	-- §4.4, in ONE place: the survival axis may only speak inside the band.
  	if v.state == "SIDEGRADE" then
  		local sv = survivalVerdict(v.survival)
@@ -5093,7 +5172,7 @@ THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build
  				reason = reason:sub(1, pos - 1) .. SURVIVAL_SENTENCE[sv]
  					.. reason:sub(pos + #TIE_SENTENCE)
  			end
-@@ -4782,9 +9090,14 @@
+@@ -4782,9 +9168,14 @@
  	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
  	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
  	-- candidate against the class's best and hard-blocked upgrades the player
@@ -5111,7 +5190,7 @@ THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build
  	-- Unknown lines have already returned, so this does not hide a stat we
  	-- failed to read, and an unreadable WORN material falls through unchanged.
  	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
-@@ -4805,8 +9118,15 @@
+@@ -4805,8 +9196,15 @@
  		if emptySlot then return verdict, reason end
  		local why = Verdict.lowerArmorReason(candLines, eqLines)
  		if why ~= nil then
@@ -5128,7 +5207,7 @@ THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build
  			end
  			return "NOT_UPGRADE", why
  		end
-@@ -4952,123 +9272,178 @@
+@@ -4952,123 +9350,178 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -5413,7 +5492,7 @@ THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build
  end
  
  
-@@ -5134,7 +9509,7 @@
+@@ -5134,7 +9587,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -5422,7 +5501,7 @@ THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5869,12 +10244,20 @@
+@@ -5869,12 +10322,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -5446,7 +5525,7 @@ THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5933,10 +10316,12 @@
+@@ -5933,10 +10394,12 @@
  		end
  	end
  
@@ -5463,7 +5542,7 @@ THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6498,6 +10883,256 @@
+@@ -6498,6 +10961,256 @@
  -- its own value (spelled ONCE, at its definition above) so a re-spelling of that
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
@@ -5720,7 +5799,7 @@ THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build
  
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
-@@ -6687,6 +11322,190 @@
+@@ -6687,6 +11400,190 @@
  		end
  	end
  
@@ -5911,7 +5990,7 @@ THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6902,6 +11721,7 @@
+@@ -6902,6 +11799,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  
@@ -5919,7 +5998,7 @@ THE LEVELING MULTIPLE (Mightie, Dec 4, 2026, from live play on the shipped build
  	if not suppressed and next(eqStats) == nil then
  		-- The worn weapon carries NO stat at all: a KNOWN absence (every line on
  		-- it parsed cleanly, so nothing suppressed and no stat is hidden), not a
-@@ -6952,12 +11772,20 @@
+@@ -6952,12 +11850,20 @@
  	-- t_4590ab7e, item 2); the weights the layer consults are reached through
  	-- class/role/clientRole, which are carried across unchanged.
  	--
