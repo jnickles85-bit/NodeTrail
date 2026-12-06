@@ -4964,7 +4964,15 @@ function TOOLTIP_UI.weighted(row, order, profile)
 		if row.verdict == "NOT_UPGRADE" and row.orderOutcome == "no change" then
 			head = "no change" .. (vs or "") .. (profileLabel or "")
 		else
-			head = "decided by " .. row.decidedBy .. (vs or "") .. (profileLabel or "")
+			-- v0.3.65-beta (Jeremy's ruling, Dec 5, 2026): the
+			-- headline — THIS surface only — renders the row's
+			-- DISPLAY label for the decider when Verdict supplied
+			-- one ("Intellect (ranked for Champion of the Light)"
+			-- on a Champion-of-the-Light list). row.decidedBy
+			-- itself stays the bare word: the Upgrades row, the
+			-- pair-fold line and every other consumer keep it.
+			head = "decided by " .. (row.decidedByLabel or row.decidedBy)
+				.. (vs or "") .. (profileLabel or "")
 		end
 		-- Conservative Pareto Trade-offs name both sides in the word
 		-- ("Trade-off: +Intellect vs −Strength, −Stamina") and keep the
@@ -7276,6 +7284,10 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 			row.weighted = weighted.total
 			row.profile = weighted.profile
 			row.decidedBy = weighted.decidedBy
+			-- The headline's display label (v0.3.65-beta): the same
+			-- ride as the bag row's, so the reward tooltip's headline
+			-- renders it too; decidedBy stays bare.
+			row.decidedByLabel = weighted.decidedByLabel
 			row.orderOutcome = weighted.orderOutcome
 			row.caveat = weighted.caveat
 			row.tradeOffText = weighted.tradeOffText
@@ -10904,6 +10916,10 @@ ChestAdvisor.scan = function()
 							weighted = w2 and w2.total or nil,
 							profile = w2 and w2.profile or nil,
 							decidedBy = w2 and w2.decidedBy or nil,
+							-- The headline's display label (v0.3.65-beta):
+							-- rides beside the bare word, read by the
+							-- tooltip headline alone.
+							decidedByLabel = w2 and w2.decidedByLabel or nil,
 							orderOutcome = w2 and w2.orderOutcome or nil,
 							caveat = w2 and w2.caveat or nil,
 							tradeOffText = w2 and w2.tradeOffText or nil,
