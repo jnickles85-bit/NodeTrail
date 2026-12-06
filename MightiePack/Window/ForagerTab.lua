@@ -66,9 +66,11 @@ local function setText(fs, text, token)
   call(fs, "SetText", text or "")
 end
 
---- The card hover language for the list rows (QW9), written pack-side
---- in paintCard's shape: ONE painter, called from the bind and from
---- both hover scripts, so the row a hover leaves is the row at rest.
+--- The card hover language for the tab's rows (QW9 for the material
+--- list; the zone rows adopted it too, so both lists hover alike),
+--- written pack-side in paintCard's shape: ONE painter, called from
+--- the bind and from both hover scripts, so the row a hover leaves is
+--- the row at rest.
 --- At rest the row is unpainted (fill and edge at alpha 0); on hover
 --- it takes the surfaceHover fill and the warm border edge. Instant —
 --- no fade, no animation. (The vendored painter is not ours to import,
@@ -447,10 +449,21 @@ local function build(host)
   -- with neither a find nor a pin just opens the map.
   w.zoneRows = {}
   for i = 1, 26 do
-    local btn = C.NewFrame("Button", nil, answerHost)
+    local btn = C.NewFrame("Button", nil, answerHost, "BackdropTemplate")
     if type(btn) == "table" then
       call(btn, "SetHeight", ROW_H)
       placeZone(btn, answerHost, T.space.sm + (i - 1) * ROW_H)
+      -- The hover card's surface, the material rows' own (the QW9
+      -- language, extended to the zone rows so both lists hover the
+      -- same way): a fill and a hairline edge, both transparent at
+      -- rest (paintRowHover owns the colours).
+      if type(btn.SetBackdrop) == "function" then
+        pcall(btn.SetBackdrop, btn, {
+          bgFile = T.tex.solid, edgeFile = T.tex.edge, tile = false,
+          edgeSize = T.size.windowEdge, insets = T.inset.edge,
+        })
+        paintRowHover(btn, false)
+      end
       local fs = C.Label(btn, "body", "")
       if type(fs) == "table" then
         call(fs, "SetPoint", "LEFT", btn, "LEFT", T.space.xs, 0)
@@ -475,12 +488,10 @@ local function build(host)
           FG.OpenZoneMap(zone, x, y)
         end)
         pcall(btn.SetScript, btn, "OnEnter", function()
-          if type(btn.label) == "table" then setColour(btn.label, "accent") end
+          paintRowHover(btn, true)
         end)
         pcall(btn.SetScript, btn, "OnLeave", function()
-          if type(btn.label) == "table" then
-            setColour(btn.label, btn._token or "text")
-          end
+          paintRowHover(btn, false)
         end)
       end
       call(btn, "EnableMouse", false)
@@ -677,6 +688,7 @@ function TAB.Render()
       and type(FG.MapIDFor) == "function" and FG.MapIDFor(line.zone) ~= nil
     if line and clickable and type(btn) == "table" then
       -- A sourced zone row is a button; its plain line stays hidden.
+      paintRowHover(btn, false)
       btn._zone = line.zone
       btn._material = selected
       btn._token = line.token
