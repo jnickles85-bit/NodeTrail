@@ -92,6 +92,15 @@ if type(W) == "table" and type(T) == "table" then
     check(type(p) == "table" and p[1] == "LEFT" and p[2] == W.title and p[3] == "RIGHT"
       and p[4] == T.space.sm and p[5] == 0,
       "the version keeps its anchor beside the name (LEFT of its RIGHT, the theme gap)")
+    -- The right pad (Dec 6, 2026): the beta string still reached the
+    -- sidebar's right edge in game at the set size, so the label gains
+    -- a second point bounding its right edge one theme inset inside
+    -- the sidebar. The anchor beside the name (points[1], above) and
+    -- the set size stand as they were.
+    local p2 = W.version.points and W.version.points[2]
+    check(type(p2) == "table" and p2[1] == "RIGHT" and p2[2] == W.sidebar and p2[3] == "RIGHT"
+      and p2[4] == -T.space.md and p2[5] == 0,
+      "the version label is right-padded: its right edge stops one theme inset inside the sidebar")
     if type(T.size) == "table" and type(T.size.versionSize) == "number" then
       check(W.version.size == T.size.versionSize,
         "the version label is set at the theme's size (got " .. tostring(W.version.size)

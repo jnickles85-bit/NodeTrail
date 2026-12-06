@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.68-beta] - 2026-12-06
+
+### Fixed
+- **The current sidebar entry is readable again.** Its word is dark by design and sits on the flat gold plate, but the plate's stated alpha never reached the painting — the theme resolves a craft token's colour, not its alpha — so in game the entry read dark on muddy brown. The plate is now a real gold plate at the alpha its token states (0.88), applied where the plate is painted and nowhere else: hover and inactive entries paint exactly as before. The sidebar's version label also gains a right pad, so a long beta string no longer touches the sidebar's right edge.
+
 ## [0.3.67-beta] - 2026-12-06
 
 ### Changed
