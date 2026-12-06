@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.71-beta] - 2026-12-06
+
+### Fixed
+- **Attack-power and healing sentence items judge again.** Touchstone's line reader could not place two plain sentences the client prints — "Equip: Increases attack power by N." and the short "Equip: Increases healing done by up to N." — and leaned on the client's own stat read to reconcile them, so an item whose client read came back empty (a suffix item) read "Can't judge — cannot classify" on every spec. Both sentences are now read directly; the healing one counts as Healing only, since the sentence states no damage. Nothing else moves: no weights change, the ranged attack-power sentence and the "when fighting" lines keep exactly the reads they had, and an item carrying both the sentence and a full client read counts the stat once, as before.
+
 ## [0.3.70] - 2026-12-06
 
 The full release of the Defense-line fix: the 0.3.70 beta merged to main (PR #209) after it was verified in game in both specs. One line for the beta:
