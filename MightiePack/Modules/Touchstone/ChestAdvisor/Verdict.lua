@@ -845,6 +845,23 @@ Verdict.ITEM_STAT_KEYS = {
 	ITEM_MOD_ARCANE_POWER        = "ArcanePower",
 	ITEM_MOD_BONUS_ARMOR         = "BonusArmor",
 	ITEM_MOD_EXTRA_ARMOR         = "BonusArmor",
+	-- (Jeremy's ruling, Dec 5, 2026; v0.3.61) ITEM_MOD_ARMOR_SHORT is the
+	-- item's BONUS armor and reads as the same BonusArmor word. The stem
+	-- is entered bare, as this table's convention is: the matcher
+	-- tolerates the live key's _SHORT suffix. What the evidence proves:
+	-- the key is NOT the item's total armor — RESISTANCE0 above already
+	-- carries that, verified against the owner's worn shield (478 on the
+	-- tooltip == RESISTANCE0_NAME 478) — and every other ITEM_MOD_* key
+	-- in this table names a modifier quantity, never a base value. The
+	-- last mile (the key's value against one worn item's own bonus-armor
+	-- line) is a live probe, specified in the v0.3.61 release notes and
+	-- still pending: the only numeric pairings in the repo before this
+	-- cut were the pool-floor attribution spec's synthetic base-template
+	-- mocks, which are reconstructions, not reads. BonusArmor is priced
+	-- by no shipped profile, so the mapping verifies the key without
+	-- moving any verdict on its own; what it changes is that the key
+	-- stops suppressing pairs through the unverified-key gates.
+	ITEM_MOD_ARMOR               = "BonusArmor",
 }
 
 -- May the client's own stat read EXPLAIN this tooltip line?
@@ -3071,6 +3088,15 @@ local REASON_WORD = {
 	ShadowPower = "Shadow Power",
 	NaturePower = "Nature Power",
 	ArcanePower = "Arcane Power",
+	-- The resistance tokens are not a player's spelling either, and the
+	-- scoped AC-C gate's disclosure (v0.3.61) names the stat it ignored
+	-- in the player's words: "ignored: Fire Resistance, not verified".
+	HolyResistance   = "Holy Resistance",
+	FireResistance   = "Fire Resistance",
+	NatureResistance = "Nature Resistance",
+	FrostResistance  = "Frost Resistance",
+	ShadowResistance = "Shadow Resistance",
+	ArcaneResistance = "Arcane Resistance",
 	-- card t_8575389a: the damage half's token is not a player's spelling
 	-- either — the item says "damage done by … for all magical spells and
 	-- effects", and a player says "spell damage".
@@ -9381,6 +9407,72 @@ local function cannotClassify(side, line, qualifier)
 	return "UNKNOWN", reason .. " (on the " .. which .. " item)"
 end
 
+-- ── THE SCOPED AC-C GATE (Jeremy's ruling, Dec 5, 2026; v0.3.61) ──────
+--
+-- The unverified-key gates (5a/8a on the armour path, the pair on the
+-- weapon path) refused a pair for ANY key in the client's read this
+-- module has not verified — and in the shipped build they never fired
+-- at all, because ChestAdvisor.apiStatsOf captured apiStats' SECOND
+-- return (the named-word set) into the wrapper's `unmapped` field
+-- instead of the THIRD (the unverified-key array). The capture is
+-- repaired, and the gate is SCOPED, as measured on the item-shaped
+-- corpus (2,574 cases, Dec 5, 2026): a key refuses only when the
+-- profile in force PRICES the stat the key names — the pair then turns
+-- on a number this module cannot verify, and fail-closed is the
+-- doctrine. A key naming a stat the profile does not price cannot move
+-- the verdict, so the pair is judged on the verified stats and the key
+-- is DISCLOSED on the answer instead: "ignored: Fire Resistance, not
+-- verified" — the player's spelling, never the raw key.
+--
+-- The unverified keys the client is attested to return (the Dec 5
+-- measurement) and the word each names. ITEM_MOD_ARMOR_SHORT is
+-- deliberately absent: it is verified as of this cut (ITEM_STAT_KEYS
+-- maps it to BonusArmor), so it never reaches this table. A key absent
+-- here names no word, prices on no profile, and is disclosed by its
+-- raw key — the honest fallback for a key nobody has attested.
+local UNVERIFIED_KEY_WORD = {
+	RESISTANCE1_NAME = "HolyResistance",
+	RESISTANCE2_NAME = "FireResistance",
+	RESISTANCE3_NAME = "NatureResistance",
+	RESISTANCE4_NAME = "FrostResistance",
+	RESISTANCE5_NAME = "ShadowResistance",
+	RESISTANCE6_NAME = "ArcaneResistance",
+}
+
+-- Partition both sides' unverified keys against the profile in force.
+-- Returns: the first PRICED key on the candidate side (or nil), the
+-- first priced key on the worn side (or nil), the disclosure suffix
+-- for the ignored keys ("" when there are none — candidate side first,
+-- each key once, in the player's spelling), and the ignored labels as
+-- data for the detail. One definition, spent by evaluate's gates
+-- 5a/8a and by both weapon branches, so the gates cannot drift.
+local function scopedUnmapped(candUnmapped, wornUnmapped, profile)
+	local pricedCand, pricedWorn = nil, nil
+	local notes, labels, seen = nil, nil, {}
+	local function scan(list, sideIdx)
+		if type(list) ~= "table" then return end
+		for _, key in ipairs(list) do
+			local word = UNVERIFIED_KEY_WORD[key]
+			if word ~= nil and ranksWord(profile, word) then
+				if sideIdx == 1 and pricedCand == nil then pricedCand = key end
+				if sideIdx == 2 and pricedWorn == nil then pricedWorn = key end
+			elseif not seen[key] then
+				seen[key] = true
+				local label = (word ~= nil) and playerWord(word) or tostring(key)
+				notes = notes or {}
+				labels = labels or {}
+				notes[#notes + 1] = "ignored: " .. label .. ", not verified"
+				labels[#labels + 1] = label
+			end
+		end
+	end
+	scan(candUnmapped, 1)
+	scan(wornUnmapped, 2)
+	local suffix = ""
+	if notes ~= nil then suffix = " (" .. table.concat(notes, "; ") .. ")" end
+	return pricedCand, pricedWorn, suffix, labels
+end
+
 -- ── CARD t_9d718a77: SILENCE IS NOT "NOTHING THERE" ───────────────────────
 -- The equal-damage-per-second claim is a claim ABOUT THE READ: "these two
 -- weapons are the same" is only sayable over two tooltips that were both
@@ -9758,6 +9850,20 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 	local api = type(apiBySide) == "table" and apiBySide or nil
 	local candWords, candUnmapped = apiSideResolve(api and rawget(api, "candidate"))
 	local wornWords, wornUnmapped = apiSideResolve(api and rawget(api, "worn"))
+	-- The scoped AC-C partition (see scopedUnmapped): a priced key
+	-- refuses at gates 5a/8a below; an unpriced key is disclosed on the
+	-- judged answer through withIgnored. The profile is the one in
+	-- force for this spec — the same resolution the comparator itself
+	-- prices by.
+	local pricedCandKey, pricedWornKey, ignoredSuffix, ignoredLabels =
+		scopedUnmapped(candUnmapped, wornUnmapped, Verdict.profileFor(spec_))
+	local function withIgnored(v, r, d)
+		if ignoredSuffix ~= "" and v ~= "UNKNOWN" then
+			r = tostring(r or "") .. ignoredSuffix
+			if type(d) == "table" then d.unverifiedIgnored = ignoredLabels end
+		end
+		return v, r, d
+	end
 	local candStats, candProc, candUnknown =
 		parseSide(candLines, "candidate", candWords)
 	local eqStats,   eqProc,   eqUnknown   =
@@ -9840,8 +9946,11 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 	--     the empty-slot shortcut (gate 6) and the gate-5 text suppress
 	--     alike: an unclassified stat on the candidate wins in both slot
 	--     states, the same AC-E13(a) placement gate 5 itself has.
-	if type(candUnmapped) == "table" and #candUnmapped > 0 then
-		return cannotClassify("candidate", candUnmapped[1],
+	--     SCOPED (v0.3.61): the refusal fires only for a key naming a
+	--     stat the profile in force prices (see scopedUnmapped); a key
+	--     the profile does not price is disclosed on the answer instead.
+	if pricedCandKey ~= nil then
+		return cannotClassify("candidate", pricedCandKey,
 			"a client stat key this addon has not verified")
 	end
 
@@ -9945,11 +10054,11 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 
 	if eqLines == nil and candExplicit and candCanUse == true then
 		if slotName ~= nil then
-			return allow("UPGRADE",
-				"no " .. slotName .. " equipped; this item would fill the slot", true)
+			return withIgnored(allow("UPGRADE",
+				"no " .. slotName .. " equipped; this item would fill the slot", true))
 		end
-		return allow("UPGRADE",
-			"nothing equipped in that slot; this item would fill it", true)
+		return withIgnored(allow("UPGRADE",
+			"nothing equipped in that slot; this item would fill it", true))
 	end
 
 	-- Gate (7) — a slot FILLED by an item whose stats we could not read.
@@ -9968,8 +10077,10 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 	--     an unverified key in the client's read of the worn item suppresses
 	--     too — the player is not compared against a half-read item, and the
 	--     unknown stat is never priced as the zero it is not.
-	if type(wornUnmapped) == "table" and #wornUnmapped > 0 then
-		return cannotClassify("worn", wornUnmapped[1],
+	--     SCOPED (v0.3.61), exactly as gate 5a: only a key naming a stat
+	--     the profile in force prices refuses; the rest is disclosed.
+	if pricedWornKey ~= nil then
+		return cannotClassify("worn", pricedWornKey,
 			"a client stat key this addon has not verified")
 	end
 
@@ -10149,7 +10260,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 				-- is what ChestAdvisor's row builder publishes as `row.arbitration`.
 				d = (type(d) == "table") and d or {}
 				d.arbitration = aDetail
-				return fv, fr, d
+				return withIgnored(fv, fr, d)
 			end
 			-- THE DECLINE, THROUGH THE GATE (card t_eff0caec, carried into the
 			-- client by card t_18eb91e6). The model was ASKED and turned the pair
@@ -10166,7 +10277,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 			if type(aDetail) == "table" and aDetail.declined == true then
 				d = (type(d) == "table") and d or {}
 				d.arbitration = aDetail
-				return v, r, d
+				return withIgnored(v, r, d)
 			end
 		end
 	end
@@ -10197,7 +10308,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 		end)
 		if decided ~= nil then d.poolFloor = decided end
 	end
-	if v ~= nil then return v, r, d end
+	if v ~= nil then return withIgnored(v, r, d) end
 end
 
 if Verdict.LEGACY_DOMINANCE_DECIDES then
@@ -12055,6 +12166,24 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			disclosure = " (judged, with " .. table.concat(parts, " and ") .. ")"
 		end
 	end
+	-- ── THE SCOPED AC-C GATE (Jeremy's ruling, Dec 5, 2026; v0.3.61) ──
+	-- The unverified keys in the client's read, partitioned against the
+	-- profile in force (see scopedUnmapped): a priced key refuses at the
+	-- branch gates below; an unpriced key is disclosed on the judged
+	-- answer, appended by `answer` — the ONE place a weapon reason is
+	-- finalised — after the proc/enchant clause, in the same
+	-- parenthetical shape the armour path uses. Declared here, beside
+	-- the promotion note, because `answer` closes over them.
+	local gateCandPriced, gateWornPriced, ignoredSuffix, ignoredLabels = nil, nil, "", nil
+	do
+		local apiTop = type(apiBySide) == "table" and apiBySide or nil
+		local _, candUnmappedTop = apiSideResolve(apiTop and rawget(apiTop, "candidate"))
+		local _, wornUnmappedTop = apiSideResolve(apiTop and rawget(apiTop, "worn"))
+		local gateProfile = type(spec) == "table" and Verdict.profileFor(spec) or nil
+		gateCandPriced, gateWornPriced, ignoredSuffix, ignoredLabels =
+			scopedUnmapped(candUnmappedTop, wornUnmappedTop, gateProfile)
+	end
+
 	-- (card t_1677cd39) The off-hand promotion note, filled in below (before any
 	-- comparison is made) and spent by `answer` — declared HERE because `answer`
 	-- is the ONE place a reason is finalised and Lua closures see only locals
@@ -12083,12 +12212,24 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 		-- the promotion line concatenates that instead of the removed local; with
 		-- neither fact present it is "" and the bytes are the pre-card ones.
 		if promotionNote ~= "" and tostring(v) == "UPGRADE" then
-			return v, tostring(r or "") .. promotionNote .. disclosure, d
-		end
+			r = tostring(r or "") .. promotionNote .. disclosure
 		-- (card t_c65cc350) UNCHANGED RULE, ONE MORE CLAUSE IN IT: a refusal that
 		-- carries an enchant — or both facts — still gets no clause at all.
-		if disclosure == "" or not WEAPON_JUDGED[tostring(v)] then return v, r, d end
-		return v, tostring(r or "") .. disclosure, d
+		elseif disclosure ~= "" and WEAPON_JUDGED[tostring(v)] then
+			r = tostring(r or "") .. disclosure
+		end
+		-- The ignored-key disclosure (the scoped AC-C gate above): a
+		-- JUDGED verdict only, never a refusal — the same rule the proc
+		-- clause keeps. The stat-led branch's answer arrives already
+		-- carrying the note from evaluate's own gates (its detail
+		-- carries the labels), so it is not appended a second time.
+		if ignoredSuffix ~= "" and WEAPON_JUDGED[tostring(v)]
+			and not (type(d) == "table" and d.unverifiedIgnored ~= nil)
+			and not (type(r) == "string" and r:sub(-#ignoredSuffix) == ignoredSuffix) then
+			r = tostring(r or "") .. ignoredSuffix
+			if type(d) == "table" then d.unverifiedIgnored = ignoredLabels end
+		end
+		return v, r, d
 	end
 
 	-- ---- CARD t_1677cd39: A WEAPON THE SPEC CANNOT USE ----------------------
@@ -12220,6 +12361,20 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 		local api = type(apiBySide) == "table" and apiBySide or nil
 		local candWords = api and select(1, apiSideResolve(rawget(api, "candidate"))) or nil
 		local wornWords = api and select(1, apiSideResolve(rawget(api, "worn"))) or nil
+		-- The scoped AC-C gate (see the partition above `answer`): this
+		-- branch never consulted the unmapped list at all before
+		-- v0.3.61, so a priced unverified key on a weapon pair was
+		-- silently dropped here. Candidate first, then worn — the order
+		-- gates 5a/8a speak in — and ahead of the fill check below, as
+		-- gate 5a stands ahead of gate 6.
+		if gateCandPriced ~= nil then
+			return answer(cannotClassify("candidate", gateCandPriced,
+				"a client stat key this addon has not verified"))
+		end
+		if gateWornPriced ~= nil then
+			return answer(cannotClassify("worn", gateWornPriced,
+				"a client stat key this addon has not verified"))
+		end
 		if wornLines == nil then
 			-- The slot is empty: filling it is an upgrade, and a candidate the
 			-- parse cannot place must not be waved in.
@@ -12344,7 +12499,15 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 						local hv, hr, hd = Verdict.arbitrate(hc, he, spec, totals)
 						if hv ~= nil then
 							td.arbitration = hd
-							return hv, tostring(hr or "") .. healerDisclosure(candLines, wornLines, excluded), td
+							-- This answer bypasses `answer`, so the ignored-key
+							-- disclosure is appended here, under the same rule
+							-- (a judged verdict only).
+							local hrOut = tostring(hr or "") .. healerDisclosure(candLines, wornLines, excluded)
+							if ignoredSuffix ~= "" and WEAPON_JUDGED[tostring(hv)] then
+								hrOut = hrOut .. ignoredSuffix
+								td.unverifiedIgnored = ignoredLabels
+							end
+							return hv, hrOut, td
 						end
 						if type(hd) == "table" and hd.declined == true then
 							td.arbitration = hd
@@ -12391,7 +12554,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			end)
 			if decided ~= nil then td.poolFloor = decided end
 		end
-		local av, ar = answer(tv, tr)
+		local av, ar = answer(tv, tr, td)
 		return av, ar, td
 	end
 	local statLed = type(spec) == "table"
@@ -12510,14 +12673,19 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 	end
 
 	local api = type(apiBySide) == "table" and apiBySide or nil
-	local candWords, candUnmapped = apiSideResolve(api and rawget(api, "candidate"))
-	local wornWords, wornUnmapped = apiSideResolve(api and rawget(api, "worn"))
-	if type(candUnmapped) == "table" and #candUnmapped > 0 then
-		return cannotClassify("candidate", candUnmapped[1],
+	local candWords = apiSideResolve(api and rawget(api, "candidate"))
+	local wornWords = apiSideResolve(api and rawget(api, "worn"))
+	-- The scoped AC-C gates (v0.3.61), the same partition the order
+	-- branch spends: only a key naming a stat the profile in force
+	-- prices refuses; an unpriced key is disclosed on the judged answer
+	-- (evaluate's own gates, reached at the tail of this branch, apply
+	-- the same partition to the same read, so the two cannot disagree).
+	if gateCandPriced ~= nil then
+		return cannotClassify("candidate", gateCandPriced,
 			"a client stat key this addon has not verified")
 	end
-	if type(wornUnmapped) == "table" and #wornUnmapped > 0 then
-		return cannotClassify("worn", wornUnmapped[1],
+	if gateWornPriced ~= nil then
+		return cannotClassify("worn", gateWornPriced,
 			"a client stat key this addon has not verified")
 	end
 

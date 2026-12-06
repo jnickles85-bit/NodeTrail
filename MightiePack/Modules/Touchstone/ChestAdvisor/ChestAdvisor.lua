@@ -2904,7 +2904,14 @@ local function apiStatsOf(idOrLink)
 		if sok and sec then return nil end
 	end
 	if not (Verdict and type(Verdict.apiStats) == "function") then return nil end
-	local words, unmapped = Verdict.apiStats(raw)
+	-- apiStats returns (words, named set, unverified keys): the wrapper's
+	-- `unmapped` is the THIRD return, the unverified-key array the AC-C
+	-- gates read. Before v0.3.61 this line captured the second return —
+	-- the named-word set — so the gates were fed a set (whose length is
+	-- always 0) and never fired; the scoped revival is Verdict's
+	-- scopedUnmapped, and the capture is pinned by
+	-- tests/touchstone_scoped_gate_spec.lua.
+	local words, _, unmapped = Verdict.apiStats(raw)
 	if type(words) ~= "table" then return nil end
 	return { words = words, unmapped = unmapped }
 end
@@ -2919,6 +2926,11 @@ local function apiBySideOf(candIdOrLink, wornIdOrLink)
 	if cand == nil and worn == nil then return nil end
 	return { candidate = cand, worn = worn }
 end
+
+-- Test hook (the _poolFloorEntries pattern): the scoped-gate spec pins
+-- the wrapper's shape — above all that `unmapped` is apiStats' third
+-- return — without driving a whole scan.
+ChestAdvisor._apiStatsOf = apiStatsOf
 
 -- Was this row's UNKNOWN produced by the ELIGIBILITY gate — the client refusing
 -- to confirm the character can use the item? AC-D wants that case to say so in
@@ -3738,12 +3750,12 @@ local function readTotals()
 	-- explainer input, exactly as it does for the verdicts, so a
 	-- key that read cannot verify — invisible to the comparator
 	-- too — is not this sum's gap to claim. (The wrapper's
-	-- `unmapped` field cannot carry that channel today in any
-	-- case: apiStatsOf captures apiStats' SECOND return — the
-	-- named-word set — into it, not the third, the unverified-key
-	-- array its own header documents. That capture is evaluate()'s
-	-- AC-C gate input, so repairing it moves verdict behaviour
-	-- and is carded separately, NOT folded into this learner fix.)
+	-- `unmapped` field carries the unverified-key array since
+	-- v0.3.61 repaired apiStatsOf's capture — it took apiStats'
+	-- SECOND return, the named-word set, before that — but this
+	-- learner still does not read the field: completeness here is
+	-- judged by coverage of the comparator's own read, and an
+	-- unverified key is invisible to that read too.)
 	-- gearIncompleteWhy names the slot and the cause, and the
 	-- learner's attempt line reports the outcome as what it is —
 	-- "attribution incomplete", never a false "stats modified". An
