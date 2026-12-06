@@ -1938,6 +1938,25 @@ local function parseLine_(line)
 	local defn = stat_sentence:match("^increases your defense rating by (%d+%.?%d*)$")
 		or stat_sentence:match("^increases defense rating by (%d+%.?%d*)$")
 	if defn then return tonumber(defn), "Defense" end
+	-- The two DEFENSE spellings the rating clause above does not read
+	-- (owner's live report, Dec 6, 2026: a Gothic Plate Helmet of the
+	-- Defender whose "Equip: Increased Defense +5." carried a number,
+	-- matched nothing, and suppressed the pair on every spec —
+	-- "cannot classify: Equip: Increased Defense +5."). The client
+	-- prints defense skill in this older sentence shape as well as the
+	-- rating shape: "Increased Defense +N" and "Increases defense by N"
+	-- (the "your" form spelled out too, as the clauses around this one
+	-- spell theirs). Both state the raw count, the same unit the
+	-- defense-rating sentence above returns and the same unit
+	-- currentCapValue compares against the player's defense skill —
+	-- no conversion. The bare "+N Defense" line needs no clause here:
+	-- the "+N Word" matcher at the head of this function already reads
+	-- it as Defense, and "Equip: +N Defense" rides the proc clause.
+	local defp = stat_sentence:match("^increased defense %+(%d+%.?%d*)$")
+	if defp then return tonumber(defp), "Defense" end
+	local defb = stat_sentence:match("^increases defense by (%d+%.?%d*)$")
+		or stat_sentence:match("^increases your defense by (%d+%.?%d*)$")
+	if defb then return tonumber(defb), "Defense" end
 	local hitr = stat_sentence:match("^increases your hit rating by (%d+%.?%d*)$")
 		or stat_sentence:match("^improves your hit rating by (%d+%.?%d*)$")
 	if hitr then return tonumber(hitr), "Hit" end
