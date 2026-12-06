@@ -56,6 +56,8 @@ CreateFrame = function()
 end
 
 local pkg = {}
+local printed = {}
+pkg.Print = function(msg) printed[#printed + 1] = tostring(msg) end
 local function loadFile(path)
   local chunk, err = loadfile(root .. "/MightiePack/" .. path)
   check(chunk ~= nil, "loadfile " .. path .. ": " .. tostring(err))
@@ -131,6 +133,80 @@ check(type(pb) == "table" and pb["Westfall"] ~= nil and pb["The Barrens"] ~= nil
 local before = findCount()
 doLoot({})
 check(findCount() == before, "closing an empty loot window records nothing")
+
+-- ── F3: recorded-find feedback (§6.5) ──────────────────────────────────
+-- The loots above were the first of their material+zone this session,
+-- so each spoke exactly once, in order. The belt never spoke.
+check(#printed == 3,
+  "three first-finds spoke, nothing else (got " .. #printed .. ")")
+check(printed[1] == "Forager: recorded 1 new spot for Peacebloom in Westfall.",
+  "the first line names the material, the count and the zone (got: "
+  .. tostring(printed[1]) .. ")")
+check(printed[2] == "Forager: recorded 1 new spot for Medium Leather in The Barrens.",
+  "skinning speaks the same way (got: " .. tostring(printed[2]) .. ")")
+check(printed[3] == "Forager: recorded 1 new spot for Peacebloom in The Barrens.",
+  "a new zone for a known material is a new line (got: "
+  .. tostring(printed[3]) .. ")")
+
+-- A genuinely new spot in a spent material+zone: stored, but silent.
+place.zone, place.sub = "Westfall", "Moonbrook"
+place.x, place.y = 0.90, 0.15
+doLoot({ "Peacebloom" })
+check(#FG.FindsFor("Peacebloom")["Westfall"] == 2,
+  "a far-apart find in the same zone stores a second spot")
+check(#printed == 3,
+  "the session note is spent: no second line for Peacebloom in Westfall")
+
+-- The same spot again: dedupe stores nothing and prints nothing.
+doLoot({ "Peacebloom" })
+check(#FG.FindsFor("Peacebloom")["Westfall"] == 2, "the same spot dedupes")
+check(#printed == 3, "dedupe prints nothing")
+
+-- Non-covered loot prints nothing.
+doLoot({ "Cracked Leather Belt" })
+check(#printed == 3, "loot that is not a covered material prints nothing")
+
+-- A cap refusal prints nothing even when the session note is unspent:
+-- pre-fill a zone through the store API (a previous session's memory),
+-- then loot there for the first time this session.
+place.zone, place.sub = "Elwynn Forest", "Goldshire"
+local filled = 0
+for i = 1, FG.MAX_SPOTS do
+  place.x, place.y = 0.05 * i, 0.50
+  if FG.RecordFind("Silk Cloth", FG.CurrentPlace()) then
+    filled = filled + 1
+  end
+end
+check(filled == FG.MAX_SPOTS, "the pre-fill reached the per-zone cap")
+place.x, place.y = 0.95, 0.90
+doLoot({ "Silk Cloth" })
+check(#printed == 3,
+  "a cap refusal prints nothing — the full zone stays silent")
+
+-- RecordLoot's contract: the count first, the breakdown second.
+place.zone, place.sub = "Duskwood", "Darkshire"
+place.x, place.y = 0.30, 0.30
+local nLoot, detail = FG.RecordLoot({ "Silk Cloth" }, FG.CurrentPlace())
+check(nLoot == 1, "RecordLoot still returns the new-spot count first")
+check(type(detail) == "table" and type(detail[1]) == "table"
+  and detail[1].name == "Silk Cloth" and detail[1].count == 1,
+  "the extra return names what was stored, per material")
+
+-- The store shape is unchanged: finds is the only SavedVariables key,
+-- and a spot still carries x, y and sub — nothing else (R5).
+for k in pairs(ForagerDB) do
+  check(k == "finds", "no new SavedVariables key appeared: " .. tostring(k))
+end
+for _, byZone in pairs(ForagerDB.finds) do
+  for _, spots in pairs(byZone) do
+    for _, spot in ipairs(spots) do
+      for k in pairs(spot) do
+        check(k == "x" or k == "y" or k == "sub",
+          "spot shape unchanged (saw key: " .. tostring(k) .. ")")
+      end
+    end
+  end
+end
 
 if failed == 0 then
   print("forager_recorder_spec: ok")

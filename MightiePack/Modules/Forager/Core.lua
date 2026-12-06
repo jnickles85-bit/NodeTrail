@@ -257,18 +257,57 @@ end
 
 --- Feed a looted set of item names into memory (§6.1). Only covered
 --- materials record; anything else in the loot window is not ours.
---- Returns how many NEW spots were stored.
+--- Returns how many NEW spots were stored, and — as a second value —
+--- a per-material breakdown ({ { name = ..., count = ... }, ... },
+--- in first-seen order) for the recorded-find feedback (§6.5): the
+--- bare count cannot say WHAT was found. Existing callers that take
+--- only the first value are unaffected.
 function FG.RecordLoot(itemNames, place)
   local added = 0
-  if type(itemNames) ~= "table" then return 0 end
+  local detail = {}
+  if type(itemNames) ~= "table" then return 0, detail end
   local seen = {}
   for _, name in ipairs(itemNames) do
     if type(name) == "string" and not seen[name] then
       seen[name] = true
-      if FG.RecordFind(name, place) then added = added + 1 end
+      if FG.RecordFind(name, place) then
+        added = added + 1
+        detail[#detail + 1] = { name = name, count = 1 }
+      end
     end
   end
-  return added
+  return added, detail
+end
+
+--- Recorded-find feedback (§6.5, F3): the first time a material gains
+--- new spots in a zone in this session, say so once in chat —
+--- "Forager: recorded 2 new spots for Silk Cloth in Ashenvale."
+--- The note is spent per material+zone for the session: later finds
+--- of the same pair store silently, and a dedupe or a cap refusal
+--- never reaches this function at all (RecordLoot's breakdown only
+--- lists spots actually stored). The spent-notes table lives on the
+--- module, in memory only — no SavedVariables key, and the store
+--- stays presence-only (R5): no counters, no timestamps.
+function FG.AnnounceFinds(detail, place)
+  if type(detail) ~= "table" or #detail == 0 then return end
+  if type(place) ~= "table" or type(place.zone) ~= "string" or place.zone == "" then
+    return
+  end
+  if type(FG._findNotes) ~= "table" then FG._findNotes = {} end
+  for _, entry in ipairs(detail) do
+    local byZone = FG._findNotes[entry.name]
+    if type(byZone) ~= "table" then
+      byZone = {}
+      FG._findNotes[entry.name] = byZone
+    end
+    if not byZone[place.zone] then
+      byZone[place.zone] = true
+      if type(pkg.Print) == "function" then
+        pkg.Print(("Forager: recorded %d new spot%s for %s in %s."):format(
+          entry.count, entry.count == 1 and "" or "s", entry.name, place.zone))
+      end
+    end
+  end
 end
 
 --- The player's finds for one material: { [zone] = spots } or nil.
@@ -907,7 +946,9 @@ function FG.EnableRuntime()
       local snapshot = FG._lootSnapshot
       FG._lootSnapshot = nil
       if type(snapshot) == "table" and #snapshot > 0 then
-        FG.RecordLoot(snapshot, FG.CurrentPlace())
+        local place = FG.CurrentPlace()
+        local _, detail = FG.RecordLoot(snapshot, place)
+        FG.AnnounceFinds(detail, place)
       end
     elseif event == "SKILL_LINES_CHANGED" then
       FG.RefreshProfessions()
