@@ -608,6 +608,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
 # tests/touchstone_zweihander_fixture_spec.lua.
 THE REVERSE TIER (Jeremy, Dec 5, 2026, approved as redefined: a flat 1-to-1 in every context). On the dominance path — an ordinal Upgrade that did NOT come from the mirror tier's own conversion — the candidate's top-stat gain must strictly beat the largest single priced loss, each measured against its own pool, or the pair demotes to Trade-off. No combined-losses test. An unmeasured gain, or no priced losses, leaves the Upgrade standing. The demotion carries its paper: detail.reverseTiered names the gain and the deciding loss, decidingLoss follows it, and the reason line names the loss that beat the gain ('the +4 Healing Power you'd gain doesn't outweigh the −8 Spirit you'd give up'), with the list headline in ChestAdvisor.lua reading the same numbers. Corpus receipt against the v0.3.52 tree: exactly 1,364 kind flips with the SpellDamage pool (1,421 without), all Upgrade -> Trade-off, nothing else moved. Specs: tests/touchstone_reverse_tier_spec.lua; the Zweihander fixture's Dungeon pin flipped to Trade-off in tests/touchstone_zweihander_fixture_spec.lua, and three fence-spec pins re-adjudicated to the tier (gain fence §A/§E, mirror fence §F, sd pool §A — in each the fence's own behaviour is unchanged and the tier demotes after it).
 THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced gain plus a priced loss should never be Downgrade'). The mirror fence's catch in Verdict.orderVerdict no longer turns on the share compare (its test (b)): the fence catches when the deciding loss is measured and no more than a tenth of its pool AND at least one priced dominated gain was set aside under that loss, measured or not. Two shapes forced it: his Silkstream Cuffs on Wolfsbane (the weapon swap halved the Healing pool 62 -> 32, the -2 loss's share doubling past the +5 Intellect's — Downgrade beside a priced gain) and the 184 corpus pairs whose set-aside gain sits in a word the pool carries no number for (SpellPower on the Prot lists, ArcanePower on Balance), where the compare could not even be attempted. The compare still selects the named pair when a gain qualifies, and the upgrade tier is untouched — it cannot convert a narrow catch: its test (i) is the same compare against the named pair (or the harder 3-to-1 multiple of it), which every such gain has already failed, and an unmeasured gain gives the tier no share to run on at all. A narrow catch whose named gain has no pool read gets the fence clause with the gain's share honestly absent ('has no pool read to weigh it against'). Corpus receipt against the v0.3.53 tree: exactly 2,404 conversions with the SpellDamage pool (2,572 without), all NOT_UPGRADE -> TRADE_OFF, zero to Upgrade, zero other movement — the set reconciled from the Silkstream trace before the build (2,220 measured-gain failures of (b) + 184 unmeasured). Specs: tests/touchstone_narrow_fence_spec.lua; the mirror fence spec's sections C and D re-pinned in the open, and its section B note amended.
+The pool floor (Jeremy, Dec 5, 2026): poolFromTotals takes the spec and floors every pool it hands out at the character's best unbuffed pool for that spec (Verdict.applyPoolFloors, fed by Verdict.poolFloorProvider, registered by ChestAdvisor.lua); the applied map rides back so evaluate and compareWeapon can attribute a verdict the floor decided by ablation (detail.poolFloor).
 @@ -347,8 +347,10 @@
  -- candidate replaces, so the worn item is what it must be measured against.
  -- For the slots that HAVE an armor type, and only when the worn material is
@@ -1102,7 +1103,7 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4201,12 +4530,4431 @@
+@@ -4201,12 +4530,4523 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -3769,19 +3770,85 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
 +--- pool the same way, on a COPY: the snapshot itself is fingerprinted
 +--- elsewhere (the totals compare) and is never mutated here. A
 +--- snapshot carrying neither read is returned as it stands.
-+local function poolFromTotals(totals)
++---
++--- THE POOL FLOOR (Jeremy, Dec 5, 2026, adopted with three amendments
++--- after the grid work in mightiepack-notes): a pool share is only as
++--- honest as the snapshot behind it — swapping one weapon moved the
++--- owner's Healing pool 62 -> 32 and flipped verdicts on arithmetic
++--- alone, though nothing about the items changed. So every pool this
++--- seam hands out is floored per word at the best pool this character
++--- has been SEEN carrying for the spec in force: pool = max(live,
++--- floor), learned only from unbuffed snapshots (the learner lives in
++--- ChestAdvisor.lua and registers Verdict.poolFloorProvider below).
++--- Floors are keyed by spec because the same character plays more than
++--- one — a Retribution best must never floor a Holy judgement. A word
++--- with no live pool gets NO floor materialised (the aggressive
++--- variant was measured and rejected: 13,334 corpus flips); the
++--- snapshot is never mutated (a raised word forces a copy); and the
++--- second return names every word the floor raised, so the deciding
++--- call sites can attribute the verdict by ablation. WeaponDps
++--- denominators and the healer model never pass through here — they
++--- read the worn item and the totals as measurements, not shares.
++local function poolFromTotals(totals, spec)
++	local live = nil
 +	if type(totals) == "table" and type(totals.stats) == "table" then
 +		local bh = tonumber(totals.bonusHealing)
 +		local bd = tonumber(totals.bonusDamage)
-+		if bh == nil and bd == nil then return totals.stats end
-+		local out = {}
-+		for k, x in pairs(totals.stats) do out[k] = x end
-+		if bh ~= nil then out.Healing = bh end
-+		if bd ~= nil then out.SpellDamage = bd end
-+		return out
++		if bh == nil and bd == nil then
++			live = totals.stats
++		else
++			local out = {}
++			for k, x in pairs(totals.stats) do out[k] = x end
++			if bh ~= nil then out.Healing = bh end
++			if bd ~= nil then out.SpellDamage = bd end
++			live = out
++		end
 +	end
-+	return nil
++	if live == nil then return nil end
++	local provider = Verdict.poolFloorProvider
++	if type(provider) == "function" and type(spec) == "table" then
++		local level = tonumber(totals.level) or tonumber(spec.level)
++		local ok, entries = pcall(provider, spec.class, spec.weightsKey, level)
++		if ok and type(entries) == "table" then
++			return Verdict.applyPoolFloors(live, entries)
++		end
++	end
++	return live
 +end
++
++-- The floor application itself, published so the grid harness and the
++-- specs drive the shipped code rather than a copy: entries maps a word
++-- to { value = <best seen>, level = <level learned at> }; the return is
++-- the floored pool (the live table itself when nothing was raised —
++-- callers never mutate a pool) and, when at least one word rose, the
++-- applied map { [word] = { live, floor, level } }.
++function Verdict.applyPoolFloors(pool, entries)
++	if type(pool) ~= "table" or type(entries) ~= "table" then return pool end
++	local out, applied = nil, nil
++	for word, live in pairs(pool) do
++		local e = entries[word]
++		local fv = (type(e) == "table") and tonumber(e.value) or nil
++		if fv ~= nil and type(live) == "number" and fv > live then
++			if out == nil then
++				out = {}
++				for k, x in pairs(pool) do out[k] = x end
++			end
++			out[word] = fv
++			applied = applied or {}
++			applied[word] = { live = live, floor = fv, level = tonumber(e.level) }
++		end
++	end
++	if out == nil then return pool end
++	return out, applied
++end
++
++-- The floor provider, registered by ChestAdvisor.lua at load:
++-- function(class, weightsKey, level) -> entries as above, or nil when
++-- the character has no floor table for the spec (a level with no table
++-- of its own inherits the previous level's — the warm-up rule). Nil
++-- here (no advisor loaded, as in the specs' bare engine) means every
++-- pool is the live pool, exactly the pre-floor behaviour.
++Verdict.poolFloorProvider = Verdict.poolFloorProvider or nil
 +
 +-- Published for the two-opponent fold in ChestAdvisor.lua (Jeremy, Dec 5,
 +-- 2026): a weapon judgement the comparator answered on DPS alone carries
@@ -3789,6 +3856,32 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
 +-- from the stat tables — against THIS pool, the very derivation the
 +-- verdicts themselves used, never a second copy of it.
 +Verdict.poolFromTotals = poolFromTotals
++
++-- The ablation test (the grid work's operational definition of "the
++-- floor decided this verdict"): a raised word decided iff restoring
++-- its live value — every other word still floored — changes the
++-- verdict kind. `rerun(pool)` re-judges the same pair against an
++-- ablated pool and returns its verdict kind. Returns a sorted list of
++-- { word, floor, live, level } for the deciding words, or nil.
++local function poolFloorAttribution(verdict, flooredPool, applied, rerun)
++	if type(applied) ~= "table" or type(flooredPool) ~= "table" then return nil end
++	local decided = nil
++	for word, info in pairs(applied) do
++		local abl = {}
++		for k, x in pairs(flooredPool) do abl[k] = x end
++		abl[word] = info.live
++		if rerun(abl) ~= verdict then
++			decided = decided or {}
++			decided[#decided + 1] = {
++				word = word, floor = info.floor, live = info.live, level = info.level,
++			}
++		end
++	end
++	if decided ~= nil then
++		table.sort(decided, function(a, b) return a.word < b.word end)
++	end
++	return decided
++end
 +
 +-- `strict` (optional, sixth): true keeps the Nov 12 rule exactly, with no
 +-- minor-loss or enchant-only relief. compareWeapon passes it, so weapons are
@@ -5540,7 +5633,7 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4458,6 +9206,24 @@
+@@ -4458,6 +9298,24 @@
  	return CANNOT_EQUIP_LEAD .. "this character cannot use it"
  end
  
@@ -5565,7 +5658,7 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
  -- `slotWord` (card t_d88b7f28, item 3) is OPTIONAL and is the display word for
  -- the worn slot this pair is judged in ("chest", "legs", "finger"). It is used by
  -- ONE branch — the empty-slot shortcut, gate 6 — so that the reason names the
-@@ -4565,6 +9331,15 @@
+@@ -4565,6 +9423,15 @@
  	if type(totals) ~= "table" then return nil end
  	local A = rawget(_G, "Arbitration")
  	if type(A) ~= "table" or type(A.judge) ~= "function" then return nil end
@@ -5581,7 +5674,7 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
  	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
  	if not ok then return nil end
  	if type(v) ~= "table" then
-@@ -4586,10 +9361,15 @@
+@@ -4586,10 +9453,15 @@
  	-- §4.4, in ONE place: the survival axis may only speak inside the band.
  	if v.state == "SIDEGRADE" then
  		local sv = survivalVerdict(v.survival)
@@ -5598,7 +5691,7 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
  				reason = reason:sub(1, pos - 1) .. SURVIVAL_SENTENCE[sv]
  					.. reason:sub(pos + #TIE_SENTENCE)
  			end
-@@ -4695,12 +9475,24 @@
+@@ -4695,12 +9567,24 @@
  	--     "eligibility unconfirmed" wording, byte for byte. The secret check
  	--     comes FIRST: a secret value that compares equal to `false` is not a
  	--     decision we are allowed to read, so it stays unconfirmed.
@@ -5624,7 +5717,7 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
  			return "UNKNOWN", Verdict.cannotEquipReason(candLines, spec_)
  		end
  		local detail
-@@ -4782,9 +9574,14 @@
+@@ -4782,9 +9666,14 @@
  	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
  	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
  	-- candidate against the class's best and hard-blocked upgrades the player
@@ -5642,7 +5735,7 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
  	-- Unknown lines have already returned, so this does not hide a stat we
  	-- failed to read, and an unreadable WORN material falls through unchanged.
  	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
-@@ -4805,8 +9602,15 @@
+@@ -4805,8 +9694,15 @@
  		if emptySlot then return verdict, reason end
  		local why = Verdict.lowerArmorReason(candLines, eqLines)
  		if why ~= nil then
@@ -5659,7 +5752,7 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
  			end
  			return "NOT_UPGRADE", why
  		end
-@@ -4952,123 +9756,181 @@
+@@ -4952,123 +9848,200 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -5681,7 +5774,12 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
 +-- comparators in one VM and diffed). It is read here, so the switch really does
 +-- switch: with it set, the weighted path is skipped and the old block runs.
 +if not Verdict.LEGACY_DOMINANCE_DECIDES then
-+	local v, r, d = Verdict.weightedVerdict(candStats, eqStats, spec_, allow, poolFromTotals(totals))
++	-- The pool floor rides this seam (see poolFromTotals): floorPool is
++	-- the pool every share below is measured against, and floorApplied
++	-- names the words the floor raised, for the attribution at the
++	-- fall-through return.
++	local floorPool, floorApplied = poolFromTotals(totals, spec_)
++	local v, r, d = Verdict.weightedVerdict(candStats, eqStats, spec_, allow, floorPool)
 +	-- ⚠ THE TRADE-OFF SEAM (upstream cards t_8e171c28 / t_ce1c4a4f; this cut,
 +	-- card t_58762500). The arbitration call belongs in THIS region: a trade-off
 +	-- pair is the only thing this engine ever offers the model, and this is the
@@ -5865,6 +5963,20 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
 +		-- the same note from the detail, not from the prose.
 +		if type(d) == "table" then d.healerHint = true end
 +	end
++	-- The pool floor's attribution (Jeremy's display amendment, Dec 5,
++	-- 2026): when a floored pool DECIDED this verdict — ablating the
++	-- word's floor flips the kind — the detail names the word, so the
++	-- tooltip's detail line can say which pool was the character's best
++	-- rather than the live read. Arbitration-answered verdicts returned
++	-- above and never reach here: the model read the totals as
++	-- measurements, not shares, so no floor decided them.
++	if floorApplied ~= nil and type(d) == "table" then
++		local decided = poolFloorAttribution(v, floorPool, floorApplied, function(p)
++			local av = Verdict.weightedVerdict(candStats, eqStats, spec_, allow, p)
++			return av
++		end)
++		if decided ~= nil then d.poolFloor = decided end
++	end
 +	if v ~= nil then return v, r, d end
 +end
 +
@@ -5947,7 +6059,7 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
  end
  
  
-@@ -5134,7 +9996,7 @@
+@@ -5134,7 +10107,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -5956,7 +6068,7 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5869,12 +10731,20 @@
+@@ -5869,12 +10842,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -5980,7 +6092,7 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5933,10 +10803,12 @@
+@@ -5933,10 +10914,12 @@
  		end
  	end
  
@@ -5997,7 +6109,7 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6498,6 +11370,291 @@
+@@ -6498,6 +11481,291 @@
  -- its own value (spelled ONCE, at its definition above) so a re-spelling of that
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
@@ -6289,7 +6401,7 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
  
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
-@@ -6687,6 +11844,194 @@
+@@ -6687,6 +11955,211 @@
  		end
  	end
  
@@ -6383,7 +6495,12 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
 +			if wornNumbers.dps then tierEq.WeaponDps = wornNumbers.dps end
 +			if wornNumbers.speed then tierEq.WeaponSpeed = wornNumbers.speed end
 +		end
-+		local tv, tr, td = Verdict.orderVerdict(tierCand, tierEq, spec, nil, orderProfile, true, poolFromTotals(totals))
++		-- The pool floor rides this seam too (see poolFromTotals): the
++		-- stat-led weapon judgement measures its shares against the
++		-- floored pool; the WeaponDps denominators inside orderVerdict
++		-- read the compared items' own DPS, never the pool.
++		local floorPool, floorApplied = poolFromTotals(totals, spec)
++		local tv, tr, td = Verdict.orderVerdict(tierCand, tierEq, spec, nil, orderProfile, true, floorPool)
 +		-- (fk/healer-spellpower-fold) "Healer math wins": a lopsided Downgrade
 +		-- goes through the seam as the Trade-off it replaced; if the model does
 +		-- not answer, the Downgrade is put back below (Verdict.lopsidedDeferred).
@@ -6478,13 +6595,25 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
 +			end
 +			tv, tr, td = lopV, lopR, lopD
 +		end
++		-- The pool floor's attribution, as at the armour seam: a word
++		-- whose floor decided the final verdict is named on the detail.
++		-- (An arbitration answer inside the seam returned earlier; the
++		-- restored lopsided Downgrade is attributed against the verdict
++		-- that actually ships.)
++		if floorApplied ~= nil and type(td) == "table" then
++			local decided = poolFloorAttribution(tv, floorPool, floorApplied, function(p)
++				local av2 = Verdict.orderVerdict(tierCand, tierEq, spec, nil, orderProfile, true, p)
++				return av2
++			end)
++			if decided ~= nil then td.poolFloor = decided end
++		end
 +		local av, ar = answer(tv, tr)
 +		return av, ar, td
 +	end
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6902,6 +12247,7 @@
+@@ -6902,6 +12375,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  
@@ -6492,7 +6621,7 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
  	if not suppressed and next(eqStats) == nil then
  		-- The worn weapon carries NO stat at all: a KNOWN absence (every line on
  		-- it parsed cleanly, so nothing suppressed and no stat is hidden), not a
-@@ -6952,12 +12298,20 @@
+@@ -6952,12 +12426,20 @@
  	-- t_4590ab7e, item 2); the weights the layer consults are reached through
  	-- class/role/clientRole, which are carried across unchanged.
  	--
@@ -6518,7 +6647,7 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
  	return answer(ev, er, ed)
  end
  
-@@ -7134,14 +12488,54 @@
+@@ -7134,14 +12616,54 @@
  --
  -- Returns an array of { word = <stat word>, delta = <candidate - equipped> }.
  -- Neither input table is mutated.
@@ -6574,7 +6703,7 @@ THE NARROW CATCH (Jeremy, Dec 5, 2026, from live play on v0.3.52-beta: 'a priced
  		local c = (cand and cand[word]) or 0
  		local e = (eq   and eq[word])   or 0
  		if c ~= e then out[#out + 1] = { word = word, delta = c - e } end
-@@ -7158,6 +12552,12 @@
+@@ -7158,6 +12680,12 @@
  	end
  	for word in pairs(eq or {}) do
  		if not seen[word] then rest[#rest + 1] = word end

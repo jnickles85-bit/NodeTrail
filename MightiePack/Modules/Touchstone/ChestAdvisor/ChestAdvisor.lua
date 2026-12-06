@@ -3630,7 +3630,246 @@ function ChestAdvisor._totals()
 	if not ok then value, why = nil, "the totals read raised: " .. tostring(value) end
 	ChestAdvisor._totalsCache = { epoch = epoch, value = value, why = why }
 	ChestAdvisor._totalsWhy = why
+	-- The pool floor learns from this read (the floor section below):
+	-- a fresh unbuffed snapshot is the only teacher, and this cache-miss
+	-- branch is the one place every judging read passes through once
+	-- per epoch. Learning from the snapshot never changes that same
+	-- snapshot's own floored pool — its live words are already in it.
+	if type(value) == "table" and type(ChestAdvisor._learnPoolFloors) == "function" then
+		pcall(ChestAdvisor._learnPoolFloors, value)
+	end
 	return value, why
+end
+
+-- ---- The pool floor (Jeremy, Dec 5, 2026) ----------------------------------
+--
+-- WHAT IT IS. Verdict.poolFromTotals floors every pool at the best pool
+-- this character has been SEEN carrying for the spec in force, so a
+-- gear swap that shrinks a pool (the owner's weapon swap took Healing
+-- 62 -> 32) cannot flip verdicts on arithmetic alone. This section is
+-- the memory behind that seam: the store, the learner, the provider
+-- Verdict calls, and the Probe surface (the table + a per-spec reset,
+-- wired into Core.lua's /sf probe arm).
+--
+-- THE RULES, as adopted (grid-verified before the build):
+--   * SELF-OBSERVED. floor[word] is the largest live pool word seen in
+--     an UNBUFFED totals snapshot — buffed reads would bake a buff
+--     into every later verdict, and a secret read teaches nothing.
+--     Nothing is sourced from a table of expected values; there is no
+--     per-level chart, by doctrine (no unsourced numbers).
+--   * PER SPEC. The store keys class:weightsKey -> level -> word,
+--     because the same character plays more than one spec (the owner
+--     plays Ret and Holy on one paladin): a Retribution best must
+--     never floor a Holy judgement. This DB is per-character already
+--     (SavedVariablesPerCharacter), so the character key is free.
+--   * WARM-UP. A level with no table of its own inherits the nearest
+--     lower level's table; a snapshot at the new level then replaces
+--     entries per word only where it exceeds what is held — a weaker
+--     read never lowers a floor.
+--   * PRESENT WORDS ONLY. The provider hands Verdict entries; the
+--     application (Verdict.applyPoolFloors) raises only words the live
+--     pool carries. No floor is materialised for an absent word.
+do
+	local function fmtNum(n)
+		if type(n) ~= "number" then return tostring(n) end
+		if n == math.floor(n) then return string.format("%d", n) end
+		return string.format("%.1f", n)
+	end
+
+	local function floorStore(create)
+		if type(ChestAdvisorDB) ~= "table" then return nil end
+		local s = ChestAdvisorDB.poolFloors
+		if type(s) ~= "table" then
+			if not create then return nil end
+			s = {}
+			ChestAdvisorDB.poolFloors = s
+		end
+		return s
+	end
+
+	local function profileKey(classKey, weightsKey)
+		if type(classKey) ~= "string" or type(weightsKey) ~= "string" then return nil end
+		return classKey .. ":" .. weightsKey
+	end
+
+	-- The learner. Called from _totals on every fresh read (and by the
+	-- specs with an explicit spec); learns only from a snapshot the
+	-- read flags unbuffed and non-secret, into the table for the spec
+	-- in force at the snapshot's own level.
+	function ChestAdvisor._learnPoolFloors(totals, spec)
+		if type(totals) ~= "table" or totals.secret == true or totals.buffed == true then return end
+		if type(totals.stats) ~= "table" then return end
+		if not (Verdict and type(Verdict.poolFromTotals) == "function") then return end
+		if type(spec) ~= "table" then
+			local ok, s = pcall(buildSpec)
+			if ok and type(s) == "table" then spec = s end
+		end
+		if type(spec) ~= "table" then return end
+		local key = profileKey(spec.class, spec.weightsKey)
+		if key == nil then return end
+		local level = tonumber(totals.level) or tonumber(spec.level)
+		if type(level) ~= "number" or level <= 0 then return end
+		-- No spec argument: the LIVE pool. Learning must never read a
+		-- floored pool back into the store as if it were observed.
+		local pool = Verdict.poolFromTotals(totals)
+		if type(pool) ~= "table" then return end
+		local store = floorStore(true)
+		if store == nil then return end
+		local prof = store[key]
+		if type(prof) ~= "table" then prof = {} store[key] = prof end
+		local tbl = prof[level]
+		if type(tbl) ~= "table" then
+			-- A new level's table starts from what it would inherit
+			-- (the warm-up rule): the snapshot then replaces entries
+			-- per word only where it EXCEEDS the inherited value, so
+			-- a weaker first read at the new level — the Wolfsbane
+			-- state at 32 against an inherited 36 — never lowers a
+			-- floor. Inherited entries keep their own learned-at
+			-- level: the display names where the best was seen.
+			tbl = {}
+			prof[level] = tbl
+			local best = nil
+			for lv in pairs(prof) do
+				if type(lv) == "number" and lv < level
+					and (best == nil or lv > best) then
+					best = lv
+				end
+			end
+			if best ~= nil and type(prof[best]) == "table" then
+				for w, e in pairs(prof[best]) do
+					if type(e) == "table" and type(e.v) == "number" then
+						tbl[w] = { v = e.v, at = tonumber(e.at) or best }
+					end
+				end
+			end
+		end
+		for word, value in pairs(pool) do
+			if type(value) == "number" then
+				local e = tbl[word]
+				if type(e) ~= "table" or type(e.v) ~= "number" or value > e.v then
+					tbl[word] = { v = value, at = level }
+				end
+			end
+		end
+	end
+
+	-- The provider Verdict.poolFromTotals consults: the entries for
+	-- (class, weightsKey, level) — the level's own table, or the
+	-- nearest lower level's under the warm-up rule — as
+	-- { [word] = { value = <best>, level = <level learned at> } }.
+	local function poolFloorEntries(classKey, weightsKey, level)
+		local key = profileKey(classKey, weightsKey)
+		level = tonumber(level)
+		if key == nil or level == nil then return nil end
+		local store = floorStore(false)
+		local prof = (type(store) == "table") and store[key] or nil
+		if type(prof) ~= "table" then return nil end
+		local tbl = prof[level]
+		if type(tbl) ~= "table" then
+			local best = nil
+			for lv in pairs(prof) do
+				if type(lv) == "number" and lv < level
+					and (best == nil or lv > best) then
+					best = lv
+				end
+			end
+			if best == nil then return nil end
+			tbl = prof[best]
+		end
+		if type(tbl) ~= "table" then return nil end
+		local out = nil
+		for word, e in pairs(tbl) do
+			if type(e) == "table" and type(e.v) == "number" then
+				out = out or {}
+				out[word] = { value = e.v, level = tonumber(e.at) }
+			end
+		end
+		return out
+	end
+	if Verdict and type(Verdict) == "table" then
+		Verdict.poolFloorProvider = poolFloorEntries
+	end
+	-- Published for the specs: the same resolution the provider runs.
+	ChestAdvisor._poolFloorEntries = poolFloorEntries
+
+	-- The Probe table: one line per profile and level, words sorted,
+	-- each with the level it was learned at.
+	function ChestAdvisor._poolFloorLines()
+		local store = floorStore(false)
+		local lines = {}
+		if type(store) ~= "table" then
+			lines[1] = "pool floors: none learned yet — verdicts use live pools"
+			return lines
+		end
+		local keys = {}
+		for k in pairs(store) do keys[#keys + 1] = k end
+		table.sort(keys)
+		local any = false
+		for _, key in ipairs(keys) do
+			local prof = store[key]
+			if type(prof) == "table" then
+				local levels = {}
+				for lv in pairs(prof) do
+					if type(lv) == "number" then levels[#levels + 1] = lv end
+				end
+				table.sort(levels)
+				for _, lv in ipairs(levels) do
+					local tbl = prof[lv]
+					if type(tbl) == "table" then
+						local words = {}
+						for w in pairs(tbl) do words[#words + 1] = w end
+						table.sort(words)
+						local parts = {}
+						for _, w in ipairs(words) do
+							local e = tbl[w]
+							if type(e) == "table" and type(e.v) == "number" then
+								parts[#parts + 1] = string.format("%s %s (at %s)",
+									w, fmtNum(e.v), fmtNum(tonumber(e.at) or lv))
+							end
+						end
+						if #parts > 0 then
+							any = true
+							lines[#lines + 1] = string.format("pool floors %s @%s: %s",
+								key, fmtNum(lv), table.concat(parts, ", "))
+						end
+					end
+				end
+			end
+		end
+		if not any then
+			lines[1] = "pool floors: none learned yet — verdicts use live pools"
+		end
+		return lines
+	end
+
+	-- The per-spec reset: clears ONLY the named profile's tables (all
+	-- its levels) for this character. The word the player types is the
+	-- spec's weights key (holy, ret, prot_defensive, ...); the class is
+	-- the character's own, so a reset can never reach another class's
+	-- floors. Returns the lines for the caller to print.
+	function ChestAdvisor._resetPoolFloors(weightsKey)
+		if type(weightsKey) ~= "string" or weightsKey == "" then
+			return { "pool floors: name the spec to reset (e.g. probe reset holy)" }
+		end
+		local classKey = nil
+		local ok, spec = pcall(buildSpec)
+		if ok and type(spec) == "table" then classKey = spec.class end
+		if type(classKey) ~= "string" and type(UnitClass) == "function" then
+			local _, ck = UnitClass("player")
+			classKey = ck
+		end
+		local key = profileKey(classKey, weightsKey)
+		if key == nil then return { "pool floors: could not resolve this character's class" } end
+		local store = floorStore(false)
+		if type(store) ~= "table" or type(store[key]) ~= "table" then
+			return { string.format("pool floors: nothing learned for %s — nothing to reset", key) }
+		end
+		local n = 0
+		for _ in pairs(store[key]) do n = n + 1 end
+		store[key] = nil
+		return { string.format("pool floors: reset %s (%d level table%s cleared)",
+			key, n, (n == 1) and "" or "s") }
+	end
 end
 
 -- ---- Level and skill triggers (perf audit R4) -------------------------------
@@ -4359,6 +4598,37 @@ local function verdictLines(row, order, profile)
 		local altLine = pairAltLine(row, order, profile)
 		if altLine ~= nil then
 			out[#out + 1] = { text = TOOLTIP_GREY .. altLine, colour = "grey" }
+		end
+	end
+	-- The pool floor's disclosure (Jeremy's display amendment, Dec 5,
+	-- 2026): when a floored pool DECIDED this verdict — the comparator's
+	-- ablation test named the word on the detail — the detail line says
+	-- which pool the shares were measured against, in his shape:
+	-- "Healing pool: 62 (your best at 39), live 32." Shown where the
+	-- detail line is shown (Full always, Compact only while Shift is
+	-- held); a verdict no floor decided adds nothing.
+	if showDetail then
+		local pf = (type(row.judgement) == "table" and row.judgement.poolFloor)
+			or row.poolFloor
+		if type(pf) == "table" then
+			for _, e in ipairs(pf) do
+				if type(e) == "table" and type(e.word) == "string" then
+					local function num(n)
+						if type(n) ~= "number" then return tostring(n) end
+						if n == math.floor(n) then return string.format("%d", n) end
+						return string.format("%.1f", n)
+					end
+					local best = ""
+					if type(e.level) == "number" then
+						best = string.format(" (your best at %s)", num(e.level))
+					end
+					out[#out + 1] = {
+						text = TOOLTIP_GREY .. string.format("%s pool: %s%s, live %s.",
+							e.word, num(e.floor), best, num(e.live)),
+						colour = "grey",
+					}
+				end
+			end
 		end
 	end
 	-- Close EVERY line with the reset. Each line opens with its own colour
@@ -5700,7 +5970,7 @@ local PAIR_FOLD_RANK = { UPGRADE = 4, TRADE_OFF = 3, NOT_UPGRADE = 2, UNKNOWN = 
 -- and their stat tables are the only loss read they have. 0 when
 -- nothing can be read: two unreadable shares tie and fall through to
 -- the lower slot, deterministically.
-local function pairFoldLossShare(j, candLines)
+local function pairFoldLossShare(j, candLines, spec)
 	if type(j.det) == "table" and type(j.det.lossShare) == "number" then
 		return j.det.lossShare
 	end
@@ -5708,7 +5978,9 @@ local function pairFoldLossShare(j, candLines)
 		and type(Verdict.poolFromTotals) == "function") then
 		return 0
 	end
-	local pool = Verdict.poolFromTotals(ChestAdvisor._totals())
+	-- The spec rides along so the fallback pool is the FLOORED pool —
+	-- the same pool the verdicts themselves were measured against.
+	local pool = Verdict.poolFromTotals(ChestAdvisor._totals(), spec)
 	if type(pool) ~= "table" then return 0 end
 	local cand = Verdict.statTable(candLines, "candidate", nil)
 	local eq = Verdict.statTable(j.lines, "worn", nil)
@@ -5725,7 +5997,7 @@ end
 
 -- Keep the better of two judgements of ONE candidate against two worn
 -- members. Returns (winner, loser). Pure: every input is an argument.
-local function pairFoldJudgements(a, b, candLines)
+local function pairFoldJudgements(a, b, candLines, spec)
 	local ra = PAIR_FOLD_RANK[a.v] or 0
 	local rb = PAIR_FOLD_RANK[b.v] or 0
 	if ra ~= rb then
@@ -5743,8 +6015,8 @@ local function pairFoldJudgements(a, b, candLines)
 		return b, a
 	end
 	-- (2) The total pool-share loss.
-	local sa = pairFoldLossShare(a, candLines)
-	local sb = pairFoldLossShare(b, candLines)
+	local sa = pairFoldLossShare(a, candLines, spec)
+	local sb = pairFoldLossShare(b, candLines, spec)
 	if sa ~= sb then
 		if sa < sb then return a, b end
 		return b, a
@@ -6328,6 +6600,9 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 			-- the model answered says the model's word on this surface too,
 			-- instead of the weighted headline the bag row no longer prints.
 			row.arbitration = weighted.arbitration
+			-- The pool floor's attribution rides the same way, so the
+			-- reward tooltip's detail line can name a deciding floor.
+			row.poolFloor = weighted.poolFloor
 		end
 		return v, reason, row
 	end
@@ -6555,7 +6830,7 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 		local win, lose = pairFoldJudgements(
 			{ v = av, r = ar, det = adet, link = pairFold.link1, lines = alines, slot = pairFold.slot1 },
 			{ v = bv, r = br, det = bdet, link = pairFold.link2, lines = blines, slot = pairFold.slot2 },
-			lines)
+			lines, spec)
 		wornLink, wornLines = win.link, win.lines
 		row.wornLink, row.chestWornLines = wornLink, wornLines
 		row.pairAlt = pairAltRecord(lose)
@@ -9770,7 +10045,7 @@ ChestAdvisor.scan = function()
 										local win, lose = pairFoldJudgements(
 											{ v = v, r = reason, det = arbDet, link = wornLink, lines = wornLines, slot = invSlot },
 											{ v = ov, r = oreason, det = oarb, link = ohLink, lines = ohLines, slot = 17 },
-											wlines)
+											wlines, spec)
 										if win.link ~= wornLink then
 											v, reason, arbDet = win.v, win.r, win.det
 											wornLink, wornLines = win.link, win.lines
@@ -9831,7 +10106,7 @@ ChestAdvisor.scan = function()
 							local win, lose = pairFoldJudgements(
 								{ v = av, r = ar, det = adet, link = pairFold.link1, lines = alines, slot = pairFold.slot1 },
 								{ v = bv, r = br, det = bdet, link = pairFold.link2, lines = blines, slot = pairFold.slot2 },
-								lines)
+								lines, spec)
 							v2, r2, w2 = win.v, win.r, win.det
 							wornLink, wornLines = win.link, win.lines
 							pairAlt = pairAltRecord(lose)
@@ -9929,6 +10204,7 @@ ChestAdvisor.scan = function()
 								mirrorFenced = arbDet.mirrorFenced,
 								mirrorUpgraded = arbDet.mirrorUpgraded,
 								reverseTiered = arbDet.reverseTiered,
+								poolFloor = arbDet.poolFloor,
 								sized = arbDet.sized,
 							} or nil,
 							role = roleLabel,

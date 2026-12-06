@@ -7187,19 +7187,85 @@ end
 --- pool the same way, on a COPY: the snapshot itself is fingerprinted
 --- elsewhere (the totals compare) and is never mutated here. A
 --- snapshot carrying neither read is returned as it stands.
-local function poolFromTotals(totals)
+---
+--- THE POOL FLOOR (Jeremy, Dec 5, 2026, adopted with three amendments
+--- after the grid work in mightiepack-notes): a pool share is only as
+--- honest as the snapshot behind it — swapping one weapon moved the
+--- owner's Healing pool 62 -> 32 and flipped verdicts on arithmetic
+--- alone, though nothing about the items changed. So every pool this
+--- seam hands out is floored per word at the best pool this character
+--- has been SEEN carrying for the spec in force: pool = max(live,
+--- floor), learned only from unbuffed snapshots (the learner lives in
+--- ChestAdvisor.lua and registers Verdict.poolFloorProvider below).
+--- Floors are keyed by spec because the same character plays more than
+--- one — a Retribution best must never floor a Holy judgement. A word
+--- with no live pool gets NO floor materialised (the aggressive
+--- variant was measured and rejected: 13,334 corpus flips); the
+--- snapshot is never mutated (a raised word forces a copy); and the
+--- second return names every word the floor raised, so the deciding
+--- call sites can attribute the verdict by ablation. WeaponDps
+--- denominators and the healer model never pass through here — they
+--- read the worn item and the totals as measurements, not shares.
+local function poolFromTotals(totals, spec)
+	local live = nil
 	if type(totals) == "table" and type(totals.stats) == "table" then
 		local bh = tonumber(totals.bonusHealing)
 		local bd = tonumber(totals.bonusDamage)
-		if bh == nil and bd == nil then return totals.stats end
-		local out = {}
-		for k, x in pairs(totals.stats) do out[k] = x end
-		if bh ~= nil then out.Healing = bh end
-		if bd ~= nil then out.SpellDamage = bd end
-		return out
+		if bh == nil and bd == nil then
+			live = totals.stats
+		else
+			local out = {}
+			for k, x in pairs(totals.stats) do out[k] = x end
+			if bh ~= nil then out.Healing = bh end
+			if bd ~= nil then out.SpellDamage = bd end
+			live = out
+		end
 	end
-	return nil
+	if live == nil then return nil end
+	local provider = Verdict.poolFloorProvider
+	if type(provider) == "function" and type(spec) == "table" then
+		local level = tonumber(totals.level) or tonumber(spec.level)
+		local ok, entries = pcall(provider, spec.class, spec.weightsKey, level)
+		if ok and type(entries) == "table" then
+			return Verdict.applyPoolFloors(live, entries)
+		end
+	end
+	return live
 end
+
+-- The floor application itself, published so the grid harness and the
+-- specs drive the shipped code rather than a copy: entries maps a word
+-- to { value = <best seen>, level = <level learned at> }; the return is
+-- the floored pool (the live table itself when nothing was raised —
+-- callers never mutate a pool) and, when at least one word rose, the
+-- applied map { [word] = { live, floor, level } }.
+function Verdict.applyPoolFloors(pool, entries)
+	if type(pool) ~= "table" or type(entries) ~= "table" then return pool end
+	local out, applied = nil, nil
+	for word, live in pairs(pool) do
+		local e = entries[word]
+		local fv = (type(e) == "table") and tonumber(e.value) or nil
+		if fv ~= nil and type(live) == "number" and fv > live then
+			if out == nil then
+				out = {}
+				for k, x in pairs(pool) do out[k] = x end
+			end
+			out[word] = fv
+			applied = applied or {}
+			applied[word] = { live = live, floor = fv, level = tonumber(e.level) }
+		end
+	end
+	if out == nil then return pool end
+	return out, applied
+end
+
+-- The floor provider, registered by ChestAdvisor.lua at load:
+-- function(class, weightsKey, level) -> entries as above, or nil when
+-- the character has no floor table for the spec (a level with no table
+-- of its own inherits the previous level's — the warm-up rule). Nil
+-- here (no advisor loaded, as in the specs' bare engine) means every
+-- pool is the live pool, exactly the pre-floor behaviour.
+Verdict.poolFloorProvider = Verdict.poolFloorProvider or nil
 
 -- Published for the two-opponent fold in ChestAdvisor.lua (Jeremy, Dec 5,
 -- 2026): a weapon judgement the comparator answered on DPS alone carries
@@ -7207,6 +7273,32 @@ end
 -- from the stat tables — against THIS pool, the very derivation the
 -- verdicts themselves used, never a second copy of it.
 Verdict.poolFromTotals = poolFromTotals
+
+-- The ablation test (the grid work's operational definition of "the
+-- floor decided this verdict"): a raised word decided iff restoring
+-- its live value — every other word still floored — changes the
+-- verdict kind. `rerun(pool)` re-judges the same pair against an
+-- ablated pool and returns its verdict kind. Returns a sorted list of
+-- { word, floor, live, level } for the deciding words, or nil.
+local function poolFloorAttribution(verdict, flooredPool, applied, rerun)
+	if type(applied) ~= "table" or type(flooredPool) ~= "table" then return nil end
+	local decided = nil
+	for word, info in pairs(applied) do
+		local abl = {}
+		for k, x in pairs(flooredPool) do abl[k] = x end
+		abl[word] = info.live
+		if rerun(abl) ~= verdict then
+			decided = decided or {}
+			decided[#decided + 1] = {
+				word = word, floor = info.floor, live = info.live, level = info.level,
+			}
+		end
+	end
+	if decided ~= nil then
+		table.sort(decided, function(a, b) return a.word < b.word end)
+	end
+	return decided
+end
 
 -- `strict` (optional, sixth): true keeps the Nov 12 rule exactly, with no
 -- minor-loss or enchant-only relief. compareWeapon passes it, so weapons are
@@ -9773,7 +9865,12 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 -- comparators in one VM and diffed). It is read here, so the switch really does
 -- switch: with it set, the weighted path is skipped and the old block runs.
 if not Verdict.LEGACY_DOMINANCE_DECIDES then
-	local v, r, d = Verdict.weightedVerdict(candStats, eqStats, spec_, allow, poolFromTotals(totals))
+	-- The pool floor rides this seam (see poolFromTotals): floorPool is
+	-- the pool every share below is measured against, and floorApplied
+	-- names the words the floor raised, for the attribution at the
+	-- fall-through return.
+	local floorPool, floorApplied = poolFromTotals(totals, spec_)
+	local v, r, d = Verdict.weightedVerdict(candStats, eqStats, spec_, allow, floorPool)
 	-- ⚠ THE TRADE-OFF SEAM (upstream cards t_8e171c28 / t_ce1c4a4f; this cut,
 	-- card t_58762500). The arbitration call belongs in THIS region: a trade-off
 	-- pair is the only thing this engine ever offers the model, and this is the
@@ -9851,6 +9948,20 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 		-- The mark, beside the sentence: the window row's detail names
 		-- the same note from the detail, not from the prose.
 		if type(d) == "table" then d.healerHint = true end
+	end
+	-- The pool floor's attribution (Jeremy's display amendment, Dec 5,
+	-- 2026): when a floored pool DECIDED this verdict — ablating the
+	-- word's floor flips the kind — the detail names the word, so the
+	-- tooltip's detail line can say which pool was the character's best
+	-- rather than the live read. Arbitration-answered verdicts returned
+	-- above and never reach here: the model read the totals as
+	-- measurements, not shares, so no floor decided them.
+	if floorApplied ~= nil and type(d) == "table" then
+		local decided = poolFloorAttribution(v, floorPool, floorApplied, function(p)
+			local av = Verdict.weightedVerdict(candStats, eqStats, spec_, allow, p)
+			return av
+		end)
+		if decided ~= nil then d.poolFloor = decided end
 	end
 	if v ~= nil then return v, r, d end
 end
@@ -11934,7 +12045,12 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			if wornNumbers.dps then tierEq.WeaponDps = wornNumbers.dps end
 			if wornNumbers.speed then tierEq.WeaponSpeed = wornNumbers.speed end
 		end
-		local tv, tr, td = Verdict.orderVerdict(tierCand, tierEq, spec, nil, orderProfile, true, poolFromTotals(totals))
+		-- The pool floor rides this seam too (see poolFromTotals): the
+		-- stat-led weapon judgement measures its shares against the
+		-- floored pool; the WeaponDps denominators inside orderVerdict
+		-- read the compared items' own DPS, never the pool.
+		local floorPool, floorApplied = poolFromTotals(totals, spec)
+		local tv, tr, td = Verdict.orderVerdict(tierCand, tierEq, spec, nil, orderProfile, true, floorPool)
 		-- (fk/healer-spellpower-fold) "Healer math wins": a lopsided Downgrade
 		-- goes through the seam as the Trade-off it replaced; if the model does
 		-- not answer, the Downgrade is put back below (Verdict.lopsidedDeferred).
@@ -12028,6 +12144,18 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 				lopR = lopR .. seamSuffix
 			end
 			tv, tr, td = lopV, lopR, lopD
+		end
+		-- The pool floor's attribution, as at the armour seam: a word
+		-- whose floor decided the final verdict is named on the detail.
+		-- (An arbitration answer inside the seam returned earlier; the
+		-- restored lopsided Downgrade is attributed against the verdict
+		-- that actually ships.)
+		if floorApplied ~= nil and type(td) == "table" then
+			local decided = poolFloorAttribution(tv, floorPool, floorApplied, function(p)
+				local av2 = Verdict.orderVerdict(tierCand, tierEq, spec, nil, orderProfile, true, p)
+				return av2
+			end)
+			if decided ~= nil then td.poolFloor = decided end
 		end
 		local av, ar = answer(tv, tr)
 		return av, ar, td
