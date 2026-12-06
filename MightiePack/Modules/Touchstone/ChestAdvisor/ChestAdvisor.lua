@@ -3184,6 +3184,24 @@ function TOOLTIP_UI.rowText(row)
 				.. ", and the losses add up past a tenth."
 		end
 	end
+	if headline == nil and (v == TRADE_OFF_VERDICT or v == "TRADE_OFF")
+		and j ~= nil and type(j.reverseTiered) == "table" then
+		-- The reverse tier (Jeremy's own sentence, Dec 5): the top-stat
+		-- gain, sized, and the single priced loss that beat it, named —
+		-- "Trade-off: +4 Healing Power doesn't outweigh −8 Spirit."
+		-- The deciding pair only; the full sized trade still prints
+		-- beneath as the detail segment.
+		local d = j.reverseTiered
+		if type(d.gain) == "number" and type(d.loss) == "number" then
+			local gl = type(d.gainLabel) == "string" and d.gainLabel
+				or rowLabel(d.gainWord)
+			local ll = type(d.lossLabel) == "string" and d.lossLabel
+				or rowLabel(d.lossWord)
+			headline = "Trade-off: +" .. rowAmt(d.gain) .. " " .. gl
+				.. " doesn't outweigh " .. ROW_MINUS .. rowAmt(d.loss)
+				.. " " .. ll .. "."
+		end
+	end
 	if headline == nil and v == "UPGRADE" and j ~= nil
 		and type(j.mirrorUpgraded) == "table" then
 		local d = j.mirrorUpgraded
@@ -9910,6 +9928,7 @@ ChestAdvisor.scan = function()
 								levelingVetoed = arbDet.levelingVetoed,
 								mirrorFenced = arbDet.mirrorFenced,
 								mirrorUpgraded = arbDet.mirrorUpgraded,
+								reverseTiered = arbDet.reverseTiered,
 								sized = arbDet.sized,
 							} or nil,
 							role = roleLabel,

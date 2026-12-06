@@ -123,13 +123,23 @@ check(type(pr2) == "string"
   .. "at 34% (got " .. tostring(pr2) .. ")")
 
 -- The same pair in Dungeon: damage counts for nothing, and the priced
--- losses (Int 1.75% + Spirit 7.6% = 9.4%) sum under the line.
+-- losses (Int 1.75% + Spirit 7.6% = 9.4%) sum under the line — the
+-- gain fence does not bind here, and this section's pin on THAT is
+-- unchanged. The verdict itself moved when the REVERSE TIER landed
+-- (change 2, Jeremy, Dec 5, 2026, as redefined flat 1-to-1): the
+-- folded +4 Healing gain is 4% of its pool and the largest single
+-- priced loss, Spirit −8, is 7.6% of its own, so the gain does not
+-- beat it and the pair demotes. The demotion is the tier's, not the
+-- fence's — the marks below say which.
 local dv, _, dd = verdictP(ZWEI, HAMMER, "PALADIN", "holy", "dungeon", 39, POOL)
 print(("A. proof pair, Dungeon: %s"):format(tostring(dv)))
-check(dv == "UPGRADE", "A. Dungeon: the pure role pricing stands — Upgrade (got "
-  .. tostring(dv) .. ")")
+check(dv == "TRADE_OFF", "A. Dungeon: the reverse tier demotes the pair "
+  .. "the role pricing kept (got " .. tostring(dv) .. ")")
 check(not (type(dd) == "table" and dd.gainFenced),
   "A. Dungeon: no gain fence on the pair the role pricing keeps")
+check(type(dd) == "table" and type(dd.reverseTiered) == "table"
+    and dd.reverseTiered.lossWord == "Spirit",
+  "A. Dungeon: the demotion is the reverse tier's, on the Spirit loss")
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- B. THE GAIN GATE: a gain of exactly a tenth of its pool is small;
@@ -204,12 +214,24 @@ check(not (type(ed) == "table" and ed.gainFenced),
   "E. no gain fence recorded when the total stays under the line")
 
 -- The line itself, exactly: two priced losses of a twentieth each
--- sum to exactly a tenth, and exactly a tenth does not convert.
-local xv = verdictP({ Healing = 34, Intellect = 9, Spirit = 0 },
+-- sum to exactly a tenth, and exactly a tenth does not convert —
+-- the GAIN FENCE still does not convert this pair (first check
+-- below). The verdict moved when the REVERSE TIER landed (change 2,
+-- Jeremy, Dec 5, 2026): the tier runs no combined-losses test, only
+-- the largest single loss against the gain — the +4 Healing gain is
+-- 4% of its pool, each single loss is 5% of its own, so the gain
+-- beats neither and the pair demotes on the tier's test, not the
+-- fence's sum.
+local xv, _, xd = verdictP({ Healing = 34, Intellect = 9, Spirit = 0 },
   { Healing = 30, Intellect = 11, Spirit = 8 }, "PALADIN", "holy", "dungeon", 39,
   { Intellect = 40, Spirit = 160, Healing = 100 })
-check(xv == "UPGRADE", "E. priced losses summing to exactly a tenth do not "
-  .. "convert (got " .. tostring(xv) .. ")")
+check(xv == "TRADE_OFF", "E. priced losses summing to exactly a tenth: "
+  .. "the reverse tier demotes where the gain fence does not convert (got "
+  .. tostring(xv) .. ")")
+check(not (type(xd) == "table" and xd.gainFenced),
+  "E. exactly a tenth still does not convert via the gain fence")
+check(type(xd) == "table" and type(xd.reverseTiered) == "table",
+  "E. the demotion is the reverse tier's")
 -- One point less of Spirit pool and the same losses cross it.
 local yv = verdictP({ Healing = 34, Intellect = 9, Spirit = 0 },
   { Healing = 30, Intellect = 11, Spirit = 8 }, "PALADIN", "holy", "dungeon", 39,

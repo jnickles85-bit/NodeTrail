@@ -270,9 +270,20 @@ check(av == "TRADE_OFF" and type(ad) == "table" and type(ad.gainFenced) == "tabl
     and not ad.mirrorFenced,
   "F. Pair A: still the gain fence's Trade-off, mirror not blamed (got "
   .. tostring(av) .. ")")
-local adv = verdictP(ZWEI, HAMMER, "PALADIN", "holy", "dungeon", 39, APOOL)
-check(adv == "UPGRADE", "F. Pair A, Dungeon: still an Upgrade (got "
-  .. tostring(adv) .. ")")
+-- Pair A in Dungeon read Upgrade here until the REVERSE TIER
+-- landed (change 2, Jeremy, Dec 5, 2026, flat 1-to-1): the folded
+-- +4 Healing gain is 4% of its pool, the Spirit −8 loss is 7.6% of
+-- its own, so the gain does not beat the loss and the pair demotes.
+-- The mirror fence is still not blamed for it — the demotion is the
+-- reverse tier's mark, and there is no mirror mark.
+local adv, _, add = verdictP(ZWEI, HAMMER, "PALADIN", "holy", "dungeon", 39, APOOL)
+check(adv == "TRADE_OFF", "F. Pair A, Dungeon: the reverse tier demotes "
+  .. "the old Upgrade (got " .. tostring(adv) .. ")")
+check(type(add) == "table" and not add.mirrorFenced
+    and type(add.reverseTiered) == "table"
+    and add.reverseTiered.lossWord == "Spirit",
+  "F. Pair A, Dungeon: the demotion is the reverse tier's (Spirit), "
+  .. "mirror not blamed")
 -- A uniformly worse pair has no set-aside gain, so there is nothing
 -- for the mirror fence to hear: plain Downgrade.
 local fv, _, fd = verdictP({ Healing = 30 }, { Healing = 34, Intellect = 11 },

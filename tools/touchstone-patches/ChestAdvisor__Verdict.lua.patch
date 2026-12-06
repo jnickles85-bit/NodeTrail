@@ -606,6 +606,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
 # tests/touchstone_dungeon_healer_tier_spec.lua,
 # tests/touchstone_net_delta_line_spec.lua,
 # tests/touchstone_zweihander_fixture_spec.lua.
+THE REVERSE TIER (Jeremy, Dec 5, 2026, approved as redefined: a flat 1-to-1 in every context). On the dominance path — an ordinal Upgrade that did NOT come from the mirror tier's own conversion — the candidate's top-stat gain must strictly beat the largest single priced loss, each measured against its own pool, or the pair demotes to Trade-off. No combined-losses test. An unmeasured gain, or no priced losses, leaves the Upgrade standing. The demotion carries its paper: detail.reverseTiered names the gain and the deciding loss, decidingLoss follows it, and the reason line names the loss that beat the gain ('the +4 Healing Power you'd gain doesn't outweigh the −8 Spirit you'd give up'), with the list headline in ChestAdvisor.lua reading the same numbers. Corpus receipt against the v0.3.52 tree: exactly 1,364 kind flips with the SpellDamage pool (1,421 without), all Upgrade -> Trade-off, nothing else moved. Specs: tests/touchstone_reverse_tier_spec.lua; the Zweihander fixture's Dungeon pin flipped to Trade-off in tests/touchstone_zweihander_fixture_spec.lua, and three fence-spec pins re-adjudicated to the tier (gain fence §A/§E, mirror fence §F, sd pool §A — in each the fence's own behaviour is unchanged and the tier demotes after it).
 @@ -347,8 +347,10 @@
  -- candidate replaces, so the worn item is what it must be measured against.
  -- For the slots that HAVE an armor type, and only when the worn material is
@@ -1100,7 +1101,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4201,12 +4530,4204 @@
+@@ -4201,12 +4530,4341 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -4393,6 +4394,119 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
 +			end
 +		end
 +	end
++	-- THE REVERSE TIER (Jeremy, Dec 5, 2026): the mirror image of the
++	-- mirror fence's upgrade tier, pointed the other way. The forward
++	-- tier exists to stop a lesser stat outvoting a top-stat LOSS
++	-- unless the gain clears a bar; here the top stat is the GAIN, so
++	-- it clears no multiple at all — a flat 1-to-1 in every context.
++	-- (The breakdown that settled this: at the context bars the tier
++	-- demoted pairs whose gain share was LARGER than the loss share —
++	-- the bar, not the trade, was doing the demoting.) An Upgrade the
++	-- dominance path produced stands only if the top-stat gain's
++	-- share of its pool strictly beats the largest single priced
++	-- loss's share of its own pool. There is NO combined-losses test
++	-- (his ruling; at 1-to-1 it added zero demotions on the grid).
++	-- Computed here, on the pair as it arrived (candPre/eqPre —
++	-- folded, before any set-aside: the fences' own measuring
++	-- tables), and applied in the finish funnel below, after every
++	-- other conversion, to any Upgrade that survives them — except
++	-- one the mirror tier itself produced (the funnel's
++	-- upgradedTier): the tier already weighed that pair by its own
++	-- bar. "Priced" is the tier/fence maths' own set: a word the
++	-- profile's tiers name, that the pair loses, and that the pool
++	-- carries. An unmeasured gain (no pool read on the dominant
++	-- word) or a pair with no priced loss leaves the Upgrade
++	-- standing — the unmeasured neither binds nor excuses, the
++	-- fences' doctrine. The grid (Dec 5, both pool modes): 1,364
++	-- flips with the SpellDamage pool, 1,421 without, every one
++	-- Upgrade → Trade-off and nothing else.
++	local reverseTier = nil
++	do
++		if type(pool) == "table" and type(profile) == "table"
++			and type(profile.tiers) == "table" then
++			local dom = Verdict.profileDominance(profile,
++				Verdict.playerLevel(spec))
++			if type(dom) == "table" then
++				-- The gain: the largest pool share among the
++				-- dominant words the candidate gained.
++				local gainWord, gainAmt, gainPool, gainShare
++				for w in pairs(dom) do
++					local g = (tonumber(candPre[w]) or 0)
++						- (tonumber(eqPre[w]) or 0)
++					local p = tonumber(pool[w])
++					if g > 0 and type(p) == "number" and p > 0 then
++						local s = g / p
++						if gainShare == nil or s > gainShare then
++							gainWord, gainAmt, gainPool, gainShare = w, g, p, s
++						end
++					end
++				end
++				if gainWord ~= nil then
++					-- The deciding loss: the largest pool share
++					-- among the priced losses, in the profile's
++					-- own tier order (first on a tie).
++					local lossWord, lossAmt, lossPool, lossShare
++					local seenLoss = {}
++					for _, tier in ipairs(profile.tiers) do
++						for _, w in ipairs(type(tier) == "table"
++							and type(tier.stats) == "table" and tier.stats or {}) do
++							if not seenLoss[w] then
++								seenLoss[w] = true
++								local l = (tonumber(eqPre[w]) or 0)
++									- (tonumber(candPre[w]) or 0)
++								local p = tonumber(pool[w])
++								if l > 0 and type(p) == "number" and p > 0 then
++									local s = l / p
++									if lossShare == nil or s > lossShare then
++										lossWord, lossAmt, lossPool, lossShare
++											= w, l, p, s
++									end
++								end
++							end
++						end
++					end
++					if lossWord ~= nil and gainShare <= lossShare then
++						-- The labels sizedTerms would print for
++						-- these words (a lone-stat tier's own name,
++						-- else the order label), so the reason and
++						-- the sized segment can never spell the
++						-- same stat two ways.
++						local function tierLabel(word)
++							for _, tier in ipairs(profile.tiers) do
++								local stats = type(tier) == "table"
++									and type(tier.stats) == "table"
++									and tier.stats or {}
++								for _, w in ipairs(stats) do
++									if w == word then
++										if #stats == 1
++											and type(tier.name) == "string" then
++											return tier.name
++										end
++										return Verdict.orderStatLabel(word)
++									end
++								end
++							end
++							return Verdict.orderStatLabel(word)
++						end
++						local gainLabel = tierLabel(gainWord)
++						local lossLabel = tierLabel(lossWord)
++						reverseTier = {
++							text = Verdict.tradeOffText({ gainWord }, { lossWord }),
++							clause = (" — the +%s %s you'd gain doesn't "
++								.. "outweigh the %s%s %s you'd give up")
++								:format(string.format("%g", gainAmt), gainLabel,
++									TRADE_OFF_MINUS, string.format("%g", lossAmt),
++									lossLabel),
++							data = { gainWord = gainWord, gain = gainAmt,
++								gainPool = gainPool, gainLabel = gainLabel,
++								lossWord = lossWord, loss = lossAmt,
++								lossPool = lossPool, lossLabel = lossLabel },
++						}
++					end
++				end
++			end
++		end
++	end
 +	local src  = type(spec) == "table" and spec.profileSource or nil
 +	local pname = orderProfileLabel(profile, src)
 +	local speedNote = nil
@@ -4512,6 +4626,24 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
 +			reason = reason .. " — " .. table.concat(phrases, ", and ")
 +				.. ", more than a tenth, so the top-stat rule does not forgive it"
 +		end
++		-- The reverse tier: an Upgrade that survived every conversion
++		-- above — but did not come from the mirror tier's own
++		-- conversion (upgradedTier) — is demoted when its top-stat
++		-- gain's pool share does not strictly beat the largest single
++		-- priced loss's share (flat 1-to-1, every context; see the
++		-- computation above). The converted verdict goes through
++		-- allow() below like any other Trade-off, so the armour veto
++		-- still applies to it.
++		local reversed = nil
++		if verdict == "UPGRADE" and upgradedTier == nil
++			and reverseTier ~= nil then
++			verdict = TRADE_OFF
++			kind = "trade-off"
++			tradeOffText = reverseTier.text
++			reason = Verdict.orderReason(profile, "trade-off", decidedBy, src,
++				reverseTier.text) .. reverseTier.clause
++			reversed = reverseTier.data
++		end
 +		local detail = {
 +			profile = pname,
 +			decidedBy = decidedBy,
@@ -4525,6 +4657,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
 +			levelingVetoed = vetoed,
 +			mirrorFenced = mirrored,
 +			mirrorUpgraded = upgradedTier,
++			reverseTiered = reversed,
 +			-- The sized movement as structured terms (gains/losses with
 +			-- amounts), computed on the pair as it arrived — the same
 +			-- tables and fold sizedTradeOffText formats for the tooltip.
@@ -4580,6 +4713,11 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
 +			if bestTerm ~= nil then
 +				decidingLoss = { word = bestTerm.word, loss = bestTerm.loss }
 +			end
++		elseif reversed ~= nil and reversed.lossWord ~= nil then
++			-- The reverse tier decided this pair: the loss that beat
++			-- the gain is the loss the verdict names — the same loss
++			-- its reason clause and the row's headline name.
++			decidingLoss = { word = reversed.lossWord, loss = reversed.loss }
 +		elseif verdict == "NOT_UPGRADE" and profileFenced ~= nil
 +			and #profileFenced > 0 then
 +			local f = profileFenced[1]
@@ -5311,7 +5449,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4458,6 +8979,24 @@
+@@ -4458,6 +9116,24 @@
  	return CANNOT_EQUIP_LEAD .. "this character cannot use it"
  end
  
@@ -5336,7 +5474,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  -- `slotWord` (card t_d88b7f28, item 3) is OPTIONAL and is the display word for
  -- the worn slot this pair is judged in ("chest", "legs", "finger"). It is used by
  -- ONE branch — the empty-slot shortcut, gate 6 — so that the reason names the
-@@ -4565,6 +9104,15 @@
+@@ -4565,6 +9241,15 @@
  	if type(totals) ~= "table" then return nil end
  	local A = rawget(_G, "Arbitration")
  	if type(A) ~= "table" or type(A.judge) ~= "function" then return nil end
@@ -5352,7 +5490,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
  	if not ok then return nil end
  	if type(v) ~= "table" then
-@@ -4586,10 +9134,15 @@
+@@ -4586,10 +9271,15 @@
  	-- §4.4, in ONE place: the survival axis may only speak inside the band.
  	if v.state == "SIDEGRADE" then
  		local sv = survivalVerdict(v.survival)
@@ -5369,7 +5507,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  				reason = reason:sub(1, pos - 1) .. SURVIVAL_SENTENCE[sv]
  					.. reason:sub(pos + #TIE_SENTENCE)
  			end
-@@ -4695,12 +9248,24 @@
+@@ -4695,12 +9385,24 @@
  	--     "eligibility unconfirmed" wording, byte for byte. The secret check
  	--     comes FIRST: a secret value that compares equal to `false` is not a
  	--     decision we are allowed to read, so it stays unconfirmed.
@@ -5395,7 +5533,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  			return "UNKNOWN", Verdict.cannotEquipReason(candLines, spec_)
  		end
  		local detail
-@@ -4782,9 +9347,14 @@
+@@ -4782,9 +9484,14 @@
  	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
  	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
  	-- candidate against the class's best and hard-blocked upgrades the player
@@ -5413,7 +5551,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  	-- Unknown lines have already returned, so this does not hide a stat we
  	-- failed to read, and an unreadable WORN material falls through unchanged.
  	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
-@@ -4805,8 +9375,15 @@
+@@ -4805,8 +9512,15 @@
  		if emptySlot then return verdict, reason end
  		local why = Verdict.lowerArmorReason(candLines, eqLines)
  		if why ~= nil then
@@ -5430,7 +5568,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  			end
  			return "NOT_UPGRADE", why
  		end
-@@ -4952,123 +9529,181 @@
+@@ -4952,123 +9666,181 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -5718,7 +5856,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  end
  
  
-@@ -5134,7 +9769,7 @@
+@@ -5134,7 +9906,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -5727,7 +5865,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5869,12 +10504,20 @@
+@@ -5869,12 +10641,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -5751,7 +5889,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5933,10 +10576,12 @@
+@@ -5933,10 +10713,12 @@
  		end
  	end
  
@@ -5768,7 +5906,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6498,6 +11143,291 @@
+@@ -6498,6 +11280,291 @@
  -- its own value (spelled ONCE, at its definition above) so a re-spelling of that
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
@@ -6060,7 +6198,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
-@@ -6687,6 +11617,194 @@
+@@ -6687,6 +11754,194 @@
  		end
  	end
  
@@ -6255,7 +6393,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6902,6 +12020,7 @@
+@@ -6902,6 +12157,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  
@@ -6263,7 +6401,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  	if not suppressed and next(eqStats) == nil then
  		-- The worn weapon carries NO stat at all: a KNOWN absence (every line on
  		-- it parsed cleanly, so nothing suppressed and no stat is hidden), not a
-@@ -6952,12 +12071,20 @@
+@@ -6952,12 +12208,20 @@
  	-- t_4590ab7e, item 2); the weights the layer consults are reached through
  	-- class/role/clientRole, which are carried across unchanged.
  	--
@@ -6289,7 +6427,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  	return answer(ev, er, ed)
  end
  
-@@ -7134,14 +12261,54 @@
+@@ -7134,14 +12398,54 @@
  --
  -- Returns an array of { word = <stat word>, delta = <candidate - equipped> }.
  -- Neither input table is mutated.
@@ -6345,7 +6483,7 @@ THE TWO-OPPONENT FOLD'S MEASURES (Jeremy, Dec 5, 2026). Verdict.orderVerdict's d
  		local c = (cand and cand[word]) or 0
  		local e = (eq   and eq[word])   or 0
  		if c ~= e then out[#out + 1] = { word = word, delta = c - e } end
-@@ -7158,6 +12325,12 @@
+@@ -7158,6 +12462,12 @@
  	end
  	for word in pairs(eq or {}) do
  		if not seen[word] then rest[#rest + 1] = word end

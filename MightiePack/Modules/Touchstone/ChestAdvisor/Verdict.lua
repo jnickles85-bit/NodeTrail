@@ -7813,6 +7813,119 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			end
 		end
 	end
+	-- THE REVERSE TIER (Jeremy, Dec 5, 2026): the mirror image of the
+	-- mirror fence's upgrade tier, pointed the other way. The forward
+	-- tier exists to stop a lesser stat outvoting a top-stat LOSS
+	-- unless the gain clears a bar; here the top stat is the GAIN, so
+	-- it clears no multiple at all — a flat 1-to-1 in every context.
+	-- (The breakdown that settled this: at the context bars the tier
+	-- demoted pairs whose gain share was LARGER than the loss share —
+	-- the bar, not the trade, was doing the demoting.) An Upgrade the
+	-- dominance path produced stands only if the top-stat gain's
+	-- share of its pool strictly beats the largest single priced
+	-- loss's share of its own pool. There is NO combined-losses test
+	-- (his ruling; at 1-to-1 it added zero demotions on the grid).
+	-- Computed here, on the pair as it arrived (candPre/eqPre —
+	-- folded, before any set-aside: the fences' own measuring
+	-- tables), and applied in the finish funnel below, after every
+	-- other conversion, to any Upgrade that survives them — except
+	-- one the mirror tier itself produced (the funnel's
+	-- upgradedTier): the tier already weighed that pair by its own
+	-- bar. "Priced" is the tier/fence maths' own set: a word the
+	-- profile's tiers name, that the pair loses, and that the pool
+	-- carries. An unmeasured gain (no pool read on the dominant
+	-- word) or a pair with no priced loss leaves the Upgrade
+	-- standing — the unmeasured neither binds nor excuses, the
+	-- fences' doctrine. The grid (Dec 5, both pool modes): 1,364
+	-- flips with the SpellDamage pool, 1,421 without, every one
+	-- Upgrade → Trade-off and nothing else.
+	local reverseTier = nil
+	do
+		if type(pool) == "table" and type(profile) == "table"
+			and type(profile.tiers) == "table" then
+			local dom = Verdict.profileDominance(profile,
+				Verdict.playerLevel(spec))
+			if type(dom) == "table" then
+				-- The gain: the largest pool share among the
+				-- dominant words the candidate gained.
+				local gainWord, gainAmt, gainPool, gainShare
+				for w in pairs(dom) do
+					local g = (tonumber(candPre[w]) or 0)
+						- (tonumber(eqPre[w]) or 0)
+					local p = tonumber(pool[w])
+					if g > 0 and type(p) == "number" and p > 0 then
+						local s = g / p
+						if gainShare == nil or s > gainShare then
+							gainWord, gainAmt, gainPool, gainShare = w, g, p, s
+						end
+					end
+				end
+				if gainWord ~= nil then
+					-- The deciding loss: the largest pool share
+					-- among the priced losses, in the profile's
+					-- own tier order (first on a tie).
+					local lossWord, lossAmt, lossPool, lossShare
+					local seenLoss = {}
+					for _, tier in ipairs(profile.tiers) do
+						for _, w in ipairs(type(tier) == "table"
+							and type(tier.stats) == "table" and tier.stats or {}) do
+							if not seenLoss[w] then
+								seenLoss[w] = true
+								local l = (tonumber(eqPre[w]) or 0)
+									- (tonumber(candPre[w]) or 0)
+								local p = tonumber(pool[w])
+								if l > 0 and type(p) == "number" and p > 0 then
+									local s = l / p
+									if lossShare == nil or s > lossShare then
+										lossWord, lossAmt, lossPool, lossShare
+											= w, l, p, s
+									end
+								end
+							end
+						end
+					end
+					if lossWord ~= nil and gainShare <= lossShare then
+						-- The labels sizedTerms would print for
+						-- these words (a lone-stat tier's own name,
+						-- else the order label), so the reason and
+						-- the sized segment can never spell the
+						-- same stat two ways.
+						local function tierLabel(word)
+							for _, tier in ipairs(profile.tiers) do
+								local stats = type(tier) == "table"
+									and type(tier.stats) == "table"
+									and tier.stats or {}
+								for _, w in ipairs(stats) do
+									if w == word then
+										if #stats == 1
+											and type(tier.name) == "string" then
+											return tier.name
+										end
+										return Verdict.orderStatLabel(word)
+									end
+								end
+							end
+							return Verdict.orderStatLabel(word)
+						end
+						local gainLabel = tierLabel(gainWord)
+						local lossLabel = tierLabel(lossWord)
+						reverseTier = {
+							text = Verdict.tradeOffText({ gainWord }, { lossWord }),
+							clause = (" — the +%s %s you'd gain doesn't "
+								.. "outweigh the %s%s %s you'd give up")
+								:format(string.format("%g", gainAmt), gainLabel,
+									TRADE_OFF_MINUS, string.format("%g", lossAmt),
+									lossLabel),
+							data = { gainWord = gainWord, gain = gainAmt,
+								gainPool = gainPool, gainLabel = gainLabel,
+								lossWord = lossWord, loss = lossAmt,
+								lossPool = lossPool, lossLabel = lossLabel },
+						}
+					end
+				end
+			end
+		end
+	end
 	local src  = type(spec) == "table" and spec.profileSource or nil
 	local pname = orderProfileLabel(profile, src)
 	local speedNote = nil
@@ -7932,6 +8045,24 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			reason = reason .. " — " .. table.concat(phrases, ", and ")
 				.. ", more than a tenth, so the top-stat rule does not forgive it"
 		end
+		-- The reverse tier: an Upgrade that survived every conversion
+		-- above — but did not come from the mirror tier's own
+		-- conversion (upgradedTier) — is demoted when its top-stat
+		-- gain's pool share does not strictly beat the largest single
+		-- priced loss's share (flat 1-to-1, every context; see the
+		-- computation above). The converted verdict goes through
+		-- allow() below like any other Trade-off, so the armour veto
+		-- still applies to it.
+		local reversed = nil
+		if verdict == "UPGRADE" and upgradedTier == nil
+			and reverseTier ~= nil then
+			verdict = TRADE_OFF
+			kind = "trade-off"
+			tradeOffText = reverseTier.text
+			reason = Verdict.orderReason(profile, "trade-off", decidedBy, src,
+				reverseTier.text) .. reverseTier.clause
+			reversed = reverseTier.data
+		end
 		local detail = {
 			profile = pname,
 			decidedBy = decidedBy,
@@ -7945,6 +8076,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			levelingVetoed = vetoed,
 			mirrorFenced = mirrored,
 			mirrorUpgraded = upgradedTier,
+			reverseTiered = reversed,
 			-- The sized movement as structured terms (gains/losses with
 			-- amounts), computed on the pair as it arrived — the same
 			-- tables and fold sizedTradeOffText formats for the tooltip.
@@ -8000,6 +8132,11 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			if bestTerm ~= nil then
 				decidingLoss = { word = bestTerm.word, loss = bestTerm.loss }
 			end
+		elseif reversed ~= nil and reversed.lossWord ~= nil then
+			-- The reverse tier decided this pair: the loss that beat
+			-- the gain is the loss the verdict names — the same loss
+			-- its reason clause and the row's headline name.
+			decidingLoss = { word = reversed.lossWord, loss = reversed.loss }
 		elseif verdict == "NOT_UPGRADE" and profileFenced ~= nil
 			and #profileFenced > 0 then
 			local f = profileFenced[1]
