@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.70-beta] - 2026-12-06
+
+### Fixed
+- **"Increased Defense" items judge again.** Touchstone's line reader knew Defense from "+N Defense" and from the "defense rating" sentence, but not from the older sentence spellings the client also prints — "Equip: Increased Defense +5." and "Increases defense by N" — so an item carrying one (a Gothic Plate Helmet of the Defender, on the owner's Holy Paladin) read "Can't judge — cannot classify" on every spec. Both spellings now read as Defense at the stated count. Nothing else moves: Defense was already priced on the protection lists and already unpriced for Holy and Retribution, so the helmet now reads the Downgrade its 13 lost Intellect says it is.
+
 ## [0.3.69] - 2026-12-06
 
 The full release of the UI-audit stack: everything the 0.3.66-0.3.69 branch betas carried, each one verified in game before this merge. One line per beta:
