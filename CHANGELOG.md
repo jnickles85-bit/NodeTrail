@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.66-beta] - 2026-12-06
+
+### Added
+- **Forager tells you when it learns a new gathering spot.** The first time a looted material gains a spot in a zone in a session, chat gets one line — "Forager: recorded 1 new spot for Peacebloom in Westfall." Later finds of the same material in the same zone record silently, as do finds that dedupe against a known spot or hit the per-zone spot cap. The note is session memory only: nothing new is saved, and the gathering memory itself is unchanged — presence only, as always.
+
 ## [0.3.65] - 2026-12-06
 
 The first full release of the pool-floor stack: everything the 0.3.52-0.3.65 branch betas carried, each one verified in game before this merge. One line per beta:
