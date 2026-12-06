@@ -8,6 +8,14 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.61-beta] - 2026-12-05
+
+### Fixed
+- **Items carrying a stat the advisor hasn't verified no longer silence it — and tank gear with bonus armor judges again.** A check that was meant to refuse a verdict when an item carried a client stat the advisor couldn't verify was wired to the wrong half of the client's read, so it never fired at all — and simply fixing the wiring would have made it refuse most of your bags. It now refuses only when the unverifiable stat is one your spec's list actually prices. Anything else is ignored and said out loud on the verdict line — "ignored: Fire Resistance, not verified" — so you can see exactly what wasn't counted. The same repair covers weapons, whose verdicts never ran the check at all. And the client's bonus-armor stat is verified now — it is the armor above an item's base, not the base itself — so the tank pieces it used to sit on judge normally instead of reading "can't judge."
+
+### Changed
+- **A Retribution verdict decided by Intellect now says why Intellect ranks where it does.** Both Retribution lists rank Intellect because Champion of the Light turns 60% of it into spell damage — the guides the lists come from say so themselves — so the line now reads "decided by Intellect (ranked for Champion of the Light)". No verdict changes; the line just stops looking arbitrary.
+
 ## [0.3.60-beta] - 2026-12-05
 
 ### Fixed
