@@ -333,6 +333,11 @@ T.size = {
   subIndent = 24,     -- a sub-option under its module
   sectionGap = 24,
   windowEdge = 1,     -- the frame's hairline border
+  ringInset = 5,      -- the window ring's inner hairline, inset from the frame edge
+  foragerBandH = 22,  -- the Forager answer panel's header band
+  foragerRowH = 18,   -- one Forager list/answer row (deliberately NOT snapped
+                      -- to the 24 grid: the owner's in-game density check decides)
+  foragerPanelX = 216, -- the Forager answer panel's left edge
   -- The ledger's columns and rows, from the approved drawing (V1 · Ledger).
   verdictGutter = 88, -- the marker above the verdict word, both in its colour
   changeCol = 110,    -- the right-aligned change column
@@ -343,11 +348,16 @@ T.size = {
   meter = 3,          -- the summary meter's thickness
 }
 
+-- ── Alphas ────────────────────────────────────────────────────────────────
+-- Stated opacities that are not a colour token's own derivation.
+T.alpha = {
+  ringInner = 0.45,   -- the window ring's inner hairline, dimmed against the outer
+}
+
 -- ── Textures: the only paths the window may name ──────────────────────────
 T.tex = {
   solid = "Interface\\Buttons\\WHITE8X8",
   edge = "Interface\\Buttons\\WHITE8X8",
-  check = "Interface\\Buttons\\UI-CheckBox-Check",
   close = "Interface\\Buttons\\UI-Panel-MinimizeButton-Up",
 }
 

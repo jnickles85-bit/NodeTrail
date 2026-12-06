@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.67-beta] - 2026-12-06
+
+### Changed
+- **Batch 1 of the pack tokenisation (from the UI audit).** The bug-report popup's colours and textures now come from the same theme tokens as the rest of the window, its title takes the pack's heading serif like the other headings, the Forager page's metrics (band height, row height, panel position) are named theme sizes, and the window's inner-ring hairline values are tokens too. One deliberate visual change: **the Forager material list now warms under the mouse** — a hovered row takes the same soft fill and warm edge as the upgrade cards, and goes back when the mouse leaves. Everything else is the same picture drawn from named values instead of restated ones.
+
 ## [0.3.66-beta] - 2026-12-06
 
 ### Added
