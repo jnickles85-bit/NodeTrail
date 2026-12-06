@@ -1957,6 +1957,58 @@ local function parseLine_(line)
 	local defb = stat_sentence:match("^increases defense by (%d+%.?%d*)$")
 		or stat_sentence:match("^increases your defense by (%d+%.?%d*)$")
 	if defb then return tonumber(defb), "Defense" end
+	-- ── v0.3.71-beta (Dec 6, 2026, the owner's ruling): THE TWO PLAIN
+	-- SENTENCES THE .70 SCAN LEFT UNPLACEABLE ───────────────────────────
+	-- The v0.3.70 cannot-classify scan closed with exactly three real
+	-- lines unplaceable, all one family — a plain sentence the text
+	-- reader could not place, which the client's own stat read USUALLY
+	-- reconciles: "Equip: Increases attack power by 12." (the Jailer's
+	-- Chain fixture spelling; "by 20" is quoted in this file's own gate
+	-- comment below) and "Equip: Increases healing done by up to 34."
+	-- (the short healing sentence, carrying neither of its DD-2
+	-- siblings' tails — not "by spells and effects", not "for all
+	-- magical spells and effects"). USUALLY is the defect: an item whose
+	-- client read comes back empty (a suffix item) gets no reconciliation
+	-- and the line suppresses the pair on every spec.
+	--
+	-- Both clauses anchor to the WHOLE sentence, in the shape of every
+	-- clause around them, and the anchor is the guards' whole mechanism:
+	--   * "Increases RANGED attack power by N." never matches the melee
+	--     clause — "ranged" is part of the sentence — so it keeps
+	--     today's read exactly: unplaceable to the text parse, and
+	--     explained as RangedAttackPower when the client's read names it.
+	--   * "Increases attack power by N when fighting <type>." and
+	--     "+N Attack Power when fighting <type>" both carry words after
+	--     the number, so neither reaches the number's end anchor; both
+	--     keep today's read (the sentence suppresses without a client
+	--     read and is explained by it with one; the "+N" form stays the
+	--     "Equip:Attack" proc disclosure).
+	--   * The feral sentence ("…by N in Cat, Bear, Dire Bear, and
+	--     Moonkin forms") trails words the same way and is untouched.
+	--
+	-- NO DOUBLE COUNT, by construction: a priced word reaches a side's
+	-- stats from the client's read ONLY through parseSide's `explain`,
+	-- which runs solely for a line this function FAILED to place (and
+	-- itself refuses a word the text parse already captured), plus the
+	-- UNCONFIRMED_UNITS fold, whose table is empty. A line these clauses
+	-- place is never explained, so an item carrying both the sentence
+	-- and a full client read counts the stat ONCE — the text's number,
+	-- the item's own print. Measured before this cut: the AP sentence
+	-- with the client's read present folded the read's 12; after it, the
+	-- text reads 12 and the read is not folded. The same 12, once.
+	--
+	-- The healing clause returns Healing ONLY: the sentence states no
+	-- damage, so no damage word is minted from it (the t_8575389a
+	-- caution — a derivation here would invent a number the tooltip
+	-- never printed). Pricing is untouched: AttackPower and Healing
+	-- price through the tiers they already sit in, and a list that does
+	-- not price one reads the item exactly as if the line were absent
+	-- (the Defense-on-Holy behaviour). Pinned by
+	-- tests/touchstone_unplaceable_lines_spec.lua.
+	local apn = stat_sentence:match("^increases attack power by (%d+)$")
+	if apn then return tonumber(apn), "AttackPower" end
+	local hshort = stat_sentence:match("^increases healing done by up to (%d+)$")
+	if hshort then return tonumber(hshort), "Healing" end
 	local hitr = stat_sentence:match("^increases your hit rating by (%d+%.?%d*)$")
 		or stat_sentence:match("^improves your hit rating by (%d+%.?%d*)$")
 	if hitr then return tonumber(hitr), "Hit" end
