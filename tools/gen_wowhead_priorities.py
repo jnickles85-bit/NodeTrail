@@ -914,6 +914,33 @@ def _leveling_words(raw: list[str], rec: dict, class_name: str, profile_kind: st
     return t["stats"]
 
 
+# A list whose source ranks Intellect for Champion of the Light carries
+# intellectCotl in its record (Jeremy's ruling, Dec 5, 2026):
+# Verdict.orderReason names a deciding Intellect on such a list with
+# the reason it is ranked — "Intellect (ranked for Champion of the
+# Light)". The flag is data, set only on a record whose source carries
+# the evidence, and the comment emitted with it states that evidence
+# for the list kind. No record without the evidence gets the flag.
+COTL_PROFILE_COMMENT = [
+    "The source page's own notes name why Intellect is ranked:",
+    "\"Champion of the Light currently converts 60% of Intellect",
+    "to Spell Power at 3/3\" (data/wowhead_stat_priorities.md,",
+    "the Retribution section of the page transcribed). Jeremy,",
+    "Dec 5, 2026: where Intellect decides on this list, the",
+    "reason line says so (Verdict.orderReason); the detail's",
+    "decidedBy keeps the bare word.",
+]
+COTL_LEVELING_COMMENT = [
+    "The compiled priorities doc this order is transcribed",
+    "from names why Intellect is ranked, in its Retribution",
+    "notes: \"Champion of the Light converts 60% of Intellect",
+    "to Spell Power\" (docs/forever-l60-stat-priorities-",
+    "2026-11-29.txt). Same ruling as the endgame list:",
+    "Verdict.orderReason annotates a deciding Intellect;",
+    "detail.decidedBy keeps the bare word.",
+]
+
+
 def emit_leveling(display: str, rec: dict, class_name: str, profile_kind: str) -> str:
     """The nested `leveling` order inside a pack. The tiers are the spec's
     line in the order doc (orderVerbatim). Hit, Expertise and Defense carry
@@ -972,6 +999,10 @@ def emit_leveling(display: str, rec: dict, class_name: str, profile_kind: str) -
             t["comment"] = comment
         lines.append(emit_tier(t, "\t\t\t\t\t"))
     lines.append("\t\t\t\t},")
+    if rec.get("intellectCotl"):
+        for c in COTL_LEVELING_COMMENT:
+            lines.append(f"\t\t\t\t-- {c}")
+        lines.append("\t\t\t\tintellectCotl = true,")
     lines.append(f"\t\t\t\tsource = {lua_str(leveling_source_string(rec))},")
     lines.append("\t\t\t},")
     return "\n".join(lines)
@@ -997,6 +1028,10 @@ def emit_profile(key: str, display: str, rec: dict, tiers: list[dict], extra_com
     for t in tiers:
         lines.append(emit_tier(t, "\t\t\t\t"))
     lines.append("\t\t\t},")
+    if rec.get("intellectCotl"):
+        for c in COTL_PROFILE_COMMENT:
+            lines.append(f"\t\t\t-- {c}")
+        lines.append("\t\t\tintellectCotl = true,")
     src = source_string(rec)
     # Lua long string concat like the existing Ret source, wrapped.
     # Keep one quoted string; Lua allows long lines.

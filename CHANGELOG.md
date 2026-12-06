@@ -8,6 +8,59 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.65-beta] - 2026-12-05
+
+### Changed
+- **The tooltip headline now says why Intellect outranks Attack Power on the Retribution lists.** When a pair is decided by Intellect, the headline reads "decided by Intellect (ranked for Champion of the Light)" — the same note the verdict's reason line (and the window's Log) has carried since 0.3.61, now on the line your eye lands on first. It is a label only: no verdict changes, the Upgrades list and the two-item comparison line keep the plain stat name, and every other spec's headlines are untouched.
+
+## [0.3.64-beta] - 2026-12-05
+
+### Fixed
+- **A trinket whose "Use:" effect is pure flavour no longer blocks the pool memory from learning.** Before the learner trusts a snapshot of your gear, it checks that every line on every worn item can be accounted for — and one trinket's activated effect ("Use: Raise the severed head of Roogug…") carries no stats at all, only flavour text with numbers in it: 15 yards, 5 seconds, a 5-minute cooldown. The checker read those numbers as a stat it couldn't place and refused the whole snapshot, twice, so the memory stayed empty. A "Use:" line that names no stat the advisor knows now counts as accounted for: it contributes nothing, and it is still listed among the lines set aside, so nothing is silently dropped. A "Use:" line that does state a stat still refuses the snapshot when it can't be placed, exactly as before — the check is not loosened for anything carrying a real stat. Nothing about how verdicts are priced changes.
+
+## [0.3.63-beta] - 2026-12-05
+
+### Fixed
+- **The bonus-armor client key is unverified again.** The previous beta mapped it to Bonus Armor on inference, marked probe-pending — and the live probe settled it the other way: on a worn item carrying two armor numbers, the client's stat read returned no such key at all (the read carries base template stats only; an enchant's armor never appears in it). A mapping nobody has ever seen fire is a guess, so it is pulled. On the tank lists that price Armor, an item carrying that key now reads "Can't judge" rather than being judged on an unverified number; on every other list the pair is judged as before, with the key named on the verdict line as not verified. Nothing else changes in this cut.
+
+## [0.3.62-beta] - 2026-12-05
+
+### Changed
+- **A swap that costs you a sliver of one stat for a real gain somewhere else no longer reads "Downgrade" just because the stat it costs isn't your spec's headline stat.** The advisor's pool-share forgiveness used to arm only when the item you were giving up carried your top stat — so a belt that traded 9 Intellect (7% of what you have) for 12 Attack Power read as a flat Downgrade, because a belt swap never touches weapon DPS or crit. The same weighing now applies to any verdict: if the loss that decides the pair is no more than a tenth of what you have of that stat, every other priced loss on the item is also within a tenth of its own pool, and the item gains you something your list prices, the pair reads **Trade-off** instead of Downgrade. The line shows its work — the deciding loss and its share, and when there's more than one priced loss, every one of them with its share — so you can see nothing bigger is hiding behind the small one. A loss the advisor can't measure against a pool still blocks the forgiveness outright: unmeasured is never forgiven. Nothing that read Upgrade changes, and pairs the older forgiveness already caught keep their existing lines.
+
+## [0.3.61-beta] - 2026-12-05
+
+### Fixed
+- **Items carrying a stat the advisor hasn't verified no longer silence it — and tank gear with bonus armor judges again.** A check that was meant to refuse a verdict when an item carried a client stat the advisor couldn't verify was wired to the wrong half of the client's read, so it never fired at all — and simply fixing the wiring would have made it refuse most of your bags. It now refuses only when the unverifiable stat is one your spec's list actually prices. Anything else is ignored and said out loud on the verdict line — "ignored: Fire Resistance, not verified" — so you can see exactly what wasn't counted. The same repair covers weapons, whose verdicts never ran the check at all. And the client's bonus-armor stat is verified now — it is the armor above an item's base, not the base itself — so the tank pieces it used to sit on judge normally instead of reading "can't judge."
+
+### Changed
+- **A Retribution verdict decided by Intellect now says why Intellect ranks where it does.** Both Retribution lists rank Intellect because Champion of the Light turns 60% of it into spell damage — the guides the lists come from say so themselves — so the line now reads "decided by Intellect (ranked for Champion of the Light)". No verdict changes; the line just stops looking arbitrary.
+
+## [0.3.60-beta] - 2026-12-05
+
+### Fixed
+- **Pools remembered under the broken gear sums are cleared — once.** The 0.3.59-beta fix taught the advisor to add up your gear from the items' own tooltips, but pools it had already remembered under the old, half-blind sums stayed on file, and a remembered pool filed at a value you never carried quietly skews every share measured against it. The first time you log in on this build, the advisor forgets every remembered pool and starts the memory over: anything sound is re-learned from your next clean snapshots, under the fixed sums. The clear happens exactly once, and `/sf probe`'s pool section says so — how much was removed, and when — so the empty memory never looks like the silent failures that came before it. Nothing about how verdicts are priced changes.
+
+## [0.3.59-beta] - 2026-12-05
+
+### Fixed
+- **The pool memory finally learns from the gear you're actually wearing.** The learner added up your gear using a client read that answers for an item's base template — the plain version before any "of the Owl"-style suffix — so half or more of your worn stats never reached its sums, every snapshot looked "modified", and the memory stayed empty session after session (the probe's last-attempt line showed the same unexplained residues, like "Stamina residue +77", on completely clean reads). The learner now adds up your gear the same way the advisor prices it: from the items' own tooltips, suffixes and enchants included, so the sums it checks against are the sums your verdicts already trust. And when a worn item genuinely can't be accounted for — a tooltip that won't read, a stat line the advisor can't place — the attempt line now says "attribution incomplete" and names the item's slot and the cause, instead of blaming buffs that aren't there. Nothing about how verdicts are priced changes.
+
+## [0.3.58-beta] - 2026-12-05
+
+### Changed
+- **A clearly better weapon no longer reads "Trade-off" over a minor stat it costs you.** When a weapon won on weapon DPS, the advisor used to hold the swap for any priced loss below it on your spec's list, however small — in the dungeon and raid lists that was absolute: a −5 Intellect loss could stop a weapon with twice the DPS. The loss is now weighed the way the rest of the advisor weighs losses: one that sits below weapon DPS on your list is forgiven when it is no more than a tenth of what you have (or isn't measured at all), and when the weapon's DPS gain is 25% or more, a bigger loss below it is forgiven too. The tooltip says what was forgiven, in so many words: "Upgrade: weapon +64% outweighs −30 Spell Power, −11 Intellect (8% of pool)." One exception, and it is absolute: on a tank spec, Stamina, Armor and Defense losses are never forgiven this way — inside that tenth or past it — so they keep the swap a Trade-off, and the line names the loss that held it.
+
+## [0.3.57-beta] - 2026-12-05
+
+### Fixed
+- **The pool memory now learns in town, camp buffs and all.** The learner from 0.3.55-beta only trusted snapshots with nothing in the buff columns — but on this client those columns carry your gear's own sums, and Camp Benefits can't be cancelled and refreshes in every town, so the memory could go whole sessions without learning a thing. The advisor now does the arithmetic instead: it adds up what your worn gear contributes, subtracts the camp benefits it knows by name (the Enchanted Lute's +9 to every stat and the Faction Banner's +19 Spirit), and learns each stat from what's left — a word is held back only when something it can't account for is still standing in its number, and `/sf probe`'s last-attempt line says which words were held and the exact residue ("Intellect residue +12 after gear and known auras"), or names the camp benefits it attributed when it learns through them. Healing, which no attribute buff touches, learns even while other stats are held. An aura the advisor doesn't know still holds its stats back — that caution is deliberate. Nothing about how verdicts are priced changes.
+
+## [0.3.56-beta] - 2026-12-05
+
+### Fixed
+- **The pool memory from 0.3.55-beta now actually learns.** On characters whose spec the advisor settles without a named profile — no Gear-for pick, and a talent read that doesn't resolve — verdicts still priced correctly, but the remembered pools were filed under a key that never existed, so nothing was ever learned and `/sf probe` reported an empty memory no matter how long you played. The memory is now filed under the same profile key your verdicts are priced by, for every character. And the probe's pool table now ends with the last learn attempt — when it happened, and either what it learned or the specific reason it was skipped ("stats modified (Intellect buff column +12)") — so a memory that isn't learning says why, in the open. Nothing about how verdicts are priced changes.
+
 ## [0.3.55-beta] - 2026-12-05
 
 ### Changed
