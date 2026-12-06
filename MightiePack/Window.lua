@@ -735,6 +735,14 @@ function W._Ensure()
     W.version = version
     if type(version) == "table" then
       call(version, "SetPoint", "LEFT", title, "RIGHT", T.space.sm, 0)
+      -- The label's right pad (Dec 6, 2026): a long beta string ran to
+      -- the sidebar's right edge and touched it in game. The anchor
+      -- beside the name stands; this second point bounds the label's
+      -- right edge one theme inset inside the sidebar — the same
+      -- two-point idiom the Pack Settings footer draws with — so the
+      -- label keeps its room at the edge whatever the string's length.
+      call(version, "SetPoint", "RIGHT", side, "RIGHT", -T.space.md, 0)
+      call(version, "SetJustifyH", "LEFT")
       local r, g, b, a = T.R("textDim")
       call(version, "SetTextColor", r, g, b, a)
       call(version, "SetText", label)
