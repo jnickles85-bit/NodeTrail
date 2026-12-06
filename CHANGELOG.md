@@ -8,6 +8,12 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.70] - 2026-12-06
+
+The full release of the Defense-line fix: the 0.3.70 beta merged to main (PR #209) after it was verified in game in both specs. One line for the beta:
+
+- **0.3.70-beta -** Defense equip lines ("Increased Defense +N", "Increases defense by N") now classify as Defense, so helms like the Gothic Plate Helmet judge instead of refusing with "cannot classify". Defense was already priced for Protection and unpriced for Holy/Retribution - no pricing changed.
+
 ## [0.3.70-beta] - 2026-12-06
 
 ### Fixed
