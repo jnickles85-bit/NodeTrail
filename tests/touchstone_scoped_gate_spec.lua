@@ -1,5 +1,6 @@
 -- touchstone_scoped_gate_spec.lua — THE SCOPED AC-C GATE AND THE
--- BONUS-ARMOR KEY (v0.3.61-beta; Jeremy's ruling, Dec 5, 2026).
+-- BONUS-ARMOR KEY (v0.3.61-beta; Jeremy's ruling, Dec 5, 2026; the
+-- key UNMAPPED again in v0.3.63-beta, Jeremy's ruling the same day).
 --
 -- THE DEFECTS THIS PINS. The AC-C gates (evaluate 5a/8a, the weapon
 -- path's pair) were DEAD in the shipped build: ChestAdvisor.apiStatsOf
@@ -13,13 +14,24 @@
 -- on the seven Armor-pricing tank lists, 42 of them worn-side slot
 -- locks. Jeremy ruled the scoped revival, the disclosure note for the
 -- rest ("ignored: Fire Resistance, not verified"), and the bonus-armor
--- mapping that removes the last refusals.
+-- mapping that removed the last refusals. THE MAPPING'S FATE: it
+-- shipped probe-pending, and the owner's live probe the same evening
+-- (a worn item with two armor numbers) read NO such key —
+-- C_Item.GetItemStats on this client returns template stats only,
+-- enchants entirely excluded, so the bonus armor never reaches the
+-- read. Unproven is not confirmed: Jeremy pulled the mapping in
+-- v0.3.63, the key is unverified again, and the gate's end state for
+-- it is exactly the measured variant-2 behaviour pinned below.
 --
 -- WHAT THIS PINS:
---   1. apiStats' shape: ITEM_MOD_ARMOR_SHORT verifies as BonusArmor;
---      the resistance keys stay unverified (third return).
---   2. The tank bonus-armor pair JUDGES (post-mapping outcome): no
---      refusal, no note — the key is verified like any mapped key.
+--   1. apiStats' shape: ITEM_MOD_ARMOR_SHORT is UNVERIFIED again
+--      (apiStatWord returns nil for it); it files into the unverified
+--      array (third return) beside the resistance keys.
+--   2. The tank bonus-armor pair REFUSES, candidate and worn side —
+--      the measured variant-2 outcome on the profiles that price
+--      Armor (the worn side is the slot lock) — and the same key on
+--      a profile that does not price Armor (Ret) JUDGES with the
+--      note "ignored: Armor, not verified".
 --   3. The Ret resistance pair judges WITH the note, on the reason and
 --      on the detail, candidate and worn side alike in shape (the
 --      worn-side leg is the measurement's F4 sample).
@@ -101,27 +113,49 @@ do
     ITEM_MOD_ARMOR_SHORT = 40, RESISTANCE2_NAME = 15 })
   check(words.Armor == 100, "RESISTANCE0 still reads as Armor")
   check(words.Intellect == 12, "ITEM_MOD_INTELLECT_SHORT still reads")
-  check(words.BonusArmor == 40,
-    "ITEM_MOD_ARMOR_SHORT verifies as BonusArmor (the A2 mapping)")
-  check(type(named) == "table" and named.BonusArmor == true,
-    "the named set (return 2) carries BonusArmor")
-  check(type(unmapped) == "table" and #unmapped == 1
-    and unmapped[1] == "RESISTANCE2_NAME",
-    "the unverified array (return 3) carries only the resistance key")
+  check(V.apiStatWord("ITEM_MOD_ARMOR_SHORT") == nil,
+    "ITEM_MOD_ARMOR_SHORT is unverified again (apiStatWord returns nil; "
+    .. "the v0.3.63 unmapping)")
+  check(words.BonusArmor == nil,
+    "no BonusArmor word is read from the armor key")
+  check(type(named) == "table" and named.BonusArmor == nil,
+    "the named set (return 2) does not carry BonusArmor from this key")
+  check(type(unmapped) == "table" and #unmapped == 2
+    and unmapped[1] == "ITEM_MOD_ARMOR_SHORT"
+    and unmapped[2] == "RESISTANCE2_NAME",
+    "the unverified array (return 3) carries the armor key and the "
+    .. "resistance key")
 end
 
--- ── 2. The tank bonus-armor pair judges ─────────────────────────────
+-- ── 2. The tank bonus-armor pair refuses (variant-2 end state) ──────
 do
   local spec = { class = "PALADIN", weightsKey = "prot", level = 60,
     context = "dungeon", clientRole = "DAMAGER" }
   local cr = copy(CAND_RAW); cr.ITEM_MOD_ARMOR_SHORT = 150
-  local v, r, d = V.evaluate({ canUse = true, line = CAND_CHEST },
+  local v, r = V.evaluate({ canUse = true, line = CAND_CHEST },
     { line = WORN_CHEST }, spec, apiFor(cr, WORN_RAW), "chest", TOTALS60)
-  check(v == "UPGRADE", "tank bonus-armor pair judges (got " .. tostring(v) .. ")")
-  check(r == "decided by Strength [Protection (Balanced)]",
-    "tank pair reason carries no refusal and no note (got: " .. tostring(r) .. ")")
-  check(type(d) ~= "table" or d.unverifiedIgnored == nil,
-    "tank pair detail carries no ignored-key note")
+  check(v == "UNKNOWN" and r == "cannot classify: ITEM_MOD_ARMOR_SHORT "
+    .. "(a client stat key this addon has not verified; on the hovered item)",
+    "tank bonus-armor pair refuses on the candidate side (got: "
+    .. tostring(r) .. ")")
+  local wr = copy(WORN_RAW); wr.ITEM_MOD_ARMOR_SHORT = 150
+  local v2, r2 = V.evaluate({ canUse = true, line = CAND_CHEST },
+    { line = WORN_CHEST }, spec, apiFor(CAND_RAW, wr), "chest", TOTALS60)
+  check(v2 == "UNKNOWN" and r2 == "cannot classify: ITEM_MOD_ARMOR_SHORT "
+    .. "(a client stat key this addon has not verified; on the equipped item)",
+    "tank bonus-armor pair refuses on the worn side — the slot lock (got: "
+    .. tostring(r2) .. ")")
+  -- The same key where Armor is not priced: judged, with the note.
+  local rspec = { class = "PALADIN", weightsKey = "ret", level = 60,
+    context = "dungeon", clientRole = "DAMAGER" }
+  local v3, r3, d3 = V.evaluate({ canUse = true, line = CAND_CHEST },
+    { line = WORN_CHEST }, rspec, apiFor(cr, WORN_RAW), "chest", TOTALS60)
+  check(v3 == "UPGRADE", "Ret bonus-armor pair judges (got " .. tostring(v3) .. ")")
+  check(r3 == "decided by Strength [Retribution] (ignored: Armor, not verified)",
+    "Ret pair reason carries the Armor note (got: " .. tostring(r3) .. ")")
+  check(type(d3) == "table" and type(d3.unverifiedIgnored) == "table"
+    and #d3.unverifiedIgnored == 1 and d3.unverifiedIgnored[1] == "Armor",
+    "Ret pair detail carries the Armor label as data")
 end
 
 -- ── 3. The Ret resistance pair judges with the note (F4 shape) ──────
