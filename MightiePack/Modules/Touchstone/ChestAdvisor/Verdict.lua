@@ -7208,6 +7208,41 @@ Verdict.MIRROR_UPGRADE_LEVELING_DEN = 1
 Verdict.LEVELING_VETO_NUM = 1
 Verdict.LEVELING_VETO_DEN = 10
 
+-- THE FENCE EXTENSION (Jeremy, Dec 5, 2026 — his Jailer's Discarded
+-- Chain against his equipped Lilac Sash, on the shipped build: +12
+-- Attack Power, +7 Stamina and +93 Armor against −9 Intellect, 6.6%
+-- of his 136 pool, and the pair read Downgrade, decided by Intellect.
+-- The mirror fence never computed: its charter is a loss of the
+-- DOMINANT word, and a waist swap loses none — though every other
+-- catch condition would have passed). The mirror fence's sense of
+-- proportion, pointed at the plain walk: where a Downgrade the
+-- mirror fence did not convert turns on a deciding loss that is
+-- measured and no more than a tenth of its pool, where EVERY priced
+-- loss on the pair is measured and within a tenth of its own pool,
+-- and where the candidate carries at least one priced gain, the pair
+-- reads Trade-off, never higher. The all-losses condition is the H3
+-- guard, from the same day's measurement: in the band just past the
+-- tenth the dangerous shape is a second priced loss over the line
+-- riding invisibly beside a small deciding one (1,416 corpus rows),
+-- so a deciding-loss-only rule would forgive it unseen — here every
+-- loss must be within the tenth, and an unmeasured priced loss
+-- blocks outright, fail-closed: the fence family never forgives
+-- what it cannot measure. Same discipline as the other fences:
+-- exact compares, the pair as it arrived (folded, before any
+-- set-aside), no context gate, and the mirror fence keeps priority —
+-- this extension is evaluated only where the fence did not catch.
+-- Measured before the build: the standard corpus cannot build the
+-- shape (every in-shape pair there — 7,963 — is already the mirror
+-- fence's, and the smallest deciding share left standing is 0.1035),
+-- so the extension converts nothing on-grid; its territory is pairs
+-- like his, whose deciding word is not the dominant one. The
+-- converted line follows the mirror fence's grammar — it names the
+-- deciding loss with its pool share — and the detail lists every
+-- priced loss with its share, so the all-losses condition is
+-- auditable from the tooltip.
+Verdict.FENCE_EXTENSION_NUM = 1
+Verdict.FENCE_EXTENSION_DEN = 10
+
 function Verdict.profileDominance(profile, level)
 	if not Verdict.isOrderProfile(profile) then return nil end
 	local tiers = profile.tiers
@@ -8242,6 +8277,165 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			end
 		end
 	end
+	-- THE FENCE EXTENSION (see Verdict.FENCE_EXTENSION_NUM): computed
+	-- here, on the pair as it arrived (candPre/eqPre — folded, before
+	-- any set-aside: the fences' own measuring tables), and applied in
+	-- the finish funnel below, after the mirror fence — a plain-walk
+	-- Downgrade the mirror fence did not convert. The deciding loss
+	-- is the detail's own fallback definition (the first priced loss
+	-- in the profile's tier order), so the loss this block names is
+	-- the loss the verdict names.
+	local fenceExtension = nil
+	do
+		local xnum = tonumber(Verdict.FENCE_EXTENSION_NUM) or 1
+		local xden = tonumber(Verdict.FENCE_EXTENSION_DEN) or 10
+		if type(pool) == "table" and type(profile) == "table"
+			and type(profile.tiers) == "table" then
+			-- Every priced gain and loss on the pair, each word
+			-- once, at its first tier — the reverse tier's scan
+			-- discipline, over the same tables it scans.
+			local losses, gains, seen = {}, {}, {}
+			for _, tier in ipairs(profile.tiers) do
+				for _, w in ipairs(type(tier) == "table"
+					and type(tier.stats) == "table" and tier.stats or {}) do
+					if not seen[w] then
+						seen[w] = true
+						local d = (tonumber(candPre[w]) or 0)
+							- (tonumber(eqPre[w]) or 0)
+						if Verdict.ranksAsDifferent(d) then
+							if d > 0 then
+								gains[#gains + 1] = { word = w, gain = d }
+							else
+								losses[#losses + 1] = { word = w, loss = -d }
+							end
+						end
+					end
+				end
+			end
+			if #losses > 0 and #gains > 0 then
+				-- THE H3 GUARD: every priced loss measured and
+				-- within the tenth of its own pool — the
+				-- deciding loss (losses[1]) included. An
+				-- unmeasured loss blocks, fail-closed.
+				local terms, allSmall = {}, true
+				for _, t in ipairs(losses) do
+					local p = tonumber(pool[t.word])
+					if type(p) ~= "number" or p <= 0
+						or t.loss * xden > p * xnum then
+						allSmall = false
+						break
+					end
+					terms[#terms + 1] = { word = t.word, loss = t.loss, pool = p }
+				end
+				if allSmall then
+					for _, g in ipairs(gains) do
+						local gp = tonumber(pool[g.word])
+						if type(gp) == "number" and gp > 0 then
+							g.pool = gp
+						end
+					end
+					-- The named gain: the largest pool share
+					-- among the measured priced gains, picked
+					-- by cross-multiplication (first on a
+					-- tie). An unmeasured gain qualifies the
+					-- pair but cannot be named with a share —
+					-- the narrow catch's honest absence — so
+					-- when no gain is measured, the first
+					-- priced gain is named without one.
+					local namedWord, namedGain, namedPool = nil, nil, nil
+					for _, g in ipairs(gains) do
+						if g.pool ~= nil
+							and (namedWord == nil
+								or g.gain * namedPool > namedGain * g.pool) then
+							namedWord, namedGain, namedPool
+								= g.word, g.gain, g.pool
+						end
+					end
+					if namedWord == nil then
+						namedWord, namedGain = gains[1].word, gains[1].gain
+					end
+					-- The labels sizedTerms would print for
+					-- these words (a lone-stat tier's own name,
+					-- else the order label), so the clause and
+					-- the sized segment can never spell the
+					-- same stat two ways — the reverse tier's
+					-- own discipline, kept as its own copy for
+					-- the same reason the weapon relief keeps
+					-- one.
+					local function extLabel(word)
+						for _, tier in ipairs(profile.tiers) do
+							local stats = type(tier) == "table"
+								and type(tier.stats) == "table"
+								and tier.stats or {}
+							for _, w in ipairs(stats) do
+								if w == word then
+									if #stats == 1
+										and type(tier.name) == "string" then
+										return tier.name
+									end
+									return Verdict.orderStatLabel(word)
+								end
+							end
+						end
+						return Verdict.orderStatLabel(word)
+					end
+					local dec = terms[1]
+					local gainWords, lossWords = {}, {}
+					for _, g in ipairs(gains) do
+						gainWords[#gainWords + 1] = g.word
+					end
+					for _, t in ipairs(terms) do
+						lossWords[#lossWords + 1] = t.word
+					end
+					local clause
+					if namedPool ~= nil then
+						clause = (" — the %s %s you'd give up is only %s%% "
+							.. "of the %s %s you have, and the %s %s you'd gain "
+							.. "is %s%% of the %s %s you have, so the loss "
+							.. "does not settle it")
+							:format(string.format("%g", dec.loss), extLabel(dec.word),
+								poolPct(dec.loss, dec.pool),
+								string.format("%g", dec.pool), extLabel(dec.word),
+								string.format("%g", namedGain), extLabel(namedWord),
+								poolPct(namedGain, namedPool),
+								string.format("%g", namedPool), extLabel(namedWord))
+					else
+						clause = (" — the %s %s you'd give up is only %s%% "
+							.. "of the %s %s you have, and the %s %s you'd gain "
+							.. "has no pool read to weigh it against, so the "
+							.. "loss does not settle it")
+							:format(string.format("%g", dec.loss), extLabel(dec.word),
+								poolPct(dec.loss, dec.pool),
+								string.format("%g", dec.pool), extLabel(dec.word),
+								string.format("%g", namedGain), extLabel(namedWord))
+					end
+					-- With more than one priced loss, the line
+					-- lists them all with their shares: the
+					-- all-losses condition is the guard, and
+					-- the guard is auditable on the line.
+					if #terms > 1 then
+						local bits = {}
+						for _, t in ipairs(terms) do
+							bits[#bits + 1] = ("%s %s%%"):format(
+								extLabel(t.word),
+								poolPct(t.loss, t.pool))
+						end
+						clause = clause .. (" — every priced loss is within "
+							.. "a tenth of its pool: ")
+							.. table.concat(bits, ", ")
+					end
+					fenceExtension = {
+						text = Verdict.tradeOffText(gainWords, lossWords),
+						clause = clause,
+						data = { word = dec.word, loss = dec.loss, pool = dec.pool,
+							losses = terms, gains = gains,
+							gainWord = namedWord, gain = namedGain,
+							gainPool = namedPool },
+					}
+				end
+			end
+		end
+	end
 	local src  = type(spec) == "table" and spec.profileSource or nil
 	local pname = orderProfileLabel(profile, src)
 	local speedNote = nil
@@ -8323,6 +8517,29 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 					.. (mirrorFence.tierClause or "")
 			end
 		end
+		-- The fence extension: a plain-walk Downgrade the mirror
+		-- fence did not convert, whose deciding loss is measured
+		-- and within a tenth of its pool with EVERY priced loss
+		-- within a tenth of its own and at least one priced gain
+		-- beside them, is a Trade-off (Jeremy, Dec 5, 2026 — the
+		-- Jailer pair; see the computation above). It stands
+		-- behind the mirror fence: a pair the fence caught keeps
+		-- the fence's name (mirrored), and the lopsided rule's
+		-- Downgrade is its own ruling, never this one's
+		-- (mirrorSuppress). The converted verdict goes through
+		-- allow() below like any other Trade-off, so the armour
+		-- veto still applies to it.
+		local extended = nil
+		if verdict == "NOT_UPGRADE" and kind == "downgrade"
+			and mirrored == nil and not mirrorSuppress
+			and fenceExtension ~= nil then
+			verdict = TRADE_OFF
+			kind = "trade-off"
+			tradeOffText = fenceExtension.text
+			reason = Verdict.orderReason(profile, "trade-off", decidedBy, src,
+				fenceExtension.text) .. fenceExtension.clause
+			extended = fenceExtension.data
+		end
 		-- The pool fence's name on a merits loss (Jeremy, Dec 4, on
 		-- the #2 sample line): the fence blocked a loss, the walk
 		-- then decided the pair on its merits, and the answer stayed
@@ -8392,6 +8609,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			levelingVetoed = vetoed,
 			mirrorFenced = mirrored,
 			mirrorUpgraded = upgradedTier,
+			fenceExtended = extended,
 			reverseTiered = reversed,
 			-- The sized movement as structured terms (gains/losses with
 			-- amounts), computed on the pair as it arrived — the same
@@ -8436,6 +8654,10 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			if md ~= nil and md.word ~= nil then
 				decidingLoss = { word = md.word, loss = md.loss }
 			end
+		elseif extended ~= nil and extended.word ~= nil then
+			-- The fence extension decided this pair: the loss it
+			-- names is the deciding loss it converted on.
+			decidingLoss = { word = extended.word, loss = extended.loss }
 		elseif fenced ~= nil and type(fenced.losses) == "table" then
 			local bestTerm = nil
 			for _, t in ipairs(fenced.losses) do
