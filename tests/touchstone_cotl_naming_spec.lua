@@ -17,9 +17,15 @@
 --
 -- WHAT THIS PINS:
 --   1. THE JAILER PAIR (Jailer's Discarded Chain vs Lilac Sash, Ret,
---      Jeremy's L40 pools) on BOTH lists: Downgrade, decided by
---      Intellect, with the parenthetical — and detail.decidedBy still
---      the bare word "Intellect" (other surfaces consume the name).
+--      Jeremy's L40 pools) on BOTH lists: decided by Intellect, with
+--      the parenthetical — and detail.decidedBy still the bare word
+--      "Intellect" (other surfaces consume the name). RE-PINNED at
+--      v0.3.62-beta (Jeremy's ruling, Dec 5, 2026): the pair itself
+--      now converts to Trade-off under the fence extension with the
+--      H3 guard — the fixture he pinned as Trade-off landing with
+--      its fix (tests/touchstone_fence_extension_spec.lua section
+--      A). The naming assertions are unchanged in substance: the
+--      parenthetical rides the converted line, decidedBy stays bare.
 --   2. A Trade-off decided by Intellect carries it too (the
 --      orderReason trade-off branch, via the pool fence's conversion).
 --   3. Negative controls: an Intellect decider on a list with no such
@@ -53,6 +59,20 @@ local JAILER = { Armor = 136, Stamina = 7, AttackPower = 12 }
 local LILAC = { Armor = 43, Intellect = 9, Spirit = 3 }
 local WANT = "decided by Intellect (ranked for Champion of the Light)"
   .. " [Retribution (talents)]"
+-- The Jailer pair's line since v0.3.62-beta: the fence extension's
+-- conversion of the same verdict, the parenthetical riding it.
+local MINUS = "\226\136\146" -- U+2212, the trade-off text's minus
+local WANT62 = {
+  leveling = WANT .. " — Trade-off: +Attack Power vs " .. MINUS
+    .. "Intellect — the 9 Intellect you'd give up is only 7% "
+    .. "of the 136 Intellect you have, and the 12 Attack Power you'd "
+    .. "gain has no pool read to weigh it against, so the loss does "
+    .. "not settle it",
+  dungeon = WANT .. " — Trade-off: +Attack Power, +Stamina vs " .. MINUS
+    .. "Intellect — the 9 Intellect you'd give up is only 7% "
+    .. "of the 136 Intellect you have, and the 7 Stamina you'd gain "
+    .. "is 4% of the 169 Stamina you have, so the loss does not settle it",
+}
 
 -- ── 1. The Jailer pair, both lists ──────────────────────────────────
 for _, cx in ipairs({ "leveling", "dungeon" }) do
@@ -60,9 +80,10 @@ for _, cx in ipairs({ "leveling", "dungeon" }) do
     context = cx, profileSource = "talents" }
   local v, r, d = V.orderVerdict(JAILER, LILAC, spec, nil,
     V.profileFor(spec), nil, POOL40)
-  check(v == "NOT_UPGRADE",
-    "Jailer (" .. cx .. ") stays a Downgrade (got " .. tostring(v) .. ")")
-  check(r == WANT,
+  check(v == "TRADE_OFF",
+    "Jailer (" .. cx .. ") converts to Trade-off under the fence "
+    .. "extension (got " .. tostring(v) .. ")")
+  check(r == WANT62[cx],
     "Jailer (" .. cx .. ") reason is list-attributed (got: " .. tostring(r) .. ")")
   check(type(d) == "table" and d.decidedBy == "Intellect",
     "Jailer (" .. cx .. ") detail.decidedBy keeps the bare word")
@@ -85,7 +106,7 @@ do
       context = cx, profileSource = "talents" }
     local v, r, d = V.evaluate({ canUse = true, line = cand },
       { line = worn }, spec, api, nil, totals)
-    check(v == "NOT_UPGRADE" and r == WANT,
+    check(v == "TRADE_OFF" and r == WANT62[cx],
       "Jailer via evaluate (" .. cx .. ") is annotated (got: " .. tostring(r) .. ")")
     check(type(d) == "table" and d.decidedBy == "Intellect",
       "Jailer via evaluate (" .. cx .. ") decidedBy stays bare")
