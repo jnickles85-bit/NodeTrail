@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.64-beta] - 2026-12-05
+
+### Fixed
+- **A trinket whose "Use:" effect is pure flavour no longer blocks the pool memory from learning.** Before the learner trusts a snapshot of your gear, it checks that every line on every worn item can be accounted for — and one trinket's activated effect ("Use: Raise the severed head of Roogug…") carries no stats at all, only flavour text with numbers in it: 15 yards, 5 seconds, a 5-minute cooldown. The checker read those numbers as a stat it couldn't place and refused the whole snapshot, twice, so the memory stayed empty. A "Use:" line that names no stat the advisor knows now counts as accounted for: it contributes nothing, and it is still listed among the lines set aside, so nothing is silently dropped. A "Use:" line that does state a stat still refuses the snapshot when it can't be placed, exactly as before — the check is not loosened for anything carrying a real stat. Nothing about how verdicts are priced changes.
+
 ## [0.3.63-beta] - 2026-12-05
 
 ### Fixed
