@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.65-beta] - 2026-12-05
+
+### Changed
+- **The tooltip headline now says why Intellect outranks Attack Power on the Retribution lists.** When a pair is decided by Intellect, the headline reads "decided by Intellect (ranked for Champion of the Light)" — the same note the verdict's reason line (and the window's Log) has carried since 0.3.61, now on the line your eye lands on first. It is a label only: no verdict changes, the Upgrades list and the two-item comparison line keep the plain stat name, and every other spec's headlines are untouched.
+
 ## [0.3.64-beta] - 2026-12-05
 
 ### Fixed
