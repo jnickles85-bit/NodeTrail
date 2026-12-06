@@ -99,7 +99,14 @@ T.pack = {
   -- missing itself — which is why the owner ruled it the tab slot's
   -- chosen art outright (Dec 5, 2026) after the slot's texture picks
   -- each depicted the wrong thing on his client.
-  tabGlow = { craft = "gold", alpha = 0.38 },
+  -- The alpha is a real plate, not a wash (Dec 6, 2026): at 0.38 the gold
+  -- over the dark sidebar read muddy brown and the current entry's dark
+  -- word (navActiveText, panelDeep) was dark on dark — near invisible in
+  -- game. The word stays dark by the owner's ruling; the plate carries
+  -- the contrast instead. This token's only consumer is the tabHi plate
+  -- (T.ArtFlat), so the raise touches the active nav entry and nothing
+  -- else.
+  tabGlow = { craft = "gold", alpha = 0.88 },
   -- The status dot, one colour per real state (see Window.Status).
   dotOff = { base = "textDim", alpha = 1 },
   dotMissing = { base = "danger", alpha = 1 },
@@ -534,6 +541,17 @@ function T.ArtFlat(tex, slot)
   if T.ArtFile(slot) ~= nil then return false end
   if type(tex.SetColorTexture) ~= "function" then return false end
   local r, g, b, a = T.R(spec.flat)
+  -- The plate paints at its token's STATED alpha (Dec 6, 2026). T.R
+  -- resolves a craft token's colour but never its alpha — the craft
+  -- palette carries no alpha of its own — so a flat token's alpha
+  -- field was a dead letter: tabGlow stated 0.38 and painted at 1.
+  -- The plate is the one surface a flat token exists for, so the
+  -- stated alpha is applied here, on this path only. Every other
+  -- craft token's painting (the nav hover and active backdrops, the
+  -- panel and window fills) still resolves through T.R exactly as
+  -- before — the fix is scoped to the plate, deliberately.
+  local tok = T.pack[spec.flat]
+  if type(tok) == "table" and type(tok.alpha) == "number" then a = tok.alpha end
   local ok = pcall(tex.SetColorTexture, tex, r, g, b, a)
   if not ok then return false end
   if type(tex.Show) == "function" then pcall(tex.Show, tex) end

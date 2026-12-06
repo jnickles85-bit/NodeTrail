@@ -159,6 +159,15 @@ if type(T0) == "table" then
     end
     check(type(T0.pack) == "table" and type(T0.pack.tabGlow) == "table",
       "the theme registers the tabGlow colour token the flat plate paints with")
+    if type(T0.pack) == "table" and type(T0.pack.tabGlow) == "table" then
+      -- The plate's alpha is the readability ruling (Dec 6, 2026): the
+      -- current entry's word is dark (navActiveText / panelDeep) and
+      -- sits on this plate, so the plate is a real gold plate — 0.88,
+      -- not the 0.38 wash that read muddy brown over the dark sidebar
+      -- and left the word dark on dark in game.
+      check(T0.pack.tabGlow.alpha == 0.88,
+        "tabGlow: the active plate's alpha is 0.88 — a real gold plate under the dark word")
+    end
     -- The by-choice slots: a choice and a report sentence, no IDs.
     for _, slot in ipairs(CHOICE) do
       local spec = T0.art[slot]
@@ -293,6 +302,16 @@ if type(TA) == "table" and type(TA.ArtFile) == "function" then
   check(type(TA.ArtFlat) == "function" and TA.ArtFlat(flat, "tabHi") == true
     and type(flat.colour) == "table",
     "ArtFlat paints the tab glow's plate on a full client too — the choice, not a fallback")
+  if type(flat.colour) == "table" then
+    check(flat.colour[4] == 0.88,
+      "ArtFlat paints the tabHi plate at the tabGlow alpha (0.88), end to end")
+  end
+  -- The scope of the plate fix: the stated alpha is applied in ArtFlat,
+  -- NOT in T.R. T.R's craft resolution is untouched, so every other
+  -- craft token — the nav hover and active backdrops among them —
+  -- paints exactly as it did before the fix.
+  check(select(4, TA.R("tabGlow")) == 1,
+    "T.R's craft resolution is unchanged by the plate fix (the stated alpha applies in ArtFlat only)")
 else
   check(false, "scenario B1 needs T.ArtFile")
 end
