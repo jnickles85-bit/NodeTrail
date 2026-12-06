@@ -8,6 +8,15 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.69] - 2026-12-06
+
+The full release of the UI-audit stack: everything the 0.3.66-0.3.69 branch betas carried, each one verified in game before this merge. One line per beta:
+
+- **0.3.66-beta -** Forager prints one line when it records new spots for a material in a zone - once per material+zone per session, and silently after that.
+- **0.3.67-beta -** Batch 1 tokenisation: the bug-report popup's palette and title run through the theme tokens, the Forager page's metrics and the window's hairlines are named theme values, and the dead check texture is removed - plus the Forager material rows gain the card hover.
+- **0.3.68-beta -** The active nav plate is now a real craft-gold plate at 0.88, so the dark word on it reads clearly; the sidebar's version label no longer touches the right edge.
+- **0.3.69-beta -** The Forager zones list hovers with the same background highlight as the material list - one hover language for both lists.
+
 ## [0.3.69-beta] - 2026-12-06
 
 ### Changed
