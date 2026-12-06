@@ -524,32 +524,34 @@ function W._Ensure()
       "BOTTOMRIGHT", "BOTTOMRIGHT", 0, CORNER):SetWidth(CORNER)
     W.frameRing = pieces
     -- The inner hairline (the owner's pick, Phase 3 fix): the same ring,
-    -- inset 5 and dimmed — a double-rule frame.
+    -- inset by T.size.ringInset and dimmed to T.alpha.ringInner — a
+    -- double-rule frame.
     local inner = {}
+    local RI = T.size.ringInset
     local function ipiece(coords, point, relPoint, x, y, w, h,
                           point2, relPoint2, x2, y2)
       local t = f:CreateTexture(nil, "BORDER")
       t:SetTexture(path)
       t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
-      t:SetVertexColor(r, g, b, 0.45)
+      t:SetVertexColor(r, g, b, T.alpha.ringInner)
       if w then t:SetSize(w, h) end
       t:SetPoint(point, f, relPoint, x, y)
       if point2 then t:SetPoint(point2, f, relPoint2, x2, y2) end
       inner[#inner + 1] = t
       return t
     end
-    ipiece({ 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 5, -5, CORNER, CORNER)
-    ipiece({ 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", -5, -5, CORNER, CORNER)
-    ipiece({ 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 5, 5, CORNER, CORNER)
-    ipiece({ 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", -5, 5, CORNER, CORNER)
-    ipiece({ T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 5 + CORNER, -5, nil, nil,
-      "TOPRIGHT", "TOPRIGHT", -5 - CORNER, -5):SetHeight(CORNER)
-    ipiece({ T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 5 + CORNER, 5, nil, nil,
-      "BOTTOMRIGHT", "BOTTOMRIGHT", -5 - CORNER, 5):SetHeight(CORNER)
-    ipiece({ 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", 5, -5 - CORNER, nil, nil,
-      "BOTTOMLEFT", "BOTTOMLEFT", 5, 5 + CORNER):SetWidth(CORNER)
-    ipiece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", -5, -5 - CORNER, nil, nil,
-      "BOTTOMRIGHT", "BOTTOMRIGHT", -5, 5 + CORNER):SetWidth(CORNER)
+    ipiece({ 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", RI, -RI, CORNER, CORNER)
+    ipiece({ 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", -RI, -RI, CORNER, CORNER)
+    ipiece({ 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", RI, RI, CORNER, CORNER)
+    ipiece({ 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", -RI, RI, CORNER, CORNER)
+    ipiece({ T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", RI + CORNER, -RI, nil, nil,
+      "TOPRIGHT", "TOPRIGHT", -RI - CORNER, -RI):SetHeight(CORNER)
+    ipiece({ T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", RI + CORNER, RI, nil, nil,
+      "BOTTOMRIGHT", "BOTTOMRIGHT", -RI - CORNER, RI):SetHeight(CORNER)
+    ipiece({ 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", RI, -RI - CORNER, nil, nil,
+      "BOTTOMLEFT", "BOTTOMLEFT", RI, RI + CORNER):SetWidth(CORNER)
+    ipiece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", -RI, -RI - CORNER, nil, nil,
+      "BOTTOMRIGHT", "BOTTOMRIGHT", -RI, RI + CORNER):SetWidth(CORNER)
     W.frameRingInner = inner
     ringDrawn = true
   end
@@ -831,8 +833,10 @@ function W._Ensure()
       and type(T.ArtApply) == "function" then
       local okHi, hi = pcall(btn.CreateTexture, btn, nil, "BACKGROUND")
       if okHi and type(hi) == "table" then
-        call(hi, "SetPoint", "TOPLEFT", btn, "TOPLEFT", 1, -1)
-        call(hi, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
+        call(hi, "SetPoint", "TOPLEFT", btn, "TOPLEFT",
+          T.size.windowEdge, -T.size.windowEdge)
+        call(hi, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT",
+          -T.size.windowEdge, T.size.windowEdge)
         if T.ArtApply(hi, "tabHi") then
           local hr, hg, hb, ha = T.R("accent")
           call(hi, "SetVertexColor", hr, hg, hb, ha)
@@ -847,7 +851,7 @@ function W._Ensure()
     local bar = swatch(btn, "tabUnder", T.size.underline, T.size.tabH)
     if type(bar) == "table" then
       btn.accent = bar
-      call(bar, "SetPoint", "LEFT", btn, "LEFT", 1, 0)
+      call(bar, "SetPoint", "LEFT", btn, "LEFT", T.size.windowEdge, 0)
       call(bar, "Hide")
     end
     btn._hover = false

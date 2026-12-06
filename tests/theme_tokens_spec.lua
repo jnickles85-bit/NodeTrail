@@ -122,6 +122,7 @@ local WINDOW_FILES = {
   "Window/TouchstoneTab.lua",
   "Window/ForagerTab.lua",
   "Options.lua",
+  "BugReport.lua",
 }
 
 -- `{ 0.12, 0.34, 0.56 }` — a colour triple/quad written inline anywhere.
