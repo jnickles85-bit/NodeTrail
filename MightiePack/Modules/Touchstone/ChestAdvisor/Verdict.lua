@@ -5062,6 +5062,14 @@ Verdict.WEIGHTS = {
 				{ name = "Spell Penetration", stats = { "SpellPenetration" } },
 				{ name = "Stamina", stats = { "Stamina" } },
 			},
+			-- The source page's own notes name why Intellect is ranked:
+			-- "Champion of the Light currently converts 60% of Intellect
+			-- to Spell Power at 3/3" (data/wowhead_stat_priorities.md,
+			-- the Retribution section of the page transcribed). Jeremy,
+			-- Dec 5, 2026: where Intellect decides on this list, the
+			-- reason line says so (Verdict.orderReason); the detail's
+			-- decidedBy keeps the bare word.
+			intellectCotl = true,
 			source = "https://www.wowhead.com/forever/guide/classes/paladin/retribution/stat-priority-pve-dps (updated 2026-11-23, fetched 2026-11-29). Wowhead Retribution Paladin Stat Priority in WoW Forever, by Surveillant. The page is built from third-party simulator data and says to expect it to shift over time. Order-only; no invented numeric weights.",
 			leveling = {
 				name = "Retribution",
@@ -5081,6 +5089,14 @@ Verdict.WEIGHTS = {
 					{ name = "Crit", stats = { "Crit" } },
 					{ name = "Agility & Attack Power", stats = { "Agility", "AttackPower" } },
 				},
+				-- The compiled priorities doc this order is transcribed
+				-- from names why Intellect is ranked, in its Retribution
+				-- notes: "Champion of the Light converts 60% of Intellect
+				-- to Spell Power" (docs/forever-l60-stat-priorities-
+				-- 2026-11-29.txt). Same ruling as the endgame list:
+				-- Verdict.orderReason annotates a deciding Intellect;
+				-- detail.decidedBy keeps the bare word.
+				intellectCotl = true,
 				source = "https://www.icy-veins.com/wow-forever/retribution-paladin-leveling (updated 2026-11-15, fetched 2026-11-29). Icy Veins Retribution Paladin leveling stat priority, by Meyra. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Retribution (2H): Weapon damage > Hit 8% > Expertise 6.5% > Strength ≈ Spell Power > Intellect > Crit > Agility / AP. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
@@ -6516,9 +6532,23 @@ end
 
 function Verdict.orderReason(profile, kind, decidedBy, profileSource, extra)
 	local pname = orderProfileLabel(profile, profileSource)
+	-- (Jeremy, Dec 5, 2026) LIST-ATTRIBUTED NAMING: on a list whose
+	-- source ranks Intellect for Champion of the Light — the profile
+	-- carries intellectCotl, set at the data from the source evidence
+	-- (the two Retribution lists; no other list is annotated without
+	-- its own evidence) — a deciding Intellect is named with the
+	-- reason it is ranked: "Intellect (ranked for Champion of the
+	-- Light)". The annotation rides this text only: the detail's
+	-- decidedBy keeps the bare word, because other surfaces consume
+	-- the stat name itself.
+	local decName = decidedBy
+	if decName == "Intellect" and type(profile) == "table"
+		and profile.intellectCotl == true then
+		decName = "Intellect (ranked for Champion of the Light)"
+	end
 	local text
 	if kind == "trade-off" then
-		local named = type(decidedBy) == "string" and decidedBy or "stats in the same tier"
+		local named = type(decName) == "string" and decName or "stats in the same tier"
 		text = "decided by " .. named .. " [" .. pname .. "] — " .. (extra or "those stats conflict")
 	elseif kind == "no change" then
 		local head = "no change [" .. pname .. "]"
@@ -6527,8 +6557,8 @@ function Verdict.orderReason(profile, kind, decidedBy, profileSource, extra)
 		else
 			text = head
 		end
-	elseif type(decidedBy) == "string" and decidedBy ~= "" then
-		text = "decided by " .. decidedBy .. " [" .. pname .. "]"
+	elseif type(decName) == "string" and decName ~= "" then
+		text = "decided by " .. decName .. " [" .. pname .. "]"
 	else
 		text = "[" .. pname .. "]"
 	end
