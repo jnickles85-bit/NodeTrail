@@ -9,10 +9,16 @@
 -- (2) the smaller total pool-share loss; (3) the lower slot.
 --
 -- This file pins, through the REAL scan:
---   F1  a kind upgrade by rank — NOT_UPGRADE against the member the
---       shipped pick would name, UPGRADE against the other member;
---       the row is the UPGRADE and the NOT_UPGRADE rides as pairAlt.
---       (Falsifier: the shipped pick answers NOT_UPGRADE here.)
+--   F1  a kind upgrade by rank — a losing judgement against the
+--       member the shipped pick would name, UPGRADE against the
+--       other member; the row is the UPGRADE and the losing
+--       judgement rides as pairAlt. (Falsifier: the shipped pick
+--       answers with the losing judgement here.) The Scholar
+--       judgement itself was NOT_UPGRADE until v0.3.62-beta: the
+--       fence extension (Jeremy's ruling, Dec 5, 2026) converts it —
+--       Intellect −4 is 4% of the 114 pool, the only priced loss,
+--       with +30 Attack Power priced beside it — so it now rides
+--       as a TRADE_OFF pairAlt; the fold's answer is unchanged.
 --   F2  the tier-2 tie-break — both judgements TRADE_OFF naming the
 --       SAME deciding loss (Attack Power 22 each), so the total
 --       pool-share loss decides, in both finger arrangements.
@@ -208,11 +214,13 @@ end
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- F1. KIND UPGRADE BY RANK. Scholar's Ring (Finger 1) beats the
--- candidate on Intellect — NOT_UPGRADE. Brawler's Ring loses outright —
+-- candidate on Intellect — a losing judgement (NOT_UPGRADE until
+-- v0.3.62-beta; the fence extension converts that member judgement
+-- to TRADE_OFF — see the header). Brawler's Ring loses outright —
 -- UPGRADE. The two worn rings trade off head-to-head, so the shipped
--- pick defaults to Finger 1 and answers NOT_UPGRADE; the fold answers
--- UPGRADE against the Brawler's Ring, with the Scholar's judgement as
--- pairAlt.
+-- pick defaults to Finger 1 and answers with the losing judgement;
+-- the fold answers UPGRADE against the Brawler's Ring, with the
+-- Scholar's judgement as pairAlt.
 -- ═══════════════════════════════════════════════════════════════════════════════
 WORN = { [11] = F1_M1, [12] = F1_M2 }
 WORN_IDS = { [11] = 9502, [12] = 9503 }
@@ -223,9 +231,10 @@ check(type(row) == "table" and row.verdict == "UPGRADE",
 check(type(row) == "table" and row.wornLink == F1_M2,
   "F1: the named opponent is the Brawler's Ring")
 check(type(row) == "table" and type(row.pairAlt) == "table"
-    and row.pairAlt.verdict == "NOT_UPGRADE"
+    and row.pairAlt.verdict == "TRADE_OFF"
     and row.pairAlt.wornLink == F1_M1,
-  "F1: the Scholar's NOT_UPGRADE rides as pairAlt")
+  "F1: the Scholar's judgement (Trade-off since the fence extension) "
+    .. "rides as pairAlt")
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- F2. TIER 2: THE POOL-SHARE TIE-BREAK. Both judgements are TRADE_OFF

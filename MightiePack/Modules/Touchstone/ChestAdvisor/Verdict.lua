@@ -845,6 +845,17 @@ Verdict.ITEM_STAT_KEYS = {
 	ITEM_MOD_ARCANE_POWER        = "ArcanePower",
 	ITEM_MOD_BONUS_ARMOR         = "BonusArmor",
 	ITEM_MOD_EXTRA_ARMOR         = "BonusArmor",
+	-- ITEM_MOD_ARMOR_SHORT is deliberately NOT entered here. It was
+	-- mapped to BonusArmor in v0.3.61 on inference, probe-pending; the
+	-- owner's live probe (Dec 5, 2026) read a worn item carrying two
+	-- armor numbers and the key was ABSENT — C_Item.GetItemStats on
+	-- this client returns template stats only, enchants excluded, so
+	-- the enchant's +24 armor never reaches this table, and no template
+	-- read has ever produced the key. An unproven mapping is not a
+	-- verified one: Jeremy's ruling (Dec 5, 2026; v0.3.63) pulls it,
+	-- and the key returns to unverified. The scoped AC-C gate below
+	-- names the word it would price (Armor) and treats it like every
+	-- other unverified key.
 }
 
 -- May the client's own stat read EXPLAIN this tooltip line?
@@ -2508,6 +2519,99 @@ local function lineNamesWord(lowerLine, word)
 	return false
 end
 
+-- ── (v0.3.64) "Use:" LINES: ACTIVATED PROSE IS NOT A WORN STAT ────────────
+--
+-- The live defect (the owner's session, Dec 5, 2026): his trinket —
+--   "Use: Raise the severed head of Roogug, Horrifying and Silencing all
+--    Swine within 15 yds for 5 sec. (5 |4Min:Min; Cooldown)"
+-- carries NO stat, yet the pool floor refused to learn from his whole
+-- snapshot over it, twice: "attribution incomplete: the item in the
+-- trinket slot: a line on it could not be placed (Use: Raise the severed
+-- head of Roogug, …)". The mechanism is the classifier's own tail:
+-- parseLine_ has no "Use:" clause at all, so the line falls through
+-- every stat and chrome clause to the cosmetic test, and that test is
+-- `Verdict.lineCarriesNumber` — the line's flavour digits (15 yds,
+-- 5 sec, the |4 escape's own 4 once deColour_ strips the pipe) make it
+-- "number-carrying", so it lands in the unknown bucket and suppresses
+-- like a mis-read stat. The caution of card t_b7a9e7a5 belongs on
+-- unreadable STAT numbers, never on prose that merely contains digits —
+-- but a "Use:" line CAN state a stat ("Use: Increases attack power by
+-- 20 for 10 sec."), and that line must keep suppressing. So the
+-- boundary is the shipped vocabulary itself, asked two ways:
+--
+--   1. THE GRAMMAR. Strip the "Use:" prefix and hand the remainder to
+--      parseLine_: if the classifier can place it — a stat word, a
+--      proc word, an enchant payload — the line carries a payload.
+--   2. THE SPELLINGS. If the remainder still does not parse, does the
+--      line NAME a word of the shipped vocabulary beside its numbers —
+--      a KNOWN word under one of its tooltip spellings (API_WORD_TEXT,
+--      the recogniser's map), matched as WHOLE tokens, never as
+--      substrings ("within" contains "hit" and names nothing)?
+--
+-- Either answer makes the line a payload: it stays in the unknown
+-- bucket, unplaceable and suppressive, exactly as before — the clean-
+-- snapshot proof is NOT loosened for a line that carries a stat.
+-- Neither answer — the Roogug shape: flavour digits and no stat named —
+-- the line is the item's activated effect described in prose: no worn
+-- stat, nothing to attribute, and parseSide files it with the cosmetic
+-- lines (set aside and disclosed, never a suppression) — the same
+-- treatment a proc has always had here: classified, named, not priced.
+-- A bare "damage" names NO word of the vocabulary — SpellDamage's
+-- spellings are its "damage done by …" phrases, scoped on purpose (the
+-- DD-2 note at API_WORD_TEXT) — so "Use: Increases damage by 5." is
+-- prose by this boundary; the payload begins where the vocabulary's own
+-- words begin.
+local function useLineTokens(text)
+	local tokens = {}
+	for tok in text:gmatch("[%a%d]+") do tokens[#tokens + 1] = tok end
+	return tokens
+end
+local function tokensContainPhrase(tokens, phrase)
+	local want = useLineTokens(phrase)
+	if #want == 0 or #want > #tokens then return false end
+	for i = 1, #tokens - #want + 1 do
+		local hit = true
+		for j = 1, #want do
+			if tokens[i + j - 1] ~= want[j] then
+				hit = false
+				break
+			end
+		end
+		if hit then return true end
+	end
+	return false
+end
+-- The tooltip spellings of one KNOWN word: the recogniser's needles
+-- where it has them, plus the word's own name — camel-split into its
+-- words ("AttackPower" -> "attack power") and whole, lower-cased
+-- ("attackpower", a spelling API_WORD_TEXT itself lists).
+local function statSpellings(word)
+	local out = {}
+	local needles = API_WORD_TEXT[word]
+	if type(needles) == "table" then
+		for _, n in ipairs(needles) do out[#out + 1] = n end
+	end
+	out[#out + 1] = word:gsub("(%l)(%u)", "%1 %2"):lower()
+	out[#out + 1] = word:lower()
+	return out
+end
+local function useLineIsFlavour(line)
+	if type(line) ~= "string" then return false end
+	local rest = line:match("^%s*[Uu][Ss][Ee]%s*:%s*(.-)%s*$")
+	if rest == nil then return false end
+	local _, word = parseLine_(rest)
+	if word ~= nil and word ~= "Unknown" then return false end
+	local tokens = useLineTokens(deColour_(line:lower()))
+	for w in pairs(KNOWN) do
+		for _, spelling in ipairs(statSpellings(w)) do
+			if tokensContainPhrase(tokens, spelling) then
+				return false
+			end
+		end
+	end
+	return true
+end
+
 -- Lines another addon appends to the RENDERED tooltip are not the item.
 -- RestedXP adds "Item used in guide:" and a comparison block
 -- "If you replace this item, the following stat changes will occur:" whose
@@ -2906,6 +3010,20 @@ local parseSide = function(lines, side, apiWords)
 						-- suppress through `unknown` and the rule would be
 						-- dead for exactly the lines it exists for.
 						ignored[#ignored + 1] = line
+					elseif word == "Unknown" and useLineIsFlavour(line) then
+						-- (v0.3.64) A "Use:" line with NO stat payload —
+						-- the Roogug trinket; see useLineIsFlavour above.
+						-- It reached the unknown bucket only because its
+						-- flavour text carries digits; it is set aside
+						-- with the cosmetic lines instead: disclosed in
+						-- the partial-read note, nothing folded, and —
+						-- the point of the card — the pool floor's
+						-- attribution coverage no longer refuses a
+						-- snapshot over activated prose. A "Use:" line
+						-- that DOES carry a payload never reaches this
+						-- arm: the predicate is false for it and it
+						-- suppresses below, unchanged.
+						ignored[#ignored + 1] = line
 					else
 						unknown = unknown or (word == "Unknown" and line or word)
 					end
@@ -3071,6 +3189,15 @@ local REASON_WORD = {
 	ShadowPower = "Shadow Power",
 	NaturePower = "Nature Power",
 	ArcanePower = "Arcane Power",
+	-- The resistance tokens are not a player's spelling either, and the
+	-- scoped AC-C gate's disclosure (v0.3.61) names the stat it ignored
+	-- in the player's words: "ignored: Fire Resistance, not verified".
+	HolyResistance   = "Holy Resistance",
+	FireResistance   = "Fire Resistance",
+	NatureResistance = "Nature Resistance",
+	FrostResistance  = "Frost Resistance",
+	ShadowResistance = "Shadow Resistance",
+	ArcaneResistance = "Arcane Resistance",
 	-- card t_8575389a: the damage half's token is not a player's spelling
 	-- either — the item says "damage done by … for all magical spells and
 	-- effects", and a player says "spell damage".
@@ -5036,6 +5163,14 @@ Verdict.WEIGHTS = {
 				{ name = "Spell Penetration", stats = { "SpellPenetration" } },
 				{ name = "Stamina", stats = { "Stamina" } },
 			},
+			-- The source page's own notes name why Intellect is ranked:
+			-- "Champion of the Light currently converts 60% of Intellect
+			-- to Spell Power at 3/3" (data/wowhead_stat_priorities.md,
+			-- the Retribution section of the page transcribed). Jeremy,
+			-- Dec 5, 2026: where Intellect decides on this list, the
+			-- reason line says so (Verdict.orderReason); the detail's
+			-- decidedBy keeps the bare word.
+			intellectCotl = true,
 			source = "https://www.wowhead.com/forever/guide/classes/paladin/retribution/stat-priority-pve-dps (updated 2026-11-23, fetched 2026-11-29). Wowhead Retribution Paladin Stat Priority in WoW Forever, by Surveillant. The page is built from third-party simulator data and says to expect it to shift over time. Order-only; no invented numeric weights.",
 			leveling = {
 				name = "Retribution",
@@ -5055,6 +5190,14 @@ Verdict.WEIGHTS = {
 					{ name = "Crit", stats = { "Crit" } },
 					{ name = "Agility & Attack Power", stats = { "Agility", "AttackPower" } },
 				},
+				-- The compiled priorities doc this order is transcribed
+				-- from names why Intellect is ranked, in its Retribution
+				-- notes: "Champion of the Light converts 60% of Intellect
+				-- to Spell Power" (docs/forever-l60-stat-priorities-
+				-- 2026-11-29.txt). Same ruling as the endgame list:
+				-- Verdict.orderReason annotates a deciding Intellect;
+				-- detail.decidedBy keeps the bare word.
+				intellectCotl = true,
 				source = "https://www.icy-veins.com/wow-forever/retribution-paladin-leveling (updated 2026-11-15, fetched 2026-11-29). Icy Veins Retribution Paladin leveling stat priority, by Meyra. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Retribution (2H): Weapon damage > Hit 8% > Expertise 6.5% > Strength ≈ Spell Power > Intellect > Crit > Agility / AP. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 		},
@@ -6066,6 +6209,50 @@ function Verdict.profileFor(spec)
 	return nil
 end
 
+-- The weights KEY profileFor would price this spec by, or nil when it
+-- would price nothing. The pool floor files its memory under this key:
+-- the learner (ChestAdvisor) writes by it and poolFromTotals reads by
+-- it, so writer and reader can never part company. That parting is
+-- the v0.3.55 defect this function exists to close: a spec built on
+-- ChestAdvisor's fallback path carries NO weightsKey (its profile
+-- resolves through the client-role / folded aliases below), so a
+-- floor keyed on spec.weightsKey alone was nil for exactly the
+-- characters whose verdicts still priced correctly — the learner
+-- silently never wrote, and the Probe's reset, which builds its key
+-- from the word the player types, confidently reported an empty
+-- store. The ladder here is profileFor's own, step for step,
+-- including its silence: a named weightsKey with no table is nil,
+-- never a fall-through to an alias.
+function Verdict.weightsKeyFor(spec)
+	if type(spec) ~= "table" then return nil end
+	local class = spec.class
+	local byRole = (type(class) == "string") and Verdict.WEIGHTS[class] or nil
+	if type(byRole) ~= "table" then return nil end
+	if type(spec.weightsKey) == "string" then
+		if type(byRole[spec.weightsKey]) == "table" then return spec.weightsKey end
+		return nil
+	end
+	local alias = (type(class) == "string") and Verdict.PROFILE_ROLE[class] or nil
+	local client = type(spec.clientRole) == "string" and spec.clientRole or nil
+	if client ~= nil and type(alias) == "table" then
+		local word = alias[client]
+		if type(word) == "string" and type(byRole[word]) == "table" then
+			return word
+		end
+	end
+	local folded = (type(class) == "string") and Verdict.ROLE_WEIGHT_ALIAS[class] or nil
+	if type(spec.role) == "string" and type(folded) == "table" then
+		local word = folded[spec.role]
+		if type(word) == "string" and type(byRole[word]) == "table" then
+			return word
+		end
+	end
+	if type(spec.role) == "string" and type(byRole[spec.role]) == "table" then
+		return spec.role
+	end
+	return nil
+end
+
 -- A signed number as the tooltip and the reason print it: "+16", "-16", "0",
 -- "1.5". Only the sign is added; the value is the arithmetic itself.
 function Verdict.numText(n)
@@ -6444,11 +6631,32 @@ function Verdict.appendCaveat(profile, text)
 	return text
 end
 
+-- (Jeremy, Dec 5, 2026) LIST-ATTRIBUTED NAMING: on a list whose
+-- source ranks Intellect for Champion of the Light — the profile
+-- carries intellectCotl, set at the data from the source evidence
+-- (the two Retribution lists; no other list is annotated without
+-- its own evidence) — a deciding Intellect is DISPLAYED with the
+-- reason it is ranked: "Intellect (ranked for Champion of the
+-- Light)". ONE derivation, shared by the two surfaces that display
+-- the decider: orderReason (the stored reason text) and the
+-- detail's decidedByLabel (the tooltip headline's display label,
+-- v0.3.65-beta — Jeremy ruled the headline carries it too). The
+-- detail's decidedBy itself keeps the bare word on every surface,
+-- because other consumers read the stat name itself.
+local function decidedByDisplayName(profile, decidedBy)
+	if decidedBy == "Intellect" and type(profile) == "table"
+		and profile.intellectCotl == true then
+		return "Intellect (ranked for Champion of the Light)"
+	end
+	return decidedBy
+end
+
 function Verdict.orderReason(profile, kind, decidedBy, profileSource, extra)
 	local pname = orderProfileLabel(profile, profileSource)
+	local decName = decidedByDisplayName(profile, decidedBy)
 	local text
 	if kind == "trade-off" then
-		local named = type(decidedBy) == "string" and decidedBy or "stats in the same tier"
+		local named = type(decName) == "string" and decName or "stats in the same tier"
 		text = "decided by " .. named .. " [" .. pname .. "] — " .. (extra or "those stats conflict")
 	elseif kind == "no change" then
 		local head = "no change [" .. pname .. "]"
@@ -6457,8 +6665,8 @@ function Verdict.orderReason(profile, kind, decidedBy, profileSource, extra)
 		else
 			text = head
 		end
-	elseif type(decidedBy) == "string" and decidedBy ~= "" then
-		text = "decided by " .. decidedBy .. " [" .. pname .. "]"
+	elseif type(decName) == "string" and decName ~= "" then
+		text = "decided by " .. decName .. " [" .. pname .. "]"
 	else
 		text = "[" .. pname .. "]"
 	end
@@ -7108,6 +7316,41 @@ Verdict.MIRROR_UPGRADE_LEVELING_DEN = 1
 Verdict.LEVELING_VETO_NUM = 1
 Verdict.LEVELING_VETO_DEN = 10
 
+-- THE FENCE EXTENSION (Jeremy, Dec 5, 2026 — his Jailer's Discarded
+-- Chain against his equipped Lilac Sash, on the shipped build: +12
+-- Attack Power, +7 Stamina and +93 Armor against −9 Intellect, 6.6%
+-- of his 136 pool, and the pair read Downgrade, decided by Intellect.
+-- The mirror fence never computed: its charter is a loss of the
+-- DOMINANT word, and a waist swap loses none — though every other
+-- catch condition would have passed). The mirror fence's sense of
+-- proportion, pointed at the plain walk: where a Downgrade the
+-- mirror fence did not convert turns on a deciding loss that is
+-- measured and no more than a tenth of its pool, where EVERY priced
+-- loss on the pair is measured and within a tenth of its own pool,
+-- and where the candidate carries at least one priced gain, the pair
+-- reads Trade-off, never higher. The all-losses condition is the H3
+-- guard, from the same day's measurement: in the band just past the
+-- tenth the dangerous shape is a second priced loss over the line
+-- riding invisibly beside a small deciding one (1,416 corpus rows),
+-- so a deciding-loss-only rule would forgive it unseen — here every
+-- loss must be within the tenth, and an unmeasured priced loss
+-- blocks outright, fail-closed: the fence family never forgives
+-- what it cannot measure. Same discipline as the other fences:
+-- exact compares, the pair as it arrived (folded, before any
+-- set-aside), no context gate, and the mirror fence keeps priority —
+-- this extension is evaluated only where the fence did not catch.
+-- Measured before the build: the standard corpus cannot build the
+-- shape (every in-shape pair there — 7,963 — is already the mirror
+-- fence's, and the smallest deciding share left standing is 0.1035),
+-- so the extension converts nothing on-grid; its territory is pairs
+-- like his, whose deciding word is not the dominant one. The
+-- converted line follows the mirror fence's grammar — it names the
+-- deciding loss with its pool share — and the detail lists every
+-- priced loss with its share, so the all-losses condition is
+-- auditable from the tooltip.
+Verdict.FENCE_EXTENSION_NUM = 1
+Verdict.FENCE_EXTENSION_DEN = 10
+
 function Verdict.profileDominance(profile, level)
 	if not Verdict.isOrderProfile(profile) then return nil end
 	local tiers = profile.tiers
@@ -7225,7 +7468,10 @@ local function poolFromTotals(totals, spec)
 	local provider = Verdict.poolFloorProvider
 	if type(provider) == "function" and type(spec) == "table" then
 		local level = tonumber(totals.level) or tonumber(spec.level)
-		local ok, entries = pcall(provider, spec.class, spec.weightsKey, level)
+		-- The key is weightsKeyFor's, not the raw spec.weightsKey: the
+		-- reader must derive the key exactly as the learner derived it
+		-- when it wrote (see weightsKeyFor — the v0.3.55 defect).
+		local ok, entries = pcall(provider, spec.class, Verdict.weightsKeyFor(spec), level)
 		if ok and type(entries) == "table" then
 			return Verdict.applyPoolFloors(live, entries)
 		end
@@ -7298,6 +7544,37 @@ local function poolFloorAttribution(verdict, flooredPool, applied, rerun)
 		table.sort(decided, function(a, b) return a.word < b.word end)
 	end
 	return decided
+end
+
+-- THE WEAPON RELIEF's tank carve-out (Jeremy, Dec 5, 2026 — the
+-- ruling that tightened "Go B, with guardrails" the same afternoon):
+-- on a tank profile, a Stamina, Armor or Defense loss on the weapon
+-- path is NEVER forgiven — inside the fence or past it, by the
+-- relief's fence arm (A) or by its big-gain override (B). The tank
+-- set is keyed by class and profile key, the pool floor's own
+-- derivation (Verdict.weightsKeyFor): the Prot variants of both
+-- plate classes and the two Bear profiles. (No shipped tank profile
+-- prices WeaponDps at all — Prot and Bear lists have no Weapon DPS
+-- tier — so with today's lists the carve-out can only ever bind on a
+-- future list that gives a tank a Weapon DPS tier; it is pinned by
+-- constructed fixtures, and stated here so the guardrail is a rule
+-- of the engine, not a property of the current lists.)
+local WEAPON_RELIEF_TANK_KEYS = {
+	PALADIN = { prot = true, prot_defensive = true, prot_offensive = true },
+	WARRIOR = { prot = true, prot_defensive = true, prot_offensive = true },
+	DRUID = { feral_bear = true, feral_bear_offensive = true },
+}
+local WEAPON_RELIEF_CARVE = { Stamina = true, Armor = true, Defense = true }
+
+local function weaponReliefTankProfile(spec)
+	if type(spec) ~= "table" then return false end
+	local keys = WEAPON_RELIEF_TANK_KEYS[spec.class]
+	if type(keys) ~= "table" then return false end
+	local key = Verdict.weightsKeyFor(spec)
+	if key == nil and type(spec.weightsKey) == "string" then
+		key = spec.weightsKey
+	end
+	return key ~= nil and keys[key] == true
 end
 
 -- `strict` (optional, sixth): true keeps the Nov 12 rule exactly, with no
@@ -8108,6 +8385,165 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			end
 		end
 	end
+	-- THE FENCE EXTENSION (see Verdict.FENCE_EXTENSION_NUM): computed
+	-- here, on the pair as it arrived (candPre/eqPre — folded, before
+	-- any set-aside: the fences' own measuring tables), and applied in
+	-- the finish funnel below, after the mirror fence — a plain-walk
+	-- Downgrade the mirror fence did not convert. The deciding loss
+	-- is the detail's own fallback definition (the first priced loss
+	-- in the profile's tier order), so the loss this block names is
+	-- the loss the verdict names.
+	local fenceExtension = nil
+	do
+		local xnum = tonumber(Verdict.FENCE_EXTENSION_NUM) or 1
+		local xden = tonumber(Verdict.FENCE_EXTENSION_DEN) or 10
+		if type(pool) == "table" and type(profile) == "table"
+			and type(profile.tiers) == "table" then
+			-- Every priced gain and loss on the pair, each word
+			-- once, at its first tier — the reverse tier's scan
+			-- discipline, over the same tables it scans.
+			local losses, gains, seen = {}, {}, {}
+			for _, tier in ipairs(profile.tiers) do
+				for _, w in ipairs(type(tier) == "table"
+					and type(tier.stats) == "table" and tier.stats or {}) do
+					if not seen[w] then
+						seen[w] = true
+						local d = (tonumber(candPre[w]) or 0)
+							- (tonumber(eqPre[w]) or 0)
+						if Verdict.ranksAsDifferent(d) then
+							if d > 0 then
+								gains[#gains + 1] = { word = w, gain = d }
+							else
+								losses[#losses + 1] = { word = w, loss = -d }
+							end
+						end
+					end
+				end
+			end
+			if #losses > 0 and #gains > 0 then
+				-- THE H3 GUARD: every priced loss measured and
+				-- within the tenth of its own pool — the
+				-- deciding loss (losses[1]) included. An
+				-- unmeasured loss blocks, fail-closed.
+				local terms, allSmall = {}, true
+				for _, t in ipairs(losses) do
+					local p = tonumber(pool[t.word])
+					if type(p) ~= "number" or p <= 0
+						or t.loss * xden > p * xnum then
+						allSmall = false
+						break
+					end
+					terms[#terms + 1] = { word = t.word, loss = t.loss, pool = p }
+				end
+				if allSmall then
+					for _, g in ipairs(gains) do
+						local gp = tonumber(pool[g.word])
+						if type(gp) == "number" and gp > 0 then
+							g.pool = gp
+						end
+					end
+					-- The named gain: the largest pool share
+					-- among the measured priced gains, picked
+					-- by cross-multiplication (first on a
+					-- tie). An unmeasured gain qualifies the
+					-- pair but cannot be named with a share —
+					-- the narrow catch's honest absence — so
+					-- when no gain is measured, the first
+					-- priced gain is named without one.
+					local namedWord, namedGain, namedPool = nil, nil, nil
+					for _, g in ipairs(gains) do
+						if g.pool ~= nil
+							and (namedWord == nil
+								or g.gain * namedPool > namedGain * g.pool) then
+							namedWord, namedGain, namedPool
+								= g.word, g.gain, g.pool
+						end
+					end
+					if namedWord == nil then
+						namedWord, namedGain = gains[1].word, gains[1].gain
+					end
+					-- The labels sizedTerms would print for
+					-- these words (a lone-stat tier's own name,
+					-- else the order label), so the clause and
+					-- the sized segment can never spell the
+					-- same stat two ways — the reverse tier's
+					-- own discipline, kept as its own copy for
+					-- the same reason the weapon relief keeps
+					-- one.
+					local function extLabel(word)
+						for _, tier in ipairs(profile.tiers) do
+							local stats = type(tier) == "table"
+								and type(tier.stats) == "table"
+								and tier.stats or {}
+							for _, w in ipairs(stats) do
+								if w == word then
+									if #stats == 1
+										and type(tier.name) == "string" then
+										return tier.name
+									end
+									return Verdict.orderStatLabel(word)
+								end
+							end
+						end
+						return Verdict.orderStatLabel(word)
+					end
+					local dec = terms[1]
+					local gainWords, lossWords = {}, {}
+					for _, g in ipairs(gains) do
+						gainWords[#gainWords + 1] = g.word
+					end
+					for _, t in ipairs(terms) do
+						lossWords[#lossWords + 1] = t.word
+					end
+					local clause
+					if namedPool ~= nil then
+						clause = (" — the %s %s you'd give up is only %s%% "
+							.. "of the %s %s you have, and the %s %s you'd gain "
+							.. "is %s%% of the %s %s you have, so the loss "
+							.. "does not settle it")
+							:format(string.format("%g", dec.loss), extLabel(dec.word),
+								poolPct(dec.loss, dec.pool),
+								string.format("%g", dec.pool), extLabel(dec.word),
+								string.format("%g", namedGain), extLabel(namedWord),
+								poolPct(namedGain, namedPool),
+								string.format("%g", namedPool), extLabel(namedWord))
+					else
+						clause = (" — the %s %s you'd give up is only %s%% "
+							.. "of the %s %s you have, and the %s %s you'd gain "
+							.. "has no pool read to weigh it against, so the "
+							.. "loss does not settle it")
+							:format(string.format("%g", dec.loss), extLabel(dec.word),
+								poolPct(dec.loss, dec.pool),
+								string.format("%g", dec.pool), extLabel(dec.word),
+								string.format("%g", namedGain), extLabel(namedWord))
+					end
+					-- With more than one priced loss, the line
+					-- lists them all with their shares: the
+					-- all-losses condition is the guard, and
+					-- the guard is auditable on the line.
+					if #terms > 1 then
+						local bits = {}
+						for _, t in ipairs(terms) do
+							bits[#bits + 1] = ("%s %s%%"):format(
+								extLabel(t.word),
+								poolPct(t.loss, t.pool))
+						end
+						clause = clause .. (" — every priced loss is within "
+							.. "a tenth of its pool: ")
+							.. table.concat(bits, ", ")
+					end
+					fenceExtension = {
+						text = Verdict.tradeOffText(gainWords, lossWords),
+						clause = clause,
+						data = { word = dec.word, loss = dec.loss, pool = dec.pool,
+							losses = terms, gains = gains,
+							gainWord = namedWord, gain = namedGain,
+							gainPool = namedPool },
+					}
+				end
+			end
+		end
+	end
 	local src  = type(spec) == "table" and spec.profileSource or nil
 	local pname = orderProfileLabel(profile, src)
 	local speedNote = nil
@@ -8189,6 +8625,29 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 					.. (mirrorFence.tierClause or "")
 			end
 		end
+		-- The fence extension: a plain-walk Downgrade the mirror
+		-- fence did not convert, whose deciding loss is measured
+		-- and within a tenth of its pool with EVERY priced loss
+		-- within a tenth of its own and at least one priced gain
+		-- beside them, is a Trade-off (Jeremy, Dec 5, 2026 — the
+		-- Jailer pair; see the computation above). It stands
+		-- behind the mirror fence: a pair the fence caught keeps
+		-- the fence's name (mirrored), and the lopsided rule's
+		-- Downgrade is its own ruling, never this one's
+		-- (mirrorSuppress). The converted verdict goes through
+		-- allow() below like any other Trade-off, so the armour
+		-- veto still applies to it.
+		local extended = nil
+		if verdict == "NOT_UPGRADE" and kind == "downgrade"
+			and mirrored == nil and not mirrorSuppress
+			and fenceExtension ~= nil then
+			verdict = TRADE_OFF
+			kind = "trade-off"
+			tradeOffText = fenceExtension.text
+			reason = Verdict.orderReason(profile, "trade-off", decidedBy, src,
+				fenceExtension.text) .. fenceExtension.clause
+			extended = fenceExtension.data
+		end
 		-- The pool fence's name on a merits loss (Jeremy, Dec 4, on
 		-- the #2 sample line): the fence blocked a loss, the walk
 		-- then decided the pair on its merits, and the answer stayed
@@ -8245,9 +8704,18 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				reverseTier.text) .. reverseTier.clause
 			reversed = reverseTier.data
 		end
+		-- The tooltip headline's DISPLAY label for the decider
+		-- (v0.3.65-beta, Jeremy's ruling, Dec 5, 2026): the annotated
+		-- name where decidedByDisplayName annotates, nil everywhere
+		-- else, so the headline composes (label or the bare word)
+		-- while decidedBy itself stays bare for every other consumer
+		-- — the Upgrades row and the pair-fold line included.
+		local decLabel = decidedByDisplayName(profile, decidedBy)
+		if decLabel == decidedBy then decLabel = nil end
 		local detail = {
 			profile = pname,
 			decidedBy = decidedBy,
+			decidedByLabel = decLabel,
 			orderOutcome = kind,
 			speedNote = speedNote,
 			caveat = Verdict.profileCaveat(profile),
@@ -8258,6 +8726,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			levelingVetoed = vetoed,
 			mirrorFenced = mirrored,
 			mirrorUpgraded = upgradedTier,
+			fenceExtended = extended,
 			reverseTiered = reversed,
 			-- The sized movement as structured terms (gains/losses with
 			-- amounts), computed on the pair as it arrived — the same
@@ -8302,6 +8771,10 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			if md ~= nil and md.word ~= nil then
 				decidingLoss = { word = md.word, loss = md.loss }
 			end
+		elseif extended ~= nil and extended.word ~= nil then
+			-- The fence extension decided this pair: the loss it
+			-- names is the deciding loss it converted on.
+			decidingLoss = { word = extended.word, loss = extended.loss }
 		elseif fenced ~= nil and type(fenced.losses) == "table" then
 			local bestTerm = nil
 			for _, t in ipairs(fenced.losses) do
@@ -8732,6 +9205,136 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 		end
 	end
 
+	-- THE WEAPON RELIEF (Jeremy, Dec 5, 2026 — "Go B, with guardrails";
+	-- the Ret report that bought it: in the endgame lists the plain
+	-- walk blocked EVERY minor loss under a Weapon DPS decision —
+	-- 108 of 108 Ret dungeon/raid cells, a −5 Intellect loss stopping
+	-- a +100% weapon — because the minor-loss relief above is gated
+	-- `not strict` and the weapon path passes strict). The rule, only
+	-- here, only on the weapon path (strict), only when Weapon DPS
+	-- itself decides the pair (the first differing tier's sole gain):
+	--   (A) a priced loss in a tier STRICTLY BELOW the deciding tier
+	--       is forgiven when it is unmeasured (no pool entry) or
+	--       within a tenth of its pool — the pool fence's own compare;
+	--   (B) when the Weapon DPS gain is 25% or more, a lower-tier
+	--       loss past the fence is forgiven too.
+	-- Guardrails, as ruled: a loss tied with the deciding tier (same
+	-- tier — the walk reads that as an intra-tier conflict, so this
+	-- block never even sees it as a clean gain) or above it is never
+	-- forgiven; when any other stat decides, this rule does not
+	-- exist; and on a tank profile a Stamina, Armor or Defense loss
+	-- is never forgiven by either arm (see WEAPON_RELIEF_CARVE above)
+	-- — such a loss keeps the pair a Trade-off, and tradeOffAnswer
+	-- below names it. Forgiven losses are named in the reason, with
+	-- their pool share when measured, in Jeremy's shape: "weapon
+	-- +50% outweighs −10 Spell Damage (20% of pool)".
+	local reliefForgiven, reliefHeldCarve, reliefPct = nil, nil, nil
+	if strict and firstKind == "upgrade" and unitConflictExtra == nil
+		and #losses > 0 then
+		-- WeaponDps must be the deciding gain: the only word gained
+		-- at the first differing tier. Every shipped profile lists
+		-- WeaponDps alone in its tier (the dps_then_speed tier notes
+		-- it alone too); a bundled deciding gain fails closed.
+		local soleDps = true
+		for i, w in ipairs(gains) do
+			if gainTier[i] == firstTier and w ~= "WeaponDps" then
+				soleDps = false
+				break
+			end
+		end
+		local wornDps = tonumber(eqPre.WeaponDps) or 0
+		local candDps = tonumber(candPre.WeaponDps) or 0
+		if soleDps and wornDps > 0 and candDps > wornDps then
+			local bigGain = (candDps - wornDps) * 4 >= wornDps
+			local tank = weaponReliefTankProfile(spec)
+			local forgiven, allForgiven = {}, true
+			for i, w in ipairs(losses) do
+				local amt = (tonumber(eq[w]) or 0) - (tonumber(cand[w]) or 0)
+				local p = (type(pool) == "table") and tonumber(pool[w]) or nil
+				local measured = type(p) == "number" and p > 0
+				local by = nil
+				if lossTier[i] > firstTier then
+					if not measured or amt * 10 <= p then
+						by = "A"
+					elseif bigGain then by = "B" end
+				end
+				local preCarve = by
+				if tank and WEAPON_RELIEF_CARVE[w] and by ~= nil then by = nil end
+				if by ~= nil then
+					forgiven[#forgiven + 1] = {
+						word = w, loss = amt,
+						pool = measured and p or nil, by = by,
+					}
+				else
+					allForgiven = false
+					-- The carve-out loss that held the pair: the
+					-- one the carve-out took back from forgiveness
+					-- (a loss neither arm would forgive anyway is
+					-- not the carve-out's doing and is not named
+					-- for it). Largest share named, first on a
+					-- tie — the veto-naming discipline; an
+					-- unmeasured loss ranks below any measured one.
+					if tank and WEAPON_RELIEF_CARVE[w] and preCarve ~= nil
+						and lossTier[i] > firstTier then
+						local share = measured and amt / p or -1
+						if reliefHeldCarve == nil
+							or share > reliefHeldCarve.share then
+							reliefHeldCarve = {
+								word = w, loss = amt,
+								pool = measured and p or nil, share = share,
+							}
+						end
+					end
+				end
+			end
+			if allForgiven then
+				reliefForgiven = forgiven
+				reliefPct = math.floor((candDps - wornDps) * 100 / wornDps + 0.5)
+			end
+		end
+	end
+	if reliefForgiven ~= nil then
+		-- The labels sizedTerms would print for these words (a
+		-- lone-stat tier's own name, else the order label), so the
+		-- reason and the sized segment can never spell the same
+		-- stat two ways — the reverse tier's own discipline.
+		local function tierLabel(word)
+			for _, tier in ipairs(profile.tiers) do
+				local stats = type(tier) == "table"
+					and type(tier.stats) == "table"
+					and tier.stats or {}
+				for _, w in ipairs(stats) do
+					if w == word then
+						if #stats == 1 and type(tier.name) == "string" then
+							return tier.name
+						end
+						return Verdict.orderStatLabel(word)
+					end
+				end
+			end
+			return Verdict.orderStatLabel(word)
+		end
+		local bits = {}
+		for _, f in ipairs(reliefForgiven) do
+			local bit = TRADE_OFF_MINUS .. string.format("%g", f.loss)
+				.. " " .. tierLabel(f.word)
+			if f.pool ~= nil then
+				bit = bit .. " (" .. poolPct(f.loss, f.pool) .. "% of pool)"
+			end
+			bits[#bits + 1] = bit
+		end
+		local note = "weapon +" .. string.format("%d", reliefPct)
+			.. "% outweighs " .. table.concat(bits, ", ")
+		local v, r, d = finish("UPGRADE",
+			Verdict.orderReason(profile, "upgrade", firstLabel, src)
+				.. " — " .. note,
+			firstLabel, "upgrade")
+		if v == "UPGRADE" and type(d) == "table" then
+			d.weaponRelief = { dpsPct = reliefPct, forgiven = reliefForgiven }
+		end
+		return v, r, d
+	end
+
 	-- (Mightie, Nov 29: "Still list the lost Agility in the tooltip, it just
 	-- doesn't count") The stats STAT_DOMINANCE set aside are left out of every
 	-- count above, but the Trade-off text still lists them where they sit on
@@ -8792,7 +9395,33 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 					poolPct(f.loss or 0, f.pool or 0),
 					string.format("%g", f.pool or 0), playerWord(f.word))
 		end
-		return finish(TRADE_OFF, reason, firstLabel, "trade-off", extra)
+		-- The weapon relief's tank carve-out held this pair (see the
+		-- relief block above): the loss it took back from forgiveness
+		-- is named, with its share when measured, so the line says
+		-- why a tank's Stamina, Armor or Defense loss stays a loss
+		-- even under a weapon that outgains it (Jeremy, Dec 5, 2026).
+		if reliefHeldCarve ~= nil then
+			local f = reliefHeldCarve
+			local shareText = ""
+			if f.pool ~= nil then
+				shareText = (" (%s%% of the %s %s you have)")
+					:format(poolPct(f.loss, f.pool),
+						string.format("%g", f.pool), playerWord(f.word))
+			end
+			reason = reason .. (" — the %s %s you'd give up%s is never "
+				.. "forgiven on a tank profile: the weapon rule does not "
+				.. "forgive Stamina, Armor or Defense")
+				:format(string.format("%g", f.loss), playerWord(f.word),
+					shareText)
+		end
+		local v, r, d = finish(TRADE_OFF, reason, firstLabel, "trade-off", extra)
+		if type(d) == "table" and reliefHeldCarve ~= nil then
+			d.weaponReliefHeld = {
+				word = reliefHeldCarve.word, loss = reliefHeldCarve.loss,
+				pool = reliefHeldCarve.pool,
+			}
+		end
+		return v, r, d
 	end
 
 	-- The lopsided-trade rule (see Verdict.LOPSIDED_LOSS_RATIO). This block is
@@ -9145,6 +9774,77 @@ local function cannotClassify(side, line, qualifier)
 		return "UNKNOWN", reason .. " (" .. qualifier .. "; on the " .. which .. " item)"
 	end
 	return "UNKNOWN", reason .. " (on the " .. which .. " item)"
+end
+
+-- ── THE SCOPED AC-C GATE (Jeremy's ruling, Dec 5, 2026; v0.3.61) ──────
+--
+-- The unverified-key gates (5a/8a on the armour path, the pair on the
+-- weapon path) refused a pair for ANY key in the client's read this
+-- module has not verified — and in the shipped build they never fired
+-- at all, because ChestAdvisor.apiStatsOf captured apiStats' SECOND
+-- return (the named-word set) into the wrapper's `unmapped` field
+-- instead of the THIRD (the unverified-key array). The capture is
+-- repaired, and the gate is SCOPED, as measured on the item-shaped
+-- corpus (2,574 cases, Dec 5, 2026): a key refuses only when the
+-- profile in force PRICES the stat the key names — the pair then turns
+-- on a number this module cannot verify, and fail-closed is the
+-- doctrine. A key naming a stat the profile does not price cannot move
+-- the verdict, so the pair is judged on the verified stats and the key
+-- is DISCLOSED on the answer instead: "ignored: Fire Resistance, not
+-- verified" — the player's spelling, never the raw key.
+--
+-- The unverified keys the client is attested to return (the Dec 5
+-- measurement) and the word each names. ITEM_MOD_ARMOR_SHORT names
+-- Armor: mapped to BonusArmor in v0.3.61, UNMAPPED in v0.3.63
+-- (Jeremy's ruling, Dec 5, 2026) after the owner's live probe read
+-- no such key on a worn two-armor-line item — the mapping was
+-- unproven, so the key stands unverified here, refusing only where
+-- a profile prices Armor and disclosed as "Armor" everywhere else.
+-- A key absent here names no word, prices on no profile, and is
+-- disclosed by its raw key — the honest fallback for a key nobody
+-- has attested.
+local UNVERIFIED_KEY_WORD = {
+	ITEM_MOD_ARMOR_SHORT = "Armor",
+	RESISTANCE1_NAME = "HolyResistance",
+	RESISTANCE2_NAME = "FireResistance",
+	RESISTANCE3_NAME = "NatureResistance",
+	RESISTANCE4_NAME = "FrostResistance",
+	RESISTANCE5_NAME = "ShadowResistance",
+	RESISTANCE6_NAME = "ArcaneResistance",
+}
+
+-- Partition both sides' unverified keys against the profile in force.
+-- Returns: the first PRICED key on the candidate side (or nil), the
+-- first priced key on the worn side (or nil), the disclosure suffix
+-- for the ignored keys ("" when there are none — candidate side first,
+-- each key once, in the player's spelling), and the ignored labels as
+-- data for the detail. One definition, spent by evaluate's gates
+-- 5a/8a and by both weapon branches, so the gates cannot drift.
+local function scopedUnmapped(candUnmapped, wornUnmapped, profile)
+	local pricedCand, pricedWorn = nil, nil
+	local notes, labels, seen = nil, nil, {}
+	local function scan(list, sideIdx)
+		if type(list) ~= "table" then return end
+		for _, key in ipairs(list) do
+			local word = UNVERIFIED_KEY_WORD[key]
+			if word ~= nil and ranksWord(profile, word) then
+				if sideIdx == 1 and pricedCand == nil then pricedCand = key end
+				if sideIdx == 2 and pricedWorn == nil then pricedWorn = key end
+			elseif not seen[key] then
+				seen[key] = true
+				local label = (word ~= nil) and playerWord(word) or tostring(key)
+				notes = notes or {}
+				labels = labels or {}
+				notes[#notes + 1] = "ignored: " .. label .. ", not verified"
+				labels[#labels + 1] = label
+			end
+		end
+	end
+	scan(candUnmapped, 1)
+	scan(wornUnmapped, 2)
+	local suffix = ""
+	if notes ~= nil then suffix = " (" .. table.concat(notes, "; ") .. ")" end
+	return pricedCand, pricedWorn, suffix, labels
 end
 
 -- ── CARD t_9d718a77: SILENCE IS NOT "NOTHING THERE" ───────────────────────
@@ -9524,6 +10224,20 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 	local api = type(apiBySide) == "table" and apiBySide or nil
 	local candWords, candUnmapped = apiSideResolve(api and rawget(api, "candidate"))
 	local wornWords, wornUnmapped = apiSideResolve(api and rawget(api, "worn"))
+	-- The scoped AC-C partition (see scopedUnmapped): a priced key
+	-- refuses at gates 5a/8a below; an unpriced key is disclosed on the
+	-- judged answer through withIgnored. The profile is the one in
+	-- force for this spec — the same resolution the comparator itself
+	-- prices by.
+	local pricedCandKey, pricedWornKey, ignoredSuffix, ignoredLabels =
+		scopedUnmapped(candUnmapped, wornUnmapped, Verdict.profileFor(spec_))
+	local function withIgnored(v, r, d)
+		if ignoredSuffix ~= "" and v ~= "UNKNOWN" then
+			r = tostring(r or "") .. ignoredSuffix
+			if type(d) == "table" then d.unverifiedIgnored = ignoredLabels end
+		end
+		return v, r, d
+	end
 	local candStats, candProc, candUnknown =
 		parseSide(candLines, "candidate", candWords)
 	local eqStats,   eqProc,   eqUnknown   =
@@ -9606,8 +10320,11 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 	--     the empty-slot shortcut (gate 6) and the gate-5 text suppress
 	--     alike: an unclassified stat on the candidate wins in both slot
 	--     states, the same AC-E13(a) placement gate 5 itself has.
-	if type(candUnmapped) == "table" and #candUnmapped > 0 then
-		return cannotClassify("candidate", candUnmapped[1],
+	--     SCOPED (v0.3.61): the refusal fires only for a key naming a
+	--     stat the profile in force prices (see scopedUnmapped); a key
+	--     the profile does not price is disclosed on the answer instead.
+	if pricedCandKey ~= nil then
+		return cannotClassify("candidate", pricedCandKey,
 			"a client stat key this addon has not verified")
 	end
 
@@ -9711,11 +10428,11 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 
 	if eqLines == nil and candExplicit and candCanUse == true then
 		if slotName ~= nil then
-			return allow("UPGRADE",
-				"no " .. slotName .. " equipped; this item would fill the slot", true)
+			return withIgnored(allow("UPGRADE",
+				"no " .. slotName .. " equipped; this item would fill the slot", true))
 		end
-		return allow("UPGRADE",
-			"nothing equipped in that slot; this item would fill it", true)
+		return withIgnored(allow("UPGRADE",
+			"nothing equipped in that slot; this item would fill it", true))
 	end
 
 	-- Gate (7) — a slot FILLED by an item whose stats we could not read.
@@ -9734,8 +10451,10 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 	--     an unverified key in the client's read of the worn item suppresses
 	--     too — the player is not compared against a half-read item, and the
 	--     unknown stat is never priced as the zero it is not.
-	if type(wornUnmapped) == "table" and #wornUnmapped > 0 then
-		return cannotClassify("worn", wornUnmapped[1],
+	--     SCOPED (v0.3.61), exactly as gate 5a: only a key naming a stat
+	--     the profile in force prices refuses; the rest is disclosed.
+	if pricedWornKey ~= nil then
+		return cannotClassify("worn", pricedWornKey,
 			"a client stat key this addon has not verified")
 	end
 
@@ -9915,7 +10634,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 				-- is what ChestAdvisor's row builder publishes as `row.arbitration`.
 				d = (type(d) == "table") and d or {}
 				d.arbitration = aDetail
-				return fv, fr, d
+				return withIgnored(fv, fr, d)
 			end
 			-- THE DECLINE, THROUGH THE GATE (card t_eff0caec, carried into the
 			-- client by card t_18eb91e6). The model was ASKED and turned the pair
@@ -9932,7 +10651,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 			if type(aDetail) == "table" and aDetail.declined == true then
 				d = (type(d) == "table") and d or {}
 				d.arbitration = aDetail
-				return v, r, d
+				return withIgnored(v, r, d)
 			end
 		end
 	end
@@ -9963,7 +10682,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 		end)
 		if decided ~= nil then d.poolFloor = decided end
 	end
-	if v ~= nil then return v, r, d end
+	if v ~= nil then return withIgnored(v, r, d) end
 end
 
 if Verdict.LEGACY_DOMINANCE_DECIDES then
@@ -11821,6 +12540,24 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			disclosure = " (judged, with " .. table.concat(parts, " and ") .. ")"
 		end
 	end
+	-- ── THE SCOPED AC-C GATE (Jeremy's ruling, Dec 5, 2026; v0.3.61) ──
+	-- The unverified keys in the client's read, partitioned against the
+	-- profile in force (see scopedUnmapped): a priced key refuses at the
+	-- branch gates below; an unpriced key is disclosed on the judged
+	-- answer, appended by `answer` — the ONE place a weapon reason is
+	-- finalised — after the proc/enchant clause, in the same
+	-- parenthetical shape the armour path uses. Declared here, beside
+	-- the promotion note, because `answer` closes over them.
+	local gateCandPriced, gateWornPriced, ignoredSuffix, ignoredLabels = nil, nil, "", nil
+	do
+		local apiTop = type(apiBySide) == "table" and apiBySide or nil
+		local _, candUnmappedTop = apiSideResolve(apiTop and rawget(apiTop, "candidate"))
+		local _, wornUnmappedTop = apiSideResolve(apiTop and rawget(apiTop, "worn"))
+		local gateProfile = type(spec) == "table" and Verdict.profileFor(spec) or nil
+		gateCandPriced, gateWornPriced, ignoredSuffix, ignoredLabels =
+			scopedUnmapped(candUnmappedTop, wornUnmappedTop, gateProfile)
+	end
+
 	-- (card t_1677cd39) The off-hand promotion note, filled in below (before any
 	-- comparison is made) and spent by `answer` — declared HERE because `answer`
 	-- is the ONE place a reason is finalised and Lua closures see only locals
@@ -11849,12 +12586,24 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 		-- the promotion line concatenates that instead of the removed local; with
 		-- neither fact present it is "" and the bytes are the pre-card ones.
 		if promotionNote ~= "" and tostring(v) == "UPGRADE" then
-			return v, tostring(r or "") .. promotionNote .. disclosure, d
-		end
+			r = tostring(r or "") .. promotionNote .. disclosure
 		-- (card t_c65cc350) UNCHANGED RULE, ONE MORE CLAUSE IN IT: a refusal that
 		-- carries an enchant — or both facts — still gets no clause at all.
-		if disclosure == "" or not WEAPON_JUDGED[tostring(v)] then return v, r, d end
-		return v, tostring(r or "") .. disclosure, d
+		elseif disclosure ~= "" and WEAPON_JUDGED[tostring(v)] then
+			r = tostring(r or "") .. disclosure
+		end
+		-- The ignored-key disclosure (the scoped AC-C gate above): a
+		-- JUDGED verdict only, never a refusal — the same rule the proc
+		-- clause keeps. The stat-led branch's answer arrives already
+		-- carrying the note from evaluate's own gates (its detail
+		-- carries the labels), so it is not appended a second time.
+		if ignoredSuffix ~= "" and WEAPON_JUDGED[tostring(v)]
+			and not (type(d) == "table" and d.unverifiedIgnored ~= nil)
+			and not (type(r) == "string" and r:sub(-#ignoredSuffix) == ignoredSuffix) then
+			r = tostring(r or "") .. ignoredSuffix
+			if type(d) == "table" then d.unverifiedIgnored = ignoredLabels end
+		end
+		return v, r, d
 	end
 
 	-- ---- CARD t_1677cd39: A WEAPON THE SPEC CANNOT USE ----------------------
@@ -11986,6 +12735,20 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 		local api = type(apiBySide) == "table" and apiBySide or nil
 		local candWords = api and select(1, apiSideResolve(rawget(api, "candidate"))) or nil
 		local wornWords = api and select(1, apiSideResolve(rawget(api, "worn"))) or nil
+		-- The scoped AC-C gate (see the partition above `answer`): this
+		-- branch never consulted the unmapped list at all before
+		-- v0.3.61, so a priced unverified key on a weapon pair was
+		-- silently dropped here. Candidate first, then worn — the order
+		-- gates 5a/8a speak in — and ahead of the fill check below, as
+		-- gate 5a stands ahead of gate 6.
+		if gateCandPriced ~= nil then
+			return answer(cannotClassify("candidate", gateCandPriced,
+				"a client stat key this addon has not verified"))
+		end
+		if gateWornPriced ~= nil then
+			return answer(cannotClassify("worn", gateWornPriced,
+				"a client stat key this addon has not verified"))
+		end
 		if wornLines == nil then
 			-- The slot is empty: filling it is an upgrade, and a candidate the
 			-- parse cannot place must not be waved in.
@@ -12110,7 +12873,15 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 						local hv, hr, hd = Verdict.arbitrate(hc, he, spec, totals)
 						if hv ~= nil then
 							td.arbitration = hd
-							return hv, tostring(hr or "") .. healerDisclosure(candLines, wornLines, excluded), td
+							-- This answer bypasses `answer`, so the ignored-key
+							-- disclosure is appended here, under the same rule
+							-- (a judged verdict only).
+							local hrOut = tostring(hr or "") .. healerDisclosure(candLines, wornLines, excluded)
+							if ignoredSuffix ~= "" and WEAPON_JUDGED[tostring(hv)] then
+								hrOut = hrOut .. ignoredSuffix
+								td.unverifiedIgnored = ignoredLabels
+							end
+							return hv, hrOut, td
 						end
 						if type(hd) == "table" and hd.declined == true then
 							td.arbitration = hd
@@ -12157,7 +12928,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			end)
 			if decided ~= nil then td.poolFloor = decided end
 		end
-		local av, ar = answer(tv, tr)
+		local av, ar = answer(tv, tr, td)
 		return av, ar, td
 	end
 	local statLed = type(spec) == "table"
@@ -12276,14 +13047,19 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 	end
 
 	local api = type(apiBySide) == "table" and apiBySide or nil
-	local candWords, candUnmapped = apiSideResolve(api and rawget(api, "candidate"))
-	local wornWords, wornUnmapped = apiSideResolve(api and rawget(api, "worn"))
-	if type(candUnmapped) == "table" and #candUnmapped > 0 then
-		return cannotClassify("candidate", candUnmapped[1],
+	local candWords = apiSideResolve(api and rawget(api, "candidate"))
+	local wornWords = apiSideResolve(api and rawget(api, "worn"))
+	-- The scoped AC-C gates (v0.3.61), the same partition the order
+	-- branch spends: only a key naming a stat the profile in force
+	-- prices refuses; an unpriced key is disclosed on the judged answer
+	-- (evaluate's own gates, reached at the tail of this branch, apply
+	-- the same partition to the same read, so the two cannot disagree).
+	if gateCandPriced ~= nil then
+		return cannotClassify("candidate", gateCandPriced,
 			"a client stat key this addon has not verified")
 	end
-	if type(wornUnmapped) == "table" and #wornUnmapped > 0 then
-		return cannotClassify("worn", wornUnmapped[1],
+	if gateWornPriced ~= nil then
+		return cannotClassify("worn", gateWornPriced,
 			"a client stat key this addon has not verified")
 	end
 

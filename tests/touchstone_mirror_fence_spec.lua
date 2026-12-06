@@ -357,12 +357,21 @@ check(gv == "TRADE_OFF" and type(gd) == "table" and type(gd.poolFenced) == "tabl
 -- The named Warrior pair, reversed: Strength lost, Agility gained,
 -- both with pools that would pass the mirror's tests — but the
 -- set-aside is the NAMED map's, and the mirror fence reads only the
--- profile-derived one. Plain Downgrade.
+-- profile-derived one, so the mirror fence does not catch it: that
+-- is this check's point, and it stands. RE-ADJUDICATED at
+-- v0.3.62-beta (Jeremy's ruling, Dec 5, 2026): the pair read plain
+-- Downgrade until the fence extension landed; the extension hears
+-- exactly this shape — a plain-walk Downgrade the mirror fence did
+-- not convert, its deciding loss (Strength −5, 5% of its pool)
+-- within a tenth, every priced loss within a tenth, a priced gain
+-- (Agility) present — so the pair now converts under the extension,
+-- with the extension's paper and still no mirror mark.
 local wv, _, wd = verdictP({ Agility = 50 }, { Strength = 5 },
   "WARRIOR", "arms", "dungeon", 60, { Strength = 100, Agility = 100 })
-check(wv == "NOT_UPGRADE" and not (type(wd) == "table" and wd.mirrorFenced),
-  "F. Arms reversed: the named pair is not mirror-fenced (got "
-  .. tostring(wv) .. ")")
+check(wv == "TRADE_OFF" and not (type(wd) == "table" and wd.mirrorFenced)
+    and type(wd) == "table" and type(wd.fenceExtended) == "table",
+  "F. Arms reversed: not mirror-fenced; the fence extension converts "
+  .. "it instead (got " .. tostring(wv) .. ")")
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- G. THE UPGRADE TIER'S BOUNDARIES AT 3-TO-1. Both tests must clear;
