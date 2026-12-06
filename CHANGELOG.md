@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.62-beta] - 2026-12-05
+
+### Changed
+- **A swap that costs you a sliver of one stat for a real gain somewhere else no longer reads "Downgrade" just because the stat it costs isn't your spec's headline stat.** The advisor's pool-share forgiveness used to arm only when the item you were giving up carried your top stat — so a belt that traded 9 Intellect (7% of what you have) for 12 Attack Power read as a flat Downgrade, because a belt swap never touches weapon DPS or crit. The same weighing now applies to any verdict: if the loss that decides the pair is no more than a tenth of what you have of that stat, every other priced loss on the item is also within a tenth of its own pool, and the item gains you something your list prices, the pair reads **Trade-off** instead of Downgrade. The line shows its work — the deciding loss and its share, and when there's more than one priced loss, every one of them with its share — so you can see nothing bigger is hiding behind the small one. A loss the advisor can't measure against a pool still blocks the forgiveness outright: unmeasured is never forgiven. Nothing that read Upgrade changes, and pairs the older forgiveness already caught keep their existing lines.
+
 ## [0.3.61-beta] - 2026-12-05
 
 ### Fixed
