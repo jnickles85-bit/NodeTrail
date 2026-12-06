@@ -8,6 +8,12 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.52-beta] - 2026-12-05
+
+### Changed
+- **Close-call upgrades are easier to earn for healers in dungeons, too.** The leveling rule from 0.3.49-beta — when a piece trades a small loss on your top stat for a gain on a lower one, the gain's share of its pool only has to beat the loss's share one-to-one, not three-to-one — now applies in dungeons when your spec is a healer (Holy, Discipline, Restoration). Intellect is worth more to a healer in a dungeon than on the road: mana for long pulls, and no drinking between packs. Raids keep the three-to-one bar for everyone, healers included, and dungeon judgements for damage and tank specs are unchanged. The gain still has to outweigh everything else the swap costs, combined.
+- **The tooltip's stat line quotes net numbers too.** The grey arithmetic line under a verdict used to show the raw swap — "+34 Healing, +11 Spell Damage, −30 Spell Power" — even where the verdict itself had already netted the worn piece's spell power into healing. On a spec that reads spell power as healing, the line now nets the same way the verdict does: the worn piece's spell power folded into healing, and damage counted per side, so that swap reads "+4 Healing, −19 Spell Damage" — the same numbers the game's own "if you replace this item" box shows. Specs that price spell power themselves keep the separate figures, as before. Verdicts are unchanged; only the quoted sizes were wrong.
+
 ## [0.3.51-beta] - 2026-12-05
 
 ### Changed
