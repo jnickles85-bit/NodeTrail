@@ -318,6 +318,10 @@ local function ensureCopyPopup(key, opts)
     return p
   end
   p = {}
+  -- The pack theme (QW4): this popup's palette comes from the same
+  -- tokens as the window's. Resolved per build, guarded everywhere —
+  -- a missing theme degrades the flat fallback, never errors.
+  local T = pkg.Theme
 
   local parent = rawget(_G, "UIParent")
   local okF, created = pcall(CreateFrame, "Frame", opts.frameName, parent, "BackdropTemplate")
@@ -357,10 +361,10 @@ local function ensureCopyPopup(key, opts)
   -- The craft skin (Concept A Phase 4): the popup takes the window's own
   -- anatomy — fill drawn from the rounded panel art, tinted the same deep
   -- panel the flat fill used, and a ring of panel-edge slices in the card
-  -- line gold — when the Touchstone body's art path is available. This
-  -- file states its colours as values (it takes no theme dependency), so
-  -- the tints are stated here too. If the art cannot be resolved, the flat
-  -- backdrop below stands.
+  -- line gold — when the Touchstone body's art path is available. The
+  -- tints are the theme's tokens (QW4): the fill is "bg" at the window's
+  -- opacity, the ring is the craft card-line gold (goldDim). If the art
+  -- cannot be resolved, the flat backdrop below stands.
   local skinned = false
   local SFg = rawget(_G, "StatForge")
   if type(SFg) == "table" and type(SFg.AssetPath) == "function"
@@ -379,7 +383,7 @@ local function ensureCopyPopup(key, opts)
         return t
       end
       local fillPath = SFg.AssetPath("panel-fill.tga")
-      local FR, FG, FB, FA = 0.055, 0.052, 0.047, 0.97
+      local FR, FG, FB, FA = T.R("bg", 0.97)
       slice(frame, "BACKGROUND", fillPath, { 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, FR, FG, FB, FA)
       slice(frame, "BACKGROUND", fillPath, { 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, FR, FG, FB, FA)
       slice(frame, "BACKGROUND", fillPath, { 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, FR, FG, FB, FA)
@@ -390,7 +394,7 @@ local function ensureCopyPopup(key, opts)
       slice(frame, "BACKGROUND", fillPath, { 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", 0, -CORNER, nil, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, CORNER, FR, FG, FB, FA):SetWidth(CORNER)
       slice(frame, "BACKGROUND", fillPath, { T3, 2 * T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", CORNER, -CORNER, nil, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, CORNER, FR, FG, FB, FA)
       local ringPath = SFg.AssetPath("panel-edge.tga")
-      local RR, RG, RB = 0.478, 0.385, 0.200
+      local RR, RG, RB = T.Craft("goldDim")
       slice(frame, "BORDER", ringPath, { 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, RR, RG, RB, 1)
       slice(frame, "BORDER", ringPath, { 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, RR, RG, RB, 1)
       slice(frame, "BORDER", ringPath, { 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, RR, RG, RB, 1)
@@ -403,30 +407,39 @@ local function ensureCopyPopup(key, opts)
     end)
     skinned = okSkin and p.ringDrawn == true
   end
-  if not skinned and type(frame.SetBackdrop) == "function" then
+  if not skinned and type(frame.SetBackdrop) == "function"
+    and type(T) == "table" and type(T.tex) == "table"
+    and type(T.R) == "function" then
     pcall(frame.SetBackdrop, frame, {
       -- AC-N7 (card t_ea66cd84): the same unresolved path the main window had.
       -- On the owner's client UI-DialogBox-Background paints nothing, so this
-      -- popup was see-through too. WHITE8X8 resolves there and is tinted by
-      -- SetBackdropColor below.
-      bgFile = "Interface\\Buttons\\WHITE8X8",
-      edgeFile = "Interface\\Buttons\\WHITE8X8",
+      -- popup was see-through too. T.tex.solid (WHITE8X8) resolves there and
+      -- is tinted by SetBackdropColor below.
+      bgFile = T.tex.solid,
+      edgeFile = T.tex.edge,
       tile = false, edgeSize = 1,
       insets = { left = 1, right = 1, top = 1, bottom = 1 },
     })
     -- The tint the comment above always promised and the code never made:
-    -- the redesign's deep panel (Theme.lua craft panelDeep), at window
-    -- opacity. This file takes no theme dependency, so the value is stated
-    -- here the way Diagnostics states its own.
+    -- the theme's "bg" (the redesign's deep panel), at window opacity,
+    -- and its "border" for the edge (QW4 — the values are the tokens').
     if type(frame.SetBackdropColor) == "function" then
-      pcall(frame.SetBackdropColor, frame, 0.055, 0.052, 0.047, 0.97)
+      local r, g, b, a = T.R("bg", 0.97)
+      pcall(frame.SetBackdropColor, frame, r, g, b, a)
     end
     if type(frame.SetBackdropBorderColor) == "function" then
-      pcall(frame.SetBackdropBorderColor, frame, 0.200, 0.180, 0.145, 1)
+      local r, g, b, a = T.R("border", 1)
+      pcall(frame.SetBackdropBorderColor, frame, r, g, b, a)
     end
   end
 
   local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+  -- The pack's heading serif, like every other heading in the window
+  -- (QW8): the body's own applier, guarded — a client without it keeps
+  -- the font object the title was created with.
+  if type(SFg) == "table" and type(SFg.ApplyHeadingFont) == "function" then
+    pcall(SFg.ApplyHeadingFont, title)
+  end
   title:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -16)
   title:SetText(opts.title)
 
@@ -463,7 +476,14 @@ local function ensureCopyPopup(key, opts)
   elseif type(edit.SetFont) == "function" then
     pcall(edit.SetFont, edit, "Fonts\\FRIZQT__.TTF", 13, "")
   end
-  if type(edit.SetTextColor) == "function" then pcall(edit.SetTextColor, edit, 1, 1, 1, 1) end
+  if type(edit.SetTextColor) == "function" then
+    if type(T) == "table" and type(T.R) == "function" then
+      local r, g, b, a = T.R("white")
+      pcall(edit.SetTextColor, edit, r, g, b, a)
+    else
+      pcall(edit.SetTextColor, edit, 1, 1, 1, 1)
+    end
+  end
   if type(edit.EnableMouse) == "function" then pcall(edit.EnableMouse, edit, true) end
   if type(edit.EnableKeyboard) == "function" then pcall(edit.EnableKeyboard, edit, true) end
   if type(edit.SetMultiLine) == "function" then pcall(edit.SetMultiLine, edit, true) end
