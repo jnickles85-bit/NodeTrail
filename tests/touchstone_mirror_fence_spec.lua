@@ -54,6 +54,21 @@
 -- the 3-to-1 boundaries in Dungeon, where they still rule; section H
 -- pins the Leveling 1-to-1 on his two live pairs.
 --
+-- THE DUNGEON HEALER ARM (Mightie, Dec 5, 2026, from live play on
+-- v0.3.51). The same two cuff pairs stopped at Trade-off in Dungeon
+-- on the same numbers that convert in Leveling, and his ruling
+-- moved the 1-to-1 there too — for HEALER lists only (a profile
+-- that ranks Healing): Intellect is worth more to a healer in a
+-- dungeon than on the road (mana for long pulls, no drinking
+-- between packs). Raid keeps 3-to-1 for every list, and Dungeon
+-- keeps it for lists that do not rank Healing. The arm itself is
+-- pinned in touchstone_dungeon_healer_tier_spec.lua; here, the two
+-- pins it deliberately supersedes are updated in the open: G1 (a
+-- gain between 1-to-1 and 3-to-1 on a Holy pair) now runs in Raid,
+-- where that boundary still lives for a healer, and H5's Dungeon
+-- leg now reads Upgrade, with a new Raid leg keeping the contrast
+-- H5 was written to pin.
+--
 -- THE VETO ON THE TIER'S UPGRADE (Mightie, Dec 4, 2026, on the
 -- 1-to-1 grid audit). The leveling veto's funnel comment always
 -- claimed it catches an Upgrade "whatever exit produced it", but
@@ -286,25 +301,29 @@ check(wv == "NOT_UPGRADE" and not (type(wd) == "table" and wd.mirrorFenced),
 -- G. THE UPGRADE TIER'S BOUNDARIES AT 3-TO-1. Both tests must clear;
 --    either one failed, the pair stays the mirror fence's Trade-off.
 --    Since Dec 4 the 3-to-1 rules in Dungeon and Raid and at 60;
---    Leveling below 60 uses the 1-to-1 of section H. The section
---    splits by what each check pins: G1–G3 pin test (i) and run in
---    Dungeon (the Dungeon list does not rank Stamina, so the pair's
---    counted other loss there is Spirit alone — the verdicts and
---    the boundary are unchanged); G4/G5 pin test (ii)'s strictness
---    on a Stamina loss, which only the below-60 Leveling list ranks,
---    so they stay in Leveling at 39, where the multiple does not
---    touch what they measure.
+--    Leveling below 60 uses the 1-to-1 of section H. Since Dec 5 a
+--    Dungeon HEALER list uses that 1-to-1 too (the header's arm), so
+--    the section splits by what each check pins: G1 pins test (i)'s
+--    3-to-1 boundary and now runs in Raid, the one context where it
+--    still binds a healer; G2 pins test (ii) and stays in Dungeon —
+--    its gate is the combined other losses, which the arm does not
+--    touch, and its pair clears either multiple; G3 pins the
+--    conversion itself in Dungeon, which either multiple reaches;
+--    G4/G5 pin test (ii)'s strictness on a Stamina loss, which only
+--    the below-60 Leveling list ranks, so they stay in Leveling at
+--    39, where the multiple does not touch what they measure.
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- G1. The gain beats the loss but not 3-to-1: +9 Intellect on a 300
 --     pool is 3%, against the same 2% Healing loss. The mirror fence
 --     fires (3 > 2); the tier does not (3 < 3×2).
-local g1, _, g1d = verdictP(CUFFS, BRACERS, "PALADIN", "holy", "dungeon", 39,
+local g1, _, g1d = verdictP(CUFFS, BRACERS, "PALADIN", "holy", "raid", 39,
   { Healing = 100, Intellect = 300, Stamina = 117, Spirit = 105 })
 check(g1 == "TRADE_OFF" and type(g1d) == "table"
     and type(g1d.mirrorFenced) == "table" and not g1d.mirrorUpgraded,
   "G. a gain between 1-to-1 and 3-to-1 against the loss stays Trade-off "
-  .. "(got " .. tostring(g1) .. ")")
--- G2. The gain clears 3-to-1 but the other losses outweigh it: Pair B
+  .. "where the 3-to-1 still rules a healer — Raid (got " .. tostring(g1) .. ")")
+-- G2. The gain clears the multiple but the other losses outweigh
+--     it: Pair B
 --     with a 20 Spirit pool — the −2 Spirit is 10% of it, which alone
 --     beats the ~7% Intellect gain (in Dungeon Stamina is unranked
 --     and uncounted; on the Leveling list the pair's ~13% combined
@@ -313,7 +332,7 @@ local g2, _, g2d = verdictP(CUFFS, BRACERS, "PALADIN", "holy", "dungeon", 39,
   { Healing = 100, Intellect = 134, Stamina = 117, Spirit = 20 })
 check(g2 == "TRADE_OFF" and type(g2d) == "table"
     and type(g2d.mirrorFenced) == "table" and not g2d.mirrorUpgraded,
-  "G. 3-to-1 cleared but the combined other losses beat the gain: "
+  "G. the multiple cleared but the combined other losses beat the gain: "
   .. "Trade-off (got " .. tostring(g2) .. ")")
 -- G3. Exactly 3-to-1 converts: +9 Intellect on a 150 pool is 6%, the
 --     2% loss three times over; the counted other loss (Spirit, ~2%
@@ -436,14 +455,21 @@ check(h4 == "TRADE_OFF" and type(h4d) == "table" and not h4d.mirrorUpgraded,
 -- H5. Barely over 1-to-1, the Leveling gate is test (ii) alone:
 --     Silkstream on a 140 Intellect pool — the gain's share (3.57%)
 --     only just beats the −4 Stamina share (3.42%). Leveling reads
---     Upgrade; Dungeon, under 3-to-1, reads Trade-off.
+--     Upgrade; Dungeon read Trade-off under the flat 3-to-1 until
+--     Dec 5, when the healer arm stood it at Upgrade there too (the
+--     Dungeon list ranks no Stamina, so test (ii) has nothing to
+--     weigh and test (i) at 1-to-1 is the whole gate); Raid keeps
+--     the 3-to-1 and the pair stays Trade-off there.
 local H5POOL = { Healing = 62, Intellect = 140, Stamina = 117, Spirit = 105 }
 local h5 = verdictP(SILK, BRACERS, "PALADIN", "holy", "leveling", 38, H5POOL)
 check(h5 == "UPGRADE", "H. a gain barely over 1-to-1 that beats the "
   .. "combined other losses upgrades in Leveling (got " .. tostring(h5) .. ")")
 local h5d = verdictP(SILK, BRACERS, "PALADIN", "holy", "dungeon", 38, H5POOL)
-check(h5d == "TRADE_OFF", "H. the same pair in Dungeon stays Trade-off "
-  .. "under the 3-to-1 (got " .. tostring(h5d) .. ")")
+check(h5d == "UPGRADE", "H. the same pair in Dungeon upgrades under the "
+  .. "Dec 5 healer arm (got " .. tostring(h5d) .. ")")
+local h5r = verdictP(SILK, BRACERS, "PALADIN", "holy", "raid", 38, H5POOL)
+check(h5r == "TRADE_OFF", "H. the same pair in Raid stays Trade-off "
+  .. "under the 3-to-1 (got " .. tostring(h5r) .. ")")
 
 -- H6. Test (ii) still gates in Leveling, and its failure is named:
 --     Windchaser with a 20 Spirit pool — Stamina and Spirit together

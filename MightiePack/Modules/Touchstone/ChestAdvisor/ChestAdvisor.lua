@@ -3815,7 +3815,7 @@ ChestAdvisor._disclosureClause = disclosureClause
 -- "upgrade: better on <Word>" and the armour tiebreak "upgrade: more <Word> (c
 -- vs e)"), so the tooltip and the verdict cannot disagree about WHY. The numbers
 -- are the two sides' parsed stat tables subtracted — read values, never weights.
-local function describeUpgradeParts(row, order)
+local function describeUpgradeParts(row, order, profile)
 	local reason = type(row.reason) == "string" and row.reason or "upgrade"
 	-- (card t_6f0c7eaf) The engine's disclosure clause is split OFF the reason
 	-- first, and every head this function returns carries it back at the end.
@@ -3868,7 +3868,7 @@ local function describeUpgradeParts(row, order)
 		and itemIDOf(row.wornLink) or nil)
 	local cand = Verdict.statTable(row.lines, "candidate", api and api.candidate or nil)
 	local eq   = Verdict.statTable(row.chestWornLines, "worn", api and api.worn or nil)
-	local deltas = Verdict.statDeltas(cand, eq, order)
+	local deltas = Verdict.statDeltas(cand, eq, order, profile)
 	local dtext = Verdict.deltaText(deltas, TOOLTIP_DELTA_MAX)
 	if dtext == "" then
 		-- No readable arithmetic on this pair (a weapon row judged on DPS, a
@@ -3995,15 +3995,15 @@ end
 -- equipped — and NOT a weighted number, because the gain is not damage. The
 -- ordinary word for its token is used unchanged ("Upgrade" / "Not an
 -- upgrade"), so the flag is the only difference from a damage verdict.
-function TOOLTIP_UI.weighted(row, order)
+function TOOLTIP_UI.weighted(row, order, profile)
 	if type(row) ~= "table" then return nil end
 	local vs = nil
 	if type(row.wornLink) == "string" then
 		vs = " vs " .. itemNameOf(row.wornLink)
 	end
-	local profile = nil
+	local profileLabel = nil
 	if type(row.profile) == "string" then
-		profile = " [" .. row.profile .. "]"
+		profileLabel = " [" .. row.profile .. "]"
 	end
 	local word, head
 	-- Order-only profiles have no numeric total; the deciding tier is the
@@ -4018,9 +4018,9 @@ function TOOLTIP_UI.weighted(row, order)
 			end
 		end
 		if row.verdict == "NOT_UPGRADE" and row.orderOutcome == "no change" then
-			head = "no change" .. (vs or "") .. (profile or "")
+			head = "no change" .. (vs or "") .. (profileLabel or "")
 		else
-			head = "decided by " .. row.decidedBy .. (vs or "") .. (profile or "")
+			head = "decided by " .. row.decidedBy .. (vs or "") .. (profileLabel or "")
 		end
 		-- Conservative Pareto Trade-offs name both sides in the word
 		-- ("Trade-off: +Intellect vs −Strength, −Stamina") and keep the
@@ -4045,13 +4045,13 @@ function TOOLTIP_UI.weighted(row, order)
 		-- which way the tie broke in both directions. A NOT_UPGRADE keeps the
 		-- card's own word ("Not an upgrade"), never "Downgrade": no damage was
 		-- lost here, the equipped piece simply won the tiebreak.
-		head = "tiebreaker (" .. row.tiebreak .. ")" .. (vs or "") .. (profile or "")
+		head = "tiebreaker (" .. row.tiebreak .. ")" .. (vs or "") .. (profileLabel or "")
 		word = (row.verdict == "UPGRADE") and TOOLTIP_UI.words.UPGRADE
 			or TOOLTIP_UI.words.NOT_UPGRADE
 	else
 		local number = (Verdict and type(Verdict.numText) == "function")
 			and Verdict.numText(total) or tostring(total)
-		head = "weighted " .. number .. (vs or "") .. (profile or "")
+		head = "weighted " .. number .. (vs or "") .. (profileLabel or "")
 		word = TOOLTIP_UI.word(row.verdict)
 		if row.verdict == "NOT_UPGRADE" then
 			if total < 0 then word = TOOLTIP_UI.words.DOWNGRADE
@@ -4078,7 +4078,7 @@ function TOOLTIP_UI.weighted(row, order)
 			and Verdict and type(Verdict.classRoleOrder) == "function" then
 			deltaOrder = Verdict.classRoleOrder(row.class, row.role)
 		end
-		local dtext = Verdict.deltaText(Verdict.statDeltas(cand, eq, deltaOrder), TOOLTIP_DELTA_MAX)
+		local dtext = Verdict.deltaText(Verdict.statDeltas(cand, eq, deltaOrder, profile), TOOLTIP_DELTA_MAX)
 		if dtext ~= "" then detail = dtext end
 	end
 	return { word = word, head = head, detail = detail }
@@ -4092,7 +4092,7 @@ end
 -- (Full always; Compact while Shift is held): the compact/default
 -- tooltip stays the winning judgement only. nil when the row carries
 -- no fold, so every pre-fold tooltip is byte-identical.
-local function pairAltLine(row, order)
+local function pairAltLine(row, order, profile)
 	local alt = row.pairAlt
 	if type(alt) ~= "table" or type(alt.wornLink) ~= "string" then return nil end
 	local word = TOOLTIP_UI.word(alt.verdict)
@@ -4118,7 +4118,7 @@ local function pairAltLine(row, order)
 			and itemIDOf(alt.wornLink) or nil)
 		local cand = Verdict.statTable(row.lines, "candidate", api and api.candidate or nil)
 		local eq = Verdict.statTable(alt.wornLines, "worn", api and api.worn or nil)
-		local dtext = Verdict.deltaText(Verdict.statDeltas(cand, eq, order), TOOLTIP_DELTA_MAX)
+		local dtext = Verdict.deltaText(Verdict.statDeltas(cand, eq, order, profile), TOOLTIP_DELTA_MAX)
 		if dtext ~= "" then bits[#bits + 1] = dtext end
 	end
 	return table.concat(bits, " — ")
@@ -4133,7 +4133,7 @@ end
 -- nil when the row carries nothing to say. Colour is the same grammar the marker
 -- uses: green for the answer the arrow draws, amber for the trade-off, grey for
 -- every other outcome.
-local function verdictLines(row, order)
+local function verdictLines(row, order, profile)
 	if row == nil or type(row.verdict) ~= "string" then return nil end
 
 	local setting = TOOLTIP_UI.detail()
@@ -4153,7 +4153,7 @@ local function verdictLines(row, order)
 	local note = partialReadSuffix(row)
 
 	local out = {}
-	local weighted = TOOLTIP_UI.weighted(row, order)
+	local weighted = TOOLTIP_UI.weighted(row, order, profile)
 	-- A2 (card t_ce1c4a4f): the SAME question `arbitratedLines` asks, asked
 	-- once. A table on `row.arbitration` that is not a real arbitration falls
 	-- through to the ordinal branches below — the renderer answers for the row,
@@ -4222,7 +4222,7 @@ local function verdictLines(row, order)
 			out[#out + 1] = { text = TOOLTIP_GREY .. weighted.detail, colour = "grey" }
 		end
 	elseif row.verdict == "UPGRADE" then
-		local head, detail = describeUpgradeParts(row, order)
+		local head, detail = describeUpgradeParts(row, order, profile)
 		do
 			local sentence, clause = disclosureClause(head)
 			head = sentence .. TOOLTIP_UI.foldTail(clause)
@@ -4260,7 +4260,7 @@ local function verdictLines(row, order)
 				and itemIDOf(row.wornLink) or nil)
 			local cand = Verdict.statTable(row.lines, "candidate", api and api.candidate or nil)
 			local eq   = Verdict.statTable(row.chestWornLines, "worn", api and api.worn or nil)
-			local dtext = Verdict.deltaText(Verdict.statDeltas(cand, eq, order), TOOLTIP_DELTA_MAX)
+			local dtext = Verdict.deltaText(Verdict.statDeltas(cand, eq, order, profile), TOOLTIP_DELTA_MAX)
 			if dtext ~= "" then
 				local vs = ""
 				if type(row.wornLink) == "string" then
@@ -4338,7 +4338,7 @@ local function verdictLines(row, order)
 	-- is held. The compact/default tooltip stays the winning judgement
 	-- only, and a row the fold did not decide adds nothing here.
 	if showDetail then
-		local altLine = pairAltLine(row, order)
+		local altLine = pairAltLine(row, order, profile)
 		if altLine ~= nil then
 			out[#out + 1] = { text = TOOLTIP_GREY .. altLine, colour = "grey" }
 		end
@@ -4408,12 +4408,21 @@ end
 local function tooltipVerdictFor(tip, data)
 	local row = tooltipRowFor(tip, data)
 	if row == nil then return nil end
-	local order
+	local order, profile
 	do
 		local spec = buildSpec()
 		order = spec and spec.order or nil
+		-- The row's resolved profile rides along so the arithmetic line
+		-- can speak the verdict's own NET on a list that folds Spell
+		-- Power into Healing (Verdict.statDeltas' net line, Dec 5,
+		-- 2026). A spec that resolves no profile leaves it nil, and
+		-- the line keeps its pre-fix bytes.
+		if spec and Verdict and type(Verdict.profileFor) == "function" then
+			local ok, resolved = pcall(Verdict.profileFor, spec)
+			if ok then profile = resolved end
+		end
 	end
-	return verdictLines(row, order)
+	return verdictLines(row, order, profile)
 end
 
 -- ---------------------------------------------------------------------------

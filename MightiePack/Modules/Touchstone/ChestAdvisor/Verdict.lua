@@ -7050,11 +7050,19 @@ Verdict.MIRROR_UPGRADE_DEN = 1
 -- 1-to-1, STRICTLY greater — gain * pool > loss * gainPool, the
 -- same strict compare the mirror fence's own qualifying test (b)
 -- already makes, so in Leveling the tier's real gate is test (ii),
--- the combined other losses. Dungeon and Raid keep the 3-to-1, >=
--- as ruled Dec 3, and level 60 keeps it everywhere. Test (ii) is
+-- the combined other losses. Raid keeps the 3-to-1, >= as ruled
+-- Dec 3, and level 60 keeps it everywhere. Test (ii) is
 -- unchanged in every context. The converted line names the
 -- multiple it used: at 1-to-1 it says the gain's share is "a bigger
 -- share than the top stat loses", never "three times".
+--
+-- THE DUNGEON HEALER ARM (Mightie, Dec 5, 2026): the same 1-to-1
+-- now also stands in the Dungeon context for a list that ranks
+-- Healing — the healer arm at the tier site reads these same two
+-- constants and makes the same strictly-greater compare. Dungeon
+-- lists that do not rank Healing keep the 3-to-1, and Raid keeps
+-- it for every list, healers included, until the totals-aware
+-- model lands.
 Verdict.MIRROR_UPGRADE_LEVELING_NUM = 1
 Verdict.MIRROR_UPGRADE_LEVELING_DEN = 1
 
@@ -7602,14 +7610,40 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				-- is decided here, on the same pair the fence named.
 				-- The multiple is context-keyed (Mightie, Dec 4, 2026):
 				-- in the Leveling context below 60 it stands at 1-to-1
-				-- (see Verdict.MIRROR_UPGRADE_LEVELING_NUM); Dungeon
-				-- and Raid keep the 3-to-1 of the Dec 3 ruling.
+				-- (see Verdict.MIRROR_UPGRADE_LEVELING_NUM); Raid keeps
+				-- the 3-to-1 of the Dec 3 ruling for every list, and
+				-- Dungeon keeps it for every list but a healer's (the
+				-- arm below, Dec 5).
 				local unum = tonumber(Verdict.MIRROR_UPGRADE_NUM) or 3
 				local uden = tonumber(Verdict.MIRROR_UPGRADE_DEN) or 1
 				local levelingTier = false
 				local tierLevel = Verdict.playerLevel(spec)
 				if type(spec) == "table" and spec.context == "leveling"
 					and not (type(tierLevel) == "number" and tierLevel >= 60) then
+					unum = tonumber(Verdict.MIRROR_UPGRADE_LEVELING_NUM) or 1
+					uden = tonumber(Verdict.MIRROR_UPGRADE_LEVELING_DEN) or 1
+					levelingTier = true
+				end
+				-- THE DUNGEON HEALER ARM (Mightie, Dec 5, 2026, from
+				-- live play on the shipped build): in the Dungeon
+				-- context a HEALER list — one that ranks Healing, the
+				-- profile arm of Verdict.healerModelFor — takes the
+				-- same 1-to-1 strictly-greater tier as Leveling.
+				-- Intellect is worth more to a healer in a dungeon
+				-- than on the road (mana for long pulls, no drinking
+				-- between packs), so the 3-to-1 stopped exactly the
+				-- conversions a dungeon healer makes: his Windchaser
+				-- and Silkstream Cuffs both read Trade-off in Dungeon
+				-- on numbers that convert in Leveling. Raid keeps the
+				-- 3-to-1 for healers too, until the totals-aware model
+				-- lands; a Dungeon list that does not rank Healing is
+				-- untouched. The flag is the Leveling one on purpose:
+				-- test (i) below then makes the same strictly-greater
+				-- compare, so the two 1-to-1 contexts can never drift
+				-- into different tiers.
+				if not levelingTier and type(spec) == "table"
+					and spec.context == "dungeon"
+					and ranksWord(profile, "Healing") then
 					unum = tonumber(Verdict.MIRROR_UPGRADE_LEVELING_NUM) or 1
 					uden = tonumber(Verdict.MIRROR_UPGRADE_LEVELING_DEN) or 1
 					levelingTier = true
@@ -12227,14 +12261,54 @@ end
 --
 -- Returns an array of { word = <stat word>, delta = <candidate - equipped> }.
 -- Neither input table is mutated.
-function Verdict.statDeltas(candStats, eqStats, order)
+--
+-- THE NET LINE (Mightie, Dec 5, 2026). The optional fourth argument is
+-- the row's resolved profile, and on a list that reads Spell Power as
+-- Healing (Verdict.healingAbsorbsSpellPower) the line speaks the same
+-- NET the verdict judged, in the engine's two spell conventions:
+-- Spell Power folds into Healing (the sizedTerms seam — a +34 Healing
+-- candidate against a worn +30 Spell Power is a +4 gain, never the
+-- gross +34 beside a separate −30), and the damage family collapses
+-- PER SIDE — (SpellDamage + SpellPower) summed on each side before
+-- the difference, the gain fence's and the veto's own sum — so that
+-- pair reads −19 Spell Damage, the number the client's own
+-- "if you replace this item" box prints. The damage sum is taken on
+-- the pair AS IT ARRIVED, before the fold moves Spell Power into
+-- Healing, exactly as the fence takes it; Spell Power itself is
+-- never printed on a folded line, because both conventions have
+-- already spent it. No profile, or a list that ranks Spell Power
+-- itself, and every byte is the line this function has always
+-- printed: a list that ranks the word keeps it where the page put
+-- it, here as there. Text only — nothing here feeds a verdict — and
+-- the fold copies, so neither input table is mutated.
+function Verdict.statDeltas(candStats, eqStats, order, profile)
 	local out, seen = {}, {}
 	local cand = (type(candStats) == "table") and candStats or nil
 	local eq   = (type(eqStats)   == "table") and eqStats   or nil
 
+	local folding = type(profile) == "table"
+		and Verdict.healingAbsorbsSpellPower(profile)
+	local damageDelta = nil
+	if folding then
+		damageDelta = ((tonumber(cand and cand.SpellDamage) or 0)
+				+ (tonumber(cand and cand.SpellPower) or 0))
+			- ((tonumber(eq and eq.SpellDamage) or 0)
+				+ (tonumber(eq and eq.SpellPower) or 0))
+		local foldedCand = Verdict.foldSpellPowerIntoHealing(cand)
+		local foldedEq = Verdict.foldSpellPowerIntoHealing(eq)
+		cand, eq = foldedCand, foldedEq
+	end
+
 	local function consider(word)
 		if type(word) ~= "string" or seen[word] then return end
 		seen[word] = true
+		if folding and word == "SpellPower" then return end
+		if folding and word == "SpellDamage" then
+			if damageDelta ~= 0 then
+				out[#out + 1] = { word = word, delta = damageDelta }
+			end
+			return
+		end
 		local c = (cand and cand[word]) or 0
 		local e = (eq   and eq[word])   or 0
 		if c ~= e then out[#out + 1] = { word = word, delta = c - e } end
@@ -12251,6 +12325,12 @@ function Verdict.statDeltas(candStats, eqStats, order)
 	end
 	for word in pairs(eq or {}) do
 		if not seen[word] then rest[#rest + 1] = word end
+	end
+	-- A folded pair can carry its whole damage movement in Spell Power
+	-- alone, a word the fold removes from both tables: the collapsed
+	-- Spell Damage term must still be offered to the tail.
+	if folding and not seen["SpellDamage"] then
+		rest[#rest + 1] = "SpellDamage"
 	end
 	table.sort(rest)
 	for _, word in ipairs(rest) do consider(word) end
