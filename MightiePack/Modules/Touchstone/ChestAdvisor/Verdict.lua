@@ -845,23 +845,17 @@ Verdict.ITEM_STAT_KEYS = {
 	ITEM_MOD_ARCANE_POWER        = "ArcanePower",
 	ITEM_MOD_BONUS_ARMOR         = "BonusArmor",
 	ITEM_MOD_EXTRA_ARMOR         = "BonusArmor",
-	-- (Jeremy's ruling, Dec 5, 2026; v0.3.61) ITEM_MOD_ARMOR_SHORT is the
-	-- item's BONUS armor and reads as the same BonusArmor word. The stem
-	-- is entered bare, as this table's convention is: the matcher
-	-- tolerates the live key's _SHORT suffix. What the evidence proves:
-	-- the key is NOT the item's total armor — RESISTANCE0 above already
-	-- carries that, verified against the owner's worn shield (478 on the
-	-- tooltip == RESISTANCE0_NAME 478) — and every other ITEM_MOD_* key
-	-- in this table names a modifier quantity, never a base value. The
-	-- last mile (the key's value against one worn item's own bonus-armor
-	-- line) is a live probe, specified in the v0.3.61 release notes and
-	-- still pending: the only numeric pairings in the repo before this
-	-- cut were the pool-floor attribution spec's synthetic base-template
-	-- mocks, which are reconstructions, not reads. BonusArmor is priced
-	-- by no shipped profile, so the mapping verifies the key without
-	-- moving any verdict on its own; what it changes is that the key
-	-- stops suppressing pairs through the unverified-key gates.
-	ITEM_MOD_ARMOR               = "BonusArmor",
+	-- ITEM_MOD_ARMOR_SHORT is deliberately NOT entered here. It was
+	-- mapped to BonusArmor in v0.3.61 on inference, probe-pending; the
+	-- owner's live probe (Dec 5, 2026) read a worn item carrying two
+	-- armor numbers and the key was ABSENT — C_Item.GetItemStats on
+	-- this client returns template stats only, enchants excluded, so
+	-- the enchant's +24 armor never reaches this table, and no template
+	-- read has ever produced the key. An unproven mapping is not a
+	-- verified one: Jeremy's ruling (Dec 5, 2026; v0.3.63) pulls it,
+	-- and the key returns to unverified. The scoped AC-C gate below
+	-- names the word it would price (Armor) and treats it like every
+	-- other unverified key.
 }
 
 -- May the client's own stat read EXPLAIN this tooltip line?
@@ -9677,12 +9671,17 @@ end
 -- verified" — the player's spelling, never the raw key.
 --
 -- The unverified keys the client is attested to return (the Dec 5
--- measurement) and the word each names. ITEM_MOD_ARMOR_SHORT is
--- deliberately absent: it is verified as of this cut (ITEM_STAT_KEYS
--- maps it to BonusArmor), so it never reaches this table. A key absent
--- here names no word, prices on no profile, and is disclosed by its
--- raw key — the honest fallback for a key nobody has attested.
+-- measurement) and the word each names. ITEM_MOD_ARMOR_SHORT names
+-- Armor: mapped to BonusArmor in v0.3.61, UNMAPPED in v0.3.63
+-- (Jeremy's ruling, Dec 5, 2026) after the owner's live probe read
+-- no such key on a worn two-armor-line item — the mapping was
+-- unproven, so the key stands unverified here, refusing only where
+-- a profile prices Armor and disclosed as "Armor" everywhere else.
+-- A key absent here names no word, prices on no profile, and is
+-- disclosed by its raw key — the honest fallback for a key nobody
+-- has attested.
 local UNVERIFIED_KEY_WORD = {
+	ITEM_MOD_ARMOR_SHORT = "Armor",
 	RESISTANCE1_NAME = "HolyResistance",
 	RESISTANCE2_NAME = "FireResistance",
 	RESISTANCE3_NAME = "NatureResistance",
