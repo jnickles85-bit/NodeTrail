@@ -79,6 +79,17 @@
 --      incomplete" with the slot and cause named; a proc-bearing
 --      weapon with an unparseable enchant (Wolfsbane's own
 --      shape) attributes cleanly and learns.
+--   E. (v0.3.64) THE ROOGUG TRINKET — Jeremy's live blocker,
+--      verbatim: a "Use:" line with NO stat payload (flavour
+--      digits, no word of the shipped vocabulary named) is
+--      activated prose; the snapshot learns whole (D4). A
+--      "Use:" line that DOES carry a payload still refuses —
+--      the spell-power sentence (D5) and a line naming Attack
+--      Power in a shape the grammar cannot parse (D6) — while
+--      a bare "damage", which names no word of the vocabulary,
+--      is prose and learns (D7). Section E pins the same
+--      boundary at Verdict.statTable, the read the coverage
+--      check consumes.
 --
 -- Run from the repo root:  lua5.1 tests/touchstone_pool_floor_attribution_spec.lua
 
@@ -129,8 +140,13 @@ function UnitName(unit) if unit == "player" then return "Mightie Stank" end end
 -- hammer (and the Intellect and Spirit reads drop by what the
 -- swap costs: the Wolfsbane carries neither the hammer's +8
 -- Spirit nor 1 of its 11 Intellect).
+-- ROOGUG / USESTAT / USEAP / USEDMG (v0.3.64): a trinket in
+-- slot 13 whose only content line is a "Use:" line — Jeremy's
+-- verbatim stat-less line, the spell-power sentence, an
+-- attack-power sentence, and a bare-"damage" sentence.
 local MODE, ELIXIR, UNREADABLE, FROST, WOLFSBANE =
   "B", false, false, false, false
+local ROOGUG, USESTAT, USEAP, USEDMG = false, false, false, false
 
 local STATS = {
   B = { eff = { 83, 53, 169, 136, 128 }, pos = { 14, 9, 101, 89, 71 },
@@ -226,6 +242,22 @@ local LINES = {
       .. " dealing 41 to 63 Holystorm damage.",
     "Enchanted: Weapon Damage +5",
     "Durability 96 / 100", "Classes: Paladin", "Requires Level 38" },
+  -- (v0.3.64) The slot-13 trinkets: one content line each.
+  [9114] = { "Severed Head of Roogug", "Trinket",
+    "Use: Raise the severed head of Roogug, Horrifying and "
+      .. "Silencing all Swine within 15 yds for 5 sec. "
+      .. "(5 |4Min:Min; Cooldown)",
+    "Requires Level 38" },
+  [9115] = { "Ember Charm", "Trinket",
+    "Use: Increases damage and healing done by magical spells "
+      .. "and effects by up to 11.",
+    "Requires Level 38" },
+  [9116] = { "Charm of the Bear", "Trinket",
+    "Use: Increases attack power by 20 for 10 sec.",
+    "Requires Level 38" },
+  [9117] = { "Cinder Charm", "Trinket",
+    "Use: Increases damage by 5.",
+    "Requires Level 38" },
   -- Probe A set (Holy).
   [9201] = { "Consecrated Hammer", "One-Hand  Mace",
     "43 - 79 Damage  Speed 2.70", "(19.8 damage per second)",
@@ -274,6 +306,10 @@ function GetInventoryItemLink(unit, slot)
     id = SLOTS_B[slot]
     if WOLFSBANE and slot == 16 then id = 9113 end
     if FROST and slot == 12 then id = 9112 end
+    if ROOGUG and slot == 13 then id = 9114 end
+    if USESTAT and slot == 13 then id = 9115 end
+    if USEAP and slot == 13 then id = 9116 end
+    if USEDMG and slot == 13 then id = 9117 end
   end
   if id == nil then return nil end
   return ("item:%d:0:0:0:0:0:0:0:40:0:0:0:0"):format(id)
@@ -472,6 +508,96 @@ check(diagHas("learned for PALADIN:ret @40")
   "D3: the attempt line is a learn, not an attribution failure "
     .. "(got: " .. tostring(CA._poolFloorDiag()) .. ")")
 
+-- ════════════════════════════════════════════════════════════════════
+-- D4. (v0.3.64) THE ROOGUG TRINKET, VERBATIM: a "Use:" line with
+--     NO stat payload is activated prose, not an attribution
+--     gap — the snapshot learns whole, at Probe B's own values.
+--     This is the exact line that blocked Jeremy's live learn
+--     twice on .63, |4 escape included.
+-- ════════════════════════════════════════════════════════════════════
+ROOGUG = true
+resetStore()
+freshRead()
+ROOGUG = false
+check(diagHas("learned for PALADIN:ret @40")
+    and not diagHas("attribution incomplete"),
+  "D4: the Roogug trinket does not block the learn (got: "
+    .. tostring(CA._poolFloorDiag()) .. ")")
+check(val("ret", "Intellect") == 136 and val("ret", "Armor") == 765
+    and val("ret", "Healing") == 62,
+  "D4: the floor values are Probe B's own (Int 136, Armor 765, "
+    .. "Healing 62)")
+
+-- ════════════════════════════════════════════════════════════════════
+-- D5. A "Use:" LINE THAT CARRIES A STAT PAYLOAD still refuses:
+--     the clean-snapshot proof is NOT loosened.
+-- ════════════════════════════════════════════════════════════════════
+USESTAT = true
+resetStore()
+freshRead()
+USESTAT = false
+check(CA._poolFloorEntries("PALADIN", "ret", 40) == nil,
+  "D5: a stat-carrying Use: line refuses the snapshot whole")
+check(diagHas("skipped — attribution incomplete")
+    and diagHas("the item in the trinket slot: a line on it could "
+      .. "not be placed (Use: Increases damage and healing"),
+  "D5: the attempt line names the payload line (got: "
+    .. tostring(CA._poolFloorDiag()) .. ")")
+
+-- ════════════════════════════════════════════════════════════════════
+-- D6. THE SAME, NAMED BUT UNPARSED: "attack power" is a word of
+--     the shipped vocabulary in a sentence shape the grammar
+--     cannot parse — the line still refuses.
+-- ════════════════════════════════════════════════════════════════════
+USEAP = true
+resetStore()
+freshRead()
+USEAP = false
+check(CA._poolFloorEntries("PALADIN", "ret", 40) == nil,
+  "D6: a Use: line naming a priced word refuses the snapshot whole")
+check(diagHas("could not be placed (Use: Increases attack power by 20"),
+  "D6: the attempt line names the line (got: "
+    .. tostring(CA._poolFloorDiag()) .. ")")
+
+-- ════════════════════════════════════════════════════════════════════
+-- D7. THE BOUNDARY'S OTHER SIDE: a bare "damage" names no word
+--     of the vocabulary (SpellDamage's spellings are its
+--     "damage done by …" phrases), so the line is prose and
+--     the snapshot learns.
+-- ════════════════════════════════════════════════════════════════════
+USEDMG = true
+resetStore()
+freshRead()
+USEDMG = false
+check(diagHas("learned for PALADIN:ret @40")
+    and not diagHas("attribution incomplete"),
+  "D7: a Use: line naming no vocabulary word does not block "
+    .. "the learn (got: " .. tostring(CA._poolFloorDiag()) .. ")")
+
+-- ════════════════════════════════════════════════════════════════════
+-- E. THE CLASSIFIER BOUNDARY AT Verdict.statTable — the read
+--    the coverage check consumes: a payload-free "Use:" line is
+--    set aside and DISCLOSED (the ignored list), never a note;
+--    a payload line keeps its note.
+-- ════════════════════════════════════════════════════════════════════
+local ROOGUG_LINE = "Use: Raise the severed head of Roogug, "
+  .. "Horrifying and Silencing all Swine within 15 yds for 5 sec. "
+  .. "(5 |4Min:Min; Cooldown)"
+local _, noteR, ignR = V.statTable(
+  { "Severed Head of Roogug", "Trinket", ROOGUG_LINE }, "worn", nil)
+check(noteR == nil and type(ignR) == "table" and ignR[1] == ROOGUG_LINE,
+  "E: the verbatim Roogug line is set aside and disclosed, "
+    .. "not a suppression (note: " .. tostring(noteR) .. ")")
+local _, noteA = V.statTable({ "X", "Trinket",
+  "Use: Increases attack power by 20 for 10 sec." }, "worn", nil)
+check(noteA == "Use: Increases attack power by 20 for 10 sec.",
+  "E: a Use: line naming Attack Power keeps its suppression note")
+local _, noteD, ignD = V.statTable({ "X", "Trinket",
+  "Use: Increases damage by 5." }, "worn", nil)
+check(noteD == nil and type(ignD) == "table"
+    and ignD[1] == "Use: Increases damage by 5.",
+  "E: a bare 'damage' names no vocabulary word — prose, set aside")
+
 print("")
 if failed > 0 then
   print(("%d of %d check(s) failed"):format(failed, checks))
@@ -479,6 +605,8 @@ if failed > 0 then
 end
 print(("%d check(s) passed: the pool floor learns from real items "
   .. "— Probe B whole, Probe A with camp attributed, the elixir "
-  .. "holding only its own words, and an attribution that cannot "
-  .. "cover the gear saying so instead of blaming the buffs")
+  .. "holding only its own words, an attribution that cannot "
+  .. "cover the gear saying so instead of blaming the buffs, and "
+  .. "a stat-less Use: line read as the prose it is while a "
+  .. "stat-carrying one still refuses")
   :format(checks))

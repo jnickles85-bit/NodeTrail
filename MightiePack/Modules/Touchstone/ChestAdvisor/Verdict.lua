@@ -2519,6 +2519,99 @@ local function lineNamesWord(lowerLine, word)
 	return false
 end
 
+-- ── (v0.3.64) "Use:" LINES: ACTIVATED PROSE IS NOT A WORN STAT ────────────
+--
+-- The live defect (the owner's session, Dec 5, 2026): his trinket —
+--   "Use: Raise the severed head of Roogug, Horrifying and Silencing all
+--    Swine within 15 yds for 5 sec. (5 |4Min:Min; Cooldown)"
+-- carries NO stat, yet the pool floor refused to learn from his whole
+-- snapshot over it, twice: "attribution incomplete: the item in the
+-- trinket slot: a line on it could not be placed (Use: Raise the severed
+-- head of Roogug, …)". The mechanism is the classifier's own tail:
+-- parseLine_ has no "Use:" clause at all, so the line falls through
+-- every stat and chrome clause to the cosmetic test, and that test is
+-- `Verdict.lineCarriesNumber` — the line's flavour digits (15 yds,
+-- 5 sec, the |4 escape's own 4 once deColour_ strips the pipe) make it
+-- "number-carrying", so it lands in the unknown bucket and suppresses
+-- like a mis-read stat. The caution of card t_b7a9e7a5 belongs on
+-- unreadable STAT numbers, never on prose that merely contains digits —
+-- but a "Use:" line CAN state a stat ("Use: Increases attack power by
+-- 20 for 10 sec."), and that line must keep suppressing. So the
+-- boundary is the shipped vocabulary itself, asked two ways:
+--
+--   1. THE GRAMMAR. Strip the "Use:" prefix and hand the remainder to
+--      parseLine_: if the classifier can place it — a stat word, a
+--      proc word, an enchant payload — the line carries a payload.
+--   2. THE SPELLINGS. If the remainder still does not parse, does the
+--      line NAME a word of the shipped vocabulary beside its numbers —
+--      a KNOWN word under one of its tooltip spellings (API_WORD_TEXT,
+--      the recogniser's map), matched as WHOLE tokens, never as
+--      substrings ("within" contains "hit" and names nothing)?
+--
+-- Either answer makes the line a payload: it stays in the unknown
+-- bucket, unplaceable and suppressive, exactly as before — the clean-
+-- snapshot proof is NOT loosened for a line that carries a stat.
+-- Neither answer — the Roogug shape: flavour digits and no stat named —
+-- the line is the item's activated effect described in prose: no worn
+-- stat, nothing to attribute, and parseSide files it with the cosmetic
+-- lines (set aside and disclosed, never a suppression) — the same
+-- treatment a proc has always had here: classified, named, not priced.
+-- A bare "damage" names NO word of the vocabulary — SpellDamage's
+-- spellings are its "damage done by …" phrases, scoped on purpose (the
+-- DD-2 note at API_WORD_TEXT) — so "Use: Increases damage by 5." is
+-- prose by this boundary; the payload begins where the vocabulary's own
+-- words begin.
+local function useLineTokens(text)
+	local tokens = {}
+	for tok in text:gmatch("[%a%d]+") do tokens[#tokens + 1] = tok end
+	return tokens
+end
+local function tokensContainPhrase(tokens, phrase)
+	local want = useLineTokens(phrase)
+	if #want == 0 or #want > #tokens then return false end
+	for i = 1, #tokens - #want + 1 do
+		local hit = true
+		for j = 1, #want do
+			if tokens[i + j - 1] ~= want[j] then
+				hit = false
+				break
+			end
+		end
+		if hit then return true end
+	end
+	return false
+end
+-- The tooltip spellings of one KNOWN word: the recogniser's needles
+-- where it has them, plus the word's own name — camel-split into its
+-- words ("AttackPower" -> "attack power") and whole, lower-cased
+-- ("attackpower", a spelling API_WORD_TEXT itself lists).
+local function statSpellings(word)
+	local out = {}
+	local needles = API_WORD_TEXT[word]
+	if type(needles) == "table" then
+		for _, n in ipairs(needles) do out[#out + 1] = n end
+	end
+	out[#out + 1] = word:gsub("(%l)(%u)", "%1 %2"):lower()
+	out[#out + 1] = word:lower()
+	return out
+end
+local function useLineIsFlavour(line)
+	if type(line) ~= "string" then return false end
+	local rest = line:match("^%s*[Uu][Ss][Ee]%s*:%s*(.-)%s*$")
+	if rest == nil then return false end
+	local _, word = parseLine_(rest)
+	if word ~= nil and word ~= "Unknown" then return false end
+	local tokens = useLineTokens(deColour_(line:lower()))
+	for w in pairs(KNOWN) do
+		for _, spelling in ipairs(statSpellings(w)) do
+			if tokensContainPhrase(tokens, spelling) then
+				return false
+			end
+		end
+	end
+	return true
+end
+
 -- Lines another addon appends to the RENDERED tooltip are not the item.
 -- RestedXP adds "Item used in guide:" and a comparison block
 -- "If you replace this item, the following stat changes will occur:" whose
@@ -2916,6 +3009,20 @@ local parseSide = function(lines, side, apiWords)
 						-- it. Without this arm the cosmetic line would still
 						-- suppress through `unknown` and the rule would be
 						-- dead for exactly the lines it exists for.
+						ignored[#ignored + 1] = line
+					elseif word == "Unknown" and useLineIsFlavour(line) then
+						-- (v0.3.64) A "Use:" line with NO stat payload —
+						-- the Roogug trinket; see useLineIsFlavour above.
+						-- It reached the unknown bucket only because its
+						-- flavour text carries digits; it is set aside
+						-- with the cosmetic lines instead: disclosed in
+						-- the partial-read note, nothing folded, and —
+						-- the point of the card — the pool floor's
+						-- attribution coverage no longer refuses a
+						-- snapshot over activated prose. A "Use:" line
+						-- that DOES carry a payload never reaches this
+						-- arm: the predicate is false for it and it
+						-- suppresses below, unchanged.
 						ignored[#ignored + 1] = line
 					else
 						unknown = unknown or (word == "Unknown" and line or word)
