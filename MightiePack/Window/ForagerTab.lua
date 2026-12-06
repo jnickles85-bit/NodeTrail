@@ -28,11 +28,23 @@ TAB.NO_PROF_LINE = "Forager speaks to a character's professions: learn Herbalism
 -- it, over a brass rule with a centre diamond (the decoration pass).
 -- Its height is stated here because the answer column's first offset
 -- derives from it when the band is shown.
-TAB.HEADER_BAND_H = 22
+-- The metrics are the theme's tokens (QW5). The guarded read keeps
+-- this file loadable in a Theme-less harness (the model specs load
+-- the tab for its row model alone); in the shipped pack the TOC loads
+-- Theme.lua first, so the token is always the value read.
+local function sizeToken(key, fallback)
+  if type(T) == "table" and type(T.size) == "table"
+    and type(T.size[key]) == "number" then
+    return T.size[key]
+  end
+  return fallback
+end
 
-local ROW_H = 18
+TAB.HEADER_BAND_H = sizeToken("foragerBandH", 22)
+
+local ROW_H = sizeToken("foragerRowH", 18)
 local MAX_ROWS = 56
-local PANEL_X = 216
+local PANEL_X = sizeToken("foragerPanelX", 216)
 
 local function call(obj, name, ...)
   local f = type(obj) == "table" and obj[name]
@@ -52,6 +64,25 @@ local function setText(fs, text, token)
   if type(fs) ~= "table" then return end
   if token then setColour(fs, token) end
   call(fs, "SetText", text or "")
+end
+
+--- The card hover language for the list rows (QW9), written pack-side
+--- in paintCard's shape: ONE painter, called from the bind and from
+--- both hover scripts, so the row a hover leaves is the row at rest.
+--- At rest the row is unpainted (fill and edge at alpha 0); on hover
+--- it takes the surfaceHover fill and the warm border edge. Instant —
+--- no fade, no animation. (The vendored painter is not ours to import,
+--- so the shape is rewritten here, not shared.)
+local function paintRowHover(btn, hover)
+  if type(btn) ~= "table" then return end
+  if type(btn.SetBackdropColor) == "function" then
+    local r, g, b, a = T.R("surfaceHover", hover and 1 or 0)
+    call(btn, "SetBackdropColor", r, g, b, a)
+  end
+  if type(btn.SetBackdropBorderColor) == "function" then
+    local r, g, b, a = T.R("border", hover and 1 or 0)
+    call(btn, "SetBackdropBorderColor", r, g, b, a)
+  end
 end
 
 --- The row model the list draws: headers, material rows, one divider.
@@ -344,11 +375,20 @@ local function build(host)
 
   w.rows = {}
   for i = 1, MAX_ROWS do
-    local btn = C.NewFrame("Button", nil, content)
+    local btn = C.NewFrame("Button", nil, content, "BackdropTemplate")
     if type(btn) == "table" then
       call(btn, "SetHeight", ROW_H)
       call(btn, "SetPoint", "TOPLEFT", content, "TOPLEFT", 0, -((i - 1) * ROW_H))
-      call(btn, "SetWidth", 190)
+      call(btn, "SetWidth", 192)
+      -- The hover card's surface: a fill and a hairline edge, both
+      -- transparent at rest (paintRowHover owns the colours).
+      if type(btn.SetBackdrop) == "function" then
+        pcall(btn.SetBackdrop, btn, {
+          bgFile = T.tex.solid, edgeFile = T.tex.edge, tile = false,
+          edgeSize = T.size.windowEdge, insets = T.inset.edge,
+        })
+        paintRowHover(btn, false)
+      end
       local fs = C.Label(btn, "body", "")
       if type(fs) == "table" then
         call(fs, "SetPoint", "LEFT", btn, "LEFT", T.space.xs, 0)
@@ -373,6 +413,12 @@ local function build(host)
             FG.SelectMaterial(btn._material)
             TAB.Render()
           end
+        end)
+        pcall(btn.SetScript, btn, "OnEnter", function()
+          paintRowHover(btn, true)
+        end)
+        pcall(btn.SetScript, btn, "OnLeave", function()
+          paintRowHover(btn, false)
         end)
       end
       call(btn, "Hide")
@@ -558,6 +604,7 @@ function TAB.Render()
   for i, btn in ipairs(w.rows) do
     local row = rows[i]
     if row and type(btn) == "table" then
+      paintRowHover(btn, false)
       -- A header row wears the diamond and its label moves past it;
       -- every other row keeps the plain left and no ornament.
       if type(btn.ornament) == "table" then
