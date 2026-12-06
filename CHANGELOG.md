@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.63-beta] - 2026-12-05
+
+### Fixed
+- **The bonus-armor client key is unverified again.** The previous beta mapped it to Bonus Armor on inference, marked probe-pending — and the live probe settled it the other way: on a worn item carrying two armor numbers, the client's stat read returned no such key at all (the read carries base template stats only; an enchant's armor never appears in it). A mapping nobody has ever seen fire is a guess, so it is pulled. On the tank lists that price Armor, an item carrying that key now reads "Can't judge" rather than being judged on an unverified number; on every other list the pair is judged as before, with the key named on the verdict line as not verified. Nothing else changes in this cut.
+
 ## [0.3.62-beta] - 2026-12-05
 
 ### Changed
