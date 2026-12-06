@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.53-beta] - 2026-12-05
+
+### Changed
+- **A big loss no longer hides behind a top-stat gain.** Until now, a swap that gained on your spec's top stat was called an upgrade on that alone, whatever else it cost — the existing fences only asked whether a single loss was huge, or whether a small gain's losses added up too far. Now the gain itself has to earn the word: measured against your own pools, the top-stat gain's share must beat the largest single loss's share, one-to-one, or the pair reads Trade-off — with the loss that beat it named on its line ("Trade-off: +4 Healing Power doesn't outweigh −8 Spirit."). The test runs in every setting and for every spec, and only on pairs the top-stat rule itself decided: close calls settled by the mirror test keep their own bars. A gain nobody can measure, and a swap that costs nothing your spec prices, still stand as upgrades.
+
 ## [0.3.52-beta] - 2026-12-05
 
 ### Changed
