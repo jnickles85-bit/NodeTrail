@@ -8,6 +8,25 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.65] - 2026-12-06
+
+The first full release of the pool-floor stack: everything the 0.3.52-0.3.65 branch betas carried, each one verified in game before this merge. One line per beta:
+
+- **0.3.52-beta -** Dungeon healer mirror tier: for healer profiles the mirror/upgrade tier bar in Dungeon drops from 3:1 to 1:1 (Raid unchanged), and verdict tooltips gain a net stat-delta line.
+- **0.3.53-beta -** Reverse tier: a top-stat gain's pool share must beat the largest single priced loss's share, one-to-one in every context, or the pair reads Trade-off.
+- **0.3.54-beta -** Narrow fence fix: the mirror fence no longer requires the gain's share to beat the loss's - a small deciding loss beside any priced gain reads Trade-off.
+- **0.3.55-beta -** Pool floor: every pool share is measured against the largest pool you've been seen carrying for that stat (per character, spec and level), learned only from unbuffed snapshots.
+- **0.3.56-beta -** Floor key fix: remembered pools are filed under the same profile key your verdicts are priced by, so the memory actually learns.
+- **0.3.57-beta -** Camp-buff attribution: the learner subtracts the camp benefits it knows by name (Enchanted Lute, Faction Banner) and learns each stat from the residue.
+- **0.3.58-beta -** Weapon relief (rule B): when weapon DPS decides a pair, priced losses below it are forgiven within a tenth of their pool - and past the fence when the DPS gain is 25% or more; on tank specs, Stamina, Armor and Defense losses are never forgiven.
+- **0.3.59-beta -** The learner adds up your gear from the items' own tooltips - the same worn read your verdicts use - so suffixes and enchants reach its sums.
+- **0.3.60-beta -** One-time purge: pools remembered under the old broken gear sums are cleared once, on login, and `/sf probe` reports the clear.
+- **0.3.61-beta -** The Can't-judge gate, scoped: it refuses only when an unverified stat is one your list actually prices, and names anything else it ignored on the verdict line; Retribution verdicts decided by Intellect now say "(ranked for Champion of the Light)".
+- **0.3.62-beta -** Fence extension: a Downgrade whose every priced loss sits within a tenth of its pool, beside a priced gain, reads Trade-off.
+- **0.3.63-beta -** The bonus-armor client key is unverified again: the mapping is pulled, so the key refuses only on the lists that price Armor and is named as ignored everywhere else.
+- **0.3.64-beta -** A "Use:" line carrying no stat no longer blocks the pool memory from learning; a line carrying a stat keeps the full clean-snapshot proof.
+- **0.3.65-beta -** The tooltip headline carries the Champion of the Light note too: "decided by Intellect (ranked for Champion of the Light)".
+
 ## [0.3.65-beta] - 2026-12-05
 
 ### Changed
