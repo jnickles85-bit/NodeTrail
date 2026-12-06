@@ -6631,22 +6631,29 @@ function Verdict.appendCaveat(profile, text)
 	return text
 end
 
+-- (Jeremy, Dec 5, 2026) LIST-ATTRIBUTED NAMING: on a list whose
+-- source ranks Intellect for Champion of the Light — the profile
+-- carries intellectCotl, set at the data from the source evidence
+-- (the two Retribution lists; no other list is annotated without
+-- its own evidence) — a deciding Intellect is DISPLAYED with the
+-- reason it is ranked: "Intellect (ranked for Champion of the
+-- Light)". ONE derivation, shared by the two surfaces that display
+-- the decider: orderReason (the stored reason text) and the
+-- detail's decidedByLabel (the tooltip headline's display label,
+-- v0.3.65-beta — Jeremy ruled the headline carries it too). The
+-- detail's decidedBy itself keeps the bare word on every surface,
+-- because other consumers read the stat name itself.
+local function decidedByDisplayName(profile, decidedBy)
+	if decidedBy == "Intellect" and type(profile) == "table"
+		and profile.intellectCotl == true then
+		return "Intellect (ranked for Champion of the Light)"
+	end
+	return decidedBy
+end
+
 function Verdict.orderReason(profile, kind, decidedBy, profileSource, extra)
 	local pname = orderProfileLabel(profile, profileSource)
-	-- (Jeremy, Dec 5, 2026) LIST-ATTRIBUTED NAMING: on a list whose
-	-- source ranks Intellect for Champion of the Light — the profile
-	-- carries intellectCotl, set at the data from the source evidence
-	-- (the two Retribution lists; no other list is annotated without
-	-- its own evidence) — a deciding Intellect is named with the
-	-- reason it is ranked: "Intellect (ranked for Champion of the
-	-- Light)". The annotation rides this text only: the detail's
-	-- decidedBy keeps the bare word, because other surfaces consume
-	-- the stat name itself.
-	local decName = decidedBy
-	if decName == "Intellect" and type(profile) == "table"
-		and profile.intellectCotl == true then
-		decName = "Intellect (ranked for Champion of the Light)"
-	end
+	local decName = decidedByDisplayName(profile, decidedBy)
 	local text
 	if kind == "trade-off" then
 		local named = type(decName) == "string" and decName or "stats in the same tier"
@@ -8697,9 +8704,18 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				reverseTier.text) .. reverseTier.clause
 			reversed = reverseTier.data
 		end
+		-- The tooltip headline's DISPLAY label for the decider
+		-- (v0.3.65-beta, Jeremy's ruling, Dec 5, 2026): the annotated
+		-- name where decidedByDisplayName annotates, nil everywhere
+		-- else, so the headline composes (label or the bare word)
+		-- while decidedBy itself stays bare for every other consumer
+		-- — the Upgrades row and the pair-fold line included.
+		local decLabel = decidedByDisplayName(profile, decidedBy)
+		if decLabel == decidedBy then decLabel = nil end
 		local detail = {
 			profile = pname,
 			decidedBy = decidedBy,
+			decidedByLabel = decLabel,
 			orderOutcome = kind,
 			speedNote = speedNote,
 			caveat = Verdict.profileCaveat(profile),
