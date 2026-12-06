@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.69-beta] - 2026-12-06
+
+### Changed
+- **One hover language for both Forager lists.** The material list learned the card hover in 0.3.67 — a soft fill and a warm edge under the mouse — but the answer panel's zone rows still answered by turning their word gold, so the two lists felt different under the same mouse. The zone rows now take the same fill and edge, and the gold-word tint is gone. Selection is untouched: the chosen material still wears its gold word, because that is a selected state, not a hover.
+
 ## [0.3.68-beta] - 2026-12-06
 
 ### Fixed
