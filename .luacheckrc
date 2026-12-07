@@ -19,7 +19,7 @@ unused_args = false         -- WoW callbacks and slash handlers get fixed signat
 globals = {
     AddonCompartmentFrame = { other_fields = true }, BugGrabber = { other_fields = true }, CANCEL = { other_fields = true }, C_AddOns = { other_fields = true },
     C_Container = { other_fields = true }, C_Item = { other_fields = true }, C_Map = { other_fields = true },
-    C_Minimap = { other_fields = true }, C_PlayerInfo = { other_fields = true }, C_SpecializationInfo = { other_fields = true },
+    C_Minimap = { other_fields = true }, C_PlayerInfo = { other_fields = true }, C_QuestLog = { other_fields = true }, C_SpecializationInfo = { other_fields = true },
     C_Timer = { other_fields = true }, C_TooltipInfo = { other_fields = true }, C_TradeSkillUI = { other_fields = true },
     ChatEdit_InsertLink = { other_fields = true }, ChatFrame_OpenChat = { other_fields = true }, ChestAdvisor = { other_fields = true }, ChestAdvisorDB = { other_fields = true }, ContainerFrameUtil_GetItemButtonAndContainer = { other_fields = true },
     CopyTable = { other_fields = true }, CreateColor = { other_fields = true }, CreateFrame = { other_fields = true }, CreateFromMixins = { other_fields = true },
@@ -31,7 +31,7 @@ globals = {
     GetLootSourceName = { other_fields = true }, GetMinimapShape = { other_fields = true }, GetNumLootItems = { other_fields = true },
     GetNumSkillLines = { other_fields = true }, GetNumTradeSkills = { other_fields = true }, GetPlayerFacing = { other_fields = true },
     GetPlayerInfoByGUID = { other_fields = true }, GetPlayerMapPosition = { other_fields = true }, GetProfessionInfo = { other_fields = true },
-    GetProfessions = { other_fields = true }, GetQuestItemLink = { other_fields = true }, GetQuestLogItemLink = { other_fields = true },
+    GetProfessions = { other_fields = true }, GetQuestItemLink = { other_fields = true }, GetQuestLogItemLink = { other_fields = true }, GetQuestLogRewardXP = { other_fields = true },
     GetRealmName = { other_fields = true }, GetRealZoneText = { other_fields = true }, GetSkillLineInfo = { other_fields = true }, GetSpellInfo = { other_fields = true }, GetSpellHitModifier = { other_fields = true },
     GetSubzone = { other_fields = true }, GetTime = { other_fields = true }, GetTradeSkillInfo = { other_fields = true },
     GetTradeSkillLine = { other_fields = true }, GetTradeSkillNumAvailable = { other_fields = true }, GetTradeSkillNumReagents = { other_fields = true },
@@ -69,6 +69,7 @@ globals = {
     -- API the pack actually uses belongs here, not in an `ignore`.
     Arbitration = { other_fields = true },
     UnitStat = { other_fields = true }, UnitPowerMax = { other_fields = true },
+    UnitXP = { other_fields = true }, UnitXPMax = { other_fields = true },
     GetManaRegen = { other_fields = true }, GetSpellCritChance = { other_fields = true },
     GetSpellBonusHealing = { other_fields = true }, GetSpellBonusDamage = { other_fields = true },
     UnitSpellHaste = { other_fields = true },

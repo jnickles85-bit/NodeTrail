@@ -368,6 +368,76 @@ local function buildModuleRows()
   layoutModuleCard()
 end
 
+-- ── XP BAR: the turn-in overlay's one toggle ──────────────────────────────
+-- The overlay (Modules/XpOverlay) is a pack feature, not a registry
+-- module — it has no page and nothing to enable at load — so its toggle
+-- is a plain settings row of the panel's own, bound to the feature's
+-- saved setting (MightiePackDB.xpOverlay, ON by default) and applied
+-- live through the feature's own setter: no reload, and the row reads
+-- the state back from the same place on every build.
+local xpHeading, xpRow, xpBox
+
+local function xpOverlayOn()
+  if type(pkg.XpOverlay) == "table" and type(pkg.XpOverlay.Enabled) == "function" then
+    local ok, on = pcall(pkg.XpOverlay.Enabled)
+    if ok then return on and true or false end
+  end
+  return true
+end
+
+local function buildXpSection()
+  if type(xpHeading) ~= "table" then
+    xpHeading = label(panel, "small", "textDim", "XP BAR")
+    if type(xpHeading) == "table" then
+      call(xpHeading, "SetPoint", "TOPLEFT", moduleCard or subtitle, "BOTTOMLEFT", 0, -T.size.sectionGap)
+    end
+    rule(panel, xpHeading)
+  end
+  if type(xpRow) ~= "table" then
+    xpRow = T.NewFrame("Frame", nil, panel)
+    if type(xpRow) == "table" then
+      call(xpRow, "SetHeight", T.size.rowPitch)
+      call(xpRow, "SetPoint", "TOPLEFT", xpHeading or subtitle, "BOTTOMLEFT", 0, -T.space.sm)
+      call(xpRow, "SetPoint", "RIGHT", panel, "RIGHT", 0, 0)
+    end
+  end
+  if type(xpRow) == "table" and not xpBox then
+    local cb = CreateFrame("CheckButton", nil, xpRow, "UICheckButtonTemplate")
+    if type(cb) == "table" then
+      call(cb, "SetPoint", "LEFT", xpRow, "LEFT", 0, 0)
+      local text
+      if cb.Text or cb.text then
+        text = cb.Text or cb.text
+      else
+        text = label(xpRow, "body", "text")
+        if type(text) == "table" then call(text, "SetPoint", "LEFT", cb, "RIGHT", T.space.xs, 0) end
+      end
+      if type(text) == "table" then call(text, "SetText", "Turn-in XP overlay") end
+      call(cb, "SetScript", "OnClick", function(self)
+        local on = self:GetChecked() and true or false
+        if type(pkg.XpOverlay) == "table" and type(pkg.XpOverlay.SetEnabled) == "function" then
+          pcall(pkg.XpOverlay.SetEnabled, on)
+        end
+      end)
+      call(cb, "SetScript", "OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Turn-in XP overlay")
+        GameTooltip:AddLine("Draws the XP your completed quests are worth as a gold segment on the XP bar, starting at your current XP — what a turn-in run gets you, at a glance. On by default.", 1, 1, 1, true)
+        GameTooltip:Show()
+      end)
+      call(cb, "SetScript", "OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+      end)
+      xpBox = cb
+      boxes.XpOverlay = cb
+    end
+  end
+  if type(xpBox) == "table" then
+    call(xpBox, "SetChecked", xpOverlayOn())
+  end
+end
+
 -- ── FEEDBACK: the two popups the pack already had ─────────────────────────
 local feedbackHeading, bugButton, ideaButton
 
@@ -375,7 +445,7 @@ local function buildFeedback()
   if type(feedbackHeading) ~= "table" then
     feedbackHeading = label(panel, "small", "textDim", "FEEDBACK")
     if type(feedbackHeading) == "table" then
-      call(feedbackHeading, "SetPoint", "TOPLEFT", moduleCard or subtitle, "BOTTOMLEFT", 0, -T.size.sectionGap)
+      call(feedbackHeading, "SetPoint", "TOPLEFT", xpRow or moduleCard or subtitle, "BOTTOMLEFT", 0, -T.size.sectionGap)
     end
     rule(panel, feedbackHeading)
   end
@@ -478,6 +548,7 @@ end
 function pkg.SyncOptionsRows()
   buildModuleCard()
   buildModuleRows()
+  buildXpSection()
   buildFeedback()
   buildFooter()
 end
