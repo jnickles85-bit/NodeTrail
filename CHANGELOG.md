@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.79-beta] - 2026-12-06
+
+### Fixed
+- **The active sidebar word can no longer be left dark on dark.** The selected entry's word is dark by design — it sits on the flat gold plate — but the plate is built once, when the window is first made, and on the owner's client that one build failed silently: the plate stayed missing for the whole session and the dark word sat on the dark recess under it, unreadable (v0.3.78). The paint now rebuilds a missing plate on the spot, through the same path the first build used, so a refused build recovers on the next paint instead of the next session; and if the plate still cannot be built, the word falls back to the normal light colour rather than going dark on dark. When the plate is there — the normal case — nothing changes at all. /mp texcheck's tab-glow line now says when a plate was built lazily, on a repaint.
+
 ## [0.3.78] - 2026-12-06
 
 The full release of the taint follow-up and XP-overlay stack: the 0.3.74-0.3.77 branch betas merged to main (PRs #213, #214, #215, #216) after the betas were verified in game - the overlay's gold segment and tooltip were confirmed live on the owner's hunter, and the reporter rewording came from his own captured blocked-action line, which named Healium, not MightiePack. One line per beta:
