@@ -4,7 +4,33 @@ MightiePack = pkg
 pkg.addonName = addonName
 
 function pkg.Print(msg)
-  DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99MightiePack|r: " .. tostring(msg or ""))
+  local frame = rawget(_G, "DEFAULT_CHAT_FRAME")
+  if type(frame) ~= "table" or type(frame.AddMessage) ~= "function" then
+    return false
+  end
+  local prefix = "MightiePack: "
+  local T = pkg.Theme
+  if type(T) == "table" and type(T.chatPrefix) == "string" then
+    prefix = T.chatPrefix
+  end
+  frame:AddMessage(prefix .. tostring(msg or ""))
+  return true
+end
+
+-- Guarded frame creation for this file's two loader frames (audit round 2,
+-- B23): the theme's kit when it is there, a pcall'd CreateFrame otherwise —
+-- this file loads BEFORE Theme.lua, so the kit is resolved at call time and
+-- a client that refuses a template still gets a usable frame.
+local function newLoaderFrame()
+  local T = pkg.Theme
+  if type(T) == "table" and type(T.NewFrame) == "function" then
+    local f = T.NewFrame("Frame", nil, nil)
+    if type(f) == "table" then return f end
+  end
+  if type(CreateFrame) ~= "function" then return nil end
+  local ok, f = pcall(CreateFrame, "Frame")
+  if ok and type(f) == "table" then return f end
+  return nil
 end
 
 -- TOC metadata, provider chain (t_5507a0ba).
@@ -29,6 +55,10 @@ function pkg.GetAddOnMeta(addon, field)
   if type(GetAddOnMetadata) == "function" then
     local ok, val = pcall(GetAddOnMetadata, addon, field)
     if ok and type(val) == "string" and val ~= "" then
+      -- The legacy path hands back the raw token too (audit round 2, B11):
+      -- the same @...@ -> dev mapping the modern branch makes, so the two
+      -- provider paths can never disagree about a source checkout.
+      if val:find("^@.*@$") then return "dev" end
       return val
     end
   end
@@ -106,6 +136,15 @@ pkg.moduleDefaults = {
 }
 
 function pkg.GetSettings()
+  if MightiePackDB ~= nil and type(MightiePackDB) ~= "table" then
+    -- A non-table SavedVariables value is corruption, not a fresh start
+    -- (audit round 2, B15): keep the value under _corrupt, say so once in
+    -- chat, and only then reset the store.
+    local bad = MightiePackDB
+    MightiePackDB = { _corrupt = bad }
+    pkg.Print("MightiePackDB was not a table; the old value was kept under "
+      .. "MightiePackDB._corrupt and the settings were reset.")
+  end
   if type(MightiePackDB) ~= "table" then
     MightiePackDB = {}
   end
@@ -120,17 +159,17 @@ function pkg.GetSettings()
   return MightiePackDB
 end
 
-local f = CreateFrame("Frame")
-f:RegisterEvent("ADDON_LOADED")
-f:SetScript("OnEvent", function(_, event, arg1)
+local f = newLoaderFrame() or {}
+if type(f.RegisterEvent) == "function" then f:RegisterEvent("ADDON_LOADED") end
+if type(f.SetScript) == "function" then f:SetScript("OnEvent", function(_, event, arg1)
   if event == "ADDON_LOADED" and arg1 == addonName then
     pkg.GetSettings()
     if type(pkg.EnableModules) == "function" then
       pkg.EnableModules()
     end
-    f:UnregisterEvent("ADDON_LOADED")
+    if type(f.UnregisterEvent) == "function" then f:UnregisterEvent("ADDON_LOADED") end
   end
-end)
+end) end
 
 -- Protected-action reporter.
 --
@@ -147,7 +186,7 @@ end)
 -- name a skim catches is the pack's own print prefix. When the blamed
 -- addon is this pack the line owns it just as plainly; the reporter does
 -- not point elsewhere when the block is ours.
-local guard = CreateFrame("Frame")
+local guard = newLoaderFrame() or {}
 for _, ev in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
   if type(guard.RegisterEvent) == "function" then
     pcall(guard.RegisterEvent, guard, ev)
@@ -247,7 +286,9 @@ function pkg.NodeTrailInstalled()
     local ok, on = pcall(loaded, "NodeTrail")
     if ok then return on and true or false end
   end
-  return false
+  -- No detector answered (audit round 2, B12): that is "could not tell",
+  -- not "not installed" — nil, and the status line prints unknown.
+  return nil
 end
 
 SlashCmdList.MIGHTIEPACK = function(msg)
@@ -284,18 +325,33 @@ SlashCmdList.MIGHTIEPACK = function(msg)
       end
       return nil
     end
-    pkg.Print("version " .. (tocMeta("Version") or "unknown"))
+    -- The version line goes through PackVersion (audit round 2, B11): the
+    -- one token strip, so a source checkout reads "dev" and a tagged build
+    -- carries no doubled v, exactly as the header and footer print it.
+    local packVer = nil
+    if type(pkg.PackVersion) == "function" then
+      local okV, v = pcall(pkg.PackVersion)
+      if okV and type(v) == "string" and v ~= "" then packVer = v end
+    end
+    pkg.Print("version " .. (packVer or "unknown"))
 
     local iface = tocMeta("Interface") or "unknown"
 
     local build, clientVersion = "unknown", "unknown"
     if type(GetBuildInfo) == "function" then
-      -- real contract: major, minor, patch, build, platform, locale, serverName
-      local ok, major, minor, patch, buildNum = pcall(GetBuildInfo)
-      if ok and type(buildNum) == "string" and buildNum ~= "" then
-        build = buildNum
-        if type(major) == "string" and type(minor) == "string" and type(patch) == "string" then
-          clientVersion = major .. "." .. minor .. "." .. patch .. "." .. buildNum
+      -- Both shapes this pack has met (audit round 2, B10 — the same split
+      -- BugReport.lua's clientBits makes): the standard (version, build,
+      -- date, tocversion), where the first return IS the version string,
+      -- and the Forever split (major, minor, patch, build, ...).
+      local ok, a, b, c, d = pcall(GetBuildInfo)
+      if ok then
+        if type(a) == "string" and a:find("%d+%.%d+") then
+          clientVersion = a
+          if b ~= nil and tostring(b) ~= "" then build = tostring(b) end
+        elseif type(a) == "string" and type(b) == "string" and type(c) == "string"
+          and a ~= "" and not a:find("%s") then
+          if d ~= nil and tostring(d) ~= "" then build = tostring(d) end
+          clientVersion = a .. "." .. b .. "." .. c .. "." .. build
         end
       end
     end
@@ -324,7 +380,8 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     for _, name in ipairs(pkg.moduleOrder or {}) do
       local def = pkg.modules and pkg.modules[name]
       if def then
-        local state = pkg.IsModuleEnabled(name) and "on" or "off"
+        local okE, enabled = pcall(pkg.IsModuleEnabled, name)
+        local state = (okE and enabled) and "on" or "off"
         local line = (def.title or name) .. ": " .. state
         if def.stub then
           line = line .. " (coming soon)"
@@ -350,10 +407,14 @@ SlashCmdList.MIGHTIEPACK = function(msg)
         pkg.Print(line)
       end
     end
-    if pkg.NodeTrailInstalled() then
+    local ntInstalled = type(pkg.NodeTrailInstalled) == "function"
+      and pkg.NodeTrailInstalled() or nil
+    if ntInstalled == true then
       pkg.Print("NodeTrail: a separate addon, installed (/nt help for its commands)")
-    else
+    elseif ntInstalled == false then
       pkg.Print("NodeTrail: a separate addon, not installed")
+    else
+      pkg.Print("NodeTrail: a separate addon, installed state unknown")
     end
   elseif first == "skindiag" or first == "herbs" or first == "skinning" then
     -- Retired by card t_2d2c37b0. These answered for the Herbs and Skinning

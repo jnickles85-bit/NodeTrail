@@ -40,6 +40,13 @@ local function sanitize(text)
 end
 
 local function addonVersion()
+  -- The pack version through the ONE token strip (audit round 2, B11):
+  -- PackVersion maps the packager token to "dev" and removes the tag's v,
+  -- so this report can never print "@project-version@" or a doubled v.
+  if type(pkg.PackVersion) == "function" then
+    local ok, v = pcall(pkg.PackVersion)
+    if ok and safeStr(v) then return v end
+  end
   if type(pkg.GetAddOnMeta) == "function" then
     local ok, v = pcall(pkg.GetAddOnMeta, addonName or "MightiePack", "Version")
     if ok and safeStr(v) then return v end
@@ -329,6 +336,11 @@ local function ensureCopyPopup(key, opts)
     created = CreateFrame("Frame", opts.frameName, parent)
   end
   local frame = created
+  -- Hide at birth (audit round 2, B5): a frame is born shown, and the build
+  -- below is long — a popup that throws midway must not leave a visible
+  -- half-built frame on screen. It is hidden again at the end of a complete
+  -- build, and shown only by openCopyPopup.
+  if type(frame.Hide) == "function" then pcall(frame.Hide, frame) end
   p.frame = frame
   -- Size with both SetSize and SetWidth/SetHeight: some 16001 paths
   -- implement only one of them.
@@ -367,10 +379,11 @@ local function ensureCopyPopup(key, opts)
   -- cannot be resolved, the flat backdrop below stands.
   local skinned = false
   local SFg = rawget(_G, "StatForge")
-  if type(SFg) == "table" and type(SFg.AssetPath) == "function"
+  local skinPieces = {}
+  if type(T) == "table" and type(T.AssetPath) == "function"
     and type(frame.CreateTexture) == "function" then
     local okSkin = pcall(function()
-      local T3, CORNER = 1 / 3, 24
+      local T3, CORNER = 1 / 3, T.size.artCorner
       local function slice(host, layer, path, coords, point, relPoint,
                            x, y, w, h, point2, relPoint2, x2, y2, r, g, b, a)
         local t = host:CreateTexture(nil, layer)
@@ -380,9 +393,11 @@ local function ensureCopyPopup(key, opts)
         if w then t:SetSize(w, h) end
         t:SetPoint(point, host, relPoint, x, y)
         if point2 then t:SetPoint(point2, host, relPoint2, x2, y2) end
+        skinPieces[#skinPieces + 1] = t
         return t
       end
-      local fillPath = SFg.AssetPath("panel-fill.tga")
+      local fillPath = T.AssetPath("panel-fill.tga")
+      if not fillPath then error("panel-fill art did not resolve", 0) end
       local FR, FG, FB, FA = T.R("bg", 0.97)
       slice(frame, "BACKGROUND", fillPath, { 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, FR, FG, FB, FA)
       slice(frame, "BACKGROUND", fillPath, { 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, FR, FG, FB, FA)
@@ -393,7 +408,8 @@ local function ensureCopyPopup(key, opts)
       slice(frame, "BACKGROUND", fillPath, { 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", 0, -CORNER, nil, nil, "BOTTOMLEFT", "BOTTOMLEFT", 0, CORNER, FR, FG, FB, FA):SetWidth(CORNER)
       slice(frame, "BACKGROUND", fillPath, { 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", 0, -CORNER, nil, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, CORNER, FR, FG, FB, FA):SetWidth(CORNER)
       slice(frame, "BACKGROUND", fillPath, { T3, 2 * T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", CORNER, -CORNER, nil, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, CORNER, FR, FG, FB, FA)
-      local ringPath = SFg.AssetPath("panel-edge.tga")
+      local ringPath = T.AssetPath("panel-edge.tga")
+      if not ringPath then error("panel-edge art did not resolve", 0) end
       local RR, RG, RB = T.Craft("goldDim")
       slice(frame, "BORDER", ringPath, { 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, RR, RG, RB, 1)
       slice(frame, "BORDER", ringPath, { 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, RR, RG, RB, 1)
@@ -406,6 +422,19 @@ local function ensureCopyPopup(key, opts)
       p.ringDrawn = true
     end)
     skinned = okSkin and p.ringDrawn == true
+    if not skinned then
+      -- Roll back the partial 9-slice (audit round 2, B5): pieces drawn
+      -- before the failure are hidden, so the flat fallback below never
+      -- paints over a half-drawn skin.
+      for _, t in ipairs(skinPieces) do
+        if type(t) == "table" then
+          if type(t.Hide) == "function" then pcall(t.Hide, t) end
+          if type(t.SetTexture) == "function" then pcall(t.SetTexture, t, nil) end
+        end
+      end
+      skinPieces = {}
+      p.ringDrawn = nil
+    end
   end
   if not skinned and type(frame.SetBackdrop) == "function"
     and type(T) == "table" and type(T.tex) == "table"
@@ -433,7 +462,9 @@ local function ensureCopyPopup(key, opts)
     end
   end
 
-  local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+  local titleFont = (type(T) == "table" and type(T.font) == "table"
+    and T.font.display) or "GameFontNormalLarge"
+  local title = frame:CreateFontString(nil, "OVERLAY", titleFont)
   -- The pack's heading serif, like every other heading in the window
   -- (QW8): the body's own applier, guarded — a client without it keeps
   -- the font object the title was created with.
@@ -443,7 +474,9 @@ local function ensureCopyPopup(key, opts)
   title:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -16)
   title:SetText(opts.title)
 
-  local hintFS = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  local hintFont = (type(T) == "table" and type(T.font) == "table"
+    and T.font.hint) or "GameFontHighlightSmall"
+  local hintFS = frame:CreateFontString(nil, "OVERLAY", hintFont)
   hintFS:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -40)
   hintFS:SetWidth(488)
   p.hintFS = hintFS
@@ -477,12 +510,14 @@ local function ensureCopyPopup(key, opts)
     pcall(edit.SetFont, edit, "Fonts\\FRIZQT__.TTF", 13, "")
   end
   if type(edit.SetTextColor) == "function" then
+    -- The theme's white when the theme is there; a plain white local when
+    -- it is not — the colour is stated once, as values, never as a literal
+    -- triple at the call site (audit round 2, V-B).
+    local r, g, b, a = 1, 1, 1, 1
     if type(T) == "table" and type(T.R) == "function" then
-      local r, g, b, a = T.R("white")
-      pcall(edit.SetTextColor, edit, r, g, b, a)
-    else
-      pcall(edit.SetTextColor, edit, 1, 1, 1, 1)
+      r, g, b, a = T.R("white")
     end
+    pcall(edit.SetTextColor, edit, r, g, b, a)
   end
   if type(edit.EnableMouse) == "function" then pcall(edit.EnableMouse, edit, true) end
   if type(edit.EnableKeyboard) == "function" then pcall(edit.EnableKeyboard, edit, true) end
