@@ -250,6 +250,84 @@ check(ok, "(h) back to the C_AddOns-only shape: no error")
 check(st:find("version 0.3.0", 1, true) ~= nil,
   "(h) the same loaded package reads C_AddOns again (no cached provider)")
 
+-- ════════════════════════════════════════════════════════════════════
+-- (i) The Interface field as the 16001 client actually returns it: a
+--     NUMBER, not a string. Jeremy probed GetBuildInfo() live —
+--     "1.60.1 71309 Dec  4 2026 16001" — and C_AddOns.GetAddOnMetadata
+--     hands the TOC's Interface back the same way, so the string-only
+--     guard rejected a perfectly good value and /mp status printed
+--     "interface unknown" on the .84 beta while the version line (a
+--     string) read fine. The widening is scoped to the Interface field:
+--     a numeric Version is still not metadata — case (g)'s guard and
+--     PackVersion's output are pinned unchanged below.
+-- ════════════════════════════════════════════════════════════════════
+GetAddOnMetadata = nil
+C_AddOns = {
+  GetAddOnMetadata = function(name, field)
+    if name ~= "MightiePack" then return nil end
+    if field == "Version" then return "0.3.0" end
+    if field == "Interface" then return 16001 end -- a NUMBER, as the client returns it
+    return nil
+  end,
+}
+st, ok = runStatus()
+check(ok, "(i) numeric Interface via C_AddOns: no error")
+check(st:find("interface 16001", 1, true) ~= nil,
+  "(i) numeric Interface via C_AddOns prints 16001 (got: " .. st:gsub("\n", " | ") .. ")")
+check(st:find("interface unknown", 1, true) == nil,
+  "(i) numeric Interface via C_AddOns: no 'interface unknown'")
+check(st:find("version 0.3.0", 1, true) ~= nil,
+  "(i) the string Version still reads beside the numeric Interface")
+check(pkg.GetAddOnMeta("MightiePack", "Interface") == "16001",
+  "(i) the helper returns the numeric Interface as the string \"16001\"")
+check(pkg.PackVersion() == "0.3.0",
+  "(i) PackVersion output is unchanged (the usual string Version)")
+
+-- The legacy provider shape gets the same widening.
+C_AddOns = nil
+GetAddOnMetadata = function(name, field)
+  if name ~= "MightiePack" then return nil end
+  if field == "Version" then return "0.3.0" end
+  if field == "Interface" then return 16001 end
+  return nil
+end
+st, ok = runStatus()
+check(ok, "(i) numeric Interface via the legacy global: no error")
+check(st:find("interface 16001", 1, true) ~= nil,
+  "(i) numeric Interface via the legacy global prints 16001")
+
+-- The widening is Interface-scoped: a numeric Version is still not
+-- metadata, even from the provider that now answers for Interface.
+C_AddOns = {
+  GetAddOnMetadata = function(_, field)
+    if field == "Version" then return 16001 end
+    if field == "Interface" then return 16001 end
+    return nil
+  end,
+}
+GetAddOnMetadata = nil
+check(pkg.GetAddOnMeta("MightiePack", "Version") == nil,
+  "(i) a numeric Version is still rejected (case (g)'s guard survives)")
+check(pkg.PackVersion() == nil,
+  "(i) PackVersion is unchanged under a numeric Version: nil, as before")
+st, ok = runStatus()
+check(ok, "(i) numeric Version + numeric Interface: no error")
+check(st:find("version unknown", 1, true) ~= nil,
+  "(i) numeric Version still degrades to unknown in the status lines")
+check(st:find("interface 16001", 1, true) ~= nil,
+  "(i) numeric Interface still prints beside the degraded Version")
+
+-- Restore the (h) string stub: the PackVersion block below runs under
+-- exactly the conditions it was written for.
+GetAddOnMetadata = nil
+C_AddOns = {
+  GetAddOnMetadata = function(_, field)
+    if field == "Version" then return "0.3.0" end
+    if field == "Interface" then return "16001" end
+    return nil
+  end,
+}
+
 -- pkg.PackVersion tracks the TOC at call time (no stale "0.3.0" constant).
 check(type(pkg.PackVersion) == "function", "pkg.PackVersion exists")
 check(pkg.PackVersion() == "0.3.0", "PackVersion follows the current C_AddOns stub")
