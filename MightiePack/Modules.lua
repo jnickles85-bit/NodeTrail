@@ -37,6 +37,18 @@ function pkg.IsModuleEnabled(name)
   return settings.modules[name] == true
 end
 
+--- The RUNNING state, kept separate from the saved one above
+--- (round-2 audit B3): a module whose Enable refused — Touchstone
+--- while the standalone folder is installed sets def.inert — is on
+--- in the settings and off in fact. IsModuleEnabled keeps answering
+--- the saved question for every existing caller; rows that present
+--- state read this check as well, so the panel never claims a
+--- module is running when it refused to start.
+function pkg.IsModuleInert(name)
+  local def = pkg.modules and pkg.modules[name]
+  return def ~= nil and def.inert == true
+end
+
 function pkg.SetModuleEnabled(name, on)
   local def = pkg.modules and pkg.modules[name]
   if not def or def.stub then
@@ -132,6 +144,7 @@ end
 -- registers its own slashes.
 pkg.RegisterModule("Touchstone", {
   title = "Touchstone",
+  inertWord = "inactive, standalone Touchstone installed",
   notes = "Gear upgrade advice, vendored from Touchstone 0.8.3. Off by default; refuses to run while the standalone Touchstone addon folder is installed (two copies must never write StatForgeDB).",
   Enable = function(def)
     local detection = pkg.TouchstoneDetection
