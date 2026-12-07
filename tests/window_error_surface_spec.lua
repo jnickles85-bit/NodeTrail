@@ -145,6 +145,104 @@ do
   check(chatHas("window error: none"), "C: /mp status reports the clean state")
 end
 
+-- ── Legs D+E (round-2 audit B6): the window's OTHER two error stores ──
+-- W._renderError (a tab renderer threw) and W._settingsBuildError (the
+-- Pack Settings build threw) were written and never read: a blank tab,
+-- no trace. B6 surfaces both in /mp status beside the window error,
+-- and the settings build announces its own failure once per spell.
+-- These legs drive the real SelectTab / AttachSettings on the full
+-- wowclient harness (the stub legs above cannot build a window).
+--
+-- RED on the pre-B6 #218 head: status printed neither line, a throwing
+-- renderer left its store unread, and a throwing settings build was
+-- silent and never announced.
+do
+  local C = dofile(root .. "/tests/support/wowclient.lua")
+  C.Install({ width = 1920, height = 1080 })
+  local function cCount(needle)
+    local n = 0
+    for _, m in ipairs(C.chat) do
+      if m:find(needle, 1, true) then n = n + 1 end
+    end
+    return n
+  end
+  local function cStatus()
+    C.ClearChat()
+    local ok, err = pcall(SlashCmdList.MIGHTIEPACK, "status")
+    check(ok, "D/E: status runs: " .. tostring(err))
+  end
+
+  MightiePackDB = { modules = { Touchstone = true }, seen = { firstRun = true }, bugCount = 0 }
+  StatForgeDB = { ui = { scale = 1 } }
+  local pkg = {}
+  loadInto(pkg, "Core.lua")
+  loadInto(pkg, "Modules.lua")
+  loadInto(pkg, "Theme.lua")
+  loadInto(pkg, "BugReport.lua")
+  loadInto(pkg, "Options.lua")
+  loadInto(pkg, "Window.lua")
+  StatForge = {
+    ShowMain = function() end, HideMain = function() end, ToggleMain = function() end,
+    IsMainShown = function() return false end, RefreshActiveTab = function() end,
+    SelectTab = function() end,
+  }
+  loadInto(pkg, "Window/TouchstoneTab.lua")
+  check(pcall(pkg.EnableModules), "D/E: the enabled modules start")
+
+  local W = pkg.Window
+  check(type(W) == "table" and type(W.Frame()) == "table", "D/E: the window builds")
+
+  -- ── Leg D: a throwing renderer surfaces, then clears ──────────────
+  W.OnSelect("forager", function() error("spec render boom") end)
+  W.SelectTab("forager")
+  check(type(W._renderError) == "string"
+    and W._renderError:find("spec render boom", 1, true) ~= nil,
+    "D: a throwing renderer records W._renderError (got " .. tostring(W._renderError) .. ")")
+  cStatus()
+  check(C.ChatHas("render error:") and C.ChatHas("spec render boom"),
+    "D: /mp status prints the standing render error")
+  check(C.ChatHas("settings error: none"),
+    "D: /mp status prints the settings state beside it (none yet)")
+
+  W.OnSelect("forager", function() end)
+  W.SelectTab("forager")
+  check(W._renderError == nil, "D: the next clean render clears the store")
+  cStatus()
+  check(C.ChatHas("render error: none"),
+    "D: /mp status reports the recovered render state")
+
+  -- ── Leg E: a throwing settings build announces once, surfaces, clears ──
+  local realSync = pkg.SyncOptionsRows
+  pkg.SyncOptionsRows = function() error("spec settings boom") end
+  C.ClearChat()
+  W.AttachSettings()
+  check(type(W._settingsBuildError) == "string"
+    and W._settingsBuildError:find("spec settings boom", 1, true) ~= nil,
+    "E: a throwing settings build records W._settingsBuildError (got "
+    .. tostring(W._settingsBuildError) .. ")")
+  check(cCount("the pack settings could not be built") == 1,
+    "E: the failure prints exactly one chat line")
+  W.AttachSettings()
+  check(cCount("the pack settings could not be built") == 1,
+    "E: a repeat activation does not repeat the line (latched)")
+  cStatus()
+  check(C.ChatHas("settings error:") and C.ChatHas("spec settings boom"),
+    "E: /mp status prints the standing settings error")
+
+  pkg.SyncOptionsRows = realSync
+  W.AttachSettings()
+  check(W._settingsBuildError == nil, "E: a clean build clears the store")
+  cStatus()
+  check(C.ChatHas("settings error: none"),
+    "E: /mp status reports the recovered settings state")
+
+  pkg.SyncOptionsRows = function() error("spec settings boom again") end
+  W.AttachSettings()
+  check(cCount("the pack settings could not be built") == 1,
+    "E: a NEW failure after recovery announces again (the latch reset on success)")
+  pkg.SyncOptionsRows = realSync
+end
+
 if failed == 0 then
   print("window_error_surface_spec: ok")
 else
