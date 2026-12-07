@@ -187,7 +187,16 @@ function T.R(name, alpha)
   end
   if type(spec) == "table" and type(spec.craft) == "string" then
     -- A craft token: absolute, from the redesign's pack-owned palette.
-    return T.Craft(spec.craft, alpha)
+    -- The token's stated alpha is the default, exactly as in the base
+    -- branch below (round-2 audit B17): this branch used to hand
+    -- T.Craft the caller's alpha and nothing else, and the craft
+    -- palette carries no alpha of its own, so every stated alpha —
+    -- tabHover 0.55, tabActive 0.92, panelBg 0.85, xpSegment 0.9 —
+    -- was a dead letter and painted opaque. A caller may still
+    -- override; silence now means the stated alpha.
+    local a = alpha
+    if a == nil then a = spec.alpha end
+    return T.Craft(spec.craft, a)
   end
   if type(spec) == "table" and type(spec.base) == "string" then
     local c = T.Dim(spec.base)
@@ -564,18 +573,13 @@ function T.ArtFlat(tex, slot)
   if type(spec) ~= "table" or type(spec.flat) ~= "string" then return false end
   if T.ArtFile(slot) ~= nil then return false end
   if type(tex.SetColorTexture) ~= "function" then return false end
+  -- The plate paints at its token's STATED alpha. T.R resolves a
+  -- craft token's stated alpha itself since round-2 audit B17, so the
+  -- value arrives resolved; this function used to re-apply the stated
+  -- alpha by hand (Dec 6, 2026) because T.R dropped it — that private
+  -- workaround is gone, and the plate paints the identical colour and
+  -- alpha it always did (phase2_art_spec pins it end to end).
   local r, g, b, a = T.R(spec.flat)
-  -- The plate paints at its token's STATED alpha (Dec 6, 2026). T.R
-  -- resolves a craft token's colour but never its alpha — the craft
-  -- palette carries no alpha of its own — so a flat token's alpha
-  -- field was a dead letter: tabGlow stated 0.38 and painted at 1.
-  -- The plate is the one surface a flat token exists for, so the
-  -- stated alpha is applied here, on this path only. Every other
-  -- craft token's painting (the nav hover and active backdrops, the
-  -- panel and window fills) still resolves through T.R exactly as
-  -- before — the fix is scoped to the plate, deliberately.
-  local tok = T.pack[spec.flat]
-  if type(tok) == "table" and type(tok.alpha) == "number" then a = tok.alpha end
   local ok = pcall(tex.SetColorTexture, tex, r, g, b, a)
   if not ok then return false end
   tex._diagPlateColor = { r = r, g = g, b = b, a = a }
