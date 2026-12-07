@@ -37,9 +37,14 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
 # first-row paint fix (UpgradesTab), Log card art borders, per-kind pill
 # tints, Blocked for level requirements + the "usable with" note, and
 # the level member's display/tooltip wording. Header history above kept.
-@@ -17,12 +17,57 @@
- 
- StatForge = StatForge or {}
+#
+# (bruce/audit-round2-patches) VB-5 (Jia round-2 audit): scrollBy returns
+# early when the clamped offset equals the offset already on screen, so a
+# wheel tick at either end of the log no longer re-measures and re-stacks
+# the whole tab for a picture that cannot change.
+# FOR UPSTREAM StatForge: the same early return belongs on the pin's own
+# scrollBy; nothing pack-specific rides on it.
+@@ -19,8 +19,53 @@
  local SF = StatForge
  local C = SF.Colors
  
@@ -95,11 +100,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
  
  -- The wall-clock stamp the log entry carries (`at`). The advisor's formatter
  -- is the one the chat print uses. This fallback is the same rule for a host
- -- that loaded without it: a session age only when `time` is a GetTime value
- -- from the client process running now, otherwise "earlier". A previous
-@@ -68,38 +113,98 @@
-   end
-   return name or tostring(link)
+@@ -70,34 +115,94 @@
  end
  
  -- Which verdict colour: a recorded disagreement is a named negative, so it is
@@ -211,11 +212,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
  
  -- Read the log into render rows, oldest-first (the stored order), capped read.
  local function readRows()
-   local log = nil
-   if ChestAdvisor and type(ChestAdvisor.getLog) == "function" then
-@@ -115,11 +220,15 @@
-         slot    = (type(e.slotName) == "string") and e.slotName
-                     or ("slot " .. tostring(e.slot)),
+@@ -117,7 +222,11 @@
          link    = e.link,
          name    = itemName(e.link),
          verdict = tostring(e.verdict),
@@ -228,11 +225,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
        }
      end
    end
-   return rows
- end
-@@ -142,86 +251,352 @@
-   end
-   return false
+@@ -144,83 +253,354 @@
  end
  
  function SF.LogTabState()
@@ -621,16 +614,19 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
      if type(delta) ~= "number" or delta == 0 then return end
      local total = #state.rows
 -    local maxOffset = math.max(0, total - VISIBLE)
+-    state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
 +    -- One row per wheel step, to the last entry: the page is whatever fits.
 +    local maxOffset = math.max(0, total - 1)
-     state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
++    local nextOffset = math.max(0, math.min(maxOffset, state.offset + delta))
++    -- VB-5 (Jia round-2 audit): a tick clamped to the offset already on
++    -- screen changes nothing, so it must not re-measure and re-stack the
++    -- whole tab — at either end of the list every further tick did.
++    if nextOffset == state.offset then return end
++    state.offset = nextOffset
      if state.layout then state.layout() end
    end
    viewport:SetScript("OnMouseWheel", function(_, delta) scrollBy(-(delta or 0)) end)
-   host.scrollBy = scrollBy
-@@ -245,55 +620,111 @@
-     if not state.pool[i] then
-       state.pool[i] = buildRow(host.rowParent, i)
+@@ -247,28 +627,81 @@
      end
    end
  
@@ -724,10 +720,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
    end
    state.layout()
  end
- 
- local function render(host)
-   if state.host ~= host then build(host) end
- 
+@@ -279,19 +712,22 @@
    repopulate(host)
  
    local total = #state.rows
@@ -755,5 +748,3 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
      end
      host.count:SetText(tostring(total) .. " recorded disagreement"
        .. (total == 1 and "" or "s") .. more)
-     host.clear:SetLabel("Clear log")
-   end
