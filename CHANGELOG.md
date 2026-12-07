@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.81-beta] - 2026-12-07
+
+### Fixed
+- **Long Forager answers no longer lose their tail.** The Lookup answer panel could show 26 lines; a material's answer — zones, your own recorded finds, farming areas — can run longer, and everything past 26 simply never appeared. The answer column now scrolls (mouse wheel, like the material list beside it), the line pool is 56, and an answer longer than even that keeps its first lines and states the rest in the last one: "...and N more". Nothing is dropped silently any more.
+
 ## [0.3.78] - 2026-12-06
 
 The full release of the taint follow-up and XP-overlay stack: the 0.3.74-0.3.77 branch betas merged to main (PRs #213, #214, #215, #216) after the betas were verified in game - the overlay's gold segment and tooltip were confirmed live on the owner's hunter, and the reporter rewording came from his own captured blocked-action line, which named Healium, not MightiePack. One line per beta:
