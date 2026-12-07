@@ -8,6 +8,15 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.78] - 2026-12-06
+
+The full release of the taint follow-up and XP-overlay stack: the 0.3.74-0.3.77 branch betas merged to main (PRs #213, #214, #215, #216) after the betas were verified in game - the overlay's gold segment and tooltip were confirmed live on the owner's hunter, and the reporter rewording came from his own captured blocked-action line, which named Healium, not MightiePack. One line per beta:
+
+- **0.3.74-beta -** The blocked-action warning names the blocked addon first ("Healium was blocked by the client - MightiePack is only reporting this"), and owns it plainly when the blocked addon is MightiePack itself.
+- **0.3.75-beta -** Bag-opening clicks stand down in combat: under combat lockdown neither the upgrade toast's click nor the Upgrades row click calls a bag opener; bags already open still flash the cell, bags closed get one quiet line.
+- **0.3.76-beta -** Turn-in XP overlay: the reward XP of every completed quest in the log drawn as a warm gold segment on the XP bar, with the total, the quest count, and any level-up remainder on hover; toggle in Pack Settings, on by default.
+- **0.3.77-beta -** The overlay finds this client's XP bar by structure inside the status-tracking containers (visible bars only, the XP bar's own fill preferred) instead of by frame name; /mp status reports the bar's structural identity.
+
 ## [0.3.77-beta] - 2026-12-06
 
 ### Fixed
