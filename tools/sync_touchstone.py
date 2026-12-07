@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Vendor Touchstone from StatForge into MightiePack/Modules/Touchstone.
 
-THE SHAPE. Eight of the sixteen vendored files are the pin's own blobs, byte for
-byte. The other eight are the pin's blob plus one patch each, and every patch
+THE SHAPE. Seven of the sixteen vendored files are the pin's own blobs, byte for
+byte. The other nine are the pin's blob plus one patch each, and every patch
 starts with a header that names its reason. There is no third mechanism: no
 anchored text editors, no asset retargeting, no guard insertion. If a file is not
 pristine it is a patch, and every patch says why it exists.
@@ -31,7 +31,7 @@ a blob with that hash reproduces the shipped file — the forward claim, proven
 without the forward input. The forward direction still runs on a dev machine,
 because `generate()` applies every patch to a real checkout.
 
-THE PATCH LAYER'S SIZE IS A DECISION, NOT AN ACCIDENT. Eight patches remain
+THE PATCH LAYER'S SIZE IS A DECISION, NOT AN ACCIDENT. Nine patches remain
 because the seams do not cover what they carry: the weighted engine (a scoring
 model upstream retired on purpose — the one permanent divergence, recorded in
 docs/touchstone-divergences.md), the pack's product surface (gear-for-spec
@@ -48,6 +48,16 @@ patch retired at the first re-pin that carried it — StatForge PR #135, whose
 folded blob is byte-identical to the shipped file the bridge produced — exactly
 as it promised: Diagnostics.lua is a COPY-lane file again and the count is
 eight.
+
+A NINTH PATCH RETURNS AS A BRIDGE, AND SAYS SO (2026-12-07, Jia round-2
+audit VB-2). Diagnostics.lua's oneLine/formatResult tostring'd probed
+return values without the issecretvalue screen Probe.lua's describe()
+already carries, so a secret return raised inside the diagnostics report
+(or read as a healthy "ok(<table>)"). Its new patch adds exactly that
+screen, in describe()'s shape, and nothing else. It is labelled for
+upstream in its own header: when the screen lands on the pin, this patch
+retires at that re-pin, exactly as the first Diagnostics bridge did. The
+count is nine until then.
 
 The source is StatForge at SOURCE_REF, cloned at run time, and the resolved commit
 is printed so every sync names the upstream it was generated from::
@@ -250,17 +260,20 @@ LUA_FILES = [
 ]
 ASSET_FILES = ["ChestAdvisor/marker.tga"]
 
-# The eight files whose patch carries something the seams do not. Everything not
+# The nine files whose patch carries something the seams do not. Everything not
 # named here is vendored pristine — and the copy check proves it. This list is
 # explicit on purpose: deriving it from the presence of a patch file would let a
 # missing patch file silently turn a patched file into a "pristine" one.
 # Diagnostics.lua was the ninth until 2026-12-03: its bridge patch retired at
 # the 920d811b re-pin, when the palette fold landed upstream (StatForge #135).
+# It is the ninth again since 2026-12-07 — a second bridge (the VB-2 secret
+# screen), labelled for upstream in its header, retiring the same way.
 PATCHED = [
     "UI.lua",
     "OptionsTab.lua",
     "UpgradesTab.lua",
     "LogTab.lua",
+    "Diagnostics.lua",
     "ChestAdvisor/Verdict.lua",
     "ChestAdvisor/ChestAdvisor.lua",
     "Integration.lua",
