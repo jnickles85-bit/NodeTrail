@@ -1,0 +1,533 @@
+-- MightiePack / XpOverlay — the turn-in XP overlay (idea card
+-- bruce/2026-12-05-xp-bar-turnin-overlay-idea.md; Jeremy's build word
+-- Dec 6, 2026, with Hark's guardrails adopted verbatim).
+--
+-- One question, answered where it is asked: "What is my turn-in run
+-- worth?" Sum the reward XP of every quest in the log that is COMPLETE
+-- (ready to hand in) and draw that amount as a gold segment on the XP
+-- bar, starting at the player's current XP. Not a module in the
+-- registry's sense — it has no page and no verdicts — just a pack
+-- feature with a Pack Settings toggle, on by default.
+--
+-- THE GUARDRAILS (Hark's, adopted by Jeremy Dec 6, 2026):
+--
+--   1. OUR OWN FRAME ONLY. The overlay is a frame this file creates,
+--      parented to UIParent and anchored TO the XP bar. It never
+--      re-parents, resizes, hooks or SetScripts any Blizzard frame, and
+--      never hooks a Blizzard bar function: the bar is READ (geometry,
+--      visibility) at refresh time and otherwise left alone.
+--   2. FAIL QUIET. When no Blizzard XP bar is found — hidden, or
+--      replaced by Edit Mode / ElvUI / ClassicUI Forever / ForeverUI —
+--      there is no overlay, no error and no chat. /mp status reports
+--      which bar frame discovery found.
+--   3. DISTINCT FROM RESTED XP. Rested XP shades the bar pale blue;
+--      this segment is the pack's warm craft gold (Theme tokens
+--      xpSegment / xpSegmentMark), so the two can never be confused.
+--   4. OVERFLOW. When current XP + pending turn-in XP passes the next
+--      level, the segment caps at the bar's end, a bright mark stands
+--      at the cap, and the tooltip states the total and the remainder
+--      into the next level.
+--   5. HIDDEN WHEN THERE IS NOTHING TO SAY: at max level, and when no
+--      quest in the log is complete.
+--   6. THROTTLED REFRESH on QUEST_LOG_UPDATE and PLAYER_XP_UPDATE,
+--      coalesced. In combat there is NO quest-log scan — a refresh
+--      redraws from the cached totals only, and the deferred scan runs
+--      on PLAYER_REGEN_ENABLED.
+--   7. A Pack Settings toggle ("Turn-in XP overlay"), ON by default,
+--      persisted in MightiePackDB like the pack's other settings.
+--
+-- THE API SURFACE, proven by Jeremy's in-game probes (Dec 6, 2026) —
+-- this fork's mix, not any other client's: enumerate with
+-- C_QuestLog.GetNumQuestLogEntries + C_QuestLog.GetInfo (whose table
+-- carries title / questID / isHeader and NO isComplete field);
+-- completion is C_QuestLog.IsComplete(questID); the reward is the
+-- LEGACY global GetQuestLogRewardXP(questID), which returns the XP
+-- twice — the FIRST return is the value — and answers for incomplete
+-- quests too, so the IsComplete filter is what counts. The legacy
+-- GetNumQuestLogEntries / GetQuestLogTitle are NIL on this client and
+-- are never used here.
+
+local addonName, pkg = ...
+
+local XO = {}
+pkg.XpOverlay = XO
+
+-- The cached scan: { total = <xp>, count = <quests> }. Draws read this
+-- and only this, which is what makes a combat redraw scan-free.
+XO.cache = { total = 0, count = 0 }
+-- The last draw's outcome, kept for the tooltip and the probe line.
+XO.state = { visible = false }
+-- The bar frame discovery last found (a name, or nil when none).
+XO.barName = nil
+
+local THROTTLE = 0.2 -- seconds of pending time before a refresh runs
+
+-- ── Settings ──────────────────────────────────────────────────────────
+local function featureSettings()
+  if type(pkg.GetSettings) ~= "function" then return nil end
+  local ok, s = pcall(pkg.GetSettings)
+  if not ok or type(s) ~= "table" then return nil end
+  if type(s.xpOverlay) ~= "table" then s.xpOverlay = {} end
+  if s.xpOverlay.enabled == nil then s.xpOverlay.enabled = true end
+  return s.xpOverlay
+end
+
+--- The toggle's state: ON unless the saved setting says otherwise.
+function XO.Enabled()
+  local s = featureSettings()
+  if type(s) == "table" then return s.enabled and true or false end
+  return true
+end
+
+--- Write the toggle and apply it now (no reload): off hides the
+--- overlay; on rescans (out of combat) and redraws.
+function XO.SetEnabled(on)
+  on = on and true or false
+  local s = featureSettings()
+  if type(s) == "table" then s.enabled = on end
+  if on then
+    if XO._runtime then
+      if not XO.InCombat() then XO.Scan() end
+      XO.Draw()
+    end
+  else
+    if type(XO.overlay) == "table" and type(XO.overlay.Hide) == "function" then
+      pcall(XO.overlay.Hide, XO.overlay)
+    end
+    XO.state = { visible = false }
+  end
+  return on
+end
+
+function XO.InCombat()
+  if type(InCombatLockdown) ~= "function" then return false end
+  local ok, v = pcall(InCombatLockdown)
+  return ok and v == true
+end
+
+-- ── Bar discovery ─────────────────────────────────────────────────────
+-- Named candidates first, in the order this fork's family of clients
+-- carries them; then the modern manager's children, preferring a child
+-- whose name speaks of XP. Discovery READS globals and child lists
+-- only — nothing here touches the found frame (guardrail 1).
+local BAR_CANDIDATES = { "MainMenuExpBar", "StatusTrackingBar", "ExperienceBar" }
+
+function XO.FindBar()
+  for _, name in ipairs(BAR_CANDIDATES) do
+    local f = rawget(_G, name)
+    if type(f) == "table" then return f, name end
+  end
+  local mgr = rawget(_G, "StatusTrackingBarManager")
+  if type(mgr) == "table" and type(mgr.GetChildren) == "function" then
+    local res = { pcall(mgr.GetChildren, mgr) }
+    if res[1] then
+      local firstBar, firstName = nil, nil
+      for i = 2, #res do
+        local child = res[i]
+        if type(child) == "table" and type(child.GetObjectType) == "function" then
+          local okT, kind = pcall(child.GetObjectType, child)
+          if okT and kind == "StatusBar" then
+            local cname = nil
+            if type(child.GetName) == "function" then
+              local okN, n = pcall(child.GetName, child)
+              if okN and type(n) == "string" and n ~= "" then cname = n end
+            end
+            if cname and cname:lower():find("xp", 1, true) then
+              return child, cname
+            end
+            if not firstBar then
+              firstBar, firstName = child, cname or "StatusTrackingBarManager child"
+            end
+          end
+        end
+      end
+      if firstBar then return firstBar, firstName end
+    end
+  end
+  return nil, nil
+end
+
+-- ── The scan ──────────────────────────────────────────────────────────
+--- Sum the turn-in XP: every log entry that is not a header, whose
+--- quest IsComplete, contributes the FIRST return of
+--- GetQuestLogRewardXP. Any surprise in the API leaves the previous
+--- cache standing rather than zeroing the display on a bad read.
+function XO.Scan()
+  local cq = rawget(_G, "C_QuestLog")
+  local reward = rawget(_G, "GetQuestLogRewardXP")
+  if type(cq) ~= "table"
+    or type(cq.GetNumQuestLogEntries) ~= "function"
+    or type(cq.GetInfo) ~= "function"
+    or type(cq.IsComplete) ~= "function"
+    or type(reward) ~= "function" then
+    return XO.cache
+  end
+  local okN, n = pcall(cq.GetNumQuestLogEntries)
+  if not okN or type(n) ~= "number" or n < 0 then return XO.cache end
+  local total, count = 0, 0
+  for i = 1, n do
+    local okI, info = pcall(cq.GetInfo, i)
+    if okI and type(info) == "table" and not info.isHeader
+      and type(info.questID) == "number" then
+      local okC, done = pcall(cq.IsComplete, info.questID)
+      if okC and done then
+        -- The parenthesis TRUNCATES the call to its first return: this
+        -- client hands the XP back twice, and the first is the value.
+        local okR, xp = pcall(function() return (reward(info.questID)) end)
+        if okR and type(xp) == "number" then
+          total = total + xp
+          count = count + 1
+        end
+      end
+    end
+  end
+  XO.cache = { total = total, count = count }
+  return XO.cache
+end
+
+-- ── Small guarded reads ───────────────────────────────────────────────
+local function call(obj, name, ...)
+  local f = type(obj) == "table" and obj[name]
+  if type(f) ~= "function" then return nil end
+  local ok, r = pcall(f, obj, ...)
+  if not ok then return nil end
+  return r
+end
+
+local function playerXP()
+  if type(UnitXP) ~= "function" or type(UnitXPMax) ~= "function" then
+    return nil, nil
+  end
+  local okC, cur = pcall(UnitXP, "player")
+  local okM, max = pcall(UnitXPMax, "player")
+  if not okC or not okM then return nil, nil end
+  return tonumber(cur), tonumber(max)
+end
+
+local function fmtNum(n)
+  local s = tostring(math.floor(tonumber(n) or 0))
+  local sign = ""
+  if s:sub(1, 1) == "-" then sign, s = "-", s:sub(2) end
+  local parts = {}
+  while #s > 3 do
+    parts[#parts + 1] = s:sub(-3)
+    s = s:sub(1, -4)
+  end
+  parts[#parts + 1] = s
+  local out = {}
+  for i = #parts, 1, -1 do out[#out + 1] = parts[i] end
+  return sign .. table.concat(out, ",")
+end
+XO.FormatNumber = fmtNum
+
+-- ── The draw ──────────────────────────────────────────────────────────
+--- Repaint the overlay from the cached totals and the player's current
+--- XP. Reads the bar's geometry and visibility; writes only to our own
+--- frame. Every "nothing to say" case hides the overlay and says why
+--- in XO.state (guardrails 2 and 5).
+function XO.Draw()
+  local frame = XO.overlay
+  local st = { visible = false }
+  XO.state = st
+  if type(frame) ~= "table" then return st end
+  local function hide()
+    if type(frame.Hide) == "function" then pcall(frame.Hide, frame) end
+    return st
+  end
+
+  if not XO.Enabled() then st.reason = "off" return hide() end
+
+  local bar, name = XO.FindBar()
+  XO.barName = name
+  if type(bar) ~= "table" then st.reason = "no-bar" return hide() end
+
+  local shown = call(bar, "IsShown")
+  if shown == false then st.reason = "bar-hidden" return hide() end
+  local visible = call(bar, "IsVisible")
+  if visible == false then st.reason = "bar-hidden" return hide() end
+
+  local cache = XO.cache or { total = 0, count = 0 }
+  if (cache.count or 0) <= 0 or (cache.total or 0) <= 0 then
+    st.reason = "no-quests"
+    return hide()
+  end
+
+  local cur, max = playerXP()
+  if type(cur) ~= "number" or type(max) ~= "number" or max <= 0 then
+    st.reason = "max-level" -- a zero XP max is the max-level read
+    return hide()
+  end
+  if cur < 0 or cur >= max then st.reason = "max-level" return hide() end
+
+  local bw = tonumber(call(bar, "GetWidth"))
+  local bh = tonumber(call(bar, "GetHeight"))
+  if not bw or not bh or bw <= 0 or bh <= 0 then
+    st.reason = "bar-hidden"
+    return hide()
+  end
+
+  local startFrac = cur / max
+  local endFrac = (cur + cache.total) / max
+  local overflow = 0
+  if endFrac > 1 then
+    overflow = cur + cache.total - max
+    endFrac = 1
+  end
+  local w = bw * (endFrac - startFrac)
+  if w <= 0 then st.reason = "no-quests" return hide() end
+
+  -- Our frame takes the bar's strata and a level just above it, so the
+  -- segment sits ON the bar rather than under the next frame over.
+  local strata = call(bar, "GetFrameStrata")
+  if type(strata) == "string" and type(frame.SetFrameStrata) == "function" then
+    pcall(frame.SetFrameStrata, frame, strata)
+  end
+  local lvl = tonumber(call(bar, "GetFrameLevel"))
+  if lvl and type(frame.SetFrameLevel) == "function" then
+    pcall(frame.SetFrameLevel, frame, lvl + 5)
+  end
+
+  if type(frame.ClearAllPoints) == "function" then pcall(frame.ClearAllPoints, frame) end
+  if type(frame.SetPoint) == "function" then
+    pcall(frame.SetPoint, frame, "TOPLEFT", bar, "TOPLEFT", bw * startFrac, 0)
+  end
+  if type(frame.SetSize) == "function" then pcall(frame.SetSize, frame, w, bh) end
+
+  if type(XO.mark) == "table" then
+    if overflow > 0 then
+      if type(XO.mark.Show) == "function" then pcall(XO.mark.Show, XO.mark) end
+    else
+      if type(XO.mark.Hide) == "function" then pcall(XO.mark.Hide, XO.mark) end
+    end
+  end
+  if type(frame.Show) == "function" then pcall(frame.Show, frame) end
+
+  st.visible = true
+  st.total, st.count = cache.total, cache.count
+  st.startFrac, st.endFrac = startFrac, endFrac
+  st.overflow = overflow
+  local lvlNow = nil
+  if type(UnitLevel) == "function" then
+    local okL, l = pcall(UnitLevel, "player")
+    if okL then lvlNow = tonumber(l) end
+  end
+  st.nextLevel = lvlNow and (lvlNow + 1) or nil
+  XO.state = st
+  return st
+end
+
+-- ── The tooltip ───────────────────────────────────────────────────────
+--- The hover readout's content, separated from the GameTooltip calls
+--- so the words are one function's work: the total, the quest count,
+--- and — on overflow — the level the turn-ins reach and the remainder
+--- into it (guardrail 4).
+function XO.TooltipData()
+  local st = XO.state
+  if type(st) ~= "table" or not st.visible then return nil end
+  local lines = {
+    ("%s XP from %d completed quest%s"):format(
+      fmtNum(st.total), st.count, st.count == 1 and "" or "s"),
+  }
+  if (st.overflow or 0) > 0 then
+    if st.nextLevel then
+      lines[#lines + 1] = ("Enough to reach level %d, with %s XP to spare")
+        :format(st.nextLevel, fmtNum(st.overflow))
+    else
+      lines[#lines + 1] = ("Enough to level, with %s XP to spare")
+        :format(fmtNum(st.overflow))
+    end
+  end
+  return { title = "Turn-in XP", lines = lines }
+end
+
+local function onEnter(self)
+  local data = XO.TooltipData()
+  if not data or not GameTooltip then return end
+  GameTooltip:SetOwner(self, "ANCHOR_TOP")
+  GameTooltip:SetText(data.title)
+  for i, line in ipairs(data.lines) do
+    if i == #data.lines and (XO.state.overflow or 0) > 0 then
+      local T = pkg.Theme
+      local r, g, b = 1, 1, 1
+      if type(T) == "table" and type(T.R) == "function" then
+        r, g, b = T.R("xpSegment")
+      end
+      GameTooltip:AddLine(line, r, g, b, true)
+    else
+      GameTooltip:AddLine(line, 1, 1, 1, true)
+    end
+  end
+  GameTooltip:Show()
+end
+
+local function onLeave()
+  if GameTooltip then GameTooltip:Hide() end
+end
+
+-- ── The probe line ────────────────────────────────────────────────────
+--- What /mp status reports for this feature: the bar frame discovery
+--- found on this client (guardrail 2), or that none was found.
+function XO.ProbeLine()
+  local bar, name = XO.FindBar()
+  XO.barName = name
+  local found = "none"
+  if type(bar) == "table" then found = name or "unnamed bar frame" end
+  return ("xp bar: %s (turn-in overlay %s)")
+    :format(found, XO.Enabled() and "on" or "off")
+end
+
+-- The pack-level probe surface is /mp status (Core.lua); it calls this
+-- when it exists, so the line and the feature can never disagree.
+pkg.XpOverlayProbeLine = function() return XO.ProbeLine() end
+
+-- ── Refresh machinery ─────────────────────────────────────────────────
+-- Events ask; the throttle decides. A burst of QUEST_LOG_UPDATEs at
+-- login coalesces into one scan; a refresh is a scan (out of combat)
+-- and/or a redraw, never more than the pending flags asked for.
+XO._pendingScan = false
+XO._pendingDraw = false
+XO._scanDeferred = false
+XO._pendingElapsed = 0
+
+function XO.RequestRefresh(wantScan)
+  if wantScan then XO._pendingScan = true end
+  XO._pendingDraw = true
+end
+
+local function processPending()
+  local wantScan = XO._pendingScan
+  local wantDraw = XO._pendingDraw
+  XO._pendingScan, XO._pendingDraw = false, false
+  if wantScan then
+    if XO.InCombat() then
+      -- Combat: no quest-log work at all. The draw below still runs,
+      -- from the cache, and the scan waits for PLAYER_REGEN_ENABLED.
+      XO._scanDeferred = true
+    else
+      XO.Scan()
+      XO._scanDeferred = false
+    end
+  end
+  if wantDraw then XO.Draw() end
+end
+XO.ProcessPending = processPending
+
+local function onUpdate(_, elapsed)
+  if not (XO._pendingScan or XO._pendingDraw) then return end
+  XO._pendingElapsed = XO._pendingElapsed + (tonumber(elapsed) or 0)
+  if XO._pendingElapsed < THROTTLE then return end
+  XO._pendingElapsed = 0
+  processPending()
+end
+
+local function onEvent(_, event)
+  if event == "QUEST_LOG_UPDATE" then
+    XO.RequestRefresh(true)
+  elseif event == "PLAYER_XP_UPDATE" then
+    XO.RequestRefresh(false)
+  elseif event == "PLAYER_REGEN_ENABLED" then
+    if XO._scanDeferred then XO.RequestRefresh(true)
+    else XO.RequestRefresh(false) end
+  elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_LEVEL_UP" then
+    XO.RequestRefresh(true)
+  end
+end
+
+-- ── Painting ──────────────────────────────────────────────────────────
+local function paint()
+  local T = pkg.Theme
+  if type(T) ~= "table" or type(T.R) ~= "function" then return end
+  local function paintTex(tex, token)
+    if type(tex) ~= "table" or type(tex.SetColorTexture) ~= "function" then return end
+    local r, g, b = T.R(token)
+    local spec = type(T.pack) == "table" and T.pack[token] or nil
+    local a = (type(spec) == "table" and tonumber(spec.alpha)) or 1
+    pcall(tex.SetColorTexture, tex, r, g, b, a)
+  end
+  paintTex(XO.seg, "xpSegment")
+  paintTex(XO.mark, "xpSegmentMark")
+end
+
+-- ── Runtime ───────────────────────────────────────────────────────────
+--- The feature's single initialisation point: build our frame and its
+--- event frame, then take the first scan and draw. Returns false only
+--- when the client refuses the frames outright.
+function XO.EnableRuntime()
+  if XO._runtime then return true end
+  if type(CreateFrame) ~= "function" then return false end
+
+  local okF, frame = pcall(CreateFrame, "Frame", "MightiePackXpOverlay", UIParent)
+  if not okF or type(frame) ~= "table" then return false end
+  XO.overlay = frame
+
+  if type(frame.CreateTexture) == "function" then
+    local okS, seg = pcall(frame.CreateTexture, frame, nil, "ARTWORK")
+    if okS and type(seg) == "table" then
+      XO.seg = seg
+      if type(seg.SetAllPoints) == "function" then pcall(seg.SetAllPoints, seg, frame) end
+    end
+    local okM, mark = pcall(frame.CreateTexture, frame, nil, "OVERLAY")
+    if okM and type(mark) == "table" then
+      XO.mark = mark
+      -- The level-up mark: a bright strip standing at the segment's
+      -- capped end (guardrail 4), full bar height, on OUR frame.
+      if type(mark.SetPoint) == "function" then
+        pcall(mark.SetPoint, mark, "TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+        pcall(mark.SetPoint, mark, "BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+      end
+      if type(mark.SetWidth) == "function" then pcall(mark.SetWidth, mark, 4) end
+      if type(mark.Hide) == "function" then pcall(mark.Hide, mark) end
+    end
+  end
+  paint()
+
+  if type(frame.EnableMouse) == "function" then pcall(frame.EnableMouse, frame, true) end
+  if type(frame.SetScript) == "function" then
+    pcall(frame.SetScript, frame, "OnEnter", onEnter)
+    pcall(frame.SetScript, frame, "OnLeave", onLeave)
+  end
+  if type(frame.Hide) == "function" then pcall(frame.Hide, frame) end
+
+  local okE, events = pcall(CreateFrame, "Frame")
+  if not okE or type(events) ~= "table" then return false end
+  XO.events = events
+  if type(events.SetScript) == "function" then
+    pcall(events.SetScript, events, "OnEvent", onEvent)
+    pcall(events.SetScript, events, "OnUpdate", onUpdate)
+  end
+  if type(events.RegisterEvent) == "function" then
+    for _, ev in ipairs({
+      "QUEST_LOG_UPDATE", "PLAYER_XP_UPDATE", "PLAYER_REGEN_ENABLED",
+      "PLAYER_ENTERING_WORLD", "PLAYER_LEVEL_UP",
+    }) do
+      pcall(events.RegisterEvent, events, ev)
+    end
+  end
+
+  XO._runtime = true
+  if not XO.InCombat() then XO.Scan() end
+  XO.Draw()
+  return true
+end
+
+-- Self-start on the pack's own load, like Core.lua's loader: the
+-- feature is not a registry module (it has no page), so it arms itself
+-- when MightiePack finishes loading.
+if type(CreateFrame) == "function" then
+  local okB, boot = pcall(CreateFrame, "Frame")
+  if okB and type(boot) == "table" then
+    if type(boot.RegisterEvent) == "function" then
+      pcall(boot.RegisterEvent, boot, "ADDON_LOADED")
+    end
+    if type(boot.SetScript) == "function" then
+      pcall(boot.SetScript, boot, "OnEvent", function(_, event, arg1)
+        if event == "ADDON_LOADED" and arg1 == addonName then
+          pcall(XO.EnableRuntime)
+          if type(boot.UnregisterEvent) == "function" then
+            pcall(boot.UnregisterEvent, boot, "ADDON_LOADED")
+          end
+        end
+      end)
+    end
+  end
+end

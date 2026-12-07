@@ -323,6 +323,17 @@ SlashCmdList.MIGHTIEPACK = function(msg)
         pkg.Print(line)
       end
     end
+    -- The turn-in XP overlay's probe line (Modules/XpOverlay): which XP
+    -- bar frame discovery found on this client, or that none was found
+    -- — the fail-quiet feature's one diagnostic, reported here because
+    -- /mp status is the pack's probe surface. Guarded like everything
+    -- else in this branch: the feature's file may not have loaded.
+    if type(pkg.XpOverlayProbeLine) == "function" then
+      local ok, line = pcall(pkg.XpOverlayProbeLine)
+      if ok and type(line) == "string" and line ~= "" then
+        pkg.Print(line)
+      end
+    end
     if pkg.NodeTrailInstalled() then
       pkg.Print("NodeTrail: a separate addon, installed (/nt help for its commands)")
     else
