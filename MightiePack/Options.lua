@@ -302,6 +302,18 @@ local function buildModuleRows()
       local on = type(pkg.IsModuleEnabled) == "function" and pkg.IsModuleEnabled(name) or false
       local word = stateWords[name]
       if type(word) == "table" then
+        -- The word rides its own row (round-2 follow-up, live on the
+        -- .84 beta): it was anchored once, at creation above, to the
+        -- CARD's centre-right, so every module's word stacked on that
+        -- one point and the player saw a single "on" floating between
+        -- the rows. Re-anchor on every sync, in the same pass that sets
+        -- the checkbox's point: right edge on the card, vertical centre
+        -- on this row's band (y is still this row's top here) — so
+        -- creation, B26 repair and any future row reordering all land
+        -- the word on the row it describes.
+        call(word, "ClearAllPoints")
+        call(word, "SetPoint", "RIGHT", moduleCard, "TOPRIGHT", -pad,
+          -(y + T.size.rowPitch / 2))
         call(word, "SetText", on and "on" or "off")
         local r, g, b, a = T.R(on and "text" or "textDim")
         call(word, "SetTextColor", r, g, b, a)

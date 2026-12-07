@@ -10,10 +10,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [0.3.84b-beta] - 2026-12-07
 
-A re-publish of 0.3.84-beta with one more fix added (the /mp status interface read); everything in the 0.3.84-beta entry below is unchanged.
+A re-publish of 0.3.84-beta with two more fixes added (the /mp status interface read, and the Pack Settings state words); everything in the 0.3.84-beta entry below is unchanged.
 
 ### Fixed
 - **/mp status now prints the real interface version on this client.** The status read the TOC's Interface field through the pack's metadata helper, which only accepted string values — but this client's metadata provider hands Interface back as a number (16001), so the line read "interface unknown" while the version line beside it read fine. The helper now stringifies that one field's numeric value on both provider paths; every other field keeps the string-only guard, so a numeric Version is still not metadata and PackVersion's output is unchanged. Pinned by status_meta_spec case (i), which fails on 0.3.84-beta.
+- **The Pack Settings state words sit on their own rows.** Each module's "on"/"off" word was anchored once, when it was created, to the module card's centre-right — so with two modules both words stacked on that single point, and what the player saw was one word floating between the Touchstone and Forager rows. The word is now re-anchored on every panel sync, in the same pass that positions its row's checkbox: right edge on the card, centred on its own row. Its text and colour rules are unchanged, as is the create-or-repair behaviour. Pinned by the round2_robust_spec state-word anchor checks, which fail on 0.3.84-beta.
 
 ## [0.3.84-beta] - 2026-12-07
 
