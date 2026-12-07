@@ -31,6 +31,19 @@
 --   P13 source: the module never calls a mutating method on the bar
 --       (no SetScript / HookScript / SetParent / SetSize / SetPoint on
 --       the bar handle) — guardrail 1, pinned as text.
+--   P14 discovery v2 (.77): the container walk picks the VISIBLE bar
+--       wearing the XP texture (8143695) over a visible bar in the
+--       secondary container; the probe reports the structural path.
+--   P15 a single visible candidate is accepted without the texture.
+--   P16 several visible candidates, none wearing the texture: no
+--       pick, overlay hidden, no error — discovery refuses to guess.
+--   P17 the pick is never trusted past its draw: the picked bar
+--       hiding takes the overlay down, and the pick follows the XP
+--       texture when the pooled frames trade dress.
+--   P18 source: the module never reads the bar's own numbers (they
+--       are secret values on this client) — pinned as text.
+--   P19 in combat a refresh performs NO discovery walk either: the
+--       redraw re-anchors to the cached pick only.
 --
 -- The client is tests/support/wowclient.lua; the quest API is stubbed
 -- per the surface Jeremy's probes proved on 1.60.1 (Dec 6, 2026).
@@ -298,6 +311,127 @@ for _, pat in ipairs({
   check(modSrc:find(pat, 1, true) == nil,
     "P13: the module never calls " .. pat .. " on the bar")
 end
+
+-- ── P18: guardrail — the bar's numbers are never read ─────────────────
+for _, pat in ipairs({ "GetValue", "GetMinMaxValues" }) do
+  check(modSrc:find(pat, 1, true) == nil,
+    "P18: the module never calls " .. pat
+      .. " (the bar's own numbers are secret values on this client)")
+end
+
+-- ── P14–P17, P19: discovery v2 — the container walk ───────────────────
+-- The tree Jeremy's probes mapped on this fork (Dec 6, 2026): the XP
+-- bar is an unnamed pooled wrapper inside MainStatusTrackingBar
+-- Container, and the widget is the wrapper's StatusBar descendant.
+-- The named candidates sit this section out. A fake bar's texture is
+-- a mutable file id, the way pooled frames change dress on reuse.
+rawset(_G, "MainMenuExpBar", nil)
+
+local function fakeBar(parent, texID, w)
+  local b = CreateFrame("StatusBar", nil, parent)
+  b:SetSize(w or 891, 14)
+  local tex = { id = texID }
+  tex.GetTexture = function(self) return self.id end
+  b.GetObjectType = function() return "StatusBar" end
+  b.GetStatusBarTexture = function() return tex end
+  b._tex = tex
+  return b
+end
+local function fakeWrap(parent) return CreateFrame("Frame", nil, parent) end
+
+local mainCont = CreateFrame("Frame", "MainStatusTrackingBarContainer", UIParent)
+local secCont = CreateFrame("Frame", "SecondaryStatusTrackingBarContainer", UIParent)
+
+-- Main's pool: a hidden bar in old dress, a hidden bar already wearing
+-- the XP texture, and the one live bar — visible, XP texture, 891 wide.
+local mainHiddenOld = fakeBar(fakeWrap(mainCont), 137012)
+mainHiddenOld:Hide()
+local mainHiddenXP = fakeBar(fakeWrap(mainCont), 8143695)
+mainHiddenXP:Hide()
+local mainLive = fakeBar(fakeWrap(mainCont), 8143695, 891)
+-- Secondary's pool: one live bar in foreign dress.
+local secLive = fakeBar(fakeWrap(secCont), 999, 1189)
+
+-- P14: visibility first, texture as the preference among the visible.
+local pick, pickDesc = XO.FindBar()
+check(pick == mainLive,
+  "P14: the visible XP-textured bar in the main container is the pick")
+check(pickDesc == "MainStatusTrackingBarContainer > StatusBar (texture 8143695)",
+  "P14: the pick's description is structural (got: " .. tostring(pickDesc) .. ")")
+check(XO.ProbeLine():find("MainStatusTrackingBarContainer > StatusBar (texture 8143695)", 1, true) ~= nil,
+  "P14: the probe line reports the container pick")
+XO.Draw()
+local segR, liveR = C.Rect(XO.overlay), C.Rect(mainLive)
+check(C.Visible(XO.overlay)
+  and math.abs(segR.left - (liveR.left + liveR.width * 0.25)) < 0.5
+  and math.abs(segR.width - liveR.width * 0.5) < 0.5,
+  "P14: the segment paints on the container pick, from the current-XP fraction")
+
+-- P15: with the XP bar hidden, one visible candidate is enough.
+mainLive:Hide()
+local pick2, pickDesc2 = XO.FindBar()
+check(pick2 == secLive,
+  "P15: a single visible candidate is accepted without the XP texture")
+check(type(pickDesc2) == "string"
+  and pickDesc2:find("SecondaryStatusTrackingBarContainer", 1, true) ~= nil,
+  "P15: the description names the secondary container (got: " .. tostring(pickDesc2) .. ")")
+
+-- P16: two visible bars, neither in XP dress — refuse to guess.
+mainHiddenOld:Show()
+local okFind, pick3 = pcall(XO.FindBar)
+check(okFind and pick3 == nil,
+  "P16: two visible non-fingerprint bars — discovery refuses to guess")
+local okDraw3 = pcall(XO.Draw)
+check(okDraw3 and not C.Visible(XO.overlay) and XO.state.reason == "no-bar",
+  "P16: no pick — the overlay hides, no error (fail quiet)")
+
+-- P17: the pick is re-made on every draw, never trusted stale.
+secLive:Hide()
+mainHiddenOld:Hide()
+mainLive:Show()
+check(XO.FindBar() == mainLive, "P17: the XP bar's return restores it as the pick")
+XO.Draw()
+check(C.Visible(XO.overlay), "P17: the segment is back on the restored pick")
+mainLive:Hide()
+XO.Draw()
+check(not C.Visible(XO.overlay) and XO.state.reason == "no-bar",
+  "P17: the picked bar hiding takes the overlay with it (no stale anchor)")
+mainLive._tex.id = 137012 -- the pooled frame is redressed…
+secLive._tex.id = 8143695 -- …and the XP dress moves to the other bar
+mainLive:Show()
+secLive:Show()
+local pick5, pickDesc5 = XO.FindBar()
+check(pick5 == secLive,
+  "P17: the pick follows the XP texture to the bar now wearing it")
+check(type(pickDesc5) == "string"
+  and pickDesc5:find("SecondaryStatusTrackingBarContainer", 1, true) ~= nil,
+  "P17: the description follows the pick")
+mainLive._tex.id = 8143695
+secLive._tex.id = 999
+
+-- P19: in combat, a refresh does not even walk — cached pick only.
+XO.Draw() -- caches the current pick (mainLive) out of combat
+check(C.Visible(XO.overlay), "P19: setup — the segment is up on the container pick")
+local walkCalls = 0
+for _, cont in ipairs({ mainCont, secCont }) do
+  local orig = cont.GetChildren
+  cont.GetChildren = function(self, ...)
+    walkCalls = walkCalls + 1
+    return orig(self, ...)
+  end
+end
+combat = true
+resetCounts()
+C.FireScript(XO.events, "OnEvent", "QUEST_LOG_UPDATE")
+C.FireScript(XO.events, "OnUpdate", 0.3)
+check(walkCalls == 0, "P19: in combat the redraw performs NO discovery walk")
+check(counts.num == 0, "P19: in combat the redraw performs no scan either")
+check(C.Visible(XO.overlay),
+  "P19: the combat redraw still paints, from the cached pick")
+combat = false
+C.FireScript(XO.events, "OnEvent", "PLAYER_REGEN_ENABLED")
+C.FireScript(XO.events, "OnUpdate", 0.3)
+check(walkCalls > 0, "P19: out of combat, refresh rediscovers (the walk runs again)")
 
 if failed == 0 then
   print("xp_turnin_overlay_spec: ok")
