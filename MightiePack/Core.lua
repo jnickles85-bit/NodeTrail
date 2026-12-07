@@ -39,12 +39,23 @@ end
 -- so /mpack status printed "version unknown / interface unknown" for a
 -- perfectly good TOC. The modern surface is C_AddOns.GetAddOnMetadata;
 -- the legacy global is the fallback. Both are pcall'd and both must
--- return a non-empty string, and the provider is resolved at CALL time —
+-- return a non-empty string — with one exception: the Interface field,
+-- which this client's providers hand back as a NUMBER, is stringified
+-- below. The provider is resolved at CALL time —
 -- a client (or a test stub) that adds or removes either one after load
 -- must be honoured, never cached.
 function pkg.GetAddOnMeta(addon, field)
   if type(C_AddOns) == "table" and type(C_AddOns.GetAddOnMetadata) == "function" then
     local ok, val = pcall(C_AddOns.GetAddOnMetadata, addon, field)
+    -- The Interface field comes back as a NUMBER from this provider on
+    -- the 16001 client (16001, not "16001" — probed live Dec 7, when
+    -- /mp status printed "interface unknown" over a TOC declaring
+    -- 16001). Stringify that one field's number; every other field
+    -- keeps the string-only guard below — a numeric Version is not
+    -- metadata (status_meta_spec case (g)).
+    if ok and type(val) == "number" and field == "Interface" then
+      val = tostring(val)
+    end
     if ok and type(val) == "string" and val ~= "" then
       -- @project-version@ is substituted by the packager; a source checkout has
       -- not been through it, and printing the raw token in /mp help reads as a bug.
@@ -54,6 +65,11 @@ function pkg.GetAddOnMeta(addon, field)
   end
   if type(GetAddOnMetadata) == "function" then
     local ok, val = pcall(GetAddOnMetadata, addon, field)
+    -- The same numeric-Interface shape on the legacy path, stringified
+    -- the same way, so the two providers can never disagree about it.
+    if ok and type(val) == "number" and field == "Interface" then
+      val = tostring(val)
+    end
     if ok and type(val) == "string" and val ~= "" then
       -- The legacy path hands back the raw token too (audit round 2, B11):
       -- the same @...@ -> dev mapping the modern branch makes, so the two
