@@ -9249,6 +9249,42 @@ local function toastBuildAnimations(f)
 	end
 end
 
+-- ---- the left click's combat guard (Dec 6 taint-audit insurance) -----------
+-- The audit cleared every in-pack path it could read EXCEPT an addon calling
+-- the bag openers from its own click handlers, and this toast's left click is
+-- one of the two sites that do. No incident convicts the site (the one
+-- captured block named Healium) — this is insurance, not a verdict: while
+-- combat lockdown holds, the click calls NO bag opener. If the bags are
+-- already on screen the flash still runs (it only pulses a marker texture
+-- that is already drawn); if they are not, one quiet line tells the player
+-- how to see the upgrade. Out of combat the handler is its old self, call
+-- for call.
+--
+-- The lockdown read fails CLOSED, like the scan's own read: a call that
+-- throws is treated as combat, because the cost of a wrong "not combat" is
+-- exactly the call this guard exists to keep unmade.
+local function toastClickInCombat()
+	if type(InCombatLockdown) ~= "function" then return false end
+	local ok, v = pcall(InCombatLockdown)
+	if not ok then return true end
+	return v == true
+end
+
+-- One line to the player from this block. chatOut is the file's chat choke
+-- point but is declared far BELOW this block, and this file's locals are
+-- define-before-use, so the toast carries its own copy of the same format —
+-- the colour and the "Touchstone:" word are chatOut's, kept identical so
+-- the two channels cannot be told apart on screen.
+local TOAST_SAY_COLOR = "|cffd79b35"   -- chatOut's CHAT_PREFIX_COLOR
+local function toastSay(text)
+	if DEFAULT_CHAT_FRAME and type(DEFAULT_CHAT_FRAME.AddMessage) == "function" then
+		DEFAULT_CHAT_FRAME:AddMessage(TOAST_SAY_COLOR .. "Touchstone:" .. "|r"
+			.. " " .. tostring(text))
+	elseif type(print) == "function" then
+		print("Touchstone: " .. tostring(text))
+	end
+end
+
 local function buildToastFrame()
 	local f = CreateFrame("Button", "ChestAdvisorToast", UIParent,
 		"TooltipBackdropTemplate")
@@ -9379,6 +9415,19 @@ local function buildToastFrame()
 				return
 			end
 			-- Left: open the bags, then flash the cell the item is in.
+			-- In combat the openers stay uncalled (see toastClickInCombat
+			-- above): bags already up still get their flash, and bags down
+			-- get the one quiet line instead of a call the client may refuse.
+			if toastClickInCombat() then
+				if anyBagFrameShown() then
+					if item and type(item.link) == "string" then
+						ChestAdvisor.flashUpgradeCell(item.link)
+					end
+				else
+					toastSay("Open your bags after combat to see this upgrade.")
+				end
+				return
+			end
 			if type(OpenAllBags) == "function" then pcall(OpenAllBags) end
 			if type(OpenBackpack) == "function" then pcall(OpenBackpack) end
 			if item and type(item.link) == "string" then

@@ -254,7 +254,58 @@ end
 -- every name this client family has used; the sweep card owns marker behaviour,
 -- so nothing here flashes or touches a cell.
 local OPENERS = { "OpenAllBags", "ToggleAllBags", "OpenBackpack", "ToggleBackpack" }
+
+-- True if any bag window on this client is currently shown — the same
+-- enumeration the advisor's anyBagFrameShown walks (combined bags, the
+-- container's frames, then the classic numbered frames), minus the bank,
+-- which is not a surface a row click is trying to show the player.
+local function bagsShown()
+  local cb = rawget(_G, "ContainerFrameCombinedBags")
+  if type(cb) == "table" and type(cb.IsShown) == "function" and cb:IsShown() then
+    return true
+  end
+  local container = rawget(_G, "ContainerFrameContainer")
+  if type(container) == "table" and type(container.ContainerFrames) == "table" then
+    for _, f in ipairs(container.ContainerFrames) do
+      if type(f) == "table" and type(f.IsShown) == "function" and f:IsShown() then
+        return true
+      end
+    end
+  end
+  local classic = tonumber(rawget(_G, "NUM_CONTAINER_FRAMES")) or 5
+  for i = 1, classic do
+    local f = rawget(_G, "ContainerFrame" .. i)
+    if type(f) == "table" and type(f.IsShown) == "function" and f:IsShown() then
+      return true
+    end
+  end
+  return false
+end
+
+-- Combat lockdown, read the advisor's way: the read fails CLOSED, so a call
+-- that throws counts as combat — the cost of a wrong "not combat" is exactly
+-- the opener call the guard below exists to keep unmade.
+local function inCombat()
+  if type(InCombatLockdown) ~= "function" then return false end
+  local ok, v = pcall(InCombatLockdown)
+  if not ok then return true end
+  return v == true
+end
+
 local function openBags()
+  -- Dec 6 taint-audit insurance: the audit cleared every in-pack path it
+  -- could read EXCEPT an addon calling the bag openers from its own click
+  -- handlers, and this is one of the two sites that do. No incident convicts
+  -- the site (the one captured block named Healium) — while combat lockdown
+  -- holds, NO opener is called. Bags already up need nothing (the player is
+  -- looking at the window the click exists to show them); bags down get one
+  -- quiet line instead of a call the client may refuse. Out of combat the
+  -- sweep below is its old self, call for call.
+  if inCombat() then
+    if bagsShown() then return true end
+    SF.Print("Open your bags after combat to see this upgrade.")
+    return false
+  end
   for _, name in ipairs(OPENERS) do
     local fn = rawget(_G, name)
     if type(fn) == "function" then
