@@ -835,10 +835,14 @@ local function readLootNames()
   end
   local ok, n = pcall(GetNumLootItems)
   if not ok or type(n) ~= "number" then return names end
+  -- Keyed by REAL slot number, gaps left where a slot's read fails
+  -- or returns no name (a coin slot): LOOT_SLOT_CLEARED marks real
+  -- slot numbers, so a compacted array would pair every later slot
+  -- with the wrong name — taking slot 3 could record slot 4's item.
   for i = 1, n do
     local okSlot, _, name = pcall(GetLootSlotInfo, i)
     if okSlot and type(name) == "string" and name ~= "" then
-      names[#names + 1] = name
+      names[i] = name
     end
   end
   return names
@@ -968,8 +972,9 @@ function FG.EnableRuntime()
       FG._lootSnapshot = nil
       if type(snapshot) == "table" then
         local taken = {}
-        for i, name in ipairs(snapshot.names) do
-          if snapshot.cleared[i] then taken[#taken + 1] = name end
+        for clearedSlot in pairs(snapshot.cleared) do
+          local name = snapshot.names[clearedSlot]
+          if type(name) == "string" then taken[#taken + 1] = name end
         end
         if #taken > 0 then
           local _, detail = FG.RecordLoot(taken, snapshot.place)
