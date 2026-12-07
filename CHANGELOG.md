@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.81-beta] - 2026-12-07
+
+### Fixed
+- **Long Forager answers no longer lose their tail.** The Lookup answer panel could show 26 lines; a material's answer — zones, your own recorded finds, farming areas — can run longer, and everything past 26 simply never appeared. The answer column now scrolls (mouse wheel, like the material list beside it), the line pool is 56, and an answer longer than even that keeps its first lines and states the rest in the last one: "...and N more". Nothing is dropped silently any more.
+
 ## [0.3.80b-beta] - 2026-12-07
 
 A re-publish of 0.3.80-beta with one more audit fix added (round-2 B6); everything in the 0.3.80-beta entry below is unchanged.
