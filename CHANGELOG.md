@@ -8,6 +8,14 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.80-beta] - 2026-12-07
+
+### Fixed
+- **A window that fails to build now says so.** The pack window is built lazily, behind a guard: on a client that refused it, every open quietly did nothing and nothing anywhere recorded why. The failure now prints one chat line when it happens — once, not on every retry — and /mp status carries the standing state: "window error: none", or the recorded reason.
+
+### Internal
+- The Forager list's width and the bug/idea popup's sizes now come from the theme's size tokens, and the popup's font fallback goes through the theme's font primitive — the same numbers, stated once (no visual change). Dead lint configuration for the long-gone NodeTrail module is removed, Lua files are pinned to LF line endings, and the README's test list is true again: 146 specs, run under Lua 5.1.
+
 ## [0.3.78] - 2026-12-06
 
 The full release of the taint follow-up and XP-overlay stack: the 0.3.74-0.3.77 branch betas merged to main (PRs #213, #214, #215, #216) after the betas were verified in game - the overlay's gold segment and tooltip were confirmed live on the owner's hunter, and the reporter rewording came from his own captured blocked-action line, which named Healium, not MightiePack. One line per beta:
