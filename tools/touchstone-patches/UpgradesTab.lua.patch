@@ -43,9 +43,14 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 # first-row paint fix (UpgradesTab), Log card art borders, per-kind pill
 # tints, Blocked for level requirements + the "usable with" note, and
 # the level member's display/tooltip wording. Header history above kept.
-@@ -13,13 +13,15 @@
- ---
- --- Reuses, deliberately, rather than rebuilding:
+#
+# Plus the row click's combat guard (Dec 6, 2026, taint-audit
+# insurance): while InCombatLockdown() holds, openBags calls NO opener —
+# bags already shown need nothing, bags down get one quiet line via
+# SF.Print. Out of combat the opener sweep is unchanged, call for call.
+# No incident convicts the site (the one captured ADDON_ACTION_BLOCKED
+# named Healium); the toast's left click carries the same guard.
+@@ -15,9 +15,11 @@
  ---   * the verdict data — ChestAdvisor.getVerdicts();
  ---   * the item's real client icon — C_Item.GetItemIconByID (the toast's own read);
  ---   * the item's name / rarity — C_Item.GetItemInfo (the tooltip's own read);
@@ -60,11 +65,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
  ---   * the tooltip — the client's own GameTooltip: SetOwner + SetHyperlink, which
  ---     is exactly the surface the advisor's existing TooltipDataProcessor post-call
  ---     already annotates with the Touchstone verdict line. Hovering a row shows the
- ---     REAL item tooltip with the SAME line the bag hover shows; a second tooltip
- ---     implementation is exactly what the card forbids.
-@@ -38,15 +40,74 @@
- -- The marker texture the bag arrow and the toast both use. Loaded BY PATH (a
- -- texture is not a loadable file — listing it in the TOC raises at login). The
+@@ -40,11 +42,70 @@
  -- path comes from SF.AssetPath, resolved where the texture is set: a host that
  -- vendors these files keeps them under its own folder and sets the base once.
  
@@ -140,11 +141,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
  
  -- The verdict the advisor reports for a genuine trade-off. Read off the
  -- comparator when it is present (never a second hard-coded truth), with the bare
- -- literal only as the load-order fallback — the same posture ChestAdvisor.lua
- -- itself takes toward Verdict.
-@@ -54,10 +115,25 @@
-   local V = rawget(_G, "Verdict")
-   if type(V) == "table" and type(V.TRADE_OFF) == "string" then return V.TRADE_OFF end
+@@ -56,6 +117,21 @@
    return "TRADE_OFF"
  end
  
@@ -166,11 +163,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
  -- Rank for the card's own sort order: UPGRADE first, then TRADE_OFF, then the
  -- rest. A verdict the advisor did not produce (a future word) lands in "the
  -- rest" rather than being dropped.
- local function verdictRank(v)
-   if v == "UPGRADE" then return 1 end
-@@ -69,32 +145,83 @@
- -- to these; everything else is the "no change" tail.
- local function isMarked(v)
+@@ -71,28 +147,79 @@
    return verdictRank(v) <= 2
  end
  
@@ -272,11 +265,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
  
  -- The item's name and rarity from the client's own read. Never fabricated: a
  -- miss falls back to the link's own bracket text, and only then to a literal.
- local function itemIdentity(link)
-   local name, quality = nil, nil
-@@ -114,20 +241,16 @@
-   end
-   if name == nil then name = "item" end
+@@ -116,28 +243,101 @@
    return name, quality
  end
  
@@ -301,12 +290,68 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
  -- every name this client family has used; the sweep card owns marker behaviour,
  -- so nothing here flashes or touches a cell.
  local OPENERS = { "OpenAllBags", "ToggleAllBags", "OpenBackpack", "ToggleBackpack" }
-@@ -140,235 +263,789 @@
++
++-- True if any bag window on this client is currently shown — the same
++-- enumeration the advisor's anyBagFrameShown walks (combined bags, the
++-- container's frames, then the classic numbered frames), minus the bank,
++-- which is not a surface a row click is trying to show the player.
++local function bagsShown()
++  local cb = rawget(_G, "ContainerFrameCombinedBags")
++  if type(cb) == "table" and type(cb.IsShown) == "function" and cb:IsShown() then
++    return true
++  end
++  local container = rawget(_G, "ContainerFrameContainer")
++  if type(container) == "table" and type(container.ContainerFrames) == "table" then
++    for _, f in ipairs(container.ContainerFrames) do
++      if type(f) == "table" and type(f.IsShown) == "function" and f:IsShown() then
++        return true
++      end
++    end
++  end
++  local classic = tonumber(rawget(_G, "NUM_CONTAINER_FRAMES")) or 5
++  for i = 1, classic do
++    local f = rawget(_G, "ContainerFrame" .. i)
++    if type(f) == "table" and type(f.IsShown) == "function" and f:IsShown() then
++      return true
++    end
++  end
++  return false
++end
++
++-- Combat lockdown, read the advisor's way: the read fails CLOSED, so a call
++-- that throws counts as combat — the cost of a wrong "not combat" is exactly
++-- the opener call the guard below exists to keep unmade.
++local function inCombat()
++  if type(InCombatLockdown) ~= "function" then return false end
++  local ok, v = pcall(InCombatLockdown)
++  if not ok then return true end
++  return v == true
++end
++
+ local function openBags()
++  -- Dec 6 taint-audit insurance: the audit cleared every in-pack path it
++  -- could read EXCEPT an addon calling the bag openers from its own click
++  -- handlers, and this is one of the two sites that do. No incident convicts
++  -- the site (the one captured block named Healium) — while combat lockdown
++  -- holds, NO opener is called. Bags already up need nothing (the player is
++  -- looking at the window the click exists to show them); bags down get one
++  -- quiet line instead of a call the client may refuse. Out of combat the
++  -- sweep below is its old self, call for call.
++  if inCombat() then
++    if bagsShown() then return true end
++    SF.Print("Open your bags after combat to see this upgrade.")
++    return false
++  end
+   for _, name in ipairs(OPENERS) do
+     local fn = rawget(_G, name)
+     if type(fn) == "function" then
+       pcall(fn)
+       return true
      end
-   end
-   return false
- end
- 
++  end
++  return false
++end
++
 +-- Shift-click a row: put the item's link in the chat edit box, the way every
 +-- other item list in the game does (UI/UX audit §4.1: links were displayed
 +-- everywhere and insertable nowhere — the player had to find the physical
@@ -329,16 +374,10 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  if type(ChatFrame_OpenChat) == "function" then
 +    local ok = pcall(ChatFrame_OpenChat, link)
 +    if ok then return true end
-+  end
-+  return false
-+end
-+
- -- Rows, in the card's order: UPGRADE, then TRADE_OFF, then the rest. The tail
- -- inside a rank is ordered by name then link, so the list is repeatable rather
- -- than dependent on pairs() order.
- local function buildRows(verdicts)
-   local rows = {}
-   if type(verdicts) ~= "table" then return rows end
+   end
+   return false
+ end
+@@ -151,16 +351,46 @@
    for link, row in pairs(verdicts) do
      if type(row) == "table" and type(row.verdict) == "string" then
        local name, quality = itemIdentity(link)
@@ -386,7 +425,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
      end
    end
    table.sort(rows, function(a, b)
-     if a.rank ~= b.rank then return a.rank < b.rank end
+@@ -168,54 +398,129 @@
      if a.name ~= b.name then return a.name < b.name end
      return tostring(a.link) < tostring(b.link)
    end)
@@ -543,8 +582,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
      offset   = state.offset,
      rows     = {},
      rendered = {},
-   }
-   for i, r in ipairs(state.rows) do
+@@ -224,149 +529,572 @@
      out.rows[i] = {
        link = r.link, verdict = r.verdict, reason = r.reason,
        slotWord = r.slotWord, name = r.name, rank = r.rank,
@@ -1188,11 +1226,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
      state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
      if state.layout then state.layout() end
    end
-   viewport:SetScript("OnMouseWheel", function(_, delta) scrollBy(-(delta or 0)) end)
-   host.scrollBy = scrollBy
-@@ -388,61 +1065,214 @@
- -- Repopulate. Reads the pool; creates a row only when the pool is too small, so
- -- a tab switch or a rescan reuses the same frames.
+@@ -390,12 +1118,24 @@
  -- ---------------------------------------------------------------------------
  local function repopulate(host)
    state.rows = buildRows(ChestAdvisor and ChestAdvisor.getVerdicts())
@@ -1219,9 +1253,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    end
  
    local n = #state.rendered
-   for i = 1, n do
-     if not state.pool[i] then
-       state.pool[i] = buildRow(host.rowParent, i)
+@@ -405,42 +1145,183 @@
      end
    end
  
@@ -1428,11 +1460,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    end
    state.layout()
  end
- 
- local function render(host)
-@@ -450,28 +1280,70 @@
-     build(host)
-   end
+@@ -452,24 +1333,66 @@
  
    repopulate(host)
  
@@ -1508,5 +1536,3 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
  end
  
  local function release()
-   -- Nothing session-scoped is held: the host and the row pool outlive a hide, and
-   -- the tooltip is the client's own. The rows keep no state that must be dropped.
