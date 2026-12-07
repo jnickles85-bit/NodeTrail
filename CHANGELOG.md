@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.76-beta] - 2026-12-06
+
+### Added
+- **Turn-in XP overlay: what your finished quests are worth, on the XP bar.** The pack now adds up the reward XP of every quest in your log that is complete and ready to hand in, and draws it as a warm gold segment on the XP bar starting at your current XP — so a turn-in run's value is visible before you travel. The gold is deliberate: rested XP shades the bar pale blue, and the two should never be confused. Hovering the segment reads the total and the quest count ("2,000 XP from 2 completed quests"); when the turn-ins would carry you past the level, the segment caps at the bar's end with a bright mark, and the hover adds the level you would reach and the XP to spare. It hides at max level and when nothing is complete, refreshes as your log and XP change (never scanning the quest log in combat), and fails quietly — no overlay, no error — when another UI has hidden or replaced the Blizzard bar. There is a toggle in Pack Settings ("Turn-in XP overlay"), on by default, and /mp status reports which XP bar frame it found on your client.
+
 ## [0.3.70] - 2026-12-06
 
 The full release of the Defense-line fix: the 0.3.70 beta merged to main (PR #209) after it was verified in game in both specs. One line for the beta:
