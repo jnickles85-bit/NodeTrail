@@ -45,6 +45,7 @@ TAB.HEADER_BAND_H = sizeToken("foragerBandH", 22)
 local ROW_H = sizeToken("foragerRowH", 18)
 local MAX_ROWS = 56
 local PANEL_X = sizeToken("foragerPanelX", 216)
+local ANSWER_ROWS = sizeToken("foragerAnswerRows", 56)
 
 local function call(obj, name, ...)
   local f = type(obj) == "table" and obj[name]
@@ -428,11 +429,72 @@ local function build(host)
     end
   end
 
+  -- The answer column scrolls (audit B1): AnswerLines is unbounded —
+  -- floor zones, recorded finds and farming areas all add lines —
+  -- while the panel's slot pool is fixed, so a long answer lost its
+  -- tail without a word. The column now sits on a scroll child, the
+  -- material list's own shape: a ScrollFrame over the panel, the
+  -- lines on its child, the wheel stepping three rows at a time and
+  -- clamped to the range Render measured. The header band stays
+  -- OUTSIDE the scroll (it is the panel's header, not a line);
+  -- Render hangs the scroll under it when it shows. If the client
+  -- refuses the scroll frame the lines keep the panel itself as
+  -- their host, exactly where they were — the pool, and the stated
+  -- tail for an answer longer than it, still apply.
+  local answerScroll = C.NewFrame("ScrollFrame", nil, answerHost)
+  w.answerScroll = answerScroll
+  local lineHost = answerHost
+  if type(answerScroll) == "table" then
+    call(answerScroll, "SetPoint", "TOPLEFT", answerHost, "TOPLEFT", 0, -T.space.sm)
+    -- The bottom keeps the pin button's row clear (22px at the
+    -- panel's foot): at full scroll the last line must land above
+    -- it, never under it.
+    call(answerScroll, "SetPoint", "BOTTOMRIGHT", answerHost, "BOTTOMRIGHT",
+      0, T.space.sm + 22 + T.space.xs)
+    local inner = C.NewFrame("Frame", nil, answerScroll)
+    if type(inner) == "table" then
+      -- No anchors on the child (the list's inner frame's shape): a
+      -- scroll child is placed by the ScrollFrame and sized
+      -- explicitly — an anchor pair would fix its height to the
+      -- viewport's and the column could never outgrow it. Render
+      -- restates the height from the stacked column; the width is
+      -- the panel's, measured once here.
+      local okW, aw = call(answerHost, "GetWidth")
+      if not (okW and type(aw) == "number" and aw > 0) then aw = 0 end
+      call(inner, "SetSize", aw, ANSWER_ROWS * ROW_H)
+      if type(answerScroll.SetScrollChild) == "function" then
+        pcall(answerScroll.SetScrollChild, answerScroll, inner)
+      end
+      lineHost = inner
+      w.answerContent = inner
+    end
+    if type(answerScroll.EnableMouseWheel) == "function" then
+      pcall(answerScroll.EnableMouseWheel, answerScroll, true)
+      if type(answerScroll.SetScript) == "function" then
+        pcall(answerScroll.SetScript, answerScroll, "OnMouseWheel", function(_, delta)
+          local cur = 0
+          if type(answerScroll.GetVerticalScroll) == "function" then
+            local okS, v = pcall(answerScroll.GetVerticalScroll, answerScroll)
+            if okS and type(v) == "number" then cur = v end
+          end
+          local nextPos = cur - (tonumber(delta) or 0) * ROW_H * 3
+          if nextPos < 0 then nextPos = 0 end
+          local maxPos = w.answerScrollMax or 0
+          if nextPos > maxPos then nextPos = maxPos end
+          if type(answerScroll.SetVerticalScroll) == "function" then
+            pcall(answerScroll.SetVerticalScroll, answerScroll, nextPos)
+          end
+        end)
+      end
+    end
+  end
+  w.answerLineHost = lineHost
+
   w.panel = {}
-  for i = 1, 26 do
-    local fs = C.Label(answerHost, "body", "")
+  for i = 1, ANSWER_ROWS do
+    local fs = C.Label(lineHost, "body", "")
     if type(fs) == "table" then
-      placeLine(fs, answerHost, T.space.sm + (i - 1) * ROW_H)
+      placeLine(fs, lineHost, T.space.sm + (i - 1) * ROW_H)
       call(fs, "SetJustifyH", "LEFT")
       call(fs, "Hide")
       w.panel[i] = fs
@@ -448,11 +510,11 @@ local function build(host)
   -- (FG.FloorPin). An unsourced zone keeps the plain line, and a zone
   -- with neither a find nor a pin just opens the map.
   w.zoneRows = {}
-  for i = 1, 26 do
-    local btn = C.NewFrame("Button", nil, answerHost, "BackdropTemplate")
+  for i = 1, ANSWER_ROWS do
+    local btn = C.NewFrame("Button", nil, lineHost, "BackdropTemplate")
     if type(btn) == "table" then
       call(btn, "SetHeight", ROW_H)
-      placeZone(btn, answerHost, T.space.sm + (i - 1) * ROW_H)
+      placeZone(btn, lineHost, T.space.sm + (i - 1) * ROW_H)
       -- The hover card's surface, the material rows' own (the QW9
       -- language, extended to the zone rows so both lists hover the
       -- same way): a fill and a hairline edge, both transparent at
@@ -584,6 +646,7 @@ function TAB.Render()
       if type(TAB.widgets.coverage) == "table" then call(TAB.widgets.coverage, "Hide") end
       if type(TAB.widgets.pinButton) == "table" then call(TAB.widgets.pinButton, "Hide") end
       if type(TAB.widgets.scroll) == "table" then call(TAB.widgets.scroll, "Hide") end
+      if type(TAB.widgets.answerScroll) == "table" then call(TAB.widgets.answerScroll, "Hide") end
       if type(TAB.widgets.listPanel) == "table" then call(TAB.widgets.listPanel, "Hide") end
       if type(TAB.widgets.answerPanel) == "table" then call(TAB.widgets.answerPanel, "Hide") end
       if type(TAB.widgets.band) == "table" then call(TAB.widgets.band, "Hide") end
@@ -661,11 +724,23 @@ function TAB.Render()
   -- no-profession line) the band hides and the column starts at the top.
   local showBand = selected ~= nil and #lines > 0 and lines[1].text == selected
   local drawLines = lines
-  local topOff = T.space.sm
   if showBand then
     drawLines = {}
     for i = 2, #lines do drawLines[#drawLines + 1] = lines[i] end
-    topOff = T.space.sm + TAB.HEADER_BAND_H + T.space.sm
+  end
+  -- The pool is finite (ANSWER_ROWS slots): an answer longer than
+  -- the pool keeps its first slots and states the rest in the last
+  -- one — counted, never silently dropped (audit B1). Within the
+  -- pool the scroll reaches every line; beyond it, this line is
+  -- what honesty looks like.
+  if #drawLines > ANSWER_ROWS then
+    local kept = {}
+    for i = 1, ANSWER_ROWS - 1 do kept[i] = drawLines[i] end
+    kept[ANSWER_ROWS] = {
+      text = "...and " .. (#drawLines - (ANSWER_ROWS - 1)) .. " more",
+      token = "textMuted",
+    }
+    drawLines = kept
   end
   if type(w.band) == "table" then
     if showBand then
@@ -676,6 +751,28 @@ function TAB.Render()
     end
   end
   local answerHost = type(w.answerHost) == "table" and w.answerHost or host
+  local lineHost = type(w.answerLineHost) == "table" and w.answerLineHost or answerHost
+  -- The scroll hangs under the band when the band shows, at the
+  -- panel's top when it does not — the clearances the column's old
+  -- top offset carried, moved to the viewport so the content itself
+  -- always starts at its own top.
+  if type(w.answerScroll) == "table" then
+    local clear = T.space.sm
+    if showBand then clear = T.space.sm + TAB.HEADER_BAND_H + T.space.sm end
+    call(w.answerScroll, "ClearAllPoints")
+    call(w.answerScroll, "SetPoint", "TOPLEFT", answerHost, "TOPLEFT", 0, -clear)
+    call(w.answerScroll, "SetPoint", "BOTTOMRIGHT", answerHost, "BOTTOMRIGHT",
+      0, T.space.sm + 22 + T.space.xs)
+    call(w.answerScroll, "Show")
+  end
+  -- A new material starts at the top of its answer.
+  if w.answerFor ~= selected then
+    w.answerFor = selected
+    if type(w.answerScroll) == "table"
+      and type(w.answerScroll.SetVerticalScroll) == "function" then
+      pcall(w.answerScroll.SetVerticalScroll, w.answerScroll, 0)
+    end
+  end
   -- Content first, placement second: what each slot shows decides how
   -- much vertical room it takes, and a wrapped line can only be
   -- measured once its text is set. slotKind records the outcome of the
@@ -721,16 +818,37 @@ function TAB.Render()
   -- button by its fixed row height, a hidden slot by nothing — so a
   -- wrapped line pushes everything below it down instead of printing
   -- over the next line, and unwrapped answers keep the old pitch.
-  local yOff = topOff
+  local yOff = 0
   for i = 1, #w.panel do
     local fs = w.panel[i]
     local zb = type(w.zoneRows) == "table" and w.zoneRows[i] or nil
-    if type(fs) == "table" then placeLine(fs, answerHost, yOff) end
-    if type(zb) == "table" then placeZone(zb, answerHost, yOff) end
+    if type(fs) == "table" then placeLine(fs, lineHost, yOff) end
+    if type(zb) == "table" then placeZone(zb, lineHost, yOff) end
     if slotKind[i] == "line" then
       yOff = yOff + lineAdvance(fs)
     elseif slotKind[i] == "zone" then
       yOff = yOff + ROW_H
+    end
+  end
+  -- The scroll's range is the stacked column minus the viewport:
+  -- state it, size the child to the column, and pull a stale scroll
+  -- position back into range (a shorter answer after a long one).
+  if type(w.answerContent) == "table" then
+    call(w.answerContent, "SetHeight", yOff)
+  end
+  local viewH = 0
+  if type(w.answerScroll) == "table"
+    and type(w.answerScroll.GetHeight) == "function" then
+    local okH, hv = pcall(w.answerScroll.GetHeight, w.answerScroll)
+    if okH and type(hv) == "number" then viewH = hv end
+  end
+  w.answerScrollMax = math.max(0, yOff - viewH)
+  if type(w.answerScroll) == "table"
+    and type(w.answerScroll.GetVerticalScroll) == "function"
+    and type(w.answerScroll.SetVerticalScroll) == "function" then
+    local okS, cur = pcall(w.answerScroll.GetVerticalScroll, w.answerScroll)
+    if okS and type(cur) == "number" and cur > w.answerScrollMax then
+      pcall(w.answerScroll.SetVerticalScroll, w.answerScroll, w.answerScrollMax)
     end
   end
 

@@ -351,6 +351,12 @@ T.size = {
   foragerRowH = 18,   -- one Forager list/answer row (deliberately NOT snapped
                       -- to the 24 grid: the owner's in-game density check decides)
   foragerPanelX = 216, -- the Forager answer panel's left edge
+  foragerAnswerRows = 56, -- the answer panel's line pool. The column
+                      -- scrolls, so the pool is not the visible window:
+                      -- it covers the longest answer (the material
+                      -- list's own pool is 56), and an answer longer
+                      -- than the pool states its tail in the last
+                      -- slot instead of dropping it silently
   -- The ledger's columns and rows, from the approved drawing (V1 · Ledger).
   verdictGutter = 88, -- the marker above the verdict word, both in its colour
   changeCol = 110,    -- the right-aligned change column
