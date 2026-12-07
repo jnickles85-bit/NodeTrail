@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.73-beta] - 2026-12-06
+
+### Changed
+- **Protection Paladin leveling follows the tank's own order now.** Touchstone's Protection leveling list was the general priority sheet's Protection line, which puts Defense first — so while leveling, where nobody is anywhere near the 440 cap, a +Defense piece outranked both Stamina and Spell Power. The leveling list now follows Neo's Forever Protection order (build 71309 research, marked DIRECTIONAL, with Blizzard's Nov 17 Soulforge hotfix note behind it — Spell Power is the tank's primary damage and threat stat): Stamina > Spell Power > Weapon Damage / Strength > Block Chance > Hit > Agility > Intellect > Defense last, as a tiebreaker. Spirit is not ranked for Protection (its mana comes from blocking), and neither is Armor. Holy and Retribution leveling, every level-60 list and Warrior are unchanged. Measured on a fixed 4,320-pair sweep: 1,308 Protection leveling verdicts move (436 per Protection variant), none anywhere else; the reference pairs are pinned in `tests/touchstone_prot_leveling_order_spec.lua` and the divergence is logged in `docs/touchstone-divergences.md`.
+
 ## [0.3.70] - 2026-12-06
 
 The full release of the Defense-line fix: the 0.3.70 beta merged to main (PR #209) after it was verified in game in both specs. One line for the beta:
