@@ -78,10 +78,16 @@ check(eventFrame.events.LOOT_OPENED and eventFrame.events.LOOT_CLOSED
   and eventFrame.events.SKILL_LINES_CHANGED,
   "the frame registers LOOT_OPENED, LOOT_CLOSED and SKILL_LINES_CHANGED")
 
-local function fire(event) eventFrame.scripts.OnEvent(eventFrame, event) end
+local function fire(event, arg1) eventFrame.scripts.OnEvent(eventFrame, event, arg1) end
+-- A loot, in this harness, means the player TAKES what the window
+-- holds: since round-2 B1 the recorder records only taken items, so
+-- taking is modelled the way the client reports it — one
+-- LOOT_SLOT_CLEARED per slot, between the open and the close.
+-- (forager_loot_taken_spec covers the untouched and partial takes.)
 local function doLoot(items)
   loot = items
   fire("LOOT_OPENED")
+  for i = 1, #items do fire("LOOT_SLOT_CLEARED", i) end
   fire("LOOT_CLOSED")
 end
 local function findCount()
