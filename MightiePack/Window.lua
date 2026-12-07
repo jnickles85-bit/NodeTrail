@@ -349,16 +349,33 @@ function W.PaintTab(id)
   return true
 end
 
+--- The window could not be built: say so ONCE, in chat, at the failure.
+--- _Ensure is retried by every open, so without the latch the line would
+--- repeat all session; the standing state lives in W._error, which
+--- /mp status prints (Core.lua) for every look after this one. A failed
+--- window is otherwise silent — the pack runs, the slash answers, and
+--- nothing anywhere says the house was never built.
+local function announceWindowError()
+  if W._errorAnnounced then return end
+  W._errorAnnounced = true
+  if type(pkg.Print) == "function" then
+    pkg.Print("the pack window could not be built: " .. tostring(W._error)
+      .. " (/mp status carries the state)")
+  end
+end
+
 function W._Ensure()
   if type(W.frame) == "table" then return W.frame end
   if type(CreateFrame) ~= "function" then
     W._error = "CreateFrame is not available on this client"
+    announceWindowError()
     return nil
   end
   local parent = (type(UIParent) == "table") and UIParent or nil
   local f = newFrame("Frame", W.NAME, parent, "BackdropTemplate")
   if not f then
     W._error = "CreateFrame refused the window frame"
+    announceWindowError()
     return nil
   end
   W.frame = f
