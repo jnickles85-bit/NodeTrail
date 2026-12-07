@@ -140,6 +140,13 @@ end)
 -- The modal never says WHICH function, and the taint log only flushes on a
 -- clean exit — so without this the only way to identify the call is to guess.
 -- The event arguments are public, so printing them answers it in one line.
+--
+-- Wording (2026-12-06): the blamed addon LEADS the body. The old body led
+-- with the event name and buried the addon at the end, so a line reporting
+-- Healium's block read at a skim as MightiePack being blocked — the only
+-- name a skim catches is the pack's own print prefix. When the blamed
+-- addon is this pack the line owns it just as plainly; the reporter does
+-- not point elsewhere when the block is ours.
 local guard = CreateFrame("Frame")
 for _, ev in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
   if type(guard.RegisterEvent) == "function" then
@@ -148,8 +155,17 @@ for _, ev in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
 end
 if type(guard.SetScript) == "function" then
   guard:SetScript("OnEvent", function(_, event, who, what)
-    pkg.Print(("%s: the client refused a protected call — addon=%s function=%s")
-      :format(tostring(event), tostring(who), tostring(what)))
+    local culprit = tostring(who)
+    if culprit == tostring(addonName) then
+      pkg.Print(("%s was blocked by the client — a protected call was refused "
+        .. "(function %s). That block is ours. [%s]")
+        :format(culprit, tostring(what), tostring(event)))
+    else
+      pkg.Print(("%s was blocked by the client — a protected call was refused "
+        .. "(function %s). MightiePack is only reporting this; "
+        .. "the blocked addon is %s. [%s]")
+        :format(culprit, tostring(what), culprit, tostring(event)))
+    end
   end)
 end
 
