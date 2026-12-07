@@ -1071,7 +1071,12 @@ function W.SelectTab(id)
   local fn = W.renderers and W.renderers[id]
   if type(fn) == "function" then
     local ok, err = pcall(fn, id)
-    if not ok then W._renderError = tostring(err) end
+    -- The standing render state (round-2 audit B6): recorded on a
+    -- throw, cleared by the next clean render, and read by /mp
+    -- status. Before B6 the store was written and never read
+    -- anywhere, so a throwing renderer meant a silently blank tab
+    -- with the evidence sitting in a field nobody looked at.
+    if ok then W._renderError = nil else W._renderError = tostring(err) end
   end
   -- After the renderer: a renderer may have just changed what the body knows
   -- (the Touchstone attach is what creates the frame the verdicts live in).
@@ -1122,10 +1127,39 @@ end
 --- `panel:Show()` on an already-shown frame fires nothing. On its own, OnShow
 --- can therefore never build the rows — which is why the client showed the
 --- load-time widgets and none of the module rows.
+--- The settings build failed: say so ONCE per failure spell, in
+--- chat, at the failure — the same shape as the window build's
+--- announcement above. AttachSettings runs the build on EVERY
+--- settings activation, so without the latch the line would repeat
+--- on every visit while the failure persists; a clean build resets
+--- the latch, so a later, distinct failure speaks again. The
+--- standing state lives in W._settingsBuildError, which /mp status
+--- prints. Reporting here, at the store, is deliberate: every caller
+--- of the build gets the report, so AttachSettings needs no
+--- return-value check of its own (round-2 audit B6 — before it, the
+--- store was written and never read, and AttachSettings ignored the
+--- failure entirely: a blank settings tab with no trace anywhere).
+local function announceSettingsError()
+  if W._settingsErrorAnnounced then return end
+  W._settingsErrorAnnounced = true
+  if type(pkg.Print) == "function" then
+    pkg.Print("the pack settings could not be built: "
+      .. tostring(W._settingsBuildError) .. " (/mp status carries the state)")
+  end
+end
+
 local function buildSettings()
   if type(pkg.SyncOptionsRows) ~= "function" then return false end
   local ok, err = pcall(pkg.SyncOptionsRows)
-  W._settingsBuildError = ok and nil or tostring(err)
+  -- An explicit branch, not `ok and nil or ...`: that idiom stores
+  -- the STRING "nil" on success, which the new status surface would
+  -- have printed as a standing error that never clears.
+  if ok then W._settingsBuildError = nil else W._settingsBuildError = tostring(err) end
+  if ok then
+    W._settingsErrorAnnounced = nil
+  else
+    announceSettingsError()
+  end
   return ok
 end
 W.BuildSettings = buildSettings

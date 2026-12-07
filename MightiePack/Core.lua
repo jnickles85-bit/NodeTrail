@@ -351,6 +351,24 @@ SlashCmdList.MIGHTIEPACK = function(msg)
       else
         pkg.Print("window error: none")
       end
+      -- The window's other two standing error stores (round-2 audit
+      -- B6): the last tab renderer's throw and the last Pack Settings
+      -- build's throw. Both were written and never read — a throwing
+      -- renderer or settings build showed a blank tab with the
+      -- evidence in a field nobody looked at. Same shape as the
+      -- window error above: the standing state, or "none".
+      local rerr = pkg.Window._renderError
+      if type(rerr) == "string" and rerr ~= "" then
+        pkg.Print("render error: " .. rerr)
+      else
+        pkg.Print("render error: none")
+      end
+      local serr = pkg.Window._settingsBuildError
+      if type(serr) == "string" and serr ~= "" then
+        pkg.Print("settings error: " .. serr)
+      else
+        pkg.Print("settings error: none")
+      end
     end
     -- The turn-in XP overlay's probe line (Modules/XpOverlay): which XP
     -- bar frame discovery found on this client, or that none was found
