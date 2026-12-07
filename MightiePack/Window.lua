@@ -779,8 +779,15 @@ function W._Ensure()
     end
     -- The template brings its own art. Only a client that refused the template
     -- needs the fallback, and even that draws from the theme's texture list.
-    if type(close.GetNormalTexture) ~= "function" and type(close.SetNormalTexture) == "function" then
+    -- The test is the texture the button actually HAS (audit round 2, V-F):
+    -- GetNormalTexture exists as a method on every button, template or not,
+    -- so testing the method's existence never fired the fallback on a client
+    -- whose template came back bare. A bare button also gets the fallback's
+    -- size from the theme, since the template's 32px never arrived either.
+    local okTex, normalTex = call(close, "GetNormalTexture")
+    if (not okTex or normalTex == nil) and type(close.SetNormalTexture) == "function" then
       call(close, "SetNormalTexture", T.tex.close)
+      call(close, "SetSize", T.size.closeBtn, T.size.closeBtn)
     end
     call(close, "SetScript", "OnClick", function() W.Close() end)
     W.close = close
@@ -1079,8 +1086,16 @@ function W.Close()
   return true
 end
 
+--- Toggle the window FOR a tab (audit round 2, B9): shown on another tab
+--- is not "open" for this command — the bare Touchstone aliases promise the
+--- Touchstone tab (README), so a window sitting on Pack Settings switches
+--- to Touchstone instead of closing. It closes only when it is already
+--- shown on the tab asked for (or when no tab is named).
 function W.Toggle(tab)
-  if W.IsShown() then return W.Close() end
+  if W.IsShown() then
+    if type(tab) == "string" and not W.IsOn(tab) then return W.Open(tab) end
+    return W.Close()
+  end
   return W.Open(tab)
 end
 
@@ -1192,7 +1207,11 @@ function W.AttachTouchstone()
     -- Not created yet: the vendored entry point creates it, selects a tab and
     -- may show the splash.
     if type(W._sfShowMain) == "function" then
-      local ok, err = pcall(W._sfShowMain, "upgrades")
+      -- No tab argument (audit round 2, B8): the vendored ShowMain restores
+      -- StatForgeDB.ui.lastTab itself when none is named. Passing the
+      -- hardcoded "upgrades" here stomped the player's last inner tab on
+      -- every first attach of a session.
+      local ok, err = pcall(W._sfShowMain)
       if not ok and type(pkg.ReportCaughtError) == "function" then
         pkg.ReportCaughtError("the window attach", err)
       end
@@ -1251,6 +1270,12 @@ end
 function W.TouchstoneState()
   local SF = rawget(_G, "StatForge")
   if type(SF) ~= "table" then return "missing" end
+  -- Inert is its own state (audit round 2, B7): the module loaded and was
+  -- enabled, but it refused to run because the standalone Touchstone folder
+  -- is installed. It is not "off" — turning it on in Pack Settings changes
+  -- nothing while that folder is there — so it must not wear off's words.
+  local def = type(pkg.modules) == "table" and pkg.modules.Touchstone or nil
+  if type(def) == "table" and def.inert then return "inert" end
   if type(pkg.IsModuleEnabled) == "function" then
     local ok, on = pcall(pkg.IsModuleEnabled, "Touchstone")
     if ok and not on then return "off" end
@@ -1263,4 +1288,15 @@ end
 W.MODULE_OFF_TEXT = {
   touchstone = "Touchstone is off. Turn it on in Pack Settings.",
   forager = "Forager is off. Turn it on in Pack Settings.",
+}
+
+--- The Touchstone tab's sentence for each state it can be in (audit round 2,
+--- B7): missing, off and inert are three different problems with three
+--- different fixes, so each gets its own words. Only "off" is fixed by
+--- turning the module on, so only "off" says so.
+W.TOUCHSTONE_STATE_TEXT = {
+  missing = "Touchstone is missing: its module files did not load.",
+  off = "Touchstone is off. Turn it on in Pack Settings.",
+  inert = "Touchstone cannot run: the standalone Touchstone folder is installed. "
+    .. "Remove that folder from AddOns, then reload.",
 }

@@ -337,6 +337,10 @@ T.size = {
                       -- its font object's own size, so name + version fit the
                       -- sidebar's column (see Window.lua's brand block)
   tabH = 32,
+  closeBtn = 32,      -- the close button's size when the client refused the
+                      -- UIPanelCloseButton template and the fallback art is
+                      -- drawn instead (the template's own size, stated here
+                      -- so Window.lua names no pixel of its own)
   underline = 2,      -- the current entry's accent bar
   statusDot = 6,
   contentPad = 16,    -- the body's distance from the frame's edges
