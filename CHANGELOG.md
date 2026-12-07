@@ -8,6 +8,15 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.82-beta] - 2026-12-07
+
+The round-2 audit fixes (Jia's second pass, every item checked in code by Hark before the build).
+
+### Fixed
+- **Forager no longer records loot you never took.** The recorder snapshotted everything the loot window showed and recorded all of it when the window closed — so closing a corpse untouched still stored a "find", announced it, spent one of the zone's limited spot slots, and could block a real find nearby. It now records only the slots the client reports as looted, and it remembers where you were standing when the loot opened, not where you had walked to when it closed.
+- **"Show on map" honours your own finds outside the guide's zones.** The pin choice only ever looked at the guide's listed zones, so your own find somewhere unlisted (Linen Cloth in Elwynn, say) lost to the guide's camp in Loch Modan. Your spots now outrank the guide's camps everywhere, the way the pin rule always stated.
+- **Pack Settings no longer claims an inert module is on.** When the standalone Touchstone addon folder is installed, the pack's Touchstone refuses to run — but its settings row stayed ticked, said "on", and showed its Gear-for picker. The row now shows the running state: unticked, worded "inactive, standalone Touchstone installed", with Gear-for hidden until the refusal clears.
+- **The theme's stated transparencies now apply.** Several of the pack's own surfaces stated an opacity that the colour resolution silently dropped, so they painted fully opaque: the sidebar's hover tint (stated 55%), the current entry's recess (92%), the window field (97%), the settings card (85%), and the XP overlay's gold segment (90%). They now paint at their stated values — expect the hover, the active entry, and the settings card to look slightly softer than 0.3.78 did. The active entry's gold plate and the XP segment paint the identical values they did before (two private workarounds that re-applied those alphas by hand are gone, because the resolution itself is fixed).
 ## [0.3.81-beta] - 2026-12-07
 
 ### Fixed
