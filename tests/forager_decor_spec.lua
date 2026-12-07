@@ -13,7 +13,12 @@
 --      leaves the answer column and sits on a header band: a leather
 --      plaque (the panelBand token) wearing the shipped header-strip
 --      silhouette (panel-band.tga), a brass rule along its foot, and a
---      diamond centred on the rule. The column hangs below the band.
+--      diamond centred on the rule. The column hangs below the band —
+--      since the answer-scroll change (audit B1) the hang is the
+--      scroll viewport's: the viewport clears the band, and the
+--      column starts at the viewport's own top. The EFFECTIVE first
+--      line position the checks below compute (viewport offset +
+--      line offset) is the position this pass originally pinned.
 --   3. NO BAND, NO SHIFT. With no answer to head (the no-profession
 --      line), the band hides and the column starts at the panel's top,
 --      exactly where it started before the pass.
@@ -184,10 +189,15 @@ check(not nameInColumn, "the material's name is not repeated in the answer colum
 check(firstLine ~= nil, "the answer's own first line still draws under the band")
 if firstLine then
   local p = firstLine.points and firstLine.points[1] or nil
+  local sp = type(w) == "table" and type(w.answerScroll) == "table"
+    and w.answerScroll.points and w.answerScroll.points[1] or nil
   local want = -(T.space.sm + TAB.HEADER_BAND_H + T.space.sm)
-  check(type(p) == "table" and p[1] == "TOPLEFT" and p[5] == want,
+  local effective = (type(sp) == "table" and sp[5] or 0)
+    + (type(p) == "table" and p[5] or 0)
+  check(type(p) == "table" and p[1] == "TOPLEFT" and effective == want,
     "the column hangs below the band (first line at " .. tostring(want)
-    .. ", got " .. tostring(type(p) == "table" and p[5] or nil) .. ")")
+    .. ", got viewport " .. tostring(type(sp) == "table" and sp[5] or nil)
+    .. " + line " .. tostring(type(p) == "table" and p[5] or nil) .. ")")
 end
 -- The clickable zone row moved down with the column.
 local zoneBtn = nil
@@ -256,7 +266,11 @@ end
 check(noProf ~= nil, "the no-profession line still answers")
 if noProf then
   local p = noProf.points and noProf.points[1] or nil
-  check(type(p) == "table" and p[5] == -pkg2.Theme.space.sm,
+  local sp = type(w2) == "table" and type(w2.answerScroll) == "table"
+    and w2.answerScroll.points and w2.answerScroll.points[1] or nil
+  local effective = (type(sp) == "table" and sp[5] or 0)
+    + (type(p) == "table" and p[5] or 0)
+  check(type(p) == "table" and effective == -pkg2.Theme.space.sm,
     "without the band the column starts at the panel's top, as before")
 end
 
