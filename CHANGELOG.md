@@ -8,6 +8,13 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.84b-beta] - 2026-12-07
+
+A re-publish of 0.3.84-beta with one more fix added (the /mp status interface read); everything in the 0.3.84-beta entry below is unchanged.
+
+### Fixed
+- **/mp status now prints the real interface version on this client.** The status read the TOC's Interface field through the pack's metadata helper, which only accepted string values — but this client's metadata provider hands Interface back as a number (16001), so the line read "interface unknown" while the version line beside it read fine. The helper now stringifies that one field's numeric value on both provider paths; every other field keeps the string-only guard, so a numeric Version is still not metadata and PackVersion's output is unchanged. Pinned by status_meta_spec case (i), which fails on 0.3.84-beta.
+
 ## [0.3.84-beta] - 2026-12-07
 
 ### Fixed
