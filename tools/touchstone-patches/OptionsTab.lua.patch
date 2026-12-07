@@ -50,6 +50,13 @@ Phase 3 (Concept A, Nov 30): the Context column's offset and the paragraph width
 Phase 3 fix: the width derivation moves from build to relayout — at build time the client has not sized the host, and the fallback to the pre-rail width pushed the Context column and the long labels off the right edge in game (v0.3.22-beta). relayout reads the content frame's real width on every pass and derives the paragraph widths, the gear row's width, and the Context column's offset from it. The glyphs check also leaves the shows row for its own flow block: its label is the tab's longest, it hung at a fixed +404, and the narrowed body clipped it at the window's edge.
 Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two sliders' gold-brown literals die — tracks read C.accentDim and thumb fallbacks C.accent, the palette's actual gold on tokens.
 (context-stack) the Context boxes stack under their heading instead of running in a row — the row stepped 110 a box from a heading parked 208 from the right edge, so Raid sat off the window and Dungeon's label clipped ('Dungeo', the owner's v0.3.26 check); the gear row's flow height now pays for the stack's reach (gearRowHeight) so About starts under it.
+#
+# (bruce/audit-round2-patches) VB-5 (Jia round-2 audit): the Settings
+# wheel handler clamps against the last known scroll range first and
+# skips relayout when the clamped value is the scroll already applied;
+# relayout still re-clamps against the live range when it runs.
+# FOR UPSTREAM StatForge: the same skip belongs on the pin's own wheel
+# handler; nothing pack-specific rides on it.
 @@ -24,6 +24,16 @@
  local SF = StatForge
  local C = SF.Colors
@@ -875,7 +882,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    about:SetWidth(840)
    about:SetJustifyH("LEFT")
    -- The heading carries the accent as a colour CODE inside the string, so no
-@@ -537,14 +946,168 @@
+@@ -537,14 +946,181 @@
    end
    about:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
    host.about = about
@@ -947,7 +954,20 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 +  viewport:SetScript("OnMouseWheel", function(_, delta)
 +    -- Wheel down (the client's -1) moves the stack UP: same sign convention as
 +    -- the two list tabs' scrollBy(-(delta or 0)).
-+    host.scroll = (host.scroll or 0) - (delta or 0) * 24
++    -- VB-5 (Jia round-2 audit): clamp against the last known range FIRST
++    -- and skip the relayout when the clamped value is the scroll already
++    -- applied — at either end of the stack every further tick re-flowed
++    -- the whole tab for a picture that cannot change. relayout still
++    -- re-clamps against the live range when it does run.
++    local step = (delta or 0) * 24
++    if step == 0 then return end
++    local cur = host.scroll or 0
++    local target = cur - step
++    local maxScroll = host.scrollMax or 0
++    if target < 0 then target = 0 end
++    if target > maxScroll then target = maxScroll end
++    if target == cur then return end
++    host.scroll = target
 +    relayout(host)
 +  end)
  
@@ -1044,7 +1064,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    local hideMini = StatForgeDB and StatForgeDB.minimapHide
    if host.minimapCheck then host.minimapCheck:SetChecked(not hideMini) end
    if host.scaleSlider and type(SF.GetWindowScale) == "function" then
-@@ -555,7 +1118,20 @@
+@@ -555,7 +1131,20 @@
        host.scaleValue:SetText(string.format("%.2f", SF.GetWindowScale()))
      end
    end

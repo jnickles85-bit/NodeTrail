@@ -1,9 +1,13 @@
 # Touchstone: where the pack's copy diverges from the pin
 
 The vendored Touchstone under `MightiePack/Modules/Touchstone/` is generated from a
-named StatForge commit (`SOURCE_REF` in `tools/sync_touchstone.py`). Eight of the
-sixteen files are that commit's blobs, byte for byte. Eight carry a patch, and every
-patch names its reason in its own header.
+named StatForge commit (`SOURCE_REF` in `tools/sync_touchstone.py`). Seven of the
+sixteen files are that commit's blobs, byte for byte. Nine carry a patch, and every
+patch names its reason in its own header. (The count was eight-and-eight until
+2026-12-07, when Diagnostics.lua returned to the patch lane as a bridge — the
+VB-2 secret screen, labelled for upstream in its patch header; it retires at
+the re-pin that carries the screen upstream, as the first Diagnostics bridge
+did.)
 
 **A file that differs from the pin is not a divergence. It is a failed copy check.**
 This document records *behaviour* that differs on purpose — the things a reader of the
@@ -13,8 +17,8 @@ pack's own product surface (the registry, the row model, the ledger drawing, the
 Settings flow), which is additive and answers nothing differently.
 
 The mechanism that keeps this honest is `tools/sync_touchstone.py --verify-shipped`:
-it hashes the eight pristine files against the pin's blobs (`COPY:`) and reverses each
-of the eight patches back to the pin's blob (`PATCH:`). Both messages name the file
+it hashes the seven pristine files against the pin's blobs (`COPY:`) and reverses each
+of the nine patches back to the pin's blob (`PATCH:`). Both messages name the file
 and the patch, and both run in CI on every pull request.
 
 ---
