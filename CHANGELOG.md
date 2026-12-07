@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.74-beta] - 2026-12-06
+
+### Fixed
+- **The blocked-action warning names the blocked addon first.** When the client refuses a protected call, the pack's reporter printed the event name first and the blamed addon last — "ADDON_ACTION_BLOCKED: the client refused a protected call — addon=Healium function=UNKNOWN()" — under the pack's own chat prefix, so a line reporting *Healium's* block read at a skim as MightiePack being blocked, and players blamed the pack for it (2026-12-06). The line now leads with the blamed addon: "Healium was blocked by the client — a protected call was refused (function UNKNOWN()). MightiePack is only reporting this; the blocked addon is Healium." And when the blocked addon is MightiePack itself, the line owns it instead: "That block is ours." Both the BLOCKED and FORBIDDEN events get the new wording; nothing else changes.
+
 ## [0.3.70] - 2026-12-06
 
 The full release of the Defense-line fix: the 0.3.70 beta merged to main (PR #209) after it was verified in game in both specs. One line for the beta:
