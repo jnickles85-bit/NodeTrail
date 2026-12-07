@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.72-beta] - 2026-12-06
+
+### Changed
+- **Protection Paladin pricing follows this client.** The weight table Touchstone inherited for paladin tanks priced a Classic-era survival shape — Defense on top at 1.3, spell power at 0 — but on Forever a prot paladin's damage and threat are almost all Holy and scale off spell power (Consecration, Judgement, Holy Strike, Holy Shield, Seal of Fury, Retribution Aura), and Blizzard's own Soulforge hotfix leans into paladin tanks favoring spell power. The table now prices Stamina first (1.0), spell power level with Holy power (0.8), then Strength and Block (0.5), with Defense demoted to 0.4 — priced, not zeroed, because the same table serves endgame's climb to the 440 Defense cap. Agility and Intellect gain small prices (0.2), weapon damage is priced at half of Retribution's rate, and Spirit stays 0. Holy, Retribution and every other class's tables are untouched. Where the numbers decide — the tank weapon path's stat vocabulary and the weighted resolution — +spell-power gear now scores as the gain it is; verdicts led by the tier lists read exactly as before.
+
 ## [0.3.70] - 2026-12-06
 
 The full release of the Defense-line fix: the 0.3.70 beta merged to main (PR #209) after it was verified in game in both specs. One line for the beta:
