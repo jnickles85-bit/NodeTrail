@@ -46,6 +46,25 @@
 -- quests too, so the IsComplete filter is what counts. The legacy
 -- GetNumQuestLogEntries / GetQuestLogTitle are NIL on this client and
 -- are never used here.
+--
+-- DISCOVERY V2 (v0.3.77-beta): the first discovery guessed frame names
+-- this fork does not carry — Jeremy's client answered "xp bar: none"
+-- while his log held twelve finished quests. His probes mapped the
+-- real bar: the modern Mainline status-tracking system, where the XP
+-- bar lives inside the named global MainStatusTrackingBarContainer
+-- as an UNNAMED pooled wrapper (a sibling container,
+-- SecondaryStatusTrackingBarContainer, holds the second bar), and
+-- the widget itself is the wrapper's StatusBar descendant. Discovery
+-- now walks those containers and judges candidates by the only reads
+-- this client allows on a bar: its object type, its visibility, its
+-- width, and its fill texture's file id — the XP bar's is 8143695,
+-- proven live. The bar's own numbers are SECRET values on this
+-- client (a probe that tried to compare them errored on the spot),
+-- so neither discovery nor the draw ever reads the bar's current
+-- amount or its range; the player's XP comes from UnitXP, as before.
+-- Pooled frames are reused without notice, so discovery runs again
+-- on every refresh and a pick is never trusted past the draw that
+-- made it — a combat redraw re-anchors to the cached pick only.
 
 local addonName, pkg = ...
 
@@ -59,6 +78,12 @@ XO.cache = { total = 0, count = 0 }
 XO.state = { visible = false }
 -- The bar frame discovery last found (a name, or nil when none).
 XO.barName = nil
+-- The cached pick: the bar frame the last full discovery chose, and
+-- the description it chose it under. A combat redraw re-anchors to
+-- this and nothing else — discovery is refresh work, and no refresh
+-- work beyond a redraw happens in combat (guardrail 6).
+XO._bar = nil
+XO._barDesc = nil
 
 local THROTTLE = 0.2 -- seconds of pending time before a refresh runs
 
@@ -108,9 +133,127 @@ end
 -- ── Bar discovery ─────────────────────────────────────────────────────
 -- Named candidates first, in the order this fork's family of clients
 -- carries them; then the modern manager's children, preferring a child
--- whose name speaks of XP. Discovery READS globals and child lists
--- only — nothing here touches the found frame (guardrail 1).
+-- whose name speaks of XP; then the container walk (discovery v2, see
+-- the header). Discovery READS globals and child lists only — nothing
+-- here touches the found frame (guardrail 1).
 local BAR_CANDIDATES = { "MainMenuExpBar", "StatusTrackingBar", "ExperienceBar" }
+
+-- The XP bar's fill texture on this client, proven by Jeremy's probe
+-- (Dec 6, 2026): of the twelve pooled StatusBars across both tracking
+-- containers, exactly one was visible — width 891, this texture.
+-- Hidden pooled bars can carry it too, so the texture is a preference
+-- among VISIBLE candidates, never the test on its own.
+local XP_BAR_TEXTURE = 8143695
+local BAR_CONTAINERS = {
+  "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer",
+}
+
+local function isFrame(x)
+  return type(x) == "table" or type(x) == "userdata"
+end
+
+--- Guarded method read for the walk: a frame here may be any pooled
+--- object the client hands back, so every call is pcall-wrapped and a
+--- surprise reads as "no answer", never as an error (guardrail 2).
+local function mcall(obj, name, ...)
+  if not isFrame(obj) then return nil end
+  local f = obj[name]
+  if type(f) ~= "function" then return nil end
+  local ok, r = pcall(f, obj, ...)
+  if not ok then return nil end
+  return r
+end
+
+--- A frame's children as a list. The client returns them as varargs;
+--- this pack's test harness returns a single array instead, so one
+--- lone return that is itself a plain list is the list, not a child
+--- (a frame never looks like one: it carries children of its own).
+local function childrenOf(f)
+  if not isFrame(f) or type(f.GetChildren) ~= "function" then return {} end
+  local res = { pcall(f.GetChildren, f) }
+  if not res[1] then return {} end
+  local out = {}
+  for i = 2, #res do out[#out + 1] = res[i] end
+  if #out == 1 and type(out[1]) == "table" then
+    local only = out[1]
+    if type(only[1]) == "table"
+      or (only[1] == nil and only.GetChildren == nil and only.children == nil) then
+      local arr = {}
+      for _, c in ipairs(only) do arr[#arr + 1] = c end
+      return arr
+    end
+  end
+  return out
+end
+
+--- Every StatusBar-typed descendant of a root frame, in walk order.
+local function collectBars(f, out, seen, depth)
+  if not isFrame(f) or seen[f] or depth > 10 then return end
+  seen[f] = true
+  for _, child in ipairs(childrenOf(f)) do
+    if isFrame(child) then
+      if mcall(child, "GetObjectType") == "StatusBar" then
+        out[#out + 1] = child
+      end
+      collectBars(child, out, seen, depth + 1)
+    end
+  end
+end
+
+--- The fill texture's file id — a plain number this client answers
+--- freely, unlike the bar's own (secret) numbers, which the walk
+--- never asks for.
+local function barTextureID(bar)
+  local tex = mcall(bar, "GetStatusBarTexture")
+  if not isFrame(tex) then return nil end
+  return tonumber(mcall(tex, "GetTexture"))
+end
+
+local function describePick(containerName, texture)
+  if texture then
+    return ("%s > StatusBar (texture %d)"):format(containerName, texture)
+  end
+  return ("%s > StatusBar"):format(containerName)
+end
+
+--- The container walk. Candidates are StatusBar descendants of the
+--- two tracking containers that are VISIBLE (the IsVisible chain is
+--- the client's own answer, ancestors included) with a real width.
+--- Selection: a visible candidate wearing the XP texture wins; a
+--- single visible candidate is accepted without it; several visible
+--- candidates with no texture match is a guess between live bars,
+--- and discovery refuses to guess — no pick, fail quiet.
+local function findContainerBar()
+  local visible = {}
+  for _, cname in ipairs(BAR_CONTAINERS) do
+    local container = rawget(_G, cname)
+    if isFrame(container) then
+      local bars = {}
+      collectBars(container, bars, {}, 0)
+      for _, bar in ipairs(bars) do
+        if mcall(bar, "IsVisible") == true then
+          local w = tonumber(mcall(bar, "GetWidth"))
+          if w and w > 0 then
+            visible[#visible + 1] = {
+              bar = bar, container = cname, texture = barTextureID(bar),
+            }
+          end
+        end
+      end
+    end
+  end
+  if #visible == 0 then return nil, nil end
+  for _, cand in ipairs(visible) do
+    if cand.texture == XP_BAR_TEXTURE then
+      return cand.bar, describePick(cand.container, cand.texture)
+    end
+  end
+  if #visible == 1 then
+    local cand = visible[1]
+    return cand.bar, describePick(cand.container, cand.texture)
+  end
+  return nil, nil
+end
 
 function XO.FindBar()
   for _, name in ipairs(BAR_CANDIDATES) do
@@ -144,6 +287,8 @@ function XO.FindBar()
       if firstBar then return firstBar, firstName end
     end
   end
+  local cbar, cdesc = findContainerBar()
+  if cbar then return cbar, cdesc end
   return nil, nil
 end
 
@@ -187,7 +332,9 @@ end
 
 -- ── Small guarded reads ───────────────────────────────────────────────
 local function call(obj, name, ...)
-  local f = type(obj) == "table" and obj[name]
+  local t = type(obj)
+  if t ~= "table" and t ~= "userdata" then return nil end
+  local f = obj[name]
   if type(f) ~= "function" then return nil end
   local ok, r = pcall(f, obj, ...)
   if not ok then return nil end
@@ -225,7 +372,13 @@ XO.FormatNumber = fmtNum
 --- XP. Reads the bar's geometry and visibility; writes only to our own
 --- frame. Every "nothing to say" case hides the overlay and says why
 --- in XO.state (guardrails 2 and 5).
-function XO.Draw()
+---
+--- Discovery runs again on EVERY full draw — pooled bar frames are
+--- reused without notice, so a pick is never trusted past the draw
+--- that made it. The one exception is the combat redraw (cachedOnly):
+--- it re-anchors to the cached pick and performs no discovery at all,
+--- because in combat a refresh is a redraw and nothing more.
+function XO.Draw(cachedOnly)
   local frame = XO.overlay
   local st = { visible = false }
   XO.state = st
@@ -237,9 +390,15 @@ function XO.Draw()
 
   if not XO.Enabled() then st.reason = "off" return hide() end
 
-  local bar, name = XO.FindBar()
+  local bar, name
+  if cachedOnly then
+    bar, name = XO._bar, XO._barDesc
+  else
+    bar, name = XO.FindBar()
+    XO._bar, XO._barDesc = bar, name
+  end
   XO.barName = name
-  if type(bar) ~= "table" then st.reason = "no-bar" return hide() end
+  if not isFrame(bar) then st.reason = "no-bar" return hide() end
 
   local shown = call(bar, "IsShown")
   if shown == false then st.reason = "bar-hidden" return hide() end
@@ -408,7 +567,11 @@ local function processPending()
       XO._scanDeferred = false
     end
   end
-  if wantDraw then XO.Draw() end
+  if wantDraw then
+    -- In combat the draw is a redraw only: the cached pick and the
+    -- cached totals, no discovery walk and no scan (guardrail 6).
+    if XO.InCombat() then XO.Draw(true) else XO.Draw() end
+  end
 end
 XO.ProcessPending = processPending
 
