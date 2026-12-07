@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.75-beta] - 2026-12-06
+
+### Fixed
+- **Bag-opening clicks now stand down in combat.** The Dec 6 taint audit cleared every path in the pack it could read except one: two of the pack's own click handlers — the upgrade toast's left click and the Upgrades tab's row click — call the client's bag openers directly, and a wrapped call does not wash an addon-called opener clean on this client. No incident convicts either site (the one captured blocked action named Healium, another addon), so this is insurance, not a fix for a proven block: while combat lockdown holds, neither click calls a bag opener. If your bags are already open the toast still flashes the upgrade's cell; if they are closed you get one quiet line — "Open your bags after combat to see this upgrade." Out of combat both clicks behave exactly as before.
+
 ## [0.3.70] - 2026-12-06
 
 The full release of the Defense-line fix: the 0.3.70 beta merged to main (PR #209) after it was verified in game in both specs. One line for the beta:
