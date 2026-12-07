@@ -45,6 +45,7 @@ TAB.HEADER_BAND_H = sizeToken("foragerBandH", 22)
 local ROW_H = sizeToken("foragerRowH", 18)
 local MAX_ROWS = 56
 local PANEL_X = sizeToken("foragerPanelX", 216)
+local LIST_W = sizeToken("foragerListW", 192)
 
 local function call(obj, name, ...)
   local f = type(obj) == "table" and obj[name]
@@ -274,7 +275,7 @@ local function build(host)
       T.space.sm, -(T.space.lg + T.space.sm))
     call(w.listPanel, "SetPoint", "BOTTOMLEFT", host, "BOTTOMLEFT",
       T.space.sm, T.space.sm)
-    call(w.listPanel, "SetWidth", 192 + T.space.md)
+    call(w.listPanel, "SetWidth", LIST_W + T.space.md)
   end
   local listHost = type(w.listPanel) == "table" and w.listPanel or host
 
@@ -347,10 +348,10 @@ local function build(host)
   if type(scroll) == "table" then
     call(scroll, "SetPoint", "TOPLEFT", listHost, "TOPLEFT", T.space.sm, -T.space.sm)
     call(scroll, "SetPoint", "BOTTOMLEFT", listHost, "BOTTOMLEFT", T.space.sm, T.space.sm)
-    call(scroll, "SetWidth", 192)
+    call(scroll, "SetWidth", LIST_W)
     local inner = C.NewFrame("Frame", nil, scroll)
     if type(inner) == "table" then
-      call(inner, "SetSize", 192, MAX_ROWS * ROW_H)
+      call(inner, "SetSize", LIST_W, MAX_ROWS * ROW_H)
       if type(scroll.SetScrollChild) == "function" then
         pcall(scroll.SetScrollChild, scroll, inner)
       end
@@ -381,7 +382,7 @@ local function build(host)
     if type(btn) == "table" then
       call(btn, "SetHeight", ROW_H)
       call(btn, "SetPoint", "TOPLEFT", content, "TOPLEFT", 0, -((i - 1) * ROW_H))
-      call(btn, "SetWidth", 192)
+      call(btn, "SetWidth", LIST_W)
       -- The hover card's surface: a fill and a hairline edge, both
       -- transparent at rest (paintRowHover owns the colours).
       if type(btn.SetBackdrop) == "function" then

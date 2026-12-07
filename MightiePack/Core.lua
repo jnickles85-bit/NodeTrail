@@ -339,6 +339,19 @@ SlashCmdList.MIGHTIEPACK = function(msg)
         pkg.Print(line)
       end
     end
+    -- The window's own build state (Window.lua's W._error): the window
+    -- is built lazily, behind a guard, so a client that refused it
+    -- leaves the pack running with no house and no trace anywhere but
+    -- here. Guarded like everything else in this branch: a build where
+    -- Window.lua never loaded has no state to report.
+    if type(pkg.Window) == "table" then
+      local werr = pkg.Window._error
+      if type(werr) == "string" and werr ~= "" then
+        pkg.Print("window error: " .. werr)
+      else
+        pkg.Print("window error: none")
+      end
+    end
     -- The turn-in XP overlay's probe line (Modules/XpOverlay): which XP
     -- bar frame discovery found on this client, or that none was found
     -- — the fail-quiet feature's one diagnostic, reported here because

@@ -518,6 +518,44 @@ form.scripts.OnHide(form)
 check(edit.hasFocus == false, "OnHide clears EditBox focus")
 check(callLog.clearFocus >= 1, "OnHide called ClearFocus")
 
+-- ── V3: the font fallback goes through T.SetFont ─────────────────────
+-- A client shape the main flow never builds: the EditBox has NO
+-- SetFontObject and none of the named font objects exist, so the
+-- popup reaches its last resort. The box still carries the client's
+-- own font file (every FontInstance does), and T.SetFont's contract
+-- is to keep that file and restate only the size — so the applied
+-- font must be the box's own path at 13. The pre-fix code named
+-- FRIZQT__ itself and fails this leg on the path.
+do
+  local savedCreate = CreateFrame
+  local savedChat, savedHi, savedNorm = ChatFontNormal, GameFontHighlight, GameFontNormal
+  ChatFontNormal, GameFontHighlight, GameFontNormal = nil, nil, nil
+  local legEdit = nil
+  CreateFrame = function(kind, name, parent, template)
+    local o = mkBase(kind or "Frame")
+    o.Name = name
+    if kind == "EditBox" then
+      o.SetFontObject = nil
+      o.GetFont = function() return "Fonts\\MORPHEUS.TTF", 12, "" end
+      legEdit = o
+    end
+    return o
+  end
+  local pkgF = {}
+  loadfile_into(root .. "/MightiePack/Core.lua", "MightiePack", pkgF)
+  loadfile_into(root .. "/MightiePack/Modules.lua", "MightiePack", pkgF)
+  loadfile_into(root .. "/MightiePack/Theme.lua", "MightiePack", pkgF)
+  loadfile_into(root .. "/MightiePack/BugReport.lua", "MightiePack", pkgF)
+  pkgF.OpenBugReport()
+  check(legEdit ~= nil, "V3: the fallback leg built its EditBox")
+  check(legEdit ~= nil and type(legEdit.font) == "table"
+    and legEdit.font[1] == "Fonts\\MORPHEUS.TTF" and legEdit.font[2] == 13,
+    "V3: the fallback kept the box's own font file at 13 via T.SetFont (got "
+      .. tostring(legEdit and legEdit.font and legEdit.font[1]) .. ")")
+  CreateFrame = savedCreate
+  ChatFontNormal, GameFontHighlight, GameFontNormal = savedChat, savedHi, savedNorm
+end
+
 if failed > 0 then
   io.stderr:write(failed .. " checks failed\n")
   os.exit(1)

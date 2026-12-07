@@ -1,0 +1,4 @@
+# Lua sources ship to a client that reads them as-is; keep their line
+# endings LF on every platform so a Windows checkout cannot rewrite the
+# tree (and the vendored pin's hashes) by checking it out.
+*.lua text eol=lf
