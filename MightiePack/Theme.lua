@@ -351,6 +351,12 @@ T.size = {
   foragerRowH = 18,   -- one Forager list/answer row (deliberately NOT snapped
                       -- to the 24 grid: the owner's in-game density check decides)
   foragerPanelX = 216, -- the Forager answer panel's left edge
+  foragerListW = 192, -- the Forager material list's one column width: the
+                      -- scroll frame, its content and its rows all take it
+  popupW = 520,       -- the bug / idea popup's frame width
+  popupH = 460,       -- the bug / idea popup's frame height
+  popupEditW = 488,   -- the popup's EditBox width (the hint spans it too)
+  popupEditH = 320,   -- the popup's EditBox height
   -- The ledger's columns and rows, from the approved drawing (V1 · Ledger).
   verdictGutter = 88, -- the marker above the verdict word, both in its colour
   changeCol = 110,    -- the right-aligned change column
