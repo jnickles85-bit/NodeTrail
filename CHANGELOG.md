@@ -8,6 +8,13 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.82b-beta] - 2026-12-07
+
+A re-publish of 0.3.82-beta with one follow-up fix to the loot recorder; everything in the 0.3.82-beta entry below is unchanged.
+
+### Fixed
+- **Forager records the item you actually took when a loot slot has no name.** The loot snapshot stored names in the order they were read, skipping any slot whose name could not be read (a coin slot, a failed read) — but the client's taken marks are real slot numbers, so every slot after a skipped one was paired with the wrong name: taking one item could record the next slot's item instead. The snapshot is now keyed by real slot number, gaps and all, so the item recorded is always the item that was looted.
+
 ## [0.3.82-beta] - 2026-12-07
 
 The round-2 audit fixes (Jia's second pass, every item checked in code by Hark before the build).
