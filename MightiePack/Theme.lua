@@ -167,6 +167,12 @@ T.pack = {
   -- gold on gold. Dark, like the pill words; inactive entries keep the
   -- accent/muted pair PaintNav already used.
   navActiveText   = { craft = "panelDeep" },
+  -- The turn-in XP overlay's segment (Modules/XpOverlay): the craft
+  -- gold family, stated warm and near-opaque so it can never be read
+  -- as the rested-XP shading, which is a pale blue extension of the
+  -- bar. The mark is the brighter gold, for the level-up cap.
+  xpSegment       = { craft = "gold", alpha = 0.9 },
+  xpSegmentMark   = { craft = "goldBright", alpha = 1 },
 }
 
 --- r, g, b, a for a token name. A pack token is resolved against the brand on
