@@ -209,6 +209,63 @@ finer-grained than "the scan finished".
 
 ---
 
+## 5. The Protection paladin leveling list follows Neo's order, not the compiled sheet's — **permanent, by owner decision (2026-12-06)**
+
+**What differs.** The `leveling` list nested in the three PALADIN Protection
+packs (`prot`, `prot_defensive`, `prot_offensive` — one record in
+`data/leveling_stat_priorities.json`, emitted into all three by the generator).
+Every other leveling list in the generated region is its spec's line in the
+owner's compiled priority sheet (Nov 29, 2026). The Protection record pointed
+at the sheet's compiled Protection line — Defense 440 first — so at leveling
+levels, where no character is near 440, every +Defense point outranked Stamina
+and Spell Power on the shipped path (the order profiles lead armour verdicts;
+the Protection weight reprice in `Weights.lua` moved none of them). The record
+now points at the sheet's Protection *leveling amendment* line (added to the
+sheet Dec 6, 2026), which carries Neo's Forever Protection paladin leveling
+order (research on build 71309):
+
+| question | compiled sheet line (before) | amendment line (now) |
+|---|---|---|
+| what tops the Protection leveling list? | Defense (capped 440) | Stamina |
+| where does Spell Power rank? | third, behind Defense and Stamina | second |
+| where does Defense rank? | first | last — tiebreaker only while leveling, still capped at 440 |
+| is Spirit ranked? | no | no — dead for Protection (mana comes from Shield Specialization block procs) |
+| is Armor ranked? | yes, tied with Block Chance | no — the amendment does not name it, so it is unranked while leveling |
+
+The full order as encoded: Stamina > Spell Power > Weapon Damage / Strength
+(tied) > Block Chance > Hit (the doc's 5% same-level melee cap) > Agility >
+Intellect > Defense (440 cap). Two of the amendment's own notes ride in the
+line as notes only — weapon damage and Strength *lead* at levels 1–19, and
+Block Chance is a damage stat from 40 — because the tier format has no
+level-band field; they do not change the ranking at other levels. Hit stands
+alone ahead of Agility rather than tied with it: a capped stat tied with
+others takes its own tier under the generator's standing rule.
+
+**Why it is deliberate, not stale.** The owner's ruling (Dec 6, 2026), on Neo's
+research and Blizzard's Nov 17, 2026 Soulforge hotfix note ("leaning more into
+Paladin tanks favoring Spell Power as their primary stat for dealing damage").
+The record is marked DIRECTIONAL in its order note and in the emitted source
+string, the convention the weight tables' directional overrides use. Holy and
+Retribution keep their own leveling lists (the sheet's Holy and Retribution
+lines); no other class's list changes, and the StatOrders register is
+untouched — ruling D1 still describes the published claims; this entry is the
+pack's own leveling list for one spec, diverging from the sheet's compiled
+line on the owner's word.
+
+**Where it lives.** `data/leveling_stat_priorities.json` (the Protection
+record) and the sheet's amendment line, emitted into `ChestAdvisor/Verdict.lua`
+by `tools/gen_wowhead_priorities.py`; the vendored diff rides
+`ChestAdvisor__Verdict.lua.patch`. The fixture that pins it is
+`tests/touchstone_prot_leveling_order_spec.lua`: the encoded order, the four
+leveling pairs through the shipped path, the leveling-to-dungeon handoff, and
+the Holy/Retribution lists' unchanged sequences.
+
+**What it would take to retire.** The owner ruling Neo's order wrong for
+leveling, or the sheet's compiled line being revised to match (the record
+then points back at the compiled line and this entry goes).
+
+---
+
 ## Keeping this document true
 
 - A new behaviour divergence needs an entry here **in the same commit** as the patch
