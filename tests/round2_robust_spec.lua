@@ -25,6 +25,9 @@
 --   B23 pkg.Print and the Options fallback prints survive a nil
 --       DEFAULT_CHAT_FRAME; the panel is built with the T.NewFrame kit.
 --   B26 the Options state word is repaired on every SyncOptionsRows.
+--   B26 follow-up (0.3.84b): the state word is anchored to its own row —
+--       on the .84 beta both words sat on the card's centre-right point,
+--       so one "on" floated between the two module rows.
 --
 -- Run from the repo root:  lua5.1 tests/round2_robust_spec.lua
 
@@ -595,6 +598,108 @@ do
   end
   check(sawStateWord,
     "B26: the state word is created or repaired on a later SyncOptionsRows")
+end
+
+-- ═══ B26 follow-up: the state word rides its own row ═════════════════════
+do
+  -- Live on the .84 beta (Dec 7): in Pack Settings the module state
+  -- words were misplaced — a single "on" floated between the Touchstone
+  -- and Forager rows. Both words ARE created and set, but each was
+  -- anchored once, at creation, to the module CARD's centre-right
+  -- (SetPoint "RIGHT" to the card's "RIGHT", y = 0), so the two words
+  -- stacked on the same point and overlapped. The checkbox beside each
+  -- word is re-anchored per row on every sync; the word's point never
+  -- was. The fix re-anchors the word in the same pass: right edge on
+  -- the card, vertical centre on its own row's band. The widgets here
+  -- RECORD their points; the assertions read each word's surviving
+  -- anchor after a sync. On the pre-fix code both words keep the one
+  -- shared card-centre anchor and every position check below fails.
+  local words = {}
+  local function fakeWidget()
+    local w = { text = nil, checked = false, points = {} }
+    function w:SetPoint(p, rel, rp, x, y)
+      self.points[#self.points + 1] =
+        { point = p, relTo = rel, relPoint = rp, x = x, y = y }
+    end
+    function w:ClearAllPoints() self.points = {} end
+    function w:SetText(t) self.text = t end
+    function w:GetText() return self.text end
+    function w:SetTextColor() end
+    function w:SetSize() end
+    function w:SetHeight() end
+    function w:SetWidth() end
+    function w:SetScript() end
+    function w:Show() end
+    function w:Hide() end
+    function w:SetChecked(v) self.checked = v end
+    function w:GetChecked() return self.checked end
+    function w:Disable() end
+    function w:SetJustifyH() end
+    return w
+  end
+  local T = {
+    font = {}, space = { sm = 8, md = 16, lg = 24, xl = 32, xs = 4 },
+    size = { rowPitch = 32, subIndent = 24, sectionGap = 24, gearForW = 220 },
+    R = function() return 1, 1, 1, 1 end,
+    NewFrame = function() return fakeWidget() end,
+    Text = function(_, _, _, text)
+      local w = fakeWidget()
+      w.text = text
+      -- Only the state words are born with an empty text (Options.lua's
+      -- word creation is the one label call with "").
+      if text == "" then words[#words + 1] = w end
+      return w
+    end,
+    Rule = function() return fakeWidget() end,
+    Panel = function() return fakeWidget() end,
+  }
+  local pkg = {
+    Theme = T,
+    moduleOrder = { "Touchstone", "Forager" },
+    modules = {
+      Touchstone = { title = "Touchstone" },
+      Forager = { title = "Forager" },
+    },
+    IsModuleEnabled = function() return false end,
+    SetModuleEnabled = function() end,
+    EnableModules = function() end,
+    Print = function() end,
+    PackVersion = function() return "0.3.84-beta" end,
+    GetAddOnMeta = function() return "16001" end,
+    VersionLabel = function(v) return "v" .. tostring(v) end,
+  }
+  CreateFrame = function() return fakeWidget() end
+  StaticPopupDialogs = {}
+  StaticPopup_Show = function() end
+  loadInto("Options.lua", pkg)
+  pkg.SyncOptionsRows()
+
+  check(#words == 2,
+    "B26 follow-up: both modules got a state word (got " .. #words .. ")")
+  local pad, pitch = T.space.md, T.size.rowPitch
+  local rowTop1 = pad + pitch       -- first row band's top, below the heading
+  local rowTop2 = rowTop1 + pitch   -- second row band (Touchstone off: no sub-row)
+  local function lastPoint(w) return w and w.points[#w.points] or nil end
+  local p1, p2 = lastPoint(words[1]), lastPoint(words[2])
+  check(words[1] ~= nil and words[1].text == "off"
+    and words[2] ~= nil and words[2].text == "off",
+    "B26 follow-up: the recorded words carry the row state text")
+  check(p1 ~= nil and p1.point == "RIGHT" and p1.relPoint == "TOPRIGHT",
+    "B26 follow-up: word 1 anchors RIGHT to the card's TOPRIGHT (got "
+    .. tostring(p1 and p1.relPoint) .. ")")
+  check(p1 ~= nil and p1.x == -pad and p1.y == -(rowTop1 + pitch / 2),
+    "B26 follow-up: word 1 sits at the first row's vertical centre (y="
+    .. tostring(p1 and p1.y) .. ", want " .. tostring(-(rowTop1 + pitch / 2)) .. ")")
+  check(p2 ~= nil and p2.point == "RIGHT" and p2.relPoint == "TOPRIGHT",
+    "B26 follow-up: word 2 anchors RIGHT to the card's TOPRIGHT (got "
+    .. tostring(p2 and p2.relPoint) .. ")")
+  check(p2 ~= nil and p2.x == -pad and p2.y == -(rowTop2 + pitch / 2),
+    "B26 follow-up: word 2 sits at the second row's vertical centre (y="
+    .. tostring(p2 and p2.y) .. ", want " .. tostring(-(rowTop2 + pitch / 2)) .. ")")
+  check(p1 ~= nil and p2 ~= nil and p1.y ~= p2.y,
+    "B26 follow-up: the two words do not share an anchor")
+  check(p1 ~= nil and p2 ~= nil and p1.relTo == p2.relTo,
+    "B26 follow-up: both words anchor to the same card")
 end
 
 if failed == 0 then
