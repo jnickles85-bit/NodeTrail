@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.84-beta] - 2026-12-07
+
+### Fixed
+- **Robustness round (Jia's round-2 audit, PR F).** A batch of small, defensive fixes across the pack's own files, each pinned by a spec: the main window caches its frame only once the build has finished (a failed build can be retried, and art paths resolve through the theme's guarded helper, never a raw host call); the bug-report popups hide at birth and roll back a half-drawn skin before the flat fallback paints; /mp status reads both GetBuildInfo shapes this client family returns and prints "unknown" when NodeTrail's presence cannot be told; every version string goes through the one PackVersion strip, so a source checkout reads "dev" on every surface; Touchstone stays inert whenever the standalone-detection record is missing or uncertain, not only when the skip flag survived; the error handler counts itself installed only once the client accepts it, and stops listening for addon loads after that; a corrupt MightiePackDB, StatForgeDB or ForagerDB is kept under a `_corrupt` key with one chat line instead of being silently discarded; the Forager's deferred badge refresh can retry after a failed registration, an empty finds table no longer counts as coverage, and malformed recorded spots are skipped rather than erroring; the Pack Settings state word is repaired on every panel sync; and the last hard-coded tooltip whites, sizes and chat prefixes moved onto theme tokens.
+
 ## [0.3.78] - 2026-12-06
 
 The full release of the taint follow-up and XP-overlay stack: the 0.3.74-0.3.77 branch betas merged to main (PRs #213, #214, #215, #216) after the betas were verified in game - the overlay's gold segment and tooltip were confirmed live on the owner's hunter, and the reporter rewording came from his own captured blocked-action line, which named Healium, not MightiePack. One line per beta:

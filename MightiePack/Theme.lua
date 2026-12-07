@@ -351,6 +351,16 @@ T.size = {
   foragerRowH = 18,   -- one Forager list/answer row (deliberately NOT snapped
                       -- to the 24 grid: the owner's in-game density check decides)
   foragerPanelX = 216, -- the Forager answer panel's left edge
+  foragerListRows = 56, -- the Forager list pool's cap (Window/ForagerTab.lua):
+                      -- the worst-case ListRows length the shipped Data.lua
+                      -- can produce, asserted by tests/round2_robust_spec.lua
+  gearForW = 220,     -- the Pack Settings "Gear for" button's width
+  pinButtonW = 120,   -- the Forager "Show on map" button's width
+  pinButtonH = 22,    -- ... and its height
+  diamond = 7,        -- the Forager category headers' diamond ornament size
+  artCorner = 24,     -- the panel art's corner slice, stated once: the window
+                      -- fill, the frame ring, slice9, the sidebar and the bug
+                      -- popup all slice the shipped art at this corner
   -- The ledger's columns and rows, from the approved drawing (V1 · Ledger).
   verdictGutter = 88, -- the marker above the verdict word, both in its colour
   changeCol = 110,    -- the right-aligned change column
@@ -360,6 +370,14 @@ T.size = {
   summaryStrip = 32,  -- the V4 summary line + meter, under the tab strip (on the grid)
   meter = 3,          -- the summary meter's thickness
 }
+
+-- ── Chat prefixes ─────────────────────────────────────────────────────────
+-- The pack's two chat voices, stated once: pkg.Print's green name and the
+-- dev reporter's red one. Core.lua and ErrorHandler.lua load BEFORE this
+-- file, so they resolve these at call time through pkg.Theme and fall back
+-- to the plain name when the theme is absent — the colour lives here only.
+T.chatPrefix = "|cff33ff99MightiePack|r: "
+T.chatPrefixDev = "|cffff6b6bMightiePack dev|r: "
 
 -- ── Alphas ────────────────────────────────────────────────────────────────
 -- Stated opacities that are not a colour token's own derivation.
@@ -789,7 +807,7 @@ end
 -- unresolvable path is a quiet nil — the caller keeps its flat surface,
 -- exactly as the sidebar does when its art cannot be resolved.
 
-local ART_CORNER = 24  -- the panel art's corner slice, as the ring draws it
+local ART_CORNER = T.size.artCorner  -- the panel art's corner slice (token)
 
 local function artPath(name)
   local sf = rawget(_G, "StatForge")
@@ -798,6 +816,16 @@ local function artPath(name)
     if ok and type(p) == "string" and p ~= "" then return p end
   end
   return nil
+end
+
+--- The guarded asset-path helper (audit round 2, B4): the ONLY route a
+--- pack surface may take to SF.AssetPath. Pcall'd, and a host that answers
+--- nil (or a non-string, or an empty string) is NOT cached as a path — the
+--- caller gets nil and keeps its flat fallback, and a later call may still
+--- succeed once the body has loaded. Window.lua's fill/ring/sidebar and
+--- BugReport.lua's popup skin all resolve through here.
+function T.AssetPath(name)
+  return artPath(name)
 end
 
 local function artTexture(host, path, layer)

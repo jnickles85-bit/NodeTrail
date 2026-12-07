@@ -336,21 +336,8 @@ function W.PaintNavAll()
   end
 end
 
---- The tab-level painter, kept for the callers that think in tabs: a tab
---- id repaints the nav entries that belong to it.
-function W.PaintTab(id)
-  if id == "touchstone" then
-    W.PaintNav("upgrades")
-    W.PaintNav("log")
-    W.PaintNav("options")
-  else
-    W.PaintNav(id)
-  end
-  return true
-end
-
-function W._Ensure()
-  if type(W.frame) == "table" then return W.frame end
+--- The window build itself, run only through W._Ensure's guard below.
+local function buildWindow()
   if type(CreateFrame) ~= "function" then
     W._error = "CreateFrame is not available on this client"
     return nil
@@ -361,7 +348,13 @@ function W._Ensure()
     W._error = "CreateFrame refused the window frame"
     return nil
   end
-  W.frame = f
+  -- W.frame is NOT assigned here (audit round 2, B4): it is cached only at
+  -- the end of this build, so a build that fails midway leaves nothing
+  -- cached and the next open retries the whole build. The frame IS named
+  -- as the in-progress build, so a re-entrant _Ensure from inside the
+  -- build (a tab renderer reaching the window mid-build) is handed this
+  -- frame instead of starting a second, recursive build.
+  W._inProgress = f
   call(f, "SetSize", W.WIDTH, W.HEIGHT)
   call(f, "SetFrameStrata", "DIALOG")
   -- ── The window frame does NOT take clicks (card t_cdee6bb6) ─────────────
@@ -406,7 +399,6 @@ function W._Ensure()
   -- The colour is the theme's windowBg (the body's brand bg, ours for alpha):
   -- one palette, and the fill is still opaque so the interior never goes
   -- see-through over live terrain (AC-N7).
-  local SF = rawget(_G, "StatForge")
   local bg = newFrame("Frame", W.NAME .. "Background", f, "BackdropTemplate")
   if type(bg) == "table" then
     W.bg = bg
@@ -424,10 +416,14 @@ function W._Ensure()
     -- (the owner's v0.3.22-beta screenshots). If the art cannot be
     -- resolved, the flat fill stands instead.
     local fillDrawn = false
-    if type(SF) == "table" and type(SF.AssetPath) == "function"
-      and type(bg.CreateTexture) == "function" then
-      local path = SF.AssetPath("panel-fill.tga")
-      local T3, CORNER = 1 / 3, 24
+    -- A nil path is not cached or drawn (audit round 2, B4): the guarded
+    -- helper answers nil when the host cannot resolve the art, and the
+    -- flat fill below stands instead.
+    local fillPath = type(T.AssetPath) == "function"
+      and T.AssetPath("panel-fill.tga") or nil
+    if fillPath and type(bg.CreateTexture) == "function" then
+      local path = fillPath
+      local T3, CORNER = 1 / 3, T.size.artCorner
       local fr, fg, fb, fa = T.R("windowBg")
       local pieces = {}
       local function fpiece(coords, point, relPoint, x, y, w, h,
@@ -493,10 +489,11 @@ function W._Ensure()
   -- fill: the fill is W.bg above; a bgFile here would sit in DIALOG, above
   -- every hosted body, which is exactly the defect t_5d0cc41a fixed. If the
   -- art cannot be resolved, the old hairline backdrop stands instead.
-  if not ringDrawn and type(SF) == "table" and type(SF.AssetPath) == "function"
-    and type(f.CreateTexture) == "function" then
-    local path = SF.AssetPath("panel-edge.tga")
-    local T3, CORNER = 1 / 3, 24
+  local ringPath = (not ringDrawn) and type(T.AssetPath) == "function"
+    and T.AssetPath("panel-edge.tga") or nil
+  if ringPath and type(f.CreateTexture) == "function" then
+    local path = ringPath
+    local T3, CORNER = 1 / 3, T.size.artCorner
     local r, g, b = T.R("cardLine")
     local pieces = {}
     local function piece(coords, point, relPoint, x, y, w, h, point2, relPoint2, x2, y2)
@@ -586,7 +583,7 @@ function W._Ensure()
     if type(host) ~= "table" or type(host.CreateTexture) ~= "function" then
       return nil
     end
-    local T3, CORNER = 1 / 3, 24
+    local T3, CORNER = 1 / 3, T.size.artCorner
     local pieces = {}
     local function piece(coords, point, relPoint, x, y, w, h,
                          point2, relPoint2, x2, y2)
@@ -678,23 +675,26 @@ function W._Ensure()
       local wr, wg, wb, wa = T.R("white")
       call(side, "SetBackdropColor", wr, wg, wb, wa)
       W.sidebarArt = sideArtId
-      if type(SF) == "table" and type(SF.AssetPath) == "function" then
+      if type(T.AssetPath) == "function" then
         local er, eg, eb = T.R("cardLine")
-        local edge = slice9(side, SF.AssetPath("panel-edge.tga"), "BORDER",
-          er, eg, eb, 1, false)
+        local edgePath = T.AssetPath("panel-edge.tga")
+        local edge = edgePath and slice9(side, edgePath, "BORDER",
+          er, eg, eb, 1, false) or nil
         if edge then W.sidebarEdge = edge end
       end
       sideDrawn = true
     end
-    if not sideDrawn and type(SF) == "table" and type(SF.AssetPath) == "function" then
+    if not sideDrawn and type(T.AssetPath) == "function" then
       local sr, sg, sb, sa = T.R("sidebarBg")
-      local fill = slice9(side, SF.AssetPath("panel-fill.tga"), "BACKGROUND",
-        sr, sg, sb, sa, true)
+      local fillPath = T.AssetPath("panel-fill.tga")
+      local fill = fillPath and slice9(side, fillPath, "BACKGROUND",
+        sr, sg, sb, sa, true) or nil
       if fill then
         W.sidebarFill = fill
         local er, eg, eb = T.R("cardLine")
-        local edge = slice9(side, SF.AssetPath("panel-edge.tga"), "BORDER",
-          er, eg, eb, 1, false)
+        local edgePath = T.AssetPath("panel-edge.tga")
+        local edge = edgePath and slice9(side, edgePath, "BORDER",
+          er, eg, eb, 1, false) or nil
         if edge then W.sidebarEdge = edge end
         sideDrawn = true
       end
@@ -970,11 +970,15 @@ function W._Ensure()
   W.hosts = {}
   for _, id in ipairs(W.TABS) do
     local host = newFrame("Frame", nil, f)
-    call(host, "SetPoint", "TOPLEFT", f, "TOPLEFT",
-      T.size.sidebarW + T.space.md, -T.space.md)
-    call(host, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", -T.space.md, T.space.md)
-    call(host, "Hide")
-    W.hosts[id] = host
+    -- A host the client refused is not cached (audit round 2, B4): a nil in
+    -- this table would read as "built" to every later caller.
+    if type(host) == "table" then
+      call(host, "SetPoint", "TOPLEFT", f, "TOPLEFT",
+        T.size.sidebarW + T.space.md, -T.space.md)
+      call(host, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", -T.space.md, T.space.md)
+      call(host, "Hide")
+      W.hosts[id] = host
+    end
   end
 
   -- ESC closes the ONE window. StatForgeMainFrame is dropped from the list at
@@ -989,6 +993,27 @@ function W._Ensure()
   end
   W.SelectTab(W.current or W.DEFAULT_TAB)
   call(f, "Hide")
+  -- The build completed: only NOW is the frame cached (audit round 2, B4).
+  W.frame = f
+  return f
+end
+
+--- Ensure the window exists. The build runs under a guard (audit round 2,
+--- B4): a re-entrant call from inside the build returns the in-progress
+--- frame rather than recursing, and a build that THROWS caches nothing —
+--- the in-progress marker is cleared, the error is recorded on W._error,
+--- and the next call retries the whole build.
+function W._Ensure()
+  if type(W.frame) == "table" then return W.frame end
+  if W._building then return W._inProgress end
+  W._building = true
+  local ok, f = pcall(buildWindow)
+  W._building = false
+  W._inProgress = nil
+  if not ok then
+    W._error = tostring(f)
+    return nil
+  end
   return f
 end
 

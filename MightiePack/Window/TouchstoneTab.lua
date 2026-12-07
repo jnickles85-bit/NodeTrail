@@ -58,7 +58,7 @@ local function say(text)
 end
 
 --- The tab's renderer.
-function T.Render()
+function TAB.Render()
   local host = W.hosts and W.hosts.touchstone
   if type(host) ~= "table" then return false end
   local state = W.TouchstoneState()
@@ -95,9 +95,6 @@ end
 -- vendored module to repaint.
 if type(SF) == "table" and type(W) == "table" then
   W._sfShowMain = type(SF.ShowMain) == "function" and SF.ShowMain or nil
-  W._sfHideMain = type(SF.HideMain) == "function" and SF.HideMain or nil
-  W._sfToggleMain = type(SF.ToggleMain) == "function" and SF.ToggleMain or nil
-  W._sfIsMainShown = type(SF.IsMainShown) == "function" and SF.IsMainShown or nil
   W._sfRefresh = type(SF.RefreshActiveTab) == "function" and SF.RefreshActiveTab or nil
   -- Captured, NOT replaced: the page route below calls the original, and
   -- the body's own callers keep reaching the vendored function untouched.
@@ -153,7 +150,15 @@ if type(SF) == "table" and type(W) == "table" then
       if not res[1] and type(pkg.ReportCaughtError) == "function" then
         pkg.ReportCaughtError("the page route", res[2])
       end
-      return unpack(res)
+      -- Version-safe unpack (audit round 2): the global `unpack` is Lua
+      -- 5.1's; 5.2+ moved it to table.unpack. Resolve whichever this
+      -- client carries instead of assuming the bare global.
+      local unpackFn = unpack
+      if type(unpackFn) ~= "function" and type(table) == "table" then
+        unpackFn = rawget(table, "unpack")
+      end
+      if type(unpackFn) == "function" then return unpackFn(res) end
+      return res[1], res[2]
     end
     return false
   end
@@ -175,5 +180,5 @@ if type(SF) == "table" and type(W) == "table" then
 end
 
 if type(W) == "table" and type(W.OnSelect) == "function" then
-  W.OnSelect("touchstone", T.Render)
+  W.OnSelect("touchstone", TAB.Render)
 end

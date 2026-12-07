@@ -123,7 +123,26 @@ local WINDOW_FILES = {
   "Window/ForagerTab.lua",
   "Options.lua",
   "BugReport.lua",
+  -- Extended (audit round 2, V-B): the loader, the error handler, the XP
+  -- overlay and the Forager core state colours in chat and tooltips too,
+  -- so they answer to the same one-palette rule.
+  "Core.lua",
+  "ErrorHandler.lua",
+  "Modules/XpOverlay/Core.lua",
+  "Modules/Forager/Core.lua",
 }
+
+-- An INTEGER colour triple at a colour call site: `AddLine(text, 1, 1, 1,
+-- true)` states white without naming the token. The fractional check below
+-- cannot see it (no component carries a `.`), so colour calls are checked
+-- for the all-ones triple explicitly (audit round 2, V-B).
+local function hasIntegerColourTriple(line)
+  if not (line:find("AddLine", 1, true) or line:find("SetTextColor", 1, true)
+    or line:find("SetVertexColor", 1, true)) then
+    return false
+  end
+  return line:find("[%(%s,]1%s*,%s*1%s*,%s*1[%s,%)]") ~= nil
+end
 
 -- `{ 0.12, 0.34, 0.56 }` — a colour triple/quad written inline anywhere.
 local function hasColourLiteral(line)
@@ -139,6 +158,14 @@ local function hasColourLiteral(line)
   end
   return false
 end
+
+-- The one sanctioned exception: ErrorHandler.lua's sanitizer BUILDS an
+-- AddOns-relative path string for display in a bug report (it rewrites a
+-- player's absolute path into a shareable relative one). That is string
+-- surgery on a report, not a texture the UI draws — the texture-path rule
+-- does not apply to it, and it is exempted by name here rather than
+-- rewritten to dodge the pattern.
+local TEXTURE_PATH_EXEMPT = { ["ErrorHandler.lua"] = true }
 
 local offenders = {}
 for _, rel in ipairs(WINDOW_FILES) do
@@ -157,7 +184,11 @@ for _, rel in ipairs(WINDOW_FILES) do
       if hasColourLiteral(line) then
         offenders[#offenders + 1] = rel .. ":" .. i .. " inline colour triple"
       end
-      if line:find("Interface\\\\", 1, true) then
+      if hasIntegerColourTriple(line) then
+        offenders[#offenders + 1] = rel .. ":" .. i .. " integer colour triple"
+      end
+      if line:find("Interface\\\\", 1, true)
+        and not TEXTURE_PATH_EXEMPT[rel] then
         offenders[#offenders + 1] = rel .. ":" .. i .. " hard-coded texture path"
       end
     end
