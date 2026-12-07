@@ -451,6 +451,12 @@ T.artOrder = {
 -- A by-choice slot's entry is { choice = <its choice> } and nothing else.
 T.artStatus = {}
 
+-- Set by Window.lua when its PaintNav self-heal builds a nav plate that
+-- the button's first build failed to make (Dec 6, 2026): the plate
+-- arrived late, on a repaint. T.ArtReport's tabHi line says so, so a
+-- healed plate is never mistaken for one that was always there.
+T.navPlateLazyBuilt = false
+
 local artProbeTex
 local function artProbe()
   if artProbeTex then return artProbeTex end
@@ -579,7 +585,11 @@ function T.ArtReport()
       local st = T.artStatus[slot] or {}
       local function mark(ok) return ok and "loaded" or "MISSING" end
       if spec.choice then
-        lines[#lines + 1] = ("%s: %s"):format(spec.label, tostring(spec.note))
+        local line = ("%s: %s"):format(spec.label, tostring(spec.note))
+        if slot == "tabHi" and T.navPlateLazyBuilt then
+          line = line .. " (plate built lazily, on a repaint)"
+        end
+        lines[#lines + 1] = line
       else
         local using
         if st.using then
