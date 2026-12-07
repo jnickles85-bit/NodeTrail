@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.77-beta] - 2026-12-06
+
+### Fixed
+- **The turn-in XP overlay finds the XP bar on this client.** The 0.3.76 overlay looked for the bar under frame names this fork does not carry, so on the owner's client it quietly found nothing — "/mp status" reported "xp bar: none" while his log held twelve finished quests. The bar here lives inside the client's status-tracking containers as an unnamed pooled frame, so the overlay now finds it by structure instead: it walks the containers, considers only bars that are actually visible, and prefers the one wearing the XP bar's own fill. If several bars are visible and none can be identified as the XP bar, it still fails quietly rather than guess. /mp status now reports the bar's structural identity (for example "MainStatusTrackingBarContainer > StatusBar (texture 8143695)").
+
 ## [0.3.76-beta] - 2026-12-06
 
 ### Added
