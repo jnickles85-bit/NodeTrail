@@ -63,7 +63,10 @@ function T.Render()
   if type(host) ~= "table" then return false end
   local state = W.TouchstoneState()
   if state ~= "ready" then
-    say(W.MODULE_OFF_TEXT.touchstone)
+    -- Each state its own sentence (audit round 2, B7): missing, off and
+    -- inert are different problems. The old line sent every one of them to
+    -- Pack Settings, which fixes only "off".
+    say(W.TOUCHSTONE_STATE_TEXT[state] or W.MODULE_OFF_TEXT.touchstone)
     return false
   end
   local fs = body(host)
@@ -104,7 +107,10 @@ if type(SF) == "table" and type(W) == "table" then
   W._sfSelectTab = type(SF.SelectTab) == "function" and SF.SelectTab or nil
 
   SF.ShowMain = function(tabId)
-    W.Open("touchstone")
+    -- The seam reports W.Open's real result (audit round 2, B8): a caller
+    -- that asks whether the window opened deserves the window's answer,
+    -- not an unconditional true.
+    local opened = W.Open("touchstone")
     -- An explicit inner tab (Upgrades / Log / Settings) still wins, exactly as
     -- the vendored ShowMain's own argument did.
     if type(tabId) == "string" and type(SF.SelectTab) == "function" then
@@ -115,7 +121,7 @@ if type(SF) == "table" and type(W) == "table" then
     end
     -- The sidebar's accent follows the page this landed on.
     if type(W.PaintNavAll) == "function" then pcall(W.PaintNavAll) end
-    return true
+    return opened
   end
 
   SF.HideMain = function()

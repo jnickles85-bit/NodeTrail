@@ -8,6 +8,23 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.83-beta] - 2026-12-07
+
+Jia's round-2 audit fixes, PR E: the window's edges, the XP overlay's edges, and the README.
+
+### Fixed
+- **The Touchstone tab names the actual problem.** When Touchstone cannot show, the tab used to print "Touchstone is off. Turn it on in Pack Settings." for every failure. Missing, off and inert are now three different sentences: only "off" sends you to Pack Settings, and the inert sentence says the standalone Touchstone folder is installed (remove that folder from AddOns, then reload) — the one fix that actually un-inerts it.
+- **Bare `/touchstone`, `/sf` and `/statforge` switch instead of closing.** If the window is open on another tab, the bare command now lands it on Touchstone, as the README always promised; it closes only when the window is already on Touchstone.
+- **Your last Touchstone page is remembered across sessions again.** The first window attach of a session used to force the Upgrades page, stomping the saved inner tab; it now restores the page you left (an explicit page, like `/touchstone options`, still wins). The window seam also reports honestly whether the window opened.
+- **Turn-ins that land exactly on the next level now say so.** The XP overlay's level-up mark and the tooltip's "Enough to reach level N" line used to require XP to spare, so an exactly-enough haul drew a full gold segment that claimed nothing. An exact reach now shows the mark and the level line (with no "to spare" — there is none).
+- **The XP overlay stays off when it is off.** A disabled overlay used to keep answering quest events and running its update loop behind the hidden frame. It now ignores quest events entirely; and turning it on during combat draws from the cache only — no quest scan, no bar discovery — with the real scan following when combat ends.
+- **The window's close button survives a client that refuses its template.** The fallback art was gated on the button lacking a method every button has, so it never fired; it now checks whether the button actually has a normal texture, and sizes the fallback from the theme.
+- **Forager: a wrapped zone row no longer overprints the next row.** Zone rows in the answer column now advance by their measured height, the same rule plain lines already followed, and the row's label spans the row so the measurement is real.
+- **Forager: "Show on map" tells the truth and shows the map.** The button used to report success on the attempt alone; it now reports success only when the waypoint actually landed, and on success it opens the world map on the pinned zone, the way clicking a zone row does.
+
+### Documentation
+- **README drift fixed (B24).** Glyphs are stated as default on; the window is described with its three tabs, Forager included; the slash table gains `/mp texcheck`, `/up context`, `/up talents`, `/up bagmark` and `/touchstone probe reset <spec>`; the retired words name `/mp herbs` and `/mp skinning`; and the Layout inventory lists the files that actually ship (Forager, the XP overlay, the fonts, and the full Touchstone tree).
+
 ## [0.3.78] - 2026-12-06
 
 The full release of the taint follow-up and XP-overlay stack: the 0.3.74-0.3.77 branch betas merged to main (PRs #213, #214, #215, #216) after the betas were verified in game - the overlay's gold segment and tooltip were confirmed live on the owner's hunter, and the reporter rewording came from his own captured blocked-action line, which named Healium, not MightiePack. One line per beta:

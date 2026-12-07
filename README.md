@@ -68,6 +68,7 @@ registers `/touchstone`, `/sf`, and `/statforge` on one handler, and `/ts`,
 |---------|-------------|
 | `/mp` or `/mp options` or `/mp config` | Open the MightiePack window on its **Pack Settings** tab |
 | `/mp status` | Print pack version, interface, client build, and module on/off state |
+| `/mp texcheck` **(diag)** | Report which Phase 2 art textures this client carries, per art slot |
 | `/mp bug` | Open the bug report popup (no upload — copy and paste into Discord) |
 | `/mp idea [area]` | Open the idea popup (optional area: nodetrail, touchstone, skinning, general) |
 | `/touchstone` (aliases `/sf`, `/statforge`) | Open the MightiePack window on its **Touchstone** tab |
@@ -75,11 +76,14 @@ registers `/touchstone`, `/sf`, and `/statforge` on one handler, and `/ts`,
 | `/touchstone diag` or `diagnostics` **(diag)** | Open the Touchstone diagnostics panel |
 | `/touchstone doctor` **(diag)** | Print the diagnostics report and open the panel |
 | `/touchstone probe` **(diag)** | Run the deep probe into SavedVariables |
+| `/touchstone probe reset <spec>` **(diag)** | Clear the learned pool floors for one spec (e.g. `PALADIN.holy`) |
 | `/touchstone stats <itemlink>` **(diag)** | Print this client's `C_Item.GetItemStats` pairs for a pasted link |
 | `/ts` (aliases `/up`, `/upgrade`, `/chestadvice`) | Open the MightiePack window on its **Touchstone** tab |
 | `/ts help` | Print the advisor command list |
 | `/ts scale <0.5-1.5>` | Window scale (also the Settings slider; saved across `/reload`) |
 | `/up role <melee\|spell\|clear>` | Record the focus role for a hybrid class |
+| `/up context <leveling\|dungeon\|raid>` | What the advice is judged for (persisted per character; default leveling) |
+| `/up talents` | Show the talent trees Touchstone reads and what Auto picked (read-only) |
 | `/up spec [key\|name\|auto]` | Which spec Touchstone scores gear for (overrides talents and `/up role`) |
 | `/up tooltip <on\|off>` | Item-tooltip verdict line (default on) |
 | `/up detail <full\|compact\|upgrades>` | How much the tooltip shows (default full) |
@@ -87,7 +91,8 @@ registers `/touchstone`, `/sf`, and `/statforge` on one handler, and `/ts`,
 | `/up toast lifetime <seconds>` | Toast lifetime, 1–30 (default 3.5) |
 | `/up toasts` or `/up testtoast` **(diag)** | Raise one "Test Upgrade" toast now |
 | `/up toastdebug [on\|off\|dump]` **(diag)** | Trace every toast transition with timestamps |
-| `/up glyphs <on\|off>` | Colorblind-safe marker glyphs (default off) |
+| `/up glyphs <on\|off>` | Colorblind-safe marker glyphs (default on) |
+| `/up bagmark <on\|off>` | Green up-arrows on upgrades in your bags, the bank and quest rewards (default on) |
 | `/up reset` | Restore display defaults and clear a chosen Gear-for spec; does not clear `/up role` or the log |
 | `/up log` / `/up log clear` | Disagreement log (items you equipped that were not called an upgrade) |
 | `/up rescan` | Re-scan bags now |
@@ -95,11 +100,13 @@ registers `/touchstone`, `/sf`, and `/statforge` on one handler, and `/ts`,
 | `/up diag` **(diag)** | Write a SavedVariables + global diag record; print rows to chat |
 
 Retired Touchstone words (`/touchstone export`, `/touchstone gear`) print that
-those features are retired; they are not silently ignored.
+those features are retired; they are not silently ignored. The retired pack
+words `/mp herbs` and `/mp skinning` (and `/mp skindiag`) answer the same way:
+they moved out of the pack with NodeTrail, and the reply says so.
 
 ## Options
 - Open with `/mp`, `/mpack`, or `/mightiepack` — the window opens on Pack Settings.
-- The window has two tabs: **Touchstone** (the product) and **Pack Settings**.
+- The window has three tabs: **Touchstone** (the product), **Forager**, and **Pack Settings**.
 - Tick a module: turns on immediately, no reload.
 - Untick: confirm popup "Turn off <module>? This needs a UI reload." OK saves it off and runs ReloadUI(); Cancel (or Escape) keeps it on and re-ticks the box.
 - `/up`, `/upgrade`, `/chestadvice`, `/ts`, `/touchstone`, `/sf`, `/statforge` open the window on Touchstone.
@@ -110,26 +117,49 @@ Shipping addon (the CurseForge zip contains this folder only):
 
 ```
 MightiePack/MightiePack.toc
-MightiePack/Core.lua
-MightiePack/Modules.lua
-MightiePack/Theme.lua
-MightiePack/Options.lua
 MightiePack/BugReport.lua
+MightiePack/Core.lua
 MightiePack/ErrorHandler.lua
+MightiePack/Fonts/EBGaramond-SemiBold.ttf
+MightiePack/Fonts/OFL.txt
+MightiePack/Modules.lua
+MightiePack/Modules/Forager/Core.lua
+MightiePack/Modules/Forager/Data.lua
 MightiePack/Modules/Touchstone/Bootstrap.lua
-MightiePack/Modules/Touchstone/Constants.lua
-MightiePack/Modules/Touchstone/UI.lua
-MightiePack/Modules/Touchstone/OptionsTab.lua
-MightiePack/Modules/Touchstone/UpgradesTab.lua
-MightiePack/Modules/Touchstone/LogTab.lua
-MightiePack/Modules/Touchstone/Diagnostics.lua
-MightiePack/Modules/Touchstone/Probe.lua
-MightiePack/Modules/Touchstone/Integration.lua
-MightiePack/Modules/Touchstone/Core.lua
-MightiePack/Modules/Touchstone/ChestAdvisor/Verdict.lua
+MightiePack/Modules/Touchstone/ChestAdvisor/Arbitration.lua
 MightiePack/Modules/Touchstone/ChestAdvisor/ChestAdvisor.lua
+MightiePack/Modules/Touchstone/ChestAdvisor/Marks.lua
+MightiePack/Modules/Touchstone/ChestAdvisor/StatOrders.lua
+MightiePack/Modules/Touchstone/ChestAdvisor/Verdict.lua
+MightiePack/Modules/Touchstone/ChestAdvisor/card-edge.tga
+MightiePack/Modules/Touchstone/ChestAdvisor/compass.tga
 MightiePack/Modules/Touchstone/ChestAdvisor/marker.tga
+MightiePack/Modules/Touchstone/ChestAdvisor/medallion-mask.tga
+MightiePack/Modules/Touchstone/ChestAdvisor/medallion-ring.tga
+MightiePack/Modules/Touchstone/ChestAdvisor/panel-band.tga
+MightiePack/Modules/Touchstone/ChestAdvisor/panel-edge.tga
+MightiePack/Modules/Touchstone/ChestAdvisor/panel-fill.tga
+MightiePack/Modules/Touchstone/ChestAdvisor/pill-cap.tga
+MightiePack/Modules/Touchstone/ChestAdvisor/rail-log.tga
+MightiePack/Modules/Touchstone/ChestAdvisor/rail-settings.tga
+MightiePack/Modules/Touchstone/ChestAdvisor/rail-upgrades.tga
+MightiePack/Modules/Touchstone/ChestAdvisor/shadow.tga
+MightiePack/Modules/Touchstone/Constants.lua
+MightiePack/Modules/Touchstone/Core.lua
+MightiePack/Modules/Touchstone/Diagnostics.lua
+MightiePack/Modules/Touchstone/GearAPI.lua
+MightiePack/Modules/Touchstone/Integration.lua
+MightiePack/Modules/Touchstone/LogTab.lua
+MightiePack/Modules/Touchstone/OptionsTab.lua
+MightiePack/Modules/Touchstone/Probe.lua
+MightiePack/Modules/Touchstone/UI.lua
+MightiePack/Modules/Touchstone/UpgradesTab.lua
+MightiePack/Modules/Touchstone/Weights.lua
+MightiePack/Modules/XpOverlay/Core.lua
+MightiePack/Options.lua
+MightiePack/Theme.lua
 MightiePack/Window.lua
+MightiePack/Window/ForagerTab.lua
 MightiePack/Window/TouchstoneTab.lua
 ```
 
