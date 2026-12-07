@@ -602,9 +602,11 @@ local function paint()
   if type(T) ~= "table" or type(T.R) ~= "function" then return end
   local function paintTex(tex, token)
     if type(tex) ~= "table" or type(tex.SetColorTexture) ~= "function" then return end
-    local r, g, b = T.R(token)
-    local spec = type(T.pack) == "table" and T.pack[token] or nil
-    local a = (type(spec) == "table" and tonumber(spec.alpha)) or 1
+    -- T.R resolves the token's stated alpha itself since round-2
+    -- audit B17; this painter used to re-read the token's alpha field
+    -- by hand because T.R dropped it. The painted values are the
+    -- identical ones (xp_turnin_overlay_spec's P12 pins them).
+    local r, g, b, a = T.R(token)
     pcall(tex.SetColorTexture, tex, r, g, b, a)
   end
   paintTex(XO.seg, "xpSegment")
