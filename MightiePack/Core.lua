@@ -355,6 +355,100 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     else
       pkg.Print("NodeTrail: a separate addon, not installed")
     end
+  elseif first == "platediag" then
+    -- Diagnostic (v0.3.79b-beta, instrumentation only): the current nav
+    -- entry's plate, read live, plus the window build counters. Every
+    -- value is pcall-guarded: a failing or missing API prints n/a and
+    -- the command itself never errors. It changes nothing.
+    local W = type(pkg.Window) == "table" and pkg.Window or {}
+    local function diagStr(v)
+      if v == nil then return "n/a" end
+      return tostring(v)
+    end
+    local function callStr(obj, name)
+      if type(obj) ~= "table" or type(obj[name]) ~= "function" then return "n/a" end
+      local ok, v = pcall(obj[name], obj)
+      if not ok or v == nil then return "n/a" end
+      return tostring(v)
+    end
+    pkg.Print("platediag: tab=" .. tostring(W.current))
+    -- Resolve the current nav entry the same way the nav painting code
+    -- does (Window.lua's navActive): a page entry is current when the
+    -- window is on its tab and the body is showing its page; a plain
+    -- entry is current when the window is on its tab.
+    local btn = nil
+    if type(W.navButtons) == "table" and type(W.NAV) == "table" then
+      for _, e in ipairs(W.NAV) do
+        if type(e) == "table" and e.key then
+          local active = false
+          if e.page then
+            if W.current == e.tab then
+              local page = nil
+              local SF = rawget(_G, "StatForge")
+              if type(SF) == "table" and type(SF.ActiveTab) == "function" then
+                local okP, p = pcall(SF.ActiveTab)
+                if okP and type(p) == "string" then page = p end
+              end
+              if page ~= nil then
+                active = (page == e.page)
+              else
+                active = (e.page == "upgrades")
+              end
+            end
+          else
+            active = (W.current == e.tab)
+          end
+          if active then
+            btn = W.navButtons[e.key]
+            break
+          end
+        end
+      end
+    end
+    local plate = type(btn) == "table" and btn.artHi or nil
+    if type(plate) ~= "table" then
+      pkg.Print("  no plate")
+      pkg.Print("  buildEntries=" .. tostring(W._diagBuildEntries)
+        .. " buildRuns=" .. tostring(W._diagBuildRuns))
+    else
+      pkg.Print("  button=" .. tostring(btn) .. " plate=" .. tostring(plate))
+      pkg.Print("  shown=" .. callStr(plate, "IsShown")
+        .. " visible=" .. callStr(plate, "IsVisible"))
+      pkg.Print("  alpha=" .. callStr(plate, "GetAlpha")
+        .. " effectiveAlpha=" .. callStr(plate, "GetEffectiveAlpha"))
+      local vc = "n/a,n/a,n/a,n/a"
+      if type(plate.GetVertexColor) == "function" then
+        local ok, r, g, b, a = pcall(plate.GetVertexColor, plate)
+        if ok then
+          vc = diagStr(r) .. "," .. diagStr(g) .. "," .. diagStr(b) .. "," .. diagStr(a)
+        end
+      end
+      local sc = "none recorded"
+      if type(plate._diagPlateColor) == "table" then
+        local c = plate._diagPlateColor
+        sc = diagStr(c.r) .. "," .. diagStr(c.g) .. "," .. diagStr(c.b) .. "," .. diagStr(c.a)
+      end
+      pkg.Print("  vertexColor=" .. vc .. " setColor=" .. sc)
+      local parent = nil
+      if type(plate.GetParent) == "function" then
+        local ok, p = pcall(plate.GetParent, plate)
+        if ok then parent = p end
+      end
+      pkg.Print("  parent=" .. diagStr(parent)
+        .. " parentVisible=" .. callStr(parent, "IsVisible")
+        .. " parentIsCurrentButton="
+        .. (parent == nil and "n/a" or tostring(parent == btn)))
+      local dl = "n/a,n/a"
+      if type(plate.GetDrawLayer) == "function" then
+        local ok, layer, sub = pcall(plate.GetDrawLayer, plate)
+        if ok then dl = diagStr(layer) .. "," .. diagStr(sub) end
+      end
+      pkg.Print("  width=" .. callStr(plate, "GetWidth")
+        .. " height=" .. callStr(plate, "GetHeight")
+        .. " drawLayer=" .. dl)
+      pkg.Print("  buildEntries=" .. tostring(W._diagBuildEntries)
+        .. " buildRuns=" .. tostring(W._diagBuildRuns))
+    end
   elseif first == "skindiag" or first == "herbs" or first == "skinning" then
     -- Retired by card t_2d2c37b0. These answered for the Herbs and Skinning
     -- tabs' diagnostics; both tabs left with NodeTrail (t_75309c97). The player
