@@ -41,6 +41,15 @@
 -- theme's solid texture). The Touchstone-ON direction — nine slices from
 -- the pack's own folder — stays pinned in window_fill_inset_spec.lua.
 --
+-- H-2 (PR #226, review of #224): the .84c gate covered the FILL only.
+-- The frame ring and the sidebar's wood fill and brass edge read the
+-- same T.AssetPath with no pkg.assetRoot gate: the ring set ringDrawn
+-- unconditionally, so its hairline fallback never stood, and the
+-- sidebar drew slices from the same folder that does not exist. With
+-- the module off both must fall back too — the ring to the hairline
+-- backdrop on the window frame, the sidebar to its flat fill — and the
+-- legs at the bottom of this spec pin exactly that.
+--
 -- Harness: tests/support/wowclient.lua, whole TOC loaded, exactly as the
 -- client loads it.
 
@@ -134,6 +143,31 @@ local bd = type(W.bg) == "table" and W.bg.backdrop or nil
 check(type(bd) == "table" and bd.bgFile == T.tex.solid,
   "the flat opaque fallback stands on the fill frame (backdrop bgFile is "
     .. tostring(type(bd) == "table" and bd.bgFile or bd)
+    .. ", expected the theme's solid texture " .. tostring(T.tex.solid) .. ")")
+
+-- ── H-2: the ring falls back to the hairline ────────────────────────────
+check(W.frameRing == nil and W.frameRingInner == nil,
+  "no ring slices are drawn from the unclaimed path (W.frameRing is "
+    .. tostring(type(W.frameRing) == "table" and (#W.frameRing .. " pieces")
+      or W.frameRing)
+    .. ") — slices from a folder that does not exist render as nothing, "
+    .. "and the window stands borderless")
+local winBd = type(win) == "table" and win.backdrop or nil
+check(type(winBd) == "table" and winBd.edgeFile == T.tex.edge,
+  "the hairline fallback stands on the window frame (backdrop edgeFile is "
+    .. tostring(type(winBd) == "table" and winBd.edgeFile or winBd)
+    .. ", expected the theme's edge texture " .. tostring(T.tex.edge) .. ")")
+
+-- ── H-2: the sidebar falls back to its flat fill ────────────────────────
+check(type(W.sidebar) == "table", "the sidebar frame exists")
+check(W.sidebarFill == nil and W.sidebarEdge == nil,
+  "no sidebar slices are drawn from the unclaimed path (W.sidebarFill is "
+    .. tostring(type(W.sidebarFill) == "table" and (#W.sidebarFill .. " pieces")
+      or W.sidebarFill) .. ")")
+local sideBd = type(W.sidebar) == "table" and W.sidebar.backdrop or nil
+check(type(sideBd) == "table" and sideBd.bgFile == T.tex.solid,
+  "the sidebar's flat fallback stands (backdrop bgFile is "
+    .. tostring(type(sideBd) == "table" and sideBd.bgFile or sideBd)
     .. ", expected the theme's solid texture " .. tostring(T.tex.solid) .. ")")
 
 if failed == 0 then
