@@ -757,12 +757,14 @@ function TAB.Render()
   -- viewport, floored at 0 — and a stale position pulled back into
   -- range. The list wheel clamps to it, so the guide can no longer
   -- be wheeled past its last row into blank space.
-  local listContentH = 0
-  if type(w.listContent) == "table"
-    and type(w.listContent.GetHeight) == "function" then
-    local okH, hv = pcall(w.listContent.GetHeight, w.listContent)
-    if okH and type(hv) == "number" then listContentH = hv end
-  end
+  -- The content height is the POPULATED rows' height, never the
+  -- scroll child's: build sizes the child to the full row pool
+  -- (MAX_ROWS * ROW_H) whatever is painted, so the child's own
+  -- height overstates the content by every unpainted pool slot —
+  -- the first cut of MP-5 read the child's height and the wheel
+  -- stopped that many rows past the last row, over blank space
+  -- (live on 0.3.89-beta). The rows are already in hand above.
+  local listContentH = math.min(#rows, MAX_ROWS) * ROW_H
   local listViewH = 0
   if type(w.scroll) == "table" and type(w.scroll.GetHeight) == "function" then
     local okH, hv = pcall(w.scroll.GetHeight, w.scroll)
