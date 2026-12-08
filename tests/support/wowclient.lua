@@ -622,13 +622,15 @@ local function newFrame(kind, name, parent, template)
   function f:CreateTexture(_, _, layer)
     local t = newFrame("Texture", nil, f)
     t.layer = layer
+    t.sublevel = 0
     t.mouse = false
     function t:SetTexture(v) self.texture = v end
     function t:GetTexture() return self.texture end
     function t:SetColorTexture(...) self.colorTexture = { ... } end
     function t:SetVertexColor(...) self.vertexColor = { ... } end
     function t:SetTexCoord(...) self.texCoord = { ... } end
-    function t:SetDrawLayer(l) self.layer = l end
+    function t:SetDrawLayer(l, sub) self.layer = l self.sublevel = sub or 0 end
+    function t:GetDrawLayer() return self.layer, self.sublevel or 0 end
     function t:SetBlendMode() end
     function t:SetAlpha(a) self.alpha = a end
     function t:GetAlpha() return self.alpha or 1 end
