@@ -18,7 +18,9 @@
 --   * "Dev build" is pkg.PackVersion() == "dev" — the same source the
 --     window header's dev tag reads, resolved at call time.
 --   * The seam's wrapped paths really call it: the page route
---     (W.SelectPage) and the tab refresh (T.Render) are driven here
+--     (W.SelectPage) and the tab refresh (TAB.Render — the renderer moved
+--     from T.Render on the theme to the tab's own table, audit round 2
+--     B23) are driven here
 --     with vendored functions that throw, in both build flavours.
 
 local src = debug.getinfo(1, "S").source:gsub("^@", "")
@@ -166,7 +168,11 @@ do
     and pkgT.GetCapturedLuaError():find("OnClick", 1, true) ~= nil,
     "dev: the page route's caught error reaches the bug log")
   chat = {}
-  local rendered = pkgT.Theme.Render()
+  check(type(W.TouchstoneTab) == "table"
+    and type(W.TouchstoneTab.Render) == "function",
+    "the renderer lives on the tab's own table (TAB.Render), not the theme")
+  check(pkgT.Theme.Render == nil, "the theme carries no renderer any more")
+  local rendered = W.TouchstoneTab.Render()
   check(rendered == true, "the refresh still completes when the vendored refresh throws")
   check(chatHas("the Touchstone refresh") and chatHas("OnClick"),
     "dev: the refresh's caught error reaches chat")
@@ -177,7 +183,7 @@ do
   chat = {}
   local ok = W.SelectPage("upgrades")
   check(ok == false, "release: the page route still answers false when the vendored call throws")
-  local rendered = pkgT.Theme.Render()
+  local rendered = W.TouchstoneTab.Render()
   check(rendered == true, "release: the refresh still completes")
   check(#chat == 0, "release: neither wrapped path prints")
   check(pkgT.GetCapturedLuaError() == nil,

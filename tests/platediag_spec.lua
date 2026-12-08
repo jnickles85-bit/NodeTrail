@@ -1,4 +1,4 @@
--- platediag_spec.lua — the /mp platediag diagnostic (v0.3.79c-beta).
+-- platediag_spec.lua — the /mp platediag diagnostic (v0.3.84f-beta).
 --
 -- Structural only: the command runs without error (a) with a plate
 -- present on the current nav entry and (b) with artHi absent, and it

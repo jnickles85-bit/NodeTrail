@@ -58,6 +58,16 @@ local chunk = assert(loadfile(root .. "/MightiePack/Core.lua"))
 local ok, err = pcall(chunk, "MightiePack", pkg)
 check(ok, "load Core.lua: " .. tostring(err))
 
+-- The chat prefix comes from the theme's token (audit round 2, V-B): in
+-- game the theme has loaded long before a blocked action can fire, so the
+-- harness loads it into the same pkg before firing any event. The exact
+-- rendered line asserted below is unchanged.
+for _, path in ipairs({ "Modules/Touchstone/Constants.lua", "Theme.lua" }) do
+  local c2 = assert(loadfile(root .. "/MightiePack/" .. path))
+  local ok2, err2 = pcall(c2, "MightiePack", pkg)
+  check(ok2, "load " .. path .. ": " .. tostring(err2))
+end
+
 local guard
 for _, f in ipairs(frames) do
   if f.events["ADDON_ACTION_BLOCKED"] and f.events["ADDON_ACTION_FORBIDDEN"] then

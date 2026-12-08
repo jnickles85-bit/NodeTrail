@@ -43,7 +43,7 @@ end
 TAB.HEADER_BAND_H = sizeToken("foragerBandH", 22)
 
 local ROW_H = sizeToken("foragerRowH", 18)
-local MAX_ROWS = 56
+local MAX_ROWS = sizeToken("foragerListRows", 56)
 local PANEL_X = sizeToken("foragerPanelX", 216)
 local LIST_W = sizeToken("foragerListW", 192)
 local ANSWER_ROWS = sizeToken("foragerAnswerRows", 56)
@@ -152,7 +152,10 @@ function TAB.AnswerLines(itemName, profs)
       local spots = ans.found[zone]
       if type(spots) == "table" and #spots > 0 then
         suffix = " — you've found this here before"
-        if spots[1].sub then suffix = suffix .. " (" .. spots[1].sub .. ")" end
+        local first = spots[1]
+        if type(first) == "table" and first.sub then
+          suffix = suffix .. " (" .. first.sub .. ")"
+        end
       end
       lines[#lines + 1] = { text = "  " .. zone .. suffix, token = "text", zone = zone }
     end
@@ -170,7 +173,10 @@ function TAB.AnswerLines(itemName, profs)
   for _, zone in ipairs(extra) do
     local spots = ans.found[zone]
     local suffix = ""
-    if spots[1].sub then suffix = " (" .. spots[1].sub .. ")" end
+    local first = type(spots) == "table" and spots[1] or nil
+    if type(first) == "table" and first.sub then
+      suffix = " (" .. first.sub .. ")"
+    end
     lines[#lines + 1] = {
       text = "  " .. zone .. " — you've found this here before" .. suffix, token = "text",
       zone = zone,
@@ -421,7 +427,7 @@ local function build(host)
       -- small before the header's name. Render shows it on header rows
       -- only and moves the label past it; other rows keep the plain left.
       if type(C.Diamond) == "function" then
-        local orn = C.Diamond(btn, "tabUnder", 7)
+        local orn = C.Diamond(btn, "tabUnder", sizeToken("diamond", 7))
         if type(orn) == "table" then
           call(orn, "SetPoint", "LEFT", btn, "LEFT", T.space.xs, 0)
           call(orn, "Hide")
@@ -589,7 +595,8 @@ local function build(host)
   w.pinButton = C.NewFrame("Button", nil, answerHost, "UIPanelButtonTemplate")
     or C.NewFrame("Button", nil, answerHost)
   if type(w.pinButton) == "table" then
-    call(w.pinButton, "SetSize", 120, 22)
+    call(w.pinButton, "SetSize", sizeToken("pinButtonW", 120),
+      sizeToken("pinButtonH", 22))
     call(w.pinButton, "SetPoint", "BOTTOMLEFT", answerHost, "BOTTOMLEFT",
       T.space.md, T.space.sm)
     if type(w.pinButton.SetText) == "function" then

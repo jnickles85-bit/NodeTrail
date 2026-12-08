@@ -207,6 +207,16 @@ end
 ---   ForagerDB.finds = { [itemName] = { [zone] = { {x, y, sub}, ... } } }
 --- Presence only (R5): no timestamps, no counters.
 function FG.Store()
+  if ForagerDB ~= nil and type(ForagerDB) ~= "table" then
+    -- Corrupt SavedVariables (audit round 2, B15): keep the value under
+    -- _corrupt, say so once in chat, and only then reset the store.
+    local bad = ForagerDB
+    ForagerDB = { _corrupt = bad }
+    if type(pkg.Print) == "function" then
+      pkg.Print("ForagerDB was not a table; the old value was kept under "
+        .. "ForagerDB._corrupt and the store was reset.")
+    end
+  end
   if type(ForagerDB) ~= "table" then ForagerDB = {} end
   if type(ForagerDB.finds) ~= "table" then ForagerDB.finds = {} end
   return ForagerDB
@@ -328,7 +338,15 @@ function FG.Covered(itemName)
   if (mat.zones and #mat.zones > 0) or (mat.areas and #mat.areas > 0) then
     return true
   end
-  return FG.FindsFor(itemName) ~= nil
+  -- An empty finds table is not coverage (audit round 2, B20): the store
+  -- can carry a material key with no spots under it, and a dead button is
+  -- exactly what this function exists to prevent.
+  local byZone = FG.FindsFor(itemName)
+  if type(byZone) ~= "table" then return false end
+  for _, spots in pairs(byZone) do
+    if type(spots) == "table" and #spots > 0 then return true end
+  end
+  return false
 end
 
 -- ── The answer (§7.2): floor and memory as one document ────────────────
@@ -386,7 +404,7 @@ function FG.PinFor(itemName, zone, px, py)
   if type(spots) == "table" and #spots > 0 then
     local best, bestD = nil, nil
     for _, spot in ipairs(spots) do
-      if spot.x ~= nil then
+      if type(spot) == "table" and spot.x ~= nil then
         local d = dist2(px, py, spot.x, spot.y)
         if bestD == nil or d < bestD then best, bestD = spot, d end
       end
@@ -445,7 +463,7 @@ function FG.NearestFind(itemName, zone, px, py)
   if type(spots) ~= "table" then return nil end
   local best, bestD = nil, nil
   for _, spot in ipairs(spots) do
-    if type(spot.x) == "number" and type(spot.y) == "number" then
+    if type(spot) == "table" and type(spot.x) == "number" and type(spot.y) == "number" then
       if type(px) ~= "number" or type(py) ~= "number" then return spot end
       local d = dist2(px, py, spot.x, spot.y)
       if bestD == nil or d < bestD then best, bestD = spot, d end
@@ -734,10 +752,16 @@ local function deferRefresh(form, itemID)
     return
   end
   FG._fgDeferred[itemID] = true
-  pcall(obj.ContinueOnItemLoad, obj, function()
+  local okReg = pcall(obj.ContinueOnItemLoad, obj, function()
     FG._fgDeferred[itemID] = nil
     pcall(FG.RefreshReagentButtons, form)
   end)
+  if not okReg then
+    -- Registration itself failed (audit round 2, B19): clear the flag so
+    -- the next refresh can retry the deferral instead of waiting forever
+    -- on a callback that will never fire.
+    FG._fgDeferred[itemID] = nil
+  end
 end
 
 --- Re-evaluate the badges on a schematic form's live slots. Called
