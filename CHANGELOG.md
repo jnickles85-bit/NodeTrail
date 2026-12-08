@@ -8,6 +8,13 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.79c-beta] - 2026-12-07
+
+DIAGNOSTIC — instrumentation only, no behaviour change. A second probe build on the same branch as 0.3.79b-beta: the first probe showed the missing nav plate reading perfect on every value it printed (shown, visible, right colour, right parent, one build), so this build reads the one thing the first probe did not — the draw layers of everything on the row, the plate's neighbours included.
+
+### Added
+- **`/mp platediag` region walk.** After the existing lines, the command now prints the current entry's button frame level, then walks every region the button owns and every region of any child frame it owns: object type, draw layer and sublevel, shown state and alpha for each region, and for textures the vertex colour plus the recorded plate colour where one was recorded. The pack builds no backdrop regions itself (the row's backdrop is SetBackdrop on the button), so any backdrop texture in the walk is the client's own region, at whatever layer the client gave it — which is exactly what this build exists to read. Every read stays guarded; a missing or failing API prints `n/a` and the command never errors. Extended in platediag_spec, whose walk checks fail on 0.3.79b-beta.
+
 ## [0.3.79b-beta] - 2026-12-07
 
 DIAGNOSTIC — instrumentation only, no behaviour change. This build adds read-only counters and a probe so a live session can report what the nav plate is actually doing; nothing about the plate, the backdrop, the window build or any verdict changes.
