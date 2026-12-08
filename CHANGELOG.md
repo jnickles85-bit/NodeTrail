@@ -139,6 +139,11 @@ The full release of the taint follow-up and XP-overlay stack: the 0.3.74-0.3.77 
 
 ### Fixed
 - **The blocked-action warning names the blocked addon first.** When the client refuses a protected call, the pack's reporter printed the event name first and the blamed addon last — "ADDON_ACTION_BLOCKED: the client refused a protected call — addon=Healium function=UNKNOWN()" — under the pack's own chat prefix, so a line reporting *Healium's* block read at a skim as MightiePack being blocked, and players blamed the pack for it (2026-12-06). The line now leads with the blamed addon: "Healium was blocked by the client — a protected call was refused (function UNKNOWN()). MightiePack is only reporting this; the blocked addon is Healium." And when the blocked addon is MightiePack itself, the line owns it instead: "That block is ours." Both the BLOCKED and FORBIDDEN events get the new wording; nothing else changes.
+## [0.3.73-beta] - 2026-12-06
+
+### Changed
+- **Protection Paladin leveling follows the tank's own order now.** Touchstone's Protection leveling list was the general priority sheet's Protection line, which puts Defense first — so while leveling, where nobody is anywhere near the 440 cap, a +Defense piece outranked both Stamina and Spell Power. The leveling list now follows Neo's Forever Protection order (build 71309 research, marked DIRECTIONAL, with Blizzard's Nov 17 Soulforge hotfix note behind it — Spell Power is the tank's primary damage and threat stat): Stamina > Spell Power > Weapon Damage / Strength > Block Chance > Hit > Agility > Intellect > Defense last, as a tiebreaker. Spirit is not ranked for Protection (its mana comes from blocking), and neither is Armor. Holy and Retribution leveling, every level-60 list and Warrior are unchanged. Measured on a fixed 4,320-pair sweep: 1,308 Protection leveling verdicts move (436 per Protection variant), none anywhere else; the reference pairs are pinned in `tests/touchstone_prot_leveling_order_spec.lua` and the divergence is logged in `docs/touchstone-divergences.md`.
+
 ## [0.3.72-beta] - 2026-12-06
 
 ### Changed
