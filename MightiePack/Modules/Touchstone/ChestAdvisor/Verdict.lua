@@ -8358,10 +8358,15 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 	-- restored, every one Trade-off → Upgrade; the corpus grid
 	-- does not move (its pairs carry at most one priced gain, so
 	-- the sum is the single gain the old test already weighed).
-	local reverseTier = nil
-	local reverseTierLift = nil
-	do
-		if type(pool) == "table" and type(profile) == "table"
+	-- The tier's computation, as a function of the pair's two sides:
+	-- the mirror fence's yield (below, in the finish funnel) needs
+	-- the same test run on the NEGATED pair — the candidate and the
+	-- worn item swapped — and a second copy of this block is exactly
+	-- how the two would drift. The forward call is the tier as it
+	-- has always run, on the pair as it arrived.
+	local function computeReverseTier(candT, eqT, poolT)
+		local reverseTier, reverseTierLift = nil, nil
+		if type(poolT) == "table" and type(profile) == "table"
 			and type(profile.tiers) == "table" then
 			local dom = Verdict.profileDominance(profile,
 				Verdict.playerLevel(spec))
@@ -8370,9 +8375,9 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				-- dominant words the candidate gained.
 				local gainWord, gainAmt, gainPool, gainShare
 				for w in pairs(dom) do
-					local g = (tonumber(candPre[w]) or 0)
-						- (tonumber(eqPre[w]) or 0)
-					local p = tonumber(pool[w])
+					local g = (tonumber(candT[w]) or 0)
+						- (tonumber(eqT[w]) or 0)
+					local p = tonumber(poolT[w])
 					if g > 0 and type(p) == "number" and p > 0 then
 						local s = g / p
 						if gainShare == nil or s > gainShare then
@@ -8391,9 +8396,9 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 							and type(tier.stats) == "table" and tier.stats or {}) do
 							if not seenLoss[w] then
 								seenLoss[w] = true
-								local l = (tonumber(eqPre[w]) or 0)
-									- (tonumber(candPre[w]) or 0)
-								local p = tonumber(pool[w])
+								local l = (tonumber(eqT[w]) or 0)
+									- (tonumber(candT[w]) or 0)
+								local p = tonumber(poolT[w])
 								if l > 0 and type(p) == "number" and p > 0 then
 									local s = l / p
 									if lossShare == nil or s > lossShare then
@@ -8445,9 +8450,9 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 									and type(tier.stats) == "table" and tier.stats or {}) do
 									if not seenGain[w] then
 										seenGain[w] = true
-										local g = (tonumber(candPre[w]) or 0)
-											- (tonumber(eqPre[w]) or 0)
-										local p = tonumber(pool[w])
+										local g = (tonumber(candT[w]) or 0)
+											- (tonumber(eqT[w]) or 0)
+										local p = tonumber(poolT[w])
 										if g > 0 and type(p) == "number" and p > 0 then
 											local key = WEIGHT_KEY_FOR_WORD[w]
 											local wgt = (key
@@ -8493,6 +8498,38 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				end
 			end
 		end
+		return reverseTier, reverseTierLift
+	end
+	local reverseTier, reverseTierLift = computeReverseTier(candPre, eqPre, pool)
+	-- THE NEGATED PAIR'S LIFT, probed lazily and once per pair: the
+	-- mirror fence's upgrade tier asks (in the finish funnel) whether
+	-- the pair with its sides swapped is demoted by this tier and
+	-- lifted by the B-floor sum. The probe runs the tier's test on
+	-- the negated pair AS IT WOULD BE JUDGED: sides swapped, and at
+	-- its OWN totals — the pool shifted by the swap itself (each
+	-- word the pool carries moves by the pair's delta on it), which
+	-- is the totals table the negated direction is judged against
+	-- in its own right. A word the pool does not carry stays
+	-- unmeasured there too: the shift invents no read. The probe is
+	-- THIS TEST ONLY — the negated pair is never evaluated: its
+	-- walk, its fences and its own mirror conversion are not
+	-- consulted, so the yield cannot recurse.
+	local negLiftDone, negLiftArms = false, false
+	local function negatedPairLifts()
+		if not negLiftDone then
+			negLiftDone = true
+			local negPool = nil
+			if type(pool) == "table" then
+				negPool = {}
+				for w, v in pairs(pool) do
+					negPool[w] = v + ((tonumber(candPre[w]) or 0)
+						- (tonumber(eqPre[w]) or 0))
+				end
+			end
+			local _, negLift = computeReverseTier(eqPre, candPre, negPool)
+			negLiftArms = negLift ~= nil
+		end
+		return negLiftArms
 	end
 	-- THE FENCE EXTENSION (see Verdict.FENCE_EXTENSION_NUM): computed
 	-- here, on the pair as it arrived (candPre/eqPre — folded, before
@@ -8693,15 +8730,49 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 		-- a Trade-off — or, where its upgrade tier fired, an Upgrade.
 		-- The converted verdict goes through allow() below like any
 		-- other verdict of its kind, so the armour veto still applies.
-		local mirrored, upgradedTier = nil, nil
+		local mirrored, upgradedTier, mirrorYielded = nil, nil, nil
 		if verdict == "NOT_UPGRADE" and kind == "downgrade"
 			and mirrorFence ~= nil and not mirrorSuppress then
 			mirrored = mirrorFence.data
-			if mirrorFence.upgradeData ~= nil then
+			-- THE MIRROR YIELD (Jeremy, Dec 7, 2026 — Option 1, ruled
+			-- on the both-directions-Upgrade bug): where the pair's
+			-- NEGATED direction is demoted by the reverse tier and
+			-- lifted by the B-floor sum, that direction stands as an
+			-- Upgrade through the reverse tier's own exit — and a
+			-- mirror-tier Upgrade here would put BOTH directions of
+			-- one pair at Upgrade (the Sash reading Upgrade against
+			-- the equipped Chain that itself reads Upgrade against
+			-- the Sash). Both exits are his rulings; where they
+			-- collide on one pair, the mirror conversion yields and
+			-- the pair stays the fence's plain Trade-off. Mirror
+			-- side only: the lifted direction is never re-examined,
+			-- and the probe is the negated pair's reverse-tier test
+			-- alone (negatedPairLifts) — no second evaluation, so
+			-- the yield cannot recurse.
+			local mirrorYields = mirrorFence.upgradeData ~= nil
+				and negatedPairLifts()
+			if mirrorFence.upgradeData ~= nil and not mirrorYields then
 				verdict = "UPGRADE"
 				kind = "upgrade"
 				tradeOffText = nil
-				reason = Verdict.orderReason(profile, "upgrade", decidedBy, src)
+				-- THE TIER'S OWN NAME (Jeremy, Dec 7, 2026 —
+				-- Option 3): a mirror-tier Upgrade is decided by
+				-- the gain that qualified it, never by the loss
+				-- it overruled. The walk's word names that loss;
+				-- leaving it on the verdict put "decided by
+				-- Stamina" on an item that LOSES Stamina. The
+				-- tier's test runs on one qualifying gain and
+				-- records it (upgradeData.gainWord), so that
+				-- word is the decider, spelled as the walk
+				-- spells its own — the bare word, which the
+				-- headline's label and the CoTL annotation read
+				-- as they read any decider. (A verdict a SUM
+				-- decides names every counted gain with " & " —
+				-- the reverse tier's lift below; the tier here
+				-- names one gain, so there is no second name
+				-- to join.)
+				local mirrorDecider = mirrorFence.upgradeData.gainWord
+				reason = Verdict.orderReason(profile, "upgrade", mirrorDecider, src)
 					.. mirrorFence.upgradeClause
 				upgradedTier = mirrorFence.upgradeData
 				-- The leveling veto on the tier's Upgrade: the
@@ -8724,8 +8795,13 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 						tierVeto.text) .. tierVeto.clause
 					vetoed = tierVeto.data
 					upgradedTier = nil
+				else
+					decidedBy = mirrorDecider
 				end
 			else
+				if mirrorYields then
+					mirrorYielded = mirrorFence.upgradeData
+				end
 				verdict = TRADE_OFF
 				kind = "trade-off"
 				tradeOffText = mirrorFence.text
@@ -8858,6 +8934,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			levelingVetoed = vetoed,
 			mirrorFenced = mirrored,
 			mirrorUpgraded = upgradedTier,
+			mirrorYielded = mirrorYielded,
 			fenceExtended = extended,
 			reverseTiered = reversed,
 			reverseTierLifted = lifted,
