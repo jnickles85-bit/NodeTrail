@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.86-beta] - 2026-12-07
+
+### Changed
+- **The reverse tier now counts the gains together.** Since Dec 5, an Upgrade from the top-stat rule was demoted to a Trade-off when the top stat's gain, measured against its pool, did not on its own beat the biggest single loss — so Jailer's Discarded Chain read "Trade-off: +7 Stamina doesn't outweigh −9 Intellect" even though the chain also brought +93 Armor. The demotion now sums the pool shares of every priced gain whose stat is priced at least as heavily as the stat being lost (the bar is capped at 0.5): Stamina's 5% and Armor's 10% together beat Intellect's 10%, and the chain reads "Upgrade: decided by Stamina & Armor." A gain a spec prices at zero never counts toward the sum. The walk, the pool fence and the gain fence are unchanged, and a demotion no sum can lift reads exactly as before. Stacked on the Protection Paladin reprice (#211); Haste stays unpriced, as before.
+
 ## [0.3.85-beta] - 2026-12-07
 
 The vendored-lane fixes from Jia's round-2 audit (items VB-1, VB-2, VB-4, VB-5). Every change rides the Touchstone patch lane — a `.patch` file against the StatForge pin, regenerated vendored files, each labelled for upstream — and each was checked in the shipped code before it was fixed. One audit item (VB-3, quest hooks installing at load) was checked and does NOT hold: the quest surface already installs only when the module is enabled, so it is pinned by a new spec instead of changed.
