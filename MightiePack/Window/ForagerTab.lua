@@ -381,6 +381,7 @@ local function build(host)
         pcall(scroll.SetScrollChild, scroll, inner)
       end
       content = inner
+      w.listContent = inner
     end
     if type(scroll.EnableMouseWheel) == "function" then
       pcall(scroll.EnableMouseWheel, scroll, true)
@@ -393,6 +394,8 @@ local function build(host)
           end
           local nextPos = cur - (tonumber(delta) or 0) * ROW_H * 3
           if nextPos < 0 then nextPos = 0 end
+          local maxPos = w.listScrollMax or 0
+          if nextPos > maxPos then nextPos = maxPos end
           if type(scroll.SetVerticalScroll) == "function" then
             pcall(scroll.SetVerticalScroll, scroll, nextPos)
           end
@@ -746,6 +749,32 @@ function TAB.Render()
       call(btn, "Show")
     elseif type(btn) == "table" then
       call(btn, "Hide")
+    end
+  end
+
+  -- The material list's scroll range, stated the way the answer's
+  -- is below (outside audit MP-5): the content's height minus the
+  -- viewport, floored at 0 — and a stale position pulled back into
+  -- range. The list wheel clamps to it, so the guide can no longer
+  -- be wheeled past its last row into blank space.
+  local listContentH = 0
+  if type(w.listContent) == "table"
+    and type(w.listContent.GetHeight) == "function" then
+    local okH, hv = pcall(w.listContent.GetHeight, w.listContent)
+    if okH and type(hv) == "number" then listContentH = hv end
+  end
+  local listViewH = 0
+  if type(w.scroll) == "table" and type(w.scroll.GetHeight) == "function" then
+    local okH, hv = pcall(w.scroll.GetHeight, w.scroll)
+    if okH and type(hv) == "number" then listViewH = hv end
+  end
+  w.listScrollMax = math.max(0, listContentH - listViewH)
+  if type(w.scroll) == "table"
+    and type(w.scroll.GetVerticalScroll) == "function"
+    and type(w.scroll.SetVerticalScroll) == "function" then
+    local okS, cur = pcall(w.scroll.GetVerticalScroll, w.scroll)
+    if okS and type(cur) == "number" and cur > w.listScrollMax then
+      pcall(w.scroll.SetVerticalScroll, w.scroll, w.listScrollMax)
     end
   end
 
