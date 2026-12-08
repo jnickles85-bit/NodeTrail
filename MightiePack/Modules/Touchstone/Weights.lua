@@ -886,14 +886,44 @@ SF.Weights = {
 			directional = { HEAL = true },
 		},
 		-- presets['paladin-prot'].survival — a Protection paladin's OWN pack.
+		-- REPRICED (Dec 6, 2026, the owner's tasking). The pack as
+		-- transferred priced a Classic-era survival shape — Defense 1.3
+		-- on top, spell power at 0 — but on THIS client a Protection
+		-- paladin's damage and threat are almost all Holy and scale off
+		-- spell power (Consecration, Judgement, Holy Strike, Holy
+		-- Shield, Seal of Fury, Retribution Aura), so +spell-power gear
+		-- graded as no gain on every seam this pack prices.
+		-- THE SOURCES. Blizzard's Nov 17 hotfix note on the Soulforge
+		-- set: "leaning more into Paladin tanks favoring Spell Power as
+		-- their primary stat." Neo's Forever research (build 71309)
+		-- gives the order this table now follows: Stamina > Spell Power
+		-- > weapon damage / Strength (early) > Block > Hit / Agility >
+		-- Intellect (pool) > Defense (tiebreaker while leveling).
+		-- ONE TABLE FOR ALL LEVELS: Weights carries no leveling/endgame
+		-- split — Verdict.weightsFor resolves class+spec only — so
+		-- Defense is NOT zeroed: endgame Protection still climbs to the
+		-- 440 cap, which the tier lists carry as a cap rather than a
+		-- weight. 0.4 keeps the word priced on the way there while
+		-- demoting it from the top weight to the tiebreaker the order
+		-- names. Every key this reprice moved is declared in
+		-- `directional` below and carries a DIRECTIONAL note of its own;
+		-- keys it did not move keep their pack citations.
 		tank = {
 			STR   = 0.5,   -- source key: strength 0.5
-			AGI   = 0,     -- absent from the pack (unlike warrior-prot's 0.3)
+			-- DIRECTIONAL: Neo's order prices Agility with Hit, below
+			-- Block | 0 -> 0.2: a leveling tank's dodge-and-crit stat,
+			-- priced level with Intellect in the order's minor tier.
+			AGI   = 0.2,
 			STA   = 1.0,   -- source key: stamina 1.0
-			INT   = 0,     -- absent from the pack
-			SPI   = 0,     -- absent from the pack
+			-- DIRECTIONAL: Neo's order prices Intellect as the mana
+			-- pool, the minor tier above Defense | 0 -> 0.2.
+			INT   = 0.2,
+			SPI   = 0,     -- absent from the pack (Neo's order keeps Spirit at 0)
 			ARMOR = 0.35,  -- source key: armor 0.35
-			BLOCK = 0.35,  -- source key: blockValue 0.35 (tiebreak-only — see WARRIOR.tank's BLOCK note, card t_ea260b42)
+			-- DIRECTIONAL: Neo's order puts Block above Hit/Agility |
+			-- 0.35 -> 0.5: block value is a tank's working mitigation,
+			-- priced level with Strength.
+			BLOCK = 0.5,   -- (tiebreak-only — see WARRIOR.tank's BLOCK note, card t_ea260b42)
 			-- card t_795eee9e: priced from its own pack (paladin-prot.survival)
 			-- DIRECTIONAL: "Precision: Now increases chance for all spells and
 			-- attacks to hit ... including the taunt from Seal of Fury's Judgement"
@@ -933,22 +963,49 @@ SF.Weights = {
 			RAP   = 0,     -- absent from the pack
 			MP5   = 0,     -- absent from the pack
 			HP5   = 0.3,   -- source key: hp5 0.3
-			DEF   = 1.3,   -- source key: defenseRating 1.3
-			DODGE = 1.1,   -- source key: dodgeRating 1.1
-			PARRY = 0.9,   -- source key: parryRating 0.9
-			WDN   = 0,     -- absent from the pack (the dps packs price it, not survival)
+			-- DIRECTIONAL: "Defense (tiebreaker while leveling)" —
+			-- Neo's order, last | 1.3 -> 0.4: NOT zeroed, because this
+			-- one table also serves endgame, where Protection still
+			-- needs the 440 cap (the tier lists carry the cap itself);
+			-- 0.4 keeps every point of Defense a small gain instead of
+			-- the pack's top weight, outranking Stamina and spell power.
+			DEF   = 0.4,
+			-- DIRECTIONAL: Neo's order prices avoidance below Block |
+			-- 1.1 -> 0.4: Dodge level with the demoted Defense.
+			DODGE = 0.4,
+			-- DIRECTIONAL: the same move as Dodge | 0.9 -> 0.3.
+			PARRY = 0.3,
+			-- DIRECTIONAL: Neo's order prices weapon damage with
+			-- Strength, third | 0 -> 3.0: Ret's pack prices weaponDps
+			-- 6.0 (PALADIN.melee above); a tank's weapon is the smaller
+			-- half of its threat — the rest is spell power — so this
+			-- takes half Ret's price.
+			WDN   = 3.0,
 			HEAL    = 0,     -- 0: no pack prices a healing term (card t_4e1e1b1d; the healer tables bridge it)
-			SPHOLY  = 0,     -- 0: no pack in the quote prices a holy damage term (card t_4e1e1b1d; DD-4 prices it per spec)
+			-- DIRECTIONAL: "Paladin tanks favoring Spell Power as their
+			-- primary stat" — Blizzard's Nov 17 Soulforge hotfix note;
+			-- Neo's order puts Spell Power second only to Stamina |
+			-- 0 -> 0.8: Holy is the school a Protection paladin's threat
+			-- is made of (Consecration, Judgement, Holy Strike, Holy
+			-- Shield, Seal of Fury, Retribution Aura), priced level
+			-- with SPOW below.
+			SPHOLY  = 0.8,
 			SPFIRE  = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPFROST = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
-			SPOW  = 0,   -- absent from the pack (card t_b7cd07e1)
-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['paladin-prot'].survival.",
-			-- card DD-5: the one override above, declared for the same reason as the
-			-- warrior tank table's three.
-			directional = { HIT = true },
+			-- DIRECTIONAL: the same sources as SPHOLY above | 0 -> 0.8:
+			-- the generic spell-power word, priced level with the Holy
+			-- school word.
+			SPOW  = 0.8,
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['paladin-prot'].survival. DIRECTIONAL overrides, NOT sourced: AGI, INT, BLOCK, DEF, DODGE, PARRY, WDN, SPHOLY, SPOW (Prot Paladin repricing, Dec 6 2026 — Blizzard's Nov 17 Soulforge hotfix note; Neo's Forever prot-paladin research, build 71309).",
+			-- card DD-5: the HIT override above, declared for the same reason as
+			-- the warrior tank table's three. The Dec 6 2026 repricing adds
+			-- its nine beside it, each with its DIRECTIONAL note above.
+			directional = { HIT = true, AGI = true, INT = true, BLOCK = true,
+				DEF = true, DODGE = true, PARRY = true, WDN = true,
+				SPHOLY = true, SPOW = true },
 		},
 	},
 	-- ── SHAMAN ──────────────────────────────────────────────────────────────

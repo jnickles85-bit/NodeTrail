@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Vendor Touchstone from StatForge into MightiePack/Modules/Touchstone.
 
-THE SHAPE. Seven of the sixteen vendored files are the pin's own blobs, byte for
-byte. The other nine are the pin's blob plus one patch each, and every patch
+THE SHAPE. Six of the sixteen vendored files are the pin's own blobs, byte for
+byte. The other ten are the pin's blob plus one patch each, and every patch
 starts with a header that names its reason. There is no third mechanism: no
 anchored text editors, no asset retargeting, no guard insertion. If a file is not
 pristine it is a patch, and every patch says why it exists.
@@ -31,13 +31,14 @@ a blob with that hash reproduces the shipped file — the forward claim, proven
 without the forward input. The forward direction still runs on a dev machine,
 because `generate()` applies every patch to a real checkout.
 
-THE PATCH LAYER'S SIZE IS A DECISION, NOT AN ACCIDENT. Nine patches remain
+THE PATCH LAYER'S SIZE IS A DECISION, NOT AN ACCIDENT. Ten patches remain
 because the seams do not cover what they carry: the weighted engine (a scoring
 model upstream retired on purpose — the one permanent divergence, recorded in
 docs/touchstone-divergences.md), the pack's product surface (gear-for-spec
-registry, toast block and its commands, tooltip line), and three presentation
+registry, toast block and its commands, tooltip line), three presentation
 layers upstream has no seam or model for (the measured row stack, the ledger
-drawing, the Settings flow).
+drawing, the Settings flow), and one repriced weight table the Forever client
+outgrew (the Protection paladin pack, repriced 2026-12-06).
 
 A NINTH PATCH WAS A BRIDGE, AND IT SAID SO (2026-11-30, the owner's word;
 retired 2026-12-03). Diagnostics.lua's frame colours were literals that never
@@ -57,7 +58,17 @@ already carries, so a secret return raised inside the diagnostics report
 screen, in describe()'s shape, and nothing else. It is labelled for
 upstream in its own header: when the screen lands on the pin, this patch
 retires at that re-pin, exactly as the first Diagnostics bridge did. The
-count is nine until then.
+count is ten until then.
+
+A TENTH PATCH CAME AS A REPRICE (2026-12-06, the owner's tasking).
+Weights.lua joins PATCHED: its patch reprices exactly one table,
+PALADIN.tank, whose transferred prices graded a Forever protection
+paladin's spell-power gear as no gain (Defense 1.3 on top, spell power at
+0). The reprice follows Blizzard's Nov 17 Soulforge hotfix note and Neo's
+Forever research; every moved key is declared directional in the table
+itself. Unlike the bridge, this patch is not expected to retire: the
+prices are the pack's own call for this client, and a re-pin keeps them
+unless the owner rules otherwise.
 
 The source is StatForge at SOURCE_REF, cloned at run time, and the resolved commit
 is printed so every sync names the upstream it was generated from::
@@ -260,7 +271,7 @@ LUA_FILES = [
 ]
 ASSET_FILES = ["ChestAdvisor/marker.tga"]
 
-# The nine files whose patch carries something the seams do not. Everything not
+# The ten files whose patch carries something the seams do not. Everything not
 # named here is vendored pristine — and the copy check proves it. This list is
 # explicit on purpose: deriving it from the presence of a patch file would let a
 # missing patch file silently turn a patched file into a "pristine" one.
@@ -268,6 +279,7 @@ ASSET_FILES = ["ChestAdvisor/marker.tga"]
 # the 920d811b re-pin, when the palette fold landed upstream (StatForge #135).
 # It is the ninth again since 2026-12-07 — a second bridge (the VB-2 secret
 # screen), labelled for upstream in its header, retiring the same way.
+# Weights.lua became the tenth in the tree (the Protection paladin reprice, 2026-12-06).
 PATCHED = [
     "UI.lua",
     "OptionsTab.lua",
@@ -278,6 +290,7 @@ PATCHED = [
     "ChestAdvisor/ChestAdvisor.lua",
     "Integration.lua",
     "Core.lua",
+    "Weights.lua",
 ]
 PRISTINE = [name for name in LUA_FILES if name not in PATCHED]
 
