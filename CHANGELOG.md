@@ -8,6 +8,12 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.87-beta] - 2026-12-08
+
+### Fixed
+- **A pair can no longer read Upgrade in both directions.** On 0.3.86, with Jailer's Discarded Chain equipped, the Lilac Sash in bags also read "Upgrade, decided by Stamina" — its +9 Intellect earned a mirror-fence promotion on the same pair the chain won the other way by the reverse tier's combined-gains lift. Where the swap-back would itself clear the reverse tier at the totals the other wearer sees, the mirror promotion now yields and the pair stays a Trade-off: the Sash reads Trade-off against the equipped Chain, and the Chain still reads "Upgrade: decided by Stamina & Armor." Each direction is judged at its own wearer's totals — the same totals your client shows when you hover.
+- **Mirror promotions name the gain that earned them.** A mirror-fence Upgrade used to headline the stat it overruled — Windchaser Cuffs read "Upgrade, decided by Healing Power" over the −2 Healing they give up. The headline now names the qualifying gain: "Upgrade, decided by Intellect." Stacked on the Protection Paladin reprice (#211) and the reverse-tier combined gains (0.3.86).
+
 ## [0.3.86-beta] - 2026-12-07
 
 ### Changed

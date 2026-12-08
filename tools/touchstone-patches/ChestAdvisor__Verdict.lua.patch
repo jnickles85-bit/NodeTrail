@@ -752,6 +752,27 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 # +93 Armor vs −9 Intellect). Pinned by
 # tests/touchstone_reverse_tier_bfloor_spec.lua; the doctrine grid
 # and off-grid sweep behind it are recorded in the PR body.
+#
+# MIRROR YIELD + THE TIER'S OWN NAME (Jeremy, Dec 7-8, 2026 — Options
+# 1 + 3, ruled on the both-directions-Upgrade bug found live on
+# v0.3.86-beta): the Chain equipped, the Sash in bags read "Upgrade,
+# decided by Stamina" — the mirror fence's upgrade tier promoted it
+# on its +9 Intellect while the Chain itself read Upgrade the other
+# way through the reverse tier's B-floor lift. (1) THE YIELD: where
+# the pair's negated direction is demoted by the reverse tier and
+# lifted by the floored sum, the mirror conversion stays the fence's
+# plain Trade-off. The probe is the negated pair's reverse-tier test
+# alone, run at the negated direction's OWN totals (the pool shifted
+# by the swap) — judge the swap as the wearer of the other item
+# would see it; the shared-pool variant was measured and rejected
+# because it fails that live case, and a full evaluation of the
+# negated pair stays parked. Mirror side only; the lifted direction
+# is never re-examined, and the probe cannot recurse. (3) THE NAME:
+# a mirror-tier Upgrade that fires is decided by the gain that
+# qualified it (upgradeData.gainWord), never by the loss it
+# overruled. Pinned by tests/touchstone_mirror_yield_spec.lua
+# (antisymmetry at shared and per-direction totals, the decided-by
+# property, the live-totals pair); counts in the PR body.
 @@ -347,8 +347,10 @@
  -- candidate replaces, so the worn item is what it must be measured against.
  -- For the slots that HAVE an armor type, and only when the worn material is
@@ -1433,7 +1454,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4201,12 +4689,5126 @@
+@@ -4201,12 +4689,5203 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -5112,10 +5133,15 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +	-- restored, every one Trade-off → Upgrade; the corpus grid
 +	-- does not move (its pairs carry at most one priced gain, so
 +	-- the sum is the single gain the old test already weighed).
-+	local reverseTier = nil
-+	local reverseTierLift = nil
-+	do
-+		if type(pool) == "table" and type(profile) == "table"
++	-- The tier's computation, as a function of the pair's two sides:
++	-- the mirror fence's yield (below, in the finish funnel) needs
++	-- the same test run on the NEGATED pair — the candidate and the
++	-- worn item swapped — and a second copy of this block is exactly
++	-- how the two would drift. The forward call is the tier as it
++	-- has always run, on the pair as it arrived.
++	local function computeReverseTier(candT, eqT, poolT)
++		local reverseTier, reverseTierLift = nil, nil
++		if type(poolT) == "table" and type(profile) == "table"
 +			and type(profile.tiers) == "table" then
 +			local dom = Verdict.profileDominance(profile,
 +				Verdict.playerLevel(spec))
@@ -5124,9 +5150,9 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +				-- dominant words the candidate gained.
 +				local gainWord, gainAmt, gainPool, gainShare
 +				for w in pairs(dom) do
-+					local g = (tonumber(candPre[w]) or 0)
-+						- (tonumber(eqPre[w]) or 0)
-+					local p = tonumber(pool[w])
++					local g = (tonumber(candT[w]) or 0)
++						- (tonumber(eqT[w]) or 0)
++					local p = tonumber(poolT[w])
 +					if g > 0 and type(p) == "number" and p > 0 then
 +						local s = g / p
 +						if gainShare == nil or s > gainShare then
@@ -5145,9 +5171,9 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +							and type(tier.stats) == "table" and tier.stats or {}) do
 +							if not seenLoss[w] then
 +								seenLoss[w] = true
-+								local l = (tonumber(eqPre[w]) or 0)
-+									- (tonumber(candPre[w]) or 0)
-+								local p = tonumber(pool[w])
++								local l = (tonumber(eqT[w]) or 0)
++									- (tonumber(candT[w]) or 0)
++								local p = tonumber(poolT[w])
 +								if l > 0 and type(p) == "number" and p > 0 then
 +									local s = l / p
 +									if lossShare == nil or s > lossShare then
@@ -5199,9 +5225,9 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +									and type(tier.stats) == "table" and tier.stats or {}) do
 +									if not seenGain[w] then
 +										seenGain[w] = true
-+										local g = (tonumber(candPre[w]) or 0)
-+											- (tonumber(eqPre[w]) or 0)
-+										local p = tonumber(pool[w])
++										local g = (tonumber(candT[w]) or 0)
++											- (tonumber(eqT[w]) or 0)
++										local p = tonumber(poolT[w])
 +										if g > 0 and type(p) == "number" and p > 0 then
 +											local key = WEIGHT_KEY_FOR_WORD[w]
 +											local wgt = (key
@@ -5247,6 +5273,38 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +				end
 +			end
 +		end
++		return reverseTier, reverseTierLift
++	end
++	local reverseTier, reverseTierLift = computeReverseTier(candPre, eqPre, pool)
++	-- THE NEGATED PAIR'S LIFT, probed lazily and once per pair: the
++	-- mirror fence's upgrade tier asks (in the finish funnel) whether
++	-- the pair with its sides swapped is demoted by this tier and
++	-- lifted by the B-floor sum. The probe runs the tier's test on
++	-- the negated pair AS IT WOULD BE JUDGED: sides swapped, and at
++	-- its OWN totals — the pool shifted by the swap itself (each
++	-- word the pool carries moves by the pair's delta on it), which
++	-- is the totals table the negated direction is judged against
++	-- in its own right. A word the pool does not carry stays
++	-- unmeasured there too: the shift invents no read. The probe is
++	-- THIS TEST ONLY — the negated pair is never evaluated: its
++	-- walk, its fences and its own mirror conversion are not
++	-- consulted, so the yield cannot recurse.
++	local negLiftDone, negLiftArms = false, false
++	local function negatedPairLifts()
++		if not negLiftDone then
++			negLiftDone = true
++			local negPool = nil
++			if type(pool) == "table" then
++				negPool = {}
++				for w, v in pairs(pool) do
++					negPool[w] = v + ((tonumber(candPre[w]) or 0)
++						- (tonumber(eqPre[w]) or 0))
++				end
++			end
++			local _, negLift = computeReverseTier(eqPre, candPre, negPool)
++			negLiftArms = negLift ~= nil
++		end
++		return negLiftArms
 +	end
 +	-- THE FENCE EXTENSION (see Verdict.FENCE_EXTENSION_NUM): computed
 +	-- here, on the pair as it arrived (candPre/eqPre — folded, before
@@ -5447,15 +5505,49 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +		-- a Trade-off — or, where its upgrade tier fired, an Upgrade.
 +		-- The converted verdict goes through allow() below like any
 +		-- other verdict of its kind, so the armour veto still applies.
-+		local mirrored, upgradedTier = nil, nil
++		local mirrored, upgradedTier, mirrorYielded = nil, nil, nil
 +		if verdict == "NOT_UPGRADE" and kind == "downgrade"
 +			and mirrorFence ~= nil and not mirrorSuppress then
 +			mirrored = mirrorFence.data
-+			if mirrorFence.upgradeData ~= nil then
++			-- THE MIRROR YIELD (Jeremy, Dec 7, 2026 — Option 1, ruled
++			-- on the both-directions-Upgrade bug): where the pair's
++			-- NEGATED direction is demoted by the reverse tier and
++			-- lifted by the B-floor sum, that direction stands as an
++			-- Upgrade through the reverse tier's own exit — and a
++			-- mirror-tier Upgrade here would put BOTH directions of
++			-- one pair at Upgrade (the Sash reading Upgrade against
++			-- the equipped Chain that itself reads Upgrade against
++			-- the Sash). Both exits are his rulings; where they
++			-- collide on one pair, the mirror conversion yields and
++			-- the pair stays the fence's plain Trade-off. Mirror
++			-- side only: the lifted direction is never re-examined,
++			-- and the probe is the negated pair's reverse-tier test
++			-- alone (negatedPairLifts) — no second evaluation, so
++			-- the yield cannot recurse.
++			local mirrorYields = mirrorFence.upgradeData ~= nil
++				and negatedPairLifts()
++			if mirrorFence.upgradeData ~= nil and not mirrorYields then
 +				verdict = "UPGRADE"
 +				kind = "upgrade"
 +				tradeOffText = nil
-+				reason = Verdict.orderReason(profile, "upgrade", decidedBy, src)
++				-- THE TIER'S OWN NAME (Jeremy, Dec 7, 2026 —
++				-- Option 3): a mirror-tier Upgrade is decided by
++				-- the gain that qualified it, never by the loss
++				-- it overruled. The walk's word names that loss;
++				-- leaving it on the verdict put "decided by
++				-- Stamina" on an item that LOSES Stamina. The
++				-- tier's test runs on one qualifying gain and
++				-- records it (upgradeData.gainWord), so that
++				-- word is the decider, spelled as the walk
++				-- spells its own — the bare word, which the
++				-- headline's label and the CoTL annotation read
++				-- as they read any decider. (A verdict a SUM
++				-- decides names every counted gain with " & " —
++				-- the reverse tier's lift below; the tier here
++				-- names one gain, so there is no second name
++				-- to join.)
++				local mirrorDecider = mirrorFence.upgradeData.gainWord
++				reason = Verdict.orderReason(profile, "upgrade", mirrorDecider, src)
 +					.. mirrorFence.upgradeClause
 +				upgradedTier = mirrorFence.upgradeData
 +				-- The leveling veto on the tier's Upgrade: the
@@ -5478,8 +5570,13 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +						tierVeto.text) .. tierVeto.clause
 +					vetoed = tierVeto.data
 +					upgradedTier = nil
++				else
++					decidedBy = mirrorDecider
 +				end
 +			else
++				if mirrorYields then
++					mirrorYielded = mirrorFence.upgradeData
++				end
 +				verdict = TRADE_OFF
 +				kind = "trade-off"
 +				tradeOffText = mirrorFence.text
@@ -5612,6 +5709,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +			levelingVetoed = vetoed,
 +			mirrorFenced = mirrored,
 +			mirrorUpgraded = upgradedTier,
++			mirrorYielded = mirrorYielded,
 +			fenceExtended = extended,
 +			reverseTiered = reversed,
 +			reverseTierLifted = lifted,
@@ -6566,7 +6664,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4307,6 +9909,77 @@
+@@ -4307,6 +9986,77 @@
  	return "UNKNOWN", reason .. " (on the " .. which .. " item)"
  end
  
@@ -6644,7 +6742,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- ── CARD t_9d718a77: SILENCE IS NOT "NOTHING THERE" ───────────────────────
  -- The equal-damage-per-second claim is a claim ABOUT THE READ: "these two
  -- weapons are the same" is only sayable over two tooltips that were both
-@@ -4458,6 +10131,24 @@
+@@ -4458,6 +10208,24 @@
  	return CANNOT_EQUIP_LEAD .. "this character cannot use it"
  end
  
@@ -6669,7 +6767,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- `slotWord` (card t_d88b7f28, item 3) is OPTIONAL and is the display word for
  -- the worn slot this pair is judged in ("chest", "legs", "finger"). It is used by
  -- ONE branch — the empty-slot shortcut, gate 6 — so that the reason names the
-@@ -4565,6 +10256,15 @@
+@@ -4565,6 +10333,15 @@
  	if type(totals) ~= "table" then return nil end
  	local A = rawget(_G, "Arbitration")
  	if type(A) ~= "table" or type(A.judge) ~= "function" then return nil end
@@ -6685,7 +6783,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
  	if not ok then return nil end
  	if type(v) ~= "table" then
-@@ -4586,10 +10286,15 @@
+@@ -4586,10 +10363,15 @@
  	-- §4.4, in ONE place: the survival axis may only speak inside the band.
  	if v.state == "SIDEGRADE" then
  		local sv = survivalVerdict(v.survival)
@@ -6702,7 +6800,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  				reason = reason:sub(1, pos - 1) .. SURVIVAL_SENTENCE[sv]
  					.. reason:sub(pos + #TIE_SENTENCE)
  			end
-@@ -4652,6 +10357,20 @@
+@@ -4652,6 +10434,20 @@
  	local api = type(apiBySide) == "table" and apiBySide or nil
  	local candWords, candUnmapped = apiSideResolve(api and rawget(api, "candidate"))
  	local wornWords, wornUnmapped = apiSideResolve(api and rawget(api, "worn"))
@@ -6723,7 +6821,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local candStats, candProc, candUnknown =
  		parseSide(candLines, "candidate", candWords)
  	local eqStats,   eqProc,   eqUnknown   =
-@@ -4695,12 +10414,24 @@
+@@ -4695,12 +10491,24 @@
  	--     "eligibility unconfirmed" wording, byte for byte. The secret check
  	--     comes FIRST: a secret value that compares equal to `false` is not a
  	--     decision we are allowed to read, so it stays unconfirmed.
@@ -6749,7 +6847,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			return "UNKNOWN", Verdict.cannotEquipReason(candLines, spec_)
  		end
  		local detail
-@@ -4722,8 +10453,11 @@
+@@ -4722,8 +10530,11 @@
  	--     the empty-slot shortcut (gate 6) and the gate-5 text suppress
  	--     alike: an unclassified stat on the candidate wins in both slot
  	--     states, the same AC-E13(a) placement gate 5 itself has.
@@ -6763,7 +6861,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			"a client stat key this addon has not verified")
  	end
  
-@@ -4782,9 +10516,14 @@
+@@ -4782,9 +10593,14 @@
  	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
  	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
  	-- candidate against the class's best and hard-blocked upgrades the player
@@ -6781,7 +6879,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- Unknown lines have already returned, so this does not hide a stat we
  	-- failed to read, and an unreadable WORN material falls through unchanged.
  	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
-@@ -4805,8 +10544,15 @@
+@@ -4805,8 +10621,15 @@
  		if emptySlot then return verdict, reason end
  		local why = Verdict.lowerArmorReason(candLines, eqLines)
  		if why ~= nil then
@@ -6798,7 +6896,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			end
  			return "NOT_UPGRADE", why
  		end
-@@ -4815,11 +10561,11 @@
+@@ -4815,11 +10638,11 @@
  
  	if eqLines == nil and candExplicit and candCanUse == true then
  		if slotName ~= nil then
@@ -6815,7 +6913,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	end
  
  	-- Gate (7) — a slot FILLED by an item whose stats we could not read.
-@@ -4838,8 +10584,10 @@
+@@ -4838,8 +10661,10 @@
  	--     an unverified key in the client's read of the worn item suppresses
  	--     too — the player is not compared against a half-read item, and the
  	--     unknown stat is never priced as the zero it is not.
@@ -6828,7 +6926,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			"a client stat key this addon has not verified")
  	end
  
-@@ -4952,123 +10700,200 @@
+@@ -4952,123 +10777,200 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -7135,7 +7233,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  end
  
  
-@@ -5134,7 +10959,7 @@
+@@ -5134,7 +11036,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -7144,7 +7242,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5869,12 +11694,20 @@
+@@ -5869,12 +11771,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -7168,7 +7266,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5933,10 +11766,12 @@
+@@ -5933,10 +11843,12 @@
  		end
  	end
  
@@ -7185,7 +7283,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6499,6 +12334,291 @@
+@@ -6499,6 +12411,291 @@
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
  
@@ -7477,7 +7575,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
  	local wornNumbers = weaponNumbers(wornLines)
-@@ -6553,6 +12673,24 @@
+@@ -6553,6 +12750,24 @@
  			disclosure = " (judged, with " .. table.concat(parts, " and ") .. ")"
  		end
  	end
@@ -7502,7 +7600,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- (card t_1677cd39) The off-hand promotion note, filled in below (before any
  	-- comparison is made) and spent by `answer` — declared HERE because `answer`
  	-- is the ONE place a reason is finalised and Lua closures see only locals
-@@ -6581,12 +12719,24 @@
+@@ -6581,12 +12796,24 @@
  		-- the promotion line concatenates that instead of the removed local; with
  		-- neither fact present it is "" and the bytes are the pre-card ones.
  		if promotionNote ~= "" and tostring(v) == "UPGRADE" then
@@ -7531,7 +7629,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	end
  
  	-- ---- CARD t_1677cd39: A WEAPON THE SPEC CANNOT USE ----------------------
-@@ -6687,6 +12837,233 @@
+@@ -6687,6 +12914,233 @@
  		end
  	end
  
@@ -7765,7 +7863,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6803,14 +13180,19 @@
+@@ -6803,14 +13257,19 @@
  	end
  
  	local api = type(apiBySide) == "table" and apiBySide or nil
@@ -7791,7 +7889,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			"a client stat key this addon has not verified")
  	end
  
-@@ -6902,6 +13284,7 @@
+@@ -6902,6 +13361,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  
@@ -7799,7 +7897,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	if not suppressed and next(eqStats) == nil then
  		-- The worn weapon carries NO stat at all: a KNOWN absence (every line on
  		-- it parsed cleanly, so nothing suppressed and no stat is hidden), not a
-@@ -6952,12 +13335,20 @@
+@@ -6952,12 +13412,20 @@
  	-- t_4590ab7e, item 2); the weights the layer consults are reached through
  	-- class/role/clientRole, which are carried across unchanged.
  	--
@@ -7825,7 +7923,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	return answer(ev, er, ed)
  end
  
-@@ -7134,14 +13525,54 @@
+@@ -7134,14 +13602,54 @@
  --
  -- Returns an array of { word = <stat word>, delta = <candidate - equipped> }.
  -- Neither input table is mutated.
@@ -7881,7 +7979,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  		local c = (cand and cand[word]) or 0
  		local e = (eq   and eq[word])   or 0
  		if c ~= e then out[#out + 1] = { word = word, delta = c - e } end
-@@ -7158,6 +13589,12 @@
+@@ -7158,6 +13666,12 @@
  	end
  	for word in pairs(eq or {}) do
  		if not seen[word] then rest[#rest + 1] = word end
