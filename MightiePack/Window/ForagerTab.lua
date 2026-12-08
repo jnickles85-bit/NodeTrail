@@ -548,6 +548,11 @@ local function build(host)
       local fs = C.Label(btn, "body", "")
       if type(fs) == "table" then
         call(fs, "SetPoint", "LEFT", btn, "LEFT", T.space.xs, 0)
+        -- The label spans the row (audit round 2, V-C): anchored on the
+        -- left alone it had no width to wrap against, so a long zone line
+        -- could never be measured — the stacking pass now advances zone
+        -- rows by the label's measured height, like plain lines.
+        call(fs, "SetPoint", "RIGHT", btn, "RIGHT", -T.space.xs, 0)
         call(fs, "SetJustifyH", "LEFT")
       end
       btn.label = fs
@@ -642,7 +647,15 @@ function TAB.ShowPin()
       local okP, p = pcall(uiPoint.CreateFromCoordinates, mapID, pin.x, pin.y)
       if okP and p then point = p end
     end
-    pcall(cmap.SetUserWaypoint, point)
+    -- True means the waypoint LANDED (audit round 2, B21): the old line
+    -- returned true on the attempt alone, so a client that refused the
+    -- waypoint still got a success answer from the button.
+    local okSet = pcall(cmap.SetUserWaypoint, point)
+    if not okSet then return false end
+    -- And the map opens on the pinned zone, the way a zone-row click opens
+    -- it (FG.OpenZoneMap): "Show on map" that never shows the map was the
+    -- other half of the same finding.
+    if type(FG.OpenZoneMap) == "function" then pcall(FG.OpenZoneMap, zone) end
     return true
   end
   return false
@@ -833,8 +846,12 @@ function TAB.Render()
   end
 
   -- The stacking pass: each slot hangs where the slots above it ended.
-  -- A plain line advances by its measured height (lineAdvance), a zone
-  -- button by its fixed row height, a hidden slot by nothing — so a
+  -- The stacking pass: each slot hangs where the slots above it ended.
+  -- The column lives inside the answer scroll box, so the offset starts
+  -- at 0 — the scroll child's own origin. A plain line advances by its
+  -- measured height (lineAdvance), and so does a zone button (audit
+  -- round 2, V-C) — the button's label is measured the same way, and the
+  -- button grows to fit it. A hidden slot advances by nothing — so a
   -- wrapped line pushes everything below it down instead of printing
   -- over the next line, and unwrapped answers keep the old pitch.
   local yOff = 0
@@ -846,7 +863,9 @@ function TAB.Render()
     if slotKind[i] == "line" then
       yOff = yOff + lineAdvance(fs)
     elseif slotKind[i] == "zone" then
-      yOff = yOff + ROW_H
+      local adv = lineAdvance(type(zb) == "table" and zb.label or nil)
+      if type(zb) == "table" then call(zb, "SetHeight", adv) end
+      yOff = yOff + adv
     end
   end
   -- The scroll's range is the stacked column minus the viewport:
