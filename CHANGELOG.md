@@ -8,6 +8,15 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.84e-beta] - 2026-12-07
+
+DIAGNOSTIC — instrumentation only, no behaviour change. This build adds read-only counters and a probe so a live session can report what the nav plate is actually doing; nothing about the plate, the backdrop, the window build or any verdict changes.
+
+### Added
+- **Window build counters.** `W._diagBuildEntries` counts every entry into the window's ensure path and `W._diagBuildRuns` counts each completed window build (the frame cached, as the existing re-entrancy guard already defines completion). Neither counter changes when or how the frame is assigned.
+- **Plate colour record.** The theme's flat plate path now also records, on the texture itself, the exact colour values it passed to the texture call (`_diagPlateColor`), so a probe can compare the recorded colour against the texture's live vertex colour. No computed value changes.
+- **`/mp platediag`.** A new slash subcommand that prints, for the current nav entry only: the tab, its button and plate, the plate's shown/visible state, alpha and effective alpha, vertex colour alongside the recorded flat colour, its parent and whether that parent is the current button, its size and draw layer, and the two build counters above. Every read is guarded — a missing or failing client API prints `n/a` and the command never errors. With no plate on the current entry it prints `no plate` and the counters. Pinned by the new platediag_spec, which fails on 0.3.84d-beta.
+
 ## [0.3.84d-beta] - 2026-12-07
 
 A re-publish of 0.3.84c-beta with one more fix added (the /mp status interface read, again); everything in the 0.3.84c-beta, 0.3.84b-beta and 0.3.84-beta entries below is unchanged.
