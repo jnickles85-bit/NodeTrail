@@ -264,10 +264,23 @@ local function findContainerBar()
   return nil, nil
 end
 
+--- A directly-named or manager-child candidate counts only when it
+--- is actually on screen (outside audit MP-4): visible, with a real
+--- width — the same test the container walk applies below. A hidden
+--- pooled bar wearing a candidate's name, or sitting in the manager
+--- wearing XP's, is not the player's XP bar; an overlay anchored to
+--- it would paint on nothing. Both reads go through mcall, so a
+--- surprise answers "not live", never an error.
+local function candidateLive(f)
+  if mcall(f, "IsVisible") ~= true then return false end
+  local w = tonumber(mcall(f, "GetWidth"))
+  return w ~= nil and w > 0
+end
+
 function XO.FindBar()
   for _, name in ipairs(BAR_CANDIDATES) do
     local f = rawget(_G, name)
-    if type(f) == "table" then return f, name end
+    if type(f) == "table" and candidateLive(f) then return f, name end
   end
   local mgr = rawget(_G, "StatusTrackingBarManager")
   if type(mgr) == "table" and type(mgr.GetChildren) == "function" then
@@ -278,7 +291,7 @@ function XO.FindBar()
         local child = res[i]
         if type(child) == "table" and type(child.GetObjectType) == "function" then
           local okT, kind = pcall(child.GetObjectType, child)
-          if okT and kind == "StatusBar" then
+          if okT and kind == "StatusBar" and candidateLive(child) then
             local cname = nil
             if type(child.GetName) == "function" then
               local okN, n = pcall(child.GetName, child)
