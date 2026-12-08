@@ -42,10 +42,10 @@ globals = {
     ForagerDB = { other_fields = true },
     GetUnitName = { other_fields = true }, GetZone = { other_fields = true }, InCombatLockdown = { other_fields = true },
     InterfaceOptionsFrame_OpenToCategory = { other_fields = true }, InterfaceOptions_AddCategory = { other_fields = true }, IsAddOnLoaded = { other_fields = true },
-    IsFishingLoot = { other_fields = true }, IsShiftKeyDown = { other_fields = true }, LibStub = { other_fields = true },
+    IsFishingLoot = { other_fields = true }, IsShiftKeyDown = { other_fields = true },
     MapCanvasDataProviderMixin = { other_fields = true }, MightiePack = { other_fields = true }, MightiePackDB = { other_fields = true },
     MightiePackTheme = { other_fields = true },
-    MightiePackTouchstoneSkip = { other_fields = true }, Minimap = { other_fields = true }, NodeTrail = { other_fields = true },
+    MightiePackTouchstoneSkip = { other_fields = true }, Minimap = { other_fields = true },
     NodeTrailDB = { other_fields = true }, OKAY = { other_fields = true }, OffhandHasWeapon = { other_fields = true }, OpenAllBags = { other_fields = true },
     OpenBackpack = { other_fields = true }, QuestInfo_Display = { other_fields = true }, QuestInfo_ShowRewards = { other_fields = true },
     ReloadUI = { other_fields = true }, SLASH_CHESTADVISOR1 = { other_fields = true }, SLASH_CHESTADVISOR2 = { other_fields = true },
@@ -80,14 +80,6 @@ globals = {
     UnitPosition = { other_fields = true }, WOW_PROJECT_ID = { other_fields = true }, WorldFrame = { other_fields = true },
     date = { other_fields = true }, debugstack = { other_fields = true }, geterrorhandler = { other_fields = true }, canaccessvalue = { other_fields = true }, hooksecurefunc = { other_fields = true }, issecretvalue = { other_fields = true }, seterrorhandler = { other_fields = true },
     time = { other_fields = true }, tinsert = { other_fields = true },
-}
-
--- SkinRoute.lua is frozen for the in-game round (audit: "leave SkinRoute
--- behaviour alone"), so it keeps its own naming and the two warnings it raises are
--- scoped here rather than edited into the file: the unused addon-name slot, and a
--- deliberate inner `S` alias that mirrors the ns.SkinRoute table.
-files["MightiePack/Modules/NodeTrail/Route/SkinRoute.lua"] = {
-    ignore = { "211", "431" },
 }
 
 -- Vendored Touchstone: the fold copies upstream files verbatim (see
