@@ -8,6 +8,29 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.84g-beta] - 2026-12-07
+
+A re-publish of 0.3.84f-beta with one small fix added (the sidebar version tag); everything in the 0.3.84f-beta, 0.3.84e-beta, 0.3.84d-beta, 0.3.84c-beta, 0.3.84b-beta and 0.3.84-beta entries below is unchanged — the platediag instrumentation included.
+
+### Fixed
+- **The sidebar version tag stays on one line.** A lettered beta string ("v0.3.84f-beta") broke at its hyphen inside the label's bounded width and stacked onto two lines beside the MightiePack name. The label now sets word wrap off, so the string can never take a second line; the anchors, the right pad and the set size are unchanged. Pinned in window_version_fit_spec, whose new no-wrap check fails on 0.3.84f-beta.
+
+## [0.3.84f-beta] - 2026-12-07
+
+DIAGNOSTIC — instrumentation only, no behaviour change. A second probe build on the same branch as 0.3.84e-beta: the first probe showed the missing nav plate reading perfect on every value it printed (shown, visible, right colour, right parent, one build), so this build reads the one thing the first probe did not — the draw layers of everything on the row, the plate's neighbours included.
+
+### Added
+- **`/mp platediag` region walk.** After the existing lines, the command now prints the current entry's button frame level, then walks every region the button owns and every region of any child frame it owns: object type, draw layer and sublevel, shown state and alpha for each region, and for textures the vertex colour plus the recorded plate colour where one was recorded. The pack builds no backdrop regions itself (the row's backdrop is SetBackdrop on the button), so any backdrop texture in the walk is the client's own region, at whatever layer the client gave it — which is exactly what this build exists to read. Every read stays guarded; a missing or failing API prints `n/a` and the command never errors. Extended in platediag_spec, whose walk checks fail on 0.3.84e-beta.
+
+## [0.3.84e-beta] - 2026-12-07
+
+DIAGNOSTIC — instrumentation only, no behaviour change. This build adds read-only counters and a probe so a live session can report what the nav plate is actually doing; nothing about the plate, the backdrop, the window build or any verdict changes.
+
+### Added
+- **Window build counters.** `W._diagBuildEntries` counts every entry into the window's ensure path and `W._diagBuildRuns` counts each completed window build (the frame cached, as the existing re-entrancy guard already defines completion). Neither counter changes when or how the frame is assigned.
+- **Plate colour record.** The theme's flat plate path now also records, on the texture itself, the exact colour values it passed to the texture call (`_diagPlateColor`), so a probe can compare the recorded colour against the texture's live vertex colour. No computed value changes.
+- **`/mp platediag`.** A new slash subcommand that prints, for the current nav entry only: the tab, its button and plate, the plate's shown/visible state, alpha and effective alpha, vertex colour alongside the recorded flat colour, its parent and whether that parent is the current button, its size and draw layer, and the two build counters above. Every read is guarded — a missing or failing client API prints `n/a` and the command never errors. With no plate on the current entry it prints `no plate` and the counters. Pinned by the new platediag_spec, which fails on 0.3.84d-beta.
+
 ## [0.3.84d-beta] - 2026-12-07
 
 A re-publish of 0.3.84c-beta with one more fix added (the /mp status interface read, again); everything in the 0.3.84c-beta, 0.3.84b-beta and 0.3.84-beta entries below is unchanged.
