@@ -473,8 +473,15 @@ SlashCmdList.MIGHTIEPACK = function(msg)
         pkg.Print(line)
       end
     end
-    local ntInstalled = type(pkg.NodeTrailInstalled) == "function"
-      and pkg.NodeTrailInstalled() or nil
+    -- The answer is read into a local, NOT through an and/or idiom
+    -- (H-1): `cond and f() or nil` turns a false return into nil, so a
+    -- detector that answered "not installed" printed as "installed
+    -- state unknown" and the false branch below never ran. false,
+    -- true and nil (could-not-tell) are three different answers.
+    local ntInstalled = nil
+    if type(pkg.NodeTrailInstalled) == "function" then
+      ntInstalled = pkg.NodeTrailInstalled()
+    end
     if ntInstalled == true then
       pkg.Print("NodeTrail: a separate addon, installed (/nt help for its commands)")
     elseif ntInstalled == false then
