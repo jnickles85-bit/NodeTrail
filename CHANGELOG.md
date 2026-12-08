@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.81-beta] - 2026-12-07
+
+### Fixed
+- **Long Forager answers no longer lose their tail.** The Lookup answer panel could show 26 lines; a material's answer — zones, your own recorded finds, farming areas — can run longer, and everything past 26 simply never appeared. The answer column now scrolls (mouse wheel, like the material list beside it), the line pool is 56, and an answer longer than even that keeps its first lines and states the rest in the last one: "...and N more". Nothing is dropped silently any more.
+
 ## [0.3.80b-beta] - 2026-12-07
 
 A re-publish of 0.3.80-beta with one more audit fix added (round-2 B6); everything in the 0.3.80-beta entry below is unchanged.
@@ -50,7 +55,6 @@ DIAGNOSTIC — instrumentation only, no behaviour change. This build adds read-o
 
 ### Fixed
 - **The active sidebar word can no longer be left dark on dark.** The selected entry's word is dark by design — it sits on the flat gold plate — but the plate is built once, when the window is first made, and on the owner's client that one build failed silently: the plate stayed missing for the whole session and the dark word sat on the dark recess under it, unreadable (v0.3.78). The paint now rebuilds a missing plate on the spot, through the same path the first build used, so a refused build recovers on the next paint instead of the next session; and if the plate still cannot be built, the word falls back to the normal light colour rather than going dark on dark. When the plate is there — the normal case — nothing changes at all. /mp texcheck's tab-glow line now says when a plate was built lazily, on a repaint.
-
 ## [0.3.78] - 2026-12-06
 
 The full release of the taint follow-up and XP-overlay stack: the 0.3.74-0.3.77 branch betas merged to main (PRs #213, #214, #215, #216) after the betas were verified in game - the overlay's gold segment and tooltip were confirmed live on the owner's hunter, and the reporter rewording came from his own captured blocked-action line, which named Healium, not MightiePack. One line per beta:
