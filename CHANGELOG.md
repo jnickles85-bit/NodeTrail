@@ -8,6 +8,23 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.82b-beta] - 2026-12-07
+
+A re-publish of 0.3.82-beta with one follow-up fix to the loot recorder; everything in the 0.3.82-beta entry below is unchanged.
+
+### Fixed
+- **Forager records the item you actually took when a loot slot has no name.** The loot snapshot stored names in the order they were read, skipping any slot whose name could not be read (a coin slot, a failed read) — but the client's taken marks are real slot numbers, so every slot after a skipped one was paired with the wrong name: taking one item could record the next slot's item instead. The snapshot is now keyed by real slot number, gaps and all, so the item recorded is always the item that was looted.
+
+## [0.3.82-beta] - 2026-12-07
+
+The round-2 audit fixes (Jia's second pass, every item checked in code by Hark before the build).
+
+### Fixed
+- **Forager no longer records loot you never took.** The recorder snapshotted everything the loot window showed and recorded all of it when the window closed — so closing a corpse untouched still stored a "find", announced it, spent one of the zone's limited spot slots, and could block a real find nearby. It now records only the slots the client reports as looted, and it remembers where you were standing when the loot opened, not where you had walked to when it closed.
+- **"Show on map" honours your own finds outside the guide's zones.** The pin choice only ever looked at the guide's listed zones, so your own find somewhere unlisted (Linen Cloth in Elwynn, say) lost to the guide's camp in Loch Modan. Your spots now outrank the guide's camps everywhere, the way the pin rule always stated.
+- **Pack Settings no longer claims an inert module is on.** When the standalone Touchstone addon folder is installed, the pack's Touchstone refuses to run — but its settings row stayed ticked, said "on", and showed its Gear-for picker. The row now shows the running state: unticked, worded "inactive, standalone Touchstone installed", with Gear-for hidden until the refusal clears.
+- **The theme's stated transparencies now apply.** Several of the pack's own surfaces stated an opacity that the colour resolution silently dropped, so they painted fully opaque: the sidebar's hover tint (stated 55%), the current entry's recess (92%), the window field (97%), the settings card (85%), and the XP overlay's gold segment (90%). They now paint at their stated values — expect the hover, the active entry, and the settings card to look slightly softer than 0.3.78 did. The active entry's gold plate and the XP segment paint the identical values they did before (two private workarounds that re-applied those alphas by hand are gone, because the resolution itself is fixed).
+
 ## [0.3.81-beta] - 2026-12-07
 
 ### Fixed
@@ -55,6 +72,7 @@ DIAGNOSTIC — instrumentation only, no behaviour change. This build adds read-o
 
 ### Fixed
 - **The active sidebar word can no longer be left dark on dark.** The selected entry's word is dark by design — it sits on the flat gold plate — but the plate is built once, when the window is first made, and on the owner's client that one build failed silently: the plate stayed missing for the whole session and the dark word sat on the dark recess under it, unreadable (v0.3.78). The paint now rebuilds a missing plate on the spot, through the same path the first build used, so a refused build recovers on the next paint instead of the next session; and if the plate still cannot be built, the word falls back to the normal light colour rather than going dark on dark. When the plate is there — the normal case — nothing changes at all. /mp texcheck's tab-glow line now says when a plate was built lazily, on a repaint.
+
 ## [0.3.78] - 2026-12-06
 
 The full release of the taint follow-up and XP-overlay stack: the 0.3.74-0.3.77 branch betas merged to main (PRs #213, #214, #215, #216) after the betas were verified in game - the overlay's gold segment and tooltip were confirmed live on the owner's hunter, and the reporter rewording came from his own captured blocked-action line, which named Healium, not MightiePack. One line per beta:

@@ -198,8 +198,13 @@ function TAB.AnswerLines(itemName, profs)
 end
 
 --- Which zone the "Show on map" button would pin, and its pin (§7.3):
---- the first answer zone (floor order) where the player has a spot,
---- else the first with a floor area. The pin itself is FG.PinFor's.
+--- the player's own spots outrank the floor's camps, as FG.PinFor
+--- itself rules — first the answer zones (floor order) where the
+--- player has a spot, then any OTHER zone where the player has a spot
+--- (round-2 audit B2: those zones never got a look-in, so an own
+--- Elwynn find lost to the floor's Loch Modan camp), and only then
+--- the first answer zone with a floor area. The pin itself is
+--- FG.PinFor's.
 function TAB.PinTarget(itemName, px, py)
   if type(FG) ~= "table" then return nil end
   local ans = FG.Answer(itemName)
@@ -212,6 +217,19 @@ function TAB.PinTarget(itemName, px, py)
       local pin = FG.PinFor(itemName, zone, px, py)
       if pin then return zone, pin end
     end
+  end
+  local floorSet = {}
+  for _, zone in ipairs(ans.zones) do floorSet[zone] = true end
+  local extra = {}
+  for zone, spots in pairs(ans.found) do
+    if not floorSet[zone] and type(spots) == "table" and #spots > 0 then
+      extra[#extra + 1] = zone
+    end
+  end
+  table.sort(extra)
+  for _, zone in ipairs(extra) do
+    local pin = FG.PinFor(itemName, zone, px, py)
+    if pin then return zone, pin end
   end
   for _, zone in ipairs(ans.zones) do
     local pin = FG.PinFor(itemName, zone, px, py)
