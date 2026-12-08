@@ -924,7 +924,12 @@ local function installTooltipHook()
     local ok = pcall(processor.AddTooltipPostCall, Enum.TooltipDataType.Unit,
       function(tooltip)
         if type(tooltip) ~= "table" or type(tooltip.AddLine) ~= "function" then return end
-        local _, unit = tooltip:GetUnit()
+        -- A tooltip-shaped table without GetUnit, or a GetUnit that
+        -- raises, is silence (outside audit MP-2): the guard above
+        -- cannot see either, and an error here lands on every hover.
+        if type(tooltip.GetUnit) ~= "function" then return end
+        local okUnit, _, unit = pcall(tooltip.GetUnit, tooltip)
+        if not okUnit then return end
         local line = unitTooltipLine(unit)
         if line then pcall(tooltip.AddLine, tooltip, line) end
       end)
