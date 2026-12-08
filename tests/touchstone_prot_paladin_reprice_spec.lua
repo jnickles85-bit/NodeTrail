@@ -203,8 +203,10 @@ local function shipped(cand, worn, context)
   return v, d
 end
 local sa = shipped(A_CAND, A_WORN, "leveling")
-check(sa == "TRADE_OFF",
-  "(a) shipped, leveling: the fence reads Trade-off, got " .. tostring(sa))
+check(sa == "UPGRADE",
+  "(a) shipped, leveling: the #212 leveling order (Spell Power second, "
+    .. "Defense last) reads Upgrade — it supersedes this pin's original "
+    .. "Trade-off, which predated the leveling row, got " .. tostring(sa))
 local sb, sbd = shipped(B_CAND, B_WORN, "dungeon")
 check(sb == "UPGRADE" and sbd ~= nil and sbd.decidedBy == "Stamina",
   "(b) shipped, dungeon: Stamina's top tier decides an Upgrade, got "

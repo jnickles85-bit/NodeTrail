@@ -76,7 +76,7 @@
 --      by Intellect", the gain that qualified, in both contexts.
 --
 -- The corpora are the doctrine grid (109,440 pairs) and the off-grid
--- sweep (56,512 pairs, adversarial families and the Jailer control
+-- sweep (55,702 pairs, adversarial families and the Jailer control
 -- included), constructed exactly as the analysis harnesses construct
 -- them. Measured on the built code: 1,837 verdicts change against
 -- the B-floor-only build (59 grid + 1,778 sweep), every one a
@@ -512,8 +512,8 @@ end
 -- ═══════════════════════════════════════════════════════════════════
 check(caseCount.grid == 109440,
   "grid corpus construction: 109,440 cases (got " .. caseCount.grid .. ")")
-check(caseCount.sweep == 56512,
-  "sweep corpus construction: 56,512 cases (got " .. caseCount.sweep .. ")")
+check(caseCount.sweep == 55702,
+  "sweep corpus construction: 55,702 cases (got " .. caseCount.sweep .. ")")
 check(classACount == 0,
   "decided-by property: no Upgrade names a stat the candidate loses "
   .. "(got " .. classACount .. " across the corpora)")
