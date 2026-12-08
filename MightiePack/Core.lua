@@ -331,6 +331,19 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     -- t_5507a0ba: the provider chain (C_AddOns.GetAddOnMetadata, then the
     -- legacy global, then "unknown") lives in pkg.GetAddOnMeta because the
     -- Forever client has no global GetAddOnMetadata at all.
+    -- The Interface read has one fallback the version read does not: on
+    -- the Forever client C_AddOns.GetAddOnMetadata answers "Version" but
+    -- returns nil for "Interface" even though the TOC declares 16001
+    -- (probed live Dec 7 on the .84c beta — the .84b numeric widening in
+    -- GetAddOnMeta never fires there, because there is no value to
+    -- widen). When the metadata does not answer, the interface falls
+    -- back to GetBuildInfo's 4th return in the STANDARD shape below,
+    -- where that return is the tocversion — the same source BugReport's
+    -- clientBits prints "interface 16001" from. The TOC stays the first
+    -- source wherever it answers; the fallback only fills that proven
+    -- gap. The split shape never falls back: its 4th return is the
+    -- build, and printing it as the interface would be a wrong number
+    -- wearing the right label.
     local function tocMeta(what)
       if type(pkg.GetAddOnMeta) ~= "function" then
         return nil
@@ -351,7 +364,7 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     end
     pkg.Print("version " .. (packVer or "unknown"))
 
-    local iface = tocMeta("Interface") or "unknown"
+    local iface = tocMeta("Interface")
 
     local build, clientVersion = "unknown", "unknown"
     if type(GetBuildInfo) == "function" then
@@ -364,6 +377,12 @@ SlashCmdList.MIGHTIEPACK = function(msg)
         if type(a) == "string" and a:find("%d+%.%d+") then
           clientVersion = a
           if b ~= nil and tostring(b) ~= "" then build = tostring(b) end
+          -- The interface fallback (see the header comment): in THIS
+          -- shape the 4th return is the tocversion. Only when the TOC
+          -- metadata did not answer — it stays the designed source.
+          if iface == nil and d ~= nil and tostring(d) ~= "" then
+            iface = tostring(d)
+          end
         elseif type(a) == "string" and type(b) == "string" and type(c) == "string"
           and a ~= "" and not a:find("%s") then
           if d ~= nil and tostring(d) ~= "" then build = tostring(d) end
@@ -389,7 +408,7 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     end
 
     pkg.Print(("interface %s, build %s, client %s, locale %s, GatherMate2: %s")
-      :format(iface, build, clientVersion, loc, gm2))
+      :format(iface or "unknown", build, clientVersion, loc, gm2))
 
     -- NodeTrail was the only gathering module; it is its own addon now (card
     -- t_75309c97). The pack's own module list is Touchstone alone.
