@@ -3390,6 +3390,19 @@ local WEIGHT_WORD = {
 	SPSHADOW = "ShadowPower", SPNATURE = "NaturePower", SPARCANE = "ArcanePower",
 	SPOW = "SpellPower",
 }
+-- The reverse of WEIGHT_WORD, derived from it so the two cannot disagree,
+-- plus the two tier words the weights schema spells differently:
+-- BlockChance is priced by the BLOCK key (the same key WEIGHT_WORD's
+-- "Block" reads), and SpellDamage by SPOW (the fold's own spelling).
+-- A word with no entry here has no key in the schema — Haste, Expertise,
+-- Spell Penetration, Weapon Skill — and is priced 0 by every table. The
+-- reverse tier's floored sum (see orderVerdict) reads weights through
+-- this map and through Verdict.weightsFor, the one place the numeric
+-- table is resolved, so the tier can never price by a second ladder.
+local WEIGHT_KEY_FOR_WORD = {}
+for key, word in pairs(WEIGHT_WORD) do WEIGHT_KEY_FOR_WORD[word] = key end
+WEIGHT_KEY_FOR_WORD.BlockChance = "BLOCK"
+WEIGHT_KEY_FOR_WORD.SpellDamage = "SPOW"
 
 -- ── THE PROOF'S PRICED TERMS (card t_da23ec75) ──────────────────────────────
 --
@@ -8317,7 +8330,36 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 	-- fences' doctrine. The grid (Dec 5, both pool modes): 1,364
 	-- flips with the SpellDamage pool, 1,421 without, every one
 	-- Upgrade → Trade-off and nothing else.
+	--
+	-- THE B-FLOOR (Jeremy, Dec 7, 2026 — the doctrine grid and the
+	-- off-grid sweep, scratch/doctrine-grid-211-20261207): the pair
+	-- that bought it is the Jailer's Discarded Chain (Prot, Dungeon:
+	-- +7 Stamina, +93 Armor vs −9 Intellect), whose deciding gain
+	-- alone — Stamina at 5.00% of its pool — loses to the Intellect
+	-- loss's 10.11%, while the pair's priced gains together plainly
+	-- beat it. When the single-gain test above fails, the tier asks
+	-- once more with the gains summed: the pool shares of every
+	-- priced gain whose stat weight is at least
+	-- min(the lost stat's weight, 0.5), against the same biggest
+	-- loss share. "Priced" means weight > 0 — a zero-weight gain
+	-- never enters the sum, even when the floor itself computes to
+	-- 0, so a word a table leaves at 0 (Haste, Expertise and the
+	-- rest of the schema's unpriced-by-omission words) cannot carry
+	-- a verdict before it has been ruled a price. If the floored
+	-- sum strictly beats the loss share, the demotion is not built;
+	-- the lift is recorded instead, and the finish funnel names
+	-- every counted gain as the decider (the engine's " & "
+	-- convention), because the sum, not any one gain, decided.
+	-- Weights resolve through Verdict.weightsFor — the weighted
+	-- layer's own one-place resolution — so a spec with no resolved
+	-- table gets no lift and the tier demotes exactly as before:
+	-- the fail-safe is the Dec 5 behaviour, never a guess. The
+	-- sweep on the built rule: 3,866 of its 4,872 exposed cases
+	-- restored, every one Trade-off → Upgrade; the corpus grid
+	-- does not move (its pairs carry at most one priced gain, so
+	-- the sum is the single gain the old test already weighed).
 	local reverseTier = nil
+	local reverseTierLift = nil
 	do
 		if type(pool) == "table" and type(profile) == "table"
 			and type(profile.tiers) == "table" then
@@ -8385,20 +8427,68 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 							end
 							return Verdict.orderStatLabel(word)
 						end
-						local gainLabel = tierLabel(gainWord)
-						local lossLabel = tierLabel(lossWord)
-						reverseTier = {
-							text = Verdict.tradeOffText({ gainWord }, { lossWord }),
-							clause = (" — the +%s %s you'd gain doesn't "
-								.. "outweigh the %s%s %s you'd give up")
-								:format(string.format("%g", gainAmt), gainLabel,
-									TRADE_OFF_MINUS, string.format("%g", lossAmt),
-									lossLabel),
-							data = { gainWord = gainWord, gain = gainAmt,
-								gainPool = gainPool, gainLabel = gainLabel,
-								lossWord = lossWord, loss = lossAmt,
-								lossPool = lossPool, lossLabel = lossLabel },
-						}
+						-- THE B-FLOOR'S SUM (see the note at the
+						-- tier's head): every priced gain on the
+						-- pair, each word once at its first tier
+						-- — the loss scan's own discipline, over
+						-- the same tables it scans.
+						local weights = Verdict.weightsFor(spec.class,
+							spec.role, spec.clientRole)
+						if type(weights) == "table" then
+							local lossKey = WEIGHT_KEY_FOR_WORD[lossWord]
+							local lossWeight = (lossKey
+								and tonumber(weights[lossKey])) or 0
+							local floor = math.min(lossWeight, 0.5)
+							local sum, counted, seenGain = 0, {}, {}
+							for _, tier in ipairs(profile.tiers) do
+								for _, w in ipairs(type(tier) == "table"
+									and type(tier.stats) == "table" and tier.stats or {}) do
+									if not seenGain[w] then
+										seenGain[w] = true
+										local g = (tonumber(candPre[w]) or 0)
+											- (tonumber(eqPre[w]) or 0)
+										local p = tonumber(pool[w])
+										if g > 0 and type(p) == "number" and p > 0 then
+											local key = WEIGHT_KEY_FOR_WORD[w]
+											local wgt = (key
+												and tonumber(weights[key])) or 0
+											if wgt > 0 and wgt + 1e-9 >= floor then
+												sum = sum + g / p
+												counted[#counted + 1] = w
+											end
+										end
+									end
+								end
+							end
+							if #counted > 0 and sum > lossShare then
+								local labels = {}
+								for _, w in ipairs(counted) do
+									labels[#labels + 1] = tierLabel(w)
+								end
+								reverseTierLift = {
+									name = table.concat(labels, " & "),
+									data = { gains = counted, sumShare = sum,
+										lossWord = lossWord, lossShare = lossShare,
+										floor = floor },
+								}
+							end
+						end
+						if reverseTierLift == nil then
+							local gainLabel = tierLabel(gainWord)
+							local lossLabel = tierLabel(lossWord)
+							reverseTier = {
+								text = Verdict.tradeOffText({ gainWord }, { lossWord }),
+								clause = (" — the +%s %s you'd gain doesn't "
+									.. "outweigh the %s%s %s you'd give up")
+									:format(string.format("%g", gainAmt), gainLabel,
+										TRADE_OFF_MINUS, string.format("%g", lossAmt),
+										lossLabel),
+								data = { gainWord = gainWord, gain = gainAmt,
+									gainPool = gainPool, gainLabel = gainLabel,
+									lossWord = lossWord, loss = lossAmt,
+									lossPool = lossPool, lossLabel = lossLabel },
+							}
+						end
 					end
 				end
 			end
@@ -8723,6 +8813,29 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				reverseTier.text) .. reverseTier.clause
 			reversed = reverseTier.data
 		end
+		-- The B-floor lift (Jeremy, Dec 7, 2026): the tier's
+		-- computation declined to build a demotion because the
+		-- floored sum of the priced gains beat the loss — the
+		-- Upgrade stands, and the sum, not the single dominant
+		-- gain the walk picked, is its decider, so the verdict
+		-- names every counted gain. Only the decided-by segment
+		-- of the reason is rebuilt; a clause an exit appended to
+		-- it (the minor-loss note is the live one) rides
+		-- unchanged, and a reason that does not open with the
+		-- plain upgrade segment is left exactly as it arrived.
+		local lifted = nil
+		if verdict == "UPGRADE" and upgradedTier == nil
+			and reverseTier == nil and reverseTierLift ~= nil then
+			local plain = Verdict.orderReason(profile, "upgrade",
+				decidedBy, src)
+			if type(reason) == "string"
+				and reason:sub(1, #plain) == plain then
+				reason = Verdict.orderReason(profile, "upgrade",
+					reverseTierLift.name, src) .. reason:sub(#plain + 1)
+			end
+			decidedBy = reverseTierLift.name
+			lifted = reverseTierLift.data
+		end
 		-- The tooltip headline's DISPLAY label for the decider
 		-- (v0.3.65-beta, Jeremy's ruling, Dec 5, 2026): the annotated
 		-- name where decidedByDisplayName annotates, nil everywhere
@@ -8747,6 +8860,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			mirrorUpgraded = upgradedTier,
 			fenceExtended = extended,
 			reverseTiered = reversed,
+			reverseTierLifted = lifted,
 			-- The sized movement as structured terms (gains/losses with
 			-- amounts), computed on the pair as it arrived — the same
 			-- tables and fold sizedTradeOffText formats for the tooltip.
