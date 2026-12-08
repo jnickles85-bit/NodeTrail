@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.86-beta] - 2026-12-07
+
+### Changed
+- **The reverse tier now counts the gains together.** Since Dec 5, an Upgrade from the top-stat rule was demoted to a Trade-off when the top stat's gain, measured against its pool, did not on its own beat the biggest single loss — so Jailer's Discarded Chain read "Trade-off: +7 Stamina doesn't outweigh −9 Intellect" even though the chain also brought +93 Armor. The demotion now sums the pool shares of every priced gain whose stat is priced at least as heavily as the stat being lost (the bar is capped at 0.5): Stamina's 5% and Armor's 10% together beat Intellect's 10%, and the chain reads "Upgrade: decided by Stamina & Armor." A gain a spec prices at zero never counts toward the sum. The walk, the pool fence and the gain fence are unchanged, and a demotion no sum can lift reads exactly as before. Stacked on the Protection Paladin reprice (#211); Haste stays unpriced, as before.
+
 ## [0.3.78] - 2026-12-06
 
 The full release of the taint follow-up and XP-overlay stack: the 0.3.74-0.3.77 branch betas merged to main (PRs #213, #214, #215, #216) after the betas were verified in game - the overlay's gold segment and tooltip were confirmed live on the owner's hunter, and the reporter rewording came from his own captured blocked-action line, which named Healium, not MightiePack. One line per beta:
