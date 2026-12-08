@@ -8,6 +8,15 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.89-beta] - 2026-12-08
+
+Three more fixes on the audit-fix branch, from a review of the robustness round (#224) as it sits in the combined stack. This branch is marked "rebase after stack merges."
+
+### Fixed
+- **`/mp status` no longer calls a missing NodeTrail "unknown".** When the pack's detector answered plainly — NodeTrail is not installed — the status line read the answer through a shortcut that turns "no" into "no answer", so it printed "installed state unknown" instead. The answer is now read as it was given: installed, not installed, and unknown each print their own line.
+- **The window border and sidebar no longer draw from a folder that is not there.** With Touchstone unticked, the window's fill already fell back to its flat colour instead of drawing slices of missing art — but the frame's gold ring and the sidebar's wood skin still took the missing folder's path, marked themselves drawn, and skipped their fallbacks, leaving the window borderless beside its flat-filled interior. They now sit behind the same claimed-folder check as the fill: with the module off, the ring falls back to its hairline and the sidebar to its flat fill.
+- **A window build that fails partway leaves nothing on screen.** The window frame appeared the moment it was created, so an error midway through the build left a half-built window standing, and the retry built a second frame under the same name. The frame is now hidden from the moment it exists, and a failed build hides its frame before the next try — the retry builds one window, and only that one is ever shown.
+
 ## [0.3.88-beta] - 2026-12-08
 
 The six fixes from the outside (Antigravity) audit of the 2026-12-08 snapshot stack, built on the full draft stack including the robustness round (#224). This branch is marked "rebase after stack merges."
