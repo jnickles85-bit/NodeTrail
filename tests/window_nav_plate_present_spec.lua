@@ -7,6 +7,13 @@
 -- or marked lazy, and /mp texcheck's tabHi line is the line it has
 -- always printed.
 --
+-- The plate's draw layer is pinned too (Dec 7, 2026): the live
+-- platediag walks (.79c failing, .84f working — identical values)
+-- showed the client's backdrop fill for the row is a BACKGROUND,0
+-- texture, the plate's own creation layer and sublevel. The plate
+-- must record BACKGROUND at a sublevel strictly above that 0, or the
+-- fill can draw over it and the gold never shows.
+--
 -- Harness: tests/support/wowclient.lua, the real pack loaded from its
 -- TOC, as in window_phase1_structure_spec. No sabotage: this client
 -- cooperates.
@@ -84,6 +91,15 @@ for _, key in ipairs({ "upgrades", "log", "options", "forager", "settings" }) do
     key .. ": the plate exists from the build")
   check(type(btn) == "table" and btn.artHiLazy ~= true,
     key .. ": the plate is not marked lazy")
+  local pLayer, pSub
+  if type(btn) == "table" and type(btn.artHi) == "table"
+    and type(btn.artHi.GetDrawLayer) == "function" then
+    pLayer, pSub = btn.artHi:GetDrawLayer()
+  end
+  check(pLayer == "BACKGROUND" and type(pSub) == "number" and pSub > 0,
+    key .. ": the plate's draw layer is BACKGROUND at a sublevel above "
+      .. "the backdrop fill's 0 — got "
+      .. tostring(pLayer) .. "," .. tostring(pSub))
 end
 check(T.navPlateLazyBuilt == false,
   "no lazy build is recorded on a clean build")
