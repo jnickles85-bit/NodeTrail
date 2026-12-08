@@ -8,6 +8,17 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.88-beta] - 2026-12-08
+
+The six fixes from the outside (Antigravity) audit of the 2026-12-08 snapshot stack, built on the full draft stack including the robustness round (#224). This branch is marked "rebase after stack merges."
+
+### Fixed
+- **The Forager answer column can no longer be built at width 0.** Its scroll child's width was measured once when the tab was built — before the window had been laid out, that read could be 0, and the column measured its lines against nothing. Every render now restates the child's width from its host whenever the host reads a real width.
+- **The Forager material list stops at its last row.** Its mouse wheel clamped at the top and nowhere else, so the guide could be wheeled far past the end into blank space. The list's scroll range is now stated on every render — content height minus the viewport, the same shape the answer column already used — and the wheel clamps to it.
+- **Hovering a unit with a tooltip that lacks GetUnit can no longer error.** The Forager's tooltip callback now checks the method exists and calls it guarded, quietly returning when it cannot.
+- **Item icons that answer as a file number now show.** The upgrades list accepted only text icon paths; on clients where the icon read answers with a fileID number (or an empty string), rows showed a blank. A non-empty string or a positive number is now accepted. (Vendored file — the change rides the Touchstone patch lane.)
+- **XP bar discovery no longer anchors to a hidden bar.** A named bar or manager child that exists but is not on screen — hidden, or zero-width — is skipped for selection in favour of any live bar, the container walk included. Only when nothing live exists anywhere is the hidden bar returned, so the status line still says "bar-hidden" rather than "no bar" when your bar is merely hidden.
+
 ## [0.3.87-beta] - 2026-12-08
 
 ### Fixed
