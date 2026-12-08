@@ -112,8 +112,17 @@ function XO.SetEnabled(on)
   if type(s) == "table" then s.enabled = on end
   if on then
     if XO._runtime then
-      if not XO.InCombat() then XO.Scan() end
-      XO.Draw()
+      if XO.InCombat() then
+        -- Turning on mid-fight (audit round 2, B-sibling of guardrail 6):
+        -- draw from the cache only — no scan and no bar discovery — and
+        -- let the deferred-scan flag carry the real scan to
+        -- PLAYER_REGEN_ENABLED, exactly like a combat refresh.
+        XO._scanDeferred = true
+        XO.Draw(true)
+      else
+        XO.Scan()
+        XO.Draw()
+      end
     end
   else
     if type(XO.overlay) == "table" and type(XO.overlay.Hide) == "function" then
@@ -432,6 +441,11 @@ function XO.Draw(cachedOnly)
     overflow = cur + cache.total - max
     endFrac = 1
   end
+  -- Reaching the next level EXACTLY is still reaching it (audit round 2,
+  -- B16): endFrac == 1 with nothing to spare. Overflow alone used to gate
+  -- both the level-up mark and the tooltip's level line, so an exact-level
+  -- haul drew a full segment that claimed nothing.
+  local reachesLevel = (cur + cache.total) >= max
   local w = bw * (endFrac - startFrac)
   if w <= 0 then st.reason = "no-quests" return hide() end
 
@@ -453,7 +467,7 @@ function XO.Draw(cachedOnly)
   if type(frame.SetSize) == "function" then pcall(frame.SetSize, frame, w, bh) end
 
   if type(XO.mark) == "table" then
-    if overflow > 0 then
+    if overflow > 0 or reachesLevel then
       if type(XO.mark.Show) == "function" then pcall(XO.mark.Show, XO.mark) end
     else
       if type(XO.mark.Hide) == "function" then pcall(XO.mark.Hide, XO.mark) end
@@ -465,6 +479,7 @@ function XO.Draw(cachedOnly)
   st.total, st.count = cache.total, cache.count
   st.startFrac, st.endFrac = startFrac, endFrac
   st.overflow = overflow
+  st.reachesLevel = reachesLevel
   local lvlNow = nil
   if type(UnitLevel) == "function" then
     local okL, l = pcall(UnitLevel, "player")
@@ -495,6 +510,14 @@ function XO.TooltipData()
       lines[#lines + 1] = ("Enough to level, with %s XP to spare")
         :format(fmtNum(st.overflow))
     end
+  elseif st.reachesLevel then
+    -- The exact-level edge (B16): the level line without a remainder —
+    -- there is nothing to spare, and saying so would be wrong by one word.
+    if st.nextLevel then
+      lines[#lines + 1] = ("Enough to reach level %d"):format(st.nextLevel)
+    else
+      lines[#lines + 1] = "Enough to level"
+    end
   end
   return { title = "Turn-in XP", lines = lines }
 end
@@ -505,7 +528,7 @@ local function onEnter(self)
   GameTooltip:SetOwner(self, "ANCHOR_TOP")
   GameTooltip:SetText(data.title)
   for i, line in ipairs(data.lines) do
-    if i == #data.lines and (XO.state.overflow or 0) > 0 then
+    if i == #data.lines and ((XO.state.overflow or 0) > 0 or XO.state.reachesLevel) then
       local T = pkg.Theme
       local r, g, b = 1, 1, 1
       if type(T) == "table" and type(T.R) == "function" then
@@ -576,6 +599,9 @@ end
 XO.ProcessPending = processPending
 
 local function onUpdate(_, elapsed)
+  -- Off means off (audit round 2): no pending work runs while the feature
+  -- is disabled — the frame idles until the toggle turns it back on.
+  if not XO.Enabled() then return end
   if not (XO._pendingScan or XO._pendingDraw) then return end
   XO._pendingElapsed = XO._pendingElapsed + (tonumber(elapsed) or 0)
   if XO._pendingElapsed < THROTTLE then return end
@@ -584,6 +610,10 @@ local function onUpdate(_, elapsed)
 end
 
 local function onEvent(_, event)
+  -- Off means off (audit round 2): a disabled overlay ignores quest events
+  -- entirely — no scan is queued, no draw is queued, nothing wakes on
+  -- PLAYER_REGEN_ENABLED for a feature the player turned off.
+  if not XO.Enabled() then return end
   if event == "QUEST_LOG_UPDATE" then
     XO.RequestRefresh(true)
   elseif event == "PLAYER_XP_UPDATE" then
