@@ -8,6 +8,13 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.84c-beta] - 2026-12-07
+
+A re-publish of 0.3.84b-beta with one more fix added (the see-through window with Touchstone off); everything in the 0.3.84b-beta and 0.3.84-beta entries below is unchanged.
+
+### Fixed
+- **The pack window is no longer see-through when Touchstone is off.** Unticking Touchstone and reloading left the window's interior transparent over live terrain. The vendored Touchstone body loads either way, and with the module off nothing ever claims the pack's own asset root, so the body's art lookup answered from its factory default — the standalone addon's folder, which is not installed. The window's gate could not tell a wrong-folder path from a good one: it drew its nine background slices from a file that is not there, counted that as drawn, and the flat opaque fallback never stood. The pack now records the asset root it claims, the window takes the sliced fill only for a path under that claimed root with the creation guarded, and every other shape falls back to the flat opaque fill. With Touchstone on, the fill is the same nine slices from the same art, unchanged. Pinned by the new window_fill_module_off_spec (which fails on 0.3.84b-beta) and by a pack-folder assertion added to window_fill_inset_spec.
+
 ## [0.3.84b-beta] - 2026-12-07
 
 A re-publish of 0.3.84-beta with two more fixes added (the /mp status interface read, and the Pack Settings state words); everything in the 0.3.84-beta entry below is unchanged.
