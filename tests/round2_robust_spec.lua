@@ -11,6 +11,10 @@
 --   B11 version strings go through PackVersion's token strip (Core status,
 --       BugReport addonVersion, the legacy GetAddOnMeta branch).
 --   B12 NodeTrailInstalled answers nil for could-not-tell; status says so.
+--   H-1 (PR #226, review of #224) /mp status: a detector answering FALSE
+--       means "not installed" — the and/or read turned that false into
+--       nil, status printed "installed state unknown", and the
+--       not-installed branch was dead.
 --   B13 Touchstone Enable also reads pkg.TouchstoneDetection; nil/unknown
 --       detection means inert.
 --   B14 ErrorHandler installs only after seterrorhandler succeeds, and
@@ -148,6 +152,30 @@ do
   check(chatHas("client 1.60.1.71309"),
     "B10: /mp status reads the split GetBuildInfo shape, lines: "
     .. table.concat(chat, " | "))
+
+  -- H-1: a detector that ANSWERS false means "not installed". On the
+  -- pre-fix code the status read was
+  --   type(f) == "function" and pkg.NodeTrailInstalled() or nil
+  -- and the and/or idiom turns that false into nil, so the line below
+  -- printed "installed state unknown" and the not-installed branch
+  -- never ran.
+  C_AddOns = { DoesAddOnExist = function() return false end }
+  chat = {}
+  SlashCmdList.MIGHTIEPACK("status")
+  check(chatHas("not installed"),
+    "H-1: /mp status prints not installed when the detector answers false, lines: "
+    .. table.concat(chat, " | "))
+  check(not chatHas("installed state unknown"),
+    "H-1: a false detector answer is not reported as unknown")
+
+  -- H-1: a detector answering true still reads as installed.
+  C_AddOns = { DoesAddOnExist = function() return true end }
+  chat = {}
+  SlashCmdList.MIGHTIEPACK("status")
+  check(chatHas("installed (/nt help"),
+    "H-1: /mp status prints installed when the detector answers true, lines: "
+    .. table.concat(chat, " | "))
+  C_AddOns = nil
 end
 
 -- ═══ B14: ErrorHandler.lua ═══════════════════════════════════════════════
