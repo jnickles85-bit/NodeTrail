@@ -13,6 +13,13 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 ### Fixed
 - **The window reopens where you left it.** The pack saves the window's position as screen coordinates measured from the screen's bottom-left corner, but restored it against the parent's top-left — so after a reload the window landed in a different spot than the one it was dragged to, offset by the parent's height. The restore now anchors against the bottom-left, replaying the saved numbers exactly.
 - **Restyled text keeps its font flags.** The theme's font helper read a font's current face through a wrapper that keeps only the first result, so the font's own flags (an outline, say) never arrived and every restyle silently reset them to none. The read now goes direct, and a restyle changes the size while the flags ride through untouched.
+## [0.3.90-beta] - 2026-12-08
+
+One fix on the audit-fix branch, from the owner's live re-test of 0.3.89-beta. This branch is marked "rebase after stack merges."
+
+### Fixed
+- **The Forager material list no longer wheels past its last row into blank space.** The MP-5 wheel clamp took the list's content height from the scroll child, but the child is built at the full row pool's height (56 rows) whatever is painted - so the clamp's ceiling sat as many rows past the last row as the pool had unpainted slots (nine rows on the tested guide), and hard scrolling stopped over an empty panel below the last material. The range is now stated from the populated rows Render just painted. Pinned in forager_list_wheel_clamp_spec, whose first leg now follows the rows and fails on the pool-height reading.
+
 ## [0.3.89-beta] - 2026-12-08
 
 Three more fixes on the audit-fix branch, from a review of the robustness round (#224) as it sits in the combined stack. This branch is marked "rebase after stack merges."
