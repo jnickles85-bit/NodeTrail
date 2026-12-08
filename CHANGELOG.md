@@ -8,6 +8,13 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.84d-beta] - 2026-12-07
+
+A re-publish of 0.3.84c-beta with one more fix added (the /mp status interface read, again); everything in the 0.3.84c-beta, 0.3.84b-beta and 0.3.84-beta entries below is unchanged.
+
+### Fixed
+- **/mp status prints the real interface version on this client — by the other road.** The 0.3.84b fix widened the metadata helper to accept the Interface field as a number, and its spec passed, but live on 0.3.84c the line still read "interface unknown": probed directly, this client's metadata provider returns *nil* for "Interface" even though the TOC declares 16001 (it answers "Version" fine, which is why the version line always read). No metadata read can answer here, so the widening never fires. The status now falls back, when the metadata does not answer, to GetBuildInfo's fourth return in the standard return shape, where that value is the client's tocversion — the same source the bug report's client line already prints "interface 16001" from. The TOC metadata stays the first source wherever it answers (string or number); in the split GetBuildInfo shape there is no fallback, because there the fourth return is the build, and the interface stays "unknown" rather than print a wrong number. Pinned by status_meta_spec cases (j), (k) and (l), of which (j) — Jeremy's exact live shape — fails on 0.3.84c-beta.
+
 ## [0.3.84c-beta] - 2026-12-07
 
 A re-publish of 0.3.84b-beta with one more fix added (the see-through window with Touchstone off); everything in the 0.3.84b-beta and 0.3.84-beta entries below is unchanged.
