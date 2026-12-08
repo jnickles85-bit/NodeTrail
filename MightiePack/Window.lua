@@ -457,6 +457,13 @@ local function buildWindow()
   -- build (a tab renderer reaching the window mid-build) is handed this
   -- frame instead of starting a second, recursive build.
   W._inProgress = f
+  -- Hidden at birth (H-3, the B5 popup precedent): a frame is BORN
+  -- shown, so without this a throw anywhere below would leave a
+  -- visible half-built window standing, and the retry would create a
+  -- second frame under the same global name. The build's last step
+  -- hides the finished frame anyway, and W.Open shows it — nothing in
+  -- the build needs the frame shown while it is being built.
+  call(f, "Hide")
   call(f, "SetSize", W.WIDTH, W.HEIGHT)
   call(f, "SetFrameStrata", "DIALOG")
   -- ── The window frame does NOT take clicks (card t_cdee6bb6) ─────────────
@@ -1175,11 +1182,17 @@ function W._Ensure()
   W._building = true
   local ok, f = pcall(buildWindow)
   W._building = false
-  W._inProgress = nil
   if not ok then
+    -- A failed build leaves nothing shown (H-3): hide the in-progress
+    -- frame before the marker is cleared. The frame is hidden at
+    -- birth, so this is the belt to that brace — a build path that
+    -- ever showed its frame mid-build still cannot strand it visible.
+    if type(W._inProgress) == "table" then call(W._inProgress, "Hide") end
+    W._inProgress = nil
     W._error = tostring(f)
     return nil
   end
+  W._inProgress = nil
   return f
 end
 
