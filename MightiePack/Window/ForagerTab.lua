@@ -880,6 +880,16 @@ function TAB.Render()
   -- position back into range (a shorter answer after a long one).
   if type(w.answerContent) == "table" then
     call(w.answerContent, "SetHeight", yOff)
+    -- The child's width was measured once at build, when the panel
+    -- may not have been laid out yet and the host read 0 — restate it
+    -- from the host on every render, whenever the host has a real
+    -- width, so the child tracks the panel it scrolls inside. A host
+    -- still reading 0 leaves the built width alone.
+    local widthHost = type(w.answerHost) == "table" and w.answerHost or w.answerScroll
+    local okW, hw = call(widthHost, "GetWidth")
+    if okW and type(hw) == "number" and hw > 0 then
+      call(w.answerContent, "SetWidth", hw)
+    end
   end
   local viewH = 0
   if type(w.answerScroll) == "table"
