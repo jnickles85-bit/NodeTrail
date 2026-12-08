@@ -1,4 +1,5 @@
--- forager_list_wheel_clamp_spec.lua — outside audit MP-5 (Dec 2026).
+-- forager_list_wheel_clamp_spec.lua — outside audit MP-5 (Dec 2026),
+-- with the content-height correction from the 0.3.90-beta fix.
 --
 -- The material list's wheel handler clamped at 0 below and nowhere
 -- above: the guide could be wheeled far past its last row into
@@ -7,8 +8,13 @@
 -- the viewport. The list now works the same way:
 --
 --   1. Render states w.listScrollMax = max(0, content height -
---      scroll height), the content being the list's scroll child
---      (the full row pool, MAX_ROWS * ROW_H tall).
+--      scroll height), the content being the POPULATED rows
+--      (min(#rows, MAX_ROWS) * ROW_H) — never the scroll child's
+--      own height: build sizes the child to the full row pool
+--      (MAX_ROWS * ROW_H) whatever is painted, and the first cut
+--      of MP-5 read the child's height, so the wheel stopped
+--      (MAX_ROWS - #rows) rows past the last row, over blank
+--      space (live on 0.3.89-beta: empty panel below Felcloth).
 --   2. The wheel clamps to [0, w.listScrollMax]: hard wheeling
 --      down stops exactly at the last row's range, hard wheeling
 --      up returns to 0.
@@ -16,7 +22,8 @@
 --      as the answer's is.
 --
 -- Fails on the unclamped code: the downward wheel run sails past
--- the range (100 steps * 54 with no ceiling).
+-- the range (100 steps * 54 with no ceiling). Fails on the first
+-- MP-5 cut: leg 1's range follows the pool height, not the rows.
 
 local src = debug.getinfo(1, "S").source:gsub("^@", "")
 local root = src:match("^(.*)/tests/[^/]+$") or "."
@@ -88,15 +95,20 @@ check(type(w) == "table" and type(w.listContent) == "table",
   "the material list has a scroll child")
 
 -- ── Leg 1: Render states the range as content minus viewport ────────
-local contentH = type(w.listContent) == "table"
+-- The content is the populated rows, not the pool-sized scroll child.
+local rows = TAB.ListRows(FG.Professions())
+local rowH = w.rows[1]:GetHeight()
+local populatedH = math.min(#rows, #w.rows) * rowH
+local childH = type(w.listContent) == "table"
   and w.listContent:GetHeight() or 0
-check(contentH > 0, "the list content has a height (got "
-  .. tostring(contentH) .. ")")
+check(childH > populatedH, "the scroll child is pool-sized, taller than "
+  .. "the populated rows (child " .. tostring(childH) .. ", populated "
+  .. tostring(populatedH) .. " from " .. tostring(#rows) .. " rows)")
 check(type(w.listScrollMax) == "number" and w.listScrollMax > 0,
   "the list overflows its viewport, so there is somewhere to scroll to")
-check(w.listScrollMax == math.max(0, contentH - w.scroll:GetHeight()),
-  "the scroll range is the content minus the viewport (max "
-  .. tostring(w.listScrollMax) .. ", content " .. tostring(contentH)
+check(w.listScrollMax == math.max(0, populatedH - w.scroll:GetHeight()),
+  "the scroll range is the populated rows minus the viewport (max "
+  .. tostring(w.listScrollMax) .. ", populated " .. tostring(populatedH)
   .. ", viewport " .. tostring(w.scroll:GetHeight()) .. ")")
 
 -- ── Leg 2: the wheel clamps at both ends of the range ───────────────
