@@ -10177,14 +10177,20 @@ ChestAdvisor.scan = function()
 	-- while lockdown is missing or false — the live character-sheet scan
 	-- raised at Verdict.playerHitPercent. The flag is the whole record of
 	-- the request; PLAYER_REGEN_ENABLED (getFrame's OnEvent) is what runs it.
+	-- VB-1 (Jia round-2 audit): both reads fail CLOSED, like the toast
+	-- click's guard and readTotals' own inCombat above — a read that THROWS
+	-- is treated as combat, because the cost of a wrong "not combat" is the
+	-- scan reading the very secret combat numbers this deferral exists to
+	-- keep it away from. (The shipped text this replaces read a throw as
+	-- "not combat" and ran the scan mid-fight.)
 	local inCombat = false
 	if type(InCombatLockdown) == "function" then
 		local ok, v = pcall(InCombatLockdown)
-		if ok and v then inCombat = true end
+		if not ok or v then inCombat = true end
 	end
 	if not inCombat and type(UnitAffectingCombat) == "function" then
 		local ok, v = pcall(UnitAffectingCombat, "player")
-		if ok and v then inCombat = true end
+		if not ok or v then inCombat = true end
 	end
 	if inCombat then
 		ChestAdvisor._scanDeferred = true

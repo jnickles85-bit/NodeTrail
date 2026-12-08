@@ -8,6 +8,16 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.85-beta] - 2026-12-07
+
+The vendored-lane fixes from Jia's round-2 audit (items VB-1, VB-2, VB-4, VB-5). Every change rides the Touchstone patch lane — a `.patch` file against the StatForge pin, regenerated vendored files, each labelled for upstream — and each was checked in the shipped code before it was fixed. One audit item (VB-3, quest hooks installing at load) was checked and does NOT hold: the quest surface already installs only when the module is enabled, so it is pinned by a new spec instead of changed.
+
+### Fixed
+- **The bag scan's combat guard now fails closed.** The scan defers while you are in combat, but its lockdown check read a *failed* check as "not in combat" — so on a client where that check throws, the scan ran mid-fight and read the combat-secret numbers the deferral exists to avoid. Both of its combat reads now treat a throw as combat, matching the toast click's guard and the totals reader, which already failed closed.
+- **Diagnostics can no longer trip over a secret value.** The `/sf diag` probe report turned probed return values into text without the secret screen the deep probe already uses, so a secret return could raise inside the report — the tool whose whole job is describing a broken client — or be misreported as a healthy table. Probed values, error objects, and the CLIENT line's fields are now screened first and reported as `SECRET(<type>)`.
+- **The addon-compartment button no longer hides other addons' tooltips.** Its mouse-leave handler hid the shared GameTooltip unconditionally, so if another surface had taken the tooltip over, leaving the compartment button slammed a tooltip shut that Touchstone no longer owned. It now hides the tooltip only when it still owns it.
+- **Wheel ticks that move nothing no longer re-layout.** At the top or bottom of the Log tab and the Settings tab, every further wheel tick re-measured and re-stacked the whole tab for a picture that could not change. Both handlers now compare first: a tick clamped to the position already on screen returns without a layout pass; a tick that moves still lays out exactly once.
+
 ## [0.3.83-beta] - 2026-12-07
 
 Jia's round-2 audit fixes, PR E: the window's edges, the XP overlay's edges, and the README.

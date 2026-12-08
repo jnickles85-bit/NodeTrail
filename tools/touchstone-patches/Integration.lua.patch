@@ -19,8 +19,14 @@
 # same SF.ToggleMain the compartment entry calls, and a line naming the
 # MightiePack panel as where module on/off lives. Registration mechanics,
 # the compartment entry and the K5 window-follows-scan fold are untouched.
---- a/Integration.lua
-+++ b/Integration.lua
+#
+# (bruce/audit-round2-patches) VB-4 (Jia round-2 audit): the compartment
+# entry's funcOnLeave hides GameTooltip only when the tooltip's owner is
+# still the compartment button \u2014 GameTooltip is shared, and the old
+# unconditional hide slammed shut tooltips other surfaces had taken over.
+# A tooltip that cannot name its owner keeps the old hide.
+# FOR UPSTREAM StatForge: the same ownership check belongs on the pin's
+# own compartment registration; nothing pack-specific rides on it.
 @@ -27,6 +27,41 @@
    end
  end
@@ -91,7 +97,28 @@
        InterfaceOptions_AddCategory(panel)
      end)
      if ok then
-@@ -109,5 +134,51 @@
+@@ -98,10 +123,16 @@
+         end
+         if GameTooltip.Show then GameTooltip:Show() end
+       end,
+-      funcOnLeave = function()
+-        if GameTooltip and type(GameTooltip.Hide) == "function" then
+-          GameTooltip:Hide()
+-        end
++      funcOnLeave = function(btn)
++        if not GameTooltip or type(GameTooltip.Hide) ~= "function" then return end
++        -- VB-4 (Jia round-2 audit): GameTooltip is a shared surface. If
++        -- another surface has taken it over since funcOnEnter parked it
++        -- on this button, it is no longer ours to hide — only hide the
++        -- tooltip this entry still owns. (A client whose tooltip cannot
++        -- name its owner keeps the old unconditional hide.)
++        if type(GameTooltip.GetOwner) == "function"
++          and GameTooltip:GetOwner() ~= btn then return end
++        GameTooltip:Hide()
+       end,
+     })
+   end)
+@@ -109,5 +140,51 @@
    return SF._compartmentRegistered
  end
  

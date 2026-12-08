@@ -123,10 +123,16 @@ function SF.RegisterCompartment()
         end
         if GameTooltip.Show then GameTooltip:Show() end
       end,
-      funcOnLeave = function()
-        if GameTooltip and type(GameTooltip.Hide) == "function" then
-          GameTooltip:Hide()
-        end
+      funcOnLeave = function(btn)
+        if not GameTooltip or type(GameTooltip.Hide) ~= "function" then return end
+        -- VB-4 (Jia round-2 audit): GameTooltip is a shared surface. If
+        -- another surface has taken it over since funcOnEnter parked it
+        -- on this button, it is no longer ours to hide — only hide the
+        -- tooltip this entry still owns. (A client whose tooltip cannot
+        -- name its owner keeps the old unconditional hide.)
+        if type(GameTooltip.GetOwner) == "function"
+          and GameTooltip:GetOwner() ~= btn then return end
+        GameTooltip:Hide()
       end,
     })
   end)
