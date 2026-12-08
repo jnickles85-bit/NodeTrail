@@ -231,6 +231,16 @@ if type(bgFill) == "table" and #bgFill == 9 then
   local brp = (bgFill[4].points or {})[1] or {}
   check(brp[1] == "BOTTOMRIGHT" and (brp[4] or 0) == 0 and (brp[5] or 0) == 0,
     "the fill's bottom-right slice sits on the frame's bottom-right corner")
+  -- The slices must come from the pack's OWN folder — the root the pack
+  -- claimed in claimPresentation — never from the vendored body's default
+  -- (the standalone addon's folder). With Touchstone off that default is
+  -- the only answer AssetPath has, and drawing from it is the see-through
+  -- window pinned in window_fill_module_off_spec.lua.
+  local fpath = bgFill[1]:GetTexture()
+  check(type(fpath) == "string" and fpath:find("MightiePack", 1, true) ~= nil
+    and fpath:find("ChestAdvisor", 1, true) ~= nil,
+    "the window fill's slices come from the pack's own folder (got "
+      .. tostring(fpath) .. ")")
 end
 local sideBd = backdropOf(W.sidebar)
 check(sideBd == nil or not hasFile(sideBd.bgFile),

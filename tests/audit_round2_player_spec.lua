@@ -211,9 +211,11 @@ local function tabText()
   local ok, t = pcall(TAB.body.GetText, TAB.body)
   return ok and t or nil
 end
--- The tab's renderer is registered with W.OnSelect as Theme.Render (the
--- tab file's own naming); TAB.body is where its sentence lands.
-local tsRender = pkg.Theme.Render
+-- The tab's renderer is TAB.Render, registered with W.OnSelect by the
+-- tab file itself (#224's naming); TAB.body is where its sentence
+-- lands. The theme carries no renderer.
+check(pkg.Theme.Render == nil, "the theme carries no renderer (pkg.Theme.Render is nil)")
+local tsRender = TAB.Render
 check(type(tsRender) == "function", "the Touchstone tab renderer is registered")
 local function renderTab()
   local ok, r = pcall(tsRender)

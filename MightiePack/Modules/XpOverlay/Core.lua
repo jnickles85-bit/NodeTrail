@@ -527,16 +527,22 @@ local function onEnter(self)
   if not data or not GameTooltip then return end
   GameTooltip:SetOwner(self, "ANCHOR_TOP")
   GameTooltip:SetText(data.title)
+  -- Tooltip whites come from the theme's text token (audit round 2, V-B),
+  -- resolved once for the whole tooltip.
+  local T = pkg.Theme
+  local tr, tg, tb = 1, 1, 1
+  if type(T) == "table" and type(T.R) == "function" then
+    tr, tg, tb = T.R("text")
+  end
   for i, line in ipairs(data.lines) do
     if i == #data.lines and ((XO.state.overflow or 0) > 0 or XO.state.reachesLevel) then
-      local T = pkg.Theme
-      local r, g, b = 1, 1, 1
+      local r, g, b = tr, tg, tb
       if type(T) == "table" and type(T.R) == "function" then
         r, g, b = T.R("xpSegment")
       end
       GameTooltip:AddLine(line, r, g, b, true)
     else
-      GameTooltip:AddLine(line, 1, 1, 1, true)
+      GameTooltip:AddLine(line, tr, tg, tb, true)
     end
   end
   GameTooltip:Show()

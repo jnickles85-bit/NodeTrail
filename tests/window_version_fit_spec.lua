@@ -101,6 +101,12 @@ if type(W) == "table" and type(T) == "table" then
     check(type(p2) == "table" and p2[1] == "RIGHT" and p2[2] == W.sidebar and p2[3] == "RIGHT"
       and p2[4] == -T.space.md and p2[5] == 0,
       "the version label is right-padded: its right edge stops one theme inset inside the sidebar")
+    -- No wrap (Dec 7, 2026): a lettered beta string ("v0.3.84f-beta")
+    -- broke at its hyphen inside the bounded width and stacked onto two
+    -- lines beside the name. The label is one line by construction now:
+    -- word wrap is off, so the string can never take a second line.
+    check(W.version.wordWrap == false,
+      "the version label never wraps: word wrap is off (got " .. tostring(W.version.wordWrap) .. ")")
     if type(T.size) == "table" and type(T.size.versionSize) == "number" then
       check(W.version.size == T.size.versionSize,
         "the version label is set at the theme's size (got " .. tostring(W.version.size)
