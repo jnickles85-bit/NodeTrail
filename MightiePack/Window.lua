@@ -774,6 +774,10 @@ local function buildWindow()
       -- label keeps its room at the edge whatever the string's length.
       call(version, "SetPoint", "RIGHT", side, "RIGHT", -T.space.md, 0)
       call(version, "SetJustifyH", "LEFT")
+      -- One line, always (Dec 7, 2026): a lettered beta string broke at
+      -- its hyphen inside the bounded width and stacked onto two lines
+      -- beside the name. Word wrap off — the label can never wrap.
+      call(version, "SetWordWrap", false)
       local r, g, b, a = T.R("textDim")
       call(version, "SetTextColor", r, g, b, a)
       call(version, "SetText", label)
