@@ -31,6 +31,21 @@ local function safeStr(v)
   return v
 end
 
+-- The popup's metrics are the theme's size tokens (Theme.lua's T.size),
+-- read through this guarded lookup: the shipped TOC loads Theme.lua
+-- before this file, but a Theme-less harness loads this file alone, and
+-- there the fallback IS the token's value (the tokenisation batch's
+-- rule: the number lives in the theme, the guard keeps the file
+-- loadable without it).
+local function sizeToken(key, fallback)
+  local T = pkg.Theme
+  if type(T) == "table" and type(T.size) == "table"
+    and type(T.size[key]) == "number" then
+    return T.size[key]
+  end
+  return fallback
+end
+
 local function sanitize(text)
   if type(pkg.Sanitize) == "function" then
     local ok, s = pcall(pkg.Sanitize, text)
@@ -330,11 +345,13 @@ local function ensureCopyPopup(key, opts)
   end
   local frame = created
   p.frame = frame
+  local popupW = sizeToken("popupW", 520)
+  local popupH = sizeToken("popupH", 460)
   -- Size with both SetSize and SetWidth/SetHeight: some 16001 paths
   -- implement only one of them.
-  if type(frame.SetSize) == "function" then pcall(frame.SetSize, frame, 520, 460) end
-  if type(frame.SetWidth) == "function" then pcall(frame.SetWidth, frame, 520) end
-  if type(frame.SetHeight) == "function" then pcall(frame.SetHeight, frame, 460) end
+  if type(frame.SetSize) == "function" then pcall(frame.SetSize, frame, popupW, popupH) end
+  if type(frame.SetWidth) == "function" then pcall(frame.SetWidth, frame, popupW) end
+  if type(frame.SetHeight) == "function" then pcall(frame.SetHeight, frame, popupH) end
   if type(frame.SetPoint) == "function" then frame:SetPoint("CENTER") end
   -- The Settings / Interface Options canvas is itself a DIALOG (often
   -- toplevel). A plain DIALOG popup without SetToplevel sits under it, so
@@ -443,9 +460,11 @@ local function ensureCopyPopup(key, opts)
   title:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -16)
   title:SetText(opts.title)
 
+  local popupEditW = sizeToken("popupEditW", 488)
+  local popupEditH = sizeToken("popupEditH", 320)
   local hintFS = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   hintFS:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -40)
-  hintFS:SetWidth(488)
+  hintFS:SetWidth(popupEditW)
   p.hintFS = hintFS
 
   -- A templateless EditBox on Interface 16001 has no font object. Without
@@ -458,9 +477,27 @@ local function ensureCopyPopup(key, opts)
   -- is ignored. Leave a row at the bottom for the single Close button.
   edit:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -72)
   edit:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -16, 48)
-  if type(edit.SetSize) == "function" then pcall(edit.SetSize, edit, 488, 320) end
-  if type(edit.SetWidth) == "function" then pcall(edit.SetWidth, edit, 488) end
-  if type(edit.SetHeight) == "function" then pcall(edit.SetHeight, edit, 320) end
+  if type(edit.SetSize) == "function" then pcall(edit.SetSize, edit, popupEditW, popupEditH) end
+  if type(edit.SetWidth) == "function" then pcall(edit.SetWidth, edit, popupEditW) end
+  if type(edit.SetHeight) == "function" then pcall(edit.SetHeight, edit, popupEditH) end
+  -- The last resort, when no font object can be applied: the theme's
+  -- font primitive (T.SetFont) restates the box's OWN font file at the
+  -- form's size. On this client a fontless box's own file is the
+  -- client's default — the FRIZQT__ the old literal named — so the
+  -- render is unchanged; only the route moved. Without the theme (a
+  -- harness shape, never the shipped TOC order) the direct call
+  -- remains, the same guard shape as the SetTextColor block below.
+  local function fallbackFont()
+    if type(T) == "table" and type(T.SetFont) == "function"
+      and T.SetFont(edit, 13, "") then
+      return true
+    end
+    if type(edit.SetFont) == "function" then
+      pcall(edit.SetFont, edit, "Fonts\\FRIZQT__.TTF", 13, "")
+      return true
+    end
+    return false
+  end
   if type(edit.SetFontObject) == "function" then
     local applied = false
     for _, fontName in ipairs({ "ChatFontNormal", "GameFontHighlight", "GameFontNormal" }) do
@@ -470,11 +507,9 @@ local function ensureCopyPopup(key, opts)
         break
       end
     end
-    if not applied and type(edit.SetFont) == "function" then
-      pcall(edit.SetFont, edit, "Fonts\\FRIZQT__.TTF", 13, "")
-    end
-  elseif type(edit.SetFont) == "function" then
-    pcall(edit.SetFont, edit, "Fonts\\FRIZQT__.TTF", 13, "")
+    if not applied then fallbackFont() end
+  else
+    fallbackFont()
   end
   if type(edit.SetTextColor) == "function" then
     if type(T) == "table" and type(T.R) == "function" then
