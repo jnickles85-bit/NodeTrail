@@ -8,6 +8,21 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.80b-beta] - 2026-12-07
+
+A re-publish of 0.3.80-beta with one more audit fix added (round-2 B6); everything in the 0.3.80-beta entry below is unchanged.
+
+### Fixed
+- **A failed tab render or settings build no longer fails silently.** The window kept two more error stores that nothing ever read: if a tab's renderer threw, or the Pack Settings build threw, you got a blank tab and no trace anywhere. Both standing states now print in /mp status beside the window error ("render error:" / "settings error:", or "none"), a failed settings build also says so once in chat when it happens, and both stores clear on the next clean run — including one that had been quietly holding the word "nil" as a string after successful builds, which the new surface would otherwise have reported as a permanent error.
+
+## [0.3.80-beta] - 2026-12-07
+
+### Fixed
+- **A window that fails to build now says so.** The pack window is built lazily, behind a guard: on a client that refused it, every open quietly did nothing and nothing anywhere recorded why. The failure now prints one chat line when it happens — once, not on every retry — and /mp status carries the standing state: "window error: none", or the recorded reason.
+
+### Internal
+- The Forager list's width and the bug/idea popup's sizes now come from the theme's size tokens, and the popup's font fallback goes through the theme's font primitive — the same numbers, stated once (no visual change). Dead lint configuration for the long-gone NodeTrail module is removed, Lua files are pinned to LF line endings, and the README's test list is true again: 146 specs, run under Lua 5.1.
+
 ## [0.3.79d-beta] - 2026-12-07
 
 ### Fixed

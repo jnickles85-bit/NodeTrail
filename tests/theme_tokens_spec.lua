@@ -264,6 +264,54 @@ if type(T) == "table" and type(T.R) == "function" and type(T.Craft) == "function
     "the title band and tab strip are gone from the vocabulary")
 end
 
+-- ── A4. The SIZE vocabulary is guarded like the other groups ────────────
+-- The tokenisation's second round (Jia's audit, Dec 2026): the Forager
+-- list's width and the bug popup's sizes were still literals at their
+-- call sites while every other metric had moved into T.size. The guard
+-- has A3's shape: the keys exist with the audited values, the consumers
+-- read them through the guarded accessor, and the old bare statements
+-- are gone from the consumer files. (Five older size keys — statusDot,
+-- contentPad, checkSize, summaryStrip, meter — are published but
+-- currently unconsumed; they predate this pass and are not its
+-- business, so the consumption guard names the audited keys exactly,
+-- the way A3 names the ledger keys.)
+if type(T) == "table" and type(T.size) == "table" then
+  for key, v in pairs(T.size) do
+    check(type(v) == "number", "every T.size value is a number (" .. tostring(key) .. ")")
+  end
+  local SIZED = {
+    foragerListW = 192, popupW = 520, popupH = 460,
+    popupEditW = 488, popupEditH = 320,
+  }
+  for key, want in pairs(SIZED) do
+    check(T.size[key] == want,
+      "the theme publishes T.size." .. key .. " = " .. want
+        .. " (got " .. tostring(T.size[key]) .. ")")
+  end
+  local forager = readFile(root .. "/MightiePack/Window/ForagerTab.lua") or ""
+  check(forager:find('sizeToken("foragerListW"', 1, true) ~= nil,
+    "the Forager list takes its width from T.size.foragerListW")
+  for _, bare in ipairs({ '"SetWidth", 192', '"SetSize", 192' }) do
+    check(forager:find(bare, 1, true) == nil,
+      "the Forager tab no longer states the list width as a literal (" .. bare .. ")")
+  end
+  local bug = readFile(root .. "/MightiePack/BugReport.lua") or ""
+  for _, key in ipairs({ "popupW", "popupH", "popupEditW", "popupEditH" }) do
+    check(bug:find('sizeToken("' .. key .. '"', 1, true) ~= nil,
+      "the bug popup takes " .. key .. " from T.size")
+  end
+  for _, bare in ipairs({
+    "frame, 520, 460", "frame, 520)", "frame, 460)",
+    "edit, 488, 320", "edit, 488)", "edit, 320)",
+  }) do
+    check(bug:find(bare, 1, true) == nil,
+      "the bug popup no longer states a size as a literal (" .. bare .. ")")
+  end
+  -- V3: the popup's font fallback goes through the theme's primitive.
+  check(bug:find("T.SetFont(edit, 13", 1, true) ~= nil,
+    "the bug popup's font fallback goes through T.SetFont")
+end
+
 if failed == 0 then
   print("theme_tokens_spec: ok")
 else
