@@ -110,6 +110,12 @@ end
 -- StatForgeDB.ui.* or any other existing position/scale key.
 W.POS_KEY = "windowPos"
 
+-- Diagnostic counters (v0.3.79b-beta, instrumentation only): how many
+-- times W._Ensure was entered, and how many window builds completed
+-- (the frame was cached). Read by /mp platediag; they change nothing.
+W._diagBuildEntries = 0
+W._diagBuildRuns = 0
+
 -- The vendored body's own chrome (a 40px title bar, a close button, a bordered
 -- content frame) is not recognised from here any more (card t_07f778ca, review
 -- 2). The pack tells the body it is hosted — SF.SetHostedChrome(true) — and the
@@ -283,6 +289,53 @@ local function navActive(key)
   return W.current == e.tab
 end
 
+--- Build a nav entry's gold plate (the tabHi art): the ONE creation
+--- path, called by the button build and by PaintNav's self-heal alike.
+--- The art is the flat gold plate from the theme's tokens (ArtFlat), BY
+--- CHOICE: the slot resolves no file, ArtApply stands down, and ArtFlat
+--- paints the plate. It lies over the plate (BACKGROUND layer: above
+--- the backdrop fill, below the label), hidden until PaintNav shows it
+--- for the current entry. A refused build leaves btn.artHi unset,
+--- exactly as before. `lazy` marks a plate PaintNav built after the
+--- fact, so /mp texcheck can say the plate arrived late rather than
+--- never (Theme.navPlateLazyBuilt, read by T.ArtReport).
+local function buildNavPlate(btn, lazy)
+  if type(btn) ~= "table" or type(btn.artHi) == "table" then return false end
+  if type(btn.CreateTexture) ~= "function"
+    or type(T.ArtApply) ~= "function" then
+    return false
+  end
+  local okHi, hi = pcall(btn.CreateTexture, btn, nil, "BACKGROUND")
+  if not okHi or type(hi) ~= "table" then return false end
+  call(hi, "SetPoint", "TOPLEFT", btn, "TOPLEFT",
+    T.size.windowEdge, -T.size.windowEdge)
+  call(hi, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT",
+    -T.size.windowEdge, T.size.windowEdge)
+  if T.ArtApply(hi, "tabHi") then
+    local hr, hg, hb, ha = T.R("accent")
+    call(hi, "SetVertexColor", hr, hg, hb, ha)
+    btn.artHi = hi
+  elseif type(T.ArtFlat) == "function" and T.ArtFlat(hi, "tabHi") then
+    btn.artHi = hi
+  end
+  -- The plate must sit strictly above the button's backdrop fill. On
+  -- the owner's client that fill is a texture at BACKGROUND, sublevel
+  -- 0 (the /mp platediag region walks, Dec 7, 2026) — the plate's own
+  -- creation layer and sublevel, where the draw order between them is
+  -- undefined and the fill won: the plate read perfect on every value
+  -- and never showed. Raise the plate one sublevel, whichever paint
+  -- path built it; the accent bar (ARTWORK) and the label (OVERLAY)
+  -- stay above it.
+  call(hi, "SetDrawLayer", "BACKGROUND", 1)
+  call(hi, "Hide")
+  if type(btn.artHi) ~= "table" then return false end
+  if lazy then
+    btn.artHiLazy = true
+    T.navPlateLazyBuilt = true
+  end
+  return true
+end
+
 --- Paint one nav entry: its label colour, its plate, its accent bar and
 --- its button state. One helper, so the hover script and the state
 --- repaint cannot disagree.
@@ -291,12 +344,31 @@ function W.PaintNav(key)
   if type(btn) ~= "table" then return false end
   local current = navActive(key)
   local hovered = btn._hover == true
+  -- SELF-HEAL (Dec 6, 2026): the plate's one build sits behind a pcall
+  -- at button creation, and on the owner's client that build failed
+  -- silently — the plate stayed missing for the whole session and the
+  -- entry's dark word sat on the dark recess with nothing under it. A
+  -- paint that finds the current entry plateless rebuilds the plate on
+  -- the spot, through the same path the build used; once built, the
+  -- guard in buildNavPlate makes every later paint a no-op, so this is
+  -- safe to run on every paint.
+  if current and type(btn.artHi) ~= "table" then
+    buildNavPlate(btn, true)
+  end
   if type(btn.label) == "table" then
     -- The current entry's word is DARK (Jeremy, Dec 5, 2026): it sits on
     -- the flat gold plate (the tabHi art shown below), where the gold
     -- accent word was gold on gold. Inactive and hovered entries keep
-    -- the words they had.
-    local token = current and "navActiveText" or (hovered and "text" or "textMuted")
+    -- the words they had. The dark word is painted only when the plate
+    -- is actually under it: a current entry whose plate could not be
+    -- built (the heal above failed too) falls back to the light word
+    -- rather than going dark on dark.
+    local token
+    if current then
+      token = type(btn.artHi) == "table" and "navActiveText" or "text"
+    else
+      token = hovered and "text" or "textMuted"
+    end
     local r, g, b, a = T.R(token)
     call(btn.label, "SetTextColor", r, g, b, a)
   end
@@ -350,6 +422,7 @@ function W.PaintTab(id)
 end
 
 function W._Ensure()
+  W._diagBuildEntries = (W._diagBuildEntries or 0) + 1
   if type(W.frame) == "table" then return W.frame end
   if type(CreateFrame) ~= "function" then
     W._error = "CreateFrame is not available on this client"
@@ -828,33 +901,12 @@ function W._Ensure()
       call(fs, "SetJustifyH", "LEFT")
     end
     btn.label = fs
-    -- Phase 2: the current entry's glow. The art is the flat gold
-    -- plate from the theme's tokens (ArtFlat), BY CHOICE: both texture
-    -- picks for the slot probed fine and depicted wrong on the owner's
-    -- client, so the slot resolves no file and ArtApply stands down,
-    -- leaving ArtFlat to paint the plate. It lies over the plate
-    -- (BACKGROUND layer: above the backdrop fill, below the label) and
-    -- PaintNav shows it for the current entry only. If the plate were
-    -- ever refused, the plate and the accent bar below are the whole
-    -- story, exactly as before Phase 2.
-    if type(btn.CreateTexture) == "function"
-      and type(T.ArtApply) == "function" then
-      local okHi, hi = pcall(btn.CreateTexture, btn, nil, "BACKGROUND")
-      if okHi and type(hi) == "table" then
-        call(hi, "SetPoint", "TOPLEFT", btn, "TOPLEFT",
-          T.size.windowEdge, -T.size.windowEdge)
-        call(hi, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT",
-          -T.size.windowEdge, T.size.windowEdge)
-        if T.ArtApply(hi, "tabHi") then
-          local hr, hg, hb, ha = T.R("accent")
-          call(hi, "SetVertexColor", hr, hg, hb, ha)
-          btn.artHi = hi
-        elseif type(T.ArtFlat) == "function" and T.ArtFlat(hi, "tabHi") then
-          btn.artHi = hi
-        end
-        call(hi, "Hide")
-      end
-    end
+    -- Phase 2: the current entry's glow — buildNavPlate does the work
+    -- (the flat gold plate, by choice; PaintNav shows it for the
+    -- current entry only). If this one build is refused, PaintNav's
+    -- self-heal retries it on the next paint, so a refused build is no
+    -- longer a session-long sentence.
+    buildNavPlate(btn, false)
     -- The current entry's accent bar, inside the plate's left edge.
     local bar = swatch(btn, "tabUnder", T.size.underline, T.size.tabH)
     if type(bar) == "table" then
@@ -989,6 +1041,7 @@ function W._Ensure()
   end
   W.SelectTab(W.current or W.DEFAULT_TAB)
   call(f, "Hide")
+  W._diagBuildRuns = (W._diagBuildRuns or 0) + 1
   return f
 end
 
