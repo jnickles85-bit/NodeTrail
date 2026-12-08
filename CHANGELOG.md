@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Removed
+- The `/mp platediag` diagnostic instrumentation - the probe command, the window build counters it read, and the plate colour record, added in 0.3.79b-beta and extended in 0.3.79c-beta to find the nav plate fault - is removed. The fault it found is fixed (0.3.79d-beta: the plate is raised to BACKGROUND, sublevel 1); the probe was scaffolding and does not stay in the shipping line. Its spec goes with it.
+
 ## [0.3.80b-beta] - 2026-12-07
 
 A re-publish of 0.3.80-beta with one more audit fix added (round-2 B6); everything in the 0.3.80-beta entry below is unchanged.

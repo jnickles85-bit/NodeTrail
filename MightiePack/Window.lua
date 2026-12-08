@@ -110,11 +110,6 @@ end
 -- StatForgeDB.ui.* or any other existing position/scale key.
 W.POS_KEY = "windowPos"
 
--- Diagnostic counters (v0.3.79b-beta, instrumentation only): how many
--- times W._Ensure was entered, and how many window builds completed
--- (the frame was cached). Read by /mp platediag; they change nothing.
-W._diagBuildEntries = 0
-W._diagBuildRuns = 0
 
 -- The vendored body's own chrome (a 40px title bar, a close button, a bordered
 -- content frame) is not recognised from here any more (card t_07f778ca, review
@@ -437,7 +432,6 @@ local function announceWindowError()
 end
 
 function W._Ensure()
-  W._diagBuildEntries = (W._diagBuildEntries or 0) + 1
   if type(W.frame) == "table" then return W.frame end
   if type(CreateFrame) ~= "function" then
     W._error = "CreateFrame is not available on this client"
@@ -1058,7 +1052,6 @@ function W._Ensure()
   end
   W.SelectTab(W.current or W.DEFAULT_TAB)
   call(f, "Hide")
-  W._diagBuildRuns = (W._diagBuildRuns or 0) + 1
   return f
 end
 
