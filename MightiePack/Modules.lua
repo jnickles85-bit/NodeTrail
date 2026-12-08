@@ -93,7 +93,18 @@ local function claimPresentation()
     -- own folder, then the module's, then the asset folder.
     local root = "Interface\\AddOns\\" .. tostring(addonName or "MightiePack")
       .. "\\Modules\\Touchstone\\ChestAdvisor\\"
-    if pcall(sf.SetAssetRoot, root) then claimed = true end
+    if pcall(sf.SetAssetRoot, root) then
+      claimed = true
+      -- Record the claimed root on the package table: the window's fill
+      -- gate (Window.lua, W.bg) trusts an SF.AssetPath answer only when it
+      -- sits under THIS root. Without a claim — the module off, an old
+      -- vendored body with no seam — AssetPath still answers, from the
+      -- body's own default root (the standalone addon's folder, which is
+      -- not installed), and a path that merely looks usable is how the
+      -- window's fill came to be drawn from a folder that does not exist
+      -- (.84c). This stays the one place the pack states its presentation.
+      pkg.assetRoot = root
+    end
   end
 
   if type(sf.SetTheme) == "function" and type(T) == "table"
