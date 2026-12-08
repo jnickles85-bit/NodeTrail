@@ -8,6 +8,35 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.79d-beta] - 2026-12-07
+
+### Fixed
+- **The active sidebar entry's gold plate renders again.** The 0.3.79c-beta diagnostic walks found why it did not: on the owner's client the row's backdrop fill is a texture at BACKGROUND, sublevel 0 — the plate's own creation layer and sublevel — so the draw order between the two was undefined and the fill drew over the plate. The plate read perfect on every value a probe can print (shown, visible, the right gold at the right alpha, the right parent, the right size) while never appearing. The plate is now raised to BACKGROUND, sublevel 1 when it is built — on both paint paths, and on the self-heal's rebuilds alike — strictly above the fill, still below the accent bar (ARTWORK) and the word (OVERLAY). Pinned structurally in window_nav_plate_present_spec and window_nav_plate_heal_spec: a built plate must record BACKGROUND at a sublevel above the fill's 0.
+
+### Added
+- The diagnostic instrumentation from 0.3.79b-beta and 0.3.79c-beta (the window build counters, the plate colour record, and `/mp platediag` with its region walk) remains in this build, so the fix can be checked live: the walk should now show the plate at BACKGROUND,1, above the fill's BACKGROUND,0.
+
+## [0.3.79c-beta] - 2026-12-07
+
+DIAGNOSTIC — instrumentation only, no behaviour change. A second probe build on the same branch as 0.3.79b-beta: the first probe showed the missing nav plate reading perfect on every value it printed (shown, visible, right colour, right parent, one build), so this build reads the one thing the first probe did not — the draw layers of everything on the row, the plate's neighbours included.
+
+### Added
+- **`/mp platediag` region walk.** After the existing lines, the command now prints the current entry's button frame level, then walks every region the button owns and every region of any child frame it owns: object type, draw layer and sublevel, shown state and alpha for each region, and for textures the vertex colour plus the recorded plate colour where one was recorded. The pack builds no backdrop regions itself (the row's backdrop is SetBackdrop on the button), so any backdrop texture in the walk is the client's own region, at whatever layer the client gave it — which is exactly what this build exists to read. Every read stays guarded; a missing or failing API prints `n/a` and the command never errors. Extended in platediag_spec, whose walk checks fail on 0.3.79b-beta.
+
+## [0.3.79b-beta] - 2026-12-07
+
+DIAGNOSTIC — instrumentation only, no behaviour change. This build adds read-only counters and a probe so a live session can report what the nav plate is actually doing; nothing about the plate, the backdrop, the window build or any verdict changes.
+
+### Added
+- **Window build counters.** `W._diagBuildEntries` counts every entry into the window's ensure path and `W._diagBuildRuns` counts each completed window build. Neither counter changes when or how the frame is assigned.
+- **Plate colour record.** The theme's flat plate path now also records, on the texture itself, the exact colour values it passed to the texture call (`_diagPlateColor`), so a probe can compare the recorded colour against the texture's live vertex colour. No computed value changes.
+- **`/mp platediag`.** A new slash subcommand that prints, for the current nav entry only: the tab, its button and plate, the plate's shown/visible state, alpha and effective alpha, vertex colour alongside the recorded flat colour, its parent and whether that parent is the current button, its size and draw layer, and the two build counters above. Every read is guarded — a missing or failing client API prints `n/a` and the command never errors. With no plate on the current entry it prints `no plate` and the counters. Pinned by the new platediag_spec, which fails on 0.3.79-beta.
+
+## [0.3.79-beta] - 2026-12-06
+
+### Fixed
+- **The active sidebar word can no longer be left dark on dark.** The selected entry's word is dark by design — it sits on the flat gold plate — but the plate is built once, when the window is first made, and on the owner's client that one build failed silently: the plate stayed missing for the whole session and the dark word sat on the dark recess under it, unreadable (v0.3.78). The paint now rebuilds a missing plate on the spot, through the same path the first build used, so a refused build recovers on the next paint instead of the next session; and if the plate still cannot be built, the word falls back to the normal light colour rather than going dark on dark. When the plate is there — the normal case — nothing changes at all. /mp texcheck's tab-glow line now says when a plate was built lazily, on a repaint.
+
 ## [0.3.78] - 2026-12-06
 
 The full release of the taint follow-up and XP-overlay stack: the 0.3.74-0.3.77 branch betas merged to main (PRs #213, #214, #215, #216) after the betas were verified in game - the overlay's gold segment and tooltip were confirmed live on the owner's hunter, and the reporter rewording came from his own captured blocked-action line, which named Healium, not MightiePack. One line per beta:
