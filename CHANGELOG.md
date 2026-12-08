@@ -14,6 +14,18 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 - **The window reopens where you left it.** The pack saves the window's position as screen coordinates measured from the screen's bottom-left corner, but restored it against the parent's top-left — so after a reload the window landed in a different spot than the one it was dragged to, offset by the parent's height. The restore now anchors against the bottom-left, replaying the saved numbers exactly.
 - **Restyled text keeps its font flags.** The theme's font helper read a font's current face through a wrapper that keeps only the first result, so the font's own flags (an outline, say) never arrived and every restyle silently reset them to none. The read now goes direct, and a restyle changes the size while the flags ride through untouched.
 
+## [0.3.88-beta] - 2026-12-08
+
+The six fixes from the outside (Antigravity) audit of the 2026-12-08 snapshot stack, built on the full draft stack including the robustness round (#224). This branch is marked "rebase after stack merges."
+
+### Fixed
+- **The Forager answer column can no longer be built at width 0.** Its scroll child's width was measured once when the tab was built — before the window had been laid out, that read could be 0, and the column measured its lines against nothing. Every render now restates the child's width from its host whenever the host reads a real width.
+- **The Forager material list stops at its last row.** Its mouse wheel clamped at the top and nowhere else, so the guide could be wheeled far past the end into blank space. The list's scroll range is now stated on every render — content height minus the viewport, the same shape the answer column already used — and the wheel clamps to it.
+- **Hovering a unit with a tooltip that lacks GetUnit can no longer error.** The Forager's tooltip callback now checks the method exists and calls it guarded, quietly returning when it cannot.
+- **Item icons that answer as a file number now show.** The upgrades list accepted only text icon paths; on clients where the icon read answers with a fileID number (or an empty string), rows showed a blank. A non-empty string or a positive number is now accepted. (Vendored file — the change rides the Touchstone patch lane.)
+- **XP bar discovery no longer anchors to a hidden bar.** A named bar or manager child that exists but is not on screen — hidden, or zero-width — is skipped for selection in favour of any live bar, the container walk included. Only when nothing live exists anywhere is the hidden bar returned, so the status line still says "bar-hidden" rather than "no bar" when your bar is merely hidden.
+
+
 ## [0.3.84g-beta] - 2026-12-07
 
 A re-publish of 0.3.84f-beta with one small fix added (the sidebar version tag); everything in the 0.3.84f-beta, 0.3.84e-beta, 0.3.84d-beta, 0.3.84c-beta, 0.3.84b-beta and 0.3.84-beta entries below is unchanged — the platediag instrumentation included.
