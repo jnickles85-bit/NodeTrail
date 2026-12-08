@@ -8,6 +8,14 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.79d-beta] - 2026-12-07
+
+### Fixed
+- **The active sidebar entry's gold plate renders again.** The 0.3.79c-beta diagnostic walks found why it did not: on the owner's client the row's backdrop fill is a texture at BACKGROUND, sublevel 0 — the plate's own creation layer and sublevel — so the draw order between the two was undefined and the fill drew over the plate. The plate read perfect on every value a probe can print (shown, visible, the right gold at the right alpha, the right parent, the right size) while never appearing. The plate is now raised to BACKGROUND, sublevel 1 when it is built — on both paint paths, and on the self-heal's rebuilds alike — strictly above the fill, still below the accent bar (ARTWORK) and the word (OVERLAY). Pinned structurally in window_nav_plate_present_spec and window_nav_plate_heal_spec: a built plate must record BACKGROUND at a sublevel above the fill's 0.
+
+### Added
+- The diagnostic instrumentation from 0.3.79b-beta and 0.3.79c-beta (the window build counters, the plate colour record, and `/mp platediag` with its region walk) remains in this build, so the fix can be checked live: the walk should now show the plate at BACKGROUND,1, above the fill's BACKGROUND,0.
+
 ## [0.3.79c-beta] - 2026-12-07
 
 DIAGNOSTIC — instrumentation only, no behaviour change. A second probe build on the same branch as 0.3.79b-beta: the first probe showed the missing nav plate reading perfect on every value it printed (shown, visible, right colour, right parent, one build), so this build reads the one thing the first probe did not — the draw layers of everything on the row, the plate's neighbours included.

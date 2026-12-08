@@ -318,6 +318,15 @@ local function buildNavPlate(btn, lazy)
   elseif type(T.ArtFlat) == "function" and T.ArtFlat(hi, "tabHi") then
     btn.artHi = hi
   end
+  -- The plate must sit strictly above the button's backdrop fill. On
+  -- the owner's client that fill is a texture at BACKGROUND, sublevel
+  -- 0 (the /mp platediag region walks, Dec 7, 2026) — the plate's own
+  -- creation layer and sublevel, where the draw order between them is
+  -- undefined and the fill won: the plate read perfect on every value
+  -- and never showed. Raise the plate one sublevel, whichever paint
+  -- path built it; the accent bar (ARTWORK) and the label (OVERLAY)
+  -- stay above it.
+  call(hi, "SetDrawLayer", "BACKGROUND", 1)
   call(hi, "Hide")
   if type(btn.artHi) ~= "table" then return false end
   if lazy then

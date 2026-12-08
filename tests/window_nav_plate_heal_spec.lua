@@ -20,6 +20,11 @@
 --      current entry's word falls back to the light `text` token
 --      instead of navActiveText — never dark on dark — and PaintNav
 --      stays safe to call, paint after paint, with no error.
+--   C. LAYER. However the plate is built — at the button build or by
+--      the heal — it records BACKGROUND at a sublevel strictly above
+--      the backdrop fill's 0 (the client's fill is a BACKGROUND,0
+--      texture, per the live platediag walks of Dec 7, 2026; tied
+--      there, the fill can draw over the plate).
 --
 -- The client's refusal is modelled where the client would do it: the
 -- nav buttons' CreateTexture answers the plate's BACKGROUND call with
@@ -140,6 +145,14 @@ if type(up) == "table" then
     and math.abs(ct[1] - 0.855) < 0.001 and math.abs(ct[2] - 0.690) < 0.001
     and math.abs(ct[3] - 0.365) < 0.001 and math.abs(ct[4] - 0.88) < 0.001,
     "A: the healed plate is the tabGlow gold at its stated 0.88 alpha")
+  local hLayer, hSub
+  if type(up.artHi) == "table" and type(up.artHi.GetDrawLayer) == "function" then
+    hLayer, hSub = up.artHi:GetDrawLayer()
+  end
+  check(hLayer == "BACKGROUND" and type(hSub) == "number" and hSub > 0,
+    "A: the healed plate's draw layer is BACKGROUND at a sublevel above "
+      .. "the backdrop fill's 0 — got "
+      .. tostring(hLayer) .. "," .. tostring(hSub))
   sameColour(colourOf(up), tokenColour("navActiveText"),
     "A: with the plate under it, the word wears navActiveText (dark on gold)")
   local r, g, b = T.R("navActiveText")
