@@ -17,6 +17,14 @@
 -- a candidate whose IsVisible raises answers "not live", never an
 -- error.
 --
+-- Ruling A (Jeremy, Dec 8) adds the last-resort legs: the hidden
+-- fallback never outranks a live bar from any source (leg 7: a
+-- live container bar beats it), a hidden named bar ALONE is
+-- returned so Draw reports "bar-hidden", not "no-bar" (leg 8 —
+-- the P8 distinction in xp_turnin_overlay_spec, which stands
+-- unmodified), and with nothing anywhere discovery returns nil
+-- and Draw reports "no-bar" (leg 9).
+--
 -- Fails on the unguarded code: the first leg returns the hidden
 -- MainMenuExpBar.
 
@@ -130,6 +138,40 @@ rawset(_G, "StatusTrackingBarManager", {
 pick, desc = XO.FindBar()
 check(pick == containerBar,
   "no live manager child: discovery falls through to the container walk")
+
+-- ── Leg 7 (ruling A, test a): the hidden fallback never outranks ──────
+-- a live bar from any source — the container bar included.
+rawset(_G, "StatusTrackingBarManager", nil)
+local hiddenNamed = candidate(false, 400)
+rawset(_G, "MainMenuExpBar", hiddenNamed)
+pick, desc = XO.FindBar()
+check(pick == containerBar,
+  "ruling A (a): a hidden MainMenuExpBar plus a live container bar "
+  .. "returns the container bar")
+
+-- ── Leg 8 (ruling A, test b): a hidden named bar ALONE is the ─────────
+-- last-resort return, and Draw classifies it "bar-hidden" (P8's case).
+containerBar:Hide()
+pick, desc = XO.FindBar()
+check(pick == hiddenNamed and desc == "MainMenuExpBar",
+  "ruling A (b): with nothing live anywhere, the hidden named bar "
+  .. "is the fallback return")
+if type(XO.overlay) ~= "table" then
+  XO.overlay = { Hide = function() end }
+end
+XO.Draw()
+check(XO.state ~= nil and XO.state.reason == "bar-hidden",
+  "ruling A (b): Draw reports bar-hidden for the fallback bar (got: "
+  .. tostring(XO.state and XO.state.reason) .. ")")
+
+-- ── Leg 9 (ruling A, test c): nothing at all reports "no-bar" ────────
+rawset(_G, "MainMenuExpBar", nil)
+pick, desc = XO.FindBar()
+check(pick == nil, "ruling A (c): no candidate anywhere returns nil")
+XO.Draw()
+check(XO.state ~= nil and XO.state.reason == "no-bar",
+  "ruling A (c): Draw reports no-bar when nothing exists (got: "
+  .. tostring(XO.state and XO.state.reason) .. ")")
 
 if failed == 0 then
   print("xp_bar_candidate_live_spec: ok")
