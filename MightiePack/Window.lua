@@ -419,9 +419,30 @@ local function buildWindow()
     -- A nil path is not cached or drawn (audit round 2, B4): the guarded
     -- helper answers nil when the host cannot resolve the art, and the
     -- flat fill below stands instead.
-    local fillPath = type(T.AssetPath) == "function"
-      and T.AssetPath("panel-fill.tga") or nil
-    if fillPath and type(bg.CreateTexture) == "function" then
+    --
+    -- A NON-EMPTY path is not proof either (.84c): the vendored body is
+    -- loaded even with the Touchstone module off, and its AssetPath then
+    -- answers from its own default root — the standalone addon's folder,
+    -- which is not installed. The slices draw as nothing, fillDrawn was
+    -- set anyway, and the flat fill never stood: the see-through window
+    -- the owner photographed on 2026-12-07. So the slices are taken only
+    -- for a path under the root THIS PACK claimed (pkg.assetRoot, recorded
+    -- by Modules.lua's claimPresentation when it claimed it), the creation
+    -- is guarded, and fillDrawn is set only when all nine pieces exist.
+    -- Every other shape — no claim, a foreign path, a failed creation —
+    -- falls through to the flat fill below.
+    local fillPath = nil
+    if type(T.AssetPath) == "function" then
+      local okPath, p = pcall(T.AssetPath, "panel-fill.tga")
+      if okPath and type(p) == "string" and p ~= "" then fillPath = p end
+    end
+    local claimedRoot = nil
+    if type(pkg.assetRoot) == "string" and pkg.assetRoot ~= "" then
+      claimedRoot = pkg.assetRoot
+    end
+    if fillPath and claimedRoot
+      and fillPath:sub(1, #claimedRoot) == claimedRoot
+      and type(bg.CreateTexture) == "function" then
       local path = fillPath
       local T3, CORNER = 1 / 3, T.size.artCorner
       local fr, fg, fb, fa = T.R("windowBg")
@@ -438,22 +459,26 @@ local function buildWindow()
         pieces[#pieces + 1] = t
         return t
       end
-      fpiece({ 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER)
-      fpiece({ 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER)
-      fpiece({ 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 0, 0, CORNER, CORNER)
-      fpiece({ 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0, CORNER, CORNER)
-      fpiece({ T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", CORNER, 0, nil, nil,
-        "TOPRIGHT", "TOPRIGHT", -CORNER, 0):SetHeight(CORNER)
-      fpiece({ T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", CORNER, 0, nil, nil,
-        "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, 0):SetHeight(CORNER)
-      fpiece({ 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", 0, -CORNER, nil, nil,
-        "BOTTOMLEFT", "BOTTOMLEFT", 0, CORNER):SetWidth(CORNER)
-      fpiece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", 0, -CORNER, nil, nil,
-        "BOTTOMRIGHT", "BOTTOMRIGHT", 0, CORNER):SetWidth(CORNER)
-      fpiece({ T3, 2 * T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", CORNER, -CORNER,
-        nil, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, CORNER)
-      W.bgFill = pieces
-      fillDrawn = true
+      local okFill = pcall(function()
+        fpiece({ 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER)
+        fpiece({ 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER)
+        fpiece({ 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 0, 0, CORNER, CORNER)
+        fpiece({ 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0, CORNER, CORNER)
+        fpiece({ T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", CORNER, 0, nil, nil,
+          "TOPRIGHT", "TOPRIGHT", -CORNER, 0):SetHeight(CORNER)
+        fpiece({ T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", CORNER, 0, nil, nil,
+          "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, 0):SetHeight(CORNER)
+        fpiece({ 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", 0, -CORNER, nil, nil,
+          "BOTTOMLEFT", "BOTTOMLEFT", 0, CORNER):SetWidth(CORNER)
+        fpiece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", 0, -CORNER, nil, nil,
+          "BOTTOMRIGHT", "BOTTOMRIGHT", 0, CORNER):SetWidth(CORNER)
+        fpiece({ T3, 2 * T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", CORNER, -CORNER,
+          nil, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, CORNER)
+      end)
+      if okFill and #pieces == 9 then
+        W.bgFill = pieces
+        fillDrawn = true
+      end
     end
     if not fillDrawn then T.FillBackdrop(bg, "windowBg", {}) end
   end
