@@ -8,6 +8,13 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.84g-beta] - 2026-12-07
+
+A re-publish of 0.3.84f-beta with one small fix added (the sidebar version tag); everything in the 0.3.84f-beta, 0.3.84e-beta, 0.3.84d-beta, 0.3.84c-beta, 0.3.84b-beta and 0.3.84-beta entries below is unchanged — the platediag instrumentation included.
+
+### Fixed
+- **The sidebar version tag stays on one line.** A lettered beta string ("v0.3.84f-beta") broke at its hyphen inside the label's bounded width and stacked onto two lines beside the MightiePack name. The label now sets word wrap off, so the string can never take a second line; the anchors, the right pad and the set size are unchanged. Pinned in window_version_fit_spec, whose new no-wrap check fails on 0.3.84f-beta.
+
 ## [0.3.84f-beta] - 2026-12-07
 
 DIAGNOSTIC — instrumentation only, no behaviour change. A second probe build on the same branch as 0.3.84e-beta: the first probe showed the missing nav plate reading perfect on every value it printed (shown, visible, right colour, right parent, one build), so this build reads the one thing the first probe did not — the draw layers of everything on the row, the plate's neighbours included.
