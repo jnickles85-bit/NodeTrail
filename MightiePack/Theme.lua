@@ -566,6 +566,7 @@ function T.ArtFlat(tex, slot)
   if type(tok) == "table" and type(tok.alpha) == "number" then a = tok.alpha end
   local ok = pcall(tex.SetColorTexture, tex, r, g, b, a)
   if not ok then return false end
+  tex._diagPlateColor = { r = r, g = g, b = b, a = a }
   if type(tex.Show) == "function" then pcall(tex.Show, tex) end
   return true
 end
