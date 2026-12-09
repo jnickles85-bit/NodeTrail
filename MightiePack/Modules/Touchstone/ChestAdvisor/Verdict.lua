@@ -10573,6 +10573,16 @@ function Verdict.registerModel(model)
 	return true
 end
 
+local HEALER_V2_FALLBACK_CAUSE = {
+	moves_unpriced = true,
+	no_spell = true,
+	no_spell_cost = true,
+	no_spell_cast_time = true,
+	no_spell_measurement = true,
+	no_spell_base = true,
+	spirit_slope_unmeasured = true,
+}
+
 function Verdict.arbitrateModel(candStats, eqStats, spec, totals)
 	if type(totals) ~= "table" or type(Verdict.models) ~= "table" then return nil end
 	for _, model in ipairs(Verdict.models) do
@@ -11067,6 +11077,16 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 			-- answered case above sets it, so ChestAdvisor publishes it as
 			-- `row.arbitration` and `TOOLTIP_UI.declineClause` can read `cause`.
 			if type(aDetail) == "table" and aDetail.declined == true then
+				if HEALER_V2_FALLBACK_CAUSE[aDetail.cause] then
+					local mv, mReason, mDetail = Verdict.arbitrateModel(candStats, eqStats, spec_, totals)
+					if mv ~= nil then
+						if lopV ~= nil then d = lopD end
+						local fv, fr = allow(mv, mReason)
+						d = (type(d) == "table") and d or {}
+						d.arbitration = mDetail
+						return withIgnored(fv, fr, d)
+					end
+				end
 				d = (type(d) == "table") and d or {}
 				d.arbitration = aDetail
 				return withIgnored(v, r, d)
@@ -13313,6 +13333,18 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 							return hv, hrOut, td
 						end
 						if type(hd) == "table" and hd.declined == true then
+							if HEALER_V2_FALLBACK_CAUSE[hd.cause] then
+								local mv, mReason, mDetail = Verdict.arbitrateModel(hc, he, spec, totals)
+								if mv ~= nil then
+									td.arbitration = mDetail
+									local hrOut = tostring(mReason or "") .. healerDisclosure(candLines, wornLines, excluded)
+									if ignoredSuffix ~= "" and WEAPON_JUDGED[tostring(mv)] then
+										hrOut = hrOut .. ignoredSuffix
+										td.unverifiedIgnored = ignoredLabels
+									end
+									return mv, hrOut, td
+								end
+							end
 							td.arbitration = hd
 							keepWithCause(hc, he, hd.why)
 						end

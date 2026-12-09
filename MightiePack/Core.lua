@@ -387,6 +387,22 @@ function pkg.ModelsProbeLine()
       end
     end
   end
+  if type(M.Healer) == "table" and type(M.Healer.ReadTotals) == "function" then
+    if M.Healer.ENABLED == false then
+      parts[#parts + 1] = "heal[off]"
+    else
+      local ok, s = pcall(M.Healer.ReadTotals, spec)
+      if ok and type(s) == "table" then
+        parts[#parts + 1] = ("heal[mana %s, +heal %s, crit %s%%, haste %s%%]"):format(
+          fmtNum(s.manaPool, 0), fmtNum(s.bonusHealing, 0),
+          fmtNum(s.crit, 1), fmtNum(s.haste, 1))
+      else
+        local why = type(M.Healer._lastReason) == "string" and M.Healer._lastReason ~= ""
+          and (": " .. M.Healer._lastReason) or ""
+        parts[#parts + 1] = "heal[unavailable" .. why .. "]"
+      end
+    end
+  end
   if #parts == 0 then return nil end
   return ("models (%d registered): %s"):format(regCount, table.concat(parts, " | "))
 end

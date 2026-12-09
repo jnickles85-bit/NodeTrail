@@ -86,29 +86,35 @@ do
   _G.GetBlockChance = function() return 16.5 end
   _G.GetShieldBlock = function() return 125 end
   _G.GetSpellBonusDamage = function() return 420 end
+  _G.GetSpellBonusHealing = function() return 510 end
+  _G.UnitPowerMax = function() return 6400 end
+  _G.GetManaRegen = function() return 90, 42 end
   _G.GetSpellCritChance = function() return 17.5 end
   _G.GetSpellHitModifier = function() return 8.0 end
   _G.UnitSpellHaste = function() return 3.0 end
   pkg.Models.Physical._cachedPhysical = nil
   pkg.Models.Tank._cachedTank = nil
   pkg.Models.Caster._cachedCaster = nil
+  pkg.Models.Healer._cachedHealer = nil
 
   local line = pkg.ModelsProbeLine()
-  check(type(line) == "string" and line:find("models (3 registered):", 1, true) ~= nil,
-    "A2. Probe reports 3 registered models: " .. tostring(line))
+  check(type(line) == "string" and line:find("models (4 registered):", 1, true) ~= nil,
+    "A2. Probe reports 4 registered models: " .. tostring(line))
   check(line:find("phys[AP 840, dps 56.0, crit 24.5%, hit 6.0%]", 1, true) ~= nil,
     "A3. Probe formats Physical live stats: " .. tostring(line))
   check(line:find("tank[HP 7200, arm 7500, def 415, d/p/b 13.5/11.0/16.5% bv 125]", 1, true) ~= nil,
     "A4. Probe formats Tank live stats: " .. tostring(line))
   check(line:find("caster[SP 420, crit 17.5%, hit 8.0%, haste 3.0%]", 1, true) ~= nil,
     "A5. Probe formats Caster live stats: " .. tostring(line))
+  check(line:find("heal[mana 6400, +heal 510, crit 17.5%, haste 3.0%]", 1, true) ~= nil,
+    "A5b. Probe formats Healer live stats: " .. tostring(line))
 
   -- 2. `/mp status` emits the models probe line
   printed = {}
   SlashCmdList.MIGHTIEPACK("status")
   local foundStatus = false
   for _, m in ipairs(printed) do
-    if m:find("models (3 registered):", 1, true) then foundStatus = true break end
+    if m:find("models (4 registered):", 1, true) then foundStatus = true break end
   end
   check(foundStatus, "A6. `/mp status` prints the live-models probe line")
 
