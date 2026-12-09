@@ -926,3 +926,56 @@ function T.Diamond(parent, colorToken, size)
   if type(tex) == "table" then call(tex, "SetRotation", math.pi / 4) end
   return tex
 end
+
+--- A pack-themed button: dark-ledger fill (`cardBg`) with a 1px warm-gold
+--- hairline (`cardLine`), raising to `cardBgHover` + `cardLineHover` + bright
+--- gold label on hover. Replaces Blizzard's red UIPanelButtonTemplate chrome
+--- across Pack Settings while keeping `SetText`/`GetText` and optional
+--- `onClick`/`onEnter`/`onLeave` callbacks working on both live WoW and the
+--- headless test client.
+function T.Button(parent, text, opts)
+  opts = opts or {}
+  local btn = T.Panel(parent, {
+    name = opts.name,
+    kind = "Button",
+    bg = opts.bg or "cardBg",
+    edge = opts.edge or "cardLine",
+  })
+  if type(btn) ~= "table" then return nil end
+  local fs = T.Text(btn, opts.font or "body", opts.textColor or "text", text or "")
+  if type(fs) == "table" then
+    call(fs, "SetPoint", "CENTER", btn, "CENTER", 0, 0)
+    call(fs, "SetJustifyH", "CENTER")
+    call(btn, "SetFontString", fs)
+    btn._label = fs
+  end
+  call(btn, "SetText", text or "")
+  local baseBg = opts.bg or "cardBg"
+  local hoverBg = opts.bgHover or "cardBgHover"
+  local baseEdge = opts.edge or "cardLine"
+  local hoverEdge = opts.edgeHover or "cardLineHover"
+  local baseText = opts.textColor or "text"
+  local hoverText = opts.textHover or "accent"
+  local function paint(bgTok, edgeTok, textTok)
+    local br, bg, bb, ba = T.R(bgTok)
+    call(btn, "SetBackdropColor", br, bg, bb, ba)
+    local er, eg, eb, ea = T.R(edgeTok)
+    call(btn, "SetBackdropBorderColor", er, eg, eb, ea)
+    if type(fs) == "table" then
+      local tr, tg, tb, ta = T.R(textTok)
+      call(fs, "SetTextColor", tr, tg, tb, ta)
+    end
+  end
+  if type(opts.onClick) == "function" then
+    call(btn, "SetScript", "OnClick", opts.onClick)
+  end
+  call(btn, "SetScript", "OnEnter", function(self)
+    paint(hoverBg, hoverEdge, hoverText)
+    if type(opts.onEnter) == "function" then opts.onEnter(self) end
+  end)
+  call(btn, "SetScript", "OnLeave", function(self)
+    paint(baseBg, baseEdge, baseText)
+    if type(opts.onLeave) == "function" then opts.onLeave(self) end
+  end)
+  return btn
+end
