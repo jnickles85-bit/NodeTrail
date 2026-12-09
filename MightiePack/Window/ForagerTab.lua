@@ -381,6 +381,7 @@ local function build(host)
         pcall(scroll.SetScrollChild, scroll, inner)
       end
       content = inner
+      w.listContent = inner
     end
     if type(scroll.EnableMouseWheel) == "function" then
       pcall(scroll.EnableMouseWheel, scroll, true)
@@ -393,6 +394,8 @@ local function build(host)
           end
           local nextPos = cur - (tonumber(delta) or 0) * ROW_H * 3
           if nextPos < 0 then nextPos = 0 end
+          local maxPos = w.listScrollMax or 0
+          if nextPos > maxPos then nextPos = maxPos end
           if type(scroll.SetVerticalScroll) == "function" then
             pcall(scroll.SetVerticalScroll, scroll, nextPos)
           end
@@ -749,6 +752,34 @@ function TAB.Render()
     end
   end
 
+  -- The material list's scroll range, stated the way the answer's
+  -- is below (outside audit MP-5): the content's height minus the
+  -- viewport, floored at 0 — and a stale position pulled back into
+  -- range. The list wheel clamps to it, so the guide can no longer
+  -- be wheeled past its last row into blank space.
+  -- The content height is the POPULATED rows' height, never the
+  -- scroll child's: build sizes the child to the full row pool
+  -- (MAX_ROWS * ROW_H) whatever is painted, so the child's own
+  -- height overstates the content by every unpainted pool slot —
+  -- the first cut of MP-5 read the child's height and the wheel
+  -- stopped that many rows past the last row, over blank space
+  -- (live on 0.3.89-beta). The rows are already in hand above.
+  local listContentH = math.min(#rows, MAX_ROWS) * ROW_H
+  local listViewH = 0
+  if type(w.scroll) == "table" and type(w.scroll.GetHeight) == "function" then
+    local okH, hv = pcall(w.scroll.GetHeight, w.scroll)
+    if okH and type(hv) == "number" then listViewH = hv end
+  end
+  w.listScrollMax = math.max(0, listContentH - listViewH)
+  if type(w.scroll) == "table"
+    and type(w.scroll.GetVerticalScroll) == "function"
+    and type(w.scroll.SetVerticalScroll) == "function" then
+    local okS, cur = pcall(w.scroll.GetVerticalScroll, w.scroll)
+    if okS and type(cur) == "number" and cur > w.listScrollMax then
+      pcall(w.scroll.SetVerticalScroll, w.scroll, w.listScrollMax)
+    end
+  end
+
   local lines = {}
   if selected then
     lines = TAB.AnswerLines(selected, profs)
@@ -879,6 +910,16 @@ function TAB.Render()
   -- position back into range (a shorter answer after a long one).
   if type(w.answerContent) == "table" then
     call(w.answerContent, "SetHeight", yOff)
+    -- The child's width was measured once at build, when the panel
+    -- may not have been laid out yet and the host read 0 — restate it
+    -- from the host on every render, whenever the host has a real
+    -- width, so the child tracks the panel it scrolls inside. A host
+    -- still reading 0 leaves the built width alone.
+    local widthHost = type(w.answerHost) == "table" and w.answerHost or w.answerScroll
+    local okW, hw = call(widthHost, "GetWidth")
+    if okW and type(hw) == "number" and hw > 0 then
+      call(w.answerContent, "SetWidth", hw)
+    end
   end
   local viewH = 0
   if type(w.answerScroll) == "table"

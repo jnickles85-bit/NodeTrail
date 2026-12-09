@@ -1264,17 +1264,26 @@ local function repopulate(host)
         -- that stayed empty in game — the first build read only the field,
         -- the second only C_Item — so the row now tries each read in turn.
         -- A full miss leaves the well empty and the layout unmoved.
+        -- An answer counts in either shape the client hands back
+        -- (outside audit MP-3): a texture path (a non-empty string)
+        -- or a fileID (a number > 0) — SetTexture takes both, and on
+        -- this fork the first read answers numerically for most
+        -- items, so string-only checks left those wells empty.
+        local function iconAnswer(t)
+          return (type(t) == "string" and t ~= "")
+            or (type(t) == "number" and t > 0)
+        end
         local iconTex = nil
         local itemID = (type(r.id) == "number") and r.id
           or tonumber((type(r.link) == "string") and r.link:match("item:(%d+)") or "")
         if type(itemID) == "number" then
           if C_Item and type(C_Item.GetItemIconByID) == "function" then
             local ok, t = pcall(C_Item.GetItemIconByID, itemID)
-            if ok and type(t) == "string" then iconTex = t end
+            if ok and iconAnswer(t) then iconTex = t end
           end
           if iconTex == nil and type(GetItemIcon) == "function" then
             local ok, t = pcall(GetItemIcon, itemID)
-            if ok and type(t) == "string" then iconTex = t end
+            if ok and iconAnswer(t) then iconTex = t end
           end
         end
         if iconTex == nil and type(r.bag) == "number" and type(r.slot) == "number" then
@@ -1286,7 +1295,7 @@ local function repopulate(host)
           end
           if iconTex == nil and type(GetContainerItemInfo) == "function" then
             local ok, t = pcall(GetContainerItemInfo, r.bag, r.slot)
-            if ok and type(t) == "string" then iconTex = t end
+            if ok and iconAnswer(t) then iconTex = t end
           end
         end
         if iconTex ~= nil then
