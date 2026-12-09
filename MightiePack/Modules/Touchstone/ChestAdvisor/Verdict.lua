@@ -1707,7 +1707,16 @@ local function parseLine_(line)
 		end
 		return nil
 	end
-	local num, word = trimmed:match("^%s*[%+%-%s]*(%d+)%s+(%a+)$")
+	local function parseGroupedInt(raw)
+		if type(raw) ~= "string" then return nil end
+		if raw:match("^%d+$") then return tonumber(raw) end
+		if raw:match("^%d%d?%d?,%d%d%d$") or raw:match("^%d%d?%d?,%d%d%d,%d%d%d$") then
+			return tonumber((raw:gsub(",", "")))
+		end
+		return nil
+	end
+	local rawNum, word = trimmed:match("^%s*[%+%-%s]*(%d[%d,]*)%s+(%a+)$")
+	local num = parseGroupedInt(rawNum)
 	if num and word then
 		-- "+N Expertise" is a short rating line (same family as
 		-- "+N Hit"), not a percent. ratingWordOf below also maps
@@ -1717,7 +1726,7 @@ local function parseLine_(line)
 		if not mapped and word:lower() == "expertise" then
 			mapped = "ExpertiseRating"
 		end
-		return tonumber(num), (mapped or word)
+		return num, (mapped or word)
 	end
 	-- Multi-word rating and weapon-DPS lines the single-word "+N Word"
 	-- matcher cannot see. A number already printed in RATING units is
@@ -1773,10 +1782,13 @@ local function parseLine_(line)
 		end
 		return nil
 	end
-	local rnum, rrest = trimmed:match("^%s*[%+%-%s]*(%d+%.?%d*)%s+(.+)$")
-	if rnum and rrest then
-		local rw = ratingWordOf(rrest)
-		if rw then return tonumber(rnum), rw end
+	local rraw, rrest = trimmed:match("^%s*[%+%-%s]*(%d[%d,]*%.?%d*)%s+(.+)$")
+	if rraw and rrest then
+		local rval = rraw:find(",", 1, true) and parseGroupedInt(rraw) or tonumber(rraw)
+		if rval then
+			local rw = ratingWordOf(rrest)
+			if rw then return rval, rw end
+		end
 	end
 	-- ── card t_9d718a77: THE RATING-TIP SPELLINGS OF THE TWO SCALE WORDS ────
 	-- The generic clause above reads "+12 Crit" / "+10 Hit" and nothing else,
@@ -6509,11 +6521,26 @@ end
 -- returns base, armorBonus; both are required (Wowhead's cap is 440
 -- skill, not a rating). pcallNumber would keep only the first return.
 function Verdict.playerDefenseSkill()
-	local ok, base, mod = pcall(UnitDefense, "player")
-	if not ok then return nil end
-	if isSecretNumber(base) or isSecretNumber(mod) then return nil end
-	if type(base) ~= "number" then return nil end
-	return base + (usableNumber(mod) or 0)
+	if type(UnitDefense) == "function" then
+		local ok, base, mod = pcall(UnitDefense, "player")
+		if ok then
+			if isSecretNumber(base) or isSecretNumber(mod) then return nil end
+			if type(base) == "number" and base > 0 then
+				return base + (usableNumber(mod) or 0)
+			end
+		end
+	end
+	local dsFn = rawget(_G, "UnitDefenseSkill")
+	if type(dsFn) == "function" then
+		local ok, base, mod = pcall(dsFn, "player")
+		if ok then
+			if isSecretNumber(base) or isSecretNumber(mod) then return nil end
+			if type(base) == "number" and base > 0 then
+				return base + (usableNumber(mod) or 0)
+			end
+		end
+	end
+	return nil
 end
 
 -- True when the player has an off-hand weapon equipped. Classic
@@ -7496,6 +7523,33 @@ function Verdict.setAsideProfileDominance(cand, eq, profile, level, pool)
 		if cw <= ew then return nil end -- forgiveness direction only
 		if cd >= ed then return nil end -- a loss for the candidate
 		local p = tonumber(pool[w])
+		if (type(p) ~= "number" or p <= 0) and w == "SpellPower"
+			and byWord ~= "WeaponDps" and byWord ~= "WeaponDamage" then
+			-- When a profile ranks SpellPower and SpellDamage on the same tier
+			-- (e.g. Prot Paladin, casters) and the pair loses SpellPower while
+			-- not losing SpellDamage, measure the SpellPower loss against the
+			-- live SpellDamage pool (totals.bonusDamage) so a small top-stat
+			-- gain cannot silently forgive a large SpellPower downgrade.
+			local sharedTier = false
+			if type(profile) == "table" and type(profile.tiers) == "table" then
+				for _, tier in ipairs(profile.tiers) do
+					local ts = type(tier) == "table" and type(tier.stats) == "table" and tier.stats or nil
+					if ts then
+						local hasSP, hasSD = false, false
+						for _, tw in ipairs(ts) do
+							if tw == "SpellPower" then hasSP = true
+							elseif tw == "SpellDamage" then hasSD = true end
+						end
+						if hasSP and hasSD then sharedTier = true break end
+					end
+				end
+			end
+			local sdCand = tonumber(cand.SpellDamage) or 0
+			local sdEq = tonumber(eq.SpellDamage) or 0
+			if sharedTier and sdCand >= sdEq then
+				p = tonumber(pool.SpellDamage)
+			end
+		end
 		if type(p) ~= "number" or p <= 0 then return nil end
 		local loss = ed - cd
 		if loss * den > p * num then
@@ -13273,6 +13327,17 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 					-- note from the detail, not from the prose.
 					if type(td) == "table" then td.healerHint = true end
 				end
+			end
+		end
+		if (tv == TRADE_OFF or lopV ~= nil) and type(totals) == "table"
+			and not Verdict.healingContext(spec) then
+			local mv, mReason, mDetail = Verdict.arbitrateModel(tierCand, tierEq, spec, totals)
+			if mv ~= nil then
+				if lopV ~= nil then td = lopD end
+				td = (type(td) == "table") and td or {}
+				td.arbitration = mDetail
+				local av, ar = answer(mv, mReason, td)
+				return av, ar, td
 			end
 		end
 		if lopV ~= nil then

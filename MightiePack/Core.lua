@@ -367,7 +367,9 @@ function pkg.ModelsProbeLine()
           fmtNum(s.dodge, 1), fmtNum(s.parry, 1), fmtNum(s.blockChance, 1),
           fmtNum(s.blockValue, 0))
       else
-        parts[#parts + 1] = "tank[unavailable]"
+        local why = type(M.Tank._lastReason) == "string" and M.Tank._lastReason ~= ""
+          and (": " .. M.Tank._lastReason) or ""
+        parts[#parts + 1] = "tank[unavailable" .. why .. "]"
       end
     end
   end
