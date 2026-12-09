@@ -457,6 +457,13 @@ local function buildWindow()
   -- build (a tab renderer reaching the window mid-build) is handed this
   -- frame instead of starting a second, recursive build.
   W._inProgress = f
+  -- Hidden at birth (H-3, the B5 popup precedent): a frame is BORN
+  -- shown, so without this a throw anywhere below would leave a
+  -- visible half-built window standing, and the retry would create a
+  -- second frame under the same global name. The build's last step
+  -- hides the finished frame anyway, and W.Open shows it — nothing in
+  -- the build needs the frame shown while it is being built.
+  call(f, "Hide")
   call(f, "SetSize", W.WIDTH, W.HEIGHT)
   call(f, "SetFrameStrata", "DIALOG")
   -- ── The window frame does NOT take clicks (card t_cdee6bb6) ─────────────
@@ -609,6 +616,27 @@ local function buildWindow()
     ringDrawn = true
   end
 
+  -- The .84c gate, shared by the ring and the sidebar below (H-2): an
+  -- asset path counts only when it resolves AND sits under the root
+  -- THIS PACK claimed (pkg.assetRoot, recorded by Modules.lua's
+  -- claimPresentation when it claimed it). With Touchstone off no
+  -- claim ever runs, and the vendored default answers from the
+  -- standalone addon's folder — a perfectly non-empty path to art that
+  -- is not there. An ungated reader draws slices of nothing, marks
+  -- itself drawn, and its fallback never stands: that was the fill's
+  -- see-through window (.84c), and the ring and the sidebar carried
+  -- the same shape until H-2 put them behind this gate too.
+  local function claimedAssetPath(name)
+    if type(T.AssetPath) ~= "function" then return nil end
+    local okP, p = pcall(T.AssetPath, name)
+    if not okP or type(p) ~= "string" or p == "" then return nil end
+    if type(pkg.assetRoot) ~= "string" or pkg.assetRoot == "" then
+      return nil
+    end
+    if p:sub(1, #pkg.assetRoot) ~= pkg.assetRoot then return nil end
+    return p
+  end
+
   -- The chrome frame's border (Concept A Phase 3): a rounded, gold-trimmed
   -- ring drawn as eight textures sliced from the shipped panel-edge art —
   -- the card borders' mechanism, adopted after the backdrop's edge tiling
@@ -616,8 +644,8 @@ local function buildWindow()
   -- fill: the fill is W.bg above; a bgFile here would sit in DIALOG, above
   -- every hosted body, which is exactly the defect t_5d0cc41a fixed. If the
   -- art cannot be resolved, the old hairline backdrop stands instead.
-  local ringPath = (not ringDrawn) and type(T.AssetPath) == "function"
-    and T.AssetPath("panel-edge.tga") or nil
+  local ringPath = (not ringDrawn) and claimedAssetPath("panel-edge.tga")
+    or nil
   if ringPath and type(f.CreateTexture) == "function" then
     local path = ringPath
     local T3, CORNER = 1 / 3, T.size.artCorner
@@ -634,19 +662,23 @@ local function buildWindow()
       pieces[#pieces + 1] = t
       return t
     end
-    piece({ 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER)
-    piece({ 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER)
-    piece({ 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 0, 0, CORNER, CORNER)
-    piece({ 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0, CORNER, CORNER)
-    piece({ T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", CORNER, 0, nil, nil,
-      "TOPRIGHT", "TOPRIGHT", -CORNER, 0):SetHeight(CORNER)
-    piece({ T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", CORNER, 0, nil, nil,
-      "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, 0):SetHeight(CORNER)
-    piece({ 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", 0, -CORNER, nil, nil,
-      "BOTTOMLEFT", "BOTTOMLEFT", 0, CORNER):SetWidth(CORNER)
-    piece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", 0, -CORNER, nil, nil,
-      "BOTTOMRIGHT", "BOTTOMRIGHT", 0, CORNER):SetWidth(CORNER)
-    W.frameRing = pieces
+    -- Creation is guarded and counted, like the fill's (H-2): the ring
+    -- counts as drawn only when every piece of BOTH rules exists — a
+    -- throw midway leaves ringDrawn false and the hairline stands.
+    local okOuter = pcall(function()
+      piece({ 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER)
+      piece({ 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER)
+      piece({ 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 0, 0, CORNER, CORNER)
+      piece({ 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0, CORNER, CORNER)
+      piece({ T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", CORNER, 0, nil, nil,
+        "TOPRIGHT", "TOPRIGHT", -CORNER, 0):SetHeight(CORNER)
+      piece({ T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", CORNER, 0, nil, nil,
+        "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, 0):SetHeight(CORNER)
+      piece({ 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", 0, -CORNER, nil, nil,
+        "BOTTOMLEFT", "BOTTOMLEFT", 0, CORNER):SetWidth(CORNER)
+      piece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", 0, -CORNER, nil, nil,
+        "BOTTOMRIGHT", "BOTTOMRIGHT", 0, CORNER):SetWidth(CORNER)
+    end)
     -- The inner hairline (the owner's pick, Phase 3 fix): the same ring,
     -- inset by T.size.ringInset and dimmed to T.alpha.ringInner — a
     -- double-rule frame.
@@ -664,20 +696,25 @@ local function buildWindow()
       inner[#inner + 1] = t
       return t
     end
-    ipiece({ 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", RI, -RI, CORNER, CORNER)
-    ipiece({ 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", -RI, -RI, CORNER, CORNER)
-    ipiece({ 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", RI, RI, CORNER, CORNER)
-    ipiece({ 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", -RI, RI, CORNER, CORNER)
-    ipiece({ T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", RI + CORNER, -RI, nil, nil,
-      "TOPRIGHT", "TOPRIGHT", -RI - CORNER, -RI):SetHeight(CORNER)
-    ipiece({ T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", RI + CORNER, RI, nil, nil,
-      "BOTTOMRIGHT", "BOTTOMRIGHT", -RI - CORNER, RI):SetHeight(CORNER)
-    ipiece({ 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", RI, -RI - CORNER, nil, nil,
-      "BOTTOMLEFT", "BOTTOMLEFT", RI, RI + CORNER):SetWidth(CORNER)
-    ipiece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", -RI, -RI - CORNER, nil, nil,
-      "BOTTOMRIGHT", "BOTTOMRIGHT", -RI, RI + CORNER):SetWidth(CORNER)
-    W.frameRingInner = inner
-    ringDrawn = true
+    local okInner = pcall(function()
+      ipiece({ 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", RI, -RI, CORNER, CORNER)
+      ipiece({ 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", -RI, -RI, CORNER, CORNER)
+      ipiece({ 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", RI, RI, CORNER, CORNER)
+      ipiece({ 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", -RI, RI, CORNER, CORNER)
+      ipiece({ T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", RI + CORNER, -RI, nil, nil,
+        "TOPRIGHT", "TOPRIGHT", -RI - CORNER, -RI):SetHeight(CORNER)
+      ipiece({ T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", RI + CORNER, RI, nil, nil,
+        "BOTTOMRIGHT", "BOTTOMRIGHT", -RI - CORNER, RI):SetHeight(CORNER)
+      ipiece({ 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", RI, -RI - CORNER, nil, nil,
+        "BOTTOMLEFT", "BOTTOMLEFT", RI, RI + CORNER):SetWidth(CORNER)
+      ipiece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", -RI, -RI - CORNER, nil, nil,
+        "BOTTOMRIGHT", "BOTTOMRIGHT", -RI, RI + CORNER):SetWidth(CORNER)
+    end)
+    if okOuter and okInner and #pieces == 8 and #inner == 8 then
+      W.frameRing = pieces
+      W.frameRingInner = inner
+      ringDrawn = true
+    end
   end
   if not ringDrawn and type(f.SetBackdrop) == "function" then
     call(f, "SetBackdrop", {
@@ -807,27 +844,39 @@ local function buildWindow()
       local wr, wg, wb, wa = T.R("white")
       call(side, "SetBackdropColor", wr, wg, wb, wa)
       W.sidebarArt = sideArtId
-      if type(T.AssetPath) == "function" then
+      local edgePath = claimedAssetPath("panel-edge.tga")
+      if edgePath then
         local er, eg, eb = T.R("cardLine")
-        local edgePath = T.AssetPath("panel-edge.tga")
-        local edge = edgePath and slice9(side, edgePath, "BORDER",
-          er, eg, eb, 1, false) or nil
-        if edge then W.sidebarEdge = edge end
+        local okEdge, edge = pcall(slice9, side, edgePath, "BORDER",
+          er, eg, eb, 1, false)
+        if okEdge and type(edge) == "table" and #edge == 8 then
+          W.sidebarEdge = edge
+        end
       end
       sideDrawn = true
     end
-    if not sideDrawn and type(T.AssetPath) == "function" then
+    if not sideDrawn then
       local sr, sg, sb, sa = T.R("sidebarBg")
-      local fillPath = T.AssetPath("panel-fill.tga")
-      local fill = fillPath and slice9(side, fillPath, "BACKGROUND",
-        sr, sg, sb, sa, true) or nil
+      local fillPath = claimedAssetPath("panel-fill.tga")
+      local fill = nil
+      if fillPath then
+        local okFill, res = pcall(slice9, side, fillPath, "BACKGROUND",
+          sr, sg, sb, sa, true)
+        if okFill and type(res) == "table" and #res == 9 then
+          fill = res
+        end
+      end
       if fill then
         W.sidebarFill = fill
         local er, eg, eb = T.R("cardLine")
-        local edgePath = T.AssetPath("panel-edge.tga")
-        local edge = edgePath and slice9(side, edgePath, "BORDER",
-          er, eg, eb, 1, false) or nil
-        if edge then W.sidebarEdge = edge end
+        local edgePath = claimedAssetPath("panel-edge.tga")
+        if edgePath then
+          local okEdge, edge = pcall(slice9, side, edgePath, "BORDER",
+            er, eg, eb, 1, false)
+          if okEdge and type(edge) == "table" and #edge == 8 then
+            W.sidebarEdge = edge
+          end
+        end
         sideDrawn = true
       end
     end
@@ -1133,11 +1182,17 @@ function W._Ensure()
   W._building = true
   local ok, f = pcall(buildWindow)
   W._building = false
-  W._inProgress = nil
   if not ok then
+    -- A failed build leaves nothing shown (H-3): hide the in-progress
+    -- frame before the marker is cleared. The frame is hidden at
+    -- birth, so this is the belt to that brace — a build path that
+    -- ever showed its frame mid-build still cannot strand it visible.
+    if type(W._inProgress) == "table" then call(W._inProgress, "Hide") end
+    W._inProgress = nil
     W._error = tostring(f)
     return nil
   end
+  W._inProgress = nil
   return f
 end
 

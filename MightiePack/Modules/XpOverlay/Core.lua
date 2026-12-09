@@ -264,10 +264,36 @@ local function findContainerBar()
   return nil, nil
 end
 
+--- A directly-named or manager-child candidate counts only when it
+--- is actually on screen (outside audit MP-4): visible, with a real
+--- width — the same test the container walk applies below. A hidden
+--- pooled bar wearing a candidate's name, or sitting in the manager
+--- wearing XP's, is not the player's XP bar; an overlay anchored to
+--- it would paint on nothing. Both reads go through mcall, so a
+--- surprise answers "not live", never an error.
+local function candidateLive(f)
+  if mcall(f, "IsVisible") ~= true then return false end
+  local w = tonumber(mcall(f, "GetWidth"))
+  return w ~= nil and w > 0
+end
+
+--- Selection order (MP-4, with Jeremy's ruling A on top): a live
+--- named global, then a live manager child (XP-named first), then
+--- the container walk. Only when all three find nothing live does
+--- discovery fall back to the first candidate from the first two
+--- paths that EXISTS but is not live — Draw then classifies it
+--- "bar-hidden", keeping "your bar exists but is hidden" distinct
+--- from "no bar exists" (the P8 pin). The fallback is a last
+--- resort only: it never outranks a live bar from any source,
+--- the container walk included.
 function XO.FindBar()
+  local hiddenFallback, hiddenName = nil, nil
   for _, name in ipairs(BAR_CANDIDATES) do
     local f = rawget(_G, name)
-    if type(f) == "table" then return f, name end
+    if type(f) == "table" then
+      if candidateLive(f) then return f, name end
+      if not hiddenFallback then hiddenFallback, hiddenName = f, name end
+    end
   end
   local mgr = rawget(_G, "StatusTrackingBarManager")
   if type(mgr) == "table" and type(mgr.GetChildren) == "function" then
@@ -284,11 +310,16 @@ function XO.FindBar()
               local okN, n = pcall(child.GetName, child)
               if okN and type(n) == "string" and n ~= "" then cname = n end
             end
-            if cname and cname:lower():find("xp", 1, true) then
-              return child, cname
-            end
-            if not firstBar then
-              firstBar, firstName = child, cname or "StatusTrackingBarManager child"
+            if candidateLive(child) then
+              if cname and cname:lower():find("xp", 1, true) then
+                return child, cname
+              end
+              if not firstBar then
+                firstBar, firstName = child, cname or "StatusTrackingBarManager child"
+              end
+            elseif not hiddenFallback then
+              hiddenFallback = child
+              hiddenName = cname or "StatusTrackingBarManager child"
             end
           end
         end
@@ -298,6 +329,7 @@ function XO.FindBar()
   end
   local cbar, cdesc = findContainerBar()
   if cbar then return cbar, cdesc end
+  if hiddenFallback then return hiddenFallback, hiddenName end
   return nil, nil
 end
 
