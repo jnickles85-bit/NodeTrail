@@ -411,10 +411,19 @@ end
 -- live through the feature's own setter: no reload, and the row reads
 -- the state back from the same place on every build.
 local xpHeading, xpRow, xpBox
+local lootRollRow, lootRollBox
 
 local function xpOverlayOn()
   if type(pkg.XpOverlay) == "table" and type(pkg.XpOverlay.Enabled) == "function" then
     local ok, on = pcall(pkg.XpOverlay.Enabled)
+    if ok then return on and true or false end
+  end
+  return true
+end
+
+local function lootRollOn()
+  if type(pkg.LootRoll) == "table" and type(pkg.LootRoll.Enabled) == "function" then
+    local ok, on = pcall(pkg.LootRoll.Enabled)
     if ok then return on and true or false end
   end
   return true
@@ -472,6 +481,50 @@ local function buildXpSection()
   if type(xpBox) == "table" then
     call(xpBox, "SetChecked", xpOverlayOn())
   end
+  if type(lootRollRow) ~= "table" then
+    lootRollRow = T.NewFrame("Frame", nil, panel)
+    if type(lootRollRow) == "table" then
+      call(lootRollRow, "SetHeight", T.size.rowPitch)
+      call(lootRollRow, "SetPoint", "TOPLEFT", xpRow or xpHeading or subtitle, "BOTTOMLEFT", 0, 0)
+      call(lootRollRow, "SetPoint", "RIGHT", panel, "RIGHT", 0, 0)
+    end
+  end
+  if type(lootRollRow) == "table" and not lootRollBox then
+    local cb = CreateFrame("CheckButton", nil, lootRollRow, "UICheckButtonTemplate")
+    if type(cb) == "table" then
+      call(cb, "SetPoint", "LEFT", lootRollRow, "LEFT", 0, 0)
+      local text
+      if cb.Text or cb.text then
+        text = cb.Text or cb.text
+      else
+        text = label(lootRollRow, "body", "text")
+        if type(text) == "table" then call(text, "SetPoint", "LEFT", cb, "RIGHT", T.space.xs, 0) end
+      end
+      if type(text) == "table" then call(text, "SetText", "Dungeon loot roll badges") end
+      call(cb, "SetScript", "OnClick", function(self)
+        local on = self:GetChecked() and true or false
+        if type(pkg.LootRoll) == "table" and type(pkg.LootRoll.SetEnabled) == "function" then
+          pcall(pkg.LootRoll.SetEnabled, on)
+        end
+      end)
+      call(cb, "SetScript", "OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Dungeon loot roll badges")
+        local wr, wg, wb = T.R("text")
+        GameTooltip:AddLine("Marks Group Loot Roll popups with Touchstone's green upgrade arrow or amber trade-off badge while the roll timer is up. Applies immediately; on by default.", wr, wg, wb, true)
+        GameTooltip:Show()
+      end)
+      call(cb, "SetScript", "OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+      end)
+      lootRollBox = cb
+      boxes.LootRoll = cb
+    end
+  end
+  if type(lootRollBox) == "table" then
+    call(lootRollBox, "SetChecked", lootRollOn())
+  end
 end
 
 -- ── FEEDBACK: the two popups the pack already had ─────────────────────────
@@ -481,7 +534,7 @@ local function buildFeedback()
   if type(feedbackHeading) ~= "table" then
     feedbackHeading = label(panel, "small", "textDim", "FEEDBACK")
     if type(feedbackHeading) == "table" then
-      call(feedbackHeading, "SetPoint", "TOPLEFT", xpRow or moduleCard or subtitle, "BOTTOMLEFT", 0, -T.size.sectionGap)
+      call(feedbackHeading, "SetPoint", "TOPLEFT", lootRollRow or xpRow or moduleCard or subtitle, "BOTTOMLEFT", 0, -T.size.sectionGap)
     end
     rule(panel, feedbackHeading)
   end
