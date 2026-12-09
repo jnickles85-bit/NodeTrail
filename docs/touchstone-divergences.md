@@ -1,13 +1,9 @@
 # Touchstone: where the pack's copy diverges from the pin
 
 The vendored Touchstone under `MightiePack/Modules/Touchstone/` is generated from a
-named StatForge commit (`SOURCE_REF` in `tools/sync_touchstone.py`). Seven of the
-sixteen files are that commit's blobs, byte for byte. Nine carry a patch, and every
-patch names its reason in its own header. (The count was eight-and-eight until
-2026-12-07, when Diagnostics.lua returned to the patch lane as a bridge — the
-VB-2 secret screen, labelled for upstream in its patch header; it retires at
-the re-pin that carries the screen upstream, as the first Diagnostics bridge
-did.)
+named StatForge commit (`SOURCE_REF` in `tools/sync_touchstone.py`). Six of the
+sixteen files are that commit's blobs, byte for byte. Ten carry a patch, and every
+patch names its reason in its own header.
 
 **A file that differs from the pin is not a divergence. It is a failed copy check.**
 This document records *behaviour* that differs on purpose — the things a reader of the
@@ -17,8 +13,8 @@ pack's own product surface (the registry, the row model, the ledger drawing, the
 Settings flow), which is additive and answers nothing differently.
 
 The mechanism that keeps this honest is `tools/sync_touchstone.py --verify-shipped`:
-it hashes the seven pristine files against the pin's blobs (`COPY:`) and reverses each
-of the nine patches back to the pin's blob (`PATCH:`). Both messages name the file
+it hashes the six pristine files against the pin's blobs (`COPY:`) and reverses each
+of the ten patches back to the pin's blob (`PATCH:`). Both messages name the file
 and the patch, and both run in CI on every pull request.
 
 ---
@@ -114,7 +110,7 @@ Consequences, stated plainly:
   `ChestAdvisor__ChestAdvisor.lua.patch` and cannot be absorbed by the seam as it
   stands. (The file's patch measures 1,185 added/removed lines in total; the
   registry, the engine, the fold and this toast block are what makes it the
-  largest of the eight.)
+  largest of the ten.)
 
 If upstream ever lets a host *own* the toast rather than observe it, this section
 shrinks to the commands and the patch loses the block.
@@ -210,6 +206,50 @@ No verdict, weight or mark changes.
 (the same comparison, at the same tail site), or the window subscribing to something
 finer-grained than "the scan finished".
 
+
+---
+
+## 5. The Protection paladin weight table is repriced for the Forever client — **permanent, by owner decision (2026-12-06)**
+
+**What differs.** `Weights.lua`'s `PALADIN.tank` table (the transferred
+`presets['paladin-prot'].survival`). The pin prices a Classic-era survival shape —
+Defense 1.3 on top, Dodge 1.1, Parry 0.9, and spell power, Intellect, Agility and
+weapon damage all at 0. The pack prices the table for this client, where a
+Protection paladin's damage and threat are almost all Holy and scale off spell
+power (Consecration, Judgement, Holy Strike, Holy Shield, Seal of Fury,
+Retribution Aura): Stamina 1.0, Spell Power and Holy Power 0.8, Strength and
+Block 0.5, Defense and Dodge 0.4, Armor 0.35, Hit, Parry and HP5 0.3, Agility
+and Intellect 0.2, weapon damage 3.0 (half of Retribution's 6.0 — a tank's
+weapon is the smaller half of its threat). Defense is demoted, not zeroed:
+Weights carries one table for all levels, and endgame Protection still climbs
+to the 440 cap, which the tier lists carry as a cap rather than a weight.
+
+| question | pin | pack |
+|---|---|---|
+| does a Protection paladin's +spell-power piece score as a gain anywhere the pack prices? | no — SPOW and SPHOLY are 0 | yes — both 0.8, second only to Stamina |
+| which word tops the tank table? | Defense (1.3) | Stamina (1.0) |
+| what is the tank weapon path's dominance vocabulary? | Strength, Stamina, Hit, HP5, Defense, Dodge, Parry | those, plus Agility, Intellect, WeaponDps, HolyPower, SpellPower |
+
+**Why it is deliberate, not stale.** Blizzard's Nov 17 hotfix note on the
+Soulforge set says it is "leaning more into Paladin tanks favoring Spell Power
+as their primary stat", and the order the table now follows is Neo's Forever
+research (build 71309): Stamina > Spell Power > weapon damage / Strength
+(early) > Block > Hit / Agility > Intellect (pool) > Defense (tiebreaker while
+leveling). Every key the reprice moved is declared in the table's `directional`
+set with a DIRECTIONAL note, the convention HIT's override established, and the
+table's `source` string names the overrides as NOT sourced from the pack. No
+other table in the file changes.
+
+**Where it lives.** `Weights.lua.patch` — the `PALADIN.tank` table only. The
+fixture that pins it is `tests/touchstone_prot_paladin_reprice_spec.lua`: the
+resolved table and its directional set, the tank weapon vocabulary, the three
+tasked pairs through the weighted seam (where the pack's numbers decide), and
+the same pairs through the shipped path (where the order profiles decide, and
+whose reads the reprice does not move).
+
+**What it would take to retire.** Upstream repricing the transferred table for
+this client, or the owner ruling the pack's prices wrong. Until then the
+pack's table stands.
 
 ---
 
