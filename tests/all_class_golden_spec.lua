@@ -377,6 +377,47 @@ do
     "E. Golden Physical: Combat Rogue +1% Hit vs +40 Agi => NOT_UPGRADE")
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- F. PHASE 3 SLICE — TANK SURVIVABILITY COUNTERFACTUAL MODEL (WAR, PAL, BEAR)
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  local tankMod = assert(loadfile(root .. "/MightiePack/Modules/Models/Tank.lua"))("MightiePack", {})
+  check(type(tankMod) == "table", "F. Tank survivability model loads into golden matrix")
+  local function tankTotals(hp, arm, def, dodge, parry, bc, bv)
+    return {
+      level = 60, pool = 0, regenCasting = 0, crit = 5, bonusHealing = 0, bonusDamage = 0, haste = 0,
+      hpPerStamina = 15,
+      stats = { Strength = 220, Agility = 140, Stamina = 480, Intellect = 40, Spirit = 60, Armor = arm },
+      tank = {
+        hpMax = hp, armor = arm, defense = def,
+        dodge = dodge, parry = parry, blockChance = bc, blockValue = bv,
+        hpPerStamina = 15, level = 60,
+      },
+    }
+  end
+  local stam1 = { "Stam1", "Plate", "600 Armor", "+21 Stamina" }
+  local def15 = { "Def15", "Plate", "600 Armor", "+20 Stamina", "Equip: Increased Defense +15." }
+  local bearStam1 = { "BearStam1", "Leather", "400 Armor", "+21 Stamina" }
+  local bearDef15 = { "BearDef15", "Leather", "400 Armor", "+20 Stamina", "Equip: Increased Defense +15." }
+
+  check(V.evaluate(stam1, def15,
+    { class = "WARRIOR", weightsKey = "prot_defensive", context = "raid", level = 60, playerDefense = 410 },
+    nil, "Chest", tankTotals(7200, 7500, 410, 12, 10, 15, 120)) == "NOT_UPGRADE",
+    "F. Golden Tank: Prot Warrior +1 Stam vs +15 Def @410 => NOT_UPGRADE")
+  check(V.evaluate(def15, stam1,
+    { class = "WARRIOR", weightsKey = "prot_defensive", context = "raid", level = 60, playerDefense = 410 },
+    nil, "Chest", tankTotals(7200, 7500, 410, 12, 10, 15, 120)) == "UPGRADE",
+    "F. Golden Tank: Prot Warrior +15 Def vs +1 Stam @410 => UPGRADE")
+  check(V.evaluate(stam1, def15,
+    { class = "PALADIN", weightsKey = "prot_defensive", context = "raid", level = 60, playerDefense = 410 },
+    nil, "Chest", tankTotals(7000, 7200, 410, 11, 10, 16, 110)) == "NOT_UPGRADE",
+    "F. Golden Tank: Prot Paladin +1 Stam vs +15 Def @410 => NOT_UPGRADE")
+  check(V.evaluate(bearStam1, bearDef15,
+    { class = "DRUID", weightsKey = "feral_bear", context = "raid", level = 60, playerDefense = 420 },
+    nil, "Chest", tankTotals(8500, 9000, 420, 22, 0, 0, 0)) == "NOT_UPGRADE",
+    "F. Golden Tank: Feral Bear +1 Stam vs +15 Def @420 => NOT_UPGRADE")
+end
+
 if failed == 0 then
   print(string.format("all_class_golden_spec: %d check(s), 0 failed", checks))
   print("all_class_golden_spec: ok")
