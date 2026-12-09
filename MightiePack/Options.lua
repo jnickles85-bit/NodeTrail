@@ -412,6 +412,7 @@ end
 -- the state back from the same place on every build.
 local xpHeading, xpRow, xpBox
 local lootRollRow, lootRollBox
+local offSpecRow, offSpecLabel, offSpecBtn
 
 local function xpOverlayOn()
   if type(pkg.XpOverlay) == "table" and type(pkg.XpOverlay.Enabled) == "function" then
@@ -428,6 +429,17 @@ local function lootRollOn()
   end
   return true
 end
+
+local function refreshOffSpecButton()
+  if type(offSpecBtn) ~= "table" then return end
+  local text = "Off"
+  if type(pkg.OffSpec) == "table" and type(pkg.OffSpec.Label) == "function" then
+    local ok, lbl = pcall(pkg.OffSpec.Label)
+    if ok and type(lbl) == "string" and lbl ~= "" then text = lbl end
+  end
+  call(offSpecBtn, "SetText", text)
+end
+pkg.RefreshOffSpecUI = refreshOffSpecButton
 
 local function buildXpSection()
   if type(xpHeading) ~= "table" then
@@ -525,6 +537,47 @@ local function buildXpSection()
   if type(lootRollBox) == "table" then
     call(lootRollBox, "SetChecked", lootRollOn())
   end
+  if type(offSpecRow) ~= "table" then
+    offSpecRow = T.NewFrame("Frame", nil, panel)
+    if type(offSpecRow) == "table" then
+      call(offSpecRow, "SetHeight", T.size.rowPitch)
+      call(offSpecRow, "SetPoint", "TOPLEFT", lootRollRow or xpRow or xpHeading or subtitle, "BOTTOMLEFT", 0, -T.space.xs)
+      call(offSpecRow, "SetPoint", "RIGHT", panel, "RIGHT", 0, 0)
+    end
+  end
+  if type(offSpecRow) == "table" and not offSpecLabel then
+    offSpecLabel = label(offSpecRow, "body", "textMuted", "Off-spec")
+    if type(offSpecLabel) == "table" then
+      call(offSpecLabel, "SetPoint", "LEFT", offSpecRow, "LEFT", 0, 0)
+    end
+  end
+  if type(offSpecRow) == "table" and not offSpecBtn then
+    local btn = CreateFrame("Button", nil, offSpecRow, "UIPanelButtonTemplate")
+    if type(btn) == "table" then
+      call(btn, "SetSize", T.size.gearForW, T.space.lg)
+      call(btn, "SetPoint", "LEFT", offSpecLabel or offSpecRow, "RIGHT", T.space.sm, 0)
+      call(btn, "SetScript", "OnClick", function()
+        if type(pkg.OffSpec) == "table" and type(pkg.OffSpec.Cycle) == "function" then
+          pcall(pkg.OffSpec.Cycle)
+        end
+        refreshOffSpecButton()
+      end)
+      call(btn, "SetScript", "OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Off-spec")
+        local wr, wg, wb = T.R("text")
+        GameTooltip:AddLine("Optional second spec for this character (also /mp offspec <spec|off>). When an item is not a Main-spec upgrade, tooltips call out Off-spec upgrades and trade-offs so hybrids do not vendor off-spec gear. Applies live.", wr, wg, wb, true)
+        GameTooltip:Show()
+      end)
+      call(btn, "SetScript", "OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+      end)
+      offSpecBtn = btn
+      boxes.OffSpec = btn
+    end
+  end
+  refreshOffSpecButton()
 end
 
 -- ── FEEDBACK: the two popups the pack already had ─────────────────────────
@@ -534,7 +587,7 @@ local function buildFeedback()
   if type(feedbackHeading) ~= "table" then
     feedbackHeading = label(panel, "small", "textDim", "FEEDBACK")
     if type(feedbackHeading) == "table" then
-      call(feedbackHeading, "SetPoint", "TOPLEFT", lootRollRow or xpRow or moduleCard or subtitle, "BOTTOMLEFT", 0, -T.size.sectionGap)
+      call(feedbackHeading, "SetPoint", "TOPLEFT", offSpecRow or lootRollRow or xpRow or moduleCard or subtitle, "BOTTOMLEFT", 0, -T.size.sectionGap)
     end
     rule(panel, feedbackHeading)
   end
