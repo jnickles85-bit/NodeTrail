@@ -1,0 +1,274 @@
+-- offspec_verdicts_spec.lua — Dual-Spec / Off-Spec Gear Verdicts
+-- (Modules/OffSpec/Core.lua, feat/dual-spec-offspec).
+--
+-- Pins:
+--   A. Real TOC load, default off, Pack Settings boxes.OffSpec, /mp status line
+--   B. Set/alias/clear/invalid + OS.Cycle() + per-character ChestAdvisorDB.offSpec
+--   C. OS.EvaluateLink: Off-spec UPGRADE, Off-spec TRADE_OFF, Main-spec UPGRADE
+--      suppression, same-spec suppression, Touchstone-off guard, secret-value guard,
+--      re-entrancy guard
+--   D. Tooltip hook: appends sky-blue Off-spec line, skips scan tooltips, dedups
+--   E. Slash command /mp offspec [spec|off|invalid] updates Pack Settings live
+--
+-- Run from the repo root:  lua5.1 tests/offspec_verdicts_spec.lua
+
+local src = debug.getinfo(1, "S").source:gsub("^@", "")
+local root = src:match("^(.*)[/\\]tests[/\\][^/\\]+$") or "."
+
+local failed, checks = 0, 0
+local function check(cond, msg)
+  checks = checks + 1
+  if not cond then
+    failed = failed + 1
+    io.stderr:write("FAIL: " .. tostring(msg) .. "\n")
+  end
+end
+
+local C = dofile(root .. "/tests/support/wowclient.lua")
+C.Install({ width = 1920, height = 1080 })
+
+local currentClass = "PALADIN"
+UnitClass = function() return currentClass, currentClass end
+UnitLevel = function() return 60 end
+
+GetAddOnMetadata = function(name, what)
+  if name ~= "MightiePack" then return nil end
+  if what == "Version" then return "0.3.93-dev" end
+  if what == "Interface" then return "16001" end
+  return nil
+end
+tinsert, tremove, tsort = table.insert, table.remove, table.sort
+format = string.format
+wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+
+MightiePackDB = { modules = { Touchstone = true }, seen = { firstRun = true }, bugCount = 0 }
+StatForgeDB = { ui = { scale = 1 }, firstUse = false }
+ChestAdvisorDB = { role = {} }
+
+local postCalls = {}
+Enum = { TooltipDataType = { Item = 0 } }
+TooltipDataProcessor = {
+  AddTooltipPostCall = function(dt, fn)
+    postCalls[#postCalls + 1] = { dataType = dt, fn = fn }
+  end,
+}
+
+local pkg = {}
+local function loadFile(path)
+  local chunk, err = loadfile(root .. "/MightiePack/" .. path)
+  check(chunk ~= nil, "loadfile " .. path .. ": " .. tostring(err))
+  if not chunk then return end
+  local ok, e = pcall(chunk, "MightiePack", pkg)
+  check(ok, "load " .. path .. ": " .. tostring(e))
+end
+
+local toc = assert(io.open(root .. "/MightiePack/MightiePack.toc", "r"))
+local tocText = toc:read("*a")
+toc:close()
+for line in tocText:gmatch("[^\r\n]+") do
+  local t = line:gsub("^%s+", ""):gsub("%s+$", "")
+  if t ~= "" and not t:match("^##") then loadFile(t) end
+end
+check(pcall(pkg.EnableModules), "A. enabled modules start cleanly")
+
+local OS = pkg.OffSpec
+local W = pkg.Window
+check(type(OS) == "table", "A. pkg.OffSpec exists")
+check(OS.Get() == nil and OS.Label() == "Off", "A. off-spec defaults to Off")
+check(OS.EnableRuntime() == true, "A. EnableRuntime succeeds")
+check(OS._hooked == true, "A. TooltipDataProcessor post-call hook registered")
+
+W.Open("settings")
+local boxes = pkg.optionsBoxes
+check(type(boxes) == "table" and type(boxes.OffSpec) == "table",
+  "A. Pack Settings exposes boxes.OffSpec cycler button")
+if boxes and boxes.OffSpec then
+  check(boxes.OffSpec:GetText() == "Off", "A. boxes.OffSpec initially displays 'Off'")
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- B. PERSISTENCE, ALIASES, CYCLING ACROSS HYBRID CLASSES
+-- ═══════════════════════════════════════════════════════════════════════════════
+local ok1, e1 = OS.Set("heal")
+check(ok1 == true and type(e1) == "table" and e1.key == "holy",
+  "B. Paladin alias 'heal' resolves to 'holy' (got " .. tostring(e1 and e1.key) .. ")")
+check(ChestAdvisorDB.offSpec == "holy", "B. persisted to per-character ChestAdvisorDB.offSpec")
+check(OS.Label() == "Holy", "B. Label() returns 'Holy'")
+check(boxes.OffSpec:GetText() == "Holy", "B. Pack Settings button updates live to 'Holy'")
+
+local okBad, _, errBad = OS.Set("not_a_real_spec")
+check(okBad == false and type(errBad) == "string", "B. invalid spec rejected cleanly")
+check(ChestAdvisorDB.offSpec == "holy", "B. invalid spec does not clobber existing off-spec")
+
+local okClr, eClr = OS.Set("off")
+check(okClr == true and eClr == nil and ChestAdvisorDB.offSpec == nil, "B. Set('off') clears off-spec")
+check(boxes.OffSpec:GetText() == "Off", "B. Pack Settings button returns live to 'Off'")
+
+-- Cycle through all 5 Paladin specs and wrap back to Off
+local seenKeys = {}
+for _ = 1, 5 do
+  local entry = OS.Cycle()
+  check(type(entry) == "table", "B. Paladin Cycle step yields spec entry")
+  if entry then seenKeys[#seenKeys + 1] = entry.key end
+end
+check(#seenKeys == 5, "B. Paladin cycles through all 5 shipped specs")
+local wrapped = OS.Cycle()
+check(wrapped == nil and OS.Label() == "Off", "B. Cycle wraps cleanly back to Off")
+
+-- Quick hybrid class alias spot checks (Warrior, Shaman, Druid)
+currentClass = "WARRIOR"
+local okW, eW = OS.Set("tank")
+check(okW and eW and eW.key == "prot", "B. Warrior 'tank' -> 'prot'")
+currentClass = "SHAMAN"
+local okS, eS = OS.Set("ele")
+check(okS and eS and eS.key == "elemental", "B. Shaman 'ele' -> 'elemental'")
+currentClass = "DRUID"
+local okD, eD = OS.Set("bear")
+check(okD and eD and eD.key == "feral_bear", "B. Druid 'bear' -> 'feral_bear'")
+
+-- Back to Paladin (Main = Retribution, Off-spec = Holy) for evaluation tests
+currentClass = "PALADIN"
+OS.Set("holy")
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- C. EVALUATION LOGIC & SAFETY GUARDS
+-- ═══════════════════════════════════════════════════════════════════════════════
+local LINK_HEAL  = "|cff0070dd|Hitem:2001::::::::60:::::|h[Plate of Radiant Mending]|h|r"
+local LINK_RET   = "|cff0070dd|Hitem:2002::::::::60:::::|h[Plate of Righteous Might]|h|r"
+local LINK_MIX   = "|cff0070dd|Hitem:2003::::::::60:::::|h[Plate of Split Faith]|h|r"
+local LINK_TRASH = "|cffffffff|Hitem:2004::::::::60:::::|h[Linen Cloth]|h|r"
+
+C_Item = {
+  GetItemInfoInstant = function(id)
+    if id == 2001 or id == 2002 or id == 2003 then return id, "Armor", "Plate", "INVTYPE_CHEST" end
+    return id, "Trade Goods", "Cloth", ""
+  end,
+}
+
+local activeMainKey = "ret"
+ChestAdvisor.buildSpec = function()
+  return {
+    class = "PALADIN", weightsKey = activeMainKey,
+    role = (activeMainKey == "holy") and "spell" or "melee",
+    clientRole = (activeMainKey == "holy") and "HEALER" or "DAMAGER",
+    context = "dungeon", level = 60,
+  }
+end
+ChestAdvisor._readWornLinks = function() return {} end
+ChestAdvisor._judgeQuestReward = function(link, loc, id, spec)
+  if id == 2001 then
+    if spec.weightsKey == "holy" then return "UPGRADE", "decided by Healing Power [Holy]" end
+    return "NOT_UPGRADE", "decided by Strength [Retribution]"
+  elseif id == 2002 then
+    if spec.weightsKey == "ret" then return "UPGRADE", "decided by Strength [Retribution]" end
+    return "UPGRADE", "also upgrade for Holy"
+  elseif id == 2003 then
+    if spec.weightsKey == "holy" then return "TRADE_OFF", "Trade-off: +Healing vs -Intellect" end
+    return "NOT_UPGRADE", "decided by Strength [Retribution]"
+  end
+  return "UNKNOWN", "no verdict"
+end
+
+-- Off-spec UPGRADE when Main is NOT_UPGRADE -> surfaces callout!
+local rHeal = OS.EvaluateLink(LINK_HEAL)
+check(type(rHeal) == "table" and rHeal.verdict == "UPGRADE"
+    and rHeal.specName == "Holy" and rHeal.line == "Off-spec upgrade (Holy)",
+  "C. Ret Paladin with Holy off-spec gets 'Off-spec upgrade (Holy)' on healing plate")
+
+-- Main-spec UPGRADE -> suppressed (no clutter on main upgrades!)
+local rRet = OS.EvaluateLink(LINK_RET)
+check(rRet == nil, "C. Main-spec UPGRADE suppresses redundant off-spec line")
+
+-- Off-spec TRADE_OFF when Main is NOT_UPGRADE -> surfaces trade-off callout
+local rMix = OS.EvaluateLink(LINK_MIX)
+check(type(rMix) == "table" and rMix.verdict == "TRADE_OFF"
+    and rMix.line == "Off-spec trade-off (Holy)",
+  "C. Off-spec TRADE_OFF surfaces 'Off-spec trade-off (Holy)'")
+
+-- Non-gear item -> nil
+check(OS.EvaluateLink(LINK_TRASH) == nil, "C. Non-equippable item returns nil")
+
+-- Same spec as active main -> suppressed!
+activeMainKey = "holy"
+check(OS.EvaluateLink(LINK_HEAL) == nil, "C. Off-spec matching active Main spec returns nil")
+activeMainKey = "ret"
+
+-- Touchstone disabled -> nil
+MightiePackDB.modules.Touchstone = false
+check(OS.EvaluateLink(LINK_HEAL) == nil, "C. Touchstone disabled suppresses off-spec evaluation")
+MightiePackDB.modules.Touchstone = true
+
+-- Secret value -> fails closed
+issecretvalue = function(v) return v == LINK_HEAL end
+check(OS.EvaluateLink(LINK_HEAL) == nil, "C. secret link fails closed")
+issecretvalue = function() return false end
+
+-- Re-entrancy guard -> prevents recursion
+OS._evaluating = true
+check(OS.EvaluateLink(LINK_HEAL) == nil, "C. re-entrancy guard prevents recursive evaluation")
+OS._evaluating = false
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- D. TOOLTIP HOOK: APPEND, SCAN-TOOLTIP EXCLUSION, DEDUPLICATION
+-- ═══════════════════════════════════════════════════════════════════════════════
+local function makeMockTooltip(name)
+  local added = {}
+  local tip = {
+    GetName = function() return name end,
+    NumLines = function() return #added end,
+    GetItem = function() return "Plate of Radiant Mending", LINK_HEAL end,
+    AddLine = function(_, text, r, g, b, wrap)
+      local idx = #added + 1
+      added[idx] = { text = text, r = r, g = g, b = b, wrap = wrap }
+      _G[name .. "TextLeft" .. idx] = { GetText = function() return text end }
+    end,
+    _added = added,
+  }
+  return tip
+end
+
+local gt = makeMockTooltip("OffSpecTestGameTooltip")
+OS._onTooltipItem(gt, { hyperlink = LINK_HEAL })
+check(#gt._added == 1 and gt._added[1].text == "Off-spec upgrade (Holy)" and gt._added[1].wrap == true,
+  "D. Tooltip hook appends wrapped 'Off-spec upgrade (Holy)' line")
+
+-- Calling post-call a second time on same tooltip must NOT duplicate the line
+OS._onTooltipItem(gt, { hyperlink = LINK_HEAL })
+check(#gt._added == 1, "D. Tooltip hook deduplicates so Off-spec line never prints twice")
+
+-- Scan tooltips are ignored completely
+local scanTip = makeMockTooltip("ChestAdvisor_ScanTip")
+OS._onTooltipItem(scanTip, { hyperlink = LINK_HEAL })
+check(#scanTip._added == 0, "D. Scan tooltip is ignored completely")
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- E. SLASH COMMAND /mp offspec & /mp status
+-- ═══════════════════════════════════════════════════════════════════════════════
+local printed = {}
+local origPrint = pkg.Print
+pkg.Print = function(msg) printed[#printed + 1] = tostring(msg) end
+
+SlashCmdList.MIGHTIEPACK("offspec prot")
+check(ChestAdvisorDB.offSpec == "prot" and boxes.OffSpec:GetText() == "Protection (Balanced)",
+  "E. /mp offspec prot sets off-spec and updates Pack Settings live")
+
+SlashCmdList.MIGHTIEPACK("status")
+local sawStatus = false
+for _, m in ipairs(printed) do
+  if m:find("off-spec: Protection (Balanced)", 1, true) then sawStatus = true end
+end
+check(sawStatus, "E. /mp status prints 'off-spec: Protection (Balanced)'")
+
+SlashCmdList.MIGHTIEPACK("offspec off")
+check(ChestAdvisorDB.offSpec == nil and boxes.OffSpec:GetText() == "Off",
+  "E. /mp offspec off clears off-spec live")
+
+pkg.Print = origPrint
+
+if failed == 0 then
+  print(string.format("offspec_verdicts_spec: %d check(s), 0 failed", checks))
+  print("offspec_verdicts_spec: ok")
+else
+  print(string.format("offspec_verdicts_spec: %d of %d check(s) failed", failed, checks))
+  os.exit(1)
+end
