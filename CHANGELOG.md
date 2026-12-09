@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+- **Spell Crit and below-cap Defense losses are now protected by the character pool fence.** `Verdict.poolFromTotals` now folds `totals.crit` (in rating units, for caster and healer profiles) and bonus Defense above base `5 * level` (for defensive tank profiles) into the live character pool. A small top-stat gain (+1 Spell Power or +1 Stamina) no longer silently forgives a large Spell Crit (-2% Crit) or Defense (-15 Defense below 440) loss as an Upgrade when character totals are present; it flags Trade-off instead. Pinned alongside a new 9-class, 33-profile golden regression suite (`tests/all_class_golden_spec.lua`).
+
 ### Removed
 - The `/mp platediag` diagnostic instrumentation - the probe command, the window build counters it read, and the plate colour record, added in 0.3.79b-beta and extended in 0.3.79c-beta to find the nav plate fault - is removed. The fault it found is fixed (0.3.79d-beta: the plate is raised to BACKGROUND, sublevel 1); the probe was scaffolding and does not stay in the shipping line. Its spec goes with it.
 
