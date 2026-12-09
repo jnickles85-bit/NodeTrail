@@ -479,6 +479,12 @@ SlashCmdList.MIGHTIEPACK = function(msg)
         pkg.Print(line)
       end
     end
+    if type(pkg.OffSpecProbeLine) == "function" then
+      local ok, line = pcall(pkg.OffSpecProbeLine)
+      if ok and type(line) == "string" and line ~= "" then
+        pkg.Print(line)
+      end
+    end
     -- The answer is read into a local, NOT through an and/or idiom
     -- (H-1): `cond and f() or nil` turns a false return into nil, so a
     -- detector that answered "not installed" printed as "installed
@@ -540,10 +546,17 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     else
       pkg.Print("idea form unavailable (BugReport module did not load)")
     end
+  elseif first == "offspec" then
+    if type(pkg.OffSpec) == "table" and type(pkg.OffSpec.HandleSlash) == "function" then
+      pkg.OffSpec.HandleSlash(rest)
+    else
+      pkg.Print("off-spec unavailable (OffSpec module did not load)")
+    end
   else
     -- keep the historical usage line verbatim (existing callers/tests
     -- rely on it).
     pkg.Print("/mpack [options|status]")
+    pkg.Print("/mpack offspec [spec|off] — pick a secondary spec for off-spec upgrade hints")
     pkg.Print("/mpack texcheck — report which Phase 2 art textures this client carries")
     pkg.Print("/mpack bug — open the bug report form (no upload — copy and paste into Discord)")
     pkg.Print("/mpack idea — open the idea form (no upload — copy and paste into Discord)")

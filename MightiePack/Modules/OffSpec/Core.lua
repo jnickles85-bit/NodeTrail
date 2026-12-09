@@ -1,0 +1,472 @@
+-- MightiePack / OffSpec — Dual-Spec / Off-Spec Gear Verdicts.
+--
+-- Lets hybrid classes (Paladin, Warrior, Shaman, Druid — and any class
+-- collecting a second gear set) pick an optional per-character off-spec
+-- (stored in ChestAdvisorDB.offSpec, default nil/off). When hovering an
+-- item that is NOT an upgrade for your active Main spec, Touchstone's own
+-- link-generic judge (ChestAdvisor._judgeQuestReward) evaluates it against
+-- your Off-spec and appends a clear callout line:
+--
+--   Off-spec upgrade (Holy): ...
+--   Off-spec trade-off (Protection (Balanced)): ...
+--
+-- Guardrails (Forever / Midnight client):
+--   1. ZERO DUPLICATED VERDICT MATH: reuses ChestAdvisor.specsFor,
+--      parseSpecArg, buildSpec, _readWornLinks, and _judgeQuestReward.
+--   2. RE-ENTRANCY & SCAN-TOOLTIP SAFE: an internal `evaluating` lock plus
+--      scan-tooltip exclusion prevents any recursion when ChestAdvisor's
+--      own scan tooltip fires during evaluation.
+--   3. SECRET-VALUE & COMBAT SAFE: every client read is pcall'd and
+--      screened through issecretvalue; zero addon comms; zero work before
+--      ADDON_LOADED.
+--   4. LIVE SETTING: /mp offspec <spec|off> and the Pack Settings "Off-spec"
+--      cycler button apply immediately with no UI reload.
+
+local addonName, pkg = ...
+
+local OS = {}
+pkg.OffSpec = OS
+
+local COLOR_UPGRADE  = { 0.45, 0.78, 1.00 }
+local COLOR_TRADEOFF = { 0.65, 0.76, 0.88 }
+local LINE_PREFIX    = "Off-spec "
+
+OS._runtime = false
+OS._hooked = false
+OS._evaluating = false
+
+-- ── Safety & client helpers ───────────────────────────────────────────────
+local function safeIsSecret(v)
+  if v == nil then return false end
+  local fn = rawget(_G, "issecretvalue")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn, v)
+  return ok and res == true
+end
+
+local function playerClass()
+  local fn = rawget(_G, "UnitClass")
+  if type(fn) ~= "function" then return nil end
+  local ok, _, token = pcall(fn, "player")
+  if ok and type(token) == "string" and not safeIsSecret(token) and token ~= "" then
+    return token
+  end
+  return nil
+end
+
+local function itemIDOf(link)
+  if type(link) ~= "string" or safeIsSecret(link) then return nil end
+  local id = link:match("item:(%d+)")
+  return id and tonumber(id) or nil
+end
+
+local function equipLocation(id)
+  if type(id) ~= "number" or safeIsSecret(id) then return nil end
+  local ci = rawget(_G, "C_Item")
+  if type(ci) == "table" and type(ci.GetItemInfoInstant) == "function" then
+    local ok, _, _, _, loc = pcall(ci.GetItemInfoInstant, id)
+    if ok and type(loc) == "string" and not safeIsSecret(loc) and loc ~= "" then
+      return loc
+    end
+  end
+  local fn = rawget(_G, "GetItemInfoInstant")
+  if type(fn) == "function" then
+    local ok, _, _, _, loc = pcall(fn, id)
+    if ok and type(loc) == "string" and not safeIsSecret(loc) and loc ~= "" then
+      return loc
+    end
+  end
+  return nil
+end
+
+local function touchstoneReady()
+  if type(pkg.IsModuleEnabled) == "function" and not pkg.IsModuleEnabled("Touchstone") then
+    return false
+  end
+  if type(pkg.IsModuleInert) == "function" and pkg.IsModuleInert("Touchstone") then
+    return false
+  end
+  local ca = rawget(_G, "ChestAdvisor")
+  if type(ca) ~= "table" then return false end
+  if type(ca._judgeQuestReward) ~= "function" then return false end
+  if type(ca.buildSpec) ~= "function" then return false end
+  if type(ca._readWornLinks) ~= "function" then return false end
+  return true
+end
+
+-- ── Per-character persistence (ChestAdvisorDB.offSpec) ────────────────────
+local function ensureDB()
+  local db = rawget(_G, "ChestAdvisorDB")
+  if type(db) ~= "table" then
+    db = {}
+    rawset(_G, "ChestAdvisorDB", db)
+  end
+  return db
+end
+
+--- Available spec entries for the player's class (from ChestAdvisor.specsFor).
+function OS.SpecsForPlayer()
+  local cls = playerClass()
+  local ca = rawget(_G, "ChestAdvisor")
+  if type(cls) ~= "string" or type(ca) ~= "table" or type(ca.specsFor) ~= "function" then
+    return {}
+  end
+  local ok, list = pcall(ca.specsFor, cls)
+  if ok and type(list) == "table" then return list end
+  return {}
+end
+
+--- Current off-spec entry `{ key, name, role, weightsKey, orderWord }`, or nil.
+function OS.Get()
+  local db = rawget(_G, "ChestAdvisorDB")
+  local key = type(db) == "table" and db.offSpec or nil
+  if type(key) ~= "string" or key == "" then return nil end
+  local cls = playerClass()
+  local ca = rawget(_G, "ChestAdvisor")
+  if type(cls) ~= "string" or type(ca) ~= "table" or type(ca.lookupSpec) ~= "function" then
+    return nil
+  end
+  local ok, entry = pcall(ca.lookupSpec, cls, key)
+  if ok and type(entry) == "table" then return entry end
+  return nil
+end
+
+--- Current saved off-spec key, or nil when off.
+function OS.GetKey()
+  local entry = OS.Get()
+  return entry and entry.key or nil
+end
+
+--- Display label for Pack Settings button and chat messages.
+function OS.Label()
+  local entry = OS.Get()
+  if type(entry) == "table" and type(entry.name) == "string" and entry.name ~= "" then
+    return entry.name
+  end
+  return "Off"
+end
+
+local function notifyChange()
+  if type(pkg.RefreshOffSpecUI) == "function" then
+    pcall(pkg.RefreshOffSpecUI)
+  end
+  if type(pkg.LootRoll) == "table" and type(pkg.LootRoll.Refresh) == "function" then
+    pcall(pkg.LootRoll.Refresh)
+  end
+end
+
+--- Set the character's off-spec by key or alias (e.g. "holy", "prot",
+--- "bear", "ele", "resto") or clear it with "off" / "none" / "clear" / nil.
+--- Returns (ok, entryOrNil, errMsg).
+function OS.Set(arg)
+  local db = ensureDB()
+  if arg == nil then
+    db.offSpec = nil
+    notifyChange()
+    return true, nil, nil
+  end
+  local raw = tostring(arg):lower():gsub("^%s+", ""):gsub("%s+$", "")
+  if raw == "" or raw == "off" or raw == "none" or raw == "clear" then
+    db.offSpec = nil
+    notifyChange()
+    return true, nil, nil
+  end
+  local cls = playerClass()
+  local ca = rawget(_G, "ChestAdvisor")
+  if type(cls) ~= "string" or type(ca) ~= "table" or type(ca.parseSpecArg) ~= "function" then
+    return false, nil, "Touchstone spec list is not available"
+  end
+  local okParse, key = pcall(ca.parseSpecArg, cls, arg)
+  if not okParse or type(key) ~= "string" then
+    return false, nil, "unknown spec '" .. tostring(arg) .. "'"
+  end
+  if key == "auto" then
+    db.offSpec = nil
+    notifyChange()
+    return true, nil, nil
+  end
+  local entry = type(ca.lookupSpec) == "function" and ca.lookupSpec(cls, key) or nil
+  if type(entry) ~= "table" then
+    return false, nil, "spec '" .. tostring(arg) .. "' is not valid for " .. tostring(cls)
+  end
+  db.offSpec = entry.key
+  notifyChange()
+  return true, entry, nil
+end
+
+--- Cycle Off -> spec1 -> spec2 -> ... -> Off for the current class.
+function OS.Cycle()
+  local list = OS.SpecsForPlayer()
+  if #list == 0 then
+    OS.Set(nil)
+    return nil
+  end
+  local cur = OS.GetKey()
+  if cur == nil then
+    OS.Set(list[1].key)
+    return list[1]
+  end
+  for i = 1, #list do
+    if list[i].key == cur then
+      if i < #list then
+        OS.Set(list[i + 1].key)
+        return list[i + 1]
+      end
+      OS.Set(nil)
+      return nil
+    end
+  end
+  OS.Set(list[1].key)
+  return list[1]
+end
+
+-- ── Spec construction & link evaluation ───────────────────────────────────
+--- Build an evaluation spec table for the off-spec by cloning `mainSpec`
+--- (keeping level, context, and live cap overrides) and swapping in the
+--- off-spec's weightsKey, role, clientRole, and stat order.
+function OS.BuildSpec(mainSpec, entry)
+  entry = entry or OS.Get()
+  if type(mainSpec) ~= "table" or type(entry) ~= "table" then return nil end
+  local out = {}
+  for k, v in pairs(mainSpec) do out[k] = v end
+  out.weightsKey = entry.weightsKey or entry.key
+  out.role = entry.orderWord or mainSpec.role
+  out.clientRole = entry.role or mainSpec.clientRole
+  out.specSource = "offspec"
+  out.specName = entry.name
+  local V = rawget(_G, "Verdict")
+  if type(V) == "table" and type(V.classRoleOrder) == "function" then
+    local okOrd, ord = pcall(V.classRoleOrder, out.class, out.role)
+    if okOrd and type(ord) == "table" then out.order = ord end
+  end
+  return out
+end
+
+--- Evaluate `link` against the character's configured off-spec.
+--- Returns nil when off-spec is unset, Touchstone is off, the off-spec
+--- matches the active main spec, the link is non-gear/secret, or the
+--- item is already a Main-spec UPGRADE.
+--- Otherwise, when off-spec verdict is UPGRADE or TRADE_OFF, returns:
+---   { verdict, reason, specName, specKey, mainVerdict, line }
+function OS.EvaluateLink(link)
+  if OS._evaluating then return nil end
+  if type(link) ~= "string" or safeIsSecret(link) or link == "" then return nil end
+  local entry = OS.Get()
+  if type(entry) ~= "table" then return nil end
+  if not touchstoneReady() then return nil end
+
+  local id = itemIDOf(link)
+  local loc = type(id) == "number" and equipLocation(id) or nil
+  if loc == nil then return nil end
+
+  local ca = rawget(_G, "ChestAdvisor")
+  local okMain, mainSpec = pcall(ca.buildSpec)
+  if not okMain or type(mainSpec) ~= "table" then return nil end
+
+  local offKey = entry.weightsKey or entry.key
+  local mainKey = mainSpec.weightsKey
+  if mainKey == nil then
+    local V = rawget(_G, "Verdict")
+    if type(V) == "table" and type(V.weightsKeyFor) == "function" then
+      local okWk, wk = pcall(V.weightsKeyFor, mainSpec)
+      if okWk then mainKey = wk end
+    end
+  end
+  if mainKey ~= nil and mainKey == offKey then return nil end
+
+  local offSpec = OS.BuildSpec(mainSpec, entry)
+  if type(offSpec) ~= "table" then return nil end
+
+  OS._evaluating = true
+  local okEval, result = pcall(function()
+    local okWorn, wornLinks = pcall(ca._readWornLinks)
+    if not okWorn or type(wornLinks) ~= "table" then wornLinks = {} end
+
+    local offHandSpec, mainHandLoc, wornOffLoc = nil, nil, nil
+    local V = rawget(_G, "Verdict")
+    if type(V) == "table" and type(V.offHandGate) == "function" then
+      if type(ca.readOffHandSpec) == "function" then
+        local okOff, off = pcall(ca.readOffHandSpec)
+        if okOff then offHandSpec = off end
+      end
+      local ml = wornLinks[16]
+      if type(ml) == "string" then mainHandLoc = equipLocation(itemIDOf(ml)) end
+      local ol = wornLinks[17]
+      if type(ol) == "string" then wornOffLoc = equipLocation(itemIDOf(ol)) end
+    end
+
+    local okM, mainVerdict = pcall(ca._judgeQuestReward,
+      link, loc, id, mainSpec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
+    if okM and mainVerdict == "UPGRADE" then
+      return nil
+    end
+
+    local okO, offVerdict, offReason = pcall(ca._judgeQuestReward,
+      link, loc, id, offSpec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
+    if not okO or (offVerdict ~= "UPGRADE" and offVerdict ~= "TRADE_OFF") then
+      return nil
+    end
+
+    local kindWord = (offVerdict == "UPGRADE") and "upgrade" or "trade-off"
+    local line = LINE_PREFIX .. kindWord .. " (" .. tostring(entry.name) .. ")"
+    return {
+      verdict = offVerdict,
+      reason = offReason,
+      specName = entry.name,
+      specKey = entry.key,
+      mainVerdict = okM and mainVerdict or nil,
+      line = line,
+    }
+  end)
+  OS._evaluating = false
+
+  if not okEval then return nil end
+  return result
+end
+
+-- ── Tooltip hook ──────────────────────────────────────────────────────────
+local function isScanTooltip(tip)
+  if type(tip) ~= "table" then return true end
+  if type(tip.GetName) == "function" then
+    local ok, name = pcall(tip.GetName, tip)
+    if ok and type(name) == "string" and name:lower():find("scan", 1, true) ~= nil then
+      return true
+    end
+  end
+  return false
+end
+
+local function tooltipHasOffSpecLine(tip)
+  if type(tip) ~= "table" then return false end
+  if type(tip.GetName) ~= "function" or type(tip.NumLines) ~= "function" then return false end
+  local okN, name = pcall(tip.GetName, tip)
+  local okC, count = pcall(tip.NumLines, tip)
+  if not okN or type(name) ~= "string" or not okC or type(count) ~= "number" then return false end
+  for i = 1, count do
+    local fs = rawget(_G, name .. "TextLeft" .. i)
+    if type(fs) == "table" and type(fs.GetText) == "function" then
+      local okT, text = pcall(fs.GetText, fs)
+      if okT and type(text) == "string" and not safeIsSecret(text)
+        and text:sub(1, #LINE_PREFIX) == LINE_PREFIX then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+local function extractTooltipLink(tip, data)
+  if type(data) == "table" then
+    local hl = data.hyperlink
+    if type(hl) == "string" and not safeIsSecret(hl) and hl ~= "" then
+      return hl
+    end
+  end
+  if type(tip) == "table" and type(tip.GetItem) == "function" then
+    local ok, _, link = pcall(tip.GetItem, tip)
+    if ok and type(link) == "string" and not safeIsSecret(link) and link ~= "" then
+      return link
+    end
+  end
+  return nil
+end
+
+function OS._onTooltipItem(tip, data)
+  if OS._evaluating then return end
+  if isScanTooltip(tip) then return end
+  if tooltipHasOffSpecLine(tip) then return end
+  local link = extractTooltipLink(tip, data)
+  if link == nil then return end
+  local res = OS.EvaluateLink(link)
+  if type(res) ~= "table" or type(res.line) ~= "string" then return end
+  local c = (res.verdict == "UPGRADE") and COLOR_UPGRADE or COLOR_TRADEOFF
+  if type(tip.AddLine) == "function" then
+    pcall(tip.AddLine, tip, res.line, c[1], c[2], c[3], true)
+  end
+end
+
+function OS.InstallTooltipHook()
+  if OS._hooked then return true end
+  local proc = rawget(_G, "TooltipDataProcessor")
+  local enum = rawget(_G, "Enum")
+  local dataType = type(enum) == "table" and type(enum.TooltipDataType) == "table"
+    and enum.TooltipDataType.Item or nil
+  if type(proc) == "table" and dataType ~= nil and type(proc.AddTooltipPostCall) == "function" then
+    local ok = pcall(proc.AddTooltipPostCall, dataType, OS._onTooltipItem)
+    if ok then
+      OS._hooked = true
+      return true
+    end
+  end
+  local hookedAny = false
+  for _, tipName in ipairs({ "GameTooltip", "ItemRefTooltip" }) do
+    local tip = rawget(_G, tipName)
+    if type(tip) == "table" and type(tip.HookScript) == "function" then
+      local ok = pcall(tip.HookScript, tip, "OnTooltipSetItem", function(self)
+        OS._onTooltipItem(self, nil)
+      end)
+      if ok then hookedAny = true end
+    end
+  end
+  if hookedAny then OS._hooked = true end
+  return hookedAny
+end
+
+--- Slash handler for `/mp offspec [spec|off]`.
+function OS.HandleSlash(rest)
+  local arg = type(rest) == "string" and rest:gsub("^%s+", ""):gsub("%s+$", "") or ""
+  if arg == "" then
+    local list = OS.SpecsForPlayer()
+    local keys = {}
+    for _, e in ipairs(list) do keys[#keys + 1] = e.key end
+    pkg.Print("off-spec: " .. OS.Label()
+      .. (#keys > 0 and (" (options: " .. table.concat(keys, ", ") .. ", off)") or ""))
+    return
+  end
+  local ok, entry, err = OS.Set(arg)
+  if not ok then
+    pkg.Print("off-spec: " .. tostring(err or "invalid spec"))
+    return
+  end
+  if entry then
+    pkg.Print("off-spec set to " .. tostring(entry.name) .. " (applies live)")
+  else
+    pkg.Print("off-spec cleared (off)")
+  end
+end
+
+--- One-line diagnostic for `/mp status`.
+function OS.ProbeLine()
+  return "off-spec: " .. OS.Label()
+end
+pkg.OffSpecProbeLine = function() return OS.ProbeLine() end
+
+function OS.EnableRuntime()
+  if OS._runtime then return true end
+  OS._runtime = true
+  OS.InstallTooltipHook()
+  return true
+end
+
+-- Self-arm on MightiePack ADDON_LOADED (zero work before addon load).
+do
+  local cf = rawget(_G, "CreateFrame")
+  if type(cf) == "function" then
+    local okB, boot = pcall(cf, "Frame")
+    if okB and type(boot) == "table" then
+      if type(boot.RegisterEvent) == "function" then
+        pcall(boot.RegisterEvent, boot, "ADDON_LOADED")
+      end
+      if type(boot.SetScript) == "function" then
+        pcall(boot.SetScript, boot, "OnEvent", function(_, event, arg1)
+          if event == "ADDON_LOADED" and arg1 == addonName then
+            pcall(OS.EnableRuntime)
+            if type(boot.UnregisterEvent) == "function" then
+              pcall(boot.UnregisterEvent, boot, "ADDON_LOADED")
+            end
+          end
+        end)
+      end
+    end
+  end
+end
