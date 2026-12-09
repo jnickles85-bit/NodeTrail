@@ -3390,6 +3390,19 @@ local WEIGHT_WORD = {
 	SPSHADOW = "ShadowPower", SPNATURE = "NaturePower", SPARCANE = "ArcanePower",
 	SPOW = "SpellPower",
 }
+-- The reverse of WEIGHT_WORD, derived from it so the two cannot disagree,
+-- plus the two tier words the weights schema spells differently:
+-- BlockChance is priced by the BLOCK key (the same key WEIGHT_WORD's
+-- "Block" reads), and SpellDamage by SPOW (the fold's own spelling).
+-- A word with no entry here has no key in the schema — Haste, Expertise,
+-- Spell Penetration, Weapon Skill — and is priced 0 by every table. The
+-- reverse tier's floored sum (see orderVerdict) reads weights through
+-- this map and through Verdict.weightsFor, the one place the numeric
+-- table is resolved, so the tier can never price by a second ladder.
+local WEIGHT_KEY_FOR_WORD = {}
+for key, word in pairs(WEIGHT_WORD) do WEIGHT_KEY_FOR_WORD[word] = key end
+WEIGHT_KEY_FOR_WORD.BlockChance = "BLOCK"
+WEIGHT_KEY_FOR_WORD.SpellDamage = "SPOW"
 
 -- ── THE PROOF'S PRICED TERMS (card t_da23ec75) ──────────────────────────────
 --
@@ -8317,9 +8330,43 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 	-- fences' doctrine. The grid (Dec 5, both pool modes): 1,364
 	-- flips with the SpellDamage pool, 1,421 without, every one
 	-- Upgrade → Trade-off and nothing else.
-	local reverseTier = nil
-	do
-		if type(pool) == "table" and type(profile) == "table"
+	--
+	-- THE B-FLOOR (Jeremy, Dec 7, 2026 — the doctrine grid and the
+	-- off-grid sweep, scratch/doctrine-grid-211-20261207): the pair
+	-- that bought it is the Jailer's Discarded Chain (Prot, Dungeon:
+	-- +7 Stamina, +93 Armor vs −9 Intellect), whose deciding gain
+	-- alone — Stamina at 5.00% of its pool — loses to the Intellect
+	-- loss's 10.11%, while the pair's priced gains together plainly
+	-- beat it. When the single-gain test above fails, the tier asks
+	-- once more with the gains summed: the pool shares of every
+	-- priced gain whose stat weight is at least
+	-- min(the lost stat's weight, 0.5), against the same biggest
+	-- loss share. "Priced" means weight > 0 — a zero-weight gain
+	-- never enters the sum, even when the floor itself computes to
+	-- 0, so a word a table leaves at 0 (Haste, Expertise and the
+	-- rest of the schema's unpriced-by-omission words) cannot carry
+	-- a verdict before it has been ruled a price. If the floored
+	-- sum strictly beats the loss share, the demotion is not built;
+	-- the lift is recorded instead, and the finish funnel names
+	-- every counted gain as the decider (the engine's " & "
+	-- convention), because the sum, not any one gain, decided.
+	-- Weights resolve through Verdict.weightsFor — the weighted
+	-- layer's own one-place resolution — so a spec with no resolved
+	-- table gets no lift and the tier demotes exactly as before:
+	-- the fail-safe is the Dec 5 behaviour, never a guess. The
+	-- sweep on the built rule: 3,866 of its 4,872 exposed cases
+	-- restored, every one Trade-off → Upgrade; the corpus grid
+	-- does not move (its pairs carry at most one priced gain, so
+	-- the sum is the single gain the old test already weighed).
+	-- The tier's computation, as a function of the pair's two sides:
+	-- the mirror fence's yield (below, in the finish funnel) needs
+	-- the same test run on the NEGATED pair — the candidate and the
+	-- worn item swapped — and a second copy of this block is exactly
+	-- how the two would drift. The forward call is the tier as it
+	-- has always run, on the pair as it arrived.
+	local function computeReverseTier(candT, eqT, poolT)
+		local reverseTier, reverseTierLift = nil, nil
+		if type(poolT) == "table" and type(profile) == "table"
 			and type(profile.tiers) == "table" then
 			local dom = Verdict.profileDominance(profile,
 				Verdict.playerLevel(spec))
@@ -8328,9 +8375,9 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				-- dominant words the candidate gained.
 				local gainWord, gainAmt, gainPool, gainShare
 				for w in pairs(dom) do
-					local g = (tonumber(candPre[w]) or 0)
-						- (tonumber(eqPre[w]) or 0)
-					local p = tonumber(pool[w])
+					local g = (tonumber(candT[w]) or 0)
+						- (tonumber(eqT[w]) or 0)
+					local p = tonumber(poolT[w])
 					if g > 0 and type(p) == "number" and p > 0 then
 						local s = g / p
 						if gainShare == nil or s > gainShare then
@@ -8349,9 +8396,9 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 							and type(tier.stats) == "table" and tier.stats or {}) do
 							if not seenLoss[w] then
 								seenLoss[w] = true
-								local l = (tonumber(eqPre[w]) or 0)
-									- (tonumber(candPre[w]) or 0)
-								local p = tonumber(pool[w])
+								local l = (tonumber(eqT[w]) or 0)
+									- (tonumber(candT[w]) or 0)
+								local p = tonumber(poolT[w])
 								if l > 0 and type(p) == "number" and p > 0 then
 									local s = l / p
 									if lossShare == nil or s > lossShare then
@@ -8385,24 +8432,104 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 							end
 							return Verdict.orderStatLabel(word)
 						end
-						local gainLabel = tierLabel(gainWord)
-						local lossLabel = tierLabel(lossWord)
-						reverseTier = {
-							text = Verdict.tradeOffText({ gainWord }, { lossWord }),
-							clause = (" — the +%s %s you'd gain doesn't "
-								.. "outweigh the %s%s %s you'd give up")
-								:format(string.format("%g", gainAmt), gainLabel,
-									TRADE_OFF_MINUS, string.format("%g", lossAmt),
-									lossLabel),
-							data = { gainWord = gainWord, gain = gainAmt,
-								gainPool = gainPool, gainLabel = gainLabel,
-								lossWord = lossWord, loss = lossAmt,
-								lossPool = lossPool, lossLabel = lossLabel },
-						}
+						-- THE B-FLOOR'S SUM (see the note at the
+						-- tier's head): every priced gain on the
+						-- pair, each word once at its first tier
+						-- — the loss scan's own discipline, over
+						-- the same tables it scans.
+						local weights = Verdict.weightsFor(spec.class,
+							spec.role, spec.clientRole)
+						if type(weights) == "table" then
+							local lossKey = WEIGHT_KEY_FOR_WORD[lossWord]
+							local lossWeight = (lossKey
+								and tonumber(weights[lossKey])) or 0
+							local floor = math.min(lossWeight, 0.5)
+							local sum, counted, seenGain = 0, {}, {}
+							for _, tier in ipairs(profile.tiers) do
+								for _, w in ipairs(type(tier) == "table"
+									and type(tier.stats) == "table" and tier.stats or {}) do
+									if not seenGain[w] then
+										seenGain[w] = true
+										local g = (tonumber(candT[w]) or 0)
+											- (tonumber(eqT[w]) or 0)
+										local p = tonumber(poolT[w])
+										if g > 0 and type(p) == "number" and p > 0 then
+											local key = WEIGHT_KEY_FOR_WORD[w]
+											local wgt = (key
+												and tonumber(weights[key])) or 0
+											if wgt > 0 and wgt + 1e-9 >= floor then
+												sum = sum + g / p
+												counted[#counted + 1] = w
+											end
+										end
+									end
+								end
+							end
+							if #counted > 0 and sum > lossShare then
+								local labels = {}
+								for _, w in ipairs(counted) do
+									labels[#labels + 1] = tierLabel(w)
+								end
+								reverseTierLift = {
+									name = table.concat(labels, " & "),
+									data = { gains = counted, sumShare = sum,
+										lossWord = lossWord, lossShare = lossShare,
+										floor = floor },
+								}
+							end
+						end
+						if reverseTierLift == nil then
+							local gainLabel = tierLabel(gainWord)
+							local lossLabel = tierLabel(lossWord)
+							reverseTier = {
+								text = Verdict.tradeOffText({ gainWord }, { lossWord }),
+								clause = (" — the +%s %s you'd gain doesn't "
+									.. "outweigh the %s%s %s you'd give up")
+									:format(string.format("%g", gainAmt), gainLabel,
+										TRADE_OFF_MINUS, string.format("%g", lossAmt),
+										lossLabel),
+								data = { gainWord = gainWord, gain = gainAmt,
+									gainPool = gainPool, gainLabel = gainLabel,
+									lossWord = lossWord, loss = lossAmt,
+									lossPool = lossPool, lossLabel = lossLabel },
+							}
+						end
 					end
 				end
 			end
 		end
+		return reverseTier, reverseTierLift
+	end
+	local reverseTier, reverseTierLift = computeReverseTier(candPre, eqPre, pool)
+	-- THE NEGATED PAIR'S LIFT, probed lazily and once per pair: the
+	-- mirror fence's upgrade tier asks (in the finish funnel) whether
+	-- the pair with its sides swapped is demoted by this tier and
+	-- lifted by the B-floor sum. The probe runs the tier's test on
+	-- the negated pair AS IT WOULD BE JUDGED: sides swapped, and at
+	-- its OWN totals — the pool shifted by the swap itself (each
+	-- word the pool carries moves by the pair's delta on it), which
+	-- is the totals table the negated direction is judged against
+	-- in its own right. A word the pool does not carry stays
+	-- unmeasured there too: the shift invents no read. The probe is
+	-- THIS TEST ONLY — the negated pair is never evaluated: its
+	-- walk, its fences and its own mirror conversion are not
+	-- consulted, so the yield cannot recurse.
+	local negLiftDone, negLiftArms = false, false
+	local function negatedPairLifts()
+		if not negLiftDone then
+			negLiftDone = true
+			local negPool = nil
+			if type(pool) == "table" then
+				negPool = {}
+				for w, v in pairs(pool) do
+					negPool[w] = v + ((tonumber(candPre[w]) or 0)
+						- (tonumber(eqPre[w]) or 0))
+				end
+			end
+			local _, negLift = computeReverseTier(eqPre, candPre, negPool)
+			negLiftArms = negLift ~= nil
+		end
+		return negLiftArms
 	end
 	-- THE FENCE EXTENSION (see Verdict.FENCE_EXTENSION_NUM): computed
 	-- here, on the pair as it arrived (candPre/eqPre — folded, before
@@ -8603,15 +8730,49 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 		-- a Trade-off — or, where its upgrade tier fired, an Upgrade.
 		-- The converted verdict goes through allow() below like any
 		-- other verdict of its kind, so the armour veto still applies.
-		local mirrored, upgradedTier = nil, nil
+		local mirrored, upgradedTier, mirrorYielded = nil, nil, nil
 		if verdict == "NOT_UPGRADE" and kind == "downgrade"
 			and mirrorFence ~= nil and not mirrorSuppress then
 			mirrored = mirrorFence.data
-			if mirrorFence.upgradeData ~= nil then
+			-- THE MIRROR YIELD (Jeremy, Dec 7, 2026 — Option 1, ruled
+			-- on the both-directions-Upgrade bug): where the pair's
+			-- NEGATED direction is demoted by the reverse tier and
+			-- lifted by the B-floor sum, that direction stands as an
+			-- Upgrade through the reverse tier's own exit — and a
+			-- mirror-tier Upgrade here would put BOTH directions of
+			-- one pair at Upgrade (the Sash reading Upgrade against
+			-- the equipped Chain that itself reads Upgrade against
+			-- the Sash). Both exits are his rulings; where they
+			-- collide on one pair, the mirror conversion yields and
+			-- the pair stays the fence's plain Trade-off. Mirror
+			-- side only: the lifted direction is never re-examined,
+			-- and the probe is the negated pair's reverse-tier test
+			-- alone (negatedPairLifts) — no second evaluation, so
+			-- the yield cannot recurse.
+			local mirrorYields = mirrorFence.upgradeData ~= nil
+				and negatedPairLifts()
+			if mirrorFence.upgradeData ~= nil and not mirrorYields then
 				verdict = "UPGRADE"
 				kind = "upgrade"
 				tradeOffText = nil
-				reason = Verdict.orderReason(profile, "upgrade", decidedBy, src)
+				-- THE TIER'S OWN NAME (Jeremy, Dec 7, 2026 —
+				-- Option 3): a mirror-tier Upgrade is decided by
+				-- the gain that qualified it, never by the loss
+				-- it overruled. The walk's word names that loss;
+				-- leaving it on the verdict put "decided by
+				-- Stamina" on an item that LOSES Stamina. The
+				-- tier's test runs on one qualifying gain and
+				-- records it (upgradeData.gainWord), so that
+				-- word is the decider, spelled as the walk
+				-- spells its own — the bare word, which the
+				-- headline's label and the CoTL annotation read
+				-- as they read any decider. (A verdict a SUM
+				-- decides names every counted gain with " & " —
+				-- the reverse tier's lift below; the tier here
+				-- names one gain, so there is no second name
+				-- to join.)
+				local mirrorDecider = mirrorFence.upgradeData.gainWord
+				reason = Verdict.orderReason(profile, "upgrade", mirrorDecider, src)
 					.. mirrorFence.upgradeClause
 				upgradedTier = mirrorFence.upgradeData
 				-- The leveling veto on the tier's Upgrade: the
@@ -8634,8 +8795,13 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 						tierVeto.text) .. tierVeto.clause
 					vetoed = tierVeto.data
 					upgradedTier = nil
+				else
+					decidedBy = mirrorDecider
 				end
 			else
+				if mirrorYields then
+					mirrorYielded = mirrorFence.upgradeData
+				end
 				verdict = TRADE_OFF
 				kind = "trade-off"
 				tradeOffText = mirrorFence.text
@@ -8723,6 +8889,29 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				reverseTier.text) .. reverseTier.clause
 			reversed = reverseTier.data
 		end
+		-- The B-floor lift (Jeremy, Dec 7, 2026): the tier's
+		-- computation declined to build a demotion because the
+		-- floored sum of the priced gains beat the loss — the
+		-- Upgrade stands, and the sum, not the single dominant
+		-- gain the walk picked, is its decider, so the verdict
+		-- names every counted gain. Only the decided-by segment
+		-- of the reason is rebuilt; a clause an exit appended to
+		-- it (the minor-loss note is the live one) rides
+		-- unchanged, and a reason that does not open with the
+		-- plain upgrade segment is left exactly as it arrived.
+		local lifted = nil
+		if verdict == "UPGRADE" and upgradedTier == nil
+			and reverseTier == nil and reverseTierLift ~= nil then
+			local plain = Verdict.orderReason(profile, "upgrade",
+				decidedBy, src)
+			if type(reason) == "string"
+				and reason:sub(1, #plain) == plain then
+				reason = Verdict.orderReason(profile, "upgrade",
+					reverseTierLift.name, src) .. reason:sub(#plain + 1)
+			end
+			decidedBy = reverseTierLift.name
+			lifted = reverseTierLift.data
+		end
 		-- The tooltip headline's DISPLAY label for the decider
 		-- (v0.3.65-beta, Jeremy's ruling, Dec 5, 2026): the annotated
 		-- name where decidedByDisplayName annotates, nil everywhere
@@ -8745,8 +8934,10 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			levelingVetoed = vetoed,
 			mirrorFenced = mirrored,
 			mirrorUpgraded = upgradedTier,
+			mirrorYielded = mirrorYielded,
 			fenceExtended = extended,
 			reverseTiered = reversed,
+			reverseTierLifted = lifted,
 			-- The sized movement as structured terms (gains/losses with
 			-- amounts), computed on the pair as it arrived — the same
 			-- tables and fold sizedTradeOffText formats for the tooltip.
