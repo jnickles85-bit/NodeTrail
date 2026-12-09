@@ -835,10 +835,14 @@ local function readLootNames()
   end
   local ok, n = pcall(GetNumLootItems)
   if not ok or type(n) ~= "number" then return names end
+  -- Keyed by REAL slot number, gaps left where a slot's read fails
+  -- or returns no name (a coin slot): LOOT_SLOT_CLEARED marks real
+  -- slot numbers, so a compacted array would pair every later slot
+  -- with the wrong name — taking slot 3 could record slot 4's item.
   for i = 1, n do
     local okSlot, _, name = pcall(GetLootSlotInfo, i)
     if okSlot and type(name) == "string" and name ~= "" then
-      names[#names + 1] = name
+      names[i] = name
     end
   end
   return names
@@ -939,16 +943,43 @@ function FG.EnableRuntime()
   -- find is recorded as it closes (LOOT_CLOSED, §6.1): the snapshot is
   -- what makes "loot events only" enforceable — bag changes through
   -- trade, mail or vendors never pass through here.
-  frame:SetScript("OnEvent", function(_, event)
+  --
+  -- Only loot that was actually TAKEN records (round-2 audit B1: the
+  -- snapshot alone recorded everything the window ever showed, so
+  -- closing it untouched still stored a spot, announced it, and spent
+  -- one of the zone's MAX_SPOTS). LOOT_SLOT_CLEARED is the taken
+  -- signal — one event per slot the player loots — and the place is
+  -- sampled at OPEN, where the loot was, not wherever the player has
+  -- walked to by the time the window closes. LOOT_SLOT_CLEARED is
+  -- this recorder's one new client surface, marked needs-in-game-check
+  -- in the round-2 PR: the event is the client's standard per-slot
+  -- signal, but this fork's exact behaviour (fires per looted slot,
+  -- never for untouched slots at close) wants one live confirmation.
+  frame:SetScript("OnEvent", function(_, event, slot)
     if event == "LOOT_OPENED" then
-      FG._lootSnapshot = readLootNames()
+      FG._lootSnapshot = {
+        names = readLootNames(),
+        place = FG.CurrentPlace(),
+        cleared = {},
+      }
+    elseif event == "LOOT_SLOT_CLEARED" then
+      local snapshot = FG._lootSnapshot
+      if type(snapshot) == "table" and type(slot) == "number" then
+        snapshot.cleared[slot] = true
+      end
     elseif event == "LOOT_CLOSED" then
       local snapshot = FG._lootSnapshot
       FG._lootSnapshot = nil
-      if type(snapshot) == "table" and #snapshot > 0 then
-        local place = FG.CurrentPlace()
-        local _, detail = FG.RecordLoot(snapshot, place)
-        FG.AnnounceFinds(detail, place)
+      if type(snapshot) == "table" then
+        local taken = {}
+        for clearedSlot in pairs(snapshot.cleared) do
+          local name = snapshot.names[clearedSlot]
+          if type(name) == "string" then taken[#taken + 1] = name end
+        end
+        if #taken > 0 then
+          local _, detail = FG.RecordLoot(taken, snapshot.place)
+          FG.AnnounceFinds(detail, snapshot.place)
+        end
       end
     elseif event == "SKILL_LINES_CHANGED" then
       FG.RefreshProfessions()
@@ -956,6 +987,7 @@ function FG.EnableRuntime()
   end)
   if type(frame.RegisterEvent) == "function" then
     pcall(frame.RegisterEvent, frame, "LOOT_OPENED")
+    pcall(frame.RegisterEvent, frame, "LOOT_SLOT_CLEARED")
     pcall(frame.RegisterEvent, frame, "LOOT_CLOSED")
     pcall(frame.RegisterEvent, frame, "SKILL_LINES_CHANGED")
   end
