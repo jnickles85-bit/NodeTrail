@@ -285,18 +285,32 @@ local function buildModuleRows()
     if type(cb) == "table" then
       call(cb, "ClearAllPoints")
       call(cb, "SetPoint", "TOPLEFT", moduleCard, "TOPLEFT", pad, -y)
+      -- The row presents the RUNNING state, not only the saved one
+      -- (round-2 audit B3): a module whose Enable refused — def.inert,
+      -- read through pkg.IsModuleInert — renders unticked with an
+      -- inert state word, even while its saved setting is on. The
+      -- saved setting itself is untouched: unticking here is paint,
+      -- and clearing the refusal restores the tick on the next sync.
+      local inert = type(pkg.IsModuleInert) == "function"
+        and pkg.IsModuleInert(name) or false
       if def and def.stub then
         call(cb, "SetChecked", false)
       else
-        call(cb, "SetChecked", pkg.IsModuleEnabled(name))
+        call(cb, "SetChecked", pkg.IsModuleEnabled(name) and not inert)
       end
 
       local on = type(pkg.IsModuleEnabled) == "function" and pkg.IsModuleEnabled(name) or false
       local word = stateWords[name]
       if type(word) == "table" then
-        call(word, "SetText", on and "on" or "off")
-        local r, g, b, a = T.R(on and "text" or "textDim")
-        call(word, "SetTextColor", r, g, b, a)
+        if inert then
+          call(word, "SetText", (def and def.inertWord) or "inactive")
+          local r, g, b, a = T.R("textDim")
+          call(word, "SetTextColor", r, g, b, a)
+        else
+          call(word, "SetText", on and "on" or "off")
+          local r, g, b, a = T.R(on and "text" or "textDim")
+          call(word, "SetTextColor", r, g, b, a)
+        end
       end
       y = y + T.size.rowPitch
 
@@ -304,7 +318,7 @@ local function buildModuleRows()
       -- scoring is for. It exists only while Touchstone is on, because there is
       -- nothing it could mean otherwise.
       if name == "Touchstone" then
-        local showGear = on
+        local showGear = on and not inert
         -- The sub-option gets its own ROW frame, height = one row pitch. The
         -- label and the button are then centred in that row, which is why a
         -- 16px label and a 24px button sit on one line instead of drifting:

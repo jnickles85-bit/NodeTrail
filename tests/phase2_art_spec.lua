@@ -306,12 +306,15 @@ if type(TA) == "table" and type(TA.ArtFile) == "function" then
     check(flat.colour[4] == 0.88,
       "ArtFlat paints the tabHi plate at the tabGlow alpha (0.88), end to end")
   end
-  -- The scope of the plate fix: the stated alpha is applied in ArtFlat,
-  -- NOT in T.R. T.R's craft resolution is untouched, so every other
-  -- craft token — the nav hover and active backdrops among them —
-  -- paints exactly as it did before the fix.
-  check(select(4, TA.R("tabGlow")) == 1,
-    "T.R's craft resolution is unchanged by the plate fix (the stated alpha applies in ArtFlat only)")
+  -- The scope of the plate fix, AS AMENDED by round-2 audit B17: the
+  -- stated alpha originally applied in ArtFlat only, with T.R's craft
+  -- resolution deliberately untouched. B17 reversed that scoping —
+  -- the dead letter was the bug, not the plate — so T.R now resolves
+  -- a craft token's stated alpha itself (theme_craft_alpha_spec pins
+  -- the family), ArtFlat's private re-application is gone, and the
+  -- plate above still paints the identical 0.88 end to end.
+  check(select(4, TA.R("tabGlow")) == 0.88,
+    "T.R resolves the tabGlow token's stated alpha itself (round-2 B17)")
 else
   check(false, "scenario B1 needs T.ArtFile")
 end
