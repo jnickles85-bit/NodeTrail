@@ -8,6 +8,28 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.92] - 2026-12-08
+
+The full release of the Dec 7–8 audit-and-reprice stack: the 0.3.71–0.3.73 and 0.3.79–0.3.92 branch betas merged to main (PRs #210–#212, #217–#228) after the betas were verified in game — the Forager list clamp, the window position restore, the hunter checks and the Sash/Chain context readings were all confirmed live on the owner's characters. One line per beta:
+
+- **0.3.71-beta -** Attack-power and healing sentence items judge again: the line reader learned the plain "Increases attack power by N." and the short "Increases healing done by up to N." sentences.
+- **0.3.72-beta -** Protection Paladin's endgame pricing re-sourced for this client: Stamina on top, spell power priced, weapon damage at half the Retribution rate — every value directional, from Blizzard's Nov 17 Soulforge note and Neo's build-71309 data.
+- **0.3.73-beta -** Protection Paladin leveling follows the tank's own order now (Stamina, then spell power, then weapon damage and Strength together), instead of the general sheet's Defense-first line.
+- **0.3.79-beta (through 0.3.79d-beta) -** The active sidebar word can no longer be left dark on dark: the gold plate under the selected entry heals itself, and the lettered builds carried the platediag diagnostic that chased the fault.
+- **0.3.80-beta (and 0.3.80b-beta) -** A window that fails to build now says so instead of opening quietly to nothing; audit housekeeping alongside (dead lint config out, sizes tokenised, error stores surfaced).
+- **0.3.81-beta -** Long Forager answers no longer lose their tail: the answer column scrolls, and anything past the pool is stated rather than dropped.
+- **0.3.82-beta (and 0.3.82b-beta) -** Round-2 audit fixes: Forager records only loot that was actually taken, "Show on map" honours your own finds outside the guide's zones, an inert module's Settings row shows its running state, and craft tokens resolve their stated alpha.
+- **0.3.83-beta -** Round-2 PR E: the Touchstone tab names the actual problem (missing, off, or inert), bare /touchstone switches tabs instead of closing, the XP overlay handles the exact-level edge, and the README is back in step.
+- **0.3.84-beta (through 0.3.84g-beta) -** The robustness round (round-2 PR F): a batch of small defensive fixes across the pack's own files, each pinned by a spec — plus the platediag extensions and the one-line sidebar version tag from the lettered builds.
+- **0.3.85-beta -** The vendored-lane round-2 fixes (VB-1, VB-2, VB-4, VB-5) ride the Touchstone patch lane: the bag scan's combat guard fails closed, diagnostics screen secret values, and two more.
+- **0.3.86-beta -** The reverse tier counts the gains together (the B-floor): an Upgrade demoted by the old single-gain test is restored when the priced gains together, floored, outweigh the largest single loss.
+- **0.3.87-beta -** A pair can no longer read Upgrade in both directions: the mirror fence tests the yield at each direction's own totals, and a mirror promotion names the gain that earned it.
+- **0.3.88-beta -** The outside audit's six fixes (MP-1..MP-6): the Forager answer column can no longer be built at width 0, its list wheel clamps to the scroll range, the tooltip callback guards GetUnit, item icons accept a fileID answer, and XP bar discovery skips hidden bars.
+- **0.3.89-beta -** Three review fixes (H-1..H-3): /mp status reads a plain "not installed" as one, the frame ring and sidebar take the same claimed-folder gate as the fill, and a window build that fails partway leaves nothing on screen.
+- **0.3.90-beta -** The Forager list clamp states its range from the rows actually painted, not the full row pool — the wheel now stops at the last material, verified live.
+- **0.3.91-beta -** The window reopens where you left it (the position restore anchors to the corner the saved numbers were measured from), and restyled text keeps its font flags.
+- **0.3.92-beta -** The whole stack on main, republished unchanged as the final check before this release.
+
 ## [0.3.91-beta] - 2026-12-08
 
 ### Fixed
