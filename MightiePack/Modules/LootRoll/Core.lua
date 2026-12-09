@@ -27,11 +27,16 @@ local LR = {}
 pkg.LootRoll = LR
 
 local MARK_SIZE = 18
+local OS_PILL_W = 26
+local OS_PILL_H = 13
 local DEFAULT_MAX_FRAMES = 4
 local HARD_MAX_FRAMES = 8
 
-local GREEN_FALLBACK = { 0.133, 0.773, 0.369, 1 }
-local AMBER_FALLBACK = { 0.961, 0.620, 0.043, 1 }
+local GREEN_FALLBACK   = { 0.133, 0.773, 0.369, 1 }
+local AMBER_FALLBACK   = { 0.961, 0.620, 0.043, 1 }
+local OS_UP_COLOR      = { 0.450, 0.780, 1.000, 1 }
+local OS_TRADE_COLOR   = { 0.650, 0.760, 0.880, 1 }
+local OS_BACK_FALLBACK = { 0.060, 0.070, 0.090, 0.90 }
 
 LR._runtime = false
 LR._refreshDeferred = false
@@ -41,6 +46,7 @@ LR._state = {
   walked = 0,
   upgrades = 0,
   tradeoffs = 0,
+  offspec = 0,
   refreshed = 0,
 }
 
@@ -97,6 +103,17 @@ local function verdictColor(kind)
   end
   local fb = (kind == "tradeoff") and AMBER_FALLBACK or GREEN_FALLBACK
   return fb[1], fb[2], fb[3], fb[4]
+end
+
+local function offSpecBackColor()
+  local T = pkg.Theme
+  if type(T) == "table" and type(T.R) == "function" then
+    local ok, r, g, b = pcall(T.R, "panelDeep")
+    if ok and type(r) == "number" and type(g) == "number" and type(b) == "number" then
+      return r, g, b, 0.90
+    end
+  end
+  return OS_BACK_FALLBACK[1], OS_BACK_FALLBACK[2], OS_BACK_FALLBACK[3], OS_BACK_FALLBACK[4]
 end
 
 local function itemIDOf(link)
@@ -166,18 +183,22 @@ local function markTarget(frame)
   return nil
 end
 
+local function hideWidget(w)
+  if type(w) ~= "table" then return end
+  if type(w.SetShown) == "function" then
+    pcall(w.SetShown, w, false)
+  elseif type(w.Hide) == "function" then
+    pcall(w.Hide, w)
+  end
+end
+
 local function clearFrameMark(frame)
   if type(frame) ~= "table" then return end
   local target = markTarget(frame)
   if type(target) == "table" then
-    local mark = target.MightiePackLootRollMark
-    if type(mark) == "table" then
-      if type(mark.SetShown) == "function" then
-        pcall(mark.SetShown, mark, false)
-      elseif type(mark.Hide) == "function" then
-        pcall(mark.Hide, mark)
-      end
-    end
+    hideWidget(target.MightiePackLootRollMark)
+    hideWidget(target.MightiePackLootRollOffSpec)
+    hideWidget(target.MightiePackLootRollOffSpecText)
     local ca = rawget(_G, "ChestAdvisor")
     if type(ca) == "table" and type(ca._paintGlyph) == "function" then
       pcall(ca._paintGlyph, target, nil)
@@ -185,6 +206,8 @@ local function clearFrameMark(frame)
   end
   frame.__mightiePackLootRollVerdict = nil
   frame.__mightiePackLootRollLink = nil
+  frame.__mightiePackLootRollOffSpec = nil
+  frame.__mightiePackLootRollOffSpecName = nil
 end
 
 --- Hide and clear every GroupLootFrame mark.
@@ -200,6 +223,7 @@ function LR.Clear()
   LR._state.walked = 0
   LR._state.upgrades = 0
   LR._state.tradeoffs = 0
+  LR._state.offspec = 0
 end
 
 local function showFrameMark(frame, verdict, link)
@@ -251,6 +275,84 @@ local function showFrameMark(frame, verdict, link)
   return true
 end
 
+-- Distinct Off-spec badge anchored BOTTOMRIGHT (opposite corner from Main's
+-- TOPRIGHT arrow): a dark pill carrying crisp sky-blue "OS+" (upgrade) or
+-- slate-blue "OS?" (trade-off), with NO TOPRIGHT arrow so an off-spec drop
+-- can never be mistaken for a Main-spec Need roll at a glance.
+local function showOffSpecBadge(frame, res, link)
+  local target = markTarget(frame)
+  if type(target) ~= "table" then return false end
+  local bg = target.MightiePackLootRollOffSpec
+  if type(bg) ~= "table" then
+    local okBg, tex = pcall(target.CreateTexture, target, nil, "OVERLAY", nil, 6)
+    if not okBg or type(tex) ~= "table" then
+      if inCombat() then LR._refreshDeferred = true end
+      return false
+    end
+    if type(tex.SetSize) == "function" then
+      pcall(tex.SetSize, tex, OS_PILL_W, OS_PILL_H)
+    end
+    if type(tex.SetPoint) == "function" then
+      pcall(tex.SetPoint, tex, "BOTTOMRIGHT", target, "BOTTOMRIGHT", 0, 0)
+    end
+    local br, bgc, bb, ba = offSpecBackColor()
+    if type(tex.SetColorTexture) == "function" then
+      pcall(tex.SetColorTexture, tex, br, bgc, bb, ba)
+    end
+    target.MightiePackLootRollOffSpec = tex
+    bg = tex
+  end
+
+  local fs = target.MightiePackLootRollOffSpecText
+  if type(fs) ~= "table" and type(target.CreateFontString) == "function" then
+    local okFs, label = pcall(target.CreateFontString, target, nil, "OVERLAY", "GameFontNormalSmall")
+    if okFs and type(label) == "table" then
+      if type(label.SetPoint) == "function" then
+        pcall(label.SetPoint, label, "CENTER", bg, "CENTER", 0, 0)
+      end
+      if type(label.SetJustifyH) == "function" then
+        pcall(label.SetJustifyH, label, "CENTER")
+      end
+      target.MightiePackLootRollOffSpecText = label
+      fs = label
+    end
+  end
+
+  local isUpgrade = (res.verdict == "UPGRADE")
+  local tag = isUpgrade and "OS+" or "OS?"
+  local col = isUpgrade and OS_UP_COLOR or OS_TRADE_COLOR
+
+  local okShow = false
+  if type(bg.SetShown) == "function" then
+    okShow = pcall(bg.SetShown, bg, true)
+  elseif type(bg.Show) == "function" then
+    okShow = pcall(bg.Show, bg)
+  end
+  if not okShow then
+    if inCombat() then LR._refreshDeferred = true end
+    return false
+  end
+
+  if type(fs) == "table" then
+    if type(fs.SetText) == "function" then pcall(fs.SetText, fs, tag) end
+    if type(fs.SetTextColor) == "function" then
+      pcall(fs.SetTextColor, fs, col[1], col[2], col[3], col[4])
+    end
+    if type(fs.SetShown) == "function" then
+      pcall(fs.SetShown, fs, true)
+    elseif type(fs.Show) == "function" then
+      pcall(fs.Show, fs)
+    end
+  end
+
+  frame.__mightiePackLootRollOffSpec = res.verdict
+  frame.__mightiePackLootRollOffSpecName = res.specName
+  if frame.__mightiePackLootRollLink == nil then
+    frame.__mightiePackLootRollLink = link
+  end
+  return true
+end
+
 -- ── Touchstone integration ────────────────────────────────────────────────
 local function touchstoneReady()
   if type(pkg.IsModuleEnabled) == "function" and not pkg.IsModuleEnabled("Touchstone") then
@@ -298,7 +400,9 @@ function LR.Refresh()
   end
 
   local n = maxRollFrames()
-  local shown, walked, upgrades, tradeoffs = 0, 0, 0, 0
+  local shown, walked, upgrades, tradeoffs, offspec = 0, 0, 0, 0, 0
+  local osMod = pkg.OffSpec
+  local canOffSpec = type(osMod) == "table" and type(osMod.EvaluateLink) == "function"
   for i = 1, n do
     local frame = rawget(_G, "GroupLootFrame" .. i)
     if frameIsShown(frame) then
@@ -312,9 +416,10 @@ function LR.Refresh()
           if loc ~= nil then
             local okJ, verdict = pcall(ca._judgeQuestReward,
               link, loc, id, spec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
+            local marked = false
             if okJ and (verdict == "UPGRADE" or verdict == "TRADE_OFF") then
               if showFrameMark(frame, verdict, link) then
-                shown = shown + 1
+                marked = true
                 if verdict == "UPGRADE" then
                   upgrades = upgrades + 1
                 else
@@ -322,6 +427,17 @@ function LR.Refresh()
                 end
               end
             end
+            if canOffSpec and (not okJ or verdict ~= "UPGRADE") then
+              local okOS, osRes = pcall(osMod.EvaluateLink, link)
+              if okOS and type(osRes) == "table"
+                and (osRes.verdict == "UPGRADE" or osRes.verdict == "TRADE_OFF") then
+                if showOffSpecBadge(frame, osRes, link) then
+                  marked = true
+                  offspec = offspec + 1
+                end
+              end
+            end
+            if marked then shown = shown + 1 end
           end
         end
       end
@@ -332,6 +448,7 @@ function LR.Refresh()
   LR._state.walked = walked
   LR._state.upgrades = upgrades
   LR._state.tradeoffs = tradeoffs
+  LR._state.offspec = offspec
   LR._state.refreshed = LR._state.refreshed + 1
   return true
 end
@@ -380,6 +497,7 @@ function LR.State()
     walked = LR._state.walked,
     upgrades = LR._state.upgrades,
     tradeoffs = LR._state.tradeoffs,
+    offspec = LR._state.offspec,
     refreshed = LR._state.refreshed,
   }
 end
@@ -392,8 +510,8 @@ function LR.ProbeLine()
   if not touchstoneReady() then
     return "loot roll badges: waiting (Touchstone off)"
   end
-  return string.format("loot roll badges: on (shown %d, upgrades %d, tradeoffs %d)",
-    LR._state.shown, LR._state.upgrades, LR._state.tradeoffs)
+  return string.format("loot roll badges: on (shown %d, upgrades %d, tradeoffs %d, offspec %d)",
+    LR._state.shown, LR._state.upgrades, LR._state.tradeoffs, LR._state.offspec)
 end
 pkg.LootRollProbeLine = function() return LR.ProbeLine() end
 
