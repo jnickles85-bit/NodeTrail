@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Added
+- **Dungeon loot roll badges (`Modules/LootRoll`).** Group Loot Roll popups (`GroupLootFrame1..4`) now show Touchstone's green upgrade arrow or amber trade-off badge right on the item icon while the roll timer is up, evaluated through Touchstone's existing link-generic judge with zero addon comms, secret-value screening, combat deferral, and pooled-frame teardown. Includes a live Pack Settings toggle ("Dungeon loot roll badges", on by default, no reload) and a `/mp status` probe line.
+
 ### Fixed
 - **Spell Crit and below-cap Defense losses are now protected by the character pool fence.** `Verdict.poolFromTotals` now folds `totals.crit` (in rating units, for caster and healer profiles) and bonus Defense above base `5 * level` (for defensive tank profiles) into the live character pool. A small top-stat gain (+1 Spell Power or +1 Stamina) no longer silently forgives a large Spell Crit (-2% Crit) or Defense (-15 Defense below 440) loss as an Upgrade when character totals are present; it flags Trade-off instead. Pinned alongside a new 9-class, 33-profile golden regression suite (`tests/all_class_golden_spec.lua`).
 
