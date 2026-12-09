@@ -38,6 +38,7 @@ Modules/Touchstone/Integration.lua
 Modules/Touchstone/Core.lua
 Modules/Models/Physical.lua
 Modules/Models/Tank.lua
+Modules/Models/Caster.lua
 BugReport.lua
 Options.lua
 Window.lua

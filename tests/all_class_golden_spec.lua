@@ -418,6 +418,55 @@ do
     "F. Golden Tank: Feral Bear +1 Stam vs +15 Def @420 => NOT_UPGRADE")
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- G. PHASE 3 SLICE — CASTER DPS COUNTERFACTUAL MODEL (SHAM, DRU, MAGE, LOCK, PRI)
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  local casterMod = assert(loadfile(root .. "/MightiePack/Modules/Models/Caster.lua"))("MightiePack", {})
+  check(type(casterMod) == "table", "G. Caster DPS model loads into golden matrix")
+  local function casterTotals(sp, crit, hit, haste)
+    return {
+      level = 60, pool = 6500, regenCasting = 40,
+      crit = crit, bonusHealing = 0, bonusDamage = sp, haste = haste or 0,
+      stats = { Strength = 40, Agility = 50, Stamina = 260, Intellect = 360, Spirit = 210, Armor = 900 },
+      caster = { spellPower = sp, crit = crit, hit = hit or 16, haste = haste or 0, level = 60 },
+    }
+  end
+  local crit1M  = { "Crit1M",  "Mail",    "350 Armor", "Equip: Improves your chance to get a critical strike with spells by 1%." }
+  local sp45M   = { "SP45M",   "Mail",    "350 Armor", "Equip: Increases damage and healing done by magical spells and effects by up to 45." }
+  local sp21L   = { "SP21L",   "Leather", "200 Armor", "Equip: Increases damage and healing done by magical spells and effects by up to 21." }
+  local sp20c2L = { "SP20C2L", "Leather", "200 Armor", "Equip: Increases damage and healing done by magical spells and effects by up to 20.", "Equip: Improves your chance to get a critical strike with spells by 2%." }
+  local sp21C   = { "SP21C",   "Cloth",   "120 Armor", "Equip: Increases damage and healing done by magical spells and effects by up to 21." }
+  local sp20c2C = { "SP20C2C", "Cloth",   "120 Armor", "Equip: Increases damage and healing done by magical spells and effects by up to 20.", "Equip: Improves your chance to get a critical strike with spells by 2%." }
+
+  check(V.evaluate(crit1M, sp45M,
+    { class = "SHAMAN", weightsKey = "elemental", context = "raid", level = 60, playerHit = 16 },
+    nil, "Chest", casterTotals(400, 15, 16, 0)) == "NOT_UPGRADE",
+    "G. Golden Caster: Elemental Shaman +1% Crit vs +45 SP => NOT_UPGRADE")
+  check(V.evaluate(sp45M, crit1M,
+    { class = "SHAMAN", weightsKey = "elemental", context = "raid", level = 60, playerHit = 16 },
+    nil, "Chest", casterTotals(400, 15, 16, 0)) == "UPGRADE",
+    "G. Golden Caster: Elemental Shaman +45 SP vs +1% Crit => UPGRADE")
+  check(V.evaluate(sp21L, sp20c2L,
+    { class = "DRUID", weightsKey = "balance", context = "raid", level = 60, playerHit = 16 },
+    nil, "Chest", casterTotals(400, 15, 16, 0)) == "NOT_UPGRADE",
+    "G. Golden Caster: Balance Druid +1 SP vs +2% Crit => NOT_UPGRADE")
+  check(V.evaluate(sp21C, sp20c2C,
+    { class = "MAGE", weightsKey = "fire", context = "raid", level = 60, playerHit = 16 },
+    nil, "Chest", casterTotals(400, 15, 16, 0)) == "NOT_UPGRADE",
+    "G. Golden Caster: Fire Mage +1 SP vs +2% Crit => NOT_UPGRADE")
+  check(V.evaluate(sp21C, sp20c2C,
+    { class = "WARLOCK", weightsKey = "destruction", context = "raid", level = 60, playerHit = 16 },
+    nil, "Chest", casterTotals(400, 15, 16, 0)) == "NOT_UPGRADE",
+    "G. Golden Caster: Destruction Warlock +1 SP vs +2% Crit => NOT_UPGRADE")
+  check(V.evaluate(
+    { "Shad30", "Cloth", "120 Armor", "Equip: Increases damage done by Shadow spells and effects by up to 30." },
+    { "Crit1",  "Cloth", "120 Armor", "Equip: Improves your chance to get a critical strike with spells by 1%." },
+    { class = "PRIEST", weightsKey = "shadow", context = "raid", level = 60, playerHit = 16 },
+    nil, "Chest", casterTotals(400, 15, 16, 0)) == "UPGRADE",
+    "G. Golden Caster: Shadow Priest +30 ShadowPower vs +1% Crit => UPGRADE")
+end
+
 if failed == 0 then
   print(string.format("all_class_golden_spec: %d check(s), 0 failed", checks))
   print("all_class_golden_spec: ok")
