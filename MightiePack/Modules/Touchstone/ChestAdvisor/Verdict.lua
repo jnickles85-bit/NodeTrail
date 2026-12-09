@@ -7573,6 +7573,15 @@ local function poolFromTotals(totals, spec)
 							critPool = cr
 						end
 					end
+				elseif not hasSpell and not hasDef and totals.stats.Crit == nil
+					and type(totals.physical) == "table" then
+					local pcp = tonumber(totals.physical.crit)
+					if type(pcp) == "number" and pcp > 0 then
+						local pcr = Verdict.ratingFromPercent("Crit", pcp)
+						if type(pcr) == "number" and pcr > 0 then
+							critPool = pcr
+						end
+					end
 				end
 				-- Bonus Defense pool (above base 5 * level) for defensive tank profiles:
 				-- total skill includes 300 naked base at 60, which dilutes a -15
@@ -10497,6 +10506,41 @@ function Verdict.arbitrate(candStats, eqStats, spec, totals)
 	return token, reason, v
 end
 
+Verdict.models = Verdict.models or {}
+function Verdict.registerModel(model)
+	if type(model) ~= "table" or type(model.judge) ~= "function" then return false end
+	for i, existing in ipairs(Verdict.models) do
+		if existing == model or (type(model.name) == "string" and existing.name == model.name) then
+			Verdict.models[i] = model
+			return true
+		end
+	end
+	Verdict.models[#Verdict.models + 1] = model
+	return true
+end
+
+function Verdict.arbitrateModel(candStats, eqStats, spec, totals)
+	if type(totals) ~= "table" or type(Verdict.models) ~= "table" then return nil end
+	for _, model in ipairs(Verdict.models) do
+		if type(model) == "table" and model.ENABLED == true
+			and type(model.applies) == "function" and type(model.judge) == "function" then
+			local okA, applies = pcall(model.applies, spec)
+			if okA and applies == true then
+				local okJ, res = pcall(model.judge, candStats, eqStats, spec, totals)
+				if not okJ or type(res) ~= "table" then return nil end
+				local token = ARBITRATION_STATE_TOKEN[res.state]
+				if token == nil then return nil end
+				local reason = type(res.reason) == "string" and res.reason or ""
+				if res.buffed == true then
+					reason = reason .. " " .. Verdict.BUFF_WARNING .. "."
+				end
+				return token, reason, res
+			end
+		end
+	end
+	return nil
+end
+
 function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals)
 	local function norm(side)
 		-- Returns: explicit (bool), canUse (nil|true|false), lines (nil|table)
@@ -10973,6 +11017,17 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 				d.arbitration = aDetail
 				return withIgnored(v, r, d)
 			end
+		end
+	end
+	if (v == TRADE_OFF or lopV ~= nil) and type(totals) == "table"
+		and not Verdict.healingContext(spec_) then
+		local mv, mReason, mDetail = Verdict.arbitrateModel(candStats, eqStats, spec_, totals)
+		if mv ~= nil then
+			if lopV ~= nil then d = lopD end
+			local fv, fr = allow(mv, mReason)
+			d = (type(d) == "table") and d or {}
+			d.arbitration = mDetail
+			return withIgnored(fv, fr, d)
 		end
 	end
 	-- Wonder audit A-6, the other half: when the gate withheld the model
