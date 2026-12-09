@@ -302,7 +302,13 @@ end
 --- font object, so the pack never ships or names a font file.
 function T.SetFont(fs, size, flags)
   if type(fs) ~= "table" or type(size) ~= "number" then return false end
-  local ok, path, _, baseFlags = T.call(fs, "GetFont")
+  -- GetFont is read directly, NOT through T.call: the helper keeps only the
+  -- first result of the call it wraps, and GetFont's third result is the
+  -- font's own flags — through the helper they arrived as nil, and every
+  -- restyle silently reset the flags to "". (The helper's shape is
+  -- deliberate and stays: its only other caller is the SetFont call below.)
+  if type(fs.GetFont) ~= "function" then return false end
+  local ok, path, _, baseFlags = pcall(fs.GetFont, fs)
   if not ok or type(path) ~= "string" or path == "" then return false end
   return T.call(fs, "SetFont", path, size, flags or baseFlags or "")
 end

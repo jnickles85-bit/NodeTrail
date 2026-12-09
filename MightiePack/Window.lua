@@ -690,7 +690,12 @@ local function buildWindow()
   end
   local left, top = W.SavedPosition()
   if left and top then
-    call(f, "SetPoint", "TOPLEFT", parent or nil, "TOPLEFT", left, top)
+    -- The saved values are GetLeft()/GetTop(): screen coordinates measured
+    -- from the screen's BOTTOM-left. The restore must anchor against the
+    -- parent's BOTTOMLEFT to replay them — against TOPLEFT the same numbers
+    -- read as an offset down from the top edge and the window lands in a
+    -- different spot than the one it was dragged to.
+    call(f, "SetPoint", "TOPLEFT", parent or nil, "BOTTOMLEFT", left, top)
   elseif type(parent) == "table" then
     call(f, "SetPoint", "CENTER", parent, "CENTER", 0, 0)
   else
