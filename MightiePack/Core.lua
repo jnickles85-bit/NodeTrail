@@ -307,6 +307,88 @@ function pkg.NodeTrailInstalled()
   return nil
 end
 
+--- Live-model diagnostic probe for `/mp status` (Phase 3 verification).
+--- Reads Physical, Tank, and Caster `ReadTotals()` out of combat (each reader
+--- screens secret values and serves its cached snapshot in combat) and formats
+--- one paste-friendly line showing exactly what Forever's APIs returned.
+function pkg.ModelsProbeLine()
+  local M = pkg.Models
+  if type(M) ~= "table" then return nil end
+  local V = rawget(_G, "Verdict")
+  local regCount = (type(V) == "table" and type(V.models) == "table") and #V.models or 0
+
+  local spec = nil
+  local uc = rawget(_G, "UnitClass")
+  if type(uc) == "function" then
+    local okC, _, tok = pcall(uc, "player")
+    if okC and type(tok) == "string" and tok ~= "" then
+      spec = { class = tok }
+      local ca = rawget(_G, "ChestAdvisor")
+      if type(ca) == "table" and type(ca.gearForKey) == "function" then
+        local okK, key = pcall(ca.gearForKey)
+        if okK and type(key) == "string" and key ~= "" then
+          spec.weightsKey = key
+        end
+      end
+    end
+  end
+
+  local function fmtNum(v, decimals)
+    if type(v) ~= "number" or v ~= v then return "?" end
+    if decimals and decimals > 0 then
+      return string.format("%." .. tostring(decimals) .. "f", v)
+    end
+    return string.format("%.0f", v)
+  end
+
+  local parts = {}
+  if type(M.Physical) == "table" and type(M.Physical.ReadTotals) == "function" then
+    if M.Physical.ENABLED == false then
+      parts[#parts + 1] = "phys[off]"
+    else
+      local ok, s = pcall(M.Physical.ReadTotals, spec)
+      if ok and type(s) == "table" then
+        parts[#parts + 1] = ("phys[AP %s, dps %s, crit %s%%, hit %s%%]"):format(
+          fmtNum(s.attackPower, 0), fmtNum(s.weaponDps, 1),
+          fmtNum(s.crit, 1), fmtNum(s.hit, 1))
+      else
+        parts[#parts + 1] = "phys[unavailable]"
+      end
+    end
+  end
+  if type(M.Tank) == "table" and type(M.Tank.ReadTotals) == "function" then
+    if M.Tank.ENABLED == false then
+      parts[#parts + 1] = "tank[off]"
+    else
+      local ok, s = pcall(M.Tank.ReadTotals, spec)
+      if ok and type(s) == "table" then
+        parts[#parts + 1] = ("tank[HP %s, arm %s, def %s, d/p/b %s/%s/%s%% bv %s]"):format(
+          fmtNum(s.hpMax, 0), fmtNum(s.armor, 0), fmtNum(s.defense, 0),
+          fmtNum(s.dodge, 1), fmtNum(s.parry, 1), fmtNum(s.blockChance, 1),
+          fmtNum(s.blockValue, 0))
+      else
+        parts[#parts + 1] = "tank[unavailable]"
+      end
+    end
+  end
+  if type(M.Caster) == "table" and type(M.Caster.ReadTotals) == "function" then
+    if M.Caster.ENABLED == false then
+      parts[#parts + 1] = "caster[off]"
+    else
+      local ok, s = pcall(M.Caster.ReadTotals, spec)
+      if ok and type(s) == "table" then
+        parts[#parts + 1] = ("caster[SP %s, crit %s%%, hit %s%%, haste %s%%]"):format(
+          fmtNum(s.spellPower, 0), fmtNum(s.crit, 1),
+          fmtNum(s.hit, 1), fmtNum(s.haste, 1))
+      else
+        parts[#parts + 1] = "caster[unavailable]"
+      end
+    end
+  end
+  if #parts == 0 then return nil end
+  return ("models (%d registered): %s"):format(regCount, table.concat(parts, " | "))
+end
+
 SlashCmdList.MIGHTIEPACK = function(msg)
   local raw = (msg or ""):match("^%s*(.-)%s*$") or ""
   -- `rest` is the SECOND capture: `local x = s:match(...)` takes only
@@ -481,6 +563,12 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     end
     if type(pkg.OffSpecProbeLine) == "function" then
       local ok, line = pcall(pkg.OffSpecProbeLine)
+      if ok and type(line) == "string" and line ~= "" then
+        pkg.Print(line)
+      end
+    end
+    if type(pkg.ModelsProbeLine) == "function" then
+      local ok, line = pcall(pkg.ModelsProbeLine)
       if ok and type(line) == "string" and line ~= "" then
         pkg.Print(line)
       end
