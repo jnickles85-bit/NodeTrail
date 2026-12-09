@@ -115,10 +115,18 @@ local function gearForLabelFor(key)
   return "Auto"
 end
 
+local function setButtonLabel(btn, text)
+  if type(btn) ~= "table" then return end
+  call(btn, "SetText", text)
+  if type(btn._label) == "table" and type(btn.SetFontString) ~= "function" then
+    call(btn._label, "SetText", text)
+  end
+end
+
 local function refreshGearForButton()
   local btn = boxes.GearFor
-  if not btn or type(btn.SetText) ~= "function" then return end
-  btn:SetText(gearForLabelFor(currentGearForKey()))
+  if not btn then return end
+  setButtonLabel(btn, gearForLabelFor(currentGearForKey()))
 end
 
 local function cycleGearFor()
@@ -162,6 +170,22 @@ local function rule(parent, anchor)
     call(r, "SetPoint", "TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -T.space.sm)
   end
   return r
+end
+
+local function makeButton(parent, text, opts)
+  opts = opts or {}
+  if type(T) == "table" and type(T.Button) == "function" then
+    return T.Button(parent, text, opts)
+  end
+  local btn = (type(T) == "table" and type(T.NewFrame) == "function")
+    and T.NewFrame("Button", nil, parent)
+    or (type(CreateFrame) == "function" and CreateFrame("Button", nil, parent) or nil)
+  if type(btn) ~= "table" then return nil end
+  call(btn, "SetText", text or "")
+  if type(opts.onClick) == "function" then call(btn, "SetScript", "OnClick", opts.onClick) end
+  if type(opts.onEnter) == "function" then call(btn, "SetScript", "OnEnter", opts.onEnter) end
+  if type(opts.onLeave) == "function" then call(btn, "SetScript", "OnLeave", opts.onLeave) end
+  return btn
 end
 
 -- The panel is hosted by the window's settings tab (SetAllPoints) and by the
@@ -356,21 +380,22 @@ local function buildModuleRows()
         end
         if not boxes.GearFor then
           local btn = type(boxes.GearForRow) == "table"
-            and CreateFrame("Button", nil, boxes.GearForRow, "UIPanelButtonTemplate") or nil
+            and makeButton(boxes.GearForRow, "Auto", {
+              onClick = function() cycleGearFor() end,
+              onEnter = function(self)
+                if not GameTooltip then return end
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText("Gear for")
+                local wr, wg, wb = T.R("text")
+                GameTooltip:AddLine("Which spec Touchstone scores and gates gear for, using that spec's Wowhead stat priority. Auto follows your current talents. A chosen spec wins over talents and over /up role. Tanks default to Wowhead's Balanced list (or Defensive for Feral Bear); other variants are in this list.", wr, wg, wb, true)
+                GameTooltip:Show()
+              end,
+              onLeave = function()
+                if GameTooltip then GameTooltip:Hide() end
+              end,
+            }) or nil
           if type(btn) == "table" then
             call(btn, "SetSize", T.size.gearForW, T.space.lg)
-            call(btn, "SetScript", "OnClick", function() cycleGearFor() end)
-            call(btn, "SetScript", "OnEnter", function(self)
-              if not GameTooltip then return end
-              GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-              GameTooltip:SetText("Gear for")
-              local wr, wg, wb = T.R("text")
-              GameTooltip:AddLine("Which spec Touchstone scores and gates gear for, using that spec's Wowhead stat priority. Auto follows your current talents. A chosen spec wins over talents and over /up role. Tanks default to Wowhead's Balanced list (or Defensive for Feral Bear); other variants are in this list.", wr, wg, wb, true)
-              GameTooltip:Show()
-            end)
-            call(btn, "SetScript", "OnLeave", function()
-              if GameTooltip then GameTooltip:Hide() end
-            end)
             boxes.GearFor = btn
           end
         end
@@ -437,13 +462,13 @@ local function refreshOffSpecButton()
     local ok, lbl = pcall(pkg.OffSpec.Label)
     if ok and type(lbl) == "string" and lbl ~= "" then text = lbl end
   end
-  call(offSpecBtn, "SetText", text)
+  setButtonLabel(offSpecBtn, text)
 end
 pkg.RefreshOffSpecUI = refreshOffSpecButton
 
 local function buildXpSection()
   if type(xpHeading) ~= "table" then
-    xpHeading = label(panel, "small", "textDim", "XP BAR")
+    xpHeading = label(panel, "small", "textDim", "FEATURES")
     if type(xpHeading) == "table" then
       call(xpHeading, "SetPoint", "TOPLEFT", moduleCard or subtitle, "BOTTOMLEFT", 0, -T.size.sectionGap)
     end
@@ -552,27 +577,28 @@ local function buildXpSection()
     end
   end
   if type(offSpecRow) == "table" and not offSpecBtn then
-    local btn = CreateFrame("Button", nil, offSpecRow, "UIPanelButtonTemplate")
-    if type(btn) == "table" then
-      call(btn, "SetSize", T.size.gearForW, T.space.lg)
-      call(btn, "SetPoint", "LEFT", offSpecLabel or offSpecRow, "RIGHT", T.space.sm, 0)
-      call(btn, "SetScript", "OnClick", function()
+    local btn = makeButton(offSpecRow, "Off", {
+      onClick = function()
         if type(pkg.OffSpec) == "table" and type(pkg.OffSpec.Cycle) == "function" then
           pcall(pkg.OffSpec.Cycle)
         end
         refreshOffSpecButton()
-      end)
-      call(btn, "SetScript", "OnEnter", function(self)
+      end,
+      onEnter = function(self)
         if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Off-spec")
         local wr, wg, wb = T.R("text")
         GameTooltip:AddLine("Optional second spec for this character (also /mp offspec <spec|off>). When an item is not a Main-spec upgrade, tooltips call out Off-spec upgrades and trade-offs so hybrids do not vendor off-spec gear. Applies live.", wr, wg, wb, true)
         GameTooltip:Show()
-      end)
-      call(btn, "SetScript", "OnLeave", function()
+      end,
+      onLeave = function()
         if GameTooltip then GameTooltip:Hide() end
-      end)
+      end,
+    })
+    if type(btn) == "table" then
+      call(btn, "SetSize", T.size.gearForW, T.space.lg)
+      call(btn, "SetPoint", "LEFT", offSpecLabel or offSpecRow, "RIGHT", T.space.sm, 0)
       offSpecBtn = btn
       boxes.OffSpec = btn
     end
@@ -593,56 +619,56 @@ local function buildFeedback()
   end
 
   if type(bugButton) ~= "table" then
-    bugButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    if type(bugButton) == "table" then
-      call(bugButton, "SetSize", T.space.xl * 4, T.space.lg)
-      call(bugButton, "SetPoint", "TOPLEFT", feedbackHeading, "BOTTOMLEFT", 0, -T.space.md)
-      call(bugButton, "SetText", "Report a bug")
-      call(bugButton, "SetScript", "OnClick", function()
+    bugButton = makeButton(panel, "Report a bug", {
+      onClick = function()
         if type(pkg.OpenBugReport) == "function" then
           pkg.OpenBugReport()
         else
           pkg.Print("bug report form unavailable (BugReport module did not load)")
         end
-      end)
-      call(bugButton, "SetScript", "OnEnter", function(self)
+      end,
+      onEnter = function(self)
         if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Open a pre-filled bug report — press Ctrl+C to copy, then paste it in #mightiepack-bugs on Discord")
         local wr, wg, wb = T.R("text")
         GameTooltip:AddLine("Nothing is uploaded: copy the report and paste it into the #mightiepack-bugs Discord channel.", wr, wg, wb, true)
         GameTooltip:Show()
-      end)
-      call(bugButton, "SetScript", "OnLeave", function()
+      end,
+      onLeave = function()
         if GameTooltip then GameTooltip:Hide() end
-      end)
+      end,
+    })
+    if type(bugButton) == "table" then
+      call(bugButton, "SetSize", T.space.xl * 4, T.space.lg)
+      call(bugButton, "SetPoint", "TOPLEFT", feedbackHeading, "BOTTOMLEFT", 0, -T.space.md)
     end
   end
 
   if type(ideaButton) ~= "table" then
-    ideaButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    if type(ideaButton) == "table" then
-      call(ideaButton, "SetSize", T.space.xl * 4 + T.space.md, T.space.lg)
-      call(ideaButton, "SetPoint", "LEFT", bugButton or feedbackHeading, "RIGHT", T.space.sm, 0)
-      call(ideaButton, "SetText", "Suggest an idea")
-      call(ideaButton, "SetScript", "OnClick", function()
+    ideaButton = makeButton(panel, "Suggest an idea", {
+      onClick = function()
         if type(pkg.OpenIdeaReport) == "function" then
           pkg.OpenIdeaReport()
         else
           pkg.Print("idea form unavailable (BugReport module did not load)")
         end
-      end)
-      call(ideaButton, "SetScript", "OnEnter", function(self)
+      end,
+      onEnter = function(self)
         if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Open a pre-filled idea form — press Ctrl+C to copy, then paste it into #mightiepack-ideas")
         local wr, wg, wb = T.R("text")
         GameTooltip:AddLine("Nothing is uploaded: copy the idea and paste it into the #mightiepack-ideas Discord channel.", wr, wg, wb, true)
         GameTooltip:Show()
-      end)
-      call(ideaButton, "SetScript", "OnLeave", function()
+      end,
+      onLeave = function()
         if GameTooltip then GameTooltip:Hide() end
-      end)
+      end,
+    })
+    if type(ideaButton) == "table" then
+      call(ideaButton, "SetSize", T.space.xl * 4 + T.space.md, T.space.lg)
+      call(ideaButton, "SetPoint", "LEFT", bugButton or feedbackHeading, "RIGHT", T.space.sm, 0)
     end
   end
 end
