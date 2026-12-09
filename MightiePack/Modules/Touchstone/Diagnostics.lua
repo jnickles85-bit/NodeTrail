@@ -26,7 +26,14 @@ local SF = StatForge
 local VALUE_MAX = 60
 
 --- Collapse to one greppable line and bound the length.
+--- VB-2 (Jia round-2 audit): the secret check comes FIRST, in Probe.lua's
+--- describe() shape — tostring(a secret) is itself a read and raises on
+--- this client, and a diagnostics line that raises on the value it was
+--- asked to describe has failed at its one job.
 local function oneLine(value)
+  if issecretvalue and issecretvalue(value) then
+    return "SECRET(" .. type(value) .. ")"
+  end
   local s = tostring(value)
   s = s:gsub("%s+", " ")
   if #s > VALUE_MAX then
@@ -100,6 +107,11 @@ end
 --- the *probed* API's stub, not at anything the tester can act on, so keep the
 --- message and drop the noise.
 local function stripLocation(message)
+  -- VB-2: an error object can itself be a secret on this client; the
+  -- secret check precedes the tostring here too, for the same reason.
+  if issecretvalue and issecretvalue(message) then
+    return "SECRET(" .. type(message) .. ")"
+  end
   local s = tostring(message)
   return (s:gsub("^[%w%._%-/\\]*%.lua:%d+: ", ""))
 end
@@ -110,6 +122,11 @@ local function formatResult(ok, first)
   end
   if first == nil then
     return "nil"
+  end
+  -- VB-2: a secret is reported as one, whatever shape it wears — before
+  -- this check a table-shaped secret read as a healthy "ok(<table>)".
+  if issecretvalue and issecretvalue(first) then
+    return "SECRET(" .. type(first) .. ")"
   end
   local t = type(first)
   if t == "number" or t == "string" or t == "boolean" then

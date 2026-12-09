@@ -1014,7 +1014,20 @@ local function build(host)
   viewport:SetScript("OnMouseWheel", function(_, delta)
     -- Wheel down (the client's -1) moves the stack UP: same sign convention as
     -- the two list tabs' scrollBy(-(delta or 0)).
-    host.scroll = (host.scroll or 0) - (delta or 0) * 24
+    -- VB-5 (Jia round-2 audit): clamp against the last known range FIRST
+    -- and skip the relayout when the clamped value is the scroll already
+    -- applied — at either end of the stack every further tick re-flowed
+    -- the whole tab for a picture that cannot change. relayout still
+    -- re-clamps against the live range when it does run.
+    local step = (delta or 0) * 24
+    if step == 0 then return end
+    local cur = host.scroll or 0
+    local target = cur - step
+    local maxScroll = host.scrollMax or 0
+    if target < 0 then target = 0 end
+    if target > maxScroll then target = maxScroll end
+    if target == cur then return end
+    host.scroll = target
     relayout(host)
   end)
 

@@ -595,7 +595,12 @@ local function build(host)
     local total = #state.rows
     -- One row per wheel step, to the last entry: the page is whatever fits.
     local maxOffset = math.max(0, total - 1)
-    state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
+    local nextOffset = math.max(0, math.min(maxOffset, state.offset + delta))
+    -- VB-5 (Jia round-2 audit): a tick clamped to the offset already on
+    -- screen changes nothing, so it must not re-measure and re-stack the
+    -- whole tab — at either end of the list every further tick did.
+    if nextOffset == state.offset then return end
+    state.offset = nextOffset
     if state.layout then state.layout() end
   end
   viewport:SetScript("OnMouseWheel", function(_, delta) scrollBy(-(delta or 0)) end)
