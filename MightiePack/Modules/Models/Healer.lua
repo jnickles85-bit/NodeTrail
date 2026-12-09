@@ -1,0 +1,666 @@
+-- MightiePack / Models / Healer — Healer v2 Counterfactual Arbitration Model.
+--
+-- Phase 3 PR #4: extends Touchstone's healer throughput arbitration across all
+-- 4 healer classes / 5 profiles and all levels 1..60, pricing Spell Crit,
+-- Spell Haste, MP5, Spirit, Intellect, Healing, and SpellPower:
+--   * Paladin: holy (Illumination 60% crit mana refund)
+--   * Shaman:  resto (Healing Wave / Chain Heal, MP5-heavy)
+--   * Druid:   resto (Healing Touch, Intensity in-combat Spirit regen)
+--   * Priest:  holy (Meditation + Spiritual Guidance Spirit->Healing), disc (Meditation)
+--
+-- Closed-form finite-difference healing throughput model:
+--   H(T)          = baseHeal(level) + (bonusHealing + dHeal + dSP + dSpirit * spPerSpirit) * coef
+--   critFactor(T) = 1 + (critPct / 100) * (critMult - 1)
+--   castSec(T)    = castTime / (1 + (hastePct / 100) * hasteEff)
+--   effCost(T)    = cost(level) * (1 - (critPct / 100) * critRefund)
+--   C_time(T)     = fightLength / castSec(T)
+--   B_mana(T)     = manaPool(T) + regenCasting(T) * window
+--   C_mana(T)     = B_mana(T) / effCost(T)
+--   M(T)          = H(T) * critFactor(T) * min(C_time(T), C_mana(T))
+--   margin        = (M(T') - M(T)) / M(T)
+--
+-- Seam discipline:
+--   * Touchstone's built-in `Arbitration.lua` (v1) runs FIRST on measured L34
+--     Holy Light pairs. Healer v2 steps in cleanly when v1 declines for missing
+--     spell records, unmeasured Spirit slopes, or Crit/Haste/MP5 trades — and
+--     NEVER bypasses no_totals / secret_totals / incomplete_totals / no_role.
+--   * Spirit is priced only from a MEASURED regen slope (`totals.spiritSlope`);
+--     with none, the pair is refused (`spirit_slope_unmeasured`) rather than
+--     valued on an assumed constant. Touchstone §8.8 makes the same refusal.
+--   * Non-healing stats (Strength, Agility, AttackPower, Defense, Hit, Expertise,
+--     SpellDamage-only, SpellPenetration) are refused (`moves_unpriced`).
+--   * Out-of-combat `ReadTotals` screens every client return with `issecretvalue`
+--     and serves its cached snapshot during combat lockdown.
+
+local addonName, pkg = ...
+
+local H = {}
+H.name = "healer"
+H.ENABLED = true
+H.FLOOR = 0.01
+
+if type(pkg) == "table" then
+  pkg.Models = pkg.Models or {}
+  pkg.Models.Healer = H
+end
+
+-- ── Class / spec healer profiles ──────────────────────────────────────────
+-- baseHeal60: representative L60 main heal average base value.
+-- cost60: representative L60 mana cost per cast.
+-- castTime: cast time in seconds (2.5s main efficient heal).
+-- coef: spell-power / healing coefficient per cast.
+-- critMult: healing crit multiplier (1.5x base).
+-- critRefund: fraction of spell mana refunded on crit (Paladin Illumination ~0.60).
+-- spPerSpirit: bonus Healing per point of Spirit (Holy Priest Spiritual Guidance).
+-- intPerCrit60: Intellect per 1% Spell Crit at level 60.
+H.SPEC_PROFILES = {
+  PALADIN = {
+    holy = {
+      baseHeal60 = 1350, cost60 = 380, castTime = 2.5, coef = 0.714,
+      critMult = 1.50, critRefund = 0.60,
+      spPerSpirit = 0.0, intPerCrit60 = 54.0,
+    },
+  },
+  SHAMAN = {
+    resto = {
+      baseHeal60 = 1520, cost60 = 420, castTime = 2.5, coef = 0.714,
+      critMult = 1.50, critRefund = 0.0,
+      spPerSpirit = 0.0, intPerCrit60 = 59.5,
+    },
+  },
+  DRUID = {
+    resto = {
+      baseHeal60 = 1600, cost60 = 440, castTime = 2.5, coef = 0.857,
+      critMult = 1.50, critRefund = 0.0,
+      spPerSpirit = 0.0, intPerCrit60 = 60.0,
+    },
+  },
+  PRIEST = {
+    holy = {
+      baseHeal60 = 1550, cost60 = 430, castTime = 2.5, coef = 0.857,
+      critMult = 1.50, critRefund = 0.0,
+      spPerSpirit = 0.20, intPerCrit60 = 59.5,
+    },
+    disc = {
+      baseHeal60 = 1400, cost60 = 400, castTime = 2.5, coef = 0.857,
+      critMult = 1.50, critRefund = 0.0,
+      spPerSpirit = 0.0, intPerCrit60 = 59.5,
+    },
+  },
+}
+
+-- Match Arbitration.lua context fight lengths and casting-regen windows.
+H.CONTEXTS = {
+  leveling = { key = "leveling", label = "Leveling", fightLength = 12,  window = 0   },
+  dungeon  = { key = "dungeon",  label = "Dungeon",  fightLength = 30,  window = 30  },
+  raid     = { key = "raid",     label = "Raid",     fightLength = 300, window = 300 },
+}
+H.CONTEXT_ORDER = { "leveling", "dungeon", "raid" }
+
+-- Parser rating units matching Verdict.statTable (Verdict.lua).
+H.CRIT_RATING_PER_PCT  = 14
+H.HASTE_RATING_PER_PCT = 10
+H.MANA_PER_INT         = 15.0
+H.INT_BREAK            = 20
+-- NOTE: there is deliberately NO assumed Spirit -> regen constant here. Spirit
+-- enters M only through a slope MEASURED on the character; with no measurement
+-- the pair is refused (`spirit_slope_unmeasured`). See H.judge.
+
+H.PERTURB = {
+  coef          = 0.20, -- +/-20% healing coefficient
+  baseHeal      = 0.15, -- +/-15% representative spell base heal at 60
+  fight         = 0.25, -- +/-25% fight length
+  cost          = 0.05, -- +/-5% spell mana cost
+  spirit        = 0.30, -- +/-30% Spirit casting-regen slope
+  critMultHigh  = 1.65, -- talent/proc healing crit variance
+  critRefund    = 0.15, -- +/-15% Illumination refund variance on Holy Paladin
+  hasteEffLow   = 0.80, -- instant casts / GCD slightly reduce haste scaling
+  hasteEffHigh  = 1.00, -- pure cast-time scaling
+  levelScale    = 0.30, -- +/-30% sub-60 spell rank & Int->Crit extrapolation
+}
+
+local PRICED_WORDS = {
+  Healing = true,
+  SpellPower = true,
+  Intellect = true,
+  Spirit = true,
+  MP5 = true,
+  Crit = true,
+  Haste = true,
+}
+
+local SURVIVAL_WORDS = {
+  Stamina = true,
+  Armor = true,
+}
+
+local function num(v)
+  return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+local function safeIsSecret(v)
+  if v == nil then return false end
+  local fn = rawget(_G, "issecretvalue")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn, v)
+  return ok and res == true
+end
+
+local function inCombat()
+  local fn = rawget(_G, "InCombatLockdown")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn)
+  return ok and res == true
+end
+
+local function resolveProfile(spec)
+  if type(spec) ~= "table" or type(spec.class) ~= "string" then return nil, nil end
+  local byClass = H.SPEC_PROFILES[spec.class]
+  if type(byClass) ~= "table" then return nil, nil end
+  local key = spec.weightsKey
+  if type(key) ~= "string" then
+    local V = rawget(_G, "Verdict")
+    if type(V) == "table" and type(V.weightsKeyFor) == "function" then
+      local ok, wk = pcall(V.weightsKeyFor, spec)
+      if ok and type(wk) == "string" then key = wk end
+    end
+  end
+  if type(key) ~= "string" then return nil, nil end
+  return byClass[key], key
+end
+
+--- True when this model owns the given spec (all 4 healer classes / 5 profiles).
+function H.applies(spec)
+  local prof = resolveProfile(spec)
+  return prof ~= nil
+end
+
+-- ── Out-of-combat live healer totals reader ───────────────────────────────
+H._cachedHealer = nil
+H._lastReason = nil
+
+--- Read live healer totals out of combat (pcall + issecretvalue).
+--- Returns `{ manaPool, bonusHealing, crit, haste, regenCasting, intellect, level }` or nil.
+function H.ReadTotals()
+  if inCombat() then
+    if H._cachedHealer == nil then H._lastReason = "combat" end
+    return H._cachedHealer
+  end
+
+  local secretField = nil
+  local function readRequired(v, fieldName)
+    if safeIsSecret(v) then secretField = secretField or fieldName; return nil end
+    if num(v) then return v end
+    return nil
+  end
+  local function readOptional(v)
+    if safeIsSecret(v) then return nil end
+    if num(v) then return v end
+    return nil
+  end
+
+  local manaPool = nil
+  local manaFn = rawget(_G, "UnitPowerMax")
+  if type(manaFn) == "function" then
+    local ok, p = pcall(manaFn, "player", 0)
+    if ok then manaPool = readRequired(p, "mana") end
+  end
+
+  local bonusHealing = nil
+  local bhFn = rawget(_G, "GetSpellBonusHealing")
+  if type(bhFn) == "function" then
+    local ok, bh = pcall(bhFn)
+    if ok then bonusHealing = readRequired(bh, "bonusHealing") end
+  end
+
+  local crit = nil
+  local critFn = rawget(_G, "GetSpellCritChance")
+  if type(critFn) == "function" then
+    local ok, v = pcall(critFn, 2)
+    if ok then crit = readOptional(v) end
+    if crit == nil then
+      local ok2, v2 = pcall(critFn)
+      if ok2 then crit = readRequired(v2, "crit") end
+    end
+  end
+
+  local haste = 0
+  local hasteFn = rawget(_G, "UnitSpellHaste")
+  if type(hasteFn) == "function" then
+    local ok, v = pcall(hasteFn, "player")
+    if ok then local n = readOptional(v); if n ~= nil and n >= 0 then haste = n end end
+  end
+
+  local regenCasting = 0
+  local regFn = rawget(_G, "GetManaRegen")
+  if type(regFn) == "function" then
+    local ok, _, casting = pcall(regFn)
+    if ok then local n = readOptional(casting); if n ~= nil and n >= 0 then regenCasting = n end end
+  end
+
+  local intellect = nil
+  local statFn = rawget(_G, "UnitStat")
+  if type(statFn) == "function" then
+    local ok, _, eff = pcall(statFn, "player", 4)
+    if ok then intellect = readOptional(eff) end
+  end
+
+  local level = nil
+  local lvlFn = rawget(_G, "UnitLevel")
+  if type(lvlFn) == "function" then
+    local ok, v = pcall(lvlFn, "player")
+    if ok then level = readOptional(v) end
+  end
+
+  if secretField ~= nil then
+    H._lastReason = "secret:" .. secretField
+    return nil
+  end
+  if not num(manaPool) or manaPool <= 0 then
+    H._lastReason = "mana=nil"
+    return nil
+  end
+  if not num(bonusHealing) or bonusHealing < 0 then
+    H._lastReason = "heal=nil"
+    return nil
+  end
+  if not num(crit) or crit < 0 then
+    H._lastReason = "crit=nil"
+    return nil
+  end
+  H._lastReason = nil
+  local snap = {
+    manaPool = manaPool,
+    bonusHealing = bonusHealing,
+    crit = crit,
+    haste = haste,
+    regenCasting = regenCasting,
+    intellect = intellect,
+    level = level,
+  }
+  H._cachedHealer = snap
+  return snap
+end
+
+-- ── Refusal ladder (fail-closed) ──────────────────────────────────────────
+local function resolveHealerTotals(totals)
+  if type(totals) ~= "table" then return nil, "no totals: the model needs the character's own numbers", "no_totals" end
+  if totals.secret == true then return nil, "totals are secret: the client would not hand them over", "secret_totals" end
+  local hs = type(totals.healer) == "table" and totals.healer or nil
+  if hs == nil and num(totals.pool) and totals.pool > 0 and num(totals.bonusHealing) and num(totals.crit) then
+    hs = {
+      manaPool = totals.pool,
+      bonusHealing = totals.bonusHealing,
+      crit = totals.crit,
+      haste = num(totals.haste) and totals.haste or 0,
+      regenCasting = num(totals.regenCasting) and totals.regenCasting or 0,
+      intellect = type(totals.stats) == "table" and num(totals.stats.Intellect) and totals.stats.Intellect or nil,
+      level = num(totals.level) and totals.level or nil,
+    }
+  end
+  if hs == nil then
+    hs = H.ReadTotals()
+  end
+  if type(hs) ~= "table" then
+    return nil, "healer totals are incomplete: manaPool, bonusHealing and crit are required", "incomplete_totals"
+  end
+  if not num(hs.manaPool) or hs.manaPool <= 0 then
+    return nil, "healer totals are incomplete: manaPool is not positive", "incomplete_totals"
+  end
+  if not num(hs.bonusHealing) or hs.bonusHealing < 0 then
+    return nil, "healer totals are incomplete: bonusHealing is not a number", "incomplete_totals"
+  end
+  if not num(hs.crit) or hs.crit < 0 then
+    return nil, "healer totals are incomplete: crit is not a number", "incomplete_totals"
+  end
+  return hs, nil, nil
+end
+
+local function checkPair(cand, eq)
+  local moved, pricedMove, unpriced = false, false, nil
+  local seen = {}
+  for _, side in ipairs({ cand, eq }) do
+    for word in pairs(side) do
+      if type(word) == "string" and not seen[word] then
+        seen[word] = true
+        local cv = num(cand[word]) and cand[word] or 0
+        local ev = num(eq[word]) and eq[word] or 0
+        if cv ~= ev then
+          moved = true
+          if PRICED_WORDS[word] then
+            pricedMove = true
+          elseif not SURVIVAL_WORDS[word] then
+            unpriced = unpriced or word
+          end
+        end
+      end
+    end
+  end
+  if not moved then return "the pair moves nothing: there is no trade to arbitrate", "moves_nothing" end
+  if unpriced ~= nil then
+    return "the pair moves " .. unpriced .. ", which the healer v2 model does not price", "moves_unpriced"
+  end
+  if not pricedMove then return "the pair moves no healing stat", "not_healer_pair" end
+  return nil, nil
+end
+
+-- ── Core finite-difference healing throughput M(T) ────────────────────────
+local function delta(cand, eq, word)
+  return (num(cand[word]) and cand[word] or 0) - (num(eq[word]) and eq[word] or 0)
+end
+
+local function manaFromInt(intVal)
+  if intVal <= H.INT_BREAK then return intVal end
+  return H.INT_BREAK + H.MANA_PER_INT * (intVal - H.INT_BREAK)
+end
+
+local function computeOutput(hs, prof, ctx, d, p)
+  p = p or {}
+  local level = num(hs.level) and hs.level or 60
+  if level < 1 then level = 1 end
+  local levelFactor = (level / 60) ^ 1.65
+
+  local baseHeal = prof.baseHeal60 * levelFactor * (p.baseScale or 1.0)
+  local cost = prof.cost60 * levelFactor * (p.costScale or 1.0)
+  if baseHeal <= 0 or cost <= 0 then return nil end
+
+  local coef = prof.coef * (p.coefScale or 1.0)
+  local bonusHeal = hs.bonusHealing + d.dHealing + d.dSpirit * (prof.spPerSpirit or 0)
+  if bonusHeal < 0 then bonusHeal = 0 end
+  local perCast = baseHeal + bonusHeal * coef
+  if perCast <= 0 then return nil end
+
+  -- Spell Crit (including Intellect -> Spell Crit)
+  local intPerCrit = prof.intPerCrit60 * (level / 60)
+  if intPerCrit < 10 then intPerCrit = 10 end
+  local critPct = hs.crit + d.dCritPct + (d.dInt / intPerCrit) * (p.intCritScale or 1.0)
+  if critPct < 0 then critPct = 0 elseif critPct > 100 then critPct = 100 end
+  local critMult = p.critMult or prof.critMult
+  local critFactor = 1.0 + (critPct / 100.0) * (critMult - 1.0)
+  if critFactor <= 0 then return nil end
+
+  -- Spell Haste -> cast time
+  local hastePct = (num(hs.haste) and hs.haste or 0) + d.dHastePct
+  if hastePct < 0 then hastePct = 0 end
+  local hasteEff = p.hasteEff or 0.90
+  local castSec = prof.castTime / (1.0 + (hastePct / 100.0) * hasteEff)
+  if castSec <= 0.5 then castSec = 0.5 end
+
+  local fightLen = ctx.fightLength * (p.fightScale or 1.0)
+  local window = ctx.window * (p.fightScale or 1.0)
+  if fightLen <= 0 then return nil end
+  local cTime = fightLen / castSec
+
+  -- Mana pool (exact 20-point Int break) + casting regen (MP5 + Spirit)
+  local curInt = num(hs.intellect) and hs.intellect or 200
+  local newInt = curInt + d.dInt
+  if newInt < 0 then newInt = 0 end
+  local manaPool = hs.manaPool + (manaFromInt(newInt) - manaFromInt(curInt))
+  if manaPool <= 0 then return nil end
+
+  local spiritSlope = (hs.spiritSlope or 0) * (p.spiritScale or 1.0)
+  local regen = (num(hs.regenCasting) and hs.regenCasting or 0) + (d.dMP5 / 5.0) + d.dSpirit * spiritSlope
+  if regen < 0 then regen = 0 end
+  local bMana = manaPool + regen * window
+
+  -- Effective mana cost per cast (Holy Paladin Illumination crit refund!)
+  local refund = p.critRefund ~= nil and p.critRefund or prof.critRefund
+  if refund < 0 then refund = 0 elseif refund > 0.85 then refund = 0.85 end
+  local effCost = cost * (1.0 - (critPct / 100.0) * refund)
+  if effCost <= 1 then effCost = 1 end
+  local cMana = bMana / effCost
+
+  local casts = (cTime < cMana) and cTime or cMana
+  local boundBy = (cTime <= cMana) and "time" or "mana"
+  local M = perCast * critFactor * casts
+  if not num(M) or M <= 0 then return nil end
+
+  return M, {
+    healTerm  = perCast,
+    critTerm  = critFactor,
+    castsTerm = casts,
+    boundBy   = boundBy,
+    cTime = cTime, cMana = cMana,
+  }
+end
+
+local function perturbations(hs, prof, d)
+  local pt = H.PERTURB
+  local level = num(hs.level) and hs.level or 60
+  local baseSpread = (level == 60) and pt.baseHeal or pt.levelScale
+  local out = {
+    { name = "coefficient high",  p = { coefScale = 1 + pt.coef } },
+    { name = "coefficient low",   p = { coefScale = 1 - pt.coef } },
+    { name = "base heal high",    p = { baseScale = 1 + baseSpread } },
+    { name = "base heal low",     p = { baseScale = 1 - baseSpread } },
+    { name = "fight length long", p = { fightScale = 1 + pt.fight } },
+    { name = "fight length short",p = { fightScale = 1 - pt.fight } },
+    { name = "spell cost high",   p = { costScale = 1 + pt.cost } },
+    { name = "spell cost low",    p = { costScale = 1 - pt.cost } },
+  }
+  if d.dSpirit ~= 0 then
+    out[#out + 1] = { name = "Spirit regen slope high", p = { spiritScale = 1 + pt.spirit } }
+    out[#out + 1] = { name = "Spirit regen slope low",  p = { spiritScale = 1 - pt.spirit } }
+  end
+  if d.dCritPct ~= 0 or d.dInt ~= 0 then
+    out[#out + 1] = { name = "crit multiplier high", p = { critMult = pt.critMultHigh } }
+    if prof.critRefund > 0 then
+      out[#out + 1] = { name = "crit mana refund low",  p = { critRefund = prof.critRefund - pt.critRefund } }
+      out[#out + 1] = { name = "crit mana refund high", p = { critRefund = prof.critRefund + pt.critRefund } }
+    end
+  end
+  if d.dHastePct ~= 0 then
+    out[#out + 1] = { name = "haste scaling low",  p = { hasteEff = pt.hasteEffLow } }
+    out[#out + 1] = { name = "haste scaling high", p = { hasteEff = pt.hasteEffHigh } }
+  end
+  if d.dInt ~= 0 and level ~= 60 then
+    out[#out + 1] = { name = "Int->Crit level extrapolation +30%", p = { intCritScale = 1 + pt.levelScale } }
+    out[#out + 1] = { name = "Int->Crit level extrapolation -30%", p = { intCritScale = 1 - pt.levelScale } }
+  end
+  return out
+end
+
+local function evaluateContext(hs, prof, ctx, candD, zeroD)
+  local c0, cp = computeOutput(hs, prof, ctx, candD, nil)
+  local e0, ep = computeOutput(hs, prof, ctx, zeroD, nil)
+  if c0 == nil or e0 == nil then return nil end
+  local margin = (c0 - e0) / e0
+  if not num(margin) then return nil end
+
+  local band, worst = 0, nil
+  for _, item in ipairs(perturbations(hs, prof, candD)) do
+    local c = computeOutput(hs, prof, ctx, candD, item.p)
+    local e = computeOutput(hs, prof, ctx, zeroD, item.p)
+    if c ~= nil and e ~= nil then
+      local spread = math.abs((c - e) / e - margin)
+      if spread > band then band, worst = spread, item.name end
+    end
+  end
+
+  local decisive = math.abs(margin) > band and math.abs(margin) > H.FLOOR
+  local state = "SIDEGRADE"
+  if decisive then
+    state = (margin > 0) and "UPGRADE" or "NOT_UPGRADE"
+  end
+  return {
+    context = ctx.key, margin = margin, band = band, bandSource = worst,
+    state = state, decisive = decisive,
+    cp = cp, ep = ep,
+  }
+end
+
+local function drivingTerm(cp, ep)
+  local castsAxis = (cp.boundBy == "mana") and "mana" or "haste"
+  local axes = {
+    { "healing",   math.abs(math.log(cp.healTerm / ep.healTerm)) },
+    { "spell crit",math.abs(math.log(cp.critTerm / ep.critTerm)) },
+    { castsAxis,   math.abs(math.log(cp.castsTerm / ep.castsTerm)) },
+  }
+  local bestName, bestVal = "healing", -1
+  for _, a in ipairs(axes) do
+    if a[2] > bestVal then bestName, bestVal = a[1], a[2] end
+  end
+  return bestName
+end
+
+local function formatReason(verdict, ctx, driving, flip)
+  local label = ctx.label .. " healing"
+  local flipNote = ""
+  if type(flip) == "table" then
+    local fword = (flip.state == "UPGRADE") and "an upgrade" or "not an upgrade"
+    flipNote = " It reads as " .. fword .. " for "
+      .. H.CONTEXTS[flip.context].label:lower() .. " healing."
+  end
+  if verdict.state == "SIDEGRADE" then
+    return label .. ": under the band either way — pick the one you like." .. flipNote
+  end
+  local pct = string.format("%+.1f%%", verdict.margin * 100)
+  if verdict.state == "UPGRADE" then
+    return label .. ": an upgrade (" .. pct .. ", driven by " .. driving .. ")." .. flipNote
+  end
+  return label .. ": not an upgrade (" .. pct .. ", driven by " .. driving .. ")." .. flipNote
+end
+
+--- Pure counterfactual healer v2 judge.
+--- Returns `{ model="healer", state, reason, driving, margin, band, context, confidence }`
+--- or `nil, why, cause` when refused.
+function H.judge(candStats, eqStats, spec, totals)
+  local prof = resolveProfile(spec)
+  if prof == nil then return nil, "spec is not a healer profile", "not_healer_spec" end
+
+  local hs, hWhy, hCause = resolveHealerTotals(totals)
+  if hs == nil then return nil, hWhy, hCause end
+
+  local cand = type(candStats) == "table" and candStats or {}
+  local eq   = type(eqStats)   == "table" and eqStats   or {}
+  local pWhy, pCause = checkPair(cand, eq)
+  if pWhy ~= nil then return nil, pWhy, pCause end
+
+  local effHs = {}
+  for k, v in pairs(hs) do effHs[k] = v end
+  if effHs.level == nil then
+    effHs.level = num(totals.level) and totals.level or (num(spec.level) and spec.level or 60)
+  end
+
+  -- Spirit prices ONLY through a slope MEASURED on the character. Touchstone's
+  -- own §8.8 rule refuses a Spirit-moving pair without one rather than guessing,
+  -- and v2 inherits that rule: an invented slope decides real gear choices while
+  -- claiming an error band it cannot honour. Both spellings are accepted —
+  -- `totals.spiritSlope` (this model's name) and `totals.spiritSlopeCasting`
+  -- (the field Touchstone's measured edge already carries).
+  effHs.spiritSlope =
+    (num(hs.spiritSlope) and hs.spiritSlope > 0 and hs.spiritSlope) or
+    (num(totals.spiritSlope) and totals.spiritSlope > 0 and totals.spiritSlope) or
+    (num(totals.spiritSlopeCasting) and totals.spiritSlopeCasting > 0 and totals.spiritSlopeCasting) or
+    nil
+
+  local candD = {
+    dHealing  = delta(cand, eq, "Healing") + delta(cand, eq, "SpellPower"),
+    dInt      = delta(cand, eq, "Intellect"),
+    dSpirit   = delta(cand, eq, "Spirit"),
+    dMP5      = delta(cand, eq, "MP5"),
+    dCritPct  = delta(cand, eq, "Crit") / H.CRIT_RATING_PER_PCT,
+    dHastePct = delta(cand, eq, "Haste") / H.HASTE_RATING_PER_PCT,
+  }
+  local zeroD = { dHealing = 0, dInt = 0, dSpirit = 0, dMP5 = 0, dCritPct = 0, dHastePct = 0 }
+
+  if candD.dSpirit ~= 0 and effHs.spiritSlope == nil then
+    return nil, "Spirit moves and the regen slope is unmeasured", "spirit_slope_unmeasured"
+  end
+
+  local ctxKey = (type(spec.context) == "string" and H.CONTEXTS[spec.context]) and spec.context or "leveling"
+  local ctx = H.CONTEXTS[ctxKey]
+  local verdict = evaluateContext(effHs, prof, ctx, candD, zeroD)
+  if verdict == nil then
+    return nil, "the healer v2 model could not produce a positive output", "no_output"
+  end
+
+  local byContext, flip = {}, nil
+  for _, key in ipairs(H.CONTEXT_ORDER) do
+    local v = (key == ctxKey) and verdict or evaluateContext(effHs, prof, H.CONTEXTS[key], candD, zeroD)
+    if v ~= nil then
+      byContext[key] = v
+      if flip == nil and v.decisive and verdict.decisive and (v.margin > 0) ~= (verdict.margin > 0) then
+        flip = { context = key, state = v.state, margin = v.margin }
+      end
+    end
+  end
+
+  local driving = drivingTerm(verdict.cp, verdict.ep)
+  local reason = formatReason(verdict, ctx, driving, flip)
+  local confidence = (effHs.level == 60) and "model" or "low"
+  return {
+    model = "healer",
+    state = verdict.state,
+    reason = reason,
+    driving = driving,
+    margin = verdict.margin,
+    band = verdict.band,
+    bandSource = verdict.bandSource,
+    context = ctxKey,
+    confidence = confidence,
+    byContext = byContext,
+    flip = flip,
+    buffed = totals.buffed == true,
+  }
+end
+
+-- Register cleanly into Verdict.models
+local function registerWithVerdict()
+  local V = rawget(_G, "Verdict")
+  if type(V) ~= "table" then return end
+  if type(V.registerModel) == "function" then
+    pcall(V.registerModel, H)
+  else
+    V.models = V.models or {}
+    local found = false
+    for _, m in ipairs(V.models) do
+      if m == H or (type(m) == "table" and m.name == H.name) then found = true break end
+    end
+    if not found then V.models[#V.models + 1] = H end
+  end
+end
+registerWithVerdict()
+
+-- Out-of-combat cache invalidation (self-armed on ADDON_LOADED; zero work before load)
+do
+  local cf = rawget(_G, "CreateFrame")
+  if type(cf) == "function" then
+    local okB, boot = pcall(cf, "Frame")
+    if okB and type(boot) == "table" then
+      if type(boot.RegisterEvent) == "function" then
+        pcall(boot.RegisterEvent, boot, "ADDON_LOADED")
+      end
+      if type(boot.SetScript) == "function" then
+        pcall(boot.SetScript, boot, "OnEvent", function(_, event, arg1)
+          if event == "ADDON_LOADED" and arg1 == addonName then
+            registerWithVerdict()
+            local okE, evf = pcall(cf, "Frame")
+            if okE and type(evf) == "table" and type(evf.RegisterEvent) == "function" then
+              for _, ev in ipairs({
+                "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED",
+              }) do
+                pcall(evf.RegisterEvent, evf, ev)
+              end
+              if type(evf.RegisterUnitEvent) == "function" then
+                pcall(evf.RegisterUnitEvent, evf, "UNIT_STATS", "player")
+                pcall(evf.RegisterUnitEvent, evf, "UNIT_MAXPOWER", "player")
+                pcall(evf.RegisterUnitEvent, evf, "UNIT_SPELL_HASTE", "player")
+              end
+              if type(evf.SetScript) == "function" then
+                pcall(evf.SetScript, evf, "OnEvent", function()
+                  if not inCombat() then H._cachedHealer = nil end
+                end)
+              end
+            end
+            if type(boot.UnregisterEvent) == "function" then
+              pcall(boot.UnregisterEvent, boot, "ADDON_LOADED")
+            end
+          end
+        end)
+      end
+    end
+  end
+end
+
+return H
