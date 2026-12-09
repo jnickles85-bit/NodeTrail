@@ -134,16 +134,25 @@ end
 
 -- ── Out-of-combat live tank totals reader ─────────────────────────────────
 T._cachedTank = nil
+T._lastReason = nil
 
 --- Read live tank survivability totals out of combat (pcall + issecretvalue).
 --- Returns `{ hpMax, armor, defense, dodge, parry, blockChance, blockValue, hpPerStamina, level }` or nil.
 function T.ReadTotals(spec)
-  if inCombat() then return T._cachedTank end
+  if inCombat() then
+    if T._cachedTank == nil then T._lastReason = "combat" end
+    return T._cachedTank
+  end
   local prof = resolveProfile(spec)
 
-  local secret = false
-  local function cleanNum(v)
-    if safeIsSecret(v) then secret = true; return nil end
+  local secretField = nil
+  local function readRequired(v, fieldName)
+    if safeIsSecret(v) then secretField = secretField or fieldName; return nil end
+    if num(v) then return v end
+    return nil
+  end
+  local function readOptional(v)
+    if safeIsSecret(v) then return nil end
     if num(v) then return v end
     return nil
   end
@@ -152,7 +161,7 @@ function T.ReadTotals(spec)
   local hpFn = rawget(_G, "UnitHealthMax")
   if type(hpFn) == "function" then
     local ok, hp = pcall(hpFn, "player")
-    if ok then hpMax = cleanNum(hp) end
+    if ok then hpMax = readRequired(hp, "hp") end
   end
 
   local armor = nil
@@ -160,51 +169,90 @@ function T.ReadTotals(spec)
   if type(armFn) == "function" then
     local ok, baseA, effA = pcall(armFn, "player")
     if ok then
-      cleanNum(baseA)
-      armor = cleanNum(effA)
+      if effA ~= nil then
+        armor = readRequired(effA, "armor")
+      else
+        armor = readRequired(baseA, "armor")
+      end
     end
+  end
+
+  local level = nil
+  local lvlFn = rawget(_G, "UnitLevel")
+  if type(lvlFn) == "function" then
+    local ok, v = pcall(lvlFn, "player")
+    if ok then level = readOptional(v) end
   end
 
   local defense = nil
   local V = rawget(_G, "Verdict")
   if type(V) == "table" and type(V.playerDefenseSkill) == "function" then
     local ok, def = pcall(V.playerDefenseSkill)
-    if ok and num(def) then defense = def end
+    if ok and num(def) and def > 0 then defense = def end
   end
   if defense == nil then
     local defFn = rawget(_G, "UnitDefense")
     if type(defFn) == "function" then
       local ok, baseD, modD = pcall(defFn, "player")
       if ok then
-        local b, m = cleanNum(baseD), cleanNum(modD)
-        if b ~= nil then defense = b + (m or 0) end
+        local b = readOptional(baseD)
+        local m = readOptional(modD)
+        if b ~= nil and b > 0 then defense = b + (m or 0) end
       end
     end
+  end
+  if defense == nil then
+    -- Forever 16001 exposes UnitDefenseSkill("player") (Diagnostics.lua / Probe.lua)
+    local dsFn = rawget(_G, "UnitDefenseSkill")
+    if type(dsFn) == "function" then
+      local ok, baseD, modD = pcall(dsFn, "player")
+      if ok then
+        local b = readOptional(baseD)
+        local m = readOptional(modD)
+        if b ~= nil and b > 0 then defense = b + (m or 0) end
+      end
+    end
+  end
+  if defense == nil and num(level) and level > 0 then
+    -- Fallback when neither UnitDefense nor UnitDefenseSkill answered:
+    -- base skill is 5 * level plus GetCombatRatingBonus(CR_DEFENSE_SKILL).
+    local crBonus = 0
+    local crFn = rawget(_G, "GetCombatRatingBonus")
+    local crIdx = rawget(_G, "CR_DEFENSE_SKILL")
+    if type(crIdx) ~= "number" then crIdx = 2 end
+    if type(crFn) == "function" then
+      local ok, v = pcall(crFn, crIdx)
+      if ok then
+        local n = readOptional(v)
+        if n ~= nil and n >= 0 then crBonus = n end
+      end
+    end
+    defense = 5 * level + crBonus
   end
 
   local dodge, parry, blockChance, blockValue = 0, 0, 0, 0
   local dodgeFn = rawget(_G, "GetDodgeChance")
   if type(dodgeFn) == "function" then
     local ok, v = pcall(dodgeFn)
-    if ok then local n = cleanNum(v); if n ~= nil then dodge = n end end
+    if ok then local n = readOptional(v); if n ~= nil then dodge = n end end
   end
   if type(prof) ~= "table" or prof.canParry then
     local parryFn = rawget(_G, "GetParryChance")
     if type(parryFn) == "function" then
       local ok, v = pcall(parryFn)
-      if ok then local n = cleanNum(v); if n ~= nil then parry = n end end
+      if ok then local n = readOptional(v); if n ~= nil then parry = n end end
     end
   end
   if type(prof) ~= "table" or prof.canBlock then
     local bcFn = rawget(_G, "GetBlockChance")
     if type(bcFn) == "function" then
       local ok, v = pcall(bcFn)
-      if ok then local n = cleanNum(v); if n ~= nil then blockChance = n end end
+      if ok then local n = readOptional(v); if n ~= nil then blockChance = n end end
     end
     local bvFn = rawget(_G, "GetShieldBlock")
     if type(bvFn) == "function" then
       local ok, v = pcall(bvFn)
-      if ok then local n = cleanNum(v); if n ~= nil then blockValue = n end end
+      if ok then local n = readOptional(v); if n ~= nil then blockValue = n end end
     end
   end
 
@@ -212,20 +260,26 @@ function T.ReadTotals(spec)
   local hpsFn = rawget(_G, "UnitHPPerStamina")
   if type(hpsFn) == "function" then
     local ok, v = pcall(hpsFn, "player")
-    if ok then local n = cleanNum(v); if n ~= nil and n > 0 then hpPerSta = n end end
+    if ok then local n = readOptional(v); if n ~= nil and n > 0 then hpPerSta = n end end
   end
 
-  local level = nil
-  local lvlFn = rawget(_G, "UnitLevel")
-  if type(lvlFn) == "function" then
-    local ok, v = pcall(lvlFn, "player")
-    if ok then level = cleanNum(v) end
-  end
-
-  if secret then return nil end
-  if not num(hpMax) or hpMax <= 0 or not num(armor) or armor < 0 or not num(defense) or defense <= 0 then
+  if secretField ~= nil then
+    T._lastReason = "secret:" .. secretField
     return nil
   end
+  if not num(hpMax) or hpMax <= 0 then
+    T._lastReason = "hp=nil"
+    return nil
+  end
+  if not num(armor) or armor < 0 then
+    T._lastReason = "armor=nil"
+    return nil
+  end
+  if not num(defense) or defense <= 0 then
+    T._lastReason = "def=nil"
+    return nil
+  end
+  T._lastReason = nil
   local snap = {
     hpMax = hpMax,
     armor = armor,
