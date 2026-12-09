@@ -32,7 +32,7 @@ if type(T) ~= "table" then
 end
 local C = T
 
-local panel = CreateFrame("Frame", "MightiePackOptionsPanel")
+local panel = C.NewFrame("Frame", "MightiePackOptionsPanel", nil) or {}
 panel.name = "MightiePack"
 pkg.optionsPanel = panel
 
@@ -236,16 +236,6 @@ local function buildModuleRows()
         if def and def.stub then labelText = labelText .. " (coming soon)" end
         if type(text) == "table" then call(text, "SetText", labelText) end
 
-        -- The state word: the row says what it does RIGHT NOW, in words, not
-        -- only by the box being ticked. "off" is dim, "on" is the pack's text
-        -- colour — no green/red here, because a module being off is a choice,
-        -- not a warning.
-        local word = label(moduleCard, "small", "textDim", "")
-        if type(word) == "table" then
-          call(word, "SetPoint", "RIGHT", moduleCard, "RIGHT", -pad, 0)
-          stateWords[name] = word
-        end
-
         if not (def and def.stub) then
           call(cb, "SetScript", "OnClick", function(self)
             local on = self:GetChecked() and true or false
@@ -272,13 +262,31 @@ local function buildModuleRows()
           if not GameTooltip then return end
           GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
           GameTooltip:SetText((def and def.title) or name)
-          if def and def.notes then GameTooltip:AddLine(def.notes, 1, 1, 1, true) end
+          if def and def.notes then
+            local wr, wg, wb = T.R("text")
+            GameTooltip:AddLine(def.notes, wr, wg, wb, true)
+          end
           GameTooltip:Show()
         end)
         call(cb, "SetScript", "OnLeave", function()
           if GameTooltip then GameTooltip:Hide() end
         end)
         boxes[name] = cb
+      end
+    end
+
+    -- The state word: the row says what it does RIGHT NOW, in words, not
+    -- only by the box being ticked. "off" is dim, "on" is the pack's text
+    -- colour — no green/red here, because a module being off is a choice,
+    -- not a warning. Created or REPAIRED on every sync (audit round 2,
+    -- B26): it used to be created only inside the first-build branch
+    -- above, so a word that failed to build (or was lost) never came back
+    -- while the checkbox lived.
+    if type(stateWords[name]) ~= "table" then
+      local word = label(moduleCard, "small", "textDim", "")
+      if type(word) == "table" then
+        call(word, "SetPoint", "RIGHT", moduleCard, "RIGHT", -pad, 0)
+        stateWords[name] = word
       end
     end
 
@@ -302,6 +310,18 @@ local function buildModuleRows()
       local on = type(pkg.IsModuleEnabled) == "function" and pkg.IsModuleEnabled(name) or false
       local word = stateWords[name]
       if type(word) == "table" then
+        -- The word rides its own row (round-2 follow-up, live on the
+        -- .84 beta): it was anchored once, at creation above, to the
+        -- CARD's centre-right, so every module's word stacked on that
+        -- one point and the player saw a single "on" floating between
+        -- the rows. Re-anchor on every sync, in the same pass that sets
+        -- the checkbox's point: right edge on the card, vertical centre
+        -- on this row's band (y is still this row's top here) — so
+        -- creation, B26 repair and any future row reordering all land
+        -- the word on the row it describes.
+        call(word, "ClearAllPoints")
+        call(word, "SetPoint", "RIGHT", moduleCard, "TOPRIGHT", -pad,
+          -(y + T.size.rowPitch / 2))
         if inert then
           call(word, "SetText", (def and def.inertWord) or "inactive")
           local r, g, b, a = T.R("textDim")
@@ -338,13 +358,14 @@ local function buildModuleRows()
           local btn = type(boxes.GearForRow) == "table"
             and CreateFrame("Button", nil, boxes.GearForRow, "UIPanelButtonTemplate") or nil
           if type(btn) == "table" then
-            call(btn, "SetSize", 220, T.space.lg)
+            call(btn, "SetSize", T.size.gearForW, T.space.lg)
             call(btn, "SetScript", "OnClick", function() cycleGearFor() end)
             call(btn, "SetScript", "OnEnter", function(self)
               if not GameTooltip then return end
               GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
               GameTooltip:SetText("Gear for")
-              GameTooltip:AddLine("Which spec Touchstone scores and gates gear for, using that spec's Wowhead stat priority. Auto follows your current talents. A chosen spec wins over talents and over /up role. Tanks default to Wowhead's Balanced list (or Defensive for Feral Bear); other variants are in this list.", 1, 1, 1, true)
+              local wr, wg, wb = T.R("text")
+              GameTooltip:AddLine("Which spec Touchstone scores and gates gear for, using that spec's Wowhead stat priority. Auto follows your current talents. A chosen spec wins over talents and over /up role. Tanks default to Wowhead's Balanced list (or Defensive for Feral Bear); other variants are in this list.", wr, wg, wb, true)
               GameTooltip:Show()
             end)
             call(btn, "SetScript", "OnLeave", function()
@@ -437,7 +458,8 @@ local function buildXpSection()
         if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Turn-in XP overlay")
-        GameTooltip:AddLine("Draws the XP your completed quests are worth as a gold segment on the XP bar, starting at your current XP — what a turn-in run gets you, at a glance. On by default.", 1, 1, 1, true)
+        local wr, wg, wb = T.R("text")
+        GameTooltip:AddLine("Draws the XP your completed quests are worth as a gold segment on the XP bar, starting at your current XP — what a turn-in run gets you, at a glance. On by default.", wr, wg, wb, true)
         GameTooltip:Show()
       end)
       call(cb, "SetScript", "OnLeave", function()
@@ -474,15 +496,15 @@ local function buildFeedback()
         if type(pkg.OpenBugReport) == "function" then
           pkg.OpenBugReport()
         else
-          DEFAULT_CHAT_FRAME:AddMessage(
-            "MightiePack: bug report form unavailable (BugReport module did not load)")
+          pkg.Print("bug report form unavailable (BugReport module did not load)")
         end
       end)
       call(bugButton, "SetScript", "OnEnter", function(self)
         if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Open a pre-filled bug report — press Ctrl+C to copy, then paste it in #mightiepack-bugs on Discord")
-        GameTooltip:AddLine("Nothing is uploaded: copy the report and paste it into the #mightiepack-bugs Discord channel.", 1, 1, 1, true)
+        local wr, wg, wb = T.R("text")
+        GameTooltip:AddLine("Nothing is uploaded: copy the report and paste it into the #mightiepack-bugs Discord channel.", wr, wg, wb, true)
         GameTooltip:Show()
       end)
       call(bugButton, "SetScript", "OnLeave", function()
@@ -501,15 +523,15 @@ local function buildFeedback()
         if type(pkg.OpenIdeaReport) == "function" then
           pkg.OpenIdeaReport()
         else
-          DEFAULT_CHAT_FRAME:AddMessage(
-            "MightiePack: idea form unavailable (BugReport module did not load)")
+          pkg.Print("idea form unavailable (BugReport module did not load)")
         end
       end)
       call(ideaButton, "SetScript", "OnEnter", function(self)
         if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Open a pre-filled idea form — press Ctrl+C to copy, then paste it into #mightiepack-ideas")
-        GameTooltip:AddLine("Nothing is uploaded: copy the idea and paste it into the #mightiepack-ideas Discord channel.", 1, 1, 1, true)
+        local wr, wg, wb = T.R("text")
+        GameTooltip:AddLine("Nothing is uploaded: copy the idea and paste it into the #mightiepack-ideas Discord channel.", wr, wg, wb, true)
         GameTooltip:Show()
       end)
       call(ideaButton, "SetScript", "OnLeave", function()
@@ -574,9 +596,11 @@ function pkg.relayoutOptions()
   pkg.SyncOptionsRows()
 end
 
-panel:SetScript("OnShow", function()
-  pkg.SyncOptionsRows()
-end)
+if type(panel.SetScript) == "function" then
+  panel:SetScript("OnShow", function()
+    pkg.SyncOptionsRows()
+  end)
+end
 
 pkg.SyncOptionsRows()
 

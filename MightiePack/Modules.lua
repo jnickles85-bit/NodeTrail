@@ -105,7 +105,18 @@ local function claimPresentation()
     -- own folder, then the module's, then the asset folder.
     local root = "Interface\\AddOns\\" .. tostring(addonName or "MightiePack")
       .. "\\Modules\\Touchstone\\ChestAdvisor\\"
-    if pcall(sf.SetAssetRoot, root) then claimed = true end
+    if pcall(sf.SetAssetRoot, root) then
+      claimed = true
+      -- Record the claimed root on the package table: the window's fill
+      -- gate (Window.lua, W.bg) trusts an SF.AssetPath answer only when it
+      -- sits under THIS root. Without a claim — the module off, an old
+      -- vendored body with no seam — AssetPath still answers, from the
+      -- body's own default root (the standalone addon's folder, which is
+      -- not installed), and a path that merely looks usable is how the
+      -- window's fill came to be drawn from a folder that does not exist
+      -- (.84c). This stays the one place the pack states its presentation.
+      pkg.assetRoot = root
+    end
   end
 
   if type(sf.SetTheme) == "function" and type(T) == "table"
@@ -114,7 +125,7 @@ local function claimPresentation()
     -- body's headings, selected tabs and primary buttons, from the pack's
     -- own craft tokens — the same gold the tab underline draws with.
     local r, g, b = T.Craft("gold")
-    local ur, ug, ub = T.Craft("gold")
+    local ur, ug, ub = r, g, b
     local ok = pcall(sf.SetTheme, {
       accent = { r, g, b },
       underline = { ur, ug, ub },
@@ -148,7 +159,14 @@ pkg.RegisterModule("Touchstone", {
   notes = "Gear upgrade advice, vendored from Touchstone 0.8.3. Off by default; refuses to run while the standalone Touchstone addon folder is installed (two copies must never write StatForgeDB).",
   Enable = function(def)
     local detection = pkg.TouchstoneDetection
-    if MightiePackTouchstoneSkip then
+    -- The detection record is the second witness (audit round 2, B13): the
+    -- global skip flag is Bootstrap's copy of this same answer, and a copy
+    -- can be lost (a harness, a reload order, another addon's global). A
+    -- detection that is missing, or whose `present` is nil (could not
+    -- tell), means INERT — the module never risks a double load on a guess.
+    local detectionSaysSkip = type(detection) ~= "table"
+      or detection.present ~= false
+    if MightiePackTouchstoneSkip or detectionSaysSkip then
       def.inert = true
       local path = (type(detection) == "table" and detection.path) or "unknown"
       if path == "unknown" then
@@ -159,6 +177,14 @@ pkg.RegisterModule("Touchstone", {
       return false
     end
     def.inert = nil
+    if StatForgeDB ~= nil and type(StatForgeDB) ~= "table" then
+      -- Corrupt SavedVariables (audit round 2, B15): keep the value under
+      -- _corrupt, say so once, and only then reset the store.
+      local bad = StatForgeDB
+      StatForgeDB = { _corrupt = bad }
+      pkg.Print("StatForgeDB was not a table; the old value was kept under "
+        .. "StatForgeDB._corrupt and the store was reset.")
+    end
     if type(StatForgeDB) ~= "table" then
       StatForgeDB = {}
     end

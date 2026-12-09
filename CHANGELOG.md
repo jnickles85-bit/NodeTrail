@@ -8,6 +8,56 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.84g-beta] - 2026-12-07
+
+A re-publish of 0.3.84f-beta with one small fix added (the sidebar version tag); everything in the 0.3.84f-beta, 0.3.84e-beta, 0.3.84d-beta, 0.3.84c-beta, 0.3.84b-beta and 0.3.84-beta entries below is unchanged — the platediag instrumentation included.
+
+### Fixed
+- **The sidebar version tag stays on one line.** A lettered beta string ("v0.3.84f-beta") broke at its hyphen inside the label's bounded width and stacked onto two lines beside the MightiePack name. The label now sets word wrap off, so the string can never take a second line; the anchors, the right pad and the set size are unchanged. Pinned in window_version_fit_spec, whose new no-wrap check fails on 0.3.84f-beta.
+
+## [0.3.84f-beta] - 2026-12-07
+
+DIAGNOSTIC — instrumentation only, no behaviour change. A second probe build on the same branch as 0.3.84e-beta: the first probe showed the missing nav plate reading perfect on every value it printed (shown, visible, right colour, right parent, one build), so this build reads the one thing the first probe did not — the draw layers of everything on the row, the plate's neighbours included.
+
+### Added
+- **`/mp platediag` region walk.** After the existing lines, the command now prints the current entry's button frame level, then walks every region the button owns and every region of any child frame it owns: object type, draw layer and sublevel, shown state and alpha for each region, and for textures the vertex colour plus the recorded plate colour where one was recorded. The pack builds no backdrop regions itself (the row's backdrop is SetBackdrop on the button), so any backdrop texture in the walk is the client's own region, at whatever layer the client gave it — which is exactly what this build exists to read. Every read stays guarded; a missing or failing API prints `n/a` and the command never errors. Extended in platediag_spec, whose walk checks fail on 0.3.84e-beta.
+
+## [0.3.84e-beta] - 2026-12-07
+
+DIAGNOSTIC — instrumentation only, no behaviour change. This build adds read-only counters and a probe so a live session can report what the nav plate is actually doing; nothing about the plate, the backdrop, the window build or any verdict changes.
+
+### Added
+- **Window build counters.** `W._diagBuildEntries` counts every entry into the window's ensure path and `W._diagBuildRuns` counts each completed window build (the frame cached, as the existing re-entrancy guard already defines completion). Neither counter changes when or how the frame is assigned.
+- **Plate colour record.** The theme's flat plate path now also records, on the texture itself, the exact colour values it passed to the texture call (`_diagPlateColor`), so a probe can compare the recorded colour against the texture's live vertex colour. No computed value changes.
+- **`/mp platediag`.** A new slash subcommand that prints, for the current nav entry only: the tab, its button and plate, the plate's shown/visible state, alpha and effective alpha, vertex colour alongside the recorded flat colour, its parent and whether that parent is the current button, its size and draw layer, and the two build counters above. Every read is guarded — a missing or failing client API prints `n/a` and the command never errors. With no plate on the current entry it prints `no plate` and the counters. Pinned by the new platediag_spec, which fails on 0.3.84d-beta.
+
+## [0.3.84d-beta] - 2026-12-07
+
+A re-publish of 0.3.84c-beta with one more fix added (the /mp status interface read, again); everything in the 0.3.84c-beta, 0.3.84b-beta and 0.3.84-beta entries below is unchanged.
+
+### Fixed
+- **/mp status prints the real interface version on this client — by the other road.** The 0.3.84b fix widened the metadata helper to accept the Interface field as a number, and its spec passed, but live on 0.3.84c the line still read "interface unknown": probed directly, this client's metadata provider returns *nil* for "Interface" even though the TOC declares 16001 (it answers "Version" fine, which is why the version line always read). No metadata read can answer here, so the widening never fires. The status now falls back, when the metadata does not answer, to GetBuildInfo's fourth return in the standard return shape, where that value is the client's tocversion — the same source the bug report's client line already prints "interface 16001" from. The TOC metadata stays the first source wherever it answers (string or number); in the split GetBuildInfo shape there is no fallback, because there the fourth return is the build, and the interface stays "unknown" rather than print a wrong number. Pinned by status_meta_spec cases (j), (k) and (l), of which (j) — Jeremy's exact live shape — fails on 0.3.84c-beta.
+
+## [0.3.84c-beta] - 2026-12-07
+
+A re-publish of 0.3.84b-beta with one more fix added (the see-through window with Touchstone off); everything in the 0.3.84b-beta and 0.3.84-beta entries below is unchanged.
+
+### Fixed
+- **The pack window is no longer see-through when Touchstone is off.** Unticking Touchstone and reloading left the window's interior transparent over live terrain. The vendored Touchstone body loads either way, and with the module off nothing ever claims the pack's own asset root, so the body's art lookup answered from its factory default — the standalone addon's folder, which is not installed. The window's gate could not tell a wrong-folder path from a good one: it drew its nine background slices from a file that is not there, counted that as drawn, and the flat opaque fallback never stood. The pack now records the asset root it claims, the window takes the sliced fill only for a path under that claimed root with the creation guarded, and every other shape falls back to the flat opaque fill. With Touchstone on, the fill is the same nine slices from the same art, unchanged. Pinned by the new window_fill_module_off_spec (which fails on 0.3.84b-beta) and by a pack-folder assertion added to window_fill_inset_spec.
+
+## [0.3.84b-beta] - 2026-12-07
+
+A re-publish of 0.3.84-beta with two more fixes added (the /mp status interface read, and the Pack Settings state words); everything in the 0.3.84-beta entry below is unchanged.
+
+### Fixed
+- **/mp status now prints the real interface version on this client.** The status read the TOC's Interface field through the pack's metadata helper, which only accepted string values — but this client's metadata provider hands Interface back as a number (16001), so the line read "interface unknown" while the version line beside it read fine. The helper now stringifies that one field's numeric value on both provider paths; every other field keeps the string-only guard, so a numeric Version is still not metadata and PackVersion's output is unchanged. Pinned by status_meta_spec case (i), which fails on 0.3.84-beta.
+- **The Pack Settings state words sit on their own rows.** Each module's "on"/"off" word was anchored once, when it was created, to the module card's centre-right — so with two modules both words stacked on that single point, and what the player saw was one word floating between the Touchstone and Forager rows. The word is now re-anchored on every panel sync, in the same pass that positions its row's checkbox: right edge on the card, centred on its own row. Its text and colour rules are unchanged, as is the create-or-repair behaviour. Pinned by the round2_robust_spec state-word anchor checks, which fail on 0.3.84-beta.
+
+## [0.3.84-beta] - 2026-12-07
+
+### Fixed
+- **Robustness round (Jia's round-2 audit, PR F).** A batch of small, defensive fixes across the pack's own files, each pinned by a spec: the main window caches its frame only once the build has finished (a failed build can be retried, and art paths resolve through the theme's guarded helper, never a raw host call); the bug-report popups hide at birth and roll back a half-drawn skin before the flat fallback paints; /mp status reads both GetBuildInfo shapes this client family returns and prints "unknown" when NodeTrail's presence cannot be told; every version string goes through the one PackVersion strip, so a source checkout reads "dev" on every surface; Touchstone stays inert whenever the standalone-detection record is missing or uncertain, not only when the skip flag survived; the error handler counts itself installed only once the client accepts it, and stops listening for addon loads after that; a corrupt MightiePackDB, StatForgeDB or ForagerDB is kept under a `_corrupt` key with one chat line instead of being silently discarded; the Forager's deferred badge refresh can retry after a failed registration, an empty finds table no longer counts as coverage, and malformed recorded spots are skipped rather than erroring; the Pack Settings state word is repaired on every panel sync; and the last hard-coded tooltip whites, sizes and chat prefixes moved onto theme tokens.
+
 ## [0.3.71-beta] - 2026-12-06
 
 ### Fixed
@@ -120,7 +170,6 @@ DIAGNOSTIC — instrumentation only, no behaviour change. This build adds read-o
 
 ### Fixed
 - **The active sidebar word can no longer be left dark on dark.** The selected entry's word is dark by design — it sits on the flat gold plate — but the plate is built once, when the window is first made, and on the owner's client that one build failed silently: the plate stayed missing for the whole session and the dark word sat on the dark recess under it, unreadable (v0.3.78). The paint now rebuilds a missing plate on the spot, through the same path the first build used, so a refused build recovers on the next paint instead of the next session; and if the plate still cannot be built, the word falls back to the normal light colour rather than going dark on dark. When the plate is there — the normal case — nothing changes at all. /mp texcheck's tab-glow line now says when a plate was built lazily, on a repaint.
-
 ## [0.3.78] - 2026-12-06
 
 The full release of the taint follow-up and XP-overlay stack: the 0.3.74-0.3.77 branch betas merged to main (PRs #213, #214, #215, #216) after the betas were verified in game - the overlay's gold segment and tooltip were confirmed live on the owner's hunter, and the reporter rewording came from his own captured blocked-action line, which named Healium, not MightiePack. One line per beta:

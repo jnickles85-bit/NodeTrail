@@ -165,8 +165,13 @@ function pkg.ReportCaughtError(site, err)
   surfacedCaught[msg] = true
   if type(DEFAULT_CHAT_FRAME) == "table"
     and type(DEFAULT_CHAT_FRAME.AddMessage) == "function" then
+    local prefix = "MightiePack dev: "
+    local T = pkg.Theme
+    if type(T) == "table" and type(T.chatPrefixDev) == "string" then
+      prefix = T.chatPrefixDev
+    end
     DEFAULT_CHAT_FRAME:AddMessage(
-      "|cffff6b6bMightiePack dev|r: a protected call failed at "
+      prefix .. "a protected call failed at "
       .. tostring(site or "an unnamed site") .. " - " .. msg)
   end
 end
@@ -177,9 +182,11 @@ function pkg.InstallErrorHandler()
   if type(geterrorhandler) ~= "function" then return end
   local ok, prev = pcall(geterrorhandler)
   if not ok or type(prev) ~= "function" then return end
-  installed = true
   local busy = false
-  seterrorhandler(function(...)
+  -- `installed` is set only AFTER the handler is really in place (audit
+  -- round 2, B14): a seterrorhandler that throws must leave the flag clear
+  -- so the ADDON_LOADED retry below gets its second chance.
+  local okSet = pcall(seterrorhandler, function(...)
     if not busy then
       busy = true
       if type(pkg.ObserveLuaError) == "function" then
@@ -189,6 +196,7 @@ function pkg.InstallErrorHandler()
     end
     return prev(...)
   end)
+  if okSet then installed = true end
 end
 
 pcall(pkg.InstallErrorHandler)
@@ -197,7 +205,9 @@ pcall(pkg.InstallErrorHandler)
 -- and OptionalDeps: BugGrabber should already be in place; if it was not,
 -- this is a second chance without wrapping twice (installed flag).
 pcall(function()
-  local f = CreateFrame("Frame")
+  if type(CreateFrame) ~= "function" then return end
+  local okF, f = pcall(CreateFrame, "Frame")
+  if not okF or type(f) ~= "table" then return end
   if type(f.RegisterEvent) == "function" then
     f:RegisterEvent("ADDON_LOADED")
   end
@@ -205,6 +215,11 @@ pcall(function()
     f:SetScript("OnEvent", function(_, _, name)
       if name == (addonName or "MightiePack") or name == "BugGrabber" then
         pcall(pkg.InstallErrorHandler)
+        -- Once installed, the retry has done its work (audit round 2,
+        -- B14): stop listening instead of re-checking on every addon load.
+        if installed and type(f.UnregisterEvent) == "function" then
+          pcall(f.UnregisterEvent, f, "ADDON_LOADED")
+        end
       end
     end)
   end
