@@ -467,6 +467,43 @@ do
     "G. Golden Caster: Shadow Priest +30 ShadowPower vs +1% Crit => UPGRADE")
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- H. PHASE 3 SLICE — HEALER V2 COUNTERFACTUAL MODEL (PAL, SHAM, DRU, PRI)
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  local healMod = assert(loadfile(root .. "/MightiePack/Modules/Models/Healer.lua"))("MightiePack", {})
+  check(type(healMod) == "table", "H. Healer v2 model loads into golden matrix")
+  local hTot = {
+    level = 60, pool = 6200, regenCasting = 35,
+    crit = 14.0, bonusHealing = 450, bonusDamage = 0, haste = 0,
+    stats = { Strength = 50, Agility = 50, Stamina = 280, Intellect = 340, Spirit = 240, Armor = 1200 },
+  }
+  check(V.evaluate(
+    { "Heal1P", "Plate", "500 Armor", "Equip: Increases healing done by spells and effects by up to 21." },
+    { "Crit2P", "Plate", "500 Armor", "Equip: Increases healing done by spells and effects by up to 20.", "Equip: Improves your chance to get a critical strike with spells by 2%." },
+    { class = "PALADIN", weightsKey = "holy", context = "raid", level = 60 },
+    nil, "Chest", hTot) == "NOT_UPGRADE",
+    "H. Golden Healer v2: Holy Paladin +1 Healing vs +2% Crit => NOT_UPGRADE")
+  check(V.evaluate(
+    { "Heal1M", "Mail", "350 Armor", "Equip: Increases healing done by spells and effects by up to 21." },
+    { "Crit3M", "Mail", "350 Armor", "Equip: Increases healing done by spells and effects by up to 20.", "Equip: Improves your chance to get a critical strike with spells by 3%." },
+    { class = "SHAMAN", weightsKey = "resto", context = "raid", level = 60 },
+    nil, "Chest", hTot) == "NOT_UPGRADE",
+    "H. Golden Healer v2: Resto Shaman +1 Healing vs +3% Crit => NOT_UPGRADE")
+  check(V.evaluate(
+    { "Heal1L", "Leather", "200 Armor", "Equip: Increases healing done by spells and effects by up to 21." },
+    { "Crit3L", "Leather", "200 Armor", "Equip: Increases healing done by spells and effects by up to 20.", "Equip: Improves your chance to get a critical strike with spells by 3%." },
+    { class = "DRUID", weightsKey = "resto", context = "raid", level = 60 },
+    nil, "Chest", hTot) == "NOT_UPGRADE",
+    "H. Golden Healer v2: Resto Druid +1 Healing vs +3% Crit => NOT_UPGRADE")
+  check(V.evaluate(
+    { "Heal1C", "Cloth", "120 Armor", "Equip: Increases healing done by spells and effects by up to 21." },
+    { "Crit3C", "Cloth", "120 Armor", "Equip: Increases healing done by spells and effects by up to 20.", "Equip: Improves your chance to get a critical strike with spells by 3%." },
+    { class = "PRIEST", weightsKey = "holy", context = "raid", level = 60 },
+    nil, "Chest", hTot) == "NOT_UPGRADE",
+    "H. Golden Healer v2: Holy Priest +1 Healing vs +3% Crit => NOT_UPGRADE")
+end
+
 if failed == 0 then
   print(string.format("all_class_golden_spec: %d check(s), 0 failed", checks))
   print("all_class_golden_spec: ok")

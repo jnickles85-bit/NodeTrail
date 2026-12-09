@@ -215,8 +215,8 @@ function T.ReadTotals(spec)
   end
   if defense == nil and num(level) and level > 0 then
     -- Fallback when neither UnitDefense nor UnitDefenseSkill answered:
-    -- base skill is 5 * level plus GetCombatRatingBonus(CR_DEFENSE_SKILL).
-    local crBonus = 0
+    -- only compute 5 * level + crBonus when GetCombatRatingBonus actually
+    -- returns a valid number (fail closed to def=nil if all three APIs are absent).
     local crFn = rawget(_G, "GetCombatRatingBonus")
     local crIdx = rawget(_G, "CR_DEFENSE_SKILL")
     if type(crIdx) ~= "number" then crIdx = 2 end
@@ -224,10 +224,11 @@ function T.ReadTotals(spec)
       local ok, v = pcall(crFn, crIdx)
       if ok then
         local n = readOptional(v)
-        if n ~= nil and n >= 0 then crBonus = n end
+        if n ~= nil and n >= 0 then
+          defense = 5 * level + n
+        end
       end
     end
-    defense = 5 * level + crBonus
   end
 
   local dodge, parry, blockChance, blockValue = 0, 0, 0, 0
