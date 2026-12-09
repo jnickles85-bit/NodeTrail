@@ -17,6 +17,7 @@ Theme.lua
 Modules/Forager/Data.lua
 Modules/Forager/Core.lua
 Modules/XpOverlay/Core.lua
+Modules/LootRoll/Core.lua
 Modules/Touchstone/Bootstrap.lua
 Modules/Touchstone/Constants.lua
 Modules/Touchstone/Weights.lua

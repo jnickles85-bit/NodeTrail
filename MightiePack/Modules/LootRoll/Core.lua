@@ -1,0 +1,464 @@
+-- MightiePack / LootRoll — Group Loot Roll Upgrade & Trade-off overlay.
+--
+-- Answers the dungeon roll-timer question where it is asked: when
+-- GroupLootFrame1..4 pops up for a drop, judge the rolled item through
+-- Touchstone's exact link-generic judge (ChestAdvisor._judgeQuestReward)
+-- and stamp a clean UPGRADE (green arrow) or TRADE_OFF (amber mark) badge
+-- on the roll frame's icon.
+--
+-- Guardrails (Forever / Midnight client):
+--   1. ZERO DUPLICATED VERDICT MATH: delegates strictly to ChestAdvisor's
+--      own judge, worn-link read, and spec builder.
+--   2. ZERO COMMS / ZERO TOOLTIP TAINT: read-only local evaluation; never
+--      writes addon chat, never touches GameTooltip, never calls SetScript
+--      on Blizzard frames (HookScript only on GroupLootFrame OnShow/OnHide).
+--   3. POOLED-FRAME SAFE: clears marks first on every refresh and clears
+--      on OnHide / CANCEL_LOOT_ROLL / LOOT_ROLLS_COMPLETE so reused roll
+--      frames never carry stale marks.
+--   4. COMBAT & SECRET-VALUE SAFE: every client read is pcall'd and
+--      screened via issecretvalue; if a draw call is refused during
+--      combat lockdown, defers cleanly to PLAYER_REGEN_ENABLED.
+--   5. LIVE SETTING: MightiePackDB.lootRoll.enabled (ON by default),
+--      applied immediately from Pack Settings with no UI reload.
+
+local addonName, pkg = ...
+
+local LR = {}
+pkg.LootRoll = LR
+
+local MARK_SIZE = 18
+local DEFAULT_MAX_FRAMES = 4
+local HARD_MAX_FRAMES = 8
+
+local GREEN_FALLBACK = { 0.133, 0.773, 0.369, 1 }
+local AMBER_FALLBACK = { 0.961, 0.620, 0.043, 1 }
+
+LR._runtime = false
+LR._refreshDeferred = false
+LR._hookedFrames = {}
+LR._state = {
+  shown = 0,
+  walked = 0,
+  upgrades = 0,
+  tradeoffs = 0,
+  refreshed = 0,
+}
+
+-- ── Safety helpers ────────────────────────────────────────────────────────
+local function safeIsSecret(v)
+  if v == nil then return false end
+  local fn = rawget(_G, "issecretvalue")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn, v)
+  return ok and res == true
+end
+
+local function inCombat()
+  local fn = rawget(_G, "InCombatLockdown")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn)
+  return ok and res == true
+end
+
+local function frameIsShown(frame)
+  if type(frame) ~= "table" or type(frame.IsShown) ~= "function" then return false end
+  local ok, shown = pcall(frame.IsShown, frame)
+  return ok and shown == true
+end
+
+local function maxRollFrames()
+  local n = rawget(_G, "NUM_GROUP_LOOT_FRAMES")
+  if type(n) == "number" and not safeIsSecret(n) and n >= 1 then
+    local floored = math.floor(n)
+    if floored > HARD_MAX_FRAMES then return HARD_MAX_FRAMES end
+    return floored
+  end
+  return DEFAULT_MAX_FRAMES
+end
+
+local function assetPath(name)
+  local sf = rawget(_G, "StatForge")
+  if type(sf) == "table" and type(sf.AssetPath) == "function" then
+    local ok, path = pcall(sf.AssetPath, name)
+    if ok and type(path) == "string" and path ~= "" then return path end
+  end
+  return "Interface\\AddOns\\" .. tostring(addonName or "MightiePack")
+    .. "\\Modules\\Touchstone\\ChestAdvisor\\" .. tostring(name)
+end
+
+local function verdictColor(kind)
+  local T = pkg.Theme
+  if type(T) == "table" and type(T.R) == "function" then
+    local token = (kind == "tradeoff") and "warn" or "success"
+    local ok, r, g, b, a = pcall(T.R, token)
+    if ok and type(r) == "number" and type(g) == "number" and type(b) == "number" then
+      return r, g, b, type(a) == "number" and a or 1
+    end
+  end
+  local fb = (kind == "tradeoff") and AMBER_FALLBACK or GREEN_FALLBACK
+  return fb[1], fb[2], fb[3], fb[4]
+end
+
+local function itemIDOf(link)
+  if type(link) ~= "string" or safeIsSecret(link) then return nil end
+  local id = link:match("item:(%d+)")
+  return id and tonumber(id) or nil
+end
+
+local function equipLocation(id)
+  if type(id) ~= "number" or safeIsSecret(id) then return nil end
+  local ci = rawget(_G, "C_Item")
+  if type(ci) == "table" and type(ci.GetItemInfoInstant) == "function" then
+    local ok, _, _, _, loc = pcall(ci.GetItemInfoInstant, id)
+    if ok and type(loc) == "string" and not safeIsSecret(loc) and loc ~= "" then
+      return loc
+    end
+  end
+  local fn = rawget(_G, "GetItemInfoInstant")
+  if type(fn) == "function" then
+    local ok, _, _, _, loc = pcall(fn, id)
+    if ok and type(loc) == "string" and not safeIsSecret(loc) and loc ~= "" then
+      return loc
+    end
+  end
+  return nil
+end
+
+-- ── Settings ──────────────────────────────────────────────────────────────
+local function featureSettings()
+  if type(pkg.GetSettings) ~= "function" then return nil end
+  local ok, s = pcall(pkg.GetSettings)
+  if not ok or type(s) ~= "table" then return nil end
+  if type(s.lootRoll) ~= "table" then s.lootRoll = {} end
+  if s.lootRoll.enabled == nil then s.lootRoll.enabled = true end
+  return s.lootRoll
+end
+
+--- Toggle state: ON unless saved off in MightiePackDB.lootRoll.enabled.
+function LR.Enabled()
+  local s = featureSettings()
+  if type(s) == "table" then return s.enabled and true or false end
+  return true
+end
+
+--- Live toggle (no reload): turning off clears all active roll marks;
+--- turning on re-hooks and refreshes any visible roll frames.
+function LR.SetEnabled(on)
+  on = on and true or false
+  local s = featureSettings()
+  if type(s) == "table" then s.enabled = on end
+  if on then
+    LR.InstallHooks()
+    LR.Refresh()
+  else
+    LR._refreshDeferred = false
+    LR.Clear()
+  end
+end
+
+-- ── Mark rendering ────────────────────────────────────────────────────────
+local function markTarget(frame)
+  if type(frame) ~= "table" then return nil end
+  if type(frame.IconFrame) == "table" and type(frame.IconFrame.CreateTexture) == "function" then
+    return frame.IconFrame
+  end
+  if type(frame.CreateTexture) == "function" then return frame end
+  return nil
+end
+
+local function clearFrameMark(frame)
+  if type(frame) ~= "table" then return end
+  local target = markTarget(frame)
+  if type(target) == "table" then
+    local mark = target.MightiePackLootRollMark
+    if type(mark) == "table" then
+      if type(mark.SetShown) == "function" then
+        pcall(mark.SetShown, mark, false)
+      elseif type(mark.Hide) == "function" then
+        pcall(mark.Hide, mark)
+      end
+    end
+    local ca = rawget(_G, "ChestAdvisor")
+    if type(ca) == "table" and type(ca._paintGlyph) == "function" then
+      pcall(ca._paintGlyph, target, nil)
+    end
+  end
+  frame.__mightiePackLootRollVerdict = nil
+  frame.__mightiePackLootRollLink = nil
+end
+
+--- Hide and clear every GroupLootFrame mark.
+function LR.Clear()
+  local n = maxRollFrames()
+  for i = 1, n do
+    local frame = rawget(_G, "GroupLootFrame" .. i)
+    if type(frame) == "table" then
+      clearFrameMark(frame)
+    end
+  end
+  LR._state.shown = 0
+  LR._state.walked = 0
+  LR._state.upgrades = 0
+  LR._state.tradeoffs = 0
+end
+
+local function showFrameMark(frame, verdict, link)
+  local target = markTarget(frame)
+  if type(target) ~= "table" then return false end
+  local mark = target.MightiePackLootRollMark
+  if type(mark) ~= "table" then
+    local okTex, tex = pcall(target.CreateTexture, target, nil, "OVERLAY", nil, 7)
+    if not okTex or type(tex) ~= "table" then
+      if inCombat() then LR._refreshDeferred = true end
+      return false
+    end
+    if type(tex.SetTexture) == "function" then
+      pcall(tex.SetTexture, tex, assetPath("marker.tga"))
+    end
+    if type(tex.SetSize) == "function" then
+      pcall(tex.SetSize, tex, MARK_SIZE, MARK_SIZE)
+    end
+    if type(tex.SetPoint) == "function" then
+      pcall(tex.SetPoint, tex, "TOPRIGHT", target, "TOPRIGHT", 1, 1)
+    end
+    target.MightiePackLootRollMark = tex
+    mark = tex
+  end
+
+  local kind = (verdict == "TRADE_OFF") and "tradeoff" or "upgrade"
+  if type(mark.SetVertexColor) == "function" then
+    local r, g, b, a = verdictColor(kind)
+    pcall(mark.SetVertexColor, mark, r, g, b, a)
+  end
+  local okShow = false
+  if type(mark.SetShown) == "function" then
+    okShow = pcall(mark.SetShown, mark, true)
+  elseif type(mark.Show) == "function" then
+    okShow = pcall(mark.Show, mark)
+  end
+  if not okShow then
+    if inCombat() then LR._refreshDeferred = true end
+    return false
+  end
+
+  local ca = rawget(_G, "ChestAdvisor")
+  if type(ca) == "table" and type(ca._paintGlyph) == "function" then
+    pcall(ca._paintGlyph, target, kind, mark)
+  end
+
+  frame.__mightiePackLootRollVerdict = verdict
+  frame.__mightiePackLootRollLink = link
+  return true
+end
+
+-- ── Touchstone integration ────────────────────────────────────────────────
+local function touchstoneReady()
+  if type(pkg.IsModuleEnabled) == "function" and not pkg.IsModuleEnabled("Touchstone") then
+    return false
+  end
+  if type(pkg.IsModuleInert) == "function" and pkg.IsModuleInert("Touchstone") then
+    return false
+  end
+  local ca = rawget(_G, "ChestAdvisor")
+  if type(ca) ~= "table" then return false end
+  if type(ca._judgeQuestReward) ~= "function" then return false end
+  if type(ca.buildSpec) ~= "function" then return false end
+  if type(ca._readWornLinks) ~= "function" then return false end
+  return true
+end
+
+--- Walk all visible GroupLootFrame1..N, judge each rolled item through
+--- Touchstone's single link-generic judge, and stamp UPGRADE / TRADE_OFF.
+function LR.Refresh()
+  LR.Clear()
+  if not LR.Enabled() then return false end
+  if not touchstoneReady() then return false end
+
+  local getLink = rawget(_G, "GetLootRollItemLink")
+  if type(getLink) ~= "function" then return false end
+
+  local ca = rawget(_G, "ChestAdvisor")
+  local okSpec, spec = pcall(ca.buildSpec)
+  if not okSpec or type(spec) ~= "table" then return false end
+
+  local okWorn, wornLinks = pcall(ca._readWornLinks)
+  if not okWorn or type(wornLinks) ~= "table" then wornLinks = {} end
+
+  local offHandSpec, mainHandLoc, wornOffLoc = nil, nil, nil
+  local V = rawget(_G, "Verdict")
+  if type(V) == "table" and type(V.offHandGate) == "function" then
+    if type(ca.readOffHandSpec) == "function" then
+      local okOff, off = pcall(ca.readOffHandSpec)
+      if okOff then offHandSpec = off end
+    end
+    local ml = wornLinks[16]
+    if type(ml) == "string" then mainHandLoc = equipLocation(itemIDOf(ml)) end
+    local ol = wornLinks[17]
+    if type(ol) == "string" then wornOffLoc = equipLocation(itemIDOf(ol)) end
+  end
+
+  local n = maxRollFrames()
+  local shown, walked, upgrades, tradeoffs = 0, 0, 0, 0
+  for i = 1, n do
+    local frame = rawget(_G, "GroupLootFrame" .. i)
+    if frameIsShown(frame) then
+      local rollID = frame.rollID
+      if type(rollID) == "number" and not safeIsSecret(rollID) and rollID > 0 then
+        local okLink, link = pcall(getLink, rollID)
+        if okLink and type(link) == "string" and not safeIsSecret(link) and link ~= "" then
+          walked = walked + 1
+          local id = itemIDOf(link)
+          local loc = type(id) == "number" and equipLocation(id) or nil
+          if loc ~= nil then
+            local okJ, verdict = pcall(ca._judgeQuestReward,
+              link, loc, id, spec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
+            if okJ and (verdict == "UPGRADE" or verdict == "TRADE_OFF") then
+              if showFrameMark(frame, verdict, link) then
+                shown = shown + 1
+                if verdict == "UPGRADE" then
+                  upgrades = upgrades + 1
+                else
+                  tradeoffs = tradeoffs + 1
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+
+  LR._state.shown = shown
+  LR._state.walked = walked
+  LR._state.upgrades = upgrades
+  LR._state.tradeoffs = tradeoffs
+  LR._state.refreshed = LR._state.refreshed + 1
+  return true
+end
+
+local refreshGen = 0
+local function scheduleRefresh(delay)
+  refreshGen = refreshGen + 1
+  local myGen = refreshGen
+  local ct = rawget(_G, "C_Timer")
+  if type(ct) == "table" and type(ct.After) == "function" then
+    pcall(ct.After, delay or 0.05, function()
+      if myGen ~= refreshGen then return end
+      LR.Refresh()
+    end)
+  else
+    LR.Refresh()
+  end
+end
+
+--- Hook GroupLootFrame1..N with HookScript (never SetScript). Safe to
+--- re-call lazily whenever a roll event fires.
+function LR.InstallHooks()
+  local n = maxRollFrames()
+  for i = 1, n do
+    local frame = rawget(_G, "GroupLootFrame" .. i)
+    if type(frame) == "table" and not LR._hookedFrames[frame]
+      and type(frame.HookScript) == "function" then
+      LR._hookedFrames[frame] = true
+      pcall(frame.HookScript, frame, "OnShow", function()
+        if LR.Enabled() then scheduleRefresh(0.05) end
+      end)
+      pcall(frame.HookScript, frame, "OnHide", function(self)
+        clearFrameMark(self)
+      end)
+    end
+  end
+end
+
+--- Read-only snapshot for diagnostics and specs.
+function LR.State()
+  return {
+    enabled = LR.Enabled(),
+    runtime = LR._runtime,
+    deferred = LR._refreshDeferred,
+    shown = LR._state.shown,
+    walked = LR._state.walked,
+    upgrades = LR._state.upgrades,
+    tradeoffs = LR._state.tradeoffs,
+    refreshed = LR._state.refreshed,
+  }
+end
+
+--- One-line diagnostic for `/mp status`.
+function LR.ProbeLine()
+  if not LR.Enabled() then
+    return "loot roll badges: off"
+  end
+  if not touchstoneReady() then
+    return "loot roll badges: waiting (Touchstone off)"
+  end
+  return string.format("loot roll badges: on (shown %d, upgrades %d, tradeoffs %d)",
+    LR._state.shown, LR._state.upgrades, LR._state.tradeoffs)
+end
+pkg.LootRollProbeLine = function() return LR.ProbeLine() end
+
+-- ── Runtime & lifecycle ───────────────────────────────────────────────────
+local function onEvent(_, ev)
+  if ev == "LOOT_ROLLS_COMPLETE" then
+    LR._refreshDeferred = false
+    LR.Clear()
+    return
+  end
+  if ev == "PLAYER_REGEN_ENABLED" then
+    if LR._refreshDeferred then
+      LR._refreshDeferred = false
+      LR.InstallHooks()
+      LR.Refresh()
+    end
+    return
+  end
+  if not LR.Enabled() then return end
+  LR.InstallHooks()
+  scheduleRefresh(0.05)
+end
+
+function LR.EnableRuntime()
+  if LR._runtime then return true end
+  local cf = rawget(_G, "CreateFrame")
+  if type(cf) ~= "function" then return false end
+  local okE, events = pcall(cf, "Frame")
+  if not okE or type(events) ~= "table" then return false end
+  LR.events = events
+  if type(events.SetScript) == "function" then
+    pcall(events.SetScript, events, "OnEvent", onEvent)
+  end
+  if type(events.RegisterEvent) == "function" then
+    for _, ev in ipairs({
+      "START_LOOT_ROLL", "CANCEL_LOOT_ROLL", "LOOT_ROLLS_COMPLETE",
+      "PLAYER_EQUIPMENT_CHANGED", "PLAYER_REGEN_ENABLED",
+    }) do
+      pcall(events.RegisterEvent, events, ev)
+    end
+  end
+  LR._runtime = true
+  LR.InstallHooks()
+  return true
+end
+
+-- Self-arm on MightiePack ADDON_LOADED (zero work before addon load).
+do
+  local cf = rawget(_G, "CreateFrame")
+  if type(cf) == "function" then
+    local okB, boot = pcall(cf, "Frame")
+    if okB and type(boot) == "table" then
+      if type(boot.RegisterEvent) == "function" then
+        pcall(boot.RegisterEvent, boot, "ADDON_LOADED")
+      end
+      if type(boot.SetScript) == "function" then
+        pcall(boot.SetScript, boot, "OnEvent", function(_, event, arg1)
+          if event == "ADDON_LOADED" and arg1 == addonName then
+            pcall(LR.EnableRuntime)
+            if type(boot.UnregisterEvent) == "function" then
+              pcall(boot.UnregisterEvent, boot, "ADDON_LOADED")
+            end
+          end
+        end)
+      end
+    end
+  end
+end

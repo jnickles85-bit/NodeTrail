@@ -473,6 +473,12 @@ SlashCmdList.MIGHTIEPACK = function(msg)
         pkg.Print(line)
       end
     end
+    if type(pkg.LootRollProbeLine) == "function" then
+      local ok, line = pcall(pkg.LootRollProbeLine)
+      if ok and type(line) == "string" and line ~= "" then
+        pkg.Print(line)
+      end
+    end
     -- The answer is read into a local, NOT through an and/or idiom
     -- (H-1): `cond and f() or nil` turns a false return into nil, so a
     -- detector that answered "not installed" printed as "installed
