@@ -1,0 +1,668 @@
+-- MightiePack / Models / Caster — Caster DPS Counterfactual Arbitration Model.
+--
+-- Phase 3 PR #3: extends Touchstone's finite-difference + parameter-uncertainty
+-- error-band methodology to all 5 caster DPS classes / 9 profiles:
+--   * Shaman:  elemental (Nature + Fire)
+--   * Druid:   balance (Arcane + Nature)
+--   * Mage:    arcane, fire, frost
+--   * Warlock: affliction, demonology, destruction
+--   * Priest:  shadow
+--
+-- Closed-form finite-difference spell throughput model:
+--   EffSP(T)     = spellPower + dSpellPower + dSpellDamage + sum(dSchool * schoolShare)
+--   HitDmg(T)    = baseDmg(level) + EffSP(T) * coeff
+--   HitFactor(T) = clamp(100 - max(1.0, baseMiss(ctx) - spellHit%), 1, 99) / 100
+--                  (exact 16% raid spell-hit cap vs L63 boss; 5% dungeon; 3% leveling)
+--   CritFactor(T)= 1 + (1 - dotFrac) * (critPct / 100) * (critMult - 1)
+--                  (Intellect adds dInt / intPerCrit to critPct; DoTs do not crit)
+--   HasteFactor(T)= 1 + (hastePct / 100) * hasteEff
+--   M(T)         = (HitDmg(T) / castTime) * HitFactor(T) * CritFactor(T) * HasteFactor(T)
+--   margin       = (M(T') - M(T)) / M(T)
+--
+-- Fail-closed honesty:
+--   * Sustain/resistance/non-caster stats (Spirit, MP5, SpellPenetration, Healing,
+--     Defense, Strength, Agility, AttackPower, off-school spell power) are NOT
+--     priced by a pure throughput model and are refused (`moves_unpriced`), so
+--     sustain-vs-DPS or off-school pairs stay honest TRADE_OFFs.
+--   * Out-of-combat live reader (`ReadTotals`) screens every return with issecretvalue
+--     and returns the cached snapshot during combat lockdown.
+--   * Plugs directly into `Verdict.models` with ZERO edits to vendored files.
+
+local addonName, pkg = ...
+
+local C = {}
+C.name = "caster"
+C.ENABLED = true
+C.FLOOR = 0.01
+
+if type(pkg) == "table" then
+  pkg.Models = pkg.Models or {}
+  pkg.Models.Caster = C
+end
+
+-- ── Class / spec caster profiles ──────────────────────────────────────────
+-- primarySchool: WoW spell school ID (2=Holy, 3=Fire, 4=Nature, 5=Frost, 6=Shadow, 7=Arcane).
+-- schools: share of spec DPS scaling with each school-specific spell power stat.
+-- baseDmg60: representative L60 main nuke unbuffed average base damage.
+-- coeff: effective spell-power coefficient per cast.
+-- castTime: representative cast time in seconds.
+-- critMult: effective spell crit damage multiplier (1.5 base; 2.0 with Ele Fury / Vengeance / Ice Shards / Ruin; ~2.05 Ignite).
+-- dotFrac: fraction of DPS from non-critting DoTs/channels (Affliction, Shadow).
+-- intPerCrit60: Intellect per 1% Spell Crit at level 60 (scales linearly with level/60).
+C.SPEC_PROFILES = {
+  SHAMAN = {
+    elemental = {
+      primarySchool = 4,
+      schools = { NaturePower = 0.80, FirePower = 0.20 },
+      baseDmg60 = 460, coeff = 0.857, castTime = 2.0,
+      critMult = 1.95, dotFrac = 0.05, intPerCrit60 = 59.5,
+    },
+  },
+  DRUID = {
+    balance = {
+      primarySchool = 7,
+      schools = { ArcanePower = 0.65, NaturePower = 0.35 },
+      baseDmg60 = 540, coeff = 0.90, castTime = 2.5,
+      critMult = 1.95, dotFrac = 0.15, intPerCrit60 = 60.0,
+    },
+  },
+  MAGE = {
+    arcane = {
+      primarySchool = 7,
+      schools = { ArcanePower = 1.00 },
+      baseDmg60 = 480, coeff = 0.85, castTime = 2.2,
+      critMult = 1.65, dotFrac = 0.05, intPerCrit60 = 59.5,
+    },
+    fire = {
+      primarySchool = 3,
+      schools = { FirePower = 1.00 },
+      baseDmg60 = 680, coeff = 1.00, castTime = 3.0,
+      critMult = 2.05, dotFrac = 0.05, intPerCrit60 = 59.5,
+    },
+    frost = {
+      primarySchool = 5,
+      schools = { FrostPower = 0.90, ArcanePower = 0.10 },
+      baseDmg60 = 535, coeff = 0.814, castTime = 2.5,
+      critMult = 2.00, dotFrac = 0.00, intPerCrit60 = 59.5,
+    },
+  },
+  WARLOCK = {
+    affliction = {
+      primarySchool = 6,
+      schools = { ShadowPower = 1.00 },
+      baseDmg60 = 560, coeff = 0.90, castTime = 2.5,
+      critMult = 1.55, dotFrac = 0.45, intPerCrit60 = 60.6,
+    },
+    demonology = {
+      primarySchool = 6,
+      schools = { ShadowPower = 0.70, FirePower = 0.30 },
+      baseDmg60 = 540, coeff = 0.857, castTime = 2.5,
+      critMult = 1.75, dotFrac = 0.20, intPerCrit60 = 60.6,
+    },
+    destruction = {
+      primarySchool = 3,
+      schools = { FirePower = 0.65, ShadowPower = 0.35 },
+      baseDmg60 = 560, coeff = 0.857, castTime = 2.5,
+      critMult = 2.00, dotFrac = 0.10, intPerCrit60 = 60.6,
+    },
+  },
+  PRIEST = {
+    shadow = {
+      primarySchool = 6,
+      schools = { ShadowPower = 1.00 },
+      baseDmg60 = 500, coeff = 0.80, castTime = 2.5,
+      critMult = 1.50, dotFrac = 0.55, intPerCrit60 = 59.5,
+    },
+  },
+}
+
+-- Context target-level spell miss rates (with 1% irreducible resist floor -> 99% max hit).
+-- Leveling (L+0): 4% miss -> 3% spell hit caps.
+-- Dungeon  (L+2): 6% miss -> 5% spell hit caps.
+-- Raid     (L+3): 17% miss -> 16% spell hit caps.
+C.CONTEXTS = {
+  leveling = { key = "leveling", label = "Leveling", baseMiss = 4.0  },
+  dungeon  = { key = "dungeon",  label = "Dungeon",  baseMiss = 6.0  },
+  raid     = { key = "raid",     label = "Raid",     baseMiss = 17.0 },
+}
+C.CONTEXT_ORDER = { "leveling", "dungeon", "raid" }
+
+-- Parser rating units matching Verdict.statTable (Verdict.lua).
+C.HIT_RATING_PER_PCT   = 10
+C.CRIT_RATING_PER_PCT  = 14
+C.HASTE_RATING_PER_PCT = 10
+
+C.PERTURB = {
+  baseDmgScale  = 0.20, -- +/-20% representative spell base damage / rank spread
+  critMultDelta = 0.15, -- +/-0.15 effective crit damage multiplier
+  dotFracDelta  = 0.15, -- +/-0.15 DoT share on DoT-bearing specs
+  hasteEffLow   = 0.75, -- instant casts / DoT ticks partially reduce haste scaling
+  hasteEffHigh  = 1.00, -- pure cast-time scaling
+  schoolDelta   = 0.15, -- +/-15% school split on multi-school casters
+  levelScale    = 0.30, -- +/-30% sub-60 spell rank & Int->Crit extrapolation
+}
+
+local GENERIC_PRICED = {
+  SpellPower = true,
+  SpellDamage = true,
+  Hit = true,
+  Crit = true,
+  Haste = true,
+  Intellect = true,
+}
+
+local SURVIVAL_WORDS = {
+  Stamina = true,
+  Armor = true,
+}
+
+local SCHOOL_WORDS = {
+  "ArcanePower", "FirePower", "FrostPower", "NaturePower", "ShadowPower",
+}
+
+local function num(v)
+  return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+local function safeIsSecret(v)
+  if v == nil then return false end
+  local fn = rawget(_G, "issecretvalue")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn, v)
+  return ok and res == true
+end
+
+local function inCombat()
+  local fn = rawget(_G, "InCombatLockdown")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn)
+  return ok and res == true
+end
+
+local function resolveProfile(spec)
+  if type(spec) ~= "table" or type(spec.class) ~= "string" then return nil, nil end
+  local byClass = C.SPEC_PROFILES[spec.class]
+  if type(byClass) ~= "table" then return nil, nil end
+  local key = spec.weightsKey
+  if type(key) ~= "string" then
+    local V = rawget(_G, "Verdict")
+    if type(V) == "table" and type(V.weightsKeyFor) == "function" then
+      local ok, wk = pcall(V.weightsKeyFor, spec)
+      if ok and type(wk) == "string" then key = wk end
+    end
+  end
+  if type(key) ~= "string" then return nil, nil end
+  return byClass[key], key
+end
+
+--- True when this model owns the given spec (all 5 caster DPS classes / 9 profiles).
+function C.applies(spec)
+  local prof = resolveProfile(spec)
+  return prof ~= nil
+end
+
+-- ── Out-of-combat live caster totals reader ───────────────────────────────
+C._cachedCaster = nil
+
+--- Read live caster DPS totals out of combat (pcall + issecretvalue).
+--- Returns `{ spellPower, crit, hit, haste, level }` or nil.
+function C.ReadTotals(spec)
+  if inCombat() then return C._cachedCaster end
+  local prof = resolveProfile(spec)
+  local school = type(prof) == "table" and prof.primarySchool or 7
+
+  local secret = false
+  local function cleanNum(v)
+    if safeIsSecret(v) then secret = true; return nil end
+    if num(v) then return v end
+    return nil
+  end
+
+  local spellPower = nil
+  local spFn = rawget(_G, "GetSpellBonusDamage")
+  if type(spFn) == "function" then
+    local ok, sp = pcall(spFn, school)
+    if ok then spellPower = cleanNum(sp) end
+    if spellPower == nil and not secret then
+      local best = nil
+      for s = 2, 7 do
+        local okS, v = pcall(spFn, s)
+        if okS then
+          local n = cleanNum(v)
+          if n ~= nil and (best == nil or n < best) then best = n end
+        end
+      end
+      spellPower = best
+    end
+  end
+
+  local crit = nil
+  local critFn = rawget(_G, "GetSpellCritChance")
+  if type(critFn) == "function" then
+    local ok, v = pcall(critFn, school)
+    if ok then crit = cleanNum(v) end
+    if crit == nil and not secret then
+      local ok2, v2 = pcall(critFn)
+      if ok2 then crit = cleanNum(v2) end
+    end
+  end
+
+  local hit = 0
+  local hitFn = rawget(_G, "GetSpellHitModifier")
+  if type(hitFn) == "function" then
+    local ok, v = pcall(hitFn)
+    if ok then
+      local n = cleanNum(v)
+      if n ~= nil and n >= 0 then hit = n end
+    end
+  end
+
+  local haste = 0
+  local hasteFn = rawget(_G, "UnitSpellHaste")
+  if type(hasteFn) == "function" then
+    local ok, v = pcall(hasteFn, "player")
+    if ok then
+      local n = cleanNum(v)
+      if n ~= nil and n >= 0 then haste = n end
+    end
+  end
+
+  local level = nil
+  local lvlFn = rawget(_G, "UnitLevel")
+  if type(lvlFn) == "function" then
+    local ok, v = pcall(lvlFn, "player")
+    if ok then level = cleanNum(v) end
+  end
+
+  if secret then return nil end
+  if not num(spellPower) or spellPower < 0 or not num(crit) or crit < 0 then
+    return nil
+  end
+  local snap = {
+    spellPower = spellPower,
+    crit = crit,
+    hit = hit,
+    haste = haste,
+    level = level,
+  }
+  C._cachedCaster = snap
+  return snap
+end
+
+-- ── Refusal ladder (fail-closed) ──────────────────────────────────────────
+local function resolveCasterTotals(spec, totals)
+  if type(totals) ~= "table" then return nil, "no totals: the model needs the character's own numbers", "no_totals" end
+  if totals.secret == true then return nil, "totals are secret: the client would not hand them over", "secret_totals" end
+  local cs = type(totals.caster) == "table" and totals.caster or nil
+  if cs == nil then
+    cs = C.ReadTotals(spec)
+  end
+  if cs == nil and num(totals.bonusDamage) and num(totals.crit) then
+    cs = {
+      spellPower = totals.bonusDamage,
+      crit = totals.crit,
+      hit = num(totals.spellHit) and totals.spellHit or 0,
+      haste = num(totals.haste) and totals.haste or 0,
+      level = num(totals.level) and totals.level or nil,
+    }
+  end
+  if type(cs) ~= "table" then
+    return nil, "caster totals are incomplete: spellPower and crit are required", "incomplete_totals"
+  end
+  if not num(cs.spellPower) or cs.spellPower < 0 then
+    return nil, "caster totals are incomplete: spellPower is not a number", "incomplete_totals"
+  end
+  if not num(cs.crit) or cs.crit < 0 then
+    return nil, "caster totals are incomplete: crit is not a number", "incomplete_totals"
+  end
+  return cs, nil, nil
+end
+
+local function isPricedWord(word, prof)
+  if GENERIC_PRICED[word] then return true end
+  if type(prof.schools) == "table" and num(prof.schools[word]) and prof.schools[word] > 0 then
+    return true
+  end
+  return false
+end
+
+local function checkPair(cand, eq, prof)
+  local moved, pricedMove, unpriced = false, false, nil
+  local seen = {}
+  for _, side in ipairs({ cand, eq }) do
+    for word in pairs(side) do
+      if type(word) == "string" and not seen[word] then
+        seen[word] = true
+        local cv = num(cand[word]) and cand[word] or 0
+        local ev = num(eq[word]) and eq[word] or 0
+        if cv ~= ev then
+          moved = true
+          if isPricedWord(word, prof) then
+            pricedMove = true
+          elseif not SURVIVAL_WORDS[word] then
+            unpriced = unpriced or word
+          end
+        end
+      end
+    end
+  end
+  if not moved then return "the pair moves nothing: there is no trade to arbitrate", "moves_nothing" end
+  if unpriced ~= nil then
+    return "the pair moves " .. unpriced .. ", which the caster DPS model does not price", "moves_unpriced"
+  end
+  if not pricedMove then return "the pair moves no caster DPS stat", "not_caster_pair" end
+  return nil, nil
+end
+
+-- ── Core finite-difference spell throughput M(T) ──────────────────────────
+local function delta(cand, eq, word)
+  return (num(cand[word]) and cand[word] or 0) - (num(eq[word]) and eq[word] or 0)
+end
+
+local function computeOutput(cs, prof, ctx, d, p)
+  p = p or {}
+  local level = num(cs.level) and cs.level or 60
+  if level < 1 then level = 1 end
+
+  local levelFactor = (level / 60) ^ 1.8
+  local baseDmg = prof.baseDmg60 * levelFactor * (p.baseDmgScale or 1.0)
+  if baseDmg <= 0 then return nil end
+
+  -- Generic + school-specific spell power delta
+  local schoolShift = p.schoolShift or 0
+  local dSchoolSP = 0
+  for _, sw in ipairs(SCHOOL_WORDS) do
+    local ds = d.schools[sw] or 0
+    if ds ~= 0 then
+      local w = (prof.schools and prof.schools[sw]) or 0
+      if w > 0 and w < 1 and schoolShift ~= 0 then
+        w = w + schoolShift
+        if w < 0.05 then w = 0.05 elseif w > 1.0 then w = 1.0 end
+      end
+      dSchoolSP = dSchoolSP + ds * w
+    end
+  end
+
+  local effSP = cs.spellPower + d.dSpellPower + dSchoolSP
+  if effSP < 0 then effSP = 0 end
+  local hitDmg = baseDmg + effSP * prof.coeff
+  if hitDmg <= 0 then return nil end
+
+  -- Spell Hit factor: 1% irreducible resist floor => 99% max hit chance
+  local hitPct = (num(cs.hit) and cs.hit or 0) + d.dHitPct
+  if hitPct < 0 then hitPct = 0 end
+  local missPct = ctx.baseMiss - hitPct
+  if missPct < 1.0 then missPct = 1.0 elseif missPct > 99.0 then missPct = 99.0 end
+  local hitFactor = (100.0 - missPct) / 100.0
+
+  -- Spell Crit factor: Intellect -> Spell Crit, DoTs do not crit
+  local intPerCrit = prof.intPerCrit60 * (level / 60)
+  if intPerCrit < 10 then intPerCrit = 10 end
+  local intCritScale = p.intCritScale or 1.0
+  local critPct = cs.crit + d.dCritPct + (d.dInt / intPerCrit) * intCritScale
+  if critPct < 0 then critPct = 0 elseif critPct > 100 then critPct = 100 end
+
+  local critMult = p.critMult or prof.critMult
+  if critMult < 1.50 then critMult = 1.50 end
+  local dotFrac = p.dotFrac or prof.dotFrac
+  if dotFrac < 0 then dotFrac = 0 elseif dotFrac > 0.90 then dotFrac = 0.90 end
+  local critFactor = 1.0 + (1.0 - dotFrac) * (critPct / 100.0) * (critMult - 1.0)
+  if critFactor <= 0 then return nil end
+
+  -- Spell Haste factor
+  local hastePct = (num(cs.haste) and cs.haste or 0) + d.dHastePct
+  if hastePct < 0 then hastePct = 0 end
+  local hasteEff = p.hasteEff or 0.90
+  local hasteFactor = 1.0 + (hastePct / 100.0) * hasteEff
+  if hasteFactor <= 0 then return nil end
+
+  local M = (hitDmg / prof.castTime) * hitFactor * critFactor * hasteFactor
+  if not num(M) or M <= 0 then return nil end
+
+  return M, {
+    spTerm    = hitDmg,
+    hitTerm   = hitFactor,
+    critTerm  = critFactor,
+    hasteTerm = hasteFactor,
+    missPct   = missPct,
+    critPct   = critPct,
+  }
+end
+
+local function hasPartialSchoolMove(prof, d)
+  for _, sw in ipairs(SCHOOL_WORDS) do
+    local ds = d.schools[sw] or 0
+    local w = (prof.schools and prof.schools[sw]) or 0
+    if ds ~= 0 and w > 0 and w < 1 then return true end
+  end
+  return false
+end
+
+local function perturbations(cs, prof, d)
+  local pt = C.PERTURB
+  local level = num(cs.level) and cs.level or 60
+  local dmgSpread = (level == 60) and pt.baseDmgScale or pt.levelScale
+  local out = {
+    { name = "spell base damage high", p = { baseDmgScale = 1 + dmgSpread } },
+    { name = "spell base damage low",  p = { baseDmgScale = 1 - dmgSpread } },
+  }
+  if d.dCritPct ~= 0 or d.dInt ~= 0 then
+    out[#out + 1] = { name = "crit multiplier low",  p = { critMult = prof.critMult - pt.critMultDelta } }
+    out[#out + 1] = { name = "crit multiplier high", p = { critMult = prof.critMult + pt.critMultDelta } }
+    if prof.dotFrac > 0 then
+      out[#out + 1] = { name = "DoT share low",  p = { dotFrac = prof.dotFrac - pt.dotFracDelta } }
+      out[#out + 1] = { name = "DoT share high", p = { dotFrac = prof.dotFrac + pt.dotFracDelta } }
+    end
+  end
+  if d.dHastePct ~= 0 then
+    out[#out + 1] = { name = "haste scaling low",  p = { hasteEff = pt.hasteEffLow } }
+    out[#out + 1] = { name = "haste scaling high", p = { hasteEff = pt.hasteEffHigh } }
+  end
+  if hasPartialSchoolMove(prof, d) then
+    out[#out + 1] = { name = "school share low",  p = { schoolShift = -pt.schoolDelta } }
+    out[#out + 1] = { name = "school share high", p = { schoolShift =  pt.schoolDelta } }
+  end
+  if d.dInt ~= 0 and level ~= 60 then
+    out[#out + 1] = { name = "Int->Crit level extrapolation +30%", p = { intCritScale = 1 + pt.levelScale } }
+    out[#out + 1] = { name = "Int->Crit level extrapolation -30%", p = { intCritScale = 1 - pt.levelScale } }
+  end
+  return out
+end
+
+local function evaluateContext(cs, prof, ctx, candD, zeroD)
+  local c0, cp = computeOutput(cs, prof, ctx, candD, nil)
+  local e0, ep = computeOutput(cs, prof, ctx, zeroD, nil)
+  if c0 == nil or e0 == nil then return nil end
+  local margin = (c0 - e0) / e0
+  if not num(margin) then return nil end
+
+  local band, worst = 0, nil
+  for _, item in ipairs(perturbations(cs, prof, candD)) do
+    local c = computeOutput(cs, prof, ctx, candD, item.p)
+    local e = computeOutput(cs, prof, ctx, zeroD, item.p)
+    if c ~= nil and e ~= nil then
+      local spread = math.abs((c - e) / e - margin)
+      if spread > band then band, worst = spread, item.name end
+    end
+  end
+
+  local decisive = math.abs(margin) > band and math.abs(margin) > C.FLOOR
+  local state = "SIDEGRADE"
+  if decisive then
+    state = (margin > 0) and "UPGRADE" or "NOT_UPGRADE"
+  end
+  return {
+    context = ctx.key, margin = margin, band = band, bandSource = worst,
+    state = state, decisive = decisive,
+    cp = cp, ep = ep,
+  }
+end
+
+local function drivingTerm(cp, ep)
+  local axes = {
+    { "spell power", math.abs(math.log(cp.spTerm / ep.spTerm)) },
+    { "spell hit",   math.abs(math.log(cp.hitTerm / ep.hitTerm)) },
+    { "spell crit",  math.abs(math.log(cp.critTerm / ep.critTerm)) },
+    { "spell haste", math.abs(math.log(cp.hasteTerm / ep.hasteTerm)) },
+  }
+  local bestName, bestVal = "spell power", -1
+  for _, a in ipairs(axes) do
+    if a[2] > bestVal then bestName, bestVal = a[1], a[2] end
+  end
+  return bestName
+end
+
+local function formatReason(verdict, ctx, driving, flip)
+  local label = ctx.label .. " caster DPS"
+  local flipNote = ""
+  if type(flip) == "table" then
+    local fword = (flip.state == "UPGRADE") and "an upgrade" or "not an upgrade"
+    flipNote = " It reads as " .. fword .. " for "
+      .. C.CONTEXTS[flip.context].label:lower() .. " caster DPS."
+  end
+  if verdict.state == "SIDEGRADE" then
+    return label .. ": under the band either way — pick the one you like." .. flipNote
+  end
+  local pct = string.format("%+.1f%%", verdict.margin * 100)
+  if verdict.state == "UPGRADE" then
+    return label .. ": an upgrade (" .. pct .. ", driven by " .. driving .. ")." .. flipNote
+  end
+  return label .. ": not an upgrade (" .. pct .. ", driven by " .. driving .. ")." .. flipNote
+end
+
+--- Pure counterfactual caster DPS judge.
+--- Returns `{ model="caster", state, reason, driving, margin, band, context, confidence }`
+--- or `nil, why, cause` when refused.
+function C.judge(candStats, eqStats, spec, totals)
+  local prof = resolveProfile(spec)
+  if prof == nil then return nil, "spec is not a caster DPS profile", "not_caster_spec" end
+
+  local cs, cWhy, cCause = resolveCasterTotals(spec, totals)
+  if cs == nil then return nil, cWhy, cCause end
+
+  local cand = type(candStats) == "table" and candStats or {}
+  local eq   = type(eqStats)   == "table" and eqStats   or {}
+  local pWhy, pCause = checkPair(cand, eq, prof)
+  if pWhy ~= nil then return nil, pWhy, pCause end
+
+  local effCs = {}
+  for k, v in pairs(cs) do effCs[k] = v end
+  if type(spec.playerHit) == "number" then effCs.hit = spec.playerHit end
+  if effCs.level == nil then
+    effCs.level = num(totals.level) and totals.level or (num(spec.level) and spec.level or 60)
+  end
+
+  local candSchools, zeroSchools = {}, {}
+  for _, sw in ipairs(SCHOOL_WORDS) do
+    candSchools[sw] = delta(cand, eq, sw)
+    zeroSchools[sw] = 0
+  end
+
+  local candD = {
+    dSpellPower = delta(cand, eq, "SpellPower") + delta(cand, eq, "SpellDamage"),
+    dHitPct     = delta(cand, eq, "Hit") / C.HIT_RATING_PER_PCT,
+    dCritPct    = delta(cand, eq, "Crit") / C.CRIT_RATING_PER_PCT,
+    dHastePct   = delta(cand, eq, "Haste") / C.HASTE_RATING_PER_PCT,
+    dInt        = delta(cand, eq, "Intellect"),
+    schools     = candSchools,
+  }
+  local zeroD = {
+    dSpellPower = 0, dHitPct = 0, dCritPct = 0, dHastePct = 0, dInt = 0,
+    schools = zeroSchools,
+  }
+
+  local ctxKey = (type(spec.context) == "string" and C.CONTEXTS[spec.context]) and spec.context or "leveling"
+  local ctx = C.CONTEXTS[ctxKey]
+  local verdict = evaluateContext(effCs, prof, ctx, candD, zeroD)
+  if verdict == nil then
+    return nil, "the caster model could not produce a positive output", "no_output"
+  end
+
+  local byContext, flip = {}, nil
+  for _, key in ipairs(C.CONTEXT_ORDER) do
+    local v = (key == ctxKey) and verdict or evaluateContext(effCs, prof, C.CONTEXTS[key], candD, zeroD)
+    if v ~= nil then
+      byContext[key] = v
+      if flip == nil and v.decisive and verdict.decisive and (v.margin > 0) ~= (verdict.margin > 0) then
+        flip = { context = key, state = v.state, margin = v.margin }
+      end
+    end
+  end
+
+  local driving = drivingTerm(verdict.cp, verdict.ep)
+  local reason = formatReason(verdict, ctx, driving, flip)
+  local confidence = (effCs.level == 60) and "model" or "low"
+  return {
+    model = "caster",
+    state = verdict.state,
+    reason = reason,
+    driving = driving,
+    margin = verdict.margin,
+    band = verdict.band,
+    bandSource = verdict.bandSource,
+    context = ctxKey,
+    confidence = confidence,
+    byContext = byContext,
+    flip = flip,
+    buffed = totals.buffed == true,
+  }
+end
+
+-- Register cleanly into Verdict.models (zero edits to vendored files!)
+local function registerWithVerdict()
+  local V = rawget(_G, "Verdict")
+  if type(V) ~= "table" then return end
+  if type(V.registerModel) == "function" then
+    pcall(V.registerModel, C)
+  else
+    V.models = V.models or {}
+    local found = false
+    for _, m in ipairs(V.models) do
+      if m == C or (type(m) == "table" and m.name == C.name) then found = true break end
+    end
+    if not found then V.models[#V.models + 1] = C end
+  end
+end
+registerWithVerdict()
+
+-- Out-of-combat cache invalidation (self-armed on ADDON_LOADED; zero work before load)
+do
+  local cf = rawget(_G, "CreateFrame")
+  if type(cf) == "function" then
+    local okB, boot = pcall(cf, "Frame")
+    if okB and type(boot) == "table" then
+      if type(boot.RegisterEvent) == "function" then
+        pcall(boot.RegisterEvent, boot, "ADDON_LOADED")
+      end
+      if type(boot.SetScript) == "function" then
+        pcall(boot.SetScript, boot, "OnEvent", function(_, event, arg1)
+          if event == "ADDON_LOADED" and arg1 == addonName then
+            registerWithVerdict()
+            local okE, evf = pcall(cf, "Frame")
+            if okE and type(evf) == "table" and type(evf.RegisterEvent) == "function" then
+              for _, ev in ipairs({
+                "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED",
+              }) do
+                pcall(evf.RegisterEvent, evf, ev)
+              end
+              if type(evf.RegisterUnitEvent) == "function" then
+                pcall(evf.RegisterUnitEvent, evf, "UNIT_STATS", "player")
+                pcall(evf.RegisterUnitEvent, evf, "UNIT_SPELL_HASTE", "player")
+              end
+              if type(evf.SetScript) == "function" then
+                pcall(evf.SetScript, evf, "OnEvent", function()
+                  if not inCombat() then C._cachedCaster = nil end
+                end)
+              end
+            end
+            if type(boot.UnregisterEvent) == "function" then
+              pcall(boot.UnregisterEvent, boot, "ADDON_LOADED")
+            end
+          end
+        end)
+      end
+    end
+  end
+end
+
+return C
