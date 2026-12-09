@@ -139,6 +139,11 @@ local aboutLine = type(aboutBlock) == "string" and aboutBlock:match("Touchstone 
 print("about    = " .. tostring(aboutLine))
 
 -- The diagnostics header. The module is loaded, so the report is real.
+-- The builder's EXISTENCE is asserted outright (audit round 2): a missing
+-- builder must fail this spec by name, not slip through as a nil line the
+-- surface check happens to catch downstream.
+check(type(SF.BuildDiagnosticsReportLines) == "function",
+  "SF.BuildDiagnosticsReportLines exists (the diagnostics builder is present)")
 local diagLine = nil
 if type(SF.BuildDiagnosticsReportLines) == "function" then
   local ok, lines = pcall(SF.BuildDiagnosticsReportLines)

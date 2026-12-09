@@ -8,7 +8,12 @@
 -- row claiming a running module that never started.
 --
 -- What this pins, driving the real refusal (MightiePackTouchstoneSkip
--- set, EnableModules, then SyncOptionsRows):
+-- set, EnableModules, then SyncOptionsRows). The detection record the
+-- harness installs on pkg.TouchstoneDetection models Bootstrap.detect()
+-- faithfully (audit round 2, B13 reads it as a second witness):
+-- present = true with the detector's path when the standalone is
+-- installed, present = false when a detector answers "absent", and
+-- present = nil with path "unknown" when no detector exists:
 --   * the saved setting keeps its meaning — IsModuleEnabled still
 --     answers true; the running state is a SEPARATE check
 --     (pkg.IsModuleInert);
@@ -84,8 +89,10 @@ end
 local INERT_WORD = "inactive, standalone Touchstone installed"
 
 -- ── The refusal: standalone folder installed, module saved on ─────────
+-- The record Bootstrap.detect() writes when a detector finds the
+-- standalone folder: present = true, path = the detector that answered.
 MightiePackTouchstoneSkip = true
-pkg.TouchstoneDetection = { path = "spec harness" }
+pkg.TouchstoneDetection = { path = "C_AddOns.DoesAddOnExist", present = true, skip = true }
 check(pcall(pkg.EnableModules), "EnableModules runs")
 local def = pkg.modules and pkg.modules.Touchstone
 check(type(def) == "table" and def.inert == true,
@@ -112,7 +119,10 @@ check(type(boxes.GearFor) == "table" and boxes.GearFor:IsShown() == false,
   "the Gear-for button is hidden too")
 
 -- ── Recovery: skip cleared, the module really starts ──────────────────
+-- The record Bootstrap.detect() writes when a detector answers
+-- "absent": present = false. B13 trusts exactly this answer.
 MightiePackTouchstoneSkip = nil
+pkg.TouchstoneDetection = { path = "C_AddOns.DoesAddOnExist", present = false, skip = false }
 check(pcall(pkg.EnableModules), "EnableModules runs again")
 check(type(def) == "table" and def.inert == nil,
   "a successful Enable clears the inert mark")
@@ -123,6 +133,33 @@ check(panelSays("on"), "the state word reads 'on' again")
 check(not panelSays(INERT_WORD), "the inert word is gone")
 check(boxes.GearForRow:IsShown() == true and boxes.GearFor:IsShown() == true,
   "Gear-for is shown again while Touchstone runs")
+
+-- ── No detector: the answer is unknown, and unknown stays inert ───────
+-- Bootstrap.detect() with no detector at all: present = nil, path
+-- "unknown". Even with the global skip copy lost, B13's second witness
+-- (the record itself) keeps the module inert — never a double load on
+-- a guess.
+MightiePackTouchstoneSkip = nil
+pkg.TouchstoneDetection = { path = "unknown", present = nil, skip = true }
+-- A fresh session: Bootstrap re-detects at load and Enable re-runs, so
+-- the harness clears the loaded mark the successful Enable left behind.
+def.loaded = nil
+check(pcall(pkg.EnableModules), "EnableModules runs with unknown detection")
+check(type(def) == "table" and def.inert == true,
+  "unknown detection keeps the module inert (B13's second witness)")
+if type(pkg.IsModuleInert) == "function" then
+  check(pkg.IsModuleInert("Touchstone") == true,
+    "the running-state check reports inert on unknown detection")
+end
+pkg.SyncOptionsRows()
+check(type(boxes.Touchstone) == "table" and boxes.Touchstone:GetChecked() == false,
+  "the box is unticked while detection is unknown")
+
+-- Restore the known-absent record so the saved-off leg starts clean.
+pkg.TouchstoneDetection = { path = "C_AddOns.DoesAddOnExist", present = false, skip = false }
+check(pcall(pkg.EnableModules), "EnableModules runs once a detector can answer again")
+check(type(def) == "table" and def.inert == nil,
+  "a detector answering 'absent' clears the inert mark again")
 
 -- ── Saved off: the ordinary off state, unchanged ───────────────────────
 pkg.SetModuleEnabled("Touchstone", false)

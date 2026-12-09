@@ -250,6 +250,180 @@ check(ok, "(h) back to the C_AddOns-only shape: no error")
 check(st:find("version 0.3.0", 1, true) ~= nil,
   "(h) the same loaded package reads C_AddOns again (no cached provider)")
 
+-- ════════════════════════════════════════════════════════════════════
+-- (i) The Interface field as the 16001 client actually returns it: a
+--     NUMBER, not a string. Jeremy probed GetBuildInfo() live —
+--     "1.60.1 71309 Dec  4 2026 16001" — and C_AddOns.GetAddOnMetadata
+--     hands the TOC's Interface back the same way, so the string-only
+--     guard rejected a perfectly good value and /mp status printed
+--     "interface unknown" on the .84 beta while the version line (a
+--     string) read fine. The widening is scoped to the Interface field:
+--     a numeric Version is still not metadata — case (g)'s guard and
+--     PackVersion's output are pinned unchanged below.
+-- ════════════════════════════════════════════════════════════════════
+GetAddOnMetadata = nil
+C_AddOns = {
+  GetAddOnMetadata = function(name, field)
+    if name ~= "MightiePack" then return nil end
+    if field == "Version" then return "0.3.0" end
+    if field == "Interface" then return 16001 end -- a NUMBER, as the client returns it
+    return nil
+  end,
+}
+st, ok = runStatus()
+check(ok, "(i) numeric Interface via C_AddOns: no error")
+check(st:find("interface 16001", 1, true) ~= nil,
+  "(i) numeric Interface via C_AddOns prints 16001 (got: " .. st:gsub("\n", " | ") .. ")")
+check(st:find("interface unknown", 1, true) == nil,
+  "(i) numeric Interface via C_AddOns: no 'interface unknown'")
+check(st:find("version 0.3.0", 1, true) ~= nil,
+  "(i) the string Version still reads beside the numeric Interface")
+check(pkg.GetAddOnMeta("MightiePack", "Interface") == "16001",
+  "(i) the helper returns the numeric Interface as the string \"16001\"")
+check(pkg.PackVersion() == "0.3.0",
+  "(i) PackVersion output is unchanged (the usual string Version)")
+
+-- The legacy provider shape gets the same widening.
+C_AddOns = nil
+GetAddOnMetadata = function(name, field)
+  if name ~= "MightiePack" then return nil end
+  if field == "Version" then return "0.3.0" end
+  if field == "Interface" then return 16001 end
+  return nil
+end
+st, ok = runStatus()
+check(ok, "(i) numeric Interface via the legacy global: no error")
+check(st:find("interface 16001", 1, true) ~= nil,
+  "(i) numeric Interface via the legacy global prints 16001")
+
+-- The widening is Interface-scoped: a numeric Version is still not
+-- metadata, even from the provider that now answers for Interface.
+C_AddOns = {
+  GetAddOnMetadata = function(_, field)
+    if field == "Version" then return 16001 end
+    if field == "Interface" then return 16001 end
+    return nil
+  end,
+}
+GetAddOnMetadata = nil
+check(pkg.GetAddOnMeta("MightiePack", "Version") == nil,
+  "(i) a numeric Version is still rejected (case (g)'s guard survives)")
+check(pkg.PackVersion() == nil,
+  "(i) PackVersion is unchanged under a numeric Version: nil, as before")
+st, ok = runStatus()
+check(ok, "(i) numeric Version + numeric Interface: no error")
+check(st:find("version unknown", 1, true) ~= nil,
+  "(i) numeric Version still degrades to unknown in the status lines")
+check(st:find("interface 16001", 1, true) ~= nil,
+  "(i) numeric Interface still prints beside the degraded Version")
+
+-- ════════════════════════════════════════════════════════════════════
+-- (j) The live .84c shape, probed by Jeremy: the metadata provider
+--     answers Version but returns NIL for Interface — on this fork
+--     C_AddOns.GetAddOnMetadata("MightiePack", "Interface") is nil even
+--     though the TOC declares 16001, so no metadata read can answer
+--     (case (i)'s numeric widening never fires: there is no value to
+--     widen). GetBuildInfo is the working source: the standard shape —
+--     "1.60.1", "71309", "Dec 4 2026", 16001, Jeremy's live probe —
+--     carries the tocversion as its 4th return, the same value
+--     BugReport's clientBits prints. The status falls back to it:
+--     metadata first, the fallback only when metadata does not answer.
+--     RED on 6c39f05: the status printed "interface unknown" here.
+-- ════════════════════════════════════════════════════════════════════
+C_AddOns = {
+  GetAddOnMetadata = function(name, field)
+    if name ~= "MightiePack" then return nil end
+    if field == "Version" then return "0.3.84c-beta" end
+    return nil -- Interface: nil on this fork, probed live
+  end,
+}
+GetAddOnMetadata = nil
+GetBuildInfo = function() return "1.60.1", "71309", "Dec 4 2026", 16001 end
+GetLocale = function() return "enUS" end
+IsAddOnLoaded = nil
+
+st, ok = runStatus()
+check(ok, "(j) metadata nil for Interface + standard GetBuildInfo: no error")
+check(st:find("interface 16001", 1, true) ~= nil,
+  "(j) the GetBuildInfo tocversion fills the interface the metadata could not (got: "
+    .. st:gsub("\n", " | ") .. ")")
+check(st:find("interface unknown", 1, true) == nil,
+  "(j) no 'interface unknown' in Jeremy's live shape")
+check(st:find("build 71309", 1, true) ~= nil,
+  "(j) build still reads from the 2nd return")
+check(st:find("client 1.60.1", 1, true) ~= nil,
+  "(j) client still reads from the 1st return")
+check(st:find("version 0.3.84c-beta", 1, true) ~= nil,
+  "(j) the Version still comes from the metadata beside the fallback")
+
+-- ════════════════════════════════════════════════════════════════════
+-- (k) Metadata still wins when it answers: the fallback fills a gap,
+--     it never overrides the designed source. Both answer shapes —
+--     string and number — beat a GetBuildInfo carrying a different
+--     tocversion.
+-- ════════════════════════════════════════════════════════════════════
+C_AddOns = {
+  GetAddOnMetadata = function(name, field)
+    if name ~= "MightiePack" then return nil end
+    if field == "Version" then return "0.3.84c-beta" end
+    if field == "Interface" then return "17000" end
+    return nil
+  end,
+}
+st, ok = runStatus()
+check(ok, "(k) string Interface + fallback present: no error")
+check(st:find("interface 17000", 1, true) ~= nil,
+  "(k) a string Interface from metadata wins over the GetBuildInfo fallback (got: "
+    .. st:gsub("\n", " | ") .. ")")
+
+C_AddOns = {
+  GetAddOnMetadata = function(name, field)
+    if name ~= "MightiePack" then return nil end
+    if field == "Version" then return "0.3.84c-beta" end
+    if field == "Interface" then return 17000 end -- a number, case (i)'s shape
+    return nil
+  end,
+}
+st, ok = runStatus()
+check(ok, "(k) numeric Interface + fallback present: no error")
+check(st:find("interface 17000", 1, true) ~= nil,
+  "(k) a numeric Interface from metadata wins over the GetBuildInfo fallback")
+
+-- ════════════════════════════════════════════════════════════════════
+-- (l) The Forever split shape has NO interface fallback: its 4th
+--     return is the BUILD, and printing the build as the interface
+--     would be a wrong number wearing the right label. With metadata
+--     silent, the interface stays unknown in this shape.
+-- ════════════════════════════════════════════════════════════════════
+C_AddOns = {
+  GetAddOnMetadata = function(name, field)
+    if name ~= "MightiePack" then return nil end
+    if field == "Version" then return "0.3.84c-beta" end
+    return nil
+  end,
+}
+GetBuildInfo = function() return "1", "60", "1", 71309 end
+st, ok = runStatus()
+check(ok, "(l) split shape + silent metadata: no error")
+check(st:find("interface unknown", 1, true) ~= nil,
+  "(l) the split shape's 4th return (the build) is never printed as the interface (got: "
+    .. st:gsub("\n", " | ") .. ")")
+check(st:find("interface 71309", 1, true) == nil,
+  "(l) no build-as-interface line")
+check(st:find("build 71309", 1, true) ~= nil,
+  "(l) the build still reads in the split shape")
+
+-- Restore the (h) string stub: the PackVersion block below runs under
+-- exactly the conditions it was written for.
+GetAddOnMetadata = nil
+C_AddOns = {
+  GetAddOnMetadata = function(_, field)
+    if field == "Version" then return "0.3.0" end
+    if field == "Interface" then return "16001" end
+    return nil
+  end,
+}
+
 -- pkg.PackVersion tracks the TOC at call time (no stale "0.3.0" constant).
 check(type(pkg.PackVersion) == "function", "pkg.PackVersion exists")
 check(pkg.PackVersion() == "0.3.0", "PackVersion follows the current C_AddOns stub")
