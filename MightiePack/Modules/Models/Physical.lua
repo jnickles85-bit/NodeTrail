@@ -1,0 +1,591 @@
+-- MightiePack / Models / Physical — Physical DPS Counterfactual Arbitration Model.
+--
+-- Phase 3 PR #1: extends Touchstone's finite-difference + parameter-uncertainty
+-- error-band methodology (Arbitration.lua) to Physical DPS across all 6 physical
+-- classes (12 profiles):
+--   * Warrior:  arms, fury
+--   * Paladin:  ret
+--   * Shaman:   enhancement
+--   * Druid:    feral_cat
+--   * Rogue:    assassination, combat, subtlety
+--   * Hunter:   beast_mastery, marksmanship, survival
+--
+-- Closed-form finite-difference model:
+--   BaseDPS(T) = WeaponDPS(T) + (AP(T) / 14) * apWeight
+--   P_hit(T)   = (1 - whiteShare) * P_yellowHit(T) + whiteShare * P_whiteHit(T)
+--   P_exp(T)   = 1 - max(0, dodgeBase - Expertise%(T))   (1.0 for Hunters)
+--   m_crit(T)  = 1 + (Crit%(T) / 100) * (CritMult - 1)
+--   m_haste(T) = 1 + (Haste%(T) / 100) * hasteWeight
+--   M(T)       = BaseDPS(T) * P_hit(T) * P_exp(T) * m_crit(T) * m_haste(T)
+--   margin     = (M(T') - M(T)) / M(T)
+--
+-- Parameter-uncertainty error band:
+--   Perturbs apWeight (+/-20%), critMult (2.0 vs 2.2), whiteShare (+/-20%),
+--   hasteWeight (+/-20%), and agi->crit level extrapolation (+/-30% away from 60).
+--   DECISIVE iff |margin| > band AND |margin| > 0.01 (same 1% floor as Arbitration).
+--
+-- Forever client guardrails:
+--   * Zero combat-log usage, zero addon comms, zero work before ADDON_LOADED.
+--   * Live totals reader (ReadTotals) runs out of combat only, screens every
+--     return with issecretvalue, and fails closed when totals are incomplete.
+--   * Unpriced stats (e.g. SpellPower, Intellect, Defense) are refused rather
+--     than silently ignored (fail-closed honesty).
+
+local addonName, pkg = ...
+
+local P = {}
+P.name = "physical"
+P.ENABLED = true
+P.FLOOR = 0.01
+
+if type(pkg) == "table" then
+  pkg.Models = pkg.Models or {}
+  pkg.Models.Physical = P
+end
+
+-- ── Class / spec physical conversion tables (Classic / Forever 1.60.1) ────
+-- apPerStr, apPerAgi: Attack Power (or Ranged AP for Hunter) per stat point.
+-- agiPerCrit60: Agility per 1% physical crit at level 60 (scales by level/60).
+-- dualWield: true when white swings suffer the 19% DW miss penalty.
+-- ranged: true for Hunter (uses RAP, ranged crit, no target dodge/expertise).
+-- whiteShare: nominal white-swing share of total damage (perturbed +/-20%).
+P.SPEC_PROFILES = {
+  WARRIOR = {
+    arms = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = false, ranged = false, whiteShare = 0.35 },
+    fury = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = true,  ranged = false, whiteShare = 0.45 },
+  },
+  PALADIN = {
+    ret  = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = false, ranged = false, whiteShare = 0.40 },
+  },
+  SHAMAN = {
+    enhancement = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = false, ranged = false, whiteShare = 0.45 },
+  },
+  DRUID = {
+    feral_cat = { apPerStr = 2, apPerAgi = 1, agiPerCrit60 = 20, dualWield = false, ranged = false, whiteShare = 0.40 },
+  },
+  ROGUE = {
+    assassination = { apPerStr = 1, apPerAgi = 1, agiPerCrit60 = 29, dualWield = true, ranged = false, whiteShare = 0.45 },
+    combat        = { apPerStr = 1, apPerAgi = 1, agiPerCrit60 = 29, dualWield = true, ranged = false, whiteShare = 0.50 },
+    subtlety      = { apPerStr = 1, apPerAgi = 1, agiPerCrit60 = 29, dualWield = true, ranged = false, whiteShare = 0.40 },
+  },
+  HUNTER = {
+    beast_mastery = { apPerStr = 0, apPerAgi = 2, agiPerCrit60 = 53, dualWield = false, ranged = true, whiteShare = 0.55 },
+    marksmanship  = { apPerStr = 0, apPerAgi = 2, agiPerCrit60 = 53, dualWield = false, ranged = true, whiteShare = 0.50 },
+    survival      = { apPerStr = 0, apPerAgi = 2, agiPerCrit60 = 53, dualWield = false, ranged = true, whiteShare = 0.45 },
+  },
+}
+
+-- Context target-defense parameters (same-level / +1..+2 / boss +3).
+P.CONTEXTS = {
+  leveling = { key = "leveling", label = "Leveling", yellowMiss = 5.0, dwPenalty = 19.0, dodge = 5.0 },
+  dungeon  = { key = "dungeon",  label = "Dungeon",  yellowMiss = 6.0, dwPenalty = 19.0, dodge = 5.5 },
+  raid     = { key = "raid",     label = "Raid",     yellowMiss = 8.0, dwPenalty = 19.0, dodge = 6.5 },
+}
+P.CONTEXT_ORDER = { "leveling", "dungeon", "raid" }
+
+P.PERTURB = {
+  apWeight    = 0.20,
+  whiteShare  = 0.20,
+  hasteWeight = 0.20,
+  critMultAlt = 2.20,
+  levelScale  = 0.30,
+}
+
+-- Parser rating units matching Verdict.statTable (Verdict.lua).
+P.HIT_RATING_PER_PCT   = 10
+P.CRIT_RATING_PER_PCT  = 14
+P.HASTE_RATING_PER_PCT = 10
+
+local PRICED_WORDS = {
+  Strength = true, Agility = true, AttackPower = true, RangedAttackPower = true,
+  Crit = true, Hit = true, Expertise = true, Haste = true, WeaponDps = true,
+  RangedDps = true,
+}
+local SURVIVAL_WORDS = {
+  Stamina = true, Armor = true,
+}
+
+local function num(v)
+  return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+local function safeIsSecret(v)
+  if v == nil then return false end
+  local fn = rawget(_G, "issecretvalue")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn, v)
+  return ok and res == true
+end
+
+local function inCombat()
+  local fn = rawget(_G, "InCombatLockdown")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn)
+  return ok and res == true
+end
+
+local function resolveProfile(spec)
+  if type(spec) ~= "table" or type(spec.class) ~= "string" then return nil, nil end
+  local byClass = P.SPEC_PROFILES[spec.class]
+  if type(byClass) ~= "table" then return nil, nil end
+  local key = spec.weightsKey
+  if type(key) ~= "string" then
+    local V = rawget(_G, "Verdict")
+    if type(V) == "table" and type(V.weightsKeyFor) == "function" then
+      local ok, wk = pcall(V.weightsKeyFor, spec)
+      if ok and type(wk) == "string" then key = wk end
+    end
+  end
+  if type(key) ~= "string" then return nil, nil end
+  return byClass[key], key
+end
+
+--- True when this model owns the given spec (physical DPS, not tank/caster/healer).
+function P.applies(spec)
+  local prof = resolveProfile(spec)
+  return prof ~= nil
+end
+
+-- ── Out-of-combat live physical totals reader ─────────────────────────────
+P._cachedPhysical = nil
+
+--- Read live physical character totals out of combat (pcall + issecretvalue).
+--- Returns `{ attackPower, weaponDps, crit, hit, expertise, haste, level }` or nil.
+function P.ReadTotals(spec)
+  if inCombat() then return P._cachedPhysical end
+  local prof = resolveProfile(spec)
+  local isRanged = type(prof) == "table" and prof.ranged == true
+
+  local secret = false
+  local function cleanNum(v)
+    if safeIsSecret(v) then secret = true; return nil end
+    if num(v) then return v end
+    return nil
+  end
+
+  local ap = nil
+  local apFn = rawget(_G, isRanged and "UnitRangedAttackPower" or "UnitAttackPower")
+  if type(apFn) == "function" then
+    local ok, base, pos, neg = pcall(apFn, "player")
+    if ok then
+      local b, p, n = cleanNum(base), cleanNum(pos), cleanNum(neg)
+      if b ~= nil then ap = b + (p or 0) + (n or 0) end
+    end
+  end
+
+  local crit = nil
+  local critFn = rawget(_G, isRanged and "GetRangedCritChance" or "GetCritChance")
+  if type(critFn) == "function" then
+    local ok, c = pcall(critFn)
+    if ok then crit = cleanNum(c) end
+  end
+
+  local weaponDps = nil
+  if isRanged then
+    local dmgFn = rawget(_G, "UnitRangedDamage")
+    if type(dmgFn) == "function" then
+      local ok, speed, minD, maxD = pcall(dmgFn, "player")
+      if ok then
+        local sp, lo, hi = cleanNum(speed), cleanNum(minD), cleanNum(maxD)
+        if sp ~= nil and sp > 0 and lo ~= nil and hi ~= nil and (lo + hi) > 0 then
+          weaponDps = ((lo + hi) / 2) / sp
+        end
+      end
+    end
+  else
+    local dmgFn = rawget(_G, "UnitDamage")
+    local spdFn = rawget(_G, "UnitAttackSpeed")
+    if type(dmgFn) == "function" and type(spdFn) == "function" then
+      local okD, minD, maxD = pcall(dmgFn, "player")
+      local okS, mainSpeed = pcall(spdFn, "player")
+      if okD and okS then
+        local lo, hi, sp = cleanNum(minD), cleanNum(maxD), cleanNum(mainSpeed)
+        if sp ~= nil and sp > 0 and lo ~= nil and hi ~= nil and (lo + hi) > 0 then
+          -- UnitDamage includes AP contribution; subtract AP/14 floor safely
+          local totalDps = ((lo + hi) / 2) / sp
+          local baseOnly = (ap ~= nil) and (totalDps - (ap / 14)) or totalDps
+          if baseOnly > 1 then
+            weaponDps = baseOnly
+          else
+            weaponDps = totalDps
+          end
+        end
+      end
+    end
+  end
+
+  local hit, expertise = 0, 0
+  local V = rawget(_G, "Verdict")
+  if type(V) == "table" then
+    if type(V.playerHitPercent) == "function" then
+      local okH, h = pcall(V.playerHitPercent, "melee")
+      if okH and num(h) then hit = h end
+    end
+    if type(V.playerExpertisePercent) == "function" then
+      local okE, e = pcall(V.playerExpertisePercent)
+      if okE and num(e) then expertise = e end
+    end
+  end
+
+  local level = nil
+  local lvlFn = rawget(_G, "UnitLevel")
+  if type(lvlFn) == "function" then
+    local okL, l = pcall(lvlFn, "player")
+    if okL then level = cleanNum(l) end
+  end
+
+  if secret then return nil end
+  if not num(ap) or not num(crit) or not num(weaponDps) or weaponDps <= 0 then
+    return nil
+  end
+  local snap = {
+    attackPower = ap,
+    weaponDps = weaponDps,
+    crit = crit,
+    hit = hit,
+    expertise = expertise,
+    haste = 0,
+    level = level,
+  }
+  P._cachedPhysical = snap
+  return snap
+end
+
+-- ── Refusal ladder (fail-closed) ──────────────────────────────────────────
+local function resolvePhysicalTotals(spec, totals)
+  if type(totals) ~= "table" then return nil, "no totals: the model needs the character's own numbers", "no_totals" end
+  if totals.secret == true then return nil, "totals are secret: the client would not hand them over", "secret_totals" end
+  local phys = type(totals.physical) == "table" and totals.physical or nil
+  if phys == nil then
+    phys = P.ReadTotals(spec)
+  end
+  if type(phys) ~= "table" then
+    return nil, "physical totals are incomplete: attackPower, weaponDps and crit are required", "incomplete_totals"
+  end
+  if not num(phys.attackPower) or phys.attackPower < 0 then
+    return nil, "physical totals are incomplete: attackPower is not a number", "incomplete_totals"
+  end
+  if not num(phys.weaponDps) or phys.weaponDps <= 0 then
+    return nil, "physical totals are incomplete: weaponDps is not positive", "incomplete_totals"
+  end
+  if not num(phys.crit) or phys.crit < 0 then
+    return nil, "physical totals are incomplete: crit is not a number", "incomplete_totals"
+  end
+  return phys, nil, nil
+end
+
+local function checkPair(cand, eq)
+  local moved, pricedMove, unpriced = false, false, nil
+  local seen = {}
+  for _, side in ipairs({ cand, eq }) do
+    for word in pairs(side) do
+      if type(word) == "string" and not seen[word] then
+        seen[word] = true
+        local cv = num(cand[word]) and cand[word] or 0
+        local ev = num(eq[word]) and eq[word] or 0
+        if cv ~= ev then
+          moved = true
+          if PRICED_WORDS[word] then
+            pricedMove = true
+          elseif not SURVIVAL_WORDS[word] then
+            unpriced = unpriced or word
+          end
+        end
+      end
+    end
+  end
+  if not moved then return "the pair moves nothing: there is no trade to arbitrate", "moves_nothing" end
+  if unpriced ~= nil then
+    return "the pair moves " .. unpriced .. ", which the physical model does not price", "moves_unpriced"
+  end
+  if not pricedMove then return "the pair moves no physical DPS stat", "not_physical_pair" end
+  return nil, nil
+end
+
+-- ── Core finite-difference output M(T) ────────────────────────────────────
+local function delta(cand, eq, word)
+  return (num(cand[word]) and cand[word] or 0) - (num(eq[word]) and eq[word] or 0)
+end
+
+local function computeOutput(phys, prof, ctx, d, p)
+  p = p or {}
+  local apWeight = p.apWeight or 1.0
+  local critMult = p.critMult or 2.0
+  local hasteWeight = p.hasteWeight or 0.75
+  local whiteShare = prof.whiteShare * (p.whiteShareScale or 1.0)
+  if whiteShare < 0 then whiteShare = 0 elseif whiteShare > 1 then whiteShare = 1 end
+
+  local level = num(phys.level) and phys.level or 60
+  local agiPerCrit = prof.agiPerCrit60 * (level / 60)
+  if agiPerCrit < 1 then agiPerCrit = 1 end
+  local agiCritSlope = (1 / agiPerCrit) * (p.agiCritScale or 1.0)
+
+  local ap = phys.attackPower + d.dAP
+  if ap < 0 then ap = 0 end
+  local wdps = phys.weaponDps + d.dWeaponDps
+  if wdps <= 0 then return nil end
+
+  local baseDps = wdps + (ap / 14) * apWeight
+  if baseDps <= 0 then return nil end
+
+  local hitPct = (num(phys.hit) and phys.hit or 0) + d.dHitPct
+  if hitPct < 0 then hitPct = 0 end
+  local yellowMiss = ctx.yellowMiss - hitPct
+  if yellowMiss < 0 then yellowMiss = 0 end
+  local pYellowHit = 1 - (yellowMiss / 100)
+
+  local whiteMissBase = prof.dualWield and (ctx.yellowMiss + ctx.dwPenalty) or ctx.yellowMiss
+  local whiteMiss = whiteMissBase - hitPct
+  if whiteMiss < 0 then whiteMiss = 0 end
+  local pWhiteHit = 1 - (whiteMiss / 100)
+
+  local pHit = (1 - whiteShare) * pYellowHit + whiteShare * pWhiteHit
+  if pHit <= 0 then return nil end
+
+  local pExp = 1.0
+  if not prof.ranged then
+    local expPct = (num(phys.expertise) and phys.expertise or 0) + d.dExpPct
+    if expPct < 0 then expPct = 0 end
+    local dodge = ctx.dodge - expPct
+    if dodge < 0 then dodge = 0 end
+    pExp = 1 - (dodge / 100)
+  end
+  if pExp <= 0 then return nil end
+
+  local critPct = phys.crit + d.dCritPct + d.dAgi * agiCritSlope
+  if critPct < 0 then critPct = 0 end
+  if critPct > 100 then critPct = 100 end
+  local mCrit = 1 + (critPct / 100) * (critMult - 1)
+  if mCrit <= 0 then return nil end
+
+  local hastePct = (num(phys.haste) and phys.haste or 0) + d.dHastePct
+  if hastePct < 0 then hastePct = 0 end
+  local mHaste = 1 + (hastePct / 100) * hasteWeight
+  if mHaste <= 0 then return nil end
+
+  local M = baseDps * pHit * pExp * mCrit * mHaste
+  if not num(M) or M <= 0 then return nil end
+  return M, {
+    baseDps = baseDps, pHit = pHit, pExp = pExp, mCrit = mCrit, mHaste = mHaste,
+  }
+end
+
+local function perturbations(phys, d)
+  local pt = P.PERTURB
+  local out = {
+    { name = "AP share +20%",        p = { apWeight = 1 + pt.apWeight } },
+    { name = "AP share -20%",        p = { apWeight = 1 - pt.apWeight } },
+    { name = "crit multiplier 2.2",  p = { critMult = pt.critMultAlt } },
+    { name = "white share +20%",     p = { whiteShareScale = 1 + pt.whiteShare } },
+    { name = "white share -20%",     p = { whiteShareScale = 1 - pt.whiteShare } },
+  }
+  if d.dHastePct ~= 0 then
+    out[#out + 1] = { name = "haste scaling +20%", p = { hasteWeight = 0.75 * (1 + pt.hasteWeight) } }
+    out[#out + 1] = { name = "haste scaling -20%", p = { hasteWeight = 0.75 * (1 - pt.hasteWeight) } }
+  end
+  local level = num(phys.level) and phys.level or 60
+  if d.dAgi ~= 0 and level ~= 60 then
+    out[#out + 1] = { name = "Agi->Crit level extrapolation +30%", p = { agiCritScale = 1 + pt.levelScale } }
+    out[#out + 1] = { name = "Agi->Crit level extrapolation -30%", p = { agiCritScale = 1 - pt.levelScale } }
+  end
+  return out
+end
+
+local function evaluateContext(phys, prof, ctx, candD, zeroD)
+  local c0, cp = computeOutput(phys, prof, ctx, candD, nil)
+  local e0, ep = computeOutput(phys, prof, ctx, zeroD, nil)
+  if c0 == nil or e0 == nil then return nil end
+  local margin = (c0 - e0) / e0
+  if not num(margin) then return nil end
+
+  local band, worst = 0, nil
+  for _, item in ipairs(perturbations(phys, candD)) do
+    local c = computeOutput(phys, prof, ctx, candD, item.p)
+    local e = computeOutput(phys, prof, ctx, zeroD, item.p)
+    if c ~= nil and e ~= nil then
+      local spread = math.abs((c - e) / e - margin)
+      if spread > band then band, worst = spread, item.name end
+    end
+  end
+
+  local decisive = math.abs(margin) > band and math.abs(margin) > P.FLOOR
+  local state = "SIDEGRADE"
+  if decisive then
+    state = (margin > 0) and "UPGRADE" or "NOT_UPGRADE"
+  end
+  return {
+    context = ctx.key, margin = margin, band = band, bandSource = worst,
+    state = state, decisive = decisive,
+    cp = cp, ep = ep,
+  }
+end
+
+local function drivingTerm(cp, ep)
+  local axes = {
+    { "attack power", math.abs(math.log(cp.baseDps / ep.baseDps)) },
+    { "hit",          math.abs(math.log(cp.pHit / ep.pHit)) },
+    { "expertise",    math.abs(math.log(cp.pExp / ep.pExp)) },
+    { "crit",         math.abs(math.log(cp.mCrit / ep.mCrit)) },
+    { "haste",        math.abs(math.log(cp.mHaste / ep.mHaste)) },
+  }
+  local bestName, bestVal = "attack power", -1
+  for _, a in ipairs(axes) do
+    if a[2] > bestVal then bestName, bestVal = a[1], a[2] end
+  end
+  return bestName
+end
+
+local function formatReason(verdict, ctx, driving, flip)
+  local label = ctx.label .. " physical DPS"
+  local flipNote = ""
+  if type(flip) == "table" then
+    local fword = (flip.state == "UPGRADE") and "an upgrade" or "not an upgrade"
+    flipNote = " It reads as " .. fword .. " for "
+      .. P.CONTEXTS[flip.context].label:lower() .. " physical DPS."
+  end
+  if verdict.state == "SIDEGRADE" then
+    return label .. ": under the band either way — pick the one you like." .. flipNote
+  end
+  local pct = string.format("%+.1f%%", verdict.margin * 100)
+  if verdict.state == "UPGRADE" then
+    return label .. ": an upgrade (" .. pct .. ", driven by " .. driving .. ")." .. flipNote
+  end
+  return label .. ": not an upgrade (" .. pct .. ", driven by " .. driving .. ")." .. flipNote
+end
+
+--- Pure counterfactual physical DPS judge.
+--- Returns verdict table `{ state, reason, driving, margin, band, context, confidence }`
+--- or `nil, why, cause` when refused.
+function P.judge(candStats, eqStats, spec, totals)
+  local prof = resolveProfile(spec)
+  if prof == nil then return nil, "spec is not a physical DPS profile", "not_physical_spec" end
+
+  local phys, tWhy, tCause = resolvePhysicalTotals(spec, totals)
+  if phys == nil then return nil, tWhy, tCause end
+
+  local cand = type(candStats) == "table" and candStats or {}
+  local eq   = type(eqStats)   == "table" and eqStats   or {}
+  local pWhy, pCause = checkPair(cand, eq)
+  if pWhy ~= nil then return nil, pWhy, pCause end
+
+  -- Resolve live hit/expertise overrides from spec (unit tests or live client)
+  local effPhys = {}
+  for k, v in pairs(phys) do effPhys[k] = v end
+  if type(spec.playerHitPercent) == "number" then effPhys.hit = spec.playerHitPercent end
+  if type(spec.playerExpertisePercent) == "number" then effPhys.expertise = spec.playerExpertisePercent end
+  if effPhys.level == nil then
+    effPhys.level = num(totals.level) and totals.level or (num(spec.level) and spec.level or 60)
+  end
+
+  local dStr = delta(cand, eq, "Strength")
+  local dAgi = delta(cand, eq, "Agility")
+  local dAPDirect = delta(cand, eq, "AttackPower")
+  if prof.ranged then
+    dAPDirect = dAPDirect + delta(cand, eq, "RangedAttackPower")
+  end
+  local candD = {
+    dAP        = dStr * prof.apPerStr + dAgi * prof.apPerAgi + dAPDirect,
+    dAgi       = dAgi,
+    dHitPct    = delta(cand, eq, "Hit") / P.HIT_RATING_PER_PCT,
+    dCritPct   = delta(cand, eq, "Crit") / P.CRIT_RATING_PER_PCT,
+    dExpPct    = delta(cand, eq, "Expertise"),
+    dHastePct  = delta(cand, eq, "Haste") / P.HASTE_RATING_PER_PCT,
+    dWeaponDps = delta(cand, eq, prof.ranged and "RangedDps" or "WeaponDps"),
+  }
+  local zeroD = { dAP = 0, dAgi = 0, dHitPct = 0, dCritPct = 0, dExpPct = 0, dHastePct = 0, dWeaponDps = 0 }
+
+  local ctxKey = (type(spec.context) == "string" and P.CONTEXTS[spec.context]) and spec.context or "leveling"
+  local ctx = P.CONTEXTS[ctxKey]
+  local verdict = evaluateContext(effPhys, prof, ctx, candD, zeroD)
+  if verdict == nil then
+    return nil, "the physical model could not produce a positive output", "no_output"
+  end
+
+  local byContext, flip = {}, nil
+  for _, key in ipairs(P.CONTEXT_ORDER) do
+    local v = (key == ctxKey) and verdict or evaluateContext(effPhys, prof, P.CONTEXTS[key], candD, zeroD)
+    if v ~= nil then
+      byContext[key] = v
+      if flip == nil and v.decisive and verdict.decisive and (v.margin > 0) ~= (verdict.margin > 0) then
+        flip = { context = key, state = v.state, margin = v.margin }
+      end
+    end
+  end
+
+  local driving = drivingTerm(verdict.cp, verdict.ep)
+  local reason = formatReason(verdict, ctx, driving, flip)
+  local confidence = (effPhys.level == 60) and "model" or "low"
+  return {
+    model = "physical",
+    state = verdict.state,
+    reason = reason,
+    driving = driving,
+    margin = verdict.margin,
+    band = verdict.band,
+    bandSource = verdict.bandSource,
+    context = ctxKey,
+    confidence = confidence,
+    byContext = byContext,
+    flip = flip,
+    buffed = totals.buffed == true,
+  }
+end
+
+-- Register with Verdict.models when Touchstone's Verdict is loaded
+local function registerWithVerdict()
+  local V = rawget(_G, "Verdict")
+  if type(V) ~= "table" then return end
+  if type(V.registerModel) == "function" then
+    pcall(V.registerModel, P)
+  else
+    V.models = V.models or {}
+    local found = false
+    for _, m in ipairs(V.models) do
+      if m == P or (type(m) == "table" and m.name == P.name) then found = true break end
+    end
+    if not found then V.models[#V.models + 1] = P end
+  end
+end
+registerWithVerdict()
+
+-- Out-of-combat cache invalidation (self-armed on ADDON_LOADED; zero work before load)
+do
+  local cf = rawget(_G, "CreateFrame")
+  if type(cf) == "function" then
+    local okB, boot = pcall(cf, "Frame")
+    if okB and type(boot) == "table" then
+      if type(boot.RegisterEvent) == "function" then
+        pcall(boot.RegisterEvent, boot, "ADDON_LOADED")
+      end
+      if type(boot.SetScript) == "function" then
+        pcall(boot.SetScript, boot, "OnEvent", function(_, event, arg1)
+          if event == "ADDON_LOADED" and arg1 == addonName then
+            registerWithVerdict()
+            local okE, evf = pcall(cf, "Frame")
+            if okE and type(evf) == "table" and type(evf.RegisterEvent) == "function" then
+              for _, ev in ipairs({
+                "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED",
+              }) do
+                pcall(evf.RegisterEvent, evf, ev)
+              end
+              if type(evf.RegisterUnitEvent) == "function" then
+                pcall(evf.RegisterUnitEvent, evf, "UNIT_STATS", "player")
+                pcall(evf.RegisterUnitEvent, evf, "UNIT_ATTACK_POWER", "player")
+              end
+              if type(evf.SetScript) == "function" then
+                pcall(evf.SetScript, evf, "OnEvent", function()
+                  if not inCombat() then P._cachedPhysical = nil end
+                end)
+              end
+            end
+            if type(boot.UnregisterEvent) == "function" then
+              pcall(boot.UnregisterEvent, boot, "ADDON_LOADED")
+            end
+          end
+        end)
+      end
+    end
+  end
+end
+
+return P

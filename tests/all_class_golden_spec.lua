@@ -326,6 +326,57 @@ do
     "D. Combat Rogue Hit cap flip at 5% vs 18% (got " .. tostring(vRogLow) .. " / " .. tostring(vRogCap) .. ")")
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- E. PHASE 3 SLICE — PHYSICAL DPS COUNTERFACTUAL MODEL ACROSS ALL 6 PHYSICAL CLASSES
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  local physMod = assert(loadfile(root .. "/MightiePack/Modules/Models/Physical.lua"))("MightiePack", {})
+  check(type(physMod) == "table", "E. Physical DPS model loads into golden matrix")
+  local function physTotals(ap, wdps, crit, hit, exp, stats)
+    return {
+      level = 60, pool = 0, regenCasting = 0, crit = 5, bonusHealing = 0, bonusDamage = 0, haste = 0,
+      stats = stats or TOTALS_MELEE.stats,
+      physical = { attackPower = ap, weaponDps = wdps, crit = crit, hit = hit, expertise = exp, haste = 0, level = 60 },
+    }
+  end
+  local crit1 = { "Crit1", "Plate", "500 Armor", "Equip: Improves your chance to get a critical strike by 1%." }
+  local str40 = { "Str40", "Plate", "500 Armor", "+40 Strength" }
+  local crit1M = { "Crit1M", "Mail", "350 Armor", "Equip: Improves your chance to get a critical strike by 1%." }
+  local str40M = { "Str40M", "Mail", "350 Armor", "+40 Strength" }
+  local agi45M = { "Agi45M", "Mail", "350 Armor", "+45 Agility" }
+
+  check(V.evaluate(crit1, str40,
+    { class = "WARRIOR", weightsKey = "fury", context = "raid", level = 60, playerHitPercent = 9, playerWeaponSkill = 305 },
+    nil, "Chest", physTotals(900, 55, 25, 9, 6.5)) == "NOT_UPGRADE",
+    "E. Golden Physical: Fury +1% Crit vs +40 Str => NOT_UPGRADE")
+  check(V.evaluate(
+    { "Hit2", "Plate", "500 Armor", "Equip: Improves your chance to hit by 2%." },
+    { "Str5", "Plate", "500 Armor", "+5 Strength" },
+    { class = "PALADIN", weightsKey = "ret", context = "raid", level = 60, playerHitPercent = 5, playerExpertisePercent = 6.5 },
+    nil, "Chest", physTotals(800, 60, 20, 5, 6.5)) == "UPGRADE",
+    "E. Golden Physical: Ret +2% Hit (at 5%) vs +5 Str => UPGRADE")
+  check(V.evaluate(crit1M, str40M,
+    { class = "SHAMAN", weightsKey = "enhancement", context = "raid", level = 60, playerHitPercent = 8, playerExpertisePercent = 6.5 },
+    nil, "Chest", physTotals(850, 58, 22, 8, 6.5)) == "NOT_UPGRADE",
+    "E. Golden Physical: Enhancement +1% Crit vs +40 Str => NOT_UPGRADE")
+  check(V.evaluate(
+    { "Agi30", "Leather", "220 Armor", "+30 Agility" },
+    { "Str15", "Leather", "220 Armor", "+15 Strength" },
+    { class = "DRUID", weightsKey = "feral_cat", context = "raid", level = 60, playerHitPercent = 8, playerExpertisePercent = 6.5 },
+    nil, "Chest", physTotals(850, 48, 24, 8, 6.5)) == "UPGRADE",
+    "E. Golden Physical: Feral Cat +30 Agi vs +15 Str => UPGRADE")
+  check(V.evaluate(crit1M, agi45M,
+    { class = "HUNTER", weightsKey = "beast_mastery", context = "raid", level = 60, playerHitPercent = 9 },
+    nil, "Chest", physTotals(1050, 45, 22, 9, 0, { Strength = 60, Agility = 360, Stamina = 280, Intellect = 140, Spirit = 80, Armor = 3200 })) == "NOT_UPGRADE",
+    "E. Golden Physical: BM Hunter +1% Crit vs +45 Agi => NOT_UPGRADE")
+  check(V.evaluate(
+    { "Hit1L", "Leather", "220 Armor", "Equip: Improves your chance to hit by 1%." },
+    { "Agi40L", "Leather", "220 Armor", "+40 Agility" },
+    { class = "ROGUE", weightsKey = "combat", context = "raid", level = 60, playerHitPercent = 5, playerExpertisePercent = 6.5, playerWeaponSkill = 308 },
+    nil, "Chest", physTotals(900, 52, 26, 5, 6.5)) == "NOT_UPGRADE",
+    "E. Golden Physical: Combat Rogue +1% Hit vs +40 Agi => NOT_UPGRADE")
+end
+
 if failed == 0 then
   print(string.format("all_class_golden_spec: %d check(s), 0 failed", checks))
   print("all_class_golden_spec: ok")
