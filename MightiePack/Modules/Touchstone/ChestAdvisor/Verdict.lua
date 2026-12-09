@@ -7538,13 +7538,71 @@ local function poolFromTotals(totals, spec)
 	if type(totals) == "table" and type(totals.stats) == "table" then
 		local bh = tonumber(totals.bonusHealing)
 		local bd = tonumber(totals.bonusDamage)
-		if bh == nil and bd == nil then
+		local critPool = nil
+		local defPool = nil
+		if type(spec) == "table" then
+			local prof = Verdict.profileFor(spec)
+			if type(prof) == "table" and type(prof.tiers) == "table" then
+				local hasSpell, hasPhys, hasDef = false, false, false
+				for _, tier in ipairs(prof.tiers) do
+					local ts = type(tier) == "table" and type(tier.stats) == "table" and tier.stats or nil
+					if ts then
+						for _, w in ipairs(ts) do
+							if w == "Healing" or w == "SpellDamage" or w == "SpellPower"
+								or w == "FirePower" or w == "FrostPower" or w == "ShadowPower"
+								or w == "ArcanePower" or w == "NaturePower" then
+								hasSpell = true
+							elseif w == "WeaponDps" or w == "WeaponDamage"
+								or w == "RangedDps" or w == "AttackPower" then
+								hasPhys = true
+							elseif w == "Defense" then
+								hasDef = true
+							end
+						end
+					end
+				end
+				-- Spell Crit pool (rating units, matching Verdict.statTable):
+				-- readTotals captures GetSpellCritChance() in totals.crit (percent).
+				-- Fold only for caster/healer profiles (not physical/tank specs, whose
+				-- Crit is melee/ranged) and only when stats.Crit is not already set.
+				if hasSpell and not hasPhys and not hasDef and totals.stats.Crit == nil then
+					local cp = tonumber(totals.crit)
+					if type(cp) == "number" and cp > 0 then
+						local cr = Verdict.ratingFromPercent("Crit", cp)
+						if type(cr) == "number" and cr > 0 then
+							critPool = cr
+						end
+					end
+				end
+				-- Bonus Defense pool (above base 5 * level) for defensive tank profiles:
+				-- total skill includes 300 naked base at 60, which dilutes a -15
+				-- Defense loss to 3.7% and bypasses the 10% fence. Measuring against
+				-- bonus Defense above base protects crit-immunity gear from small
+				-- Stamina swaps while keeping over-cap small losses inside the fence.
+				if hasDef and totals.stats.Defense == nil then
+					local defSkill = tonumber(totals.defense)
+					if defSkill == nil then
+						defSkill = Verdict.currentCapValue("Defense", spec, "raw")
+					end
+					local lvl = tonumber(totals.level) or Verdict.playerLevel(spec)
+					if type(defSkill) == "number" and type(lvl) == "number" and lvl > 0 then
+						local bonusDef = defSkill - (5 * lvl)
+						if bonusDef > 0 then
+							defPool = bonusDef
+						end
+					end
+				end
+			end
+		end
+		if bh == nil and bd == nil and critPool == nil and defPool == nil then
 			live = totals.stats
 		else
 			local out = {}
 			for k, x in pairs(totals.stats) do out[k] = x end
 			if bh ~= nil then out.Healing = bh end
 			if bd ~= nil then out.SpellDamage = bd end
+			if critPool ~= nil then out.Crit = critPool end
+			if defPool ~= nil then out.Defense = defPool end
 			live = out
 		end
 	end
