@@ -610,7 +610,6 @@ function T.ArtFlat(tex, slot)
   local r, g, b, a = T.R(spec.flat)
   local ok = pcall(tex.SetColorTexture, tex, r, g, b, a)
   if not ok then return false end
-  tex._diagPlateColor = { r = r, g = g, b = b, a = a }
   if type(tex.Show) == "function" then pcall(tex.Show, tex) end
   return true
 end

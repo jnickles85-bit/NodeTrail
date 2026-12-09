@@ -110,12 +110,6 @@ end
 -- StatForgeDB.ui.* or any other existing position/scale key.
 W.POS_KEY = "windowPos"
 
--- Diagnostic counters (v0.3.84e-beta, instrumentation only): how many
--- times W._Ensure was entered, and how many window builds completed
--- (the frame was cached). Read by /mp platediag; they change nothing.
-W._diagBuildEntries = 0
-W._diagBuildRuns = 0
-
 -- The vendored body's own chrome (a 40px title bar, a close button, a bordered
 -- content frame) is not recognised from here any more (card t_07f778ca, review
 -- 2). The pack tells the body it is hosted — SF.SetHostedChrome(true) — and the
@@ -1166,7 +1160,6 @@ local function buildWindow()
   call(f, "Hide")
   -- The build completed: only NOW is the frame cached (audit round 2, B4).
   W.frame = f
-  W._diagBuildRuns = (W._diagBuildRuns or 0) + 1
   return f
 end
 
@@ -1176,7 +1169,6 @@ end
 --- the in-progress marker is cleared, the error is recorded on W._error,
 --- and the next call retries the whole build.
 function W._Ensure()
-  W._diagBuildEntries = (W._diagBuildEntries or 0) + 1
   if type(W.frame) == "table" then return W.frame end
   if W._building then return W._inProgress end
   W._building = true
