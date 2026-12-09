@@ -10580,7 +10580,6 @@ local HEALER_V2_FALLBACK_CAUSE = {
 	no_spell_cast_time = true,
 	no_spell_measurement = true,
 	no_spell_base = true,
-	spirit_slope_unmeasured = true,
 }
 
 function Verdict.arbitrateModel(candStats, eqStats, spec, totals)

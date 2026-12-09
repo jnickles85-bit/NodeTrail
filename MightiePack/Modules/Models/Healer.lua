@@ -24,6 +24,9 @@
 --     Holy Light pairs. Healer v2 steps in cleanly when v1 declines for missing
 --     spell records, unmeasured Spirit slopes, or Crit/Haste/MP5 trades — and
 --     NEVER bypasses no_totals / secret_totals / incomplete_totals / no_role.
+--   * Spirit is priced only from a MEASURED regen slope (`totals.spiritSlope`);
+--     with none, the pair is refused (`spirit_slope_unmeasured`) rather than
+--     valued on an assumed constant. Touchstone §8.8 makes the same refusal.
 --   * Non-healing stats (Strength, Agility, AttackPower, Defense, Hit, Expertise,
 --     SpellDamage-only, SpellPenetration) are refused (`moves_unpriced`).
 --   * Out-of-combat `ReadTotals` screens every client return with `issecretvalue`
@@ -48,40 +51,39 @@ end
 -- coef: spell-power / healing coefficient per cast.
 -- critMult: healing crit multiplier (1.5x base).
 -- critRefund: fraction of spell mana refunded on crit (Paladin Illumination ~0.60).
--- castingSpiritFrac: fraction of base Spirit regen active while casting (Meditation/Intensity).
 -- spPerSpirit: bonus Healing per point of Spirit (Holy Priest Spiritual Guidance).
 -- intPerCrit60: Intellect per 1% Spell Crit at level 60.
 H.SPEC_PROFILES = {
   PALADIN = {
     holy = {
       baseHeal60 = 1350, cost60 = 380, castTime = 2.5, coef = 0.714,
-      critMult = 1.50, critRefund = 0.60, castingSpiritFrac = 0.10,
+      critMult = 1.50, critRefund = 0.60,
       spPerSpirit = 0.0, intPerCrit60 = 54.0,
     },
   },
   SHAMAN = {
     resto = {
       baseHeal60 = 1520, cost60 = 420, castTime = 2.5, coef = 0.714,
-      critMult = 1.50, critRefund = 0.0, castingSpiritFrac = 0.15,
+      critMult = 1.50, critRefund = 0.0,
       spPerSpirit = 0.0, intPerCrit60 = 59.5,
     },
   },
   DRUID = {
     resto = {
       baseHeal60 = 1600, cost60 = 440, castTime = 2.5, coef = 0.857,
-      critMult = 1.50, critRefund = 0.0, castingSpiritFrac = 0.25,
+      critMult = 1.50, critRefund = 0.0,
       spPerSpirit = 0.0, intPerCrit60 = 60.0,
     },
   },
   PRIEST = {
     holy = {
       baseHeal60 = 1550, cost60 = 430, castTime = 2.5, coef = 0.857,
-      critMult = 1.50, critRefund = 0.0, castingSpiritFrac = 0.30,
+      critMult = 1.50, critRefund = 0.0,
       spPerSpirit = 0.20, intPerCrit60 = 59.5,
     },
     disc = {
       baseHeal60 = 1400, cost60 = 400, castTime = 2.5, coef = 0.857,
-      critMult = 1.50, critRefund = 0.0, castingSpiritFrac = 0.30,
+      critMult = 1.50, critRefund = 0.0,
       spPerSpirit = 0.0, intPerCrit60 = 59.5,
     },
   },
@@ -100,7 +102,9 @@ H.CRIT_RATING_PER_PCT  = 14
 H.HASTE_RATING_PER_PCT = 10
 H.MANA_PER_INT         = 15.0
 H.INT_BREAK            = 20
-H.BASE_SPIRIT_MPS      = 0.25 -- ~0.25 mana/sec per Spirit out of 5s rule; scaled by castingSpiritFrac
+-- NOTE: there is deliberately NO assumed Spirit -> regen constant here. Spirit
+-- enters M only through a slope MEASURED on the character; with no measurement
+-- the pair is refused (`spirit_slope_unmeasured`). See H.judge.
 
 H.PERTURB = {
   coef          = 0.20, -- +/-20% healing coefficient
@@ -394,7 +398,7 @@ local function computeOutput(hs, prof, ctx, d, p)
   local manaPool = hs.manaPool + (manaFromInt(newInt) - manaFromInt(curInt))
   if manaPool <= 0 then return nil end
 
-  local spiritSlope = H.BASE_SPIRIT_MPS * prof.castingSpiritFrac * (p.spiritScale or 1.0)
+  local spiritSlope = (hs.spiritSlope or 0) * (p.spiritScale or 1.0)
   local regen = (num(hs.regenCasting) and hs.regenCasting or 0) + (d.dMP5 / 5.0) + d.dSpirit * spiritSlope
   if regen < 0 then regen = 0 end
   local bMana = manaPool + regen * window
@@ -538,6 +542,18 @@ function H.judge(candStats, eqStats, spec, totals)
     effHs.level = num(totals.level) and totals.level or (num(spec.level) and spec.level or 60)
   end
 
+  -- Spirit prices ONLY through a slope MEASURED on the character. Touchstone's
+  -- own §8.8 rule refuses a Spirit-moving pair without one rather than guessing,
+  -- and v2 inherits that rule: an invented slope decides real gear choices while
+  -- claiming an error band it cannot honour. Both spellings are accepted —
+  -- `totals.spiritSlope` (this model's name) and `totals.spiritSlopeCasting`
+  -- (the field Touchstone's measured edge already carries).
+  effHs.spiritSlope =
+    (num(hs.spiritSlope) and hs.spiritSlope > 0 and hs.spiritSlope) or
+    (num(totals.spiritSlope) and totals.spiritSlope > 0 and totals.spiritSlope) or
+    (num(totals.spiritSlopeCasting) and totals.spiritSlopeCasting > 0 and totals.spiritSlopeCasting) or
+    nil
+
   local candD = {
     dHealing  = delta(cand, eq, "Healing") + delta(cand, eq, "SpellPower"),
     dInt      = delta(cand, eq, "Intellect"),
@@ -547,6 +563,10 @@ function H.judge(candStats, eqStats, spec, totals)
     dHastePct = delta(cand, eq, "Haste") / H.HASTE_RATING_PER_PCT,
   }
   local zeroD = { dHealing = 0, dInt = 0, dSpirit = 0, dMP5 = 0, dCritPct = 0, dHastePct = 0 }
+
+  if candD.dSpirit ~= 0 and effHs.spiritSlope == nil then
+    return nil, "Spirit moves and the regen slope is unmeasured", "spirit_slope_unmeasured"
+  end
 
   local ctxKey = (type(spec.context) == "string" and H.CONTEXTS[spec.context]) and spec.context or "leveling"
   local ctx = H.CONTEXTS[ctxKey]

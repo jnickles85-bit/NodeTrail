@@ -6,7 +6,8 @@
 --   A. Profile coverage (all 4 healer classes / 5 profiles) & exclusion of non-healers
 --   B. Multi-class healing physics across Holy Paladin (Illumination 60% crit mana
 --      refund), Resto Shaman, Resto Druid, Holy Priest (Spiritual Guidance + Meditation),
---      and Disc Priest (time-bound Haste vs mana-bound Raid), both H.judge & Verdict.evaluate
+--      and Disc Priest (time-bound Haste vs mana-bound Raid), both H.judge & Verdict.evaluate.
+--      Spirit prices ONLY from a measured totals.spiritSlope: unmeasured refuses.
 --   C. Fail-closed honesty: unpriced stats refused; secret/incomplete totals never bypass
 --      v1 decline; H.ReadTotals live reader + combat cache + issecretvalue screening;
 --      Tank.ReadTotals fails closed (def=nil) when all three defense APIs are absent
@@ -146,14 +147,42 @@ do
       .. tostring(rDruidFlip and rDruidFlip.state) .. ", flip="
       .. tostring(rDruidFlip and rDruidFlip.flip and rDruidFlip.flip.context) .. ")")
 
-  -- 4. Holy Priest: Spiritual Guidance + Meditation makes +40 Spirit worth >3x Holy Paladin!
+  -- 4. Spirit is priced ONLY from a MEASURED regen slope (Touchstone §8.8
+  --    discipline). No measurement on the totals => refused, never guessed.
   local hPriestSp = { class = "PRIEST", weightsKey = "holy", context = "raid", level = 60 }
-  local rPriestSpi = H.judge({ Spirit = 40 }, {}, hPriestSp, raidTot)
-  local rPalSpi    = H.judge({ Spirit = 40 }, {}, hPalSp,    raidTot)
-  check(type(rPriestSpi) == "table" and type(rPalSpi) == "table"
-      and rPriestSpi.margin > rPalSpi.margin * 3.0,
-    "B4. Holy Priest Spiritual Guidance + Meditation makes +40 Spirit >3x Holy Paladin value (pri="
-      .. tostring(rPriestSpi and rPriestSpi.margin) .. ", pal=" .. tostring(rPalSpi and rPalSpi.margin) .. ")")
+  local spiritSpecs = {
+    { "PALADIN", "holy"  }, { "SHAMAN", "resto" }, { "DRUID", "resto" },
+    { "PRIEST",  "holy"  }, { "PRIEST", "disc"  },
+  }
+  for _, s in ipairs(spiritSpecs) do
+    local spec = { class = s[1], weightsKey = s[2], context = "raid", level = 60 }
+    local r, _, cause = H.judge({ Spirit = 40 }, {}, spec, raidTot)
+    check(r == nil and cause == "spirit_slope_unmeasured",
+      "B4a. " .. s[1] .. "." .. s[2] .. " Spirit with no measured slope refuses as spirit_slope_unmeasured (got "
+        .. tostring(cause) .. ")")
+  end
+
+  -- ... and WITH a measured slope it prices cleanly, scaling with the measurement.
+  local function withSlope(slope)
+    local t = makeHealerTotals(6200, 450, 14.0, 0, 35, 340, 60)
+    t.spiritSlope = slope
+    return t
+  end
+  local rFull = H.judge({ Spirit = 40 }, {}, hPriestSp, withSlope(0.0375))
+  local rHalf = H.judge({ Spirit = 40 }, {}, hPriestSp, withSlope(0.0375 / 2))
+  check(type(rFull) == "table" and type(rFull.margin) == "number" and rFull.state ~= nil,
+    "B4b. Spirit with a measured spiritSlope prices cleanly (got "
+      .. tostring(rFull and rFull.state) .. ")")
+  check(type(rHalf) == "table" and rFull ~= nil and rHalf.margin < rFull.margin
+      and rHalf.margin > 0,
+    "B4b. Margin scales with the measured slope (full=" .. tostring(rFull and rFull.margin)
+      .. ", half=" .. tostring(rHalf and rHalf.margin) .. ")")
+
+  -- The gate is NARROW: a pair that does not move Spirit still prices with no slope at all.
+  local hPalNoSlope = H.judge({ Crit = 28 }, {}, hPalSp, raidTot)
+  check(type(hPalNoSlope) == "table" and hPalNoSlope.state == "UPGRADE",
+    "B4c. Non-Spirit pairs still price cleanly with no measured slope (got "
+      .. tostring(hPalNoSlope and hPalNoSlope.state) .. ")")
 
   -- 5. Disc Priest: Spell Haste helps in time-bound Dungeon (30s) and yields 0% in strictly mana-bound Raid (300s)
   local discDung = { class = "PRIEST", weightsKey = "disc", context = "dungeon", level = 60 }
