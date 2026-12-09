@@ -357,6 +357,12 @@ T.size = {
   popupH = 460,       -- the bug / idea popup's frame height
   popupEditW = 488,   -- the popup's EditBox width (the hint spans it too)
   popupEditH = 320,   -- the popup's EditBox height
+  foragerAnswerRows = 56, -- the answer panel's line pool. The column
+                      -- scrolls, so the pool is not the visible window:
+                      -- it covers the longest answer (the material
+                      -- list's own pool is 56), and an answer longer
+                      -- than the pool states its tail in the last
+                      -- slot instead of dropping it silently
   -- The ledger's columns and rows, from the approved drawing (V1 · Ledger).
   verdictGutter = 88, -- the marker above the verdict word, both in its colour
   changeCol = 110,    -- the right-aligned change column
