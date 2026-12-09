@@ -8,6 +8,12 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.3.91-beta] - 2026-12-08
+
+### Fixed
+- **The window reopens where you left it.** The pack saves the window's position as screen coordinates measured from the screen's bottom-left corner, but restored it against the parent's top-left — so after a reload the window landed in a different spot than the one it was dragged to, offset by the parent's height. The restore now anchors against the bottom-left, replaying the saved numbers exactly.
+- **Restyled text keeps its font flags.** The theme's font helper read a font's current face through a wrapper that keeps only the first result, so the font's own flags (an outline, say) never arrived and every restyle silently reset them to none. The read now goes direct, and a restyle changes the size while the flags ride through untouched.
+
 ## [0.3.84g-beta] - 2026-12-07
 
 A re-publish of 0.3.84f-beta with one small fix added (the sidebar version tag); everything in the 0.3.84f-beta, 0.3.84e-beta, 0.3.84d-beta, 0.3.84c-beta, 0.3.84b-beta and 0.3.84-beta entries below is unchanged — the platediag instrumentation included.
