@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Removed
+- The `/mp platediag` diagnostic instrumentation - the probe command, the window build counters it read, and the plate colour record, added in 0.3.79b-beta and extended in 0.3.79c-beta to find the nav plate fault - is removed. The fault it found is fixed (0.3.79d-beta: the plate is raised to BACKGROUND, sublevel 1); the probe was scaffolding and does not stay in the shipping line. Its spec goes with it.
+
 ## [0.3.92] - 2026-12-08
 
 The full release of the Dec 7–8 audit-and-reprice stack: the 0.3.71–0.3.73 and 0.3.79–0.3.92 branch betas merged to main (PRs #210–#212, #217–#228) after the betas were verified in game — the Forager list clamp, the window position restore, the hunter checks and the Sash/Chain context readings were all confirmed live on the owner's characters. One line per beta:
