@@ -98,6 +98,7 @@ W.NAV = {
   { key = "upgrades", label = "Upgrades", tab = "touchstone", page = "upgrades" },
   { key = "log", label = "Log", tab = "touchstone", page = "log" },
   { key = "options", label = "Settings", tab = "touchstone", page = "options" },
+  { key = "radar", label = "Gear Radar", tab = "touchstone", page = "radar" },
   { group = "FORAGER" },
   { key = "forager", label = "Lookup", tab = "forager" },
   { key = "settings", label = "Pack Settings", tab = "settings" },
@@ -273,6 +274,9 @@ local function navActive(key)
   if not e then return false end
   if e.page then
     if W.current ~= e.tab then return false end
+    if type(W._packPage) == "string" then
+      return e.page == W._packPage
+    end
     local SF = rawget(_G, "StatForge")
     if type(SF) == "table" and type(SF.ActiveTab) == "function" then
       local ok, page = pcall(SF.ActiveTab)

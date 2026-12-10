@@ -591,6 +591,12 @@ SlashCmdList.MIGHTIEPACK = function(msg)
         pkg.Print(line)
       end
     end
+    if type(pkg.GearRadarProbeLine) == "function" then
+      local ok, line = pcall(pkg.GearRadarProbeLine)
+      if ok and type(line) == "string" and line ~= "" then
+        pkg.Print(line)
+      end
+    end
     -- The answer is read into a local, NOT through an and/or idiom
     -- (H-1): `cond and f() or nil` turns a false return into nil, so a
     -- detector that answered "not installed" printed as "installed
@@ -618,6 +624,14 @@ SlashCmdList.MIGHTIEPACK = function(msg)
       pkg.Print("NodeTrail is installed here: /nt " .. first .. " (or /nt help).")
     else
       pkg.Print("Install NodeTrail (separate addon) for the herb and skinning diagnostics.")
+    end
+  elseif first == "radar" or first == "gear" then
+    local W = pkg.Window
+    if type(W) == "table" and type(W.Open) == "function" and type(W.SelectNav) == "function" then
+      W.Open("touchstone")
+      W.SelectNav("radar")
+    else
+      pkg.Print("gear radar unavailable (Window module did not load)")
     end
   elseif first == "bug" then
     -- Same popup as the options-panel "Report a bug" button.
