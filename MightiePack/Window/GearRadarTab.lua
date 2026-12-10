@@ -76,14 +76,14 @@ local function ensurePanel()
   call(panel, "SetAllPoints", host)
   call(panel, "Hide")
 
-  -- Header row
-  titleFS = T.Text(panel, "title", "text", "Gear Radar")
+  -- Header row (explicit TOPLEFT offsets; never anchor to panel BOTTOMLEFT)
+  titleFS = T.Text(panel, "display", "text", "Gear Radar")
   if type(titleFS) == "table" then
     call(titleFS, "SetPoint", "TOPLEFT", panel, "TOPLEFT", 0, -T.space.xs)
   end
   subFS = T.Text(panel, "small", "textMuted", "Scanning equipped slots...")
   if type(subFS) == "table" then
-    call(subFS, "SetPoint", "TOPLEFT", titleFS or panel, "BOTTOMLEFT", 0, -T.space.xs)
+    call(subFS, "SetPoint", "TOPLEFT", panel, "TOPLEFT", 0, -(T.space.lg + T.space.xs))
   end
 
   if type(T.Button) == "function" then
@@ -99,20 +99,22 @@ local function ensurePanel()
     end
   end
 
-  -- Four summary tiles across the top (matching Touchstone's summary band)
+  -- Four summary tiles across the top (matching Touchstone's 728px content column)
   local tileSpecs = {
     { key = "urgent",  label = "EMPTY / ARMOR", color = "danger"  },
     { key = "outlvl",  label = "OUTLEVELED",    color = "warning" },
     { key = "enchant", label = "NO ENCHANT",    color = "accent"  },
     { key = "clean",   label = "CLEAN SLOTS",   color = "success" },
   }
+  local tileTop = T.space.lg + T.space.md + T.space.sm
   local tileStrip = T.NewFrame("Frame", nil, panel)
   if type(tileStrip) == "table" then
-    call(tileStrip, "SetPoint", "TOPLEFT", subFS or panel, "BOTTOMLEFT", 0, -T.space.md)
-    call(tileStrip, "SetPoint", "RIGHT", panel, "RIGHT", 0, 0)
+    call(tileStrip, "SetPoint", "TOPLEFT", panel, "TOPLEFT", 0, -tileTop)
+    call(tileStrip, "SetPoint", "TOPRIGHT", panel, "TOPRIGHT", 0, -tileTop)
     call(tileStrip, "SetHeight", TILE_H)
   end
-  local tileW = 148
+  local tileW = 176
+  local contentW = tileW * 4 + T.space.sm * 3
   for i, spec in ipairs(tileSpecs) do
     local box = T.Panel(tileStrip or panel, { bg = "craftBand", edge = "hairline" })
     if type(box) == "table" then
@@ -126,7 +128,7 @@ local function ensurePanel()
       if type(lbl) == "table" then
         call(lbl, "SetPoint", "TOPLEFT", box, "TOPLEFT", T.space.sm + T.space.xs, -T.space.xs)
       end
-      local val = T.Text(box, "title", "text", "0")
+      local val = T.Text(box, "display", "text", "0")
       if type(val) == "table" then
         call(val, "SetPoint", "BOTTOMLEFT", box, "BOTTOMLEFT", T.space.sm + T.space.xs, T.space.xs)
       end
@@ -134,16 +136,18 @@ local function ensurePanel()
     end
   end
 
+  local ruleTop = tileTop + TILE_H + T.space.sm
   local listRule = T.Rule(panel, "sectionRule")
   if type(listRule) == "table" then
-    call(listRule, "SetPoint", "TOPLEFT", tileStrip or panel, "BOTTOMLEFT", 0, -T.space.sm)
-    call(listRule, "SetPoint", "RIGHT", panel, "RIGHT", 0, 0)
+    call(listRule, "SetPoint", "TOPLEFT", panel, "TOPLEFT", 0, -ruleTop)
+    call(listRule, "SetPoint", "TOPRIGHT", panel, "TOPRIGHT", 0, -ruleTop)
   end
 
   -- Scrollable slot-card list
+  local listTop = ruleTop + T.space.sm
   scrollFrame = T.NewFrame("ScrollFrame", nil, panel)
   if type(scrollFrame) == "table" then
-    call(scrollFrame, "SetPoint", "TOPLEFT", tileStrip or panel, "BOTTOMLEFT", 0, -(T.space.sm + T.space.sm))
+    call(scrollFrame, "SetPoint", "TOPLEFT", panel, "TOPLEFT", 0, -listTop)
     call(scrollFrame, "SetPoint", "BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, T.space.xs)
     call(scrollFrame, "EnableMouseWheel", true)
     call(scrollFrame, "SetScript", "OnMouseWheel", function(_, delta)
@@ -152,7 +156,7 @@ local function ensurePanel()
     end)
     scrollChild = T.NewFrame("Frame", nil, scrollFrame)
     if type(scrollChild) == "table" then
-      call(scrollChild, "SetWidth", tileW * 4 + T.space.sm * 3)
+      call(scrollChild, "SetWidth", contentW)
       call(scrollChild, "SetHeight", ROW_POOL_SIZE * (ROW_H + ROW_GAP))
       call(scrollFrame, "SetScrollChild", scrollChild)
     end
@@ -162,9 +166,8 @@ local function ensurePanel()
   for i = 1, ROW_POOL_SIZE do
     local card = T.Panel(listParent, { kind = "Button", bg = "cardBg", edge = "cardLine" })
     if type(card) == "table" then
-      call(card, "SetHeight", ROW_H)
+      call(card, "SetSize", contentW, ROW_H)
       call(card, "SetPoint", "TOPLEFT", listParent, "TOPLEFT", 0, -((i - 1) * (ROW_H + ROW_GAP)))
-      call(card, "SetPoint", "RIGHT", listParent, "RIGHT", 0, 0)
       call(card, "Hide")
 
       local strip = T.Swatch(card, "accent", T.space.xs / 2, ROW_H - T.space.sm)
@@ -232,6 +235,8 @@ local function ensurePanel()
   end
 
   TAB.panel = panel
+  TAB.titleFS = titleFS
+  TAB.subFS = subFS
   TAB.tiles = tiles
   TAB.rows = rowPool
   return panel
