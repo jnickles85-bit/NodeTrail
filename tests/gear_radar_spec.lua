@@ -227,16 +227,24 @@ do
     check(type(T.font[fontTok]) == "string",
       "C9. GearRadarTab uses valid Theme.font token '" .. fontTok .. "'")
   end
-  -- Geometry: title, subtitle, and tiles all sit strictly INSIDE the Gear Radar panel bounds
+  -- Geometry: title, subtitle, and tiles all sit strictly INSIDE the Gear Radar panel bounds.
+  -- C.Rect(nil) returns an all-zero rect, and 0 <= 0 is TRUE — so containment alone would
+  -- pass a layout with no frames at all. Every rect must also have real size.
   local pr = C.Rect(W.GearRadarTab.panel)
   local sr = C.Rect(W.GearRadarTab.subFS)
   local tr = C.Rect(W.GearRadarTab.tiles.urgent.frame)
-  check(sr.top <= pr.top and sr.bottom >= pr.bottom,
-    "C10. Gear Radar subtitle sits inside panel bounds (sub=" .. tostring(sr.top) .. ".." .. tostring(sr.bottom)
-      .. ", panel=" .. tostring(pr.top) .. ".." .. tostring(pr.bottom) .. ")")
-  check(tr.top <= pr.top and tr.bottom >= pr.bottom,
-    "C11. Gear Radar summary tiles sit inside panel bounds (tile=" .. tostring(tr.top) .. ".." .. tostring(tr.bottom)
-      .. ", panel=" .. tostring(pr.top) .. ".." .. tostring(pr.bottom) .. ")")
+  check(pr.width > 0 and pr.height > 0
+      and sr.width > 0 and sr.height > 0
+      and sr.top <= pr.top and sr.bottom >= pr.bottom,
+    "C10. Gear Radar subtitle is a real, sized rect inside panel bounds (sub=" .. tostring(sr.top) .. ".." .. tostring(sr.bottom)
+      .. " " .. tostring(sr.width) .. "x" .. tostring(sr.height)
+      .. ", panel=" .. tostring(pr.top) .. ".." .. tostring(pr.bottom) .. " " .. tostring(pr.width) .. "x" .. tostring(pr.height) .. ")")
+  check(pr.width > 0 and pr.height > 0
+      and tr.width > 0 and tr.height > 0
+      and tr.top <= pr.top and tr.bottom >= pr.bottom,
+    "C11. Gear Radar summary tiles are real, sized rects inside panel bounds (tile=" .. tostring(tr.top) .. ".." .. tostring(tr.bottom)
+      .. " " .. tostring(tr.width) .. "x" .. tostring(tr.height)
+      .. ", panel=" .. tostring(pr.top) .. ".." .. tostring(pr.bottom) .. " " .. tostring(pr.width) .. "x" .. tostring(pr.height) .. ")")
 
   -- Switching back to Upgrades hides Gear Radar cleanly
   W.SelectNav("upgrades")
