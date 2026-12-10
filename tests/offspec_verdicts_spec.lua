@@ -263,6 +263,90 @@ SlashCmdList.MIGHTIEPACK("offspec off")
 check(ChestAdvisorDB.offSpec == nil and boxes.OffSpec:GetText() == "Off",
   "E. /mp offspec off clears off-spec live")
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- F. TOUCHSTONE -> SETTINGS OFF-SPEC DROPDOWN (LIVE-SYNCED WITH PACK SETTINGS)
+-- ═══════════════════════════════════════════════════════════════════════════════
+local SF = rawget(_G, "StatForge")
+check(type(SF) == "table" and type(SF.OffSpecProvider) == "table",
+  "F. Window/TouchstoneTab wired StatForge.OffSpecProvider")
+
+-- Open Touchstone -> Settings tab inside the unified window.
+W.Open("touchstone")
+if type(W.SelectNav) == "function" then W.SelectNav("options") end
+if type(SF.ShowMain) == "function" then pcall(SF.ShowMain, "options") end
+
+local layout = type(SF.OptionsTabLayout) == "function" and SF.OptionsTabLayout() or nil
+local thost = type(layout) == "table" and layout.host or nil
+check(type(thost) == "table" and type(thost.offSpecButton) == "table",
+  "F. Touchstone Settings built offSpecButton")
+if type(thost) == "table" and type(thost.offSpecButton) == "table" then
+  check(thost.offSpecHeader:IsShown() == true and thost.offSpecRow:IsShown() == true,
+    "F. Off-spec header and row are shown when hosted with OffSpecProvider")
+  local btnText = thost.offSpecButton.label and thost.offSpecButton.label:GetText() or ""
+  check(btnText == "Off  v",
+    "F. initial Touchstone Settings Off-spec button reads 'Off  v' (got '" .. tostring(btnText) .. "')")
+
+  -- Geometry: Off-spec row sits strictly below Gear for and strictly above About.
+  local gr = C.Rect(thost.gearForRow)
+  local osr = C.Rect(thost.offSpecRow)
+  local abr = C.Rect(thost.about)
+  check(osr.width > 0 and osr.height > 0 and osr.top <= gr.bottom and abr.top <= osr.bottom,
+    ("F. Off-spec row sits between Gear for and About (gear=%.1f..%.1f, off=%.1f..%.1f, about=%.1f..%.1f)")
+      :format(gr.top, gr.bottom, osr.top, osr.bottom, abr.top, abr.bottom))
+
+  -- Click dropdown button -> menu opens with Off + class specs.
+  local onClick = thost.offSpecButton:GetScript("OnClick")
+  check(type(onClick) == "function", "F. offSpecButton has OnClick handler")
+  if onClick then onClick(thost.offSpecButton) end
+  check(thost.offSpecMenu:IsShown() == true and thost.offSpecCatcher:IsShown() == true,
+    "F. clicking offSpecButton opens menu and outside-click catcher")
+
+  local holyItem = nil
+  local offItem = nil
+  for _, item in ipairs(thost.offSpecItems or {}) do
+    if item:IsShown() then
+      if item.offSpecKey == "holy" then holyItem = item end
+      if item.offSpecKey == nil then offItem = item end
+    end
+  end
+  check(holyItem ~= nil and offItem ~= nil, "F. dropdown menu lists both 'Off' and 'Holy'")
+
+  -- Clicking Holy in Touchstone Settings updates DB, Touchstone Settings, AND Pack Settings live!
+  if holyItem then
+    local pick = holyItem:GetScript("OnClick")
+    if pick then pick(holyItem) end
+  end
+  check(ChestAdvisorDB.offSpec == "holy", "F. picking Holy in Touchstone Settings saves ChestAdvisorDB.offSpec")
+  check(thost.offSpecMenu:IsShown() == false, "F. picking an item closes the dropdown menu")
+  local afterPick = thost.offSpecButton.label and thost.offSpecButton.label:GetText() or ""
+  check(afterPick == "Holy  v",
+    "F. Touchstone Settings button updates to 'Holy  v' (got '" .. tostring(afterPick) .. "')")
+  check(boxes.OffSpec:GetText() == "Holy",
+    "F. Pack Settings Off-spec button live-syncs to 'Holy'")
+
+  -- Changing via /mp offspec live-syncs Touchstone Settings back!
+  SlashCmdList.MIGHTIEPACK("offspec prot")
+  local afterSlash = thost.offSpecButton.label and thost.offSpecButton.label:GetText() or ""
+  check(afterSlash == "Protection (Balanced)  v",
+    "F. /mp offspec prot live-syncs Touchstone Settings to 'Protection (Balanced)  v' (got '" .. tostring(afterSlash) .. "')")
+
+  -- Re-open menu and test outside-click catcher dismissal.
+  if onClick then onClick(thost.offSpecButton) end
+  check(thost.offSpecMenu:IsShown() == true, "F. menu re-opens on second click")
+  local catchDown = thost.offSpecCatcher:GetScript("OnMouseDown")
+  if catchDown then catchDown(thost.offSpecCatcher) end
+  check(thost.offSpecMenu:IsShown() == false, "F. outside click catcher closes menu")
+
+  -- Re-open and pick Off -> clears both surfaces cleanly.
+  if onClick then onClick(thost.offSpecButton) end
+  if offItem then
+    local pickOff = offItem:GetScript("OnClick")
+    if pickOff then pickOff(offItem) end
+  end
+  check(ChestAdvisorDB.offSpec == nil and boxes.OffSpec:GetText() == "Off",
+    "F. picking Off in Touchstone Settings clears off-spec and syncs Pack Settings")
+end
+
 pkg.Print = origPrint
 
 if failed == 0 then

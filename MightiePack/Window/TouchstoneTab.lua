@@ -29,6 +29,15 @@ local _, pkg = ...
 local W = pkg.Window
 local T = pkg.Theme
 local SF = rawget(_G, "StatForge")
+if type(SF) == "table" and type(pkg.OffSpec) == "table" then
+  local OS = pkg.OffSpec
+  SF.OffSpecProvider = {
+    specs = function() return OS.SpecsForPlayer() end,
+    getKey = function() return OS.GetKey() end,
+    label = function() return OS.Label() end,
+    set = function(key) return OS.Set(key) end,
+  }
+end
 local TAB = {}
 if type(W) == "table" then W.TouchstoneTab = TAB end
 
