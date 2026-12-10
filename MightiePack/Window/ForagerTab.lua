@@ -43,7 +43,7 @@ end
 TAB.HEADER_BAND_H = sizeToken("foragerBandH", 22)
 
 local ROW_H = sizeToken("foragerRowH", 18)
-local MAX_ROWS = sizeToken("foragerListRows", 56)
+local MAX_ROWS = sizeToken("foragerListRows", 80)
 local PANEL_X = sizeToken("foragerPanelX", 216)
 local LIST_W = sizeToken("foragerListW", 192)
 local ANSWER_ROWS = sizeToken("foragerAnswerRows", 56)
@@ -102,7 +102,7 @@ function TAB.ListRows(profs)
       local bucket = byKind[mat.kind]
       bucket[#bucket + 1] = mat
     end
-    for _, kind in ipairs({ "herb", "ore", "cloth", "leather" }) do
+    for _, kind in ipairs({ "herb", "ore", "cloth", "leather", "fish" }) do
       local bucket = byKind[kind]
       if bucket then
         rows[#rows + 1] = { header = TAB.KIND_LABELS[kind], dimmed = dimmed }
@@ -121,7 +121,7 @@ function TAB.ListRows(profs)
 end
 
 TAB.KIND_LABELS = {
-  herb = "Herbs", ore = "Ore", cloth = "Cloth", leather = "Leather",
+  herb = "Herbs", ore = "Ore", cloth = "Cloth", leather = "Leather", fish = "Fishing",
 }
 
 --- The answer panel's lines for a material (§7.2): zones with found
@@ -135,13 +135,17 @@ function TAB.AnswerLines(itemName, profs)
   local mat = ans.mat
   lines[#lines + 1] = { text = mat.name, token = "text" }
   if mat.skill then
-    lines[#lines + 1] = { text = "Gathering skill " .. tostring(mat.skill), token = "textDim" }
+    local skillPrefix = (mat.kind == "fish") and "Fishing skill " or "Gathering skill "
+    lines[#lines + 1] = { text = skillPrefix .. tostring(mat.skill), token = "textDim" }
   elseif mat.band then
     lines[#lines + 1] = {
       text = "Drops from level " .. tostring(mat.band[1]) .. "–" .. tostring(mat.band[2])
         .. (mat.kind == "cloth" and " humanoids" or " beasts"),
       token = "textDim",
     }
+  end
+  if type(mat.note) == "string" and mat.note ~= "" then
+    lines[#lines + 1] = { text = mat.note, token = "textMuted" }
   end
   if ans.gap then
     lines[#lines + 1] = { text = TAB.GAP_LINE, token = "textMuted" }

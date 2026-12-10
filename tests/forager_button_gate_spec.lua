@@ -68,7 +68,7 @@ local itemNames = {
   [1003] = "Empty Vial",       -- not in the guide
   [1004] = "Felcloth",         -- in the guide, no floor and no find yet
   [1005] = "Mageweave Cloth",  -- in the guide, with zones: covered
-  [1007] = "Stranglekelp",     -- a real herb the guide does not carry
+  [1007] = "Swiftthistle",     -- a real herb reagent the guide does not carry
 }
 C_Item = { GetItemInfo = function(id) return itemNames[id] end }
 
@@ -144,7 +144,7 @@ local slotB = newSlot(BASIC, { 1002, 1003 })  -- nothing covered (the screenshot
 local slotC = newSlot(BASIC, { 1004 })        -- Felcloth: in the guide, not covered yet
 local slotD = newSlot(MODIFYING, { 1005 })    -- covered material, wrong slot kind
 local slotE = newSlot(BASIC, { 1006 })        -- name not cached yet
-local slotF = newSlot(BASIC, { 1007 })        -- Stranglekelp: not in the guide
+local slotF = newSlot(BASIC, { 1007 })        -- Swiftthistle: not in the guide
 local form = newForm({ slotA, slotB, slotC, slotD, slotE, slotF })
 local mixin = { Init = function() end }
 ProfessionsRecipeSchematicFormMixin = mixin
@@ -179,7 +179,7 @@ check(slotD._fgButton == nil, "a Modifying slot gets no badge, covered or not")
 check(slotE._fgButton == nil and type(deferred[1006]) == "function",
   "an uncached name defers instead of concluding: no badge, one deferral waiting")
 check(slotF._fgButton == nil,
-  "Stranglekelp — a real herb the guide does not carry — gets no badge")
+  "Swiftthistle — a real herb reagent the guide does not carry — gets no badge")
 
 -- ── Later recipes: the hook re-evaluates every slot ────────────────────
 initHook(form)
