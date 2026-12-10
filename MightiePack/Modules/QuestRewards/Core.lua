@@ -75,9 +75,9 @@ end
 local function offSpecBackColor()
   local T = pkg.Theme
   if type(T) == "table" and type(T.R) == "function" then
-    local ok, r, g, b = pcall(T.R, "panelDeep")
+    local ok, r, g, b, a = pcall(T.R, "offSpecPillBg")
     if ok and type(r) == "number" and type(g) == "number" and type(b) == "number" then
-      return r, g, b, 0.90
+      return r, g, b, type(a) == "number" and a or 0.92
     end
   end
   return OS_BACK_FALLBACK[1], OS_BACK_FALLBACK[2], OS_BACK_FALLBACK[3], OS_BACK_FALLBACK[4]
@@ -435,6 +435,7 @@ local function hookQuestFrame(frame)
 end
 
 function QR.InstallHooks()
+  QR._installArrowGlowSuppression()
   local hooked = false
   if hookQuestFrame(activeRewardsFrame()) then hooked = true end
   if hookQuestFrame(rawget(_G, "QuestInfoRewardsFrame")) then hooked = true end
@@ -491,12 +492,41 @@ function QR.ProbeLine()
 end
 pkg.QuestRewardsProbeLine = function() return QR.ProbeLine() end
 
+-- Hide Touchstone's boxy 25x25 solid-color square glow behind the bobbing
+-- green upgrade arrow without editing pristine vendored Marks.lua. Leaves the
+-- bright arrow (__arrow) and its dark contrast backing (__dark) untouched.
+local function hideArrowGlow(arrow)
+  if type(arrow) ~= "table" then return end
+  local glow = arrow.__glow
+  if type(glow) ~= "table" then return end
+  if type(glow.SetShown) == "function" then
+    pcall(glow.SetShown, glow, false)
+  elseif type(glow.Hide) == "function" then
+    pcall(glow.Hide, glow)
+  end
+end
+
+function QR._installArrowGlowSuppression()
+  local marks = rawget(_G, "TouchstoneMarks")
+  if type(marks) ~= "table" or type(marks.Attach) ~= "function" then return false end
+  if marks.__mightiePackGlowSuppressed then return true end
+  local origAttach = marks.Attach
+  marks.Attach = function(button, ...)
+    local arrow = origAttach(button, ...)
+    hideArrowGlow(arrow)
+    return arrow
+  end
+  marks.__mightiePackGlowSuppressed = true
+  return true
+end
+
 -- ── Runtime event wiring ──────────────────────────────────────────────────
 local eventFrame
 
 function QR.EnableRuntime()
   if QR._runtime then return true end
   QR._runtime = true
+  QR._installArrowGlowSuppression()
   QR.InstallHooks()
 
   local cf = rawget(_G, "CreateFrame")
