@@ -70,15 +70,31 @@ end
 function TAB.Render()
   local host = W.hosts and W.hosts.touchstone
   if type(host) ~= "table" then return false end
+  if W._packPage == "home" and type(W.HearthTab) == "table" then
+    local fs = body(host)
+    if type(fs) == "table" then pcall(fs.Hide, fs) end
+    local main = rawget(_G, "StatForgeMainFrame")
+    if type(main) == "table" then pcall(main.Hide, main) end
+    if type(W.GearRadarTab) == "table" and type(W.GearRadarTab.Hide) == "function" then
+      pcall(W.GearRadarTab.Hide)
+    end
+    return W.HearthTab.Show()
+  end
   if W._packPage == "radar" and type(W.GearRadarTab) == "table" then
     local fs = body(host)
     if type(fs) == "table" then pcall(fs.Hide, fs) end
     local main = rawget(_G, "StatForgeMainFrame")
     if type(main) == "table" then pcall(main.Hide, main) end
+    if type(W.HearthTab) == "table" and type(W.HearthTab.Hide) == "function" then
+      pcall(W.HearthTab.Hide)
+    end
     return W.GearRadarTab.Show()
   end
   if type(W.GearRadarTab) == "table" and type(W.GearRadarTab.Hide) == "function" then
     pcall(W.GearRadarTab.Hide)
+  end
+  if type(W.HearthTab) == "table" and type(W.HearthTab.Hide) == "function" then
+    pcall(W.HearthTab.Hide)
   end
   local state = W.TouchstoneState()
   if state ~= "ready" then
@@ -130,6 +146,9 @@ if type(SF) == "table" and type(W) == "table" then
     if type(W.GearRadarTab) == "table" and type(W.GearRadarTab.Hide) == "function" then
       pcall(W.GearRadarTab.Hide)
     end
+    if type(W.HearthTab) == "table" and type(W.HearthTab.Hide) == "function" then
+      pcall(W.HearthTab.Hide)
+    end
     local opened = W.Open("touchstone")
     -- An explicit inner tab (Upgrades / Log / Settings) still wins, exactly as
     -- the vendored ShowMain's own argument did.
@@ -169,11 +188,41 @@ if type(SF) == "table" and type(W) == "table" then
     return false
   end
 
-  -- The page route (Phase 1): the pack sidebar's TOUCHSTONE entries call
-  -- this to switch the body's page. It calls the ORIGINAL SelectTab; the
-  -- vendored function itself is not replaced, so nothing that probes the
-  -- body's page state can open this window as a side effect.
+  -- The Phase 1 host seams, claimed at load so a body created later is
+  -- born hosted-shaped: the nav hook (a page switch, by any route,
+  -- repaints the pack sidebar's active entry) and the summary provider
+  -- (the body's tiles paint W.Summary's counts; the attach claims it
+  -- again, harmlessly).
+  if type(SF.SetHostNav) == "function" then
+    pcall(SF.SetHostNav, function()
+      if type(W.PaintNavAll) == "function" then pcall(W.PaintNavAll) end
+    end)
+  end
+  if type(SF.SetSummaryProvider) == "function"
+    and type(W.SummaryProvider) == "function" then
+    pcall(SF.SetSummaryProvider, W.SummaryProvider)
+  end
+end
+
+-- The page route (Phase 1 + pack-owned Home/Radar pages): defined whenever
+-- W exists — even if Touchstone (`StatForge`) is disabled or absent — so
+-- clicking Home or Gear Radar always works cleanly.
+if type(W) == "table" then
   W.SelectPage = function(page)
+    if page == "home" and type(W.HearthTab) == "table" then
+      W._packPage = "home"
+      local host = W.hosts and W.hosts.touchstone
+      local fs = type(host) == "table" and body(host) or nil
+      if type(fs) == "table" then pcall(fs.Hide, fs) end
+      local main = rawget(_G, "StatForgeMainFrame")
+      if type(main) == "table" then pcall(main.Hide, main) end
+      if type(W.GearRadarTab) == "table" and type(W.GearRadarTab.Hide) == "function" then
+        pcall(W.GearRadarTab.Hide)
+      end
+      local okShow = W.HearthTab.Show()
+      if type(W.PaintNavAll) == "function" then pcall(W.PaintNavAll) end
+      return okShow
+    end
     if page == "radar" and type(W.GearRadarTab) == "table" then
       W._packPage = "radar"
       local host = W.hosts and W.hosts.touchstone
@@ -181,11 +230,19 @@ if type(SF) == "table" and type(W) == "table" then
       if type(fs) == "table" then pcall(fs.Hide, fs) end
       local main = rawget(_G, "StatForgeMainFrame")
       if type(main) == "table" then pcall(main.Hide, main) end
-      return W.GearRadarTab.Show()
+      if type(W.HearthTab) == "table" and type(W.HearthTab.Hide) == "function" then
+        pcall(W.HearthTab.Hide)
+      end
+      local okShow = W.GearRadarTab.Show()
+      if type(W.PaintNavAll) == "function" then pcall(W.PaintNavAll) end
+      return okShow
     end
     W._packPage = nil
     if type(W.GearRadarTab) == "table" and type(W.GearRadarTab.Hide) == "function" then
       pcall(W.GearRadarTab.Hide)
+    end
+    if type(W.HearthTab) == "table" and type(W.HearthTab.Hide) == "function" then
+      pcall(W.HearthTab.Hide)
     end
     local main = rawget(_G, "StatForgeMainFrame")
     if type(main) == "table" and W._touchstoneHosted then
@@ -207,21 +264,6 @@ if type(SF) == "table" and type(W) == "table" then
       return res[1], res[2]
     end
     return false
-  end
-
-  -- The Phase 1 host seams, claimed at load so a body created later is
-  -- born hosted-shaped: the nav hook (a page switch, by any route,
-  -- repaints the pack sidebar's active entry) and the summary provider
-  -- (the body's tiles paint W.Summary's counts; the attach claims it
-  -- again, harmlessly).
-  if type(SF.SetHostNav) == "function" then
-    pcall(SF.SetHostNav, function()
-      if type(W.PaintNavAll) == "function" then pcall(W.PaintNavAll) end
-    end)
-  end
-  if type(SF.SetSummaryProvider) == "function"
-    and type(W.SummaryProvider) == "function" then
-    pcall(SF.SetSummaryProvider, W.SummaryProvider)
   end
 end
 

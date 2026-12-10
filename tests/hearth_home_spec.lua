@@ -1,0 +1,301 @@
+-- hearth_home_spec.lua — Phase 5 PR #2: Adventurer's Hearth Home Dashboard
+-- (`MightiePack/Modules/Hearth/Core.lua` + `MightiePack/Window/HearthTab.lua`).
+--
+-- Pins:
+--   A. Pure helpers (`H.FormatMoney`, `H.FormatMoneyIcons`, `H.ReadBagSpace`,
+--      `H.ReadProfessions`, `H.BuildSuggestions` priority ordering & fallback).
+--   B. Live `H.Snapshot()` out-of-combat reader, combat-lockdown cache, and
+--      `issecretvalue` screening.
+--   C. Window integration, `/mp home`, `/mp status` probe, valid Theme.font
+--      tokens, real non-zero geometry inside panel bounds, `hearth-scene.tga`
+--      backdrop, filigree corners, and interactive tile/suggestion navigation.
+--
+-- Run from the repo root:  lua5.1 tests/hearth_home_spec.lua
+
+local src = debug.getinfo(1, "S").source:gsub("^@", "")
+local root = src:match("^(.*)[/\\]tests[/\\][^/\\]+$") or "."
+
+local failed, checks = 0, 0
+local function check(cond, msg)
+  checks = checks + 1
+  if not cond then
+    failed = failed + 1
+    io.stderr:write("FAIL: " .. tostring(msg) .. "\n")
+  end
+end
+
+local C = dofile(root .. "/tests/support/wowclient.lua")
+C.Install({ width = 1920, height = 1080 })
+GetAddOnMetadata = function(name, what)
+  if name ~= "MightiePack" then return nil end
+  if what == "Version" then return "0.4.0-beta" end
+  if what == "Interface" then return "16001" end
+  return nil
+end
+tinsert, tremove, tsort = table.insert, table.remove, table.sort
+format = string.format
+wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+
+local printed = {}
+DEFAULT_CHAT_FRAME = {
+  AddMessage = function(_, m) printed[#printed + 1] = tostring(m) end,
+  GetName = function() return "ChatFrame1" end,
+}
+
+RAID_CLASS_COLORS = {
+  PALADIN = { r = 0.96, g = 0.55, b = 0.73 },
+}
+
+MightiePackDB = { modules = { Touchstone = true, Forager = true }, seen = { firstRun = true }, bugCount = 0 }
+StatForgeDB = { ui = { scale = 1 }, firstUse = false }
+
+local pkg = {}
+local toc = assert(io.open(root .. "/MightiePack/MightiePack.toc", "r"))
+local tocText = toc:read("*a")
+toc:close()
+for line in tocText:gmatch("[^\r\n]+") do
+  local t = line:gsub("^%s+", ""):gsub("%s+$", "")
+  if t ~= "" and not t:match("^##") then
+    local chunk, err = loadfile(root .. "/MightiePack/" .. t)
+    check(chunk ~= nil, "loadfile " .. t .. ": " .. tostring(err))
+    if chunk then
+      local ok, e = pcall(chunk, "MightiePack", pkg)
+      check(ok, "load " .. t .. ": " .. tostring(e))
+    end
+  end
+end
+pkg.EnableModules()
+
+local H = pkg.Hearth
+local W = pkg.Window
+local T = pkg.Theme
+local GR = pkg.GearRadar
+local FG = pkg.Forager
+local XO = pkg.XpOverlay
+
+check(type(H) == "table", "setup: pkg.Hearth loaded")
+check(type(W) == "table" and type(W.HearthTab) == "table", "setup: Window.HearthTab loaded")
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- A. PURE HELPERS & CO-PILOT SUGGESTION PRIORITY
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  check(H.FormatMoney(487215) == "48g 72s 15c", "A1. FormatMoney formats g/s/c cleanly")
+  check(H.FormatMoney(1205) == "12s 5c", "A2. FormatMoney omits zero gold")
+  check(H.FormatMoney(0) == "0c", "A3. FormatMoney formats zero copper")
+  check(H.FormatMoneyIcons(487215):find("UI-GoldIcon", 1, true) ~= nil,
+    "A4. FormatMoneyIcons includes native WoW gold coin icon")
+
+  -- Bag space reader
+  C_Container = {
+    GetContainerNumSlots = function(b) return (b == 0) and 16 or (b == 1 and 12 or 0) end,
+    GetContainerNumFreeSlots = function(b) return (b == 0) and 2 or (b == 1 and 1 or 0) end,
+  }
+  local free, total = H.ReadBagSpace()
+  check(free == 3 and total == 28,
+    ("A5. ReadBagSpace sums bags 0..4 cleanly (got %d/%d)"):format(free, total))
+
+  -- Profession reader (explicit nil holes in secondary slots)
+  GetProfessions = function() return 1, 2, nil, 4, nil, 6 end
+  GetProfessionInfo = function(slot)
+    if slot == 1 then return "Blacksmithing", "Interface\\Icons\\Trade_BlackSmithing", 225, 300 end
+    if slot == 2 then return "Mining", "Interface\\Icons\\Trade_Mining", 230, 300 end
+    if slot == 4 then return "Fishing", "Interface\\Icons\\Trade_Fishing", 165, 225 end
+    if slot == 6 then return "First Aid", "Interface\\Icons\\Spell_Holy_SealOfSacrifice", 210, 300 end
+  end
+  local profs = H.ReadProfessions()
+  check(#profs == 4 and profs[1].name == "Blacksmithing" and profs[1].rank == 225
+      and profs[3].name == "Fishing" and profs[4].name == "First Aid",
+    "A6. ReadProfessions reads 4 slots across nil holes cleanly")
+
+  -- Suggestions priority: Quest upgrade > Forager craft bridge > Urgent radar > Low bags
+  FG._profs = { Blacksmithing = 225, Mining = 230 }
+  local audit = GR.Audit({
+    level = 42,
+    classToken = "PALADIN",
+    slots = {
+      [5]  = { name = "Plate Chest", ilvl = 42, quality = 3, subType = "Plate", enchantId = 100 },
+      [10] = { name = "Gemmed Gloves", ilvl = 36, quality = 2, subType = "Cloth", enchantId = 100 },
+      [16] = { name = "Big Hammer", ilvl = 42, quality = 3, subType = "Two-Handed Maces", equipLoc = "INVTYPE_2HWEAPON", enchantId = 250 },
+    },
+  })
+  local sugs = H.BuildSuggestions({
+    xp = {
+      upgrades = {
+        { questTitle = "Khan Hratha", itemName = "Warden's Plate Helm", kind = "upgrade" },
+      },
+    },
+    radar = audit,
+    bags = { free = 3, total = 28 },
+  })
+  check(#sugs == 4, "A7. BuildSuggestions returns up to 4 prioritized moves (got " .. tostring(#sugs) .. ")")
+  check(sugs[1].action == "upgrades" and sugs[1].title:find("Khan Hratha", 1, true) ~= nil,
+    "A8. Suggestion #1 is the ready-to-turn-in quest upgrade")
+  check(sugs[2].action == "forager" and sugs[2].material == "Mithril Ore",
+    "A9. Suggestion #2 is the Gear Radar -> Forager Mithril Ore craft bridge (got "
+      .. tostring(sugs[2] and sugs[2].material) .. ")")
+  check(sugs[3].action == "radar", "A10. Suggestion #3 summarizes urgent Gear Radar slots")
+  check(sugs[4].title:find("bag space", 1, true) ~= nil, "A11. Suggestion #4 warns on low bag space")
+
+  -- Clean state fallback
+  local cleanSugs = H.BuildSuggestions({ xp = { upgrades = {} }, bags = { free = 20, total = 40 } })
+  check(#cleanSugs == 1 and cleanSugs[1].title:find("look sharp", 1, true) ~= nil,
+    "A12. Clean snapshot returns the friendly fallback suggestion")
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- B. LIVE SNAPSHOT, COMBAT CACHE & SECRET SCREENING
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  local combat = false
+  local secretVal = nil
+  _G.InCombatLockdown = function() return combat end
+  _G.issecretvalue = function(v) return secretVal ~= nil and v == secretVal end
+  _G.UnitName = function() return "Merciful" end
+  _G.UnitLevel = function() return 42 end
+  _G.UnitClass = function() return "Paladin", "PALADIN" end
+  _G.GetGuildInfo = function() return "Hearthbound" end
+  _G.GetRealZoneText = function() return "Badlands" end
+  _G.GetMoney = function() return 487215 end
+  _G.UnitXP = function() return 54600 end
+  _G.UnitXPMax = function() return 105000 end
+  _G.GetXPExhaustion = function() return 40000 end
+  XO.cache = {
+    total = 14500,
+    count = 3,
+    upgrades = {
+      { questTitle = "Khan Hratha", itemName = "Warden's Plate Helm", kind = "upgrade" },
+    },
+  }
+  local inv = {
+    [10] = "|cff1eff00|Hitem:501:0:0:0|h[Gemmed Gloves]|h|r",
+    [16] = "|cff0070dd|Hitem:502:803:0:0|h[Big Hammer]|h|r",
+  }
+  _G.GetInventoryItemLink = function(_, id) return inv[id] end
+  _G.GetInventoryItemTexture = function(_, id) return inv[id] and ("icon_" .. id) or nil end
+  _G.GetItemInfo = function(link)
+    if link == inv[10] then return "Gemmed Gloves", link, 2, 36, 30, "Armor", "Cloth", 1, "INVTYPE_HAND", "icon_10" end
+    if link == inv[16] then return "Big Hammer", link, 3, 42, 40, "Weapon", "Two-Handed Maces", 1, "INVTYPE_2HWEAPON", "icon_16" end
+  end
+
+  GR._cachedAudit = nil
+  H._cachedSnapshot = nil
+  local snap = H.Snapshot()
+  check(type(snap) == "table" and snap.name == "Merciful" and snap.level == 42
+      and snap.guild == "Hearthbound" and snap.zone == "Badlands" and snap.money == 487215,
+    "B1. Live Snapshot captures character identity, zone, guild, and money")
+  check(snap.xp.cur == 54600 and snap.xp.max == 105000 and snap.xp.turnInXP == 14500,
+    "B2. Live Snapshot merges UnitXP and XpOverlay cached turn-ins")
+
+  -- Combat returns cached snapshot without calling live APIs
+  combat = true
+  _G.GetMoney = function() error("must not call GetMoney in combat") end
+  check(H.Snapshot() == snap, "B3. Snapshot returns cached snapshot during InCombatLockdown")
+  combat = false
+  _G.GetMoney = function() return 487215 end
+
+  -- Secret value screening
+  secretVal = "SECRET_GUILD"
+  _G.GetGuildInfo = function() return "SECRET_GUILD" end
+  H._cachedSnapshot = nil
+  local secSnap = H.Snapshot()
+  check(type(secSnap) == "table" and secSnap.guild == nil,
+    "B4. Secret guild name is screened out safely")
+  secretVal = nil
+  _G.GetGuildInfo = function() return "Hearthbound" end
+  H._cachedSnapshot = nil
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- C. WINDOW INTEGRATION, GEOMETRY, INTERACTION & /mp status
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  check(#W.TABS == 3, "C1. Outer W.TABS stays at 3 (touchstone, forager, settings)")
+  W.Open("touchstone")
+  check(type(W.navButtons) == "table" and type(W.navButtons.home) == "table",
+    "C2. Sidebar carries the Home nav button")
+  check(type(W.groupLabels) == "table" and type(W.groupLabels.HEARTH) == "table",
+    "C3. Sidebar carries the HEARTH group label above TOUCHSTONE")
+
+  -- Open via /mp home
+  SlashCmdList.MIGHTIEPACK("home")
+  check(W._packPage == "home", "C4. /mp home sets W._packPage == 'home'")
+  check(type(W.HearthTab.panel) == "table" and W.HearthTab.panel:IsShown() == true,
+    "C5. HearthTab panel is built and shown")
+  check(type(W.HearthTab.portraitScene) == "table"
+      and W.HearthTab.portraitScene.texture == T.MediaPath("hearth-scene.tga"),
+    "C6. Portrait panel renders Media/hearth-scene.tga fireplace backdrop")
+  check(type(W.HearthTab.portraitBox._filigree) == "table"
+      and #W.HearthTab.portraitBox._filigree == 4,
+    "C7. Portrait panel wears 4 curled antique-brass filigree corners")
+  check(W.HearthTab.charNameFS:GetText() == "Merciful",
+    "C8. Character name displays live player name")
+  check(W.HearthTab.tiles.upgrades.value:GetText():find("1 ready to turn in", 1, true) ~= nil,
+    "C9. Quest Upgrades tile shows live ready-to-turn-in count")
+  check(W.HearthTab.profSlots[1].frame:IsShown() == true
+      and W.HearthTab.profSlots[1].name:GetText() == "Blacksmithing",
+    "C10. Professions panel renders live profession bars")
+
+  -- Every T.Text font token used in HearthTab.lua must exist in Theme.font
+  local tf = assert(io.open(root .. "/MightiePack/Window/HearthTab.lua", "r"))
+  local tabSrc = tf:read("*a")
+  tf:close()
+  for fontTok in tabSrc:gmatch('T%.Text%([^,]+,%s*"([^"]+)"') do
+    check(type(T.font[fontTok]) == "string",
+      "C11. HearthTab uses valid Theme.font token '" .. fontTok .. "'")
+  end
+
+  -- Real non-zero geometry inside panel bounds
+  local pr = C.Rect(W.HearthTab.panel)
+  local boxR = C.Rect(W.HearthTab.portraitBox)
+  local xpR = C.Rect(W.HearthTab.xpBar.cavity)
+  local tileR = C.Rect(W.HearthTab.tiles.radar.frame)
+  local sugR = C.Rect(W.HearthTab.suggestionRows[1].btn)
+  check(pr.width > 0 and pr.height > 0 and boxR.width > 0 and boxR.height > 0
+      and boxR.top <= pr.top and boxR.bottom >= pr.bottom,
+    "C12. Portrait panel is a real, sized rect inside HearthTab panel bounds")
+  check(xpR.width > 0 and xpR.height > 0 and xpR.left >= boxR.right,
+    "C13. XP bar cavity sits cleanly to the right of portrait panel with real size")
+  check(tileR.width > 0 and tileR.height > 0 and tileR.left >= boxR.right,
+    "C14. Stat tiles sit cleanly to the right of portrait panel with real size")
+  check(sugR.width > 0 and sugR.height > 0 and sugR.left >= boxR.right,
+    "C15. Co-Pilot suggestion rows sit cleanly to the right of portrait panel with real size")
+
+  -- Clicking Gear Radar tile switches cleanly to radar and hides HearthTab
+  local radarClick = W.HearthTab.tiles.radar.frame:GetScript("OnClick")
+  check(type(radarClick) == "function", "C16. Gear Radar tile wires OnClick navigation")
+  radarClick(W.HearthTab.tiles.radar.frame)
+  check(W._packPage == "radar" and W.HearthTab.panel:IsShown() == false,
+    "C17. Clicking Gear Radar tile switches to radar and hides HearthTab")
+
+  -- Back to Home, click the Forager crafting suggestion -> opens Forager on Mithril Ore
+  W.SelectNav("home")
+  local foragerBtn = nil
+  for _, e in ipairs(W.HearthTab.suggestionRows) do
+    if e.suggestion and e.suggestion.action == "forager" then foragerBtn = e.btn break end
+  end
+  check(type(foragerBtn) == "table", "C18. Co-Pilot suggestions include clickable Forager crafting row")
+  if foragerBtn then
+    local clickFn = foragerBtn:GetScript("OnClick")
+    clickFn(foragerBtn)
+    check(W.current == "forager" and FG.SelectedMaterial() == "Mithril Ore",
+      "C19. Clicking Forager suggestion opens Forager -> Lookup on Mithril Ore")
+  end
+
+  -- `/mp status` emits hearth probe line
+  printed = {}
+  SlashCmdList.MIGHTIEPACK("status")
+  local foundProbe = false
+  for _, m in ipairs(printed) do
+    if m:find("hearth:", 1, true) then foundProbe = true break end
+  end
+  check(foundProbe, "C20. /mp status emits the hearth probe line")
+end
+
+if failed == 0 then
+  print(string.format("hearth_home_spec: %d check(s), 0 failed", checks))
+  print("hearth_home_spec: ok")
+else
+  print(string.format("hearth_home_spec: %d of %d check(s) failed", failed, checks))
+  os.exit(1)
+end
