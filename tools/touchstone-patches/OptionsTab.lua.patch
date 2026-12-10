@@ -58,6 +58,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 # FOR UPSTREAM StatForge: the same skip belongs on the pin's own wheel
 # handler; nothing pack-specific rides on it.
 (feat/touchstone-offspec-settings) Off-spec dropdown under Gear for in Touchstone Settings: shown when host registers SF.OffSpecProvider (hidden in standalone mode so standalone layout specs are unchanged), mirrors Gear for dropdown + outside-click catcher, and live-syncs via SF.RefreshOffSpecSettings().
+(fix/dropdown-strata-after-attach) Re-assert FULLSCREEN/FULLSCREEN_DIALOG strata and high frame levels on every Gear-for and Off-spec dropdown open (so Window.AttachTouchstone setting MEDIUM after initial build cannot drop menus behind viewport/About), add solid opaque dark BACKGROUND texture to both menus, and close the sibling dropdown when opening either.
 @@ -24,6 +24,16 @@
  local SF = StatForge
  local C = SF.Colors
@@ -249,7 +250,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
  
    -- Card t_1c9d5a17: exactly one context box is checked, always. The stored word
    -- is the truth and a click only ASKS the slash handler to change it, so a
-@@ -155,39 +278,219 @@
+@@ -155,39 +278,261 @@
        if cb then cb:SetChecked(opt.word == word) end
      end
    end
@@ -281,6 +282,42 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 +  end
 +end
 +
++-- Re-assert popup strata/level on EVERY open: Window.AttachTouchstone calls
++-- StatForgeMainFrame:SetFrameStrata("MEDIUM") after initial build() when
++-- Settings was the last-opened tab, recursively resetting every descendant
++-- frame's strata back to MEDIUM (dropping the popup behind viewport/content
++-- so About paints over it and viewport eats clicks).
++local function elevateDropdown(menu, catcher, items)
++  if type(catcher) == "table" then
++    if type(catcher.SetFrameStrata) == "function" then catcher:SetFrameStrata("FULLSCREEN") end
++    if type(catcher.SetFrameLevel) == "function" then catcher:SetFrameLevel(90) end
++  end
++  if type(menu) == "table" then
++    if type(menu.SetFrameStrata) == "function" then menu:SetFrameStrata("FULLSCREEN_DIALOG") end
++    if type(menu.SetFrameLevel) == "function" then menu:SetFrameLevel(100) end
++    if type(menu.Raise) == "function" then pcall(menu.Raise, menu) end
++  end
++  if type(items) == "table" then
++    for _, item in ipairs(items) do
++      if type(item) == "table" then
++        if type(item.SetFrameStrata) == "function" then item:SetFrameStrata("FULLSCREEN_DIALOG") end
++        if type(item.SetFrameLevel) == "function" then item:SetFrameLevel(102) end
++      end
++    end
++  end
++end
++
++local function attachOpaqueMenuBg(menu)
++  if type(menu) ~= "table" or type(menu.CreateTexture) ~= "function" then return end
++  local bg = menu:CreateTexture(nil, "BACKGROUND")
++  if type(bg) ~= "table" then return end
++  if type(bg.SetAllPoints) == "function" then bg:SetAllPoints(menu) end
++  if type(bg.SetColorTexture) == "function" then
++    bg:SetColorTexture(0.06, 0.06, 0.07, 0.98)
++  end
++  menu.__opaqueBg = bg
++end
++
 +local function buildOffSpecSection(host, content)
 +  local offHeader = SF.UI_CreateLabel(content, "Off-spec", "GameFontNormal")
 +  SF.UI_SetAccent(offHeader)
@@ -310,6 +347,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 +      offMenu:SetBackdropBorderColor(C.accent[1], C.accent[2], C.accent[3], 0.6)
 +    end
 +  end
++  attachOpaqueMenuBg(offMenu)
 +  offMenu:Hide()
 +
 +  local offCatcher = CreateFrame("Frame", "TouchstoneOptOffSpecCatcher", host)
@@ -318,10 +356,13 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 +  offCatcher:EnableMouse(true)
 +  offCatcher:SetScript("OnMouseDown", function() offMenu:Hide() end)
 +  offCatcher:Hide()
-+  offMenu:SetScript("OnShow", function() offCatcher:Show() end)
++  local offItems = {}
++  offMenu:SetScript("OnShow", function()
++    elevateDropdown(offMenu, offCatcher, offItems)
++    offCatcher:Show()
++  end)
 +  offMenu:SetScript("OnHide", function() offCatcher:Hide() end)
 +
-+  local offItems = {}
 +  local function rebuildOffSpecMenu()
 +    local osp = type(SF.OffSpecProvider) == "table" and SF.OffSpecProvider or nil
 +    if not osp then
@@ -363,7 +404,9 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 +
 +  offBtn:SetScript("OnClick", function()
 +    if offMenu:IsShown() then offMenu:Hide() return end
++    if host.gearForMenu then host.gearForMenu:Hide() end
 +    rebuildOffSpecMenu()
++    elevateDropdown(offMenu, offCatcher, offItems)
 +    offMenu:ClearAllPoints()
 +    offMenu:SetPoint("TOPLEFT", offBtn, "BOTTOMLEFT", 0, -2)
 +    offMenu:Show()
@@ -489,7 +532,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    l1:SetPoint("LEFT", cb1, "RIGHT", 4, 0)
    cb1:SetScript("OnClick", function(self)
      if not StatForgeDB then return end
-@@ -199,10 +502,9 @@
+@@ -199,10 +544,9 @@
    -- Card t_b7b5f60c (audit U1 §4): diagnostics behind a BUTTON. The panel and
    -- the `/sf diag` / `/up diag` chat commands are unchanged — this is an
    -- additional surface, not a replacement, so the command path keeps working.
@@ -502,7 +545,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
      "GameFontHighlight")
    l2:SetPoint("LEFT", diagBtn, "RIGHT", 10, 0)
    l2:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
-@@ -217,8 +519,7 @@
+@@ -217,8 +561,7 @@
    -- rescales the window under the cursor, so a small drag runs the value to the
    -- end of the track. A drag updates the label only; the scale is applied on
    -- mouse-up. A SetValue that is not a drag still applies immediately.
@@ -512,7 +555,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    host.scaleLabel = scaleLabel
  
    local lo, hi = 0.5, 1.5
-@@ -226,7 +527,7 @@
+@@ -226,7 +569,7 @@
      lo, hi = SF.WindowScaleBounds()
    end
    local SLIDER_STEP = 0.05
@@ -521,7 +564,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    slider:SetOrientation("HORIZONTAL")
    slider:SetSize(360, 20)
    slider:SetPoint("TOPLEFT", scaleLabel, "BOTTOMLEFT", 0, -3)
-@@ -237,7 +538,7 @@
+@@ -237,7 +580,7 @@
    end
    local track = slider:CreateTexture(nil, "BACKGROUND")
    if type(track.SetColorTexture) == "function" then
@@ -530,7 +573,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    end
    track:SetPoint("LEFT", slider, "LEFT", 0, 0)
    track:SetPoint("RIGHT", slider, "RIGHT", 0, 0)
-@@ -249,12 +550,12 @@
+@@ -249,12 +592,12 @@
      painted = thumb:SetTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
    end
    if not painted and type(thumb.SetColorTexture) == "function" then
@@ -545,7 +588,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    scaleValue:SetPoint("LEFT", slider, "RIGHT", 12, 0)
    host.scaleValue = scaleValue
    host.scaleSlider = slider
-@@ -306,18 +607,20 @@
+@@ -306,18 +649,20 @@
  
    -- "What Touchstone shows". Every control writes through the slash handler
    -- that already owns the ChestAdvisorDB key, then syncShown re-reads it.
@@ -574,7 +617,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    detailFull:SetScript("OnClick", function()
      advisorSlash("detail full")
      syncShown(host)
-@@ -334,38 +637,139 @@
+@@ -334,38 +679,139 @@
    host.detailCompact = detailCompact
    host.detailUpgrades = detailUpgrades
  
@@ -723,7 +766,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    -- Card t_4ddeae90 (defect 2): ONE command, ONE chat line. This used to fire
    -- the four settings subcommands in a row, and the success echo prints once
    -- per call, so a single click produced four lines ("tooltip detail full",
-@@ -379,19 +783,27 @@
+@@ -379,19 +825,27 @@
      advisorSlash("reset")
      syncShown(host)
    end)
@@ -757,7 +800,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    host.classLabel = classLabel
    -- The reset control and class label are unnamed, so tests reach them here.
    -- Named checkboxes and the role row register themselves in CreateFrame.
-@@ -400,34 +812,119 @@
+@@ -400,34 +854,125 @@
      classLabel = classLabel,
    }
  
@@ -821,6 +864,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 +      gearMenu:SetBackdropBorderColor(C.accent[1], C.accent[2], C.accent[3], 0.6)
 +    end
 +  end
++  attachOpaqueMenuBg(gearMenu)
 +  gearMenu:Hide()
 +  -- (fk/touchstone-data-refresh) A click anywhere outside the open list closes
 +  -- it, the way a client dropdown does. An invisible, mouse-enabled catcher
@@ -837,9 +881,12 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 +  gearCatcher:EnableMouse(true)
 +  gearCatcher:SetScript("OnMouseDown", function() gearMenu:Hide() end)
 +  gearCatcher:Hide()
-+  gearMenu:SetScript("OnShow", function() gearCatcher:Show() end)
-+  gearMenu:SetScript("OnHide", function() gearCatcher:Hide() end)
 +  local gearItems = {}
++  gearMenu:SetScript("OnShow", function()
++    elevateDropdown(gearMenu, gearCatcher, gearItems)
++    gearCatcher:Show()
++  end)
++  gearMenu:SetScript("OnHide", function() gearCatcher:Hide() end)
 +  local function rebuildGearForMenu()
 +    local _, token = classIdentity()
 +    local key, _, choices = gearForState(token)
@@ -866,7 +913,9 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 +  host.rebuildGearForMenu = rebuildGearForMenu
 +  gearBtn:SetScript("OnClick", function()
 +    if gearMenu:IsShown() then gearMenu:Hide() return end
++    if host.offSpecMenu then host.offSpecMenu:Hide() end
 +    rebuildGearForMenu()
++    elevateDropdown(gearMenu, gearCatcher, gearItems)
 +    gearMenu:ClearAllPoints()
 +    gearMenu:SetPoint("TOPLEFT", gearBtn, "BOTTOMLEFT", 0, -2)
 +    gearMenu:Show()
@@ -902,7 +951,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
  
    -- Card t_1c9d5a17: the CONTEXT — what the advice is judged for. It is the
    -- other per-character judgement setting (the role picks WHICH stat order the
-@@ -453,16 +950,63 @@
+@@ -453,16 +998,63 @@
    -- table (ChestAdvisor.contextOptions): the command and this tab cannot drift.
    -- A host whose advisor did not resolve draws the heading and no boxes rather
    -- than a second, hand-copied list of words.
@@ -971,7 +1020,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
      cb:SetScript("OnClick", function()
        advisorSlash("context " .. opt.word)
        syncShown(host)
-@@ -482,7 +1026,6 @@
+@@ -482,7 +1074,6 @@
      end)
      cb:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
      host.contextChecks[opt.word] = cb
@@ -979,7 +1028,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    end
    -- The heading is unnamed, so a test reaches it the way it reaches the reset
    -- button and the class label.
-@@ -491,24 +1034,25 @@
+@@ -491,24 +1082,25 @@
      SF.optionControls.contextChecks = host.contextChecks
    end
  
@@ -1022,7 +1071,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    about:SetWidth(840)
    about:SetJustifyH("LEFT")
    -- The heading carries the accent as a colour CODE inside the string, so no
-@@ -537,14 +1081,187 @@
+@@ -537,14 +1129,187 @@
    end
    about:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
    host.about = about
@@ -1210,7 +1259,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    local hideMini = StatForgeDB and StatForgeDB.minimapHide
    if host.minimapCheck then host.minimapCheck:SetChecked(not hideMini) end
    if host.scaleSlider and type(SF.GetWindowScale) == "function" then
-@@ -555,7 +1272,27 @@
+@@ -555,7 +1320,27 @@
        host.scaleValue:SetText(string.format("%.2f", SF.GetWindowScale()))
      end
    end
