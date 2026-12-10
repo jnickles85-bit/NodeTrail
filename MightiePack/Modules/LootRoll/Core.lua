@@ -108,9 +108,9 @@ end
 local function offSpecBackColor()
   local T = pkg.Theme
   if type(T) == "table" and type(T.R) == "function" then
-    local ok, r, g, b = pcall(T.R, "panelDeep")
+    local ok, r, g, b, a = pcall(T.R, "offSpecPillBg")
     if ok and type(r) == "number" and type(g) == "number" and type(b) == "number" then
-      return r, g, b, 0.90
+      return r, g, b, type(a) == "number" and a or 0.92
     end
   end
   return OS_BACK_FALLBACK[1], OS_BACK_FALLBACK[2], OS_BACK_FALLBACK[3], OS_BACK_FALLBACK[4]

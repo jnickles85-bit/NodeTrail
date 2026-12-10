@@ -162,6 +162,10 @@ T.pack = {
   cardLine        = { craft = "goldDim" },
   cardLineHover   = { craft = "gold" },
   pillText        = { craft = "panelDeep" },
+  -- Dark backdrop for off-spec icon pills (OS+ / OS?) on Quest Rewards and
+  -- Group Loot Rolls. Declared in T.pack so T.R("offSpecPillBg") resolves to
+  -- #0E0D0C instead of falling back to white (panelDeep lives in T.craft).
+  offSpecPillBg   = { craft = "panelDeep", alpha = 0.92 },
   -- The CURRENT nav entry's word (Jeremy, Dec 5, 2026): it sits on the
   -- flat gold plate (the tabHi art), where the gold accent word read
   -- gold on gold. Dark, like the pill words; inactive entries keep the
