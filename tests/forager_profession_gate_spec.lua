@@ -97,21 +97,22 @@ for _, m in ipairs(other) do
   check(not FG.IsRelevant(m, herbalist), "the second half is none relevant (" .. m.name .. ")")
 end
 
--- A character with no professions at all: cloth stays open in the relevant
--- half (and future fishing stays open too), while herbs/ore/leather sit dimmed.
+-- A character with no professions at all: cloth and fishing stay open in
+-- the relevant half, while herbs/ore/leather sit dimmed.
 local nobody = {}
 local relNone, otherAll = FG.OrderedMaterials(nobody)
-local clothCount = 0
+local openCount = 0
 for _, m in ipairs(D.Materials) do
-  if m.kind == "cloth" then clothCount = clothCount + 1 end
+  if m.kind == "cloth" or m.kind == "fish" then openCount = openCount + 1 end
 end
-check(#relNone == clothCount and #relNone + #otherAll == #D.Materials,
-  "a professionless character sees cloth open (" .. #relNone .. " vs " .. clothCount .. ") and the rest dimmed")
+check(#relNone == openCount and #relNone + #otherAll == #D.Materials,
+  "a professionless character sees cloth + fishing open (" .. #relNone .. " vs " .. openCount .. ") and the rest dimmed")
 for _, m in ipairs(relNone) do
-  check(m.kind == "cloth", "only cloth sits open for a professionless character (" .. m.name .. ")")
+  check(m.kind == "cloth" or m.kind == "fish",
+    "only cloth and fishing sit open for a professionless character (" .. m.name .. ")")
 end
-check(FG.IsRelevant({ name = "Deviate Fish", kind = "fish" }, nobody),
-  "future fishing materials are open to every character")
+check(FG.IsRelevant(mat("Deviate Fish"), nobody),
+  "shipped fishing materials are open to every character")
 
 -- ── Cross-listing: dual gatherers only ─────────────────────────────────
 check(#FG.CrossList(mat("Peacebloom"), herbalist) == 0,

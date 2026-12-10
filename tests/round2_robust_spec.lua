@@ -513,7 +513,7 @@ do
     R = function() return 1, 1, 1, 1 end,
     space = { md = 16, sm = 8 },
     size = { foragerBandH = 22, foragerRowH = 18, foragerPanelX = 216,
-             foragerListRows = 56, diamond = 7, pinButtonW = 120,
+             foragerListRows = 80, diamond = 7, pinButtonW = 120,
              pinButtonH = 22 },
   }
   loadInto("Window/ForagerTab.lua", pkg)
@@ -529,8 +529,8 @@ do
 
   -- B22: the token states the cap, and the worst case from the shipped
   -- data fits it — every profession subset tried, both list halves.
-  check(pkg.Theme.size.foragerListRows == 56,
-    "B22: T.size.foragerListRows names the list pool cap (56)")
+  check(pkg.Theme.size.foragerListRows == 80,
+    "B22: T.size.foragerListRows names the list pool cap (80)")
   local profNames = { "Herbalism", "Mining", "Skinning", "Alchemy",
     "Blacksmithing", "Engineering", "Leatherworking", "Tailoring",
     "First Aid" }
