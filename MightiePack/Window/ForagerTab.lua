@@ -595,21 +595,30 @@ local function build(host)
     end
   end
 
-  w.pinButton = C.NewFrame("Button", nil, answerHost, "UIPanelButtonTemplate")
-    or C.NewFrame("Button", nil, answerHost)
+  if type(T) == "table" and type(T.Button) == "function" then
+    w.pinButton = T.Button(answerHost, "Show on map", {
+      font = "small",
+      onClick = function() TAB.ShowPin() end,
+    })
+  else
+    w.pinButton = C.NewFrame("Button", nil, answerHost, "UIPanelButtonTemplate")
+      or C.NewFrame("Button", nil, answerHost)
+    if type(w.pinButton) == "table" then
+      if type(w.pinButton.SetText) == "function" then
+        pcall(w.pinButton.SetText, w.pinButton, "Show on map")
+      end
+      if type(w.pinButton.SetScript) == "function" then
+        pcall(w.pinButton.SetScript, w.pinButton, "OnClick", function()
+          TAB.ShowPin()
+        end)
+      end
+    end
+  end
   if type(w.pinButton) == "table" then
     call(w.pinButton, "SetSize", sizeToken("pinButtonW", 120),
       sizeToken("pinButtonH", 22))
     call(w.pinButton, "SetPoint", "BOTTOMLEFT", answerHost, "BOTTOMLEFT",
       T.space.md, T.space.sm)
-    if type(w.pinButton.SetText) == "function" then
-      pcall(w.pinButton.SetText, w.pinButton, "Show on map")
-    end
-    if type(w.pinButton.SetScript) == "function" then
-      pcall(w.pinButton.SetScript, w.pinButton, "OnClick", function()
-        TAB.ShowPin()
-      end)
-    end
     call(w.pinButton, "Hide")
   end
   return w
@@ -717,6 +726,7 @@ function TAB.Render()
       FG.SelectMaterial(selected)
     end
   end
+  local selectedRowIndex = nil
   for i, btn in ipairs(w.rows) do
     local row = rows[i]
     if row and type(btn) == "table" then
@@ -742,7 +752,10 @@ function TAB.Render()
       else
         btn._material = row.name
         local token = row.dimmed and "textDim" or "text"
-        if row.name == selected then token = "accent" end
+        if row.name == selected then
+          token = "accent"
+          selectedRowIndex = i
+        end
         setText(btn.label, row.name, token)
         call(btn, "EnableMouse", true)
       end
@@ -775,8 +788,31 @@ function TAB.Render()
     and type(w.scroll.GetVerticalScroll) == "function"
     and type(w.scroll.SetVerticalScroll) == "function" then
     local okS, cur = pcall(w.scroll.GetVerticalScroll, w.scroll)
-    if okS and type(cur) == "number" and cur > w.listScrollMax then
-      pcall(w.scroll.SetVerticalScroll, w.scroll, w.listScrollMax)
+    local curPos = (okS and type(cur) == "number") and cur or 0
+    if curPos > w.listScrollMax then
+      curPos = w.listScrollMax
+      pcall(w.scroll.SetVerticalScroll, w.scroll, curPos)
+    end
+    -- When OpenLookup (or a click) switches to a newly selected material
+    -- outside the visible list viewport, scroll it into view cleanly.
+    if w.answerFor ~= selected and type(selectedRowIndex) == "number" then
+      local rowTop = (selectedRowIndex - 1) * ROW_H
+      local rowBot = selectedRowIndex * ROW_H
+      local target = nil
+      if listViewH > 0 then
+        if rowTop < curPos then
+          target = rowTop
+        elseif rowBot > curPos + listViewH then
+          target = rowBot - listViewH
+        end
+      elseif rowTop > 0 then
+        target = rowTop
+      end
+      if target ~= nil then
+        if target < 0 then target = 0 end
+        if target > w.listScrollMax then target = w.listScrollMax end
+        pcall(w.scroll.SetVerticalScroll, w.scroll, target)
+      end
     end
   end
 
