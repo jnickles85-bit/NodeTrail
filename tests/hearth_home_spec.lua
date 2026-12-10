@@ -292,6 +292,73 @@ do
   check(foundProbe, "C20. /mp status emits the hearth probe line")
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- D. ANCHORED EVENT FRAMES & DEBOUNCED LIVE REFRESH
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  check(type(H._bootFrame) == "table", "D1. Boot frame is anchored on pkg.Hearth to prevent GC")
+  local bootOnEvent = H._bootFrame and H._bootFrame:GetScript("OnEvent")
+  check(type(bootOnEvent) == "function", "D2. Boot frame wires ADDON_LOADED OnEvent")
+
+  -- Fire ADDON_LOADED for MightiePack -> arms & anchors H._eventFrame
+  if type(bootOnEvent) == "function" then
+    bootOnEvent(H._bootFrame, "ADDON_LOADED", "MightiePack")
+  end
+  check(type(H._eventFrame) == "table", "D3. Event frame is anchored on pkg.Hearth after ADDON_LOADED")
+  local evOnEvent = H._eventFrame and H._eventFrame:GetScript("OnEvent")
+  check(type(evOnEvent) == "function", "D4. Event frame wires OnEvent handler")
+
+  -- Spy on C_Timer.After + W.HearthTab.Refresh to verify burst coalescing
+  local timerCalls = {}
+  local origTimer = rawget(_G, "C_Timer")
+  _G.C_Timer = {
+    After = function(delay, fn)
+      timerCalls[#timerCalls + 1] = { delay = delay, fn = fn }
+    end,
+  }
+  local origRefresh = W.HearthTab.Refresh
+  local refreshCount = 0
+  W.HearthTab.Refresh = function(...)
+    refreshCount = refreshCount + 1
+    return origRefresh(...)
+  end
+
+  -- While on Home, a burst of 5 events schedules only ONE debounced refresh
+  W.Open("touchstone")
+  W.SelectNav("home")
+  refreshCount = 0
+  timerCalls = {}
+  H._refreshPending = false
+  if type(evOnEvent) == "function" then
+    evOnEvent(H._eventFrame, "BAG_UPDATE_DELAYED")
+    evOnEvent(H._eventFrame, "PLAYER_MONEY")
+    evOnEvent(H._eventFrame, "PLAYER_XP_UPDATE")
+    evOnEvent(H._eventFrame, "QUEST_LOG_UPDATE")
+    evOnEvent(H._eventFrame, "PLAYER_EQUIPMENT_CHANGED")
+  end
+  check(#timerCalls == 1 and timerCalls[1].delay == H.DEBOUNCE_SECONDS,
+    ("D5. Burst of 5 events coalesces into 1 debounced timer (got %d)"):format(#timerCalls))
+  check(refreshCount == 0, "D6. Refresh does not run synchronously during event burst")
+  if timerCalls[1] and type(timerCalls[1].fn) == "function" then
+    timerCalls[1].fn()
+  end
+  check(refreshCount == 1, ("D7. Debounced flush repaints Home exactly once (got %d)"):format(refreshCount))
+
+  -- While away from Home (e.g. Gear Radar), events schedule zero timers and zero repaints
+  W.SelectNav("radar")
+  refreshCount = 0
+  timerCalls = {}
+  if type(evOnEvent) == "function" then
+    evOnEvent(H._eventFrame, "BAG_UPDATE_DELAYED")
+    evOnEvent(H._eventFrame, "PLAYER_MONEY")
+  end
+  check(#timerCalls == 0 and refreshCount == 0,
+    "D8. Events while away from Home schedule zero timers and zero Gear Radar scans")
+
+  W.HearthTab.Refresh = origRefresh
+  _G.C_Timer = origTimer
+end
+
 if failed == 0 then
   print(string.format("hearth_home_spec: %d check(s), 0 failed", checks))
   print("hearth_home_spec: ok")

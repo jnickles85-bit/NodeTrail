@@ -107,14 +107,14 @@ local function ensurePanel()
   local host = W.hosts and W.hosts.touchstone
   if type(host) ~= "table" then return nil end
 
-  panel = T.NewFrame("Frame", "MightiePackHearthPanel", host)
-  if type(panel) ~= "table" then return nil end
-  call(panel, "SetAllPoints", host)
-  call(panel, "Hide")
+  local p = T.NewFrame("Frame", "MightiePackHearthPanel", host)
+  if type(p) ~= "table" then return nil end
+  call(p, "SetAllPoints", host)
+  call(p, "Hide")
 
   local contentW = 728
-  if type(panel.GetWidth) == "function" then
-    local okW, pw = pcall(panel.GetWidth, panel)
+  if type(p.GetWidth) == "function" then
+    local okW, pw = pcall(p.GetWidth, p)
     if okW and type(pw) == "number" and pw > 360 then contentW = pw end
   end
   local rightX = PORTRAIT_W + T.space.sm + T.space.xs
@@ -122,18 +122,18 @@ local function ensurePanel()
   lastRightW = rightW
 
   -- ── Header row ──────────────────────────────────────────────────────────
-  titleFS = T.Text(panel, "display", "hearthCream", "Welcome back")
+  titleFS = T.Text(p, "display", "hearthCream", "Welcome back")
   if type(titleFS) == "table" then
-    call(titleFS, "SetPoint", "TOPLEFT", panel, "TOPLEFT", 0, -T.space.xs)
+    call(titleFS, "SetPoint", "TOPLEFT", p, "TOPLEFT", 0, -T.space.xs)
   end
-  subFS = T.Text(panel, "small", "textMuted",
+  subFS = T.Text(p, "small", "textMuted",
     "Your character, gear health & turn-in haul at a glance")
   if type(subFS) == "table" then
-    call(subFS, "SetPoint", "TOPLEFT", panel, "TOPLEFT", 0, -(T.space.lg + T.space.xs))
+    call(subFS, "SetPoint", "TOPLEFT", p, "TOPLEFT", 0, -(T.space.lg + T.space.xs))
   end
 
   if type(T.Button) == "function" then
-    refreshBtn = T.Button(panel, "Refresh", {
+    refreshBtn = T.Button(p, "Refresh", {
       style = "crimson",
       font = "small",
       onClick = function()
@@ -144,24 +144,24 @@ local function ensurePanel()
     })
     if type(refreshBtn) == "table" then
       call(refreshBtn, "SetSize", T.space.xl * 2 + T.space.md, T.space.lg)
-      call(refreshBtn, "SetPoint", "TOPRIGHT", panel, "TOPRIGHT", -T.space.xl, -T.space.xs)
+      call(refreshBtn, "SetPoint", "TOPRIGHT", p, "TOPRIGHT", -T.space.xl, -T.space.xs)
     end
   end
 
   local ruleY = T.space.lg + T.space.md + T.space.xs
-  local headerRule = T.Rule(panel, "sectionRule")
+  local headerRule = T.Rule(p, "sectionRule")
   if type(headerRule) == "table" then
-    call(headerRule, "SetPoint", "TOPLEFT", panel, "TOPLEFT", 0, -ruleY)
-    call(headerRule, "SetPoint", "TOPRIGHT", panel, "TOPRIGHT", 0, -ruleY)
+    call(headerRule, "SetPoint", "TOPLEFT", p, "TOPLEFT", 0, -ruleY)
+    call(headerRule, "SetPoint", "TOPRIGHT", p, "TOPRIGHT", 0, -ruleY)
   end
 
   local bodyTop = ruleY + T.space.sm
 
   -- ── Left column: framed cabin fireplace backdrop + live 3D PlayerModel ──
-  portraitBox = T.Panel(panel, { bg = "barCavity", edge = "brassEdge" })
+  portraitBox = T.Panel(p, { bg = "barCavity", edge = "brassEdge" })
   if type(portraitBox) == "table" then
     call(portraitBox, "SetSize", PORTRAIT_W, BODY_H)
-    call(portraitBox, "SetPoint", "TOPLEFT", panel, "TOPLEFT", 0, -bodyTop)
+    call(portraitBox, "SetPoint", "TOPLEFT", p, "TOPLEFT", 0, -bodyTop)
     if type(T.FiligreeCorners) == "function" then
       portraitBox._filigree = T.FiligreeCorners(portraitBox, "brassEdge", 14)
     end
@@ -181,12 +181,12 @@ local function ensurePanel()
   end
 
   -- ── Right column ────────────────────────────────────────────────────────
-  rightCol = T.NewFrame("Frame", nil, panel)
+  rightCol = T.NewFrame("Frame", nil, p)
   if type(rightCol) == "table" then
     call(rightCol, "SetSize", rightW, BODY_H)
-    call(rightCol, "SetPoint", "TOPLEFT", panel, "TOPLEFT", rightX, -bodyTop)
+    call(rightCol, "SetPoint", "TOPLEFT", p, "TOPLEFT", rightX, -bodyTop)
   end
-  local colHost = rightCol or panel
+  local colHost = rightCol or p
 
   -- Subtle crest watermark in top-right of character block
   if type(colHost.CreateTexture) == "function" and type(T.MediaPath) == "function" then
@@ -446,7 +446,9 @@ local function ensurePanel()
     end
   end
 
-  TAB.panel = panel
+  -- Cache `panel` only after all child widgets finish constructing cleanly.
+  panel = p
+  TAB.panel = p
   TAB.titleFS = titleFS
   TAB.subFS = subFS
   TAB.portraitBox = portraitBox
@@ -457,7 +459,7 @@ local function ensurePanel()
   TAB.tiles = tiles
   TAB.profSlots = profSlots
   TAB.suggestionRows = sugRows
-  return panel
+  return p
 end
 
 --- Repaint the Adventurer's Hearth panel from the live (or cached in-combat) snapshot.
