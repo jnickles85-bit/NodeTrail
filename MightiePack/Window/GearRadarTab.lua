@@ -47,6 +47,59 @@ local scrollFrame, scrollChild
 local rowPool = {}
 local scrollOffset = 0
 local maxScroll = 0
+local lastReport = nil
+
+TAB.activeFilter = nil
+
+local TILE_META = {
+  urgent  = { label = "Empty / Armor", color = "danger"  },
+  outlvl  = { label = "Outleveled",    color = "warning" },
+  enchant = { label = "No enchant",    color = "accent"  },
+  clean   = { label = "Clean slots",   color = "success" },
+}
+
+local function hasFlag(row, flagName)
+  if type(row) ~= "table" or type(row.flags) ~= "table" then return false end
+  for _, f in ipairs(row.flags) do
+    if f == flagName then return true end
+  end
+  return false
+end
+
+--- True when `row` belongs to the given summary-tile filter key.
+function TAB.MatchesFilter(row, filterKey)
+  if type(filterKey) ~= "string" or filterKey == "" then return true end
+  if type(row) ~= "table" then return false end
+  if filterKey == "urgent" then
+    return hasFlag(row, "empty") or hasFlag(row, "wrong_armor")
+  elseif filterKey == "outlvl" then
+    return hasFlag(row, "outleveled")
+  elseif filterKey == "enchant" then
+    return hasFlag(row, "no_enchant")
+  elseif filterKey == "clean" then
+    return type(row.flags) ~= "table" or #row.flags == 0
+  end
+  return true
+end
+
+local function paintTile(key, hover)
+  local t = tiles[key]
+  if type(t) ~= "table" or type(T) ~= "table" then return end
+  local active = (TAB.activeFilter == key)
+  local bgTok = (active or hover) and "cardBgHover" or "craftBand"
+  local edgeTok = active and (t.color or "cardLineHover") or (hover and "cardLineHover" or "hairline")
+  local br, bg, bb, ba = T.R(bgTok)
+  call(t.frame, "SetBackdropColor", br, bg, bb, ba)
+  local er, eg, eb, ea = T.R(edgeTok)
+  call(t.frame, "SetBackdropBorderColor", er, eg, eb, ea)
+  if type(t.label) == "table" then
+    setTextColor(t.label, active and "accent" or "textDim")
+  end
+end
+
+local function paintAllTiles()
+  for key in pairs(tiles) do paintTile(key, false) end
+end
 
 local function applyScroll()
   if type(scrollFrame) ~= "table" then return end
@@ -55,14 +108,29 @@ local function applyScroll()
   call(scrollFrame, "SetVerticalScroll", scrollOffset)
 end
 
-local function paintRowCard(btn, hover, severity)
+local function paintRowCard(btn, hover, severity, accentEdge)
   if type(btn) ~= "table" or type(T) ~= "table" then return end
   local bgTok = hover and "cardBgHover" or "cardBg"
-  local edgeTok = hover and "cardLineHover" or (severity == "critical" and "danger" or "cardLine")
+  local edgeTok = hover and "cardLineHover"
+    or (type(accentEdge) == "string" and accentEdge)
+    or (severity == "critical" and "danger" or "cardLine")
   local br, bg, bb, ba = T.R(bgTok)
   call(btn, "SetBackdropColor", br, bg, bb, ba)
   local er, eg, eb, ea = T.R(edgeTok)
   call(btn, "SetBackdropBorderColor", er, eg, eb, ea)
+end
+
+--- Toggle or set the active summary-tile filter and repaint the list.
+function TAB.SetFilter(key)
+  if key ~= nil and TAB.activeFilter == key then
+    TAB.activeFilter = nil
+  elseif key ~= nil and TILE_META[key] ~= nil then
+    TAB.activeFilter = key
+  else
+    TAB.activeFilter = nil
+  end
+  paintAllTiles()
+  return TAB.Refresh(lastReport)
 end
 
 local function ensurePanel()
@@ -115,8 +183,15 @@ local function ensurePanel()
   end
   local tileW = 176
   local contentW = tileW * 4 + T.space.sm * 3
+  if type(panel.GetWidth) == "function" then
+    local okW, pw = pcall(panel.GetWidth, panel)
+    if okW and type(pw) == "number" and pw > 200 then
+      contentW = pw
+      tileW = math.floor((contentW - T.space.sm * 3) / 4)
+    end
+  end
   for i, spec in ipairs(tileSpecs) do
-    local box = T.Panel(tileStrip or panel, { bg = "craftBand", edge = "hairline" })
+    local box = T.Panel(tileStrip or panel, { kind = "Button", bg = "craftBand", edge = "hairline" })
     if type(box) == "table" then
       call(box, "SetSize", tileW, TILE_H)
       call(box, "SetPoint", "TOPLEFT", tileStrip or panel, "TOPLEFT", (i - 1) * (tileW + T.space.sm), 0)
@@ -132,7 +207,17 @@ local function ensurePanel()
       if type(val) == "table" then
         call(val, "SetPoint", "BOTTOMLEFT", box, "BOTTOMLEFT", T.space.sm + T.space.xs, T.space.xs)
       end
-      tiles[spec.key] = { frame = box, value = val }
+      tiles[spec.key] = { frame = box, label = lbl, value = val, color = spec.color }
+      local tileKey = spec.key
+      call(box, "SetScript", "OnClick", function()
+        TAB.SetFilter(tileKey)
+      end)
+      call(box, "SetScript", "OnEnter", function()
+        paintTile(tileKey, true)
+      end)
+      call(box, "SetScript", "OnLeave", function()
+        paintTile(tileKey, false)
+      end)
     end
   end
 
@@ -211,7 +296,8 @@ local function ensurePanel()
         row = nil,
       }
       call(card, "SetScript", "OnEnter", function(self)
-        paintRowCard(self, true, entry.row and entry.row.severity)
+        local activeMeta = TAB.activeFilter and TILE_META[TAB.activeFilter] or nil
+        paintRowCard(self, true, entry.row and entry.row.severity, activeMeta and activeMeta.color)
         local gt = rawget(_G, "GameTooltip")
         if type(gt) == "table" and entry.row then
           call(gt, "SetOwner", self, "ANCHOR_RIGHT")
@@ -226,7 +312,8 @@ local function ensurePanel()
         end
       end)
       call(card, "SetScript", "OnLeave", function(self)
-        paintRowCard(self, false, entry.row and entry.row.severity)
+        local activeMeta = TAB.activeFilter and TILE_META[TAB.activeFilter] or nil
+        paintRowCard(self, false, entry.row and entry.row.severity, activeMeta and activeMeta.color)
         local gt = rawget(_G, "GameTooltip")
         if type(gt) == "table" then call(gt, "Hide") end
       end)
@@ -251,34 +338,50 @@ function TAB.Refresh(auditOverride)
     or nil
 
   if type(report) ~= "table" then
+    lastReport = nil
     if type(subFS) == "table" then
       call(subFS, "SetText", "No equipment scan available yet (reads out of combat).")
     end
     for i = 1, #rowPool do call(rowPool[i].card, "Hide") end
     return false
   end
-
-  if type(subFS) == "table" then
-    local bestNote = report.bestArmor and (" · wears " .. report.bestArmor) or ""
-    call(subFS, "SetText", ("Level %d · avg ilvl %.1f%s · weakest slots first")
-      :format(report.level or 0, report.avgIlvl or 0, bestNote))
-  end
+  lastReport = report
 
   local urgent = (report.emptyCount or 0) + (report.wrongArmorCount or 0)
   if tiles.urgent and tiles.urgent.value then call(tiles.urgent.value, "SetText", tostring(urgent)) end
   if tiles.outlvl and tiles.outlvl.value then call(tiles.outlvl.value, "SetText", tostring(report.outleveledCount or 0)) end
   if tiles.enchant and tiles.enchant.value then call(tiles.enchant.value, "SetText", tostring(report.unenchantedCount or 0)) end
   if tiles.clean and tiles.clean.value then call(tiles.clean.value, "SetText", tostring(report.cleanCount or 0)) end
+  paintAllTiles()
 
-  local list = type(report.slots) == "table" and report.slots or {}
+  local allSlots = type(report.slots) == "table" and report.slots or {}
+  local list = {}
+  for _, row in ipairs(allSlots) do
+    if TAB.MatchesFilter(row, TAB.activeFilter) then
+      list[#list + 1] = row
+    end
+  end
+
+  local activeMeta = TAB.activeFilter and TILE_META[TAB.activeFilter] or nil
+  if type(subFS) == "table" then
+    if activeMeta then
+      call(subFS, "SetText", ("Showing: %s (%d) · click tile again to show all")
+        :format(activeMeta.label, #list))
+    else
+      local bestNote = report.bestArmor and (" · wears " .. report.bestArmor) or ""
+      call(subFS, "SetText", ("Level %d · avg ilvl %.1f%s · click a tile to filter")
+        :format(report.level or 0, report.avgIlvl or 0, bestNote))
+    end
+  end
+
   local visible = math.min(#list, #rowPool)
   for i = 1, #rowPool do
     local e = rowPool[i]
     local row = list[i]
     if row then
       e.row = row
-      local sevTok = severityColor(row.severity)
-      paintRowCard(e.card, false, row.severity)
+      local sevTok = activeMeta and activeMeta.color or severityColor(row.severity)
+      paintRowCard(e.card, false, row.severity, activeMeta and activeMeta.color)
       if type(e.strip) == "table" then
         local sr, sg, sb, sa = T.R(sevTok)
         call(e.strip, "SetColorTexture", sr, sg, sb, sa)
