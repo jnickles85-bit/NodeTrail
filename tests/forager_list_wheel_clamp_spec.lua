@@ -113,10 +113,11 @@ check(w.listScrollMax == math.max(0, populatedH - w.scroll:GetHeight()),
 
 -- ── Leg 2: the wheel clamps at both ends of the range ───────────────
 local scroll = w.scroll
+local startScroll = scroll:GetVerticalScroll()
 check(C.FireScript(scroll, "OnMouseWheel", -1), "the wheel handler runs")
-check(scroll:GetVerticalScroll() == 54,
+check(scroll:GetVerticalScroll() == startScroll + 54,
   "one wheel step moves three rows (got "
-  .. tostring(scroll:GetVerticalScroll()) .. ")")
+  .. tostring(scroll:GetVerticalScroll()) .. " from " .. tostring(startScroll) .. ")")
 for _ = 1, 100 do C.FireScript(scroll, "OnMouseWheel", -1) end
 check(scroll:GetVerticalScroll() == w.listScrollMax,
   "hard wheeling down stops at the last row's range (got "

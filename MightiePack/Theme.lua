@@ -393,9 +393,10 @@ T.size = {
                       -- list's own pool is 56), and an answer longer
                       -- than the pool states its tail in the last
                       -- slot instead of dropping it silently
-  foragerListRows = 56, -- the Forager list pool's cap (Window/ForagerTab.lua):
-                      -- the worst-case ListRows length the shipped Data.lua
-                      -- can produce, asserted by tests/round2_robust_spec.lua
+  foragerListRows = 80, -- the Forager list pool's cap (Window/ForagerTab.lua):
+                      -- covers the worst-case ListRows length the shipped Data.lua
+                      -- can produce (currently 70 across 64 materials + headers + divider),
+                      -- asserted by tests/round2_robust_spec.lua
   gearForW = 220,     -- the Pack Settings "Gear for" button's width
   pinButtonW = 120,   -- the Forager "Show on map" button's width
   pinButtonH = 22,    -- ... and its height

@@ -65,6 +65,21 @@
 --   [AG]    almostgaming.com, "AoE Leather Farming Guide" — camp table
 --           with stated locations; consulted for the Barrens Light
 --           Leather disagreement recorded below, not shipped.
+--   [WP-H]  wow-professions.com, "WoW Classic Herbalism Leveling Guide
+--           1-300" & per-herb farming pages (consulted Dec 10, 2026) —
+--           skill thresholds and primary zones for mid/high Classic herbs
+--           (Stranglekelp through Dreamfoil, including Ghost Mushroom caves).
+--   [WT-H]  Warcraft Tavern / Wowisclassic Classic Herbalism guides
+--           (consulted Dec 10, 2026) — corroborating zones for mid/high herbs.
+--   [MGG]   method.gg, Classic Herbalism guide (consulted Dec 10, 2026) —
+--           corroborates Ghost Mushroom open-world cave zones (The Hinterlands
+--           and Un'Goro Crater).
+--   [WT-F]  Warcraft Tavern, "WoW Classic Fishing Guide" & per-fish farming
+--           guides (consulted Dec 10, 2026) — skill thresholds, zones,
+--           pools, and day/night or seasonal windows for the Fishing starter
+--           set (Deviate Fish, Oily Blackmouth, Firefin Snapper, Sagefish,
+--           Stonescale Eel, Glossy Mightfish, Nightfin Snapper, Sunscale
+--           Salmon, Summer Bass, Winter Squid).
 --
 -- ITEM KEYS: materials are keyed by item NAME in v1. The design (§2.1)
 -- anchors on item IDs, but its own example IDs are marked "illustrative
@@ -102,13 +117,12 @@
 -- same beasts as its leather ([WH-S]; [WGF] says it outright for
 -- Light Hide), so a hide entry repeats its leather's sourced camp.
 --
--- COVERAGE (stated honestly, per §2.2): the leveling set — herbs and ores
--- of the leveling zones with sourced zone lists, all six cloth tiers, and
--- the full leather ladder. Herbs whose published zone data is only a
--- generic "mid/high level zones" (Wild Steelbloom, Kingsblood, Liferoot,
--- Fadeleaf, Goldthorn, Khadgar's Whisker, Stranglekelp, Sungrass, Ghost
--- Mushroom, Golden Sansam, Dreamfoil) are NOT in this set yet: they join
--- when a source names their zones.
+-- COVERAGE (stated honestly, per §2.2): the full Classic 1–300 open-world
+-- herb ladder (all 28 herbs), all 8 leveling/endgame ores, all six cloth
+-- tiers, the full leather ladder, and a sourced 11-fish Classic Fishing
+-- starter set covering Alchemy oils, high-demand buff food, and seasonal/
+-- time-of-day catches. Herbs and ores carry no floor pins (Fork 6: nodes
+-- are findable in game); every zone listed below exists in D.ZoneMapIDs.
 
 local _, pkg = ...
 
@@ -132,10 +146,25 @@ D.Materials = {
     "The Barrens", "Silverpine Forest", "Loch Modan", "Darkshore", "Westfall" } }, -- [WG][KEL]
   { name = "Briarthorn", kind = "herb", skill = 70, zones = {
     "The Barrens", "Silverpine Forest", "Westfall", "Wetlands", "Loch Modan", "Darkshore" } }, -- [WG][KEL]
+  { name = "Stranglekelp", kind = "herb", skill = 85,
+    note = "Underwater along coastlines, rivers & lakes", zones = {
+    "Stranglethorn Vale", "Wetlands", "Ashenvale", "Hillsbrad Foothills", "Darkshore", "Westfall" } }, -- [WP-H][WT-H]
   { name = "Bruiseweed", kind = "herb", skill = 100, zones = {
     "Stonetalon Mountains", "The Barrens", "Westfall" } }, -- [KEL]
+  { name = "Wild Steelbloom", kind = "herb", skill = 115, zones = {
+    "Stranglethorn Vale", "Arathi Highlands", "Hillsbrad Foothills", "Stonetalon Mountains", "The Barrens" } }, -- [WP-H][WT-H]
   { name = "Grave Moss", kind = "herb", skill = 120, zones = {
     "Duskwood", "Wetlands", "Hillsbrad Foothills", "Arathi Highlands" } }, -- [WOWP]
+  { name = "Kingsblood", kind = "herb", skill = 125, zones = {
+    "Stranglethorn Vale", "Hillsbrad Foothills", "Arathi Highlands", "Wetlands", "Ashenvale", "Duskwood" } }, -- [WP-H][WT-H]
+  { name = "Liferoot", kind = "herb", skill = 150, zones = {
+    "Swamp of Sorrows", "Stranglethorn Vale", "The Hinterlands", "Duskwood", "Wetlands" } }, -- [WP-H][WT-H]
+  { name = "Fadeleaf", kind = "herb", skill = 160, zones = {
+    "Swamp of Sorrows", "Stranglethorn Vale", "Arathi Highlands", "Desolace" } }, -- [WP-H][WT-H]
+  { name = "Goldthorn", kind = "herb", skill = 170, zones = {
+    "Arathi Highlands", "Stranglethorn Vale", "Swamp of Sorrows", "The Hinterlands" } }, -- [WP-H][WT-H]
+  { name = "Khadgar's Whisker", kind = "herb", skill = 185, zones = {
+    "The Hinterlands", "Stranglethorn Vale", "Arathi Highlands", "Swamp of Sorrows", "Badlands", "Feralas" } }, -- [WP-H][WT-H]
   { name = "Wintersbite", kind = "herb", skill = 195, zones = {
     "Alterac Mountains" } }, -- [VWWH]
   { name = "Firebloom", kind = "herb", skill = 205, zones = {
@@ -144,10 +173,19 @@ D.Materials = {
     "Felwood" } }, -- [WOWP]
   { name = "Arthas' Tears", kind = "herb", skill = 220, zones = {
     "Western Plaguelands", "Eastern Plaguelands", "Felwood" } }, -- [VWWH]
+  { name = "Sungrass", kind = "herb", skill = 230, zones = {
+    "The Hinterlands", "Feralas", "Eastern Plaguelands", "Un'Goro Crater", "Burning Steppes", "Azshara" } }, -- [WP-H][WT-H]
   { name = "Blindweed", kind = "herb", skill = 235, zones = {
     "Swamp of Sorrows" } }, -- [VWWH]
+  { name = "Ghost Mushroom", kind = "herb", skill = 245,
+    note = "Caves only (e.g. Skulk Rock, Jintha'Alor, Fungal Rock)", zones = {
+    "The Hinterlands", "Un'Goro Crater" } }, -- [WP-H][MGG]
   { name = "Gromsblood", kind = "herb", skill = 250, zones = {
     "Felwood", "Blasted Lands", "Desolace", "Ashenvale" } }, -- [VWWH]
+  { name = "Golden Sansam", kind = "herb", skill = 260, zones = {
+    "Azshara", "Un'Goro Crater", "Felwood", "Feralas", "Eastern Plaguelands", "Silithus" } }, -- [WP-H][BT]
+  { name = "Dreamfoil", kind = "herb", skill = 270, zones = {
+    "Un'Goro Crater", "Eastern Plaguelands", "Azshara", "Felwood", "Burning Steppes", "Silithus" } }, -- [WP-H][WT-H]
   { name = "Mountain Silversage", kind = "herb", skill = 280, zones = {
     "Winterspring", "Un'Goro Crater", "Blasted Lands", "Silithus" } }, -- [WOWP]
   { name = "Plaguebloom", kind = "herb", skill = 285, zones = {
@@ -300,6 +338,45 @@ D.Materials = {
       { zone = "Winterspring", label = "Frostsabers", beasts = { "Frostsabers", "Shardtooth Bears", "Chillwinds" }, x = 0.55, y = 0.25 }, -- [WC]
       { zone = "Eastern Plaguelands", label = "Plaguehounds, Plaguebats", beasts = { "Plaguehounds", "Plaguebats" }, x = 0.48, y = 0.40 }, -- [WC]
     } },
+
+  -- ── Fishing (open to every character; exact looted item names) ───────
+  { name = "Deviate Fish", kind = "fish", skill = 1,
+    note = "Inland oasis pools around Wailing Caverns", zones = {
+    "The Barrens" } }, -- [WT-F]
+  { name = "Oily Blackmouth", kind = "fish", skill = 55,
+    note = "Coastal waters & Oily Blackmouth Schools", zones = {
+    "The Barrens", "Darkshore", "Wetlands", "Silverpine Forest", "Westfall",
+    "Hillsbrad Foothills", "Stranglethorn Vale" } }, -- [WT-F][CF]
+  { name = "Firefin Snapper", kind = "fish", skill = 55,
+    note = "Coastal waters & Firefin Snapper Schools", zones = {
+    "Wetlands", "Hillsbrad Foothills", "Stranglethorn Vale", "Ashenvale",
+    "Desolace", "Dustwallow Marsh", "Tanaris" } }, -- [WT-F][CF]
+  { name = "Raw Sagefish", kind = "fish", skill = 100,
+    note = "Inland rivers & Sagefish Schools", zones = {
+    "Hillsbrad Foothills", "Ashenvale", "Stonetalon Mountains", "Silverpine Forest" } }, -- [WM][WT-F]
+  { name = "Raw Greater Sagefish", kind = "fish", skill = 205,
+    note = "Inland rivers & Greater Sagefish Schools", zones = {
+    "The Hinterlands", "Alterac Mountains", "Hillsbrad Foothills", "Arathi Highlands", "Desolace" } }, -- [WT-F]
+  { name = "Stonescale Eel", kind = "fish", skill = 205,
+    note = "Coastal waters, Stonescale Eel Schools & Wreckage", zones = {
+    "Azshara", "Tanaris", "Stranglethorn Vale", "Feralas", "The Hinterlands" } }, -- [WT-F][CF]
+  { name = "Raw Glossy Mightfish", kind = "fish", skill = 205,
+    note = "High-level open coastal waters", zones = {
+    "Feralas", "Azshara", "Tanaris", "The Hinterlands", "Stranglethorn Vale" } }, -- [WG][WT-F]
+  { name = "Raw Nightfin Snapper", kind = "fish", skill = 205,
+    note = "Nighttime only (6 PM–6 AM server time), inland freshwater", zones = {
+    "Feralas", "The Hinterlands", "Azshara", "Eastern Plaguelands",
+    "Western Plaguelands", "Un'Goro Crater" } }, -- [WT-F]
+  { name = "Raw Sunscale Salmon", kind = "fish", skill = 205,
+    note = "Daytime only (6 AM–6 PM server time), inland freshwater", zones = {
+    "Feralas", "The Hinterlands", "Azshara", "Eastern Plaguelands", "Un'Goro Crater" } }, -- [WT-F]
+  { name = "Raw Summer Bass", kind = "fish", skill = 205,
+    note = "Spring/Summer only (Mar 21–Sep 21), coastal waters", zones = {
+    "Azshara", "Tanaris", "Stranglethorn Vale", "Feralas",
+    "The Hinterlands", "Swamp of Sorrows" } }, -- [WG][WT-F]
+  { name = "Winter Squid", kind = "fish", skill = 225,
+    note = "Fall/Winter only (Sep 23–Mar 19), coastal waters", zones = {
+    "Azshara", "Tanaris", "Stranglethorn Vale", "Feralas", "The Hinterlands" } }, -- [WT-F][CF]
 }
 
 -- Name index, built once at load: the recorder and the reagent buttons
