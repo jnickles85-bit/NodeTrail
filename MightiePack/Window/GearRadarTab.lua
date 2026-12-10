@@ -1,0 +1,332 @@
+-- MightiePack / Window / GearRadarTab — Weakest-Slot Gear Radar page (Phase 4 PR #1).
+--
+-- Hosted inside the Touchstone content column whenever the sidebar's "Gear Radar"
+-- entry is selected (`W._packPage == "radar"`). Built strictly from Theme.lua
+-- tokens (`T.Panel`, `T.Text`, `T.Button`, `T.Swatch`, `T.R`, `T.space`, `T.size`)
+-- with zero inline colour/texture literals and zero vendored-file edits.
+
+local _, pkg = ...
+
+local W = pkg.Window
+local T = pkg.Theme
+local GR = pkg.GearRadar
+
+local TAB = {}
+if type(W) == "table" then W.GearRadarTab = TAB end
+
+local ROW_POOL_SIZE = 17
+local ROW_H = 44
+local ROW_GAP = 6
+local ICON_SIZE = 28
+local TILE_H = 46
+
+local function call(obj, name, ...)
+  local f = type(obj) == "table" and obj[name]
+  if type(f) ~= "function" then return false end
+  local ok, r = pcall(f, obj, ...)
+  if not ok then return false end
+  return true, r
+end
+
+local function setTextColor(fs, token)
+  if type(fs) ~= "table" or type(T) ~= "table" then return end
+  local r, g, b, a = T.R(token)
+  call(fs, "SetTextColor", r, g, b, a)
+end
+
+local function severityColor(severity)
+  if severity == "critical" then return "danger" end
+  if severity == "warn" then return "warning" end
+  if severity == "info" then return "accent" end
+  return "success"
+end
+
+local panel, titleFS, subFS, refreshBtn
+local tiles = {}
+local scrollFrame, scrollChild
+local rowPool = {}
+local scrollOffset = 0
+local maxScroll = 0
+
+local function applyScroll()
+  if type(scrollFrame) ~= "table" then return end
+  if scrollOffset < 0 then scrollOffset = 0 end
+  if scrollOffset > maxScroll then scrollOffset = maxScroll end
+  call(scrollFrame, "SetVerticalScroll", scrollOffset)
+end
+
+local function paintRowCard(btn, hover, severity)
+  if type(btn) ~= "table" or type(T) ~= "table" then return end
+  local bgTok = hover and "cardBgHover" or "cardBg"
+  local edgeTok = hover and "cardLineHover" or (severity == "critical" and "danger" or "cardLine")
+  local br, bg, bb, ba = T.R(bgTok)
+  call(btn, "SetBackdropColor", br, bg, bb, ba)
+  local er, eg, eb, ea = T.R(edgeTok)
+  call(btn, "SetBackdropBorderColor", er, eg, eb, ea)
+end
+
+local function ensurePanel()
+  if type(panel) == "table" then return panel end
+  if type(W) ~= "table" or type(T) ~= "table" then return nil end
+  local host = W.hosts and W.hosts.touchstone
+  if type(host) ~= "table" then return nil end
+
+  panel = T.NewFrame("Frame", "MightiePackGearRadarPanel", host)
+  if type(panel) ~= "table" then return nil end
+  call(panel, "SetAllPoints", host)
+  call(panel, "Hide")
+
+  -- Header row
+  titleFS = T.Text(panel, "title", "text", "Gear Radar")
+  if type(titleFS) == "table" then
+    call(titleFS, "SetPoint", "TOPLEFT", panel, "TOPLEFT", 0, -T.space.xs)
+  end
+  subFS = T.Text(panel, "small", "textMuted", "Scanning equipped slots...")
+  if type(subFS) == "table" then
+    call(subFS, "SetPoint", "TOPLEFT", titleFS or panel, "BOTTOMLEFT", 0, -T.space.xs)
+  end
+
+  if type(T.Button) == "function" then
+    refreshBtn = T.Button(panel, "Refresh", {
+      onClick = function()
+        if type(GR) == "table" then GR._cachedAudit = nil end
+        TAB.Refresh()
+      end,
+    })
+    if type(refreshBtn) == "table" then
+      call(refreshBtn, "SetSize", T.space.xl * 2 + T.space.md, T.space.lg)
+      call(refreshBtn, "SetPoint", "TOPRIGHT", panel, "TOPRIGHT", -T.space.xl, -T.space.xs)
+    end
+  end
+
+  -- Four summary tiles across the top (matching Touchstone's summary band)
+  local tileSpecs = {
+    { key = "urgent",  label = "EMPTY / ARMOR", color = "danger"  },
+    { key = "outlvl",  label = "OUTLEVELED",    color = "warning" },
+    { key = "enchant", label = "NO ENCHANT",    color = "accent"  },
+    { key = "clean",   label = "CLEAN SLOTS",   color = "success" },
+  }
+  local tileStrip = T.NewFrame("Frame", nil, panel)
+  if type(tileStrip) == "table" then
+    call(tileStrip, "SetPoint", "TOPLEFT", subFS or panel, "BOTTOMLEFT", 0, -T.space.md)
+    call(tileStrip, "SetPoint", "RIGHT", panel, "RIGHT", 0, 0)
+    call(tileStrip, "SetHeight", TILE_H)
+  end
+  local tileW = 148
+  for i, spec in ipairs(tileSpecs) do
+    local box = T.Panel(tileStrip or panel, { bg = "craftBand", edge = "hairline" })
+    if type(box) == "table" then
+      call(box, "SetSize", tileW, TILE_H)
+      call(box, "SetPoint", "TOPLEFT", tileStrip or panel, "TOPLEFT", (i - 1) * (tileW + T.space.sm), 0)
+      local bar = T.Swatch(box, spec.color, T.space.xs / 2, TILE_H - T.space.xs)
+      if type(bar) == "table" then
+        call(bar, "SetPoint", "LEFT", box, "LEFT", T.space.hair, 0)
+      end
+      local lbl = T.Text(box, "quiet", "textDim", spec.label)
+      if type(lbl) == "table" then
+        call(lbl, "SetPoint", "TOPLEFT", box, "TOPLEFT", T.space.sm + T.space.xs, -T.space.xs)
+      end
+      local val = T.Text(box, "title", "text", "0")
+      if type(val) == "table" then
+        call(val, "SetPoint", "BOTTOMLEFT", box, "BOTTOMLEFT", T.space.sm + T.space.xs, T.space.xs)
+      end
+      tiles[spec.key] = { frame = box, value = val }
+    end
+  end
+
+  local listRule = T.Rule(panel, "sectionRule")
+  if type(listRule) == "table" then
+    call(listRule, "SetPoint", "TOPLEFT", tileStrip or panel, "BOTTOMLEFT", 0, -T.space.sm)
+    call(listRule, "SetPoint", "RIGHT", panel, "RIGHT", 0, 0)
+  end
+
+  -- Scrollable slot-card list
+  scrollFrame = T.NewFrame("ScrollFrame", nil, panel)
+  if type(scrollFrame) == "table" then
+    call(scrollFrame, "SetPoint", "TOPLEFT", tileStrip or panel, "BOTTOMLEFT", 0, -(T.space.sm + T.space.sm))
+    call(scrollFrame, "SetPoint", "BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, T.space.xs)
+    call(scrollFrame, "EnableMouseWheel", true)
+    call(scrollFrame, "SetScript", "OnMouseWheel", function(_, delta)
+      scrollOffset = scrollOffset - (delta or 0) * (ROW_H + ROW_GAP)
+      applyScroll()
+    end)
+    scrollChild = T.NewFrame("Frame", nil, scrollFrame)
+    if type(scrollChild) == "table" then
+      call(scrollChild, "SetWidth", tileW * 4 + T.space.sm * 3)
+      call(scrollChild, "SetHeight", ROW_POOL_SIZE * (ROW_H + ROW_GAP))
+      call(scrollFrame, "SetScrollChild", scrollChild)
+    end
+  end
+
+  local listParent = scrollChild or panel
+  for i = 1, ROW_POOL_SIZE do
+    local card = T.Panel(listParent, { kind = "Button", bg = "cardBg", edge = "cardLine" })
+    if type(card) == "table" then
+      call(card, "SetHeight", ROW_H)
+      call(card, "SetPoint", "TOPLEFT", listParent, "TOPLEFT", 0, -((i - 1) * (ROW_H + ROW_GAP)))
+      call(card, "SetPoint", "RIGHT", listParent, "RIGHT", 0, 0)
+      call(card, "Hide")
+
+      local strip = T.Swatch(card, "accent", T.space.xs / 2, ROW_H - T.space.sm)
+      if type(strip) == "table" then
+        call(strip, "SetPoint", "LEFT", card, "LEFT", T.space.hair, 0)
+      end
+
+      local icon = nil
+      if type(card.CreateTexture) == "function" then
+        local okI, tex = pcall(card.CreateTexture, card, nil, "ARTWORK")
+        if okI and type(tex) == "table" then
+          call(tex, "SetSize", ICON_SIZE, ICON_SIZE)
+          call(tex, "SetPoint", "LEFT", card, "LEFT", T.space.sm + T.space.xs, 0)
+          icon = tex
+        end
+      end
+
+      local nameFS = T.Text(card, "body", "text", "")
+      if type(nameFS) == "table" then
+        call(nameFS, "SetPoint", "TOPLEFT", card, "TOPLEFT", ICON_SIZE + T.space.md + T.space.xs, -T.space.xs)
+      end
+
+      local detailFS = T.Text(card, "small", "textMuted", "")
+      if type(detailFS) == "table" then
+        call(detailFS, "SetPoint", "BOTTOMLEFT", card, "BOTTOMLEFT", ICON_SIZE + T.space.md + T.space.xs, T.space.xs)
+      end
+
+      local slotFS = T.Text(card, "small", "textDim", "")
+      if type(slotFS) == "table" then
+        call(slotFS, "SetPoint", "TOPRIGHT", card, "TOPRIGHT", -T.space.sm, -T.space.xs)
+      end
+
+      local tagFS = T.Text(card, "small", "accent", "")
+      if type(tagFS) == "table" then
+        call(tagFS, "SetPoint", "BOTTOMRIGHT", card, "BOTTOMRIGHT", -T.space.sm, T.space.xs)
+      end
+
+      local entry = {
+        card = card, strip = strip, icon = icon,
+        name = nameFS, detail = detailFS, slot = slotFS, tag = tagFS,
+        row = nil,
+      }
+      call(card, "SetScript", "OnEnter", function(self)
+        paintRowCard(self, true, entry.row and entry.row.severity)
+        local gt = rawget(_G, "GameTooltip")
+        if type(gt) == "table" and entry.row then
+          call(gt, "SetOwner", self, "ANCHOR_RIGHT")
+          if not entry.row.empty and type(gt.SetInventoryItem) == "function" then
+            pcall(gt.SetInventoryItem, gt, "player", entry.row.slotId)
+          else
+            call(gt, "SetText", entry.row.name or entry.row.slotLabel)
+            local r, g, b = T.R("textMuted")
+            call(gt, "AddLine", entry.row.detail or "", r, g, b, true)
+          end
+          call(gt, "Show")
+        end
+      end)
+      call(card, "SetScript", "OnLeave", function(self)
+        paintRowCard(self, false, entry.row and entry.row.severity)
+        local gt = rawget(_G, "GameTooltip")
+        if type(gt) == "table" then call(gt, "Hide") end
+      end)
+      rowPool[i] = entry
+    end
+  end
+
+  TAB.panel = panel
+  TAB.tiles = tiles
+  TAB.rows = rowPool
+  return panel
+end
+
+--- Repaint the Gear Radar panel from the live (or cached in-combat) scan.
+function TAB.Refresh(auditOverride)
+  local p = ensurePanel()
+  if type(p) ~= "table" then return false end
+  local report = type(auditOverride) == "table" and auditOverride
+    or (type(GR) == "table" and type(GR.Scan) == "function" and GR.Scan())
+    or nil
+
+  if type(report) ~= "table" then
+    if type(subFS) == "table" then
+      call(subFS, "SetText", "No equipment scan available yet (reads out of combat).")
+    end
+    for i = 1, #rowPool do call(rowPool[i].card, "Hide") end
+    return false
+  end
+
+  if type(subFS) == "table" then
+    local bestNote = report.bestArmor and (" · wears " .. report.bestArmor) or ""
+    call(subFS, "SetText", ("Level %d · avg ilvl %.1f%s · weakest slots first")
+      :format(report.level or 0, report.avgIlvl or 0, bestNote))
+  end
+
+  local urgent = (report.emptyCount or 0) + (report.wrongArmorCount or 0)
+  if tiles.urgent and tiles.urgent.value then call(tiles.urgent.value, "SetText", tostring(urgent)) end
+  if tiles.outlvl and tiles.outlvl.value then call(tiles.outlvl.value, "SetText", tostring(report.outleveledCount or 0)) end
+  if tiles.enchant and tiles.enchant.value then call(tiles.enchant.value, "SetText", tostring(report.unenchantedCount or 0)) end
+  if tiles.clean and tiles.clean.value then call(tiles.clean.value, "SetText", tostring(report.cleanCount or 0)) end
+
+  local list = type(report.slots) == "table" and report.slots or {}
+  local visible = math.min(#list, #rowPool)
+  for i = 1, #rowPool do
+    local e = rowPool[i]
+    local row = list[i]
+    if row then
+      e.row = row
+      local sevTok = severityColor(row.severity)
+      paintRowCard(e.card, false, row.severity)
+      if type(e.strip) == "table" then
+        local sr, sg, sb, sa = T.R(sevTok)
+        call(e.strip, "SetColorTexture", sr, sg, sb, sa)
+      end
+      if type(e.icon) == "table" then
+        if row.icon then
+          call(e.icon, "SetTexture", row.icon)
+          call(e.icon, "Show")
+        else
+          local dr, dg, db, da = T.R("surface")
+          call(e.icon, "SetColorTexture", dr, dg, db, da)
+          call(e.icon, "Show")
+        end
+      end
+      call(e.name, "SetText", row.name or row.slotLabel or "")
+      setTextColor(e.name, row.empty and "textMuted" or "text")
+      call(e.detail, "SetText", row.detail or "")
+      local slotText = row.slotLabel or ""
+      if row.ilvl and row.ilvl > 0 then
+        slotText = slotText .. " · ilvl " .. tostring(row.ilvl)
+      end
+      call(e.slot, "SetText", slotText)
+      call(e.tag, "SetText", row.tag or "")
+      setTextColor(e.tag, sevTok)
+      call(e.card, "Show")
+    else
+      e.row = nil
+      call(e.card, "Hide")
+    end
+  end
+
+  local contentH = visible * (ROW_H + ROW_GAP)
+  if type(scrollChild) == "table" then call(scrollChild, "SetHeight", contentH) end
+  local viewH = 340
+  if type(scrollFrame) == "table" and type(scrollFrame.GetHeight) == "function" then
+    local okH, h = pcall(scrollFrame.GetHeight, scrollFrame)
+    if okH and type(h) == "number" and h > 40 then viewH = h end
+  end
+  maxScroll = math.max(0, contentH - viewH)
+  scrollOffset = 0
+  applyScroll()
+  return true
+end
+
+function TAB.Show(auditOverride)
+  local p = ensurePanel()
+  if type(p) ~= "table" then return false end
+  call(p, "Show")
+  return TAB.Refresh(auditOverride)
+end
+
+function TAB.Hide()
+  if type(panel) == "table" then call(panel, "Hide") end
+end
+
+return TAB
