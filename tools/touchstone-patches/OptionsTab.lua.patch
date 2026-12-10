@@ -57,6 +57,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 # relayout still re-clamps against the live range when it runs.
 # FOR UPSTREAM StatForge: the same skip belongs on the pin's own wheel
 # handler; nothing pack-specific rides on it.
+(feat/touchstone-offspec-settings) Off-spec dropdown under Gear for in Touchstone Settings: shown when host registers SF.OffSpecProvider (hidden in standalone mode so standalone layout specs are unchanged), mirrors Gear for dropdown + outside-click catcher, and live-syncs via SF.RefreshOffSpecSettings().
 @@ -24,6 +24,16 @@
  local SF = StatForge
  local C = SF.Colors
@@ -248,11 +249,148 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
  
    -- Card t_1c9d5a17: exactly one context box is checked, always. The stored word
    -- is the truth and a click only ASKS the slash handler to change it, so a
-@@ -157,37 +280,84 @@
+@@ -155,39 +278,219 @@
+       if cb then cb:SetChecked(opt.word == word) end
+     end
    end
- end
- 
+-end
+-
 -local function labelledCheck(parent, name, text, x, y)
++
++  local osp = type(SF.OffSpecProvider) == "table" and SF.OffSpecProvider or nil
++  local hasOffSpec = osp ~= nil and type(osp.label) == "function"
++    and type(osp.specs) == "function" and type(osp.set) == "function"
++  if host.offSpecHeader then
++    if hasOffSpec then host.offSpecHeader:Show() else host.offSpecHeader:Hide() end
++  end
++  if host.offSpecNote then
++    if hasOffSpec then host.offSpecNote:Show() else host.offSpecNote:Hide() end
++  end
++  if host.offSpecRow then
++    if hasOffSpec then host.offSpecRow:Show() else host.offSpecRow:Hide() end
++  end
++  if hasOffSpec and host.offSpecButton then
++    local okL, lbl = pcall(osp.label)
++    local text = (okL and type(lbl) == "string" and lbl ~= "") and lbl or "Off"
++    setButtonText(host.offSpecButton, text .. "  v")
++    if host.offSpecMenu and host.offSpecMenu:IsShown() and host.rebuildOffSpecMenu then
++      host.rebuildOffSpecMenu()
++    end
++  elseif host.offSpecMenu then
++    host.offSpecMenu:Hide()
++  end
++end
++
++local function buildOffSpecSection(host, content)
++  local offHeader = SF.UI_CreateLabel(content, "Off-spec", "GameFontNormal")
++  SF.UI_SetAccent(offHeader)
++  host.offSpecHeader = offHeader
++
++  local offNote = SF.UI_CreateLabel(content,
++    "Optional second spec for tooltips, dungeon loot rolls, and quest rewards.",
++    "GameFontHighlight")
++  offNote:SetWidth(840)
++  offNote:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
++  host.offSpecNote = offNote
++
++  local offRow = CreateFrame("Frame", "TouchstoneOptOffSpecRow", content)
++  offRow:SetSize(640, 28)
++  local offBtn = SF.UI_CreateButton(offRow, "Off  v", 240, 24)
++  offBtn:SetPoint("LEFT", offRow, "LEFT", 4, 0)
++
++  local offMenu = CreateFrame("Frame", "TouchstoneOptOffSpecMenu", host, "BackdropTemplate")
++  offMenu:SetSize(240, 24)
++  if type(offMenu.SetFrameStrata) == "function" then offMenu:SetFrameStrata("FULLSCREEN_DIALOG") end
++  if type(offMenu.SetToplevel) == "function" then offMenu:SetToplevel(true) end
++  if type(offMenu.SetBackdrop) == "function" then
++    offMenu:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8",
++      edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
++    if type(offMenu.SetBackdropColor) == "function" then offMenu:SetBackdropColor(0.06, 0.06, 0.07, 0.97) end
++    if type(offMenu.SetBackdropBorderColor) == "function" then
++      offMenu:SetBackdropBorderColor(C.accent[1], C.accent[2], C.accent[3], 0.6)
++    end
++  end
++  offMenu:Hide()
++
++  local offCatcher = CreateFrame("Frame", "TouchstoneOptOffSpecCatcher", host)
++  offCatcher:SetAllPoints(rawget(_G, "UIParent") or host)
++  if type(offCatcher.SetFrameStrata) == "function" then offCatcher:SetFrameStrata("FULLSCREEN") end
++  offCatcher:EnableMouse(true)
++  offCatcher:SetScript("OnMouseDown", function() offMenu:Hide() end)
++  offCatcher:Hide()
++  offMenu:SetScript("OnShow", function() offCatcher:Show() end)
++  offMenu:SetScript("OnHide", function() offCatcher:Hide() end)
++
++  local offItems = {}
++  local function rebuildOffSpecMenu()
++    local osp = type(SF.OffSpecProvider) == "table" and SF.OffSpecProvider or nil
++    if not osp then
++      offMenu:Hide()
++      return
++    end
++    local curKey = type(osp.getKey) == "function" and osp.getKey() or nil
++    local choices = { { key = nil, label = "Off" } }
++    local list = type(osp.specs) == "function" and osp.specs() or {}
++    for _, entry in ipairs(type(list) == "table" and list or {}) do
++      if type(entry) == "table" and type(entry.key) == "string" then
++        choices[#choices + 1] = { key = entry.key, label = entry.name or entry.key }
++      end
++    end
++    for i, c in ipairs(choices) do
++      local item = offItems[i]
++      if not item then
++        item = SF.UI_CreateButton(offMenu, "", 236, 22)
++        offItems[i] = item
++      end
++      item:ClearAllPoints()
++      item:SetPoint("TOPLEFT", offMenu, "TOPLEFT", 2, -2 - (i - 1) * 22)
++      setButtonText(item, (c.key == curKey and "> " or "") .. c.label)
++      item.offSpecKey = c.key
++      item:SetScript("OnClick", function(self)
++        local p = type(SF.OffSpecProvider) == "table" and SF.OffSpecProvider or nil
++        if p and type(p.set) == "function" then
++          pcall(p.set, self.offSpecKey)
++        end
++        offMenu:Hide()
++        syncShown(host)
++      end)
++      item:Show()
++    end
++    for i = #choices + 1, #offItems do offItems[i]:Hide() end
++    offMenu:SetHeight(4 + #choices * 22)
++  end
++  host.rebuildOffSpecMenu = rebuildOffSpecMenu
++
++  offBtn:SetScript("OnClick", function()
++    if offMenu:IsShown() then offMenu:Hide() return end
++    rebuildOffSpecMenu()
++    offMenu:ClearAllPoints()
++    offMenu:SetPoint("TOPLEFT", offBtn, "BOTTOMLEFT", 0, -2)
++    offMenu:Show()
++  end)
++  offBtn:SetScript("OnHide", function() offMenu:Hide() end)
++  if type(offBtn.HookScript) == "function" then
++    offBtn:HookScript("OnEnter", function(self)
++      if not GameTooltip then return end
++      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
++      GameTooltip:AddLine("Off-spec", C.accent[1], C.accent[2], C.accent[3])
++      GameTooltip:AddLine("Pick an optional secondary spec for this character (same setting as Pack Settings and /mp offspec). When an item is not a Main-spec upgrade, tooltips, dungeon loot rolls, and quest rewards call out Off-spec upgrades and trade-offs. Applies live.",
++        0.85, 0.85, 0.85, true)
++      GameTooltip:Show()
++    end)
++    offBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
++  end
++
++  host.offSpecRow = offRow
++  host.offSpecButton = offBtn
++  host.offSpecMenu = offMenu
++  host.offSpecItems = offItems
++  host.offSpecCatcher = offCatcher
++  if type(SF.optionControls) == "table" then
++    SF.optionControls.offSpecButton = offBtn
++  end
++end
++
 +local function labelledCheck(parent, name, text)
 +  -- Anchoring is the caller's: a checkbox in a FLOWED stack is placed by the
 +  -- block's position (card t_4e5ad8a4), and a checkbox beside another control is
@@ -351,7 +489,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    l1:SetPoint("LEFT", cb1, "RIGHT", 4, 0)
    cb1:SetScript("OnClick", function(self)
      if not StatForgeDB then return end
-@@ -199,10 +369,9 @@
+@@ -199,10 +502,9 @@
    -- Card t_b7b5f60c (audit U1 §4): diagnostics behind a BUTTON. The panel and
    -- the `/sf diag` / `/up diag` chat commands are unchanged — this is an
    -- additional surface, not a replacement, so the command path keeps working.
@@ -364,7 +502,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
      "GameFontHighlight")
    l2:SetPoint("LEFT", diagBtn, "RIGHT", 10, 0)
    l2:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
-@@ -217,8 +386,7 @@
+@@ -217,8 +519,7 @@
    -- rescales the window under the cursor, so a small drag runs the value to the
    -- end of the track. A drag updates the label only; the scale is applied on
    -- mouse-up. A SetValue that is not a drag still applies immediately.
@@ -374,7 +512,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    host.scaleLabel = scaleLabel
  
    local lo, hi = 0.5, 1.5
-@@ -226,7 +394,7 @@
+@@ -226,7 +527,7 @@
      lo, hi = SF.WindowScaleBounds()
    end
    local SLIDER_STEP = 0.05
@@ -383,7 +521,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    slider:SetOrientation("HORIZONTAL")
    slider:SetSize(360, 20)
    slider:SetPoint("TOPLEFT", scaleLabel, "BOTTOMLEFT", 0, -3)
-@@ -237,7 +405,7 @@
+@@ -237,7 +538,7 @@
    end
    local track = slider:CreateTexture(nil, "BACKGROUND")
    if type(track.SetColorTexture) == "function" then
@@ -392,7 +530,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    end
    track:SetPoint("LEFT", slider, "LEFT", 0, 0)
    track:SetPoint("RIGHT", slider, "RIGHT", 0, 0)
-@@ -249,12 +417,12 @@
+@@ -249,12 +550,12 @@
      painted = thumb:SetTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
    end
    if not painted and type(thumb.SetColorTexture) == "function" then
@@ -407,7 +545,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    scaleValue:SetPoint("LEFT", slider, "RIGHT", 12, 0)
    host.scaleValue = scaleValue
    host.scaleSlider = slider
-@@ -306,18 +474,20 @@
+@@ -306,18 +607,20 @@
  
    -- "What Touchstone shows". Every control writes through the slash handler
    -- that already owns the ChestAdvisorDB key, then syncShown re-reads it.
@@ -436,7 +574,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    detailFull:SetScript("OnClick", function()
      advisorSlash("detail full")
      syncShown(host)
-@@ -334,38 +504,139 @@
+@@ -334,38 +637,139 @@
    host.detailCompact = detailCompact
    host.detailUpgrades = detailUpgrades
  
@@ -585,7 +723,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    -- Card t_4ddeae90 (defect 2): ONE command, ONE chat line. This used to fire
    -- the four settings subcommands in a row, and the success echo prints once
    -- per call, so a single click produced four lines ("tooltip detail full",
-@@ -379,19 +650,27 @@
+@@ -379,19 +783,27 @@
      advisorSlash("reset")
      syncShown(host)
    end)
@@ -619,7 +757,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    host.classLabel = classLabel
    -- The reset control and class label are unnamed, so tests reach them here.
    -- Named checkboxes and the role row register themselves in CreateFrame.
-@@ -400,34 +679,119 @@
+@@ -400,34 +812,119 @@
      classLabel = classLabel,
    }
  
@@ -764,7 +902,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
  
    -- Card t_1c9d5a17: the CONTEXT — what the advice is judged for. It is the
    -- other per-character judgement setting (the role picks WHICH stat order the
-@@ -453,16 +817,63 @@
+@@ -453,16 +950,63 @@
    -- table (ChestAdvisor.contextOptions): the command and this tab cannot drift.
    -- A host whose advisor did not resolve draws the heading and no boxes rather
    -- than a second, hand-copied list of words.
@@ -833,7 +971,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
      cb:SetScript("OnClick", function()
        advisorSlash("context " .. opt.word)
        syncShown(host)
-@@ -482,7 +893,6 @@
+@@ -482,7 +1026,6 @@
      end)
      cb:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
      host.contextChecks[opt.word] = cb
@@ -841,7 +979,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    end
    -- The heading is unnamed, so a test reaches it the way it reaches the reset
    -- button and the class label.
-@@ -491,24 +901,23 @@
+@@ -491,24 +1034,25 @@
      SF.optionControls.contextChecks = host.contextChecks
    end
  
@@ -851,6 +989,8 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 -  -- it ended 111 units below the 515-unit content frame and -- with no clip and
 -  -- no scroll anywhere in this tab -- the tail (/up diag and the Tip line) was
 -  -- drawn over the panel's border in open space.
++  buildOffSpecSection(host, content)
++
 +  -- The About block is the stack's LAST block, so it lives on `content` like
 +  -- every block above it: relayout() places it under the role row, and the
 +  -- viewport's clip is what keeps its tail inside the panel until the wheel
@@ -882,7 +1022,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    about:SetWidth(840)
    about:SetJustifyH("LEFT")
    -- The heading carries the accent as a colour CODE inside the string, so no
-@@ -537,14 +946,181 @@
+@@ -537,14 +1081,187 @@
    end
    about:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
    host.about = about
@@ -944,6 +1084,9 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 +    { region = classLabel,  x = 20, gap = 4 },
 +    { region = roleNote,    x = 20, gap = 4 },
 +    { region = gearRow,     x = 16, gap = 6, h = gearRowHeight },
++    { region = host.offSpecHeader, x = 20, gap = 10 },
++    { region = host.offSpecNote,   x = 20, gap = 4 },
++    { region = host.offSpecRow,    x = 16, gap = 6 },
 +    { region = about,       x = 20, gap = 8 },
 +  }
 +
@@ -972,6 +1115,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 +  end)
  
    host.__optionsBuilt = true
++  syncShown(host)
 +  relayout(host)
 +end
 +
@@ -998,6 +1142,8 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 +  if host.roleNote then host.roleNote:SetWidth(w - 28) end
 +  if host.about then host.about:SetWidth(w - 28) end
 +  if host.gearForRow then host.gearForRow:SetWidth(math.min(640, w - 24)) end
++  if host.offSpecNote then host.offSpecNote:SetWidth(w - 28) end
++  if host.offSpecRow then host.offSpecRow:SetWidth(math.min(640, w - 24)) end
 +  if host.contextHeader and host.roleHeader then
 +    host.contextHeader:ClearAllPoints()
 +    host.contextHeader:SetPoint("TOPLEFT", host.roleHeader, "TOPLEFT",
@@ -1064,7 +1210,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    local hideMini = StatForgeDB and StatForgeDB.minimapHide
    if host.minimapCheck then host.minimapCheck:SetChecked(not hideMini) end
    if host.scaleSlider and type(SF.GetWindowScale) == "function" then
-@@ -555,7 +1131,20 @@
+@@ -555,7 +1272,27 @@
        host.scaleValue:SetText(string.format("%.2f", SF.GetWindowScale()))
      end
    end
@@ -1082,6 +1228,13 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 +  -- t_4e5ad8a4): a stack laid out before the text is a stack laid out for the
 +  -- wrong text.
 +  relayout(host)
++end
++
++function SF.RefreshOffSpecSettings()
++  if type(currentHost) == "table" and currentHost.__optionsBuilt then
++    syncShown(currentHost)
++    relayout(currentHost)
++  end
  end
  
  local function release()

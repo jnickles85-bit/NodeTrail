@@ -278,6 +278,139 @@ local function syncShown(host)
       if cb then cb:SetChecked(opt.word == word) end
     end
   end
+
+  local osp = type(SF.OffSpecProvider) == "table" and SF.OffSpecProvider or nil
+  local hasOffSpec = osp ~= nil and type(osp.label) == "function"
+    and type(osp.specs) == "function" and type(osp.set) == "function"
+  if host.offSpecHeader then
+    if hasOffSpec then host.offSpecHeader:Show() else host.offSpecHeader:Hide() end
+  end
+  if host.offSpecNote then
+    if hasOffSpec then host.offSpecNote:Show() else host.offSpecNote:Hide() end
+  end
+  if host.offSpecRow then
+    if hasOffSpec then host.offSpecRow:Show() else host.offSpecRow:Hide() end
+  end
+  if hasOffSpec and host.offSpecButton then
+    local okL, lbl = pcall(osp.label)
+    local text = (okL and type(lbl) == "string" and lbl ~= "") and lbl or "Off"
+    setButtonText(host.offSpecButton, text .. "  v")
+    if host.offSpecMenu and host.offSpecMenu:IsShown() and host.rebuildOffSpecMenu then
+      host.rebuildOffSpecMenu()
+    end
+  elseif host.offSpecMenu then
+    host.offSpecMenu:Hide()
+  end
+end
+
+local function buildOffSpecSection(host, content)
+  local offHeader = SF.UI_CreateLabel(content, "Off-spec", "GameFontNormal")
+  SF.UI_SetAccent(offHeader)
+  host.offSpecHeader = offHeader
+
+  local offNote = SF.UI_CreateLabel(content,
+    "Optional second spec for tooltips, dungeon loot rolls, and quest rewards.",
+    "GameFontHighlight")
+  offNote:SetWidth(840)
+  offNote:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
+  host.offSpecNote = offNote
+
+  local offRow = CreateFrame("Frame", "TouchstoneOptOffSpecRow", content)
+  offRow:SetSize(640, 28)
+  local offBtn = SF.UI_CreateButton(offRow, "Off  v", 240, 24)
+  offBtn:SetPoint("LEFT", offRow, "LEFT", 4, 0)
+
+  local offMenu = CreateFrame("Frame", "TouchstoneOptOffSpecMenu", host, "BackdropTemplate")
+  offMenu:SetSize(240, 24)
+  if type(offMenu.SetFrameStrata) == "function" then offMenu:SetFrameStrata("FULLSCREEN_DIALOG") end
+  if type(offMenu.SetToplevel) == "function" then offMenu:SetToplevel(true) end
+  if type(offMenu.SetBackdrop) == "function" then
+    offMenu:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8",
+      edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+    if type(offMenu.SetBackdropColor) == "function" then offMenu:SetBackdropColor(0.06, 0.06, 0.07, 0.97) end
+    if type(offMenu.SetBackdropBorderColor) == "function" then
+      offMenu:SetBackdropBorderColor(C.accent[1], C.accent[2], C.accent[3], 0.6)
+    end
+  end
+  offMenu:Hide()
+
+  local offCatcher = CreateFrame("Frame", "TouchstoneOptOffSpecCatcher", host)
+  offCatcher:SetAllPoints(rawget(_G, "UIParent") or host)
+  if type(offCatcher.SetFrameStrata) == "function" then offCatcher:SetFrameStrata("FULLSCREEN") end
+  offCatcher:EnableMouse(true)
+  offCatcher:SetScript("OnMouseDown", function() offMenu:Hide() end)
+  offCatcher:Hide()
+  offMenu:SetScript("OnShow", function() offCatcher:Show() end)
+  offMenu:SetScript("OnHide", function() offCatcher:Hide() end)
+
+  local offItems = {}
+  local function rebuildOffSpecMenu()
+    local osp = type(SF.OffSpecProvider) == "table" and SF.OffSpecProvider or nil
+    if not osp then
+      offMenu:Hide()
+      return
+    end
+    local curKey = type(osp.getKey) == "function" and osp.getKey() or nil
+    local choices = { { key = nil, label = "Off" } }
+    local list = type(osp.specs) == "function" and osp.specs() or {}
+    for _, entry in ipairs(type(list) == "table" and list or {}) do
+      if type(entry) == "table" and type(entry.key) == "string" then
+        choices[#choices + 1] = { key = entry.key, label = entry.name or entry.key }
+      end
+    end
+    for i, c in ipairs(choices) do
+      local item = offItems[i]
+      if not item then
+        item = SF.UI_CreateButton(offMenu, "", 236, 22)
+        offItems[i] = item
+      end
+      item:ClearAllPoints()
+      item:SetPoint("TOPLEFT", offMenu, "TOPLEFT", 2, -2 - (i - 1) * 22)
+      setButtonText(item, (c.key == curKey and "> " or "") .. c.label)
+      item.offSpecKey = c.key
+      item:SetScript("OnClick", function(self)
+        local p = type(SF.OffSpecProvider) == "table" and SF.OffSpecProvider or nil
+        if p and type(p.set) == "function" then
+          pcall(p.set, self.offSpecKey)
+        end
+        offMenu:Hide()
+        syncShown(host)
+      end)
+      item:Show()
+    end
+    for i = #choices + 1, #offItems do offItems[i]:Hide() end
+    offMenu:SetHeight(4 + #choices * 22)
+  end
+  host.rebuildOffSpecMenu = rebuildOffSpecMenu
+
+  offBtn:SetScript("OnClick", function()
+    if offMenu:IsShown() then offMenu:Hide() return end
+    rebuildOffSpecMenu()
+    offMenu:ClearAllPoints()
+    offMenu:SetPoint("TOPLEFT", offBtn, "BOTTOMLEFT", 0, -2)
+    offMenu:Show()
+  end)
+  offBtn:SetScript("OnHide", function() offMenu:Hide() end)
+  if type(offBtn.HookScript) == "function" then
+    offBtn:HookScript("OnEnter", function(self)
+      if not GameTooltip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:AddLine("Off-spec", C.accent[1], C.accent[2], C.accent[3])
+      GameTooltip:AddLine("Pick an optional secondary spec for this character (same setting as Pack Settings and /mp offspec). When an item is not a Main-spec upgrade, tooltips, dungeon loot rolls, and quest rewards call out Off-spec upgrades and trade-offs. Applies live.",
+        0.85, 0.85, 0.85, true)
+      GameTooltip:Show()
+    end)
+    offBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  end
+
+  host.offSpecRow = offRow
+  host.offSpecButton = offBtn
+  host.offSpecMenu = offMenu
+  host.offSpecItems = offItems
+  host.offSpecCatcher = offCatcher
+  if type(SF.optionControls) == "table" then
+    SF.optionControls.offSpecButton = offBtn
+  end
 end
 
 local function labelledCheck(parent, name, text)
@@ -901,6 +1034,8 @@ local function build(host)
     SF.optionControls.contextChecks = host.contextChecks
   end
 
+  buildOffSpecSection(host, content)
+
   -- The About block is the stack's LAST block, so it lives on `content` like
   -- every block above it: relayout() places it under the role row, and the
   -- viewport's clip is what keeps its tail inside the panel until the wheel
@@ -1004,6 +1139,9 @@ local function build(host)
     { region = classLabel,  x = 20, gap = 4 },
     { region = roleNote,    x = 20, gap = 4 },
     { region = gearRow,     x = 16, gap = 6, h = gearRowHeight },
+    { region = host.offSpecHeader, x = 20, gap = 10 },
+    { region = host.offSpecNote,   x = 20, gap = 4 },
+    { region = host.offSpecRow,    x = 16, gap = 6 },
     { region = about,       x = 20, gap = 8 },
   }
 
@@ -1032,6 +1170,7 @@ local function build(host)
   end)
 
   host.__optionsBuilt = true
+  syncShown(host)
   relayout(host)
 end
 
@@ -1058,6 +1197,8 @@ relayout = function(host)
   if host.roleNote then host.roleNote:SetWidth(w - 28) end
   if host.about then host.about:SetWidth(w - 28) end
   if host.gearForRow then host.gearForRow:SetWidth(math.min(640, w - 24)) end
+  if host.offSpecNote then host.offSpecNote:SetWidth(w - 28) end
+  if host.offSpecRow then host.offSpecRow:SetWidth(math.min(640, w - 24)) end
   if host.contextHeader and host.roleHeader then
     host.contextHeader:ClearAllPoints()
     host.contextHeader:SetPoint("TOPLEFT", host.roleHeader, "TOPLEFT",
@@ -1145,6 +1286,13 @@ local function render(host)
   -- t_4e5ad8a4): a stack laid out before the text is a stack laid out for the
   -- wrong text.
   relayout(host)
+end
+
+function SF.RefreshOffSpecSettings()
+  if type(currentHost) == "table" and currentHost.__optionsBuilt then
+    syncShown(currentHost)
+    relayout(currentHost)
+  end
 end
 
 local function release()
