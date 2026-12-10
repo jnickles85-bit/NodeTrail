@@ -349,6 +349,37 @@ check(type(btn1.MightiePackQuestOffSpecPill) == "table" and btn1.MightiePackQues
   "B10: btn1 OS+ pill frame shown")
 check(type(btn1.MightiePackQuestOffSpecText) == "table" and btn1.MightiePackQuestOffSpecText:GetText() == "OS+",
   "B11: btn1 pill text is OS+")
+if type(btn1.MightiePackQuestOffSpecBack) == "table" and type(btn1.MightiePackQuestOffSpecBack.colorTexture) == "table" then
+  local c = btn1.MightiePackQuestOffSpecBack.colorTexture
+  check(c[1] < 0.15 and c[2] < 0.15 and c[3] < 0.15 and (c[4] or 0) >= 0.85,
+    ("B11b: OS+ pill backdrop is dark ledger #0E0D0C, not white fallback (got %.3f, %.3f, %.3f, %.2f)")
+      :format(c[1] or -1, c[2] or -1, c[3] or -1, c[4] or -1))
+else
+  check(false, "B11b: btn1 pill backdrop recorded colorTexture")
+end
+if type(pkg.Theme) == "table" and type(pkg.Theme.R) == "function" then
+  local pr, pg, pb, pa = pkg.Theme.R("offSpecPillBg")
+  check(pr < 0.15 and pg < 0.15 and pb < 0.15 and pa >= 0.85,
+    ("B11c: Theme.R('offSpecPillBg') resolves to dark craft panelDeep (got %.3f, %.3f, %.3f, %.2f)")
+      :format(pr or -1, pg or -1, pb or -1, pa or -1))
+end
+do
+  local Marks = rawget(_G, "TouchstoneMarks")
+  check(type(Marks) == "table" and Marks.__mightiePackGlowSuppressed == true,
+    "B11d: TouchstoneMarks.Attach post-hook installed to hide boxy square glow")
+  if type(Marks) == "table" and type(Marks.Attach) == "function" then
+    local sampleBtn = makeRewardButton("QuestGlowCheckBtn", "choice", 9, "item")
+    local arrow = Marks.Attach(sampleBtn)
+    check(type(arrow) == "table" and type(arrow.__glow) == "table", "B11e: Marks.Attach built arrow frame")
+    if type(arrow) == "table" then
+      check(arrow.__glow:IsShown() == false,
+        "B11f: boxy 25x25 green square glow (__glow) is hidden on attach")
+      check(arrow.__arrow:IsShown() == true and arrow.__dark:IsShown() == true,
+        "B11g: bright upgrade arrow and dark contrast backing stay shown")
+    end
+    Marks.Detach(sampleBtn)
+  end
+end
 if type(btn1.MightiePackQuestOffSpecPill) == "table" and btn1.MightiePackQuestOffSpecPill.points[1] then
   local pt = btn1.MightiePackQuestOffSpecPill.points[1]
   check(pt[1] == "TOPLEFT" and pt[3] == "TOPLEFT",
