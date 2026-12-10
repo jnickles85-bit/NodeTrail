@@ -165,8 +165,8 @@ if type(T0) == "table" then
       -- sits on this plate, so the plate is a real gold plate — 0.88,
       -- not the 0.38 wash that read muddy brown over the dark sidebar
       -- and left the word dark on dark in game.
-      check(T0.pack.tabGlow.alpha == 0.88,
-        "tabGlow: the active plate's alpha is 0.88 — a real gold plate under the dark word")
+      check(T0.pack.tabGlow.alpha == 0.24,
+        "tabGlow: the active plate's alpha is 0.24 — warm ember wash under hearthCream word")
     end
     -- The by-choice slots: a choice and a report sentence, no IDs.
     for _, slot in ipairs(CHOICE) do
@@ -303,17 +303,11 @@ if type(TA) == "table" and type(TA.ArtFile) == "function" then
     and type(flat.colour) == "table",
     "ArtFlat paints the tab glow's plate on a full client too — the choice, not a fallback")
   if type(flat.colour) == "table" then
-    check(flat.colour[4] == 0.88,
-      "ArtFlat paints the tabHi plate at the tabGlow alpha (0.88), end to end")
+    check(flat.colour[4] == 0.24,
+      "ArtFlat paints the tabHi plate at the tabGlow alpha (0.24), end to end")
   end
-  -- The scope of the plate fix, AS AMENDED by round-2 audit B17: the
-  -- stated alpha originally applied in ArtFlat only, with T.R's craft
-  -- resolution deliberately untouched. B17 reversed that scoping —
-  -- the dead letter was the bug, not the plate — so T.R now resolves
-  -- a craft token's stated alpha itself (theme_craft_alpha_spec pins
-  -- the family), ArtFlat's private re-application is gone, and the
-  -- plate above still paints the identical 0.88 end to end.
-  check(select(4, TA.R("tabGlow")) == 0.88,
+  -- T.R resolves a craft token's stated alpha itself (round-2 B17).
+  check(select(4, TA.R("tabGlow")) == 0.24,
     "T.R resolves the tabGlow token's stated alpha itself (round-2 B17)")
 else
   check(false, "scenario B1 needs T.ArtFile")

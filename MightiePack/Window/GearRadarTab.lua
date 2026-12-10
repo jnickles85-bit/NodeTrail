@@ -229,10 +229,13 @@ local function ensurePanel()
     end
   end
   for i, spec in ipairs(tileSpecs) do
-    local box = T.Panel(tileStrip or panel, { kind = "Button", bg = "craftBand", edge = "hairline" })
-    if type(box) == "table" then
-      call(box, "SetSize", tileW, TILE_H)
-      call(box, "SetPoint", "TOPLEFT", tileStrip or panel, "TOPLEFT", (i - 1) * (tileW + T.space.sm), 0)
+      local box = T.Panel(tileStrip or panel, { kind = "Button", bg = "craftBand", edge = "hairline" })
+      if type(box) == "table" then
+        call(box, "SetSize", tileW, TILE_H)
+        call(box, "SetPoint", "TOPLEFT", tileStrip or panel, "TOPLEFT", (i - 1) * (tileW + T.space.sm), 0)
+        if type(T.FiligreeCorners) == "function" then
+          box._filigree = T.FiligreeCorners(box, "brassEdge", 10)
+        end
       local bar = T.Swatch(box, spec.color, T.space.xs / 2, TILE_H - T.space.xs)
       if type(bar) == "table" then
         call(bar, "SetPoint", "LEFT", box, "LEFT", T.space.hair, 0)
@@ -292,6 +295,9 @@ local function ensurePanel()
       call(card, "SetSize", contentW, ROW_H)
       call(card, "SetPoint", "TOPLEFT", listParent, "TOPLEFT", 0, -((i - 1) * (ROW_H + ROW_GAP)))
       call(card, "Hide")
+      if type(T.FiligreeCorners) == "function" then
+        card._filigree = T.FiligreeCorners(card, "cardLine", 10)
+      end
 
       local strip = T.Swatch(card, "accent", T.space.xs / 2, ROW_H - T.space.sm)
       if type(strip) == "table" then
@@ -304,6 +310,7 @@ local function ensurePanel()
         if okI and type(tex) == "table" then
           call(tex, "SetSize", ICON_SIZE, ICON_SIZE)
           call(tex, "SetPoint", "LEFT", card, "LEFT", T.space.sm + T.space.xs, 0)
+          call(tex, "SetTexCoord", 0.08, 0.92, 0.08, 0.92)
           icon = tex
         end
       end

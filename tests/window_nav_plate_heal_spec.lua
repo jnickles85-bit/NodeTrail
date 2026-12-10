@@ -143,8 +143,8 @@ if type(up) == "table" then
   local ct = type(up.artHi) == "table" and up.artHi.colorTexture or nil
   check(type(ct) == "table"
     and math.abs(ct[1] - 0.855) < 0.001 and math.abs(ct[2] - 0.690) < 0.001
-    and math.abs(ct[3] - 0.365) < 0.001 and math.abs(ct[4] - 0.88) < 0.001,
-    "A: the healed plate is the tabGlow gold at its stated 0.88 alpha")
+    and math.abs(ct[3] - 0.365) < 0.001 and math.abs(ct[4] - 0.24) < 0.001,
+    "A: the healed plate is the tabGlow gold at its stated 0.24 alpha")
   local hLayer, hSub
   if type(up.artHi) == "table" and type(up.artHi.GetDrawLayer) == "function" then
     hLayer, hSub = up.artHi:GetDrawLayer()
@@ -154,11 +154,11 @@ if type(up) == "table" then
       .. "the backdrop fill's 0 — got "
       .. tostring(hLayer) .. "," .. tostring(hSub))
   sameColour(colourOf(up), tokenColour("navActiveText"),
-    "A: with the plate under it, the word wears navActiveText (dark on gold)")
+    "A: with the plate under it, the word wears navActiveText (hearthCream)")
   local r, g, b = T.R("navActiveText")
-  check(math.abs(r - 0.055) < 0.001 and math.abs(g - 0.052) < 0.001
-    and math.abs(b - 0.047) < 0.001,
-    "A: navActiveText still resolves to panelDeep (0.055, 0.052, 0.047)")
+  check(math.abs(r - 0.973) < 0.001 and math.abs(g - 0.906) < 0.001
+    and math.abs(b - 0.749) < 0.001,
+    "A: navActiveText resolves to hearthCream (0.973, 0.906, 0.749)")
 end
 check(T.navPlateLazyBuilt == true,
   "A: the theme flag records the lazy build for /mp texcheck")
