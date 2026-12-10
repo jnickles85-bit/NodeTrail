@@ -127,14 +127,13 @@ do
   check(rep.outleveledCount == 1, "A8. Old Ring ilvl 24 flags 1 outleveled (got " .. tostring(rep.outleveledCount) .. ")")
   check(rep.unenchantedCount == 2, "A9. Plate Chest + Gemmed Gloves flag 2 unenchanted (got " .. tostring(rep.unenchantedCount) .. ")")
 
-  -- Sorting: #1 Empty Head (score 100), #2 Wrong armor Cloth Hands (score 115 -> 70+30+15 = 115! Wait: check order!)
-  -- Cloth (rank 1) vs Plate (rank 4) = 70 + 30 + 15 (no enchant) = 115; Empty Head = 100; Old Ring = 40+18 = 58; Chest = 15
-  check(rep.slots[1].slotKey == "Hands" and rep.slots[1].tag == "Wrong armor"
-      and rep.slots[1].detail:find("Cloth (can wear Plate)", 1, true) ~= nil,
-    "A10. Cloth+unenchanted Hands on L42 Plate Paladin ranks at top with 'Cloth (can wear Plate)' (got "
-      .. tostring(rep.slots[1].slotKey) .. ": " .. tostring(rep.slots[1].detail) .. ")")
-  check(rep.slots[2].slotKey == "Head" and rep.slots[2].severity == "critical",
-    "A11. Empty Head ranks #2 with critical severity (got " .. tostring(rep.slots[2].slotKey) .. ")")
+  -- Severity-first sorting: Empty Head (critical) ALWAYS sorts #1 above Wrong armor (warn)
+  check(rep.slots[1].slotKey == "Head" and rep.slots[1].severity == "critical",
+    "A10. Empty Head (critical) ranks strictly #1 above Wrong armor (got " .. tostring(rep.slots[1].slotKey) .. ")")
+  check(rep.slots[2].slotKey == "Hands" and rep.slots[2].tag == "Wrong armor"
+      and rep.slots[2].detail:find("Cloth (can wear Plate)", 1, true) ~= nil,
+    "A11. Cloth+unenchanted Hands on L42 Plate Paladin ranks #2 with 'Cloth (can wear Plate)' (got "
+      .. tostring(rep.slots[2].slotKey) .. ": " .. tostring(rep.slots[2].detail) .. ")")
   check(rep.slots[3].slotKey == "Finger1" and rep.slots[3].tag == "Outleveled",
     "A12. Outleveled Ring (-18 vs L42) ranks #3 (got " .. tostring(rep.slots[3].slotKey) .. ")")
   check(rep.slots[4].slotKey == "Chest" and rep.slots[4].tag == "No enchant",
@@ -218,6 +217,34 @@ do
     "C4. Gear Radar panel is built and shown")
   check(W.GearRadarTab.tiles.urgent.value:GetText() ~= "",
     "C5. Gear Radar summary tiles render live counts")
+
+  -- Every T.Text font token used in GearRadarTab.lua must exist in Theme.font (no silent nil FontStrings!)
+  local tf = assert(io.open(root .. "/MightiePack/Window/GearRadarTab.lua", "r"))
+  local tabSrc = tf:read("*a")
+  tf:close()
+  local T = pkg.Theme
+  for fontTok in tabSrc:gmatch('T%.Text%([^,]+,%s*"([^"]+)"') do
+    check(type(T.font[fontTok]) == "string",
+      "C9. GearRadarTab uses valid Theme.font token '" .. fontTok .. "'")
+  end
+  -- Geometry: title, subtitle, and tiles all sit strictly INSIDE the Gear Radar panel bounds.
+  -- C.Rect(nil) returns an all-zero rect, and 0 <= 0 is TRUE — so containment alone would
+  -- pass a layout with no frames at all. Every rect must also have real size.
+  local pr = C.Rect(W.GearRadarTab.panel)
+  local sr = C.Rect(W.GearRadarTab.subFS)
+  local tr = C.Rect(W.GearRadarTab.tiles.urgent.frame)
+  check(pr.width > 0 and pr.height > 0
+      and sr.width > 0 and sr.height > 0
+      and sr.top <= pr.top and sr.bottom >= pr.bottom,
+    "C10. Gear Radar subtitle is a real, sized rect inside panel bounds (sub=" .. tostring(sr.top) .. ".." .. tostring(sr.bottom)
+      .. " " .. tostring(sr.width) .. "x" .. tostring(sr.height)
+      .. ", panel=" .. tostring(pr.top) .. ".." .. tostring(pr.bottom) .. " " .. tostring(pr.width) .. "x" .. tostring(pr.height) .. ")")
+  check(pr.width > 0 and pr.height > 0
+      and tr.width > 0 and tr.height > 0
+      and tr.top <= pr.top and tr.bottom >= pr.bottom,
+    "C11. Gear Radar summary tiles are real, sized rects inside panel bounds (tile=" .. tostring(tr.top) .. ".." .. tostring(tr.bottom)
+      .. " " .. tostring(tr.width) .. "x" .. tostring(tr.height)
+      .. ", panel=" .. tostring(pr.top) .. ".." .. tostring(pr.bottom) .. " " .. tostring(pr.width) .. "x" .. tostring(pr.height) .. ")")
 
   -- Switching back to Upgrades hides Gear Radar cleanly
   W.SelectNav("upgrades")
