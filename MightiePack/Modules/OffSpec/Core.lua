@@ -153,6 +153,9 @@ local function notifyChange()
   if type(pkg.LootRoll) == "table" and type(pkg.LootRoll.Refresh) == "function" then
     pcall(pkg.LootRoll.Refresh)
   end
+  if type(pkg.QuestRewards) == "table" and type(pkg.QuestRewards.Refresh) == "function" then
+    pcall(pkg.QuestRewards.Refresh)
+  end
 end
 
 --- Set the character's off-spec by key or alias (e.g. "holy", "prot",
