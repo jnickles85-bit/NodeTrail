@@ -20,6 +20,15 @@ local ROW_GAP = 6
 local ICON_SIZE = 28
 local TILE_H = 46
 
+-- Phase 4 PR #3: the one-click "Farm <Material>" affordance on each slot card.
+-- FARM_BTN_H is one grid step (T.space.lg = 24) so it centres inside ROW_H = 44
+-- with a clean 10px margin above and below; RIGHT_META_W is the fixed right-hand
+-- column the slot/ilvl line and the severity tag share.
+local FARM_BTN_W = 160
+local FARM_BTN_H = T and T.space and T.space.lg or 24
+local RIGHT_META_W = 152
+local RIGHT_GUTTER = RIGHT_META_W + ((T and T.space and T.space.sm or 8) * 2)
+
 local function call(obj, name, ...)
   local f = type(obj) == "table" and obj[name]
   if type(f) ~= "function" then return false end
@@ -118,6 +127,35 @@ local function paintRowCard(btn, hover, severity, accentEdge)
   call(btn, "SetBackdropColor", br, bg, bb, ba)
   local er, eg, eb, ea = T.R(edgeTok)
   call(btn, "SetBackdropBorderColor", er, eg, eb, ea)
+end
+
+--- Re-anchor the card's left-hand name/detail pair so it never overlaps the
+--- right-hand meta column or the "Farm <Material>" button. The TOPLEFT /
+--- BOTTOMLEFT anchors are always re-stated (a pooled card is reused across
+--- rows), and the RIGHT anchor is the only thing that changes.
+local function anchorLeftTexts(e, withFarmBtn)
+  if type(e) ~= "table" then return end
+  local leftX = ICON_SIZE + T.space.md + T.space.xs
+  call(e.name, "ClearAllPoints")
+  call(e.detail, "ClearAllPoints")
+  call(e.name, "SetPoint", "TOPLEFT", e.card, "TOPLEFT", leftX, -T.space.xs)
+  call(e.detail, "SetPoint", "BOTTOMLEFT", e.card, "BOTTOMLEFT", leftX, T.space.xs)
+  if withFarmBtn and type(e.farmBtn) == "table" then
+    call(e.name, "SetPoint", "RIGHT", e.farmBtn, "LEFT", -T.space.sm, 0)
+    call(e.detail, "SetPoint", "RIGHT", e.farmBtn, "LEFT", -T.space.sm, 0)
+  else
+    call(e.name, "SetPoint", "RIGHT", e.card, "RIGHT", -RIGHT_GUTTER, 0)
+    call(e.detail, "SetPoint", "RIGHT", e.card, "RIGHT", -RIGHT_GUTTER, 0)
+  end
+end
+
+--- The material a slot's best replacement would consume, or nil. Never throws.
+local function resolveFarmMaterial(row, report, profs)
+  if type(GR) ~= "table" or type(GR.CraftingMaterialForSlot) ~= "function" then return nil end
+  if type(row) ~= "table" or type(report) ~= "table" then return nil end
+  local ok, mat = pcall(GR.CraftingMaterialForSlot, row, report.level, report.bestArmor, report.classToken, profs)
+  if not ok then return nil end
+  return mat
 end
 
 --- Toggle or set the active summary-tile filter and repaint the list.
@@ -272,29 +310,70 @@ local function ensurePanel()
 
       local nameFS = T.Text(card, "body", "text", "")
       if type(nameFS) == "table" then
+        call(nameFS, "SetJustifyH", "LEFT")
+        call(nameFS, "SetWordWrap", false)
         call(nameFS, "SetPoint", "TOPLEFT", card, "TOPLEFT", ICON_SIZE + T.space.md + T.space.xs, -T.space.xs)
       end
 
       local detailFS = T.Text(card, "small", "textMuted", "")
       if type(detailFS) == "table" then
+        call(detailFS, "SetJustifyH", "LEFT")
+        call(detailFS, "SetWordWrap", false)
         call(detailFS, "SetPoint", "BOTTOMLEFT", card, "BOTTOMLEFT", ICON_SIZE + T.space.md + T.space.xs, T.space.xs)
       end
 
       local slotFS = T.Text(card, "small", "textDim", "")
       if type(slotFS) == "table" then
+        call(slotFS, "SetJustifyH", "RIGHT")
+        call(slotFS, "SetWidth", RIGHT_META_W)
+        call(slotFS, "SetWordWrap", false)
         call(slotFS, "SetPoint", "TOPRIGHT", card, "TOPRIGHT", -T.space.sm, -T.space.xs)
       end
 
       local tagFS = T.Text(card, "small", "accent", "")
       if type(tagFS) == "table" then
+        call(tagFS, "SetJustifyH", "RIGHT")
+        call(tagFS, "SetWidth", RIGHT_META_W)
+        call(tagFS, "SetWordWrap", false)
         call(tagFS, "SetPoint", "BOTTOMRIGHT", card, "BOTTOMRIGHT", -T.space.sm, T.space.xs)
       end
 
       local entry = {
         card = card, strip = strip, icon = icon,
         name = nameFS, detail = detailFS, slot = slotFS, tag = tagFS,
+        farmBtn = nil, farmMaterial = nil,
         row = nil,
       }
+
+      -- Phase 4 PR #3: the one-click "Farm <Material>" button. Hidden until a
+      -- row actually resolves a craftable material; the left-hand name/detail
+      -- pair re-anchors around it so nothing ever overlaps.
+      if type(T.Button) == "function" then
+        local farmBtn = T.Button(card, "", {
+          font = "small",
+          bg = "craftBand",
+          edge = "cardLine",
+          bgHover = "cardBgHover",
+          edgeHover = "cardLineHover",
+          textColor = "accent",
+          textHover = "text",
+          onClick = function()
+            local mat = entry.farmMaterial
+            if type(mat) == "string" and mat ~= "" then
+              local F = pkg.Forager
+              if type(F) == "table" and type(F.OpenLookup) == "function" then
+                pcall(F.OpenLookup, mat)
+              end
+            end
+          end,
+        })
+        if type(farmBtn) == "table" then
+          call(farmBtn, "SetSize", FARM_BTN_W, FARM_BTN_H)
+          call(farmBtn, "SetPoint", "RIGHT", card, "RIGHT", -RIGHT_GUTTER, 0)
+          call(farmBtn, "Hide")
+          entry.farmBtn = farmBtn
+        end
+      end
       call(card, "SetScript", "OnEnter", function(self)
         local activeMeta = TAB.activeFilter and TILE_META[TAB.activeFilter] or nil
         paintRowCard(self, true, entry.row and entry.row.severity, activeMeta and activeMeta.color)
@@ -342,7 +421,12 @@ function TAB.Refresh(auditOverride)
     if type(subFS) == "table" then
       call(subFS, "SetText", "No equipment scan available yet (reads out of combat).")
     end
-    for i = 1, #rowPool do call(rowPool[i].card, "Hide") end
+    for i = 1, #rowPool do
+      local e = rowPool[i]
+      e.farmMaterial = nil
+      if type(e.farmBtn) == "table" then call(e.farmBtn, "Hide") end
+      call(e.card, "Hide")
+    end
     return false
   end
   lastReport = report
@@ -372,6 +456,13 @@ function TAB.Refresh(auditOverride)
       call(subFS, "SetText", ("Level %d · avg ilvl %.1f%s · click a tile to filter")
         :format(report.level or 0, report.avgIlvl or 0, bestNote))
     end
+  end
+
+  local cachedProfs = nil
+  local F = pkg.Forager
+  if type(F) == "table" and type(F.Professions) == "function" then
+    local okP, resP = pcall(F.Professions)
+    if okP and type(resP) == "table" then cachedProfs = resP end
   end
 
   local visible = math.min(#list, #rowPool)
@@ -406,9 +497,24 @@ function TAB.Refresh(auditOverride)
       call(e.slot, "SetText", slotText)
       call(e.tag, "SetText", row.tag or "")
       setTextColor(e.tag, sevTok)
+
+      local farmMat = resolveFarmMaterial(row, report, cachedProfs)
+      if type(farmMat) == "string" and farmMat ~= "" and type(e.farmBtn) == "table" then
+        e.farmMaterial = farmMat
+        call(e.farmBtn, "SetText", "Farm " .. farmMat)
+        call(e.farmBtn, "Show")
+        anchorLeftTexts(e, true)
+      else
+        e.farmMaterial = nil
+        if type(e.farmBtn) == "table" then call(e.farmBtn, "Hide") end
+        anchorLeftTexts(e, false)
+      end
+
       call(e.card, "Show")
     else
       e.row = nil
+      e.farmMaterial = nil
+      if type(e.farmBtn) == "table" then call(e.farmBtn, "Hide") end
       call(e.card, "Hide")
     end
   end

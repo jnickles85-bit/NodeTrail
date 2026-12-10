@@ -247,13 +247,26 @@ if matRow then
     "a material row's label keeps the plain left")
 end
 
--- ── Act 2 / 3. No answer: no band, no shift ───────────────────────────
+-- ── Act 2 / 3. Cloth open with no professions, and no-band fallback ───
+local pkgCloth, TABCloth = buildTab({})
+check(type(TABCloth) == "table" and TABCloth.Render() == true,
+  "a character with no professions renders with cloth open")
+check(pkgCloth.Forager.SelectedMaterial() == "Linen Cloth",
+  "a professionless character opens on Linen Cloth by default")
+check(type(TABCloth.widgets) == "table" and type(TABCloth.widgets.band) == "table"
+  and TABCloth.widgets.band:IsShown(),
+  "the band shows when Linen Cloth is auto-selected")
+
 local pkg2, TAB2 = buildTab({})
+-- Simulate an empty relevant list with no selected material to still pin the
+-- no-band, no-shift column layout contract.
+pkg2.Forager.OrderedMaterials = function() return {}, {} end
+pkg2.Forager.SelectMaterial(nil)
 check(type(TAB2) == "table", "the second tab registered")
 check(TAB2.Render() == true, "the second tab renders")
 local w2 = TAB2.widgets
 check(type(w2) == "table" and type(w2.band) == "table" and not w2.band:IsShown(),
-  "with no profession to answer for, the band hides")
+  "with no answer to head, the band hides")
 local noProf = nil
 if type(w2) == "table" and type(w2.panel) == "table" then
   for _, fs in ipairs(w2.panel) do
@@ -263,7 +276,7 @@ if type(w2) == "table" and type(w2.panel) == "table" then
     end
   end
 end
-check(noProf ~= nil, "the no-profession line still answers")
+check(noProf ~= nil, "the no-profession line still answers when nothing is selected")
 if noProf then
   local p = noProf.points and noProf.points[1] or nil
   local sp = type(w2) == "table" and type(w2.answerScroll) == "table"

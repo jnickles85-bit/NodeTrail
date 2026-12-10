@@ -4,9 +4,10 @@
 -- reads GATHERS IT or CRAFTS WITH IT. This pins the pure check every
 -- surface consults:
 --
---   * a gatherer is relevant to their own kind and nothing else's;
---   * a craft counts (Alchemy → herbs, Tailoring → cloth), and First
---     Aid counts for cloth (Jeremy's ruling, Dec 2, 2026);
+--   * a gatherer is relevant to their own kind and nothing else's (except
+--     cloth and future fishing, which any character can farm);
+--   * a craft counts (Alchemy → herbs, Tailoring → cloth);
+--   * cloth is open to every character regardless of professions;
 --   * the lookup's order is relevant-first, the rest after, with every
 --     material appearing exactly once across the two halves;
 --   * cross-listing exists only for a DUAL gatherer.
@@ -54,7 +55,7 @@ local herbalist = { Herbalism = 120 }
 check(FG.IsRelevant(mat("Peacebloom"), herbalist), "an herbalist is relevant to Peacebloom")
 check(not FG.IsRelevant(mat("Copper Ore"), herbalist), "an herbalist is not relevant to Copper Ore")
 check(not FG.IsRelevant(mat("Medium Leather"), herbalist), "an herbalist is not relevant to leather")
-check(not FG.IsRelevant(mat("Linen Cloth"), herbalist), "an herbalist alone is not relevant to cloth")
+check(FG.IsRelevant(mat("Linen Cloth"), herbalist), "cloth is open to every character (incl. an herbalist)")
 
 local skinner = { Skinning = 200 }
 check(FG.IsRelevant(mat("Heavy Leather"), skinner), "a skinner is relevant to Heavy Leather")
@@ -69,17 +70,17 @@ local tailor = { Tailoring = 200 }
 check(FG.IsRelevant(mat("Linen Cloth"), tailor), "a tailor crafts with cloth")
 check(not FG.IsRelevant(mat("Peacebloom"), tailor), "a tailor does not craft with herbs")
 
--- First Aid counts for cloth (Jeremy's ruling, Dec 2).
+-- First Aid and cloth: cloth is always open, while ore stays profession-gated.
 local medic = { ["First Aid"] = 150 }
-check(FG.IsRelevant(mat("Linen Cloth"), medic), "First Aid counts as crafting with cloth")
+check(FG.IsRelevant(mat("Linen Cloth"), medic), "cloth stays open with First Aid")
 check(not FG.IsRelevant(mat("Copper Ore"), medic), "First Aid does not make ore relevant")
 
--- Jeremy's own case: an Alchemy/Herbalism paladin may still farm cloth
--- for gold or a friend — cloth is DIMMED for him, not hidden (the list
--- keeps it), but it is not relevant.
+-- An Alchemy/Herbalism paladin sees herbs AND cloth open, while ore/leather stay dimmed.
 local paladin = { Alchemy = 300, Herbalism = 300 }
 check(FG.IsRelevant(mat("Peacebloom"), paladin), "the paladin is relevant to his herbs")
-check(not FG.IsRelevant(mat("Linen Cloth"), paladin), "cloth is not the paladin's — it lists dimmed")
+check(FG.IsRelevant(mat("Linen Cloth"), paladin), "cloth is open to the paladin too")
+check(not FG.IsRelevant(mat("Copper Ore"), paladin), "ore stays dimmed without Mining/Blacksmithing/Engineering")
+check(not FG.IsRelevant(mat("Light Leather"), paladin), "leather stays dimmed without Skinning/Leatherworking")
 
 -- ── The lookup order: relevant first, rest after, nothing lost ─────────
 local relevant, other = FG.OrderedMaterials(herbalist)
@@ -96,11 +97,21 @@ for _, m in ipairs(other) do
   check(not FG.IsRelevant(m, herbalist), "the second half is none relevant (" .. m.name .. ")")
 end
 
--- A character with no professions at all: everything is "other".
+-- A character with no professions at all: cloth stays open in the relevant
+-- half (and future fishing stays open too), while herbs/ore/leather sit dimmed.
 local nobody = {}
 local relNone, otherAll = FG.OrderedMaterials(nobody)
-check(#relNone == 0 and #otherAll == #D.Materials,
-  "a professionless character gets an empty relevant half and the full dimmed list")
+local clothCount = 0
+for _, m in ipairs(D.Materials) do
+  if m.kind == "cloth" then clothCount = clothCount + 1 end
+end
+check(#relNone == clothCount and #relNone + #otherAll == #D.Materials,
+  "a professionless character sees cloth open (" .. #relNone .. " vs " .. clothCount .. ") and the rest dimmed")
+for _, m in ipairs(relNone) do
+  check(m.kind == "cloth", "only cloth sits open for a professionless character (" .. m.name .. ")")
+end
+check(FG.IsRelevant({ name = "Deviate Fish", kind = "fish" }, nobody),
+  "future fishing materials are open to every character")
 
 -- ── Cross-listing: dual gatherers only ─────────────────────────────────
 check(#FG.CrossList(mat("Peacebloom"), herbalist) == 0,

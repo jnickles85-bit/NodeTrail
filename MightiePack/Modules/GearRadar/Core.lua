@@ -54,6 +54,48 @@ GR.SLOTS = {
   { id = 18, key = "Ranged",   label = "Ranged",    armorCheck = false, enchantable = false, minEmptyLevel = 15, ranged = true },
 }
 
+-- ── Phase 4 PR #3: Gear Radar -> Forager bridge tables ────────────────────
+-- Armor-slot identity lookup, built once from GR.SLOTS: only the slots whose
+-- `armorCheck` is true (Head, Shoulder, Chest, Wrist, Hands, Waist, Legs,
+-- Feet) can ever name a crafting material. Back, Neck, the rings, trinkets
+-- and every weapon slot are deliberately absent.
+local ARMOR_SLOT_IDS = {}
+local ARMOR_SLOT_KEYS = {}
+do
+  for _, def in ipairs(GR.SLOTS) do
+    if def.armorCheck == true then
+      ARMOR_SLOT_IDS[def.id] = true
+      if type(def.key) == "string" then ARMOR_SLOT_KEYS[def.key] = true end
+    end
+  end
+end
+
+-- Level bands per material family, using the exact material names the
+-- Forager data table indexes by name (MightiePack/Modules/Forager/Data.lua).
+local CRAFT_BANDS = {
+  cloth = {
+    { max = 19, name = "Linen Cloth" },
+    { max = 29, name = "Wool Cloth" },
+    { max = 39, name = "Silk Cloth" },
+    { max = 49, name = "Mageweave Cloth" },
+    { max = math.huge, name = "Runecloth" },
+  },
+  leather = {
+    { max = 19, name = "Light Leather" },
+    { max = 29, name = "Medium Leather" },
+    { max = 39, name = "Heavy Leather" },
+    { max = 49, name = "Thick Leather" },
+    { max = math.huge, name = "Rugged Leather" },
+  },
+  ore = {
+    { max = 19, name = "Copper Ore" },
+    { max = 29, name = "Tin Ore" },
+    { max = 39, name = "Iron Ore" },
+    { max = 49, name = "Mithril Ore" },
+    { max = math.huge, name = "Thorium Ore" },
+  },
+}
+
 -- Fallback best-armor table if Verdict.bestArmor is not loaded yet.
 local function bestArmorFor(classToken, level)
   local V = rawget(_G, "Verdict")
@@ -280,6 +322,103 @@ function GR.Audit(snapshot)
   }
 end
 
+-- ── Phase 4 PR #3: Gear Radar -> Forager bridge ───────────────────────────
+--- Name the Forager material that would craft this flagged armor slot, or nil.
+--- Pure and defensive: never touches the client, never raises, and stays silent
+--- whenever the Forager module is absent, disabled, or the character cannot
+--- actually use the material (no required profession, or the material is not
+--- one the Forager tracks/covers).
+--- slotRow: a radar row from `GR.Audit` (needs slotId/slotKey/flags).
+--- playerLevel: character level (number or anything readable as one).
+--- targetArmor: "Cloth" | "Leather" | "Mail" | "Plate".
+--- classToken: e.g. "HUNTER" — decides whether Mail means leather or ore.
+--- profs: optional cached profession table; read from the Forager when absent.
+function GR.CraftingMaterialForSlot(slotRow, playerLevel, targetArmor, classToken, profs)
+  -- (a) The Forager must be loaded, and enabled when the pack says so.
+  local F = pkg.Forager
+  if type(F) ~= "table" then return nil end
+  if type(pkg.IsModuleEnabled) == "function" then
+    local ok, on = pcall(pkg.IsModuleEnabled, "Forager")
+    if not (ok and on == true) then return nil end
+  end
+
+  -- (b) Only real armor-check slots can name a crafting material.
+  if type(slotRow) ~= "table" then return nil end
+  local slotId, slotKey = slotRow.slotId, slotRow.slotKey
+  local isArmorSlot = (type(slotId) == "number" and ARMOR_SLOT_IDS[slotId] == true)
+    or (type(slotKey) == "string" and ARMOR_SLOT_KEYS[slotKey] == true)
+  if not isArmorSlot then return nil end
+
+  -- (c) Only slots the radar actually flagged as an upgrade target.
+  local flags = slotRow.flags
+  if type(flags) ~= "table" then return nil end
+  local flagged = false
+  for _, flag in ipairs(flags) do
+    if flag == "empty" or flag == "wrong_armor" or flag == "outleveled" then
+      flagged = true
+      break
+    end
+  end
+  if not flagged then return nil end
+
+  -- (d) The target armor material must be one we know how to rank.
+  if type(targetArmor) ~= "string" or GR.ARMOR_RANK[targetArmor] == nil then return nil end
+
+  -- (targetArmor, classToken) -> (family, requiredProf).
+  local family, requiredProf
+  if targetArmor == "Cloth" then
+    family, requiredProf = "cloth", "Tailoring"
+  elseif targetArmor == "Leather" then
+    family, requiredProf = "leather", "Leatherworking"
+  elseif targetArmor == "Mail" then
+    -- Hunters and Shamans craft Mail via Leatherworking; Warriors and
+    -- Paladins (and unspecified classes) craft Mail via Blacksmithing.
+    local cls = type(classToken) == "string" and classToken:upper() or nil
+    if cls == "HUNTER" or cls == "SHAMAN" then
+      family, requiredProf = "leather", "Leatherworking"
+    else
+      family, requiredProf = "ore", "Blacksmithing"
+    end
+  else -- "Plate"
+    family, requiredProf = "ore", "Blacksmithing"
+  end
+
+  -- Profession gate: the character must actually hold the crafting trade.
+  local P = profs
+  if type(P) ~= "table" then
+    local profFn = F.Professions
+    if type(profFn) == "function" then
+      local ok, res = pcall(profFn)
+      if ok and type(res) == "table" then P = res end
+    end
+  end
+  if type(P) ~= "table" or P[requiredProf] == nil then return nil end
+
+  -- Level band -> exact material name from the Forager data table.
+  local lvl = num(playerLevel) and playerLevel or 1
+  local bands = CRAFT_BANDS[family]
+  if type(bands) ~= "table" then return nil end
+  local matName
+  for _, band in ipairs(bands) do
+    if lvl <= band.max then
+      matName = band.name
+      break
+    end
+  end
+  if matName == nil then return nil end
+
+  -- The material must be one the Forager knows and covers.
+  local FD = pkg.ForagerData
+  if type(FD) ~= "table" or type(FD.ByName) ~= "table" then return nil end
+  if FD.ByName[matName] == nil then return nil end
+  if type(F.Covered) == "function" then
+    local ok, cov = pcall(F.Covered, matName)
+    if not (ok and cov == true) then return nil end
+  end
+
+  return matName
+end
+
 -- ── Out-of-combat live equipment scanner ──────────────────────────────────
 GR._cachedAudit = nil
 
@@ -399,6 +538,7 @@ do
             if okE and type(evf) == "table" and type(evf.RegisterEvent) == "function" then
               for _, ev in ipairs({
                 "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED",
+                "SKILL_LINES_CHANGED",
               }) do
                 pcall(evf.RegisterEvent, evf, ev)
               end
