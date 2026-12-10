@@ -21,6 +21,7 @@ Modules/LootRoll/Core.lua
 Modules/OffSpec/Core.lua
 Modules/QuestRewards/Core.lua
 Modules/GearRadar/Core.lua
+Modules/Hearth/Core.lua
 Modules/Touchstone/Bootstrap.lua
 Modules/Touchstone/Constants.lua
 Modules/Touchstone/Weights.lua
@@ -47,4 +48,5 @@ Options.lua
 Window.lua
 Window/TouchstoneTab.lua
 Window/GearRadarTab.lua
+Window/HearthTab.lua
 Window/ForagerTab.lua

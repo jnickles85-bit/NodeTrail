@@ -297,6 +297,14 @@ do
     check(type(bar:GetScript("OnDragStart")) == "function",
       "the sidebar still carries the drag handler")
     local bx, by = C.Centre(bar)
+    -- Open drag area between the stacked nav entries (ending at Lookup) and
+    -- the foot pair (Report a bug / Pack Settings): with 7 nav entries the
+    -- geometric midpoint now sits over Lookup's button plate.
+    local lastNav = W.navButtons and W.navButtons.forager
+    local footTop = W.bugButton
+    if type(lastNav) == "table" and type(footTop) == "table" then
+      by = (C.Rect(lastNav).bottom + C.Rect(footTop).top) / 2
+    end
     local owner = C.MouseOwnerAt(bx, by)
     check(owner == bar,
       ("a click on the sidebar (%.0f,%.0f) is owned by the sidebar: got %s")
