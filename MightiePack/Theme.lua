@@ -964,6 +964,8 @@ local function disablePixelSnap(tex)
   call(tex, "SetTexelSnappingBias", 0)
 end
 
+local TILE_LISTS = setmetatable({}, { __mode = "k" })
+
 --- Create a repeating tiled texture from `MightiePack/Media/<mediaName>` that
 --- updates its `SetTexCoord` ratios on resize/show so wood & leather grain
 --- stays crisp instead of stretching.
@@ -997,18 +999,21 @@ function T.Tile(parent, mediaName, tileW, tileH, opts)
     end
   end
   updateEntry(entry)
-  parent._mpTiles = parent._mpTiles or {}
-  parent._mpTiles[#parent._mpTiles + 1] = entry
-  if not parent._mpTileHooked and type(parent.HookScript) == "function" then
-    parent._mpTileHooked = true
-    local function updateAll()
-      for _, e in ipairs(parent._mpTiles or {}) do
-        updateEntry(e)
+  local list = TILE_LISTS[parent]
+  if type(list) ~= "table" then
+    list = {}
+    TILE_LISTS[parent] = list
+    if type(parent.HookScript) == "function" then
+      local function updateAll()
+        for _, e in ipairs(list) do
+          updateEntry(e)
+        end
       end
+      pcall(parent.HookScript, parent, "OnSizeChanged", updateAll)
+      pcall(parent.HookScript, parent, "OnShow", updateAll)
     end
-    pcall(parent.HookScript, parent, "OnSizeChanged", updateAll)
-    pcall(parent.HookScript, parent, "OnShow", updateAll)
   end
+  list[#list + 1] = entry
   return tex
 end
 
