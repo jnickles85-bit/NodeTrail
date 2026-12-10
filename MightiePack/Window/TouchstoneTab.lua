@@ -61,6 +61,16 @@ end
 function TAB.Render()
   local host = W.hosts and W.hosts.touchstone
   if type(host) ~= "table" then return false end
+  if W._packPage == "radar" and type(W.GearRadarTab) == "table" then
+    local fs = body(host)
+    if type(fs) == "table" then pcall(fs.Hide, fs) end
+    local main = rawget(_G, "StatForgeMainFrame")
+    if type(main) == "table" then pcall(main.Hide, main) end
+    return W.GearRadarTab.Show()
+  end
+  if type(W.GearRadarTab) == "table" and type(W.GearRadarTab.Hide) == "function" then
+    pcall(W.GearRadarTab.Hide)
+  end
   local state = W.TouchstoneState()
   if state ~= "ready" then
     -- Each state its own sentence (audit round 2, B7): missing, off and
@@ -107,6 +117,10 @@ if type(SF) == "table" and type(W) == "table" then
     -- The seam reports W.Open's real result (audit round 2, B8): a caller
     -- that asks whether the window opened deserves the window's answer,
     -- not an unconditional true.
+    W._packPage = nil
+    if type(W.GearRadarTab) == "table" and type(W.GearRadarTab.Hide) == "function" then
+      pcall(W.GearRadarTab.Hide)
+    end
     local opened = W.Open("touchstone")
     -- An explicit inner tab (Upgrades / Log / Settings) still wins, exactly as
     -- the vendored ShowMain's own argument did.
@@ -151,6 +165,23 @@ if type(SF) == "table" and type(W) == "table" then
   -- vendored function itself is not replaced, so nothing that probes the
   -- body's page state can open this window as a side effect.
   W.SelectPage = function(page)
+    if page == "radar" and type(W.GearRadarTab) == "table" then
+      W._packPage = "radar"
+      local host = W.hosts and W.hosts.touchstone
+      local fs = type(host) == "table" and body(host) or nil
+      if type(fs) == "table" then pcall(fs.Hide, fs) end
+      local main = rawget(_G, "StatForgeMainFrame")
+      if type(main) == "table" then pcall(main.Hide, main) end
+      return W.GearRadarTab.Show()
+    end
+    W._packPage = nil
+    if type(W.GearRadarTab) == "table" and type(W.GearRadarTab.Hide) == "function" then
+      pcall(W.GearRadarTab.Hide)
+    end
+    local main = rawget(_G, "StatForgeMainFrame")
+    if type(main) == "table" and W._touchstoneHosted then
+      pcall(main.Show, main)
+    end
     if type(W._sfSelectTab) == "function" then
       local res = { pcall(W._sfSelectTab, page) }
       if not res[1] and type(pkg.ReportCaughtError) == "function" then
