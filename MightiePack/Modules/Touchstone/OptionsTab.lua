@@ -303,6 +303,42 @@ local function syncShown(host)
   end
 end
 
+-- Re-assert popup strata/level on EVERY open: Window.AttachTouchstone calls
+-- StatForgeMainFrame:SetFrameStrata("MEDIUM") after initial build() when
+-- Settings was the last-opened tab, recursively resetting every descendant
+-- frame's strata back to MEDIUM (dropping the popup behind viewport/content
+-- so About paints over it and viewport eats clicks).
+local function elevateDropdown(menu, catcher, items)
+  if type(catcher) == "table" then
+    if type(catcher.SetFrameStrata) == "function" then catcher:SetFrameStrata("FULLSCREEN") end
+    if type(catcher.SetFrameLevel) == "function" then catcher:SetFrameLevel(90) end
+  end
+  if type(menu) == "table" then
+    if type(menu.SetFrameStrata) == "function" then menu:SetFrameStrata("FULLSCREEN_DIALOG") end
+    if type(menu.SetFrameLevel) == "function" then menu:SetFrameLevel(100) end
+    if type(menu.Raise) == "function" then pcall(menu.Raise, menu) end
+  end
+  if type(items) == "table" then
+    for _, item in ipairs(items) do
+      if type(item) == "table" then
+        if type(item.SetFrameStrata) == "function" then item:SetFrameStrata("FULLSCREEN_DIALOG") end
+        if type(item.SetFrameLevel) == "function" then item:SetFrameLevel(102) end
+      end
+    end
+  end
+end
+
+local function attachOpaqueMenuBg(menu)
+  if type(menu) ~= "table" or type(menu.CreateTexture) ~= "function" then return end
+  local bg = menu:CreateTexture(nil, "BACKGROUND")
+  if type(bg) ~= "table" then return end
+  if type(bg.SetAllPoints) == "function" then bg:SetAllPoints(menu) end
+  if type(bg.SetColorTexture) == "function" then
+    bg:SetColorTexture(0.06, 0.06, 0.07, 0.98)
+  end
+  menu.__opaqueBg = bg
+end
+
 local function buildOffSpecSection(host, content)
   local offHeader = SF.UI_CreateLabel(content, "Off-spec", "GameFontNormal")
   SF.UI_SetAccent(offHeader)
@@ -332,6 +368,7 @@ local function buildOffSpecSection(host, content)
       offMenu:SetBackdropBorderColor(C.accent[1], C.accent[2], C.accent[3], 0.6)
     end
   end
+  attachOpaqueMenuBg(offMenu)
   offMenu:Hide()
 
   local offCatcher = CreateFrame("Frame", "TouchstoneOptOffSpecCatcher", host)
@@ -340,10 +377,13 @@ local function buildOffSpecSection(host, content)
   offCatcher:EnableMouse(true)
   offCatcher:SetScript("OnMouseDown", function() offMenu:Hide() end)
   offCatcher:Hide()
-  offMenu:SetScript("OnShow", function() offCatcher:Show() end)
+  local offItems = {}
+  offMenu:SetScript("OnShow", function()
+    elevateDropdown(offMenu, offCatcher, offItems)
+    offCatcher:Show()
+  end)
   offMenu:SetScript("OnHide", function() offCatcher:Hide() end)
 
-  local offItems = {}
   local function rebuildOffSpecMenu()
     local osp = type(SF.OffSpecProvider) == "table" and SF.OffSpecProvider or nil
     if not osp then
@@ -385,7 +425,9 @@ local function buildOffSpecSection(host, content)
 
   offBtn:SetScript("OnClick", function()
     if offMenu:IsShown() then offMenu:Hide() return end
+    if host.gearForMenu then host.gearForMenu:Hide() end
     rebuildOffSpecMenu()
+    elevateDropdown(offMenu, offCatcher, offItems)
     offMenu:ClearAllPoints()
     offMenu:SetPoint("TOPLEFT", offBtn, "BOTTOMLEFT", 0, -2)
     offMenu:Show()
@@ -847,6 +889,7 @@ local function build(host)
       gearMenu:SetBackdropBorderColor(C.accent[1], C.accent[2], C.accent[3], 0.6)
     end
   end
+  attachOpaqueMenuBg(gearMenu)
   gearMenu:Hide()
   -- (fk/touchstone-data-refresh) A click anywhere outside the open list closes
   -- it, the way a client dropdown does. An invisible, mouse-enabled catcher
@@ -863,9 +906,12 @@ local function build(host)
   gearCatcher:EnableMouse(true)
   gearCatcher:SetScript("OnMouseDown", function() gearMenu:Hide() end)
   gearCatcher:Hide()
-  gearMenu:SetScript("OnShow", function() gearCatcher:Show() end)
-  gearMenu:SetScript("OnHide", function() gearCatcher:Hide() end)
   local gearItems = {}
+  gearMenu:SetScript("OnShow", function()
+    elevateDropdown(gearMenu, gearCatcher, gearItems)
+    gearCatcher:Show()
+  end)
+  gearMenu:SetScript("OnHide", function() gearCatcher:Hide() end)
   local function rebuildGearForMenu()
     local _, token = classIdentity()
     local key, _, choices = gearForState(token)
@@ -892,7 +938,9 @@ local function build(host)
   host.rebuildGearForMenu = rebuildGearForMenu
   gearBtn:SetScript("OnClick", function()
     if gearMenu:IsShown() then gearMenu:Hide() return end
+    if host.offSpecMenu then host.offSpecMenu:Hide() end
     rebuildGearForMenu()
+    elevateDropdown(gearMenu, gearCatcher, gearItems)
     gearMenu:ClearAllPoints()
     gearMenu:SetPoint("TOPLEFT", gearBtn, "BOTTOMLEFT", 0, -2)
     gearMenu:Show()

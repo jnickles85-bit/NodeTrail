@@ -345,6 +345,44 @@ if type(thost) == "table" and type(thost.offSpecButton) == "table" then
   end
   check(ChestAdvisorDB.offSpec == nil and boxes.OffSpec:GetText() == "Off",
     "F. picking Off in Touchstone Settings clears off-spec and syncs Pack Settings")
+
+  -- Regression: simulate Window.AttachTouchstone calling SetFrameStrata("MEDIUM")
+  -- after build(), dropping both menus and catchers back to MEDIUM / level 1.
+  thost.offSpecMenu:SetFrameStrata("MEDIUM")
+  thost.offSpecMenu:SetFrameLevel(1)
+  thost.offSpecCatcher:SetFrameStrata("MEDIUM")
+  thost.offSpecCatcher:SetFrameLevel(1)
+  if onClick then onClick(thost.offSpecButton) end
+  check(thost.offSpecMenu:GetFrameStrata() == "FULLSCREEN_DIALOG",
+    "F. opening Off-spec menu re-asserts FULLSCREEN_DIALOG strata after MEDIUM attach")
+  check(thost.offSpecCatcher:GetFrameStrata() == "FULLSCREEN",
+    "F. opening Off-spec menu re-asserts FULLSCREEN strata on outside-click catcher")
+  check(thost.offSpecMenu:GetFrameLevel() >= 100
+    and thost.offSpecCatcher:GetFrameLevel() < thost.offSpecMenu:GetFrameLevel(),
+    "F. Off-spec menu frame level sits strictly above catcher and viewport")
+  check(type(holyItem) == "table" and holyItem:GetFrameStrata() == "FULLSCREEN_DIALOG"
+    and holyItem:GetFrameLevel() > thost.offSpecMenu:GetFrameLevel(),
+    "F. Off-spec menu item buttons sit on FULLSCREEN_DIALOG above the menu backdrop")
+  local obg = thost.offSpecMenu.__opaqueBg
+  check(type(obg) == "table" and type(obg.colorTexture) == "table"
+    and obg.colorTexture[1] < 0.15 and (obg.colorTexture[4] or 0) >= 0.95,
+    "F. Off-spec menu carries an explicit opaque dark BACKGROUND texture")
+
+  -- Opening Gear for closes Off-spec menu and re-asserts its own strata too.
+  if type(thost.gearForButton) == "table" and type(thost.gearForMenu) == "table" then
+    thost.gearForMenu:SetFrameStrata("MEDIUM")
+    thost.gearForMenu:SetFrameLevel(1)
+    local gearClick = thost.gearForButton:GetScript("OnClick")
+    if gearClick then gearClick(thost.gearForButton) end
+    check(thost.offSpecMenu:IsShown() == false and thost.gearForMenu:IsShown() == true,
+      "F. opening Gear for closes Off-spec menu")
+    check(thost.gearForMenu:GetFrameStrata() == "FULLSCREEN_DIALOG"
+      and thost.gearForMenu:GetFrameLevel() >= 100,
+      "F. Gear for menu re-asserts FULLSCREEN_DIALOG strata and high frame level")
+    thost.gearForMenu:Hide()
+  else
+    thost.offSpecMenu:Hide()
+  end
 end
 
 pkg.Print = origPrint
