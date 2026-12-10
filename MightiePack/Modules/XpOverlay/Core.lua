@@ -71,9 +71,11 @@ local addonName, pkg = ...
 local XO = {}
 pkg.XpOverlay = XO
 
--- The cached scan: { total = <xp>, count = <quests> }. Draws read this
--- and only this, which is what makes a combat redraw scan-free.
-XO.cache = { total = 0, count = 0 }
+-- The cached scan: { total = <xp>, count = <quests>, upgrades = { ... } }.
+-- Draws and tooltip hovers read this and only this, which is what makes a
+-- combat redraw scan-free.
+XO.cache = { total = 0, count = 0, upgrades = {} }
+XO.MAX_TOOLTIP_UPGRADES = 6
 -- The last draw's outcome, kept for the tooltip and the probe line.
 XO.state = { visible = false }
 -- The bar frame discovery last found (a name, or nil when none).
@@ -333,6 +335,224 @@ function XO.FindBar()
   return nil, nil
 end
 
+-- ── Quest-upgrade bridge (Phase 4 PR #4: Touchstone x XpOverlay) ──────
+-- Scans completed quests' reward items out of combat using Touchstone's own
+-- ChestAdvisor._judgeQuestReward and pkg.OffSpec.EvaluateLink seams — zero
+-- duplicated math, zero vendored edits, and never mutates the player's
+-- selected quest in the Quest Log.
+local function safeIsSecret(v)
+  if v == nil then return false end
+  local fn = rawget(_G, "issecretvalue")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn, v)
+  return ok and res == true
+end
+
+local function touchstoneReady()
+  local ca = rawget(_G, "ChestAdvisor")
+  if type(ca) ~= "table"
+    or type(ca._judgeQuestReward) ~= "function"
+    or type(ca.buildSpec) ~= "function"
+    or type(ca._readWornLinks) ~= "function" then
+    return false
+  end
+  if type(pkg.IsModuleEnabled) == "function" then
+    local ok, on = pcall(pkg.IsModuleEnabled, "Touchstone")
+    if not (ok and on == true) then return false end
+  end
+  if type(pkg.IsModuleInert) == "function" then
+    local ok, inert = pcall(pkg.IsModuleInert, "Touchstone")
+    if ok and inert == true then return false end
+  end
+  return true
+end
+
+local function itemIDOf(link)
+  if type(link) ~= "string" or safeIsSecret(link) then return nil end
+  local id = link:match("item:(%d+)")
+  return id and tonumber(id) or nil
+end
+
+local function itemEquipLoc(itemID)
+  if type(itemID) ~= "number" or safeIsSecret(itemID) then return nil end
+  local ci = rawget(_G, "C_Item")
+  if type(ci) == "table" and type(ci.GetItemInfoInstant) == "function" then
+    local ok, _, _, _, loc = pcall(ci.GetItemInfoInstant, itemID)
+    if ok and type(loc) == "string" and not safeIsSecret(loc)
+      and loc ~= "" and loc ~= "INVTYPE_NON_EQUIP" and loc ~= "INVTYPE_BAG" then
+      return loc
+    end
+  end
+  local fn = rawget(_G, "GetItemInfoInstant")
+  if type(fn) == "function" then
+    local ok, _, _, _, loc = pcall(fn, itemID)
+    if ok and type(loc) == "string" and not safeIsSecret(loc)
+      and loc ~= "" and loc ~= "INVTYPE_NON_EQUIP" and loc ~= "INVTYPE_BAG" then
+      return loc
+    end
+  end
+  return nil
+end
+
+local function resolveItemLink(itemID)
+  if type(itemID) ~= "number" or safeIsSecret(itemID) then return nil, nil end
+  local ci = rawget(_G, "C_Item")
+  if type(ci) == "table" and type(ci.GetItemInfo) == "function" then
+    local ok, name, link = pcall(ci.GetItemInfo, itemID)
+    if ok and not safeIsSecret(name) and not safeIsSecret(link)
+      and type(link) == "string" and link ~= "" then
+      return type(name) == "string" and name or nil, link
+    end
+  end
+  local fn = rawget(_G, "GetItemInfo")
+  if type(fn) == "function" then
+    local ok, name, link = pcall(fn, itemID)
+    if ok and not safeIsSecret(name) and not safeIsSecret(link)
+      and type(link) == "string" and link ~= "" then
+      return type(name) == "string" and name or nil, link
+    end
+  end
+  return nil, nil
+end
+
+local function deferItemLoad(itemID)
+  if type(itemID) ~= "number" or safeIsSecret(itemID) then return end
+  XO._deferredItems = XO._deferredItems or {}
+  if XO._deferredItems[itemID] then return end
+  local item = rawget(_G, "Item")
+  if type(item) ~= "table" or type(item.CreateFromItemID) ~= "function" then return end
+  local ok, obj = pcall(item.CreateFromItemID, item, itemID)
+  if not ok or type(obj) ~= "table" or type(obj.ContinueOnItemLoad) ~= "function" then return end
+  XO._deferredItems[itemID] = true
+  local okReg = pcall(obj.ContinueOnItemLoad, obj, function()
+    XO._deferredItems[itemID] = nil
+    if XO.Enabled() then XO.RequestRefresh(true) end
+  end)
+  if not okReg then XO._deferredItems[itemID] = nil end
+end
+
+--- Evaluate reward items for already-completed quests out of combat.
+--- Returns a sorted list of ready-to-turn-in gear upgrades (Main-spec
+--- upgrades first, then Off-spec upgrades). Fails quiet when Touchstone
+--- or quest reward APIs are absent.
+function XO.ScanQuestUpgrades(completedQuests)
+  if XO.InCombat() then return {} end
+  if type(completedQuests) ~= "table" or #completedQuests == 0 then return {} end
+  if not touchstoneReady() then return {} end
+
+  local numChoicesFn = rawget(_G, "GetNumQuestLogChoices")
+  local choiceInfoFn = rawget(_G, "GetQuestLogChoiceInfo")
+  local numRewardsFn = rawget(_G, "GetNumQuestLogRewards")
+  local rewardInfoFn = rawget(_G, "GetQuestLogRewardInfo")
+  if not (type(numChoicesFn) == "function" and type(choiceInfoFn) == "function")
+    and not (type(numRewardsFn) == "function" and type(rewardInfoFn) == "function") then
+    return {}
+  end
+
+  local ca = rawget(_G, "ChestAdvisor")
+  local okSpec, mainSpec = pcall(ca.buildSpec)
+  if not okSpec or type(mainSpec) ~= "table" then return {} end
+
+  local okWorn, wornLinks = pcall(ca._readWornLinks)
+  if not okWorn or type(wornLinks) ~= "table" then wornLinks = {} end
+
+  local offHandSpec, mainHandLoc, wornOffLoc = nil, nil, nil
+  local V = rawget(_G, "Verdict")
+  if type(V) == "table" and type(V.offHandGate) == "function" then
+    if type(ca.readOffHandSpec) == "function" then
+      local okOff, off = pcall(ca.readOffHandSpec)
+      if okOff then offHandSpec = off end
+    end
+    local ml = wornLinks[16]
+    if type(ml) == "string" then mainHandLoc = itemEquipLoc(itemIDOf(ml)) end
+    local ol = wornLinks[17]
+    if type(ol) == "string" then wornOffLoc = itemEquipLoc(itemIDOf(ol)) end
+  end
+
+  local osMod = pkg.OffSpec
+  local hasOffSpec = type(osMod) == "table" and type(osMod.EvaluateLink) == "function"
+
+  local mainUpgrades, offUpgrades = {}, {}
+  local seen = {}
+
+  local function inspectReward(q, rawName, itemID)
+    if safeIsSecret(q.questID) or type(q.questID) ~= "number" then return end
+    if safeIsSecret(itemID) or type(itemID) ~= "number" or itemID <= 0 then return end
+    local key = tostring(q.questID) .. ":" .. tostring(itemID)
+    if seen[key] then return end
+    seen[key] = true
+
+    local loc = itemEquipLoc(itemID)
+    if not loc then return end
+
+    local resolvedName, link = resolveItemLink(itemID)
+    if not link then
+      deferItemLoad(itemID)
+      return
+    end
+    local displayName = resolvedName
+      or (not safeIsSecret(rawName) and type(rawName) == "string" and rawName ~= "" and rawName)
+      or link:match("%[(.-)%]")
+      or ("Item " .. tostring(itemID))
+
+    local okM, verdict = pcall(ca._judgeQuestReward,
+      link, loc, itemID, mainSpec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
+    if okM and verdict == "UPGRADE" then
+      mainUpgrades[#mainUpgrades + 1] = {
+        questID = q.questID,
+        questTitle = q.title,
+        itemID = itemID,
+        itemName = displayName,
+        link = link,
+        kind = "upgrade",
+      }
+      return
+    end
+
+    if hasOffSpec then
+      local okO, res = pcall(osMod.EvaluateLink, link)
+      if okO and type(res) == "table" and res.verdict == "UPGRADE" then
+        offUpgrades[#offUpgrades + 1] = {
+          questID = q.questID,
+          questTitle = q.title,
+          itemID = itemID,
+          itemName = displayName,
+          link = link,
+          kind = "offspec",
+          specName = res.specName,
+        }
+      end
+    end
+  end
+
+  for _, q in ipairs(completedQuests) do
+    local qid = q.questID
+    if type(numChoicesFn) == "function" and type(choiceInfoFn) == "function" then
+      local okN, n = pcall(numChoicesFn, qid)
+      if okN and not safeIsSecret(n) and type(n) == "number" and n > 0 then
+        for idx = 1, n do
+          local okI, name, _, _, _, _, itemID = pcall(choiceInfoFn, idx, qid)
+          if okI then inspectReward(q, name, itemID) end
+        end
+      end
+    end
+    if type(numRewardsFn) == "function" and type(rewardInfoFn) == "function" then
+      local okN, n = pcall(numRewardsFn, qid)
+      if okN and not safeIsSecret(n) and type(n) == "number" and n > 0 then
+        for idx = 1, n do
+          local okI, name, _, _, _, _, itemID = pcall(rewardInfoFn, idx, qid)
+          if okI then inspectReward(q, name, itemID) end
+        end
+      end
+    end
+  end
+
+  local out = {}
+  for _, u in ipairs(mainUpgrades) do out[#out + 1] = u end
+  for _, u in ipairs(offUpgrades) do out[#out + 1] = u end
+  return out
+end
+
 -- ── The scan ──────────────────────────────────────────────────────────
 --- Sum the turn-in XP: every log entry that is not a header, whose
 --- quest IsComplete, contributes the FIRST return of
@@ -351,12 +571,16 @@ function XO.Scan()
   local okN, n = pcall(cq.GetNumQuestLogEntries)
   if not okN or type(n) ~= "number" or n < 0 then return XO.cache end
   local total, count = 0, 0
+  local completedQuests = {}
   for i = 1, n do
     local okI, info = pcall(cq.GetInfo, i)
     if okI and type(info) == "table" and not info.isHeader
       and type(info.questID) == "number" then
       local okC, done = pcall(cq.IsComplete, info.questID)
       if okC and done then
+        local title = (not safeIsSecret(info.title) and type(info.title) == "string" and info.title ~= "")
+          and info.title or ("Quest " .. tostring(info.questID))
+        completedQuests[#completedQuests + 1] = { questID = info.questID, title = title }
         -- The parenthesis TRUNCATES the call to its first return: this
         -- client hands the XP back twice, and the first is the value.
         local okR, xp = pcall(function() return (reward(info.questID)) end)
@@ -367,7 +591,8 @@ function XO.Scan()
       end
     end
   end
-  XO.cache = { total = total, count = count }
+  local upgrades = XO.ScanQuestUpgrades(completedQuests)
+  XO.cache = { total = total, count = count, upgrades = upgrades }
   return XO.cache
 end
 
@@ -509,6 +734,7 @@ function XO.Draw(cachedOnly)
 
   st.visible = true
   st.total, st.count = cache.total, cache.count
+  st.upgrades = type(cache.upgrades) == "table" and cache.upgrades or {}
   st.startFrac, st.endFrac = startFrac, endFrac
   st.overflow = overflow
   st.reachesLevel = reachesLevel
@@ -525,33 +751,63 @@ end
 -- ── The tooltip ───────────────────────────────────────────────────────
 --- The hover readout's content, separated from the GameTooltip calls
 --- so the words are one function's work: the total, the quest count,
---- and — on overflow — the level the turn-ins reach and the remainder
---- into it (guardrail 4).
+--- on overflow the level the turn-ins reach and the remainder into it
+--- (guardrail 4), and any ready-to-turn-in gear upgrades Touchstone found.
 function XO.TooltipData()
   local st = XO.state
   if type(st) ~= "table" or not st.visible then return nil end
-  local lines = {
-    ("%s XP from %d completed quest%s"):format(
-      fmtNum(st.total), st.count, st.count == 1 and "" or "s"),
-  }
+  local lines = {}
+  local lineTokens = {}
+  local function addLine(text, token)
+    lines[#lines + 1] = text
+    lineTokens[#lineTokens + 1] = token or "text"
+  end
+
+  addLine(("%s XP from %d completed quest%s"):format(
+    fmtNum(st.total), st.count, st.count == 1 and "" or "s"), "text")
+
   if (st.overflow or 0) > 0 then
     if st.nextLevel then
-      lines[#lines + 1] = ("Enough to reach level %d, with %s XP to spare")
-        :format(st.nextLevel, fmtNum(st.overflow))
+      addLine(("Enough to reach level %d, with %s XP to spare")
+        :format(st.nextLevel, fmtNum(st.overflow)), "xpSegment")
     else
-      lines[#lines + 1] = ("Enough to level, with %s XP to spare")
-        :format(fmtNum(st.overflow))
+      addLine(("Enough to level, with %s XP to spare")
+        :format(fmtNum(st.overflow)), "xpSegment")
     end
   elseif st.reachesLevel then
     -- The exact-level edge (B16): the level line without a remainder —
     -- there is nothing to spare, and saying so would be wrong by one word.
     if st.nextLevel then
-      lines[#lines + 1] = ("Enough to reach level %d"):format(st.nextLevel)
+      addLine(("Enough to reach level %d"):format(st.nextLevel), "xpSegment")
     else
-      lines[#lines + 1] = "Enough to level"
+      addLine("Enough to level", "xpSegment")
     end
   end
-  return { title = "Turn-in XP", lines = lines }
+
+  local upgrades = type(st.upgrades) == "table" and st.upgrades or {}
+  if #upgrades > 0 then
+    addLine(("Ready-to-turn-in gear upgrades (%d):"):format(#upgrades), "textMuted")
+    local cap = XO.MAX_TOOLTIP_UPGRADES or 6
+    local shown = math.min(#upgrades, cap)
+    for i = 1, shown do
+      local u = upgrades[i]
+      if u.kind == "offspec" then
+        addLine(("  %s — %s (Off-spec: %s)"):format(
+          tostring(u.questTitle or "Quest"),
+          tostring(u.itemName or "Item"),
+          tostring(u.specName or "Off-spec")), "accent")
+      else
+        addLine(("  %s — %s (Upgrade)"):format(
+          tostring(u.questTitle or "Quest"),
+          tostring(u.itemName or "Item")), "success")
+      end
+    end
+    if #upgrades > cap then
+      addLine(("  ...and %d more"):format(#upgrades - cap), "textMuted")
+    end
+  end
+
+  return { title = "Turn-in XP", lines = lines, lineTokens = lineTokens, upgrades = upgrades }
 end
 
 local function onEnter(self)
@@ -559,22 +815,17 @@ local function onEnter(self)
   if not data or not GameTooltip then return end
   GameTooltip:SetOwner(self, "ANCHOR_TOP")
   GameTooltip:SetText(data.title)
-  -- Tooltip whites come from the theme's text token (audit round 2, V-B),
-  -- resolved once for the whole tooltip.
+  -- Tooltip colours come strictly from Theme.lua tokens (audit round 2, V-B).
   local T = pkg.Theme
-  local tr, tg, tb = 1, 1, 1
-  if type(T) == "table" and type(T.R) == "function" then
-    tr, tg, tb = T.R("text")
-  end
+  local hasTheme = type(T) == "table" and type(T.R) == "function"
+  local tokens = type(data.lineTokens) == "table" and data.lineTokens or {}
   for i, line in ipairs(data.lines) do
-    if i == #data.lines and ((XO.state.overflow or 0) > 0 or XO.state.reachesLevel) then
-      local r, g, b = tr, tg, tb
-      if type(T) == "table" and type(T.R) == "function" then
-        r, g, b = T.R("xpSegment")
-      end
+    local tok = tokens[i] or "text"
+    if hasTheme then
+      local r, g, b = T.R(tok)
       GameTooltip:AddLine(line, r, g, b, true)
     else
-      GameTooltip:AddLine(line, tr, tg, tb, true)
+      GameTooltip:AddLine(line)
     end
   end
   GameTooltip:Show()
@@ -586,14 +837,21 @@ end
 
 -- ── The probe line ────────────────────────────────────────────────────
 --- What /mp status reports for this feature: the bar frame discovery
---- found on this client (guardrail 2), or that none was found.
+--- found on this client (guardrail 2), or that none was found, plus
+--- ready-to-turn-in quest upgrades when present.
 function XO.ProbeLine()
   local bar, name = XO.FindBar()
   XO.barName = name
   local found = "none"
   if type(bar) == "table" then found = name or "unnamed bar frame" end
-  return ("xp bar: %s (turn-in overlay %s)")
+  local base = ("xp bar: %s (turn-in overlay %s)")
     :format(found, XO.Enabled() and "on" or "off")
+  local upgrades = type(XO.cache) == "table" and type(XO.cache.upgrades) == "table"
+    and XO.cache.upgrades or nil
+  if upgrades and #upgrades > 0 then
+    return base .. (", %d quest upgrade%s ready"):format(#upgrades, #upgrades == 1 and "" or "s")
+  end
+  return base
 end
 
 -- The pack-level probe surface is /mp status (Core.lua); it calls this
@@ -659,7 +917,8 @@ local function onEvent(_, event)
   elseif event == "PLAYER_REGEN_ENABLED" then
     if XO._scanDeferred then XO.RequestRefresh(true)
     else XO.RequestRefresh(false) end
-  elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_LEVEL_UP" then
+  elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_LEVEL_UP"
+    or event == "PLAYER_EQUIPMENT_CHANGED" then
     XO.RequestRefresh(true)
   end
 end
@@ -731,7 +990,7 @@ function XO.EnableRuntime()
   if type(events.RegisterEvent) == "function" then
     for _, ev in ipairs({
       "QUEST_LOG_UPDATE", "PLAYER_XP_UPDATE", "PLAYER_REGEN_ENABLED",
-      "PLAYER_ENTERING_WORLD", "PLAYER_LEVEL_UP",
+      "PLAYER_ENTERING_WORLD", "PLAYER_LEVEL_UP", "PLAYER_EQUIPMENT_CHANGED",
     }) do
       pcall(events.RegisterEvent, events, ev)
     end
