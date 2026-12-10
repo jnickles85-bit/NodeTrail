@@ -147,17 +147,15 @@ function GR.Audit(snapshot)
     local item = rawSlots[def.id]
     local hasItem = type(item) == "table" and (type(item.link) == "string" or type(item.name) == "string")
 
-    -- Off-hand covered by a 2H weapon is not an empty slot.
-    if def.offHand and not hasItem and wearing2H then
-      -- intentionally skipped from weakness list
-    elseif def.ranged and not hasItem and not RANGED_WEAPON_CLASS[classToken or ""] then
-      -- Paladin/Shaman/Druid relic slots are optional while leveling
-    else
+    -- Off-hand covered by a 2H weapon and non-weapon relics are not empty-slot warnings.
+    local skip = (def.offHand and not hasItem and wearing2H)
+      or (def.ranged and not hasItem and not RANGED_WEAPON_CLASS[classToken or ""])
+    if not skip then
       local flags = {}
       local score = 0
       local severity = "ok"
       local primaryTag = "OK"
-      local detail = ""
+      local detail
 
       if not hasItem then
         if level >= def.minEmptyLevel then
