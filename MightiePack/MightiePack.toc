@@ -19,6 +19,7 @@ Modules/Forager/Core.lua
 Modules/XpOverlay/Core.lua
 Modules/LootRoll/Core.lua
 Modules/OffSpec/Core.lua
+Modules/GearRadar/Core.lua
 Modules/Touchstone/Bootstrap.lua
 Modules/Touchstone/Constants.lua
 Modules/Touchstone/Weights.lua
@@ -44,4 +45,5 @@ BugReport.lua
 Options.lua
 Window.lua
 Window/TouchstoneTab.lua
+Window/GearRadarTab.lua
 Window/ForagerTab.lua
