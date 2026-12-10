@@ -484,12 +484,12 @@ do
       and W.ForagerTab.widgets.bandName:GetText() == "Mithril Ore",
     "D25. Forager answer header band displays Mithril Ore")
 
-  -- D26. Forager pinButton ("Show on map") uses Theme.Button dark-ledger fill
+  -- D26. Forager pinButton ("Show on map") uses Theme.Button crimson-wax action fill
   local pb = W.ForagerTab.widgets.pinButton
-  local cr, cg, cb = T.R("cardBg")
+  local cr, cg, cb = T.R("crimsonBg")
   local pbc = type(pb) == "table" and pb.backdropColor or {}
   check(pbc[1] == cr and pbc[2] == cg and pbc[3] == cb,
-    "D26. Forager 'Show on map' button uses Theme.Button cardBg token")
+    "D26. Forager 'Show on map' button uses Theme.Button crimsonBg token")
 
   -- D27. Forager OpenLookup auto-scrolls the left material list when target is below viewport
   FG._profs = { Herbalism = 200 }
