@@ -150,6 +150,10 @@ local function notifyChange()
   if type(pkg.RefreshOffSpecUI) == "function" then
     pcall(pkg.RefreshOffSpecUI)
   end
+  local sf = rawget(_G, "StatForge")
+  if type(sf) == "table" and type(sf.RefreshOffSpecSettings) == "function" then
+    pcall(sf.RefreshOffSpecSettings)
+  end
   if type(pkg.LootRoll) == "table" and type(pkg.LootRoll.Refresh) == "function" then
     pcall(pkg.LootRoll.Refresh)
   end
