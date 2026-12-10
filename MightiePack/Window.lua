@@ -94,6 +94,8 @@ W.TAB_LABELS = {
 -- Lookup is the Forager tab itself. Pack Settings is the settings tab,
 -- pinned to the sidebar's foot rather than stacked with the groups.
 W.NAV = {
+  { group = "HEARTH" },
+  { key = "home", label = "Home", tab = "touchstone", page = "home" },
   { group = "TOUCHSTONE" },
   { key = "upgrades", label = "Upgrades", tab = "touchstone", page = "upgrades" },
   { key = "log", label = "Log", tab = "touchstone", page = "log" },
@@ -410,7 +412,9 @@ end
 --- id repaints the nav entries that belong to it.
 function W.PaintTab(id)
   if id == "touchstone" then
+    W.PaintNav("home")
     W.PaintNav("upgrades")
+    W.PaintNav("radar")
     W.PaintNav("log")
     W.PaintNav("options")
   else
