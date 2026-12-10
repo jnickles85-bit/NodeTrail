@@ -6,7 +6,7 @@
 ## X-Curse-Project-ID: 1788533
 ## SavedVariables: MightiePackDB, NodeTrailDB, StatForgeDB, ForagerDB
 ## SavedVariablesPerCharacter: ChestAdvisorDB
-## Assets: Modules/Touchstone/ChestAdvisor/marker.tga, Modules/Touchstone/ChestAdvisor/card-edge.tga, Modules/Touchstone/ChestAdvisor/pill-cap.tga, Modules/Touchstone/ChestAdvisor/shadow.tga, Modules/Touchstone/ChestAdvisor/compass.tga, Modules/Touchstone/ChestAdvisor/rail-upgrades.tga, Modules/Touchstone/ChestAdvisor/rail-log.tga, Modules/Touchstone/ChestAdvisor/rail-settings.tga, Modules/Touchstone/ChestAdvisor/panel-edge.tga, Modules/Touchstone/ChestAdvisor/panel-fill.tga, Modules/Touchstone/ChestAdvisor/panel-band.tga, Modules/Touchstone/ChestAdvisor/medallion-ring.tga, Modules/Touchstone/ChestAdvisor/medallion-mask.tga, Fonts/EBGaramond-SemiBold.ttf
+## Assets: Modules/Touchstone/ChestAdvisor/marker.tga, Modules/Touchstone/ChestAdvisor/card-edge.tga, Modules/Touchstone/ChestAdvisor/pill-cap.tga, Modules/Touchstone/ChestAdvisor/shadow.tga, Modules/Touchstone/ChestAdvisor/compass.tga, Modules/Touchstone/ChestAdvisor/rail-upgrades.tga, Modules/Touchstone/ChestAdvisor/rail-log.tga, Modules/Touchstone/ChestAdvisor/rail-settings.tga, Modules/Touchstone/ChestAdvisor/panel-edge.tga, Modules/Touchstone/ChestAdvisor/panel-fill.tga, Modules/Touchstone/ChestAdvisor/panel-band.tga, Modules/Touchstone/ChestAdvisor/medallion-ring.tga, Modules/Touchstone/ChestAdvisor/medallion-mask.tga, Fonts/EBGaramond-SemiBold.ttf, Media/crest.tga, Media/hearth-scene.tga, Media/wood-tile.tga, Media/leather-tile.tga, Media/filigree-corner.tga, Media/plaque-bg.tga, Media/nav-sep.tga, Media/bar-fill.tga
 ## OptionalDeps: GatherMate2, BugGrabber
 ## DefaultState: enabled
 

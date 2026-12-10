@@ -99,14 +99,10 @@ T.pack = {
   -- missing itself — which is why the owner ruled it the tab slot's
   -- chosen art outright (Dec 5, 2026) after the slot's texture picks
   -- each depicted the wrong thing on his client.
-  -- The alpha is a real plate, not a wash (Dec 6, 2026): at 0.38 the gold
-  -- over the dark sidebar read muddy brown and the current entry's dark
-  -- word (navActiveText, panelDeep) was dark on dark — near invisible in
-  -- game. The word stays dark by the owner's ruling; the plate carries
-  -- the contrast instead. This token's only consumer is the tabHi plate
-  -- (T.ArtFlat), so the raise touches the active nav entry and nothing
-  -- else.
-  tabGlow = { craft = "gold", alpha = 0.88 },
+  -- The active nav plate (Phase 5 Hearth & Walnut Lodge): a warm ember
+  -- wash over smoked walnut, paired with the glowing gold left bar and
+  -- crisp cream text (`navActiveText = hearthCream`) with drop shadow.
+  tabGlow = { craft = "gold", alpha = 0.24 },
   -- The status dot, one colour per real state (see Window.Status).
   dotOff = { base = "textDim", alpha = 1 },
   dotMissing = { base = "danger", alpha = 1 },
@@ -166,11 +162,16 @@ T.pack = {
   -- Group Loot Rolls. Declared in T.pack so T.R("offSpecPillBg") resolves to
   -- #0E0D0C instead of falling back to white (panelDeep lives in T.craft).
   offSpecPillBg   = { craft = "panelDeep", alpha = 0.92 },
-  -- The CURRENT nav entry's word (Jeremy, Dec 5, 2026): it sits on the
-  -- flat gold plate (the tabHi art), where the gold accent word read
-  -- gold on gold. Dark, like the pill words; inactive entries keep the
-  -- accent/muted pair PaintNav already used.
-  navActiveText   = { craft = "panelDeep" },
+  -- The CURRENT nav entry's word (Phase 5 Hearth & Walnut Lodge): warm
+  -- glowing cream with drop shadow over the recessed ember-gold plate.
+  navActiveText   = { craft = "hearthCream" },
+  -- Phase 5 Hearth & Walnut Lodge tokens: warm cream headings, hammered
+  -- brass filigree trim, crimson-wax accent buttons, and sunken bar cavity.
+  hearthCream     = { craft = "hearthCream" },
+  brassEdge       = { craft = "brass" },
+  crimsonBg       = { craft = "crimson" },
+  crimsonBgHover  = { craft = "crimsonHover" },
+  barCavity       = { craft = "barCavity" },
   -- The turn-in XP overlay's segment (Modules/XpOverlay): the craft
   -- gold family, stated warm and near-opaque so it can never be read
   -- as the rested-XP shading, which is a pale blue extension of the
@@ -226,9 +227,9 @@ end
 -- ledger tokens are ours and are read through `T.Ledger(name)`, a separate
 -- accessor, so the two palettes cannot silently shadow each other.
 --
--- The client cannot express three things in the mock, and nothing here pretends
--- otherwise: FontStrings have no letter-spacing (uppercase at 9.5px is the
--- substitute), no text shadow, and no corner radius. See T.SetFont.
+-- The client cannot express letter-spacing or CSS border-radius natively;
+-- FontString drop shadows (`SetShadowColor`/`SetShadowOffset`) ARE native
+-- and applied by `T.TextShadow` so text pops cleanly over textured timber.
 T.ledgerPalette = {
   bg        = { 0.090, 0.075, 0.063 },        -- #171310  the sheet (warm, Dec 2 overhaul)
   band      = { 0.118, 0.098, 0.075 },        -- #1e1913  a section band
@@ -281,9 +282,15 @@ T.craftPalette = {
   -- The warm overhaul's woods and leather (Dec 2, 2026): the frame's
   -- furniture. The sidebar is wood, the field is the deeper wood, a
   -- hovered nav entry is leather.
-  wood       = { 0.216, 0.157, 0.102 },  -- #37281A  the sidebar
-  woodDeep   = { 0.106, 0.078, 0.055 },  -- #1B140E  the window field
-  leather    = { 0.322, 0.227, 0.133 },  -- #523A22  a hover tint
+  wood         = { 0.216, 0.157, 0.102 },  -- #37281A  the sidebar
+  woodDeep     = { 0.106, 0.078, 0.055 },  -- #1B140E  the window field
+  leather      = { 0.322, 0.227, 0.133 },  -- #523A22  a hover tint
+  -- Phase 5 Hearth & Walnut Lodge accents (100% original MightiePack palette):
+  hearthCream  = { 0.973, 0.906, 0.749 },  -- #F8E7BF  warm candlelit cream
+  brass        = { 0.651, 0.498, 0.235 },  -- #A67F3C  hammered antique brass
+  crimson      = { 0.380, 0.125, 0.094 },  -- #612018  crimson-wax button base
+  crimsonHover = { 0.486, 0.165, 0.125 },  -- #7C2A20  crimson-wax button hover
+  barCavity    = { 0.043, 0.031, 0.024 },  -- #0B0806  sunken progress cavity
 }
 
 --- r, g, b, a for a craft token. Unknown is white, never nil (see T.Ledger).
@@ -728,6 +735,15 @@ function T.NewFrame(kind, name, parent, template)
   return nil
 end
 
+--- Apply a crisp WoW drop shadow so labels pop cleanly off textured wood and
+--- leather surfaces. Safe on headless test stubs (guards missing methods).
+function T.TextShadow(fs, strong)
+  if type(fs) ~= "table" then return fs end
+  call(fs, "SetShadowColor", 0, 0, 0, strong and 1 or 0.85)
+  call(fs, "SetShadowOffset", 1, -1)
+  return fs
+end
+
 --- A FontString. `fontToken` is a T.font key (or a raw client font-object name,
 --- for the vendored body's own callers).
 function T.Label(parent, fontToken, text)
@@ -738,6 +754,7 @@ function T.Label(parent, fontToken, text)
   local ok, fs = pcall(parent.CreateFontString, parent, nil, "OVERLAY", font)
   if not ok or type(fs) ~= "table" then return nil end
   call(fs, "SetText", text or "")
+  T.TextShadow(fs, fontToken == "display" or fontToken == "heading")
   return fs
 end
 
@@ -931,22 +948,164 @@ function T.Diamond(parent, colorToken, size)
   return tex
 end
 
+--- Resolve a pack-owned media texture path under `MightiePack/Media/`.
+--- Unlike `T.AssetPath` (which points into the optional vendored Touchstone
+--- folder), `T.MediaPath` belongs to the pack itself and stays valid even
+--- when Touchstone is disabled.
+function T.MediaPath(name)
+  if type(name) ~= "string" or name == "" then return nil end
+  return "Interface\\AddOns\\" .. tostring(pkg.addonName or "MightiePack")
+    .. "\\Media\\" .. name
+end
+
+local function disablePixelSnap(tex)
+  if type(tex) ~= "table" then return end
+  call(tex, "SetSnapToPixelGrid", false)
+  call(tex, "SetTexelSnappingBias", 0)
+end
+
+--- Create a repeating tiled texture from `MightiePack/Media/<mediaName>` that
+--- updates its `SetTexCoord` ratios on resize/show so wood & leather grain
+--- stays crisp instead of stretching.
+function T.Tile(parent, mediaName, tileW, tileH, opts)
+  if type(parent) ~= "table" or type(parent.CreateTexture) ~= "function" then
+    return nil
+  end
+  local path = T.MediaPath(mediaName)
+  if not path then return nil end
+  opts = opts or {}
+  local ok, tex = pcall(parent.CreateTexture, parent, nil,
+    opts.layer or "BACKGROUND", nil, opts.sublevel or 2)
+  if not ok or type(tex) ~= "table" then return nil end
+  disablePixelSnap(tex)
+  call(tex, "SetTexture", path, "REPEAT", "REPEAT")
+  if type(opts.tint) == "string" then
+    local r, g, b, a = T.R(opts.tint, opts.alpha)
+    call(tex, "SetVertexColor", r, g, b, a)
+  elseif type(opts.alpha) == "number" then
+    call(tex, "SetAlpha", opts.alpha)
+  end
+  call(tex, "SetAllPoints", parent)
+  local tw = (type(tileW) == "number" and tileW > 0) and tileW or 128
+  local th = (type(tileH) == "number" and tileH > 0) and tileH or 128
+  local entry = { tex = tex, tw = tw, th = th }
+  local function updateEntry(e)
+    local okW, w = call(parent, "GetWidth")
+    local okH, h = call(parent, "GetHeight")
+    if okW and okH and type(w) == "number" and type(h) == "number" and w > 0 and h > 0 then
+      call(e.tex, "SetTexCoord", 0, w / e.tw, 0, h / e.th)
+    end
+  end
+  updateEntry(entry)
+  parent._mpTiles = parent._mpTiles or {}
+  parent._mpTiles[#parent._mpTiles + 1] = entry
+  if not parent._mpTileHooked and type(parent.HookScript) == "function" then
+    parent._mpTileHooked = true
+    local function updateAll()
+      for _, e in ipairs(parent._mpTiles or {}) do
+        updateEntry(e)
+      end
+    end
+    pcall(parent.HookScript, parent, "OnSizeChanged", updateAll)
+    pcall(parent.HookScript, parent, "OnShow", updateAll)
+  end
+  return tex
+end
+
+--- Four curled antique-brass filigree corners from `Media/filigree-corner.tga`,
+--- tinted from a theme token. Pack-owned: works whether Touchstone is on or off.
+function T.FiligreeCorners(host, colorToken, size)
+  if type(host) ~= "table" or type(host.CreateTexture) ~= "function" then
+    return nil
+  end
+  local path = T.MediaPath("filigree-corner.tga")
+  if not path then return nil end
+  local r, g, b, a = T.R(colorToken or "brassEdge")
+  local sz = (type(size) == "number" and size > 0) and size or 14
+  local defs = {
+    { point = "TOPLEFT",     coords = { 0, 1, 0, 1 }, ox = -1, oy = 1  },
+    { point = "TOPRIGHT",    coords = { 1, 0, 0, 1 }, ox = 1,  oy = 1  },
+    { point = "BOTTOMLEFT",  coords = { 0, 1, 1, 0 }, ox = -1, oy = -1 },
+    { point = "BOTTOMRIGHT", coords = { 1, 0, 1, 0 }, ox = 1,  oy = -1 },
+  }
+  local pieces = {}
+  for _, d in ipairs(defs) do
+    local ok, tex = pcall(host.CreateTexture, host, nil, "OVERLAY", nil, 2)
+    if not ok or type(tex) ~= "table" then
+      for _, prev in ipairs(pieces) do call(prev, "Hide") end
+      return nil
+    end
+    disablePixelSnap(tex)
+    call(tex, "SetTexture", path)
+    call(tex, "SetTexCoord", d.coords[1], d.coords[2], d.coords[3], d.coords[4])
+    call(tex, "SetVertexColor", r, g, b, a)
+    call(tex, "SetSize", sz, sz)
+    call(tex, "SetPoint", d.point, host, d.point, d.ox, d.oy)
+    pieces[#pieces + 1] = tex
+  end
+  return pieces
+end
+
+--- A brass-bordered native WoW icon slot that trims Blizzard's built-in grey
+--- icon bevel via `SetTexCoord(0.08, 0.92, 0.08, 0.92)`.
+function T.IconFrame(parent, iconPath, size)
+  local sz = (type(size) == "number" and size > 0) and size or 28
+  local box = T.Panel(parent, { bg = "barCavity", edge = "brassEdge" })
+  if type(box) ~= "table" then return nil, nil end
+  call(box, "SetSize", sz, sz)
+  local tex = nil
+  if type(box.CreateTexture) == "function" then
+    local ok, t = pcall(box.CreateTexture, box, nil, "ARTWORK")
+    if ok and type(t) == "table" then
+      call(t, "SetPoint", "TOPLEFT", box, "TOPLEFT", T.space.hair, -T.space.hair)
+      call(t, "SetPoint", "BOTTOMRIGHT", box, "BOTTOMRIGHT", -T.space.hair, T.space.hair)
+      call(t, "SetTexCoord", 0.08, 0.92, 0.08, 0.92)
+      if iconPath then call(t, "SetTexture", iconPath) end
+      tex = t
+    end
+  end
+  box.icon = tex
+  return box, tex
+end
+
 --- A pack-themed button: dark-ledger fill (`cardBg`) with a 1px warm-gold
---- hairline (`cardLine`), raising to `cardBgHover` + `cardLineHover` + bright
---- gold label on hover. Replaces Blizzard's red UIPanelButtonTemplate chrome
---- across Pack Settings while keeping `SetText`/`GetText` and optional
---- `onClick`/`onEnter`/`onLeave` callbacks working on both live WoW and the
---- headless test client.
+--- hairline (`cardLine`), or `opts.style == "crimson"` for warm crimson-wax
+--- action buttons (`crimsonBg` + `brassEdge` + `hearthCream` label). Adds a
+--- subtle vertical bevel sheen from `Media/bar-fill.tga` and drop-shadowed
+--- label text while keeping `SetText`/`GetText` and optional callbacks intact.
 function T.Button(parent, text, opts)
   opts = opts or {}
+  local isCrimson = (opts.style == "crimson")
+  local baseBg    = opts.bg        or (isCrimson and "crimsonBg"      or "cardBg")
+  local hoverBg   = opts.bgHover   or (isCrimson and "crimsonBgHover" or "cardBgHover")
+  local baseEdge  = opts.edge      or (isCrimson and "brassEdge"      or "cardLine")
+  local hoverEdge = opts.edgeHover or "cardLineHover"
+  local baseText  = opts.textColor or (isCrimson and "hearthCream"    or "text")
+  local hoverText = opts.textHover or (isCrimson and "hearthCream"    or "accent")
+
   local btn = T.Panel(parent, {
     name = opts.name,
     kind = "Button",
-    bg = opts.bg or "cardBg",
-    edge = opts.edge or "cardLine",
+    bg = baseBg,
+    edge = baseEdge,
   })
   if type(btn) ~= "table" then return nil end
-  local fs = T.Text(btn, opts.font or "body", opts.textColor or "text", text or "")
+
+  -- Subtle vertical bevel sheen so buttons feel carved instead of flat.
+  if type(btn.CreateTexture) == "function" then
+    local sheenPath = T.MediaPath("bar-fill.tga")
+    local okS, sheen = pcall(btn.CreateTexture, btn, nil, "ARTWORK")
+    if okS and type(sheen) == "table" and sheenPath then
+      disablePixelSnap(sheen)
+      call(sheen, "SetTexture", sheenPath)
+      call(sheen, "SetAlpha", 0.14)
+      call(sheen, "SetPoint", "TOPLEFT", btn, "TOPLEFT", T.space.hair, -T.space.hair)
+      call(sheen, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT", -T.space.hair, T.space.hair)
+      btn._sheen = sheen
+    end
+  end
+
+  local fs = T.Text(btn, opts.font or "body", baseText, text or "")
   if type(fs) == "table" then
     call(fs, "SetPoint", "CENTER", btn, "CENTER", 0, 0)
     call(fs, "SetJustifyH", "CENTER")
@@ -954,12 +1113,6 @@ function T.Button(parent, text, opts)
     btn._label = fs
   end
   call(btn, "SetText", text or "")
-  local baseBg = opts.bg or "cardBg"
-  local hoverBg = opts.bgHover or "cardBgHover"
-  local baseEdge = opts.edge or "cardLine"
-  local hoverEdge = opts.edgeHover or "cardLineHover"
-  local baseText = opts.textColor or "text"
-  local hoverText = opts.textHover or "accent"
   local function paint(bgTok, edgeTok, textTok)
     local br, bg, bb, ba = T.R(bgTok)
     call(btn, "SetBackdropColor", br, bg, bb, ba)
