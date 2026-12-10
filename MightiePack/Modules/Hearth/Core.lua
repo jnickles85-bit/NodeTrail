@@ -427,12 +427,18 @@ function pkg.HearthProbeLine()
     nSug, nSug == 1 and "" or "s")
 end
 
--- Cache invalidation & live repaint hook (self-armed on ADDON_LOADED; zero work before load)
+-- Cache invalidation & debounced live repaint hook (self-armed on ADDON_LOADED; zero work before load)
+H.DEBOUNCE_SECONDS = 0.3
+H._bootFrame = nil
+H._eventFrame = nil
+H._refreshPending = false
+
 do
   local cf = rawget(_G, "CreateFrame")
   if type(cf) == "function" then
     local okB, boot = pcall(cf, "Frame")
     if okB and type(boot) == "table" then
+      H._bootFrame = boot
       if type(boot.RegisterEvent) == "function" then
         pcall(boot.RegisterEvent, boot, "ADDON_LOADED")
       end
@@ -441,6 +447,7 @@ do
           if event == "ADDON_LOADED" and arg1 == ADDON_NAME then
             local okE, evf = pcall(cf, "Frame")
             if okE and type(evf) == "table" and type(evf.RegisterEvent) == "function" then
+              H._eventFrame = evf
               for _, ev in ipairs({
                 "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED",
                 "PLAYER_LEVEL_UP", "PLAYER_XP_UPDATE",
@@ -449,20 +456,41 @@ do
               }) do
                 pcall(evf.RegisterEvent, evf, ev)
               end
+              local function homeShowing()
+                local W = pkg.Window
+                return type(W) == "table"
+                  and W._packPage == "home"
+                  and (type(W.IsOn) ~= "function" or W.IsOn("touchstone"))
+              end
+              local function flushRefresh()
+                H._refreshPending = false
+                if inCombat() or not homeShowing() then return end
+                local W = pkg.Window
+                if type(W.HearthTab) == "table"
+                  and type(W.HearthTab.Refresh) == "function" then
+                  pcall(W.HearthTab.Refresh)
+                end
+              end
               if type(evf.SetScript) == "function" then
                 pcall(evf.SetScript, evf, "OnEvent", function()
-                  if not inCombat() then
-                    -- Never clear H._cachedSnapshot here: keep the last-good
-                    -- snapshot available if combat starts before the next paint.
-                    -- Out of combat, Snapshot() always builds a fresh snapshot.
-                    local W = pkg.Window
-                    local showing = type(W) == "table"
-                      and W._packPage == "home"
-                      and (type(W.IsOn) ~= "function" or W.IsOn("touchstone"))
-                    if showing and type(W.HearthTab) == "table"
-                      and type(W.HearthTab.Refresh) == "function" then
-                      pcall(W.HearthTab.Refresh)
-                    end
+                  -- Never clear H._cachedSnapshot here: keep the last-good
+                  -- snapshot available if combat starts before the next paint.
+                  -- Skip scheduling entirely while in combat or when Home is closed.
+                  if inCombat() or not homeShowing() then return end
+                  if H._refreshPending then return end
+                  H._refreshPending = true
+                  local ct = rawget(_G, "C_Timer")
+                  if type(ct) == "table" and type(ct.After) == "function" then
+                    pcall(ct.After, H.DEBOUNCE_SECONDS, flushRefresh)
+                  else
+                    local elapsed = 0
+                    pcall(evf.SetScript, evf, "OnUpdate", function(self, dt)
+                      elapsed = elapsed + (num(dt) and dt or 0)
+                      if elapsed >= H.DEBOUNCE_SECONDS then
+                        pcall(self.SetScript, self, "OnUpdate", nil)
+                        flushRefresh()
+                      end
+                    end)
                   end
                 end)
               end
