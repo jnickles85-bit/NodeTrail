@@ -69,8 +69,8 @@ if type(T) == "table" and type(T.R) == "function" then
     "T.R('panelBg') gives the stated alpha 0.85 (got " .. tostring(alphaOf("panelBg")) .. ")")
   check(alphaOf("windowBg") == 0.97,
     "T.R('windowBg') gives the stated alpha 0.97 (got " .. tostring(alphaOf("windowBg")) .. ")")
-  check(alphaOf("tabGlow") == 0.88,
-    "T.R('tabGlow') gives the stated alpha 0.88 (got " .. tostring(alphaOf("tabGlow")) .. ")")
+  check(alphaOf("tabGlow") == 0.24,
+    "T.R('tabGlow') gives the stated alpha 0.24 (got " .. tostring(alphaOf("tabGlow")) .. ")")
   check(alphaOf("xpSegment") == 0.9,
     "T.R('xpSegment') gives the stated alpha 0.9 (got " .. tostring(alphaOf("xpSegment")) .. ")")
   check(alphaOf("xpSegmentMark") == 1,
@@ -98,8 +98,8 @@ if type(T) == "table" and type(T.R) == "function" then
     check(T.ArtFlat(flat, "tabHi") == true, "ArtFlat paints the tabHi plate")
     if type(flat.colour) == "table" then
       check(flat.colour[1] == gr and flat.colour[2] == gg and flat.colour[3] == gb
-        and flat.colour[4] == 0.88,
-        "the plate paints craft gold at 0.88, exactly as the workaround painted it (got alpha "
+        and flat.colour[4] == 0.24,
+        "the plate paints craft gold at 0.24 (Hearth & Walnut ember wash; got alpha "
         .. tostring(flat.colour[4]) .. ")")
     else
       check(false, "the plate recorded its colour")

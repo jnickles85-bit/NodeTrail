@@ -106,19 +106,19 @@ check(T.navPlateLazyBuilt == false,
 
 local up = nav.upgrades
 if type(up) == "table" then
-  -- The current entry, pinned to the resolved values of today.
+  -- The current entry, pinned to Hearth & Walnut Lodge tokens.
   local r, g, b, a = T.R("navActiveText")
-  check(math.abs(r - 0.055) < 0.001 and math.abs(g - 0.052) < 0.001
-    and math.abs(b - 0.047) < 0.001 and math.abs(a - 1) < 0.001,
-    "navActiveText resolves to panelDeep (0.055, 0.052, 0.047, 1)")
+  check(math.abs(r - 0.973) < 0.001 and math.abs(g - 0.906) < 0.001
+    and math.abs(b - 0.749) < 0.001 and math.abs(a - 1) < 0.001,
+    "navActiveText resolves to hearthCream (0.973, 0.906, 0.749, 1)")
   sameColour(colourOf(up), { r, g, b, a },
     "the current entry's word wears navActiveText")
   check(up.artHi:IsShown() == true, "the current entry's plate is shown")
   local ct = up.artHi.colorTexture
   check(type(ct) == "table"
     and math.abs(ct[1] - 0.855) < 0.001 and math.abs(ct[2] - 0.690) < 0.001
-    and math.abs(ct[3] - 0.365) < 0.001 and math.abs(ct[4] - 0.88) < 0.001,
-    "the plate is the tabGlow gold (0.855, 0.690, 0.365) at 0.88")
+    and math.abs(ct[3] - 0.365) < 0.001 and math.abs(ct[4] - 0.24) < 0.001,
+    "the plate is the tabGlow gold (0.855, 0.690, 0.365) at 0.24")
   -- A repaint with the plate present rebuilds nothing.
   local plate = up.artHi
   check(pcall(W.PaintNav, "upgrades"), "a repaint runs clean")

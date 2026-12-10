@@ -326,6 +326,14 @@ local function build(host)
       w.answerCorners = C.Corners(w.answerPanel, "cardLine")
     end
   end
+  if type(T) == "table" and type(T.FiligreeCorners) == "function" then
+    if type(w.listPanel) == "table" then
+      w.lodgeListCorners = T.FiligreeCorners(w.listPanel, "brassEdge", 12)
+    end
+    if type(w.answerPanel) == "table" then
+      w.lodgeAnswerCorners = T.FiligreeCorners(w.answerPanel, "brassEdge", 12)
+    end
+  end
 
   -- The answer's header band: a leather plaque across the panel's top
   -- carrying the selected material's name. Its silhouette is the shipped
@@ -597,10 +605,12 @@ local function build(host)
 
   if type(T) == "table" and type(T.Button) == "function" then
     w.pinButton = T.Button(answerHost, "Show on map", {
+      style = "crimson",
       font = "small",
       onClick = function() TAB.ShowPin() end,
     })
-  else
+  end
+  if type(w.pinButton) ~= "table" then
     w.pinButton = C.NewFrame("Button", nil, answerHost, "UIPanelButtonTemplate")
       or C.NewFrame("Button", nil, answerHost)
     if type(w.pinButton) == "table" then

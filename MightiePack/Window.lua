@@ -723,6 +723,66 @@ local function buildWindow()
     local r, g, b, a = T.R("hairline")
     call(f, "SetBackdropBorderColor", r, g, b, a)
   end
+
+  -- Phase 5 Hearth & Walnut Lodge finish (pack-owned Media/*.tga, works
+  -- whether Touchstone is on or off): tiled saddle-leather field, curled
+  -- antique-brass corners, top-left overlapping Hearth Medallion crest, and
+  -- carved top-center brass name plaque.
+  if type(W.bg) == "table" and type(T.Tile) == "function" then
+    W.lodgeBgTile = T.Tile(W.bg, "leather-tile.tga", 128, 128, {
+      layer = "BACKGROUND", sublevel = 2, alpha = 0.50,
+    })
+  end
+  if type(T.FiligreeCorners) == "function" then
+    W.lodgeCorners = T.FiligreeCorners(f, "brassEdge", 18)
+  end
+  do
+    local okLvl, baseLvl = call(f, "GetFrameLevel")
+    local topLvl = (okLvl and type(baseLvl) == "number") and baseLvl or 10
+
+    -- Overlapping top-left Hearth Medallion crest (breaks cleanly over corner)
+    local crest = newFrame("Frame", nil, f)
+    if type(crest) == "table" and type(crest.CreateTexture) == "function" then
+      call(crest, "SetSize", 48, 48)
+      call(crest, "SetPoint", "TOPLEFT", f, "TOPLEFT", -22, 18)
+      call(crest, "SetFrameLevel", topLvl + 25)
+      local okTex, ctex = pcall(crest.CreateTexture, crest, nil, "OVERLAY")
+      if okTex and type(ctex) == "table" and type(T.MediaPath) == "function" then
+        call(ctex, "SetAllPoints", crest)
+        call(ctex, "SetTexture", T.MediaPath("crest.tga"))
+        crest.texture = ctex
+      end
+      W.crest = crest
+    end
+
+    -- Carved top-center walnut & brass name plaque straddling the top edge
+    local plaque = newFrame("Frame", nil, f)
+    if type(plaque) == "table" and type(plaque.CreateTexture) == "function" then
+      call(plaque, "SetSize", 200, 28)
+      call(plaque, "SetPoint", "CENTER", f, "TOP", 0, 2)
+      call(plaque, "SetFrameLevel", topLvl + 24)
+      local okBg, pbg = pcall(plaque.CreateTexture, plaque, nil, "ARTWORK")
+      if okBg and type(pbg) == "table" and type(T.MediaPath) == "function" then
+        call(pbg, "SetAllPoints", plaque)
+        call(pbg, "SetTexture", T.MediaPath("plaque-bg.tga"))
+        plaque.bg = pbg
+      end
+      local pfs = newFontString(plaque, T.font.heading)
+      if type(pfs) == "table" then
+        call(pfs, "SetPoint", "CENTER", plaque, "CENTER", 0, 0)
+        call(pfs, "SetText", "MightiePack")
+        local pr, pg, pb, pa = T.R("hearthCream")
+        call(pfs, "SetTextColor", pr, pg, pb, pa)
+        if type(T.TextShadow) == "function" then T.TextShadow(pfs, true) end
+        local SFp = rawget(_G, "StatForge")
+        if type(SFp) == "table" and type(SFp.ApplyHeadingFont) == "function" then
+          pcall(SFp.ApplyHeadingFont, pfs)
+        end
+        plaque.label = pfs
+      end
+      W.plaque = plaque
+    end
+  end
   local left, top = W.SavedPosition()
   if left and top then
     -- The saved values are GetLeft()/GetTop(): screen coordinates measured
@@ -879,6 +939,11 @@ local function buildWindow()
       end
     end
     if not sideDrawn then T.FillBackdrop(side, "sidebarBg", { edge = "cardLine" }) end
+    if type(T.Tile) == "function" then
+      W.lodgeSidebarTile = T.Tile(side, "wood-tile.tga", 128, 128, {
+        layer = "BACKGROUND", sublevel = 2, alpha = 0.55,
+      })
+    end
   end
 
   -- ── The brand block: the pack's name and version, at the sidebar's head ──
@@ -888,6 +953,7 @@ local function buildWindow()
     call(title, "SetPoint", "TOPLEFT", side, "TOPLEFT", T.space.md, -T.space.md)
     local r, g, b, a = T.R("text")
     call(title, "SetTextColor", r, g, b, a)
+    if type(T.TextShadow) == "function" then T.TextShadow(title, true) end
     call(title, "SetText", "MightiePack")
     -- The heading serif (Concept A Phase 4): the pack title takes the
     -- shipped serif when the Touchstone body has loaded it; the client
@@ -1016,6 +1082,7 @@ local function buildWindow()
       call(fs, "SetText", e and e.label or key)
       call(fs, "SetPoint", "LEFT", btn, "LEFT", T.space.md, 0)
       call(fs, "SetJustifyH", "LEFT")
+      if type(T.TextShadow) == "function" then T.TextShadow(fs, false) end
     end
     btn.label = fs
     -- Phase 2: the current entry's glow — buildNavPlate does the work
@@ -1052,6 +1119,7 @@ local function buildWindow()
     return btn
   end
   -- The groups stack under the brand; the foot pair is anchored, not stacked.
+  W.navSeparators = {}
   local navY = -(T.space.md + T.space.xl)
   for _, e in ipairs(W.NAV) do
     if e.group then
@@ -1060,6 +1128,7 @@ local function buildWindow()
         call(fs, "SetPoint", "TOPLEFT", side, "TOPLEFT", T.space.md, navY)
         local r, g, b, a = T.R("textDim")
         call(fs, "SetTextColor", r, g, b, a)
+        if type(T.TextShadow) == "function" then T.TextShadow(fs, false) end
         call(fs, "SetText", e.group)
         W.groupLabels[e.group] = fs
       end
@@ -1069,6 +1138,16 @@ local function buildWindow()
       if type(btn) == "table" then
         call(btn, "SetPoint", "TOPLEFT", side, "TOPLEFT", T.space.sm, navY)
         call(btn, "SetPoint", "TOPRIGHT", side, "TOPRIGHT", -T.space.sm, navY)
+        if type(side.CreateTexture) == "function" and type(T.MediaPath) == "function" then
+          local okS, sep = pcall(side.CreateTexture, side, nil, "ARTWORK")
+          if okS and type(sep) == "table" then
+            call(sep, "SetTexture", T.MediaPath("nav-sep.tga"))
+            call(sep, "SetHeight", 2)
+            call(sep, "SetPoint", "TOPLEFT", btn, "BOTTOMLEFT", T.space.xs, -T.space.xs / 2)
+            call(sep, "SetPoint", "TOPRIGHT", btn, "BOTTOMRIGHT", -T.space.xs, -T.space.xs / 2)
+            W.navSeparators[#W.navSeparators + 1] = sep
+          end
+        end
       end
       navY = navY - (T.size.tabH + T.space.sm)
     end
