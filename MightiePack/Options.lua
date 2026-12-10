@@ -437,6 +437,7 @@ end
 -- the state back from the same place on every build.
 local xpHeading, xpRow, xpBox
 local lootRollRow, lootRollBox
+local questRewardsRow, questRewardsBox
 local offSpecRow, offSpecLabel, offSpecBtn
 
 local function xpOverlayOn()
@@ -450,6 +451,14 @@ end
 local function lootRollOn()
   if type(pkg.LootRoll) == "table" and type(pkg.LootRoll.Enabled) == "function" then
     local ok, on = pcall(pkg.LootRoll.Enabled)
+    if ok then return on and true or false end
+  end
+  return true
+end
+
+local function questRewardsOn()
+  if type(pkg.QuestRewards) == "table" and type(pkg.QuestRewards.Enabled) == "function" then
+    local ok, on = pcall(pkg.QuestRewards.Enabled)
     if ok then return on and true or false end
   end
   return true
@@ -523,7 +532,7 @@ local function buildXpSection()
     if type(lootRollRow) == "table" then
       call(lootRollRow, "SetHeight", T.size.rowPitch)
       call(lootRollRow, "SetPoint", "TOPLEFT", xpRow or xpHeading or subtitle, "BOTTOMLEFT", 0, 0)
-      call(lootRollRow, "SetPoint", "RIGHT", panel, "RIGHT", 0, 0)
+      call(lootRollRow, "SetPoint", "TOPRIGHT", xpRow or xpHeading or subtitle, "BOTTOMRIGHT", 0, 0)
     end
   end
   if type(lootRollRow) == "table" and not lootRollBox then
@@ -562,12 +571,56 @@ local function buildXpSection()
   if type(lootRollBox) == "table" then
     call(lootRollBox, "SetChecked", lootRollOn())
   end
+  if type(questRewardsRow) ~= "table" then
+    questRewardsRow = T.NewFrame("Frame", nil, panel)
+    if type(questRewardsRow) == "table" then
+      call(questRewardsRow, "SetHeight", T.size.rowPitch)
+      call(questRewardsRow, "SetPoint", "TOPLEFT", lootRollRow or xpRow or xpHeading or subtitle, "BOTTOMLEFT", 0, 0)
+      call(questRewardsRow, "SetPoint", "TOPRIGHT", lootRollRow or xpRow or xpHeading or subtitle, "BOTTOMRIGHT", 0, 0)
+    end
+  end
+  if type(questRewardsRow) == "table" and not questRewardsBox then
+    local cb = CreateFrame("CheckButton", nil, questRewardsRow, "UICheckButtonTemplate")
+    if type(cb) == "table" then
+      call(cb, "SetPoint", "LEFT", questRewardsRow, "LEFT", 0, 0)
+      local text
+      if cb.Text or cb.text then
+        text = cb.Text or cb.text
+      else
+        text = label(questRewardsRow, "body", "text")
+        if type(text) == "table" then call(text, "SetPoint", "LEFT", cb, "RIGHT", T.space.xs, 0) end
+      end
+      if type(text) == "table" then call(text, "SetText", "Quest reward off-spec badges") end
+      call(cb, "SetScript", "OnClick", function(self)
+        local on = self:GetChecked() and true or false
+        if type(pkg.QuestRewards) == "table" and type(pkg.QuestRewards.SetEnabled) == "function" then
+          pcall(pkg.QuestRewards.SetEnabled, on)
+        end
+      end)
+      call(cb, "SetScript", "OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Quest reward off-spec badges")
+        local wr, wg, wb = T.R("text")
+        GameTooltip:AddLine("Stamps a sky-blue OS+ or slate-blue OS? pill on Quest Turn-in and Quest Log reward icons when a reward is an upgrade or trade-off for your configured Off-spec. Applies live; on by default.", wr, wg, wb, true)
+        GameTooltip:Show()
+      end)
+      call(cb, "SetScript", "OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+      end)
+      questRewardsBox = cb
+      boxes.QuestRewards = cb
+    end
+  end
+  if type(questRewardsBox) == "table" then
+    call(questRewardsBox, "SetChecked", questRewardsOn())
+  end
   if type(offSpecRow) ~= "table" then
     offSpecRow = T.NewFrame("Frame", nil, panel)
     if type(offSpecRow) == "table" then
       call(offSpecRow, "SetHeight", T.size.rowPitch)
-      call(offSpecRow, "SetPoint", "TOPLEFT", lootRollRow or xpRow or xpHeading or subtitle, "BOTTOMLEFT", 0, -T.space.xs)
-      call(offSpecRow, "SetPoint", "RIGHT", panel, "RIGHT", 0, 0)
+      call(offSpecRow, "SetPoint", "TOPLEFT", questRewardsRow or lootRollRow or xpRow or xpHeading or subtitle, "BOTTOMLEFT", 0, -T.space.xs)
+      call(offSpecRow, "SetPoint", "TOPRIGHT", questRewardsRow or lootRollRow or xpRow or xpHeading or subtitle, "BOTTOMRIGHT", 0, -T.space.xs)
     end
   end
   if type(offSpecRow) == "table" and not offSpecLabel then
