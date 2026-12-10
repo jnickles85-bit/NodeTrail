@@ -246,6 +246,36 @@ do
       .. " " .. tostring(tr.width) .. "x" .. tostring(tr.height)
       .. ", panel=" .. tostring(pr.top) .. ".." .. tostring(pr.bottom) .. " " .. tostring(pr.width) .. "x" .. tostring(pr.height) .. ")")
 
+  -- Clicking a summary tile filters & highlights matching slots (including multi-flag slots),
+  -- and clicking the same tile again clears the filter!
+  local function shownCardCount()
+    local n = 0
+    for _, e in ipairs(W.GearRadarTab.rows) do
+      if e.card and e.card:IsShown() then n = n + 1 end
+    end
+    return n
+  end
+  local allShown = shownCardCount()
+  local enchTile = W.GearRadarTab.tiles.enchant
+  check(type(enchTile) == "table" and type(enchTile.frame.scripts.OnClick) == "function",
+    "C12. Summary tiles wire OnClick filter handlers")
+  enchTile.frame.scripts.OnClick(enchTile.frame)
+  check(W.GearRadarTab.activeFilter == "enchant", "C13. Clicking NO ENCHANT activates 'enchant' filter")
+  local enchShown = shownCardCount()
+  check(enchShown == 3, "C14. NO ENCHANT filter shows exact 3 unenchanted slots (incl. multi-flag Cloth Gloves; got "
+    .. tostring(enchShown) .. ")")
+  check(W.GearRadarTab.subFS:GetText():find("Showing: No enchant (3)", 1, true) ~= nil,
+    "C15. Subtitle announces active filter and count (" .. tostring(W.GearRadarTab.subFS:GetText()) .. ")")
+  -- Highlight check: matching card border takes the tile's accent colour
+  local bc = W.GearRadarTab.rows[1].card.backdropBorderColor or {}
+  local ar, ag, ab = T.R("accent")
+  check(bc[1] == ar and bc[2] == ag and bc[3] == ab,
+    "C16. Filtered cards highlight border in active tile's accent token")
+  -- Clicking the same tile again clears the filter back to all slots
+  enchTile.frame.scripts.OnClick(enchTile.frame)
+  check(W.GearRadarTab.activeFilter == nil and shownCardCount() == allShown,
+    "C17. Clicking active tile a second time clears filter back to all " .. tostring(allShown) .. " slots")
+
   -- Switching back to Upgrades hides Gear Radar cleanly
   W.SelectNav("upgrades")
   check(W._packPage == nil, "C6. Selecting Upgrades clears W._packPage")
