@@ -291,6 +291,227 @@ do
   check(foundProbe, "C8. /mp status emits the gear radar probe line")
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- D. PHASE 4 PR #3: GEAR RADAR -> FORAGER BRIDGE
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  local FG = pkg.Forager
+  local FD = pkg.ForagerData
+  local T = pkg.Theme
+  check(type(GR.CraftingMaterialForSlot) == "function",
+    "D1. GR.CraftingMaterialForSlot helper is exposed")
+
+  local weakHead = { slotId = 1, slotKey = "Head", flags = { "empty" } }
+  local weakHands = { slotId = 10, slotKey = "Hands", flags = { "wrong_armor" } }
+  local outlvlLegs = { slotId = 7, slotKey = "Legs", flags = { "outleveled" } }
+
+  -- D2. Level-band mapping for all 4 armor types + Hunter/Shaman vs Warrior/Paladin Mail split
+  local matrix = {
+    { armor = "Cloth",   class = "MAGE",    prof = { Tailoring = 250 },      levels = {
+      { 10, "Linen Cloth" }, { 25, "Wool Cloth" }, { 35, "Silk Cloth" },
+      { 45, "Mageweave Cloth" }, { 58, "Runecloth" },
+    } },
+    { armor = "Leather", class = "ROGUE",   prof = { Leatherworking = 250 }, levels = {
+      { 10, "Light Leather" }, { 25, "Medium Leather" }, { 35, "Heavy Leather" },
+      { 45, "Thick Leather" }, { 58, "Rugged Leather" },
+    } },
+    { armor = "Mail",    class = "HUNTER",  prof = { Leatherworking = 250 }, levels = {
+      { 42, "Thick Leather" }, { 55, "Rugged Leather" },
+    } },
+    { armor = "Mail",    class = "SHAMAN",  prof = { Leatherworking = 250 }, levels = {
+      { 42, "Thick Leather" }, { 55, "Rugged Leather" },
+    } },
+    { armor = "Mail",    class = "WARRIOR", prof = { Blacksmithing = 250 },  levels = {
+      { 10, "Copper Ore" }, { 25, "Tin Ore" }, { 35, "Iron Ore" },
+    } },
+    { armor = "Mail",    class = "PALADIN", prof = { Blacksmithing = 250 },  levels = {
+      { 10, "Copper Ore" }, { 25, "Tin Ore" }, { 35, "Iron Ore" },
+    } },
+    { armor = "Plate",   class = "PALADIN", prof = { Blacksmithing = 250 },  levels = {
+      { 42, "Mithril Ore" }, { 58, "Thorium Ore" },
+    } },
+    { armor = "Plate",   class = "WARRIOR", prof = { Blacksmithing = 250 },  levels = {
+      { 42, "Mithril Ore" }, { 58, "Thorium Ore" },
+    } },
+  }
+  for _, case in ipairs(matrix) do
+    for _, pair in ipairs(case.levels) do
+      local lvl, want = pair[1], pair[2]
+      local got = GR.CraftingMaterialForSlot(weakHead, lvl, case.armor, case.class, case.prof)
+      check(got == want,
+        ("D2. %s %s L%d -> %s (got %s)"):format(case.class, case.armor, lvl, want, tostring(got)))
+      check(type(FD) == "table" and type(FD.ByName) == "table" and FD.ByName[got] ~= nil,
+        "D2b. Returned material exists in pkg.ForagerData.ByName (" .. tostring(got) .. ")")
+      check(type(FG) == "table" and FG.Covered(got) == true,
+        "D2c. Returned material is covered by pkg.Forager.Covered (" .. tostring(got) .. ")")
+    end
+  end
+
+  -- Exact level-band boundaries (19/20, 29/30, 39/40, 49/50) & case-insensitive classToken
+  local boundaries = {
+    { 19, "Linen Cloth" }, { 20, "Wool Cloth" }, { 29, "Wool Cloth" }, { 30, "Silk Cloth" },
+    { 39, "Silk Cloth" }, { 40, "Mageweave Cloth" }, { 49, "Mageweave Cloth" }, { 50, "Runecloth" },
+  }
+  for _, b in ipairs(boundaries) do
+    local got = GR.CraftingMaterialForSlot(weakHead, b[1], "Cloth", "MAGE", { Tailoring = 300 })
+    check(got == b[2], ("D2d. Cloth boundary L%d -> %s (got %s)"):format(b[1], b[2], tostring(got)))
+  end
+  check(GR.CraftingMaterialForSlot(weakHead, 45, "Mail", "hunter", { Leatherworking = 250 }) == "Thick Leather",
+    "D2e. Case-insensitive classToken ('hunter') still routes Mail to Leatherworking")
+
+  -- Wrong crafting profession for class/armor returns nil
+  check(GR.CraftingMaterialForSlot(weakHead, 45, "Mail", "HUNTER", { Blacksmithing = 250 }) == nil,
+    "D3. Hunter L45 Mail does NOT recommend Ore for Blacksmithing-only")
+  check(GR.CraftingMaterialForSlot(weakHead, 45, "Mail", "SHAMAN", { Blacksmithing = 250 }) == nil,
+    "D4. Shaman L45 Mail does NOT recommend Ore for Blacksmithing-only")
+  check(GR.CraftingMaterialForSlot(weakHead, 25, "Mail", "WARRIOR", { Leatherworking = 250 }) == nil,
+    "D5. Warrior L25 Mail does NOT recommend Leather for Leatherworking-only")
+  check(GR.CraftingMaterialForSlot(weakHead, 45, "Plate", "PALADIN", { Herbalism = 200, Mining = 200 }) == nil,
+    "D6. Paladin Plate without Blacksmithing returns nil (Mining alone cannot craft armor)")
+  check(GR.CraftingMaterialForSlot(weakHands, 35, "Cloth", "MAGE", { Herbalism = 200 }) == nil,
+    "D7. Mage Cloth without Tailoring returns nil")
+
+  -- Negative slot & module gates
+  check(GR.CraftingMaterialForSlot({ slotId = 5, slotKey = "Chest", flags = {} }, 42, "Plate", "PALADIN", { Blacksmithing = 250 }) == nil,
+    "D8. Clean armor slot returns nil")
+  check(GR.CraftingMaterialForSlot({ slotId = 5, slotKey = "Chest", flags = { "no_enchant" } }, 42, "Plate", "PALADIN", { Blacksmithing = 250 }) == nil,
+    "D9. Unenchanted-only armor slot returns nil")
+  for _, nonArmor in ipairs({
+    { slotId = 15, slotKey = "Back",     flags = { "empty" } },
+    { slotId = 2,  slotKey = "Neck",     flags = { "empty" } },
+    { slotId = 11, slotKey = "Finger1",  flags = { "outleveled" } },
+    { slotId = 13, slotKey = "Trinket1", flags = { "empty" } },
+    { slotId = 16, slotKey = "MainHand", flags = { "outleveled" } },
+    { slotId = 17, slotKey = "OffHand",  flags = { "empty" } },
+    { slotId = 18, slotKey = "Ranged",   flags = { "empty" } },
+  }) do
+    check(GR.CraftingMaterialForSlot(nonArmor, 42, "Plate", "PALADIN", { Blacksmithing = 250 }) == nil,
+      "D10. Non-armor slot " .. nonArmor.slotKey .. " returns nil")
+  end
+  check(GR.CraftingMaterialForSlot(outlvlLegs, 42, "Plate", "PALADIN", { Blacksmithing = 250 }) == "Mithril Ore",
+    "D11. Outleveled armor slot qualifies and returns Mithril Ore")
+
+  MightiePackDB.modules.Forager = false
+  check(GR.CraftingMaterialForSlot(weakHead, 42, "Plate", "PALADIN", { Blacksmithing = 250 }) == nil,
+    "D12. Disabled Forager module returns nil")
+  MightiePackDB.modules.Forager = true
+
+  -- D13. UI "Farm <Material>" button, click -> OpenLookup, auto-scroll, and Theme.Button
+  FG._profs = { Blacksmithing = 225, Mining = 225 }
+  local bridgeAudit = GR.Audit({
+    level = 42,
+    classToken = "PALADIN",
+    slots = {
+      [2]  = { name = "Neck",  ilvl = 40, quality = 2, subType = "Miscellaneous" },
+      [3]  = { name = "Shld",  ilvl = 40, quality = 2, subType = "Plate" },
+      [15] = { name = "Cloak", ilvl = 40, quality = 2, subType = "Cloth", enchantId = 100 },
+      [5]  = { name = "Plate Chest", ilvl = 42, quality = 3, subType = "Plate", enchantId = 0 },
+      [9]  = { name = "Plate Wrist", ilvl = 41, quality = 2, subType = "Plate", enchantId = 100 },
+      [10] = { name = "Gemmed Gloves", ilvl = 36, quality = 2, subType = "Cloth", enchantId = 0 },
+      [6]  = { name = "Plate Belt",  ilvl = 41, quality = 2, subType = "Plate" },
+      [7]  = { name = "Plate Legs",  ilvl = 42, quality = 3, subType = "Plate" },
+      [8]  = { name = "Plate Boots", ilvl = 42, quality = 2, subType = "Plate", enchantId = 100 },
+      [11] = { name = "Old Ring",    ilvl = 24, quality = 2, subType = "Miscellaneous" },
+      [12] = { name = "Good Ring",   ilvl = 40, quality = 2, subType = "Miscellaneous" },
+      [13] = { name = "Trinket A",   ilvl = 40, quality = 3, subType = "Miscellaneous" },
+      [14] = { name = "Trinket B",   ilvl = 40, quality = 3, subType = "Miscellaneous" },
+      [16] = { name = "Big Hammer",  ilvl = 42, quality = 3, subType = "Two-Handed Maces", equipLoc = "INVTYPE_2HWEAPON", enchantId = 250 },
+    },
+  })
+  W.SelectNav("radar")
+  W.GearRadarTab.Refresh(bridgeAudit)
+
+  local bySlot = {}
+  for _, e in ipairs(W.GearRadarTab.rows) do
+    if e.row and e.card and e.card:IsShown() then
+      bySlot[e.row.slotKey] = e
+    end
+  end
+  local headEntry = bySlot.Head
+  local handsEntry = bySlot.Hands
+  local ringEntry = bySlot.Finger1
+  local chestEntry = bySlot.Chest
+  local legsEntry = bySlot.Legs
+
+  check(headEntry and headEntry.farmBtn and headEntry.farmBtn:IsShown()
+      and headEntry.farmBtn:GetText() == "Farm Mithril Ore",
+    "D13. Empty Head row shows 'Farm Mithril Ore' button (got "
+      .. tostring(headEntry and headEntry.farmBtn and headEntry.farmBtn:GetText()) .. ")")
+  check(handsEntry and handsEntry.farmBtn and handsEntry.farmBtn:IsShown()
+      and handsEntry.farmBtn:GetText() == "Farm Mithril Ore",
+    "D14. Wrong-armor Hands row shows 'Farm Mithril Ore' button")
+  check(ringEntry and ringEntry.farmBtn and not ringEntry.farmBtn:IsShown(),
+    "D15. Outleveled Ring (non-armor) hides farm button")
+  check(chestEntry and chestEntry.farmBtn and not chestEntry.farmBtn:IsShown(),
+    "D16. Unenchanted-only Plate Chest hides farm button")
+  check(legsEntry and legsEntry.farmBtn and not legsEntry.farmBtn:IsShown(),
+    "D17. Clean Plate Legs hides farm button")
+
+  -- D18. Non-overlapping geometry on a shown card with farmBtn visible
+  local cardR   = C.Rect(headEntry.card)
+  local btnR    = C.Rect(headEntry.farmBtn)
+  local nameR   = C.Rect(headEntry.name)
+  local detailR = C.Rect(headEntry.detail)
+  local slotR   = C.Rect(headEntry.slot)
+  local tagR    = C.Rect(headEntry.tag)
+  check(cardR.width > 0 and cardR.height > 0
+      and btnR.width > 0 and btnR.height > 0
+      and nameR.width > 0 and nameR.height > 0
+      and detailR.width > 0 and detailR.height > 0
+      and slotR.width > 0 and slotR.height > 0
+      and tagR.width > 0 and tagR.height > 0,
+    ("D18. All card rects have real size (btn=%.0fx%.0f, name=%.0fx%.0f, detail=%.0fx%.0f, slot=%.0fx%.0f, tag=%.0fx%.0f)")
+      :format(btnR.width, btnR.height, nameR.width, nameR.height, detailR.width, detailR.height, slotR.width, slotR.height, tagR.width, tagR.height))
+  check(btnR.left >= cardR.left and btnR.right <= cardR.right
+      and btnR.top <= cardR.top and btnR.bottom >= cardR.bottom,
+    ("D19. Farm button sits strictly inside card bounds (btn=[%.0f..%.0f, %.0f..%.0f], card=[%.0f..%.0f, %.0f..%.0f])")
+      :format(btnR.left, btnR.right, btnR.top, btnR.bottom, cardR.left, cardR.right, cardR.top, cardR.bottom))
+  check(nameR.right <= btnR.left and detailR.right <= btnR.left,
+    ("D20. Left name/detail text never overlaps farm button (nameR=%.0f, detailR=%.0f, btnL=%.0f)")
+      :format(nameR.right, detailR.right, btnR.left))
+  check(btnR.right <= slotR.left and btnR.right <= tagR.left,
+    ("D21. Farm button never overlaps right slot/tag labels (btnR=%.0f, slotL=%.0f, tagL=%.0f)")
+      :format(btnR.right, slotR.left, tagR.left))
+
+  -- D22. Clicking the farm button opens Forager -> Lookup on Mithril Ore
+  local clickFn = headEntry.farmBtn:GetScript("OnClick")
+  check(type(clickFn) == "function", "D22. Farm button wires OnClick handler")
+  clickFn(headEntry.farmBtn)
+  check(W.current == "forager", "D23. Clicking Farm Mithril Ore switches window to Forager tab")
+  check(FG.SelectedMaterial() == "Mithril Ore", "D24. Forager selects Mithril Ore")
+  check(type(W.ForagerTab.widgets) == "table"
+      and type(W.ForagerTab.widgets.bandName) == "table"
+      and W.ForagerTab.widgets.bandName:GetText() == "Mithril Ore",
+    "D25. Forager answer header band displays Mithril Ore")
+
+  -- D26. Forager pinButton ("Show on map") uses Theme.Button dark-ledger fill
+  local pb = W.ForagerTab.widgets.pinButton
+  local cr, cg, cb = T.R("cardBg")
+  local pbc = type(pb) == "table" and pb.backdropColor or {}
+  check(pbc[1] == cr and pbc[2] == cg and pbc[3] == cb,
+    "D26. Forager 'Show on map' button uses Theme.Button cardBg token")
+
+  -- D27. Forager OpenLookup auto-scrolls the left material list when target is below viewport
+  FG._profs = { Herbalism = 200 }
+  FG.OpenLookup("Rugged Hide")
+  local scrollY = W.ForagerTab.widgets.scroll:GetVerticalScroll()
+  check(type(scrollY) == "number" and scrollY > 0,
+    "D27. OpenLookup auto-scrolls left material list to off-screen target (scrollY=" .. tostring(scrollY) .. ")")
+
+  -- D28. Disabling Forager hides every farm button on Gear Radar
+  FG._profs = { Blacksmithing = 225 }
+  W.SelectNav("radar")
+  MightiePackDB.modules.Forager = false
+  W.GearRadarTab.Refresh(bridgeAudit)
+  local anyFarmShown = false
+  for _, e in ipairs(W.GearRadarTab.rows) do
+    if e.farmBtn and e.farmBtn:IsShown() then anyFarmShown = true end
+  end
+  check(not anyFarmShown, "D28. Disabling Forager hides all farm buttons on Gear Radar")
+  MightiePackDB.modules.Forager = true
+  W.GearRadarTab.Refresh(bridgeAudit)
+end
+
 if failed == 0 then
   print(string.format("gear_radar_spec: %d check(s), 0 failed", checks))
   print("gear_radar_spec: ok")

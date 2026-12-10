@@ -143,10 +143,13 @@ function FG.HasProfession(name, profs)
   return profs[name] ~= nil
 end
 
---- The relevance function every surface consults (R2): a material is
---- this character's when they GATHER it or CRAFT WITH it.
+--- The relevance function every surface consults (R2): cloth (and future
+--- fishing) can be farmed by any character regardless of professions;
+--- herbs, ore and leather stay gated to characters who GATHER or CRAFT
+--- WITH them.
 function FG.IsRelevant(mat, profs)
   if type(mat) ~= "table" then return false end
+  if mat.kind == "cloth" or mat.kind == "fish" then return true end
   profs = profs or FG.Professions()
   local gather = FG.GATHER_PROF[mat.kind]
   if gather and profs[gather] ~= nil then return true end
@@ -1010,7 +1013,9 @@ function FG.EnableRuntime()
           FG.AnnounceFinds(detail, snapshot.place)
         end
       end
-    elseif event == "SKILL_LINES_CHANGED" then
+    elseif event == "SKILL_LINES_CHANGED"
+      or event == "PLAYER_LOGIN"
+      or event == "PLAYER_ENTERING_WORLD" then
       FG.RefreshProfessions()
     end
   end)
@@ -1019,6 +1024,8 @@ function FG.EnableRuntime()
     pcall(frame.RegisterEvent, frame, "LOOT_SLOT_CLEARED")
     pcall(frame.RegisterEvent, frame, "LOOT_CLOSED")
     pcall(frame.RegisterEvent, frame, "SKILL_LINES_CHANGED")
+    pcall(frame.RegisterEvent, frame, "PLAYER_LOGIN")
+    pcall(frame.RegisterEvent, frame, "PLAYER_ENTERING_WORLD")
   end
   FG._runtime = true
   return true
