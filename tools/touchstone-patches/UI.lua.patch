@@ -20,6 +20,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): the header medallion and the
 Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is withdrawn - the panel-button texture probed fine on the owner's client and rendered as a red slab that never filled the tile, so the tiles keep their flat fill and verdict edge, and the host theme's art table records the slot as pack art by choice (no texture is probed for it). The medallion hunk stands as written above: the client's ring still replaces the shipped ring when the probe finds it.
 (upgrades-view-fixes) Dec 5, 2026: the four summary tiles take mouse clicks — a click sets the Upgrades tab's verdict filter through SF.UpgradesTabSetFilter (looked up at click time) and selects the Upgrades page. Tile art, counts and layout are unchanged.
 (upgrades-view-fixes) Dec 5, 2026: the summary tiles are created as Buttons, not Frames. The tile click sets an OnClick script, and OnClick is a Button script type: the real client throws on SetScript("OnClick") for a plain Frame, and the throw landed inside createMainFrame before the content frame was created, so the hosted window opened with every page empty (the blank-window bug). One word — the EnableMouse call and the click body are unchanged.
+(feat/quest-reward-badges) Minimap button outer-rim orbit: compute radius from Minimap:GetWidth()/GetHeight()/2 + 7 (falling back to 80 when Minimap size is unavailable) instead of hardcoded 80, so StatForgeMinimapButton rides the outer brass ring on Forever 16001 alongside other addon icons.
 @@ -35,6 +35,13 @@
  -- surface (role / toast / tooltip / minimap / diagnostics).
  local TAB_ORDER = { "upgrades", "log", "options" }
@@ -884,7 +885,52 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
        SF.Accent("2.") .. "  A green |cffffffffarrow|r marks an upgrade. An amber |cffffffffsquare|r marks a trade-off: better on some stats, worse on others.\n\n" ..
        SF.Accent("3.") .. "  |cffffffff/ts|r opens this window; |cffffffff/ts help|r lists the commands."
    end
-@@ -814,12 +1498,25 @@
+@@ -787,6 +1471,32 @@
+ -- Minimap button
+ -- ---------------------------------------------------------------------------
+ local minimapBtn
++local MINIMAP_RADIUS_FALLBACK = 80
++local MINIMAP_RIM_PAD = 7
++
++local function minimapRadius()
++  local rx, ry = MINIMAP_RADIUS_FALLBACK, MINIMAP_RADIUS_FALLBACK
++  if type(Minimap) == "table" then
++    local isSecret = rawget(_G, "issecretvalue")
++    local function safeDim(fn)
++      if type(fn) ~= "function" then return nil end
++      local ok, v = pcall(fn, Minimap)
++      if not ok or type(v) ~= "number" then return nil end
++      if type(isSecret) == "function" then
++        local okS, s = pcall(isSecret, v)
++        if okS and s == true then return nil end
++      end
++      if v > 0 then return v end
++      return nil
++    end
++    local w = safeDim(Minimap.GetWidth)
++    local h = safeDim(Minimap.GetHeight)
++    if w then rx = (w / 2) + MINIMAP_RIM_PAD end
++    if h then ry = (h / 2) + MINIMAP_RIM_PAD end
++  end
++  return rx, ry
++end
++SF.MinimapRadius = minimapRadius
+ 
+ function SF.UpdateMinimapButton()
+   local hide = StatForgeDB and StatForgeDB.minimapHide
+@@ -797,7 +1507,10 @@
+   if not minimapBtn then
+     SF.CreateMinimapButton()
+   end
+-  if minimapBtn then minimapBtn:Show() end
++  if minimapBtn then
++    if type(minimapBtn._updatePos) == "function" then minimapBtn._updatePos() end
++    minimapBtn:Show()
++  end
+ end
+ 
+ function SF.CreateMinimapButton()
+@@ -814,23 +1527,44 @@
    overlay:SetSize(54, 54)
    overlay:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
    overlay:SetPoint("TOPLEFT")
@@ -912,7 +958,28 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
    btn.icon = icon
  
    local angle = (StatForgeDB and StatForgeDB.minimapAngle) or 220
-@@ -880,3 +1577,49 @@
+   local function updatePos()
++    if StatForgeDB and type(StatForgeDB.minimapAngle) == "number" then
++      angle = StatForgeDB.minimapAngle
++    end
+     local rad = math.rad(angle)
+-    local x = math.cos(rad) * 80
+-    local y = math.sin(rad) * 80
++    local rx, ry = minimapRadius()
++    local x = math.cos(rad) * rx
++    local y = math.sin(rad) * ry
+     btn:ClearAllPoints()
+     btn:SetPoint("CENTER", Minimap, "CENTER", x, y)
+   end
++  btn._updatePos = updatePos
+   updatePos()
++  if type(btn.HookScript) == "function" then
++    pcall(btn.HookScript, btn, "OnShow", updatePos)
++  end
+ 
+   btn:RegisterForDrag("LeftButton")
+   btn:SetScript("OnDragStart", function(self)
+@@ -880,3 +1614,49 @@
    minimapBtn = btn
    return btn
  end

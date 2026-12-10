@@ -1471,6 +1471,32 @@ end
 -- Minimap button
 -- ---------------------------------------------------------------------------
 local minimapBtn
+local MINIMAP_RADIUS_FALLBACK = 80
+local MINIMAP_RIM_PAD = 7
+
+local function minimapRadius()
+  local rx, ry = MINIMAP_RADIUS_FALLBACK, MINIMAP_RADIUS_FALLBACK
+  if type(Minimap) == "table" then
+    local isSecret = rawget(_G, "issecretvalue")
+    local function safeDim(fn)
+      if type(fn) ~= "function" then return nil end
+      local ok, v = pcall(fn, Minimap)
+      if not ok or type(v) ~= "number" then return nil end
+      if type(isSecret) == "function" then
+        local okS, s = pcall(isSecret, v)
+        if okS and s == true then return nil end
+      end
+      if v > 0 then return v end
+      return nil
+    end
+    local w = safeDim(Minimap.GetWidth)
+    local h = safeDim(Minimap.GetHeight)
+    if w then rx = (w / 2) + MINIMAP_RIM_PAD end
+    if h then ry = (h / 2) + MINIMAP_RIM_PAD end
+  end
+  return rx, ry
+end
+SF.MinimapRadius = minimapRadius
 
 function SF.UpdateMinimapButton()
   local hide = StatForgeDB and StatForgeDB.minimapHide
@@ -1481,7 +1507,10 @@ function SF.UpdateMinimapButton()
   if not minimapBtn then
     SF.CreateMinimapButton()
   end
-  if minimapBtn then minimapBtn:Show() end
+  if minimapBtn then
+    if type(minimapBtn._updatePos) == "function" then minimapBtn._updatePos() end
+    minimapBtn:Show()
+  end
 end
 
 function SF.CreateMinimapButton()
@@ -1521,13 +1550,21 @@ function SF.CreateMinimapButton()
 
   local angle = (StatForgeDB and StatForgeDB.minimapAngle) or 220
   local function updatePos()
+    if StatForgeDB and type(StatForgeDB.minimapAngle) == "number" then
+      angle = StatForgeDB.minimapAngle
+    end
     local rad = math.rad(angle)
-    local x = math.cos(rad) * 80
-    local y = math.sin(rad) * 80
+    local rx, ry = minimapRadius()
+    local x = math.cos(rad) * rx
+    local y = math.sin(rad) * ry
     btn:ClearAllPoints()
     btn:SetPoint("CENTER", Minimap, "CENTER", x, y)
   end
+  btn._updatePos = updatePos
   updatePos()
+  if type(btn.HookScript) == "function" then
+    pcall(btn.HookScript, btn, "OnShow", updatePos)
+  end
 
   btn:RegisterForDrag("LeftButton")
   btn:SetScript("OnDragStart", function(self)

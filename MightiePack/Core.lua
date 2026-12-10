@@ -579,6 +579,12 @@ SlashCmdList.MIGHTIEPACK = function(msg)
         pkg.Print(line)
       end
     end
+    if type(pkg.QuestRewardsProbeLine) == "function" then
+      local ok, line = pcall(pkg.QuestRewardsProbeLine)
+      if ok and type(line) == "string" and line ~= "" then
+        pkg.Print(line)
+      end
+    end
     if type(pkg.OffSpecProbeLine) == "function" then
       local ok, line = pcall(pkg.OffSpecProbeLine)
       if ok and type(line) == "string" and line ~= "" then
