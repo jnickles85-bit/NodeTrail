@@ -253,7 +253,10 @@ function GR.Audit(snapshot)
     end
   end
 
+  local SEV_RANK = { critical = 4, warn = 3, info = 2, ok = 1 }
   table.sort(rows, function(a, b)
+    local sa, sb = SEV_RANK[a.severity] or 0, SEV_RANK[b.severity] or 0
+    if sa ~= sb then return sa > sb end
     if a.score ~= b.score then return a.score > b.score end
     local ai, bi = a.ilvl or 999, b.ilvl or 999
     if ai ~= bi then return ai < bi end
