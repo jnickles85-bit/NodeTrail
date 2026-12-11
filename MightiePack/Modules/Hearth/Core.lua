@@ -135,8 +135,12 @@ function H.ReadProfessions()
         if type(slot) == "number" and not safeIsSecret(slot) then
           local okI, name, icon, rank, maxRank = pcall(getInfo, slot)
           local cleanName = okI and safeStr(name) or nil
-          if cleanName then
-            local r = (not safeIsSecret(rank) and num(rank)) and math.floor(rank) or 0
+          -- Only professions the character actually has: the client can name
+          -- a secondary slot it has never trained, and a 0 / 300 row is a
+          -- profession the player does not have. Learning one grants
+          -- skill 1, so a rank of 0 (or one we cannot read) is not a row.
+          local r = (not safeIsSecret(rank) and num(rank)) and math.floor(rank) or 0
+          if cleanName and r > 0 then
             local m = (not safeIsSecret(maxRank) and num(maxRank) and maxRank > 0)
               and math.floor(maxRank) or 300
             local ic = (not safeIsSecret(icon) and (type(icon) == "string" or type(icon) == "number"))
@@ -161,12 +165,16 @@ function H.ReadProfessions()
       for _, name in ipairs(names) do
         if #out >= 4 then break end
         local r = num(profs[name]) and math.floor(profs[name]) or 0
-        out[#out + 1] = {
-          name = name,
-          icon = PROF_FALLBACK_ICON[name],
-          rank = r,
-          maxRank = 300,
-        }
+        -- Same rule as the live read: a 0-rank entry is a profession this
+        -- character does not have.
+        if r > 0 then
+          out[#out + 1] = {
+            name = name,
+            icon = PROF_FALLBACK_ICON[name],
+            rank = r,
+            maxRank = 300,
+          }
+        end
       end
     end
   end
