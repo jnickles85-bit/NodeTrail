@@ -340,6 +340,34 @@ do
   print("────────────────────────────────")
 end
 
+-- ── sanitize: a slash COMMAND is not a unix path (audit T-R15 / O12) ──
+-- The path rule used to be "/[%w%._%-/]+", so the first slash of any
+-- command was rewritten: Sanitize("/mp") answered "<path>" and
+-- Sanitize("/up talents") answered "<path> talents". A bug report that
+-- rewrites the command the player typed is worse than no scrub at all.
+-- The rule now needs TWO segments (a slash, a segment, then another
+-- slash), which is what every real path in an error has.
+do
+  check(pkg.Sanitize("/mp") == "/mp", "command /mp survives sanitize")
+  check(pkg.Sanitize("/up talents") == "/up talents",
+    "command /up talents survives sanitize")
+  check(pkg.Sanitize("/mp source") == "/mp source",
+    "command /mp source survives sanitize")
+  check(pkg.Sanitize("type /mp status then reload") == "type /mp status then reload",
+    "a command inside a sentence survives sanitize")
+
+  -- …while the paths the scrub exists for are still scrubbed.
+  local p1 = pkg.Sanitize("boom /home/foo/bar.lua:1")
+  has(p1, "<path>", "two-segment unix path still replaced")
+  lacks(p1, "/home", "two-segment unix path still stripped")
+  local p2 = pkg.Sanitize("Interface\\AddOns\\MightiePack\\Core.lua:42: broke")
+  has(p2, "Interface\\AddOns\\MightiePack\\Core.lua:42: broke",
+    "the AddOns-relative path stays readable")
+  local p3 = pkg.Sanitize("boom C:\\Users\\sam\\addon.lua:3")
+  has(p3, "<path>", "drive path still replaced")
+  lacks(p3, "C:\\Users", "drive path still stripped")
+end
+
 -- ── sample report (C_AddOns metadata wins over the legacy global) ──
 local report = pkg.BuildBugReport()
 check(type(report) == "string", "BuildBugReport returns a string")

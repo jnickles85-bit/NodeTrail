@@ -301,6 +301,31 @@ realSet("prot")
 check(XO._pendingScan == true and XO._pendingDraw == true,
   "23. Changing OffSpec queues an XpOverlay quest-upgrade refresh")
 
+-- 12: T-R6 — an idle frame must not read settings. OnUpdate runs on every
+-- frame (~60/s); reading the SavedVariables-backed settings there is the
+-- only per-frame cost this feature has, and there is nothing to decide
+-- until a pending flag is set.
+XO._pendingScan, XO._pendingDraw = false, false
+local realGetSettings = pkg.GetSettings
+local settingsReads = 0
+pkg.GetSettings = function()
+  settingsReads = settingsReads + 1
+  return realGetSettings()
+end
+for _ = 1, 10 do C.FireScript(XO.events, "OnUpdate", 0.05) end
+check(settingsReads == 0,
+  "24. ten idle OnUpdate frames read settings zero times (got " .. settingsReads .. ")")
+
+-- Non-vacuity: the same counter proves a pending frame DOES consult the
+-- settings (the toggle is still honoured), and the pending work runs.
+XO._pendingDraw = true
+C.FireScript(XO.events, "OnUpdate", 0.3)
+check(settingsReads >= 1,
+  "25. a pending frame still reads settings (the counter observes the real path)")
+check(XO._pendingDraw == false, "26. the pending draw ran and cleared")
+pkg.GetSettings = realGetSettings
+XO._pendingScan, XO._pendingDraw = false, false
+
 if failed == 0 then
   print(string.format("xp_overlay_quest_upgrades_spec: %d check(s), 0 failed", checks))
   print("xp_overlay_quest_upgrades_spec: ok")
