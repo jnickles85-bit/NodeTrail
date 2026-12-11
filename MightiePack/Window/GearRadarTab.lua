@@ -459,7 +459,8 @@ function TAB.Refresh(auditOverride)
       call(subFS, "SetText", ("Showing: %s (%d) · click tile again to show all")
         :format(activeMeta.label, #list))
     else
-      local bestNote = report.bestArmor and (" · wears " .. report.bestArmor) or ""
+      local bestNote = report.isHealer and " · Healer (any armor)"
+        or (report.bestArmor and (" · wears " .. report.bestArmor) or "")
       call(subFS, "SetText", ("Level %d · avg ilvl %.1f%s · click a tile to filter")
         :format(report.level or 0, report.avgIlvl or 0, bestNote))
     end

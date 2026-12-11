@@ -367,7 +367,7 @@ function W.PaintNav(key)
     if current then
       token = type(btn.artHi) == "table" and "navActiveText" or "text"
     else
-      token = hovered and "text" or "textMuted"
+      token = hovered and "hearthCream" or "navIdleText"
     end
     local r, g, b, a = T.R(token)
     call(btn.label, "SetTextColor", r, g, b, a)
@@ -996,7 +996,7 @@ local function buildWindow()
       -- its hyphen inside the bounded width and stacked onto two lines
       -- beside the name. Word wrap off — the label can never wrap.
       call(version, "SetWordWrap", false)
-      local r, g, b, a = T.R("textDim")
+      local r, g, b, a = T.R("textMuted")
       call(version, "SetTextColor", r, g, b, a)
       call(version, "SetText", label)
       -- The version is SET at the theme's smaller size, not left at its
@@ -1130,7 +1130,7 @@ local function buildWindow()
       local fs = newFontString(side, T.font.small)
       if type(fs) == "table" then
         call(fs, "SetPoint", "TOPLEFT", side, "TOPLEFT", T.space.md, navY)
-        local r, g, b, a = T.R("textDim")
+        local r, g, b, a = T.R("navGroupText")
         call(fs, "SetTextColor", r, g, b, a)
         if type(T.TextShadow) == "function" then T.TextShadow(fs, false) end
         call(fs, "SetText", e.group)
