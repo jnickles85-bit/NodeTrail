@@ -171,9 +171,9 @@ for _, case in ipairs(CASES) do
       check(W.version.fontPath == "GameFontNormalSmall",
         case.name .. ": the label keeps the small font token, got " .. tostring(W.version.fontPath))
       local p = W.version.points and W.version.points[1]
-      check(type(p) == "table" and p[1] == "LEFT" and p[2] == W.title and p[3] == "RIGHT"
-        and p[4] == pkg.Theme.space.sm and p[5] == 0,
-        case.name .. ": the label keeps its anchor (LEFT of the name's RIGHT at the theme gap)")
+      check(type(p) == "table" and p[1] == "TOPLEFT" and p[2] == W.title and p[3] == "BOTTOMLEFT"
+        and p[4] == 0 and p[5] == 0,
+        case.name .. ": the label sits under the name on its own line (TOPLEFT of the name's BOTTOMLEFT)")
     end
   end
 end

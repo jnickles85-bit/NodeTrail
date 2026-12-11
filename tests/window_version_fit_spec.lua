@@ -89,9 +89,9 @@ if type(W) == "table" and type(T) == "table" then
     check(W.version.fontPath == "GameFontNormalSmall",
       "the version keeps its small font object, got " .. tostring(W.version.fontPath))
     local p = W.version.points and W.version.points[1]
-    check(type(p) == "table" and p[1] == "LEFT" and p[2] == W.title and p[3] == "RIGHT"
-      and p[4] == T.space.sm and p[5] == 0,
-      "the version keeps its anchor beside the name (LEFT of its RIGHT, the theme gap)")
+    check(type(p) == "table" and p[1] == "TOPLEFT" and p[2] == W.title and p[3] == "BOTTOMLEFT"
+      and p[4] == 0 and p[5] == 0,
+      "the version sits under the name, sharing its left edge (TOPLEFT of the name's BOTTOMLEFT)")
     -- The right pad (Dec 6, 2026): the beta string still reached the
     -- sidebar's right edge in game at the set size, so the label gains
     -- a second point bounding its right edge one theme inset inside
@@ -114,16 +114,18 @@ if type(W) == "table" and type(T) == "table" then
       check(T.size.versionSize < C.defaultFontSize,
         "the set size is below the font object's own size — a deliberate shrink, not a restatement")
     end
-    -- The fit, in the harness's font model: the name's measured width,
-    -- the theme gap, and the version's measured width must land inside
-    -- the sidebar's inner width (its column less the name's inset).
+    -- The fit, in the harness's font model. The label now owns its own
+    -- line (Dec 10, 2026), so what must fit is the version string alone
+    -- against the sidebar's inner width — not the name and the string
+    -- sharing a row, which is what forced the eight-character slot and
+    -- clipped a dev stamp to "v0.4.1-…".
     if type(W.title) == "table"
       and type(W.title.GetStringWidth) == "function"
       and type(W.version.GetStringWidth) == "function" then
       local inner = (T.size.sidebarW - T.space.md) - T.space.md
-      local used = W.title:GetStringWidth() + T.space.sm + W.version:GetStringWidth()
+      local used = W.version:GetStringWidth()
       check(used <= inner,
-        ("name + gap + version fit the sidebar (%.1f used of %.1f)"):format(used, inner))
+        ("the version's own line fits the sidebar (%.1f used of %.1f)"):format(used, inner))
     end
   end
 end
