@@ -255,7 +255,7 @@ do
       ReadLive = function()
         return {
           source = "live", model = "physical", specName = "Arms", context = "raid",
-          regime = "building hit",
+          contextLabel = "Raid", regime = "building hit",
           seek = { { key = "Hit", label = "Hit", margin = 0.0100 },
                    { key = "Strength", label = "Strength", margin = 0.0080 } },
           helpful = { { key = "Crit", label = "Crit", margin = 0.0030 } },
@@ -280,8 +280,8 @@ do
     local preTxt = tostring(W.GearRadarTab.focusPre:GetText() or "")
     check(seekTxt:find("Seek:", 1, true) ~= nil and seekTxt:find("Hit", 1, true) ~= nil,
       "C18. the strip names the seek tier (got '" .. seekTxt .. "')")
-    check(preTxt:find("Arms", 1, true) ~= nil and preTxt:find("raid", 1, true) ~= nil,
-      "C19. the prefix names the spec and the context (got '" .. preTxt .. "')")
+    check(preTxt:find("Arms", 1, true) ~= nil and preTxt:find("Raid", 1, true) ~= nil,
+      "C19. the prefix names the spec and the CAPITALISED context (got '" .. preTxt .. "')")
     -- no reading -> the strip hides rather than showing a stale or empty plaque
     pkg.Models.StatFocus = { ReadLive = function() return nil end }
     W.GearRadarTab.Refresh()
