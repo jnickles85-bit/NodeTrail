@@ -97,8 +97,20 @@ for _, path in ipairs(MODULES) do
       path .. " reaches the upgrade colour through the offSpecUp token")
     check(text:find("offSpecTrade", 1, true) ~= nil,
       path .. " reaches the trade-off colour through the offSpecTrade token")
+    check(text:find("skyBlue", 1, true) ~= nil,
+      path .. " keeps a palette-direct degraded read (skyBlue)")
   end
 end
+
+-- The loot-roll verdict mark reads the ledger pair by name. The token it
+-- used before ("warn") does not exist — it is "warning" — and T.R answers
+-- a dead name with white and no error, so trade-off marks tinted white
+-- and the degraded path never ran (A-08 review, Hark).
+local lootText = readFile(root .. "/MightiePack/Modules/LootRoll/Core.lua") or ""
+check(lootText:find('"ledgerTradeoff"', 1, true) ~= nil,
+  "LootRoll's verdict colour reads the ledgerTradeoff token")
+check(lootText:find('"warn"', 1, true) == nil,
+  "LootRoll names no \"warn\" token (it does not exist)")
 
 if failed > 0 then
   io.stderr:write(("offspec_colors_spec: %d failure(s)\n"):format(failed))

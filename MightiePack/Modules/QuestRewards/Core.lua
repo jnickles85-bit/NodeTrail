@@ -97,6 +97,9 @@ local function offSpecTextColor(isUpgrade)
       return r, g, b, type(a) == "number" and a or 1
     end
   end
+  local pal = type(T) == "table" and T.craftPalette or nil
+  local c = type(pal) == "table" and pal[isUpgrade and "skyBlue" or "slateBlue"] or nil
+  if type(c) == "table" then return c[1], c[2], c[3], 1 end
   return 1, 1, 1, 1
 end
 
