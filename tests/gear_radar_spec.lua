@@ -557,6 +557,71 @@ do
   W.GearRadarTab.Refresh(bridgeAudit)
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- E. ROW POOL GROWTH & SCROLL PRESERVATION (audit V5)
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  W.SelectNav("radar")
+  W.GearRadarTab.activeFilter = nil
+  local function fixtureReport(n)
+    local slots = {}
+    for i = 1, n do
+      slots[i] = {
+        name = "Fixture Item " .. i, slotLabel = "Slot " .. i,
+        detail = "fixture", severity = "ok", ilvl = 10, slotId = i,
+      }
+    end
+    return {
+      slots = slots, level = 40, avgIlvl = 10.5,
+      emptyCount = 0, wrongArmorCount = 0, outleveledCount = 0,
+      unenchantedCount = 0, cleanCount = n,
+    }
+  end
+  local function shownRows()
+    local n = 0
+    for _, e in ipairs(W.GearRadarTab.rows) do
+      if e.card and e.card:IsShown() then n = n + 1 end
+    end
+    return n
+  end
+
+  -- A list longer than the original 17-row pool renders in full: the
+  -- pool grows to the list instead of silently clipping its tail.
+  W.GearRadarTab.Refresh(fixtureReport(20))
+  check(#W.GearRadarTab.rows >= 20,
+    ("E1. The row pool grows past 17 for a 20-row list (got %d)"):format(#W.GearRadarTab.rows))
+  check(shownRows() == 20,
+    ("E2. All 20 rows render; the tail is not clipped (got %d)"):format(shownRows()))
+  local tail = W.GearRadarTab.rows[20]
+  check(type(tail) == "table" and tail.row ~= nil
+      and tail.row.name == "Fixture Item 20",
+    "E3. The 20th row carries the 20th item")
+
+  -- Scroll position survives a repaint of the same list, and clamps
+  -- when a shorter list shrinks the scrollable range.
+  local sf = W.GearRadarTab.scrollFrame
+  check(type(sf) == "table", "E4. GearRadarTab exposes its scroll frame")
+  if type(sf) == "table" then
+    local lastScroll = nil
+    local origSet = sf.SetVerticalScroll
+    sf.SetVerticalScroll = function(_, v) lastScroll = v end
+    local wheel = sf:GetScript("OnMouseWheel")
+    check(type(wheel) == "function", "E5. The scroll frame wires OnMouseWheel")
+    if type(wheel) == "function" then wheel(sf, -3) end
+    check(type(lastScroll) == "number" and lastScroll > 0,
+      ("E6. Wheeling down scrolls the list (got %s)"):format(tostring(lastScroll)))
+    local kept = lastScroll
+    W.GearRadarTab.Refresh(fixtureReport(20))
+    check(lastScroll == kept,
+      ("E7. A repaint preserves the scroll position (was %s, now %s)")
+        :format(tostring(kept), tostring(lastScroll)))
+    W.GearRadarTab.Refresh(fixtureReport(3))
+    check(lastScroll == 0,
+      ("E8. A shorter list clamps the scroll to the new range (got %s)"):format(tostring(lastScroll)))
+    sf.SetVerticalScroll = origSet
+  end
+end
+
 if failed == 0 then
   print(string.format("gear_radar_spec: %d check(s), 0 failed", checks))
   print("gear_radar_spec: ok")
