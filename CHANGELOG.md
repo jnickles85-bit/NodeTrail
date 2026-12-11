@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+- **Gear Radar's list can no longer lose its tail, and repainting keeps your place (`Window/GearRadarTab.lua`; audit V5).** The slot list painted into a fixed pool of 17 row frames and simply stopped at the pool's edge: a longer list lost its tail with no sign anything was missing, and the scroll range was computed from the clipped count, so the missing rows were unreachable as well. The pool was sized for the paper doll's slots, so it is latent today — and exactly the kind of thing that surfaces the first time a list outgrows it. Row creation is now a factory the panel build and `Refresh` share, and the pool grows to the list (rows are built once and kept, like the initial pool). Separately, every repaint reset the scroll offset to the top; the offset now survives a repaint, clamped to the new scrollable range, so a rescan or a filter change no longer throws the reader back to the first row. Pinned by new E-legs in `tests/gear_radar_spec.lua` (a 20-row fixture renders all 20; wheel-scroll, repaint, and the position holds; a shorter list clamps it back), run red first (4 failures against the unfixed tree).
+
 ## [0.4.4-beta] - 2026-12-11
 
 ### Fixed

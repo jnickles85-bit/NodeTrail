@@ -70,6 +70,7 @@ local focusStrip, focusPre, focusSeek, focusHelp
 local focusData = nil
 local scrollFrame, scrollChild
 local rowPool = {}
+local rowFactory -- set by buildPanel; Refresh grows the pool through it (audit V5)
 local scrollOffset = 0
 local maxScroll = 0
 local lastReport = nil
@@ -443,7 +444,11 @@ local function ensurePanel()
   end
 
   local listParent = scrollChild or panel
-  for i = 1, ROW_POOL_SIZE do
+  -- One row of the slot list, built on demand (audit V5): the initial
+  -- pool is ROW_POOL_SIZE, and Refresh grows it through this same
+  -- factory when a list runs longer, so no list can outgrow the
+  -- pool and lose its tail silently.
+  local function createRow(i)
     local card = T.Panel(listParent, { kind = "Button", bg = "cardBg", edge = "cardLine" })
     if type(card) == "table" then
       call(card, "SetSize", contentW, ROW_H)
@@ -560,12 +565,15 @@ local function ensurePanel()
       rowPool[i] = entry
     end
   end
+  rowFactory = createRow
+  for i = 1, ROW_POOL_SIZE do createRow(i) end
 
   TAB.panel = panel
   TAB.titleFS = titleFS
   TAB.subFS = subFS
   TAB.tiles = tiles
   TAB.rows = rowPool
+  TAB.scrollFrame = scrollFrame
   TAB.focusStrip = focusStrip
   TAB.focusPre = focusPre
   TAB.focusSeek = focusSeek
@@ -633,6 +641,13 @@ function TAB.Refresh(auditOverride)
     if okP and type(resP) == "table" then cachedProfs = resP end
   end
 
+  -- Grow the pool to the list (audit V5): rows are built once and
+  -- kept, like the initial pool, so the tail of a long list is
+  -- reachable by scrolling instead of vanishing.
+  if type(rowFactory) == "function" then
+    for i = #rowPool + 1, #list do rowFactory(i) end
+  end
+
   local visible = math.min(#list, #rowPool)
   for i = 1, #rowPool do
     local e = rowPool[i]
@@ -695,7 +710,8 @@ function TAB.Refresh(auditOverride)
     if okH and type(h) == "number" and h > 40 then viewH = h end
   end
   maxScroll = math.max(0, contentH - viewH)
-  scrollOffset = 0
+  -- Keep the reader's place across repaints (audit V5): the
+  -- offset survives, clamped to the new range by applyScroll.
   applyScroll()
   return true
 end
