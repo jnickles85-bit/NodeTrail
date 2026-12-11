@@ -233,7 +233,11 @@ function H.BuildSuggestions(snap)
       if u.kind == "offspec" then
         list[#list + 1] = {
           title = ("Off-spec upgrade: %s"):format(iName),
-          detail = ('Completed quest "%s" (%s)'):format(qTitle, tostring(u.specName or "Off-spec")),
+          -- The spec name carries its own parenthetical ("Protection (Balanced)"),
+          -- so wrapping it in another pair printed "(Protection (Balanced))" — a
+          -- doubled paren in game. An em dash instead, the same separator the
+          -- tooltip's own head line uses.
+          detail = ('Completed quest "%s" — %s'):format(qTitle, tostring(u.specName or "Off-spec")),
           icon = "Interface\\Icons\\INV_Misc_Book_09",
           action = "upgrades",
           tone = "accent",
