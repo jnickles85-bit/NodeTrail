@@ -54,6 +54,18 @@ SRC.SCHEMA = 1
 SRC.MAX_PER_ITEM = 6
 SRC.MAX_ITEMS = 3000
 
+--- OFF BY DEFAULT, and it stays off until a live corpse says otherwise.
+---
+--- Some clients answer `GetLootSourceName()` with no argument, naming the thing
+--- the whole window came from. Others answer the same call with the LOOTED ITEM's
+--- name — which, recorded as a source, would make every drop its own origin: a
+--- wrong answer wearing a citation, which is the one failure this layer exists to
+--- prevent. Nothing in the client docs settles which shape Forever has, so the
+--- fallback is a switch, not a guess. `/mp source probe` reads both shapes on an
+--- open window without recording anything; flip this to true only after that
+--- probe shows a name that is not an item in the window.
+SRC.ALLOW_WINDOW_SOURCE_FALLBACK = false
+
 -- ── Safety helpers ──────────────────────────────────────────────────────────
 local function safeIsSecret(v)
   if v == nil then return false end
@@ -388,8 +400,11 @@ function SRC.ObserveLoot()
         if s then s.observed.deduped = s.observed.deduped + 1 end
       else
         local name, why = lootSourceName(i)
-        if not name then
-          name, why = lootSourceName()   -- the no-argument shape
+        if not name and SRC.ALLOW_WINDOW_SOURCE_FALLBACK then
+          -- Off by default: see ALLOW_WINDOW_SOURCE_FALLBACK. On a client whose
+          -- no-argument shape returns the looted item's own name, this line is
+          -- what would record an item as its own source.
+          name, why = lootSourceName()
         end
         if s then
           if why == "no_api" then
@@ -407,6 +422,61 @@ function SRC.ObserveLoot()
     end
   end
   return recorded
+end
+
+--- Read both loot-source shapes on the open window WITHOUT recording anything.
+--- This is the instrument for the one question the code cannot answer: does
+--- `GetLootSourceName()` with no argument name the source, or the item? It returns
+--- the per-slot answers, the no-argument answer, and whether that answer matched an
+--- item in the window — which is exactly the failure mode the switch guards.
+function SRC.LootSourceReport()
+  local report = { window = false, perSlot = "none", noArg = "none", rows = {}, matchesAnItem = false }
+  local numFn = rawget(_G, "GetNumLootItems")
+  local linkFn = rawget(_G, "GetLootSlotLink")
+  local slotInfoFn = rawget(_G, "GetLootSlotInfo")
+  if type(numFn) ~= "function" or type(linkFn) ~= "function" then return report end
+  local okN, n = pcall(numFn)
+  if not okN or type(n) ~= "number" or n <= 0 then return report end
+  report.window = true
+
+  local itemNames = {}
+  for i = 1, n do
+    local okL, link = pcall(linkFn, i)
+    local itemName
+    if type(slotInfoFn) == "function" then
+      local okS, _, name = pcall(slotInfoFn, i)
+      if okS and type(name) == "string" and name ~= "" then itemName = name end
+    end
+    if itemName then itemNames[itemName] = true end
+    local perSlot = lootSourceName(i)
+    report.rows[#report.rows + 1] = {
+      slot = i,
+      itemID = okL and itemIDFromLink(link) or nil,
+      itemName = itemName,
+      perSlot = perSlot,
+    }
+    if perSlot then report.perSlot = "function" end
+  end
+
+  local nameFn = rawget(_G, "GetLootSourceName")
+  if type(nameFn) ~= "function" then
+    report.noArg = "no_api"
+    return report
+  end
+  local okA, a, b = pcall(nameFn)
+  if not okA then
+    report.noArg = "error"
+    return report
+  end
+  local answer = (type(a) == "string" and a ~= "" and a) or (type(b) == "string" and b ~= "" and b) or nil
+  if answer then
+    report.noArg = "function"
+    report.noArgValue = answer
+    report.matchesAnItem = itemNames[answer] == true
+  else
+    report.noArg = "empty"
+  end
+  return report
 end
 
 -- ── Providers ──────────────────────────────────────────────────────────────
@@ -685,8 +755,9 @@ function SRC.ProbeLine()
     shipped, total = SD.Count()
   end
   return ("sources: %d item(s) with an observation, %d observation(s); %d shipped row(s) of %d"
-    .. "; loot source reads: %d named / %d unnamed / %d no-api")
-    :format(items, obs, shipped, total, o.named or 0, o.unnamed or 0, o.no_api or 0)
+    .. "; loot source reads: %d named / %d unnamed / %d no-api; window fallback %s")
+    :format(items, obs, shipped, total, o.named or 0, o.unnamed or 0, o.no_api or 0,
+      SRC.ALLOW_WINDOW_SOURCE_FALLBACK and "on" or "off")
 end
 
 -- ── The console surface ────────────────────────────────────────────────────
@@ -724,7 +795,37 @@ function SRC.HandleSlash(rest)
   if word == "" or word == "help" then
     pkg.Print("/mp source <item link or id> — where this client says the item comes from")
     pkg.Print("/mp source audit — how much of what you carry the pack can explain")
+    pkg.Print("/mp source probe — read both loot-source call shapes on an open window, record nothing")
     pkg.Print("/mp source loot — read the open loot window now")
+    return
+  end
+
+  if word == "probe" then
+    -- The instrument for the one thing the code cannot settle: does the
+    -- no-argument GetLootSourceName() name the source, or the item? Read-only.
+    local rep = SRC.LootSourceReport()
+    if not rep.window then
+      pkg.Print("source probe: no loot window open — open a corpse or a node first")
+      return
+    end
+    pkg.Print(("source probe: %d slot(s); per-slot answer: %s; no-argument answer: %s")
+      :format(#rep.rows, rep.perSlot, rep.noArg))
+    for _, row in ipairs(rep.rows) do
+      pkg.Print(("  slot %d: %s (item %s) — per-slot source: %s")
+        :format(row.slot, row.itemName or "?", tostring(row.itemID or "?"),
+          row.perSlot or "none"))
+    end
+    if rep.noArgValue then
+      pkg.Print(("  the no-argument call said: %q"):format(rep.noArgValue))
+    end
+    if rep.matchesAnItem then
+      pkg.Print("  THAT IS AN ITEM'S NAME — the window-wide fallback would record the item "
+        .. "as its own source. Leave ALLOW_WINDOW_SOURCE_FALLBACK off.")
+    elseif rep.noArgValue then
+      pkg.Print("  it names something that is not an item in this window — the fallback could "
+        .. "be turned on, but only after a second corpse agrees.")
+    end
+    pkg.Print("  (read-only: nothing was recorded)")
     return
   end
 

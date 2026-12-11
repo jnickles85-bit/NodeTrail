@@ -61,10 +61,13 @@ _G.GetLootSourceInfo = function(i)
   local w = lootWindow and lootWindow[i]
   return w and w.guid or nil
 end
-_G.GetLootSourceName = function()
+_G.GetLootSourceName = function(...)
   local f = rawget(_G, "GetLootSourceName_impl")
   if type(f) ~= "function" then error("no implementation") end
-  return f()
+  -- Forward the arguments: the whole point of P7b is that the per-slot call and
+  -- the no-argument call can answer differently, and a wrapper that swallowed the
+  -- slot made every case look like the no-argument shape.
+  return f(...)
 end
 
 local function withSourceApi(fn)
@@ -378,6 +381,65 @@ check(s.observed.unnamed >= 1, "P7: the unnamed answer is counted")
 local unnamedKeys = 0
 for k in pairs(s.seen[4321]) do if k:find("unnamed", 1, true) then unnamedKeys = unnamedKeys + 1 end end
 check(unnamedKeys == 1, "P7: an unnamed source is its own key, not merged into a name")
+
+-- ── P7b: the window-wide fallback is a switch, off, with a probe ────────────
+-- A client whose no-argument GetLootSourceName() answers with the LOOTED ITEM's
+-- name would make every drop its own origin. Nothing in the docs settles which
+-- shape Forever has, so the call is gated and the gate is off.
+check(SRC.ALLOW_WINDOW_SOURCE_FALLBACK == false,
+  "P7b: the window-wide fallback ships off")
+printed = {}
+SRC.HandleSlash("")
+check(table.concat(printed, "\n"):find("probe", 1, true) ~= nil, "P7b: the help names the probe")
+
+_G.GetLootSlotInfo = function(i)
+  local w = lootWindow and lootWindow[i]
+  return "Interface\\Icons\\INV_Misc_QuestionMark", (w and w.itemName) or nil, 1, 1, false
+end
+
+-- Per-slot answers nothing; the no-argument call answers the item's own name.
+withSourceApi(function(slot)
+  if slot == nil then return "Odd Thing" end
+  return nil
+end)
+lootWindow = {
+  { link = "|Hitem:6001:0:0:0:0:0:0:0|h[Odd Thing]|h|r",
+    itemName = "Odd Thing", guid = "Creature-0-9-9-1" },
+}
+local probe = SRC.LootSourceReport()
+check(probe.window == true, "P7b: the probe sees the open window")
+check(probe.noArgValue == "Odd Thing",
+  "P7b: the probe reads the no-argument answer — got " .. tostring(probe.noArgValue))
+check(probe.matchesAnItem == true,
+  "P7b: the probe spots an answer that is an item's own name")
+printed = {}
+SRC.HandleSlash("probe")
+local probeText = table.concat(printed, "\n")
+check(probeText:find("read%-only"), "P7b: the probe says it records nothing")
+check(probeText:find("THAT IS AN ITEM") ~= nil,
+  "P7b: the probe names the failure out loud — got: " .. probeText)
+check(s.seen[6001] == nil, "P7b: the probe recorded nothing")
+
+-- With the gate off, that window records an UNNAMED observation.
+SRC.ObserveLoot()
+check(s.seen[6001] ~= nil, "P7b: the window still records the item")
+local unnamedOnly = true
+for k in pairs(s.seen[6001]) do
+  if not k:find("unnamed", 1, true) then unnamedOnly = false end
+end
+check(unnamedOnly, "P7b: with the fallback off the answer is not used as a name")
+
+-- Flipped on, the same call is used — which is why it is not on by default.
+SRC.ALLOW_WINDOW_SOURCE_FALLBACK = true
+lootWindow = {
+  { link = "|Hitem:6002:0:0:0:0:0:0:0|h[Odd Thing]|h|r",
+    itemName = "Odd Thing", guid = "Creature-0-9-9-2" },
+}
+SRC.ObserveLoot()
+check(s.seen[6002] ~= nil and s.seen[6002]["drop|Odd Thing|Westfall"] ~= nil,
+  "P7b: with the fallback on the no-argument answer is recorded as the source")
+SRC.ALLOW_WINDOW_SOURCE_FALLBACK = false
+_G.GetLootSlotInfo = nil
 
 -- No API at all: one read, one count, no error.
 local hadName = _G.GetLootSourceName
