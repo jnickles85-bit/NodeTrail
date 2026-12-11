@@ -82,6 +82,8 @@ check(SLASH_MIGHTIEPACK2 == "/mpack", "(a) /mpack is still registered")
 check(chatHas("/mp"), "(a) one chat line names the token the pack did not take")
 check(chatHas("another addon"),
   "(a) the line says another addon owns it")
+check(not chatHas("SLASH_"),
+  "(a) the line never prints the raw SLASH_ global")
 check(chatHas("Use /mightiepack or /mpack."),
   "(a) the line recommends the aliases that were actually kept")
 check(not chatHas("Use /mp."),
@@ -120,29 +122,35 @@ SLASH_OTHERADDON3 = "/mpack"
 SLASH_OTHERADDON4 = "/MP"
 SLASH_MIGHTIEPACK1, SLASH_MIGHTIEPACK2, SLASH_MIGHTIEPACK3 = nil, nil, nil
 for i = #chat, 1, -1 do chat[i] = nil end
-loadCore()
+local pkgD = loadCore()
 check(SLASH_MIGHTIEPACK2 == nil and SLASH_MIGHTIEPACK3 == nil,
   "(d) both taken tokens are withdrawn")
 check(SLASH_MIGHTIEPACK1 == "/mightiepack", "(d) the free token is kept")
 check(chatHas("Use /mightiepack."),
   "(d) the advice names the only alias still kept")
 check(not chatHas("Use /mightiepack or /mpack"), "(d) a withdrawn alias is never recommended")
+check(pkgD.SlashCommand == "/mightiepack",
+  "(d) help follows the surviving alias (got " .. tostring(pkgD.SlashCommand) .. ")")
 SLASH_OTHERADDON3, SLASH_OTHERADDON4 = nil, nil
 
 -- ════════════════════════════════════════════════════════════════════
--- (e) Every token is foreign: no "Use ..." advice that would be wrong — the
---     line points at the minimap button instead.
+-- (e) Every token is foreign: no "Use ..." advice that would be wrong —
+--     the line says plainly that no alias is left, and promises no route
+--     the pack cannot keep (it ships no keybind and no button of its own).
 -- ════════════════════════════════════════════════════════════════════
 SLASH_OTHERADDON5 = "/mightiepack"
 SLASH_OTHERADDON6 = "/mpack"
 SLASH_OTHERADDON7 = "/mp"
 SLASH_MIGHTIEPACK1, SLASH_MIGHTIEPACK2, SLASH_MIGHTIEPACK3 = nil, nil, nil
 for i = #chat, 1, -1 do chat[i] = nil end
-loadCore()
+local pkgE = loadCore()
 check(SLASH_MIGHTIEPACK1 == nil and SLASH_MIGHTIEPACK2 == nil
   and SLASH_MIGHTIEPACK3 == nil, "(e) every foreign token is withdrawn")
-check(chatHas("minimap button"), "(e) the line points at the minimap button")
+check(chatHas("No alias of its own is left"), "(e) the line says no alias is left")
+check(not chatHas("minimap button"), "(e) the line does not promise a button this pack does not ship")
 check(not chatHas("Use /"), "(e) no alias is recommended when none is kept")
+check(pkgE.SlashCommand == "/mpack",
+  "(e) help still prints something rather than nil (got " .. tostring(pkgE.SlashCommand) .. ")")
 SLASH_OTHERADDON5, SLASH_OTHERADDON6, SLASH_OTHERADDON7 = nil, nil, nil
 
 -- ════════════════════════════════════════════════════════════════════

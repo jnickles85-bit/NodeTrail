@@ -308,11 +308,18 @@ local function slashTokenOwner(token, ourGlobals)
   return nil
 end
 
-local ourSlashGlobals = {
-  SLASH_MIGHTIEPACK1 = true,
-  SLASH_MIGHTIEPACK2 = true,
-  SLASH_MIGHTIEPACK3 = true,
+local slashClaims = {
+  { global = "SLASH_MIGHTIEPACK1", token = "/mightiepack" },
+  { global = "SLASH_MIGHTIEPACK2", token = "/mpack" },
+  { global = "SLASH_MIGHTIEPACK3", token = "/mp" },
 }
+
+-- One list, not two. A claim added to slashClaims but forgotten here would be
+-- read as a foreign global and the pack would withdraw its own alias.
+local ourSlashGlobals = {}
+for _, claim in ipairs(slashClaims) do
+  ourSlashGlobals[claim.global] = true
+end
 
 --- The addon behind a foreign SLASH_* global, when its name can be matched.
 ---
@@ -321,11 +328,14 @@ local ourSlashGlobals = {
 --- removed, against addons the client says are installed — and only then is a
 --- name printed: a guessed name is worse than "another addon", because the one
 --- thing this line is for is telling the player whose command they just typed.
+--- MightiePack itself is excluded: a compatibility global like
+--- SLASH_MIGHTIEPACK9 would otherwise be attributed to this addon.
+local ownAddonName = tostring(addonName or ""):gsub("[^%w]", ""):lower()
 local function addonForSlashGlobal(global)
   local base = tostring(global or ""):match("^SLASH_([%w_]+)%d+$")
   if not base then return nil end
   base = base:gsub("[^%w]", ""):lower()
-  if base == "" then return nil end
+  if base == "" or base == ownAddonName then return nil end
   local api = rawget(_G, "C_AddOns")
   local numFn = (type(api) == "table" and type(api.GetNumAddOns) == "function"
     and api.GetNumAddOns) or rawget(_G, "GetNumAddOns")
@@ -338,17 +348,11 @@ local function addonForSlashGlobal(global)
     local okI, name = pcall(nameFn, i)
     if okI and type(name) == "string" and name ~= "" then
       local norm = name:gsub("[^%w]", ""):lower()
-      if norm == base then return name end
+      if norm == base and norm ~= ownAddonName then return name end
     end
   end
   return nil
 end
-
-local slashClaims = {
-  { global = "SLASH_MIGHTIEPACK1", token = "/mightiepack" },
-  { global = "SLASH_MIGHTIEPACK2", token = "/mpack" },
-  { global = "SLASH_MIGHTIEPACK3", token = "/mp" },
-}
 
 -- Withdraw first, then speak: the line has to recommend a token this pack
 -- still owns, so which ones survive has to be known before it is written.
@@ -367,14 +371,34 @@ end
 for _, claim in ipairs(slashClaims) do
   if claim.owner then
     local culprit = addonForSlashGlobal(claim.owner)
+    -- No promise of a route this pack cannot keep: it ships no keybind and no
+    -- minimap button of its own (the only button belongs to Touchstone, which
+    -- ships off and can be inert or hidden), so when every alias is gone the
+    -- honest line is that every alias is gone.
     local advice = (#keptSlashTokens > 0)
       and ("Use " .. table.concat(keptSlashTokens, " or ") .. ".")
-      or "No alias of its own is left; the minimap button still opens the window."
+      or "No alias of its own is left."
     pkg.Print(("%s is already registered by %s, so MightiePack will not take it "
       .. "over. %s"):format(claim.token,
       culprit and ("the addon " .. culprit) or "another addon", advice))
   end
 end
+
+--- The command the usage text points at. `/mpack` while it is still ours,
+--- otherwise the first alias that survived — a playbook that lists a command
+--- the player cannot type is not help. Nil-safe at every use: the usage block
+--- falls back to `/mpack` when this file was not the one that computed it.
+pkg.SlashCommand = nil
+for _, claim in ipairs(slashClaims) do
+  if not claim.owner then
+    if claim.token == "/mpack" then
+      pkg.SlashCommand = "/mpack"
+      break
+    end
+    pkg.SlashCommand = pkg.SlashCommand or claim.token
+  end
+end
+pkg.SlashCommand = pkg.SlashCommand or "/mpack"
 
 --- Is the standalone NodeTrail addon installed on this client?
 ---
@@ -845,15 +869,16 @@ SlashCmdList.MIGHTIEPACK = function(msg)
       pkg.Print("sources unavailable (Sources module did not load)")
     end
   else
-    -- keep the historical usage line verbatim (existing callers/tests
-    -- rely on it).
-    pkg.Print("/mpack [options|status]")
-    pkg.Print("/mpack cal [status|clear|cancel] — measure your Spirit casting-regen slope")
-    pkg.Print("/mpack source <link|id> — where this client says an item comes from (or `audit`)")
-    pkg.Print("/mpack offspec [spec|off] — pick a secondary spec for off-spec upgrade hints")
-    pkg.Print("/mpack texcheck — report which Phase 2 art textures this client carries")
-    pkg.Print("/mpack bug — open the bug report form (no upload — copy and paste into Discord)")
-    pkg.Print("/mpack idea — open the idea form (no upload — copy and paste into Discord)")
+    -- The historical line, from whichever alias the pack still owns:
+    -- "/mpack ..." on a clean client, byte for byte what it always was.
+    local cmd = pkg.SlashCommand or "/mpack"
+    pkg.Print(cmd .. " [options|status]")
+    pkg.Print(cmd .. " cal [status|clear|cancel] — measure your Spirit casting-regen slope")
+    pkg.Print(cmd .. " source <link|id> — where this client says an item comes from (or `audit`)")
+    pkg.Print(cmd .. " offspec [spec|off] — pick a secondary spec for off-spec upgrade hints")
+    pkg.Print(cmd .. " texcheck — report which Phase 2 art textures this client carries")
+    pkg.Print(cmd .. " bug — open the bug report form (no upload — copy and paste into Discord)")
+    pkg.Print(cmd .. " idea — open the idea form (no upload — copy and paste into Discord)")
     if type(pkg.NodeTrailInstalled) == "function" and pkg.NodeTrailInstalled() == true then
       -- NodeTrail is its own addon. When it is installed, this pack points at
       -- it instead of pretending to answer for it.
