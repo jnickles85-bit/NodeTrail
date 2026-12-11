@@ -55,6 +55,7 @@ end
 
 local panel, titleFS, subFS, refreshBtn
 local portraitBox, portraitScene, modelFrame, rotateFS
+local loadedModelFrame -- the model frame that has had its SetUnit (audit A-22)
 local rightCol, charNameFS, charMetaFS, charGuildFS
 local xpMetaFS, xpCavity, xpFill, xpTurnIn
 local tiles = {}
@@ -264,11 +265,12 @@ local function ensurePanel()
   local tilesTop = 96
   local tileGap = T.space.sm
   local tileW = math.floor((rightW - tileGap) / 2)
-  local tileSpecs = {
-    { key = "gold",     label = "GOLD",           icon = "Interface\\Icons\\INV_Misc_Coin_01" },
-    { key = "radar",    label = "GEAR RADAR",     icon = "Interface\\Icons\\INV_Chest_Plate06", nav = "radar" },
-    { key = "bags",     label = "BAG SPACE",      icon = "Interface\\Icons\\INV_Misc_Bag_08" },
-    { key = "upgrades", label = "QUEST UPGRADES", icon = "Interface\\Icons\\INV_Misc_Book_09",  nav = "upgrades" },
+  local tileTex = type(T.tex) == "table" and T.tex or {}
+    local tileSpecs = {
+    { key = "gold",     label = "GOLD",           icon = tileTex.tileGold },
+    { key = "radar",    label = "GEAR RADAR",     icon = tileTex.tileRadar, nav = "radar" },
+    { key = "bags",     label = "BAG SPACE",      icon = tileTex.tileBags },
+    { key = "upgrades", label = "QUEST UPGRADES", icon = tileTex.tileUpgrades,  nav = "upgrades" },
   }
   for i, spec in ipairs(tileSpecs) do
     local col = (i - 1) % 2
@@ -472,7 +474,7 @@ local function ensurePanel()
 end
 
 --- Repaint the Adventurer's Hearth panel from the live (or cached in-combat) snapshot.
-function TAB.Refresh(snapshotOverride)
+function TAB.Refresh(snapshotOverride, modelStale)
   local p = ensurePanel()
   if type(p) ~= "table" then return false end
   local snap = type(snapshotOverride) == "table" and snapshotOverride
@@ -480,11 +482,21 @@ function TAB.Refresh(snapshotOverride)
     or nil
   if type(snap) ~= "table" then return false end
 
-  -- Refresh 3D PlayerModel out of combat
+  -- Refresh the 3D PlayerModel out of combat, and only when it is stale
+  -- (audit A-22): this frame's first load, a fresh Show, or an equipment /
+  -- model change the event driver flagged. Money, bag and quest refreshes
+  -- repaint text only — a SetUnit on every one of those re-read the whole
+  -- equipment visual and restarted the idle animation for nothing.
   if type(modelFrame) == "table" then
     local inC = type(InCombatLockdown) == "function" and select(2, pcall(InCombatLockdown)) == true
-    if not inC then
+    if not inC and (modelStale == true or loadedModelFrame ~= modelFrame) then
       call(modelFrame, "SetUnit", "player", false, true)
+      loadedModelFrame = modelFrame
+      -- The reload is spent: clear the driver's stale flag here, at the
+      -- moment of the spend (audit A-22 review), not in the driver's
+      -- flush — a flag raised while Home was closed must not survive
+      -- this reload and buy a second one on the next flush.
+      if type(H) == "table" then H._modelStale = false end
       if type(modelFrame._hearthState) == "table" then
         call(modelFrame, "SetFacing", modelFrame._hearthState.facing or 0)
       end
@@ -647,7 +659,7 @@ function TAB.Show(snapshotOverride)
   local p = ensurePanel()
   if type(p) ~= "table" then return false end
   call(p, "Show")
-  return TAB.Refresh(snapshotOverride)
+  return TAB.Refresh(snapshotOverride, true)
 end
 
 function TAB.Hide()

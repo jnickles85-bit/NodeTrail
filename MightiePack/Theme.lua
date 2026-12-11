@@ -162,6 +162,10 @@ T.pack = {
   -- Group Loot Rolls. Declared in T.pack so T.R("offSpecPillBg") resolves to
   -- #0E0D0C instead of falling back to white (panelDeep lives in T.craft).
   offSpecPillBg   = { craft = "panelDeep", alpha = 0.92 },
+  -- The pill TEXT colours and the OffSpec tooltip line (audit A-08): one
+  -- role, one token, so the three surfaces cannot drift apart.
+  offSpecUp       = { craft = "skyBlue" },
+  offSpecTrade    = { craft = "slateBlue" },
   -- The CURRENT nav entry's word (Phase 5 Hearth & Walnut Lodge): warm
   -- glowing cream with drop shadow over the recessed ember-gold plate.
   navActiveText   = { craft = "hearthCream" },
@@ -296,6 +300,12 @@ T.craftPalette = {
   crimson      = { 0.380, 0.125, 0.094 },  -- #612018  crimson-wax button base
   crimsonHover = { 0.486, 0.165, 0.125 },  -- #7C2A20  crimson-wax button hover
   barCavity    = { 0.043, 0.031, 0.024 },  -- #0B0806  sunken progress cavity
+  -- Off-spec verdict colours (audit A-08): the one cool pair in the palette,
+  -- stated here once. The OffSpec tooltip line and the OS+ / OS? pills in
+  -- LootRoll and QuestRewards read them through the offSpecUp / offSpecTrade
+  -- tokens; the literal tables they used to keep in three modules are gone.
+  skyBlue      = { 0.450, 0.780, 1.000 },  -- #73C7FF  off-spec upgrade
+  slateBlue    = { 0.650, 0.760, 0.880 },  -- #A6C2E0  off-spec trade-off
 }
 
 --- r, g, b, a for a craft token. Unknown is white, never nil (see T.Ledger).
@@ -437,6 +447,15 @@ T.tex = {
   solid = "Interface\\Buttons\\WHITE8X8",
   edge = "Interface\\Buttons\\WHITE8X8",
   close = "Interface\\Buttons\\UI-Panel-MinimizeButton-Up",
+  -- The Home stat tiles' icons (audit V1): stated here so HearthTab —
+  -- now inside the literal guard's file list — names no path of its own.
+  tileGold     = "Interface\\Icons\\INV_Misc_Coin_01",
+  tileRadar    = "Interface\\Icons\\INV_Chest_Plate06",
+  tileBags     = "Interface\\Icons\\INV_Misc_Bag_08",
+  tileUpgrades = "Interface\\Icons\\INV_Misc_Book_09",
+  -- The icon bevel crop T.IconFrame applies, as data, so a bare icon
+  -- texture (Gear Radar's list rows) crops from the same statement.
+  iconCrop = { 0.08, 0.92, 0.08, 0.92 },
 }
 
 -- ── Blizzard art (Phase 2 groundwork, Jeremy's go Dec 5, 2026) ────────────
@@ -1057,7 +1076,7 @@ function T.FiligreeCorners(host, colorToken, size)
 end
 
 --- A brass-bordered native WoW icon slot that trims Blizzard's built-in grey
---- icon bevel via `SetTexCoord(0.08, 0.92, 0.08, 0.92)`.
+--- icon bevel via the `T.tex.iconCrop` ratios.
 function T.IconFrame(parent, iconPath, size)
   local sz = (type(size) == "number" and size > 0) and size or 28
   local box = T.Panel(parent, { bg = "barCavity", edge = "brassEdge" })
@@ -1069,7 +1088,10 @@ function T.IconFrame(parent, iconPath, size)
     if ok and type(t) == "table" then
       call(t, "SetPoint", "TOPLEFT", box, "TOPLEFT", T.space.hair, -T.space.hair)
       call(t, "SetPoint", "BOTTOMRIGHT", box, "BOTTOMRIGHT", -T.space.hair, T.space.hair)
-      call(t, "SetTexCoord", 0.08, 0.92, 0.08, 0.92)
+      local crop = type(T.tex) == "table" and T.tex.iconCrop or nil
+      if type(crop) == "table" then
+        call(t, "SetTexCoord", crop[1], crop[2], crop[3], crop[4])
+      end
       if iconPath then call(t, "SetTexture", iconPath) end
       tex = t
     end
