@@ -71,6 +71,39 @@ check(profsA["First Aid"] == 150,
     .. tostring(profsA["First Aid"]) .. ")")
 check(countKeys(profsA) == 3, "shape A: exactly the three professions, no noise")
 
+-- ── Shape A2: all SEVEN profession slots (audit T-R1) ────────────────
+-- GetProfessions on this client names seven slots — two primaries, then
+-- five secondaries — the same read the client's own professions frame
+-- makes (Blizzard_ProfessionsFrame: prim1, prim2, sec1..sec5). The pack
+-- used to bind six returns (the old 3.3.5 layout: Archaeology, Fishing,
+-- Cooking, First Aid), so a profession in the FIFTH secondary slot was
+-- silently dropped and a gathering profession could read as missing.
+GetProfessions = function() return 3, 5, 6, 7, 8, 9, 10 end
+local bySlot = {
+  [3] = { "Herbalism", 275 },
+  [5] = { "Alchemy", 290 },
+  [6] = { "Skinning", 137 },
+  [7] = { "Mining", 200 },
+  [8] = { "Blacksmithing", 150 },
+  [9] = { "Engineering", 120 },
+  [10] = { "Tailoring", 90 },
+}
+GetProfessionInfo = function(slot)
+  local row = bySlot[slot]
+  if not row then return nil end
+  return row[1], 0, row[2], 300, 0, 0, 0, 0
+end
+local profsA2 = FG.ReadProfessions()
+check(countKeys(profsA2) == 7,
+  "shape A2: all seven slots are kept (got " .. countKeys(profsA2) .. ")")
+for slot, row in pairs(bySlot) do
+  check(profsA2[row[1]] == row[2],
+    "shape A2: slot " .. slot .. " (" .. row[1] .. ") reads " .. row[2]
+      .. ", got " .. tostring(profsA2[row[1]]))
+end
+check(profsA2.Tailoring == 90,
+  "shape A2: the fifth secondary (the seventh return) is no longer dropped")
+
 -- Jeremy's case: the paladin's herbs are HIS (above the divider)...
 check(FG.IsRelevant(D.ByName["Peacebloom"], profsA),
   "shape A: the paladin is relevant to his herbs")

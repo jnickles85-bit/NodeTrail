@@ -188,6 +188,21 @@ pkg.RegisterModule("Touchstone", {
     if type(StatForgeDB) ~= "table" then
       StatForgeDB = {}
     end
+    -- The same guard for the chest advisor's store (audit O7). ChestAdvisorDB
+    -- is seeded by the vendored body as `ChestAdvisorDB = ChestAdvisorDB or
+    -- { role = {} }`, which keeps any non-nil corrupt value alive, and several
+    -- of its writers (`ChestAdvisorDB.bagMark = ...`, `ChestAdvisorDB.log =
+    -- {}`) assign into the table without a type check. Pack-owned: no patch,
+    -- no vendored edit. The replacement carries the seed's own `role` key —
+    -- the vendored body's only first-run default — because a bare {} would be
+    -- a table missing the one key the store starts with, and its readers
+    -- would then fail exactly where the corrupt value did.
+    if ChestAdvisorDB ~= nil and type(ChestAdvisorDB) ~= "table" then
+      local badChest = ChestAdvisorDB
+      ChestAdvisorDB = { _corrupt = badChest, role = {} }
+      pkg.Print("ChestAdvisorDB was not a table; the old value was kept under "
+        .. "ChestAdvisorDB._corrupt and the store was reset.")
+    end
     claimPresentation()
     if type(StatForge) == "table" and type(StatForge.Enable) == "function" then
       StatForge.Enable()

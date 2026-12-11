@@ -271,6 +271,18 @@ do
   check(type(StatForgeDB) == "table" and StatForgeDB._corrupt == "junk-value",
     "B15: corrupt StatForgeDB is kept under _corrupt")
   StatForgeDB = nil
+
+  -- The same guard for the OTHER store this module writes (audit O7):
+  -- ChestAdvisorDB is seeded by the vendored chest advisor with
+  -- `ChestAdvisorDB = ChestAdvisorDB or {...}`, which keeps any non-nil
+  -- corrupt value — and several of its writers assign into the table
+  -- without a type check. Pack-owned guard, no patch needed.
+  ChestAdvisorDB = "junk-value"
+  local okC, resC = pcall(def.Enable, def)
+  check(okC, "O7: a corrupt ChestAdvisorDB does not raise out of Enable: " .. tostring(resC))
+  check(type(ChestAdvisorDB) == "table" and ChestAdvisorDB._corrupt == "junk-value",
+    "O7: corrupt ChestAdvisorDB is kept under _corrupt (got " .. type(ChestAdvisorDB) .. ")")
+  ChestAdvisorDB = nil
 end
 
 -- ═══ B4: Theme's guarded AssetPath + Window source order ═════════════════

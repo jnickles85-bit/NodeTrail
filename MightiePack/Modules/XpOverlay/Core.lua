@@ -895,10 +895,14 @@ end
 XO.ProcessPending = processPending
 
 local function onUpdate(_, elapsed)
+  -- Nothing queued means nothing to decide (audit T-R6): this runs every
+  -- frame, and the saved toggle is a settings read. Check the pending
+  -- flags first — the cheap test — so an idle overlay costs one table
+  -- lookup per frame instead of a GetSettings call.
+  if not (XO._pendingScan or XO._pendingDraw) then return end
   -- Off means off (audit round 2): no pending work runs while the feature
   -- is disabled — the frame idles until the toggle turns it back on.
   if not XO.Enabled() then return end
-  if not (XO._pendingScan or XO._pendingDraw) then return end
   XO._pendingElapsed = XO._pendingElapsed + (tonumber(elapsed) or 0)
   if XO._pendingElapsed < THROTTLE then return end
   XO._pendingElapsed = 0

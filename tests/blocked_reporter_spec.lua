@@ -123,10 +123,30 @@ if guard and type(guard.scripts.OnEvent) == "function" then
 
   -- The blamed addon leads the BODY: the first addon name a skim meets
   -- after the pack's print prefix is the culprit, never the event name.
-  line = fire("ADDON_ACTION_BLOCKED", "Healium", "UNKNOWN()")
+  line = fire("ADDON_ACTION_BLOCKED", "Healium", "SetPoint")
   local body = line:sub(#PREFIX + 1)
   check(body:sub(1, 7) == "Healium",
     "body opens with the blamed addon: " .. tostring(body))
+
+  -- O6: one line per distinct (culprit, what, event) triple, per session.
+  -- The client can fire the same block on every frame while the player
+  -- holds a key; the reporter must not become the flood it reports.
+  local function fireRaw(event, who, what)
+    for i = #chat, 1, -1 do chat[i] = nil end
+    local okR, errR = pcall(guard.scripts.OnEvent, guard, event, who, what)
+    check(okR, "fireRaw " .. event .. ": " .. tostring(errR))
+    return #chat
+  end
+  check(fireRaw("ADDON_ACTION_BLOCKED", "RepeatAddon", "RepeatFn") == 1,
+    "O6: the first firing of a triple prints once")
+  check(fireRaw("ADDON_ACTION_BLOCKED", "RepeatAddon", "RepeatFn") == 0,
+    "O6: the repeated triple is not printed again")
+  check(fireRaw("ADDON_ACTION_BLOCKED", "RepeatAddon", "OtherFn") == 1,
+    "O6: a different function in the same addon still prints")
+  check(fireRaw("ADDON_ACTION_FORBIDDEN", "RepeatAddon", "RepeatFn") == 1,
+    "O6: the same function under the other event still prints")
+  check(fireRaw("ADDON_ACTION_BLOCKED", "RepeatAddon", "RepeatFn") == 0,
+    "O6: the first triple stays quiet after the later ones printed")
 end
 
 if failed > 0 then
