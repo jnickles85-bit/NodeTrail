@@ -144,7 +144,6 @@ local function ensurePanel()
 
   if type(T.Button) == "function" then
     refreshBtn = T.Button(p, "Refresh", {
-      style = "crimson",
       font = "small",
       onClick = function()
         -- Out of combat, H.Snapshot() and GR.Scan() rebuild fresh automatically;
