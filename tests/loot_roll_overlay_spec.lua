@@ -179,22 +179,25 @@ check(type(m1) == "table" and m1:IsShown() == true, "B. Frame 1 (UPGRADE) mark i
 check(frames[1].__mightiePackLootRollVerdict == "UPGRADE", "B. Frame 1 records UPGRADE verdict")
 check(glyphLog[frames[1].IconFrame] == "upgrade", "B. Frame 1 paints upgrade glyph")
 do
-  local sr, sg, sb = T.R("success")
+  local sr, sg, sb = T.R("ledgerUpgrade")
   local vc = m1.vertexColor or {}
   local vr, vg, vb = vc[1] or 0, vc[2] or 0, vc[3] or 0
   check(math.abs(vr - sr) < 0.01 and math.abs(vg - sg) < 0.01 and math.abs(vb - sb) < 0.01,
-    "B. Frame 1 mark uses Theme success (green) colour")
+    "B. Frame 1 mark uses Theme ledgerUpgrade (green) colour")
 end
 
 check(type(m2) == "table" and m2:IsShown() == true, "B. Frame 2 (TRADE_OFF) mark is shown")
 check(frames[2].__mightiePackLootRollVerdict == "TRADE_OFF", "B. Frame 2 records TRADE_OFF verdict")
 check(glyphLog[frames[2].IconFrame] == "tradeoff", "B. Frame 2 paints tradeoff glyph")
 do
-  local wr, wg, wb = T.R("warn")
+  -- The mark's colour is the ledgerTradeoff token. This leg used to read
+  -- a token named warn, which does not exist: T.R answered white, the
+  -- mark WAS white, and the leg agreed with the bug (A-08 review, Hark).
+  local wr, wg, wb = T.R("ledgerTradeoff")
   local vc = m2.vertexColor or {}
   local vr, vg, vb = vc[1] or 0, vc[2] or 0, vc[3] or 0
   check(math.abs(vr - wr) < 0.01 and math.abs(vg - wg) < 0.01 and math.abs(vb - wb) < 0.01,
-    "B. Frame 2 mark uses Theme warn (amber) colour")
+    "B. Frame 2 mark uses Theme ledgerTradeoff (amber) colour")
 end
 
 check(m3 == nil or m3:IsShown() == false, "B. Frame 3 (NOT_UPGRADE) draws no mark")
