@@ -108,7 +108,7 @@ do
       and profs[3].name == "Fishing" and profs[4].name == "First Aid",
     "A6. ReadProfessions reads 4 slots across nil holes cleanly")
 
-  -- A7 (audit T-R1): the modern seven-slot shape. GetProfessions names two
+  -- A9 (audit T-R1): the modern seven-slot shape. GetProfessions names two
   -- primaries then five secondaries; a sixth secondary (slot 7) used to be
   -- read by nobody in the pack. Tailoring sits exactly there.
   GetProfessions = function() return 1, 2, 3, nil, nil, nil, 7 end
@@ -119,11 +119,11 @@ do
     if slot == 7 then return "Tailoring", "Interface\\Icons\\Trade_Tailoring", 90, 300 end
   end
   local seven = H.ReadProfessions()
-  check(#seven == 4, ("A7. all seven slots are read (got %d)"):format(#seven))
+  check(#seven == 4, ("A9. all seven slots are read (got %d)"):format(#seven))
   check(seven[4] and seven[4].name == "Tailoring",
-    "A7. the seventh slot (Tailoring) is not dropped")
+    "A9. the seventh slot (Tailoring) is not dropped")
 
-  -- A8: only professions the character actually has. The client can name a
+  -- A10: only professions the character actually has. The client can name a
   -- secondary slot it has never trained; a row at 0 / 300 is a profession
   -- the player does not have, and the home page must not show it.
   GetProfessions = function() return 1, 2, 3, 4 end
@@ -135,9 +135,9 @@ do
   end
   local actual = H.ReadProfessions()
   check(#actual == 2,
-    ("A8. only trained professions are listed (got %d)"):format(#actual))
+    ("A10. only trained professions are listed (got %d)"):format(#actual))
   check(actual[1] and actual[1].name == "Blacksmithing" and actual[2]
-    and actual[2].name == "Mining", "A8. the two the character has are kept")
+    and actual[2].name == "Mining", "A10. the two the character has are kept")
 
   -- Suggestions priority: Quest upgrade > Forager craft bridge > Urgent radar > Low bags
   FG._profs = { Blacksmithing = 225, Mining = 230 }

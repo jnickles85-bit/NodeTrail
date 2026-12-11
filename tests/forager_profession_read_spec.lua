@@ -149,6 +149,7 @@ local lines = {
   { name = "Professions", header = true, rank = 0, temp = 0 },
   { name = "Skinning", rank = 137, temp = 999 },
   { name = "Herbalism", rank = 275, temp = 888 },
+  { name = "Mining", rank = 0, temp = 0 },
   { name = "Swords", rank = 55, temp = 777 },
 }
 GetNumSkillLines = function() return #lines end
@@ -166,6 +167,8 @@ check(profsB.Herbalism == 275,
   "shape B: Herbalism read at 275, not its temp points (888) — got "
     .. tostring(profsB.Herbalism))
 check(profsB.Swords == nil, "shape B: a weapon skill is not a profession")
+check(profsB.Mining == nil,
+  "shape B: a skill line at rank 0 is not a profession the character has")
 check(countKeys(profsB) == 2, "shape B: headers and non-professions are filtered out")
 
 if failed == 0 then

@@ -195,12 +195,17 @@ pkg.RegisterModule("Touchstone", {
     -- {}`) assign into the table without a type check. Pack-owned: no patch,
     -- no vendored edit.
     --
-    -- Two things this guard deliberately does NOT claim. It never repairs a
-    -- nil store: creating one as {} here bypassed the vendored body's
-    -- first-run defaults and made Enable() run twice (touchstone_fold_spec).
-    -- And `role = {}` is shape, not a requirement: every vendored role read
-    -- guards itself and the role writer seeds the key, so a bare {} would
-    -- work — it is carried because it is the shape the seed hands over.
+    -- Two things this guard deliberately does NOT claim. `role = {}` is shape,
+    -- not a requirement: every vendored role read guards itself and the role
+    -- writer seeds the key, so a bare {} would work — it is carried because it
+    -- is the shape the seed hands over.
+    --
+    -- And the nil branch is a load-order guard, not a game bug being fixed:
+    -- the vendored file seeds the store at file load (ChestAdvisor.lua:140),
+    -- before SavedVariables are restored, so in game Enable normally meets a
+    -- table either way. touchstone_fold_spec pins the nil branch because a
+    -- store created as {} there skips that seed and makes Enable run twice in
+    -- the harness — the instrument that would catch a real load-order change.
     -- The other two pack-owned paths into this store (Modules/OffSpec and
     -- Modules/Models/SpiritCal) repair it the same way on their own, because
     -- both are reachable while Touchstone is inert and this guard cannot run.
