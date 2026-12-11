@@ -445,7 +445,8 @@ T.tex = {
   tileUpgrades = "Interface\\Icons\\INV_Misc_Book_09",
   -- The icon bevel crop T.IconFrame applies, as data, so a bare icon
   -- texture (Gear Radar's list rows) crops from the same statement.
-  iconCrop = { 0.08, 0.92, 0.08, 0.92 }
+  iconCrop = { 0.08, 0.92, 0.08, 0.92 },
+}
 
 -- ── Blizzard art (Phase 2 groundwork, Jeremy's go Dec 5, 2026) ────────────
 -- The MasterCraft-style finish, drawn with the CLIENT'S OWN art: every
