@@ -464,7 +464,10 @@ local function ensurePanel()
         if okI and type(tex) == "table" then
           call(tex, "SetSize", ICON_SIZE, ICON_SIZE)
           call(tex, "SetPoint", "LEFT", card, "LEFT", T.space.sm + T.space.xs, 0)
-          call(tex, "SetTexCoord", 0.08, 0.92, 0.08, 0.92)
+          local crop = type(T.tex) == "table" and T.tex.iconCrop or nil
+          if type(crop) == "table" then
+            call(tex, "SetTexCoord", crop[1], crop[2], crop[3], crop[4])
+          end
           icon = tex
         end
       end

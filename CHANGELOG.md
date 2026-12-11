@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+- **The literal guard covers the Phase 4/5 pages, and the last bare numbers name their tokens (`tests/theme_tokens_spec.lua`, `Theme.lua`, `Window/HearthTab.lua`, `Window/GearRadarTab.lua`, `Window/ForagerTab.lua`; audits V1, A-12, V2-pin).** The guard's file list had gone stale: it passed while HearthTab and GearRadarTab — the two newest pages — carried literals of their own. Both files are in the list now, and what the extended guard caught moved into the theme: the Home stat tiles' four icon paths are `T.tex.tileGold` / `tileRadar` / `tileBags` / `tileUpgrades`, and Gear Radar's icon bevel crop is `T.tex.iconCrop`, the same statement `T.IconFrame` applies. The Forager answer panel's bottom clearance was a bare 22 riding in a spacing sum at two sites; it now reads `sizeToken("pinButtonH", 22)`, the token the pin button itself reads. The rest of A-12's cited sites were checked against this tree and needed nothing: Gear Radar's offsets already read `T.space`, and HearthTab's header lines stack on component metrics (−22/−37 under the character name) that are not grid offsets — snapping them would change the layout, not tokenise it. Pinned in `theme_tokens_spec` (the extended guard, token-home legs, and the clearance legs), run red first: 5 guard offenders and 7 further failures against the unfixed tree.
+
 ## [0.4.4-beta] - 2026-12-11
 
 ### Fixed
