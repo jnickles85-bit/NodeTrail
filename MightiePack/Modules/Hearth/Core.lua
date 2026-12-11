@@ -122,17 +122,30 @@ function H.ReadProfessions()
   local getProfs = rawget(_G, "GetProfessions")
   local getInfo = rawget(_G, "GetProfessionInfo")
   if type(getProfs) == "function" and type(getInfo) == "function" then
-    local ok, p1, p2, arch, fish, cook, aid = pcall(getProfs)
+    local ok, p1, p2, s1, s2, s3, s4, s5 = pcall(getProfs)
     if ok then
-      local slots = { p1, p2, fish, cook, aid, arch }
-      for i = 1, 6 do
+      -- Seven slots in the order the client names them (audit T-R1): two
+      -- primaries then five secondaries. The old read bound six returns in
+      -- the 3.3.5 order and dropped the fifth secondary entirely, so a
+      -- profession in that slot simply did not exist here.
+      local slots = { p1, p2, s1, s2, s3, s4, s5 }
+      for i = 1, 7 do
         local slot = slots[i]
         if #out >= 4 then break end
         if type(slot) == "number" and not safeIsSecret(slot) then
           local okI, name, icon, rank, maxRank = pcall(getInfo, slot)
           local cleanName = okI and safeStr(name) or nil
-          if cleanName then
-            local r = (not safeIsSecret(rank) and num(rank)) and math.floor(rank) or 0
+          -- Only professions the character actually has: the client can name
+          -- a secondary slot it has never trained, and a 0 / 300 row is a
+          -- profession the player does not have. Learning one grants skill 1,
+          -- so a readable rank of exactly 0 is not a row. A rank we cannot
+          -- read (nil, or a secret value) is not evidence of absence: the
+          -- profession stays and its rank reads as unknown, because dropping
+          -- it would hide a profession the player has. Forager resolves the
+          -- same case the same way.
+          local known = (not safeIsSecret(rank)) and num(rank)
+          local r = known and math.floor(rank) or nil
+          if cleanName and (r == nil or r > 0) then
             local m = (not safeIsSecret(maxRank) and num(maxRank) and maxRank > 0)
               and math.floor(maxRank) or 300
             local ic = (not safeIsSecret(icon) and (type(icon) == "string" or type(icon) == "number"))
@@ -156,13 +169,18 @@ function H.ReadProfessions()
       table.sort(names)
       for _, name in ipairs(names) do
         if #out >= 4 then break end
-        local r = num(profs[name]) and math.floor(profs[name]) or 0
-        out[#out + 1] = {
-          name = name,
-          icon = PROF_FALLBACK_ICON[name],
-          rank = r,
-          maxRank = 300,
-        }
+        local known = num(profs[name])
+        local r = known and math.floor(profs[name]) or nil
+        -- Forager already refuses an untrained slot at read time, so a 0 that
+        -- arrives here means "present, rank unreadable", not "not trained".
+        if r == nil or r >= 0 then
+          out[#out + 1] = {
+            name = name,
+            icon = PROF_FALLBACK_ICON[name],
+            rank = (r and r > 0) and r or nil,
+            maxRank = 300,
+          }
+        end
       end
     end
   end

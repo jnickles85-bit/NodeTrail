@@ -298,34 +298,133 @@ local function slashTokenOwner(token, ourGlobals)
   local g = rawget(_G, "_G")
   if type(g) ~= "table" then g = _G end
   if type(g) ~= "table" then return nil end
+  local found, claimants = nil, 0
   for name, value in pairs(g) do
     if type(name) == "string" and name:sub(1, 6) == "SLASH_"
       and not ourGlobals[name]
       and type(value) == "string" and value:lower() == want then
-      return name
+      found = found or name
+      claimants = claimants + 1
+    end
+  end
+  return found, claimants
+end
+
+local slashClaims = {
+  { global = "SLASH_MIGHTIEPACK1", token = "/mightiepack" },
+  { global = "SLASH_MIGHTIEPACK2", token = "/mpack" },
+  { global = "SLASH_MIGHTIEPACK3", token = "/mp" },
+}
+
+-- One list, not two. A claim added to slashClaims but forgotten here would be
+-- read as a foreign global and the pack would withdraw its own alias.
+local ourSlashGlobals = {}
+for _, claim in ipairs(slashClaims) do
+  ourSlashGlobals[claim.global] = true
+end
+
+--- The addon behind a foreign SLASH_* global, when its name can be matched.
+---
+--- The client names these SLASH_<COMMAND><N>, so an addon called Healium
+--- publishes SLASH_HEALIUM1. Compared with everything but letters and digits
+--- removed, against addons the client says are installed — and only then is a
+--- name printed: a guessed name is worse than "another addon", because the one
+--- thing this line is for is telling the player whose command they just typed.
+--- MightiePack itself is excluded: a compatibility global like
+--- SLASH_MIGHTIEPACK9 would otherwise be attributed to this addon.
+local ownAddonName = tostring(addonName or ""):gsub("[^%w]", ""):lower()
+local function addonForSlashGlobal(global)
+  local base = tostring(global or ""):match("^SLASH_([%w_]+)%d+$")
+  if not base then return nil end
+  base = base:gsub("[^%w]", ""):lower()
+  if base == "" or base == ownAddonName then return nil end
+  local api = rawget(_G, "C_AddOns")
+  local numFn = (type(api) == "table" and type(api.GetNumAddOns) == "function"
+    and api.GetNumAddOns) or rawget(_G, "GetNumAddOns")
+  local nameFn = (type(api) == "table" and type(api.GetAddOnName) == "function"
+    and api.GetAddOnName) or rawget(_G, "GetAddOnName")
+  if type(numFn) ~= "function" or type(nameFn) ~= "function" then return nil end
+  local okN, count = pcall(numFn)
+  if not okN or type(count) ~= "number" or count < 1 or count > 5000 then return nil end
+  for i = 1, math.floor(count) do
+    local okI, name = pcall(nameFn, i)
+    if okI and type(name) == "string" and name ~= "" then
+      local norm = name:gsub("[^%w]", ""):lower()
+      if norm == base and norm ~= ownAddonName then return name end
     end
   end
   return nil
 end
 
-local ourSlashGlobals = {
-  SLASH_MIGHTIEPACK1 = true,
-  SLASH_MIGHTIEPACK2 = true,
-  SLASH_MIGHTIEPACK3 = true,
-}
-for _, claim in ipairs({
-  { global = "SLASH_MIGHTIEPACK1", token = "/mightiepack" },
-  { global = "SLASH_MIGHTIEPACK2", token = "/mpack" },
-  { global = "SLASH_MIGHTIEPACK3", token = "/mp" },
-}) do
-  local owner = slashTokenOwner(claim.token, ourSlashGlobals)
+-- Withdraw first, then speak: the line has to recommend a token this pack
+-- still owns, so which ones survive has to be known before it is written.
+-- Recommending "/mp" while withdrawing "/mp" was the first shape of this
+-- guard, and it told the player to type the command it had just given up.
+local keptSlashTokens = {}
+for _, claim in ipairs(slashClaims) do
+  local owner, claimants = slashTokenOwner(claim.token, ourSlashGlobals)
   if owner then
+    claim.owner = owner
+    claim.claimants = claimants
     _G[claim.global] = nil
-    pkg.Print(("%s is already registered by another addon (%s), so MightiePack "
-      .. "will not take it over. Use /mightiepack or /mpack.")
-      :format(claim.token, owner))
+  else
+    keptSlashTokens[#keptSlashTokens + 1] = claim.token
   end
 end
+for _, claim in ipairs(slashClaims) do
+  if claim.owner then
+    -- Two globals can publish the same token, and the client exposes no way to
+    -- learn which handler it bound. Naming one of them would assert an owner
+    -- the pack cannot know, and pairs() order can make that name differ
+    -- between installs — so more than one claimant reads as "another addon".
+    local culprit = ((claim.claimants or 1) == 1)
+      and addonForSlashGlobal(claim.owner) or nil
+    -- No promise of a route this pack cannot keep: it ships no keybind and no
+    -- minimap button of its own (the only button belongs to Touchstone, which
+    -- ships off and can be inert or hidden), so when every alias is gone the
+    -- honest line is that every alias is gone.
+    local advice = (#keptSlashTokens > 0)
+      and ("Use " .. table.concat(keptSlashTokens, " or ") .. ".")
+      or "No alias of its own is left."
+    pkg.Print(("%s is already registered by %s, so MightiePack will not take it "
+      .. "over. %s"):format(claim.token,
+      culprit and ("the addon " .. culprit) or "another addon", advice))
+  end
+end
+
+--- The command the usage text points at. `/mpack` while it is still ours,
+--- otherwise the first alias that survived — a playbook that lists a command
+--- the player cannot type is not help. Nil-safe at every use: the usage block
+--- falls back to `/mpack` when this file was not the one that computed it.
+pkg.SlashCommand = nil
+for _, claim in ipairs(slashClaims) do
+  if not claim.owner then
+    if claim.token == "/mpack" then
+      pkg.SlashCommand = "/mpack"
+      break
+    end
+    pkg.SlashCommand = pkg.SlashCommand or claim.token
+  end
+end
+
+--- The shortest alias still owned, for text that already said `/mp`. Kept
+--- separate from pkg.SlashCommand so those prompts read exactly as they did
+--- before on a clean client instead of quietly switching to `/mpack` — the
+--- player is told the command they already type, and only a lost `/mp`
+--- changes the wording.
+pkg.SlashCommand = pkg.SlashCommand or "/mpack"
+pkg.SlashShort = nil
+for _, claim in ipairs(slashClaims) do
+  if not claim.owner and claim.token == "/mp" then
+    pkg.SlashShort = "/mp"
+    break
+  end
+end
+pkg.SlashShort = pkg.SlashShort or pkg.SlashCommand
+-- In the total-loss case (every alias foreign) both fields end up naming
+-- `/mpack`, which the pack no longer owns. Nothing can be done about it — no
+-- alias was kept to name — and it is unreachable in practice, because with no
+-- alias left no SLASH_* global dispatches to this handler.
 
 --- Is the standalone NodeTrail addon installed on this client?
 ---
@@ -718,7 +817,7 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     -- gets a sentence naming where they went instead of the generic usage text:
     -- a retired command that shrugs is indistinguishable from a broken one.
     local nt = type(pkg.NodeTrailInstalled) == "function" and pkg.NodeTrailInstalled() == true
-    pkg.Print("/mp " .. first .. " moved out of the pack with NodeTrail.")
+    pkg.Print((pkg.SlashShort or "/mp") .. " " .. first .. " moved out of the pack with NodeTrail.")
     if nt then
       pkg.Print("NodeTrail is installed here: /nt " .. first .. " (or /nt help).")
     else
@@ -796,15 +895,16 @@ SlashCmdList.MIGHTIEPACK = function(msg)
       pkg.Print("sources unavailable (Sources module did not load)")
     end
   else
-    -- keep the historical usage line verbatim (existing callers/tests
-    -- rely on it).
-    pkg.Print("/mpack [options|status]")
-    pkg.Print("/mpack cal [status|clear|cancel] — measure your Spirit casting-regen slope")
-    pkg.Print("/mpack source <link|id> — where this client says an item comes from (or `audit`)")
-    pkg.Print("/mpack offspec [spec|off] — pick a secondary spec for off-spec upgrade hints")
-    pkg.Print("/mpack texcheck — report which Phase 2 art textures this client carries")
-    pkg.Print("/mpack bug — open the bug report form (no upload — copy and paste into Discord)")
-    pkg.Print("/mpack idea — open the idea form (no upload — copy and paste into Discord)")
+    -- The historical line, from whichever alias the pack still owns:
+    -- "/mpack ..." on a clean client, byte for byte what it always was.
+    local cmd = pkg.SlashCommand or "/mpack"
+    pkg.Print(cmd .. " [options|status]")
+    pkg.Print(cmd .. " cal [status|clear|cancel] — measure your Spirit casting-regen slope")
+    pkg.Print(cmd .. " source <link|id> — where this client says an item comes from (or `audit`)")
+    pkg.Print(cmd .. " offspec [spec|off] — pick a secondary spec for off-spec upgrade hints")
+    pkg.Print(cmd .. " texcheck — report which Phase 2 art textures this client carries")
+    pkg.Print(cmd .. " bug — open the bug report form (no upload — copy and paste into Discord)")
+    pkg.Print(cmd .. " idea — open the idea form (no upload — copy and paste into Discord)")
     if type(pkg.NodeTrailInstalled) == "function" and pkg.NodeTrailInstalled() == true then
       -- NodeTrail is its own addon. When it is installed, this pack points at
       -- it instead of pretending to answer for it.

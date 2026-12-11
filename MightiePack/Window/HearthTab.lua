@@ -601,11 +601,14 @@ function TAB.Refresh(snapshotOverride)
     if pr then
       if type(s.iconTex) == "table" and pr.icon then call(s.iconTex, "SetTexture", pr.icon) end
       call(s.name, "SetText", tostring(pr.name or ""))
-      local rnk = tonumber(pr.rank) or 0
+      local rnk = tonumber(pr.rank)
       local mr = tonumber(pr.maxRank) or 300
       if mr <= 0 then mr = 300 end
-      call(s.rank, "SetText", ("%d / %d"):format(rnk, mr))
-      local frac = math.max(0, math.min(1, rnk / mr))
+      -- An unknown rank is not 0 / 300: a profession the client named but did
+      -- not rank is still a profession the character has, and printing a
+      -- zero would say it is untrained. Blank rank text, empty bar.
+      call(s.rank, "SetText", rnk and ("%d / %d"):format(rnk, mr) or "")
+      local frac = rnk and math.max(0, math.min(1, rnk / mr)) or 0
       if type(s.barFill) == "table" then
         call(s.barFill, "SetWidth", math.floor((s.barMaxW or 120) * frac))
       end

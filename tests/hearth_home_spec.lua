@@ -108,6 +108,65 @@ do
       and profs[3].name == "Fishing" and profs[4].name == "First Aid",
     "A6. ReadProfessions reads 4 slots across nil holes cleanly")
 
+  -- A13 (audit T-R1): the modern seven-slot shape. GetProfessions names two
+  -- primaries then five secondaries; a sixth secondary (slot 7) used to be
+  -- read by nobody in the pack. Tailoring sits exactly there.
+  GetProfessions = function() return 1, 2, 3, nil, nil, nil, 7 end
+  GetProfessionInfo = function(slot)
+    if slot == 1 then return "Blacksmithing", "Interface\\Icons\\Trade_BlackSmithing", 225, 300 end
+    if slot == 2 then return "Mining", "Interface\\Icons\\Trade_Mining", 230, 300 end
+    if slot == 3 then return "Engineering", "Interface\\Icons\\Trade_Engineering", 140, 300 end
+    if slot == 7 then return "Tailoring", "Interface\\Icons\\Trade_Tailoring", 90, 300 end
+  end
+  local seven = H.ReadProfessions()
+  check(#seven == 4, ("A13. all seven slots are read (got %d)"):format(#seven))
+  check(seven[4] and seven[4].name == "Tailoring",
+    "A13. the seventh slot (Tailoring) is not dropped")
+
+  -- A14: only professions the character actually has. The client can name a
+  -- secondary slot it has never trained; a row at 0 / 300 is a profession
+  -- the player does not have, and the home page must not show it.
+  GetProfessions = function() return 1, 2, 3, 4 end
+  GetProfessionInfo = function(slot)
+    if slot == 1 then return "Blacksmithing", "Interface\\Icons\\Trade_BlackSmithing", 225, 300 end
+    if slot == 2 then return "Mining", "Interface\\Icons\\Trade_Mining", 230, 300 end
+    if slot == 3 then return "Engineering", "Interface\\Icons\\Trade_Engineering", 0, 300 end
+    if slot == 4 then return "Fishing", "Interface\\Icons\\Trade_Fishing", 0, 300 end
+  end
+  local actual = H.ReadProfessions()
+  check(#actual == 2,
+    ("A14. only trained professions are listed (got %d)"):format(#actual))
+  check(actual[1] and actual[1].name == "Blacksmithing" and actual[2]
+    and actual[2].name == "Mining", "A14. the two the character has are kept")
+
+  -- A15: a profession the client names but does not rank is a profession the
+  -- character HAS. Unknown is not zero: the row stays, with no rank printed,
+  -- rather than being swallowed as untrained (Forager reads the same case the
+  -- same way, so the two readers must not disagree about who exists).
+  GetProfessions = function() return 1 end
+  GetProfessionInfo = function() return "Enchanting", nil, nil, 75 end
+  local unranked = H.ReadProfessions()
+  check(#unranked == 1 and unranked[1].name == "Enchanting",
+    ("A15. a nil rank is not read as untrained (got %d row(s))"):format(#unranked))
+  check(unranked[1] and unranked[1].rank == nil,
+    "A15. an unknown rank stays unknown instead of becoming 0")
+
+  -- A16: Forager's fallback map answers 0 for a profession whose rank it could
+  -- not read. Those entries already passed Forager's own filter, so a 0 here
+  -- means "present, unranked" and Hearth must keep it.
+  FG._profs = { Enchanting = 0, Mining = 230 }
+  GetProfessions = nil
+  local fallback = H.ReadProfessions()
+  check(#fallback == 2, ("A16. the fallback keeps the unranked entry (got %d)"):format(#fallback))
+  check(fallback[1] and fallback[1].name == "Enchanting" and fallback[1].rank == nil,
+    "A16. a fallback 0 reads as unknown, not as untrained")
+  GetProfessions = function() return 1, 2 end
+  -- Restore the two-profession shape the later panel checks render from.
+  GetProfessionInfo = function(slot)
+    if slot == 1 then return "Blacksmithing", "Interface\\Icons\\Trade_BlackSmithing", 225, 300 end
+    if slot == 2 then return "Mining", "Interface\\Icons\\Trade_Mining", 230, 300 end
+  end
+
   -- Suggestions priority: Quest upgrade > Forager craft bridge > Urgent radar > Low bags
   FG._profs = { Blacksmithing = 225, Mining = 230 }
   local audit = GR.Audit({
