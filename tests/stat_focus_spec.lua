@@ -90,10 +90,16 @@ local function healerTotals(extra)
   return t
 end
 
-local warrior  = { class = "WARRIOR", weightsKey = "arms", role = "melee",  context = "raid",    level = 60 }
-local prot     = { class = "WARRIOR", weightsKey = "prot", role = "TANK",   context = "dungeon", level = 60 }
-local mage     = { class = "MAGE",    weightsKey = "arcane", role = "spell", context = "raid",   level = 60 }
-local palHeal  = { class = "PALADIN", weightsKey = "holy", role = "HEALER", context = "dungeon", level = 60 }
+-- Mirrors the shape ChestAdvisor.buildSpec() actually publishes: a class token
+-- PLUS the client's title-cased class and, when a profile resolves, its name.
+local warrior  = { class = "WARRIOR", classDisplay = "Warrior", profileLabel = "Arms",
+                   name = "Arms", weightsKey = "arms", role = "melee",  context = "raid",    level = 60 }
+local prot     = { class = "WARRIOR", classDisplay = "Warrior", profileLabel = "Protection",
+                   name = "Protection", weightsKey = "prot", role = "TANK", context = "dungeon", level = 60 }
+local mage     = { class = "MAGE",    classDisplay = "Mage", profileLabel = "Arcane",
+                   name = "Arcane", weightsKey = "arcane", role = "spell", context = "raid",   level = 60 }
+local palHeal  = { class = "PALADIN", classDisplay = "Paladin", profileLabel = "Holy",
+                   name = "Holy", weightsKey = "holy", role = "HEALER", context = "dungeon", level = 60 }
 
 local function has(list, key)
   for _, e in ipairs(list or {}) do
@@ -291,6 +297,33 @@ do
   check(type(cached) == "table" and cached.specName == "Cached",
     "F4. during combat lockdown ReadLive serves the last good reading")
 end
+
+-- ---- G. display words -----------------------------------------------------
+
+check(SF.SpecLabel({ class = "PRIEST", profileLabel = "Holy", name = "Shadow", key = "holy" }) == "Holy",
+  "G1. profileLabel is the display name when the spec publishes one")
+check(SF.SpecLabel({ class = "PRIEST", name = "Shadow" }) == "Shadow",
+  "G2. else `name`")
+check(SF.SpecLabel({ class = "PRIEST", classDisplay = "Priest" }) == "Priest",
+  "G3. else the client's title-cased classDisplay")
+check(SF.SpecLabel({ class = "PRIEST" }) == "Priest",
+  "G4. and only when all of those are absent does it title-case the raw token, never PRIEST")
+check(SF.SpecLabel({ key = "holy" }) == "Holy",
+  "G5. a bare weights key is title-cased too")
+check(SF.SpecLabel({}) == "?", "G6. an empty spec still yields a placeholder, not nil")
+
+check(SF.ContextLabel("dungeon") == "Dungeon" and SF.ContextLabel("raid") == "Raid"
+    and SF.ContextLabel("leveling") == "Leveling",
+  "G7. the context is echoed capitalised")
+check(SF.ContextLabel("mythic-plus") == "Mythic-plus",
+  "G8. an unknown context is capitalised rather than dropped")
+
+check(rHeal.context == "dungeon" and rHeal.contextLabel == "Dungeon",
+  "G9. a live result carries both the raw key and its display word")
+check(rNil.contextLabel == "Dungeon",
+  "G10. the order fallback carries the display word too")
+check(rHeal.specName == "Holy",
+  "G11. a Holy paladin reads as Holy, not as PALADIN (got " .. tostring(rHeal.specName) .. ")")
 
 if failed == 0 then
   print(string.format("stat_focus_spec: %d check(s), 0 failed", checks))
