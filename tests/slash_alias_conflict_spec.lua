@@ -176,6 +176,27 @@ check(chatHas("another addon") and not chatHas("SLASH_MINIMAPBUTTON9"),
   "(f) an unmatched global falls back to 'another addon', never the raw global")
 SLASH_MINIMAPBUTTON9 = nil
 
+-- ════════════════════════════════════════════════════════════════════
+-- (g) Two addons publish the same token. The client binds one handler
+--     and exposes no way to learn which, so the line must not assert an
+--     owner it cannot know — and pairs() order would make that name
+--     differ between installs.
+-- ════════════════════════════════════════════════════════════════════
+local pairNames = { "MightiePack", "Aaa", "Zzz" }
+GetNumAddOns = function() return #pairNames end
+GetAddOnName = function(i) return pairNames[i] end
+SLASH_AAA1 = "/mp"
+SLASH_ZZZ1 = "/mp"
+SLASH_MIGHTIEPACK1, SLASH_MIGHTIEPACK2, SLASH_MIGHTIEPACK3 = nil, nil, nil
+for i = #chat, 1, -1 do chat[i] = nil end
+loadCore()
+check(chatHas("another addon"),
+  "(g) two claimants read as 'another addon' (got '" .. table.concat(chat, " | ") .. "')")
+check(not chatHas("the addon Aaa") and not chatHas("the addon Zzz"),
+  "(g) neither claimant is asserted as the owner")
+SLASH_AAA1, SLASH_ZZZ1 = nil, nil
+GetNumAddOns, GetAddOnName = nil, nil
+
 if failed > 0 then
   io.stderr:write(("slash_alias_conflict_spec: %d failure(s)\n"):format(failed))
   os.exit(1)

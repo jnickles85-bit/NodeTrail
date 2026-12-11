@@ -298,14 +298,16 @@ local function slashTokenOwner(token, ourGlobals)
   local g = rawget(_G, "_G")
   if type(g) ~= "table" then g = _G end
   if type(g) ~= "table" then return nil end
+  local found, claimants = nil, 0
   for name, value in pairs(g) do
     if type(name) == "string" and name:sub(1, 6) == "SLASH_"
       and not ourGlobals[name]
       and type(value) == "string" and value:lower() == want then
-      return name
+      found = found or name
+      claimants = claimants + 1
     end
   end
-  return nil
+  return found, claimants
 end
 
 local slashClaims = {
@@ -360,9 +362,10 @@ end
 -- guard, and it told the player to type the command it had just given up.
 local keptSlashTokens = {}
 for _, claim in ipairs(slashClaims) do
-  local owner = slashTokenOwner(claim.token, ourSlashGlobals)
+  local owner, claimants = slashTokenOwner(claim.token, ourSlashGlobals)
   if owner then
     claim.owner = owner
+    claim.claimants = claimants
     _G[claim.global] = nil
   else
     keptSlashTokens[#keptSlashTokens + 1] = claim.token
@@ -370,7 +373,12 @@ for _, claim in ipairs(slashClaims) do
 end
 for _, claim in ipairs(slashClaims) do
   if claim.owner then
-    local culprit = addonForSlashGlobal(claim.owner)
+    -- Two globals can publish the same token, and the client exposes no way to
+    -- learn which handler it bound. Naming one of them would assert an owner
+    -- the pack cannot know, and pairs() order can make that name differ
+    -- between installs — so more than one claimant reads as "another addon".
+    local culprit = ((claim.claimants or 1) == 1)
+      and addonForSlashGlobal(claim.owner) or nil
     -- No promise of a route this pack cannot keep: it ships no keybind and no
     -- minimap button of its own (the only button belongs to Touchstone, which
     -- ships off and can be inert or hidden), so when every alias is gone the
@@ -791,7 +799,7 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     -- gets a sentence naming where they went instead of the generic usage text:
     -- a retired command that shrugs is indistinguishable from a broken one.
     local nt = type(pkg.NodeTrailInstalled) == "function" and pkg.NodeTrailInstalled() == true
-    pkg.Print("/mp " .. first .. " moved out of the pack with NodeTrail.")
+    pkg.Print((pkg.SlashCommand or "/mp") .. " " .. first .. " moved out of the pack with NodeTrail.")
     if nt then
       pkg.Print("NodeTrail is installed here: /nt " .. first .. " (or /nt help).")
     else

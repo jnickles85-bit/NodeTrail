@@ -39,6 +39,15 @@
 
 local _, pkg = ...
 
+--- The command to tell the player to type: the alias the pack still owns, so a
+--- tooltip never points at a token another addon took (audit T-R17).
+local function slashCommand()
+  if type(pkg) == "table" and type(pkg.SlashCommand) == "string" then
+    return pkg.SlashCommand
+  end
+  return "/mp"
+end
+
 local SF = {}
 
 pkg.Models = pkg.Models or {}
@@ -321,7 +330,7 @@ function SF.Evaluate(spec, totals)
         -- tooltip can explain itself without this module inventing prose.
         unmeasured[#unmeasured + 1] = {
           key = p.key,
-          label = "Spirit (run /mp cal)",
+          label = "Spirit (run " .. slashCommand() .. " cal)",
           why = tostringSafe(why),
         }
       end
