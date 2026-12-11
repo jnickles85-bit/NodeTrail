@@ -1066,7 +1066,7 @@ function T.FiligreeCorners(host, colorToken, size)
 end
 
 --- A brass-bordered native WoW icon slot that trims Blizzard's built-in grey
---- icon bevel via `SetTexCoord(0.08, 0.92, 0.08, 0.92)`.
+--- icon bevel via the `T.tex.iconCrop` ratios.
 function T.IconFrame(parent, iconPath, size)
   local sz = (type(size) == "number" and size > 0) and size or 28
   local box = T.Panel(parent, { bg = "barCavity", edge = "brassEdge" })
@@ -1078,7 +1078,10 @@ function T.IconFrame(parent, iconPath, size)
     if ok and type(t) == "table" then
       call(t, "SetPoint", "TOPLEFT", box, "TOPLEFT", T.space.hair, -T.space.hair)
       call(t, "SetPoint", "BOTTOMRIGHT", box, "BOTTOMRIGHT", -T.space.hair, T.space.hair)
-      call(t, "SetTexCoord", 0.08, 0.92, 0.08, 0.92)
+      local crop = type(T.tex) == "table" and T.tex.iconCrop or nil
+      if type(crop) == "table" then
+        call(t, "SetTexCoord", crop[1], crop[2], crop[3], crop[4])
+      end
       if iconPath then call(t, "SetTexture", iconPath) end
       tex = t
     end
