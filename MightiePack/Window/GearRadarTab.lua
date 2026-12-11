@@ -151,7 +151,8 @@ local function paintFocus()
   focusData = res
   call(focusStrip, "Show")
 
-  local ctx = type(res.context) == "string" and res.context or ""
+  local ctx = (type(res.contextLabel) == "string" and res.contextLabel)
+    or (type(res.context) == "string" and res.context) or ""
   local prefix = "Stat Focus (" .. tostring(res.specName or "?")
   if ctx ~= "" then prefix = prefix .. " \194\183 " .. ctx end
   prefix = prefix .. "):"
@@ -189,7 +190,7 @@ local function paintFocusTooltip()
   local dr, dg, db = T.R("textDim")
 
   local head = "Stat Focus \226\128\148 " .. tostring(res.specName or "?")
-    .. " (" .. tostring(res.context or "?")
+    .. " (" .. tostring(res.contextLabel or res.context or "?")
     .. (type(res.regime) == "string" and (", " .. res.regime) or "") .. ")"
   gt:AddLine(head, hr, hg, hb)
 
