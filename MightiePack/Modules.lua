@@ -202,10 +202,12 @@ pkg.RegisterModule("Touchstone", {
     --
     -- And the nil branch is a load-order guard, not a game bug being fixed:
     -- the vendored file seeds the store at file load (ChestAdvisor.lua:140),
-    -- before SavedVariables are restored, so in game Enable normally meets a
-    -- table either way. touchstone_fold_spec pins the nil branch because a
-    -- store created as {} there skips that seed and makes Enable run twice in
-    -- the harness — the instrument that would catch a real load-order change.
+    -- and where the client restores SavedVariables before that file runs, the
+    -- seed's `or` keeps the restored table instead of replacing it. Either
+    -- order, in game Enable meets a table. touchstone_fold_spec pins the nil
+    -- branch because the harness never loads that file, so a store created as
+    -- {} there makes Enable run twice — the instrument that would catch a real
+    -- load-order change.
     -- The other two pack-owned paths into this store (Modules/OffSpec and
     -- Modules/Models/SpiritCal) repair it the same way on their own, because
     -- both are reachable while Touchstone is inert and this guard cannot run.

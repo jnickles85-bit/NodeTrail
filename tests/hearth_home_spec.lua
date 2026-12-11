@@ -119,9 +119,9 @@ do
     if slot == 7 then return "Tailoring", "Interface\\Icons\\Trade_Tailoring", 90, 300 end
   end
   local seven = H.ReadProfessions()
-  check(#seven == 4, ("A9. all seven slots are read (got %d)"):format(#seven))
+  check(#seven == 4, ("A13. all seven slots are read (got %d)"):format(#seven))
   check(seven[4] and seven[4].name == "Tailoring",
-    "A9. the seventh slot (Tailoring) is not dropped")
+    "A13. the seventh slot (Tailoring) is not dropped")
 
   -- A10: only professions the character actually has. The client can name a
   -- secondary slot it has never trained; a row at 0 / 300 is a profession
@@ -135,9 +135,9 @@ do
   end
   local actual = H.ReadProfessions()
   check(#actual == 2,
-    ("A10. only trained professions are listed (got %d)"):format(#actual))
+    ("A14. only trained professions are listed (got %d)"):format(#actual))
   check(actual[1] and actual[1].name == "Blacksmithing" and actual[2]
-    and actual[2].name == "Mining", "A10. the two the character has are kept")
+    and actual[2].name == "Mining", "A14. the two the character has are kept")
 
   -- Suggestions priority: Quest upgrade > Forager craft bridge > Urgent radar > Low bags
   FG._profs = { Blacksmithing = 225, Mining = 230 }

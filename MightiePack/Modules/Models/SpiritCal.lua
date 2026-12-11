@@ -46,6 +46,16 @@ local function say(msg)
   if type(f) == "function" then f(tostring(msg)) end
 end
 
+--- The slash command to tell the player to type. `/mp` unless the pack had to
+--- give that token up (audit T-R17), in which case it is the alias it kept —
+--- advice naming a command the pack no longer answers is not advice.
+local function typedCommand()
+  if type(pkg) == "table" and type(pkg.SlashCommand) == "string" then
+    return pkg.SlashCommand
+  end
+  return "/mp"
+end
+
 local function liveLevel()
   local f = rawget(_G, "UnitLevel")
   if type(f) ~= "function" then return nil end
@@ -408,7 +418,8 @@ function SC.StartManual()
   SC._pendingManual = p1
   say(string.format("Spirit calibration point 1: L%d, Spirit %d, casting %.4f mana/s.",
     p1.level, p1.spirit, p1.casting))
-  say("Unequip (or swap) one +Spirit piece with NO MP5 for 1 second — calibration completes automatically (or type /mp cal cancel).")
+  say("Unequip (or swap) one +Spirit piece with NO MP5 for 1 second — calibration completes automatically (or type "
+    .. typedCommand() .. " cal cancel).")
   return true
 end
 
@@ -437,7 +448,8 @@ function SC.OnEquipmentChanged()
       end
       return false
     end
-    say("Spirit calibration: that swap could not be used — " .. tostring(why) .. ". Still waiting (or /mp cal cancel).")
+    say("Spirit calibration: that swap could not be used — " .. tostring(why)
+      .. ". Still waiting (or " .. typedCommand() .. " cal cancel).")
     return false
   end
 
@@ -469,7 +481,7 @@ end
 
 function SC.ProbeLine()
   local rec = SC.GetRecord(nil, nil)
-  if rec == nil then return "spirit cal: unmeasured (type /mp cal to measure)" end
+  if rec == nil then return "spirit cal: unmeasured (type " .. typedCommand() .. " cal to measure)" end
   return string.format("spirit cal: %.4f mana/s per Spirit (L%s, %s)",
     rec.slope, tostring(rec.level), tostring(rec.source or "manual"))
 end
@@ -494,7 +506,7 @@ function SC.HandleSlash(rest)
     SC.StartManual()
     return
   end
-  say("Usage: /mp cal [start|status|clear|cancel]")
+  say("Usage: " .. typedCommand() .. " cal [start|status|clear|cancel]")
 end
 
 -- ---------------------------------------------------------------------------
