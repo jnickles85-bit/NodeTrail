@@ -217,6 +217,20 @@ function SRC.Item(itemID)
   return facts
 end
 
+--- Ask the client to load an item's full data, so the next read has a name.
+--- Some clients answer GetItemInfo with name=nil until the item is cached, and
+--- C_Item.RequestLoadItemDataByID (in this client's generated docs) is the
+--- documented way to ask. A no-op where the client does not carry it.
+function SRC.RequestItemData(itemID)
+  if type(itemID) ~= "number" or itemID <= 0 or safeIsSecret(itemID) then return false end
+  local cinfo = rawget(_G, "C_Item")
+  local fn = (type(cinfo) == "table" and type(cinfo.RequestLoadItemDataByID) == "function"
+    and cinfo.RequestLoadItemDataByID) or nil
+  if type(fn) ~= "function" then return false end
+  local ok = pcall(fn, itemID)
+  return ok
+end
+
 -- ── Recording one observation ───────────────────────────────────────────────
 --- Record that `itemID` was taken from `name` (a creature or an object), in
 --- `zone`. Silent on anything it cannot trust; the counters say what happened.
@@ -294,6 +308,11 @@ local function lootSourceName(slot)
   if type(fn) ~= "function" then return nil, "no_api" end
   local ok, a, b = pcall(fn, slot)
   if not ok then return nil, "error" end
+  -- Screened: the loot APIs are not in the client's generated docs at all, so a
+  -- secret value here is unproven rather than impossible, and handing one to
+  -- string operations is a hard error on this client.
+  if safeIsSecret(a) then a = nil end
+  if safeIsSecret(b) then b = nil end
   if type(a) == "string" and a ~= "" then return a, "api" end
   if type(b) == "string" and b ~= "" then return b, "api" end
   return nil, "empty"
@@ -307,6 +326,7 @@ local function lootSourceGuid(slot)
   -- Identity, not a label: the GUID shapes are Creature-0-… for a corpse and
   -- GameObject-… for a node or chest. Anything else is used for neither identity
   -- nor kind — a number or a display name here would be a guess about what it is.
+  if safeIsSecret(first) then return nil end
   if type(first) == "string" then
     if first:find("^Creature%-") or first:find("^GameObject%-") then return first end
   end
@@ -372,10 +392,13 @@ end
 function SRC.ObserveLoot()
   local numFn = rawget(_G, "GetNumLootItems")
   local linkFn = rawget(_G, "GetLootSlotLink")
-  if type(numFn) ~= "function" or type(linkFn) ~= "function" then return 0 end
+  if type(numFn) ~= "function" or type(linkFn) ~= "function" then return 0, 0 end
 
   local okN, n = pcall(numFn)
-  if not okN or type(n) ~= "number" then return 0 end
+  if not okN or type(n) ~= "number" or safeIsSecret(n) then return 0, 0 end
+  -- No window is not an event: counting one made `observed.events` climb every
+  -- time someone typed `/mp source loot` with nothing open.
+  if n <= 0 then return 0, 0 end
 
   local s = store()
   if s then s.observed.events = s.observed.events + 1 end
@@ -390,6 +413,7 @@ function SRC.ObserveLoot()
   local recorded = 0
   for i = 1, n do
     local okL, link = pcall(linkFn, i)
+    if safeIsSecret(link) then link = nil end
     local itemID = okL and itemIDFromLink(link) or nil
     if itemID then
       local guid = lootSourceGuid(i)
@@ -421,7 +445,7 @@ function SRC.ObserveLoot()
       end
     end
   end
-  return recorded
+  return recorded, n
 end
 
 --- Read both loot-source shapes on the open window WITHOUT recording anything.
@@ -442,9 +466,11 @@ function SRC.LootSourceReport()
   local itemNames = {}
   for i = 1, n do
     local okL, link = pcall(linkFn, i)
+    if safeIsSecret(link) then link = nil end
     local itemName
     if type(slotInfoFn) == "function" then
       local okS, _, name = pcall(slotInfoFn, i)
+      if safeIsSecret(name) then name = nil end
       if okS and type(name) == "string" and name ~= "" then itemName = name end
     end
     if itemName then itemNames[itemName] = true end
@@ -735,7 +761,9 @@ function SRC.CollectItemIDs()
       local slots = 20   -- only when the client will not state a size
       if numSlotsFn then
         local okS, numSlots = pcall(numSlotsFn, bag)
-        if okS and type(numSlots) == "number" and numSlots > 0 then slots = numSlots end
+        -- >= 0: an empty bag (0 slots) is an answer, not a missing one. `> 0`
+        -- fell back to a hardcoded 20 and paid 20 pcalls to find nothing.
+        if okS and type(numSlots) == "number" and numSlots >= 0 then slots = numSlots end
       end
       for slot = 1, slots do
         local ok, id = pcall(getItemID, bag, slot)
@@ -789,8 +817,15 @@ local function sortedPairsText(map)
 end
 
 function SRC.HandleSlash(rest)
-  local word, arg = (rest or ""):match("^%s*(%S*)%s*(.-)%s*$")
-  word = (word or ""):lower()
+  rest = rest or ""
+  -- THE FIRST TOKEN IS THE SUBCOMMAND; THE PAYLOAD IS NEVER SPLIT OR LOWERED.
+  -- A shift-clicked link is `|Hitem:2589:0:0:0:0:0:0:0|h[Linen Cloth]|h|r` — it
+  -- contains a space, so the old `^%s*(%S*)%s*(.-)$` cut it in half and the id
+  -- ended up in the half that was then lowercased, which `%|Hitem:` does not
+  -- match. `/mp source` advertised item links and refused every real one; only
+  -- bare ids and pasted `item:` strings worked. The whole remainder goes to the
+  -- parser now, untouched.
+  local word = (rest:match("^%s*(%S*)") or ""):lower()
 
   if word == "" or word == "help" then
     pkg.Print("/mp source <item link or id> — where this client says the item comes from")
@@ -830,7 +865,19 @@ function SRC.HandleSlash(rest)
   end
 
   if word == "loot" then
-    pkg.Print(("source: read %d item(s) from the open loot window"):format(SRC.ObserveLoot()))
+    -- pcall'd here as well as in the event handler: this branch is reachable at
+    -- any time, including combat, and a client read that throws must not throw
+    -- out of a slash command into chat.
+    local ok, recorded, slots = pcall(SRC.ObserveLoot)
+    if not ok then
+      pkg.Print("source: the loot read failed on this client (" .. tostring(recorded) .. ")")
+      return
+    end
+    if (slots or 0) == 0 then
+      pkg.Print("source: no loot window open — open a corpse or a node first")
+    else
+      pkg.Print(("source: read %d new item(s) from %d slot(s)"):format(recorded, slots))
+    end
     return
   end
 
@@ -858,15 +905,27 @@ function SRC.HandleSlash(rest)
     return
   end
 
-  local itemID = itemIDFromArg(arg ~= "" and arg or word)
+  local itemID = itemIDFromArg(rest)
   if not itemID then
     pkg.Print("source: give an item link or an item id (or `audit`, `loot`)")
     return
   end
 
   local facts = SRC.Item(itemID)
-  pkg.Print(("source: %s (item %d)"):format(
-    (facts and facts.name) or "unknown item on this client", itemID))
+  -- Three different nothings, and they mean different things: a name the client
+  -- has (fine), a cached item whose name has not loaded yet (ask for it, say so),
+  -- and an id this client does not know at all. One label for all three told the
+  -- player "unknown item" about an item the client could identify.
+  local label
+  if facts and facts.name then
+    label = facts.name
+  elseif facts and (facts.itemType or facts.equipLoc or facts.classID) then
+    label = "not cached yet"
+    SRC.RequestItemData(itemID)
+  else
+    label = "unknown item on this client"
+  end
+  pkg.Print(("source: %s (item %d)"):format(label, itemID))
 
   local rec, code = SRC.For(itemID)
   if rec then
