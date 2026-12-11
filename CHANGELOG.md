@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+- **`/mp source` accepts the input its own help text advertises, and the smaller wrongs beside it (`Modules/Sources/Core.lua`, `tests/sources_spec.lua`).** `HandleSlash` split the argument on whitespace and lowercased the first token before parsing, so a shift-clicked link — `|Hitem:2589:0:0:0:0:0:0:0|h[Linen Cloth]|h|r`, which contains a space — was cut in half and the id ended up in the lowercased half that `%|Hitem:` cannot match. Every real link was refused while the help text said "item link or id"; only bare ids and pasted `item:` strings worked. The subcommand is now the first token only and the payload is passed through untouched. Alongside it, five smaller corrections in the same file: an item the client knows but has not cached says "not cached yet" and gets a `C_Item.RequestLoadItemDataByID` ask instead of being called unknown; an empty bag reports 0 slots instead of falling back to a hardcoded 20 (20 wasted reads per empty bag); `ObserveLoot` no longer counts an event when no window is open and returns its slot count, so `/mp source loot` says "no loot window open" rather than "read 0 items"; the loot reads (`GetNumLootItems`, `GetLootSlotLink`, `GetLootSourceName`, `GetLootSourceInfo`, `GetLootSlotInfo`) are secret-screened like every other client read in the pack, since none of them appear in the client's generated docs; and that branch is pcall'd at the slash site as well as the event, so a client read that throws cannot throw out of a command into chat. Pinned in `sources_spec` P11 (133 checks) with the leg that was missing — a real multi-word link through `HandleSlash`. Three mutations prove the legs bite: the old parser (8 failures), the 20-slot scan (1), the pre-check event counter (1).
+
 ## [0.4.3-beta] - 2026-12-11
 
 ### Added
