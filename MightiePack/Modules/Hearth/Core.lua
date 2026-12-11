@@ -137,10 +137,15 @@ function H.ReadProfessions()
           local cleanName = okI and safeStr(name) or nil
           -- Only professions the character actually has: the client can name
           -- a secondary slot it has never trained, and a 0 / 300 row is a
-          -- profession the player does not have. Learning one grants
-          -- skill 1, so a rank of 0 (or one we cannot read) is not a row.
-          local r = (not safeIsSecret(rank) and num(rank)) and math.floor(rank) or 0
-          if cleanName and r > 0 then
+          -- profession the player does not have. Learning one grants skill 1,
+          -- so a readable rank of exactly 0 is not a row. A rank we cannot
+          -- read (nil, or a secret value) is not evidence of absence: the
+          -- profession stays and its rank reads as unknown, because dropping
+          -- it would hide a profession the player has. Forager resolves the
+          -- same case the same way.
+          local known = (not safeIsSecret(rank)) and num(rank)
+          local r = known and math.floor(rank) or nil
+          if cleanName and (r == nil or r > 0) then
             local m = (not safeIsSecret(maxRank) and num(maxRank) and maxRank > 0)
               and math.floor(maxRank) or 300
             local ic = (not safeIsSecret(icon) and (type(icon) == "string" or type(icon) == "number"))
@@ -164,14 +169,15 @@ function H.ReadProfessions()
       table.sort(names)
       for _, name in ipairs(names) do
         if #out >= 4 then break end
-        local r = num(profs[name]) and math.floor(profs[name]) or 0
-        -- Same rule as the live read: a 0-rank entry is a profession this
-        -- character does not have.
-        if r > 0 then
+        local known = num(profs[name])
+        local r = known and math.floor(profs[name]) or nil
+        -- Forager already refuses an untrained slot at read time, so a 0 that
+        -- arrives here means "present, rank unreadable", not "not trained".
+        if r == nil or r >= 0 then
           out[#out + 1] = {
             name = name,
             icon = PROF_FALLBACK_ICON[name],
-            rank = r,
+            rank = (r and r > 0) and r or nil,
             maxRank = 300,
           }
         end

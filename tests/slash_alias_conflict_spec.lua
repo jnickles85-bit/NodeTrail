@@ -197,6 +197,24 @@ check(not chatHas("the addon Aaa") and not chatHas("the addon Zzz"),
 SLASH_AAA1, SLASH_ZZZ1 = nil, nil
 GetNumAddOns, GetAddOnName = nil, nil
 
+-- ════════════════════════════════════════════════════════════════════
+-- (h) Text that already said `/mp` keeps saying `/mp` while `/mp` is
+--     ours. pkg.SlashCommand prefers `/mpack` for the usage block, so the
+--     prompts get their own field: a clean client's wording must not
+--     change, and only a lost `/mp` may change it.
+-- ════════════════════════════════════════════════════════════════════
+for i = #chat, 1, -1 do chat[i] = nil end
+local pkgH = loadCore()
+check(pkgH.SlashCommand == "/mpack", "(h) the usage block still prefers /mpack")
+check(pkgH.SlashShort == "/mp",
+  "(h) the prompts keep /mp on a clean client (got " .. tostring(pkgH.SlashShort) .. ")")
+SLASH_OTHERADDON8 = "/mp"
+SLASH_MIGHTIEPACK1, SLASH_MIGHTIEPACK2, SLASH_MIGHTIEPACK3 = nil, nil, nil
+local pkgI = loadCore()
+check(pkgI.SlashShort == "/mpack",
+  "(h) a lost /mp moves the prompts to the surviving alias (got " .. tostring(pkgI.SlashShort) .. ")")
+SLASH_OTHERADDON8 = nil
+
 if failed > 0 then
   io.stderr:write(("slash_alias_conflict_spec: %d failure(s)\n"):format(failed))
   os.exit(1)

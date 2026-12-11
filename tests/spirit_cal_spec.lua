@@ -198,6 +198,15 @@ local t = ca._totals()
 check("no slope before calibration", t.spiritSlopeCasting == nil and t.spiritSlope == nil)
 check("ProbeLine unmeasured", SC.ProbeLine() == "spirit cal: unmeasured (type /mp cal to measure)")
 
+-- ProbeLine names the alias the pack actually owns (audit T-R17): on a clean
+-- client that is `/mp` (pkg.SlashShort), and once /mp has been withdrawn the
+-- prompt has to move with it instead of naming a dead command.
+pkg.SlashShort = "/mightiepack"
+check("ProbeLine follows the surviving alias",
+  SC.ProbeLine() == "spirit cal: unmeasured (type /mightiepack cal to measure)",
+  SC.ProbeLine())
+pkg.SlashShort = nil
+
 local palSpec = { class = "PALADIN", weightsKey = "holy", role = "healer",
                   context = "dungeon", level = 44 }
 

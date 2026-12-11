@@ -47,11 +47,13 @@ local function say(msg)
 end
 
 --- The slash command to tell the player to type. `/mp` unless the pack had to
---- give that token up (audit T-R17), in which case it is the alias it kept —
+--- give that token up (audit T-R17), in which case it is the alias it kept:
 --- advice naming a command the pack no longer answers is not advice.
+--- pkg.SlashShort, not pkg.SlashCommand: the latter prefers `/mpack`, and a
+--- prompt that used to say `/mp` should keep saying `/mp` while `/mp` is ours.
 local function typedCommand()
-  if type(pkg) == "table" and type(pkg.SlashCommand) == "string" then
-    return pkg.SlashCommand
+  if type(pkg) == "table" and type(pkg.SlashShort) == "string" then
+    return pkg.SlashShort
   end
   return "/mp"
 end

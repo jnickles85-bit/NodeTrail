@@ -8,10 +8,11 @@
 local _, pkg = ...
 
 --- The command to tell the player to type: the alias the pack still owns, so
---- the tab never points at a token another addon took (audit T-R17).
+--- the tab never points at a token another addon took (audit T-R17). SlashShort
+--- rather than SlashCommand: it keeps `/mp` while `/mp` is ours.
 local function slashCommand()
-  if type(pkg) == "table" and type(pkg.SlashCommand) == "string" then
-    return pkg.SlashCommand
+  if type(pkg) == "table" and type(pkg.SlashShort) == "string" then
+    return pkg.SlashShort
   end
   return "/mp"
 end

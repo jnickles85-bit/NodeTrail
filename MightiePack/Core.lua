@@ -406,7 +406,21 @@ for _, claim in ipairs(slashClaims) do
     pkg.SlashCommand = pkg.SlashCommand or claim.token
   end
 end
+
+--- The shortest alias still owned, for text that already said `/mp`. Kept
+--- separate from pkg.SlashCommand so those prompts read exactly as they did
+--- before on a clean client instead of quietly switching to `/mpack` — the
+--- player is told the command they already type, and only a lost `/mp`
+--- changes the wording.
 pkg.SlashCommand = pkg.SlashCommand or "/mpack"
+pkg.SlashShort = nil
+for _, claim in ipairs(slashClaims) do
+  if not claim.owner and claim.token == "/mp" then
+    pkg.SlashShort = "/mp"
+    break
+  end
+end
+pkg.SlashShort = pkg.SlashShort or pkg.SlashCommand
 
 --- Is the standalone NodeTrail addon installed on this client?
 ---
@@ -799,7 +813,7 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     -- gets a sentence naming where they went instead of the generic usage text:
     -- a retired command that shrugs is indistinguishable from a broken one.
     local nt = type(pkg.NodeTrailInstalled) == "function" and pkg.NodeTrailInstalled() == true
-    pkg.Print((pkg.SlashCommand or "/mp") .. " " .. first .. " moved out of the pack with NodeTrail.")
+    pkg.Print((pkg.SlashShort or "/mp") .. " " .. first .. " moved out of the pack with NodeTrail.")
     if nt then
       pkg.Print("NodeTrail is installed here: /nt " .. first .. " (or /nt help).")
     else
