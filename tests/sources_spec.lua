@@ -543,7 +543,79 @@ SRC.HandleSlash("item:1234:0:0:0:0:0:0")
 check((printed[1] or ""):find("item 1234", 1, true) ~= nil,
   "console: a pasted item string still answers — got: " .. tostring(printed[1]))
 
--- ── The doctrine, over the whole chain ─────────────────────────────────────
+-- ── P11: the input shape the help text ADVERTISES ──────────────────────────
+-- `/mp source <item link or id>` is what the command says it takes. The spec only
+-- ever exercised ids, a pasted `item:` string, junk, and currency/quest links —
+-- never a real shift-clicked link, which is the shape a player actually pastes.
+-- A link contains a space ("[Linen Cloth]"), the old parser split on whitespace
+-- and lowercased the first half, and every real link was refused. This is the
+-- leg that would have caught it.
+local CLOTH = "|Hitem:2589:0:0:0:0:0:0:0|h[Linen Cloth]|h|r"
+printed = {}
+SRC.HandleSlash(CLOTH)
+check((printed[1] or ""):find("item 2589", 1, true) ~= nil,
+  "P11: a shift-clicked link with a space in the name resolves — got: " .. tostring(printed[1]))
+check((printed[1] or ""):find("give an item link", 1, true) == nil,
+  "P11: ...and is not refused")
+printed = {}
+SRC.HandleSlash("|Hitem:2589:0:0:0:0:0:0:0|h[Linen]|h|r")
+check((printed[1] or ""):find("item 2589", 1, true) ~= nil,
+  "P11: a link whose name has no space resolves too")
+printed = {}
+SRC.HandleSlash(CLOTH .. " please")
+check((printed[1] or ""):find("item 2589", 1, true) ~= nil,
+  "P11: a link with trailing words still resolves")
+
+-- A cached-but-unnamed item is not an unknown one.
+local hadInfo, hadInstant = _G.GetItemInfo, _G.GetItemInfoInstant
+_G.GetItemInfoInstant = function(id) return id, "Armor", "Plate", "INVTYPE_CHEST", 1, 4, 4 end
+_G.GetItemInfo = function() return nil end
+local requested = {}
+_G.C_Item = { RequestLoadItemDataByID = function(id) requested[#requested + 1] = id end }
+printed = {}
+SRC.HandleSlash("4242")
+check((printed[1] or ""):find("not cached yet", 1, true) ~= nil,
+  "P11: an uncached item says so instead of 'unknown' — got: " .. tostring(printed[1]))
+check(requested[1] == 4242, "P11: the client was asked to load it")
+_G.GetItemInfo, _G.GetItemInfoInstant = hadInfo, hadInstant
+
+check(SRC.RequestItemData(2589) == true, "P11: RequestItemData uses C_Item when present")
+_G.C_Item = nil
+check(SRC.RequestItemData(2589) == false, "P11: RequestItemData is a no-op without it")
+
+-- An empty bag is an answer, not a reason to scan a hardcoded 20 slots.
+local bagCalls = 0
+_G.NUM_BAG_SLOTS = 2
+_G.C_Container = {
+  GetContainerNumSlots = function(bag) if bag == 0 then return 0 end return 4 end,
+  GetContainerItemID = function() bagCalls = bagCalls + 1 return nil end,
+}
+-- NUM_BAG_SLOTS = 2 means bags 0, 1 and 2 (backpack plus two). Bag 0 reports 0
+-- slots, bags 1 and 2 report 4, so a correct scan makes 8 calls and not 60.
+SRC.CollectItemIDs()
+check(bagCalls == 8,
+  ("P11: a 0-slot bag is not scanned to 20 (calls %d, want 8 = 0 + 4 + 4)"):format(bagCalls))
+_G.C_Container, _G.NUM_BAG_SLOTS = nil, nil
+
+-- No window is not a loot event.
+local eventsBefore = s.observed.events
+local got0, slots0 = SRC.ObserveLoot()
+check(got0 == 0 and (slots0 or 0) == 0, "P11: no window returns no slots")
+check(s.observed.events == eventsBefore,
+  "P11: no window does not count an event")
+printed = {}
+SRC.HandleSlash("loot")
+check((printed[1] or ""):find("no loot window open", 1, true) ~= nil,
+  "P11: /mp source loot says there is no window — got: " .. tostring(printed[1]))
+
+-- A secret value in the loot window is skipped, not fed to string operations.
+local SECRET_LINK = setmetatable({}, { __tostring = function() return "secret" end })
+_G.issecretvalue = function(v) return v == SECRET or v == SECRET_LINK end
+lootWindow = { { link = SECRET_LINK, guid = "Creature-0-7-7-7" } }
+local okSecret = pcall(SRC.ObserveLoot)
+check(okSecret, "P11: a secret link does not throw out of the loot read")
+_G.issecretvalue = function(v) return v == SECRET end
+lootWindow = nil
 -- Whatever the providers do, nothing without a basis may reach a caller.
 for _, id in ipairs({ 4242, 4243, 500, 501, 1234, 4321, 99999 }) do
   local r = SRC.For(id)
