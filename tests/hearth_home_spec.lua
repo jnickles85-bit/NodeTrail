@@ -123,6 +123,22 @@ do
   check(seven[4] and seven[4].name == "Tailoring",
     "A7. the seventh slot (Tailoring) is not dropped")
 
+  -- A8: only professions the character actually has. The client can name a
+  -- secondary slot it has never trained; a row at 0 / 300 is a profession
+  -- the player does not have, and the home page must not show it.
+  GetProfessions = function() return 1, 2, 3, 4 end
+  GetProfessionInfo = function(slot)
+    if slot == 1 then return "Blacksmithing", "Interface\\Icons\\Trade_BlackSmithing", 225, 300 end
+    if slot == 2 then return "Mining", "Interface\\Icons\\Trade_Mining", 230, 300 end
+    if slot == 3 then return "Engineering", "Interface\\Icons\\Trade_Engineering", 0, 300 end
+    if slot == 4 then return "Fishing", "Interface\\Icons\\Trade_Fishing", 0, 300 end
+  end
+  local actual = H.ReadProfessions()
+  check(#actual == 2,
+    ("A8. only trained professions are listed (got %d)"):format(#actual))
+  check(actual[1] and actual[1].name == "Blacksmithing" and actual[2]
+    and actual[2].name == "Mining", "A8. the two the character has are kept")
+
   -- Suggestions priority: Quest upgrade > Forager craft bridge > Urgent radar > Low bags
   FG._profs = { Blacksmithing = 225, Mining = 230 }
   local audit = GR.Audit({

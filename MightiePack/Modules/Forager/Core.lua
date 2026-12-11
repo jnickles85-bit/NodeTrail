@@ -84,8 +84,15 @@ local function readModernProfessions(out)
     if type(slot) ~= "number" then return end
     local okInfo, name, _, skill = pcall(GetProfessionInfo, slot)
     if okInfo and type(name) == "string" and FG.KNOWN_PROFS[name] then
-      out[name] = tonumber(skill) or 0
-      found = true
+      -- A slot the client names at rank 0 is a profession this character
+      -- does not have — learning one grants skill 1. Keeping it would show
+      -- a 0 / 300 row on the home page and let a gathering gate pass for a
+      -- profession that cannot gather anything.
+      local rank = tonumber(skill)
+      if rank == nil or rank > 0 then
+        out[name] = rank or 0
+        found = true
+      end
     end
   end
   take(p1)
@@ -122,7 +129,12 @@ function FG.ReadProfessions()
     local line = { pcall(GetSkillLineInfo, i) }
     if line[1] and type(line[2]) == "string" and not line[3]
       and FG.KNOWN_PROFS[line[2]] then
-      out[line[2]] = tonumber(line[5]) or 0
+      local rank = tonumber(line[5])
+      -- Same rule as the modern read: rank 0 is a profession the character
+      -- does not have (see readModernProfessions).
+      if rank == nil or rank > 0 then
+        out[line[2]] = rank or 0
+      end
     end
   end
   return out
