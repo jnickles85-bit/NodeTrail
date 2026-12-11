@@ -491,6 +491,11 @@ function TAB.Refresh(snapshotOverride, modelStale)
     if not inC and (modelStale == true or loadedModelFrame ~= modelFrame) then
       call(modelFrame, "SetUnit", "player", false, true)
       loadedModelFrame = modelFrame
+      -- The reload is spent: clear the driver's stale flag here, at the
+      -- moment of the spend (audit A-22 review), not in the driver's
+      -- flush — a flag raised while Home was closed must not survive
+      -- this reload and buy a second one on the next flush.
+      if type(H) == "table" then H._modelStale = false end
       if type(modelFrame._hearthState) == "table" then
         call(modelFrame, "SetFacing", modelFrame._hearthState.facing or 0)
       end

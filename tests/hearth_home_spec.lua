@@ -493,6 +493,69 @@ do
   end
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- F. STALE-FLAG LIFECYCLE (audit A-22 review, Hark)
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  -- The flag is cleared by Refresh at the moment it spends the reload —
+  -- not by the driver's flush, and not left behind by a Show.
+  local evOnEvent = H._eventFrame and H._eventFrame:GetScript("OnEvent")
+  local timerCalls = {}
+  local origTimer = rawget(_G, "C_Timer")
+  _G.C_Timer = {
+    After = function(delay, fn)
+      timerCalls[#timerCalls + 1] = { delay = delay, fn = fn }
+    end,
+  }
+  local origRefresh = W.HearthTab.Refresh
+  local staleSeen = {}
+  W.HearthTab.Refresh = function(snap, stale)
+    staleSeen[#staleSeen + 1] = stale
+    return origRefresh(snap, stale)
+  end
+  local model = W.HearthTab.model
+  local setUnitCount = 0
+  local origSetUnit = model.SetUnit
+  model.SetUnit = function(...) setUnitCount = setUnitCount + 1 end
+  local function flush()
+    if timerCalls[1] and type(timerCalls[1].fn) == "function" then timerCalls[1].fn() end
+    timerCalls = {}
+  end
+
+  -- A world entry flags the model stale too (a loading screen can blank it).
+  W.Open("touchstone")
+  W.SelectNav("home")
+  staleSeen = {}
+  H._refreshPending = false
+  H._modelStale = false
+  if type(evOnEvent) == "function" then evOnEvent(H._eventFrame, "PLAYER_ENTERING_WORLD") end
+  flush()
+  check(staleSeen[1] == true, "F1. PLAYER_ENTERING_WORLD flush flags the model stale")
+
+  -- Gear change with a repaint still pending, and a Show lands first:
+  -- the Show spends the flag, and the pending flush must NOT buy a
+  -- second reload when it fires.
+  W.SelectNav("home")
+  H._refreshPending = false
+  H._modelStale = false
+  timerCalls = {}
+  staleSeen = {}
+  setUnitCount = 0
+  if type(evOnEvent) == "function" then evOnEvent(H._eventFrame, "PLAYER_EQUIPMENT_CHANGED") end
+  check(H._modelStale == true, "F2. Gear change sets the stale flag")
+  W.HearthTab.Show()
+  check(setUnitCount == 1,
+    ("F3. Show spends the waiting flag on exactly one reload (got %d)"):format(setUnitCount))
+  check(H._modelStale == false, "F4. The spend clears the flag")
+  flush()
+  check(staleSeen[#staleSeen] ~= true and setUnitCount == 1,
+    ("F5. The pending flush repaints text only; no second reload (got %d)"):format(setUnitCount))
+
+  model.SetUnit = origSetUnit
+  W.HearthTab.Refresh = origRefresh
+  _G.C_Timer = origTimer
+end
+
 if failed == 0 then
   print(string.format("hearth_home_spec: %d check(s), 0 failed", checks))
   print("hearth_home_spec: ok")

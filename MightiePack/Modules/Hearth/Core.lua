@@ -492,10 +492,13 @@ do
                 if type(W.HearthTab) == "table"
                   and type(W.HearthTab.Refresh) == "function" then
                   -- The model reloads only when something that can change
-                  -- it happened since the last paint (audit A-22).
-                  local stale = H._modelStale == true
-                  H._modelStale = false
-                  pcall(W.HearthTab.Refresh, nil, stale)
+                  -- it happened since the last paint (audit A-22). The
+                  -- flag is NOT cleared here: Refresh clears it at the
+                  -- moment it spends the reload (A-22 review), so a flag
+                  -- raised while Home was closed cannot survive a Show
+                  -- and buy a second reload, and a repaint that never
+                  -- happens cannot lose it.
+                  pcall(W.HearthTab.Refresh, nil, H._modelStale == true)
                 end
               end
               if type(evf.SetScript) == "function" then
@@ -504,9 +507,14 @@ do
                   -- A-22): an equipment change in combat still has to
                   -- reload the model on the post-combat repaint.
                   if ev == "PLAYER_EQUIPMENT_CHANGED"
+                    or ev == "PLAYER_ENTERING_WORLD"
                     or (ev == "UNIT_MODEL_CHANGED" and unit == "player") then
                     H._modelStale = true
                   end
+                  -- Another unit's model change is not Home's business:
+                  -- don't even schedule the repaint (busy areas fire
+                  -- this constantly for everyone in sight).
+                  if ev == "UNIT_MODEL_CHANGED" and unit ~= "player" then return end
                   -- Never clear H._cachedSnapshot here: keep the last-good
                   -- snapshot available if combat starts before the next paint.
                   -- Skip scheduling entirely while in combat or when Home is closed.
