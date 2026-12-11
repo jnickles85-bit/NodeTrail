@@ -56,13 +56,16 @@ FG.KNOWN_PROFS = {
 }
 
 --- The modern profession API (§5.1): GetProfessions names the
---- character's profession slots (two primaries, then the secondaries)
---- and GetProfessionInfo answers (name, icon, skillLevel, ...) for a
---- slot. This is the only profession surface the Forever client has —
---- measured on build 69913, its legacy skill-line API
---- (GetNumSkillLines / GetSkillLineInfo) does not exist there, so a
---- skill-line-only read silently returns nothing in game (Jeremy's
---- Herbalism/Alchemy paladin read as professionless, Dec 2, 2026).
+--- character's profession slots — two primaries, then FIVE secondaries
+--- (audit T-R1: the client's own professions frame reads
+--- prim1, prim2, sec1..sec5, Blizzard_ProfessionsFrame). The pack used
+--- to bind six returns, the old 3.3.5 layout, so a profession in the
+--- fifth secondary slot vanished. GetProfessionInfo answers
+--- (name, icon, skillLevel, ...) for a slot. This is the only profession
+--- surface the Forever client has — measured on build 69913, its legacy
+--- skill-line API (GetNumSkillLines / GetSkillLineInfo) does not exist
+--- there, so a skill-line-only read silently returns nothing in game
+--- (Jeremy's Herbalism/Alchemy paladin read as professionless, Dec 2, 2026).
 --- Every step is guarded; any surprise leaves `out` untouched and the
 --- caller falls back. Returns true when at least one known profession
 --- was read.
@@ -70,7 +73,7 @@ local function readModernProfessions(out)
   if type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then
     return false
   end
-  local ok, p1, p2, arch, fish, cook, aid = pcall(GetProfessions)
+  local ok, p1, p2, s1, s2, s3, s4, s5 = pcall(GetProfessions)
   if not ok then return false end
   local found = false
   -- Each slot is taken explicitly, never via ipairs over a packed
@@ -87,10 +90,11 @@ local function readModernProfessions(out)
   end
   take(p1)
   take(p2)
-  take(arch)
-  take(fish)
-  take(cook)
-  take(aid)
+  take(s1)
+  take(s2)
+  take(s3)
+  take(s4)
+  take(s5)
   return found
 end
 

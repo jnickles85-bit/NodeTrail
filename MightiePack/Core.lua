@@ -203,6 +203,12 @@ end) end
 -- addon is this pack the line owns it just as plainly; the reporter does
 -- not point elsewhere when the block is ours.
 local guard = newLoaderFrame() or {}
+-- One chat line per distinct (culprit, what, event) triple, per session
+-- (audit O6): the client can fire the same block on every frame while the
+-- player holds a key, and a reporter that repeats it is the flood it
+-- reports. Keyed on the three printable values, so a different function
+-- in the same addon — the useful information — still prints.
+local reportedBlocks = {}
 for _, ev in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
   if type(guard.RegisterEvent) == "function" then
     pcall(guard.RegisterEvent, guard, ev)
@@ -211,6 +217,9 @@ end
 if type(guard.SetScript) == "function" then
   guard:SetScript("OnEvent", function(_, event, who, what)
     local culprit = tostring(who)
+    local key = culprit .. "\31" .. tostring(what) .. "\31" .. tostring(event)
+    if reportedBlocks[key] then return end
+    reportedBlocks[key] = true
     if culprit == tostring(addonName) then
       pkg.Print(("%s was blocked by the client — a protected call was refused "
         .. "(function %s). That block is ours. [%s]")
@@ -272,6 +281,51 @@ pkg.RetiredSlashAliases = {
 }
 
 SLASH_MIGHTIEPACK3 = "/mp"
+
+--- Slash-token ownership (audit T-R17).
+---
+--- WoW folds every SLASH_<COMMAND><N> global into one token table, and the
+--- last addon to publish a token wins it silently. "/mp" is exactly the
+--- sort of short alias another addon also picks, and a player who types it
+--- then gets that other window with nothing anywhere saying who took it.
+--- Before keeping a claim, look for a foreign SLASH_* global publishing the
+--- same token (the client lowercases, so the comparison does) and withdraw
+--- ours if one exists — with one chat line naming the addon, not a silent
+--- no-op. The long aliases go through the same test: a rule that only
+--- guards the short one would be a bug waiting for the next alias.
+local function slashTokenOwner(token, ourGlobals)
+  local want = tostring(token or ""):lower()
+  local g = rawget(_G, "_G")
+  if type(g) ~= "table" then g = _G end
+  if type(g) ~= "table" then return nil end
+  for name, value in pairs(g) do
+    if type(name) == "string" and name:sub(1, 6) == "SLASH_"
+      and not ourGlobals[name]
+      and type(value) == "string" and value:lower() == want then
+      return name
+    end
+  end
+  return nil
+end
+
+local ourSlashGlobals = {
+  SLASH_MIGHTIEPACK1 = true,
+  SLASH_MIGHTIEPACK2 = true,
+  SLASH_MIGHTIEPACK3 = true,
+}
+for _, claim in ipairs({
+  { global = "SLASH_MIGHTIEPACK1", token = "/mightiepack" },
+  { global = "SLASH_MIGHTIEPACK2", token = "/mpack" },
+  { global = "SLASH_MIGHTIEPACK3", token = "/mp" },
+}) do
+  local owner = slashTokenOwner(claim.token, ourSlashGlobals)
+  if owner then
+    _G[claim.global] = nil
+    pkg.Print(("%s is already registered by another addon (%s), so MightiePack "
+      .. "will not take it over. Use /mightiepack or /mpack.")
+      :format(claim.token, owner))
+  end
+end
 
 --- Is the standalone NodeTrail addon installed on this client?
 ---
@@ -500,10 +554,27 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     end
 
     local gm2 = "unknown"
-    if type(IsAddOnLoaded) == "function" then
-      local ok, loaded = pcall(IsAddOnLoaded, "GatherMate2")
-      if ok then
+    -- GatherMate2 detection (audit T-B1 / O3): on the Forever client the
+    -- global IsAddOnLoaded is nil even when the addon is loaded — the same
+    -- provider gap NodeTrailInstalled documents above. Check the modern
+    -- table first, then the legacy global, and say unknown only when
+    -- neither answered. A provider that answers false IS an answer.
+    local gm2Answered = false
+    local addonApi = rawget(_G, "C_AddOns")
+    if type(addonApi) == "table" and type(addonApi.IsAddOnLoaded) == "function" then
+      local ok, loaded = pcall(addonApi.IsAddOnLoaded, "GatherMate2")
+      if ok and loaded ~= nil then
         gm2 = loaded and "loaded" or "not loaded"
+        gm2Answered = true
+      end
+    end
+    if not gm2Answered then
+      local loadedFn = rawget(_G, "IsAddOnLoaded")
+      if type(loadedFn) == "function" then
+        local ok, loaded = pcall(loadedFn, "GatherMate2")
+        if ok and loaded ~= nil then
+          gm2 = loaded and "loaded" or "not loaded"
+        end
       end
     end
 

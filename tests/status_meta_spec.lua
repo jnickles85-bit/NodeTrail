@@ -99,6 +99,10 @@ C_AddOns = {
     if field == "Interface" then return "16001" end
     return nil
   end,
+  -- The Forever client's addon check lives HERE, not on the global
+  -- (audit T-B1 / O3): the global IsAddOnLoaded was nil on the live
+  -- client, so the status line said "unknown" for a loaded addon.
+  IsAddOnLoaded = function(n) return n == "GatherMate2" end,
 }
 GetAddOnMetadata = nil
 GetBuildInfo = nil
@@ -117,10 +121,48 @@ check(st:find("client unknown", 1, true) ~= nil,
   "(a) C_AddOns-only: client version stays unknown")
 check(st:find("locale enUS", 1, true) ~= nil,
   "(a) C_AddOns-only: locale still reads (GetLocale present)")
-check(st:find("GatherMate2: unknown", 1, true) ~= nil,
-  "(a) C_AddOns-only: GatherMate2 stays unknown (IsAddOnLoaded absent)")
+check(st:find("GatherMate2: loaded", 1, true) ~= nil,
+  "(a) C_AddOns-only: GatherMate2 reads through C_AddOns.IsAddOnLoaded (got: "
+    .. st:gsub("\n", " | ") .. ")")
 check(st:find("version unknown", 1, true) == nil,
   "(a) C_AddOns-only: no 'version unknown' line")
+
+-- ════════════════════════════════════════════════════════════════════
+-- (a2) The GatherMate2 provider chain, on its own (audit T-B1 / O3).
+--      C_AddOns first, then the legacy global, then unknown — and a
+--      provider that answers false is an answer, not a fall-through.
+-- ════════════════════════════════════════════════════════════════════
+C_AddOns = { IsAddOnLoaded = function() return false end }
+st, ok = runStatus()
+check(ok, "(a2) C_AddOns.IsAddOnLoaded answering false: no error")
+check(st:find("GatherMate2: not loaded", 1, true) ~= nil,
+  "(a2) false from C_AddOns is 'not loaded' (got: " .. st:gsub("\n", " | ") .. ")")
+
+-- No provider at all: unknown, and the status still prints.
+C_AddOns = { GetAddOnMetadata = function() return nil end }
+st, ok = runStatus()
+check(ok, "(a2) no addon-check provider: no error")
+check(st:find("GatherMate2: unknown", 1, true) ~= nil,
+  "(a2) no provider: GatherMate2 stays unknown (got: " .. st:gsub("\n", " | ") .. ")")
+
+-- C_AddOns raising falls through to the legacy global.
+C_AddOns = { IsAddOnLoaded = function() error("no addon table") end }
+IsAddOnLoaded = function(n) return n == "GatherMate2" end
+st, ok = runStatus()
+check(ok, "(a2) C_AddOns raising: no error")
+check(st:find("GatherMate2: loaded", 1, true) ~= nil,
+  "(a2) a raising C_AddOns falls through to the global (got: " .. st:gsub("\n", " | ") .. ")")
+IsAddOnLoaded = nil
+
+-- Both raising: unknown, never an error out of /mp status.
+C_AddOns = { IsAddOnLoaded = function() error("boom") end }
+IsAddOnLoaded = function() error("boom") end
+st, ok = runStatus()
+check(ok, "(a2) both providers raising: no error")
+check(st:find("GatherMate2: unknown", 1, true) ~= nil,
+  "(a2) both raising: unknown (got: " .. st:gsub("\n", " | ") .. ")")
+IsAddOnLoaded = nil
+C_AddOns = nil
 
 -- ════════════════════════════════════════════════════════════════════
 -- (b) The legacy shape: only the global GetAddOnMetadata (pre-C_AddOns).
