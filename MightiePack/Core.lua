@@ -603,6 +603,16 @@ SlashCmdList.MIGHTIEPACK = function(msg)
         pkg.Print(line)
       end
     end
+    -- The source layer's counters (Modules/Sources): how much of what the pack
+    -- can see it can actually explain, and how often this client was willing to
+    -- name a loot source at all. That second number is what the next phase is
+    -- built on, so it prints here rather than living in a file nobody opens.
+    if type(pkg.SourcesProbeLine) == "function" then
+      local ok, line = pcall(pkg.SourcesProbeLine)
+      if ok and type(line) == "string" and line ~= "" then
+        pkg.Print(line)
+      end
+    end
     if type(pkg.GearRadarProbeLine) == "function" then
       local ok, line = pcall(pkg.GearRadarProbeLine)
       if ok and type(line) == "string" and line ~= "" then
@@ -705,11 +715,21 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     else
       pkg.Print("spirit calibration unavailable (SpiritCal module did not load)")
     end
+  elseif first == "source" then
+    -- The source layer's console surface (Modules/Sources). It is the only
+    -- thing that may say where an item comes from, so the dispatch is here
+    -- rather than on a second slash: one entry point, one vocabulary.
+    if type(pkg.Sources) == "table" and type(pkg.Sources.HandleSlash) == "function" then
+      pkg.Sources.HandleSlash(rest)
+    else
+      pkg.Print("sources unavailable (Sources module did not load)")
+    end
   else
     -- keep the historical usage line verbatim (existing callers/tests
     -- rely on it).
     pkg.Print("/mpack [options|status]")
     pkg.Print("/mpack cal [status|clear|cancel] — measure your Spirit casting-regen slope")
+    pkg.Print("/mpack source <link|id> — where this client says an item comes from (or `audit`)")
     pkg.Print("/mpack offspec [spec|off] — pick a secondary spec for off-spec upgrade hints")
     pkg.Print("/mpack texcheck — report which Phase 2 art textures this client carries")
     pkg.Print("/mpack bug — open the bug report form (no upload — copy and paste into Discord)")
