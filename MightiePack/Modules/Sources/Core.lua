@@ -99,7 +99,7 @@ local function store()
   if type(s.schema) ~= "number" then s.schema = SRC.SCHEMA end
   local o = s.observed
   if type(o) ~= "table" then o = {} s.observed = o end
-  for _, field in ipairs({ "events", "named", "unnamed", "no_api", "dropped", "refused_cap" }) do
+  for _, field in ipairs({ "events", "named", "unnamed", "no_api", "dropped", "refused_cap", "deduped" }) do
     if type(o[field]) ~= "number" then o[field] = 0 end
   end
   return s
@@ -130,46 +130,75 @@ end
 -- ── The item's own facts, as the client will tell them ──────────────────────
 -- Not a source: reachability facts. Used by Describe, by the audit, and by any
 -- provider that needs the item's level/quality/slot to reason about it.
+--
+-- TWO CALLS, TWO SHAPES, and they are not alike. The client's own generated API
+-- docs (Blizzard_APIDocumentationGenerated/ItemDocumentation.lua) say:
+--
+--   C_Item.GetItemInfoInstant(itemInfo) -> itemID, itemType, itemSubType,
+--       itemEquipLoc, icon (fileID), classID, subClassID        -- seven values,
+--       no name, no link, no quality, no levels, no price
+--   C_Item.GetItemInfo(itemInfo) -> itemName, itemLink, itemQuality, itemLevel,
+--       itemMinLevel, itemType, itemSubType, itemStackCount, itemEquipLoc,
+--       itemTexture, sellPrice, classID, subclassID, bindType, ...
+--
+-- The first build of this file read the instant call in the GetItemInfo order,
+-- which stored the itemType string ("Armor") as the item's link, the icon file
+-- ID as its required level, and never set equipLoc at all — and because the link
+-- was already "filled", the real link from GetItemInfo was skipped. Only
+-- equipLoc, classID and subClassID are taken from the instant call now; every
+-- other field comes from the full read, where it is defined.
 function SRC.Item(itemID)
   if type(itemID) ~= "number" or itemID <= 0 then return nil end
   if safeIsSecret(itemID) then return nil end
 
   local facts = { itemID = itemID }
 
-  local instant = rawget(_G, "GetItemInfoInstant")
-  if type(instant) == "function" then
-    local ok, name, link, quality, itemLevel, reqLevel, classID, subclassID, _, equipLoc =
-      pcall(instant, itemID)
-    if ok then
-      if not safeIsSecret(name) and type(name) == "string" and name ~= "" then facts.name = name end
-      if not safeIsSecret(link) and type(link) == "string" and link ~= "" then facts.link = link end
-      if type(quality) == "number" then facts.quality = quality end
-      if type(itemLevel) == "number" then facts.itemLevel = itemLevel end
-      if type(reqLevel) == "number" then facts.reqLevel = reqLevel end
-      if type(classID) == "number" then facts.classID = classID end
-      if type(subclassID) == "number" then facts.subclassID = subclassID end
-      if type(equipLoc) == "string" then facts.equipLoc = equipLoc end
+  local cinfo = rawget(_G, "C_Item")
+  local instantFn = (type(cinfo) == "table" and type(cinfo.GetItemInfoInstant) == "function"
+    and cinfo.GetItemInfoInstant) or rawget(_G, "GetItemInfoInstant")
+  if type(instantFn) == "function" then
+    -- pcall offsets: r[1] is ok, so itemType is 3, itemSubType 4, itemEquipLoc 5,
+    -- icon 6, classID 7, subClassID 8.
+    local r = { pcall(instantFn, itemID) }
+    if r[1] then
+      if not safeIsSecret(r[3]) and type(r[3]) == "string" and r[3] ~= "" then
+        facts.itemType = r[3]
+      end
+      if not safeIsSecret(r[4]) and type(r[4]) == "string" and r[4] ~= "" then
+        facts.subtype = r[4]
+      end
+      if not safeIsSecret(r[5]) and type(r[5]) == "string" and r[5] ~= "" then
+        facts.equipLoc = r[5]
+      end
+      if type(r[7]) == "number" then facts.classID = r[7] end
+      if type(r[8]) == "number" then facts.subclassID = r[8] end
     end
   end
 
-  -- sellPrice is the client's own vendor value (the 11th return of the 3.3.5
-  -- GetItemInfo shape — r[12] below, because r[1] is pcall's own ok). It is NOT a
-  -- vendor location and is never reported as one.
-  local cinfo = rawget(_G, "C_Item")
-  local infoFn = (type(cinfo) == "table" and type(cinfo.GetItemInfo) == "function" and cinfo.GetItemInfo)
-    or rawget(_G, "GetItemInfo")
+  -- The full read. Positions are the documented ones above, shifted by pcall's
+  -- own ok: r[2] name, r[3] link, r[4] quality, r[5] itemLevel, r[6] reqLevel,
+  -- r[7] itemType, r[8] subtype, r[10] equipLoc, r[12] sellPrice, r[13] classID,
+  -- r[14] subclassID. A client that answers with fewer values leaves the tail
+  -- nil, which reads as "the client did not say" rather than as a zero.
+  local infoFn = (type(cinfo) == "table" and type(cinfo.GetItemInfo) == "function"
+    and cinfo.GetItemInfo) or rawget(_G, "GetItemInfo")
   if type(infoFn) == "function" then
-    -- Read by position into a table rather than a long return list: a client that
-    -- answers with fewer values leaves the tail nil, which reads as "the client
-    -- did not say", and the positions stay legible.
     local r = { pcall(infoFn, itemID) }
     if r[1] then
       if facts.name == nil and not safeIsSecret(r[2])
         and type(r[2]) == "string" and r[2] ~= "" then facts.name = r[2] end
       if facts.link == nil and not safeIsSecret(r[3])
         and type(r[3]) == "string" and r[3] ~= "" then facts.link = r[3] end
-      if type(r[8]) == "string" and r[8] ~= "" then facts.subtype = r[8] end
+      if facts.quality == nil and type(r[4]) == "number" then facts.quality = r[4] end
+      if facts.itemLevel == nil and type(r[5]) == "number" then facts.itemLevel = r[5] end
+      if facts.reqLevel == nil and type(r[6]) == "number" then facts.reqLevel = r[6] end
+      if facts.equipLoc == nil and not safeIsSecret(r[10])
+        and type(r[10]) == "string" and r[10] ~= "" then facts.equipLoc = r[10] end
+      -- sellPrice is the client's own vendor value. It is NOT a vendor location
+      -- and is never reported as one.
       if type(r[12]) == "number" and r[12] > 0 then facts.sellPrice = r[12] end
+      if facts.classID == nil and type(r[13]) == "number" then facts.classID = r[13] end
+      if facts.subclassID == nil and type(r[14]) == "number" then facts.subclassID = r[14] end
     end
   end
 
@@ -218,10 +247,17 @@ function SRC.Record(itemID, name, sourceKind, zone)
     local n = 0
     for _ in pairs(byKey) do n = n + 1 end
     if n >= SRC.MAX_PER_ITEM then
-      local weakestKey, weakestN = nil, math.huge
+      -- Evict the weakest record, and among equals the one nobody has seen for
+      -- longest. `pairs` order is arbitrary — two sources seen once each would
+      -- otherwise lose whichever the table happened to yield first, which is a
+      -- coin toss deciding what the player's own history forgets.
+      local weakestKey, weakestN, weakestLast
       for k, r in pairs(byKey) do
         local rn = (type(r) == "table" and type(r.n) == "number") and r.n or 0
-        if rn < weakestN then weakestKey, weakestN = k, rn end
+        local rl = (type(r) == "table" and type(r.last) == "number") and r.last or 0
+        if weakestKey == nil or rn < weakestN or (rn == weakestN and rl < weakestLast) then
+          weakestKey, weakestN, weakestLast = k, rn, rl
+        end
       end
       if weakestKey then byKey[weakestKey] = nil end
       s.observed.dropped = s.observed.dropped + 1
@@ -251,18 +287,62 @@ local function lootSourceName(slot)
   return nil, "empty"
 end
 
-local function lootSourceKind(slot)
+local function lootSourceGuid(slot)
   local fn = rawget(_G, "GetLootSourceInfo")
   if type(fn) ~= "function" then return nil end
   local ok, first = pcall(fn, slot)
   if not ok then return nil end
-  -- The classic GUID shapes: Creature-0-… for a corpse, GameObject-… for a node
-  -- or chest. Anything else is not interpreted.
+  -- Identity, not a label: the GUID shapes are Creature-0-… for a corpse and
+  -- GameObject-… for a node or chest. Anything else is used for neither identity
+  -- nor kind — a number or a display name here would be a guess about what it is.
   if type(first) == "string" then
-    if first:find("^Creature%-") then return "drop" end
-    if first:find("^GameObject%-") then return "object" end
+    if first:find("^Creature%-") or first:find("^GameObject%-") then return first end
   end
   return nil
+end
+
+local function kindFromGuid(guid)
+  if type(guid) ~= "string" then return nil end
+  if guid:find("^Creature%-") then return "drop" end
+  if guid:find("^GameObject%-") then return "object" end
+  return nil
+end
+
+-- One corpse, counted once. A reopened body with loot still on it — or a second
+-- `/mp source loot` on the same open window — used to record the same items again
+-- and bump `n`, which would have inflated the one number this layer exists to
+-- make trustworthy.
+--
+-- Two session-only sets, never saved:
+--   _seenByGuid     (guid .. ":" .. itemID) — a given source pays once per
+--                    session, however many times the window is opened.
+--   _seenThisWindow (itemID) — a client that will not name a GUID still gets one
+--                    record per window, cleared when the window closes.
+SRC.MAX_SEEN_KEYS = 5000
+SRC._seenByGuid = {}
+SRC._seenThisWindow = {}
+
+local function alreadyRecorded(guid, itemID)
+  if guid then
+    local key = guid .. ":" .. tostring(itemID)
+    if SRC._seenByGuid[key] then return true end
+    -- Bounded: a long session that loots everything must not grow an ever-set.
+    local n = 0
+    for _ in pairs(SRC._seenByGuid) do n = n + 1 end
+    if n >= SRC.MAX_SEEN_KEYS then SRC._seenByGuid = {} end
+    SRC._seenByGuid[key] = true
+    return false
+  end
+  local key = tostring(itemID)
+  if SRC._seenThisWindow[key] then return true end
+  SRC._seenThisWindow[key] = true
+  return false
+end
+
+--- The window closed: the no-GUID set starts again. Public so a spec can drive
+--- the same transition the event does.
+function SRC.EndLootWindow()
+  SRC._seenThisWindow = {}
 end
 
 local function itemIDFromLink(link)
@@ -300,21 +380,29 @@ function SRC.ObserveLoot()
     local okL, link = pcall(linkFn, i)
     local itemID = okL and itemIDFromLink(link) or nil
     if itemID then
-      local name, why = lootSourceName(i)
-      if not name then
-        name, why = lootSourceName()   -- the no-argument shape
-      end
-      if s then
-        if why == "no_api" then
-          s.observed.no_api = s.observed.no_api + 1
-        elseif name then
-          s.observed.named = s.observed.named + 1
-        else
-          s.observed.unnamed = s.observed.unnamed + 1
+      local guid = lootSourceGuid(i)
+      if alreadyRecorded(guid, itemID) then
+        -- The read is not repeated: the counters below count OBSERVATIONS, and a
+        -- duplicate is not one. It is counted, though, so a window that keeps
+        -- reopening is visible rather than silently ignored.
+        if s then s.observed.deduped = s.observed.deduped + 1 end
+      else
+        local name, why = lootSourceName(i)
+        if not name then
+          name, why = lootSourceName()   -- the no-argument shape
         end
-      end
-      if SRC.Record(itemID, name, lootSourceKind(i), zone) then
-        recorded = recorded + 1
+        if s then
+          if why == "no_api" then
+            s.observed.no_api = s.observed.no_api + 1
+          elseif name then
+            s.observed.named = s.observed.named + 1
+          else
+            s.observed.unnamed = s.observed.unnamed + 1
+          end
+        end
+        if SRC.Record(itemID, name, kindFromGuid(guid), zone) then
+          recorded = recorded + 1
+        end
       end
     end
   end
@@ -323,6 +411,11 @@ end
 
 -- ── Providers ──────────────────────────────────────────────────────────────
 SRC.providers = {}
+
+--- How many provider answers have been refused for having no basis. A counter,
+--- not a store: it exists so a broken adapter is visible in `/mp status` and the
+--- audit instead of quietly costing the chain its turn.
+SRC.badBasisAnswers = 0
 
 --- Register a provider. `fn(itemID, facts)` returns a record with a `basis`,
 --- or nil. Registering the same name twice replaces it, so a reload or a test
@@ -398,6 +491,13 @@ SRC.AddProvider("observed", observedBest)
 SRC.AddProvider("pack", packRow)
 
 --- The one answer for one item: a record with a basis, or nil + the reason.
+---
+-- A provider that answers without a basis is COUNTED (SRC.badBasisAnswers) and the
+-- chain keeps walking: a later provider may still have a cited answer, and
+-- stopping at the first malformed one would let a broken registered adapter
+-- silence a shipped row behind it. `provider_without_basis` is the answer only
+-- when nothing further answered — and the answer itself is still never returned,
+-- which is the rule that matters.
 function SRC.For(itemID)
   -- Secret first: a secret value on this client is not a number, and calling it
   -- "no item" would hide the one reason the caller most needs to hear.
@@ -405,18 +505,20 @@ function SRC.For(itemID)
   if type(itemID) ~= "number" or itemID <= 0 then return nil, "no_item" end
 
   local facts = SRC.Item(itemID)
+  local sawBadBasis = false
   for _, p in ipairs(SRC.providers) do
     local ok, rec = pcall(p.fn, itemID, facts)
     if ok and type(rec) == "table" then
-      -- THE DOCTRINE. A provider answer without a checkable basis is refused
-      -- here, at the one seam every caller passes through.
       if type(rec.basis) ~= "string" or rec.basis:match("^%s*$") then
-        return nil, "provider_without_basis"
+        SRC.badBasisAnswers = SRC.badBasisAnswers + 1
+        sawBadBasis = true
+      else
+        rec.provider = p.name
+        return rec
       end
-      rec.provider = p.name
-      return rec
     end
   end
+  if sawBadBasis then return nil, "provider_without_basis" end
   return nil, "no_source_known"
 end
 
@@ -479,9 +581,16 @@ end
 --- Ask the chain about a list of item ids and count the answers. This is the
 --- number the source layer's gate is written against: of everything the pack can
 --- see, how much of it can the pack explain?
+---
+--- NAMED vs UNNAMED. An observation the client would not name ("unnamed|unknown")
+--- still proves the item was looted — but it cannot tell the player where to go,
+--- and counting it as coverage made the headline flatter than the truth. The
+--- headline percentage is now named-only; both halves are reported so the
+--- difference stays visible. `SRC.For` is unchanged: an unnamed observation is
+--- still a real answer to "have I seen this".
 function SRC.Audit(itemIDs)
   local report = {
-    asked = 0, sourced = 0, refused = 0,
+    asked = 0, sourced = 0, sourced_named = 0, sourced_unnamed = 0, refused = 0,
     byCode = {}, byKind = {}, byProvider = {}, providers = #SRC.providers,
   }
   if type(itemIDs) ~= "table" then return report end
@@ -491,6 +600,12 @@ function SRC.Audit(itemIDs)
       local rec, code = SRC.For(itemID)
       if rec then
         report.sourced = report.sourced + 1
+        local named = type(rec.name) == "string" and rec.name ~= ""
+        if named then
+          report.sourced_named = report.sourced_named + 1
+        else
+          report.sourced_unnamed = report.sourced_unnamed + 1
+        end
         local kind = rec.kind or "unknown"
         report.byKind[kind] = (report.byKind[kind] or 0) + 1
         local p = rec.provider or "?"
@@ -532,15 +647,27 @@ function SRC.CollectItemIDs()
 
   local numBag = rawget(_G, "NUM_BAG_SLOTS")   -- a client constant, read rather than referenced
   local containerFn = rawget(_G, "C_Container")
-  local getItemID
+  local getItemID, numSlotsFn
   if type(containerFn) == "table" and type(containerFn.GetContainerItemID) == "function" then
     getItemID = containerFn.GetContainerItemID
   elseif type(rawget(_G, "GetContainerItemID")) == "function" then
     getItemID = rawget(_G, "GetContainerItemID")
   end
+  -- The bag's own size, not a guessed 20: a 16-slot bag read to 20 wastes four
+  -- calls per bag, and a 24-slot one (or a bank bag) would be read short.
+  if type(containerFn) == "table" and type(containerFn.GetContainerNumSlots) == "function" then
+    numSlotsFn = containerFn.GetContainerNumSlots
+  elseif type(rawget(_G, "GetContainerNumSlots")) == "function" then
+    numSlotsFn = rawget(_G, "GetContainerNumSlots")
+  end
   if type(getItemID) == "function" and type(numBag) == "number" then
     for bag = 0, numBag do
-      for slot = 1, 20 do
+      local slots = 20   -- only when the client will not state a size
+      if numSlotsFn then
+        local okS, numSlots = pcall(numSlotsFn, bag)
+        if okS and type(numSlots) == "number" and numSlots > 0 then slots = numSlots end
+      end
+      for slot = 1, slots do
         local ok, id = pcall(getItemID, bag, slot)
         if ok and type(id) == "number" and id > 0 and not safeIsSecret(id) then add(id) end
       end
@@ -569,8 +696,15 @@ end
 -- before anything draws them.
 local function itemIDFromArg(arg)
   if type(arg) ~= "string" then return nil end
-  local fromLink = arg:match("item:(%d+)")
+  -- The hyperlink shape first (`|Hitem:1234:...`), then a plain pasted item
+  -- string (`item:1234:0:0:...`, which is what /script and chat copy produce),
+  -- then bare digits. A `|Hcurrency:` or `|Hquest:` link matches neither and is
+  -- refused: those ids are not item ids, and recording one as a source would be a
+  -- wrong answer with a citation.
+  local fromLink = arg:match("%|Hitem:(%d+)")
   if fromLink then return tonumber(fromLink) end
+  local pasted = arg:match("^%s*item:(%d+)")
+  if pasted then return tonumber(pasted) end
   local bare = arg:match("^%s*(%d+)%s*$")
   if bare then return tonumber(bare) end
   return nil
@@ -606,17 +740,20 @@ function SRC.HandleSlash(rest)
       return
     end
     local r = SRC.Audit(ids)
-    local pct = math.floor(r.sourced * 100 / math.max(r.asked, 1) + 0.5)
-    pkg.Print(("source audit: %d item(s) asked, %d with a known source (%d%%), %d refused")
-      :format(r.asked, r.sourced, pct, r.refused))
+    local pct = math.floor(r.sourced_named * 100 / math.max(r.asked, 1) + 0.5)
+    pkg.Print(("source audit: %d item(s) asked, %d with a named source (%d%%), %d unnamed, %d refused")
+      :format(r.asked, r.sourced_named, pct, r.sourced_unnamed, r.refused))
     if next(r.byKind) then pkg.Print("  by kind: " .. sortedPairsText(r.byKind)) end
     if next(r.byCode) then pkg.Print("  refused: " .. sortedPairsText(r.byCode)) end
     local names = {}
     for _, p in ipairs(SRC.providers) do names[#names + 1] = p.name end
     pkg.Print("  providers: " .. table.concat(names, ", "))
     local _, _, o = SRC.Stats()
-    pkg.Print(("  loot reads: %d named, %d unnamed, %d no-api, over %d event(s)")
-      :format(o.named or 0, o.unnamed or 0, o.no_api or 0, o.events or 0))
+    pkg.Print(("  loot reads: %d named, %d unnamed, %d no-api, %d duplicate(s) skipped, over %d event(s)")
+      :format(o.named or 0, o.unnamed or 0, o.no_api or 0, o.deduped or 0, o.events or 0))
+    if (SRC.badBasisAnswers or 0) > 0 then
+      pkg.Print(("  %d provider answer(s) refused for having no basis"):format(SRC.badBasisAnswers))
+    end
     return
   end
 
@@ -671,11 +808,18 @@ function SRC.EnableRuntime()
   SRC.events = events
   if type(events.SetScript) == "function" then
     pcall(events.SetScript, events, "OnEvent", function(_, event)
-      if event == "LOOT_OPENED" then pcall(SRC.ObserveLoot) end
+      if event == "LOOT_OPENED" then
+        pcall(SRC.ObserveLoot)
+      elseif event == "LOOT_CLOSED" then
+        -- The no-GUID half of the dedupe is per window; the GUID half is per
+        -- session and deliberately survives the close.
+        SRC.EndLootWindow()
+      end
     end)
   end
   if type(events.RegisterEvent) == "function" then
     pcall(events.RegisterEvent, events, "LOOT_OPENED")
+    pcall(events.RegisterEvent, events, "LOOT_CLOSED")
   end
   SRC._runtime = true
   return true

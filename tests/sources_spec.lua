@@ -107,6 +107,45 @@ check(SRC.providers[1] and SRC.providers[1].name == "observed",
   "P1: the observation store answers first")
 check(SRC.providers[2] and SRC.providers[2].name == "pack",
   "P1: the shipped rows answer second")
+check((SRC.badBasisAnswers or 0) == 0, "P1: the bad-basis counter starts at zero")
+
+-- ── P1b: the two item reads have DIFFERENT shapes ───────────────────────────
+-- The client's generated docs (Blizzard_APIDocumentationGenerated/ItemDocumentation.lua):
+--   GetItemInfoInstant -> itemID, itemType, itemSubType, itemEquipLoc, icon,
+--                         classID, subClassID                       (seven, no name)
+--   GetItemInfo        -> name, link, quality, itemLevel, reqLevel, type, subType,
+--                         stack, equipLoc, icon, sellPrice, classID, subclassID, …
+-- The first build read the instant call in the full read's order, which put
+-- "Armor" in facts.link, the icon file ID in reqLevel, and left equipLoc unset.
+local instantCalls, infoCalls = 0, 0
+_G.GetItemInfoInstant = function(id)
+  instantCalls = instantCalls + 1
+  return id, "Armor", "Plate", "INVTYPE_CHEST", 135008, 4, 4
+end
+_G.GetItemInfo = function(id)
+  infoCalls = infoCalls + 1
+  return "Bronze Cuirass", "|Hitem:2851:0:0:0:0:0:0|h[Bronze Cuirass]|h|r", 2, 42, 37,
+    "Armor", "Plate", 1, "INVTYPE_CHEST", 135008, 4500, 4, 4, 1
+end
+local facts = SRC.Item(2851)
+check(type(facts) == "table", "P1b: Item() answers for a known id")
+check(facts and type(facts.link) == "string" and facts.link:find("%|Hitem:2851", 1) ~= nil,
+  "P1b: the link is the real link, not the itemType — got: " .. tostring(facts and facts.link))
+check(facts and facts.link ~= "Armor",
+  "P1b: 'Armor' is never stored as the link")
+check(facts and facts.reqLevel == 37,
+  ("P1b: reqLevel is the required level (37), not the icon file ID — got %s")
+    :format(tostring(facts and facts.reqLevel)))
+check(facts and facts.equipLoc == "INVTYPE_CHEST",
+  "P1b: equipLoc is set at all — got " .. tostring(facts and facts.equipLoc))
+check(facts and facts.classID == 4 and facts.subclassID == 4,
+  "P1b: classID and subclassID come through")
+check(facts and facts.itemType == "Armor" and facts.subtype == "Plate",
+  "P1b: itemType and subtype are kept apart")
+check(facts and facts.quality == 2 and facts.itemLevel == 42 and facts.sellPrice == 4500,
+  "P1b: quality, itemLevel and sellPrice come from the full read")
+check(instantCalls >= 1 and infoCalls >= 1,
+  ("P1b: both reads were actually made (%d instant, %d full)"):format(instantCalls, infoCalls))
 
 -- ── P3 (before P2 needs a clean chain): the refusal vocabulary ─────────────
 local rec, code = SRC.For(nil)
@@ -132,6 +171,22 @@ SRC.AddProvider("emptybasis", function() return { kind = "drop", basis = "  " } 
 rec, code = SRC.For(4243)
 check(rec == nil and code == "provider_without_basis",
   "P2: a whitespace-only basis is refused (got " .. tostring(code) .. ")")
+
+-- A malformed answer no longer STOPS the chain: a later provider with a real
+-- citation still answers, and the malformed one is counted on the module. (The
+-- old behaviour returned at once, so one broken registered adapter could silence
+-- a shipped row behind it.)
+local badBefore = SRC.badBasisAnswers
+SRC.AddProvider("goodlast", function(id)
+  if id ~= 4242 then return nil end
+  return { kind = "drop", name = "Good Source", basis = "spec:goodlast" }
+end)
+rec, code = SRC.For(4242)
+check(rec ~= nil and rec.provider == "goodlast",
+  "P2: a compliant answer after a malformed one is the answer (got "
+    .. tostring(rec and rec.provider) .. ", " .. tostring(code) .. ")")
+check(SRC.badBasisAnswers > badBefore,
+  ("P2: the malformed answer is counted (%d -> %d)"):format(badBefore, SRC.badBasisAnswers))
 
 -- ── P5: order, append, replace ─────────────────────────────────────────────
 -- The bare providers registered above are now ahead of nothing: they were
@@ -252,6 +307,28 @@ check(s.observed.refused_cap == capBefore + 1,
   ("P6: the refusal is counted (%d -> %d)"):format(capBefore, s.observed.refused_cap))
 SRC.MAX_ITEMS = saved
 
+-- Among EQUAL counts the eviction takes the record nobody has seen for longest.
+-- `pairs` order is arbitrary, so the old rule could forget the newer of two
+-- single sightings on a coin toss.
+NOW = NOW + 100
+SRC.Record(610, "Old Source", "drop", "Zone")          -- n=1, last = T+100
+NOW = NOW + 100
+SRC.Record(610, "New Source", "drop", "Zone")          -- n=1, last = T+200
+for i = 1, SRC.MAX_PER_ITEM - 2 do
+  NOW = NOW + 100
+  SRC.Record(610, "Strong " .. i, "drop", "Zone")      -- n=1 ...
+  NOW = NOW + 100
+  SRC.Record(610, "Strong " .. i, "drop", "Zone")      -- ... then n=2, seen twice
+end
+NOW = NOW + 100
+SRC.Record(610, "Newest Source", "drop", "Zone")       -- forces one eviction
+check(s.seen[610]["drop|Old Source|Zone"] == nil,
+  "P6: among equal counts the oldest last-seen is the one evicted")
+check(s.seen[610]["drop|New Source|Zone"] ~= nil,
+  "P6: the more recently seen equal-count record survives")
+check(s.seen[610]["drop|Newest Source|Zone"] ~= nil, "P6: the new record is kept")
+NOW = 1000000000
+
 -- ── P7: the loot hook ──────────────────────────────────────────────────────
 lootWindow = {
   { link = "|Hitem:1234:0:0:0:0:0:0:0|h[Linen Cloth]|h|r", source = "Defias Pillager", guid = "Creature-0-1-2-3-4-5" },
@@ -265,6 +342,28 @@ check(type(s.seen[1234]) == "table", "P7: the looted item is in the store")
 local rec1234 = s.seen[1234]["drop|Defias Pillager|Westfall"]
 check(rec1234 ~= nil, "P7: creature loot records kind=drop with the zone")
 check(s.observed.events >= 1, "P7: the event is counted")
+
+-- One corpse, counted once. The window read twice (LOOT_OPENED and then
+-- `/mp source loot`), and the same corpse reopened, both used to bump `n`.
+local dedupeBefore = s.observed.deduped
+local nBefore = rec1234.n
+check(SRC.ObserveLoot() == 0, "P7: re-reading the same open window records nothing")
+check(s.observed.deduped == dedupeBefore + 1,
+  ("P7: the duplicate is counted (%d -> %d)"):format(dedupeBefore, s.observed.deduped))
+check(rec1234.n == nBefore, ("P7: n does not move on a duplicate (still %d)"):format(rec1234.n))
+printed = {}
+SRC.HandleSlash("loot")
+check(s.observed.deduped >= dedupeBefore + 2,
+  "P7: /mp source loot obeys the same dedupe as the event")
+check(rec1234.n == nBefore, "P7: the console command does not inflate n either")
+
+-- Same body, reopened later in the session: still one observation.
+SRC.EndLootWindow()
+lootWindow = {
+  { link = "|Hitem:1234:0:0:0:0:0:0:0|h[Linen Cloth]|h|r", guid = "Creature-0-1-2-3-4-5" },
+}
+check(SRC.ObserveLoot() == 0, "P7: a reopened corpse with the same GUID records nothing")
+check(rec1234.n == nBefore, "P7: the reopened corpse leaves n alone")
 
 -- A source API that answers nothing: the observation is still recorded (the item
 -- and the zone are facts), and the miss is counted rather than dropped.
@@ -315,10 +414,23 @@ local report = SRC.Audit({ 500, 501, 4244, 99999, 0, "not a number" })
 check(report.asked == 4, ("P9: only real ids are asked (%d)"):format(report.asked))
 check(report.sourced == 3 and report.refused == 1,
   ("P9: sourced %d, refused %d"):format(report.sourced, report.refused))
+check(report.sourced_named == 3 and report.sourced_unnamed == 0,
+  ("P9: three named answers split as named %d / unnamed %d")
+    :format(report.sourced_named, report.sourced_unnamed))
 check(report.byProvider.observed == 1, "P9: the observation is attributed")
 check(report.byProvider.pack == 1, "P9: the shipped row is attributed")
 check(report.byProvider.late == 1, "P9: the appended provider is attributed")
 check(report.byCode.no_source_known == 1, "P9: the refusal is attributed by code")
+
+-- The unnamed observation from P7 (item 4321) is a real answer, but NOT coverage:
+-- it cannot tell anyone where to go. One named + one unnamed = 50%, not 100%.
+local split = SRC.Audit({ 500, 4321 })
+check(split.asked == 2 and split.sourced == 2,
+  ("P9: both are answered (%d asked, %d sourced)"):format(split.asked, split.sourced))
+check(split.sourced_named == 1 and split.sourced_unnamed == 1,
+  ("P9: named %d / unnamed %d"):format(split.sourced_named, split.sourced_unnamed))
+check(math.floor(split.sourced_named * 100 / split.asked + 0.5) == 50,
+  "P9: the headline is 50% — named only, not the 100% an unnamed sighting would claim")
 
 -- ── P10: SavedVariables discipline ─────────────────────────────────────────
 local toc = io.open(root .. "/MightiePack/MightiePack.toc", "r")
@@ -353,6 +465,31 @@ printed = {}
 SRC.HandleSlash("notanitem")
 check((printed[1] or ""):find("give an item link", 1, true) ~= nil,
   "console: junk is refused in words — got: " .. tostring(printed[1]))
+-- Item ids are read from the ITEM hyperlink shape, a pasted item string, or bare
+-- digits; a currency or quest link is not an item and is refused rather than
+-- silently answered with the wrong thing.
+printed = {}
+SRC.HandleSlash("|Hcurrency:392|h[Some Token]|h")
+check((printed[1] or ""):find("give an item link", 1, true) ~= nil,
+  "console: a currency link is not an item — got: " .. tostring(printed[1]))
+printed = {}
+SRC.HandleSlash("|Hquest:55:0|h[Quest]|h")
+check((printed[1] or ""):find("give an item link", 1, true) ~= nil,
+  "console: a quest link is not an item — got: " .. tostring(printed[1]))
+printed = {}
+SRC.HandleSlash("item:1234:0:0:0:0:0:0")
+check((printed[1] or ""):find("item 1234", 1, true) ~= nil,
+  "console: a pasted item string still answers — got: " .. tostring(printed[1]))
+
+-- ── The doctrine, over the whole chain ─────────────────────────────────────
+-- Whatever the providers do, nothing without a basis may reach a caller.
+for _, id in ipairs({ 4242, 4243, 500, 501, 1234, 4321, 99999 }) do
+  local r = SRC.For(id)
+  if r ~= nil then
+    check(type(r.basis) == "string" and r.basis:match("^%s*$") == nil,
+      "P2: no answer reaches a caller without a basis (item " .. id .. ")")
+  end
+end
 
 if failed == 0 then
   print(("sources_spec: ok (%d checks)"):format(checks))
