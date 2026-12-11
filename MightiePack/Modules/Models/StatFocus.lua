@@ -133,13 +133,40 @@ SF.PROBES = {
 -- fallback needs it when a spec carries the client word.
 local ROLE_ALIAS = { TANK = "spell", HEALER = "spell", DAMAGER = "melee" }
 
+-- Display words. ChestAdvisor.buildSpec publishes the profile's own name
+-- (`profileLabel`, `name`) — "Holy", "Discipline", "Arms" — and a
+-- `classDisplay` that is already the client's title-cased class ("Priest").
+-- Only when all of those are absent do we fall back to the raw class token,
+-- and then we title-case it ourselves rather than shout PRIEST in the strip.
+local function titleCase(s)
+  if type(s) ~= "string" or s == "" then return nil end
+  return s:sub(1, 1):upper() .. s:sub(2):lower()
+end
+
 local function specLabel(spec)
-  return tostringSafe(spec.label)
+  return tostringSafe(spec.profileLabel)
+    or tostringSafe(spec.name)
+    or tostringSafe(spec.label)
     or tostringSafe(spec.specName)
-    or tostringSafe(spec.key)
-    or tostringSafe(spec.class)
+    or titleCase(tostringSafe(spec.key))
+    or tostringSafe(spec.classDisplay)
+    or titleCase(tostringSafe(spec.class))
     or "?"
 end
+
+-- The context is a MODE the models judge in (Touchstone's "Gear for"), not a
+-- place, so it is only ever echoed — but echoed capitalised, because it sits
+-- beside a spec name in the strip.
+SF.CONTEXT_LABELS = { leveling = "Leveling", dungeon = "Dungeon", raid = "Raid" }
+
+local function contextLabel(ctx)
+  local s = tostringSafe(ctx)
+  if s == nil then return nil end
+  return SF.CONTEXT_LABELS[string.lower(s)] or titleCase(s)
+end
+
+SF.SpecLabel = specLabel
+SF.ContextLabel = contextLabel
 
 local function pickModel(spec)
   local models = pkg.Models
@@ -186,11 +213,13 @@ function SF.OrderFallback(spec)
   for i = 1, math.min(3, #order) do seek[#seek + 1] = { key = order[i], label = order[i] } end
   for i = 4, math.min(6, #order) do helpful[#helpful + 1] = { key = order[i], label = order[i] } end
 
+  local ctxRaw = tostringSafe(spec.context) or "leveling"
   return {
     source = "order",
     model = nil,
     specName = specLabel(spec),
-    context = tostringSafe(spec.context) or "leveling",
+    context = ctxRaw,
+    contextLabel = contextLabel(ctxRaw),
     regime = nil,
     seek = seek,
     helpful = helpful,
@@ -325,11 +354,13 @@ function SF.Evaluate(spec, totals)
     end
   end
 
+  local ctxRaw = liveContext or tostringSafe(spec.context) or "leveling"
   return {
     source = "live",
     model = modelKey,
     specName = specLabel(spec),
-    context = liveContext or tostringSafe(spec.context) or "leveling",
+    context = ctxRaw,
+    contextLabel = contextLabel(ctxRaw),
     regime = regimeFor(modelKey, positive, capped, totals),
     seek = seek,
     helpful = helpful,
