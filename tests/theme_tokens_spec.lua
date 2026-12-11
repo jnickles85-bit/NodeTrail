@@ -121,6 +121,11 @@ local WINDOW_FILES = {
   "Window.lua",
   "Window/TouchstoneTab.lua",
   "Window/ForagerTab.lua",
+  -- Extended (audit V1, Dec 11, 2026): the Phase 4/5 pages. The list had
+  -- gone stale — the guard passed while the two newest pages carried
+  -- literals of their own.
+  "Window/HearthTab.lua",
+  "Window/GearRadarTab.lua",
   "Options.lua",
   "BugReport.lua",
   -- Extended (audit round 2, V-B): the loader, the error handler, the XP
@@ -202,6 +207,36 @@ check(#offenders == 0, "no colour/texture literals in the window files (found "
 -- palette came from somewhere else and this pass measured nothing.
 local themeText = readFile(root .. "/MightiePack/Theme.lua") or ""
 check(themeText:find("%d%.%d%d%d"), "Theme.lua is the one file that states colour values")
+
+-- ── A2b. The Phase 4/5 pages answer to the same guard (audit V1) ──────────
+-- HearthTab and GearRadarTab joined WINDOW_FILES above after the Dec 11
+-- audit found the list had gone stale — the guard passed while the two
+-- newest pages carried literals. Their former literals now live in T.tex:
+-- the Home stat-tile icons and the icon bevel crop.
+if type(T) == "table" and type(T.tex) == "table" then
+  check(T.tex.tileGold == "Interface\\Icons\\INV_Misc_Coin_01",
+    "T.tex.tileGold states the Home gold tile's icon")
+  check(T.tex.tileRadar == "Interface\\Icons\\INV_Chest_Plate06",
+    "T.tex.tileRadar states the Home radar tile's icon")
+  check(T.tex.tileBags == "Interface\\Icons\\INV_Misc_Bag_08",
+    "T.tex.tileBags states the Home bags tile's icon")
+  check(T.tex.tileUpgrades == "Interface\\Icons\\INV_Misc_Book_09",
+    "T.tex.tileUpgrades states the Home upgrades tile's icon")
+  local crop = T.tex.iconCrop
+  check(type(crop) == "table" and crop[1] == 0.08 and crop[2] == 0.92
+    and crop[3] == 0.08 and crop[4] == 0.92,
+    "T.tex.iconCrop states the icon bevel crop (0.08, 0.92, 0.08, 0.92)")
+end
+
+-- The Forager answer panel's bottom clearance is the pin button's height,
+-- read from its size token — not a bare 22 riding in a spacing sum
+-- (audits A-12 / V2-pin).
+local foragerText = readFile(root .. "/MightiePack/Window/ForagerTab.lua") or ""
+check(foragerText:find("T.space.sm + 22", 1, true) == nil,
+  "ForagerTab's answer clearance carries no bare 22")
+local _, pinReads = foragerText:gsub('sizeToken%("pinButtonH", 22%)', "")
+check(pinReads >= 3,
+  "ForagerTab reads the pinButtonH token at the button and both clearance sites")
 
 -- ── A3. The ITEM LIST reads the same token file ───────────────────────────
 -- mira's note on the card: the row model's spacing belongs WITH the list's
