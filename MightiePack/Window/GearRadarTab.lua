@@ -19,6 +19,9 @@ local ROW_H = 44
 local ROW_GAP = 6
 local ICON_SIZE = 28
 local TILE_H = 46
+-- Phase 4 PR #4: the Stat Focus strip's height. One line of "small" text plus
+-- the theme's xs above and below, so it reads as a plaque rather than a band.
+local FOCUS_H = 32
 
 -- Phase 4 PR #3: the one-click "Farm <Material>" affordance on each slot card.
 -- FARM_BTN_H is one grid step (T.space.lg = 24) so it centres inside ROW_H = 44
@@ -52,6 +55,9 @@ end
 
 local panel, titleFS, subFS, refreshBtn
 local tiles = {}
+-- The Stat Focus strip and its three chained text runs (prefix / seek / helpful).
+local focusStrip, focusPre, focusSeek, focusHelp
+local focusData = nil
 local scrollFrame, scrollChild
 local rowPool = {}
 local scrollOffset = 0
@@ -108,6 +114,107 @@ end
 
 local function paintAllTiles()
   for key in pairs(tiles) do paintTile(key, false) end
+end
+
+-- ---------------------------------------------------------------------------
+-- Stat Focus strip (Phase 4 PR #4).
+--
+-- One line, live, between the summary tiles and the rule. Every word comes from
+-- pkg.Models.StatFocus, which in turn only ever reports margins the pack's own
+-- models (Physical / Tank / Caster / Healer v2) produced against live totals —
+-- so this strip cannot contradict a Touchstone tooltip. When there is no live
+-- reading it says so instead of guessing; see StatFocus's header for the rule.
+-- ---------------------------------------------------------------------------
+
+local function joinLabels(list, max)
+  local out = {}
+  for i, e in ipairs(list or {}) do
+    if max and i > max then break end
+    out[#out + 1] = tostring(e.label)
+  end
+  return table.concat(out, ", ")
+end
+
+local function statFocusModel()
+  local models = (type(pkg) == "table") and pkg.Models or nil
+  local SF = type(models) == "table" and models.StatFocus or nil
+  if type(SF) == "table" and type(SF.ReadLive) == "function" then return SF end
+  return nil
+end
+
+local function paintFocus()
+  if type(focusStrip) ~= "table" then return end
+  local SF = statFocusModel()
+  if SF == nil then call(focusStrip, "Hide") return end
+  local ok, res = pcall(SF.ReadLive)
+  if not ok or type(res) ~= "table" then call(focusStrip, "Hide") return end
+  focusData = res
+  call(focusStrip, "Show")
+
+  local ctx = type(res.context) == "string" and res.context or ""
+  local prefix = "Stat Focus (" .. tostring(res.specName or "?")
+  if ctx ~= "" then prefix = prefix .. " \194\183 " .. ctx end
+  prefix = prefix .. "):"
+
+  local seekTxt = joinLabels(res.seek, 4)
+  local helpTxt = joinLabels(res.helpful, 4)
+  -- The unmeasured Spirit hint rides on the trailing run: the theme has no
+  -- per-clause colouring on a single FontString, and a fourth run anchored after
+  -- a right-bounded run would start at the strip's own edge.
+  local calTxt = joinLabels(res.unmeasured, 1)
+  if calTxt ~= "" then
+    helpTxt = (helpTxt ~= "" and (helpTxt .. " \194\183 ") or "") .. "Spirit: /mp cal"
+  end
+
+  if type(focusPre) == "table" then call(focusPre, "SetText", prefix) end
+  if type(focusSeek) == "table" then
+    call(focusSeek, "SetText", (seekTxt ~= "" and ("Seek: " .. seekTxt)) or "Seek: none")
+  end
+  if type(focusHelp) == "table" then
+    call(focusHelp, "SetText", (helpTxt ~= "" and ("\194\183 Helpful: " .. helpTxt)) or "")
+  end
+end
+
+local function paintFocusTooltip()
+  local gt = rawget(_G, "GameTooltip")
+  local res = focusData
+  if type(gt) ~= "table" or type(res) ~= "table" then return end
+
+  gt:SetOwner(focusStrip, "ANCHOR_RIGHT")
+  gt:ClearLines()
+
+  local hr, hg, hb = T.R("accent")
+  local tr, tg, tb = T.R("text")
+  local mr, mg, mb = T.R("textMuted")
+  local dr, dg, db = T.R("textDim")
+
+  local head = "Stat Focus \226\128\148 " .. tostring(res.specName or "?")
+    .. " (" .. tostring(res.context or "?")
+    .. (type(res.regime) == "string" and (", " .. res.regime) or "") .. ")"
+  gt:AddLine(head, hr, hg, hb)
+
+  local function block(title, list)
+    if type(list) ~= "table" or #list == 0 then return end
+    gt:AddLine(" ")
+    gt:AddLine(title, tr, tg, tb)
+    for i, e in ipairs(list) do
+      if i <= 4 then gt:AddLine("   " .. tostring(e.label), mr, mg, mb) end
+    end
+  end
+  block("Seek first:", res.seek)
+  block("Also helpful:", res.helpful)
+  block("Capped / low value:", res.capped)
+  if type(res.unmeasured) == "table" and #res.unmeasured > 0 then
+    gt:AddLine(" ")
+    gt:AddLine("Unmeasured:", tr, tg, tb)
+    gt:AddLine("   Spirit \226\128\148 type /mp cal to measure your casting regen slope", dr, dg, db)
+  end
+
+  gt:AddLine(" ")
+  gt:AddLine(res.source == "live"
+    and "Derived from your live gear totals via Touchstone's models"
+    or "Class stat order (live totals unavailable)", dr, dg, db)
+  gt:Show()
 end
 
 local function applyScroll()
@@ -262,7 +369,43 @@ local function ensurePanel()
     end
   end
 
-  local ruleTop = tileTop + TILE_H + T.space.sm
+  -- Stat Focus strip: one compact plaque between the summary tiles and the
+  -- rule. Built from the same card tokens as the slot rows so it reads as part
+  -- of the list, not as a fifth tile.
+  local focusTop = tileTop + TILE_H + T.space.sm
+  focusStrip = T.Panel(panel, { kind = "Button", bg = "cardBg", edge = "cardLine" })
+  if type(focusStrip) == "table" then
+    call(focusStrip, "SetHeight", FOCUS_H)
+    call(focusStrip, "SetPoint", "TOPLEFT", panel, "TOPLEFT", 0, -focusTop)
+    call(focusStrip, "SetPoint", "TOPRIGHT", panel, "TOPRIGHT", 0, -focusTop)
+    call(focusStrip, "EnableMouse", true)
+
+    focusPre = T.Text(focusStrip, "small", "accent", "")
+    if type(focusPre) == "table" then
+      call(focusPre, "SetPoint", "LEFT", focusStrip, "LEFT", T.space.sm, 0)
+      call(focusPre, "SetWordWrap", false)
+    end
+    focusSeek = T.Text(focusStrip, "small", "hearthCream", "")
+    if type(focusSeek) == "table" then
+      call(focusSeek, "SetPoint", "LEFT", focusPre or focusStrip, "RIGHT", T.space.xs, 0)
+      call(focusSeek, "SetWordWrap", false)
+    end
+    focusHelp = T.Text(focusStrip, "small", "textMuted", "")
+    if type(focusHelp) == "table" then
+      call(focusHelp, "SetPoint", "LEFT", focusSeek or focusStrip, "RIGHT", T.space.xs, 0)
+      call(focusHelp, "SetPoint", "RIGHT", focusStrip, "RIGHT", -T.space.sm, 0)
+      call(focusHelp, "SetJustifyH", "LEFT")
+      call(focusHelp, "SetWordWrap", false)
+    end
+
+    call(focusStrip, "SetScript", "OnEnter", function() paintFocusTooltip() end)
+    call(focusStrip, "SetScript", "OnLeave", function()
+      local gt = rawget(_G, "GameTooltip")
+      if type(gt) == "table" then call(gt, "Hide") end
+    end)
+  end
+
+  local ruleTop = focusTop + FOCUS_H + T.space.sm
   local listRule = T.Rule(panel, "sectionRule")
   if type(listRule) == "table" then
     call(listRule, "SetPoint", "TOPLEFT", panel, "TOPLEFT", 0, -ruleTop)
@@ -412,6 +555,10 @@ local function ensurePanel()
   TAB.subFS = subFS
   TAB.tiles = tiles
   TAB.rows = rowPool
+  TAB.focusStrip = focusStrip
+  TAB.focusPre = focusPre
+  TAB.focusSeek = focusSeek
+  TAB.focusHelp = focusHelp
   return panel
 end
 
@@ -434,6 +581,7 @@ function TAB.Refresh(auditOverride)
       if type(e.farmBtn) == "table" then call(e.farmBtn, "Hide") end
       call(e.card, "Hide")
     end
+    if type(focusStrip) == "table" then call(focusStrip, "Hide") end
     return false
   end
   lastReport = report
@@ -444,6 +592,7 @@ function TAB.Refresh(auditOverride)
   if tiles.enchant and tiles.enchant.value then call(tiles.enchant.value, "SetText", tostring(report.unenchantedCount or 0)) end
   if tiles.clean and tiles.clean.value then call(tiles.clean.value, "SetText", tostring(report.cleanCount or 0)) end
   paintAllTiles()
+  paintFocus()
 
   local allSlots = type(report.slots) == "table" and report.slots or {}
   local list = {}

@@ -246,6 +246,51 @@ do
       .. " " .. tostring(tr.width) .. "x" .. tostring(tr.height)
       .. ", panel=" .. tostring(pr.top) .. ".." .. tostring(pr.bottom) .. " " .. tostring(pr.width) .. "x" .. tostring(pr.height) .. ")")
 
+  -- The Stat Focus strip: a real plaque between the tiles and the rule, painted
+  -- from whatever pkg.Models.StatFocus reports (stubbed here so this spec owns
+  -- the PAINTING path and stat_focus_spec.lua owns the reading).
+  do
+    local saved = pkg.Models.StatFocus
+    pkg.Models.StatFocus = {
+      ReadLive = function()
+        return {
+          source = "live", model = "physical", specName = "Arms", context = "raid",
+          regime = "building hit",
+          seek = { { key = "Hit", label = "Hit", margin = 0.0100 },
+                   { key = "Strength", label = "Strength", margin = 0.0080 } },
+          helpful = { { key = "Crit", label = "Crit", margin = 0.0030 } },
+          capped = {},
+          unmeasured = {},
+        }
+      end,
+    }
+    W.GearRadarTab.Refresh()
+    local fr = C.Rect(W.GearRadarTab.focusStrip)
+    local tr2 = C.Rect(W.GearRadarTab.tiles.urgent.frame)
+    check(fr.width > 0 and fr.height > 0
+        and fr.top <= pr.top and fr.bottom >= pr.bottom,
+      "C15. Stat Focus strip is a real, sized rect inside panel bounds ("
+        .. tostring(fr.width) .. "x" .. tostring(fr.height) .. ")")
+    check(tr2.bottom >= fr.top,
+      "C16. the strip sits BELOW the summary tiles (tile bottom " .. tostring(tr2.bottom)
+        .. " vs strip top " .. tostring(fr.top) .. ")")
+    check(W.GearRadarTab.focusStrip:IsShown() == true,
+      "C17. the strip shows once a reading exists")
+    local seekTxt = tostring(W.GearRadarTab.focusSeek:GetText() or "")
+    local preTxt = tostring(W.GearRadarTab.focusPre:GetText() or "")
+    check(seekTxt:find("Seek:", 1, true) ~= nil and seekTxt:find("Hit", 1, true) ~= nil,
+      "C18. the strip names the seek tier (got '" .. seekTxt .. "')")
+    check(preTxt:find("Arms", 1, true) ~= nil and preTxt:find("raid", 1, true) ~= nil,
+      "C19. the prefix names the spec and the context (got '" .. preTxt .. "')")
+    -- no reading -> the strip hides rather than showing a stale or empty plaque
+    pkg.Models.StatFocus = { ReadLive = function() return nil end }
+    W.GearRadarTab.Refresh()
+    check(W.GearRadarTab.focusStrip:IsShown() == false,
+      "C20. with no reading the strip hides cleanly")
+    pkg.Models.StatFocus = saved
+    W.GearRadarTab.Refresh()
+  end
+
   -- Clicking a summary tile filters & highlights matching slots (including multi-flag slots),
   -- and clicking the same tile again clears the filter!
   local function shownCardCount()

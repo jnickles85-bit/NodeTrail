@@ -45,6 +45,7 @@ Modules/Models/Caster.lua
 Modules/Models/Healer.lua
 Modules/Models/TooltipPhrasing.lua
 Modules/Models/SpiritCal.lua
+Modules/Models/StatFocus.lua
 BugReport.lua
 Options.lua
 Window.lua
