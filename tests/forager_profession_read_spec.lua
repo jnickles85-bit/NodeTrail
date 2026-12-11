@@ -104,6 +104,28 @@ end
 check(profsA2.Tailoring == 90,
   "shape A2: the fifth secondary (the seventh return) is no longer dropped")
 
+-- ── Shape A3: a slot the client names but the character has not trained ──
+-- The client can answer a secondary slot with a name and skill 0. A
+-- profession at 0 is not one the character has: it must not reach the home
+-- page as a 0 / 300 row, and it must not satisfy a gathering gate (a 0-rank
+-- Mining cannot mine anything).
+GetProfessions = function() return 3, 5, 6, 7, 8 end
+GetProfessionInfo = function(slot)
+  if slot == 3 then return "Herbalism", 0, 275, 300, 0, 0, 0, 0 end
+  if slot == 5 then return "Alchemy", 0, 300, 300, 0, 0, 0, 0 end
+  if slot == 6 then return "Skinning", 0, 0, 300, 0, 0, 0, 0 end
+  if slot == 7 then return "Fishing", 0, 0, 300, 0, 0, 0, 0 end
+  if slot == 8 then return "Mining", 0, 0, 300, 0, 0, 0, 0 end
+  return nil
+end
+local profsA3 = FG.ReadProfessions()
+check(countKeys(profsA3) == 2,
+  "shape A3: only trained professions are kept (got " .. countKeys(profsA3) .. ")")
+check(profsA3.Skinning == nil and profsA3.Fishing == nil and profsA3.Mining == nil,
+  "shape A3: a slot named at rank 0 is not a profession the character has")
+check(FG.IsRelevant(D.ByName["Copper Ore"], profsA3) == false,
+  "shape A3: 0-rank Mining does not make ore relevant")
+
 -- Jeremy's case: the paladin's herbs are HIS (above the divider)...
 check(FG.IsRelevant(D.ByName["Peacebloom"], profsA),
   "shape A: the paladin is relevant to his herbs")
@@ -127,6 +149,7 @@ local lines = {
   { name = "Professions", header = true, rank = 0, temp = 0 },
   { name = "Skinning", rank = 137, temp = 999 },
   { name = "Herbalism", rank = 275, temp = 888 },
+  { name = "Mining", rank = 0, temp = 0 },
   { name = "Swords", rank = 55, temp = 777 },
 }
 GetNumSkillLines = function() return #lines end
@@ -144,6 +167,8 @@ check(profsB.Herbalism == 275,
   "shape B: Herbalism read at 275, not its temp points (888) — got "
     .. tostring(profsB.Herbalism))
 check(profsB.Swords == nil, "shape B: a weapon skill is not a profession")
+check(profsB.Mining == nil,
+  "shape B: a skill line at rank 0 is not a profession the character has")
 check(countKeys(profsB) == 2, "shape B: headers and non-professions are filtered out")
 
 if failed == 0 then

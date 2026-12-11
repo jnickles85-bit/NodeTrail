@@ -98,8 +98,18 @@ end
 local function ensureDB()
   local db = rawget(_G, "ChestAdvisorDB")
   if type(db) ~= "table" then
-    db = {}
-    rawset(_G, "ChestAdvisorDB", db)
+    -- Audit O7 follow-up: the same repair Modules.lua's guard makes, made
+    -- here too because this path is reachable while Touchstone is inert and
+    -- that guard never runs. The corrupt value is kept under `_corrupt`, one
+    -- line is said, and the replacement carries the vendored seed's shape
+    -- (`role = {}`) rather than a bare {}.
+    local repaired = (db ~= nil) and { _corrupt = db, role = {} } or { role = {} }
+    rawset(_G, "ChestAdvisorDB", repaired)
+    if db ~= nil and type(pkg) == "table" and type(pkg.Print) == "function" then
+      pkg.Print("ChestAdvisorDB was not a table; the old value was kept under "
+        .. "ChestAdvisorDB._corrupt and the store was reset.")
+    end
+    return repaired
   end
   return db
 end

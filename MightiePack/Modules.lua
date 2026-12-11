@@ -193,10 +193,24 @@ pkg.RegisterModule("Touchstone", {
     -- { role = {} }`, which keeps any non-nil corrupt value alive, and several
     -- of its writers (`ChestAdvisorDB.bagMark = ...`, `ChestAdvisorDB.log =
     -- {}`) assign into the table without a type check. Pack-owned: no patch,
-    -- no vendored edit. The replacement carries the seed's own `role` key —
-    -- the vendored body's only first-run default — because a bare {} would be
-    -- a table missing the one key the store starts with, and its readers
-    -- would then fail exactly where the corrupt value did.
+    -- no vendored edit.
+    --
+    -- Two things this guard deliberately does NOT claim. `role = {}` is shape,
+    -- not a requirement: every vendored role read guards itself and the role
+    -- writer seeds the key, so a bare {} would work — it is carried because it
+    -- is the shape the seed hands over.
+    --
+    -- And the nil branch is a load-order guard, not a game bug being fixed:
+    -- the vendored file seeds the store at file load (ChestAdvisor.lua:140),
+    -- and where the client restores SavedVariables before that file runs, the
+    -- seed's `or` keeps the restored table instead of replacing it. Either
+    -- order, in game Enable meets a table. touchstone_fold_spec pins the nil
+    -- branch because the harness never loads that file, so a store created as
+    -- {} there makes Enable run twice — the instrument that would catch a real
+    -- load-order change.
+    -- The other two pack-owned paths into this store (Modules/OffSpec and
+    -- Modules/Models/SpiritCal) repair it the same way on their own, because
+    -- both are reachable while Touchstone is inert and this guard cannot run.
     if ChestAdvisorDB ~= nil and type(ChestAdvisorDB) ~= "table" then
       local badChest = ChestAdvisorDB
       ChestAdvisorDB = { _corrupt = badChest, role = {} }

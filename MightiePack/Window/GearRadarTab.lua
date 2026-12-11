@@ -7,6 +7,16 @@
 
 local _, pkg = ...
 
+--- The command to tell the player to type: the alias the pack still owns, so
+--- the tab never points at a token another addon took (audit T-R17). SlashShort
+--- rather than SlashCommand: it keeps `/mp` while `/mp` is ours.
+local function slashCommand()
+  if type(pkg) == "table" and type(pkg.SlashShort) == "string" then
+    return pkg.SlashShort
+  end
+  return "/mp"
+end
+
 local W = pkg.Window
 local T = pkg.Theme
 local GR = pkg.GearRadar
@@ -164,7 +174,7 @@ local function paintFocus()
   -- a right-bounded run would start at the strip's own edge.
   local calTxt = joinLabels(res.unmeasured, 1)
   if calTxt ~= "" then
-    helpTxt = (helpTxt ~= "" and (helpTxt .. " \194\183 ") or "") .. "Spirit: /mp cal"
+    helpTxt = (helpTxt ~= "" and (helpTxt .. " \194\183 ") or "") .. "Spirit: " .. slashCommand() .. " cal"
   end
 
   if type(focusPre) == "table" then call(focusPre, "SetText", prefix) end
@@ -208,7 +218,7 @@ local function paintFocusTooltip()
   if type(res.unmeasured) == "table" and #res.unmeasured > 0 then
     gt:AddLine(" ")
     gt:AddLine("Unmeasured:", tr, tg, tb)
-    gt:AddLine("   Spirit \226\128\148 type /mp cal to measure your casting regen slope", dr, dg, db)
+    gt:AddLine("   Spirit \226\128\148 type " .. slashCommand() .. " cal to measure your casting regen slope", dr, dg, db)
   end
 
   gt:AddLine(" ")

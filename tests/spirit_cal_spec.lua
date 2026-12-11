@@ -151,6 +151,28 @@ check("Clear wipes spiritCal", rawget(_G, "ChestAdvisorDB").spiritCal == nil)
 check("Clear bumps judge epoch", (ca._judgeEpoch or 0) > epoch)
 
 -- ---------------------------------------------------------------------------
+-- 2b. A corrupt store (audit O7 follow-up). SpiritCal is reachable while
+--     Touchstone is inert, so it cannot lean on Modules.lua's guard: meeting
+--     a string where the store should be, it must repair rather than write
+--     into the string and lose the value silently.
+-- ---------------------------------------------------------------------------
+do
+  local good = rawget(_G, "ChestAdvisorDB")
+  for i = #messages, 1, -1 do messages[i] = nil end
+  rawset(_G, "ChestAdvisorDB", "junk-value")
+  check("SpiritCal repairs a corrupt store",
+    SC.Store(0.0375, { level = 44, talents = "35/0/0" }) == true)
+  local repaired = rawget(_G, "ChestAdvisorDB")
+  check("corrupt value kept under _corrupt",
+    type(repaired) == "table" and repaired._corrupt == "junk-value")
+  check("spiritCal written into the repaired store",
+    type(repaired) == "table" and type(repaired.spiritCal) == "table"
+      and repaired.spiritCal.slope == 0.0375)
+  check("one line says the store was reset", #messages == 1)
+  rawset(_G, "ChestAdvisorDB", good)
+end
+
+-- ---------------------------------------------------------------------------
 -- 3. Fingerprint / aura / combat / secret readers
 -- ---------------------------------------------------------------------------
 
@@ -175,6 +197,15 @@ check("Install wraps ChestAdvisor._totals", SC.Install(ca) == true and ca._mpSpi
 local t = ca._totals()
 check("no slope before calibration", t.spiritSlopeCasting == nil and t.spiritSlope == nil)
 check("ProbeLine unmeasured", SC.ProbeLine() == "spirit cal: unmeasured (type /mp cal to measure)")
+
+-- ProbeLine names the alias the pack actually owns (audit T-R17): on a clean
+-- client that is `/mp` (pkg.SlashShort), and once /mp has been withdrawn the
+-- prompt has to move with it instead of naming a dead command.
+pkg.SlashShort = "/mightiepack"
+check("ProbeLine follows the surviving alias",
+  SC.ProbeLine() == "spirit cal: unmeasured (type /mightiepack cal to measure)",
+  SC.ProbeLine())
+pkg.SlashShort = nil
 
 local palSpec = { class = "PALADIN", weightsKey = "holy", role = "healer",
                   context = "dungeon", level = 44 }

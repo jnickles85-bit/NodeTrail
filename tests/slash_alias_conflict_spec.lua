@@ -80,8 +80,14 @@ check(SLASH_MIGHTIEPACK1 == "/mightiepack",
   "(a) the long aliases nobody else wants are still registered")
 check(SLASH_MIGHTIEPACK2 == "/mpack", "(a) /mpack is still registered")
 check(chatHas("/mp"), "(a) one chat line names the token the pack did not take")
-check(chatHas("SLASH_MINIMAPBUTTON1") or chatHas("another addon"),
+check(chatHas("another addon"),
   "(a) the line says another addon owns it")
+check(not chatHas("SLASH_"),
+  "(a) the line never prints the raw SLASH_ global")
+check(chatHas("Use /mightiepack or /mpack."),
+  "(a) the line recommends the aliases that were actually kept")
+check(not chatHas("Use /mp."),
+  "(a) the line does not recommend the alias it just withdrew")
 
 -- ════════════════════════════════════════════════════════════════════
 -- (b) A clean client: the pack keeps all three of its tokens.
@@ -107,6 +113,107 @@ loadCore()
 check(SLASH_MIGHTIEPACK3 == nil,
   "(c) a token is matched case-insensitively (got " .. tostring(SLASH_MIGHTIEPACK3) .. ")")
 SLASH_OTHERADDON2 = nil
+
+-- ════════════════════════════════════════════════════════════════════
+-- (d) Two of the three tokens are foreign: the advice names only what is
+--     left, never a withdrawn alias.
+-- ════════════════════════════════════════════════════════════════════
+SLASH_OTHERADDON3 = "/mpack"
+SLASH_OTHERADDON4 = "/MP"
+SLASH_MIGHTIEPACK1, SLASH_MIGHTIEPACK2, SLASH_MIGHTIEPACK3 = nil, nil, nil
+for i = #chat, 1, -1 do chat[i] = nil end
+local pkgD = loadCore()
+check(SLASH_MIGHTIEPACK2 == nil and SLASH_MIGHTIEPACK3 == nil,
+  "(d) both taken tokens are withdrawn")
+check(SLASH_MIGHTIEPACK1 == "/mightiepack", "(d) the free token is kept")
+check(chatHas("Use /mightiepack."),
+  "(d) the advice names the only alias still kept")
+check(not chatHas("Use /mightiepack or /mpack"), "(d) a withdrawn alias is never recommended")
+check(pkgD.SlashCommand == "/mightiepack",
+  "(d) help follows the surviving alias (got " .. tostring(pkgD.SlashCommand) .. ")")
+SLASH_OTHERADDON3, SLASH_OTHERADDON4 = nil, nil
+
+-- ════════════════════════════════════════════════════════════════════
+-- (e) Every token is foreign: no "Use ..." advice that would be wrong —
+--     the line says plainly that no alias is left, and promises no route
+--     the pack cannot keep (it ships no keybind and no button of its own).
+-- ════════════════════════════════════════════════════════════════════
+SLASH_OTHERADDON5 = "/mightiepack"
+SLASH_OTHERADDON6 = "/mpack"
+SLASH_OTHERADDON7 = "/mp"
+SLASH_MIGHTIEPACK1, SLASH_MIGHTIEPACK2, SLASH_MIGHTIEPACK3 = nil, nil, nil
+for i = #chat, 1, -1 do chat[i] = nil end
+local pkgE = loadCore()
+check(SLASH_MIGHTIEPACK1 == nil and SLASH_MIGHTIEPACK2 == nil
+  and SLASH_MIGHTIEPACK3 == nil, "(e) every foreign token is withdrawn")
+check(chatHas("No alias of its own is left"), "(e) the line says no alias is left")
+check(not chatHas("minimap button"), "(e) the line does not promise a button this pack does not ship")
+check(not chatHas("Use /"), "(e) no alias is recommended when none is kept")
+check(pkgE.SlashCommand == "/mpack",
+  "(e) help still prints something rather than nil (got " .. tostring(pkgE.SlashCommand) .. ")")
+SLASH_OTHERADDON5, SLASH_OTHERADDON6, SLASH_OTHERADDON7 = nil, nil, nil
+
+-- ════════════════════════════════════════════════════════════════════
+-- (f) The culprit is named when the global's base matches an installed
+--     addon, and "another addon" is kept when it does not.
+-- ════════════════════════════════════════════════════════════════════
+local addonNames = { "MightiePack", "Healium", "Touchstone" }
+GetNumAddOns = function() return #addonNames end
+GetAddOnName = function(i) return addonNames[i] end
+SLASH_HEALIUM1 = "/mp"
+SLASH_MIGHTIEPACK1, SLASH_MIGHTIEPACK2, SLASH_MIGHTIEPACK3 = nil, nil, nil
+for i = #chat, 1, -1 do chat[i] = nil end
+loadCore()
+check(chatHas("the addon Healium"),
+  "(f) the line names the addon whose SLASH_ global holds the token")
+SLASH_HEALIUM1 = nil
+GetNumAddOns, GetAddOnName = nil, nil
+SLASH_MINIMAPBUTTON9 = "/mp"
+SLASH_MIGHTIEPACK1, SLASH_MIGHTIEPACK2, SLASH_MIGHTIEPACK3 = nil, nil, nil
+for i = #chat, 1, -1 do chat[i] = nil end
+loadCore()
+check(chatHas("another addon") and not chatHas("SLASH_MINIMAPBUTTON9"),
+  "(f) an unmatched global falls back to 'another addon', never the raw global")
+SLASH_MINIMAPBUTTON9 = nil
+
+-- ════════════════════════════════════════════════════════════════════
+-- (g) Two addons publish the same token. The client binds one handler
+--     and exposes no way to learn which, so the line must not assert an
+--     owner it cannot know — and pairs() order would make that name
+--     differ between installs.
+-- ════════════════════════════════════════════════════════════════════
+local pairNames = { "MightiePack", "Aaa", "Zzz" }
+GetNumAddOns = function() return #pairNames end
+GetAddOnName = function(i) return pairNames[i] end
+SLASH_AAA1 = "/mp"
+SLASH_ZZZ1 = "/mp"
+SLASH_MIGHTIEPACK1, SLASH_MIGHTIEPACK2, SLASH_MIGHTIEPACK3 = nil, nil, nil
+for i = #chat, 1, -1 do chat[i] = nil end
+loadCore()
+check(chatHas("another addon"),
+  "(g) two claimants read as 'another addon' (got '" .. table.concat(chat, " | ") .. "')")
+check(not chatHas("the addon Aaa") and not chatHas("the addon Zzz"),
+  "(g) neither claimant is asserted as the owner")
+SLASH_AAA1, SLASH_ZZZ1 = nil, nil
+GetNumAddOns, GetAddOnName = nil, nil
+
+-- ════════════════════════════════════════════════════════════════════
+-- (h) Text that already said `/mp` keeps saying `/mp` while `/mp` is
+--     ours. pkg.SlashCommand prefers `/mpack` for the usage block, so the
+--     prompts get their own field: a clean client's wording must not
+--     change, and only a lost `/mp` may change it.
+-- ════════════════════════════════════════════════════════════════════
+for i = #chat, 1, -1 do chat[i] = nil end
+local pkgH = loadCore()
+check(pkgH.SlashCommand == "/mpack", "(h) the usage block still prefers /mpack")
+check(pkgH.SlashShort == "/mp",
+  "(h) the prompts keep /mp on a clean client (got " .. tostring(pkgH.SlashShort) .. ")")
+SLASH_OTHERADDON8 = "/mp"
+SLASH_MIGHTIEPACK1, SLASH_MIGHTIEPACK2, SLASH_MIGHTIEPACK3 = nil, nil, nil
+local pkgI = loadCore()
+check(pkgI.SlashShort == "/mpack",
+  "(h) a lost /mp moves the prompts to the surviving alias (got " .. tostring(pkgI.SlashShort) .. ")")
+SLASH_OTHERADDON8 = nil
 
 if failed > 0 then
   io.stderr:write(("slash_alias_conflict_spec: %d failure(s)\n"):format(failed))
