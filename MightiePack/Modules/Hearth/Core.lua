@@ -472,6 +472,7 @@ do
               H._eventFrame = evf
               for _, ev in ipairs({
                 "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED",
+                "UNIT_MODEL_CHANGED",
                 "PLAYER_LEVEL_UP", "PLAYER_XP_UPDATE",
                 "PLAYER_MONEY", "BAG_UPDATE_DELAYED", "QUEST_LOG_UPDATE",
                 "SKILL_LINES_CHANGED", "PLAYER_REGEN_ENABLED",
@@ -490,11 +491,22 @@ do
                 local W = pkg.Window
                 if type(W.HearthTab) == "table"
                   and type(W.HearthTab.Refresh) == "function" then
-                  pcall(W.HearthTab.Refresh)
+                  -- The model reloads only when something that can change
+                  -- it happened since the last paint (audit A-22).
+                  local stale = H._modelStale == true
+                  H._modelStale = false
+                  pcall(W.HearthTab.Refresh, nil, stale)
                 end
               end
               if type(evf.SetScript) == "function" then
-                pcall(evf.SetScript, evf, "OnEvent", function()
+                pcall(evf.SetScript, evf, "OnEvent", function(_, ev, unit)
+                  -- Flag model staleness BEFORE the skips below (audit
+                  -- A-22): an equipment change in combat still has to
+                  -- reload the model on the post-combat repaint.
+                  if ev == "PLAYER_EQUIPMENT_CHANGED"
+                    or (ev == "UNIT_MODEL_CHANGED" and unit == "player") then
+                    H._modelStale = true
+                  end
                   -- Never clear H._cachedSnapshot here: keep the last-good
                   -- snapshot available if combat starts before the next paint.
                   -- Skip scheduling entirely while in combat or when Home is closed.

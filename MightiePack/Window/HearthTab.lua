@@ -55,6 +55,7 @@ end
 
 local panel, titleFS, subFS, refreshBtn
 local portraitBox, portraitScene, modelFrame, rotateFS
+local loadedModelFrame -- the model frame that has had its SetUnit (audit A-22)
 local rightCol, charNameFS, charMetaFS, charGuildFS
 local xpMetaFS, xpCavity, xpFill, xpTurnIn
 local tiles = {}
@@ -472,7 +473,7 @@ local function ensurePanel()
 end
 
 --- Repaint the Adventurer's Hearth panel from the live (or cached in-combat) snapshot.
-function TAB.Refresh(snapshotOverride)
+function TAB.Refresh(snapshotOverride, modelStale)
   local p = ensurePanel()
   if type(p) ~= "table" then return false end
   local snap = type(snapshotOverride) == "table" and snapshotOverride
@@ -480,11 +481,16 @@ function TAB.Refresh(snapshotOverride)
     or nil
   if type(snap) ~= "table" then return false end
 
-  -- Refresh 3D PlayerModel out of combat
+  -- Refresh the 3D PlayerModel out of combat, and only when it is stale
+  -- (audit A-22): this frame's first load, a fresh Show, or an equipment /
+  -- model change the event driver flagged. Money, bag and quest refreshes
+  -- repaint text only — a SetUnit on every one of those re-read the whole
+  -- equipment visual and restarted the idle animation for nothing.
   if type(modelFrame) == "table" then
     local inC = type(InCombatLockdown) == "function" and select(2, pcall(InCombatLockdown)) == true
-    if not inC then
+    if not inC and (modelStale == true or loadedModelFrame ~= modelFrame) then
       call(modelFrame, "SetUnit", "player", false, true)
+      loadedModelFrame = modelFrame
       if type(modelFrame._hearthState) == "table" then
         call(modelFrame, "SetFacing", modelFrame._hearthState.facing or 0)
       end
@@ -647,7 +653,7 @@ function TAB.Show(snapshotOverride)
   local p = ensurePanel()
   if type(p) ~= "table" then return false end
   call(p, "Show")
-  return TAB.Refresh(snapshotOverride)
+  return TAB.Refresh(snapshotOverride, true)
 end
 
 function TAB.Hide()

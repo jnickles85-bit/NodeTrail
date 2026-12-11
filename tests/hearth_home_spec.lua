@@ -418,6 +418,81 @@ do
   _G.C_Timer = origTimer
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- E. MODEL RELOAD DISCIPLINE (audit A-22)
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  -- The driver flags model staleness only for the events that can change
+  -- what the player model should wear or look like; every other event
+  -- flushes a text-only repaint.
+  local evOnEvent = H._eventFrame and H._eventFrame:GetScript("OnEvent")
+  check(type(evOnEvent) == "function", "E0. Event frame wires OnEvent handler")
+  local timerCalls = {}
+  local origTimer = rawget(_G, "C_Timer")
+  _G.C_Timer = {
+    After = function(delay, fn)
+      timerCalls[#timerCalls + 1] = { delay = delay, fn = fn }
+    end,
+  }
+  local origRefresh = W.HearthTab.Refresh
+  local staleSeen = {}
+  W.HearthTab.Refresh = function(snap, stale)
+    staleSeen[#staleSeen + 1] = stale
+    return origRefresh(snap, stale)
+  end
+  W.Open("touchstone")
+  W.SelectNav("home")
+  local function fireAndFlush(event, arg1)
+    staleSeen = {}
+    timerCalls = {}
+    H._refreshPending = false
+    H._modelStale = false
+    if type(evOnEvent) == "function" then evOnEvent(H._eventFrame, event, arg1) end
+    if timerCalls[1] and type(timerCalls[1].fn) == "function" then timerCalls[1].fn() end
+    return staleSeen[1]
+  end
+  local s = fireAndFlush("PLAYER_MONEY")
+  check(s == nil or s == false,
+    "E1. PLAYER_MONEY flush repaints text only (model not flagged stale)")
+  s = fireAndFlush("PLAYER_EQUIPMENT_CHANGED")
+  check(s == true, "E2. PLAYER_EQUIPMENT_CHANGED flush flags the model stale")
+  s = fireAndFlush("UNIT_MODEL_CHANGED", "player")
+  check(s == true, "E3. UNIT_MODEL_CHANGED for the player flags the model stale")
+  s = fireAndFlush("UNIT_MODEL_CHANGED", "target")
+  check(s ~= true, "E4. UNIT_MODEL_CHANGED for another unit does not flag the model")
+  W.HearthTab.Refresh = origRefresh
+  _G.C_Timer = origTimer
+
+  -- The driver must actually register for the model event, or E3 can
+  -- never happen on the real client.
+  local coreText = assert(io.open(root .. "/MightiePack/Modules/Hearth/Core.lua", "r")):read("*a")
+  check(coreText:find('"UNIT_MODEL_CHANGED"', 1, true) ~= nil,
+    "E5. Hearth's event frame registers UNIT_MODEL_CHANGED")
+
+  -- Refresh spends a SetUnit only when the model is stale: first load,
+  -- a fresh Show, or a flagged equipment/model change.
+  local model = W.HearthTab.model
+  check(type(model) == "table", "E6. HearthTab exposes its player model frame")
+  if type(model) == "table" then
+    local setUnitCount = 0
+    local origSetUnit = model.SetUnit
+    model.SetUnit = function(...) setUnitCount = setUnitCount + 1 end
+    W.HearthTab.Refresh()
+    check(setUnitCount == 0,
+      ("E7. A plain Refresh does not reload the player model (got %d)"):format(setUnitCount))
+    W.HearthTab.Refresh(nil, true)
+    check(setUnitCount == 1,
+      ("E8. A stale-flagged Refresh reloads the player model exactly once (got %d)"):format(setUnitCount))
+    W.HearthTab.Refresh()
+    check(setUnitCount == 1,
+      ("E9. The reload clears the staleness; the next plain Refresh is text-only (got %d)"):format(setUnitCount))
+    W.HearthTab.Show()
+    check(setUnitCount == 2,
+      ("E10. Show reloads the player model (got %d)"):format(setUnitCount))
+    model.SetUnit = origSetUnit
+  end
+end
+
 if failed == 0 then
   print(string.format("hearth_home_spec: %d check(s), 0 failed", checks))
   print("hearth_home_spec: ok")
