@@ -596,11 +596,15 @@ function TAB.Refresh(auditOverride)
     end
     for i = 1, #rowPool do
       local e = rowPool[i]
-      e.farmMaterial = nil
-      if type(e.farmBtn) == "table" then call(e.farmBtn, "Hide") end
-      call(e.card, "Hide")
+      if type(e) == "table" then
+        e.farmMaterial = nil
+        if type(e.farmBtn) == "table" then call(e.farmBtn, "Hide") end
+        call(e.card, "Hide")
+      end
     end
     if type(focusStrip) == "table" then call(focusStrip, "Hide") end
+    scrollOffset = 0
+    applyScroll()
     return false
   end
   lastReport = report
@@ -652,7 +656,7 @@ function TAB.Refresh(auditOverride)
   for i = 1, #rowPool do
     local e = rowPool[i]
     local row = list[i]
-    if row then
+    if row and type(e) == "table" then
       e.row = row
       local sevTok = activeMeta and activeMeta.color or severityColor(row.severity)
       paintRowCard(e.card, false, row.severity, activeMeta and activeMeta.color)
@@ -694,7 +698,7 @@ function TAB.Refresh(auditOverride)
       end
 
       call(e.card, "Show")
-    else
+    elseif type(e) == "table" then
       e.row = nil
       e.farmMaterial = nil
       if type(e.farmBtn) == "table" then call(e.farmBtn, "Hide") end
