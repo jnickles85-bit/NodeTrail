@@ -48,7 +48,12 @@ function pkg.Sanitize(text)
   -- per-segment replacements rather than a repeated-group path matcher.
   s = s:gsub("\\\\[^%s\"']+", "<path>")
   s = s:gsub("[A-Za-z]:[/\\][^%s\"']*", "<path>")
-  s = s:gsub("/[%w%._%-/]+", "<path>")
+  -- A unix path needs TWO segments ("/a/b"), not one: this rule used to be
+  -- "/[%w%._%-/]+", which rewrote the first slash of every slash command —
+  -- Sanitize("/mp") answered "<path>" and "/up talents" answered
+  -- "<path> talents" (audit T-R15 / O12). A command word is what the player
+  -- typed; only a real path is scrubbed.
+  s = s:gsub("/[%w%._%-]+/[%w%._%-/]*", "<path>")
 
   s = s:gsub("Player%-%d+%-%x+", "<guid>")
   s = s:gsub("%f[%a]Creature%-[%x%-]+", "<guid>")
