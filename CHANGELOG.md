@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+- **Home's 3D model reloads only when it should (`Window/HearthTab.lua`, `Modules/Hearth/Core.lua`; audit A-22).** Every debounced Home refresh — money, bags, quest log, XP — re-ran `SetUnit("player")` on the portrait model, re-reading the whole equipment visual and restarting the idle animation to repaint what was usually a text change. The event driver now flags the model stale only on `PLAYER_EQUIPMENT_CHANGED` and `UNIT_MODEL_CHANGED` for the player (registered new; the flag is set before the combat skip, so a mid-fight gear swap still reloads on the post-combat repaint), a fresh Show reloads it, a rebuilt model frame loads once — and every other refresh repaints text only. Pinned by new E-legs in `tests/hearth_home_spec.lua`, run red first (7 failures against the unfixed tree).
+
 ## [0.4.4-beta] - 2026-12-11
 
 ### Fixed
