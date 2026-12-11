@@ -95,7 +95,8 @@ registers `/touchstone`, `/sf`, and `/statforge` on one handler, and `/ts`,
 | Command | Description |
 |---------|-------------|
 | `/mp` or `/mp options` or `/mp config` | Open the MightiePack window on its **Pack Settings** tab |
-| `/mp status` | Print pack version, interface, client build, and module on/off state |
+| `/mp status` | Print pack version, interface, client build, and module on/off state, plus the source layer's counters |
+| `/mp source <itemlink\|id>` | Where this client says an item comes from — an observation with a count and a date, a cited shipped row, or a named refusal. `/mp source audit` counts how much of what you carry the pack can explain; `/mp source probe` reads both loot-source call shapes on an open window and records nothing; `/mp source loot` re-reads the open loot window |
 | `/mp texcheck` **(diag)** | Report which Phase 2 art textures this client carries, per art slot |
 | `/mp bug` | Open the bug report popup (no upload — copy and paste into Discord) |
 | `/mp idea [area]` | Open the idea popup (optional area: nodetrail, touchstone, skinning, general) |
@@ -180,6 +181,8 @@ MightiePack/Modules/Models/Tank.lua
 MightiePack/Modules/Models/TooltipPhrasing.lua
 MightiePack/Modules/OffSpec/Core.lua
 MightiePack/Modules/QuestRewards/Core.lua
+MightiePack/Modules/Sources/Core.lua
+MightiePack/Modules/Sources/Data.lua
 MightiePack/Modules/Touchstone/Bootstrap.lua
 MightiePack/Modules/Touchstone/ChestAdvisor/Arbitration.lua
 MightiePack/Modules/Touchstone/ChestAdvisor/card-edge.tga
