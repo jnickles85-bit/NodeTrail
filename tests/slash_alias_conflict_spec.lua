@@ -80,8 +80,12 @@ check(SLASH_MIGHTIEPACK1 == "/mightiepack",
   "(a) the long aliases nobody else wants are still registered")
 check(SLASH_MIGHTIEPACK2 == "/mpack", "(a) /mpack is still registered")
 check(chatHas("/mp"), "(a) one chat line names the token the pack did not take")
-check(chatHas("SLASH_MINIMAPBUTTON1") or chatHas("another addon"),
+check(chatHas("another addon"),
   "(a) the line says another addon owns it")
+check(chatHas("Use /mightiepack or /mpack."),
+  "(a) the line recommends the aliases that were actually kept")
+check(not chatHas("Use /mp."),
+  "(a) the line does not recommend the alias it just withdrew")
 
 -- ════════════════════════════════════════════════════════════════════
 -- (b) A clean client: the pack keeps all three of its tokens.
@@ -107,6 +111,62 @@ loadCore()
 check(SLASH_MIGHTIEPACK3 == nil,
   "(c) a token is matched case-insensitively (got " .. tostring(SLASH_MIGHTIEPACK3) .. ")")
 SLASH_OTHERADDON2 = nil
+
+-- ════════════════════════════════════════════════════════════════════
+-- (d) Two of the three tokens are foreign: the advice names only what is
+--     left, never a withdrawn alias.
+-- ════════════════════════════════════════════════════════════════════
+SLASH_OTHERADDON3 = "/mpack"
+SLASH_OTHERADDON4 = "/MP"
+SLASH_MIGHTIEPACK1, SLASH_MIGHTIEPACK2, SLASH_MIGHTIEPACK3 = nil, nil, nil
+for i = #chat, 1, -1 do chat[i] = nil end
+loadCore()
+check(SLASH_MIGHTIEPACK2 == nil and SLASH_MIGHTIEPACK3 == nil,
+  "(d) both taken tokens are withdrawn")
+check(SLASH_MIGHTIEPACK1 == "/mightiepack", "(d) the free token is kept")
+check(chatHas("Use /mightiepack."),
+  "(d) the advice names the only alias still kept")
+check(not chatHas("Use /mightiepack or /mpack"), "(d) a withdrawn alias is never recommended")
+SLASH_OTHERADDON3, SLASH_OTHERADDON4 = nil, nil
+
+-- ════════════════════════════════════════════════════════════════════
+-- (e) Every token is foreign: no "Use ..." advice that would be wrong — the
+--     line points at the minimap button instead.
+-- ════════════════════════════════════════════════════════════════════
+SLASH_OTHERADDON5 = "/mightiepack"
+SLASH_OTHERADDON6 = "/mpack"
+SLASH_OTHERADDON7 = "/mp"
+SLASH_MIGHTIEPACK1, SLASH_MIGHTIEPACK2, SLASH_MIGHTIEPACK3 = nil, nil, nil
+for i = #chat, 1, -1 do chat[i] = nil end
+loadCore()
+check(SLASH_MIGHTIEPACK1 == nil and SLASH_MIGHTIEPACK2 == nil
+  and SLASH_MIGHTIEPACK3 == nil, "(e) every foreign token is withdrawn")
+check(chatHas("minimap button"), "(e) the line points at the minimap button")
+check(not chatHas("Use /"), "(e) no alias is recommended when none is kept")
+SLASH_OTHERADDON5, SLASH_OTHERADDON6, SLASH_OTHERADDON7 = nil, nil, nil
+
+-- ════════════════════════════════════════════════════════════════════
+-- (f) The culprit is named when the global's base matches an installed
+--     addon, and "another addon" is kept when it does not.
+-- ════════════════════════════════════════════════════════════════════
+local addonNames = { "MightiePack", "Healium", "Touchstone" }
+GetNumAddOns = function() return #addonNames end
+GetAddOnName = function(i) return addonNames[i] end
+SLASH_HEALIUM1 = "/mp"
+SLASH_MIGHTIEPACK1, SLASH_MIGHTIEPACK2, SLASH_MIGHTIEPACK3 = nil, nil, nil
+for i = #chat, 1, -1 do chat[i] = nil end
+loadCore()
+check(chatHas("the addon Healium"),
+  "(f) the line names the addon whose SLASH_ global holds the token")
+SLASH_HEALIUM1 = nil
+GetNumAddOns, GetAddOnName = nil, nil
+SLASH_MINIMAPBUTTON9 = "/mp"
+SLASH_MIGHTIEPACK1, SLASH_MIGHTIEPACK2, SLASH_MIGHTIEPACK3 = nil, nil, nil
+for i = #chat, 1, -1 do chat[i] = nil end
+loadCore()
+check(chatHas("another addon") and not chatHas("SLASH_MINIMAPBUTTON9"),
+  "(f) an unmatched global falls back to 'another addon', never the raw global")
+SLASH_MINIMAPBUTTON9 = nil
 
 if failed > 0 then
   io.stderr:write(("slash_alias_conflict_spec: %d failure(s)\n"):format(failed))

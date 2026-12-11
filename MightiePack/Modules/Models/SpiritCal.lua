@@ -268,11 +268,17 @@ end
 
 local function db()
   local d = rawget(_G, "ChestAdvisorDB")
-  if type(d) ~= "table" then
-    d = {}
-    rawset(_G, "ChestAdvisorDB", d)
+  if type(d) == "table" then return d end
+  -- Audit O7 follow-up: same repair as Modules.lua's guard and OffSpec's
+  -- accessor — a corrupt store is kept under `_corrupt`, one line said, and
+  -- replaced with the vendored seed's shape. Reachable with Touchstone inert.
+  local repaired = (d ~= nil) and { _corrupt = d, role = {} } or { role = {} }
+  rawset(_G, "ChestAdvisorDB", repaired)
+  if d ~= nil and type(pkg) == "table" and type(pkg.Print) == "function" then
+    pkg.Print("ChestAdvisorDB was not a table; the old value was kept under "
+      .. "ChestAdvisorDB._corrupt and the store was reset.")
   end
-  return d
+  return repaired
 end
 
 function SC.Store(slope, meta)

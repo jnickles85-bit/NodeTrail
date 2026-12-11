@@ -108,6 +108,21 @@ do
       and profs[3].name == "Fishing" and profs[4].name == "First Aid",
     "A6. ReadProfessions reads 4 slots across nil holes cleanly")
 
+  -- A7 (audit T-R1): the modern seven-slot shape. GetProfessions names two
+  -- primaries then five secondaries; a sixth secondary (slot 7) used to be
+  -- read by nobody in the pack. Tailoring sits exactly there.
+  GetProfessions = function() return 1, 2, 3, nil, nil, nil, 7 end
+  GetProfessionInfo = function(slot)
+    if slot == 1 then return "Blacksmithing", "Interface\\Icons\\Trade_BlackSmithing", 225, 300 end
+    if slot == 2 then return "Mining", "Interface\\Icons\\Trade_Mining", 230, 300 end
+    if slot == 3 then return "Engineering", "Interface\\Icons\\Trade_Engineering", 140, 300 end
+    if slot == 7 then return "Tailoring", "Interface\\Icons\\Trade_Tailoring", 90, 300 end
+  end
+  local seven = H.ReadProfessions()
+  check(#seven == 4, ("A7. all seven slots are read (got %d)"):format(#seven))
+  check(seven[4] and seven[4].name == "Tailoring",
+    "A7. the seventh slot (Tailoring) is not dropped")
+
   -- Suggestions priority: Quest upgrade > Forager craft bridge > Urgent radar > Low bags
   FG._profs = { Blacksmithing = 225, Mining = 230 }
   local audit = GR.Audit({
