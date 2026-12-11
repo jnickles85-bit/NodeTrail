@@ -983,7 +983,15 @@ local function buildWindow()
     local version = newFontString(side, T.font.small)
     W.version = version
     if type(version) == "table" then
-      call(version, "SetPoint", "LEFT", title, "RIGHT", T.space.sm, 0)
+      -- The version gets the whole sidebar width UNDER the name (Dec 10,
+      -- 2026). Beside the name it had roughly eight characters of room —
+      -- enough for `v0.3.35-beta` and nothing else — so a dev stamp like
+      -- `v0.4.1-dev.ac1e1ca` was clipped to `v0.4.1-…` and the build could
+      -- not be read off a screenshot. The brand block already reserves a
+      -- line's clearance between the name and the first group label, so
+      -- the label uses it: same anchor chain, same left edge, same right
+      -- pad, one line down.
+      call(version, "SetPoint", "TOPLEFT", title, "BOTTOMLEFT", 0, 0)
       -- The label's right pad (Dec 6, 2026): a long beta string ran to
       -- the sidebar's right edge and touched it in game. The anchor
       -- beside the name stands; this second point bounds the label's
