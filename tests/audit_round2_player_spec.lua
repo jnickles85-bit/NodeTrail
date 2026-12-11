@@ -30,11 +30,16 @@
 --            OnUpdate work; turning it on IN COMBAT draws from the cache
 --            only (zero bar-discovery calls) and defers the scan to
 --            PLAYER_REGEN_ENABLED.
---   E9 (B24) README: glyphs default on, three tabs incl. Forager, the
---            /mp texcheck, /up context, /up talents, /up bagmark and
---            /touchstone probe reset <spec> rows exist, the retired
---            words name herbs and skinning, and the Layout inventory
---            lists the files that actually ship.
+--   E9 (B24) README: glyphs default on, the /mp texcheck, /up context,
+--            /up talents, /up bagmark and /touchstone probe reset <spec>
+--            rows exist, the retired words name herbs and skinning, and
+--            the module table, the sidebar entries and the Layout
+--            inventory are compared as SETS against the code and the
+--            TOC — every shipped file listed, nothing listed that does
+--            not ship, every registered module and every W.NAV entry
+--            named. (The old shape only asked whether a handful of
+--            hand-picked strings were present, so the README could say
+--            "three tabs" and omit eight shipping files and still pass.)
 --
 -- Every section fails on base 4626f614 for the stated reason.
 
@@ -378,8 +383,6 @@ end
 local glyphsLine = readme:match("[^\n]*%/up glyphs[^\n]*") or ""
 check(glyphsLine:find("default on", 1, true) ~= nil,
   "E9: the glyphs row states the real default (on) — got: " .. glyphsLine)
-check(readmeHas("The window has three tabs") and readmeHas("**Forager**"),
-  "E9: the Options section names three tabs, Forager among them")
 for _, needle in ipairs({
   "/mp texcheck", "/up context", "/up talents", "/up bagmark",
   "/touchstone probe reset <spec>",
@@ -390,18 +393,140 @@ local retiredAt = readme:find("Retired Touchstone words", 1, true) or 1
 local retired = readme:sub(retiredAt, retiredAt + 400)
 check(retired:find("herbs", 1, true) ~= nil and retired:find("skinning", 1, true) ~= nil,
   "E9: the retired words name herbs and skinning")
-for _, needle in ipairs({
-  "MightiePack/Modules/Forager/Core.lua",
-  "MightiePack/Modules/Forager/Data.lua",
-  "MightiePack/Modules/XpOverlay/Core.lua",
-  "MightiePack/Window/ForagerTab.lua",
-  "MightiePack/Fonts/EBGaramond-SemiBold.ttf",
-  "MightiePack/Modules/Touchstone/ChestAdvisor/Arbitration.lua",
-  "MightiePack/Modules/Touchstone/ChestAdvisor/Marks.lua",
-  "MightiePack/Modules/Touchstone/Weights.lua",
-  "MightiePack/Modules/Touchstone/GearAPI.lua",
-}) do
-  check(readmeHas(needle), "E9: the Layout inventory lists " .. needle)
+
+-- A hand-kept spec count is a promise the suite stops keeping the moment someone
+-- adds one (it read "146 specs" while 197 existed). The folder is the list.
+local countClaim = readme:match("[^\n]*%d+ specs[^\n]*")
+check(countClaim == nil,
+  "E9: the README states no hand-kept spec count — point at tests/ instead, got: "
+    .. tostring(countClaim))
+
+local function readLines(path)
+  local f = io.open(path, "r")
+  if not f then return nil end
+  local t = {}
+  for line in f:lines() do
+    t[#t + 1] = (line:gsub("\r$", ""))
+  end
+  f:close()
+  return t
+end
+
+-- The shipped set, derived from the TOC rather than typed a second time: the TOC
+-- itself, every .lua it loads, every asset its Assets line names, and the three
+-- repo-root files the packager drops in beside it.
+local toc = readLines(root .. "/MightiePack/MightiePack.toc") or {}
+local shipped, shippedList = {}, {}
+local function addShipped(path)
+  path = path:match("^%s*(.-)%s*$")
+  if path == "" or shipped[path] then return end
+  shipped[path] = true
+  shippedList[#shippedList + 1] = path
+end
+addShipped("MightiePack/MightiePack.toc")
+for _, line in ipairs(toc) do
+  if line:match("^%s*##%s*Assets:") then
+    local rest = line:gsub("^%s*##%s*Assets:%s*", "")
+    for entry in rest:gmatch("[^,]+") do
+      entry = entry:match("^%s*(.-)%s*$")
+      if entry ~= "" then addShipped("MightiePack/" .. entry) end
+    end
+  elseif not line:match("^%s*##") and line:match("%.lua%s*$") then
+    addShipped("MightiePack/" .. line)
+  end
+end
+addShipped("MightiePack/Fonts/OFL.txt")
+addShipped("CHANGELOG.md")
+addShipped("LICENSE")
+addShipped("RELEASING.md")
+check(#shippedList > 40,
+  ("E9: the shipped set was read off the TOC (non-vacuity) — got %d file(s)"):format(#shippedList))
+
+-- The Layout block, as a set, both directions.
+local layoutAt = readme:find("## Layout", 1, true)
+check(layoutAt ~= nil, "E9: the README has a Layout section")
+local fenceOpen = layoutAt and readme:find("```", layoutAt, true)
+local fenceClose = fenceOpen and readme:find("```", fenceOpen + 3, true)
+check(fenceOpen ~= nil and fenceClose ~= nil, "E9: the Layout section has a fenced file list")
+local listed, listedSet = {}, {}
+if fenceOpen then
+  local body = readme:sub(fenceOpen + 3, fenceClose - 1) .. "\n"
+  for line in body:gmatch("([^\n]*)\n") do
+    line = line:gsub("\r", ""):match("^%s*(.-)%s*$")
+    if line ~= "" then
+      listed[#listed + 1] = line
+      listedSet[line] = true
+    end
+  end
+end
+-- The fenced block is the addon folder; the package root's own three files ride a
+-- sentence under it, because they do not sit inside MightiePack/.
+local alsoLine = readme:match("[^\n]*Also shipped in the zip[^\n]*")
+check(alsoLine ~= nil, "E9: the Layout section names the root files the zip carries")
+local rootListed = 0
+if alsoLine then
+  for name in alsoLine:gmatch("`([^`]+)`") do
+    rootListed = rootListed + 1
+    listedSet[name] = true
+  end
+end
+check(rootListed > 0, "E9: the root-file sentence names its files (non-vacuity)")
+for _, path in ipairs(shippedList) do
+  check(listedSet[path] == true, "E9: the Layout inventory lists every shipped file — missing " .. path)
+end
+for _, path in ipairs(listed) do
+  check(shipped[path] == true, "E9: the Layout inventory lists nothing that does not ship — extra " .. path)
+end
+check(#listed + rootListed == #shippedList,
+  ("E9: the Layout inventory is the shipped set exactly — %d in the folder + %d at the root, %d ship")
+    :format(#listed, rootListed, #shippedList))
+
+-- Every module the pack registers is in the module table.
+local modulesSrc = table.concat(readLines(root .. "/MightiePack/Modules.lua") or {}, "\n")
+local modulesNamed = 0
+for name in modulesSrc:gmatch('pkg%.RegisterModule%(%s*"([^"]+)"') do
+  modulesNamed = modulesNamed + 1
+  check(readmeHas(name),
+    "E9: the Modules table names every module the pack registers — missing " .. name)
+end
+check(modulesNamed > 0,
+  ("E9: RegisterModule names were read (non-vacuity) — got %d"):format(modulesNamed))
+
+-- Every sidebar entry and group the window builds is named in Options — and in
+-- Options, not merely somewhere in the file: the feature table mentions HEARTH
+-- too, so a label check against the whole document would pass even if the
+-- sidebar list itself had lost the entry.
+local optionsAt = readme:find("## Options", 1, true)
+check(optionsAt ~= nil, "E9: the README has an Options section")
+local optionsEnd = optionsAt and readme:find("\n## ", optionsAt + 1, true) or #readme
+local optionsText = readme:sub(optionsAt or 1, optionsEnd)
+local function optionsHas(needle)
+  return optionsText:find(needle, 1, true) ~= nil
+end
+local windowLines = readLines(root .. "/MightiePack/Window.lua") or {}
+local navLabels, navGroups, inNav = {}, {}, false
+for _, line in ipairs(windowLines) do
+  if line:match("^W%.NAV = {") then
+    inNav = true
+  elseif inNav then
+    if line:match("^}") then
+      inNav = false
+    else
+      local group = line:match('group = "([^"]+)"')
+      if group then navGroups[#navGroups + 1] = group end
+      local label = line:match('label = "([^"]+)"')
+      if label then navLabels[#navLabels + 1] = label end
+    end
+  end
+end
+check(#navGroups > 0 and #navLabels > 0,
+  ("E9: W.NAV was read (non-vacuity) — %d group(s), %d entry(s)")
+    :format(#navGroups, #navLabels))
+for _, group in ipairs(navGroups) do
+  check(optionsHas(group), "E9: the Options section names every sidebar group — missing " .. group)
+end
+for _, label in ipairs(navLabels) do
+  check(optionsHas(label), "E9: the Options section names every sidebar entry — missing " .. label)
 end
 
 if failed == 0 then
