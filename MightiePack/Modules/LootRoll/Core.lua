@@ -94,7 +94,11 @@ end
 local function verdictColor(kind)
   local T = pkg.Theme
   if type(T) == "table" and type(T.R) == "function" then
-    local token = (kind == "tradeoff") and "warn" or "success"
+    -- The ledger pair, by name. (This read warn until the A-08 review:
+    -- no such token exists — the name is warning — and T.R answers a
+    -- dead name with white and no error, so trade-off marks tinted
+    -- white instead of amber and the degraded path below never ran.)
+    local token = (kind == "tradeoff") and "ledgerTradeoff" or "ledgerUpgrade"
     local ok, r, g, b, a = pcall(T.R, token)
     if ok and type(r) == "number" and type(g) == "number" and type(b) == "number" then
       return r, g, b, type(a) == "number" and a or 1
@@ -116,6 +120,9 @@ local function offSpecTextColor(isUpgrade)
       return r, g, b, type(a) == "number" and a or 1
     end
   end
+  local pal = type(T) == "table" and T.craftPalette or nil
+  local c = type(pal) == "table" and pal[isUpgrade and "skyBlue" or "slateBlue"] or nil
+  if type(c) == "table" then return c[1], c[2], c[3], 1 end
   return 1, 1, 1, 1
 end
 

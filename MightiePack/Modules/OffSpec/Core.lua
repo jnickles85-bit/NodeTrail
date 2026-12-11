@@ -40,6 +40,9 @@ local function offSpecRGB(up)
       return r, g, b
     end
   end
+  local pal = type(T) == "table" and T.craftPalette or nil
+  local c = type(pal) == "table" and pal[up and "skyBlue" or "slateBlue"] or nil
+  if type(c) == "table" then return c[1], c[2], c[3] end
   return 1, 1, 1
 end
 
