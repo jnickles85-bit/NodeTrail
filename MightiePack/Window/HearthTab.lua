@@ -265,11 +265,12 @@ local function ensurePanel()
   local tilesTop = 96
   local tileGap = T.space.sm
   local tileW = math.floor((rightW - tileGap) / 2)
-  local tileSpecs = {
-    { key = "gold",     label = "GOLD",           icon = "Interface\\Icons\\INV_Misc_Coin_01" },
-    { key = "radar",    label = "GEAR RADAR",     icon = "Interface\\Icons\\INV_Chest_Plate06", nav = "radar" },
-    { key = "bags",     label = "BAG SPACE",      icon = "Interface\\Icons\\INV_Misc_Bag_08" },
-    { key = "upgrades", label = "QUEST UPGRADES", icon = "Interface\\Icons\\INV_Misc_Book_09",  nav = "upgrades" },
+  local tileTex = type(T.tex) == "table" and T.tex or {}
+    local tileSpecs = {
+    { key = "gold",     label = "GOLD",           icon = tileTex.tileGold },
+    { key = "radar",    label = "GEAR RADAR",     icon = tileTex.tileRadar, nav = "radar" },
+    { key = "bags",     label = "BAG SPACE",      icon = tileTex.tileBags },
+    { key = "upgrades", label = "QUEST UPGRADES", icon = tileTex.tileUpgrades,  nav = "upgrades" },
   }
   for i, spec in ipairs(tileSpecs) do
     local col = (i - 1) % 2

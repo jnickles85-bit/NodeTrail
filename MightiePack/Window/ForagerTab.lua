@@ -490,7 +490,7 @@ local function build(host)
     -- panel's foot): at full scroll the last line must land above
     -- it, never under it.
     call(answerScroll, "SetPoint", "BOTTOMRIGHT", answerHost, "BOTTOMRIGHT",
-      0, T.space.sm + 22 + T.space.xs)
+      0, T.space.sm + sizeToken("pinButtonH", 22) + T.space.xs)
     local inner = C.NewFrame("Frame", nil, answerScroll)
     if type(inner) == "table" then
       -- No anchors on the child (the list's inner frame's shape): a
@@ -882,7 +882,7 @@ function TAB.Render()
     call(w.answerScroll, "ClearAllPoints")
     call(w.answerScroll, "SetPoint", "TOPLEFT", answerHost, "TOPLEFT", 0, -clear)
     call(w.answerScroll, "SetPoint", "BOTTOMRIGHT", answerHost, "BOTTOMRIGHT",
-      0, T.space.sm + 22 + T.space.xs)
+      0, T.space.sm + sizeToken("pinButtonH", 22) + T.space.xs)
     call(w.answerScroll, "Show")
   end
   -- A new material starts at the top of its answer.

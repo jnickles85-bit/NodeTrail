@@ -447,6 +447,15 @@ T.tex = {
   solid = "Interface\\Buttons\\WHITE8X8",
   edge = "Interface\\Buttons\\WHITE8X8",
   close = "Interface\\Buttons\\UI-Panel-MinimizeButton-Up",
+  -- The Home stat tiles' icons (audit V1): stated here so HearthTab —
+  -- now inside the literal guard's file list — names no path of its own.
+  tileGold     = "Interface\\Icons\\INV_Misc_Coin_01",
+  tileRadar    = "Interface\\Icons\\INV_Chest_Plate06",
+  tileBags     = "Interface\\Icons\\INV_Misc_Bag_08",
+  tileUpgrades = "Interface\\Icons\\INV_Misc_Book_09",
+  -- The icon bevel crop T.IconFrame applies, as data, so a bare icon
+  -- texture (Gear Radar's list rows) crops from the same statement.
+  iconCrop = { 0.08, 0.92, 0.08, 0.92 },
 }
 
 -- ── Blizzard art (Phase 2 groundwork, Jeremy's go Dec 5, 2026) ────────────
@@ -1067,7 +1076,7 @@ function T.FiligreeCorners(host, colorToken, size)
 end
 
 --- A brass-bordered native WoW icon slot that trims Blizzard's built-in grey
---- icon bevel via `SetTexCoord(0.08, 0.92, 0.08, 0.92)`.
+--- icon bevel via the `T.tex.iconCrop` ratios.
 function T.IconFrame(parent, iconPath, size)
   local sz = (type(size) == "number" and size > 0) and size or 28
   local box = T.Panel(parent, { bg = "barCavity", edge = "brassEdge" })
@@ -1079,7 +1088,10 @@ function T.IconFrame(parent, iconPath, size)
     if ok and type(t) == "table" then
       call(t, "SetPoint", "TOPLEFT", box, "TOPLEFT", T.space.hair, -T.space.hair)
       call(t, "SetPoint", "BOTTOMRIGHT", box, "BOTTOMRIGHT", -T.space.hair, T.space.hair)
-      call(t, "SetTexCoord", 0.08, 0.92, 0.08, 0.92)
+      local crop = type(T.tex) == "table" and T.tex.iconCrop or nil
+      if type(crop) == "table" then
+        call(t, "SetTexCoord", crop[1], crop[2], crop[3], crop[4])
+      end
       if iconPath then call(t, "SetTexture", iconPath) end
       tex = t
     end
