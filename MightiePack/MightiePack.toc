@@ -43,6 +43,7 @@ Modules/Models/Physical.lua
 Modules/Models/Tank.lua
 Modules/Models/Caster.lua
 Modules/Models/Healer.lua
+Modules/Models/TooltipPhrasing.lua
 BugReport.lua
 Options.lua
 Window.lua
