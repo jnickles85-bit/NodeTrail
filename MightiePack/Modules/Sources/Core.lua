@@ -372,23 +372,24 @@ end
 local function packRow(itemID, facts)
   local SD = pkg.SourceData
   if type(SD) ~= "table" or type(SD.For) ~= "function" then return nil end
-  local rows = SD.For(itemID)
-  for _, row in ipairs(rows) do
-    return {
-      kind = row.kind,
-      name = row.name,
-      place = row.place or row.zone,
-      questID = row.questID,
-      price = row.price,
-      profession = row.profession,
-      reagents = row.reagents,
-      chance = row.chance,
-      basis = row.basis,
-      itemID = itemID,
-      itemName = facts and facts.name or nil,
-    }
-  end
-  return nil
+  -- The first validated row is the answer. (This was a `for` loop that returned
+  -- on its first iteration; luacheck read that correctly as a loop that runs at
+  -- most once, which is a table lookup wearing a loop's clothes.)
+  local row = SD.For(itemID)[1]
+  if type(row) ~= "table" then return nil end
+  return {
+    kind = row.kind,
+    name = row.name,
+    place = row.place or row.zone,
+    questID = row.questID,
+    price = row.price,
+    profession = row.profession,
+    reagents = row.reagents,
+    chance = row.chance,
+    basis = row.basis,
+    itemID = itemID,
+    itemName = facts and facts.name or nil,
+  }
 end
 
 -- Order matters and is deliberate: what the player has seen beats what the pack
