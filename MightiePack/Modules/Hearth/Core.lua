@@ -122,10 +122,14 @@ function H.ReadProfessions()
   local getProfs = rawget(_G, "GetProfessions")
   local getInfo = rawget(_G, "GetProfessionInfo")
   if type(getProfs) == "function" and type(getInfo) == "function" then
-    local ok, p1, p2, arch, fish, cook, aid = pcall(getProfs)
+    local ok, p1, p2, s1, s2, s3, s4, s5 = pcall(getProfs)
     if ok then
-      local slots = { p1, p2, fish, cook, aid, arch }
-      for i = 1, 6 do
+      -- Seven slots in the order the client names them (audit T-R1): two
+      -- primaries then five secondaries. The old read bound six returns in
+      -- the 3.3.5 order and dropped the fifth secondary entirely, so a
+      -- profession in that slot simply did not exist here.
+      local slots = { p1, p2, s1, s2, s3, s4, s5 }
+      for i = 1, 7 do
         local slot = slots[i]
         if #out >= 4 then break end
         if type(slot) == "number" and not safeIsSecret(slot) then

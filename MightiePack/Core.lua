@@ -313,17 +313,66 @@ local ourSlashGlobals = {
   SLASH_MIGHTIEPACK2 = true,
   SLASH_MIGHTIEPACK3 = true,
 }
-for _, claim in ipairs({
+
+--- The addon behind a foreign SLASH_* global, when its name can be matched.
+---
+--- The client names these SLASH_<COMMAND><N>, so an addon called Healium
+--- publishes SLASH_HEALIUM1. Compared with everything but letters and digits
+--- removed, against addons the client says are installed — and only then is a
+--- name printed: a guessed name is worse than "another addon", because the one
+--- thing this line is for is telling the player whose command they just typed.
+local function addonForSlashGlobal(global)
+  local base = tostring(global or ""):match("^SLASH_([%w_]+)%d+$")
+  if not base then return nil end
+  base = base:gsub("[^%w]", ""):lower()
+  if base == "" then return nil end
+  local api = rawget(_G, "C_AddOns")
+  local numFn = (type(api) == "table" and type(api.GetNumAddOns) == "function"
+    and api.GetNumAddOns) or rawget(_G, "GetNumAddOns")
+  local nameFn = (type(api) == "table" and type(api.GetAddOnName) == "function"
+    and api.GetAddOnName) or rawget(_G, "GetAddOnName")
+  if type(numFn) ~= "function" or type(nameFn) ~= "function" then return nil end
+  local okN, count = pcall(numFn)
+  if not okN or type(count) ~= "number" or count < 1 or count > 5000 then return nil end
+  for i = 1, math.floor(count) do
+    local okI, name = pcall(nameFn, i)
+    if okI and type(name) == "string" and name ~= "" then
+      local norm = name:gsub("[^%w]", ""):lower()
+      if norm == base then return name end
+    end
+  end
+  return nil
+end
+
+local slashClaims = {
   { global = "SLASH_MIGHTIEPACK1", token = "/mightiepack" },
   { global = "SLASH_MIGHTIEPACK2", token = "/mpack" },
   { global = "SLASH_MIGHTIEPACK3", token = "/mp" },
-}) do
+}
+
+-- Withdraw first, then speak: the line has to recommend a token this pack
+-- still owns, so which ones survive has to be known before it is written.
+-- Recommending "/mp" while withdrawing "/mp" was the first shape of this
+-- guard, and it told the player to type the command it had just given up.
+local keptSlashTokens = {}
+for _, claim in ipairs(slashClaims) do
   local owner = slashTokenOwner(claim.token, ourSlashGlobals)
   if owner then
+    claim.owner = owner
     _G[claim.global] = nil
-    pkg.Print(("%s is already registered by another addon (%s), so MightiePack "
-      .. "will not take it over. Use /mightiepack or /mpack.")
-      :format(claim.token, owner))
+  else
+    keptSlashTokens[#keptSlashTokens + 1] = claim.token
+  end
+end
+for _, claim in ipairs(slashClaims) do
+  if claim.owner then
+    local culprit = addonForSlashGlobal(claim.owner)
+    local advice = (#keptSlashTokens > 0)
+      and ("Use " .. table.concat(keptSlashTokens, " or ") .. ".")
+      or "No alias of its own is left; the minimap button still opens the window."
+    pkg.Print(("%s is already registered by %s, so MightiePack will not take it "
+      .. "over. %s"):format(claim.token,
+      culprit and ("the addon " .. culprit) or "another addon", advice))
   end
 end
 
