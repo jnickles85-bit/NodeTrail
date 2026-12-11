@@ -166,8 +166,8 @@ check(T.navPlateLazyBuilt == true,
 if type(nav.log) == "table" then
   check(nav.log.artHi == nil,
     "A: an entry that was never current keeps its missing plate — no heal")
-  sameColour(colourOf(nav.log), tokenColour("textMuted"),
-    "A: the inactive entry's word is untouched (textMuted)")
+  sameColour(colourOf(nav.log), tokenColour("navIdleText"),
+    "A: the inactive entry's word wears navIdleText")
 end
 -- texcheck says the plate arrived late.
 C.ClearChat()
@@ -207,8 +207,8 @@ if type(nav.log) == "table" then
   local okLog = pcall(W.PaintNav, "log")
   check(okLog and nav.log.artHi == nil,
     "B: painting an inactive entry attempts no heal and raises nothing")
-  sameColour(colourOf(nav.log), tokenColour("textMuted"),
-    "B: the inactive entry still wears textMuted")
+  sameColour(colourOf(nav.log), tokenColour("navIdleText"),
+    "B: the inactive entry still wears navIdleText")
 end
 -- And when the client cooperates again, the very next paint heals.
 sabotage.mode = "off"

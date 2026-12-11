@@ -130,12 +130,12 @@ if type(up) == "table" then
     "the word is unchanged after the repaint")
 end
 if type(nav.log) == "table" then
-  local r, g, b, a = T.R("textMuted")
-  check(math.abs(r - 0.640) < 0.001 and math.abs(g - 0.610) < 0.001
-    and math.abs(b - 0.555) < 0.001,
-    "textMuted resolves to (0.640, 0.610, 0.555)")
+  local r, g, b, a = T.R("navIdleText")
+  check(math.abs(r - 0.929) < 0.001 and math.abs(g - 0.890) < 0.001
+    and math.abs(b - 0.796) < 0.001,
+    "navIdleText resolves to warm parchment (0.929, 0.890, 0.796)")
   sameColour(colourOf(nav.log), { r, g, b, a },
-    "the inactive entry's word wears textMuted")
+    "the inactive entry's word wears navIdleText")
   check(nav.log.artHi:IsShown() == false,
     "the inactive entry's plate stays hidden")
 end
