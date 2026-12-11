@@ -162,6 +162,10 @@ T.pack = {
   -- Group Loot Rolls. Declared in T.pack so T.R("offSpecPillBg") resolves to
   -- #0E0D0C instead of falling back to white (panelDeep lives in T.craft).
   offSpecPillBg   = { craft = "panelDeep", alpha = 0.92 },
+  -- The pill TEXT colours and the OffSpec tooltip line (audit A-08): one
+  -- role, one token, so the three surfaces cannot drift apart.
+  offSpecUp       = { craft = "skyBlue" },
+  offSpecTrade    = { craft = "slateBlue" },
   -- The CURRENT nav entry's word (Phase 5 Hearth & Walnut Lodge): warm
   -- glowing cream with drop shadow over the recessed ember-gold plate.
   navActiveText   = { craft = "hearthCream" },
@@ -296,6 +300,12 @@ T.craftPalette = {
   crimson      = { 0.380, 0.125, 0.094 },  -- #612018  crimson-wax button base
   crimsonHover = { 0.486, 0.165, 0.125 },  -- #7C2A20  crimson-wax button hover
   barCavity    = { 0.043, 0.031, 0.024 },  -- #0B0806  sunken progress cavity
+  -- Off-spec verdict colours (audit A-08): the one cool pair in the palette,
+  -- stated here once. The OffSpec tooltip line and the OS+ / OS? pills in
+  -- LootRoll and QuestRewards read them through the offSpecUp / offSpecTrade
+  -- tokens; the literal tables they used to keep in three modules are gone.
+  skyBlue      = { 0.450, 0.780, 1.000 },  -- #73C7FF  off-spec upgrade
+  slateBlue    = { 0.650, 0.760, 0.880 },  -- #A6C2E0  off-spec trade-off
 }
 
 --- r, g, b, a for a craft token. Unknown is white, never nil (see T.Ledger).

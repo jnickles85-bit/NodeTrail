@@ -31,9 +31,10 @@ pkg.QuestRewards = QR
 local OS_PILL_W = 26
 local OS_PILL_H = 13
 
-local OS_UP_COLOR      = { 0.450, 0.780, 1.000, 1 }
-local OS_TRADE_COLOR   = { 0.650, 0.760, 0.880, 1 }
-local OS_BACK_FALLBACK = { 0.060, 0.070, 0.090, 0.90 }
+-- The off-spec colours are theme roles, not local constants (audit
+-- A-08): the resolvers below read them from Theme.lua's palettes and
+-- tokens. The literal copies that used to sit here — including a
+-- pill-back fallback that no longer matched its own token — are gone.
 
 QR._runtime = false
 QR._refreshDeferred = false
@@ -80,7 +81,26 @@ local function offSpecBackColor()
       return r, g, b, type(a) == "number" and a or 0.92
     end
   end
-  return OS_BACK_FALLBACK[1], OS_BACK_FALLBACK[2], OS_BACK_FALLBACK[3], OS_BACK_FALLBACK[4]
+  -- Degraded path: panelDeep from the craft palette directly — the same
+  -- value the offSpecPillBg token states, at the token's stated alpha.
+  local pal = type(T) == "table" and T.craftPalette or nil
+  local pd = type(pal) == "table" and pal.panelDeep or nil
+  if type(pd) == "table" then return pd[1], pd[2], pd[3], 0.92 end
+  return 0, 0, 0, 0.92
+end
+
+local function offSpecTextColor(isUpgrade)
+  local T = pkg.Theme
+  if type(T) == "table" and type(T.R) == "function" then
+    local ok, r, g, b, a = pcall(T.R, isUpgrade and "offSpecUp" or "offSpecTrade")
+    if ok and type(r) == "number" and type(g) == "number" and type(b) == "number" then
+      return r, g, b, type(a) == "number" and a or 1
+    end
+  end
+  local pal = type(T) == "table" and T.craftPalette or nil
+  local c = type(pal) == "table" and pal[isUpgrade and "skyBlue" or "slateBlue"] or nil
+  if type(c) == "table" then return c[1], c[2], c[3], 1 end
+  return 1, 1, 1, 1
 end
 
 local function hideWidget(w)
@@ -299,11 +319,11 @@ local function showButtonPill(button, offRes, link)
 
   local isUpgrade = (offRes.verdict == "UPGRADE")
   local tag = isUpgrade and "OS+" or "OS?"
-  local col = isUpgrade and OS_UP_COLOR or OS_TRADE_COLOR
+  local cr, cg, cb, ca = offSpecTextColor(isUpgrade)
 
   if type(fs.SetText) == "function" then pcall(fs.SetText, fs, tag) end
   if type(fs.SetTextColor) == "function" then
-    pcall(fs.SetTextColor, fs, col[1], col[2], col[3], col[4])
+    pcall(fs.SetTextColor, fs, cr, cg, cb, ca)
   end
 
   local function showOne(w)
