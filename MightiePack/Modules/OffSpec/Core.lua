@@ -27,8 +27,22 @@ local addonName, pkg = ...
 local OS = {}
 pkg.OffSpec = OS
 
-local COLOR_UPGRADE  = { 0.45, 0.78, 1.00 }
-local COLOR_TRADEOFF = { 0.65, 0.76, 0.88 }
+-- The tooltip line's colour is a theme role, not a local constant
+-- (audit A-08): the offSpecUp / offSpecTrade tokens, the same ones the
+-- loot-roll and quest-reward pills read, so the three surfaces cannot
+-- drift apart. White if the theme is somehow absent — visibly plain,
+-- never a hidden second copy of the palette.
+local function offSpecRGB(up)
+  local T = pkg.Theme
+  if type(T) == "table" and type(T.R) == "function" then
+    local ok, r, g, b = pcall(T.R, up and "offSpecUp" or "offSpecTrade")
+    if ok and type(r) == "number" and type(g) == "number" and type(b) == "number" then
+      return r, g, b
+    end
+  end
+  return 1, 1, 1
+end
+
 local LINE_PREFIX    = "Off-spec "
 
 OS._runtime = false
@@ -399,9 +413,9 @@ function OS._onTooltipItem(tip, data)
   if link == nil then return end
   local res = OS.EvaluateLink(link)
   if type(res) ~= "table" or type(res.line) ~= "string" then return end
-  local c = (res.verdict == "UPGRADE") and COLOR_UPGRADE or COLOR_TRADEOFF
+  local r, g, b = offSpecRGB(res.verdict == "UPGRADE")
   if type(tip.AddLine) == "function" then
-    pcall(tip.AddLine, tip, res.line, c[1], c[2], c[3], true)
+    pcall(tip.AddLine, tip, res.line, r, g, b, true)
   end
 end
 
