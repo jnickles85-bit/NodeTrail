@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+- **The README describes the pack it ships with (`README.md`, `tests/audit_round2_player_spec.lua`).** The file still opened "ships one module, **Touchstone**" against a TOC that loads nine module folders, listed one row in its Modules table, said "the window has three tabs" against a sidebar of three groups and seven entries, omitted `Modules/GearRadar`, `Modules/Hearth`, `Modules/LootRoll`, `Modules/OffSpec`, `Modules/QuestRewards`, every `Modules/Models` file and two window tabs from its Layout inventory, and claimed "146 specs" against 197. It now states the two switchable modules and the features that ship inside the window (with each feature's switch and its default), lists the sidebar as the window builds it, carries the shipped file set exactly, and points at `tests/` for the suite rather than restating a count that goes stale the first time a spec is added. E9 enforced the old text: it asserted "The window has three tabs" and only checked that a handful of hand-picked paths appeared somewhere, so the README could drop eight files and still pass. It now compares three sets both directions — the Layout block against the file set read off the TOC (every shipped file listed, nothing listed that does not ship, counts equal), the module table against every `pkg.RegisterModule` name, and the Options section against every `W.NAV` group and entry — and refuses a hand-kept spec count. Each leg is proven by mutation: dropping `Window/GearRadarTab.lua`, listing a file that does not ship, deleting the HEARTH group, re-adding "146 specs" and registering an unnamed module each fail by name.
+
 ## [0.4.2] - 2026-12-10
 
 ### Added

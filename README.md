@@ -1,9 +1,13 @@
 # MightiePack — Touchstone (and the NodeTrail hand-over)
 
 MightiePack is an umbrella addon for WoW Forever Classic (Interface 16001). It
-ships one module, **Touchstone** (gear upgrade advice; formerly StatForge), and
-it holds the door open for **NodeTrail**, which is its own addon again: the herb
-and skinning recorder with route guidance now lives in the `NodeTrail` folder.
+ships **two switchable modules** — **Touchstone** (gear upgrade advice; formerly
+StatForge) and **Forager** (where to find herbs, ore, cloth and leather) — and
+the one window they live in, which also carries the home dashboard, the gear
+radar, dungeon loot-roll badges, off-spec hints, quest-reward marks and the
+turn-in XP overlay. It holds the door open for **NodeTrail**, which is its own
+addon again: the herb and skinning recorder with route guidance now lives in the
+`NodeTrail` folder.
 
 **If you gathered herbs or skinned beasts while NodeTrail was part of this pack,
 your history comes with you into the NodeTrail addon.** See
@@ -45,9 +49,33 @@ What that means for you:
   `MightiePack.lua` — nothing is deleted, but no addon can read it either.
 
 ## Modules
+
+Two modules can be switched on and off in Pack Settings, and both are **off by
+default** — a fresh install opens an empty window until you tick one.
+
 | Module | Description | Default |
 |--------|-------------|---------|
 | Touchstone (formerly StatForge) | Gear upgrade advice (vendored Touchstone 0.8.3) | Off |
+| Forager | Where to find herbs, ore, cloth and leather: a sourced zone guide plus your own remembered finds, shared across your characters | Off |
+
+The rest ships inside the window, on the pages below, with a switch of its own
+where it has one:
+
+| Feature | Where it lives | Default |
+|---------|----------------|---------|
+| Home | `HEARTH` → **Home** — portrait, XP bar, gold, bag space, professions, suggestions | on, no switch |
+| Upgrades, Log, Settings | `TOUCHSTONE` group — the vendored body's own pages | with Touchstone |
+| Gear Radar | `TOUCHSTONE` → **Gear Radar** — weakest slots and the live Stat Focus strip | with Touchstone |
+| Lookup | `FORAGER` → **Lookup** — the Forager answer page | with Forager |
+| Dungeon loot-roll badges | upgrade arrow on the Group Loot roll icon | on — "Dungeon loot roll badges" |
+| Quest reward marks | Main-spec arrow and trade-off chip on reward buttons | on, with Touchstone |
+| Off-spec badges | `OS+` / `OS?` pills on reward buttons and roll icons | on — "Quest reward off-spec badges" |
+| Turn-in XP overlay | gold turn-in segment on the XP bar, with its upgrade lines | on — "Turn-in XP overlay" |
+| Off-spec hints | tooltip and roll lines for a chosen second spec | off — `/mp offspec` |
+
+Every judging feature — the roll badges, the reward marks, the XP overlay's
+upgrade lines, Gear Radar — reads Touchstone's verdict. With Touchstone off
+they have nothing to say, and say nothing.
 
 Touchstone's files are generated into `MightiePack/Modules/Touchstone/` by
 `tools/sync_touchstone.py` from the pinned StatForge commit, plus anchored
@@ -106,7 +134,14 @@ they moved out of the pack with NodeTrail, and the reply says so.
 
 ## Options
 - Open with `/mp`, `/mpack`, or `/mightiepack` — the window opens on Pack Settings.
-- The window has three tabs: **Touchstone** (the product), **Forager**, and **Pack Settings**.
+- The sidebar is grouped, in this order:
+  - **HEARTH** → Home
+  - **TOUCHSTONE** → Upgrades, Log, Settings, Gear Radar
+  - **FORAGER** → Lookup
+  - **Pack Settings**, pinned to the foot of the sidebar rather than stacked with
+    the groups
+- Home, the four Touchstone pages and Gear Radar are pages *inside* the Touchstone
+  tab rather than separate tabs; Lookup is the Forager tab.
 - Tick a module: turns on immediately, no reload.
 - Untick: confirm popup "Turn off <module>? This needs a UI reload." OK saves it off and runs ReloadUI(); Cancel (or Escape) keeps it on and re-ticks the box.
 - `/up`, `/upgrade`, `/chestadvice`, `/ts`, `/touchstone`, `/sf`, `/statforge` open the window on Touchstone.
@@ -122,18 +157,36 @@ MightiePack/Core.lua
 MightiePack/ErrorHandler.lua
 MightiePack/Fonts/EBGaramond-SemiBold.ttf
 MightiePack/Fonts/OFL.txt
+MightiePack/Media/bar-fill.tga
+MightiePack/Media/crest.tga
+MightiePack/Media/filigree-corner.tga
+MightiePack/Media/hearth-scene.tga
+MightiePack/Media/leather-tile.tga
+MightiePack/Media/nav-sep.tga
+MightiePack/Media/plaque-bg.tga
+MightiePack/Media/wood-tile.tga
 MightiePack/Modules.lua
 MightiePack/Modules/Forager/Core.lua
 MightiePack/Modules/Forager/Data.lua
+MightiePack/Modules/GearRadar/Core.lua
+MightiePack/Modules/Hearth/Core.lua
+MightiePack/Modules/LootRoll/Core.lua
+MightiePack/Modules/Models/Caster.lua
+MightiePack/Modules/Models/Healer.lua
+MightiePack/Modules/Models/Physical.lua
+MightiePack/Modules/Models/SpiritCal.lua
+MightiePack/Modules/Models/StatFocus.lua
+MightiePack/Modules/Models/Tank.lua
+MightiePack/Modules/Models/TooltipPhrasing.lua
+MightiePack/Modules/OffSpec/Core.lua
+MightiePack/Modules/QuestRewards/Core.lua
 MightiePack/Modules/Touchstone/Bootstrap.lua
 MightiePack/Modules/Touchstone/ChestAdvisor/Arbitration.lua
-MightiePack/Modules/Touchstone/ChestAdvisor/ChestAdvisor.lua
-MightiePack/Modules/Touchstone/ChestAdvisor/Marks.lua
-MightiePack/Modules/Touchstone/ChestAdvisor/StatOrders.lua
-MightiePack/Modules/Touchstone/ChestAdvisor/Verdict.lua
 MightiePack/Modules/Touchstone/ChestAdvisor/card-edge.tga
+MightiePack/Modules/Touchstone/ChestAdvisor/ChestAdvisor.lua
 MightiePack/Modules/Touchstone/ChestAdvisor/compass.tga
 MightiePack/Modules/Touchstone/ChestAdvisor/marker.tga
+MightiePack/Modules/Touchstone/ChestAdvisor/Marks.lua
 MightiePack/Modules/Touchstone/ChestAdvisor/medallion-mask.tga
 MightiePack/Modules/Touchstone/ChestAdvisor/medallion-ring.tga
 MightiePack/Modules/Touchstone/ChestAdvisor/panel-band.tga
@@ -144,6 +197,8 @@ MightiePack/Modules/Touchstone/ChestAdvisor/rail-log.tga
 MightiePack/Modules/Touchstone/ChestAdvisor/rail-settings.tga
 MightiePack/Modules/Touchstone/ChestAdvisor/rail-upgrades.tga
 MightiePack/Modules/Touchstone/ChestAdvisor/shadow.tga
+MightiePack/Modules/Touchstone/ChestAdvisor/StatOrders.lua
+MightiePack/Modules/Touchstone/ChestAdvisor/Verdict.lua
 MightiePack/Modules/Touchstone/Constants.lua
 MightiePack/Modules/Touchstone/Core.lua
 MightiePack/Modules/Touchstone/Diagnostics.lua
@@ -160,10 +215,12 @@ MightiePack/Options.lua
 MightiePack/Theme.lua
 MightiePack/Window.lua
 MightiePack/Window/ForagerTab.lua
+MightiePack/Window/GearRadarTab.lua
+MightiePack/Window/HearthTab.lua
 MightiePack/Window/TouchstoneTab.lua
 ```
 
-Also shipped in the zip (not listed above): `CHANGELOG.md` and `LICENSE`.
+Also shipped in the zip (not listed above): `CHANGELOG.md`, `LICENSE` and `RELEASING.md`.
 
 Repo-only (not shipped): `README.md`, `tests/`,
 `tools/` (`sync_touchstone.py`, `touchstone-patches/`, `gen_wowhead_priorities.py`),
@@ -171,153 +228,32 @@ Repo-only (not shipped): `README.md`, `tests/`,
 `.pkgmeta`.
 
 ## Tests
-Run from repo root with lua5.1 (`lua5.1 tests/<name>.lua`). Run the whole
-suite under Lua 5.1 — the client's own runtime; a newer Lua accepts syntax
-and semantics the client refuses, so a green run anywhere else proves
-nothing. 146 specs:
-- `tests/blocked_reporter_spec.lua`
-- `tests/bugreport_spec.lua`
-- `tests/chestadvisor_diag_spec.lua`
-- `tests/chestadvisor_secret_values_spec.lua`
-- `tests/combat_bag_open_guard_spec.lua`
-- `tests/dec5_fix_round_spec.lua`
-- `tests/dev_error_surfacing_spec.lua`
-- `tests/forager_answer_merge_spec.lua`
-- `tests/forager_button_gate_spec.lua`
-- `tests/forager_decor_spec.lua`
-- `tests/forager_farming_pins_spec.lua`
-- `tests/forager_hover_spec.lua`
-- `tests/forager_map_and_lines_spec.lua`
-- `tests/forager_memory_bound_spec.lua`
-- `tests/forager_panels_spec.lua`
-- `tests/forager_pin_spec.lua`
-- `tests/forager_profession_gate_spec.lua`
-- `tests/forager_profession_learn_spec.lua`
-- `tests/forager_profession_read_spec.lua`
-- `tests/forager_recorder_spec.lua`
-- `tests/forager_tooltip_hook_spec.lua`
-- `tests/forager_tooltip_player_spec.lua`
-- `tests/forager_tooltip_secret_spec.lua`
-- `tests/forager_tooltip_spec.lua`
-- `tests/gear_for_spec.lua`
-- `tests/gen_leveling_guards_spec.lua`
-- `tests/idea_spec.lua`
-- `tests/mightiepack_version_spec.lua`
-- `tests/no_nodetrail_keys_spec.lua`
-- `tests/pack_settings_spec.lua`
-- `tests/phase2_art_spec.lua`
-- `tests/slash_retirement_spec.lua`
-- `tests/slash_spec.lua`
-- `tests/status_meta_spec.lua`
-- `tests/sync_touchstone_patch_spec.lua`
-- `tests/theme_tokens_spec.lua`
-- `tests/toast_test_spec.lua`
-- `tests/toast_trace_spec.lua`
-- `tests/touchstone_arbitration_parity_spec.lua`
-- `tests/touchstone_assets_spec.lua`
-- `tests/touchstone_bagmark_settings_spec.lua`
-- `tests/touchstone_blizzard_panel_spec.lua`
-- `tests/touchstone_card_rows_spec.lua`
-- `tests/touchstone_chip_spec.lua`
-- `tests/touchstone_chip_standalone_spec.lua`
-- `tests/touchstone_class_spell_spec.lua`
-- `tests/touchstone_context_anchor_spec.lua`
-- `tests/touchstone_context_scroll_spec.lua`
-- `tests/touchstone_cotl_headline_spec.lua`
-- `tests/touchstone_cotl_naming_spec.lua`
-- `tests/touchstone_decline_clause_spec.lua`
-- `tests/touchstone_decline_visibility_spec.lua`
-- `tests/touchstone_defense_line_spec.lua`
-- `tests/touchstone_diag_palette_spec.lua`
-- `tests/touchstone_disclosure_spec.lua`
-- `tests/touchstone_dungeon_healer_tier_spec.lua`
-- `tests/touchstone_enchant_only_loss_spec.lua`
-- `tests/touchstone_enchant_unreadable_spec.lua`
-- `tests/touchstone_epoch_gate_spec.lua`
-- `tests/touchstone_fence_extension_spec.lua`
-- `tests/touchstone_first_words_spec.lua`
-- `tests/touchstone_fold_spec.lua`
-- `tests/touchstone_gain_fence_spec.lua`
-- `tests/touchstone_gearapi_prune_spec.lua`
-- `tests/touchstone_gearfor_perspec_spec.lua`
-- `tests/touchstone_gearfor_switch_spec.lua`
-- `tests/touchstone_healer_gate_parity_spec.lua`
-- `tests/touchstone_healer_weapon_spec.lua`
-- `tests/touchstone_hover_arbitration_spec.lua`
-- `tests/touchstone_leveling_lists_spec.lua`
-- `tests/touchstone_leveling_veto_spec.lua`
-- `tests/touchstone_loadorder_spec.lua`
-- `tests/touchstone_log_chat_format_spec.lua`
-- `tests/touchstone_log_entry_word_spec.lua`
-- `tests/touchstone_lopsided_restore_survival_spec.lua`
-- `tests/touchstone_lopsided_trade_spec.lua`
-- `tests/touchstone_material_upgrade_spec.lua`
-- `tests/touchstone_mirror_fence_spec.lua`
-- `tests/touchstone_narrow_fence_spec.lua`
-- `tests/touchstone_net_delta_line_spec.lua`
-- `tests/touchstone_net_sized_text_spec.lua`
-- `tests/touchstone_pair_fold_spec.lua`
-- `tests/touchstone_pair_fold_surfaces_spec.lua`
-- `tests/touchstone_pair_fold_topaz_spec.lua`
-- `tests/touchstone_pair_fold_weapon_spec.lua`
-- `tests/touchstone_pair_slot_read_spec.lua`
-- `tests/touchstone_pin_checks_spec.lua`
-- `tests/touchstone_pool_floor_attribution_spec.lua`
-- `tests/touchstone_pool_floor_camp_spec.lua`
-- `tests/touchstone_pool_floor_learn_spec.lua`
-- `tests/touchstone_pool_floor_purge_spec.lua`
-- `tests/touchstone_pool_floor_spec.lua`
-- `tests/touchstone_quest_ghost_hover_spec.lua`
-- `tests/touchstone_rail_spec.lua`
-- `tests/touchstone_reader_pin_spec.lua`
-- `tests/touchstone_repin_bb03d13_spec.lua`
-- `tests/touchstone_reverse_tier_spec.lua`
-- `tests/touchstone_scan_debounce_spec.lua`
-- `tests/touchstone_scoped_gate_spec.lua`
-- `tests/touchstone_sd_pool_spec.lua`
-- `tests/touchstone_seam_claims_spec.lua`
-- `tests/touchstone_secret_guard_spec.lua`
-- `tests/touchstone_settings_clip_spec.lua`
-- `tests/touchstone_shift_link_spec.lua`
-- `tests/touchstone_shipped_seam_spec.lua`
-- `tests/touchstone_spirit_tail_spec.lua`
-- `tests/touchstone_talent_role_spec.lua`
-- `tests/touchstone_tiebreak_single_rule_spec.lua`
-- `tests/touchstone_tiebreak_spec.lua`
-- `tests/touchstone_toast_lifetime_settings_spec.lua`
-- `tests/touchstone_tooltip_line_spec.lua`
-- `tests/touchstone_tooltip_shift_spec.lua`
-- `tests/touchstone_top_stat_dominance_spec.lua`
-- `tests/touchstone_twohand_offhand_spec.lua`
-- `tests/touchstone_universal_tiebreak_spec.lua`
-- `tests/touchstone_version_label_spec.lua`
-- `tests/touchstone_weapon_relief_spec.lua`
-- `tests/touchstone_weights_spec.lua`
-- `tests/touchstone_window_plain_language_spec.lua`
-- `tests/touchstone_window_refresh_spec.lua`
-- `tests/touchstone_window_row_word_spec.lua`
-- `tests/touchstone_zweihander_fixture_spec.lua`
-- `tests/umbrella_spec.lua`
-- `tests/upgrades_view_fixes_spec.lua`
-- `tests/window_blocked_summary_spec.lua`
-- `tests/window_chrome_spec.lua`
-- `tests/window_error_surface_spec.lua`
-- `tests/window_fill_inset_spec.lua`
-- `tests/window_header_version_spec.lua`
-- `tests/window_hosted_adoption_spec.lua`
-- `tests/window_hosted_body_spec.lua`
-- `tests/window_inner_input_spec.lua`
-- `tests/window_ledger_spec.lua`
-- `tests/window_list_rows_spec.lua`
-- `tests/window_phase1_structure_spec.lua`
-- `tests/window_reason_wrap_spec.lua`
-- `tests/window_settings_build_spec.lua`
-- `tests/window_settings_flow_spec.lua`
-- `tests/window_spirit_note_placement_spec.lua`
-- `tests/window_strata_spec.lua`
-- `tests/window_tab_clicks_spec.lua`
-- `tests/window_tabs_spec.lua`
-- `tests/window_tiles_spec.lua`
-- `tests/window_touchstone_shade_spec.lua`
-- `tests/window_version_fit_spec.lua`
-- `tests/xp_turnin_overlay_spec.lua`
+
+Run every spec in `tests/` under Lua 5.1 — the client's own runtime; a newer Lua
+accepts syntax and semantics the client refuses, so a green run anywhere else
+proves nothing. The folder is the list; this section does not enumerate it,
+because a count in prose goes stale the first time a spec is added and then
+reads as a promise the suite no longer keeps.
+
+CI runs exactly this, on Lua 5.1.5, one process per spec, and reports the
+failures rather than stopping at the first:
+
+```
+fails=0
+for f in tests/*.lua; do lua5.1 "$f" || fails=$((fails + 1)); done
+echo "$fails failure(s)"; exit $fails
+```
+
+A handful of specs — the ones that mutate a copy of a file and re-run a spec
+through a child process — build their child with POSIX syntax (`VAR=value cmd`,
+`mkdir -p`, `cp`, single-quoted paths). Under `cmd.exe` that child never starts,
+so on Windows run those through bash (Git Bash or WSL); the rest run wherever
+Lua 5.1 does.
+
+The other gate is `python3 tools/sync_touchstone.py --verify-shipped`: it fails
+by name when a patch stops applying to the pinned StatForge commit.
+
+The checks that keep *this file* honest live in `tests/audit_round2_player_spec.lua`
+(E9): it compares the module list, the sidebar entries and the layout block above
+against the TOC, `Window.lua` and the folder on disk, and fails naming whatever
+was added or dropped without a README line.
