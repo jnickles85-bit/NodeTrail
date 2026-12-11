@@ -167,13 +167,43 @@ local function isOffHandEnchantable(equipLoc, subType)
   return false
 end
 
+local HEALER_SPEC_KEYS = {
+  holy = true, restoration = true, resto = true, discipline = true, healer = true,
+}
+
+--- True when the active spec is a Healer (Holy Paladin, Resto Shaman/Druid,
+--- Holy/Disc Priest). Classic/Forever healers routinely wear Cloth/Leather/Mail
+--- healing pieces, so Gear Radar skips "Wrong armor" warnings for healers.
+function GR.IsHealerSpec(spec)
+  if spec == true then return true end
+  if type(spec) == "string" then
+    return HEALER_SPEC_KEYS[spec:lower()] == true
+  end
+  if type(spec) ~= "table" then return false end
+  if spec.clientRole == "HEALER" then return true end
+  if type(spec.role) == "string" and spec.role:lower() == "healer" then return true end
+  if type(spec.weightsKey) == "string" and HEALER_SPEC_KEYS[spec.weightsKey:lower()] then return true end
+  if type(spec.key) == "string" and HEALER_SPEC_KEYS[spec.key:lower()] then return true end
+  return false
+end
+
+local function detectHealer()
+  local ca = rawget(_G, "ChestAdvisor")
+  if type(ca) == "table" and type(ca.buildSpec) == "function" then
+    local ok, spec = pcall(ca.buildSpec)
+    if ok and GR.IsHealerSpec(spec) then return true end
+  end
+  return false
+end
+
 --- Pure audit function: scores and sorts a character snapshot into ranked gear
 --- radar entries (weakest slots first).
---- snapshot: { level, classToken, slots = { [slotId] = { link, name, quality, ilvl, subType, equipLoc, icon, enchantId } } }
+--- snapshot: { level, classToken, isHealer, spec, slots = { [slotId] = { link, name, quality, ilvl, subType, equipLoc, icon, enchantId } } }
 function GR.Audit(snapshot)
   if type(snapshot) ~= "table" then return nil end
   local level = num(snapshot.level) and snapshot.level or 1
   local classToken = type(snapshot.classToken) == "string" and snapshot.classToken or nil
+  local isHealer = (snapshot.isHealer == true) or GR.IsHealerSpec(snapshot.spec)
   local bestArmor = bestArmorFor(classToken, level)
   local bestRank = bestArmor and GR.ARMOR_RANK[bestArmor] or nil
   local rawSlots = type(snapshot.slots) == "table" and snapshot.slots or {}
@@ -224,8 +254,9 @@ function GR.Audit(snapshot)
 
         local notes = {}
 
-        -- 1. Wrong armor material (below class best for level)
-        if def.armorCheck and bestRank and matRank and matRank < bestRank then
+        -- 1. Wrong armor material (below class best for level; skipped for Healers
+        -- who legitimately wear Cloth/Leather/Mail healing gear in Classic/Forever)
+        if def.armorCheck and not isHealer and bestRank and matRank and matRank < bestRank then
           flags[#flags + 1] = "wrong_armor"
           score = score + 70 + (bestRank - matRank) * 10
           severity = "warn"
@@ -308,6 +339,7 @@ function GR.Audit(snapshot)
   return {
     level = level,
     classToken = classToken,
+    isHealer = isHealer,
     bestArmor = bestArmor,
     wearing2H = wearing2H,
     totalSlots = #rows,
@@ -507,7 +539,12 @@ function GR.Scan()
     end
   end
 
-  local report = GR.Audit({ level = level, classToken = classToken, slots = slots })
+  local report = GR.Audit({
+    level = level,
+    classToken = classToken,
+    isHealer = detectHealer(),
+    slots = slots,
+  })
   GR._cachedAudit = report
   return report
 end
@@ -522,12 +559,16 @@ function pkg.GearRadarProbeLine()
     :format(r.totalSlots, r.avgIlvl, r.emptyCount, r.wrongArmorCount, r.outleveledCount, r.unenchantedCount)
 end
 
+GR._bootFrame = nil
+GR._eventFrame = nil
+
 -- Cache invalidation & live repaint hook (self-armed on ADDON_LOADED; zero work before load)
 do
   local cf = rawget(_G, "CreateFrame")
   if type(cf) == "function" then
     local okB, boot = pcall(cf, "Frame")
     if okB and type(boot) == "table" then
+      GR._bootFrame = boot
       if type(boot.RegisterEvent) == "function" then
         pcall(boot.RegisterEvent, boot, "ADDON_LOADED")
       end
@@ -536,6 +577,7 @@ do
           if event == "ADDON_LOADED" and arg1 == addonName then
             local okE, evf = pcall(cf, "Frame")
             if okE and type(evf) == "table" and type(evf.RegisterEvent) == "function" then
+              GR._eventFrame = evf
               for _, ev in ipairs({
                 "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED",
                 "SKILL_LINES_CHANGED",

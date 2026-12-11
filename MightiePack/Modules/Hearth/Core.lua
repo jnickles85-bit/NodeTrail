@@ -281,7 +281,7 @@ function H.BuildSuggestions(snap)
         detail = "Empty or below-class armor slots waiting for upgrades",
         icon = "Interface\\Icons\\INV_Chest_Plate06",
         action = "radar",
-        tone = "danger",
+        tone = "warning",
       }
     elseif (radar.unenchantedCount or 0) > 0 then
       local ench = radar.unenchantedCount

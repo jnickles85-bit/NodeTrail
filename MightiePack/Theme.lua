@@ -165,6 +165,11 @@ T.pack = {
   -- The CURRENT nav entry's word (Phase 5 Hearth & Walnut Lodge): warm
   -- glowing cream with drop shadow over the recessed ember-gold plate.
   navActiveText   = { craft = "hearthCream" },
+  -- Sidebar group headers (HEARTH / TOUCHSTONE / FORAGER) and idle nav
+  -- entries over the dark walnut wood grain: warm hammered brass & cream
+  -- parchment so labels read crisply without straining against timber.
+  navGroupText    = { craft = "gold" },
+  navIdleText     = { ledger = "text" },
   -- Phase 5 Hearth & Walnut Lodge tokens: warm cream headings, hammered
   -- brass filigree trim, crimson-wax accent buttons, and sunken bar cavity.
   hearthCream     = { craft = "hearthCream" },
@@ -389,8 +394,7 @@ T.size = {
   popupEditH = 320,   -- the popup's EditBox height
   foragerAnswerRows = 56, -- the answer panel's line pool. The column
                       -- scrolls, so the pool is not the visible window:
-                      -- it covers the longest answer (the material
-                      -- list's own pool is 56), and an answer longer
+                      -- it covers the longest answer, and an answer longer
                       -- than the pool states its tail in the last
                       -- slot instead of dropping it silently
   foragerListRows = 80, -- the Forager list pool's cap (Window/ForagerTab.lua):
