@@ -421,6 +421,10 @@ for _, claim in ipairs(slashClaims) do
   end
 end
 pkg.SlashShort = pkg.SlashShort or pkg.SlashCommand
+-- In the total-loss case (every alias foreign) both fields end up naming
+-- `/mpack`, which the pack no longer owns. Nothing can be done about it — no
+-- alias was kept to name — and it is unreachable in practice, because with no
+-- alias left no SLASH_* global dispatches to this handler.
 
 --- Is the standalone NodeTrail addon installed on this client?
 ---
