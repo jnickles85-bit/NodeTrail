@@ -226,6 +226,10 @@ if type(T) == "table" and type(T.tex) == "table" then
   check(type(crop) == "table" and crop[1] == 0.08 and crop[2] == 0.92
     and crop[3] == 0.08 and crop[4] == 0.92,
     "T.tex.iconCrop states the icon bevel crop (0.08, 0.92, 0.08, 0.92)")
+  -- And the theme's own icon frame crops from the token, not a second
+  -- statement of the numbers (V1 review follow-up, Hark).
+  check(themeText:find("T.tex.iconCrop", 1, true) ~= nil,
+    "T.IconFrame crops from T.tex.iconCrop")
 end
 
 -- The Forager answer panel's bottom clearance is the pin button's height,
