@@ -549,9 +549,9 @@ function H.judge(candStats, eqStats, spec, totals)
   -- `totals.spiritSlope` (this model's name) and `totals.spiritSlopeCasting`
   -- (the field Touchstone's measured edge already carries).
   effHs.spiritSlope =
-    (num(hs.spiritSlope) and hs.spiritSlope > 0 and hs.spiritSlope) or
-    (num(totals.spiritSlope) and totals.spiritSlope > 0 and totals.spiritSlope) or
-    (num(totals.spiritSlopeCasting) and totals.spiritSlopeCasting > 0 and totals.spiritSlopeCasting) or
+    (num(hs.spiritSlope) and hs.spiritSlope >= 0 and hs.spiritSlope) or
+    (num(totals.spiritSlope) and totals.spiritSlope >= 0 and totals.spiritSlope) or
+    (num(totals.spiritSlopeCasting) and totals.spiritSlopeCasting >= 0 and totals.spiritSlopeCasting) or
     nil
 
   local candD = {

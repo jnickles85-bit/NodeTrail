@@ -1,0 +1,249 @@
+local src = debug.getinfo(1, "S").source:gsub("^@", "")
+local root = src:match("^(.*)[/\\]tests[/\\][^/\\]+$") or "."
+
+local failures = 0
+local function check(name, cond, extra)
+  if cond then return true end
+  failures = failures + 1
+  print("FAIL: " .. tostring(name) .. (extra ~= nil and (" -- " .. tostring(extra)) or ""))
+  return false
+end
+
+-- ---------------------------------------------------------------------------
+-- WoW global mocks (plain Lua 5.1). Installed before the module loads so
+-- load-time behaviour (boot frame, _totals wrap) is exercised too.
+-- ---------------------------------------------------------------------------
+
+local state = {
+  spirit = 101,
+  casting = 5.6634993553162,
+  level = 44,
+  inCombat = false,
+  secretCasting = false,
+}
+
+rawset(_G, "UnitStat", function() return state.spirit, state.spirit, 0, 0 end)
+rawset(_G, "GetManaRegen", function() return 100, state.casting end)
+rawset(_G, "UnitLevel", function() return state.level end)
+rawset(_G, "InCombatLockdown", function() return state.inCombat end)
+rawset(_G, "issecretvalue", function(v)
+  return state.secretCasting == true and type(v) == "number" and v == state.casting
+end)
+
+local function makeFrame()
+  local f = {}
+  function f:SetScript(_, handler) self._handler = handler end
+  function f:RegisterEvent(ev) self._events = self._events or {}; self._events[ev] = true end
+  function f:UnregisterEvent(ev) if self._events then self._events[ev] = nil end end
+  function f:Fire(event, ...) if self._handler then self._handler(self, event, ...) end end
+  return f
+end
+rawset(_G, "CreateFrame", function() return makeFrame() end)
+
+-- Forever-16001 system traits: unsorted orderIndex 2, 0, 1 -> fingerprint "35/0/0"
+rawset(_G, "C_ClassTalents", { GetActiveConfigID = function() return 1234 end })
+rawset(_G, "C_Traits", {
+  GetConfigInfo = function() return { treeIDs = { 7 } } end,
+  GetGroupDisplayInfoByTreeID = function()
+    return {
+      { orderIndex = 2, groupID = 101 },
+      { orderIndex = 0, groupID = 100 },
+      { orderIndex = 1, groupID = 102 },
+    }
+  end,
+  GetGroupCurrencyInfo = function(_, groupIDs)
+    local out = {}
+    for i, gid in ipairs(groupIDs) do
+      out[i] = { traitNodeGroupID = gid, currencyInfos = { { spent = (gid == 100) and 35 or 0 } } }
+    end
+    return out
+  end,
+})
+
+local auraUnitOK = false
+rawset(_G, "C_UnitAuras", {
+  GetAuraDataByIndex = function(unit, index, _)
+    if unit == "player" then auraUnitOK = true end
+    if index == 1 then return { name = "Blessing of Wisdom", spellId = 61 } end
+    if index == 2 then return { name = "Arcane Intellect", spellId = 1 } end
+    return nil
+  end,
+})
+
+local ca = { _judgeEpoch = 0 }
+function ca._totals()
+  return {
+    pool = 2780, bonusHealing = 222, crit = 16.5, haste = 15, regenCasting = 5.66,
+    level = 44, gearStats = { MP5 = 0 }, gearComplete = true,
+  }
+end
+rawset(_G, "ChestAdvisor", ca)
+
+local messages = {}
+local pkg = { Print = function(msg) messages[#messages + 1] = tostring(msg) end }
+
+local function loadModule(path)
+  local chunk = assert(loadfile(root .. "/MightiePack/" .. path), "missing module: " .. path)
+  local ok, mod = pcall(chunk, "MightiePack", pkg)
+  if not ok then error(tostring(mod), 0) end
+  return mod
+end
+
+local SC = loadModule("Modules/Models/SpiritCal.lua")
+local Healer = loadModule("Modules/Models/Healer.lua")
+if type(Healer) ~= "table" or type(Healer.judge) ~= "function" then
+  Healer = (type(pkg.Models) == "table") and pkg.Models.Healer or Healer
+end
+check("Healer.judge available", type(Healer) == "table" and type(Healer.judge) == "function")
+
+-- ---------------------------------------------------------------------------
+-- 1. Pure SC.ComputeSlope
+-- ---------------------------------------------------------------------------
+
+local function sample(spirit, casting)
+  return { spirit = spirit, casting = casting, level = 44, talents = "35/0/0",
+           auraHash = "", mp5 = 0, gearComplete = true }
+end
+
+local function mutate(p, k, v) p[k] = v; return p end
+
+local slope, why = SC.ComputeSlope(
+  { spirit = 101, casting = 5.6634993553162, level = 44, talents = "35/0/0", auraHash = "", mp5 = 0, gearComplete = true },
+  { spirit = 88, casting = 5.1759996414185, level = 44, talents = "35/0/0", auraHash = "", mp5 = 0, gearComplete = true })
+check("exact L44 Holy Paladin probe -> 0.0375", slope ~= nil and math.abs(slope - 0.0375) < 1e-5, why)
+
+slope, why = SC.ComputeSlope(sample(100, 5.0), sample(90, 5.0))
+check("legitimate zero slope", slope == 0 and why == nil, why)
+
+slope, why = SC.ComputeSlope(sample(90, 5.0), sample(100, 5.0 - 1e-6))
+check("tiny negative noise clamps to 0", slope == 0 and why == nil, why)
+
+local function refused(name, p1, p2)
+  local s, w = SC.ComputeSlope(p1, p2)
+  check(name, s == nil and type(w) == "string", w)
+end
+
+refused("MP5 changed refused", sample(100, 5.0), mutate(sample(90, 5.0), "mp5", 5))
+refused("buffs changed refused", sample(100, 5.0), mutate(sample(90, 5.0), "auraHash", "x"))
+refused("level changed refused", sample(100, 5.0), mutate(sample(90, 5.0), "level", 45))
+refused("talents changed refused", sample(100, 5.0), mutate(sample(90, 5.0), "talents", "0/35/0"))
+refused("incomplete gear refused", sample(100, 5.0), mutate(sample(90, 5.0), "gearComplete", false))
+refused("Spirit delta too small refused", sample(100, 5.0), sample(96, 5.0))
+refused("slope above MAX_SLOPE refused", sample(100, 5.0), sample(90, 5.0 - 25))
+refused("negative slope refused", sample(100, 5.0), sample(90, 5.5))
+
+-- ---------------------------------------------------------------------------
+-- 2. Persistence + (level, talents) gating
+-- ---------------------------------------------------------------------------
+
+check("Store accepts measured slope",
+  SC.Store(0.0375, { level = 44, talents = "35/0/0", dSpirit = 13, source = "manual" }) == true)
+local saved = rawget(_G, "ChestAdvisorDB")
+check("ChestAdvisorDB.spiritCal written",
+  type(saved) == "table" and type(saved.spiritCal) == "table" and saved.spiritCal.slope == 0.0375)
+check("NodeTrailDB never touched", rawget(_G, "NodeTrailDB") == nil)
+check("GetSlope(44, 35/0/0) hits", SC.GetSlope(44, "35/0/0") == 0.0375)
+check("level change expires record", SC.GetSlope(45, "35/0/0") == nil)
+check("talent change expires record", SC.GetSlope(44, "0/35/0") == nil)
+local epoch = ca._judgeEpoch or 0
+SC.Clear()
+check("Clear wipes spiritCal", rawget(_G, "ChestAdvisorDB").spiritCal == nil)
+check("Clear bumps judge epoch", (ca._judgeEpoch or 0) > epoch)
+
+-- ---------------------------------------------------------------------------
+-- 3. Fingerprint / aura / combat / secret readers
+-- ---------------------------------------------------------------------------
+
+check("system-trait fingerprint sorts to 35/0/0", SC.ReadTalentFingerprint() == "35/0/0")
+check("aura hash sorted", SC.ReadAuraHash() == "Arcane Intellect|Blessing of Wisdom")
+check("aura reader dot-called with player", auraUnitOK == true)
+state.inCombat = true
+local p, w = SC.ReadPoint()
+check("combat lockdown refusal", p == nil and w == "in combat")
+state.inCombat = false
+state.secretCasting = true
+p = SC.ReadPoint()
+check("secret casting refusal", p == nil)
+state.secretCasting = false
+
+-- ---------------------------------------------------------------------------
+-- 4. _totals injection + Healer end-to-end
+-- ---------------------------------------------------------------------------
+
+check("Install wraps ChestAdvisor._totals", SC.Install(ca) == true and ca._mpSpiritCalInstalled == true)
+
+local t = ca._totals()
+check("no slope before calibration", t.spiritSlopeCasting == nil and t.spiritSlope == nil)
+check("ProbeLine unmeasured", SC.ProbeLine() == "spirit cal: unmeasured (type /mp cal to measure)")
+
+local palSpec = { class = "PALADIN", weightsKey = "holy", role = "healer",
+                  context = "dungeon", level = 44 }
+
+local function containsReason(v, reason, depth)
+  depth = depth or 0
+  if depth > 3 then return false end
+  if type(v) == "string" then return v:find(reason, 1, true) ~= nil end
+  if type(v) ~= "table" then return false end
+  for _, val in pairs(v) do
+    if containsReason(val, reason, depth + 1) then return true end
+  end
+  return false
+end
+
+local v = Healer and Healer.judge({ Spirit = 20 }, {}, palSpec, ca._totals())
+check("judge refuses spirit_slope_unmeasured", v == nil or containsReason(v, "spirit_slope_unmeasured"))
+
+state.spirit = 101
+state.casting = 5.6634993553162
+SC.HandleSlash("")
+check("guided cal point 1 pending", type(SC._pendingManual) == "table" and SC._pendingManual.spirit == 101)
+state.spirit = 88
+state.casting = 5.1759996414185
+check("equipment swap completes calibration", SC.OnEquipmentChanged() == true)
+local rec = SC.GetRecord(nil, nil)
+check("manual record saved at 0.0375",
+  rec ~= nil and rec.source == "manual" and math.abs(rec.slope - 0.0375) < 1e-5)
+
+t = ca._totals()
+check("injected spiritSlopeCasting",
+  type(t.spiritSlopeCasting) == "number" and math.abs(t.spiritSlopeCasting - 0.0375) < 1e-5)
+check("injected spiritSlope",
+  type(t.spiritSlope) == "number" and math.abs(t.spiritSlope - 0.0375) < 1e-5)
+v = Healer and Healer.judge({ Spirit = 20 }, {}, palSpec, ca._totals())
+check("judge prices Spirit with measured slope",
+  type(v) == "table" and not containsReason(v, "spirit_slope_unmeasured"))
+check("ProbeLine measured", SC.ProbeLine() == "spirit cal: 0.0375 mana/s per Spirit (L44, manual)")
+
+check("Store accepts zero slope", SC.Store(0, { level = 44, talents = "35/0/0", source = "manual" }) == true)
+v = Healer and Healer.judge({ Spirit = 20 }, {}, palSpec, ca._totals())
+check("zero slope is not spirit_slope_unmeasured",
+  type(v) == "table" and not containsReason(v, "spirit_slope_unmeasured"))
+
+SC.Clear()
+state.spirit = 101
+state.casting = 5.6634993553162
+check("SeedPassive captures clean point", SC.SeedPassive() == true)
+state.spirit = 88
+state.casting = 5.1759996414185
+check("passive swap auto-calibrates", SC.OnEquipmentChanged() == true)
+rec = SC.GetRecord(nil, nil)
+check("passive source recorded", rec ~= nil and rec.source == "passive")
+
+check("boot frame anchored", type(SC._bootFrame) == "table")
+check("boot frame listens ADDON_LOADED",
+  type(SC._bootFrame) == "table" and type(SC._bootFrame._events) == "table"
+  and SC._bootFrame._events["ADDON_LOADED"] == true)
+if type(SC._bootFrame) == "table" and type(SC._bootFrame._handler) == "function" then
+  SC._bootFrame:Fire("ADDON_LOADED", "MightiePack")
+end
+check("event frame armed", type(SC._eventFrame) == "table")
+check("event frame listens equipment changes",
+  type(SC._eventFrame) == "table" and type(SC._eventFrame._events) == "table"
+  and SC._eventFrame._events["PLAYER_EQUIPMENT_CHANGED"] == true)
+
+if failures == 0 then
+  print("spirit_cal_spec: ok")
+else
+  print(string.format("spirit_cal_spec: FAILED (%d)", failures))
+  os.exit(1)
+end

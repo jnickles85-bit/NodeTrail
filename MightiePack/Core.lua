@@ -597,6 +597,12 @@ SlashCmdList.MIGHTIEPACK = function(msg)
         pkg.Print(line)
       end
     end
+    if type(pkg.SpiritCalProbeLine) == "function" then
+      local ok, line = pcall(pkg.SpiritCalProbeLine)
+      if ok and type(line) == "string" and line ~= "" then
+        pkg.Print(line)
+      end
+    end
     if type(pkg.GearRadarProbeLine) == "function" then
       local ok, line = pcall(pkg.GearRadarProbeLine)
       if ok and type(line) == "string" and line ~= "" then
@@ -692,10 +698,18 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     else
       pkg.Print("off-spec unavailable (OffSpec module did not load)")
     end
+  elseif first == "cal" or first == "calibrate" then
+    local sc = type(pkg.Models) == "table" and pkg.Models.SpiritCal or nil
+    if type(sc) == "table" and type(sc.HandleSlash) == "function" then
+      sc.HandleSlash(rest)
+    else
+      pkg.Print("spirit calibration unavailable (SpiritCal module did not load)")
+    end
   else
     -- keep the historical usage line verbatim (existing callers/tests
     -- rely on it).
     pkg.Print("/mpack [options|status]")
+    pkg.Print("/mpack cal [status|clear|cancel] — measure your Spirit casting-regen slope")
     pkg.Print("/mpack offspec [spec|off] — pick a secondary spec for off-spec upgrade hints")
     pkg.Print("/mpack texcheck — report which Phase 2 art textures this client carries")
     pkg.Print("/mpack bug — open the bug report form (no upload — copy and paste into Discord)")
