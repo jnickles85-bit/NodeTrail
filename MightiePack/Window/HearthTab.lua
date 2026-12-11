@@ -68,8 +68,10 @@ local function attachModel(parent)
   if type(CreateFrame) ~= "function" or type(parent) ~= "table" then return nil end
   local ok, m = pcall(CreateFrame, "PlayerModel", nil, parent)
   if not ok or type(m) ~= "table" then return nil end
-  call(m, "SetPoint", "TOPLEFT", parent, "TOPLEFT", T.space.xs, -T.space.xs)
-  call(m, "SetPoint", "BOTTOMRIGHT", parent, "BOTTOMRIGHT", -T.space.xs, T.space.lg)
+  -- Anchor lower inside the hearth frame so the character's boots rest on
+  -- the cabin floorboards rather than floating in mid-air.
+  call(m, "SetPoint", "TOPLEFT", parent, "TOPLEFT", T.space.xs, -52)
+  call(m, "SetPoint", "BOTTOMRIGHT", parent, "BOTTOMRIGHT", -T.space.xs, T.space.md)
   call(m, "EnableMouse", true)
   local state = { dragging = false, lastX = 0, facing = 0 }
   call(m, "SetScript", "OnMouseDown", function(_, button)
@@ -89,6 +91,14 @@ local function attachModel(parent)
   end)
   call(m, "SetScript", "OnUpdate", function(self)
     if not state.dragging or type(GetCursorPosition) ~= "function" then return end
+    local isBtnDown = rawget(_G, "IsMouseButtonDown")
+    if type(isBtnDown) == "function" then
+      local okD, down = pcall(isBtnDown, "LeftButton")
+      if okD and not down then
+        state.dragging = false
+        return
+      end
+    end
     local okX, x = pcall(GetCursorPosition)
     if okX and type(x) == "number" then
       local dx = x - state.lastX

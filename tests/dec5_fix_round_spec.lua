@@ -188,10 +188,10 @@ if type(nav.upgrades) == "table" and type(nav.upgrades.label) == "table" then
   local cr, cg, cb = nav.upgrades.label:GetTextColor()
   check(math.abs(cr - er) < 1e-6 and math.abs(cg - eg) < 1e-6 and math.abs(cb - eb) < 1e-6,
     "the CURRENT entry's word is the dark navActiveText")
-  local mr, mg, mb = T.R("textMuted")
+  local mr, mg, mb = T.R("navIdleText")
   local lr, lg, lb = nav.log.label:GetTextColor()
   check(math.abs(lr - mr) < 1e-6 and math.abs(lg - mg) < 1e-6 and math.abs(lb - mb) < 1e-6,
-    "an inactive entry keeps its muted word")
+    "an inactive entry wears navIdleText over walnut wood")
 end
 
 -- ── Item 6: Log cards wear the same art border ─────────────────────────
