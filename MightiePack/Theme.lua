@@ -725,9 +725,9 @@ T.list = {
   padBottom = T.size.rowPadBottom,
   rule = T.size.rowRule,
   nameGapX = 12,   -- the verdict gutter's own air, before the name
-  nameSize = 14.5,
+  nameSize = 15,
   reasonSize = 12,
-  labelSize = 9.5,
+  labelSize = 10,
   -- Concept A Phase 2 card metrics (Nov 30): the row is a CARD now — its own
   -- floor, the air between cards, the card's inner padding, the item icon and
   -- the verdict pill that replaced the gutter.
@@ -736,7 +736,7 @@ T.list = {
   cardPad = 10,
   icon = 36,
   pillH = 16,
-  pillSize = 10.5,
+  pillSize = 11,
 }
 
 -- ── The kit: the three primitives every surface is built from ─────────────
@@ -1000,6 +1000,22 @@ end
 --- Unlike `T.AssetPath` (which points into the optional vendored Touchstone
 --- folder), `T.MediaPath` belongs to the pack itself and stays valid even
 --- when Touchstone is disabled.
+--- The pack's own Media files, named once (audit Hark-A-21): every
+--- call site asks for a name from this table, so renaming a file or
+--- retheming the pack's art is a one-line change here instead of a
+--- hunt for string literals across the window files. The files
+--- themselves live in `MightiePack/Media/`.
+T.media = {
+  barFill = "bar-fill.tga",             -- the button sheen / bar fill
+  crest = "crest.tga",                  -- the pack crest (window + Home)
+  filigreeCorner = "filigree-corner.tga", -- the kit's corner ornament
+  hearthScene = "hearth-scene.tga",     -- Home's cabin backdrop
+  leatherTile = "leather-tile.tga",     -- the window's ground tile
+  navSep = "nav-sep.tga",               -- the sidebar's nav separator
+  plaqueBg = "plaque-bg.tga",           -- the name plaque's carved plate
+  woodTile = "wood-tile.tga",           -- the sidebar's wood tile
+}
+
 function T.MediaPath(name)
   if type(name) ~= "string" or name == "" then return nil end
   return "Interface\\AddOns\\" .. tostring(pkg.addonName or "MightiePack")
@@ -1071,7 +1087,7 @@ function T.FiligreeCorners(host, colorToken, size)
   if type(host) ~= "table" or type(host.CreateTexture) ~= "function" then
     return nil
   end
-  local path = T.MediaPath("filigree-corner.tga")
+  local path = T.MediaPath(T.media.filigreeCorner)
   if not path then return nil end
   local r, g, b, a = T.R(colorToken or "brassEdge")
   local sz = (type(size) == "number" and size > 0) and size or 14
@@ -1149,7 +1165,7 @@ function T.Button(parent, text, opts)
 
   -- Subtle vertical bevel sheen so buttons feel carved instead of flat.
   if type(btn.CreateTexture) == "function" then
-    local sheenPath = T.MediaPath("bar-fill.tga")
+    local sheenPath = T.MediaPath(T.media.barFill)
     local okS, sheen = pcall(btn.CreateTexture, btn, nil, "ARTWORK")
     if okS and type(sheen) == "table" and sheenPath then
       disablePixelSnap(sheen)
