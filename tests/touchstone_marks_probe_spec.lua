@@ -115,6 +115,34 @@ do
   Marks.DetachAll()
   check(Marks.Visible() == 0, "DetachAll clears the registry")
   Marks.SetAnimated(true)
+
+  -- P1 (fix batch 4): bags closed — no arrow's button visible — the
+  -- driver keeps running but places nothing; the moment a button is
+  -- visible again, placement resumes on the next tick.
+  local btnHidden = newFrame()
+  btnHidden.IsVisible = function() return false end
+  Marks.Attach(btnHidden)
+  check(Marks.Running() == true,
+    "P1. the driver runs while an arrow is registered")
+  local drv = Marks.Driver()
+  local tickFn = type(drv) == "table" and drv.scripts
+    and drv.scripts.OnUpdate or nil
+  check(type(tickFn) == "function", "P1. the driver frame carries the tick")
+  if type(tickFn) == "function" then
+    local before = Marks.State().placedTicks
+    clockNow = clockNow + 1
+    tickFn(drv)
+    clockNow = clockNow + 1
+    tickFn(drv)
+    check(Marks.State().placedTicks == before,
+      "P1. no placement lands while every button is hidden")
+    btnHidden.IsVisible = function() return true end
+    clockNow = clockNow + 1
+    tickFn(drv)
+    check(Marks.State().placedTicks > before,
+      "P1. placement resumes the moment a button is visible")
+  end
+  Marks.DetachAll()
 end
 
 -- ═══ The Probe arms ══════════════════════════════════════════════════════

@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Bag arrows stop working while the bags are closed (Bruce-P1).** The Touchstone marks driver kept repositioning every registered bag arrow ~30 times a second for as long as an arrow existed, even with the bags closed and nothing on screen. The driver now skips placement while no arrow's button is visible — a button whose visibility can't be read counts as visible — and resumes the moment one is. `ChestAdvisor/Marks.lua` joins the patch lane as the eleventh patch to carry the change (verify-shipped now reads COPY 5 / PATCH 11).
+
 ## [0.4.6-beta] - 2026-12-12
 
 ### Fixed
