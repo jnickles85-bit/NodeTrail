@@ -274,11 +274,11 @@ local function buildModuleRows()
             end
           end,
           onEnter = function(self)
-          tip(self, (def and def.title) or name, def.notes)
-        end,
-        onLeave = function()
-          hideTip()
-        end,
+            tip(self, (def and def.title) or name, def and def.notes)
+          end,
+          onLeave = function()
+            hideTip()
+          end,
         })
       end
       if type(cb) == "table" then
@@ -622,14 +622,18 @@ local function buildXpSection()
         width = T.size.gearForW,
         getLabel = function() return offSpecLabelText() end,
         getOptions = function()
+          local curKey = nil
+          if type(pkg.OffSpec) == "table"
+            and type(pkg.OffSpec.GetKey) == "function" then
+            local okK, k = pcall(pkg.OffSpec.GetKey)
+            if okK then curKey = k end
+          end
           local out = { { value = "off", label = "Off",
-            current = offSpecLabelText() == "Off" } }
+            current = curKey == nil } }
           if type(pkg.OffSpec) == "table"
             and type(pkg.OffSpec.SpecsForPlayer) == "function" then
             local ok, list = pcall(pkg.OffSpec.SpecsForPlayer)
             if ok and type(list) == "table" then
-              local curKey = type(pkg.OffSpec.GetKey) == "function"
-                and pkg.OffSpec.GetKey() or nil
               for _, e in ipairs(list) do
                 if type(e) == "table" and type(e.name) == "string" then
                   out[#out + 1] = { value = e.key, label = e.name,
