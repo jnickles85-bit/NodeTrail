@@ -1545,7 +1545,7 @@ function T.Dropdown(parent, opts)
   local isOpen = false
   local function faceText()
     local lbl = type(opts.getLabel) == "function" and opts.getLabel() or ""
-    return (type(lbl) == "string" and lbl or "") .. "  v"
+    return type(lbl) == "string" and lbl or ""
   end
   local function closeMenu()
     isOpen = false
@@ -1612,8 +1612,16 @@ function T.Dropdown(parent, opts)
     call(menu, "SetFrameLevel", 20)
     call(menu, "Hide")
   end
+  -- The caret is its own label riding the face's right edge, so the
+  -- face's own text stays exactly the current choice's name.
+  local caret = T.Text(face, "body", "textMuted", "v")
+  if type(caret) == "table" then
+    call(caret, "SetPoint", "RIGHT", face, "RIGHT", -T.space.sm, 0)
+  end
   handle.button = face
   handle.menu = menu
+  handle.rows = rows
+  face._dropdown = handle
   function handle:Refresh()
     local txt = faceText()
     if type(face._label) == "table" then call(face._label, "SetText", txt) end

@@ -159,8 +159,8 @@ if type(T) == "table" and type(T.Dropdown) == "function" then
   })
   check(type(dd) == "table" and type(dd.button) == "table",
     "the dropdown builds its face")
-  check(dd.button._label._text == "Off  v",
-    "the face carries the current choice and the caret")
+  check(dd.button._label._text == "Off",
+    "the face carries exactly the current choice (the caret is separate)")
   check(type(dd.menu) == "table" and dd.menu._shown == false,
     "the menu starts closed")
   dd.button._scripts.OnClick(dd.button)
@@ -177,7 +177,7 @@ if type(T) == "table" and type(T.Dropdown) == "function" then
   dd.button._scripts.OnClick(dd.button)
   check(dd.menu._shown == false, "clicking the face again closes the menu")
   dd:Refresh()
-  check(dd.button._label._text == "Off  v", "refresh restates the face")
+  check(dd.button._label._text == "Off", "refresh restates the face")
 end
 
 if failed > 0 then
