@@ -232,6 +232,16 @@ if type(T) == "table" and type(T.tex) == "table" then
     "T.IconFrame crops from T.tex.iconCrop")
 end
 
+-- ── A2c. The bug label wears the same text shadow as its siblings ──────
+-- "Report a bug" was the only sidebar label built without T.TextShadow
+-- (audit Qwen-V4): nav labels, group labels, the title and the plaque
+-- all take one. The label is a fontstring local named bfs in Window.lua.
+do
+  local winText = readFile(root .. "/MightiePack/Window.lua") or ""
+  check(winText:find("T.TextShadow(bfs", 1, true) ~= nil,
+    "Window.lua gives the Report-a-bug label its T.TextShadow (audit V4)")
+end
+
 -- The Forager answer panel's bottom clearance is the pin button's height,
 -- read from its size token — not a bare 22 riding in a spacing sum
 -- (audits A-12 / V2-pin).
@@ -341,10 +351,9 @@ end
 -- has A3's shape: the keys exist with the audited values, the consumers
 -- read them through the guarded accessor, and the old bare statements
 -- are gone from the consumer files. (Five older size keys — statusDot,
--- contentPad, checkSize, summaryStrip, meter — are published but
--- currently unconsumed; they predate this pass and are not its
--- business, so the consumption guard names the audited keys exactly,
--- the way A3 names the ledger keys.)
+-- contentPad, checkSize, summaryStrip, meter — were published but never
+-- consumed; audit V8 retired them, and the legs below keep them out:
+-- a published-but-unread token is a promise nothing keeps.)
 if type(T) == "table" and type(T.size) == "table" then
   for key, v in pairs(T.size) do
     check(type(v) == "number", "every T.size value is a number (" .. tostring(key) .. ")")
@@ -357,6 +366,10 @@ if type(T) == "table" and type(T.size) == "table" then
     check(T.size[key] == want,
       "the theme publishes T.size." .. key .. " = " .. want
         .. " (got " .. tostring(T.size[key]) .. ")")
+  end
+  for _, key in ipairs({ "statusDot", "contentPad", "checkSize", "summaryStrip", "meter" }) do
+    check(T.size[key] == nil,
+      "T.size." .. key .. " stays retired (audit V8: published but never consumed)")
   end
   local forager = readFile(root .. "/MightiePack/Window/ForagerTab.lua") or ""
   check(forager:find('sizeToken("foragerListW"', 1, true) ~= nil,
