@@ -25,6 +25,8 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 - **Home's model drag spin exists only during a drag (`Window/HearthTab.lua`; audit Hark-A-23).** The PlayerModel carried a permanent `OnUpdate` for as long as Home was built; it early-returned on every frame that was not a drag. The handler is now installed on mouse-down and cleared on mouse-up, on hide, and on the button-release path — the pattern the Marks driver already follows. New G-legs in `tests/hearth_home_spec.lua` pin the lifecycle (no script before a drag, installed during, cleared after), run red first.
 
+- **The XP overlay's `OnUpdate` exists only while the feature is on (`Modules/XpOverlay/Core.lua`; audit Bruce-P5).** The event frame took its `OnUpdate` at runtime start and kept it forever; with the feature toggled off it idled at one flag lookup per frame for the whole session. The script is now applied through the toggle: installed when the feature is on (including at runtime start, honouring a saved-off setting), removed when it is off, and re-applied by `SetEnabled` on every flip. New P6b/P6c legs in `tests/xp_turnin_overlay_spec.lua` pin both directions, run red first.
+
 ## [0.4.4-beta] - 2026-12-11
 
 ### Fixed

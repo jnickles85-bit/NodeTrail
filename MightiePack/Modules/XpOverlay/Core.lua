@@ -132,6 +132,7 @@ function XO.SetEnabled(on)
     end
     XO.state = { visible = false }
   end
+  if type(XO._applyOnUpdate) == "function" then pcall(XO._applyOnUpdate) end
   return on
 end
 
@@ -989,8 +990,16 @@ function XO.EnableRuntime()
   XO.events = events
   if type(events.SetScript) == "function" then
     pcall(events.SetScript, events, "OnEvent", onEvent)
-    pcall(events.SetScript, events, "OnUpdate", onUpdate)
   end
+  -- The OnUpdate exists only while the feature is on (audit P5): off
+  -- used to idle it at one flag lookup per frame, forever. SetEnabled
+  -- re-applies this whenever the toggle flips.
+  XO._applyOnUpdate = function()
+    if type(events.SetScript) == "function" then
+      pcall(events.SetScript, events, "OnUpdate", XO.Enabled() and onUpdate or nil)
+    end
+  end
+  XO._applyOnUpdate()
   if type(events.RegisterEvent) == "function" then
     for _, ev in ipairs({
       "QUEST_LOG_UPDATE", "PLAYER_XP_UPDATE", "PLAYER_REGEN_ENABLED",
