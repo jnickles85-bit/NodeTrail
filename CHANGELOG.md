@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **One page header, built once (Qwen-V3).** Home and Gear Radar each hand-built the same header — title, sub-line, Refresh button, rule — and the copies had drifted: Home's Refresh label used the small font and Home drew the rule, Gear Radar did neither. Both pages now build through the theme kit's new `T.PageHeader`, passing only their words and their refresh action; the geometry lives in one place. Gear Radar's Refresh label now matches Home's size; its tiles keep their exact offset, and Home's body lands where it always did. The write-only `refreshBtn` upvalue in both tabs is retired.
+
 ## [0.4.6-beta] - 2026-12-12
 
 ### Fixed
