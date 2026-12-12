@@ -1192,6 +1192,8 @@ local function buildWindow()
       call(bfs, "SetJustifyH", "LEFT")
       local r, g, b, a = T.R("danger")
       call(bfs, "SetTextColor", r, g, b, a)
+      -- The same shadow every other sidebar label takes (audit V4).
+      if type(T.TextShadow) == "function" then T.TextShadow(bfs, false) end
     end
     bug.label = bfs
     bug._hover = false
