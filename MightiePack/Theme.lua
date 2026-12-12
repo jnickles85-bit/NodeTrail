@@ -435,6 +435,11 @@ T.chatPrefixDev = "|cffff6b6bMightiePack dev|r: "
 -- Stated opacities that are not a colour token's own derivation.
 T.alpha = {
   ringInner = 0.45,   -- the window ring's inner hairline, dimmed against the outer
+  shadow = 0.85,      -- label drop shadow, ordinary labels (audit A-09)
+  shadowStrong = 1,   -- label drop shadow, display/heading labels (audit A-09)
+  tileLeather = 0.50, -- the Lodge leather field over the window fill (audit A-09)
+  tileWood = 0.55,    -- the Lodge wood field over the sidebar fill (audit A-09)
+  watermark = 0.16,   -- the Home crest watermark behind the character block (audit A-09)
 }
 
 -- ── Textures: the only paths the window may name ──────────────────────────
@@ -758,9 +763,25 @@ end
 --- leather surfaces. Safe on headless test stubs (guards missing methods).
 function T.TextShadow(fs, strong)
   if type(fs) ~= "table" then return fs end
-  call(fs, "SetShadowColor", 0, 0, 0, strong and 1 or 0.85)
+  local r, g, b = T.Ledger("black")
+  call(fs, "SetShadowColor", r, g, b, strong and T.alpha.shadowStrong or T.alpha.shadow)
   call(fs, "SetShadowOffset", 1, -1)
   return fs
+end
+
+--- The character-name class colour (audit A-09): the ONE sanctioned read
+--- of the client's class-colour table, named here so no surface reaches
+--- for RAID_CLASS_COLORS on its own. Returns r, g, b, or nil when the
+--- table or the class entry is unavailable.
+function T.ClassColor(classToken)
+  local cc = rawget(_G, "RAID_CLASS_COLORS")
+  local e = (type(cc) == "table" and type(classToken) == "string")
+    and cc[classToken] or nil
+  if type(e) == "table" and type(e.r) == "number"
+    and type(e.g) == "number" and type(e.b) == "number" then
+    return e.r, e.g, e.b
+  end
+  return nil
 end
 
 --- A FontString. `fontToken` is a T.font key (or a raw client font-object name,
