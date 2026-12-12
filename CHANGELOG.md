@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Media names are tokens, and list text is whole pixels (Hark-A-21, Bruce-V9).** The pack's eight Media textures were named by literal filename at a dozen call sites across the window files; they now live in one table (`T.media`) in the theme, so renaming a file or retheming the pack's art is a one-line change, and a spec leg keeps literals from coming back. The item list's three fractional font sizes (14.5 / 9.5 / 10.5) are now whole pixels (15 / 10 / 11) — fractional sizes are the classic one-pixel shimmer suspect at some UI scales.
+
 ## [0.4.6-beta] - 2026-12-12
 
 ### Fixed

@@ -453,6 +453,40 @@ do
     "A5. HearthTab reads the class colour and watermark through the theme (audit A-09)")
 end
 
+-- ── A6. A-21: MEDIA NAMES ARE TOKENS, AND LIST SIZES ARE WHOLE (V9) ─────
+-- The eight pack Media files are named once, in T.media; no window file
+-- may pass a literal filename to T.MediaPath again. And T.list's font
+-- sizes are whole pixels — a fractional size is the one-pixel shimmer
+-- suspect (audit Bruce-V9).
+do
+  check(type(T.media) == "table"
+    and T.media.barFill == "bar-fill.tga"
+    and T.media.crest == "crest.tga"
+    and T.media.filigreeCorner == "filigree-corner.tga"
+    and T.media.hearthScene == "hearth-scene.tga"
+    and T.media.leatherTile == "leather-tile.tga"
+    and T.media.navSep == "nav-sep.tga"
+    and T.media.plaqueBg == "plaque-bg.tga"
+    and T.media.woodTile == "wood-tile.tga",
+    "A6. T.media names the eight pack Media files (audit A-21)")
+  for _, rel in ipairs({
+    "Window.lua", "Window/HearthTab.lua", "Window/GearRadarTab.lua",
+    "Window/ForagerTab.lua", "Window/TouchstoneTab.lua",
+    "Options.lua", "BugReport.lua",
+  }) do
+    local src = readFile(root .. "/MightiePack/" .. rel) or ""
+    check(src:find('MediaPath("', 1, true) == nil,
+      "A6. " .. rel .. " names no Media file literally (audit A-21)")
+  end
+  local themeSrc = readFile(root .. "/MightiePack/Theme.lua") or ""
+  check(themeSrc:find('MediaPath("', 1, true) == nil,
+    "A6. Theme itself resolves media through T.media (audit A-21)")
+  check(T.list.nameSize == math.floor(T.list.nameSize)
+    and T.list.labelSize == math.floor(T.list.labelSize)
+    and T.list.pillSize == math.floor(T.list.pillSize),
+    "A6. the list font sizes are whole pixels (audit Bruce-V9)")
+end
+
 if failed == 0 then
   print("theme_tokens_spec: ok")
 else
