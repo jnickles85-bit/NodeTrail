@@ -8,6 +8,7 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.9-beta] - 2026-12-12
 
 ### Fixed
 
