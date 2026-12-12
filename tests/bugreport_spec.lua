@@ -589,6 +589,60 @@ do
   ChatFontNormal, GameFontHighlight, GameFontNormal = savedChat, savedHi, savedNorm
 end
 
+-- ── The kit path: the popup as the game actually builds it ─────────────
+-- The main flow above deliberately loads NO Theme (the file's harness
+-- contract), so it exercises the raw fallback. This leg loads Theme in
+-- the shipped TOC order and drives the same popup through the kit:
+-- the edit box comes from T.EditBox, Escape still clears focus and
+-- hides, and the kit Close button hides the popup (review, batch 5).
+do
+  local pkgK = {}
+  loadfile_into(root .. "/MightiePack/Core.lua", "MightiePack", pkgK)
+  loadfile_into(root .. "/MightiePack/Modules.lua", "MightiePack", pkgK)
+  loadfile_into(root .. "/MightiePack/Theme.lua", "MightiePack", pkgK)
+  local editBoxCalls = 0
+  if type(pkgK.Theme) == "table" and type(pkgK.Theme.EditBox) == "function" then
+    local origEditBox = pkgK.Theme.EditBox
+    pkgK.Theme.EditBox = function(...)
+      editBoxCalls = editBoxCalls + 1
+      return origEditBox(...)
+    end
+  end
+  loadfile_into(root .. "/MightiePack/BugReport.lua", "MightiePack", pkgK)
+  local f0, e0, b0 = #frames, #editboxes, #buttons
+  pkgK.OpenBugReport()
+  check(editBoxCalls >= 1, "kit path: the popup's edit box comes from T.EditBox")
+  local kForm, kEdit, kClose
+  for i = f0 + 1, #frames do
+    if frames[i].Name == "MightiePackBugReportFrame" then kForm = frames[i] end
+  end
+  if #editboxes > e0 then kEdit = editboxes[#editboxes] end
+  for i = b0 + 1, #buttons do
+    if type(buttons[i].Name) == "string"
+      and buttons[i].Name:sub(-5) == "Close" then kClose = buttons[i] end
+  end
+  check(kForm ~= nil and kForm.shown == true, "kit path: the popup shows")
+  check(kEdit ~= nil and kEdit.hasFocus == true,
+    "kit path: the edit box takes focus on open")
+  check(kClose ~= nil, "kit path: the Close button is the kit button (named ...Close)")
+  if kEdit and type(kEdit.scripts.OnEscapePressed) == "function" then
+    kEdit.scripts.OnEscapePressed(kEdit)
+    check(kEdit.hasFocus == false and kForm.shown == false,
+      "kit path: Escape clears focus and hides the popup")
+  else
+    check(false, "kit path: the kit edit box carries OnEscapePressed")
+  end
+  pkgK.OpenBugReport()
+  check(kForm.shown == true, "kit path: the popup reopens")
+  if kClose and type(kClose.scripts.OnClick) == "function" then
+    kClose.scripts.OnClick(kClose)
+    check(kForm.shown == false, "kit path: clicking Close hides the popup")
+    check(kEdit.hasFocus == false, "kit path: Close leaves focus cleared (OnHide)")
+  else
+    check(false, "kit path: the Close button carries an OnClick")
+  end
+end
+
 if failed > 0 then
   io.stderr:write(failed .. " checks failed\n")
   os.exit(1)
