@@ -25,6 +25,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 - **One event-watcher skeleton (audit Bruce-P4).** Six modules — the four arbitration models, Gear Radar and Hearth — each carried the same self-arming pattern: a boot frame listening for the pack's ADDON_LOADED, then an event frame registering the module's events, then the boot frame letting go. `pkg.WatchEvents` in Core.lua is that skeleton, written once; each module now states only its events, its unit events and its handler. Hearth's debounced repaint machinery and Gear Radar's refresh hook ride along unchanged as their handlers.
 
+### Fixed
+
+- **Kit checkbox and bar (audit Hark-A-01, Hark-A-04).** Pack Settings' four toggles used Blizzard's `UICheckButtonTemplate` in its default skin beside the kit's own buttons; they are `T.Checkbox` now — a flat kit box whose tick is the client's own check art on the native checked texture, so a programmatic state change paints it too. Home's bars were hand-built texture widths in three places; they are `T.Bar` now — one cavity-and-segments widget that takes fractions, with the XP bar's current and turn-in segments stacked by the same call that sizes a profession bar.
+
 ## [0.4.7-beta] - 2026-12-12
 
 ### Fixed

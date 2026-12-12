@@ -445,6 +445,7 @@ T.size = {
                       -- can produce (currently 70 across 64 materials + headers + divider),
                       -- asserted by tests/round2_robust_spec.lua
   gearForW = 220,     -- the Pack Settings "Gear for" button's width
+  checkOverhang = 2,  -- the checkbox tick's overhang past the box
   scrollThumbMin = 18, -- the scroll cue thumb's minimum height
   scrollCueW = 2,      -- the scroll cue track/thumb width
   pinButtonW = 120,   -- the Forager "Show on map" button's width
@@ -487,6 +488,7 @@ T.tex = {
   solid = "Interface\\Buttons\\WHITE8X8",
   edge = "Interface\\Buttons\\WHITE8X8",
   close = "Interface\\Buttons\\UI-Panel-MinimizeButton-Up",
+  check = "Interface\\Buttons\\UI-CheckBox-Check",
   -- The Home stat tiles' icons (audit V1): stated here so HearthTab —
   -- now inside the literal guard's file list — names no path of its own.
   tileGold     = "Interface\\Icons\\INV_Misc_Coin_01",
@@ -1346,6 +1348,137 @@ function T.PageHeader(parent, opts)
     out.bodyTop = ruleY - T.space.xs + T.space.sm
   end
   return out
+end
+
+--- ── The checkbox (audit Hark-A-01) ──────────────────────────────────────
+--- A CheckButton in the kit's own dress, replacing the raw
+--- UICheckButtonTemplate the settings pages used: the box is the flat
+--- card surface with a hairline edge (brass on hover), and the tick is
+--- the client's own check art, referenced by path and shown by the
+--- button's native checked-texture mechanism — so a programmatic
+--- SetChecked paints it too, with no repaint bookkeeping at call
+--- sites. The label is a kit label riding on the button's right.
+--- Returns the button and the label (either may be nil on a client
+--- that refuses the frame).
+function T.Checkbox(parent, opts)
+  opts = opts or {}
+  -- BackdropTemplate is load-bearing: on this client SetBackdrop only
+  -- exists on frames built with it (the rule the rest of the pack
+  -- follows), so a templateless CheckButton's box would never paint —
+  -- the unticked toggle would be invisible (review, batch 5).
+  local btn = T.NewFrame("CheckButton", nil, parent, "BackdropTemplate")
+  if type(btn) ~= "table" then return nil, nil end
+  call(btn, "SetSize", T.space.lg, T.space.lg)
+  if type(btn.SetBackdrop) == "function" then
+    pcall(btn.SetBackdrop, btn, {
+      bgFile = T.tex.solid, edgeFile = T.tex.edge, tile = false,
+      edgeSize = T.size.windowEdge, insets = T.inset.edge,
+    })
+    local r, g, b, a = T.R("cardBg")
+    call(btn, "SetBackdropColor", r, g, b, a)
+    local er, eg, eb, ea = T.R("cardLine")
+    call(btn, "SetBackdropBorderColor", er, eg, eb, ea)
+  end
+  if type(btn.CreateTexture) == "function"
+    and type(btn.SetCheckedTexture) == "function" then
+    local okT, tex = pcall(btn.CreateTexture, btn, nil, "OVERLAY")
+    if okT and type(tex) == "table" then
+      call(tex, "SetTexture", T.tex.check)
+      call(tex, "SetPoint", "TOPLEFT", btn, "TOPLEFT",
+        -T.size.checkOverhang, T.size.checkOverhang)
+      call(tex, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT",
+        T.size.checkOverhang, -T.size.checkOverhang)
+      pcall(btn.SetCheckedTexture, btn, tex)
+    end
+  end
+  local label = nil
+  if type(opts.label) == "string" and opts.label ~= "" then
+    label = T.Text(btn, "body", "text", opts.label)
+    if type(label) == "table" then
+      call(label, "SetPoint", "LEFT", btn, "RIGHT", T.space.xs, 0)
+      call(label, "SetJustifyH", "LEFT")
+    end
+  end
+  local function paintEdge(hover)
+    local er, eg, eb, ea = T.R(hover and "cardLineHover" or "cardLine")
+    call(btn, "SetBackdropBorderColor", er, eg, eb, ea)
+  end
+  if type(btn.SetScript) == "function" then
+    if type(opts.onClick) == "function" then
+      pcall(btn.SetScript, btn, "OnClick", function(self)
+        opts.onClick(self, type(self.GetChecked) == "function"
+          and self:GetChecked() and true or false)
+      end)
+    end
+    pcall(btn.SetScript, btn, "OnEnter", function(self)
+      paintEdge(true)
+      if type(opts.onEnter) == "function" then opts.onEnter(self) end
+    end)
+    pcall(btn.SetScript, btn, "OnLeave", function(self)
+      paintEdge(false)
+      if type(opts.onLeave) == "function" then opts.onLeave(self) end
+    end)
+  end
+  return btn, label
+end
+
+--- ── The bar (audit Hark-A-04) ───────────────────────────────────────────
+--- A cavity with one or more fill segments, replacing the hand-built
+--- texture widths Home's bars each restated: the cavity is the bar
+--- panel (barCavity / brassEdge), the fills are the shipped bar-fill
+--- texture tinted per segment. SetFill(i, startFrac, widthFrac) states
+--- a segment as fractions of the inner width (the cavity minus its
+--- hairline insets): Home's XP bar is two segments (current, then the
+--- turn-in segment stacked after it), a profession bar is one. A
+--- segment with no width hides, as the hand-built fills did.
+function T.Bar(parent, opts)
+  opts = opts or {}
+  local cavity = T.Panel(parent, { bg = "barCavity", edge = "brassEdge" })
+  if type(cavity) ~= "table" then return nil end
+  local width = type(opts.width) == "number" and opts.width or 0
+  local height = type(opts.height) == "number" and opts.height or 0
+  call(cavity, "SetSize", width, height)
+  local fillPath = (type(T.MediaPath) == "function"
+      and type(T.media) == "table" and T.MediaPath(T.media.barFill))
+    or (type(T.tex) == "table" and T.tex.solid) or nil
+  local bar = { cavity = cavity, fills = {}, width = width, height = height }
+  local innerH = height - T.space.hair * 2
+  if innerH < 0 then innerH = 0 end
+  if type(cavity.CreateTexture) == "function" then
+    for i, tok in ipairs(opts.fills or {}) do
+      local okT, tex = pcall(cavity.CreateTexture, cavity, nil, "ARTWORK")
+      if okT and type(tex) == "table" then
+        call(tex, "SetTexture", fillPath)
+        local r, g, b, a = T.R(tok)
+        call(tex, "SetVertexColor", r, g, b, a)
+        call(tex, "SetPoint", "TOPLEFT", cavity, "TOPLEFT",
+          T.space.hair, -T.space.hair)
+        call(tex, "SetSize", 0, innerH)
+        call(tex, "Hide")
+        bar.fills[i] = tex
+      end
+    end
+  end
+  function bar:SetFill(i, startFrac, widthFrac)
+    local tex = self.fills[i]
+    if type(tex) ~= "table" then return end
+    local innerW = self.width - T.space.hair * 2
+    if innerW < 0 then innerW = 0 end
+    -- Clamped here, not by callers: a segment never starts outside the
+    -- cavity and never reaches past its far edge.
+    local sf = tonumber(startFrac) or 0
+    if sf < 0 then sf = 0 elseif sf > 1 then sf = 1 end
+    local wf = tonumber(widthFrac) or 0
+    if wf < 0 then wf = 0 elseif wf > 1 - sf then wf = 1 - sf end
+    local x = math.floor(innerW * sf)
+    local w = math.floor(innerW * wf)
+    call(tex, "ClearAllPoints")
+    call(tex, "SetPoint", "TOPLEFT", self.cavity, "TOPLEFT",
+      T.space.hair + x, -T.space.hair)
+    call(tex, "SetWidth", w)
+    if w > 0 then call(tex, "Show") else call(tex, "Hide") end
+  end
+  return bar
 end
 
 --- ── The scroll list (audit Hark-A-18 / A-03, Bruce-V4) ──────────────────

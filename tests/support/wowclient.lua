@@ -662,6 +662,11 @@ local function newFrame(kind, name, parent, template)
   if tmpl:find("uicheckbuttontemplate", 1, true) then
     f.width, f.height = 24, 24
     f.normalTexture = true
+  end
+  -- The checked state belongs to the CheckButton KIND (it derives from
+  -- Button in the client), not to any template: a templateless
+  -- CheckButton still answers GetChecked/SetChecked.
+  if kind == "CheckButton" then
     function f:SetChecked(v) self.checked = v and true or false end
     function f:GetChecked() return self.checked == true end
   end
