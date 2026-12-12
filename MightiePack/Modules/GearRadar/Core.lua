@@ -12,7 +12,7 @@
 --   * Zero addon comms, zero NodeTrailDB access, zero vendored-file edits.
 --   * Event invalidation arms on `ADDON_LOADED` (zero work before load).
 
-local addonName, pkg = ...
+local _, pkg = ...
 
 local GR = {}
 pkg.GearRadar = GR
@@ -562,50 +562,29 @@ end
 GR._bootFrame = nil
 GR._eventFrame = nil
 
--- Cache invalidation & live repaint hook (self-armed on ADDON_LOADED; zero work before load)
-do
-  local cf = rawget(_G, "CreateFrame")
-  if type(cf) == "function" then
-    local okB, boot = pcall(cf, "Frame")
-    if okB and type(boot) == "table" then
-      GR._bootFrame = boot
-      if type(boot.RegisterEvent) == "function" then
-        pcall(boot.RegisterEvent, boot, "ADDON_LOADED")
+-- Cache invalidation & live repaint hook (self-armed on ADDON_LOADED; zero
+-- work before load) — the shared skeleton is pkg.WatchEvents (audit
+-- Bruce-P4); this module states only its events and its handler.
+if type(pkg.WatchEvents) == "function" then
+  pkg.WatchEvents({
+    events = {
+      "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED",
+      "SKILL_LINES_CHANGED",
+    },
+    onBoot = function(boot) GR._bootFrame = boot end,
+    onArmed = function(evf) GR._eventFrame = evf end,
+    onEvent = function()
+      if not inCombat() then
+        GR._cachedAudit = nil
+        local W = pkg.Window
+        if type(W) == "table" and W._packPage == "radar"
+          and type(W.GearRadarTab) == "table"
+          and type(W.GearRadarTab.Refresh) == "function" then
+          pcall(W.GearRadarTab.Refresh)
+        end
       end
-      if type(boot.SetScript) == "function" then
-        pcall(boot.SetScript, boot, "OnEvent", function(_, event, arg1)
-          if event == "ADDON_LOADED" and arg1 == addonName then
-            local okE, evf = pcall(cf, "Frame")
-            if okE and type(evf) == "table" and type(evf.RegisterEvent) == "function" then
-              GR._eventFrame = evf
-              for _, ev in ipairs({
-                "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED",
-                "SKILL_LINES_CHANGED",
-              }) do
-                pcall(evf.RegisterEvent, evf, ev)
-              end
-              if type(evf.SetScript) == "function" then
-                pcall(evf.SetScript, evf, "OnEvent", function()
-                  if not inCombat() then
-                    GR._cachedAudit = nil
-                    local W = pkg.Window
-                    if type(W) == "table" and W._packPage == "radar"
-                      and type(W.GearRadarTab) == "table"
-                      and type(W.GearRadarTab.Refresh) == "function" then
-                      pcall(W.GearRadarTab.Refresh)
-                    end
-                  end
-                end)
-              end
-            end
-            if type(boot.UnregisterEvent) == "function" then
-              pcall(boot.UnregisterEvent, boot, "ADDON_LOADED")
-            end
-          end
-        end)
-      end
-    end
-  end
+    end,
+  })
 end
 
 return GR

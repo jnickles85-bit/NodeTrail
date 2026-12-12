@@ -1486,8 +1486,8 @@ end
 --- the wheel (stepped, clamped to a range the caller states from what it
 --- actually painted — never the child's pooled height), and the cue the
 --- lists never had: a slim track and thumb at the frame's right edge,
---- riding an overlay frame above the child so they stay put
---- while the child moves. The
+--- riding an overlay frame above the child so they stay put while
+--- the child moves. The
 --- thumb shows the viewport's share of the content and where in it the
 --- reader sits; when everything fits, the cue hides. Callers keep their
 --- own anchoring and range maths; the widget owns the mechanics and the

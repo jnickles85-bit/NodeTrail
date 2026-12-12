@@ -492,9 +492,11 @@ do
   _G.C_Timer = origTimer
 
   -- The driver must actually register for the model event, or E3 can
-  -- never happen on the real client.
-  local coreText = assert(io.open(root .. "/MightiePack/Modules/Hearth/Core.lua", "r")):read("*a")
-  check(coreText:find('"UNIT_MODEL_CHANGED"', 1, true) ~= nil,
+  -- never happen on the real client. Behaviour, not source text: the
+  -- mock records what the event frame registered for.
+  check(type(H._eventFrame) == "table"
+    and type(H._eventFrame._registered) == "table"
+    and H._eventFrame._registered["UNIT_MODEL_CHANGED"] ~= nil,
     "E5. Hearth's event frame registers UNIT_MODEL_CHANGED")
 
   -- Refresh spends a SetUnit only when the model is stale: first load,

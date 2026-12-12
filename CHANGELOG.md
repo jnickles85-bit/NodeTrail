@@ -8,6 +8,23 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+
+### Fixed
+
+- **Page titles take the heading serif (audit Hark-A-11).** The pack ships an open-license Garamond for headings and the Touchstone pages already use it, but the pack's own page titles never did — Home and Gear Radar headings rendered in a client face, so the window swapped faces between tabs. `T.headingFont` names the shipped file once, `T.HeadingFont` applies it at +2 (the serif's small x-height, the same rule the vendored painter uses), and `T.PageHeader`'s title takes it, which covers both pack-owned pages.
+
+### Fixed
+
+- **The lists gain a scrollbar cue, on one shared widget (audit Hark-A-18 / A-03, Bruce-V4).** Forager's material list, Forager's answer column and Gear Radar each hand-rolled a scroll frame — and none showed any sign there was more below the fold: no scrollbar, no cue, mouse wheel only, so anything past the visible rows might as well not have existed. `T.ScrollList` is the kit surface all three now share: frame, scroll child, a stepped wheel clamped to the range each caller states from what it actually painted, and a slim track-and-thumb at the right edge that shows the viewport's share of the content and hides when everything fits. The vendored Log and Upgrades viewports are upstream's and stay untouched.
+
+### Fixed
+
+- **Page switching hides through one seam (audit Qwen-V13).** TAB.Render, the SF.ShowMain seam and W.SelectPage each kept their own list of what to hide on a page switch; the lists now live in one place, in both of their original shapes — the wider sweep for Home/Gear Radar switches, the pack-pages-only sweep for Upgrades/Log/Settings — so the Touchstone-off sentence survives inner-page clicks exactly as before. A new spec (window_page_switch_seam) pins the equivalence.
+
+### Fixed
+
+- **One event-watcher skeleton (audit Bruce-P4).** Six modules — the four arbitration models, Gear Radar and Hearth — each carried the same self-arming pattern: a boot frame listening for the pack's ADDON_LOADED, then an event frame registering the module's events, then the boot frame letting go. `pkg.WatchEvents` in Core.lua is that skeleton, written once; each module now states only its events, its unit events and its handler. Hearth's debounced repaint machinery and Gear Radar's refresh hook ride along unchanged as their handlers.
+
 ### Fixed
 
 - **Kit checkbox and bar (audit Hark-A-01, Hark-A-04).** Pack Settings' four toggles used Blizzard's `UICheckButtonTemplate` in its default skin beside the kit's own buttons; they are `T.Checkbox` now — a flat kit box whose tick is the client's own check art on the native checked texture, so a programmatic state change paints it too. Home's bars were hand-built texture widths in three places; they are `T.Bar` now — one cavity-and-segments widget that takes fractions, with the XP bar's current and turn-in segments stacked by the same call that sizes a profession bar.
