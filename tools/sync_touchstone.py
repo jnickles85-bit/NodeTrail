@@ -271,7 +271,7 @@ LUA_FILES = [
 ]
 ASSET_FILES = ["ChestAdvisor/marker.tga"]
 
-# The ten files whose patch carries something the seams do not. Everything not
+# The eleven files whose patch carries something the seams do not. Everything not
 # named here is vendored pristine — and the copy check proves it. This list is
 # explicit on purpose: deriving it from the presence of a patch file would let a
 # missing patch file silently turn a patched file into a "pristine" one.
@@ -280,6 +280,10 @@ ASSET_FILES = ["ChestAdvisor/marker.tga"]
 # It is the ninth again since 2026-12-07 — a second bridge (the VB-2 secret
 # screen), labelled for upstream in its header, retiring the same way.
 # Weights.lua became the tenth in the tree (the Protection paladin reprice, 2026-12-06).
+# ChestAdvisor/Marks.lua became the eleventh on 2026-12-12 (fix batch 4,
+# audit Bruce-P1): its patch idles the arrow driver's placements while no
+# arrow's bag button is visible. Like the reprice it is the pack's own
+# call for this client and stays unless a re-pin carries it upstream.
 PATCHED = [
     "UI.lua",
     "OptionsTab.lua",
@@ -288,6 +292,7 @@ PATCHED = [
     "Diagnostics.lua",
     "ChestAdvisor/Verdict.lua",
     "ChestAdvisor/ChestAdvisor.lua",
+    "ChestAdvisor/Marks.lua",
     "Integration.lua",
     "Core.lua",
     "Weights.lua",

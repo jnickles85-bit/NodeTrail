@@ -1,0 +1,56 @@
+# reason: bags-closed arrow placements are invisible work (audit Bruce-P1)
+#
+# Fix batch 4 (Bruce-P1): the Marks arrow driver placed every registered
+# arrow at ~30/s for as long as an arrow existed, including while the
+# bags were closed and no arrow could be seen. The tick now asks whether
+# any arrow's button is visible (IsVisible walks the parent chain, so a
+# cell in a closed bag frame answers false) and skips the placement when
+# none is, keeping less than one step banked so reopening places at
+# once. An unreadable visibility answer counts as visible — the saving
+# never freezes arrows that are on screen.
+#
+# base: StatForge 20419a04 (the pin in pin.txt)
+# applies to: ChestAdvisor/Marks.lua at that commit. The sync applies this
+# patch to the pin's blob and hashes the result; --verify-shipped
+# reverses it and checks the pin's blob hash, so a patch that stops
+# applying fails BY NAME in CI.
+@@ -180,6 +180,23 @@
+ 	end
+ end
+ 
++-- Is any registered arrow's button actually on screen? IsVisible walks
++-- the parent chain, so a bag cell inside a closed bag frame answers
++-- false. An unreadable answer counts as visible: the P1 saving must
++-- never freeze arrows that ARE on screen.
++local function anyArrowVisible()
++	for i = 1, arrowCount do
++		local b = arrows[i].button
++		if type(b) == "table" and type(b.IsVisible) == "function" then
++			local ok, vis = pcall(b.IsVisible, b)
++			if not ok or vis then return true end
++		else
++			return true
++		end
++	end
++	return false
++end
++
+ local tick
+ 
+ local function startDriver()
+@@ -224,6 +241,15 @@
+ 	lastTick = t
+ 	if acc < (MIN_STEP - STEP_SLACK) then
+ 		skippedTicks = skippedTicks + 1
++		return
++	end
++	-- P1: no arrow's button is on screen (the bags are closed) — placing
++	-- is invisible work at ~30/s for as long as an arrow stays
++	-- registered. Skip the placement and keep less than one step in
++	-- hand, so the first tick after the bags reopen places at once.
++	if not anyArrowVisible() then
++		skippedTicks = skippedTicks + 1
++		if acc > MIN_STEP then acc = MIN_STEP end
+ 		return
+ 	end
+ 	acc = acc - MIN_STEP
