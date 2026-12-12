@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Vendor Touchstone from StatForge into MightiePack/Modules/Touchstone.
 
-THE SHAPE. Six of the sixteen vendored files are the pin's own blobs, byte for
-byte. The other ten are the pin's blob plus one patch each, and every patch
+THE SHAPE. Five of the sixteen vendored files are the pin's own blobs, byte for
+byte. The other eleven are the pin's blob plus one patch each, and every patch
 starts with a header that names its reason. There is no third mechanism: no
 anchored text editors, no asset retargeting, no guard insertion. If a file is not
 pristine it is a patch, and every patch says why it exists.
@@ -31,7 +31,7 @@ a blob with that hash reproduces the shipped file — the forward claim, proven
 without the forward input. The forward direction still runs on a dev machine,
 because `generate()` applies every patch to a real checkout.
 
-THE PATCH LAYER'S SIZE IS A DECISION, NOT AN ACCIDENT. Ten patches remain
+THE PATCH LAYER'S SIZE IS A DECISION, NOT AN ACCIDENT. Eleven patches remain
 because the seams do not cover what they carry: the weighted engine (a scoring
 model upstream retired on purpose — the one permanent divergence, recorded in
 docs/touchstone-divergences.md), the pack's product surface (gear-for-spec

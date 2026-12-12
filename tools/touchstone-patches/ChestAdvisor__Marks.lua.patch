@@ -9,7 +9,7 @@
 # once. An unreadable visibility answer counts as visible — the saving
 # never freezes arrows that are on screen.
 #
-# base: StatForge 20419a04 (the pin in pin.txt)
+# base: StatForge 20419a041fb366fec78c419be0e9dac13cbcb927 (the pin in pin.txt)
 # applies to: ChestAdvisor/Marks.lua at that commit. The sync applies this
 # patch to the pin's blob and hashes the result; --verify-shipped
 # reverses it and checks the pin's blob hash, so a patch that stops
