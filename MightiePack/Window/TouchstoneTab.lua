@@ -66,36 +66,62 @@ local function say(text)
   end
 end
 
---- The tab's renderer.
-function TAB.Render()
-  local host = W.hosts and W.hosts.touchstone
-  if type(host) ~= "table" then return false end
-  if W._packPage == "home" and type(W.HearthTab) == "table" then
-    local fs = body(host)
-    if type(fs) == "table" then pcall(fs.Hide, fs) end
-    local main = rawget(_G, "StatForgeMainFrame")
-    if type(main) == "table" then pcall(main.Hide, main) end
-    if type(W.GearRadarTab) == "table" and type(W.GearRadarTab.Hide) == "function" then
-      pcall(W.GearRadarTab.Hide)
-    end
-    return W.HearthTab.Show()
-  end
-  if W._packPage == "radar" and type(W.GearRadarTab) == "table" then
-    local fs = body(host)
-    if type(fs) == "table" then pcall(fs.Hide, fs) end
-    local main = rawget(_G, "StatForgeMainFrame")
-    if type(main) == "table" then pcall(main.Hide, main) end
-    if type(W.HearthTab) == "table" and type(W.HearthTab.Hide) == "function" then
-      pcall(W.HearthTab.Hide)
-    end
-    return W.GearRadarTab.Show()
-  end
+--- Hide the surfaces that share the Touchstone host. The hide half of
+--- a page switch was written three times — TAB.Render, the SF.ShowMain
+--- seam and W.SelectPage each carried their own copy (audit Qwen-V13)
+--- — but the copies were NOT identical, and the difference matters:
+--- the home/radar branches swept the fallback body label and the
+--- vendored main frame too, while the fall-through paths (Upgrades /
+--- Log / Settings) and the ShowMain seam hid only the two pack pages.
+--- Both shapes live here once, as hideHostSurfaces(keep) and
+--- hidePackPages; tests/window_page_switch_seam_spec.lua pins the
+--- equivalence.
+local function hidePackPages()
   if type(W.GearRadarTab) == "table" and type(W.GearRadarTab.Hide) == "function" then
     pcall(W.GearRadarTab.Hide)
   end
   if type(W.HearthTab) == "table" and type(W.HearthTab.Hide) == "function" then
     pcall(W.HearthTab.Hide)
   end
+end
+
+--- The home/radar branches' wider sweep: the state label and the
+--- vendored main frame too — but never the page being switched TO
+--- (keep is "home" or "radar"): hiding the target and showing it again
+--- would fire its OnHide (the Home model's drag spin stops) for
+--- nothing. The fall-through paths and the ShowMain seam use
+--- hidePackPages alone, exactly as the hand-written lists did — the
+--- state label must survive an inner-page click, or a Touchstone-off
+--- window goes blank (review, batch 5).
+local function hideHostSurfaces(keep)
+  local host = W.hosts and W.hosts.touchstone
+  local fs = type(host) == "table" and body(host) or nil
+  if type(fs) == "table" then pcall(fs.Hide, fs) end
+  local main = rawget(_G, "StatForgeMainFrame")
+  if type(main) == "table" then pcall(main.Hide, main) end
+  if keep ~= "radar" and type(W.GearRadarTab) == "table"
+    and type(W.GearRadarTab.Hide) == "function" then
+    pcall(W.GearRadarTab.Hide)
+  end
+  if keep ~= "home" and type(W.HearthTab) == "table"
+    and type(W.HearthTab.Hide) == "function" then
+    pcall(W.HearthTab.Hide)
+  end
+end
+
+--- The tab's renderer.
+function TAB.Render()
+  local host = W.hosts and W.hosts.touchstone
+  if type(host) ~= "table" then return false end
+  if W._packPage == "home" and type(W.HearthTab) == "table" then
+    hideHostSurfaces("home")
+    return W.HearthTab.Show()
+  end
+  if W._packPage == "radar" and type(W.GearRadarTab) == "table" then
+    hideHostSurfaces("radar")
+    return W.GearRadarTab.Show()
+  end
+  hidePackPages()
   local state = W.TouchstoneState()
   if state ~= "ready" then
     -- Each state its own sentence (audit round 2, B7): missing, off and
@@ -143,12 +169,7 @@ if type(SF) == "table" and type(W) == "table" then
     -- that asks whether the window opened deserves the window's answer,
     -- not an unconditional true.
     W._packPage = nil
-    if type(W.GearRadarTab) == "table" and type(W.GearRadarTab.Hide) == "function" then
-      pcall(W.GearRadarTab.Hide)
-    end
-    if type(W.HearthTab) == "table" and type(W.HearthTab.Hide) == "function" then
-      pcall(W.HearthTab.Hide)
-    end
+    hidePackPages()
     local opened = W.Open("touchstone")
     -- An explicit inner tab (Upgrades / Log / Settings) still wins, exactly as
     -- the vendored ShowMain's own argument did.
@@ -211,39 +232,20 @@ if type(W) == "table" then
   W.SelectPage = function(page)
     if page == "home" and type(W.HearthTab) == "table" then
       W._packPage = "home"
-      local host = W.hosts and W.hosts.touchstone
-      local fs = type(host) == "table" and body(host) or nil
-      if type(fs) == "table" then pcall(fs.Hide, fs) end
-      local main = rawget(_G, "StatForgeMainFrame")
-      if type(main) == "table" then pcall(main.Hide, main) end
-      if type(W.GearRadarTab) == "table" and type(W.GearRadarTab.Hide) == "function" then
-        pcall(W.GearRadarTab.Hide)
-      end
+      hideHostSurfaces("home")
       local okShow = W.HearthTab.Show()
       if type(W.PaintNavAll) == "function" then pcall(W.PaintNavAll) end
       return okShow
     end
     if page == "radar" and type(W.GearRadarTab) == "table" then
       W._packPage = "radar"
-      local host = W.hosts and W.hosts.touchstone
-      local fs = type(host) == "table" and body(host) or nil
-      if type(fs) == "table" then pcall(fs.Hide, fs) end
-      local main = rawget(_G, "StatForgeMainFrame")
-      if type(main) == "table" then pcall(main.Hide, main) end
-      if type(W.HearthTab) == "table" and type(W.HearthTab.Hide) == "function" then
-        pcall(W.HearthTab.Hide)
-      end
+      hideHostSurfaces("radar")
       local okShow = W.GearRadarTab.Show()
       if type(W.PaintNavAll) == "function" then pcall(W.PaintNavAll) end
       return okShow
     end
     W._packPage = nil
-    if type(W.GearRadarTab) == "table" and type(W.GearRadarTab.Hide) == "function" then
-      pcall(W.GearRadarTab.Hide)
-    end
-    if type(W.HearthTab) == "table" and type(W.HearthTab.Hide) == "function" then
-      pcall(W.HearthTab.Hide)
-    end
+    hidePackPages()
     local main = rawget(_G, "StatForgeMainFrame")
     if type(main) == "table" and W._touchstoneHosted then
       pcall(main.Show, main)
