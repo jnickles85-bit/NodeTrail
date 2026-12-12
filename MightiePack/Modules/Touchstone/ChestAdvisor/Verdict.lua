@@ -2049,8 +2049,12 @@ local function parseLine_(line)
 	--
 	-- NO DOUBLE COUNT, by construction: a priced word reaches a side's
 	-- stats from the client's read ONLY through parseSide's `explain`,
-	-- which runs solely for a line this function FAILED to place (and
-	-- itself refuses a word the text parse already captured), plus the
+	-- which runs solely for a line this function FAILED to place, in
+	-- parseSide's SECOND pass — against the finished text stats, so its
+	-- refusal of a word the text parse already captured covers a placed
+	-- line wherever it sat in the tooltip (when `explain` ran inline,
+	-- an unplaced line ahead of the placed line claimed the read and
+	-- the placed line added on top: audit S2-01) — plus the
 	-- UNCONFIRMED_UNITS fold, whose table is empty. A line these clauses
 	-- place is never explained, so an item carrying both the sentence
 	-- and a full client read counts the stat ONCE — the text's number,
@@ -2575,13 +2579,24 @@ local API_WORD_TEXT = {
 	-- cannot see — the two-word and sentence spellings — and to say, in the
 	-- source, which lines claim which word.
 	Hit   = { "hit" },
-	Crit  = { "crit" },
+	-- (S2-01 review round, Dec 12, 2026) Crit's rating phrases are spelled
+	-- out in full. Since the claim walk matched on token boundaries, the
+	-- bare "crit" needle no longer reaches inside "critical" — and
+	-- "Improves your critical strike rating by N", standard live wording
+	-- the sentence regex never places (it knows the "Increases" phrasing),
+	-- lost its fold entirely: the stat vanished from the pair. The needles
+	-- carry "rating" on purpose: a "chance to get a critical strike" line
+	-- names no rating and must NOT fold Crit — on the old containment walk
+	-- it did, by substring accident.
+	Crit  = { "crit", "critical strike rating",
+	          "spell critical strike rating" },
 	-- card t_9d3273cb: there is no separate spell needle set any more, because
-	-- there is no separate spell word. The "hit" and "crit" needles above cover
-	-- the spell phrasings too, and that is not a loss of precision — a "hit with
-	-- spells" line IS the Hit stat. (Before this card the claim loop had to put
-	-- the longer spell needles first, since sorted order would otherwise let the
-	-- shorter "hit" win; with one word there is nothing to disambiguate.)
+	-- there is no separate spell word. The "hit" needle above and Crit's own
+	-- spell needle cover the spell phrasings too, and that is not a loss of
+	-- precision — a "hit with spells" line IS the Hit stat. (Before this card
+	-- the claim loop had to put the longer spell needles first, since sorted
+	-- order would otherwise let the shorter "hit" win; with one word there is
+	-- nothing to disambiguate.)
 	FeralAttackPower = { "in cat, bear", "feral attack power",
 	                     "dire bear", "moonkin" },
 	-- card t_4e1e1b1d (DD-2): healing-only and the six schools. The parser now
@@ -2637,18 +2652,51 @@ local API_WORD_TEXT = {
 	WeaponDps = { "weapon dps", "damage per second" },
 }
 
+-- Is `needle` present in the line as a PHRASE — on token boundaries, so
+-- the characters either side of the match are not letters or digits?
+-- "crit" no longer matches inside "critical" — the rating phrases are
+-- needles of their own — and a needle that occurs only mid-word ("hit"
+-- inside "Chitin") claims nothing; "attack power" must still match
+-- inside a longer sentence. Pure string work.
+local function needleInLine(lowerLine, needle)
+	local init = 1
+	while true do
+		local s, e = lowerLine:find(needle, init, true)
+		if not s then return false end
+		local before = s > 1 and lowerLine:sub(s - 1, s - 1) or nil
+		local after = e < #lowerLine and lowerLine:sub(e + 1, e + 1) or nil
+		if (before == nil or not before:match("[%a%d]"))
+			and (after == nil or not after:match("[%a%d]")) then
+			return true
+		end
+		init = s + 1
+	end
+end
+
 -- Does this tooltip line talk about `word`? Pure string work; no number is read
--- from the line. An unlisted word falls back to its own lowercased spelling, so
--- a future key degrades to a plain name match rather than to a silent yes.
+-- from the line. Returns the LENGTH of the word's longest spelling the line
+-- carries, or nil when the line does not name the word: the claim loop in
+-- parseSide's `explain` compares lengths, because a line can name two words
+-- at once and the MORE SPECIFIC spelling must win — "ranged attack power"
+-- (19) names RangedAttackPower, not AttackPower ("attack power", 12), and
+-- a containment walk in sorted order claimed the ranged sentence FOR
+-- AttackPower and lost the ranged value (audit S2-01). An unlisted word
+-- falls back to its own lowercased spelling, so a future key degrades to
+-- a plain name match rather than to a silent yes.
 local function lineNamesWord(lowerLine, word)
 	local needles = API_WORD_TEXT[word]
 	if type(needles) ~= "table" then
-		return lowerLine:find(word:lower(), 1, true) ~= nil
+		local own = word:lower()
+		return needleInLine(lowerLine, own) and #own or nil
 	end
+	local best = nil
 	for _, needle in ipairs(needles) do
-		if lowerLine:find(needle, 1, true) then return true end
+		if needleInLine(lowerLine, needle)
+			and (best == nil or #needle > best) then
+			best = #needle
+		end
 	end
-	return false
+	return best
 end
 
 -- ── (v0.3.64) "Use:" LINES: ACTIVATED PROSE IS NOT A WORN STAT ────────────
@@ -2986,7 +3034,20 @@ local parseSide = function(lines, side, apiWords)
 	--
 	-- `rawget(stats, w) == nil` is what stops a stat the text parse ALREADY read
 	-- from being claimed a second time: the text parse stays primary for every
-	-- line it can read, and the API only fills what is missing.
+	-- line it can read, and the API only fills what is missing. That promise
+	-- only holds because `explain` now runs in the SECOND pass (see the
+	-- deferred walk below): when this ran inline, an unplaced line AHEAD of
+	-- the placed line for the same word claimed the read's value and the
+	-- placed line added its own number on top — the stat counted twice, and
+	-- which answer the pair got depended on the tooltip's line order
+	-- (audit S2-01). Against the FINISHED text stats the check means what
+	-- it says, in either order.
+	--
+	-- WHICH word claims the line: the one whose longest matching spelling
+	-- is longest (lineNamesWord returns the length), so the more specific
+	-- name wins — the ranged sentence is RangedAttackPower's, never
+	-- AttackPower's. Ties keep the sorted `apiOrder` walk, so the choice
+	-- cannot vary between runs.
 	local function explain(line)
 		if not api then return nil end
 		-- A line that is suppressive BY DESIGN is never explained away.
@@ -2995,18 +3056,37 @@ local parseSide = function(lines, side, apiWords)
 			return nil
 		end
 		local low = line:lower()
+		local bestWord, bestLen = nil, nil
 		for _, w in ipairs(apiOrder) do
-			if not apiUsed[w] and rawget(stats, w) == nil
-				and lineNamesWord(low, w) then
-				return w
+			if not apiUsed[w] and rawget(stats, w) == nil then
+				local len = lineNamesWord(low, w)
+				if len ~= nil and (bestLen == nil or len > bestLen) then
+					bestWord, bestLen = w, len
+				end
 			end
 		end
-		return nil
+		return bestWord
 	end
 	local function fold(word)
 		apiUsed[word] = true
 		stats[word] = api[word]
 	end
+	-- THE SECOND PASS (audit S2-01). The main loop below CLASSIFIES every
+	-- line and accumulates the text-placed stats, but it does not run
+	-- `explain` inline: a line the text parse could not place is recorded
+	-- here, in tooltip order, together with the fallback its channel owes
+	-- it if no word claims it (a proc disclosure, a cosmetic set-aside, a
+	-- suppression). The two Enchanted side-effects that name a line
+	-- without placing it (the weapon-side suppression, the unparseable-
+	-- payload set-aside) are recorded the same way, so every `unknown`
+	-- and `ignored` effect still lands in the original line order. Only
+	-- after the loop — against the FINISHED text stats — does the walk
+	-- under the loop run `explain` over the recorded lines and fold the
+	-- claims. An entry is { explain = line, fallback = fn } for a line
+	-- the read may claim, or { act = fn } for an effect that is owed
+	-- unconditionally. With `api` nil every claim fails and the
+	-- fallbacks reproduce the pre-card parse exactly.
+	local deferred = {}
 	-- Is this side a WEAPON side? A weapon's tooltip always carries its
 	-- parenthesised damage-per-second line; no armour side does. The
 	-- Enchanted branch below needs the answer: the weapon comparator
@@ -3061,7 +3141,11 @@ local parseSide = function(lines, side, apiWords)
 						-- payload match returns nil and the reason string
 						-- concatenates against it below (AC-J crash).
 						local payload = line:match("^%s*[eE]nchanted%s*:%s*(.+)$")
-						unknown = unknown or ("Enchanted: " .. (payload or line))
+						local dLine, dPayload = line, payload
+						deferred[#deferred + 1] = { act = function()
+							unknown = unknown
+								or ("Enchanted: " .. (dPayload or dLine))
+						end }
 					elseif encStats == nil then
 						-- A payload outside the fold grammar (Dec 1,
 						-- 2026 — the owner's own gloves: "Enchanted:
@@ -3080,7 +3164,10 @@ local parseSide = function(lines, side, apiWords)
 						-- grammar cannot read contributes nothing; it
 						-- does not refuse. A genuinely unreadable
 						-- NON-enchant line still suppresses, unchanged.
-						ignored[#ignored + 1] = line
+						local dLine = line
+						deferred[#deferred + 1] = { act = function()
+							ignored[#ignored + 1] = dLine
+						end }
 					else
 						local bonus = wornEnchantBonus[stats] or {}
 						for w, v in pairs(encStats) do
@@ -3096,12 +3183,15 @@ local parseSide = function(lines, side, apiWords)
 				if word:match("^Equip:") then
 					-- Reconciliation: a proc line the client's own stat read can
 					-- name is not a proc — it is a stat we could not phrase.
-					local claimed = explain(line)
-					if claimed ~= nil then
-						fold(claimed)
-					else
-						procWord = procWord or word
-					end
+					-- Deferred to the second pass (see `deferred` above): the
+					-- claim is judged against the finished text stats, so a
+					-- placed line later in the tooltip wins over this line's
+					-- claim in either line order.
+					local dWord = word
+					deferred[#deferred + 1] = { explain = line,
+						fallback = function()
+							procWord = procWord or dWord
+						end }
 				elseif KNOWN[word] then
 					-- Accumulate (t_ea70928d): the worn side merges a folded enchant
 					-- bonus into the same stat word (armor: 55 base + 8 enchant).
@@ -3128,37 +3218,43 @@ local parseSide = function(lines, side, apiWords)
 					-- read explains it (the owner's helm line arrives HERE, not
 					-- through the proc channel: "Equip: Increases damage and
 					-- healing … 11." matches no `Equip: +N <Word>` shape).
-					local claimed = explain(line)
-					if claimed ~= nil then
-						fold(claimed)
-					elseif kind == "cosmetic" then
-						-- Card t_b7a9e7a5: THE LIVE PATH for an unplaceable
-						-- line. parseLine_ returns its sentinel as a WORD
-						-- ("Unknown"), so an unplaceable line arrives HERE
-						-- (the `type(word) == "string"` channel) rather
-						-- than at the tail below — verified by instrumenting
-						-- the tail to throw and finding no fixture reaches
-						-- it. Without this arm the cosmetic line would still
-						-- suppress through `unknown` and the rule would be
-						-- dead for exactly the lines it exists for.
-						ignored[#ignored + 1] = line
-					elseif word == "Unknown" and useLineIsFlavour(line) then
-						-- (v0.3.64) A "Use:" line with NO stat payload —
-						-- the Roogug trinket; see useLineIsFlavour above.
-						-- It reached the unknown bucket only because its
-						-- flavour text carries digits; it is set aside
-						-- with the cosmetic lines instead: disclosed in
-						-- the partial-read note, nothing folded, and —
-						-- the point of the card — the pool floor's
-						-- attribution coverage no longer refuses a
-						-- snapshot over activated prose. A "Use:" line
-						-- that DOES carry a payload never reaches this
-						-- arm: the predicate is false for it and it
-						-- suppresses below, unchanged.
-						ignored[#ignored + 1] = line
-					else
-						unknown = unknown or (word == "Unknown" and line or word)
-					end
+					-- Deferred to the second pass (see `deferred` above);
+					-- the fallback below is the channel's own behaviour,
+					-- unchanged, when no word claims the line.
+					local dLine, dWord, dKind = line, word, kind
+					deferred[#deferred + 1] = { explain = dLine,
+						fallback = function()
+						if dKind == "cosmetic" then
+							-- Card t_b7a9e7a5: THE LIVE PATH for an unplaceable
+							-- line. parseLine_ returns its sentinel as a WORD
+							-- ("Unknown"), so an unplaceable line arrives HERE
+							-- (the `type(word) == "string"` channel) rather
+							-- than at the tail below — verified by instrumenting
+							-- the tail to throw and finding no fixture reaches
+							-- it. Without this arm the cosmetic line would still
+							-- suppress through `unknown` and the rule would be
+							-- dead for exactly the lines it exists for.
+							ignored[#ignored + 1] = dLine
+						elseif dWord == "Unknown"
+							and useLineIsFlavour(dLine) then
+							-- (v0.3.64) A "Use:" line with NO stat payload —
+							-- the Roogug trinket; see useLineIsFlavour above.
+							-- It reached the unknown bucket only because its
+							-- flavour text carries digits; it is set aside
+							-- with the cosmetic lines instead: disclosed in
+							-- the partial-read note, nothing folded, and —
+							-- the point of the card — the pool floor's
+							-- attribution coverage no longer refuses a
+							-- snapshot over activated prose. A "Use:" line
+							-- that DOES carry a payload never reaches this
+							-- arm: the predicate is false for it and it
+							-- suppresses below, unchanged.
+							ignored[#ignored + 1] = dLine
+						else
+							unknown = unknown
+								or (dWord == "Unknown" and dLine or dWord)
+						end
+					end }
 				end
 			elseif kind == "structural" then
 				-- Legitimate tooltip chrome (durability, requires-level,
@@ -3191,14 +3287,37 @@ local parseSide = function(lines, side, apiWords)
 				-- the day parseLine_ starts returning a bare `nil, nil` for
 				-- an unplaceable line, and leaving the old suppress-everything
 				-- body there would silently re-introduce this card's defect.
-				local claimed = explain(line)
-				if claimed ~= nil then
-					fold(claimed)
-				elseif kind == "cosmetic" then
-					ignored[#ignored + 1] = line
-				else
-					unknown = unknown or line
-				end
+				local dLine, dKind = line, kind
+				deferred[#deferred + 1] = { explain = dLine,
+					fallback = function()
+						if dKind == "cosmetic" then
+							ignored[#ignored + 1] = dLine
+						else
+							unknown = unknown or dLine
+						end
+					end }
+			end
+		end
+	end
+	-- ── THE SECOND PASS: EXPLAIN THE UNPLACED LINES (audit S2-01) ──────────
+	-- The text stats are FINISHED now, so `explain`'s "not already
+	-- captured" test covers every placed line in the tooltip, wherever it
+	-- sat: a word the text parse read cannot be claimed a second time,
+	-- and a word it did not read is claimed exactly as before. The
+	-- recorded order is the tooltip's own, so competing unplaced lines
+	-- claim in line order and the first-wins `unknown`/`procWord`
+	-- effects land on the same line they land on today. An unclaimed
+	-- line runs its channel's fallback, byte-for-byte the behaviour the
+	-- inline shape had.
+	for _, d in ipairs(deferred) do
+		if d.act then
+			d.act()
+		else
+			local claimed = explain(d.explain)
+			if claimed ~= nil then
+				fold(claimed)
+			else
+				d.fallback()
 			end
 		end
 	end
