@@ -21,6 +21,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 - **Page switching hides through one seam (audit Qwen-V13).** TAB.Render, the SF.ShowMain seam and W.SelectPage each kept their own list of what to hide on a page switch; the lists now live in one place, in both of their original shapes — the wider sweep for Home/Gear Radar switches, the pack-pages-only sweep for Upgrades/Log/Settings — so the Touchstone-off sentence survives inner-page clicks exactly as before. A new spec (window_page_switch_seam) pins the equivalence.
 
+### Fixed
+
+- **One event-watcher skeleton (audit Bruce-P4).** Six modules — the four arbitration models, Gear Radar and Hearth — each carried the same self-arming pattern: a boot frame listening for the pack's ADDON_LOADED, then an event frame registering the module's events, then the boot frame letting go. `pkg.WatchEvents` in Core.lua is that skeleton, written once; each module now states only its events, its unit events and its handler. Hearth's debounced repaint machinery and Gear Radar's refresh hook ride along unchanged as their handlers.
+
 ## [0.4.7-beta] - 2026-12-12
 
 ### Fixed

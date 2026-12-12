@@ -459,9 +459,17 @@ local function newFrame(kind, name, parent, template)
   function f:SetVerticalScroll(v) self.vscroll = v end
   function f:SetButtonState(state, lock) self.buttonState = state; self.buttonStateLock = lock end
   function f:GetButtonState() return self.buttonState end
-  function f:RegisterEvent() end
-  function f:UnregisterEvent() end
-  function f:RegisterUnitEvent() end
+  function f:RegisterEvent(ev)
+    self._registered = self._registered or {}
+    self._registered[ev] = true
+  end
+  function f:RegisterUnitEvent(ev, unit)
+    self._registered = self._registered or {}
+    self._registered[ev] = unit or true
+  end
+  function f:UnregisterEvent(ev)
+    if self._registered then self._registered[ev] = nil end
+  end
   function f:IsEventRegistered() return false end
   function f:SetText(t) self.text = tostring(t or "") end
   function f:GetText() return self.text end
