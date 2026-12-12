@@ -81,7 +81,7 @@ check(OS._hooked == true, "A. TooltipDataProcessor post-call hook registered")
 W.Open("settings")
 local boxes = pkg.optionsBoxes
 check(type(boxes) == "table" and type(boxes.OffSpec) == "table",
-  "A. Pack Settings exposes boxes.OffSpec cycler button")
+  "A. Pack Settings exposes boxes.OffSpec dropdown face")
 if boxes and boxes.OffSpec then
   check(boxes.OffSpec:GetText() == "Off", "A. boxes.OffSpec initially displays 'Off'")
 end
