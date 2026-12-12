@@ -8,9 +8,14 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+
 ### Fixed
 
 - **Page titles take the heading serif (audit Hark-A-11).** The pack ships an open-license Garamond for headings and the Touchstone pages already use it, but the pack's own page titles never did — Home and Gear Radar headings rendered in a client face, so the window swapped faces between tabs. `T.headingFont` names the shipped file once, `T.HeadingFont` applies it at +2 (the serif's small x-height, the same rule the vendored painter uses), and `T.PageHeader`'s title takes it, which covers both pack-owned pages.
+
+### Fixed
+
+- **The lists gain a scrollbar cue, on one shared widget (audit Hark-A-18 / A-03, Bruce-V4).** Forager's material list, Forager's answer column and Gear Radar each hand-rolled a scroll frame — and none showed any sign there was more below the fold: no scrollbar, no cue, mouse wheel only, so anything past the visible rows might as well not have existed. `T.ScrollList` is the kit surface all three now share: frame, scroll child, a stepped wheel clamped to the range each caller states from what it actually painted, and a slim track-and-thumb at the right edge that shows the viewport's share of the content and hides when everything fits. The vendored Log and Upgrades viewports are upstream's and stay untouched.
 
 ## [0.4.7-beta] - 2026-12-12
 
