@@ -1569,6 +1569,58 @@ function T.Dropdown(parent, opts)
     if type(menu) == "table" then call(menu, "Hide") end
     if openDropdown == handle then openDropdown = nil end
   end
+  -- The menu drops below the face by default. When the face sits low in
+  -- its window there is no room below: the menu is parented to the page
+  -- and clamped only to the SCREEN, so it would hang off the window's
+  -- bottom edge over the game world (the owner's v0.4.8-beta test, on
+  -- the vendored Settings page's own menus; the kit takes the same
+  -- rule). Flip above the face when below would overflow the window
+  -- and above fits inside it. The window is the face's highest
+  -- ancestor short of UIParent; any read that fails keeps the drop.
+  local function placeMenu()
+    -- The face is reached through the handle: it is built after this
+    -- function's definition, so the local cannot be captured directly.
+    local face = handle.button
+    if type(menu) ~= "table" or type(face) ~= "table" then return end
+    local below = true
+    if type(face.GetBottom) == "function" and type(face.GetTop) == "function"
+      and type(menu.GetHeight) == "function" then
+      local win, guard = face, 0
+      while type(win) == "table" and guard < 32 do
+        local p = nil
+        if type(win.GetParent) == "function" then
+          local okP, par = pcall(win.GetParent, win)
+          if okP then p = par end
+        end
+        if type(p) ~= "table" or p == rawget(_G, "UIParent") then break end
+        win = p
+        guard = guard + 1
+      end
+      if type(win) == "table" and win ~= face
+        and type(win.GetBottom) == "function"
+        and type(win.GetTop) == "function" then
+        local okB, faceB = pcall(face.GetBottom, face)
+        local okT, faceT = pcall(face.GetTop, face)
+        local okH, menuH = pcall(menu.GetHeight, menu)
+        local okWB, winB = pcall(win.GetBottom, win)
+        local okWT, winT = pcall(win.GetTop, win)
+        if okB and okT and okH and okWB and okWT
+          and type(faceB) == "number" and type(faceT) == "number"
+          and type(menuH) == "number" and type(winB) == "number"
+          and type(winT) == "number"
+          and faceB - T.space.xs - menuH < winB
+          and faceT + T.space.xs + menuH <= winT then
+          below = false
+        end
+      end
+    end
+    call(menu, "ClearAllPoints")
+    if below then
+      call(menu, "SetPoint", "TOPLEFT", face, "BOTTOMLEFT", 0, -T.space.xs)
+    else
+      call(menu, "SetPoint", "BOTTOMLEFT", face, "TOPLEFT", 0, T.space.xs)
+    end
+  end
   local function openMenu()
     if type(menu) ~= "table" then return end
     if openDropdown ~= nil and openDropdown ~= handle then
@@ -1611,6 +1663,7 @@ function T.Dropdown(parent, opts)
       if type(rows[i]) == "table" then call(rows[i], "Hide") end
     end
     call(menu, "SetSize", w, #options * T.space.lg + T.space.sm)
+    placeMenu()
     call(menu, "Show")
     isOpen = true
     openDropdown = handle
