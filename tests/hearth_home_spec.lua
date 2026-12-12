@@ -601,6 +601,78 @@ end
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- H. PROFESSIONS BEYOND FOUR + THE FOURTH SUGGESTION (audit V6 + V17)
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  -- The read keeps every trained profession (the cap was 4) and tags
+  -- primaries by SLOT, so nil holes cannot promote a secondary.
+  GetProfessions = function() return 1, 2, 3, 4, 5, 6, 7 end
+  GetProfessionInfo = function(slot)
+    local names = { "Alchemy", "Herbalism", "Cooking", "First Aid",
+                    "Fishing", "Mining", "Skinning" }
+    return names[slot], "Interface\\Icons\\Trade_Alchemy", 100 + slot, 300
+  end
+  local all = H.ReadProfessions()
+  check(#all == 7, ("H1. all seven trained professions are read (got %d)"):format(#all))
+  check(all[1] and all[1].primary == true and all[2] and all[2].primary == true
+      and all[3] and all[3].primary == false and all[7] and all[7].primary == false,
+    "H2. primaries are tagged by slot (first two), secondaries are not primary")
+  GetProfessions = function() return 1, nil, 3, nil, nil, nil, 7 end
+  GetProfessionInfo = function(slot)
+    local names = { [1] = "Alchemy", [3] = "Cooking", [7] = "Fishing" }
+    return names[slot], "Interface\\Icons\\Trade_Alchemy", 120, 300
+  end
+  local holed = H.ReadProfessions()
+  check(#holed == 3 and holed[1].primary == true and holed[2].primary == false
+      and holed[3].primary == false,
+    "H2b. a secondary in a later slot stays secondary across nil holes")
+
+  -- Paint: two primaries take the full slots; three secondaries ride
+  -- the chip row; nothing is dropped.
+  GetProfessions = function() return 1, 2, 3, 4, 5 end
+  GetProfessionInfo = function(slot)
+    local names = { "Alchemy", "Herbalism", "Cooking", "First Aid", "Fishing" }
+    return names[slot], "Interface\\Icons\\Trade_Alchemy", 100 + slot, 300
+  end
+  W.SelectNav("home")
+  check(W.HearthTab.profSlots[1].frame:IsShown() == true
+      and W.HearthTab.profSlots[1].name:GetText() == "Alchemy"
+      and W.HearthTab.profSlots[2].frame:IsShown() == true
+      and W.HearthTab.profSlots[2].name:GetText() == "Herbalism",
+    "H3. the two primaries paint in the full slots")
+  local chips = W.HearthTab.profChips
+  check(type(chips) == "table" and chips[1].frame:IsShown() == true
+      and chips[1].name:GetText() == "Cooking"
+      and chips[2].frame:IsShown() == true
+      and chips[2].name:GetText() == "First Aid"
+      and chips[3].frame:IsShown() == true
+      and chips[3].name:GetText() == "Fishing"
+      and chips[4].frame:IsShown() == false,
+    "H4. the secondaries paint as chips, all three, none dropped")
+
+  -- V17: the panel draws three suggestion rows; a fourth is stated in
+  -- the header instead of vanishing.
+  local origBuild = H.BuildSuggestions
+  H.BuildSuggestions = function()
+    return {
+      { title = "One", detail = "d1", tone = "hearthCream" },
+      { title = "Two", detail = "d2", tone = "hearthCream" },
+      { title = "Three", detail = "d3", tone = "hearthCream" },
+      { title = "Four", detail = "d4", tone = "hearthCream" },
+    }
+  end
+  W.HearthTab.Refresh()
+  local hdr = W.HearthTab.sugHeader
+  check(type(hdr) == "table" and hdr:GetText() == "CO-PILOT SUGGESTIONS (+1 MORE)",
+    "H5. a fourth suggestion is stated in the header (+1 MORE)")
+  H.BuildSuggestions = function() return {} end
+  W.HearthTab.Refresh()
+  check(type(hdr) == "table" and hdr:GetText() == "CO-PILOT SUGGESTIONS",
+    "H6. with nothing over the rows, the header is the plain title")
+  H.BuildSuggestions = origBuild
+  GetProfessions = nil
+  GetProfessionInfo = nil
+end
+
 if failed == 0 then
   print(string.format("hearth_home_spec: %d check(s), 0 failed", checks))
   print("hearth_home_spec: ok")

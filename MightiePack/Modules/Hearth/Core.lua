@@ -116,7 +116,10 @@ local PROF_FALLBACK_ICON = {
   Tailoring      = "Interface\\Icons\\Trade_Tailoring",
 }
 
---- Read up to 4 live character professions: `{ { name, icon, rank, maxRank }, ... }`.
+--- Read the character's live professions: `{ { name, icon, rank, maxRank, primary }, ... }`.
+--- `primary` is set by slot — the client's first two slots are the
+--- primaries — so the Home panel can give primaries its full slots and
+--- ride the secondaries on a compact row (audit V6).
 function H.ReadProfessions()
   local out = {}
   local getProfs = rawget(_G, "GetProfessions")
@@ -131,7 +134,6 @@ function H.ReadProfessions()
       local slots = { p1, p2, s1, s2, s3, s4, s5 }
       for i = 1, 7 do
         local slot = slots[i]
-        if #out >= 4 then break end
         if type(slot) == "number" and not safeIsSecret(slot) then
           local okI, name, icon, rank, maxRank = pcall(getInfo, slot)
           local cleanName = okI and safeStr(name) or nil
@@ -150,7 +152,8 @@ function H.ReadProfessions()
               and math.floor(maxRank) or 300
             local ic = (not safeIsSecret(icon) and (type(icon) == "string" or type(icon) == "number"))
               and icon or PROF_FALLBACK_ICON[cleanName]
-            out[#out + 1] = { name = cleanName, icon = ic, rank = r, maxRank = m }
+            out[#out + 1] = { name = cleanName, icon = ic, rank = r, maxRank = m,
+              primary = i <= 2 }
           end
         end
       end
@@ -162,13 +165,13 @@ function H.ReadProfessions()
   if type(FG) == "table" and type(FG.Professions) == "function" then
     local okP, profs = pcall(FG.Professions)
     if okP and type(profs) == "table" then
+      local SECONDARY = { Cooking = true, ["First Aid"] = true, Fishing = true }
       local names = {}
       for k in pairs(profs) do
         if type(k) == "string" then names[#names + 1] = k end
       end
       table.sort(names)
       for _, name in ipairs(names) do
-        if #out >= 4 then break end
         local known = num(profs[name])
         local r = known and math.floor(profs[name]) or nil
         -- Forager already refuses an untrained slot at read time, so a 0 that
@@ -179,6 +182,7 @@ function H.ReadProfessions()
             icon = PROF_FALLBACK_ICON[name],
             rank = (r and r > 0) and r or nil,
             maxRank = 300,
+            primary = not SECONDARY[name],
           }
         end
       end
