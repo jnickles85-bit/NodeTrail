@@ -726,9 +726,9 @@ T.list = {
   padBottom = T.size.rowPadBottom,
   rule = T.size.rowRule,
   nameGapX = 12,   -- the verdict gutter's own air, before the name
-  nameSize = 14.5,
+  nameSize = 15,
   reasonSize = 12,
-  labelSize = 9.5,
+  labelSize = 10,
   -- Concept A Phase 2 card metrics (Nov 30): the row is a CARD now — its own
   -- floor, the air between cards, the card's inner padding, the item icon and
   -- the verdict pill that replaced the gutter.
@@ -737,7 +737,7 @@ T.list = {
   cardPad = 10,
   icon = 36,
   pillH = 16,
-  pillSize = 10.5,
+  pillSize = 11,
 }
 
 -- ── The kit: the three primitives every surface is built from ─────────────
@@ -997,6 +997,26 @@ function T.Diamond(parent, colorToken, size)
   return tex
 end
 
+--- The pack's own Media files, named once (audit Hark-A-21): every
+--- call site asks for a name from this table, so renaming a file or
+--- retheming the pack's art is a one-line change here instead of a
+--- hunt for string literals across the window files. The files
+--- themselves live in `MightiePack/Media/`.
+T.media = {
+  barFill = "bar-fill.tga",             -- the button sheen / bar fill
+  crest = "crest.tga",                  -- the pack crest (window + Home)
+  filigreeCorner = "filigree-corner.tga", -- the kit's corner ornament
+  hearthScene = "hearth-scene.tga",     -- Home's cabin backdrop
+  leatherTile = "leather-tile.tga",     -- the window's ground tile
+  navSep = "nav-sep.tga",               -- the sidebar's nav separator
+  plaqueBg = "plaque-bg.tga",           -- the name plaque's carved plate
+  woodTile = "wood-tile.tga",           -- the sidebar's wood tile
+}
+
+--- Resolve a pack-owned media texture path under `MightiePack/Media/`.
+--- Unlike `T.AssetPath` (which points into the optional vendored Touchstone
+--- folder), `T.MediaPath` belongs to the pack itself and stays valid even
+--- when Touchstone is disabled.
 --- Resolve a pack-owned media texture path under `MightiePack/Media/`.
 --- Unlike `T.AssetPath` (which points into the optional vendored Touchstone
 --- folder), `T.MediaPath` belongs to the pack itself and stays valid even
@@ -1072,7 +1092,7 @@ function T.FiligreeCorners(host, colorToken, size)
   if type(host) ~= "table" or type(host.CreateTexture) ~= "function" then
     return nil
   end
-  local path = T.MediaPath("filigree-corner.tga")
+  local path = T.MediaPath(T.media.filigreeCorner)
   if not path then return nil end
   local r, g, b, a = T.R(colorToken or "brassEdge")
   local sz = (type(size) == "number" and size > 0) and size or 14
@@ -1150,7 +1170,7 @@ function T.Button(parent, text, opts)
 
   -- Subtle vertical bevel sheen so buttons feel carved instead of flat.
   if type(btn.CreateTexture) == "function" then
-    local sheenPath = T.MediaPath("bar-fill.tga")
+    local sheenPath = T.MediaPath(T.media.barFill)
     local okS, sheen = pcall(btn.CreateTexture, btn, nil, "ARTWORK")
     if okS and type(sheen) == "table" and sheenPath then
       disablePixelSnap(sheen)
@@ -1244,4 +1264,54 @@ function T.Button(parent, text, opts)
     repaint()
   end)
   return btn
+end
+
+--- The page header every pack page leads with (audit Qwen-V3): title,
+--- sub-line, Refresh button and the rule under them, built once here so
+--- the pages cannot drift apart — they had: Home's Refresh label set
+--- font "small" and drew the rule, Gear Radar's did neither. Each page
+--- passes its own words and its own refresh action; the geometry lives
+--- here only. `rule = false` keeps the rule off (Gear Radar's tiles lead
+--- instead) and shortens bodyTop by the rule's own drop, so each page's
+--- body lands exactly where it lands today. Returns the pieces —
+--- { title, sub, refresh, rule, bodyTop } — because the pages keep
+--- writing to their title/sub strings after the build.
+function T.PageHeader(parent, opts)
+  opts = opts or {}
+  local out = {}
+  local title = T.Text(parent, "display", opts.titleColor or "text",
+    opts.title or "")
+  if type(title) == "table" then
+    call(title, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 0, -T.space.xs)
+  end
+  out.title = title
+  local sub = T.Text(parent, "small", "textMuted", opts.sub or "")
+  if type(sub) == "table" then
+    call(sub, "SetPoint", "TOPLEFT", parent, "TOPLEFT",
+      0, -(T.space.lg + T.space.xs))
+  end
+  out.sub = sub
+  if type(opts.onRefresh) == "function" then
+    local btn = T.Button(parent, "Refresh", {
+      font = "small", onClick = opts.onRefresh })
+    if type(btn) == "table" then
+      call(btn, "SetSize", T.space.xl * 2 + T.space.md, T.space.lg)
+      call(btn, "SetPoint", "TOPRIGHT", parent, "TOPRIGHT",
+        -T.space.xl, -T.space.xs)
+    end
+    out.refresh = btn
+  end
+  local ruleY = T.space.lg + T.space.md + T.space.xs
+  if opts.rule ~= false then
+    local rule = T.Rule(parent, "sectionRule")
+    if type(rule) == "table" then
+      call(rule, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 0, -ruleY)
+      call(rule, "SetPoint", "TOPRIGHT", parent, "TOPRIGHT", 0, -ruleY)
+    end
+    out.rule = rule
+    out.bodyTop = ruleY + T.space.sm
+  else
+    out.bodyTop = ruleY - T.space.xs + T.space.sm
+  end
+  return out
 end
