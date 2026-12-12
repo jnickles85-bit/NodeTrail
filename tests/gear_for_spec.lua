@@ -903,12 +903,24 @@ if boxes and boxes.GearFor then
 end
 
 if boxes and boxes.GearFor then
-  -- Changing the picker rescans / sets gearFor.
+  -- Changing the picker rescans / sets gearFor. The control is a
+  -- dropdown now (audit A-02): open it and choose the first spec row.
   ChestAdvisor.setGearFor(nil)
   if type(boxes.GearFor.scripts) == "table" and type(boxes.GearFor.scripts.OnClick) == "function" then
     boxes.GearFor.scripts.OnClick(boxes.GearFor)
+    local dd = boxes.GearFor._dropdown
+    if type(dd) == "table" and type(dd.rows) == "table" then
+      for _, r in ipairs(dd.rows) do
+        if type(r) == "table" and type(r._entry) == "table"
+          and r._entry.value ~= nil and type(r.scripts) == "table"
+          and type(r.scripts.OnClick) == "function" then
+          r.scripts.OnClick(r)
+          break
+        end
+      end
+    end
     check(ChestAdvisor.gearForKey() ~= nil or (boxes.GearFor.GetText and tostring(boxes.GearFor:GetText()):lower():find("auto")),
-      "clicking Gear for changes the selection or stays on Auto after a cycle start")
+      "choosing a spec in the Gear-for menu changes the selection")
   end
 end
 
@@ -1516,12 +1528,25 @@ ChestAdvisorDB = savedDB
 local spec = ChestAdvisor.buildSpec()
 check(spec and spec.profileSource == "talents" and spec.weightsKey == "holy",
   "AS: a stored auto follows the talent pick (got " .. tostring(spec and spec.weightsKey) .. ")")
--- Cycling the Pack Settings button from a stored auto moves to the first spec.
+-- Choosing the first spec in the Pack Settings dropdown, from a
+-- stored auto, sets gearFor to that spec (audit A-02: the control is
+-- a menu now, not a cycle button).
 if boxes and boxes.GearFor and type(boxes.GearFor.scripts) == "table"
     and type(boxes.GearFor.scripts.OnClick) == "function" then
   boxes.GearFor.scripts.OnClick(boxes.GearFor)
+  local dd = boxes.GearFor._dropdown
+  if type(dd) == "table" and type(dd.rows) == "table" then
+    for _, r in ipairs(dd.rows) do
+      if type(r) == "table" and type(r._entry) == "table"
+        and r._entry.value == "holy" and type(r.scripts) == "table"
+        and type(r.scripts.OnClick) == "function" then
+        r.scripts.OnClick(r)
+        break
+      end
+    end
+  end
   check(ChestAdvisor.gearForKey() == "holy",
-    "AS: one click from Auto picks the first spec (got " .. tostring(ChestAdvisor.gearForKey()) .. ")")
+    "AS: choosing Holy in the menu from Auto sets it (got " .. tostring(ChestAdvisor.gearForKey()) .. ")")
 end
 out = slash("help")
 check(out:find("when unset, Auto follows your talents", 1, true) ~= nil
