@@ -12,8 +12,7 @@
 --   * Zero addon comms, zero NodeTrailDB access, zero vendored-file edits.
 --   * Event invalidation arms on `ADDON_LOADED` (zero work before load).
 
-local addonName, pkg = ...
-local ADDON_NAME = (type(addonName) == "string" and addonName ~= "") and addonName or "MightiePack"
+local _, pkg = ...
 
 local H = {}
 pkg.Hearth = H
@@ -453,102 +452,83 @@ function pkg.HearthProbeLine()
     nSug, nSug == 1 and "" or "s")
 end
 
--- Cache invalidation & debounced live repaint hook (self-armed on ADDON_LOADED; zero work before load)
 H.DEBOUNCE_SECONDS = 0.3
 H._bootFrame = nil
 H._eventFrame = nil
 H._refreshPending = false
 
-do
-  local cf = rawget(_G, "CreateFrame")
-  if type(cf) == "function" then
-    local okB, boot = pcall(cf, "Frame")
-    if okB and type(boot) == "table" then
-      H._bootFrame = boot
-      if type(boot.RegisterEvent) == "function" then
-        pcall(boot.RegisterEvent, boot, "ADDON_LOADED")
+-- Cache invalidation & debounced live repaint hook (self-armed on
+-- ADDON_LOADED; zero work before load) — the shared skeleton is
+-- pkg.WatchEvents (audit Bruce-P4); this module states its events
+-- and keeps its repaint machinery here, beside the watcher.
+local function homeShowing()
+  local W = pkg.Window
+  return type(W) == "table"
+    and W._packPage == "home"
+    and (type(W.IsOn) ~= "function" or W.IsOn("touchstone"))
+end
+local function flushRefresh()
+  H._refreshPending = false
+  if inCombat() or not homeShowing() then return end
+  local W = pkg.Window
+  if type(W.HearthTab) == "table"
+    and type(W.HearthTab.Refresh) == "function" then
+    -- The model reloads only when something that can change
+    -- it happened since the last paint (audit A-22). The
+    -- flag is NOT cleared here: Refresh clears it at the
+    -- moment it spends the reload (A-22 review), so a flag
+    -- raised while Home was closed cannot survive a Show
+    -- and buy a second reload, and a repaint that never
+    -- happens cannot lose it.
+    pcall(W.HearthTab.Refresh, nil, H._modelStale == true)
+  end
+end
+
+if type(pkg.WatchEvents) == "function" then
+  pkg.WatchEvents({
+    events = {
+      "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED",
+      "UNIT_MODEL_CHANGED",
+      "PLAYER_LEVEL_UP", "PLAYER_XP_UPDATE",
+      "PLAYER_MONEY", "BAG_UPDATE_DELAYED", "QUEST_LOG_UPDATE",
+      "SKILL_LINES_CHANGED", "PLAYER_REGEN_ENABLED",
+    },
+    onBoot = function(boot) H._bootFrame = boot end,
+    onArmed = function(evf) H._eventFrame = evf end,
+    onEvent = function(evf, ev, unit)
+      -- Flag model staleness BEFORE the skips below (audit
+      -- A-22): an equipment change in combat still has to
+      -- reload the model on the post-combat repaint.
+      if ev == "PLAYER_EQUIPMENT_CHANGED"
+        or ev == "PLAYER_ENTERING_WORLD"
+        or (ev == "UNIT_MODEL_CHANGED" and unit == "player") then
+        H._modelStale = true
       end
-      if type(boot.SetScript) == "function" then
-        pcall(boot.SetScript, boot, "OnEvent", function(_, event, arg1)
-          if event == "ADDON_LOADED" and arg1 == ADDON_NAME then
-            local okE, evf = pcall(cf, "Frame")
-            if okE and type(evf) == "table" and type(evf.RegisterEvent) == "function" then
-              H._eventFrame = evf
-              for _, ev in ipairs({
-                "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED",
-                "UNIT_MODEL_CHANGED",
-                "PLAYER_LEVEL_UP", "PLAYER_XP_UPDATE",
-                "PLAYER_MONEY", "BAG_UPDATE_DELAYED", "QUEST_LOG_UPDATE",
-                "SKILL_LINES_CHANGED", "PLAYER_REGEN_ENABLED",
-              }) do
-                pcall(evf.RegisterEvent, evf, ev)
-              end
-              local function homeShowing()
-                local W = pkg.Window
-                return type(W) == "table"
-                  and W._packPage == "home"
-                  and (type(W.IsOn) ~= "function" or W.IsOn("touchstone"))
-              end
-              local function flushRefresh()
-                H._refreshPending = false
-                if inCombat() or not homeShowing() then return end
-                local W = pkg.Window
-                if type(W.HearthTab) == "table"
-                  and type(W.HearthTab.Refresh) == "function" then
-                  -- The model reloads only when something that can change
-                  -- it happened since the last paint (audit A-22). The
-                  -- flag is NOT cleared here: Refresh clears it at the
-                  -- moment it spends the reload (A-22 review), so a flag
-                  -- raised while Home was closed cannot survive a Show
-                  -- and buy a second reload, and a repaint that never
-                  -- happens cannot lose it.
-                  pcall(W.HearthTab.Refresh, nil, H._modelStale == true)
-                end
-              end
-              if type(evf.SetScript) == "function" then
-                pcall(evf.SetScript, evf, "OnEvent", function(_, ev, unit)
-                  -- Flag model staleness BEFORE the skips below (audit
-                  -- A-22): an equipment change in combat still has to
-                  -- reload the model on the post-combat repaint.
-                  if ev == "PLAYER_EQUIPMENT_CHANGED"
-                    or ev == "PLAYER_ENTERING_WORLD"
-                    or (ev == "UNIT_MODEL_CHANGED" and unit == "player") then
-                    H._modelStale = true
-                  end
-                  -- Another unit's model change is not Home's business:
-                  -- don't even schedule the repaint (busy areas fire
-                  -- this constantly for everyone in sight).
-                  if ev == "UNIT_MODEL_CHANGED" and unit ~= "player" then return end
-                  -- Never clear H._cachedSnapshot here: keep the last-good
-                  -- snapshot available if combat starts before the next paint.
-                  -- Skip scheduling entirely while in combat or when Home is closed.
-                  if inCombat() or not homeShowing() then return end
-                  if H._refreshPending then return end
-                  H._refreshPending = true
-                  local ct = rawget(_G, "C_Timer")
-                  if type(ct) == "table" and type(ct.After) == "function" then
-                    pcall(ct.After, H.DEBOUNCE_SECONDS, flushRefresh)
-                  else
-                    local elapsed = 0
-                    pcall(evf.SetScript, evf, "OnUpdate", function(self, dt)
-                      elapsed = elapsed + (num(dt) and dt or 0)
-                      if elapsed >= H.DEBOUNCE_SECONDS then
-                        pcall(self.SetScript, self, "OnUpdate", nil)
-                        flushRefresh()
-                      end
-                    end)
-                  end
-                end)
-              end
-            end
-            if type(boot.UnregisterEvent) == "function" then
-              pcall(boot.UnregisterEvent, boot, "ADDON_LOADED")
-            end
+      -- Another unit's model change is not Home's business:
+      -- don't even schedule the repaint (busy areas fire
+      -- this constantly for everyone in sight).
+      if ev == "UNIT_MODEL_CHANGED" and unit ~= "player" then return end
+      -- Never clear H._cachedSnapshot here: keep the last-good
+      -- snapshot available if combat starts before the next paint.
+      -- Skip scheduling entirely while in combat or when Home is closed.
+      if inCombat() or not homeShowing() then return end
+      if H._refreshPending then return end
+      H._refreshPending = true
+      local ct = rawget(_G, "C_Timer")
+      if type(ct) == "table" and type(ct.After) == "function" then
+        pcall(ct.After, H.DEBOUNCE_SECONDS, flushRefresh)
+      else
+        local elapsed = 0
+        pcall(evf.SetScript, evf, "OnUpdate", function(self, dt)
+          elapsed = elapsed + (num(dt) and dt or 0)
+          if elapsed >= H.DEBOUNCE_SECONDS then
+            pcall(self.SetScript, self, "OnUpdate", nil)
+            flushRefresh()
           end
         end)
       end
-    end
-  end
+    end,
+  })
 end
 
 return H
