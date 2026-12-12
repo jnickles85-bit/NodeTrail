@@ -19,6 +19,8 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 - **Five dead theme size keys retired (`Theme.lua`; audit Qwen-V8).** `T.size` published `statusDot`, `contentPad`, `checkSize`, `summaryStrip` and `meter` — stated once, in the token file's own voice, and read by no shipped surface (verified by search before the deletion, vendored code included; the one reader review found — the `tools/ledger_geometry_dump.lua` debug dump — now measures the meter's height from the frame itself). A published-but-unread token is a promise nothing keeps: the next author reaches for it assuming a system behind it. The keys are deleted, and `tests/theme_tokens_spec.lua` now asserts their absence so they cannot creep back in a later token pass.
 
+- **The Report-a-bug label's text shadow is stated at its call site (`Window.lua`; audit Qwen-V4).** Review (Hark, Dec 11) established that the label already received the identical shadow through `T.Label` when it was built, so nothing changes on screen. The explicit call stays: the shadow is now visible where the label is dressed — the way the nav and group labels state theirs — instead of depending on a helper's side effect two files away. Pinned by a source leg in `tests/theme_tokens_spec.lua`.
+
 ## [0.4.4-beta] - 2026-12-11
 
 ### Fixed
