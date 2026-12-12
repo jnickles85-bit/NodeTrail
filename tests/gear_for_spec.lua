@@ -67,7 +67,9 @@ local function makeFrame(kind, name, parent, template)
   local f = { kind = kind, name = name, parent = parent, template = template,
               events = {}, scripts = {}, children = {},
               shown = true, enabled = true, text = nil, points = {} }
-  if template == "UICheckButtonTemplate" then
+  if kind == "CheckButton" then
+    -- Checked state follows the frame KIND, not a template name: the
+    -- kit checkbox is templateless (review, batch 5).
     f.Text = makeFontString()
     f.text = f.Text
     f.checked = false
@@ -909,17 +911,20 @@ if boxes and boxes.GearFor then
   if type(boxes.GearFor.scripts) == "table" and type(boxes.GearFor.scripts.OnClick) == "function" then
     boxes.GearFor.scripts.OnClick(boxes.GearFor)
     local dd = boxes.GearFor._dropdown
+    local clicked = false
     if type(dd) == "table" and type(dd.rows) == "table" then
       for _, r in ipairs(dd.rows) do
         if type(r) == "table" and type(r._entry) == "table"
           and r._entry.value ~= nil and type(r.scripts) == "table"
           and type(r.scripts.OnClick) == "function" then
           r.scripts.OnClick(r)
+          clicked = true
           break
         end
       end
     end
-    check(ChestAdvisor.gearForKey() ~= nil or (boxes.GearFor.GetText and tostring(boxes.GearFor:GetText()):lower():find("auto")),
+    check(clicked, "the Gear-for menu offers a spec row to choose")
+    check(ChestAdvisor.gearForKey() ~= nil,
       "choosing a spec in the Gear-for menu changes the selection")
   end
 end
