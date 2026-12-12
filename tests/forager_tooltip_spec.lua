@@ -61,6 +61,24 @@ check(FG.TooltipLine(8, "Beast", skinner) == "Skins: Light Leather",
 check(FG.TooltipLine(13, "Beast", skinner) == "Skins: Light Leather · sometimes Light Hide",
   "a level 13 beast: Light Leather with its hide (got "
     .. tostring(FG.TooltipLine(13, "Beast", skinner)) .. ")")
+-- ── Spiders are not skinnable on this fork (Jeremy, in game Dec 6) ────
+-- The floor's bands derive from Classic, where spiders skin; Forever
+-- flags the Spider family unskinnable. The family is the fourth
+-- argument: a spider is silence at any level, any other beast keeps
+-- the line, and an unread family (older callers, a missing API)
+-- changes nothing.
+check(FG.TooltipLine(20, "Beast", skinner, "Spider") == nil,
+  "a spider gets no skinning line on this fork (got "
+    .. tostring(FG.TooltipLine(20, "Beast", skinner, "Spider")) .. ")")
+check(FG.TooltipLine(13, "Beast", skinner, "Spider") == nil,
+  "a spider is silent at every level")
+check(FG.TooltipLine(20, "Beast", skinner, "Wolf")
+    == "Skins: Medium Leather · sometimes Light Leather · sometimes Medium Hide",
+  "a skinnable family keeps the line")
+check(FG.TooltipLine(20, "Beast", skinner, nil)
+    == "Skins: Medium Leather · sometimes Light Leather · sometimes Medium Hide",
+  "an unread family changes nothing")
+
 check(FG.TooltipLine(20, "Beast", skinner)
     == "Skins: Medium Leather · sometimes Light Leather · sometimes Medium Hide",
   "a level 20 beast sits in the overlap: Medium primary, Light secondary (got "
