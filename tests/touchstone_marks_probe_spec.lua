@@ -115,6 +115,69 @@ do
   Marks.DetachAll()
   check(Marks.Visible() == 0, "DetachAll clears the registry")
   Marks.SetAnimated(true)
+
+  -- P1 (fix batch 4): bags closed — no arrow's button visible — the
+  -- driver keeps running but places nothing; the moment a button is
+  -- visible again, placement resumes on the next tick.
+  local btnHidden = newFrame()
+  btnHidden.IsVisible = function() return false end
+  Marks.Attach(btnHidden)
+  check(Marks.Running() == true,
+    "P1. the driver runs while an arrow is registered")
+  local drv = Marks.Driver()
+  local tickFn = type(drv) == "table" and drv.scripts
+    and drv.scripts.OnUpdate or nil
+  check(type(tickFn) == "function", "P1. the driver frame carries the tick")
+  if type(tickFn) == "function" then
+    local before = Marks.State().placedTicks
+    clockNow = clockNow + 1
+    tickFn(drv)
+    clockNow = clockNow + 1
+    tickFn(drv)
+    check(Marks.State().placedTicks == before,
+      "P1. no placement lands while every button is hidden")
+    btnHidden.IsVisible = function() return true end
+    clockNow = clockNow + 1
+    tickFn(drv)
+    check(Marks.State().placedTicks > before,
+      "P1. placement resumes the moment a button is visible")
+  end
+  Marks.DetachAll()
+
+  -- P1, the mixed case: one hidden button and one visible — placement
+  -- still lands (the visible arrow needs its frames). And a button
+  -- whose IsVisible throws counts as visible, never frozen.
+  local btnMixHidden = newFrame()
+  btnMixHidden.IsVisible = function() return false end
+  local btnMixShown = newFrame()
+  btnMixShown.IsVisible = function() return true end
+  Marks.Attach(btnMixHidden)
+  Marks.Attach(btnMixShown)
+  local drv2 = Marks.Driver()
+  local tick2 = type(drv2) == "table" and drv2.scripts
+    and drv2.scripts.OnUpdate or nil
+  if type(tick2) == "function" then
+    local before2 = Marks.State().placedTicks
+    clockNow = clockNow + 1
+    tick2(drv2)
+    check(Marks.State().placedTicks > before2,
+      "P1. one visible button is enough — placement lands")
+  end
+  Marks.DetachAll()
+  local btnErr = newFrame()
+  btnErr.IsVisible = function() error("client refused", 0) end
+  Marks.Attach(btnErr)
+  local drv3 = Marks.Driver()
+  local tick3 = type(drv3) == "table" and drv3.scripts
+    and drv3.scripts.OnUpdate or nil
+  if type(tick3) == "function" then
+    local before3 = Marks.State().placedTicks
+    clockNow = clockNow + 1
+    tick3(drv3)
+    check(Marks.State().placedTicks > before3,
+      "P1. an unreadable visibility counts as visible")
+  end
+  Marks.DetachAll()
 end
 
 -- ═══ The Probe arms ══════════════════════════════════════════════════════

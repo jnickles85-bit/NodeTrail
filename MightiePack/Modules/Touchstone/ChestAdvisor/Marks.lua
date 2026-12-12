@@ -180,6 +180,23 @@ local function place(entry, t)
 	end
 end
 
+-- Is any registered arrow's button actually on screen? IsVisible walks
+-- the parent chain, so a bag cell inside a closed bag frame answers
+-- false. An unreadable answer counts as visible: the P1 saving must
+-- never freeze arrows that ARE on screen.
+local function anyArrowVisible()
+	for i = 1, arrowCount do
+		local b = arrows[i].button
+		if type(b) == "table" and type(b.IsVisible) == "function" then
+			local ok, vis = pcall(b.IsVisible, b)
+			if not ok or vis then return true end
+		else
+			return true
+		end
+	end
+	return false
+end
+
 local tick
 
 local function startDriver()
@@ -224,6 +241,15 @@ tick = function()
 	lastTick = t
 	if acc < (MIN_STEP - STEP_SLACK) then
 		skippedTicks = skippedTicks + 1
+		return
+	end
+	-- P1: no arrow's button is on screen (the bags are closed) — placing
+	-- is invisible work at ~30/s for as long as an arrow stays
+	-- registered. Skip the placement and keep less than one step in
+	-- hand, so the first tick after the bags reopen places at once.
+	if not anyArrowVisible() then
+		skippedTicks = skippedTicks + 1
+		if acc > MIN_STEP then acc = MIN_STEP end
 		return
 	end
 	acc = acc - MIN_STEP
