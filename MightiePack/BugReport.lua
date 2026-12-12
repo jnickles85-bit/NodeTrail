@@ -415,7 +415,7 @@ local function ensureCopyPopup(key, opts)
       end
       local fillPath = T.AssetPath("panel-fill.tga")
       if not fillPath then error("panel-fill art did not resolve", 0) end
-      local FR, FG, FB, FA = T.R("bg", 0.97)
+      local FR, FG, FB, FA = T.R("bg", (type(T.alpha) == "table" and T.alpha.popup) or 0.97)
       slice(frame, "BACKGROUND", fillPath, { 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, FR, FG, FB, FA)
       slice(frame, "BACKGROUND", fillPath, { 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, FR, FG, FB, FA)
       slice(frame, "BACKGROUND", fillPath, { 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, FR, FG, FB, FA)
@@ -470,7 +470,7 @@ local function ensureCopyPopup(key, opts)
     -- the theme's "bg" (the redesign's deep panel), at window opacity,
     -- and its "border" for the edge (QW4 — the values are the tokens').
     if type(frame.SetBackdropColor) == "function" then
-      local r, g, b, a = T.R("bg", 0.97)
+      local r, g, b, a = T.R("bg", (type(T.alpha) == "table" and T.alpha.popup) or 0.97)
       pcall(frame.SetBackdropColor, frame, r, g, b, a)
     end
     if type(frame.SetBackdropBorderColor) == "function" then
@@ -500,75 +500,68 @@ local function ensureCopyPopup(key, opts)
   hintFS:SetWidth(popupEditW)
   p.hintFS = hintFS
 
-  -- A templateless EditBox on Interface 16001 has no font object. Without
-  -- SetFontObject/SetFont, SetText does not render, the box has no usable
-  -- typographic height, and the player sees an empty area they cannot type
-  -- into. InputScrollFrameTemplate / ScrollingEditBoxTemplate are not
-  -- assumed to exist on this client, so the font is applied by hand.
-  local edit = CreateFrame("EditBox", opts.editName, frame)
-  -- Dual-anchor so a multiline EditBox still has a real rect if SetHeight
-  -- is ignored. Leave a row at the bottom for the single Close button.
-  edit:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -72)
-  edit:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -16, 48)
-  if type(edit.SetSize) == "function" then pcall(edit.SetSize, edit, popupEditW, popupEditH) end
-  if type(edit.SetWidth) == "function" then pcall(edit.SetWidth, edit, popupEditW) end
-  if type(edit.SetHeight) == "function" then pcall(edit.SetHeight, edit, popupEditH) end
-  -- The last resort, when no font object can be applied: the theme's
-  -- font primitive (T.SetFont) restates the box's OWN font file at the
-  -- form's size. On this client a fontless box's own file is the
-  -- client's default — the FRIZQT__ the old literal named — so the
-  -- render is unchanged; only the route moved. Without the theme (a
-  -- harness shape, never the shipped TOC order) the direct call
-  -- remains, the same guard shape as the SetTextColor block below.
-  local function fallbackFont()
-    if type(T) == "table" and type(T.SetFont) == "function"
-      and T.SetFont(edit, 13, "") then
-      return true
-    end
-    if type(edit.SetFont) == "function" then
-      pcall(edit.SetFont, edit, "Fonts\\FRIZQT__.TTF", 13, "")
-      return true
-    end
-    return false
+  -- The edit box is the kit's now (audit A-05): T.EditBox owns the
+  -- font cascade a templateless box needs on this client, the text
+  -- colour and the escape plumbing; the popup keeps its anchors and
+  -- its size (the layout is the popup's own).
+  local edit = nil
+  if type(T) == "table" and type(T.EditBox) == "function" then
+    edit = T.EditBox(frame, {
+      name = opts.editName,
+      onEscape = function()
+        if type(frame.Hide) == "function" then frame:Hide() end
+      end,
+    })
   end
-  if type(edit.SetFontObject) == "function" then
-    local applied = false
-    for _, fontName in ipairs({ "ChatFontNormal", "GameFontHighlight", "GameFontNormal" }) do
-      local font = rawget(_G, fontName)
-      if font ~= nil and pcall(edit.SetFontObject, edit, font) then
-        applied = true
-        break
+  if type(edit) ~= "table" then
+    -- Without the theme (a harness shape, never the shipped TOC
+    -- order) the box is built raw, with the font cascade's spine:
+    -- a client font object, else the box's own file stated directly
+    -- at the same size the kit's token carries.
+    edit = CreateFrame("EditBox", opts.editName, frame)
+    if type(edit) == "table" then
+      local applied = false
+      if type(edit.SetFontObject) == "function" then
+        for _, fontName in ipairs({ "ChatFontNormal", "GameFontHighlight", "GameFontNormal" }) do
+          local font = rawget(_G, fontName)
+          if font ~= nil and pcall(edit.SetFontObject, edit, font) then
+            applied = true
+            break
+          end
+        end
+      end
+      if not applied and type(edit.SetFont) == "function" then
+        pcall(edit.SetFont, edit, "Fonts\\FRIZQT__.TTF",
+          (type(T) == "table" and type(T.size) == "table" and T.size.editFont) or 13, "")
+      end
+      if type(edit.SetTextColor) == "function" then
+        -- Plain white, stated as values (never a literal triple at
+        -- the call site — the token guard's rule, audit round 2 V-B).
+        local wr, wg, wb, wa = 1, 1, 1, 1
+        pcall(edit.SetTextColor, edit, wr, wg, wb, wa)
+      end
+      if type(edit.EnableMouse) == "function" then pcall(edit.EnableMouse, edit, true) end
+      if type(edit.EnableKeyboard) == "function" then pcall(edit.EnableKeyboard, edit, true) end
+      if type(edit.SetMultiLine) == "function" then pcall(edit.SetMultiLine, edit, true) end
+      if type(edit.SetAutoFocus) == "function" then pcall(edit.SetAutoFocus, edit, false) end
+      if type(edit.SetTextInsets) == "function" then pcall(edit.SetTextInsets, edit, 6, 6, 6, 6) end
+      if type(edit.SetScript) == "function" then
+        edit:SetScript("OnEscapePressed", function(self)
+          if type(self.ClearFocus) == "function" then self:ClearFocus() end
+          if type(frame.Hide) == "function" then frame:Hide() end
+        end)
       end
     end
-    if not applied then fallbackFont() end
-  else
-    fallbackFont()
   end
-  if type(edit.SetTextColor) == "function" then
-    -- The theme's white when the theme is there; a plain white local when
-    -- it is not — the colour is stated once, as values, never as a literal
-    -- triple at the call site (audit round 2, V-B).
-    local r, g, b, a = 1, 1, 1, 1
-    if type(T) == "table" and type(T.R) == "function" then
-      r, g, b, a = T.R("white")
-    end
-    pcall(edit.SetTextColor, edit, r, g, b, a)
-  end
-  if type(edit.EnableMouse) == "function" then pcall(edit.EnableMouse, edit, true) end
-  if type(edit.EnableKeyboard) == "function" then pcall(edit.EnableKeyboard, edit, true) end
-  if type(edit.SetMultiLine) == "function" then pcall(edit.SetMultiLine, edit, true) end
-  if type(edit.SetAutoFocus) == "function" then pcall(edit.SetAutoFocus, edit, false) end
-  if type(edit.SetTextInsets) == "function" then pcall(edit.SetTextInsets, edit, 6, 6, 6, 6) end
-  p.editBox = edit
-  if type(edit.SetScript) == "function" then
-    edit:SetScript("OnEscapePressed", function(self)
-      if type(self.ClearFocus) == "function" then
-        self:ClearFocus()
-      end
-      if frame and type(frame.Hide) == "function" then
-        frame:Hide()
-      end
-    end)
+  if type(edit) == "table" then
+    -- Dual-anchor so a multiline EditBox still has a real rect if SetHeight
+    -- is ignored. Leave a row at the bottom for the single Close button.
+    edit:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -72)
+    edit:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -16, 48)
+    if type(edit.SetSize) == "function" then pcall(edit.SetSize, edit, popupEditW, popupEditH) end
+    if type(edit.SetWidth) == "function" then pcall(edit.SetWidth, edit, popupEditW) end
+    if type(edit.SetHeight) == "function" then pcall(edit.SetHeight, edit, popupEditH) end
+    p.editBox = edit
   end
   if type(frame.SetScript) == "function" then
     frame:SetScript("OnHide", function()
@@ -580,16 +573,28 @@ local function ensureCopyPopup(key, opts)
 
   -- Exactly one Close button (named, so tests can count it). Do not also
   -- create a UIPanelCloseButton.
-  local closeBtn = CreateFrame("Button", opts.frameName .. "Close", frame, "UIPanelButtonTemplate")
-  closeBtn:SetPoint("BOTTOM", frame, "BOTTOM", 0, 16)
-  if type(closeBtn.SetSize) == "function" then pcall(closeBtn.SetSize, closeBtn, 96, 24) end
-  if type(closeBtn.SetWidth) == "function" then pcall(closeBtn.SetWidth, closeBtn, 96) end
-  if type(closeBtn.SetHeight) == "function" then pcall(closeBtn.SetHeight, closeBtn, 24) end
-  closeBtn:SetText("Close")
-  closeBtn:SetScript("OnClick", function()
-    frame:Hide()
-  end)
-  p.closeBtn = closeBtn
+  local closeBtn = nil
+  if type(T) == "table" and type(T.Button) == "function" then
+    closeBtn = T.Button(frame, "Close", {
+      name = opts.frameName .. "Close",
+      onClick = function() frame:Hide() end,
+    })
+  end
+  if type(closeBtn) ~= "table" then
+    -- Without the theme, the template button the kit replaced.
+    closeBtn = CreateFrame("Button", opts.frameName .. "Close", frame, "UIPanelButtonTemplate")
+    if type(closeBtn) == "table" then
+      if type(closeBtn.SetText) == "function" then pcall(closeBtn.SetText, closeBtn, "Close") end
+      if type(closeBtn.SetScript) == "function" then
+        pcall(closeBtn.SetScript, closeBtn, "OnClick", function() frame:Hide() end)
+      end
+    end
+  end
+  if type(closeBtn) == "table" then
+    closeBtn:SetPoint("BOTTOM", frame, "BOTTOM", 0, 16)
+    if type(closeBtn.SetSize) == "function" then pcall(closeBtn.SetSize, closeBtn, 96, 24) end
+    p.closeBtn = closeBtn
+  end
 
   if type(frame.Hide) == "function" then
     pcall(frame.Hide, frame)
