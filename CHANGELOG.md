@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+- **The last literal alphas are tokens, and the class colour has one reader (`Theme.lua`, `Window.lua`, `Window/HearthTab.lua`; audits Hark-A-09 + Qwen-V7).** The label shadow's black and its two strengths, the Lodge tiles' alphas and the Home watermark's alpha were bare numbers at their call sites; they are `T.alpha` keys now (`shadow`, `shadowStrong`, `tileLeather`, `tileWood`, `watermark`), and the shadow paints the ledger palette's black. The window body's transparent backdrop clear reads the same palette instead of a literal zero tuple. The character name's class colour — which stays, by the owner's standing ruling — is read through a new `T.ClassColor`, the one sanctioned `RAID_CLASS_COLORS` read, instead of HearthTab reaching for the table itself. New A5 legs in `tests/theme_tokens_spec.lua` pin the values, the helper and the call sites.
+
 ## [0.4.5-beta] - 2026-12-11
 
 ### Fixed
