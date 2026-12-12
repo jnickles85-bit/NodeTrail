@@ -12,6 +12,7 @@
 --   colour     T.Brand() (the body's own table) + T.pack (our four-component
 --              tokens, DERIVED from the brand at load, never re-typed)
 --   fonts      T.font   — the client's font objects, by name
+--   heading    T.headingFont — the one shipped face (EB Garamond), headings only
 --   spacing    T.space  — one 8px grid, named
 --   sizes      T.size   — window, bands, rows, insets
 --   textures   T.tex    — the two or three the window may draw with
@@ -332,7 +333,8 @@ end
 --- shadow. The drawing's weight therefore comes from SIZE and COLOUR — the
 --- verdict word carries the colour, the name carries the size — which is the
 --- information design the owner stated. The path is read from the client's own
---- font object, so the pack never ships or names a font file.
+--- font object, so T.SetFont never names a font file. (The one shipped
+--- face, for headings only, is T.headingFont below.)
 function T.SetFont(fs, size, flags)
   if type(fs) ~= "table" or type(size) ~= "number" then return false end
   -- GetFont is read directly, NOT through T.call: the helper keeps only the
@@ -355,7 +357,13 @@ end
 --- the vendored painter's rule, mirrored. Unlike T.SetFont above (which
 --- restyles a label in the client's own face), this one names the file:
 --- the serif IS the pack's file, by design.
-T.headingFont = "Interface\\AddOns\\MightiePack\\Fonts\\EBGaramond-SemiBold.ttf"
+T.fontFiles = { heading = "EBGaramond-SemiBold.ttf" }
+function T.FontPath(name)
+  if type(name) ~= "string" or name == "" then return nil end
+  return "Interface\\AddOns\\" .. tostring(pkg.addonName or "MightiePack")
+    .. "\\Fonts\\" .. name
+end
+T.headingFont = T.FontPath(T.fontFiles.heading)
 function T.HeadingFont(fs)
   if type(fs) ~= "table" or type(fs.SetFont) ~= "function" then return false end
   local size = 14
@@ -363,8 +371,8 @@ function T.HeadingFont(fs)
     local ok, _, s2 = pcall(fs.GetFont, fs)
     if ok and type(s2) == "number" and s2 > 0 then size = s2 end
   end
-  local ok = pcall(fs.SetFont, fs, T.headingFont, size + 2, "")
-  return ok
+  local ok, set = pcall(fs.SetFont, fs, T.headingFont, size + 2, "")
+  return ok and set ~= false
 end
 
 -- The vendored body reads this global (through UpgradesTab's patch) to take the
@@ -437,6 +445,9 @@ T.size = {
                       -- can produce (currently 70 across 64 materials + headers + divider),
                       -- asserted by tests/round2_robust_spec.lua
   gearForW = 220,     -- the Pack Settings "Gear for" button's width
+  checkOverhang = 2,  -- the checkbox tick's overhang past the box
+  scrollThumbMin = 18, -- the scroll cue thumb's minimum height
+  scrollCueW = 2,      -- the scroll cue track/thumb width
   pinButtonW = 120,   -- the Forager "Show on map" button's width
   pinButtonH = 22,    -- ... and its height
   diamond = 7,        -- the Forager category headers' diamond ornament size
@@ -477,6 +488,7 @@ T.tex = {
   solid = "Interface\\Buttons\\WHITE8X8",
   edge = "Interface\\Buttons\\WHITE8X8",
   close = "Interface\\Buttons\\UI-Panel-MinimizeButton-Up",
+  check = "Interface\\Buttons\\UI-CheckBox-Check",
   -- The Home stat tiles' icons (audit V1): stated here so HearthTab —
   -- now inside the literal guard's file list — names no path of its own.
   tileGold     = "Interface\\Icons\\INV_Misc_Coin_01",
@@ -1338,18 +1350,6 @@ function T.PageHeader(parent, opts)
   return out
 end
 
---- ── The scroll list (audit Hark-A-18 / A-03, Bruce-V4) ──────────────────
---- One scrolling surface for the window's lists: a ScrollFrame, its child,
---- the wheel (stepped, clamped to a range the caller states from what it
---- actually painted — never the child's pooled height), and the cue the
---- lists never had: a slim track and thumb at the frame's right edge,
---- parented to the frame so they stay put while the child moves. The
---- thumb shows the viewport's share of the content and where in it the
---- reader sits; when everything fits, the cue hides. Callers keep their
---- own anchoring and range maths; the widget owns the mechanics and the
---- cue. Every client call is guarded — a surface that cannot be built
---- returns nil and the caller keeps its no-scroll fallback, the shape the
---- lists were originally built with.
 --- ── The checkbox (audit Hark-A-01) ──────────────────────────────────────
 --- A CheckButton in the kit's own dress, replacing the raw
 --- UICheckButtonTemplate the settings pages used: the box is the flat
@@ -1362,7 +1362,11 @@ end
 --- that refuses the frame).
 function T.Checkbox(parent, opts)
   opts = opts or {}
-  local btn = T.NewFrame("CheckButton", nil, parent)
+  -- BackdropTemplate is load-bearing: on this client SetBackdrop only
+  -- exists on frames built with it (the rule the rest of the pack
+  -- follows), so a templateless CheckButton's box would never paint —
+  -- the unticked toggle would be invisible (review, batch 5).
+  local btn = T.NewFrame("CheckButton", nil, parent, "BackdropTemplate")
   if type(btn) ~= "table" then return nil, nil end
   call(btn, "SetSize", T.space.lg, T.space.lg)
   if type(btn.SetBackdrop) == "function" then
@@ -1379,9 +1383,11 @@ function T.Checkbox(parent, opts)
     and type(btn.SetCheckedTexture) == "function" then
     local okT, tex = pcall(btn.CreateTexture, btn, nil, "OVERLAY")
     if okT and type(tex) == "table" then
-      call(tex, "SetTexture", "Interface\\Buttons\\UI-CheckBox-Check")
-      call(tex, "SetPoint", "TOPLEFT", btn, "TOPLEFT", -2, 2)
-      call(tex, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT", 2, -2)
+      call(tex, "SetTexture", T.tex.check)
+      call(tex, "SetPoint", "TOPLEFT", btn, "TOPLEFT",
+        -T.size.checkOverhang, T.size.checkOverhang)
+      call(tex, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT",
+        T.size.checkOverhang, -T.size.checkOverhang)
       pcall(btn.SetCheckedTexture, btn, tex)
     end
   end
@@ -1458,8 +1464,14 @@ function T.Bar(parent, opts)
     if type(tex) ~= "table" then return end
     local innerW = self.width - T.space.hair * 2
     if innerW < 0 then innerW = 0 end
-    local x = math.floor(innerW * (tonumber(startFrac) or 0))
-    local w = math.floor(innerW * (tonumber(widthFrac) or 0))
+    -- Clamped here, not by callers: a segment never starts outside the
+    -- cavity and never reaches past its far edge.
+    local sf = tonumber(startFrac) or 0
+    if sf < 0 then sf = 0 elseif sf > 1 then sf = 1 end
+    local wf = tonumber(widthFrac) or 0
+    if wf < 0 then wf = 0 elseif wf > 1 - sf then wf = 1 - sf end
+    local x = math.floor(innerW * sf)
+    local w = math.floor(innerW * wf)
     call(tex, "ClearAllPoints")
     call(tex, "SetPoint", "TOPLEFT", self.cavity, "TOPLEFT",
       T.space.hair + x, -T.space.hair)
@@ -1469,10 +1481,23 @@ function T.Bar(parent, opts)
   return bar
 end
 
+--- ── The scroll list (audit Hark-A-18 / A-03, Bruce-V4) ──────────────────
+--- One scrolling surface for the window's lists: a ScrollFrame, its child,
+--- the wheel (stepped, clamped to a range the caller states from what it
+--- actually painted — never the child's pooled height), and the cue the
+--- lists never had: a slim track and thumb at the frame's right edge,
+--- riding an overlay frame above the child so they stay put
+--- while the child moves. The
+--- thumb shows the viewport's share of the content and where in it the
+--- reader sits; when everything fits, the cue hides. Callers keep their
+--- own anchoring and range maths; the widget owns the mechanics and the
+--- cue. Every client call is guarded — a surface that cannot be built
+--- returns nil and the caller keeps its no-scroll fallback, the shape the
+--- lists were originally built with.
 function T.ScrollList(parent, opts)
   if type(parent) ~= "table" then return nil end
   opts = opts or {}
-  local step = type(opts.step) == "number" and opts.step or 24
+  local step = type(opts.step) == "number" and opts.step or T.space.lg
   local frame = T.NewFrame("ScrollFrame", nil, parent)
   if type(frame) ~= "table" then return nil end
   local child = T.NewFrame("Frame", nil, frame)
@@ -1484,11 +1509,26 @@ function T.ScrollList(parent, opts)
     child = nil
   end
   local h = { frame = frame, child = child, max = 0 }
-  local track = T.Swatch(frame, "cardLine", T.space.xs / 2, 1)
-  local thumb = T.Swatch(frame, "textMuted", T.space.xs / 2, 1)
+  -- The cue rides an overlay frame above the scroll child: textures on
+  -- the ScrollFrame itself draw UNDER the child and its rows, so on a
+  -- list of opaque cards the cue would never be seen (review, batch 5).
+  local cue = T.NewFrame("Frame", nil, frame)
+  if type(cue) == "table" then
+    call(cue, "SetAllPoints", frame)
+    local lvl = 0
+    if type(frame.GetFrameLevel) == "function" then
+      local okL, v = pcall(frame.GetFrameLevel, frame)
+      if okL and type(v) == "number" then lvl = v end
+    end
+    call(cue, "SetFrameLevel", lvl + 5)
+    h.cue = cue
+  end
+  local cueHost = type(cue) == "table" and cue or frame
+  local track = T.Swatch(cueHost, "cardLine", T.size.scrollCueW, T.space.hair)
+  local thumb = T.Swatch(cueHost, "textMuted", T.size.scrollCueW, T.space.hair)
   if type(track) == "table" then
-    call(track, "SetPoint", "TOPRIGHT", frame, "TOPRIGHT", -T.space.xs, 0)
-    call(track, "SetPoint", "BOTTOMRIGHT", frame, "BOTTOMRIGHT", -T.space.xs, 0)
+    call(track, "SetPoint", "TOPRIGHT", cueHost, "TOPRIGHT", -T.space.xs, 0)
+    call(track, "SetPoint", "BOTTOMRIGHT", cueHost, "BOTTOMRIGHT", -T.space.xs, 0)
   end
   local function viewH()
     if type(frame.GetHeight) == "function" then
@@ -1515,14 +1555,14 @@ function T.ScrollList(parent, opts)
     call(track, "Show")
     call(thumb, "Show")
     local th = (vh * vh) / (vh + h.max)
-    if th < 18 then th = 18 end
+    if th < T.size.scrollThumbMin then th = T.size.scrollThumbMin end
     if th > vh then th = vh end
     local off = self:GetOffset()
     if off < 0 then off = 0 end
     if off > h.max then off = h.max end
     call(thumb, "SetHeight", th)
     call(thumb, "ClearAllPoints")
-    call(thumb, "SetPoint", "TOPRIGHT", frame, "TOPRIGHT",
+    call(thumb, "SetPoint", "TOPRIGHT", cueHost, "TOPRIGHT",
       -T.space.xs, -(off / h.max) * (vh - th))
   end
   function h:Sync()
@@ -1555,6 +1595,19 @@ function T.ScrollList(parent, opts)
     pcall(frame.EnableMouseWheel, frame, true)
     pcall(frame.SetScript, frame, "OnMouseWheel", function(_, delta)
       h:SetOffset(h:GetOffset() - (tonumber(delta) or 0) * step)
+    end)
+  end
+  -- A list built before layout has no height yet; repaint the cue when
+  -- the frame is sized, or it stays hidden until the first wheel turn.
+  if type(frame.SetScript) == "function" then
+    local prev = nil
+    if type(frame.GetScript) == "function" then
+      local okG, g = pcall(frame.GetScript, frame, "OnSizeChanged")
+      if okG and type(g) == "function" then prev = g end
+    end
+    pcall(frame.SetScript, frame, "OnSizeChanged", function(...)
+      if prev then pcall(prev, ...) end
+      h:Paint()
     end)
   end
   h:Paint()
