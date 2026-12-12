@@ -37,6 +37,14 @@ end
 -- there the fallback IS the token's value (the tokenisation batch's
 -- rule: the number lives in the theme, the guard keeps the file
 -- loadable without it).
+-- The no-theme harness values for the two theme numbers this file
+-- reads inline (the shipped order always has the theme): the popup's
+-- backdrop alpha and the fallback edit box's font size. Named once so
+-- they cannot drift from each other; the tokens are T.alpha.popup and
+-- T.size.editFont.
+local POPUP_ALPHA_FALLBACK = 0.97
+local EDIT_FONT_FALLBACK = 13
+
 local function sizeToken(key, fallback)
   local T = pkg.Theme
   if type(T) == "table" and type(T.size) == "table"
@@ -415,7 +423,7 @@ local function ensureCopyPopup(key, opts)
       end
       local fillPath = T.AssetPath("panel-fill.tga")
       if not fillPath then error("panel-fill art did not resolve", 0) end
-      local FR, FG, FB, FA = T.R("bg", (type(T.alpha) == "table" and T.alpha.popup) or 0.97)
+      local FR, FG, FB, FA = T.R("bg", (type(T.alpha) == "table" and T.alpha.popup) or POPUP_ALPHA_FALLBACK)
       slice(frame, "BACKGROUND", fillPath, { 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, FR, FG, FB, FA)
       slice(frame, "BACKGROUND", fillPath, { 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, FR, FG, FB, FA)
       slice(frame, "BACKGROUND", fillPath, { 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, FR, FG, FB, FA)
@@ -470,7 +478,7 @@ local function ensureCopyPopup(key, opts)
     -- the theme's "bg" (the redesign's deep panel), at window opacity,
     -- and its "border" for the edge (QW4 — the values are the tokens').
     if type(frame.SetBackdropColor) == "function" then
-      local r, g, b, a = T.R("bg", (type(T.alpha) == "table" and T.alpha.popup) or 0.97)
+      local r, g, b, a = T.R("bg", (type(T.alpha) == "table" and T.alpha.popup) or POPUP_ALPHA_FALLBACK)
       pcall(frame.SetBackdropColor, frame, r, g, b, a)
     end
     if type(frame.SetBackdropBorderColor) == "function" then
@@ -532,7 +540,7 @@ local function ensureCopyPopup(key, opts)
       end
       if not applied and type(edit.SetFont) == "function" then
         pcall(edit.SetFont, edit, "Fonts\\FRIZQT__.TTF",
-          (type(T) == "table" and type(T.size) == "table" and T.size.editFont) or 13, "")
+          (type(T) == "table" and type(T.size) == "table" and T.size.editFont) or EDIT_FONT_FALLBACK, "")
       end
       if type(edit.SetTextColor) == "function" then
         -- Plain white, stated as values (never a literal triple at
@@ -544,7 +552,10 @@ local function ensureCopyPopup(key, opts)
       if type(edit.EnableKeyboard) == "function" then pcall(edit.EnableKeyboard, edit, true) end
       if type(edit.SetMultiLine) == "function" then pcall(edit.SetMultiLine, edit, true) end
       if type(edit.SetAutoFocus) == "function" then pcall(edit.SetAutoFocus, edit, false) end
-      if type(edit.SetTextInsets) == "function" then pcall(edit.SetTextInsets, edit, 6, 6, 6, 6) end
+      if type(edit.SetTextInsets) == "function" then
+        local ins = sizeToken("editInset", 6)
+        pcall(edit.SetTextInsets, edit, ins, ins, ins, ins)
+      end
       if type(edit.SetScript) == "function" then
         edit:SetScript("OnEscapePressed", function(self)
           if type(self.ClearFocus) == "function" then self:ClearFocus() end
@@ -592,7 +603,14 @@ local function ensureCopyPopup(key, opts)
   end
   if type(closeBtn) == "table" then
     closeBtn:SetPoint("BOTTOM", frame, "BOTTOM", 0, 16)
-    if type(closeBtn.SetSize) == "function" then pcall(closeBtn.SetSize, closeBtn, 96, 24) end
+    if type(closeBtn.SetSize) == "function" then
+      local closeH = 24
+      if type(T) == "table" and type(T.space) == "table"
+        and type(T.space.lg) == "number" then
+        closeH = T.space.lg
+      end
+      pcall(closeBtn.SetSize, closeBtn, sizeToken("popupCloseW", 96), closeH)
+    end
     p.closeBtn = closeBtn
   end
 
