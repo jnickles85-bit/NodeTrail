@@ -443,6 +443,7 @@ T.chatPrefixDev = "|cffff6b6bMightiePack dev|r: "
 T.alpha = {
   ringInner = 0.45,   -- the window ring's inner hairline, dimmed against the outer
   shadow = 0.85,      -- label drop shadow, ordinary labels (audit A-09)
+  disabled = 0.55,    -- a disabled kit button's dim (audit A-06)
   shadowStrong = 1,   -- label drop shadow, display/heading labels (audit A-09)
   tileLeather = 0.50, -- the Lodge leather field over the window fill (audit A-09)
   tileWood = 0.55,    -- the Lodge wood field over the sidebar fill (audit A-09)
@@ -1192,7 +1193,7 @@ function T.Button(parent, text, opts)
   end
   local function repaint()
     if state.disabled then
-      paint(baseBg, baseEdge, "textMuted", 0.55)
+      paint(baseBg, baseEdge, "textMuted", T.alpha.disabled)
     elseif state.pressed then
       paint(baseBg, hoverEdge, hoverText)
     elseif state.hovered then
@@ -1221,6 +1222,14 @@ function T.Button(parent, text, opts)
   end)
   call(btn, "SetScript", "OnMouseUp", function()
     state.pressed = false
+    repaint()
+  end)
+  -- Hidden mid-press (a page switch under the mouse) never gets its
+  -- OnLeave or OnMouseUp: clear both flags or the pushed border sticks
+  -- to the next hover.
+  call(btn, "SetScript", "OnHide", function()
+    state.pressed = false
+    state.hovered = false
     repaint()
   end)
   -- OnEnable / OnDisable fire when a Button is enabled or disabled.
