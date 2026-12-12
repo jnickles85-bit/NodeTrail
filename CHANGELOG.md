@@ -11,6 +11,7 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 ### Fixed
 
 - **One page header, built once (Qwen-V3).** Home and Gear Radar each hand-built the same header — title, sub-line, Refresh button, rule — and the copies had drifted: Home's Refresh label used the small font and Home drew the rule, Gear Radar did neither. Both pages now build through the theme kit's new `T.PageHeader`, passing only their words and their refresh action; the geometry lives in one place. Gear Radar's Refresh label now matches Home's size; its tiles keep their exact offset, and Home's body lands where it always did. The write-only `refreshBtn` upvalue in both tabs is retired.
+- **Media names are tokens, and list text is whole pixels (Hark-A-21, Bruce-V9).** The pack's eight Media textures were named by literal filename at a dozen call sites across the window files; they now live in one table (`T.media`) in the theme, so renaming a file or retheming the pack's art is a one-line change, and a spec leg keeps literals from coming back. The item list's three fractional font sizes (14.5 / 9.5 / 10.5) are now whole pixels (15 / 10 / 11) — fractional sizes are the classic one-pixel shimmer suspect at some UI scales.
 
 ## [0.4.6-beta] - 2026-12-12
 

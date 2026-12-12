@@ -162,7 +162,7 @@ local function ensurePanel()
       local okS, scene = pcall(portraitBox.CreateTexture, portraitBox, nil, "BACKGROUND", nil, 2)
       if okS and type(scene) == "table" then
         call(scene, "SetAllPoints", portraitBox)
-        call(scene, "SetTexture", T.MediaPath("hearth-scene.tga"))
+        call(scene, "SetTexture", T.MediaPath(T.media.hearthScene))
         portraitScene = scene
       end
     end
@@ -187,7 +187,7 @@ local function ensurePanel()
     if okWm and type(wm) == "table" then
       call(wm, "SetSize", 44, 44)
       call(wm, "SetPoint", "TOPRIGHT", colHost, "TOPRIGHT", 0, 0)
-      call(wm, "SetTexture", T.MediaPath("crest.tga"))
+      call(wm, "SetTexture", T.MediaPath(T.media.crest))
       call(wm, "SetAlpha", T.alpha.watermark)
     end
   end
@@ -221,7 +221,7 @@ local function ensurePanel()
     call(xpCavity, "SetSize", rightW, 14)
     call(xpCavity, "SetPoint", "TOPLEFT", colHost, "TOPLEFT", 0, -(xpTop + 16))
     if type(xpCavity.CreateTexture) == "function" then
-      local fillTexPath = (type(T.MediaPath) == "function" and T.MediaPath("bar-fill.tga"))
+      local fillTexPath = (type(T.MediaPath) == "function" and T.MediaPath(T.media.barFill))
         or (type(T.tex) == "table" and T.tex.solid) or nil
       local okF, fTex = pcall(xpCavity.CreateTexture, xpCavity, nil, "ARTWORK")
       if okF and type(fTex) == "table" then
@@ -314,7 +314,7 @@ local function ensurePanel()
     end
     local slotW = math.floor((rightW - T.space.sm * 3) / 2)
     local barW = math.max(40, slotW - 26)
-    local fillTexPath = (type(T.MediaPath) == "function" and T.MediaPath("bar-fill.tga"))
+    local fillTexPath = (type(T.MediaPath) == "function" and T.MediaPath(T.media.barFill))
       or (type(T.tex) == "table" and T.tex.solid) or nil
     for i = 1, 2 do
       local col = (i - 1) % 2

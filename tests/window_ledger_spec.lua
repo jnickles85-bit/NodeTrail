@@ -187,8 +187,8 @@ end
 check(T.list.change == 110 and T.list.cardPad == 10 and T.list.cardMin == 64,
   ("the columns are the drawing's (change %s, cardPad %s, cardMin %s)")
     :format(tostring(T.list.change), tostring(T.list.cardPad), tostring(T.list.cardMin)))
-check(T.list.nameSize == 14.5 and T.list.reasonSize == 12 and T.list.labelSize == 9.5,
-  "the type sizes are the drawing's (14.5 / 12 / 9.5)")
+check(T.list.nameSize == 15 and T.list.reasonSize == 12 and T.list.labelSize == 10,
+  "the type sizes are the drawing's (15 / 12 / 10 — whole pixels, audit Bruce-V9)")
 
 -- ── The checker ────────────────────────────────────────────────────────────
 local function rgbEqual(c, r, g, b)
