@@ -39,6 +39,9 @@ local function newWidget(kind)
   function w:GetWidth() return self._size and self._size[1] or 0 end
   function w:GetHeight() return self._height end
   function w:SetScript(k, fn) self._scripts[k] = fn end
+  function w:SetFrameLevel(n) self._level = n end
+  function w:GetFrameLevel() return self._level or 0 end
+  function w:SetAllPoints() self._allPoints = true end
   function w:GetScript(k) return self._scripts[k] end
   function w:SetText(t) self._text = t end
   function w:SetTextColor() end
@@ -106,9 +109,15 @@ if type(T) == "table" and type(T.ScrollList) == "function" then
   check(h.frame._wheel == true
     and type(h.frame._scripts.OnMouseWheel) == "function",
     "the wheel is enabled and scripted")
-  local track, thumb = h.frame._textures[1], h.frame._textures[2]
+  -- The cue rides an overlay frame above the scroll child (review,
+  -- batch 5): textures on the ScrollFrame itself would draw under the
+  -- child's rows and never be seen on opaque cards.
+  check(type(h.cue) == "table", "the cue has its own overlay frame")
+  check(type(h.cue) == "table" and (h.cue._level or 0) > (h.frame._level or 0),
+    "the cue overlay sits above the scroll frame (and so its child)")
+  local track, thumb = h.cue._textures[1], h.cue._textures[2]
   check(type(track) == "table" and type(thumb) == "table",
-    "the cue's track and thumb are built on the frame")
+    "the cue's track and thumb are built on the overlay")
   check(track._shown == false and thumb._shown == false,
     "the cue hides while everything fits (range 0)")
 
