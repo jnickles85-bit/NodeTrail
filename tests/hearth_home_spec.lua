@@ -557,6 +557,49 @@ do
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════════
+-- G. MODEL DRAG OnUpdate LIFECYCLE (audit A-23)
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  -- The drag spin's OnUpdate exists only during a drag: installed on
+  -- mouse-down, cleared on mouse-up and on hide — the Marks driver
+  -- pattern — instead of living on the model for as long as Home does.
+  local model = W.HearthTab.model
+  check(type(model) == "table", "G0. HearthTab exposes its model frame")
+  if type(model) == "table" then
+    local origCursor = rawget(_G, "GetCursorPosition")
+    _G.GetCursorPosition = function() return 100 end
+    check(model:GetScript("OnUpdate") == nil,
+      "G1. No OnUpdate on the model before any drag")
+    local onDown = model:GetScript("OnMouseDown")
+    local onUp = model:GetScript("OnMouseUp")
+    local onHide = model:GetScript("OnHide")
+    if type(onDown) == "function" then onDown(model, "LeftButton") end
+    check(type(model:GetScript("OnUpdate")) == "function",
+      "G2. Mouse-down installs the drag OnUpdate")
+    if type(onUp) == "function" then onUp(model) end
+    check(model:GetScript("OnUpdate") == nil,
+      "G3. Mouse-up clears the drag OnUpdate")
+    if type(onDown) == "function" then onDown(model, "LeftButton") end
+    if type(onHide) == "function" then onHide(model) end
+    check(model:GetScript("OnUpdate") == nil,
+      "G4. Hide clears the drag OnUpdate")
+    -- The lost-mouse-up case: the button is simply no longer held when
+    -- the tick runs, and the tick stops itself (review leg, Dec 11).
+    local origBtn = rawget(_G, "IsMouseButtonDown")
+    _G.IsMouseButtonDown = function() return false end
+    if type(onDown) == "function" then onDown(model, "LeftButton") end
+    check(type(model:GetScript("OnUpdate")) == "function",
+      "G5. (setup) drag installed again for the self-stop leg")
+    local tick = model:GetScript("OnUpdate")
+    if type(tick) == "function" then tick(model) end
+    check(model:GetScript("OnUpdate") == nil,
+      "G5. The drag tick stops itself when the button is no longer held")
+    _G.IsMouseButtonDown = origBtn
+    _G.GetCursorPosition = origCursor
+  end
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
 -- H. PROFESSIONS BEYOND FOUR + THE FOURTH SUGGESTION (audit V6 + V17)
 -- ═══════════════════════════════════════════════════════════════════════════════
 do

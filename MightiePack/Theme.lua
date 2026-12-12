@@ -383,11 +383,8 @@ T.size = {
                       -- drawn instead (the template's own size, stated here
                       -- so Window.lua names no pixel of its own)
   underline = 2,      -- the current entry's accent bar
-  statusDot = 6,
-  contentPad = 16,    -- the body's distance from the frame's edges
   bodyPad = 20,       -- the ledger's body inset (card t_07f778ca, PART B)
   rowPitch = 32,      -- one settings row (a 24px control, 8px of air)
-  checkSize = 20,
   subIndent = 24,     -- a sub-option under its module
   sectionGap = 24,
   windowEdge = 1,     -- the frame's hairline border
@@ -424,8 +421,6 @@ T.size = {
   rowPadTop = 11,
   rowPadBottom = 12,
   rowRule = 1,        -- one hairline between rows
-  summaryStrip = 32,  -- the V4 summary line + meter, under the tab strip (on the grid)
-  meter = 3,          -- the summary meter's thickness
 }
 
 -- ── Chat prefixes ─────────────────────────────────────────────────────────
