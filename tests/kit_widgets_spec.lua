@@ -107,12 +107,16 @@ if type(T) == "table" and type(T.Checkbox) == "function" then
   cb:SetChecked(false)
   cb._scripts.OnClick(cb)
   check(clicks[2] == false, "an unclick reports the cleared state")
-  local baseEdge = cb._edge
+  local function sameColour(a, b)
+    return type(a) == "table" and type(b) == "table"
+      and a[1] == b[1] and a[2] == b[2] and a[3] == b[3] and a[4] == b[4]
+  end
   cb._scripts.OnEnter(cb)
-  check(cb._edge ~= baseEdge, "hover warms the box's edge")
+  check(sameColour(cb._edge, { T.R("cardLineHover") }),
+    "hover warms the box's edge to the hover token")
   cb._scripts.OnLeave(cb)
-  check(cb._edge == baseEdge or cb._edge[1] == baseEdge[1],
-    "leaving restores the resting edge")
+  check(sameColour(cb._edge, { T.R("cardLine") }),
+    "leaving restores the resting edge token")
 end
 
 if type(T) == "table" and type(T.Bar) == "function" then
@@ -165,19 +169,91 @@ if type(T) == "table" and type(T.Dropdown) == "function" then
     "the menu starts closed")
   dd.button._scripts.OnClick(dd.button)
   check(dd.menu._shown == true, "clicking the face opens the menu")
-  local rowHoly = nil
-  for _, t in ipairs(dd.menu._textures) do end
-  -- rows are buttons created on the menu via T.Button (frames recorded
-  -- as the menu's fontstrings/textures are not rows; find by _entry)
-  check(dd.menu._shown == true, "menu shown for row inspection")
-  -- The row widgets are children the theme built on the menu; the stub
-  -- records created frames through CreateFrame, so reach them via the
-  -- handle the widget keeps: rows are the menu's Button children.
-  -- (The stub does not track children; assert through behaviour instead:)
+  -- Choosing a row: the pick lands, the menu closes, the face restates.
+  local rowHoly = dd.rows and dd.rows[2]
+  check(type(rowHoly) == "table" and rowHoly._entry ~= nil
+    and rowHoly._entry.value == "holy", "the menu built a row per option")
+  if type(rowHoly) == "table" and type(rowHoly._scripts.OnClick) == "function" then
+    rowHoly._scripts.OnClick(rowHoly)
+  end
+  check(picked[1] == "holy", "clicking a row selects its value")
+  check(dd.menu._shown == false, "selecting a row closes the menu")
+  check(dd.button._label._text == "Holy", "the face restates the new choice")
+  -- Reopening marks the current row.
+  dd.button._scripts.OnClick(dd.button)
+  check(dd.menu._shown == true, "the face reopens the menu")
+  check(type(dd.rows[2]._label) == "table"
+    and dd.rows[2]._label._text == "> Holy",
+    "the current row is marked on reopen (got "
+    .. tostring(dd.rows[2]._label and dd.rows[2]._label._text) .. ")")
   dd.button._scripts.OnClick(dd.button)
   check(dd.menu._shown == false, "clicking the face again closes the menu")
   dd:Refresh()
-  check(dd.button._label._text == "Off", "refresh restates the face")
+  check(dd.button._label._text == "Holy", "refresh restates the face")
+  -- Hiding the face closes its menu and clears the open state.
+  dd.button._scripts.OnClick(dd.button)
+  check(dd.menu._shown == true, "menu open before the face hides")
+  if type(dd.button._scripts.OnHide) == "function" then
+    dd.button._scripts.OnHide(dd.button)
+  end
+  check(dd.menu._shown == false, "hiding the face closes the menu")
+  -- Opening one dropdown closes another.
+  local dd2 = T.Dropdown(newWidget("Frame"), {
+    width = 220,
+    getLabel = function() return "Two" end,
+    getOptions = function() return { { value = "x", label = "X" } } end,
+    onSelect = function() end,
+  })
+  dd.button._scripts.OnClick(dd.button)
+  check(dd.menu._shown == true, "first menu open")
+  if type(dd2) == "table" then
+    dd2.button._scripts.OnClick(dd2.button)
+    check(dd2.menu._shown == true and dd.menu._shown == false,
+      "opening the second dropdown closes the first")
+  end
+end
+
+-- ── The checkbox's backdrop needs its template (review, batch 5) ────────
+-- On the client, SetBackdrop exists only on frames built with
+-- BackdropTemplate. This leg swaps in a CreateFrame that honours that
+-- rule, so a templateless checkbox would come back with no backdrop
+-- painted — the invisible unticked box.
+if type(T) == "table" and type(T.Checkbox) == "function" then
+  local realCreate = CreateFrame
+  CreateFrame = function(kind, name, parent, template)
+    local w = newWidget(kind)
+    w._kind, w._parent = kind, parent
+    if template == "BackdropTemplate" then
+      w.SetBackdrop = function(self, bd) self._backdrop = bd end
+      w.SetBackdropColor = function(self, r, g, b, a)
+        self._backdropColor = { r, g, b, a }
+      end
+      w.SetBackdropBorderColor = function(self, r, g, b, a)
+        self._edge = { r, g, b, a }
+      end
+    end
+    return w
+  end
+  local cbT = T.Checkbox(newWidget("Frame"), { label = "Templated" })
+  CreateFrame = realCreate
+  check(type(cbT) == "table" and type(cbT._backdrop) == "table",
+    "the checkbox is built with BackdropTemplate and paints its backdrop")
+end
+
+-- ── Bar segments clamp inside SetFill ────────────────────────────────────
+if type(T) == "table" and type(T.Bar) == "function" then
+  local barC = T.Bar(newWidget("Frame"), { width = 202, height = 14, fills = {
+    { token = "accentDim" }, { token = "xpSegment" } } })
+  if type(barC) == "table" then
+    barC:SetFill(2, 0.9, 0.5)
+    local tex = barC.fills[2]
+    check(type(tex) == "table" and math.abs(tex._w - 20) <= 1,
+      "SetFill clamps a segment that would run past the cavity (got "
+      .. tostring(tex and tex._w) .. ")")
+    barC:SetFill(1, -0.5, 0.25)
+    check(barC.fills[1]._w == math.floor(200 * 0.25),
+      "SetFill clamps a negative start to the cavity's left edge")
+  end
 end
 
 if failed > 0 then
