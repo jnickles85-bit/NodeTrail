@@ -656,6 +656,26 @@ local KNOWN = {
 	["WandDps"]          = true,
 	["WeaponSkill"]      = true,
 	["WeaponSpeed"]      = true,
+	-- The profession words (owner's live report, Dec 11, 2026): a
+	-- profession skill line ("Equip: Increased Herbalism +2.") is not a
+	-- combat stat and no profile prices one, but the words are KNOWN so
+	-- the line is ACCUMULATED rather than suppressing the item whole.
+	-- Pricing stays the tier tables' answer: unpriced, a profession
+	-- word is a zero in every comparison, and the item judges on its
+	-- real lines. The sentence clauses that produce these words sit
+	-- beside the Defense pair below and are allowlist-gated.
+	["Herbalism"]        = true,
+	["Mining"]           = true,
+	["Skinning"]         = true,
+	["Fishing"]          = true,
+	["Cooking"]          = true,
+	["FirstAid"]         = true,
+	["Enchanting"]       = true,
+	["Alchemy"]          = true,
+	["Blacksmithing"]    = true,
+	["Leatherworking"]   = true,
+	["Tailoring"]        = true,
+	["Engineering"]      = true,
 	-- Card t_4e1e1b1d (DD-2): healing-only and SCHOOL-specific spell damage.
 	-- Until this card every one of these sentences suppressed the item
 	-- ("cannot classify: Equip: Increases healing done by spells and effects by
@@ -1969,6 +1989,35 @@ local function parseLine_(line)
 	local defb = stat_sentence:match("^increases defense by (%d+%.?%d*)$")
 		or stat_sentence:match("^increases your defense by (%d+%.?%d*)$")
 	if defb then return tonumber(defb), "Defense" end
+	-- The PROFESSION sentences (owner's live report, Dec 11, 2026: the
+	-- Apothecary Gloves' "Equip: Increased Herbalism +2." suppressed the
+	-- whole item — "cannot classify" — though the same gloves carry a
+	-- spell line the engine prices). A profession skill is not a combat
+	-- stat and no profile prices one, so the sentence classifies as an
+	-- unpriced profession word and the item judges on its real lines —
+	-- the Defense-on-Holy behaviour: a list that does not price the word
+	-- reads the item exactly as if the line were absent. The ALLOWLIST
+	-- is the whole guard: the two shapes below are the Defense pair's
+	-- shapes, and a sentence naming anything not in the table falls
+	-- through to the unplaceable tail and still refuses, fail-closed —
+	-- an "Increased <combat word> +N" spelling this function has not
+	-- been taught keeps refusing until it is. Pinned by
+	-- tests/touchstone_unplaceable_lines_spec.lua §5.
+	local PROFESSION_WORDS = {
+		herbalism = "Herbalism", mining = "Mining", skinning = "Skinning",
+		fishing = "Fishing", cooking = "Cooking", ["first aid"] = "FirstAid",
+		enchanting = "Enchanting", alchemy = "Alchemy",
+		blacksmithing = "Blacksmithing", leatherworking = "Leatherworking",
+		tailoring = "Tailoring", engineering = "Engineering",
+	}
+	local profw, profn = stat_sentence:match("^increased ([%a ]+) %+(%d+%.?%d*)$")
+	if profw and PROFESSION_WORDS[profw] then
+		return tonumber(profn), PROFESSION_WORDS[profw]
+	end
+	local profbw, profbn = stat_sentence:match("^increases ([%a ]+) by (%d+%.?%d*)$")
+	if profbw and PROFESSION_WORDS[profbw] then
+		return tonumber(profbn), PROFESSION_WORDS[profbw]
+	end
 	-- ── v0.3.71-beta (Dec 6, 2026, the owner's ruling): THE TWO PLAIN
 	-- SENTENCES THE .70 SCAN LEFT UNPLACEABLE ───────────────────────────
 	-- The v0.3.70 cannot-classify scan closed with exactly three real
