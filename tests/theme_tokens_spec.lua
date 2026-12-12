@@ -418,6 +418,26 @@ do
   _G.RAID_CLASS_COLORS = saved
 end
 do
+  -- Behavioural, not a grep (Hark's review rule): a stub FontString
+  -- records what TextShadow actually paints. The A-09 token read
+  -- T.Ledger("black") before the ledger palette carried black, and the
+  -- accessor's white fallback painted every label's shadow white —
+  -- the source legs below all passed while it did.
+  local painted = {}
+  local fs = {
+    SetShadowColor = function(_, r, g, b, a) painted = { r, g, b, a } end,
+    SetShadowOffset = function() end,
+  }
+  T.TextShadow(fs, false)
+  check(painted[1] == 0 and painted[2] == 0 and painted[3] == 0 and painted[4] == 0.85,
+    "A5. TextShadow paints a BLACK shadow at the token alpha (audit A-09)")
+  T.TextShadow(fs, true)
+  check(painted[1] == 0 and painted[2] == 0 and painted[3] == 0 and painted[4] == 1,
+    "A5. TextShadow strong paints black at full alpha (audit A-09)")
+  check(T.alpha.sheen == 0.14,
+    "A5. the button sheen's alpha is a token too (audit A-09)")
+end
+do
   local themeSrc = readFile(root .. "/MightiePack/Theme.lua") or ""
   check(themeSrc:find('SetShadowColor", r, g, b', 1, true) ~= nil,
     "A5. TextShadow paints the palette black, not a literal (audit A-09)")

@@ -263,6 +263,13 @@ T.ledgerPalette = {
   -- muted red-brown; Can't judge keeps the cardLine tan it already had.
   blocked   = { 0.502, 0.502, 0.502 },        -- #808080  a true neutral grey
   refused   = { 0.482, 0.271, 0.208 },        -- #7B4535  a muted red-brown
+  black     = { 0, 0, 0 },                    -- true black: the label shadow
+                                              -- (T.TextShadow) and the window
+                                              -- body's transparent clear read it
+                                              -- through T.Ledger (audit A-09 fix —
+                                              -- the token was missing and the
+                                              -- accessor's white fallback painted
+                                              -- white shadows; Hark's review)
 }
 
 --- r, g, b, a for a ledger token. Unknown is white, never nil, for the same
@@ -440,6 +447,7 @@ T.alpha = {
   tileLeather = 0.50, -- the Lodge leather field over the window fill (audit A-09)
   tileWood = 0.55,    -- the Lodge wood field over the sidebar fill (audit A-09)
   watermark = 0.16,   -- the Home crest watermark behind the character block (audit A-09)
+  sheen = 0.14,       -- the button sheen's alpha (audit A-09 — the site Hark's review caught still literal)
 }
 
 -- ── Textures: the only paths the window may name ──────────────────────────
@@ -1146,7 +1154,7 @@ function T.Button(parent, text, opts)
     if okS and type(sheen) == "table" and sheenPath then
       disablePixelSnap(sheen)
       call(sheen, "SetTexture", sheenPath)
-      call(sheen, "SetAlpha", 0.14)
+      call(sheen, "SetAlpha", T.alpha.sheen)
       call(sheen, "SetPoint", "TOPLEFT", btn, "TOPLEFT", T.space.hair, -T.space.hair)
       call(sheen, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT", -T.space.hair, T.space.hair)
       btn._sheen = sheen
