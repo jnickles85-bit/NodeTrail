@@ -315,9 +315,12 @@ function OS.EvaluateLink(link)
   -- Audit A-25: per-link memo, checked only after every guard above
   -- (secret, off-spec unset, Touchstone off, non-gear) has had its say.
   -- The judges below move only when the judgement epoch (gear, talents,
-  -- spec, context, item data), the chosen off-spec or the active main
-  -- spec does — all three are in the key, so a hit replays the stored
-  -- answer (a stored nil is a real answer) instead of judging again.
+  -- spec, context), the chosen off-spec or the active main spec does —
+  -- all three are in the key, so a hit replays the stored answer (a
+  -- stored nil is a real answer) instead of judging again. Item-data
+  -- arrival does NOT move the epoch (it only rescans), so an answer
+  -- built on an UNKNOWN or an errored judge is never stored — see
+  -- memoStore's decisive flag.
   local epoch = (type(ca) == "table" and type(ca._judgeEpoch) == "number")
     and ca._judgeEpoch or nil
   if epoch ~= nil then
@@ -327,8 +330,8 @@ function OS.EvaluateLink(link)
       return hit.result
     end
   end
-  local function memoStore(result)
-    if epoch ~= nil then
+  local function memoStore(result, decisive)
+    if epoch ~= nil and decisive ~= false then
       local n = 0
       for _ in pairs(OS._evalCache) do n = n + 1 end
       if n >= 64 then OS._evalCache = {} end
@@ -342,6 +345,12 @@ function OS.EvaluateLink(link)
 
   local offSpec = OS.BuildSpec(mainSpec, entry)
   if type(offSpec) ~= "table" then return nil end
+
+  -- The judges' raw outcomes, recorded for memoStore's decisive flag:
+  -- an answer built on an UNKNOWN (item data not loaded yet) or an
+  -- errored judge is shown for this render, exactly as before, but
+  -- never stored — the next render re-judges (Hark's review, #280).
+  local judgeOkM, judgeMain, judgeOkO, judgeOff = true, nil, true, nil
 
   OS._evaluating = true
   local okEval, result = pcall(function()
@@ -363,12 +372,14 @@ function OS.EvaluateLink(link)
 
     local okM, mainVerdict = pcall(ca._judgeQuestReward,
       link, loc, id, mainSpec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
+    judgeOkM, judgeMain = okM, mainVerdict
     if okM and mainVerdict == "UPGRADE" then
       return nil
     end
 
     local okO, offVerdict, offReason = pcall(ca._judgeQuestReward,
       link, loc, id, offSpec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
+    judgeOkO, judgeOff = okO, offVerdict
     if not okO or (offVerdict ~= "UPGRADE" and offVerdict ~= "TRADE_OFF") then
       return nil
     end
@@ -387,7 +398,9 @@ function OS.EvaluateLink(link)
   OS._evaluating = false
 
   if not okEval then return nil end
-  return memoStore(result)
+  local decisive = judgeOkM and judgeOkO
+    and judgeMain ~= "UNKNOWN" and judgeOff ~= "UNKNOWN"
+  return memoStore(result, decisive)
 end
 
 
