@@ -8,6 +8,8 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.7-beta] - 2026-12-12
+
 ### Fixed
 
 - **Findings log: batch 4 marked fixed.** Qwen-V3, Hark-A-21, Bruce-V9, Hark-A-06 and Bruce-P1 now read fixed in `docs/AUDIT_FINDINGS.md` with their PRs (#283–#286), so the next audit round skips them per the standing rule.
