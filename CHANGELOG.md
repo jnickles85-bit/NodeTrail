@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+- **One nine-slice layout for the whole window (`Window.lua`; audit Qwen-V16).** The window fill, the frame ring's outer rule and its inset inner rule were three hand-written copies of the nine-slice piece layout, predating the `slice9` helper the sidebar already used — four implementations of one idea, drifting independently. `slice9` now takes an `inset` (the inner rule's offset) and all three sites build through it; exactly one piece-builder remains in the file. Nothing moves on screen: the same pieces, anchors and tints, verified by the window chrome/fill/structure specs, and new source legs in `tests/window_chrome_spec.lua` pin the single implementation.
+
 ## [0.4.5-beta] - 2026-12-11
 
 ### Fixed

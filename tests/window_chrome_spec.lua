@@ -291,6 +291,26 @@ for _, id in ipairs(W.TABS) do
   check(host ~= parent, "the sidebar is not inside the " .. id .. " host")
 end
 
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- V16. ONE NINE-SLICE LAYOUT (audit Qwen-V16)
+-- ═══════════════════════════════════════════════════════════════════════════
+-- The window fill, both frame-ring rules and the sidebar skins all build
+-- through the single slice9 helper: exactly one piece-builder exists in
+-- Window.lua, and the hand-written fpiece/ipiece copies are gone.
+do
+  local f = io.open(root .. "/MightiePack/Window.lua", "r")
+  local winSrc = f and f:read("*a") or ""
+  if f then f:close() end
+  local _, pieceCount = winSrc:gsub("local function piece%(", "")
+  check(pieceCount == 1,
+    "V16. exactly one nine-slice piece builder remains in Window.lua (audit Qwen-V16)")
+  check(winSrc:find("fpiece", 1, true) == nil and winSrc:find("ipiece", 1, true) == nil,
+    "V16. the fill and inner-ring hand copies are retired (audit Qwen-V16)")
+  check(winSrc:find("withCentre, inset", 1, true) ~= nil,
+    "V16. slice9 carries the inset the inner ring needs (audit Qwen-V16)")
+end
+
 if failed == 0 then
   print("window_chrome_spec: ok")
 else
