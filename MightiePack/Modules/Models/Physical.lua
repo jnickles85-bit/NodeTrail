@@ -31,7 +31,7 @@
 --   * Unpriced stats (e.g. SpellPower, Intellect, Defense) are refused rather
 --     than silently ignored (fail-closed honesty).
 
-local addonName, pkg = ...
+local _, pkg = ...
 
 local P = {}
 P.name = "physical"
@@ -548,44 +548,20 @@ local function registerWithVerdict()
 end
 registerWithVerdict()
 
--- Out-of-combat cache invalidation (self-armed on ADDON_LOADED; zero work before load)
-do
-  local cf = rawget(_G, "CreateFrame")
-  if type(cf) == "function" then
-    local okB, boot = pcall(cf, "Frame")
-    if okB and type(boot) == "table" then
-      if type(boot.RegisterEvent) == "function" then
-        pcall(boot.RegisterEvent, boot, "ADDON_LOADED")
-      end
-      if type(boot.SetScript) == "function" then
-        pcall(boot.SetScript, boot, "OnEvent", function(_, event, arg1)
-          if event == "ADDON_LOADED" and arg1 == addonName then
-            registerWithVerdict()
-            local okE, evf = pcall(cf, "Frame")
-            if okE and type(evf) == "table" and type(evf.RegisterEvent) == "function" then
-              for _, ev in ipairs({
-                "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED",
-              }) do
-                pcall(evf.RegisterEvent, evf, ev)
-              end
-              if type(evf.RegisterUnitEvent) == "function" then
-                pcall(evf.RegisterUnitEvent, evf, "UNIT_STATS", "player")
-                pcall(evf.RegisterUnitEvent, evf, "UNIT_ATTACK_POWER", "player")
-              end
-              if type(evf.SetScript) == "function" then
-                pcall(evf.SetScript, evf, "OnEvent", function()
-                  if not inCombat() then P._cachedPhysical = nil end
-                end)
-              end
-            end
-            if type(boot.UnregisterEvent) == "function" then
-              pcall(boot.UnregisterEvent, boot, "ADDON_LOADED")
-            end
-          end
-        end)
-      end
-    end
-  end
+-- Out-of-combat cache invalidation (self-armed on ADDON_LOADED; zero work
+-- before load) — the shared skeleton is pkg.WatchEvents (audit Bruce-P4);
+-- this model states only its unit events and its cache.
+if type(pkg.WatchEvents) == "function" then
+  pkg.WatchEvents({
+    events = {
+      "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED",
+    },
+    unitEvents = { "UNIT_STATS", "UNIT_ATTACK_POWER" },
+    onLoaded = registerWithVerdict,
+    onEvent = function()
+      if not inCombat() then P._cachedPhysical = nil end
+    end,
+  })
 end
 
 return P
