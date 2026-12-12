@@ -320,6 +320,34 @@ do
   check(sugR.width > 0 and sugR.height > 0 and sugR.left >= boxR.right,
     "C15. Co-Pilot suggestion rows sit cleanly to the right of portrait panel with real size")
 
+  -- The XP bar's segments through Refresh (kit T.Bar, audit A-04):
+  -- the standard mocks give cur 54600 / max 105000 and 14500 turn-in.
+  do
+    local innerW = xpR.width - 2
+    local fillR = C.Rect(W.HearthTab.xpBar.fill)
+    local turnR = C.Rect(W.HearthTab.xpBar.turnIn)
+    check(fillR.width == math.floor(innerW * (54600 / 105000)),
+      "C15b. XP fill is the current fraction of the cavity (got "
+      .. tostring(fillR.width) .. ")")
+    check(turnR.width == math.floor(innerW * (14500 / 105000)),
+      "C15c. turn-in segment stacks the turn-in fraction after it (got "
+      .. tostring(turnR.width) .. ")")
+    check(W.HearthTab.xpBar.turnIn:IsShown() == true,
+      "C15d. the turn-in segment shows when there is XP to turn in")
+    local savedMax = _G.UnitXPMax
+    _G.UnitXPMax = function() return 0 end
+    W.HearthTab.Refresh()
+    local fillMax = C.Rect(W.HearthTab.xpBar.fill)
+    check(fillMax.width == innerW,
+      "C15e. at max level the fill takes the whole cavity")
+    check(W.HearthTab.xpBar.turnIn:IsShown() == false,
+      "C15f. at max level the turn-in segment hides")
+    _G.UnitXPMax = savedMax
+    W.HearthTab.Refresh()
+  end
+
+
+
   -- Clicking Gear Radar tile switches cleanly to radar and hides HearthTab
   local radarClick = W.HearthTab.tiles.radar.frame:GetScript("OnClick")
   check(type(radarClick) == "function", "C16. Gear Radar tile wires OnClick navigation")
@@ -464,9 +492,11 @@ do
   _G.C_Timer = origTimer
 
   -- The driver must actually register for the model event, or E3 can
-  -- never happen on the real client.
-  local coreText = assert(io.open(root .. "/MightiePack/Modules/Hearth/Core.lua", "r")):read("*a")
-  check(coreText:find('"UNIT_MODEL_CHANGED"', 1, true) ~= nil,
+  -- never happen on the real client. Behaviour, not source text: the
+  -- mock records what the event frame registered for.
+  check(type(H._eventFrame) == "table"
+    and type(H._eventFrame._registered) == "table"
+    and H._eventFrame._registered["UNIT_MODEL_CHANGED"] ~= nil,
     "E5. Hearth's event frame registers UNIT_MODEL_CHANGED")
 
   -- Refresh spends a SetUnit only when the model is stale: first load,

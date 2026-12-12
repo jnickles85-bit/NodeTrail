@@ -73,6 +73,10 @@ end
 local hadCreateFrame = type(_G.CreateFrame) == "function"
 if not hadCreateFrame then _G.CreateFrame = mockFrame end
 
+-- Core.lua loads before every module in the client (TOC order) and
+-- carries pkg.WatchEvents, the watcher skeleton Gear Radar arms below.
+loadModule("Core.lua")
+
 local function grabGearRadar()
   local ret = loadModule("Modules/GearRadar/Core.lua")
   local gr = (type(ret) == "table" and ret) or findTable({ "GR", "GearRadar" })
