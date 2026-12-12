@@ -395,6 +395,64 @@ if type(T) == "table" and type(T.size) == "table" then
     "the bug popup's font fallback goes through T.SetFont")
 end
 
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- A5. A-09: THE LAST LITERAL ALPHAS AND THE CLASS COLOUR
+-- ═══════════════════════════════════════════════════════════════════════════
+-- The remaining bare alphas (shadow, tiles, watermark) are T.alpha keys,
+-- the shadow black comes from the ledger palette, and the character
+-- name's class colour is read through T.ClassColor — the one sanctioned
+-- RAID_CLASS_COLORS read.
+check(T.alpha.shadow == 0.85 and T.alpha.shadowStrong == 1
+  and T.alpha.tileLeather == 0.50 and T.alpha.tileWood == 0.55
+  and T.alpha.watermark == 0.16,
+  "A5. T.alpha names the shadow, tile and watermark alphas (audit A-09)")
+do
+  local saved = rawget(_G, "RAID_CLASS_COLORS")
+  _G.RAID_CLASS_COLORS = { PALADIN = { r = 0.96, g = 0.55, b = 0.73 } }
+  local r, g, b = T.ClassColor("PALADIN")
+  check(r == 0.96 and g == 0.55 and b == 0.73,
+    "A5. T.ClassColor resolves the client's class colour (audit A-09)")
+  check(T.ClassColor("NPC") == nil,
+    "A5. T.ClassColor answers nil for an unknown class (audit A-09)")
+  _G.RAID_CLASS_COLORS = saved
+end
+do
+  -- Behavioural, not a grep (Hark's review rule): a stub FontString
+  -- records what TextShadow actually paints. The A-09 token read
+  -- T.Ledger("black") before the ledger palette carried black, and the
+  -- accessor's white fallback painted every label's shadow white —
+  -- the source legs below all passed while it did.
+  local painted = {}
+  local fs = {
+    SetShadowColor = function(_, r, g, b, a) painted = { r, g, b, a } end,
+    SetShadowOffset = function() end,
+  }
+  T.TextShadow(fs, false)
+  check(painted[1] == 0 and painted[2] == 0 and painted[3] == 0 and painted[4] == 0.85,
+    "A5. TextShadow paints a BLACK shadow at the token alpha (audit A-09)")
+  T.TextShadow(fs, true)
+  check(painted[1] == 0 and painted[2] == 0 and painted[3] == 0 and painted[4] == 1,
+    "A5. TextShadow strong paints black at full alpha (audit A-09)")
+  check(T.alpha.sheen == 0.14,
+    "A5. the button sheen's alpha is a token too (audit A-09)")
+end
+do
+  local themeSrc = readFile(root .. "/MightiePack/Theme.lua") or ""
+  check(themeSrc:find('SetShadowColor", r, g, b', 1, true) ~= nil,
+    "A5. TextShadow paints the palette black, not a literal (audit A-09)")
+  local winSrc = readFile(root .. "/MightiePack/Window.lua") or ""
+  check(winSrc:find('SetBackdropColor", 0, 0, 0, 0', 1, true) == nil
+    and winSrc:find("alpha = T.alpha.tileLeather", 1, true) ~= nil
+    and winSrc:find("alpha = T.alpha.tileWood", 1, true) ~= nil,
+    "A5. Window's clear and tile alphas read tokens (audit A-09)")
+  local htSrc = readFile(root .. "/MightiePack/Window/HearthTab.lua") or ""
+  check(htSrc:find("RAID_CLASS_COLORS", 1, true) == nil
+    and htSrc:find("T.ClassColor", 1, true) ~= nil
+    and htSrc:find('SetAlpha", 0.16', 1, true) == nil,
+    "A5. HearthTab reads the class colour and watermark through the theme (audit A-09)")
+end
+
 if failed == 0 then
   print("theme_tokens_spec: ok")
 else
