@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+- **The XP overlay stops re-judging quest rewards every scan (`Modules/XpOverlay/Core.lua`; audit Hark-A-24).** Every coalesced quest-log update re-walked the log and re-judged every completed quest's rewards from scratch. Verdicts are now memoised per reward across scans, keyed by ChestAdvisor's judgement epoch — gear, talent, spec, context and item-data changes all bump it, and a new epoch starts a fresh memo. The scan still walks and screens every reward on every pass: the secret screens and item-load defers run exactly as before, and only the judge call is skipped for a reward whose verdict cannot have moved. (An earlier full-list memo design was rejected in testing: it would have served a list past the secret screen, which this codebase's fail-closed rule forbids.) New legs in `tests/xp_overlay_quest_upgrades_spec.lua` count the judge calls across scans and across an epoch bump.
+
 ## [0.4.5-beta] - 2026-12-11
 
 ### Fixed

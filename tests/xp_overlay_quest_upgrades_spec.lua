@@ -153,6 +153,7 @@ GameTooltip = {
 ChestAdvisor = {
   buildSpec = function() return { class = "PALADIN", role = "melee", weightsKey = "ret" } end,
   _readWornLinks = function() return {} end,
+  _judgeEpoch = 0,
   _judgeQuestReward = function(_, _, itemID)
     calls.judge = calls.judge + 1
     if itemID == 9001 or itemID == 9003 or (itemID >= 9101 and itemID <= 9108) then
@@ -325,6 +326,26 @@ check(settingsReads >= 1,
 check(XO._pendingDraw == false, "26. the pending draw ran and cleared")
 pkg.GetSettings = realGetSettings
 XO._pendingScan, XO._pendingDraw = false, false
+
+
+-- 12: A-24 verdict memo — at a fresh epoch the first scan judges every
+-- reward; a second scan at the same epoch judges none of them again
+-- (the walk and its screens still run); a new epoch re-judges.
+ChestAdvisor._judgeEpoch = 41
+resetCalls()
+XO.Scan()
+local judgedOnce = calls.judge
+check(judgedOnce > 0, "27. (setup) the first scan at a fresh epoch judges the rewards")
+resetCalls()
+XO.Scan()
+check(calls.judge == 0,
+  "28. A-24: a same-epoch rescan re-judges nothing (audit Hark-A-24)")
+ChestAdvisor._judgeEpoch = 42
+resetCalls()
+XO.Scan()
+check(calls.judge == judgedOnce,
+  "29. A-24: an epoch bump re-judges every reward (audit Hark-A-24)")
+ChestAdvisor._judgeEpoch = 0
 
 if failed == 0 then
   print(string.format("xp_overlay_quest_upgrades_spec: %d check(s), 0 failed", checks))

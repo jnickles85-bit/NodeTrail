@@ -451,6 +451,20 @@ function XO.ScanQuestUpgrades(completedQuests)
   end
 
   local ca = rawget(_G, "ChestAdvisor")
+
+  -- Audit A-24: per-reward verdict memo across scans, keyed by
+  -- ChestAdvisor's judgement epoch — gear, talents, spec, context and
+  -- item-data changes all bump it, and a new epoch starts a fresh memo.
+  -- The scan still walks and screens every reward on every pass (the
+  -- secret screens and item-load defers run exactly as before); it
+  -- just stops re-judging rewards whose verdict cannot have moved.
+  local epoch = (type(ca) == "table" and type(ca._judgeEpoch) == "number")
+    and ca._judgeEpoch or nil
+  if epoch ~= XO._verdictMemoEpoch then
+    XO._verdictMemo = {}
+    XO._verdictMemoEpoch = epoch
+  end
+
   local okSpec, mainSpec = pcall(ca.buildSpec)
   if not okSpec or type(mainSpec) ~= "table" then return {} end
 
@@ -496,8 +510,17 @@ function XO.ScanQuestUpgrades(completedQuests)
       or link:match("%[(.-)%]")
       or ("Item " .. tostring(itemID))
 
-    local okM, verdict = pcall(ca._judgeQuestReward,
-      link, loc, itemID, mainSpec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
+    local okM, verdict
+    local memoK = (epoch ~= nil) and (epoch .. "|" .. key) or nil
+    if memoK ~= nil and XO._verdictMemo[memoK] ~= nil then
+      okM, verdict = true, XO._verdictMemo[memoK]
+    else
+      okM, verdict = pcall(ca._judgeQuestReward,
+        link, loc, itemID, mainSpec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
+      if okM and memoK ~= nil and type(verdict) == "string" then
+        XO._verdictMemo[memoK] = verdict
+      end
+    end
     if okM and verdict == "UPGRADE" then
       mainUpgrades[#mainUpgrades + 1] = {
         questID = q.questID,
