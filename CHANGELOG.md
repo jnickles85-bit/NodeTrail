@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Audit findings log caught up.** `docs/AUDIT_FINDINGS.md` now records fix batches 1–3 against the Dec 11 findings: A-08, A-09, A-20, A-22, A-23, A-24, A-25, P2, P5, V1, V2, V3, V4, V6, V7, V8, V16 and V17 marked fixed with their PRs; A-12 annotated with its partial progress; Qwen-V2-pin marked stale and Bruce-V8 marked fixed-by-B2, both verified against current main on Dec 12.
+
 ## [0.4.6-beta] - 2026-12-12
 
 ### Fixed
