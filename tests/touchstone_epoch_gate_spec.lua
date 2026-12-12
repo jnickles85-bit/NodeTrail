@@ -265,6 +265,39 @@ check(CA._scanDeferred == nil or CA._scanDeferred == false,
 check(type(bagButton.__chestAdvisorBagData) == "table",
   "D. the post-combat scan re-anchors the bag mark and its hover data")
 
+-- ═══════════════════════════════════════════════════════════════════════
+-- E. P2: THE DEBOUNCED TOTALS PASS IN COMBAT (audit Bruce-P2)
+-- ═══════════════════════════════════════════════════════════════════════
+-- The totals pass is the path gear and buff changes actually take. In
+-- combat it must still invalidate — the epoch gate above is the
+-- contract — and defer ONLY the scan, through scan()'s own flag. (The
+-- first batch-3 shape deferred the whole pass; Hark's review caught
+-- that it left stale verdicts served for the whole fight. These legs
+-- fail on that shape and pass on this one — and on the pre-P2 base,
+-- whose invalidation was never the problem.)
+COMBAT = true
+local epochE = CA._judgeEpoch
+local runsE = CA._scanRuns or 0
+local passFn = nil
+local savedAfter = C_Timer.After
+C_Timer.After = function(d, fn) passFn = fn end
+CA._invalidateTotals("UNIT_STATS")
+C_Timer.After = savedAfter
+check(type(passFn) == "function",
+  "P2. the totals pass debounces through C_Timer.After")
+if type(passFn) == "function" then passFn() end
+check(CA._judgeEpoch > epochE,
+  "P2. in combat the totals pass still invalidates judgements — the epoch "
+    .. "moves and stale rows stop being served")
+check(CA._scanDeferred == true,
+  "P2. in combat only the scan defers, on the same flag a direct scan sets")
+check((CA._scanRuns or 0) == runsE,
+  "P2. no scan ran during combat")
+COMBAT = false
+CA.scan()
+check(CA._scanDeferred == nil or CA._scanDeferred == false,
+  "P2. the post-combat scan runs (the deferral clears)")
+
 print("")
 if failed > 0 then
   print(("%d of %d check(s) failed"):format(failed, checks))

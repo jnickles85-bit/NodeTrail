@@ -279,6 +279,9 @@ function OS.BuildSpec(mainSpec, entry)
   return out
 end
 
+--- Per-link evaluation memo (audit A-25); see OS.EvaluateLink.
+OS._evalCache = {}
+
 --- Evaluate `link` against the character's configured off-spec.
 --- Returns nil when off-spec is unset, Touchstone is off, the off-spec
 --- matches the active main spec, the link is non-gear/secret, or the
@@ -309,14 +312,51 @@ function OS.EvaluateLink(link)
       if okWk then mainKey = wk end
     end
   end
-  if mainKey ~= nil and mainKey == offKey then return nil end
+  -- Audit A-25: per-link memo, checked only after every guard above
+  -- (secret, off-spec unset, Touchstone off, non-gear) has had its say.
+  -- The judges below move only when the judgement epoch (gear, talents,
+  -- spec, context), the chosen off-spec or the active main spec does —
+  -- all three are in the key, so a hit replays the stored answer (a
+  -- stored nil is a real answer) instead of judging again. Item-data
+  -- arrival does NOT move the epoch (it only rescans), so an answer
+  -- built on an UNKNOWN or an errored judge is never stored — see
+  -- memoStore's decisive flag.
+  local epoch = (type(ca) == "table" and type(ca._judgeEpoch) == "number")
+    and ca._judgeEpoch or nil
+  if epoch ~= nil then
+    local hit = OS._evalCache[link]
+    if type(hit) == "table" and hit.epoch == epoch
+      and hit.offKey == offKey and hit.mainKey == mainKey then
+      return hit.result
+    end
+  end
+  local function memoStore(result, decisive)
+    if epoch ~= nil and decisive ~= false then
+      local n = 0
+      for _ in pairs(OS._evalCache) do n = n + 1 end
+      if n >= 64 then OS._evalCache = {} end
+      OS._evalCache[link] = { epoch = epoch, offKey = offKey,
+        mainKey = mainKey, result = result }
+    end
+    return result
+  end
+
+  if mainKey ~= nil and mainKey == offKey then return memoStore(nil) end
 
   local offSpec = OS.BuildSpec(mainSpec, entry)
   if type(offSpec) ~= "table" then return nil end
 
+  -- The judges' raw outcomes, recorded for memoStore's decisive flag:
+  -- an answer built on an UNKNOWN (item data not loaded yet) or an
+  -- errored judge is shown for this render, exactly as before, but
+  -- never stored — the next render re-judges (Hark's review, #280).
+  local judgeOkM, judgeMain, judgeOkO, judgeOff = true, nil, true, nil
+  local judgeOkWorn = true
+
   OS._evaluating = true
   local okEval, result = pcall(function()
     local okWorn, wornLinks = pcall(ca._readWornLinks)
+    judgeOkWorn = okWorn and type(wornLinks) == "table"
     if not okWorn or type(wornLinks) ~= "table" then wornLinks = {} end
 
     local offHandSpec, mainHandLoc, wornOffLoc = nil, nil, nil
@@ -334,12 +374,14 @@ function OS.EvaluateLink(link)
 
     local okM, mainVerdict = pcall(ca._judgeQuestReward,
       link, loc, id, mainSpec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
+    judgeOkM, judgeMain = okM, mainVerdict
     if okM and mainVerdict == "UPGRADE" then
       return nil
     end
 
     local okO, offVerdict, offReason = pcall(ca._judgeQuestReward,
       link, loc, id, offSpec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
+    judgeOkO, judgeOff = okO, offVerdict
     if not okO or (offVerdict ~= "UPGRADE" and offVerdict ~= "TRADE_OFF") then
       return nil
     end
@@ -358,8 +400,11 @@ function OS.EvaluateLink(link)
   OS._evaluating = false
 
   if not okEval then return nil end
-  return result
+  local decisive = judgeOkM and judgeOkO and judgeOkWorn
+    and judgeMain ~= "UNKNOWN" and judgeOff ~= "UNKNOWN"
+  return memoStore(result, decisive)
 end
+
 
 -- ── Tooltip hook ──────────────────────────────────────────────────────────
 local function isScanTooltip(tip)
