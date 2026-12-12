@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Buttons have pushed and disabled faces (Hark-A-06).** A kit button used to show only two faces — base and hover — so a disabled button looked identical to an active one and still lit up under the mouse, and a press gave no feedback. Buttons now run as a small state machine (base / hover / pushed / disabled, disabled wins) repainted from the mouse and enable scripts: a press lights the border and label over the base fill, and a disabled button sits dimmed with a muted label and does not react.
+
 ## [0.4.6-beta] - 2026-12-12
 
 ### Fixed
