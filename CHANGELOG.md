@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The bug / idea popup joins the kit (audit Hark-A-15, Qwen-V11, Hark-A-05).** The popup's Close button was a raw `UIPanelButtonTemplate` — the one the 0.4.2 pass missed — and its edit box was a raw construction with the font workaround inline. The Close button is a `T.Button` now, and the edit box is `T.EditBox`: a new kit widget owning the font cascade a templateless box needs on this client (font object, else the box's own file at the token size), the text colour and the escape plumbing. The popup's backdrop alpha and the edit font size are stated once each, as theme tokens. Without the theme (a harness shape, never the shipped order) the popup keeps its raw fallbacks, as it always has.
+
 ## [0.4.7-beta] - 2026-12-12
 
 ### Fixed

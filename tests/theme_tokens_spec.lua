@@ -390,9 +390,13 @@ if type(T) == "table" and type(T.size) == "table" then
     check(bug:find(bare, 1, true) == nil,
       "the bug popup no longer states a size as a literal (" .. bare .. ")")
   end
-  -- V3: the popup's font fallback goes through the theme's primitive.
-  check(bug:find("T.SetFont(edit, 13", 1, true) ~= nil,
-    "the bug popup's font fallback goes through T.SetFont")
+  -- V3: the popup's font fallback goes through the theme's primitive —
+  -- since A-05 it lives in the kit's edit box, at the token's size.
+  local themeSrc = readFile(root .. "/MightiePack/Theme.lua") or ""
+  check(themeSrc:find("T.SetFont(edit, T.size.editFont", 1, true) ~= nil,
+    "the edit box's font fallback goes through T.SetFont at the token size")
+  check(bug:find("T.EditBox(frame", 1, true) ~= nil,
+    "the bug popup builds its edit box through the kit")
 end
 
 

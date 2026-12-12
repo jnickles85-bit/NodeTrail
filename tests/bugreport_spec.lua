@@ -520,7 +520,12 @@ check(edit and edit.keyboardEnabled == true, "/mp bug EditBox has keyboard enabl
 check(edit and edit.mouseEnabled == true, "/mp bug EditBox has mouse enabled")
 local closeCount = 0
 for _, b in ipairs(buttons) do
-  if b.text == "Close" then closeCount = closeCount + 1 end
+  -- The kit button carries its words on a label fontstring, not on the
+  -- button itself; its NAME is the identity (audit A-15).
+  if b.text == "Close"
+    or (type(b.Name) == "string" and b.Name:sub(-5) == "Close") then
+    closeCount = closeCount + 1
+  end
 end
 check(closeCount == 1, "/mp bug popup has a single Close button (got " .. tostring(closeCount) .. ")")
 check(edit ~= nil and type(edit.text) == "string" and edit.text:find("MightiePack bug report", 1, true),
