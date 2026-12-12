@@ -801,6 +801,21 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 # removed from HEALER_V2_FALLBACK_CAUSE.
 #
 # (pack fix, Dec 11, 2026; owner's live report) The profession sentences: 'Equip: Increased Herbalism +2.' (the Apothecary Gloves) suppressed the whole item as unclassifiable. The classifier gains allowlist-gated profession clauses beside the Defense pair, and KNOWN gains the twelve profession words — accumulated, never priced; an unknown 'Increased <word> +N' still refuses.
+#
+# ── S2-01: THE CLIENT-READ FOLD IS ORDER-INDEPENDENT (2026-12-12, the
+# v0.4.9-beta code audit, Hark; NodeTrail fix/parser-fold-double-count).
+# parseSide ran `explain` inline, so an unplaced line AHEAD of the
+# text-placed line for the same word claimed the client's read and the
+# placed line added its own number on top — AttackPower 30 read as 60,
+# and whether the pair judged at all flipped with the tooltip's line
+# order. parseSide is two-pass now: the text parse classifies every
+# line first (unplaced lines are recorded, in order, with the fallback
+# their channel owes them), and `explain` runs over the recorded lines
+# against the FINISHED text stats. The claim walk also changed: the
+# word whose longest tooltip spelling matches wins, on token
+# boundaries, so "Increases ranged attack power by N." resolves to
+# RangedAttackPower and is never claimed as AttackPower. Pinned by
+# tests/touchstone_parser_fold_order_spec.lua.
 @@ -347,8 +347,10 @@
  -- candidate replaces, so the worn item is what it must be measured against.
  -- For the slots that HAVE an armor type, and only when the worn material is
@@ -1089,7 +1104,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- ── card t_3cdbb70a (DD-1): the HIT and CRIT sentences ────────────────
  	-- The client prints these four phrasings, and until this card NOT ONE of
  	-- them was placeable: they carry a number, so they suppressed the item
-@@ -1752,6 +1966,162 @@
+@@ -1752,6 +1966,166 @@
  	if meleehitp then return Verdict.ratingFromPercent("Hit", tonumber(meleehitp)), "Hit" end
  	local meleecritp = stat_sentence:match("^improves your chance to get a critical strike by (%d+%.?%d*)%%$")
  	if meleecritp then return Verdict.ratingFromPercent("Crit", tonumber(meleecritp)), "Crit" end
@@ -1176,8 +1191,12 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +	--
 +	-- NO DOUBLE COUNT, by construction: a priced word reaches a side's
 +	-- stats from the client's read ONLY through parseSide's `explain`,
-+	-- which runs solely for a line this function FAILED to place (and
-+	-- itself refuses a word the text parse already captured), plus the
++	-- which runs solely for a line this function FAILED to place, in
++	-- parseSide's SECOND pass — against the finished text stats, so its
++	-- refusal of a word the text parse already captured covers a placed
++	-- line wherever it sat in the tooltip (when `explain` ran inline,
++	-- an unplaced line ahead of the placed line claimed the read and
++	-- the placed line added on top: audit S2-01) — plus the
 +	-- UNCONFIRMED_UNITS fold, whose table is empty. A line these clauses
 +	-- place is never explained, so an item carrying both the sentence
 +	-- and a full client read counts the stat ONCE — the text's number,
@@ -1252,7 +1271,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- Structural tooltip chrome (gate C1). Case-insensitive, anchored.
  	-- Matched against `plain` (color/|r stripped) so a colored stat line
  	-- (e.g. "|cff9d9d9d+12 agility|r") still classifies as a stat below,
-@@ -1982,7 +2352,23 @@
+@@ -1982,7 +2356,23 @@
  	-- cites (see the SPELL POWER note in Weights.lua).
  	local spn = plain:match(
  		"^equip:%s*increases damage and healing done by magical spells and effects by up to (%d+)%.?$")
@@ -1276,7 +1295,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- ── card t_4e1e1b1d (DD-2): healing-only and school-specific damage ────
  	-- The two shapes the note above used to send to the suppression bucket.
  	-- They are exact matches, in the same style as the generic clause above:
-@@ -2173,8 +2559,16 @@
+@@ -2173,8 +2563,16 @@
  	Intellect  = { "intellect" },
  	Spirit     = { "spirit" },
  	Armor      = { "armor" },
@@ -1295,10 +1314,61 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- card t_795eee9e: the extended reader's own phrasings. The plain one-word
  	-- lines (a "N Hit"-style spelling) fall back to the word's lowercased name
  	-- in lineNamesWord, so the entries below exist for the shapes the fallback
-@@ -2257,6 +2651,99 @@
- 	return false
- end
+@@ -2243,18 +2641,143 @@
+ 	WeaponDps = { "weapon dps", "damage per second" },
+ }
  
++-- Is `needle` present in the line as a PHRASE — on token boundaries, so
++-- the characters either side of the match are not letters or digits?
++-- "hit" must not match inside "within" (the Use:-line boundary at
++-- useLineIsFlavour states the same rule for its own walk), and "attack
++-- power" must still match inside a longer sentence. Pure string work.
++local function needleInLine(lowerLine, needle)
++	local init = 1
++	while true do
++		local s, e = lowerLine:find(needle, init, true)
++		if not s then return false end
++		local before = s > 1 and lowerLine:sub(s - 1, s - 1) or nil
++		local after = e < #lowerLine and lowerLine:sub(e + 1, e + 1) or nil
++		if (before == nil or not before:match("[%a%d]"))
++			and (after == nil or not after:match("[%a%d]")) then
++			return true
++		end
++		init = s + 1
++	end
++end
++
+ -- Does this tooltip line talk about `word`? Pure string work; no number is read
+--- from the line. An unlisted word falls back to its own lowercased spelling, so
+--- a future key degrades to a plain name match rather than to a silent yes.
++-- from the line. Returns the LENGTH of the word's longest spelling the line
++-- carries, or nil when the line does not name the word: the claim loop in
++-- parseSide's `explain` compares lengths, because a line can name two words
++-- at once and the MORE SPECIFIC spelling must win — "ranged attack power"
++-- (19) names RangedAttackPower, not AttackPower ("attack power", 12), and
++-- a containment walk in sorted order claimed the ranged sentence FOR
++-- AttackPower and lost the ranged value (audit S2-01). An unlisted word
++-- falls back to its own lowercased spelling, so a future key degrades to
++-- a plain name match rather than to a silent yes.
+ local function lineNamesWord(lowerLine, word)
+ 	local needles = API_WORD_TEXT[word]
+ 	if type(needles) ~= "table" then
+-		return lowerLine:find(word:lower(), 1, true) ~= nil
+-	end
++		local own = word:lower()
++		return needleInLine(lowerLine, own) and #own or nil
++	end
++	local best = nil
+ 	for _, needle in ipairs(needles) do
+-		if lowerLine:find(needle, 1, true) then return true end
++		if needleInLine(lowerLine, needle)
++			and (best == nil or #needle > best) then
++			best = #needle
++		end
++	end
++	return best
++end
++
 +-- ── (v0.3.64) "Use:" LINES: ACTIVATED PROSE IS NOT A WORN STAT ────────────
 +--
 +-- The live defect (the owner's session, Dec 5, 2026): his trinket —
@@ -1358,8 +1428,8 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +			end
 +		end
 +		if hit then return true end
-+	end
-+	return false
+ 	end
+ 	return false
 +end
 +-- The tooltip spellings of one KNOWN word: the recogniser's needles
 +-- where it has them, plus the word's own name — camel-split into its
@@ -1390,12 +1460,10 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +		end
 +	end
 +	return true
-+end
-+
+ end
+ 
  -- Lines another addon appends to the RENDERED tooltip are not the item.
- -- RestedXP adds "Item used in guide:" and a comparison block
- -- "If you replace this item, the following stat changes will occur:" whose
-@@ -2453,6 +2940,15 @@
+@@ -2453,6 +2976,15 @@
  -- not captured AND the line's own text talks about that stat. Nothing else about
  -- the parse changes, and with `apiWords` nil every branch below is byte-identical
  -- to the pre-card behaviour — the fail-closed answer for an absent API.
@@ -1411,11 +1479,67 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  local parseSide = function(lines, side, apiWords)
  	local stats, procWord, unknown, ignored, foreign = {}, nil, nil, {}, {}
  	if type(lines) ~= "table" then return stats, procWord, unknown, ignored, foreign end
-@@ -2510,6 +3006,23 @@
+@@ -2490,7 +3022,20 @@
+ 	--
+ 	-- `rawget(stats, w) == nil` is what stops a stat the text parse ALREADY read
+ 	-- from being claimed a second time: the text parse stays primary for every
+-	-- line it can read, and the API only fills what is missing.
++	-- line it can read, and the API only fills what is missing. That promise
++	-- only holds because `explain` now runs in the SECOND pass (see the
++	-- deferred walk below): when this ran inline, an unplaced line AHEAD of
++	-- the placed line for the same word claimed the read's value and the
++	-- placed line added its own number on top — the stat counted twice, and
++	-- which answer the pair got depended on the tooltip's line order
++	-- (audit S2-01). Against the FINISHED text stats the check means what
++	-- it says, in either order.
++	--
++	-- WHICH word claims the line: the one whose longest matching spelling
++	-- is longest (lineNamesWord returns the length), so the more specific
++	-- name wins — the ranged sentence is RangedAttackPower's, never
++	-- AttackPower's. Ties keep the sorted `apiOrder` walk, so the choice
++	-- cannot vary between runs.
+ 	local function explain(line)
+ 		if not api then return nil end
+ 		-- A line that is suppressive BY DESIGN is never explained away.
+@@ -2499,17 +3044,53 @@
+ 			return nil
+ 		end
+ 		local low = line:lower()
++		local bestWord, bestLen = nil, nil
+ 		for _, w in ipairs(apiOrder) do
+-			if not apiUsed[w] and rawget(stats, w) == nil
+-				and lineNamesWord(low, w) then
+-				return w
++			if not apiUsed[w] and rawget(stats, w) == nil then
++				local len = lineNamesWord(low, w)
++				if len ~= nil and (bestLen == nil or len > bestLen) then
++					bestWord, bestLen = w, len
++				end
+ 			end
+ 		end
+-		return nil
++		return bestWord
+ 	end
  	local function fold(word)
  		apiUsed[word] = true
  		stats[word] = api[word]
 +	end
++	-- THE SECOND PASS (audit S2-01). The main loop below CLASSIFIES every
++	-- line and accumulates the text-placed stats, but it does not run
++	-- `explain` inline: a line the text parse could not place is recorded
++	-- here, in tooltip order, together with the fallback its channel owes
++	-- it if no word claims it (a proc disclosure, a cosmetic set-aside, a
++	-- suppression). The two Enchanted side-effects that name a line
++	-- without placing it (the weapon-side suppression, the unparseable-
++	-- payload set-aside) are recorded the same way, so every `unknown`
++	-- and `ignored` effect still lands in the original line order. Only
++	-- after the loop — against the FINISHED text stats — does the walk
++	-- under the loop run `explain` over the recorded lines and fold the
++	-- claims. An entry is { explain = line, fallback = fn } for a line
++	-- the read may claim, or { act = fn } for an effect that is owed
++	-- unconditionally. With `api` nil every claim fails and the
++	-- fallbacks reproduce the pre-card parse exactly.
++	local deferred = {}
 +	-- Is this side a WEAPON side? A weapon's tooltip always carries its
 +	-- parenthesised damage-per-second line; no armour side does. The
 +	-- Enchanted branch below needs the answer: the weapon comparator
@@ -1435,7 +1559,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	end
  	-- Name-line rule (gate C1): a real item tooltip's position 1 is the item
  	-- NAME — free text no content pattern can enumerate, and a chest's name
-@@ -2535,19 +3048,46 @@
+@@ -2535,19 +3116,53 @@
  				-- only understate it, and the evidence base is n=1 (AC-C).
  				if side == "worn" then
  					local encStats = parseEnchantPayload(line)
@@ -1459,7 +1583,12 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +						-- payload match returns nil and the reason string
 +						-- concatenates against it below (AC-J crash).
  						local payload = line:match("^%s*[eE]nchanted%s*:%s*(.+)$")
- 						unknown = unknown or ("Enchanted: " .. (payload or line))
+-						unknown = unknown or ("Enchanted: " .. (payload or line))
++						local dLine, dPayload = line, payload
++						deferred[#deferred + 1] = { act = function()
++							unknown = unknown
++								or ("Enchanted: " .. (dPayload or dLine))
++						end }
 +					elseif encStats == nil then
 +						-- A payload outside the fold grammar (Dec 1,
 +						-- 2026 — the owner's own gloves: "Enchanted:
@@ -1478,7 +1607,10 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +						-- grammar cannot read contributes nothing; it
 +						-- does not refuse. A genuinely unreadable
 +						-- NON-enchant line still suppresses, unchanged.
-+						ignored[#ignored + 1] = line
++						local dLine = line
++						deferred[#deferred + 1] = { act = function()
++							ignored[#ignored + 1] = dLine
++						end }
  					else
 +						local bonus = wornEnchantBonus[stats] or {}
  						for w, v in pairs(encStats) do
@@ -1489,28 +1621,136 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  					end
  				end
  				-- side ~= "worn": the enchant line is dropped (not counted,
-@@ -2602,6 +3142,20 @@
- 						-- suppress through `unknown` and the rule would be
- 						-- dead for exactly the lines it exists for.
- 						ignored[#ignored + 1] = line
-+					elseif word == "Unknown" and useLineIsFlavour(line) then
-+						-- (v0.3.64) A "Use:" line with NO stat payload —
-+						-- the Roogug trinket; see useLineIsFlavour above.
-+						-- It reached the unknown bucket only because its
-+						-- flavour text carries digits; it is set aside
-+						-- with the cosmetic lines instead: disclosed in
-+						-- the partial-read note, nothing folded, and —
-+						-- the point of the card — the pool floor's
-+						-- attribution coverage no longer refuses a
-+						-- snapshot over activated prose. A "Use:" line
-+						-- that DOES carry a payload never reaches this
-+						-- arm: the predicate is false for it and it
-+						-- suppresses below, unchanged.
-+						ignored[#ignored + 1] = line
- 					else
- 						unknown = unknown or (word == "Unknown" and line or word)
- 					end
-@@ -2701,6 +3255,30 @@
+@@ -2556,12 +3171,15 @@
+ 				if word:match("^Equip:") then
+ 					-- Reconciliation: a proc line the client's own stat read can
+ 					-- name is not a proc — it is a stat we could not phrase.
+-					local claimed = explain(line)
+-					if claimed ~= nil then
+-						fold(claimed)
+-					else
+-						procWord = procWord or word
+-					end
++					-- Deferred to the second pass (see `deferred` above): the
++					-- claim is judged against the finished text stats, so a
++					-- placed line later in the tooltip wins over this line's
++					-- claim in either line order.
++					local dWord = word
++					deferred[#deferred + 1] = { explain = line,
++						fallback = function()
++							procWord = procWord or dWord
++						end }
+ 				elseif KNOWN[word] then
+ 					-- Accumulate (t_ea70928d): the worn side merges a folded enchant
+ 					-- bonus into the same stat word (armor: 55 base + 8 enchant).
+@@ -2588,23 +3206,43 @@
+ 					-- read explains it (the owner's helm line arrives HERE, not
+ 					-- through the proc channel: "Equip: Increases damage and
+ 					-- healing … 11." matches no `Equip: +N <Word>` shape).
+-					local claimed = explain(line)
+-					if claimed ~= nil then
+-						fold(claimed)
+-					elseif kind == "cosmetic" then
+-						-- Card t_b7a9e7a5: THE LIVE PATH for an unplaceable
+-						-- line. parseLine_ returns its sentinel as a WORD
+-						-- ("Unknown"), so an unplaceable line arrives HERE
+-						-- (the `type(word) == "string"` channel) rather
+-						-- than at the tail below — verified by instrumenting
+-						-- the tail to throw and finding no fixture reaches
+-						-- it. Without this arm the cosmetic line would still
+-						-- suppress through `unknown` and the rule would be
+-						-- dead for exactly the lines it exists for.
+-						ignored[#ignored + 1] = line
+-					else
+-						unknown = unknown or (word == "Unknown" and line or word)
+-					end
++					-- Deferred to the second pass (see `deferred` above);
++					-- the fallback below is the channel's own behaviour,
++					-- unchanged, when no word claims the line.
++					local dLine, dWord, dKind = line, word, kind
++					deferred[#deferred + 1] = { explain = dLine,
++						fallback = function()
++						if dKind == "cosmetic" then
++							-- Card t_b7a9e7a5: THE LIVE PATH for an unplaceable
++							-- line. parseLine_ returns its sentinel as a WORD
++							-- ("Unknown"), so an unplaceable line arrives HERE
++							-- (the `type(word) == "string"` channel) rather
++							-- than at the tail below — verified by instrumenting
++							-- the tail to throw and finding no fixture reaches
++							-- it. Without this arm the cosmetic line would still
++							-- suppress through `unknown` and the rule would be
++							-- dead for exactly the lines it exists for.
++							ignored[#ignored + 1] = dLine
++						elseif dWord == "Unknown"
++							and useLineIsFlavour(dLine) then
++							-- (v0.3.64) A "Use:" line with NO stat payload —
++							-- the Roogug trinket; see useLineIsFlavour above.
++							-- It reached the unknown bucket only because its
++							-- flavour text carries digits; it is set aside
++							-- with the cosmetic lines instead: disclosed in
++							-- the partial-read note, nothing folded, and —
++							-- the point of the card — the pool floor's
++							-- attribution coverage no longer refuses a
++							-- snapshot over activated prose. A "Use:" line
++							-- that DOES carry a payload never reaches this
++							-- arm: the predicate is false for it and it
++							-- suppresses below, unchanged.
++							ignored[#ignored + 1] = dLine
++						else
++							unknown = unknown
++								or (dWord == "Unknown" and dLine or dWord)
++						end
++					end }
+ 				end
+ 			elseif kind == "structural" then
+ 				-- Legitimate tooltip chrome (durability, requires-level,
+@@ -2637,14 +3275,37 @@
+ 				-- the day parseLine_ starts returning a bare `nil, nil` for
+ 				-- an unplaceable line, and leaving the old suppress-everything
+ 				-- body there would silently re-introduce this card's defect.
+-				local claimed = explain(line)
+-				if claimed ~= nil then
+-					fold(claimed)
+-				elseif kind == "cosmetic" then
+-					ignored[#ignored + 1] = line
+-				else
+-					unknown = unknown or line
+-				end
++				local dLine, dKind = line, kind
++				deferred[#deferred + 1] = { explain = dLine,
++					fallback = function()
++						if dKind == "cosmetic" then
++							ignored[#ignored + 1] = dLine
++						else
++							unknown = unknown or dLine
++						end
++					end }
++			end
++		end
++	end
++	-- ── THE SECOND PASS: EXPLAIN THE UNPLACED LINES (audit S2-01) ──────────
++	-- The text stats are FINISHED now, so `explain`'s "not already
++	-- captured" test covers every placed line in the tooltip, wherever it
++	-- sat: a word the text parse read cannot be claimed a second time,
++	-- and a word it did not read is claimed exactly as before. The
++	-- recorded order is the tooltip's own, so competing unplaced lines
++	-- claim in line order and the first-wins `unknown`/`procWord`
++	-- effects land on the same line they land on today. An unclaimed
++	-- line runs its channel's fallback, byte-for-byte the behaviour the
++	-- inline shape had.
++	for _, d in ipairs(deferred) do
++		if d.act then
++			d.act()
++		else
++			local claimed = explain(d.explain)
++			if claimed ~= nil then
++				fold(claimed)
++			else
++				d.fallback()
+ 			end
+ 		end
+ 	end
+@@ -2701,6 +3362,30 @@
  			for i = 1, #pending do fold(pending[i]) end
  		end
  	end
@@ -1541,7 +1781,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	return stats, procWord, unknown, ignored, foreign
  end
  
-@@ -2743,6 +3321,15 @@
+@@ -2743,6 +3428,15 @@
  	ShadowPower = "Shadow Power",
  	NaturePower = "Nature Power",
  	ArcanePower = "Arcane Power",
@@ -1557,7 +1797,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- card t_8575389a: the damage half's token is not a player's spelling
  	-- either — the item says "damage done by … for all magical spells and
  	-- effects", and a player says "spell damage".
-@@ -2916,6 +3503,19 @@
+@@ -2916,6 +3610,19 @@
  	SPSHADOW = "ShadowPower", SPNATURE = "NaturePower", SPARCANE = "ArcanePower",
  	SPOW = "SpellPower",
  }
@@ -1577,7 +1817,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  
  -- ── THE PROOF'S PRICED TERMS (card t_da23ec75) ──────────────────────────────
  --
-@@ -3665,12 +4265,13 @@
+@@ -3665,12 +4372,13 @@
  --    and ranged critical chance."
  --
  -- — and a word that does not exist needs no entry, no factor and no guard.
@@ -1596,7 +1836,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4201,12 +4802,5312 @@
+@@ -4201,12 +4909,5312 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -6915,7 +7155,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4307,6 +10208,77 @@
+@@ -4307,6 +10315,77 @@
  	return "UNKNOWN", reason .. " (on the " .. which .. " item)"
  end
  
@@ -6993,7 +7233,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- ── CARD t_9d718a77: SILENCE IS NOT "NOTHING THERE" ───────────────────────
  -- The equal-damage-per-second claim is a claim ABOUT THE READ: "these two
  -- weapons are the same" is only sayable over two tooltips that were both
-@@ -4458,6 +10430,24 @@
+@@ -4458,6 +10537,24 @@
  	return CANNOT_EQUIP_LEAD .. "this character cannot use it"
  end
  
@@ -7018,7 +7258,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- `slotWord` (card t_d88b7f28, item 3) is OPTIONAL and is the display word for
  -- the worn slot this pair is judged in ("chest", "legs", "finger"). It is used by
  -- ONE branch — the empty-slot shortcut, gate 6 — so that the reason names the
-@@ -4565,6 +10555,15 @@
+@@ -4565,6 +10662,15 @@
  	if type(totals) ~= "table" then return nil end
  	local A = rawget(_G, "Arbitration")
  	if type(A) ~= "table" or type(A.judge) ~= "function" then return nil end
@@ -7034,7 +7274,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
  	if not ok then return nil end
  	if type(v) ~= "table" then
-@@ -4586,10 +10585,15 @@
+@@ -4586,10 +10692,15 @@
  	-- §4.4, in ONE place: the survival axis may only speak inside the band.
  	if v.state == "SIDEGRADE" then
  		local sv = survivalVerdict(v.survival)
@@ -7051,7 +7291,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  				reason = reason:sub(1, pos - 1) .. SURVIVAL_SENTENCE[sv]
  					.. reason:sub(pos + #TIE_SENTENCE)
  			end
-@@ -4603,6 +10607,50 @@
+@@ -4603,6 +10714,50 @@
  		reason = reason .. " " .. Verdict.BUFF_WARNING .. "."
  	end
  	return token, reason, v
@@ -7102,7 +7342,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  end
  
  function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals)
-@@ -4652,6 +10700,20 @@
+@@ -4652,6 +10807,20 @@
  	local api = type(apiBySide) == "table" and apiBySide or nil
  	local candWords, candUnmapped = apiSideResolve(api and rawget(api, "candidate"))
  	local wornWords, wornUnmapped = apiSideResolve(api and rawget(api, "worn"))
@@ -7123,7 +7363,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local candStats, candProc, candUnknown =
  		parseSide(candLines, "candidate", candWords)
  	local eqStats,   eqProc,   eqUnknown   =
-@@ -4695,12 +10757,24 @@
+@@ -4695,12 +10864,24 @@
  	--     "eligibility unconfirmed" wording, byte for byte. The secret check
  	--     comes FIRST: a secret value that compares equal to `false` is not a
  	--     decision we are allowed to read, so it stays unconfirmed.
@@ -7149,7 +7389,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			return "UNKNOWN", Verdict.cannotEquipReason(candLines, spec_)
  		end
  		local detail
-@@ -4722,8 +10796,11 @@
+@@ -4722,8 +10903,11 @@
  	--     the empty-slot shortcut (gate 6) and the gate-5 text suppress
  	--     alike: an unclassified stat on the candidate wins in both slot
  	--     states, the same AC-E13(a) placement gate 5 itself has.
@@ -7163,7 +7403,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			"a client stat key this addon has not verified")
  	end
  
-@@ -4782,9 +10859,14 @@
+@@ -4782,9 +10966,14 @@
  	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
  	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
  	-- candidate against the class's best and hard-blocked upgrades the player
@@ -7181,7 +7421,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- Unknown lines have already returned, so this does not hide a stat we
  	-- failed to read, and an unreadable WORN material falls through unchanged.
  	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
-@@ -4805,8 +10887,15 @@
+@@ -4805,8 +10994,15 @@
  		if emptySlot then return verdict, reason end
  		local why = Verdict.lowerArmorReason(candLines, eqLines)
  		if why ~= nil then
@@ -7198,7 +7438,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			end
  			return "NOT_UPGRADE", why
  		end
-@@ -4815,11 +10904,11 @@
+@@ -4815,11 +11011,11 @@
  
  	if eqLines == nil and candExplicit and candCanUse == true then
  		if slotName ~= nil then
@@ -7215,7 +7455,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	end
  
  	-- Gate (7) — a slot FILLED by an item whose stats we could not read.
-@@ -4838,8 +10927,10 @@
+@@ -4838,8 +11034,10 @@
  	--     an unverified key in the client's read of the worn item suppresses
  	--     too — the player is not compared against a half-read item, and the
  	--     unknown stat is never priced as the zero it is not.
@@ -7228,7 +7468,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			"a client stat key this addon has not verified")
  	end
  
-@@ -4952,123 +11043,221 @@
+@@ -4952,123 +11150,221 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -7556,7 +7796,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  end
  
  
-@@ -5134,7 +11323,7 @@
+@@ -5134,7 +11430,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -7565,7 +7805,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5869,12 +12058,20 @@
+@@ -5869,12 +12165,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -7589,7 +7829,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5933,10 +12130,12 @@
+@@ -5933,10 +12237,12 @@
  		end
  	end
  
@@ -7606,7 +7846,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6499,6 +12698,291 @@
+@@ -6499,6 +12805,291 @@
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
  
@@ -7898,7 +8138,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
  	local wornNumbers = weaponNumbers(wornLines)
-@@ -6553,6 +13037,24 @@
+@@ -6553,6 +13144,24 @@
  			disclosure = " (judged, with " .. table.concat(parts, " and ") .. ")"
  		end
  	end
@@ -7923,7 +8163,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- (card t_1677cd39) The off-hand promotion note, filled in below (before any
  	-- comparison is made) and spent by `answer` — declared HERE because `answer`
  	-- is the ONE place a reason is finalised and Lua closures see only locals
-@@ -6581,12 +13083,24 @@
+@@ -6581,12 +13190,24 @@
  		-- the promotion line concatenates that instead of the removed local; with
  		-- neither fact present it is "" and the bytes are the pre-card ones.
  		if promotionNote ~= "" and tostring(v) == "UPGRADE" then
@@ -7952,7 +8192,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	end
  
  	-- ---- CARD t_1677cd39: A WEAPON THE SPEC CANNOT USE ----------------------
-@@ -6687,6 +13201,256 @@
+@@ -6687,6 +13308,256 @@
  		end
  	end
  
@@ -8209,7 +8449,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6803,14 +13567,19 @@
+@@ -6803,14 +13674,19 @@
  	end
  
  	local api = type(apiBySide) == "table" and apiBySide or nil
@@ -8235,7 +8475,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			"a client stat key this addon has not verified")
  	end
  
-@@ -6902,6 +13671,7 @@
+@@ -6902,6 +13778,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  
@@ -8243,7 +8483,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	if not suppressed and next(eqStats) == nil then
  		-- The worn weapon carries NO stat at all: a KNOWN absence (every line on
  		-- it parsed cleanly, so nothing suppressed and no stat is hidden), not a
-@@ -6952,12 +13722,20 @@
+@@ -6952,12 +13829,20 @@
  	-- t_4590ab7e, item 2); the weights the layer consults are reached through
  	-- class/role/clientRole, which are carried across unchanged.
  	--
@@ -8269,7 +8509,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	return answer(ev, er, ed)
  end
  
-@@ -7134,14 +13912,54 @@
+@@ -7134,14 +14019,54 @@
  --
  -- Returns an array of { word = <stat word>, delta = <candidate - equipped> }.
  -- Neither input table is mutated.
@@ -8325,7 +8565,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  		local c = (cand and cand[word]) or 0
  		local e = (eq   and eq[word])   or 0
  		if c ~= e then out[#out + 1] = { word = word, delta = c - e } end
-@@ -7158,6 +13976,12 @@
+@@ -7158,6 +14083,12 @@
  	end
  	for word in pairs(eq or {}) do
  		if not seen[word] then rest[#rest + 1] = word end
