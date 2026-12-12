@@ -1543,6 +1543,143 @@ function T.EditBox(parent, opts)
   return edit
 end
 
+--- ── The dropdown (audit Hark-A-02) ──────────────────────────────────────
+--- A real menu for the settings that used to be click-to-cycle buttons:
+--- the face is a kit button carrying the current choice and a caret;
+--- clicking it opens a menu of every choice (the current one marked
+--- "> ", the vendored menu's own convention), clicking a row chooses
+--- it, clicking the face again closes. Opening one dropdown closes
+--- whichever was open. The caller owns the choice list and the
+--- current value — getOptions returns { value, label, current }
+--- entries, onSelect receives the chosen entry — the widget owns the
+--- furniture. Rows are pooled on the menu, rebuilt at each opening.
+local openDropdown = nil
+function T.Dropdown(parent, opts)
+  opts = opts or {}
+  local menu
+  local rows = {}
+  local handle = {}
+  local isOpen = false
+  local function faceText()
+    local lbl = type(opts.getLabel) == "function" and opts.getLabel() or ""
+    return type(lbl) == "string" and lbl or ""
+  end
+  local function closeMenu()
+    isOpen = false
+    if type(menu) == "table" then call(menu, "Hide") end
+    if openDropdown == handle then openDropdown = nil end
+  end
+  local function openMenu()
+    if type(menu) ~= "table" then return end
+    if openDropdown ~= nil and openDropdown ~= handle then
+      openDropdown:Close()
+    end
+    local options = type(opts.getOptions) == "function"
+      and opts.getOptions() or {}
+    local w = type(opts.width) == "number" and opts.width or 220
+    for i, entry in ipairs(options) do
+      local row = rows[i]
+      if type(row) ~= "table" then
+        row = T.Button(menu, "", {
+          onClick = function()
+            local e = row._entry
+            closeMenu()
+            if type(opts.onSelect) == "function" and type(e) == "table" then
+              opts.onSelect(e)
+            end
+            handle:Refresh()
+          end,
+        })
+        if type(row) == "table" then
+          call(row, "SetPoint", "TOPLEFT", menu, "TOPLEFT",
+            T.space.xs, -T.space.xs - (i - 1) * T.space.lg)
+          call(row, "SetPoint", "TOPRIGHT", menu, "TOPRIGHT",
+            -T.space.xs, -T.space.xs - (i - 1) * T.space.lg)
+          call(row, "SetHeight", T.space.lg)
+          rows[i] = row
+        end
+      end
+      if type(row) == "table" then
+        row._entry = entry
+        local txt = (entry.current and "> " or "") .. tostring(entry.label or "")
+        if type(row._label) == "table" then call(row._label, "SetText", txt) end
+        call(row, "SetText", txt)
+        call(row, "Show")
+      end
+    end
+    for i = #options + 1, #rows do
+      if type(rows[i]) == "table" then call(rows[i], "Hide") end
+    end
+    call(menu, "SetSize", w, #options * T.space.lg + T.space.sm)
+    call(menu, "Show")
+    isOpen = true
+    openDropdown = handle
+  end
+  local face = T.Button(parent, "", {
+    onClick = function()
+      if isOpen then closeMenu() else openMenu() end
+    end,
+    onEnter = opts.onEnter,
+    onLeave = opts.onLeave,
+  })
+  if type(face) ~= "table" then return nil end
+  menu = T.Panel(parent, { bg = "cardBg", edge = "cardLine" })
+  if type(menu) == "table" then
+    call(menu, "SetPoint", "TOPLEFT", face, "BOTTOMLEFT", 0, -T.space.xs)
+    -- Layering is relative, never absolute: the window's levels derive
+    -- from its own base, so a flat number can land under the rows the
+    -- menu drops over. Ride a higher strata and the face's own level.
+    call(menu, "SetFrameStrata", "FULLSCREEN_DIALOG")
+    local faceLvl = 0
+    if type(face.GetFrameLevel) == "function" then
+      local okL, v = pcall(face.GetFrameLevel, face)
+      if okL and type(v) == "number" then faceLvl = v end
+    end
+    call(menu, "SetFrameLevel", faceLvl + 10)
+    call(menu, "SetClampedToScreen", true)
+    -- However the menu goes away — row hidden, window closed — the
+    -- widget's open state goes with it, so it never reappears "open".
+    if type(menu.SetScript) == "function" then
+      pcall(menu.SetScript, menu, "OnHide", function() closeMenu() end)
+      -- Escape closes; every other key passes through to the game.
+      if type(menu.EnableKeyboard) == "function" then
+        pcall(menu.EnableKeyboard, menu, true)
+        pcall(menu.SetScript, menu, "OnKeyDown", function(_, key)
+          if key == "ESCAPE" then
+            closeMenu()
+          elseif type(menu.SetPropagateKeyboardInput) == "function" then
+            pcall(menu.SetPropagateKeyboardInput, menu, true)
+          end
+        end)
+      end
+    end
+    call(menu, "Hide")
+  end
+  if type(face.SetScript) == "function" then
+    pcall(face.SetScript, face, "OnHide", function() closeMenu() end)
+  end
+  -- The caret is its own label riding the face's right edge, so the
+  -- face's own text stays exactly the current choice's name.
+  local caret = T.Text(face, "body", "textMuted", "v")
+  if type(caret) == "table" then
+    call(caret, "SetPoint", "RIGHT", face, "RIGHT", -T.space.sm, 0)
+  end
+  handle.button = face
+  handle.menu = menu
+  handle.rows = rows
+  face._dropdown = handle
+  function handle:Refresh()
+    local txt = faceText()
+    if type(face._label) == "table" then call(face._label, "SetText", txt) end
+    call(face, "SetText", txt)
+  end
+  function handle:Close()
+    closeMenu()
+  end
+  handle:Refresh()
+  return handle
+end
+
 --- ── The scroll list (audit Hark-A-18 / A-03, Bruce-V4) ──────────────────
 --- One scrolling surface for the window's lists: a ScrollFrame, its child,
 --- the wheel (stepped, clamped to a range the caller states from what it

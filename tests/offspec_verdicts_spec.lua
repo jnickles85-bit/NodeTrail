@@ -81,7 +81,7 @@ check(OS._hooked == true, "A. TooltipDataProcessor post-call hook registered")
 W.Open("settings")
 local boxes = pkg.optionsBoxes
 check(type(boxes) == "table" and type(boxes.OffSpec) == "table",
-  "A. Pack Settings exposes boxes.OffSpec cycler button")
+  "A. Pack Settings exposes boxes.OffSpec dropdown face")
 if boxes and boxes.OffSpec then
   check(boxes.OffSpec:GetText() == "Off", "A. boxes.OffSpec initially displays 'Off'")
 end
@@ -103,6 +103,42 @@ check(ChestAdvisorDB.offSpec == "holy", "B. invalid spec does not clobber existi
 local okClr, eClr = OS.Set("off")
 check(okClr == true and eClr == nil and ChestAdvisorDB.offSpec == nil, "B. Set('off') clears off-spec")
 check(boxes.OffSpec:GetText() == "Off", "B. Pack Settings button returns live to 'Off'")
+
+-- Choosing through the dropdown menu itself (audit A-02): open the
+-- face, click a spec row, the saved off-spec and the face follow;
+-- click the Off row, both clear.
+do
+  local dd = boxes.OffSpec._dropdown
+  check(type(dd) == "table" and type(dd.rows) == "table",
+    "B2. the Off-spec face carries its dropdown handle")
+  local function clickRow(value)
+    if type(dd) ~= "table" then return false end
+    if type(boxes.OffSpec.scripts) == "table"
+      and type(boxes.OffSpec.scripts.OnClick) == "function" then
+      boxes.OffSpec.scripts.OnClick(boxes.OffSpec) -- open the menu
+    end
+    for _, r in ipairs(dd.rows or {}) do
+      if type(r) == "table" and type(r._entry) == "table"
+        and r._entry.value == value and type(r.scripts) == "table"
+        and type(r.scripts.OnClick) == "function" then
+        r.scripts.OnClick(r)
+        return true
+      end
+    end
+    return false
+  end
+  check(clickRow("holy"), "B2. the menu offers a Holy row")
+  check(ChestAdvisorDB.offSpec == "holy",
+    "B2. choosing Holy in the menu persists it (got "
+    .. tostring(ChestAdvisorDB.offSpec) .. ")")
+  check(boxes.OffSpec:GetText() == "Holy",
+    "B2. the face restates 'Holy' after the menu pick")
+  check(clickRow("off"), "B2. the menu offers an Off row")
+  check(ChestAdvisorDB.offSpec == nil,
+    "B2. choosing Off in the menu clears the off-spec")
+  check(boxes.OffSpec:GetText() == "Off",
+    "B2. the face restates 'Off' after clearing")
+end
 
 -- Cycle through all 5 Paladin specs and wrap back to Off
 local seenKeys = {}
