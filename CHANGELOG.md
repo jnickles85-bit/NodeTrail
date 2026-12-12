@@ -8,6 +8,15 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+
+### Fixed
+
+- **The scroll cue gets its own gutter.** In v0.4.8-beta the lists' more-below cue rode an overlay at the right edge — visible, but drawn over the Gear Radar cards' right ends, in the way of the slot text it crossed. The lists now reserve the strip: Gear Radar's cards and scroll content, Forager's material rows and its answer column all end `T.size.scrollCueGutter` short of the right edge, so the cue sits beside the content instead of on it (the reservation Hark's batch-5 review asked for).
+
+### Fixed
+
+- **Dropdown menus stay inside the window.** In v0.4.8-beta the Gear-for list on the Touchstone Settings page hung off the bottom of the window over the game world when its button sat low, and scrolling the page with a list open carried the list after its button, out of the window. Those lists are parented to the page host so the scroll viewport cannot clip them — and nothing else bounded them. They now flip above their button when below would pass the window's bottom edge (and above fits), and an open list closes when the stack scrolls (a new hunk in the existing Touchstone `OptionsTab.lua` patch — the patch count is unchanged). The kit's `T.Dropdown` takes the same flip rule against its own window, so the Pack Settings dropdowns cannot spill either. A new spec (dropdown_window) drives both families: flip at a low face, drop at a high face, row picks from a flipped menu, and scroll-closes.
+
 ### Fixed
 
 - **Pack Settings tooltips fire again.** In v0.4.8-beta no tooltip showed anywhere on the Pack Settings page, though the handlers and `T.Tooltip` tested green. Two compounding causes: the kit checkbox's label — the part of the row a player actually hovers — is a FontString outside the 24×24 box's hit rect, and a FontString is never a mouse target, so hovering the words entered nothing; and the kit checkbox never stated its mouse, relying on its frame kind's default (the pack's client model is born with mouse on Buttons only, so in the model the box owned no point at all — the window's background catcher answered instead). The kit checkbox now enables its mouse explicitly and extends its hit rect over its label (so the words hover and click as part of the control); the Gear-for and Off-spec row frames take the same hover for their labels, and the Gear-for row gains the second anchor point that gives it a width to own. A new spec (pack_settings_tooltip) drives the real panel through the client model's hit-testing — it fails on the old code at the ownership question for every row.

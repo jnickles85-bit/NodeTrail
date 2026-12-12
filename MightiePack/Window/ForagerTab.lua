@@ -408,7 +408,10 @@ local function build(host)
     if type(btn) == "table" then
       call(btn, "SetHeight", ROW_H)
       call(btn, "SetPoint", "TOPLEFT", content, "TOPLEFT", 0, -((i - 1) * ROW_H))
-      call(btn, "SetWidth", LIST_W)
+      -- The cue's gutter: the rows end short of the scroll frame's
+      -- right edge by T.size.scrollCueGutter, so the cue rides its own
+      -- strip instead of drawing over the rows' right ends.
+      call(btn, "SetWidth", LIST_W - T.size.scrollCueGutter)
       -- The hover card's surface: a fill and a hairline edge, both
       -- transparent at rest (paintRowHover owns the colours).
       if type(btn.SetBackdrop) == "function" then
@@ -491,6 +494,12 @@ local function build(host)
       -- the panel's, measured once here.
       local okW, aw = call(answerHost, "GetWidth")
       if not (okW and type(aw) == "number" and aw > 0) then aw = 0 end
+      -- The cue's gutter, as on the material rows: the answer column
+      -- ends short of the scroll frame's right edge by the gutter, so
+      -- the cue never draws over a line's tail. A host too narrow to
+      -- spare the strip (or not laid out yet, reading 0) keeps its
+      -- measured width whole.
+      if aw > T.size.scrollCueGutter then aw = aw - T.size.scrollCueGutter end
       answerSl:SetContent(aw, ANSWER_ROWS * ROW_H)
       lineHost = answerSl.child
       w.answerContent = answerSl.child
@@ -938,6 +947,8 @@ function TAB.Render()
     local widthHost = type(w.answerHost) == "table" and w.answerHost or w.answerScroll
     local okW, hw = call(widthHost, "GetWidth")
     if okW and type(hw) == "number" and hw > 0 then
+      -- Less the cue's gutter, on the same terms as the build above.
+      if hw > T.size.scrollCueGutter then hw = hw - T.size.scrollCueGutter end
       call(w.answerContent, "SetWidth", hw)
     end
   end
