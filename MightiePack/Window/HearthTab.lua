@@ -53,7 +53,7 @@ local function fmtNum(n)
   return tostring(math.floor(tonumber(n) or 0))
 end
 
-local panel, titleFS, subFS, refreshBtn
+local panel, titleFS, subFS
 local portraitBox, portraitScene, modelFrame, rotateFS
 local loadedModelFrame -- the model frame that has had its SetUnit (audit A-22)
 local rightCol, charNameFS, charMetaFS, charGuildFS
@@ -139,40 +139,16 @@ local function ensurePanel()
   local rightW = math.max(300, contentW - rightX)
   lastRightW = rightW
 
-  -- ── Header row ──────────────────────────────────────────────────────────
-  titleFS = T.Text(p, "display", "hearthCream", "Welcome back")
-  if type(titleFS) == "table" then
-    call(titleFS, "SetPoint", "TOPLEFT", p, "TOPLEFT", 0, -T.space.xs)
-  end
-  subFS = T.Text(p, "small", "textMuted",
-    "Your character, gear health & turn-in haul at a glance")
-  if type(subFS) == "table" then
-    call(subFS, "SetPoint", "TOPLEFT", p, "TOPLEFT", 0, -(T.space.lg + T.space.xs))
-  end
-
-  if type(T.Button) == "function" then
-    refreshBtn = T.Button(p, "Refresh", {
-      font = "small",
-      onClick = function()
-        -- Out of combat, H.Snapshot() and GR.Scan() rebuild fresh automatically;
-        -- during combat, preserve the last-good cached snapshot instead of nil'ing it.
-        TAB.Refresh()
-      end,
-    })
-    if type(refreshBtn) == "table" then
-      call(refreshBtn, "SetSize", T.space.xl * 2 + T.space.md, T.space.lg)
-      call(refreshBtn, "SetPoint", "TOPRIGHT", p, "TOPRIGHT", -T.space.xl, -T.space.xs)
-    end
-  end
-
-  local ruleY = T.space.lg + T.space.md + T.space.xs
-  local headerRule = T.Rule(p, "sectionRule")
-  if type(headerRule) == "table" then
-    call(headerRule, "SetPoint", "TOPLEFT", p, "TOPLEFT", 0, -ruleY)
-    call(headerRule, "SetPoint", "TOPRIGHT", p, "TOPRIGHT", 0, -ruleY)
-  end
-
-  local bodyTop = ruleY + T.space.sm
+  -- ── Header row (kit: T.PageHeader, audit Qwen-V3) ─────────────────────
+  -- Out of combat, TAB.Refresh rebuilds fresh automatically; during
+  -- combat it preserves the last-good cached snapshot instead.
+  local hdr = T.PageHeader(p, {
+    title = "Welcome back", titleColor = "hearthCream",
+    sub = "Your character, gear health & turn-in haul at a glance",
+    onRefresh = function() TAB.Refresh() end,
+  })
+  titleFS, subFS = hdr.title, hdr.sub
+  local bodyTop = hdr.bodyTop
 
   -- ── Left column: framed cabin fireplace backdrop + live 3D PlayerModel ──
   portraitBox = T.Panel(p, { bg = "barCavity", edge = "brassEdge" })
