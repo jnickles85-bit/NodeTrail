@@ -121,9 +121,22 @@ check(TAB.Render() == true, "the tab renders after layout")
 local hostW = type(w.answerHost) == "table" and w.answerHost:GetWidth() or 0
 check(hostW > 0, "the answer host has a real width after layout (got "
   .. tostring(hostW) .. ")")
-check(w.answerContent:GetWidth() == hostW,
-  "the child's width is restated from the host (child "
-  .. tostring(w.answerContent:GetWidth()) .. ", host " .. tostring(hostW) .. ")")
+check(w.answerContent:GetWidth() == hostW - (T.size.scrollCueGutter or -1),
+  "the child's width is restated from the host, less the cue's gutter (child "
+  .. tostring(w.answerContent:GetWidth()) .. ", host " .. tostring(hostW)
+  .. ", gutter " .. tostring(T.size.scrollCueGutter) .. ")")
+
+-- ── Leg 2b: the material rows keep the same gutter ───────────────────
+-- The list's cue rides the same right edge: a material row ends one
+-- gutter short of the list width, so its text never runs under the cue.
+check(type(w.rows) == "table" and type(w.rows[1]) == "table",
+  "the material rows exist to measure")
+if type(w.rows) == "table" and type(w.rows[1]) == "table" then
+  check(w.rows[1]:GetWidth() == T.size.foragerListW - (T.size.scrollCueGutter or -1),
+    "a material row is the list width less the gutter (got "
+    .. tostring(w.rows[1]:GetWidth()) .. ", expected "
+    .. tostring(T.size.foragerListW - (T.size.scrollCueGutter or -1)) .. ")")
+end
 
 -- ── Leg 3: the seam — child height == sum of measured row heights ────
 -- The width restatement lands beside SetHeight, after the stacking
