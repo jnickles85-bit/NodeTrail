@@ -12,6 +12,7 @@
 --   colour     T.Brand() (the body's own table) + T.pack (our four-component
 --              tokens, DERIVED from the brand at load, never re-typed)
 --   fonts      T.font   — the client's font objects, by name
+--   heading    T.headingFont — the one shipped face (EB Garamond), headings only
 --   spacing    T.space  — one 8px grid, named
 --   sizes      T.size   — window, bands, rows, insets
 --   textures   T.tex    — the two or three the window may draw with
@@ -332,7 +333,8 @@ end
 --- shadow. The drawing's weight therefore comes from SIZE and COLOUR — the
 --- verdict word carries the colour, the name carries the size — which is the
 --- information design the owner stated. The path is read from the client's own
---- font object, so the pack never ships or names a font file.
+--- font object, so T.SetFont never names a font file. (The one shipped
+--- face, for headings only, is T.headingFont below.)
 function T.SetFont(fs, size, flags)
   if type(fs) ~= "table" or type(size) ~= "number" then return false end
   -- GetFont is read directly, NOT through T.call: the helper keeps only the
@@ -355,7 +357,13 @@ end
 --- the vendored painter's rule, mirrored. Unlike T.SetFont above (which
 --- restyles a label in the client's own face), this one names the file:
 --- the serif IS the pack's file, by design.
-T.headingFont = "Interface\\AddOns\\MightiePack\\Fonts\\EBGaramond-SemiBold.ttf"
+T.fontFiles = { heading = "EBGaramond-SemiBold.ttf" }
+function T.FontPath(name)
+  if type(name) ~= "string" or name == "" then return nil end
+  return "Interface\\AddOns\\" .. tostring(pkg.addonName or "MightiePack")
+    .. "\\Fonts\\" .. name
+end
+T.headingFont = T.FontPath(T.fontFiles.heading)
 function T.HeadingFont(fs)
   if type(fs) ~= "table" or type(fs.SetFont) ~= "function" then return false end
   local size = 14
@@ -363,8 +371,8 @@ function T.HeadingFont(fs)
     local ok, _, s2 = pcall(fs.GetFont, fs)
     if ok and type(s2) == "number" and s2 > 0 then size = s2 end
   end
-  local ok = pcall(fs.SetFont, fs, T.headingFont, size + 2, "")
-  return ok
+  local ok, set = pcall(fs.SetFont, fs, T.headingFont, size + 2, "")
+  return ok and set ~= false
 end
 
 -- The vendored body reads this global (through UpgradesTab's patch) to take the

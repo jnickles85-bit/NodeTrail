@@ -150,6 +150,35 @@ do
     "the sub-line keeps the client's face")
 end
 
+-- ── the heading font path names a real shipped file ─────────────────────
+-- The _font comparison above is tautological about the path: a typo'd
+-- path would still match T.headingFont and the client would quietly
+-- keep its own face. Map the path back into the repo and open it.
+do
+  local rel = type(T.headingFont) == "string"
+    and T.headingFont:gsub("^Interface\\AddOns\\[^\\]+\\", ""):gsub("\\", "/")
+  local f = type(rel) == "string" and io.open(root .. "/MightiePack/" .. rel, "rb")
+  check(f ~= nil, "T.headingFont names a file that ships ("
+    .. tostring(rel) .. ")")
+  if f then f:close() end
+end
+
+-- ── HeadingFont's guard paths ────────────────────────────────────────────
+-- No GetFont: the size falls back to 14, so the serif lands at 16.
+-- A throwing SetFont: the call reports false and nothing else breaks.
+do
+  local fs = newWidget("FontString")
+  fs.GetFont = nil
+  local got = {}
+  fs.SetFont = function(self, path, size, flags) got = { path, size, flags } return true end
+  check(T.HeadingFont(fs) == true, "HeadingFont applies without GetFont")
+  check(got[2] == 16, "the fallback size is 14 + 2 (got " .. tostring(got[2]) .. ")")
+  local fs2 = newWidget("FontString")
+  fs2.SetFont = function() error("no such font") end
+  check(T.HeadingFont(fs2) == false, "a throwing SetFont reports false, not an error")
+  check(T.HeadingFont(nil) == false, "a nil label is refused")
+end
+
 if failed > 0 then
   io.stderr:write(("page_header_spec: %d failure(s)\n"):format(failed))
   os.exit(1)
