@@ -279,6 +279,9 @@ function OS.BuildSpec(mainSpec, entry)
   return out
 end
 
+--- Per-link evaluation memo (audit A-25); see OS.EvaluateLink.
+OS._evalCache = {}
+
 --- Evaluate `link` against the character's configured off-spec.
 --- Returns nil when off-spec is unset, Touchstone is off, the off-spec
 --- matches the active main spec, the link is non-gear/secret, or the
@@ -309,7 +312,33 @@ function OS.EvaluateLink(link)
       if okWk then mainKey = wk end
     end
   end
-  if mainKey ~= nil and mainKey == offKey then return nil end
+  -- Audit A-25: per-link memo, checked only after every guard above
+  -- (secret, off-spec unset, Touchstone off, non-gear) has had its say.
+  -- The judges below move only when the judgement epoch (gear, talents,
+  -- spec, context, item data), the chosen off-spec or the active main
+  -- spec does — all three are in the key, so a hit replays the stored
+  -- answer (a stored nil is a real answer) instead of judging again.
+  local epoch = (type(ca) == "table" and type(ca._judgeEpoch) == "number")
+    and ca._judgeEpoch or nil
+  if epoch ~= nil then
+    local hit = OS._evalCache[link]
+    if type(hit) == "table" and hit.epoch == epoch
+      and hit.offKey == offKey and hit.mainKey == mainKey then
+      return hit.result
+    end
+  end
+  local function memoStore(result)
+    if epoch ~= nil then
+      local n = 0
+      for _ in pairs(OS._evalCache) do n = n + 1 end
+      if n >= 64 then OS._evalCache = {} end
+      OS._evalCache[link] = { epoch = epoch, offKey = offKey,
+        mainKey = mainKey, result = result }
+    end
+    return result
+  end
+
+  if mainKey ~= nil and mainKey == offKey then return memoStore(nil) end
 
   local offSpec = OS.BuildSpec(mainSpec, entry)
   if type(offSpec) ~= "table" then return nil end
@@ -358,8 +387,9 @@ function OS.EvaluateLink(link)
   OS._evaluating = false
 
   if not okEval then return nil end
-  return result
+  return memoStore(result)
 end
+
 
 -- ── Tooltip hook ──────────────────────────────────────────────────────────
 local function isScanTooltip(tip)
