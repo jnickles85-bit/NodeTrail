@@ -699,7 +699,7 @@ local function buildWindow()
   -- antique-brass corners, top-left overlapping Hearth Medallion crest, and
   -- carved top-center brass name plaque.
   if type(W.bg) == "table" and type(T.Tile) == "function" then
-    W.lodgeBgTile = T.Tile(W.bg, "leather-tile.tga", 128, 128, {
+    W.lodgeBgTile = T.Tile(W.bg, T.media.leatherTile, 128, 128, {
       layer = "BACKGROUND", sublevel = 2, alpha = T.alpha.tileLeather,
     })
   end
@@ -719,7 +719,7 @@ local function buildWindow()
       local okTex, ctex = pcall(crest.CreateTexture, crest, nil, "OVERLAY")
       if okTex and type(ctex) == "table" and type(T.MediaPath) == "function" then
         call(ctex, "SetAllPoints", crest)
-        call(ctex, "SetTexture", T.MediaPath("crest.tga"))
+        call(ctex, "SetTexture", T.MediaPath(T.media.crest))
         crest.texture = ctex
       end
       W.crest = crest
@@ -734,7 +734,7 @@ local function buildWindow()
       local okBg, pbg = pcall(plaque.CreateTexture, plaque, nil, "ARTWORK")
       if okBg and type(pbg) == "table" and type(T.MediaPath) == "function" then
         call(pbg, "SetAllPoints", plaque)
-        call(pbg, "SetTexture", T.MediaPath("plaque-bg.tga"))
+        call(pbg, "SetTexture", T.MediaPath(T.media.plaqueBg))
         plaque.bg = pbg
       end
       local pfs = newFontString(plaque, T.font.heading)
@@ -869,7 +869,7 @@ local function buildWindow()
     end
     if not sideDrawn then T.FillBackdrop(side, "sidebarBg", { edge = "cardLine" }) end
     if type(T.Tile) == "function" then
-      W.lodgeSidebarTile = T.Tile(side, "wood-tile.tga", 128, 128, {
+      W.lodgeSidebarTile = T.Tile(side, T.media.woodTile, 128, 128, {
         layer = "BACKGROUND", sublevel = 2, alpha = T.alpha.tileWood,
       })
     end
@@ -1078,7 +1078,7 @@ local function buildWindow()
         if type(side.CreateTexture) == "function" and type(T.MediaPath) == "function" then
           local okS, sep = pcall(side.CreateTexture, side, nil, "ARTWORK")
           if okS and type(sep) == "table" then
-            call(sep, "SetTexture", T.MediaPath("nav-sep.tga"))
+            call(sep, "SetTexture", T.MediaPath(T.media.navSep))
             call(sep, "SetHeight", 2)
             call(sep, "SetPoint", "TOPLEFT", btn, "BOTTOMLEFT", T.space.xs, -T.space.xs / 2)
             call(sep, "SetPoint", "TOPRIGHT", btn, "BOTTOMRIGHT", -T.space.xs, -T.space.xs / 2)
