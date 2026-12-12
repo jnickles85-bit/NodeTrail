@@ -159,6 +159,9 @@ local function paintFocus()
   local SF = statFocusModel()
   if SF == nil then call(focusStrip, "Hide") return end
   local ok, res = pcall(SF.ReadLive)
+  if not ok and type(pkg.ReportCaughtError) == "function" then
+    pkg.ReportCaughtError("the Stat Focus strip", res)
+  end
   if not ok or type(res) ~= "table" then call(focusStrip, "Hide") return end
   focusData = res
   call(focusStrip, "Show")

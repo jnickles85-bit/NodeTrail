@@ -486,7 +486,10 @@ local function flushRefresh()
     -- raised while Home was closed cannot survive a Show
     -- and buy a second reload, and a repaint that never
     -- happens cannot lose it.
-    pcall(W.HearthTab.Refresh, nil, H._modelStale == true)
+    local ok, err = pcall(W.HearthTab.Refresh, nil, H._modelStale == true)
+    if not ok and type(pkg.ReportCaughtError) == "function" then
+      pkg.ReportCaughtError("the Home repaint", err)
+    end
   end
 end
 
