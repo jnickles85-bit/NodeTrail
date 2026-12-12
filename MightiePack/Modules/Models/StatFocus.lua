@@ -405,15 +405,24 @@ function SF.ReadLive()
   if type(ca) ~= "table" then return SF._cached end
 
   local okSpec, spec = pcall(ca.buildSpec or function() return nil end)
+  if not okSpec and type(pkg.ReportCaughtError) == "function" then
+    pkg.ReportCaughtError("the Stat Focus spec build", spec)
+  end
   if not okSpec or type(spec) ~= "table" then return SF._cached end
 
   local totals = nil
   if type(ca._totals) == "function" then
     local okT, t = pcall(ca._totals)
+    if not okT and type(pkg.ReportCaughtError) == "function" then
+      pkg.ReportCaughtError("the Stat Focus totals", t)
+    end
     if okT and type(t) == "table" and t.secret ~= true then totals = t end
   end
 
   local okEval, res = pcall(SF.Evaluate, spec, totals)
+  if not okEval and type(pkg.ReportCaughtError) == "function" then
+    pkg.ReportCaughtError("the Stat Focus evaluation", res)
+  end
   if okEval and type(res) == "table" then
     SF._cached = res
     return res
