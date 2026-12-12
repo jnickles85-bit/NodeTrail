@@ -443,6 +443,7 @@ T.chatPrefixDev = "|cffff6b6bMightiePack dev|r: "
 T.alpha = {
   ringInner = 0.45,   -- the window ring's inner hairline, dimmed against the outer
   shadow = 0.85,      -- label drop shadow, ordinary labels (audit A-09)
+  disabled = 0.55,    -- a disabled kit button's dim (audit A-06)
   shadowStrong = 1,   -- label drop shadow, display/heading labels (audit A-09)
   tileLeather = 0.50, -- the Lodge leather field over the window fill (audit A-09)
   tileWood = 0.55,    -- the Lodge wood field over the sidebar fill (audit A-09)
@@ -725,9 +726,9 @@ T.list = {
   padBottom = T.size.rowPadBottom,
   rule = T.size.rowRule,
   nameGapX = 12,   -- the verdict gutter's own air, before the name
-  nameSize = 14.5,
+  nameSize = 15,
   reasonSize = 12,
-  labelSize = 9.5,
+  labelSize = 10,
   -- Concept A Phase 2 card metrics (Nov 30): the row is a CARD now — its own
   -- floor, the air between cards, the card's inner padding, the item icon and
   -- the verdict pill that replaced the gutter.
@@ -736,7 +737,7 @@ T.list = {
   cardPad = 10,
   icon = 36,
   pillH = 16,
-  pillSize = 10.5,
+  pillSize = 11,
 }
 
 -- ── The kit: the three primitives every surface is built from ─────────────
@@ -996,6 +997,26 @@ function T.Diamond(parent, colorToken, size)
   return tex
 end
 
+--- The pack's own Media files, named once (audit Hark-A-21): every
+--- call site asks for a name from this table, so renaming a file or
+--- retheming the pack's art is a one-line change here instead of a
+--- hunt for string literals across the window files. The files
+--- themselves live in `MightiePack/Media/`.
+T.media = {
+  barFill = "bar-fill.tga",             -- the button sheen / bar fill
+  crest = "crest.tga",                  -- the pack crest (window + Home)
+  filigreeCorner = "filigree-corner.tga", -- the kit's corner ornament
+  hearthScene = "hearth-scene.tga",     -- Home's cabin backdrop
+  leatherTile = "leather-tile.tga",     -- the window's ground tile
+  navSep = "nav-sep.tga",               -- the sidebar's nav separator
+  plaqueBg = "plaque-bg.tga",           -- the name plaque's carved plate
+  woodTile = "wood-tile.tga",           -- the sidebar's wood tile
+}
+
+--- Resolve a pack-owned media texture path under `MightiePack/Media/`.
+--- Unlike `T.AssetPath` (which points into the optional vendored Touchstone
+--- folder), `T.MediaPath` belongs to the pack itself and stays valid even
+--- when Touchstone is disabled.
 --- Resolve a pack-owned media texture path under `MightiePack/Media/`.
 --- Unlike `T.AssetPath` (which points into the optional vendored Touchstone
 --- folder), `T.MediaPath` belongs to the pack itself and stays valid even
@@ -1071,7 +1092,7 @@ function T.FiligreeCorners(host, colorToken, size)
   if type(host) ~= "table" or type(host.CreateTexture) ~= "function" then
     return nil
   end
-  local path = T.MediaPath("filigree-corner.tga")
+  local path = T.MediaPath(T.media.filigreeCorner)
   if not path then return nil end
   local r, g, b, a = T.R(colorToken or "brassEdge")
   local sz = (type(size) == "number" and size > 0) and size or 14
@@ -1149,7 +1170,7 @@ function T.Button(parent, text, opts)
 
   -- Subtle vertical bevel sheen so buttons feel carved instead of flat.
   if type(btn.CreateTexture) == "function" then
-    local sheenPath = T.MediaPath("bar-fill.tga")
+    local sheenPath = T.MediaPath(T.media.barFill)
     local okS, sheen = pcall(btn.CreateTexture, btn, nil, "ARTWORK")
     if okS and type(sheen) == "table" and sheenPath then
       disablePixelSnap(sheen)
@@ -1169,26 +1190,128 @@ function T.Button(parent, text, opts)
     btn._label = fs
   end
   call(btn, "SetText", text or "")
-  local function paint(bgTok, edgeTok, textTok)
+  -- State paints (audit Hark-A-06): a button is a small state machine —
+  -- base, hover, pushed (the mouse held down on it) and disabled — and
+  -- every script below only moves the state and repaints, so the faces
+  -- can never disagree about which one is showing. Disabled wins over
+  -- everything: a disabled button neither hover-lights nor presses,
+  -- where before it looked identical to an active one.
+  local state = { hovered = false, pressed = false, disabled = false }
+  local function paint(bgTok, edgeTok, textTok, alphaScale)
+    local k = alphaScale or 1
     local br, bg, bb, ba = T.R(bgTok)
-    call(btn, "SetBackdropColor", br, bg, bb, ba)
+    call(btn, "SetBackdropColor", br, bg, bb, ba * k)
     local er, eg, eb, ea = T.R(edgeTok)
-    call(btn, "SetBackdropBorderColor", er, eg, eb, ea)
+    call(btn, "SetBackdropBorderColor", er, eg, eb, ea * k)
     if type(fs) == "table" then
       local tr, tg, tb, ta = T.R(textTok)
-      call(fs, "SetTextColor", tr, tg, tb, ta)
+      call(fs, "SetTextColor", tr, tg, tb, ta * k)
+    end
+    if type(btn._sheen) == "table" then
+      call(btn._sheen, "SetAlpha", T.alpha.sheen * k)
+    end
+  end
+  local function repaint()
+    if state.disabled then
+      paint(baseBg, baseEdge, "textMuted", T.alpha.disabled)
+    elseif state.pressed then
+      paint(baseBg, hoverEdge, hoverText)
+    elseif state.hovered then
+      paint(hoverBg, hoverEdge, hoverText)
+    else
+      paint(baseBg, baseEdge, baseText)
     end
   end
   if type(opts.onClick) == "function" then
     call(btn, "SetScript", "OnClick", opts.onClick)
   end
   call(btn, "SetScript", "OnEnter", function(self)
-    paint(hoverBg, hoverEdge, hoverText)
+    state.hovered = true
+    repaint()
     if type(opts.onEnter) == "function" then opts.onEnter(self) end
   end)
   call(btn, "SetScript", "OnLeave", function(self)
-    paint(baseBg, baseEdge, baseText)
+    state.hovered = false
+    state.pressed = false
+    repaint()
     if type(opts.onLeave) == "function" then opts.onLeave(self) end
   end)
+  call(btn, "SetScript", "OnMouseDown", function()
+    state.pressed = true
+    repaint()
+  end)
+  call(btn, "SetScript", "OnMouseUp", function()
+    state.pressed = false
+    repaint()
+  end)
+  -- Hidden mid-press (a page switch under the mouse) never gets its
+  -- OnLeave or OnMouseUp: clear both flags or the pushed border sticks
+  -- to the next hover.
+  call(btn, "SetScript", "OnHide", function()
+    state.pressed = false
+    state.hovered = false
+    repaint()
+  end)
+  -- OnEnable / OnDisable fire when a Button is enabled or disabled.
+  -- Installed through the guarded call, so a client without those
+  -- handlers simply never repaints for them — the button still works.
+  call(btn, "SetScript", "OnDisable", function()
+    state.disabled = true
+    repaint()
+  end)
+  call(btn, "SetScript", "OnEnable", function()
+    state.disabled = false
+    repaint()
+  end)
   return btn
+end
+
+--- The page header every pack page leads with (audit Qwen-V3): title,
+--- sub-line, Refresh button and the rule under them, built once here so
+--- the pages cannot drift apart — they had: Home's Refresh label set
+--- font "small" and drew the rule, Gear Radar's did neither. Each page
+--- passes its own words and its own refresh action; the geometry lives
+--- here only. `rule = false` keeps the rule off (Gear Radar's tiles lead
+--- instead) and shortens bodyTop by the rule's own drop, so each page's
+--- body lands exactly where it lands today. Returns the pieces —
+--- { title, sub, refresh, rule, bodyTop } — because the pages keep
+--- writing to their title/sub strings after the build.
+function T.PageHeader(parent, opts)
+  opts = opts or {}
+  local out = {}
+  local title = T.Text(parent, "display", opts.titleColor or "text",
+    opts.title or "")
+  if type(title) == "table" then
+    call(title, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 0, -T.space.xs)
+  end
+  out.title = title
+  local sub = T.Text(parent, "small", "textMuted", opts.sub or "")
+  if type(sub) == "table" then
+    call(sub, "SetPoint", "TOPLEFT", parent, "TOPLEFT",
+      0, -(T.space.lg + T.space.xs))
+  end
+  out.sub = sub
+  if type(opts.onRefresh) == "function" then
+    local btn = T.Button(parent, "Refresh", {
+      font = "small", onClick = opts.onRefresh })
+    if type(btn) == "table" then
+      call(btn, "SetSize", T.space.xl * 2 + T.space.md, T.space.lg)
+      call(btn, "SetPoint", "TOPRIGHT", parent, "TOPRIGHT",
+        -T.space.xl, -T.space.xs)
+    end
+    out.refresh = btn
+  end
+  local ruleY = T.space.lg + T.space.md + T.space.xs
+  if opts.rule ~= false then
+    local rule = T.Rule(parent, "sectionRule")
+    if type(rule) == "table" then
+      call(rule, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 0, -ruleY)
+      call(rule, "SetPoint", "TOPRIGHT", parent, "TOPRIGHT", 0, -ruleY)
+    end
+    out.rule = rule
+    out.bodyTop = ruleY + T.space.sm
+  else
+    out.bodyTop = ruleY - T.space.xs + T.space.sm
+  end
+  return out
 end
