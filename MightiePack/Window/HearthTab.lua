@@ -61,7 +61,9 @@ local xpMetaFS, xpCavity, xpFill, xpTurnIn
 local tiles = {}
 local profPanel, profEmptyFS
 local profSlots = {}
+local profChips = {}
 local sugPanel
+local sugHeaderFS
 local sugRows = {}
 local lastRightW = 480
 
@@ -333,7 +335,7 @@ local function ensurePanel()
     local barW = math.max(40, slotW - 26)
     local fillTexPath = (type(T.MediaPath) == "function" and T.MediaPath("bar-fill.tga"))
       or (type(T.tex) == "table" and T.tex.solid) or nil
-    for i = 1, 4 do
+    for i = 1, 2 do
       local col = (i - 1) % 2
       local row = math.floor((i - 1) / 2)
       local slot = T.NewFrame("Frame", nil, profPanel)
@@ -379,6 +381,35 @@ local function ensurePanel()
         }
       end
     end
+    -- Secondary chips (audit V6): icon, name and rank on one compact
+    -- frame, no bar. Built hidden; Refresh sizes and places them on
+    -- the row under the primaries (or the top row, when a character
+    -- has no primaries), sharing the width between however many
+    -- secondaries the character actually has.
+    for i = 1, 5 do
+      local chip = T.NewFrame("Frame", nil, profPanel)
+      if type(chip) == "table" then
+        call(chip, "Hide")
+        local itex = nil
+        if type(T.IconFrame) == "function" then
+          local ibox
+          ibox, itex = T.IconFrame(chip, nil, 20)
+          if type(ibox) == "table" then call(ibox, "SetPoint", "LEFT", chip, "LEFT", 0, 0) end
+        end
+        local nameFS = T.Text(chip, "small", "text", "")
+        if type(nameFS) == "table" then
+          call(nameFS, "SetPoint", "TOPLEFT", chip, "TOPLEFT", 26, -1)
+          call(nameFS, "SetPoint", "TOPRIGHT", chip, "TOPRIGHT", -2, -1)
+          call(nameFS, "SetJustifyH", "LEFT")
+          call(nameFS, "SetWordWrap", false)
+        end
+        local rankFS = T.Text(chip, "quiet", "textMuted", "")
+        if type(rankFS) == "table" then
+          call(rankFS, "SetPoint", "BOTTOMLEFT", chip, "BOTTOMLEFT", 26, 3)
+        end
+        profChips[i] = { frame = chip, iconTex = itex, name = nameFS, rank = rankFS }
+      end
+    end
   end
 
   -- Co-Pilot Suggestions Panel
@@ -390,9 +421,9 @@ local function ensurePanel()
     if type(T.FiligreeCorners) == "function" then
       sugPanel._filigree = T.FiligreeCorners(sugPanel, "brassEdge", 10)
     end
-    local sHdr = T.Text(sugPanel, "quiet", "accent", "CO-PILOT SUGGESTIONS")
-    if type(sHdr) == "table" then
-      call(sHdr, "SetPoint", "TOPLEFT", sugPanel, "TOPLEFT", T.space.sm, -T.space.xs - 2)
+    sugHeaderFS = T.Text(sugPanel, "quiet", "accent", "CO-PILOT SUGGESTIONS")
+    if type(sugHeaderFS) == "table" then
+      call(sugHeaderFS, "SetPoint", "TOPLEFT", sugPanel, "TOPLEFT", T.space.sm, -T.space.xs - 2)
     end
     local rowW = rightW - T.space.sm * 2
     for i = 1, 3 do
@@ -469,6 +500,8 @@ local function ensurePanel()
   TAB.xpBar = { cavity = xpCavity, fill = xpFill, turnIn = xpTurnIn, meta = xpMetaFS }
   TAB.tiles = tiles
   TAB.profSlots = profSlots
+  TAB.profChips = profChips
+  TAB.sugHeader = sugHeaderFS
   TAB.suggestionRows = sugRows
   return p
 end
@@ -602,36 +635,76 @@ function TAB.Refresh(snapshotOverride, modelStale)
     end
   end
 
-  -- Professions
+  -- Professions (audit V6): primaries keep the full slots on the top
+  -- row; secondaries ride the chip row beneath them (or the top row
+  -- when there are no primaries). Every trained profession shows —
+  -- the old paint indexed four slots and the read capped at four, so
+  -- a fifth profession simply did not exist on this page.
   local profs = type(snap.profs) == "table" and snap.profs or {}
   if type(profEmptyFS) == "table" then
     if #profs == 0 then call(profEmptyFS, "Show") else call(profEmptyFS, "Hide") end
   end
-  for i = 1, #profSlots do
-    local s = profSlots[i]
-    local pr = profs[i]
-    if pr then
-      if type(s.iconTex) == "table" and pr.icon then call(s.iconTex, "SetTexture", pr.icon) end
-      call(s.name, "SetText", tostring(pr.name or ""))
-      local rnk = tonumber(pr.rank)
-      local mr = tonumber(pr.maxRank) or 300
-      if mr <= 0 then mr = 300 end
-      -- An unknown rank is not 0 / 300: a profession the client named but did
-      -- not rank is still a profession the character has, and printing a
-      -- zero would say it is untrained. Blank rank text, empty bar.
-      call(s.rank, "SetText", rnk and ("%d / %d"):format(rnk, mr) or "")
-      local frac = rnk and math.max(0, math.min(1, rnk / mr)) or 0
-      if type(s.barFill) == "table" then
-        call(s.barFill, "SetWidth", math.floor((s.barMaxW or 120) * frac))
+  local nPrim, nSec = 0, 0
+  for _, pr in ipairs(profs) do
+    if type(pr) == "table" and pr.primary then nPrim = nPrim + 1 else nSec = nSec + 1 end
+  end
+  local chipW = 0
+  if nSec > 0 then
+    chipW = math.floor((lastRightW - T.space.sm * 2 - T.space.xs * (nSec - 1)) / nSec)
+  end
+  local chipTop = (nPrim > 0) and 54 or 24
+  local pi, ci = 0, 0
+  for _, pr in ipairs(profs) do
+    if type(pr) == "table" and pr.primary then
+      pi = pi + 1
+      local s = profSlots[pi]
+      if s then
+        if type(s.iconTex) == "table" and pr.icon then call(s.iconTex, "SetTexture", pr.icon) end
+        call(s.name, "SetText", tostring(pr.name or ""))
+        local rnk = tonumber(pr.rank)
+        local mr = tonumber(pr.maxRank) or 300
+        if mr <= 0 then mr = 300 end
+        -- An unknown rank is not 0 / 300: a profession the client named but did
+        -- not rank is still a profession the character has, and printing a
+        -- zero would say it is untrained. Blank rank text, empty bar.
+        call(s.rank, "SetText", rnk and ("%d / %d"):format(rnk, mr) or "")
+        local frac = rnk and math.max(0, math.min(1, rnk / mr)) or 0
+        if type(s.barFill) == "table" then
+          call(s.barFill, "SetWidth", math.floor((s.barMaxW or 120) * frac))
+        end
+        call(s.frame, "Show")
       end
-      call(s.frame, "Show")
-    else
-      call(s.frame, "Hide")
+    elseif type(pr) == "table" then
+      ci = ci + 1
+      local c = profChips[ci]
+      if c then
+        if type(c.iconTex) == "table" and pr.icon then call(c.iconTex, "SetTexture", pr.icon) end
+        call(c.name, "SetText", tostring(pr.name or ""))
+        local rnk = tonumber(pr.rank)
+        local mr = tonumber(pr.maxRank) or 300
+        if mr <= 0 then mr = 300 end
+        call(c.rank, "SetText", rnk and ("%d / %d"):format(rnk, mr) or "")
+        call(c.frame, "ClearAllPoints")
+        call(c.frame, "SetSize", chipW, 26)
+        call(c.frame, "SetPoint", "TOPLEFT", profPanel, "TOPLEFT",
+          T.space.sm + (ci - 1) * (chipW + T.space.xs), -chipTop)
+        call(c.frame, "Show")
+      end
     end
   end
+  for i = pi + 1, #profSlots do call(profSlots[i].frame, "Hide") end
+  for i = ci + 1, #profChips do call(profChips[i].frame, "Hide") end
 
   -- Co-Pilot Suggestions
   local sugs = type(snap.suggestions) == "table" and snap.suggestions or {}
+  if type(sugHeaderFS) == "table" then
+    -- The panel draws three rows; a fourth suggestion is stated in
+    -- the header instead of vanishing silently (audit V17).
+    local extra = #sugs - #sugRows
+    call(sugHeaderFS, "SetText", extra > 0
+      and ("CO-PILOT SUGGESTIONS (+%d MORE)"):format(extra)
+      or "CO-PILOT SUGGESTIONS")
+  end
   for i = 1, #sugRows do
     local e = sugRows[i]
     local sug = sugs[i]
