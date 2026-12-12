@@ -145,6 +145,7 @@ C_Item = {
   end,
 }
 
+local judgeCold = false -- when true, the judge reads unloaded item data: UNKNOWN
 local activeMainKey = "ret"
 ChestAdvisor.buildSpec = function()
   return {
@@ -156,6 +157,7 @@ ChestAdvisor.buildSpec = function()
 end
 ChestAdvisor._readWornLinks = function() return {} end
 ChestAdvisor._judgeQuestReward = function(link, loc, id, spec)
+  if judgeCold then return "UNKNOWN", "item data not loaded" end
   if id == 2001 then
     if spec.weightsKey == "holy" then return "UPGRADE", "decided by Healing Power [Holy]" end
     return "NOT_UPGRADE", "decided by Strength [Retribution]"
@@ -207,6 +209,85 @@ issecretvalue = function() return false end
 OS._evaluating = true
 check(OS.EvaluateLink(LINK_HEAL) == nil, "C. re-entrancy guard prevents recursive evaluation")
 OS._evaluating = false
+
+-- Per-link memo (audit A-25): a second evaluation of the same link at
+-- the same epoch replays the answer; an epoch bump re-judges.
+ChestAdvisor._judgeEpoch = 0
+OS._evalCache = {}
+local judgeCalls = 0
+local origJudge = ChestAdvisor._judgeQuestReward
+ChestAdvisor._judgeQuestReward = function(...)
+  judgeCalls = judgeCalls + 1
+  return origJudge(...)
+end
+local g1 = OS.EvaluateLink(LINK_HEAL)
+local afterFirst = judgeCalls
+check(type(g1) == "table" and afterFirst > 0,
+  "C2. (setup) the first evaluation runs the judges (audit A-25)")
+local g2 = OS.EvaluateLink(LINK_HEAL)
+check(judgeCalls == afterFirst and type(g2) == "table",
+  "C2. A-25: a repeat evaluation replays the memo — no new judge calls (audit Hark-A-25)")
+ChestAdvisor._judgeEpoch = 1
+local g3 = OS.EvaluateLink(LINK_HEAL)
+check(judgeCalls > afterFirst and type(g3) == "table",
+  "C2. A-25: an epoch bump re-judges (audit Hark-A-25)")
+ChestAdvisor._judgeQuestReward = origJudge
+ChestAdvisor._judgeEpoch = nil
+OS._evalCache = {}
+
+-- UNKNOWN-then-real (Hark's review): an answer built on unloaded item
+-- data is shown for that render but never stored — item-data arrival
+-- rescans without bumping the epoch, so a stored UNKNOWN would keep
+-- the line hidden until something unrelated moved the epoch.
+ChestAdvisor._judgeEpoch = 7
+OS._evalCache = {}
+judgeCold = true
+local uCalls = 0
+local origJudge2 = ChestAdvisor._judgeQuestReward
+ChestAdvisor._judgeQuestReward = function(...)
+  uCalls = uCalls + 1
+  return origJudge2(...)
+end
+local u1 = OS.EvaluateLink(LINK_HEAL)
+check(u1 == nil and uCalls > 0,
+  "C3. cold data: the judges run and answer no line (audit A-25)")
+judgeCold = false
+local afterU1 = uCalls
+local u2 = OS.EvaluateLink(LINK_HEAL)
+check(type(u2) == "table" and uCalls > afterU1,
+  "C3. A-25: warm data re-judges — the UNKNOWN answer was not stored (Hark's review)")
+local afterU2 = uCalls
+local u3 = OS.EvaluateLink(LINK_HEAL)
+check(type(u3) == "table" and uCalls == afterU2,
+  "C3. A-25: the decisive warm answer IS stored — the next render replays it")
+ChestAdvisor._judgeQuestReward = origJudge2
+ChestAdvisor._judgeEpoch = nil
+OS._evalCache = {}
+
+-- A thrown worn-links read (Hark's review, round 2): the judges then
+-- answer against an empty worn set, so the answer is shown but never
+-- stored — the next render re-judges with the real worn set.
+ChestAdvisor._judgeEpoch = 9
+OS._evalCache = {}
+local wCalls = 0
+local origJudge3 = ChestAdvisor._judgeQuestReward
+ChestAdvisor._judgeQuestReward = function(...)
+  wCalls = wCalls + 1
+  return origJudge3(...)
+end
+local origWorn = ChestAdvisor._readWornLinks
+ChestAdvisor._readWornLinks = function() error("worn read unavailable") end
+local w1 = OS.EvaluateLink(LINK_HEAL)
+check(type(w1) == "table" and wCalls > 0,
+  "C4. a thrown worn read still answers for this render (audit A-25)")
+local afterW1 = wCalls
+ChestAdvisor._readWornLinks = origWorn
+local w2 = OS.EvaluateLink(LINK_HEAL)
+check(type(w2) == "table" and wCalls > afterW1,
+  "C4. A-25: the empty-worn answer was not stored — the next render re-judges (Hark's review)")
+ChestAdvisor._judgeQuestReward = origJudge3
+ChestAdvisor._judgeEpoch = nil
+OS._evalCache = {}
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- D. TOOLTIP HOOK: APPEND, SCAN-TOOLTIP EXCLUSION, DEDUPLICATION

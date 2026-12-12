@@ -41,6 +41,7 @@ local C = dofile(root .. "/tests/support/wowclient.lua")
 C.Install({ width = 1920, height = 1080 })
 
 local COLOR = { accent = { 0.4, 0.9, 0.95 }, accentDim = { 0.48, 0.385, 0.2 },
+  bg = { 0.055, 0.052, 0.047 }, -- the real Constants palette carries bg; the V2 menus read it
   textMuted = { 0.6, 0.6, 0.6 } }
 
 -- The smallest StatForge a standalone load of the tab needs. Nothing here

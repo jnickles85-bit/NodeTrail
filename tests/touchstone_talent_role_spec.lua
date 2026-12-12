@@ -500,6 +500,7 @@ end
 
 -- ---- G. the Settings row ---------------------------------------------------
 local COLOR = { accent = { 0.4, 0.9, 0.95 }, accentDim = { 0.48, 0.385, 0.2 },
+  bg = { 0.055, 0.052, 0.047 }, -- the real Constants palette carries bg; the V2 menus read it
   textMuted = { 0.6, 0.6, 0.6 } }
 local function makeSF()
   local SF = { Colors = COLOR, optionControls = {}, VERSION = "spec" }
