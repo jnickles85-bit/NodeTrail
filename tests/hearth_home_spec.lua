@@ -583,10 +583,24 @@ do
     if type(onHide) == "function" then onHide(model) end
     check(model:GetScript("OnUpdate") == nil,
       "G4. Hide clears the drag OnUpdate")
+    -- The lost-mouse-up case: the button is simply no longer held when
+    -- the tick runs, and the tick stops itself (review leg, Dec 11).
+    local origBtn = rawget(_G, "IsMouseButtonDown")
+    _G.IsMouseButtonDown = function() return false end
+    if type(onDown) == "function" then onDown(model, "LeftButton") end
+    check(type(model:GetScript("OnUpdate")) == "function",
+      "G5. (setup) drag installed again for the self-stop leg")
+    local tick = model:GetScript("OnUpdate")
+    if type(tick) == "function" then tick(model) end
+    check(model:GetScript("OnUpdate") == nil,
+      "G5. The drag tick stops itself when the button is no longer held")
+    _G.IsMouseButtonDown = origBtn
     _G.GetCursorPosition = origCursor
   end
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- H. PROFESSIONS BEYOND FOUR + THE FOURTH SUGGESTION (audit V6 + V17)
 if failed == 0 then
   print(string.format("hearth_home_spec: %d check(s), 0 failed", checks))
   print("hearth_home_spec: ok")
