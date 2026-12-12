@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Pack Settings tooltips fire again.** In v0.4.8-beta no tooltip showed anywhere on the Pack Settings page, though the handlers and `T.Tooltip` tested green. Two compounding causes: the kit checkbox's label — the part of the row a player actually hovers — is a FontString outside the 24×24 box's hit rect, and a FontString is never a mouse target, so hovering the words entered nothing; and the kit checkbox never stated its mouse, relying on its frame kind's default (the pack's client model is born with mouse on Buttons only, so in the model the box owned no point at all — the window's background catcher answered instead). The kit checkbox now enables its mouse explicitly and extends its hit rect over its label (so the words hover and click as part of the control); the Gear-for and Off-spec row frames take the same hover for their labels, and the Gear-for row gains the second anchor point that gives it a width to own. A new spec (pack_settings_tooltip) drives the real panel through the client model's hit-testing — it fails on the old code at the ownership question for every row.
+
 ## [0.4.8-beta] - 2026-12-12
 
 ### Fixed

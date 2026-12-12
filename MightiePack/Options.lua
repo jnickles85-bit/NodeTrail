@@ -369,6 +369,9 @@ local function buildModuleRows()
         if not boxes.GearFor then
           local btn = nil
           if type(boxes.GearForRow) == "table" and type(T.Dropdown) == "function" then
+            local function gearForTip(self)
+              tip(self, "Gear for", "Which spec Touchstone scores and gates gear for, using that spec's Wowhead stat priority. Auto follows your current talents. A chosen spec wins over talents and over /up role. Tanks default to Wowhead's Balanced list (or Defensive for Feral Bear); other variants are in this list.")
+            end
             local dd = T.Dropdown(boxes.GearForRow, {
               width = T.size.gearForW,
               getLabel = function()
@@ -388,9 +391,7 @@ local function buildModuleRows()
                 applyGearFor(entry.value)
                 refreshGearForButton()
               end,
-              onEnter = function(self)
-                tip(self, "Gear for", "Which spec Touchstone scores and gates gear for, using that spec's Wowhead stat priority. Auto follows your current talents. A chosen spec wins over talents and over /up role. Tanks default to Wowhead's Balanced list (or Defensive for Feral Bear); other variants are in this list.")
-              end,
+              onEnter = gearForTip,
               onLeave = function()
                 hideTip()
               end,
@@ -399,6 +400,15 @@ local function buildModuleRows()
               gearForDD = dd
               btn = dd.button
             end
+            -- The row band answers the hover too, not only the face:
+            -- the "Gear for" words are a FontString (never a mouse
+            -- target), and a settings row whose label is dead to the
+            -- mouse reads as a row with no tooltip at all.
+            call(boxes.GearForRow, "EnableMouse", true)
+            call(boxes.GearForRow, "SetScript", "OnEnter", gearForTip)
+            call(boxes.GearForRow, "SetScript", "OnLeave", function()
+              hideTip()
+            end)
           end
           if type(btn) == "table" then
             call(btn, "SetSize", T.size.gearForW, T.space.lg)
@@ -410,6 +420,12 @@ local function buildModuleRows()
           call(row, "ClearAllPoints")
           call(row, "SetPoint", "TOPLEFT", moduleCard, "TOPLEFT",
             pad + T.size.subIndent, -y)
+          -- A second point, deliberately: a one-point row has no
+          -- width, and a widthless frame owns no mouse — the row's
+          -- hover band (its OnEnter tooltip) needs the card's inner
+          -- width stated, the shape the feature rows already have.
+          call(row, "SetPoint", "TOPRIGHT", moduleCard, "TOPRIGHT",
+            -pad, -y)
           if showGear then call(row, "Show") else call(row, "Hide") end
         end
         if type(lab) == "table" then
@@ -618,6 +634,9 @@ local function buildXpSection()
   if type(offSpecRow) == "table" and not offSpecBtn then
     local btn = nil
     if type(T.Dropdown) == "function" then
+      local function offSpecTip(self)
+        tip(self, "Off-spec", "Optional second spec for this character (also /mp offspec <spec|off>). When an item is not a Main-spec upgrade, tooltips call out Off-spec upgrades and trade-offs so hybrids do not vendor off-spec gear. Applies live.")
+      end
       local dd = T.Dropdown(offSpecRow, {
         width = T.size.gearForW,
         getLabel = function() return offSpecLabelText() end,
@@ -650,9 +669,7 @@ local function buildXpSection()
           end
           refreshOffSpecButton()
         end,
-        onEnter = function(self)
-          tip(self, "Off-spec", "Optional second spec for this character (also /mp offspec <spec|off>). When an item is not a Main-spec upgrade, tooltips call out Off-spec upgrades and trade-offs so hybrids do not vendor off-spec gear. Applies live.")
-        end,
+        onEnter = offSpecTip,
         onLeave = function()
           hideTip()
         end,
@@ -661,6 +678,13 @@ local function buildXpSection()
         offSpecDD = dd
         btn = dd.button
       end
+      -- The row band answers the hover too, not only the face (the
+      -- "Off-spec" words are a FontString, never a mouse target).
+      call(offSpecRow, "EnableMouse", true)
+      call(offSpecRow, "SetScript", "OnEnter", offSpecTip)
+      call(offSpecRow, "SetScript", "OnLeave", function()
+        hideTip()
+      end)
     end
     if type(btn) == "table" then
       call(btn, "SetSize", T.size.gearForW, T.space.lg)
