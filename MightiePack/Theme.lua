@@ -443,6 +443,7 @@ T.chatPrefixDev = "|cffff6b6bMightiePack dev|r: "
 T.alpha = {
   ringInner = 0.45,   -- the window ring's inner hairline, dimmed against the outer
   shadow = 0.85,      -- label drop shadow, ordinary labels (audit A-09)
+  disabled = 0.55,    -- a disabled kit button's dim (audit A-06)
   shadowStrong = 1,   -- label drop shadow, display/heading labels (audit A-09)
   tileLeather = 0.50, -- the Lodge leather field over the window fill (audit A-09)
   tileWood = 0.55,    -- the Lodge wood field over the sidebar fill (audit A-09)
@@ -1189,26 +1190,78 @@ function T.Button(parent, text, opts)
     btn._label = fs
   end
   call(btn, "SetText", text or "")
-  local function paint(bgTok, edgeTok, textTok)
+  -- State paints (audit Hark-A-06): a button is a small state machine —
+  -- base, hover, pushed (the mouse held down on it) and disabled — and
+  -- every script below only moves the state and repaints, so the faces
+  -- can never disagree about which one is showing. Disabled wins over
+  -- everything: a disabled button neither hover-lights nor presses,
+  -- where before it looked identical to an active one.
+  local state = { hovered = false, pressed = false, disabled = false }
+  local function paint(bgTok, edgeTok, textTok, alphaScale)
+    local k = alphaScale or 1
     local br, bg, bb, ba = T.R(bgTok)
-    call(btn, "SetBackdropColor", br, bg, bb, ba)
+    call(btn, "SetBackdropColor", br, bg, bb, ba * k)
     local er, eg, eb, ea = T.R(edgeTok)
-    call(btn, "SetBackdropBorderColor", er, eg, eb, ea)
+    call(btn, "SetBackdropBorderColor", er, eg, eb, ea * k)
     if type(fs) == "table" then
       local tr, tg, tb, ta = T.R(textTok)
-      call(fs, "SetTextColor", tr, tg, tb, ta)
+      call(fs, "SetTextColor", tr, tg, tb, ta * k)
+    end
+    if type(btn._sheen) == "table" then
+      call(btn._sheen, "SetAlpha", T.alpha.sheen * k)
+    end
+  end
+  local function repaint()
+    if state.disabled then
+      paint(baseBg, baseEdge, "textMuted", T.alpha.disabled)
+    elseif state.pressed then
+      paint(baseBg, hoverEdge, hoverText)
+    elseif state.hovered then
+      paint(hoverBg, hoverEdge, hoverText)
+    else
+      paint(baseBg, baseEdge, baseText)
     end
   end
   if type(opts.onClick) == "function" then
     call(btn, "SetScript", "OnClick", opts.onClick)
   end
   call(btn, "SetScript", "OnEnter", function(self)
-    paint(hoverBg, hoverEdge, hoverText)
+    state.hovered = true
+    repaint()
     if type(opts.onEnter) == "function" then opts.onEnter(self) end
   end)
   call(btn, "SetScript", "OnLeave", function(self)
-    paint(baseBg, baseEdge, baseText)
+    state.hovered = false
+    state.pressed = false
+    repaint()
     if type(opts.onLeave) == "function" then opts.onLeave(self) end
+  end)
+  call(btn, "SetScript", "OnMouseDown", function()
+    state.pressed = true
+    repaint()
+  end)
+  call(btn, "SetScript", "OnMouseUp", function()
+    state.pressed = false
+    repaint()
+  end)
+  -- Hidden mid-press (a page switch under the mouse) never gets its
+  -- OnLeave or OnMouseUp: clear both flags or the pushed border sticks
+  -- to the next hover.
+  call(btn, "SetScript", "OnHide", function()
+    state.pressed = false
+    state.hovered = false
+    repaint()
+  end)
+  -- OnEnable / OnDisable fire when a Button is enabled or disabled.
+  -- Installed through the guarded call, so a client without those
+  -- handlers simply never repaints for them — the button still works.
+  call(btn, "SetScript", "OnDisable", function()
+    state.disabled = true
+    repaint()
+  end)
+  call(btn, "SetScript", "OnEnable", function()
+    state.disabled = false
+    repaint()
   end)
   return btn
 end
