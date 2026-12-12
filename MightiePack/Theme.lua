@@ -12,6 +12,7 @@
 --   colour     T.Brand() (the body's own table) + T.pack (our four-component
 --              tokens, DERIVED from the brand at load, never re-typed)
 --   fonts      T.font   — the client's font objects, by name
+--   heading    T.headingFont — the one shipped face (EB Garamond), headings only
 --   spacing    T.space  — one 8px grid, named
 --   sizes      T.size   — window, bands, rows, insets
 --   textures   T.tex    — the two or three the window may draw with
@@ -332,7 +333,8 @@ end
 --- shadow. The drawing's weight therefore comes from SIZE and COLOUR — the
 --- verdict word carries the colour, the name carries the size — which is the
 --- information design the owner stated. The path is read from the client's own
---- font object, so the pack never ships or names a font file.
+--- font object, so T.SetFont never names a font file. (The one shipped
+--- face, for headings only, is T.headingFont below.)
 function T.SetFont(fs, size, flags)
   if type(fs) ~= "table" or type(size) ~= "number" then return false end
   -- GetFont is read directly, NOT through T.call: the helper keeps only the
@@ -344,6 +346,33 @@ function T.SetFont(fs, size, flags)
   local ok, path, _, baseFlags = pcall(fs.GetFont, fs)
   if not ok or type(path) ~= "string" or path == "" then return false end
   return T.call(fs, "SetFont", path, size, flags or baseFlags or "")
+end
+
+--- The heading serif, named once (audit Hark-A-11). The pack ships this
+--- face (Fonts/, OFL) and the vendored side already reads the same file
+--- through SF.HeadingFontPath; pack page titles take it here so Home and
+--- Gear Radar headings match the Touchstone pages instead of the window
+--- swapping faces between tabs. Garamond's x-height runs small next to
+--- the client's faces, so headings take +2 to hold their visual size —
+--- the vendored painter's rule, mirrored. Unlike T.SetFont above (which
+--- restyles a label in the client's own face), this one names the file:
+--- the serif IS the pack's file, by design.
+T.fontFiles = { heading = "EBGaramond-SemiBold.ttf" }
+function T.FontPath(name)
+  if type(name) ~= "string" or name == "" then return nil end
+  return "Interface\\AddOns\\" .. tostring(pkg.addonName or "MightiePack")
+    .. "\\Fonts\\" .. name
+end
+T.headingFont = T.FontPath(T.fontFiles.heading)
+function T.HeadingFont(fs)
+  if type(fs) ~= "table" or type(fs.SetFont) ~= "function" then return false end
+  local size = 14
+  if type(fs.GetFont) == "function" then
+    local ok, _, s2 = pcall(fs.GetFont, fs)
+    if ok and type(s2) == "number" and s2 > 0 then size = s2 end
+  end
+  local ok, set = pcall(fs.SetFont, fs, T.headingFont, size + 2, "")
+  return ok and set ~= false
 end
 
 -- The vendored body reads this global (through UpgradesTab's patch) to take the
@@ -1282,6 +1311,7 @@ function T.PageHeader(parent, opts)
   local title = T.Text(parent, "display", opts.titleColor or "text",
     opts.title or "")
   if type(title) == "table" then
+    T.HeadingFont(title)
     call(title, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 0, -T.space.xs)
   end
   out.title = title
