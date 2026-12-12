@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Page switching hides through one seam (audit Qwen-V13).** The hide-everything half of a page switch — fallback label, vendored main frame, both pack pages — was written three times: the tab renderer, the `SF.ShowMain` seam and `W.SelectPage` each carried their own copy, so a fourth surface sharing the host would have meant a fourth list to keep in step. All three now call one `hideHostSurfaces()` and show their own target. No behaviour change: the same surfaces hide on every switch, proven by the existing tab-click and routing specs.
+
 ## [0.4.7-beta] - 2026-12-12
 
 ### Fixed
