@@ -366,8 +366,12 @@ resetCalls()
 XO.Scan()
 check(calls.judge > 0,
   "31. A-24: once the data lands the rewards re-judge — the UNKNOWNs were not memoised")
-check(#XO.cache.upgrades > 0,
-  "32. A-24: the warm scan claims the upgrades the cold scan could not see")
+local warmHas9001 = false
+for _, u in ipairs(XO.cache.upgrades) do
+  if u.itemID == 9001 then warmHas9001 = true end
+end
+check(warmHas9001,
+  "32. A-24: the warm scan claims the judged upgrade (9001) the cold scan could not see")
 ChestAdvisor._judgeEpoch = 0
 
 if failed == 0 then
