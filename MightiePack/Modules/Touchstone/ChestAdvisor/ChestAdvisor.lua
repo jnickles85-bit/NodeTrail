@@ -414,12 +414,47 @@ local function totalsProvablyUnchanged(why)
 	return false
 end
 
+-- Bruce-P2 (audit, Dec 11): the fail-closed combat read, duplicated at
+-- this layer on purpose. The debounced totals pass below re-checks
+-- combat itself before invalidating and scanning, instead of resting
+-- entirely on scan()'s own deferral — a read that throws is combat,
+-- exactly as scan() rules it.
+local function totalsCombatNow()
+	if type(InCombatLockdown) == "function" then
+		local ok, v = pcall(InCombatLockdown)
+		if not ok or v then return true end
+	end
+	if type(UnitAffectingCombat) == "function" then
+		local ok, v = pcall(UnitAffectingCombat, "player")
+		if not ok or v then return true end
+	end
+	return false
+end
+
 local totalsGen = 0
 ChestAdvisor._invalidateTotals = function(why)
 	totalsGen = totalsGen + 1
 	local myGen = totalsGen
 	local function pass()
 		if myGen ~= totalsGen then return end
+		-- Bruce-P2 (audit, Dec 11; shape corrected on Hark's review):
+		-- combat re-check at THIS layer — but only the SCAN defers.
+		-- The judgement invalidation runs on time, in combat too: the
+		-- epoch invariant (the _invalidateJudgements header) is that a
+		-- row judged against old totals is never SERVED, and deferring
+		-- the invalidation would leave stale verdicts on the tooltip,
+		-- the chips and GearAPI for the whole fight. The scan defers
+		-- through scan()'s own _scanDeferred path, exactly as a direct
+		-- call does — markers cleared, regen arm runs it — and the
+		-- totals compare is skipped because readTotals refuses in
+		-- combat, so it could only answer false anyway.
+		if totalsCombatNow() then
+			ChestAdvisor._invalidateJudgements(why)
+			if type(ChestAdvisor.scan) == "function" then
+				ChestAdvisor.scan()
+			end
+			return
+		end
 		if totalsProvablyUnchanged(why) then return end
 		ChestAdvisor._invalidateJudgements(why)
 		if type(ChestAdvisor.scan) == "function" then
@@ -8719,9 +8754,10 @@ end
 --     the icon+name and never silently hides which items they are. The tail past
 --     TOAST_MAX is a stated drop, counted (toastDropped / toastState), not hidden.
 --
--- No new art (AC-H): the panel is the CLIENT's own TooltipBackdropTemplate (the
--- shipped UI-Tooltip-Background / UI-Tooltip-Border nine-slice), the icon is the
--- item's real client icon (C_Item.GetItemIconByID), and the arrow overlay reuses
+-- No new art (AC-H): the panel is a plain BackdropTemplate wearing the
+-- pack's flat WHITE8x8 kit (audit Bruce-V3 retired the client's
+-- UI-Tooltip nine-slice it shipped with), the icon is the item's real
+-- client icon (C_Item.GetItemIconByID), and the arrow overlay reuses
 -- the existing marker.tga — the same visual grammar as the slot marker.
 -- The toast is its own scope (Lua 5.1 main-chunk local cap is 200).
 -- Scan and /up toast bind the two functions published at the bottom.
@@ -9287,7 +9323,7 @@ end
 
 local function buildToastFrame()
 	local f = CreateFrame("Button", "ChestAdvisorToast", UIParent,
-		"TooltipBackdropTemplate")
+		"BackdropTemplate")
 	if type(f) ~= "table" then error("toast frame was not created") end
 	-- Hidden until the build finishes. CreateFrame shows the frame, and a
 	-- throw later (OnClick on a plain Frame, a missing font) used to leave
@@ -9301,11 +9337,16 @@ local function buildToastFrame()
 	-- and the shipped default otherwise.
 	applyToastPosition(f)
 	if type(f.SetBackdrop) == "function" then
+		-- Audit Bruce-V3: the toast wears the pack's flat WHITE8x8 kit —
+		-- the same backdrop shape UI.lua's applyBackdrop uses — not the
+		-- legacy UI-Tooltip nine-slice, the last DialogBox-family art on
+		-- a pack surface. The near-black fill and the accent border below
+		-- are unchanged; only the sliced art is retired.
 		f:SetBackdrop({
-			bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-			edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-			tile = true, tileSize = 16, edgeSize = 14,
-			insets = { left = 4, right = 4, top = 4, bottom = 4 },
+			bgFile = "Interface\\Buttons\\WHITE8x8",
+			edgeFile = "Interface\\Buttons\\WHITE8x8",
+			tile = false, tileSize = 0, edgeSize = 1,
+			insets = { left = 1, right = 1, top = 1, bottom = 1 },
 		})
 		f:SetBackdropColor(0.05, 0.05, 0.05, 0.86)
 	end

@@ -212,7 +212,7 @@ local function ensurePanel()
       call(wm, "SetSize", 44, 44)
       call(wm, "SetPoint", "TOPRIGHT", colHost, "TOPRIGHT", 0, 0)
       call(wm, "SetTexture", T.MediaPath("crest.tga"))
-      call(wm, "SetAlpha", 0.16)
+      call(wm, "SetAlpha", T.alpha.watermark)
     end
   end
 
@@ -541,13 +541,13 @@ function TAB.Refresh(snapshotOverride, modelStale)
     end
   end
 
-  -- Character header + class color
+  -- Character header + class color (through the theme's one sanctioned
+  -- class-colour read, audit A-09)
   call(charNameFS, "SetText", tostring(snap.name or "Adventurer"))
-  local classColors = rawget(_G, "RAID_CLASS_COLORS")
-  local cc = (type(classColors) == "table" and type(snap.classToken) == "string")
-    and classColors[snap.classToken] or nil
-  if type(cc) == "table" and type(cc.r) == "number" and type(cc.g) == "number" and type(cc.b) == "number" then
-    call(charNameFS, "SetTextColor", cc.r, cc.g, cc.b, 1)
+  local cr, cg, cb
+  if type(T.ClassColor) == "function" then cr, cg, cb = T.ClassColor(snap.classToken) end
+  if type(cr) == "number" then
+    call(charNameFS, "SetTextColor", cr, cg, cb, 1)
   else
     setTextColor(charNameFS, "hearthCream")
   end
