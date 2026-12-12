@@ -346,6 +346,27 @@ function T.SetFont(fs, size, flags)
   return T.call(fs, "SetFont", path, size, flags or baseFlags or "")
 end
 
+--- The heading serif, named once (audit Hark-A-11). The pack ships this
+--- face (Fonts/, OFL) and the vendored side already reads the same file
+--- through SF.HeadingFontPath; pack page titles take it here so Home and
+--- Gear Radar headings match the Touchstone pages instead of the window
+--- swapping faces between tabs. Garamond's x-height runs small next to
+--- the client's faces, so headings take +2 to hold their visual size —
+--- the vendored painter's rule, mirrored. Unlike T.SetFont above (which
+--- restyles a label in the client's own face), this one names the file:
+--- the serif IS the pack's file, by design.
+T.headingFont = "Interface\\AddOns\\MightiePack\\Fonts\\EBGaramond-SemiBold.ttf"
+function T.HeadingFont(fs)
+  if type(fs) ~= "table" or type(fs.SetFont) ~= "function" then return false end
+  local size = 14
+  if type(fs.GetFont) == "function" then
+    local ok, _, s2 = pcall(fs.GetFont, fs)
+    if ok and type(s2) == "number" and s2 > 0 then size = s2 end
+  end
+  local ok = pcall(fs.SetFont, fs, T.headingFont, size + 2, "")
+  return ok
+end
+
 -- The vendored body reads this global (through UpgradesTab's patch) to take the
 -- item list's metrics from here instead of carrying a second set of numbers.
 -- A plain addon-scoped global, published at load, so it does not depend on the
@@ -1282,6 +1303,7 @@ function T.PageHeader(parent, opts)
   local title = T.Text(parent, "display", opts.titleColor or "text",
     opts.title or "")
   if type(title) == "table" then
+    T.HeadingFont(title)
     call(title, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 0, -T.space.xs)
   end
   out.title = title
@@ -1314,4 +1336,108 @@ function T.PageHeader(parent, opts)
     out.bodyTop = ruleY - T.space.xs + T.space.sm
   end
   return out
+end
+
+--- ── The scroll list (audit Hark-A-18 / A-03, Bruce-V4) ──────────────────
+--- One scrolling surface for the window's lists: a ScrollFrame, its child,
+--- the wheel (stepped, clamped to a range the caller states from what it
+--- actually painted — never the child's pooled height), and the cue the
+--- lists never had: a slim track and thumb at the frame's right edge,
+--- parented to the frame so they stay put while the child moves. The
+--- thumb shows the viewport's share of the content and where in it the
+--- reader sits; when everything fits, the cue hides. Callers keep their
+--- own anchoring and range maths; the widget owns the mechanics and the
+--- cue. Every client call is guarded — a surface that cannot be built
+--- returns nil and the caller keeps its no-scroll fallback, the shape the
+--- lists were originally built with.
+function T.ScrollList(parent, opts)
+  if type(parent) ~= "table" then return nil end
+  opts = opts or {}
+  local step = type(opts.step) == "number" and opts.step or 24
+  local frame = T.NewFrame("ScrollFrame", nil, parent)
+  if type(frame) ~= "table" then return nil end
+  local child = T.NewFrame("Frame", nil, frame)
+  if type(child) == "table" then
+    if type(frame.SetScrollChild) == "function" then
+      pcall(frame.SetScrollChild, frame, child)
+    end
+  else
+    child = nil
+  end
+  local h = { frame = frame, child = child, max = 0 }
+  local track = T.Swatch(frame, "cardLine", T.space.xs / 2, 1)
+  local thumb = T.Swatch(frame, "textMuted", T.space.xs / 2, 1)
+  if type(track) == "table" then
+    call(track, "SetPoint", "TOPRIGHT", frame, "TOPRIGHT", -T.space.xs, 0)
+    call(track, "SetPoint", "BOTTOMRIGHT", frame, "BOTTOMRIGHT", -T.space.xs, 0)
+  end
+  local function viewH()
+    if type(frame.GetHeight) == "function" then
+      local ok, v = pcall(frame.GetHeight, frame)
+      if ok and type(v) == "number" and v > 0 then return v end
+    end
+    return 0
+  end
+  function h:GetOffset()
+    if type(frame.GetVerticalScroll) == "function" then
+      local ok, v = pcall(frame.GetVerticalScroll, frame)
+      if ok and type(v) == "number" then return v end
+    end
+    return 0
+  end
+  function h:Paint()
+    local vh = viewH()
+    if type(track) ~= "table" or type(thumb) ~= "table" then return end
+    if h.max <= 0 or vh <= 0 then
+      call(track, "Hide")
+      call(thumb, "Hide")
+      return
+    end
+    call(track, "Show")
+    call(thumb, "Show")
+    local th = (vh * vh) / (vh + h.max)
+    if th < 18 then th = 18 end
+    if th > vh then th = vh end
+    local off = self:GetOffset()
+    if off < 0 then off = 0 end
+    if off > h.max then off = h.max end
+    call(thumb, "SetHeight", th)
+    call(thumb, "ClearAllPoints")
+    call(thumb, "SetPoint", "TOPRIGHT", frame, "TOPRIGHT",
+      -T.space.xs, -(off / h.max) * (vh - th))
+  end
+  function h:Sync()
+    self:Paint()
+  end
+  function h:SetOffset(pos)
+    pos = tonumber(pos) or 0
+    if pos < 0 then pos = 0 end
+    if pos > h.max then pos = h.max end
+    if type(frame.SetVerticalScroll) == "function" then
+      pcall(frame.SetVerticalScroll, frame, pos)
+    end
+    self:Paint()
+    if type(opts.onScroll) == "function" then opts.onScroll(pos) end
+    return pos
+  end
+  function h:SetRange(maxPos)
+    h.max = math.max(0, tonumber(maxPos) or 0)
+    if self:GetOffset() > self.max then
+      self:SetOffset(self.max)
+    else
+      self:Paint()
+    end
+  end
+  function h:SetContent(w2, h2)
+    if type(child) == "table" then call(child, "SetSize", w2, h2) end
+  end
+  if type(frame.EnableMouseWheel) == "function"
+    and type(frame.SetScript) == "function" then
+    pcall(frame.EnableMouseWheel, frame, true)
+    pcall(frame.SetScript, frame, "OnMouseWheel", function(_, delta)
+      h:SetOffset(h:GetOffset() - (tonumber(delta) or 0) * step)
+    end)
+  end
+  h:Paint()
+  return h
 end
