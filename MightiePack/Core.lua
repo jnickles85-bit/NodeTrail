@@ -166,7 +166,7 @@ function pkg.WatchEvents(spec)
   end
   if type(boot.SetScript) ~= "function" then return end
   pcall(boot.SetScript, boot, "OnEvent", function(_, event, arg1)
-    if event ~= "ADDON_LOADED" or arg1 ~= pkg.addonName then return end
+    if event ~= "ADDON_LOADED" or arg1 ~= (pkg.addonName or "MightiePack") then return end
     if type(spec.onLoaded) == "function" then spec.onLoaded() end
     local okE, evf = pcall(cf, "Frame")
     if okE and type(evf) == "table" and type(evf.RegisterEvent) == "function" then
