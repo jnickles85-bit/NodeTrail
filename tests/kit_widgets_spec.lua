@@ -142,6 +142,77 @@ if type(T) == "table" and type(T.Bar) == "function" then
   check(bar.fills[1]._w == 200, "a full segment spans the inner width")
 end
 
+-- ── The dropdown ────────────────────────────────────────────────────────
+if type(T) == "table" and type(T.Dropdown) == "function" then
+  local parent = newWidget("Frame")
+  local current = "off"
+  local picked = {}
+  local dd = T.Dropdown(parent, {
+    width = 220,
+    getLabel = function() return current == "off" and "Off" or "Holy" end,
+    getOptions = function()
+      return {
+        { value = "off", label = "Off", current = current == "off" },
+        { value = "holy", label = "Holy", current = current == "holy" },
+      }
+    end,
+    onSelect = function(entry)
+      picked[#picked + 1] = entry.value
+      current = entry.value
+    end,
+  })
+  check(type(dd) == "table" and type(dd.button) == "table",
+    "the dropdown builds its face")
+  check(dd.button._label._text == "Off",
+    "the face carries exactly the current choice (the caret is separate)")
+  check(type(dd.menu) == "table" and dd.menu._shown == false,
+    "the menu starts closed")
+  dd.button._scripts.OnClick(dd.button)
+  check(dd.menu._shown == true, "clicking the face opens the menu")
+  -- Choosing a row: the pick lands, the menu closes, the face restates.
+  local rowHoly = dd.rows and dd.rows[2]
+  check(type(rowHoly) == "table" and rowHoly._entry ~= nil
+    and rowHoly._entry.value == "holy", "the menu built a row per option")
+  if type(rowHoly) == "table" and type(rowHoly._scripts.OnClick) == "function" then
+    rowHoly._scripts.OnClick(rowHoly)
+  end
+  check(picked[1] == "holy", "clicking a row selects its value")
+  check(dd.menu._shown == false, "selecting a row closes the menu")
+  check(dd.button._label._text == "Holy", "the face restates the new choice")
+  -- Reopening marks the current row.
+  dd.button._scripts.OnClick(dd.button)
+  check(dd.menu._shown == true, "the face reopens the menu")
+  check(type(dd.rows[2]._label) == "table"
+    and dd.rows[2]._label._text == "> Holy",
+    "the current row is marked on reopen (got "
+    .. tostring(dd.rows[2]._label and dd.rows[2]._label._text) .. ")")
+  dd.button._scripts.OnClick(dd.button)
+  check(dd.menu._shown == false, "clicking the face again closes the menu")
+  dd:Refresh()
+  check(dd.button._label._text == "Holy", "refresh restates the face")
+  -- Hiding the face closes its menu and clears the open state.
+  dd.button._scripts.OnClick(dd.button)
+  check(dd.menu._shown == true, "menu open before the face hides")
+  if type(dd.button._scripts.OnHide) == "function" then
+    dd.button._scripts.OnHide(dd.button)
+  end
+  check(dd.menu._shown == false, "hiding the face closes the menu")
+  -- Opening one dropdown closes another.
+  local dd2 = T.Dropdown(newWidget("Frame"), {
+    width = 220,
+    getLabel = function() return "Two" end,
+    getOptions = function() return { { value = "x", label = "X" } } end,
+    onSelect = function() end,
+  })
+  dd.button._scripts.OnClick(dd.button)
+  check(dd.menu._shown == true, "first menu open")
+  if type(dd2) == "table" then
+    dd2.button._scripts.OnClick(dd2.button)
+    check(dd2.menu._shown == true and dd.menu._shown == false,
+      "opening the second dropdown closes the first")
+  end
+end
+
 -- ── The checkbox's backdrop needs its template (review, batch 5) ────────
 -- On the client, SetBackdrop exists only on frames built with
 -- BackdropTemplate. This leg swaps in a CreateFrame that honours that

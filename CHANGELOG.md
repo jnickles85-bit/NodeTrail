@@ -33,6 +33,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 - **The bug / idea popup joins the kit (audit Hark-A-15, Qwen-V11, Hark-A-05).** The popup's Close button was a raw `UIPanelButtonTemplate` — the one the 0.4.2 pass missed — and its edit box was a raw construction with the font workaround inline. The Close button is a `T.Button` now, and the edit box is `T.EditBox`: a new kit widget owning the font cascade a templateless box needs on this client (font object, else the box's own file at the token size), the text colour and the escape plumbing. The popup's backdrop alpha and the edit font size are stated once each, as theme tokens. Without the theme (a harness shape, never the shipped order) the popup keeps its raw fallbacks, as it always has.
 
+### Fixed
+
+- **Real dropdowns for Gear-for and Off-spec (audit Hark-A-02).** Both Pack Settings controls were click-to-cycle buttons — the only way to reach the third choice was clicking past the second. They are `T.Dropdown` now: a kit button carrying the current choice and a caret, opening a menu of every choice with the current one marked, the way Touchstone's own settings dropdown reads. The cycle functions are gone; the choices, the tooltips and the live application are unchanged.
+
 ## [0.4.7-beta] - 2026-12-12
 
 ### Fixed

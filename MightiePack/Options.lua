@@ -123,26 +123,15 @@ local function setButtonLabel(btn, text)
   end
 end
 
+local gearForDD
 local function refreshGearForButton()
+  if type(gearForDD) == "table" and type(gearForDD.Refresh) == "function" then
+    gearForDD:Refresh()
+    return
+  end
   local btn = boxes.GearFor
   if not btn then return end
   setButtonLabel(btn, gearForLabelFor(currentGearForKey()))
-end
-
-local function cycleGearFor()
-  local choices = gearForChoices()
-  if #choices == 0 then return end
-  local want = currentGearForKey()
-  local idx = 1
-  for i, c in ipairs(choices) do
-    if (c.key == nil and want == nil) or (c.key ~= nil and c.key == want) then
-      idx = i
-      break
-    end
-  end
-  local nxt = choices[(idx % #choices) + 1]
-  applyGearFor(nxt and nxt.key or nil)
-  refreshGearForButton()
 end
 
 local function touchstoneOn()
@@ -372,9 +361,27 @@ local function buildModuleRows()
           boxes.GearForLabel = label(boxes.GearForRow, "body", "textMuted", "Gear for")
         end
         if not boxes.GearFor then
-          local btn = type(boxes.GearForRow) == "table"
-            and makeButton(boxes.GearForRow, "Auto", {
-              onClick = function() cycleGearFor() end,
+          local btn = nil
+          if type(boxes.GearForRow) == "table" and type(T.Dropdown) == "function" then
+            local dd = T.Dropdown(boxes.GearForRow, {
+              width = T.size.gearForW,
+              getLabel = function()
+                return gearForLabelFor(currentGearForKey())
+              end,
+              getOptions = function()
+                local cur = currentGearForKey()
+                local out = {}
+                for _, c in ipairs(gearForChoices()) do
+                  out[#out + 1] = { value = c.key, label = c.label,
+                    current = (c.key == nil and cur == nil)
+                      or (c.key ~= nil and c.key == cur) }
+                end
+                return out
+              end,
+              onSelect = function(entry)
+                applyGearFor(entry.value)
+                refreshGearForButton()
+              end,
               onEnter = function(self)
                 if not GameTooltip then return end
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -386,7 +393,12 @@ local function buildModuleRows()
               onLeave = function()
                 if GameTooltip then GameTooltip:Hide() end
               end,
-            }) or nil
+            })
+            if type(dd) == "table" then
+              gearForDD = dd
+              btn = dd.button
+            end
+          end
           if type(btn) == "table" then
             call(btn, "SetSize", T.size.gearForW, T.space.lg)
             boxes.GearFor = btn
@@ -457,14 +469,21 @@ local function questRewardsOn()
   return true
 end
 
-local function refreshOffSpecButton()
-  if type(offSpecBtn) ~= "table" then return end
-  local text = "Off"
+local offSpecDD
+local function offSpecLabelText()
   if type(pkg.OffSpec) == "table" and type(pkg.OffSpec.Label) == "function" then
     local ok, lbl = pcall(pkg.OffSpec.Label)
-    if ok and type(lbl) == "string" and lbl ~= "" then text = lbl end
+    if ok and type(lbl) == "string" and lbl ~= "" then return lbl end
   end
-  setButtonLabel(offSpecBtn, text)
+  return "Off"
+end
+local function refreshOffSpecButton()
+  if type(offSpecDD) == "table" and type(offSpecDD.Refresh) == "function" then
+    offSpecDD:Refresh()
+    return
+  end
+  if type(offSpecBtn) ~= "table" then return end
+  setButtonLabel(offSpecBtn, offSpecLabelText())
 end
 pkg.RefreshOffSpecUI = refreshOffSpecButton
 
@@ -611,25 +630,57 @@ local function buildXpSection()
     end
   end
   if type(offSpecRow) == "table" and not offSpecBtn then
-    local btn = makeButton(offSpecRow, "Off", {
-      onClick = function()
-        if type(pkg.OffSpec) == "table" and type(pkg.OffSpec.Cycle) == "function" then
-          pcall(pkg.OffSpec.Cycle)
-        end
-        refreshOffSpecButton()
-      end,
-      onEnter = function(self)
-        if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Off-spec")
-        local wr, wg, wb = T.R("text")
-        GameTooltip:AddLine("Optional second spec for this character (also /mp offspec <spec|off>). When an item is not a Main-spec upgrade, tooltips call out Off-spec upgrades and trade-offs so hybrids do not vendor off-spec gear. Applies live.", wr, wg, wb, true)
-        GameTooltip:Show()
-      end,
-      onLeave = function()
-        if GameTooltip then GameTooltip:Hide() end
-      end,
-    })
+    local btn = nil
+    if type(T.Dropdown) == "function" then
+      local dd = T.Dropdown(offSpecRow, {
+        width = T.size.gearForW,
+        getLabel = function() return offSpecLabelText() end,
+        getOptions = function()
+          local curKey = nil
+          if type(pkg.OffSpec) == "table"
+            and type(pkg.OffSpec.GetKey) == "function" then
+            local okK, k = pcall(pkg.OffSpec.GetKey)
+            if okK then curKey = k end
+          end
+          local out = { { value = "off", label = "Off",
+            current = curKey == nil } }
+          if type(pkg.OffSpec) == "table"
+            and type(pkg.OffSpec.SpecsForPlayer) == "function" then
+            local ok, list = pcall(pkg.OffSpec.SpecsForPlayer)
+            if ok and type(list) == "table" then
+              for _, e in ipairs(list) do
+                if type(e) == "table" and type(e.name) == "string" then
+                  out[#out + 1] = { value = e.key, label = e.name,
+                    current = curKey ~= nil and e.key == curKey }
+                end
+              end
+            end
+          end
+          return out
+        end,
+        onSelect = function(entry)
+          if type(pkg.OffSpec) == "table" and type(pkg.OffSpec.Set) == "function" then
+            pcall(pkg.OffSpec.Set, entry.value)
+          end
+          refreshOffSpecButton()
+        end,
+        onEnter = function(self)
+          if not GameTooltip then return end
+          GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+          GameTooltip:SetText("Off-spec")
+          local wr, wg, wb = T.R("text")
+          GameTooltip:AddLine("Optional second spec for this character (also /mp offspec <spec|off>). When an item is not a Main-spec upgrade, tooltips call out Off-spec upgrades and trade-offs so hybrids do not vendor off-spec gear. Applies live.", wr, wg, wb, true)
+          GameTooltip:Show()
+        end,
+        onLeave = function()
+          if GameTooltip then GameTooltip:Hide() end
+        end,
+      })
+      if type(dd) == "table" then
+        offSpecDD = dd
+        btn = dd.button
+      end
+    end
     if type(btn) == "table" then
       call(btn, "SetSize", T.size.gearForW, T.space.lg)
       call(btn, "SetPoint", "LEFT", offSpecLabel or offSpecRow, "RIGHT", T.space.sm, 0)
