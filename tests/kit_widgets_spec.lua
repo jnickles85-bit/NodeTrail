@@ -107,12 +107,16 @@ if type(T) == "table" and type(T.Checkbox) == "function" then
   cb:SetChecked(false)
   cb._scripts.OnClick(cb)
   check(clicks[2] == false, "an unclick reports the cleared state")
-  local baseEdge = cb._edge
+  local function sameColour(a, b)
+    return type(a) == "table" and type(b) == "table"
+      and a[1] == b[1] and a[2] == b[2] and a[3] == b[3] and a[4] == b[4]
+  end
   cb._scripts.OnEnter(cb)
-  check(cb._edge ~= baseEdge, "hover warms the box's edge")
+  check(sameColour(cb._edge, { T.R("cardLineHover") }),
+    "hover warms the box's edge to the hover token")
   cb._scripts.OnLeave(cb)
-  check(cb._edge == baseEdge or cb._edge[1] == baseEdge[1],
-    "leaving restores the resting edge")
+  check(sameColour(cb._edge, { T.R("cardLine") }),
+    "leaving restores the resting edge token")
 end
 
 if type(T) == "table" and type(T.Bar) == "function" then
@@ -136,6 +140,49 @@ if type(T) == "table" and type(T.Bar) == "function" then
   check(bar.fills[2]._shown == false, "an empty segment hides")
   bar:SetFill(1, 0, 1)
   check(bar.fills[1]._w == 200, "a full segment spans the inner width")
+end
+
+-- ── The checkbox's backdrop needs its template (review, batch 5) ────────
+-- On the client, SetBackdrop exists only on frames built with
+-- BackdropTemplate. This leg swaps in a CreateFrame that honours that
+-- rule, so a templateless checkbox would come back with no backdrop
+-- painted — the invisible unticked box.
+if type(T) == "table" and type(T.Checkbox) == "function" then
+  local realCreate = CreateFrame
+  CreateFrame = function(kind, name, parent, template)
+    local w = newWidget(kind)
+    w._kind, w._parent = kind, parent
+    if template == "BackdropTemplate" then
+      w.SetBackdrop = function(self, bd) self._backdrop = bd end
+      w.SetBackdropColor = function(self, r, g, b, a)
+        self._backdropColor = { r, g, b, a }
+      end
+      w.SetBackdropBorderColor = function(self, r, g, b, a)
+        self._edge = { r, g, b, a }
+      end
+    end
+    return w
+  end
+  local cbT = T.Checkbox(newWidget("Frame"), { label = "Templated" })
+  CreateFrame = realCreate
+  check(type(cbT) == "table" and type(cbT._backdrop) == "table",
+    "the checkbox is built with BackdropTemplate and paints its backdrop")
+end
+
+-- ── Bar segments clamp inside SetFill ────────────────────────────────────
+if type(T) == "table" and type(T.Bar) == "function" then
+  local barC = T.Bar(newWidget("Frame"), { width = 202, height = 14, fills = {
+    { token = "accentDim" }, { token = "xpSegment" } } })
+  if type(barC) == "table" then
+    barC:SetFill(2, 0.9, 0.5)
+    local tex = barC.fills[2]
+    check(type(tex) == "table" and math.abs(tex._w - 20) <= 1,
+      "SetFill clamps a segment that would run past the cavity (got "
+      .. tostring(tex and tex._w) .. ")")
+    barC:SetFill(1, -0.5, 0.25)
+    check(barC.fills[1]._w == math.floor(200 * 0.25),
+      "SetFill clamps a negative start to the cavity's left edge")
+  end
 end
 
 if failed > 0 then
