@@ -263,10 +263,20 @@ function C.Overlaps(a, b)
   return w > 0.01 and h > 0.01, w, h
 end
 
---- Is the point inside the rect?
+--- Is the point inside the rect? A frame's HIT rect is what answers
+--- here (the mouse's question): the painted rect adjusted by the
+--- frame's hit-rect insets, when it has any.
 function C.Contains(region, x, y)
   local r = C.Rect(region)
-  return x >= r.left and x <= r.right and y <= r.top and y >= r.bottom
+  local left, right, top, bottom = r.left, r.right, r.top, r.bottom
+  local h = type(region) == "table" and region.hitInsets or nil
+  if type(h) == "table" then
+    left = left + (h[1] or 0)
+    right = right - (h[2] or 0)
+    top = top - (h[3] or 0)
+    bottom = bottom + (h[4] or 0)
+  end
+  return x >= left and x <= right and y <= top and y >= bottom
 end
 
 -- ── Visibility ──────────────────────────────────────────────────────────────
@@ -405,6 +415,20 @@ local function newFrame(kind, name, parent, template)
     self.mouse = flag and true or false
   end
   function f:IsMouseEnabled() return self.mouse == true end
+  -- The client's hit-rect insets: the mouse's shape of a frame need not
+  -- be its painted shape (a checkbox's label is the classic case — the
+  -- box is 24 wide, the control answers for the words beside it).
+  -- Positive insets shrink the hit rect, negative ones grow it;
+  -- C.Contains applies them, so C.MouseOwnerAt answers with the same
+  -- shape the client hit-tests. Added for the Pack Settings tooltip
+  -- fix (the kit checkbox extends its hit rect over its label).
+  function f:SetHitRectInsets(l, r, t, b)
+    self.hitInsets = { l or 0, r or 0, t or 0, b or 0 }
+  end
+  function f:GetHitRectInsets()
+    local h = self.hitInsets or { 0, 0, 0, 0 }
+    return h[1], h[2], h[3], h[4]
+  end
   function f:EnableMouseWheel() end
   -- Card t_4e5ad8a4: clipping is the only thing that stops a scrolled content
   -- frame's tail from painting outside its viewport (nothing clips a child to its
