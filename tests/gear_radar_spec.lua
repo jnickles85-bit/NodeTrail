@@ -637,6 +637,36 @@ do
   check(cueShown() == true, "E9. The cue shows for a 20-row list")
   W.GearRadarTab.Refresh(fixtureReport(3))
   check(cueShown() == false, "E10. The cue hides when the list fits")
+
+  -- The cue's gutter (the owner's v0.4.8-beta test: the cue drew over
+  -- the cards' right edge, "in the way"). The cards and the scroll
+  -- content end one gutter short of the scroll frame's right edge, so
+  -- the cue's strip is the cards' neighbour, never their overlay.
+  W.GearRadarTab.Refresh(fixtureReport(20))
+  local slG = W.GearRadarTab.scrollList
+  local trackG = nil
+  if type(slG) == "table" and type(slG.cue) == "table" then
+    for _, c in ipairs(slG.cue.children or {}) do
+      if c.kind == "Texture" or c._kind == "Texture" then trackG = c break end
+    end
+  end
+  local cardG = nil
+  for _, e in ipairs(W.GearRadarTab.rows) do
+    if e.card and e.card:IsShown() then cardG = e.card break end
+  end
+  check(type(trackG) == "table" and type(cardG) == "table",
+    "E11. The gutter legs have a cue track and a shown card to measure")
+  if type(trackG) == "table" and type(cardG) == "table" then
+    local cr, tr, fr = C.Rect(cardG), C.Rect(trackG), C.Rect(slG.frame)
+    check(cr.right <= tr.left,
+      ("E11. A card ends before the cue's strip begins (card right %.0f, cue left %.0f)")
+        :format(cr.right, tr.left))
+    check(math.abs((fr.right - cr.right) - (pkg.Theme.size.scrollCueGutter or -1)) < 0.5,
+      ("E12. The reserved strip is exactly the gutter token (%.0f, expected %.0f)")
+        :format(fr.right - cr.right, pkg.Theme.size.scrollCueGutter or -1))
+    check(math.abs(C.Rect(slG.child).width - cr.width) < 0.5,
+      "E13. The scroll content is sized to the guttered card width")
+  end
 end
 
 if failed == 0 then
