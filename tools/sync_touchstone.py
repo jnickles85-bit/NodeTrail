@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Vendor Touchstone from StatForge into MightiePack/Modules/Touchstone.
 
-THE SHAPE. Six of the sixteen vendored files are the pin's own blobs, byte for
-byte. The other ten are the pin's blob plus one patch each, and every patch
+THE SHAPE. Five of the sixteen vendored files are the pin's own blobs, byte for
+byte. The other eleven are the pin's blob plus one patch each, and every patch
 starts with a header that names its reason. There is no third mechanism: no
 anchored text editors, no asset retargeting, no guard insertion. If a file is not
 pristine it is a patch, and every patch says why it exists.
@@ -31,7 +31,7 @@ a blob with that hash reproduces the shipped file — the forward claim, proven
 without the forward input. The forward direction still runs on a dev machine,
 because `generate()` applies every patch to a real checkout.
 
-THE PATCH LAYER'S SIZE IS A DECISION, NOT AN ACCIDENT. Ten patches remain
+THE PATCH LAYER'S SIZE IS A DECISION, NOT AN ACCIDENT. Eleven patches remain
 because the seams do not cover what they carry: the weighted engine (a scoring
 model upstream retired on purpose — the one permanent divergence, recorded in
 docs/touchstone-divergences.md), the pack's product surface (gear-for-spec
@@ -271,7 +271,7 @@ LUA_FILES = [
 ]
 ASSET_FILES = ["ChestAdvisor/marker.tga"]
 
-# The ten files whose patch carries something the seams do not. Everything not
+# The eleven files whose patch carries something the seams do not. Everything not
 # named here is vendored pristine — and the copy check proves it. This list is
 # explicit on purpose: deriving it from the presence of a patch file would let a
 # missing patch file silently turn a patched file into a "pristine" one.
@@ -280,6 +280,10 @@ ASSET_FILES = ["ChestAdvisor/marker.tga"]
 # It is the ninth again since 2026-12-07 — a second bridge (the VB-2 secret
 # screen), labelled for upstream in its header, retiring the same way.
 # Weights.lua became the tenth in the tree (the Protection paladin reprice, 2026-12-06).
+# ChestAdvisor/Marks.lua became the eleventh on 2026-12-12 (fix batch 4,
+# audit Bruce-P1): its patch idles the arrow driver's placements while no
+# arrow's bag button is visible. Like the reprice it is the pack's own
+# call for this client and stays unless a re-pin carries it upstream.
 PATCHED = [
     "UI.lua",
     "OptionsTab.lua",
@@ -288,6 +292,7 @@ PATCHED = [
     "Diagnostics.lua",
     "ChestAdvisor/Verdict.lua",
     "ChestAdvisor/ChestAdvisor.lua",
+    "ChestAdvisor/Marks.lua",
     "Integration.lua",
     "Core.lua",
     "Weights.lua",
