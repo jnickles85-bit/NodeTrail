@@ -382,6 +382,16 @@ if type(T) == "table" and type(T.size) == "table" then
     "the bug popup's font fallback goes through T.SetFont")
 end
 
+-- ── A2c. The bug label wears the same text shadow as its siblings ──────
+-- "Report a bug" was the only sidebar label built without T.TextShadow
+-- (audit Qwen-V4): nav labels, group labels, the title and the plaque
+-- all take one. The label is a fontstring local named bfs in Window.lua.
+do
+  local winText = readFile(root .. "/MightiePack/Window.lua") or ""
+  check(winText:find("T.TextShadow(bfs", 1, true) ~= nil,
+    "Window.lua gives the Report-a-bug label its T.TextShadow (audit V4)")
+end
+
 if failed == 0 then
   print("theme_tokens_spec: ok")
 else
