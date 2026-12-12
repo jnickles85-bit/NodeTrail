@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Kit checkbox and bar (audit Hark-A-01, Hark-A-04).** Pack Settings' four toggles used Blizzard's `UICheckButtonTemplate` in its default skin beside the kit's own buttons; they are `T.Checkbox` now — a flat kit box whose tick is the client's own check art on the native checked texture, so a programmatic state change paints it too. Home's bars were hand-built texture widths in three places; they are `T.Bar` now — one cavity-and-segments widget that takes fractions, with the XP bar's current and turn-in segments stacked by the same call that sizes a profession bar.
+
 ## [0.4.7-beta] - 2026-12-12
 
 ### Fixed
