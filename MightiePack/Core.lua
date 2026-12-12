@@ -899,6 +899,8 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     -- "/mpack ..." on a clean client, byte for byte what it always was.
     local cmd = pkg.SlashCommand or "/mpack"
     pkg.Print(cmd .. " [options|status]")
+    pkg.Print(cmd .. " home — open the pack on the Home page (hearth works too)")
+    pkg.Print(cmd .. " radar — open the pack on the Gear Radar page (gear works too)")
     pkg.Print(cmd .. " cal [status|clear|cancel] — measure your Spirit casting-regen slope")
     pkg.Print(cmd .. " source <link|id> — where this client says an item comes from (or `audit`)")
     pkg.Print(cmd .. " offspec [spec|off] — pick a secondary spec for off-spec upgrade hints")

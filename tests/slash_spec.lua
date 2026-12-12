@@ -92,6 +92,19 @@ runMp("options")
 check(mpOpened == true, "mpack: 'options' still opens options")
 check(runMp("bogus"):find("/mpack [options|status]", 1, true) ~= nil, "mpack: bogus command prints usage")
 
+-- The usage text names the live commands it was missing (audit A-20):
+-- home/hearth and radar/gear open the window on a page. The retired
+-- herbs/skinning/skindiag are NOT advertised here on purpose — they
+-- still answer when typed, and umbrella_spec pins their absence from
+-- the help; A-20's filing missed that the omission was deliberate.
+do
+  local help = runMp("bogus")
+  check(help:find("home", 1, true) ~= nil and help:find("hearth", 1, true) ~= nil,
+    "mpack: usage names home/hearth")
+  check(help:find("radar", 1, true) ~= nil and help:find("gear", 1, true) ~= nil,
+    "mpack: usage names radar/gear")
+end
+
 -- A nil GetAddOnMetadata (function missing AND nil return) must print
 -- "version unknown", not error — both variants the card calls out.
 GetAddOnMetadata = nil

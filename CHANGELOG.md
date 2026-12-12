@@ -21,6 +21,8 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 - **The Report-a-bug label's text shadow is stated at its call site (`Window.lua`; audit Qwen-V4).** Review (Hark, Dec 11) established that the label already received the identical shadow through `T.Label` when it was built, so nothing changes on screen. The explicit call stays: the shadow is now visible where the label is dressed — the way the nav and group labels state theirs — instead of depending on a helper's side effect two files away. Pinned by a source leg in `tests/theme_tokens_spec.lua`.
 
+- **`/mp` help names the window commands (`Core.lua`; audit Hark-A-20).** The dispatcher's usage text never mentioned `home`/`hearth` or `radar`/`gear`, two live command pairs that open the pack on a page — a player had to already know them to use them. Both are listed now, in the help's own style, pinned by legs in `tests/slash_spec.lua`. A-20 also named the retired `herbs`/`skinning`/`skindiag` commands as missing; those stay unadvertised on purpose — they still answer when typed, and `tests/umbrella_spec.lua` pins their absence from the help — so this fix deliberately covers only the live pairs.
+
 ## [0.4.4-beta] - 2026-12-11
 
 ### Fixed
