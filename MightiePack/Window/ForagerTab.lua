@@ -379,43 +379,29 @@ local function build(host)
   end
 
   -- The material list scrolls: the full guide is longer than the host.
-  local scroll = C.NewFrame("ScrollFrame", nil, listHost)
+  -- The surface is the kit's now (audit A-18): T.ScrollList builds the
+  -- frame, its child, the wheel and the more-below cue; the tab keeps
+  -- its anchoring and states the range in Render from the rows it
+  -- actually painted. If the kit cannot build the surface the rows
+  -- keep the host itself, the original no-scroll fallback.
+  local listSl = nil
+  if type(T.ScrollList) == "function" then
+    listSl = T.ScrollList(listHost, { step = ROW_H * 3 })
+  end
+  w.listScroll = listSl
+  local scroll = type(listSl) == "table" and listSl.frame or nil
   w.scroll = scroll
   local content = listHost
   if type(scroll) == "table" then
     call(scroll, "SetPoint", "TOPLEFT", listHost, "TOPLEFT", T.space.sm, -T.space.sm)
     call(scroll, "SetPoint", "BOTTOMLEFT", listHost, "BOTTOMLEFT", T.space.sm, T.space.sm)
     call(scroll, "SetWidth", LIST_W)
-    local inner = C.NewFrame("Frame", nil, scroll)
-    if type(inner) == "table" then
-      call(inner, "SetSize", LIST_W, MAX_ROWS * ROW_H)
-      if type(scroll.SetScrollChild) == "function" then
-        pcall(scroll.SetScrollChild, scroll, inner)
-      end
-      content = inner
-      w.listContent = inner
-    end
-    if type(scroll.EnableMouseWheel) == "function" then
-      pcall(scroll.EnableMouseWheel, scroll, true)
-      if type(scroll.SetScript) == "function" then
-        pcall(scroll.SetScript, scroll, "OnMouseWheel", function(_, delta)
-          local cur = 0
-          if type(scroll.GetVerticalScroll) == "function" then
-            local okS, v = pcall(scroll.GetVerticalScroll, scroll)
-            if okS and type(v) == "number" then cur = v end
-          end
-          local nextPos = cur - (tonumber(delta) or 0) * ROW_H * 3
-          if nextPos < 0 then nextPos = 0 end
-          local maxPos = w.listScrollMax or 0
-          if nextPos > maxPos then nextPos = maxPos end
-          if type(scroll.SetVerticalScroll) == "function" then
-            pcall(scroll.SetVerticalScroll, scroll, nextPos)
-          end
-        end)
-      end
+    if type(listSl.child) == "table" then
+      listSl:SetContent(LIST_W, MAX_ROWS * ROW_H)
+      content = listSl.child
+      w.listContent = listSl.child
     end
   end
-
   w.rows = {}
   for i = 1, MAX_ROWS do
     local btn = C.NewFrame("Button", nil, content, "BackdropTemplate")
@@ -481,7 +467,12 @@ local function build(host)
   -- refuses the scroll frame the lines keep the panel itself as
   -- their host, exactly where they were — the pool, and the stated
   -- tail for an answer longer than it, still apply.
-  local answerScroll = C.NewFrame("ScrollFrame", nil, answerHost)
+  local answerSl = nil
+  if type(T.ScrollList) == "function" then
+    answerSl = T.ScrollList(answerHost, { step = ROW_H * 3 })
+  end
+  w.answerScrollList = answerSl
+  local answerScroll = type(answerSl) == "table" and answerSl.frame or nil
   w.answerScroll = answerScroll
   local lineHost = answerHost
   if type(answerScroll) == "table" then
@@ -491,8 +482,7 @@ local function build(host)
     -- it, never under it.
     call(answerScroll, "SetPoint", "BOTTOMRIGHT", answerHost, "BOTTOMRIGHT",
       0, T.space.sm + sizeToken("pinButtonH", 22) + T.space.xs)
-    local inner = C.NewFrame("Frame", nil, answerScroll)
-    if type(inner) == "table" then
+    if type(answerSl.child) == "table" then
       -- No anchors on the child (the list's inner frame's shape): a
       -- scroll child is placed by the ScrollFrame and sized
       -- explicitly — an anchor pair would fix its height to the
@@ -501,31 +491,9 @@ local function build(host)
       -- the panel's, measured once here.
       local okW, aw = call(answerHost, "GetWidth")
       if not (okW and type(aw) == "number" and aw > 0) then aw = 0 end
-      call(inner, "SetSize", aw, ANSWER_ROWS * ROW_H)
-      if type(answerScroll.SetScrollChild) == "function" then
-        pcall(answerScroll.SetScrollChild, answerScroll, inner)
-      end
-      lineHost = inner
-      w.answerContent = inner
-    end
-    if type(answerScroll.EnableMouseWheel) == "function" then
-      pcall(answerScroll.EnableMouseWheel, answerScroll, true)
-      if type(answerScroll.SetScript) == "function" then
-        pcall(answerScroll.SetScript, answerScroll, "OnMouseWheel", function(_, delta)
-          local cur = 0
-          if type(answerScroll.GetVerticalScroll) == "function" then
-            local okS, v = pcall(answerScroll.GetVerticalScroll, answerScroll)
-            if okS and type(v) == "number" then cur = v end
-          end
-          local nextPos = cur - (tonumber(delta) or 0) * ROW_H * 3
-          if nextPos < 0 then nextPos = 0 end
-          local maxPos = w.answerScrollMax or 0
-          if nextPos > maxPos then nextPos = maxPos end
-          if type(answerScroll.SetVerticalScroll) == "function" then
-            pcall(answerScroll.SetVerticalScroll, answerScroll, nextPos)
-          end
-        end)
-      end
+      answerSl:SetContent(aw, ANSWER_ROWS * ROW_H)
+      lineHost = answerSl.child
+      w.answerContent = answerSl.child
     end
   end
   w.answerLineHost = lineHost
@@ -798,6 +766,7 @@ function TAB.Render()
     if okH and type(hv) == "number" then listViewH = hv end
   end
   w.listScrollMax = math.max(0, listContentH - listViewH)
+  if type(w.listScroll) == "table" then w.listScroll:SetRange(w.listScrollMax) end
   if type(w.scroll) == "table"
     and type(w.scroll.GetVerticalScroll) == "function"
     and type(w.scroll.SetVerticalScroll) == "function" then
@@ -828,6 +797,7 @@ function TAB.Render()
         pcall(w.scroll.SetVerticalScroll, w.scroll, target)
       end
     end
+    if type(w.listScroll) == "table" then w.listScroll:Sync() end
   end
 
   local lines = {}
@@ -978,6 +948,7 @@ function TAB.Render()
     if okH and type(hv) == "number" then viewH = hv end
   end
   w.answerScrollMax = math.max(0, yOff - viewH)
+  if type(w.answerScrollList) == "table" then w.answerScrollList:SetRange(w.answerScrollMax) end
   if type(w.answerScroll) == "table"
     and type(w.answerScroll.GetVerticalScroll) == "function"
     and type(w.answerScroll.SetVerticalScroll) == "function" then
@@ -985,6 +956,7 @@ function TAB.Render()
     if okS and type(cur) == "number" and cur > w.answerScrollMax then
       pcall(w.answerScroll.SetVerticalScroll, w.answerScroll, w.answerScrollMax)
     end
+    if type(w.answerScrollList) == "table" then w.answerScrollList:Sync() end
   end
 
   if type(w.pinButton) == "table" then
