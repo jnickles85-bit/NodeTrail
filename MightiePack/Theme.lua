@@ -445,6 +445,9 @@ T.size = {
                       -- can produce (currently 70 across 64 materials + headers + divider),
                       -- asserted by tests/round2_robust_spec.lua
   gearForW = 220,     -- the Pack Settings "Gear for" button's width
+  editFont = 13,      -- the popup edit box's font size (audit V11)
+  editInset = 6,      -- the popup edit box's text insets (audit V11)
+  popupCloseW = 96,   -- the popup Close button's width (audit V11)
   checkOverhang = 2,  -- the checkbox tick's overhang past the box
   scrollThumbMin = 18, -- the scroll cue thumb's minimum height
   scrollCueW = 2,      -- the scroll cue track/thumb width
@@ -476,6 +479,7 @@ T.alpha = {
   ringInner = 0.45,   -- the window ring's inner hairline, dimmed against the outer
   shadow = 0.85,      -- label drop shadow, ordinary labels (audit A-09)
   disabled = 0.55,    -- a disabled kit button's dim (audit A-06)
+  popup = 0.97,       -- the bug / idea popup's backdrop alpha (audit V11)
   shadowStrong = 1,   -- label drop shadow, display/heading labels (audit A-09)
   tileLeather = 0.50, -- the Lodge leather field over the window fill (audit A-09)
   tileWood = 0.55,    -- the Lodge wood field over the sidebar fill (audit A-09)
@@ -1479,6 +1483,64 @@ function T.Bar(parent, opts)
     if w > 0 then call(tex, "Show") else call(tex, "Hide") end
   end
   return bar
+end
+
+--- ── The edit box (audit Hark-A-05) ──────────────────────────────────────
+--- A multiline EditBox that can actually be typed into on this client,
+--- replacing the raw construction the bug popup hand-rolled: a
+--- templateless EditBox has no font object, and without one SetText
+--- does not render and the box has no usable height. The font cascade
+--- is the popup's own, moved here: a client font object first
+--- (ChatFontNormal, GameFontHighlight, GameFontNormal), else the
+--- theme's T.SetFont restating the box's own file at the token size —
+--- on this client a fontless box's own file is the client's default,
+--- so the render is unchanged — else the direct call naming that same
+--- default. Text colour is the theme's white; escape clears focus and
+--- runs the caller's onEscape.
+function T.EditBox(parent, opts)
+  opts = opts or {}
+  local edit = T.NewFrame("EditBox", opts.name, parent)
+  if type(edit) ~= "table" then return nil end
+  local function fallbackFont()
+    if T.SetFont(edit, T.size.editFont, "") then return true end
+    if type(edit.SetFont) == "function" then
+      pcall(edit.SetFont, edit, "Fonts\\FRIZQT__.TTF", T.size.editFont, "")
+      return true
+    end
+    return false
+  end
+  if type(edit.SetFontObject) == "function" then
+    local applied = false
+    for _, fontName in ipairs({ "ChatFontNormal", "GameFontHighlight", "GameFontNormal" }) do
+      local font = rawget(_G, fontName)
+      if font ~= nil and pcall(edit.SetFontObject, edit, font) then
+        applied = true
+        break
+      end
+    end
+    if not applied then fallbackFont() end
+  else
+    fallbackFont()
+  end
+  if type(edit.SetTextColor) == "function" then
+    local r, g, b, a = T.R("white")
+    pcall(edit.SetTextColor, edit, r, g, b, a)
+  end
+  if type(edit.EnableMouse) == "function" then pcall(edit.EnableMouse, edit, true) end
+  if type(edit.EnableKeyboard) == "function" then pcall(edit.EnableKeyboard, edit, true) end
+  if type(edit.SetMultiLine) == "function" then pcall(edit.SetMultiLine, edit, true) end
+  if type(edit.SetAutoFocus) == "function" then pcall(edit.SetAutoFocus, edit, false) end
+  if type(edit.SetTextInsets) == "function" then
+    pcall(edit.SetTextInsets, edit, T.size.editInset, T.size.editInset,
+      T.size.editInset, T.size.editInset)
+  end
+  if type(edit.SetScript) == "function" then
+    pcall(edit.SetScript, edit, "OnEscapePressed", function(self)
+      if type(self.ClearFocus) == "function" then self:ClearFocus() end
+      if type(opts.onEscape) == "function" then opts.onEscape() end
+    end)
+  end
+  return edit
 end
 
 --- ── The scroll list (audit Hark-A-18 / A-03, Bruce-V4) ──────────────────

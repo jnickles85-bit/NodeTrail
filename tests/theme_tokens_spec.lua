@@ -390,9 +390,43 @@ if type(T) == "table" and type(T.size) == "table" then
     check(bug:find(bare, 1, true) == nil,
       "the bug popup no longer states a size as a literal (" .. bare .. ")")
   end
-  -- V3: the popup's font fallback goes through the theme's primitive.
-  check(bug:find("T.SetFont(edit, 13", 1, true) ~= nil,
-    "the bug popup's font fallback goes through T.SetFont")
+  -- V3: the popup's font fallback goes through the theme's primitive —
+  -- since A-05 it lives in the kit's edit box, at the token's size.
+  -- Behaviour, not source text (review, batch 5): build a kit edit box
+  -- in the no-font-objects shape and read the size it lands at. (That
+  -- the popup builds through the kit is pinned behaviourally in
+  -- bugreport_spec's kit-path leg.)
+  do
+    local savedCreate = CreateFrame
+    local savedChat, savedHi, savedNorm = ChatFontNormal, GameFontHighlight, GameFontNormal
+    ChatFontNormal, GameFontHighlight, GameFontNormal = nil, nil, nil
+    local box = nil
+    CreateFrame = function(kind)
+      local o = { scripts = {} }
+      function o:SetScript(k, f) self.scripts[k] = f end
+      function o:SetTextColor() end
+      function o:EnableMouse() end
+      function o:EnableKeyboard() end
+      function o:SetMultiLine() end
+      function o:SetAutoFocus() end
+      function o:SetTextInsets() end
+      function o:GetFont() return "Fonts\\MORPHEUS.TTF", 12, "" end
+      function o:SetFont(...)
+        local a = { ... }
+        self.font = { a[1], a[2], a[3] }
+      end
+      box = o
+      return o
+    end
+    local parent = {}
+    if type(T.EditBox) == "function" then T.EditBox(parent) end
+    check(type(box) == "table" and type(box.font) == "table"
+      and box.font[2] == T.size.editFont,
+      "the kit edit box's font fallback lands at T.size.editFont (got "
+      .. tostring(box and box.font and box.font[2]) .. ")")
+    CreateFrame = savedCreate
+    ChatFontNormal, GameFontHighlight, GameFontNormal = savedChat, savedHi, savedNorm
+  end
 end
 
 

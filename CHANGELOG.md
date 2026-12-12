@@ -29,6 +29,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 - **Kit checkbox and bar (audit Hark-A-01, Hark-A-04).** Pack Settings' four toggles used Blizzard's `UICheckButtonTemplate` in its default skin beside the kit's own buttons; they are `T.Checkbox` now — a flat kit box whose tick is the client's own check art on the native checked texture, so a programmatic state change paints it too. Home's bars were hand-built texture widths in three places; they are `T.Bar` now — one cavity-and-segments widget that takes fractions, with the XP bar's current and turn-in segments stacked by the same call that sizes a profession bar.
 
+### Fixed
+
+- **The bug / idea popup joins the kit (audit Hark-A-15, Qwen-V11, Hark-A-05).** The popup's Close button was a raw `UIPanelButtonTemplate` — the one the 0.4.2 pass missed — and its edit box was a raw construction with the font workaround inline. The Close button is a `T.Button` now, and the edit box is `T.EditBox`: a new kit widget owning the font cascade a templateless box needs on this client (font object, else the box's own file at the token size), the text colour and the escape plumbing. The popup's backdrop alpha and the edit font size are stated once each, as theme tokens. Without the theme (a harness shape, never the shipped order) the popup keeps its raw fallbacks, as it always has.
+
 ## [0.4.7-beta] - 2026-12-12
 
 ### Fixed
