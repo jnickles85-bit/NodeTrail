@@ -143,8 +143,8 @@ function XO.InCombat()
   if type(pkg.InCombat) == "function" then return pkg.InCombat() end
   if type(InCombatLockdown) ~= "function" then return false end
   local ok, v = pcall(InCombatLockdown)
-  if not ok then return true end
-  return v == true
+  if not ok or v then return true end
+  return false
 end
 
 -- ── Bar discovery ─────────────────────────────────────────────────────
