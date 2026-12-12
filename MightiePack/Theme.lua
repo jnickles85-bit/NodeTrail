@@ -263,6 +263,13 @@ T.ledgerPalette = {
   -- muted red-brown; Can't judge keeps the cardLine tan it already had.
   blocked   = { 0.502, 0.502, 0.502 },        -- #808080  a true neutral grey
   refused   = { 0.482, 0.271, 0.208 },        -- #7B4535  a muted red-brown
+  black     = { 0, 0, 0 },                    -- true black: the label shadow
+                                              -- (T.TextShadow) and the window
+                                              -- body's transparent clear read it
+                                              -- through T.Ledger (audit A-09 fix —
+                                              -- the token was missing and the
+                                              -- accessor's white fallback painted
+                                              -- white shadows; Hark's review)
 }
 
 --- r, g, b, a for a ledger token. Unknown is white, never nil, for the same
@@ -435,6 +442,12 @@ T.chatPrefixDev = "|cffff6b6bMightiePack dev|r: "
 -- Stated opacities that are not a colour token's own derivation.
 T.alpha = {
   ringInner = 0.45,   -- the window ring's inner hairline, dimmed against the outer
+  shadow = 0.85,      -- label drop shadow, ordinary labels (audit A-09)
+  shadowStrong = 1,   -- label drop shadow, display/heading labels (audit A-09)
+  tileLeather = 0.50, -- the Lodge leather field over the window fill (audit A-09)
+  tileWood = 0.55,    -- the Lodge wood field over the sidebar fill (audit A-09)
+  watermark = 0.16,   -- the Home crest watermark behind the character block (audit A-09)
+  sheen = 0.14,       -- the button sheen's alpha (audit A-09 — the site Hark's review caught still literal)
 }
 
 -- ── Textures: the only paths the window may name ──────────────────────────
@@ -758,9 +771,25 @@ end
 --- leather surfaces. Safe on headless test stubs (guards missing methods).
 function T.TextShadow(fs, strong)
   if type(fs) ~= "table" then return fs end
-  call(fs, "SetShadowColor", 0, 0, 0, strong and 1 or 0.85)
+  local r, g, b = T.Ledger("black")
+  call(fs, "SetShadowColor", r, g, b, strong and T.alpha.shadowStrong or T.alpha.shadow)
   call(fs, "SetShadowOffset", 1, -1)
   return fs
+end
+
+--- The character-name class colour (audit A-09): the ONE sanctioned read
+--- of the client's class-colour table, named here so no surface reaches
+--- for RAID_CLASS_COLORS on its own. Returns r, g, b, or nil when the
+--- table or the class entry is unavailable.
+function T.ClassColor(classToken)
+  local cc = rawget(_G, "RAID_CLASS_COLORS")
+  local e = (type(cc) == "table" and type(classToken) == "string")
+    and cc[classToken] or nil
+  if type(e) == "table" and type(e.r) == "number"
+    and type(e.g) == "number" and type(e.b) == "number" then
+    return e.r, e.g, e.b
+  end
+  return nil
 end
 
 --- A FontString. `fontToken` is a T.font key (or a raw client font-object name,
@@ -1125,7 +1154,7 @@ function T.Button(parent, text, opts)
     if okS and type(sheen) == "table" and sheenPath then
       disablePixelSnap(sheen)
       call(sheen, "SetTexture", sheenPath)
-      call(sheen, "SetAlpha", 0.14)
+      call(sheen, "SetAlpha", T.alpha.sheen)
       call(sheen, "SetPoint", "TOPLEFT", btn, "TOPLEFT", T.space.hair, -T.space.hair)
       call(sheen, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT", -T.space.hair, T.space.hair)
       btn._sheen = sheen
