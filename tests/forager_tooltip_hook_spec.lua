@@ -34,6 +34,8 @@ end
 -- ── The client, as measured ────────────────────────────────────────────
 local creatureName, creatureId = "Beast", 7
 UnitCreatureType = function(unit) return creatureName, creatureId end
+local creatureFamily = "Wolf"
+UnitCreatureFamily = function(unit) return creatureFamily end
 UnitLevel = function(unit) return 13 end
 
 -- A skinner, read through the modern profession API (slot 3).
@@ -114,6 +116,20 @@ check(okDirect, "a numeric profs argument must not error (got "
 check(lineDirect == "Skins: Light Leather · sometimes Light Hide",
   "and the line still answers from the cached professions (got "
     .. tostring(lineDirect) .. ")")
+
+-- ── A spider through the hook: silence (Jeremy, in game Dec 6) ───────
+-- Spiders are beasts but not skinnable on this fork; the hook reads the
+-- family and the line stays home. Any other family keeps the line.
+creatureFamily = "Spider"
+local tip3 = fakeTooltip()
+local okSpi, errSpi = pcall(hookFn, tip3)
+check(okSpi, "hovering a spider must not error (got " .. tostring(errSpi) .. ")")
+check(#tip3.lines == 0, "a spider gets no skinning line through the hook")
+creatureFamily = "Wolf"
+local tip4 = fakeTooltip()
+pcall(hookFn, tip4)
+check(tip4.lines[1] == "Skins: Light Leather · sometimes Light Hide",
+  "a skinnable family keeps the line through the hook")
 
 if failed == 0 then
   print("forager_tooltip_hook_spec: ok")

@@ -586,14 +586,26 @@ function FG.SkinningRequired(level)
   return level * 5
 end
 
+--- Families that are beasts but NOT skinnable on this fork (Jeremy, in
+--- game Dec 6, 2026): the floor's bands derive from Classic, where
+--- spiders skin; Forever flags the Spider family unskinnable, so the
+--- line on a spider corpse — "Skins: Medium Leather · sometimes Light
+--- Leather · sometimes Medium Hide" on a level 20 Forest Moss Creeper —
+--- is a lie the floor has no business telling. SPIDERS ONLY: no other
+--- family joins this set without in-game evidence on this fork (the
+--- owner's scope ruling on the card). Keys are the family names as the
+--- client reports them, the same basis as the "Beast" comparison below.
+FG.UNSKINNABLE_FAMILIES = { Spider = true }
+
 --- The tooltip line (§8), or nil for silence. Silence is the feature:
 --- non-skinners, non-beasts and out-of-table beasts get nothing.
 --- With the formula unverified (the shipped state), the line is the
 --- leather answer with NO skill verdict (case 4). Once verified, a
 --- beast above the character's skill names itself too high (case 2);
 --- the can-skin line is the same leather answer (case 1).
-function FG.TooltipLine(level, creatureType, profs)
+function FG.TooltipLine(level, creatureType, profs, family)
   if creatureType ~= "Beast" then return nil end
+  if type(family) == "string" and FG.UNSKINNABLE_FAMILIES[family] then return nil end
   -- A non-table profs is no profs at all: degrade to the cached read,
   -- never index the stray value (defence in depth behind the hook
   -- sites' truncation — a numeric profs crashed this line in game).
@@ -926,9 +938,19 @@ local function unitTooltipLine(unit)
     local okPlayer, isPlayer = pcall(unitIsPlayer, unit)
     if okPlayer and isPlayer then return nil end
   end
+  -- The creature family, read the UnitIsPlayer way: an absent API or a
+  -- failed read leaves family nil and the guarded reads below decide —
+  -- a bad token fails them too, so the fall-through is silence either
+  -- way. A spider read cleanly is excluded inside TooltipLine.
+  local family = nil
+  local creatureFamilyFn = rawget(_G, "UnitCreatureFamily")
+  if type(creatureFamilyFn) == "function" then
+    local okFam, fam = pcall(creatureFamilyFn, unit)
+    if okFam and type(fam) == "string" then family = fam end
+  end
   local ok, line = pcall(function()
     local creatureType = UnitCreatureType(unit)
-    return FG.TooltipLine(UnitLevel(unit), creatureType)
+    return FG.TooltipLine(UnitLevel(unit), creatureType, nil, family)
   end)
   if ok then return line end
   return nil
