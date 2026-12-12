@@ -29,11 +29,16 @@ local function safeIsSecret(v)
   return res == true
 end
 
+-- Combat read (S4-01): delegates to the pack's one fail-closed helper,
+-- pkg.InCombat (Core.lua). The local body below answers only when Core.lua
+-- never loaded (a bare spec harness); it keeps the same fail-closed
+-- polarity -- a throwing read counts as combat.
 local function inCombat()
+  if type(pkg.InCombat) == "function" then return pkg.InCombat() end
   local f = rawget(_G, "InCombatLockdown")
   if type(f) ~= "function" then return false end
   local ok, res = pcall(f)
-  if not ok then return false end
+  if not ok then return true end
   return res == true
 end
 

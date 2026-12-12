@@ -191,6 +191,34 @@ function pkg.WatchEvents(spec)
   end)
 end
 
+--- The pack's one combat read (audit S4-01 / Tinker C04 / DeepSeek F9).
+--- Thirteen pack-owned copies of this read shared the shape
+--- `return ok and res == true`, so a read that THREW answered "not in
+--- combat" — the exact failure the vendored layer's VB-1 rule exists to
+--- prevent (ChestAdvisor's scan() and totalsCombatNow()): a read that
+--- throws is treated as combat, because the cost of a wrong "not combat"
+--- is the guarded work running mid-fight against secret values. Both
+--- reads are made, lockdown first, then UnitAffectingCombat ("player") —
+--- Forever may return secret combat-stat numbers while lockdown is
+--- missing or false. A function that does not exist is SKIPPED, not
+--- treated as evidence either way (the vendored shape): on the real
+--- client both always exist, and answering "combat" forever on a client
+--- missing the globals would brick every guarded path instead of
+--- guarding it. Always returns a boolean.
+function pkg.InCombat()
+  local fn = rawget(_G, "InCombatLockdown")
+  if type(fn) == "function" then
+    local ok, v = pcall(fn)
+    if not ok or v then return true end
+  end
+  local uac = rawget(_G, "UnitAffectingCombat")
+  if type(uac) == "function" then
+    local ok, v = pcall(uac, "player")
+    if not ok or v then return true end
+  end
+  return false
+end
+
 -- NodeTrail used to be the gathering module. It is its own addon now (card
 -- t_75309c97), so the pack's default list holds Touchstone only. The
 -- `modules.NodeTrail` key in an existing MightiePackDB is left exactly as it is:
