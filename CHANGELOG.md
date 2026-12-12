@@ -8,6 +8,8 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.5-beta] - 2026-12-11
+
 ### Fixed
 - **Off-spec verdict colours live in the theme now, once (`Theme.lua`, `Modules/OffSpec/Core.lua`, `Modules/LootRoll/Core.lua`, `Modules/QuestRewards/Core.lua`; audit A-08).** The sky blue of an off-spec upgrade and the slate blue of a trade-off were literal tables in three modules, beside verdict and pill-back fallbacks that were also copies — the pill-back fallback (0.06, 0.07, 0.09 at 0.90) no longer even matched the `offSpecPillBg` token it stood behind (panelDeep at 0.92), so the degraded path painted a different, blue-grey back. The colours are now craft palette entries (`skyBlue` #73C7FF, `slateBlue` #A6C2E0) read through new `T.pack` tokens `offSpecUp` / `offSpecTrade` by all three surfaces, and the degraded paths read the palettes directly instead of keeping copies, so there is exactly one place to change any of these colours. No visible change on a healthy client: the token values are the literals they replace. Pinned by the new `tests/offspec_colors_spec.lua`, run red first (22 failures against the unfixed tree). Review follow-up (Hark): the loot-roll verdict mark read a token name that does not exist (warn), so trade-off marks tinted white instead of amber; it reads the ledger pair now, and the overlay spec that had agreed with the bug asserts the amber it always claimed to check.
 
