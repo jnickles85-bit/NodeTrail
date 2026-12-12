@@ -232,6 +232,16 @@ if type(T) == "table" and type(T.tex) == "table" then
     "T.IconFrame crops from T.tex.iconCrop")
 end
 
+-- ── A2c. The bug label wears the same text shadow as its siblings ──────
+-- "Report a bug" was the only sidebar label built without T.TextShadow
+-- (audit Qwen-V4): nav labels, group labels, the title and the plaque
+-- all take one. The label is a fontstring local named bfs in Window.lua.
+do
+  local winText = readFile(root .. "/MightiePack/Window.lua") or ""
+  check(winText:find("T.TextShadow(bfs", 1, true) ~= nil,
+    "Window.lua gives the Report-a-bug label its T.TextShadow (audit V4)")
+end
+
 -- The Forager answer panel's bottom clearance is the pin button's height,
 -- read from its size token — not a bare 22 riding in a spacing sum
 -- (audits A-12 / V2-pin).
