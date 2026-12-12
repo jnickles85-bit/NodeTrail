@@ -32,14 +32,23 @@
 --   2. THE MOST SPECIFIC SPELLING WINS. `explain` compares the length
 --      of each word's longest matching spelling and claims for the
 --      longest; ties keep the sorted word order. Spellings match on
---      token boundaries, so "hit" no longer matches inside "within".
---      "ranged attack power" (19) out-claims "attack power" (12), and
---      the ranged sentence resolves to RangedAttackPower.
+--      token boundaries, so "crit" no longer matches inside
+--      "critical" — the rating phrases are needles of their own (§6),
+--      and a needle that occurs only mid-word ("hit" inside "Chitin")
+--      claims nothing. "ranged attack power" (19) out-claims
+--      "attack power" (12), and with a read carrying both words the
+--      ranged sentence resolves to RangedAttackPower.
 --
 -- §1–§3 pin the order-independence (each pair of legs drives the SAME
 -- lines in BOTH orders and demands the SAME stats and the SAME note —
 -- the placed-first outcome, which is today's correct read). §4 pins
--- the ranged claim. §5 re-pins the guards this fix must not move.
+-- the ranged claim. §5 re-pins the guards this fix must not move. §6
+-- pins the token-boundary rule itself, in both directions, and the
+-- Crit rating needles the boundary rule made necessary (the review
+-- round's regression: the first cut of this fix let "Improves your
+-- critical strike rating by N" lose its fold, because Crit's only
+-- needle was "crit" and a bounded match never reaches inside
+-- "critical").
 --
 -- Run from the repo root:  lua5.1 tests/touchstone_parser_fold_order_spec.lua
 
@@ -141,8 +150,8 @@ do
     "ranged sentence + a both-words read: RangedAttackPower 24 "
     .. "(got " .. tostring(s.RangedAttackPower) .. ")")
   check(s.AttackPower == nil,
-    "ranged sentence is NEVER claimed as AttackPower (got "
-    .. tostring(s.AttackPower) .. ")")
+    "ranged sentence with a both-words read is not claimed as "
+    .. "AttackPower (got " .. tostring(s.AttackPower) .. ")")
   check(n == nil,
     "ranged sentence explained, nothing suppresses (note="
     .. tostring(n) .. ")")
@@ -157,6 +166,18 @@ do
   check(n3 == RAP and s3.AttackPower == nil
     and s3.RangedAttackPower == nil,
     "ranged sentence with no read still suppresses, unclaimed")
+  -- PRE-EXISTING, deliberately unchanged by S2-01: with an AP-ONLY
+  -- read the ranged sentence still folds AttackPower — the fold can
+  -- only claim words the read carries, and "attack power" IS a
+  -- bounded spelling inside the line. The same on the old code. The
+  -- "never AttackPower" claim above is scoped to the both-words
+  -- read, where the ranged word is there to be claimed and the
+  -- specificity walk must prefer it.
+  local s4, n4 = classify({ RAP }, { AttackPower = 20 })
+  check(n4 == nil and s4.AttackPower == 20
+    and s4.RangedAttackPower == nil,
+    "ranged sentence + AP-only read still folds AttackPower 20 "
+    .. "(pre-existing, unchanged)")
 end
 
 -- ── 5. Guards this fix must not move ───────────────────────────────
@@ -177,6 +198,65 @@ do
     and s3.SpellDamage == nil,
     "the healing sentence keeps its read: Healing only, no damage "
     .. "word minted, no SpellPower folded")
+end
+
+-- ── 6. The boundary rule, both directions + the Crit needles ───────
+-- The token-boundary match is behavioural, not a hash: a bounded
+-- spelling still CLAIMS, and a needle occurring only mid-word claims
+-- NOTHING. Reverting needleInLine to plain containment must fail
+-- here (the chance leg and the mid-word legs), not only at the pin
+-- check.
+do
+  -- (a) A bounded spelling still claims. "Improves your critical
+  -- strike rating by N" is standard live wording the sentence regex
+  -- never places (it knows "Increases"), so the fold is its only
+  -- route to the pair. Crit's needles spell the rating phrases out:
+  -- a bounded "crit" can never reach inside "critical".
+  local IMP = "Equip: Improves your critical strike rating by 10."
+  local s, n = classify({ IMP }, { Crit = 10 })
+  check(n == nil and s.Crit == 10,
+    "'Improves … critical strike rating' folds the read's Crit 10 "
+    .. "(got Crit=" .. tostring(s.Crit) .. ", note=" .. tostring(n)
+    .. ")")
+  local IMP_SPELL =
+    "Equip: Improves your spell critical strike rating by 10."
+  local s2, n2 = classify({ IMP_SPELL }, { Crit = 10 })
+  check(n2 == nil and s2.Crit == 10,
+    "'Improves … spell critical strike rating' folds Crit 10 "
+    .. "(got Crit=" .. tostring(s2.Crit) .. ")")
+  -- The folded number is the READ's, not the line's: same line
+  -- shape printing 14, read still 10.
+  local s3, n3 = classify(
+    { "Improves your critical strike rating by 14." }, { Crit = 10 })
+  check(n3 == nil and s3.Crit == 10,
+    "bare 'Improves …' line folds the read's 10, not its own 14 "
+    .. "(got Crit=" .. tostring(s3.Crit) .. ")")
+  -- (a′) The other side of the needles carrying "rating": a chance
+  -- line names a critical strike but no rating, so it must NOT fold
+  -- Crit. On the containment walk it did — "crit" sits inside
+  -- "critical" — which is exactly the substring accident the
+  -- boundary rule exists to end.
+  local CHANCE =
+    "Equip: Increases your chance to get a critical strike by 1%."
+  local s4, n4 = classify({ CHANCE }, { Crit = 10 })
+  check(s4.Crit == nil and n4 == CHANCE,
+    "'chance to get a critical strike' folds NO Crit (got Crit="
+    .. tostring(s4.Crit) .. ")")
+  -- (b) A needle that occurs only mid-word claims nothing: "hit"
+  -- inside "Chitin" and inside "white" is not the Hit stat, however
+  -- the line is shaped. Both lines are number-carrying and
+  -- unplaceable, so both reach the fold and must come back
+  -- unexplained.
+  local CHITIN = "Equip: Chitin plates harden for 10 sec."
+  local s5, n5 = classify({ CHITIN }, { Hit = 10 })
+  check(s5.Hit == nil and n5 == CHITIN,
+    "'hit' inside 'Chitin' claims no Hit (got Hit="
+    .. tostring(s5.Hit) .. ")")
+  local WHITE = "Equip: Strikes leave a white scar for 10 sec."
+  local s6, n6 = classify({ WHITE }, { Hit = 10 })
+  check(s6.Hit == nil and n6 == WHITE,
+    "'hit' inside 'white' claims no Hit (got Hit="
+    .. tostring(s6.Hit) .. ")")
 end
 
 io.write(("touchstone_parser_fold_order_spec: %d checks, %d failed\n")
