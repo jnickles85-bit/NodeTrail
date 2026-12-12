@@ -141,6 +141,56 @@ function pkg.VersionLabel(ver)
   return "v" .. s
 end
 
+--- Arm a self-loading event watcher (audit Bruce-P4). Six modules
+--- carried the same skeleton — a boot frame listening for this addon's
+--- ADDON_LOADED, then an event frame registering the module's events,
+--- then the boot frame letting go. It lives here once; a module states
+--- only what varies:
+---   spec.events     plain events for the event frame
+---   spec.unitEvents unit events (registered for "player")
+---   spec.onBoot     called with the boot frame as it is created
+---   spec.onLoaded   called on ADDON_LOADED, before the event frame
+---   spec.onArmed    called with the event frame before registration
+---   spec.onEvent    the event frame's OnEvent body
+--- Every client call is guarded; a client that refuses a frame simply
+--- never arms the watcher, exactly as each copy behaved on its own.
+function pkg.WatchEvents(spec)
+  if type(spec) ~= "table" or type(spec.onEvent) ~= "function" then return end
+  local cf = rawget(_G, "CreateFrame")
+  if type(cf) ~= "function" then return end
+  local okB, boot = pcall(cf, "Frame")
+  if not (okB and type(boot) == "table") then return end
+  if type(spec.onBoot) == "function" then spec.onBoot(boot) end
+  if type(boot.RegisterEvent) == "function" then
+    pcall(boot.RegisterEvent, boot, "ADDON_LOADED")
+  end
+  if type(boot.SetScript) ~= "function" then return end
+  pcall(boot.SetScript, boot, "OnEvent", function(_, event, arg1)
+    if event ~= "ADDON_LOADED" or arg1 ~= (pkg.addonName or "MightiePack") then return end
+    if type(spec.onLoaded) == "function" then spec.onLoaded() end
+    local okE, evf = pcall(cf, "Frame")
+    if okE and type(evf) == "table" and type(evf.RegisterEvent) == "function" then
+      if type(spec.onArmed) == "function" then spec.onArmed(evf) end
+      for _, ev in ipairs(spec.events or {}) do
+        pcall(evf.RegisterEvent, evf, ev)
+      end
+      if type(evf.RegisterUnitEvent) == "function" then
+        for _, ue in ipairs(spec.unitEvents or {}) do
+          pcall(evf.RegisterUnitEvent, evf, ue, "player")
+        end
+      end
+      if type(evf.SetScript) == "function" then
+        pcall(evf.SetScript, evf, "OnEvent", function(...)
+          spec.onEvent(...)
+        end)
+      end
+    end
+    if type(boot.UnregisterEvent) == "function" then
+      pcall(boot.UnregisterEvent, boot, "ADDON_LOADED")
+    end
+  end)
+end
+
 -- NodeTrail used to be the gathering module. It is its own addon now (card
 -- t_75309c97), so the pack's default list holds Touchstone only. The
 -- `modules.NodeTrail` key in an existing MightiePackDB is left exactly as it is:

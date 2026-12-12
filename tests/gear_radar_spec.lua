@@ -620,6 +620,23 @@ do
       ("E8. A shorter list clamps the scroll to the new range (got %s)"):format(tostring(lastScroll)))
     sf.SetVerticalScroll = origSet
   end
+
+  -- The more-below cue at tab level (audit A-18): shown for a list
+  -- longer than the viewport, hidden when everything fits.
+  local function cueShown()
+    local sl = W.GearRadarTab.scrollList
+    if type(sl) ~= "table" or type(sl.cue) ~= "table" then return nil end
+    for _, c in ipairs(sl.cue.children or {}) do
+      if c.kind == "Texture" or c._kind == "Texture" then
+        return c:IsShown()
+      end
+    end
+    return nil
+  end
+  W.GearRadarTab.Refresh(fixtureReport(20))
+  check(cueShown() == true, "E9. The cue shows for a 20-row list")
+  W.GearRadarTab.Refresh(fixtureReport(3))
+  check(cueShown() == false, "E10. The cue hides when the list fits")
 end
 
 if failed == 0 then

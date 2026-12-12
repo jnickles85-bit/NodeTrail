@@ -58,6 +58,7 @@ local portraitBox, portraitScene, modelFrame, rotateFS
 local loadedModelFrame -- the model frame that has had its SetUnit (audit A-22)
 local rightCol, charNameFS, charMetaFS, charGuildFS
 local xpMetaFS, xpCavity, xpFill, xpTurnIn
+local xpBarW
 local tiles = {}
 local profPanel, profEmptyFS
 local profSlots = {}
@@ -216,32 +217,17 @@ local function ensurePanel()
   if type(xpMetaFS) == "table" then
     call(xpMetaFS, "SetPoint", "TOPRIGHT", colHost, "TOPRIGHT", 0, -xpTop)
   end
-  xpCavity = T.Panel(colHost, { bg = "barCavity", edge = "brassEdge" })
-  if type(xpCavity) == "table" then
-    call(xpCavity, "SetSize", rightW, 14)
+  -- The bar is the kit's now (audit A-04): T.Bar builds the cavity
+  -- and both fill segments; Refresh states them as fractions.
+  if type(T.Bar) == "function" then
+    xpBarW = T.Bar(colHost, { width = rightW, height = 14,
+      fills = { "accentDim", "xpSegment" } })
+  end
+  if type(xpBarW) == "table" then
+    xpCavity = xpBarW.cavity
     call(xpCavity, "SetPoint", "TOPLEFT", colHost, "TOPLEFT", 0, -(xpTop + 16))
-    if type(xpCavity.CreateTexture) == "function" then
-      local fillTexPath = (type(T.MediaPath) == "function" and T.MediaPath(T.media.barFill))
-        or (type(T.tex) == "table" and T.tex.solid) or nil
-      local okF, fTex = pcall(xpCavity.CreateTexture, xpCavity, nil, "ARTWORK")
-      if okF and type(fTex) == "table" then
-        call(fTex, "SetTexture", fillTexPath)
-        local r, g, b, a = T.R("accentDim")
-        call(fTex, "SetVertexColor", r, g, b, a)
-        call(fTex, "SetPoint", "TOPLEFT", xpCavity, "TOPLEFT", T.space.hair, -T.space.hair)
-        call(fTex, "SetSize", 0, 14 - T.space.hair * 2)
-        xpFill = fTex
-      end
-      local okT, tTex = pcall(xpCavity.CreateTexture, xpCavity, nil, "ARTWORK", nil, 1)
-      if okT and type(tTex) == "table" then
-        call(tTex, "SetTexture", fillTexPath)
-        local r, g, b, a = T.R("xpSegment")
-        call(tTex, "SetVertexColor", r, g, b, a)
-        call(tTex, "SetPoint", "TOPLEFT", xpCavity, "TOPLEFT", T.space.hair, -T.space.hair)
-        call(tTex, "SetSize", 0, 14 - T.space.hair * 2)
-        xpTurnIn = tTex
-      end
-    end
+    xpFill = xpBarW.fills[1]
+    xpTurnIn = xpBarW.fills[2]
   end
 
   -- 4 Stat Tiles (2 x 2)
@@ -314,8 +300,6 @@ local function ensurePanel()
     end
     local slotW = math.floor((rightW - T.space.sm * 3) / 2)
     local barW = math.max(40, slotW - 26)
-    local fillTexPath = (type(T.MediaPath) == "function" and T.MediaPath(T.media.barFill))
-      or (type(T.tex) == "table" and T.tex.solid) or nil
     for i = 1, 2 do
       local col = (i - 1) % 2
       local row = math.floor((i - 1) / 2)
@@ -339,26 +323,17 @@ local function ensurePanel()
         if type(rankFS) == "table" then
           call(rankFS, "SetPoint", "TOPRIGHT", slot, "TOPRIGHT", 0, -1)
         end
-        local cav = T.Panel(slot, { bg = "barCavity", edge = "brassEdge" })
-        local pfill = nil
-        if type(cav) == "table" then
-          call(cav, "SetSize", barW, 6)
-          call(cav, "SetPoint", "BOTTOMLEFT", slot, "BOTTOMLEFT", 26, 2)
-          if type(cav.CreateTexture) == "function" then
-            local okP, ft = pcall(cav.CreateTexture, cav, nil, "ARTWORK")
-            if okP and type(ft) == "table" then
-              call(ft, "SetTexture", fillTexPath)
-              local r, g, b, a = T.R("xpSegment")
-              call(ft, "SetVertexColor", r, g, b, a)
-              call(ft, "SetPoint", "TOPLEFT", cav, "TOPLEFT", T.space.hair, -T.space.hair)
-              call(ft, "SetSize", 0, 6 - T.space.hair * 2)
-              pfill = ft
-            end
-          end
+        local pbar = nil
+        if type(T.Bar) == "function" then
+          pbar = T.Bar(slot, { width = barW, height = 6,
+            fills = { "xpSegment" } })
+        end
+        if type(pbar) == "table" then
+          call(pbar.cavity, "SetPoint", "BOTTOMLEFT", slot, "BOTTOMLEFT", 26, 2)
         end
         profSlots[i] = {
           frame = slot, iconTex = itex, name = nameFS, rank = rankFS,
-          barCavity = cav, barFill = pfill, barMaxW = barW - T.space.hair * 2,
+          bar = pbar,
         }
       end
     end
@@ -546,7 +521,6 @@ function TAB.Refresh(snapshotOverride, modelStale)
   local cur, max = tonumber(xp.cur) or 0, tonumber(xp.max) or 0
   local rested = tonumber(xp.rested) or 0
   local turnIn = tonumber(xp.turnInXP) or 0
-  local innerW = math.max(1, lastRightW - T.space.hair * 2)
   if max > 0 then
     local pct = math.floor((cur / max) * 100 + 0.5)
     local xpStr = ("%d%% · %s / %s"):format(pct, fmtNum(cur), fmtNum(max))
@@ -558,22 +532,16 @@ function TAB.Refresh(snapshotOverride, modelStale)
     call(xpMetaFS, "SetText", xpStr)
     local curFrac = math.max(0, math.min(1, cur / max))
     local endFrac = math.max(curFrac, math.min(1, (cur + turnIn) / max))
-    local curW = math.floor(innerW * curFrac)
-    local turnW = math.floor(innerW * (endFrac - curFrac))
-    if type(xpFill) == "table" then
-      call(xpFill, "SetWidth", curW)
-      if curW > 0 then call(xpFill, "Show") else call(xpFill, "Hide") end
-    end
-    if type(xpTurnIn) == "table" then
-      call(xpTurnIn, "ClearAllPoints")
-      call(xpTurnIn, "SetPoint", "TOPLEFT", xpCavity, "TOPLEFT", T.space.hair + curW, -T.space.hair)
-      call(xpTurnIn, "SetWidth", turnW)
-      if turnW > 0 then call(xpTurnIn, "Show") else call(xpTurnIn, "Hide") end
+    if type(xpBarW) == "table" then
+      xpBarW:SetFill(1, 0, curFrac)
+      xpBarW:SetFill(2, curFrac, endFrac - curFrac)
     end
   else
     call(xpMetaFS, "SetText", "Max level")
-    if type(xpFill) == "table" then call(xpFill, "SetWidth", innerW); call(xpFill, "Show") end
-    if type(xpTurnIn) == "table" then call(xpTurnIn, "Hide") end
+    if type(xpBarW) == "table" then
+      xpBarW:SetFill(1, 0, 1)
+      xpBarW:SetFill(2, 0, 0)
+    end
   end
 
   -- 4 Stat Tiles
@@ -650,9 +618,7 @@ function TAB.Refresh(snapshotOverride, modelStale)
         -- zero would say it is untrained. Blank rank text, empty bar.
         call(s.rank, "SetText", rnk and ("%d / %d"):format(rnk, mr) or "")
         local frac = rnk and math.max(0, math.min(1, rnk / mr)) or 0
-        if type(s.barFill) == "table" then
-          call(s.barFill, "SetWidth", math.floor((s.barMaxW or 120) * frac))
-        end
+        if type(s.bar) == "table" then s.bar:SetFill(1, 0, frac) end
         call(s.frame, "Show")
       end
     elseif type(pr) == "table" then

@@ -432,12 +432,6 @@ T.size = {
   foragerListW = 192, -- the Forager material list's one column width: the
                       -- scroll frame, its content and its rows all take it
   popupW = 520,       -- the bug / idea popup's frame width
-  editFont = 13,      -- the popup edit box's font size (audit V11)
-  editInset = 6,      -- the popup edit box's text insets (audit V11)
-  popupCloseW = 96,   -- the popup Close button's width (audit V11)
-  checkOverhang = 2,  -- the checkbox tick's overhang past the box
-  scrollThumbMin = 18, -- the scroll cue thumb's minimum height
-  scrollCueW = 2,      -- the scroll cue track/thumb width
   popupH = 460,       -- the bug / idea popup's frame height
   popupEditW = 488,   -- the popup's EditBox width (the hint spans it too)
   popupEditH = 320,   -- the popup's EditBox height
@@ -451,6 +445,12 @@ T.size = {
                       -- can produce (currently 70 across 64 materials + headers + divider),
                       -- asserted by tests/round2_robust_spec.lua
   gearForW = 220,     -- the Pack Settings "Gear for" button's width
+  editFont = 13,      -- the popup edit box's font size (audit V11)
+  editInset = 6,      -- the popup edit box's text insets (audit V11)
+  popupCloseW = 96,   -- the popup Close button's width (audit V11)
+  checkOverhang = 2,  -- the checkbox tick's overhang past the box
+  scrollThumbMin = 18, -- the scroll cue thumb's minimum height
+  scrollCueW = 2,      -- the scroll cue track/thumb width
   pinButtonW = 120,   -- the Forager "Show on map" button's width
   pinButtonH = 22,    -- ... and its height
   diamond = 7,        -- the Forager category headers' diamond ornament size
@@ -1685,8 +1685,8 @@ end
 --- the wheel (stepped, clamped to a range the caller states from what it
 --- actually painted — never the child's pooled height), and the cue the
 --- lists never had: a slim track and thumb at the frame's right edge,
---- riding an overlay frame above the child so they stay put
---- while the child moves. The
+--- riding an overlay frame above the child so they stay put while
+--- the child moves. The
 --- thumb shows the viewport's share of the content and where in it the
 --- reader sits; when everything fits, the cue hides. Callers keep their
 --- own anchoring and range maths; the widget owns the mechanics and the

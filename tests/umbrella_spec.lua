@@ -193,7 +193,9 @@ local function makeFrame(kind, name, parent, template)
   f.GetFrameLevel = function() return 1 end
   f.CreateTexture = function() return makeTexture() end
   f.CreateFontString = function() return makeFontString() end
-  if template == "UICheckButtonTemplate" then
+  if kind == "CheckButton" then
+    -- The kit checkbox is templateless; its label is a fontstring the
+    -- widget creates (review, batch 5).
     f.Text = makeFontString()
   end
   setmetatable(f, { __index = function(_, k)
