@@ -346,6 +346,27 @@ function T.SetFont(fs, size, flags)
   return T.call(fs, "SetFont", path, size, flags or baseFlags or "")
 end
 
+--- The heading serif, named once (audit Hark-A-11). The pack ships this
+--- face (Fonts/, OFL) and the vendored side already reads the same file
+--- through SF.HeadingFontPath; pack page titles take it here so Home and
+--- Gear Radar headings match the Touchstone pages instead of the window
+--- swapping faces between tabs. Garamond's x-height runs small next to
+--- the client's faces, so headings take +2 to hold their visual size —
+--- the vendored painter's rule, mirrored. Unlike T.SetFont above (which
+--- restyles a label in the client's own face), this one names the file:
+--- the serif IS the pack's file, by design.
+T.headingFont = "Interface\\AddOns\\MightiePack\\Fonts\\EBGaramond-SemiBold.ttf"
+function T.HeadingFont(fs)
+  if type(fs) ~= "table" or type(fs.SetFont) ~= "function" then return false end
+  local size = 14
+  if type(fs.GetFont) == "function" then
+    local ok, _, s2 = pcall(fs.GetFont, fs)
+    if ok and type(s2) == "number" and s2 > 0 then size = s2 end
+  end
+  local ok = pcall(fs.SetFont, fs, T.headingFont, size + 2, "")
+  return ok
+end
+
 -- The vendored body reads this global (through UpgradesTab's patch) to take the
 -- item list's metrics from here instead of carrying a second set of numbers.
 -- A plain addon-scoped global, published at load, so it does not depend on the
@@ -403,6 +424,7 @@ T.size = {
   foragerListW = 192, -- the Forager material list's one column width: the
                       -- scroll frame, its content and its rows all take it
   popupW = 520,       -- the bug / idea popup's frame width
+  editFont = 13,      -- the popup edit box's font size (audit V11)
   popupH = 460,       -- the bug / idea popup's frame height
   popupEditW = 488,   -- the popup's EditBox width (the hint spans it too)
   popupEditH = 320,   -- the popup's EditBox height
@@ -444,6 +466,7 @@ T.alpha = {
   ringInner = 0.45,   -- the window ring's inner hairline, dimmed against the outer
   shadow = 0.85,      -- label drop shadow, ordinary labels (audit A-09)
   disabled = 0.55,    -- a disabled kit button's dim (audit A-06)
+  popup = 0.97,       -- the bug / idea popup's backdrop alpha (audit V11)
   shadowStrong = 1,   -- label drop shadow, display/heading labels (audit A-09)
   tileLeather = 0.50, -- the Lodge leather field over the window fill (audit A-09)
   tileWood = 0.55,    -- the Lodge wood field over the sidebar fill (audit A-09)
@@ -1282,6 +1305,7 @@ function T.PageHeader(parent, opts)
   local title = T.Text(parent, "display", opts.titleColor or "text",
     opts.title or "")
   if type(title) == "table" then
+    T.HeadingFont(title)
     call(title, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 0, -T.space.xs)
   end
   out.title = title
@@ -1314,4 +1338,382 @@ function T.PageHeader(parent, opts)
     out.bodyTop = ruleY - T.space.xs + T.space.sm
   end
   return out
+end
+
+--- ── The scroll list (audit Hark-A-18 / A-03, Bruce-V4) ──────────────────
+--- One scrolling surface for the window's lists: a ScrollFrame, its child,
+--- the wheel (stepped, clamped to a range the caller states from what it
+--- actually painted — never the child's pooled height), and the cue the
+--- lists never had: a slim track and thumb at the frame's right edge,
+--- parented to the frame so they stay put while the child moves. The
+--- thumb shows the viewport's share of the content and where in it the
+--- reader sits; when everything fits, the cue hides. Callers keep their
+--- own anchoring and range maths; the widget owns the mechanics and the
+--- cue. Every client call is guarded — a surface that cannot be built
+--- returns nil and the caller keeps its no-scroll fallback, the shape the
+--- lists were originally built with.
+--- ── The checkbox (audit Hark-A-01) ──────────────────────────────────────
+--- A CheckButton in the kit's own dress, replacing the raw
+--- UICheckButtonTemplate the settings pages used: the box is the flat
+--- card surface with a hairline edge (brass on hover), and the tick is
+--- the client's own check art, referenced by path and shown by the
+--- button's native checked-texture mechanism — so a programmatic
+--- SetChecked paints it too, with no repaint bookkeeping at call
+--- sites. The label is a kit label riding on the button's right.
+--- Returns the button and the label (either may be nil on a client
+--- that refuses the frame).
+function T.Checkbox(parent, opts)
+  opts = opts or {}
+  local btn = T.NewFrame("CheckButton", nil, parent)
+  if type(btn) ~= "table" then return nil, nil end
+  call(btn, "SetSize", T.space.lg, T.space.lg)
+  if type(btn.SetBackdrop) == "function" then
+    pcall(btn.SetBackdrop, btn, {
+      bgFile = T.tex.solid, edgeFile = T.tex.edge, tile = false,
+      edgeSize = T.size.windowEdge, insets = T.inset.edge,
+    })
+    local r, g, b, a = T.R("cardBg")
+    call(btn, "SetBackdropColor", r, g, b, a)
+    local er, eg, eb, ea = T.R("cardLine")
+    call(btn, "SetBackdropBorderColor", er, eg, eb, ea)
+  end
+  if type(btn.CreateTexture) == "function"
+    and type(btn.SetCheckedTexture) == "function" then
+    local okT, tex = pcall(btn.CreateTexture, btn, nil, "OVERLAY")
+    if okT and type(tex) == "table" then
+      call(tex, "SetTexture", "Interface\\Buttons\\UI-CheckBox-Check")
+      call(tex, "SetPoint", "TOPLEFT", btn, "TOPLEFT", -2, 2)
+      call(tex, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT", 2, -2)
+      pcall(btn.SetCheckedTexture, btn, tex)
+    end
+  end
+  local label = nil
+  if type(opts.label) == "string" and opts.label ~= "" then
+    label = T.Text(btn, "body", "text", opts.label)
+    if type(label) == "table" then
+      call(label, "SetPoint", "LEFT", btn, "RIGHT", T.space.xs, 0)
+      call(label, "SetJustifyH", "LEFT")
+    end
+  end
+  local function paintEdge(hover)
+    local er, eg, eb, ea = T.R(hover and "cardLineHover" or "cardLine")
+    call(btn, "SetBackdropBorderColor", er, eg, eb, ea)
+  end
+  if type(btn.SetScript) == "function" then
+    if type(opts.onClick) == "function" then
+      pcall(btn.SetScript, btn, "OnClick", function(self)
+        opts.onClick(self, type(self.GetChecked) == "function"
+          and self:GetChecked() and true or false)
+      end)
+    end
+    pcall(btn.SetScript, btn, "OnEnter", function(self)
+      paintEdge(true)
+      if type(opts.onEnter) == "function" then opts.onEnter(self) end
+    end)
+    pcall(btn.SetScript, btn, "OnLeave", function(self)
+      paintEdge(false)
+      if type(opts.onLeave) == "function" then opts.onLeave(self) end
+    end)
+  end
+  return btn, label
+end
+
+--- ── The bar (audit Hark-A-04) ───────────────────────────────────────────
+--- A cavity with one or more fill segments, replacing the hand-built
+--- texture widths Home's bars each restated: the cavity is the bar
+--- panel (barCavity / brassEdge), the fills are the shipped bar-fill
+--- texture tinted per segment. SetFill(i, startFrac, widthFrac) states
+--- a segment as fractions of the inner width (the cavity minus its
+--- hairline insets): Home's XP bar is two segments (current, then the
+--- turn-in segment stacked after it), a profession bar is one. A
+--- segment with no width hides, as the hand-built fills did.
+function T.Bar(parent, opts)
+  opts = opts or {}
+  local cavity = T.Panel(parent, { bg = "barCavity", edge = "brassEdge" })
+  if type(cavity) ~= "table" then return nil end
+  local width = type(opts.width) == "number" and opts.width or 0
+  local height = type(opts.height) == "number" and opts.height or 0
+  call(cavity, "SetSize", width, height)
+  local fillPath = (type(T.MediaPath) == "function"
+      and type(T.media) == "table" and T.MediaPath(T.media.barFill))
+    or (type(T.tex) == "table" and T.tex.solid) or nil
+  local bar = { cavity = cavity, fills = {}, width = width, height = height }
+  local innerH = height - T.space.hair * 2
+  if innerH < 0 then innerH = 0 end
+  if type(cavity.CreateTexture) == "function" then
+    for i, tok in ipairs(opts.fills or {}) do
+      local okT, tex = pcall(cavity.CreateTexture, cavity, nil, "ARTWORK")
+      if okT and type(tex) == "table" then
+        call(tex, "SetTexture", fillPath)
+        local r, g, b, a = T.R(tok)
+        call(tex, "SetVertexColor", r, g, b, a)
+        call(tex, "SetPoint", "TOPLEFT", cavity, "TOPLEFT",
+          T.space.hair, -T.space.hair)
+        call(tex, "SetSize", 0, innerH)
+        call(tex, "Hide")
+        bar.fills[i] = tex
+      end
+    end
+  end
+  function bar:SetFill(i, startFrac, widthFrac)
+    local tex = self.fills[i]
+    if type(tex) ~= "table" then return end
+    local innerW = self.width - T.space.hair * 2
+    if innerW < 0 then innerW = 0 end
+    local x = math.floor(innerW * (tonumber(startFrac) or 0))
+    local w = math.floor(innerW * (tonumber(widthFrac) or 0))
+    call(tex, "ClearAllPoints")
+    call(tex, "SetPoint", "TOPLEFT", self.cavity, "TOPLEFT",
+      T.space.hair + x, -T.space.hair)
+    call(tex, "SetWidth", w)
+    if w > 0 then call(tex, "Show") else call(tex, "Hide") end
+  end
+  return bar
+end
+
+--- ── The edit box (audit Hark-A-05) ──────────────────────────────────────
+--- A multiline EditBox that can actually be typed into on this client,
+--- replacing the raw construction the bug popup hand-rolled: a
+--- templateless EditBox has no font object, and without one SetText
+--- does not render and the box has no usable height. The font cascade
+--- is the popup's own, moved here: a client font object first
+--- (ChatFontNormal, GameFontHighlight, GameFontNormal), else the
+--- theme's T.SetFont restating the box's own file at the token size —
+--- on this client a fontless box's own file is the client's default,
+--- so the render is unchanged — else the direct call naming that same
+--- default. Text colour is the theme's white; escape clears focus and
+--- runs the caller's onEscape.
+function T.EditBox(parent, opts)
+  opts = opts or {}
+  local edit = T.NewFrame("EditBox", opts.name, parent)
+  if type(edit) ~= "table" then return nil end
+  local function fallbackFont()
+    if T.SetFont(edit, T.size.editFont, "") then return true end
+    if type(edit.SetFont) == "function" then
+      pcall(edit.SetFont, edit, "Fonts\\FRIZQT__.TTF", T.size.editFont, "")
+      return true
+    end
+    return false
+  end
+  if type(edit.SetFontObject) == "function" then
+    local applied = false
+    for _, fontName in ipairs({ "ChatFontNormal", "GameFontHighlight", "GameFontNormal" }) do
+      local font = rawget(_G, fontName)
+      if font ~= nil and pcall(edit.SetFontObject, edit, font) then
+        applied = true
+        break
+      end
+    end
+    if not applied then fallbackFont() end
+  else
+    fallbackFont()
+  end
+  if type(edit.SetTextColor) == "function" then
+    local r, g, b, a = T.R("white")
+    pcall(edit.SetTextColor, edit, r, g, b, a)
+  end
+  if type(edit.EnableMouse) == "function" then pcall(edit.EnableMouse, edit, true) end
+  if type(edit.EnableKeyboard) == "function" then pcall(edit.EnableKeyboard, edit, true) end
+  if type(edit.SetMultiLine) == "function" then pcall(edit.SetMultiLine, edit, true) end
+  if type(edit.SetAutoFocus) == "function" then pcall(edit.SetAutoFocus, edit, false) end
+  if type(edit.SetTextInsets) == "function" then pcall(edit.SetTextInsets, edit, 6, 6, 6, 6) end
+  if type(edit.SetScript) == "function" then
+    pcall(edit.SetScript, edit, "OnEscapePressed", function(self)
+      if type(self.ClearFocus) == "function" then self:ClearFocus() end
+      if type(opts.onEscape) == "function" then opts.onEscape() end
+    end)
+  end
+  return edit
+end
+
+--- ── The dropdown (audit Hark-A-02) ──────────────────────────────────────
+--- A real menu for the settings that used to be click-to-cycle buttons:
+--- the face is a kit button carrying the current choice and a caret;
+--- clicking it opens a menu of every choice (the current one marked
+--- "> ", the vendored menu's own convention), clicking a row chooses
+--- it, clicking the face again closes. Opening one dropdown closes
+--- whichever was open. The caller owns the choice list and the
+--- current value — getOptions returns { value, label, current }
+--- entries, onSelect receives the chosen entry — the widget owns the
+--- furniture. Rows are pooled on the menu, rebuilt at each opening.
+local openDropdown = nil
+function T.Dropdown(parent, opts)
+  opts = opts or {}
+  local menu
+  local rows = {}
+  local handle = {}
+  local isOpen = false
+  local function faceText()
+    local lbl = type(opts.getLabel) == "function" and opts.getLabel() or ""
+    return (type(lbl) == "string" and lbl or "") .. "  v"
+  end
+  local function closeMenu()
+    isOpen = false
+    if type(menu) == "table" then call(menu, "Hide") end
+    if openDropdown == handle then openDropdown = nil end
+  end
+  local function openMenu()
+    if type(menu) ~= "table" then return end
+    if openDropdown ~= nil and openDropdown ~= handle then
+      openDropdown:Close()
+    end
+    local options = type(opts.getOptions) == "function"
+      and opts.getOptions() or {}
+    local w = type(opts.width) == "number" and opts.width or 220
+    for i, entry in ipairs(options) do
+      local row = rows[i]
+      if type(row) ~= "table" then
+        row = T.Button(menu, "", {
+          onClick = function()
+            local e = row._entry
+            closeMenu()
+            if type(opts.onSelect) == "function" and type(e) == "table" then
+              opts.onSelect(e)
+            end
+            handle:Refresh()
+          end,
+        })
+        if type(row) == "table" then
+          call(row, "SetPoint", "TOPLEFT", menu, "TOPLEFT",
+            T.space.xs, -T.space.xs - (i - 1) * T.space.lg)
+          call(row, "SetPoint", "TOPRIGHT", menu, "TOPRIGHT",
+            -T.space.xs, -T.space.xs - (i - 1) * T.space.lg)
+          call(row, "SetHeight", T.space.lg)
+          rows[i] = row
+        end
+      end
+      if type(row) == "table" then
+        row._entry = entry
+        local txt = (entry.current and "> " or "") .. tostring(entry.label or "")
+        if type(row._label) == "table" then call(row._label, "SetText", txt) end
+        call(row, "SetText", txt)
+        call(row, "Show")
+      end
+    end
+    for i = #options + 1, #rows do
+      if type(rows[i]) == "table" then call(rows[i], "Hide") end
+    end
+    call(menu, "SetSize", w, #options * T.space.lg + T.space.sm)
+    call(menu, "Show")
+    isOpen = true
+    openDropdown = handle
+  end
+  local face = T.Button(parent, "", {
+    onClick = function()
+      if isOpen then closeMenu() else openMenu() end
+    end,
+    onEnter = opts.onEnter,
+    onLeave = opts.onLeave,
+  })
+  if type(face) ~= "table" then return nil end
+  menu = T.Panel(parent, { bg = "cardBg", edge = "cardLine" })
+  if type(menu) == "table" then
+    call(menu, "SetPoint", "TOPLEFT", face, "BOTTOMLEFT", 0, -T.space.xs)
+    call(menu, "SetFrameLevel", 20)
+    call(menu, "Hide")
+  end
+  handle.button = face
+  handle.menu = menu
+  function handle:Refresh()
+    local txt = faceText()
+    if type(face._label) == "table" then call(face._label, "SetText", txt) end
+    call(face, "SetText", txt)
+  end
+  function handle:Close()
+    closeMenu()
+  end
+  handle:Refresh()
+  return handle
+end
+
+function T.ScrollList(parent, opts)
+  if type(parent) ~= "table" then return nil end
+  opts = opts or {}
+  local step = type(opts.step) == "number" and opts.step or 24
+  local frame = T.NewFrame("ScrollFrame", nil, parent)
+  if type(frame) ~= "table" then return nil end
+  local child = T.NewFrame("Frame", nil, frame)
+  if type(child) == "table" then
+    if type(frame.SetScrollChild) == "function" then
+      pcall(frame.SetScrollChild, frame, child)
+    end
+  else
+    child = nil
+  end
+  local h = { frame = frame, child = child, max = 0 }
+  local track = T.Swatch(frame, "cardLine", T.space.xs / 2, 1)
+  local thumb = T.Swatch(frame, "textMuted", T.space.xs / 2, 1)
+  if type(track) == "table" then
+    call(track, "SetPoint", "TOPRIGHT", frame, "TOPRIGHT", -T.space.xs, 0)
+    call(track, "SetPoint", "BOTTOMRIGHT", frame, "BOTTOMRIGHT", -T.space.xs, 0)
+  end
+  local function viewH()
+    if type(frame.GetHeight) == "function" then
+      local ok, v = pcall(frame.GetHeight, frame)
+      if ok and type(v) == "number" and v > 0 then return v end
+    end
+    return 0
+  end
+  function h:GetOffset()
+    if type(frame.GetVerticalScroll) == "function" then
+      local ok, v = pcall(frame.GetVerticalScroll, frame)
+      if ok and type(v) == "number" then return v end
+    end
+    return 0
+  end
+  function h:Paint()
+    local vh = viewH()
+    if type(track) ~= "table" or type(thumb) ~= "table" then return end
+    if h.max <= 0 or vh <= 0 then
+      call(track, "Hide")
+      call(thumb, "Hide")
+      return
+    end
+    call(track, "Show")
+    call(thumb, "Show")
+    local th = (vh * vh) / (vh + h.max)
+    if th < 18 then th = 18 end
+    if th > vh then th = vh end
+    local off = self:GetOffset()
+    if off < 0 then off = 0 end
+    if off > h.max then off = h.max end
+    call(thumb, "SetHeight", th)
+    call(thumb, "ClearAllPoints")
+    call(thumb, "SetPoint", "TOPRIGHT", frame, "TOPRIGHT",
+      -T.space.xs, -(off / h.max) * (vh - th))
+  end
+  function h:Sync()
+    self:Paint()
+  end
+  function h:SetOffset(pos)
+    pos = tonumber(pos) or 0
+    if pos < 0 then pos = 0 end
+    if pos > h.max then pos = h.max end
+    if type(frame.SetVerticalScroll) == "function" then
+      pcall(frame.SetVerticalScroll, frame, pos)
+    end
+    self:Paint()
+    if type(opts.onScroll) == "function" then opts.onScroll(pos) end
+    return pos
+  end
+  function h:SetRange(maxPos)
+    h.max = math.max(0, tonumber(maxPos) or 0)
+    if self:GetOffset() > self.max then
+      self:SetOffset(self.max)
+    else
+      self:Paint()
+    end
+  end
+  function h:SetContent(w2, h2)
+    if type(child) == "table" then call(child, "SetSize", w2, h2) end
+  end
+  if type(frame.EnableMouseWheel) == "function"
+    and type(frame.SetScript) == "function" then
+    pcall(frame.EnableMouseWheel, frame, true)
+    pcall(frame.SetScript, frame, "OnMouseWheel", function(_, delta)
+      h:SetOffset(h:GetOffset() - (tonumber(delta) or 0) * step)
+    end)
+  end
+  h:Paint()
+  return h
 end

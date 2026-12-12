@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Real dropdowns for Gear-for and Off-spec (audit Hark-A-02).** Both Pack Settings controls were click-to-cycle buttons — the only way to reach the third choice was clicking past the second. They are `T.Dropdown` now: a kit button carrying the current choice and a caret, opening a menu of every choice with the current one marked, the way Touchstone's own settings dropdown reads. The cycle functions are gone; the choices, the tooltips and the live application are unchanged.
+
 ## [0.4.7-beta] - 2026-12-12
 
 ### Fixed
