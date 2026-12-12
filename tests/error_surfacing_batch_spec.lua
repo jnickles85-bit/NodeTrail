@@ -23,7 +23,9 @@
 --   C14    The vendored-entry wrappers: GearRadarTab's Stat Focus
 --          strip, StatFocus.ReadLive's three reads, and the
 --          _judgeQuestReward calls in LootRoll, XpOverlay and
---          OffSpec — plus the /mp status probe lines in Core.lua.
+--          OffSpec (both of OffSpec's judges, each pinned under its
+--          own label) — plus all six /mp status probe lines in
+--          Core.lua, each driven and pinned under its own label.
 --
 -- Every leg drives the real wrapper with a throwing callee in a dev
 -- build and asserts the report fires; the StatFocus legs also run in a
@@ -347,15 +349,39 @@ do
   mainCopy.weightsKey = "shadow"
   CA.buildSpec = function() return mainCopy end
   CA._readWornLinks = function() return {} end
-  CA._judgeQuestReward = function() error("boom-offspec") end
   _G.C_Item = {
     GetItemInfoInstant = function(id) return id, "Armor", "Plate", "INVTYPE_HEAD" end,
   }
+  local link = "|cff0070dd|Hitem:2001::::::::60:::::|h[Test Helm]|h|r"
+  -- The two judge calls take different spec tables — the main call
+  -- gets mainCopy itself, the off call gets BuildSpec's clone — so
+  -- the stub can throw for exactly one of them. Each judge is pinned
+  -- under its OWN label: the shared substring "the off-spec judge"
+  -- is satisfied by either report, which is how a missing one used
+  -- to pass. (An errored judge is never memoised — EvaluateLink's
+  -- decisive flag — so the second leg re-judges the same link.)
+  CA._judgeQuestReward = function(_, _, _, spec)
+    if spec == mainCopy then error("boom-offspec-main") end
+    return "DOWNGRADE"
+  end
   C.ClearChat()
-  local res = OS.EvaluateLink("|cff0070dd|Hitem:2001::::::::60:::::|h[Test Helm]|h|r")
-  check(res == nil, "C14. a throwing judge still answers nil (no badge)")
-  check(C.ChatHas("the off-spec judge") and C.ChatHas("boom-offspec"),
-    "C14. dev: the off-spec judge's throw is reported, not swallowed")
+  local res = OS.EvaluateLink(link)
+  check(res == nil, "C14. a throwing main-spec judge still answers nil (no badge)")
+  check(C.ChatHas("the off-spec judge (main spec)") and C.ChatHas("boom-offspec-main"),
+    "C14. dev: the main-spec judge's throw is reported under its own label")
+  check(not C.ChatHas("the off-spec judge - "),
+    "C14. the off-spec judge stays silent when only the main-spec judge threw")
+  CA._judgeQuestReward = function(_, _, _, spec)
+    if spec == mainCopy then return "DOWNGRADE" end
+    error("boom-offspec-off")
+  end
+  C.ClearChat()
+  res = OS.EvaluateLink(link)
+  check(res == nil, "C14. a throwing off-spec judge still answers nil (no badge)")
+  check(C.ChatHas("the off-spec judge - ") and C.ChatHas("boom-offspec-off"),
+    "C14. dev: the off-spec judge's throw is reported under its own label")
+  check(not C.ChatHas("the off-spec judge (main spec)"),
+    "C14. the main-spec judge stays silent when only the off-spec judge threw")
   CA.buildSpec, CA._readWornLinks, CA._judgeQuestReward = realBuild, realWorn, realJudge
   _G.C_Item = realCItem
 end
@@ -479,13 +505,33 @@ end
 
 -- ── C14: the /mp status probe lines ──
 do
-  local realProbe = pkg.XpOverlayProbeLine
-  pkg.XpOverlayProbeLine = function() error("boom-probe") end
-  C.ClearChat()
-  SlashCmdList.MIGHTIEPACK("status")
-  check(C.ChatHas("the /mp status probe") and C.ChatHas("boom-probe"),
-    "C14. dev: a throwing probe line is reported, not swallowed")
-  pkg.XpOverlayProbeLine = realProbe
+  -- All six probe wrappers in Core.lua's status branch, each bent in
+  -- turn and pinned under its OWN label with its OWN error: the
+  -- shared substring "the /mp status probe" is satisfied by any one
+  -- report, which is how five missing ones used to pass.
+  local probes = {
+    { field = "XpOverlayProbeLine", label = "the /mp status probe (XP overlay)",
+      boom = "boom-probe-xp" },
+    { field = "LootRollProbeLine", label = "the /mp status probe (loot roll)",
+      boom = "boom-probe-loot" },
+    { field = "QuestRewardsProbeLine", label = "the /mp status probe (quest rewards)",
+      boom = "boom-probe-quest" },
+    { field = "OffSpecProbeLine", label = "the /mp status probe (off-spec)",
+      boom = "boom-probe-offspec" },
+    { field = "ModelsProbeLine", label = "the /mp status probe (models)",
+      boom = "boom-probe-models" },
+    { field = "SpiritCalProbeLine", label = "the /mp status probe (Spirit calibration)",
+      boom = "boom-probe-spirit" },
+  }
+  for _, p in ipairs(probes) do
+    local realProbe = pkg[p.field]
+    pkg[p.field] = function() error(p.boom) end
+    C.ClearChat()
+    SlashCmdList.MIGHTIEPACK("status")
+    check(C.ChatHas(p.label) and C.ChatHas(p.boom),
+      "C14. dev: a throwing " .. p.field .. " is reported under its own label, not swallowed")
+    pkg[p.field] = realProbe
+  end
 end
 
 if failed == 0 then
