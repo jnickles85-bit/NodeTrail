@@ -59,6 +59,8 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 # handler; nothing pack-specific rides on it.
 (feat/touchstone-offspec-settings) Off-spec dropdown under Gear for in Touchstone Settings: shown when host registers SF.OffSpecProvider (hidden in standalone mode so standalone layout specs are unchanged), mirrors Gear for dropdown + outside-click catcher, and live-syncs via SF.RefreshOffSpecSettings().
 (fix/dropdown-strata-after-attach) Re-assert FULLSCREEN/FULLSCREEN_DIALOG strata and high frame levels on every Gear-for and Off-spec dropdown open (so Window.AttachTouchstone setting MEDIUM after initial build cannot drop menus behind viewport/About), add solid opaque dark BACKGROUND texture to both menus, and close the sibling dropdown when opening either.
+#
+# (audit Bruce-V2, Dec 11) The two dropdown menus and their opaque background helper read the palette's C.bg for their ground instead of the blue-grey literal — the one off-palette colour in the UI layer. Alphas unchanged.
 @@ -24,6 +24,16 @@
  local SF = StatForge
  local C = SF.Colors
@@ -250,7 +252,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
  
    -- Card t_1c9d5a17: exactly one context box is checked, always. The stored word
    -- is the truth and a click only ASKS the slash handler to change it, so a
-@@ -155,39 +278,261 @@
+@@ -155,39 +278,264 @@
        if cb then cb:SetChecked(opt.word == word) end
      end
    end
@@ -313,7 +315,10 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 +  if type(bg) ~= "table" then return end
 +  if type(bg.SetAllPoints) == "function" then bg:SetAllPoints(menu) end
 +  if type(bg.SetColorTexture) == "function" then
-+    bg:SetColorTexture(0.06, 0.06, 0.07, 0.98)
++    -- Audit Bruce-V2: the menu ground is the palette's bg, not the
++    -- blue-grey literal this helper and the two menu backdrops below
++    -- used to carry — the one off-palette colour in the UI layer.
++    bg:SetColorTexture(C.bg[1], C.bg[2], C.bg[3], 0.98)
 +  end
 +  menu.__opaqueBg = bg
 +end
@@ -342,7 +347,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 +  if type(offMenu.SetBackdrop) == "function" then
 +    offMenu:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8",
 +      edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-+    if type(offMenu.SetBackdropColor) == "function" then offMenu:SetBackdropColor(0.06, 0.06, 0.07, 0.97) end
++    if type(offMenu.SetBackdropColor) == "function" then offMenu:SetBackdropColor(C.bg[1], C.bg[2], C.bg[3], 0.97) end
 +    if type(offMenu.SetBackdropBorderColor) == "function" then
 +      offMenu:SetBackdropBorderColor(C.accent[1], C.accent[2], C.accent[3], 0.6)
 +    end
@@ -532,7 +537,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    l1:SetPoint("LEFT", cb1, "RIGHT", 4, 0)
    cb1:SetScript("OnClick", function(self)
      if not StatForgeDB then return end
-@@ -199,10 +544,9 @@
+@@ -199,10 +547,9 @@
    -- Card t_b7b5f60c (audit U1 §4): diagnostics behind a BUTTON. The panel and
    -- the `/sf diag` / `/up diag` chat commands are unchanged — this is an
    -- additional surface, not a replacement, so the command path keeps working.
@@ -545,7 +550,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
      "GameFontHighlight")
    l2:SetPoint("LEFT", diagBtn, "RIGHT", 10, 0)
    l2:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
-@@ -217,8 +561,7 @@
+@@ -217,8 +564,7 @@
    -- rescales the window under the cursor, so a small drag runs the value to the
    -- end of the track. A drag updates the label only; the scale is applied on
    -- mouse-up. A SetValue that is not a drag still applies immediately.
@@ -555,7 +560,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    host.scaleLabel = scaleLabel
  
    local lo, hi = 0.5, 1.5
-@@ -226,7 +569,7 @@
+@@ -226,7 +572,7 @@
      lo, hi = SF.WindowScaleBounds()
    end
    local SLIDER_STEP = 0.05
@@ -564,7 +569,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    slider:SetOrientation("HORIZONTAL")
    slider:SetSize(360, 20)
    slider:SetPoint("TOPLEFT", scaleLabel, "BOTTOMLEFT", 0, -3)
-@@ -237,7 +580,7 @@
+@@ -237,7 +583,7 @@
    end
    local track = slider:CreateTexture(nil, "BACKGROUND")
    if type(track.SetColorTexture) == "function" then
@@ -573,7 +578,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    end
    track:SetPoint("LEFT", slider, "LEFT", 0, 0)
    track:SetPoint("RIGHT", slider, "RIGHT", 0, 0)
-@@ -249,12 +592,12 @@
+@@ -249,12 +595,12 @@
      painted = thumb:SetTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
    end
    if not painted and type(thumb.SetColorTexture) == "function" then
@@ -588,7 +593,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    scaleValue:SetPoint("LEFT", slider, "RIGHT", 12, 0)
    host.scaleValue = scaleValue
    host.scaleSlider = slider
-@@ -306,18 +649,20 @@
+@@ -306,18 +652,20 @@
  
    -- "What Touchstone shows". Every control writes through the slash handler
    -- that already owns the ChestAdvisorDB key, then syncShown re-reads it.
@@ -617,7 +622,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    detailFull:SetScript("OnClick", function()
      advisorSlash("detail full")
      syncShown(host)
-@@ -334,38 +679,139 @@
+@@ -334,38 +682,139 @@
    host.detailCompact = detailCompact
    host.detailUpgrades = detailUpgrades
  
@@ -766,7 +771,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    -- Card t_4ddeae90 (defect 2): ONE command, ONE chat line. This used to fire
    -- the four settings subcommands in a row, and the success echo prints once
    -- per call, so a single click produced four lines ("tooltip detail full",
-@@ -379,19 +825,27 @@
+@@ -379,19 +828,27 @@
      advisorSlash("reset")
      syncShown(host)
    end)
@@ -800,7 +805,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    host.classLabel = classLabel
    -- The reset control and class label are unnamed, so tests reach them here.
    -- Named checkboxes and the role row register themselves in CreateFrame.
-@@ -400,34 +854,125 @@
+@@ -400,34 +857,125 @@
      classLabel = classLabel,
    }
  
@@ -859,7 +864,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 +  if type(gearMenu.SetBackdrop) == "function" then
 +    gearMenu:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8",
 +      edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-+    if type(gearMenu.SetBackdropColor) == "function" then gearMenu:SetBackdropColor(0.06, 0.06, 0.07, 0.97) end
++    if type(gearMenu.SetBackdropColor) == "function" then gearMenu:SetBackdropColor(C.bg[1], C.bg[2], C.bg[3], 0.97) end
 +    if type(gearMenu.SetBackdropBorderColor) == "function" then
 +      gearMenu:SetBackdropBorderColor(C.accent[1], C.accent[2], C.accent[3], 0.6)
 +    end
@@ -951,7 +956,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
  
    -- Card t_1c9d5a17: the CONTEXT — what the advice is judged for. It is the
    -- other per-character judgement setting (the role picks WHICH stat order the
-@@ -453,16 +998,63 @@
+@@ -453,16 +1001,63 @@
    -- table (ChestAdvisor.contextOptions): the command and this tab cannot drift.
    -- A host whose advisor did not resolve draws the heading and no boxes rather
    -- than a second, hand-copied list of words.
@@ -1020,7 +1025,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
      cb:SetScript("OnClick", function()
        advisorSlash("context " .. opt.word)
        syncShown(host)
-@@ -482,7 +1074,6 @@
+@@ -482,7 +1077,6 @@
      end)
      cb:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
      host.contextChecks[opt.word] = cb
@@ -1028,7 +1033,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    end
    -- The heading is unnamed, so a test reaches it the way it reaches the reset
    -- button and the class label.
-@@ -491,24 +1082,25 @@
+@@ -491,24 +1085,25 @@
      SF.optionControls.contextChecks = host.contextChecks
    end
  
@@ -1071,7 +1076,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    about:SetWidth(840)
    about:SetJustifyH("LEFT")
    -- The heading carries the accent as a colour CODE inside the string, so no
-@@ -537,14 +1129,187 @@
+@@ -537,14 +1132,187 @@
    end
    about:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
    host.about = about
@@ -1259,7 +1264,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    local hideMini = StatForgeDB and StatForgeDB.minimapHide
    if host.minimapCheck then host.minimapCheck:SetChecked(not hideMini) end
    if host.scaleSlider and type(SF.GetWindowScale) == "function" then
-@@ -555,7 +1320,27 @@
+@@ -555,7 +1323,27 @@
        host.scaleValue:SetText(string.format("%.2f", SF.GetWindowScale()))
      end
    end
