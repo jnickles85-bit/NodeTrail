@@ -306,6 +306,15 @@ if type(cb) == "table" then
   check(okS2 and type(s2) == "function",
     "P6c: turning it back on reinstalls the OnUpdate script (audit P5)")
 end
+-- The same reinstall, pinned at the API level so it cannot silently
+-- skip when the panel row is not built (review, Dec 11).
+XO.SetEnabled(false)
+XO.SetEnabled(true)
+do
+  local okS3, s3 = pcall(XO.events.GetScript, XO.events, "OnUpdate")
+  check(okS3 and type(s3) == "function",
+    "P6d: the API toggle reinstalls the OnUpdate script, panel row or not (audit P5)")
+end
 
 -- ── P13: guardrail 1 as text ──────────────────────────────────────────
 local f = io.open(root .. "/MightiePack/Modules/XpOverlay/Core.lua", "r")
