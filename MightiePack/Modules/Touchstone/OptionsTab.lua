@@ -328,6 +328,46 @@ local function elevateDropdown(menu, catcher, items)
   end
 end
 
+-- Place a dropdown list inside the window: below its button when the
+-- whole list fits above the host's bottom edge, above the button when
+-- it does not. The lists are parented to the host precisely so the
+-- viewport cannot clip them (fk/gearfor-dropdown) — the other side of
+-- that coin is that nothing else bounds them either, and a list opened
+-- from a low button hung off the bottom of the window over the game
+-- world (the owner's v0.4.8-beta test). The host's own edges are the
+-- bound; any read that fails keeps the drop below the button.
+local function placeDropdownMenu(menu, btn, host)
+  if type(menu) ~= "table" or type(btn) ~= "table" then return end
+  if type(menu.ClearAllPoints) == "function" then menu:ClearAllPoints() end
+  local flip = false
+  if type(host) == "table"
+    and type(btn.GetBottom) == "function" and type(btn.GetTop) == "function"
+    and type(menu.GetHeight) == "function"
+    and type(host.GetBottom) == "function" and type(host.GetTop) == "function" then
+    local okB, btnB = pcall(btn.GetBottom, btn)
+    local okT, btnT = pcall(btn.GetTop, btn)
+    local okH, menuH = pcall(menu.GetHeight, menu)
+    local okHB, hostB = pcall(host.GetBottom, host)
+    local okHT, hostT = pcall(host.GetTop, host)
+    if okB and okT and okH and okHB and okHT
+      and type(btnB) == "number" and type(btnT) == "number"
+      and type(menuH) == "number" and type(hostB) == "number"
+      and type(hostT) == "number" then
+      -- Below the button the list's foot lands at btnB - 2 - menuH;
+      -- above it, its head lands at btnT + 2 + menuH. Flip only when
+      -- below overflows the host AND above fits inside it.
+      if btnB - 2 - menuH < hostB and btnT + 2 + menuH <= hostT then
+        flip = true
+      end
+    end
+  end
+  if flip then
+    menu:SetPoint("BOTTOMLEFT", btn, "TOPLEFT", 0, 2)
+  else
+    menu:SetPoint("TOPLEFT", btn, "BOTTOMLEFT", 0, -2)
+  end
+end
+
 local function attachOpaqueMenuBg(menu)
   if type(menu) ~= "table" or type(menu.CreateTexture) ~= "function" then return end
   local bg = menu:CreateTexture(nil, "BACKGROUND")
@@ -431,8 +471,7 @@ local function buildOffSpecSection(host, content)
     if host.gearForMenu then host.gearForMenu:Hide() end
     rebuildOffSpecMenu()
     elevateDropdown(offMenu, offCatcher, offItems)
-    offMenu:ClearAllPoints()
-    offMenu:SetPoint("TOPLEFT", offBtn, "BOTTOMLEFT", 0, -2)
+    placeDropdownMenu(offMenu, offBtn, host)
     offMenu:Show()
   end)
   offBtn:SetScript("OnHide", function() offMenu:Hide() end)
@@ -944,8 +983,7 @@ local function build(host)
     if host.offSpecMenu then host.offSpecMenu:Hide() end
     rebuildGearForMenu()
     elevateDropdown(gearMenu, gearCatcher, gearItems)
-    gearMenu:ClearAllPoints()
-    gearMenu:SetPoint("TOPLEFT", gearBtn, "BOTTOMLEFT", 0, -2)
+    placeDropdownMenu(gearMenu, gearBtn, host)
     gearMenu:Show()
   end)
   -- Scrolling the stack away or leaving the tab hides the button; the list goes
@@ -1217,6 +1255,13 @@ local function build(host)
     if target > maxScroll then target = maxScroll end
     if target == cur then return end
     host.scroll = target
+    -- An open list belongs to the spot it opened at: scrolling moves
+    -- its button, and the list — parented to the host, outside the
+    -- viewport's clip — would follow the button out of the window and
+    -- hang over the game world. It closes instead, the same end the
+    -- button's own OnHide gives it when the tab is left.
+    if host.gearForMenu then host.gearForMenu:Hide() end
+    if host.offSpecMenu then host.offSpecMenu:Hide() end
     relayout(host)
   end)
 
