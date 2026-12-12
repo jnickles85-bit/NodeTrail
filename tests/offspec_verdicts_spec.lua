@@ -145,6 +145,7 @@ C_Item = {
   end,
 }
 
+local judgeCold = false -- when true, the judge reads unloaded item data: UNKNOWN
 local activeMainKey = "ret"
 ChestAdvisor.buildSpec = function()
   return {
@@ -156,6 +157,7 @@ ChestAdvisor.buildSpec = function()
 end
 ChestAdvisor._readWornLinks = function() return {} end
 ChestAdvisor._judgeQuestReward = function(link, loc, id, spec)
+  if judgeCold then return "UNKNOWN", "item data not loaded" end
   if id == 2001 then
     if spec.weightsKey == "holy" then return "UPGRADE", "decided by Healing Power [Holy]" end
     return "NOT_UPGRADE", "decided by Strength [Retribution]"
@@ -230,6 +232,35 @@ local g3 = OS.EvaluateLink(LINK_HEAL)
 check(judgeCalls > afterFirst and type(g3) == "table",
   "C2. A-25: an epoch bump re-judges (audit Hark-A-25)")
 ChestAdvisor._judgeQuestReward = origJudge
+ChestAdvisor._judgeEpoch = nil
+OS._evalCache = {}
+
+-- UNKNOWN-then-real (Hark's review): an answer built on unloaded item
+-- data is shown for that render but never stored — item-data arrival
+-- rescans without bumping the epoch, so a stored UNKNOWN would keep
+-- the line hidden until something unrelated moved the epoch.
+ChestAdvisor._judgeEpoch = 7
+OS._evalCache = {}
+judgeCold = true
+local uCalls = 0
+local origJudge2 = ChestAdvisor._judgeQuestReward
+ChestAdvisor._judgeQuestReward = function(...)
+  uCalls = uCalls + 1
+  return origJudge2(...)
+end
+local u1 = OS.EvaluateLink(LINK_HEAL)
+check(u1 == nil and uCalls > 0,
+  "C3. cold data: the judges run and answer no line (audit A-25)")
+judgeCold = false
+local afterU1 = uCalls
+local u2 = OS.EvaluateLink(LINK_HEAL)
+check(type(u2) == "table" and uCalls > afterU1,
+  "C3. A-25: warm data re-judges — the UNKNOWN answer was not stored (Hark's review)")
+local afterU2 = uCalls
+local u3 = OS.EvaluateLink(LINK_HEAL)
+check(type(u3) == "table" and uCalls == afterU2,
+  "C3. A-25: the decisive warm answer IS stored — the next render replays it")
+ChestAdvisor._judgeQuestReward = origJudge2
 ChestAdvisor._judgeEpoch = nil
 OS._evalCache = {}
 
