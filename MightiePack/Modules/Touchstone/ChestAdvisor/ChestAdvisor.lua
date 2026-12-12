@@ -414,12 +414,37 @@ local function totalsProvablyUnchanged(why)
 	return false
 end
 
+-- Bruce-P2 (audit, Dec 11): the fail-closed combat read, duplicated at
+-- this layer on purpose. The debounced totals pass below re-checks
+-- combat itself before invalidating and scanning, instead of resting
+-- entirely on scan()'s own deferral — a read that throws is combat,
+-- exactly as scan() rules it.
+local function totalsCombatNow()
+	if type(InCombatLockdown) == "function" then
+		local ok, v = pcall(InCombatLockdown)
+		if not ok or v then return true end
+	end
+	if type(UnitAffectingCombat) == "function" then
+		local ok, v = pcall(UnitAffectingCombat, "player")
+		if not ok or v then return true end
+	end
+	return false
+end
+
 local totalsGen = 0
 ChestAdvisor._invalidateTotals = function(why)
 	totalsGen = totalsGen + 1
 	local myGen = totalsGen
 	local function pass()
 		if myGen ~= totalsGen then return end
+		-- Bruce-P2: combat re-check at THIS layer. The whole pass —
+		-- judgement invalidation included — defers, and the regen arm
+		-- of getFrame's OnEvent re-runs the invalidation when the
+		-- fight ends; the flag is the whole record of the request.
+		if totalsCombatNow() then
+			ChestAdvisor._totalsPassDeferred = true
+			return
+		end
 		if totalsProvablyUnchanged(why) then return end
 		ChestAdvisor._invalidateJudgements(why)
 		if type(ChestAdvisor.scan) == "function" then
@@ -855,6 +880,15 @@ local function getFrame()
 			-- _armToastBaseline exists). The bag-update arm below is a
 			-- different path and still the one that records an equip.
 			if ev == "PLAYER_REGEN_ENABLED" then
+				-- Bruce-P2: a totals pass that arrived during the fight
+				-- was flagged, not run; re-run the invalidation now —
+				-- it re-debounces and re-checks everything itself.
+				if ChestAdvisor._totalsPassDeferred then
+					ChestAdvisor._totalsPassDeferred = nil
+					if type(ChestAdvisor._invalidateTotals) == "function" then
+						ChestAdvisor._invalidateTotals("PLAYER_REGEN_ENABLED")
+					end
+				end
 				-- B17 (card t_6696b35a): a scan requested during combat set
 				-- _scanDeferred and returned. Run it now. Clearing the flag
 				-- is the scan's job (it re-sets the flag if combat is somehow
@@ -9301,11 +9335,16 @@ local function buildToastFrame()
 	-- and the shipped default otherwise.
 	applyToastPosition(f)
 	if type(f.SetBackdrop) == "function" then
+		-- Audit Bruce-V3: the toast wears the pack's flat WHITE8x8 kit —
+		-- the same backdrop shape UI.lua's applyBackdrop uses — not the
+		-- legacy UI-Tooltip nine-slice, the last DialogBox-family art on
+		-- a pack surface. The near-black fill and the accent border below
+		-- are unchanged; only the sliced art is retired.
 		f:SetBackdrop({
-			bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-			edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-			tile = true, tileSize = 16, edgeSize = 14,
-			insets = { left = 4, right = 4, top = 4, bottom = 4 },
+			bgFile = "Interface\\Buttons\\WHITE8x8",
+			edgeFile = "Interface\\Buttons\\WHITE8x8",
+			tile = false, tileSize = 0, edgeSize = 1,
+			insets = { left = 1, right = 1, top = 1, bottom = 1 },
 		})
 		f:SetBackdropColor(0.05, 0.05, 0.05, 0.86)
 	end

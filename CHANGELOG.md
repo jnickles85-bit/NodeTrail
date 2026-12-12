@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+- **Patch-lane: the totals pass checks combat itself, the menus take the palette, the toast drops the legacy art (`Modules/Touchstone/ChestAdvisor/ChestAdvisor.lua`, `Modules/Touchstone/OptionsTab.lua` + their patches; audits Bruce-P2, Bruce-V2, Bruce-V3).** Three vendored fixes, carried the patch-lane way so a re-sync keeps them. **P2:** the debounced totals pass called `scan()` with no combat re-check at its own layer — safety rested entirely on `scan()`'s fail-closed deferral. The pass now runs the same fail-closed combat read first and defers whole (judgement invalidation included) on a flag the `PLAYER_REGEN_ENABLED` arm consumes by re-running the invalidation; a read that throws is combat, exactly as `scan()` rules it. **V2:** the Settings dropdown menus painted their ground with a blue-grey literal — the one off-palette colour in the UI layer; the opaque-background helper and both menu backdrops now read the palette's `bg`. (Three Touchstone spec harnesses carried a colour stub without `bg`; the stub now matches the real palette.) **V3:** the upgrade toast wore the legacy UI-Tooltip nine-slice backdrop, the last DialogBox-family art on a pack surface; it wears the flat WHITE8x8 kit `UI.lua` already uses, with its near-black fill and accent border unchanged. New `tests/touchstone_patch_lane_spec.lua` pins all three in the shipped files and in the patches themselves; `sync_touchstone --verify-shipped` still reports COPY 6 / PATCH 10.
+
 ## [0.4.5-beta] - 2026-12-11
 
 ### Fixed

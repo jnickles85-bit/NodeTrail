@@ -334,7 +334,10 @@ local function attachOpaqueMenuBg(menu)
   if type(bg) ~= "table" then return end
   if type(bg.SetAllPoints) == "function" then bg:SetAllPoints(menu) end
   if type(bg.SetColorTexture) == "function" then
-    bg:SetColorTexture(0.06, 0.06, 0.07, 0.98)
+    -- Audit Bruce-V2: the menu ground is the palette's bg, not the
+    -- blue-grey literal this helper and the two menu backdrops below
+    -- used to carry — the one off-palette colour in the UI layer.
+    bg:SetColorTexture(C.bg[1], C.bg[2], C.bg[3], 0.98)
   end
   menu.__opaqueBg = bg
 end
@@ -363,7 +366,7 @@ local function buildOffSpecSection(host, content)
   if type(offMenu.SetBackdrop) == "function" then
     offMenu:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8",
       edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    if type(offMenu.SetBackdropColor) == "function" then offMenu:SetBackdropColor(0.06, 0.06, 0.07, 0.97) end
+    if type(offMenu.SetBackdropColor) == "function" then offMenu:SetBackdropColor(C.bg[1], C.bg[2], C.bg[3], 0.97) end
     if type(offMenu.SetBackdropBorderColor) == "function" then
       offMenu:SetBackdropBorderColor(C.accent[1], C.accent[2], C.accent[3], 0.6)
     end
@@ -884,7 +887,7 @@ local function build(host)
   if type(gearMenu.SetBackdrop) == "function" then
     gearMenu:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8",
       edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    if type(gearMenu.SetBackdropColor) == "function" then gearMenu:SetBackdropColor(0.06, 0.06, 0.07, 0.97) end
+    if type(gearMenu.SetBackdropColor) == "function" then gearMenu:SetBackdropColor(C.bg[1], C.bg[2], C.bg[3], 0.97) end
     if type(gearMenu.SetBackdropBorderColor) == "function" then
       gearMenu:SetBackdropBorderColor(C.accent[1], C.accent[2], C.accent[3], 0.6)
     end
