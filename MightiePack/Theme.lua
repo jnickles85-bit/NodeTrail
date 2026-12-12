@@ -1192,3 +1192,53 @@ function T.Button(parent, text, opts)
   end)
   return btn
 end
+
+--- The page header every pack page leads with (audit Qwen-V3): title,
+--- sub-line, Refresh button and the rule under them, built once here so
+--- the pages cannot drift apart — they had: Home's Refresh label set
+--- font "small" and drew the rule, Gear Radar's did neither. Each page
+--- passes its own words and its own refresh action; the geometry lives
+--- here only. `rule = false` keeps the rule off (Gear Radar's tiles lead
+--- instead) and shortens bodyTop by the rule's own drop, so each page's
+--- body lands exactly where it lands today. Returns the pieces —
+--- { title, sub, refresh, rule, bodyTop } — because the pages keep
+--- writing to their title/sub strings after the build.
+function T.PageHeader(parent, opts)
+  opts = opts or {}
+  local out = {}
+  local title = T.Text(parent, "display", opts.titleColor or "text",
+    opts.title or "")
+  if type(title) == "table" then
+    call(title, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 0, -T.space.xs)
+  end
+  out.title = title
+  local sub = T.Text(parent, "small", "textMuted", opts.sub or "")
+  if type(sub) == "table" then
+    call(sub, "SetPoint", "TOPLEFT", parent, "TOPLEFT",
+      0, -(T.space.lg + T.space.xs))
+  end
+  out.sub = sub
+  if type(opts.onRefresh) == "function" then
+    local btn = T.Button(parent, "Refresh", {
+      font = "small", onClick = opts.onRefresh })
+    if type(btn) == "table" then
+      call(btn, "SetSize", T.space.xl * 2 + T.space.md, T.space.lg)
+      call(btn, "SetPoint", "TOPRIGHT", parent, "TOPRIGHT",
+        -T.space.xl, -T.space.xs)
+    end
+    out.refresh = btn
+  end
+  local ruleY = T.space.lg + T.space.md + T.space.xs
+  if opts.rule ~= false then
+    local rule = T.Rule(parent, "sectionRule")
+    if type(rule) == "table" then
+      call(rule, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 0, -ruleY)
+      call(rule, "SetPoint", "TOPRIGHT", parent, "TOPRIGHT", 0, -ruleY)
+    end
+    out.rule = rule
+    out.bodyTop = ruleY + T.space.sm
+  else
+    out.bodyTop = ruleY - T.space.xs + T.space.sm
+  end
+  return out
+end
