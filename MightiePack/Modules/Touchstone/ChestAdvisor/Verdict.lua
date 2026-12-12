@@ -2579,13 +2579,24 @@ local API_WORD_TEXT = {
 	-- cannot see — the two-word and sentence spellings — and to say, in the
 	-- source, which lines claim which word.
 	Hit   = { "hit" },
-	Crit  = { "crit" },
+	-- (S2-01 review round, Dec 12, 2026) Crit's rating phrases are spelled
+	-- out in full. Since the claim walk matched on token boundaries, the
+	-- bare "crit" needle no longer reaches inside "critical" — and
+	-- "Improves your critical strike rating by N", standard live wording
+	-- the sentence regex never places (it knows the "Increases" phrasing),
+	-- lost its fold entirely: the stat vanished from the pair. The needles
+	-- carry "rating" on purpose: a "chance to get a critical strike" line
+	-- names no rating and must NOT fold Crit — on the old containment walk
+	-- it did, by substring accident.
+	Crit  = { "crit", "critical strike rating",
+	          "spell critical strike rating" },
 	-- card t_9d3273cb: there is no separate spell needle set any more, because
-	-- there is no separate spell word. The "hit" and "crit" needles above cover
-	-- the spell phrasings too, and that is not a loss of precision — a "hit with
-	-- spells" line IS the Hit stat. (Before this card the claim loop had to put
-	-- the longer spell needles first, since sorted order would otherwise let the
-	-- shorter "hit" win; with one word there is nothing to disambiguate.)
+	-- there is no separate spell word. The "hit" needle above and Crit's own
+	-- spell needle cover the spell phrasings too, and that is not a loss of
+	-- precision — a "hit with spells" line IS the Hit stat. (Before this card
+	-- the claim loop had to put the longer spell needles first, since sorted
+	-- order would otherwise let the shorter "hit" win; with one word there is
+	-- nothing to disambiguate.)
 	FeralAttackPower = { "in cat, bear", "feral attack power",
 	                     "dire bear", "moonkin" },
 	-- card t_4e1e1b1d (DD-2): healing-only and the six schools. The parser now
