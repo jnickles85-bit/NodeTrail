@@ -613,6 +613,15 @@ do
     Rule = function() return fakeWidget() end,
     Panel = function() return fakeWidget() end,
   }
+  -- Options' module rows build through the kit checkbox (audit A-01);
+  -- the fake kit offers it on the same fake widgets, label included.
+  T.Checkbox = function(parent, opts)
+    local w = fakeWidget()
+    if type(opts) == "table" and type(opts.label) == "string" then
+      T.Text(parent, "body", "text", opts.label)
+    end
+    return w
+  end
   local pkg = {
     Theme = T,
     moduleOrder = { "Touchstone" },
@@ -693,6 +702,15 @@ do
     Rule = function() return fakeWidget() end,
     Panel = function() return fakeWidget() end,
   }
+  -- Options' module rows build through the kit checkbox (audit A-01);
+  -- the fake kit offers it on the same fake widgets, label included.
+  T.Checkbox = function(parent, opts)
+    local w = fakeWidget()
+    if type(opts) == "table" and type(opts.label) == "string" then
+      T.Text(parent, "body", "text", opts.label)
+    end
+    return w
+  end
   local pkg = {
     Theme = T,
     moduleOrder = { "Touchstone", "Forager" },
