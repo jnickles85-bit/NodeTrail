@@ -35,25 +35,258 @@ local function identityTerms()
   return name, realm
 end
 
+-- ── Path scrubbing ──────────────────────────────────────────────────
+-- Two passes, both working per path TOKEN rather than per line (audit
+-- S5-03 / S5-04; Tinker C18 is the same function). A path segment (one
+-- folder or file name) is a run of characters that are not a separator,
+-- a quote, a bracket or a newline. Spaces ARE segment characters:
+-- "World of Warcraft" is one folder, and so is the user-profile folder
+-- carrying the player's real name. The old pattern rules stopped every
+-- path match at the first space, so the tail of a spaced path — surname
+-- first — survived into the pasted report (S5-04).
+
+local function isPathSep(c)
+  return c == "/" or c == "\\"
+end
+
+local function isSegmentChar(c)
+  return c ~= "" and c ~= "\n" and c ~= "\r"
+    and c ~= "/" and c ~= "\\"
+    and c ~= '"' and c ~= "'" and c ~= "[" and c ~= "]"
+    and c ~= "(" and c ~= ")" and c ~= "<" and c ~= ">"
+    and c ~= "{" and c ~= "}"
+end
+
+-- The AddOns-relative tail of a path: separators allowed (it is several
+-- segments), spaces and delimiters not.
+local function isTailChar(c)
+  return c ~= "" and c ~= "\n" and c ~= "\r" and c ~= " "
+    and c ~= '"' and c ~= "'" and c ~= "[" and c ~= "]"
+    and c ~= "(" and c ~= ")" and c ~= "<" and c ~= ">"
+    and c ~= "{" and c ~= "}"
+end
+
+-- A ":" belongs to a path only as the drive colon or inside a name;
+-- followed by a digit, a space or the end of the text it is the stack
+-- format's ":line:" suffix or a message colon, and a segment stops
+-- before it so line numbers stay in the report.
+local function colonEndsSegment(s, i)
+  local nx = s:sub(i + 1, i + 1)
+  return nx == "" or nx == " " or nx:match("%d") ~= nil
+end
+
+-- First index of the segment that ENDS at index `last`. A multi-word
+-- segment is collected word by word; the collected words are the
+-- segment when their left edge lands on a separator, a delimiter or
+-- the start of the line — if a space is reached whose left-hand word
+-- is bounded by none of those, the space was prose spacing and the
+-- segment is the last word alone.
+local function segmentStart(s, last)
+  local i = last
+  while i >= 1 and isSegmentChar(s:sub(i, i)) and s:sub(i, i) ~= " " do
+    i = i - 1
+  end
+  local start = i + 1
+  while i >= 1 and s:sub(i, i) == " " do
+    local wEnd = i - 1
+    local w = wEnd
+    while w >= 1 and isSegmentChar(s:sub(w, w)) and s:sub(w, w) ~= " " do
+      w = w - 1
+    end
+    local wStart = w + 1
+    if wStart > wEnd then break end
+    local before = s:sub(wStart - 1, wStart - 1)
+    start = wStart
+    i = wStart - 1
+    if before == "" or isPathSep(before) or not isSegmentChar(before) then
+      break
+    end
+  end
+  return start
+end
+
+-- Pass 1: a path through Interface\AddOns stays readable in its
+-- AddOns-relative form; the install prefix before it is stripped. Per
+-- token, not per line: the old rule's leading [^\n]* was greedy, so it
+-- deleted the error text before a path (everything up to the LAST
+-- AddOns path on the line, the first path's line number included), and
+-- its replacement rewrote every "/" on the rest of the line, turning
+-- "/mp" into "\mp" (audit S5-03).
+local function keepAddOnsPaths(s)
+  local out = {}
+  local pos = 1
+  while true do
+    local a, b = s:find("[Ii]nterface[/\\][Aa]dd[Oo]ns[/\\]", pos)
+    if not a then
+      out[#out + 1] = s:sub(pos)
+      break
+    end
+    -- Strip the install prefix: walk back over separator-joined
+    -- segments (the drive, Users\<name>, Games\World of Warcraft, ...).
+    local start = a
+    while start > 1 and isPathSep(s:sub(start - 1, start - 1)) do
+      local segEnd = start - 2
+      if segEnd < 1 then break end
+      local segStart = segmentStart(s, segEnd)
+      if segStart > segEnd then break end
+      start = segStart
+    end
+    -- The root separator of an absolute prefix ("/home/...") goes too.
+    if start > 1 and isPathSep(s:sub(start - 1, start - 1))
+      and not isSegmentChar(s:sub(start - 2, start - 2)) then
+      start = start - 1
+    end
+    -- The tail is the AddOns-relative path itself, up to the first
+    -- space or delimiter; the ":line:" suffix stays outside the token
+    -- so it survives verbatim. Slashes are normalised inside the
+    -- token only — the rest of the line is never rewritten.
+    local tailEnd = b + 1
+    while tailEnd <= #s do
+      local c = s:sub(tailEnd, tailEnd)
+      if not isTailChar(c) then break end
+      if c == ":" and colonEndsSegment(s, tailEnd) then break end
+      tailEnd = tailEnd + 1
+    end
+    out[#out + 1] = s:sub(pos, start - 1)
+    out[#out + 1] = "Interface\\AddOns\\"
+      .. s:sub(b + 1, tailEnd - 1):gsub("/", "\\")
+    pos = tailEnd
+  end
+  return table.concat(out)
+end
+
+-- Consume one absolute path token starting at index i (a drive letter,
+-- or the first separator of a UNC / POSIX path). Returns the index
+-- just past the token, the segment count, the final segment's start,
+-- whether the final segment is a user-profile segment (the one after
+-- "Users" or "home"), whether the first segment contains a space, and
+-- the character the final segment stopped at.
+local function consumePath(s, i)
+  local n = #s
+  while i <= n and isPathSep(s:sub(i, i)) do i = i + 1 end
+  local segments = 0
+  local firstSegSpaced = false
+  local lastSegStart, lastSegEnd = i, i
+  local lastProtected = false
+  local prevSeg = nil
+  while i <= n do
+    local segStart = i
+    while i <= n do
+      local c = s:sub(i, i)
+      if not isSegmentChar(c) then break end
+      if c == ":" and colonEndsSegment(s, i) then break end
+      i = i + 1
+    end
+    if i == segStart then break end
+    segments = segments + 1
+    if segments == 1 and s:sub(segStart, i - 1):find(" ", 1, true) then
+      firstSegSpaced = true
+    end
+    lastSegStart, lastSegEnd = segStart, i
+    lastProtected = prevSeg ~= nil
+      and (prevSeg:lower() == "users" or prevSeg:lower() == "home")
+    prevSeg = s:sub(segStart, i - 1)
+    if i <= n and isPathSep(s:sub(i, i)) then
+      local j = i + 1
+      if j <= n and isSegmentChar(s:sub(j, j)) then
+        i = j
+      else
+        break
+      end
+    else
+      break
+    end
+  end
+  return lastSegEnd, segments, lastSegStart, lastProtected,
+    firstSegSpaced, s:sub(lastSegEnd, lastSegEnd)
+end
+
+-- Where a path token really ends inside its final segment. The final
+-- segment cannot stop at a space (a spaced folder name may be the
+-- last segment), so its scan runs to the next delimiter — and prose
+-- after the path ("x.lua and it broke") would be eaten with it. When
+-- the segment ran into open text (it stopped at a colon, a newline or
+-- the end of the text), trim it back: keep it up to the last word
+-- that still looks like a file name (it contains a dot); if no word
+-- does, keep the first word only. A segment that stopped at a quote
+-- or bracket was quoted whole, and a user-profile segment is consumed
+-- whole either way — trimming it is exactly how a surname survived
+-- (audit S5-04).
+local function pathTokenEnd(segStart, segEnd, protected, stopChar, seg)
+  if protected then return segEnd end
+  if stopChar == '"' or stopChar == "'" or stopChar == "]"
+    or stopChar == ")" or stopChar == ">" or stopChar == "}" then
+    return segEnd
+  end
+  local firstSpace = seg:find(" ", 1, true)
+  if not firstSpace then return segEnd end
+  local cut = nil
+  local pos = 1
+  while true do
+    local sp = seg:find(" ", pos, true)
+    if not sp then break end
+    local word = seg:sub(sp + 1):match("^[^ ]*")
+    if word:find(".", 1, true) then cut = sp + #word end
+    pos = sp + 1
+  end
+  if cut then return segStart + cut end
+  return segStart + firstSpace - 1
+end
+
+-- Pass 2: every other absolute path — drive-letter, UNC and POSIX —
+-- becomes "<path>", the whole token, spaced segments included.
+local function scrubAbsolutePaths(s)
+  local out = {}
+  local pos = 1
+  local n = #s
+  while pos <= n do
+    -- The earliest candidate of the three shapes.
+    local candStart, candKind = nil, nil
+    local d = s:find("[A-Za-z]:[/\\]", pos)
+    if d then candStart, candKind = d, "drive" end
+    local u = s:find("\\\\", pos, true)
+    if u and (not candStart or u < candStart) then
+      candStart, candKind = u, "unc"
+    end
+    local p = s:find("/", pos, true)
+    if p and (not candStart or p < candStart) then
+      candStart, candKind = p, "posix"
+    end
+    if not candStart then
+      out[#out + 1] = s:sub(pos)
+      break
+    end
+    local tokEnd, segments, lastSegStart, protected, firstSpaced,
+      stopChar = consumePath(s, candStart)
+    -- A unix path needs TWO segments ("/a/b"), not one: this rule used
+    -- to be "/[%w%._%-/]+", which rewrote the first slash of every
+    -- slash command — Sanitize("/mp") answered "<path>" and
+    -- "/up talents" answered "<path> talents" (audit T-R15 / O12). A
+    -- command word is what the player typed; only a real path is
+    -- scrubbed. The first segment must also be space-free, so two
+    -- commands with prose between them ("/mp status or /reload") are
+    -- not one "path" either.
+    local valid = segments >= 2
+    if candKind == "posix" and firstSpaced then valid = false end
+    if valid then
+      tokEnd = pathTokenEnd(lastSegStart, tokEnd, protected, stopChar,
+        s:sub(lastSegStart, tokEnd - 1))
+      out[#out + 1] = s:sub(pos, candStart - 1)
+      out[#out + 1] = "<path>"
+      pos = tokEnd
+    else
+      out[#out + 1] = s:sub(pos, candStart)
+      pos = candStart + 1
+    end
+  end
+  return table.concat(out)
+end
+
 function pkg.Sanitize(text)
   local s = tostring(text or ""):gsub("\r\n", "\n")
 
-  -- Keep AddOns-relative paths readable; strip whatever precedes them.
-  s = s:gsub("[^\n]*[Ii]nterface[/\\][Aa]dd[Oo]ns[/\\]([^\n]*)", function(rest)
-    rest = rest:gsub("/", "\\")
-    return "Interface\\AddOns\\" .. rest
-  end)
-
-  -- Lua 5.1 does not allow a quantifier on a captured group, so these are
-  -- per-segment replacements rather than a repeated-group path matcher.
-  s = s:gsub("\\\\[^%s\"']+", "<path>")
-  s = s:gsub("[A-Za-z]:[/\\][^%s\"']*", "<path>")
-  -- A unix path needs TWO segments ("/a/b"), not one: this rule used to be
-  -- "/[%w%._%-/]+", which rewrote the first slash of every slash command —
-  -- Sanitize("/mp") answered "<path>" and "/up talents" answered
-  -- "<path> talents" (audit T-R15 / O12). A command word is what the player
-  -- typed; only a real path is scrubbed.
-  s = s:gsub("/[%w%._%-]+/[%w%._%-/]*", "<path>")
+  s = keepAddOnsPaths(s)
+  s = scrubAbsolutePaths(s)
 
   s = s:gsub("Player%-%d+%-%x+", "<guid>")
   s = s:gsub("%f[%a]Creature%-[%x%-]+", "<guid>")
