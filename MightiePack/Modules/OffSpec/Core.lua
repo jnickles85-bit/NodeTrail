@@ -374,6 +374,9 @@ function OS.EvaluateLink(link)
 
     local okM, mainVerdict = pcall(ca._judgeQuestReward,
       link, loc, id, mainSpec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
+    if not okM and type(pkg.ReportCaughtError) == "function" then
+      pkg.ReportCaughtError("the off-spec judge (main spec)", mainVerdict)
+    end
     judgeOkM, judgeMain = okM, mainVerdict
     if okM and mainVerdict == "UPGRADE" then
       return nil
@@ -381,6 +384,9 @@ function OS.EvaluateLink(link)
 
     local okO, offVerdict, offReason = pcall(ca._judgeQuestReward,
       link, loc, id, offSpec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
+    if not okO and type(pkg.ReportCaughtError) == "function" then
+      pkg.ReportCaughtError("the off-spec judge", offVerdict)
+    end
     judgeOkO, judgeOff = okO, offVerdict
     if not okO or (offVerdict ~= "UPGRADE" and offVerdict ~= "TRADE_OFF") then
       return nil

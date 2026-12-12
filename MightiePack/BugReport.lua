@@ -235,16 +235,23 @@ local function fromBugGrabber()
 end
 
 local function luaErrorText()
-  local grabbed
-  local ok, r = pcall(fromBugGrabber)
-  if ok then grabbed = r end
-  if safeStr(grabbed) then return grabbed end
+  -- The pack's own capture first (S5-05): it is a module-local in
+  -- ErrorHandler.lua, written only during THIS session, while
+  -- BugGrabber's store persists across sessions — so when both hold a
+  -- pack error, BugGrabber's may be last session's, and the fresh
+  -- caught error the dev wrappers just surfaced would never show.
+  -- BugGrabber stays the fallback for errors the capture never saw
+  -- (thrown before the handler installed, or in another session).
   local captured
   if type(pkg.GetCapturedLuaError) == "function" then
     local okC, e = pcall(pkg.GetCapturedLuaError)
     if okC then captured = e end
   end
   if safeStr(captured) then return captured end
+  local grabbed
+  local ok, r = pcall(fromBugGrabber)
+  if ok then grabbed = r end
+  if safeStr(grabbed) then return grabbed end
   return "none"
 end
 
