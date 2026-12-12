@@ -700,7 +700,7 @@ local function buildWindow()
   -- carved top-center brass name plaque.
   if type(W.bg) == "table" and type(T.Tile) == "function" then
     W.lodgeBgTile = T.Tile(W.bg, "leather-tile.tga", 128, 128, {
-      layer = "BACKGROUND", sublevel = 2, alpha = 0.50,
+      layer = "BACKGROUND", sublevel = 2, alpha = T.alpha.tileLeather,
     })
   end
   if type(T.FiligreeCorners) == "function" then
@@ -870,7 +870,7 @@ local function buildWindow()
     if not sideDrawn then T.FillBackdrop(side, "sidebarBg", { edge = "cardLine" }) end
     if type(T.Tile) == "function" then
       W.lodgeSidebarTile = T.Tile(side, "wood-tile.tga", 128, 128, {
-        layer = "BACKGROUND", sublevel = 2, alpha = 0.55,
+        layer = "BACKGROUND", sublevel = 2, alpha = T.alpha.tileWood,
       })
     end
   end
@@ -1493,7 +1493,8 @@ function W.AttachTouchstone()
     call(main, "SetBackdrop", {
       bgFile = T.tex.solid, tile = false, insets = T.inset.zero,
     })
-    call(main, "SetBackdropColor", 0, 0, 0, 0)
+    local cr, cg, cb, ca = T.Ledger("black", 0)
+    call(main, "SetBackdropColor", cr, cg, cb, ca)
   end
   -- Hosted mode, on the live frame: a body created before the flag existed (a
   -- /ts session, or a client that loaded the window late) loses its title bar,
