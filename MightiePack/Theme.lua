@@ -445,6 +445,8 @@ T.size = {
                       -- can produce (currently 70 across 64 materials + headers + divider),
                       -- asserted by tests/round2_robust_spec.lua
   gearForW = 220,     -- the Pack Settings "Gear for" button's width
+  scrollThumbMin = 18, -- the scroll cue thumb's minimum height
+  scrollCueW = 2,      -- the scroll cue track/thumb width
   pinButtonW = 120,   -- the Forager "Show on map" button's width
   pinButtonH = 22,    -- ... and its height
   diamond = 7,        -- the Forager category headers' diamond ornament size
@@ -1351,7 +1353,8 @@ end
 --- the wheel (stepped, clamped to a range the caller states from what it
 --- actually painted — never the child's pooled height), and the cue the
 --- lists never had: a slim track and thumb at the frame's right edge,
---- parented to the frame so they stay put while the child moves. The
+--- riding an overlay frame above the child so they stay put while
+--- the child moves. The
 --- thumb shows the viewport's share of the content and where in it the
 --- reader sits; when everything fits, the cue hides. Callers keep their
 --- own anchoring and range maths; the widget owns the mechanics and the
@@ -1361,7 +1364,7 @@ end
 function T.ScrollList(parent, opts)
   if type(parent) ~= "table" then return nil end
   opts = opts or {}
-  local step = type(opts.step) == "number" and opts.step or 24
+  local step = type(opts.step) == "number" and opts.step or T.space.lg
   local frame = T.NewFrame("ScrollFrame", nil, parent)
   if type(frame) ~= "table" then return nil end
   local child = T.NewFrame("Frame", nil, frame)
@@ -1373,11 +1376,26 @@ function T.ScrollList(parent, opts)
     child = nil
   end
   local h = { frame = frame, child = child, max = 0 }
-  local track = T.Swatch(frame, "cardLine", T.space.xs / 2, 1)
-  local thumb = T.Swatch(frame, "textMuted", T.space.xs / 2, 1)
+  -- The cue rides an overlay frame above the scroll child: textures on
+  -- the ScrollFrame itself draw UNDER the child and its rows, so on a
+  -- list of opaque cards the cue would never be seen (review, batch 5).
+  local cue = T.NewFrame("Frame", nil, frame)
+  if type(cue) == "table" then
+    call(cue, "SetAllPoints", frame)
+    local lvl = 0
+    if type(frame.GetFrameLevel) == "function" then
+      local okL, v = pcall(frame.GetFrameLevel, frame)
+      if okL and type(v) == "number" then lvl = v end
+    end
+    call(cue, "SetFrameLevel", lvl + 5)
+    h.cue = cue
+  end
+  local cueHost = type(cue) == "table" and cue or frame
+  local track = T.Swatch(cueHost, "cardLine", T.size.scrollCueW, T.space.hair)
+  local thumb = T.Swatch(cueHost, "textMuted", T.size.scrollCueW, T.space.hair)
   if type(track) == "table" then
-    call(track, "SetPoint", "TOPRIGHT", frame, "TOPRIGHT", -T.space.xs, 0)
-    call(track, "SetPoint", "BOTTOMRIGHT", frame, "BOTTOMRIGHT", -T.space.xs, 0)
+    call(track, "SetPoint", "TOPRIGHT", cueHost, "TOPRIGHT", -T.space.xs, 0)
+    call(track, "SetPoint", "BOTTOMRIGHT", cueHost, "BOTTOMRIGHT", -T.space.xs, 0)
   end
   local function viewH()
     if type(frame.GetHeight) == "function" then
@@ -1404,14 +1422,14 @@ function T.ScrollList(parent, opts)
     call(track, "Show")
     call(thumb, "Show")
     local th = (vh * vh) / (vh + h.max)
-    if th < 18 then th = 18 end
+    if th < T.size.scrollThumbMin then th = T.size.scrollThumbMin end
     if th > vh then th = vh end
     local off = self:GetOffset()
     if off < 0 then off = 0 end
     if off > h.max then off = h.max end
     call(thumb, "SetHeight", th)
     call(thumb, "ClearAllPoints")
-    call(thumb, "SetPoint", "TOPRIGHT", frame, "TOPRIGHT",
+    call(thumb, "SetPoint", "TOPRIGHT", cueHost, "TOPRIGHT",
       -T.space.xs, -(off / h.max) * (vh - th))
   end
   function h:Sync()
@@ -1444,6 +1462,19 @@ function T.ScrollList(parent, opts)
     pcall(frame.EnableMouseWheel, frame, true)
     pcall(frame.SetScript, frame, "OnMouseWheel", function(_, delta)
       h:SetOffset(h:GetOffset() - (tonumber(delta) or 0) * step)
+    end)
+  end
+  -- A list built before layout has no height yet; repaint the cue when
+  -- the frame is sized, or it stays hidden until the first wheel turn.
+  if type(frame.SetScript) == "function" then
+    local prev = nil
+    if type(frame.GetScript) == "function" then
+      local okG, g = pcall(frame.GetScript, frame, "OnSizeChanged")
+      if okG and type(g) == "function" then prev = g end
+    end
+    pcall(frame.SetScript, frame, "OnSizeChanged", function(...)
+      if prev then pcall(prev, ...) end
+      h:Paint()
     end)
   end
   h:Paint()

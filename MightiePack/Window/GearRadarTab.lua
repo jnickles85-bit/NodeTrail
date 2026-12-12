@@ -430,6 +430,7 @@ local function ensurePanel()
       onScroll = function(pos) scrollOffset = pos end })
   end
   scrollFrame = type(scrollList) == "table" and scrollList.frame or nil
+  TAB.scrollList = scrollList
   if type(scrollFrame) == "table" then
     call(scrollFrame, "SetPoint", "TOPLEFT", panel, "TOPLEFT", 0, -listTop)
     call(scrollFrame, "SetPoint", "BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, T.space.xs)
