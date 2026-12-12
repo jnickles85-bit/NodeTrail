@@ -197,7 +197,12 @@ end
 -- indented one sub-step, with the label and the button centred on that row.
 if boxes.GearFor and boxes.GearForLabel and boxes.GearForRow then
   local rp = boxes.GearForRow.points
-  check(type(rp) == "table" and #rp == 1, "the Gear-for row has one anchor point")
+  -- Two points since the tooltip fix: TOPLEFT + TOPRIGHT state the
+  -- row's width (a one-point row is widthless and owns no mouse, so
+  -- its hover band could never fire). The count still proves the
+  -- sync's ClearAllPoints runs — a dropped clear would grow it.
+  check(type(rp) == "table" and #rp == 2,
+    "the Gear-for row has its sized anchor pair (TOPLEFT + TOPRIGHT)")
   if type(rp) == "table" and rp[1] then
     local p = rp[1]
     check(p[4] == pad + T.size.subIndent,
@@ -206,6 +211,12 @@ if boxes.GearFor and boxes.GearForLabel and boxes.GearForRow then
     check(math.abs((p[5] or 0) + (pad + 2 * pitch)) < 0.5,
       ("Gear for is its own row below its module (y %.0f, expected %.0f)")
         :format(p[5] or 0, -(pad + 2 * pitch)))
+  end
+  if type(rp) == "table" and rp[2] then
+    local p = rp[2]
+    check(p[1] == "TOPRIGHT" and p[4] == -pad,
+      ("the row's right edge is the card's inner right (x %.0f, expected %.0f)")
+        :format(p[4] or 0, -pad))
   end
   -- C.Overlaps takes FRAMES (it resolves each one's rect); passing a rect table
   -- back into it would compare two origin-shaped rects and always "overlap".
