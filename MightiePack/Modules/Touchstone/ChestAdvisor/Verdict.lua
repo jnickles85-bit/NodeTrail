@@ -2654,9 +2654,10 @@ local API_WORD_TEXT = {
 
 -- Is `needle` present in the line as a PHRASE — on token boundaries, so
 -- the characters either side of the match are not letters or digits?
--- "hit" must not match inside "within" (the Use:-line boundary at
--- useLineIsFlavour states the same rule for its own walk), and "attack
--- power" must still match inside a longer sentence. Pure string work.
+-- "crit" no longer matches inside "critical" — the rating phrases are
+-- needles of their own — and a needle that occurs only mid-word ("hit"
+-- inside "Chitin") claims nothing; "attack power" must still match
+-- inside a longer sentence. Pure string work.
 local function needleInLine(lowerLine, needle)
 	local init = 1
 	while true do
