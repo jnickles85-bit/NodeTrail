@@ -799,6 +799,8 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 # (feat/healer-v2, Spirit gate) Spirit prices ONLY from a measured slope, so v1's
 # spirit_slope_unmeasured decline is no longer re-asked of the model: the cause was
 # removed from HEALER_V2_FALLBACK_CAUSE.
+#
+# (pack fix, Dec 11, 2026; owner's live report) The profession sentences: 'Equip: Increased Herbalism +2.' (the Apothecary Gloves) suppressed the whole item as unclassifiable. The classifier gains allowlist-gated profession clauses beside the Defense pair, and KNOWN gains the twelve profession words — accumulated, never priced; an unknown 'Increased <word> +N' still refuses.
 @@ -347,8 +347,10 @@
  -- candidate replaces, so the worn item is what it must be measured against.
  -- For the slots that HAVE an armor type, and only when the worn material is
@@ -812,7 +814,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  --   * worn material equal to or below the candidate changes nothing;
  --   * an empty slot, or a worn material the tooltip did not yield, falls
  --     through UNCHANGED (an unreadable worn item is not a downgrade).
-@@ -623,6 +625,37 @@
+@@ -623,6 +625,57 @@
  	["Hit"]            = true,
  	["Crit"]           = true,
  	["FeralAttackPower"] = true,
@@ -847,10 +849,30 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +	["WandDps"]          = true,
 +	["WeaponSkill"]      = true,
 +	["WeaponSpeed"]      = true,
++	-- The profession words (owner's live report, Dec 11, 2026): a
++	-- profession skill line ("Equip: Increased Herbalism +2.") is not a
++	-- combat stat and no profile prices one, but the words are KNOWN so
++	-- the line is ACCUMULATED rather than suppressing the item whole.
++	-- Pricing stays the tier tables' answer: unpriced, a profession
++	-- word is a zero in every comparison, and the item judges on its
++	-- real lines. The sentence clauses that produce these words sit
++	-- beside the Defense pair below and are allowlist-gated.
++	["Herbalism"]        = true,
++	["Mining"]           = true,
++	["Skinning"]         = true,
++	["Fishing"]          = true,
++	["Cooking"]          = true,
++	["FirstAid"]         = true,
++	["Enchanting"]       = true,
++	["Alchemy"]          = true,
++	["Blacksmithing"]    = true,
++	["Leatherworking"]   = true,
++	["Tailoring"]        = true,
++	["Engineering"]      = true,
  	-- Card t_4e1e1b1d (DD-2): healing-only and SCHOOL-specific spell damage.
  	-- Until this card every one of these sentences suppressed the item
  	-- ("cannot classify: Equip: Increases healing done by spells and effects by
-@@ -790,6 +823,39 @@
+@@ -790,6 +843,39 @@
  	-- ITEM_MOD_DAMAGE_PER_SECOND_SHORT): the packs price it as weaponDps, and
  	-- where they do, the table prices it as WDN.
  	ITEM_MOD_DAMAGE_PER_SECOND   = "WeaponDps",
@@ -890,7 +912,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  }
  
  -- May the client's own stat read EXPLAIN this tooltip line?
-@@ -1203,16 +1269,30 @@
+@@ -1203,16 +1289,30 @@
  -- still fires (AC-5).
  Verdict.HIT_RATING_PER_PERCENT  = 10
  Verdict.CRIT_RATING_PER_PERCENT = 14
@@ -927,7 +949,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  }
  
  -- ── CARD t_9d718a77: THE SPELLINGS THE CLIENT PRINTS FOR THOSE WORDS ──────
-@@ -1616,9 +1696,99 @@
+@@ -1616,9 +1716,99 @@
  	-- A chest's bare armor line ("12 Armor") lands here too and reads as
  	-- the known stat Armor — inert in practice, since no order in ORDERS
  	-- consumes Armor, and never a suppression trigger.
@@ -1029,7 +1051,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	end
  	-- ── card t_9d718a77: THE RATING-TIP SPELLINGS OF THE TWO SCALE WORDS ────
  	-- The generic clause above reads "+12 Crit" / "+10 Hit" and nothing else,
-@@ -1660,6 +1830,14 @@
+@@ -1660,6 +1850,14 @@
  		end
  	end
  	-- proc line:  "Equip: +X Foo"
@@ -1044,7 +1066,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local pnum, pword = trimmed:match("^%s*Equip:%s*%+%s*(%d+)%s+(%a+)")
  	if pnum and pword then
  		return nil, "Equip:" .. pword
-@@ -1667,6 +1845,22 @@
+@@ -1667,6 +1865,22 @@
  	-- "Adds X" style lines, if the client ever uses them here.
  	local an, aw = trimmed:match("^%s*Adds%s*(%d+)%s+(%a+)")
  	if an and aw then return tonumber(an), aw end
@@ -1067,7 +1089,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- ── card t_3cdbb70a (DD-1): the HIT and CRIT sentences ────────────────
  	-- The client prints these four phrasings, and until this card NOT ONE of
  	-- them was placeable: they carry a number, so they suppressed the item
-@@ -1752,6 +1946,133 @@
+@@ -1752,6 +1966,162 @@
  	if meleehitp then return Verdict.ratingFromPercent("Hit", tonumber(meleehitp)), "Hit" end
  	local meleecritp = stat_sentence:match("^improves your chance to get a critical strike by (%d+%.?%d*)%%$")
  	if meleecritp then return Verdict.ratingFromPercent("Crit", tonumber(meleecritp)), "Crit" end
@@ -1094,6 +1116,35 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +	local defb = stat_sentence:match("^increases defense by (%d+%.?%d*)$")
 +		or stat_sentence:match("^increases your defense by (%d+%.?%d*)$")
 +	if defb then return tonumber(defb), "Defense" end
++	-- The PROFESSION sentences (owner's live report, Dec 11, 2026: the
++	-- Apothecary Gloves' "Equip: Increased Herbalism +2." suppressed the
++	-- whole item — "cannot classify" — though the same gloves carry a
++	-- spell line the engine prices). A profession skill is not a combat
++	-- stat and no profile prices one, so the sentence classifies as an
++	-- unpriced profession word and the item judges on its real lines —
++	-- the Defense-on-Holy behaviour: a list that does not price the word
++	-- reads the item exactly as if the line were absent. The ALLOWLIST
++	-- is the whole guard: the two shapes below are the Defense pair's
++	-- shapes, and a sentence naming anything not in the table falls
++	-- through to the unplaceable tail and still refuses, fail-closed —
++	-- an "Increased <combat word> +N" spelling this function has not
++	-- been taught keeps refusing until it is. Pinned by
++	-- tests/touchstone_unplaceable_lines_spec.lua §5.
++	local PROFESSION_WORDS = {
++		herbalism = "Herbalism", mining = "Mining", skinning = "Skinning",
++		fishing = "Fishing", cooking = "Cooking", ["first aid"] = "FirstAid",
++		enchanting = "Enchanting", alchemy = "Alchemy",
++		blacksmithing = "Blacksmithing", leatherworking = "Leatherworking",
++		tailoring = "Tailoring", engineering = "Engineering",
++	}
++	local profw, profn = stat_sentence:match("^increased ([%a ]+) %+(%d+%.?%d*)$")
++	if profw and PROFESSION_WORDS[profw] then
++		return tonumber(profn), PROFESSION_WORDS[profw]
++	end
++	local profbw, profbn = stat_sentence:match("^increases ([%a ]+) by (%d+%.?%d*)$")
++	if profbw and PROFESSION_WORDS[profbw] then
++		return tonumber(profbn), PROFESSION_WORDS[profbw]
++	end
 +	-- ── v0.3.71-beta (Dec 6, 2026, the owner's ruling): THE TWO PLAIN
 +	-- SENTENCES THE .70 SCAN LEFT UNPLACEABLE ───────────────────────────
 +	-- The v0.3.70 cannot-classify scan closed with exactly three real
@@ -1201,7 +1252,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- Structural tooltip chrome (gate C1). Case-insensitive, anchored.
  	-- Matched against `plain` (color/|r stripped) so a colored stat line
  	-- (e.g. "|cff9d9d9d+12 agility|r") still classifies as a stat below,
-@@ -1982,7 +2303,23 @@
+@@ -1982,7 +2352,23 @@
  	-- cites (see the SPELL POWER note in Weights.lua).
  	local spn = plain:match(
  		"^equip:%s*increases damage and healing done by magical spells and effects by up to (%d+)%.?$")
@@ -1225,7 +1276,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- ── card t_4e1e1b1d (DD-2): healing-only and school-specific damage ────
  	-- The two shapes the note above used to send to the suppression bucket.
  	-- They are exact matches, in the same style as the generic clause above:
-@@ -2173,8 +2510,16 @@
+@@ -2173,8 +2559,16 @@
  	Intellect  = { "intellect" },
  	Spirit     = { "spirit" },
  	Armor      = { "armor" },
@@ -1244,7 +1295,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- card t_795eee9e: the extended reader's own phrasings. The plain one-word
  	-- lines (a "N Hit"-style spelling) fall back to the word's lowercased name
  	-- in lineNamesWord, so the entries below exist for the shapes the fallback
-@@ -2257,6 +2602,99 @@
+@@ -2257,6 +2651,99 @@
  	return false
  end
  
@@ -1344,7 +1395,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- Lines another addon appends to the RENDERED tooltip are not the item.
  -- RestedXP adds "Item used in guide:" and a comparison block
  -- "If you replace this item, the following stat changes will occur:" whose
-@@ -2453,6 +2891,15 @@
+@@ -2453,6 +2940,15 @@
  -- not captured AND the line's own text talks about that stat. Nothing else about
  -- the parse changes, and with `apiWords` nil every branch below is byte-identical
  -- to the pre-card behaviour — the fail-closed answer for an absent API.
@@ -1360,7 +1411,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  local parseSide = function(lines, side, apiWords)
  	local stats, procWord, unknown, ignored, foreign = {}, nil, nil, {}, {}
  	if type(lines) ~= "table" then return stats, procWord, unknown, ignored, foreign end
-@@ -2510,6 +2957,23 @@
+@@ -2510,6 +3006,23 @@
  	local function fold(word)
  		apiUsed[word] = true
  		stats[word] = api[word]
@@ -1384,7 +1435,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	end
  	-- Name-line rule (gate C1): a real item tooltip's position 1 is the item
  	-- NAME — free text no content pattern can enumerate, and a chest's name
-@@ -2535,19 +2999,46 @@
+@@ -2535,19 +3048,46 @@
  				-- only understate it, and the evidence base is n=1 (AC-C).
  				if side == "worn" then
  					local encStats = parseEnchantPayload(line)
@@ -1438,7 +1489,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  					end
  				end
  				-- side ~= "worn": the enchant line is dropped (not counted,
-@@ -2602,6 +3093,20 @@
+@@ -2602,6 +3142,20 @@
  						-- suppress through `unknown` and the rule would be
  						-- dead for exactly the lines it exists for.
  						ignored[#ignored + 1] = line
@@ -1459,7 +1510,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  					else
  						unknown = unknown or (word == "Unknown" and line or word)
  					end
-@@ -2701,6 +3206,30 @@
+@@ -2701,6 +3255,30 @@
  			for i = 1, #pending do fold(pending[i]) end
  		end
  	end
@@ -1490,7 +1541,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	return stats, procWord, unknown, ignored, foreign
  end
  
-@@ -2743,6 +3272,15 @@
+@@ -2743,6 +3321,15 @@
  	ShadowPower = "Shadow Power",
  	NaturePower = "Nature Power",
  	ArcanePower = "Arcane Power",
@@ -1506,7 +1557,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- card t_8575389a: the damage half's token is not a player's spelling
  	-- either — the item says "damage done by … for all magical spells and
  	-- effects", and a player says "spell damage".
-@@ -2916,6 +3454,19 @@
+@@ -2916,6 +3503,19 @@
  	SPSHADOW = "ShadowPower", SPNATURE = "NaturePower", SPARCANE = "ArcanePower",
  	SPOW = "SpellPower",
  }
@@ -1526,7 +1577,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  
  -- ── THE PROOF'S PRICED TERMS (card t_da23ec75) ──────────────────────────────
  --
-@@ -3665,12 +4216,13 @@
+@@ -3665,12 +4265,13 @@
  --    and ranged critical chance."
  --
  -- — and a word that does not exist needs no entry, no factor and no guard.
@@ -1545,7 +1596,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4201,12 +4753,5312 @@
+@@ -4201,12 +4802,5312 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -6864,7 +6915,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4307,6 +10159,77 @@
+@@ -4307,6 +10208,77 @@
  	return "UNKNOWN", reason .. " (on the " .. which .. " item)"
  end
  
@@ -6942,7 +6993,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- ── CARD t_9d718a77: SILENCE IS NOT "NOTHING THERE" ───────────────────────
  -- The equal-damage-per-second claim is a claim ABOUT THE READ: "these two
  -- weapons are the same" is only sayable over two tooltips that were both
-@@ -4458,6 +10381,24 @@
+@@ -4458,6 +10430,24 @@
  	return CANNOT_EQUIP_LEAD .. "this character cannot use it"
  end
  
@@ -6967,7 +7018,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- `slotWord` (card t_d88b7f28, item 3) is OPTIONAL and is the display word for
  -- the worn slot this pair is judged in ("chest", "legs", "finger"). It is used by
  -- ONE branch — the empty-slot shortcut, gate 6 — so that the reason names the
-@@ -4565,6 +10506,15 @@
+@@ -4565,6 +10555,15 @@
  	if type(totals) ~= "table" then return nil end
  	local A = rawget(_G, "Arbitration")
  	if type(A) ~= "table" or type(A.judge) ~= "function" then return nil end
@@ -6983,7 +7034,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
  	if not ok then return nil end
  	if type(v) ~= "table" then
-@@ -4586,10 +10536,15 @@
+@@ -4586,10 +10585,15 @@
  	-- §4.4, in ONE place: the survival axis may only speak inside the band.
  	if v.state == "SIDEGRADE" then
  		local sv = survivalVerdict(v.survival)
@@ -7000,7 +7051,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  				reason = reason:sub(1, pos - 1) .. SURVIVAL_SENTENCE[sv]
  					.. reason:sub(pos + #TIE_SENTENCE)
  			end
-@@ -4603,6 +10558,50 @@
+@@ -4603,6 +10607,50 @@
  		reason = reason .. " " .. Verdict.BUFF_WARNING .. "."
  	end
  	return token, reason, v
@@ -7051,7 +7102,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  end
  
  function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals)
-@@ -4652,6 +10651,20 @@
+@@ -4652,6 +10700,20 @@
  	local api = type(apiBySide) == "table" and apiBySide or nil
  	local candWords, candUnmapped = apiSideResolve(api and rawget(api, "candidate"))
  	local wornWords, wornUnmapped = apiSideResolve(api and rawget(api, "worn"))
@@ -7072,7 +7123,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local candStats, candProc, candUnknown =
  		parseSide(candLines, "candidate", candWords)
  	local eqStats,   eqProc,   eqUnknown   =
-@@ -4695,12 +10708,24 @@
+@@ -4695,12 +10757,24 @@
  	--     "eligibility unconfirmed" wording, byte for byte. The secret check
  	--     comes FIRST: a secret value that compares equal to `false` is not a
  	--     decision we are allowed to read, so it stays unconfirmed.
@@ -7098,7 +7149,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			return "UNKNOWN", Verdict.cannotEquipReason(candLines, spec_)
  		end
  		local detail
-@@ -4722,8 +10747,11 @@
+@@ -4722,8 +10796,11 @@
  	--     the empty-slot shortcut (gate 6) and the gate-5 text suppress
  	--     alike: an unclassified stat on the candidate wins in both slot
  	--     states, the same AC-E13(a) placement gate 5 itself has.
@@ -7112,7 +7163,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			"a client stat key this addon has not verified")
  	end
  
-@@ -4782,9 +10810,14 @@
+@@ -4782,9 +10859,14 @@
  	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
  	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
  	-- candidate against the class's best and hard-blocked upgrades the player
@@ -7130,7 +7181,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- Unknown lines have already returned, so this does not hide a stat we
  	-- failed to read, and an unreadable WORN material falls through unchanged.
  	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
-@@ -4805,8 +10838,15 @@
+@@ -4805,8 +10887,15 @@
  		if emptySlot then return verdict, reason end
  		local why = Verdict.lowerArmorReason(candLines, eqLines)
  		if why ~= nil then
@@ -7147,7 +7198,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			end
  			return "NOT_UPGRADE", why
  		end
-@@ -4815,11 +10855,11 @@
+@@ -4815,11 +10904,11 @@
  
  	if eqLines == nil and candExplicit and candCanUse == true then
  		if slotName ~= nil then
@@ -7164,7 +7215,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	end
  
  	-- Gate (7) — a slot FILLED by an item whose stats we could not read.
-@@ -4838,8 +10878,10 @@
+@@ -4838,8 +10927,10 @@
  	--     an unverified key in the client's read of the worn item suppresses
  	--     too — the player is not compared against a half-read item, and the
  	--     unknown stat is never priced as the zero it is not.
@@ -7177,7 +7228,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			"a client stat key this addon has not verified")
  	end
  
-@@ -4952,123 +10994,221 @@
+@@ -4952,123 +11043,221 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -7505,7 +7556,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  end
  
  
-@@ -5134,7 +11274,7 @@
+@@ -5134,7 +11323,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -7514,7 +7565,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5869,12 +12009,20 @@
+@@ -5869,12 +12058,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -7538,7 +7589,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5933,10 +12081,12 @@
+@@ -5933,10 +12130,12 @@
  		end
  	end
  
@@ -7555,7 +7606,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6499,6 +12649,291 @@
+@@ -6499,6 +12698,291 @@
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
  
@@ -7847,7 +7898,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
  	local wornNumbers = weaponNumbers(wornLines)
-@@ -6553,6 +12988,24 @@
+@@ -6553,6 +13037,24 @@
  			disclosure = " (judged, with " .. table.concat(parts, " and ") .. ")"
  		end
  	end
@@ -7872,7 +7923,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- (card t_1677cd39) The off-hand promotion note, filled in below (before any
  	-- comparison is made) and spent by `answer` — declared HERE because `answer`
  	-- is the ONE place a reason is finalised and Lua closures see only locals
-@@ -6581,12 +13034,24 @@
+@@ -6581,12 +13083,24 @@
  		-- the promotion line concatenates that instead of the removed local; with
  		-- neither fact present it is "" and the bytes are the pre-card ones.
  		if promotionNote ~= "" and tostring(v) == "UPGRADE" then
@@ -7901,7 +7952,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	end
  
  	-- ---- CARD t_1677cd39: A WEAPON THE SPEC CANNOT USE ----------------------
-@@ -6687,6 +13152,256 @@
+@@ -6687,6 +13201,256 @@
  		end
  	end
  
@@ -8158,7 +8209,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6803,14 +13518,19 @@
+@@ -6803,14 +13567,19 @@
  	end
  
  	local api = type(apiBySide) == "table" and apiBySide or nil
@@ -8184,7 +8235,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			"a client stat key this addon has not verified")
  	end
  
-@@ -6902,6 +13622,7 @@
+@@ -6902,6 +13671,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  
@@ -8192,7 +8243,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	if not suppressed and next(eqStats) == nil then
  		-- The worn weapon carries NO stat at all: a KNOWN absence (every line on
  		-- it parsed cleanly, so nothing suppressed and no stat is hidden), not a
-@@ -6952,12 +13673,20 @@
+@@ -6952,12 +13722,20 @@
  	-- t_4590ab7e, item 2); the weights the layer consults are reached through
  	-- class/role/clientRole, which are carried across unchanged.
  	--
@@ -8218,7 +8269,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	return answer(ev, er, ed)
  end
  
-@@ -7134,14 +13863,54 @@
+@@ -7134,14 +13912,54 @@
  --
  -- Returns an array of { word = <stat word>, delta = <candidate - equipped> }.
  -- Neither input table is mutated.
@@ -8274,7 +8325,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  		local c = (cand and cand[word]) or 0
  		local e = (eq   and eq[word])   or 0
  		if c ~= e then out[#out + 1] = { word = word, delta = c - e } end
-@@ -7158,6 +13927,12 @@
+@@ -7158,6 +13976,12 @@
  	end
  	for word in pairs(eq or {}) do
  		if not seen[word] then rest[#rest + 1] = word end

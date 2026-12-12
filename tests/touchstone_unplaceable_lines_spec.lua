@@ -261,6 +261,47 @@ do
   end
 end
 
+-- ── 5. The profession sentences (Jeremy's live report, Dec 11, 2026) ──
+-- "Equip: Increased Herbalism +2." on the Apothecary Gloves suppressed
+-- the whole item — "cannot classify" — though the same gloves carry a
+-- plain spell line the engine prices. A profession skill is not a
+-- combat stat and no profile prices one: the sentence classifies as
+-- an unpriced profession word, and the item judges on its real lines
+-- (the Defense-on-Holy behaviour). The allowlist is the whole guard:
+-- an "Increased <word> +N" sentence naming anything else still
+-- refuses, fail-closed.
+do
+  local s1, n1 = classify("Equip: Increased Herbalism +2.")
+  check(n1 == nil and s1.Herbalism == 2,
+    "the Herbalism sentence classifies as Herbalism 2 (note="
+    .. tostring(n1) .. ")")
+  local s2, n2 = classify("Equip: Increased Mining +5.")
+  check(n2 == nil and s2.Mining == 5,
+    "the Mining sentence classifies as Mining 5")
+  local s3, n3 = classify("Equip: Increases skinning by 10.")
+  check(n3 == nil and s3.Skinning == 10,
+    "the by-shape classifies too: Skinning 10")
+  local s4, n4 = classify("Equip: Increased First Aid +3.")
+  check(n4 == nil and s4.FirstAid == 3,
+    "a two-word profession classifies: FirstAid 3")
+  -- The photographed item, whole: the spell line prices, the skill
+  -- line reads, nothing refuses.
+  local s5, n5 = classify("Equip: Increased Herbalism +2.")
+  local full = V.statTable({ "Apothecary Gloves", "Hands  Cloth", "21 Armor",
+    "Equip: Increases damage and healing done by magical spells and effects by 4.",
+    "Equip: Increased Herbalism +2." }, "candidate", nil)
+  check(full ~= nil and full.Herbalism == 2,
+    "the Apothecary Gloves read whole: Herbalism 2 alongside the priced lines")
+  -- The guards: an unknown "Increased" sentence still refuses, and
+  -- the Defense sentence keeps its own read.
+  local s6, n6 = classify("Equip: Increased Frobnicate +3.")
+  check(s6 == nil or s6.Frobnicate == nil,
+    "an unknown Increased sentence mints no word (still refuses)")
+  local s7, n7 = classify("Equip: Increased Defense +5.")
+  check(n7 == nil and s7.Defense == 5,
+    "the Defense sentence keeps its read: Defense 5")
+end
+
 io.write(("touchstone_unplaceable_lines_spec: %d checks, %d failed\n")
   :format(checks, failed))
 os.exit(failed == 0 and 0 or 1)
