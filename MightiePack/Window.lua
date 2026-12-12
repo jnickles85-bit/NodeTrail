@@ -510,6 +510,50 @@ local function buildWindow()
   -- The colour is the theme's windowBg (the body's brand bg, ours for alpha):
   -- one palette, and the fill is still opaque so the interior never goes
   -- see-through over live terrain (AC-N7).
+  -- Nine-slice art, tinted: the ONE piece layout for the window fill,
+  -- the frame ring (outer, and the inner rule via `inset`), and the
+  -- sidebar's two skins (its wood fill and its brass edge) — audit
+  -- Qwen-V16 retired the three hand-written copies that predated this
+  -- helper. Returns the pieces, or nil when the art cannot be resolved
+  -- — the caller then falls back to a flat fill.
+  local function slice9(host, path, layer, r, g, b, a, withCentre, inset)
+    if type(host) ~= "table" or type(host.CreateTexture) ~= "function" then
+      return nil
+    end
+    local I = inset or 0
+    local T3, CORNER = 1 / 3, T.size.artCorner
+    local pieces = {}
+    local function piece(coords, point, relPoint, x, y, w, h,
+                         point2, relPoint2, x2, y2)
+      local t = host:CreateTexture(nil, layer)
+      t:SetTexture(path)
+      t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+      t:SetVertexColor(r, g, b, a or 1)
+      if w then t:SetSize(w, h) end
+      t:SetPoint(point, host, relPoint, x, y)
+      if point2 then t:SetPoint(point2, host, relPoint2, x2, y2) end
+      pieces[#pieces + 1] = t
+      return t
+    end
+    piece({ 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", I, -I, CORNER, CORNER)
+    piece({ 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", -I, -I, CORNER, CORNER)
+    piece({ 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", I, I, CORNER, CORNER)
+    piece({ 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", -I, I, CORNER, CORNER)
+    piece({ T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", I + CORNER, -I, nil, nil,
+      "TOPRIGHT", "TOPRIGHT", -I - CORNER, -I):SetHeight(CORNER)
+    piece({ T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", I + CORNER, I, nil, nil,
+      "BOTTOMRIGHT", "BOTTOMRIGHT", -I - CORNER, I):SetHeight(CORNER)
+    piece({ 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", I, -I - CORNER, nil, nil,
+      "BOTTOMLEFT", "BOTTOMLEFT", I, I + CORNER):SetWidth(CORNER)
+    piece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", -I, -I - CORNER, nil, nil,
+      "BOTTOMRIGHT", "BOTTOMRIGHT", -I, I + CORNER):SetWidth(CORNER)
+    if withCentre then
+      piece({ T3, 2 * T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", I + CORNER, -I - CORNER,
+        nil, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -I - CORNER, I + CORNER)
+    end
+    return pieces
+  end
+
   local bg = newFrame("Frame", W.NAME .. "Background", f, "BackdropTemplate")
   if type(bg) == "table" then
     W.bg = bg
@@ -555,39 +599,11 @@ local function buildWindow()
       and fillPath:sub(1, #claimedRoot) == claimedRoot
       and type(bg.CreateTexture) == "function" then
       local path = fillPath
-      local T3, CORNER = 1 / 3, T.size.artCorner
       local fr, fg, fb, fa = T.R("windowBg")
-      local pieces = {}
-      local function fpiece(coords, point, relPoint, x, y, w, h,
-                            point2, relPoint2, x2, y2)
-        local t = bg:CreateTexture(nil, "BACKGROUND")
-        t:SetTexture(path)
-        t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
-        t:SetVertexColor(fr, fg, fb, fa or 1)
-        if w then t:SetSize(w, h) end
-        t:SetPoint(point, bg, relPoint, x, y)
-        if point2 then t:SetPoint(point2, bg, relPoint2, x2, y2) end
-        pieces[#pieces + 1] = t
-        return t
-      end
-      local okFill = pcall(function()
-        fpiece({ 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER)
-        fpiece({ 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER)
-        fpiece({ 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 0, 0, CORNER, CORNER)
-        fpiece({ 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0, CORNER, CORNER)
-        fpiece({ T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", CORNER, 0, nil, nil,
-          "TOPRIGHT", "TOPRIGHT", -CORNER, 0):SetHeight(CORNER)
-        fpiece({ T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", CORNER, 0, nil, nil,
-          "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, 0):SetHeight(CORNER)
-        fpiece({ 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", 0, -CORNER, nil, nil,
-          "BOTTOMLEFT", "BOTTOMLEFT", 0, CORNER):SetWidth(CORNER)
-        fpiece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", 0, -CORNER, nil, nil,
-          "BOTTOMRIGHT", "BOTTOMRIGHT", 0, CORNER):SetWidth(CORNER)
-        fpiece({ T3, 2 * T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", CORNER, -CORNER,
-          nil, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, CORNER)
-      end)
-      if okFill and #pieces == 9 then
-        W.bgFill = pieces
+      local okFill, fillPieces = pcall(slice9, bg, path, "BACKGROUND",
+        fr, fg, fb, fa, true)
+      if okFill and type(fillPieces) == "table" and #fillPieces == 9 then
+        W.bgFill = fillPieces
         fillDrawn = true
       end
     end
@@ -650,69 +666,19 @@ local function buildWindow()
     or nil
   if ringPath and type(f.CreateTexture) == "function" then
     local path = ringPath
-    local T3, CORNER = 1 / 3, T.size.artCorner
     local r, g, b = T.R("cardLine")
-    local pieces = {}
-    local function piece(coords, point, relPoint, x, y, w, h, point2, relPoint2, x2, y2)
-      local t = f:CreateTexture(nil, "BORDER")
-      t:SetTexture(path)
-      t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
-      t:SetVertexColor(r, g, b, 1)
-      if w then t:SetSize(w, h) end
-      t:SetPoint(point, f, relPoint, x, y)
-      if point2 then t:SetPoint(point2, f, relPoint2, x2, y2) end
-      pieces[#pieces + 1] = t
-      return t
-    end
     -- Creation is guarded and counted, like the fill's (H-2): the ring
     -- counts as drawn only when every piece of BOTH rules exists — a
     -- throw midway leaves ringDrawn false and the hairline stands.
-    local okOuter = pcall(function()
-      piece({ 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER)
-      piece({ 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER)
-      piece({ 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 0, 0, CORNER, CORNER)
-      piece({ 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0, CORNER, CORNER)
-      piece({ T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", CORNER, 0, nil, nil,
-        "TOPRIGHT", "TOPRIGHT", -CORNER, 0):SetHeight(CORNER)
-      piece({ T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", CORNER, 0, nil, nil,
-        "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, 0):SetHeight(CORNER)
-      piece({ 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", 0, -CORNER, nil, nil,
-        "BOTTOMLEFT", "BOTTOMLEFT", 0, CORNER):SetWidth(CORNER)
-      piece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", 0, -CORNER, nil, nil,
-        "BOTTOMRIGHT", "BOTTOMRIGHT", 0, CORNER):SetWidth(CORNER)
-    end)
+    local okOuter, pieces = pcall(slice9, f, path, "BORDER", r, g, b, 1, false)
     -- The inner hairline (the owner's pick, Phase 3 fix): the same ring,
     -- inset by T.size.ringInset and dimmed to T.alpha.ringInner — a
     -- double-rule frame.
-    local inner = {}
     local RI = T.size.ringInset
-    local function ipiece(coords, point, relPoint, x, y, w, h,
-                          point2, relPoint2, x2, y2)
-      local t = f:CreateTexture(nil, "BORDER")
-      t:SetTexture(path)
-      t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
-      t:SetVertexColor(r, g, b, T.alpha.ringInner)
-      if w then t:SetSize(w, h) end
-      t:SetPoint(point, f, relPoint, x, y)
-      if point2 then t:SetPoint(point2, f, relPoint2, x2, y2) end
-      inner[#inner + 1] = t
-      return t
-    end
-    local okInner = pcall(function()
-      ipiece({ 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", RI, -RI, CORNER, CORNER)
-      ipiece({ 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", -RI, -RI, CORNER, CORNER)
-      ipiece({ 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", RI, RI, CORNER, CORNER)
-      ipiece({ 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", -RI, RI, CORNER, CORNER)
-      ipiece({ T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", RI + CORNER, -RI, nil, nil,
-        "TOPRIGHT", "TOPRIGHT", -RI - CORNER, -RI):SetHeight(CORNER)
-      ipiece({ T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", RI + CORNER, RI, nil, nil,
-        "BOTTOMRIGHT", "BOTTOMRIGHT", -RI - CORNER, RI):SetHeight(CORNER)
-      ipiece({ 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", RI, -RI - CORNER, nil, nil,
-        "BOTTOMLEFT", "BOTTOMLEFT", RI, RI + CORNER):SetWidth(CORNER)
-      ipiece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", -RI, -RI - CORNER, nil, nil,
-        "BOTTOMRIGHT", "BOTTOMRIGHT", -RI, RI + CORNER):SetWidth(CORNER)
-    end)
-    if okOuter and okInner and #pieces == 8 and #inner == 8 then
+    local okInner, inner = pcall(slice9, f, path, "BORDER",
+      r, g, b, T.alpha.ringInner, false, RI)
+    if okOuter and okInner and type(pieces) == "table"
+      and type(inner) == "table" and #pieces == 8 and #inner == 8 then
       W.frameRing = pieces
       W.frameRingInner = inner
       ringDrawn = true
@@ -805,47 +771,6 @@ local function buildWindow()
       for _, fn in ipairs(W.onHide) do pcall(fn) end
     end
   end)
-
-  -- Nine-slice art, tinted: the mechanism the window fill and the frame
-  -- ring above already use, factored for the sidebar's two skins (its
-  -- wood fill and its brass edge). Returns the pieces, or nil when the
-  -- art cannot be resolved — the caller then falls back to a flat fill.
-  local function slice9(host, path, layer, r, g, b, a, withCentre)
-    if type(host) ~= "table" or type(host.CreateTexture) ~= "function" then
-      return nil
-    end
-    local T3, CORNER = 1 / 3, T.size.artCorner
-    local pieces = {}
-    local function piece(coords, point, relPoint, x, y, w, h,
-                         point2, relPoint2, x2, y2)
-      local t = host:CreateTexture(nil, layer)
-      t:SetTexture(path)
-      t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
-      t:SetVertexColor(r, g, b, a or 1)
-      if w then t:SetSize(w, h) end
-      t:SetPoint(point, host, relPoint, x, y)
-      if point2 then t:SetPoint(point2, host, relPoint2, x2, y2) end
-      pieces[#pieces + 1] = t
-      return t
-    end
-    piece({ 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER)
-    piece({ 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER)
-    piece({ 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", 0, 0, CORNER, CORNER)
-    piece({ 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0, CORNER, CORNER)
-    piece({ T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", CORNER, 0, nil, nil,
-      "TOPRIGHT", "TOPRIGHT", -CORNER, 0):SetHeight(CORNER)
-    piece({ T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", CORNER, 0, nil, nil,
-      "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, 0):SetHeight(CORNER)
-    piece({ 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", 0, -CORNER, nil, nil,
-      "BOTTOMLEFT", "BOTTOMLEFT", 0, CORNER):SetWidth(CORNER)
-    piece({ 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", 0, -CORNER, nil, nil,
-      "BOTTOMRIGHT", "BOTTOMRIGHT", 0, CORNER):SetWidth(CORNER)
-    if withCentre then
-      piece({ T3, 2 * T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", CORNER, -CORNER,
-        nil, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, CORNER)
-    end
-    return pieces
-  end
 
   -- ── The sidebar ──────────────────────────────────────────────────────────
   -- The pack's furniture, down the left: the brand at its head, the
