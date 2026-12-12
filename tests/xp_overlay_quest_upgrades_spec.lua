@@ -75,6 +75,7 @@ local items = {
 }
 
 local calls = { choices = 0, rewards = 0, judge = 0 }
+local judgeCold = false -- when true, the judge reads unloaded item data: UNKNOWN
 local function resetCalls()
   calls.choices, calls.rewards, calls.judge = 0, 0, 0
 end
@@ -156,6 +157,7 @@ ChestAdvisor = {
   _judgeEpoch = 0,
   _judgeQuestReward = function(_, _, itemID)
     calls.judge = calls.judge + 1
+    if judgeCold then return "UNKNOWN" end
     if itemID == 9001 or itemID == 9003 or (itemID >= 9101 and itemID <= 9108) then
       return "UPGRADE"
     end
@@ -345,6 +347,27 @@ resetCalls()
 XO.Scan()
 check(calls.judge == judgedOnce,
   "29. A-24: an epoch bump re-judges every reward (audit Hark-A-24)")
+ChestAdvisor._judgeEpoch = 0
+
+-- 13: cold-then-warm (Hark's review) — UNKNOWN verdicts are never
+-- memoised: item-data arrival rescans without bumping the epoch, so a
+-- stored UNKNOWN would hide a real upgrade until something unrelated
+-- moved the epoch.
+ChestAdvisor._judgeEpoch = 43
+judgeCold = true
+resetCalls()
+XO.Scan()
+check(calls.judge > 0 and #XO.cache.upgrades == 1
+  and XO.cache.upgrades[1].itemID == 9005,
+  "30. cold item data: every judged reward answers UNKNOWN — the only claim "
+    .. "left is the harness's judge-free off-spec stub (shield 9005)")
+judgeCold = false
+resetCalls()
+XO.Scan()
+check(calls.judge > 0,
+  "31. A-24: once the data lands the rewards re-judge — the UNKNOWNs were not memoised")
+check(#XO.cache.upgrades > 0,
+  "32. A-24: the warm scan claims the upgrades the cold scan could not see")
 ChestAdvisor._judgeEpoch = 0
 
 if failed == 0 then
