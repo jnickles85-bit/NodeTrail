@@ -448,6 +448,9 @@ function LR.Refresh()
           if loc ~= nil then
             local okJ, verdict = pcall(ca._judgeQuestReward,
               link, loc, id, spec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
+            if not okJ and type(pkg.ReportCaughtError) == "function" then
+              pkg.ReportCaughtError("the loot roll judge", verdict)
+            end
             local marked = false
             if okJ and (verdict == "UPGRADE" or verdict == "TRADE_OFF") then
               if showFrameMark(frame, verdict, link) then

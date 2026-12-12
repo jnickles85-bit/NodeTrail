@@ -193,7 +193,10 @@ function W.PaintStatus()
   W.PaintNavAll()
   local SF = rawget(_G, "StatForge")
   if type(SF) == "table" and type(SF.RefreshTiles) == "function" then
-    pcall(SF.RefreshTiles)
+    local ok, err = pcall(SF.RefreshTiles)
+    if not ok and type(pkg.ReportCaughtError) == "function" then
+      pkg.ReportCaughtError("the summary tiles repaint", err)
+    end
   end
   return s
 end
@@ -229,13 +232,25 @@ end
 --- parts add up to the total.
 function W.Summary()
   local rows = {}
+  local failed = false
   local ca = rawget(_G, "ChestAdvisor")
   if type(ca) == "table" and type(ca.getVerdicts) == "function" then
     local ok, list = pcall(ca.getVerdicts)
-    if ok and type(list) == "table" then rows = list end
+    if ok and type(list) == "table" then
+      rows = list
+    elseif not ok then
+      -- A throwing judge is not an empty list (S5-06): mark the summary
+      -- unavailable and surface the error in dev builds, rather than
+      -- painting 0 of 0 over a list nobody managed to read.
+      failed = true
+      if type(pkg.ReportCaughtError) == "function" then
+        pkg.ReportCaughtError("the verdict summary", list)
+      end
+    end
   end
   local trade = tradeOffToken()
-  local out = { total = 0, upgrade = 0, tradeoff = 0, refused = 0, unknown = 0, blocked = 0, worth = 0 }
+  local out = { total = 0, upgrade = 0, tradeoff = 0, refused = 0, unknown = 0, blocked = 0, worth = 0,
+    unavailable = failed }
   -- pairs(), not ipairs(): the list is keyed by item link (see above).
   for _, r in pairs(rows) do
     if type(r) == "table" then
@@ -263,6 +278,10 @@ end
 function W.SummaryProvider()
   local s = W.Summary()
   W.summary = s
+  -- An unavailable summary hands the tiles nothing rather than zeros:
+  -- the tile painter hides the strip on a non-table, which is the
+  -- honest rendering of "the list could not be read" (S5-06).
+  if s.unavailable then return nil end
   return s
 end
 
@@ -1204,9 +1223,23 @@ function W._Ensure()
     if type(W._inProgress) == "table" then call(W._inProgress, "Hide") end
     W._inProgress = nil
     W._error = tostring(f)
+    -- The throw path announces and reports like the refusal paths do
+    -- (S5-02): a build that throws is exactly the failure the announce
+    -- line exists for, and dev builds get it in the bug log too.
+    announceWindowError()
+    if type(pkg.ReportCaughtError) == "function" then
+      pkg.ReportCaughtError("the window build", f)
+    end
     return nil
   end
   W._inProgress = nil
+  -- A build that succeeds clears the standing error (S5-02): /mp status
+  -- must not keep reporting a window error over a working window, and
+  -- the announce latch re-arms so a LATER failure speaks again.
+  if type(f) == "table" then
+    W._error = nil
+    W._errorAnnounced = false
+  end
   return f
 end
 
@@ -1237,7 +1270,18 @@ function W.SelectNav(key)
   if not e then return false end
   if e.page then
     W.SelectTab(e.tab)
-    if type(W.SelectPage) == "function" then pcall(W.SelectPage, e.page) end
+    if type(W.SelectPage) == "function" then
+      local ok, err = pcall(W.SelectPage, e.page)
+      if not ok then
+        -- The page route is one of the wrappers the Dec 5 ruling names
+        -- (S5-01): a throwing seam surfaces in dev builds and leaves
+        -- its state where /mp status reads it, never vanishes.
+        W._renderError = tostring(err)
+        if type(pkg.ReportCaughtError) == "function" then
+          pkg.ReportCaughtError("the page route", err)
+        end
+      end
+    end
     W.PaintNavAll()
     return true
   end
@@ -1277,7 +1321,17 @@ function W.SelectTab(id)
     -- status. Before B6 the store was written and never read
     -- anywhere, so a throwing renderer meant a silently blank tab
     -- with the evidence sitting in a field nobody looked at.
-    if ok then W._renderError = nil else W._renderError = tostring(err) end
+    if ok then
+      W._renderError = nil
+    else
+      W._renderError = tostring(err)
+      -- The store alone left dev builds silent (S5-07): surface it the
+      -- same way the other wrappers do; a release build stays silent
+      -- by the reporter's own design.
+      if type(pkg.ReportCaughtError) == "function" then
+        pkg.ReportCaughtError("the tab render (" .. tostring(id) .. ")", err)
+      end
+    end
   end
   -- After the renderer: a renderer may have just changed what the body knows
   -- (the Touchstone attach is what creates the frame the verdicts live in).

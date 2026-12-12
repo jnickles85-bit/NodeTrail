@@ -819,36 +819,48 @@ SlashCmdList.MIGHTIEPACK = function(msg)
       local ok, line = pcall(pkg.XpOverlayProbeLine)
       if ok and type(line) == "string" and line ~= "" then
         pkg.Print(line)
+      elseif not ok and type(pkg.ReportCaughtError) == "function" then
+        pkg.ReportCaughtError("the /mp status probe (XP overlay)", line)
       end
     end
     if type(pkg.LootRollProbeLine) == "function" then
       local ok, line = pcall(pkg.LootRollProbeLine)
       if ok and type(line) == "string" and line ~= "" then
         pkg.Print(line)
+      elseif not ok and type(pkg.ReportCaughtError) == "function" then
+        pkg.ReportCaughtError("the /mp status probe (loot roll)", line)
       end
     end
     if type(pkg.QuestRewardsProbeLine) == "function" then
       local ok, line = pcall(pkg.QuestRewardsProbeLine)
       if ok and type(line) == "string" and line ~= "" then
         pkg.Print(line)
+      elseif not ok and type(pkg.ReportCaughtError) == "function" then
+        pkg.ReportCaughtError("the /mp status probe (quest rewards)", line)
       end
     end
     if type(pkg.OffSpecProbeLine) == "function" then
       local ok, line = pcall(pkg.OffSpecProbeLine)
       if ok and type(line) == "string" and line ~= "" then
         pkg.Print(line)
+      elseif not ok and type(pkg.ReportCaughtError) == "function" then
+        pkg.ReportCaughtError("the /mp status probe (off-spec)", line)
       end
     end
     if type(pkg.ModelsProbeLine) == "function" then
       local ok, line = pcall(pkg.ModelsProbeLine)
       if ok and type(line) == "string" and line ~= "" then
         pkg.Print(line)
+      elseif not ok and type(pkg.ReportCaughtError) == "function" then
+        pkg.ReportCaughtError("the /mp status probe (models)", line)
       end
     end
     if type(pkg.SpiritCalProbeLine) == "function" then
       local ok, line = pcall(pkg.SpiritCalProbeLine)
       if ok and type(line) == "string" and line ~= "" then
         pkg.Print(line)
+      elseif not ok and type(pkg.ReportCaughtError) == "function" then
+        pkg.ReportCaughtError("the /mp status probe (Spirit calibration)", line)
       end
     end
     -- The source layer's counters (Modules/Sources): how much of what the pack

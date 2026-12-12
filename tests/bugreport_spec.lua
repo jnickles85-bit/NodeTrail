@@ -481,7 +481,10 @@ local afterOurs = pkg.BuildBugReport()
 has(afterOurs, "Options.lua:9: newer boom", "handler stores a newer pack error")
 lacks(afterOurs, "stack-test", "only the most recent error is kept")
 
--- ── BugGrabber, when present, wins ──
+-- ── The session capture wins over BugGrabber (S5-05) ──
+-- BugGrabber's store persists across sessions, so its newest pack
+-- error may be last session's; the pack capture is written only this
+-- session, so it is the fresher word whenever both hold one.
 BugGrabber = {
   GetDB = function()
     return {
@@ -491,8 +494,8 @@ BugGrabber = {
   end,
 }
 local grabbed = pkg.BuildBugReport()
-has(grabbed, "latest MightiePack explosion", "BugGrabber latest pack error preferred")
-lacks(grabbed, "newer boom", "BugGrabber preferred over the chained handler")
+has(grabbed, "newer boom", "this session's capture preferred over BugGrabber")
+lacks(grabbed, "latest MightiePack explosion", "BugGrabber's older error not shown over the capture")
 BugGrabber = nil
 
 -- ── UI + slash + hint ──

@@ -530,6 +530,9 @@ function XO.ScanQuestUpgrades(completedQuests)
         XO._verdictMemo[memoK] = verdict
       end
     end
+    if not okM and type(pkg.ReportCaughtError) == "function" then
+      pkg.ReportCaughtError("the turn-in XP judge", verdict)
+    end
     if okM and verdict == "UPGRADE" then
       mainUpgrades[#mainUpgrades + 1] = {
         questID = q.questID,

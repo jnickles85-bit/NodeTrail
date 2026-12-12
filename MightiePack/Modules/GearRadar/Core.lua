@@ -586,7 +586,10 @@ if type(pkg.WatchEvents) == "function" then
         if type(W) == "table" and W._packPage == "radar"
           and type(W.GearRadarTab) == "table"
           and type(W.GearRadarTab.Refresh) == "function" then
-          pcall(W.GearRadarTab.Refresh)
+          local ok, err = pcall(W.GearRadarTab.Refresh)
+          if not ok and type(pkg.ReportCaughtError) == "function" then
+            pkg.ReportCaughtError("the Gear Radar repaint", err)
+          end
         end
       end
     end,
