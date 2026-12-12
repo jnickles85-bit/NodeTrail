@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The pack's combat read fails closed (audit S4-01 / C04 / F9).** Thirteen pack-owned copies of the "are we in combat?" read shared the shape `return ok and res == true`, so if the `InCombatLockdown()` call itself threw, every one of them answered "not in combat" — and combat-guarded work (live stat reads, the Home tab's 3D model reload) ran mid-fight, against the fail-closed rule the vendored layer documents (VB-1: a read that throws is treated as combat). There is now one shared read, `pkg.InCombat()` in Core.lua, with the vendored polarity: it checks `InCombatLockdown()` and then `UnitAffectingCombat("player")`, and a read that throws — or returns true — counts as combat; a missing function is skipped, as in the vendored scan. All thirteen sites (Hearth, Gear Radar, Loot Roll, Quest Rewards, XpOverlay, Sources, the six Models files, StatFocus, and the Home tab's model guard) delegate to it, keeping a same-polarity local body only for bare spec harnesses that load a file without Core.lua. A new spec (combat_fail_closed) drives the helper's throwing/missing/plain reads and two consumers — Tank's totals read on the bare path and the Home model reload on the shared path — and fails on the old code at exactly those legs.
+
 ## [0.4.9-beta] - 2026-12-12
 
 ### Fixed
