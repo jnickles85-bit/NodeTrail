@@ -351,10 +351,12 @@ function OS.EvaluateLink(link)
   -- errored judge is shown for this render, exactly as before, but
   -- never stored — the next render re-judges (Hark's review, #280).
   local judgeOkM, judgeMain, judgeOkO, judgeOff = true, nil, true, nil
+  local judgeOkWorn = true
 
   OS._evaluating = true
   local okEval, result = pcall(function()
     local okWorn, wornLinks = pcall(ca._readWornLinks)
+    judgeOkWorn = okWorn and type(wornLinks) == "table"
     if not okWorn or type(wornLinks) ~= "table" then wornLinks = {} end
 
     local offHandSpec, mainHandLoc, wornOffLoc = nil, nil, nil
@@ -398,7 +400,7 @@ function OS.EvaluateLink(link)
   OS._evaluating = false
 
   if not okEval then return nil end
-  local decisive = judgeOkM and judgeOkO
+  local decisive = judgeOkM and judgeOkO and judgeOkWorn
     and judgeMain ~= "UNKNOWN" and judgeOff ~= "UNKNOWN"
   return memoStore(result, decisive)
 end

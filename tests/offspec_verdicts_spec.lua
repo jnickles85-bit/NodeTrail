@@ -264,6 +264,31 @@ ChestAdvisor._judgeQuestReward = origJudge2
 ChestAdvisor._judgeEpoch = nil
 OS._evalCache = {}
 
+-- A thrown worn-links read (Hark's review, round 2): the judges then
+-- answer against an empty worn set, so the answer is shown but never
+-- stored — the next render re-judges with the real worn set.
+ChestAdvisor._judgeEpoch = 9
+OS._evalCache = {}
+local wCalls = 0
+local origJudge3 = ChestAdvisor._judgeQuestReward
+ChestAdvisor._judgeQuestReward = function(...)
+  wCalls = wCalls + 1
+  return origJudge3(...)
+end
+local origWorn = ChestAdvisor._readWornLinks
+ChestAdvisor._readWornLinks = function() error("worn read unavailable") end
+local w1 = OS.EvaluateLink(LINK_HEAL)
+check(type(w1) == "table" and wCalls > 0,
+  "C4. a thrown worn read still answers for this render (audit A-25)")
+local afterW1 = wCalls
+ChestAdvisor._readWornLinks = origWorn
+local w2 = OS.EvaluateLink(LINK_HEAL)
+check(type(w2) == "table" and wCalls > afterW1,
+  "C4. A-25: the empty-worn answer was not stored — the next render re-judges (Hark's review)")
+ChestAdvisor._judgeQuestReward = origJudge3
+ChestAdvisor._judgeEpoch = nil
+OS._evalCache = {}
+
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- D. TOOLTIP HOOK: APPEND, SCAN-TOOLTIP EXCLUSION, DEDUPLICATION
 -- ═══════════════════════════════════════════════════════════════════════════════
