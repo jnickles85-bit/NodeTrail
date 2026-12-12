@@ -63,7 +63,7 @@ local function severityColor(severity)
   return "success"
 end
 
-local panel, titleFS, subFS, refreshBtn
+local panel, titleFS, subFS
 local tiles = {}
 -- The Stat Focus strip and its three chained text runs (prefix / seek / helpful).
 local focusStrip, focusPre, focusSeek, focusHelp
@@ -301,28 +301,18 @@ local function ensurePanel()
   call(panel, "SetAllPoints", host)
   call(panel, "Hide")
 
-  -- Header row (explicit TOPLEFT offsets; never anchor to panel BOTTOMLEFT)
-  titleFS = T.Text(panel, "display", "text", "Gear Radar")
-  if type(titleFS) == "table" then
-    call(titleFS, "SetPoint", "TOPLEFT", panel, "TOPLEFT", 0, -T.space.xs)
-  end
-  subFS = T.Text(panel, "small", "textMuted", "Scanning equipped slots...")
-  if type(subFS) == "table" then
-    call(subFS, "SetPoint", "TOPLEFT", panel, "TOPLEFT", 0, -(T.space.lg + T.space.xs))
-  end
-
-  if type(T.Button) == "function" then
-    refreshBtn = T.Button(panel, "Refresh", {
-      onClick = function()
-        if type(GR) == "table" then GR._cachedAudit = nil end
-        TAB.Refresh()
-      end,
-    })
-    if type(refreshBtn) == "table" then
-      call(refreshBtn, "SetSize", T.space.xl * 2 + T.space.md, T.space.lg)
-      call(refreshBtn, "SetPoint", "TOPRIGHT", panel, "TOPRIGHT", -T.space.xl, -T.space.xs)
-    end
-  end
+  -- Header row (kit: T.PageHeader, audit Qwen-V3; no rule — the tiles
+  -- lead this page, and bodyTop keeps their exact offset)
+  local hdr = T.PageHeader(panel, {
+    title = "Gear Radar",
+    sub = "Scanning equipped slots...",
+    rule = false,
+    onRefresh = function()
+      if type(GR) == "table" then GR._cachedAudit = nil end
+      TAB.Refresh()
+    end,
+  })
+  titleFS, subFS = hdr.title, hdr.sub
 
   -- Four summary tiles across the top (matching Touchstone's 728px content column)
   local tileSpecs = {
@@ -331,7 +321,7 @@ local function ensurePanel()
     { key = "enchant", label = "NO ENCHANT",    color = "accent"  },
     { key = "clean",   label = "CLEAN SLOTS",   color = "success" },
   }
-  local tileTop = T.space.lg + T.space.md + T.space.sm
+  local tileTop = hdr.bodyTop
   local tileStrip = T.NewFrame("Frame", nil, panel)
   if type(tileStrip) == "table" then
     call(tileStrip, "SetPoint", "TOPLEFT", panel, "TOPLEFT", 0, -tileTop)
