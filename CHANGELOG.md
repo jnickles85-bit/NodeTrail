@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The lists gain a scrollbar cue, on one shared widget (audit Hark-A-18 / A-03, Bruce-V4).** Forager's material list, Forager's answer column and Gear Radar each hand-rolled a scroll frame — and none showed any sign there was more below the fold: no scrollbar, no cue, mouse wheel only, so anything past the visible rows might as well not have existed. `T.ScrollList` is the kit surface all three now share: frame, scroll child, a stepped wheel clamped to the range each caller states from what it actually painted, and a slim track-and-thumb at the right edge that shows the viewport's share of the content and hides when everything fits. The vendored Log and Upgrades viewports are upstream's and stay untouched.
+
 ## [0.4.7-beta] - 2026-12-12
 
 ### Fixed

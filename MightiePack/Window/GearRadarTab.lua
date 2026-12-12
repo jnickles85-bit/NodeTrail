@@ -69,6 +69,7 @@ local tiles = {}
 local focusStrip, focusPre, focusSeek, focusHelp
 local focusData = nil
 local scrollFrame, scrollChild
+local scrollList
 local rowPool = {}
 local rowFactory -- set by buildPanel; Refresh grows the pool through it (audit V5)
 local scrollOffset = 0
@@ -233,7 +234,11 @@ local function applyScroll()
   if type(scrollFrame) ~= "table" then return end
   if scrollOffset < 0 then scrollOffset = 0 end
   if scrollOffset > maxScroll then scrollOffset = maxScroll end
-  call(scrollFrame, "SetVerticalScroll", scrollOffset)
+  if type(scrollList) == "table" then
+    scrollList:SetOffset(scrollOffset)
+  else
+    call(scrollFrame, "SetVerticalScroll", scrollOffset)
+  end
 end
 
 local function paintRowCard(btn, hover, severity, accentEdge)
@@ -414,22 +419,23 @@ local function ensurePanel()
     call(listRule, "SetPoint", "TOPRIGHT", panel, "TOPRIGHT", 0, -ruleTop)
   end
 
-  -- Scrollable slot-card list
+  -- Scrollable slot-card list — the kit's surface now (audit A-18):
+  -- T.ScrollList builds the frame, its child, the wheel and the
+  -- more-below cue; the tab keeps its anchoring, its offset local and
+  -- the range maths in Refresh (the wheel reports back through
+  -- onScroll so scrollOffset stays the tab's own number).
   local listTop = ruleTop + T.space.sm
-  scrollFrame = T.NewFrame("ScrollFrame", nil, panel)
+  if type(T.ScrollList) == "function" then
+    scrollList = T.ScrollList(panel, { step = ROW_H + ROW_GAP,
+      onScroll = function(pos) scrollOffset = pos end })
+  end
+  scrollFrame = type(scrollList) == "table" and scrollList.frame or nil
   if type(scrollFrame) == "table" then
     call(scrollFrame, "SetPoint", "TOPLEFT", panel, "TOPLEFT", 0, -listTop)
     call(scrollFrame, "SetPoint", "BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, T.space.xs)
-    call(scrollFrame, "EnableMouseWheel", true)
-    call(scrollFrame, "SetScript", "OnMouseWheel", function(_, delta)
-      scrollOffset = scrollOffset - (delta or 0) * (ROW_H + ROW_GAP)
-      applyScroll()
-    end)
-    scrollChild = T.NewFrame("Frame", nil, scrollFrame)
+    scrollChild = scrollList.child
     if type(scrollChild) == "table" then
-      call(scrollChild, "SetWidth", contentW)
-      call(scrollChild, "SetHeight", ROW_POOL_SIZE * (ROW_H + ROW_GAP))
-      call(scrollFrame, "SetScrollChild", scrollChild)
+      scrollList:SetContent(contentW, ROW_POOL_SIZE * (ROW_H + ROW_GAP))
     end
   end
 
@@ -707,6 +713,7 @@ function TAB.Refresh(auditOverride)
     if okH and type(h) == "number" and h > 40 then viewH = h end
   end
   maxScroll = math.max(0, contentH - viewH)
+  if type(scrollList) == "table" then scrollList:SetRange(maxScroll) end
   -- Keep the reader's place across repaints (audit V5): the
   -- offset survives, clamped to the new range by applyScroll.
   applyScroll()
