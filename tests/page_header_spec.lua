@@ -38,6 +38,8 @@ local function newWidget(kind)
   function w:SetShadowOffset() end
   function w:SetJustifyH() end
   function w:SetFontString() end
+  function w:GetFont() return "Fonts\\FRIZQT__.TTF", 18, "" end
+  function w:SetFont(path, size, flags) self._font = { path, size, flags } end
   function w:SetBackdrop() end
   function w:SetBackdropColor(...) self._bg = { ... } end
   function w:SetBackdropBorderColor(...) self._edge = { ... } end
@@ -129,6 +131,23 @@ if type(T) == "table" and type(T.PageHeader) == "function" then
   check(#parent2._textures == 0, "no rule texture was created at all")
   check(hdr2.bodyTop == T.space.lg + T.space.md + T.space.sm,
     "unruled bodyTop keeps the tiles' exact offset (48)")
+end
+
+
+-- ── the title takes the heading serif (audit Hark-A-11) ─────────────────
+do
+  local parent = newWidget("Frame")
+  local hdr = T.PageHeader(parent, { title = "Welcome back", sub = "s" })
+  check(type(hdr.title) == "table" and type(hdr.title._font) == "table",
+    "the header title was restyled to a font")
+  if type(hdr.title) == "table" and type(hdr.title._font) == "table" then
+    check(hdr.title._font[1] == T.headingFont,
+      "the title face is the pack's heading serif")
+    check(hdr.title._font[2] == 20,
+      "the title takes the stub's 18 at +2 for the serif's small x-height")
+  end
+  check(type(hdr.sub) == "table" and hdr.sub._font == nil,
+    "the sub-line keeps the client's face")
 end
 
 if failed > 0 then

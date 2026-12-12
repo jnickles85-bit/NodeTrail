@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Page titles take the heading serif (audit Hark-A-11).** The pack ships an open-license Garamond for headings and the Touchstone pages already use it, but the pack's own page titles never did — Home and Gear Radar headings rendered in a client face, so the window swapped faces between tabs. `T.headingFont` names the shipped file once, `T.HeadingFont` applies it at +2 (the serif's small x-height, the same rule the vendored painter uses), and `T.PageHeader`'s title takes it, which covers both pack-owned pages.
+
 ## [0.4.7-beta] - 2026-12-12
 
 ### Fixed

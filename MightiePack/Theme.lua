@@ -346,6 +346,27 @@ function T.SetFont(fs, size, flags)
   return T.call(fs, "SetFont", path, size, flags or baseFlags or "")
 end
 
+--- The heading serif, named once (audit Hark-A-11). The pack ships this
+--- face (Fonts/, OFL) and the vendored side already reads the same file
+--- through SF.HeadingFontPath; pack page titles take it here so Home and
+--- Gear Radar headings match the Touchstone pages instead of the window
+--- swapping faces between tabs. Garamond's x-height runs small next to
+--- the client's faces, so headings take +2 to hold their visual size —
+--- the vendored painter's rule, mirrored. Unlike T.SetFont above (which
+--- restyles a label in the client's own face), this one names the file:
+--- the serif IS the pack's file, by design.
+T.headingFont = "Interface\\AddOns\\MightiePack\\Fonts\\EBGaramond-SemiBold.ttf"
+function T.HeadingFont(fs)
+  if type(fs) ~= "table" or type(fs.SetFont) ~= "function" then return false end
+  local size = 14
+  if type(fs.GetFont) == "function" then
+    local ok, _, s2 = pcall(fs.GetFont, fs)
+    if ok and type(s2) == "number" and s2 > 0 then size = s2 end
+  end
+  local ok = pcall(fs.SetFont, fs, T.headingFont, size + 2, "")
+  return ok
+end
+
 -- The vendored body reads this global (through UpgradesTab's patch) to take the
 -- item list's metrics from here instead of carrying a second set of numbers.
 -- A plain addon-scoped global, published at load, so it does not depend on the
@@ -1282,6 +1303,7 @@ function T.PageHeader(parent, opts)
   local title = T.Text(parent, "display", opts.titleColor or "text",
     opts.title or "")
   if type(title) == "table" then
+    T.HeadingFont(title)
     call(title, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 0, -T.space.xs)
   end
   out.title = title
