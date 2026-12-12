@@ -115,6 +115,19 @@ local function gearForLabelFor(key)
   return "Auto"
 end
 
+-- The settings page's tooltips go through the kit (audit A-05):
+-- T.Tooltip owns the GameTooltip block the rows each restated.
+local function tip(self, title, body)
+  if type(T) == "table" and type(T.Tooltip) == "function" then
+    T.Tooltip(self, title, body)
+  end
+end
+local function hideTip()
+  if type(T) == "table" and type(T.HideTooltip) == "function" then
+    T.HideTooltip()
+  end
+end
+
 local function setButtonLabel(btn, text)
   if type(btn) ~= "table" then return end
   call(btn, "SetText", text)
@@ -261,17 +274,10 @@ local function buildModuleRows()
             end
           end,
           onEnter = function(self)
-          if not GameTooltip then return end
-          GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-          GameTooltip:SetText((def and def.title) or name)
-          if def and def.notes then
-            local wr, wg, wb = T.R("text")
-            GameTooltip:AddLine(def.notes, wr, wg, wb, true)
-          end
-          GameTooltip:Show()
+            tip(self, (def and def.title) or name, def and def.notes)
           end,
           onLeave = function()
-            if GameTooltip then GameTooltip:Hide() end
+            hideTip()
           end,
         })
       end
@@ -383,15 +389,10 @@ local function buildModuleRows()
                 refreshGearForButton()
               end,
               onEnter = function(self)
-                if not GameTooltip then return end
-                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                GameTooltip:SetText("Gear for")
-                local wr, wg, wb = T.R("text")
-                GameTooltip:AddLine("Which spec Touchstone scores and gates gear for, using that spec's Wowhead stat priority. Auto follows your current talents. A chosen spec wins over talents and over /up role. Tanks default to Wowhead's Balanced list (or Defensive for Feral Bear); other variants are in this list.", wr, wg, wb, true)
-                GameTooltip:Show()
+                tip(self, "Gear for", "Which spec Touchstone scores and gates gear for, using that spec's Wowhead stat priority. Auto follows your current talents. A chosen spec wins over talents and over /up role. Tanks default to Wowhead's Balanced list (or Defensive for Feral Bear); other variants are in this list.")
               end,
               onLeave = function()
-                if GameTooltip then GameTooltip:Hide() end
+                hideTip()
               end,
             })
             if type(dd) == "table" then
@@ -514,15 +515,10 @@ local function buildXpSection()
           end
         end,
         onEnter = function(self)
-          if not GameTooltip then return end
-          GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-          GameTooltip:SetText("Turn-in XP overlay")
-          local wr, wg, wb = T.R("text")
-          GameTooltip:AddLine("Draws the XP your completed quests are worth as a gold segment on the XP bar, starting at your current XP — what a turn-in run gets you, at a glance. On by default.", wr, wg, wb, true)
-          GameTooltip:Show()
+          tip(self, "Turn-in XP overlay", "Draws the XP your completed quests are worth as a gold segment on the XP bar, starting at your current XP — what a turn-in run gets you, at a glance. On by default.")
         end,
         onLeave = function()
-          if GameTooltip then GameTooltip:Hide() end
+          hideTip()
         end,
       })
     end
@@ -554,15 +550,10 @@ local function buildXpSection()
           end
         end,
         onEnter = function(self)
-          if not GameTooltip then return end
-          GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-          GameTooltip:SetText("Dungeon loot roll badges")
-          local wr, wg, wb = T.R("text")
-          GameTooltip:AddLine("Marks Group Loot Roll popups with Touchstone's green upgrade arrow or amber trade-off badge while the roll timer is up. Applies immediately; on by default.", wr, wg, wb, true)
-          GameTooltip:Show()
+          tip(self, "Dungeon loot roll badges", "Marks Group Loot Roll popups with Touchstone's green upgrade arrow or amber trade-off badge while the roll timer is up. Applies immediately; on by default.")
         end,
         onLeave = function()
-          if GameTooltip then GameTooltip:Hide() end
+          hideTip()
         end,
       })
     end
@@ -594,15 +585,10 @@ local function buildXpSection()
           end
         end,
         onEnter = function(self)
-          if not GameTooltip then return end
-          GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-          GameTooltip:SetText("Quest reward off-spec badges")
-          local wr, wg, wb = T.R("text")
-          GameTooltip:AddLine("Stamps a sky-blue OS+ or slate-blue OS? pill on Quest Turn-in and Quest Log reward icons when a reward is an upgrade or trade-off for your configured Off-spec. Applies live; on by default.", wr, wg, wb, true)
-          GameTooltip:Show()
+          tip(self, "Quest reward off-spec badges", "Stamps a sky-blue OS+ or slate-blue OS? pill on Quest Turn-in and Quest Log reward icons when a reward is an upgrade or trade-off for your configured Off-spec. Applies live; on by default.")
         end,
         onLeave = function()
-          if GameTooltip then GameTooltip:Hide() end
+          hideTip()
         end,
       })
     end
@@ -665,15 +651,10 @@ local function buildXpSection()
           refreshOffSpecButton()
         end,
         onEnter = function(self)
-          if not GameTooltip then return end
-          GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-          GameTooltip:SetText("Off-spec")
-          local wr, wg, wb = T.R("text")
-          GameTooltip:AddLine("Optional second spec for this character (also /mp offspec <spec|off>). When an item is not a Main-spec upgrade, tooltips call out Off-spec upgrades and trade-offs so hybrids do not vendor off-spec gear. Applies live.", wr, wg, wb, true)
-          GameTooltip:Show()
+          tip(self, "Off-spec", "Optional second spec for this character (also /mp offspec <spec|off>). When an item is not a Main-spec upgrade, tooltips call out Off-spec upgrades and trade-offs so hybrids do not vendor off-spec gear. Applies live.")
         end,
         onLeave = function()
-          if GameTooltip then GameTooltip:Hide() end
+          hideTip()
         end,
       })
       if type(dd) == "table" then
@@ -713,15 +694,10 @@ local function buildFeedback()
         end
       end,
       onEnter = function(self)
-        if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Open a pre-filled bug report — press Ctrl+C to copy, then paste it in #mightiepack-bugs on Discord")
-        local wr, wg, wb = T.R("text")
-        GameTooltip:AddLine("Nothing is uploaded: copy the report and paste it into the #mightiepack-bugs Discord channel.", wr, wg, wb, true)
-        GameTooltip:Show()
+        tip(self, "Open a pre-filled bug report — press Ctrl+C to copy, then paste it in #mightiepack-bugs on Discord", "Nothing is uploaded: copy the report and paste it into the #mightiepack-bugs Discord channel.")
       end,
       onLeave = function()
-        if GameTooltip then GameTooltip:Hide() end
+        hideTip()
       end,
     })
     if type(bugButton) == "table" then
@@ -740,15 +716,10 @@ local function buildFeedback()
         end
       end,
       onEnter = function(self)
-        if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Open a pre-filled idea form — press Ctrl+C to copy, then paste it into #mightiepack-ideas")
-        local wr, wg, wb = T.R("text")
-        GameTooltip:AddLine("Nothing is uploaded: copy the idea and paste it into the #mightiepack-ideas Discord channel.", wr, wg, wb, true)
-        GameTooltip:Show()
+        tip(self, "Open a pre-filled idea form — press Ctrl+C to copy, then paste it into #mightiepack-ideas", "Nothing is uploaded: copy the idea and paste it into the #mightiepack-ideas Discord channel.")
       end,
       onLeave = function()
-        if GameTooltip then GameTooltip:Hide() end
+        hideTip()
       end,
     })
     if type(ideaButton) == "table" then
