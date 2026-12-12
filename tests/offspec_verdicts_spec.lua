@@ -208,6 +208,31 @@ OS._evaluating = true
 check(OS.EvaluateLink(LINK_HEAL) == nil, "C. re-entrancy guard prevents recursive evaluation")
 OS._evaluating = false
 
+-- Per-link memo (audit A-25): a second evaluation of the same link at
+-- the same epoch replays the answer; an epoch bump re-judges.
+ChestAdvisor._judgeEpoch = 0
+OS._evalCache = {}
+local judgeCalls = 0
+local origJudge = ChestAdvisor._judgeQuestReward
+ChestAdvisor._judgeQuestReward = function(...)
+  judgeCalls = judgeCalls + 1
+  return origJudge(...)
+end
+local g1 = OS.EvaluateLink(LINK_HEAL)
+local afterFirst = judgeCalls
+check(type(g1) == "table" and afterFirst > 0,
+  "C2. (setup) the first evaluation runs the judges (audit A-25)")
+local g2 = OS.EvaluateLink(LINK_HEAL)
+check(judgeCalls == afterFirst and type(g2) == "table",
+  "C2. A-25: a repeat evaluation replays the memo — no new judge calls (audit Hark-A-25)")
+ChestAdvisor._judgeEpoch = 1
+local g3 = OS.EvaluateLink(LINK_HEAL)
+check(judgeCalls > afterFirst and type(g3) == "table",
+  "C2. A-25: an epoch bump re-judges (audit Hark-A-25)")
+ChestAdvisor._judgeQuestReward = origJudge
+ChestAdvisor._judgeEpoch = nil
+OS._evalCache = {}
+
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- D. TOOLTIP HOOK: APPEND, SCAN-TOOLTIP EXCLUSION, DEDUPLICATION
 -- ═══════════════════════════════════════════════════════════════════════════════

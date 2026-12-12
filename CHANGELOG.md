@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+- **The off-spec tooltip stops judging the same item twice per render (`Modules/OffSpec/Core.lua`; audit Hark-A-25).** Every item-tooltip render ran both judges — main and off-spec — with no memory of the last render of the same link. `EvaluateLink` now memoises per link, checked only after every guard has had its say (secret link, off-spec unset, Touchstone off, non-gear), keyed by the judgement epoch, the chosen off-spec and the active main spec — the three things that can move the answer. A stored nil is a real answer (most items earn no line). The cache is bounded and resets past 64 links. The spec's existing guard legs double as the memo's correctness pins — they caught two wider designs during the build — and new legs count judge calls across repeat evaluations and an epoch bump.
+
 ## [0.4.5-beta] - 2026-12-11
 
 ### Fixed
