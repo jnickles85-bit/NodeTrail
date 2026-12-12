@@ -300,8 +300,6 @@ local function ensurePanel()
     end
     local slotW = math.floor((rightW - T.space.sm * 3) / 2)
     local barW = math.max(40, slotW - 26)
-    local fillTexPath = (type(T.MediaPath) == "function" and T.MediaPath(T.media.barFill))
-      or (type(T.tex) == "table" and T.tex.solid) or nil
     for i = 1, 2 do
       local col = (i - 1) % 2
       local row = math.floor((i - 1) / 2)
@@ -523,7 +521,6 @@ function TAB.Refresh(snapshotOverride, modelStale)
   local cur, max = tonumber(xp.cur) or 0, tonumber(xp.max) or 0
   local rested = tonumber(xp.rested) or 0
   local turnIn = tonumber(xp.turnInXP) or 0
-  local innerW = math.max(1, lastRightW - T.space.hair * 2)
   if max > 0 then
     local pct = math.floor((cur / max) * 100 + 0.5)
     local xpStr = ("%d%% · %s / %s"):format(pct, fmtNum(cur), fmtNum(max))
