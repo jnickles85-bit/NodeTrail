@@ -115,6 +115,19 @@ local function gearForLabelFor(key)
   return "Auto"
 end
 
+-- The settings page's tooltips go through the kit (audit A-05):
+-- T.Tooltip owns the GameTooltip block the rows each restated.
+local function tip(self, title, body)
+  if type(T) == "table" and type(T.Tooltip) == "function" then
+    T.Tooltip(self, title, body)
+  end
+end
+local function hideTip()
+  if type(T) == "table" and type(T.HideTooltip) == "function" then
+    T.HideTooltip()
+  end
+end
+
 local function setButtonLabel(btn, text)
   if type(btn) ~= "table" then return end
   call(btn, "SetText", text)
@@ -123,26 +136,15 @@ local function setButtonLabel(btn, text)
   end
 end
 
+local gearForDD
 local function refreshGearForButton()
+  if type(gearForDD) == "table" and type(gearForDD.Refresh) == "function" then
+    gearForDD:Refresh()
+    return
+  end
   local btn = boxes.GearFor
   if not btn then return end
   setButtonLabel(btn, gearForLabelFor(currentGearForKey()))
-end
-
-local function cycleGearFor()
-  local choices = gearForChoices()
-  if #choices == 0 then return end
-  local want = currentGearForKey()
-  local idx = 1
-  for i, c in ipairs(choices) do
-    if (c.key == nil and want == nil) or (c.key ~= nil and c.key == want) then
-      idx = i
-      break
-    end
-  end
-  local nxt = choices[(idx % #choices) + 1]
-  applyGearFor(nxt and nxt.key or nil)
-  refreshGearForButton()
 end
 
 local function touchstoneOn()
@@ -247,21 +249,14 @@ local function buildModuleRows()
     local def = pkg.modules and pkg.modules[name]
     local cb = boxes[name]
     if not cb then
-      cb = CreateFrame("CheckButton", nil, moduleCard, "UICheckButtonTemplate")
-      if type(cb) == "table" then
-        local text
-        if cb.Text or cb.text then
-          text = cb.Text or cb.text
-        else
-          text = label(moduleCard, "body", "text")
-          if type(text) == "table" then call(text, "SetPoint", "LEFT", cb, "RIGHT", T.space.xs, 0) end
-        end
+      -- The kit's checkbox now (audit A-01): flat box, client check
+      -- art, kit label — no UICheckButtonTemplate.
+      if type(T.Checkbox) == "function" then
         local labelText = (def and def.title) or name
         if def and def.stub then labelText = labelText .. " (coming soon)" end
-        if type(text) == "table" then call(text, "SetText", labelText) end
-
-        if not (def and def.stub) then
-          call(cb, "SetScript", "OnClick", function(self)
+        cb = T.Checkbox(moduleCard, {
+          label = labelText,
+          onClick = function(self)
             local on = self:GetChecked() and true or false
             if on then
               pkg.SetModuleEnabled(name, true)
@@ -277,24 +272,17 @@ local function buildModuleRows()
               StaticPopup_Show("MIGHTIEPACK_DISABLE_MODULE", (def and def.title) or name, nil,
                 { name = name, checkbox = self })
             end
-          end)
-        else
-          call(cb, "Disable")
-        end
-
-        call(cb, "SetScript", "OnEnter", function(self)
-          if not GameTooltip then return end
-          GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-          GameTooltip:SetText((def and def.title) or name)
-          if def and def.notes then
-            local wr, wg, wb = T.R("text")
-            GameTooltip:AddLine(def.notes, wr, wg, wb, true)
-          end
-          GameTooltip:Show()
-        end)
-        call(cb, "SetScript", "OnLeave", function()
-          if GameTooltip then GameTooltip:Hide() end
-        end)
+          end,
+          onEnter = function(self)
+          tip(self, (def and def.title) or name, def.notes)
+        end,
+        onLeave = function()
+          hideTip()
+        end,
+        })
+      end
+      if type(cb) == "table" then
+        if def and def.stub then call(cb, "Disable") end
         boxes[name] = cb
       end
     end
@@ -379,21 +367,39 @@ local function buildModuleRows()
           boxes.GearForLabel = label(boxes.GearForRow, "body", "textMuted", "Gear for")
         end
         if not boxes.GearFor then
-          local btn = type(boxes.GearForRow) == "table"
-            and makeButton(boxes.GearForRow, "Auto", {
-              onClick = function() cycleGearFor() end,
+          local btn = nil
+          if type(boxes.GearForRow) == "table" and type(T.Dropdown) == "function" then
+            local dd = T.Dropdown(boxes.GearForRow, {
+              width = T.size.gearForW,
+              getLabel = function()
+                return gearForLabelFor(currentGearForKey())
+              end,
+              getOptions = function()
+                local cur = currentGearForKey()
+                local out = {}
+                for _, c in ipairs(gearForChoices()) do
+                  out[#out + 1] = { value = c.key, label = c.label,
+                    current = (c.key == nil and cur == nil)
+                      or (c.key ~= nil and c.key == cur) }
+                end
+                return out
+              end,
+              onSelect = function(entry)
+                applyGearFor(entry.value)
+                refreshGearForButton()
+              end,
               onEnter = function(self)
-                if not GameTooltip then return end
-                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                GameTooltip:SetText("Gear for")
-                local wr, wg, wb = T.R("text")
-                GameTooltip:AddLine("Which spec Touchstone scores and gates gear for, using that spec's Wowhead stat priority. Auto follows your current talents. A chosen spec wins over talents and over /up role. Tanks default to Wowhead's Balanced list (or Defensive for Feral Bear); other variants are in this list.", wr, wg, wb, true)
-                GameTooltip:Show()
+                tip(self, "Gear for", "Which spec Touchstone scores and gates gear for, using that spec's Wowhead stat priority. Auto follows your current talents. A chosen spec wins over talents and over /up role. Tanks default to Wowhead's Balanced list (or Defensive for Feral Bear); other variants are in this list.")
               end,
               onLeave = function()
-                if GameTooltip then GameTooltip:Hide() end
+                hideTip()
               end,
-            }) or nil
+            })
+            if type(dd) == "table" then
+              gearForDD = dd
+              btn = dd.button
+            end
+          end
           if type(btn) == "table" then
             call(btn, "SetSize", T.size.gearForW, T.space.lg)
             boxes.GearFor = btn
@@ -464,14 +470,21 @@ local function questRewardsOn()
   return true
 end
 
-local function refreshOffSpecButton()
-  if type(offSpecBtn) ~= "table" then return end
-  local text = "Off"
+local offSpecDD
+local function offSpecLabelText()
   if type(pkg.OffSpec) == "table" and type(pkg.OffSpec.Label) == "function" then
     local ok, lbl = pcall(pkg.OffSpec.Label)
-    if ok and type(lbl) == "string" and lbl ~= "" then text = lbl end
+    if ok and type(lbl) == "string" and lbl ~= "" then return lbl end
   end
-  setButtonLabel(offSpecBtn, text)
+  return "Off"
+end
+local function refreshOffSpecButton()
+  if type(offSpecDD) == "table" and type(offSpecDD.Refresh) == "function" then
+    offSpecDD:Refresh()
+    return
+  end
+  if type(offSpecBtn) ~= "table" then return end
+  setButtonLabel(offSpecBtn, offSpecLabelText())
 end
 pkg.RefreshOffSpecUI = refreshOffSpecButton
 
@@ -492,34 +505,25 @@ local function buildXpSection()
     end
   end
   if type(xpRow) == "table" and not xpBox then
-    local cb = CreateFrame("CheckButton", nil, xpRow, "UICheckButtonTemplate")
+    local cb = nil
+    if type(T.Checkbox) == "function" then
+      cb = T.Checkbox(xpRow, {
+        label = "Turn-in XP overlay",
+        onClick = function(_, on)
+          if type(pkg.XpOverlay) == "table" and type(pkg.XpOverlay.SetEnabled) == "function" then
+            pcall(pkg.XpOverlay.SetEnabled, on)
+          end
+        end,
+        onEnter = function(self)
+          tip(self, "Turn-in XP overlay", "Draws the XP your completed quests are worth as a gold segment on the XP bar, starting at your current XP — what a turn-in run gets you, at a glance. On by default.")
+        end,
+        onLeave = function()
+          hideTip()
+        end,
+      })
+    end
     if type(cb) == "table" then
       call(cb, "SetPoint", "LEFT", xpRow, "LEFT", 0, 0)
-      local text
-      if cb.Text or cb.text then
-        text = cb.Text or cb.text
-      else
-        text = label(xpRow, "body", "text")
-        if type(text) == "table" then call(text, "SetPoint", "LEFT", cb, "RIGHT", T.space.xs, 0) end
-      end
-      if type(text) == "table" then call(text, "SetText", "Turn-in XP overlay") end
-      call(cb, "SetScript", "OnClick", function(self)
-        local on = self:GetChecked() and true or false
-        if type(pkg.XpOverlay) == "table" and type(pkg.XpOverlay.SetEnabled) == "function" then
-          pcall(pkg.XpOverlay.SetEnabled, on)
-        end
-      end)
-      call(cb, "SetScript", "OnEnter", function(self)
-        if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Turn-in XP overlay")
-        local wr, wg, wb = T.R("text")
-        GameTooltip:AddLine("Draws the XP your completed quests are worth as a gold segment on the XP bar, starting at your current XP — what a turn-in run gets you, at a glance. On by default.", wr, wg, wb, true)
-        GameTooltip:Show()
-      end)
-      call(cb, "SetScript", "OnLeave", function()
-        if GameTooltip then GameTooltip:Hide() end
-      end)
       xpBox = cb
       boxes.XpOverlay = cb
     end
@@ -536,34 +540,25 @@ local function buildXpSection()
     end
   end
   if type(lootRollRow) == "table" and not lootRollBox then
-    local cb = CreateFrame("CheckButton", nil, lootRollRow, "UICheckButtonTemplate")
+    local cb = nil
+    if type(T.Checkbox) == "function" then
+      cb = T.Checkbox(lootRollRow, {
+        label = "Dungeon loot roll badges",
+        onClick = function(_, on)
+          if type(pkg.LootRoll) == "table" and type(pkg.LootRoll.SetEnabled) == "function" then
+            pcall(pkg.LootRoll.SetEnabled, on)
+          end
+        end,
+        onEnter = function(self)
+          tip(self, "Dungeon loot roll badges", "Marks Group Loot Roll popups with Touchstone's green upgrade arrow or amber trade-off badge while the roll timer is up. Applies immediately; on by default.")
+        end,
+        onLeave = function()
+          hideTip()
+        end,
+      })
+    end
     if type(cb) == "table" then
       call(cb, "SetPoint", "LEFT", lootRollRow, "LEFT", 0, 0)
-      local text
-      if cb.Text or cb.text then
-        text = cb.Text or cb.text
-      else
-        text = label(lootRollRow, "body", "text")
-        if type(text) == "table" then call(text, "SetPoint", "LEFT", cb, "RIGHT", T.space.xs, 0) end
-      end
-      if type(text) == "table" then call(text, "SetText", "Dungeon loot roll badges") end
-      call(cb, "SetScript", "OnClick", function(self)
-        local on = self:GetChecked() and true or false
-        if type(pkg.LootRoll) == "table" and type(pkg.LootRoll.SetEnabled) == "function" then
-          pcall(pkg.LootRoll.SetEnabled, on)
-        end
-      end)
-      call(cb, "SetScript", "OnEnter", function(self)
-        if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Dungeon loot roll badges")
-        local wr, wg, wb = T.R("text")
-        GameTooltip:AddLine("Marks Group Loot Roll popups with Touchstone's green upgrade arrow or amber trade-off badge while the roll timer is up. Applies immediately; on by default.", wr, wg, wb, true)
-        GameTooltip:Show()
-      end)
-      call(cb, "SetScript", "OnLeave", function()
-        if GameTooltip then GameTooltip:Hide() end
-      end)
       lootRollBox = cb
       boxes.LootRoll = cb
     end
@@ -580,34 +575,25 @@ local function buildXpSection()
     end
   end
   if type(questRewardsRow) == "table" and not questRewardsBox then
-    local cb = CreateFrame("CheckButton", nil, questRewardsRow, "UICheckButtonTemplate")
+    local cb = nil
+    if type(T.Checkbox) == "function" then
+      cb = T.Checkbox(questRewardsRow, {
+        label = "Quest reward off-spec badges",
+        onClick = function(_, on)
+          if type(pkg.QuestRewards) == "table" and type(pkg.QuestRewards.SetEnabled) == "function" then
+            pcall(pkg.QuestRewards.SetEnabled, on)
+          end
+        end,
+        onEnter = function(self)
+          tip(self, "Quest reward off-spec badges", "Stamps a sky-blue OS+ or slate-blue OS? pill on Quest Turn-in and Quest Log reward icons when a reward is an upgrade or trade-off for your configured Off-spec. Applies live; on by default.")
+        end,
+        onLeave = function()
+          hideTip()
+        end,
+      })
+    end
     if type(cb) == "table" then
       call(cb, "SetPoint", "LEFT", questRewardsRow, "LEFT", 0, 0)
-      local text
-      if cb.Text or cb.text then
-        text = cb.Text or cb.text
-      else
-        text = label(questRewardsRow, "body", "text")
-        if type(text) == "table" then call(text, "SetPoint", "LEFT", cb, "RIGHT", T.space.xs, 0) end
-      end
-      if type(text) == "table" then call(text, "SetText", "Quest reward off-spec badges") end
-      call(cb, "SetScript", "OnClick", function(self)
-        local on = self:GetChecked() and true or false
-        if type(pkg.QuestRewards) == "table" and type(pkg.QuestRewards.SetEnabled) == "function" then
-          pcall(pkg.QuestRewards.SetEnabled, on)
-        end
-      end)
-      call(cb, "SetScript", "OnEnter", function(self)
-        if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Quest reward off-spec badges")
-        local wr, wg, wb = T.R("text")
-        GameTooltip:AddLine("Stamps a sky-blue OS+ or slate-blue OS? pill on Quest Turn-in and Quest Log reward icons when a reward is an upgrade or trade-off for your configured Off-spec. Applies live; on by default.", wr, wg, wb, true)
-        GameTooltip:Show()
-      end)
-      call(cb, "SetScript", "OnLeave", function()
-        if GameTooltip then GameTooltip:Hide() end
-      end)
       questRewardsBox = cb
       boxes.QuestRewards = cb
     end
@@ -630,25 +616,48 @@ local function buildXpSection()
     end
   end
   if type(offSpecRow) == "table" and not offSpecBtn then
-    local btn = makeButton(offSpecRow, "Off", {
-      onClick = function()
-        if type(pkg.OffSpec) == "table" and type(pkg.OffSpec.Cycle) == "function" then
-          pcall(pkg.OffSpec.Cycle)
-        end
-        refreshOffSpecButton()
-      end,
-      onEnter = function(self)
-        if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Off-spec")
-        local wr, wg, wb = T.R("text")
-        GameTooltip:AddLine("Optional second spec for this character (also /mp offspec <spec|off>). When an item is not a Main-spec upgrade, tooltips call out Off-spec upgrades and trade-offs so hybrids do not vendor off-spec gear. Applies live.", wr, wg, wb, true)
-        GameTooltip:Show()
-      end,
-      onLeave = function()
-        if GameTooltip then GameTooltip:Hide() end
-      end,
-    })
+    local btn = nil
+    if type(T.Dropdown) == "function" then
+      local dd = T.Dropdown(offSpecRow, {
+        width = T.size.gearForW,
+        getLabel = function() return offSpecLabelText() end,
+        getOptions = function()
+          local out = { { value = "off", label = "Off",
+            current = offSpecLabelText() == "Off" } }
+          if type(pkg.OffSpec) == "table"
+            and type(pkg.OffSpec.SpecsForPlayer) == "function" then
+            local ok, list = pcall(pkg.OffSpec.SpecsForPlayer)
+            if ok and type(list) == "table" then
+              local curKey = type(pkg.OffSpec.GetKey) == "function"
+                and pkg.OffSpec.GetKey() or nil
+              for _, e in ipairs(list) do
+                if type(e) == "table" and type(e.name) == "string" then
+                  out[#out + 1] = { value = e.key, label = e.name,
+                    current = curKey ~= nil and e.key == curKey }
+                end
+              end
+            end
+          end
+          return out
+        end,
+        onSelect = function(entry)
+          if type(pkg.OffSpec) == "table" and type(pkg.OffSpec.Set) == "function" then
+            pcall(pkg.OffSpec.Set, entry.value)
+          end
+          refreshOffSpecButton()
+        end,
+        onEnter = function(self)
+          tip(self, "Off-spec", "Optional second spec for this character (also /mp offspec <spec|off>). When an item is not a Main-spec upgrade, tooltips call out Off-spec upgrades and trade-offs so hybrids do not vendor off-spec gear. Applies live.")
+        end,
+        onLeave = function()
+          hideTip()
+        end,
+      })
+      if type(dd) == "table" then
+        offSpecDD = dd
+        btn = dd.button
+      end
+    end
     if type(btn) == "table" then
       call(btn, "SetSize", T.size.gearForW, T.space.lg)
       call(btn, "SetPoint", "LEFT", offSpecLabel or offSpecRow, "RIGHT", T.space.sm, 0)
@@ -681,15 +690,10 @@ local function buildFeedback()
         end
       end,
       onEnter = function(self)
-        if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Open a pre-filled bug report — press Ctrl+C to copy, then paste it in #mightiepack-bugs on Discord")
-        local wr, wg, wb = T.R("text")
-        GameTooltip:AddLine("Nothing is uploaded: copy the report and paste it into the #mightiepack-bugs Discord channel.", wr, wg, wb, true)
-        GameTooltip:Show()
+        tip(self, "Open a pre-filled bug report — press Ctrl+C to copy, then paste it in #mightiepack-bugs on Discord", "Nothing is uploaded: copy the report and paste it into the #mightiepack-bugs Discord channel.")
       end,
       onLeave = function()
-        if GameTooltip then GameTooltip:Hide() end
+        hideTip()
       end,
     })
     if type(bugButton) == "table" then
@@ -708,15 +712,10 @@ local function buildFeedback()
         end
       end,
       onEnter = function(self)
-        if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Open a pre-filled idea form — press Ctrl+C to copy, then paste it into #mightiepack-ideas")
-        local wr, wg, wb = T.R("text")
-        GameTooltip:AddLine("Nothing is uploaded: copy the idea and paste it into the #mightiepack-ideas Discord channel.", wr, wg, wb, true)
-        GameTooltip:Show()
+        tip(self, "Open a pre-filled idea form — press Ctrl+C to copy, then paste it into #mightiepack-ideas", "Nothing is uploaded: copy the idea and paste it into the #mightiepack-ideas Discord channel.")
       end,
       onLeave = function()
-        if GameTooltip then GameTooltip:Hide() end
+        hideTip()
       end,
     })
     if type(ideaButton) == "table" then
