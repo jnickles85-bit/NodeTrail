@@ -67,8 +67,8 @@ local function inCombat()
   local fn = rawget(_G, "InCombatLockdown")
   if type(fn) ~= "function" then return false end
   local ok, res = pcall(fn)
-  if not ok then return true end
-  return res == true
+  if not ok or res then return true end
+  return false
 end
 
 local function frameIsShown(frame)

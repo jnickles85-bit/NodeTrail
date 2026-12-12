@@ -394,8 +394,8 @@ local function inCombat()
   local f = rawget(_G, "InCombatLockdown")
   if type(f) ~= "function" then return false end
   local ok, v = pcall(f)
-  if not ok then return true end
-  return v == true
+  if not ok or v then return true end
+  return false
 end
 
 function SF.ReadLive()
