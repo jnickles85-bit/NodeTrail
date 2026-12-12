@@ -143,6 +143,41 @@ do
       "P1. placement resumes the moment a button is visible")
   end
   Marks.DetachAll()
+
+  -- P1, the mixed case: one hidden button and one visible — placement
+  -- still lands (the visible arrow needs its frames). And a button
+  -- whose IsVisible throws counts as visible, never frozen.
+  local btnMixHidden = newFrame()
+  btnMixHidden.IsVisible = function() return false end
+  local btnMixShown = newFrame()
+  btnMixShown.IsVisible = function() return true end
+  Marks.Attach(btnMixHidden)
+  Marks.Attach(btnMixShown)
+  local drv2 = Marks.Driver()
+  local tick2 = type(drv2) == "table" and drv2.scripts
+    and drv2.scripts.OnUpdate or nil
+  if type(tick2) == "function" then
+    local before2 = Marks.State().placedTicks
+    clockNow = clockNow + 1
+    tick2(drv2)
+    check(Marks.State().placedTicks > before2,
+      "P1. one visible button is enough — placement lands")
+  end
+  Marks.DetachAll()
+  local btnErr = newFrame()
+  btnErr.IsVisible = function() error("client refused", 0) end
+  Marks.Attach(btnErr)
+  local drv3 = Marks.Driver()
+  local tick3 = type(drv3) == "table" and drv3.scripts
+    and drv3.scripts.OnUpdate or nil
+  if type(tick3) == "function" then
+    local before3 = Marks.State().placedTicks
+    clockNow = clockNow + 1
+    tick3(drv3)
+    check(Marks.State().placedTicks > before3,
+      "P1. an unreadable visibility counts as visible")
+  end
+  Marks.DetachAll()
 end
 
 -- ═══ The Probe arms ══════════════════════════════════════════════════════
