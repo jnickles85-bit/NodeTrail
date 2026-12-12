@@ -437,12 +437,22 @@ ChestAdvisor._invalidateTotals = function(why)
 	local myGen = totalsGen
 	local function pass()
 		if myGen ~= totalsGen then return end
-		-- Bruce-P2: combat re-check at THIS layer. The whole pass —
-		-- judgement invalidation included — defers, and the regen arm
-		-- of getFrame's OnEvent re-runs the invalidation when the
-		-- fight ends; the flag is the whole record of the request.
+		-- Bruce-P2 (audit, Dec 11; shape corrected on Hark's review):
+		-- combat re-check at THIS layer — but only the SCAN defers.
+		-- The judgement invalidation runs on time, in combat too: the
+		-- epoch invariant (the _invalidateJudgements header) is that a
+		-- row judged against old totals is never SERVED, and deferring
+		-- the invalidation would leave stale verdicts on the tooltip,
+		-- the chips and GearAPI for the whole fight. The scan defers
+		-- through scan()'s own _scanDeferred path, exactly as a direct
+		-- call does — markers cleared, regen arm runs it — and the
+		-- totals compare is skipped because readTotals refuses in
+		-- combat, so it could only answer false anyway.
 		if totalsCombatNow() then
-			ChestAdvisor._totalsPassDeferred = true
+			ChestAdvisor._invalidateJudgements(why)
+			if type(ChestAdvisor.scan) == "function" then
+				ChestAdvisor.scan()
+			end
 			return
 		end
 		if totalsProvablyUnchanged(why) then return end
@@ -880,15 +890,6 @@ local function getFrame()
 			-- _armToastBaseline exists). The bag-update arm below is a
 			-- different path and still the one that records an equip.
 			if ev == "PLAYER_REGEN_ENABLED" then
-				-- Bruce-P2: a totals pass that arrived during the fight
-				-- was flagged, not run; re-run the invalidation now —
-				-- it re-debounces and re-checks everything itself.
-				if ChestAdvisor._totalsPassDeferred then
-					ChestAdvisor._totalsPassDeferred = nil
-					if type(ChestAdvisor._invalidateTotals) == "function" then
-						ChestAdvisor._invalidateTotals("PLAYER_REGEN_ENABLED")
-					end
-				end
 				-- B17 (card t_6696b35a): a scan requested during combat set
 				-- _scanDeferred and returned. Run it now. Clearing the flag
 				-- is the scan's job (it re-sets the flag if combat is somehow
@@ -8753,9 +8754,10 @@ end
 --     the icon+name and never silently hides which items they are. The tail past
 --     TOAST_MAX is a stated drop, counted (toastDropped / toastState), not hidden.
 --
--- No new art (AC-H): the panel is the CLIENT's own TooltipBackdropTemplate (the
--- shipped UI-Tooltip-Background / UI-Tooltip-Border nine-slice), the icon is the
--- item's real client icon (C_Item.GetItemIconByID), and the arrow overlay reuses
+-- No new art (AC-H): the panel is a plain BackdropTemplate wearing the
+-- pack's flat WHITE8x8 kit (audit Bruce-V3 retired the client's
+-- UI-Tooltip nine-slice it shipped with), the icon is the item's real
+-- client icon (C_Item.GetItemIconByID), and the arrow overlay reuses
 -- the existing marker.tga — the same visual grammar as the slot marker.
 -- The toast is its own scope (Lua 5.1 main-chunk local cap is 200).
 -- Scan and /up toast bind the two functions published at the bottom.
@@ -9321,7 +9323,7 @@ end
 
 local function buildToastFrame()
 	local f = CreateFrame("Button", "ChestAdvisorToast", UIParent,
-		"TooltipBackdropTemplate")
+		"BackdropTemplate")
 	if type(f) ~= "table" then error("toast frame was not created") end
 	-- Hidden until the build finishes. CreateFrame shows the frame, and a
 	-- throw later (OnClick on a plain Frame, a missing font) used to leave

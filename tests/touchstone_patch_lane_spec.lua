@@ -67,16 +67,23 @@ check(caSrc:find("Audit Bruce-V3", 1, true) ~= nil,
   "V3. the toast backdrop change is audit-marked in place (audit Bruce-V3)")
 check(count(caSrc, "totalsCombatNow") >= 2,
   "P2. the totals pass has its own fail-closed combat read (audit Bruce-P2)")
-check(count(caSrc, "_totalsPassDeferred") >= 3,
-  "P2. the pass defers on a flag the regen arm consumes (audit Bruce-P2)")
+check(caSrc:find("_totalsPassDeferred", 1, true) == nil
+  and caSrc:find("only the SCAN defers", 1, true) ~= nil,
+  "P2. in combat the invalidation runs and only the scan defers — the whole-pass deferral Hark's review rejected stays gone (audit Bruce-P2)")
+check(caSrc:find("TooltipBackdropTemplate", 1, true) == nil,
+  "V3. the toast is built on a plain BackdropTemplate (audit Bruce-V3)")
 
 local optPatch = readFile(root .. "/tools/touchstone-patches/OptionsTab.lua.patch")
 check(optPatch:find("C.bg[1]", 1, true) ~= nil,
   "V2. the OptionsTab PATCH carries the palette read (audit Bruce-V2)")
 local caPatch = readFile(root .. "/tools/touchstone-patches/ChestAdvisor__ChestAdvisor.lua.patch")
-check(caPatch:find("totalsCombatNow", 1, true) ~= nil
-  and caPatch:find("UI-Tooltip-Background", 1, true) ~= nil,
-  "P2+V3. the ChestAdvisor PATCH carries both changes (audits Bruce-P2, Bruce-V3)")
+local removedArt, addedKit = false, false
+for line in (caPatch .. "\n"):gmatch("(.-)\n") do
+  if line:sub(1, 1) == "-" and line:find("UI-Tooltip-Background", 1, true) then removedArt = true end
+  if line:sub(1, 1) == "+" and line:find("WHITE8x8", 1, true) then addedKit = true end
+end
+check(caPatch:find("totalsCombatNow", 1, true) ~= nil and removedArt and addedKit,
+  "P2+V3. the ChestAdvisor PATCH carries both changes — the tooltip art on a removed line, the flat kit on an added one (audits Bruce-P2, Bruce-V3)")
 
 if failed == 0 then
   print(string.format("touchstone_patch_lane_spec: ok (%d checks)", checks))
