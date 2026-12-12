@@ -136,10 +136,15 @@ function XO.SetEnabled(on)
   return on
 end
 
+-- Combat read (S4-01): delegates to pkg.InCombat (Core.lua); the local
+-- body below answers only when Core.lua never loaded (a bare spec
+-- harness) and keeps the same fail-closed polarity.
 function XO.InCombat()
+  if type(pkg.InCombat) == "function" then return pkg.InCombat() end
   if type(InCombatLockdown) ~= "function" then return false end
   local ok, v = pcall(InCombatLockdown)
-  return ok and v == true
+  if not ok or v then return true end
+  return false
 end
 
 -- ── Bar discovery ─────────────────────────────────────────────────────

@@ -30,6 +30,19 @@ local function call(obj, name, ...)
   return true, r
 end
 
+-- Combat read (S4-01): delegates to the pack's one fail-closed helper,
+-- pkg.InCombat (Core.lua). The local body below answers only when Core.lua
+-- never loaded (a bare spec harness); it keeps the same fail-closed
+-- polarity -- a throwing read counts as combat.
+local function inCombat()
+  if type(pkg.InCombat) == "function" then return pkg.InCombat() end
+  local fn = rawget(_G, "InCombatLockdown")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn)
+  if not ok or res then return true end
+  return false
+end
+
 local function setTextColor(fs, token)
   if type(fs) ~= "table" or type(T) ~= "table" then return end
   local r, g, b, a = T.R(token)
@@ -477,7 +490,7 @@ function TAB.Refresh(snapshotOverride, modelStale)
   -- repaint text only — a SetUnit on every one of those re-read the whole
   -- equipment visual and restarted the idle animation for nothing.
   if type(modelFrame) == "table" then
-    local inC = type(InCombatLockdown) == "function" and select(2, pcall(InCombatLockdown)) == true
+    local inC = inCombat()
     if not inC and (modelStale == true or loadedModelFrame ~= modelFrame) then
       call(modelFrame, "SetUnit", "player", false, true)
       loadedModelFrame = modelFrame
