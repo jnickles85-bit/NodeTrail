@@ -285,6 +285,11 @@ check(XO.Enabled() == true, "P6: the toggle defaults ON")
 XO.SetEnabled(false)
 check(XO.Enabled() == false and not C.Visible(XO.overlay),
   "P6: off hides the overlay")
+do
+  local okS, s = pcall(XO.events.GetScript, XO.events, "OnUpdate")
+  check(okS and s == nil,
+    "P6b: off removes the OnUpdate script entirely (audit P5) — no per-frame cost while disabled")
+end
 check(type(MightiePackDB.xpOverlay) == "table" and MightiePackDB.xpOverlay.enabled == false,
   "P6: off persists in MightiePackDB")
 local cb = pkg.optionsBoxes and pkg.optionsBoxes.XpOverlay
@@ -297,6 +302,18 @@ if type(cb) == "table" then
   check(XO.Enabled() == true and MightiePackDB.xpOverlay.enabled == true,
     "P6: the panel row turns the feature back on, live")
   check(C.Visible(XO.overlay), "P6: turning it back on redraws the segment")
+  local okS2, s2 = pcall(XO.events.GetScript, XO.events, "OnUpdate")
+  check(okS2 and type(s2) == "function",
+    "P6c: turning it back on reinstalls the OnUpdate script (audit P5)")
+end
+-- The same reinstall, pinned at the API level so it cannot silently
+-- skip when the panel row is not built (review, Dec 11).
+XO.SetEnabled(false)
+XO.SetEnabled(true)
+do
+  local okS3, s3 = pcall(XO.events.GetScript, XO.events, "OnUpdate")
+  check(okS3 and type(s3) == "function",
+    "P6d: the API toggle reinstalls the OnUpdate script, panel row or not (audit P5)")
 end
 
 -- ── P13: guardrail 1 as text ──────────────────────────────────────────
