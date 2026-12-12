@@ -8,6 +8,9 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+- **Spiders are not skinnable on this fork, and Forager stops saying they are (`Modules/Forager/Core.lua`; Jeremy, in game Dec 6 + Dec 11, 2026).** The Field Guide's skinning line derives from Classic bands, where spiders skin; Forever flags the Spider family unskinnable, so a level 20 Forest Moss Creeper corpse read "Skins: Medium Leather · sometimes Light Leather · sometimes Medium Hide" — a lie on this fork. `FG.TooltipLine` takes the creature family as a new fourth argument and answers silence for a family in the new `FG.UNSKINNABLE_FAMILIES` set; the tooltip hook reads `UnitCreatureFamily` the guarded way (absent API or failed read = no family, and the existing guarded reads still decide). **Spiders only** — no other family joins the set without in-game evidence on this fork. The Lookup side was checked per the card: the floor's farming camps name zones and beast groups, never spiders, so no material answer routes a skinner to one. New legs in `tests/forager_tooltip_spec.lua` (the level-20 case is the photographed one) and `tests/forager_tooltip_hook_spec.lua` pin the silence through both the direct call and the hook; both ran red first.
+
 ## [0.4.5-beta] - 2026-12-11
 
 ### Fixed
