@@ -451,6 +451,12 @@ T.size = {
   checkOverhang = 2,  -- the checkbox tick's overhang past the box
   scrollThumbMin = 18, -- the scroll cue thumb's minimum height
   scrollCueW = 2,      -- the scroll cue track/thumb width
+  scrollCueGutter = 12, -- the strip at a scroll list's right edge the cue
+                      -- owns outright: callers size their rows/content to
+                      -- width − this, so the cue never draws over a card
+                      -- (Hark's #290 review asked for the reservation;
+                      -- the owner's v0.4.8-beta test confirmed the cue
+                      -- sat in the way without it)
   pinButtonW = 120,   -- the Forager "Show on map" button's width
   pinButtonH = 22,    -- ... and its height
   diamond = 7,        -- the Forager category headers' diamond ornament size

@@ -425,6 +425,12 @@ local function ensurePanel()
   -- the range maths in Refresh (the wheel reports back through
   -- onScroll so scrollOffset stays the tab's own number).
   local listTop = ruleTop + T.space.sm
+  -- The cue's gutter (T.size.scrollCueGutter): the cards and the scroll
+  -- content end this far short of the panel's right edge, so the cue
+  -- rides its own strip and never draws over a card's right end — the
+  -- slot/tag text lives there. The tiles above keep the full width;
+  -- only the scrolling surface reserves the strip.
+  local rowW = contentW - T.size.scrollCueGutter
   if type(T.ScrollList) == "function" then
     scrollList = T.ScrollList(panel, { step = ROW_H + ROW_GAP,
       onScroll = function(pos) scrollOffset = pos end })
@@ -436,7 +442,7 @@ local function ensurePanel()
     call(scrollFrame, "SetPoint", "BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, T.space.xs)
     scrollChild = scrollList.child
     if type(scrollChild) == "table" then
-      scrollList:SetContent(contentW, ROW_POOL_SIZE * (ROW_H + ROW_GAP))
+      scrollList:SetContent(rowW, ROW_POOL_SIZE * (ROW_H + ROW_GAP))
     end
   end
 
@@ -448,7 +454,7 @@ local function ensurePanel()
   local function createRow(i)
     local card = T.Panel(listParent, { kind = "Button", bg = "cardBg", edge = "cardLine" })
     if type(card) == "table" then
-      call(card, "SetSize", contentW, ROW_H)
+      call(card, "SetSize", rowW, ROW_H)
       call(card, "SetPoint", "TOPLEFT", listParent, "TOPLEFT", 0, -((i - 1) * (ROW_H + ROW_GAP)))
       call(card, "Hide")
       if type(T.FiligreeCorners) == "function" then
