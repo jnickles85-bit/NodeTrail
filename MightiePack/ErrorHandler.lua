@@ -41,9 +41,13 @@ end
 -- folder or file name) is a run of characters that are not a separator,
 -- a quote, a bracket or a newline. Spaces ARE segment characters:
 -- "World of Warcraft" is one folder, and so is the user-profile folder
--- carrying the player's real name. The old pattern rules stopped every
--- path match at the first space, so the tail of a spaced path — surname
--- first — survived into the pasted report (S5-04).
+-- carrying the player's real name. Parentheses are segment characters
+-- too: "Program Files (x86)" is one folder — stopping the token at
+-- "(" split the stock Windows install path in two and glued the
+-- AddOns tail onto the surviving half (Ara review round). The old
+-- pattern rules stopped every path match at the first space, so the
+-- tail of a spaced path — surname first — survived into the pasted
+-- report (S5-04).
 
 local function isPathSep(c)
   return c == "/" or c == "\\"
@@ -53,7 +57,7 @@ local function isSegmentChar(c)
   return c ~= "" and c ~= "\n" and c ~= "\r"
     and c ~= "/" and c ~= "\\"
     and c ~= '"' and c ~= "'" and c ~= "[" and c ~= "]"
-    and c ~= "(" and c ~= ")" and c ~= "<" and c ~= ">"
+    and c ~= "<" and c ~= ">"
     and c ~= "{" and c ~= "}"
 end
 
@@ -211,15 +215,33 @@ end
 -- does, keep the first word only. A segment that stopped at a quote
 -- or bracket was quoted whole, and a user-profile segment is consumed
 -- whole either way — trimming it is exactly how a surname survived
--- (audit S5-04).
+-- (audit S5-04). A final segment with NO dot anywhere is a folder
+-- name, not a file name with prose after it — there is no prose
+-- boundary inside it to trim back to, so it is consumed whole too:
+-- trimming it shed its tail words ("…\Team Share\John Nickles" came
+-- out as "<path> Nickles") whenever it ran to the end of the text
+-- outside the Users/home position (Ara review round).
 local function pathTokenEnd(segStart, segEnd, protected, stopChar, seg)
   if protected then return segEnd end
   if stopChar == '"' or stopChar == "'" or stopChar == "]"
     or stopChar == ")" or stopChar == ">" or stopChar == "}" then
     return segEnd
   end
+  if not seg:find(".", 1, true) then return segEnd end
+  -- How much of the segment the token keeps, with one refinement: a
+  -- kept portion that ends in ")" but contains no "(" ends in a
+  -- PROSE closing paren ("(see C:\a\b.lua)"), not a name character —
+  -- parentheses are segment characters now, so without this the trim
+  -- would eat the closer into the token. A balanced "(x86)" is a
+  -- name and is kept whole.
+  local function keptLen(k)
+    if seg:sub(k, k) == ")" and not seg:sub(1, k):find("(", 1, true) then
+      return k - 1
+    end
+    return k
+  end
   local firstSpace = seg:find(" ", 1, true)
-  if not firstSpace then return segEnd end
+  if not firstSpace then return segStart + keptLen(#seg) end
   local cut = nil
   local pos = 1
   while true do
@@ -229,8 +251,8 @@ local function pathTokenEnd(segStart, segEnd, protected, stopChar, seg)
     if word:find(".", 1, true) then cut = sp + #word end
     pos = sp + 1
   end
-  if cut then return segStart + cut end
-  return segStart + firstSpace - 1
+  if cut then return segStart + keptLen(cut) end
+  return segStart + keptLen(firstSpace - 1)
 end
 
 -- Pass 2: every other absolute path — drive-letter, UNC and POSIX —

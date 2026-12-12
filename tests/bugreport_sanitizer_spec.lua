@@ -26,7 +26,10 @@
 --
 -- On the base tree the S5-03 / S5-04 legs fail and the regression legs
 -- (space-free paths, slash commands, the kept AddOns-relative path)
--- pass; on the fixed tree everything passes.
+-- pass; on the fixed tree everything passes. The last section is the
+-- Ara review round: the parenthesised-folder shapes (one of them a
+-- regression the first build of this fix introduced against base),
+-- the spaced-final-folder residual, and eq pins for line numbers.
 
 local src = debug.getinfo(1, "S").source:gsub("^@", "")
 local root = src:match("^(.*)/tests/[^/]+$") or "."
@@ -166,12 +169,16 @@ do
   eq(S("type /mp status then reload"), "type /mp status then reload",
     "command inside a sentence survives")
 
-  -- Space-free paths still scrub whole.
+  -- Space-free paths still scrub whole. The drive and POSIX legs are
+  -- eq, not has/lacks: the line number must survive verbatim, and an
+  -- eq is what kills the colonEndsSegment mutation (a build where a
+  -- ":" never ends a segment eats ":3" into the token and still
+  -- satisfies has("<path>")/lacks("C:\Users")).
   local unix = S("boom /home/foo/bar.lua:1")
-  has(unix, "<path>", "unix path replaced")
+  eq(unix, "boom <path>:1", "unix path replaced, line number kept")
   lacks(unix, "/home/foo", "unix path stripped")
   local drive = S([[boom C:\Users\sam\addon.lua:3]])
-  has(drive, "<path>", "drive path replaced")
+  eq(drive, [[boom <path>:3]], "drive path replaced, line number kept")
   lacks(drive, [[C:\Users]], "drive path stripped")
   local fdrive = S("boom C:/Users/sam/addon.lua:2")
   has(fdrive, "<path>", "forward-slash drive path replaced")
@@ -187,6 +194,45 @@ do
   eq(S([[Interface\AddOns\MightiePack\Core.lua:42: broke]]),
     [[Interface\AddOns\MightiePack\Core.lua:42: broke]],
     "AddOns-relative path kept as-is")
+end
+
+-- ── Ara review round: parens, the final-segment residual, eq pins ──
+do
+  -- Parentheses are segment characters. "(x86)" used to stop the
+  -- token at "Program Files ", and the AddOns pass then glued
+  -- Interface\AddOns\ onto the surviving half — a true regression:
+  -- base produced the clean AddOns-relative path for the stock
+  -- Windows install path, the first build of this fix did not.
+  eq(S([[C:\Program Files (x86)\World of Warcraft\_retail_\Interface\AddOns\MightiePack\Core.lua:12: boom]]),
+    [[Interface\AddOns\MightiePack\Core.lua:12: boom]],
+    "Ara: (x86) AddOns path keeps its clean relative form")
+  eq(S([[see C:\Program Files (x86)\MightiePack\x.lua:3: boom]]),
+    [[see <path>:3: boom]],
+    "Ara: (x86) non-AddOns path is one token")
+  local parenName = S([[C:\Users\John (Nickles)\x.lua:4: b]])
+  eq(parenName, [[<path>:4: b]], "Ara: surname in parens is one segment")
+  lacks(parenName, "Nickles", "Ara: parenthesised surname gone")
+
+  -- A spaced final segment that is NOT after Users/home is a folder
+  -- name (no dot anywhere in it), so it is consumed whole when the
+  -- token runs to the end of the text — trimming it shed its tail
+  -- words, surname included.
+  eq(S([[\\fileserver\Team Share\John Nickles]]),
+    "<path>", "Ara: spaced final folder on a UNC share consumed whole")
+  eq(S([[C:\Users\John\OneDrive - Contoso Inc]]),
+    "<path>", "Ara: spaced final folder consumed whole")
+
+  -- The prose trim still rules when the final segment DOES carry a
+  -- dotted word: that is a file name with prose after it, not a
+  -- folder (the S5-04 prose leg above pins the same distinction).
+  local prose = S([[C:\Users\sam\My File.lua and it broke]])
+  has(prose, "and it broke", "Ara: dotted final segment still trims prose")
+
+  -- A path wrapped in prose parentheses keeps its closing paren:
+  -- the ")" is prose punctuation, not a name character, even though
+  -- parentheses are segment characters inside a name ("(x86)").
+  eq(S([[see (C:\a\b.lua) done]]), [[see (<path>) done]],
+    "Ara: prose closing paren survives the trim")
 end
 
 if failed > 0 then
