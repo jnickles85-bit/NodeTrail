@@ -385,11 +385,17 @@ end
 
 SF._cached = nil
 
+-- Combat read (S4-01): delegates to the pack's one fail-closed helper,
+-- pkg.InCombat (Core.lua). The local body below answers only when Core.lua
+-- never loaded (a bare spec harness); it keeps the same fail-closed
+-- polarity -- a throwing read counts as combat.
 local function inCombat()
+  if type(pkg.InCombat) == "function" then return pkg.InCombat() end
   local f = rawget(_G, "InCombatLockdown")
   if type(f) ~= "function" then return false end
   local ok, v = pcall(f)
-  return (ok and v == true)
+  if not ok or v then return true end
+  return false
 end
 
 function SF.ReadLive()
