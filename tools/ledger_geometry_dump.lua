@@ -148,7 +148,7 @@ print("  right  : " .. textOf(W.summaryDetail))
 print(string.format("  meter  : width %.1f  upgrade %.1f  trade-off %.1f  refused %.1f  (%s px tall)",
   C.Rect(W.summaryMeter).width, C.Rect(W.summarySegments.upgrade).width,
   C.Rect(W.summarySegments.tradeoff).width, C.Rect(W.summarySegments.noupgrade).width,
-  tostring(T.size.meter)))
+  tostring(C.Rect(W.summaryMeter).height)))
 print("")
 print("== 3. THE LEDGER (Upgrades, five fixture rows)")
 local columns = findNamed(W.hosts.touchstone, "TouchstoneUpgradesColumns", {})
