@@ -341,10 +341,9 @@ end
 -- has A3's shape: the keys exist with the audited values, the consumers
 -- read them through the guarded accessor, and the old bare statements
 -- are gone from the consumer files. (Five older size keys — statusDot,
--- contentPad, checkSize, summaryStrip, meter — are published but
--- currently unconsumed; they predate this pass and are not its
--- business, so the consumption guard names the audited keys exactly,
--- the way A3 names the ledger keys.)
+-- contentPad, checkSize, summaryStrip, meter — were published but never
+-- consumed; audit V8 retired them, and the legs below keep them out:
+-- a published-but-unread token is a promise nothing keeps.)
 if type(T) == "table" and type(T.size) == "table" then
   for key, v in pairs(T.size) do
     check(type(v) == "number", "every T.size value is a number (" .. tostring(key) .. ")")
@@ -357,6 +356,10 @@ if type(T) == "table" and type(T.size) == "table" then
     check(T.size[key] == want,
       "the theme publishes T.size." .. key .. " = " .. want
         .. " (got " .. tostring(T.size[key]) .. ")")
+  end
+  for _, key in ipairs({ "statusDot", "contentPad", "checkSize", "summaryStrip", "meter" }) do
+    check(T.size[key] == nil,
+      "T.size." .. key .. " stays retired (audit V8: published but never consumed)")
   end
   local forager = readFile(root .. "/MightiePack/Window/ForagerTab.lua") or ""
   check(forager:find('sizeToken("foragerListW"', 1, true) ~= nil,
