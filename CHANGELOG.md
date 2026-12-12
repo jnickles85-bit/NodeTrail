@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The scroll cue gets its own gutter.** In v0.4.8-beta the lists' more-below cue rode an overlay at the right edge — visible, but drawn over the Gear Radar cards' right ends, in the way of the slot text it crossed. The lists now reserve the strip: Gear Radar's cards and scroll content, Forager's material rows and its answer column all end `T.size.scrollCueGutter` short of the right edge, so the cue sits beside the content instead of on it (the reservation Hark's batch-5 review asked for).
+
 ## [0.4.8-beta] - 2026-12-12
 
 ### Fixed
