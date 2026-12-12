@@ -23,6 +23,8 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 - **`/mp` help names the window commands (`Core.lua`; audit Hark-A-20).** The dispatcher's usage text never mentioned `home`/`hearth` or `radar`/`gear`, two live command pairs that open the pack on a page — a player had to already know them to use them. Both are listed now, in the help's own style, pinned by legs in `tests/slash_spec.lua`. A-20 also named the retired `herbs`/`skinning`/`skindiag` commands as missing; those stay unadvertised on purpose — they still answer when typed, and `tests/umbrella_spec.lua` pins their absence from the help — so this fix deliberately covers only the live pairs.
 
+- **Home's model drag spin exists only during a drag (`Window/HearthTab.lua`; audit Hark-A-23).** The PlayerModel carried a permanent `OnUpdate` for as long as Home was built; it early-returned on every frame that was not a drag. The handler is now installed on mouse-down and cleared on mouse-up, on hide, and on the button-release path — the pattern the Marks driver already follows. New G-legs in `tests/hearth_home_spec.lua` pin the lifecycle (no script before a drag, installed during, cleared after), run red first.
+
 ## [0.4.4-beta] - 2026-12-11
 
 ### Fixed

@@ -75,28 +75,21 @@ local function attachModel(parent)
   call(m, "SetPoint", "BOTTOMRIGHT", parent, "BOTTOMRIGHT", -T.space.xs, T.space.md)
   call(m, "EnableMouse", true)
   local state = { dragging = false, lastX = 0, facing = 0 }
-  call(m, "SetScript", "OnMouseDown", function(_, button)
-    if button == "LeftButton" and type(GetCursorPosition) == "function" then
-      local okX, x = pcall(GetCursorPosition)
-      if okX and type(x) == "number" then
-        state.dragging = true
-        state.lastX = x
-      end
-    end
-  end)
-  call(m, "SetScript", "OnMouseUp", function()
+  -- The drag spin's OnUpdate exists only during a drag (audit A-23):
+  -- installed on mouse-down, cleared when the drag ends — the pattern
+  -- the Marks driver already follows — instead of living on the model
+  -- for as long as Home does, early-returning on every frame.
+  local function stopDrag()
     state.dragging = false
-  end)
-  call(m, "SetScript", "OnHide", function()
-    state.dragging = false
-  end)
-  call(m, "SetScript", "OnUpdate", function(self)
+    call(m, "SetScript", "OnUpdate", nil)
+  end
+  local function dragTick(self)
     if not state.dragging or type(GetCursorPosition) ~= "function" then return end
     local isBtnDown = rawget(_G, "IsMouseButtonDown")
     if type(isBtnDown) == "function" then
       local okD, down = pcall(isBtnDown, "LeftButton")
       if okD and not down then
-        state.dragging = false
+        stopDrag()
         return
       end
     end
@@ -107,7 +100,19 @@ local function attachModel(parent)
       state.facing = state.facing + dx * 0.012
       call(self, "SetFacing", state.facing)
     end
+  end
+  call(m, "SetScript", "OnMouseDown", function(_, button)
+    if button == "LeftButton" and type(GetCursorPosition) == "function" then
+      local okX, x = pcall(GetCursorPosition)
+      if okX and type(x) == "number" then
+        state.dragging = true
+        state.lastX = x
+        call(m, "SetScript", "OnUpdate", dragTick)
+      end
+    end
   end)
+  call(m, "SetScript", "OnMouseUp", stopDrag)
+  call(m, "SetScript", "OnHide", stopDrag)
   m._hearthState = state
   return m
 end
