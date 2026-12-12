@@ -996,10 +996,6 @@ function T.Diamond(parent, colorToken, size)
   return tex
 end
 
---- Resolve a pack-owned media texture path under `MightiePack/Media/`.
---- Unlike `T.AssetPath` (which points into the optional vendored Touchstone
---- folder), `T.MediaPath` belongs to the pack itself and stays valid even
---- when Touchstone is disabled.
 --- The pack's own Media files, named once (audit Hark-A-21): every
 --- call site asks for a name from this table, so renaming a file or
 --- retheming the pack's art is a one-line change here instead of a
@@ -1016,6 +1012,10 @@ T.media = {
   woodTile = "wood-tile.tga",           -- the sidebar's wood tile
 }
 
+--- Resolve a pack-owned media texture path under `MightiePack/Media/`.
+--- Unlike `T.AssetPath` (which points into the optional vendored Touchstone
+--- folder), `T.MediaPath` belongs to the pack itself and stays valid even
+--- when Touchstone is disabled.
 function T.MediaPath(name)
   if type(name) ~= "string" or name == "" then return nil end
   return "Interface\\AddOns\\" .. tostring(pkg.addonName or "MightiePack")

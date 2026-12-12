@@ -481,6 +481,68 @@ do
   local themeSrc = readFile(root .. "/MightiePack/Theme.lua") or ""
   check(themeSrc:find('MediaPath("', 1, true) == nil,
     "A6. Theme itself resolves media through T.media (audit A-21)")
+  -- Every named file exists on disk and resolves to its own path.
+  for key, file in pairs(T.media) do
+    local fh = io.open(root .. "/MightiePack/Media/" .. file, "rb")
+    check(fh ~= nil, "A6. T.media." .. key .. " names a real file ("
+      .. file .. ")")
+    if fh then fh:close() end
+    check(T.MediaPath(file) == "Interface\\AddOns\\MightiePack\\Media\\" .. file,
+      "A6. T.media." .. key .. " resolves to its Media path")
+  end
+  -- Every T.media.<key> referenced anywhere in pack-owned code exists
+  -- in the table — a typo'd key resolves nil and blanks a texture
+  -- silently, which no literal grep can see.
+  for _, rel in ipairs({
+    "Theme.lua", "Window.lua", "Window/HearthTab.lua",
+    "Window/GearRadarTab.lua", "Window/ForagerTab.lua",
+    "Window/TouchstoneTab.lua", "Options.lua", "BugReport.lua",
+  }) do
+    local src = readFile(root .. "/MightiePack/" .. rel) or ""
+    for key in src:gmatch("T%.media%.([A-Za-z]+)") do
+      check(T.media[key] ~= nil,
+        "A6. " .. rel .. " references T.media." .. key .. ", which exists")
+    end
+    -- And no .tga literal survives outside the vendored-asset calls
+    -- (AssetPath / artPath name the body's art, a different system).
+    -- Theme.lua is scanned with its T.media table removed — the table
+    -- is the one place the literals belong.
+    local scan = src
+    if rel == "Theme.lua" then
+      local a = scan:find("T.media = {", 1, true)
+      local b = a and scan:find("\n}\n", a)
+      if a and b then scan = scan:sub(1, a) .. scan:sub(b + 3) end
+    end
+    for _, line in ipairs(lines(scan)) do
+      if line:find('%.tga"') and not line:find("AssetPath", 1, true)
+        and not line:find("artPath(", 1, true) then
+        check(false, "A6. " .. rel
+          .. " names no .tga literally outside T.media: "
+          .. line:match("^%s*(.-)%s*$"):sub(1, 60))
+      end
+    end
+  end
+  -- The resolution path itself, driven: T.Tile with a token name paints
+  -- the token's file.
+  do
+    local texStub = { path = nil }
+    function texStub:SetTexture(p) self.path = p end
+    function texStub:SetTexCoord() end
+    function texStub:SetVertexColor() end
+    function texStub:SetAlpha() end
+    function texStub:SetAllPoints() end
+    function texStub:SetSnapToPixelGrid() end
+    function texStub:SetTexelSnappingBias() end
+    local parentStub = {}
+    function parentStub:CreateTexture() return texStub end
+    function parentStub:GetWidth() return 256 end
+    function parentStub:GetHeight() return 256 end
+    function parentStub:SetScript() end
+    local tex = T.Tile(parentStub, T.media.leatherTile, 128, 128, {})
+    check(tex == texStub
+      and texStub.path == T.MediaPath("leather-tile.tga"),
+      "A6. T.Tile paints the file T.media.leatherTile names")
+  end
   check(T.list.nameSize == math.floor(T.list.nameSize)
     and T.list.labelSize == math.floor(T.list.labelSize)
     and T.list.pillSize == math.floor(T.list.pillSize),
