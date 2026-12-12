@@ -111,6 +111,8 @@ if type(T) == "table" and type(T.Button) == "function" then
       "pushed keeps the base fill")
     check(sameColor(btn._edge, hEdge[1], hEdge[2], hEdge[3], hEdge[4]),
       "pushed lights the border")
+    check(sameColor(label._textColor, hText[1], hText[2], hText[3], hText[4]),
+      "pushed lights the label too")
 
     -- Release while still hovered returns to the hover face.
     S.OnMouseUp(btn)
@@ -125,8 +127,25 @@ if type(T) == "table" and type(T.Button) == "function" then
     check(sameColor(btn._edge, bEdge[1], bEdge[2], bEdge[3], bEdge[4]),
       "leave returns to the base border")
 
+    -- Hidden mid-press: the press and hover clear, base face restored.
+    S.OnEnter(btn)
+    S.OnMouseDown(btn)
+    check(type(S.OnHide) == "function", "the button installs OnHide")
+    if type(S.OnHide) == "function" then S.OnHide(btn) end
+    check(sameColor(btn._bg, bBg[1], bBg[2], bBg[3], bBg[4]),
+      "hide mid-press restores the base fill")
+    check(sameColor(btn._edge, bEdge[1], bEdge[2], bEdge[3], bEdge[4]),
+      "hide mid-press clears the pushed border")
+
     -- Disabled: dimmed base, muted label — and hover cannot light it.
     S.OnDisable(btn)
+    check(sameColor(btn._edge, bEdge[1], bEdge[2], bEdge[3],
+      bEdge[4] * T.alpha.disabled),
+      "disabled dims the border at once, before any mouse input")
+    local sheen = btn._sheen
+    check(type(sheen) == "table"
+      and math.abs((sheen._alpha or 0) - T.alpha.sheen * T.alpha.disabled) < 1e-9,
+      "disabled dims the sheen with the rest of the face")
     check(sameColor(btn._bg, bBg[1], bBg[2], bBg[3], bBg[4] * 0.55),
       "disabled dims the fill")
     check(sameColor(label._textColor, mText[1], mText[2], mText[3],
@@ -138,11 +157,26 @@ if type(T) == "table" and type(T.Button) == "function" then
     check(sameColor(btn._edge, bEdge[1], bEdge[2], bEdge[3],
       bEdge[4] * 0.55), "a disabled button does not press")
 
-    -- Re-enabled: the live faces come back.
+    -- Re-enabled while the mouse is still over it AND still down (the
+    -- OnEnter and OnMouseDown above landed during the disabled
+    -- stretch): the face OnEnable owes is the PUSHED one — the state
+    -- machine kept both flags under the disabled dim.
     S.OnEnable(btn)
+    check(sameColor(btn._bg, bBg[1], bBg[2], bBg[3], bBg[4]),
+      "re-enable with the mouse down repaints at once (pushed fill)")
+    check(sameColor(btn._edge, hEdge[1], hEdge[2], hEdge[3], hEdge[4]),
+      "re-enable restores the pushed border")
+    check(sameColor(label._textColor, hText[1], hText[2], hText[3], hText[4]),
+      "re-enable restores the pushed label")
+    S.OnMouseUp(btn)
+    check(sameColor(btn._bg, hBg[1], hBg[2], hBg[3], hBg[4]),
+      "release after re-enable lands on the hover face")
     S.OnLeave(btn)
     check(sameColor(btn._bg, bBg[1], bBg[2], bBg[3], bBg[4]),
-      "re-enabled returns to the base face at full strength")
+      "and leaving returns to the base face at full strength")
+    check(sameColor(label._textColor, select(1, T.R("text")), select(2, T.R("text")),
+      select(3, T.R("text")), select(4, T.R("text"))),
+      "the base label is back at full strength too")
   end
 end
 
