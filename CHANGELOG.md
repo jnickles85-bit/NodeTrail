@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **One tooltip helper (audit Hark-A-05).** Pack Settings wrote the same GameTooltip block eight times — owner, title, one wrapped body line, show, hide on leave. `T.Tooltip` / `T.HideTooltip` state it once, and all eight rows call it. Wording, anchors and colours are unchanged.
+
 ## [0.4.7-beta] - 2026-12-12
 
 ### Fixed
