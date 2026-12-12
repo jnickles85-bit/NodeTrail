@@ -1373,6 +1373,13 @@ function T.Checkbox(parent, opts)
   local btn = T.NewFrame("CheckButton", nil, parent, "BackdropTemplate")
   if type(btn) ~= "table" then return nil, nil end
   call(btn, "SetSize", T.space.lg, T.space.lg)
+  -- The kit states its mouse, never inherits it: a control whose
+  -- hover/click depends on a client default for its frame kind is a
+  -- control that can go silently dead to the mouse (the Pack Settings
+  -- tooltips' second cause — the harness's own model is born with
+  -- mouse on Buttons only, and the shipped page believed the kind's
+  -- default instead of saying so).
+  call(btn, "EnableMouse", true)
   if type(btn.SetBackdrop) == "function" then
     pcall(btn.SetBackdrop, btn, {
       bgFile = T.tex.solid, edgeFile = T.tex.edge, tile = false,
@@ -1401,6 +1408,23 @@ function T.Checkbox(parent, opts)
     if type(label) == "table" then
       call(label, "SetPoint", "LEFT", btn, "RIGHT", T.space.xs, 0)
       call(label, "SetJustifyH", "LEFT")
+    end
+    -- The label is the row, to the eye — but it is a FontString riding
+    -- OUTSIDE the box's rect, and a FontString is never a mouse target:
+    -- hovering the words fired nothing, which is why Pack Settings'
+    -- tooltips showed nowhere in game while every harness leg (which
+    -- invokes the handler directly) stayed green. Extend the box's
+    -- hit rect over its label, so the words hover — and click — as
+    -- part of the control, the way the client's own labelled boxes do.
+    if type(label) == "table" and type(btn.SetHitRectInsets) == "function" then
+      local w = 0
+      if type(label.GetStringWidth) == "function" then
+        local okW, gw = pcall(label.GetStringWidth, label)
+        if okW and type(gw) == "number" and gw > 0 then w = gw end
+      end
+      if w > 0 then
+        pcall(btn.SetHitRectInsets, btn, 0, -(T.space.xs + w), 0, 0)
+      end
     end
   end
   local function paintEdge(hover)
