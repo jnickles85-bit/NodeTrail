@@ -37,6 +37,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 - **Real dropdowns for Gear-for and Off-spec (audit Hark-A-02).** Both Pack Settings controls were click-to-cycle buttons — the only way to reach the third choice was clicking past the second. They are `T.Dropdown` now: a kit button carrying the current choice and a caret, opening a menu of every choice with the current one marked, the way Touchstone's own settings dropdown reads. The cycle functions are gone; the choices, the tooltips and the live application are unchanged.
 
+### Fixed
+
+- **One tooltip helper (audit Hark-A-05).** Pack Settings wrote the same GameTooltip block eight times — owner, title, one wrapped body line, show, hide on leave. `T.Tooltip` / `T.HideTooltip` state it once, and all eight rows call it. Wording, anchors and colours are unchanged.
+
 ## [0.4.7-beta] - 2026-12-12
 
 ### Fixed

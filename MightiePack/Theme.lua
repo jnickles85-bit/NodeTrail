@@ -1680,6 +1680,34 @@ function T.Dropdown(parent, opts)
   return handle
 end
 
+--- ── The tooltip (audit Hark-A-05) ───────────────────────────────────────
+--- The settings page wrote the same GameTooltip block eight times —
+--- owner, title, one wrapped body line in the text colour, show; hide
+--- on leave. T.Tooltip states it once: the anchor is ANCHOR_RIGHT and
+--- the body wraps in the theme's text colour, as every one of the
+--- eight copies had it. A missing body states the title alone.
+function T.Tooltip(owner, title, body)
+  local tip = rawget(_G, "GameTooltip")
+  if type(tip) ~= "table" or type(owner) ~= "table" then return end
+  if type(tip.SetOwner) == "function" then
+    if not pcall(tip.SetOwner, tip, owner, "ANCHOR_RIGHT") then return end
+  end
+  if type(tip.SetText) == "function" then pcall(tip.SetText, tip, title or "") end
+  if type(body) == "string" and body ~= "" and type(tip.AddLine) == "function" then
+    local r, g, b = T.R("text")
+    pcall(tip.AddLine, tip, body, r, g, b, true)
+  end
+  if type(tip.Show) == "function" then pcall(tip.Show, tip) end
+end
+
+--- Hide the shared tooltip (the OnLeave half of the same block).
+function T.HideTooltip()
+  local tip = rawget(_G, "GameTooltip")
+  if type(tip) == "table" and type(tip.Hide) == "function" then
+    pcall(tip.Hide, tip)
+  end
+end
+
 --- ── The scroll list (audit Hark-A-18 / A-03, Bruce-V4) ──────────────────
 --- One scrolling surface for the window's lists: a ScrollFrame, its child,
 --- the wheel (stepped, clamped to a range the caller states from what it
