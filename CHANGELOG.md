@@ -17,6 +17,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 - **The lists gain a scrollbar cue, on one shared widget (audit Hark-A-18 / A-03, Bruce-V4).** Forager's material list, Forager's answer column and Gear Radar each hand-rolled a scroll frame — and none showed any sign there was more below the fold: no scrollbar, no cue, mouse wheel only, so anything past the visible rows might as well not have existed. `T.ScrollList` is the kit surface all three now share: frame, scroll child, a stepped wheel clamped to the range each caller states from what it actually painted, and a slim track-and-thumb at the right edge that shows the viewport's share of the content and hides when everything fits. The vendored Log and Upgrades viewports are upstream's and stay untouched.
 
+### Fixed
+
+- **Page switching hides through one seam (audit Qwen-V13).** TAB.Render, the SF.ShowMain seam and W.SelectPage each kept their own list of what to hide on a page switch; the lists now live in one place, in both of their original shapes — the wider sweep for Home/Gear Radar switches, the pack-pages-only sweep for Upgrades/Log/Settings — so the Touchstone-off sentence survives inner-page clicks exactly as before. A new spec (window_page_switch_seam) pins the equivalence.
+
 ## [0.4.7-beta] - 2026-12-12
 
 ### Fixed
