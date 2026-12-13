@@ -61,7 +61,7 @@ P.SPEC_PROFILES = {
     enhancement = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = false, ranged = false, whiteShare = 0.45 },
   },
   DRUID = {
-    feral_cat = { apPerStr = 2, apPerAgi = 1, agiPerCrit60 = 20, dualWield = false, ranged = false, whiteShare = 0.40 },
+    feral_cat = { apPerStr = 2, apPerAgi = 1, agiPerCrit60 = 20, dualWield = false, ranged = false, whiteShare = 0.40, feral = true },
   },
   ROGUE = {
     assassination = { apPerStr = 1, apPerAgi = 1, agiPerCrit60 = 29, dualWield = true, ranged = false, whiteShare = 0.45 },
@@ -76,10 +76,12 @@ P.SPEC_PROFILES = {
 }
 
 -- Context target-defense parameters (same-level / +1..+2 / boss +3).
+-- glancing: the flat percentage of white swings that glance and therefore
+-- cannot crit, which puts a second, lower crit ceiling under a dual-wielder.
 P.CONTEXTS = {
-  leveling = { key = "leveling", label = "Leveling", yellowMiss = 5.0, dwPenalty = 19.0, dodge = 5.0 },
-  dungeon  = { key = "dungeon",  label = "Dungeon",  yellowMiss = 6.0, dwPenalty = 19.0, dodge = 5.5 },
-  raid     = { key = "raid",     label = "Raid",     yellowMiss = 8.0, dwPenalty = 19.0, dodge = 6.5 },
+  leveling = { key = "leveling", label = "Leveling", yellowMiss = 5.0, dwPenalty = 19.0, dodge = 5.0, glancing = 10.0 },
+  dungeon  = { key = "dungeon",  label = "Dungeon",  yellowMiss = 6.0, dwPenalty = 19.0, dodge = 5.5, glancing = 20.0 },
+  raid     = { key = "raid",     label = "Raid",     yellowMiss = 8.0, dwPenalty = 19.0, dodge = 6.5, glancing = 40.0 },
 }
 P.CONTEXT_ORDER = { "leveling", "dungeon", "raid" }
 
@@ -228,12 +230,41 @@ function P.ReadTotals(spec)
     -- expertise value passed as a healthy number and was cached in
     -- the snapshot while its screened siblings refused the read.
     if type(V.playerHitPercent) == "function" then
-      local okH, h = pcall(V.playerHitPercent, "melee")
+      local okH, h = pcall(V.playerHitPercent, isRanged and "ranged" or "melee")
       if okH then local hv = cleanNum(h); if hv ~= nil then hit = hv end end
     end
     if type(V.playerExpertisePercent) == "function" then
       local okE, e = pcall(V.playerExpertisePercent)
       if okE then local ev = cleanNum(e); if ev ~= nil then expertise = ev end end
+    end
+  end
+
+  -- Haste: the client's own haste percentage (Skyborne's +2% and gear haste
+  -- both live here). This used to be hardcoded 0, so every haste item priced
+  -- as worthless. Direct percent readers first, then the combat-rating bonus.
+  local haste = 0
+  local hasteFn = isRanged and rawget(_G, "GetRangedHaste") or rawget(_G, "GetMeleeHaste")
+  if type(hasteFn) == "function" then
+    local okH, h = pcall(hasteFn)
+    if okH then
+      local hv = cleanNum(h)
+      if hv ~= nil and hv >= 0 then haste = hv end
+    end
+  end
+  if haste == 0 then
+    local ratingFn = rawget(_G, "GetCombatRatingBonus")
+    if type(ratingFn) == "function" then
+      local names = isRanged and { "CR_HASTE_RANGED", "CR_HASTE" } or { "CR_HASTE_MELEE", "CR_HASTE" }
+      for _, name in ipairs(names) do
+        local idx = rawget(_G, name)
+        if idx ~= nil then
+          local okB, hb = pcall(ratingFn, idx)
+          if okB then
+            local hv = cleanNum(hb)
+            if hv ~= nil and hv > 0 then haste = hv break end
+          end
+        end
+      end
     end
   end
 
@@ -254,7 +285,7 @@ function P.ReadTotals(spec)
     crit = crit,
     hit = hit,
     expertise = expertise,
-    haste = 0,
+    haste = haste,
     level = level,
   }
   P._cachedPhysical = snap
@@ -284,7 +315,7 @@ local function resolvePhysicalTotals(spec, totals)
   return phys, nil, nil
 end
 
-local function checkPair(cand, eq)
+local function checkPair(cand, eq, prof)
   local moved, pricedMove, unpriced = false, false, nil
   local seen = {}
   for _, side in ipairs({ cand, eq }) do
@@ -295,7 +326,11 @@ local function checkPair(cand, eq)
         local ev = num(eq[word]) and eq[word] or 0
         if cv ~= ev then
           moved = true
-          if PRICED_WORDS[word] then
+          -- FeralAttackPower is the cat's own attack-power stat: priced where
+          -- the spec profile declares itself feral (DRUID.feral_cat), refused
+          -- everywhere else so a bear or a warrior never sees it priced.
+          if PRICED_WORDS[word]
+            or (word == "FeralAttackPower" and type(prof) == "table" and prof.feral == true) then
             pricedMove = true
           elseif not SURVIVAL_WORDS[word] then
             unpriced = unpriced or word
@@ -353,11 +388,13 @@ local function computeOutput(phys, prof, ctx, d, p)
   if pHit <= 0 then return nil end
 
   local pExp = 1.0
+  local dodgePct = 0
   if not prof.ranged then
     local expPct = (num(phys.expertise) and phys.expertise or 0) + d.dExpPct
     if expPct < 0 then expPct = 0 end
     local dodge = ctx.dodge - expPct
     if dodge < 0 then dodge = 0 end
+    dodgePct = dodge
     pExp = 1 - (dodge / 100)
   end
   if pExp <= 0 then return nil end
@@ -365,7 +402,18 @@ local function computeOutput(phys, prof, ctx, d, p)
   local critPct = phys.crit + d.dCritPct + d.dAgi * agiCritSlope
   if critPct < 0 then critPct = 0 end
   if critPct > 100 then critPct = 100 end
-  local mCrit = 1 + (critPct / 100) * (critMult - 1)
+  -- WHITE-SWING CRIT CAP: a dual-wielder's white swings glance, and glancing
+  -- blows cannot crit, so the white share stops gaining at
+  -- 100 - whiteMiss - dodge - glancing. Only the yellow share keeps paying
+  -- above that ceiling, which is why crit stacked past it is worth far less to
+  -- a Fury warrior or a rogue than to a two-hander.
+  local effCritPct = critPct
+  if prof.dualWield then
+    local whiteCritCap = 100 - whiteMiss - dodgePct - (ctx.glancing or 40.0)
+    if whiteCritCap < 0 then whiteCritCap = 0 end
+    effCritPct = (1 - whiteShare) * critPct + whiteShare * math.min(critPct, whiteCritCap)
+  end
+  local mCrit = 1 + (effCritPct / 100) * (critMult - 1)
   if mCrit <= 0 then return nil end
 
   local hastePct = (num(phys.haste) and phys.haste or 0) + d.dHastePct
@@ -475,7 +523,7 @@ function P.judge(candStats, eqStats, spec, totals)
 
   local cand = type(candStats) == "table" and candStats or {}
   local eq   = type(eqStats)   == "table" and eqStats   or {}
-  local pWhy, pCause = checkPair(cand, eq)
+  local pWhy, pCause = checkPair(cand, eq, prof)
   if pWhy ~= nil then return nil, pWhy, pCause end
 
   -- Resolve live hit/expertise overrides from spec (unit tests or live client)
@@ -493,6 +541,18 @@ function P.judge(candStats, eqStats, spec, totals)
   if prof.ranged then
     dAPDirect = dAPDirect + delta(cand, eq, "RangedAttackPower")
   end
+  -- A cat's FeralAttackPower is attack power for the model's purposes: it
+  -- folds into the same /14 AP->DPS term as a plain AttackPower line.
+  if prof.feral == true then
+    dAPDirect = dAPDirect + delta(cand, eq, "FeralAttackPower")
+  end
+  -- Verdict.lua parses bows/guns/crossbows onto "WeaponDps", so a Hunter's
+  -- weapon move usually lands there. "RangedDps" stays as the fallback for a
+  -- caller that spells it that way, consulted only when WeaponDps did not move.
+  local dWeaponDps = delta(cand, eq, "WeaponDps")
+  if prof.ranged and dWeaponDps == 0 then
+    dWeaponDps = delta(cand, eq, "RangedDps")
+  end
   local candD = {
     dAP        = dStr * prof.apPerStr + dAgi * prof.apPerAgi + dAPDirect,
     dAgi       = dAgi,
@@ -500,7 +560,7 @@ function P.judge(candStats, eqStats, spec, totals)
     dCritPct   = delta(cand, eq, "Crit") / P.CRIT_RATING_PER_PCT,
     dExpPct    = delta(cand, eq, "Expertise"),
     dHastePct  = delta(cand, eq, "Haste") / P.HASTE_RATING_PER_PCT,
-    dWeaponDps = delta(cand, eq, prof.ranged and "RangedDps" or "WeaponDps"),
+    dWeaponDps = dWeaponDps,
   }
   local zeroD = { dAP = 0, dAgi = 0, dHitPct = 0, dCritPct = 0, dExpPct = 0, dHastePct = 0, dWeaponDps = 0 }
 

@@ -65,7 +65,12 @@ SF.MAX_SEEK   = 4
 SF.MAX_HELP   = 4
 
 -- Touchstone's documented crit-immunity defense skill (the tank regime tag).
+-- 440 is the RAID cap (boss +3); a dungeon target is level+2, where crit
+-- immunity lands at 435 — the same number the Dec 13 Paladin Warrior blocks
+-- list. Keeping both means the tag never lies about the content in front of
+-- the player.
 SF.DEF_CAP = 440
+SF.DEF_CAP_DUNGEON = 435
 
 -- Model order. The first model that APPLIES to the spec owns the answer; the
 -- models are mutually exclusive by construction (each `applies` resolves a
@@ -250,7 +255,7 @@ local function marginOf(list, key)
   return nil
 end
 
-local function regimeFor(modelName, positive, capped, totals)
+local function regimeFor(modelName, positive, capped, totals, ctxRaw)
   if modelName == "healer" then
     local mp5 = marginOf(positive, "MP5") or marginOf(capped, "MP5") or 0
     local haste = marginOf(positive, "Haste") or marginOf(capped, "Haste") or 0
@@ -259,11 +264,14 @@ local function regimeFor(modelName, positive, capped, totals)
   end
 
   if modelName == "tank" then
+    -- The crit-immunity Defense cap depends on the content: 435 for a
+    -- dungeon target (level+2), 440 for a raid boss (level+3).
+    local defCap = (ctxRaw == "dungeon") and (SF.DEF_CAP_DUNGEON or 435) or SF.DEF_CAP
     local def = type(totals) == "table"
       and type(totals.tank) == "table"
       and num(totals.tank.defense) or nil
     if def ~= nil then
-      if def < SF.DEF_CAP then return "below " .. tostring(SF.DEF_CAP) .. " def" end
+      if def < defCap then return "below " .. tostring(defCap) .. " def" end
       return "crit-immune"
     end
     -- No live defense skill in the totals: read the probe instead. Defense that
@@ -271,7 +279,7 @@ local function regimeFor(modelName, positive, capped, totals)
     -- is met (or the model refused it, in which case this tag is simply nil).
     local m = marginOf(positive, "Defense") or marginOf(capped, "Defense")
     if m == nil then return nil end
-    if m > SF.HELP_MIN then return "below " .. tostring(SF.DEF_CAP) .. " def" end
+    if m > SF.HELP_MIN then return "below " .. tostring(defCap) .. " def" end
     return "crit-immune"
   end
 
@@ -371,7 +379,7 @@ function SF.Evaluate(spec, totals)
     specName = specLabel(spec),
     context = ctxRaw,
     contextLabel = contextLabel(ctxRaw),
-    regime = regimeFor(modelKey, positive, capped, totals),
+    regime = regimeFor(modelKey, positive, capped, totals, ctxRaw),
     seek = seek,
     helpful = helpful,
     capped = capped,
