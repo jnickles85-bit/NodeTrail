@@ -2138,7 +2138,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			if c ~= nil or e ~= nil then
  				-- CARD t_43f8cd6f: a hit/crit difference under one tooltip step is
  				-- the tooltip's own rounding, not a stat the player has — see
-@@ -4201,12 +5023,5697 @@
+@@ -4201,12 +5023,5809 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -2368,6 +2368,30 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +				},
 +				source = "https://www.icy-veins.com/wow-forever/protection-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Protection Warrior leveling stat priority, by Abide. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Protection: Stamina ≈ Defense 440 ≈ Hit 8% ≈ Expertise 6.5% (these four are always at the top; sources order them differently) > Armor > Agility / Crit > Strength > Expertise to 14% > Parry / Dodge / Block Value. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 +			},
++			dungeon = {
++				name = "Protection (Defensive)",
++				kind = "order",
++				context = "dungeon",
++				-- order note: DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Warrior Defensive DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Defensive) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Expertise runs the soft cap at 6.5% then the hard cap at 14%. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.
++				tiers = {
++					{ name = "Stamina", stats = { "Stamina" } },
++					{ name = "Defense", stats = { "Defense" }, capValue = 435, capUnit = "raw" },
++					{ name = "Armor", stats = { "Armor" } },
++					{ name = "Agility", stats = { "Agility" } },
++					{ name = "Defense", stats = { "Defense" }, afterValue = 435, capUnit = "raw" },
++					{ name = "Parry", stats = { "Parry" } },
++					{ name = "Dodge", stats = { "Dodge" } },
++					{ name = "Block Value", stats = { "Block" } },
++					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
++					{ name = "Block Chance", stats = { "BlockChance" } },
++					{ name = "Strength & Attack Power", stats = { "AttackPower", "Strength" } },
++					{ name = "Hit", stats = { "Hit" }, capPercent = 6, hitKind = "melee", ratingPerPercent = 10 },
++					{ name = "Crit", stats = { "Crit" } },
++					{ name = "Expertise", stats = { "Expertise" }, capPercent = 14, afterPercent = 6.5, valueUnit = "percent" },
++					{ name = "Haste", stats = { "Haste" } },
++				},
++				source = "Protection Warrior Defensive dungeon order (Dec 13, 2026): the pack's own Raid (Defensive) list with the level-62 dungeon caps applied — Defense 435, melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures. Order-only; no invented numeric weights.",
++			},
 +		},
 +		prot = {
 +			name = "Protection (Balanced)",
@@ -2416,6 +2440,30 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +				},
 +				source = "https://www.icy-veins.com/wow-forever/protection-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Protection Warrior leveling stat priority, by Abide. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Protection: Stamina ≈ Defense 440 ≈ Hit 8% ≈ Expertise 6.5% (these four are always at the top; sources order them differently) > Armor > Agility / Crit > Strength > Expertise to 14% > Parry / Dodge / Block Value. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 +			},
++			dungeon = {
++				name = "Protection (Balanced)",
++				kind = "order",
++				context = "dungeon",
++				-- order note: DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Warrior Balanced DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Balanced) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Expertise runs the soft cap at 6.5% then the hard cap at 14%. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.
++				tiers = {
++					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
++					{ name = "Stamina", stats = { "Stamina" } },
++					{ name = "Hit", stats = { "Hit" }, capPercent = 6, hitKind = "melee", ratingPerPercent = 10 },
++					{ name = "Expertise", stats = { "Expertise" }, capPercent = 14, afterPercent = 6.5, valueUnit = "percent" },
++					{ name = "Crit", stats = { "Crit" } },
++					{ name = "Armor", stats = { "Armor" } },
++					{ name = "Agility", stats = { "Agility" } },
++					{ name = "Block Value", stats = { "Block" } },
++					{ name = "Strength & Attack Power", stats = { "AttackPower", "Strength" } },
++					{ name = "Defense", stats = { "Defense" }, capValue = 435, capUnit = "raw" },
++					{ name = "Haste", stats = { "Haste" } },
++					{ name = "Defense", stats = { "Defense" }, afterValue = 435, capUnit = "raw" },
++					{ name = "Parry", stats = { "Parry" } },
++					{ name = "Dodge", stats = { "Dodge" } },
++					{ name = "Block Chance", stats = { "BlockChance" } },
++				},
++				source = "Protection Warrior Balanced dungeon order (Dec 13, 2026): the pack's own Raid (Balanced) list with the level-62 dungeon caps applied — Defense 435, melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures. Order-only; no invented numeric weights.",
++			},
 +		},
 +		prot_offensive = {
 +			name = "Protection (Offensive)",
@@ -2463,6 +2511,30 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +					{ name = "Parry & Dodge & Block Value", stats = { "Parry", "Dodge", "Block" } },
 +				},
 +				source = "https://www.icy-veins.com/wow-forever/protection-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Protection Warrior leveling stat priority, by Abide. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Protection: Stamina ≈ Defense 440 ≈ Hit 8% ≈ Expertise 6.5% (these four are always at the top; sources order them differently) > Armor > Agility / Crit > Strength > Expertise to 14% > Parry / Dodge / Block Value. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
++			},
++			dungeon = {
++				name = "Protection (Offensive)",
++				kind = "order",
++				context = "dungeon",
++				-- order note: DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Warrior Offensive DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Offensive) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Expertise runs the soft cap at 6.5% then the hard cap at 14%. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.
++				tiers = {
++					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
++					{ name = "Hit", stats = { "Hit" }, capPercent = 6, hitKind = "melee", ratingPerPercent = 10 },
++					{ name = "Expertise", stats = { "Expertise" }, capPercent = 14, afterPercent = 6.5, valueUnit = "percent" },
++					{ name = "Crit", stats = { "Crit" } },
++					{ name = "Strength & Attack Power", stats = { "AttackPower", "Strength" } },
++					{ name = "Stamina", stats = { "Stamina" } },
++					{ name = "Haste", stats = { "Haste" } },
++					{ name = "Agility", stats = { "Agility" } },
++					{ name = "Block Value", stats = { "Block" } },
++					{ name = "Defense", stats = { "Defense" }, capValue = 435, capUnit = "raw" },
++					{ name = "Armor", stats = { "Armor" } },
++					{ name = "Defense", stats = { "Defense" }, afterValue = 435, capUnit = "raw" },
++					{ name = "Parry", stats = { "Parry" } },
++					{ name = "Dodge", stats = { "Dodge" } },
++					{ name = "Block Chance", stats = { "BlockChance" } },
++				},
++				source = "Protection Warrior Offensive dungeon order (Dec 13, 2026): the pack's own Raid (Offensive) list with the level-62 dungeon caps applied — Defense 435, melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures. Order-only; no invented numeric weights.",
 +			},
 +		},
 +	},
@@ -2557,25 +2629,25 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +				name = "Protection (Defensive)",
 +				kind = "order",
 +				context = "dungeon",
-+				-- order note: DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Paladin DUNGEON order — Wowhead's Forever Protection Balanced list (the pack's own endgame list) adapted to level-62 dungeon bosses, per the Dec 13, 2026 Prot priorities review with Gemini Neon's corrections, adopted by the owner the same day. No source publishes a dungeon-only ordered list; the adaptation moves only what the dungeon caps and the review's rulings move: melee Hit caps at 6% total (level-62), Defense at 435 (level-62 crit immunity), the spell Hit window runs to 11% total, Block Chance stands ahead of Expertise, and Parry / Dodge tie. Intellect stands dead last, below Strength — the exact tail of Wowhead's Balanced list and of the pack's own shipped Raid list, both of which end Strength above Intellect. Both lead sources bury Intellect for Protection (Maxroll ranks it below Agility; Wowhead ranks it last), and the review's first draft, which stood it eighth, was the reviewer's own deviation from both. The owner's first correction (Dec 13, 2026) stood it just above Strength, but that placement failed its acceptance drive: the walk's minor-loss relief forgives a loss only on a profile's LAST tier (Verdict.MINOR_LOSS_BOTTOM_TIERS = 1), so second-from-bottom Intellect still let a 9-point Intellect loss refuse the Jailer's Discarded Chain pair the owner ruled on Dec 8, 2026. The reviewer had assumed lower-tier stats shared softer fence handling rather than forgiveness being gated strictly to the bottom slot — the miss was the reviewer's, caught by the builder — and the owner's Option A ruling of Dec 13, 2026 stands Intellect dead last, restoring the Dec 8 reads through the identical mechanism that produced them, with the Dungeon tail in exact parity with Raid. (A bundled bottom tier tying Intellect with Strength was considered and parked: it stays a possible future follow-up for Dungeon and Raid together, not this list alone.) Defense stands twice, as on the Balanced list: to the cap at fourth, and after the cap behind Agility — a swap is judged at the pre-cap position whenever either side of it is below the cap, and at the post-cap position only when both sides stay capped, so a swap can never quietly drop the tank under crit immunity. Weapon DPS, Spirit, Healing Power and HP5 are unranked, as on the Balanced list.
++				-- order note: DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Paladin Defensive DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Defensive) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Block Chance stands ahead of Expertise, and Parry / Dodge tie. Intellect stands dead last, the Dec 13 baseline. Defense stands twice, as on the Balanced list. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.
 +				tiers = {
 +					{ name = "Stamina", stats = { "Stamina" } },
-+					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage", "HolyPower" } },
-+					{ name = "Hit", stats = { "Hit" }, capPercent = 6, hitKind = "melee", ratingPerPercent = 10 },
 +					{ name = "Defense", stats = { "Defense" }, capValue = 435, capUnit = "raw" },
 +					{ name = "Armor", stats = { "Armor" } },
-+					{ name = "Block Chance", stats = { "BlockChance" } },
-+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
 +					{ name = "Agility", stats = { "Agility" } },
++					{ name = "Block Chance", stats = { "BlockChance" } },
 +					{ name = "Defense", stats = { "Defense" }, afterValue = 435, capUnit = "raw" },
++					{ name = "Spell Damage", stats = { "SpellDamage", "SpellPower", "HolyPower" } },
 +					{ name = "Avoidance", stats = { "Parry", "Dodge" } },
++					{ name = "Hit", stats = { "Hit" }, capPercent = 6, hitKind = "melee", ratingPerPercent = 10 },
++					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
 +					{ name = "Crit", stats = { "Crit" } },
 +					{ name = "Hit", stats = { "Hit" }, capPercent = 11, afterPercent = 6, hitKind = "spell", ratingPerPercent = 10 },
 +					{ name = "Haste", stats = { "Haste" } },
 +					{ name = "Strength", stats = { "Strength" } },
 +					{ name = "Intellect", stats = { "Intellect" } },
 +				},
-+				source = "Protection Paladin dungeon order (Dec 13, 2026): Wowhead's Forever Protection Paladin Balanced list (https://www.wowhead.com/forever/guide/classes/paladin/protection/stat-priority-pve-tank, updated 2026-10-28) adapted to level-62 dungeon bosses — Defense cap 435, melee Hit cap 6% total, spell Hit to 11% total — with Gemini Neon's corrections and the owner's adoption, Dec 13, 2026. DIRECTIONAL: no source publishes a dungeon-only ordered list; the caps are the level-62 figures in Wowhead's cap table. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights.",
++				source = "Protection Paladin Defensive dungeon order (Dec 13, 2026): the pack's own Raid (Defensive) list with the level-62 dungeon caps applied — Defense 435, melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures. Order-only; no invented numeric weights.",
 +			},
 +		},
 +		prot = {
@@ -2713,25 +2785,25 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +				name = "Protection (Offensive)",
 +				kind = "order",
 +				context = "dungeon",
-+				-- order note: DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Paladin DUNGEON order — Wowhead's Forever Protection Balanced list (the pack's own endgame list) adapted to level-62 dungeon bosses, per the Dec 13, 2026 Prot priorities review with Gemini Neon's corrections, adopted by the owner the same day. No source publishes a dungeon-only ordered list; the adaptation moves only what the dungeon caps and the review's rulings move: melee Hit caps at 6% total (level-62), Defense at 435 (level-62 crit immunity), the spell Hit window runs to 11% total, Block Chance stands ahead of Expertise, and Parry / Dodge tie. Intellect stands dead last, below Strength — the exact tail of Wowhead's Balanced list and of the pack's own shipped Raid list, both of which end Strength above Intellect. Both lead sources bury Intellect for Protection (Maxroll ranks it below Agility; Wowhead ranks it last), and the review's first draft, which stood it eighth, was the reviewer's own deviation from both. The owner's first correction (Dec 13, 2026) stood it just above Strength, but that placement failed its acceptance drive: the walk's minor-loss relief forgives a loss only on a profile's LAST tier (Verdict.MINOR_LOSS_BOTTOM_TIERS = 1), so second-from-bottom Intellect still let a 9-point Intellect loss refuse the Jailer's Discarded Chain pair the owner ruled on Dec 8, 2026. The reviewer had assumed lower-tier stats shared softer fence handling rather than forgiveness being gated strictly to the bottom slot — the miss was the reviewer's, caught by the builder — and the owner's Option A ruling of Dec 13, 2026 stands Intellect dead last, restoring the Dec 8 reads through the identical mechanism that produced them, with the Dungeon tail in exact parity with Raid. (A bundled bottom tier tying Intellect with Strength was considered and parked: it stays a possible future follow-up for Dungeon and Raid together, not this list alone.) Defense stands twice, as on the Balanced list: to the cap at fourth, and after the cap behind Agility — a swap is judged at the pre-cap position whenever either side of it is below the cap, and at the post-cap position only when both sides stay capped, so a swap can never quietly drop the tank under crit immunity. Weapon DPS, Spirit, Healing Power and HP5 are unranked, as on the Balanced list.
++				-- order note: DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Paladin Offensive DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Offensive) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Block Chance stands ahead of Expertise, and Parry / Dodge tie. Intellect stands dead last, the Dec 13 baseline. Defense stands twice, as on the Balanced list. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.
 +				tiers = {
-+					{ name = "Stamina", stats = { "Stamina" } },
-+					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage", "HolyPower" } },
++					{ name = "Spell Damage", stats = { "SpellDamage", "SpellPower", "HolyPower" } },
 +					{ name = "Hit", stats = { "Hit" }, capPercent = 6, hitKind = "melee", ratingPerPercent = 10 },
++					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
++					{ name = "Crit", stats = { "Crit" } },
++					{ name = "Stamina", stats = { "Stamina" } },
++					{ name = "Hit", stats = { "Hit" }, capPercent = 11, afterPercent = 6, hitKind = "spell", ratingPerPercent = 10 },
++					{ name = "Haste", stats = { "Haste" } },
 +					{ name = "Defense", stats = { "Defense" }, capValue = 435, capUnit = "raw" },
 +					{ name = "Armor", stats = { "Armor" } },
 +					{ name = "Block Chance", stats = { "BlockChance" } },
-+					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
 +					{ name = "Agility", stats = { "Agility" } },
 +					{ name = "Defense", stats = { "Defense" }, afterValue = 435, capUnit = "raw" },
 +					{ name = "Avoidance", stats = { "Parry", "Dodge" } },
-+					{ name = "Crit", stats = { "Crit" } },
-+					{ name = "Hit", stats = { "Hit" }, capPercent = 11, afterPercent = 6, hitKind = "spell", ratingPerPercent = 10 },
-+					{ name = "Haste", stats = { "Haste" } },
 +					{ name = "Strength", stats = { "Strength" } },
 +					{ name = "Intellect", stats = { "Intellect" } },
 +				},
-+				source = "Protection Paladin dungeon order (Dec 13, 2026): Wowhead's Forever Protection Paladin Balanced list (https://www.wowhead.com/forever/guide/classes/paladin/protection/stat-priority-pve-tank, updated 2026-10-28) adapted to level-62 dungeon bosses — Defense cap 435, melee Hit cap 6% total, spell Hit to 11% total — with Gemini Neon's corrections and the owner's adoption, Dec 13, 2026. DIRECTIONAL: no source publishes a dungeon-only ordered list; the caps are the level-62 figures in Wowhead's cap table. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights.",
++				source = "Protection Paladin Offensive dungeon order (Dec 13, 2026): the pack's own Raid (Offensive) list with the level-62 dungeon caps applied — Defense 435, melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures. Order-only; no invented numeric weights.",
 +			},
 +		},
 +		ret = {
@@ -2912,6 +2984,28 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +				},
 +				source = "docs/forever-l60-stat-priorities-2026-11-29.txt (updated 2026-11-29, fetched 2026-11-29). Mightie's WoW Forever stat priority doc Feral (Bear) Druid leveling stat priority, by Mightie (compiled from ConquestCapped, Icy Veins, Method, mmonster, MythicSim and Wowhead Forever guides). Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Survival: Armor ≈ Stamina > Defense 440 > Agility > Dodge (armor cap 17,265). Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 +			},
++			dungeon = {
++				name = "Feral (Bear, Defensive)",
++				kind = "order",
++				context = "dungeon",
++				-- order note: DIRECTIONAL (Mightie, Dec 13, 2026): the Feral Bear Defensive DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Defensive) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Parry is absent because a bear cannot parry. Bonus Armor is ranked with Armor and Feral AP with Attack Power. Haste stands alone at the bottom so Agility is never the forgiven slot. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.
++				tiers = {
++					{ name = "Stamina", stats = { "Stamina" } },
++					{ name = "Defense", stats = { "Defense" }, capValue = 435, capUnit = "raw" },
++					{ name = "Armor & Bonus Armor", stats = { "Armor", "BonusArmor" } },
++					{ name = "Agility", stats = { "Agility" } },
++					{ name = "Dodge", stats = { "Dodge" } },
++					{ name = "Defense", stats = { "Defense" }, afterValue = 435, capUnit = "raw" },
++					{ name = "Hit", stats = { "Hit" }, capPercent = 6, hitKind = "melee", ratingPerPercent = 10 },
++					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
++					{ name = "Weapon DPS", stats = { "WeaponDps" } },
++					{ name = "Strength", stats = { "Strength" } },
++					{ name = "Attack Power & Feral AP", stats = { "AttackPower", "FeralAttackPower" } },
++					{ name = "Crit", stats = { "Crit" } },
++					{ name = "Haste", stats = { "Haste" } },
++				},
++				source = "Feral Bear Defensive dungeon order (Dec 13, 2026): the pack's own Raid (Defensive) list with the level-62 dungeon caps applied — Defense 435, melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures. Order-only; no invented numeric weights.",
++			},
 +		},
 +		feral_bear_offensive = {
 +			name = "Feral (Bear, Offensive)",
@@ -2949,6 +3043,24 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +					{ name = "Agility & Critical Strike Chance", stats = { "Agility", "Crit" } },
 +				},
 +				source = "docs/forever-l60-stat-priorities-2026-11-29.txt (updated 2026-11-29, fetched 2026-11-29). Mightie's WoW Forever stat priority doc Feral (Bear) Druid leveling stat priority, by Mightie (compiled from ConquestCapped, Icy Veins, Method, mmonster, MythicSim and Wowhead Forever guides). Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Threat: Weapon DPS > Hit 8% > Expertise 6.5% (then to 14%) > Strength > Agility / Crit. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
++			},
++			dungeon = {
++				name = "Feral (Bear, Offensive)",
++				kind = "order",
++				context = "dungeon",
++				-- order note: DIRECTIONAL (Mightie, Dec 13, 2026): the Feral Bear Offensive DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Offensive) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Feral AP is ranked with Attack Power. Haste stands alone at the bottom so Agility is never the forgiven slot. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.
++				tiers = {
++					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
++					{ name = "Hit", stats = { "Hit" }, capPercent = 6, hitKind = "melee", ratingPerPercent = 10 },
++					{ name = "Weapon DPS", stats = { "WeaponDps" } },
++					{ name = "Crit", stats = { "Crit" } },
++					{ name = "Strength", stats = { "Strength" } },
++					{ name = "Agility", stats = { "Agility" } },
++					{ name = "Attack Power & Feral AP", stats = { "AttackPower", "FeralAttackPower" } },
++					{ name = "Weapon Skill", stats = { "WeaponSkill" } },
++					{ name = "Haste", stats = { "Haste" } },
++				},
++				source = "Feral Bear Offensive dungeon order (Dec 13, 2026): the pack's own Raid (Offensive) list with the level-62 dungeon caps applied — Defense 435, melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures. Order-only; no invented numeric weights.",
 +			},
 +		},
 +		resto = {
@@ -7842,7 +7954,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4307,6 +10814,77 @@
+@@ -4307,6 +10926,77 @@
  	return "UNKNOWN", reason .. " (on the " .. which .. " item)"
  end
  
@@ -7920,7 +8032,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- ── CARD t_9d718a77: SILENCE IS NOT "NOTHING THERE" ───────────────────────
  -- The equal-damage-per-second claim is a claim ABOUT THE READ: "these two
  -- weapons are the same" is only sayable over two tooltips that were both
-@@ -4458,6 +11036,24 @@
+@@ -4458,6 +11148,24 @@
  	return CANNOT_EQUIP_LEAD .. "this character cannot use it"
  end
  
@@ -7945,7 +8057,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- `slotWord` (card t_d88b7f28, item 3) is OPTIONAL and is the display word for
  -- the worn slot this pair is judged in ("chest", "legs", "finger"). It is used by
  -- ONE branch — the empty-slot shortcut, gate 6 — so that the reason names the
-@@ -4561,10 +11157,44 @@
+@@ -4561,10 +11269,44 @@
  	return nil
  end
  
@@ -7990,7 +8102,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
  	if not ok then return nil end
  	if type(v) ~= "table" then
-@@ -4586,10 +11216,15 @@
+@@ -4586,10 +11328,15 @@
  	-- §4.4, in ONE place: the survival axis may only speak inside the band.
  	if v.state == "SIDEGRADE" then
  		local sv = survivalVerdict(v.survival)
@@ -8007,7 +8119,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  				reason = reason:sub(1, pos - 1) .. SURVIVAL_SENTENCE[sv]
  					.. reason:sub(pos + #TIE_SENTENCE)
  			end
-@@ -4603,6 +11238,50 @@
+@@ -4603,6 +11350,50 @@
  		reason = reason .. " " .. Verdict.BUFF_WARNING .. "."
  	end
  	return token, reason, v
@@ -8058,7 +8170,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  end
  
  function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals)
-@@ -4652,6 +11331,20 @@
+@@ -4652,6 +11443,20 @@
  	local api = type(apiBySide) == "table" and apiBySide or nil
  	local candWords, candUnmapped = apiSideResolve(api and rawget(api, "candidate"))
  	local wornWords, wornUnmapped = apiSideResolve(api and rawget(api, "worn"))
@@ -8079,7 +8191,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local candStats, candProc, candUnknown =
  		parseSide(candLines, "candidate", candWords)
  	local eqStats,   eqProc,   eqUnknown   =
-@@ -4695,12 +11388,24 @@
+@@ -4695,12 +11500,24 @@
  	--     "eligibility unconfirmed" wording, byte for byte. The secret check
  	--     comes FIRST: a secret value that compares equal to `false` is not a
  	--     decision we are allowed to read, so it stays unconfirmed.
@@ -8105,7 +8217,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			return "UNKNOWN", Verdict.cannotEquipReason(candLines, spec_)
  		end
  		local detail
-@@ -4722,14 +11427,17 @@
+@@ -4722,14 +11539,17 @@
  	--     the empty-slot shortcut (gate 6) and the gate-5 text suppress
  	--     alike: an unclassified stat on the candidate wins in both slot
  	--     states, the same AC-E13(a) placement gate 5 itself has.
@@ -8126,7 +8238,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	--     Runs BEFORE the empty-slot shortcut (gate 6) — AC-E13(a): the
  	--     suppress must win "in both slot states" — and before the armour
  	--     tiebreak (gate 9), so a strictly-higher-armour item carrying an
-@@ -4782,9 +11490,14 @@
+@@ -4782,9 +11602,14 @@
  	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
  	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
  	-- candidate against the class's best and hard-blocked upgrades the player
@@ -8144,7 +8256,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- Unknown lines have already returned, so this does not hide a stat we
  	-- failed to read, and an unreadable WORN material falls through unchanged.
  	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
-@@ -4805,8 +11518,15 @@
+@@ -4805,8 +11630,15 @@
  		if emptySlot then return verdict, reason end
  		local why = Verdict.lowerArmorReason(candLines, eqLines)
  		if why ~= nil then
@@ -8161,7 +8273,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			end
  			return "NOT_UPGRADE", why
  		end
-@@ -4815,11 +11535,11 @@
+@@ -4815,11 +11647,11 @@
  
  	if eqLines == nil and candExplicit and candCanUse == true then
  		if slotName ~= nil then
@@ -8178,7 +8290,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	end
  
  	-- Gate (7) — a slot FILLED by an item whose stats we could not read.
-@@ -4838,8 +11558,10 @@
+@@ -4838,8 +11670,10 @@
  	--     an unverified key in the client's read of the worn item suppresses
  	--     too — the player is not compared against a half-read item, and the
  	--     unknown stat is never priced as the zero it is not.
@@ -8191,7 +8303,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			"a client stat key this addon has not verified")
  	end
  
-@@ -4952,123 +11674,221 @@
+@@ -4952,123 +11786,221 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -8519,7 +8631,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  end
  
  
-@@ -5134,7 +11954,7 @@
+@@ -5134,7 +12066,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -8528,7 +8640,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5548,6 +12368,17 @@
+@@ -5548,6 +12480,17 @@
  -- rogue's own comment in OFF_HAND_BUCKETS since Tier B) was always a class fact.
  function Verdict.offHandHoldsWeapon(spec)
  	if type(spec) ~= "table" or type(spec.class) ~= "string" then return false end
@@ -8546,7 +8658,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local entry = Verdict.OFF_HAND_BUCKETS[spec.class]
  	if type(entry) ~= "table" or type(entry.roles) ~= "table" then return false end
  	return entry.roles.offHandWeapon == true
-@@ -5869,12 +12700,20 @@
+@@ -5869,12 +12812,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -8570,7 +8682,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5933,10 +12772,12 @@
+@@ -5933,10 +12884,12 @@
  		end
  	end
  
@@ -8587,7 +8699,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6499,6 +13340,291 @@
+@@ -6499,6 +13452,291 @@
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
  
@@ -8879,7 +8991,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
  	local wornNumbers = weaponNumbers(wornLines)
-@@ -6553,6 +13679,24 @@
+@@ -6553,6 +13791,24 @@
  			disclosure = " (judged, with " .. table.concat(parts, " and ") .. ")"
  		end
  	end
@@ -8904,7 +9016,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- (card t_1677cd39) The off-hand promotion note, filled in below (before any
  	-- comparison is made) and spent by `answer` — declared HERE because `answer`
  	-- is the ONE place a reason is finalised and Lua closures see only locals
-@@ -6581,12 +13725,24 @@
+@@ -6581,12 +13837,24 @@
  		-- the promotion line concatenates that instead of the removed local; with
  		-- neither fact present it is "" and the bytes are the pre-card ones.
  		if promotionNote ~= "" and tostring(v) == "UPGRADE" then
@@ -8933,7 +9045,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	end
  
  	-- ---- CARD t_1677cd39: A WEAPON THE SPEC CANNOT USE ----------------------
-@@ -6687,6 +13843,256 @@
+@@ -6687,6 +13955,256 @@
  		end
  	end
  
@@ -9190,7 +9302,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6803,14 +14209,19 @@
+@@ -6803,14 +14321,19 @@
  	end
  
  	local api = type(apiBySide) == "table" and apiBySide or nil
@@ -9216,7 +9328,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			"a client stat key this addon has not verified")
  	end
  
-@@ -6902,6 +14313,7 @@
+@@ -6902,6 +14425,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  
@@ -9224,7 +9336,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	if not suppressed and next(eqStats) == nil then
  		-- The worn weapon carries NO stat at all: a KNOWN absence (every line on
  		-- it parsed cleanly, so nothing suppressed and no stat is hidden), not a
-@@ -6952,12 +14364,20 @@
+@@ -6952,12 +14476,20 @@
  	-- t_4590ab7e, item 2); the weights the layer consults are reached through
  	-- class/role/clientRole, which are carried across unchanged.
  	--
@@ -9250,7 +9362,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	return answer(ev, er, ed)
  end
  
-@@ -7134,14 +14554,54 @@
+@@ -7134,14 +14666,54 @@
  --
  -- Returns an array of { word = <stat word>, delta = <candidate - equipped> }.
  -- Neither input table is mutated.
@@ -9306,7 +9418,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  		local c = (cand and cand[word]) or 0
  		local e = (eq   and eq[word])   or 0
  		if c ~= e then out[#out + 1] = { word = word, delta = c - e } end
-@@ -7158,6 +14618,12 @@
+@@ -7158,6 +14730,12 @@
  	end
  	for word in pairs(eq or {}) do
  		if not seen[word] then rest[#rest + 1] = word end
