@@ -427,21 +427,6 @@ function W.PaintNavAll()
   end
 end
 
---- The tab-level painter, kept for the callers that think in tabs: a tab
---- id repaints the nav entries that belong to it.
-function W.PaintTab(id)
-  if id == "touchstone" then
-    W.PaintNav("home")
-    W.PaintNav("upgrades")
-    W.PaintNav("radar")
-    W.PaintNav("log")
-    W.PaintNav("options")
-  else
-    W.PaintNav(id)
-  end
-  return true
-end
-
 --- The window could not be built: say so ONCE, in chat, at the failure.
 --- _Ensure is retried by every open, so without the latch the line would
 --- repeat all session; the standing state lives in W._error, which
