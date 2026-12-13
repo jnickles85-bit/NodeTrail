@@ -180,6 +180,23 @@ do
   check(type(d) == "table" and type(d.unverifiedIgnored) == "table"
     and #d.unverifiedIgnored == 1 and d.unverifiedIgnored[1] == "Fire Resistance",
     "Ret pair detail carries the ignored label as data")
+  -- The same TEXT line on the CANDIDATE side (Ara's review nit on
+  -- group 8): the leg above drives the worn side's printed line;
+  -- the candidate side was previously driven only as an api key
+  -- (§5). The parse is side-agnostic — this leg pins it.
+  local cr = copy(CAND_RAW); cr.RESISTANCE2_NAME = 15
+  local CAND_CHEST_RESIST = { "Cand Hauberk", "Chest  Mail", "150 Armor",
+    "+16 Strength", "+10 Stamina", "+15 Fire Resistance" }
+  local v2, r2, d2 = V.evaluate({ canUse = true, line = CAND_CHEST_RESIST },
+    { line = WORN_CHEST }, spec, apiFor(cr, WORN_RAW), "chest", TOTALS60)
+  check(v2 == "UPGRADE",
+    "Ret resist pair judges with the line on the candidate (got "
+    .. tostring(v2) .. ")")
+  check(r2 == "decided by Strength [Retribution] (ignored: Fire Resistance, not verified)",
+    "candidate-side reason carries the note (got: " .. tostring(r2) .. ")")
+  check(type(d2) == "table" and type(d2.unverifiedIgnored) == "table"
+    and #d2.unverifiedIgnored == 1 and d2.unverifiedIgnored[1] == "Fire Resistance",
+    "candidate-side detail carries the ignored label as data")
 end
 
 -- ── 4. The weapon pair notes on the order branch (W1 shape) ─────────

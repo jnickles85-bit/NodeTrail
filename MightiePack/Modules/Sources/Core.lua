@@ -118,7 +118,9 @@ end
 -- store's _corrupt, keyed by its field name, one chat line says so,
 -- and only then is the field reset. The old shape replaced seen /
 -- observed / the sources table itself silently, and the facts
--- vanished without a trace.
+-- vanished without a trace. Kept values do not nest: corrupting
+-- the same key twice overwrites the first kept value (true at
+-- every _corrupt site; Ara's group-8 review note).
 local function keepSubCorrupt(parent, key, bad, label)
   if type(parent._corrupt) == "table" then
     parent._corrupt[key] = bad

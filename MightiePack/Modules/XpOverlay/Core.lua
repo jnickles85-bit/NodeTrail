@@ -98,6 +98,8 @@ local function featureSettings()
     -- A non-table sub-key gets the root store's discipline (audit
     -- F6 / Hark S3-08): keep the value under _corrupt, say so once,
     -- and only then reset — the old shape replaced it silently.
+    -- Kept values do not nest: corrupting the same key twice
+    -- overwrites the first kept value (Ara's group-8 review note).
     local bad = s.xpOverlay
     s.xpOverlay = {}
     if type(s._corrupt) == "table" then
@@ -750,12 +752,13 @@ function XO.Draw(cachedOnly)
     -- so this draw has nothing honest to paint. Keep the last state
     -- exactly as it stood — no hide, no repaint on numbers we
     -- cannot see — and let the next readable draw pick up from it.
-    if type(prev) == "table" then
-      XO.state = prev
-      return prev
-    end
-    st.reason = "secret"
-    return hide()
+    -- There is no no-prior-state case to handle here: XO.state is
+    -- module-local and only ever holds tables, so prev always is
+    -- one. (Ara's review on group 8: an earlier shape carried a
+    -- "secret" reason + hide fallback for that case — unreachable,
+    -- and dropped rather than left as dead weight.)
+    XO.state = prev
+    return prev
   end
   if type(cur) ~= "number" or type(max) ~= "number" or max <= 0 then
     st.reason = "max-level" -- a zero XP max is the max-level read
