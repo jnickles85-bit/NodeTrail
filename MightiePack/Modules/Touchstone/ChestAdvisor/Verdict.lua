@@ -6879,6 +6879,16 @@ function Verdict.playerHitPercent(kind)
 		if bonus == nil and mod == nil then return nil end
 		return (bonus or 0) + (mod or 0)
 	end
+	-- Ranged: a hunter's own hit rating, then the unified one. The client has
+	-- no separate ranged-hit modifier on Forever, so GetHitModifier is the
+	-- modifier term for every non-spell kind.
+	if kind == "ranged" then
+		local bonus, bSec = firstRatingBonus("CR_HIT_RANGED", "CR_HIT", "CR_HIT_MELEE")
+		local mod, mSec = pcallNumber(GetHitModifier)
+		if bSec or mSec then return nil end
+		if bonus == nil and mod == nil then return nil end
+		return (bonus or 0) + (mod or 0)
+	end
 	local bonus, bSec = firstRatingBonus("CR_HIT_MELEE", "CR_HIT")
 	local mod, mSec = pcallNumber(GetHitModifier)
 	if bSec or mSec then return nil end
@@ -7191,6 +7201,7 @@ local ORDER_STAT_LABEL = {
 	WeaponSpeed = "Weapon Speed",
 	WeaponSkill = "Weapon Skill",
 	AttackPower = "Attack Power",
+	BonusArmor = "Bonus Armor",
 	SpellDamage = "Spell Damage",
 	SpellPower = "Spell Power",
 	SpellPenetration = "Spell Penetration",
@@ -8102,10 +8113,13 @@ local function poolFromTotals(totals, spec)
 		local bd = tonumber(totals.bonusDamage)
 		local critPool = nil
 		local defPool = nil
+		local hitPool = nil
+		local expPool = nil
 		if type(spec) == "table" then
 			local prof = Verdict.profileFor(spec)
 			if type(prof) == "table" and type(prof.tiers) == "table" then
 				local hasSpell, hasPhys, hasDef = false, false, false
+				local hasHit, hasExpertise = false, false
 				for _, tier in ipairs(prof.tiers) do
 					local ts = type(tier) == "table" and type(tier.stats) == "table" and tier.stats or nil
 					if ts then
@@ -8119,6 +8133,10 @@ local function poolFromTotals(totals, spec)
 								hasPhys = true
 							elseif w == "Defense" then
 								hasDef = true
+							elseif w == "Hit" then
+								hasHit = true
+							elseif w == "Expertise" then
+								hasExpertise = true
 							end
 						end
 					end
@@ -8135,9 +8153,17 @@ local function poolFromTotals(totals, spec)
 							critPool = cr
 						end
 					end
-				elseif not hasSpell and not hasDef and totals.stats.Crit == nil
-					and type(totals.physical) == "table" then
-					local pcp = tonumber(totals.physical.crit)
+				elseif (hasPhys or not hasSpell) and not hasDef and totals.stats.Crit == nil then
+					-- PHYSICAL / HYBRID-MELEE CRIT POOL. A Retribution paladin,
+					-- an Enhancement shaman or a warrior ranks Crit, but its
+					-- Crit is melee, not spell, so the spell-crit read above is
+					-- the wrong number and the old `not hasSpell` test left the
+					-- whole family with NO Crit pool at all (every Crit loss
+					-- fenced to nothing). Read the physical crit first, then the
+					-- client's own melee/ranged crit, which readTotals now keeps.
+					local pcp = (type(totals.physical) == "table" and tonumber(totals.physical.crit))
+						or (spec.class == "HUNTER" and tonumber(totals.rangedCrit))
+						or tonumber(totals.meleeCrit)
 					if type(pcp) == "number" and pcp > 0 then
 						local pcr = Verdict.ratingFromPercent("Crit", pcp)
 						if type(pcr) == "number" and pcr > 0 then
@@ -8163,9 +8189,36 @@ local function poolFromTotals(totals, spec)
 						end
 					end
 				end
+				-- HIT POOL (rating units). Hit sits under an uncapped #1 tier
+				-- on most caster and melee lists (Warlock, Elemental, Prot),
+				-- so a small below-cap Hit loss was measured against nothing
+				-- and the pool fence could never forgive it. Populate the
+				-- player's own hit, converted with the SAME rating step the
+				-- stat table uses. Unreadable (nil) stays nil: a pool this
+				-- module cannot measure is not invented.
+				if hasHit and totals.stats.Hit == nil then
+					local hitKind = "melee"
+					if spec.class == "HUNTER" then
+						hitKind = "ranged"
+					elseif hasSpell and not hasPhys and not hasDef then
+						hitKind = "spell"
+					end
+					local hp = Verdict.currentCapPercent("Hit", spec, hitKind)
+					if type(hp) == "number" and hp > 0 then
+						local hr = Verdict.ratingFromPercent("Hit", hp)
+						if type(hr) == "number" and hr > 0 then hitPool = hr end
+					end
+				end
+				-- EXPERTISE POOL (percent). Expertise is a percent stat, so its
+				-- pool is the player's current percent as-is.
+				if hasExpertise and totals.stats.Expertise == nil then
+					local ep = Verdict.currentCapPercent("Expertise", spec)
+					if type(ep) == "number" and ep > 0 then expPool = ep end
+				end
 			end
 		end
-		if bh == nil and bd == nil and critPool == nil and defPool == nil then
+		if bh == nil and bd == nil and critPool == nil and defPool == nil
+			and hitPool == nil and expPool == nil then
 			live = totals.stats
 		else
 			local out = {}
@@ -8174,6 +8227,8 @@ local function poolFromTotals(totals, spec)
 			if bd ~= nil then out.SpellDamage = bd end
 			if critPool ~= nil then out.Crit = critPool end
 			if defPool ~= nil then out.Defense = defPool end
+			if hitPool ~= nil then out.Hit = hitPool end
+			if expPool ~= nil then out.Expertise = expPool end
 			live = out
 		end
 	end
@@ -11032,6 +11087,27 @@ local function survivalVerdict(s)
 	return nil
 end
 
+-- HEALER v1 COMBINED-LINE STRIP. The parser lands "damage and healing ... by
+-- up to N" as Healing N AND SpellDamage N, and a 1/3 split as Healing 3N +
+-- SpellDamage N. Arbitration.judge reads a moving SpellDamage as a stat it does
+-- not price and declines the pair — so every combined-spell-line healer item
+-- went unjudged. The SpellDamage half of a combined line is the same budget as
+-- the Healing half, so strip it where it does not EXCEED the side's own Healing.
+-- Arbitration.lua stays pristine in the COPY lane; a pure or excess-SpellDamage
+-- line keeps moving and keeps declining, which is the honest answer for a stat
+-- the healer model genuinely does not price.
+function Verdict.stripCombinedSpellDamage(stats)
+	if type(stats) ~= "table" then return stats end
+	local sd = tonumber(stats.SpellDamage)
+	if sd == nil then return stats end
+	local heal = tonumber(stats.Healing) or 0
+	if sd > heal then return stats end
+	local out = {}
+	for k, v in pairs(stats) do out[k] = v end
+	out.SpellDamage = nil
+	return out
+end
+
 function Verdict.arbitrate(candStats, eqStats, spec, totals)
 	if type(totals) ~= "table" then return nil end
 	local A = rawget(_G, "Arbitration")
@@ -11044,6 +11120,10 @@ function Verdict.arbitrate(candStats, eqStats, spec, totals)
 	if Verdict.spellPowerHealsFor(spec) then
 		candStats = Verdict.foldSpellPowerIntoHealing(candStats)
 		eqStats = Verdict.foldSpellPowerIntoHealing(eqStats)
+		-- ... and the same reasoning one step further: a combined spell line's
+		-- SpellDamage half is that same budget, not an unpriced extra.
+		candStats = Verdict.stripCombinedSpellDamage(candStats)
+		eqStats = Verdict.stripCombinedSpellDamage(eqStats)
 	end
 	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
 	if not ok then return nil end
@@ -12218,6 +12298,17 @@ end
 -- rogue's own comment in OFF_HAND_BUCKETS since Tier B) was always a class fact.
 function Verdict.offHandHoldsWeapon(spec)
 	if type(spec) ~= "table" or type(spec.class) ~= "string" then return false end
+	-- A Fury warrior dual-wields the same way a rogue does, so its off hand
+	-- holds a weapon. The class bucket says otherwise for WARRIOR (a Protection
+	-- warrior's off hand holds a shield), and that bucket is the right answer
+	-- for every other warrior spec — so the spec decides it, not the class.
+	if spec.class == "WARRIOR" then
+		if spec.weightsKey == "fury" then return true end
+		if type(spec.name) == "string" and Verdict.substantiated(spec)
+			and spec.name:lower():find("fury", 1, true) then
+			return true
+		end
+	end
 	local entry = Verdict.OFF_HAND_BUCKETS[spec.class]
 	if type(entry) ~= "table" or type(entry.roles) ~= "table" then return false end
 	return entry.roles.offHandWeapon == true
