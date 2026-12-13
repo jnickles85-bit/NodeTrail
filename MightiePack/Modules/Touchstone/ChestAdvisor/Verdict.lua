@@ -8519,6 +8519,28 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				for _, w in ipairs(forgivenLoss) do
 					local loss = (tonumber(eqPre[w]) or 0) - (tonumber(candPre[w]) or 0)
 					local p = poolShare(fencePool, w)
+					if type(p) ~= "number" or p <= 0 then
+						-- A FLOORED WORD MUST NOT TAKE ANOTHER WORD'S POOL WITH IT.
+						-- fencePool is `pool` minus the floored words (see its build
+						-- above), and poolShare resolves a SpellPower loss against the
+						-- SpellDamage pool. So flooring a 1-2 point SpellDamage loss
+						-- removed the very entry an 18-point SpellPower loss is
+						-- measured by: above its own minimum of 11, it still found no
+						-- pool, contributed no term, and the pair read UPGRADE — an
+						-- above-floor loss riding unmeasured as a side effect of a
+						-- floored sibling (Bruce's 12-pair finding on #314).
+						--
+						-- The restore is for the pool ANOTHER word needs, and only for
+						-- a loss that must be measured at all: one ABOVE its own
+						-- minimum. A loss at or below the minimum stays unmeasured
+						-- whether or not it was formally floored (a SpellPower loss
+						-- with no pool never reaches the floor at all), so it still
+						-- contributes no term here and the reverse tier still receives
+						-- the reduced pool.
+						if loss > Verdict.poolFenceMinLoss(w, Verdict.playerLevel(spec)) then
+							p = poolShare(pool, w)
+						end
+					end
 					if loss > 0 and type(p) == "number" and p > 0 then
 						terms[#terms + 1] = { word = w, loss = loss, pool = p }
 					end
