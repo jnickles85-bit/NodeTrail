@@ -7671,6 +7671,82 @@ end
 Verdict.POOL_FENCE_NUM = 1
 Verdict.POOL_FENCE_DEN = 10
 
+-- THE POOL FENCE'S FLOOR (Jeremy, Dec 13, 2026, on Gemini Neon's
+-- design — "tiny losses should be ignored by the 10% safety check").
+-- The fence above is purely proportional, and a pure percentage
+-- breaks down whenever a stat lives on one or two items: losing the
+-- only +5 Defense piece you own reads as a 100% wipeout of the pool,
+-- though 5 Defense is 0.2% crit reduction and nowhere near worth
+-- turning down +10 Stamina. So the fence now triggers only when the
+-- loss clears BOTH tests: more than the fence fraction of the pool
+-- AND more than the word's minimum loss below. A loss at or below
+-- the minimum is treated as UNMEASURED — forgiven at the fence, and
+-- the word rides out of the set-aside in a floored set so the two
+-- mechanisms that re-weigh a forgiven loss against its pool (the
+-- gain fence's sum and the reverse tier) measure it exactly as they
+-- measure a loss with no pool read: not counted, and it does not
+-- demote. The mirror fence, the leveling veto and the walk keep the
+-- pool as it arrived; the floor reaches no further than the
+-- measurements of the losses it forgave.
+--
+-- The minimums are per family, in the word's own pool unit, stated
+-- at level 60 and scaled down for the road: minLoss(word, level) =
+-- max(1, round(anchor * scaler / 10)) with scaler = max(3,
+-- floor(level / 6)), capped at 10 — the full anchor at 60, three
+-- tenths of it at 18 and below, because +5 is huge at level 15 and
+-- trivial at 55. The anchors (midpoints of the ruled ranges):
+-- Defense 9 (ignores incidental +5 greens, protects real tank
+-- pieces at +10 to +20); the primaries 7; the spell family 11
+-- (roughly one small green's worth against real +15 to +40 pieces);
+-- Armor 100 (the total pool is so large the proportional arm
+-- governs there anyway); Expertise 1 and WeaponDps 1, those words'
+-- own ~1-unit grain (Expertise pools are percents, not ratings —
+-- PERCENT_TO_RATING has no factor for it). The rating family has
+-- no entry of its own: its anchor IS the parser's own multiplier
+-- (Verdict.PERCENT_TO_RATING — Hit 10, Crit 14, Haste 10, Dodge 12,
+-- Parry 15, BlockChance 5), so ~1% of the stat is the minimum and
+-- the table cannot drift from the conversions the parser already
+-- applies. WeaponSkill takes Defense's anchor (a raw skill-point
+-- word like Defense). Any word no family names — AttackPower,
+-- RangedAttackPower, Block (value), MP5, HP5, the resistances, and
+-- any word a future list ranks — takes the primary anchor (7): no
+-- word that can reach the fence falls through with no floor.
+Verdict.POOL_FENCE_MIN_LOSS = {
+	Defense = 9,
+	Strength = 7, Agility = 7, Intellect = 7, Stamina = 7, Spirit = 7,
+	SpellPower = 11, SpellDamage = 11, Healing = 11,
+	HolyPower = 11, FirePower = 11, FrostPower = 11, ShadowPower = 11,
+	ArcanePower = 11, NaturePower = 11, SpellPenetration = 11,
+	Armor = 100,
+	Expertise = 1,
+	WeaponDps = 1,
+	WeaponSkill = 9,
+}
+Verdict.POOL_FENCE_MIN_LOSS_DEFAULT = 7
+
+--- The pool fence's minimum loss for `word` at `level`, in the
+--- word's own pool unit: the level-60 anchor scaled by the level
+--- scaler above. An unreadable level takes the smallest scaler —
+--- the floor shrinks toward the pre-floor behaviour rather than
+--- forgiving on a guess, the fences' fail-closed habit.
+function Verdict.poolFenceMinLoss(word, level)
+	local anchor = Verdict.POOL_FENCE_MIN_LOSS[word]
+	if type(anchor) ~= "number" then
+		anchor = tonumber(Verdict.PERCENT_TO_RATING[word])
+			or Verdict.POOL_FENCE_MIN_LOSS_DEFAULT
+	end
+	local scaler = 3
+	local lvl = tonumber(level)
+	if type(lvl) == "number" and lvl >= 1 then
+		scaler = math.floor(lvl / 6)
+		if scaler < 3 then scaler = 3 end
+		if scaler > 10 then scaler = 10 end
+	end
+	local v = math.floor(anchor * scaler / 10 + 0.5)
+	if v < 1 then v = 1 end
+	return v
+end
+
 -- THE GAIN FENCE (Mightie, Dec 3, 2026, on Bruce's recommendation —
 -- his own pair: a +34 Healing Power sword against his equipped +30
 -- hammer read Upgrade on a +4 gain while giving up Intellect, Spirit,
@@ -7925,7 +8001,12 @@ end
 --- and the list it set aside. With `pool` (the snapshot's primary stats,
 --- keyed by stat word), the pool fence keeps any forgiveness-direction
 --- loss larger than the fence fraction of its pool in the walk; the
---- blocked entries ride out as the fourth return.
+--- blocked entries ride out as the fourth return. The fifth return is
+--- the floored set ({ [word] = true }): the losses the fence's floor
+--- forgave as unmeasured (see Verdict.POOL_FENCE_MIN_LOSS), named so
+--- the caller can keep them unmeasured for the gain fence and the
+--- reverse tier, the two mechanisms that re-weigh a forgiven loss
+--- against its pool.
 function Verdict.setAsideProfileDominance(cand, eq, profile, level, pool)
 	local m = Verdict.profileDominance(profile, level)
 	if type(m) ~= "table" or type(pool) ~= "table" then
@@ -7933,6 +8014,7 @@ function Verdict.setAsideProfileDominance(cand, eq, profile, level, pool)
 	end
 	local num = tonumber(Verdict.POOL_FENCE_NUM) or 1
 	local den = tonumber(Verdict.POOL_FENCE_DEN) or 10
+	local floored = nil
 	local function fenceFn(w, cd, ed, byWord, cw, ew)
 		if cw <= ew then return nil end -- forgiveness direction only
 		if cd >= ed then return nil end -- a loss for the candidate
@@ -7967,11 +8049,23 @@ function Verdict.setAsideProfileDominance(cand, eq, profile, level, pool)
 		if type(p) ~= "number" or p <= 0 then return nil end
 		local loss = ed - cd
 		if loss * den > p * num then
+			-- THE FLOOR (see Verdict.POOL_FENCE_MIN_LOSS): at or
+			-- below the word's minimum loss the share is not
+			-- believed, however large it reads against a tiny
+			-- pool — the loss is forgiven here, and the word is
+			-- recorded in the floored set so it stays unmeasured
+			-- for the gain fence and the reverse tier.
+			if loss <= Verdict.poolFenceMinLoss(w, level) then
+				floored = floored or {}
+				floored[w] = true
+				return nil
+			end
 			return { word = w, by = byWord, loss = loss, pool = p }
 		end
 		return nil
 	end
-	return setAsideWithMap(cand, eq, m, fenceFn)
+	local c2, e2, setAside, blocked = setAsideWithMap(cand, eq, m, fenceFn)
+	return c2, e2, setAside, blocked, floored
 end
 
 --- The stat pools a totals snapshot carries, or nil when there is none
@@ -8229,9 +8323,26 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 	cand, eq, forgiven = Verdict.setAsideDominated(cand, eq, spec)
 	-- The top-stat rollout: the profile-derived set-aside, through the same
 	-- loop, its list merged into the same disclosure.
-	local profileForgiven, profileFenced
-	cand, eq, profileForgiven, profileFenced = Verdict.setAsideProfileDominance(
+	local profileForgiven, profileFenced, profileFloored
+	cand, eq, profileForgiven, profileFenced, profileFloored =
+		Verdict.setAsideProfileDominance(
 		cand, eq, profile, Verdict.playerLevel(spec), pool)
+	-- The pool the gain fence and the reverse tier measure against:
+	-- the snapshot's pools with every floor-forgiven word removed, so
+	-- a loss the pool fence's floor treated as unmeasured stays
+	-- unmeasured for the two mechanisms that would otherwise re-weigh
+	-- it by its share of that pool (a 5-of-5 Defense loss is a 100%
+	-- share to both, the artefact the floor ruling rejects). The
+	-- mirror fence, the leveling veto, the fence extension and the
+	-- walk keep the pool as it arrived — the floor is the pool
+	-- fence's ruling, and it reaches no further than the
+	-- measurements of the losses it forgave.
+	local fencePool = pool
+	if type(profileFloored) == "table" and type(pool) == "table" then
+		fencePool = {}
+		for k, x in pairs(pool) do fencePool[k] = x end
+		for w in pairs(profileFloored) do fencePool[w] = nil end
+	end
 	if profileForgiven then
 		if forgiven then
 			for _, entry in ipairs(profileForgiven) do
@@ -8284,7 +8395,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			local measured, small = 0, true
 			local nameWord, nameGain, namePool = nil, nil, nil
 			for _, w in ipairs(domGain) do
-				local p = poolShare(pool, w)
+				local p = poolShare(fencePool, w)
 				local g = (tonumber(candPre[w]) or 0) - (tonumber(eqPre[w]) or 0)
 				if type(p) == "number" and p > 0 and g > 0 then
 					measured = measured + 1
@@ -8308,7 +8419,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				local terms = {}
 				for _, w in ipairs(forgivenLoss) do
 					local loss = (tonumber(eqPre[w]) or 0) - (tonumber(candPre[w]) or 0)
-					local p = poolShare(pool, w)
+					local p = poolShare(fencePool, w)
 					if loss > 0 and type(p) == "number" and p > 0 then
 						terms[#terms + 1] = { word = w, loss = loss, pool = p }
 					end
@@ -9092,7 +9203,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 		end
 		return reverseTier, reverseTierLift
 	end
-	local reverseTier, reverseTierLift = computeReverseTier(candPre, eqPre, pool)
+	local reverseTier, reverseTierLift = computeReverseTier(candPre, eqPre, fencePool)
 	-- THE NEGATED PAIR'S LIFT, probed lazily and once per pair: the
 	-- mirror fence's upgrade tier asks (in the finish funnel) whether
 	-- the pair with its sides swapped is demoted by this tier and
@@ -9111,9 +9222,9 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 		if not negLiftDone then
 			negLiftDone = true
 			local negPool = nil
-			if type(pool) == "table" then
+			if type(fencePool) == "table" then
 				negPool = {}
-				for w, v in pairs(pool) do
+				for w, v in pairs(fencePool) do
 					negPool[w] = v + ((tonumber(candPre[w]) or 0)
 						- (tonumber(eqPre[w]) or 0))
 				end
