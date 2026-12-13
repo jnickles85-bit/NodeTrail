@@ -558,11 +558,29 @@ local function onEvent(_, ev)
     return
   end
   if ev == "PLAYER_REGEN_ENABLED" then
-    if LR._refreshDeferred then
+    -- Re-judge unconditionally, not only when a draw was deferred: a
+    -- badge stamped during the combat/secrecy window may have been
+    -- judged on lines the structured read withheld (a secret field is
+    -- dropped whole, so a priced loss on the worn side may not have
+    -- existed in that judgement at all). Combat ending closes the
+    -- window, so revisit the badges whether or not a draw ever failed.
+    -- When the feature is off and nothing is deferred, stay silent,
+    -- exactly as before.
+    if LR._refreshDeferred or LR.Enabled() then
       LR._refreshDeferred = false
       LR.InstallHooks()
       LR.Refresh()
     end
+    return
+  end
+  if ev == "GET_ITEM_INFO_RECEIVED" or ev == "ITEM_DATA_LOAD_RESULT" then
+    if not LR.Enabled() then return end
+    -- Item data arriving can complete a read that was partial when the
+    -- roll opened -- the same pair of events ChestAdvisor's own rescan
+    -- listens for (its B11 fix). Re-judge on the same debounce shape:
+    -- scheduleRefresh's generation counter collapses a per-item burst
+    -- into one pass, at the rescan's own 0.10s delay.
+    scheduleRefresh(0.10)
     return
   end
   if not LR.Enabled() then return end
@@ -584,6 +602,7 @@ function LR.EnableRuntime()
     for _, ev in ipairs({
       "START_LOOT_ROLL", "CANCEL_LOOT_ROLL", "LOOT_ROLLS_COMPLETE",
       "PLAYER_EQUIPMENT_CHANGED", "PLAYER_REGEN_ENABLED",
+      "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT",
     }) do
       pcall(events.RegisterEvent, events, ev)
     end
