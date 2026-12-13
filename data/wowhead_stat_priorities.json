@@ -957,18 +957,19 @@
       "url": "https://www.wowhead.com/forever/guide/classes/druid/feral/stat-priority-pve-tank",
       "author": "L0uki",
       "reviewed_by": null,
-      "updated": "2026-11-26",
+      "updated": "2026-12-06",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "captured+owner-defect",
       "heading": "Feral Druid Tank Stat Priority in WoW Forever — Defensive Priority",
       "intro": "With limited information at hand about level 60 content, definite stat priorities cannot be established. That said, the priorities listed below offer a safe, reliable starting point suited to a wide range of encounters and scenarios. The defensive priorities emphasize a druid's ability to build up a huge effective health pool, which is further embellished by reaching 440 defense, effectively preventing critical strikes. This gearing approach limits worst-case events while accepting slightly worse average-case performance. Similarly, the offensive priority seeks to limit misses, dodges, and parries before stacking straight damage: since many of our abilities carry a threat modifier, the raw value matters less---as long as the ability connects.",
       "verbatim": [
         "1. Stamina",
-        "2. Defense until 440",
+        "2. Defense (<440 Skill, Thick Hide)",
         "3. Armor",
-        "4. Agility",
-        "5. Avoidance",
-        "6. Defense after 440"
+        "4. Defense (>440, Thick Hide)",
+        "5. Agility",
+        "6. Avoidance",
+        "7. Defense (Otherwise)"
       ],
       "tiers": [
         [
@@ -981,25 +982,22 @@
           "Armor"
         ],
         [
+          "Defense"
+        ],
+        [
           "Agility"
         ],
         [
-          "Avoidance"
+          "Dodge"
         ],
         [
           "Defense"
         ]
       ],
       "caps": {
-        "Defense": "440",
-        "Armor": "17265"
+        "Defense": "440"
       },
-      "notes": [
-        "Separate page from Feral DPS (Cat). Defensive and Offensive lists only — no Balanced list.",
-        "No separate numbered leveling list. Spell Power is called a niche leveling/dungeon benefit via Thorns, not pursued at max level.",
-        "Hit aim is the 8% melee cap. Expertise soft cap 6.5% (dodge), hard cap 14% (parry). Armor is useful up to the armor cap of 17,265. Weapon speed is largely irrelevant (Bear Form is a fixed 2.5s before Haste).",
-        "Offensive list item 6 and item 8 are both 'Strength' on the live page. Recorded verbatim; likely a typo."
-      ],
+      "notes": "Fresh capture of the same page (updated 2026-12-06): the guide now prints a different Defensive order than the 2026-11-11 capture this record previously held. Prior verbatim: 1. Stamina | 2. Defense until 440 | 3. Armor | 4. Agility | 5. Avoidance | 6. Defense after 440 DEFECT (owner-adopted, ruling 2026-12-13): the page's tier 6 'Avoidance' is captured verbatim above, but a bear cannot parry, so this record ranks it as Dodge only. Nothing else in the captured order is altered. Wowhead's original verbatim is preserved in this record.",
       "leveling_variant": "none",
       "change_since_2026_11_11": "Page date moved to 2026/11/26; the Defensive list is word-for-word the same as Nov 11 (only the Offensive list changed)."
     },
@@ -1011,24 +1009,24 @@
       "url": "https://www.wowhead.com/forever/guide/classes/druid/feral/stat-priority-pve-tank",
       "author": "L0uki",
       "reviewed_by": null,
-      "updated": "2026-11-26",
+      "updated": "2026-12-06",
       "fetched": "2026-11-29",
       "status": "captured",
       "heading": "Feral Druid Tank Stat Priority in WoW Forever — Offensive Priority",
       "intro": "With limited information at hand about level 60 content, definite stat priorities cannot be established. That said, the priorities listed below offer a safe, reliable starting point suited to a wide range of encounters and scenarios. The defensive priorities emphasize a druid's ability to build up a huge effective health pool, which is further embellished by reaching 440 defense, effectively preventing critical strikes. This gearing approach limits worst-case events while accepting slightly worse average-case performance. Similarly, the offensive priority seeks to limit misses, dodges, and parries before stacking straight damage: since many of our abilities carry a threat modifier, the raw value matters less---as long as the ability connects.",
       "verbatim": [
-        "1. Reduced Chance to Be Dodged/Parried",
+        "1. Expertise (Reduced Chance to be Dodged/Parried)",
         "2. Hit",
         "3. Crit",
         "4. Haste",
-        "5. Feral Combat Skill",
-        "6. Weapon DPS",
-        "7. Strength",
-        "8. Agility"
+        "5. Weapon DPS",
+        "6. Strength",
+        "7. Agility",
+        "8. Feral Combat Skill"
       ],
       "tiers": [
         [
-          "Reduced Chance to Be Dodged/Parried"
+          "Expertise"
         ],
         [
           "Hit"
@@ -1040,9 +1038,6 @@
           "Haste"
         ],
         [
-          "Feral Combat Skill"
-        ],
-        [
           "Weapon DPS"
         ],
         [
@@ -1050,6 +1045,9 @@
         ],
         [
           "Agility"
+        ],
+        [
+          "Feral Combat Skill"
         ]
       ],
       "caps": {
@@ -1057,9 +1055,7 @@
         "Expertise (soft)": "6.5% (dodge)",
         "Expertise (hard)": "14% (parry)"
       },
-      "notes": [
-        "The page now includes a WoWSims Pawn string (numeric weights). Not copied, per the no-weights rule."
-      ],
+      "notes": "Fresh capture of the same page (updated 2026-12-06): the guide now prints a different Offensive order than the 2026-11-11 capture this record previously held. Prior verbatim: 1. Reduced Chance to Be Dodged/Parried | 2. Hit | 3. Crit | 4. Haste | 5. Feral Combat Skill | 6. Weapon DPS | 7. Strength | 8. Agility",
       "leveling_variant": "none",
       "change_since_2026_11_11": "Reduced Dodged/Parried is now #1 (was #2, Hit was #1); Crit now above Haste; 'Feral Combat Skill' added at #5; the duplicate trailing 'Strength' is gone (8 items, ends with Agility)."
     },
