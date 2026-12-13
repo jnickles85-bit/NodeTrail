@@ -221,7 +221,9 @@ do
     nil, "Chest", TOTALS_MELEE)
   check(vFury == "TRADE_OFF", "C. Fury Warrior +1% Crit vs +40 Str (with totals) is TRADE_OFF (got " .. tostring(vFury) .. ")")
 
-  -- Prot Paladin: Defense fenced below 440 AND leveling SP beats Defense
+  -- Prot Paladin: Defense fenced below 440; leveling SP against Defense
+  -- trades since the Dec 13, 2026 list put Defense third (was: SP won
+  -- outright while Defense stood last)
   local protPalBelow = { class = "PALADIN", weightsKey = "prot_defensive", context = "raid", level = 60, playerDefense = 410 }
   local vPPDef = V.evaluate(stam1, def15, protPalBelow, nil, "Chest", TOTALS_TANK)
   check(vPPDef == "TRADE_OFF",
@@ -230,7 +232,7 @@ do
     { "Spell Plate", "Plate", "500 Armor", "+15 Stamina", "Equip: Increases damage and healing done by magical spells and effects by up to 24." },
     { "Def Plate",   "Plate", "500 Armor", "+15 Stamina", "Equip: Increased Defense +10." },
     { class = "PALADIN", weightsKey = "prot", context = "leveling", level = 42, playerDefense = 220 }, nil, "Chest")
-  check(vPPLvl == "UPGRADE", "C. Prot Paladin L42 leveling prefers Spell Power over Defense (got " .. tostring(vPPLvl) .. ")")
+  check(vPPLvl == "TRADE_OFF", "C. Prot Paladin L42 leveling: Spell Power over Defense is a Trade-off (got " .. tostring(vPPLvl) .. ")")
 
   -- Enhancement Shaman: Hit cap caveat preserved & Crit vs +40 Str fenced
   local vEnh, rEnh = V.evaluate(

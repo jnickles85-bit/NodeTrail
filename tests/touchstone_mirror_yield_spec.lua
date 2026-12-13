@@ -75,8 +75,39 @@
 --      loss — before this commit; they now read "Upgrade, decided
 --      by Intellect", the gain that qualified, in both contexts.
 --
--- The corpora are the doctrine grid (109,440 pairs) and the off-grid
--- sweep (55,702 pairs, adversarial families and the Jailer control
+-- RE-PINNED, THEN RESTORED (Prot priorities Part 1, Dec 13, 2026).
+-- The Dec 13 package's first cut flipped what the named pair reads,
+-- without touching the yield machinery this spec exists to pin:
+--   * The three Protection packs resolve a DUNGEON list now (pin 4's
+--     context), and on the first cut Intellect stood eighth there,
+--     not last — the Chain's −9 Intellect was no minor loss, the
+--     walk refused it ("more than a tenth"), and the Chain read a
+--     plain Trade-off, while the Sash read the mirror tier's own
+--     Upgrade by Intellect.
+--   * PALADIN.tank's Armor price fell 0.35 -> 0.08 in the same
+--     package, under the B-floor the Intellect loss sets (0.2): even
+--     on the unchanged Raid list the Chain's lift no longer fired
+--     (pinned in touchstone_reverse_tier_bfloor_spec §1c).
+-- The owner ruled the same day to KEEP his Dec 8, 2026 ruling on
+-- this pair: the Armor price reverted to 0.35 (the cut was premised
+-- on the price being inert; this tier spends it), and Intellect on
+-- the Dungeon list moved down — first to just above Strength, which
+-- still failed, because minor-loss relief forgives only a profile's
+-- LAST tier (Verdict.MINOR_LOSS_BOTTOM_TIERS = 1); the owner's
+-- Option A ruling then stood it dead last, below Strength, the
+-- exact tail the Raid list ships. Pin 4 below therefore carries
+-- the pair's ORIGINAL reads, restored: the Chain an Upgrade decided
+-- by "Stamina & Armor" and the Sash a Trade-off (with the yield
+-- mark at the live-shaped totals), in both pool shapes. Pins 1–3,
+-- 5 and 6 are unchanged — the antisymmetry populations, the 29-pair
+-- fixture and the zero decided-by violations all hold over the
+-- rebuilt corpora. The corpus census moved with the profiles the
+-- corpora are constructed from (a dungeon list where the endgame
+-- list stood; two fewer priced words on PALADIN.tank): the grid is
+-- 107,136 pairs and the sweep 57,322.
+--
+-- The corpora are the doctrine grid (107,136 pairs) and the off-grid
+-- sweep (57,322 pairs, adversarial families and the Jailer control
 -- included), constructed exactly as the analysis harnesses construct
 -- them. Measured on the built code: 1,837 verdicts change against
 -- the B-floor-only build (59 grid + 1,778 sweep), every one a
@@ -510,10 +541,10 @@ end
 -- ═══════════════════════════════════════════════════════════════════
 -- THE CORPUS ASSERTIONS
 -- ═══════════════════════════════════════════════════════════════════
-check(caseCount.grid == 109440,
-  "grid corpus construction: 109,440 cases (got " .. caseCount.grid .. ")")
-check(caseCount.sweep == 55702,
-  "sweep corpus construction: 55,702 cases (got " .. caseCount.sweep .. ")")
+check(caseCount.grid == 107136,
+  "grid corpus construction: 107,136 cases (got " .. caseCount.grid .. ")")
+check(caseCount.sweep == 57322,
+  "sweep corpus construction: 57,322 cases (got " .. caseCount.sweep .. ")")
 check(classACount == 0,
   "decided-by property: no Upgrade names a stat the candidate loses "
   .. "(got " .. classACount .. " across the corpora)")
@@ -555,7 +586,11 @@ local PPROF = V.profileFor(PSPEC)
 check(type(PPROF) == "table", "the Protection (Balanced) profile resolves")
 
 -- Snapshot pools (the L41 anchors fixture): the Chain lifts, the Sash
--- never mirror-promotes at this pool, so nothing yields.
+-- never mirror-promotes at this pool, so nothing yields. These are
+-- the Dec 8, 2026 ruled reads, restored by the owner's Dec 13, 2026
+-- ruling after the Dec 13 package's first cut flipped them (see the
+-- header note): ARMOR back at 0.35 and Intellect at the bottom of
+-- the Dungeon list put the pair back exactly here.
 do
   local JPOOL = { Strength = 108, Agility = 45, Stamina = 140, Intellect = 89,
     Spirit = 83, Armor = 955, Defense = 205, Crit = 90, MP5 = 20, Hit = 40,
@@ -576,7 +611,9 @@ end
 -- Live-shaped totals (the owner's, from the diagnosis: Chain-equipped
 -- Intellect 57, Sash-equipped 66; the Armor totals move with the worn
 -- piece, 955 against 1048): the forward direction lifts, and the
--- reverse direction's mirror conversion YIELDS.
+-- reverse direction's mirror conversion YIELDS — the Dec 8, 2026
+-- ruled reads, restored by the Dec 13, 2026 ruling (see the header
+-- note).
 do
   local function livePool(intellect, armor)
     return { Strength = 108, Agility = 45, Stamina = 140,

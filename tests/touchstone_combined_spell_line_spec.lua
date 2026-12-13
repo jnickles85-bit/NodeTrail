@@ -291,21 +291,29 @@ do
 
   -- Through the weighted seam (the legacy comparator, the reprice
   -- spec's instrument): the worn helm is split (+80 Healing /
-  -- +27 Spell Damage, +5 Defense); the candidates are combined.
+  -- +27 Spell Damage, +2 Defense); the candidates are combined.
   -- WIN is the control — combined 38 nets +11 Spell Damage, and
   -- the weighted gain (11 x 0.8, beside +4 Stamina) outweighs the
   -- Defense loss on both trees. LOSE is the discrimination:
   -- combined 20 nets -7 Spell Damage (-5.6 weighted) against
-  -- +3 Defense (+1.2), so the fixed seam resolves NOT_UPGRADE;
+  -- +1 Defense (+1.2), so the fixed seam resolves NOT_UPGRADE;
   -- the pre-fix seam priced the lump 20 as a pure gain and read
   -- UPGRADE.
+  -- RE-PINNED (Prot priorities Part 1, Dec 13, 2026): the Defense
+  -- deltas in these two fixtures shrank (+5 worn / +8 candidate
+  -- became +2 / +3) because PALADIN.tank's Defense price rose
+  -- 0.4 -> 1.2 in that package — at the old deltas both pairs fell
+  -- inside the seam's 3:1 bar and stopped resolving, which would
+  -- have disarmed this section's discrimination. The spell numbers
+  -- — the section's actual subject — are untouched, and the shipped
+  -- leg below still reads the losing pair on the same netted words.
   local WORN_SPLIT = { "Worn Helm", "Head", "Plate", "362 Armor", "+14 Stamina",
-    "Equip: Increased Defense +5.",
+    "Equip: Increased Defense +2.",
     "Equip: Increases healing done by up to 80 and damage done by up to 27 for all magical spells and effects." }
   local CAND_WIN = { "Cand Helm Win", "Head", "Plate", "362 Armor", "+18 Stamina",
     "Equip: Increases damage and healing done by magical spells and effects by up to 38." }
   local CAND_LOSE = { "Cand Helm Lose", "Head", "Plate", "362 Armor", "+14 Stamina",
-    "Equip: Increased Defense +8.",
+    "Equip: Increased Defense +3.",
     "Equip: Increases damage and healing done by magical spells and effects by up to 20." }
   V.LEGACY_DOMINANCE_DECIDES = true
   local vW, rW = V.evaluate({ canUse = true, line = CAND_WIN },
