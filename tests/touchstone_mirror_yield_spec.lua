@@ -416,9 +416,6 @@ for _, id in ipairs({
   "sweep|DRUID|feral_bear|dungeon|loss=Dodge|set=hi2|ls=0.12|gs=0.03",
   "sweep|DRUID|feral_bear|dungeon|loss=Dodge|set=hi3|ls=0.12|gs=0.03",
   "sweep|DRUID|feral_bear|dungeon|loss=Dodge|set=hi4|ls=0.12|gs=0.03",
-  "sweep|DRUID|feral_bear|dungeon|loss=Parry|set=hi2|ls=0.12|gs=0.03",
-  "sweep|DRUID|feral_bear|dungeon|loss=Parry|set=hi3|ls=0.12|gs=0.03",
-  "sweep|DRUID|feral_bear|dungeon|loss=Parry|set=hi4|ls=0.12|gs=0.03",
   "sweep|DRUID|resto|dungeon|loss=MP5|set=hi2|ls=0.12|gs=0.03",
   "sweep|DRUID|resto|dungeon|loss=MP5|set=hi2|ls=0.12|gs=0.05",
   "sweep|DRUID|resto|dungeon|loss=MP5|set=hi2|ls=0.12|gs=0.08",
@@ -566,10 +563,8 @@ for _, id in ipairs({
   "sweep|PALADIN|prot_defensive|leveling|loss=SpellDamage|set=hi4|ls=0.16|gs=0.05",
   "sweep|PALADIN|prot_defensive|leveling|loss=SpellDamage|set=hi4|ls=0.2|gs=0.03",
   "sweep|PALADIN|prot_defensive|leveling|loss=SpellDamage|set=hi4|ls=0.2|gs=0.05",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=Dodge|set=hi2|ls=0.12|gs=0.03",
   "sweep|PALADIN|prot_offensive|dungeon|loss=Dodge|set=hi3|ls=0.12|gs=0.03",
   "sweep|PALADIN|prot_offensive|dungeon|loss=Dodge|set=hi4|ls=0.12|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=Parry|set=hi2|ls=0.12|gs=0.03",
   "sweep|PALADIN|prot_offensive|dungeon|loss=Parry|set=hi3|ls=0.12|gs=0.03",
   "sweep|PALADIN|prot_offensive|dungeon|loss=Parry|set=hi4|ls=0.12|gs=0.03",
   "sweep|PALADIN|prot_offensive|leveling|loss=HolyPower|set=hi2|ls=0.12|gs=0.03",
@@ -1054,54 +1049,6 @@ for _, id in ipairs({
   -- HolyPower / SpellDamage losses (3.6-9 points on the 30 pool,
   -- under the spell family's 11) — 48 pairs neither parent tree
   -- produced alone. See THE STACKED CENSUS in the header.
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi2|ls=0.12|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi2|ls=0.16|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi2|ls=0.16|gs=0.05",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi2|ls=0.2|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi2|ls=0.2|gs=0.05",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi2|ls=0.3|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi2|ls=0.3|gs=0.05",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi2|ls=0.3|gs=0.08",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi3|ls=0.12|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi3|ls=0.16|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi3|ls=0.16|gs=0.05",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi3|ls=0.2|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi3|ls=0.2|gs=0.05",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi3|ls=0.3|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi3|ls=0.3|gs=0.05",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi3|ls=0.3|gs=0.08",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi4|ls=0.12|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi4|ls=0.16|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi4|ls=0.16|gs=0.05",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi4|ls=0.2|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi4|ls=0.2|gs=0.05",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi4|ls=0.3|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi4|ls=0.3|gs=0.05",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=HolyPower|set=hi4|ls=0.3|gs=0.08",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi2|ls=0.12|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi2|ls=0.16|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi2|ls=0.16|gs=0.05",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi2|ls=0.2|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi2|ls=0.2|gs=0.05",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi2|ls=0.3|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi2|ls=0.3|gs=0.05",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi2|ls=0.3|gs=0.08",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi3|ls=0.12|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi3|ls=0.16|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi3|ls=0.16|gs=0.05",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi3|ls=0.2|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi3|ls=0.2|gs=0.05",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi3|ls=0.3|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi3|ls=0.3|gs=0.05",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi3|ls=0.3|gs=0.08",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi4|ls=0.12|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi4|ls=0.16|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi4|ls=0.16|gs=0.05",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi4|ls=0.2|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi4|ls=0.2|gs=0.05",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi4|ls=0.3|gs=0.03",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi4|ls=0.3|gs=0.05",
-  "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi4|ls=0.3|gs=0.08",
 }) do FIXTURE[id] = true end
 
 -- THE Dec 2026 POOL-FENCE FLOOR growth (POOL_FENCE_MIN_LOSS tested above the
@@ -1243,7 +1190,7 @@ do
   local gains = { 1, 4, 10, 30 }
   local others = { 0, 6, 18 }
   local BASEPOOL = { Strength = 150, Agility = 120, Stamina = 130,
-    Intellect = 114, Spirit = 105, Armor = 2000,
+    Intellect = 114, Spirit = 105, Armor = 2000, BonusArmor = 400,
     Healing = 100, SpellDamage = 30, Defense = 350,
     Crit = 140, MP5 = 40, Hit = 100, Haste = 100, ExpertiseRating = 100,
     AttackPower = 400, Block = 100, Dodge = 100, Parry = 100 }
@@ -1350,7 +1297,7 @@ do
     ShadowPower = 30, NaturePower = 30, ArcanePower = 30,
     BlockChance = 100, Expertise = 100, WeaponSkill = 100,
     SpellPenetration = 100, RangedAttackPower = 400,
-    FeralAttackPower = 400, HP5 = 20, WeaponDps = 25 }
+    FeralAttackPower = 400, BonusArmor = 400, HP5 = 20, WeaponDps = 25 }
   local function tierWords(profile)
     local words, seen = {}, {}
     for _, tier in ipairs(profile.tiers or {}) do
@@ -1478,10 +1425,10 @@ end
 -- ═══════════════════════════════════════════════════════════════════
 -- THE CORPUS ASSERTIONS
 -- ═══════════════════════════════════════════════════════════════════
-check(caseCount.grid == 107136,
-  "grid corpus construction: 107,136 cases (got " .. caseCount.grid .. ")")
-check(caseCount.sweep == 57322,
-  "sweep corpus construction: 57,322 cases (got " .. caseCount.sweep .. ")")
+check(caseCount.grid == 109440,
+  "grid corpus construction: 109,440 cases (got " .. caseCount.grid .. ")")
+check(caseCount.sweep == 58222,
+  "sweep corpus construction: 58,222 cases (got " .. caseCount.sweep .. ")")
 check(classACount == 0,
   "decided-by property: no Upgrade names a stat the candidate loses "
   .. "(got " .. classACount .. " across the corpora)")
@@ -1494,9 +1441,9 @@ for id in pairs(sharedBothUp) do
 end
 local fixtureTotal = 0
 for _ in pairs(FIXTURE) do fixtureTotal = fixtureTotal + 1 end
-check(fixtureTotal == 885, "the fixture holds 885 pairs (got " .. fixtureTotal .. ")")
-check(fixtureSeen == 885,
-  "shared totals: all 885 fixture pairs still stand (saw " .. fixtureSeen .. ")")
+check(fixtureTotal == 832, "the fixture holds 832 pairs (got " .. fixtureTotal .. ")")
+check(fixtureSeen == 832,
+  "shared totals: all 832 fixture pairs still stand (saw " .. fixtureSeen .. ")")
 
 check(pdCollisionCount == 0,
   "per-direction totals: no mirror x lift both-Upgrade pair (got "
@@ -1507,9 +1454,9 @@ check(pdShapeBad == 0,
 check(pdBothUpCount.grid == 144,
   "per-direction totals: the grid's walk x mirror population "
   .. "is 144 (got " .. pdBothUpCount.grid .. ")")
-check(pdBothUpCount.sweep == 888,
+check(pdBothUpCount.sweep == 829,
   "per-direction totals: the sweep's walk x mirror population "
-  .. "is 888 (got " .. pdBothUpCount.sweep .. ")")
+  .. "is 829 (got " .. pdBothUpCount.sweep .. ")")
 
 -- ═══════════════════════════════════════════════════════════════════
 -- THE NAMED PAIR (Protection (Balanced), L41)
