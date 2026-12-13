@@ -113,16 +113,49 @@ end
 -- }
 -- Add-only: a missing field is filled in, an existing one is never restructured,
 -- so an older build reading a newer store keeps its facts.
+-- A non-table sub-key gets the root stores' keep-and-say discipline
+-- (audit F6 / Hark S3-08): the bad value is kept under the parent
+-- store's _corrupt, keyed by its field name, one chat line says so,
+-- and only then is the field reset. The old shape replaced seen /
+-- observed / the sources table itself silently, and the facts
+-- vanished without a trace.
+local function keepSubCorrupt(parent, key, bad, label)
+  if type(parent._corrupt) == "table" then
+    parent._corrupt[key] = bad
+  elseif parent._corrupt == nil then
+    parent._corrupt = { [key] = bad }
+  else
+    parent._corrupt = { kept = parent._corrupt, [key] = bad }
+  end
+  if type(pkg.Print) == "function" then
+    pkg.Print(label .. " was not a table; the old value was kept under "
+      .. "_corrupt." .. key .. " and the field was reset.")
+  end
+end
+
 local function store()
   if type(MightiePackDB) ~= "table" then return nil end
   local s = MightiePackDB.sources
+  if s ~= nil and type(s) ~= "table" then
+    keepSubCorrupt(MightiePackDB, "sources", s, "MightiePackDB.sources")
+    s = nil
+  end
   if type(s) ~= "table" then
     s = { schema = SRC.SCHEMA, seen = {}, observed = {} }
     MightiePackDB.sources = s
   end
+  if s.seen ~= nil and type(s.seen) ~= "table" then
+    keepSubCorrupt(s, "seen", s.seen, "MightiePackDB.sources.seen")
+    s.seen = {}
+  end
   if type(s.seen) ~= "table" then s.seen = {} end
   if type(s.schema) ~= "number" then s.schema = SRC.SCHEMA end
   local o = s.observed
+  if o ~= nil and type(o) ~= "table" then
+    keepSubCorrupt(s, "observed", o, "MightiePackDB.sources.observed")
+    o = {}
+    s.observed = o
+  end
   if type(o) ~= "table" then o = {} s.observed = o end
   for _, field in ipairs({ "events", "named", "unnamed", "no_api", "dropped", "refused_cap", "deduped" }) do
     if type(o[field]) ~= "number" then o[field] = 0 end

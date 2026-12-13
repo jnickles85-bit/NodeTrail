@@ -145,6 +145,59 @@ if type(ddHigh) == "table" and type(ddHigh.button) == "table" then
   ddHigh:Close()
 end
 
+-- K4: keyboard propagation is established when the menu is created,
+-- not after the first keypress has already been consumed. Ordinary
+-- keys leave both the propagation setting and the open menu alone;
+-- Escape turns propagation off for that press and closes. In combat
+-- the close still happens, but the handler makes no propagation call.
+local ddKeys = makeDD()
+check(type(ddKeys) == "table" and type(ddKeys.menu) == "table",
+  "K4 premise: the keyboard dropdown built")
+if type(ddKeys) == "table" and type(ddKeys.menu) == "table" then
+  local menu, face = ddKeys.menu, ddKeys.button
+  check(menu.keyboard == true, "K4 the menu enables keyboard input at creation")
+  check(menu.propagate == true and menu.propagateCalls == 1,
+    "K4 propagation is set to true exactly once at creation")
+  face:SetSize(220, 24)
+  face:ClearAllPoints()
+  face:SetPoint("TOPLEFT", win, "TOPLEFT", 20, -8)
+  C.FireScript(face, "OnClick")
+  check(menu:IsShown(), "K4 premise: the menu opened")
+
+  local callsBefore = menu.propagateCalls or 0
+  C.FireScript(menu, "OnKeyDown", "A")
+  check((menu.propagateCalls or 0) == callsBefore,
+    "K4 an ordinary key makes no propagation call from inside the handler")
+  check(menu.propagate == true and menu:IsShown(),
+    "K4 an ordinary key propagates and leaves the menu open")
+
+  C.FireScript(menu, "OnKeyDown", "ESCAPE")
+  check(menu.propagate == false
+      and (menu.propagateCalls or 0) == callsBefore + 1,
+    "K4 Escape explicitly turns propagation off")
+  check(not menu:IsShown(), "K4 Escape closes the menu")
+
+  local realInCombat = pkg.InCombat
+  pkg.InCombat = function() return true end
+  local ddCombat = makeDD()
+  check(type(ddCombat) == "table" and type(ddCombat.menu) == "table",
+    "K4 premise: the combat dropdown built")
+  if type(ddCombat) == "table" and type(ddCombat.menu) == "table" then
+    local combatMenu, combatFace = ddCombat.menu, ddCombat.button
+    combatFace:SetSize(220, 24)
+    combatFace:ClearAllPoints()
+    combatFace:SetPoint("TOPLEFT", win, "TOPLEFT", 20, -8)
+    C.FireScript(combatFace, "OnClick")
+    check(combatMenu:IsShown(), "K4 premise: the combat menu opened")
+    local combatCalls = combatMenu.propagateCalls or 0
+    C.FireScript(combatMenu, "OnKeyDown", "ESCAPE")
+    check((combatMenu.propagateCalls or 0) == combatCalls,
+      "K4 in combat Escape makes no propagation call")
+    check(not combatMenu:IsShown(), "K4 in combat Escape still closes the menu")
+  end
+  pkg.InCombat = realInCombat
+end
+
 -- ── V: the vendored Settings page's own lists ────────────────────────
 W.Open("touchstone")
 SF.SelectTab("options")
