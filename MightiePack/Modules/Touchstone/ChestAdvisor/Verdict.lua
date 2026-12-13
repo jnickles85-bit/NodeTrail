@@ -8512,6 +8512,35 @@ Verdict.MIRROR_UPGRADE_DEN = 1
 Verdict.MIRROR_UPGRADE_LEVELING_NUM = 1
 Verdict.MIRROR_UPGRADE_LEVELING_DEN = 1
 
+-- THE COMBINED-TEST MARGIN AND THE RANK GATE (Jeremy, Dec 13, 2026,
+-- from live play on v0.4.12-beta: his Prot paladin's cape, shoulders
+-- and a bag mantle all read "Upgrade — decided by Agility", Agility
+-- being tenth of thirteen on that list, on gains that merely edged
+-- past their combined losses). Two fences on the tier, both applied
+-- at the tier site:
+--
+-- (1) THE MARGIN: test (ii) no longer passes on a bare beat. The
+-- gain's share must beat the combined share of the other priced
+-- losses by five quarters (this fraction), in the tier's own
+-- exact-fraction discipline. Calibrated on his own pairs: the
+-- Failed Flying Experiment's edge (gain 13.3% against combined
+-- 12.1% — 1.10-to-1) fails it; the Windchaser Cuffs' 1.37-to-1 and
+-- the Dec 3 proof pair's 1.26-to-1 stand. The margin applies to
+-- test (ii) only; test (i) keeps its context bars (the 3-to-1, the
+-- Leveling 1-to-1, the dungeon healer arm).
+--
+-- (2) THE RANK GATE: the gain that carries a conversion must rank
+-- in the TOP HALF of the profile's own tier list — its first
+-- (highest) tier at or above the list's middle, half the list
+-- rounded up. A gain ranked below the half still catches with the
+-- fence and names the Trade-off beside the small top-stat loss;
+-- it can never name an Upgrade. The gate is on the tier, not the
+-- fence: a bottom-half gain beside a small top-stat loss is still
+-- a trade-off by shape — it just cannot settle the pair upward on
+-- its own.
+Verdict.MIRROR_UPGRADE_COMBINED_NUM = 5
+Verdict.MIRROR_UPGRADE_COMBINED_DEN = 4
+
 -- THE LEVELING VETO (Mightie, Dec 3, 2026, late evening — Bruce's
 -- proposal from the Pair A ruling, built on his word: "lets finish
 -- what we can"). The gain fence counts spell damage and weapon DPS
@@ -9524,6 +9553,33 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 					clause = fenceClause,
 					data = best,
 				}
+				-- THE RANK GATE (Jeremy, Dec 13, 2026 — see
+				-- Verdict.MIRROR_UPGRADE_COMBINED_NUM): the named
+				-- gain's highest tier in this profile, against the
+				-- list's half (half the tiers, rounded up). A gain
+				-- ranked below the half is recorded here and
+				-- applied where the tier would convert, so the
+				-- pair keeps the fence's Trade-off and the line
+				-- can say why. An unranked gain (never expected —
+				-- the named gain comes out of the profile's own
+				-- set-asides) gates too: fail-closed.
+				local rankGate = nil
+				do
+					local gainTier = nil
+					for i, t in ipairs(profile.tiers) do
+						for _, w in ipairs(type(t) == "table"
+							and type(t.stats) == "table" and t.stats or {}) do
+							if w == best.gainWord then gainTier = i break end
+						end
+						if gainTier ~= nil then break end
+					end
+					local half = math.ceil(#profile.tiers / 2)
+					if gainTier == nil or gainTier > half then
+						rankGate = { gainWord = best.gainWord,
+							tier = gainTier, tiers = #profile.tiers,
+							half = half }
+					end
+				end
 				-- THE UPGRADE TIER (see Verdict.MIRROR_UPGRADE_NUM):
 				-- the mirror fence has caught this pair; whether the
 				-- conversion stops at Trade-off or goes on to Upgrade
@@ -9536,6 +9592,8 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				-- arm below, Dec 5).
 				local unum = tonumber(Verdict.MIRROR_UPGRADE_NUM) or 3
 				local uden = tonumber(Verdict.MIRROR_UPGRADE_DEN) or 1
+				local cnum = tonumber(Verdict.MIRROR_UPGRADE_COMBINED_NUM) or 5
+				local cden = tonumber(Verdict.MIRROR_UPGRADE_COMBINED_DEN) or 4
 				local levelingTier = false
 				local tierLevel = Verdict.playerLevel(spec)
 				if type(spec) == "table" and spec.context == "leveling"
@@ -9592,7 +9650,10 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				if tierClears then
 					-- (ii) The candidate's OTHER priced losses, each
 					-- against its own pool, summed: the gain's share
-					-- must strictly beat their combined share. The
+					-- must beat their combined share by the margin
+					-- (five quarters — see
+					-- Verdict.MIRROR_UPGRADE_COMBINED_NUM, Jeremy,
+					-- Dec 13, 2026), not merely edge past it. The
 					-- deciding words are out (test (i) already
 					-- priced them); a loss with no pool read is not
 					-- counted. Whole-number terms accumulate as an
@@ -9634,11 +9695,31 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 					end
 					local beats
 					if rest == 0 then
-						beats = best.gain * sd2 > sn * best.gainPool
+						beats = best.gain * sd2 * cden
+							> sn * best.gainPool * cnum
 					else
-						beats = best.gain / best.gainPool > sn / sd2 + rest
+						beats = best.gain / best.gainPool
+							> (sn / sd2 + rest) * cnum / cden
 					end
-					if beats then
+					if beats and rankGate ~= nil then
+						-- THE RANK GATE APPLIED (Jeremy, Dec 13,
+						-- 2026): both tier tests cleared, but the
+						-- gain that would carry the conversion
+						-- ranks in the bottom half of this list,
+						-- so it cannot name an Upgrade. The pair
+						-- stays the fence's Trade-off; the gate is
+						-- recorded on the fence and named on the
+						-- line, the (ii)-failure clause's
+						-- discipline — reason text and a detail
+						-- mark only, the verdict is the fence's.
+						mirrorFence.rankGate = rankGate
+						best.rankGate = rankGate
+						mirrorFence.tierClause = (" — but the %s "
+							.. "you'd gain ranks in the bottom half "
+							.. "of this list, so it cannot carry the "
+							.. "pair to an upgrade on its own")
+							:format(playerWord(best.gainWord))
+					elseif beats then
 						local otherNames = {}
 						for _, t in ipairs(terms) do
 							otherNames[#otherNames + 1] = Verdict.orderStatLabel(t.word)
