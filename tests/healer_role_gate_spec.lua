@@ -10,16 +10,23 @@
 -- weightsKey names a healer profile, so Healer v2 answered the very pairs
 -- the gate kept back (Hark probe6: a Holy Priest in Leveling with no role
 -- read TRADE_OFF with arbitration.model = "healer" and the model's reason;
--- the hint never showed). The fix is in the pack-owned model: for a
--- healer-spell spec (clientRole "HEALER", role "spell" — the shape the
--- gate's own first test names), H.applies defers to Verdict.healingContext.
--- A spec that does not present that shape is not the gate's subject and
--- keeps the profile-only answer the older specs pin.
+-- the hint never showed). The fix is in the pack-owned model: for every
+-- spec the client identifies as a healer (clientRole "HEALER"), H.applies
+-- defers to Verdict.healingContext. A spec the client does not so
+-- identify is not the gate's subject and keeps the profile-only answer
+-- the older specs pin. (Ara's review of the first cut rejected a narrower
+-- subject test that also required role "spell": buildSpec derives `role`
+-- from the recorded /up role word first, so a healer who recorded "melee"
+-- carries role "melee" — that test never consulted the gate for the very
+-- population it refuses. A2/A2b pin the builder's real recorded-melee
+-- shape: role and recordedRole both "melee".)
 --
 -- Pins:
---   A. H.applies gate shapes: no-role Leveling and recorded-"melee" are
---      refused; recorded-"spell", Dungeon/Raid, and a talent tree naming
---      the healer are admitted; bare and non-healer specs are unchanged.
+--   A. H.applies gate shapes: no-role Leveling and recorded-"melee" (the
+--      builder's shape) are refused; recorded-"spell", Dungeon/Raid, and
+--      a talent tree naming the healer are admitted; bare and non-healer
+--      specs are unchanged; a gate that cannot be consulted (Verdict
+--      missing, gate throwing) reads closed.
 --   B. Verdict.arbitrateModel (the call both non-healing seams make): the
 --      same pair is unanswered for a role-less healer and answered, by the
 --      healer model, once a role is chosen.
@@ -31,6 +38,11 @@
 --      healer's pair when called directly (the gate is on arbitration
 --      ownership, not on the model's math), and a pair the strict layer
 --      decides reads the same with no model consulted.
+--   E. Verdict.compareWeapon weapon seam end-to-end (the gate-parity
+--      spec's pair): a role-less Leveling healer's weapon Trade-off keeps
+--      its own answer, the model is never asked (H.judge call count), and
+--      the row carries the role hint; a recorded-"melee" healer (the
+--      builder's shape) is likewise never asked, and gains no hint.
 --
 -- Run from the repo root:  lua5.1 tests/healer_role_gate_spec.lua
 
@@ -89,10 +101,19 @@ do
 
   check(H.applies(priestSpec({ context = "leveling" })) == false,
     "A1. applies: Leveling, no recorded role -> false (the gate's subject, the gate's answer)")
-  check(H.applies(priestSpec({ context = "leveling", recordedRole = "melee" })) == false,
-    "A2. applies: Leveling, recorded role 'melee' -> false (a recorded melee is not a healing evaluation)")
-  check(H.applies(priestSpec({ context = "dungeon", recordedRole = "melee" })) == false,
-    "A2b. applies: Dungeon, recorded role 'melee' -> false (the melee refusal is not Leveling-only)")
+  check(H.applies(priestSpec({ context = "leveling", role = "melee", recordedRole = "melee" })) == false,
+    "A2. applies: Leveling, recorded 'melee' in the builder's shape (role and recordedRole "
+      .. "both 'melee') -> false (a recorded melee is not a healing evaluation)")
+  check(H.applies(priestSpec({ context = "dungeon", role = "melee", recordedRole = "melee" })) == false,
+    "A2b. applies: Dungeon, recorded 'melee' in the builder's shape -> false "
+      .. "(the melee refusal is not Leveling-only)")
+  check(H.applies({ class = "PALADIN", weightsKey = "holy", level = 60, context = "leveling",
+      clientRole = "HEALER", role = "melee", recordedRole = "melee" }) == false,
+    "A2c. applies: Holy Paladin, recorded 'melee' in the builder's shape -> false "
+      .. "(the shape Ara drove against the first cut)")
+  check(H.applies({ class = "DRUID", weightsKey = "resto", level = 60, context = "leveling",
+      clientRole = "HEALER", role = "melee", recordedRole = "melee" }) == false,
+    "A2d. applies: Resto Druid, recorded 'melee' in the builder's shape -> false")
   check(H.applies(priestSpec({ context = "leveling", recordedRole = "spell" })) == true,
     "A3. applies: Leveling, recorded role 'spell' -> true")
   check(H.applies(priestSpec({ context = "dungeon" })) == true,
@@ -105,6 +126,21 @@ do
     "A6. applies: a bare spec (no role fields at all) keeps the profile-only answer -> true")
   check(H.applies(priestSpec({ weightsKey = "shadow", context = "leveling" })) == false,
     "A7. applies: a non-healer profile is still excluded -> false")
+
+  -- A gate that cannot be consulted reads closed. (Ara's review: the
+  -- property was real in the code but pinned by nothing — her M2/M3
+  -- mutations, cannot-consult flipped open, survived the whole suite.)
+  local savedVerdict = _G.Verdict
+  _G.Verdict = nil
+  check(H.applies(priestSpec({ context = "dungeon" })) == false,
+    "A8. applies: no Verdict to consult (a Dungeon healer the gate would admit) -> false "
+      .. "(reads closed, not open)")
+  _G.Verdict = savedVerdict
+  local savedGate = V.healingContext
+  V.healingContext = function() error("gate boom") end
+  check(H.applies(priestSpec({ context = "dungeon" })) == false,
+    "A9. applies: the gate throws -> false (reads closed, not open)")
+  V.healingContext = savedGate
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════════
@@ -125,6 +161,11 @@ do
   local mv = V.arbitrateModel(cand, eq, priestSpec({ context = "leveling", recordedRole = "melee" }), TOTALS60)
   check(mv == nil,
     "B2. arbitrateModel: recorded role 'melee' -> no model answers (got " .. tostring(mv) .. ")")
+  local mv2 = V.arbitrateModel(cand, eq, priestSpec({ context = "leveling", role = "melee",
+    recordedRole = "melee" }), TOTALS60)
+  check(mv2 == nil,
+    "B2b. arbitrateModel: recorded 'melee' in the builder's shape (role 'melee') -> no model "
+      .. "answers (got " .. tostring(mv2) .. ") — the shape the first cut's subject test let through")
   local sv, _, sd = V.arbitrateModel(cand, eq, priestSpec({ context = "leveling", recordedRole = "spell" }), TOTALS60)
   check(sv ~= nil and type(sd) == "table" and sd.model == "healer",
     "B3. arbitrateModel: recorded role 'spell' -> the healer model answers as before")
@@ -207,6 +248,80 @@ do
       .. tostring(uv) .. ")")
   check(not (type(ud) == "table" and ud.arbitration ~= nil),
     "D2. and no arbitration rides a pair the strict layer decided")
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- E. COMPAREWEAPON WEAPON SEAM, END TO END (the gate-parity spec's pair:
+--    Healing equal, +30 Intellect vs −31 Spirit, proc and enchant on the
+--    worn side — a strict Trade-off the healing branch prices when asked).
+--    "The model is not asked" is observed directly: H.judge is wrapped
+--    with a counter, the way the parity spec wraps Arbitration.judge.
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  local PROC = "Chance on hit: Sear the target with a vortex of blazing wind,"
+    .. " dealing 39 to 59 Holystorm damage. Deals 3 times as much damage to Wolves and Worgen."
+  local ZWEI = { "Polished ZweiHander of Healing", "Two-Hand  Sword",
+    "37 - 57 Damage  Speed 3.60", "(13.1 damage per second)", "+40 Intellect",
+    "Equip: Increases healing done by up to 20 and damage done by up to 7"
+      .. " for all magical spells and effects" }
+  local WOLF = { "Wolfsbane", "Two-Hand  Sword", "69 - 105 Damage  Speed 3.40",
+    "(25.6 damage per second)", "+9 Stamina", "+10 Intellect", "+31 Spirit",
+    "Equip: Increases healing done by up to 20 for all magical spells and effects",
+    PROC, "Enchanted: Weapon Damage +5" }
+  local TOTALS34 = {
+    pool = 2060, regenCasting = 5.5885, crit = 6.38, bonusHealing = 36, level = 34,
+    regenMeasured = true, spiritSlope = 0.05,
+    spell = { id = 19939, name = "Holy Light", rank = 5, cost = 190, castTimeMs = 2500 },
+    stats = { Intellect = 101, Spirit = 80 },
+  }
+  local function pallySpec(extra)
+    local s = { class = "PALADIN", weightsKey = "holy", level = 34,
+      context = "leveling", role = "spell", clientRole = "HEALER" }
+    for k, v in pairs(extra or {}) do s[k] = v end
+    return s
+  end
+
+  local judgeCalls = 0
+  local realJudge = H.judge
+  H.judge = function(...) judgeCalls = judgeCalls + 1; return realJudge(...) end
+  local savedUnitLevel = _G.UnitLevel
+  _G.UnitLevel = function() return 34 end
+
+  local rv, _, rd = V.compareWeapon(ZWEI, WOLF, true, pallySpec({ recordedRole = "spell" }),
+    true, nil, nil, TOTALS34)
+  check(type(rd) == "table" and rd.arbitration ~= nil,
+    "E0. PRECONDITION: with a role recorded the healing branch answers this weapon pair "
+      .. "(verdict " .. tostring(rv) .. ")")
+
+  judgeCalls = 0
+  local nv, nr, nd = V.compareWeapon(ZWEI, WOLF, true, pallySpec(), true, nil, nil, TOTALS34)
+  check(nv == "TRADE_OFF",
+    "E1. weapon, Leveling, no role: the pair keeps its own Trade-off answer (got "
+      .. tostring(nv) .. ": " .. tostring(nr) .. ")")
+  check(not (type(nd) == "table" and nd.arbitration ~= nil),
+    "E1. weapon, Leveling, no role: no arbitration rides the row")
+  check(judgeCalls == 0,
+    "E1. weapon, Leveling, no role: the model is never asked (asked " .. judgeCalls .. ")")
+  check(type(nr) == "string" and nr:find(V.HEALER_ROLE_HINT, 1, true) ~= nil,
+    "E1. weapon, Leveling, no role: the row carries the role hint (got " .. tostring(nr) .. ")")
+
+  judgeCalls = 0
+  local mv, mr, md = V.compareWeapon(ZWEI, WOLF, true,
+    pallySpec({ role = "melee", recordedRole = "melee" }), true, nil, nil, TOTALS34)
+  check(mv == "TRADE_OFF",
+    "E2. weapon, recorded 'melee' (builder's shape): the pair keeps its own Trade-off answer "
+      .. "(got " .. tostring(mv) .. ": " .. tostring(mr) .. ")")
+  check(not (type(md) == "table" and md.arbitration ~= nil),
+    "E2. weapon, recorded 'melee': no arbitration rides the row")
+  check(judgeCalls == 0,
+    "E2. weapon, recorded 'melee': the model is never asked (asked " .. judgeCalls
+      .. ") — on the first cut's subject test it was asked and declined on the weapon's "
+      .. "unpriced words, so the row alone could not show the difference")
+  check(type(mr) == "string" and mr:find(V.HEALER_ROLE_HINT, 1, true) == nil,
+    "E2. weapon, recorded 'melee': no role hint (the hint is for the missing role only)")
+
+  H.judge = realJudge
+  _G.UnitLevel = savedUnitLevel
 end
 
 print("")
