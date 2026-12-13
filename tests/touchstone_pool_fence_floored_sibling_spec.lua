@@ -55,10 +55,19 @@ local function dominanceOf(class, key, context)
   local dom = prof and V.profileDominance(prof, 60) or nil
   local D, L, L2 = nil, nil, nil
   if type(dom) == "table" then
+    -- RE-PINNED (Jeremy, Dec 13, 2026): the dominated list's ORDER is a Lua
+    -- table's, so pick the two words by NAME — the fixture needs the spell
+    -- damage pair specifically, not whatever sorts first.
+    local function pick(list, want)
+      for _, w in ipairs(list or {}) do
+        if w == want then return w end
+      end
+      return list and list[1] or nil
+    end
     for w, dominated in pairs(dom) do
       D = w
-      L = dominated and dominated[1] or nil
-      L2 = dominated and dominated[2] or nil
+      L = pick(dominated, "SpellDamage")
+      L2 = pick(dominated, "SpellPower")
       break
     end
   end
@@ -80,7 +89,11 @@ local function pair(D, L, L2, sdLoss, otherLoss, gain)
 end
 
 -- ── A. the two affected specs, both floor-band SpellDamage losses ─────────────
-for _, cs in ipairs({ { "MAGE", "frost" }, { "PRIEST", "shadow" } }) do
+-- RE-PINNED (Jeremy, Dec 13, 2026): the owner caster order puts the spell line at
+-- tier 2 on every caster, so Crit no longer dominates it anywhere except Balance
+-- (Crit 2, Haste 3, spell line 4) — the one shipped profile that still has the
+-- shape this fixture describes.
+for _, cs in ipairs({ { "DRUID", "balance" } }) do
   local spec, prof, D, L, L2 = dominanceOf(cs[1], cs[2], "dungeon")
   local tag = cs[1] .. "." .. cs[2]
   check(D == "Crit" and L == "SpellDamage" and L2 == "SpellPower",
@@ -109,7 +122,7 @@ end
 
 -- ── B. the floor itself still works: no sibling loss, so nothing to measure ───
 do
-  local spec, prof, D, L, L2 = dominanceOf("MAGE", "frost", "dungeon")
+  local spec, prof, D, L, L2 = dominanceOf("DRUID", "balance", "dungeon")
   local cand, eq = pair(D, L, L2, 2, 0)
   local v = V.orderVerdict(cand, eq, spec, nil, prof, nil, gridPool())
   print(("B. floored SpellDamage alone => %s"):format(tostring(v)))
@@ -119,7 +132,7 @@ end
 
 -- ── C. an AT-or-below-minimum SpellPower loss stays unmeasured too ────────────
 do
-  local spec, prof, D, L, L2 = dominanceOf("MAGE", "frost", "dungeon")
+  local spec, prof, D, L, L2 = dominanceOf("DRUID", "balance", "dungeon")
   local cand, eq = pair(D, L, L2, 2, 9)
   local v = V.orderVerdict(cand, eq, spec, nil, prof, nil, gridPool())
   print(("C. floored SpellDamage + 9 SpellPower => %s"):format(tostring(v)))
@@ -131,7 +144,7 @@ end
 -- ── D. the reduced-pool hand-off is NOT widened: the floored word is still
 --       absent from the counted terms, so a floored sibling never counts ──────
 do
-  local spec, prof, D, L, L2 = dominanceOf("MAGE", "frost", "dungeon")
+  local spec, prof, D, L, L2 = dominanceOf("DRUID", "balance", "dungeon")
   -- SpellDamage 2 (floored) with NO SpellPower move: if the fix had wrongly
   -- restored the floored WORD into measurement this would be a Trade-off.
   local cand = { Crit = 51, SpellDamage = 40 }

@@ -874,16 +874,18 @@
       "reviewed_by": null,
       "updated": "2026-10-30",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Balance Druid Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Balance Druid, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. Hit Chance until 17%",
-        "2. Spell Damage",
-        "3. Spell Penetration",
         "4. Critical Strike Chance",
         "5. Haste",
+        "2. Spell Damage",
+        "(owner-adopted) Arcane Damage — the Arcane mage's own school, ranked with Spell Damage above (Jeremy, Dec 13, 2026)",
+        "(owner-adopted) Nature Damage — Balance's own school, ranked below the generic spell line (Jeremy, Dec 13, 2026)",
         "6. Intellect",
+        "3. Spell Penetration",
         "7. Spirit",
         "8. Stamina"
       ],
@@ -892,19 +894,25 @@
           "Hit Chance"
         ],
         [
-          "Spell Damage"
-        ],
-        [
-          "Spell Penetration"
-        ],
-        [
           "Critical Strike Chance"
         ],
         [
           "Haste"
         ],
         [
+          "Spell Damage"
+        ],
+        [
+          "Arcane Damage"
+        ],
+        [
+          "Nature Damage"
+        ],
+        [
           "Intellect"
+        ],
+        [
+          "Spell Penetration"
         ],
         [
           "Spirit"
@@ -919,7 +927,8 @@
       "notes": [
         "List says Spell Penetration; body heading is 'Spell Penetration / Spell Pierce'.",
         "Body says casters have a 16% miss vs bosses, then 'once you collect 17% hit, your spells will never miss on targets 3 levels or more higher than you.'",
-        "Vengeance raises spell crits to 200%."
+        "Vengeance raises spell crits to 200%.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Hit 17% > Spell Damage > Spell Penetration > Crit > Haste > Intellect > Spirit > Stamina; Arcane and Nature damage sat nowhere on it."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1178,33 +1187,23 @@
       "reviewed_by": null,
       "updated": "2026-11-22",
       "fetched": "2026-11-29",
-      "status": "captured+owner-defect",
+      "status": "owner-adopted",
       "heading": "Elemental Shaman Stat Priority in WoW Forever",
       "intro": "Our end-game stat priority is roughly",
       "verbatim": [
-        "1. Haste / Cast Speed",
         "2. Hit Chance until 17%",
-        "3. Critical Strike Chance",
-        "4. Spell Piercing",
         "5. Spell Damage",
         "6. Nature Damage / Fire Damage",
+        "3. Critical Strike Chance",
+        "1. Haste / Cast Speed",
+        "4. Spell Piercing",
         "7. Intellect",
         "8. Spirit",
         "9. Stamina"
       ],
       "tiers": [
         [
-          "Haste",
-          "Cast Speed"
-        ],
-        [
           "Hit Chance"
-        ],
-        [
-          "Critical Strike Chance"
-        ],
-        [
-          "Spell Piercing"
         ],
         [
           "Spell Damage"
@@ -1212,6 +1211,16 @@
         [
           "Nature Damage",
           "Fire Damage"
+        ],
+        [
+          "Critical Strike Chance"
+        ],
+        [
+          "Haste",
+          "Cast Speed"
+        ],
+        [
+          "Spell Piercing"
         ],
         [
           "Intellect"
@@ -1228,7 +1237,8 @@
       },
       "notes": [
         "Item 9 is tagged '(Only while leveling)' on the endgame list.",
-        "DEFECT (owner-adopted, ruling 2026-12-13): the list carried a vestigial 'Strength (Only while leveling)' tier, which is not an endgame stat for Elemental. It is removed and the remaining tiers renumbered. Nothing else in the captured order is altered."
+        "DEFECT (owner-adopted, ruling 2026-12-13): the list carried a vestigial 'Strength (Only while leveling)' tier, which is not an endgame stat for Elemental. It is removed and the remaining tiers renumbered. Nothing else in the captured order is altered.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's."
       ],
       "leveling_variant": "tagged-item-on-endgame-list",
       "change_since_2026_11_11": "Spell Piercing moved from #1 to #4; Haste now #1, Hit #2, Critical Strike Chance up from #5 to #3; Spell Damage down from #4 to #5."
@@ -1495,13 +1505,15 @@
       "reviewed_by": null,
       "updated": "2026-11-25",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Shadow Priest Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are ultimately going to be the most important for Shadow Priest, but also the general availability of specific stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. Hit Chance until 17%",
-        "2. Spell Critical Strike Chance",
+        "(owner-adopted) Spell Piercing — spell penetration, which the page does not rank (Jeremy, Dec 13, 2026)",
+        "(owner-adopted) Haste — cast speed, which the page does not rank (Jeremy, Dec 13, 2026)",
         "3. Spell Damage (Shadow Damage)",
+        "2. Spell Critical Strike Chance",
         "4. Intellect",
         "5. Spirit",
         "6. Stamina"
@@ -1511,11 +1523,17 @@
           "Hit Chance"
         ],
         [
-          "Spell Critical Strike Chance"
+          "Spell Piercing"
+        ],
+        [
+          "Haste"
         ],
         [
           "Spell Damage",
           "Shadow Damage"
+        ],
+        [
+          "Spell Critical Strike Chance"
         ],
         [
           "Intellect"
@@ -1532,7 +1550,8 @@
       },
       "notes": [
         "This Wowhead page has no separate leveling list. No Haste or Spell Pierce on the list.",
-        "Shadowform raises crits to 200%. Missing long-cooldown spells like Devouring Plague is called a substantial loss; missed spells still cost mana and cooldown."
+        "Shadowform raises crits to 200%. Missing long-cooldown spells like Devouring Plague is called a substantial loss; missed spells still cost mana and cooldown.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Hit 17% > Spell Crit > Spell Damage (Shadow) > Intellect > Spirit > Stamina; it ranked neither Haste nor Spell Penetration."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "Page date moved to 2026/11/25 but the numbered list is word-for-word the same as Nov 11. Body changes, if any, were not diffed."
@@ -1547,16 +1566,16 @@
       "reviewed_by": null,
       "updated": "2026-11-17",
       "fetched": "2026-11-29",
-      "status": "captured+owner-defect",
+      "status": "owner-adopted",
       "heading": "Arcane Mage Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Arcane Mage, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. Hit Chance until 17%",
         "2. Spell Damage / Arcane Damage",
         "3. Critical Strike Chance",
+        "6. Intellect",
         "4. Spell Piercing",
         "5. Haste",
-        "6. Intellect",
         "7. Spirit",
         "8. Stamina"
       ],
@@ -1572,13 +1591,13 @@
           "Critical Strike Chance"
         ],
         [
+          "Intellect"
+        ],
+        [
           "Spell Piercing"
         ],
         [
           "Haste"
-        ],
-        [
-          "Intellect"
         ],
         [
           "Spirit"
@@ -1591,7 +1610,8 @@
         "Hit Chance": "17% (body: Precision gives 6% to all schools)"
       },
       "notes": [
-        "DEFECT (owner-adopted, ruling 2026-12-13): the list ranked Spell Damage with no Arcane damage at all, so an Arcane mage's own school went unranked. Tier 2 now bundles Arcane Damage with Spell Damage. Nothing else in the captured order is altered."
+        "DEFECT (owner-adopted, ruling 2026-12-13): the list ranked Spell Damage with no Arcane damage at all, so an Arcane mage's own school went unranked. Tier 2 now bundles Arcane Damage with Spell Damage. Nothing else in the captured order is altered.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "Order unchanged. Item 2 renamed from 'Spell Damage (+ Arcane Damage)' to 'Spell Damage'. Body now cites Precision 6% to all schools (Nov 11 capture cited Arcane Focus 5% + Precision 6% to Fire/Frost)."
@@ -1606,16 +1626,16 @@
       "reviewed_by": null,
       "updated": "2026-11-03",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Fire Mage Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Fire Mage, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. Hit Chance until 17%",
         "2. Spell Damage (+ Fire Damage)",
         "3. Critical Strike Chance",
+        "6. Intellect",
         "4. Spell Piercing",
         "5. Haste",
-        "6. Intellect",
         "7. Spirit",
         "8. Stamina"
       ],
@@ -1631,13 +1651,13 @@
           "Critical Strike Chance"
         ],
         [
+          "Intellect"
+        ],
+        [
           "Spell Piercing"
         ],
         [
           "Haste"
-        ],
-        [
-          "Intellect"
         ],
         [
           "Spirit"
@@ -1652,7 +1672,8 @@
       "notes": [
         "This Wowhead page has no separate leveling list. Same skeleton as Arcane, with school damage swapped to Fire.",
         "Ignite turns 40% of a Fire crit into a DoT. Heating Up also needs crits. Author says you can risk being slightly under the Hit cap for more offensive stats.",
-        "Likely to take Arcane Subtlety (15 Spell Piercing). Haste sources same as Arcane. Spell Piercing value at 60 still unconfirmed."
+        "Likely to take Arcane Subtlety (15 Spell Piercing). Haste sources same as Arcane. Spell Piercing value at 60 still unconfirmed.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1667,14 +1688,16 @@
       "reviewed_by": null,
       "updated": "2026-10-29",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Frost Mage Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Frost Mage, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. Hit Chance until 11-12% (you'll get 5-6 from talents)",
-        "2. Critical Strike Chance",
         "3. Spell Damage (+Frost and Arcane Damage)",
+        "2. Critical Strike Chance",
         "4. Intellect",
+        "(owner-adopted) Spell Piercing — spell penetration, which the page does not rank (Jeremy, Dec 13, 2026)",
+        "(owner-adopted) Haste — cast speed, which the page does not rank (Jeremy, Dec 13, 2026)",
         "5. Spirit",
         "6. Stamina"
       ],
@@ -1683,15 +1706,21 @@
           "Hit Chance"
         ],
         [
-          "Critical Strike Chance"
-        ],
-        [
           "Spell Damage",
           "Frost Damage",
           "Arcane Damage"
         ],
         [
+          "Critical Strike Chance"
+        ],
+        [
           "Intellect"
+        ],
+        [
+          "Spell Piercing"
+        ],
+        [
+          "Haste"
         ],
         [
           "Spirit"
@@ -1707,7 +1736,8 @@
         "This Wowhead page has no separate leveling list. No Haste or Spell Piercing on the list, unlike Arcane and Fire.",
         "Crit is ranked above Spell Damage. Author notes crits are already very common due to Shatter with Fingers of Frost, 'so it remains to be seen how valuable it will be relative to Hit and Spell Power.'",
         "Body Intellect conversion text mistakenly says 'Druids receive 1% Spell Critical Strike Chance for every 60 points of Intellect' on a Mage page.",
-        "Strength, Agility, and Attack Power are called useless."
+        "Strength, Agility, and Attack Power are called useless.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Hit > Crit > Spell Damage (Frost and Arcane) > Intellect > Spirit > Stamina; it ranked neither Haste nor Spell Penetration."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1722,7 +1752,7 @@
       "reviewed_by": null,
       "updated": "2026-11-11",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Affliction Warlock Stat Priority in WoW: Forever",
       "intro": "This order comes from level 60 stat weights in Warlock simulation tools for the Wrack raid build. The SM Ruin build uses the same order.",
       "verbatim": [
@@ -1730,8 +1760,9 @@
         "2. Crit Chance",
         "3. Hit Chance (up to 12% from gear with 5/5 Suppression)",
         "4. Haste",
-        "5. Spell Pierce",
         "6. Intellect",
+        "5. Spell Pierce",
+        "(owner-adopted) Stamina — dead last on this list (Jeremy, Dec 13, 2026)",
         "7. Spirit"
       ],
       "tiers": [
@@ -1749,10 +1780,13 @@
           "Haste"
         ],
         [
+          "Intellect"
+        ],
+        [
           "Spell Pierce"
         ],
         [
-          "Intellect"
+          "Stamina"
         ],
         [
           "Spirit"
@@ -1764,7 +1798,8 @@
       "notes": [
         "Most recently updated page of the set (2026-11-11). Unlike most Wowhead Forever lists, this one is explicitly from level-60 sim weights, not only a beta estimate. No Stamina on the list. This Wowhead page has no separate leveling list.",
         "Author-stated sim equivalences: Wrack build 1% Crit ≈ 9 SP, 1% Hit ≈ 7.5 SP, 1% Haste ≈ 2.5 SP, 1 Spell Pierce ≈ 1.25 SP. SM Ruin: 1% Crit ≈ 11 SP, 1% Hit ≈ 9 SP, 1% Haste ≈ 6.5 SP.",
-        "DoT ticks can crit. Pandemic (DoTs/drains/Wrack) and Ruin (Shadow Bolt/Immolate) make almost every crit deal double damage. Haste does not speed DoT ticks, DoT durations, or channeled Wrack/Drain Life. Spell Pierce is 1/10th as effective on DoTs. Past the Hit cap, swap Hit for Spell Power or Crit."
+        "DoT ticks can crit. Pandemic (DoTs/drains/Wrack) and Ruin (Shadow Bolt/Immolate) make almost every crit deal double damage. Haste does not speed DoT ticks, DoT durations, or channeled Wrack/Drain Life. Spell Pierce is 1/10th as effective on DoTs. Past the Hit cap, swap Hit for Spell Power or Crit.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Spell Power/Shadow > Crit > Hit > Haste > Spell Pierce > Intellect > Spirit; it ranked no Stamina."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1779,7 +1814,7 @@
       "reviewed_by": null,
       "updated": "2026-11-03",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Demonology Warlock Stat Priority in WoW: Forever",
       "intro": "The Beta was capped at level 30, so this order is a best estimate for level 60. It comes from stat weights in Warlock simulation tools for the top 2 Demonology raid builds: the Fire build with the Imp and Searing Pain, and the Shadow build with the Sayaad, Shadow Bolt and 5/5 Improved Shadow Bolt.",
       "verbatim": [
@@ -1787,8 +1822,9 @@
         "2. Hit Chance (17% from gear, minus 1% per point in Suppression)",
         "3. Crit Chance",
         "4. Haste",
-        "5. Spell Pierce",
         "6. Intellect",
+        "5. Spell Pierce",
+        "(owner-adopted) Stamina — dead last on this list (Jeremy, Dec 13, 2026)",
         "7. Spirit"
       ],
       "tiers": [
@@ -1807,10 +1843,13 @@
           "Haste"
         ],
         [
+          "Intellect"
+        ],
+        [
           "Spell Pierce"
         ],
         [
-          "Intellect"
+          "Stamina"
         ],
         [
           "Spirit"
@@ -1822,7 +1861,8 @@
       "notes": [
         "This Wowhead page has no separate leveling list. No Stamina on the list. Hit is ranked above Crit, unlike Affliction and Destruction.",
         "School-specific damage is nearly as good for the matching build and only about a fifth of Spell Power for the other build.",
-        "Author-stated sim equivalences: 1% Hit ≈ 10 SP in both builds. Shadow: Crit ≈ Hit, 1% Haste ≈ 7 SP. Fire: 1% Crit ≈ 7 SP, 1% Haste ≈ 6 SP. Both builds take 5/5 Ruin. Haste does not speed the demon's casts."
+        "Author-stated sim equivalences: 1% Hit ≈ 10 SP in both builds. Shadow: Crit ≈ Hit, 1% Haste ≈ 7 SP. Fire: 1% Crit ≈ 7 SP, 1% Haste ≈ 6 SP. Both builds take 5/5 Ruin. Haste does not speed the demon's casts.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Spell Power/Fire or Shadow > Hit > Crit > Haste > Spell Pierce > Intellect > Spirit; it ranked no Stamina."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1837,22 +1877,27 @@
       "reviewed_by": null,
       "updated": "2026-11-03",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Destruction Warlock Stat Priority in WoW: Forever",
       "intro": "The Beta was capped at level 30, so this order is a best estimate for level 60. It comes from stat weights in Warlock simulation tools for the Destruction raid build, which uses Incinerate as its filler with the Sayaad out.",
       "verbatim": [
         "1. Spell Power / + Fire Damage",
+        "(owner-adopted) Shadow Damage — Destruction's second school, ranked after its Fire line (Jeremy, Dec 13, 2026)",
         "2. Crit Chance",
         "3. Hit Chance (up to 12% from gear with 5/5 Suppression)",
         "4. Haste",
-        "5. Spell Pierce",
         "6. Intellect",
+        "5. Spell Pierce",
+        "(owner-adopted) Stamina — dead last on this list (Jeremy, Dec 13, 2026)",
         "7. Spirit"
       ],
       "tiers": [
         [
           "Spell Power",
           "Fire Damage"
+        ],
+        [
+          "Shadow Damage"
         ],
         [
           "Crit Chance"
@@ -1864,10 +1909,13 @@
           "Haste"
         ],
         [
+          "Intellect"
+        ],
+        [
           "Spell Pierce"
         ],
         [
-          "Intellect"
+          "Stamina"
         ],
         [
           "Spirit"
@@ -1879,7 +1927,8 @@
       "notes": [
         "This Wowhead page has no separate leveling list. No Stamina on the list. Same skeleton as Affliction, with Fire school damage.",
         "Author: + Fire Damage is worth about two-thirds of Spell Power; + Shadow Damage about a third. 1% Crit and 1% Hit are nearly tied at roughly 9 SP, Crit slightly ahead. 1% Haste ≈ 7 SP. Past the Hit cap, swap Hit for Spell Power or Crit.",
-        "Raid build takes 5/5 Ruin and 3/3 Pandemic. Haste does not speed DoT ticks or the demon."
+        "Raid build takes 5/5 Ruin and 3/3 Pandemic. Haste does not speed DoT ticks or the demon.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Spell Power/Fire > Crit > Hit > Haste > Spell Pierce > Intellect > Spirit; it ranked no Shadow damage and no Stamina."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."

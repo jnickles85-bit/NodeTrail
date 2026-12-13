@@ -103,12 +103,18 @@ POOL_NOSD.SpellDamage = nil
 --    the loss is forgiven whole: Upgrade. With it, the loss is over
 --    a tenth, the pool fence blocks the forgiveness, and the walk
 --    answers Trade-off, naming the loss and its share.
+--
+--    RE-PINNED (Jeremy, Dec 13, 2026): the profile carrying this shape is now
+--    Balance Druid — the owner caster order puts the spell line above Crit on
+--    Frost, Fire, Arcane and the Warlocks, and on Balance (Crit 2, Haste 3, spell
+--    line 4) a Crit gain still sits above the Spell Damage loss. The fixture,
+--    the pool and every expected value are unchanged; only the spec moved.
 -- ═══════════════════════════════════════════════════════════════════════════════
 local A_CAND = { Crit = 60, SpellDamage = 5 }
 local A_EQ = { Crit = 50, SpellDamage = 25 }
 
-local av, ar, ad = verdictP(A_CAND, A_EQ, "MAGE", "frost", "dungeon", 60, POOL)
-print(("A. Frost pool fence, with the pool: %s — %s"):format(tostring(av), tostring(ar)))
+local av, ar, ad = verdictP(A_CAND, A_EQ, "DRUID", "balance", "dungeon", 60, POOL)
+print(("A. Balance pool fence, with the pool: %s — %s"):format(tostring(av), tostring(ar)))
 check(av == "TRADE_OFF", "A. with the pool: a 20 Spell Damage loss on a 30 "
   .. "pool is not forgiven (got " .. tostring(av) .. ")")
 check(type(ad) == "table" and type(ad.poolFenced) == "table"
@@ -123,8 +129,8 @@ check(type(ar) == "string"
   "A. with the pool: the line names the veto — the loss with its pool "
   .. "share (got " .. tostring(ar) .. ")")
 
-local bv, _, bd = verdictP(A_CAND, A_EQ, "MAGE", "frost", "dungeon", 60, POOL_NOSD)
-print(("A. Frost pool fence, without the pool: %s"):format(tostring(bv)))
+local bv, _, bd = verdictP(A_CAND, A_EQ, "DRUID", "balance", "dungeon", 60, POOL_NOSD)
+print(("A. Balance pool fence, without the pool: %s"):format(tostring(bv)))
 check(bv == "UPGRADE", "A. without the pool: the identical pair is the "
   .. "forgiven Upgrade it always was (got " .. tostring(bv) .. ")")
 check(not (type(bd) == "table" and bd.poolFenced),
@@ -141,7 +147,7 @@ check(not (type(bd) == "table" and bd.poolFenced),
 -- forgiveness monotonic, which the nested test was not (3 of 30 demoted while
 -- 4..11 of 30 did not).
 local cv, _, cd = verdictP({ Crit = 60, SpellDamage = 22 }, { Crit = 50, SpellDamage = 25 },
-  "MAGE", "frost", "dungeon", 60, POOL)
+  "DRUID", "balance", "dungeon", 60, POOL)
 check(cv == "UPGRADE", "A. a loss of exactly a tenth (3 on 30) is below the word's "
   .. "minimum, so it floors and rides out unmeasured: the pair stands (got " .. tostring(cv) .. ")")
 check(not (type(cd) == "table" and type(cd.poolFenced) == "table"

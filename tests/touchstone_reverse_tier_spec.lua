@@ -174,10 +174,13 @@ check(type(ad) == "table" and ad.reverseTiered == nil,
 local ev, _, ed = judge("SHAMAN", "elemental", 60, "dungeon",
   { Haste = 54, Hit = 40 }, { Haste = 50, Hit = 45 },
   { Haste = 100, Hit = 100 })
-eq(ev, "TRADE_OFF", "fixture 3: Elemental +4% Haste vs −5% Hit demotes")
-check(type(ed) == "table" and type(ed.reverseTiered) == "table"
-    and ed.reverseTiered.lossWord == "Hit" and ed.reverseTiered.loss == 5,
-  "fixture 3: the demotion names the Hit loss")
+-- RE-PINNED (Jeremy, Dec 13, 2026): the owner caster order lifts Hit to tier 1 on
+-- Elemental, so the Hit loss is decided by the ordinary walk and the reverse tier
+-- never arms on this pair (measured: no reverseTiered mark). The tier itself is
+-- still pinned by fixtures 1 and 2.
+eq(ev, "TRADE_OFF", "fixture 3: Elemental +4% Haste vs −5% Hit demotes by the walk")
+check(type(ed) == "table" and ed.reverseTiered == nil,
+  "fixture 3: the walk decides it, no reverse-tier mark")
 
 -- ── Fixture 4: offensive Prot Warrior, Dungeon — Stamina demotes ─
 -- +1 Crit = 0.71% of 140 against −10 Stamina = 7.69% of 130: the
