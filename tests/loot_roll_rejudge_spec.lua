@@ -27,10 +27,22 @@
 --      triggers fire and the verdict does not move.
 --   E. Debounce: a burst of item-data events judges nothing until the
 --      window closes, then costs exactly one refresh pass.
+--   F. Off state (Ara's review, P1): with the feature disabled, all
+--      three triggers are delivered and nothing happens -- no judge
+--      call, no badge, nothing even scheduled. A glyph-paint counter
+--      proves no silent clear pass runs either: a mutant that calls
+--      Refresh anyway still runs Clear() before Refresh's own
+--      Enabled bail, and Clear paints every frame.
+--   G. UPGRADE -> no badge (Ara's review, P2): judged UPGRADE inside
+--      the secrecy window, then the worn side becomes strictly
+--      better mid-roll; the re-judge must REMOVE the drawn mark, not
+--      leave the stale UPGRADE standing.
 --
 -- On the old code B fails at the delivery check and the verdict (the
 -- badge stays UPGRADE), C fails at the verdict (regen does nothing
--- without a deferred draw), and A fails outright.
+-- without a deferred draw), and A fails outright. F fails at the
+-- delivery checks (the events were never registered); G fails
+-- because nothing ever re-judges, so the stale UPGRADE stands.
 --
 -- Run from the repo root:  lua5.1 tests/loot_roll_rejudge_spec.lua
 
@@ -390,6 +402,97 @@ check(LR.State().refreshed == refreshedBefore + 1,
 check(judgeCalls == 1,
   "E. the one pass judges the one shown roll exactly once (got "
     .. tostring(judgeCalls) .. ")")
+
+-- ═══════════════════════════════════════════════════════════════════
+-- F. OFF STATE: EVERY TRIGGER ARRIVES; NOTHING HAPPENS AT ALL.
+-- ═══════════════════════════════════════════════════════════════════
+frames[1]:Hide()
+frames[2]:Hide()
+setSecretWindow(false)
+showRoll(frames[3], 101)
+check(verdictOf(frames[3]) == "TRADE_OFF",
+  "F. precondition: a full-data roll stamps TRADE_OFF while on")
+LR.SetEnabled(false)
+check(LR.State().enabled == false, "F. the feature reads off after the toggle")
+check(verdictOf(frames[3]) == nil and markShown(frames[3]) == false,
+  "F. the toggle itself clears the drawn badge (SetEnabled's contract)")
+frames[3]:Hide()
+
+-- Count every glyph paint from here. Refresh bails on its own when
+-- the feature is off, but only AFTER running Clear() -- so a mutant
+-- that drops a guard and calls Refresh anyway is invisible to the
+-- judge counter, yet still paints a clear over every frame. The
+-- paint counter is what makes "genuinely silent" testable.
+local paintCalls = 0
+local glyphPaint = CA._paintGlyph
+CA._paintGlyph = function(target, kind, mark)
+  paintCalls = paintCalls + 1
+  return glyphPaint(target, kind, mark)
+end
+
+showRoll(frames[4], 102)
+check(verdictOf(frames[4]) == nil,
+  "F. a roll opening while off is never judged (the OnShow hook stays silent)")
+local callsOff = judgeCalls
+local refreshedOff = LR.State().refreshed
+check(fireEvent("GET_ITEM_INFO_RECEIVED", 9001) == true,
+  "F. GET_ITEM_INFO_RECEIVED is delivered while off (registered)")
+check(fireEvent("ITEM_DATA_LOAD_RESULT", 9001, true) == true,
+  "F. ITEM_DATA_LOAD_RESULT is delivered while off (registered)")
+check(fireEvent("PLAYER_REGEN_ENABLED") == true,
+  "F. PLAYER_REGEN_ENABLED is delivered while off (registered)")
+check(#timerQueue == 0,
+  "F. no trigger schedules a refresh while off (got "
+    .. tostring(#timerQueue) .. " queued)")
+drainTimers()
+check(judgeCalls == callsOff, "F. no trigger judges while off")
+check(paintCalls == 0,
+  "F. no trigger paints or clears while off (got "
+    .. tostring(paintCalls) .. " paint calls)")
+check(LR.State().refreshed == refreshedOff, "F. no refresh pass runs while off")
+check(verdictOf(frames[4]) == nil and markShown(frames[4]) == false,
+  "F. no badge is stamped while off")
+LR.SetEnabled(true)
+check(verdictOf(frames[4]) == "TRADE_OFF",
+  "F. turning the feature back on re-judges the visible roll")
+frames[4]:Hide()
+
+-- ═══════════════════════════════════════════════════════════════════
+-- G. UPGRADE -> NO BADGE: THE WORN SIDE BECOMES STRICTLY BETTER
+-- MID-ROLL; THE RE-JUDGE MUST REMOVE THE DRAWN MARK.
+-- ═══════════════════════════════════════════════════════════════════
+local WORN2 = link(9003, "Pristine Pads")
+LINES[WORN2] = { "Pristine Pads", "Soulbound", "Shoulder", "70 Armor",
+  "+8 Agility", "+10 Spirit",
+  "Equip: Restores 3 Mana per 5 sec.",
+  "Equip: Restores 10 Health per 5 sec.",
+  "Durability 40 / 40", "Requires Level 20", "Sell Price: 9 Silver 9 Copper" }
+TOKEN[9003] = "INVTYPE_SHOULDER"
+STATS["item:9003"] = { ITEM_MOD_AGILITY_SHORT = 8, ITEM_MOD_SPIRIT_SHORT = 10,
+  ITEM_MOD_MANA_REGENERATION = 3, ITEM_MOD_HEALTH_REGEN = 10 }
+
+setSecretWindow(true)
+showRoll(frames[2], 102)
+check(verdictOf(frames[2]) == "UPGRADE" and markShown(frames[2]) == true,
+  "G. precondition: the window-stamped badge reads UPGRADE, mark drawn")
+
+WORN_BY_SLOT[3] = WORN2  -- the worn side becomes strictly better
+setSecretWindow(false)
+local refreshedG = LR.State().refreshed
+check(fireEvent("GET_ITEM_INFO_RECEIVED", 9003) == true,
+  "G. the new worn item's data arrival is delivered")
+drainTimers()
+check(LR.State().refreshed == refreshedG + 1,
+  "G. the arrival costs exactly one re-judge pass")
+check(verdictOf(frames[2]) == nil,
+  "G. the pair leaves badge territory (got "
+    .. tostring(verdictOf(frames[2])) .. ")")
+check(markShown(frames[2]) == false,
+  "G. the drawn UPGRADE mark is removed, not left stale")
+check(glyphLog[frames[2].IconFrame] == nil,
+  "G. the upgrade glyph is cleared with the mark")
+WORN_BY_SLOT[3] = WORN
+frames[2]:Hide()
 
 if failed == 0 then
   print(string.format("loot_roll_rejudge_spec: %d check(s), 0 failed", checks))
