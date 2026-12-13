@@ -7482,43 +7482,78 @@ end
 Verdict.LOPSIDED_TIER_WEIGHT = true
 
 -- Position of each tier (1..N) and N, counting distinct ranked stats only.
-local function distinctPositions(profile)
+-- A `levelingOnly` tier that is INACTIVE at this level (level >= 60) is not a
+-- position on the board the player is choosing from: counting it inflated N,
+-- which shrank every other tier's weight and left the bottom-slot forgiveness
+-- with nothing to forgive (the L60 SHAMAN.resto leveling-only tail).
+local function distinctPositions(profile, level)
 	local posOf, seen, pos = {}, {}, 0
 	if type(profile) ~= "table" or type(profile.tiers) ~= "table" then return posOf, 0 end
+	local outAt60 = type(level) == "number" and level >= 60
 	for i, tier in ipairs(profile.tiers) do
-		local new = false
-		for _, w in ipairs(type(tier) == "table" and type(tier.stats) == "table" and tier.stats or {}) do
-			if not seen[w] then
-				seen[w] = true
-				new = true
+		if outAt60 and type(tier) == "table" and tier.levelingOnly == true then
+			posOf[i] = math.max(pos, 1)
+		else
+			local new = false
+			for _, w in ipairs(type(tier) == "table" and type(tier.stats) == "table" and tier.stats or {}) do
+				if not seen[w] then
+					seen[w] = true
+					new = true
+				end
 			end
+			if new then pos = pos + 1 end
+			posOf[i] = math.max(pos, 1)
 		end
-		if new then pos = pos + 1 end
-		posOf[i] = math.max(pos, 1)
 	end
 	return posOf, pos
 end
 
+-- The first tier index that counts as a BOTTOM slot for the minor-loss
+-- forgiveness at `level`; nil when the profile has no tiers, and n + 1 when no
+-- slot qualifies (so no loss is ever inside it). `levelingOnly` tiers are not
+-- on the board at 60, so they are skipped: at L60 the bottom slot is the last
+-- ACTIVE tier, not the last entry in the array.
+function Verdict.minorLossFloor(profile, bottom, level)
+	if type(profile) ~= "table" or type(profile.tiers) ~= "table" then return nil end
+	local n = #profile.tiers
+	if n == 0 then return nil end
+	local b = tonumber(bottom) or 0
+	if b <= 0 then return n + 1 end
+	local outAt60 = type(level) == "number" and level >= 60
+	local active = {}
+	for i = 1, n do
+		local tier = profile.tiers[i]
+		if not (outAt60 and type(tier) == "table" and tier.levelingOnly == true) then
+			active[#active + 1] = i
+		end
+	end
+	if #active == 0 then return n + 1 end
+	local startAt = #active - b + 1
+	if startAt < 1 then startAt = 1 end
+	return active[startAt]
+end
+
 --- Whole-number weight (N - position + 1) and N for tier `tierIdx`; (1, 1)
---- when the weight is off or the tier is unknown.
-function Verdict.lopsidedTierRank(tierIdx, profile)
+--- when the weight is off or the tier is unknown. `level` decides whether a
+--- levelingOnly tier is on the board (see distinctPositions).
+function Verdict.lopsidedTierRank(tierIdx, profile, level)
 	if Verdict.LOPSIDED_TIER_WEIGHT ~= true then return 1, 1 end
-	local posOf, n = distinctPositions(profile)
+	local posOf, n = distinctPositions(profile, level)
 	local t = posOf[tonumber(tierIdx) or -1]
 	if n < 1 or t == nil then return 1, 1 end
 	return n - t + 1, n
 end
-function Verdict.lopsidedTierWeight(tierIdx, profile)
-	local w, n = Verdict.lopsidedTierRank(tierIdx, profile)
+function Verdict.lopsidedTierWeight(tierIdx, profile, level)
+	local w, n = Verdict.lopsidedTierRank(tierIdx, profile, level)
 	return w / n
 end
 --- One word's points in whole-number weight units, and N (the divisor).
-function Verdict.lopsidedUnits(word, units, tierIdx, profile)
-	local w, n = Verdict.lopsidedTierRank(tierIdx, profile)
+function Verdict.lopsidedUnits(word, units, tierIdx, profile, level)
+	local w, n = Verdict.lopsidedTierRank(tierIdx, profile, level)
 	return Verdict.minorLossPoints(word, units) * w, n
 end
-function Verdict.lopsidedPoints(word, units, tierIdx, profile)
-	local u, n = Verdict.lopsidedUnits(word, units, tierIdx, profile)
+function Verdict.lopsidedPoints(word, units, tierIdx, profile, level)
+	local u, n = Verdict.lopsidedUnits(word, units, tierIdx, profile, level)
 	return u / n
 end
 --- LOPSIDED_LOSS_RATIO as a fraction p, q (1.5 is 3, 2), so the test is
@@ -10060,7 +10095,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			if not seen[word] then
 				seen[word] = true
 				local pts, k = Verdict.lopsidedUnits(word,
-					math.max(0, math.min(usable[word] or 0, signedDelta(word))), gainTier[i], profile)
+					math.max(0, math.min(usable[word] or 0, signedDelta(word))), gainTier[i], profile, level)
 				up = up + pts
 				n = k or n
 			end
@@ -10071,7 +10106,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			if not seen[word] and (only == nil or only[word]) then
 				seen[word] = true
 				local pts, k = Verdict.lopsidedUnits(word,
-					math.max(0, math.min(-(usable[word] or 0), -signedDelta(word))), lossTier[i], profile)
+					math.max(0, math.min(-(usable[word] or 0), -signedDelta(word))), lossTier[i], profile, level)
 				down = down + pts
 				n = k or n
 				if pts > biggestPts then biggest, biggestPts = word, pts end
@@ -10083,7 +10118,11 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 	local bottom = tonumber(Verdict.MINOR_LOSS_BOTTOM_TIERS) or 0
 	if not strict and firstKind == "upgrade" and #losses > 0 and bottom > 0
 		and unitConflictExtra == nil and type(firstTier) == "number" then
-		local minorFrom = #profile.tiers - bottom + 1
+		-- The bottom slots are the last ACTIVE tiers at this level: a
+		-- levelingOnly tier that is inactive at 60 is not one of them, or the
+		-- L60 board would keep no bottom slot at all (SHAMAN.resto).
+		local minorFrom = Verdict.minorLossFloor(profile, bottom, level)
+		if type(minorFrom) ~= "number" then minorFrom = #profile.tiers - bottom + 1 end
 		local allMinor = true
 		for i = 1, #losses do
 			local at = lossTier[i]

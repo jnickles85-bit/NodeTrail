@@ -409,6 +409,39 @@ do
     "B5. BonusArmor displays as \"Bonus Armor\" (got " .. tostring(V.orderStatLabel("BonusArmor")) .. ")")
 end
 
+-- B6. An inactive levelingOnly tier is not on the board at L60.
+do
+  local resto = { class = "SHAMAN", weightsKey = "resto", context = "raid", level = 60 }
+  local profile = V.profileFor(resto)
+  check(type(profile) == "table" and #profile.tiers == 7,
+    "B6a. SHAMAN.resto carries 7 entries, the last one levelingOnly")
+
+  -- The tier weight's N is the number of ACTIVE positions, so a leveling-only
+  -- tail no longer dilutes every other tier...
+  local w60, n60 = V.lopsidedTierRank(1, profile, 60)
+  local w59, n59 = V.lopsidedTierRank(1, profile, 59)
+  check(n60 == 6, "B6b. at L60 the board has 6 positions, not 7 (got " .. tostring(n60) .. ")")
+  check(n59 == 7, "B6c. below 60 the leveling-only tail still counts (got " .. tostring(n59) .. ")")
+  check(w60 == 6 and w59 == 7,
+    "B6d. the top tier still carries full weight (got " .. tostring(w60) .. " / " .. tostring(w59) .. ")")
+
+  -- ... and it is not the bottom slot, so the last ACTIVE tier can be forgiven.
+  check(type(V.minorLossFloor) == "function",
+    "B6e. Verdict.minorLossFloor is the shipped bottom-slot rule")
+  if type(V.minorLossFloor) == "function" then
+    local at60 = V.minorLossFloor(profile, V.MINOR_LOSS_BOTTOM_TIERS, 60)
+    local at59 = V.minorLossFloor(profile, V.MINOR_LOSS_BOTTOM_TIERS, 59)
+    check(at60 == 6,
+      "B6f. at L60 the bottom slot is MP5 (tier 6), not the inactive tier 7 (got " .. tostring(at60) .. ")")
+    check(at59 == 7,
+      "B6g. below 60 the bottom slot is the leveling-only tier 7 itself (got " .. tostring(at59) .. ")")
+  end
+
+  -- Backward compatibility: no level argument keeps the old answer.
+  local _, nLegacy = V.lopsidedTierRank(1, profile)
+  check(nLegacy == 7, "B6h. calling without a level keeps the pre-fix N (got " .. tostring(nLegacy) .. ")")
+end
+
 if failed == 0 then
   print(string.format("touchstone_batch1_engine_fixes_spec: %d check(s), 0 failed", checks))
   print("touchstone_batch1_engine_fixes_spec: ok")
