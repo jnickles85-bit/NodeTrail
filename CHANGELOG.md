@@ -18,7 +18,7 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 - **The status surfaces say "unknown" for what they did not establish (audit C20, C16, F12 + C21).** The /mp status loot-roll line claimed "on" whenever the feature was enabled and Touchstone was ready — even when its event runtime had failed to start and no badge could ever paint; it now reads "waiting (runtime not armed)" in that state. The Home line printed the snapshot's "Adventurer" placeholder as if it were your class when the client never answered one, and L1 for an unread level; both now say unknown. And the bug report's last-resort fallback — the text used when the report builder itself failed — claimed "Lua error: none" directly under "(report builder failed)"; it now says "Lua error: unknown", since a builder that failed never read the error.
 
-- **Dead code removed:** the window's tab-level painter and Forager's profession check (no callers anywhere in the pack). Internal only; nothing about the addon's behaviour changes.
+- **Dead code removed:** the window's tab-level painter, Forager's profession check, and the OffSpec spec cycler (no callers anywhere in the pack — the off-spec is set from the settings menu, not cycled). Internal only; nothing about the addon's behaviour changes.
 
 ## [0.4.12-beta] - 2026-12-13
 
