@@ -890,6 +890,25 @@ local function getFrame()
 			-- _armToastBaseline exists). The bag-update arm below is a
 			-- different path and still the one that records an equip.
 			if ev == "PLAYER_REGEN_ENABLED" then
+				-- S4-02 (v0.4.9-beta code audit, Hark): a totals read refused
+				-- in combat is cached for the epoch like any other result
+				-- (_totals), under the very epoch the Bruce-P2 in-combat
+				-- totals event bumped — so without this, the deferred scan
+				-- below and every later judgement would read the stale
+				-- "in combat" refusal until some unrelated event happened
+				-- to bump the epoch, breaking the totals invariant (a
+				-- reading never outlives the judgements it produced). When
+				-- THIS epoch's cache holds a refusal — no value, or the
+				-- secret sentinel — invalidate before the scan: the epoch
+				-- bump retires the cached refusal (and the memo answers
+				-- judged against it), and the scan re-reads the totals out
+				-- of combat. A cache holding a real reading is left alone:
+				-- combat ending is no evidence the numbers moved.
+				local tc = ChestAdvisor._totalsCache
+				if type(tc) == "table" and tc.epoch == ChestAdvisor._judgeEpoch
+					and (tc.value == nil or tc.value.secret) then
+					ChestAdvisor._invalidateJudgements("combat ended")
+				end
 				-- B17 (card t_6696b35a): a scan requested during combat set
 				-- _scanDeferred and returned. Run it now. Clearing the flag
 				-- is the scan's job (it re-sets the flag if combat is somehow
