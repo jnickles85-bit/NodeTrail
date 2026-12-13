@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Forager's pin dedupe no longer lets one shape of find block the other (audit C09).** A recorded find carries coordinates when the client could position the player, and only a subzone when it could not. The dedupe loop held one mixed test: coord'd finds compared by distance, but the subzone branch fired whenever EITHER side lacked coordinates — so a coord-less find in a subzone blocked every later coord'd find there (that subzone's map pins could never be learned), and a coord'd find likewise blocked every later coord-less one. Whichever shape landed first won the subzone for good. Dedupe now matches like against like: a find is a duplicate only of a stored spot of the same shape — coord'd against coord'd by the dedupe radius, coord-less against coord-less by subzone — and a mixed pair never dedupes. Same-shape behaviour is unchanged, and the store's keying is untouched. A new spec (forager_dedupe_shape) drives the recorder with both landing orders; its cross-shape legs fail on the old code at exactly the blocked second find, and its same-shape legs pass on both.
+
 ## [0.4.10-beta] - 2026-12-12
 
 ### Fixed
