@@ -286,6 +286,129 @@ do
       .. tostring(raid and raid.regime) .. ")")
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- B. VENDORED ENGINE (Verdict.lua)
+-- ═══════════════════════════════════════════════════════════════════════════════
+
+-- B1. Ranged hit percent reads the ranged hit rating plus the modifier.
+do
+  _G.CR_HIT_RANGED, _G.CR_HIT, _G.CR_HIT_MELEE = 94, 95, 96
+  _G.GetCombatRatingBonus = function(idx) if idx == 94 then return 4.0 end return 0 end
+  _G.GetHitModifier = function() return 1.5 end
+  local ranged = V.playerHitPercent("ranged")
+  check(ranged == 5.5, "B1. playerHitPercent(\"ranged\") = CR_HIT_RANGED + GetHitModifier (got "
+    .. tostring(ranged) .. ")")
+  _G.CR_HIT_RANGED, _G.CR_HIT, _G.CR_HIT_MELEE = nil, nil, nil
+  _G.GetCombatRatingBonus, _G.GetHitModifier = nil, nil
+end
+
+-- B2. The pool carries Hit, Expertise and a physical Crit in rating units.
+do
+  local function poolFor(spec, extra)
+    local t = {
+      level = 60, crit = 15.0, bonusHealing = 0, bonusDamage = 400, haste = 0,
+      stats = { Intellect = 360, Stamina = 400, Spirit = 200 },
+    }
+    for k, v in pairs(extra or {}) do t[k] = v end
+    return V.poolFromTotals(t, spec)
+  end
+
+  local warlock = { class = "WARLOCK", weightsKey = "affliction", context = "raid", level = 60,
+                    playerHitPercent = 8.0 }
+  local wp = poolFor(warlock)
+  local wantHit = V.ratingFromPercent("Hit", 8.0)
+  check(type(wp) == "table" and type(wp.Hit) == "number" and wantHit ~= nil
+      and math.abs(wp.Hit - wantHit) < 1e-9,
+    "B2a. Affliction Warlock pool carries a below-cap Hit pool (got " .. tostring(wp and wp.Hit)
+      .. ", want " .. tostring(wantHit) .. ")")
+
+  -- With no readable hit, no pool is invented.
+  local wpNil = poolFor({ class = "WARLOCK", weightsKey = "affliction", context = "raid", level = 60 })
+  check(type(wpNil) == "table" and wpNil.Hit == nil,
+    "B2a2. an unreadable hit invents no Hit pool (got " .. tostring(wpNil and wpNil.Hit) .. ")")
+
+  local protPal = { class = "PALADIN", weightsKey = "prot", context = "raid", level = 60,
+                    playerHitPercent = 6.0, playerExpertisePercent = 6.5 }
+  local pp = poolFor(protPal)
+  check(type(pp) == "table" and type(pp.Expertise) == "number"
+      and math.abs(pp.Expertise - 6.5) < 1e-9,
+    "B2b. Prot Paladin pool carries an Expertise pool (got " .. tostring(pp and pp.Expertise) .. ")")
+
+  local ret = { class = "PALADIN", weightsKey = "ret", context = "raid", level = 60 }
+  local rp = poolFor(ret, { physical = { crit = 22.0 }, meleeCrit = 22.0 })
+  local wantCrit = V.ratingFromPercent("Crit", 22.0)
+  check(type(rp) == "table" and type(rp.Crit) == "number" and wantCrit ~= nil
+      and math.abs(rp.Crit - wantCrit) < 1e-9,
+    "B2c. Ret Paladin gets a Crit pool from its physical crit (got "
+      .. tostring(rp and rp.Crit) .. ", want " .. tostring(wantCrit) .. ")")
+
+  -- A caster keeps the spell crit read: the physical branch must not steal it.
+  local mage = { class = "MAGE", weightsKey = "frost", context = "raid", level = 60 }
+  local mp = poolFor(mage, { physical = { crit = 22.0 }, meleeCrit = 22.0 })
+  local wantSpellCrit = V.ratingFromPercent("Crit", 15.0)
+  check(type(mp) == "table" and wantSpellCrit ~= nil and math.abs(mp.Crit - wantSpellCrit) < 1e-9,
+    "B2d. Frost Mage keeps its spell-crit pool (got " .. tostring(mp and mp.Crit) .. ")")
+end
+
+-- B3. The v1 seam strips the combined line's SpellDamage before Arbitration
+-- sees it. The collaborator is observed, not reimplemented: Arbitration.judge
+-- itself is not what these legs test (it needs a measured spell record, which a
+-- bare harness has none of), the STRIP in Verdict.arbitrate is.
+do
+  local holy = { class = "PALADIN", weightsKey = "holy", context = "raid", level = 60 }
+  local function totals()
+    return {
+      level = 60, pool = 7200, bonusHealing = 900, crit = 15.0, haste = 0, regenCasting = 55,
+      stats = { Intellect = 380, Spirit = 220, Stamina = 420, Armor = 900 },
+    }
+  end
+  local savedJudge = A.judge
+  local seen = nil
+  local function capture(candS, eqS)
+    seen = { cand = candS, eq = eqS }
+    return nil, "captured", "captured"
+  end
+  A.judge = function(candS, eqS, spec, tot) return capture(candS, eqS) end
+
+  V.arbitrate({ Healing = 20, SpellDamage = 20, Stamina = 10 }, { Stamina = 20 }, holy, totals())
+  check(type(seen) == "table" and seen.cand.SpellDamage == nil and seen.cand.Healing == 20,
+    "B3a. combined Healing 20 + SpellDamage 20 reaches the model with SpellDamage stripped")
+
+  seen = nil
+  V.arbitrate({ Healing = 42, SpellDamage = 14, Stamina = 10 }, { Stamina = 20 }, holy, totals())
+  check(type(seen) == "table" and seen.cand.SpellDamage == nil and seen.cand.Healing == 42,
+    "B3b. the 1/3 split (Healing 42 + SpellDamage 14) is stripped too")
+
+  -- Pure / excess SpellDamage is NOT a healing line: it must reach the model.
+  seen = nil
+  V.arbitrate({ SpellDamage = 30 }, { Stamina = 20 }, holy, totals())
+  check(type(seen) == "table" and seen.cand.SpellDamage == 30,
+    "B3c. a pure SpellDamage 30 line still reaches the model and keeps declining (got "
+      .. tostring(seen and seen.cand and seen.cand.SpellDamage) .. ")")
+
+  -- A caster is not a healer: the strip must never fire for one.
+  local mage = { class = "MAGE", weightsKey = "frost", context = "raid", level = 60 }
+  seen = nil
+  V.arbitrate({ Healing = 20, SpellDamage = 20 }, { SpellPower = 5 }, mage, totals())
+  check(seen == nil or seen.cand.SpellDamage == 20,
+    "B3d. the strip never fires for a caster")
+  A.judge = savedJudge
+end
+
+-- B4. Fury dual-wields; Arms does not.
+do
+  check(V.offHandHoldsWeapon({ class = "WARRIOR", weightsKey = "fury" }) == true,
+    "B4a. Fury Warrior's off hand holds a weapon")
+  check(V.offHandHoldsWeapon({ class = "WARRIOR", weightsKey = "arms" }) == false,
+    "B4b. Arms Warrior's off hand does not")
+end
+
+-- B5. BonusArmor is displayable.
+do
+  check(V.orderStatLabel("BonusArmor") == "Bonus Armor",
+    "B5. BonusArmor displays as \"Bonus Armor\" (got " .. tostring(V.orderStatLabel("BonusArmor")) .. ")")
+end
+
 if failed == 0 then
   print(string.format("touchstone_batch1_engine_fixes_spec: %d check(s), 0 failed", checks))
   print("touchstone_batch1_engine_fixes_spec: ok")

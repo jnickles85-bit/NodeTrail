@@ -324,8 +324,8 @@ local totalsFreshRead = nil
 -- nil, and the caller fails closed. The mitigation closure is not copied:
 -- it is derived from the level (compared) and the client's own function,
 -- so equal levels make it the same judge input.
-local TOTALS_SCALARS = { "pool", "regenCasting", "crit", "bonusHealing",
-	"bonusDamage", "haste", "level", "hpPerStamina" }
+local TOTALS_SCALARS = { "pool", "regenCasting", "crit", "meleeCrit", "rangedCrit",
+	"bonusHealing", "bonusDamage", "haste", "level", "hpPerStamina" }
 local function totalsFingerprint(t)
 	if type(t) ~= "table" or type(t.stats) ~= "table" then return nil end
 	local fp = { stats = {} }
@@ -3625,6 +3625,20 @@ local function readTotals()
 	if type(GetSpellCritChance) == "function" then
 		local ok, crit = pcall(GetSpellCritChance)
 		if ok then t.crit = numOf(crit) end
+	end
+	-- Physical crit, MELEE and RANGED, kept apart. A warrior's, rogue's or
+	-- retribution paladin's Crit on the order lists is the melee figure, not
+	-- the spell one, and a hunter's is the ranged figure — reading only
+	-- GetSpellCritChance left every physical spec's Crit pool unmeasurable
+	-- (see Verdict.poolFromTotals). Both go through numOf, so a secret fails
+	-- the whole snapshot closed exactly as every other read does.
+	if type(GetCritChance) == "function" then
+		local ok, mcrit = pcall(GetCritChance)
+		if ok then t.meleeCrit = numOf(mcrit) end
+	end
+	if type(GetRangedCritChance) == "function" then
+		local ok, rcrit = pcall(GetRangedCritChance)
+		if ok then t.rangedCrit = numOf(rcrit) end
 	end
 	if type(GetSpellBonusHealing) == "function" then
 		local ok, heal = pcall(GetSpellBonusHealing)
