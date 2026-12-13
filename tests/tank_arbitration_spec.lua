@@ -224,6 +224,26 @@ do
   _G.UnitHealthMax = function() return 9999 end
   _G.issecretvalue = function(v) return v == 9999 end
   check(T.ReadTotals(sp) == nil, "D8. ReadTotals fails closed on secret HP value")
+
+  -- Audit F10: the Verdict defense-skill read used num() alone, so a
+  -- secret value passed as a healthy number and satisfied the
+  -- REQUIRED defense field. Screened, it falls through to the
+  -- UnitDefense shapes — and to no snapshot when none answer.
+  _G.UnitHealthMax = function() return 7400 end
+  _G.issecretvalue = function(v) return v == 9999 end
+  local realDefenseSkill = V.playerDefenseSkill
+  V.playerDefenseSkill = function() return 9999 end
+  _G.UnitDefense = nil
+  T._cachedTank = nil
+  check(T.ReadTotals(sp) == nil,
+    "D9. ReadTotals refuses a secret defense skill with no fallback read")
+  _G.UnitDefense = function() return 300, 115 end
+  T._cachedTank = nil
+  local snapDef = T.ReadTotals(sp)
+  check(type(snapDef) == "table" and snapDef.defense == 415,
+    "D10. A secret defense skill falls back to UnitDefense (got "
+      .. tostring(type(snapDef) == "table" and snapDef.defense or nil) .. ")")
+  V.playerDefenseSkill = realDefenseSkill
   _G.issecretvalue = function() return false end
   _G.UnitHealthMax = nil
   _G.UnitArmor = nil

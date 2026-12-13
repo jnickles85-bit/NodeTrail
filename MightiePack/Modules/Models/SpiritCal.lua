@@ -22,11 +22,11 @@ local function num(v)
 end
 
 local function safeIsSecret(v)
-  local f = rawget(_G, "issecretvalue")
-  if type(f) ~= "function" then return false end
-  local ok, res = pcall(f, v)
-  if not ok then return false end
-  return res == true
+  if v == nil then return false end
+  local fn = rawget(_G, "issecretvalue")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn, v)
+  return ok and res == true
 end
 
 -- Combat read (S4-01): delegates to the pack's one fail-closed helper,

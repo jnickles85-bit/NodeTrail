@@ -430,6 +430,17 @@ local function newFrame(kind, name, parent, template)
     return h[1], h[2], h[3], h[4]
   end
   function f:EnableMouseWheel() end
+  -- Keyboard: the client delivers keys to a keyboard-enabled frame's
+  -- OnKeyDown; SetPropagateKeyboardInput decides whether the key
+  -- also reaches the game. The model records the flag and the call
+  -- count (the SetClipsChildren pattern) so a spec can require WHEN
+  -- propagation was set — at creation, or only after a key arrived.
+  function f:EnableKeyboard(flag) self.keyboard = flag and true or false end
+  function f:SetPropagateKeyboardInput(flag)
+    self.propagate = flag and true or false
+    self.propagateCalls = (self.propagateCalls or 0) + 1
+  end
+  function f:GetPropagateKeyboardInput() return self.propagate == true end
   -- Card t_4e5ad8a4: clipping is the only thing that stops a scrolled content
   -- frame's tail from painting outside its viewport (nothing clips a child to its
   -- parent by default). The model records the flag so a spec can require it,

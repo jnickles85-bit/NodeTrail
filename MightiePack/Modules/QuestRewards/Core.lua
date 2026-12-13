@@ -123,6 +123,26 @@ local function featureSettings()
   if type(pkg.GetSettings) ~= "function" then return nil end
   local ok, s = pcall(pkg.GetSettings)
   if not ok or type(s) ~= "table" then return nil end
+  if s.questRewards ~= nil and type(s.questRewards) ~= "table" then
+    -- A non-table sub-key gets the root store's discipline (audit
+    -- F6 / Hark S3-08): keep the value under _corrupt, say so once,
+    -- and only then reset — the old shape replaced it silently.
+    -- Kept values do not nest: corrupting the same key twice
+    -- overwrites the first kept value (Ara's group-8 review note).
+    local bad = s.questRewards
+    s.questRewards = {}
+    if type(s._corrupt) == "table" then
+      s._corrupt.questRewards = bad
+    elseif s._corrupt == nil then
+      s._corrupt = { questRewards = bad }
+    else
+      s._corrupt = { kept = s._corrupt, questRewards = bad }
+    end
+    if type(pkg.Print) == "function" then
+      pkg.Print("MightiePackDB.questRewards was not a table; the old value was kept under "
+        .. "MightiePackDB._corrupt.questRewards and the setting was reset.")
+    end
+  end
   if type(s.questRewards) ~= "table" then s.questRewards = {} end
   if s.questRewards.enabled == nil then s.questRewards.enabled = true end
   return s.questRewards

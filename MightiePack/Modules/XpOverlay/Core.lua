@@ -94,6 +94,26 @@ local function featureSettings()
   if type(pkg.GetSettings) ~= "function" then return nil end
   local ok, s = pcall(pkg.GetSettings)
   if not ok or type(s) ~= "table" then return nil end
+  if s.xpOverlay ~= nil and type(s.xpOverlay) ~= "table" then
+    -- A non-table sub-key gets the root store's discipline (audit
+    -- F6 / Hark S3-08): keep the value under _corrupt, say so once,
+    -- and only then reset — the old shape replaced it silently.
+    -- Kept values do not nest: corrupting the same key twice
+    -- overwrites the first kept value (Ara's group-8 review note).
+    local bad = s.xpOverlay
+    s.xpOverlay = {}
+    if type(s._corrupt) == "table" then
+      s._corrupt.xpOverlay = bad
+    elseif s._corrupt == nil then
+      s._corrupt = { xpOverlay = bad }
+    else
+      s._corrupt = { kept = s._corrupt, xpOverlay = bad }
+    end
+    if type(pkg.Print) == "function" then
+      pkg.Print("MightiePackDB.xpOverlay was not a table; the old value was kept under "
+        .. "MightiePackDB._corrupt.xpOverlay and the setting was reset.")
+    end
+  end
   if type(s.xpOverlay) ~= "table" then s.xpOverlay = {} end
   if s.xpOverlay.enabled == nil then s.xpOverlay.enabled = true end
   return s.xpOverlay
@@ -650,6 +670,18 @@ local function playerXP()
   local okC, cur = pcall(UnitXP, "player")
   local okM, max = pcall(UnitXPMax, "player")
   if not okC or not okM then return nil, nil end
+  -- Screened with the file's own safeIsSecret (audit S4-03): this
+  -- path deliberately runs in combat (the PLAYER_XP_UPDATE redraw),
+  -- where these reads may come back secret — a secret value must
+  -- never reach Draw's compares and division. A secret read is
+  -- UNREADABLE, not zero and not max level: the third return says
+  -- so, and Draw keeps its last state for it. Hearth screens the
+  -- same two APIs the same way (Hearth/Core.lua ReadXP). Whether
+  -- the APIs actually go secret in combat on 16001 is an open
+  -- in-game probe; the screen is correct either way.
+  if safeIsSecret(cur) or safeIsSecret(max) then
+    return nil, nil, true
+  end
   return tonumber(cur), tonumber(max)
 end
 
@@ -682,6 +714,7 @@ XO.FormatNumber = fmtNum
 --- because in combat a refresh is a redraw and nothing more.
 function XO.Draw(cachedOnly)
   local frame = XO.overlay
+  local prev = XO.state
   local st = { visible = false }
   XO.state = st
   if type(frame) ~= "table" then return st end
@@ -713,7 +746,20 @@ function XO.Draw(cachedOnly)
     return hide()
   end
 
-  local cur, max = playerXP()
+  local cur, max, xpSecret = playerXP()
+  if xpSecret then
+    -- Unreadable, not absent (S4-03): the XP reads came back secret,
+    -- so this draw has nothing honest to paint. Keep the last state
+    -- exactly as it stood — no hide, no repaint on numbers we
+    -- cannot see — and let the next readable draw pick up from it.
+    -- There is no no-prior-state case to handle here: XO.state is
+    -- module-local and only ever holds tables, so prev always is
+    -- one. (Ara's review on group 8: an earlier shape carried a
+    -- "secret" reason + hide fallback for that case — unreachable,
+    -- and dropped rather than left as dead weight.)
+    XO.state = prev
+    return prev
+  end
   if type(cur) ~= "number" or type(max) ~= "number" or max <= 0 then
     st.reason = "max-level" -- a zero XP max is the max-level read
     return hide()
@@ -777,7 +823,10 @@ function XO.Draw(cachedOnly)
   local lvlNow = nil
   if type(UnitLevel) == "function" then
     local okL, l = pcall(UnitLevel, "player")
-    if okL then lvlNow = tonumber(l) end
+    -- Screened like the XP reads (S4-03): a secret level is
+    -- unreadable, so the state carries no next level for this draw
+    -- rather than a number built on a value we cannot see.
+    if okL and not safeIsSecret(l) then lvlNow = tonumber(l) end
   end
   st.nextLevel = lvlNow and (lvlNow + 1) or nil
   XO.state = st
