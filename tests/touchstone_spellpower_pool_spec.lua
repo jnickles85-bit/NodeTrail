@@ -55,33 +55,34 @@ end
 local POOL = { Stamina = 600, SpellDamage = 100, Intellect = 50 }
 
 -- ═══════════════════════════════════════════════════════════════════════
--- A. HARK'S PAIR — THE GAIN FENCE. Prot Paladin, Dungeon: +57
---    Stamina (9.5% of its pool, a small forgiving gain) against
---    −9 of the damage word and −2 Intellect (4% of its pool). The
---    counted losses sum past a tenth only when the damage-word
---    loss is weighed: 9% + 4% = 13%. Spelled "SpellPower" the
---    loss used to vanish from the sum and the pair read UPGRADE;
---    spelled "SpellDamage" it read TRADE_OFF. Both spellings
---    must now read the same.
+-- A. HARK'S PAIR — MOVED BY THE Dec 2026 FLOOR FIXUP. Prot Paladin,
+--    Dungeon: +57 Stamina (9.5% of its pool, a small forgiving gain)
+--    against −9 of the damage word and −2 Intellect (4% of its pool).
+--    The section used to pin the GAIN FENCE converting this pair to a
+--    Trade-off by weighing the 9% damage-word loss into the sum.
+--    POOL_FENCE_MIN_LOSS is now tested ABOVE the proportional compare,
+--    and 9 is below minLoss(SpellPower) = 11 on a 100-point damage
+--    pool, so the loss floors and rides out UNMEASURED: there is no
+--    counted 9% to sum, and the pair stands as the Upgrade top-stat
+--    dominance already made it. That is the floor's own contract — the
+--    loss is at or below the word's minimum, so it is not believed
+--    against any pool. The section's real invariant survives and is
+--    what it asserts below: both spellings read the SAME verdict.
 -- ═══════════════════════════════════════════════════════════════════════
 do
   local cand = { Stamina = 157 }
   local vSP, rSP, dSP = verdictP(cand, { Stamina = 100, SpellPower = 9, Intellect = 2 },
     "PALADIN", "prot", "dungeon", 60, POOL)
   print(("A. SpellPower spelling: %s — %s"):format(tostring(vSP), tostring(rSP)))
-  check(vSP == "TRADE_OFF", "A. the SpellPower spelling reads TRADE_OFF "
-    .. "(got " .. tostring(vSP) .. ")")
-  check(type(dSP) == "table" and type(dSP.gainFenced) == "table",
-    "A. the gain fence is the fence that converted the pair")
-  check(type(rSP) == "string"
-      and rSP:find("the biggest loss is the Spell Power, 9% of what you have", 1, true) ~= nil,
-    "A. the line names the counted SpellPower loss with its share "
-    .. "of the damage pool (got " .. tostring(rSP) .. ")")
+  check(vSP == "UPGRADE", "A. the SpellPower spelling reads UPGRADE "
+    .. "(the 9-point loss is below minLoss 11 and floors) (got " .. tostring(vSP) .. ")")
+  check(not (type(dSP) == "table" and type(dSP.gainFenced) == "table"),
+    "A. no gain fence is recorded — nothing counted the floored loss")
 
   local vSD, rSD = verdictP(cand, { Stamina = 100, SpellDamage = 9, Intellect = 2 },
     "PALADIN", "prot", "dungeon", 60, POOL)
   print(("A. SpellDamage spelling: %s — %s"):format(tostring(vSD), tostring(rSD)))
-  check(vSD == "TRADE_OFF", "A. the SpellDamage spelling reads TRADE_OFF "
+  check(vSD == "UPGRADE", "A. the SpellDamage spelling reads UPGRADE "
     .. "(got " .. tostring(vSD) .. ")")
   check(vSP == vSD, "A. the verdict no longer turns on which word "
     .. "the item prints")

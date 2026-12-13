@@ -482,7 +482,11 @@ do
 end
 
 -- B8. End-to-end: the L60 SHAMAN.resto board has no leveling-only tail in the
--- way, so a bottom-tier loss does not stop the pair reading as the upgrade it is.
+-- way, so a bottom-tier loss does not block forgiveness. The pair must be a
+-- NON-DOMINANT gain, or top-stat dominance decides it before the bottom-slot
+-- rule is ever consulted (+20 Healing vs -2 MP5 is already an Upgrade for that
+-- reason and proves nothing here): Intellect 5 is below MP5, so the only thing
+-- that can carry this pair is the bottom-slot forgiveness itself.
 do
   local spec = { class = "SHAMAN", weightsKey = "resto", context = "raid", level = 60 }
   local profile = V.profileFor(spec)
@@ -492,9 +496,10 @@ do
     level = 60, crit = 15.0, bonusHealing = 900, haste = 0,
     stats = { Intellect = 380, Spirit = 220, Stamina = 420 },
   }, spec)
-  local v = V.orderVerdict({ Healing = 20 }, { MP5 = 2 }, spec, nil, profile, nil, pool)
+  local v = V.orderVerdict({ Intellect = 5 }, { MP5 = 2 }, spec, nil, profile, nil, pool)
   check(v == "UPGRADE",
-    "B8b. +20 Healing vs -2 MP5 reads UPGRADE on the L60 resto board (got " .. tostring(v) .. ")")
+    "B8b. +5 Intellect vs -2 MP5 is forgiven at L60 (the bottom slot is MP5, tier 6, not the "
+      .. "inactive leveling-only tier 7) — got " .. tostring(v))
 end
 
 if failed == 0 then
