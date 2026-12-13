@@ -11,8 +11,8 @@
 -- Closed-form finite-difference spell throughput model:
 --   EffSP(T)     = spellPower + dSpellPower + dSpellDamage + sum(dSchool * schoolShare)
 --   HitDmg(T)    = baseDmg(level) + EffSP(T) * coeff
---   HitFactor(T) = clamp(100 - max(1.0, baseMiss(ctx) - spellHit%), 1, 99) / 100
---                  (exact 16% raid spell-hit cap vs L63 boss; 5% dungeon; 3% leveling)
+--   HitFactor(T) = clamp(100 - (baseMiss(ctx) - spellHit%), 1, 99) / 100
+--                  (17% raid spell-hit cap vs L63 boss; 6% dungeon; 4% leveling)
 --   CritFactor(T)= 1 + (1 - dotFrac) * (critPct / 100) * (critMult - 1)
 --                  (Intellect adds dInt / intPerCrit to critPct; DoTs do not crit)
 --   HasteFactor(T)= 1 + (hastePct / 100) * hasteEff
@@ -116,10 +116,11 @@ C.SPEC_PROFILES = {
   },
 }
 
--- Context target-level spell miss rates (with 1% irreducible resist floor -> 99% max hit).
--- Leveling (L+0): 4% miss -> 3% spell hit caps.
--- Dungeon  (L+2): 6% miss -> 5% spell hit caps.
--- Raid     (L+3): 17% miss -> 16% spell hit caps.
+-- Context target-level spell miss rates — these ARE the Forever 1.60.1 caps
+-- (no irreducible resist floor; Verdict.WEIGHTS and the live client agree).
+-- Leveling (L+0): 4% miss -> 4% spell hit cap.
+-- Dungeon  (L+2): 6% miss -> 6% spell hit cap.
+-- Raid     (L+3): 17% miss -> 17% spell hit cap.
 C.CONTEXTS = {
   leveling = { key = "leveling", label = "Leveling", baseMiss = 4.0  },
   dungeon  = { key = "dungeon",  label = "Dungeon",  baseMiss = 6.0  },
@@ -151,9 +152,15 @@ local GENERIC_PRICED = {
   Intellect = true,
 }
 
+-- WandDps is a caster stat the model cannot turn into throughput on its own,
+-- but it rides wands that also carry SpellPower/Crit/Intellect. Refusing the
+-- pair outright (`moves_unpriced: WandDps`) made every wand unjudgeable, so
+-- the wand's weapon DPS is treated as survival-class noise: the caster half
+-- decides, exactly as a Stamina rider does on armour.
 local SURVIVAL_WORDS = {
   Stamina = true,
   Armor = true,
+  WandDps = true,
 }
 
 local SCHOOL_WORDS = {
@@ -253,13 +260,26 @@ function C.ReadTotals(spec)
     end
   end
 
+  -- Hit: the live client's own spell-hit percent when Verdict can read it
+  -- (CR_HIT_SPELL/CR_HIT plus GetSpellHitModifier — the same figure the cap
+  -- physics uses), falling back to the raw modifier only when that reader is
+  -- absent (a bare harness, or a stripped client).
   local hit = 0
-  local hitFn = rawget(_G, "GetSpellHitModifier")
-  if type(hitFn) == "function" then
-    local ok, v = pcall(hitFn)
-    if ok then
-      local n = cleanNum(v)
+  local V = rawget(_G, "Verdict")
+  if type(V) == "table" and type(V.playerHitPercent) == "function" then
+    local okP, php = pcall(V.playerHitPercent, "spell")
+    if okP then
+      local n = cleanNum(php)
       if n ~= nil and n >= 0 then hit = n end
+    end
+  else
+    local hitFn = rawget(_G, "GetSpellHitModifier")
+    if type(hitFn) == "function" then
+      local ok, v = pcall(hitFn)
+      if ok then
+        local n = cleanNum(v)
+        if n ~= nil and n >= 0 then hit = n end
+      end
     end
   end
 
@@ -412,11 +432,14 @@ local function computeOutput(cs, prof, ctx, d, p)
   local hitDmg = baseDmg + effSP * prof.coeff
   if hitDmg <= 0 then return nil end
 
-  -- Spell Hit factor: 1% irreducible resist floor => 99% max hit chance
+  -- Spell Hit factor: Forever 1.60.1 has NO irreducible resist floor, so the
+  -- caps ARE the context miss rates (17% raid / 6% dungeon / 4% leveling) and
+  -- hit at or past the cap adds exactly nothing. The 1% floor this used to
+  -- carry made every cap 3%->4%, 5%->6%, 16%->17% short of the live client.
   local hitPct = (num(cs.hit) and cs.hit or 0) + d.dHitPct
   if hitPct < 0 then hitPct = 0 end
   local missPct = ctx.baseMiss - hitPct
-  if missPct < 1.0 then missPct = 1.0 elseif missPct > 99.0 then missPct = 99.0 end
+  if missPct < 0.0 then missPct = 0.0 elseif missPct > 99.0 then missPct = 99.0 end
   local hitFactor = (100.0 - missPct) / 100.0
 
   -- Spell Crit factor: Intellect -> Spell Crit, DoTs do not crit
@@ -571,7 +594,13 @@ function C.judge(candStats, eqStats, spec, totals)
 
   local effCs = {}
   for k, v in pairs(cs) do effCs[k] = v end
-  if type(spec.playerHit) == "number" then effCs.hit = spec.playerHit end
+  -- A spec's own spell-hit percent is the tightest reading available and wins;
+  -- playerHit stays the generic fallback for callers that only know one number.
+  if type(spec.playerSpellHitPercent) == "number" then
+    effCs.hit = spec.playerSpellHitPercent
+  elseif type(spec.playerHit) == "number" then
+    effCs.hit = spec.playerHit
+  end
   if effCs.level == nil then
     effCs.level = num(totals.level) and totals.level or (num(spec.level) and spec.level or 60)
   end

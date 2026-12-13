@@ -50,14 +50,14 @@ end
 -- castTime: cast time in seconds (2.5s main efficient heal).
 -- coef: spell-power / healing coefficient per cast.
 -- critMult: healing crit multiplier (1.5x base).
--- critRefund: fraction of spell mana refunded on crit (Paladin Illumination ~0.60).
+-- critRefund: fraction of spell mana refunded on crit (Paladin Illumination; Dec 15 2026 value 0.70).
 -- spPerSpirit: bonus Healing per point of Spirit (Holy Priest Spiritual Guidance).
 -- intPerCrit60: Intellect per 1% Spell Crit at level 60.
 H.SPEC_PROFILES = {
   PALADIN = {
     holy = {
       baseHeal60 = 1350, cost60 = 380, castTime = 2.5, coef = 0.714,
-      critMult = 1.50, critRefund = 0.60,
+      critMult = 1.50, critRefund = 0.70,
       spPerSpirit = 0.0, intPerCrit60 = 54.0,
     },
   },
@@ -353,6 +353,21 @@ local function checkPair(cand, eq)
         seen[word] = true
         local cv = num(cand[word]) and cand[word] or 0
         local ev = num(eq[word]) and eq[word] or 0
+        if word == "SpellDamage" then
+          -- Combined / split spell-line gate (Dec 2026), mirroring Caster's
+          -- excess-healing gate: the parser lands "damage and healing ... by up
+          -- to N" as Healing N AND SpellDamage N, and a 1/3 split as Healing 3N
+          -- + SpellDamage N. The model prices the Healing half and the
+          -- SpellDamage half is the same budget on the same line, so what is
+          -- genuinely unpriced is SpellDamage ABOVE the side's own Healing.
+          -- Compare that excess per side: combined-vs-combined and
+          -- split-vs-armour pairs now arbitrate on the armour trade, while a
+          -- pure or excess-SpellDamage line still refuses (`moves_unpriced`).
+          local ch = num(cand.Healing) and cand.Healing or 0
+          local eh = num(eq.Healing) and eq.Healing or 0
+          cv = math.max(0, cv - ch)
+          ev = math.max(0, ev - eh)
+        end
         if cv ~= ev then
           moved = true
           if PRICED_WORDS[word] then

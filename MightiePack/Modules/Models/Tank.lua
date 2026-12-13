@@ -81,13 +81,15 @@ T.PERTURB = {
   levelScale      = 0.30, -- +/-30% Agi->Dodge extrapolation away from 60
 }
 
+-- BonusArmor is flat armour from a shield/consumable/attachment line, and the
+-- tank model's armour->survivability term prices it exactly like Armor.
 local PRICED_SHIELD = {
-  Stamina = true, Armor = true, Defense = true,
+  Stamina = true, Armor = true, BonusArmor = true, Defense = true,
   Dodge = true, Parry = true, Block = true, BlockChance = true,
   Agility = true, Strength = true,
 }
 local PRICED_BEAR = {
-  Stamina = true, Armor = true, Defense = true,
+  Stamina = true, Armor = true, BonusArmor = true, Defense = true,
   Dodge = true, Agility = true,
 }
 
@@ -574,7 +576,7 @@ function T.judge(candStats, eqStats, spec, totals)
 
   local candD = {
     dStamina        = delta(cand, eq, "Stamina"),
-    dArmor          = delta(cand, eq, "Armor"),
+    dArmor          = delta(cand, eq, "Armor") + delta(cand, eq, "BonusArmor"),
     dDefense        = delta(cand, eq, "Defense"),
     dDodgePct       = delta(cand, eq, "Dodge") / T.DODGE_RATING_PER_PCT,
     dParryPct       = delta(cand, eq, "Parry") / T.PARRY_RATING_PER_PCT,
