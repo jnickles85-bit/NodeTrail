@@ -260,7 +260,9 @@ local function deciderNamesLoss(detail, cand, eq, prof)
 end
 
 -- ── the shared-totals fixture (see WHAT THIS PINS, item 1) ──
--- 830 pairs since the pool fence's floor (Dec 13, 2026; this block
+-- 909 pairs since the fence floor was tested ABOVE the proportional test
+-- (Dec 13, 2026; this block's own tail records the 79 it moved; the block below
+-- held 830 while the floor sat nested inside that test)
 -- held 29 before it, as FIXTURE29, and 782 on PR #310's own tree —
 -- the last 48 arrived only on the stacked tree, where PR #311's
 -- Dungeon list prices the spell words the floor un-measures; see
@@ -1114,6 +1116,94 @@ for _, id in ipairs({
   "sweep|PALADIN|prot_offensive|dungeon|loss=SpellDamage|set=hi4|ls=0.3|gs=0.08",
 }) do FIXTURE[id] = true end
 
+-- THE Dec 2026 POOL-FENCE FLOOR growth (POOL_FENCE_MIN_LOSS tested above the
+-- proportional test). A loss at or below the word's minimum is now floored in
+-- the small-pool regime too, so it rides out UNMEASURED instead of being
+-- re-weighed and demoted by the reverse tier. That is the documented contract
+-- ("not counted, and it does not demote"); these 79 pairs are the population it
+-- moves, recorded here so any further drift is still caught by name.
+for _, id in ipairs({
+  "sweep|SHAMAN|enhancement|leveling|loss=SpellDamage|set=hi2|ls=0.08|gs=0.03",
+  "sweep|PALADIN|ret|leveling|loss=HolyPower|set=hi2|ls=0.08|gs=0.05",
+  "grid|with|MAGE|frost|dungeon|G|full|l1|g1|sd0|o0",
+  "sweep|SHAMAN|resto|dungeon|loss=MP5|set=hi2|ls=0.08|gs=0.05",
+  "sweep|PALADIN|prot|leveling|loss=HolyPower|set=hi2|ls=0.08|gs=0.05",
+  "sweep|PALADIN|prot_defensive|leveling|loss=SpellDamage|set=hi2|ls=0.08|gs=0.05",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l2|g1|sd0|o6",
+  "sweep|PALADIN|prot_offensive|leveling|loss=SpellDamage|set=hi2|ls=0.08|gs=0.05",
+  "sweep|PALADIN|ret|leveling|loss=SpellDamage|set=hi2|ls=0.08|gs=0.05",
+  "grid|with|MAGE|frost|dungeon|G|full|l2|g1|sd0|o0",
+  "grid|with|MAGE|frost|dungeon|G|full|l1|g10|sd0|o18",
+  "sweep|DRUID|resto|dungeon|loss=MP5|set=hi2|ls=0.08|gs=0.03",
+  "grid|with|MAGE|frost|dungeon|G|full|l1|g1|sd0|o6",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l2|g1|sd0|o0",
+  "sweep|SHAMAN|resto|dungeon|loss=MP5|set=hi2|ls=0.08|gs=0.03",
+  "sweep|PALADIN|prot_defensive|leveling|loss=SpellDamage|set=hi2|ls=0.08|gs=0.03",
+  "sweep|SHAMAN|enhancement|leveling|loss=SpellDamage|set=hi3|ls=0.08|gs=0.03",
+  "sweep|SHAMAN|enhancement|leveling|loss=SpellDamage|set=hi2|ls=0.08|gs=0.05",
+  "sweep|PALADIN|ret|leveling|loss=HolyPower|set=hi2|ls=0.08|gs=0.03",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l1|g1|sd0|o0",
+  "sweep|SHAMAN|resto|dungeon|loss=MP5|set=hi3|ls=0.08|gs=0.03",
+  "sweep|PRIEST|disc|dungeon|loss=SpellDamage|set=hi3|ls=0.08|gs=0.03",
+  "sweep|DRUID|balance|leveling|loss=NaturePower|set=hi2|ls=0.08|gs=0.03",
+  "sweep|DRUID|balance|leveling|loss=ArcanePower|set=hi2|ls=0.08|gs=0.03",
+  "grid|with|MAGE|frost|dungeon|M|full|l1|g1|sd0|o0",
+  "sweep|SHAMAN|elemental|leveling|loss=NaturePower|set=hi3|ls=0.08|gs=0.03",
+  "sweep|PALADIN|prot_offensive|leveling|loss=SpellDamage|set=hi2|ls=0.08|gs=0.03",
+  "sweep|SHAMAN|elemental|leveling|loss=NaturePower|set=hi2|ls=0.08|gs=0.05",
+  "sweep|PALADIN|prot|leveling|loss=HolyPower|set=hi2|ls=0.08|gs=0.03",
+  "sweep|PRIEST|disc|dungeon|loss=SpellDamage|set=hi2|ls=0.08|gs=0.05",
+  "sweep|PRIEST|holy|dungeon|loss=MP5|set=hi3|ls=0.08|gs=0.03",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l1|g4|sd0|o18",
+  "sweep|SHAMAN|resto|dungeon|loss=Healing|set=hi2|ls=0.08|gs=0.08",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l1|g10|sd0|o18",
+  "sweep|DRUID|resto|dungeon|loss=Healing|set=hi2|ls=0.08|gs=0.08",
+  "grid|with|MAGE|frost|dungeon|G|full|l1|g4|sd0|o18",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l2|g4|sd0|o18",
+  "sweep|PRIEST|holy|dungeon|loss=MP5|set=hi2|ls=0.08|gs=0.05",
+  "sweep|SHAMAN|elemental|leveling|loss=NaturePower|set=hi2|ls=0.08|gs=0.03",
+  "sweep|PALADIN|prot|leveling|loss=SpellDamage|set=hi2|ls=0.08|gs=0.05",
+  "sweep|PALADIN|ret|leveling|loss=HolyPower|set=hi3|ls=0.08|gs=0.03",
+  "sweep|PALADIN|ret|leveling|loss=SpellDamage|set=hi3|ls=0.08|gs=0.03",
+  "grid|with|MAGE|frost|dungeon|G|full|l2|g4|sd0|o6",
+  "sweep|PALADIN|ret|leveling|loss=SpellDamage|set=hi2|ls=0.08|gs=0.03",
+  "sweep|PALADIN|prot|leveling|loss=SpellDamage|set=hi3|ls=0.08|gs=0.03",
+  "sweep|DRUID|balance|leveling|loss=NaturePower|set=hi3|ls=0.08|gs=0.03",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l1|g1|sd0|o18",
+  "sweep|DRUID|resto|dungeon|loss=MP5|set=hi2|ls=0.08|gs=0.05",
+  "sweep|PALADIN|prot_offensive|leveling|loss=HolyPower|set=hi3|ls=0.08|gs=0.03",
+  "sweep|PALADIN|prot_offensive|leveling|loss=HolyPower|set=hi2|ls=0.08|gs=0.05",
+  "sweep|PALADIN|prot_offensive|leveling|loss=HolyPower|set=hi2|ls=0.08|gs=0.03",
+  "sweep|PALADIN|prot_offensive|leveling|loss=SpellDamage|set=hi3|ls=0.08|gs=0.03",
+  "sweep|PRIEST|holy|dungeon|loss=MP5|set=hi2|ls=0.08|gs=0.08",
+  "sweep|PALADIN|prot_defensive|leveling|loss=HolyPower|set=hi2|ls=0.08|gs=0.03",
+  "grid|with|MAGE|frost|dungeon|G|full|l2|g1|sd0|o6",
+  "grid|with|MAGE|frost|dungeon|G|full|l2|g1|sd0|o18",
+  "grid|with|PRIEST|shadow|dungeon|M|full|l1|g1|sd0|o0",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l1|g4|sd0|o6",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l2|g4|sd0|o6",
+  "grid|with|MAGE|frost|dungeon|G|full|l2|g10|sd0|o18",
+  "sweep|PALADIN|prot|leveling|loss=SpellDamage|set=hi2|ls=0.08|gs=0.03",
+  "sweep|DRUID|balance|leveling|loss=NaturePower|set=hi2|ls=0.08|gs=0.05",
+  "sweep|PRIEST|holy|dungeon|loss=MP5|set=hi2|ls=0.08|gs=0.03",
+  "sweep|PALADIN|prot|leveling|loss=HolyPower|set=hi3|ls=0.08|gs=0.03",
+  "sweep|PALADIN|prot_defensive|leveling|loss=HolyPower|set=hi3|ls=0.08|gs=0.03",
+  "sweep|DRUID|resto|dungeon|loss=MP5|set=hi3|ls=0.08|gs=0.03",
+  "sweep|PALADIN|prot_defensive|leveling|loss=HolyPower|set=hi2|ls=0.08|gs=0.05",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l2|g10|sd0|o18",
+  "grid|with|MAGE|frost|dungeon|G|full|l1|g4|sd0|o6",
+  "sweep|PALADIN|prot_defensive|leveling|loss=SpellDamage|set=hi3|ls=0.08|gs=0.03",
+  "grid|with|MAGE|frost|dungeon|G|full|l1|g1|sd0|o18",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l1|g1|sd0|o6",
+  "sweep|SHAMAN|resto|dungeon|loss=MP5|set=hi2|ls=0.08|gs=0.08",
+  "sweep|DRUID|resto|dungeon|loss=MP5|set=hi2|ls=0.08|gs=0.08",
+  "sweep|DRUID|balance|leveling|loss=ArcanePower|set=hi3|ls=0.08|gs=0.03",
+  "sweep|PRIEST|disc|dungeon|loss=SpellDamage|set=hi2|ls=0.08|gs=0.03",
+  "sweep|DRUID|balance|leveling|loss=ArcanePower|set=hi2|ls=0.08|gs=0.05",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l2|g1|sd0|o18",
+  "grid|with|MAGE|frost|dungeon|G|full|l2|g4|sd0|o18",
+}) do FIXTURE[id] = true end
+
 -- ── corpus accounting ──
 local sharedBothUp = {}   -- set of case ids, both directions Upgrade at shared totals
 local pdBothUpCount = { grid = 0, sweep = 0 }
@@ -1428,9 +1518,9 @@ for id in pairs(sharedBothUp) do
 end
 local fixtureTotal = 0
 for _ in pairs(FIXTURE) do fixtureTotal = fixtureTotal + 1 end
-check(fixtureTotal == 830, "the fixture holds 830 pairs (got " .. fixtureTotal .. ")")
-check(fixtureSeen == 830,
-  "shared totals: all 830 fixture pairs still stand (saw " .. fixtureSeen .. ")")
+check(fixtureTotal == 909, "the fixture holds 909 pairs (got " .. fixtureTotal .. ")")
+check(fixtureSeen == 909,
+  "shared totals: all 909 fixture pairs still stand (saw " .. fixtureSeen .. ")")
 
 check(pdCollisionCount == 0,
   "per-direction totals: no mirror x lift both-Upgrade pair (got "
@@ -1438,12 +1528,12 @@ check(pdCollisionCount == 0,
 check(pdShapeBad == 0,
   "per-direction totals: every both-Upgrade pair is one mirror side "
   .. "against a plain walk side (got " .. pdShapeBad .. " of another shape)")
-check(pdBothUpCount.grid == 138,
+check(pdBothUpCount.grid == 168,
   "per-direction totals: the grid's walk x mirror population "
-  .. "is 138 (got " .. pdBothUpCount.grid .. ")")
-check(pdBothUpCount.sweep == 833,
+  .. "is 168 (got " .. pdBothUpCount.grid .. ")")
+check(pdBothUpCount.sweep == 888,
   "per-direction totals: the sweep's walk x mirror population "
-  .. "is 833 (got " .. pdBothUpCount.sweep .. ")")
+  .. "is 888 (got " .. pdBothUpCount.sweep .. ")")
 
 -- ═══════════════════════════════════════════════════════════════════
 -- THE NAMED PAIR (Protection (Balanced), L41)

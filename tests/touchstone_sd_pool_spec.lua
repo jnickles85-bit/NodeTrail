@@ -130,25 +130,25 @@ check(bv == "UPGRADE", "A. without the pool: the identical pair is the "
 check(not (type(bd) == "table" and bd.poolFenced),
   "A. without the pool: no pool fence is recorded — nothing measured the loss")
 
--- The line itself, exactly: a loss of exactly a tenth (3 on 30) is
--- still forgiven BY THE POOL FENCE — its compare is strict, and no
--- poolFenced mark is recorded below. The verdict moved when the
--- REVERSE TIER landed (change 2, Jeremy, Dec 5, 2026, flat 1-to-1):
--- forgiveness was never a promise the gain wins. The +10 Crit gain
--- is 7% of its pool and the forgiven −3 Spell Damage loss is 10%
--- of its own, so the gain does not beat the loss and the pair
--- demotes on the tier's test — the fence's forgiveness and the
--- tier's demotion are different questions, and both answers stand.
+-- The line itself, exactly: a loss of exactly a tenth (3 on 30). This used to
+-- read TRADE_OFF — forgiven BY THE POOL FENCE (its compare is strict, so no
+-- poolFenced mark) and then demoted by the REVERSE TIER. The Dec 2026 fixup
+-- moved the POOL_FENCE_MIN_LOSS test ABOVE the proportional compare, so a loss
+-- at or below the word's minimum is floored whatever its share reads as: 3
+-- Spell Damage is below minLoss(SpellDamage) = 11, so it rides out UNMEASURED
+-- and the reverse tier never sees it. That is the floor's documented contract
+-- ("not counted, and it does not demote") — and it is what makes small-pool
+-- forgiveness monotonic, which the nested test was not (3 of 30 demoted while
+-- 4..11 of 30 did not).
 local cv, _, cd = verdictP({ Crit = 60, SpellDamage = 22 }, { Crit = 50, SpellDamage = 25 },
   "MAGE", "frost", "dungeon", 60, POOL)
-check(cv == "TRADE_OFF", "A. a loss of exactly a tenth (3 on 30): forgiven "
-  .. "by the fence, demoted by the reverse tier (got " .. tostring(cv) .. ")")
+check(cv == "UPGRADE", "A. a loss of exactly a tenth (3 on 30) is below the word's "
+  .. "minimum, so it floors and rides out unmeasured: the pair stands (got " .. tostring(cv) .. ")")
 check(not (type(cd) == "table" and type(cd.poolFenced) == "table"
     and #cd.poolFenced > 0),
   "A. exactly a tenth: the pool fence still records no block")
-check(type(cd) == "table" and type(cd.reverseTiered) == "table"
-    and cd.reverseTiered.lossWord == "SpellDamage",
-  "A. exactly a tenth: the demotion is the reverse tier's, on Spell Damage")
+check(not (type(cd) == "table" and type(cd.reverseTiered) == "table"),
+  "A. exactly a tenth: and the floored loss never reaches the reverse tier")
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- B. THE MIRROR FENCE WHERE THE DECIDING STAT IS SPELL DAMAGE
