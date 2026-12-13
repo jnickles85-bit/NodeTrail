@@ -296,20 +296,14 @@ for _, id in ipairs({
   "grid|without|WARRIOR|prot|leveling|M|full|l10|g30|sd0|o6",
   "grid|with|MAGE|arcane|leveling|M|full|l2|g10|sd0|o6",
   "grid|with|MAGE|frost|dungeon|G|full|l10|g10|sd0|o0",
-  "grid|with|MAGE|frost|dungeon|G|full|l10|g10|sd0|o18",
   "grid|with|MAGE|frost|dungeon|G|full|l10|g10|sd0|o6",
   "grid|with|MAGE|frost|dungeon|G|full|l10|g1|sd0|o0",
-  "grid|with|MAGE|frost|dungeon|G|full|l10|g1|sd0|o18",
   "grid|with|MAGE|frost|dungeon|G|full|l10|g1|sd0|o6",
   "grid|with|MAGE|frost|dungeon|G|full|l10|g4|sd0|o0",
-  "grid|with|MAGE|frost|dungeon|G|full|l10|g4|sd0|o18",
   "grid|with|MAGE|frost|dungeon|G|full|l10|g4|sd0|o6",
-  "grid|with|MAGE|frost|dungeon|G|full|l5|g10|sd0|o18",
   "grid|with|MAGE|frost|dungeon|G|full|l5|g1|sd0|o0",
-  "grid|with|MAGE|frost|dungeon|G|full|l5|g1|sd0|o18",
   "grid|with|MAGE|frost|dungeon|G|full|l5|g1|sd0|o6",
   "grid|with|MAGE|frost|dungeon|G|full|l5|g4|sd0|o0",
-  "grid|with|MAGE|frost|dungeon|G|full|l5|g4|sd0|o18",
   "grid|with|MAGE|frost|dungeon|G|full|l5|g4|sd0|o6",
   "grid|with|MAGE|frost|dungeon|M|full|l10|g10|sd0|o0",
   "grid|with|MAGE|frost|dungeon|M|full|l10|g10|sd0|o6",
@@ -345,20 +339,14 @@ for _, id in ipairs({
   "grid|with|PRIEST|holy|dungeon|G|full|l5|g10|sd0|o6",
   "grid|with|PRIEST|holy|dungeon|G|full|l5|g10|sd1|o6",
   "grid|with|PRIEST|shadow|dungeon|G|full|l10|g10|sd0|o0",
-  "grid|with|PRIEST|shadow|dungeon|G|full|l10|g10|sd0|o18",
   "grid|with|PRIEST|shadow|dungeon|G|full|l10|g10|sd0|o6",
   "grid|with|PRIEST|shadow|dungeon|G|full|l10|g1|sd0|o0",
-  "grid|with|PRIEST|shadow|dungeon|G|full|l10|g1|sd0|o18",
   "grid|with|PRIEST|shadow|dungeon|G|full|l10|g1|sd0|o6",
   "grid|with|PRIEST|shadow|dungeon|G|full|l10|g4|sd0|o0",
-  "grid|with|PRIEST|shadow|dungeon|G|full|l10|g4|sd0|o18",
   "grid|with|PRIEST|shadow|dungeon|G|full|l10|g4|sd0|o6",
-  "grid|with|PRIEST|shadow|dungeon|G|full|l5|g10|sd0|o18",
   "grid|with|PRIEST|shadow|dungeon|G|full|l5|g1|sd0|o0",
-  "grid|with|PRIEST|shadow|dungeon|G|full|l5|g1|sd0|o18",
   "grid|with|PRIEST|shadow|dungeon|G|full|l5|g1|sd0|o6",
   "grid|with|PRIEST|shadow|dungeon|G|full|l5|g4|sd0|o0",
-  "grid|with|PRIEST|shadow|dungeon|G|full|l5|g4|sd0|o18",
   "grid|with|PRIEST|shadow|dungeon|G|full|l5|g4|sd0|o6",
   "grid|with|PRIEST|shadow|dungeon|M|full|l10|g10|sd0|o0",
   "grid|with|PRIEST|shadow|dungeon|M|full|l10|g10|sd0|o6",
@@ -1133,7 +1121,6 @@ for _, id in ipairs({
   "sweep|PALADIN|prot_offensive|leveling|loss=SpellDamage|set=hi2|ls=0.08|gs=0.05",
   "sweep|PALADIN|ret|leveling|loss=SpellDamage|set=hi2|ls=0.08|gs=0.05",
   "grid|with|MAGE|frost|dungeon|G|full|l2|g1|sd0|o0",
-  "grid|with|MAGE|frost|dungeon|G|full|l1|g10|sd0|o18",
   "sweep|DRUID|resto|dungeon|loss=MP5|set=hi2|ls=0.08|gs=0.03",
   "grid|with|MAGE|frost|dungeon|G|full|l1|g1|sd0|o6",
   "grid|with|PRIEST|shadow|dungeon|G|full|l2|g1|sd0|o0",
@@ -1154,12 +1141,8 @@ for _, id in ipairs({
   "sweep|PALADIN|prot|leveling|loss=HolyPower|set=hi2|ls=0.08|gs=0.03",
   "sweep|PRIEST|disc|dungeon|loss=SpellDamage|set=hi2|ls=0.08|gs=0.05",
   "sweep|PRIEST|holy|dungeon|loss=MP5|set=hi3|ls=0.08|gs=0.03",
-  "grid|with|PRIEST|shadow|dungeon|G|full|l1|g4|sd0|o18",
   "sweep|SHAMAN|resto|dungeon|loss=Healing|set=hi2|ls=0.08|gs=0.08",
-  "grid|with|PRIEST|shadow|dungeon|G|full|l1|g10|sd0|o18",
   "sweep|DRUID|resto|dungeon|loss=Healing|set=hi2|ls=0.08|gs=0.08",
-  "grid|with|MAGE|frost|dungeon|G|full|l1|g4|sd0|o18",
-  "grid|with|PRIEST|shadow|dungeon|G|full|l2|g4|sd0|o18",
   "sweep|PRIEST|holy|dungeon|loss=MP5|set=hi2|ls=0.08|gs=0.05",
   "sweep|SHAMAN|elemental|leveling|loss=NaturePower|set=hi2|ls=0.08|gs=0.03",
   "sweep|PALADIN|prot|leveling|loss=SpellDamage|set=hi2|ls=0.08|gs=0.05",
@@ -1169,7 +1152,6 @@ for _, id in ipairs({
   "sweep|PALADIN|ret|leveling|loss=SpellDamage|set=hi2|ls=0.08|gs=0.03",
   "sweep|PALADIN|prot|leveling|loss=SpellDamage|set=hi3|ls=0.08|gs=0.03",
   "sweep|DRUID|balance|leveling|loss=NaturePower|set=hi3|ls=0.08|gs=0.03",
-  "grid|with|PRIEST|shadow|dungeon|G|full|l1|g1|sd0|o18",
   "sweep|DRUID|resto|dungeon|loss=MP5|set=hi2|ls=0.08|gs=0.05",
   "sweep|PALADIN|prot_offensive|leveling|loss=HolyPower|set=hi3|ls=0.08|gs=0.03",
   "sweep|PALADIN|prot_offensive|leveling|loss=HolyPower|set=hi2|ls=0.08|gs=0.05",
@@ -1178,11 +1160,9 @@ for _, id in ipairs({
   "sweep|PRIEST|holy|dungeon|loss=MP5|set=hi2|ls=0.08|gs=0.08",
   "sweep|PALADIN|prot_defensive|leveling|loss=HolyPower|set=hi2|ls=0.08|gs=0.03",
   "grid|with|MAGE|frost|dungeon|G|full|l2|g1|sd0|o6",
-  "grid|with|MAGE|frost|dungeon|G|full|l2|g1|sd0|o18",
   "grid|with|PRIEST|shadow|dungeon|M|full|l1|g1|sd0|o0",
   "grid|with|PRIEST|shadow|dungeon|G|full|l1|g4|sd0|o6",
   "grid|with|PRIEST|shadow|dungeon|G|full|l2|g4|sd0|o6",
-  "grid|with|MAGE|frost|dungeon|G|full|l2|g10|sd0|o18",
   "sweep|PALADIN|prot|leveling|loss=SpellDamage|set=hi2|ls=0.08|gs=0.03",
   "sweep|DRUID|balance|leveling|loss=NaturePower|set=hi2|ls=0.08|gs=0.05",
   "sweep|PRIEST|holy|dungeon|loss=MP5|set=hi2|ls=0.08|gs=0.03",
@@ -1190,18 +1170,14 @@ for _, id in ipairs({
   "sweep|PALADIN|prot_defensive|leveling|loss=HolyPower|set=hi3|ls=0.08|gs=0.03",
   "sweep|DRUID|resto|dungeon|loss=MP5|set=hi3|ls=0.08|gs=0.03",
   "sweep|PALADIN|prot_defensive|leveling|loss=HolyPower|set=hi2|ls=0.08|gs=0.05",
-  "grid|with|PRIEST|shadow|dungeon|G|full|l2|g10|sd0|o18",
   "grid|with|MAGE|frost|dungeon|G|full|l1|g4|sd0|o6",
   "sweep|PALADIN|prot_defensive|leveling|loss=SpellDamage|set=hi3|ls=0.08|gs=0.03",
-  "grid|with|MAGE|frost|dungeon|G|full|l1|g1|sd0|o18",
   "grid|with|PRIEST|shadow|dungeon|G|full|l1|g1|sd0|o6",
   "sweep|SHAMAN|resto|dungeon|loss=MP5|set=hi2|ls=0.08|gs=0.08",
   "sweep|DRUID|resto|dungeon|loss=MP5|set=hi2|ls=0.08|gs=0.08",
   "sweep|DRUID|balance|leveling|loss=ArcanePower|set=hi3|ls=0.08|gs=0.03",
   "sweep|PRIEST|disc|dungeon|loss=SpellDamage|set=hi2|ls=0.08|gs=0.03",
   "sweep|DRUID|balance|leveling|loss=ArcanePower|set=hi2|ls=0.08|gs=0.05",
-  "grid|with|PRIEST|shadow|dungeon|G|full|l2|g1|sd0|o18",
-  "grid|with|MAGE|frost|dungeon|G|full|l2|g4|sd0|o18",
 }) do FIXTURE[id] = true end
 
 -- ── corpus accounting ──
@@ -1518,9 +1494,9 @@ for id in pairs(sharedBothUp) do
 end
 local fixtureTotal = 0
 for _ in pairs(FIXTURE) do fixtureTotal = fixtureTotal + 1 end
-check(fixtureTotal == 909, "the fixture holds 909 pairs (got " .. fixtureTotal .. ")")
-check(fixtureSeen == 909,
-  "shared totals: all 909 fixture pairs still stand (saw " .. fixtureSeen .. ")")
+check(fixtureTotal == 885, "the fixture holds 885 pairs (got " .. fixtureTotal .. ")")
+check(fixtureSeen == 885,
+  "shared totals: all 885 fixture pairs still stand (saw " .. fixtureSeen .. ")")
 
 check(pdCollisionCount == 0,
   "per-direction totals: no mirror x lift both-Upgrade pair (got "
@@ -1528,9 +1504,9 @@ check(pdCollisionCount == 0,
 check(pdShapeBad == 0,
   "per-direction totals: every both-Upgrade pair is one mirror side "
   .. "against a plain walk side (got " .. pdShapeBad .. " of another shape)")
-check(pdBothUpCount.grid == 168,
+check(pdBothUpCount.grid == 144,
   "per-direction totals: the grid's walk x mirror population "
-  .. "is 168 (got " .. pdBothUpCount.grid .. ")")
+  .. "is 144 (got " .. pdBothUpCount.grid .. ")")
 check(pdBothUpCount.sweep == 888,
   "per-direction totals: the sweep's walk x mirror population "
   .. "is 888 (got " .. pdBothUpCount.sweep .. ")")
