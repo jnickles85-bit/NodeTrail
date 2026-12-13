@@ -442,6 +442,61 @@ do
   check(nLegacy == 7, "B6h. calling without a level keeps the pre-fix N (got " .. tostring(nLegacy) .. ")")
 end
 
+-- B7. The pool fence's minLoss floor is MONOTONIC in the small-pool regime.
+-- The floor used to be nested INSIDE the proportional test, so a loss below
+-- the word's minimum but also below a tenth of a small pool skipped `floored`
+-- and was re-weighed (and demoted) by the reverse tier. With pool.Hit = 80 and
+-- minLoss(Hit) = 10, a 1..10 Hit loss must all read the same way, and 11+ must
+-- be blocked by the fence itself.
+do
+  local spec = { class = "WARLOCK", weightsKey = "affliction", context = "raid", level = 60,
+                 playerHitPercent = 8.0 }
+  local profile = V.profileFor(spec)
+  local pool = V.poolFromTotals({
+    level = 60, crit = 15.0, bonusHealing = 0, bonusDamage = 400, haste = 0,
+    stats = { Intellect = 360, Stamina = 400, Spirit = 200 },
+  }, spec)
+  check(type(pool) == "table" and pool.Hit == 80,
+    "B7a. the pool carries Hit = 80 for an 8% hit warlock (got " .. tostring(pool and pool.Hit) .. ")")
+  check(V.poolFenceMinLoss("Hit", 60) == 10,
+    "B7b. minLoss(Hit) at 60 is the parser's own 1% (got "
+      .. tostring(V.poolFenceMinLoss("Hit", 60)) .. ")")
+
+  local function verdictFor(hitLoss)
+    return (V.orderVerdict({ SpellDamage = 5, Hit = 0 }, { SpellDamage = 0, Hit = hitLoss },
+      spec, nil, profile, nil, pool))
+  end
+  -- Below the minimum: every one of these is the SAME kind of loss (a floored
+  -- one), so the verdict must not wander between them.
+  for _, n in ipairs({ 1, 8, 10 }) do
+    check(verdictFor(n) == "UPGRADE",
+      "B7c. a -" .. n .. " Hit loss is floored and forgives (+5 SpellDamage => UPGRADE), got "
+        .. tostring(verdictFor(n)))
+  end
+  -- Past both tests, the fence blocks: the loss counts.
+  for _, n in ipairs({ 11, 30 }) do
+    check(verdictFor(n) == "TRADE_OFF",
+      "B7d. a -" .. n .. " Hit loss clears the fence and counts (=> TRADE_OFF), got "
+        .. tostring(verdictFor(n)))
+  end
+end
+
+-- B8. End-to-end: the L60 SHAMAN.resto board has no leveling-only tail in the
+-- way, so a bottom-tier loss does not stop the pair reading as the upgrade it is.
+do
+  local spec = { class = "SHAMAN", weightsKey = "resto", context = "raid", level = 60 }
+  local profile = V.profileFor(spec)
+  check(type(profile) == "table" and profile.tiers[#profile.tiers].levelingOnly == true,
+    "B8a. the fixture is the real case: the last resto tier is a leveling-only Spell Damage")
+  local pool = V.poolFromTotals({
+    level = 60, crit = 15.0, bonusHealing = 900, haste = 0,
+    stats = { Intellect = 380, Spirit = 220, Stamina = 420 },
+  }, spec)
+  local v = V.orderVerdict({ Healing = 20 }, { MP5 = 2 }, spec, nil, profile, nil, pool)
+  check(v == "UPGRADE",
+    "B8b. +20 Healing vs -2 MP5 reads UPGRADE on the L60 resto board (got " .. tostring(v) .. ")")
+end
+
 if failed == 0 then
   print(string.format("touchstone_batch1_engine_fixes_spec: %d check(s), 0 failed", checks))
   print("touchstone_batch1_engine_fixes_spec: ok")
