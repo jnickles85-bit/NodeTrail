@@ -8,6 +8,8 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.12-beta] - 2026-12-13
+
 ### Fixed
 
 - **Losing a tiny amount of a stat no longer blocks a clearly better item.** The verdict safety check forgave a loss only while it stayed under a tenth of everything you have of that stat — a pure percentage, and percentages break down when a stat lives on one small item: losing your only +5 Defense piece read as losing 100% of your Defense, and turned a +10 Stamina upgrade into a Trade-off over what is really 0.2% crit reduction. The check now also requires the loss to be a real amount: each stat family has a minimum loss (Defense 9, the primary stats 7, spell power and healing 11, about 1% for the rating stats, 100 for Armor), scaled down at lower levels — three tenths of it at level 18, the full amount at 60 — and a loss at or below that minimum is treated as unmeasured everywhere the check's family weighs it, so it can't sneak back in through the gain-weighing or the yield test either. One huge piece is still protected (losing a 30-Defense item still fences), endgame swaps behave exactly as before (a 15 loss on a 120 pool still fences, an 11 loss was already forgiven), and at low levels the smaller floor keeps small losses honest — a 5-Defense loss at level 15 still fences. A new spec (touchstone_pool_fence_floor) drives the boundary pair and the edges; the mirror-yield corpus spec's residue fixture was re-pinned with the reason recorded in it (its corpora use small synthetic pools, so the floor legitimately promotes pairs there whose only opposition was a tiny loss's outsized share — the safety properties it pins, no collisions and no Upgrade naming a stat you lose, are unchanged).
