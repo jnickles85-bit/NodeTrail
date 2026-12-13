@@ -63,9 +63,12 @@ check(genOut:find("rc=0", 1, true) ~= nil and genOut:find("already up to date", 
 local ret = V.WEIGHTS.PALADIN.ret
 local names = {}
 for _, t in ipairs(ret.tiers) do names[#names + 1] = t.name end
-check(table.concat(names, ",") == "Hit,Expertise,Crit,Haste,Weapon Skill,Weapon DPS,Strength,Spell Damage,"
+check(table.concat(names, ",") == "Hit,Expertise,Weapon DPS,Crit,Haste,Weapon Skill,Strength,Spell Damage,"
     .. "Agility,Intellect,Attack Power,Spell Penetration,Stamina",
-  "Retribution is the 2026-11-23 Wowhead list (got " .. table.concat(names, ",") .. ")")
+  -- OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS lifted from tier 6 to tier 3,
+  -- after the caps and ahead of crit/stats.
+  "Retribution is the 2026-11-23 Wowhead list with the owner-adopted Weapon DPS placement (got "
+    .. table.concat(names, ",") .. ")")
 check(ret.updated == "2026-11-23", "Retribution page date is 2026-11-23")
 check(ret.tiers[1].capPercent == 8 and ret.tiers[1].hitKind == "melee",
   "Retribution Hit uses the page's 8% melee cap, not the (1%) marker")
@@ -197,8 +200,13 @@ do
   local rs = V.WEIGHTS.SHAMAN.resto or V.WEIGHTS.SHAMAN.restoration
   local rsNames = {}
   for _, t in ipairs(rs and rs.tiers or {}) do rsNames[#rsNames + 1] = t.name end
-  check(table.concat(rsNames, ",") == "Healing Power,Crit,Haste,Intellect,Spirit,MP5,Spell Damage",
-    "the Restoration Shaman endgame list is the page's 7 items (got " .. table.concat(rsNames, ",") .. ")")
+  -- The page's 7th item was a leveling-only Spell Damage tail; the PR 2 defect fix
+  -- (ruling 2026-12-13) dropped it and ranks Stamina instead. The same-day
+  -- owner-adopted healer order (Jeremy, Dec 13, 2026) then set the ladder:
+  -- MP5 above Crit, Spirit above Intellect, Stamina dead last.
+  check(table.concat(rsNames, ",") == "Healing Power,MP5,Crit,Haste,Intellect,Spirit,Stamina",
+    "the Restoration Shaman endgame list is the owner healer order with Stamina in place of "
+      .. "the removed leveling-only tail (got " .. table.concat(rsNames, ",") .. ")")
 end
 local lock = V.WEIGHTS.WARLOCK.affliction.leveling
 local lockNames = {}
@@ -221,7 +229,11 @@ check(V.profileFor(spec({ context = "leveling" })) == resto.leveling, "Leveling,
 playerLevel = 60
 check(V.profileFor(spec({ context = "leveling" })) == resto, "Leveling, the client says 60: the Wowhead list")
 playerLevel = nil
-check(V.profileFor(spec({ context = "dungeon", level = 14 })) == resto, "Dungeon: the Wowhead list")
+-- Healer specs carry their own Dungeon list from Dec 13, 2026 (the Raid order
+-- shared: healer lists carry no cap, so nothing moves with the context). Every
+-- other spec keeps the Wowhead list in Dungeon.
+check(V.profileFor(spec({ context = "dungeon", level = 14 })) == resto.dungeon,
+  "Dungeon: the healer's own Dungeon list")
 check(V.profileFor(spec({ context = "raid", level = 14 })) == resto, "Raid: the Wowhead list")
 check(V.profileFor(spec({ level = 14 })) == resto, "no context word: the Wowhead list")
 check(V.profileFor({ class = "DRUID", weightsKey = "feral_bear", context = "leveling", level = 14 })
@@ -235,8 +247,11 @@ check(V.profileFor({ class = "PALADIN", role = "melee", clientRole = "DAMAGER", 
     == ret.leveling, "a role-word Retribution spec at Leveling gets the Leveling list")
 
 -- A Leveling verdict names the same profile and decides on the Leveling order.
+-- RE-PINNED (Jeremy, Dec 13, 2026): the leveling line now mirrors the endgame
+-- order, which ranks Spirit above Intellect — so the same pair is decided by
+-- Spirit, on the Leveling list, under the same name.
 local v, r, d = V.weightedVerdict({ Intellect = 3 }, { Spirit = 3 }, spec({ context = "leveling", level = 14 }))
-check(type(d) == "table" and d.decidedBy == "Intellect" and type(r) == "string" and r:find("[Restoration]", 1, true),
+check(type(d) == "table" and d.decidedBy == "Spirit" and type(r) == "string" and r:find("[Restoration]", 1, true),
   "a Leveling Resto verdict is decided on the Leveling order under the same name (got "
     .. tostring(v) .. ": " .. tostring(r) .. ")")
 

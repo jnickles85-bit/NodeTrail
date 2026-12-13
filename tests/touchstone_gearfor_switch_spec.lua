@@ -220,11 +220,17 @@ check(furyRow ~= nil,
     .. " character must get a Fury answer, not nothing)")
 if furyRow then
   print(("B. fury row: %s / %s"):format(tostring(furyRow.verdict), tostring(furyRow.reason)))
-  check(furyRow.verdict == "UPGRADE",
-    "as Fury, +1 Weapon Skill is an Upgrade (got " .. tostring(furyRow.verdict)
-      .. ": " .. tostring(furyRow.reason) .. ")")
-  check(has(furyRow.reason, "decided by Weapon Skill"),
-    "the Fury reason names its own deciding tier (got " .. tostring(furyRow.reason) .. ")")
+  -- RE-PINNED (Jeremy, Dec 13, 2026): the owner physical order drops the Weapon
+  -- Skill tier from Fury (it kept it at #1 before), so +1 Swords is 'no change'
+  -- on BOTH packs now and the verdict can no longer prove the switch by itself.
+  -- What still proves it, and is what this section was always about: the answer
+  -- names the pack the switch chose, the epoch bumped, and the scan re-asked the
+  -- engine instead of serving the Arms memo.
+  check(furyRow.verdict == "NOT_UPGRADE",
+    "as Fury, +1 Weapon Skill is 'no change' — no Weapon Skill tier (got "
+      .. tostring(furyRow.verdict) .. ": " .. tostring(furyRow.reason) .. ")")
+  check(has(furyRow.reason, "no change"),
+    "the Fury reason says no change (got " .. tostring(furyRow.reason) .. ")")
   check(has(furyRow.reason, "Fury (chosen)"),
     "the Fury reason names the Fury pack (got " .. tostring(furyRow.reason) .. ")")
   check(not has(furyRow.reason, "Arms (chosen)"),
@@ -233,8 +239,8 @@ if furyRow then
   check(furyRow.__epoch == epochAfterFury,
     "the Fury row is stamped in the new epoch (got " .. tostring(furyRow.__epoch)
       .. ", epoch " .. tostring(epochAfterFury) .. ")")
-  check(CA._isUpgrade(CAND_LINK) == true,
-    "the public answer for the pair as Fury is an upgrade (got "
+  check(CA._isUpgrade(CAND_LINK) == false,
+    "the public answer for the pair as Fury is 'judged, not an upgrade' (got "
       .. tostring(CA._isUpgrade(CAND_LINK)) .. ")")
 end
 check((tonumber(CA._engineCallsThisScan) or 0) > 0,
@@ -247,7 +253,7 @@ local furyBase = baselineScan("fury")
 check(furyBase ~= nil, "the scan judged the bag chest as Fury (baseline for the reverse switch)")
 if furyBase then
   print(("C. fury baseline: %s / %s"):format(tostring(furyBase.verdict), tostring(furyBase.reason)))
-  check(furyBase.verdict == "UPGRADE" and has(furyBase.reason, "Fury (chosen)"),
+  check(furyBase.verdict == "NOT_UPGRADE" and has(furyBase.reason, "Fury (chosen)"),
     "the Fury baseline is the Fury answer (got " .. tostring(furyBase.verdict)
       .. ": " .. tostring(furyBase.reason) .. ")")
 end

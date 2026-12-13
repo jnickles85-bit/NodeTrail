@@ -71,16 +71,20 @@ check(type(prof) == "table" and prof.name == "Restoration" and prof.kind == "ord
     and prof.context == "leveling",
   "the leveling Resto druid profile is the order-only leveling list")
 if type(prof) == "table" and type(prof.tiers) == "table" then
-  local want = "Healing Power,Intellect,Spirit,MP5,Crit,Haste,Stamina"
+  -- RE-PINNED (Jeremy, Dec 13, 2026): the leveling line mirrors the endgame
+  -- order — Spirit and MP5 promoted, Intellect below them, Stamina last.
+  local want = "Healing Power,Spirit,MP5,Crit,Haste,Intellect,Stamina"
   check(tierNames(prof) == want,
     "leveling Resto tiers include Intellect and not Armor (got " .. tierNames(prof) .. ")")
 end
 local profEnd = V.profileFor(RESTO_END)
 check(type(profEnd) == "table" and profEnd.name == "Restoration" and profEnd.kind == "order"
-    and profEnd.context == nil,
-  "the dungeon Resto druid profile is the Wowhead order-only list")
+    and profEnd.context == "dungeon",
+  "the dungeon Resto druid profile is the healer Dungeon order-only list (Dec 13, 2026)")
 if type(profEnd) == "table" and type(profEnd.tiers) == "table" then
-  local want = "Healing Power,Crit,Haste,Spirit,Intellect,MP5,Stamina"
+  -- The owner healer order (Jeremy, Dec 13, 2026): Spirit and MP5 promoted above
+  -- crit and haste, Intellect below them, Stamina dead last.
+  local want = "Healing Power,Spirit,MP5,Crit,Haste,Intellect,Stamina"
   check(tierNames(profEnd) == want,
     "Resto tiers include Intellect and not Armor (got " .. tierNames(profEnd) .. ")")
 end

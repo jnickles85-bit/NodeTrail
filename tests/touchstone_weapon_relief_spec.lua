@@ -2,6 +2,18 @@
 -- (Jeremy's ruling, Dec 5, 2026: "Go B, with guardrails", and the
 -- same-afternoon tightening of the tank carve-out).
 --
+-- ═══ COVERAGE NOTE (Jeremy, Dec 13, 2026) — READ BEFORE TRUSTING THE MARK ═══
+-- The owner-adopted Weapon DPS placement (caps -> Weapon DPS -> crit/stats) ranks
+-- Weapon DPS ABOVE the minor losses these fixtures were built to forgive. On
+-- Retribution that makes the carve-out unreachable: a weapon pair is decided by
+-- Weapon DPS directly, so the relief mark does not appear and its losses are
+-- carried by the ORDINARY fences (the pool fence and the reverse tier) instead.
+-- Relief's coverage on Ret is therefore SMALLER than when this rule was written.
+-- That is accepted and recorded here, not papered over: fixture 1 below is pinned
+-- to the new mechanism, and the rule itself still guards every profile where
+-- Weapon DPS sits below the deciding tier.
+-- ═════════════════════════════════════════════════════════════════════════
+--
 -- The Ret report that bought the rule: in the endgame lists, a
 -- weapon pair decided by Weapon DPS read Trade-off for EVERY minor
 -- loss standing below the deciding tier — 636 of 1,836 melee grid
@@ -116,25 +128,20 @@ local HAMMER = { Intellect = 11, Spirit = 8, SpellPower = 30, WeaponDps = 19.8 }
 
 local dv, dr, dd = judge("PALADIN", "ret", 40, "dungeon",
   HEADSTRIKER, HAMMER, JPOOL)
-eq(dv, "UPGRADE", "fixture 1: Headstriker vs Stone Hammer, Dungeon, is an Upgrade")
-check(type(dd) == "table" and type(dd.weaponRelief) == "table",
-  "fixture 1: the Upgrade carries the weaponRelief mark")
-if type(dd) == "table" and type(dd.weaponRelief) == "table" then
-  local f = dd.weaponRelief.forgiven
-  eq(dd.weaponRelief.dpsPct, 64, "fixture 1: the DPS gain prints as +64%")
-  eq(#f, 2, "fixture 1: two losses forgiven")
-  eq(f[1].word, "SpellPower", "fixture 1: Spell Power forgiven first (tier order)")
-  eq(f[1].by, "A", "fixture 1: Spell Power forgiven by A (unmeasured)")
-  eq(f[1].pool, nil, "fixture 1: Spell Power has no pool entry")
-  eq(f[2].word, "Intellect", "fixture 1: Intellect forgiven second")
-  eq(f[2].by, "A", "fixture 1: Intellect forgiven by A (8% of pool, within the fence)")
-  eq(f[2].pool, 133, "fixture 1: the Intellect pool rides the mark")
-end
-check(type(dr) == "string"
-    and dr:find("weapon +64% outweighs", 1, true) ~= nil
-    and dr:find(MINUS .. "30 Spell Power", 1, true) ~= nil
-    and dr:find(MINUS .. "11 Intellect (8% of pool)", 1, true) ~= nil,
-  "fixture 1: the reason names both forgiven losses (got: " .. tostring(dr) .. ")")
+eq(dv, "UPGRADE", "fixture 1: Headstriker vs Stone Hammer, Dungeon, is still an Upgrade")
+-- RE-PINNED (Jeremy, ruling Dec 13, 2026). The owner-adopted Weapon DPS placement puts
+-- Weapon DPS at tier 3 on Retribution — ABOVE the −30 Spell Power and −11 Intellect
+-- losses this fixture exists to forgive. So the pair is now decided by Weapon DPS
+-- directly and the weapon-relief carve-out is NOT engaged: no relief mark, and the
+-- reason names the decider instead of the forgiven losses.
+--
+-- ON THE RECORD: relief's coverage on Retribution is SMALLER than it was. Those losses
+-- are now carried by the ORDINARY fences — the pool fence and the reverse tier — rather
+-- than by the weapon carve-out. This is lost coverage, recorded, not silently kept.
+eq(dd.decidedBy, "Weapon DPS", "fixture 1: Weapon DPS decides directly")
+eq(dd.weaponRelief, nil, "fixture 1: the relief carve-out is not engaged")
+check(type(dr) == "string" and dr:find("Weapon DPS", 1, true) ~= nil,
+  "fixture 1: the reason names Weapon DPS as the decider (got: " .. tostring(dr) .. ")")
 
 -- The row headline is Jeremy's sentence, from the detail the scan
 -- carries (the judgement sub-table fabricated from the real detail
@@ -144,9 +151,9 @@ local row = { verdict = dv, judgement = {
   tradeOffText = dd.tradeOffText, weaponRelief = dd.weaponRelief,
   sized = dd.sized } }
 local headline = CA.tooltipUI.rowText(row)
-eq(headline, "Upgrade: weapon +64% outweighs " .. MINUS .. "30 Spell Power, "
-  .. MINUS .. "11 Intellect (8% of pool).",
-  "fixture 1: the row headline names what was forgiven")
+eq(headline, "Upgrade: decided by Weapon DPS.",
+  "fixture 1: the row headline names the decider — with the owner-adopted Weapon DPS "
+  .. "placement the carve-out is not engaged, so nothing was forgiven to name")
 
 -- Leveling: already an Upgrade on the .57 engine (the dominance
 -- set-aside forgives both losses at these pools); the answer stands.
@@ -181,10 +188,12 @@ local av, _, ad = judge("PALADIN", "ret", 60, "dungeon",
   { WeaponDps = 25.0, Strength = 40 }, { WeaponDps = 20.0, Strength = 50 },
   { Strength = 260 })
 eq(av, "UPGRADE", "fixture 3a: a loss in the tier immediately below forgives")
-check(type(ad) == "table" and type(ad.weaponRelief) == "table"
-    and ad.weaponRelief.forgiven[1].word == "Strength"
-    and ad.weaponRelief.forgiven[1].by == "A",
-  "fixture 3a: the Strength loss is forgiven by A")
+-- RE-PINNED (Jeremy, Dec 13, 2026): with Weapon DPS ranked at tier 3 the pair is
+-- decided by Weapon DPS directly and relief is not engaged; the Strength loss is
+-- carried by the ordinary fences, not the carve-out.
+check(type(ad) == "table" and ad.decidedBy == "Weapon DPS" and ad.weaponRelief == nil,
+  "fixture 3a: decided by Weapon DPS, carve-out not engaged (got "
+  .. tostring(type(ad) == "table" and ad.decidedBy) .. ")")
 -- (b) A loss AT the deciding tier's own level never forgives. No
 -- shipped profile bundles WeaponDps with another word, so the tie
 -- is pinned on a constructed profile whose deciding tier carries

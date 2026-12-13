@@ -251,8 +251,10 @@ do
   local vBal = V.evaluate(sp21, sp20c2,
     { class = "DRUID", weightsKey = "balance", context = "raid", level = 60, playerSpellHitPercent = 17 },
     nil, "Chest", TOTALS_CASTER)
-  check(vBal == "TRADE_OFF",
-    "C. Balance Druid +1 SP vs +2% Spell Crit (with totals) is fenced to TRADE_OFF (got " .. tostring(vBal) .. ")")
+  -- RE-PINNED (Jeremy, Dec 13, 2026): the owner caster order ranks Crit above the
+  -- spell line on Balance, so +1 SP against +2% Spell Crit is the lower-tier side.
+  check(vBal == "NOT_UPGRADE",
+    "C. Balance Druid +1 SP vs +2% Spell Crit (with totals) is NOT_UPGRADE (got " .. tostring(vBal) .. ")")
 
   -- Feral Bear: +1 Stam vs +15 Def @420 fenced; Feral Cat prefers Agi over Armor/Stam
   local bearStam = { "Bear Stam", "Leather", "400 Armor", "+21 Stamina" }
@@ -304,8 +306,10 @@ do
   local vShadow = V.evaluate(sp21, sp20c2,
     { class = "PRIEST", weightsKey = "shadow", context = "raid", level = 60, playerSpellHitPercent = 17 },
     nil, "Chest", TOTALS_CASTER)
-  check(vShadow == "NOT_UPGRADE",
-    "D. Shadow Priest +1 SP vs +2% Spell Crit is NOT_UPGRADE (Crit ranks above SP; got " .. tostring(vShadow) .. ")")
+  -- RE-PINNED (Jeremy, Dec 13, 2026): Shadow ranks the spell bundle above Crit, so
+  -- the same pair is a Trade-off there (measured).
+  check(vShadow == "TRADE_OFF",
+    "D. Shadow Priest +1 SP vs +2% Spell Crit is TRADE_OFF (spell bundle ranks above Crit; got " .. tostring(vShadow) .. ")")
 
   -- Hunter BM: +1% Crit vs +45 Agi fenced with totals
   local vHunt = V.evaluate(
@@ -313,7 +317,10 @@ do
     { "Agi Mail",  "Mail", "350 Armor", "+45 Agility" },
     { class = "HUNTER", weightsKey = "beast_mastery", context = "raid", level = 60, playerHitPercent = 9 },
     nil, "Chest", TOTALS_MELEE)
-  check(vHunt == "TRADE_OFF", "D. BM Hunter +1% Crit vs +45 Agi (with totals) is TRADE_OFF (got " .. tostring(vHunt) .. ")")
+  -- RE-PINNED (Jeremy, Dec 13, 2026): the owner physical order ranks Agility above
+  -- Crit on Beast Mastery, so a +45 Agility item against +1% Crit is the ranked
+  -- gain on the higher tier — a Downgrade for the Crit chest, not a Trade-off.
+  check(vHunt == "NOT_UPGRADE", "D. BM Hunter +1% Crit vs +45 Agi (with totals) is NOT_UPGRADE (got " .. tostring(vHunt) .. ")")
 
   -- Rogue Combat: Hit cap flip at 5% vs 18% (above both 8% melee and 17% poison windows)
   local hitLthr = { "Hit Vest", "Leather", "220 Armor", "+8 Agility", "Equip: Improves your chance to hit by 2%." }

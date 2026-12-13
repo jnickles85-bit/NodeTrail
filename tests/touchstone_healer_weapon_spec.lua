@@ -170,12 +170,16 @@ local TOTALS = {
 
 -- The strict-layer reason for the seam pair, byte for byte (what a tooltip
 -- printed before the seam, and still prints wherever the model is not asked).
-local PRE_SEAM_HEAD = "decided by Intellect [Holy (chosen)] — Trade-off: +Intellect vs −Spirit"
+-- RE-PINNED (Jeremy, Dec 13, 2026): the owner healer order gives Holy Paladin's
+-- ENDGAME list a Stamina tier (7 of 7), where the old four-tier stub ranked no
+-- Stamina at all. The pair loses 9 Stamina, so the endgame reason names it too —
+-- the same bytes the Leveling list has printed since FIN-11.
+local PRE_SEAM_HEAD = "decided by Intellect [Holy (chosen)] — Trade-off: +Intellect vs −Spirit, −Stamina"
 local PRE_CLAUSE = " (judged, with an unpriced on-hit effect and an unpriced enchant on the equipped weapon)"
 local PRE_SEAM = PRE_SEAM_HEAD .. PRE_CLAUSE
--- FIN-11: Holy Paladin's Leveling list is the doc's Holy line, which ranks
--- Stamina last; the pair also loses Stamina, so a Leveling Trade-off names it.
-local LV_SEAM_HEAD = PRE_SEAM_HEAD .. ", −Stamina"
+-- The Leveling list (the doc's Holy line) ranks Stamina last as well, so the two
+-- heads are now the same string.
+local LV_SEAM_HEAD = PRE_SEAM_HEAD
 local LV_SEAM = LV_SEAM_HEAD .. PRE_CLAUSE
 local HINT = ". Type /up role spell to judge this as a healer (Settings shows it under Gear for)"
 local HEALER_CLAUSE = " (judged, with Spell Damage, Weapon DPS, an on-hit effect and an enchant"
@@ -359,7 +363,7 @@ do
   check(v == "TRADE_OFF", "C: a decline keeps the Trade-off word (got " .. tostring(v) .. ")")
   check(type(d) == "table" and type(d.arbitration) == "table" and d.arbitration.declined == true
     and d.arbitration.cause == "secret_totals", "C: the decline and its cause ride the detail")
-  check(r == "decided by Intellect [Holy (chosen)] — Trade-off: +30 Intellect vs −31 Spirit."
+  check(r == "decided by Intellect [Holy (chosen)] — Trade-off: +30 Intellect vs −31 Spirit, −9 Stamina."
     .. " Healer model: totals are secret: the client would not hand them over" .. PRE_CLAUSE,
     "C: the reason prints the sizes and the model's cause (got " .. tostring(r) .. ")")
 end

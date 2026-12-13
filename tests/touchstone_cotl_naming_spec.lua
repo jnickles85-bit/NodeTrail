@@ -63,11 +63,10 @@ local WANT = "decided by Intellect (ranked for Champion of the Light)"
 -- conversion of the same verdict, the parenthetical riding it.
 local MINUS = "\226\136\146" -- U+2212, the trade-off text's minus
 local WANT62 = {
-  leveling = WANT .. " — Trade-off: +Attack Power vs " .. MINUS
+  leveling = WANT .. " — Trade-off: +Attack Power, +Stamina vs " .. MINUS
     .. "Intellect — the 9 Intellect you'd give up is only 7% "
-    .. "of the 136 Intellect you have, and the 12 Attack Power you'd "
-    .. "gain has no pool read to weigh it against, so the loss does "
-    .. "not settle it",
+    .. "of the 136 Intellect you have, and the 7 Stamina you'd gain "
+    .. "is 4% of the 169 Stamina you have, so the loss does not settle it",
   dungeon = WANT .. " — Trade-off: +Attack Power, +Stamina vs " .. MINUS
     .. "Intellect — the 9 Intellect you'd give up is only 7% "
     .. "of the 136 Intellect you have, and the 7 Stamina you'd gain "

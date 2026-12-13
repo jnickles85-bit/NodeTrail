@@ -394,13 +394,16 @@ check(type(parsedCrit) == "table" and parsedCrit.Crit == 14,
   "a +1% crit sentence lifts to 14 rating (got " .. tostring(parsedCrit and parsedCrit.Crit) .. ")")
 local vCrit, rCrit, wCrit = Verdict.evaluate(
   { canUse = true, line = critItem }, { canUse = true, line = strItem }, armsSpec)
-check(vCrit == "UPGRADE",
-  "a +1% crit item vs +4 Strength on Arms is an Upgrade (top-stat rollout: Crit dominates) (got " .. tostring(vCrit) .. " " .. tostring(rCrit) .. ")")
+-- RE-PINNED (Jeremy, Dec 13, 2026): the owner-adopted Weapon DPS placement makes
+-- WeaponDps the dominant Arms tier, so a Crit gain now sits on a dominated stat and no
+-- longer settles the pair against a Strength loss.
+check(vCrit == "TRADE_OFF",
+  "a +1% crit item vs +4 Strength on Arms is a Trade-off now that Weapon DPS dominates (got " .. tostring(vCrit) .. " " .. tostring(rCrit) .. ")")
 check(type(wCrit) == "table" and wCrit.decidedBy == "Crit",
   "Arms still names Crit as the first differing tier (got " .. tostring(wCrit and wCrit.decidedBy) .. ")")
 check(type(rCrit) == "string" and rCrit:find("decided by Crit", 1, true)
-    and rCrit:find("Trade-off", 1, true) == nil,
-  "Arms Upgrade names the decider and no Trade-off (got " .. tostring(rCrit) .. ")")
+    and rCrit:find("Trade-off", 1, true) ~= nil,
+  "Arms names Crit and reads a Trade-off (got " .. tostring(rCrit) .. ")")
 
 -- ── Override precedence ────────────────────────────────────────────
 local function asClass(token, display, name, role)
@@ -762,8 +765,11 @@ local vDps, rDps = Verdict.evaluate(
   { canUse = true, line = { "Fast", "Two-Hand Sword", "(20.0 damage per second)", "Speed 2.00", "+2 Strength" } },
   { canUse = true, line = { "Slow", "Two-Hand Sword", "(15.0 damage per second)", "Speed 3.60", "+20 Strength" } },
   retOrderSpec)
-check(vDps == "TRADE_OFF" and type(rDps) == "string" and rDps:find("decided by Weapon DPS", 1, true),
-  "higher weapon DPS vs more Strength is a Trade-off (got " .. tostring(rDps) .. ")")
+-- RE-PINNED (Jeremy, Dec 13, 2026): Weapon DPS is now ranked at tier 3, ABOVE Strength
+-- on Retribution, so the higher-DPS weapon WINS against +20 Strength instead of trading
+-- off against it.
+check(vDps == "UPGRADE" and type(rDps) == "string" and rDps:find("decided by Weapon DPS", 1, true),
+  "higher weapon DPS vs more Strength is an Upgrade now that Weapon DPS outranks Strength (got " .. tostring(rDps) .. ")")
 
 -- The dps_then_speed tier (Ret's 2026-10-31 "Weapon DPS & Speed") left the
 -- live data when Wowhead rewrote Ret on 2026-11-23, but the comparator still
@@ -809,8 +815,13 @@ local vSk, rSk = Verdict.evaluate(
   { canUse = true, line = { "Skill", "Two-Hand Sword", "+1 Swords", "(12.0 damage per second)", "Speed 3.60" } },
   { canUse = true, line = { "Dps",   "Two-Hand Sword", "(20.0 damage per second)", "Speed 3.60" } },
   retOrderSpec)
-check(vSk == "TRADE_OFF" and type(rSk) == "string" and rSk:find("decided by Weapon Skill", 1, true),
-  "Weapon Skill vs higher Weapon DPS is a Trade-off (got " .. tostring(rSk) .. ")")
+-- RE-PINNED (Jeremy, Dec 13, 2026): the owner-adopted placement puts Weapon DPS at tier 3,
+-- ABOVE Weapon Skill at tier 6. Losing DPS therefore costs the HIGHER-priority stat while the
+-- +1 Swords gain is on a lower one, so the pair is a DOWNGRADE now, not a Trade-off, and
+-- Weapon DPS is what decides it.
+check(vSk == "NOT_UPGRADE" and type(rSk) == "string" and rSk:find("decided by Weapon DPS", 1, true),
+  "Weapon Skill vs higher Weapon DPS is a Downgrade decided by Weapon DPS (got " .. tostring(vSk)
+  .. " " .. tostring(rSk) .. ")")
 
 -- ── Options 'Gear for' widget ──────────────────────────────────────
 -- Load Options.lua against this already-booted pkg, with a stub Settings
@@ -940,23 +951,30 @@ local vRogue, rRogue, dRogue = Verdict.weightedVerdict(
   { Hit = 20 }, { Hit = 0 }, rogueSpec) -- +2% on a 10-rating-per-percent scale
 check(vRogue == "UPGRADE", "Rogue Hit past 8% toward 17% is an upgrade (got "
   .. tostring(vRogue) .. " " .. tostring(rRogue) .. ")")
-check(type(rRogue) == "string" and rRogue:find("below 17%", 1, true),
-  "the second Hit cap (17% poison) decides (got " .. tostring(rRogue) .. ")")
+-- RE-PINNED (Jeremy, Dec 13, 2026): Combat drops the 17% poison window (it is
+-- Assassination's) and carries the white-hit window after the 8% cap instead;
+-- the second Hit tier still decides the gain, under its own name.
+check(type(rRogue) == "string" and rRogue:find("after 8%", 1, true),
+  "the second Hit window (white hits after 8%) decides (got " .. tostring(rRogue) .. ")")
 
 -- A player already at the 8% floor, gaining more hit, should not be
 -- decided by the first Hit tier (delta 0 there) — only the 8–17 window.
 local vRogueAt, rRogueAt = Verdict.weightedVerdict({ Hit = 10 }, { Hit = 0 }, rogueSpec)
 -- 10 rating = 1%, current 8% -> cand 9%, first window [0,8] delta 0, second [8,17] delta 1
-check(vRogueAt == "UPGRADE" and type(rRogueAt) == "string" and rRogueAt:find("17%", 1, true),
-  "at the 8% floor, further Hit is decided by the 17% tier (got " .. tostring(rRogueAt) .. ")")
+check(vRogueAt == "UPGRADE" and type(rRogueAt) == "string" and rRogueAt:find("after 8%", 1, true),
+  "at the 8% floor, further Hit is decided by the window after it (got " .. tostring(rRogueAt) .. ")")
 
 -- Leveling-only: Elemental Strength applies below 60 and is skipped at 60+.
 local eleLow  = { class = "SHAMAN", weightsKey = "elemental", clientRole = "DAMAGER", level = 25 }
 local eleMax  = { class = "SHAMAN", weightsKey = "elemental", clientRole = "DAMAGER", level = 60 }
 local vEleLow, rEleLow = Verdict.weightedVerdict({ Strength = 10 }, { Strength = 0 }, eleLow)
 local vEleMax, rEleMax = Verdict.weightedVerdict({ Strength = 10 }, { Strength = 0 }, eleMax)
-check(vEleLow == "UPGRADE" and type(rEleLow) == "string" and rEleLow:find("Strength", 1, true),
-  "Elemental Strength (Only while leveling) applies below 60 (got " .. tostring(rEleLow) .. ")")
+-- RE-PINNED: the vestigial "Strength (Only while leveling)" tier was removed from the
+-- Elemental endgame list as a defect (ruling 2026-12-13), so Strength no longer scores
+-- below 60 on THIS list either — the leveling file carries Elemental's leveling order.
+check(vEleLow ~= "UPGRADE",
+  "Elemental no longer ranks the removed leveling-only Strength below 60 (got "
+    .. tostring(vEleLow) .. " " .. tostring(rEleLow) .. ")")
 check(vEleMax == "NOT_UPGRADE" and type(rEleMax) == "string" and rEleMax:find("no change", 1, true),
   "Elemental Strength is skipped at 60 (got " .. tostring(rEleMax) .. ")")
 
@@ -996,10 +1014,11 @@ local enhNames = {}
 if type(enhPack) == "table" and type(enhPack.tiers) == "table" then
   for _, tier in ipairs(enhPack.tiers) do enhNames[#enhNames + 1] = tier.name end
 end
-check(table.concat(enhNames, ",") == "Hit,Expertise,Crit,Strength,Intellect,Spell Penetration,"
-    .. "Haste,Agility,Spell Damage,Attack Power,Spirit,Stamina",
-  "Enhancement keeps the Wowhead numbered list exactly (12 tiers, no extra Hit window; got "
-    .. table.concat(enhNames, ",") .. ")")
+check(table.concat(enhNames, ",") == "Hit,Expertise,Weapon DPS,Crit,Haste,Intellect,"
+    .. "Strength,Spell Damage & Nature Damage & Fire Damage,Spell Penetration,Agility,"
+    .. "Attack Power,Spirit,Stamina",
+  "Enhancement keeps the Wowhead numbered list with the owner-adopted Weapon DPS at tier 3 "
+    .. "(13 tiers, no extra Hit window; got " .. table.concat(enhNames, ",") .. ")")
 local enhSpec = { class = "SHAMAN", weightsKey = "enhancement", clientRole = "DAMAGER" }
 local vEnh, rEnh, dEnh = Verdict.weightedVerdict({ Intellect = 10 }, { Intellect = 0 }, enhSpec)
 check(vEnh == "UPGRADE", "Enhancement still scores Intellect (got " .. tostring(vEnh) .. ")")

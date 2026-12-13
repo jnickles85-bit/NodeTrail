@@ -161,9 +161,11 @@ check(type(rowDetail) == "string"
 local av, _, ad = judge("WARRIOR", "arms", 60, "dungeon",
   { Crit = 54, Strength = 40 }, { Crit = 50, Strength = 42 },
   { Crit = 140, Strength = 150 })
-eq(av, "UPGRADE", "fixture 2: Arms +4 Crit vs −2 Strength stays Upgrade")
+eq(av, "TRADE_OFF", "fixture 2: Arms +4 Crit vs −2 Strength trades off — with the owner-adopted "
+  .. "Weapon DPS placement (Jeremy, Dec 13, 2026) WeaponDps dominates, so Crit is a dominated stat")
 check(type(ad) == "table" and ad.reverseTiered == nil,
-  "fixture 2: no reverse-tier mark on a standing Upgrade")
+  "fixture 2: the ORDINARY top-stat rule demotes it, not the reverse tier — with Weapon "
+  .. "DPS dominant a Crit gain is a gain on a dominated stat")
 
 -- ── Fixture 3: Elemental Shaman, Dungeon — a true loss-beats-gain ─
 -- +4 Haste = 4.00% of 100 against −5 Hit = 5.00% of 100. The one
@@ -172,10 +174,13 @@ check(type(ad) == "table" and ad.reverseTiered == nil,
 local ev, _, ed = judge("SHAMAN", "elemental", 60, "dungeon",
   { Haste = 54, Hit = 40 }, { Haste = 50, Hit = 45 },
   { Haste = 100, Hit = 100 })
-eq(ev, "TRADE_OFF", "fixture 3: Elemental +4% Haste vs −5% Hit demotes")
-check(type(ed) == "table" and type(ed.reverseTiered) == "table"
-    and ed.reverseTiered.lossWord == "Hit" and ed.reverseTiered.loss == 5,
-  "fixture 3: the demotion names the Hit loss")
+-- RE-PINNED (Jeremy, Dec 13, 2026): the owner caster order lifts Hit to tier 1 on
+-- Elemental, so the Hit loss is decided by the ordinary walk and the reverse tier
+-- never arms on this pair (measured: no reverseTiered mark). The tier itself is
+-- still pinned by fixtures 1 and 2.
+eq(ev, "TRADE_OFF", "fixture 3: Elemental +4% Haste vs −5% Hit demotes by the walk")
+check(type(ed) == "table" and ed.reverseTiered == nil,
+  "fixture 3: the walk decides it, no reverse-tier mark")
 
 -- ── Fixture 4: offensive Prot Warrior, Dungeon — Stamina demotes ─
 -- +1 Crit = 0.71% of 140 against −10 Stamina = 7.69% of 130: the
@@ -194,8 +199,8 @@ check(type(pd) == "table" and type(pd.reverseTiered) == "table"
 -- Flat means flat: the same pairs in Raid answer as in Dungeon.
 eq(judge("WARRIOR", "arms", 60, "raid",
     { Crit = 54, Strength = 40 }, { Crit = 50, Strength = 42 },
-    { Crit = 140, Strength = 150 }), "UPGRADE",
-  "guard: the Arms pair in Raid stays Upgrade (no 3-to-1 in reverse)")
+    { Crit = 140, Strength = 150 }), "TRADE_OFF",
+  "guard: the Arms pair in Raid trades off too — the dominance, not the context, moved it")
 eq(judge("SHAMAN", "elemental", 60, "raid",
     { Haste = 54, Hit = 40 }, { Haste = 50, Hit = 45 },
     { Haste = 100, Hit = 100 }), "TRADE_OFF",
@@ -217,9 +222,9 @@ check(type(wd) == "table" and wd.mirrorUpgraded ~= nil
 local uv, _, ud = judge("WARRIOR", "arms", 60, "dungeon",
   { Crit = 54, Strength = 40 }, { Crit = 50, Strength = 42 },
   { Strength = 150 })
-eq(uv, "UPGRADE", "guard: an unmeasured top-stat gain leaves the Upgrade standing")
+eq(uv, "TRADE_OFF", "guard: with Weapon DPS dominant an unmeasured Crit gain does not rescue the pair")
 check(type(ud) == "table" and ud.reverseTiered == nil,
-  "guard: no reverse-tier mark when the gain is unmeasured")
+  "guard: still the ordinary rule, no reverse-tier mark")
 
 -- A pair that loses nothing priced cannot demote: Healing gained,
 -- only Armor lost, and Holy prices no Armor.

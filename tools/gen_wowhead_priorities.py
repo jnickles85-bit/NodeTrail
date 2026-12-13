@@ -64,6 +64,13 @@ RAW_UNIT_WORDS = {"Defense", "WeaponSkill", "Armor"}
 # de-duplicated. Avoidance is not split on the page, so Dodge and Parry
 # share a tier and use the source-free same-direction / TRADE_OFF rule.
 STAT_MAP = {
+    # Bonus Armor is flat armor from a shield/consumable/attachment line; the
+    # parser and both tank models already price it as Armor.
+    "bonus armor": ["BonusArmor"],
+    # Feral Attack Power is the cat's own attack-power stat (see
+    # Physical.SPEC_PROFILES.DRUID.feral_cat feral = true).
+    "feral attack power": ["FeralAttackPower"],
+    "feral ap": ["FeralAttackPower"],
     "hit chance": ["Hit"],
     "hit": ["Hit"],
     "% hit chance": ["Hit"],
@@ -206,6 +213,8 @@ CLASS_ORDER = [
 # Display names for a bundled tier (first word if unlisted).
 TIER_NAME = {
     frozenset(["WeaponDps", "WeaponSpeed"]): "Weapon DPS & Speed",
+    frozenset(["Armor", "BonusArmor"]): "Armor & Bonus Armor",
+    frozenset(["AttackPower", "FeralAttackPower"]): "Attack Power & Feral AP",
     frozenset(["Strength", "AttackPower"]): "Strength & Attack Power",
     frozenset(["Agility", "Crit"]): "Agility & Critical Strike Chance",
     frozenset(["SpellDamage", "SpellPower", "HolyPower"]): "Spell Damage",
@@ -225,6 +234,8 @@ TIER_NAME = {
 }
 
 WORD_NAME = {
+    "BonusArmor": "Bonus Armor",
+    "FeralAttackPower": "Feral AP",
     "Hit": "Hit",
     "Expertise": "Expertise",
     "Crit": "Crit",
@@ -950,6 +961,17 @@ COTL_LEVELING_COMMENT = [
 ]
 
 
+COTL_DUNGEON_COMMENT = [
+    "The same ruling reaches this list in Dungeon context: Champion of",
+    "the Light converts 60% of Intellect to Spell Power at 3/3, which is",
+    "why the spec's Raid list ranks Intellect, and the Dungeon block",
+    "mirrors that list. Jeremy, Dec 5, 2026 (extended to the Dungeon block",
+    "with the healer/physical family, Dec 13, 2026): where Intellect",
+    "decides, Verdict.orderReason says it is ranked for Champion of the",
+    "Light; detail.decidedBy keeps the bare word.",
+]
+
+
 def emit_leveling(display: str, rec: dict, class_name: str, profile_kind: str) -> str:
     """The nested `leveling` order inside a pack. The tiers are the spec's
     line in the order doc (orderVerbatim). Hit, Expertise and Defense carry
@@ -1129,6 +1151,10 @@ def emit_dungeon(display: str, rec: dict, class_name: str, profile_kind: str) ->
     for t in tiers:
         lines.append(emit_tier(t, "\t\t\t\t\t"))
     lines.append("\t\t\t\t},")
+    if rec.get("intellectCotl"):
+        for c in COTL_DUNGEON_COMMENT:
+            lines.append(f"\t\t\t\t-- {c}")
+        lines.append("\t\t\t\tintellectCotl = true,")
     lines.append(f"\t\t\t\tsource = {lua_str(rec['source'])},")
     lines.append("\t\t\t},")
     return "\n".join(lines)
