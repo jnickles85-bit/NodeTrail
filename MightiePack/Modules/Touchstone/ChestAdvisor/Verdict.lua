@@ -5487,13 +5487,14 @@ Verdict.WEIGHTS = {
 				-- order note: The tier order is the Holy Paladin line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Healing Power", stats = { "Healing" } },
-					{ name = "Intellect", stats = { "Intellect" } },
 					{ name = "Crit", stats = { "Crit" } },
+					{ name = "Intellect", stats = { "Intellect" } },
 					{ name = "MP5", stats = { "MP5" } },
+					{ name = "Haste", stats = { "Haste" } },
 					{ name = "Spirit", stats = { "Spirit" } },
 					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/holy-paladin-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Holy Paladin leveling stat priority, by Mytholxgy. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Holy: Healing Power > Intellect > Crit > MP5 > Spirit > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/holy-paladin-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Holy Paladin leveling stat priority, by Mytholxgy. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Holy: Healing Power > Crit > Intellect > MP5 > Haste > Spirit > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 			dungeon = {
 				name = "Holy",
@@ -6082,14 +6083,14 @@ Verdict.WEIGHTS = {
 				-- order note: The tier order is the Restoration Druid line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Healing Power", stats = { "Healing" } },
-					{ name = "Intellect", stats = { "Intellect" } },
 					{ name = "Spirit", stats = { "Spirit" } },
 					{ name = "MP5", stats = { "MP5" } },
 					{ name = "Crit", stats = { "Crit" } },
 					{ name = "Haste", stats = { "Haste" } },
+					{ name = "Intellect", stats = { "Intellect" } },
 					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/restoration-druid-leveling (updated 2026-11-04, fetched 2026-11-29). Icy Veins Restoration Druid leveling stat priority, by Voulk. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Restoration: Healing Power > Intellect > Spirit > MP5 > Crit > Haste > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/restoration-druid-leveling (updated 2026-11-04, fetched 2026-11-29). Icy Veins Restoration Druid leveling stat priority, by Voulk. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Restoration: Healing Power > Spirit > MP5 > Crit > Haste > Intellect > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 			dungeon = {
 				name = "Restoration",
@@ -6245,14 +6246,14 @@ Verdict.WEIGHTS = {
 				-- order note: The tier order is the Restoration Shaman line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Healing Power", stats = { "Healing" } },
+					{ name = "MP5", stats = { "MP5" } },
 					{ name = "Crit", stats = { "Crit" } },
+					{ name = "Haste", stats = { "Haste" } },
 					{ name = "Intellect", stats = { "Intellect" } },
 					{ name = "Spirit", stats = { "Spirit" } },
-					{ name = "MP5", stats = { "MP5" } },
-					{ name = "Haste", stats = { "Haste" } },
 					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/restoration-shaman-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Restoration Shaman leveling stat priority, by Seksixeny. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Restoration: Healing Power > Crit > Intellect > Spirit > MP5 > Haste > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/restoration-shaman-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Restoration Shaman leveling stat priority, by Seksixeny. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Restoration: Healing Power > MP5 > Crit > Haste > Intellect > Spirit > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 			dungeon = {
 				name = "Restoration",
@@ -6300,12 +6301,14 @@ Verdict.WEIGHTS = {
 				-- order note: The tier order is the Discipline Priest line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Healing Power", stats = { "Healing" } },
-					{ name = "Intellect & MP5", stats = { "Intellect", "MP5" } },
-					{ name = "Spirit", stats = { "Spirit" } },
 					{ name = "Crit", stats = { "Crit" } },
+					{ name = "MP5", stats = { "MP5" } },
+					{ name = "Intellect", stats = { "Intellect" } },
+					{ name = "Haste", stats = { "Haste" } },
+					{ name = "Spirit", stats = { "Spirit" } },
 					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/discipline-priest-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Discipline Priest leveling stat priority, by Rainy. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Discipline: Healing Power > Intellect ≈ MP5 > Spirit > Crit > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/discipline-priest-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Discipline Priest leveling stat priority, by Rainy. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Discipline: Healing Power > Crit > MP5 > Intellect > Haste > Spirit > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 			dungeon = {
 				name = "Discipline",
@@ -6351,12 +6354,14 @@ Verdict.WEIGHTS = {
 				-- order note: The tier order is the Holy Priest line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Healing Power", stats = { "Healing" } },
-					{ name = "Spirit & MP5", stats = { "Spirit", "MP5" } },
-					{ name = "Intellect", stats = { "Intellect" } },
 					{ name = "Crit", stats = { "Crit" } },
+					{ name = "MP5", stats = { "MP5" } },
+					{ name = "Spirit", stats = { "Spirit" } },
+					{ name = "Haste", stats = { "Haste" } },
+					{ name = "Intellect", stats = { "Intellect" } },
 					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/holy-priest-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Holy Priest leveling stat priority, by Rainy. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Holy: Healing Power > Spirit ≈ MP5 > Intellect > Crit > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/holy-priest-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Holy Priest leveling stat priority, by Rainy. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Holy: Healing Power > Crit > MP5 > Spirit > Haste > Intellect > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 			dungeon = {
 				name = "Holy",

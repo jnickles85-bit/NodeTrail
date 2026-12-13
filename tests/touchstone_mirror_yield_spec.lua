@@ -264,6 +264,8 @@ end
 -- specs gained Dungeon blocks and the owner order reshaped their lists, which
 -- added 48 pairs. Every id below was written from a measured dump of the
 -- corpora, never predicted — 1007 is what the shipped board produces.
+-- The healer LEVELING family (also Dec 13) moved only the corpora, no pairs:
+-- sweep corpus 60,742 -> 61,012 and the grid walk x mirror population 261 -> 255.
 -- 959 before that (the healer family: five healer Dungeon lists, 157 added and
 -- 30 retired, three of them Disc sweeps whose SpellDamage loss stopped being a
 -- ranked word). 909 before that, since the fence floor was tested ABOVE the
@@ -1602,8 +1604,8 @@ end
 -- ═══════════════════════════════════════════════════════════════════
 check(caseCount.grid == 109440,
   "grid corpus construction: 109,440 cases (got " .. caseCount.grid .. ")")
-check(caseCount.sweep == 60742,
-  "sweep corpus construction: 60,742 cases (got " .. caseCount.sweep .. ")")
+check(caseCount.sweep == 61012,
+  "sweep corpus construction: 61,012 cases (got " .. caseCount.sweep .. ")")
 check(classACount == 0,
   "decided-by property: no Upgrade names a stat the candidate loses "
   .. "(got " .. classACount .. " across the corpora)")
@@ -1626,9 +1628,9 @@ check(pdCollisionCount == 0,
 check(pdShapeBad == 0,
   "per-direction totals: every both-Upgrade pair is one mirror side "
   .. "against a plain walk side (got " .. pdShapeBad .. " of another shape)")
-check(pdBothUpCount.grid == 261,
+check(pdBothUpCount.grid == 255,
   "per-direction totals: the grid's walk x mirror population "
-  .. "is 261 (got " .. pdBothUpCount.grid .. ")")
+  .. "is 255 (got " .. pdBothUpCount.grid .. ")")
 check(pdBothUpCount.sweep == 893,
   "per-direction totals: the sweep's walk x mirror population "
   .. "is 893 (got " .. pdBothUpCount.sweep .. ")")

@@ -322,7 +322,11 @@ adversarial("4b Priest holy -Intellect", "PRIEST", "holy", "spell", "HEALER",
   "Intellect", { 0.15, 0.20 }, { "Stamina", "Armor", "Spirit" },
   function(cx, ls, gs)
     if cx == "leveling" then
-      return (ls == 0.15 and gs == 0.08) and "TRADE_OFF" or "NOT_UPGRADE"
+      -- RE-PINNED (Jeremy, Dec 13, 2026), measured: the leveling line now mirrors
+      -- the endgame order (Spirit above Intellect), so an Intellect loss against a
+      -- Spirit gain no longer always loses the walk here either.
+      local lv = { ["0.15/0.05"] = true, ["0.15/0.08"] = true, ["0.20/0.08"] = true }
+      return lv[string.format("%.2f/%.2f", ls, gs)] and "TRADE_OFF" or "NOT_UPGRADE"
     end
     -- Dungeon measured: Holy's Dungeon list is Healing > Crit > Intellect > MP5 >
     -- Haste > Spirit > Stamina.
@@ -336,7 +340,10 @@ adversarial("4d Druid resto -Intellect", "DRUID", "resto", "spell", "HEALER",
   "Intellect", { 0.15, 0.20 }, { "Stamina", "Armor", "Spirit" },
   function(cx, ls, gs)
     if cx == "leveling" then
-      return "NOT_UPGRADE" -- the leveling list ranks Spirit above Intellect today
+      -- RE-PINNED (Jeremy, Dec 13, 2026), measured on the mirrored leveling line.
+      local lv = { ["0.15/0.05"] = true, ["0.15/0.08"] = true,
+        ["0.20/0.05"] = true, ["0.20/0.08"] = true }
+      return lv[string.format("%.2f/%.2f", ls, gs)] and "TRADE_OFF" or "NOT_UPGRADE"
     end
     -- Dungeon measured, on the owner healer order (Healing > Spirit > MP5 > Crit >
     -- Haste > Intellect > Stamina): four plain mixed trades in this set.
