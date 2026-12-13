@@ -248,7 +248,9 @@ end
 
 --- Record one find (§6.2). `place` = { zone, sub, x, y } (x/y may be
 --- nil when the client cannot position the player; the subzone then
---- carries the dedupe). Returns true when a NEW spot was stored —
+--- carries the dedupe). Dedupe matches like against like: a coord'd
+--- find dedupes only against coord'd spots (by radius), a coord-less
+--- find only against coord-less spots (by subzone). Returns true when a NEW spot was stored —
 --- a find inside the dedupe radius of a known spot, or beyond the
 --- per-zone cap, stores nothing and returns false. That pair of rules
 --- is the size bound (§6.4): records can never exceed
@@ -273,9 +275,15 @@ function FG.RecordFind(itemName, place)
   for _, spot in ipairs(spots) do
     if place.x ~= nil and spot.x ~= nil then
       if dist2(place.x, place.y, spot.x, spot.y) < r2 then return false end
-    elseif (place.sub or "") == (spot.sub or "") then
-      -- No coordinates to tell two finds apart: same zone and subzone
-      -- is the same spot as far as anyone can honestly say.
+    elseif place.x == nil and spot.x == nil
+      and (place.sub or "") == (spot.sub or "") then
+      -- Neither find has coordinates to tell two finds apart: same
+      -- zone and subzone is the same spot as far as anyone can
+      -- honestly say. A MIXED pair — one find with coordinates, one
+      -- without — never dedupes (audit C09): the coord-less record
+      -- cannot honestly stand in for a spot on the map, and the
+      -- coord'd one says nothing about the subzone as a whole, so
+      -- neither shape blocks the other in that subzone.
       return false
     end
   end
