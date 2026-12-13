@@ -119,18 +119,33 @@ end
 
 -- ═══════════════════════════════════════════════════════════════════════
 -- C. THE MIRROR TIER'S OTHER-LOSSES TEST. The mirror fence
---    catches a −10 Stamina loss beside a +10 Intellect gain whose
---    share (20%) clears the tier's 3-to-1 bar over the loss's
---    (1.7%); the tier then asks whether the gain's share also
---    beats the pair's OTHER priced losses summed. A −9 SpellPower
---    on the pair is such a loss: counted (9%), the gain still
---    clears — 20% > 3×1.7% and > 9% — so the pair stays UPGRADE,
---    but the line must now COUNT it instead of claiming there was
---    nothing else priced given up.
+--    catches a −10 Stamina loss beside a gain whose share (20%)
+--    clears the tier's 3-to-1 bar over the loss's (1.7%); the
+--    tier then asks whether the gain's share also beats the
+--    pair's OTHER priced losses summed (by the 5/4 margin since
+--    Dec 13, 2026). A −9 SpellPower on the pair is such a loss:
+--    counted (9%), the gain still clears — 20% > 3×1.7% and
+--    > 9% × 5/4 — so the pair stays UPGRADE, but the line must
+--    now COUNT it instead of claiming there was nothing else
+--    priced given up.
+--
+--    THE GAIN WORD CHANGED (Dec 13, 2026): this pair originally
+--    gained +10 Intellect. Intellect is last on the Prot dungeon
+--    list (tier 15 of 15), and the mirror tier's rank gate
+--    (Jeremy, Dec 13, 2026) bars a bottom-half gain from carrying
+--    a conversion at all — that pair now stops at the gate's
+--    Trade-off and is pinned as such in
+--    touchstone_mirror_tier_gate_spec (B3). The measurement this
+--    section exists to pin — the SpellPower loss counted in the
+--    tier's combined sum through the pool fallback — is
+--    unchanged; it is exercised here on a +60 Armor gain (tier 5,
+--    top half) against a 300 Armor pool, the same 20% share.
 -- ═══════════════════════════════════════════════════════════════════════
 do
-  local v, r = verdictP({ Stamina = 90, Intellect = 10 },
-    { Stamina = 100, SpellPower = 9 }, "PALADIN", "prot", "dungeon", 60, POOL)
+  local CPOOL = { Stamina = 600, SpellDamage = 100, Intellect = 50,
+    Armor = 300 }
+  local v, r = verdictP({ Stamina = 90, Armor = 60 },
+    { Stamina = 100, SpellPower = 9 }, "PALADIN", "prot", "dungeon", 60, CPOOL)
   print(("C. mirror tier pair: %s — %s"):format(tostring(v), tostring(r)))
   check(v == "UPGRADE", "C. the pair still converts (got " .. tostring(v) .. ")")
   check(type(r) == "string"
