@@ -154,11 +154,6 @@ function FG.RefreshProfessions()
   return FG._profs
 end
 
-function FG.HasProfession(name, profs)
-  profs = profs or FG.Professions()
-  return profs[name] ~= nil
-end
-
 --- The relevance function every surface consults (R2): cloth (and future
 --- fishing) can be farmed by any character regardless of professions;
 --- herbs, ore and leather stay gated to characters who GATHER or CRAFT
@@ -294,9 +289,14 @@ function FG.RecordFind(itemName, place)
   end
   local r2 = FG.DEDUPE_RADIUS * FG.DEDUPE_RADIUS
   for _, spot in ipairs(spots) do
-    if place.x ~= nil and spot.x ~= nil then
+    -- A malformed stored entry (audit C12 / R-14): the store is
+    -- persisted, so a non-table spot written by anything else would
+    -- throw here on every LOOT_CLOSED that records — the pin and
+    -- nearest-find readers already skip entries that are not tables;
+    -- the recorder now does the same.
+    if type(spot) == "table" and place.x ~= nil and spot.x ~= nil then
       if dist2(place.x, place.y, spot.x, spot.y) < r2 then return false end
-    elseif place.x == nil and spot.x == nil
+    elseif type(spot) == "table" and place.x == nil and spot.x == nil
       and (place.sub or "") == (spot.sub or "") then
       -- Neither find has coordinates to tell two finds apart: same
       -- zone and subzone is the same spot as far as anyone can

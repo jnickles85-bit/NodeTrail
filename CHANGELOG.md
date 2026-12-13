@@ -8,6 +8,18 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Gear Radar no longer repaints once per item on a gear swap (audit C08).** Its event hook repainted synchronously on every equipment-change event, and that event fires per slot — a full set swap repainted the radar a dozen times in a burst. The cache still invalidates the moment an event lands, but the repaint now coalesces behind the same 0.3-second debounce Home already uses for the same events (with the same timer fallback), so a burst costs one repaint.
+
+- **A malformed saved Forager spot can no longer break the recorder (audit C12).** The finds store is saved data, and the dedupe walk indexed every stored entry as a spot table — one entry that isn't (a corrupt or legacy save) threw inside the recorder on every loot-window close that recorded a covered material, forever. The pin and nearest-spot readers already skipped entries that are not tables; the recorder now does the same, and valid spots around a malformed entry dedupe exactly as before.
+
+- **The Stat Focus strip hides when its read fails instead of painting the last good numbers as live (audit C17).** Out of combat, a failed read (the spec build, the totals, or the evaluation throwing) served the cached result, so the strip could go on showing pre-failure numbers indefinitely with nothing saying they were stale. A failed out-of-combat read now answers nothing and the strip hides; in combat the cache is still the answer, which is what it exists for.
+
+- **The status surfaces say "unknown" for what they did not establish (audit C20, C16, F12 + C21).** The /mp status loot-roll line claimed "on" whenever the feature was enabled and Touchstone was ready — even when its event runtime had failed to start and no badge could ever paint; it now reads "waiting (runtime not armed)" in that state. The Home line printed the snapshot's "Adventurer" placeholder as if it were your class when the client never answered one, and L1 for an unread level; both now say unknown. And the bug report's last-resort fallback — the text used when the report builder itself failed — claimed "Lua error: none" directly under "(report builder failed)"; it now says "Lua error: unknown", since a builder that failed never read the error.
+
+- **Dead code removed:** the window's tab-level painter and Forager's profession check (no callers anywhere in the pack). Internal only; nothing about the addon's behaviour changes.
+
 ## [0.4.12-beta] - 2026-12-13
 
 ### Fixed
