@@ -373,13 +373,23 @@ local SP_CAND = { "Mender's Greatsword", "Two-Hand  Sword", "37 - 57 Damage  Spe
   "Equip: Increases healing done by up to 10 and damage done by up to 4"
     .. " for all magical spells and effects" }
 do
-  check(V.statTable(SP_EQ, "worn", nil).SpellPower == 18, "S: the heals-too line reads as SpellPower")
+  -- RE-PINNED (combined spell-line fix, Dec 2026): the heals-too line
+  -- lands split -- Healing 18 with SpellDamage 18 -- where it used to
+  -- read as 18 SpellPower. The legs below keep their outcomes: for this
+  -- Holy profile the worn 18 still counts in full, now through the
+  -- Healing word directly instead of through the fold.
+  local spEqStats = V.statTable(SP_EQ, "worn", nil)
+  check(spEqStats.Healing == 18 and spEqStats.SpellDamage == 18
+    and spEqStats.SpellPower == nil,
+    "S: the heals-too line reads split: Healing 18, SpellDamage 18")
   check(V.statTable(ZWEI, "candidate", nil).SpellPower == nil,
     "S: the ZweiHander's '+11 damage' is damage-only Spell Damage, not Spell Power")
   setDB("holy", "raid", nil)
   -- Since Nov 29 Spell Power heals in a profile that ranks Healing Power but
   -- not Spell Power: the worn 18 counts as 18 Healing Power, so the hovered
-  -- sword's 10 is a first-tier loss and the pair is a Downgrade.
+  -- sword's 10 is a first-tier loss and the pair is a Downgrade. (Since the
+  -- combined spell-line fix the worn line lands as Healing 18 natively;
+  -- the fold's own legs are the direct ones below.)
   local v, r, d = judge(TOTALS, SP_CAND, SP_EQ)
   print("S. moves SP: " .. tostring(v) .. "  " .. tostring(r))
   check(arbCalls == 0, "S: a Downgrade is never sent to the model (asked " .. arbCalls .. ")")
@@ -390,8 +400,10 @@ do
   -- Less worn Spell Power: the hovered sword now gains 2 Healing Power for 1
   -- Intellect. Before Nov 30 that was a Trade-off and the model priced the
   -- fold; since the rollout the fold gain is a top-stat gain, so the strict
-  -- layer decides it and the model is not asked. The fold itself is still
-  -- proven by the Downgrade above (worn 18 Spell Power counts as Healing).
+  -- layer decides it and the model is not asked. (Before the combined
+  -- spell-line fix, the Downgrade above also proved the fold — the worn
+  -- line arrived as Spell Power and the fold counted it as Healing. It
+  -- arrives as Healing now; the fold is proven by its direct legs below.)
   local spEq8 = {}
   for i, l in ipairs(SP_EQ) do spEq8[i] = l end
   spEq8[#spEq8] = "Equip: Increases damage and healing done by magical spells and effects by up to 8."
@@ -445,6 +457,39 @@ do
       .. arbCalls .. ", got " .. tostring(r4) .. ")")
   check(type(r4) == "string" and r4:find("Spell Power", 1, true) == nil,
     "S: the fold-cancelled answer never names Spell Power (got " .. tostring(r4) .. ")")
+  -- S2. Spell Power proper — the fold's remaining live shape. Since the
+  -- combined spell-line fix (Dec 2026) the pairs above land split, so they
+  -- no longer feed the fold; but a "+N Spell Power" line (and the client's
+  -- ITEM_MOD_SPELL_POWER read) still mints the genuine word, and a
+  -- Healing-only profile still needs it counted as Healing. These two
+  -- legs carry that shape through the same two seams, so the G mutants
+  -- for the fold still die: the first when the fold leaves the tier walk,
+  -- the second when it leaves the model.
+  local WORN_SP = { "Staff of Plain Words", "Two-Hand  Sword", "69 - 105 Damage  Speed 3.40",
+    "(25.6 damage per second)", "+10 Intellect",
+    "Equip: +18 Spell Power." }
+  check(V.statTable(WORN_SP, "worn", nil).SpellPower == 18,
+    "S2: the '+18 Spell Power' line mints the genuine SpellPower word")
+  local v5, r5 = judge(TOTALS, SP_CAND, WORN_SP)
+  print("S2. SP proper: " .. tostring(v5) .. "  " .. tostring(r5))
+  check(arbCalls == 0, "S2: a Downgrade is never sent to the model (asked " .. arbCalls .. ")")
+  check(v5 == "NOT_UPGRADE",
+    "S2: 10 healing against 18 folded Spell Power is a Downgrade (got " .. tostring(v5) .. ")")
+  check(r5 == "decided by Healing Power [Holy (chosen)]",
+    "S2: decided by Healing Power, the fold's word (got " .. tostring(r5) .. ")")
+  local WORN_SP54 = { "Wolfsbane", "Two-Hand  Sword", "69 - 105 Damage  Speed 3.40",
+    "(25.6 damage per second)", "+9 Stamina", "+10 Intellect", "+31 Spirit",
+    "Equip: Increases healing done by up to 20 for all magical spells and effects",
+    "Equip: +34 Spell Power.",
+    PROC, "Enchanted: Weapon Damage +5" }
+  local v6, r6, d6 = judge(TOTALS, SP54_CAND, WORN_SP54)
+  print("S2. SP fold cancels: " .. tostring(v6) .. "  " .. tostring(r6))
+  check(arbCalls == 1 and type(d6) == "table" and type(d6.arbitration) == "table"
+    and d6.arbitration.state == "SIDEGRADE" and d6.arbitration.declined ~= true,
+    "S2: a fold-cancelled Spell Power difference reaches the model and is priced (asked "
+      .. arbCalls .. ", got " .. tostring(r6) .. ")")
+  check(type(r6) == "string" and r6:find("Spell Power", 1, true) == nil,
+    "S2: the fold-cancelled answer never names Spell Power (got " .. tostring(r6) .. ")")
 end
 
 -- ── N. enchants that may change healing ─────────────────────────────────────

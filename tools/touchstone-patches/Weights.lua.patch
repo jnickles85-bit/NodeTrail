@@ -17,8 +17,52 @@
 # Base: MightiePack/Modules/Touchstone/Weights.lua at pin 20419a04
 # (sha256 c74a764b2541dc9b02b073b9c7a29fa4d1fa6f13c84a215fb33cbaa03e9341cf).
 # Applies to: the vendored file at the pin.
-@@ -886,14 +886,44 @@
- 			directional = { HEAL = true },
+#
+# ⚠ AND IT CARRIES THE HEALER-BRIDGE REMEDY (Dec 2026, same package as
+# the combined spell-line split in the Verdict patch). Four tables bridge
+# Healing 1:1 from their own SPOW -- PALADIN.spell, PRIEST.healer,
+# DRUID.spell (aliased as DRUID.healer), SHAMAN.healer -- declared in the
+# bridge note at the head of the presets. Once the weighted layer folds
+# SpellDamage into the SPOW term, a bridged table would spend a combined
+# item's damage half twice: once through HEAL (the parser now lands the
+# combined sentence on Healing with SpellDamage alongside) and once
+# through SPOW. On those four tables SPOW is now 0, marked DIRECTIONAL
+# with its own note; a combined item prices in full through HEAL, exactly
+# as the bridge always promised. No other table changes: every other
+# SPOW price in the file stands on a table that does not price Healing.
+@@ -278,6 +278,22 @@
+ --          DECLARED: each of the four carries `directional = { HEAL = true }`
+ --          and its `source` names the override, so the citation diff reports
+ --          the key instead of pretending the pack gave the number.
++--
++--          COMBINED SPELL-LINE FIX (Dec 2026): the same four tables now
++--          carry SPOW = 0, declared DIRECTIONAL in each table's set and
++--          source. The combined sentence ("damage and healing ... by up
++--          to N") lands split -- Healing N with SpellDamage N riding --
++--          and the weighted layer reads SpellDamage through the SPOW key,
++--          so at the pack's own spellPower price the same printed number
++--          would be spent TWICE on these tables: once by HEAL (the bridge
++--          above) and once by the fold. Zeroing SPOW keeps the bridge's
++--          arithmetic exactly: a combined item prices N x HEAL, a split
++--          item prices its healing x HEAL, and no second term fires. The
++--          derivation of HEAL's value is unchanged -- it is still the
++--          pack's spellPower number, now carried on the HEAL row alone.
++--          The damage and tank tables that price SPOW with HEAL 0 are
++--          untouched: there the fold is the only reader, and it revives
++--          the combined sentence's damage half at the pack price.
+ --
+ --   SPHOLY — holy damage. 0 EVERYWHERE: no pack in the quote prices a holy
+ --          damage term, and review X1 leaves the per-spec call open ("Ret
+@@ -881,19 +897,49 @@
+ 			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
+ 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
+ 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
+-			SPOW  = 1.2,   -- source key: spellPower 1.2 (card t_b7cd07e1)
+-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['paladin-holy'].dps (ARMOR bridged from the same spec's .survival pack). HEAL is DIRECTIONAL, not from this pack: no pack prices a healing term, so it is bridged 1:1 from this table's own spellPower (card t_4e1e1b1d, DD-2).",
+-			directional = { HEAL = true },
++			SPOW  = 0,     -- DIRECTIONAL: the pack prices spellPower 1.2; zeroed on purpose (combined spell-line fix, Dec 2026) -- the weighted fold reads the combined sentence's damage half through SPOW, so the pack price here would spend the same printed number twice, once by HEAL and once by the fold. The value arrives through HEAL at the bridged price.
++			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['paladin-holy'].dps (ARMOR bridged from the same spec's .survival pack). HEAL is DIRECTIONAL, not from this pack: no pack prices a healing term, so it is bridged 1:1 from this table's own spellPower (card t_4e1e1b1d, DD-2). SPOW is DIRECTIONAL, not from this pack: the pack's spellPower 1.2 is zeroed so the weighted fold cannot spend the combined sentence's damage half a second time (combined spell-line fix, Dec 2026).",
++			directional = { HEAL = true, SPOW = true },
  		},
  		-- presets['paladin-prot'].survival — a Protection paladin's OWN pack.
 +		-- REPRICED (Dec 6, 2026, the owner's tasking). The pack as
@@ -66,7 +110,7 @@
  			-- card t_795eee9e: priced from its own pack (paladin-prot.survival)
  			-- DIRECTIONAL: "Precision: Now increases chance for all spells and
  			-- attacks to hit ... including the taunt from Seal of Fury's Judgement"
-@@ -933,22 +963,49 @@
+@@ -933,22 +979,49 @@
  			RAP   = 0,     -- absent from the pack
  			MP5   = 0,     -- absent from the pack
  			HP5   = 0.3,   -- source key: hp5 0.3
@@ -126,3 +170,42 @@
  		},
  	},
  	-- ── SHAMAN ──────────────────────────────────────────────────────────────
+@@ -1111,9 +1184,9 @@
+ 			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
+ 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
+ 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
+-			SPOW  = 1.0,   -- source key: spellPower 1.0 (card t_b7cd07e1)
+-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['shaman-resto'].dps (ARMOR bridged from the same spec's .survival pack). HEAL is DIRECTIONAL, not from this pack: no pack prices a healing term, so it is bridged 1:1 from this table's own spellPower (card t_4e1e1b1d, DD-2).",
+-			directional = { HEAL = true },
++			SPOW  = 0,     -- DIRECTIONAL: the pack prices spellPower 1.0; zeroed on purpose (combined spell-line fix, Dec 2026) -- the weighted fold reads the combined sentence's damage half through SPOW, so the pack price here would spend the same printed number twice, once by HEAL and once by the fold. The value arrives through HEAL at the bridged price.
++			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['shaman-resto'].dps (ARMOR bridged from the same spec's .survival pack). HEAL is DIRECTIONAL, not from this pack: no pack prices a healing term, so it is bridged 1:1 from this table's own spellPower (card t_4e1e1b1d, DD-2). SPOW is DIRECTIONAL, not from this pack: the pack's spellPower 1.0 is zeroed so the weighted fold cannot spend the combined sentence's damage half a second time (combined spell-line fix, Dec 2026).",
++			directional = { HEAL = true, SPOW = true },
+ 		},
+ 	},
+ 	-- ── DRUID ───────────────────────────────────────────────────────────────
+@@ -1308,9 +1381,9 @@
+ 			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
+ 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
+ 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
+-			SPOW  = 1.0,   -- source key: spellPower 1.0 (card t_b7cd07e1)
+-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['druid-resto'].dps (ARMOR bridged from the same spec's .survival pack). HEAL is DIRECTIONAL, not from this pack: no pack prices a healing term, so it is bridged 1:1 from this table's own spellPower (card t_4e1e1b1d, DD-2).",
+-			directional = { HEAL = true },
++			SPOW  = 0,     -- DIRECTIONAL: the pack prices spellPower 1.0; zeroed on purpose (combined spell-line fix, Dec 2026) -- the weighted fold reads the combined sentence's damage half through SPOW, so the pack price here would spend the same printed number twice, once by HEAL and once by the fold. The value arrives through HEAL at the bridged price.
++			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['druid-resto'].dps (ARMOR bridged from the same spec's .survival pack). HEAL is DIRECTIONAL, not from this pack: no pack prices a healing term, so it is bridged 1:1 from this table's own spellPower (card t_4e1e1b1d, DD-2). SPOW is DIRECTIONAL, not from this pack: the pack's spellPower 1.0 is zeroed so the weighted fold cannot spend the combined sentence's damage half a second time (combined spell-line fix, Dec 2026).",
++			directional = { HEAL = true, SPOW = true },
+ 		},
+ 		-- presets['priest-shadow'].dps — BRIDGED, for BALANCE (card t_0e5381e1,
+ 		-- the owner's one exception: "Leave Balance on the order fallback, or
+@@ -1574,9 +1647,9 @@
+ 			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
+ 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
+ 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
+-			SPOW  = 0.8,   -- source key: spellPower 0.8 (card t_b7cd07e1)
+-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['priest-holy'].dps (ARMOR bridged from the same spec's .survival pack). HEAL is DIRECTIONAL, not from this pack: no pack prices a healing term, so it is bridged 1:1 from this table's own spellPower (card t_4e1e1b1d, DD-2).",
+-			directional = { HEAL = true },
++			SPOW  = 0,     -- DIRECTIONAL: the pack prices spellPower 0.8; zeroed on purpose (combined spell-line fix, Dec 2026) -- the weighted fold reads the combined sentence's damage half through SPOW, so the pack price here would spend the same printed number twice, once by HEAL and once by the fold. The value arrives through HEAL at the bridged price.
++			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['priest-holy'].dps (ARMOR bridged from the same spec's .survival pack). HEAL is DIRECTIONAL, not from this pack: no pack prices a healing term, so it is bridged 1:1 from this table's own spellPower (card t_4e1e1b1d, DD-2). SPOW is DIRECTIONAL, not from this pack: the pack's spellPower 0.8 is zeroed so the weighted fold cannot spend the combined sentence's damage half a second time (combined spell-line fix, Dec 2026).",
++			directional = { HEAL = true, SPOW = true },
+ 		},
+ 	},
+ 	-- ── MAGE ────────────────────────────────────────────────────────────────
