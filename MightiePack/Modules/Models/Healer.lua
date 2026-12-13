@@ -180,17 +180,21 @@ function H.applies(spec)
   local prof = resolveProfile(spec)
   if prof == nil then return false end
   -- Audit S2-04 (Wonder A-6): the vendored seams withhold the healing
-  -- evaluation from a healer-spell spec that has not chosen a role
+  -- evaluation from a healer spec that has not chosen a role
   -- (Verdict.healingContext), but their non-healing branches still call
   -- Verdict.arbitrateModel, which walks every registered model — so this
   -- model holds the same gate itself, or it answers the very pairs the gate
-  -- kept back and the promised HEALER_ROLE_HINT never shows. The gate's own
-  -- first test names its subjects — a healer-spell spec (clientRole
-  -- "HEALER", role "spell") — so the gate is consulted for exactly those;
-  -- a spec that does not present that shape is not the gate's subject and
-  -- keeps the profile-only answer above. A gate that cannot be consulted
-  -- reads closed, as the vendored helpers beside it do.
-  if spec.clientRole == "HEALER" and spec.role == "spell" then
+  -- kept back and the promised HEALER_ROLE_HINT never shows. The gate is
+  -- consulted for every spec the client identifies as a healer
+  -- (clientRole "HEALER") — no narrower subject test: buildSpec derives
+  -- `role` from the recorded /up role word first, so a healer who recorded
+  -- "melee" carries role "melee", and a test that also required role
+  -- "spell" would never consult the gate for the very population it
+  -- refuses (Ara's review of this fix's first cut). A spec the client does
+  -- not identify as a healer is not the gate's subject and keeps the
+  -- profile-only answer above. A gate that cannot be consulted reads
+  -- closed, as the vendored helpers beside it do.
+  if spec.clientRole == "HEALER" then
     local V = rawget(_G, "Verdict")
     if type(V) ~= "table" or type(V.healingContext) ~= "function" then return false end
     local ok, res = pcall(V.healingContext, spec)
