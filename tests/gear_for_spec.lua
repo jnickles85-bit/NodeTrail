@@ -966,8 +966,12 @@ local eleLow  = { class = "SHAMAN", weightsKey = "elemental", clientRole = "DAMA
 local eleMax  = { class = "SHAMAN", weightsKey = "elemental", clientRole = "DAMAGER", level = 60 }
 local vEleLow, rEleLow = Verdict.weightedVerdict({ Strength = 10 }, { Strength = 0 }, eleLow)
 local vEleMax, rEleMax = Verdict.weightedVerdict({ Strength = 10 }, { Strength = 0 }, eleMax)
-check(vEleLow == "UPGRADE" and type(rEleLow) == "string" and rEleLow:find("Strength", 1, true),
-  "Elemental Strength (Only while leveling) applies below 60 (got " .. tostring(rEleLow) .. ")")
+-- RE-PINNED: the vestigial "Strength (Only while leveling)" tier was removed from the
+-- Elemental endgame list as a defect (ruling 2026-12-13), so Strength no longer scores
+-- below 60 on THIS list either — the leveling file carries Elemental's leveling order.
+check(vEleLow ~= "UPGRADE",
+  "Elemental no longer ranks the removed leveling-only Strength below 60 (got "
+    .. tostring(vEleLow) .. " " .. tostring(rEleLow) .. ")")
 check(vEleMax == "NOT_UPGRADE" and type(rEleMax) == "string" and rEleMax:find("no change", 1, true),
   "Elemental Strength is skipped at 60 (got " .. tostring(rEleMax) .. ")")
 

@@ -1427,8 +1427,8 @@ end
 -- ═══════════════════════════════════════════════════════════════════
 check(caseCount.grid == 109440,
   "grid corpus construction: 109,440 cases (got " .. caseCount.grid .. ")")
-check(caseCount.sweep == 59032,
-  "sweep corpus construction: 59,032 cases (got " .. caseCount.sweep .. ")")
+check(caseCount.sweep == 59122,
+  "sweep corpus construction: 59,122 cases (got " .. caseCount.sweep .. ")")
 check(classACount == 0,
   "decided-by property: no Upgrade names a stat the candidate loses "
   .. "(got " .. classACount .. " across the corpora)")
@@ -1454,9 +1454,9 @@ check(pdShapeBad == 0,
 check(pdBothUpCount.grid == 144,
   "per-direction totals: the grid's walk x mirror population "
   .. "is 144 (got " .. pdBothUpCount.grid .. ")")
-check(pdBothUpCount.sweep == 829,
+check(pdBothUpCount.sweep == 830,
   "per-direction totals: the sweep's walk x mirror population "
-  .. "is 829 (got " .. pdBothUpCount.sweep .. ")")
+  .. "is 830 (got " .. pdBothUpCount.sweep .. ")")
 
 -- ═══════════════════════════════════════════════════════════════════
 -- THE NAMED PAIR (Protection (Balanced), L41)
