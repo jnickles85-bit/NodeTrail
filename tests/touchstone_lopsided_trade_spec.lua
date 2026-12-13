@@ -295,15 +295,22 @@ check(v == "TRADE_OFF" and type(r) == "string" and r:find("loses much more", 1, 
     .. tostring(v) .. ": " .. tostring(r) .. ")")
 
 -- ---- 10. A caster Spell Power lopsided case --------------------------------
-v, r, d = V.orderVerdict({ SpellPower = 2 }, { Intellect = 5, Spirit = 3 }, FROST, nil, pFrost)
+-- RE-PINNED (Jeremy, Dec 13, 2026): the owner caster order ranks the spell line
+-- second on every caster, so a Spell Power gain is a top-tier gain and the
+-- top-stat rule forgives the losses before the ratio is consulted — no lopsided
+-- pair is constructible on a caster board any more. The leg moves to Shadow
+-- Priest, where the walk still defers the pair and the ratio decides it.
+local SHADOW_T = spec("PRIEST", "shadow", "dungeon")
+local pShadow = V.profileFor(SHADOW_T)
+v, r, d = V.orderVerdict({ SpellPower = 2 }, { Intellect = 5, Spirit = 3 }, SHADOW_T, nil, pShadow)
 check(v == "NOT_UPGRADE" and type(r) == "string" and r:find("loses much more than it gains", 1, true),
-  "Frost: +2 Spell Power vs -5 Intellect -3 Spirit is a lopsided Downgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
--- Frost Dungeon, 6 tiers: Spell Power tier 3 (4/6), Intellect 4 (3/6), Spirit 5 (2/6).
+  "Shadow: +2 Spell Power vs -5 Intellect -3 Spirit is a lopsided Downgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+-- Shadow Dungeon, 8 positions: spell power tier 4 (5/8), Intellect 6 (3/8), Spirit 7 (2/8).
 check(type(d) == "table" and type(d.lopsided) == "table"
-    and math.abs(d.lopsided.gained - 8 / 6) < 1e-9 and math.abs(d.lopsided.lost - 21 / 6) < 1e-9,
-  "Frost: 8/6 gained, 21/6 lost")
-v = V.orderVerdict({ SpellPower = 3 }, { Intellect = 5 }, FROST, nil, pFrost)
-check(v == "TRADE_OFF", "Frost: +3 Spell Power vs -5 Intellect stays a Trade-off (got " .. tostring(v) .. ")")
+    and math.abs(d.lopsided.gained - 10 / 8) < 1e-9 and math.abs(d.lopsided.lost - 21 / 8) < 1e-9,
+  "Shadow: 10/8 gained, 21/8 lost")
+v = V.orderVerdict({ SpellPower = 3 }, { Intellect = 5 }, SHADOW_T, nil, pShadow)
+check(v == "TRADE_OFF", "Shadow: +3 Spell Power vs -5 Intellect stays a Trade-off (got " .. tostring(v) .. ")")
 
 -- ---- 11. A stat in two windows on the loss side -----------------------------
 -- A word named by two tiers is counted once. The gain is Agility, not
@@ -361,8 +368,10 @@ do
     s.level = 60
     return V.orderVerdict(c, e, s, nil, V.profileFor(s))
   end
-  local fv, fr = ov("MAGE", "frost", { SpellPower = 10 }, { Stamina = 20 })
-  check(fv == "TRADE_OFF", "Frost: +10 Spell Power vs -20 Stamina is a Trade-off, not lopsided (got "
+  -- RE-PINNED (Jeremy, Dec 13, 2026): measured on Shadow, since a Spell Power gain
+  -- is a top-tier gain on Frost now.
+  local fv, fr = ov("PRIEST", "shadow", { SpellPower = 10 }, { Stamina = 20 })
+  check(fv == "TRADE_OFF", "Shadow: +10 Spell Power vs -20 Stamina is a Trade-off, not lopsided (got "
     .. tostring(fv) .. ": " .. tostring(fr) .. ")")
   -- The Stamina pair itself is decided by the top-stat rollout now
   -- (Stamina is Protection's top stat); asserted so the change is on
@@ -408,7 +417,7 @@ do
     "a repeated tier sits at the position above it and adds none (got " .. w3 .. "/" .. n3 .. ", " .. w4 .. "/" .. n4 .. ")")
   local savedT = V.LOPSIDED_TIER_WEIGHT
   V.LOPSIDED_TIER_WEIGHT = false
-  local fv2 = ov("MAGE", "frost", { SpellPower = 10 }, { Stamina = 20 })
+  local fv2 = ov("PRIEST", "shadow", { SpellPower = 10 }, { Stamina = 20 })
   V.LOPSIDED_TIER_WEIGHT = savedT
   check(fv2 == "NOT_UPGRADE", "with the weight off, Frost +10 SP vs -20 Sta is the flat-points Downgrade")
 end
