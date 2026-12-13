@@ -596,6 +596,11 @@ end
 if type(pkg.WatchEvents) == "function" then
   pkg.WatchEvents({
     events = {
+      -- PLAYER_REGEN_ENABLED is load-bearing here, not bookkeeping:
+      -- flushRefresh drops its repaint while in combat, and this event
+      -- is what re-invalidates the cache and reschedules the repaint
+      -- when combat ends. Removing it would silently reintroduce a
+      -- stale radar after every fight (audit C08 / R-16).
       "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED",
       "SKILL_LINES_CHANGED",
     },
