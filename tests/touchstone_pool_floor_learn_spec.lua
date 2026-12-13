@@ -314,7 +314,13 @@ local spec = CA.buildSpec()
 check(type(spec) == "table" and spec.weightsKey == nil,
   "precondition: the fallback spec carries no weightsKey (got "
     .. tostring(type(spec) == "table" and spec.weightsKey or spec) .. ")")
-check(type(spec) == "table" and V.profileFor(spec) == V.WEIGHTS.PALADIN.holy,
+-- RE-PINNED (Jeremy, Dec 13, 2026): the healer family gave Holy Paladin its own
+-- Dungeon list, so the context decides WHICH Holy list prices (Raid or Dungeon).
+-- The precondition is that it still prices by the Holy profile, not by which of
+-- the two contexts the fake client is set to.
+local holyInForce = V.profileFor(spec)
+check(type(spec) == "table" and type(holyInForce) == "table" and holyInForce.name == "Holy"
+    and (holyInForce == V.WEIGHTS.PALADIN.holy or holyInForce == V.WEIGHTS.PALADIN.holy.dungeon),
   "precondition: the same spec still prices by the Holy profile")
 
 -- ════════════════════════════════════════════════════════════════════

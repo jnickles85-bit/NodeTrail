@@ -257,17 +257,27 @@ check(type(dr) == "string"
 --    caught the pair and the upgrade tier's 3-to-1 test (i) PASSES,
 --    but test (ii) fails: the qualifying gain's share does not beat
 --    the combined share of the candidate's other priced losses —
---    here a 20 Spell Damage loss on the 30 pool, 67%, against a
---    26% Intellect gain (§D1, Discipline Priest, Dungeon — sample
---    #10's shape). The conversion stays the mirror fence's
---    Trade-off; the line now names what failed the tier. §D2 adds
---    an 18 Spirit loss (18/105) composing the same failure: the
---    combined share is 84%, and the names ride together. §D3 is
+--    here a 67% loss on a priced stat's pool, against a 26%
+--    Intellect gain (§D1, Discipline Priest, Dungeon). The
+--    conversion stays the mirror fence's Trade-off; the line names
+--    what failed the tier. §D2 adds a second composing loss: the
+--    combined share is 82%, and the names ride together. §D3 is
 --    the boundary: a tier failure on test (i) ALONE (§B's pair)
 --    keeps the plain mirror line — no clause is appended.
+--
+--    RE-PINNED (Jeremy, Dec 13, 2026): §D1/$D2 were built on a 20
+--    Spell Damage loss (67% of the 30 pool) because Disc's list
+--    ranked Spell Damage. The owner healer order DROPS endgame
+--    Spell Damage from Discipline, so that loss is no longer a
+--    ranked stat and the pair converts (measured: Upgrade, nothing
+--    else priced given up). The fixtures now use Spirit — priced,
+--    ranked 6th, pool 105 — at 70 of 105, the same 67% share; §D2
+--    composes it with a 20-of-130 Stamina loss (82% together). Both
+--    measured on the shipped board, same verdict, same marks, same
+--    sentence shape.
 -- ═══════════════════════════════════════════════════════════════════════════════
-local D_CAND = { Healing = 50, Intellect = 70, SpellDamage = 5, WeaponDps = 10 }
-local D_EQ = { Healing = 51, Intellect = 40, SpellDamage = 25, WeaponDps = 16 }
+local D_CAND = { Healing = 50, Intellect = 70, Spirit = 20, WeaponDps = 10 }
+local D_EQ = { Healing = 52, Intellect = 40, Spirit = 90, WeaponDps = 16 }
 
 local ev, er, ed = verdictP(D_CAND, D_EQ, "PRIEST", "disc", "dungeon", 60, POOL)
 print(("D1. Disc mirror tier, one composing loss: %s — %s"):format(tostring(ev), tostring(er)))
@@ -277,13 +287,13 @@ check(type(ed) == "table" and type(ed.mirrorFenced) == "table"
     and not ed.mirrorUpgraded,
   "D1. the detail records the mirror fence and no upgrade tier")
 check(type(er) == "string"
-    and er:find("but you'd give up 67% of your Spell Damage, so it "
+    and er:find("but you'd give up 67% of your Spirit, so it "
       .. "stays a Trade-off", 1, true) ~= nil,
   "D1. the line names the loss that failed the tier, in Jeremy's "
   .. "shape (got " .. tostring(er) .. ")")
 
-local D2_CAND = { Healing = 50, Intellect = 70, SpellDamage = 5, Spirit = 30, WeaponDps = 10 }
-local D2_EQ = { Healing = 51, Intellect = 40, SpellDamage = 25, Spirit = 48, WeaponDps = 16 }
+local D2_CAND = { Healing = 50, Intellect = 70, Spirit = 20, Stamina = 30, WeaponDps = 10 }
+local D2_EQ = { Healing = 52, Intellect = 40, Spirit = 90, Stamina = 50, WeaponDps = 16 }
 local fv, fr, fd = verdictP(D2_CAND, D2_EQ, "PRIEST", "disc", "dungeon", 60, POOL)
 print(("D2. Disc mirror tier, two composing losses: %s — %s"):format(tostring(fv), tostring(fr)))
 check(fv == "TRADE_OFF", "D2. the mirror conversion stands (got "
@@ -292,8 +302,8 @@ check(type(fd) == "table" and type(fd.mirrorFenced) == "table"
     and not fd.mirrorUpgraded,
   "D2. the detail records the mirror fence and no upgrade tier")
 check(type(fr) == "string"
-    and fr:find("but the Spirit, Spell Damage you'd give up adds up "
-      .. "to 84%, so it stays a Trade-off", 1, true) ~= nil,
+    and fr:find("but the Spirit, Stamina you'd give up adds up "
+      .. "to 82%, so it stays a Trade-off", 1, true) ~= nil,
   "D2. the line names the composing losses together with their "
   .. "combined share (got " .. tostring(fr) .. ")")
 

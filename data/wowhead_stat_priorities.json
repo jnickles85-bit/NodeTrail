@@ -401,27 +401,39 @@
       "reviewed_by": null,
       "updated": "2026-10-29",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Holy Paladin Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Holy Paladin, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. Healing Power",
-        "2. Intellect",
         "3. Critical Strike",
-        "4. Spirit"
+        "2. Intellect",
+        "(owner-adopted) MP5 — mana regen, which the page does not rank (Jeremy, Dec 13, 2026)",
+        "(owner-adopted) Haste — cast speed for the healing toolkit (Jeremy, Dec 13, 2026)",
+        "4. Spirit",
+        "(owner-adopted) Stamina — dead last (Jeremy, Dec 13, 2026)"
       ],
       "tiers": [
         [
           "Healing Power"
         ],
         [
-          "Intellect"
-        ],
-        [
           "Critical Strike"
         ],
         [
+          "Intellect"
+        ],
+        [
+          "MP5"
+        ],
+        [
+          "Haste"
+        ],
+        [
           "Spirit"
+        ],
+        [
+          "Stamina"
         ]
       ],
       "caps": {},
@@ -429,7 +441,8 @@
         "This Wowhead page has no separate leveling list. Strength is described as relevant only if you want more damage; Agility is least important.",
         "Heals do not need Hit. Offensive Hit, if wanted, is covered by maxed Divine Precision, so the author says you do not need Hit on gear.",
         "Reverence lets 30% of Spirit mana regen continue while casting.",
-        "Healing Power items also carry Spell Power; prefer the ones with a much higher healing-power amount."
+        "Healing Power items also carry Spell Power; prefer the ones with a much higher healing-power amount.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the shared healer shape — throughput first, then mana regen (MP5) and Spirit, then crit and haste, Intellect, Stamina dead last. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1085,21 +1098,27 @@
       "reviewed_by": null,
       "updated": "2026-11-01",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Restoration Druid Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Restoration Druid, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. Spell Healing",
+        "4. Spirit",
+        "6. MP5",
         "2. Critical Strike Chance",
         "3. Spell Haste",
-        "4. Spirit",
         "5. Intellect",
-        "6. MP5",
         "7. Stamina"
       ],
       "tiers": [
         [
           "Spell Healing"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "MP5"
         ],
         [
           "Critical Strike Chance"
@@ -1108,13 +1127,7 @@
           "Spell Haste"
         ],
         [
-          "Spirit"
-        ],
-        [
           "Intellect"
-        ],
-        [
-          "MP5"
         ],
         [
           "Stamina"
@@ -1125,7 +1138,8 @@
       },
       "notes": [
         "This Wowhead page has no separate leveling list. Author says the real job is balancing throughput vs mana, and this ranked list focuses on throughput first because consumables and cooldowns can cover mana. Do not ignore mana stats; a big mana gain for a small Spell Healing loss can still be an upgrade.",
-        "HoTs are intended to crit in Forever. Reflection lets 50% of Spirit regen continue while casting. Living Spirit increases Spirit. Bloom is said to maths out to roughly 1 Spell Healing per point of Spirit if leveraged. 1 Spirit = 0.3 MP5 with Reflection."
+        "HoTs are intended to crit in Forever. Reflection lets 50% of Spirit regen continue while casting. Living Spirit increases Spirit. Bloom is said to maths out to roughly 1 Spell Healing per point of Spirit if leveraged. 1 Spirit = 0.3 MP5 with Reflection.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the shared healer shape — throughput first, then mana regen (MP5) and Spirit, then crit and haste, Intellect, Stamina dead last. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1291,16 +1305,19 @@
       "intro": "Our end-game stat priority is roughly",
       "verbatim": [
         "1. Spell Healing",
+        "6. Mp5",
         "2. Critical Strike Chance",
         "3. Haste / Cast Speed",
         "4. Intellect",
         "5. Spirit",
-        "6. Mp5",
         "7. Stamina"
       ],
       "tiers": [
         [
           "Spell Healing"
+        ],
+        [
+          "Mp5"
         ],
         [
           "Critical Strike Chance"
@@ -1316,9 +1333,6 @@
           "Spirit"
         ],
         [
-          "Mp5"
-        ],
-        [
           "Stamina"
         ]
       ],
@@ -1326,7 +1340,8 @@
       "notes": [
         "Item 7 is tagged '(Only while leveling)'.",
         "The live page lists 7 items (read Nov 29 twice by Review, and again for this fix); the body text after item 7 starts with the stat explanations. Items 8-11 from an earlier capture (Hit Chance until 17%, Spell Piercing, Strength, Stamina) had no page evidence and were dropped.",
-        "DEFECT (owner-adopted, ruling 2026-12-13): the list ended on a 'Spell Damage (Only while leveling)' tail, which is not an endgame stat, and ranked no Stamina at all. The tail is removed and Stamina stands dead last. Nothing else in the captured order is altered."
+        "DEFECT (owner-adopted, ruling 2026-12-13): the list ended on a 'Spell Damage (Only while leveling)' tail, which is not an endgame stat, and ranked no Stamina at all. The tail is removed and Stamina stands dead last. Nothing else in the captured order is altered.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the shared healer shape — throughput first, then mana regen (MP5) and Spirit, then crit and haste, Intellect, Stamina dead last. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. This record also carries the Dec 13 defect fix (the leveling-only tail removed, Stamina added); the owner order here rearranges the same seven lines."
       ],
       "leveling_variant": "tagged-item-on-endgame-list",
       "change_since_2026_11_11": "Page date unchanged (2026/11/01). Still 7 items, same as the Nov 11 capture."
@@ -1341,15 +1356,16 @@
       "reviewed_by": null,
       "updated": "2026-10-30",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Discipline Priest Stat Priority in WoW Forever",
       "intro": "The beta was level-locked at Level 30 and we did not get to see any endgame content so there are still some outlying questions in regards to which stats will be best and which ones will even be available. This guide therefore includes a lot of speculation for now, though it will be quickly updated shortly after the game goes live.",
       "verbatim": [
         "1. Healing Power",
-        "2. Intellect",
-        "3. Spirit",
         "4. Critical Strike Chance",
-        "5. Spell Damage",
+        "(owner-adopted) MP5 — mana regen, which the page does not rank (Jeremy, Dec 13, 2026)",
+        "2. Intellect",
+        "(owner-adopted) Haste — cast speed for the healing toolkit (Jeremy, Dec 13, 2026)",
+        "3. Spirit",
         "6. Stamina"
       ],
       "tiers": [
@@ -1357,16 +1373,19 @@
           "Healing Power"
         ],
         [
-          "Intellect"
-        ],
-        [
-          "Spirit"
-        ],
-        [
           "Critical Strike Chance"
         ],
         [
-          "Spell Damage"
+          "MP5"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Spirit"
         ],
         [
           "Stamina"
@@ -1377,7 +1396,8 @@
         "No separate numbered leveling list. Body: Spell Power is particularly good while leveling (you spend a lot of time DPSing even as a healer) and less relevant for endgame, where you'd rather have Healing Power.",
         "Author: balance throughput vs mana fight-by-fight; for now aim to get a lot of Healing Power, Intellect, and Spirit. More refined comparisons at level 60.",
         "Heals don't need Hit. When DPS is valuable, cap via Holy Precision rather than Hit on gear. Haste is mentioned in the body (rare; GCD/cast floor 1s; does not affect HoT tick rate) but is not on the list.",
-        "Crit bonuses: Divine Aegis (15% shield) and Renewed Hope (reduces Weakened Soul duration)."
+        "Crit bonuses: Divine Aegis (15% shield) and Renewed Hope (reduces Weakened Soul duration).",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the shared healer shape — throughput first, then mana regen (MP5) and Spirit, then crit and haste, Intellect, Stamina dead last. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's #5 Spell Damage is dropped: an endgame healer ranks no spell damage, and the healer weights price it at zero (PR 3)."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1392,15 +1412,16 @@
       "reviewed_by": null,
       "updated": "2026-10-31",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Holy Priest Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are ultimately going to be the most important for Holy Priest, but also the general availability of specific stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. Healing Power",
-        "2. Intellect",
+        "5. Spell Critical Strike Chance",
         "3. Mana per 5 seconds",
         "4. Spirit",
-        "5. Spell Critical Strike Chance",
+        "(owner-adopted) Haste — cast speed for the healing toolkit (Jeremy, Dec 13, 2026)",
+        "2. Intellect",
         "6. Stamina"
       ],
       "tiers": [
@@ -1408,7 +1429,7 @@
           "Healing Power"
         ],
         [
-          "Intellect"
+          "Spell Critical Strike Chance"
         ],
         [
           "Mana per 5 seconds"
@@ -1417,7 +1438,10 @@
           "Spirit"
         ],
         [
-          "Spell Critical Strike Chance"
+          "Haste"
+        ],
+        [
+          "Intellect"
         ],
         [
           "Stamina"
@@ -1428,7 +1452,8 @@
         "This Wowhead page has no separate leveling list. Spell Hit is explicitly not relevant (heals do not miss).",
         "In Forever, bonus healing also includes one-third as much bonus damage (a Forever change). Spiritual Guidance at 5 points increases spell healing by up to 25% of total Spirit and spell damage by up to 8% of total Spirit (Classic gave 25% to both).",
         "Author treats MP5 and Spirit as roughly equal depending on content: MP5 works during chain pulls; Spirit is more available below high-tier gear. Note: Renew cannot critically strike. Inspiration (armor buff on crit heals) is the main reason to take Spell Crit.",
-        "Body formula for Spirit regen while casting uses a 0.15 multiplier 'assuming 3/3 Meditation'; 3/3 Meditation is normally 50%. Flag this as a possible typo on the page, not used in the priority list."
+        "Body formula for Spirit regen while casting uses a 0.15 multiplier 'assuming 3/3 Meditation'; 3/3 Meditation is normally 50%. Flag this as a possible typo on the page, not used in the priority list.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the shared healer shape — throughput first, then mana regen (MP5) and Spirit, then crit and haste, Intellect, Stamina dead last. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."

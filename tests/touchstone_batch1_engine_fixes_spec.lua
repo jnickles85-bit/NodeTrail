@@ -492,9 +492,10 @@ end
 -- B8. End-to-end, on the shipped L60 SHAMAN.resto board. RE-PINNED (Jeremy, Dec 13,
 -- 2026): the board used to end on a leveling-only Spell Damage tail, which is what the
 -- levelingOnly-skip legs above exercised; the PR 2 defect fix removed that tail and put
--- Stamina in its place. The bottom-slot rule still forgives the LAST tier — which is now
--- Stamina — while a loss on MP5, one tier above it, is no longer forgiven. That is the
--- rule working, pinned against the board that actually ships.
+-- Stamina in its place, and the same-day owner healer order moved Spirit to tier 6.
+-- The bottom-slot rule still forgives the LAST tier — Stamina — while a loss on Spirit,
+-- one tier above it, is not forgiven. That is the rule working, pinned against the board
+-- that actually ships.
 do
   local spec = { class = "SHAMAN", weightsKey = "resto", context = "raid", level = 60 }
   local profile = V.profileFor(spec)
@@ -511,10 +512,10 @@ do
   check(vSta == "UPGRADE",
     "B8b. +5 Intellect vs -2 Stamina is forgiven at L60 — Stamina is the bottom slot — got "
       .. tostring(vSta))
-  local vMp5 = V.orderVerdict({ Intellect = 5 }, { MP5 = 2 }, spec, nil, profile, nil, pool)
-  check(vMp5 == "TRADE_OFF",
-    "B8c. +5 Intellect vs -2 MP5 is NOT forgiven: MP5 is tier 6, one above the bottom slot — got "
-      .. tostring(vMp5))
+  local vNear = V.orderVerdict({ Intellect = 5 }, { Spirit = 2 }, spec, nil, profile, nil, pool)
+  check(vNear == "TRADE_OFF",
+    "B8c. +5 Intellect vs -2 Spirit is NOT forgiven: Spirit is tier 6, one above the bottom slot — got "
+      .. tostring(vNear))
   local vBig = V.orderVerdict({ Intellect = 5 }, { Stamina = 6 }, spec, nil, profile, nil, pool)
   check(vBig == "TRADE_OFF",
     "B8d. a Stamina loss past the floor is not forgiven either — got " .. tostring(vBig))

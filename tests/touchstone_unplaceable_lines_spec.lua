@@ -234,11 +234,15 @@ do
     .. "priced loss is within a tenth of its pool: Intellect 7%, "
     .. "Spirit 2%",
     "Holy x AP (leveling) reason (got: " .. tostring(rL) .. ")")
+  -- RE-PINNED (Jeremy, Dec 13, 2026): Holy Paladin's Dungeon list is the owner
+  -- healer order (Healing > Crit > Intellect > MP5 > Haste > Spirit > Stamina),
+  -- not its endgame list, so the pair no longer ends below Intellect and the
+  -- losses stay within a tenth of their pools — the same shape the leveling leg
+  -- reads, on the list the Dungeon context now names.
   local vD, rD = pair(JAILER, LILAC, "holy", "dungeon")
-  check(vD == "NOT_UPGRADE"
-    and rD == "decided by Intellect [Holy (talents)]",
-    "Holy x AP (dungeon) reads Downgrade, decided by Intellect (got "
-    .. tostring(vD) .. " | " .. tostring(rD) .. ")")
+  check(vD == "TRADE_OFF" and rD == rL,
+    "Holy x AP (dungeon) reads Trade-off on the Dungeon healer list, same bytes as "
+    .. "the leveling leg (got " .. tostring(vD) .. " | " .. tostring(rD) .. ")")
 
   -- Holy x Healing: tier-1 gain, clean Upgrade in both contexts.
   for _, cx in ipairs({ "leveling", "dungeon" }) do
