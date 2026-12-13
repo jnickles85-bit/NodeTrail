@@ -115,8 +115,15 @@ check(type(tank.source) == "string"
 -- 2. The neighbours did not move
 -- ===========================================================================
 local holy = V.weightsFor("PALADIN", "spell", "HEALER")
-check(holy ~= nil and holy.SPOW == 1.2 and holy.DEF == 0,
-  "Holy's table is untouched (SPOW 1.2, no Defense price)")
+-- RE-PINNED (combined spell-line fix, Dec 2026): Holy's SPOW is 0 now, by
+-- that package's deliberate remedy, not by this reprice -- PALADIN.spell is
+-- one of the four HEAL-bridged tables, and its SPOW was zeroed so the
+-- weighted fold cannot spend a combined item's damage half twice (see
+-- Weights.lua's bridge note). The neighbour guard's point stands: the
+-- reprice itself never touched this table, and its Defense price is
+-- still 0.
+check(holy ~= nil and holy.SPOW == 0 and holy.DEF == 0,
+  "Holy's table carries only its deliberate SPOW zero (no Defense price)")
 local ret = V.weightsFor("PALADIN", "melee", "DAMAGER")
 check(ret ~= nil and ret.WDN == 6.0 and ret.SPOW == 0.3,
   "Retribution's table is untouched (weaponDps 6.0, spellPower 0.3)")

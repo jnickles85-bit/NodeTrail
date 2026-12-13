@@ -341,6 +341,24 @@ local function checkPair(cand, eq, prof)
         seen[word] = true
         local cv = num(cand[word]) and cand[word] or 0
         local ev = num(eq[word]) and eq[word] or 0
+        if word == "Healing" then
+          -- Excess-healing gate (combined spell-line fix, Dec 2026): the
+          -- combined sentence "damage and healing ... by up to N" lands
+          -- as Healing N AND SpellDamage N, so raw Healing moves on
+          -- nearly every caster pair -- and this gate would refuse them
+          -- all, though the model prices the damage half and the healing
+          -- half is the same budget on the same line. What the model
+          -- genuinely cannot price is DEDICATED healing: a side's
+          -- Healing above its own SpellDamage. Compare that excess per
+          -- side in place of the raw word: combined-vs-combined and
+          -- damage-vs-combined pairs keep their model verdicts, while a
+          -- split or healing-only item, whose excess really moves,
+          -- still refuses.
+          local csd = num(cand.SpellDamage) and cand.SpellDamage or 0
+          local esd = num(eq.SpellDamage) and eq.SpellDamage or 0
+          cv = math.max(0, cv - csd)
+          ev = math.max(0, ev - esd)
+        end
         if cv ~= ev then
           moved = true
           if isPricedWord(word, prof) then
