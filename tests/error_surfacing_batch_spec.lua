@@ -461,19 +461,30 @@ end
 -- ── S5-08: event-driven repaints report a throwing Refresh ──
 do
   local W2 = W
-  -- Gear Radar's event handler.
+  -- Gear Radar's event handler. Since the C08 debounce the repaint is
+  -- scheduled, not synchronous, so — exactly like the Hearth half
+  -- below — capture the timer callback and run the flush by hand.
   local GR = pkg.GearRadar
   local realRadarRefresh = W2.GearRadarTab.Refresh
   W2.GearRadarTab.Refresh = function() error("boom-radar") end
   W2._packPage = "radar"
+  local radarFn
+  local realTimerR = _G.C_Timer
+  _G.C_Timer = {
+    After = function(_, fn) radarFn = fn end,
+    NewTimer = function() return { Cancel = function() end } end,
+  }
   C.ClearChat()
   local evf = GR and GR._eventFrame
   check(type(evf) == "table", "S5-08. fixture: Gear Radar's event frame is armed")
   if type(evf) == "table" then
     C.FireScript(evf, "OnEvent", "PLAYER_EQUIPMENT_CHANGED", 1, nil)
   end
+  check(type(radarFn) == "function", "S5-08. fixture: the radar repaint was scheduled")
+  if type(radarFn) == "function" then radarFn() end
   check(C.ChatHas("the Gear Radar repaint") and C.ChatHas("boom-radar"),
     "S5-08. dev: a throwing Gear Radar repaint is reported, not swallowed")
+  _G.C_Timer = realTimerR
   W2.GearRadarTab.Refresh = realRadarRefresh
 
   -- Hearth's debounced repaint (flushRefresh). Home must genuinely

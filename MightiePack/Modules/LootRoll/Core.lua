@@ -565,6 +565,13 @@ function LR.ProbeLine()
   if not touchstoneReady() then
     return "loot roll badges: waiting (Touchstone off)"
   end
+  -- The runtime is the part that can actually fail to start (audit
+  -- C20 / R-12): EnableRuntime answers false when the client gives
+  -- it no frame, and then no badge can ever paint — the line must
+  -- not claim "on" for a feature whose events were never armed.
+  if not LR._runtime then
+    return "loot roll badges: waiting (runtime not armed)"
+  end
   return string.format("loot roll badges: on (shown %d, upgrades %d, tradeoffs %d, offspec %d)",
     LR._state.shown, LR._state.upgrades, LR._state.tradeoffs, LR._state.offspec)
 end
