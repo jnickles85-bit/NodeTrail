@@ -107,6 +107,24 @@
 -- pair, and the lopsided gain-orientation pair this fix must not
 -- touch) are pinned in touchstone_narrow_fence_spec.lua.
 --
+-- THE RANK GATE AND THE COMBINED-TEST MARGIN (Jeremy, Dec 13,
+-- 2026, from live play on v0.4.12-beta — three Prot pairs reading
+-- "Upgrade — decided by Agility", Agility tenth of thirteen on
+-- that list). The tier now converts only when (a) the qualifying
+-- gain ranks in the TOP HALF of the profile's tier list, and
+-- (b) test (ii)'s combined share is beaten by 5/4, not edged past
+-- (Verdict.MIRROR_UPGRADE_COMBINED_NUM/DEN). The behaviour pins
+-- live in touchstone_mirror_tier_gate_spec.lua; this spec's own
+-- legs moved where the new fences reach: H1 Silkstream (1.19-to-1
+-- against its combined losses) now stops at Trade-off — the
+-- margin's named cost, accepted when 5/4 was chosen with
+-- Windchaser (1.37-to-1, H2, still Upgrade) named as the pair
+-- that had to stand; G5's boundary pair moved to a 150 Stamina
+-- pool so its combined share clears the margin as well as the
+-- old strict beat; H5's barely-over pair now stops at Trade-off
+-- in Leveling (its Dungeon leg, where test (ii) has nothing to
+-- weigh, still converts on test (i) alone).
+--
 -- This spec drives Verdict.orderVerdict directly, the seam the
 -- dominance and gain-fence specs use.
 --
@@ -401,8 +419,9 @@ check(g1 == "TRADE_OFF" and type(g1d) == "table"
 -- G2. The gain clears the multiple but the other losses outweigh
 --     it: Pair B
 --     with a 20 Spirit pool — the −2 Spirit is 10% of it, which alone
---     beats the ~7% Intellect gain (in Dungeon Stamina is unranked
---     and uncounted; on the Leveling list the pair's ~13% combined
+--     beats the ~7% Intellect gain (since PR 2 the Dungeon healer
+--     list ranks Stamina last, so the pair's −6 Stamina counts
+--     there too; on the Leveling list the pair's ~13% combined
 --     share failed it too, section H6's shape).
 local g2, _, g2d = verdictP(CUFFS, BRACERS, "PALADIN", "holy", "dungeon", 39,
   { Healing = 100, Intellect = 134, Stamina = 117, Spirit = 20 })
@@ -411,10 +430,14 @@ check(g2 == "TRADE_OFF" and type(g2d) == "table"
   "G. the multiple cleared but the combined other losses beat the gain: "
   .. "Trade-off (got " .. tostring(g2) .. ")")
 -- G3. Exactly 3-to-1 converts: +9 Intellect on a 150 pool is 6%, the
---     2% loss three times over; the counted other loss (Spirit, ~2%
---     in Dungeon) stays under it.
+--     2% loss three times over; the counted other losses stay under
+--     it with the margin to spare (Spirit ~2%; since PR 2 the
+--     Dungeon list ranks Stamina too, so the Stamina pool stands
+--     at 300 here — the −6 is 2%, and the combined ~4% clears
+--     6 / 5/4; at the old 117 pool the combined ~7% would fail
+--     test (ii) outright and the leg would pin the wrong test).
 local g3, _, g3d = verdictP(CUFFS, BRACERS, "PALADIN", "holy", "dungeon", 39,
-  { Healing = 100, Intellect = 150, Stamina = 117, Spirit = 105 })
+  { Healing = 100, Intellect = 150, Stamina = 300, Spirit = 105 })
 check(g3 == "UPGRADE" and type(g3d) == "table"
     and type(g3d.mirrorUpgraded) == "table",
   "G. a gain of exactly 3-to-1 against the loss converts (got "
@@ -422,9 +445,13 @@ check(g3 == "UPGRADE" and type(g3d) == "table"
 -- G4/G5. The combined test is strict: a pair whose only other loss is
 --     −6 Stamina, the gain exactly 3-to-1 (Intellect pool 150, 6%).
 --     On a 100 Stamina pool the other loss is also 6% — equal does not
---     beat. On a 120 pool it is 5% — beaten, and the pair upgrades.
---     These run in Leveling at 39, the only list that ranks Stamina;
---     test (ii)'s strictness is the same under either multiple.
+--     beat. On a 150 pool it is 4% — beaten by half again, clear of
+--     the 5/4 margin (Dec 13, 2026) as well as the old strict beat,
+--     and the pair upgrades. (A 120 pool — 5%, a 1.20-to-1 edge —
+--     converted before the margin; it now stops at Trade-off, the
+--     margin's whole point.) These run in Leveling at 39, the only
+--     list that ranks Stamina; test (ii)'s strictness is the same
+--     under either multiple.
 local NOSPIRIT = { Stamina = 6, SpellPower = 2, Armor = 19 }
 local g4, _, g4d = verdictP(CUFFS, NOSPIRIT, "PALADIN", "holy", "leveling", 39,
   { Healing = 100, Intellect = 150, Stamina = 100, Spirit = 105 })
@@ -432,7 +459,7 @@ check(g4 == "TRADE_OFF" and type(g4d) == "table" and not g4d.mirrorUpgraded,
   "G. other losses exactly equal to the gain do not beat: Trade-off "
   .. "(got " .. tostring(g4) .. ")")
 local g5, _, g5d = verdictP(CUFFS, NOSPIRIT, "PALADIN", "holy", "leveling", 39,
-  { Healing = 100, Intellect = 150, Stamina = 120, Spirit = 105 })
+  { Healing = 100, Intellect = 150, Stamina = 150, Spirit = 105 })
 check(g5 == "UPGRADE" and type(g5d) == "table"
     and type(g5d.mirrorUpgraded) == "table",
   "G. other losses under the gain: Upgrade (got " .. tostring(g5) .. ")")
@@ -446,7 +473,11 @@ check(g5 == "UPGRADE" and type(g5d) == "table"
 --    Zweihander line measures its 19-point loss against and calls
 --    35%). Holy Paladin, Leveling, 38. Both stopped at Trade-off
 --    under the flat 3-to-1; his ruling stands them at Upgrade in
---    Leveling and leaves them Trade-off in Raid. The spell-damage
+--    Leveling and leaves them Trade-off in Raid. (Dec 13, 2026:
+--    the combined-test margin took Silkstream back to Trade-off —
+--    its gain beats the combined Stamina loss only 1.19-to-1
+--    against the demanded 5/4 — while Windchaser, 1.37-to-1,
+--    stands; H1 below is pinned at its new read.) The spell-damage
 --    pool rides along because the veto now arms on the tier (see
 --    the header): both pairs lose the bracers' 2 spell damage, and
 --    2 of 54 (≈4%) is under the veto's tenth, so both Upgrades
@@ -457,33 +488,35 @@ local LPOOL = { Healing = 62, Intellect = 123, Stamina = 117, Spirit = 105,
   SpellDamage = 54 }
 
 -- H1. Silkstream Cuffs: +5 Intellect (5/123 ≈ 4.07%) and +2 Spirit
---     against −2 Healing (2/62 ≈ 3.23%) — a 1.26-to-1 ratio. The
---     pair's only other priced loss is the −4 Stamina the bracers
---     carry (4/117 ≈ 3.42%), which the gain's share also beats.
+--     against −2 Healing (2/62 ≈ 3.23%) — a 1.26-to-1 ratio against
+--     the deciding loss. The pair's only other priced loss is the
+--     −4 Stamina the bracers carry (4/117 ≈ 3.42%), which the gain's
+--     share also beats — but only 1.19-to-1, and since Dec 13, 2026
+--     test (ii) demands 5/4: the pair now stops at Trade-off, the
+--     margin's named cost (see the header). It converted from the
+--     Dec 4 ruling until the margin; H2 below (1.37-to-1 against
+--     its combined losses) still stands.
 local h1, h1r, h1d = verdictP(SILK, BRACERS, "PALADIN", "holy", "leveling", 38, LPOOL)
 print(("H. Silkstream, Leveling: %s — %s"):format(tostring(h1), tostring(h1r)))
-check(h1 == "UPGRADE", "H. Silkstream, Leveling: a 1.26-to-1 gain "
-  .. "clears the Leveling 1-to-1 and the combined test — Upgrade (got "
+check(h1 == "TRADE_OFF", "H. Silkstream, Leveling: the gain clears "
+  .. "the Leveling 1-to-1 but beats the combined other loss only "
+  .. "1.19-to-1, under the 5/4 margin — Trade-off (got "
   .. tostring(h1) .. ")")
-check(type(h1d) == "table" and type(h1d.mirrorUpgraded) == "table"
-    and h1d.mirrorUpgraded.gainWord == "Intellect" and h1d.mirrorUpgraded.gain == 5
-    and type(h1d.mirrorUpgraded.others) == "table"
-    and #h1d.mirrorUpgraded.others == 1
-    and h1d.mirrorUpgraded.others[1].word == "Stamina",
-  "H. Silkstream: the tier records the gain and its one other loss "
-  .. "(the −4 Stamina), which its share beats")
+check(type(h1d) == "table" and type(h1d.mirrorFenced) == "table"
+    and h1d.mirrorFenced.gainWord == "Intellect" and h1d.mirrorFenced.gain == 5
+    and not h1d.mirrorUpgraded,
+  "H. Silkstream: the fence records the gain and the tier does "
+  .. "not convert it")
 check(type(h1d) == "table" and not h1d.levelingVetoed,
-  "H. Silkstream: no veto — the pair's spell-damage loss is the "
-  .. "bracers' 2, and 2 of his 54 pool (≈4%) is under the veto's "
-  .. "tenth, so the tier's Upgrade stands")
+  "H. Silkstream: no veto — the veto arms only on a conversion "
+  .. "the tier no longer makes")
 check(type(h1r) == "string" and h1r:find("3% of the 62 Healing", 1, true) ~= nil
     and h1r:find("4% of the 123 Intellect", 1, true) ~= nil
-    and h1r:find("more than the 3% the Stamina", 1, true) ~= nil
-    and h1r:find("a bigger share than the top stat loses", 1, true) ~= nil
-    and h1r:find("the pair is an upgrade", 1, true) ~= nil
-    and h1r:find("three times", 1, true) == nil,
-  "H. Silkstream: the line names the 1-to-1 truthfully — a bigger "
-  .. "share, never three times (got " .. tostring(h1r) .. ")")
+    and h1r:find("but you'd give up 3% of your Stamina, so it "
+      .. "stays a Trade-off", 1, true) ~= nil
+    and h1r:find("the pair is an upgrade", 1, true) == nil,
+  "H. Silkstream: the line names the combined loss that failed "
+  .. "the margin (got " .. tostring(h1r) .. ")")
 
 -- H2. Windchaser Cuffs: +9 Intellect (9/123 ≈ 7.32%) against the
 --     same −2 Healing — a 2.27-to-1 ratio. The other losses are
@@ -528,21 +561,27 @@ check(h4 == "TRADE_OFF" and type(h4d) == "table" and not h4d.mirrorUpgraded,
   "H. Windchaser, Leveling at 60: the 1-to-1 is a below-60 rule — "
   .. "Trade-off (got " .. tostring(h4) .. ")")
 
--- H5. Barely over 1-to-1, the Leveling gate is test (ii) alone:
---     Silkstream on a 140 Intellect pool — the gain's share (3.57%)
---     only just beats the −4 Stamina share (3.42%). Leveling reads
---     Upgrade; Dungeon read Trade-off under the flat 3-to-1 until
---     Dec 5, when the healer arm stood it at Upgrade there too (the
---     Dungeon list ranks no Stamina, so test (ii) has nothing to
---     weigh and test (i) at 1-to-1 is the whole gate); Raid keeps
---     the 3-to-1 and the pair stays Trade-off there.
+-- H5. Barely over 1-to-1: Silkstream on a 140 Intellect pool — the
+--     gain's share (3.57%) only just beats the −4 Stamina share
+--     (3.42%), a 1.04-to-1 edge against the combined loss. Before
+--     Dec 13, 2026 that edge converted in Leveling; the 5/4 margin
+--     now stops it there — the margin's textbook case. Dungeon
+--     read Upgrade until PR 2 (Dec 13, 2026): the old Dungeon list
+--     ranked no Stamina, so test (ii) had nothing to weigh and
+--     test (i) at 1-to-1 (the Dec 5 healer arm) was the whole
+--     gate. PR 2's Dungeon healer lists rank Stamina last, so the
+--     −4 Stamina counts there now and the same margin stops the
+--     pair in Dungeon too. Raid keeps the 3-to-1 and the pair
+--     stays Trade-off there.
 local H5POOL = { Healing = 62, Intellect = 140, Stamina = 117, Spirit = 105 }
 local h5 = verdictP(SILK, BRACERS, "PALADIN", "holy", "leveling", 38, H5POOL)
-check(h5 == "UPGRADE", "H. a gain barely over 1-to-1 that beats the "
-  .. "combined other losses upgrades in Leveling (got " .. tostring(h5) .. ")")
+check(h5 == "TRADE_OFF", "H. a gain barely over 1-to-1 that edges "
+  .. "the combined other losses stops at Trade-off in Leveling "
+  .. "under the 5/4 margin (got " .. tostring(h5) .. ")")
 local h5d = verdictP(SILK, BRACERS, "PALADIN", "holy", "dungeon", 38, H5POOL)
-check(h5d == "UPGRADE", "H. the same pair in Dungeon upgrades under the "
-  .. "Dec 5 healer arm (got " .. tostring(h5d) .. ")")
+check(h5d == "TRADE_OFF", "H. the same pair in Dungeon now stops "
+  .. "too — PR 2 ranks Stamina on the Dungeon healer list, so "
+  .. "test (ii) weighs it there (got " .. tostring(h5d) .. ")")
 local h5r = verdictP(SILK, BRACERS, "PALADIN", "holy", "raid", 38, H5POOL)
 check(h5r == "TRADE_OFF", "H. the same pair in Raid stays Trade-off "
   .. "under the 3-to-1 (got " .. tostring(h5r) .. ")")
