@@ -200,8 +200,11 @@ do
   local rs = V.WEIGHTS.SHAMAN.resto or V.WEIGHTS.SHAMAN.restoration
   local rsNames = {}
   for _, t in ipairs(rs and rs.tiers or {}) do rsNames[#rsNames + 1] = t.name end
-  check(table.concat(rsNames, ",") == "Healing Power,Crit,Haste,Intellect,Spirit,MP5,Spell Damage",
-    "the Restoration Shaman endgame list is the page's 7 items (got " .. table.concat(rsNames, ",") .. ")")
+  -- The page's 7th item was a leveling-only Spell Damage tail; the PR 2 defect fix
+  -- (ruling 2026-12-13) dropped it and ranks Stamina instead.
+  check(table.concat(rsNames, ",") == "Healing Power,Crit,Haste,Intellect,Spirit,MP5,Stamina",
+    "the Restoration Shaman endgame list is the page's order with Stamina in place of the "
+      .. "removed leveling-only tail (got " .. table.concat(rsNames, ",") .. ")")
 end
 local lock = V.WEIGHTS.WARLOCK.affliction.leveling
 local lockNames = {}

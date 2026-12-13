@@ -413,16 +413,24 @@ end
 do
   local resto = { class = "SHAMAN", weightsKey = "resto", context = "raid", level = 60 }
   local profile = V.profileFor(resto)
+  -- The Resto Shaman endgame list used to end on a "Spell Damage (Only while leveling)"
+  -- tail, which is what this leg exercised. The PR 2 defect fix (ruling 2026-12-13)
+  -- removed that tail and put Stamina in its place, so the shipped board is now seven
+  -- ACTIVE tiers. The levelingOnly-skip below still runs — it is the shipped code — but
+  -- on this profile it no longer has an inactive tier to skip, and the assertions now
+  -- record that. COVERAGE NOTE: no shipped endgame list carries a leveling-only tail any
+  -- more, so the skip's remaining coverage needs a constructed fixture.
   check(type(profile) == "table" and #profile.tiers == 7,
-    "B6a. SHAMAN.resto carries 7 entries, the last one levelingOnly")
+    "B6a. SHAMAN.resto carries 7 entries, all active since the leveling-only tail was "
+      .. "removed as a defect")
 
   -- The tier weight's N is the number of ACTIVE positions, so a leveling-only
   -- tail no longer dilutes every other tier...
   local w60, n60 = V.lopsidedTierRank(1, profile, 60)
   local w59, n59 = V.lopsidedTierRank(1, profile, 59)
-  check(n60 == 6, "B6b. at L60 the board has 6 positions, not 7 (got " .. tostring(n60) .. ")")
-  check(n59 == 7, "B6c. below 60 the leveling-only tail still counts (got " .. tostring(n59) .. ")")
-  check(w60 == 6 and w59 == 7,
+  check(n60 == 7, "B6b. at L60 the board has 7 positions — nothing is inactive now (got " .. tostring(n60) .. ")")
+  check(n59 == 7, "B6c. below 60 the board still counts all 7 (got " .. tostring(n59) .. ")")
+  check(w60 == 7 and w59 == 7,
     "B6d. the top tier still carries full weight (got " .. tostring(w60) .. " / " .. tostring(w59) .. ")")
 
   -- ... and it is not the bottom slot, so the last ACTIVE tier can be forgiven.
@@ -431,8 +439,8 @@ do
   if type(V.minorLossFloor) == "function" then
     local at60 = V.minorLossFloor(profile, V.MINOR_LOSS_BOTTOM_TIERS, 60)
     local at59 = V.minorLossFloor(profile, V.MINOR_LOSS_BOTTOM_TIERS, 59)
-    check(at60 == 6,
-      "B6f. at L60 the bottom slot is MP5 (tier 6), not the inactive tier 7 (got " .. tostring(at60) .. ")")
+    check(at60 == 7,
+      "B6f. at L60 the bottom slot is Stamina (tier 7) (got " .. tostring(at60) .. ")")
     check(at59 == 7,
       "B6g. below 60 the bottom slot is the leveling-only tier 7 itself (got " .. tostring(at59) .. ")")
   end
@@ -481,25 +489,35 @@ do
   end
 end
 
--- B8. End-to-end: the L60 SHAMAN.resto board has no leveling-only tail in the
--- way, so a bottom-tier loss does not block forgiveness. The pair must be a
--- NON-DOMINANT gain, or top-stat dominance decides it before the bottom-slot
--- rule is ever consulted (+20 Healing vs -2 MP5 is already an Upgrade for that
--- reason and proves nothing here): Intellect 5 is below MP5, so the only thing
--- that can carry this pair is the bottom-slot forgiveness itself.
+-- B8. End-to-end, on the shipped L60 SHAMAN.resto board. RE-PINNED (Jeremy, Dec 13,
+-- 2026): the board used to end on a leveling-only Spell Damage tail, which is what the
+-- levelingOnly-skip legs above exercised; the PR 2 defect fix removed that tail and put
+-- Stamina in its place. The bottom-slot rule still forgives the LAST tier — which is now
+-- Stamina — while a loss on MP5, one tier above it, is no longer forgiven. That is the
+-- rule working, pinned against the board that actually ships.
 do
   local spec = { class = "SHAMAN", weightsKey = "resto", context = "raid", level = 60 }
   local profile = V.profileFor(spec)
-  check(type(profile) == "table" and profile.tiers[#profile.tiers].levelingOnly == true,
-    "B8a. the fixture is the real case: the last resto tier is a leveling-only Spell Damage")
+  check(type(profile) == "table" and #profile.tiers == 7
+      and profile.tiers[7].name == "Stamina"
+      and profile.tiers[7].levelingOnly ~= true,
+    "B8a. the shipped board is 7 ACTIVE tiers ending on Stamina (the leveling-only tail was "
+      .. "removed as a defect)")
   local pool = V.poolFromTotals({
     level = 60, crit = 15.0, bonusHealing = 900, haste = 0,
     stats = { Intellect = 380, Spirit = 220, Stamina = 420 },
   }, spec)
-  local v = V.orderVerdict({ Intellect = 5 }, { MP5 = 2 }, spec, nil, profile, nil, pool)
-  check(v == "UPGRADE",
-    "B8b. +5 Intellect vs -2 MP5 is forgiven at L60 (the bottom slot is MP5, tier 6, not the "
-      .. "inactive leveling-only tier 7) — got " .. tostring(v))
+  local vSta = V.orderVerdict({ Intellect = 5 }, { Stamina = 2 }, spec, nil, profile, nil, pool)
+  check(vSta == "UPGRADE",
+    "B8b. +5 Intellect vs -2 Stamina is forgiven at L60 — Stamina is the bottom slot — got "
+      .. tostring(vSta))
+  local vMp5 = V.orderVerdict({ Intellect = 5 }, { MP5 = 2 }, spec, nil, profile, nil, pool)
+  check(vMp5 == "TRADE_OFF",
+    "B8c. +5 Intellect vs -2 MP5 is NOT forgiven: MP5 is tier 6, one above the bottom slot — got "
+      .. tostring(vMp5))
+  local vBig = V.orderVerdict({ Intellect = 5 }, { Stamina = 6 }, spec, nil, profile, nil, pool)
+  check(vBig == "TRADE_OFF",
+    "B8d. a Stamina loss past the floor is not forgiven either — got " .. tostring(vBig))
 end
 
 if failed == 0 then

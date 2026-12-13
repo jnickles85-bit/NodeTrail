@@ -81,7 +81,7 @@ if type(V.profileDominance) == "function" then
     { "WARRIOR", "fury", "dungeon", 60, "WeaponDps" },    -- Weapon Skill + Hit capped; same placement
     { "WARRIOR", "arms", "leveling", 14, "WeaponDps" },
     { "MAGE", "frost", "dungeon", 60, "Crit" },          -- Hit capped: skipped
-    { "MAGE", "arcane", "dungeon", 60, "SpellDamage+SpellPower" },
+    { "MAGE", "arcane", "dungeon", 60, "ArcanePower+SpellDamage+SpellPower" }, -- Arcane damage added as a defect
     { "WARLOCK", "affliction", "dungeon", 60, "ShadowPower+SpellDamage+SpellPower" },
     { "SHAMAN", "elemental", "dungeon", 60, "Haste" },   -- the shipped list's own first tier
     { "DRUID", "feral_bear", "dungeon", 60, "Stamina" },

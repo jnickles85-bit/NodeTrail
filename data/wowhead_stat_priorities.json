@@ -1140,7 +1140,7 @@
       "reviewed_by": null,
       "updated": "2026-11-22",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "captured+owner-defect",
       "heading": "Elemental Shaman Stat Priority in WoW Forever",
       "intro": "Our end-game stat priority is roughly",
       "verbatim": [
@@ -1152,8 +1152,7 @@
         "6. Nature Damage / Fire Damage",
         "7. Intellect",
         "8. Spirit",
-        "9. Strength (Only while leveling)",
-        "10. Stamina"
+        "9. Stamina"
       ],
       "tiers": [
         [
@@ -1183,9 +1182,6 @@
           "Spirit"
         ],
         [
-          "Strength"
-        ],
-        [
           "Stamina"
         ]
       ],
@@ -1193,7 +1189,8 @@
         "Hit Chance": "17%"
       },
       "notes": [
-        "Item 9 is tagged '(Only while leveling)' on the endgame list."
+        "Item 9 is tagged '(Only while leveling)' on the endgame list.",
+        "DEFECT (owner-adopted, ruling 2026-12-13): the list carried a vestigial 'Strength (Only while leveling)' tier, which is not an endgame stat for Elemental. It is removed and the remaining tiers renumbered. Nothing else in the captured order is altered."
       ],
       "leveling_variant": "tagged-item-on-endgame-list",
       "change_since_2026_11_11": "Spell Piercing moved from #1 to #4; Haste now #1, Hit #2, Critical Strike Chance up from #5 to #3; Spell Damage down from #4 to #5."
@@ -1289,7 +1286,7 @@
       "reviewed_by": null,
       "updated": "2026-11-01",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "captured+owner-defect",
       "heading": "Restoration Shaman Stat Priority in WoW Forever",
       "intro": "Our end-game stat priority is roughly",
       "verbatim": [
@@ -1299,7 +1296,7 @@
         "4. Intellect",
         "5. Spirit",
         "6. Mp5",
-        "7. Spell Damage (Only while leveling)"
+        "7. Stamina"
       ],
       "tiers": [
         [
@@ -1322,13 +1319,14 @@
           "Mp5"
         ],
         [
-          "Spell Damage"
+          "Stamina"
         ]
       ],
       "caps": {},
       "notes": [
         "Item 7 is tagged '(Only while leveling)'.",
-        "The live page lists 7 items (read Nov 29 twice by Review, and again for this fix); the body text after item 7 starts with the stat explanations. Items 8-11 from an earlier capture (Hit Chance until 17%, Spell Piercing, Strength, Stamina) had no page evidence and were dropped."
+        "The live page lists 7 items (read Nov 29 twice by Review, and again for this fix); the body text after item 7 starts with the stat explanations. Items 8-11 from an earlier capture (Hit Chance until 17%, Spell Piercing, Strength, Stamina) had no page evidence and were dropped.",
+        "DEFECT (owner-adopted, ruling 2026-12-13): the list ended on a 'Spell Damage (Only while leveling)' tail, which is not an endgame stat, and ranked no Stamina at all. The tail is removed and Stamina stands dead last. Nothing else in the captured order is altered."
       ],
       "leveling_variant": "tagged-item-on-endgame-list",
       "change_since_2026_11_11": "Page date unchanged (2026/11/01). Still 7 items, same as the Nov 11 capture."
@@ -1497,12 +1495,12 @@
       "reviewed_by": null,
       "updated": "2026-11-17",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "captured+owner-defect",
       "heading": "Arcane Mage Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Arcane Mage, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. Hit Chance until 17%",
-        "2. Spell Damage",
+        "2. Spell Damage / Arcane Damage",
         "3. Critical Strike Chance",
         "4. Spell Piercing",
         "5. Haste",
@@ -1515,7 +1513,8 @@
           "Hit Chance"
         ],
         [
-          "Spell Damage"
+          "Spell Damage",
+          "Arcane Damage"
         ],
         [
           "Critical Strike Chance"
@@ -1539,7 +1538,9 @@
       "caps": {
         "Hit Chance": "17% (body: Precision gives 6% to all schools)"
       },
-      "notes": [],
+      "notes": [
+        "DEFECT (owner-adopted, ruling 2026-12-13): the list ranked Spell Damage with no Arcane damage at all, so an Arcane mage's own school went unranked. Tier 2 now bundles Arcane Damage with Spell Damage. Nothing else in the captured order is altered."
+      ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "Order unchanged. Item 2 renamed from 'Spell Damage (+ Arcane Damage)' to 'Spell Damage'. Body now cites Precision 6% to all schools (Nov 11 capture cited Arcane Focus 5% + Precision 6% to Fire/Frost)."
     },
@@ -2076,7 +2077,7 @@
       "reviewed_by": "Neteyes",
       "updated": "2026-11-20",
       "fetched": "2026-11-29",
-      "status": "owner-adopted",
+      "status": "captured+owner-defect",
       "heading": "Beast Mastery Hunter Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Beast Mastery Hunter, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
@@ -2086,7 +2087,7 @@
         "3. % Haste",
         "4. Agility",
         "5. Intellect",
-        "6. (Ranged) Attack Power",
+        "6. Attack Power / (Ranged) Attack Power",
         "7. Spirit",
         "8. Stamina"
       ],
@@ -2110,6 +2111,7 @@
           "Intellect"
         ],
         [
+          "Attack Power",
           "Ranged Attack Power"
         ],
         [
@@ -2124,7 +2126,8 @@
       },
       "notes": [
         "Page: 'This list ranks every stat per 1% or 1 point, depending on how they show up on gear.'",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
+        "DEFECT (owner-adopted, ruling 2026-12-13): the list ranked (Ranged) Attack Power only, so the generic Attack Power every sibling physical list carries was never counted. Tier 6 now bundles the two. Nothing else in the captured order is altered."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "Hit cap changed from 9% to 8%; '% Haste' added at #3."
@@ -2139,7 +2142,7 @@
       "reviewed_by": null,
       "updated": "2026-11-20",
       "fetched": "2026-11-29",
-      "status": "owner-adopted",
+      "status": "captured+owner-defect",
       "heading": "Marksmanship Hunter Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Marksmanship Hunter, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60. This list ranks every stat per 1% or 1 point, depending on how they show up on gear.",
       "verbatim": [
@@ -2149,7 +2152,7 @@
         "3. % Haste",
         "4. Agility",
         "5. Intellect",
-        "6. (Ranged) Attack Power",
+        "6. Attack Power / (Ranged) Attack Power",
         "7. Spirit",
         "8. Stamina"
       ],
@@ -2173,6 +2176,7 @@
           "Intellect"
         ],
         [
+          "Attack Power",
           "Ranged Attack Power"
         ],
         [
@@ -2187,7 +2191,8 @@
       },
       "notes": [
         "Page: 'This list ranks every stat per 1% or 1 point, depending on how they show up on gear.'",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
+        "DEFECT (owner-adopted, ruling 2026-12-13): the list ranked (Ranged) Attack Power only, so the generic Attack Power every sibling physical list carries was never counted. Tier 6 now bundles the two. Nothing else in the captured order is altered."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "Hit cap changed from 9% to 8%; '% Haste' added at #3."
