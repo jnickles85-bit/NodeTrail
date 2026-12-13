@@ -5829,7 +5829,7 @@ Verdict.WEIGHTS = {
 			name = "Feral (Bear, Defensive)",
 			kind = "order",
 			url = "https://www.wowhead.com/forever/guide/classes/druid/feral/stat-priority-pve-tank",
-			updated = "2026-11-26",
+			updated = "2026-12-06",
 			fetched = "2026-11-29",
 			variant = "Defensive",
 			-- The page body cites an Armor cap of 17265, but the numbered list is just 'Armor' with no 'until' wording, so no armor cap is applied.
@@ -5837,11 +5837,12 @@ Verdict.WEIGHTS = {
 				{ name = "Stamina", stats = { "Stamina" } },
 				{ name = "Defense", stats = { "Defense" }, capValue = 440, capUnit = "raw" },
 				{ name = "Armor", stats = { "Armor" } },
+				{ name = "Defense", stats = { "Defense" }, capValue = 440, afterValue = 440, capUnit = "raw" },
 				{ name = "Agility", stats = { "Agility" } },
-				{ name = "Avoidance", stats = { "Dodge", "Parry" } },
-				{ name = "Defense", stats = { "Defense" }, afterValue = 440, capUnit = "raw" },
+				{ name = "Dodge", stats = { "Dodge" } },
+				{ name = "Defense", stats = { "Defense" }, capValue = 440, afterValue = 440, capUnit = "raw" },
 			},
-			source = "https://www.wowhead.com/forever/guide/classes/druid/feral/stat-priority-pve-tank (updated 2026-11-26, fetched 2026-11-29). Wowhead Feral Druid Tank Stat Priority in WoW Forever — Defensive Priority, by L0uki. Order-only; no invented numeric weights.",
+			source = "https://www.wowhead.com/forever/guide/classes/druid/feral/stat-priority-pve-tank (updated 2026-12-06, fetched 2026-11-29). Wowhead Feral Druid Tank Stat Priority in WoW Forever — Defensive Priority, by L0uki. Order-only; no invented numeric weights.",
 			leveling = {
 				name = "Feral (Bear, Defensive)",
 				kind = "order",
@@ -5886,7 +5887,7 @@ Verdict.WEIGHTS = {
 			name = "Feral (Bear, Offensive)",
 			kind = "order",
 			url = "https://www.wowhead.com/forever/guide/classes/druid/feral/stat-priority-pve-tank",
-			updated = "2026-11-26",
+			updated = "2026-12-06",
 			fetched = "2026-11-29",
 			variant = "Offensive",
 			tiers = {
@@ -5894,12 +5895,12 @@ Verdict.WEIGHTS = {
 				{ name = "Hit", stats = { "Hit" }, capPercent = 8, hitKind = "melee", ratingPerPercent = 10 }, -- numbered list omits the cap wording; the same page states this cap (8%)
 				{ name = "Crit", stats = { "Crit" } },
 				{ name = "Haste", stats = { "Haste" } },
-				{ name = "Weapon Skill", stats = { "WeaponSkill" } },
 				{ name = "Weapon DPS", stats = { "WeaponDps" } },
 				{ name = "Strength", stats = { "Strength" } },
 				{ name = "Agility", stats = { "Agility" } },
+				{ name = "Weapon Skill", stats = { "WeaponSkill" } },
 			},
-			source = "https://www.wowhead.com/forever/guide/classes/druid/feral/stat-priority-pve-tank (updated 2026-11-26, fetched 2026-11-29). Wowhead Feral Druid Tank Stat Priority in WoW Forever — Offensive Priority, by L0uki. Order-only; no invented numeric weights.",
+			source = "https://www.wowhead.com/forever/guide/classes/druid/feral/stat-priority-pve-tank (updated 2026-12-06, fetched 2026-11-29). Wowhead Feral Druid Tank Stat Priority in WoW Forever — Offensive Priority, by L0uki. Order-only; no invented numeric weights.",
 			leveling = {
 				name = "Feral (Bear, Offensive)",
 				kind = "order",
