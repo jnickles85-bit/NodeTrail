@@ -15,12 +15,13 @@
       "reviewed_by": null,
       "updated": "2026-11-04",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Arms Warrior Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Arms Warrior, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. Hit Chance until 8%",
         "2. Expertise until 6.5%",
+        "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "3. Critical Strike Chance",
         "4. Strength",
         "5. Agility",
@@ -33,6 +34,9 @@
         ],
         [
           "Expertise"
+        ],
+        [
+          "Weapon DPS"
         ],
         [
           "Critical Strike Chance"
@@ -58,7 +62,8 @@
         "Author rule of thumb: an item with 1.5 times more Agility than Strength may yield more DPS; breakpoint depends on total Strength and Crit.",
         "Hit above 8% still has value (white hits) but ranks below Crit.",
         "Weapon Skill is discussed in the body (glancing-blow table) but is not in the numbered priority list.",
-        "Impale raises ability crits to 220%. Crit Cap is mentioned as dynamic with Hit; it does not limit racial or ability crit."
+        "Impale raises ability crits to 220%. Crit Cap is mentioned as dynamic with Hit; it does not limit racial or ability crit.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -73,12 +78,13 @@
       "reviewed_by": null,
       "updated": "2026-10-29",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Fury Warrior Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Fury Warrior, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. Weapon Skill until 305",
         "2. Hit Chance until 9%",
+        "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "3. Critical Strike Chance",
         "4. Strength",
         "5. Agility",
@@ -90,6 +96,9 @@
         ],
         [
           "Hit Chance"
+        ],
+        [
+          "Weapon DPS"
         ],
         [
           "Critical Strike Chance"
@@ -112,7 +121,8 @@
         "This Wowhead page has no separate leveling list. Spirit is called valuable while leveling, nearly useless at endgame.",
         "List says Hit until 9%; body says base 8% ability miss vs a raid boss. Recorded verbatim; this internal mismatch is flagged.",
         "Body: +5 Weapon Skill (305) reduces the hit cap from 8% to 6% and reduces glancing blows. No Expertise and no Haste on the numbered list.",
-        "Fury talents raise ability crits to 220%. Stamina is last and is described as having no DPS benefit."
+        "Fury talents raise ability crits to 220%. Stamina is last and is described as having no DPS benefit.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -744,17 +754,17 @@
       "reviewed_by": null,
       "updated": "2026-11-23",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "intellectCotl": true,
       "heading": "Retribution Paladin Stat Priority in WoW Forever",
       "intro": "The priority below is built from the data we have based on the third-party simulators. Expect it to shift over time.",
       "verbatim": [
         "1. Hit Chance (1%)",
         "2. Expertise (1%)",
+        "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "3. Critical Strike (1%)",
         "4. Haste (1%)",
         "5. Weapon Skill (+1)",
-        "6. Weapon DPS (+1)",
         "7. Strength",
         "8. Spell Damage",
         "9. Agility",
@@ -771,6 +781,9 @@
           "Expertise"
         ],
         [
+          "Weapon DPS"
+        ],
+        [
           "Critical Strike"
         ],
         [
@@ -778,9 +791,6 @@
         ],
         [
           "Weapon Skill"
-        ],
-        [
-          "Weapon DPS"
         ],
         [
           "Strength"
@@ -813,7 +823,8 @@
       "notes": [
         "Page now also publishes an 'attack power equivalent' table (numeric). Not copied here per the no-weights rule.",
         "Ranks are 'per 1%' for Hit/Expertise/Crit/Haste and 'per +1' for Weapon Skill/Weapon DPS, per point for the rest.",
-        "Weapon guidance in body: slow 2H for SoC/Unsealed Wrath; faster 2H for Shockadin (Seal of Righteousness)."
+        "Weapon guidance in body: slow 2H for SoC/Unsealed Wrath; faster 2H for Shockadin (Seal of Righteousness).",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "Rewritten. Old: Weapon Skill > Weapon DPS & Speed > Hit (9%) > Expertise (6.5%) > Spell Damage > Intellect > Strength & AP > Agility & Crit > Stamina. New list ranks per 1%/+1 from 'third-party simulators': Hit > Expertise > Crit > Haste > Weapon Skill > Weapon DPS > Strength > Spell Damage > Agility > Intellect > AP > Spell Piercing > Stamina. Hit cap now stated as 8% melee (was 9%), plus 17% spell and 14% expertise hard cap."
@@ -888,15 +899,15 @@
       "reviewed_by": null,
       "updated": "2026-10-29",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Feral Druid Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Feral Druid, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. 1% Critical Strike Chance",
         "2. 1% Hit Chance (8% cap)",
         "3. 1% Reduced Dodge/Parry Chance (6.5% cap)",
+        "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "4. 1% Haste",
-        "5. Weapon DPS",
         "6. Agility = Strength",
         "7. Attack Power",
         "8. Intellect",
@@ -914,10 +925,10 @@
           "Reduced Dodge/Parry Chance"
         ],
         [
-          "Haste"
+          "Weapon DPS"
         ],
         [
-          "Weapon DPS"
+          "Haste"
         ],
         [
           "Agility",
@@ -944,7 +955,8 @@
         "Separate page from Feral Tank. This is the Cat / DPS list. Ranked per 1% for the percentage stats (author lists '1% Crit', '1% Hit', etc.).",
         "This Wowhead page has no separate leveling list. Author: Intellect, Spirit, and Stamina give no throughput but help Health and Mana; if you ever tank, Stamina is number 1.",
         "Agility and Strength are explicitly tied. Feral Druids get no Hit from talents, so all 8% comes from gear. Missed abilities do not spend full Energy.",
-        "Body does not expand much on Expertise/Haste beyond the list."
+        "Body does not expand much on Expertise/Haste beyond the list.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -959,12 +971,13 @@
       "reviewed_by": null,
       "updated": "2026-12-06",
       "fetched": "2026-11-29",
-      "status": "captured+owner-defect",
+      "status": "owner-adopted",
       "heading": "Feral Druid Tank Stat Priority in WoW Forever — Defensive Priority",
       "intro": "With limited information at hand about level 60 content, definite stat priorities cannot be established. That said, the priorities listed below offer a safe, reliable starting point suited to a wide range of encounters and scenarios. The defensive priorities emphasize a druid's ability to build up a huge effective health pool, which is further embellished by reaching 440 defense, effectively preventing critical strikes. This gearing approach limits worst-case events while accepting slightly worse average-case performance. Similarly, the offensive priority seeks to limit misses, dodges, and parries before stacking straight damage: since many of our abilities carry a threat modifier, the raw value matters less---as long as the ability connects.",
       "verbatim": [
         "1. Stamina",
         "2. Defense (<440 Skill, Thick Hide)",
+        "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "3. Armor",
         "4. Defense (>440, Thick Hide)",
         "5. Agility",
@@ -977,6 +990,9 @@
         ],
         [
           "Defense"
+        ],
+        [
+          "Weapon DPS"
         ],
         [
           "Armor"
@@ -997,7 +1013,7 @@
       "caps": {
         "Defense": "440"
       },
-      "notes": "Fresh capture of the same page (updated 2026-12-06): the guide now prints a different Defensive order than the 2026-11-11 capture this record previously held. Prior verbatim: 1. Stamina | 2. Defense until 440 | 3. Armor | 4. Agility | 5. Avoidance | 6. Defense after 440 DEFECT (owner-adopted, ruling 2026-12-13): the page's tier 6 'Avoidance' is captured verbatim above, but a bear cannot parry, so this record ranks it as Dodge only. Nothing else in the captured order is altered. Wowhead's original verbatim is preserved in this record.",
+      "notes": "Fresh capture of the same page (updated 2026-12-06): the guide now prints a different Defensive order than the 2026-11-11 capture this record previously held. Prior verbatim: 1. Stamina | 2. Defense until 440 | 3. Armor | 4. Agility | 5. Avoidance | 6. Defense after 440 DEFECT (owner-adopted, ruling 2026-12-13): the page's tier 6 'Avoidance' is captured verbatim above, but a bear cannot parry, so this record ranks it as Dodge only. Nothing else in the captured order is altered. Wowhead's original verbatim is preserved in this record. OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
       "leveling_variant": "none",
       "change_since_2026_11_11": "Page date moved to 2026/11/26; the Defensive list is word-for-word the same as Nov 11 (only the Offensive list changed)."
     },
@@ -1192,12 +1208,13 @@
       "reviewed_by": null,
       "updated": "2026-11-16",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Enhancement Shaman Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Enhancement Shaman, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. Hit Chance to minimum 8%",
         "2. Expertise to 6.5%",
+        "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "3. Critical Strike Chance",
         "4. Strength",
         "5. Intellect",
@@ -1215,6 +1232,9 @@
         ],
         [
           "Expertise"
+        ],
+        [
+          "Weapon DPS"
         ],
         [
           "Critical Strike Chance"
@@ -1253,7 +1273,8 @@
         "Hit (spells, body text)": "17% chance to miss vs bosses"
       },
       "notes": [
-        "Body text still says 'especially Intelligence has a lot of scaling'; a reader comment by Ztormur says the page 'needs to be updated because of the changes made in November 2026. Strength should now be more valuable than Intellect' (comment undated in the capture)."
+        "Body text still says 'especially Intelligence has a lot of scaling'; a reader comment by Ztormur says the page 'needs to be updated because of the changes made in November 2026. Strength should now be more valuable than Intellect' (comment undated in the capture).",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "Updated 2026-11-16 (after the Nov 10 hotfix). Crit moved from #8 to #3; Strength from #5 to #4, now above Intellect (#3 -> #5); Spell Damage fell from #4 to #9; Attack Power newly added at #10."
@@ -1820,7 +1841,7 @@
       "reviewed_by": null,
       "updated": "2026-11-09",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Assassination Rogue Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Assassination Rogue, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
@@ -1828,6 +1849,7 @@
         "2. Expertise to 6.5%",
         "3. Weapon skill to 308",
         "4. Hit to 17% (Poison cap)",
+        "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "5. Agility",
         "6. Critical Strike Chance",
         "7. Haste Rating",
@@ -1847,6 +1869,9 @@
         ],
         [
           "Hit Chance"
+        ],
+        [
+          "Weapon DPS"
         ],
         [
           "Agility"
@@ -1879,7 +1904,8 @@
         "No separate numbered leveling list. Spirit is called moderately valuable while leveling (out-of-combat health regen) with no combat benefit.",
         "Main-hand weapon DPS is called the biggest damage factor but is not itself a numbered list item (unlike Ret and Feral). Auto-attack Hit still has some value up to the 27% dual-wield cap, below the other caps.",
         "Crit and Haste are 'currently equal in value,' with Haste likely much harder to find. Haste does not increase Energy regen. 29 Agility = 1% physical Crit; Agility does not convert to Poison Crit, but secondary Crit on items does.",
-        "Assassination uniquely emphasizes Hit through the 17% poison cap because of heavy Poison damage, and values Crit more than the other Rogue specs due to Seal Fate."
+        "Assassination uniquely emphasizes Hit through the 17% poison cap because of heavy Poison damage, and values Crit more than the other Rogue specs due to Seal Fate.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1894,7 +1920,7 @@
       "reviewed_by": "Simonize",
       "updated": "2026-10-30",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Combat Rogue Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Combat Rogue, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
@@ -1902,6 +1928,7 @@
         "2. Expertise to 6.5%",
         "3. Weapon skill to 308",
         "4. Hit to 17% (Poison cap)",
+        "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "5. Agility",
         "6. Critical Strike Chance",
         "7. Haste Rating",
@@ -1921,6 +1948,9 @@
         ],
         [
           "Hit Chance"
+        ],
+        [
+          "Weapon DPS"
         ],
         [
           "Agility"
@@ -1952,7 +1982,8 @@
         "All three Rogue specs share the same numbered list and nearly the same accompanying paragraph. Assassination uniquely stresses Hit up to the 17% poison cap and values Crit more because of Seal Fate. Combat's Haste section also mentions Blade Flurry. Combat is reviewed by Simonize.",
         "No separate numbered leveling list. Spirit is called moderately valuable while leveling (out-of-combat health regen) with no combat benefit.",
         "Main-hand weapon DPS is called the biggest damage factor but is not itself a numbered list item (unlike Ret and Feral). Auto-attack Hit still has some value up to the 27% dual-wield cap, below the other caps.",
-        "Crit and Haste are 'currently equal in value,' with Haste likely much harder to find. Haste does not increase Energy regen. 29 Agility = 1% physical Crit; Agility does not convert to Poison Crit, but secondary Crit on items does."
+        "Crit and Haste are 'currently equal in value,' with Haste likely much harder to find. Haste does not increase Energy regen. 29 Agility = 1% physical Crit; Agility does not convert to Poison Crit, but secondary Crit on items does.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1967,7 +1998,7 @@
       "reviewed_by": null,
       "updated": "2026-10-30",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Subtlety Rogue Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Subtlety Rogue, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
@@ -1975,6 +2006,7 @@
         "2. Expertise to 6.5%",
         "3. Weapon skill to 308",
         "4. Hit to 17% (Poison cap)",
+        "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "5. Agility",
         "6. Critical Strike Chance",
         "7. Haste Rating",
@@ -1994,6 +2026,9 @@
         ],
         [
           "Hit Chance"
+        ],
+        [
+          "Weapon DPS"
         ],
         [
           "Agility"
@@ -2025,7 +2060,8 @@
         "All three Rogue specs share the same numbered list and nearly the same accompanying paragraph. Assassination uniquely stresses Hit up to the 17% poison cap and values Crit more because of Seal Fate. Combat's Haste section also mentions Blade Flurry. Combat is reviewed by Simonize.",
         "No separate numbered leveling list. Spirit is called moderately valuable while leveling (out-of-combat health regen) with no combat benefit.",
         "Main-hand weapon DPS is called the biggest damage factor but is not itself a numbered list item (unlike Ret and Feral). Auto-attack Hit still has some value up to the 27% dual-wield cap, below the other caps.",
-        "Crit and Haste are 'currently equal in value,' with Haste likely much harder to find. Haste does not increase Energy regen. 29 Agility = 1% physical Crit; Agility does not convert to Poison Crit, but secondary Crit on items does."
+        "Crit and Haste are 'currently equal in value,' with Haste likely much harder to find. Haste does not increase Energy regen. 29 Agility = 1% physical Crit; Agility does not convert to Poison Crit, but secondary Crit on items does.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -2040,11 +2076,12 @@
       "reviewed_by": "Neteyes",
       "updated": "2026-11-20",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Beast Mastery Hunter Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Beast Mastery Hunter, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. % Hit Chance until 8%",
+        "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "2. % Critical Strike Chance",
         "3. % Haste",
         "4. Agility",
@@ -2056,6 +2093,9 @@
       "tiers": [
         [
           "Hit Chance"
+        ],
+        [
+          "Weapon DPS"
         ],
         [
           "Critical Strike Chance"
@@ -2083,7 +2123,8 @@
         "Hit Chance": "8% (yellow hits, ranged autos and 2H autos vs skull bosses)"
       },
       "notes": [
-        "Page: 'This list ranks every stat per 1% or 1 point, depending on how they show up on gear.'"
+        "Page: 'This list ranks every stat per 1% or 1 point, depending on how they show up on gear.'",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "Hit cap changed from 9% to 8%; '% Haste' added at #3."
@@ -2098,11 +2139,12 @@
       "reviewed_by": null,
       "updated": "2026-11-20",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Marksmanship Hunter Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Marksmanship Hunter, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60. This list ranks every stat per 1% or 1 point, depending on how they show up on gear.",
       "verbatim": [
         "1. % Hit Chance until 8%",
+        "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "2. % Critical Strike Chance",
         "3. % Haste",
         "4. Agility",
@@ -2114,6 +2156,9 @@
       "tiers": [
         [
           "Hit Chance"
+        ],
+        [
+          "Weapon DPS"
         ],
         [
           "Critical Strike Chance"
@@ -2141,7 +2186,8 @@
         "Hit Chance": "8% (yellow hits, ranged autos and 2H autos vs skull bosses)"
       },
       "notes": [
-        "Page: 'This list ranks every stat per 1% or 1 point, depending on how they show up on gear.'"
+        "Page: 'This list ranks every stat per 1% or 1 point, depending on how they show up on gear.'",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "Hit cap changed from 9% to 8%; '% Haste' added at #3."
@@ -2156,11 +2202,12 @@
       "reviewed_by": "Neteyes",
       "updated": "2026-11-20",
       "fetched": "2026-11-29",
-      "status": "captured",
+      "status": "owner-adopted",
       "heading": "Survival Hunter Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Survival Hunter, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. % Hit Chance",
+        "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "2. % Critical Strike Chance",
         "3. % Haste",
         "4. Agility",
@@ -2173,6 +2220,9 @@
       "tiers": [
         [
           "Hit Chance"
+        ],
+        [
+          "Weapon DPS"
         ],
         [
           "Critical Strike Chance"
@@ -2203,7 +2253,8 @@
         "Hit Chance": "8% for abilities and 2H/single-weapon white hits (body); dual-wield whites 'at least formerly' 27%"
       },
       "notes": [
-        "Page: 'This list ranks every stat per 1% or 1 point, depending on how they show up on gear.'"
+        "Page: 'This list ranks every stat per 1% or 1 point, depending on how they show up on gear.'",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "'% Haste' added at #3. Body hit cap is now 8% (Nov 11 capture: 9%)."

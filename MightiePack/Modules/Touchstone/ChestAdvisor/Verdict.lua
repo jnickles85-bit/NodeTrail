@@ -5130,6 +5130,7 @@ Verdict.WEIGHTS = {
 			tiers = {
 				{ name = "Hit", stats = { "Hit" }, capPercent = 8, hitKind = "melee", ratingPerPercent = 10 },
 				{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
+				{ name = "Weapon DPS", stats = { "WeaponDps" } },
 				{ name = "Crit", stats = { "Crit" } },
 				{ name = "Strength", stats = { "Strength" } },
 				{ name = "Agility", stats = { "Agility" } },
@@ -5169,6 +5170,7 @@ Verdict.WEIGHTS = {
 			tiers = {
 				{ name = "Weapon Skill", stats = { "WeaponSkill" }, capValue = 305, capUnit = "raw" },
 				{ name = "Hit", stats = { "Hit" }, capPercent = 9, hitKind = "melee", ratingPerPercent = 10 },
+				{ name = "Weapon DPS", stats = { "WeaponDps" } },
 				{ name = "Crit", stats = { "Crit" } },
 				{ name = "Strength", stats = { "Strength" } },
 				{ name = "Agility", stats = { "Agility" } },
@@ -5690,10 +5692,10 @@ Verdict.WEIGHTS = {
 			tiers = {
 				{ name = "Hit", stats = { "Hit" }, capPercent = 8, hitKind = "melee", ratingPerPercent = 10 }, -- numbered list omits the cap wording; the same page states this cap (8%)
 				{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
+				{ name = "Weapon DPS", stats = { "WeaponDps" } },
 				{ name = "Crit", stats = { "Crit" } },
 				{ name = "Haste", stats = { "Haste" } },
 				{ name = "Weapon Skill", stats = { "WeaponSkill" } },
-				{ name = "Weapon DPS", stats = { "WeaponDps" } },
 				{ name = "Strength", stats = { "Strength" } },
 				{ name = "Spell Damage", stats = { "SpellDamage", "SpellPower", "HolyPower" } },
 				{ name = "Agility", stats = { "Agility" } },
@@ -5793,8 +5795,8 @@ Verdict.WEIGHTS = {
 				{ name = "Crit", stats = { "Crit" } },
 				{ name = "Hit", stats = { "Hit" }, capPercent = 8, hitKind = "melee", ratingPerPercent = 10 },
 				{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
-				{ name = "Haste", stats = { "Haste" } },
 				{ name = "Weapon DPS", stats = { "WeaponDps" } },
+				{ name = "Haste", stats = { "Haste" } },
 				{ name = "Agility & Strength", stats = { "Agility", "Strength" } },
 				{ name = "Attack Power", stats = { "AttackPower" } },
 				{ name = "Intellect", stats = { "Intellect" } },
@@ -5836,6 +5838,7 @@ Verdict.WEIGHTS = {
 			tiers = {
 				{ name = "Stamina", stats = { "Stamina" } },
 				{ name = "Defense", stats = { "Defense" }, capValue = 440, capUnit = "raw" },
+				{ name = "Weapon DPS", stats = { "WeaponDps" } },
 				{ name = "Armor", stats = { "Armor" } },
 				{ name = "Defense", stats = { "Defense" }, capValue = 440, afterValue = 440, capUnit = "raw" },
 				{ name = "Agility", stats = { "Agility" } },
@@ -6029,6 +6032,7 @@ Verdict.WEIGHTS = {
 			tiers = {
 				{ name = "Hit", stats = { "Hit" }, capPercent = 8, hitKind = "melee", ratingPerPercent = 10 },
 				{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
+				{ name = "Weapon DPS", stats = { "WeaponDps" } },
 				{ name = "Crit", stats = { "Crit" } },
 				{ name = "Strength", stats = { "Strength" } },
 				{ name = "Intellect", stats = { "Intellect" } },
@@ -6446,6 +6450,7 @@ Verdict.WEIGHTS = {
 				{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
 				{ name = "Weapon Skill", stats = { "WeaponSkill" }, capValue = 308, capUnit = "raw" },
 				{ name = "Hit", stats = { "Hit" }, capPercent = 17, afterPercent = 8, hitKind = "spell", ratingPerPercent = 10 },
+				{ name = "Weapon DPS", stats = { "WeaponDps" } },
 				{ name = "Agility", stats = { "Agility" } },
 				{ name = "Crit", stats = { "Crit" } },
 				{ name = "Haste", stats = { "Haste" } },
@@ -6486,6 +6491,7 @@ Verdict.WEIGHTS = {
 				{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
 				{ name = "Weapon Skill", stats = { "WeaponSkill" }, capValue = 308, capUnit = "raw" },
 				{ name = "Hit", stats = { "Hit" }, capPercent = 17, afterPercent = 8, hitKind = "spell", ratingPerPercent = 10 },
+				{ name = "Weapon DPS", stats = { "WeaponDps" } },
 				{ name = "Agility", stats = { "Agility" } },
 				{ name = "Crit", stats = { "Crit" } },
 				{ name = "Haste", stats = { "Haste" } },
@@ -6527,6 +6533,7 @@ Verdict.WEIGHTS = {
 				{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
 				{ name = "Weapon Skill", stats = { "WeaponSkill" }, capValue = 308, capUnit = "raw" },
 				{ name = "Hit", stats = { "Hit" }, capPercent = 17, afterPercent = 8, hitKind = "spell", ratingPerPercent = 10 },
+				{ name = "Weapon DPS", stats = { "WeaponDps" } },
 				{ name = "Agility", stats = { "Agility" } },
 				{ name = "Crit", stats = { "Crit" } },
 				{ name = "Haste", stats = { "Haste" } },
@@ -6567,6 +6574,7 @@ Verdict.WEIGHTS = {
 			fetched = "2026-11-29",
 			tiers = {
 				{ name = "Hit", stats = { "Hit" }, capPercent = 8, hitKind = "melee", ratingPerPercent = 10 },
+				{ name = "Weapon DPS", stats = { "WeaponDps" } },
 				{ name = "Crit", stats = { "Crit" } },
 				{ name = "Haste", stats = { "Haste" } },
 				{ name = "Agility", stats = { "Agility" } },
@@ -6605,6 +6613,7 @@ Verdict.WEIGHTS = {
 			fetched = "2026-11-29",
 			tiers = {
 				{ name = "Hit", stats = { "Hit" }, capPercent = 8, hitKind = "melee", ratingPerPercent = 10 },
+				{ name = "Weapon DPS", stats = { "WeaponDps" } },
 				{ name = "Crit", stats = { "Crit" } },
 				{ name = "Haste", stats = { "Haste" } },
 				{ name = "Agility", stats = { "Agility" } },
@@ -6644,6 +6653,7 @@ Verdict.WEIGHTS = {
 			-- The numbered list is '% Hit Chance' with no 'until' cap; the same page states the 8% yellow-hit cap in the body (9% before 2026-11-20), and that cap is applied.
 			tiers = {
 				{ name = "Hit", stats = { "Hit" }, capPercent = 8, hitKind = "melee", ratingPerPercent = 10 },
+				{ name = "Weapon DPS", stats = { "WeaponDps" } },
 				{ name = "Crit", stats = { "Crit" } },
 				{ name = "Haste", stats = { "Haste" } },
 				{ name = "Agility", stats = { "Agility" } },

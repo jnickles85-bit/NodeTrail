@@ -133,9 +133,12 @@ if type(prof) == "table" then
   local names = {}
   for _, tier in ipairs(prof.tiers) do names[#names + 1] = tier.name end
   -- Wowhead rewrote the list on 2026-11-23 (fetched 2026-11-29).
-  check(table.concat(names, ",") == "Hit,Expertise,Crit,Haste,Weapon Skill,Weapon DPS,"
+  -- OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS moved off tier 6 up to tier 3,
+  -- after the Hit/Expertise caps and ahead of crit/stats — the general melee shape.
+  check(table.concat(names, ",") == "Hit,Expertise,Weapon DPS,Crit,Haste,Weapon Skill,"
       .. "Strength,Spell Damage,Agility,Intellect,Attack Power,Spell Penetration,Stamina",
-    "the published Wowhead order is the shipped tier list (got " .. table.concat(names, ",") .. ")")
+    "the shipped tier list is Wowhead's order with the owner-adopted Weapon DPS placement (got "
+      .. table.concat(names, ",") .. ")")
   check(prof.tiers[1].capPercent == 8 and prof.tiers[2].capPercent == 6.5,
     "Hit is capped at 8% and Expertise at 6.5%")
 end

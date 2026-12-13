@@ -63,9 +63,12 @@ check(genOut:find("rc=0", 1, true) ~= nil and genOut:find("already up to date", 
 local ret = V.WEIGHTS.PALADIN.ret
 local names = {}
 for _, t in ipairs(ret.tiers) do names[#names + 1] = t.name end
-check(table.concat(names, ",") == "Hit,Expertise,Crit,Haste,Weapon Skill,Weapon DPS,Strength,Spell Damage,"
+check(table.concat(names, ",") == "Hit,Expertise,Weapon DPS,Crit,Haste,Weapon Skill,Strength,Spell Damage,"
     .. "Agility,Intellect,Attack Power,Spell Penetration,Stamina",
-  "Retribution is the 2026-11-23 Wowhead list (got " .. table.concat(names, ",") .. ")")
+  -- OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS lifted from tier 6 to tier 3,
+  -- after the caps and ahead of crit/stats.
+  "Retribution is the 2026-11-23 Wowhead list with the owner-adopted Weapon DPS placement (got "
+    .. table.concat(names, ",") .. ")")
 check(ret.updated == "2026-11-23", "Retribution page date is 2026-11-23")
 check(ret.tiers[1].capPercent == 8 and ret.tiers[1].hitKind == "melee",
   "Retribution Hit uses the page's 8% melee cap, not the (1%) marker")
