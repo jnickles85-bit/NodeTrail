@@ -75,6 +75,40 @@ local WANT_DG = "Stamina,Spell Damage,Hit,Defense,Armor,Block Chance,Expertise,"
   .. "Agility,Defense,Avoidance,Crit,Hit,Haste,Strength,Intellect"
 local WANT_RD = "Stamina,Spell Damage,Hit,Defense,Armor,Expertise,Agility,"
   .. "Block Chance,Defense,Parry,Dodge,Crit,Hit,Expertise,Haste,Strength,Intellect"
+-- Neon's PR 2 refresh (adopted by the owner, Dec 13, 2026): Protection gains
+-- DISTINCT Defensive and Offensive dungeon blocks instead of one Balanced list
+-- standing in for all three variants. The Balanced order stays byte-identical
+-- (the Dec 13 baseline); the two new blocks carry their own orders, each
+-- leading with what that variant leads with in Raid.
+local WANT_DG_DEF = "Stamina,Defense,Armor,Agility,Block Chance,Defense,"
+  .. "Spell Damage,Avoidance,Hit,Expertise,Crit,Hit,Haste,Strength,Intellect"
+local WANT_DG_OFF = "Spell Damage,Hit,Expertise,Crit,Stamina,Hit,Haste,"
+  .. "Defense,Armor,Block Chance,Agility,Defense,Avoidance,Strength,Intellect"
+local ORDER_FOR = {
+  prot = WANT_DG, prot_defensive = WANT_DG_DEF, prot_offensive = WANT_DG_OFF,
+}
+
+-- Caps are located by tier NAME rather than by index, so each variant is
+-- checked on its own geometry: the three lists put Hit/Defense/Expertise in
+-- different places, and an index pin would silently check the wrong tier the
+-- moment one of them is re-ordered.
+local function nthTier(p, name, nth)
+  local seen = 0
+  for _, x in ipairs(p and p.tiers or {}) do
+    if x.name == name then
+      seen = seen + 1
+      if seen == nth then return x end
+    end
+  end
+  return nil
+end
+local function spellHitTier(p)
+  for _, x in ipairs(p and p.tiers or {}) do
+    if x.name == "Hit" and x.hitKind == "spell" then return x end
+  end
+  return nil
+end
+
 for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
   local pack = V.WEIGHTS.PALADIN[key]
   check(V.profileFor({ class = "PALADIN", weightsKey = key,
@@ -87,22 +121,19 @@ for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
       context = "raid", level = 60 }) == pack,
     "PALADIN." .. key .. " in Raid keeps the endgame list")
   local dg = pack.dungeon
-  check(names(dg) == WANT_DG,
-    "PALADIN." .. key .. " dungeon order is the review's (got " .. names(dg) .. ")")
-  local hit1, def1, exp, def2, hit2 = dg.tiers[3], dg.tiers[4], dg.tiers[7],
-    dg.tiers[9], dg.tiers[12]
-  check(hit1.name == "Hit" and hit1.capPercent == 6 and hit1.hitKind == "melee",
+  check(names(dg) == ORDER_FOR[key],
+    "PALADIN." .. key .. " dungeon order is its own (got " .. names(dg) .. ")")
+  local hit1, def1, exp, def2, hit2 = nthTier(dg, "Hit", 1), nthTier(dg, "Defense", 1),
+    nthTier(dg, "Expertise", 1), nthTier(dg, "Defense", 2), spellHitTier(dg)
+  check(hit1 ~= nil and hit1.capPercent == 6 and hit1.hitKind == "melee",
     "PALADIN." .. key .. " dungeon melee Hit caps at 6% total")
-  check(def1.name == "Defense" and def1.capValue == 435 and def1.capUnit == "raw",
+  check(def1 ~= nil and def1.capValue == 435 and def1.capUnit == "raw",
     "PALADIN." .. key .. " dungeon Defense caps at 435")
-  check(exp.name == "Expertise" and exp.capPercent == 6.5
-      and exp.valueUnit == "percent",
+  check(exp ~= nil and exp.capPercent == 6.5 and exp.valueUnit == "percent",
     "PALADIN." .. key .. " dungeon Expertise caps at 6.5%")
-  check(def2.name == "Defense" and def2.afterValue == 435
-      and def2.capUnit == "raw",
+  check(def2 ~= nil and def2.afterValue == 435 and def2.capUnit == "raw",
     "PALADIN." .. key .. " dungeon Defense stands again after 435")
-  check(hit2.name == "Hit" and hit2.capPercent == 11 and hit2.afterPercent == 6
-      and hit2.hitKind == "spell",
+  check(hit2 ~= nil and hit2.capPercent == 11 and hit2.afterPercent == 6,
     "PALADIN." .. key .. " dungeon spell Hit runs 6% to 11% total")
   check(type(dg.source) == "string"
       and dg.source:find("DIRECTIONAL", 1, true) ~= nil
@@ -112,10 +143,19 @@ end
 check(names(V.WEIGHTS.PALADIN.prot) == WANT_RD,
   "the Raid list is Wowhead's Balanced order, unchanged (got "
     .. names(V.WEIGHTS.PALADIN.prot) .. ")")
--- A pack with no dungeon list keeps the endgame list in Dungeon.
+-- A pack with no dungeon list keeps the endgame list in Dungeon. Arcane Mage is
+-- such a spec; Holy Paladin gained its own Dungeon list with the healer family
+-- (Dec 13, 2026), so it no longer serves as the counter-example.
+-- RE-PINNED (Jeremy, Dec 13, 2026): the caster family completed the Dungeon
+-- blocks, so EVERY shipped pack now carries one. The leg asserts the shape that
+-- replaced the counter-example: a caster's Dungeon context reads its own list,
+-- not the Wowhead endgame list.
+check(V.profileFor({ class = "MAGE", weightsKey = "arcane",
+    context = "dungeon", level = 60 }) == V.WEIGHTS.MAGE.arcane.dungeon,
+  "Arcane in Dungeon reads its own Dungeon list (the caster family, Dec 13, 2026)")
 check(V.profileFor({ class = "PALADIN", weightsKey = "holy",
-    context = "dungeon", level = 60 }) == V.WEIGHTS.PALADIN.holy,
-  "Holy in Dungeon keeps its endgame list (no dungeon list recorded)")
+    context = "dungeon", level = 60 }) == V.WEIGHTS.PALADIN.holy.dungeon,
+  "Holy in Dungeon reads its own Dungeon list (the healer family, Dec 13, 2026)")
 
 -- ===========================================================================
 -- 2. Representative pairs: the same pair reads differently by context

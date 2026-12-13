@@ -4,7 +4,7 @@
   "rule": "Mightie, 2026-11-29 and 2026-11-30: every leveling list's order is its spec's line in his WoW Forever level 60 stat priority doc (orderDoc). The priority sheet is the source for leveling lists. The Icy Veins page (Mobalytics for Warlock) each list first came from stays recorded as its original source (verbatim, pageTiers). Feral Bear's Defensive list is the doc's Survival line and its Offensive list the Threat line. Hit, Expertise and Defense carry the doc's caps: Hit at the same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. Leveling weapons stay on the stat list with Weapon DPS on top where the line has it; the speed comparison is endgame-only. Wowhead still governs every endgame list in wowhead_stat_priorities.json.",
   "orderDoc": {
     "path": "docs/forever-l60-stat-priorities-2026-11-29.txt",
-    "sha256": "63f25819fe0d883f8e9f1b94dd7a0ff3062e35a239ae864a841a0bd2c0de7938",
+    "sha256": "85b31bc14df5ee5a4cfbb15ac273b711c9d799ae27add3f2995f9b012d744582",
     "note": "Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29. The generator checks this sha256 (CRLF folded to LF) and that every orderVerbatim is a line of it."
   },
   "specs": [
@@ -135,15 +135,19 @@
         ],
         [
           "Hit"
+        ],
+        [
+          "Stamina"
         ]
       ],
       "notes": [
         "verbatim and pageTiers are the original page's numbered list, kept one for one; tiers is the doc line.",
         "A second Hit or Expertise tier is the line's second window: it counts only past the first cap, up to the line's own number (27% for white hits when the line gives none, from the doc's CAPS section).",
-        "'extra Hit (toward 27%)' is tied with Haste, Agility and AP on the doc's line. As a capped window it takes its own tier, written last."
+        "'extra Hit (toward 27%)' is tied with Haste, Agility and AP on the doc's line. As a capped window it takes its own tier, written last.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the doc's line is amended — Stamina stands alone at the bottom instead of being absent. The page's own list (verbatim/pageTiers) is unchanged; this is the owner's leveling order, taken from the audit review's checklist (Gemini Neon, Dec 13, 2026)."
       ],
       "orderSource": "Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides)",
-      "orderVerbatim": "Fury (dual wield): Weapon DPS (main hand first) > Hit 8% > Expertise 6.5% > Crit > Strength > Haste ≈ Agility ≈ AP ≈ extra Hit (toward 27%)",
+      "orderVerbatim": "Fury (dual wield): Weapon DPS (main hand first) > Hit 8% > Expertise 6.5% > Crit > Strength > Haste ≈ Agility ≈ AP ≈ extra Hit (toward 27%) > Stamina",
       "orderNote": "The tier order is the Fury Warrior line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists."
     },
     {
@@ -283,13 +287,16 @@
           "Healing Power"
         ],
         [
-          "Intellect"
-        ],
-        [
           "Crit"
         ],
         [
+          "Intellect"
+        ],
+        [
           "MP5"
+        ],
+        [
+          "Haste"
         ],
         [
           "Spirit"
@@ -298,15 +305,13 @@
           "Stamina"
         ]
       ],
-      "pageStatsNotOnDocLine": [
-        "Haste"
-      ],
       "notes": [
         "verbatim and pageTiers are the original page's numbered list, kept one for one; tiers is the doc line.",
-        "pageStatsNotOnDocLine: stats the page ranked that the doc's line does not name. They are unranked while leveling, as on the doc."
+        "pageStatsNotOnDocLine: stats the page ranked that the doc's line does not name. They are unranked while leveling, as on the doc.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the doc's line is amended — the line now mirrors the spec's endgame order — crit above Intellect, MP5, then Haste, Spirit and Stamina dead last. The page's own list (verbatim/pageTiers) is unchanged; this is the owner's leveling order, taken from the audit review's checklist (Gemini Neon, Dec 13, 2026)."
       ],
       "orderSource": "Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides)",
-      "orderVerbatim": "Holy: Healing Power > Intellect > Crit > MP5 > Spirit > Stamina",
+      "orderVerbatim": "Holy: Healing Power > Crit > Intellect > MP5 > Haste > Spirit > Stamina",
       "orderNote": "The tier order is the Holy Paladin line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists."
     },
     {
@@ -484,13 +489,17 @@
         [
           "Agility",
           "AP"
+        ],
+        [
+          "Stamina"
         ]
       ],
       "notes": [
-        "verbatim and pageTiers are the original page's numbered list, kept one for one; tiers is the doc line."
+        "verbatim and pageTiers are the original page's numbered list, kept one for one; tiers is the doc line.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the doc's line is amended — Stamina stands last instead of being absent. The page's own list (verbatim/pageTiers) is unchanged; this is the owner's leveling order, taken from the audit review's checklist (Gemini Neon, Dec 13, 2026)."
       ],
       "orderSource": "Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides)",
-      "orderVerbatim": "Retribution (2H): Weapon damage > Hit 8% > Expertise 6.5% > Strength ≈ Spell Power > Intellect > Crit > Agility / AP",
+      "orderVerbatim": "Retribution (2H): Weapon damage > Hit 8% > Expertise 6.5% > Strength ≈ Spell Power > Intellect > Crit > Agility / AP > Stamina",
       "orderNote": "The tier order is the Retribution Paladin line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists."
     },
     {
@@ -710,18 +719,21 @@
         ],
         [
           "Expertise"
+        ],
+        [
+          "Stamina"
         ]
       ],
       "pageStatsNotOnDocLine": [
-        "Spirit",
-        "Stamina"
+        "Spirit"
       ],
       "notes": [
         "verbatim and pageTiers are the original page's numbered list, kept one for one; tiers is the doc line.",
-        "pageStatsNotOnDocLine: stats the page ranked that the doc's line does not name. They are unranked while leveling, as on the doc."
+        "pageStatsNotOnDocLine: stats the page ranked that the doc's line does not name. They are unranked while leveling, as on the doc.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the doc's line is amended — Stamina stands last, so capped Expertise is never the bottom slot. The page's own list (verbatim/pageTiers) is unchanged; this is the owner's leveling order, taken from the audit review's checklist (Gemini Neon, Dec 13, 2026)."
       ],
       "orderSource": "Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides)",
-      "orderVerbatim": "Survival (melee weave): Weapon damage (slow 2H plus ranged) > Hit 8% (Surefooted gives 3%) > Agility > Intellect > Crit > Attack Power > Strength > Expertise 6.5%",
+      "orderVerbatim": "Survival (melee weave): Weapon damage (slow 2H plus ranged) > Hit 8% (Surefooted gives 3%) > Agility > Intellect > Crit > Attack Power > Strength > Expertise 6.5% > Stamina",
       "orderNote": "The tier order is the Survival Hunter line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists."
     },
     {
@@ -786,18 +798,19 @@
         [
           "Strength",
           "AP"
+        ],
+        [
+          "Stamina"
         ]
-      ],
-      "pageStatsNotOnDocLine": [
-        "Stamina"
       ],
       "notes": [
         "verbatim and pageTiers are the original page's numbered list, kept one for one; tiers is the doc line.",
         "pageStatsNotOnDocLine: stats the page ranked that the doc's line does not name. They are unranked while leveling, as on the doc.",
-        "A second Hit or Expertise tier is the line's second window: it counts only past the first cap, up to the line's own number (27% for white hits when the line gives none, from the doc's CAPS section)."
+        "A second Hit or Expertise tier is the line's second window: it counts only past the first cap, up to the line's own number (27% for white hits when the line gives none, from the doc's CAPS section).",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the doc's line is amended — Stamina stands last instead of being absent. The page's own list (verbatim/pageTiers) is unchanged; this is the owner's leveling order, taken from the audit review's checklist (Gemini Neon, Dec 13, 2026)."
       ],
       "orderSource": "Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides)",
-      "orderVerbatim": "Assassination: Dagger damage (both) > Hit 8% (Precision gives 3%) > Expertise 6.5% > Hit up to 17% (poisons use spell hit) > Agility > Crit > Strength / AP",
+      "orderVerbatim": "Assassination: Dagger damage (both) > Hit 8% (Precision gives 3%) > Expertise 6.5% > Hit up to 17% (poisons use spell hit) > Agility > Crit > Strength / AP > Stamina",
       "orderNote": "The tier order is the Assassination Rogue line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists."
     },
     {
@@ -991,24 +1004,30 @@
           "Healing Power"
         ],
         [
-          "Intellect",
+          "Crit"
+        ],
+        [
           "MP5"
         ],
         [
-          "Spirit"
+          "Intellect"
         ],
         [
-          "Crit"
+          "Haste"
+        ],
+        [
+          "Spirit"
         ],
         [
           "Stamina"
         ]
       ],
       "notes": [
-        "verbatim and pageTiers are the original page's numbered list, kept one for one; tiers is the doc line."
+        "verbatim and pageTiers are the original page's numbered list, kept one for one; tiers is the doc line.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the doc's line is amended — the line now mirrors the spec's endgame order — crit and MP5 above Intellect, Haste added, Spirit and Stamina last. The page's own list (verbatim/pageTiers) is unchanged; this is the owner's leveling order, taken from the audit review's checklist (Gemini Neon, Dec 13, 2026)."
       ],
       "orderSource": "Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides)",
-      "orderVerbatim": "Discipline: Healing Power > Intellect ≈ MP5 > Spirit > Crit > Stamina",
+      "orderVerbatim": "Discipline: Healing Power > Crit > MP5 > Intellect > Haste > Spirit > Stamina",
       "orderNote": "The tier order is the Discipline Priest line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists."
     },
     {
@@ -1051,24 +1070,30 @@
           "Healing Power"
         ],
         [
-          "Spirit",
+          "Crit"
+        ],
+        [
           "MP5"
         ],
         [
-          "Intellect"
+          "Spirit"
         ],
         [
-          "Crit"
+          "Haste"
+        ],
+        [
+          "Intellect"
         ],
         [
           "Stamina"
         ]
       ],
       "notes": [
-        "verbatim and pageTiers are the original page's numbered list, kept one for one; tiers is the doc line."
+        "verbatim and pageTiers are the original page's numbered list, kept one for one; tiers is the doc line.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the doc's line is amended — the line now mirrors the spec's endgame order — crit and MP5 first, Haste added, Intellect down and Stamina dead last. The page's own list (verbatim/pageTiers) is unchanged; this is the owner's leveling order, taken from the audit review's checklist (Gemini Neon, Dec 13, 2026)."
       ],
       "orderSource": "Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides)",
-      "orderVerbatim": "Holy: Healing Power > Spirit ≈ MP5 > Intellect > Crit > Stamina",
+      "orderVerbatim": "Holy: Healing Power > Crit > MP5 > Spirit > Haste > Intellect > Stamina",
       "orderNote": "The tier order is the Holy Priest line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists."
     },
     {
@@ -1288,18 +1313,21 @@
         ],
         [
           "Spell Power"
+        ],
+        [
+          "Stamina"
         ]
       ],
       "pageStatsNotOnDocLine": [
-        "Spirit",
-        "Stamina"
+        "Spirit"
       ],
       "notes": [
         "verbatim and pageTiers are the original page's numbered list, kept one for one; tiers is the doc line.",
-        "pageStatsNotOnDocLine: stats the page ranked that the doc's line does not name. They are unranked while leveling, as on the doc."
+        "pageStatsNotOnDocLine: stats the page ranked that the doc's line does not name. They are unranked while leveling, as on the doc.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the doc's line is amended — Stamina stands last instead of being absent. The page's own list (verbatim/pageTiers) is unchanged; this is the owner's leveling order, taken from the audit review's checklist (Gemini Neon, Dec 13, 2026)."
       ],
       "orderSource": "Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides)",
-      "orderVerbatim": "Enhancement (2H, no dual wield in Forever): Weapon DPS (slow 2H, 3.3-3.8 speed) > Hit 8% > Expertise 6.5% > Strength ≈ Crit > Intellect > Attack Power > Agility > Spell Power",
+      "orderVerbatim": "Enhancement (2H, no dual wield in Forever): Weapon DPS (slow 2H, 3.3-3.8 speed) > Hit 8% > Expertise 6.5% > Strength ≈ Crit > Intellect > Attack Power > Agility > Spell Power > Stamina",
       "orderNote": "The tier order is the Enhancement Shaman line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists."
     },
     {
@@ -1347,7 +1375,13 @@
           "Healing Power"
         ],
         [
+          "MP5"
+        ],
+        [
           "Crit"
+        ],
+        [
+          "Haste"
         ],
         [
           "Intellect"
@@ -1356,20 +1390,15 @@
           "Spirit"
         ],
         [
-          "MP5"
-        ],
-        [
-          "Haste"
-        ],
-        [
           "Stamina"
         ]
       ],
       "notes": [
-        "verbatim and pageTiers are the original page's numbered list, kept one for one; tiers is the doc line."
+        "verbatim and pageTiers are the original page's numbered list, kept one for one; tiers is the doc line.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the doc's line is amended — the line now mirrors the spec's endgame order — MP5 above Crit, Intellect below Haste, Spirit and Stamina last. The page's own list (verbatim/pageTiers) is unchanged; this is the owner's leveling order, taken from the audit review's checklist (Gemini Neon, Dec 13, 2026)."
       ],
       "orderSource": "Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides)",
-      "orderVerbatim": "Restoration: Healing Power > Crit > Intellect > Spirit > MP5 > Haste > Stamina",
+      "orderVerbatim": "Restoration: Healing Power > MP5 > Crit > Haste > Intellect > Spirit > Stamina",
       "orderNote": "The tier order is the Restoration Shaman line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists."
     },
     {
@@ -1956,7 +1985,8 @@
           "Strength"
         ],
         [
-          "Attack Power"
+          "Attack Power",
+          "Feral AP"
         ],
         [
           "Haste"
@@ -1970,10 +2000,11 @@
         ]
       ],
       "notes": [
-        "verbatim and pageTiers are the original page's numbered list, kept one for one; tiers is the doc line."
+        "verbatim and pageTiers are the original page's numbered list, kept one for one; tiers is the doc line.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the doc's line is amended — Feral AP is ranked with Attack Power, as on the endgame list. The page's own list (verbatim/pageTiers) is unchanged; this is the owner's leveling order, taken from the audit review's checklist (Gemini Neon, Dec 13, 2026)."
       ],
       "orderSource": "Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides)",
-      "orderVerbatim": "Feral Cat: Weapon DPS (speed doesn't matter) > Hit 8% (Nature's Reach gives 4%) > Expertise 6.5% > Crit > Agility ≈ Strength > Attack Power > Haste > Intellect / Spirit > Stamina",
+      "orderVerbatim": "Feral Cat: Weapon DPS (speed doesn't matter) > Hit 8% (Nature's Reach gives 4%) > Expertise 6.5% > Crit > Agility ≈ Strength > Attack Power / Feral AP > Haste > Intellect / Spirit > Stamina",
       "orderNote": "The tier order is the Feral (Cat) Druid line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists."
     },
     {
@@ -2099,9 +2130,6 @@
           "Healing Power"
         ],
         [
-          "Intellect"
-        ],
-        [
           "Spirit"
         ],
         [
@@ -2114,6 +2142,9 @@
           "Haste"
         ],
         [
+          "Intellect"
+        ],
+        [
           "Stamina"
         ]
       ],
@@ -2123,10 +2154,11 @@
       ],
       "notes": [
         "verbatim and pageTiers are the original page's numbered list, kept one for one; tiers is the doc line.",
-        "pageStatsNotOnDocLine: stats the page ranked that the doc's line does not name. They are unranked while leveling, as on the doc."
+        "pageStatsNotOnDocLine: stats the page ranked that the doc's line does not name. They are unranked while leveling, as on the doc.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the doc's line is amended — the line now mirrors the spec's endgame order — Spirit and MP5 promoted above crit and haste, Intellect below them. The page's own list (verbatim/pageTiers) is unchanged; this is the owner's leveling order, taken from the audit review's checklist (Gemini Neon, Dec 13, 2026)."
       ],
       "orderSource": "Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides)",
-      "orderVerbatim": "Restoration: Healing Power > Intellect > Spirit > MP5 > Crit > Haste > Stamina",
+      "orderVerbatim": "Restoration: Healing Power > Spirit > MP5 > Crit > Haste > Intellect > Stamina",
       "orderNote": "The tier order is the Restoration Druid line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists."
     }
   ]

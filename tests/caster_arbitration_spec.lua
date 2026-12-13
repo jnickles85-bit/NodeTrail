@@ -114,14 +114,16 @@ do
   local sp45M  = { "SP Mail",   "Mail", "350 Armor",
     "Equip: Increases damage and healing done by magical spells and effects by up to 45." }
   local vEleDown, rEleDown, dEleDown = V.evaluate(crit1M, sp45M, eleSp, nil, "Chest", tot)
-  check(vEleDown == "NOT_UPGRADE" and type(dEleDown) == "table" and dEleDown.arbitration
-      and dEleDown.arbitration.model == "caster",
-    "B1. Ele Shaman +1% Crit vs +45 SP => NOT_UPGRADE via Caster model (got "
+  -- RE-PINNED (Jeremy, Dec 13, 2026): the owner caster order puts Spell Damage
+  -- above Crit on Elemental, so this pair is decided by the WALK and never reaches
+  -- the Caster model. The model's own arbitration is pinned below through C.judge
+  -- (the NaturePower leg), which does not depend on which tier leads the list.
+  check(vEleDown == "NOT_UPGRADE" and not (type(dEleDown) == "table" and dEleDown.arbitration),
+    "B1. Ele Shaman +1% Crit vs +45 SP => NOT_UPGRADE by the walk, model not asked (got "
       .. tostring(vEleDown) .. ": " .. tostring(rEleDown) .. ")")
   local vEleUp, rEleUp, dEleUp = V.evaluate(sp45M, crit1M, eleSp, nil, "Chest", tot)
-  check(vEleUp == "UPGRADE" and type(dEleUp) == "table" and dEleUp.arbitration
-      and dEleUp.arbitration.model == "caster",
-    "B1. Ele Shaman antisymmetry +45 SP vs +1% Crit => UPGRADE via Caster model (got "
+  check(vEleUp == "UPGRADE" and not (type(dEleUp) == "table" and dEleUp.arbitration),
+    "B1. Ele Shaman antisymmetry +45 SP vs +1% Crit => UPGRADE by the walk (got "
       .. tostring(vEleUp) .. ": " .. tostring(rEleUp) .. ")")
 
   local rEleNat = C.judge({ NaturePower = 40 }, { Crit = 14 }, eleSp, tot)

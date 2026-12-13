@@ -77,16 +77,16 @@ if type(V.profileDominance) == "function" then
     { "PALADIN", "holy", "dungeon", 60, "Healing" },
     { "DRUID", "resto", "dungeon", 60, "Healing" },
     { "SHAMAN", "resto", "dungeon", 60, "Healing" },
-    { "WARRIOR", "arms", "dungeon", 60, "Crit" },        -- Hit + Expertise capped: skipped
-    { "WARRIOR", "fury", "dungeon", 60, "Crit" },        -- Weapon Skill + Hit capped: skipped
+    { "WARRIOR", "arms", "dungeon", 60, "WeaponDps" },    -- Hit + Expertise capped; Weapon DPS now sits above Crit (owner-adopted placement)
+    { "WARRIOR", "fury", "dungeon", 60, "WeaponDps" },    -- Weapon Skill + Hit capped; same placement
     { "WARRIOR", "arms", "leveling", 14, "WeaponDps" },
-    { "MAGE", "frost", "dungeon", 60, "Crit" },          -- Hit capped: skipped
-    { "MAGE", "arcane", "dungeon", 60, "SpellDamage+SpellPower" },
+    { "MAGE", "frost", "dungeon", 60, "ArcanePower+FrostPower+SpellDamage+SpellPower" }, -- owner caster order
+    { "MAGE", "arcane", "dungeon", 60, "ArcanePower+SpellDamage+SpellPower" }, -- Arcane damage added as a defect
     { "WARLOCK", "affliction", "dungeon", 60, "ShadowPower+SpellDamage+SpellPower" },
-    { "SHAMAN", "elemental", "dungeon", 60, "Haste" },   -- the shipped list's own first tier
+    { "SHAMAN", "elemental", "dungeon", 60, "SpellDamage+SpellPower" }, -- owner caster order
     { "DRUID", "feral_bear", "dungeon", 60, "Stamina" },
     { "HUNTER", "beast_mastery", "leveling", 14, "WeaponDps" },
-    { "HUNTER", "beast_mastery", "dungeon", 60, "Crit" }, -- Hit capped: skipped
+    { "HUNTER", "beast_mastery", "dungeon", 60, "WeaponDps" }, -- Hit capped; ranged Weapon DPS sits above Crit (owner-adopted placement)
     -- Leveling rows (FIN-11): each leveling list is its doc line, and Hit,
     -- Expertise and Defense carry the doc's caps, so they are skipped here
     -- as at endgame.
@@ -134,10 +134,14 @@ print(("B. Holy equal-Healing pair: %s (dominated: %s)"):format(tostring(ev), to
 check(type(ed) == "table" and (ed.dominated == nil or #ed.dominated == 0),
   "B. Holy: with Healing equal, nothing is set aside")
 
--- Arms Warrior, endgame: Crit is the dominant stat (Hit/Expertise capped).
+-- Arms Warrior, endgame: with the owner-adopted Weapon DPS placement (Jeremy, Dec 13,
+-- 2026) Weapon DPS is the dominant stat, not Crit — Hit/Expertise stay capped and the
+-- new tier 3 outranks Crit at 4. A Crit gain against a Strength loss is therefore a
+-- gain on a DOMINATED stat and no longer settles the pair.
 local cv = verdict({ Crit = 1 }, { Strength = 20 }, "WARRIOR", "arms", "dungeon")
 print(("B. Arms +1 Crit vs -20 Strength: %s"):format(tostring(cv)))
-check(cv == "UPGRADE", "B. Arms: +1 Crit vs -20 Strength is an Upgrade (got " .. tostring(cv) .. ")")
+check(cv == "TRADE_OFF", "B. Arms: +1 Crit vs -20 Strength is a Trade-off now that "
+  .. "Weapon DPS dominates Crit (got " .. tostring(cv) .. ")")
 local crv = verdict({ Strength = 20 }, { Crit = 1 }, "WARRIOR", "arms", "dungeon")
 check(crv == "NOT_UPGRADE", "B. Arms reversed: -1 Crit vs +20 Strength is a Downgrade (got " .. tostring(crv) .. ")")
 -- The named Warrior pair is untouched by the derivation.

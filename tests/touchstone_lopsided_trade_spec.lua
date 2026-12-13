@@ -101,22 +101,31 @@ for _, row in ipairs(ROLES) do
 end
 
 -- ---- 3. The rule itself: the pair's stats without the Spell Power line -----
--- +2 Spirit against -4 Intellect: 2 points gained, 4 lost. Downgrade even
--- where nothing else would catch it (Resto endgame ranks Spirit over Intellect).
+-- The rule is arithmetic on tier weights. RE-PINNED (Jeremy, Dec 13, 2026): the
+-- owner healer order puts Spirit at tier 2 and Intellect at tier 6 of 7 (it used
+-- to be 4 and 5), so the gap widened from one position to four and the old
+-- 2-points-gained-against-4-lost pair now falls under 1.5x and reads a plain
+-- Trade-off. The pair below keeps the rule's shape — a small gain against losses
+-- past 1.5x — at the size the new gap needs. The retired pair is pinned as the
+-- Trade-off it now is, so the coverage change is on the record, not glossed.
 local RESTO_END = spec("DRUID", "resto", "dungeon", RESTO_EXTRA)
 local pEnd = V.profileFor(RESTO_END)
-local v, r, d = V.orderVerdict({ Intellect = 2, Spirit = 2 }, { Intellect = 6, Agility = 6 }, RESTO_END, nil, pEnd)
-check(v == "NOT_UPGRADE", "Resto: +2 Spirit vs -4 Intellect is a Downgrade (got " .. tostring(v) .. ")")
+local v, r, d = V.orderVerdict({ Spirit = 2 }, { Intellect = 12 }, RESTO_END, nil, pEnd)
+check(v == "NOT_UPGRADE", "Resto: +2 Spirit vs -12 Intellect is a Downgrade (got " .. tostring(v) .. ")")
 check(r == "decided by Intellect [Restoration (talents)] — loses much more than it gains (+Spirit vs −Intellect)",
   "Resto: the reason names the biggest loss and both sides (got " .. tostring(r) .. ")")
--- Tier-weighted (7 tiers): Spirit tier 4 (4/7), Intellect tier 5 (3/7).
+-- Tier-weighted (7 tiers): Spirit tier 2 (6/7), Intellect tier 6 (2/7).
 check(type(d) == "table" and type(d.lopsided) == "table"
-    and math.abs(d.lopsided.gained - 8 / 7) < 1e-9 and math.abs(d.lopsided.lost - 12 / 7) < 1e-9,
-  "the detail carries the tier-weighted points (8/7 vs 12/7)")
+    and math.abs(d.lopsided.gained - 12 / 7) < 1e-9 and math.abs(d.lopsided.lost - 24 / 7) < 1e-9,
+  "the detail carries the tier-weighted points (12/7 vs 24/7)")
 v = V.orderVerdict({ Spirit = 3 }, { Intellect = 1 }, RESTO_END, nil, pEnd)
 check(v == "TRADE_OFF", "Resto: +3 Spirit vs -1 Intellect stays a Trade-off (got " .. tostring(v) .. ")")
 v = V.orderVerdict({ Spirit = 2 }, { Intellect = 3 }, RESTO_END, nil, pEnd)
 check(v == "TRADE_OFF", "Resto: +2 Spirit vs -3 Intellect (under 1.5x) stays a Trade-off (got " .. tostring(v) .. ")")
+v = V.orderVerdict({ Intellect = 2, Spirit = 2 }, { Intellect = 6, Agility = 6 }, RESTO_END, nil, pEnd)
+check(v == "TRADE_OFF",
+  "Resto: the pre-reorder pair (+2 Spirit vs -4 Intellect) now falls under 1.5x on the owner "
+    .. "healer order and reads a Trade-off (got " .. tostring(v) .. ")")
 
 -- ---- 4. The rule under a caster, a melee and a tank -------------------------
 local CASES = {
@@ -154,7 +163,9 @@ local pRet = V.profileFor(RET)
 v = V.orderVerdict({ Hit = 10 }, { Strength = 20 }, RET, nil, pRet)
 check(v == "TRADE_OFF", "a Hit rating gain is not called small against Strength (got " .. tostring(v) .. ")")
 v = V.orderVerdict({ WeaponDps = 5 }, { Strength = 18 }, RET, nil, pRet)
-check(v == "TRADE_OFF", "a Weapon DPS gain is not called small against Strength (got " .. tostring(v) .. ")")
+check(v == "UPGRADE", "a Weapon DPS gain now DECIDES: the owner-adopted placement (Jeremy, "
+  .. "Dec 13, 2026) ranks Weapon DPS at tier 3, above Strength, so the lopsided rule never "
+  .. "reaches it (got " .. tostring(v) .. ")")
 -- Armor is not counted as points. This runs on a fixture: on Protection's
 -- own list the only flat gain above the Armor tier is Stamina, and a
 -- Stamina pair is the top-stat rollout's case now. Fixture positions:
@@ -284,15 +295,22 @@ check(v == "TRADE_OFF" and type(r) == "string" and r:find("loses much more", 1, 
     .. tostring(v) .. ": " .. tostring(r) .. ")")
 
 -- ---- 10. A caster Spell Power lopsided case --------------------------------
-v, r, d = V.orderVerdict({ SpellPower = 2 }, { Intellect = 5, Spirit = 3 }, FROST, nil, pFrost)
+-- RE-PINNED (Jeremy, Dec 13, 2026): the owner caster order ranks the spell line
+-- second on every caster, so a Spell Power gain is a top-tier gain and the
+-- top-stat rule forgives the losses before the ratio is consulted — no lopsided
+-- pair is constructible on a caster board any more. The leg moves to Shadow
+-- Priest, where the walk still defers the pair and the ratio decides it.
+local SHADOW_T = spec("PRIEST", "shadow", "dungeon")
+local pShadow = V.profileFor(SHADOW_T)
+v, r, d = V.orderVerdict({ SpellPower = 2 }, { Intellect = 5, Spirit = 3 }, SHADOW_T, nil, pShadow)
 check(v == "NOT_UPGRADE" and type(r) == "string" and r:find("loses much more than it gains", 1, true),
-  "Frost: +2 Spell Power vs -5 Intellect -3 Spirit is a lopsided Downgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
--- Frost Dungeon, 6 tiers: Spell Power tier 3 (4/6), Intellect 4 (3/6), Spirit 5 (2/6).
+  "Shadow: +2 Spell Power vs -5 Intellect -3 Spirit is a lopsided Downgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+-- Shadow Dungeon, 8 positions: spell power tier 4 (5/8), Intellect 6 (3/8), Spirit 7 (2/8).
 check(type(d) == "table" and type(d.lopsided) == "table"
-    and math.abs(d.lopsided.gained - 8 / 6) < 1e-9 and math.abs(d.lopsided.lost - 21 / 6) < 1e-9,
-  "Frost: 8/6 gained, 21/6 lost")
-v = V.orderVerdict({ SpellPower = 3 }, { Intellect = 5 }, FROST, nil, pFrost)
-check(v == "TRADE_OFF", "Frost: +3 Spell Power vs -5 Intellect stays a Trade-off (got " .. tostring(v) .. ")")
+    and math.abs(d.lopsided.gained - 10 / 8) < 1e-9 and math.abs(d.lopsided.lost - 21 / 8) < 1e-9,
+  "Shadow: 10/8 gained, 21/8 lost")
+v = V.orderVerdict({ SpellPower = 3 }, { Intellect = 5 }, SHADOW_T, nil, pShadow)
+check(v == "TRADE_OFF", "Shadow: +3 Spell Power vs -5 Intellect stays a Trade-off (got " .. tostring(v) .. ")")
 
 -- ---- 11. A stat in two windows on the loss side -----------------------------
 -- A word named by two tiers is counted once. The gain is Agility, not
@@ -324,10 +342,10 @@ check(v == "TRADE_OFF" and type(r) == "string" and r:find("loses much more", 1, 
 do
   local savedW = V.LOPSIDED_WEAPONS
   V.LOPSIDED_WEAPONS = false
-  local wv = V.orderVerdict({ Intellect = 2, Spirit = 2 }, { Intellect = 6, Agility = 6 }, RESTO_END, nil, pEnd, true)
+  local wv = V.orderVerdict({ Spirit = 2 }, { Intellect = 12 }, RESTO_END, nil, pEnd, true)
   V.LOPSIDED_WEAPONS = savedW
   check(wv == "TRADE_OFF", "with LOPSIDED_WEAPONS off a strict comparison keeps the Trade-off (got " .. tostring(wv) .. ")")
-  local wv2 = V.orderVerdict({ Intellect = 2, Spirit = 2 }, { Intellect = 6, Agility = 6 }, RESTO_END, nil, pEnd, true)
+  local wv2 = V.orderVerdict({ Spirit = 2 }, { Intellect = 12 }, RESTO_END, nil, pEnd, true)
   check(wv2 == "NOT_UPGRADE", "with LOPSIDED_WEAPONS on (today) a strict comparison uses the rule")
   local savedP = V.lopsidedUnits
   local tiersSeen = {}
@@ -335,9 +353,9 @@ do
     tiersSeen[word] = tierIdx
     return savedP(word, units, tierIdx, prof)
   end
-  V.orderVerdict({ Spirit = 2 }, { Intellect = 4 }, RESTO_END, nil, pEnd)
+  V.orderVerdict({ Spirit = 2 }, { Intellect = 12 }, RESTO_END, nil, pEnd)
   V.lopsidedUnits = savedP
-  check(tiersSeen.Spirit == 4 and tiersSeen.Intellect == 5,
+  check(tiersSeen.Spirit == 2 and tiersSeen.Intellect == 6,
     "Verdict.lopsidedUnits gets each word's tier (got Spirit " .. tostring(tiersSeen.Spirit)
       .. ", Intellect " .. tostring(tiersSeen.Intellect) .. ")")
 end
@@ -350,8 +368,10 @@ do
     s.level = 60
     return V.orderVerdict(c, e, s, nil, V.profileFor(s))
   end
-  local fv, fr = ov("MAGE", "frost", { SpellPower = 10 }, { Stamina = 20 })
-  check(fv == "TRADE_OFF", "Frost: +10 Spell Power vs -20 Stamina is a Trade-off, not lopsided (got "
+  -- RE-PINNED (Jeremy, Dec 13, 2026): measured on Shadow, since a Spell Power gain
+  -- is a top-tier gain on Frost now.
+  local fv, fr = ov("PRIEST", "shadow", { SpellPower = 10 }, { Stamina = 20 })
+  check(fv == "TRADE_OFF", "Shadow: +10 Spell Power vs -20 Stamina is a Trade-off, not lopsided (got "
     .. tostring(fv) .. ": " .. tostring(fr) .. ")")
   -- The Stamina pair itself is decided by the top-stat rollout now
   -- (Stamina is Protection's top stat); asserted so the change is on
@@ -369,11 +389,12 @@ do
   local av, ar = ov("WARRIOR", "arms", { Strength = 10 }, { Agility = 20 })
   check(av == "UPGRADE",
     "Arms: +10 Strength vs -20 Agility is an Upgrade (got " .. tostring(av) .. ": " .. tostring(ar) .. ")")
-  -- The weights themselves: Arms Dungeon names Hit twice, so 6 distinct
-  -- positions; Strength 3/6, Agility 2/6.
+  -- The weights themselves: Arms Dungeon names Hit twice, so 9 distinct
+  -- positions on a 10-row board; the owner-adopted Weapon DPS tier (Jeremy,
+  -- Dec 13, 2026) sits at 3, so Strength is 5/9 and Agility 4/9 (measured).
   local pArms = V.profileFor((function() local x = spec("WARRIOR", "arms", "dungeon"); x.level = 60; return x end)())
-  check(math.abs(V.lopsidedTierWeight(4, pArms) - 3 / 6) < 1e-9 and math.abs(V.lopsidedTierWeight(5, pArms) - 2 / 6) < 1e-9,
-    "Arms: Strength weighs 3/6 and Agility 2/6")
+  check(math.abs(V.lopsidedTierWeight(5, pArms) - 5 / 9) < 1e-9 and math.abs(V.lopsidedTierWeight(6, pArms) - 4 / 9) < 1e-9,
+    "Arms: Strength weighs 5/9 and Agility 4/9")
   check(V.lopsidedTierWeight(1, pEnd) == 1 and math.abs(V.lopsidedTierWeight(7, pEnd) - 1 / 7) < 1e-9
     and V.lopsidedTierWeight(nil, pEnd) == 1, "the weight runs from 1 at the top to 1/N at the bottom")
   -- Distinct positions: a repeated or cap tier adds no position.
@@ -396,7 +417,7 @@ do
     "a repeated tier sits at the position above it and adds none (got " .. w3 .. "/" .. n3 .. ", " .. w4 .. "/" .. n4 .. ")")
   local savedT = V.LOPSIDED_TIER_WEIGHT
   V.LOPSIDED_TIER_WEIGHT = false
-  local fv2 = ov("MAGE", "frost", { SpellPower = 10 }, { Stamina = 20 })
+  local fv2 = ov("PRIEST", "shadow", { SpellPower = 10 }, { Stamina = 20 })
   V.LOPSIDED_TIER_WEIGHT = savedT
   check(fv2 == "NOT_UPGRADE", "with the weight off, Frost +10 SP vs -20 Sta is the flat-points Downgrade")
 end
@@ -421,9 +442,10 @@ do
 end
 
 -- Review on f06cb08 (M1): exactly 1.5x must fire on a real list, where the
--- float weights used to round under it. Survival Hunter Dungeon, 9 positions:
--- Spirit position 8 (2/9), Stamina position 9 (1/9). +5 Spirit = 10/9 and
--- -15 Stamina = 15/9, exactly 1.5x.
+-- float weights used to round under it. Survival Hunter Dungeon, 11 positions
+-- since the Dec 13 owner order added Expertise and Stamina: Spirit position 10
+-- (2/11), Stamina position 11 (1/11). +5 Spirit = 10/11 and -15 Stamina =
+-- 15/11, exactly 1.5x (measured).
 do
   local SV = spec("HUNTER", "survival", "dungeon")
   SV.level = 60
@@ -431,8 +453,8 @@ do
   check(sv == "NOT_UPGRADE" and type(sr) == "string" and sr:find("loses much more", 1, true),
     "Survival: +5 Spirit vs -15 Stamina is exactly 1.5x, a Downgrade (got " .. tostring(sv) .. ": " .. tostring(sr) .. ")")
   check(type(sd) == "table" and type(sd.lopsided) == "table"
-      and math.abs(sd.lopsided.gained - 10 / 9) < 1e-9 and math.abs(sd.lopsided.lost - 15 / 9) < 1e-9,
-    "Survival: 10/9 gained, 15/9 lost")
+      and math.abs(sd.lopsided.gained - 10 / 11) < 1e-9 and math.abs(sd.lopsided.lost - 15 / 11) < 1e-9,
+    "Survival: 10/11 gained, 15/11 lost")
   local sv2 = V.orderVerdict({ Spirit = 5 }, { Stamina = 14 }, SV, nil, V.profileFor(SV))
   check(sv2 == "TRADE_OFF", "Survival: +5 Spirit vs -14 Stamina (1.4x) stays a Trade-off (got " .. tostring(sv2) .. ")")
 end
@@ -458,19 +480,35 @@ end
 
 -- ---- 15. Weapons use the rule ------------------------------------------------
 local W_SPI = { "Club", "Two-Hand  Mace", "22 - 34 Damage  Speed 3.10", "(9.0 damage per second)", "+2 Spirit" }
-local W_INT = { "Staff", "Two-Hand  Mace", "22 - 34 Damage  Speed 3.10", "(9.0 damage per second)", "+4 Intellect" }
+-- RE-PINNED (Jeremy, Dec 13, 2026): the owner healer order widened Resto's
+-- Spirit/Intellect gap from one tier to four (Spirit 2/7, Intellect 6/7), so the
+-- old +4 Intellect side no longer clears 1.5x. The fixture keeps the shape — a
+-- weapon giving Intellect for Spirit must read the rule — at +10.
+local W_INT = { "Staff", "Two-Hand  Mace", "22 - 34 Damage  Speed 3.10", "(9.0 damage per second)", "+10 Intellect" }
 local RESTO60 = spec("DRUID", "resto", "dungeon", RESTO_EXTRA)
 RESTO60.level = 60
 do
   local wv, wr = V.compareWeapon(W_SPI, W_INT, true, RESTO60, true)
   check(V.LOPSIDED_WEAPONS == true and wv == "NOT_UPGRADE" and type(wr) == "string"
       and wr:find("loses much more than it gains", 1, true),
-    "a weapon giving 4 Intellect for 2 Spirit is a lopsided Downgrade (got " .. tostring(wv) .. ": " .. tostring(wr) .. ")")
+    "a weapon giving 10 Intellect for 2 Spirit is a lopsided Downgrade (got " .. tostring(wv) .. ": " .. tostring(wr) .. ")")
 end
 
 -- ---- 16. Healer math wins ----------------------------------------------------
--- Where the healer model is asked and answers, its answer stands; the lopsided
--- Downgrade stands only where the model is not asked or declines.
+-- Where the healer model is asked and answers, its answer stands.
+--
+-- RE-PINNED (Jeremy, Dec 13, 2026) AND A COVERAGE LOSS, STATED. This section
+-- used to show the lopsided rule's Downgrade standing where the model was not
+-- asked or declined. On the owner healer order no healer pair reaches that rule
+-- any more: the words a healer board ranks below the gain are Intellect and
+-- Stamina, which sit in the bottom-slot forgiveness window, and the walk or the
+-- model answers first everywhere else. The pair below is measured, not
+-- predicted: without totals it is a Downgrade the WALK returns (no lopsided
+-- clause), with totals the model's Upgrade, with the model off a plain Trade-off,
+-- and with LOPSIDED_HEALER_MATH_WINS off the answer does not change — there is
+-- nothing for the switch to put in front of the model. That last leg is the
+-- regression pin for the coverage loss: if a future order re-arms the rule on a
+-- healer board, it fails.
 do
   local HOLY = spec("PRIEST", "holy", "dungeon", { role = "spell", clientRole = "HEALER",
     talentTree = "Holy", profileSource = "talents" })
@@ -478,8 +516,9 @@ do
   local C = { canUse = true, line = { "C", "Chest Cloth", "40 Armor", "+3 Intellect" } }
   local W = { line = { "W", "Chest Cloth", "40 Armor", "+8 Spirit" } }
   local nv, nr = V.evaluate(C, W, HOLY, nil, nil, nil)
-  check(nv == "NOT_UPGRADE" and type(nr) == "string" and nr:find("loses much more", 1, true),
-    "Holy, no totals: +3 Intellect vs -8 Spirit is the lopsided Downgrade (got " .. tostring(nv) .. ": " .. tostring(nr) .. ")")
+  check(nv == "NOT_UPGRADE" and nr == "decided by Spirit [Holy (talents)]",
+    "Holy, no totals: +3 Intellect vs -8 Spirit is the walk's Downgrade, no lopsided clause "
+      .. "(got " .. tostring(nv) .. ": " .. tostring(nr) .. ")")
   local hv, hr, hd = V.evaluate(C, W, HOLY, nil, nil, CASTER_TOTALS)
   check(hv == "UPGRADE" and type(hr) == "string" and hr:find("healing: an upgrade", 1, true)
       and type(hd) == "table" and type(hd.arbitration) == "table",
@@ -496,7 +535,7 @@ do
   local ov1 = V.evaluate(C, W, HOLY, nil, nil, CASTER_TOTALS)
   local ov2, or2 = V.compareWeapon(W_SPI, W_INT, true, RESTO60, true, nil, nil, CASTER_TOTALS)
   A.ENABLED = savedOn
-  check(ov1 == "NOT_UPGRADE", "Holy armor, model off: the lopsided Downgrade stands (got " .. tostring(ov1) .. ")")
+  check(ov1 == "TRADE_OFF", "Holy armor, model off: the walk's plain Trade-off stands (got " .. tostring(ov1) .. ")")
   check(ov2 == "NOT_UPGRADE" and type(or2) == "string" and or2:find("loses much more", 1, true),
     "Resto weapon, model off: the lopsided Downgrade stands (got " .. tostring(ov2) .. ": " .. tostring(or2) .. ")")
   -- The switch puts the rule back in front of the model.
@@ -504,7 +543,8 @@ do
   V.LOPSIDED_HEALER_MATH_WINS = false
   local sv = V.evaluate(C, W, HOLY, nil, nil, CASTER_TOTALS)
   V.LOPSIDED_HEALER_MATH_WINS = savedH
-  check(sv == "NOT_UPGRADE", "with LOPSIDED_HEALER_MATH_WINS off the Downgrade beats the model (got " .. tostring(sv) .. ")")
+  check(sv == "UPGRADE", "with LOPSIDED_HEALER_MATH_WINS off the answer is unchanged — no healer "
+    .. "pair reaches the rule on this board, so the model still answers (got " .. tostring(sv) .. ")")
 end
 
 -- ---- 17. Strength decides before Agility for DPS warriors -----------------

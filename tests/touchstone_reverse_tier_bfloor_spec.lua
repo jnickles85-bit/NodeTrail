@@ -312,13 +312,26 @@ end
 adversarial("4a Mage fire -Intellect", "MAGE", "fire", "spell", "DAMAGER",
   "Intellect", { 0.15, 0.20 }, { "Stamina", "Armor", "Spirit" },
   always("NOT_UPGRADE"))
+-- RE-PINNED (Jeremy, Dec 13, 2026), 4b and 4d: the owner healer order ranks
+-- Intellect BELOW Spirit (and below crit, haste and MP5) on the Dungeon lists,
+-- so an Intellect loss against a Spirit gain no longer always loses the walk.
+-- The expected values below are MEASURED on the shipped board (both specs, every
+-- loss/gain pair), not predicted. Leveling is untouched — its lists already rank
+-- Spirit above Intellect — and 4a, 4c and 4e read exactly as before.
 adversarial("4b Priest holy -Intellect", "PRIEST", "holy", "spell", "HEALER",
   "Intellect", { 0.15, 0.20 }, { "Stamina", "Armor", "Spirit" },
   function(cx, ls, gs)
-    if cx == "leveling" and ls == 0.15 and gs == 0.08 then
-      return "TRADE_OFF" -- the sweep's one plain mixed trade in this set
+    if cx == "leveling" then
+      -- RE-PINNED (Jeremy, Dec 13, 2026), measured: the leveling line now mirrors
+      -- the endgame order (Spirit above Intellect), so an Intellect loss against a
+      -- Spirit gain no longer always loses the walk here either.
+      local lv = { ["0.15/0.05"] = true, ["0.15/0.08"] = true, ["0.20/0.08"] = true }
+      return lv[string.format("%.2f/%.2f", ls, gs)] and "TRADE_OFF" or "NOT_UPGRADE"
     end
-    return "NOT_UPGRADE"
+    -- Dungeon measured: Holy's Dungeon list is Healing > Crit > Intellect > MP5 >
+    -- Haste > Spirit > Stamina.
+    local trade = { ["0.15/0.05"] = true, ["0.15/0.08"] = true, ["0.20/0.08"] = true }
+    return trade[string.format("%.2f/%.2f", ls, gs)] and "TRADE_OFF" or "NOT_UPGRADE"
   end)
 adversarial("4c Paladin holy -Intellect", "PALADIN", "holy", "spell", "HEALER",
   "Intellect", { 0.15, 0.20 }, { "Stamina", "Armor", "Spirit" },
@@ -326,10 +339,17 @@ adversarial("4c Paladin holy -Intellect", "PALADIN", "holy", "spell", "HEALER",
 adversarial("4d Druid resto -Intellect", "DRUID", "resto", "spell", "HEALER",
   "Intellect", { 0.15, 0.20 }, { "Stamina", "Armor", "Spirit" },
   function(cx, ls, gs)
-    if cx == "dungeon" and ls == 0.15 and gs == 0.08 then
-      return "TRADE_OFF" -- the sweep's one plain mixed trade in this set
+    if cx == "leveling" then
+      -- RE-PINNED (Jeremy, Dec 13, 2026), measured on the mirrored leveling line.
+      local lv = { ["0.15/0.05"] = true, ["0.15/0.08"] = true,
+        ["0.20/0.05"] = true, ["0.20/0.08"] = true }
+      return lv[string.format("%.2f/%.2f", ls, gs)] and "TRADE_OFF" or "NOT_UPGRADE"
     end
-    return "NOT_UPGRADE"
+    -- Dungeon measured, on the owner healer order (Healing > Spirit > MP5 > Crit >
+    -- Haste > Intellect > Stamina): four plain mixed trades in this set.
+    local trade = { ["0.15/0.05"] = true, ["0.15/0.08"] = true,
+      ["0.20/0.05"] = true, ["0.20/0.08"] = true }
+    return trade[string.format("%.2f/%.2f", ls, gs)] and "TRADE_OFF" or "NOT_UPGRADE"
   end)
 adversarial("4e Arms -Strength", "WARRIOR", "arms", "melee", "DAMAGER",
   "Strength", { 0.15 }, { "Stamina", "Armor", "Agility" },

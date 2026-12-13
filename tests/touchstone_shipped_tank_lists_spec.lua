@@ -283,13 +283,44 @@ expect("bearOff STA loss, Hit gain only", "DRUID", "feral_bear_offensive",
   60, "dungeon",
   { WeaponDps = 20.0, Hit = 60 }, { WeaponDps = 20.0, Hit = 50, Stamina = 50 },
   POOL, "UPGRADE", "Hit (cap status unknown)")
--- The sibling contrast: feral_bear (Defensive) ranks Stamina, and
--- reads the identical Stamina shape NOT_UPGRADE decided by Stamina
--- (WeaponDps is unranked there, so the +50% is invisible to it).
-expect("bearDef STA loss +50%dps (dps unranked)", "DRUID", "feral_bear",
+-- The sibling contrast. RULING (Jeremy, 2026-12-13): Neon's order stands as
+-- written — Weapon DPS is ranked on Bear Defensive, including the new dungeon
+-- list — so the +50% weapon gain is no longer invisible to it. The gain still
+-- does not settle the pair: a WeaponDps gain carries no pool read to weigh it
+-- against, so the top-stat Stamina loss decides. Trade-off, where this list
+-- used to read a flat NOT_UPGRADE.
+expect("bearDef STA loss +50%dps (dps ranked, unpriced)", "DRUID", "feral_bear",
   60, "dungeon",
   { WeaponDps = 30.0, Stamina = 40 }, { WeaponDps = 20.0, Stamina = 50 },
-  POOL, "NOT_UPGRADE", "Stamina")
+  POOL, "TRADE_OFF", "Stamina")
+
+-- THE CARVE-OUT GEOMETRY IS LIVE ON THIS LIST, and is bound here. Weapon DPS
+-- stands at tier 9, ranked alongside Stamina / Armor / Defense and above Haste
+-- at tier 13, so a weapon gain outweighs a lower-tier loss and CREDITS weapon
+-- relief — and the reverse reads NOT_UPGRADE with no relief credited. The
+-- expect() helper above asserts "no relief credit", which is exactly what is
+-- no longer true for this profile, so these two legs drive judge() directly.
+do
+  local v, r, d = judge("DRUID", "feral_bear", 60, "dungeon",
+    { WeaponDps = 30.0, Haste = 10 }, { WeaponDps = 20.0, Haste = 20 }, POOL)
+  eq(v, "UPGRADE", "bearDef carve-out live: +50%dps beats a Haste loss: verdict")
+  eq(type(d) == "table" and d.decidedBy or nil, "Weapon DPS",
+    "bearDef carve-out live: Weapon DPS decides")
+  check(type(d) == "table" and type(d.weaponRelief) == "table",
+    "bearDef carve-out live: weapon relief is credited")
+  check(type(d) == "table" and d.weaponReliefHeld == nil,
+    "bearDef carve-out live: no hold recorded")
+  check(type(r) == "string" and r:find("outweighs", 1, true) ~= nil,
+    "bearDef carve-out live: the reason carries the relief credit")
+
+  local v2, r2, d2 = judge("DRUID", "feral_bear", 60, "dungeon",
+    { WeaponDps = 20.0, Haste = 20 }, { WeaponDps = 30.0, Haste = 10 }, POOL)
+  eq(v2, "NOT_UPGRADE", "bearDef carve-out live: a dps LOSS vs a Haste gain: verdict")
+  eq(type(d2) == "table" and d2.decidedBy or nil, "Weapon DPS",
+    "bearDef carve-out live: Weapon DPS decides the reverse too")
+  check(type(d2) == "table" and d2.weaponRelief == nil,
+    "bearDef carve-out live: no relief credited on a dps loss")
+end
 
 io.stdout:write(("touchstone_shipped_tank_lists_spec: %d checks, %d failed\n")
   :format(checks, failed))

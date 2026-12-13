@@ -128,14 +128,18 @@ end
 -- ===========================================================================
 local holyLv = V.profileFor({ class = "PALADIN", weightsKey = "holy",
   context = "leveling", level = 41 })
-check(names(holyLv) == "Healing Power,Intellect,Crit,MP5,Spirit,Stamina",
-  "Holy leveling is the sheet's Holy line, unchanged (got " .. names(holyLv) .. ")")
+-- RE-PINNED (Jeremy, Dec 13, 2026): the sheet's Holy line now mirrors the
+-- spec's endgame order — crit above Intellect, Haste added, Stamina last.
+check(names(holyLv) == "Healing Power,Crit,Intellect,MP5,Haste,Spirit,Stamina",
+  "Holy leveling is the sheet's Holy line with the owner order (got " .. names(holyLv) .. ")")
 check(holyLv.source:find("Neo amendment", 1, true) == nil,
   "Holy leveling does not carry the Protection amendment")
 local retLv = V.profileFor({ class = "PALADIN", weightsKey = "ret",
   context = "leveling", level = 41 })
-check(names(retLv) == "Weapon DPS,Hit,Expertise,Strength & Spell Damage & Holy Damage,Intellect,Crit,Agility & Attack Power",
-  "Retribution leveling is the sheet's Retribution line, unchanged (got " .. names(retLv) .. ")")
+-- RE-PINNED (Jeremy, Dec 13, 2026): the owner append puts Stamina dead last on
+-- the sheet's Retribution line; the rest of the line is unchanged.
+check(names(retLv) == "Weapon DPS,Hit,Expertise,Strength & Spell Damage & Holy Damage,Intellect,Crit,Agility & Attack Power,Stamina",
+  "Retribution leveling is the sheet's Retribution line with Stamina appended (got " .. names(retLv) .. ")")
 check(retLv.source:find("Neo amendment", 1, true) == nil,
   "Retribution leveling does not carry the Protection amendment")
 local warLv = V.profileFor({ class = "WARRIOR", weightsKey = "prot",
