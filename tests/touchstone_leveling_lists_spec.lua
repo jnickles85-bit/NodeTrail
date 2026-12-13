@@ -201,10 +201,12 @@ do
   local rsNames = {}
   for _, t in ipairs(rs and rs.tiers or {}) do rsNames[#rsNames + 1] = t.name end
   -- The page's 7th item was a leveling-only Spell Damage tail; the PR 2 defect fix
-  -- (ruling 2026-12-13) dropped it and ranks Stamina instead.
-  check(table.concat(rsNames, ",") == "Healing Power,Crit,Haste,Intellect,Spirit,MP5,Stamina",
-    "the Restoration Shaman endgame list is the page's order with Stamina in place of the "
-      .. "removed leveling-only tail (got " .. table.concat(rsNames, ",") .. ")")
+  -- (ruling 2026-12-13) dropped it and ranks Stamina instead. The same-day
+  -- owner-adopted healer order (Jeremy, Dec 13, 2026) then set the ladder:
+  -- MP5 above Crit, Spirit above Intellect, Stamina dead last.
+  check(table.concat(rsNames, ",") == "Healing Power,MP5,Crit,Haste,Intellect,Spirit,Stamina",
+    "the Restoration Shaman endgame list is the owner healer order with Stamina in place of "
+      .. "the removed leveling-only tail (got " .. table.concat(rsNames, ",") .. ")")
 end
 local lock = V.WEIGHTS.WARLOCK.affliction.leveling
 local lockNames = {}
@@ -227,7 +229,11 @@ check(V.profileFor(spec({ context = "leveling" })) == resto.leveling, "Leveling,
 playerLevel = 60
 check(V.profileFor(spec({ context = "leveling" })) == resto, "Leveling, the client says 60: the Wowhead list")
 playerLevel = nil
-check(V.profileFor(spec({ context = "dungeon", level = 14 })) == resto, "Dungeon: the Wowhead list")
+-- Healer specs carry their own Dungeon list from Dec 13, 2026 (the Raid order
+-- shared: healer lists carry no cap, so nothing moves with the context). Every
+-- other spec keeps the Wowhead list in Dungeon.
+check(V.profileFor(spec({ context = "dungeon", level = 14 })) == resto.dungeon,
+  "Dungeon: the healer's own Dungeon list")
 check(V.profileFor(spec({ context = "raid", level = 14 })) == resto, "Raid: the Wowhead list")
 check(V.profileFor(spec({ level = 14 })) == resto, "no context word: the Wowhead list")
 check(V.profileFor({ class = "DRUID", weightsKey = "feral_bear", context = "leveling", level = 14 })

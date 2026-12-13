@@ -53,8 +53,10 @@ check(type(prof) == "table" and prof.name == "Restoration" and prof.kind == "ord
 if type(prof) == "table" and type(prof.tiers) == "table" then
   local names = {}
   for _, tier in ipairs(prof.tiers) do names[#names + 1] = tier.name end
-  check(table.concat(names, ",") == "Healing Power,Crit,Haste,Spirit,Intellect,MP5,Stamina",
-    "Resto druid tiers: Spirit 4th, Stamina last (got " .. table.concat(names, ",") .. ")")
+  -- The owner healer order (Jeremy, Dec 13, 2026): Spirit and MP5 promoted,
+  -- Intellect below them, Stamina dead last.
+  check(table.concat(names, ",") == "Healing Power,Spirit,MP5,Crit,Haste,Intellect,Stamina",
+    "Resto druid tiers: Spirit 2nd, Stamina last (got " .. table.concat(names, ",") .. ")")
 end
 
 local function judge(cand, worn, spec)
@@ -251,10 +253,11 @@ check(v == "TRADE_OFF", "4: 0 restores the Nov 12 rule for item losses (got " ..
 v = verdictOf(SHOES, BOOTS)
 check(v == "UPGRADE", "4: the enchant-only rule still forgives the boots at 0 (got " .. tostring(v) .. ")")
 V.MINOR_LOSS_BOTTOM_TIERS = 2
-v = V.orderVerdict({ Spirit = 3 }, { MP5 = 1 }, RESTO, nil, prof)
-check(v == "UPGRADE", "4: the bottom 2 tiers forgive MP5 under Spirit (got " .. tostring(v) .. ")")
+-- Bottom two tiers on the Dec 13, 2026 owner order are Intellect then Stamina.
 v = V.orderVerdict({ Spirit = 3 }, { Intellect = 1 }, RESTO, nil, prof)
-check(v == "TRADE_OFF", "4: but not Intellect (got " .. tostring(v) .. ")")
+check(v == "UPGRADE", "4: the bottom 2 tiers forgive Intellect under Spirit (got " .. tostring(v) .. ")")
+v = V.orderVerdict({ Spirit = 3 }, { Haste = 1 }, RESTO, nil, prof)
+check(v == "TRADE_OFF", "4: but not Haste, two tiers up (got " .. tostring(v) .. ")")
 V.MINOR_LOSS_BOTTOM_TIERS = 1
 
 -- ---- 5. The line the player reads ------------------------------------------

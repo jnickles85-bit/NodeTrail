@@ -552,6 +552,156 @@
           "Intellect"
         ]
       ]
+    },
+    {
+      "class": "Paladin",
+      "spec": "Holy",
+      "source": "Holy Paladin dungeon order (Dec 13, 2026): the pack's own Raid list, which this spec's Dungeon list shares — healer lists carry no caps, so nothing moves with the context. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the order is the Raid list's, unchanged.",
+      "tiers": [
+        [
+          "Healing Power"
+        ],
+        [
+          "Crit"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "MP5"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "orderVerbatim": "Healing Power > Crit > Intellect > MP5 > Haste > Spirit > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Holy Paladin DUNGEON order. No source publishes a dungeon-only ordered list, so this is the pack's own Raid list verbatim: a healer list carries no Hit, Defense or Expertise cap, so the level-62 dungeon figures move nothing. The order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+    },
+    {
+      "class": "Druid",
+      "spec": "Restoration",
+      "source": "Restoration Druid dungeon order (Dec 13, 2026): the pack's own Raid list, which this spec's Dungeon list shares — healer lists carry no caps, so nothing moves with the context. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the order is the Raid list's, unchanged.",
+      "tiers": [
+        [
+          "Healing Power"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "MP5"
+        ],
+        [
+          "Crit"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "orderVerbatim": "Healing Power > Spirit > MP5 > Crit > Haste > Intellect > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Restoration Druid DUNGEON order. No source publishes a dungeon-only ordered list, so this is the pack's own Raid list verbatim: a healer list carries no Hit, Defense or Expertise cap, so the level-62 dungeon figures move nothing. The order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+    },
+    {
+      "class": "Shaman",
+      "spec": "Restoration",
+      "source": "Restoration Shaman dungeon order (Dec 13, 2026): the pack's own Raid list, which this spec's Dungeon list shares — healer lists carry no caps, so nothing moves with the context. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the order is the Raid list's, unchanged.",
+      "tiers": [
+        [
+          "Healing Power"
+        ],
+        [
+          "MP5"
+        ],
+        [
+          "Crit"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "orderVerbatim": "Healing Power > MP5 > Crit > Haste > Intellect > Spirit > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Restoration Shaman DUNGEON order. No source publishes a dungeon-only ordered list, so this is the pack's own Raid list verbatim: a healer list carries no Hit, Defense or Expertise cap, so the level-62 dungeon figures move nothing. The order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+    },
+    {
+      "class": "Priest",
+      "spec": "Discipline",
+      "source": "Discipline Priest dungeon order (Dec 13, 2026): the pack's own Raid list, which this spec's Dungeon list shares — healer lists carry no caps, so nothing moves with the context. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the order is the Raid list's, unchanged.",
+      "tiers": [
+        [
+          "Healing Power"
+        ],
+        [
+          "Crit"
+        ],
+        [
+          "MP5"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "orderVerbatim": "Healing Power > Crit > MP5 > Intellect > Haste > Spirit > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Discipline Priest DUNGEON order. No source publishes a dungeon-only ordered list, so this is the pack's own Raid list verbatim: a healer list carries no Hit, Defense or Expertise cap, so the level-62 dungeon figures move nothing. The order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+    },
+    {
+      "class": "Priest",
+      "spec": "Holy",
+      "source": "Holy Priest dungeon order (Dec 13, 2026): the pack's own Raid list, which this spec's Dungeon list shares — healer lists carry no caps, so nothing moves with the context. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the order is the Raid list's, unchanged.",
+      "tiers": [
+        [
+          "Healing Power"
+        ],
+        [
+          "Crit"
+        ],
+        [
+          "MP5"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "orderVerbatim": "Healing Power > Crit > MP5 > Spirit > Haste > Intellect > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Holy Priest DUNGEON order. No source publishes a dungeon-only ordered list, so this is the pack's own Raid list verbatim: a healer list carries no Hit, Defense or Expertise cap, so the level-62 dungeon figures move nothing. The order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
     }
   ]
 }

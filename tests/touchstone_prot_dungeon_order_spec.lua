@@ -143,10 +143,15 @@ end
 check(names(V.WEIGHTS.PALADIN.prot) == WANT_RD,
   "the Raid list is Wowhead's Balanced order, unchanged (got "
     .. names(V.WEIGHTS.PALADIN.prot) .. ")")
--- A pack with no dungeon list keeps the endgame list in Dungeon.
+-- A pack with no dungeon list keeps the endgame list in Dungeon. Arcane Mage is
+-- such a spec; Holy Paladin gained its own Dungeon list with the healer family
+-- (Dec 13, 2026), so it no longer serves as the counter-example.
+check(V.profileFor({ class = "MAGE", weightsKey = "arcane",
+    context = "dungeon", level = 60 }) == V.WEIGHTS.MAGE.arcane,
+  "Arcane in Dungeon keeps its endgame list (no dungeon list recorded)")
 check(V.profileFor({ class = "PALADIN", weightsKey = "holy",
-    context = "dungeon", level = 60 }) == V.WEIGHTS.PALADIN.holy,
-  "Holy in Dungeon keeps its endgame list (no dungeon list recorded)")
+    context = "dungeon", level = 60 }) == V.WEIGHTS.PALADIN.holy.dungeon,
+  "Holy in Dungeon reads its own Dungeon list (the healer family, Dec 13, 2026)")
 
 -- ===========================================================================
 -- 2. Representative pairs: the same pair reads differently by context
