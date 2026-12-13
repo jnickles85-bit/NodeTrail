@@ -177,6 +177,21 @@ if type(ddKeys) == "table" and type(ddKeys.menu) == "table" then
     "K4 Escape explicitly turns propagation off")
   check(not menu:IsShown(), "K4 Escape closes the menu")
 
+  -- Reopening re-arms propagation (Ara's review fix): Escape turned
+  -- it off for that press, and creation runs only once — without a
+  -- re-arm on show, every later session of this menu would swallow
+  -- keystrokes, the defect S4-04 exists to fix.
+  C.FireScript(face, "OnClick")
+  check(menu:IsShown(), "K4 premise: the menu reopened after Escape")
+  check(menu.propagate == true,
+    "K4 reopening re-arms keyboard propagation")
+  local rearmCalls = menu.propagateCalls or 0
+  C.FireScript(menu, "OnKeyDown", "A")
+  check((menu.propagateCalls or 0) == rearmCalls
+      and menu.propagate == true and menu:IsShown(),
+    "K4 a key after the re-arm propagates and leaves the menu open")
+  C.FireScript(menu, "OnKeyDown", "ESCAPE")
+
   local realInCombat = pkg.InCombat
   pkg.InCombat = function() return true end
   local ddCombat = makeDD()

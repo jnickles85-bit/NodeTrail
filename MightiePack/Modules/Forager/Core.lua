@@ -241,7 +241,9 @@ function FG.Store()
     -- The sub-table gets the root's discipline (audit F6 / Hark
     -- S3-08): keep the value under _corrupt, say so once, and only
     -- then reset — the old shape replaced it silently and the
-    -- remembered finds vanished without a trace.
+    -- remembered finds vanished without a trace. Kept values do
+    -- not nest: corrupting the same key twice overwrites the first
+    -- kept value (true at every _corrupt site; Ara's group-8 note).
     local bad = ForagerDB.finds
     ForagerDB.finds = {}
     if type(ForagerDB._corrupt) == "table" then

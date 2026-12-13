@@ -182,6 +182,8 @@ local function featureSettings()
     -- A non-table sub-key gets the root store's discipline (audit
     -- F6 / Hark S3-08): keep the value under _corrupt, say so once,
     -- and only then reset — the old shape replaced it silently.
+    -- Kept values do not nest: corrupting the same key twice
+    -- overwrites the first kept value (Ara's group-8 review note).
     local bad = s.lootRoll
     s.lootRoll = {}
     if type(s._corrupt) == "table" then
