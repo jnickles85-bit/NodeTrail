@@ -5,8 +5,8 @@
   "specs": [
     {
       "class": "Paladin",
-      "orderNote": "DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Paladin DUNGEON order — Wowhead's Forever Protection Balanced list (the pack's own endgame list) adapted to level-62 dungeon bosses, per the Dec 13, 2026 Prot priorities review with Gemini Neon's corrections, adopted by the owner the same day. No source publishes a dungeon-only ordered list; the adaptation moves only what the dungeon caps and the review's rulings move: melee Hit caps at 6% total (level-62), Defense at 435 (level-62 crit immunity), the spell Hit window runs to 11% total, Block Chance stands ahead of Expertise, Intellect stands ahead of Agility, and Parry / Dodge tie. Defense stands twice, as on the Balanced list: to the cap at fourth, and after the cap behind Agility — a swap is judged at the pre-cap position whenever either side of it is below the cap, and at the post-cap position only when both sides stay capped, so a swap can never quietly drop the tank under crit immunity. Weapon DPS, Spirit, Healing Power and HP5 are unranked, as on the Balanced list.",
-      "orderVerbatim": "Stamina > Spell Power > Hit (to 6% total) > Defense (to 435) > Armor > Block Chance > Expertise (to 6.5%) > Intellect > Agility > Defense (after 435) > Parry / Dodge (tied) > Crit > Hit (to 11% total, spell) > Haste > Strength",
+      "orderNote": "DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Paladin DUNGEON order — Wowhead's Forever Protection Balanced list (the pack's own endgame list) adapted to level-62 dungeon bosses, per the Dec 13, 2026 Prot priorities review with Gemini Neon's corrections, adopted by the owner the same day. No source publishes a dungeon-only ordered list; the adaptation moves only what the dungeon caps and the review's rulings move: melee Hit caps at 6% total (level-62), Defense at 435 (level-62 crit immunity), the spell Hit window runs to 11% total, Block Chance stands ahead of Expertise, and Parry / Dodge tie. Intellect stands dead last, below Strength — the exact tail of Wowhead's Balanced list and of the pack's own shipped Raid list, both of which end Strength above Intellect. Both lead sources bury Intellect for Protection (Maxroll ranks it below Agility; Wowhead ranks it last), and the review's first draft, which stood it eighth, was the reviewer's own deviation from both. The owner's first correction (Dec 13, 2026) stood it just above Strength, but that placement failed its acceptance drive: the walk's minor-loss relief forgives a loss only on a profile's LAST tier (Verdict.MINOR_LOSS_BOTTOM_TIERS = 1), so second-from-bottom Intellect still let a 9-point Intellect loss refuse the Jailer's Discarded Chain pair the owner ruled on Dec 8, 2026. The reviewer had assumed lower-tier stats shared softer fence handling rather than forgiveness being gated strictly to the bottom slot — the miss was the reviewer's, caught by the builder — and the owner's Option A ruling of Dec 13, 2026 stands Intellect dead last, restoring the Dec 8 reads through the identical mechanism that produced them, with the Dungeon tail in exact parity with Raid. (A bundled bottom tier tying Intellect with Strength was considered and parked: it stays a possible future follow-up for Dungeon and Raid together, not this list alone.) Defense stands twice, as on the Balanced list: to the cap at fourth, and after the cap behind Agility — a swap is judged at the pre-cap position whenever either side of it is below the cap, and at the post-cap position only when both sides stay capped, so a swap can never quietly drop the tank under crit immunity. Weapon DPS, Spirit, Healing Power and HP5 are unranked, as on the Balanced list.",
+      "orderVerbatim": "Stamina > Spell Power > Hit (to 6% total) > Defense (to 435) > Armor > Block Chance > Expertise (to 6.5%) > Agility > Defense (after 435) > Parry / Dodge (tied) > Crit > Hit (to 11% total, spell) > Haste > Strength > Intellect",
       "source": "Protection Paladin dungeon order (Dec 13, 2026): Wowhead's Forever Protection Paladin Balanced list (https://www.wowhead.com/forever/guide/classes/paladin/protection/stat-priority-pve-tank, updated 2026-10-28) adapted to level-62 dungeon bosses — Defense cap 435, melee Hit cap 6% total, spell Hit to 11% total — with Gemini Neon's corrections and the owner's adoption, Dec 13, 2026. DIRECTIONAL: no source publishes a dungeon-only ordered list; the caps are the level-62 figures in Wowhead's cap table. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights.",
       "spec": "Protection",
       "tiers": [
@@ -42,9 +42,6 @@
           ]
         },
         [
-          "Intellect"
-        ],
-        [
           "Agility"
         ],
         {
@@ -73,6 +70,9 @@
         ],
         [
           "Strength"
+        ],
+        [
+          "Intellect"
         ]
       ]
     }

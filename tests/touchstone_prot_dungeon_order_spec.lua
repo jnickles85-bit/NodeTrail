@@ -12,8 +12,8 @@
 -- `prot` pack's own tiers, unchanged, still read by the Raid context.
 -- The DUNGEON order (Wowhead Balanced adapted to level-62 bosses:
 -- Defense cap 435, melee Hit cap 6% total, spell Hit to 11% total,
--- Block Chance ahead of Expertise, Intellect ahead of Agility,
--- Parry/Dodge tied) rides as a nested `dungeon` list on all three
+-- Block Chance ahead of Expertise, Parry/Dodge tied, Intellect dead
+-- last, below Strength) rides as a nested `dungeon` list on all three
 -- Protection packs — one record in data/dungeon_stat_priorities.json,
 -- the leveling record's own keying — selected by
 -- Verdict.dungeonListFor when the Context setting is Dungeon, at any
@@ -72,7 +72,7 @@ end
 -- 1. Resolution and the encoded orders, on all three Protection packs
 -- ===========================================================================
 local WANT_DG = "Stamina,Spell Damage,Hit,Defense,Armor,Block Chance,Expertise,"
-  .. "Intellect,Agility,Defense,Avoidance,Crit,Hit,Haste,Strength"
+  .. "Agility,Defense,Avoidance,Crit,Hit,Haste,Strength,Intellect"
 local WANT_RD = "Stamina,Spell Damage,Hit,Defense,Armor,Expertise,Agility,"
   .. "Block Chance,Defense,Parry,Dodge,Crit,Hit,Expertise,Haste,Strength,Intellect"
 for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
@@ -90,7 +90,7 @@ for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
   check(names(dg) == WANT_DG,
     "PALADIN." .. key .. " dungeon order is the review's (got " .. names(dg) .. ")")
   local hit1, def1, exp, def2, hit2 = dg.tiers[3], dg.tiers[4], dg.tiers[7],
-    dg.tiers[10], dg.tiers[13]
+    dg.tiers[9], dg.tiers[12]
   check(hit1.name == "Hit" and hit1.capPercent == 6 and hit1.hitKind == "melee",
     "PALADIN." .. key .. " dungeon melee Hit caps at 6% total")
   check(def1.name == "Defense" and def1.capValue == 435 and def1.capUnit == "raw",
@@ -133,13 +133,25 @@ local function ev60(cand, worn, context, extra)
     s, nil, "head", T60)
   return v, d and d.decidedBy
 end
--- Intellect stands ahead of Agility on the dungeon list (#8 vs #9) and
--- last on the raid list: +12 Intellect against +12 Agility.
+-- Intellect stands dead last on the dungeon list (#15), as on the
+-- raid list, with Agility ahead of it in both: +12 Intellect against
+-- +12 Agility reads the same way in both contexts. (The Dec 13
+-- package's first draft stood Dungeon Intellect eighth, ahead of
+-- Agility, and this pair read Trade-off by Intellect in Dungeon —
+-- the owner's ruling of Dec 13, 2026 moved Intellect down: both lead
+-- sources bury it for Protection, Maxroll below Agility and Wowhead
+-- last, so the eighth-place slot was the reviewer's own deviation.
+-- The first correction stood it just above Strength (#14), but
+-- minor-loss relief forgives only a profile's LAST tier
+-- (MINOR_LOSS_BOTTOM_TIERS = 1), so the Dec 8 Sash/Chain reads did
+-- not restore there; the owner's Option A ruling stood it dead
+-- last, in exact parity with the raid tail. The Block Chance /
+-- Expertise pair below keeps a live context contrast.)
 local INT_C = { "Helm J", "Plate", "300 Armor", "+12 Intellect" }
 local AGI_W = { "Helm K", "Plate", "300 Armor", "+12 Agility" }
 local v, by = ev60(INT_C, AGI_W, "dungeon")
-check(v == "TRADE_OFF" and by == "Intellect",
-  "dungeon: Intellect decides over Agility (got " .. tostring(v) .. " / "
+check(v == "NOT_UPGRADE" and by == "Agility",
+  "dungeon: Agility decides over Intellect (got " .. tostring(v) .. " / "
     .. tostring(by) .. ")")
 v, by = ev60(INT_C, AGI_W, "raid")
 check(v == "NOT_UPGRADE" and by == "Agility",

@@ -22,11 +22,14 @@
 -- immunity is a binary threshold, so no rescale), SPOW 0.8, SPHOLY
 -- 0.8, HIT 0.8 (the published range, on the rating scale the parser
 -- already speaks), DODGE 0.65, PARRY 0.6, BLOCK 0.5, AGI 0.35,
--- INT 0.2, STR 0.15, ARMOR 0.08, WDN 0, HP5 0. Dodge, Parry and
+-- INT 0.2, STR 0.15, ARMOR 0.35, WDN 0, HP5 0. Dodge, Parry and
 -- Agility are DIRECTIONAL rescaled values (the Dec 1, 2026 Stamina
 -- change, 10 -> 15 health per point, and the lead guides' own
--- placement); Armor, weapon damage and HP5 are inert-or-unsourced
--- cleanup. The Dec 6 table's Blizzard Nov 17 citation is RETIRED:
+-- placement); weapon damage and HP5 are unsourced cleanup. Armor
+-- keeps the Dec 6 price: this reprice's first cut dropped it to
+-- 0.08 as inert cleanup, but the reverse tier spends the price,
+-- the cut flipped the Dec 8, 2026 ruled Sash/Chain reads, and the
+-- owner's Dec 13, 2026 ruling kept 0.35. The Dec 6 table's Blizzard Nov 17 citation is RETIRED:
 -- the note names a direction, not a weight, and the table's source
 -- string says so. Weights carries ONE table per class+spec
 -- (Verdict.weightsFor takes no context), so the same table serves
@@ -97,7 +100,7 @@ check(type(V) == "table" and type(V.weightsFor) == "function",
 local tank = V.weightsFor("PALADIN", nil, "TANK")
 check(type(tank) == "table", "the tank table resolves")
 local EXPECT = {
-  STR = 0.15, AGI = 0.35, STA = 1.0, INT = 0.2, SPI = 0, ARMOR = 0.08,
+  STR = 0.15, AGI = 0.35, STA = 1.0, INT = 0.2, SPI = 0, ARMOR = 0.35,
   BLOCK = 0.5, HIT = 0.8, CRIT = 0, AP = 0, RAP = 0, MP5 = 0, HP5 = 0,
   DEF = 1.2, DODGE = 0.65, PARRY = 0.6, WDN = 0, FAP = 0, HEAL = 0,
   SPHOLY = 0.8, SPFIRE = 0, SPFROST = 0, SPSHADOW = 0, SPNATURE = 0,
