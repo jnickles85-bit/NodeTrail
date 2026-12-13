@@ -4,7 +4,7 @@
   "rule": "Mightie, 2026-11-29 and 2026-11-30: every leveling list's order is its spec's line in his WoW Forever level 60 stat priority doc (orderDoc). The priority sheet is the source for leveling lists. The Icy Veins page (Mobalytics for Warlock) each list first came from stays recorded as its original source (verbatim, pageTiers). Feral Bear's Defensive list is the doc's Survival line and its Offensive list the Threat line. Hit, Expertise and Defense carry the doc's caps: Hit at the same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. Leveling weapons stay on the stat list with Weapon DPS on top where the line has it; the speed comparison is endgame-only. Wowhead still governs every endgame list in wowhead_stat_priorities.json.",
   "orderDoc": {
     "path": "docs/forever-l60-stat-priorities-2026-11-29.txt",
-    "sha256": "87828b141096db98535a4a00e05e813438b1121203e1775323247d0a21dd4517",
+    "sha256": "63f25819fe0d883f8e9f1b94dd7a0ff3062e35a239ae864a841a0bd2c0de7938",
     "note": "Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29. The generator checks this sha256 (CRLF folded to LF) and that every orderVerbatim is a line of it."
   },
   "specs": [
@@ -369,36 +369,51 @@
           "Spell Power"
         ],
         [
-          "Weapon Damage",
-          "Strength"
+          "Defense"
         ],
         [
-          "Block Chance"
+          "Armor"
         ],
         [
           "Hit"
         ],
         [
-          "Agility"
+          "Block Chance"
+        ],
+        [
+          "Expertise"
         ],
         [
           "Intellect"
         ],
         [
-          "Defense"
+          "Parry",
+          "Dodge"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Crit"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Strength",
+          "Weapon Damage"
         ]
       ],
-      "pageStatsNotOnDocLine": [
-        "Armor"
-      ],
+      "pageStatsNotOnDocLine": [],
       "notes": [
         "verbatim and pageTiers are the original page's numbered list, kept one for one; tiers is the doc line.",
         "pageStatsNotOnDocLine: stats the page ranked that the doc's line does not name. They are unranked while leveling, as on the doc.",
-        "Amended Dec 6, 2026 (Mightie's ruling): tiers is the doc's Protection LEVELING amendment line (Neo's order), not the compiled Protection line. The page ranked Armor; the amendment line does not name it, so Armor is unranked while leveling, as on the amendment."
+        "Amended Dec 6, 2026 (Mightie's ruling): tiers is the doc's Protection LEVELING amendment line (Neo's order), not the compiled Protection line. The page ranked Armor; the amendment line does not name it, so Armor is unranked while leveling, as on the amendment.",
+        "Amended Dec 13, 2026 (Mightie's ruling): tiers is the doc's Protection LEVELING amendment line of Dec 13, 2026 (the Dec 2026 Prot priorities review), superseding the Dec 6, 2026 Neo line. The page ranked Armor and the new line names it, so pageStatsNotOnDocLine is now empty."
       ],
-      "orderSource": "Mightie's WoW Forever level 60 PvE stat priority doc (compiled 2026-11-29; the Protection leveling amendment line of Dec 6, 2026 is Neo's Forever Protection paladin leveling order, build 71309, adopted by Mightie's ruling — DIRECTIONAL)",
-      "orderVerbatim": "Protection (leveling — Neo amendment, Dec 6, 2026): Stamina > Spell Power > Weapon Damage / Strength (levels 1-19 weapon damage and Strength lead) > Block Chance (a damage stat from 40: Holy Shield at 31, Shieldsworn at 40) > Hit / Agility (fillers) > Intellect (pool; take it when free) > Defense 440 (tiebreaker only while leveling; 440 is raid-boss crit immunity)",
-      "orderNote": "DIRECTIONAL (Mightie, Dec 6, 2026): the tier order is the Protection Paladin LEVELING amendment line of Mightie's WoW Forever level 60 PvE stat priority doc (docs/forever-l60-stat-priorities-2026-11-29.txt, amended Dec 6, 2026), which supersedes the doc's compiled Protection line for leveling only. The amendment's order is Neo's Forever Protection paladin leveling research (build 71309): Stamina > Spell Power > weapon damage / Strength > Block chance > Hit / Agility > Intellect (pool) > Defense (tiebreaker while leveling). Supporting primary source: Blizzard's Nov 17, 2026 WoW Forever hotfix note on the Soulforge set — 'leaning more into Paladin tanks favoring Spell Power as their primary stat for dealing damage'. Spirit is not on the line: for Protection it is dead (mana comes from Shield Specialization block procs), so it is unranked while leveling. As written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier; a capped stat tied with others takes its own tier (the generator's standing rule), so Hit stands alone ahead of Agility rather than tied with it. The line's level notes — weapon damage and Strength lead at levels 1-19, Block chance is a damage stat from 40 — ride in the line as notes: the tier format has no level-band field, so they do not change the ranking at other levels. Hit and Defense carry caps at the doc's numbers (Mightie, 2026-11-30): Hit at the same-level 5% weapon cap, Defense at 440. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from."
+      "orderSource": "Mightie's WoW Forever level 60 PvE stat priority doc (compiled 2026-11-29; the Protection leveling amendment line of Dec 13, 2026 carries the Dec 2026 Prot priorities review — Wowhead and Maxroll Forever Protection guides lead, the published weight sets corroborate, Gemini Neon's rulings adopted by Mightie the same day — DIRECTIONAL)",
+      "orderVerbatim": "Protection (leveling — Dec 13, 2026 amendment): Stamina > Spell Power > Defense > Armor > Hit 5% > Block Chance > Expertise 6.5% > Intellect > Parry / Dodge > Agility > Crit > Haste > Strength / Weapon Damage",
+      "orderNote": "DIRECTIONAL (Mightie, Dec 13, 2026): the tier order is the Protection Paladin LEVELING amendment line of Mightie's WoW Forever level 60 PvE stat priority doc (docs/forever-l60-stat-priorities-2026-11-29.txt, amended Dec 13, 2026), which supersedes the Dec 6, 2026 amendment line for leveling only. The order is the Dec 13, 2026 Prot priorities review: Stamina > Spell Power > Defense > Armor > Hit (the same-level 5% weapon cap) > Block Chance > Expertise (6.5%) > Intellect > Parry / Dodge (tied) > Agility > Crit > Haste > Strength / Weapon Damage (tied, bottom). Defense stands third and FLAT — one position, no cap chase while leveling; the 440 on its tier is the doc's standing Defense cap (Mightie, 2026-11-30), inert below 60, and the list hands back to the endgame list at 60 in any case. Armor is ranked now (Maxroll's defensive leveling list puts it third; the Dec 6 line did not name it, so it was unranked). Expertise holds its place across the whole 1-60 range: a no-op where no item carries it. Spirit is not on the line: for Protection it is dead (mana comes from Shield Specialization block procs), and Healing Power and HP5 are ranked by no source, so all three are unranked while leveling. As written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier; a capped stat tied with others takes its own tier (the generator's standing rule). The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from."
     },
     {
       "class": "Paladin",
