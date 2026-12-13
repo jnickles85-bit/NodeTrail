@@ -466,6 +466,7 @@ local function ensurePanel()
   TAB.portraitScene = portraitScene
   TAB.model = modelFrame
   TAB.charNameFS = charNameFS
+  TAB.charMetaFS = charMetaFS
   TAB.xpBar = { cavity = xpCavity, fill = xpFill, turnIn = xpTurnIn, meta = xpMetaFS }
   TAB.tiles = tiles
   TAB.profSlots = profSlots
@@ -506,8 +507,15 @@ function TAB.Refresh(snapshotOverride, modelStale)
   end
 
   -- Character header + class color (through the theme's one sanctioned
-  -- class-colour read, audit A-09)
-  call(charNameFS, "SetText", tostring(snap.name or "Adventurer"))
+  -- class-colour read, audit A-09). The header states only what the
+  -- snapshot established (audit F12 + C21, completed on Ara's catch):
+  -- an unread name is "name unknown", an unread level "level unknown",
+  -- an unread class "class unknown" — never the snapshot's
+  -- "Adventurer" placeholder or a fabricated L1. The probe line
+  -- (Modules/Hearth/Core.lua) speaks the same words. Snapshot's own
+  -- defaults are untouched: its "Adventurer" feeds suggestion logic,
+  -- not this panel.
+  call(charNameFS, "SetText", tostring(snap.name or "name unknown"))
   local cr, cg, cb
   if type(T.ClassColor) == "function" then cr, cg, cb = T.ClassColor(snap.classToken) end
   if type(cr) == "number" then
@@ -516,7 +524,10 @@ function TAB.Refresh(snapshotOverride, modelStale)
     setTextColor(charNameFS, "hearthCream")
   end
 
-  local metaParts = { ("Level %d %s"):format(snap.level or 1, tostring(snap.className or "Adventurer")) }
+  local levelPart = (type(snap.level) == "number")
+    and ("Level " .. snap.level) or "level unknown"
+  local classPart = snap.className or snap.classToken or "class unknown"
+  local metaParts = { levelPart .. " " .. tostring(classPart) }
   if type(snap.zone) == "string" and snap.zone ~= "" then metaParts[#metaParts + 1] = snap.zone end
   call(charMetaFS, "SetText", table.concat(metaParts, " · "))
 

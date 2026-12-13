@@ -21,6 +21,11 @@
 --   F. F12 + C21 — Hearth's /mp status line says "unknown" for a
 --      level/class it did not read, instead of the fabricated
 --      L1 / "Adventurer" defaults; the fully-read line is unchanged.
+--   G. F12 + C21, completed (Ara's catch on the group 9 review) —
+--      the Home panel itself gets the same treatment: an unread
+--      name/level/class reads "unknown" there too, instead of the
+--      panel wearing "Adventurer" as the character's name over a
+--      fabricated "Level 1"; the fully-read panel is byte-identical.
 --
 -- Run from the repo root:  lua5.1 tests/audit_group9_quick_wins_spec.lua
 
@@ -303,6 +308,111 @@ do
   check(pkg.HearthProbeLine() == "hearth: L46 Paladin, 1 suggestion",
     "F. the fully-read line is byte-identical to before (got: "
       .. tostring(pkg.HearthProbeLine()) .. ")")
+end
+
+-- ═══════════════════════════════════════════════════════════════════
+-- G. F12 + C21, completed — the Home panel says "unknown" too
+-- ═══════════════════════════════════════════════════════════════════
+-- Section F taught the /mp status probe line to stop printing the
+-- snapshot's placeholders, but the Home panel — the shipped surface
+-- two feet away — still wore "Adventurer" as the character's name
+-- over a fabricated "Level 1" (Ara's catch on the group 9 review).
+-- The seam is the panel's own: the mock client (tests/support/
+-- wowclient.lua, the harness hearth_home_spec uses) builds the real
+-- panel, Refresh(snapshotOverride) paints a crafted snapshot into
+-- the real fontstrings, and the checks read those strings back.
+-- On the pre-fix tree the name leg fails on the printed "Adventurer"
+-- and the meta legs fail because the panel both fabricates the line
+-- and exposes no way to read it (TAB.charMetaFS is part of this fix,
+-- beside the long-standing TAB.charNameFS export).
+do
+  local C = dofile(root .. "/tests/support/wowclient.lua")
+  C.Install({ width = 1920, height = 1080 })
+  GetAddOnMetadata = function(name, what)
+    if name ~= "MightiePack" then return nil end
+    if what == "Version" then return "0.4.12-beta" end
+    if what == "Interface" then return "16001" end
+    return nil
+  end
+  tinsert, tremove, tsort = table.insert, table.remove, table.sort
+  format = string.format
+  wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+  RAID_CLASS_COLORS = { PALADIN = { r = 0.96, g = 0.55, b = 0.73 } }
+  MightiePackDB = { modules = { Touchstone = true, Forager = true },
+    seen = { firstRun = true }, bugCount = 0 }
+  StatForgeDB = { ui = { scale = 1 }, firstUse = false }
+
+  local pkg2 = {}
+  local toc = assert(io.open(root .. "/MightiePack/MightiePack.toc", "r"))
+  local tocText = toc:read("*a")
+  toc:close()
+  for line in tocText:gmatch("[^\r\n]+") do
+    local t = line:gsub("^%s+", ""):gsub("%s+$", "")
+    if t ~= "" and not t:match("^##") then
+      local chunk = loadfile(root .. "/MightiePack/" .. t)
+      if chunk then pcall(chunk, "MightiePack", pkg2) end
+    end
+  end
+  if type(pkg2.EnableModules) == "function" then pkg2.EnableModules() end
+  local W2 = pkg2.Window
+  check(type(W2) == "table" and type(W2.HearthTab) == "table",
+    "G. the full pack loads and carries the Hearth panel")
+
+  if type(W2) == "table" and type(W2.Open) == "function" then W2.Open("touchstone") end
+  if type(SlashCmdList) == "table" and type(SlashCmdList.MIGHTIEPACK) == "function" then
+    SlashCmdList.MIGHTIEPACK("home")
+  end
+  local TAB2 = type(W2) == "table" and W2.HearthTab or {}
+  check(W2._packPage == "home" and type(TAB2.charNameFS) == "table",
+    "G. /mp home builds the panel and its name line")
+  check(type(TAB2.charMetaFS) == "table",
+    "G. the panel exposes its meta line for the readback")
+  local function nameText()
+    return type(TAB2.charNameFS) == "table" and TAB2.charNameFS:GetText() or nil
+  end
+  local function metaText()
+    return type(TAB2.charMetaFS) == "table" and TAB2.charMetaFS:GetText() or nil
+  end
+  local function paint(snap)
+    if type(TAB2.Refresh) == "function" then TAB2.Refresh(snap) end
+  end
+
+  -- Nothing read: no slot may wear a placeholder.
+  paint({})
+  check(nameText() == "name unknown",
+    "G. an unread name reads name unknown, not Adventurer (got: "
+      .. tostring(nameText()) .. ")")
+  check(metaText() == "level unknown class unknown",
+    "G. an unread level and class read unknown (got: "
+      .. tostring(metaText()) .. ")")
+
+  -- One slot at a time: each unknown is stated, each read value is
+  -- painted exactly as read.
+  paint({ name = "Merciful", className = "Paladin" })
+  check(metaText() == "level unknown Paladin",
+    "G. an unread level reads level unknown beside a read class (got: "
+      .. tostring(metaText()) .. ")")
+  check(nameText() == "Merciful", "G. a read name paints as read")
+
+  paint({ name = "Merciful", level = 46 })
+  check(metaText() == "Level 46 class unknown",
+    "G. an unread class reads class unknown beside a read level (got: "
+      .. tostring(metaText()) .. ")")
+
+  paint({ level = 46, className = "Paladin" })
+  check(nameText() == "name unknown",
+    "G. an unread name reads name unknown beside a read header (got: "
+      .. tostring(nameText()) .. ")")
+  check(metaText() == "Level 46 Paladin",
+    "G. a read level and class paint the classic header (got: "
+      .. tostring(metaText()) .. ")")
+
+  -- Fully read, zone included: byte-identical to the pre-fix panel.
+  paint({ name = "Merciful", level = 46, className = "Paladin", zone = "Badlands" })
+  check(nameText() == "Merciful", "G. the fully-read name is unchanged")
+  check(metaText() == "Level 46 Paladin · Badlands",
+    "G. the fully-read meta line is byte-identical to before (got: "
+      .. tostring(metaText()) .. ")")
 end
 
 print(("audit_group9_quick_wins_spec: %d checks, %d failed"):format(checks, failed))
