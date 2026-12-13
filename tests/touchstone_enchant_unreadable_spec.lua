@@ -153,15 +153,20 @@ for _, line in ipairs({
 end
 
 -- ---- 3. Fail-closed is intact for genuinely unreadable lines ---------------
+-- The fixture line is the NEAR-MISS spelling "+15 Frost Resist": the
+-- full "+15 Frost Resistance" became placeable with audit S2-03's
+-- allowlisted resistance clause (Dec 12, 2026), and this section's
+-- point is that a spelling the allowlist does not carry still
+-- refuses, fail-closed, on either side.
 local FROST_C = { "Cand Gloves", "Hands  Leather", "66 Armor",
-  "+5 Stamina", "+15 Frost Resistance" }
+  "+5 Stamina", "+15 Frost Resist" }
 local FROST_W = { "Worn Gloves", "Hands  Leather", "55 Armor",
-  "+5 Agility", "+15 Frost Resistance" }
+  "+5 Agility", "+15 Frost Resist" }
 local fv, fr = judge(FROST_C, FALCON)
-check(fv == "UNKNOWN" and fr == "cannot classify: +15 Frost Resistance (on the hovered item)",
+check(fv == "UNKNOWN" and fr == "cannot classify: +15 Frost Resist (on the hovered item)",
   "3: an unreadable line on the candidate still refuses (got " .. tostring(fv) .. ": " .. tostring(fr) .. ")")
 fv, fr = judge(BRAIDFUR, FROST_W)
-check(fv == "UNKNOWN" and fr == "cannot classify: +15 Frost Resistance (on the equipped item)",
+check(fv == "UNKNOWN" and fr == "cannot classify: +15 Frost Resist (on the equipped item)",
   "3: an unreadable line on the worn item still refuses (got " .. tostring(fv) .. ": " .. tostring(fr) .. ")")
 
 -- ---- 4. Recognised payloads still fold (the fold arm is untouched) ---------

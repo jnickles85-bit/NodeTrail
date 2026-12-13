@@ -237,6 +237,25 @@ function FG.Store()
     end
   end
   if type(ForagerDB) ~= "table" then ForagerDB = {} end
+  if ForagerDB.finds ~= nil and type(ForagerDB.finds) ~= "table" then
+    -- The sub-table gets the root's discipline (audit F6 / Hark
+    -- S3-08): keep the value under _corrupt, say so once, and only
+    -- then reset — the old shape replaced it silently and the
+    -- remembered finds vanished without a trace.
+    local bad = ForagerDB.finds
+    ForagerDB.finds = {}
+    if type(ForagerDB._corrupt) == "table" then
+      ForagerDB._corrupt.finds = bad
+    elseif ForagerDB._corrupt == nil then
+      ForagerDB._corrupt = { finds = bad }
+    else
+      ForagerDB._corrupt = { kept = ForagerDB._corrupt, finds = bad }
+    end
+    if type(pkg.Print) == "function" then
+      pkg.Print("ForagerDB.finds was not a table; the old value was kept under "
+        .. "ForagerDB._corrupt.finds and the finds were reset.")
+    end
+  end
   if type(ForagerDB.finds) ~= "table" then ForagerDB.finds = {} end
   return ForagerDB
 end

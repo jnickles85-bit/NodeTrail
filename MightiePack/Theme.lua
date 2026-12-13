@@ -1725,13 +1725,29 @@ function T.Dropdown(parent, opts)
     if type(menu.SetScript) == "function" then
       pcall(menu.SetScript, menu, "OnHide", function() closeMenu() end)
       -- Escape closes; every other key passes through to the game.
+      -- Propagation is set ONCE, here at creation (audit S4-04 +
+      -- Tinker C07): the old shape set it from inside OnKeyDown,
+      -- after the keystroke that fired the handler had already
+      -- been consumed — the first keypress with a menu open was
+      -- always eaten — and nothing ever set it back to false. Now
+      -- every key propagates from the start, and the handler
+      -- intercepts only ESCAPE: propagation off for that press,
+      -- then close. The handler's one propagation call is skipped
+      -- in combat (the shared fail-closed pkg.InCombat from the
+      -- S4-01 batch), in case the call is combat-protected on this
+      -- client — the close itself still happens.
       if type(menu.EnableKeyboard) == "function" then
         pcall(menu.EnableKeyboard, menu, true)
+        if type(menu.SetPropagateKeyboardInput) == "function" then
+          pcall(menu.SetPropagateKeyboardInput, menu, true)
+        end
         pcall(menu.SetScript, menu, "OnKeyDown", function(_, key)
           if key == "ESCAPE" then
+            if type(menu.SetPropagateKeyboardInput) == "function"
+              and not (type(pkg.InCombat) == "function" and pkg.InCombat()) then
+              pcall(menu.SetPropagateKeyboardInput, menu, false)
+            end
             closeMenu()
-          elseif type(menu.SetPropagateKeyboardInput) == "function" then
-            pcall(menu.SetPropagateKeyboardInput, menu, true)
           end
         end)
       end

@@ -676,6 +676,25 @@ local KNOWN = {
 	["Leatherworking"]   = true,
 	["Tailoring"]        = true,
 	["Engineering"]      = true,
+	-- The six resistance words (audit S2-03, Dec 12, 2026): a real
+	-- resistance line ("+15 Fire Resistance") is not a combat stat
+	-- and no shipped profile prices one, but the words are KNOWN so
+	-- the line is ACCUMULATED rather than suppressing the item whole
+	-- — the profession words' shape, for the same reason. Until this
+	-- clause a resistance item refused on its own text line before
+	-- the scoped gate's "ignored: Fire Resistance, not verified"
+	-- disclosure could ever apply, the opposite of the owner's
+	-- Dec 5, 2026 ruling (judge the pair, disclose the key). The
+	-- allowlisted clause that produces these words sits in
+	-- ratingWordOf below; the words stay unpriced, so a resistance
+	-- line contributes a zero to every comparison and the item
+	-- judges on its real lines.
+	["HolyResistance"]   = true,
+	["FireResistance"]   = true,
+	["NatureResistance"] = true,
+	["FrostResistance"]  = true,
+	["ShadowResistance"] = true,
+	["ArcaneResistance"] = true,
 	-- Card t_4e1e1b1d (DD-2): healing-only and SCHOOL-specific spell damage.
 	-- Until this card every one of these sentences suppressed the item
 	-- ("cannot classify: Equip: Increases healing done by spells and effects by
@@ -1570,7 +1589,8 @@ local CLIENT_ROLES = { TANK = true, HEALER = true, DAMAGER = true }
 --                            suppression (gate C1: the B2 gate must not
 --                            swallow real tooltip chrome).
 --   unknown    (nil, "Unknown", "unknown") — a non-blank line we could NOT
---                            place ("+15 Frost Resistance"): not a
+--                            place ("+15 Frost Resist", a spelling the
+--                            resistance allowlist does not carry): not a
 --                            fabricated zero, not silently dropped.
 --   blank      (nil, nil)   — nothing here, nothing to judge.
 --
@@ -1800,14 +1820,50 @@ local function parseLine_(line)
 			or rest:match("^two[%-%s]handed%s+%a+") then
 			return "WeaponSkill"
 		end
+		-- The resistance lines (audit S2-03): "+15 Fire Resistance"
+		-- and "+5 All Resistances". The school table is the whole
+		-- guard, the profession clause's discipline: a resistance
+		-- spelling it does not carry falls through to the
+		-- unplaceable tail and still refuses, fail-closed. The words
+		-- are KNOWN and unpriced (see the KNOWN note), so the line
+		-- accumulates and the item judges on its real lines, with
+		-- the scoped gate disclosing the unverified client key as
+		-- the owner's Dec 5 ruling requires. "All resistances" is
+		-- one line naming six words: it returns the first plus the
+		-- other five as extras, and the callers hand them back in
+		-- `also` at the same value — the combined healing+damage
+		-- sentence's mechanism (card t_8575389a).
+		local RESISTANCE_WORDS = {
+			["holy resistance"] = "HolyResistance",
+			["fire resistance"] = "FireResistance",
+			["nature resistance"] = "NatureResistance",
+			["frost resistance"] = "FrostResistance",
+			["shadow resistance"] = "ShadowResistance",
+			["arcane resistance"] = "ArcaneResistance",
+		}
+		local resw = RESISTANCE_WORDS[rest]
+		if resw then return resw end
+		if rest == "all resistances" then
+			return "HolyResistance", {
+				"FireResistance", "NatureResistance", "FrostResistance",
+				"ShadowResistance", "ArcaneResistance",
+			}
+		end
 		return nil
 	end
 	local rraw, rrest = trimmed:match("^%s*[%+%-%s]*(%d[%d,]*%.?%d*)%s+(.+)$")
 	if rraw and rrest then
 		local rval = rraw:find(",", 1, true) and parseGroupedInt(rraw) or tonumber(rraw)
 		if rval then
-			local rw = ratingWordOf(rrest)
-			if rw then return rval, rw end
+			local rw, ralso = ratingWordOf(rrest)
+			if rw then
+				if ralso then
+					local also = {}
+					for _, w in ipairs(ralso) do also[w] = rval end
+					return rval, rw, nil, also
+				end
+				return rval, rw
+			end
 		end
 	end
 	-- ── card t_9d718a77: THE RATING-TIP SPELLINGS OF THE TWO SCALE WORDS ────
@@ -1854,8 +1910,15 @@ local function parseLine_(line)
 	-- otherwise be captured as the proc form "Equip:Hit").
 	local epnum, eprest = trimmed:match("^%s*Equip:%s*%+%s*(%d+%.?%d*)%s+(.+)$")
 	if epnum and eprest then
-		local ew = ratingWordOf(eprest)
-		if ew then return tonumber(epnum), ew end
+		local ew, ealso = ratingWordOf(eprest)
+		if ew then
+			if ealso then
+				local also = {}
+				for _, w in ipairs(ealso) do also[w] = tonumber(epnum) end
+				return tonumber(epnum), ew, nil, also
+			end
+			return tonumber(epnum), ew
+		end
 	end
 	-- trailing period is still a Strength/etc. proc, not a suppression).
 	local pnum, pword = trimmed:match("^%s*Equip:%s*%+%s*(%d+)%s+(%a+)")
@@ -7675,6 +7738,26 @@ function Verdict.profileDominance(profile, level)
 	return nil
 end
 
+--- The pool a word is measured against (audit S1-03, Dec 12, 2026).
+--- poolFromTotals never sets a SpellPower key — the snapshot carries
+--- one damage read (totals.bonusDamage), folded in as the SpellDamage
+--- pool — so a fence that reads pool.SpellPower raw measures a
+--- SpellPower gain or loss against NOTHING and silently skips it,
+--- while the pool fence below has always fallen back to the
+--- SpellDamage pool for the same word. One helper, spent by every
+--- fence, so the word measures the same way wherever it is weighed:
+--- SpellPower falls back to the SpellDamage pool when its own pool
+--- is absent or empty; every other word reads its own pool, and a
+--- word with no pool read stays unmeasured (nil), as before.
+local function poolShare(pool, word)
+	if type(pool) ~= "table" then return nil end
+	local p = tonumber(pool[word])
+	if (type(p) ~= "number" or p <= 0) and word == "SpellPower" then
+		p = tonumber(pool.SpellDamage)
+	end
+	return p
+end
+
 --- `cand`, `eq` with each profile-derived dominated difference set aside,
 --- and the list it set aside. With `pool` (the snapshot's primary stats,
 --- keyed by stat word), the pool fence keeps any forgiveness-direction
@@ -7715,7 +7798,7 @@ function Verdict.setAsideProfileDominance(cand, eq, profile, level, pool)
 			local sdCand = tonumber(cand.SpellDamage) or 0
 			local sdEq = tonumber(eq.SpellDamage) or 0
 			if sharedTier and sdCand >= sdEq then
-				p = tonumber(pool.SpellDamage)
+				p = poolShare(pool, w)
 			end
 		end
 		if type(p) ~= "number" or p <= 0 then return nil end
@@ -8038,7 +8121,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			local measured, small = 0, true
 			local nameWord, nameGain, namePool = nil, nil, nil
 			for _, w in ipairs(domGain) do
-				local p = tonumber(pool[w])
+				local p = poolShare(pool, w)
 				local g = (tonumber(candPre[w]) or 0) - (tonumber(eqPre[w]) or 0)
 				if type(p) == "number" and p > 0 and g > 0 then
 					measured = measured + 1
@@ -8053,11 +8136,16 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				-- summed: the forgiven losses first, then — Leveling
 				-- only, for a profile that prices neither — spell
 				-- damage and weapon DPS. A loss with no pool read
-				-- cannot be weighed and is not counted.
+				-- cannot be weighed and is not counted. Pools are
+				-- read through poolShare (S1-03): a SpellPower loss
+				-- is weighed against the SpellDamage pool, the same
+				-- fallback the pool fence has always applied, so
+				-- the verdict no longer turns on which of the two
+				-- words the item happens to print.
 				local terms = {}
 				for _, w in ipairs(forgivenLoss) do
 					local loss = (tonumber(eqPre[w]) or 0) - (tonumber(candPre[w]) or 0)
-					local p = tonumber(pool[w])
+					local p = poolShare(pool, w)
 					if loss > 0 and type(p) == "number" and p > 0 then
 						terms[#terms + 1] = { word = w, loss = loss, pool = p }
 					end
@@ -8298,7 +8386,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			-- unmeasured or over-the-line loss keeps the plain rule.
 			local allSmall, best = true, nil
 			for _, dw in ipairs(domWords) do
-				local p = tonumber(pool[dw])
+				local p = poolShare(pool, dw)
 				local loss = (tonumber(eqPre[dw]) or 0) - (tonumber(candPre[dw]) or 0)
 				if type(p) ~= "number" or p <= 0 or loss <= 0
 					or loss * mden > p * mnum then
@@ -8314,7 +8402,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				-- it selects the named pair when a gain qualifies,
 				-- and the upgrade tier still runs on it.
 				for _, w in ipairs(lostBy[dw]) do
-					local gp = tonumber(pool[w])
+					local gp = poolShare(pool, w)
 					local g = (tonumber(candPre[w]) or 0) - (tonumber(eqPre[w]) or 0)
 					if g > 0 and type(gp) == "number" and gp > 0
 						and g * p > loss * gp then
@@ -8357,11 +8445,11 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			-- narrow catch stops at Trade-off, always.
 			if allSmall and best == nil then
 				for _, dw in ipairs(domWords) do
-					local p = tonumber(pool[dw])
+					local p = poolShare(pool, dw)
 					local loss = (tonumber(eqPre[dw]) or 0)
 						- (tonumber(candPre[dw]) or 0)
 					for _, w in ipairs(lostBy[dw]) do
-						local gp = tonumber(pool[w])
+						local gp = poolShare(pool, w)
 						local g = (tonumber(candPre[w]) or 0)
 							- (tonumber(eqPre[w]) or 0)
 						if g > 0 then
@@ -8514,7 +8602,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 								if not domSet[w] then
 									local l2 = (tonumber(eqPre[w]) or 0)
 										- (tonumber(candPre[w]) or 0)
-									local p2 = tonumber(pool[w])
+									local p2 = poolShare(pool, w)
 									if l2 > 0 and type(p2) == "number" and p2 > 0 then
 										terms[#terms + 1] = { word = w, loss = l2, pool = p2 }
 									end
@@ -8718,7 +8806,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				for w in pairs(dom) do
 					local g = (tonumber(candT[w]) or 0)
 						- (tonumber(eqT[w]) or 0)
-					local p = tonumber(poolT[w])
+					local p = poolShare(poolT, w)
 					if g > 0 and type(p) == "number" and p > 0 then
 						local s = g / p
 						if gainShare == nil or s > gainShare then
@@ -8739,7 +8827,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 								seenLoss[w] = true
 								local l = (tonumber(eqT[w]) or 0)
 									- (tonumber(candT[w]) or 0)
-								local p = tonumber(poolT[w])
+								local p = poolShare(poolT, w)
 								if l > 0 and type(p) == "number" and p > 0 then
 									local s = l / p
 									if lossShare == nil or s > lossShare then
@@ -8793,7 +8881,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 										seenGain[w] = true
 										local g = (tonumber(candT[w]) or 0)
 											- (tonumber(eqT[w]) or 0)
-										local p = tonumber(poolT[w])
+										local p = poolShare(poolT, w)
 										if g > 0 and type(p) == "number" and p > 0 then
 											local key = WEIGHT_KEY_FOR_WORD[w]
 											local wgt = (key
@@ -8914,7 +9002,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				-- unmeasured loss blocks, fail-closed.
 				local terms, allSmall = {}, true
 				for _, t in ipairs(losses) do
-					local p = tonumber(pool[t.word])
+					local p = poolShare(pool, t.word)
 					if type(p) ~= "number" or p <= 0
 						or t.loss * xden > p * xnum then
 						allSmall = false
@@ -8924,7 +9012,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				end
 				if allSmall then
 					for _, g in ipairs(gains) do
-						local gp = tonumber(pool[g.word])
+						local gp = poolShare(pool, g.word)
 						if type(gp) == "number" and gp > 0 then
 							g.pool = gp
 						end
@@ -10925,7 +11013,7 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 
 	-- Gate (5) — a suppressing line on the CANDIDATE: a proc line
 	--     ("Equip: +5 Crit"), an out-of-vocabulary word ("Haste"), or a
-	--     line the parser could not place at all ("+15 Frost Resistance").
+	--     line the parser could not place at all ("+15 Frost Resist").
 	--     Runs BEFORE the empty-slot shortcut (gate 6) — AC-E13(a): the
 	--     suppress must win "in both slot states" — and before the armour
 	--     tiebreak (gate 9), so a strictly-higher-armour item carrying an

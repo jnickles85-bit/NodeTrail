@@ -223,13 +223,17 @@ function P.ReadTotals(spec)
   local hit, expertise = 0, 0
   local V = rawget(_G, "Verdict")
   if type(V) == "table" then
+    -- Through cleanNum, like every other read in this function
+    -- (audit F10): these two used num() alone, so a secret hit or
+    -- expertise value passed as a healthy number and was cached in
+    -- the snapshot while its screened siblings refused the read.
     if type(V.playerHitPercent) == "function" then
       local okH, h = pcall(V.playerHitPercent, "melee")
-      if okH and num(h) then hit = h end
+      if okH then local hv = cleanNum(h); if hv ~= nil then hit = hv end end
     end
     if type(V.playerExpertisePercent) == "function" then
       local okE, e = pcall(V.playerExpertisePercent)
-      if okE and num(e) then expertise = e end
+      if okE then local ev = cleanNum(e); if ev ~= nil then expertise = ev end end
     end
   end
 

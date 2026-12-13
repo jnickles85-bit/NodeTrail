@@ -134,12 +134,18 @@ check(type(a2d) == "table" and type(a2d.mirrorFenced) == "table"
   .. "and the tier's conversion stands")
 
 -- ═══════════════════════════════════════════════════════════════════════════════
--- B. THE UNMEASURED GAIN (the reconciliation's bucket B, sample
---    1). Prot Paladin, Leveling: a −1 Stamina loss (0.77% of the
---    130 pool) beside a +1 SpellPower gain the pool carries no
---    number for. The old compare could not be attempted; the
---    pair read Downgrade. The narrow catch needs no share for
---    the gain: Trade-off, with the absence named on the line.
+-- B. THE SPELLPOWER GAIN, MEASURED NOW (the reconciliation's bucket
+--    B, sample 1 — re-pinned by audit S1-03, Dec 12, 2026). Prot
+--    Paladin, Leveling: a −1 Stamina loss (0.77% of the 130 pool)
+--    beside a +1 SpellPower gain. This section used to pin the
+--    narrow catch here, on the premise that the pool carries no
+--    number for SpellPower — poolFromTotals never sets one. S1-03
+--    closed that asymmetry: every fence reads pools through
+--    poolShare, and SpellPower falls back to the SpellDamage pool
+--    (30 here), so the gain IS measured — 1/30 beats the loss's
+--    1/130 at the (b) compare, and the mirror tier (Leveling 1:1)
+--    converts the pair to UPGRADE. The narrow catch itself is
+--    pinned by B2 below, on a word with no pool and no fallback.
 -- ═══════════════════════════════════════════════════════════════════════════════
 local BASEPOOL = { Strength = 150, Agility = 120, Stamina = 130,
   Intellect = 114, Spirit = 105, Armor = 2000,
@@ -149,22 +155,47 @@ local BASEPOOL = { Strength = 150, Agility = 120, Stamina = 130,
 local b1, b1r, b1d = verdictP({ Stamina = 50, SpellPower = 41 },
   { Stamina = 51, SpellPower = 40 }, "PALADIN", "prot",
   "leveling", 39, BASEPOOL)
-print(("B. Prot pair, unmeasured SpellPower gain: %s — %s")
+print(("B. Prot pair, SpellPower gain measured via the damage pool: %s — %s")
   :format(tostring(b1), tostring(b1r)))
-check(b1 == "TRADE_OFF", "B. the unmeasured gain catches — "
-  .. "Trade-off (got " .. tostring(b1) .. ")")
+check(b1 == "UPGRADE", "B. the measured SpellPower gain converts — "
+  .. "Upgrade (got " .. tostring(b1) .. ")")
 check(type(b1d) == "table" and type(b1d.mirrorFenced) == "table"
     and b1d.mirrorFenced.word == "Stamina"
     and b1d.mirrorFenced.gainWord == "SpellPower"
-    and b1d.mirrorFenced.gainPool == nil
-    and b1d.mirrorFenced.narrowCatch == true
-    and not b1d.mirrorUpgraded,
-  "B. the detail records the narrow catch with the gain's pool "
+    and b1d.mirrorFenced.gainPool == 30
+    and b1d.mirrorFenced.narrowCatch == nil
+    and type(b1d.mirrorUpgraded) == "table",
+  "B. the detail records the (b) compare against the SpellDamage "
+  .. "pool (30), no narrow mark, and the tier's conversion")
+
+-- ═══════════════════════════════════════════════════════════════════════
+-- B2. THE UNMEASURED GAIN (the narrow catch's surviving shape).
+--     The same Prot pair with the gain in Holy Power — a priced
+--     word the pool carries no number for and poolShare has no
+--     fallback for. The compare cannot be attempted; the pair
+--     reads Downgrade without the catch. The narrow catch needs
+--     no share for the gain: Trade-off, with the absence named
+--     on the line.
+-- ═══════════════════════════════════════════════════════════════════════
+local b2, b2r, b2d = verdictP({ Stamina = 50, HolyPower = 41 },
+  { Stamina = 51, HolyPower = 40 }, "PALADIN", "prot",
+  "leveling", 39, BASEPOOL)
+print(("B2. Prot pair, unmeasured Holy Power gain: %s — %s")
+  :format(tostring(b2), tostring(b2r)))
+check(b2 == "TRADE_OFF", "B2. the unmeasured gain catches — "
+  .. "Trade-off (got " .. tostring(b2) .. ")")
+check(type(b2d) == "table" and type(b2d.mirrorFenced) == "table"
+    and b2d.mirrorFenced.word == "Stamina"
+    and b2d.mirrorFenced.gainWord == "HolyPower"
+    and b2d.mirrorFenced.gainPool == nil
+    and b2d.mirrorFenced.narrowCatch == true
+    and not b2d.mirrorUpgraded,
+  "B2. the detail records the narrow catch with the gain's pool "
   .. "absent, and no tier conversion")
-check(type(b1r) == "string"
-    and b1r:find("has no pool read to weigh it against", 1, true) ~= nil,
-  "B. the line names the gain's missing pool read (got "
-  .. tostring(b1r) .. ")")
+check(type(b2r) == "string"
+    and b2r:find("has no pool read to weigh it against", 1, true) ~= nil,
+  "B2. the line names the gain's missing pool read (got "
+  .. tostring(b2r) .. ")")
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- C. THE NEIGHBOUR THIS FIX MUST NOT TOUCH. The gain-orientation

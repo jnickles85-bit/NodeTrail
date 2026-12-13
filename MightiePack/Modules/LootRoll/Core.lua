@@ -178,6 +178,24 @@ local function featureSettings()
   if type(pkg.GetSettings) ~= "function" then return nil end
   local ok, s = pcall(pkg.GetSettings)
   if not ok or type(s) ~= "table" then return nil end
+  if s.lootRoll ~= nil and type(s.lootRoll) ~= "table" then
+    -- A non-table sub-key gets the root store's discipline (audit
+    -- F6 / Hark S3-08): keep the value under _corrupt, say so once,
+    -- and only then reset — the old shape replaced it silently.
+    local bad = s.lootRoll
+    s.lootRoll = {}
+    if type(s._corrupt) == "table" then
+      s._corrupt.lootRoll = bad
+    elseif s._corrupt == nil then
+      s._corrupt = { lootRoll = bad }
+    else
+      s._corrupt = { kept = s._corrupt, lootRoll = bad }
+    end
+    if type(pkg.Print) == "function" then
+      pkg.Print("MightiePackDB.lootRoll was not a table; the old value was kept under "
+        .. "MightiePackDB._corrupt.lootRoll and the setting was reset.")
+    end
+  end
   if type(s.lootRoll) ~= "table" then s.lootRoll = {} end
   if s.lootRoll.enabled == nil then s.lootRoll.enabled = true end
   return s.lootRoll

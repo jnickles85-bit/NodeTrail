@@ -250,6 +250,23 @@ do
   _G.UnitAttackPower = function() return 999, 0, 0 end
   _G.issecretvalue = function(v) return v == 999 end
   check(P.ReadTotals(retSp) == nil, "D6. ReadTotals fails closed on secret AP value")
+
+  -- Audit F10: the Verdict hit and expertise reads used num() alone,
+  -- so a secret value passed as a healthy number and was cached in
+  -- the snapshot while its screened siblings refused the read.
+  _G.UnitAttackPower = function() return 800, 120, 0 end
+  _G.issecretvalue = function(v) return v == 9999 end
+  local realHit, realExpertise = V.playerHitPercent, V.playerExpertisePercent
+  V.playerHitPercent = function() return 9999 end
+  P._cachedPhysical = nil
+  check(P.ReadTotals(retSp) == nil,
+    "D7. ReadTotals fails closed on a secret hit value")
+  V.playerHitPercent = realHit
+  V.playerExpertisePercent = function() return 9999 end
+  P._cachedPhysical = nil
+  check(P.ReadTotals(retSp) == nil,
+    "D8. ReadTotals fails closed on a secret expertise value")
+  V.playerExpertisePercent = realExpertise
   _G.issecretvalue = function() return false end
   _G.UnitAttackPower = nil
   _G.GetCritChance = nil
