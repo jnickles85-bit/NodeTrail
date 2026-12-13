@@ -304,7 +304,7 @@ function pkg.BuildBugReport()
   if ok and type(text) == "string" then
     return text
   end
-  return "MightiePack bug report\nAddon version: unknown\n(report builder failed)\nSteps to reproduce:\n\nExpected:\n\nActual:\n\nLua error: none\nScreenshot: (attach in Discord)"
+  return "MightiePack bug report\nAddon version: unknown\n(report builder failed)\nSteps to reproduce:\n\nExpected:\n\nActual:\n\nLua error: unknown\nScreenshot: (attach in Discord)"
 end
 
 -- Map a /mp idea argument to a single area, or the choice list when

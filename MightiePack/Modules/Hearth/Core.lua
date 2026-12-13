@@ -452,9 +452,15 @@ function pkg.HearthProbeLine()
     return "hearth: ready (no snapshot yet)"
   end
   local nSug = type(snap.suggestions) == "table" and #snap.suggestions or 0
-  return ("hearth: L%d %s, %d suggestion%s"):format(
-    snap.level or 1,
-    tostring(snap.className or snap.classToken or "Adventurer"),
+  -- A status line states only what it established (audit F12 + C21):
+  -- a class the client never answered is "class unknown", not the
+  -- snapshot's "Adventurer" placeholder wearing a class's clothes,
+  -- and an unread level is "level unknown", not L1.
+  local levelPart = (type(snap.level) == "number")
+    and ("L" .. snap.level) or "level unknown"
+  local classPart = snap.className or snap.classToken or "class unknown"
+  return ("hearth: %s %s, %d suggestion%s"):format(
+    levelPart, tostring(classPart),
     nSug, nSug == 1 and "" or "s")
 end
 

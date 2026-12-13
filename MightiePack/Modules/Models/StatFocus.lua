@@ -401,14 +401,19 @@ end
 function SF.ReadLive()
   if inCombat() then return SF._cached end
 
+  -- Out of combat, a failed read answers nil, not the cache (audit
+  -- C17 / R-11): the cache exists for combat, where a fresh read is
+  -- not allowed — serving it after a failed out-of-combat read would
+  -- paint the last good numbers as if they were live. The caller
+  -- (the Gear Radar strip) hides on nil, which is the honest answer.
   local ca = rawget(_G, "ChestAdvisor")
-  if type(ca) ~= "table" then return SF._cached end
+  if type(ca) ~= "table" then return nil end
 
   local okSpec, spec = pcall(ca.buildSpec or function() return nil end)
   if not okSpec and type(pkg.ReportCaughtError) == "function" then
     pkg.ReportCaughtError("the Stat Focus spec build", spec)
   end
-  if not okSpec or type(spec) ~= "table" then return SF._cached end
+  if not okSpec or type(spec) ~= "table" then return nil end
 
   local totals = nil
   if type(ca._totals) == "function" then
@@ -427,7 +432,7 @@ function SF.ReadLive()
     SF._cached = res
     return res
   end
-  return SF._cached
+  return nil
 end
 
 return SF

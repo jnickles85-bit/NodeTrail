@@ -567,30 +567,65 @@ end
 
 GR._bootFrame = nil
 GR._eventFrame = nil
+GR.DEBOUNCE_SECONDS = 0.3
+GR._refreshPending = false
 
--- Cache invalidation & live repaint hook (self-armed on ADDON_LOADED; zero
--- work before load) — the shared skeleton is pkg.WatchEvents (audit
--- Bruce-P4); this module states only its events and its handler.
+-- The debounced repaint (audit C08 / R-16): PLAYER_EQUIPMENT_CHANGED
+-- fires once per slot, so a full gear swap repainted the radar a dozen
+-- times in a burst. Hearth already debounces the same events; this
+-- module now keeps the same machinery — the cache invalidation stays
+-- immediate (it is one nil assignment), only the repaint coalesces.
+local function flushRefresh()
+  GR._refreshPending = false
+  if inCombat() then return end
+  local W = pkg.Window
+  if type(W) == "table" and W._packPage == "radar"
+    and type(W.GearRadarTab) == "table"
+    and type(W.GearRadarTab.Refresh) == "function" then
+    local ok, err = pcall(W.GearRadarTab.Refresh)
+    if not ok and type(pkg.ReportCaughtError) == "function" then
+      pkg.ReportCaughtError("the Gear Radar repaint", err)
+    end
+  end
+end
+
+-- Cache invalidation & debounced live repaint hook (self-armed on
+-- ADDON_LOADED; zero work before load) — the shared skeleton is
+-- pkg.WatchEvents (audit Bruce-P4); this module states only its events
+-- and its handler.
 if type(pkg.WatchEvents) == "function" then
   pkg.WatchEvents({
     events = {
+      -- PLAYER_REGEN_ENABLED is load-bearing here, not bookkeeping:
+      -- flushRefresh drops its repaint while in combat, and this event
+      -- is what re-invalidates the cache and reschedules the repaint
+      -- when combat ends. Removing it would silently reintroduce a
+      -- stale radar after every fight (audit C08 / R-16).
       "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED",
       "SKILL_LINES_CHANGED",
     },
     onBoot = function(boot) GR._bootFrame = boot end,
     onArmed = function(evf) GR._eventFrame = evf end,
-    onEvent = function()
-      if not inCombat() then
-        GR._cachedAudit = nil
-        local W = pkg.Window
-        if type(W) == "table" and W._packPage == "radar"
-          and type(W.GearRadarTab) == "table"
-          and type(W.GearRadarTab.Refresh) == "function" then
-          local ok, err = pcall(W.GearRadarTab.Refresh)
-          if not ok and type(pkg.ReportCaughtError) == "function" then
-            pkg.ReportCaughtError("the Gear Radar repaint", err)
+    onEvent = function(evf)
+      if inCombat() then return end
+      GR._cachedAudit = nil
+      if GR._refreshPending then return end
+      GR._refreshPending = true
+      local ct = rawget(_G, "C_Timer")
+      if type(ct) == "table" and type(ct.After) == "function" then
+        pcall(ct.After, GR.DEBOUNCE_SECONDS, flushRefresh)
+      elseif type(evf) == "table" and type(evf.SetScript) == "function" then
+        local elapsed = 0
+        pcall(evf.SetScript, evf, "OnUpdate", function(self, dt)
+          elapsed = elapsed + (num(dt) and dt or 0)
+          if elapsed >= GR.DEBOUNCE_SECONDS then
+            pcall(self.SetScript, self, "OnUpdate", nil)
+            flushRefresh()
           end
-        end
+        end)
+      else
+        -- No timer surface at all: repaint now rather than never.
+        flushRefresh()
       end
     end,
   })

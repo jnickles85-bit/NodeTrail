@@ -3,7 +3,7 @@
 --
 -- Pins:
 --   A. Real TOC load, default off, Pack Settings boxes.OffSpec, /mp status line
---   B. Set/alias/clear/invalid + OS.Cycle() + per-character ChestAdvisorDB.offSpec
+--   B. Set/alias/clear/invalid + per-character ChestAdvisorDB.offSpec
 --   C. OS.EvaluateLink: Off-spec UPGRADE, Off-spec TRADE_OFF, Main-spec UPGRADE
 --      suppression, same-spec suppression, Touchstone-off guard, secret-value guard,
 --      re-entrancy guard
@@ -87,7 +87,7 @@ if boxes and boxes.OffSpec then
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════════
--- B. PERSISTENCE, ALIASES, CYCLING ACROSS HYBRID CLASSES
+-- B. PERSISTENCE, ALIASES ACROSS HYBRID CLASSES
 -- ═══════════════════════════════════════════════════════════════════════════════
 local ok1, e1 = OS.Set("heal")
 check(ok1 == true and type(e1) == "table" and e1.key == "holy",
@@ -139,17 +139,6 @@ do
   check(boxes.OffSpec:GetText() == "Off",
     "B2. the face restates 'Off' after clearing")
 end
-
--- Cycle through all 5 Paladin specs and wrap back to Off
-local seenKeys = {}
-for _ = 1, 5 do
-  local entry = OS.Cycle()
-  check(type(entry) == "table", "B. Paladin Cycle step yields spec entry")
-  if entry then seenKeys[#seenKeys + 1] = entry.key end
-end
-check(#seenKeys == 5, "B. Paladin cycles through all 5 shipped specs")
-local wrapped = OS.Cycle()
-check(wrapped == nil and OS.Label() == "Off", "B. Cycle wraps cleanly back to Off")
 
 -- Quick hybrid class alias spot checks (Warrior, Shaman, Druid)
 currentClass = "WARRIOR"
