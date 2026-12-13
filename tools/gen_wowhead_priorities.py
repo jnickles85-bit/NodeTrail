@@ -64,6 +64,13 @@ RAW_UNIT_WORDS = {"Defense", "WeaponSkill", "Armor"}
 # de-duplicated. Avoidance is not split on the page, so Dodge and Parry
 # share a tier and use the source-free same-direction / TRADE_OFF rule.
 STAT_MAP = {
+    # Bonus Armor is flat armor from a shield/consumable/attachment line; the
+    # parser and both tank models already price it as Armor.
+    "bonus armor": ["BonusArmor"],
+    # Feral Attack Power is the cat's own attack-power stat (see
+    # Physical.SPEC_PROFILES.DRUID.feral_cat feral = true).
+    "feral attack power": ["FeralAttackPower"],
+    "feral ap": ["FeralAttackPower"],
     "hit chance": ["Hit"],
     "hit": ["Hit"],
     "% hit chance": ["Hit"],
@@ -206,6 +213,8 @@ CLASS_ORDER = [
 # Display names for a bundled tier (first word if unlisted).
 TIER_NAME = {
     frozenset(["WeaponDps", "WeaponSpeed"]): "Weapon DPS & Speed",
+    frozenset(["Armor", "BonusArmor"]): "Armor & Bonus Armor",
+    frozenset(["AttackPower", "FeralAttackPower"]): "Attack Power & Feral AP",
     frozenset(["Strength", "AttackPower"]): "Strength & Attack Power",
     frozenset(["Agility", "Crit"]): "Agility & Critical Strike Chance",
     frozenset(["SpellDamage", "SpellPower", "HolyPower"]): "Spell Damage",
@@ -225,6 +234,8 @@ TIER_NAME = {
 }
 
 WORD_NAME = {
+    "BonusArmor": "Bonus Armor",
+    "FeralAttackPower": "Feral AP",
     "Hit": "Hit",
     "Expertise": "Expertise",
     "Crit": "Crit",
