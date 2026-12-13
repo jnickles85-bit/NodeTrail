@@ -28,9 +28,14 @@
 --   P11 the probe line names the bar frame discovery found.
 --   P12 the segment paints with the xpSegment theme token (craft gold,
 --       stated alpha) — not the rested-XP blue, not a literal.
---   P13 source: the module never calls a mutating method on the bar
+--   P13 the module never calls a mutating method on the bar
 --       (no SetScript / HookScript / SetParent / SetSize / SetPoint on
---       the bar handle) — guardrail 1, pinned as text.
+--       the bar handle) — guardrail 1, pinned as BEHAVIOUR since
+--       audit S6-01: a recorder wrapped around the bar logs every
+--       mutating call dispatched to it. (It was pinned as source
+--       text before, grepping for colon-syntax calls the module
+--       never uses — it dispatches by string — so the leg could
+--       not fail.)
 --   P14 discovery v2 (.77): the container walk picks the VISIBLE bar
 --       wearing the XP texture (8143695) over a visible bar in the
 --       secondary container; the probe reports the structural path.
@@ -44,6 +49,10 @@
 --       are secret values on this client) — pinned as text.
 --   P19 in combat a refresh performs NO discovery walk either: the
 --       redraw re-anchors to the cached pick only.
+--   P20 the XP reads are screened for secret values (audit S4-03):
+--       a secret UnitXP/UnitXPMax/UnitLevel read is unreadable, and
+--       the draw keeps its last state instead of painting on a
+--       number it cannot see.
 --
 -- The client is tests/support/wowclient.lua; the quest API is stubbed
 -- per the surface Jeremy's probes proved on 1.60.1 (Dec 6, 2026).
@@ -116,6 +125,27 @@ InCombatLockdown = function() return combat end
 local bar = CreateFrame("Frame", "MainMenuExpBar", UIParent)
 bar:SetSize(400, 20)
 bar:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 100, -100)
+
+-- Guardrail 1's recorder (audit S6-01): every mutating method the
+-- fake bar carries is wrapped, from before the module loads, with
+-- a delegate that logs the call and performs it. The module
+-- dispatches to the bar by string — call(bar, "SetPoint", ...) —
+-- so any mutation it ever attempts lands in this log, whatever
+-- syntax it uses. P13 and the end of this file assert on the log.
+local barMutations = {}
+for _, name in ipairs({
+  "SetScript", "HookScript", "SetParent", "SetSize", "SetWidth",
+  "SetHeight", "SetPoint", "SetAllPoints", "ClearAllPoints",
+  "SetFrameStrata", "SetFrameLevel", "Show", "Hide", "SetShown",
+}) do
+  local orig = bar[name]
+  if type(orig) == "function" then
+    bar[name] = function(self, ...)
+      barMutations[#barMutations + 1] = name
+      return orig(self, ...)
+    end
+  end
+end
 
 -- ── Load the pack files the feature touches ───────────────────────────
 local pkg = {}
@@ -316,20 +346,82 @@ do
     "P6d: the API toggle reinstalls the OnUpdate script, panel row or not (audit P5)")
 end
 
--- ── P13: guardrail 1 as text ──────────────────────────────────────────
-local f = io.open(root .. "/MightiePack/Modules/XpOverlay/Core.lua", "r")
-local modSrc = f and f:read("*a") or ""
-if f then f:close() end
-check(modSrc ~= "", "P13: the module source is readable")
-for _, pat in ipairs({
-  "bar:SetScript", "bar:HookScript", "bar:SetParent", "bar:SetSize",
-  "bar:SetPoint", "bar:SetAllPoints", "bar:ClearAllPoints", "hooksecurefunc",
-}) do
-  check(modSrc:find(pat, 1, true) == nil,
-    "P13: the module never calls " .. pat .. " on the bar")
+-- ── P13: guardrail 1 as behaviour (audit S6-01) ───────────────────────
+-- Everything above ran with the recorder live: the only mutating
+-- calls it may hold are this spec's own P8 pair (the bar hidden and
+-- shown by hand, above) — the module's scans, draws and toggles
+-- across P1–P12 added none.
+check(#barMutations == 2 and barMutations[1] == "Hide"
+    and barMutations[2] == "Show",
+  "P13: through P1–P12 the only bar mutations are the spec's own "
+  .. "P8 Hide/Show (got " .. #barMutations .. ": "
+  .. table.concat(barMutations, ", ") .. ")")
+-- And a fresh module cycle, start to finish, mutates nothing.
+barMutations = {}
+XO.Scan()
+XO.Draw()
+XO.SetEnabled(false)
+XO.SetEnabled(true)
+XO.Draw()
+check(#barMutations == 0,
+  "P13: a Scan/Draw/toggle cycle mutates the bar zero times (got "
+  .. #barMutations .. ": " .. table.concat(barMutations, ", ") .. ")")
+
+-- ── P20: secret XP reads keep the last state (audit S4-03) ────────────
+-- playerXP's reads (and Draw's UnitLevel read) are screened with
+-- safeIsSecret: a secret value is UNREADABLE — the draw keeps its
+-- last state exactly, instead of comparing and dividing a number
+-- it cannot see (the path runs in combat, where these reads may
+-- go secret; whether they do on 16001 is an open probe, and the
+-- screen is correct either way). On the unscreened code the
+-- sentinel below reads as a plain 9999: cur >= max paints
+-- "max-level" and hides a live overlay.
+do
+  local secretXP, secretLevel = false, false
+  _G.issecretvalue = function(v)
+    if v ~= 9999 then return false end
+    return secretXP or secretLevel
+  end
+  local realUnitXP, realUnitLevel = UnitXP, UnitLevel
+  UnitXP = function() if secretXP then return 9999 end return xpNow end
+  UnitLevel = function() if secretLevel then return 9999 end return levelNow end
+
+  XO.Draw()
+  local st0 = XO.state
+  check(type(st0) == "table" and st0.visible == true,
+    "P20 premise: a readable draw paints a visible state")
+  secretXP = true
+  local stSecret = XO.Draw()
+  check(stSecret == st0 and XO.state == st0,
+    "P20: a secret UnitXP read keeps the last state, table and all")
+  check(C.Visible(XO.overlay),
+    "P20: the overlay is not hidden by an unreadable read")
+  secretXP = false
+  local st1 = XO.Draw()
+  check(type(st1) == "table" and st1 ~= st0 and st1.visible == true,
+    "P20: the next readable draw paints fresh state again")
+
+  secretLevel = true
+  local st2 = XO.Draw()
+  check(type(st2) == "table" and st2.visible == true
+      and st2.nextLevel == nil,
+    "P20: a secret UnitLevel read leaves nextLevel unstated, "
+    .. "not built on the unseen number (got "
+    .. tostring(type(st2) == "table" and st2.nextLevel or nil) .. ")")
+  secretLevel = false
+  local st3 = XO.Draw()
+  check(type(st3) == "table" and st3.nextLevel == levelNow + 1,
+    "P20: a readable UnitLevel states the next level again")
+
+  UnitXP, UnitLevel = realUnitXP, realUnitLevel
+  _G.issecretvalue = nil
 end
 
 -- ── P18: guardrail — the bar's numbers are never read ─────────────────
+local f = io.open(root .. "/MightiePack/Modules/XpOverlay/Core.lua", "r")
+local modSrc = f and f:read("*a") or ""
+if f then f:close() end
+check(modSrc ~= "", "P18: the module source is readable")
 for _, pat in ipairs({ "GetValue", "GetMinMaxValues" }) do
   check(modSrc:find(pat, 1, true) == nil,
     "P18: the module never calls " .. pat
@@ -449,6 +541,14 @@ combat = false
 C.FireScript(XO.events, "OnEvent", "PLAYER_REGEN_ENABLED")
 C.FireScript(XO.events, "OnUpdate", 0.3)
 check(walkCalls > 0, "P19: out of combat, refresh rediscovers (the walk runs again)")
+
+-- Guardrail 1, whole file: nothing after P13 mutated the bar
+-- either (the discovery sections work on their own bars; the
+-- module's hands stay off all of them — the recorder speaks for
+-- the named bar every section shared).
+check(#barMutations == 0,
+  "P13: no bar mutations anywhere after the P13 cycle (got "
+  .. #barMutations .. ": " .. table.concat(barMutations, ", ") .. ")")
 
 if failed == 0 then
   print("xp_turnin_overlay_spec: ok")

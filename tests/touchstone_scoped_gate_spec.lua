@@ -163,14 +163,40 @@ do
   local spec = { class = "PALADIN", weightsKey = "ret", level = 60,
     context = "dungeon", clientRole = "DAMAGER" }
   local wr = copy(WORN_RAW); wr.RESISTANCE2_NAME = 15
+  -- The worn fixture carries the line the item actually prints
+  -- (audit S2-03): before the resistance clause, this line was
+  -- unplaceable and the pair refused on it — "cannot classify:
+  -- +15 Fire Resistance (on the equipped item)" — before the
+  -- scoped gate's disclosure could ever apply. The fixture used
+  -- to omit the line, which is why the spec read the disclosure
+  -- the live client never produced.
+  local WORN_CHEST_RESIST = { "Worn Hauberk", "Chest  Mail", "150 Armor",
+    "+12 Strength", "+10 Stamina", "+15 Fire Resistance" }
   local v, r, d = V.evaluate({ canUse = true, line = CAND_CHEST },
-    { line = WORN_CHEST }, spec, apiFor(CAND_RAW, wr), "chest", TOTALS60)
+    { line = WORN_CHEST_RESIST }, spec, apiFor(CAND_RAW, wr), "chest", TOTALS60)
   check(v == "UPGRADE", "Ret resist pair judges (got " .. tostring(v) .. ")")
   check(r == "decided by Strength [Retribution] (ignored: Fire Resistance, not verified)",
     "Ret pair reason carries the note (got: " .. tostring(r) .. ")")
   check(type(d) == "table" and type(d.unverifiedIgnored) == "table"
     and #d.unverifiedIgnored == 1 and d.unverifiedIgnored[1] == "Fire Resistance",
     "Ret pair detail carries the ignored label as data")
+  -- The same TEXT line on the CANDIDATE side (Ara's review nit on
+  -- group 8): the leg above drives the worn side's printed line;
+  -- the candidate side was previously driven only as an api key
+  -- (§5). The parse is side-agnostic — this leg pins it.
+  local cr = copy(CAND_RAW); cr.RESISTANCE2_NAME = 15
+  local CAND_CHEST_RESIST = { "Cand Hauberk", "Chest  Mail", "150 Armor",
+    "+16 Strength", "+10 Stamina", "+15 Fire Resistance" }
+  local v2, r2, d2 = V.evaluate({ canUse = true, line = CAND_CHEST_RESIST },
+    { line = WORN_CHEST }, spec, apiFor(cr, WORN_RAW), "chest", TOTALS60)
+  check(v2 == "UPGRADE",
+    "Ret resist pair judges with the line on the candidate (got "
+    .. tostring(v2) .. ")")
+  check(r2 == "decided by Strength [Retribution] (ignored: Fire Resistance, not verified)",
+    "candidate-side reason carries the note (got: " .. tostring(r2) .. ")")
+  check(type(d2) == "table" and type(d2.unverifiedIgnored) == "table"
+    and #d2.unverifiedIgnored == 1 and d2.unverifiedIgnored[1] == "Fire Resistance",
+    "candidate-side detail carries the ignored label as data")
 end
 
 -- ── 4. The weapon pair notes on the order branch (W1 shape) ─────────
@@ -309,6 +335,54 @@ do
       and w.unmapped.Intellect == nil,
       "the wrapper's unmapped is NOT the named-word set (the defect's shape)")
   end
+end
+
+-- ── 9. The resistance clause's shapes (S2-03) ───────────────────────
+-- The clause that makes §3's real shape possible, driven at the
+-- parser: each school line places as its KNOWN, unpriced word;
+-- "All Resistances" fans out to all six at the same value; the
+-- Equip: form places the same way; and a spelling the allowlist
+-- does not carry still refuses, fail-closed.
+do
+  local schools = {
+    { "Holy", "HolyResistance" }, { "Fire", "FireResistance" },
+    { "Nature", "NatureResistance" }, { "Frost", "FrostResistance" },
+    { "Shadow", "ShadowResistance" }, { "Arcane", "ArcaneResistance" },
+  }
+  for _, pair in ipairs(schools) do
+    local st, unk = V.statTable({ "Item", "+15 " .. pair[1] .. " Resistance" })
+    check(type(st) == "table" and st[pair[2]] == 15 and unk == nil,
+      "9: '+15 " .. pair[1] .. " Resistance' places as " .. pair[2]
+      .. " (got " .. tostring(type(st) == "table" and st[pair[2]] or nil)
+      .. ", unknown " .. tostring(unk) .. ")")
+  end
+  local stAll, unkAll = V.statTable({ "Item", "+5 All Resistances" })
+  check(unkAll == nil, "9: '+5 All Resistances' places (unknown "
+    .. tostring(unkAll) .. ")")
+  for _, pair in ipairs(schools) do
+    check(type(stAll) == "table" and stAll[pair[2]] == 5,
+      "9: 'All Resistances' carries 5 to " .. pair[2])
+  end
+  local stEq = V.statTable({ "Item", "Equip: +7 Fire Resistance" })
+  check(type(stEq) == "table" and stEq.FireResistance == 7,
+    "9: the Equip: form places as Fire Resistance")
+  local stBad, unkBad = V.statTable({ "Item", "+15 Frost Resist" })
+  check(type(stBad) == "table" and stBad.FrostResistance == nil,
+    "9: the near-miss spelling places nothing")
+  check(unkBad ~= nil and tostring(unkBad):find("Frost Resist", 1, true) ~= nil,
+    "9: a spelling the allowlist does not carry still refuses "
+    .. "(unknown " .. tostring(unkBad) .. ")")
+  -- Unpriced means unpriced: a resistance-only candidate against a
+  -- plain worn item is judged on the lines that are priced — the
+  -- resistance contributes nothing and blocks nothing.
+  local spec = { class = "PALADIN", weightsKey = "ret", level = 60,
+    context = "dungeon", clientRole = "DAMAGER" }
+  local v, r = V.evaluate({ canUse = true, line = CAND_CHEST },
+    { line = { "Worn Hauberk", "Chest  Mail", "150 Armor",
+      "+12 Strength", "+10 Stamina", "+15 Fire Resistance" } },
+    spec, apiFor(CAND_RAW, WORN_RAW), "chest", TOTALS60)
+  check(v == "UPGRADE", "9: the resistance line neither prices nor "
+    .. "blocks (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
 end
 
 io.stdout:write(string.format("scoped gate spec: %d checks, %d failed\n", checks, failed))

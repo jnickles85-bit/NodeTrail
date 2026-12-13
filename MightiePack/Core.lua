@@ -242,6 +242,25 @@ function pkg.GetSettings()
   if type(MightiePackDB) ~= "table" then
     MightiePackDB = {}
   end
+  if MightiePackDB.modules ~= nil and type(MightiePackDB.modules) ~= "table" then
+    -- A non-table SUB-key gets the root's discipline (audit F6 /
+    -- Hark S3-08): keep the value under _corrupt, say so once, and
+    -- only then reset — the old shape replaced it silently and the
+    -- module toggles vanished without a trace. Kept values do not
+    -- nest: corrupting the same key twice overwrites the first
+    -- kept value (true at every _corrupt site; Ara's group-8 note).
+    local bad = MightiePackDB.modules
+    MightiePackDB.modules = {}
+    if type(MightiePackDB._corrupt) == "table" then
+      MightiePackDB._corrupt.modules = bad
+    elseif MightiePackDB._corrupt == nil then
+      MightiePackDB._corrupt = { modules = bad }
+    else
+      MightiePackDB._corrupt = { kept = MightiePackDB._corrupt, modules = bad }
+    end
+    pkg.Print("MightiePackDB.modules was not a table; the old value was kept under "
+      .. "MightiePackDB._corrupt.modules and the module toggles were reset.")
+  end
   if type(MightiePackDB.modules) ~= "table" then
     MightiePackDB.modules = {}
   end

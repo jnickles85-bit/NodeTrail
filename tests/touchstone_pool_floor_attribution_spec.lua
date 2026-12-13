@@ -233,7 +233,10 @@ local LINES = {
     "Durability 40 / 40", "Requires Level 35" },
   [9111] = { "Ring of the Archmage", "Finger", COMBINED:format(13),
     "Requires Level 30" },
-  [9112] = { "Band of the North", "Finger", "+15 Frost Resistance",
+  -- The near-miss spelling: the full "+15 Frost Resistance" became
+  -- placeable with audit S2-03's resistance clause (Dec 12, 2026);
+  -- D2's point is a line the parser cannot place at all.
+  [9112] = { "Band of the North", "Finger", "+15 Frost Resist",
     "Requires Level 30" },
   [9113] = { "Wolfsbane", "Two-Hand  Sword",
     "69 - 105 Damage  Speed 3.40", "(25.6 damage per second)",
@@ -486,7 +489,7 @@ FROST = false
 check(CA._poolFloorEntries("PALADIN", "ret", 40) == nil,
   "D2: an unplaceable stat line refuses the snapshot whole")
 check(diagHas("skipped — attribution incomplete")
-    and diagHas("could not be placed (+15 Frost Resistance)"),
+    and diagHas("could not be placed (+15 Frost Resist)"),
   "D2: the attempt line names the unplaced line (got: "
     .. tostring(CA._poolFloorDiag()) .. ")")
 

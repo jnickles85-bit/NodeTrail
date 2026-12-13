@@ -194,7 +194,15 @@ function T.ReadTotals(spec)
   local V = rawget(_G, "Verdict")
   if type(V) == "table" and type(V.playerDefenseSkill) == "function" then
     local ok, def = pcall(V.playerDefenseSkill)
-    if ok and num(def) and def > 0 then defense = def end
+    -- Through readOptional, like the fallbacks below (audit F10):
+    -- this read used num() alone, so a secret defense value passed
+    -- as a healthy number and satisfied a REQUIRED field while its
+    -- screened siblings refused. A secret read now falls through
+    -- to the UnitDefense shapes, and to no snapshot at all.
+    if ok then
+      local d = readOptional(def)
+      if d ~= nil and d > 0 then defense = d end
+    end
   end
   if defense == nil then
     local defFn = rawget(_G, "UnitDefense")
