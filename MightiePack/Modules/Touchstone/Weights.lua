@@ -934,9 +934,14 @@ SF.Weights = {
 		-- names a direction, not a weight, so that citation is RETIRED
 		-- on this table. What moved: DEF 0.4 -> 1.2, HIT 0.3 -> 0.8,
 		-- DODGE 0.4 -> 0.65, PARRY 0.3 -> 0.6, AGI 0.2 -> 0.35, STR
-		-- 0.5 -> 0.15, ARMOR 0.35 -> 0.08, WDN 3.0 -> 0, HP5 0.3 -> 0;
-		-- each carries its own DIRECTIONAL note below. STA 1.0, SPOW
-		-- and SPHOLY 0.8, BLOCK 0.5 and INT 0.2 stand. The schema has
+		-- 0.5 -> 0.15, WDN 3.0 -> 0, HP5 0.3 -> 0; each carries its
+		-- own DIRECTIONAL note below. STA 1.0, SPOW and SPHOLY 0.8,
+		-- BLOCK 0.5, INT 0.2 and ARMOR 0.35 stand. (This reprice's
+		-- first cut also dropped ARMOR to 0.08 as inert cleanup; the
+		-- premise was wrong — the reverse tier spends the price —
+		-- and the owner ruled the same day that the Dec 8, 2026
+		-- Sash/Chain reads stand, so the price stays 0.35. See the
+		-- ARMOR note below.) The schema has
 		-- no Expertise or Haste key, so neither is priced here; the
 		-- tier lists carry both.
 		tank = {
@@ -960,12 +965,22 @@ SF.Weights = {
 			-- mana price.
 			INT   = 0.2,
 			SPI   = 0,     -- absent from the pack (Neo's order keeps Spirit at 0)
-			-- DIRECTIONAL: the pack's armor 0.35, retired (Dec 13,
-			-- 2026) — cleanup of an inert value. Armor is exempt from
-			-- the weighted sum (card t_ea260b42) and decides at the
-			-- tier lists and the pool fence; 0.08 keeps the row from
-			-- leaking a per-point price into a future consumer.
-			ARMOR = 0.08,
+			-- DIRECTIONAL: 0.35 stands (Dec 13, 2026) — the pack's
+			-- own price, kept by the owner's ruling of the same day.
+			-- The price is LIVE for the reverse tier: its B-floor
+			-- gain counting spends weights, and at 0.35 an Armor
+			-- gain counts toward a lift against the losses this
+			-- table meets (the Jailer pair's Intellect loss sets a
+			-- 0.2 floor). It is inert only in the weighted sum,
+			-- where Armor is exempt (card t_ea260b42). This
+			-- reprice's first cut dropped it to 0.08 on the inert
+			-- premise; the cut stopped the Chain's lift from
+			-- firing and flipped the owner's Dec 8, 2026 ruled
+			-- Sash/Chain reads, and the owner ruled those reads
+			-- stand — so the price stays 0.35, and any future
+			-- change to it belongs to a reverse-tier audit, not a
+			-- cleanup.
+			ARMOR = 0.35,
 			-- DIRECTIONAL: 0.5 stands (Dec 13, 2026) — inside the
 			-- published range (ForeverUpgrades 0.6, Warcraftmaps 0.7),
 			-- a working mitigation price of its own.

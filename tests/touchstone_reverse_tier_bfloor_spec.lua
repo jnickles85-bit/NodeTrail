@@ -57,24 +57,38 @@
 -- Sections 1 fails on #211's head (the pair reads Trade-off there);
 -- sections 2–5 pass on both trees, as unchanged-behaviour pins must.
 --
--- RE-PINNED (Prot priorities Part 1, Dec 13, 2026). The Dec 13 package
--- moved the Jailer pair out of this tier's reach IN DUNGEON, for two
--- independent reasons, both pinned in section 1 as they now stand:
---   (i) the packs' new Dungeon list ranks Intellect eighth, not last,
---       so the pair's −9 Intellect (10.11% of its pool) is no minor
---       loss there — the walk's top-stat rule refuses it ("more than
---       a tenth") and the pair is a plain Trade-off before the
---       reverse tier is ever asked; and
+-- RE-PINNED, THEN RESTORED (Prot priorities Part 1, Dec 13, 2026).
+-- The Dec 13 package's first cut moved the Jailer pair out of this
+-- tier's reach IN DUNGEON, for two independent reasons:
+--   (i) the packs' new Dungeon list ranked Intellect eighth, not
+--       last, so the pair's −9 Intellect (10.11% of its pool) was
+--       no minor loss there — the walk's top-stat rule refused it
+--       ("more than a tenth") and the pair read a plain Trade-off
+--       before the reverse tier was ever asked; and
 --   (ii) PALADIN.tank's Armor price fell 0.35 -> 0.08, under the
---       B-floor the Intellect loss sets (min(0.2, 0.5) = 0.2), so an
---       Armor gain no longer counts toward the lift anywhere — on
---       the unchanged Raid list the pair reads Trade-off for this
---       reason alone.
--- The mechanism itself is unchanged, and section 1c pins it at the
--- current table where it still fires: on the Raid list with the
--- loss priced 0 (floor 0), the priced Armor gain (0.08 > 0) counts
--- again and the pair lifts to the same "Stamina & Armor" Upgrade.
--- Sections 2–5 are untouched and pass as before.
+--       B-floor the Intellect loss sets (min(0.2, 0.5) = 0.2), so
+--       an Armor gain no longer counted toward the lift anywhere —
+--       on the unchanged Raid list the pair read Trade-off for
+--       this reason alone.
+-- The owner ruled the same day (Dec 13, 2026, on Gemini Neon's
+-- advice) to KEEP his Dec 8, 2026 ruling on this pair: both causes
+-- were defects in the package, not a better truth about the gear.
+-- The Armor cut had been premised on the price being inert — false
+-- for this tier, which spends it — so ARMOR is reverted to 0.35;
+-- and Intellect on the Dungeon list moves to dead last, below
+-- Strength (both lead sources bury it for Protection — Maxroll
+-- below Agility, Wowhead last; the eighth-place slot was the
+-- reviewer's own deviation). The first correction stood it just
+-- above Strength, but this pair's −9 Intellect is forgiven only as
+-- a LAST-tier minor loss (Verdict.MINOR_LOSS_BOTTOM_TIERS = 1):
+-- second from the bottom, the walk still refused it and the pair
+-- never reached this tier — the reviewer had assumed lower tiers
+-- shared softer fence handling, the builder caught the miss, and
+-- the owner's Option A ruling of Dec 13, 2026 stood Intellect dead
+-- last, the exact tail the Raid list already ships. Section 1 pins the restored reads in Dungeon
+-- under both weight tables, and section 1c pins the restored read
+-- on the Raid list at the shipped table. The mechanism itself was
+-- never touched. Sections 2–5 are untouched and pass as before.
 --
 -- Run from the repo root:  lua5.1 tests/touchstone_reverse_tier_bfloor_spec.lua
 
@@ -121,24 +135,31 @@ local JEQ = { Stamina = 100, Armor = 800, Intellect = 50 }
 -- ===========================================================================
 -- 1. The Jailer pair, under both weight tables
 -- ===========================================================================
--- In Dungeon the pair no longer reaches the reverse tier (see the
--- RE-PINNED note in the header): the walk refuses the Intellect loss
--- itself, under both floor inputs, because the loss's size — not its
--- price — is what the top-stat rule weighs.
+-- Restored by the Dec 13, 2026 ruling (see the header note): with
+-- Intellect at the bottom of the Dungeon list the pair's −9
+-- Intellect is a minor loss again, the pair reaches the reverse
+-- tier, and at ARMOR 0.35 the Armor gain clears the 0.2 floor the
+-- Intellect loss sets — the lift fires, as it did before the
+-- package's first cut.
 local function jailer(label)
   local v, r, d = V.orderVerdict(JCAND, JEQ, JSPEC, nil, JPROF, nil, JPOOL)
-  check(v == "TRADE_OFF",
-    label .. ": the Jailer pair is a Trade-off in Dungeon now (got "
-      .. tostring(v) .. ")")
-  check(type(d) == "table" and d.decidedBy == "Stamina",
-    label .. ": decidedBy names Stamina alone (got "
+  check(v == "UPGRADE",
+    label .. ": the Jailer pair is an Upgrade (got " .. tostring(v) .. ")")
+  check(type(d) == "table" and d.decidedBy == "Stamina & Armor",
+    label .. ": decidedBy names both counted gains (got "
       .. tostring(type(d) == "table" and d.decidedBy or nil) .. ")")
   check(type(r) == "string"
-      and r:find("the top-stat rule does not forgive it", 1, true) ~= nil,
-    label .. ": the reason names the walk's refusal (got: "
-      .. tostring(r) .. ")")
-  check(type(d) == "table" and d.reverseTierLifted == nil,
-    label .. ": no lift — the reverse tier was never asked")
+      and r:find("decided by Stamina & Armor", 1, true) ~= nil,
+    label .. ": the reason names both gains (got: " .. tostring(r) .. ")")
+  check(type(d) == "table" and d.reverseTiered == nil,
+    label .. ": no reverse-tier demotion mark")
+  check(type(d) == "table" and type(d.reverseTierLifted) == "table",
+    label .. ": the detail credits the lift")
+  -- The row headline composes as "Upgrade: decided by " ..
+  -- rowLabel(decidedBy) .. "." and rowLabel is orderStatLabel: the
+  -- joined name must pass through it untouched.
+  check(V.orderStatLabel("Stamina & Armor") == "Stamina & Armor",
+    label .. ": the joined name survives the row label verbatim")
 end
 
 jailer("1a (Dec 13 weights, INT 0.2)")
@@ -155,26 +176,36 @@ jailer("1b (base-table floor input, INT 0)")
 store.Weights.PALADIN.tank = savedTank
 
 -- ===========================================================================
--- 1c. The mechanism at the current table, on the Raid list
+-- 1c. The restored read on the Raid list, at the shipped table
 -- ===========================================================================
--- The Raid list is unchanged by the Dec 13 package, so the pair still
--- reaches the reverse tier there. At the shipped table the lift does
--- NOT fire: the Armor gain (0.08) sits under the floor the Intellect
--- loss sets (0.2) — cause (ii) of the header note, isolated. With
--- the loss priced 0 the floor is 0, the priced Armor gain counts,
--- and the pair lifts to the Upgrade this section pinned before the
--- reprice — the B-floor sum, its sentence and its lift mark intact.
+-- The Raid list was never changed by the Dec 13 package; the pair's
+-- Raid read flipped on the Armor price alone (cause (ii) of the
+-- header note) and the revert restores it: at the shipped table the
+-- Armor gain (0.35) clears the floor the Intellect loss sets (0.2)
+-- and the pair lifts — no substitution needed. The INT 0 run keeps
+-- the both-tables proof on this list too.
 do
   local RSPEC = { class = "PALADIN", weightsKey = "prot", role = "spell",
     clientRole = "TANK", level = 41, context = "raid" }
   local RPROF = V.profileFor(RSPEC)
   local v, r, d = V.orderVerdict(JCAND, JEQ, RSPEC, nil, RPROF, nil, JPOOL)
-  check(v == "TRADE_OFF",
-    "1c (raid, shipped table): the pair is a Trade-off — the Armor gain "
-      .. "no longer counts at the 0.2 floor (got " .. tostring(v) .. ")")
-  check(type(d) == "table" and d.decidedBy == "Stamina"
-      and d.reverseTierLifted == nil,
-    "1c (raid, shipped table): decided by Stamina alone, no lift")
+  check(v == "UPGRADE",
+    "1c (raid, shipped table): the Jailer pair is an Upgrade again — "
+      .. "the Armor revert restored the lift (got " .. tostring(v) .. ")")
+  check(type(d) == "table" and d.decidedBy == "Stamina & Armor",
+    "1c (raid, shipped table): decidedBy names both counted gains (got "
+      .. tostring(type(d) == "table" and d.decidedBy or nil) .. ")")
+  check(type(r) == "string"
+      and r:find("decided by Stamina & Armor", 1, true) ~= nil,
+    "1c (raid, shipped table): the reason names both gains (got: "
+      .. tostring(r) .. ")")
+  check(type(d) == "table" and d.reverseTiered == nil,
+    "1c (raid, shipped table): no reverse-tier demotion mark")
+  check(type(d) == "table" and type(d.reverseTierLifted) == "table",
+    "1c (raid, shipped table): the detail credits the lift")
+  check(V.orderStatLabel("Stamina & Armor") == "Stamina & Armor",
+    "1c (raid, shipped table): the joined name survives the row label "
+      .. "verbatim")
   local copy0 = {}
   for k, val in pairs(store.Weights.PALADIN.tank) do copy0[k] = val end
   copy0.INT = 0
@@ -195,11 +226,6 @@ do
     "1c (raid, INT 0): no reverse-tier demotion mark")
   check(type(d0) == "table" and type(d0.reverseTierLifted) == "table",
     "1c (raid, INT 0): the detail credits the lift")
-  -- The row headline composes as "Upgrade: decided by " ..
-  -- rowLabel(decidedBy) .. "." and rowLabel is orderStatLabel: the
-  -- joined name must pass through it untouched.
-  check(V.orderStatLabel("Stamina & Armor") == "Stamina & Armor",
-    "1c (raid, INT 0): the joined name survives the row label verbatim")
 end
 
 -- ===========================================================================

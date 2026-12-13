@@ -219,7 +219,7 @@ Protection paladin's damage and threat are almost all Holy and scale off spell
 power (Consecration, Judgement, Holy Strike, Holy Shield, Seal of Fury,
 Retribution Aura): Stamina 1.0, Defense 1.2, Spell Power and Holy Power 0.8,
 Hit 0.8, Dodge 0.65, Parry 0.6, Block 0.5, Agility 0.35, Intellect 0.2,
-Strength 0.15, Armor 0.08, weapon damage and HP5 0. Defense stands at the
+Strength 0.15, Armor 0.35, weapon damage and HP5 0. Defense stands at the
 published floor (ForeverUpgrades and the WoWForeverBiSList EP set print
 1.2–1.74), not zeroed: Weights carries one table for all levels, and the tier
 lists carry the endgame caps themselves (435 dungeon, 440 raid) as caps
@@ -237,7 +237,11 @@ the WoWForeverBiSList EP sets publish the numbers) found the Dec 6 table's
 Defense, Hit, Dodge, Parry and Agility far below every published set, its HP5
 priced by no source, and its Blizzard Nov 17 citation unable to carry any
 number — the note names a direction, not a weight, so that citation is retired
-on this table. Defense takes the published floor with no rescale (pre-cap
+on this table. Armor keeps the Dec 6 table's 0.35: the reprice's first cut
+dropped it to 0.08 as inert cleanup, but the premise was wrong — the reverse
+tier's B-floor gain counting spends the price — and the cut flipped the
+owner's Dec 8, 2026 ruled Sash/Chain reads, so the owner's Dec 13, 2026
+ruling kept 0.35. Defense takes the published floor with no rescale (pre-cap
 crit immunity is a binary threshold — Gemini Neon's ruling, adopted by the
 owner); Dodge, Parry and Agility are DIRECTIONAL rescaled values (the Dec 1,
 2026 Stamina change, 10 → 15 health per point, and the lead guides' own
@@ -322,8 +326,21 @@ selection: at the pin, Dungeon and Raid read the same endgame list. The
 dungeon order is Wowhead's Balanced list (the pack's own endgame list, which
 the Raid context still reads) adapted to level-62 dungeon bosses: Stamina >
 Spell Power > Hit (to 6% total) > Defense (to 435) > Armor > Block Chance >
-Expertise (to 6.5%) > Intellect > Agility > Defense (after 435) > Parry /
-Dodge (tied) > Crit > Hit (to 11% total) > Haste > Strength. Defense stands
+Expertise (to 6.5%) > Agility > Defense (after 435) > Parry /
+Dodge (tied) > Crit > Hit (to 11% total) > Haste > Strength > Intellect.
+Intellect stands dead last, below Strength — the exact tail of Wowhead's
+Balanced list and of the shipped Raid list. Both lead sources bury it for
+Protection (Maxroll below Agility, Wowhead last), and the review's first
+draft, which stood it eighth, was the reviewer's own deviation. The
+owner's first correction stood it just above Strength, but that failed
+its acceptance drive: the walk's minor-loss relief forgives a loss only
+on a profile's last tier (`Verdict.MINOR_LOSS_BOTTOM_TIERS = 1`), so the
+Dec 8, 2026 ruled Sash/Chain reads restored only when the owner's
+Option A ruling of Dec 13, 2026 stood Intellect dead last — the reviewer
+had assumed lower tiers shared softer fence handling, and the builder
+caught the miss. A bundled bottom tier tying Intellect with Strength
+(Option B) was considered and parked as a possible future follow-up for
+Dungeon and Raid together. Defense stands
 twice, as on the Balanced list; the walk's window clamp judges a swap at the
 pre-cap position whenever either side of it is below the cap and at the
 post-cap position only when both sides stay capped, so a swap can never

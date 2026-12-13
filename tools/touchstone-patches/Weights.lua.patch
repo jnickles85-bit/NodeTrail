@@ -40,8 +40,12 @@
 # speaks), DODGE 0.4 -> 0.65 / PARRY 0.3 -> 0.6 / AGI 0.2 -> 0.35
 # (DIRECTIONAL: rescaled for the Dec 1 Stamina change, 10 -> 15
 # health per point, and the lead guides' own placement), STR 0.5 ->
-# 0.15 (Wowhead: "rather lackluster"), ARMOR 0.35 -> 0.08 and WDN
-# 3.0 -> 0 and HP5 0.3 -> 0 (inert or unsourced cleanup). The Dec 6
+# 0.15 (Wowhead: "rather lackluster"), WDN 3.0 -> 0 and HP5 0.3 -> 0
+# (unsourced cleanup). ARMOR stays 0.35: this reprice's first cut
+# dropped it to 0.08 on the premise the price was inert, but the
+# reverse tier's B-floor gain counting spends it, the cut flipped
+# the owner's Dec 8, 2026 ruled Sash/Chain reads, and the owner's
+# Dec 13, 2026 ruling reverted it the same day. The Dec 6
 # table's Blizzard Nov 17 citation is retired on this table: the note
 # names a direction, not a weight. STA 1.0, SPOW/SPHOLY 0.8, BLOCK
 # 0.5 and INT 0.2 stand. No other table changes.
@@ -68,7 +72,7 @@
  --
  --   SPHOLY — holy damage. 0 EVERYWHERE: no pack in the quote prices a holy
  --          damage term, and review X1 leaves the per-spec call open ("Ret
-@@ -881,19 +897,79 @@
+@@ -881,19 +897,94 @@
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -112,9 +116,14 @@
 +		-- names a direction, not a weight, so that citation is RETIRED
 +		-- on this table. What moved: DEF 0.4 -> 1.2, HIT 0.3 -> 0.8,
 +		-- DODGE 0.4 -> 0.65, PARRY 0.3 -> 0.6, AGI 0.2 -> 0.35, STR
-+		-- 0.5 -> 0.15, ARMOR 0.35 -> 0.08, WDN 3.0 -> 0, HP5 0.3 -> 0;
-+		-- each carries its own DIRECTIONAL note below. STA 1.0, SPOW
-+		-- and SPHOLY 0.8, BLOCK 0.5 and INT 0.2 stand. The schema has
++		-- 0.5 -> 0.15, WDN 3.0 -> 0, HP5 0.3 -> 0; each carries its
++		-- own DIRECTIONAL note below. STA 1.0, SPOW and SPHOLY 0.8,
++		-- BLOCK 0.5, INT 0.2 and ARMOR 0.35 stand. (This reprice's
++		-- first cut also dropped ARMOR to 0.08 as inert cleanup; the
++		-- premise was wrong — the reverse tier spends the price —
++		-- and the owner ruled the same day that the Dec 8, 2026
++		-- Sash/Chain reads stand, so the price stays 0.35. See the
++		-- ARMOR note below.) The schema has
 +		-- no Expertise or Haste key, so neither is priced here; the
 +		-- tier lists carry both.
  		tank = {
@@ -144,12 +153,22 @@
 +			-- mana price.
 +			INT   = 0.2,
 +			SPI   = 0,     -- absent from the pack (Neo's order keeps Spirit at 0)
-+			-- DIRECTIONAL: the pack's armor 0.35, retired (Dec 13,
-+			-- 2026) — cleanup of an inert value. Armor is exempt from
-+			-- the weighted sum (card t_ea260b42) and decides at the
-+			-- tier lists and the pool fence; 0.08 keeps the row from
-+			-- leaking a per-point price into a future consumer.
-+			ARMOR = 0.08,
++			-- DIRECTIONAL: 0.35 stands (Dec 13, 2026) — the pack's
++			-- own price, kept by the owner's ruling of the same day.
++			-- The price is LIVE for the reverse tier: its B-floor
++			-- gain counting spends weights, and at 0.35 an Armor
++			-- gain counts toward a lift against the losses this
++			-- table meets (the Jailer pair's Intellect loss sets a
++			-- 0.2 floor). It is inert only in the weighted sum,
++			-- where Armor is exempt (card t_ea260b42). This
++			-- reprice's first cut dropped it to 0.08 on the inert
++			-- premise; the cut stopped the Chain's lift from
++			-- firing and flipped the owner's Dec 8, 2026 ruled
++			-- Sash/Chain reads, and the owner ruled those reads
++			-- stand — so the price stays 0.35, and any future
++			-- change to it belongs to a reverse-tier audit, not a
++			-- cleanup.
++			ARMOR = 0.35,
 +			-- DIRECTIONAL: 0.5 stands (Dec 13, 2026) — inside the
 +			-- published range (ForeverUpgrades 0.6, Warcraftmaps 0.7),
 +			-- a working mitigation price of its own.
@@ -157,7 +176,7 @@
  			-- card t_795eee9e: priced from its own pack (paladin-prot.survival)
  			-- DIRECTIONAL: "Precision: Now increases chance for all spells and
  			-- attacks to hit ... including the taunt from Seal of Fury's Judgement"
-@@ -926,29 +1002,79 @@
+@@ -926,29 +1017,79 @@
  			-- path; this card's first cut claimed neither moved a weapon verdict,
  			-- and measurement retired that half too.
  			-- | review item 6 (PALADIN / Protection: "HIT ... Up from 0")
@@ -249,7 +268,7 @@
  		},
  	},
  	-- ── SHAMAN ──────────────────────────────────────────────────────────────
-@@ -1111,9 +1237,9 @@
+@@ -1111,9 +1252,9 @@
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -262,7 +281,7 @@
  		},
  	},
  	-- ── DRUID ───────────────────────────────────────────────────────────────
-@@ -1308,9 +1434,9 @@
+@@ -1308,9 +1449,9 @@
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -275,7 +294,7 @@
  		},
  		-- presets['priest-shadow'].dps — BRIDGED, for BALANCE (card t_0e5381e1,
  		-- the owner's one exception: "Leave Balance on the order fallback, or
-@@ -1574,9 +1700,9 @@
+@@ -1574,9 +1715,9 @@
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
