@@ -27,7 +27,7 @@ WARRIOR
 ====================================================
 Arms (2H): Weapon DPS > Hit 8% > Expertise 6.5% > Crit > Strength > Haste > Agility > Attack Power > Stamina
   Notes: rage comes from weapon speed, not damage. Crits give extra rage and feed Deep Wounds and Impale. Weaponmaster bonus is only a tiebreaker. Method skips Expertise: Hit > Crit > Haste > Str.
-Fury (dual wield): Weapon DPS (main hand first) > Hit 8% > Expertise 6.5% > Crit > Strength > Haste ≈ Agility ≈ AP ≈ extra Hit (toward 27%)
+Fury (dual wield): Weapon DPS (main hand first) > Hit 8% > Expertise 6.5% > Crit > Strength > Haste ≈ Agility ≈ AP ≈ extra Hit (toward 27%) > Stamina
   Notes: Furious Precision adds 10% off-hand hit, so 17% from gear stops off-hand misses. Crit drives rage and Flurry.
 Protection: Stamina ≈ Defense 440 ≈ Hit 8% ≈ Expertise 6.5% (these four are always at the top; sources order them differently) > Armor > Agility / Crit > Strength > Expertise to 14% > Parry / Dodge / Block Value
   Notes: for dungeons or threat problems, move Expertise, Hit and Strength up. Defensive Stance +80% threat, Defiance +20%. Shield Slam scales with Block Value.
@@ -43,7 +43,7 @@ Protection (leveling — Neo amendment, Dec 6, 2026): Stamina > Spell Power > We
   Notes: amendment (Mightie, Dec 6, 2026): for LEVELING only, this line supersedes the Protection line above as the source of the pack's Protection leveling list. The order is Neo's Forever Protection paladin research (build 71309); Blizzard's Nov 17, 2026 Soulforge hotfix note supports Spell Power as the tank's primary damage and threat stat. Spirit is dead for Protection — mana comes from Shield Specialization block procs — so Spirit is not on the line. Endgame lists are unchanged.
 Protection (leveling — Dec 13, 2026 amendment): Stamina > Spell Power > Defense > Armor > Hit 5% > Block Chance > Expertise 6.5% > Intellect > Parry / Dodge > Agility > Crit > Haste > Strength / Weapon Damage
   Notes: amendment (Mightie, Dec 13, 2026): for LEVELING only, this line supersedes the Dec 6, 2026 amendment line above as the source of the pack's Protection leveling list. The order is the Dec 13, 2026 Prot priorities review — Wowhead's and Maxroll's Forever Protection guides lead, the published weight sets (ForeverUpgrades, WoWForeverBiSList EP) corroborate — with Gemini Neon's rulings on the owner's questions, adopted by the owner the same day. Defense stands third and FLAT: one position, no cap chase while leveling (the 440 the generator puts on its tier is the doc's standing Defense cap, inert below 60). Armor is ranked now (Maxroll's defensive leveling list puts it third; the Dec 6 line did not name it). Expertise holds its place across the whole 1-60 range — a no-op where no item carries it. Strength and Weapon Damage drop to the bottom, tied: no lead source ranks either for Protection leveling. Spirit, Healing Power and HP5 stay unranked.
-Retribution (2H): Weapon damage > Hit 8% > Expertise 6.5% > Strength ≈ Spell Power > Intellect > Crit > Agility / AP
+Retribution (2H): Weapon damage > Hit 8% > Expertise 6.5% > Strength ≈ Spell Power > Intellect > Crit > Agility / AP > Stamina
   Notes: hybrid. Swings and Seal of Command scale with Strength. Judgement, Hammer of Wrath and Seals scale with Spell Power. Champion of the Light converts 60% of Intellect to Spell Power. A missed or dodged swing can't trigger a Seal. Use a slow 2H for Seal of Command. Shockadin build: Weapon DPS > Hit 8% > Spell Power > Crit > Expertise 6.5%.
 
 ====================================================
@@ -53,13 +53,13 @@ Beast Mastery: Ranged weapon damage > Hit 8% (all from gear) > Agility > Crit > 
   Notes: the pet copies 100% of your crit but only 10% of your AP. Intellect works through Careful Aim at about half the value of Agility. Expertise does nothing for shots.
 Marksmanship: Ranged weapon damage (slow is better) > Hit 8% > Agility > Crit > Intellect > Attack Power > Stamina
   Notes: Mortal Shots makes crits hit for 230%. Aimed Shot is baseline.
-Survival (melee weave): Weapon damage (slow 2H plus ranged) > Hit 8% (Surefooted gives 3%) > Agility > Intellect > Crit > Attack Power > Strength > Expertise 6.5%
+Survival (melee weave): Weapon damage (slow 2H plus ranged) > Hit 8% (Surefooted gives 3%) > Agility > Intellect > Crit > Attack Power > Strength > Expertise 6.5% > Stamina
   Notes: Survival is a melee spec in Forever, so Expertise counts. Don't chase 27%.
 
 ====================================================
 ROGUE
 ====================================================
-Assassination: Dagger damage (both) > Hit 8% (Precision gives 3%) > Expertise 6.5% > Hit up to 17% (poisons use spell hit) > Agility > Crit > Strength / AP
+Assassination: Dagger damage (both) > Hit 8% (Precision gives 3%) > Expertise 6.5% > Hit up to 17% (poisons use spell hit) > Agility > Crit > Strength / AP > Stamina
   Notes: a Mutilate crit gives a bonus combo point (Seal Fate).
 Combat: Main-hand weapon damage > Hit 8% > Expertise 6.5% (Weapon Expertise talent gives 2%) > Agility > Crit > Hit past 8% (white hits only, up to 27%) > Strength / AP > Stamina
   Notes: Haste gives no energy. The Nov 20 Blade Flurry hotfix didn't change stat values.
@@ -81,7 +81,7 @@ SHAMAN
 ====================================================
 Elemental: Hit 17% (Tidal Focus gives 5%, so 12% from gear) > Spell Power > Crit > Nature damage > Intellect > MP5 > Spirit > Stamina
   Notes: Elemental Fury makes crits deal 200%. Water Shield returns mana on spell crits. Haste is strong but rare.
-Enhancement (2H, no dual wield in Forever): Weapon DPS (slow 2H, 3.3-3.8 speed) > Hit 8% > Expertise 6.5% > Strength ≈ Crit > Intellect > Attack Power > Agility > Spell Power
+Enhancement (2H, no dual wield in Forever): Weapon DPS (slow 2H, 3.3-3.8 speed) > Hit 8% > Expertise 6.5% > Strength ≈ Crit > Intellect > Attack Power > Agility > Spell Power > Stamina
   Notes: updated after the Nov 10-13 hotfixes. Mental Dexterity was cut to 100% of Intellect as AP, so Strength now beats Intellect.
 Restoration: Healing Power > Crit > Intellect > Spirit > MP5 > Haste > Stamina
   Notes: crit heals refill mana through Water Shield and add armor through Ancestral Healing. Mindfulness keeps 50% of Spirit regen.
@@ -112,7 +112,7 @@ DRUID
 ====================================================
 Balance: Hit 17% (Nature's Reach gives 4%) > Spell Power (generic > Arcane > Nature) > Crit > Haste > Spell Piercing > Intellect > Spirit / MP5 > Stamina
   Notes: a missed Wrath gives no Eclipse charges. Vengeance doubles crit damage. Icy Veins ranks Crit above Spell Power.
-Feral Cat: Weapon DPS (speed doesn't matter) > Hit 8% (Nature's Reach gives 4%) > Expertise 6.5% > Crit > Agility ≈ Strength > Attack Power > Haste > Intellect / Spirit > Stamina
+Feral Cat: Weapon DPS (speed doesn't matter) > Hit 8% (Nature's Reach gives 4%) > Expertise 6.5% > Crit > Agility ≈ Strength > Attack Power / Feral AP > Haste > Intellect / Spirit > Stamina
   Notes: cat damage now comes from your weapon. Shred hits for 200%, Ravage for 435%. Crit triggers Blood Frenzy for an extra combo point.
 Feral Bear (tank):
   Survival: Armor ≈ Stamina > Defense 440 > Agility > Dodge (armor cap 17,265)
