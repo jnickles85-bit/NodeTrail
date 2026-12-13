@@ -209,7 +209,7 @@ finer-grained than "the scan finished".
 
 ---
 
-## 5. The Protection paladin weight table is repriced for the Forever client — **permanent, by owner decision (2026-12-06)**
+## 5. The Protection paladin weight table is repriced for the Forever client — **permanent, by owner decision (2026-12-06; repriced again 2026-12-13)**
 
 **What differs.** `Weights.lua`'s `PALADIN.tank` table (the transferred
 `presets['paladin-prot'].survival`). The pin prices a Classic-era survival shape —
@@ -217,28 +217,34 @@ Defense 1.3 on top, Dodge 1.1, Parry 0.9, and spell power, Intellect, Agility an
 weapon damage all at 0. The pack prices the table for this client, where a
 Protection paladin's damage and threat are almost all Holy and scale off spell
 power (Consecration, Judgement, Holy Strike, Holy Shield, Seal of Fury,
-Retribution Aura): Stamina 1.0, Spell Power and Holy Power 0.8, Strength and
-Block 0.5, Defense and Dodge 0.4, Armor 0.35, Hit, Parry and HP5 0.3, Agility
-and Intellect 0.2, weapon damage 3.0 (half of Retribution's 6.0 — a tank's
-weapon is the smaller half of its threat). Defense is demoted, not zeroed:
-Weights carries one table for all levels, and endgame Protection still climbs
-to the 440 cap, which the tier lists carry as a cap rather than a weight.
+Retribution Aura): Stamina 1.0, Defense 1.2, Spell Power and Holy Power 0.8,
+Hit 0.8, Dodge 0.65, Parry 0.6, Block 0.5, Agility 0.35, Intellect 0.2,
+Strength 0.15, Armor 0.08, weapon damage and HP5 0. Defense stands at the
+published floor (ForeverUpgrades and the WoWForeverBiSList EP set print
+1.2–1.74), not zeroed: Weights carries one table for all levels, and the tier
+lists carry the endgame caps themselves (435 dungeon, 440 raid) as caps
+rather than weights.
 
 | question | pin | pack |
 |---|---|---|
 | does a Protection paladin's +spell-power piece score as a gain anywhere the pack prices? | no — SPOW and SPHOLY are 0 | yes — both 0.8, second only to Stamina |
 | which word tops the tank table? | Defense (1.3) | Stamina (1.0) |
-| what is the tank weapon path's dominance vocabulary? | Strength, Stamina, Hit, HP5, Defense, Dodge, Parry | those, plus Agility, Intellect, WeaponDps, HolyPower, SpellPower |
+| what is the tank weapon path's dominance vocabulary? | Strength, Stamina, Hit, HP5, Defense, Dodge, Parry | Strength, Agility, Stamina, Intellect, Hit, Defense, Dodge, Parry, HolyPower, SpellPower |
 
-**Why it is deliberate, not stale.** Blizzard's Nov 17 hotfix note on the
-Soulforge set says it is "leaning more into Paladin tanks favoring Spell Power
-as their primary stat", and the order the table now follows is Neo's Forever
-research (build 71309): Stamina > Spell Power > weapon damage / Strength
-(early) > Block > Hit / Agility > Intellect (pool) > Defense (tiebreaker while
-leveling). Every key the reprice moved is declared in the table's `directional`
-set with a DIRECTIONAL note, the convention HIT's override established, and the
-table's `source` string names the overrides as NOT sourced from the pack. No
-other table in the file changes.
+**Why it is deliberate, not stale.** The Dec 13, 2026 Prot priorities review
+(Wowhead's and Maxroll's Forever Protection guides lead; ForeverUpgrades and
+the WoWForeverBiSList EP sets publish the numbers) found the Dec 6 table's
+Defense, Hit, Dodge, Parry and Agility far below every published set, its HP5
+priced by no source, and its Blizzard Nov 17 citation unable to carry any
+number — the note names a direction, not a weight, so that citation is retired
+on this table. Defense takes the published floor with no rescale (pre-cap
+crit immunity is a binary threshold — Gemini Neon's ruling, adopted by the
+owner); Dodge, Parry and Agility are DIRECTIONAL rescaled values (the Dec 1,
+2026 Stamina change, 10 → 15 health per point, and the lead guides' own
+placement). Every key the reprice moved is declared in the table's
+`directional` set with a DIRECTIONAL note, the convention HIT's override
+established, and the table's `source` string names the overrides as NOT
+sourced from the pack. No other table in the file changes.
 
 **Where it lives.** `Weights.lua.patch` — the `PALADIN.tank` table only. The
 fixture that pins it is `tests/touchstone_prot_paladin_reprice_spec.lua`: the
@@ -251,7 +257,7 @@ whose reads the reprice does not move).
 this client, or the owner ruling the pack's prices wrong. Until then the
 pack's table stands.
 
-## 6. The Protection paladin leveling list follows Neo's order, not the compiled sheet's — **permanent, by owner decision (2026-12-06)**
+## 6. The Protection paladin leveling list follows the owner's amendment lines, not the compiled sheet's — **permanent, by owner decision (2026-12-06, amended 2026-12-13)**
 
 **What differs.** The `leveling` list nested in the three PALADIN Protection
 packs (`prot`, `prot_defensive`, `prot_offensive` — one record in
@@ -263,30 +269,30 @@ levels, where no character is near 440, every +Defense point outranked Stamina
 and Spell Power on the shipped path (the order profiles lead armour verdicts;
 the Protection weight reprice in `Weights.lua` moved none of them). The record
 now points at the sheet's Protection *leveling amendment* line (added to the
-sheet Dec 6, 2026), which carries Neo's Forever Protection paladin leveling
-order (research on build 71309):
+sheet Dec 6, 2026; superseded by the amendment line of Dec 13, 2026), which
+carries the Dec 2026 Prot priorities review's leveling order:
 
 | question | compiled sheet line (before) | amendment line (now) |
 |---|---|---|
 | what tops the Protection leveling list? | Defense (capped 440) | Stamina |
 | where does Spell Power rank? | third, behind Defense and Stamina | second |
-| where does Defense rank? | first | last — tiebreaker only while leveling, still capped at 440 |
+| where does Defense rank? | first | third, and FLAT — one position, no cap chase while leveling; still capped at 440 by the sheet's standing rule |
 | is Spirit ranked? | no | no — dead for Protection (mana comes from Shield Specialization block procs) |
-| is Armor ranked? | yes, tied with Block Chance | no — the amendment does not name it, so it is unranked while leveling |
+| is Armor ranked? | yes, tied with Block Chance | yes — fourth (Maxroll's defensive leveling list ranks it third) |
 
-The full order as encoded: Stamina > Spell Power > Weapon Damage / Strength
-(tied) > Block Chance > Hit (the doc's 5% same-level melee cap) > Agility >
-Intellect > Defense (440 cap). Two of the amendment's own notes ride in the
-line as notes only — weapon damage and Strength *lead* at levels 1–19, and
-Block Chance is a damage stat from 40 — because the tier format has no
-level-band field; they do not change the ranking at other levels. Hit stands
-alone ahead of Agility rather than tied with it: a capped stat tied with
-others takes its own tier under the generator's standing rule.
+The full order as encoded: Stamina > Spell Power > Defense > Armor > Hit
+(the doc's 5% same-level melee cap) > Block Chance > Expertise (6.5%) >
+Intellect > Parry / Dodge (tied) > Agility > Crit > Haste > Strength / Weapon
+Damage (tied, bottom). Hit stands alone ahead of Armor's neighbours rather
+than tied with them: a capped stat tied with others takes its own tier under
+the generator's standing rule.
 
-**Why it is deliberate, not stale.** The owner's ruling (Dec 6, 2026), on Neo's
-research and Blizzard's Nov 17, 2026 Soulforge hotfix note ("leaning more into
-Paladin tanks favoring Spell Power as their primary stat for dealing damage").
-The record is marked DIRECTIONAL in its order note and in the emitted source
+**Why it is deliberate, not stale.** The owner's rulings (Dec 6, 2026, then
+Dec 13, 2026 on the Prot priorities review: Wowhead's and Maxroll's Forever
+Protection guides lead, the published weight sets corroborate, Gemini Neon
+ruled the open questions — Defense flat at third with no cap chase while
+leveling, Expertise holding its place across the whole 1–60 range). The
+record is marked DIRECTIONAL in its order note and in the emitted source
 string, the convention the weight tables' directional overrides use. Holy and
 Retribution keep their own leveling lists (the sheet's Holy and Retribution
 lines); no other class's list changes, and the StatOrders register is
@@ -302,9 +308,50 @@ by `tools/gen_wowhead_priorities.py`; the vendored diff rides
 leveling pairs through the shipped path, the leveling-to-dungeon handoff, and
 the Holy/Retribution lists' unchanged sequences.
 
-**What it would take to retire.** The owner ruling Neo's order wrong for
-leveling, or the sheet's compiled line being revised to match (the record
+**What it would take to retire.** The owner ruling the review's order wrong
+for leveling, or the sheet's compiled line being revised to match (the record
 then points back at the compiled line and this entry goes).
+
+## 7. Protection paladin carries a Dungeon-context list — **permanent, by owner decision (2026-12-13)**
+
+**What differs.** The three PALADIN Protection packs (`prot`, `prot_defensive`,
+`prot_offensive`) each carry a nested `dungeon` order, selected by
+`Verdict.dungeonListFor` when the Context setting is Dungeon, at any level. No
+other pack in the generated region has one, and upstream has no such
+selection: at the pin, Dungeon and Raid read the same endgame list. The
+dungeon order is Wowhead's Balanced list (the pack's own endgame list, which
+the Raid context still reads) adapted to level-62 dungeon bosses: Stamina >
+Spell Power > Hit (to 6% total) > Defense (to 435) > Armor > Block Chance >
+Expertise (to 6.5%) > Intellect > Agility > Defense (after 435) > Parry /
+Dodge (tied) > Crit > Hit (to 11% total) > Haste > Strength. Defense stands
+twice, as on the Balanced list; the walk's window clamp judges a swap at the
+pre-cap position whenever either side of it is below the cap and at the
+post-cap position only when both sides stay capped, so a swap can never
+quietly drop the tank under crit immunity.
+
+| question | pin | pack |
+|---|---|---|
+| does the Dungeon context have its own Protection list? | no — Dungeon reads the raid list | yes — the Balanced list adapted at the level-62 caps (435 / 6% / 11%) |
+| what Defense cap does a dungeon verdict use? | 440 | 435 |
+
+**Why it is deliberate, not stale.** No source publishes a dungeon-only
+ordered list (the Dec 13, 2026 research says so plainly); the level-62 caps
+are Wowhead's own cap-table figures, and the placement changes are the
+review's rulings (Gemini Neon, adopted by the owner). The record is marked
+DIRECTIONAL in its order note and source string.
+
+**Where it lives.** `data/dungeon_stat_priorities.json` (one record, emitted
+into all three Protection packs by `tools/gen_wowhead_priorities.py`) and
+`Verdict.dungeonListFor` beside the leveling selection; the vendored diff
+rides `ChestAdvisor__Verdict.lua.patch`. The fixture that pins it is
+`tests/touchstone_prot_dungeon_order_spec.lua`: the encoded order, the
+context resolution, representative pairs in Dungeon against their Raid
+reads, and the cap-aware Defense drives (under-cap, both-capped, and the
+444 → 436 straddle at the raid cap).
+
+**What it would take to retire.** A published dungeon-only Protection list
+the owner adopts (the record then re-sources to it), or the owner ruling the
+adaptation wrong.
 
 ---
 

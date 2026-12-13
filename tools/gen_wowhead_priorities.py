@@ -16,6 +16,14 @@ Defense carry the doc's caps (Mightie, 2026-11-30). The Icy Veins page (or
 Mobalytics for Warlock) each list first came from stays recorded as its
 original source.
 
+data/dungeon_stat_priorities.json adds a nested Dungeon-context list to
+each pack it names (Mightie, Dec 13, 2026). No source publishes a
+dungeon-only ordered list, so there is no order doc: the record itself is
+the source of record, its caps are spelled out per tier, and its
+orderVerbatim is checked against its tiers on every run. Only Protection
+Paladin carries one today — its Wowhead Balanced list adapted to
+level-62 dungeon bosses.
+
 The marked region in MightiePack/Modules/Touchstone/ChestAdvisor/Verdict.lua
 is replaced in place. Do not hand-edit that region.
 """
@@ -30,6 +38,7 @@ ROOT = Path(__file__).resolve().parents[1]
 JSON_PATH = ROOT / "data" / "wowhead_stat_priorities.json"
 CAVEATS_PATH = ROOT / "data" / "wowhead_profile_caveats.json"
 LEVELING_PATH = ROOT / "data" / "leveling_stat_priorities.json"
+DUNGEON_PATH = ROOT / "data" / "dungeon_stat_priorities.json"
 VERDICT_PATH = ROOT / "MightiePack" / "Modules" / "Touchstone" / "ChestAdvisor" / "Verdict.lua"
 
 START = "-- <wowhead-priorities-start>"
@@ -1008,7 +1017,124 @@ def emit_leveling(display: str, rec: dict, class_name: str, profile_kind: str) -
     return "\n".join(lines)
 
 
-def emit_profile(key: str, display: str, rec: dict, tiers: list[dict], extra_comments: list[str], caveat: str | None = None, caveat_source: str | None = None, leveling: str | None = None) -> str:
+def load_dungeon() -> dict[tuple[str, str, str | None], dict]:
+    """Dungeon-context lists keyed (class, spec, profile), the leveling
+    keying: a record with no profile covers every variant of that spec
+    (one Protection list for Balanced, Defensive and Offensive); a record
+    with a profile covers that variant only."""
+    if not DUNGEON_PATH.is_file():
+        return {}
+    data = json.loads(DUNGEON_PATH.read_text())
+    out: dict[tuple[str, str, str | None], dict] = {}
+    for rec in data.get("specs") or []:
+        k = (rec["class"], rec["spec"], rec.get("profile"))
+        if k in out:
+            raise SystemExit(f"duplicate dungeon list for {k}")
+        out[k] = rec
+    for (c, s_, p_) in out:
+        if p_ is not None and (c, s_, None) in out:
+            raise SystemExit(f"dungeon list for {(c, s_)} is given both per variant and for every variant")
+    return out
+
+
+def _dungeon_tier(raw, rec: dict, class_name: str, profile_kind: str) -> dict:
+    """One dungeon tier: a bare stat list, or an object with `stats` plus
+    the cap fields spelled out (capPercent / afterPercent / capValue /
+    afterValue / hitKind). No doc line carries these caps, so the record
+    states them and they are applied verbatim after build_tier maps the
+    words; the window fill (rating scale, Expertise's percent unit) is
+    the same as every other list's."""
+    who = f"{rec['class']} {rec['spec']}"
+    if isinstance(raw, dict):
+        stats_raw = raw["stats"]
+        explicit = {k: raw[k] for k in ("capPercent", "afterPercent", "capValue", "afterValue", "hitKind") if k in raw}
+    else:
+        stats_raw = raw
+        explicit = {}
+    t = build_tier(stats_raw, "", {}, class_name, profile_kind)
+    if t is None:
+        raise SystemExit(f"empty dungeon tier for {who}: {stats_raw}")
+    t.update(explicit)
+    words = t["stats"]
+    if ("capValue" in t or "afterValue" in t) and words[0] not in RAW_UNIT_WORDS:
+        raise SystemExit(f"dungeon raw cap on a non-raw word for {who}: {words}")
+    if ("capPercent" in t or "afterPercent" in t) and words[0] not in PERCENT_UNIT_WORDS:
+        raise SystemExit(f"dungeon percent cap on a non-percent word for {who}: {words}")
+    if "hitKind" in t and "Hit" not in words:
+        raise SystemExit(f"dungeon hitKind on a non-Hit tier for {who}: {words}")
+    if "capPercent" in t or "afterPercent" in t:
+        if "Expertise" in words:
+            t["valueUnit"] = "percent"
+        elif words[0] in PERCENT_SCALE:
+            t["ratingPerPercent"] = PERCENT_SCALE[words[0]]
+        if "Hit" in words and "hitKind" not in t:
+            t["hitKind"] = hit_kind_for("", profile_kind)
+    return t
+
+
+def _dungeon_verbatim_words(rec: dict, class_name: str) -> list[list[str]]:
+    """The orderVerbatim's tiers as word lists: '>' separates tiers,
+    '/' ties on one tier, parentheticals are cap notes, not stats."""
+    out: list[list[str]] = []
+    for group in rec["orderVerbatim"].split(" > "):
+        group = re.sub(r"\([^()]*\)", "", group).strip()
+        words: list[str] = []
+        for piece in group.split(" / "):
+            for w in map_stat(piece.strip()):
+                if w not in words:
+                    words.append(w)
+        if class_name == "Paladin" and any(w in ("SpellDamage", "SpellPower") for w in words):
+            if "HolyPower" not in words:
+                words.append("HolyPower")
+        out.append(words)
+    return out
+
+
+def emit_dungeon(display: str, rec: dict, class_name: str, profile_kind: str) -> str:
+    """The nested `dungeon` order inside a pack. The record is the source
+    of record (no order doc): its tiers carry their caps outright, and
+    its orderVerbatim must parse to the same tiers, one for one."""
+    who = f"{rec['class']} {rec['spec']}" + (f" ({rec['profile']})" if rec.get("profile") else "")
+    for field in ("orderNote", "source", "orderVerbatim"):
+        val = rec.get(field)
+        if not isinstance(val, str) or not val.strip() or "\n" in val or "\r" in val:
+            raise SystemExit(f"dungeon {field} must be one non-empty line for {who}")
+    tiers = [_dungeon_tier(raw, rec, class_name, profile_kind) for raw in rec.get("tiers") or []]
+    if not tiers:
+        raise SystemExit(f"dungeon list with no tiers for {who}")
+    want = _dungeon_verbatim_words(rec, class_name)
+    got = [t["stats"] for t in tiers]
+    if want != got:
+        raise SystemExit(f"dungeon tiers do not match orderVerbatim for {who}: tiers {got}, line {want}")
+    # Window coherence: a second window on a word opens where the first
+    # window's cap put its floor.
+    seen_cap: dict[str, float] = {}
+    for t in tiers:
+        word = t["stats"][0]
+        after = t.get("afterPercent", t.get("afterValue"))
+        if after is not None and seen_cap.get(word) != after:
+            raise SystemExit(
+                f"dungeon second window for {who} on {word} opens at {after}, "
+                f"but the first window capped at {seen_cap.get(word)}")
+        if "capPercent" in t:
+            seen_cap[word] = t["capPercent"]
+        elif "capValue" in t:
+            seen_cap[word] = t["capValue"]
+    lines = ["\t\t\tdungeon = {"]
+    lines.append(f"\t\t\t\tname = {lua_str(display)},")
+    lines.append('\t\t\t\tkind = "order",')
+    lines.append('\t\t\t\tcontext = "dungeon",')
+    lines.append(f"\t\t\t\t-- order note: {rec['orderNote']}")
+    lines.append("\t\t\t\ttiers = {")
+    for t in tiers:
+        lines.append(emit_tier(t, "\t\t\t\t\t"))
+    lines.append("\t\t\t\t},")
+    lines.append(f"\t\t\t\tsource = {lua_str(rec['source'])},")
+    lines.append("\t\t\t},")
+    return "\n".join(lines)
+
+
+def emit_profile(key: str, display: str, rec: dict, tiers: list[dict], extra_comments: list[str], caveat: str | None = None, caveat_source: str | None = None, leveling: str | None = None, dungeon: str | None = None) -> str:
     lines = []
     lines.append(f"\t\t{key} = {{")
     lines.append(f"\t\t\tname = {lua_str(display)},")
@@ -1038,6 +1164,8 @@ def emit_profile(key: str, display: str, rec: dict, tiers: list[dict], extra_com
     lines.append(f"\t\t\tsource = {lua_str(src)},")
     if leveling:
         lines.append(leveling)
+    if dungeon:
+        lines.append(dungeon)
     lines.append("\t\t},")
     return "\n".join(lines)
 
@@ -1049,8 +1177,8 @@ HEADER = '''-- THE WEIGHTS. One order-only profile per class AND talent spec, ke
 --
 -- Generated by tools/gen_wowhead_priorities.py from
 -- data/wowhead_stat_priorities.json (28 Wowhead Forever pages, fetched
--- 2026-11-29), data/leveling_stat_priorities.json and optional data/wowhead_profile_caveats.json. Re-run
--- the generator after updating either file; do not hand-edit this
+-- 2026-11-29), data/leveling_stat_priorities.json, data/dungeon_stat_priorities.json and optional data/wowhead_profile_caveats.json. Re-run
+-- the generator after updating any of those files; do not hand-edit this
 -- region. A profile.caveat is a one-line note appended to verdicts;
 -- it does not change the published order. Remove the entry when the
 -- Wowhead page catches up.
@@ -1077,6 +1205,20 @@ HEADER = '''-- THE WEIGHTS. One order-only profile per class AND talent spec, ke
 -- Threat line. Leveling Hit, Expertise and Defense carry the doc's caps
 -- (Mightie, 2026-11-30): Hit at the doc's same-level 5% weapon or 4%
 -- spell, Expertise and Defense at the line's number.
+--
+-- DUNGEON CONTEXT (Mightie, Dec 13, 2026). A pack may also carry a
+-- nested `dungeon` order from data/dungeon_stat_priorities.json. It is
+-- in force when the Context setting is Dungeon, at any level; Raid, a
+-- nil context and level-60 Leveling keep the Wowhead list. Only
+-- Protection Paladin carries one today: no source publishes a
+-- dungeon-only ordered list, so the record itself is the source of
+-- record — the spec's Wowhead Balanced list adapted to level-62
+-- dungeon bosses (Defense cap 435, melee Hit cap 6% total, spell Hit
+-- to 11% total). A capped stat may stand twice on such a list, once to
+-- its cap and once after it; the walk clamps each swap by the window
+-- between the two positions, so movement that crosses the cap is
+-- judged at the pre-cap position and only movement wholly above the
+-- cap is judged at the post-cap position.
 '''
 
 
@@ -1087,6 +1229,8 @@ def generate_lua(data: dict) -> str:
     caveats, caveat_sources = load_caveats()
     leveling = load_leveling()
     leveling_used = set()
+    dungeon = load_dungeon()
+    dungeon_used = set()
 
     for rec in data["specs"]:
         class_name = rec["class"]
@@ -1138,7 +1282,13 @@ def generate_lua(data: dict) -> str:
         if lv_rec is not None:
             lv_block = emit_leveling(display, lv_rec, class_name, profile_kind)
             leveling_used.add(lv_key)
-        block = emit_profile(key, display, rec, tiers, extra, caveat, caveat_source, lv_block)
+        dg_key = (class_name, spec_name, profile) if (class_name, spec_name, profile) in dungeon else (class_name, spec_name, None)
+        dg_rec = dungeon.get(dg_key)
+        dg_block = None
+        if dg_rec is not None:
+            dg_block = emit_dungeon(display, dg_rec, class_name, profile_kind)
+            dungeon_used.add(dg_key)
+        block = emit_profile(key, display, rec, tiers, extra, caveat, caveat_source, lv_block, dg_block)
         grouped[token].append(block)
         k = (token, key)
         if k in seen_keys:
@@ -1148,6 +1298,10 @@ def generate_lua(data: dict) -> str:
     unused = set(leveling) - leveling_used
     if unused:
         raise SystemExit(f"leveling list with no endgame profile: {sorted(unused)}")
+
+    unused_d = set(dungeon) - dungeon_used
+    if unused_d:
+        raise SystemExit(f"dungeon list with no endgame profile: {sorted(unused_d)}")
 
     expected = set((CLASS_TOKEN[c], v[0]) for (c, s, p), v in SPEC_KEYS.items())
     if seen_keys != expected:
