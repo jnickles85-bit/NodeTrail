@@ -38,6 +38,16 @@
 --      audit's fix shape).
 --   F  the secret sentinel is a refusal too: cached in the epoch,
 --      retired at regen, re-read clean afterwards.
+--   G  placement: the invalidation lands BEFORE the deferred scan —
+--      a scan stub records the epoch at its entry and must see one
+--      already past the refusal's. (The harness's scan reads no
+--      totals — there are no containers to judge — so the scan's own
+--      re-read is not observable here; the ORDER is, and is pinned.)
+--   H  the guard: a refusal cached under a STALE epoch is not the
+--      arm's business. An unrelated bump already retires it by
+--      keying (it can never be served again), and the regen arm must
+--      not bump on its account; the next read is fresh, on the
+--      counter. Drop the tc.epoch == _judgeEpoch test and H3 fails.
 --
 -- Run from the repo root:  lua5.1 tests/touchstone_postcombat_epoch_spec.lua
 
@@ -278,6 +288,76 @@ check(CA._judgeEpoch > epochF,
 local vF2 = CA._totals()
 check(type(vF2) == "table" and not vF2.secret,
   "F3: after regen the read answers a clean reading")
+
+-- ════════════════════════════════════════════════════════════════════
+-- G. PLACEMENT: THE INVALIDATION LANDS BEFORE THE DEFERRED SCAN.
+-- ════════════════════════════════════════════════════════════════════
+-- Section C proves the refusal is gone after regen; it cannot prove
+-- WHEN it went, because this harness's scan reads no totals (no
+-- containers), so a scan running ahead of the invalidation would
+-- still leave C's legs green. The order is observable another way:
+-- swap scan() for a stub that records the epoch at entry. If the
+-- invalidation ran after the scan block, the stub would see the
+-- refusal's own epoch; on the fix it must see a later one.
+COMBAT = true
+CA._invalidateJudgements("spec: totals event in combat")
+local epochG = CA._judgeEpoch
+local vG = CA._totals()
+check(vG == nil,
+  "G1: in combat, the refusal is cached under epoch "
+  .. tostring(epochG))
+local okScanG = pcall(CA.scan)
+check(okScanG and CA._scanDeferred == true,
+  "G2: the in-combat scan defers again")
+local realScan = CA.scan
+local scanSawEpoch = nil
+CA.scan = function()
+  scanSawEpoch = CA._judgeEpoch
+  CA._scanDeferred = nil   -- clearing the flag is the scan's own job
+end
+COMBAT = false
+regen()
+CA.scan = realScan
+check(scanSawEpoch ~= nil, "G3: the deferred scan ran at regen")
+check(scanSawEpoch ~= nil and scanSawEpoch > epochG,
+  "G4: when the scan started, the epoch had already moved past the "
+  .. "refusal's (scan saw " .. tostring(scanSawEpoch)
+  .. ", the refusal was cached under " .. tostring(epochG) .. ")")
+local vG2 = CA._totals()
+check(type(vG2) == "table" and not vG2.secret,
+  "G5: the next totals request answers real numbers")
+
+-- ════════════════════════════════════════════════════════════════════
+-- H. THE GUARD: THE ARM TESTS THIS EPOCH'S ENTRY, NOT ANY REFUSAL.
+-- ════════════════════════════════════════════════════════════════════
+-- A refusal cached under an epoch the world has already moved past
+-- can never be served again (_totals keys the cache by epoch), so it
+-- needs no retiring — and the regen arm must not bump on its account.
+-- Bump the epoch between the refusal and the regen, and the arm has
+-- to stay its hand; the next read is fresh on the counter.
+COMBAT = true
+CA._invalidateJudgements("spec: totals event in combat")
+local epochH = CA._judgeEpoch
+local vH = CA._totals()
+check(vH == nil,
+  "H1: in combat, the refusal is cached under epoch "
+  .. tostring(epochH))
+CA._invalidateJudgements("spec: an unrelated event")
+check(CA._judgeEpoch == epochH + 1,
+  "H2: the unrelated event moved the epoch past the refusal's")
+COMBAT = false
+local readsH = READS
+regen()
+check(CA._judgeEpoch == epochH + 1,
+  "H3: the regen arm does not bump for a stale epoch's refusal "
+  .. "(epoch " .. tostring(CA._judgeEpoch) .. ")")
+local vH2 = CA._totals()
+check(type(vH2) == "table" and not vH2.secret,
+  "H4: the next read answers real numbers — the stale refusal is "
+  .. "never served")
+check(READS > readsH,
+  "H5: the fresh answer cost a real read (UnitStat calls: "
+  .. tostring(READS) .. ")")
 
 if failed > 0 then
   io.stderr:write(tostring(failed) .. " of " .. tostring(checks) .. " check(s) failed\n")
