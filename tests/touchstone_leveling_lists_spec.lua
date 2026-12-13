@@ -247,8 +247,11 @@ check(V.profileFor({ class = "PALADIN", role = "melee", clientRole = "DAMAGER", 
     == ret.leveling, "a role-word Retribution spec at Leveling gets the Leveling list")
 
 -- A Leveling verdict names the same profile and decides on the Leveling order.
+-- RE-PINNED (Jeremy, Dec 13, 2026): the leveling line now mirrors the endgame
+-- order, which ranks Spirit above Intellect — so the same pair is decided by
+-- Spirit, on the Leveling list, under the same name.
 local v, r, d = V.weightedVerdict({ Intellect = 3 }, { Spirit = 3 }, spec({ context = "leveling", level = 14 }))
-check(type(d) == "table" and d.decidedBy == "Intellect" and type(r) == "string" and r:find("[Restoration]", 1, true),
+check(type(d) == "table" and d.decidedBy == "Spirit" and type(r) == "string" and r:find("[Restoration]", 1, true),
   "a Leveling Resto verdict is decided on the Leveling order under the same name (got "
     .. tostring(v) .. ": " .. tostring(r) .. ")")
 

@@ -128,8 +128,10 @@ end
 -- ===========================================================================
 local holyLv = V.profileFor({ class = "PALADIN", weightsKey = "holy",
   context = "leveling", level = 41 })
-check(names(holyLv) == "Healing Power,Intellect,Crit,MP5,Spirit,Stamina",
-  "Holy leveling is the sheet's Holy line, unchanged (got " .. names(holyLv) .. ")")
+-- RE-PINNED (Jeremy, Dec 13, 2026): the sheet's Holy line now mirrors the
+-- spec's endgame order — crit above Intellect, Haste added, Stamina last.
+check(names(holyLv) == "Healing Power,Crit,Intellect,MP5,Haste,Spirit,Stamina",
+  "Holy leveling is the sheet's Holy line with the owner order (got " .. names(holyLv) .. ")")
 check(holyLv.source:find("Neo amendment", 1, true) == nil,
   "Holy leveling does not carry the Protection amendment")
 local retLv = V.profileFor({ class = "PALADIN", weightsKey = "ret",

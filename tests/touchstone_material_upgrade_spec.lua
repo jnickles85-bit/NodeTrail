@@ -71,7 +71,9 @@ check(type(prof) == "table" and prof.name == "Restoration" and prof.kind == "ord
     and prof.context == "leveling",
   "the leveling Resto druid profile is the order-only leveling list")
 if type(prof) == "table" and type(prof.tiers) == "table" then
-  local want = "Healing Power,Intellect,Spirit,MP5,Crit,Haste,Stamina"
+  -- RE-PINNED (Jeremy, Dec 13, 2026): the leveling line mirrors the endgame
+  -- order — Spirit and MP5 promoted, Intellect below them, Stamina last.
+  local want = "Healing Power,Spirit,MP5,Crit,Haste,Intellect,Stamina"
   check(tierNames(prof) == want,
     "leveling Resto tiers include Intellect and not Armor (got " .. tierNames(prof) .. ")")
 end

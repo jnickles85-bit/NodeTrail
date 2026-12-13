@@ -35,7 +35,7 @@ Protection: Stamina ≈ Defense 440 ≈ Hit 8% ≈ Expertise 6.5% (these four ar
 ====================================================
 PALADIN (Undead on Horde)
 ====================================================
-Holy: Healing Power > Intellect > Crit > MP5 > Spirit > Stamina
+Holy: Healing Power > Crit > Intellect > MP5 > Haste > Spirit > Stamina
   Notes: crit matters most of any healer. Illumination refunds half a heal's base mana cost on a crit. Holy Power makes crit heals 50% bigger. Reverence keeps 30% of Spirit regen while casting. If you run out of mana on long fights, move MP5 above Crit.
 Protection: Defense 440 > Stamina > Spell Power (main threat stat) > Hit 8% > Expertise 6.5% > Armor / Block chance > Dodge / Parry > Crit, Strength, Intellect
   Notes: threat is mostly Holy damage under Righteous Fury, so Spell Power beats Strength. Don't chase 17% spell hit. Judgement uses ranged hit (since the Nov 11 hotfix). Seal of Fury judges as a taunt. Precision gives 3% hit.
@@ -69,9 +69,9 @@ Subtlety: Main-hand dagger damage > Hit 8% > Expertise (take any you find) > Agi
 ====================================================
 PRIEST
 ====================================================
-Discipline: Healing Power > Intellect ≈ MP5 > Spirit > Crit > Stamina
+Discipline: Healing Power > Crit > MP5 > Intellect > Haste > Spirit > Stamina
   Notes: Divine Aegis turns crit heals into a 15% shield (up to 1,200). Meditation keeps 50% of Spirit regen. Mental Strength adds 10% Intellect.
-Holy: Healing Power > Spirit ≈ MP5 > Intellect > Crit > Stamina
+Holy: Healing Power > Crit > MP5 > Spirit > Haste > Intellect > Stamina
   Notes: Spiritual Guidance turns 25% of Spirit into healing. Crit mostly overheals.
 Shadow: Hit 17% (Shadow Focus gives 5%, so 12% from gear) > Shadow damage / Spell Power > Crit > Intellect ≈ Spell Piercing > Spirit > Stamina
   Notes: Shadowform crits deal 200% and DoTs can crit. Haste doesn't help DoTs or channels. Stamina offsets the Shadow Word: Death backlash.
@@ -83,7 +83,7 @@ Elemental: Hit 17% (Tidal Focus gives 5%, so 12% from gear) > Spell Power > Crit
   Notes: Elemental Fury makes crits deal 200%. Water Shield returns mana on spell crits. Haste is strong but rare.
 Enhancement (2H, no dual wield in Forever): Weapon DPS (slow 2H, 3.3-3.8 speed) > Hit 8% > Expertise 6.5% > Strength ≈ Crit > Intellect > Attack Power > Agility > Spell Power > Stamina
   Notes: updated after the Nov 10-13 hotfixes. Mental Dexterity was cut to 100% of Intellect as AP, so Strength now beats Intellect.
-Restoration: Healing Power > Crit > Intellect > Spirit > MP5 > Haste > Stamina
+Restoration: Healing Power > MP5 > Crit > Haste > Intellect > Spirit > Stamina
   Notes: crit heals refill mana through Water Shield and add armor through Ancestral Healing. Mindfulness keeps 50% of Spirit regen.
 
 ====================================================
@@ -118,7 +118,7 @@ Feral Bear (tank):
   Survival: Armor ≈ Stamina > Defense 440 > Agility > Dodge (armor cap 17,265)
   Threat: Weapon DPS > Hit 8% > Expertise 6.5% (then to 14%) > Strength > Agility / Crit
   Notes: bear threat is now 115%. Auto attacks use weapon DPS on a 2.5 sec swing. Primal Bite and Lacerate scale with weapon damage.
-Restoration: Healing Power > Intellect > Spirit > MP5 > Crit > Haste > Stamina
+Restoration: Healing Power > Spirit > MP5 > Crit > Haste > Intellect > Stamina
   Notes: Bloom heals for 100% of your Spirit when Rejuvenation or Regrowth expires, so Spirit is a healing stat too. HoT ticks can crit. Haste doesn't speed up HoT ticks. Some sources rank Spirit above Intellect.
 
 USE NOTES FOR AGENTS
