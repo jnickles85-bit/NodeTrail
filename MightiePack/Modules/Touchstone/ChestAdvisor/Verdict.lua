@@ -8094,18 +8094,27 @@ function Verdict.setAsideProfileDominance(cand, eq, profile, level, pool)
 		end
 		if type(p) ~= "number" or p <= 0 then return nil end
 		local loss = ed - cd
+		-- THE FLOOR (see Verdict.POOL_FENCE_MIN_LOSS) is tested FIRST, in the
+		-- small-pool regime only. Nested inside the proportional test it was
+		-- non-monotonic: with pool.Hit = 80 and minLoss(Hit) = 10, a 1..8 Hit
+		-- loss also failed `loss * den > p * num`, so it skipped `floored`
+		-- entirely and the reverse tier re-weighed it (demoting a 0.1% loss),
+		-- while a 9..10 loss cleared the proportional test and WAS floored.
+		-- A loss at or below the word's minimum is one kind of thing, so all
+		-- of them floor: monotonic, and it rides out unmeasured.
+		--
+		-- The gate (`minLoss * den > p * num`) confines the change to pools
+		-- where the two tests can disagree. With a normal or large pool
+		-- (p >= den * minLoss) the proportional test can only pass when
+		-- loss > minLoss, so the floored branch was unreachable anyway and
+		-- every existing reverse-tier / gain-fence case stays identical.
+		local minLoss = Verdict.poolFenceMinLoss(w, level)
+		if loss <= minLoss and minLoss * den > p * num then
+			floored = floored or {}
+			floored[w] = true
+			return nil
+		end
 		if loss * den > p * num then
-			-- THE FLOOR (see Verdict.POOL_FENCE_MIN_LOSS): at or
-			-- below the word's minimum loss the share is not
-			-- believed, however large it reads against a tiny
-			-- pool — the loss is forgiven here, and the word is
-			-- recorded in the floored set so it stays unmeasured
-			-- for the gain fence and the reverse tier.
-			if loss <= Verdict.poolFenceMinLoss(w, level) then
-				floored = floored or {}
-				floored[w] = true
-				return nil
-			end
 			return { word = w, by = byWord, loss = loss, pool = p }
 		end
 		return nil
