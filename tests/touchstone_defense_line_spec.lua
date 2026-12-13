@@ -88,10 +88,13 @@ local TOTALS41 = { stats = { Strength = 108, Agility = 45, Stamina = 140,
 
 do
   local hs = V.statTable(HELMET, "candidate", nil)
+  -- RE-PINNED (combined spell-line fix, Dec 2026): the helmet's combined
+  -- sentence lands split -- Healing 7 with SpellDamage 7 -- where it used
+  -- to land whole on SpellPower.
   check(hs.Defense == 5 and hs.Stamina == 14 and hs.Armor == 362
-    and hs.SpellPower == 7,
+    and hs.Healing == 7 and hs.SpellDamage == 7 and hs.SpellPower == nil,
     "the helmet's own stats read whole (Defense 5, Stamina 14, "
-    .. "Armor 362, SpellPower 7)")
+    .. "Armor 362, Healing 7, SpellDamage 7)")
 
   for _, ctx in ipairs({ "leveling", "dungeon" }) do
     local hspec = { class = "PALADIN", weightsKey = "holy", level = 41,

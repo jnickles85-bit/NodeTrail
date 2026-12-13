@@ -172,7 +172,9 @@ check(wv == "UPGRADE",
   "the wand pair is a clean caster upgrade; got " .. tostring(wv) .. " | " .. tostring(wr))
 check(wr == "upgrade: more weapon damage per second (11.30 vs 4.00)",
   "the reason names the printed damage per second on both sides; got " .. tostring(wr))
-check(statsOf(LESSER_WAND):find("SpellPower=1", 1, true) ~= nil,
+-- RE-PINNED (combined spell-line fix, Dec 2026): the sentence lands split
+-- -- Healing=1 with SpellDamage=1 -- where it used to read SpellPower=1.
+check(statsOf(LESSER_WAND):find("Healing=1,SpellDamage=1", 1, true) ~= nil,
   "the wand's own \"+1 spell power\" sentence is READ, not suppressed: " .. statsOf(LESSER_WAND))
 
 -- ---- 4. An on-hit proc is NAMED, not fatal --------------------------------

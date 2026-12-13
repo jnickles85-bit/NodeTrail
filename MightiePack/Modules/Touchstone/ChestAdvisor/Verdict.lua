@@ -2407,21 +2407,27 @@ local function parseLine_(line)
 	-- Healing or FireSpellPower word to put them in". Card t_4e1e1b1d (DD-2)
 	-- gave them words (Healing, and one per school), so they are read now —
 	-- see the DD-2 clauses below the generic match.
-	-- SpellPower is a known word so the line no longer suppresses. It is not
-	-- in any class ORDER (see the playtest note on Verdict.ORDERS), so an
-	-- ORDINAL verdict is unchanged by it: a melee character is judged on the
-	-- item's other stats, and a caster is still judged on the documented
-	-- int/spi/sta order, and a pair whose only difference is spell power
-	-- stays level on the relevance set. What the owner's later ruling added
-	-- (card t_b7cd07e1, "Spell power gets a weight from the packs") is a
-	-- WEIGHT: this word now enters the weighted sum of an ordinal trade-off
-	-- as the SPOW word of WEIGHT_KEYS below, priced from the pack the table
-	-- cites (see the SPELL POWER note in Weights.lua).
+	-- The sentence states ONE number for TWO stats — N healing AND N
+	-- damage (the doctrine at the fold note below) — so it lands exactly
+	-- where its two-number sibling clause below lands: Healing, with the
+	-- same number riding to SpellDamage in the `also` slot. It used to
+	-- land whole on the SpellPower word instead, and every consumer
+	-- subtracts word by word, so a mixed pair (this sentence against a
+	-- two-number item) never netted: the worn item's damage half stood
+	-- as a full loss beside a "Spell Power" gain, and the pool fence
+	-- refused to forgive a loss the swap never made (Jeremy's
+	-- Skullcrusher read, Dec 12, 2026). Split, both shapes of the same
+	-- fact net in every consumer with no verdict-walk change. The
+	-- weighted layer prices the halves separately — Healing by the HEAL
+	-- key, SpellDamage by the SPOW key (WEIGHT_KEY_FOR_WORD reads
+	-- SpellDamage through SPOW) — so a pack that priced the lump still
+	-- prices the damage half at the same key, and gains the healing
+	-- half the sentence always promised.
 	local spn = plain:match(
 		"^equip:%s*increases damage and healing done by magical spells and effects by up to (%d+)%.?$")
 		or stat_sentence:match(
 		"^increases damage and healing done by magical spells and effects by up to (%d+)$")
-	if spn then return tonumber(spn), "SpellPower" end
+	if spn then return tonumber(spn), "Healing", nil, { SpellDamage = tonumber(spn) } end
 	-- The two sentences this pack reads and DD-2 does not (measured against
 	-- 30f3d32: neither shape exists upstream, and neither word is in DD-2's
 	-- map), kept verbatim so the words stay priced instead of suppressive:
@@ -3776,6 +3782,19 @@ function Verdict.proofTerms(order, weights)
 				if word ~= nil and not rawget(Verdict.PROOF_EXEMPT, word) then
 					add(word)
 				end
+				if key == "SPOW" then
+					-- SpellDamage is a term beside SpellPower: the one
+					-- key prices both words (WEIGHT_KEY_FOR_WORD reads
+					-- SpellDamage through SPOW, the fold's spelling),
+					-- and since the combined spell-line fix the parser
+					-- lands the combined sentence's damage half on
+					-- SpellDamage itself. Without the term, the proof
+					-- could not see that half move at all -- a combined
+					-- item against a Defense item read as a clean loss
+					-- here, and the weighted resolution below (whose
+					-- SPOW term folds the same two words) never ran.
+					add("SpellDamage")
+				end
 			end
 		end
 	end
@@ -4852,6 +4871,26 @@ local function weightedScore(candStats, eqStats, weights, spec)
 		-- this one, is made on the priced RANKED words only.
 		if not rawget(Verdict.PROOF_EXEMPT, word) then
 			local c, e = rawget(cand, word), rawget(eq, word)
+			if k == "SPOW" then
+				-- THE SPELL-DAMAGE FOLD (combined spell-line fix, Dec
+				-- 2026): SpellDamage has no key of its own --
+				-- WEIGHT_KEY_FOR_WORD reads it through SPOW, the mapping
+				-- the reverse tier's floored sum already prices by -- so
+				-- this term reads BOTH words per side before subtracting.
+				-- Without it, the parser's split landing for the combined
+				-- sentence (Healing with SpellDamage in the `also` slot)
+				-- would price the damage half NOWHERE here: the lump
+				-- SpellPower word no longer arrives from that sentence,
+				-- and the packs that price SPOW with HEAL 0 (the tank and
+				-- damage tables) would see a combined item's spell power
+				-- as worth nothing at this seam.
+				local cd, ed = rawget(cand, "SpellDamage"),
+					rawget(eq, "SpellDamage")
+				if cd ~= nil or ed ~= nil then
+					c = (c or 0) + (cd or 0)
+					e = (e or 0) + (ed or 0)
+				end
+			end
 			if c ~= nil or e ~= nil then
 				-- CARD t_43f8cd6f: a hit/crit difference under one tooltip step is
 				-- the tooltip's own rounding, not a stat the player has — see
@@ -7167,11 +7206,16 @@ function Verdict.minorLossPoints(word, units)
 	return tonumber(units) or 0
 end
 
--- (fk/healer-spellpower-fold, Mightie Nov 29) SPELL POWER HEALS. The parser
--- reads "Increases damage and healing done by magical spells and effects by up
--- to N" as SpellPower: N healing AND N damage. The Wowhead healer lists (Resto
--- Druid, Holy Paladin, Holy Priest) rank "Healing Power" and never name Spell
--- Power, so before this the line was unranked and silently dropped: a staff with
+-- (fk/healer-spellpower-fold, Mightie Nov 29) SPELL POWER HEALS. A genuine
+-- SpellPower word — a printed "+N Spell Power" line, or the client's own
+-- ITEM_MOD_SPELL_POWER read — means N healing AND N damage. (The combined
+-- "Increases damage and healing done by magical spells and effects by up to
+-- N" sentence no longer arrives as one: the parser lands it split, Healing
+-- with SpellDamage in the `also` slot, so the two shapes of the same fact
+-- net against each other — the Skullcrusher fix, Dec 12, 2026.) The
+-- Wowhead healer lists (Resto Druid, Holy Paladin, Holy Priest) rank
+-- "Healing Power" and never name Spell Power, so before this the line
+-- was unranked and silently dropped: a staff with
 -- +18 Spell Power read as a Spirit Trade-off against a club with +2 Spirit. On a
 -- list that ranks Healing and does NOT rank SpellPower, the SpellPower amount is
 -- added to Healing (one point of each is one point of healing, so this is a sum,

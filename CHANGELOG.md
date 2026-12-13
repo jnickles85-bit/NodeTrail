@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Combined spell lines now net against split lines, so mixed-shape pairs judge on the real numbers.** The tooltip prints the same fact two ways: split ("Increases healing done by up to 80 and damage done by up to 27…") and combined ("Increases damage and healing done … by up to 38"). The parser stored the combined sentence as one lump "Spell Power" number that no split line could ever net against, so a swap that actually gained spell damage could read as giving it up — Jeremy's Skullcrusher Mace against his Diamond-Tip Bludgeon read Trade-off on the claim that he'd lose 17% of his Spell Damage pool, when the swap gains 11. The combined sentence now lands as the same two numbers the split sentence prints (Healing N and Spell Damage N), and every consumer — the tier walk, the fences, the weighted layer, the delta line — nets them with no special cases. Three seams moved with it, all pinned by a new spec (touchstone_combined_spell_line): the weighted layer's Spell Power price now counts Spell Damage too (the mapping the reverse tier already used), so combined lines are worth their damage on caster and tank tables; the four healer tables that bridged Healing 1:1 from their own Spell Power price no longer double-count a combined item's damage half (their Spell Power price is now 0 and the item prices fully through Healing, exactly as the bridge always promised); and the Caster model's fail-closed gate refuses on *excess* healing — healing above the same item's spell damage — instead of raw healing, so combined-line pairs keep their model verdicts while genuinely healing-dedicated items still refuse. Four older specs pinned the lump by name and were re-pinned to the split read; their verdicts are unchanged.
+
 ## [0.4.11-beta] - 2026-12-12
 
 ### Fixed

@@ -58,7 +58,15 @@ end
 local RESTO_EXTRA = { role = "spell", clientRole = "HEALER", profileSource = "talents",
   talentTree = "Restoration", order = V.classRoleOrder("DRUID", "spell") }
 
-check(V.statTable(STAFF, "worn").SpellPower == 18, "the staff's heals-too line reads as 18 Spell Power")
+-- RE-PINNED (combined spell-line fix, Dec 2026): the staff's combined
+-- sentence lands split -- Healing 18 with SpellDamage 18 -- where it used
+-- to land whole as 18 Spell Power. The fold legs below still feed genuine
+-- SpellPower tables by hand: that word still exists (the client read
+-- mints it); it just no longer arrives from this sentence.
+local staffStats = V.statTable(STAFF, "worn")
+check(staffStats.Healing == 18 and staffStats.SpellDamage == 18
+  and staffStats.SpellPower == nil,
+  "the staff's heals-too line reads split: 18 Healing, 18 Spell Damage")
 
 -- ---- 1. The exact pair, Restoration, both contexts, with and without totals --
 for _, ctx in ipairs({ "leveling", "dungeon" }) do
