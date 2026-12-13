@@ -199,11 +199,10 @@ do
   -- Ret x AP: the Jailer pair with NO client read now reads exactly
   -- what the client's read used to explain it into.
   local wantRet = {
-    leveling = COTL .. " — Trade-off: +Attack Power vs " .. MINUS
+    leveling = COTL .. " — Trade-off: +Attack Power, +Stamina vs " .. MINUS
       .. "Intellect — the 9 Intellect you'd give up is only 7% "
-      .. "of the 136 Intellect you have, and the 12 Attack Power you'd "
-      .. "gain has no pool read to weigh it against, so the loss does "
-      .. "not settle it",
+      .. "of the 136 Intellect you have, and the 7 Stamina you'd gain "
+      .. "is 4% of the 169 Stamina you have, so the loss does not settle it",
     dungeon = COTL .. " — Trade-off: +Attack Power, +Stamina vs "
       .. MINUS .. "Intellect — the 9 Intellect you'd give up is only "
       .. "7% of the 136 Intellect you have, and the 7 Stamina you'd "

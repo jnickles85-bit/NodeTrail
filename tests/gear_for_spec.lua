@@ -951,15 +951,18 @@ local vRogue, rRogue, dRogue = Verdict.weightedVerdict(
   { Hit = 20 }, { Hit = 0 }, rogueSpec) -- +2% on a 10-rating-per-percent scale
 check(vRogue == "UPGRADE", "Rogue Hit past 8% toward 17% is an upgrade (got "
   .. tostring(vRogue) .. " " .. tostring(rRogue) .. ")")
-check(type(rRogue) == "string" and rRogue:find("below 17%", 1, true),
-  "the second Hit cap (17% poison) decides (got " .. tostring(rRogue) .. ")")
+-- RE-PINNED (Jeremy, Dec 13, 2026): Combat drops the 17% poison window (it is
+-- Assassination's) and carries the white-hit window after the 8% cap instead;
+-- the second Hit tier still decides the gain, under its own name.
+check(type(rRogue) == "string" and rRogue:find("after 8%", 1, true),
+  "the second Hit window (white hits after 8%) decides (got " .. tostring(rRogue) .. ")")
 
 -- A player already at the 8% floor, gaining more hit, should not be
 -- decided by the first Hit tier (delta 0 there) — only the 8–17 window.
 local vRogueAt, rRogueAt = Verdict.weightedVerdict({ Hit = 10 }, { Hit = 0 }, rogueSpec)
 -- 10 rating = 1%, current 8% -> cand 9%, first window [0,8] delta 0, second [8,17] delta 1
-check(vRogueAt == "UPGRADE" and type(rRogueAt) == "string" and rRogueAt:find("17%", 1, true),
-  "at the 8% floor, further Hit is decided by the 17% tier (got " .. tostring(rRogueAt) .. ")")
+check(vRogueAt == "UPGRADE" and type(rRogueAt) == "string" and rRogueAt:find("after 8%", 1, true),
+  "at the 8% floor, further Hit is decided by the window after it (got " .. tostring(rRogueAt) .. ")")
 
 -- Leveling-only: Elemental Strength applies below 60 and is skipped at 60+.
 local eleLow  = { class = "SHAMAN", weightsKey = "elemental", clientRole = "DAMAGER", level = 25 }
@@ -1011,8 +1014,9 @@ local enhNames = {}
 if type(enhPack) == "table" and type(enhPack.tiers) == "table" then
   for _, tier in ipairs(enhPack.tiers) do enhNames[#enhNames + 1] = tier.name end
 end
-check(table.concat(enhNames, ",") == "Hit,Expertise,Weapon DPS,Crit,Strength,Intellect,"
-    .. "Spell Penetration,Haste,Agility,Spell Damage,Attack Power,Spirit,Stamina",
+check(table.concat(enhNames, ",") == "Hit,Expertise,Weapon DPS,Crit,Haste,Intellect,"
+    .. "Strength,Spell Damage & Nature Damage & Fire Damage,Spell Penetration,Agility,"
+    .. "Attack Power,Spirit,Stamina",
   "Enhancement keeps the Wowhead numbered list with the owner-adopted Weapon DPS at tier 3 "
     .. "(13 tiers, no extra Hit window; got " .. table.concat(enhNames, ",") .. ")")
 local enhSpec = { class = "SHAMAN", weightsKey = "enhancement", clientRole = "DAMAGER" }

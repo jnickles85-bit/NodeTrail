@@ -961,6 +961,17 @@ COTL_LEVELING_COMMENT = [
 ]
 
 
+COTL_DUNGEON_COMMENT = [
+    "The same ruling reaches this list in Dungeon context: Champion of",
+    "the Light converts 60% of Intellect to Spell Power at 3/3, which is",
+    "why the spec's Raid list ranks Intellect, and the Dungeon block",
+    "mirrors that list. Jeremy, Dec 5, 2026 (extended to the Dungeon block",
+    "with the healer/physical family, Dec 13, 2026): where Intellect",
+    "decides, Verdict.orderReason says it is ranked for Champion of the",
+    "Light; detail.decidedBy keeps the bare word.",
+]
+
+
 def emit_leveling(display: str, rec: dict, class_name: str, profile_kind: str) -> str:
     """The nested `leveling` order inside a pack. The tiers are the spec's
     line in the order doc (orderVerbatim). Hit, Expertise and Defense carry
@@ -1140,6 +1151,10 @@ def emit_dungeon(display: str, rec: dict, class_name: str, profile_kind: str) ->
     for t in tiers:
         lines.append(emit_tier(t, "\t\t\t\t\t"))
     lines.append("\t\t\t\t},")
+    if rec.get("intellectCotl"):
+        for c in COTL_DUNGEON_COMMENT:
+            lines.append(f"\t\t\t\t-- {c}")
+        lines.append("\t\t\t\tintellectCotl = true,")
     lines.append(f"\t\t\t\tsource = {lua_str(rec['source'])},")
     lines.append("\t\t\t},")
     return "\n".join(lines)

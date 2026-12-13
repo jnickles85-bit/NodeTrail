@@ -702,6 +702,549 @@
       ],
       "orderVerbatim": "Healing Power > Crit > MP5 > Spirit > Haste > Intellect > Stamina",
       "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Holy Priest DUNGEON order. No source publishes a dungeon-only ordered list, so this is the pack's own Raid list verbatim: a healer list carries no Hit, Defense or Expertise cap, so the level-62 dungeon figures move nothing. The order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+    },
+    {
+      "class": "Warrior",
+      "spec": "Arms",
+      "source": "Arms Warrior dungeon order (Dec 13, 2026): the pack's own Raid list with the level-62 dungeon caps applied — melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures and the order is the Raid list's.",
+      "tiers": [
+        {
+          "stats": [
+            "Hit"
+          ],
+          "capPercent": 6,
+          "hitKind": "melee"
+        },
+        {
+          "stats": [
+            "Expertise"
+          ],
+          "capPercent": 6.5
+        },
+        [
+          "Weapon DPS"
+        ],
+        [
+          "Crit"
+        ],
+        [
+          "Strength"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Attack Power"
+        ],
+        {
+          "stats": [
+            "Hit"
+          ],
+          "afterPercent": 6
+        },
+        [
+          "Stamina"
+        ]
+      ],
+      "orderVerbatim": "Hit (to 6% melee) > Expertise (to 6.5%) > Weapon DPS > Crit > Strength > Agility > Haste > Attack Power > Hit (after 6%) > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Arms Warrior DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, and the white-hit window opens where that cap puts its floor. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+    },
+    {
+      "class": "Warrior",
+      "spec": "Fury",
+      "source": "Fury Warrior dungeon order (Dec 13, 2026): the pack's own Raid list with the level-62 dungeon caps applied — melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures and the order is the Raid list's.",
+      "tiers": [
+        {
+          "stats": [
+            "Hit"
+          ],
+          "capPercent": 6,
+          "hitKind": "melee"
+        },
+        {
+          "stats": [
+            "Expertise"
+          ],
+          "capPercent": 6.5
+        },
+        [
+          "Weapon DPS"
+        ],
+        [
+          "Crit"
+        ],
+        [
+          "Strength"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Attack Power"
+        ],
+        {
+          "stats": [
+            "Hit"
+          ],
+          "afterPercent": 6
+        },
+        [
+          "Stamina"
+        ]
+      ],
+      "orderVerbatim": "Hit (to 6% melee) > Expertise (to 6.5%) > Weapon DPS > Crit > Strength > Agility > Haste > Attack Power > Hit (after 6%) > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Fury Warrior DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, and the white-hit window opens where that cap puts its floor. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+    },
+    {
+      "class": "Rogue",
+      "spec": "Assassination",
+      "source": "Assassination Rogue dungeon order (Dec 13, 2026): the pack's own Raid list with the level-62 dungeon caps applied — melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures and the order is the Raid list's.",
+      "tiers": [
+        {
+          "stats": [
+            "Hit"
+          ],
+          "capPercent": 6,
+          "hitKind": "melee"
+        },
+        {
+          "stats": [
+            "Expertise"
+          ],
+          "capPercent": 6.5
+        },
+        [
+          "Weapon Skill"
+        ],
+        {
+          "stats": [
+            "Hit"
+          ],
+          "afterPercent": 6,
+          "capPercent": 11,
+          "hitKind": "spell"
+        },
+        [
+          "Weapon DPS"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Crit"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Strength"
+        ],
+        [
+          "Attack Power"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "orderVerbatim": "Hit (to 6% melee) > Expertise (to 6.5%) > Weapon Skill > Hit (to 11% total, poison) > Weapon DPS > Agility > Crit > Haste > Strength > Attack Power > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Assassination Rogue DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total and the poison window to 11% total (the spell cap on the level-62 table); Assassination keeps its high poison Hit and its Weapon Skill tier. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+    },
+    {
+      "class": "Rogue",
+      "spec": "Combat",
+      "source": "Combat Rogue dungeon order (Dec 13, 2026): the pack's own Raid list with the level-62 dungeon caps applied — melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures and the order is the Raid list's.",
+      "tiers": [
+        {
+          "stats": [
+            "Hit"
+          ],
+          "capPercent": 6,
+          "hitKind": "melee"
+        },
+        [
+          "Weapon DPS"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Crit"
+        ],
+        {
+          "stats": [
+            "Expertise"
+          ],
+          "capPercent": 6.5
+        },
+        [
+          "Strength"
+        ],
+        [
+          "Attack Power"
+        ],
+        [
+          "Haste"
+        ],
+        {
+          "stats": [
+            "Hit"
+          ],
+          "afterPercent": 6
+        },
+        [
+          "Stamina"
+        ]
+      ],
+      "orderVerbatim": "Hit (to 6% melee) > Weapon DPS > Agility > Crit > Expertise (to 6.5%) > Strength > Attack Power > Haste > Hit (after 6%) > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Combat Rogue DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, and the white-hit window opens where that cap puts its floor. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+    },
+    {
+      "class": "Rogue",
+      "spec": "Subtlety",
+      "source": "Subtlety Rogue dungeon order (Dec 13, 2026): the pack's own Raid list with the level-62 dungeon caps applied — melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures and the order is the Raid list's.",
+      "tiers": [
+        {
+          "stats": [
+            "Hit"
+          ],
+          "capPercent": 6,
+          "hitKind": "melee"
+        },
+        [
+          "Weapon DPS"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Crit"
+        ],
+        {
+          "stats": [
+            "Expertise"
+          ],
+          "capPercent": 6.5
+        },
+        [
+          "Strength"
+        ],
+        [
+          "Attack Power"
+        ],
+        [
+          "Haste"
+        ],
+        {
+          "stats": [
+            "Hit"
+          ],
+          "afterPercent": 6
+        },
+        [
+          "Stamina"
+        ]
+      ],
+      "orderVerbatim": "Hit (to 6% melee) > Weapon DPS > Agility > Crit > Expertise (to 6.5%) > Strength > Attack Power > Haste > Hit (after 6%) > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Subtlety Rogue DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, and the white-hit window opens where that cap puts its floor. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+    },
+    {
+      "class": "Druid",
+      "spec": "Feral (Cat)",
+      "source": "Feral (Cat) Druid dungeon order (Dec 13, 2026): the pack's own Raid list with the level-62 dungeon caps applied — melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures and the order is the Raid list's.",
+      "tiers": [
+        {
+          "stats": [
+            "Hit"
+          ],
+          "capPercent": 6,
+          "hitKind": "melee"
+        },
+        {
+          "stats": [
+            "Expertise"
+          ],
+          "capPercent": 6.5
+        },
+        [
+          "Weapon DPS"
+        ],
+        [
+          "Agility",
+          "Strength"
+        ],
+        [
+          "Crit"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Attack Power",
+          "Feral Attack Power"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "orderVerbatim": "Hit (to 6% melee) > Expertise (to 6.5%) > Weapon DPS > Agility / Strength > Crit > Haste > Attack Power / Feral AP > Intellect > Spirit > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Feral (Cat) Druid DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, Expertise at its 6.5% soft cap. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+    },
+    {
+      "class": "Hunter",
+      "spec": "Beast Mastery",
+      "source": "Beast Mastery Hunter dungeon order (Dec 13, 2026): the pack's own Raid list with the level-62 dungeon caps applied — melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures and the order is the Raid list's.",
+      "tiers": [
+        {
+          "stats": [
+            "Hit"
+          ],
+          "capPercent": 6,
+          "hitKind": "melee"
+        },
+        [
+          "Weapon DPS"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Attack Power",
+          "Ranged Attack Power"
+        ],
+        [
+          "Crit"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "orderVerbatim": "Hit (to 6%) > Weapon DPS > Agility > Attack Power / Ranged Attack Power > Crit > Haste > Intellect > Spirit > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Beast Mastery Hunter DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: the 8% ability cap to the level-62 6%; Weapon DPS is the ranged weapon's DPS. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+    },
+    {
+      "class": "Hunter",
+      "spec": "Marksmanship",
+      "source": "Marksmanship Hunter dungeon order (Dec 13, 2026): the pack's own Raid list with the level-62 dungeon caps applied — melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures and the order is the Raid list's.",
+      "tiers": [
+        {
+          "stats": [
+            "Hit"
+          ],
+          "capPercent": 6,
+          "hitKind": "melee"
+        },
+        [
+          "Weapon DPS"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Attack Power",
+          "Ranged Attack Power"
+        ],
+        [
+          "Crit"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "orderVerbatim": "Hit (to 6%) > Weapon DPS > Agility > Attack Power / Ranged Attack Power > Crit > Haste > Intellect > Spirit > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Marksmanship Hunter DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: the 8% ability cap to the level-62 6%; Weapon DPS is the ranged weapon's DPS. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+    },
+    {
+      "class": "Hunter",
+      "spec": "Survival",
+      "source": "Survival Hunter dungeon order (Dec 13, 2026): the pack's own Raid list with the level-62 dungeon caps applied — melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures and the order is the Raid list's.",
+      "tiers": [
+        {
+          "stats": [
+            "Hit"
+          ],
+          "capPercent": 6,
+          "hitKind": "melee"
+        },
+        [
+          "Weapon DPS"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Attack Power",
+          "Ranged Attack Power"
+        ],
+        [
+          "Crit"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Strength"
+        ],
+        {
+          "stats": [
+            "Expertise"
+          ],
+          "capPercent": 6.5
+        },
+        [
+          "Intellect"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "orderVerbatim": "Hit (to 6%) > Weapon DPS > Agility > Attack Power / Ranged Attack Power > Crit > Haste > Strength > Expertise (to 6.5%) > Intellect > Spirit > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Survival Hunter DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: the 8% ability cap to the level-62 6%; Weapon DPS is the ranged weapon's DPS. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+    },
+    {
+      "class": "Shaman",
+      "spec": "Enhancement",
+      "source": "Enhancement Shaman dungeon order (Dec 13, 2026): the pack's own Raid list with the level-62 dungeon caps applied — melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures and the order is the Raid list's.",
+      "tiers": [
+        {
+          "stats": [
+            "Hit"
+          ],
+          "capPercent": 6,
+          "hitKind": "melee"
+        },
+        {
+          "stats": [
+            "Expertise"
+          ],
+          "capPercent": 6.5
+        },
+        [
+          "Weapon DPS"
+        ],
+        [
+          "Crit"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Strength"
+        ],
+        [
+          "Spell Damage",
+          "Nature Damage",
+          "Fire Damage"
+        ],
+        [
+          "Spell Piercing"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Attack Power"
+        ],
+        [
+          "Spirit"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "orderVerbatim": "Hit (to 6% melee) > Expertise (to 6.5%) > Weapon DPS > Crit > Haste > Intellect > Strength > Spell Damage / Nature Damage / Fire Damage > Spell Piercing > Agility > Attack Power > Spirit > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Enhancement Shaman DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, Expertise at its 6.5% soft cap. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+    },
+    {
+      "class": "Paladin",
+      "spec": "Retribution",
+      "source": "Retribution Paladin dungeon order (Dec 13, 2026): the pack's own Raid list with the level-62 dungeon caps applied — melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures and the order is the Raid list's.",
+      "tiers": [
+        {
+          "stats": [
+            "Hit"
+          ],
+          "capPercent": 6,
+          "hitKind": "melee"
+        },
+        {
+          "stats": [
+            "Expertise"
+          ],
+          "capPercent": 6.5
+        },
+        [
+          "Weapon DPS"
+        ],
+        [
+          "Crit"
+        ],
+        [
+          "Haste"
+        ],
+        [
+          "Weapon Skill"
+        ],
+        [
+          "Strength"
+        ],
+        [
+          "Spell Damage"
+        ],
+        [
+          "Agility"
+        ],
+        [
+          "Intellect"
+        ],
+        [
+          "Attack Power"
+        ],
+        [
+          "Spell Piercing"
+        ],
+        [
+          "Stamina"
+        ]
+      ],
+      "orderVerbatim": "Hit (to 6% melee) > Expertise (to 6.5%) > Weapon DPS > Crit > Haste > Weapon Skill > Strength > Spell Damage > Agility > Intellect > Attack Power > Spell Piercing > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Retribution Paladin DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, Expertise at its 6.5% soft cap. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.",
+      "intellectCotl": true
     }
   ]
 }

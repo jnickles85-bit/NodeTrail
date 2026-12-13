@@ -296,11 +296,16 @@ check(type(wt) == "table" and wt.decidedBy == "Intellect",
 check(type(rt) == "string" and rt:find("decided by Intellect", 1, true)
     and rt:find("Trade-off: +Intellect vs −Crit", 1, true),
   "the belt reason names both sides (got " .. tostring(rt) .. ")")
+-- RE-PINNED (Jeremy, Dec 13, 2026): the owner leveling append ranks Stamina
+-- dead last on Retribution's list, so Stamina is a RANKED word here now and the
+-- belt's +2 Stamina is named on the trade. Spirit and Armor stay unranked and
+-- still do not decide it.
 check(type(rt) == "string" and rt:find("Spirit", 1, true) == nil
-    and rt:find("Armor", 1, true) == nil and rt:find("Stamina", 1, true) == nil,
-  "unranked Spirit, Armor and Stamina do not decide the belt pair (got " .. tostring(rt) .. ")")
-check(type(wt) == "table" and wt.tradeOffText == "Trade-off: +Intellect vs −Crit",
-  "detail.tradeOffText is the both-sides clause (got " .. tostring(wt and wt.tradeOffText) .. ")")
+    and rt:find("Armor", 1, true) == nil,
+  "unranked Spirit and Armor do not decide the belt pair (got " .. tostring(rt) .. ")")
+check(type(wt) == "table" and wt.tradeOffText == "Trade-off: +Intellect vs −Crit, −Stamina",
+  "detail.tradeOffText is the both-sides clause, Stamina ranked (got "
+    .. tostring(wt and wt.tradeOffText) .. ")")
 
 -- ---- 1k. Ranked equality uses WEIGHT_EPSILON, not exact signedDelta ~= 0 --
 -- A crumb smaller than the named floor on the first ranked stat must
@@ -530,7 +535,7 @@ check(plainHead == "Upgrade — decided by Strength vs Lambent Scale Cloak [Retr
 local beltLines = ChestAdvisor.tooltipLines(rowFor(TROPHY_LINES, AGI_LINES, AGI_LINK, RET_LEVELING))
 local beltHead = plain(beltLines and beltLines[1] and beltLines[1].text)
 print("rendered: " .. beltHead)
-check(beltHead == "Trade-off: +Intellect vs −Crit — decided by Intellect vs " .. AGI_NAME .. " [Retribution]",
+check(beltHead == "Trade-off: +Intellect vs −Crit, −Stamina — decided by Intellect vs " .. AGI_NAME .. " [Retribution]",
   "the belt headline names both sides and keeps decided-by (got " .. beltHead .. ")")
 check(beltLines and beltLines[1] and beltLines[1].colour == "amber",
   "a Trade-off keeps the amber chip colour (got "

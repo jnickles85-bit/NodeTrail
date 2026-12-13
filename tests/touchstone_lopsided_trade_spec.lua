@@ -380,12 +380,12 @@ do
   local av, ar = ov("WARRIOR", "arms", { Strength = 10 }, { Agility = 20 })
   check(av == "UPGRADE",
     "Arms: +10 Strength vs -20 Agility is an Upgrade (got " .. tostring(av) .. ": " .. tostring(ar) .. ")")
-  -- The weights themselves: Arms Dungeon names Hit twice, so 7 distinct
-  -- positions; the owner-adopted Weapon DPS tier (Jeremy, Dec 13, 2026) sits at 3,
-  -- pushing Strength to 5 (3/7) and Agility to 6 (2/7).
+  -- The weights themselves: Arms Dungeon names Hit twice, so 9 distinct
+  -- positions on a 10-row board; the owner-adopted Weapon DPS tier (Jeremy,
+  -- Dec 13, 2026) sits at 3, so Strength is 5/9 and Agility 4/9 (measured).
   local pArms = V.profileFor((function() local x = spec("WARRIOR", "arms", "dungeon"); x.level = 60; return x end)())
-  check(math.abs(V.lopsidedTierWeight(5, pArms) - 3 / 7) < 1e-9 and math.abs(V.lopsidedTierWeight(6, pArms) - 2 / 7) < 1e-9,
-    "Arms: Strength weighs 3/7 and Agility 2/7")
+  check(math.abs(V.lopsidedTierWeight(5, pArms) - 5 / 9) < 1e-9 and math.abs(V.lopsidedTierWeight(6, pArms) - 4 / 9) < 1e-9,
+    "Arms: Strength weighs 5/9 and Agility 4/9")
   check(V.lopsidedTierWeight(1, pEnd) == 1 and math.abs(V.lopsidedTierWeight(7, pEnd) - 1 / 7) < 1e-9
     and V.lopsidedTierWeight(nil, pEnd) == 1, "the weight runs from 1 at the top to 1/N at the bottom")
   -- Distinct positions: a repeated or cap tier adds no position.
@@ -433,9 +433,10 @@ do
 end
 
 -- Review on f06cb08 (M1): exactly 1.5x must fire on a real list, where the
--- float weights used to round under it. Survival Hunter Dungeon, 9 positions:
--- Spirit position 8 (2/9), Stamina position 9 (1/9). +5 Spirit = 10/9 and
--- -15 Stamina = 15/9, exactly 1.5x.
+-- float weights used to round under it. Survival Hunter Dungeon, 11 positions
+-- since the Dec 13 owner order added Expertise and Stamina: Spirit position 10
+-- (2/11), Stamina position 11 (1/11). +5 Spirit = 10/11 and -15 Stamina =
+-- 15/11, exactly 1.5x (measured).
 do
   local SV = spec("HUNTER", "survival", "dungeon")
   SV.level = 60
@@ -443,8 +444,8 @@ do
   check(sv == "NOT_UPGRADE" and type(sr) == "string" and sr:find("loses much more", 1, true),
     "Survival: +5 Spirit vs -15 Stamina is exactly 1.5x, a Downgrade (got " .. tostring(sv) .. ": " .. tostring(sr) .. ")")
   check(type(sd) == "table" and type(sd.lopsided) == "table"
-      and math.abs(sd.lopsided.gained - 1.0) < 1e-9 and math.abs(sd.lopsided.lost - 1.5) < 1e-9,
-    "Survival: 1.0 gained, 1.5 lost")
+      and math.abs(sd.lopsided.gained - 10 / 11) < 1e-9 and math.abs(sd.lopsided.lost - 15 / 11) < 1e-9,
+    "Survival: 10/11 gained, 15/11 lost")
   local sv2 = V.orderVerdict({ Spirit = 5 }, { Stamina = 14 }, SV, nil, V.profileFor(SV))
   check(sv2 == "TRADE_OFF", "Survival: +5 Spirit vs -14 Stamina (1.4x) stays a Trade-off (got " .. tostring(sv2) .. ")")
 end

@@ -313,7 +313,10 @@ do
     { "Agi Mail",  "Mail", "350 Armor", "+45 Agility" },
     { class = "HUNTER", weightsKey = "beast_mastery", context = "raid", level = 60, playerHitPercent = 9 },
     nil, "Chest", TOTALS_MELEE)
-  check(vHunt == "TRADE_OFF", "D. BM Hunter +1% Crit vs +45 Agi (with totals) is TRADE_OFF (got " .. tostring(vHunt) .. ")")
+  -- RE-PINNED (Jeremy, Dec 13, 2026): the owner physical order ranks Agility above
+  -- Crit on Beast Mastery, so a +45 Agility item against +1% Crit is the ranked
+  -- gain on the higher tier — a Downgrade for the Crit chest, not a Trade-off.
+  check(vHunt == "NOT_UPGRADE", "D. BM Hunter +1% Crit vs +45 Agi (with totals) is NOT_UPGRADE (got " .. tostring(vHunt) .. ")")
 
   -- Rogue Combat: Hit cap flip at 5% vs 18% (above both 8% melee and 17% poison windows)
   local hitLthr = { "Hit Vest", "Leather", "220 Armor", "+8 Agility", "Equip: Improves your chance to hit by 2%." }

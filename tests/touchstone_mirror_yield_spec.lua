@@ -260,13 +260,14 @@ local function deciderNamesLoss(detail, cand, eq, prof)
 end
 
 -- ── the shared-totals fixture (see WHAT THIS PINS, item 1) ──
--- 959 pairs as of the PR 2 healer family (Dec 13, 2026): the five healer specs
--- gained Dungeon lists that share their Raid orders, which added 157 pairs and
--- retired 30 (three Disc sweeps whose SpellDamage loss is no longer a ranked
--- word — the owner order drops endgame Spell Damage from Disc — and 27 others
--- the new positions moved). Every id below was written from the measured dump of
--- the corpora, not predicted: 959 is what the shipped board produces.
--- 909 pairs before that, since the fence floor was tested ABOVE the proportional test
+-- 1007 pairs as of the PR 2 physical family (Dec 13, 2026): the twelve physical
+-- specs gained Dungeon blocks and the owner order reshaped their lists, which
+-- added 48 pairs. Every id below was written from a measured dump of the
+-- corpora, never predicted — 1007 is what the shipped board produces.
+-- 959 before that (the healer family: five healer Dungeon lists, 157 added and
+-- 30 retired, three of them Disc sweeps whose SpellDamage loss stopped being a
+-- ranked word). 909 before that, since the fence floor was tested ABOVE the
+-- proportional test
 -- (Dec 13, 2026; this block's own tail records the 79 it moved; the block below
 -- held 830 while the floor sat nested inside that test)
 -- held 29 before it, as FIXTURE29, and 782 on PR #310's own tree —
@@ -1095,6 +1096,54 @@ for _, id in ipairs({
   "sweep|SHAMAN|elemental|leveling|loss=NaturePower|set=hi4|ls=0.16|gs=0.05",
   "sweep|SHAMAN|elemental|leveling|loss=NaturePower|set=hi4|ls=0.2|gs=0.03",
   "sweep|SHAMAN|elemental|leveling|loss=NaturePower|set=hi4|ls=0.2|gs=0.05",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi2|ls=0.12|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi2|ls=0.16|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi2|ls=0.16|gs=0.05",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi2|ls=0.2|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi2|ls=0.2|gs=0.05",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi2|ls=0.3|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi2|ls=0.3|gs=0.05",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi2|ls=0.3|gs=0.08",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi3|ls=0.12|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi3|ls=0.16|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi3|ls=0.16|gs=0.05",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi3|ls=0.2|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi3|ls=0.2|gs=0.05",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi3|ls=0.3|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi3|ls=0.3|gs=0.05",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi3|ls=0.3|gs=0.08",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi4|ls=0.12|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi4|ls=0.16|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi4|ls=0.16|gs=0.05",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi4|ls=0.2|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi4|ls=0.2|gs=0.05",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi4|ls=0.3|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi4|ls=0.3|gs=0.05",
+  "sweep|SHAMAN|enhancement|dungeon|loss=FirePower|set=hi4|ls=0.3|gs=0.08",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi2|ls=0.12|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi2|ls=0.16|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi2|ls=0.16|gs=0.05",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi2|ls=0.2|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi2|ls=0.2|gs=0.05",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi2|ls=0.3|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi2|ls=0.3|gs=0.05",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi2|ls=0.3|gs=0.08",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi3|ls=0.12|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi3|ls=0.16|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi3|ls=0.16|gs=0.05",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi3|ls=0.2|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi3|ls=0.2|gs=0.05",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi3|ls=0.3|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi3|ls=0.3|gs=0.05",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi3|ls=0.3|gs=0.08",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi4|ls=0.12|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi4|ls=0.16|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi4|ls=0.16|gs=0.05",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi4|ls=0.2|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi4|ls=0.2|gs=0.05",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi4|ls=0.3|gs=0.03",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi4|ls=0.3|gs=0.05",
+  "sweep|SHAMAN|enhancement|dungeon|loss=NaturePower|set=hi4|ls=0.3|gs=0.08",
   "sweep|SHAMAN|enhancement|dungeon|loss=SpellDamage|set=hi2|ls=0.12|gs=0.03",
   "sweep|SHAMAN|enhancement|dungeon|loss=SpellDamage|set=hi2|ls=0.16|gs=0.03",
   "sweep|SHAMAN|enhancement|dungeon|loss=SpellDamage|set=hi2|ls=0.16|gs=0.05",
@@ -1553,8 +1602,8 @@ end
 -- ═══════════════════════════════════════════════════════════════════
 check(caseCount.grid == 109440,
   "grid corpus construction: 109,440 cases (got " .. caseCount.grid .. ")")
-check(caseCount.sweep == 59662,
-  "sweep corpus construction: 59,662 cases (got " .. caseCount.sweep .. ")")
+check(caseCount.sweep == 60742,
+  "sweep corpus construction: 60,742 cases (got " .. caseCount.sweep .. ")")
 check(classACount == 0,
   "decided-by property: no Upgrade names a stat the candidate loses "
   .. "(got " .. classACount .. " across the corpora)")
@@ -1567,9 +1616,9 @@ for id in pairs(sharedBothUp) do
 end
 local fixtureTotal = 0
 for _ in pairs(FIXTURE) do fixtureTotal = fixtureTotal + 1 end
-check(fixtureTotal == 959, "the fixture holds 959 pairs (got " .. fixtureTotal .. ")")
-check(fixtureSeen == 959,
-  "shared totals: all 959 fixture pairs still stand (saw " .. fixtureSeen .. ")")
+check(fixtureTotal == 1007, "the fixture holds 1007 pairs (got " .. fixtureTotal .. ")")
+check(fixtureSeen == 1007,
+  "shared totals: all 1007 fixture pairs still stand (saw " .. fixtureSeen .. ")")
 
 check(pdCollisionCount == 0,
   "per-direction totals: no mirror x lift both-Upgrade pair (got "
@@ -1580,9 +1629,9 @@ check(pdShapeBad == 0,
 check(pdBothUpCount.grid == 261,
   "per-direction totals: the grid's walk x mirror population "
   .. "is 261 (got " .. pdBothUpCount.grid .. ")")
-check(pdBothUpCount.sweep == 834,
+check(pdBothUpCount.sweep == 893,
   "per-direction totals: the sweep's walk x mirror population "
-  .. "is 834 (got " .. pdBothUpCount.sweep .. ")")
+  .. "is 893 (got " .. pdBothUpCount.sweep .. ")")
 
 -- ═══════════════════════════════════════════════════════════════════
 -- THE NAMED PAIR (Protection (Balanced), L41)
