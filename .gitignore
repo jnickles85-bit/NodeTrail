@@ -13,3 +13,6 @@ Thumbs.db
 
 # Python bytecode from running tools/sync_touchstone.py locally
 __pycache__/
+
+# Superpowers plan-execution scratch (ledger, briefs, review packages).
+.superpowers/
