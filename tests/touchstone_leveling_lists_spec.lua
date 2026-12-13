@@ -164,10 +164,11 @@ do
   check(off and off.tiers[3].capPercent == 6.5 and off.tiers[4].afterPercent == 6.5 and off.tiers[4].capPercent == 14,
     "Threat's 'Expertise 6.5% (then to 14%)' is two windows")
 end
--- Protection Paladin leveling is the doc's Dec 6, 2026 amendment line (Neo's
--- order; see touchstone_prot_leveling_order_spec.lua): Block Chance stands
--- alone, and Armor is not on the line at all. (Before the amendment, the
--- compiled line tied Armor with Block chance.)
+-- Protection Paladin leveling is the doc's amendment line (Dec 6, 2026,
+-- superseded Dec 13, 2026; see touchstone_prot_leveling_order_spec.lua):
+-- Block Chance stands alone, and Armor IS on the line now, alone on its
+-- own tier (fourth). (The Dec 6 line did not name Armor at all; before
+-- the amendments, the compiled line tied Armor with Block chance.)
 for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
   local lv = V.WEIGHTS.PALADIN[key] and V.WEIGHTS.PALADIN[key].leveling
   local blockTier, armorTier
@@ -180,8 +181,9 @@ for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
   check(blockTier and blockTier.name == "Block Chance" and #blockTier.stats == 1
       and blockTier.stats[1] == "BlockChance",
     "PALADIN." .. key .. " leveling Block is Block Chance, alone on its tier")
-  check(armorTier == nil,
-    "PALADIN." .. key .. " leveling does not rank Armor (the amendment line does not name it)")
+  check(armorTier ~= nil and armorTier.name == "Armor"
+      and #armorTier.stats == 1 and armorTier.stats[1] == "Armor",
+    "PALADIN." .. key .. " leveling ranks Armor alone on its tier (the Dec 13 amendment names it)")
 end
 -- The doc's Protection Warrior line ends Parry / Dodge / Block Value.
 do

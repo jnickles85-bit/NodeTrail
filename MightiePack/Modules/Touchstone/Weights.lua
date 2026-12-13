@@ -924,21 +924,51 @@ SF.Weights = {
 		-- names. Every key this reprice moved is declared in
 		-- `directional` below and carries a DIRECTIONAL note of its own;
 		-- keys it did not move keep their pack citations.
+		-- REPRICED AGAIN (Dec 13, 2026, the owner's word). The Dec 2026
+		-- Prot priorities review (Wowhead's and Maxroll's Forever
+		-- Protection guides lead; ForeverUpgrades and the
+		-- WoWForeverBiSList EP sets publish numbers) found the Dec 6
+		-- table's Defense, Hit, Dodge, Parry and Agility far below
+		-- every published set, its HP5 priced by no source at all, and
+		-- its Nov 17 citation unable to carry any number — the note
+		-- names a direction, not a weight, so that citation is RETIRED
+		-- on this table. What moved: DEF 0.4 -> 1.2, HIT 0.3 -> 0.8,
+		-- DODGE 0.4 -> 0.65, PARRY 0.3 -> 0.6, AGI 0.2 -> 0.35, STR
+		-- 0.5 -> 0.15, ARMOR 0.35 -> 0.08, WDN 3.0 -> 0, HP5 0.3 -> 0;
+		-- each carries its own DIRECTIONAL note below. STA 1.0, SPOW
+		-- and SPHOLY 0.8, BLOCK 0.5 and INT 0.2 stand. The schema has
+		-- no Expertise or Haste key, so neither is priced here; the
+		-- tier lists carry both.
 		tank = {
-			STR   = 0.5,   -- source key: strength 0.5
-			-- DIRECTIONAL: Neo's order prices Agility with Hit, below
-			-- Block | 0 -> 0.2: a leveling tank's dodge-and-crit stat,
-			-- priced level with Intellect in the order's minor tier.
-			AGI   = 0.2,
+			-- DIRECTIONAL: the pack's strength 0.5, retired (Dec 13,
+			-- 2026). Wowhead calls Strength "rather lackluster" for
+			-- Protection and every lead list puts it at or near the
+			-- bottom; 0.15 keeps it priced as the minor term it is.
+			STR   = 0.15,
+			-- DIRECTIONAL: the published sets price Agility 0.45-0.57;
+			-- 0.35 is that range rescaled by the Dec 1, 2026 Stamina
+			-- change (10 -> 15 health per point), the same rescale
+			-- Dodge and Parry carry (Dec 13, 2026).
+			AGI   = 0.35,
 			STA   = 1.0,   -- source key: stamina 1.0
-			-- DIRECTIONAL: Neo's order prices Intellect as the mana
-			-- pool, the minor tier above Defense | 0 -> 0.2.
+			-- DIRECTIONAL: 0.2 stands (Dec 13, 2026): it is the
+			-- WoWForeverBiSList EP set's own Intellect price, and
+			-- Maxroll's endgame list ranks Intellect above Strength.
+			-- No Champion of the Light adjustment: that talent is
+			-- Retribution's, not Protection's (the owner's ruling,
+			-- Dec 13, 2026), so Prot's Intellect stays the generic
+			-- mana price.
 			INT   = 0.2,
 			SPI   = 0,     -- absent from the pack (Neo's order keeps Spirit at 0)
-			ARMOR = 0.35,  -- source key: armor 0.35
-			-- DIRECTIONAL: Neo's order puts Block above Hit/Agility |
-			-- 0.35 -> 0.5: block value is a tank's working mitigation,
-			-- priced level with Strength.
+			-- DIRECTIONAL: the pack's armor 0.35, retired (Dec 13,
+			-- 2026) — cleanup of an inert value. Armor is exempt from
+			-- the weighted sum (card t_ea260b42) and decides at the
+			-- tier lists and the pool fence; 0.08 keeps the row from
+			-- leaking a per-point price into a future consumer.
+			ARMOR = 0.08,
+			-- DIRECTIONAL: 0.5 stands (Dec 13, 2026) — inside the
+			-- published range (ForeverUpgrades 0.6, Warcraftmaps 0.7),
+			-- a working mitigation price of its own.
 			BLOCK = 0.5,   -- (tiebreak-only — see WARRIOR.tank's BLOCK note, card t_ea260b42)
 			-- card t_795eee9e: priced from its own pack (paladin-prot.survival)
 			-- DIRECTIONAL: "Precision: Now increases chance for all spells and
@@ -972,37 +1002,58 @@ SF.Weights = {
 			-- path; this card's first cut claimed neither moved a weapon verdict,
 			-- and measurement retired that half too.
 			-- | review item 6 (PALADIN / Protection: "HIT ... Up from 0")
-			HIT   = 0.3,
+			-- (Dec 13, 2026) THE PRICE IS NOW 0.8: ForeverUpgrades
+			-- prints hitRating 0.8 and the WoWForeverBiSList EP set
+			-- 0.95 to cap, on the rating scale this table already
+			-- speaks (the parser's x10, measured above). The grid
+			-- above re-reads at 0.8: the ARMOUR pair's g = 30 x 0.8
+			-- = 24 against l = 5 clears the 3l margin, so the row is
+			-- UPGRADE; the WEAPON pair is unchanged (UPGRADE at any
+			-- price above 0, UNKNOWN at 0).
+			HIT   = 0.8,
 			CRIT  = 0,     -- the pack prices it at nothing (ONE word since card t_9d3273cb)
 			AP    = 0,     -- absent from the pack
 			FAP   = 0,     -- 0: no pack in the quote prices a feral term (card t_3cdbb70a; DD-3 re-prices it)
 			RAP   = 0,     -- absent from the pack
 			MP5   = 0,     -- absent from the pack
-			HP5   = 0.3,   -- source key: hp5 0.3
-			-- DIRECTIONAL: "Defense (tiebreaker while leveling)" —
-			-- Neo's order, last | 1.3 -> 0.4: NOT zeroed, because this
-			-- one table also serves endgame, where Protection still
-			-- needs the 440 cap (the tier lists carry the cap itself);
-			-- 0.4 keeps every point of Defense a small gain instead of
-			-- the pack's top weight, outranking Stamina and spell power.
-			DEF   = 0.4,
-			-- DIRECTIONAL: Neo's order prices avoidance below Block |
-			-- 1.1 -> 0.4: Dodge level with the demoted Defense.
-			DODGE = 0.4,
-			-- DIRECTIONAL: the same move as Dodge | 0.9 -> 0.3.
-			PARRY = 0.3,
-			-- DIRECTIONAL: Neo's order prices weapon damage with
-			-- Strength, third | 0 -> 3.0: Ret's pack prices weaponDps
-			-- 6.0 (PALADIN.melee above); a tank's weapon is the smaller
-			-- half of its threat — the rest is spell power — so this
-			-- takes half Ret's price.
-			WDN   = 3.0,
+			-- DIRECTIONAL: the pack's hp5 0.3, retired (Dec 13, 2026):
+			-- no source ranks HP5 for Protection in any context, and
+			-- a priced 0.3 let a regen trickle outweigh real terms
+			-- at the weighted seam.
+			HP5   = 0,
+			-- DIRECTIONAL: 1.2 is the published floor (ForeverUpgrades
+			-- and the WoWForeverBiSList EP set print 1.2-1.74). NOT
+			-- zeroed and NOT rescaled: pre-cap crit immunity is a
+			-- binary threshold, so the Dec 1 Stamina rescale that
+			-- Dodge, Parry and Agility carry does not apply to it
+			-- (Gemini Neon's ruling, adopted Dec 13, 2026). The tier
+			-- lists carry the caps themselves (435 dungeon, 440
+			-- raid); this is what a Defense point is worth at the
+			-- weighted seam on the way there.
+			DEF   = 1.2,
+			-- DIRECTIONAL: the published sets price Dodge 0.9-1.0;
+			-- 0.65 rescales that range by the Dec 1, 2026 Stamina
+			-- change (10 -> 15 health per point) and by the lead
+			-- guides' own placement — Wowhead buries Dodge and Parry
+			-- at the bottom of its Balanced list, Maxroll omits both
+			-- (Dec 13, 2026).
+			DODGE = 0.65,
+			-- DIRECTIONAL: the same rescale as Dodge, on the
+			-- published 0.8-0.9 range (Dec 13, 2026).
+			PARRY = 0.6,
+			-- DIRECTIONAL: the Dec 6 price, retired (Dec 13, 2026).
+			-- WeaponDps is exempt from the weighted sum (card
+			-- t_ea260b42) and the tier lists rank weapon damage where
+			-- it belongs; 0 keeps the dead value from leaking into a
+			-- future consumer.
+			WDN   = 0,
 			HEAL    = 0,     -- 0: no pack prices a healing term (card t_4e1e1b1d; the healer tables bridge it)
-			-- DIRECTIONAL: "Paladin tanks favoring Spell Power as their
-			-- primary stat" — Blizzard's Nov 17 Soulforge hotfix note;
-			-- Neo's order puts Spell Power second only to Stamina |
-			-- 0 -> 0.8: Holy is the school a Protection paladin's threat
-			-- is made of (Consecration, Judgement, Holy Strike, Holy
+			-- DIRECTIONAL: Spell Power is the primary way a
+			-- Protection paladin increases threat (Wowhead, Forever
+			-- Protection guide; Maxroll's endgame list ranks it
+			-- fourth, its offensive leveling list first) | 0 -> 0.8:
+			-- Holy is the school a Protection paladin's threat is
+			-- made of (Consecration, Judgement, Holy Strike, Holy
 			-- Shield, Seal of Fury, Retribution Aura), priced level
 			-- with SPOW below.
 			SPHOLY  = 0.8,
@@ -1015,12 +1066,14 @@ SF.Weights = {
 			-- the generic spell-power word, priced level with the Holy
 			-- school word.
 			SPOW  = 0.8,
-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['paladin-prot'].survival. DIRECTIONAL overrides, NOT sourced: AGI, INT, BLOCK, DEF, DODGE, PARRY, WDN, SPHOLY, SPOW (Prot Paladin repricing, Dec 6 2026 — Blizzard's Nov 17 Soulforge hotfix note; Neo's Forever prot-paladin research, build 71309).",
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['paladin-prot'].survival (STA 1.0 stands as the pack's anchor). DIRECTIONAL overrides, NOT sourced: STR, AGI, INT, ARMOR, BLOCK, HIT, HP5, DEF, DODGE, PARRY, WDN, SPHOLY, SPOW (Prot Paladin repricing, Dec 13, 2026 — the Dec 2026 Prot priorities review: Wowhead and Maxroll Forever Protection guides; ForeverUpgrades and WoWForeverBiSList EP weight sets; Gemini Neon's rulings, adopted by the owner. The Dec 6, 2026 table's Blizzard Nov 17 citation is retired: the note names a direction, not a weight).",
 			-- card DD-5: the HIT override above, declared for the same reason as
-			-- the warrior tank table's three. The Dec 6 2026 repricing adds
-			-- its nine beside it, each with its DIRECTIONAL note above.
-			directional = { HIT = true, AGI = true, INT = true, BLOCK = true,
-				DEF = true, DODGE = true, PARRY = true, WDN = true,
+			-- the warrior tank table's three. The Dec 13, 2026 repricing
+			-- declares every key it moved beside it, each with its
+			-- DIRECTIONAL note above.
+			directional = { STR = true, AGI = true, INT = true, ARMOR = true,
+				BLOCK = true, HIT = true, HP5 = true, DEF = true,
+				DODGE = true, PARRY = true, WDN = true,
 				SPHOLY = true, SPOW = true },
 		},
 	},

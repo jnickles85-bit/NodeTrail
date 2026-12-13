@@ -1,54 +1,53 @@
--- Protection Paladin LEVELING order (v0.3.73-beta): the shipped path's
--- leveling list for Protection follows Neo's Forever order, not the
--- compiled priority sheet's Protection line.
+-- Protection Paladin LEVELING order (the owner's leveling list —
+-- Dec 6, 2026, superseded Dec 13, 2026): the nested `leveling` lists
+-- on the three PALADIN Protection packs (prot / prot_defensive /
+-- prot_offensive) follow the amendment lines added to
+-- docs/forever-l60-stat-priorities-2026-11-29.txt, which carry the
+-- Dec 2026 Prot priorities review's leveling order, NOT the sheet's
+-- compiled Protection line (Stamina > Defense > Expertise > Spell
+-- Power > Block Chance / Armor > …).
 --
--- The defect, in the owner's words (Dec 6, 2026): on the shipped path,
--- Protection armour verdicts follow the tier lists, not the weights (the
--- v0.3.72-beta weight reprice moved 0 of 4,320 armour verdicts). The
--- leveling list the three Protection packs carried was the compiled
--- sheet's Protection line — Defense 440 FIRST — so at leveling levels,
--- where no character is near 440, every +Defense point outranked Stamina
--- and Spell Power: a +spell-power plate piece graded behind a +Defense
--- piece, and Stamina lost to Defense the same way.
+-- The original defect, in the owner's words (Dec 6, 2026): on the
+-- shipped path, Protection armour verdicts follow the tier lists, not
+-- the weights, and the leveling list the three packs carried was the
+-- compiled sheet's line — Defense 440 FIRST — so at leveling levels,
+-- where no character is near 440, every +Defense point outranked
+-- Stamina and Spell Power. The Dec 6 fix re-sourced the record to the
+-- sheet's Protection LEVELING amendment line (Neo's order, Defense
+-- last). The Dec 13, 2026 amendment replaced that line outright, on
+-- the owner's word: Defense third and FLAT (no cap chase while
+-- leveling — Gemini Neon's ruling), Armor ranked, Expertise holding
+-- its place, Strength / Weapon Damage tied at the bottom. The record
+-- is marked DIRECTIONAL; the divergence is logged in
+-- docs/touchstone-divergences.md §6. StatOrders.lua is NOT touched:
+-- its MO-pal-lvl row stays the published class claim of record
+-- (ruling D1), and no shipped verdict reads the register.
 --
--- The fix is a re-source, not a new mechanism. Verdict.profileFor is
--- already spec-scoped: a Protection paladin in the Leveling context below
--- 60 is handed PALADIN.prot's nested `leveling` list. The one Protection
--- record in data/leveling_stat_priorities.json (emitted into prot,
--- prot_defensive and prot_offensive alike) now points at the sheet's
--- Protection LEVELING amendment line (added to
--- docs/forever-l60-stat-priorities-2026-11-29.txt Dec 6, 2026), which
--- carries Neo's order (Forever research, build 71309), marked
--- DIRECTIONAL with Blizzard's Nov 17, 2026 Soulforge hotfix note as the
--- supporting primary source. The divergence is logged in
--- docs/touchstone-divergences.md. StatOrders.lua is NOT touched: its
--- MO-pal-lvl row stays the published class claim of record (ruling D1),
--- and no shipped verdict reads the register.
+-- The order as encoded: Stamina > Spell Damage > Defense (the sheet's
+-- standing 440 cap text rides the tier; below level 60 the cap cannot
+-- be reached — 440 needs 140 bonus at 60 — so the tier is inert in
+-- practice and Defense compares on size) > Armor > Hit (5% same-level
+-- melee cap) > Block Chance > Expertise (6.5% soft cap) > Intellect >
+-- Parry = Dodge (tied) > Agility > Crit > Haste > Strength = Weapon
+-- Damage (tied, bottom). Hit stands alone rather than tied with its
+-- neighbours (the generator's standing rule: a capped stat tied with
+-- others takes its own tier). Spirit, Healing and HP5 are not on the
+-- line and stay unranked while leveling.
 --
--- The order as encoded: Stamina > Spell Power > Weapon Damage / Strength
--- (tied) > Block Chance > Hit (5% same-level melee cap) > Agility >
--- Intellect > Defense (440 cap, last). Two of the amendment's notes ride
--- in the line as notes only — weapon damage and Strength lead at levels
--- 1-19, Block Chance is a damage stat from 40 — because the tier format
--- has no level-band field. Hit stands alone ahead of Agility rather than
--- tied with it (the generator's standing rule: a capped stat tied with
--- others takes its own tier). Spirit is not on the line (dead for
--- Protection: mana comes from Shield Specialization block procs), and
--- neither is Armor — both are unranked for Protection while leveling.
---
--- Measured against the pre-change tree: the four pairs in section 3 read
--- TRADE_OFF / TRADE_OFF / NOT_UPGRADE / TRADE_OFF there (the first,
--- second and fourth decided by Defense); a fixed-input sweep of 4,320
--- single-word gain/loss pairs through orderVerdict flips 1,308 verdicts,
--- every one of them PALADIN Protection at leveling, and none for Holy,
--- Retribution or Warrior. The standard 82,656-case corpus is
--- byte-identical in both pool modes — its per-profile cases are built
--- from one dominance pair per profile, and Protection leveling's picked
--- pair (a Stamina-over-Spell-Power shape) has the same relative order on
--- both lists, so the corpus cannot see this change; the sweep and this
--- spec are the measurement.
+-- §3–§4 are measured live behaviour on this package's pin through the
+-- shipped verdict path (Verdict.evaluate — the same entry point the
+-- tooltip and Gear Radar use), at the level-41 paladin's recorded
+-- totals: §3 is the Leveling context, §4 the same pairs through the
+-- Dungeon handoff (profileFor resolves to the packs' nested dungeon
+-- list at any level in Dungeon — new in this package, pinned by
+-- touchstone_prot_dungeon_order_spec.lua; the Leveling context hands
+-- over at 60). One read moved between the #212 pin and this one:
+-- §3(a) was an Upgrade there and is a Trade-off here — Defense left
+-- the bottom tiers, so losing it for Spell Power is a real trade now,
+-- not a minor loss. §4's three reads are unchanged.
 --
 -- Run from the repo root:  lua5.1 tests/touchstone_prot_leveling_order_spec.lua
+
 
 local here = (arg and arg[0] or "tests/touchstone_prot_leveling_order_spec.lua"):match("^(.*)[/\\][^/\\]*$") or "."
 local root = here:gsub("[/\\]tests$", "")
@@ -90,9 +89,9 @@ local function tierWords(p)
 end
 
 -- ===========================================================================
--- 1. The encoded row IS Neo's order, on all three Protection packs
+-- 1. The encoded row IS the Dec 13 amendment's order, on all three packs
 -- ===========================================================================
-local WANT = "Stamina,Spell Damage,Weapon DPS & Strength,Block Chance,Hit,Agility,Intellect,Defense"
+local WANT = "Stamina,Spell Damage,Defense,Armor,Hit,Block Chance,Expertise,Intellect,Avoidance,Agility,Crit,Haste,Strength & Weapon DPS"
 for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
   local pack = V.WEIGHTS.PALADIN[key]
   local lv = V.profileFor({ class = "PALADIN", weightsKey = key,
@@ -100,22 +99,26 @@ for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
   check(lv == pack.leveling,
     "PALADIN." .. key .. " at Leveling below 60 resolves to its leveling list")
   check(names(lv) == WANT,
-    "PALADIN." .. key .. " leveling order is Neo's (got " .. names(lv) .. ")")
+    "PALADIN." .. key .. " leveling order is the Dec 13 amendment's (got " .. names(lv) .. ")")
+  -- Words the amendment does not name are unranked while leveling.
+  -- (Armor, Expertise, Crit, Parry and Dodge ARE named now.)
   local words = tierWords(lv)
-  for _, absent in ipairs({ "Spirit", "Armor", "Expertise", "Crit",
-      "Dodge", "Parry" }) do
+  for _, absent in ipairs({ "Spirit", "Healing", "HP5" }) do
     check(words[absent] == nil,
       "PALADIN." .. key .. " leveling does not rank " .. absent)
   end
-  local hit, def = lv.tiers[5], lv.tiers[8]
+  local hit, def, exp = lv.tiers[5], lv.tiers[3], lv.tiers[7]
   check(hit.name == "Hit" and hit.capPercent == 5 and hit.hitKind == "melee"
       and #hit.stats == 1,
     "PALADIN." .. key .. " leveling Hit stands alone at the 5% melee cap")
   check(def.name == "Defense" and def.capValue == 440 and def.capUnit == "raw"
       and #def.stats == 1,
-    "PALADIN." .. key .. " leveling Defense is last, capped at 440")
+    "PALADIN." .. key .. " leveling Defense is third, capped at 440")
+  check(exp.name == "Expertise" and exp.capPercent == 6.5
+      and exp.valueUnit == "percent" and #exp.stats == 1,
+    "PALADIN." .. key .. " leveling Expertise carries the 6.5% soft cap")
   check(type(lv.source) == "string"
-      and lv.source:find("Neo amendment", 1, true) ~= nil
+      and lv.source:find("Dec 13, 2026 amendment", 1, true) ~= nil
       and lv.source:find("DIRECTIONAL", 1, true) ~= nil,
     "PALADIN." .. key .. " leveling source names the amendment and its DIRECTIONAL mark")
 end
@@ -172,7 +175,8 @@ local S_CAND = { "Helm F", "Plate", "300 Armor", "+14 Spirit" }
 local S_WORN = { "Helm G", "Plate", "300 Armor", "+10 Stamina" }
 -- (c) the Gothic Plate Helmet of the Defender against a same-level
 -- +spell-power/+Stamina plate helm: the Gothic gives up 13 spell power
--- for 5 Defense, and on Neo's order that is the wrong direction.
+-- for 5 Defense, and on the amendment's order that is the wrong
+-- direction (Spell Power second, Defense third).
 local GOTHIC = { "Gothic Plate Helmet of the Defender", "Head", "Plate",
   "362 Armor", "+14 Stamina", "Equip: Increased Defense +5.",
   "Equip: Increases damage and healing done by magical spells and effects by up to 7." }
@@ -180,8 +184,8 @@ local SP_HELM = { "Helm E", "Plate", "362 Armor", "+14 Stamina",
   "Equip: Increases damage and healing done by magical spells and effects by up to 20." }
 
 local va, da = ev(A_CAND, A_WORN, "leveling")
-check(va == "UPGRADE" and da ~= nil and da.decidedBy == "Spell Damage",
-  "(a) leveling: spell power beats Defense — Upgrade by Spell Damage, got "
+check(va == "TRADE_OFF" and da ~= nil and da.decidedBy == "Spell Damage",
+  "(a) leveling: spell power over Defense — Trade-off by Spell Damage (was Upgrade on the #212 pin), got "
     .. tostring(va) .. " / " .. tostring(da and da.decidedBy))
 local vb, db = ev(B_CAND, B_WORN, "leveling")
 check(vb == "UPGRADE" and db ~= nil and db.decidedBy == "Stamina",
@@ -197,27 +201,27 @@ check(vc == "NOT_UPGRADE" and dc ~= nil and dc.decidedBy == "Spell Damage",
     .. tostring(vc) .. " / " .. tostring(dc and dc.decidedBy))
 
 -- ===========================================================================
--- 4. The leveling-to-dungeon handoff: same pairs, endgame list, old reads
+-- 4. The leveling-to-dungeon handoff: same pairs, dungeon list, old reads
 -- ===========================================================================
 local ha, hda = ev(A_CAND, A_WORN, "dungeon")
 check(ha == "TRADE_OFF" and hda ~= nil and hda.decidedBy == "Spell Damage",
-  "handoff (a): in Dungeon the pair keeps its endgame read (Trade-off), got "
+  "handoff (a): in Dungeon the pair keeps its read (Trade-off), got "
     .. tostring(ha))
 local hb, hdb = ev(B_CAND, B_WORN, "dungeon")
 check(hb == "UPGRADE" and hdb ~= nil and hdb.decidedBy == "Stamina",
-  "handoff (b): in Dungeon the pair keeps its endgame read (Upgrade by Stamina), got "
+  "handoff (b): in Dungeon the pair keeps its read (Upgrade by Stamina), got "
     .. tostring(hb))
 local hc, hdc = ev(GOTHIC, SP_HELM, "dungeon")
 check(hc == "NOT_UPGRADE" and hdc ~= nil and hdc.decidedBy == "Spell Damage",
-  "handoff (c): in Dungeon the pair keeps its endgame read (Not an upgrade), got "
+  "handoff (c): in Dungeon the pair keeps its read (Not an upgrade), got "
     .. tostring(hc))
 for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
   check(V.profileFor({ class = "PALADIN", weightsKey = key,
       context = "leveling", level = 60 }) == V.WEIGHTS.PALADIN[key],
     "PALADIN." .. key .. " at level 60 in Leveling hands back the endgame list")
   check(V.profileFor({ class = "PALADIN", weightsKey = key,
-      context = "dungeon", level = 41 }) == V.WEIGHTS.PALADIN[key],
-    "PALADIN." .. key .. " in Dungeon resolves to the endgame list at any level")
+      context = "dungeon", level = 41 }) == V.WEIGHTS.PALADIN[key].dungeon,
+    "PALADIN." .. key .. " in Dungeon resolves to its dungeon list at any level")
 end
 
 if failed > 0 then
