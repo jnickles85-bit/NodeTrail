@@ -20,6 +20,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 - **Dead code removed:** the window's tab-level painter, Forager's profession check, and the OffSpec spec cycler (no callers anywhere in the pack — the off-spec is set from the settings menu, not cycled). Internal only; nothing about the addon's behaviour changes.
 
+### Changed
+
+- **The tank weapon-relief carve-out is now pinned as what it is: a guardrail no shipped list currently engages (audit group 10 / F1).** The audit asked for a fixture proving the carve-out — on a tank profile, a Stamina, Armor or Defense loss is never forgiven by weapon relief — binds on the shipped tank lists. Driving the shipped lists showed it binds nowhere today: the Prot leveling lists (the only Prot lists ranking weapon DPS) carry weapon DPS in their last tier, where relief has nothing below it to forgive, and the bear offensive list ranks none of the three survival stats, so those losses never enter its judgements at all (its defensive sibling reads the same swap the other way). The mechanism itself is alive — the constructed fixtures in the weapon-relief spec fail with the carve-out disabled — so a new spec (touchstone_shipped_tank_lists) pins the shipped lists' geometry and reads exactly as they stand, labelled in its header as not carve-out-sensitive, so a future list change that gives the carve-out live geometry fails there loudly instead of passing unnoticed. Whether the bear offensive list should rank survival stats is a design question, parked for the class deep-dive program. Test-only; no shipped code changed.
+
 ## [0.4.12-beta] - 2026-12-13
 
 ### Fixed
