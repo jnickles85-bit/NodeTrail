@@ -6879,6 +6879,16 @@ function Verdict.playerHitPercent(kind)
 		if bonus == nil and mod == nil then return nil end
 		return (bonus or 0) + (mod or 0)
 	end
+	-- Ranged: a hunter's own hit rating, then the unified one. The client has
+	-- no separate ranged-hit modifier on Forever, so GetHitModifier is the
+	-- modifier term for every non-spell kind.
+	if kind == "ranged" then
+		local bonus, bSec = firstRatingBonus("CR_HIT_RANGED", "CR_HIT", "CR_HIT_MELEE")
+		local mod, mSec = pcallNumber(GetHitModifier)
+		if bSec or mSec then return nil end
+		if bonus == nil and mod == nil then return nil end
+		return (bonus or 0) + (mod or 0)
+	end
 	local bonus, bSec = firstRatingBonus("CR_HIT_MELEE", "CR_HIT")
 	local mod, mSec = pcallNumber(GetHitModifier)
 	if bSec or mSec then return nil end
@@ -7191,6 +7201,7 @@ local ORDER_STAT_LABEL = {
 	WeaponSpeed = "Weapon Speed",
 	WeaponSkill = "Weapon Skill",
 	AttackPower = "Attack Power",
+	BonusArmor = "Bonus Armor",
 	SpellDamage = "Spell Damage",
 	SpellPower = "Spell Power",
 	SpellPenetration = "Spell Penetration",
@@ -7471,43 +7482,78 @@ end
 Verdict.LOPSIDED_TIER_WEIGHT = true
 
 -- Position of each tier (1..N) and N, counting distinct ranked stats only.
-local function distinctPositions(profile)
+-- A `levelingOnly` tier that is INACTIVE at this level (level >= 60) is not a
+-- position on the board the player is choosing from: counting it inflated N,
+-- which shrank every other tier's weight and left the bottom-slot forgiveness
+-- with nothing to forgive (the L60 SHAMAN.resto leveling-only tail).
+local function distinctPositions(profile, level)
 	local posOf, seen, pos = {}, {}, 0
 	if type(profile) ~= "table" or type(profile.tiers) ~= "table" then return posOf, 0 end
+	local outAt60 = type(level) == "number" and level >= 60
 	for i, tier in ipairs(profile.tiers) do
-		local new = false
-		for _, w in ipairs(type(tier) == "table" and type(tier.stats) == "table" and tier.stats or {}) do
-			if not seen[w] then
-				seen[w] = true
-				new = true
+		if outAt60 and type(tier) == "table" and tier.levelingOnly == true then
+			posOf[i] = math.max(pos, 1)
+		else
+			local new = false
+			for _, w in ipairs(type(tier) == "table" and type(tier.stats) == "table" and tier.stats or {}) do
+				if not seen[w] then
+					seen[w] = true
+					new = true
+				end
 			end
+			if new then pos = pos + 1 end
+			posOf[i] = math.max(pos, 1)
 		end
-		if new then pos = pos + 1 end
-		posOf[i] = math.max(pos, 1)
 	end
 	return posOf, pos
 end
 
+-- The first tier index that counts as a BOTTOM slot for the minor-loss
+-- forgiveness at `level`; nil when the profile has no tiers, and n + 1 when no
+-- slot qualifies (so no loss is ever inside it). `levelingOnly` tiers are not
+-- on the board at 60, so they are skipped: at L60 the bottom slot is the last
+-- ACTIVE tier, not the last entry in the array.
+function Verdict.minorLossFloor(profile, bottom, level)
+	if type(profile) ~= "table" or type(profile.tiers) ~= "table" then return nil end
+	local n = #profile.tiers
+	if n == 0 then return nil end
+	local b = tonumber(bottom) or 0
+	if b <= 0 then return n + 1 end
+	local outAt60 = type(level) == "number" and level >= 60
+	local active = {}
+	for i = 1, n do
+		local tier = profile.tiers[i]
+		if not (outAt60 and type(tier) == "table" and tier.levelingOnly == true) then
+			active[#active + 1] = i
+		end
+	end
+	if #active == 0 then return n + 1 end
+	local startAt = #active - b + 1
+	if startAt < 1 then startAt = 1 end
+	return active[startAt]
+end
+
 --- Whole-number weight (N - position + 1) and N for tier `tierIdx`; (1, 1)
---- when the weight is off or the tier is unknown.
-function Verdict.lopsidedTierRank(tierIdx, profile)
+--- when the weight is off or the tier is unknown. `level` decides whether a
+--- levelingOnly tier is on the board (see distinctPositions).
+function Verdict.lopsidedTierRank(tierIdx, profile, level)
 	if Verdict.LOPSIDED_TIER_WEIGHT ~= true then return 1, 1 end
-	local posOf, n = distinctPositions(profile)
+	local posOf, n = distinctPositions(profile, level)
 	local t = posOf[tonumber(tierIdx) or -1]
 	if n < 1 or t == nil then return 1, 1 end
 	return n - t + 1, n
 end
-function Verdict.lopsidedTierWeight(tierIdx, profile)
-	local w, n = Verdict.lopsidedTierRank(tierIdx, profile)
+function Verdict.lopsidedTierWeight(tierIdx, profile, level)
+	local w, n = Verdict.lopsidedTierRank(tierIdx, profile, level)
 	return w / n
 end
 --- One word's points in whole-number weight units, and N (the divisor).
-function Verdict.lopsidedUnits(word, units, tierIdx, profile)
-	local w, n = Verdict.lopsidedTierRank(tierIdx, profile)
+function Verdict.lopsidedUnits(word, units, tierIdx, profile, level)
+	local w, n = Verdict.lopsidedTierRank(tierIdx, profile, level)
 	return Verdict.minorLossPoints(word, units) * w, n
 end
-function Verdict.lopsidedPoints(word, units, tierIdx, profile)
-	local u, n = Verdict.lopsidedUnits(word, units, tierIdx, profile)
+function Verdict.lopsidedPoints(word, units, tierIdx, profile, level)
+	local u, n = Verdict.lopsidedUnits(word, units, tierIdx, profile, level)
 	return u / n
 end
 --- LOPSIDED_LOSS_RATIO as a fraction p, q (1.5 is 3, 2), so the test is
@@ -8048,18 +8094,27 @@ function Verdict.setAsideProfileDominance(cand, eq, profile, level, pool)
 		end
 		if type(p) ~= "number" or p <= 0 then return nil end
 		local loss = ed - cd
+		-- THE FLOOR (see Verdict.POOL_FENCE_MIN_LOSS) is tested FIRST, in the
+		-- small-pool regime only. Nested inside the proportional test it was
+		-- non-monotonic: with pool.Hit = 80 and minLoss(Hit) = 10, a 1..8 Hit
+		-- loss also failed `loss * den > p * num`, so it skipped `floored`
+		-- entirely and the reverse tier re-weighed it (demoting a 0.1% loss),
+		-- while a 9..10 loss cleared the proportional test and WAS floored.
+		-- A loss at or below the word's minimum is one kind of thing, so all
+		-- of them floor: monotonic, and it rides out unmeasured.
+		--
+		-- The gate (`minLoss * den > p * num`) confines the change to pools
+		-- where the two tests can disagree. With a normal or large pool
+		-- (p >= den * minLoss) the proportional test can only pass when
+		-- loss > minLoss, so the floored branch was unreachable anyway and
+		-- every existing reverse-tier / gain-fence case stays identical.
+		local minLoss = Verdict.poolFenceMinLoss(w, level)
+		if loss <= minLoss and minLoss * den > p * num then
+			floored = floored or {}
+			floored[w] = true
+			return nil
+		end
 		if loss * den > p * num then
-			-- THE FLOOR (see Verdict.POOL_FENCE_MIN_LOSS): at or
-			-- below the word's minimum loss the share is not
-			-- believed, however large it reads against a tiny
-			-- pool — the loss is forgiven here, and the word is
-			-- recorded in the floored set so it stays unmeasured
-			-- for the gain fence and the reverse tier.
-			if loss <= Verdict.poolFenceMinLoss(w, level) then
-				floored = floored or {}
-				floored[w] = true
-				return nil
-			end
 			return { word = w, by = byWord, loss = loss, pool = p }
 		end
 		return nil
@@ -8102,10 +8157,13 @@ local function poolFromTotals(totals, spec)
 		local bd = tonumber(totals.bonusDamage)
 		local critPool = nil
 		local defPool = nil
+		local hitPool = nil
+		local expPool = nil
 		if type(spec) == "table" then
 			local prof = Verdict.profileFor(spec)
 			if type(prof) == "table" and type(prof.tiers) == "table" then
 				local hasSpell, hasPhys, hasDef = false, false, false
+				local hasHit, hasExpertise = false, false
 				for _, tier in ipairs(prof.tiers) do
 					local ts = type(tier) == "table" and type(tier.stats) == "table" and tier.stats or nil
 					if ts then
@@ -8119,6 +8177,10 @@ local function poolFromTotals(totals, spec)
 								hasPhys = true
 							elseif w == "Defense" then
 								hasDef = true
+							elseif w == "Hit" then
+								hasHit = true
+							elseif w == "Expertise" then
+								hasExpertise = true
 							end
 						end
 					end
@@ -8135,9 +8197,17 @@ local function poolFromTotals(totals, spec)
 							critPool = cr
 						end
 					end
-				elseif not hasSpell and not hasDef and totals.stats.Crit == nil
-					and type(totals.physical) == "table" then
-					local pcp = tonumber(totals.physical.crit)
+				elseif (hasPhys or not hasSpell) and not hasDef and totals.stats.Crit == nil then
+					-- PHYSICAL / HYBRID-MELEE CRIT POOL. A Retribution paladin,
+					-- an Enhancement shaman or a warrior ranks Crit, but its
+					-- Crit is melee, not spell, so the spell-crit read above is
+					-- the wrong number and the old `not hasSpell` test left the
+					-- whole family with NO Crit pool at all (every Crit loss
+					-- fenced to nothing). Read the physical crit first, then the
+					-- client's own melee/ranged crit, which readTotals now keeps.
+					local pcp = (type(totals.physical) == "table" and tonumber(totals.physical.crit))
+						or (spec.class == "HUNTER" and tonumber(totals.rangedCrit))
+						or tonumber(totals.meleeCrit)
 					if type(pcp) == "number" and pcp > 0 then
 						local pcr = Verdict.ratingFromPercent("Crit", pcp)
 						if type(pcr) == "number" and pcr > 0 then
@@ -8163,9 +8233,36 @@ local function poolFromTotals(totals, spec)
 						end
 					end
 				end
+				-- HIT POOL (rating units). Hit sits under an uncapped #1 tier
+				-- on most caster and melee lists (Warlock, Elemental, Prot),
+				-- so a small below-cap Hit loss was measured against nothing
+				-- and the pool fence could never forgive it. Populate the
+				-- player's own hit, converted with the SAME rating step the
+				-- stat table uses. Unreadable (nil) stays nil: a pool this
+				-- module cannot measure is not invented.
+				if hasHit and totals.stats.Hit == nil then
+					local hitKind = "melee"
+					if spec.class == "HUNTER" then
+						hitKind = "ranged"
+					elseif hasSpell and not hasPhys and not hasDef then
+						hitKind = "spell"
+					end
+					local hp = Verdict.currentCapPercent("Hit", spec, hitKind)
+					if type(hp) == "number" and hp > 0 then
+						local hr = Verdict.ratingFromPercent("Hit", hp)
+						if type(hr) == "number" and hr > 0 then hitPool = hr end
+					end
+				end
+				-- EXPERTISE POOL (percent). Expertise is a percent stat, so its
+				-- pool is the player's current percent as-is.
+				if hasExpertise and totals.stats.Expertise == nil then
+					local ep = Verdict.currentCapPercent("Expertise", spec)
+					if type(ep) == "number" and ep > 0 then expPool = ep end
+				end
 			end
 		end
-		if bh == nil and bd == nil and critPool == nil and defPool == nil then
+		if bh == nil and bd == nil and critPool == nil and defPool == nil
+			and hitPool == nil and expPool == nil then
 			live = totals.stats
 		else
 			local out = {}
@@ -8174,6 +8271,8 @@ local function poolFromTotals(totals, spec)
 			if bd ~= nil then out.SpellDamage = bd end
 			if critPool ~= nil then out.Crit = critPool end
 			if defPool ~= nil then out.Defense = defPool end
+			if hitPool ~= nil then out.Hit = hitPool end
+			if expPool ~= nil then out.Expertise = expPool end
 			live = out
 		end
 	end
@@ -10005,7 +10104,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			if not seen[word] then
 				seen[word] = true
 				local pts, k = Verdict.lopsidedUnits(word,
-					math.max(0, math.min(usable[word] or 0, signedDelta(word))), gainTier[i], profile)
+					math.max(0, math.min(usable[word] or 0, signedDelta(word))), gainTier[i], profile, level)
 				up = up + pts
 				n = k or n
 			end
@@ -10016,7 +10115,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			if not seen[word] and (only == nil or only[word]) then
 				seen[word] = true
 				local pts, k = Verdict.lopsidedUnits(word,
-					math.max(0, math.min(-(usable[word] or 0), -signedDelta(word))), lossTier[i], profile)
+					math.max(0, math.min(-(usable[word] or 0), -signedDelta(word))), lossTier[i], profile, level)
 				down = down + pts
 				n = k or n
 				if pts > biggestPts then biggest, biggestPts = word, pts end
@@ -10028,7 +10127,11 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 	local bottom = tonumber(Verdict.MINOR_LOSS_BOTTOM_TIERS) or 0
 	if not strict and firstKind == "upgrade" and #losses > 0 and bottom > 0
 		and unitConflictExtra == nil and type(firstTier) == "number" then
-		local minorFrom = #profile.tiers - bottom + 1
+		-- The bottom slots are the last ACTIVE tiers at this level: a
+		-- levelingOnly tier that is inactive at 60 is not one of them, or the
+		-- L60 board would keep no bottom slot at all (SHAMAN.resto).
+		local minorFrom = Verdict.minorLossFloor(profile, bottom, level)
+		if type(minorFrom) ~= "number" then minorFrom = #profile.tiers - bottom + 1 end
 		local allMinor = true
 		for i = 1, #losses do
 			local at = lossTier[i]
@@ -11032,6 +11135,27 @@ local function survivalVerdict(s)
 	return nil
 end
 
+-- HEALER v1 COMBINED-LINE STRIP. The parser lands "damage and healing ... by
+-- up to N" as Healing N AND SpellDamage N, and a 1/3 split as Healing 3N +
+-- SpellDamage N. Arbitration.judge reads a moving SpellDamage as a stat it does
+-- not price and declines the pair — so every combined-spell-line healer item
+-- went unjudged. The SpellDamage half of a combined line is the same budget as
+-- the Healing half, so strip it where it does not EXCEED the side's own Healing.
+-- Arbitration.lua stays pristine in the COPY lane; a pure or excess-SpellDamage
+-- line keeps moving and keeps declining, which is the honest answer for a stat
+-- the healer model genuinely does not price.
+function Verdict.stripCombinedSpellDamage(stats)
+	if type(stats) ~= "table" then return stats end
+	local sd = tonumber(stats.SpellDamage)
+	if sd == nil then return stats end
+	local heal = tonumber(stats.Healing) or 0
+	if sd > heal then return stats end
+	local out = {}
+	for k, v in pairs(stats) do out[k] = v end
+	out.SpellDamage = nil
+	return out
+end
+
 function Verdict.arbitrate(candStats, eqStats, spec, totals)
 	if type(totals) ~= "table" then return nil end
 	local A = rawget(_G, "Arbitration")
@@ -11044,6 +11168,10 @@ function Verdict.arbitrate(candStats, eqStats, spec, totals)
 	if Verdict.spellPowerHealsFor(spec) then
 		candStats = Verdict.foldSpellPowerIntoHealing(candStats)
 		eqStats = Verdict.foldSpellPowerIntoHealing(eqStats)
+		-- ... and the same reasoning one step further: a combined spell line's
+		-- SpellDamage half is that same budget, not an unpriced extra.
+		candStats = Verdict.stripCombinedSpellDamage(candStats)
+		eqStats = Verdict.stripCombinedSpellDamage(eqStats)
 	end
 	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
 	if not ok then return nil end
@@ -12218,6 +12346,17 @@ end
 -- rogue's own comment in OFF_HAND_BUCKETS since Tier B) was always a class fact.
 function Verdict.offHandHoldsWeapon(spec)
 	if type(spec) ~= "table" or type(spec.class) ~= "string" then return false end
+	-- A Fury warrior dual-wields the same way a rogue does, so its off hand
+	-- holds a weapon. The class bucket says otherwise for WARRIOR (a Protection
+	-- warrior's off hand holds a shield), and that bucket is the right answer
+	-- for every other warrior spec — so the spec decides it, not the class.
+	if spec.class == "WARRIOR" then
+		if spec.weightsKey == "fury" then return true end
+		if type(spec.name) == "string" and Verdict.substantiated(spec)
+			and spec.name:lower():find("fury", 1, true) then
+			return true
+		end
+	end
 	local entry = Verdict.OFF_HAND_BUCKETS[spec.class]
 	if type(entry) ~= "table" or type(entry.roles) ~= "table" then return false end
 	return entry.roles.offHandWeapon == true

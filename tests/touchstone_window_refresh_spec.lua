@@ -99,9 +99,12 @@ local CAND_NAME = "Parity Chest of the Trade"
 -- rollout (Nov 30, 2026) does not decide the pair; the Intellect loss
 -- against the Crit gain is the trade. (The original lines carried +20
 -- Healing against the worn +8 — a top-stat gain that read Trade-off
--- before the rollout and Upgrade since.)
+-- before the rollout and Upgrade since. Re-tuned again for Illumination
+-- at 0.70: crit is worth more per point, so +6 Intellect against +28 Crit
+-- now reads Upgrade and the Intellect loss was widened to 5 to restore
+-- the trade the legs need.)
 local LINES = {
-  [CAND_LINK] = { CAND_NAME, "Chest", "16 Armor", "+6 Intellect", "+8 Healing", "+28 Crit Rating" },
+  [CAND_LINK] = { CAND_NAME, "Chest", "16 Armor", "+4 Intellect", "+8 Healing", "+28 Crit Rating" },
   [WORN_LINK] = { "Worn Chest of the Parish", "Chest", "14 Armor", "+9 Intellect", "+8 Healing" },
 }
 

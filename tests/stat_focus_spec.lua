@@ -176,8 +176,8 @@ check(rWarLow.regime == "building hit",
   "C4. a 2%-hit warrior reads building hit (got " .. tostring(rWarLow.regime) .. ")")
 check(has(rWarLow.seek, "Hit") ~= nil, "C5. and Hit is seek-tier")
 
-check(rProt.regime == "below 440 def",
-  "C6. 400 defense reads below the cap (got " .. tostring(rProt.regime) .. ")")
+check(rProt.regime == "below 435 def",
+  "C6. 400 defense reads below the DUNGEON cap of 435 (got " .. tostring(rProt.regime) .. ")")
 check((rProt.seek[1] or {}).key == "Defense", "C7. and Defense is the top priority")
 
 local rProtCap = SF.Evaluate(prot, tankTotals(450))

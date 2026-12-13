@@ -70,7 +70,7 @@ globals = {
     Arbitration = { other_fields = true },
     UnitStat = { other_fields = true }, UnitPowerMax = { other_fields = true },
     UnitXP = { other_fields = true }, UnitXPMax = { other_fields = true },
-    GetManaRegen = { other_fields = true }, GetSpellCritChance = { other_fields = true },
+    GetManaRegen = { other_fields = true }, GetSpellCritChance = { other_fields = true }, GetCritChance = { other_fields = true }, GetRangedCritChance = { other_fields = true },
     GetSpellBonusHealing = { other_fields = true }, GetSpellBonusDamage = { other_fields = true },
     UnitSpellHaste = { other_fields = true },
     UnitHPPerStamina = { other_fields = true }, UnitArmor = { other_fields = true },

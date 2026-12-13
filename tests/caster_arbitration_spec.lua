@@ -6,8 +6,8 @@
 --   B. Finite-difference caster verdicts across Elemental Shaman, Balance Druid,
 --      Mage (Arcane/Fire/Frost), Warlock (Affliction/Demonology/Destruction),
 --      and Shadow Priest (both C.judge and Verdict.evaluate), including DoT crit share
---   C. 16% Raid Spell Hit cap physics (value drops to 0% at cap) & Raid-vs-Dungeon
---      context flip when dungeon-hit-capped (6%) but raid-hit-uncapped (<16%)
+--   C. 17% Raid Spell Hit cap physics (value drops to 0% at cap) & Raid-vs-Dungeon
+--      context flip when dungeon-hit-capped (6%) but raid-hit-uncapped (<17%)
 --   D. Fail-closed honesty: sustain/resistance/off-school stats (Spirit, SpellPenetration,
 --      off-school FirePower on Frost Mage) refused as moves_unpriced; ChestAdvisor
 --      bonusDamage+crit fallback works; incomplete/secret totals fail closed;
@@ -195,19 +195,19 @@ end
 -- ═══════════════════════════════════════════════════════════════════════════════
 do
   local mageRaid = { class = "MAGE", weightsKey = "frost", context = "raid", level = 60 }
-  local totUncapped = makeCasterTotals(400, 15.0, 6.0, 0)
-  local totCapped   = makeCasterTotals(400, 15.0, 16.0, 0)
+  local totUncapped = makeCasterTotals(400, 15.0, 6.0)
+  local totCapped   = makeCasterTotals(400, 15.0, 17.0)
 
   local rUncapped = C.judge({ Hit = 20 }, {}, mageRaid, totUncapped)
   local rCapped   = C.judge({ Hit = 20 }, {}, mageRaid, totCapped)
   check(type(rUncapped) == "table" and rUncapped.state == "UPGRADE" and rUncapped.margin > 0.02,
-    "C1. +2% Spell Hit below 16% raid cap is decisive UPGRADE (>2%; got "
+    "C1. +2% Spell Hit below 17% raid cap is decisive UPGRADE (>2%; got "
       .. tostring(rUncapped and rUncapped.margin) .. ")")
   check(type(rCapped) == "table" and rCapped.state == "SIDEGRADE" and math.abs(rCapped.margin) < 1e-9,
-    "C2. +2% Spell Hit at 16% raid cap yields 0% margin SIDEGRADE (got "
+    "C2. +2% Spell Hit at 17% raid cap yields 0% margin SIDEGRADE (got "
       .. tostring(rCapped and rCapped.margin) .. ")")
 
-  -- Context flip: at 6% hit (dungeon-capped at 5%, raid-uncapped below 16%),
+  -- Context flip: at 6% hit (dungeon-capped at 6%, raid-uncapped below 17%),
   -- +3% Spell Hit vs +20 Spell Power is UPGRADE in Raid and NOT_UPGRADE in Dungeon!
   local rFlip = C.judge({ Hit = 30 }, { SpellPower = 20 }, mageRaid, totUncapped)
   check(type(rFlip) == "table" and rFlip.state == "UPGRADE"
