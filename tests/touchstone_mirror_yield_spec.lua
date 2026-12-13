@@ -1427,8 +1427,8 @@ end
 -- ═══════════════════════════════════════════════════════════════════
 check(caseCount.grid == 109440,
   "grid corpus construction: 109,440 cases (got " .. caseCount.grid .. ")")
-check(caseCount.sweep == 58222,
-  "sweep corpus construction: 58,222 cases (got " .. caseCount.sweep .. ")")
+check(caseCount.sweep == 59032,
+  "sweep corpus construction: 59,032 cases (got " .. caseCount.sweep .. ")")
 check(classACount == 0,
   "decided-by property: no Upgrade names a stat the candidate loses "
   .. "(got " .. classACount .. " across the corpora)")

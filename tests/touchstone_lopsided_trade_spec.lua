@@ -154,7 +154,9 @@ local pRet = V.profileFor(RET)
 v = V.orderVerdict({ Hit = 10 }, { Strength = 20 }, RET, nil, pRet)
 check(v == "TRADE_OFF", "a Hit rating gain is not called small against Strength (got " .. tostring(v) .. ")")
 v = V.orderVerdict({ WeaponDps = 5 }, { Strength = 18 }, RET, nil, pRet)
-check(v == "TRADE_OFF", "a Weapon DPS gain is not called small against Strength (got " .. tostring(v) .. ")")
+check(v == "UPGRADE", "a Weapon DPS gain now DECIDES: the owner-adopted placement (Jeremy, "
+  .. "Dec 13, 2026) ranks Weapon DPS at tier 3, above Strength, so the lopsided rule never "
+  .. "reaches it (got " .. tostring(v) .. ")")
 -- Armor is not counted as points. This runs on a fixture: on Protection's
 -- own list the only flat gain above the Armor tier is Stamina, and a
 -- Stamina pair is the top-stat rollout's case now. Fixture positions:
@@ -369,11 +371,12 @@ do
   local av, ar = ov("WARRIOR", "arms", { Strength = 10 }, { Agility = 20 })
   check(av == "UPGRADE",
     "Arms: +10 Strength vs -20 Agility is an Upgrade (got " .. tostring(av) .. ": " .. tostring(ar) .. ")")
-  -- The weights themselves: Arms Dungeon names Hit twice, so 6 distinct
-  -- positions; Strength 3/6, Agility 2/6.
+  -- The weights themselves: Arms Dungeon names Hit twice, so 7 distinct
+  -- positions; the owner-adopted Weapon DPS tier (Jeremy, Dec 13, 2026) sits at 3,
+  -- pushing Strength to 5 (3/7) and Agility to 6 (2/7).
   local pArms = V.profileFor((function() local x = spec("WARRIOR", "arms", "dungeon"); x.level = 60; return x end)())
-  check(math.abs(V.lopsidedTierWeight(4, pArms) - 3 / 6) < 1e-9 and math.abs(V.lopsidedTierWeight(5, pArms) - 2 / 6) < 1e-9,
-    "Arms: Strength weighs 3/6 and Agility 2/6")
+  check(math.abs(V.lopsidedTierWeight(5, pArms) - 3 / 7) < 1e-9 and math.abs(V.lopsidedTierWeight(6, pArms) - 2 / 7) < 1e-9,
+    "Arms: Strength weighs 3/7 and Agility 2/7")
   check(V.lopsidedTierWeight(1, pEnd) == 1 and math.abs(V.lopsidedTierWeight(7, pEnd) - 1 / 7) < 1e-9
     and V.lopsidedTierWeight(nil, pEnd) == 1, "the weight runs from 1 at the top to 1/N at the bottom")
   -- Distinct positions: a repeated or cap tier adds no position.
@@ -431,8 +434,8 @@ do
   check(sv == "NOT_UPGRADE" and type(sr) == "string" and sr:find("loses much more", 1, true),
     "Survival: +5 Spirit vs -15 Stamina is exactly 1.5x, a Downgrade (got " .. tostring(sv) .. ": " .. tostring(sr) .. ")")
   check(type(sd) == "table" and type(sd.lopsided) == "table"
-      and math.abs(sd.lopsided.gained - 10 / 9) < 1e-9 and math.abs(sd.lopsided.lost - 15 / 9) < 1e-9,
-    "Survival: 10/9 gained, 15/9 lost")
+      and math.abs(sd.lopsided.gained - 1.0) < 1e-9 and math.abs(sd.lopsided.lost - 1.5) < 1e-9,
+    "Survival: 1.0 gained, 1.5 lost")
   local sv2 = V.orderVerdict({ Spirit = 5 }, { Stamina = 14 }, SV, nil, V.profileFor(SV))
   check(sv2 == "TRADE_OFF", "Survival: +5 Spirit vs -14 Stamina (1.4x) stays a Trade-off (got " .. tostring(sv2) .. ")")
 end
