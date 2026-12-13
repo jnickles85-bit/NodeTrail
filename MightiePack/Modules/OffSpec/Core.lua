@@ -231,32 +231,6 @@ function OS.Set(arg)
   return true, entry, nil
 end
 
---- Cycle Off -> spec1 -> spec2 -> ... -> Off for the current class.
-function OS.Cycle()
-  local list = OS.SpecsForPlayer()
-  if #list == 0 then
-    OS.Set(nil)
-    return nil
-  end
-  local cur = OS.GetKey()
-  if cur == nil then
-    OS.Set(list[1].key)
-    return list[1]
-  end
-  for i = 1, #list do
-    if list[i].key == cur then
-      if i < #list then
-        OS.Set(list[i + 1].key)
-        return list[i + 1]
-      end
-      OS.Set(nil)
-      return nil
-    end
-  end
-  OS.Set(list[1].key)
-  return list[1]
-end
-
 -- ── Spec construction & link evaluation ───────────────────────────────────
 --- Build an evaluation spec table for the off-spec by cloning `mainSpec`
 --- (keeping level, context, and live cap overrides) and swapping in the
