@@ -7,7 +7,21 @@ local addonName, pkg = ...
 local lastError = nil
 local installed = false
 
+-- A secret value reports type(v) == "string" but throws on comparison and on
+-- tostring, so the screen MUST come first (M7, Dec 14 2026). pkg.Sanitize
+-- scrubs identity through this function: unscreened, a secret name or realm
+-- threw inside patternEscape — dropping the error capture in ObserveLuaError
+-- and, worse, failing BugReport's sanitize open on the RAW text.
+local function safeIsSecret(v)
+  if v == nil then return false end
+  local fn = rawget(_G, "issecretvalue")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn, v)
+  return ok and res == true
+end
+
 local function safeStr(v)
+  if safeIsSecret(v) then return nil end
   if type(v) ~= "string" then return nil end
   if v == "" then return nil end
   return v
