@@ -192,6 +192,10 @@ if type(ddKeys) == "table" and type(ddKeys.menu) == "table" then
     "K4 a key after the re-arm propagates and leaves the menu open")
   C.FireScript(menu, "OnKeyDown", "ESCAPE")
 
+  -- The combat leg used to read propagateCalls AFTER makeDD() and the open,
+  -- by which point the count had already reached 2 — so no count could move
+  -- and a propagation call at creation or open went unseen. Every site is
+  -- now checked where it fires: creation, open, Escape, and the recovery.
   local realInCombat = pkg.InCombat
   pkg.InCombat = function() return true end
   local ddCombat = makeDD()
@@ -199,16 +203,39 @@ if type(ddKeys) == "table" and type(ddKeys.menu) == "table" then
     "K4 premise: the combat dropdown built")
   if type(ddCombat) == "table" and type(ddCombat.menu) == "table" then
     local combatMenu, combatFace = ddCombat.menu, ddCombat.button
+    check((combatMenu.propagateCalls or 0) == 0,
+      "K4 a menu CREATED in combat makes no propagation call (got "
+        .. tostring(combatMenu.propagateCalls) .. ")")
+    check(combatMenu.keyboard == true,
+      "K4 EnableKeyboard is still called in combat — only propagation is protected")
     combatFace:SetSize(220, 24)
     combatFace:ClearAllPoints()
     combatFace:SetPoint("TOPLEFT", win, "TOPLEFT", 20, -8)
     C.FireScript(combatFace, "OnClick")
     check(combatMenu:IsShown(), "K4 premise: the combat menu opened")
-    local combatCalls = combatMenu.propagateCalls or 0
+    check((combatMenu.propagateCalls or 0) == 0,
+      "K4 opening in combat makes no propagation call (got "
+        .. tostring(combatMenu.propagateCalls) .. ")")
     C.FireScript(combatMenu, "OnKeyDown", "ESCAPE")
-    check((combatMenu.propagateCalls or 0) == combatCalls,
-      "K4 in combat Escape makes no propagation call")
+    check((combatMenu.propagateCalls or 0) == 0,
+      "K4 in combat Escape makes no propagation call (got "
+        .. tostring(combatMenu.propagateCalls) .. ")")
     check(not combatMenu:IsShown(), "K4 in combat Escape still closes the menu")
+
+    -- Out of combat the next open re-arms propagation, so a menu built in
+    -- combat is not left permanently unable to swallow its own Escape.
+    pkg.InCombat = realInCombat
+    check(not (type(pkg.InCombat) == "function" and pkg.InCombat()),
+      "K4 premise: combat has ended for the recovery leg")
+    C.FireScript(combatFace, "OnClick")
+    check(combatMenu:IsShown(), "K4 the recovery open shows the menu")
+    check(combatMenu.propagate == true,
+      "K4 the first open out of combat re-arms propagation")
+    check((combatMenu.propagateCalls or 0) == 1,
+      "K4 the recovery open makes exactly one propagation call (got "
+        .. tostring(combatMenu.propagateCalls) .. ")")
+    C.FireScript(combatMenu, "OnKeyDown", "ESCAPE")
+    check(not combatMenu:IsShown(), "K4 the recovery menu closes on Escape")
   end
   pkg.InCombat = realInCombat
 end
