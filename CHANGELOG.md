@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A malformed saved spot can no longer break the forager, and neither can a secret read or a map click in combat (M4 + M5 + L9, Dec 14).** `FG.RecordFind` and `FG.PinFor` tested `spot.x ~= nil` rather than that **both** coordinates are numbers, so a persisted spot of `{ x = "bad", y = "bad" }` threw inside `dist2` on every loot close and pin lookup — reverting the test reproduces `attempt to perform arithmetic on a string value` at `Core.lua:261` — while `{ x = 0.5, y = nil }` silently measured as `y = 0` and could wrongly dedupe an unrelated find. Both now require a real numeric pair and skip anything half-formed; `PinFor` with no player position answers with the **first** valid spot, as `FG.NearestFind` does, instead of the one nearest `(0, 0)`. `FG.OpenZoneMap` gained the combat guard it lacked, so clicking a map pin mid-fight never calls `WorldMapFrame:Show()` or `C_Map.OpenWorldMap`. `CurrentPlace` screens the zone, subzone, map id and position reads (`safeStr`/`safeNum`, both secret-first, and a position is recorded only when both coordinates are real numbers), and the loot-name and slot-cleared paths screen theirs. The `OnTooltipSetUnit` fallback no longer calls `self:GetUnit()` unguarded — a tooltip-shaped `self` without it, or one that raises, is ignored instead of erroring on hover. New spec `forager_hardening` (20 checks): reverting the spot shape test fails **A2/A3**, and removing the map's combat guard fails **B1/B2**.
+
 ## [0.4.13-beta] - 2026-12-13
 
 ### Fixed
