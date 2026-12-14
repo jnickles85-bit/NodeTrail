@@ -24,7 +24,7 @@
 --          strip, StatFocus.ReadLive's three reads, and the
 --          _judgeQuestReward calls in LootRoll, XpOverlay and
 --          OffSpec (both of OffSpec's judges, each pinned under its
---          own label) — plus all six /mp status probe lines in
+--          own label) — plus all nine /mp status probe lines in
 --          Core.lua, each driven and pinned under its own label.
 --
 -- Every leg drives the real wrapper with a throwing callee in a dev
@@ -516,7 +516,7 @@ end
 
 -- ── C14: the /mp status probe lines ──
 do
-  -- All six probe wrappers in Core.lua's status branch, each bent in
+  -- All nine probe wrappers in Core.lua's status branch, each bent in
   -- turn and pinned under its OWN label with its OWN error: the
   -- shared substring "the /mp status probe" is satisfied by any one
   -- report, which is how five missing ones used to pass.
@@ -533,6 +533,14 @@ do
       boom = "boom-probe-models" },
     { field = "SpiritCalProbeLine", label = "the /mp status probe (Spirit calibration)",
       boom = "boom-probe-spirit" },
+    -- M6 (Dec 14 2026): the three newest probes were added without this
+    -- branch, so a throw in any of them vanished even in a dev build.
+    { field = "SourcesProbeLine", label = "the /mp status probe (sources)",
+      boom = "boom-probe-sources" },
+    { field = "GearRadarProbeLine", label = "the /mp status probe (Gear Radar)",
+      boom = "boom-probe-gearradar" },
+    { field = "HearthProbeLine", label = "the /mp status probe (Hearth)",
+      boom = "boom-probe-hearth" },
   }
   for _, p in ipairs(probes) do
     local realProbe = pkg[p.field]

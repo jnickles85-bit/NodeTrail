@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The last three `/mp status` probes no longer swallow their errors, and a secret character name can no longer disarm the bug-report scrubber (M6 + M7, Dec 14).** The first six probe wrappers report a throw through `pkg.ReportCaughtError` under their own label (the Dec 5 / S5-01 ruling); the three newest — Sources, Gear Radar and Hearth — were added without that branch, so a failure in any of them vanished even in a dev build. All nine now surface. And in `ErrorHandler.lua`, `identityTerms()` reached `UnitName("player")` and `GetRealmName()` through `safeStr`, which tested only `type(v) == "string"` — on this client a **secret string** passes that test and then throws when `patternEscape` turns it into text. Inside `ObserveLuaError` that dropped the error capture entirely; inside `BugReport` the sanitizer failed **open** and returned raw text, which is the one failure that leaks user paths, GUIDs and BattleTags. `safeStr` now screens secrets first and a secret name or realm simply degrades to nil, with every structural scrub still applied. Specs: the probe table in `error_surfacing_batch` grew from six to nine, and removing any one branch fails under that probe's own label; `bugreport_sanitizer` gains a live probe whose `tostring` **raises**, so the screen is what makes it pass — reverting the screen fails 8 checks and reproduces `secret string: realm` throwing out of `Sanitize`.
+
 ## [0.4.13-beta] - 2026-12-13
 
 ### Fixed
