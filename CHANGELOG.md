@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A dropdown built or opened in combat no longer makes a combat-protected call (audit H1).** `Frame:SetPropagateKeyboardInput` is protected on this client — in combat it raises `ADDON_ACTION_BLOCKED` even inside `pcall`, so wrapping the call was never the guard it looked like. `T.Dropdown` made that call in three places: when the menu was created, on every open (the Escape re-arm), and in the Escape handler — and only the handler checked combat. A dropdown on a page first shown in combat (Pack Settings opened mid-pull) therefore fired the protected call twice. All three now go through one `setPropagate` helper that makes no call in combat: the menu still opens, Escape still closes it, `EnableKeyboard` is still set, and the first open out of combat re-arms propagation. The `dropdown_window_spec` K4 combat leg read the call count *after* creation and the open, by which point it had already reached 2, so no count could move and neither call could be seen; it now checks each site where it fires and carries a recovery leg, and removing the guard from the open or from creation fails it.
+
 ## [0.4.13-beta] - 2026-12-13
 
 ### Fixed
