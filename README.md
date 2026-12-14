@@ -184,6 +184,7 @@ MightiePack/Modules/QuestRewards/Core.lua
 MightiePack/Modules/Sources/Core.lua
 MightiePack/Modules/Sources/Data.lua
 MightiePack/Modules/Touchstone/Bootstrap.lua
+MightiePack/Modules/Touchstone/BootstrapEnd.lua
 MightiePack/Modules/Touchstone/ChestAdvisor/Arbitration.lua
 MightiePack/Modules/Touchstone/ChestAdvisor/card-edge.tga
 MightiePack/Modules/Touchstone/ChestAdvisor/ChestAdvisor.lua

@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The standalone Touchstone addon loads again when MightiePack sits beside it in AddOns (audit C1, Neon's first fix).** `MightiePack` sorts before `Touchstone` (M < T), so the client loads the pack first, and the pack's duplicate-load guard sets the pin's own opt-out flag — `TouchstoneSkip` — to keep its sixteen vendored files inert. Nothing cleared that flag, so it was still true a moment later when the client reached the standalone Touchstone, whose own files open with the same `if TouchstoneSkip then return end` guard: they returned early too, and both copies were dead. A new pack-owned file, `Modules/Touchstone/BootstrapEnd.lua`, clears the pin's flag immediately after the last vendored file (`Core.lua`) loads. The pack's own record of the same answer — `MightiePackTouchstoneSkip` and `pkg.TouchstoneDetection`, which `Modules.lua` reads to keep the vendored copy inert and to say why — is left exactly as Bootstrap set it. A new spec (`touchstone_skip_cleanup_spec`) pins the toc order, drives both cases through Bootstrap, a guard-first chunk and BootstrapEnd, and fails if the clear goes missing.
+
 ## [0.4.13-beta] - 2026-12-13
 
 ### Fixed
