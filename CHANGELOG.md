@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **An off-spec verdict judged in combat is no longer replayed after combat ends, and the loot-roll re-judge now evicts it (H6, Dec 14).** The off-spec memo is keyed on the judgement epoch, and two things never move that epoch: combat ending (the advisor only bumps when *this* epoch cached a refusal) and item-data arrival (it rescans). So a verdict judged while the structured read withheld a secret field — PR #307's window, where a worn line drops whole and a Trade-off can read as a false Upgrade — stayed in the memo, and LootRoll's re-judge was answered from it instead of re-judging. An in-combat evaluation is now computed and returned but **never stored**; a clean pre-combat entry can still be read, and an out-of-combat answer still memoises exactly as before. `OffSpec.ClearCache()` is exposed, and LootRoll calls it before refreshing on `PLAYER_REGEN_ENABLED` and on the debounced `GET_ITEM_INFO_RECEIVED` / `ITEM_DATA_LOAD_RESULT` path, so both re-judge windows now see fresh verdicts. New spec `offspec_combat_memo` (115 checks) pins the in-combat no-store, the out-of-combat cache hit, the eviction, and both LootRoll paths through its real `onEvent`; removing the combat guard fails four legs with a stale Upgrade, and removing the item-data eviction fails two. The pack's S4-01 combat-read guard passes with the new helper — all thirteen sites delegate to `pkg.InCombat` with the same fail-closed body.
+
 ## [0.4.13-beta] - 2026-12-13
 
 ### Fixed
