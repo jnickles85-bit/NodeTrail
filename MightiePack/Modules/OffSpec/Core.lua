@@ -247,7 +247,14 @@ end
 -- ── Spec construction & link evaluation ───────────────────────────────────
 --- Build an evaluation spec table for the off-spec by cloning `mainSpec`
 --- (keeping level, context, and live cap overrides) and swapping in the
---- off-spec's weightsKey, role, clientRole, and stat order.
+--- off-spec's OWN identity: weightsKey, role, clientRole, name, labels,
+--- talent tree, recorded role and stat order.
+---
+--- H5 (Jeremy, Dec 14 2026): the clone used to carry the MAIN spec's
+--- identity fields, so an off-spec was judged partly as the character's
+--- active spec. Every identity field is now taken from `entry` or
+--- cleared, and only the shared character/environment fields (class,
+--- level, context, caps, pools) still come from `mainSpec`.
 function OS.BuildSpec(mainSpec, entry)
   entry = entry or OS.Get()
   if type(mainSpec) ~= "table" or type(entry) ~= "table" then return nil end
@@ -256,12 +263,29 @@ function OS.BuildSpec(mainSpec, entry)
   out.weightsKey = entry.weightsKey or entry.key
   out.role = entry.orderWord or mainSpec.role
   out.clientRole = entry.role or mainSpec.clientRole
+  -- Identity: the name Verdict.substantiated and the rogue weapon policy
+  -- read is `spec.name`, and the label the line prints is `profileLabel`.
+  out.name = entry.name
+  out.profileLabel = entry.name
+  out.profileSource = "offspec"
   out.specSource = "offspec"
   out.specName = entry.name
+  -- `talentTree` is what Verdict reads as "the talents named this spec"
+  -- (specNamesHealer). An off-spec is never the character's ACTIVE tree,
+  -- so inheriting the main spec's tree answers for the wrong spec.
+  out.talentTree = nil
+  -- `recordedRole` is what /up role recorded for the ACTIVE spec. An
+  -- explicitly chosen Healer off-spec opts into healing evaluation in
+  -- every context; any other off-spec records nothing, so it can never
+  -- inherit the main spec's "spell" (or be blocked by its "melee").
+  out.recordedRole = (out.clientRole == "HEALER" and out.role == "spell")
+    and "spell" or nil
   local V = rawget(_G, "Verdict")
   if type(V) == "table" and type(V.classRoleOrder) == "function" then
     local okOrd, ord = pcall(V.classRoleOrder, out.class, out.role)
-    if okOrd and type(ord) == "table" then out.order = ord end
+    -- A failed or nil lookup CLEARS the order: leaving the clone's value
+    -- in place would judge a spell off-spec on the main spec's melee order.
+    out.order = (okOrd and type(ord) == "table") and ord or nil
   end
   return out
 end
