@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The off-spec is judged as itself, not as the character's active spec (H5, Dec 14).** `OffSpec.BuildSpec` cloned the main spec and swapped only the weights key, role, client role and spec name — every other spec-identity field stayed the main spec's, so an off-spec was partly measured against a character sheet that isn't its own. `talentTree` leaked the active tree, and since `Verdict.specNamesHealer` reads it, a Prot main spec made *any* off-spec answer "the talents named this", while a Gear-for main spec with no tree left a deliberately chosen Healer off-spec blocked at the leveling gate; `recordedRole` carried `/up role melee` onto a healer off-spec (blocking healer arbitration outright) and `spell` the other way; `name` stayed the main spec's, so an Assassination off-spec was measured under "Combat" by `Verdict.substantiated` and the rogue dagger policy; the label rendered the main spec's name; and a failed `classRoleOrder` lookup left the main spec's order in place, judging a spell off-spec on a melee order. Every identity field is now taken from the chosen off-spec or cleared — name, label, `profileSource`, talent tree, recorded role (`spell` only for an explicitly chosen Healer off-spec) and order — while class, level, context and the live caps still come from the character. New spec `offspec_buildspec_fields_spec` (118 checks) drives the real `Verdict.healingContext` / `healerRoleHint` and covers the healer-over-melee, healer-over-nothing-recorded, non-healer-over-healer, rogue spec-name and order-fallback cases; on the pre-fix builder 14 of its legs fail. `offspec_verdicts`, `loot_roll_offspec_bridge` and `quest_reward_badges` are unchanged and green.
+
 ## [0.4.13-beta] - 2026-12-13
 
 ### Fixed
