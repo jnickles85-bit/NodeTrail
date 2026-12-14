@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Home panel can finally say "unknown", the refresh flag can no longer latch, and a secret unit no longer reaches a comparison (M1 + M3 + L8, Dec 14).** `H.Snapshot()` defaulted the character's name to "Adventurer" and the level to 1, so the "name unknown" / "level unknown" wording PR #312 shipped was **unreachable on a real snapshot** — only the hand-crafted one the audit spec injected could produce it. Both defaults are now nil, matching the class and zone fields beside them; nothing in the suggestion path reads either. The Home panel and `/mp status` therefore print the honest words on a real character the client cannot read, and the stale comment in `HearthTab.lua` claiming "its 'Adventurer' feeds suggestion logic" is corrected. `H._refreshPending` was set before scheduling and never reset when scheduling threw, so one failed `C_Timer.After` halted live Home updates for the rest of the session; a failed schedule now falls back to the OnUpdate arm and, if that also fails, clears the flag — the flag can never latch. `UNIT_MODEL_CHANGED` now screens the unit before comparing it to "player". New spec `hearth_snapshot_and_refresh` (28 checks) drives a **real** `H.Snapshot()` with the unit globals missing and with a throwing secret level, reads the probe line and the painted fontstrings, and exercises all four scheduling paths: restoring the placeholders fails seven legs, and dropping the latch guard fails two. The secret-unit leg is **defensive** rather than falsified — `==` against a table cannot throw — and both the spec and this entry say so.
+
 ## [0.4.13-beta] - 2026-12-13
 
 ### Fixed

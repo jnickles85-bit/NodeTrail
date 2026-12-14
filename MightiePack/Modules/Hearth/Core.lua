@@ -360,7 +360,10 @@ H._cachedSnapshot = nil
 function H.Snapshot()
   if inCombat() then return H._cachedSnapshot end
 
-  local charName = "Adventurer"
+  -- M1 (Dec 14 2026): a REAL nil, not a placeholder. The Home tab and the
+  -- probe line both print "name unknown" for an unread name — but they could
+  -- never fire, because this default made every snapshot look read.
+  local charName = nil
   local unFn = rawget(_G, "UnitName")
   if type(unFn) == "function" then
     local ok, n = pcall(unFn, "player")
@@ -368,7 +371,9 @@ function H.Snapshot()
     if cn then charName = cn end
   end
 
-  local level = 1
+  -- M1: same for the level: "level unknown" was unreachable while this
+  -- said 1.
+  local level = nil
   local ulFn = rawget(_G, "UnitLevel")
   if type(ulFn) == "function" then
     local ok, l = pcall(ulFn, "player")
@@ -514,27 +519,37 @@ if type(pkg.WatchEvents) == "function" then
       -- Flag model staleness BEFORE the skips below (audit
       -- A-22): an equipment change in combat still has to
       -- reload the model on the post-combat repaint.
+      -- L8 (Dec 14 2026): screen the unit before comparing it. A secret
+      -- string reports type(v) == "string" and an unreadable unit is not
+      -- Home's business either way.
+      local isPlayer = (not safeIsSecret(unit)) and unit == "player"
       if ev == "PLAYER_EQUIPMENT_CHANGED"
         or ev == "PLAYER_ENTERING_WORLD"
-        or (ev == "UNIT_MODEL_CHANGED" and unit == "player") then
+        or (ev == "UNIT_MODEL_CHANGED" and isPlayer) then
         H._modelStale = true
       end
       -- Another unit's model change is not Home's business:
       -- don't even schedule the repaint (busy areas fire
       -- this constantly for everyone in sight).
-      if ev == "UNIT_MODEL_CHANGED" and unit ~= "player" then return end
+      if ev == "UNIT_MODEL_CHANGED" and not isPlayer then return end
       -- Never clear H._cachedSnapshot here: keep the last-good
       -- snapshot available if combat starts before the next paint.
       -- Skip scheduling entirely while in combat or when Home is closed.
       if inCombat() or not homeShowing() then return end
       if H._refreshPending then return end
       H._refreshPending = true
+      -- M3 (Dec 14 2026): the flag must never latch. If BOTH scheduling
+      -- arms fail there is no flushRefresh coming to clear it, and live
+      -- Home updates would stop for the rest of the session (the Forager
+      -- and XpOverlay debouncers reset the same way).
       local ct = rawget(_G, "C_Timer")
+      local scheduled = false
       if type(ct) == "table" and type(ct.After) == "function" then
-        pcall(ct.After, H.DEBOUNCE_SECONDS, flushRefresh)
-      else
+        scheduled = pcall(ct.After, H.DEBOUNCE_SECONDS, flushRefresh)
+      end
+      if not scheduled and type(evf.SetScript) == "function" then
         local elapsed = 0
-        pcall(evf.SetScript, evf, "OnUpdate", function(self, dt)
+        scheduled = pcall(evf.SetScript, evf, "OnUpdate", function(self, dt)
           elapsed = elapsed + (num(dt) and dt or 0)
           if elapsed >= H.DEBOUNCE_SECONDS then
             pcall(self.SetScript, self, "OnUpdate", nil)
@@ -542,6 +557,7 @@ if type(pkg.WatchEvents) == "function" then
           end
         end)
       end
+      if not scheduled then H._refreshPending = false end
     end,
   })
 end
