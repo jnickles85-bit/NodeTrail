@@ -256,28 +256,30 @@ function H.ReadTotals()
   local hasteFn = rawget(_G, "UnitSpellHaste")
   if type(hasteFn) == "function" then
     local ok, v = pcall(hasteFn, "player")
-    if ok then local n = readOptional(v); if n ~= nil and n >= 0 then haste = n end end
+    -- M8 (Dec 14 2026): a secret secondary read refuses the snapshot rather
+    -- than caching the default (0 haste / 0 regen / 200 int / level 60).
+    if ok then local n = readRequired(v, "haste"); if n ~= nil and n >= 0 then haste = n end end
   end
 
   local regenCasting = 0
   local regFn = rawget(_G, "GetManaRegen")
   if type(regFn) == "function" then
     local ok, _, casting = pcall(regFn)
-    if ok then local n = readOptional(casting); if n ~= nil and n >= 0 then regenCasting = n end end
+    if ok then local n = readRequired(casting, "manaRegen"); if n ~= nil and n >= 0 then regenCasting = n end end
   end
 
   local intellect = nil
   local statFn = rawget(_G, "UnitStat")
   if type(statFn) == "function" then
     local ok, _, eff = pcall(statFn, "player", 4)
-    if ok then intellect = readOptional(eff) end
+    if ok then intellect = readRequired(eff, "intellect") end
   end
 
   local level = nil
   local lvlFn = rawget(_G, "UnitLevel")
   if type(lvlFn) == "function" then
     local ok, v = pcall(lvlFn, "player")
-    if ok then level = readOptional(v) end
+    if ok then level = readRequired(v, "level") end
   end
 
   if secretField ~= nil then

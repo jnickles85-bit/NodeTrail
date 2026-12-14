@@ -467,7 +467,11 @@ local function getItemInfoSafe(link)
   if type(fn) ~= "function" then return nil end
   local ok, name, _, quality, ilvl, _, _, subType, _, equipLoc, icon = pcall(fn, link)
   if not ok then return nil end
-  if safeIsSecret(name) or safeIsSecret(quality) or safeIsSecret(ilvl) then return nil end
+  -- M8 (Dec 14 2026): an item whose armour subtype or equip location is
+  -- secret cannot be audited (subType:lower() and the 2H-weapon test both
+  -- read them), and a secret icon is simply no icon.
+  if safeIsSecret(name) or safeIsSecret(quality) or safeIsSecret(ilvl)
+    or safeIsSecret(subType) or safeIsSecret(equipLoc) then return nil end
   local detFn = rawget(_G, "GetDetailedItemLevelInfo")
   if type(detFn) == "function" then
     local okD, effIlvl = pcall(detFn, link)
@@ -482,7 +486,7 @@ local function getItemInfoSafe(link)
     ilvl = num(ilvl) and ilvl or nil,
     subType = type(subType) == "string" and subType or nil,
     equipLoc = type(equipLoc) == "string" and equipLoc or nil,
-    icon = icon,
+    icon = (not safeIsSecret(icon)) and icon or nil,
     enchantId = GR.ParseEnchantId(link),
   }
 end

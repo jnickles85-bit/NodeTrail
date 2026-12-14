@@ -61,6 +61,19 @@ local function safeIsSecret(v)
   return ok and res == true
 end
 
+-- Combat read (S4-01): delegates to the pack's one fail-closed helper,
+-- pkg.InCombat (Core.lua). The local body below answers only when Core.lua
+-- never loaded (a bare spec harness); it keeps the same fail-closed
+-- polarity -- a throwing read counts as combat.
+local function inCombat()
+  if type(pkg.InCombat) == "function" then return pkg.InCombat() end
+  local fn = rawget(_G, "InCombatLockdown")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn)
+  if not ok or res then return true end
+  return false
+end
+
 local function playerClass()
   local fn = rawget(_G, "UnitClass")
   if type(fn) ~= "function" then return nil end
@@ -234,7 +247,14 @@ end
 -- ── Spec construction & link evaluation ───────────────────────────────────
 --- Build an evaluation spec table for the off-spec by cloning `mainSpec`
 --- (keeping level, context, and live cap overrides) and swapping in the
---- off-spec's weightsKey, role, clientRole, and stat order.
+--- off-spec's OWN identity: weightsKey, role, clientRole, name, labels,
+--- talent tree, recorded role and stat order.
+---
+--- H5 (Jeremy, Dec 14 2026): the clone used to carry the MAIN spec's
+--- identity fields, so an off-spec was judged partly as the character's
+--- active spec. Every identity field is now taken from `entry` or
+--- cleared, and only the shared character/environment fields (class,
+--- level, context, caps, pools) still come from `mainSpec`.
 function OS.BuildSpec(mainSpec, entry)
   entry = entry or OS.Get()
   if type(mainSpec) ~= "table" or type(entry) ~= "table" then return nil end
@@ -243,18 +263,44 @@ function OS.BuildSpec(mainSpec, entry)
   out.weightsKey = entry.weightsKey or entry.key
   out.role = entry.orderWord or mainSpec.role
   out.clientRole = entry.role or mainSpec.clientRole
+  -- Identity: the name Verdict.substantiated and the rogue weapon policy
+  -- read is `spec.name`, and the label the line prints is `profileLabel`.
+  out.name = entry.name
+  out.profileLabel = entry.name
+  out.profileSource = "offspec"
   out.specSource = "offspec"
   out.specName = entry.name
+  -- `talentTree` is what Verdict reads as "the talents named this spec"
+  -- (specNamesHealer). An off-spec is never the character's ACTIVE tree,
+  -- so inheriting the main spec's tree answers for the wrong spec.
+  out.talentTree = nil
+  -- `recordedRole` is what /up role recorded for the ACTIVE spec. An
+  -- explicitly chosen Healer off-spec opts into healing evaluation in
+  -- every context; any other off-spec records nothing, so it can never
+  -- inherit the main spec's "spell" (or be blocked by its "melee").
+  out.recordedRole = (out.clientRole == "HEALER" and out.role == "spell")
+    and "spell" or nil
   local V = rawget(_G, "Verdict")
   if type(V) == "table" and type(V.classRoleOrder) == "function" then
     local okOrd, ord = pcall(V.classRoleOrder, out.class, out.role)
-    if okOrd and type(ord) == "table" then out.order = ord end
+    -- A failed or nil lookup CLEARS the order: leaving the clone's value
+    -- in place would judge a spell off-spec on the main spec's melee order.
+    out.order = (okOrd and type(ord) == "table") and ord or nil
   end
   return out
 end
 
 --- Per-link evaluation memo (audit A-25); see OS.EvaluateLink.
 OS._evalCache = {}
+
+--- Evict every memoised off-spec verdict (H6, Dec 14 2026). The memo is
+--- keyed on the judgement epoch, and neither combat ending nor item-data
+--- arrival moves that epoch -- so a verdict judged while the structured
+--- read withheld a secret field would otherwise be replayed forever. The
+--- LootRoll re-judge paths call this before they refresh.
+function OS.ClearCache()
+  OS._evalCache = {}
+end
 
 --- Evaluate `link` against the character's configured off-spec.
 --- Returns nil when off-spec is unset, Touchstone is off, the off-spec
@@ -380,7 +426,15 @@ function OS.EvaluateLink(link)
   OS._evaluating = false
 
   if not okEval then return nil end
-  local decisive = judgeOkM and judgeOkO and judgeOkWorn
+  -- H6: an in-combat judgement is NOT decisive. A secret field withheld
+  -- from the structured read drops a worn line whole, so the same pair can
+  -- judge differently once combat ends -- and neither combat ending nor
+  -- item-data arrival moves the epoch the memo is keyed on. Compute and
+  -- return the result either way (a live render wants an answer), and let
+  -- a clean pre-combat entry still be read above; just never STORE an
+  -- in-combat one.
+  local decisive = not inCombat()
+    and judgeOkM and judgeOkO and judgeOkWorn
     and judgeMain ~= "UNKNOWN" and judgeOff ~= "UNKNOWN"
   return memoStore(result, decisive)
 end
