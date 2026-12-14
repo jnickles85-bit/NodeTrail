@@ -1651,6 +1651,18 @@ function T.Dropdown(parent, opts)
       call(menu, "SetPoint", "BOTTOMLEFT", face, "TOPLEFT", 0, T.space.xs)
     end
   end
+  -- SetPropagateKeyboardInput is COMBAT-PROTECTED on this client (16001): in
+  -- combat it raises ADDON_ACTION_BLOCKED even inside pcall, so a pcall is not a
+  -- guard. Every site that touches the flag goes through here — creation,
+  -- openMenu's re-arm, and the Escape handler's off-switch — so they cannot
+  -- drift apart again. In combat nothing is set: the menu still opens, Escape
+  -- still closes it, and the first open out of combat re-arms propagation.
+  local function setPropagate(flag)
+    if type(menu) ~= "table" then return end
+    if type(menu.SetPropagateKeyboardInput) ~= "function" then return end
+    if type(pkg.InCombat) == "function" and pkg.InCombat() then return end
+    pcall(menu.SetPropagateKeyboardInput, menu, flag)
+  end
   local function openMenu()
     if type(menu) ~= "table" then return end
     if openDropdown ~= nil and openDropdown ~= handle then
@@ -1699,10 +1711,9 @@ function T.Dropdown(parent, opts)
     -- the creation-time set runs only once, so without this a menu
     -- closed by Escape would swallow every keystroke in all its
     -- later sessions — the defect this item exists to fix,
-    -- returning through the side door.
-    if type(menu.SetPropagateKeyboardInput) == "function" then
-      pcall(menu.SetPropagateKeyboardInput, menu, true)
-    end
+    -- returning through the side door. Out of combat only: the call
+    -- is combat-protected, so an open in combat makes none.
+    setPropagate(true)
     call(menu, "Show")
     isOpen = true
     openDropdown = handle
@@ -1742,22 +1753,19 @@ function T.Dropdown(parent, opts)
       -- ever set it back to false. Now every key propagates from
       -- the start, and the handler intercepts only ESCAPE:
       -- propagation off for that press, then close (openMenu's
-      -- re-arm restores it for the menu's next session). The
-      -- handler's one propagation call is skipped
-      -- in combat (the shared fail-closed pkg.InCombat from the
-      -- S4-01 batch), in case the call is combat-protected on this
-      -- client — the close itself still happens.
+      -- re-arm restores it for the menu's next session). All three
+      -- propagation calls — this one, openMenu's re-arm and the
+      -- handler's off-switch — go through setPropagate, which makes
+      -- none of them in combat (the shared fail-closed pkg.InCombat
+      -- from the S4-01 batch; the call raises
+      -- ADDON_ACTION_BLOCKED in combat even inside pcall). The menu
+      -- still opens in combat and Escape still closes it.
       if type(menu.EnableKeyboard) == "function" then
         pcall(menu.EnableKeyboard, menu, true)
-        if type(menu.SetPropagateKeyboardInput) == "function" then
-          pcall(menu.SetPropagateKeyboardInput, menu, true)
-        end
+        setPropagate(true)
         pcall(menu.SetScript, menu, "OnKeyDown", function(_, key)
           if key == "ESCAPE" then
-            if type(menu.SetPropagateKeyboardInput) == "function"
-              and not (type(pkg.InCombat) == "function" and pkg.InCombat()) then
-              pcall(menu.SetPropagateKeyboardInput, menu, false)
-            end
+            setPropagate(false)
             closeMenu()
           end
         end)
