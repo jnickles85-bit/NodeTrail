@@ -75,6 +75,25 @@ local function safeIsSecret(v)
   return ok and res == true
 end
 
+--- A number safe to COMPARE (H8, Dec 14 2026). Secret FIRST, every time: on
+--- this client a secret value reports type(v) == "number", and any relational
+--- comparison on it throws -- so `type(v) ~= "number" or v <= 0` is not a
+--- guard, it is the error it was meant to stop. NaN is refused too: it is a
+--- number, it is not an ID, and it compares false against everything.
+local function safeNum(v)
+  if safeIsSecret(v) then return nil end
+  if type(v) ~= "number" or v ~= v then return nil end
+  return v
+end
+
+--- A positive ID from a possibly-secret read, or nil. Same order: secret
+--- before any compare.
+local function safePosID(v)
+  local n = safeNum(v)
+  if n ~= nil and n > 0 then return n end
+  return nil
+end
+
 -- Combat read (S4-01): delegates to the pack's one fail-closed helper,
 -- pkg.InCombat (Core.lua). The local body below answers only when Core.lua
 -- never loaded (a bare spec harness); it keeps the same fail-closed
@@ -208,8 +227,10 @@ end
 -- equipLoc, classID and subClassID are taken from the instant call now; every
 -- other field comes from the full read, where it is defined.
 function SRC.Item(itemID)
-  if type(itemID) ~= "number" or itemID <= 0 then return nil end
+  -- Secret first: a secret value reports type(v) == "number", so the compare
+  -- below would throw before the old guard could see it.
   if safeIsSecret(itemID) then return nil end
+  if type(itemID) ~= "number" or itemID <= 0 then return nil end
 
   local facts = { itemID = itemID }
 
@@ -230,8 +251,9 @@ function SRC.Item(itemID)
       if not safeIsSecret(r[5]) and type(r[5]) == "string" and r[5] ~= "" then
         facts.equipLoc = r[5]
       end
-      if type(r[7]) == "number" then facts.classID = r[7] end
-      if type(r[8]) == "number" then facts.subclassID = r[8] end
+      local c7, c8 = safeNum(r[7]), safeNum(r[8])
+      if c7 ~= nil then facts.classID = c7 end
+      if c8 ~= nil then facts.subclassID = c8 end
     end
   end
 
@@ -249,16 +271,19 @@ function SRC.Item(itemID)
         and type(r[2]) == "string" and r[2] ~= "" then facts.name = r[2] end
       if facts.link == nil and not safeIsSecret(r[3])
         and type(r[3]) == "string" and r[3] ~= "" then facts.link = r[3] end
-      if facts.quality == nil and type(r[4]) == "number" then facts.quality = r[4] end
-      if facts.itemLevel == nil and type(r[5]) == "number" then facts.itemLevel = r[5] end
-      if facts.reqLevel == nil and type(r[6]) == "number" then facts.reqLevel = r[6] end
+      local q, il, rl = safeNum(r[4]), safeNum(r[5]), safeNum(r[6])
+      if facts.quality == nil and q ~= nil then facts.quality = q end
+      if facts.itemLevel == nil and il ~= nil then facts.itemLevel = il end
+      if facts.reqLevel == nil and rl ~= nil then facts.reqLevel = rl end
       if facts.equipLoc == nil and not safeIsSecret(r[10])
         and type(r[10]) == "string" and r[10] ~= "" then facts.equipLoc = r[10] end
       -- sellPrice is the client's own vendor value. It is NOT a vendor location
       -- and is never reported as one.
-      if type(r[12]) == "number" and r[12] > 0 then facts.sellPrice = r[12] end
-      if facts.classID == nil and type(r[13]) == "number" then facts.classID = r[13] end
-      if facts.subclassID == nil and type(r[14]) == "number" then facts.subclassID = r[14] end
+      local sp = safeNum(r[12])
+      if sp ~= nil and sp > 0 then facts.sellPrice = sp end
+      local c13, c14 = safeNum(r[13]), safeNum(r[14])
+      if facts.classID == nil and c13 ~= nil then facts.classID = c13 end
+      if facts.subclassID == nil and c14 ~= nil then facts.subclassID = c14 end
     end
   end
 
@@ -270,7 +295,8 @@ end
 --- C_Item.RequestLoadItemDataByID (in this client's generated docs) is the
 --- documented way to ask. A no-op where the client does not carry it.
 function SRC.RequestItemData(itemID)
-  if type(itemID) ~= "number" or itemID <= 0 or safeIsSecret(itemID) then return false end
+  if safeIsSecret(itemID) then return false end
+  if type(itemID) ~= "number" or itemID <= 0 then return false end
   local cinfo = rawget(_G, "C_Item")
   local fn = (type(cinfo) == "table" and type(cinfo.RequestLoadItemDataByID) == "function"
     and cinfo.RequestLoadItemDataByID) or nil
@@ -285,7 +311,8 @@ end
 --- sourceKind is "drop" (a creature) or "object" (a node, chest, or other
 --- game object) or nil when the client would not say.
 function SRC.Record(itemID, name, sourceKind, zone)
-  if type(itemID) ~= "number" or itemID <= 0 or safeIsSecret(itemID) then return false end
+  if safeIsSecret(itemID) then return false end
+  if type(itemID) ~= "number" or itemID <= 0 then return false end
   if safeIsSecret(name) then name = nil end
   if safeIsSecret(zone) then zone = nil end
   if name ~= nil and (type(name) ~= "string" or name == "") then name = nil end
@@ -508,7 +535,9 @@ function SRC.LootSourceReport()
   local slotInfoFn = rawget(_G, "GetLootSlotInfo")
   if type(numFn) ~= "function" or type(linkFn) ~= "function" then return report end
   local okN, n = pcall(numFn)
-  if not okN or type(n) ~= "number" or n <= 0 then return report end
+  local nSafe = okN and safeNum(n) or nil
+  if nSafe == nil or nSafe <= 0 then return report end
+  n = nSafe
   report.window = true
 
   local itemNames = {}
@@ -542,6 +571,10 @@ function SRC.LootSourceReport()
     report.noArg = "error"
     return report
   end
+  -- H8: both returns are read from the client; screen them before any
+  -- compare or table index.
+  if safeIsSecret(a) then a = nil end
+  if safeIsSecret(b) then b = nil end
   local answer = (type(a) == "string" and a ~= "" and a) or (type(b) == "string" and b ~= "" and b) or nil
   if answer then
     report.noArg = "function"
@@ -781,7 +814,8 @@ function SRC.CollectItemIDs()
   if type(worn) == "function" then
     for slot = 1, 19 do
       local ok, id = pcall(worn, "player", slot)
-      if ok and type(id) == "number" and id > 0 and not safeIsSecret(id) then add(id) end
+      local wornID = ok and safePosID(id) or nil
+      if wornID ~= nil then add(wornID) end
     end
   end
 
@@ -807,11 +841,13 @@ function SRC.CollectItemIDs()
         local okS, numSlots = pcall(numSlotsFn, bag)
         -- >= 0: an empty bag (0 slots) is an answer, not a missing one. `> 0`
         -- fell back to a hardcoded 20 and paid 20 pcalls to find nothing.
-        if okS and type(numSlots) == "number" and numSlots >= 0 then slots = numSlots end
+        local ns = okS and safeNum(numSlots) or nil
+        if ns ~= nil and ns >= 0 then slots = ns end
       end
       for slot = 1, slots do
         local ok, id = pcall(getItemID, bag, slot)
-        if ok and type(id) == "number" and id > 0 and not safeIsSecret(id) then add(id) end
+        local bagID = ok and safePosID(id) or nil
+        if bagID ~= nil then add(bagID) end
       end
     end
   end

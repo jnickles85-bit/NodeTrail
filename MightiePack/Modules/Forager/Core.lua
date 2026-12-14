@@ -262,6 +262,40 @@ local function dist2(ax, ay, bx, by)
   return dx * dx + dy * dy
 end
 
+-- ── Secret-safe reads (M5, Dec 14 2026) ────────────────────────────────
+-- On this client a secret value still reports type(v) == "number" (or
+-- "string") and THROWS on any relational comparison, so the secret check
+-- comes FIRST in every helper below.
+local function safeIsSecret(v)
+  if v == nil then return false end
+  local fn = rawget(_G, "issecretvalue")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn, v)
+  return ok and res == true
+end
+
+local function safeNum(v)
+  if safeIsSecret(v) then return nil end
+  if type(v) ~= "number" or v ~= v then return nil end
+  return v
+end
+
+local function safeStr(v)
+  if safeIsSecret(v) then return nil end
+  if type(v) ~= "string" or v == "" then return nil end
+  return v
+end
+
+-- Combat read (S4-01): delegates to the pack's one fail-closed helper.
+local function inCombat()
+  if type(pkg.InCombat) == "function" then return pkg.InCombat() end
+  local fn = rawget(_G, "InCombatLockdown")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn)
+  if not ok or res then return true end
+  return false
+end
+
 --- Record one find (§6.2). `place` = { zone, sub, x, y } (x/y may be
 --- nil when the client cannot position the player; the subzone then
 --- carries the dedupe). Dedupe matches like against like: a coord'd
@@ -288,15 +322,22 @@ function FG.RecordFind(itemName, place)
     byZone[place.zone] = spots
   end
   local r2 = FG.DEDUPE_RADIUS * FG.DEDUPE_RADIUS
+  -- M4: only a spot whose coordinates are BOTH numbers can be measured.
+  local placeHasCoords = type(place.x) == "number" and type(place.y) == "number"
+  local placeCoordless = place.x == nil and place.y == nil
   for _, spot in ipairs(spots) do
     -- A malformed stored entry (audit C12 / R-14): the store is
     -- persisted, so a non-table spot written by anything else would
     -- throw here on every LOOT_CLOSED that records — the pin and
     -- nearest-find readers already skip entries that are not tables;
     -- the recorder now does the same.
-    if type(spot) == "table" and place.x ~= nil and spot.x ~= nil then
+    local spotIsTable = type(spot) == "table"
+    local spotHasCoords = spotIsTable and type(spot.x) == "number"
+      and type(spot.y) == "number"
+    local spotCoordless = spotIsTable and spot.x == nil and spot.y == nil
+    if placeHasCoords and spotHasCoords then
       if dist2(place.x, place.y, spot.x, spot.y) < r2 then return false end
-    elseif type(spot) == "table" and place.x == nil and spot.x == nil
+    elseif placeCoordless and spotCoordless
       and (place.sub or "") == (spot.sub or "") then
       -- Neither find has coordinates to tell two finds apart: same
       -- zone and subzone is the same spot as far as anyone can
@@ -451,8 +492,17 @@ function FG.PinFor(itemName, zone, px, py)
   local spots = byZone and byZone[zone]
   if type(spots) == "table" and #spots > 0 then
     local best, bestD = nil, nil
+    local havePos = type(px) == "number" and type(py) == "number"
     for _, spot in ipairs(spots) do
-      if type(spot) == "table" and spot.x ~= nil then
+      -- M4: a stored spot with non-numeric coordinates is skipped, never
+      -- measured. With no player position, the FIRST valid spot answers —
+      -- what FG.NearestFind does — instead of the one nearest (0, 0).
+      if type(spot) == "table" and type(spot.x) == "number"
+        and type(spot.y) == "number" then
+        if not havePos then
+          best = spot
+          break
+        end
         local d = dist2(px, py, spot.x, spot.y)
         if bestD == nil or d < bestD then best, bestD = spot, d end
       end
@@ -531,6 +581,8 @@ end
 --- the WorldMapFrame directly stays as the fallback for a client
 --- without that API (or one where the call refuses).
 function FG.OpenZoneMap(zone, x, y)
+  -- M5: never show the world map from inside combat.
+  if inCombat() then return false end
   local mapID = FG.MapIDFor(zone)
   if not mapID then return false end
   local opened = false
@@ -662,22 +714,27 @@ function FG.CurrentPlace()
   local place = {}
   if type(GetRealZoneText) == "function" then
     local ok, zone = pcall(GetRealZoneText)
-    if ok and type(zone) == "string" then place.zone = zone end
+    -- M5: a secret zone is not a zone.
+    if ok then place.zone = safeStr(zone) end
   end
   if type(GetSubZoneText) == "function" then
     local ok, sub = pcall(GetSubZoneText)
-    if ok and type(sub) == "string" and sub ~= "" then place.sub = sub end
+    if ok then place.sub = safeStr(sub) end
   end
   local cmap = rawget(_G, "C_Map")
   if type(cmap) == "table" and type(cmap.GetBestMapForUnit) == "function"
     and type(cmap.GetPlayerMapPosition) == "function" then
     local ok, mapID = pcall(cmap.GetBestMapForUnit, "player")
-    if ok and mapID then
+    -- M5: screen the map id before any truthy test or hand-off.
+    if ok and not safeIsSecret(mapID) and mapID then
       local okPos, pos = pcall(cmap.GetPlayerMapPosition, mapID, "player")
       if okPos and type(pos) == "table" and type(pos.GetXY) == "function" then
         local okXY, x, y = pcall(pos.GetXY, pos)
-        if okXY and type(x) == "number" and type(y) == "number" then
-          place.x, place.y = x, y
+        -- Only a PAIR of real numbers is a position; a secret or half-read
+        -- coordinate leaves the place coord-less rather than at (0, y).
+        local sx, sy = okXY and safeNum(x) or nil, okXY and safeNum(y) or nil
+        if sx ~= nil and sy ~= nil then
+          place.x, place.y = sx, sy
         end
       end
     end
@@ -917,17 +974,17 @@ local function readLootNames()
   if type(GetNumLootItems) ~= "function" or type(GetLootSlotInfo) ~= "function" then
     return names
   end
-  local ok, n = pcall(GetNumLootItems)
-  if not ok or type(n) ~= "number" then return names end
+  local ok, nRaw = pcall(GetNumLootItems)
+  local n = ok and safeNum(nRaw) or nil
+  if n == nil then return names end
   -- Keyed by REAL slot number, gaps left where a slot's read fails
   -- or returns no name (a coin slot): LOOT_SLOT_CLEARED marks real
   -- slot numbers, so a compacted array would pair every later slot
   -- with the wrong name — taking slot 3 could record slot 4's item.
   for i = 1, n do
     local okSlot, _, name = pcall(GetLootSlotInfo, i)
-    if okSlot and type(name) == "string" and name ~= "" then
-      names[i] = name
-    end
+    local nm = okSlot and safeStr(name) or nil
+    if nm ~= nil then names[i] = nm end
   end
   return names
 end
@@ -965,7 +1022,8 @@ local function unitTooltipLine(unit)
   local unitIsPlayer = rawget(_G, "UnitIsPlayer")
   if type(unitIsPlayer) == "function" then
     local okPlayer, isPlayer = pcall(unitIsPlayer, unit)
-    if okPlayer and isPlayer then return nil end
+    -- M5: a secret answer is not a "yes", and it is not a safe compare either.
+    if okPlayer and not safeIsSecret(isPlayer) and isPlayer then return nil end
   end
   -- The creature family, read the UnitIsPlayer way: an absent API or a
   -- failed read leaves family nil and the guarded reads below decide —
@@ -975,7 +1033,7 @@ local function unitTooltipLine(unit)
   local creatureFamilyFn = rawget(_G, "UnitCreatureFamily")
   if type(creatureFamilyFn) == "function" then
     local okFam, fam = pcall(creatureFamilyFn, unit)
-    if okFam and type(fam) == "string" then family = fam end
+    if okFam then family = safeStr(fam) end
   end
   local ok, line = pcall(function()
     local creatureType = UnitCreatureType(unit)
@@ -1011,7 +1069,11 @@ local function installTooltipHook()
   local tip = rawget(_G, "GameTooltip")
   if type(tip) == "table" and type(tip.HookScript) == "function" then
     local ok = pcall(tip.HookScript, tip, "OnTooltipSetUnit", function(self)
-      local _, unit = self:GetUnit()
+      -- L9: the fallback path called GetUnit unguarded. A tooltip-shaped
+      -- self without it (or one that raises) must not error on hover.
+      if type(self) ~= "table" or type(self.GetUnit) ~= "function" then return end
+      local okU, _, unit = pcall(self.GetUnit, self)
+      if not okU then return end
       -- Same shared guard as the processor hook above: a secret token
       -- or a failed read is silence, never an error on hover.
       local line = unitTooltipLine(unit)
@@ -1063,8 +1125,9 @@ function FG.EnableRuntime()
       }
     elseif event == "LOOT_SLOT_CLEARED" then
       local snapshot = FG._lootSnapshot
-      if type(snapshot) == "table" and type(slot) == "number" then
-        snapshot.cleared[slot] = true
+      local slotN = safeNum(slot)
+      if type(snapshot) == "table" and slotN ~= nil then
+        snapshot.cleared[slotN] = true
       end
     elseif event == "LOOT_CLOSED" then
       local snapshot = FG._lootSnapshot
