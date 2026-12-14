@@ -255,7 +255,7 @@ local function marginOf(list, key)
   return nil
 end
 
-local function regimeFor(modelName, positive, capped, totals, ctxRaw)
+local function regimeFor(modelName, positive, capped, totals, ctxRaw, spec)
   if modelName == "healer" then
     local mp5 = marginOf(positive, "MP5") or marginOf(capped, "MP5") or 0
     local haste = marginOf(positive, "Haste") or marginOf(capped, "Haste") or 0
@@ -264,22 +264,24 @@ local function regimeFor(modelName, positive, capped, totals, ctxRaw)
   end
 
   if modelName == "tank" then
-    -- The crit-immunity Defense cap depends on the content: 435 for a
-    -- dungeon target (level+2), 440 for a raid boss (level+3).
+    -- The crit-immunity Defense cap is a RAID/DUNGEON concern: 435 for a
+    -- dungeon target (level+2), 440 for a raid boss (level+3). Per the Dec 13
+    -- Prot leveling ruling (docs/touchstone-divergences.md) a leveling tank
+    -- does not chase the raid cap, so leveling shows no cap tag at all rather
+    -- than a misleading one.
+    if ctxRaw ~= "dungeon" and ctxRaw ~= "raid" then return nil end
     local defCap = (ctxRaw == "dungeon") and (SF.DEF_CAP_DUNGEON or 435) or SF.DEF_CAP
-    local def = type(totals) == "table"
-      and type(totals.tank) == "table"
-      and num(totals.tank.defense) or nil
-    if def ~= nil then
-      if def < defCap then return "below " .. tostring(defCap) .. " def" end
-      return "crit-immune"
-    end
-    -- No live defense skill in the totals: read the probe instead. Defense that
-    -- still pays means we are under the cap; a dead Defense probe means the cap
-    -- is met (or the model refused it, in which case this tag is simply nil).
-    local m = marginOf(positive, "Defense") or marginOf(capped, "Defense")
-    if m == nil then return nil end
-    if m > SF.HELP_MIN then return "below " .. tostring(defCap) .. " def" end
+    -- Live defense first (the advisor's tank totals), then the spec's own
+    -- field — Tank.lua honours spec.playerDefense too. With neither there is
+    -- nothing honest to say: Defense still pays avoidance ABOVE the cap, so a
+    -- positive Defense margin is never evidence of being under it. (The old
+    -- probe fallback said "below 440 def" for every live tank, forever.)
+    local def = (type(totals) == "table" and type(totals.tank) == "table"
+      and num(totals.tank.defense))
+      or (type(spec) == "table" and num(spec.playerDefense))
+      or nil
+    if def == nil then return nil end
+    if def < defCap then return "below " .. tostring(defCap) .. " def" end
     return "crit-immune"
   end
 
@@ -379,7 +381,7 @@ function SF.Evaluate(spec, totals)
     specName = specLabel(spec),
     context = ctxRaw,
     contextLabel = contextLabel(ctxRaw),
-    regime = regimeFor(modelKey, positive, capped, totals, ctxRaw),
+    regime = regimeFor(modelKey, positive, capped, totals, ctxRaw, spec),
     seek = seek,
     helpful = helpful,
     capped = capped,
@@ -432,7 +434,35 @@ function SF.ReadLive()
     if okT and type(t) == "table" and t.secret ~= true then totals = t end
   end
 
-  local okEval, res = pcall(SF.Evaluate, spec, totals)
+  -- H7 (Jeremy, Dec 14 2026): the advisor's totals never carry the tank
+  -- stats — Tank.judge reads them itself — so the crit-immunity regime was
+  -- unreachable on a live tank and every tank read "below 440 def" forever.
+  -- For a tank spec only, read the tank totals and pass them on a COPY: the
+  -- table ca._totals() hands back is ChestAdvisor._totalsCache.value and must
+  -- not be mutated in place.
+  local evalTotals = totals
+  if type(totals) == "table" and type(totals.tank) ~= "table" then
+    local okPm, modelName = pcall(pickModel, spec)
+    if okPm and type(modelName) == "string" and modelName:lower() == "tank" then
+      local models = pkg.Models
+      local Tank = type(models) == "table" and models.Tank or nil
+      if type(Tank) == "table" and type(Tank.ReadTotals) == "function" then
+        local okTk, tk = pcall(Tank.ReadTotals, spec)
+        if not okTk then
+          if type(pkg.ReportCaughtError) == "function" then
+            pkg.ReportCaughtError("the Stat Focus tank totals", tk)
+          end
+        elseif type(tk) == "table" then
+          local copy = {}
+          for k, v in pairs(totals) do copy[k] = v end
+          copy.tank = tk
+          evalTotals = copy
+        end
+      end
+    end
+  end
+
+  local okEval, res = pcall(SF.Evaluate, spec, evalTotals)
   if not okEval and type(pkg.ReportCaughtError) == "function" then
     pkg.ReportCaughtError("the Stat Focus evaluation", res)
   end

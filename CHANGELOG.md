@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Stat Focus can report a live tank as crit-immune, and stops claiming every tank is under the cap (H7, Dec 14).** `SF.ReadLive()` passed the advisor's totals, which never carry the tank block — Tank.judge reads those itself — so the crit-immunity regime was unreachable on a live character and fell through to a "Defense probe" fallback that could never be false: Defense still grants miss, dodge, parry and block *above* the cap, so a positive Defense margin is guaranteed at any rating. Every live tank read "below 440 def" (or 435) forever, even at 460. ReadLive now reads `Models.Tank.ReadTotals(spec)` for a tank spec only and passes it on a **copy**, because the table `ca._totals()` returns is the advisor's cached value and is never mutated in place. `regimeFor` reads live Defense from the tank block first and `spec.playerDefense` second, and with neither it reports **nothing** rather than guessing — an honest nil beats a guaranteed lie. The cap is also context-correct now: 435 in a dungeon, 440 in a raid, and **no cap tag while leveling**, per the Dec 13 Prot leveling ruling that tanks do not chase the raid cap while leveling. New spec `stat_focus_tank_regime` (13 checks) drives the real `SF.ReadLive()` with an advisor-shaped totals table that has no tank block, plus the `spec.playerDefense` path, the positive-margin-without-live-Defense control and both leveling cases; removing the tank-totals attach fails the three live legs, and restoring the old probe fallback reproduces "below 440 def" on the control. `stat_focus_spec` (60 checks) and `gear_radar_spec` (270) are unchanged and green.
+
 ## [0.4.13-beta] - 2026-12-13
 
 ### Fixed
