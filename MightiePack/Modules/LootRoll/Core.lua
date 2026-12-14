@@ -71,6 +71,16 @@ local function inCombat()
   return false
 end
 
+-- H6: evict the off-spec memo before a re-judge. Its key (the judgement
+-- epoch) does not move when combat ends or when item data arrives, so a
+-- verdict judged on a partially-withheld read would be replayed forever.
+local function clearOffSpecCache()
+  local off = pkg.OffSpec
+  if type(off) == "table" and type(off.ClearCache) == "function" then
+    pcall(off.ClearCache)
+  end
+end
+
 local function frameIsShown(frame)
   if type(frame) ~= "table" or type(frame.IsShown) ~= "function" then return false end
   local ok, shown = pcall(frame.IsShown, frame)
@@ -509,16 +519,18 @@ function LR.Refresh()
 end
 
 local refreshGen = 0
-local function scheduleRefresh(delay)
+local function scheduleRefresh(delay, clearOff)
   refreshGen = refreshGen + 1
   local myGen = refreshGen
   local ct = rawget(_G, "C_Timer")
   if type(ct) == "table" and type(ct.After) == "function" then
     pcall(ct.After, delay or 0.05, function()
       if myGen ~= refreshGen then return end
+      if clearOff then clearOffSpecCache() end
       LR.Refresh()
     end)
   else
+    if clearOff then clearOffSpecCache() end
     LR.Refresh()
   end
 end
@@ -596,6 +608,9 @@ local function onEvent(_, ev)
     if LR._refreshDeferred or LR.Enabled() then
       LR._refreshDeferred = false
       LR.InstallHooks()
+      -- Combat ending closes the secrecy window: evict the off-spec memo so
+      -- the refresh re-judges instead of replaying a withheld-read verdict.
+      clearOffSpecCache()
       LR.Refresh()
     end
     return
@@ -607,7 +622,7 @@ local function onEvent(_, ev)
     -- listens for (its B11 fix). Re-judge on the same debounce shape:
     -- scheduleRefresh's generation counter collapses a per-item burst
     -- into one pass, at the rescan's own 0.10s delay.
-    scheduleRefresh(0.10)
+    scheduleRefresh(0.10, true)
     return
   end
   if not LR.Enabled() then return end

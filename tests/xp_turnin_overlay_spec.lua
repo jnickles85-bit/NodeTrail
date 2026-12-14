@@ -550,6 +550,188 @@ check(#barMutations == 0,
   "P13: no bar mutations anywhere after the P13 cycle (got "
   .. #barMutations .. ": " .. table.concat(barMutations, ", ") .. ")")
 
+-- ══════════════════════════════════════════════════════════════════════
+-- H9: secret values and combat deferral (Dec 14 2026).
+--
+-- On 16001 a secret value reports type(v) == "number" and THROWS on any
+-- relational comparison, so the proxies below are tables whose `type` is
+-- reported as a number: reaching a comparison raises, screening first does
+-- not. That makes these legs evaluation-order proofs, not value assertions.
+--
+-- ITS LIMIT, stated rather than hidden: a table proxy can only reproduce a
+-- throw where the code COMPARES. `tonumber(table)` is nil and `x == false`
+-- is an equality, so the draw-side screens (visibility, geometry, strata,
+-- level) cannot be falsified this way — those legs assert the documented
+-- behaviour and pass with the screens removed. The scan guard, the scan's
+-- numeric screens and the reload deferral ARE falsified: see the mutations
+-- in the card (A2/A3, B1, D2/D4/D5).
+-- ══════════════════════════════════════════════════════════════════════
+do
+  local realType = rawget(_G, "type")
+  local proxies = {}
+  local function proxy(kind, label)
+    local v = setmetatable({}, { __tostring = function() return label end })
+    proxies[v] = kind
+    return v
+  end
+  _G.issecretvalue = function(v) return proxies[v] ~= nil end
+  _G.type = function(v)
+    local k = proxies[v]
+    if k ~= nil then return k end
+    return realType(v)
+  end
+  local SEC_ID = proxy("number", "secret-id")
+  local SEC_FLAG = proxy("number", "secret-flag")
+  local SEC_XP = proxy("number", "secret-xp")
+
+  -- ── H9-A. Scan() in combat does nothing at all. ─────────────────────
+  combat = true
+  XO.cache = { total = 77, count = 2, upgrades = { { questID = 1, title = "kept" } } }
+  local numBefore = counts.num
+  local okA = pcall(XO.Scan)
+  check(okA, "H9-A1. Scan() in combat does not raise")
+  check(counts.num == numBefore, "H9-A2. Scan() in combat makes no quest-log calls")
+  check(XO.cache.total == 77 and XO.cache.count == 2
+    and type(XO.cache.upgrades) == "table" and #XO.cache.upgrades == 1,
+    "H9-A3. the cache is untouched, upgrades included")
+  combat = false
+
+  -- ── H9-B. Secret reads are screened; readable siblings still sum. ───
+  XO.cache = { total = 0, count = 0, upgrades = {} }
+  local origNumFn = C_QuestLog.GetNumQuestLogEntries
+  C_QuestLog.GetNumQuestLogEntries = function()
+    counts.num = counts.num + 1
+    return SEC_ID
+  end
+  local okB0 = pcall(XO.Scan)
+  check(okB0, "H9-B1. a secret quest count does not raise")
+  check(XO.cache.total == 0 and XO.cache.count == 0,
+    "H9-B2. a secret quest count leaves the cache alone")
+  C_QuestLog.GetNumQuestLogEntries = origNumFn
+
+  -- One of each secret shape. The stub NORMALISES (e.isHeader and true or
+  -- false), so these legs override the accessors to hand the proxies through
+  -- exactly as the client would.
+  entries[5] = { title = "Quest D", questID = 104 }
+  complete[104] = true
+  rewards[103] = { SEC_XP, SEC_XP }
+  rewards[104] = { 700, 700 }
+  local origInfo, origComplete = C_QuestLog.GetInfo, C_QuestLog.IsComplete
+  C_QuestLog.GetInfo = function(i)
+    counts.info = counts.info + 1
+    if i == 1 then return { title = "The Barrens", isHeader = SEC_FLAG, questLogIndex = i } end
+    if i == 3 then return { title = "Quest B", questID = SEC_ID, isHeader = false, questLogIndex = i } end
+    local e = entries[i]
+    if not e then return nil end
+    return { title = e.title, questID = e.questID, isHeader = false, questLogIndex = i }
+  end
+  C_QuestLog.IsComplete = function(id)
+    counts.isComplete = counts.isComplete + 1
+    if id == 101 then return SEC_FLAG end
+    return complete[id] and true or false
+  end
+
+  local okB, cacheB = pcall(XO.Scan)
+  check(okB, "H9-B3. secret header/id/complete/reward reads do not raise")
+  check(okB and type(cacheB) == "table" and cacheB.total == 700
+    and cacheB.count == 1,
+    "H9-B4. only the readable quest sums (total "
+    .. tostring(okB and cacheB and cacheB.total) .. ", count "
+    .. tostring(okB and cacheB and cacheB.count) .. ")")
+
+  -- restore the log
+  C_QuestLog.GetInfo, C_QuestLog.IsComplete = origInfo, origComplete
+  entries[5] = nil
+  complete[104] = nil
+  rewards[103] = { 500, 999999 }
+  rewards[104] = nil
+
+  -- ── H9-C. Draw() with secret StatusBar reads keeps the last state. ──
+  -- NOTE: the frame the overlay actually paints on is whatever FindBar
+  -- DISCOVERS — on this fake client that is the tracked-bar container, not
+  -- the MainMenuExpBar the earlier sections use. The secrets go on the
+  -- discovered frame, or they never reach the draw.
+  XO.cache = { total = 4000, count = 3, upgrades = {} }
+  xpNow, xpMax, combat = 1000, 4000, false
+  bar:Show()
+  XO.Draw()
+  check(C.Visible(XO.overlay), "H9-C1. the overlay paints before the secret reads")
+  local usedBar = XO.FindBar()
+  check(type(usedBar) == "table", "H9-C1b. a bar was discovered")
+
+  if type(usedBar) == "table" then
+    local oShown = usedBar.IsShown
+    usedBar.IsShown = function() return SEC_FLAG end
+    local okC1 = pcall(XO.Draw)
+    check(okC1, "H9-C2. a secret IsShown does not raise")
+    check(C.Visible(XO.overlay), "H9-C3. a secret IsShown does NOT hide the overlay")
+    usedBar.IsShown = oShown
+
+    local oVisible = usedBar.IsVisible
+    usedBar.IsVisible = function() return SEC_FLAG end
+    local okC2 = pcall(XO.Draw)
+    check(okC2, "H9-C4. a secret IsVisible does not raise")
+    check(C.Visible(XO.overlay), "H9-C5. a secret IsVisible keeps the overlay up")
+    usedBar.IsVisible = oVisible
+
+    local oW, oH = usedBar.GetWidth, usedBar.GetHeight
+    usedBar.GetWidth = function() return SEC_ID end
+    usedBar.GetHeight = function() return SEC_ID end
+    local okC3 = pcall(XO.Draw)
+    check(okC3, "H9-C6. a secret width/height does not raise")
+    check(C.Visible(XO.overlay),
+      "H9-C7. a secret geometry read keeps the overlay up (reason "
+      .. tostring(XO.state and XO.state.reason) .. ")")
+    usedBar.GetWidth, usedBar.GetHeight = oW, oH
+
+    local oStrata, oLevel = usedBar.GetFrameStrata, usedBar.GetFrameLevel
+    usedBar.GetFrameStrata = function() return proxy("string", "secret-strata") end
+    usedBar.GetFrameLevel = function() return SEC_ID end
+    local okC4 = pcall(XO.Draw)
+    check(okC4, "H9-C8. a secret strata/level does not raise")
+    check(C.Visible(XO.overlay), "H9-C9. the draw still completes with secrets there")
+    usedBar.GetFrameStrata, usedBar.GetFrameLevel = oStrata, oLevel
+  end
+
+  -- ── H9-D. /reload IN COMBAT defers the scan (audit Medium #2). ──────
+  local origFindBar = XO.FindBar
+  local findCalls = 0
+  XO.FindBar = function(...)
+    findCalls = findCalls + 1
+    return origFindBar(...)
+  end
+  combat = true
+  XO._runtime = false
+  XO._scanDeferred = nil
+  local numD = counts.num
+  local okD = pcall(XO.EnableRuntime)
+  check(okD, "H9-D1. EnableRuntime in combat does not raise")
+  check(XO._scanDeferred == true, "H9-D2. the reload defers the scan")
+  check(counts.num == numD, "H9-D3. no quest-log scan ran in combat")
+  check(findCalls == 0, "H9-D4. no bar discovery ran in combat (got "
+    .. tostring(findCalls) .. ")")
+
+  combat = false
+  C.FireScript(XO.events, "OnEvent", "PLAYER_REGEN_ENABLED")
+  C.FireScript(XO.events, "OnUpdate", 0.3)
+  check(counts.num > numD, "H9-D5. the deferred scan runs when combat ends")
+  check(C.Visible(XO.overlay), "H9-D6. and the overlay paints")
+
+  -- ── H9-E. ProbeLine() never walks containers in combat. ─────────────
+  findCalls = 0
+  combat = true
+  local okE, line = pcall(XO.ProbeLine)
+  check(okE, "H9-E1. ProbeLine in combat does not raise")
+  check(findCalls == 0, "H9-E2. ProbeLine in combat performs no bar discovery (got "
+    .. tostring(findCalls) .. ")")
+  check(type(line) == "string", "H9-E3. the probe line still answers")
+  combat = false
+  XO.FindBar = origFindBar
+
+  _G.type = realType
+  _G.issecretvalue = nil
+end
+
 if failed == 0 then
   print("xp_turnin_overlay_spec: ok")
 else
