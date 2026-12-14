@@ -108,13 +108,22 @@ do
   check(type(snap2) == "table" and snap2.defense == 215,
     "B3. Tank.ReadTotals falls back to 5*level + GetCombatRatingBonus (got " .. tostring(snap2 and snap2.defense) .. ")")
 
-  -- B4. Optional GetShieldBlock returning a secret value does NOT wipe required HP/Armor/Defense
+  -- B4. ⚠ SUPERSEDED BY M8 (Dec 14 2026) — AND ONLY ON THE OWNER'S WORD.
+  -- This leg used to pin the opposite rule: a secret OPTIONAL read degraded
+  -- to 0 and the snapshot still built ("does NOT wipe required
+  -- HP/Armor/Defense"). The M8 brief reverses it — a secret secondary read
+  -- refuses the snapshot so the poisoned 0 is never cached — and a secret is
+  -- not absence: B2 above still pins that an ABSENT GetShieldBlock degrades
+  -- to 0 and builds.
+  -- If the earlier rule is the one you want, revert the Tank half of this
+  -- branch and this leg with it; the Healer and GearRadar halves stand alone.
   _G.GetShieldBlock = function() return 9999 end
   _G.issecretvalue = function(v) return v == 9999 end
   T._cachedTank = nil
   local snap3 = T.ReadTotals(protSp)
-  check(type(snap3) == "table" and snap3.hpMax == 2400 and snap3.blockValue == 0,
-    "B4. Secret optional GetShieldBlock degrades blockValue to 0 without failing tank snapshot")
+  check(snap3 == nil and T._lastReason == "secret:blockValue" and T._cachedTank == nil,
+    "B4 (as amended by M8). A SECRET optional read refuses the snapshot and caches nothing (got "
+    .. tostring(snap3) .. ", reason " .. tostring(T._lastReason) .. ")")
 
   -- B5. Required Armor missing sets diagnostic _lastReason = 'armor=nil'
   _G.issecretvalue = function() return false end
