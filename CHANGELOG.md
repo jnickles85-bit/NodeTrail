@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A floored loss can no longer hide a bigger one from the reverse tier (audit H2).** #315 settled that rule in the gain fence and stopped there. The pool the fences measure against drops the words the pool fence floored, and a SpellPower read is resolved against the SpellDamage pool — so flooring a 2-point SpellDamage loss deleted the entry an 18-point SpellPower loss is measured by. The reverse tier still read that reduced pool. On a pair whose dominant gain is over 10% of its pool (too large for the gain fence to run) and whose SpellPower loss was set aside as unmeasurable, the tier found no deciding loss at all and the pair read Upgrade — an 18-point loss, 60% of the pool, riding through as a side effect of a floored sibling. `computeReverseTier` now takes the pool as it arrived and falls back to it: for the loss scan only above the loss's own minimum (the floor's limit, unchanged — a 5-point SpellPower loss still upgrades), and for the two gain scans whenever the reduced pool has no reading at all, because a gain is never floored. The Shadow Priest drive reads Trade-off decided by Spell Power, and a pair whose spell-power GAIN was the thing the reduced pool could not read now lifts to Upgrade through the B-floor's sum. A new spec (`touchstone_reverse_tier_floored_sibling_spec`) pins all three — it fails on the pre-fix tree on 12 of its 23 checks — and pins both call sites: the negated pair's probe carries the same argument, which this pair cannot drive, at the source.
+
 ## [0.4.13-beta] - 2026-12-13
 
 ### Fixed
