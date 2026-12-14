@@ -61,6 +61,19 @@ local function safeIsSecret(v)
   return ok and res == true
 end
 
+-- Combat read (S4-01): delegates to the pack's one fail-closed helper,
+-- pkg.InCombat (Core.lua). The local body below answers only when Core.lua
+-- never loaded (a bare spec harness); it keeps the same fail-closed
+-- polarity -- a throwing read counts as combat.
+local function inCombat()
+  if type(pkg.InCombat) == "function" then return pkg.InCombat() end
+  local fn = rawget(_G, "InCombatLockdown")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn)
+  if not ok or res then return true end
+  return false
+end
+
 local function playerClass()
   local fn = rawget(_G, "UnitClass")
   if type(fn) ~= "function" then return nil end
@@ -280,6 +293,15 @@ end
 --- Per-link evaluation memo (audit A-25); see OS.EvaluateLink.
 OS._evalCache = {}
 
+--- Evict every memoised off-spec verdict (H6, Dec 14 2026). The memo is
+--- keyed on the judgement epoch, and neither combat ending nor item-data
+--- arrival moves that epoch -- so a verdict judged while the structured
+--- read withheld a secret field would otherwise be replayed forever. The
+--- LootRoll re-judge paths call this before they refresh.
+function OS.ClearCache()
+  OS._evalCache = {}
+end
+
 --- Evaluate `link` against the character's configured off-spec.
 --- Returns nil when off-spec is unset, Touchstone is off, the off-spec
 --- matches the active main spec, the link is non-gear/secret, or the
@@ -404,7 +426,15 @@ function OS.EvaluateLink(link)
   OS._evaluating = false
 
   if not okEval then return nil end
-  local decisive = judgeOkM and judgeOkO and judgeOkWorn
+  -- H6: an in-combat judgement is NOT decisive. A secret field withheld
+  -- from the structured read drops a worn line whole, so the same pair can
+  -- judge differently once combat ends -- and neither combat ending nor
+  -- item-data arrival moves the epoch the memo is keyed on. Compute and
+  -- return the result either way (a live render wants an answer), and let
+  -- a clean pre-combat entry still be read above; just never STORE an
+  -- in-combat one.
+  local decisive = not inCombat()
+    and judgeOkM and judgeOkO and judgeOkWorn
     and judgeMain ~= "UNKNOWN" and judgeOff ~= "UNKNOWN"
   return memoStore(result, decisive)
 end
