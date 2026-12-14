@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Combat ending no longer leaves the bag judgements orphaned until an unrelated event scans (H4, Dec 14).** When this epoch's totals cache held an in-combat refusal, `PLAYER_REGEN_ENABLED` invalidated the judgements — which bumps the judgement epoch, and both `_judgement` and `servedRow` refuse any row stamped with the old one. But the scan only ran when `_scanDeferred` was already set, and nothing defers a scan if no bag or totals event happened to fire during the fight. In that state every bag arrow, tooltip, Upgrades row and GearAPI answer went blank the moment combat ended, and stayed blank until some unrelated event triggered a scan. The invalidation arm now requests the scan explicitly; the deferred-scan block below runs it out of combat, re-reads the totals and repopulates the rows at the new epoch, and `scan()` clears the flag itself. A healthy cached reading still neither invalidates nor scans — combat ending is no evidence the numbers moved. New section I in `touchstone_postcombat_epoch_spec` (68 checks) seeds the orphaned state and asserts the scan runs, enters at the bumped epoch, clears the flag and retires the stale row, with a healthy-cache control alongside; removing the added line fails I6 and I7. Sections A–H are unchanged and green.
+
 ## [0.4.13-beta] - 2026-12-13
 
 ### Fixed
