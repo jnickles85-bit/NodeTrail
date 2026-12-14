@@ -272,20 +272,21 @@ do
 end
 
 -- ═══════════════════════════════════════════════════════════════
--- E. THE UNREACHABLE-STATE HARDENING (H3 follow-up). The tier's
---    (ii) test is now asked of the named gain only when that gain
---    cleared (i), the no-share guard sits at the top of the
---    predicate, and the (ii)-failure clause is reachable only when
---    (i) passed. The state those guards close — the named gain
---    failing (i) while a top-half gain passes it — is NOT
---    constructible on this fence, and these legs are how that is
---    known rather than assumed: the fence names the largest
---    MEASURABLE share, so a gain that fails (i) cannot be beaten to
---    the naming by one that passes it, and a gain with no pool read
---    is never named at all (E3). What the legs pin is the reachable
---    behaviour around it: no (ii)-failure clause and no gate on a
---    pair whose tier tests all failed, and no crash on a shareless
---    entry.
+-- E. THE TIER-ARM HARDENING (H3 follow-up). The tier's (ii) test is
+--    now asked of the named gain only when that gain cleared (i), the
+--    no-share guard sits at the top of the predicate, and the
+--    (ii)-failure clause is reachable only when (i) passed. The state
+--    those guards close — the named gain failing (i) while a top-half
+--    gain passes it — is reachable on a MULTI-DOMINANT pair, where the
+--    fence's worst deciding loss is not the one whose gain carries:
+--    dw2's set-aside bottom-half gain can fail (i) while dw1's
+--    top-half gain clears it. (An earlier cut of this file claimed it
+--    was unreachable; that argument assumed a single deciding loss and
+--    was wrong. A 175-case single-dominant battery moved nothing
+--    observable, which is why the legs below pin the reachable
+--    behaviour and not the edge itself.) What the legs pin: no
+--    (ii)-failure clause and no gate when every tier test failed, and
+--    no crash on a shareless entry (E3).
 -- ═══════════════════════════════════════════════════════════════
 do
   -- E1. A small gain against a larger loss: (i) fails outright, so
