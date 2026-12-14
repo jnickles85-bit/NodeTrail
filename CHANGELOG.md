@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A secret value can no longer crash the source recorder before the screen that was supposed to catch it (H8, Dec 14).** On this client a secret number still reports `type(v) == "number"`, and any comparison on it throws — so `type(v) ~= "number" or v <= 0` was not a guard, it was the error it was meant to prevent. Five sites ran the compare before `safeIsSecret` (`SRC.Item`, `SRC.RequestItemData`, `SRC.Record`, and both id loops in `SRC.CollectItemIDs`; `SRC.Record` throwing aborted the rest of the loot-window loop), and several client returns were stored or compared unscreened: the item's quality, item level, required level, sell price, class and subclass from the full read, the instant call's class ids, the bag slot count, the loot-window slot count, and both `GetLootSourceName()` returns. Two new helpers put the order beyond argument — `safeNum` refuses a secret before `type` and before any compare (and refuses NaN), `safePosID` adds the positive test — and every named site now routes through them. New spec `sources_secret_order` (24 checks) passes a proxy whose `type` reports as a number and whose comparison therefore raises, so a site that reaches the compare fails loudly instead of silently passing numbers: reverting `SRC.Item`'s guard order or unscreening the slot count reproduces `attempt to compare table with number`. `sources_spec` (133 checks) is unchanged and green.
+
 ## [0.4.13-beta] - 2026-12-13
 
 ### Fixed
