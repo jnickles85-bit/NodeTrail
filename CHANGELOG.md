@@ -8,6 +8,11 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A secret secondary read no longer poisons a cached snapshot, and an unreadable item is no longer audited (M8, Dec 14).** `Tank.ReadTotals` and `Healer.ReadTotals` sent their single-source secondary reads — level, dodge, parry, block chance, block value, HP-per-stamina; haste, mana regen, intellect, level — through `readOptional`, which returns nil on a secret **without recording it**. A secret therefore became `dodge = 0` / `haste = 0` and that snapshot was cached in `T._cachedTank` / `H._cachedHealer`, so every later judgement was computed from a number the client was deliberately hiding. They now use `readRequired`, which records the field and lets the existing refusal return nil **without touching the cache**. An **absent** API still falls back to the same default — a hidden value is not a missing one. `GearRadar` screened name/quality/ilvl but not `subType`, `equipLoc` or `icon`; a secret subtype reaches `GR.Audit`'s `subType:lower()` and a secret equip location its 2H-weapon test, both of which throw, so such an item is now unreadable and a secret icon is simply no icon. **One deliberate reversal to note:** this contradicts `forever_live_fixes_spec` B4, which pinned that a secret optional read degrades to 0 *without* failing the snapshot. The tank half is a separate commit that can be reverted on its own; B4 is amended in place with that warning rather than deleted.
+- **New:** `models_and_radar_secret_screens` (47 checks) drives every field with a numeric secret sentinel and pins both halves of the rule — the poisoned read refuses and caches nothing, an absent API still defaults. Reverting `dodge` or `haste` to `readOptional` caches the poisoned snapshot and fails three legs each; dropping the GearRadar screen fails two.
+
 ## [0.4.13-beta] - 2026-12-13
 
 ### Fixed

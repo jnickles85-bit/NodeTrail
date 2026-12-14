@@ -189,7 +189,9 @@ function T.ReadTotals(spec)
   local lvlFn = rawget(_G, "UnitLevel")
   if type(lvlFn) == "function" then
     local ok, v = pcall(lvlFn, "player")
-    if ok then level = readOptional(v) end
+    -- M8 (Dec 14 2026): a SECRET level must refuse the snapshot, not become
+    -- the default 60. readOptional dropped it silently and cached the lie.
+    if ok then level = readRequired(v, "level") end
   end
 
   local defense = nil
@@ -251,25 +253,25 @@ function T.ReadTotals(spec)
   local dodgeFn = rawget(_G, "GetDodgeChance")
   if type(dodgeFn) == "function" then
     local ok, v = pcall(dodgeFn)
-    if ok then local n = readOptional(v); if n ~= nil then dodge = n end end
+    if ok then local n = readRequired(v, "dodge"); if n ~= nil then dodge = n end end
   end
   if type(prof) ~= "table" or prof.canParry then
     local parryFn = rawget(_G, "GetParryChance")
     if type(parryFn) == "function" then
       local ok, v = pcall(parryFn)
-      if ok then local n = readOptional(v); if n ~= nil then parry = n end end
+      if ok then local n = readRequired(v, "parry"); if n ~= nil then parry = n end end
     end
   end
   if type(prof) ~= "table" or prof.canBlock then
     local bcFn = rawget(_G, "GetBlockChance")
     if type(bcFn) == "function" then
       local ok, v = pcall(bcFn)
-      if ok then local n = readOptional(v); if n ~= nil then blockChance = n end end
+      if ok then local n = readRequired(v, "blockChance"); if n ~= nil then blockChance = n end end
     end
     local bvFn = rawget(_G, "GetShieldBlock")
     if type(bvFn) == "function" then
       local ok, v = pcall(bvFn)
-      if ok then local n = readOptional(v); if n ~= nil then blockValue = n end end
+      if ok then local n = readRequired(v, "blockValue"); if n ~= nil then blockValue = n end end
     end
   end
 
@@ -277,7 +279,7 @@ function T.ReadTotals(spec)
   local hpsFn = rawget(_G, "UnitHPPerStamina")
   if type(hpsFn) == "function" then
     local ok, v = pcall(hpsFn, "player")
-    if ok then local n = readOptional(v); if n ~= nil and n > 0 then hpPerSta = n end end
+    if ok then local n = readRequired(v, "hpPerStamina"); if n ~= nil and n > 0 then hpPerSta = n end end
   end
 
   if secretField ~= nil then
