@@ -374,6 +374,15 @@ local function safeIsSecret(v)
   return ok and res == true
 end
 
+--- A number safe to compare (H9, Dec 14 2026) — the H8 helper, same order:
+--- secret FIRST (a secret reports type(v) == "number" and throws on any
+--- comparison), then type, then NaN.
+local function safeNum(v)
+  if safeIsSecret(v) then return nil end
+  if type(v) ~= "number" or v ~= v then return nil end
+  return v
+end
+
 local function touchstoneReady()
   local ca = rawget(_G, "ChestAdvisor")
   if type(ca) ~= "table"
@@ -615,6 +624,10 @@ end
 --- GetQuestLogRewardXP. Any surprise in the API leaves the previous
 --- cache standing rather than zeroing the display on a bad read.
 function XO.Scan()
+  -- H9: a direct call in combat must not touch the quest log at all. This
+  -- mirrors XO.ScanQuestUpgrades' own guard — the cache stands, upgrades
+  -- included, and PLAYER_REGEN_ENABLED carries the scan.
+  if XO.InCombat() then return XO.cache end
   local cq = rawget(_G, "C_QuestLog")
   local reward = rawget(_G, "GetQuestLogRewardXP")
   if type(cq) ~= "table"
@@ -624,23 +637,26 @@ function XO.Scan()
     or type(reward) ~= "function" then
     return XO.cache
   end
-  local okN, n = pcall(cq.GetNumQuestLogEntries)
-  if not okN or type(n) ~= "number" or n < 0 then return XO.cache end
+  local okN, nRaw = pcall(cq.GetNumQuestLogEntries)
+  local n = okN and safeNum(nRaw) or nil
+  if n == nil or n < 0 then return XO.cache end
   local total, count = 0, 0
   local completedQuests = {}
   for i = 1, n do
     local okI, info = pcall(cq.GetInfo, i)
-    if okI and type(info) == "table" and not info.isHeader
-      and type(info.questID) == "number" then
-      local okC, done = pcall(cq.IsComplete, info.questID)
-      if okC and done then
+    local questID = okI and type(info) == "table" and safeNum(info.questID) or nil
+    if okI and type(info) == "table" and not safeIsSecret(info.isHeader)
+      and not info.isHeader and questID ~= nil then
+      local okC, done = pcall(cq.IsComplete, questID)
+      if okC and not safeIsSecret(done) and done then
         local title = (not safeIsSecret(info.title) and type(info.title) == "string" and info.title ~= "")
-          and info.title or ("Quest " .. tostring(info.questID))
-        completedQuests[#completedQuests + 1] = { questID = info.questID, title = title }
+          and info.title or ("Quest " .. tostring(questID))
+        completedQuests[#completedQuests + 1] = { questID = questID, title = title }
         -- The parenthesis TRUNCATES the call to its first return: this
         -- client hands the XP back twice, and the first is the value.
-        local okR, xp = pcall(function() return (reward(info.questID)) end)
-        if okR and type(xp) == "number" then
+        local okR, xpRaw = pcall(function() return (reward(questID)) end)
+        local xp = okR and safeNum(xpRaw) or nil
+        if xp ~= nil then
           total = total + xp
           count = count + 1
         end
@@ -735,9 +751,14 @@ function XO.Draw(cachedOnly)
   XO.barName = name
   if not isFrame(bar) then st.reason = "no-bar" return hide() end
 
+  -- H9: Blizzard's StatusBar can answer with secret values on 16001. An
+  -- unreadable read is NOT evidence the bar is hidden (S4-03): keep the last
+  -- state and let the next readable draw pick it up.
   local shown = call(bar, "IsShown")
+  if safeIsSecret(shown) then XO.state = prev return prev end
   if shown == false then st.reason = "bar-hidden" return hide() end
   local visible = call(bar, "IsVisible")
+  if safeIsSecret(visible) then XO.state = prev return prev end
   if visible == false then st.reason = "bar-hidden" return hide() end
 
   local cache = XO.cache or { total = 0, count = 0 }
@@ -766,8 +787,10 @@ function XO.Draw(cachedOnly)
   end
   if cur < 0 or cur >= max then st.reason = "max-level" return hide() end
 
-  local bw = tonumber(call(bar, "GetWidth"))
-  local bh = tonumber(call(bar, "GetHeight"))
+  local rawW, rawH = call(bar, "GetWidth"), call(bar, "GetHeight")
+  if safeIsSecret(rawW) or safeIsSecret(rawH) then XO.state = prev return prev end
+  local bw = tonumber(rawW)
+  local bh = tonumber(rawH)
   if not bw or not bh or bw <= 0 or bh <= 0 then
     st.reason = "bar-hidden"
     return hide()
@@ -791,10 +814,14 @@ function XO.Draw(cachedOnly)
   -- Our frame takes the bar's strata and a level just above it, so the
   -- segment sits ON the bar rather than under the next frame over.
   local strata = call(bar, "GetFrameStrata")
-  if type(strata) == "string" and type(frame.SetFrameStrata) == "function" then
+  if not safeIsSecret(strata) and type(strata) == "string"
+    and type(frame.SetFrameStrata) == "function" then
     pcall(frame.SetFrameStrata, frame, strata)
   end
-  local lvl = tonumber(call(bar, "GetFrameLevel"))
+  -- A secret level is skipped, not a reason to hide: the segment still
+  -- belongs on the bar, it just cannot be layered precisely this pass.
+  local rawLvl = call(bar, "GetFrameLevel")
+  local lvl = (not safeIsSecret(rawLvl)) and tonumber(rawLvl) or nil
   if lvl and type(frame.SetFrameLevel) == "function" then
     pcall(frame.SetFrameLevel, frame, lvl + 5)
   end
@@ -925,8 +952,15 @@ end
 --- found on this client (guardrail 2), or that none was found, plus
 --- ready-to-turn-in quest upgrades when present.
 function XO.ProbeLine()
-  local bar, name = XO.FindBar()
-  XO.barName = name
+  -- H9: never walk Blizzard's container tree in combat — report the last
+  -- discovery instead.
+  local bar, name
+  if XO.InCombat() then
+    bar, name = XO._bar, XO._barDesc
+  else
+    bar, name = XO.FindBar()
+    XO.barName = name
+  end
   local found = "none"
   if type(bar) == "table" then found = name or "unnamed bar frame" end
   local base = ("xp bar: %s (turn-in overlay %s)")
@@ -1094,8 +1128,17 @@ function XO.EnableRuntime()
   end
 
   XO._runtime = true
-  if not XO.InCombat() then XO.Scan() end
-  XO.Draw()
+  -- H9 / audit Medium #2: a /reload IN COMBAT must defer like every other
+  -- combat path — no scan and no container discovery, just a cached draw —
+  -- and let PLAYER_REGEN_ENABLED carry the scan. XO.SetEnabled gets this
+  -- right; this arm did not.
+  if XO.InCombat() then
+    XO._scanDeferred = true
+    XO.Draw(true)
+  else
+    XO.Scan()
+    XO.Draw()
+  end
   return true
 end
 

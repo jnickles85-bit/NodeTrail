@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The XP overlay stops trusting an unreadable client, and a `/reload` in combat defers instead of guessing (H9 + audit Medium #2, Dec 14).** `XO.Scan()` had no combat guard — a direct call mid-fight walked `C_QuestLog` and overwrote the cache with `{}` — and five of its reads were compared before being screened (the quest count, `isHeader`, `questID`, `IsComplete` and the reward XP), so a secret value could throw inside the scan. It now returns the cache untouched in combat, exactly like `ScanQuestUpgrades`, and every read goes through a `safeNum` helper (`safeIsSecret` first, then type, then NaN). On the draw side, Blizzard's StatusBar reads are screened before they are compared or converted: an unreadable visibility, geometry, strata or level keeps the last state rather than hiding a live overlay — combat ending is no evidence the bar went away. `XO.EnableRuntime()` had the audit's Medium #2: on a `/reload` in combat it skipped the scan **without** setting the deferral flag and then ran a full container discovery, so nothing scanned when combat ended; it now defers exactly like `XO.SetEnabled` — `_scanDeferred = true` and a cached-only draw — and `PLAYER_REGEN_ENABLED` carries the real scan. `XO.ProbeLine()` no longer walks Blizzard's container tree in combat; it reports the last discovery. New legs in `xp_turnin_overlay_spec` drive all of it with the throwing-proxy technique from H8: removing the combat guard fails A2/A3, removing the scan's count screen fails B1 with `attempt to compare table with number`, and reverting the reload deferral fails D2/D4/D5. The remaining draw-side screens are **defensive rather than proven** in the harness — `tonumber` of a table is nil and `shown == false` is an equality, so a table proxy cannot reproduce the real client's throw, and those legs pass with the screens removed; that limit is stated in the spec's header rather than papered over.
+
 ## [0.4.13-beta] - 2026-12-13
 
 ### Fixed
