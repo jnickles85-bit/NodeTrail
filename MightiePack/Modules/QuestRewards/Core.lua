@@ -394,18 +394,22 @@ end
 --- Walk visible quest reward buttons and stamp OS+/OS? pills where applicable.
 --- Always clears prior pills first so reused reward buttons never leak stale marks.
 function QR.Refresh()
+  -- M10 (Dec 14 2026): the combat check runs BEFORE the wipe. A refresh that
+  -- fires mid-fight used to clear the visible pills and then defer, so an open
+  -- quest frame lost its marks until the frame was reopened. Disabled or
+  -- closed frames still clear immediately — there is nothing to preserve.
+  if not QR.Enabled() then QR.Clear(); return false end
+  if not questRewardUIShown() then QR.Clear(); return false end
+  if inCombat() then
+    QR._refreshDeferred = true
+    return false
+  end
+
   QR.Clear()
-  if not QR.Enabled() then return false end
-  if not questRewardUIShown() then return false end
   if not touchstoneAndOffSpecReady() then return false end
 
   local rewardsFrame = activeRewardsFrame()
   if type(rewardsFrame) ~= "table" or type(rewardsFrame.RewardButtons) ~= "table" then
-    return false
-  end
-
-  if inCombat() then
-    QR._refreshDeferred = true
     return false
   end
 
@@ -588,6 +592,12 @@ function QR.EnableRuntime()
           "QUEST_FINISHED",
           "PLAYER_EQUIPMENT_CHANGED",
           "PLAYER_REGEN_ENABLED",
+          -- M10: a reward whose item data was not yet cached reads UNKNOWN
+          -- on QUEST_DETAIL/QUEST_COMPLETE. ChestAdvisor and LootRoll both
+          -- listen for the arrival; without it the off-spec pills never
+          -- appear until the quest UI is closed and reopened.
+          "GET_ITEM_INFO_RECEIVED",
+          "ITEM_DATA_LOAD_RESULT",
         }) do
           pcall(f.RegisterEvent, f, ev)
         end
@@ -603,6 +613,21 @@ function QR.EnableRuntime()
             if QR._refreshDeferred then
               QR._refreshDeferred = false
               QR.Refresh()
+            end
+            return
+          end
+          if event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
+            -- Only when a quest reward is actually on screen: item data
+            -- arriving for an auction or a world drop does zero work here.
+            if QR.Enabled() and questRewardUIShown() then
+              -- The memo may hold the pre-data UNKNOWN; drop it so the
+              -- refreshed evaluation is not served from the stale answer
+              -- (interoperates with OffSpec.ClearCache from PR #324).
+              if type(pkg.OffSpec) == "table"
+                and type(pkg.OffSpec.ClearCache) == "function" then
+                pcall(pkg.OffSpec.ClearCache)
+              end
+              scheduleRefresh(0.10)
             end
             return
           end
