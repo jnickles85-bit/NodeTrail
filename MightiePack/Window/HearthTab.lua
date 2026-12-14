@@ -510,11 +510,12 @@ function TAB.Refresh(snapshotOverride, modelStale)
   -- class-colour read, audit A-09). The header states only what the
   -- snapshot established (audit F12 + C21, completed on Ara's catch):
   -- an unread name is "name unknown", an unread level "level unknown",
-  -- an unread class "class unknown" — never the snapshot's
-  -- "Adventurer" placeholder or a fabricated L1. The probe line
-  -- (Modules/Hearth/Core.lua) speaks the same words. Snapshot's own
-  -- defaults are untouched: its "Adventurer" feeds suggestion logic,
-  -- not this panel.
+  -- an unread class "class unknown" — never a placeholder or a
+  -- fabricated L1. The probe line (Modules/Hearth/Core.lua) speaks the
+  -- same words. Since M1 the snapshot itself leaves an unread name and
+  -- level nil (it used to default to "Adventurer" and 1), so these
+  -- branches are reachable on a REAL snapshot and not only on a crafted
+  -- one; nothing in the suggestion path reads either field.
   call(charNameFS, "SetText", tostring(snap.name or "name unknown"))
   local cr, cg, cb
   if type(T.ClassColor) == "function" then cr, cg, cb = T.ClassColor(snap.classToken) end
