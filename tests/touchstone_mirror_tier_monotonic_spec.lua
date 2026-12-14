@@ -271,6 +271,76 @@ do
     "D. no gate recorded")
 end
 
+-- ═══════════════════════════════════════════════════════════════
+-- E. THE UNREACHABLE-STATE HARDENING (H3 follow-up). The tier's
+--    (ii) test is now asked of the named gain only when that gain
+--    cleared (i), the no-share guard sits at the top of the
+--    predicate, and the (ii)-failure clause is reachable only when
+--    (i) passed. The state those guards close — the named gain
+--    failing (i) while a top-half gain passes it — is NOT
+--    constructible on this fence, and these legs are how that is
+--    known rather than assumed: the fence names the largest
+--    MEASURABLE share, so a gain that fails (i) cannot be beaten to
+--    the naming by one that passes it, and a gain with no pool read
+--    is never named at all (E3). What the legs pin is the reachable
+--    behaviour around it: no (ii)-failure clause and no gate on a
+--    pair whose tier tests all failed, and no crash on a shareless
+--    entry.
+-- ═══════════════════════════════════════════════════════════════
+do
+  -- E1. A small gain against a larger loss: (i) fails outright, so
+  -- the tier never arms. The line must stay the fence's plain
+  -- Trade-off — no combined-share clause, no gate.
+  local v, r, d = verdict({ Stamina = -10, Agility = 1 })
+  print(("E1. +1 Agility vs -10 Stamina: %s — %s"):format(tostring(v),
+    tostring(r)))
+  check(v == "TRADE_OFF", "E1. the pair stops at Trade-off (got "
+    .. tostring(v) .. ")")
+  local mf = type(d) == "table" and d.mirrorFenced or nil
+  check(type(mf) == "table" and mf.rankGate == nil,
+    "E1. no rank gate is recorded")
+  check(type(r) == "string" and r:find("adds up to", 1, true) == nil,
+    "E1. no (ii)-failure clause is written (got " .. tostring(r) .. ")")
+  check(type(r) == "string"
+      and r:find("ranks in the bottom half", 1, true) == nil,
+    "E1. no gate clause either (got " .. tostring(r) .. ")")
+
+  -- E2. The same, with a TOP-HALF gain present but equally too
+  -- small. A failing top-half gain must change nothing: the pair
+  -- keeps the plain line and records no gate.
+  local v2, r2, d2 = verdict({ Stamina = -10, Armor = 1, Agility = 1 })
+  print(("E2. +1 Armor +1 Agility vs -10 Stamina: %s — %s"):format(
+    tostring(v2), tostring(r2)))
+  check(v2 == "TRADE_OFF", "E2. the pair stops at Trade-off (got "
+    .. tostring(v2) .. ")")
+  local mf2 = type(d2) == "table" and d2.mirrorFenced or nil
+  check(type(mf2) == "table" and mf2.rankGate == nil,
+    "E2. no rank gate is recorded")
+  check(type(r2) == "string" and r2:find("adds up to", 1, true) == nil,
+    "E2. no (ii)-failure clause is written")
+  check(type(r2) == "string"
+      and r2:find("ranks in the bottom half", 1, true) == nil,
+    "E2. no gate clause either")
+
+  -- E3. A pool with NO Agility read at all: the fence cannot measure
+  -- that gain's share, so it never names it, the Armor gain carries
+  -- the pair, and nothing divides or multiplies by a nil share.
+  local s = protSpec()
+  local noAgi = { Stamina = 190, Armor = 3100, Intellect = 130,
+    Strength = 170, Spirit = 95 }
+  local ok, v3, r3, d3 = pcall(V.orderVerdict,
+    cand({ Stamina = -2, Armor = 250, Agility = 8 }), EQ, s, nil,
+    V.profileFor(s), nil, noAgi)
+  print(("E3. unreadable Agility share: ok=%s v=%s"):format(tostring(ok),
+    tostring(v3)))
+  check(ok, "E3. a shareless entry does not raise (got " .. tostring(v3) .. ")")
+  check(ok and isUp(v3), "E3. the Armor gain still carries it (got "
+    .. tostring(v3) .. ")")
+  local mu3 = ok and type(d3) == "table" and d3.mirrorUpgraded or nil
+  check(type(mu3) == "table" and mu3.gainWord == "Armor",
+    "E3. named on Armor, the gain whose share could be read")
+end
+
 print(("touchstone_mirror_tier_monotonic_spec: %d checks, %d failed")
   :format(checks, failed))
 os.exit(failed == 0 and 0 or 1)

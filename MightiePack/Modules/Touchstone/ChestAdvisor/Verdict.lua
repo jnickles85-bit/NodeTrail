@@ -9736,8 +9736,15 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 							rest = rest + t.loss / t.pool
 						end
 					end
-					-- (ii) as a predicate on any gain entry, same body.
+					-- (ii) as a predicate on any gain entry, same body. An entry
+					-- with no readable gain share cannot pass it: both arms below
+					-- need the share, and the no-terms arm multiplies by it. This
+					-- also keeps the predicate safe to ask of the named gain when
+					-- that gain failed test (i) for want of a pool read.
 					local function beatsCombined(entry)
+						if type(entry.gainPool) ~= "number" or entry.gainPool <= 0 then
+							return false
+						end
 						if rest == 0 then
 							return entry.gain * sd2 * cden
 								> sn * entry.gainPool * cnum
@@ -9745,7 +9752,11 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 						return entry.gain / entry.gainPool
 							> (sn / sd2 + rest) * cnum / cden
 					end
-					local beats = beatsCombined(best)
+					-- (ii) is asked of the named gain only when that gain cleared
+					-- (i). A gain that failed (i) has no conversion for (ii) to
+					-- gate, and asking anyway is what put a shareless entry into the
+					-- multiply below.
+					local beats = tierClears and beatsCombined(best)
 					local topCarries = bestTop ~= nil
 						and clearsMultiple(bestTop)
 						and beatsCombined(bestTop)
@@ -9833,7 +9844,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 							.. "of this list, so it cannot carry the "
 							.. "pair to an upgrade on its own")
 							:format(playerWord(best.gainWord))
-					else
+					elseif tierClears then
 						-- The tier failed on (ii) alone: test (i)
 						-- passed, but the gain's share did not beat the
 						-- combined share of the other losses. Name what
