@@ -98,10 +98,14 @@ P.HIT_RATING_PER_PCT   = 10
 P.CRIT_RATING_PER_PCT  = 14
 P.HASTE_RATING_PER_PCT = 10
 
+-- Words the model prices for EVERY physical profile. Strength STAYS here on
+-- purpose, hunters included: real mail and leather drops routinely carry
+-- incidental +Strength beside +Agility/+Stamina, and apPerStr = 0 prices its
+-- zero ranged contribution honestly instead of refusing every real upgrade
+-- that happens to roll it. Do not "fix" that (M9, Dec 14 2026).
 local PRICED_WORDS = {
-  Strength = true, Agility = true, AttackPower = true, RangedAttackPower = true,
-  Crit = true, Hit = true, Expertise = true, Haste = true, WeaponDps = true,
-  RangedDps = true,
+  Strength = true, Agility = true, AttackPower = true,
+  Crit = true, Hit = true, Haste = true, WeaponDps = true,
 }
 local SURVIVAL_WORDS = {
   Stamina = true, Armor = true,
@@ -315,6 +319,23 @@ local function resolvePhysicalTotals(spec, totals)
   return phys, nil, nil
 end
 
+-- Role-gated words (M9, Dec 14 2026). A stat this model cannot price for
+-- THIS profile has to refuse the pair (moves_unpriced) rather than price it
+-- at 0 and hand back a bogus SIDEGRADE:
+--   * RangedAttackPower / RangedDps — judge() ignores them unless the profile
+--     is ranged, so a melee pair priced them at 0.
+--   * Expertise — ranged attacks cannot be dodged or parried, so
+--     computeOutput() skips dExpPct for a hunter and priced it at 0.
+--   * FeralAttackPower — the cat's own attack power (DRUID.feral_cat).
+local function wordPricedFor(word, prof)
+  if PRICED_WORDS[word] then return true end
+  if type(prof) ~= "table" then return false end
+  if word == "FeralAttackPower" then return prof.feral == true end
+  if word == "RangedAttackPower" or word == "RangedDps" then return prof.ranged == true end
+  if word == "Expertise" then return prof.ranged ~= true end
+  return false
+end
+
 local function checkPair(cand, eq, prof)
   local moved, pricedMove, unpriced = false, false, nil
   local seen = {}
@@ -326,11 +347,8 @@ local function checkPair(cand, eq, prof)
         local ev = num(eq[word]) and eq[word] or 0
         if cv ~= ev then
           moved = true
-          -- FeralAttackPower is the cat's own attack-power stat: priced where
-          -- the spec profile declares itself feral (DRUID.feral_cat), refused
-          -- everywhere else so a bear or a warrior never sees it priced.
-          if PRICED_WORDS[word]
-            or (word == "FeralAttackPower" and type(prof) == "table" and prof.feral == true) then
+          -- Priced for THIS profile, or refused (M9): see wordPricedFor.
+          if wordPricedFor(word, prof) then
             pricedMove = true
           elseif not SURVIVAL_WORDS[word] then
             unpriced = unpriced or word

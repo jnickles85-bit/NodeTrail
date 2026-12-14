@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A melee spec no longer gets a bogus SIDEGRADE for a ranged stat, and a hunter no longer gets one for Expertise (M9, Dec 14).** `RangedAttackPower`, `RangedDps` and `Expertise` sat unconditionally in `PRICED_WORDS`, but the model cannot price them for every profile: `judge()` ignores the ranged stats unless the profile is ranged, and `computeOutput()` skips the Expertise term for a hunter because ranged attacks cannot be dodged or parried. So in those profiles the word passed `checkPair`, was priced at **0**, and the pair came back as a **SIDEGRADE at a 0% margin** — a confident-looking answer built on a stat the model had ignored. They are now role-gated through one `wordPricedFor(word, prof)` predicate beside `checkPair`: ranged stats price only when `prof.ranged == true`, Expertise only when it is not, `FeralAttackPower` only for the feral cat (which previously sat inline in `checkPair`). Everything else that was priced stays priced. **Strength deliberately stays priced for every profile, hunters included** — real mail and leather drops carry incidental `+Strength` beside `+Agility`/`+Stamina`, and `apPerStr = 0` prices its zero ranged contribution honestly instead of refusing real upgrades that happen to roll it; that choice is now written in the source so a later pass cannot "fix" it. New spec `physical_role_priced_words` (23 checks) covers melee refusal, hunter pricing and Expertise refusal, incidental Strength on hunter gear, and both directions of the feral/warrior gate; putting `RangedAttackPower` back fails 7 legs and putting `Expertise` back fails 3, both by returning a judgement table instead of `moves_unpriced`.
+
 ## [0.4.13-beta] - 2026-12-13
 
 ### Fixed
