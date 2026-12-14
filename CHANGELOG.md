@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A top-half gain can no longer be shadowed by a bottom-half gain with a wider pool share (H3, Dec 14).** The mirror fence names ONE gain per pair, chosen by largest pool share — and the rank gate added on Dec 13 reads only that named gain. On a Protection list that puts Armor at tier 4 of 13 on a 3,100 pool and Agility at tier 10 on a 75 pool, +8 Agility is an 11% share while +250 Armor is an 8% share, so a pair carrying both named Agility and the gate refused it — even though the Armor gain cleared both tier tests on its own. The result was non-monotonic: bolting a bonus Agility gain onto an item whose Armor gain already qualified DEMOTED it from Upgrade to Trade-off. Making a character strictly better must never make the verdict worse. When the named gain now ranks in the bottom half, the upgrade tier asks both tier tests — the context multiple and the combined-loss margin — of the best qualifying TOP-HALF gain as well, anchored on the same deciding loss, and lets that gain carry the conversion; the upgrade line and its detail name Armor, never Agility. Where no top-half gain qualifies the rank gate stands exactly as before, so a weak top-half gain cannot smuggle a bottom-half upgrade past it, and the fence's own record still names the gain the fence found. New spec `touchstone_mirror_tier_monotonic` (28 checks) pins the tier geometry it depends on, the monotonicity leg, its control, the smuggling leg and an ordering leg; on the pre-fix file it fails 8 checks, all in the monotonicity section, and the Dec 13 gate spec's 23 checks are unchanged — no existing mirror or corpus expectation moved, because the fence's pair selection is untouched.
+
 ## [0.4.13-beta] - 2026-12-13
 
 ### Fixed

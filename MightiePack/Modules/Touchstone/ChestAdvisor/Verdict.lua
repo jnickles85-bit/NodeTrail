@@ -9563,17 +9563,23 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				-- can say why. An unranked gain (never expected —
 				-- the named gain comes out of the profile's own
 				-- set-asides) gates too: fail-closed.
-				local rankGate = nil
-				do
-					local gainTier = nil
+				-- THE TIER OF A WORD (H3): the first tier index whose stats
+				-- name the word, or nil. One definition, asked by the rank gate
+				-- below and by the top-half fallback in the upgrade tier, so the
+				-- two can never disagree about a word's rank.
+				local function tierOf(word)
 					for i, t in ipairs(profile.tiers) do
 						for _, w in ipairs(type(t) == "table"
 							and type(t.stats) == "table" and t.stats or {}) do
-							if w == best.gainWord then gainTier = i break end
+							if w == word then return i end
 						end
-						if gainTier ~= nil then break end
 					end
-					local half = math.ceil(#profile.tiers / 2)
+					return nil
+				end
+				local half = math.ceil(#profile.tiers / 2)
+				local rankGate = nil
+				do
+					local gainTier = tierOf(best.gainWord)
 					if gainTier == nil or gainTier > half then
 						rankGate = { gainWord = best.gainWord,
 							tier = gainTier, tiers = #profile.tiers,
@@ -9637,17 +9643,54 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				-- read gives the tier no share to run on: the
 				-- tier does not arm (the catch stops at
 				-- Trade-off, per the narrow-catch note above).
-				local tierClears = false
-				if type(best.gainPool) == "number" then
+				-- (i) as a predicate on ANY gain entry, so the tier can be
+				-- asked of the fence's named gain and, when that gain ranks in
+				-- the bottom half, of the best top-half gain below. The compare
+				-- inside is the (i) test, unchanged.
+				local function clearsMultiple(entry)
+					if type(entry.gainPool) ~= "number" then return false end
 					if levelingTier then
-						tierClears = best.gain * best.pool * uden
-							> unum * best.loss * best.gainPool
-					else
-						tierClears = best.gain * best.pool * uden
-							>= unum * best.loss * best.gainPool
+						return entry.gain * entry.pool * uden
+							> unum * entry.loss * entry.gainPool
+					end
+					return entry.gain * entry.pool * uden
+						>= unum * entry.loss * entry.gainPool
+				end
+				-- THE TOP-HALF FALLBACK (H3, Jeremy, Dec 14, 2026): the fence
+				-- names ONE gain per pair, chosen by largest pool share, so a
+				-- bottom-half gain with a wide pool can outscore a narrower
+				-- TOP-half gain that would clear both tier tests on its own —
+				-- and bolting that bottom-half gain onto an item that already
+				-- qualifies DEMOTES it from Upgrade to Trade-off. Non-monotonic,
+				-- and wrong: making the item strictly better must not make the
+				-- verdict worse. When the named gain ranks in the bottom half,
+				-- find the qualifying top-half gain with the largest gain share,
+				-- anchored on the same deciding loss, and let it carry the
+				-- conversion. Where no top-half gain qualifies, the gate below
+				-- stands exactly as it did.
+				local bestTop = nil
+				if rankGate ~= nil then
+					for _, w in ipairs(gainWords) do
+						local ti = tierOf(w)
+						if ti ~= nil and ti <= half then
+							local gp = poolShare(pool, w)
+							local g = (tonumber(candPre[w]) or 0)
+								- (tonumber(eqPre[w]) or 0)
+							if g > 0 and type(gp) == "number" and gp > 0
+								and g * best.pool > best.loss * gp then
+								if bestTop == nil
+									or g * bestTop.gainPool > bestTop.gain * gp then
+									bestTop = { word = best.word,
+										loss = best.loss, pool = best.pool,
+										gainWord = w, gain = g, gainPool = gp }
+								end
+							end
+						end
 					end
 				end
-				if tierClears then
+				local tierClears = clearsMultiple(best)
+				if tierClears
+					or (bestTop ~= nil and clearsMultiple(bestTop)) then
 					-- (ii) The candidate's OTHER priced losses, each
 					-- against its own pool, summed: the gain's share
 					-- must beat their combined share by the margin
@@ -9693,33 +9736,21 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 							rest = rest + t.loss / t.pool
 						end
 					end
-					local beats
-					if rest == 0 then
-						beats = best.gain * sd2 * cden
-							> sn * best.gainPool * cnum
-					else
-						beats = best.gain / best.gainPool
+					-- (ii) as a predicate on any gain entry, same body.
+					local function beatsCombined(entry)
+						if rest == 0 then
+							return entry.gain * sd2 * cden
+								> sn * entry.gainPool * cnum
+						end
+						return entry.gain / entry.gainPool
 							> (sn / sd2 + rest) * cnum / cden
 					end
-					if beats and rankGate ~= nil then
-						-- THE RANK GATE APPLIED (Jeremy, Dec 13,
-						-- 2026): both tier tests cleared, but the
-						-- gain that would carry the conversion
-						-- ranks in the bottom half of this list,
-						-- so it cannot name an Upgrade. The pair
-						-- stays the fence's Trade-off; the gate is
-						-- recorded on the fence and named on the
-						-- line, the (ii)-failure clause's
-						-- discipline — reason text and a detail
-						-- mark only, the verdict is the fence's.
-						mirrorFence.rankGate = rankGate
-						best.rankGate = rankGate
-						mirrorFence.tierClause = (" — but the %s "
-							.. "you'd gain ranks in the bottom half "
-							.. "of this list, so it cannot carry the "
-							.. "pair to an upgrade on its own")
-							:format(playerWord(best.gainWord))
-					elseif beats then
+					local beats = beatsCombined(best)
+					local topCarries = bestTop ~= nil
+						and clearsMultiple(bestTop)
+						and beatsCombined(bestTop)
+					local carrier = topCarries and bestTop or best
+					if topCarries or (beats and rankGate == nil) then
 						local otherNames = {}
 						for _, t in ipairs(terms) do
 							otherNames[#otherNames + 1] = Verdict.orderStatLabel(t.word)
@@ -9746,16 +9777,16 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 							.. "and %s — so the "
 							.. "top-stat loss does not settle it: the pair is an "
 							.. "upgrade")
-							:format(string.format("%g", best.loss), playerWord(best.word),
-								poolPct(best.loss, best.pool),
-								string.format("%g", best.pool), playerWord(best.word),
-								string.format("%g", best.gain), playerWord(best.gainWord),
-								poolPct(best.gain, best.gainPool),
-								string.format("%g", best.gainPool), playerWord(best.gainWord),
+							:format(string.format("%g", carrier.loss), playerWord(carrier.word),
+								poolPct(carrier.loss, carrier.pool),
+								string.format("%g", carrier.pool), playerWord(carrier.word),
+								string.format("%g", carrier.gain), playerWord(carrier.gainWord),
+								poolPct(carrier.gain, carrier.gainPool),
+								string.format("%g", carrier.gainPool), playerWord(carrier.gainWord),
 								multiplePhrase, versus)
-						mirrorFence.upgradeData = { word = best.word, loss = best.loss,
-							pool = best.pool, gainWord = best.gainWord,
-							gain = best.gain, gainPool = best.gainPool,
+						mirrorFence.upgradeData = { word = carrier.word, loss = carrier.loss,
+							pool = carrier.pool, gainWord = carrier.gainWord,
+							gain = carrier.gain, gainPool = carrier.gainPool,
 							others = terms }
 						-- THE LEVELING VETO ON THE TIER'S UPGRADE
 						-- (Jeremy, Dec 4, 2026): the veto block's
@@ -9769,7 +9800,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 						if mirrorVetoPick ~= nil then
 							local pick = mirrorVetoPick
 							mirrorFence.veto = {
-								text = Verdict.tradeOffText({ best.gainWord },
+								text = Verdict.tradeOffText({ carrier.gainWord },
 									pick.lossWords),
 								clause = (" — the %s you'd give up is %s%% "
 									.. "of the %s %s you have, more than a tenth, "
@@ -9781,9 +9812,27 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 										Verdict.orderStatLabel(pick.veto.word)),
 								data = { word = pick.veto.word, loss = pick.veto.loss,
 									pool = pick.veto.pool, losses = pick.arms,
-									gainWord = best.gainWord, gain = best.gain },
+									gainWord = carrier.gainWord, gain = carrier.gain },
 							}
 						end
+					elseif beats and rankGate ~= nil then
+						-- THE RANK GATE APPLIED (Jeremy, Dec 13,
+						-- 2026): both tier tests cleared, but the
+						-- gain that would carry the conversion
+						-- ranks in the bottom half of this list,
+						-- so it cannot name an Upgrade. The pair
+						-- stays the fence's Trade-off; the gate is
+						-- recorded on the fence and named on the
+						-- line, the (ii)-failure clause's
+						-- discipline — reason text and a detail
+						-- mark only, the verdict is the fence's.
+						mirrorFence.rankGate = rankGate
+						best.rankGate = rankGate
+						mirrorFence.tierClause = (" — but the %s "
+							.. "you'd gain ranks in the bottom half "
+							.. "of this list, so it cannot carry the "
+							.. "pair to an upgrade on its own")
+							:format(playerWord(best.gainWord))
 					else
 						-- The tier failed on (ii) alone: test (i)
 						-- passed, but the gain's share did not beat the
