@@ -908,6 +908,16 @@ local function getFrame()
 				if type(tc) == "table" and tc.epoch == ChestAdvisor._judgeEpoch
 					and (tc.value == nil or tc.value.secret) then
 					ChestAdvisor._invalidateJudgements("combat ended")
+					-- H4 (Jeremy, Dec 14 2026): that bump retires every row stamped
+					-- with the old epoch — _judgement and servedRow both refuse a stale
+					-- __epoch — so bag arrows, tooltips, the Upgrades rows and GearAPI
+					-- answers would all go blank until some unrelated event happened to
+					-- scan. No bag or totals event need have fired during the fight, so
+					-- _scanDeferred can still be nil here: request the scan explicitly.
+					-- The block below runs it out of combat, and scan() clears the flag
+					-- itself. A healthy cached reading never reaches this branch, so it
+					-- still neither invalidates nor scans.
+					ChestAdvisor._scanDeferred = true
 				end
 				-- B17 (card t_6696b35a): a scan requested during combat set
 				-- _scanDeferred and returned. Run it now. Clearing the flag

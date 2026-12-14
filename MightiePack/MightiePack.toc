@@ -39,6 +39,7 @@ Modules/Touchstone/ChestAdvisor/ChestAdvisor.lua
 Modules/Touchstone/GearAPI.lua
 Modules/Touchstone/Integration.lua
 Modules/Touchstone/Core.lua
+Modules/Touchstone/BootstrapEnd.lua
 Modules/Models/Physical.lua
 Modules/Models/Tank.lua
 Modules/Models/Caster.lua

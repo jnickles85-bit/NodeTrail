@@ -359,6 +359,71 @@ check(READS > readsH,
   "H5: the fresh answer cost a real read (UnitStat calls: "
   .. tostring(READS) .. ")")
 
+-- ════════════════════════════════════════════════════════════════════
+-- I. THE ORPHANED-ROW RESCAN (H4). Bumping the epoch retires every row
+-- stamped with the old one (_judgement and servedRow both refuse a stale
+-- __epoch), so the invalidation arm has to request a scan even when no
+-- bag or totals event fired during the fight and _scanDeferred is nil.
+-- ════════════════════════════════════════════════════════════════════
+COMBAT = true
+CA._invalidateJudgements("spec I: totals event in combat")
+local epochI = CA._judgeEpoch
+local vI = CA._totals()
+check(vI == nil, "I1: in combat the totals refuse (got " .. tostring(vI) .. ")")
+local tcI = CA._totalsCache
+check(type(tcI) == "table" and tcI.epoch == epochI and tcI.value == nil,
+  "I2: the refusal is cached under this epoch")
+check(CA._scanDeferred == nil,
+  "I3: nothing deferred a scan during the fight (got "
+  .. tostring(CA._scanDeferred) .. ")")
+
+-- A judged row already exists under the epoch about to be retired.
+local LINK_I = "|cffa335ee|Hitem:1|h[Spec Orphan Row]|h|r"
+CA._judgements = CA._judgements or {}
+CA._judgements[LINK_I] = { verdict = "UPGRADE", __epoch = epochI }
+check(CA._judgement(LINK_I) ~= nil, "I4: the row serves before the bump")
+
+COMBAT = false
+local origScanI = CA.scan
+local ranI, sawEpochI = false, nil
+CA.scan = function(...)
+  ranI = true
+  sawEpochI = CA._judgeEpoch
+  return origScanI(...)
+end
+regen()
+CA.scan = origScanI
+
+check(CA._judgeEpoch > epochI,
+  "I5: the regen arm bumped the epoch (still " .. tostring(CA._judgeEpoch) .. ")")
+check(ranI, "I6: a scan ran although _scanDeferred was nil before the regen")
+check(sawEpochI == CA._judgeEpoch,
+  "I7: the scan entered at the bumped epoch (saw " .. tostring(sawEpochI)
+  .. ", now " .. tostring(CA._judgeEpoch) .. ")")
+check(CA._scanDeferred == nil or CA._scanDeferred == false,
+  "I8: the scan cleared the deferred flag (got " .. tostring(CA._scanDeferred) .. ")")
+check(CA._judgement(LINK_I) == nil,
+  "I9: the pre-bump row no longer serves")
+
+-- I10. THE HEALTHY-CACHE CONTROL: a real reading in this epoch neither
+-- invalidates nor scans. Combat ending is no evidence the numbers moved.
+COMBAT = false
+CA._invalidateJudgements("spec I: control setup")
+local vHealthy = CA._totals()
+check(type(vHealthy) == "table" and not vHealthy.secret,
+  "I10: a real reading exists before the control regen")
+check(CA._scanDeferred == nil, "I11: still nothing deferred")
+local epochJ = CA._judgeEpoch
+local origScanJ = CA.scan
+local ranJ = false
+CA.scan = function(...) ranJ = true; return origScanJ(...) end
+regen()
+CA.scan = origScanJ
+check(not ranJ, "I12: a healthy cache does not trigger a scan")
+check(CA._judgeEpoch == epochJ,
+  "I13: a healthy cache does not bump the epoch ("
+  .. tostring(CA._judgeEpoch) .. " vs " .. tostring(epochJ) .. ")")
+
 if failed > 0 then
   io.stderr:write(tostring(failed) .. " of " .. tostring(checks) .. " check(s) failed\n")
   os.exit(1)
