@@ -504,6 +504,41 @@ if type(boxes) == "table" and boxes.QuestRewards and boxes.LootRoll and boxes.Of
       :format(rq.top, rq.bottom, ro.top, ro.bottom))
 end
 
+-- ═══════════════════════════════════════════════════════════════════════
+-- M10 (Dec 14 2026): item-data arrival is watched, and a mid-combat refresh
+-- preserves the pills it cannot restamp.
+-- ═══════════════════════════════════════════════════════════════════════
+do
+  local m10ev = QR._eventFrame()
+  -- The fake client records registrations on frame._registered.
+  local reg = type(m10ev) == "table" and type(m10ev._registered) == "table"
+    and m10ev._registered or nil
+  check(reg ~= nil and reg["GET_ITEM_INFO_RECEIVED"] == true,
+    "M10-A1: GET_ITEM_INFO_RECEIVED is registered (item data arriving restamps the pill)")
+  check(reg ~= nil and reg["ITEM_DATA_LOAD_RESULT"] == true,
+    "M10-A2: ITEM_DATA_LOAD_RESULT is registered")
+
+  -- B. A refresh that fires mid-fight must not wipe pills it cannot restamp.
+  OS.Set("holy")
+  check(mapBtn1.__mightiePackQuestOffSpec == "UPGRADE",
+    "M10-B1: baseline: the pill is stamped out of combat")
+  combatLocked = true
+  local m10Ran = QR.Refresh()
+  check(m10Ran == false, "M10-B2: a mid-combat Refresh returns false")
+  check(QR.State().deferred == true, "M10-B3: and sets the deferral")
+  check(mapBtn1.__mightiePackQuestOffSpec == "UPGRADE",
+    "M10-B4: the visible pill SURVIVES the combat refresh (before M10, Clear ran first and wiped it)")
+  check(QR.State().shown == 1, "M10-B5: and it is still counted as shown")
+  combatLocked = false
+  if type(m10ev) == "table" and type(m10ev.scripts) == "table"
+    and type(m10ev.scripts["OnEvent"]) == "function" then
+    m10ev.scripts["OnEvent"](m10ev, "PLAYER_REGEN_ENABLED")
+  end
+  check(QR.State().deferred == false and mapBtn1.__mightiePackQuestOffSpec == "UPGRADE",
+    "M10-B6: PLAYER_REGEN_ENABLED re-runs the refresh cleanly")
+  OS.Set("off")
+end
+
 -- Restore stubs cleanly.
 ca._judgeQuestReward = origJudge
 ca.buildSpec = origBuildSpec
