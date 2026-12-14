@@ -9880,7 +9880,18 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 	-- worn item swapped — and a second copy of this block is exactly
 	-- how the two would drift. The forward call is the tier as it
 	-- has always run, on the pair as it arrived.
-	local function computeReverseTier(candT, eqT, poolT)
+	-- THE FLOORED-SIBLING FALLBACK (audit H2). `poolT` here is fencePool —
+	-- `pool` minus the words the pool fence floored — so a floored 1-2
+	-- point SpellDamage loss deleted the very entry an 18-point SpellPower
+	-- loss is measured by (poolShare resolves a SpellPower loss against
+	-- the SpellDamage pool). The gain fence got this fallback in #315;
+	-- this tier did not, so the same pair rode through it to UPGRADE.
+	-- `rawPoolT` is `pool` as it arrived. The loss scan falls back under
+	-- exactly the gain fence's rule — a floored loss at or below its own
+	-- minimum stays unmeasured, an above-minimum sibling recovers its
+	-- pool — and the two gain scans fall back whenever the reduced pool
+	-- has no reading at all, because a gain is never floored.
+	local function computeReverseTier(candT, eqT, poolT, rawPoolT)
 		local reverseTier, reverseTierLift = nil, nil
 		if type(poolT) == "table" and type(profile) == "table"
 			and type(profile.tiers) == "table" then
@@ -9894,6 +9905,10 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 					local g = (tonumber(candT[w]) or 0)
 						- (tonumber(eqT[w]) or 0)
 					local p = poolShare(poolT, w)
+					if (type(p) ~= "number" or p <= 0)
+						and type(rawPoolT) == "table" then
+						p = poolShare(rawPoolT, w)
+					end
 					if g > 0 and type(p) == "number" and p > 0 then
 						local s = g / p
 						if gainShare == nil or s > gainShare then
@@ -9915,6 +9930,11 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 								local l = (tonumber(eqT[w]) or 0)
 									- (tonumber(candT[w]) or 0)
 								local p = poolShare(poolT, w)
+								if (type(p) ~= "number" or p <= 0)
+									and type(rawPoolT) == "table"
+									and l > Verdict.poolFenceMinLoss(w, Verdict.playerLevel(spec)) then
+									p = poolShare(rawPoolT, w)
+								end
 								if l > 0 and type(p) == "number" and p > 0 then
 									local s = l / p
 									if lossShare == nil or s > lossShare then
@@ -9969,6 +9989,14 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 										local g = (tonumber(candT[w]) or 0)
 											- (tonumber(eqT[w]) or 0)
 										local p = poolShare(poolT, w)
+										if (type(p) ~= "number" or p <= 0)
+											and type(rawPoolT) == "table" then
+											-- A gain is never floored, so the
+											-- reduced pool simply has no entry
+											-- here whenever the floored sibling
+											-- carried this word's pool.
+											p = poolShare(rawPoolT, w)
+										end
 										if g > 0 and type(p) == "number" and p > 0 then
 											local key = WEIGHT_KEY_FOR_WORD[w]
 											local wgt = (key
@@ -10016,7 +10044,8 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 		end
 		return reverseTier, reverseTierLift
 	end
-	local reverseTier, reverseTierLift = computeReverseTier(candPre, eqPre, fencePool)
+	local reverseTier, reverseTierLift =
+		computeReverseTier(candPre, eqPre, fencePool, pool)
 	-- THE NEGATED PAIR'S LIFT, probed lazily and once per pair: the
 	-- mirror fence's upgrade tier asks (in the finish funnel) whether
 	-- the pair with its sides swapped is demoted by this tier and
@@ -10034,15 +10063,21 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 	local function negatedPairLifts()
 		if not negLiftDone then
 			negLiftDone = true
-			local negPool = nil
-			if type(fencePool) == "table" then
-				negPool = {}
-				for w, v in pairs(fencePool) do
-					negPool[w] = v + ((tonumber(candPre[w]) or 0)
+			-- The shift is the same rule for both tables — the pool the tier
+			-- measures against here and the pool as it arrived — stated once
+			-- so the two cannot disagree about what the swap does.
+			local function shifted(src)
+				local out = {}
+				for w, v in pairs(src) do
+					out[w] = v + ((tonumber(candPre[w]) or 0)
 						- (tonumber(eqPre[w]) or 0))
 				end
+				return out
 			end
-			local _, negLift = computeReverseTier(eqPre, candPre, negPool)
+			local negPool, rawNegPool = nil, nil
+			if type(fencePool) == "table" then negPool = shifted(fencePool) end
+			if type(pool) == "table" then rawNegPool = shifted(pool) end
+			local _, negLift = computeReverseTier(eqPre, candPre, negPool, rawNegPool)
 			negLiftArms = negLift ~= nil
 		end
 		return negLiftArms
