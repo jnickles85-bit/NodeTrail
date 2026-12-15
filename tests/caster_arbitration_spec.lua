@@ -5,7 +5,8 @@
 --   A. Profile coverage (all 5 caster classes / 9 profiles) & exclusion of melee/tanks/healers
 --   B. Finite-difference caster verdicts across Elemental Shaman, Balance Druid,
 --      Mage (Arcane/Fire/Frost), Warlock (Affliction/Demonology/Destruction),
---      and Shadow Priest (both C.judge and Verdict.evaluate), including DoT crit share
+--      and Shadow Priest (both C.judge and Verdict.evaluate), including Forever
+--      DoT crits (DoT ticks crit — F-D1) and the haste-inert DoT share
 --   C. 17% Raid Spell Hit cap physics (value drops to 0% at cap) & Raid-vs-Dungeon
 --      context flip when dungeon-hit-capped (6%) but raid-hit-uncapped (<17%)
 --   D. Fail-closed honesty: sustain/resistance/off-school stats (Spirit, SpellPenetration,
@@ -180,12 +181,30 @@ do
 
   local rDestroCrit = C.judge({ Crit = 28 }, {}, destroSp, tot)
   local rAffCrit    = C.judge({ Crit = 28 }, {}, affSp,    tot)
+  -- Forever 1.60.1: DoT ticks CAN crit (captured Wowhead Affliction notes,
+  -- 2026-11-11), so Affliction's +2% Crit is NOT discounted by its DoT share:
+  -- the full crit gain lands. With F-D1 R-1 (Affliction critMult 2.00 —
+  -- Pandemic 3/3 + Ruin 5/5) it now equals Destruction's (critMult 2.00) at
+  -- 0.01739 of throughput; under the old (1 - dotFrac) discount times a 1.55
+  -- critMult it read ~0.61%.
   check(type(rDestroCrit) == "table" and type(rAffCrit) == "table"
-      and rAffCrit.margin < rDestroCrit.margin * 0.50,
-    "B4. Affliction DoT share makes +2% Crit worth <50% of Destruction value (aff="
+      and rAffCrit.margin > 0.016 and rAffCrit.margin < 0.019
+      and math.abs(rAffCrit.margin - rDestroCrit.margin) < 1e-6,
+    "B4. Affliction +2% Crit is the full crit gain and equals Destruction's at critMult 2.00 (aff="
       .. tostring(rAffCrit and rAffCrit.margin) .. ", destro=" .. tostring(rDestroCrit and rDestroCrit.margin) .. ")")
 
-  -- 5. Shadow Priest: +30 ShadowPower crushes +1% Crit (DoTs/Mind Flay don't crit)
+  -- Haste is the stat the DoT share really does not see: haste does not speed
+  -- DoT ticks, DoT durations or channels (same captured notes). +20 Haste
+  -- (+2%) must be worth less for Affliction (dotFrac 0.45) than for
+  -- Destruction (dotFrac 0.10).
+  local rDestroHaste = C.judge({ Haste = 20 }, {}, destroSp, tot)
+  local rAffHaste    = C.judge({ Haste = 20 }, {}, affSp,    tot)
+  check(type(rDestroHaste) == "table" and type(rAffHaste) == "table"
+      and rAffHaste.margin > 0 and rAffHaste.margin < rDestroHaste.margin * 0.70,
+    "B4. Affliction +20 Haste is worth less than Destruction's — the DoT share is haste-inert (aff="
+      .. tostring(rAffHaste and rAffHaste.margin) .. ", destro=" .. tostring(rDestroHaste and rDestroHaste.margin) .. ")")
+
+  -- 5. Shadow Priest: +30 ShadowPower vs +1% Crit (crit now covers the DoT ticks too)
   local spSp = { class = "PRIEST", weightsKey = "shadow", context = "raid", level = 60, playerHit = 16 }
   local rShadow = C.judge({ ShadowPower = 30 }, { Crit = 14 }, spSp, tot)
   check(type(rShadow) == "table" and rShadow.state == "UPGRADE" and rShadow.driving == "spell power",
