@@ -61,6 +61,55 @@ end
 if type(pkg.EnableModules) == "function" then pcall(pkg.EnableModules) end
 check(type(pkg) == "table", "setup: the pack loads")
 
+-- ── 1. BugReport popup title prefers T.HeadingFont ─────────────────────
+-- With StatForge absent (or inert) the popup must still get the pack's
+-- heading serif: T.HeadingFont is asked FIRST, and StatForge's own applier is
+-- only the fallback when T.HeadingFont is missing or declines (false).
+do
+  check(type(pkg.OpenBugReport) == "function",
+    "1a. pkg.OpenBugReport exists")
+  local T = pkg.Theme
+  check(type(T) == "table" and type(T.HeadingFont) == "function",
+    "1b. pkg.Theme.HeadingFont exists")
+
+  local realHeading = T.HeadingFont
+  local realSFg = rawget(_G, "StatForge")
+
+  -- (i) StatForge ABSENT, T.HeadingFont present -> T.HeadingFont is used.
+  local calls, lastTarget = 0, nil
+  T.HeadingFont = function(fs)
+    calls = calls + 1
+    lastTarget = fs
+    return true
+  end
+  _G.StatForge = nil
+  local ok1, err1 = pcall(pkg.OpenBugReport)
+  check(ok1, "1c. OpenBugReport runs with StatForge absent (" .. tostring(err1) .. ")")
+  check(calls >= 1,
+    "1d. the popup title asks T.HeadingFont (calls=" .. tostring(calls) .. ")")
+  check(lastTarget ~= nil and type(lastTarget) == "table",
+    "1e. and it was handed the title font string")
+
+  -- (ii) T.HeadingFont DECLINES (returns false) -> StatForge's applier runs.
+  local sfCalls = 0
+  _G.StatForge = {
+    ApplyHeadingFont = function() sfCalls = sfCalls + 1 return true end,
+  }
+  T.HeadingFont = function() return false end
+  local ok2, err2 = pcall(pkg.OpenIdeaReport, "General")
+  check(ok2, "1f. OpenIdeaReport runs (" .. tostring(err2) .. ")")
+  check(sfCalls >= 1,
+    "1g. T.HeadingFont returning false falls back to StatForge's applier "
+    .. "(sfCalls=" .. tostring(sfCalls) .. ")")
+
+  -- (A third control leg would be a no-op here: copyPopups caches a popup per
+  -- key, so only the FIRST build of each key calls the heading applier. The
+  -- fallback path is pinned by 1g above.)
+
+  T.HeadingFont = realHeading
+  _G.StatForge = realSFg
+end
+
 -- ── 4. GearRadar: "disc" is a healer spec key ──────────────────────────
 do
   local GR = pkg.GearRadar
@@ -146,13 +195,46 @@ do
   local cmd = type(SlashCmdList) == "table" and SlashCmdList.MIGHTIEPACK
   check(type(cmd) == "function", "5d. the /mp handler is installed")
   if type(cmd) == "function" then
-    local ok
-    ok = pcall(cmd, "source 0")
-    check(ok, "5e. '/mp source 0' is handled without raising")
-    ok = pcall(cmd, "source item:0")
-    check(ok, "5f. '/mp source item:0' is handled without raising")
-    ok = pcall(cmd, "source |Hitem:0:0|h[x]|h")
-    check(ok, "5g. '/mp source |Hitem:0:0|h[x]|h' is handled without raising")
+    -- TEETH (not just "does not raise"): capture pkg.Print and watch
+    -- SRC.Item — a non-positive id must be REFUSED with the documented
+    -- message and must never reach an item lookup.
+    local printed, itemLookups = {}, {}
+    local realPrint = pkg.Print
+    pkg.Print = function(line) printed[#printed + 1] = tostring(line) end
+    local realItem = SRC and SRC.Item
+    if type(SRC) == "table" and type(realItem) == "function" then
+      SRC.Item = function(id, ...)
+        itemLookups[#itemLookups + 1] = id
+        return realItem(id, ...)
+      end
+    end
+
+    local ARGS = { "source 0", "source item:0", "source |Hitem:0:0|h[x]|h" }
+    local LABELS = { "5e", "5f", "5g" }
+    for i, arg in ipairs(ARGS) do
+      printed, itemLookups = {}, {}
+      local ok = pcall(cmd, arg)
+      check(ok, LABELS[i] .. "a. '/mp " .. arg .. "' is handled without raising")
+      local sawRefusal = false
+      for _, line in ipairs(printed) do
+        if line:find("give an item link or an item id", 1, true) then
+          sawRefusal = true
+        end
+      end
+      check(sawRefusal, LABELS[i] .. "b. '/mp " .. arg
+        .. "' prints the refusal (printed: " .. tostring(table.concat(printed, " | ")) .. ")")
+      local lookedUpZero = false
+      for _, id in ipairs(itemLookups) do
+        if id == 0 then lookedUpZero = true end
+      end
+      check(not lookedUpZero, LABELS[i] .. "c. '/mp " .. arg
+        .. "' never looks up item 0 (lookups: " .. tostring(#itemLookups) .. ")")
+    end
+
+    pkg.Print = realPrint
+    if type(SRC) == "table" and type(realItem) == "function" then
+      SRC.Item = realItem
+    end
   end
 end
 
