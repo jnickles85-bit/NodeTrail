@@ -8,6 +8,14 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.15-beta] - 2026-12-15
+
+### Fixed
+
+- **The rank gate now counts distinct stats, so a padded priority list can no longer turn a bottom-half gain into an Upgrade (Fix 1, PR #343, Dec 15).** The list repeats a stat it ranks twice (Prot (Balanced) Dungeon: 15 entries, 13 different stats — Hit at 3 and 12, Defense at 4 and 9), and the gate was halving the raw entry count: Agility sat at 8 of 15, looked top-half, and carried Khan's Mantle and Darktide Cape to Upgrade. On the 13-stat ladder it is 8 of 13 — bottom half — so the gate now catches both pairs in dungeon: the ladder calls them Trade-off, and where the Tank model (Fix 2) can price every word it answers Not an upgrade. Leveling is unchanged; Raid stays Upgrade (Agility is 7 of 14 there — top half), pinned as current behaviour.
+- **The Tank model can veto an order-walk Upgrade it prices as a survivability loss (Fix 2, PR #344, Dec 15).** Veto only — it can never promote. Tank opts in (`VETO_UPGRADE`), armor path only, and only when the model can price every moved word (an unpriced word like Spirit or Intellect → it declines and the ladder's verdict stands) and the loss is decisive. The Trade-off line now leads with the model's own reason: *Trade-off — the tank model prices this swap as a survivability loss (health, -6.04%)*. Weapons are out of scope for this fix.
+- **The tank-veto spec was re-cut for the merged #343 answers (PR #346, Dec 15).** Tests only, no player-facing change: the veto legs run in Raid (where the gate stays silent and the mirror conversion lifts the pair), and the dungeon answer is pinned as the trade-off arbitration's Not an upgrade.
+
 ## [0.4.14-beta] - 2026-12-15
 
 ### Fixed
