@@ -189,9 +189,13 @@ end
 -- B3. THE SPELLPOWER-POOL SPEC'S OLD PAIR (Prot, Dungeon, 60):
 --     +10 Intellect (20% of a 50 pool) against −10 Stamina and a
 --     −9 SpellPower. It converted before the fix; Intellect is
---     LAST on the dungeon list (tier 15 of 15), so the gate now
---     stops it — the spellpower_pool spec's section C re-pins
---     its other-losses measurement on an Armor gain instead.
+--     LAST on the dungeon list, so the gate now stops it — the
+--     spellpower_pool spec's section C re-pins its other-losses
+--     measurement on an Armor gain instead.
+--     (2026-12-15, Fix 1) the gate counts DISTINCT stats now: the
+--     Prot dungeon list's 15 entries carry Hit (3, 12) and Defense
+--     (4, 9) twice, so the ladder is 13 tiers and Intellect is the
+--     13th of 13 — it read tier 15 of 15 before the distinct ladder.
 -- ═══════════════════════════════════════════════════════════════
 do
   local s = { class = "PALADIN", weightsKey = "prot", level = 60,
@@ -205,9 +209,9 @@ do
     .. "at Trade-off under the gate (got " .. tostring(v) .. ")")
   check(type(d) == "table" and type(d.mirrorFenced) == "table"
       and type(d.mirrorFenced.rankGate) == "table"
-      and d.mirrorFenced.rankGate.tier == 15
-      and d.mirrorFenced.rankGate.tiers == 15,
-    "B3. the gate records Intellect at tier 15 of 15")
+      and d.mirrorFenced.rankGate.tier == 13
+      and d.mirrorFenced.rankGate.tiers == 13,
+    "B3. the gate records Intellect at distinct tier 13 of 13")
 end
 
 -- ═══════════════════════════════════════════════════════════════

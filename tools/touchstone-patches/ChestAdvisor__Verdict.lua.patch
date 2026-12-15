@@ -6758,8 +6758,37 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +				-- name the word, or nil. One definition, asked by the rank gate
 +				-- below and by the top-half fallback in the upgrade tier, so the
 +				-- two can never disagree about a word's rank.
++				-- THE DISTINCT LADDER (audit 2026-12-15): the rank gate's half counts
++				-- tier ENTRIES, and a list repeats a stat it ranks twice (Hit
++				-- under-cap then after-cap, Defense the same), so the list's LENGTH
++				-- is padded and the boundary moves with the padding. Prot (Balanced)
++				-- Dungeon: 15 entries, 13 distinct stats -- Agility is tier 8 of 15
++				-- and ceil(15/2) = 8 kept it "top half" where it is 8 of 13, bottom
++				-- half, on the real ladder. The gate and the H3 top-half fallback
++				-- both measure a word's rank against this half, so both read the
++				-- ladder: a tier is kept only when it names a word no earlier tier
++				-- named (a cap re-entry adds nothing). Leveling lists carry no
++				-- repeat, so every leveling number is unchanged.
++				local rankLadder = {}
++				do
++					local seenWord = {}
++					for _, t in ipairs(scanTiers) do
++						local stats = type(t) == "table" and type(t.stats) == "table"
++							and t.stats or nil
++						if stats then
++							local fresh = false
++							for _, w in ipairs(stats) do
++								if not seenWord[w] then fresh = true break end
++							end
++							if fresh then
++								rankLadder[#rankLadder + 1] = t
++								for _, w in ipairs(stats) do seenWord[w] = true end
++							end
++						end
++					end
++				end
 +				local function tierOf(word)
-+					for i, t in ipairs(scanTiers) do
++					for i, t in ipairs(rankLadder) do
 +						for _, w in ipairs(type(t) == "table"
 +							and type(t.stats) == "table" and t.stats or {}) do
 +							if w == word then return i end
@@ -6767,13 +6796,13 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +					end
 +					return nil
 +				end
-+				local half = math.ceil(#scanTiers / 2)
++				local half = math.ceil(#rankLadder / 2)
 +				local rankGate = nil
 +				do
 +					local gainTier = tierOf(best.gainWord)
 +					if gainTier == nil or gainTier > half then
 +						rankGate = { gainWord = best.gainWord,
-+							tier = gainTier, tiers = #scanTiers,
++							tier = gainTier, tiers = #rankLadder,
 +							half = half }
 +					end
 +				end
