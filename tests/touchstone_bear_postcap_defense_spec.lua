@@ -4,18 +4,26 @@
 -- WHAT WAS WRONG. The Wowhead Feral Druid Tank Defensive list (updated
 -- 2026-12-06) ranks Defense three times: "2. Defense (<440 Skill, Thick
 -- Hide)", "4. Defense (>440, Thick Hide)" and "7. Defense (Otherwise)".
--- The generator read the two post-cap entries through the page's caps map
--- and stamped `capValue = 440` on them, and the second-cap pass then added
--- `afterValue = 440`: a [440, 440] clamp window of width zero. Both tiers
--- priced at nothing in BOTH directions — +10 Defense above the cap was a
--- "no change", and a +10 Defense gain against a −10 Dodge loss was called
--- NOT_UPGRADE "decided by Dodge". Every other tank list (Warrior/Paladin
--- prot, and Bear Dungeon) uses an after-only tier and priced correctly.
+-- Tier 4 is the stat ranked ABOVE its cap; tier 7 "(Otherwise)" is the
+-- Thick Hide TALENT alternative (a bear without the talent ranks Defense
+-- 7th at any value), and this pack assumes Thick Hide — so tier 7 is an
+-- inert duplicate of tier 4. The generator read both entries through the
+-- page's caps map and stamped `capValue = 440` on them, and the
+-- second-cap pass then added `afterValue = 440`: a [440, 440] clamp
+-- window of width zero. Both tiers priced at nothing in BOTH directions —
+-- +10 Defense above the cap was a "no change", and a +10 Defense gain
+-- against a −10 Dodge loss was called NOT_UPGRADE "decided by Dodge".
+-- Every other tank list (Warrior/Paladin prot, and Bear Dungeon) uses an
+-- after-only tier and priced correctly.
 --
 -- THE FIX. `tools/gen_wowhead_priorities.py::parse_cap` now reads a
--- ">N" or "(Otherwise)" line as an after-floor (afterValue, capUnit raw
--- for Defense) instead of falling through to the caps map; the shipped
--- raid tiers are afterValue-only, regenerated from the JSON.
+-- ">N" line as an after-floor (afterValue, capUnit raw for Defense)
+-- instead of falling through to the caps map, and an "(Otherwise)" line
+-- inherits that after-floor ONLY when the stat already has a ">N" tier
+-- earlier on the same list (generator-narrowed after the PR #336 third-
+-- party review, R-1; the generator-driving legs are in
+-- tests/touchstone_gen_postcap_parse_spec.lua). The shipped raid tiers
+-- are afterValue-only, regenerated from the JSON.
 --
 -- These checks drive Verdict.orderVerdict on the shipped profile; the
 -- structural check reads the tier cap fields, not any wording.
