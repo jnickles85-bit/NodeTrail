@@ -345,8 +345,12 @@ def is_total_spell_hit(line: str, caps_text: str) -> bool:
     return parse_total_spell_hit_percent(line, caps_text) is not None
 
 
-def parse_cap(line: str, caps: dict, words: list[str]) -> dict:
-    """Read cap / after-floor from a verbatim line, falling back to the page caps map."""
+def parse_cap(line: str, caps: dict, words: list[str], who: str = "", post_cap_words: set | None = None) -> dict:
+    """Read cap / after-floor from a verbatim line, falling back to the page caps map.
+
+    `who` names the record in a warning; `post_cap_words` is the set of words
+    that already carry a ">N" tier earlier on the same list.
+    """
     info: dict = {}
     lower = line.lower()
 
@@ -377,6 +381,58 @@ def parse_cap(line: str, caps: dict, words: list[str]) -> dict:
             info["afterValue"] = int(n) if n == int(n) else n
             info["capUnit"] = "raw"
         # else: unit cannot be read from the page; leave unmarked.
+        return info
+
+    # ">440": the stat ranked ABOVE its cap ("4. Defense (>440, Thick Hide)").
+    # It is an after-floor, never a fresh cap — reading it through the page
+    # caps map (the old fall-through) stamped capValue 440 on it, and
+    # apply_second_caps then added afterValue 440, a zero-width [440, 440]
+    # clamp window that priced the tier at nothing (Druid Feral Bear raid,
+    # audit 2026-12-14, F-01). A word whose unit cannot be read gets NO mark
+    # and a warning — never a silent empty parse.
+    post_m = re.search(r">\s*(\d+(?:\.\d+)?)", line)
+    if post_m:
+        n = float(post_m.group(1))
+        span_has_pct = "%" in line[post_m.start(): post_m.end() + 2]
+        word = words[0] if words else None
+        if span_has_pct or word in PERCENT_UNIT_WORDS:
+            info["afterPercent"] = int(n) if n == int(n) else n
+        elif word in RAW_UNIT_WORDS:
+            info["afterValue"] = int(n) if n == int(n) else n
+            info["capUnit"] = "raw"
+        else:
+            print(
+                "WARNING: {}: '>N' line has no readable unit for {!r}, left unmarked: {!r}".format(
+                    who or "?", word, line),
+                file=sys.stderr,
+            )
+        return info
+
+    # "Defense (Otherwise)": the TALENT alternative, not a cap statement.
+    # The page's tier 7 reads "Defense (Otherwise)" because the ">440" line
+    # (tier 4) carries the Thick Hide condition: a bear WITHOUT Thick Hide
+    # ranks Defense 7th at ANY value. This pack assumes the talent is taken,
+    # so the tier is kept as the after-floor it would be under Thick Hide —
+    # an inert duplicate of the earlier ">N" tier for the same stat — and
+    # ONLY when that earlier ">N" tier exists on the same list
+    # (post_cap_words). With no earlier ">N" tier for the stat there is
+    # nothing to inherit: the tier is left unmarked and a warning names the
+    # record and the line.
+    if "otherwise" in lower:
+        word = words[0] if words else None
+        if not post_cap_words or word not in post_cap_words:
+            print(
+                "WARNING: {}: '(Otherwise)' line with no earlier '>N' tier for {!r}, "
+                "left unmarked: {!r}".format(who or "?", word, line),
+                file=sys.stderr,
+            )
+            return info
+        cap = cap_from_map(words, caps, line)
+        if "capPercent" in cap:
+            info["afterPercent"] = cap["capPercent"]
+        elif "capValue" in cap:
+            info["afterValue"] = cap["capValue"]
+            info["capUnit"] = "raw"
         return info
 
     # "until 11-12%" from gear + talents -> total 17% spell hit cap.
@@ -541,7 +597,7 @@ def hit_kind_for(line: str, profile_kind: str) -> str:
     return "melee"
 
 
-def build_tier(raw_stats: list[str], verbatim: str, caps: dict, class_name: str, profile_kind: str = "melee") -> dict | None:
+def build_tier(raw_stats: list[str], verbatim: str, caps: dict, class_name: str, profile_kind: str = "melee", who: str = "", post_cap_words: set | None = None) -> dict | None:
     words: list[str] = []
     seen = set()
     for raw in raw_stats:
@@ -562,7 +618,7 @@ def build_tier(raw_stats: list[str], verbatim: str, caps: dict, class_name: str,
         words.append("RangedAttackPower")
 
     leveling = "only while leveling" in (verbatim or "").lower()
-    cap = parse_cap(verbatim or "", caps or {}, words)
+    cap = parse_cap(verbatim or "", caps or {}, words, who, post_cap_words)
     name = tier_display_name(words, raw_stats)
     tier: dict = {"name": name, "stats": words}
     if "WeaponDps" in words and "WeaponSpeed" in words:
@@ -698,6 +754,8 @@ def source_string(rec: dict) -> str:
             "The page is built from beta data and says the priority will shift once "
             "level 60 dungeon and raid gear is available. "
         )
+    if rec.get("crossCheck"):
+        bits.append(str(rec["crossCheck"]).strip() + " ")
     bits.append("Order-only; no invented numeric weights.")
     return "".join(bits)
 
@@ -1235,12 +1293,13 @@ HEADER = '''-- THE WEIGHTS. One order-only profile per class AND talent spec, ke
 -- DUNGEON CONTEXT (Mightie, Dec 13, 2026). A pack may also carry a
 -- nested `dungeon` order from data/dungeon_stat_priorities.json. It is
 -- in force when the Context setting is Dungeon, at any level; Raid, a
--- nil context and level-60 Leveling keep the Wowhead list. Only
--- Protection Paladin carries one today: no source publishes a
--- dungeon-only ordered list, so the record itself is the source of
--- record — the spec's Wowhead Balanced list adapted to level-62
--- dungeon bosses (Defense cap 435, melee Hit cap 6% total, spell Hit
--- to 11% total). A capped stat may stand twice on such a list, once to
+-- nil context and level-60 Leveling keep the Wowhead list. A pack may
+-- carry one for any spec today: no source publishes a dungeon-only
+-- ordered list, so the record itself is the source of record — the
+-- spec's Wowhead list adapted to level-62 dungeon bosses (Defense
+-- cap 435, melee Hit cap 6% total, spell Hit to 11% total), except
+-- the Druid Bear pair, whose dungeon orders are the Dec 13
+-- owner-adopted blend. A capped stat may stand twice on such a list, once to
 -- its cap and once after it; the walk clamps each swap by the window
 -- between the two positions, so movement that crosses the cap is
 -- judged at the pre-cap position and only movement wholly above the
@@ -1290,15 +1349,21 @@ def generate_lua(data: dict) -> str:
             )
         caps = rec.get("caps") or {}
         tiers = []
+        post_cap_words: set = set()
+        who = f"{class_name} {spec_name}" + (f" ({profile})" if profile else "")
         for raw, line in zip(tiers_raw, verbatim):
             # Retribution (2026-11-23) ranks "per 1%" / "per +1": "Hit Chance
             # (1%)" and "Weapon Skill (+1)" are unit markers, not caps. Strip
             # them so the page's real caps (its caps map) are what apply.
             line = re.sub(r"\s*\((?:1%|\+1)\)", "", line)
-            t = build_tier(raw, line, caps, class_name, profile_kind)
+            t = build_tier(raw, line, caps, class_name, profile_kind, who, post_cap_words)
             if t is None:
                 raise SystemExit(f"empty tier for {ident}: {raw}")
             tiers.append(t)
+            # An earlier ">N" tier for the stat is what an "(Otherwise)" line
+            # inherits its after-floor from (see parse_cap).
+            if t["stats"] and re.search(r">\s*\d", line):
+                post_cap_words.add(t["stats"][0])
         apply_second_caps(tiers)
         caveat = caveats.get(f"{token}.{key}")
         caveat_source = caveat_sources.get(f"{token}.{key}")
