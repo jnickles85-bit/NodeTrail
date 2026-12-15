@@ -179,6 +179,7 @@ MightiePack/Modules/Models/Physical.lua
 MightiePack/Modules/Models/SpiritCal.lua
 MightiePack/Modules/Models/StatFocus.lua
 MightiePack/Modules/Models/Tank.lua
+MightiePack/Modules/Models/Threat.lua
 MightiePack/Modules/Models/TooltipPhrasing.lua
 MightiePack/Modules/Models/VerdictShadow.lua
 MightiePack/Modules/OffSpec/Core.lua

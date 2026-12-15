@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Added
+
+- **Tank threat opinion for Protection paladins (A7(b), card t_75525ccc).** `Modules/Models/Threat.lua` is a new model in `Tank.lua`'s shape (`applies`, `judge`, `byContext`, refusal ladder) implementing the approved A7(b) design with Bruce's amendments: the §4.3 relative-TPS formula per bracket and context from a declared sheet (spell power / healing / Int / crit / hit / Str / AP / Agi / BlockChance / Defense priced; Stamina, Armor, Block value, avoidance, off-school powers and post-20 Spirit/MP5 declared zero; weapons, low-bracket Spirit/MP5 and schema-less words refused `moves_unpriced`), the AM3 per-bracket talent profile inside the reference sheet, the A5 stamp (`formula-derived from a declared sheet`, `verified = false`), and the per-bracket weight table in the unit `% of the reference character's TPS per +1 tooltip point`. The band comes from perturbing the declared sheet (§4.6) and the model refuses `no_band` rather than defaulting to a fixed band. `postureVerdict(posture, s, t)` is the pure §5 three-posture gate (Survival-first / Balanced / Threat-first) with A2's asymmetric floors, and optional `damage/threat` wording in leveling context. **Shadow/gated only:** the module attaches to `pkg.Models.Threat` but is NOT registered on `Verdict.models` and `T.ENABLED = false`, so no shipped verdict, reason, row, tooltip or notification moves (S2 stays gated on A7(a) + S2, spec A9). On the L48 pairs the real tooltips read a threat loss (`neg`) in every context, and the pure-tank pairs return margin/band/state without falling back on the declared-zero survival words. New spec `threat_arbitration_spec` (569 checks).
+
 ## [0.4.16-beta] - 2026-12-15
 
 ### Added
