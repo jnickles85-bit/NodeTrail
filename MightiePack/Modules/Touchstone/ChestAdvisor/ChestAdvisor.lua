@@ -11715,6 +11715,7 @@ local function helpText()
 		.. "  /up reset      restore the display defaults (tooltip detail, tooltip line, toast, markers) and clear a chosen Gear-for spec (back to Auto); does not clear /up role or the log\n"
 		.. "  /up log        list the disagreement log — items you equipped that Touchstone did not call an upgrade (persisted; last 50)\n"
 		.. "  /up log clear  empty the disagreement log\n"
+		.. "  /up shadow     verdict-core shadow report (Protection paladin): core verdict beside the shipped one; /up shadow reset clears it\n"
 		.. "  /up rescan     re-scan your bags now — the marks are drawn from a fresh read (an upgrade, a trade-off, or no mark)\n"
 		.. "  /up diag       write a SavedVariables + global diag record, print rows + walk ledger to chat"
 end
@@ -12766,6 +12767,16 @@ local function dispatch(msg)
 		-- list request, not usage: cmdLog's own match yields "" and it
 		-- falls through to the list branch, which prints empty explicitly.
 		ok, out = cmdLog(trimmed)
+	elseif subword == "shadow" then
+		-- Verdict core S1 (Models/VerdictShadow, card t_ce88217f): the shadow
+		-- report, printed from ChestAdvisorDB.shadow. Observation only — the
+		-- wrapped evaluate never changes a shipped verdict, reason or row.
+		if type(Verdict) == "table" and type(Verdict.verdictShadow) == "table"
+			and type(Verdict.verdictShadow.command) == "function" then
+			ok, out = Verdict.verdictShadow.command(trimmed)
+		else
+			ok, out = false, "the verdict shadow report is not loaded"
+		end
 	elseif subword == "diag" then
 		ok, out = cmdDiag()
 	elseif subword == "help" then

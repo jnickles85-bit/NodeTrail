@@ -47,6 +47,7 @@ Modules/Models/Healer.lua
 Modules/Models/TooltipPhrasing.lua
 Modules/Models/SpiritCal.lua
 Modules/Models/StatFocus.lua
+Modules/Models/VerdictShadow.lua
 Modules/Sources/Data.lua
 Modules/Sources/Core.lua
 BugReport.lua

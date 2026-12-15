@@ -209,6 +209,11 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 # fight, so the rows were orphaned and the arrows/tooltips/tab/GearAPI went blank
 # until an unrelated event scanned. The invalidation branch now requests the scan
 # explicitly; the deferred-scan block below runs it, and scan() clears the flag.
+#
+# Re-cut for verdict core S1 (card t_ce88217f): adds the `/up shadow`
+# dispatch arm and its help line. The shadow itself lives in
+# Modules/Models/VerdictShadow.lua; this patch only routes the command to
+# Verdict.verdictShadow.command.
 @@ -223,6 +223,15 @@
  		tostring(type(spec) == "table" and spec.role or nil),
  		tostring(type(spec) == "table" and spec.level or nil),
@@ -5120,7 +5125,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	})
  	while #log > LOG_CAP do table.remove(log, 1) end
  end
-@@ -8004,17 +11697,22 @@
+@@ -8004,19 +11697,25 @@
  		.. "  /ts help       this help\n"
  		.. "  /ts scale <0.5-1.5>  window scale (also the Settings slider; saved across /reload)\n"
  		.. "  A green arrow marks an upgrade. An amber square marks a trade-off (better on some stats, worse on others). On the character sheet the arrow means a bag item is an upgrade for that slot.\n"
@@ -5145,8 +5150,11 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +		.. "  /up reset      restore the display defaults (tooltip detail, tooltip line, toast, markers) and clear a chosen Gear-for spec (back to Auto); does not clear /up role or the log\n"
  		.. "  /up log        list the disagreement log — items you equipped that Touchstone did not call an upgrade (persisted; last 50)\n"
  		.. "  /up log clear  empty the disagreement log\n"
++		.. "  /up shadow     verdict-core shadow report (Protection paladin): core verdict beside the shipped one; /up shadow reset clears it\n"
  		.. "  /up rescan     re-scan your bags now — the marks are drawn from a fresh read (an upgrade, a trade-off, or no mark)\n"
-@@ -8068,6 +11766,53 @@
+ 		.. "  /up diag       write a SavedVariables + global diag record, print rows + walk ledger to chat"
+ end
+@@ -8068,6 +11767,53 @@
  			.. (token or "a pure class has a single documented order") .. ")"
  	end
  	return false, "usage: /up role <melee|spell|clear>"
@@ -5200,7 +5208,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  end
  
  -- /up context — WHAT the advice is judged for (card t_1c9d5a17). Bare prints the
-@@ -8155,6 +11900,40 @@
+@@ -8155,6 +11901,40 @@
  	return true, "toast " .. w
  end
  
@@ -5241,7 +5249,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  -- /up tooltip <on|off> — the sibling of /up toast, on the SAME per-character
  -- store (AC-F: no new store). A missing key reads as ON (TOOLTIP_UI.enabled treats
  -- anything but an explicit `false` as enabled), so a fresh character sees the
-@@ -8262,13 +12041,18 @@
+@@ -8262,13 +12042,18 @@
  -- has exactly one place its values are spelled, and it returns one summary. The
  -- four writers' own confirmations are discarded on purpose: their writes are the
  -- point, the line below is what the player sees.
@@ -5261,7 +5269,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  end
  
  -- /ts scale <0.5-1.5> — the window scale the Settings slider also writes.
-@@ -8305,6 +12089,18 @@
+@@ -8305,6 +12090,18 @@
  -- distinguishable from a broken command). /up log clear empties it with a
  -- plain `= {}`: no file operation, no SavedVariables write beyond the table
  -- itself, which the client persists on logout as always.
@@ -5280,7 +5288,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  local function cmdLog(msg)
  	local w = (msg:match("^log%s+(%a+)%s*$") or ""):lower()
  	if w == "clear" then
-@@ -8335,13 +12131,31 @@
+@@ -8335,13 +12132,31 @@
  			-- map cannot be absent here (unlike LogTab, a separate TOC entry
  			-- that can paint before this file loads). No second table and no
  			-- fallback branch: word() already owns both degenerate cases.
@@ -5315,7 +5323,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		end
  	end
  	return true, table.concat(lines, "\n")
-@@ -8546,6 +12360,36 @@
+@@ -8546,6 +12361,36 @@
  	-- the token is what identifies WHY something was skipped (a weapon
  	-- skip is a different skip from a neck skip and both should read
  	-- differently on this line).
@@ -5352,7 +5360,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	if type(d.ledger) == "table" then
  		local ld = d.ledger
  		summary = summary
-@@ -8558,21 +12402,6 @@
+@@ -8558,21 +12403,6 @@
  		-- t_632f27e9: the toast's own state — the notification layer's behaviour
  		-- belongs in the DIAG path (a human explicitly asking), never in the
  		-- toast itself, which carries no suppression/debug text (AC-E2).
@@ -5374,7 +5382,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		-- t_c3fe7d1d: the quest-reward surface's own state, same reasoning as the
  		-- toast block above — the reward arrows' behaviour belongs in the diag
  		-- path (a human asking), never as on-screen debug text.
-@@ -8622,6 +12451,8 @@
+@@ -8622,6 +12452,8 @@
  	end
  	chatOut("AnchorLookupType(ContainerFrameUtil_GetItemButtonAndContainer)="
  		.. tostring(anchorLookupType) .. "\n" .. summary)
@@ -5383,7 +5391,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	return true, summary
  end
  
-@@ -8900,10 +12731,19 @@
+@@ -8900,10 +12732,19 @@
  	elseif subword == "context" then
  		-- t_1c9d5a17: what the advice is judged for (leveling | dungeon | raid).
  		ok, out = cmdContext(trimmed)
@@ -5403,7 +5411,24 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	elseif subword == "tooltip" then
  		ok, out = cmdTooltip(trimmed)
  	elseif subword == "detail" then
-@@ -8991,7 +12831,15 @@
+@@ -8926,6 +12767,16 @@
+ 		-- list request, not usage: cmdLog's own match yields "" and it
+ 		-- falls through to the list branch, which prints empty explicitly.
+ 		ok, out = cmdLog(trimmed)
++	elseif subword == "shadow" then
++		-- Verdict core S1 (Models/VerdictShadow, card t_ce88217f): the shadow
++		-- report, printed from ChestAdvisorDB.shadow. Observation only — the
++		-- wrapped evaluate never changes a shipped verdict, reason or row.
++		if type(Verdict) == "table" and type(Verdict.verdictShadow) == "table"
++			and type(Verdict.verdictShadow.command) == "function" then
++			ok, out = Verdict.verdictShadow.command(trimmed)
++		else
++			ok, out = false, "the verdict shadow report is not loaded"
++		end
+ 	elseif subword == "diag" then
+ 		ok, out = cmdDiag()
+ 	elseif subword == "help" then
+@@ -8991,7 +12842,15 @@
  	return ok, out
  end
  end
@@ -5420,7 +5445,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  end
  
  
-@@ -9048,25 +12896,38 @@
+@@ -9048,25 +12907,38 @@
  	frame:RegisterEvent("MERCHANT_UPDATE")
  	frame:RegisterEvent("MERCHANT_CLOSED")
  end
