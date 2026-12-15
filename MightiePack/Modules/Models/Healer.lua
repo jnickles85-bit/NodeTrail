@@ -3,7 +3,12 @@
 -- Phase 3 PR #4: extends Touchstone's healer throughput arbitration across all
 -- 4 healer classes / 5 profiles and all levels 1..60, pricing Spell Crit,
 -- Spell Haste, MP5, Spirit, Intellect, Healing, and SpellPower:
---   * Paladin: holy (Illumination 70% crit mana refund)
+--   * Paladin: holy (Illumination 5/5 — a 100% chance at max rank on a critical
+--     heal to refund 70% of the spell's base cost, 50% before the Dec 15, 2026
+--     tuning, so the expected refund per crit is 0.70; ranks 1-4 are
+--     20/40/60/80% chance and the model has no rank scaling — it assumes 5/5,
+--     which both level-60 Holy builds take: raid/dungeon 31/7/13 and PvP
+--     32/7/12)
 --   * Shaman:  resto (Healing Wave / Chain Heal, MP5-heavy)
 --   * Druid:   resto (Healing Touch, Intensity in-combat Spirit regen)
 --   * Priest:  holy (Meditation + Spiritual Guidance Spirit->Healing), disc (Meditation)
@@ -50,7 +55,14 @@ end
 -- castTime: cast time in seconds (2.5s main efficient heal).
 -- coef: spell-power / healing coefficient per cast.
 -- critMult: healing crit multiplier (1.5x base).
--- critRefund: fraction of spell mana refunded on crit (Paladin Illumination; Dec 15 2026 value 0.70).
+-- critRefund: the fraction of the spell's base mana cost expected back from one
+-- critical heal. Paladin Illumination reads "you have a 20%/40%/60%/80%/100%
+-- chance to gain Mana equal to 50% (70% from the Dec 15, 2026 tuning) of the
+-- base cost of the spell": the 20% is RANK 1. Both level-60 Holy builds
+-- (raid/dungeon 31/7/13 and PvP 32/7/12) take Illumination 5/5 = a 100% chance,
+-- so the expected refund per crit is 1.00 x 0.70 = 0.70 (0.50 before the
+-- tuning). Ranks 1-4 give 20/40/60/80%; this model carries no rank scaling and
+-- assumes 5/5. (Audit 2026-12-15: F-B1 withdrawn — its 20% was rank 1.)
 -- spPerSpirit: bonus Healing per point of Spirit (Holy Priest Spiritual Guidance).
 -- intPerCrit60: Intellect per 1% Spell Crit at level 60.
 H.SPEC_PROFILES = {
