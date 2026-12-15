@@ -13,9 +13,11 @@
 --   HitDmg(T)    = baseDmg(level) + EffSP(T) * coeff
 --   HitFactor(T) = clamp(100 - (baseMiss(ctx) - spellHit%), 1, 100) / 100
 --                  (17% raid spell-hit cap vs L63 boss; 6% dungeon; 4% leveling)
---   CritFactor(T)= 1 + (1 - dotFrac) * (critPct / 100) * (critMult - 1)
---                  (Intellect adds dInt / intPerCrit to critPct; DoTs do not crit)
---   HasteFactor(T)= 1 + (hastePct / 100) * hasteEff
+--   CritFactor(T)= 1 + (critPct / 100) * (critMult - 1)
+--                  (Intellect adds dInt / intPerCrit to critPct; DoT ticks and
+--                  channels crit in Forever 1.60.1, so the WHOLE mix takes crit)
+--   HasteFactor(T)= 1 + (hastePct / 100) * hasteEff * (1 - dotFrac)
+--                  (haste does not speed DoT ticks, DoT durations or channels)
 --   M(T)         = (HitDmg(T) / castTime) * HitFactor(T) * CritFactor(T) * HasteFactor(T)
 --   margin       = (M(T') - M(T)) / M(T)
 --
@@ -46,8 +48,11 @@ end
 -- baseDmg60: representative L60 main nuke unbuffed average base damage.
 -- coeff: effective spell-power coefficient per cast.
 -- castTime: representative cast time in seconds.
--- critMult: effective spell crit damage multiplier (1.5 base; 2.0 with Ele Fury / Vengeance / Ice Shards / Ruin; ~2.05 Ignite).
--- dotFrac: fraction of DPS from non-critting DoTs/channels (Affliction, Shadow).
+-- critMult: effective spell crit damage multiplier (1.5 base; 2.0 with Ele Fury /
+-- Vengeance / Ice Shards / Ruin / Pandemic 3/3 + Ruin 5/5; ~2.05 Ignite).
+-- dotFrac: fraction of DPS from DoT ticks/durations and channels, which haste
+-- does not speed (Affliction, Shadow). DoT ticks DO crit in Forever 1.60.1
+-- (Pandemic / Ruin), so crit applies to the whole mix (audit 2026-12-15, F-D1).
 -- intPerCrit60: Intellect per 1% Spell Crit at level 60 (scales linearly with level/60).
 C.SPEC_PROFILES = {
   SHAMAN = {
@@ -91,7 +96,14 @@ C.SPEC_PROFILES = {
       primarySchool = 6,
       schools = { ShadowPower = 1.00 },
       baseDmg60 = 560, coeff = 0.90, castTime = 2.5,
-      critMult = 1.55, dotFrac = 0.45, intPerCrit60 = 60.6,
+      -- critMult 2.00 (audit 2026-12-15, F-D1 R-1): the raid build runs
+      -- Pandemic 3/3 (doubles the crit bonus on Corruption, Bane of Agony,
+      -- Bane of Doom, Drain Soul, Drain Life, Siphon Life and Wrack) plus
+      -- Ruin 5/5 (Shadow Bolt / Immolate) — "make almost every crit deal
+      -- double damage" (captured Wowhead Affliction notes, 2026-11-11).
+      -- The old 1.55 was hidden behind the Classic DoT discount; with DoT
+      -- ticks critting it undervalued crit by roughly 45%.
+      critMult = 2.00, dotFrac = 0.45, intPerCrit60 = 60.6,
     },
     demonology = {
       primarySchool = 6,
@@ -136,8 +148,8 @@ C.HASTE_RATING_PER_PCT = 10
 C.PERTURB = {
   baseDmgScale  = 0.20, -- +/-20% representative spell base damage / rank spread
   critMultDelta = 0.15, -- +/-0.15 effective crit damage multiplier
-  dotFracDelta  = 0.15, -- +/-0.15 DoT share on DoT-bearing specs
-  hasteEffLow   = 0.75, -- instant casts / DoT ticks partially reduce haste scaling
+  dotFracDelta  = 0.15, -- +/-0.15 haste-inert DoT/channel share on DoT-bearing specs
+  hasteEffLow   = 0.75, -- instant casts / GCD floor partially reduce haste scaling
   hasteEffHigh  = 1.00, -- pure cast-time scaling
   schoolDelta   = 0.15, -- +/-15% school split on multi-school casters
   levelScale    = 0.30, -- +/-30% sub-60 spell rank & Int->Crit extrapolation
@@ -442,7 +454,11 @@ local function computeOutput(cs, prof, ctx, d, p)
   if missPct < 0.0 then missPct = 0.0 elseif missPct > 99.0 then missPct = 99.0 end
   local hitFactor = (100.0 - missPct) / 100.0
 
-  -- Spell Crit factor: Intellect -> Spell Crit, DoTs do not crit
+  -- Spell Crit factor: Intellect -> Spell Crit. Forever 1.60.1: DoT ticks CAN
+  -- crit ("DoT ticks can crit. Pandemic (DoTs/drains/Wrack) and Ruin (Shadow
+  -- Bolt/Immolate) make almost every crit deal double damage" — captured
+  -- Wowhead Affliction notes, 2026-11-11), so crit scales the whole mix
+  -- (audit 2026-12-15, F-D1; the old (1 - dotFrac) discount was Classic's).
   local intPerCrit = prof.intPerCrit60 * (level / 60)
   if intPerCrit < 10 then intPerCrit = 10 end
   local intCritScale = p.intCritScale or 1.0
@@ -453,14 +469,18 @@ local function computeOutput(cs, prof, ctx, d, p)
   if critMult < 1.50 then critMult = 1.50 end
   local dotFrac = p.dotFrac or prof.dotFrac
   if dotFrac < 0 then dotFrac = 0 elseif dotFrac > 0.90 then dotFrac = 0.90 end
-  local critFactor = 1.0 + (1.0 - dotFrac) * (critPct / 100.0) * (critMult - 1.0)
+  local critFactor = 1.0 + (critPct / 100.0) * (critMult - 1.0)
   if critFactor <= 0 then return nil end
 
-  -- Spell Haste factor
+  -- Spell Haste factor — haste does not speed DoT ticks, DoT durations or
+  -- channels, so the dotFrac share gets no haste scaling (captured Wowhead
+  -- Affliction notes, 2026-11-11; Wowhead, Warcraft Tavern and Mobalytics
+  -- agree). Conflict recorded, not adopted: Icy Veins' Destruction page says
+  -- haste shortens drain channels — this model follows Wowhead.
   local hastePct = (num(cs.haste) and cs.haste or 0) + d.dHastePct
   if hastePct < 0 then hastePct = 0 end
   local hasteEff = p.hasteEff or 0.90
-  local hasteFactor = 1.0 + (hastePct / 100.0) * hasteEff
+  local hasteFactor = 1.0 + (hastePct / 100.0) * hasteEff * (1.0 - dotFrac)
   if hasteFactor <= 0 then return nil end
 
   local M = (hitDmg / prof.castTime) * hitFactor * critFactor * hasteFactor
