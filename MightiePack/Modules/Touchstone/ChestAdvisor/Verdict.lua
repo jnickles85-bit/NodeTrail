@@ -5113,12 +5113,13 @@ end
 -- DUNGEON CONTEXT (Mightie, Dec 13, 2026). A pack may also carry a
 -- nested `dungeon` order from data/dungeon_stat_priorities.json. It is
 -- in force when the Context setting is Dungeon, at any level; Raid, a
--- nil context and level-60 Leveling keep the Wowhead list. Only
--- Protection Paladin carries one today: no source publishes a
--- dungeon-only ordered list, so the record itself is the source of
--- record — the spec's Wowhead Balanced list adapted to level-62
--- dungeon bosses (Defense cap 435, melee Hit cap 6% total, spell Hit
--- to 11% total). A capped stat may stand twice on such a list, once to
+-- nil context and level-60 Leveling keep the Wowhead list. A pack may
+-- carry one for any spec today: no source publishes a dungeon-only
+-- ordered list, so the record itself is the source of record — the
+-- spec's Wowhead list adapted to level-62 dungeon bosses (Defense
+-- cap 435, melee Hit cap 6% total, spell Hit to 11% total), except
+-- the Druid Bear pair, whose dungeon orders are the Dec 13
+-- owner-adopted blend. A capped stat may stand twice on such a list, once to
 -- its cap and once after it; the walk clamps each swap by the window
 -- between the two positions, so movement that crosses the cap is
 -- judged at the pre-cap position and only movement wholly above the
@@ -5270,7 +5271,7 @@ Verdict.WEIGHTS = {
 				{ name = "Expertise", stats = { "Expertise" }, capPercent = 14, afterPercent = 6.5, valueUnit = "percent" },
 				{ name = "Haste", stats = { "Haste" } },
 			},
-			source = "https://www.wowhead.com/forever/guide/classes/warrior/protection/stat-priority-pve-tank (updated 2026-11-21, fetched 2026-11-29). Wowhead Protection Warrior Stat Priority in WoW Forever — Defensive Priority, by Riyani. Order-only; no invented numeric weights.",
+			source = "https://www.wowhead.com/forever/guide/classes/warrior/protection/stat-priority-pve-tank (updated 2026-11-21, fetched 2026-11-29). Wowhead Protection Warrior Stat Priority in WoW Forever — Defensive Priority, by Riyani. Cross-check 2026-12-14: Maxroll's Warrior Endgame guide (updated 2026-12-11) prints its own Protection priority — Hit Chance (until 8%), Stamina, Armor, Defense (until 440), Agility, Strength — a six-item summary with no Expertise, Parry, Dodge or Block Value; read and not adopted, because this pack follows Wowhead's full Defensive/Balanced/Offensive variants. Order-only; no invented numeric weights.",
 			leveling = {
 				name = "Protection (Defensive)",
 				kind = "order",
@@ -5342,7 +5343,7 @@ Verdict.WEIGHTS = {
 				{ name = "Dodge", stats = { "Dodge" } },
 				{ name = "Block Chance", stats = { "BlockChance" } },
 			},
-			source = "https://www.wowhead.com/forever/guide/classes/warrior/protection/stat-priority-pve-tank (updated 2026-11-21, fetched 2026-11-29). Wowhead Protection Warrior Stat Priority in WoW Forever — Balanced Priority, by Riyani. Order-only; no invented numeric weights.",
+			source = "https://www.wowhead.com/forever/guide/classes/warrior/protection/stat-priority-pve-tank (updated 2026-11-21, fetched 2026-11-29). Wowhead Protection Warrior Stat Priority in WoW Forever — Balanced Priority, by Riyani. Cross-check 2026-12-14: Maxroll's Warrior Endgame guide (updated 2026-12-11) prints its own Protection priority — Hit Chance (until 8%), Stamina, Armor, Defense (until 440), Agility, Strength — a six-item summary with no Expertise, Parry, Dodge or Block Value; read and not adopted, because this pack follows Wowhead's full Defensive/Balanced/Offensive variants. Order-only; no invented numeric weights.",
 			leveling = {
 				name = "Protection (Balanced)",
 				kind = "order",
@@ -5414,7 +5415,7 @@ Verdict.WEIGHTS = {
 				{ name = "Dodge", stats = { "Dodge" } },
 				{ name = "Block Chance", stats = { "BlockChance" } },
 			},
-			source = "https://www.wowhead.com/forever/guide/classes/warrior/protection/stat-priority-pve-tank (updated 2026-11-21, fetched 2026-11-29). Wowhead Protection Warrior Stat Priority in WoW Forever — Offensive Priority, by Riyani. Order-only; no invented numeric weights.",
+			source = "https://www.wowhead.com/forever/guide/classes/warrior/protection/stat-priority-pve-tank (updated 2026-11-21, fetched 2026-11-29). Wowhead Protection Warrior Stat Priority in WoW Forever — Offensive Priority, by Riyani. Cross-check 2026-12-14: Maxroll's Warrior Endgame guide (updated 2026-12-11) prints its own Protection priority — Hit Chance (until 8%), Stamina, Armor, Defense (until 440), Agility, Strength — a six-item summary with no Expertise, Parry, Dodge or Block Value; read and not adopted, because this pack follows Wowhead's full Defensive/Balanced/Offensive variants. Order-only; no invented numeric weights.",
 			leveling = {
 				name = "Protection (Offensive)",
 				kind = "order",
@@ -5543,7 +5544,7 @@ Verdict.WEIGHTS = {
 				{ name = "Haste", stats = { "Haste" } },
 				{ name = "Intellect", stats = { "Intellect" } },
 			},
-			source = "https://www.wowhead.com/forever/guide/classes/paladin/protection/stat-priority-pve-tank (updated 2026-10-28, fetched 2026-11-29). Wowhead Protection Paladin Stat Priority in WoW Forever — Defensive Priority, by Riyani. Order-only; no invented numeric weights.",
+			source = "https://www.wowhead.com/forever/guide/classes/paladin/protection/stat-priority-pve-tank (updated 2026-10-28, fetched 2026-11-29). Wowhead Protection Paladin Stat Priority in WoW Forever — Defensive Priority, by Riyani. Cross-check 2026-12-14: Maxroll's Paladin Endgame guide (updated 2026-12-11) prints its own Protection priority — Hit Chance (until 8%), Stamina, Defense (until 440), Spell Power, Agility, Intellect, Strength — which ranks Intellect above Strength; read and not adopted, because this pack keeps Wowhead's tail with Intellect dead last (Jeremy, Dec 13, 2026). Order-only; no invented numeric weights.",
 			leveling = {
 				name = "Protection (Defensive)",
 				kind = "order",
@@ -5621,7 +5622,7 @@ Verdict.WEIGHTS = {
 				{ name = "Strength", stats = { "Strength" } },
 				{ name = "Intellect", stats = { "Intellect" } },
 			},
-			source = "https://www.wowhead.com/forever/guide/classes/paladin/protection/stat-priority-pve-tank (updated 2026-10-28, fetched 2026-11-29). Wowhead Protection Paladin Stat Priority in WoW Forever — Balanced Priority, by Riyani. Order-only; no invented numeric weights.",
+			source = "https://www.wowhead.com/forever/guide/classes/paladin/protection/stat-priority-pve-tank (updated 2026-10-28, fetched 2026-11-29). Wowhead Protection Paladin Stat Priority in WoW Forever — Balanced Priority, by Riyani. Cross-check 2026-12-14: Maxroll's Paladin Endgame guide (updated 2026-12-11) prints its own Protection priority — Hit Chance (until 8%), Stamina, Defense (until 440), Spell Power, Agility, Intellect, Strength — which ranks Intellect above Strength; read and not adopted, because this pack keeps Wowhead's tail with Intellect dead last (Jeremy, Dec 13, 2026). Order-only; no invented numeric weights.",
 			leveling = {
 				name = "Protection (Balanced)",
 				kind = "order",
@@ -5699,7 +5700,7 @@ Verdict.WEIGHTS = {
 				{ name = "Dodge", stats = { "Dodge" } },
 				{ name = "Intellect", stats = { "Intellect" } },
 			},
-			source = "https://www.wowhead.com/forever/guide/classes/paladin/protection/stat-priority-pve-tank (updated 2026-10-28, fetched 2026-11-29). Wowhead Protection Paladin Stat Priority in WoW Forever — Offensive Priority, by Riyani. Order-only; no invented numeric weights.",
+			source = "https://www.wowhead.com/forever/guide/classes/paladin/protection/stat-priority-pve-tank (updated 2026-10-28, fetched 2026-11-29). Wowhead Protection Paladin Stat Priority in WoW Forever — Offensive Priority, by Riyani. Cross-check 2026-12-14: Maxroll's Paladin Endgame guide (updated 2026-12-11) prints its own Protection priority — Hit Chance (until 8%), Stamina, Defense (until 440), Spell Power, Agility, Intellect, Strength — which ranks Intellect above Strength; read and not adopted, because this pack keeps Wowhead's tail with Intellect dead last (Jeremy, Dec 13, 2026). Order-only; no invented numeric weights.",
 			leveling = {
 				name = "Protection (Offensive)",
 				kind = "order",
@@ -5979,10 +5980,10 @@ Verdict.WEIGHTS = {
 				{ name = "Defense", stats = { "Defense" }, capValue = 440, capUnit = "raw" },
 				{ name = "Weapon DPS", stats = { "WeaponDps" } },
 				{ name = "Armor", stats = { "Armor" } },
-				{ name = "Defense", stats = { "Defense" }, capValue = 440, afterValue = 440, capUnit = "raw" },
+				{ name = "Defense", stats = { "Defense" }, afterValue = 440, capUnit = "raw" },
 				{ name = "Agility", stats = { "Agility" } },
 				{ name = "Dodge", stats = { "Dodge" } },
-				{ name = "Defense", stats = { "Defense" }, capValue = 440, afterValue = 440, capUnit = "raw" },
+				{ name = "Defense", stats = { "Defense" }, afterValue = 440, capUnit = "raw" },
 			},
 			source = "https://www.wowhead.com/forever/guide/classes/druid/feral/stat-priority-pve-tank (updated 2026-12-06, fetched 2026-11-29). Wowhead Feral Druid Tank Stat Priority in WoW Forever — Defensive Priority, by L0uki. Order-only; no invented numeric weights.",
 			leveling = {
@@ -6006,7 +6007,7 @@ Verdict.WEIGHTS = {
 				name = "Feral (Bear, Defensive)",
 				kind = "order",
 				context = "dungeon",
-				-- order note: DIRECTIONAL (Mightie, Dec 13, 2026): the Feral Bear Defensive DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Defensive) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Parry is absent because a bear cannot parry. Bonus Armor is ranked with Armor and Feral AP with Attack Power. Haste stands alone at the bottom so Agility is never the forgiven slot. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.
+				-- order note: DIRECTIONAL (Mightie, Dec 13, 2026): the Feral Bear Defensive DUNGEON order — an owner-adopted BLEND, not a copy of the Raid list. No source publishes a dungeon-only ordered list, so the Dec 13 review's bear list was recorded here as the owner record (the same blend was declined for the Raid lane, which keeps the Wowhead 2026-12-06 capture). It ranks Stamina > Defense (to 435) > Armor / Bonus Armor > Agility > Dodge > Defense (after 435) > Hit (to 6% melee) > Expertise (to 6.5%) > Weapon DPS > Strength > Attack Power / Feral AP > Crit > Haste — adding Hit, Expertise, Weapon DPS, Strength, Attack Power / Feral AP, Crit and Haste that the Raid list does not carry, bundling Bonus Armor with Armor and Feral AP with Attack Power, and keeping one post-cap Defense tier. Caps are the level-62 dungeon figures: Defense 435 (standing twice — to the cap and after it), melee Hit 6% total. Parry is absent because a bear cannot parry. Haste stands alone at the bottom so Agility is never the forgiven slot. Order-only; no invented numeric weights.
 				tiers = {
 					{ name = "Stamina", stats = { "Stamina" } },
 					{ name = "Defense", stats = { "Defense" }, capValue = 435, capUnit = "raw" },
@@ -6022,7 +6023,7 @@ Verdict.WEIGHTS = {
 					{ name = "Crit", stats = { "Crit" } },
 					{ name = "Haste", stats = { "Haste" } },
 				},
-				source = "Feral Bear Defensive dungeon order (Dec 13, 2026): the pack's own Raid (Defensive) list with the level-62 dungeon caps applied — Defense 435, melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures. Order-only; no invented numeric weights.",
+				source = "Feral Bear Defensive dungeon order (Dec 13, 2026): the owner-adopted bear blend recorded in data/dungeon_stat_priorities.json — not the Raid list — with the level-62 dungeon caps applied (Defense 435, melee Hit 6% total). Adopted by the owner the same day. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures.",
 			},
 		},
 		feral_bear_offensive = {
@@ -6066,7 +6067,7 @@ Verdict.WEIGHTS = {
 				name = "Feral (Bear, Offensive)",
 				kind = "order",
 				context = "dungeon",
-				-- order note: DIRECTIONAL (Mightie, Dec 13, 2026): the Feral Bear Offensive DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Offensive) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Feral AP is ranked with Attack Power. Haste stands alone at the bottom so Agility is never the forgiven slot. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.
+				-- order note: DIRECTIONAL (Mightie, Dec 13, 2026): the Feral Bear Offensive DUNGEON order — an owner-adopted BLEND, not a copy of the Raid list. No source publishes a dungeon-only ordered list, so the Dec 13 review's bear list was recorded here as the owner record (the same blend was declined for the Raid lane, which keeps the Wowhead 2026-12-06 capture). It ranks Expertise (to 6.5%) > Hit (to 6% melee) > Weapon DPS > Crit > Strength > Agility > Attack Power / Feral AP > Weapon Skill > Haste — Weapon DPS stands ahead of Crit, Attack Power / Feral AP is added, and Haste stands alone at the bottom where the Raid list ranks it fourth, so Agility is never the forgiven slot. The only cap is melee Hit 6% total (level-62 dungeon figure); this list ranks no Defense. Order-only; no invented numeric weights.
 				tiers = {
 					{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
 					{ name = "Hit", stats = { "Hit" }, capPercent = 6, hitKind = "melee", ratingPerPercent = 10 },
@@ -6078,7 +6079,7 @@ Verdict.WEIGHTS = {
 					{ name = "Weapon Skill", stats = { "WeaponSkill" } },
 					{ name = "Haste", stats = { "Haste" } },
 				},
-				source = "Feral Bear Offensive dungeon order (Dec 13, 2026): the pack's own Raid (Offensive) list with the level-62 dungeon caps applied — Defense 435, melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures. Order-only; no invented numeric weights.",
+				source = "Feral Bear Offensive dungeon order (Dec 13, 2026): the owner-adopted bear blend recorded in data/dungeon_stat_priorities.json — not the Raid list — with the level-62 dungeon Hit cap applied (melee Hit 6% total). Adopted by the owner the same day. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the cap is the level-62 dungeon figure.",
 			},
 		},
 		resto = {
@@ -7256,9 +7257,9 @@ function Verdict.levelingListFor(pack, spec)
 end
 
 -- (Mightie, Dec 13, 2026) THE DUNGEON LIST. A pack may also carry a
--- nested `dungeon` order (data/dungeon_stat_priorities.json; only
--- Protection Paladin carries one today — its Wowhead Balanced list
--- adapted to level-62 dungeon bosses, because no source publishes a
+-- nested `dungeon` order (data/dungeon_stat_priorities.json; every pack
+-- carries one today — a Wowhead list adapted to level-62 dungeon bosses,
+-- or the Dec 13 owner-adopted bear blend, because no source publishes a
 -- dungeon-only ordered list). It is the list in force when the spec's
 -- context is exactly "dungeon", at ANY level: unlike the leveling list
 -- there is no level gate, because a level-60 character in a dungeon is
