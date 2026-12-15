@@ -199,6 +199,73 @@ do
   _G.issecretvalue = function() return false end
   _G.GetInventoryItemLink = function(_, id) return inv[id] end
   GR._cachedAudit = nil
+
+  -- M8 (Dec 14 2026): subType, equipLoc and icon were never screened. A
+  -- secret subtype reaches GR.Audit's subType:lower() and a secret equipLoc
+  -- its 2H-weapon test — both THROW. An unreadable item is not auditable.
+  local function slotNamed(rep, link)
+    if type(rep) ~= "table" or type(rep.slots) ~= "table" then return nil end
+    for _, s in ipairs(rep.slots) do
+      if type(s) == "table" and s.link == link then return s end
+    end
+    return nil
+  end
+
+  local realInfo = _G.GetItemInfo
+  _G.GetItemInfo = function(link)
+    if link == inv[5] then
+      return "Mail Hauberk", link, 2, 38, 35, "Armor", "Mail", 1, "INVTYPE_CHEST", "icon_5"
+    end
+    return realInfo(link)
+  end
+
+  -- B5/B6: a secret subType and a secret equipLoc make that slot unreadable.
+  for _, which in ipairs({ "subType", "equipLoc" }) do
+    _G.issecretvalue = function(v) return v == "SECRET_FIELD" end
+    _G.GetItemInfo = function(link)
+      if link == inv[5] then
+        local st, el = "Mail", "INVTYPE_CHEST"
+        if which == "subType" then st = "SECRET_FIELD" else el = "SECRET_FIELD" end
+        return "Mail Hauberk", link, 2, 38, 35, "Armor", st, 1, el, "icon_5"
+      end
+      return realInfo(link)
+    end
+    GR._cachedAudit = nil
+    local okS, repS = pcall(GR.Scan)
+    check(okS, "B5." .. which .. ": a secret " .. which .. " does not raise")
+    -- An unreadable item is NOT audited: GR.Scan keeps the link-preserved
+    -- placeholder (name from the link) but carries no quality/ilvl/subType,
+    -- so it can neither feed GR.Audit nor throw in it.
+    local slot = okS and slotNamed(repS, inv[5]) or nil
+    check(okS and (slot == nil or (slot.quality == nil and slot.subType == nil)),
+      "B6." .. which .. ": the item with a secret " .. which
+      .. " is not audited (quality " .. tostring(slot and slot.quality)
+      .. ", subType " .. tostring(slot and slot.subType) .. ")")
+  end
+
+  -- B7: a secret icon is no icon — the slot still scans. Both icon sources
+  -- are made secret, because Scan falls back to the texture API.
+  _G.issecretvalue = function(v) return v == "SECRET_FIELD" end
+  local realTex = _G.GetInventoryItemTexture
+  _G.GetInventoryItemTexture = function() return "SECRET_FIELD" end
+  _G.GetItemInfo = function(link)
+    if link == inv[5] then
+      return "Mail Hauberk", link, 2, 38, 35, "Armor", "Mail", 1, "INVTYPE_CHEST", "SECRET_FIELD"
+    end
+    return realInfo(link)
+  end
+  GR._cachedAudit = nil
+  local okI, repI = pcall(GR.Scan)
+  check(okI, "B7. a secret icon does not raise")
+  local slotI = okI and slotNamed(repI, inv[5]) or nil
+  check(okI and slotI ~= nil and slotI.name == "Mail Hauberk",
+    "B8. the slot still scans with a readable name")
+  check(okI and slotI ~= nil and slotI.icon == nil, "B9. and its icon is nil")
+  _G.GetInventoryItemTexture = realTex
+
+  _G.issecretvalue = function() return false end
+  _G.GetItemInfo = realInfo
+  GR._cachedAudit = nil
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════════

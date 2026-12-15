@@ -235,6 +235,59 @@ do
     "Ara: prose closing paren survives the trim")
 end
 
+-- ── M7: a SECRET identity degrades to nil instead of crashing ────────────
+-- On 16001 a secret string reports type(v) == "string" and throws when it is
+-- turned into text, so patternEscape(secret) raised inside Sanitize. Inside
+-- ObserveLuaError that dropped the capture; inside BugReport it failed the
+-- scrub OPEN on raw text. The proxy below is a table whose type reports
+-- "string", which issecretvalue calls secret, and whose tostring RAISES — so
+-- the screen is what makes this pass, not the value.
+do
+  local realType = rawget(_G, "type")
+  local proxies = {}
+  local function secretString(label)
+    local v = setmetatable({}, {
+      __tostring = function() error("secret string: " .. label) end,
+    })
+    proxies[v] = "string"
+    return v
+  end
+  _G.issecretvalue = function(v) return proxies[v] ~= nil end
+  _G.type = function(v)
+    local k = proxies[v]
+    if k ~= nil then return k end
+    return realType(v)
+  end
+
+  local savedName, savedRealm = UnitName, GetRealmName
+  local RAW = "C:\\Users\\Alice Smith\\foo.lua Player-1-ABCDEF Alice#1234"
+
+  UnitName = function() return secretString("name") end
+  GetRealmName = function() return "Somerealm" end
+  local ok1, out1 = pcall(pkg.Sanitize, RAW)
+  check(ok1, "M7-a. a secret UnitName does not make Sanitize throw: " .. tostring(out1))
+  has(ok1 and out1 or "", "<path>", "M7-b. the Windows path is still scrubbed")
+  has(ok1 and out1 or "", "<guid>", "M7-c. the GUID is still scrubbed")
+  has(ok1 and out1 or "", "<battletag>", "M7-d. the BattleTag is still scrubbed")
+  lacks(ok1 and out1 or "", "Alice Smith", "M7-d2. the raw user folder does not survive")
+
+  UnitName = function() return "Testchar" end
+  GetRealmName = function() return secretString("realm") end
+  local ok2, out2 = pcall(pkg.Sanitize, RAW)
+  check(ok2, "M7-e. a secret GetRealmName does not make Sanitize throw: " .. tostring(out2))
+  has(ok2 and out2 or "", "<path>", "M7-f. the path is still scrubbed")
+  has(ok2 and out2 or "", "<battletag>", "M7-g. the BattleTag is still scrubbed")
+
+  UnitName = function() return secretString("both") end
+  local ok3, out3 = pcall(pkg.Sanitize, RAW)
+  check(ok3, "M7-h. a secret name and realm together do not throw: " .. tostring(out3))
+  lacks(ok3 and out3 or "", "Alice Smith", "M7-i. and the raw folder still never survives")
+
+  UnitName, GetRealmName = savedName, savedRealm
+  _G.type = realType
+  _G.issecretvalue = nil
+end
+
 if failed > 0 then
   io.stderr:write(failed .. " checks failed\n")
   os.exit(1)
