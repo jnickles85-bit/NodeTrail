@@ -97,6 +97,22 @@ local function maxRollFrames()
   return DEFAULT_MAX_FRAMES
 end
 
+--- True when at least one GroupLootFrame1..N is currently shown.
+--- The item-data events are global: an auction, a tooltip or a world drop
+--- loading fires them with no roll on screen, and the debounced re-judge (and
+--- its OffSpec cache eviction) must not run for those.
+local function hasShownRollFrame()
+  local n = maxRollFrames()
+  for i = 1, n do
+    local frame = rawget(_G, "GroupLootFrame" .. i)
+    if type(frame) == "table" and type(frame.IsShown) == "function" then
+      local ok, shown = pcall(frame.IsShown, frame)
+      if ok and shown then return true end
+    end
+  end
+  return false
+end
+
 local function assetPath(name)
   local sf = rawget(_G, "StatForge")
   if type(sf) == "table" and type(sf.AssetPath) == "function" then
@@ -617,6 +633,9 @@ local function onEvent(_, ev)
   end
   if ev == "GET_ITEM_INFO_RECEIVED" or ev == "ITEM_DATA_LOAD_RESULT" then
     if not LR.Enabled() then return end
+    -- Only while a roll is actually on screen: item data arriving for an
+    -- auction, a tooltip or a world drop is not a roll's business.
+    if not hasShownRollFrame() then return end
     -- Item data arriving can complete a read that was partial when the
     -- roll opened -- the same pair of events ChestAdvisor's own rescan
     -- listens for (its B11 fix). Re-judge on the same debounce shape:

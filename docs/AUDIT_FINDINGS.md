@@ -235,3 +235,52 @@ L2 = V9 + V10 · L3 = V14 + V15.
   P6; the fork sound-ID and AddonCompartmentFrame probes) need
   in-game checks on a live client before they can move to
   `confirmed` or `false`.
+
+
+## 2026-12-13 / 2026-12-14 Audit Round (main `c5abbd3` → `d75809f`)
+
+MightiePack's H/M/L audit queue, closed one PR at a time and merged
+2026-12-14/15 (merge commits verified with `git log`).
+
+### Closed findings
+
+| Finding | PR | Merge |
+|---|---|---|
+| C1 BootstrapEnd opt-out | #318 | `a28ba5b` |
+| H1 Theme dropdown combat guard | #319 | `d5d1f5b` |
+| H2 Verdict reverse-tier floored sibling | #320 | `234b1db` |
+| H3 mirror-tier top-half carrier | #321 | `d75809f` |
+| H4 ChestAdvisor post-combat rescan | #322 | `56f9dfc` |
+| H5 OffSpec.BuildSpec identity | #323 | `dba4a22` |
+| H6 OffSpec combat memo + LootRoll eviction | #324 | `963a1f3` |
+| H7 StatFocus live tank crit-immune | #325 | `136bfdf` |
+| H8 Sources secret-before-compare | #326 | `7a440ca` |
+| H9 + M2 XpOverlay secrets + /reload-in-combat deferral | #327 | `16c9f9c` |
+| M1 + M3 + L8 Hearth nil defaults + refresh latch | #328 | `28e438e` |
+| M4 + M5 + L9 Forager spots, secrets, OpenZoneMap | #329 | `0329cb8` |
+| M6 + M7 Core status probes + ErrorHandler secret identity | #330 | `2607941` |
+| M8 Healer + GearRadar secret screens (#331, narrowed — Tank/B4 untouched) | #331 | `4e21157` |
+| M9 Physical role-gated PRICED_WORDS | #332 | `166a848` |
+| M10 QuestRewards + GearRadar events/latch | #333 | `d088741` |
+| M11a + M12 BonusArmor wiring + levelingOnly secondary scans | #334 | — |
+| Low polish + docs/audit catch-up | #335 | — |
+
+### Deliberate non-changes (pinned rules / owner rulings)
+
+- `Tank.lua` readOptional — `forever_live_fixes_spec` B4 (a secret OPTIONAL
+  tank read degrades to 0 without failing the snapshot; the Dec 9 Prot
+  Paladin fix). M8 was narrowed rather than change it.
+- `StatFocus.ReadLive()` `_cached` behaviour — `audit_group9_quick_wins_spec`
+  Section C.
+- `Verdict.lua` weaponRelief pool read and `detail.lossShare` — PR #308 /
+  S1-03 ruling (they stay off `poolShare` for SpellPower).
+- `BugReport.lua` `IDEA_AREA_CHOICE` — `idea_spec.lua`.
+
+### Parked / open (needs an in-game check)
+
+- **H10** — `Physical.lua`: Hunter `UnitRangedDamage` RAP double-count and
+  Feral Cat WeaponDps 1:1 pricing.
+- **M11b** — Hunter `CR_HIT_RANGED` vs melee hit.
+- `Tank.lua` `mitFn` — 1-arg closure note (calls a vendored ChestAdvisor
+  closure).
+- `StatOrders.lua` — orphaned COPY-lane file.

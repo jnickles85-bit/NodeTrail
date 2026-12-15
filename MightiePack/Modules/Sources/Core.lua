@@ -880,12 +880,19 @@ local function itemIDFromArg(arg)
   -- then bare digits. A `|Hcurrency:` or `|Hquest:` link matches neither and is
   -- refused: those ids are not item ids, and recording one as a source would be a
   -- wrong answer with a citation.
+  -- A positive id only: "0", "item:0" and "|Hitem:0:0|h[x]|h" parse to 0 and
+  -- a 0 is not an item id. Returning it truthy recorded a "source" of id 0.
+  local function positive(n)
+    n = tonumber(n)
+    if n ~= nil and n > 0 then return n end
+    return nil
+  end
   local fromLink = arg:match("%|Hitem:(%d+)")
-  if fromLink then return tonumber(fromLink) end
+  if fromLink then return positive(fromLink) end
   local pasted = arg:match("^%s*item:(%d+)")
-  if pasted then return tonumber(pasted) end
+  if pasted then return positive(pasted) end
   local bare = arg:match("^%s*(%d+)%s*$")
-  if bare then return tonumber(bare) end
+  if bare then return positive(bare) end
   return nil
 end
 
