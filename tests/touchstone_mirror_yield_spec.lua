@@ -105,6 +105,20 @@
 --      a floor that ignores pool size legitimately promotes; the
 --      numbers did not move because real pairs were mis-scored
 --      before. The safety properties are unmoved (0 / 0 / 0).
+--   2d. THE BONUS ARMOR AMENDMENT (Dec 15, 2026 — M11a, Bonus Armor wired
+--      to the one armour pool). BonusArmor had no POOL_FENCE_MIN_LOSS
+--      entry, so its floor fell to the default 7; it now takes Armor's
+--      100. On the sweep's TINY synthetic BonusArmor = 400 pool the losses
+--      at ls 0.12 / 0.16 / 0.20 are 48 / 64 / 80 points — all at or below
+--      the 100 floor — so they are forgiven by the pool fence and
+--      re-weighed exactly as 2b describes; this is the same mechanism,
+--      on a second word, not a new class. The shared-totals fixture grows
+--      830 -> 838 (8 new sweep pairs, all DRUID feral_bear dungeon with a
+--      BonusArmor loss) and the per-direction walk x mirror population
+--      grows 616 -> 627. The safety properties are unmoved, measured on
+--      this tree: mirror x lift collisions 0, off-shape pairs 0, Upgrades
+--      naming a lost stat 0. Keeping negatedPairLifts() bounded to the
+--      reverse tier is deliberate: it respects the Dec 7-8 yield ruling.
 --   3. THE DECIDED-BY PROPERTY. On any Upgrade, in every evaluation,
 --      the named deciding stat is never a stat the candidate LOSES.
 --      Before this commit the corpora held 17,823 such rows (every
@@ -506,6 +520,14 @@ for _, id in ipairs({
   "sweep|DRUID|balance|leveling|loss=NaturePower|set=hi4|ls=0.16|gs=0.03",
   "sweep|DRUID|balance|leveling|loss=NaturePower|set=hi4|ls=0.2|gs=0.03",
   "sweep|DRUID|balance|leveling|loss=NaturePower|set=hi4|ls=0.2|gs=0.05",
+  "sweep|DRUID|feral_bear|dungeon|loss=BonusArmor|set=hi2|ls=0.12|gs=0.03",
+  "sweep|DRUID|feral_bear|dungeon|loss=BonusArmor|set=hi2|ls=0.16|gs=0.05",
+  "sweep|DRUID|feral_bear|dungeon|loss=BonusArmor|set=hi2|ls=0.2|gs=0.05",
+  "sweep|DRUID|feral_bear|dungeon|loss=BonusArmor|set=hi3|ls=0.12|gs=0.03",
+  "sweep|DRUID|feral_bear|dungeon|loss=BonusArmor|set=hi3|ls=0.16|gs=0.05",
+  "sweep|DRUID|feral_bear|dungeon|loss=BonusArmor|set=hi3|ls=0.2|gs=0.05",
+  "sweep|DRUID|feral_bear|dungeon|loss=BonusArmor|set=hi4|ls=0.12|gs=0.03",
+  "sweep|DRUID|feral_bear|dungeon|loss=BonusArmor|set=hi4|ls=0.2|gs=0.05",
   "sweep|DRUID|feral_bear|dungeon|loss=Dodge|set=hi2|ls=0.12|gs=0.03",
   "sweep|DRUID|feral_bear|dungeon|loss=Dodge|set=hi3|ls=0.12|gs=0.03",
   "sweep|DRUID|feral_bear|dungeon|loss=Dodge|set=hi4|ls=0.12|gs=0.03",
@@ -1313,9 +1335,9 @@ for id in pairs(sharedBothUp) do
 end
 local fixtureTotal = 0
 for _ in pairs(FIXTURE) do fixtureTotal = fixtureTotal + 1 end
-check(fixtureTotal == 682, "the fixture holds 682 pairs (got " .. fixtureTotal .. ")")
-check(fixtureSeen == 682,
-  "shared totals: all 682 fixture pairs still stand (saw " .. fixtureSeen .. ")")
+check(fixtureTotal == 690, "the fixture holds 690 pairs (got " .. fixtureTotal .. ")")
+check(fixtureSeen == 690,
+  "shared totals: all 690 fixture pairs still stand (saw " .. fixtureSeen .. ")")
 
 check(pdCollisionCount == 0,
   "per-direction totals: no mirror x lift both-Upgrade pair (got "
@@ -1326,9 +1348,9 @@ check(pdShapeBad == 0,
 check(pdBothUpCount.grid == 175,
   "per-direction totals: the grid's walk x mirror population "
   .. "is 175 (got " .. pdBothUpCount.grid .. ")")
-check(pdBothUpCount.sweep == 616,
+check(pdBothUpCount.sweep == 627,
   "per-direction totals: the sweep's walk x mirror population "
-  .. "is 616 (got " .. pdBothUpCount.sweep .. ")")
+  .. "is 627 (got " .. pdBothUpCount.sweep .. ")")
 
 -- ═══════════════════════════════════════════════════════════════════
 -- THE NAMED PAIR (Protection (Balanced), L41)

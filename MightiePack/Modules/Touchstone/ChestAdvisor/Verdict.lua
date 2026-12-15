@@ -3704,6 +3704,10 @@ local WEIGHT_KEY_FOR_WORD = {}
 for key, word in pairs(WEIGHT_WORD) do WEIGHT_KEY_FOR_WORD[word] = key end
 WEIGHT_KEY_FOR_WORD.BlockChance = "BLOCK"
 WEIGHT_KEY_FOR_WORD.SpellDamage = "SPOW"
+-- M11a: Bonus Armor is the same armour pool as Armor (one tank tier in
+-- PR #316), so its reverse-tier weight is the ARMOR weight. Without this
+-- it priced 0 and could never lift a pair or set a non-zero loss floor.
+WEIGHT_KEY_FOR_WORD.BonusArmor = "ARMOR"
 
 -- ── THE PROOF'S PRICED TERMS (card t_da23ec75) ──────────────────────────────
 --
@@ -7876,6 +7880,7 @@ end
 function Verdict.universalTiebreak(candStats, eqStats, order, allow)
 	local cand = (type(candStats) == "table") and candStats or {}
 	local eq   = (type(eqStats)   == "table") and eqStats   or {}
+
 	for _, word in ipairs(Verdict.relevanceSet(order)) do
 		local c = rawget(cand, word)
 		local e = rawget(eq, word)
@@ -8375,6 +8380,7 @@ Verdict.POOL_FENCE_MIN_LOSS = {
 	HolyPower = 11, FirePower = 11, FrostPower = 11, ShadowPower = 11,
 	ArcanePower = 11, NaturePower = 11, SpellPenetration = 11,
 	Armor = 100,
+	BonusArmor = 100,
 	Expertise = 1,
 	WeaponDps = 1,
 	WeaponSkill = 9,
@@ -8680,6 +8686,13 @@ local function poolShare(pool, word)
 	if (type(p) ~= "number" or p <= 0) and word == "SpellPower" then
 		p = tonumber(pool.SpellDamage)
 	end
+	-- M11a: poolFromTotals never sets pool.BonusArmor (the client reports one
+	-- armour total), so a Bonus Armor loss measured its own absent pool and
+	-- came out unmeasured in every fence. Armor and Bonus Armor are the same
+	-- pool, so it measures against pool.Armor.
+	if (type(p) ~= "number" or p <= 0) and word == "BonusArmor" then
+		p = tonumber(pool.Armor)
+	end
 	return p
 end
 
@@ -8705,6 +8718,10 @@ function Verdict.setAsideProfileDominance(cand, eq, profile, level, pool)
 		if cw <= ew then return nil end -- forgiveness direction only
 		if cd >= ed then return nil end -- a loss for the candidate
 		local p = tonumber(pool[w])
+		-- M11a: the same one-pool rule the shared poolShare states.
+		if (type(p) ~= "number" or p <= 0) and w == "BonusArmor" then
+			p = tonumber(pool.Armor)
+		end
 		if (type(p) ~= "number" or p <= 0) and w == "SpellPower"
 			and byWord ~= "WeaponDps" and byWord ~= "WeaponDamage" then
 			-- When a profile ranks SpellPower and SpellDamage on the same tier
@@ -9016,7 +9033,11 @@ local WEAPON_RELIEF_TANK_KEYS = {
 	WARRIOR = { prot = true, prot_defensive = true, prot_offensive = true },
 	DRUID = { feral_bear = true, feral_bear_offensive = true },
 }
-local WEAPON_RELIEF_CARVE = { Stamina = true, Armor = true, Defense = true }
+-- M11a: Bonus Armor joins Armor in the tank carve-out — it is the same
+-- armour total, and a tank weapon swap that costs it must be held
+-- exactly as a raw Armor loss is.
+local WEAPON_RELIEF_CARVE = { Stamina = true, Armor = true, BonusArmor = true,
+	Defense = true }
 
 local function weaponReliefTankProfile(spec)
 	if type(spec) ~= "table" then return false end
@@ -9042,6 +9063,27 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 	end
 	local cand = (type(candStats) == "table") and candStats or {}
 	local eq   = (type(eqStats)   == "table") and eqStats   or {}
+	-- M12 (Dec 15 2026): a levelingOnly tier is INACTIVE at level 60. PR #314
+	-- taught the main walk and distinctPositions to skip it; the secondary
+	-- scans did not, so an inactive tier could shift `half`, count phantom
+	-- losses in mirror test (ii), and answer the deciding loss. Kept INSIDE
+	-- this function on purpose: the file sits near Lua 5.1's 200-local limit,
+	-- and a file-scope local here would be a silent load failure.
+	local walkLevel = (type(Verdict.playerLevel) == "function")
+		and Verdict.playerLevel(spec) or nil
+	local function tierInactive(tier)
+		return type(tier) == "table" and tier.levelingOnly == true
+			and type(walkLevel) == "number" and walkLevel >= 60
+	end
+	-- The tiers this walk may consult at this level. At level < 60, or on a
+	-- profile with no levelingOnly tiers, this is the profile's own list and
+	-- every number below is exactly what it was before.
+	local scanTiers = {}
+	if type(profile) == "table" and type(profile.tiers) == "table" then
+		for _, t in ipairs(profile.tiers) do
+			if not tierInactive(t) then scanTiers[#scanTiers + 1] = t end
+		end
+	end
 	-- The order the universal tiebreak reads its words from. `evaluate` hands
 	-- the same table to the ordinal tail (spec_.order), so the two paths consult
 	-- one relevance set.
@@ -9568,7 +9610,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 				-- below and by the top-half fallback in the upgrade tier, so the
 				-- two can never disagree about a word's rank.
 				local function tierOf(word)
-					for i, t in ipairs(profile.tiers) do
+					for i, t in ipairs(scanTiers) do
 						for _, w in ipairs(type(t) == "table"
 							and type(t.stats) == "table" and t.stats or {}) do
 							if w == word then return i end
@@ -9576,13 +9618,13 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 					end
 					return nil
 				end
-				local half = math.ceil(#profile.tiers / 2)
+				local half = math.ceil(#scanTiers / 2)
 				local rankGate = nil
 				do
 					local gainTier = tierOf(best.gainWord)
 					if gainTier == nil or gainTier > half then
 						rankGate = { gainWord = best.gainWord,
-							tier = gainTier, tiers = #profile.tiers,
+							tier = gainTier, tiers = #scanTiers,
 							half = half }
 					end
 				end
@@ -9704,7 +9746,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 					local domSet = {}
 					for _, dw in ipairs(domWords) do domSet[dw] = true end
 					local terms, seenTerm = {}, {}
-					for _, tier in ipairs(profile.tiers) do
+					for _, tier in ipairs(scanTiers) do
 						for _, w in ipairs(type(tier) == "table"
 							and type(tier.stats) == "table" and tier.stats or {}) do
 							if not seenTerm[w] then
@@ -9982,7 +10024,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 					-- own tier order (first on a tie).
 					local lossWord, lossAmt, lossPool, lossShare
 					local seenLoss = {}
-					for _, tier in ipairs(profile.tiers) do
+					for _, tier in ipairs(scanTiers) do
 						for _, w in ipairs(type(tier) == "table"
 							and type(tier.stats) == "table" and tier.stats or {}) do
 							if not seenLoss[w] then
@@ -10012,7 +10054,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 						-- the sized segment can never spell the
 						-- same stat two ways.
 						local function tierLabel(word)
-							for _, tier in ipairs(profile.tiers) do
+							for _, tier in ipairs(scanTiers) do
 								local stats = type(tier) == "table"
 									and type(tier.stats) == "table"
 									and tier.stats or {}
@@ -10041,7 +10083,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 								and tonumber(weights[lossKey])) or 0
 							local floor = math.min(lossWeight, 0.5)
 							local sum, counted, seenGain = 0, {}, {}
-							for _, tier in ipairs(profile.tiers) do
+							for _, tier in ipairs(scanTiers) do
 								for _, w in ipairs(type(tier) == "table"
 									and type(tier.stats) == "table" and tier.stats or {}) do
 									if not seenGain[w] then
@@ -10160,7 +10202,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			-- once, at its first tier — the reverse tier's scan
 			-- discipline, over the same tables it scans.
 			local losses, gains, seen = {}, {}, {}
-			for _, tier in ipairs(profile.tiers) do
+			for _, tier in ipairs(scanTiers) do
 				for _, w in ipairs(type(tier) == "table"
 					and type(tier.stats) == "table" and tier.stats or {}) do
 					if not seen[w] then
@@ -10228,7 +10270,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 					-- the same reason the weapon relief keeps
 					-- one.
 					local function extLabel(word)
-						for _, tier in ipairs(profile.tiers) do
+						for _, tier in ipairs(scanTiers) do
 							local stats = type(tier) == "table"
 								and type(tier.stats) == "table"
 								and tier.stats or {}
@@ -10627,7 +10669,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 		end
 		if decidingLoss == nil and type(profile) == "table"
 			and type(profile.tiers) == "table" then
-			for _, tier in ipairs(profile.tiers) do
+			for _, tier in ipairs(scanTiers) do
 				for _, w in ipairs(tier.stats or {}) do
 					local d = (tonumber(eqPre[w]) or 0)
 						- (tonumber(candPre[w]) or 0)
