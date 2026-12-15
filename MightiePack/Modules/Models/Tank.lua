@@ -31,6 +31,10 @@ local T = {}
 T.name = "tank"
 T.ENABLED = true
 T.FLOOR = 0.01
+-- Fix 2 (audit 2026-12-15): the survivability model may DEMOTE an order-walk
+-- Upgrade to Trade-off when it priced every word the pair moved and its answer
+-- is decisive (Verdict.modelVetoUpgrade). Veto only; never promotes.
+T.VETO_UPGRADE = true
 
 if type(pkg) == "table" then
   pkg.Models = pkg.Models or {}
