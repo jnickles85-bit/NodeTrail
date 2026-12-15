@@ -175,6 +175,7 @@ end
 
 local HEALER_SPEC_KEYS = {
   holy = true, restoration = true, resto = true, discipline = true, healer = true,
+  disc = true,   -- Touchstone / Healer.lua's weightsKey for Discipline
 }
 
 --- True when the active spec is a Healer (Holy Paladin, Resto Shaman/Druid,

@@ -500,7 +500,16 @@ local function ensureCopyPopup(key, opts)
   -- The pack's heading serif, like every other heading in the window
   -- (QW8): the body's own applier, guarded — a client without it keeps
   -- the font object the title was created with.
-  if type(SFg) == "table" and type(SFg.ApplyHeadingFont) == "function" then
+  -- Prefer the pack's own heading applier, which survives Touchstone being
+  -- disabled or inert; fall back to the vendored one only when it is absent
+  -- or declines (returns false).
+  local headingApplied = false
+  if type(T) == "table" and type(T.HeadingFont) == "function" then
+    local okH, res = pcall(T.HeadingFont, title)
+    headingApplied = okH and res ~= false
+  end
+  if not headingApplied and type(SFg) == "table"
+    and type(SFg.ApplyHeadingFont) == "function" then
     pcall(SFg.ApplyHeadingFont, title)
   end
   title:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -16)
