@@ -467,7 +467,11 @@ local function getItemInfoSafe(link)
   if type(fn) ~= "function" then return nil end
   local ok, name, _, quality, ilvl, _, _, subType, _, equipLoc, icon = pcall(fn, link)
   if not ok then return nil end
-  if safeIsSecret(name) or safeIsSecret(quality) or safeIsSecret(ilvl) then return nil end
+  -- M8 (Dec 14 2026): an item whose armour subtype or equip location is
+  -- secret cannot be audited (subType:lower() and the 2H-weapon test both
+  -- read them), and a secret icon is simply no icon.
+  if safeIsSecret(name) or safeIsSecret(quality) or safeIsSecret(ilvl)
+    or safeIsSecret(subType) or safeIsSecret(equipLoc) then return nil end
   local detFn = rawget(_G, "GetDetailedItemLevelInfo")
   if type(detFn) == "function" then
     local okD, effIlvl = pcall(detFn, link)
@@ -482,7 +486,7 @@ local function getItemInfoSafe(link)
     ilvl = num(ilvl) and ilvl or nil,
     subType = type(subType) == "string" and subType or nil,
     equipLoc = type(equipLoc) == "string" and equipLoc or nil,
-    icon = icon,
+    icon = (not safeIsSecret(icon)) and icon or nil,
     enchantId = GR.ParseEnchantId(link),
   }
 end
@@ -603,6 +607,13 @@ if type(pkg.WatchEvents) == "function" then
       -- stale radar after every fight (audit C08 / R-16).
       "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED",
       "SKILL_LINES_CHANGED",
+      -- M10 (Dec 14 2026). A spec change toggles the healer armour rule
+      -- (detectHealer) without moving a single item, and item data that
+      -- arrives after a scan leaves a partial slot entry — both left a
+      -- stale radar until an unrelated gear swap.
+      "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT",
+      "PLAYER_TALENT_UPDATE", "CHARACTER_POINTS_CHANGED",
+      "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_SPECIALIZATION_CHANGED",
     },
     onBoot = function(boot) GR._bootFrame = boot end,
     onArmed = function(evf) GR._eventFrame = evf end,
@@ -611,21 +622,36 @@ if type(pkg.WatchEvents) == "function" then
       GR._cachedAudit = nil
       if GR._refreshPending then return end
       GR._refreshPending = true
+      -- M10: the same latch Hearth had (M3). A scheduling failure used to
+      -- leave _refreshPending true for the rest of the session, and every
+      -- later event returned at the guard above — no radar updates, ever.
       local ct = rawget(_G, "C_Timer")
-      if type(ct) == "table" and type(ct.After) == "function" then
-        pcall(ct.After, GR.DEBOUNCE_SECONDS, flushRefresh)
-      elseif type(evf) == "table" and type(evf.SetScript) == "function" then
+      local hasTimer = type(ct) == "table" and type(ct.After) == "function"
+      local hasScript = type(evf) == "table" and type(evf.SetScript) == "function"
+      local scheduled = false
+      if hasTimer then
+        scheduled = pcall(ct.After, GR.DEBOUNCE_SECONDS, flushRefresh)
+      end
+      if not scheduled and hasScript then
         local elapsed = 0
-        pcall(evf.SetScript, evf, "OnUpdate", function(self, dt)
+        scheduled = pcall(evf.SetScript, evf, "OnUpdate", function(self, dt)
           elapsed = elapsed + (num(dt) and dt or 0)
           if elapsed >= GR.DEBOUNCE_SECONDS then
             pcall(self.SetScript, self, "OnUpdate", nil)
             flushRefresh()
           end
         end)
-      else
-        -- No timer surface at all: repaint now rather than never.
-        flushRefresh()
+      end
+      if not scheduled then
+        if not hasTimer and not hasScript then
+          -- No timer surface AT ALL: repaint now rather than never. This is
+          -- the contract audit_group9 Section A pins — do not turn it into a
+          -- silent skip.
+          flushRefresh()
+        else
+          -- A surface existed and threw: clear the flag so it can never latch.
+          GR._refreshPending = false
+        end
       end
     end,
   })

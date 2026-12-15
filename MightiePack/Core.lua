@@ -890,18 +890,24 @@ SlashCmdList.MIGHTIEPACK = function(msg)
       local ok, line = pcall(pkg.SourcesProbeLine)
       if ok and type(line) == "string" and line ~= "" then
         pkg.Print(line)
+      elseif not ok and type(pkg.ReportCaughtError) == "function" then
+        pkg.ReportCaughtError("the /mp status probe (sources)", line)
       end
     end
     if type(pkg.GearRadarProbeLine) == "function" then
       local ok, line = pcall(pkg.GearRadarProbeLine)
       if ok and type(line) == "string" and line ~= "" then
         pkg.Print(line)
+      elseif not ok and type(pkg.ReportCaughtError) == "function" then
+        pkg.ReportCaughtError("the /mp status probe (Gear Radar)", line)
       end
     end
     if type(pkg.HearthProbeLine) == "function" then
       local ok, line = pcall(pkg.HearthProbeLine)
       if ok and type(line) == "string" and line ~= "" then
         pkg.Print(line)
+      elseif not ok and type(pkg.ReportCaughtError) == "function" then
+        pkg.ReportCaughtError("the /mp status probe (Hearth)", line)
       end
     end
     -- The answer is read into a local, NOT through an and/or idiom
