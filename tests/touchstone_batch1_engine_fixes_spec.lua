@@ -193,7 +193,11 @@ do
     "A2c. Pure SpellDamage still refuses as moves_unpriced (got "
       .. tostring(pureV) .. " / " .. tostring(pureCause) .. ")")
 
-  -- Dec 15 Illumination buff.
+  -- Illumination at 5/5 is a 100% chance on a critical heal to refund 70% of
+  -- the spell's base cost (Dec 15, 2026 tuning; 50% before) -> expected
+  -- refund per crit 1.00 x 0.70 = 0.70. The 20% in the tooltip is RANK 1
+  -- (20/40/60/80/100% across five ranks); the model assumes 5/5, which the
+  -- level-60 Holy builds take. (Audit 2026-12-15: F-B1 withdrawn — rank misread.)
   local holyPal = H.SPEC_PROFILES.PALADIN.holy
   check(holyPal.critRefund == 0.70,
     "A2d. Holy Paladin Illumination critRefund is 0.70 (got " .. tostring(holyPal.critRefund) .. ")")
