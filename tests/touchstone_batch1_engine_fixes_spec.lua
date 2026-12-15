@@ -8,7 +8,8 @@
 --       playerSpellHitPercent wins over playerHit.
 --   A2. Healer: combined (Healing N + SpellDamage N) and 1/3-split healing
 --       lines arbitrate on an armour trade-off instead of refusing; a pure
---       SpellDamage line still refuses; Holy Paladin Illumination is 0.70.
+--       SpellDamage line still refuses; Holy Paladin Illumination is the EXPECTED
+--       0.20 x 0.70 = 0.14 per crit (audit 2026-12-15, F-B1 — was the raw 0.70).
 --   A3. Physical: a Hunter prices WeaponDps (the parser puts bows/guns on
 --       that word); Feral Cat prices FeralAttackPower; a dual-wield spec's
 --       crit gain falls away above the white-swing crit cap; the live reader
@@ -165,7 +166,7 @@ do
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════════
--- A2. HEALER — combined/split spell line, Illumination 0.70
+-- A2. HEALER — combined/split spell line, Illumination 0.14 expected per crit
 -- ═══════════════════════════════════════════════════════════════════════════════
 do
   local priestHoly = { class = "PRIEST", weightsKey = "holy", context = "raid", level = 60 }
@@ -193,10 +194,13 @@ do
     "A2c. Pure SpellDamage still refuses as moves_unpriced (got "
       .. tostring(pureV) .. " / " .. tostring(pureCause) .. ")")
 
-  -- Dec 15 Illumination buff.
+  -- Illumination expected refund: 20% chance x 70% of base cost (Dec 15 tuning)
+  -- = 0.14 per crit. The raw 70% was 5x the expectation (audit 2026-12-15, F-B1).
   local holyPal = H.SPEC_PROFILES.PALADIN.holy
-  check(holyPal.critRefund == 0.70,
-    "A2d. Holy Paladin Illumination critRefund is 0.70 (got " .. tostring(holyPal.critRefund) .. ")")
+  check(math.abs(holyPal.critRefund - 0.14) < 1e-9,
+    "A2d. Holy Paladin Illumination critRefund is the expected 0.20 x 0.70 = 0.14 (got " .. tostring(holyPal.critRefund) .. ")")
+  check(math.abs(holyPal.critRefund - 0.70) > 0.1,
+    "A2d. the raw 70% refund is not the per-crit value (got " .. tostring(holyPal.critRefund) .. ")")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════════

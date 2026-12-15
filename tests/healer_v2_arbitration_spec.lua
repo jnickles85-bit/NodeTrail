@@ -4,8 +4,9 @@
 --
 -- Pins:
 --   A. Profile coverage (all 4 healer classes / 5 profiles) & exclusion of non-healers
---   B. Multi-class healing physics across Holy Paladin (Illumination 60% crit mana
---      refund), Resto Shaman, Resto Druid, Holy Priest (Spiritual Guidance + Meditation),
+--   B. Multi-class healing physics across Holy Paladin (Illumination — a 20% chance
+--      on a critical heal to refund 70% of the base cost: 0.20 x 0.70 = 0.14
+--      expected per crit; the model once used the raw 70%, audit F-B1), Resto Shaman, Resto Druid, Holy Priest (Spiritual Guidance + Meditation),
 --      and Disc Priest (time-bound Haste vs mana-bound Raid), both H.judge & Verdict.evaluate.
 --      Spirit prices ONLY from a measured totals.spiritSlope: unmeasured refuses.
 --   C. Fail-closed honesty: unpriced stats refused; secret/incomplete totals never bypass
@@ -100,14 +101,18 @@ end
 do
   local raidTot = makeHealerTotals(6200, 450, 14.0, 0, 35, 340, 60)
 
-  -- 1. Holy Paladin: Illumination (60% crit mana refund) makes +2% Spell Crit worth >2x Resto Shaman in Raid!
+  -- 1. Holy Paladin: Illumination is a 20% chance on a crit of a 70% base-cost
+  --    refund (0.20 x 0.70 = 0.14 expected per crit — audit 2026-12-15, F-B1;
+  --    the model once used the raw 70%, which made this >2x). With the expected
+  --    value +2% Spell Crit is worth 1.31x Resto Shaman's on the same totals.
   local hPalSp  = { class = "PALADIN", weightsKey = "holy",  context = "raid", level = 60 }
   local rShamSp = { class = "SHAMAN",  weightsKey = "resto", context = "raid", level = 60 }
   local rPalCrit  = H.judge({ Crit = 28 }, {}, hPalSp,  raidTot)
   local rShamCrit = H.judge({ Crit = 28 }, {}, rShamSp, raidTot)
   check(type(rPalCrit) == "table" and type(rShamCrit) == "table"
-      and rPalCrit.margin > rShamCrit.margin * 2.0,
-    "B1. Holy Paladin Illumination makes +2% Crit >2x Resto Shaman value in Raid (pal="
+      and rPalCrit.margin > rShamCrit.margin * 1.2
+      and rPalCrit.margin < rShamCrit.margin * 2.0,
+    "B1. Holy Paladin +2% Crit is worth more than Resto Shaman's but not >2x the expected 0.14 Illumination refund (pal="
       .. tostring(rPalCrit and rPalCrit.margin) .. ", sham=" .. tostring(rShamCrit and rShamCrit.margin) .. ")")
 
   -- End-to-end Verdict.evaluate: Arbitration v1 declines Crit (moves_unpriced) -> Healer v2 resolves!

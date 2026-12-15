@@ -3,7 +3,8 @@
 -- Phase 3 PR #4: extends Touchstone's healer throughput arbitration across all
 -- 4 healer classes / 5 profiles and all levels 1..60, pricing Spell Crit,
 -- Spell Haste, MP5, Spirit, Intellect, Healing, and SpellPower:
---   * Paladin: holy (Illumination 70% crit mana refund)
+--   * Paladin: holy (Illumination — a 20% chance on a critical heal to refund 70%
+--     of the base cost: 0.20 x 0.70 = 0.14 expected per crit, Dec 15 2026 tuning)
 --   * Shaman:  resto (Healing Wave / Chain Heal, MP5-heavy)
 --   * Druid:   resto (Healing Touch, Intensity in-combat Spirit regen)
 --   * Priest:  holy (Meditation + Spiritual Guidance Spirit->Healing), disc (Meditation)
@@ -50,14 +51,19 @@ end
 -- castTime: cast time in seconds (2.5s main efficient heal).
 -- coef: spell-power / healing coefficient per cast.
 -- critMult: healing crit multiplier (1.5x base).
--- critRefund: fraction of spell mana refunded on crit (Paladin Illumination; Dec 15 2026 value 0.70).
+-- critRefund: the EXPECTED fraction of the spell's base mana cost refunded by one
+-- critical heal. Paladin Illumination is a 20% CHANCE on a critical Flash of
+-- Light / Holy Light / Light's Vigil / Holy Shock to refund a percentage of the
+-- base cost: 0.20 x 0.70 = 0.14 since the Dec 15, 2026 tuning (it was
+-- 0.20 x 0.50 = 0.10 before it). Enter the expectation, never the raw 70%: the
+-- 20% roll is part of the value (audit 2026-12-15, F-B1).
 -- spPerSpirit: bonus Healing per point of Spirit (Holy Priest Spiritual Guidance).
 -- intPerCrit60: Intellect per 1% Spell Crit at level 60.
 H.SPEC_PROFILES = {
   PALADIN = {
     holy = {
       baseHeal60 = 1350, cost60 = 380, castTime = 2.5, coef = 0.714,
-      critMult = 1.50, critRefund = 0.70,
+      critMult = 1.50, critRefund = 0.14,
       spPerSpirit = 0.0, intPerCrit60 = 54.0,
     },
   },
@@ -113,7 +119,7 @@ H.PERTURB = {
   cost          = 0.05, -- +/-5% spell mana cost
   spirit        = 0.30, -- +/-30% Spirit casting-regen slope
   critMultHigh  = 1.65, -- talent/proc healing crit variance
-  critRefund    = 0.15, -- +/-15% Illumination refund variance on Holy Paladin
+  critRefund    = 0.03, -- +/-3 points on the expected Illumination refund (0.14 -> 0.11..0.17)
   hasteEffLow   = 0.80, -- instant casts / GCD slightly reduce haste scaling
   hasteEffHigh  = 1.00, -- pure cast-time scaling
   levelScale    = 0.30, -- +/-30% sub-60 spell rank & Int->Crit extrapolation
