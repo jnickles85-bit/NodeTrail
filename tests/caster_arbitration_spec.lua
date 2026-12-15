@@ -183,14 +183,14 @@ do
   local rAffCrit    = C.judge({ Crit = 28 }, {}, affSp,    tot)
   -- Forever 1.60.1: DoT ticks CAN crit (captured Wowhead Affliction notes,
   -- 2026-11-11), so Affliction's +2% Crit is NOT discounted by its DoT share:
-  -- the full crit gain lands (2% x (critMult - 1) = 1.1% at critMult 1.55 —
-  -- audit 2026-12-15, F-D1; the old (1 - dotFrac) discount read ~0.61%). It
-  -- still sits below Destruction's because Affliction's critMult is 1.55
-  -- against Destruction's 2.0.
+  -- the full crit gain lands. With F-D1 R-1 (Affliction critMult 2.00 —
+  -- Pandemic 3/3 + Ruin 5/5) it now equals Destruction's (critMult 2.00) at
+  -- 0.01739 of throughput; under the old (1 - dotFrac) discount times a 1.55
+  -- critMult it read ~0.61%.
   check(type(rDestroCrit) == "table" and type(rAffCrit) == "table"
-      and rAffCrit.margin > 0.009 and rAffCrit.margin < 0.013
-      and rAffCrit.margin > rDestroCrit.margin * 0.50,
-    "B4. Affliction +2% Crit is the full crit gain (no DoT discount) and above half Destruction's (aff="
+      and rAffCrit.margin > 0.016 and rAffCrit.margin < 0.019
+      and math.abs(rAffCrit.margin - rDestroCrit.margin) < 1e-6,
+    "B4. Affliction +2% Crit is the full crit gain and equals Destruction's at critMult 2.00 (aff="
       .. tostring(rAffCrit and rAffCrit.margin) .. ", destro=" .. tostring(rDestroCrit and rDestroCrit.margin) .. ")")
 
   -- Haste is the stat the DoT share really does not see: haste does not speed
