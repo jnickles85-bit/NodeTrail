@@ -8,6 +8,17 @@
 -- never promote. The veto block runs after the TRADE_OFF arbitration block,
 -- only on an order-walk UPGRADE, and never in a healing context.
 --
+-- ── WHAT CHANGED WHEN #343 LANDED (2026-12-15, the evening of Fix 2's merge)
+-- Fix 1 (#343) made the rank gate count DISTINCT stats, so on the Prot DUNGEON
+-- list Agility is 8 of 13 (bottom half) and the gate stops the Khan's Mantle
+-- pair at the ladder's TRADE_OFF before any conversion. The trade-off
+-- arbitration then answers it with the Tank model's NOT_UPGRADE (it priced
+-- every word), so the veto block — which only ever sees an order-walk
+-- UPGRADE — is not reached in dungeon. On the Prot RAID list Agility is 7 of
+-- 14 (top half), the gate stays silent, the mirror conversion lifts the pair
+-- to UPGRADE, and the veto is what demotes it. The veto legs therefore run in
+-- RAID; the dungeon legs pin what the merged engine actually answers there.
+--
 -- Every leg drives the real Verdict.evaluate with the Tank model loaded.
 -- Run from the repo root: lua5.1 tests/touchstone_tank_upgrade_veto_spec.lua
 
@@ -124,33 +135,33 @@ local C_EQ = { "Wild Leather Cloak of the Physician", "Soulbound", "Back",
 local D_CAND = { "Tank Test Shoulders", "Soulbound", "Shoulder", "Plate",
   "547 Armor", "+10 Stamina" }
 
--- ── 1. A — the order-walk UPGRADE is VETOED to TRADE_OFF ──────────
+-- ── 1. A in RAID — the order-walk UPGRADE is VETOED to TRADE_OFF ────
 do
-  local v, r, d = V.evaluate(A_CAND, A_EQ, prot48(), nil, "Shoulder", totals48())
-  check(v == "TRADE_OFF", "A. pure-tank Mantle is TRADE_OFF (got " .. fmt(v, r) .. ")")
-  check(type(d) == "table" and d.upgradeVetoed == true, "A. detail.upgradeVetoed = true")
+  local v, r, d = V.evaluate(A_CAND, A_EQ, prot48("raid"), nil, "Shoulder", totals48())
+  check(v == "TRADE_OFF", "A(raid). pure-tank Mantle is TRADE_OFF (got " .. fmt(v, r) .. ")")
+  check(type(d) == "table" and d.upgradeVetoed == true, "A(raid). detail.upgradeVetoed = true")
   check(type(d) == "table" and type(d.veto) == "table"
     and d.veto.state == "NOT_UPGRADE",
-    "A. detail.veto.state == NOT_UPGRADE (got "
+    "A(raid). detail.veto.state == NOT_UPGRADE (got "
     .. tostring(type(d) == "table" and type(d.veto) == "table"
       and d.veto.state) .. ")")
   check(type(d) == "table" and d.arbitration == nil,
-    "A. detail.arbitration stays nil — a table with a string state there would "
+    "A(raid). detail.arbitration stays nil — a table with a string state there would "
     .. "flip the renderer into the ARBITRATED branch and word the row as a "
     .. "model-decided Not an upgrade")
 
   -- Wording: the Trade-off line leads with the model's own reason.
   check(type(r) == "string" and r:find("^Trade%-off — the tank model prices this swap as a survivability loss") ~= nil,
-    "A. reason leads with the model's verdict (got " .. tostring(r) .. ")")
+    "A(raid). reason leads with the model's verdict (got " .. tostring(r) .. ")")
   check(type(r) == "string" and r:find("health", 1, true) ~= nil
     and r:find("%-6%.0%d%%") ~= nil,
-    "A. reason carries driving and margin (got " .. tostring(r) .. ")")
+    "A(raid). reason carries driving and margin (got " .. tostring(r) .. ")")
   check(type(d) == "table" and d.tradeOffText == r,
-    "A. detail.tradeOffText is the same Trade-off line")
+    "A(raid). detail.tradeOffText is the same Trade-off line")
   -- The arbitration detail must not read as a DECLINE to the tooltip clause.
   check(type(UI) == "table" and type(UI.declineClause) == "function"
     and UI.declineClause({ arbitration = d.veto }) == "",
-    "A. declineClause does not fire on the veto's arbitration detail")
+    "A(raid). declineClause does not fire on the veto's arbitration detail")
 
   -- The composed tooltip headline and the rendered line carry it.
   local row = {
@@ -165,26 +176,47 @@ do
     and UI.weighted(row) or nil
   check(type(w) == "table" and type(w.word) == "string"
     and w.word:find("tank model prices this swap", 1, true) ~= nil,
-    "A. TOOLTIP_UI.weighted leads the word with the model's reason (got "
+    "A(raid). TOOLTIP_UI.weighted leads the word with the model's reason (got "
     .. tostring(w and w.word) .. ")")
   local lines = type(CA) == "table" and type(CA.tooltipLines) == "function"
     and CA.tooltipLines(row) or nil
   check(type(lines) == "table" and type(lines[1]) == "table"
     and type(lines[1].text) == "string"
     and lines[1].text:find("tank model prices this swap", 1, true) ~= nil,
-    "A. the rendered tooltip line carries the model's reason (got "
+    "A(raid). the rendered tooltip line carries the model's reason (got "
     .. tostring(lines and lines[1] and lines[1].text) .. ")")
 end
 
--- ── 2. B and C — unpriced words: the model declines, no vote ──────
+-- ── 2. A in DUNGEON — the gate stops it first; arbitration answers ──
+-- #343: Agility is 8 of 13 distinct stats -> the rank gate fires -> the
+-- ladder says TRADE_OFF -> the trade-off arbitration asks the Tank model,
+-- which priced every word and answers NOT_UPGRADE. The veto block is not
+-- reached (it only sees an order-walk UPGRADE).
 do
-  local vB, rB = V.evaluate(B_CAND, B_EQ, prot48(), nil, "Shoulder", totals48())
-  check(vB == "UPGRADE", "B. real Mantle (Spirit unpriced) stays UPGRADE (got " .. fmt(vB, rB) .. ")")
-  local vC, rC = V.evaluate(C_CAND, C_EQ, prot48(), nil, "Back", totals48())
-  check(vC == "UPGRADE", "C. real Darktide Cape (Intellect unpriced) stays UPGRADE (got " .. fmt(vC, rC) .. ")")
+  local v, r, d = V.evaluate(A_CAND, A_EQ, prot48(), nil, "Shoulder", totals48())
+  check(v == "NOT_UPGRADE", "A(dungeon). merged answer is NOT_UPGRADE via arbitration (got " .. fmt(v, r) .. ")")
+  check(type(d) == "table" and type(d.arbitration) == "table"
+    and d.arbitration.state == "NOT_UPGRADE",
+    "A(dungeon). detail.arbitration.state == NOT_UPGRADE")
+  check(type(d) == "table" and d.upgradeVetoed ~= true and d.veto == nil,
+    "A(dungeon). the veto did not run")
+  check(type(r) == "string" and r:find("not an upgrade", 1, true) ~= nil,
+    "A(dungeon). reason carries the model's verdict (got " .. tostring(r) .. ")")
 end
 
--- ── 3. D — the model agrees: no veto, never promotes ──────────────
+-- ── 3. B and C — unpriced words: the model declines, no vote ────────
+do
+  local vB, rB = V.evaluate(B_CAND, B_EQ, prot48(), nil, "Shoulder", totals48())
+  check(vB == "TRADE_OFF", "B(dungeon). real Mantle (Spirit unpriced) stops at the gate's TRADE_OFF (got " .. fmt(vB, rB) .. ")")
+  local vC, rC = V.evaluate(C_CAND, C_EQ, prot48(), nil, "Back", totals48())
+  check(vC == "TRADE_OFF", "C(dungeon). real Darktide Cape (Intellect unpriced) stops at the gate's TRADE_OFF (got " .. fmt(vC, rC) .. ")")
+  local vBr, rBr = V.evaluate(B_CAND, B_EQ, prot48("raid"), nil, "Shoulder", totals48())
+  check(vBr == "UPGRADE", "B(raid). real Mantle stays UPGRADE — Tank declines (got " .. fmt(vBr, rBr) .. ")")
+  local vCr, rCr = V.evaluate(C_CAND, C_EQ, prot48("raid"), nil, "Back", totals48())
+  check(vCr == "UPGRADE", "C(raid). real Darktide Cape stays UPGRADE — Tank declines (got " .. fmt(vCr, rCr) .. ")")
+end
+
+-- ── 4. D — the model agrees: no veto, never promotes ──────────────
 do
   local vD, rD, dD = V.evaluate(D_CAND, A_EQ, prot48(), nil, "Shoulder", totals48())
   check(vD == "UPGRADE", "D. pure tank upgrade stays UPGRADE (got " .. fmt(vD, rD) .. ")")
@@ -198,7 +230,7 @@ do
     .. tostring(mv) .. ")")
 end
 
--- ── 4. Tank SIDEGRADE (inside its error band): no veto ────────────
+-- ── 5. Tank SIDEGRADE (inside its error band): no veto ────────────
 do
   -- +2 Armor on the same piece: the order walk upgrades it, the model's
   -- margin sits inside its band (SIDEGRADE) and must not be asked to veto.
@@ -216,7 +248,7 @@ do
     .. tostring(ok and type(res) == "table" and res.state) .. ")")
 end
 
--- ── 5. Healing context: no veto (a fake veto model is never called) ─
+-- ── 6. Healing context: no veto (a fake veto model is never called) ─
 do
   local called = false
   local fake = {
@@ -239,7 +271,7 @@ do
   check(called == false, "H. a healing context never calls modelVetoUpgrade's model")
 end
 
--- ── 6. A model without VETO_UPGRADE is never asked ────────────────
+-- ── 7. A model without VETO_UPGRADE is never asked (raid pair) ────
 do
   local called = false
   local fake = {
@@ -251,14 +283,14 @@ do
   local saved = T.ENABLED
   T.ENABLED = false
   table.insert(V.models, fake)
-  local v, r = V.evaluate(A_CAND, A_EQ, prot48(), nil, "Shoulder", totals48())
+  local v, r = V.evaluate(A_CAND, A_EQ, prot48("raid"), nil, "Shoulder", totals48())
   table.remove(V.models)
   T.ENABLED = saved
-  check(v == "UPGRADE", "F. with no VETO_UPGRADE model, the pair stays UPGRADE (got " .. fmt(v, r) .. ")")
+  check(v == "UPGRADE", "F. with no VETO_UPGRADE model, the raid pair stays UPGRADE (got " .. fmt(v, r) .. ")")
   check(called == false, "F. a model without VETO_UPGRADE is never called")
 end
 
--- ── 7. Never promotes: modelVetoUpgrade only demotes ──────────────
+-- ── 8. Never promotes: modelVetoUpgrade only demotes ──────────────
 do
   -- A model that answers UPGRADE returns nothing from the veto helper.
   local savedModels = V.models
