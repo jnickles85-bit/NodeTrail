@@ -320,6 +320,87 @@ do
     .. "Trade-off — the margin's named cost (got " .. tostring(vS) .. ")")
 end
 
+-- ═══════════════════════════════════════════════════════════════
+-- F. THE 2026-12-15 LIVE PAIRS — Prot (Balanced), level 48, the
+--    owner's totals (Armor 3537, Agi 72, Sta 198, Str 155, Int 260,
+--    Spirit 95; +heal 129, +dmg 95). Dungeon: the Dec 13 gate arms
+--    now — Agility is the 8th of 13 DISTINCT tiers — and both pairs
+--    read Trade-off. Raid: Agility is the 7th of 14 distinct tiers,
+--    half 7, top half — the gate does NOT arm and both STILL READ
+--    UPGRADE (current behaviour, pinned deliberately: this PR does
+--    not fix Raid). Leveling: unchanged (Trade-off, bottom-half).
+-- ═══════════════════════════════════════════════════════════════
+do
+  local function l48(ctx)
+    return { class = "PALADIN", weightsKey = "prot", level = 48,
+      context = ctx, role = "spell", clientRole = "TANK",
+      profileSource = "talents", talentTree = "Protection",
+      order = V.classRoleOrder("PALADIN", "spell") }
+  end
+  local function totals48()
+    return { level = 48, pool = 0, regenCasting = 0, crit = 5, haste = 0,
+      hpPerStamina = 15, bonusHealing = 129, bonusDamage = 95,
+      stats = { Strength = 155, Agility = 72, Stamina = 198,
+        Intellect = 260, Spirit = 95, Armor = 3537 } }
+  end
+  local KHAN = { "Khan's Mantle", "Soulbound", "Shoulder", "Leather",
+    "194 Armor", "+12 Agility", "+5 Spirit" }
+  local GEMSHALE = { "Gemshale Pauldrons", "Soulbound", "Shoulder", "Plate",
+    "347 Armor", "+5 Strength", "+10 Stamina", "+8 Intellect" }
+  local CAPE = { "Darktide Cape", "Soulbound", "Back", "28 Armor",
+    "+6 Agility", "+7 Stamina" }
+  local CLOAK = { "Wild Leather Cloak of the Physician", "Soulbound", "Back",
+    "33 Armor", "+9 Stamina", "+5 Intellect",
+    "Equip: Increases healing done by up to 8 and damage done by up to 3 for all magical spells and effects." }
+
+  -- Dungeon: the gate arms (Agility distinct tier 8 of 13).
+  local vK, rK, dK = V.evaluate(KHAN, GEMSHALE, l48("dungeon"), nil, "Shoulder", totals48())
+  print("F. dungeon Khan: " .. tostring(vK))
+  check(vK == "TRADE_OFF", "F. dungeon: Khan's Mantle stops at Trade-off (got "
+    .. tostring(vK) .. ")")
+  check(type(dK) == "table" and type(dK.mirrorFenced) == "table"
+      and type(dK.mirrorFenced.rankGate) == "table"
+      and dK.mirrorFenced.rankGate.gainWord == "Agility"
+      and dK.mirrorFenced.rankGate.tier == 8
+      and dK.mirrorFenced.rankGate.tiers == 13,
+    "F. dungeon: the gate records Agility at distinct tier 8 of 13")
+  local vC, rC, dC = V.evaluate(CAPE, CLOAK, l48("dungeon"), nil, "Back", totals48())
+  print("F. dungeon cape: " .. tostring(vC))
+  check(vC == "TRADE_OFF", "F. dungeon: Darktide Cape stops at Trade-off (got "
+    .. tostring(vC) .. ")")
+  check(type(dC) == "table" and type(dC.mirrorFenced) == "table"
+      and type(dC.mirrorFenced.rankGate) == "table"
+      and dC.mirrorFenced.rankGate.tier == 8 and dC.mirrorFenced.rankGate.tiers == 13,
+    "F. dungeon: the cape's gate is Agility at distinct tier 8 of 13")
+
+  -- Raid: Agility is distinct tier 7 of 14, half 7 — top half — so the gate
+  -- does NOT arm and both pairs still read UPGRADE. Pinned as the current
+  -- behaviour: Fix 1 does not fix Raid.
+  local vKR, rKR, dKR = V.evaluate(KHAN, GEMSHALE, l48("raid"), nil, "Shoulder", totals48())
+  print("F. raid Khan: " .. tostring(vKR))
+  check(vKR == "UPGRADE",
+    "F. raid: Khan's Mantle STILL reads Upgrade (Agility distinct tier 7 of 14, half 7) — got "
+    .. tostring(vKR))
+  local vCR = V.evaluate(CAPE, CLOAK, l48("raid"), nil, "Back", totals48())
+  print("F. raid cape: " .. tostring(vCR))
+  check(vCR == "UPGRADE", "F. raid: Darktide Cape STILL reads Upgrade (got "
+    .. tostring(vCR) .. ")")
+  check(not (type(dKR) == "table" and type(dKR.mirrorFenced) == "table"
+      and type(dKR.mirrorFenced.rankGate) == "table"),
+    "F. raid: no rankGate recorded — the gate never armed there")
+
+  -- Leveling: unchanged — Trade-off with the bottom-half line.
+  local vKL, rKL = V.evaluate(KHAN, GEMSHALE, l48("leveling"), nil, "Shoulder", totals48())
+  check(vKL == "TRADE_OFF", "F. leveling: Khan's Mantle is Trade-off (got "
+    .. tostring(vKL) .. ")")
+  check(type(rKL) == "string"
+      and rKL:find("ranks in the bottom half of this list", 1, true) ~= nil,
+    "F. leveling: the bottom-half line is the gate's (got " .. tostring(rKL) .. ")")
+  local vCL = V.evaluate(CAPE, CLOAK, l48("leveling"), nil, "Back", totals48())
+  check(vCL == "TRADE_OFF", "F. leveling: Darktide Cape is Trade-off (got "
+    .. tostring(vCL) .. ")")
+end
+
 print(("touchstone_mirror_tier_gate_spec: %d checks, %d failed")
   :format(checks, failed))
 os.exit(failed == 0 and 0 or 1)
