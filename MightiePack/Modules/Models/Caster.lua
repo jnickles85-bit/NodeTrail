@@ -48,7 +48,8 @@ end
 -- baseDmg60: representative L60 main nuke unbuffed average base damage.
 -- coeff: effective spell-power coefficient per cast.
 -- castTime: representative cast time in seconds.
--- critMult: effective spell crit damage multiplier (1.5 base; 2.0 with Ele Fury / Vengeance / Ice Shards / Ruin; ~2.05 Ignite).
+-- critMult: effective spell crit damage multiplier (1.5 base; 2.0 with Ele Fury /
+-- Vengeance / Ice Shards / Ruin / Pandemic 3/3 + Ruin 5/5; ~2.05 Ignite).
 -- dotFrac: fraction of DPS from DoT ticks/durations and channels, which haste
 -- does not speed (Affliction, Shadow). DoT ticks DO crit in Forever 1.60.1
 -- (Pandemic / Ruin), so crit applies to the whole mix (audit 2026-12-15, F-D1).
@@ -95,7 +96,14 @@ C.SPEC_PROFILES = {
       primarySchool = 6,
       schools = { ShadowPower = 1.00 },
       baseDmg60 = 560, coeff = 0.90, castTime = 2.5,
-      critMult = 1.55, dotFrac = 0.45, intPerCrit60 = 60.6,
+      -- critMult 2.00 (audit 2026-12-15, F-D1 R-1): the raid build runs
+      -- Pandemic 3/3 (doubles the crit bonus on Corruption, Bane of Agony,
+      -- Bane of Doom, Drain Soul, Drain Life, Siphon Life and Wrack) plus
+      -- Ruin 5/5 (Shadow Bolt / Immolate) — "make almost every crit deal
+      -- double damage" (captured Wowhead Affliction notes, 2026-11-11).
+      -- The old 1.55 was hidden behind the Classic DoT discount; with DoT
+      -- ticks critting it undervalued crit by roughly 45%.
+      critMult = 2.00, dotFrac = 0.45, intPerCrit60 = 60.6,
     },
     demonology = {
       primarySchool = 6,
@@ -141,7 +149,7 @@ C.PERTURB = {
   baseDmgScale  = 0.20, -- +/-20% representative spell base damage / rank spread
   critMultDelta = 0.15, -- +/-0.15 effective crit damage multiplier
   dotFracDelta  = 0.15, -- +/-0.15 haste-inert DoT/channel share on DoT-bearing specs
-  hasteEffLow   = 0.75, -- instant casts / DoT ticks partially reduce haste scaling
+  hasteEffLow   = 0.75, -- instant casts / GCD floor partially reduce haste scaling
   hasteEffHigh  = 1.00, -- pure cast-time scaling
   schoolDelta   = 0.15, -- +/-15% school split on multi-school casters
   levelScale    = 0.30, -- +/-30% sub-60 spell rank & Int->Crit extrapolation
@@ -466,7 +474,9 @@ local function computeOutput(cs, prof, ctx, d, p)
 
   -- Spell Haste factor — haste does not speed DoT ticks, DoT durations or
   -- channels, so the dotFrac share gets no haste scaling (captured Wowhead
-  -- Affliction notes, 2026-11-11).
+  -- Affliction notes, 2026-11-11; Wowhead, Warcraft Tavern and Mobalytics
+  -- agree). Conflict recorded, not adopted: Icy Veins' Destruction page says
+  -- haste shortens drain channels — this model follows Wowhead.
   local hastePct = (num(cs.haste) and cs.haste or 0) + d.dHastePct
   if hastePct < 0 then hastePct = 0 end
   local hasteEff = p.hasteEff or 0.90
