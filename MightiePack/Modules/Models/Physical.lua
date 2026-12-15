@@ -2,7 +2,7 @@
 --
 -- Phase 3 PR #1: extends Touchstone's finite-difference + parameter-uncertainty
 -- error-band methodology (Arbitration.lua) to Physical DPS across all 6 physical
--- classes (12 profiles):
+-- classes (11 profiles):
 --   * Warrior:  arms, fury
 --   * Paladin:  ret
 --   * Shaman:   enhancement
