@@ -17,7 +17,15 @@
 --   E. /up shadow — the printed report: total pairs, counts per context, the
 --      transition matrix, the first N moved pairs, the reset hint; the buffer is
 --      bounded; the arithmetic adds up; reset clears; the report survives a
---      reload (it lives in ChestAdvisorDB.shadow, the per-character save).
+--      reload (it lives in ChestAdvisorDB.shadow, the per-character save); the
+--      subword is case-insensitive (/up SHADOW, /up Shadow reset).
+--   F. A real ChestAdvisor.scan() records the pair through the wrapper.
+--   G. NO PER-PAIR CLIENT READ — with live-shape totals (no `tank` block, the
+--      shape ChestAdvisor._totals() returns on a live character) the shadow
+--      adds 0 client reads on a pair the shipped path already ran the model on
+--      (it reuses Tank._cachedTank), takes at most ONE snapshot per epoch on
+--      the pairs the shipped path does not model, and never re-reads on a
+--      failed snapshot.
 --
 -- The L48 character sheet is the S0 §7 one (the declared level-48 point from
 -- the S0 report §2): hpMax 15*190*(48/47), armor 3100*(48/47), defense 240,
@@ -415,8 +423,21 @@ has(cleared, "verdict shadow report cleared", "E3. /up shadow reset confirms")
 check(ChestAdvisorDB.shadow == nil, "E3. reset cleared ChestAdvisorDB.shadow")
 local empty = slash("shadow")
 has(empty, "no Prot Paladin pairs recorded yet", "E3. an empty report says so explicitly")
+has(empty, "the Protection profile only",
+  "E3. the empty report names its coverage (the Protection profile only, not Defensive/Offensive)")
 local bad = slash("shadow bogus")
 has(bad, "usage: /up shadow [reset]", "E3. an unknown word is refused with usage")
+-- L1: like every other /up subcommand, the word is case-insensitive.
+resetShadow()
+V.evaluate(KHAN, PURE_PADS, specFor("dungeon"), nil, "shoulders", totals48())
+local mixed = slash("Shadow")
+has(mixed, "pairs checked: 1", "E3. /up Shadow (mixed case) prints the report, not usage")
+check(mixed:find("usage:", 1, true) == nil, "E3. /up Shadow is not refused as usage")
+local upper = slash("SHADOW")
+has(upper, "pairs checked: 1", "E3. /up SHADOW (uppercase) prints the report")
+local mixedReset = slash("SHADOW RESET")
+has(mixedReset, "verdict shadow report cleared", "E3. /up SHADOW RESET clears the report")
+check(ChestAdvisorDB.shadow == nil, "E3. the case-insensitive reset cleared the store")
 
 -- E4: the ring buffer is bounded (the last S.LIMIT moved pairs) and the report
 -- shows the first S.PRINT_LIMIT of them.
@@ -579,6 +600,150 @@ do
       and shS.moved[#shS.moved].cand == "Khan's Mantle",
       "F. the scan's moved pair names the candidate item")
   end
+end
+
+-- ── G: live-shape totals add no client read per pair ────────────────
+-- The card's constraint: "no new API calls; reuse what evaluate already has".
+-- On a live character `ChestAdvisor._totals()` carries NO `tank` block (the
+-- S0 fixture above supplied one), so `Tank.judge` would call its own
+-- `Tank.ReadTotals` reader — ~9 client reads — on EVERY observed pair. The
+-- shadow must reuse the snapshot the model already took in this evaluate
+-- (`Tank._cachedTank`), or take at most ONE snapshot per epoch.
+do
+  local T2 = type(pkg) == "table" and type(pkg.Models) == "table" and pkg.Models.Tank or nil
+  check(type(T2) == "table" and type(T2.ReadTotals) == "function",
+    "G. the reloaded Tank model is reachable")
+  local reads = {}
+  local function bump(name) reads[name] = (reads[name] or 0) + 1 end
+  local function resetReads() for k in pairs(reads) do reads[k] = nil end end
+  local function totalReads() local n = 0 for _, v in pairs(reads) do n = n + v end return n end
+  -- The client the Tank reader reads, carrying the L48 sheet numbers (the
+  -- same values as totals48().tank), every call counted.
+  local rr = 48 / 47
+  UnitHealthMax = function() bump("UnitHealthMax") return 15 * 190 * rr end
+  UnitArmor = function() bump("UnitArmor") return 3100, 3100 * rr end
+  UnitLevel = function(unit) bump("UnitLevel") if unit == "player" then return 48 end end
+  UnitDefense = function() bump("UnitDefense") return 240, 0 end
+  GetDodgeChance = function() bump("GetDodgeChance") return 75 * rr / (20 * 48 / 60) end
+  GetParryChance = function() bump("GetParryChance") return 5 end
+  GetBlockChance = function() bump("GetBlockChance") return 5 end
+  GetShieldBlock = function() bump("GetShieldBlock") return 0.9 * 48 end
+  UnitHPPerStamina = function() bump("UnitHPPerStamina") return 15 end
+  local function liveTotals()
+    local t = totals48()
+    t.tank = nil
+    return t
+  end
+
+  -- G1. A pair the shipped path already runs the model on (pure-tank Mantle:
+  -- dungeon TRADE_OFF, raid UPGRADE): the shipped trade-off/veto call takes
+  -- the snapshot inside its own judge call; the shadow reuses it -> 0 reads.
+  for _, ctx in ipairs({ "dungeon", "raid" }) do
+    S2.reset()
+    T2._cachedTank = nil
+    S2.armed = false
+    resetReads()
+    local v0 = V2.evaluate(KHAN, PURE_PADS, specFor(ctx), nil, "shoulders", liveTotals())
+    local unarmed = totalReads()
+    check(unarmed > 0, "G1(" .. ctx .. "). the unarmed evaluate reaches the tank snapshot (got "
+      .. unarmed .. " reads)")
+    T2._cachedTank = nil
+    S2.armed = true
+    resetReads()
+    local v1 = V2.evaluate(KHAN, PURE_PADS, specFor(ctx), nil, "shoulders", liveTotals())
+    local armed = totalReads()
+    check(v1 == v0, "G1(" .. ctx .. "). the shipped word is unchanged with live-shape totals (got "
+      .. tostring(v1) .. " vs " .. tostring(v0) .. ")")
+    check(armed == unarmed, "G1(" .. ctx .. "). armed adds no client read to a pair the shipped"
+      .. " path already ran the model on (unarmed " .. unarmed .. ", armed " .. armed .. ")")
+    check(unarmed < 20, "G1(" .. ctx .. "). the unarmed pair takes ONE snapshot, not a re-read per"
+      .. " word (got " .. unarmed .. " reads)")
+    local cells = allCells()
+    local want = (ctx == "dungeon" and "TRADE_OFF" or "UPGRADE") .. "|" .. CORE_EVEN .. "=1"
+    check(#cells == 1 and cells[1] == want, "G1(" .. ctx .. "). the snapshot gives the priced core"
+      .. " verdict, not fallback — expected " .. want .. ", got " .. table.concat(cells, "; "))
+  end
+
+  -- G2. A pair the shipped path decides without the model (a worse belt ->
+  -- shipped NOT_UPGRADE): the first observed pair of an epoch takes ONE
+  -- snapshot; the next pair in the same epoch takes none.
+  local WORN_BELT = { "Sturdy Belt", "Soulbound", "Waist", "Leather", "60 Armor", "+10 Stamina" }
+  local CAND_BELT = { "Torn Belt", "Soulbound", "Waist", "Leather", "30 Armor", "+3 Stamina" }
+  -- The same pair with a supplied tank block (the S0 fixture shape): the
+  -- reference core verdict the snapshot path must match.
+  S2.reset()
+  T2._cachedTank = nil
+  S2.armed = true
+  V2.evaluate(CAND_BELT, WORN_BELT, specFor("dungeon"), nil, "waist", totals48())
+  local refCells = allCells()
+  -- Unarmed with live-shape totals: no model call, no snapshot.
+  S2.reset()
+  T2._cachedTank = nil
+  S2.armed = false
+  resetReads()
+  local vb0 = V2.evaluate(CAND_BELT, WORN_BELT, specFor("dungeon"), nil, "waist", liveTotals())
+  local beltBase = totalReads()
+  check(vb0 == "NOT_UPGRADE", "G2. the shipped word for the worse belt is NOT_UPGRADE (got "
+    .. tostring(vb0) .. ")")
+  check(ChestAdvisorDB.shadow == nil, "G2. the unarmed worse-belt call records nothing")
+  -- First armed pair of a fresh epoch: one snapshot on top of the shipped read.
+  T2._cachedTank = nil
+  S2.armed = true
+  resetReads()
+  local vb1 = V2.evaluate(CAND_BELT, WORN_BELT, specFor("dungeon"), nil, "waist", liveTotals())
+  local firstReads = totalReads()
+  check(vb1 == vb0, "G2. the shipped word is unchanged armed (got " .. tostring(vb1) .. ")")
+  check(firstReads == beltBase + 9,
+    "G2. the first observed pair of an epoch takes ONE tank snapshot on top of the shipped read"
+      .. " (base " .. beltBase .. ", armed " .. firstReads .. ", want base + 9)")
+  local beltCells = allCells()
+  check(#beltCells == 1 and refCells[1] == beltCells[1]
+    and beltCells[1] == "NOT_UPGRADE|" .. CORE_LOSS .. "=1",
+    "G2. the snapshot prices the pair exactly as a supplied tank block: NOT_UPGRADE -> net loss,"
+      .. " not fallback (got " .. table.concat(beltCells, "; ") .. ")")
+  check(type(ChestAdvisorDB.shadow) == "table" and ChestAdvisorDB.shadow.total == 1,
+    "G2. the first pair is recorded once")
+  -- Second pair in the same epoch: the snapshot is reused -> zero extra reads.
+  resetReads()
+  local vb2 = V2.evaluate(CAND_BELT, WORN_BELT, specFor("dungeon"), nil, "waist", liveTotals())
+  local secondReads = totalReads()
+  check(vb2 == vb0, "G2. the second pair's shipped word is unchanged (got " .. tostring(vb2) .. ")")
+  check(secondReads == beltBase,
+    "G2. the next pair in the same epoch adds NO client read (base " .. beltBase
+      .. ", got " .. secondReads .. ")")
+  local sh2 = ChestAdvisorDB.shadow
+  check(type(sh2) == "table" and sh2.total == 2 and sh2.byContext.dungeon == 2,
+    "G2. the second pair is recorded too (total 2, dungeon 2) — got "
+      .. tostring(type(sh2) == "table" and sh2.total))
+  -- No moved pair: both shipped and core are NOT_UPGRADE.
+  check(type(sh2) == "table" and sh2.movedTotal == 0 and #sh2.moved == 0,
+    "G2. a NOT_UPGRADE -> net loss pair is counted but not moved")
+
+  -- G3. When the tank read cannot answer (here hp is unreadable; in the client
+  -- that is combat with no cache, a secret value or an incomplete read), the
+  -- shadow attempts the snapshot ONCE and lets judge refuse — it never re-reads
+  -- inside the judge call too — and the pair records fallback.
+  UnitHealthMax = function() bump("UnitHealthMax") return nil end
+  S2.reset()
+  T2._cachedTank = nil
+  S2.armed = false
+  resetReads()
+  local vf0 = V2.evaluate(CAND_BELT, WORN_BELT, specFor("dungeon"), nil, "waist", liveTotals())
+  local failBase = totalReads()
+  T2._cachedTank = nil
+  S2.armed = true
+  resetReads()
+  local vf1 = V2.evaluate(CAND_BELT, WORN_BELT, specFor("dungeon"), nil, "waist", liveTotals())
+  local failReads = totalReads()
+  check(vf1 == vf0, "G3. the shipped word is unchanged when the tank read fails (got "
+    .. tostring(vf1) .. ")")
+  check(failReads == failBase + 9,
+    "G3. a failed snapshot is attempted ONCE per pair, not twice (base " .. failBase
+      .. ", armed " .. failReads .. ", want base + 9)")
+  local failCells = allCells()
+  check(#failCells == 1 and failCells[1] == "NOT_UPGRADE|NOT_UPGRADE" .. FB .. "=1",
+    "G3. no snapshot -> the shipped word, marked fallback (got "
+      .. table.concat(failCells, "; ") .. ")")
 end
 
 print(("touchstone_verdict_shadow_spec: %d checks, %d failed"):format(checks, failed))

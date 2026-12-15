@@ -18,8 +18,17 @@
 --   * The inputs are the ones `evaluate` already received — the candidate and
 --     equipped line lists, the spec (class / weightsKey / context / level) and
 --     the totals. The lines are read through the comparator's OWN parser
---     (`Verdict.statTable`, one parser in this repo); no tooltip read and no
---     client read is added here.
+--     (`Verdict.statTable`, one parser in this repo); no tooltip read is added
+--     here.
+--   * No per-pair client read either. The live `ChestAdvisor._totals()` snapshot
+--     carries no `tank` block, and `Tank.judge` would otherwise call
+--     `Tank.ReadTotals` — which out of combat re-reads ~9 client values on
+--     EVERY call (it caches only in combat). So the shadow hands judge a totals
+--     copy carrying the snapshot the model already took in this evaluate
+--     (`Tank._cachedTank`, filled by the shipped trade-off/veto call) — or,
+--     when there is none, ONE `Tank.ReadTotals(spec)` call whose result the
+--     model's own cache and events then serve for the rest of the epoch. See
+--     `withTankTotals` below.
 --   * The Tank model is the calculator (spec §5: `Tank.judge`). If it prices
 --     every moved word (its `judge` returns a verdict table — not a refusal
 --     such as `moves_unpriced`):
@@ -170,6 +179,50 @@ local function touch(sh)
   return sh
 end
 
+-- The Tank model, when loaded.
+local function tankModel()
+  local Models = type(pkg) == "table" and pkg.Models or nil
+  local Tank = type(Models) == "table" and Models.Tank or nil
+  if type(Tank) ~= "table" or type(Tank.judge) ~= "function" then return nil end
+  return Tank
+end
+
+--- A totals table the Tank model can price WITHOUT reading the client again.
+---
+--- The shadow must add no per-pair client read (card constraint: "no new API
+--- calls; reuse what evaluate already has"). `Tank.judge` -> `resolveTankTotals`
+--- calls `Tank.ReadTotals` whenever `totals.tank` is absent, and out of combat
+--- that reader re-reads ~9 client values on EVERY call (it serves its cache
+--- only in combat). So, before judging:
+---   * totals already carries a tank table  -> unchanged (no read);
+---   * the model already holds a snapshot   -> reuse `Tank._cachedTank` (the
+---     shipped trade-off arbitration / upgrade veto in this same evaluate took
+---     it, so this is the common case);
+---   * otherwise ask the model's own reader ONCE — it caches the snapshot in
+---     `Tank._cachedTank` and the model's own events (gear, level, stats,
+---     regen) invalidate it, so the rest of the epoch costs nothing.
+--- Returns a shallow copy of `totals` with `tank = snapshot`. When no snapshot
+--- can be had (in combat with no cache, an incomplete read), judge gets
+--- `tank = {}` so it refuses `incomplete_totals` instead of calling its reader
+--- a second time; a secret totals table is passed through untouched (judge
+--- refuses `secret_totals` before it would read).
+local function withTankTotals(spec, totals)
+  if type(totals) ~= "table" then return totals end
+  if totals.secret == true then return totals end
+  if type(totals.tank) == "table" then return totals end
+  local Tank = tankModel()
+  if Tank == nil or type(Tank.ReadTotals) ~= "function" then return totals end
+  local snap = Tank._cachedTank
+  if type(snap) ~= "table" then
+    local ok, res = pcall(Tank.ReadTotals, spec)
+    if ok and type(res) == "table" then snap = res end
+  end
+  local copy = {}
+  for k, v in pairs(totals) do copy[k] = v end
+  copy.tank = type(snap) == "table" and snap or {}
+  return copy
+end
+
 --- The core verdict for one pair (spec §1/§4/§5, A2/A3), pure.
 ---
 --- Returns { core, key, label, fallback, margin, band, why }:
@@ -185,14 +238,12 @@ function S.coreVerdict(candStats, eqStats, spec, totals, shipped)
     return { core = shipped, key = shipped, label = shipped .. S.FALLBACK_TAG,
              fallback = true, why = why }
   end
-  local Tank = type(pkg) == "table" and type(pkg.Models) == "table" and pkg.Models.Tank or nil
-  if type(Tank) ~= "table" or type(Tank.judge) ~= "function" then
-    return fallback("no_model")
-  end
+  local Tank = tankModel()
+  if Tank == nil then return fallback("no_model") end
   local ok, res, why, cause = pcall(Tank.judge,
     type(candStats) == "table" and candStats or {},
     type(eqStats) == "table" and eqStats or {},
-    spec, totals)
+    spec, withTankTotals(spec, totals))
   if not ok then return fallback("raise") end
   if type(res) ~= "table" then
     return fallback(type(cause) == "string" and cause or (type(why) == "string" and why or "refused"))
@@ -269,17 +320,20 @@ local function pct(x)
   return string.format("%+.2f%%", x * 100)
 end
 
+local EMPTY_REPORT = "verdict shadow: no Prot Paladin pairs recorded yet"
+  .. " — it records every armour pair Touchstone checks for a Protection paladin"
+  .. " on the Protection profile only (Protection Defensive and Protection"
+  .. " Offensive profiles record nothing)"
+
 --- The printed report: totals, per-context counts, the transition matrix and
 --- the first S.PRINT_LIMIT moved pairs. Plain text, one string.
 function S.report()
   local sh = store(false)
   if type(sh) ~= "table" then
-    return "verdict shadow: no Prot Paladin pairs recorded yet"
-      .. " — it records every armour pair Touchstone checks for a Protection paladin"
+    return EMPTY_REPORT
   end
   if type(sh.total) ~= "number" or sh.total <= 0 then
-    return "verdict shadow: no Prot Paladin pairs recorded yet"
-      .. " — it records every armour pair Touchstone checks for a Protection paladin"
+    return EMPTY_REPORT
   end
   sh = touch(sh)
   local total = sh.total
@@ -347,10 +401,13 @@ function S.reset()
   return true
 end
 
---- `/up shadow [reset]` — the command body the slash dispatch calls.
+--- `/up shadow [reset]` — the command body the slash dispatch calls. The
+--- subword is matched case-insensitively, like every other `/up` subcommand.
 function S.command(msg)
-  local rest = tostring(msg or ""):gsub("^%s*shadow%s*", ""):gsub("%s+$", "")
-  local w = rest:lower()
+  local rest = tostring(msg or ""):gsub("^%s+", "")
+  local word, tail = rest:match("^(%S+)%s*(.*)$")
+  if word ~= nil and word:lower() == "shadow" then rest = tail end
+  local w = rest:lower():gsub("%s+$", "")
   if w == "" then return true, S.report() end
   if w == "reset" then
     S.reset()
