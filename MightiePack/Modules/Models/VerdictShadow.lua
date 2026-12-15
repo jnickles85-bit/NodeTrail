@@ -51,6 +51,10 @@
 --   matrix[shipped][core]   transition counts (every cell adds up to total)
 --   moved                   ring buffer of the last S.LIMIT moved pairs
 --   movedTotal              moved pairs seen since the reset (>= #moved)
+--   reasons[why]            fallback pairs counted by why the model refused
+--                           (moves_unpriced, incomplete_totals, no_model, raise, ...)
+--   brackets[label]         { pairs, priced, fallback } per level bracket
+--                           (spec §2 edges, 1-9 .. 60; AM2 coverage)
 --
 -- `/up shadow` prints the report; `/up shadow reset` clears it.
 
@@ -83,6 +87,57 @@ local CORE_LABEL_ORDER = {
   "UPGRADE" .. S.FALLBACK_TAG,
   "NOT_UPGRADE" .. S.FALLBACK_TAG,
   "TRADE_OFF" .. S.FALLBACK_TAG,
+}
+
+-- The level brackets the by-bracket coverage section reports (spec §2, the
+-- FLB edges: the first bracket whose upTo >= level wins; 60 is its own bucket).
+-- A pair is filed by `spec.level`, the level the shipped spec was built for —
+-- no new client read. AM2 (spec §11): the sub-20 hole must be visible in the
+-- data, so the report names every bracket.
+S.BRACKETS = {
+  { label = "1-9",   upTo = 9 },
+  { label = "10-14", upTo = 14 },
+  { label = "15-19", upTo = 19 },
+  { label = "20-24", upTo = 24 },
+  { label = "25-29", upTo = 29 },
+  { label = "30-34", upTo = 34 },
+  { label = "35-39", upTo = 39 },
+  { label = "40-44", upTo = 44 },
+  { label = "45-49", upTo = 49 },
+  { label = "50-54", upTo = 54 },
+  { label = "55-59", upTo = 59 },
+  { label = "60",    upTo = 60 },
+}
+S.UNKNOWN_BRACKET = "unknown"
+local BRACKET_ORDER = {}
+for _, b in ipairs(S.BRACKETS) do BRACKET_ORDER[#BRACKET_ORDER + 1] = b.label end
+
+--- The bracket label for a character level, or nil when the level is not a
+--- number (the caller files that under S.UNKNOWN_BRACKET). A level past 60
+--- (the Classic cap) files under "60".
+function S.bracketFor(level)
+  if type(level) ~= "number" or level ~= level then return nil end
+  for _, b in ipairs(S.BRACKETS) do
+    if level <= b.upTo then return b.label end
+  end
+  return "60"
+end
+
+-- The fallback reasons the report lists first, in this order (the causes the
+-- Tank model's judge and the shadow's own guards produce). Any other reason a
+-- saved store carries is printed after these, sorted, so nothing is dropped.
+local REASON_ORDER = {
+  "moves_unpriced",
+  "incomplete_totals",
+  "secret_totals",
+  "no_totals",
+  "moves_nothing",
+  "not_tank_spec",
+  "no_output",
+  "no_model",
+  "raise",
+  "no_numbers",
+  "refused",
 }
 
 -- Weapon slots are not part of this report: they are Tier C (compareWeapon)
@@ -151,7 +206,8 @@ local function nameOf(lines)
 end
 
 local function emptyStore()
-  return { total = 0, byContext = {}, matrix = {}, moved = {}, movedTotal = 0 }
+  return { total = 0, byContext = {}, matrix = {}, moved = {}, movedTotal = 0,
+           reasons = {}, brackets = {} }
 end
 
 -- The store, created on the first recorded pair when `create` is true. A
@@ -175,6 +231,8 @@ local function touch(sh)
   if type(sh.byContext) ~= "table" then sh.byContext = {} end
   if type(sh.matrix) ~= "table" then sh.matrix = {} end
   if type(sh.moved) ~= "table" then sh.moved = {} end
+  if type(sh.reasons) ~= "table" then sh.reasons = {} end
+  if type(sh.brackets) ~= "table" then sh.brackets = {} end
   while #sh.moved > S.LIMIT do table.remove(sh.moved, 1) end
   return sh
 end
@@ -292,6 +350,23 @@ function S.observe(candidate, equipped, spec, apiBySide, slotWord, shipped, tota
   local core = S.coreVerdict(candStats, eqStats, spec, totals, shipped)
   sh.total = sh.total + 1
   sh.byContext[ctx] = (tonumber(sh.byContext[ctx]) or 0) + 1
+  -- Coverage by level bracket (AM2, spec §11): every recorded pair lands in
+  -- exactly one bucket, so the bracket counts add up to the total.
+  local level = type(spec.level) == "number" and spec.level or nil
+  local bracket = S.bracketFor(level) or S.UNKNOWN_BRACKET
+  local b = sh.brackets[bracket]
+  if type(b) ~= "table" then
+    b = { pairs = 0, priced = 0, fallback = 0 }
+    sh.brackets[bracket] = b
+  end
+  b.pairs = (tonumber(b.pairs) or 0) + 1
+  if core.fallback then
+    b.fallback = (tonumber(b.fallback) or 0) + 1
+    local why = type(core.why) == "string" and core.why or "refused"
+    sh.reasons[why] = (tonumber(sh.reasons[why]) or 0) + 1
+  else
+    b.priced = (tonumber(b.priced) or 0) + 1
+  end
   local row = sh.matrix[shipped]
   if type(row) ~= "table" then
     row = {}
@@ -347,6 +422,64 @@ function S.report()
     tonumber(sh.byContext.dungeon) or 0,
     tonumber(sh.byContext.raid) or 0)
   lines[#lines + 1] = string.format("moved: %d of %d", movedTotal, total)
+  -- Why the shadow fell back: only rows that actually happened.
+  lines[#lines + 1] = "fallback reasons:"
+  local reasons = type(sh.reasons) == "table" and sh.reasons or {}
+  local seenReason, anyReason = {}, false
+  local function reasonRow(why, n)
+    if type(n) == "number" and n > 0 then
+      lines[#lines + 1] = string.format("  %s: %d", why, n)
+      anyReason = true
+    end
+  end
+  for _, why in ipairs(REASON_ORDER) do
+    seenReason[why] = true
+    reasonRow(why, tonumber(reasons[why]))
+  end
+  local extraReasons = {}
+  for why in pairs(reasons) do
+    if not seenReason[why] and type(why) == "string" then extraReasons[#extraReasons + 1] = why end
+  end
+  table.sort(extraReasons)
+  for _, why in ipairs(extraReasons) do reasonRow(why, tonumber(reasons[why])) end
+  if not anyReason then lines[#lines + 1] = "  (none recorded)" end
+  -- Coverage by level bracket (AM2, spec §11): pairs, priced, fallback.
+  lines[#lines + 1] = "by bracket:"
+  local brackets = type(sh.brackets) == "table" and sh.brackets or {}
+  local anyBracket, seenBracket = false, {}
+  for label, b in pairs(brackets) do
+    if type(label) == "string" then
+      seenBracket[label] = true
+      if type(b) == "table" and (tonumber(b.pairs) or 0) > 0 then anyBracket = true end
+    end
+  end
+  if anyBracket then
+    lines[#lines + 1] = string.format("  %-8s %6s %7s %8s", "bracket", "pairs", "priced", "fallback")
+    local function bracketRow(label)
+      local b = brackets[label]
+      if type(b) ~= "table" then b = {} end
+      lines[#lines + 1] = string.format("  %-8s %6d %7d %8d", label,
+        tonumber(b.pairs) or 0, tonumber(b.priced) or 0, tonumber(b.fallback) or 0)
+    end
+    for _, label in ipairs(BRACKET_ORDER) do
+      seenBracket[label] = true
+      bracketRow(label)
+    end
+    if type(brackets[S.UNKNOWN_BRACKET]) == "table" then
+      seenBracket[S.UNKNOWN_BRACKET] = true
+      bracketRow(S.UNKNOWN_BRACKET)
+    end
+    local extraBrackets = {}
+    for label in pairs(brackets) do
+      if type(label) == "string" and not seenBracket[label] then
+        extraBrackets[#extraBrackets + 1] = label
+      end
+    end
+    table.sort(extraBrackets)
+    for _, label in ipairs(extraBrackets) do bracketRow(label) end
+  else
+    lines[#lines + 1] = "  (none recorded)"
+  end
   lines[#lines + 1] = "transition (shipped -> core verdict):"
   for _, shipped in ipairs(SHIPPED_ORDER) do
     local row = sh.matrix[shipped]
