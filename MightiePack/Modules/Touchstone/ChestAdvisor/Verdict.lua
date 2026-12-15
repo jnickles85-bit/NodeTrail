@@ -12143,6 +12143,35 @@ function Verdict.arbitrateModel(candStats, eqStats, spec, totals)
 	return nil
 end
 
+-- THE UPGRADE VETO (audit 2026-12-15, Fix 2). A model opts in with
+-- model.VETO_UPGRADE = true (Tank first). VETO ONLY: it may DEMOTE an
+-- order-walk Upgrade to Trade-off; it can never promote. It answers only
+-- when it priced EVERY word the pair moves — judge declines on an unpriced
+-- word (moves_unpriced) and then there is no vote — and only with a
+-- decisive result (judge's NOT_UPGRADE already means |margin| > band and
+-- > FLOOR; SIDEGRADE and UPGRADE return nothing here).
+-- SCOPE: this veto runs only in Verdict.evaluate's armour path. The weapon
+-- seam (the healer weapon rule further down this file) is NOT covered —
+-- weapons are out of scope for Fix 2 and still read as the weapon seam
+-- decides.
+function Verdict.modelVetoUpgrade(candStats, eqStats, spec, totals)
+	if type(totals) ~= "table" or type(Verdict.models) ~= "table" then return nil end
+	for _, model in ipairs(Verdict.models) do
+		if type(model) == "table" and model.ENABLED == true
+			and model.VETO_UPGRADE == true
+			and type(model.applies) == "function" and type(model.judge) == "function" then
+			local okA, applies = pcall(model.applies, spec)
+			if okA and applies == true then
+				local okJ, res = pcall(model.judge, candStats, eqStats, spec, totals)
+				if okJ and type(res) == "table" and res.state == "NOT_UPGRADE" then
+					return "NOT_UPGRADE", res.reason, res
+				end
+			end
+		end
+	end
+	return nil
+end
+
 function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals)
 	local function norm(side)
 		-- Returns: explicit (bool), canUse (nil|true|false), lines (nil|table)
@@ -12654,6 +12683,39 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 		-- The mark, beside the sentence: the window row's detail names
 		-- the same note from the detail, not from the prose.
 		if type(d) == "table" then d.healerHint = true end
+	end
+	-- THE MODEL VETO ON AN ORDER-WALK UPGRADE (audit 2026-12-15, Fix 2).
+	-- VETO ONLY: a model that sets VETO_UPGRADE (Tank first) may DEMOTE an
+	-- Upgrade to Trade-off when it priced every word the pair moves and its
+	-- answer is decisive. It can never promote, and a pair that moves a word
+	-- the model does not price gets no vote (judge declines).
+	if v == "UPGRADE" and type(totals) == "table"
+		and not Verdict.healingContext(spec_) then
+		local vv, vReason, vDetail = Verdict.modelVetoUpgrade(
+			candStats, eqStats, spec_, totals)
+		if vv == "NOT_UPGRADE" then
+			v = TRADE_OFF
+			-- The Trade-off line leads with the model's own reason
+			-- ("Trade-off — the tank model prices this swap as a survivability
+			-- loss (health, -6.05%)"), not the order walk's decided-by clause.
+			-- The model's driving term and margin ride in the parenthetical
+			-- when it gave them.
+			local why = "the tank model prices this swap as a survivability loss"
+			if type(vDetail) == "table" and type(vDetail.driving) == "string" then
+				local m = tonumber(vDetail.margin)
+				why = why .. " (" .. vDetail.driving
+					.. (m and (", " .. string.format("%+.2f%%", m * 100)) or "") .. ")"
+			end
+			r = "Trade-off — " .. why
+			d = (type(d) == "table") and d or {}
+			-- NOT d.arbitration: a table there with a string state flips the
+			-- renderer into the ARBITRATED branch (verdictLines) and words the
+			-- row as a model-decided Not an upgrade. The veto detail rides
+			-- under its own key so the Trade-off line renders as written.
+			d.veto = vDetail
+			d.upgradeVetoed = true
+			d.tradeOffText = r
+		end
 	end
 	-- The pool floor's attribution (Jeremy's display amendment, Dec 5,
 	-- 2026): when a floored pool DECIDED this verdict — ablating the
