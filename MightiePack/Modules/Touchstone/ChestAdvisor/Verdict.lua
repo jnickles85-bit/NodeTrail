@@ -12121,6 +12121,10 @@ end
 -- word (moves_unpriced) and then there is no vote — and only with a
 -- decisive result (judge's NOT_UPGRADE already means |margin| > band and
 -- > FLOOR; SIDEGRADE and UPGRADE return nothing here).
+-- SCOPE: this veto runs only in Verdict.evaluate's armour path. The weapon
+-- seam (the healer weapon rule further down this file) is NOT covered —
+-- weapons are out of scope for Fix 2 and still read as the weapon seam
+-- decides.
 function Verdict.modelVetoUpgrade(candStats, eqStats, spec, totals)
 	if type(totals) ~= "table" or type(Verdict.models) ~= "table" then return nil end
 	for _, model in ipairs(Verdict.models) do
@@ -12662,10 +12666,26 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 			candStats, eqStats, spec_, totals)
 		if vv == "NOT_UPGRADE" then
 			v = TRADE_OFF
-			r = tostring(r or "") .. " — the tank model prices this swap as a survivability loss"
+			-- The Trade-off line leads with the model's own reason
+			-- ("Trade-off — the tank model prices this swap as a survivability
+			-- loss (health, -6.05%)"), not the order walk's decided-by clause.
+			-- The model's driving term and margin ride in the parenthetical
+			-- when it gave them.
+			local why = "the tank model prices this swap as a survivability loss"
+			if type(vDetail) == "table" and type(vDetail.driving) == "string" then
+				local m = tonumber(vDetail.margin)
+				why = why .. " (" .. vDetail.driving
+					.. (m and (", " .. string.format("%+.2f%%", m * 100)) or "") .. ")"
+			end
+			r = "Trade-off — " .. why
 			d = (type(d) == "table") and d or {}
-			d.arbitration = vDetail
+			-- NOT d.arbitration: a table there with a string state flips the
+			-- renderer into the ARBITRATED branch (verdictLines) and words the
+			-- row as a model-decided Not an upgrade. The veto detail rides
+			-- under its own key so the Trade-off line renders as written.
+			d.veto = vDetail
 			d.upgradeVetoed = true
+			d.tradeOffText = r
 		end
 	end
 	-- The pool floor's attribution (Jeremy's display amendment, Dec 5,
