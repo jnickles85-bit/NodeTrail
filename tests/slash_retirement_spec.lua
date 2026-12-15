@@ -65,7 +65,7 @@ local function sortedKeys(tbl)
 end
 
 local actual = table.concat(sortedKeys(found), " ")
-local expected = "/chestadvice /mightiepack /mp /mpack /sf /statforge /touchstone /ts /up /upgrade"
+local expected = "/chestadvice /mightiepack /mp /mpack /otg /sf /statforge /touchstone /ts /up /upgrade"
 check(actual == expected,
   "the pack registers exactly the shipped alias set\n    expected: " .. expected
     .. "\n    actual:   " .. actual)
@@ -93,7 +93,7 @@ local function loadFile(path)
   check(ok, "load " .. path .. ": " .. tostring(e))
 end
 
-MightiePackDB = { modules = { Touchstone = true }, seen = { firstRun = true }, bugCount = 0 }
+MightiePackDB = { modules = { Touchstone = true, OnTheGrind = true }, seen = { firstRun = true }, bugCount = 0 }
 StatForgeDB = { ui = { scale = 1 }, firstUse = false }
 -- NodeTrail is NOT installed in this scenario: the retired commands must still
 -- answer sensibly rather than assuming it is there.
@@ -111,10 +111,18 @@ check(type(W) == "table", "the window exists")
 check(type(pkg.SlashAliases) == "table", "the pack publishes pkg.SlashAliases")
 local listed = {}
 for _, group in ipairs(pkg.SlashAliases or {}) do
-  check(type(group.tab) == "string" and W.TAB_LABELS[group.tab] ~= nil,
-    "alias group '" .. tostring(group.tab) .. "' names a tab that exists")
-  for _, alias in ipairs(group.aliases or {}) do
-    listed[alias] = group.tab
+  if group.window then
+    check(group.window == "onTheGrind" and type(pkg.OnTheGrindWindow) == "table",
+      "alias group '" .. tostring(group.window) .. "' names the On the Grind window")
+    for _, alias in ipairs(group.aliases or {}) do
+      listed[alias] = group.window
+    end
+  else
+    check(type(group.tab) == "string" and W.TAB_LABELS[group.tab] ~= nil,
+      "alias group '" .. tostring(group.tab) .. "' names a tab that exists")
+    for _, alias in ipairs(group.aliases or {}) do
+      listed[alias] = group.tab
+    end
   end
 end
 local listedKeys = table.concat(sortedKeys(listed), " ")
@@ -142,6 +150,8 @@ local families = {
     aliases = { "/up", "/upgrade", "/chestadvice", "/ts" } },
   { handlers = { "TOUCHSTONE" }, tab = "touchstone",
     aliases = { "/touchstone", "/sf", "/statforge" } },
+  { handlers = { "ONTHEGRIND" }, window = true, windowKey = "onTheGrind",
+    aliases = { "/otg" } },
 }
 local driven = 0
 for _, family in ipairs(families) do
@@ -150,27 +160,45 @@ for _, family in ipairs(families) do
     check(type(handler) == "function",
       "SlashCmdList." .. handlerName .. " is registered (the alias family is live)")
     if type(handler) == "function" then
-      -- Start CLOSED and on the other tab, so a handler that does nothing (or
-      -- toggles the wrong way) cannot pass by leaving the window where it was.
-      W.Open(family.tab == "settings" and "touchstone" or "settings")
-      W.Close()
-      check(not W.IsShown(), "precondition: the window is closed before driving " .. handlerName)
-      C.ClearChat()
-      local ok, err = pcall(handler, "")
-      driven = driven + 1
-      check(ok, "driving " .. handlerName .. " does not raise: " .. tostring(err))
-      check(W.IsShown(), handlerName .. " opens the window")
-      check(W.Current() == family.tab,
-        handlerName .. " reaches the " .. family.tab .. " tab (got "
-          .. tostring(W.Current()) .. ")")
-      for _, alias in ipairs(family.aliases) do
-        check(listed[alias] == family.tab,
-          alias .. " is listed as opening " .. family.tab)
+      if family.window then
+        local OW = pkg.OnTheGrindWindow
+        check(type(OW) == "table", "the On the Grind window exists")
+        if type(OW) == "table" then OW.Close() end
+        check(not (type(OW) == "table" and OW.IsShown()),
+          "precondition: the On the Grind window is closed before driving " .. handlerName)
+        C.ClearChat()
+        local ok, err = pcall(handler, "")
+        driven = driven + 1
+        check(ok, "driving " .. handlerName .. " does not raise: " .. tostring(err))
+        check(type(OW) == "table" and OW.IsShown(),
+          handlerName .. " opens the On the Grind window")
+        for _, alias in ipairs(family.aliases) do
+          check(listed[alias] == family.windowKey,
+            alias .. " is listed as opening " .. family.windowKey)
+        end
+      else
+        -- Start CLOSED and on the other tab, so a handler that does nothing (or
+        -- toggles the wrong way) cannot pass by leaving the window where it was.
+        W.Open(family.tab == "settings" and "touchstone" or "settings")
+        W.Close()
+        check(not W.IsShown(), "precondition: the window is closed before driving " .. handlerName)
+        C.ClearChat()
+        local ok, err = pcall(handler, "")
+        driven = driven + 1
+        check(ok, "driving " .. handlerName .. " does not raise: " .. tostring(err))
+        check(W.IsShown(), handlerName .. " opens the window")
+        check(W.Current() == family.tab,
+          handlerName .. " reaches the " .. family.tab .. " tab (got "
+            .. tostring(W.Current()) .. ")")
+        for _, alias in ipairs(family.aliases) do
+          check(listed[alias] == family.tab,
+            alias .. " is listed as opening " .. family.tab)
+        end
       end
     end
   end
 end
-check(driven == 3, "all three alias families were driven (got " .. driven .. ")")
+check(driven == 4, "all four alias families were driven (got " .. driven .. ")")
 
 -- ── The retired subcommand answers with a sentence, not usage text ────────
 W.Open("settings")
