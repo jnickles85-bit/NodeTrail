@@ -11,7 +11,7 @@
 -- Closed-form finite-difference spell throughput model:
 --   EffSP(T)     = spellPower + dSpellPower + dSpellDamage + sum(dSchool * schoolShare)
 --   HitDmg(T)    = baseDmg(level) + EffSP(T) * coeff
---   HitFactor(T) = clamp(100 - (baseMiss(ctx) - spellHit%), 1, 99) / 100
+--   HitFactor(T) = clamp(100 - (baseMiss(ctx) - spellHit%), 1, 100) / 100
 --                  (17% raid spell-hit cap vs L63 boss; 6% dungeon; 4% leveling)
 --   CritFactor(T)= 1 + (1 - dotFrac) * (critPct / 100) * (critMult - 1)
 --                  (Intellect adds dInt / intPerCrit to critPct; DoTs do not crit)

@@ -3,7 +3,7 @@
 -- Phase 3 PR #4: extends Touchstone's healer throughput arbitration across all
 -- 4 healer classes / 5 profiles and all levels 1..60, pricing Spell Crit,
 -- Spell Haste, MP5, Spirit, Intellect, Healing, and SpellPower:
---   * Paladin: holy (Illumination 60% crit mana refund)
+--   * Paladin: holy (Illumination 70% crit mana refund)
 --   * Shaman:  resto (Healing Wave / Chain Heal, MP5-heavy)
 --   * Druid:   resto (Healing Touch, Intensity in-combat Spirit regen)
 --   * Priest:  holy (Meditation + Spiritual Guidance Spirit->Healing), disc (Meditation)
@@ -536,6 +536,32 @@ end
 
 local function drivingTerm(cp, ep)
   local castsAxis = (cp.boundBy == "mana") and "mana" or "haste"
+  -- A REGIME CROSSING (boundBy changes between the two items) is not the old
+  -- axis: going mana-bound -> time-bound at zero haste raises the casts term
+  -- purely from mana and used to be labelled "haste". Decompose by the log
+  -- share each driver contributes across the crossing.
+  if cp.boundBy ~= ep.boundBy then
+    local function mag(a, b)
+      if type(a) ~= "number" or type(b) ~= "number" or a <= 0 or b <= 0 then
+        return nil
+      end
+      return math.abs(math.log(a / b))
+    end
+    local hasteShare = mag(cp.cTime, ep.cTime)
+    local manaShare
+    if cp.boundBy == "mana" then
+      manaShare = mag(cp.cMana, cp.cTime)
+    else
+      manaShare = mag(ep.cTime, ep.cMana)
+    end
+    if hasteShare ~= nil and manaShare ~= nil then
+      if hasteShare > manaShare then
+        castsAxis = "haste"
+      else
+        castsAxis = "mana"
+      end
+    end
+  end
   local axes = {
     { "healing",   math.abs(math.log(cp.healTerm / ep.healTerm)) },
     { "spell crit",math.abs(math.log(cp.critTerm / ep.critTerm)) },
