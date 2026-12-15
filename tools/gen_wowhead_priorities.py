@@ -379,6 +379,36 @@ def parse_cap(line: str, caps: dict, words: list[str]) -> dict:
         # else: unit cannot be read from the page; leave unmarked.
         return info
 
+    # ">440" / "(Otherwise)": a POST-CAP occurrence of a stat. It is an
+    # after-floor, never a fresh cap. "Defense (>440, Thick Hide)" ranks the
+    # stat above the cap and "Defense (Otherwise)" is the page's catch-all
+    # post-cap fallback; reading either through the page caps map (the old
+    # fall-through) stamped capValue 440 on it, and apply_second_caps then
+    # added afterValue 440 — a zero-width [440, 440] clamp window that priced
+    # the tier at nothing (Druid Feral Bear raid, audit 2026-12-14, F-01).
+    post_m = re.search(r">\s*(\d+(?:\.\d+)?)", line)
+    if post_m:
+        n = float(post_m.group(1))
+        span_has_pct = "%" in line[post_m.start(): post_m.end() + 2]
+        word = words[0] if words else None
+        if span_has_pct or word in PERCENT_UNIT_WORDS:
+            info["afterPercent"] = int(n) if n == int(n) else n
+        elif word in RAW_UNIT_WORDS:
+            info["afterValue"] = int(n) if n == int(n) else n
+            info["capUnit"] = "raw"
+        return info
+
+    if "otherwise" in lower:
+        # Catch-all post-cap fallback: floor it at the page cap for the word
+        # (raw for Defense), never a fresh cap.
+        cap = cap_from_map(words, caps, line)
+        if "capPercent" in cap:
+            info["afterPercent"] = cap["capPercent"]
+        elif "capValue" in cap:
+            info["afterValue"] = cap["capValue"]
+            info["capUnit"] = "raw"
+        return info
+
     # "until 11-12%" from gear + talents -> total 17% spell hit cap.
     if until_m or paren_m or capword_m:
         total = parse_total_spell_hit_percent(line, caps_blob)
@@ -698,6 +728,8 @@ def source_string(rec: dict) -> str:
             "The page is built from beta data and says the priority will shift once "
             "level 60 dungeon and raid gear is available. "
         )
+    if rec.get("crossCheck"):
+        bits.append(str(rec["crossCheck"]).strip() + " ")
     bits.append("Order-only; no invented numeric weights.")
     return "".join(bits)
 
@@ -1235,12 +1267,13 @@ HEADER = '''-- THE WEIGHTS. One order-only profile per class AND talent spec, ke
 -- DUNGEON CONTEXT (Mightie, Dec 13, 2026). A pack may also carry a
 -- nested `dungeon` order from data/dungeon_stat_priorities.json. It is
 -- in force when the Context setting is Dungeon, at any level; Raid, a
--- nil context and level-60 Leveling keep the Wowhead list. Only
--- Protection Paladin carries one today: no source publishes a
--- dungeon-only ordered list, so the record itself is the source of
--- record — the spec's Wowhead Balanced list adapted to level-62
--- dungeon bosses (Defense cap 435, melee Hit cap 6% total, spell Hit
--- to 11% total). A capped stat may stand twice on such a list, once to
+-- nil context and level-60 Leveling keep the Wowhead list. A pack may
+-- carry one for any spec today: no source publishes a dungeon-only
+-- ordered list, so the record itself is the source of record — the
+-- spec's Wowhead list adapted to level-62 dungeon bosses (Defense
+-- cap 435, melee Hit cap 6% total, spell Hit to 11% total), except
+-- the Druid Bear pair, whose dungeon orders are the Dec 13
+-- owner-adopted blend. A capped stat may stand twice on such a list, once to
 -- its cap and once after it; the walk clamps each swap by the window
 -- between the two positions, so movement that crosses the cap is
 -- judged at the pre-cap position and only movement wholly above the
