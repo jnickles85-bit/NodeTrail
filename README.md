@@ -124,6 +124,7 @@ registers `/touchstone`, `/sf`, and `/statforge` on one handler, and `/ts`,
 | `/up bagmark <on\|off>` | Green up-arrows on upgrades in your bags, the bank and quest rewards (default on) |
 | `/up reset` | Restore display defaults and clear a chosen Gear-for spec; does not clear `/up role` or the log |
 | `/up log` / `/up log clear` | Disagreement log (items you equipped that were not called an upgrade) |
+| `/up shadow` / `/up shadow reset` **(diag)** | Verdict-core shadow report for a Protection paladin: the core verdict beside the shipped one — totals, counts per context, transition matrix, moved pairs. Observation only; shipped verdicts never change (persisted per character; reset clears it) |
 | `/up rescan` | Re-scan bags now |
 | `/up probe` **(diag)** | Run the Phase D probes (read-only) |
 | `/up diag` **(diag)** | Write a SavedVariables + global diag record; print rows to chat |
@@ -179,6 +180,7 @@ MightiePack/Modules/Models/SpiritCal.lua
 MightiePack/Modules/Models/StatFocus.lua
 MightiePack/Modules/Models/Tank.lua
 MightiePack/Modules/Models/TooltipPhrasing.lua
+MightiePack/Modules/Models/VerdictShadow.lua
 MightiePack/Modules/OffSpec/Core.lua
 MightiePack/Modules/QuestRewards/Core.lua
 MightiePack/Modules/Sources/Core.lua
