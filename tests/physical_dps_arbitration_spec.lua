@@ -2,7 +2,7 @@
 -- Arbitration Model (MightiePack/Modules/Models/Physical.lua + Verdict.models seam).
 --
 -- Pins:
---   A. Profile coverage (all 6 physical classes / 12 profiles) & exclusion of tanks/casters/healers
+--   A. Profile coverage (all 6 physical classes / 11 profiles) & exclusion of tanks/casters/healers
 --   B. Finite-difference verdicts across Warrior, Ret Paladin, Enhancement Shaman,
 --      Feral Cat Druid, Combat Rogue, and BM Hunter (both P.judge and Verdict.evaluate)
 --   C. Cap breakpoints (2H Hit stops at 8%; DW Rogue Hit keeps value past 8%) & context flip
@@ -42,7 +42,7 @@ check(type(P) == "table" and pkg.Models.Physical == P, "setup: Physical model lo
 check(type(V.models) == "table" and #V.models >= 1, "setup: Physical model registers on Verdict.models")
 
 -- ═══════════════════════════════════════════════════════════════════════════════
--- A. PROFILE COVERAGE (12 PHYSICAL DPS PROFILES) & EXCLUSIONS
+-- A. PROFILE COVERAGE (11 PHYSICAL DPS PROFILES) & EXCLUSIONS
 -- ═══════════════════════════════════════════════════════════════════════════════
 local EXPECTED_PHYS = {
   { "WARRIOR", "arms" }, { "WARRIOR", "fury" },
