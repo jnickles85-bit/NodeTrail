@@ -221,6 +221,24 @@ check(type(rD) == "table" and rD.verdict == "TRADE_OFF",
   "D5. after the regen the link re-judges to TRADE_OFF (got "
   .. tostring(type(rD) == "table" and rD.verdict or rD) .. ")")
 
+-- D5n. The item-data arm is gated on a roll being on screen: item data
+-- arriving for an auction, a tooltip or a world drop is not a roll's
+-- business, and must schedule nothing and evict nothing.
+seedStale()
+judgeVerdict = "TRADE_OFF"
+timerQueue = {}
+_G.GroupLootFrame1 = nil
+check(fireEvent("GET_ITEM_INFO_RECEIVED", 3001, true),
+  "D5n-a. GET_ITEM_INFO_RECEIVED is still registered")
+check(#timerQueue == 0,
+  "D5n-b. with NO roll frame shown, no refresh is scheduled (got "
+  .. tostring(#timerQueue) .. ")")
+check(next(OS._evalCache) ~= nil,
+  "D5n-c. and the off-spec memo is left untouched")
+
+-- The real-gameplay shape for D6-D9: a roll frame IS on screen.
+_G.GroupLootFrame1 = { IsShown = function() return true end }
+
 -- D6. Item-data arrival evicts too, through the debounced path.
 seedStale()
 check(staleReplays(), "D6. the seeded stale entry replays before item data (control)")

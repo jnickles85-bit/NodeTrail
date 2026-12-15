@@ -45,6 +45,9 @@ local FALLBACK_LABELS = {
 -- so the match is deterministic.
 local REASON_MODELS = {
 	{ "physical DPS", "physical" },
+	-- Tank.lua states its model as "<ctx> tank survivability"; the older
+	-- "tanking" wording is kept for any reason line still using it.
+	{ "tank survivability", "tank" },
 	{ "tanking", "tank" },
 	{ "caster DPS", "caster" },
 }

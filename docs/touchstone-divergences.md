@@ -110,7 +110,7 @@ Consequences, stated plainly:
   `ChestAdvisor__ChestAdvisor.lua.patch` and cannot be absorbed by the seam as it
   stands. (The file's patch measures 1,185 added/removed lines in total; the
   registry, the engine, the fold and this toast block are what makes it the
-  largest of the ten.)
+  largest of the eleven.)
 
 If upstream ever lets a host *own* the toast rather than observe it, this section
 shrinks to the commands and the patch loses the block.
@@ -320,9 +320,11 @@ then points back at the compiled line and this entry goes).
 
 **What differs.** The three PALADIN Protection packs (`prot`, `prot_defensive`,
 `prot_offensive`) each carry a nested `dungeon` order, selected by
-`Verdict.dungeonListFor` when the Context setting is Dungeon, at any level. No
-other pack in the generated region has one, and upstream has no such
-selection: at the pin, Dungeon and Raid read the same endgame list. The
+`Verdict.dungeonListFor` when the Context setting is Dungeon, at any level. PR #316
+later extended explicit dungeon lists to all 33 specs (Protection
+Paladin's hand-tuned dungeon list below still stands as the owner-ruled
+one). Upstream has no such selection: at the pin, Dungeon and Raid read the
+same endgame list. The
 dungeon order is Wowhead's Balanced list (the pack's own endgame list, which
 the Raid context still reads) adapted to level-62 dungeon bosses: Stamina >
 Spell Power > Hit (to 6% total) > Defense (to 435) > Armor > Block Chance >
