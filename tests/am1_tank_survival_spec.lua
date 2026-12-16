@@ -25,12 +25,14 @@
 --   G. PERTURBATION — perturbing only the SoF constants moves the SP margin in
 --      the expected direction; a zero-word pair stays non-refused under every
 --      perturbation.
---   H. SHIPPED PATH + SHADOW — with `mode` omitted T.judge is today's model:
+--   H. SHIPPED PATH + AM1 — with `mode` omitted T.judge is today's model:
 --      SpellPower and AttackPower pairs still refuse moves_unpriced, S0's ten
 --      45-49 weights and the L48 pure-tank margins (Mantle +0.0938%, Cape
---      -0.7244% dungeon) are unchanged, VerdictShadow.coreVerdict prices an
---      SP-only pair and still falls back on the real L48 tooltip pairs (both
---      move Intellect, which remains refused — design §2.4).
+--      -0.7244% dungeon) are unchanged; with { am1 = true } the judge prices
+--      an SP-only / SP+Healing+SpellDamage pair and still refuses the real L48
+--      tooltip pairs (both move Intellect — design §2.4). (S2, card t_794d4051,
+--      retired the S1 shadow report these legs used to read; the authority's
+--      own legs live in touchstone_s2_tank_authority_spec.)
 --   I. READTOTALS — the snapshot gains optional spellPower / bonusHealing
 --      reads; a secret value leaves the field nil without refusing the snapshot.
 --
@@ -60,8 +62,6 @@ _G.Verdict = V
 local pkg = { Models = {} }
 local T = assert(loadfile(root .. "/MightiePack/Modules/Models/Tank.lua"))("MightiePack", pkg)
 check(type(T) == "table" and pkg.Models.Tank == T, "setup: Tank model loads")
-local S = assert(loadfile(root .. "/MightiePack/Modules/Models/VerdictShadow.lua"))("MightiePack", pkg)
-check(type(S) == "table" and type(S.coreVerdict) == "function", "setup: VerdictShadow loads")
 
 local AM1 = { am1 = true }
 
@@ -516,8 +516,10 @@ do
     "H. L48 Cape pure-tank dungeon margin shipped == -0.7244% (got "
       .. string.format("%.4f", rCape.byContext.dungeon.margin * 100) .. ")")
 
-  -- Shadow: the new pricing is reachable through coreVerdict (it passes { am1 = true }).
-  local function shadowTotals48()
+  -- AM1 pricing is reachable through the judge's fifth argument. (The S1
+  -- shadow report that used to stand here was retired by S2 — card t_794d4051;
+  -- the authority's own legs live in touchstone_s2_tank_authority_spec.)
+  local function am1Totals48()
     local lv, rr = 48, 48 / 47
     return { level = lv, hpPerStamina = 15, tank = {
       hpMax = 15 * 190 * rr, armor = 3100 * rr, defense = 5 * lv,
@@ -525,19 +527,19 @@ do
       blockValue = 0.9 * lv, hpPerStamina = 15, level = lv } }
   end
   local spec48d = specFor("PALADIN", "prot", 48, "dungeon")
-  local spOnly = S.coreVerdict({ SpellPower = 7 }, {}, spec48d, shadowTotals48(), "TRADE_OFF")
-  check(type(spOnly) == "table" and spOnly.fallback == false and type(spOnly.margin) == "number"
+  local spOnly = T.judge({ SpellPower = 7 }, {}, spec48d, am1Totals48(), AM1)
+  check(type(spOnly) == "table" and type(spOnly.margin) == "number"
     and spOnly.margin > 0,
-    "H. shadow coreVerdict prices an SP-only pair under AM1 (got "
-      .. tostring(spOnly and spOnly.core) .. " / fallback " .. tostring(spOnly and spOnly.fallback) .. ")")
-  local spHeal = S.coreVerdict({ SpellPower = 7, Healing = 8, SpellDamage = 3 }, {},
-    spec48d, shadowTotals48(), "TRADE_OFF")
-  check(type(spHeal) == "table" and spHeal.fallback == false and type(spHeal.margin) == "number"
+    "H. T.judge under AM1 prices an SP-only pair (got "
+      .. tostring(spOnly and spOnly.margin) .. ")")
+  local spHeal = T.judge({ SpellPower = 7, Healing = 8, SpellDamage = 3 }, {},
+    spec48d, am1Totals48(), AM1)
+  check(type(spHeal) == "table" and type(spHeal.margin) == "number"
     and spHeal.margin > 0,
-    "H. shadow coreVerdict prices the SP + Healing + SpellDamage pair under AM1")
+    "H. T.judge under AM1 prices the SP + Healing + SpellDamage pair")
 
   -- The real L48 tooltip pairs still move Intellect, which stays refused
-  -- (design §2.4; spec §12.2): the shadow still falls back on them.
+  -- (design §2.4; spec §12.2).
   local KHAN = { "Khan's Mantle", "Soulbound", "Shoulder", "Leather", "194 Armor",
     "+12 Agility", "Durability 50 / 50" }
   local PADS = { "Berylline Pads", "Soulbound", "Shoulder", "Cloth", "39 Armor",
@@ -553,14 +555,14 @@ do
   local eqM = V.statTable(PADS, "worn")
   local candC = V.statTable(CAPE, "candidate")
   local eqC = V.statTable(CLOAK, "worn")
-  local coreM = S.coreVerdict(candM, eqM, spec48d, shadowTotals48(), "TRADE_OFF")
-  local coreC = S.coreVerdict(candC, eqC, spec48d, shadowTotals48(), "TRADE_OFF")
-  check(coreM.fallback == true and coreM.why == "moves_unpriced",
-    "H. real-tooltip Mantle still falls back (Intellect refused), got "
-      .. tostring(coreM.core) .. " / " .. tostring(coreM.why))
-  check(coreC.fallback == true and coreC.why == "moves_unpriced",
-    "H. real-tooltip Cape still falls back (Intellect refused), got "
-      .. tostring(coreC.core) .. " / " .. tostring(coreC.why))
+  local resM, whyM, causeM = T.judge(candM, eqM, spec48d, am1Totals48(), AM1)
+  local resC, whyC, causeC = T.judge(candC, eqC, spec48d, am1Totals48(), AM1)
+  check(resM == nil and causeM == "moves_unpriced" and type(whyM) == "string",
+    "H. real-tooltip Mantle still refuses under AM1 (Intellect), got "
+      .. tostring(causeM) .. " / " .. tostring(whyM))
+  check(resC == nil and causeC == "moves_unpriced" and type(whyC) == "string",
+    "H. real-tooltip Cape still refuses under AM1 (Intellect), got "
+      .. tostring(causeC) .. " / " .. tostring(whyC))
 end
 
 -- ── I. ReadTotals optional spell-power reads ────────────────────────────────

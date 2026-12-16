@@ -43,6 +43,18 @@ local tankChunk = assert(loadfile(root .. "/MightiePack/Modules/Models/Tank.lua"
 local T = tankChunk("MightiePack", pkg)
 check(type(T) == "table" and pkg.Models.Tank == T, "setup: Tank model loads and attaches to pkg.Models")
 check(type(V.models) == "table" and #V.models >= 2, "setup: Tank model registers alongside Physical on Verdict.models")
+-- Card t_794d4051 (S2): the shipped stack also carries the threat model and
+-- the Tank authority that prices a Protection paladin's armour pairs through
+-- the two-axis gate. The authority module publishes itself on
+-- Verdict.tankAuthority and reads pkg.Models.Tank / pkg.Models.Threat, so it
+-- loads beside the models it calls.
+local threatChunk = assert(loadfile(root .. "/MightiePack/Modules/Models/Threat.lua"))
+local TH = threatChunk("MightiePack", pkg)
+check(type(TH) == "table" and pkg.Models.Threat == TH, "setup: Threat model loads and attaches to pkg.Models")
+local taChunk = assert(loadfile(root .. "/MightiePack/Modules/Models/TankAuthority.lua"))
+local TA = taChunk("MightiePack", pkg)
+check(type(TA) == "table" and pkg.Models.TankAuthority == TA and V.tankAuthority == TA,
+  "setup: TankAuthority loads and publishes on Verdict.tankAuthority")
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- A. PROFILE COVERAGE (8 TANK PROFILES) & EXCLUSIONS
@@ -130,13 +142,36 @@ do
   local vPP = V.evaluate(stam1, def15, spDef, nil, "Chest", tot)
   check(vPP == "NOT_UPGRADE", "B3. Prot Paladin +1 Stam vs +15 Def @410 => NOT_UPGRADE (got " .. tostring(vPP) .. ")")
 
-  -- Threat vs Survival (+24 Spell Power vs +10 Defense) MUST NOT be silently overwritten!
+  -- Card t_794d4051 (S2): this Prot paladin / "prot" pair is the Tank
+  -- authority's now. The control run (Verdict.tankAuthority = nil) is the
+  -- base answer the pre-S2 ladder gave: TRADE_OFF ("threat stat refused").
+  -- The authority prices BOTH axes — the survival axis under AM1 (the Seal
+  -- of Fury absorb prices the +24 spell damage, so it is no longer refused)
+  -- and the A7(b) threat axis (+2.4%, positive) — and the Balanced gate's
+  -- rule is "survival promotes; a decisive threat loss vetoes" — survival is
+  -- a decisive LOSS here (-1.3%), so the answer is NOT_UPGRADE with the
+  -- net-loss clause.
   local spPlate  = { "Spell Plate", "Plate", "600 Armor", "+15 Stamina",
     "Equip: Increases damage and healing done by magical spells and effects by up to 24." }
   local defPlate = { "Wall Plate",  "Plate", "600 Armor", "+15 Stamina", "Equip: Increased Defense +10." }
-  local vThreat = V.evaluate(spPlate, defPlate, spBal, nil, "Chest", tot)
-  check(vThreat == "TRADE_OFF",
-    "B3. Prot Paladin +24 SP vs +10 Def stays honest TRADE_OFF (threat stat refused; got " .. tostring(vThreat) .. ")")
+  local savedTA = V.tankAuthority
+  V.tankAuthority = nil
+  local vThreatBase, rThreatBase = V.evaluate(spPlate, defPlate, spBal, nil, "Chest", tot)
+  V.tankAuthority = savedTA
+  check(vThreatBase == "TRADE_OFF",
+    "B3. control (authority off): Prot Paladin +24 SP vs +10 Def is the base TRADE_OFF (got "
+      .. tostring(vThreatBase) .. ": " .. tostring(rThreatBase) .. ")")
+  local vThreat, rThreat, dThreat = V.evaluate(spPlate, defPlate, spBal, nil, "Chest", tot)
+  check(vThreat == "NOT_UPGRADE",
+    "B3. Prot Paladin +24 SP vs +10 Def is NOT_UPGRADE under the Tank authority (got "
+      .. tostring(vThreat) .. ": " .. tostring(rThreat) .. ")")
+  check(rThreat == "net loss (survival -1.3% · threat +2.4%)",
+    "B3. the reason is the posture gate's clause (got " .. tostring(rThreat) .. ")")
+  check(type(dThreat) == "table" and type(dThreat.tankAuthority) == "table"
+      and dThreat.tankAuthority.posture == "balanced"
+      and dThreat.tankAuthority.survival.state == "neg"
+      and dThreat.tankAuthority.threat.state == "pos",
+    "B3. the authority detail records Balanced, survival neg, threat pos")
 end
 
 -- 4. Feral Bear @420 Defense: +1 Stam vs +15 Def => NOT_UPGRADE; big Armor gain beats tiny Stam loss => UPGRADE

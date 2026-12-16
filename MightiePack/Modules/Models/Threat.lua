@@ -616,6 +616,16 @@ local function classifyWord(word, top)
   return "refused" -- unknown word: fail closed, never a silent zero
 end
 
+--- Public read of the same classification for one level (S2's A3 word walk):
+--- the bracket's top level is what `classifyWord` reads (Spirit/MP5 below 20).
+function T.wordClass(word, level)
+  local lv = num(level) and level or 60
+  local sheet = T.SHEETS[T.bracketFor(lv)]
+  local top = (sheet and num(sheet.top)) and sheet.top or lv
+  if type(word) ~= "string" then return nil end
+  return classifyWord(word, top)
+end
+
 local function delta(cand, eq, word)
   return (num(cand[word]) and cand[word] or 0) - (num(eq[word]) and eq[word] or 0)
 end
