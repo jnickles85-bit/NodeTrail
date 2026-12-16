@@ -670,6 +670,213 @@ do
     "G. Hit weight rises with the context cap (more room before the cap)")
 end
 
+-- ── H. The owner's 2026-12-15 sitting folded into the sheet (t_f43fe3d7) ────
+-- Record: 2026-12-15-a7b-measurement-record.md. Still shadow-only: no shipped
+-- verdict moves (Section A re-asserts that on load).
+do
+  local function ability(sheet, id)
+    for _, a in ipairs(sheet.abilities or {}) do
+      if a.id == id then return a end
+    end
+  end
+  local s4549 = T.SHEETS["45-49"]
+
+  -- §7.1 measured SP slopes (ΔSP = -8, tooltip integers, ±1/8 resolution).
+  local MEASURED_K = {
+    -- Consecration: the record's 0.375 per SP is PER 8 s CAST (tooltip
+    -- "additional 122 damage over 8 sec" moved 122 -> 119 at ΔSP -8); the
+    -- sheet's rate is 1 tick/s and k is per tick, so k = 0.375 / 8 =
+    -- 0.046875 (Vera review, PR #352 round 2).
+    consecration = 0.046875,  -- per cast 0.375 / 8 ticks
+    holy_strike_holy = 0.25,   -- 41-48 -> 39-46
+    holy_shield = 0.125,       -- per block 96 -> 95
+    seal_of_fury = 0.125,      -- swing 29 -> 28
+    judgement = 0.25,          -- Seal of Fury unleash 126-135 -> 124-133
+  }
+  for id, k in pairs(MEASURED_K) do
+    local a = ability(s4549, id)
+    check(a ~= nil, "H. 45-49 has ability " .. id)
+    if a then
+      check(near(a.k, k, 1e-12), "H. §7.1 " .. id .. " k = " .. tostring(k)
+        .. " (got " .. tostring(a.k) .. ")")
+      check(a.kState == "measured on live characters",
+        "H. " .. id .. " k carries A5's measured state (got " .. tostring(a.kState) .. ")")
+      check(a.kMeasuredByOwner == true,
+        "H. " .. id .. " k carries the measured-by-owner marker")
+      check(type(a.kTag) == "string" and a.kTag:find("1/8", 1, true) ~= nil,
+        "H. " .. id .. " k tag states the ±1/8 resolution")
+      check(a.baseState == "formula-derived from a declared sheet",
+        "H. " .. id .. " base stays formula-derived (declared)")
+    end
+  end
+  -- Rank bases stay declared (not promoted from the read's tooltip values).
+  check(ability(s4549, "consecration").base60 == 30
+    and ability(s4549, "holy_strike_holy").base60 == 93
+    and ability(s4549, "holy_shield").base60 == 136
+    and ability(s4549, "seal_of_fury").base60 == 35
+    and ability(s4549, "judgement").base60 == 60,
+    "H. rank bases (base60) remain the declared values")
+  -- Every bracket's sheet carries the same measured coefficients where the
+  -- ability exists.
+  for _, bk in ipairs(T.BRACKET_ORDER) do
+    for id, k in pairs(MEASURED_K) do
+      local a = ability(T.SHEETS[bk], id)
+      if a then
+        check(near(a.k, k, 1e-12), "H. " .. bk .. " " .. id .. " carries measured k " .. k)
+        check(a.kState == "measured on live characters",
+          "H. " .. bk .. " " .. id .. " k is stamped measured")
+      end
+    end
+  end
+  -- Unmeasured cells stay formula-derived.
+  for _, id in ipairs({ "white", "retribution_aura", "holy_strike_weapon",
+    "reckoning", "hammer" }) do
+    local a = ability(s4549, id)
+    check(a ~= nil and a.kState == "formula-derived from a declared sheet"
+      and a.baseState == "formula-derived from a declared sheet",
+      "H. unmeasured ability " .. id .. " cells stay formula-derived")
+  end
+
+  -- Sheet stamp: not upgraded to measured; measured cells carry the measured
+  -- state plus the measured-by-owner marker.
+  check(T.STAMP.state == "formula-derived from a declared sheet",
+    "H. stamp overall state stays formula-derived (never upgraded to measured)")
+  check(T.STAMP.measuredByOwner == true,
+    "H. stamp carries the measured-by-owner marker")
+  check(type(T.STAMP.measuredTag) == "string"
+    and T.STAMP.measuredTag:find("owner", 1, true) ~= nil
+    and T.STAMP.measuredTag:find("1/8", 1, true) ~= nil,
+    "H. stamp measuredTag names the owner and the ±1/8 resolution")
+  local cellSet = {}
+  for _, c in ipairs(T.STAMP.measuredCells or {}) do cellSet[c] = true end
+  for id in pairs(MEASURED_K) do
+    check(cellSet[id .. ".k"] == true, "H. stamp measuredCells lists " .. id .. ".k")
+  end
+  check(#(T.STAMP.measuredCells or {}) == 5,
+    "H. stamp lists exactly the five measured coefficient cells")
+
+  -- §7.7: the API does not fold healing into spell damage -> the reader adds
+  -- HEAL/3 as its own term; HEAL prices at 1/3 of SP.
+  local t4549 = T.weightTable("45-49")
+  check(near(t4549.contexts.dungeon.Healing, t4549.contexts.dungeon.SpellPower / 3, 1e-12),
+    "H. §7.7: HEAL prices at 1/3 of SP (SP_eff = raw SpellDamage + HEAL/3)")
+
+  -- Consecration per-tick conversion (Vera review, PR #352 round 2): the
+  -- record measures 0.375 per SP per 8 s CAST; rate is 1 tick/s, so the
+  -- sheet's per-tick k = 0.375 / 8 = 0.046875. Pinned probe at the 45-49
+  -- reference: Consecration ~17.4% of TPS, dungeon SP weight ~0.000866.
+  local consecPin = ability(s4549, "consecration")
+  check(type(consecPin) == "table" and consecPin.rate == 1.0,
+    "H. Consecration rate is 1 tick/s")
+  check(near(consecPin.k, 0.046875, 1e-12),
+    "H. Consecration k is per tick 0.046875 (got " .. tostring(consecPin.k) .. ")")
+  check(near(consecPin.k * 8, 0.375, 1e-12),
+    "H. Consecration k x 8 ticks = the measured 0.375 per cast (got "
+      .. tostring(consecPin.k * 8) .. ")")
+  local refProbe = T.judge({ SpellPower = 1 }, {}, l48Spec, l48Totals)
+  check(type(refProbe) == "table" and type(refProbe.terms) == "table",
+    "H. 45-49 reference verdict exposes per-ability threat terms")
+  if type(refProbe) == "table" and type(refProbe.terms) == "table" then
+    local tot = 0
+    for _, v in pairs(refProbe.terms) do tot = tot + v end
+    local share = (refProbe.terms.consecration or 0) / tot
+    check(tot > 0 and near(share, 0.1738, 0.0005),
+      "H. 45-49 Consecration is ~17.4% of TPS (got "
+        .. string.format("%.2f%%", share * 100) .. ")")
+  end
+  check(near(t4549.contexts.dungeon.SpellPower, 0.000866, 5e-7),
+    "H. 45-49 dungeon SP weight is ~0.000866 (got "
+      .. tostring(t4549.contexts.dungeon.SpellPower) .. ")")
+
+  -- §7.2 Consecration ticks can crit — owner-reported / community source, NOT
+  -- client-measured: tagged unverified, crit active in the formula, and the
+  -- no-crit alternative perturbed into the band.
+  local consec = ability(s4549, "consecration")
+  check(consec.crit == true, "H. §7.2 Consecration crit is enabled")
+  check(consec.critType == "spell", "H. §7.2 Consecration is spell-tagged")
+  check(consec.critState == "unverified",
+    "H. §7.2 Consecration crit is tagged unverified (got "
+      .. tostring(consec.critState) .. ")")
+  check(type(consec.critTag) == "string"
+    and consec.critTag:find("owner-reported", 1, true) ~= nil
+    and consec.critTag:find("community source", 1, true) ~= nil
+    and consec.critTag:find("not client-measured", 1, true) ~= nil,
+    "H. §7.2 Consecration crit tag is owner-reported / community source, not client-measured")
+  check(consec.kState == "measured on live characters",
+    "H. the Consecration coefficient is measured while its crit stays unverified")
+
+  local pairCrit = { Crit = 14 }
+  local withCrit = T.judge(pairCrit, {}, l48Spec, l48Totals)
+  local savedCrit = consec.crit
+  consec.crit = false
+  local withoutCrit = T.judge(pairCrit, {}, l48Spec, l48Totals)
+  consec.crit = savedCrit
+  check(type(withCrit) == "table" and type(withoutCrit) == "table"
+    and withCrit.margin > withoutCrit.margin,
+    "H. §7.2 Consecration takes the crit factor in the formula ("
+      .. tostring(withCrit and withCrit.margin) .. " vs "
+      .. tostring(withoutCrit and withoutCrit.margin) .. ")")
+  check(type(withCrit) == "table" and type(withoutCrit) == "table"
+    and math.abs(withCrit.margin - withoutCrit.margin) <= withCrit.band + 1e-12,
+    "H. §7.2 the no-crit alternative is carried inside the produced band")
+  local pNames = T.perturbationNames("45-49", "dungeon")
+  local hasConsecNoCrit = false
+  for _, n in ipairs(pNames or {}) do
+    if n:find("Consecration crit excluded", 1, true) ~= nil then hasConsecNoCrit = true end
+  end
+  check(hasConsecNoCrit,
+    "H. §7.2 band sheet includes the Consecration-crit-excluded perturbation")
+  local lowNames = T.perturbationNames("10-14", "dungeon")
+  local lowHas = false
+  for _, n in ipairs(lowNames or {}) do
+    if n:find("Consecration crit excluded", 1, true) ~= nil then lowHas = true end
+  end
+  check(type(lowNames) == "table" and lowHas == false,
+    "H. §7.2 no Consecration before 20 -> no Consecration-crit perturbation")
+
+  -- §7.3 Agility does NOT feed spell crit: AGI is a melee-crit channel only.
+  for _, a in ipairs(s4549.abilities) do
+    if a.crit then
+      check(a.critType == "melee" or a.critType == "spell",
+        "H. §7.3 crit-able ability " .. a.id .. " declares a crit channel")
+    end
+  end
+  check(ability(s4549, "judgement").critType == "spell"
+    and ability(s4549, "consecration").critType == "spell",
+    "H. §7.3 Judgement and Consecration are the spell-tagged crit abilities")
+  for _, id in ipairs({ "white", "holy_strike_weapon", "holy_strike_holy",
+    "seal_of_fury", "reckoning", "hammer" }) do
+    check(ability(s4549, id).critType == "melee",
+      "H. §7.3 " .. id .. " is melee-tagged")
+  end
+  -- Behaviour: +20 Agi (1% melee crit) must be worth less threat than +14
+  -- Crit rating (1% merged crit, which also raises spell crit). If AGI fed
+  -- spell crit the two margins would be identical.
+  local agi20 = T.judge({ Agility = 20 }, {}, l48Spec, l48Totals)
+  local crit14 = T.judge({ Crit = 14 }, {}, l48Spec, l48Totals)
+  check(type(agi20) == "table" and type(crit14) == "table",
+    "H. §7.3 Agi and Crit pairs both judge")
+  if type(agi20) == "table" and type(crit14) == "table" then
+    check(agi20.margin > 0, "H. §7.3 AGI still has a melee-crit threat channel")
+    check(agi20.margin < crit14.margin,
+      "H. §7.3 +20 Agi (melee crit only) is worth less than +14 Crit rating (merged) ("
+        .. tostring(agi20.margin) .. " vs " .. tostring(crit14.margin) .. ")")
+    check(not near(agi20.margin, crit14.margin, 1e-9),
+      "H. §7.3 AGI does not feed spell crit: the Agi and Crit margins differ")
+  end
+  local row = t4549.contexts.dungeon
+  check(row.Agility > 0 and row.Crit > 0 and 20 * row.Agility < 14 * row.Crit,
+    "H. §7.3 weight table: 20 Agi < 14 Crit rating (spell crit excludes AGI)")
+
+  -- §7.10 Shieldsworn / BLOCK (block value) stays threat-zero, confirmed.
+  local zv = T.judge({ Block = 20 }, {}, l48Spec, l48Totals)
+  check(type(zv) == "table" and zv.margin == 0 and zv.state == "neu",
+    "H. §7.10 BLOCK (block value) stays threat-zero with Shieldsworn")
+  local hs = ability(s4549, "holy_shield")
+  check(hs ~= nil and hs.threatMult == 1.20 and near(hs.k, 0.125, 1e-12),
+    "H. §7.10 Holy Shield stays a flat-damage +20% threat term (no block value)")
+end
+
 if failed == 0 then
   print(string.format("threat_arbitration_spec: %d check(s), 0 failed", checks))
   print("threat_arbitration_spec: ok")

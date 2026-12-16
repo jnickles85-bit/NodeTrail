@@ -18,7 +18,10 @@
 --   SP_eff      = SPOW + SPHOLY + SpellDamage + HEAL / 3
 --   AP          = 2 x STR + AP_gear
 --   mainDPS     = WDN + AP / 14
---   crit%       = base + gearCRIT + AGI / agiPerCrit + INT / intPerCrit(level)
+--   critMelee%  = base + gearCRIT + AGI / agiPerCrit + INT / intPerCrit(level)
+--   critSpell%  = base + gearCRIT + INT / intPerCrit(level)
+--                 (§7.3, owner 2026-12-15: Agility feeds MELEE crit only —
+--                  spell-tagged abilities take no AGI/agiPerCrit term)
 --   hit%        = gearHIT + talent precision
 --   blockEvents = min(blockChance% x incomingSwingsPerSec, HS_charges / HS_duration)
 --   Threat      = SUM_abilities rate_a x hit_a(hit%, ctx) x crit_a(crit%)
@@ -29,16 +32,25 @@
 -- The unit of the per-bracket table is:
 --   "% of the reference character's TPS per +1 tooltip point".
 --
--- DECLARED SHEET (design §4.1-§4.2, §7.1-§7.14). Every per-ability coefficient,
--- rank base and reference weapon below is DECLARED, not measured on Forever
--- (open question §7.1: only Holy Light r5 has a measured Forever coefficient,
--- and it disagrees with era). The sheet is stamped
+-- DECLARED SHEET (design §4.1-§4.2, §7.1-§7.14). The reference character, rank
+-- bases, rotation rates and reference weapon below are DECLARED. Five
+-- spell-power coefficients were MEASURED BY THE OWNER in the 2026-12-15
+-- in-game sitting (record `2026-12-15-a7b-measurement-record.md`: ΔSP = -8,
+-- tooltip integers, ±1/8 resolution). Consecration's measured 0.375 is PER
+-- 8 s CAST ("additional 122 damage over 8 sec" moved 122 -> 119 at ΔSP -8);
+-- the sheet's rate is 1 tick/s and k is PER TICK, so k = 0.375 / 8 =
+-- 0.046875 per tick (Vera review, PR #352 round 2). The other four:
+-- Holy Strike additional Holy 0.25, Holy Shield per block 0.125, Seal of Fury
+-- swing 0.125, Seal of Fury unleash (Judgement) 0.25. Those cells carry A5's
+-- measured state plus the measured-by-owner marker; everything else stays
+-- `formula-derived from a declared sheet`. The sheet's overall stamp stays
 --   state = "formula-derived from a declared sheet", verified = false
 -- and the band is produced by perturbing the declared numbers (§4.6): every
 -- k_a +-25%, every base_a +-15%, critMult +-0.2, every rotation rate +-25%,
 -- incomingSwingsPerSec +-25%, Holy Shield charges +-1, sub-60 Int->crit level
--- scaling +-30%, the disputed Consecration spell-hit segment, and the
--- contested dungeon spell-hit cap (6% vs 11%).
+-- scaling +-30%, the disputed Consecration spell-hit segment, the contested
+-- dungeon spell-hit cap (6% vs 11%), and the owner-reported (not
+-- client-measured) Consecration-crit alternative (crit excluded).
 --
 -- THE WORD CLASSES (design §3):
 --   PRICED   SpellPower, HolyPower, SpellDamage, Healing (1/3 of SP),
@@ -63,19 +75,53 @@
 -- missing block-chance read fall back to the declared reference sheet — they
 -- never call the client.
 --
--- OPEN QUESTIONS carried as `unverified` (no invented precision):
---   §7.1 per-spell coefficients / rank bases; §7.2 Consecration tick crit
---   (declared crit=false, and its spell-hit segment is inside the band);
---   §7.3 Agi->crit (declared 20 Agi = 1% flat, unverified); §7.4 Holy Strike's
---   weapon part (declared physical, the Holy part carries RF); §7.5 dungeon
---   spell-hit 11% declared, 6% perturbed into the band; §7.6 the 60 row is
---   unverified (no measured L60 threat anchor); §7.7 SP_eff double-count (the
---   live totals read is treated as SPOW and HEAL/3 is added only for the pair
---   delta — the reference stores SPOW 159 / SpellDamage 0); §7.8 the mana
---   sub-model is a declared `manaSecure` boolean only (Spirit/MP5 refused
---   below 20-24, zero above; Int's mana channel off); §7.10 Shieldsworn / block
---   value zero is provisional; §7.11 Expertise/Haste still refused (no keys);
---   §7.12 the perturbation list above is the declared band sheet.
+-- OPEN QUESTIONS carried as `unverified` / settled by the owner's 2026-12-15
+-- in-game sitting (no invented precision):
+--   §7.1 SETTLED (measured, ±1/8) for the five coefficients above; rank bases
+--        stay declared (the read's tooltip bases differ from the declared
+--        ones, so they are NOT promoted). Seal of Righteousness swing 0.125 /
+--        unleash 0.375 were measured but SoR is not in the reference rotation
+--        (design §2.1: the tank seal is Seal of Fury). Consecration's base
+--        (48 over 8 s) did not move with SP in the read -> kept declared and
+--        flagged. The mana shift (Consecration 173->320, Holy Strike 15->17)
+--        was resolved as Holy Conduit + Benediction in Holy spec before the
+--        respec, not a rank change -> all six slopes stand.
+--   §7.2 Consecration ticks CAN crit — owner-reported / community source,
+--        NOT client-measured: crit=true tagged `unverified`, and the no-crit
+--        alternative is perturbed into the band.
+--   §7.3 SETTLED (owner): Agility does NOT feed spell crit. AGI is a melee-crit
+--        channel only; spell-tagged abilities (Judgement, Consecration) take
+--        base + gear CRIT + INT/intPerCrit with no AGI/agiPerCrit term.
+--        Melee-tagged abilities keep the declared formula (Int's melee
+--        participation is left as previously declared, not measured).
+--   §7.4 Holy Strike's weapon part (declared physical, the Holy part carries
+--        RF); §7.5 dungeon spell-hit 11% declared, 6% perturbed into the band.
+--   §7.5a the stock character sheet shows NO Hit line ("not shown"); the
+--        disputed spell-hit 6% vs 11% stays inside the band as declared.
+--   §7.6 the 60 row is unverified (no measured L60 threat anchor).
+--   §7.7 SETTLED by the owner's unequip test: the API does NOT fold HEAL/3 into
+--        GetSpellBonusDamage (weapon tooltip carried +27 damage / +80 healing;
+--        ΔD 27, ΔH 80) -> SP_eff = raw SpellDamage + HEAL/3 stands.
+--   §7.8 the mana sub-model is a declared `manaSecure` boolean only (Spirit/MP5
+--        refused below 20-24, zero above; Int's mana channel off).
+--   §7.10 Shieldsworn (Rank 1/1 passive, owner tooltip read 2026-12-15): Holy
+--        Strike cooldown -4 s (10 s -> 6 s, measured); Holy Strike strikes
+--        with the shield, triggering Shield Specialization / an active Holy
+--        Shield without consuming charges, and allowing the paladin to block
+--        spells for 6 s. Block value is NOT converted to damage -> BLOCK
+--        (block value) stays threat-zero, CONFIRMED for the threat axis. The
+--        sheet does not model the cooldown change; new channels noted and not
+--        priced here: a per-Holy-Strike Holy Shield proc (6 s) and a
+--        spell-block survival channel the survival model lacks.
+--   R-1 Seal of Fury absorb (owner / community summary, not client-measured
+--        beyond the tooltip): 100% of the swing's Holy damage since the Dec 7
+--        hotfix, scaling with SP through that swing (measured swing k =
+--        0.125/SP); bonus healing does NOT inflate it; a shield is required;
+--        each landed melee swing that triggers the Seal's Holy damage builds
+--        the shield. Not a threat term in this model (the amount banked per
+--        swing is tagged declared); the survival model does not price it yet.
+--   §7.11 Expertise/Haste still refused (no keys); §7.12 the perturbation list
+--        above is the declared band sheet.
 --
 -- The per-bracket reference character (design §4.2) is the owner's live L47
 -- read scaled by level/47: Int 130, Spirit 95, Healing 200, SpellPower 159,
@@ -96,7 +142,18 @@ T.REGISTERED_WITH_VERDICT = false
 T.FLOOR = 0.005 -- A2 gain floor: Upgrade iff net > max(band, 0.5%)
 T.UNIT = "% of the reference character's TPS per +1 tooltip point"
 
+-- A5's three-state words (spec A5) and the owner-measurement marker.
+local STATE_MEASURED = "measured on live characters"
+local STATE_DECLARED = "formula-derived from a declared sheet"
+local STATE_UNVERIFIED = "unverified"
+local MEASURED_BY_OWNER = "measured by owner — in-game sitting 2026-12-15, tooltip integers, ±1/8 resolution"
+
 -- A5's three-state stamp. Every sheet carries this exact table.
+-- MIXED SHEET (card t_f43fe3d7): the sheet's overall state stays
+-- `formula-derived from a declared sheet` (never upgraded to measured); the
+-- cells the owner measured carry `measured on live characters` plus the
+-- measured-by-owner marker (per-ability `kState`/`kMeasuredByOwner`/`kTag`),
+-- and unmeasured cells stay formula-derived.
 T.STAMP = {
   state = "formula-derived from a declared sheet",
   verified = false,
@@ -106,8 +163,18 @@ T.STAMP = {
     "formula-derived from a declared sheet",
     "unverified",
   },
-  source = "A7(b) design §4.2-§4.4; owner L47 live read [C7] scaled x level/47",
-  note = "coefficients, rank bases and the reference weapon are declared, not measured on Forever",
+  measuredByOwner = true,
+  measuredTag = MEASURED_BY_OWNER,
+  measuredCells = {
+    "consecration.k", "holy_strike_holy.k", "holy_shield.k",
+    "seal_of_fury.k", "judgement.k",
+  },
+  declaredCells = {
+    "all rank bases", "all rotation rates", "reference pools",
+    "reference weapon", "talent profiles",
+  },
+  source = "A7(b) design §4.2-§4.4; owner L47 live read [C7] scaled x level/47; owner in-game measurement sitting 2026-12-15",
+  note = "spell-power coefficients measured by the owner (±1/8 resolution); Consecration's measured slope is per 8 s cast (0.375/SP) and is converted to the sheet's per-tick k (0.375/8 = 0.046875 at 1 tick/s); rank bases, rotation rates, reference pools and weapon remain declared; Consecration tick crit is owner-reported / community source — not client-measured (unverified, carried in the band)",
 }
 
 if type(pkg) == "table" then
@@ -121,7 +188,7 @@ T.HIT_RATING_PER_PCT = 10
 T.CRIT_RATING_PER_PCT = 14
 T.BLOCK_RATING_PER_PCT = 5
 T.DEFENSE_BLOCK_PCT = 0.04 -- Tank.lua: +0.04% block chance per available roll
-T.AGI_PER_CRIT = 20        -- 20 Agi = 1% crit [C5]; flat, §7.3 unverified
+T.AGI_PER_CRIT = 20        -- 20 Agi = 1% crit [C5]; melee-crit channel only (§7.3)
 T.INT_PER_CRIT60 = 59.5    -- pack's intPerCrit60 law (Caster/Healer); L48 ~= 47.6
 T.CRIT_MULT = 2.0          -- declared, §4.3; perturbed +-0.2
 T.RF_MULT = 1.80           -- Righteous Fury, Dec 7 hotfix [C4]; +80%
@@ -260,6 +327,12 @@ T.REFERENCE = {
 -- are not listed. `improvedRighteousFuryThreatBonus = 0` is deliberate: the
 -- Classic +50% threat talent is gone on Forever (it is damage reduction only,
 -- design §2.3). Reckoning is what gives BlockChance a sub-40 threat value.
+-- §7.10 Shieldsworn (Rank 1/1 passive, owner tooltip read 2026-12-15) is
+-- deliberately NOT a per-bracket talent field here: the sheet does not model
+-- its Holy Strike cooldown -4 s (10 s -> 6 s) or the per-Holy-Strike Holy
+-- Shield / Shield Specialization proc and 6 s spell-block survival channel.
+-- Those channels are recorded in the ABILITY_DEFS comments and the header;
+-- block value is not converted to damage, so BLOCK stays threat-zero.
 local TALENT_BY_BRACKET = {
   ["1-4"]   = { precision = 0, ironCreed = 0, reckoning = 0, shieldSpecialization = 0, redoubt = 0, righteousFury = false, holyShield = false, hammerOfTheRighteous = false },
   ["5-9"]   = { precision = 0, ironCreed = 0, reckoning = 0, shieldSpecialization = 0, redoubt = 0, righteousFury = false, holyShield = false, hammerOfTheRighteous = false },
@@ -298,7 +371,7 @@ local ABILITY_DEFS = {
   {
     id = "white", label = "white swings", unlockTop = 1,
     base60 = 0, k = 0, rateKind = "swing",
-    hitType = "melee", crit = true, holy = false,
+    hitType = "melee", crit = true, critType = "melee", holy = false,
     weaponKind = "white", weaponM = 1, threatMult = 1,
   },
   -- Retribution Aura: flat Holy damage to attackers, rank 5 = 30 vs 20 [S: C1];
@@ -308,66 +381,121 @@ local ABILITY_DEFS = {
     base60 = 30, k = 0, rateKind = "incoming",
     hitType = "none", crit = false, holy = true, threatMult = 1,
   },
-  -- Holy Strike (unlock 6): "40% weapon damage plus an additional 81-105 Holy"
-  -- [S: C1]. Declared physical (no RF) for the weapon part (answers §7.4 by
-  -- declaration); the Holy part averages 81-105 = 93.
+  -- Holy Strike (unlock 6): "43% weapon damage plus an additional 41-48 as
+  -- Holy damage" (owner tooltip, Rank 6 at L48, 2026-12-15). Declared physical
+  -- (no RF) for the weapon part (answers §7.4 by declaration); the Holy part's
+  -- rank base stays declared (base60 93, from the client-read 81-105).
+  -- §7.10 Shieldsworn (Rank 1/1 passive, at 40 per the leveling note; owner
+  -- tooltip read 2026-12-15): Holy Strike cooldown -4 s (10 s -> 6 s measured)
+  -- and it strikes with the shield, triggering Shield Specialization / an
+  -- active Holy Shield without consuming charges and allowing the paladin to
+  -- block spells for 6 s. NOT modelled here: rotation rates stay declared and
+  -- the cooldown change is not applied; the new channels are noted (a
+  -- per-Holy-Strike Holy Shield proc, a spell-block survival channel the
+  -- survival model lacks). Block value is NOT converted to damage.
   {
     id = "holy_strike_weapon", label = "Holy Strike (weapon part)", unlockTop = 6,
     base60 = 0, k = 0, rate = 1 / 12,
-    hitType = "melee", crit = true, holy = false,
+    hitType = "melee", crit = true, critType = "melee", holy = false,
     weaponKind = "hs", weaponM = 0.40, threatMult = 1, ironCreed = true,
   },
   {
     id = "holy_strike_holy", label = "Holy Strike (Holy part)", unlockTop = 6,
-    base60 = 93, k = 0.10, rate = 1 / 12,
-    hitType = "melee", crit = true, holy = true, threatMult = 1, ironCreed = true,
+    base60 = 93, k = 0.25, rate = 1 / 12,
+    kState = STATE_MEASURED, kMeasuredByOwner = true, kTag = MEASURED_BY_OWNER,
+    baseState = STATE_DECLARED,
+    hitType = "melee", crit = true, critType = "melee", holy = true, threatMult = 1, ironCreed = true,
   },
-  -- Seal of Fury (unlock 10): 35 Holy on a landed melee swing [S: C1/C2];
-  -- declared 0.10 SP coefficient from "Seals scale with Spell Power" [S: C5, §7.4].
+  -- Seal of Fury (unlock 10): 29 Holy on a landed melee swing at Rank 5 / L48
+  -- (owner tooltip, 2026-12-15); the SP coefficient is the measured swing
+  -- slope 0.125 (29 -> 28 at ΔSP -8, ±1/8, owner sitting 2026-12-15); the
+  -- rank base stays declared (base60 35).
+  -- R-1 (owner / community summary, not client-measured beyond the tooltip):
+  -- while a shield is equipped each landed melee swing that triggers this
+  -- Seal's Holy damage also builds an absorb shield equal to 100% of the
+  -- Holy damage dealt (Dec 7 hotfix); it scales with SP through this swing
+  -- (measured swing k = 0.125), bonus healing does NOT inflate it, a shield is
+  -- required, and the amount banked per swing is tagged declared. The absorb
+  -- is a survival channel, not a threat term here (design §7.14 / R-1).
   {
     id = "seal_of_fury", label = "Seal of Fury", unlockTop = 10,
-    base60 = 35, k = 0.10, rateKind = "swing",
-    hitType = "melee", crit = true, holy = true, threatMult = 1,
+    base60 = 35, k = 0.125, rateKind = "swing",
+    kState = STATE_MEASURED, kMeasuredByOwner = true, kTag = MEASURED_BY_OWNER,
+    baseState = STATE_DECLARED,
+    hitType = "melee", crit = true, critType = "melee", holy = true, threatMult = 1,
   },
-  -- Judgement (unlock 10): ranged hit since the Nov 11 hotfix [S: C5]; base and
-  -- 0.30 SP coefficient are declared, unverified (§7.1).
+  -- Judgement (unlock 10): ranged hit since the Nov 11 hotfix [S: C5]. The
+  -- tooltip carries no numbers (seal-dependent); the SP coefficient is the
+  -- measured Seal of Fury unleash slope 0.25 (126-135 -> 124-133 at ΔSP -8,
+  -- ±1/8, owner sitting 2026-12-15). The rank base stays declared (base60 60).
+  -- §7.3: a spell-tagged ability (spell crit, not melee crit).
   {
-    id = "judgement", label = "Judgement", unlockTop = 10,
-    base60 = 60, k = 0.30, rate = 1 / 10,
-    hitType = "ranged", crit = true, holy = true, threatMult = 1,
+    id = "judgement", label = "Judgement (Seal of Fury unleash)", unlockTop = 10,
+    base60 = 60, k = 0.25, rate = 1 / 10,
+    kState = STATE_MEASURED, kMeasuredByOwner = true, kTag = MEASURED_BY_OWNER,
+    baseState = STATE_DECLARED,
+    hitType = "ranged", crit = true, critType = "spell", holy = true, threatMult = 1,
   },
-  -- Consecration (unlock 20): one tick/s, declared base 30 and 0.15 coefficient;
-  -- crit=false (answers §7.2 by declaration) and its spell-hit tagging is the
-  -- disputed segment carried inside the band (§7.5).
+  -- Consecration (unlock 20): one tick/s, 8 ticks per 8 s cast. The measured
+  -- tooltip delta is PER CAST ("additional 122 damage over 8 sec" moved
+  -- 122 -> 119 at ΔSP -8, ±1/8, owner sitting 2026-12-15): 0.375 per SP per
+  -- cast. The sheet's k is PER TICK (the formula multiplies k by rate =
+  -- 1 tick/s), so k = 0.375 / 8 = 0.046875 per tick. Entering 0.375 per tick
+  -- made an 8 s cast deal 8x the measured slope (Vera review, PR #352 round
+  -- 2). The SP coefficient is measured; the rank base stays declared
+  -- (base60 30 is per tick: 24/tick at L48 = 192 over 8 s ~ tooltip 170).
+  -- FLAG: the tooltip base (48 over 8 s) did not move with SP in the read,
+  -- so it stays declared and is NOT promoted to measured.
+  -- §7.2: ticks CAN crit — owner-reported / community source, NOT
+  -- client-measured: crit=true tagged `unverified`, and the no-crit
+  -- alternative is perturbed into the band. Its spell-hit tagging is the
+  -- disputed segment carried inside the band (§7.5a). The mana shift across
+  -- the sitting (173 -> 320) was resolved as Holy Conduit + Benediction in
+  -- Holy spec, not a rank change -> the slope stands.
   {
     id = "consecration", label = "Consecration", unlockTop = 20,
-    base60 = 30, k = 0.15, rate = 1.0,
-    hitType = "spell", crit = false, holy = true, threatMult = 1,
+    base60 = 30, k = 0.046875, rate = 1.0,
+    kState = STATE_MEASURED, kMeasuredByOwner = true, kTag = MEASURED_BY_OWNER,
+    baseState = STATE_DECLARED,
+    hitType = "spell", crit = true, critType = "spell",
+    critState = STATE_UNVERIFIED,
+    critTag = "owner-reported / community source — not client-measured",
+    holy = true, threatMult = 1,
   },
   -- Reckoning: 40% chance at 5/5 = 8%/rank after a melee block [S: C1/C2];
   -- the reason BlockChance has a sub-40 threat value (AM3).
   {
     id = "reckoning", label = "Reckoning", unlockTop = 15,
     base60 = 0, k = 0, rateKind = "reckon",
-    hitType = "melee", crit = true, holy = false,
+    hitType = "melee", crit = true, critType = "melee", holy = false,
     weaponKind = "swing", weaponM = 1, threatMult = 1,
   },
   -- Hammer of the Righteous (unlock 40): Holy damage = 3x main-hand DPS [S: C1/C2].
   {
     id = "hammer", label = "Hammer of the Righteous", unlockTop = 40,
     base60 = 0, k = 0, rate = 1 / 6,
-    hitType = "melee", crit = true, holy = true,
+    hitType = "melee", crit = true, critType = "melee", holy = true,
     weaponKind = "hammer", weaponM = 3, threatMult = 1,
   },
   -- Holy Shield (unlock ~40): 110-221 per block (client-read), Dec 7 -18% cut
   -- -> declared average ~136; +20% threat [S: C2/C12], 4 charges / 10 s.
-  -- Declared no hit roll (block damage; §7.5) and crit=false; 0.05 SP declared.
+  -- Declared no hit roll (block damage; §7.5) and crit=false. Measured SP
+  -- coefficient 0.125 per block (96 -> 95 at ΔSP -8, ±1/8, owner sitting
+  -- 2026-12-15); the rank base stays declared. Block value is flat-vs-BV
+  -- confirmed NOT converted to damage by Shieldsworn (§7.10) -> BLOCK stays
+  -- threat-zero.
   {
     id = "holy_shield", label = "Holy Shield", unlockTop = 40,
-    base60 = 136, k = 0.05, rateKind = "block",
+    base60 = 136, k = 0.125, rateKind = "block",
+    kState = STATE_MEASURED, kMeasuredByOwner = true, kTag = MEASURED_BY_OWNER,
+    baseState = STATE_DECLARED,
     hitType = "none", crit = false, holy = true, threatMult = 1.20,
   },
 }
+-- Measured by the owner but NOT in the reference rotation (design §2.1): the
+-- tank seal is Seal of Fury. Seal of Righteousness swing k = 0.125 (23-65 ->
+-- 22-64 at ΔSP -8) and unleash k = 0.375 (167-178 -> 164-175), ±1/8, owner
+-- sitting 2026-12-15. SoR stays out of the rotation until confirmed.
 
 local function buildSheet(key, top)
   local tal = TALENT_BY_BRACKET[key]
@@ -380,6 +508,13 @@ local function buildSheet(key, top)
       local a = {}
       for k, v in pairs(def) do a[k] = v end
       a.base = (def.base60 or 0) * (top / 60)
+      -- Per-cell A5 states: only cells the owner measured carry the measured
+      -- state + measured-by-owner marker; every other cell stays declared
+      -- (spec A5; card t_f43fe3d7).
+      a.kState = def.kState or STATE_DECLARED
+      a.baseState = def.baseState or STATE_DECLARED
+      a.rateState = def.rateState or STATE_DECLARED
+      if a.critState == nil then a.critState = STATE_DECLARED end
       abilities[#abilities + 1] = a
     end
   end
@@ -635,11 +770,20 @@ local function computeThreat(snap, sheet, ctx, d, p)
   local agiPerCrit = sheet.agiPerCrit or T.AGI_PER_CRIT
   if agiPerCrit < 1 then agiPerCrit = 1 end
 
-  local critPct = (snap.crit or 0)
+  -- §7.3 (owner 2026-12-15): Agility feeds MELEE crit only. Spell-tagged
+  -- abilities (Judgement, Consecration) take base + gear crit + Int; the
+  -- AGI/agiPerCrit term is not a spell-crit channel. The merged gear crit stat
+  -- and Int count for spells; melee-tagged abilities keep the declared formula.
+  local critBase = (snap.crit or 0)
     + ((d.dCritRating or 0) / T.CRIT_RATING_PER_PCT)
-    + (((snap.agility or 0) + (d.dAgi or 0)) / agiPerCrit)
-    + (((snap.intellect or 0) + (d.dInt or 0)) / intPerCrit)
-  if critPct < 0 then critPct = 0 elseif critPct > 100 then critPct = 100 end
+  local intCritTerm = ((snap.intellect or 0) + (d.dInt or 0)) / intPerCrit
+  local agiCritTerm = ((snap.agility or 0) + (d.dAgi or 0)) / agiPerCrit
+  local function clampPct(v)
+    if v < 0 then return 0 elseif v > 100 then return 100 end
+    return v
+  end
+  local meleeCritPct = clampPct(critBase + agiCritTerm + intCritTerm)
+  local spellCritPct = clampPct(critBase + intCritTerm)
   local critMult = p.critMult or sheet.critMult or T.CRIT_MULT
   if critMult < 1 then critMult = 1 end
 
@@ -707,7 +851,13 @@ local function computeThreat(snap, sheet, ctx, d, p)
     end
 
     local critFactor = 1.0
-    if a.crit then critFactor = 1.0 + (critPct / 100) * (critMult - 1.0) end
+    if a.crit then
+      local critPct = (a.critType == "spell") and spellCritPct or meleeCritPct
+      critFactor = 1.0 + (critPct / 100) * (critMult - 1.0)
+      -- §7.2: the no-crit alternative for Consecration (owner-reported,
+      -- not client-measured) is perturbed into the band.
+      if p.consecrationNoCrit and a.id == "consecration" then critFactor = 1.0 end
+    end
 
     local base = a.base or 0
     if p.baseScale ~= nil then
@@ -783,6 +933,15 @@ local function buildPerturbations(sheet, ctx)
     add("Int->crit level scaling -30%", { intCritScale = 1 - P.intCrit })
   end
   add("Consecration spell-hit segment excluded", { consecrationNoHit = true })
+  -- §7.2: Consecration tick crit is owner-reported / community source, not
+  -- client-measured — the no-crit alternative stays inside the band.
+  for _, a in ipairs(sheet.abilities) do
+    if a.id == "consecration" and a.crit then
+      add("Consecration crit excluded (owner-reported, not client-measured)",
+        { consecrationNoCrit = true })
+      break
+    end
+  end
   if ctx.key == "dungeon" then
     add("dungeon spell-hit cap 6%", { spellDungeonCap = 6 })
   end
@@ -865,6 +1024,23 @@ local function validSheet(sheet)
     if not num(ref[f]) then return false end
   end
   return true
+end
+
+--- The declared band perturbation names for one bracket x context (design
+--- §4.6 / §7.12). A pure read of the declared sheet: the band is the max
+--- spread over these perturbations, so naming them makes the band sheet
+--- inspectable (and lets a spec pin that the Consecration-crit alternative is
+--- carried inside it).
+function T.perturbationNames(bracketKey, contextKey)
+  local sheet = T.SHEETS[bracketKey]
+  if not validSheet(sheet) then return nil end
+  local ctx = T.CONTEXTS[contextKey or "dungeon"]
+  if ctx == nil then return nil end
+  local names = {}
+  for _, item in ipairs(buildPerturbations(sheet, ctx)) do
+    names[#names + 1] = item.name
+  end
+  return names
 end
 
 --- The declared reference character snapshot for a bracket (no client read).
