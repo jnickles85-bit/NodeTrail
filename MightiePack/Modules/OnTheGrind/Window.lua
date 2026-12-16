@@ -366,6 +366,11 @@ local function buildOptions(f)
       onSelect = function(entry)
         if type(entry) == "table" and type(entry.value) == "string" then
           O.Settings().priceSource = entry.value
+          -- Live switch: a running session adopts the new source and its
+          -- entries are re-valued immediately ("on the go" — owner's test).
+          if O.IsRunning() then
+            O.RepriceSession(entry.value)
+          end
           W.Refresh()
         end
       end,

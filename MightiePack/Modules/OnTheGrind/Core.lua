@@ -459,8 +459,30 @@ function O.SaveSession()
   end
 
   local id = existingRecord and existingRecord.id or (hist.nextSessionID or 1)
+  -- Entries are copied, not shared: a later live reprice of the open session
+  -- must never rewrite a saved history record's values.
   local lootCopy = {}
-  for i, e in ipairs(loot) do lootCopy[i] = e end
+  for i, e in ipairs(loot) do
+    if type(e) == "table" then
+      local bonusIds, modifiers = {}, {}
+      for j, v in ipairs(e.bonusIds or {}) do bonusIds[j] = v end
+      for j, v in ipairs(e.modifiers or {}) do modifiers[j] = v end
+      lootCopy[i] = {
+        itemID = e.itemID,
+        itemLink = e.itemLink,
+        itemName = e.itemName,
+        itemLevel = e.itemLevel,
+        quality = e.quality,
+        quantity = e.quantity,
+        unitValue = e.unitValue,
+        value = e.value,
+        time = e.time,
+        source = e.source,
+        bonusIds = bonusIds,
+        modifiers = modifiers,
+      }
+    end
+  end
 
   local record = {
     id = id,
@@ -503,8 +525,28 @@ function O.New()
 end
 
 -- ── Loot processing (LAR pipeline: filter -> price -> value -> ledger) ────
---- The one entry point every loot source funnels into. `source` is nil for
---- the player's own loot or a label ("Profession" for crafts).
+--- The one pricing rule, shared by loot intake and a live reprice: ask the
+--- session's effective source, then LAR's fallback — a source with no price
+--- for a non-poor item falls back to the Blizzard vendor sell price. Always a
+--- non-negative integer number of copper.
+local function priceFor(itemID, quality, info, sourceKey)
+  local ps = pkg.OnTheGrindPriceSources
+  local unit = 0
+  if type(ps) == "table" and type(ps.GetValue) == "function" then
+    unit = ps.GetValue(itemID, sourceKey) or 0
+  end
+  if unit <= 0 and (tonumber(quality) or 0) > 0 then
+    unit = (info and info.sell) or 0
+    if unit <= 0 and type(ps) == "table" and type(ps.VendorValue) == "function" then
+      unit = ps.VendorValue(itemID) or 0
+    end
+  end
+  if unit < 0 then unit = 0 end
+  return math.floor(unit)
+end
+
+--- The one loot entry point every loot source funnels into. `source` is nil
+--- for the player's own loot or a label ("Profession" for crafts).
 function O.HandleItemLooted(itemLink, itemID, quantity, source)
   local s = O.current
   if not s then return false end
@@ -533,21 +575,7 @@ function O.HandleItemLooted(itemLink, itemID, quantity, source)
   end
 
   local sourceKey = O.EffectiveSourceKey(s.settings and s.settings.priceSource)
-  local ps = pkg.OnTheGrindPriceSources
-  local unit = 0
-  if type(ps) == "table" and type(ps.GetValue) == "function" then
-    unit = ps.GetValue(itemID, sourceKey) or 0
-  end
-  -- LAR's fallback: a price source with no price for a non-poor item falls
-  -- back to the Blizzard vendor sell price.
-  if unit <= 0 and quality > 0 then
-    unit = (info and info.sell) or 0
-    if unit <= 0 and type(ps) == "table" and type(ps.VendorValue) == "function" then
-      unit = ps.VendorValue(itemID) or 0
-    end
-  end
-  if unit < 0 then unit = 0 end
-  unit = math.floor(unit)
+  local unit = priceFor(itemID, quality, info, sourceKey)
   local value = unit * quantity
 
   local parsed = O.ParseItemLink(itemLink)
@@ -621,6 +649,41 @@ function O.HandleMoneyMessage(msg)
   local copper = O.StringToMoney(msg)
   if copper <= 0 then return false end
   s.currencyLooted = (s.currencyLooted or 0) + copper
+  refreshWindow()
+  return true
+end
+
+-- ── Live price-source switch ──────────────────────────────────────────────
+--- The price source setting changed while a session is open: the session
+--- adopts the new source and every loot entry is re-valued by the same rule
+--- that admitted it (priceFor: effective source -> vendor fallback). Entries
+--- keep their quantity, time, link and provenance; the quality filter and
+--- blacklist are intake rules and are NOT re-applied. History is never
+--- touched. No open session -> false, nothing changes.
+function O.RepriceSession(preferredKey)
+  local s = O.current
+  if not s then return false end
+  local settings = O.Settings()
+  local key = preferredKey or settings.priceSource
+  local effective = O.EffectiveSourceKey(key)
+  s.settings = s.settings or {}
+  s.settings.priceSource = key
+
+  local liv = 0
+  for _, e in ipairs(s.loot or {}) do
+    local info = getItemInfo(e.itemID)
+    local quality = e.quality or (info and info.quality) or 0
+    local unit = priceFor(e.itemID, quality, info, effective)
+    e.unitValue = unit
+    e.value = unit * (tonumber(e.quantity) or 1)
+    liv = liv + e.value
+  end
+  s.liv = liv
+
+  local ps = pkg.OnTheGrindPriceSources
+  local label = (type(ps) == "table" and type(ps.Label) == "function"
+    and ps.Label(effective)) or effective
+  say(("On the Grind: price source now %s — session repriced."):format(label))
   refreshWindow()
   return true
 end

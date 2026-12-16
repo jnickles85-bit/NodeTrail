@@ -234,6 +234,11 @@ O.Slash("")
 check(W.IsShown() == true, "/otg opens the window")
 
 -- ── 5. Loot pipeline + ledger ─────────────────────────────────────────────
+-- No open session: a reprice is a no-op and leaves the setting alone.
+check(O.RepriceSession("TSM_DBRecent") == false,
+  "reprice with no running session returns false")
+check(O.GetSession() == nil and O.Settings().priceSource == "Auctionator",
+  "no-session reprice leaves the setting unchanged")
 clock = 1700000000
 check(O.Start() == true, "Start begins a session")
 check(O.IsRunning() == true, "session is running")
@@ -463,6 +468,132 @@ printed = {}
 O.Slash("nonsense")
 check(#printed >= 1 and printed[#printed]:find("/otg", 1, true) ~= nil,
   "unknown /otg subcommand prints usage")
+
+-- ── 8. Live price-source switch (owner requirement: switch on the go) ─────
+-- The owner's in-game test: changing Options > Price source mid-session did
+-- nothing. Now the running session adopts the new source and its entries are
+-- re-valued immediately; history is never rewritten.
+O.Settings().priceSource = "Auctionator"
+O.Settings().ignoreRandomEnchants = true
+O.New() -- saves the working session, starts a fresh one
+clock = clock + 100
+O.HandleLootMessage("You loot: " .. LINK[1001] .. ".")
+O.HandleLootMessage("You loot: " .. LINK[1002] .. "x3.")
+O.HandleLootMessage("You loot: " .. LINK[1004] .. ".")
+O.HandleLootMessage("You loot: " .. LINK[1006] .. ".")
+O.HandleItemLooted(LINK[1001], 1001, 1, "Profession")
+local sess = O.GetSession()
+check(#sess.loot == 5 and sess.liv == 15330, "pre-switch session priced from Auctionator (got "
+  .. tostring(sess.liv) .. ")")
+check(sess.itemCount == 7, "pre-switch item count sums quantities")
+local e1, e2, e3, e4, e5 = sess.loot[1], sess.loot[2], sess.loot[3], sess.loot[4], sess.loot[5]
+local e2Time, e2Link, e2Name = e2.time, e2.itemLink, e2.itemName
+local e5Time = e5.time
+
+-- Freeze a history record of this session before any switching happens.
+local frozen = O.SaveSession()
+check(frozen ~= nil and frozen.totalValue == 15330, "history record saved before switch")
+check(frozen.priceSource == "Auctionator" and frozen.loot[2].unitValue == 5000,
+  "frozen record carries the Auctionator basis")
+
+-- Drive the real Options dropdown (open the menu, click the TSM: DBRecent row).
+local function pickSource(key)
+  W.ToggleOptions(true)
+  local dd = W.priceDD
+  if type(dd) ~= "table" or type(dd.button) ~= "table" then return false end
+  dd.button.scripts.OnClick(dd.button)
+  for _, row in ipairs(dd.rows or {}) do
+    if type(row._entry) == "table" and row._entry.value == key
+      and type(row.scripts) == "table" and type(row.scripts.OnClick) == "function" then
+      row.scripts.OnClick(row)
+      return true
+    end
+  end
+  return false
+end
+printed = {}
+check(pickSource("TSM_DBRecent") == true, "Options dropdown offers TSM: DBRecent")
+check(O.Settings().priceSource == "TSM_DBRecent", "dropdown writes the setting")
+check(W.priceDD.button._label.text == "TSM: DBRecent", "dropdown face shows the new source")
+
+sess = O.GetSession()
+check(sess.settings.priceSource == "TSM_DBRecent",
+  "running session adopts the new source")
+check(e1.unitValue == 180 and e1.value == 180, "Linen Cloth repriced to DBRecent 180")
+check(e2.unitValue == 5200 and e2.value == 15600,
+  "Wool Cloth x3 repriced (5200 x 3 = 15600)")
+check(e2.quantity == 3 and e2.time == e2Time and e2.itemLink == e2Link
+  and e2.itemName == e2Name, "reprice keeps quantity, time, link and name")
+check(e3.unitValue == 25 and e3.value == 25,
+  "zero DBRecent price on a non-poor item falls back to vendor 25 on reprice")
+check(e4.unitValue == 180 and e4.value == 180, "TSM Priced repriced to 180")
+check(e5.source == "Profession" and e5.time == e5Time and e5.unitValue == 180,
+  "provenance label kept while the value moves")
+check(sess.liv == 16165, "liv rebuilt from the repriced entries (got "
+  .. tostring(sess.liv) .. ")")
+check(sess.itemCount == 7 and #sess.loot == 5,
+  "reprice does not change quantities or entry count")
+
+local note = table.concat(printed, "\n")
+check(note:find("price source now TSM: DBRecent", 1, true) ~= nil,
+  "chat note names the new price source")
+check(note:find("session repriced", 1, true) ~= nil,
+  "chat note says the session was repriced")
+check(W.hero.text == O.FormatMoney(16165), "window hero repainted after reprice")
+
+-- History is never repriced: the frozen record keeps the Auctionator numbers.
+check(frozen.totalValue == 15330, "saved record totalValue unchanged by reprice")
+check(frozen.loot[1].value == 150 and frozen.loot[2].unitValue == 5000
+  and frozen.loot[2].value == 15000, "saved record entries unchanged by reprice")
+check(frozen.priceSource == "Auctionator"
+  and frozen.settings.priceSource == "Auctionator",
+  "saved record keeps its price source")
+
+-- /otg status reports the session's new source.
+printed = {}
+O.Slash("status")
+check(#printed >= 1 and printed[#printed]:find("TSM: DBRecent", 1, true) ~= nil,
+  "/otg status shows the new source")
+
+-- Repricing while paused works and the clock stays frozen.
+clock = clock + 100
+O.Pause()
+local pausedDuration = O.Duration()
+clock = clock + 500
+check(O.RepriceSession("TSM_DBMarket") == true, "reprice while paused returns true")
+sess = O.GetSession()
+check(sess.paused == true, "session is still paused after reprice")
+check(O.Duration() == pausedDuration, "paused clock does not move during reprice")
+check(sess.liv == 700, "DBMarket reprice: 200 + vendor 25x3 + vendor 25 + 200 = 700 (got "
+  .. tostring(sess.liv) .. ")")
+check(e2.unitValue == 25 and e2.value == 75,
+  "missing DBMarket falls back to vendor per unit on reprice (25 x 3 = 75)")
+O.Resume()
+
+-- VendorValue reprice uses the sell price for every entry.
+check(O.RepriceSession("VendorValue") == true, "vendor reprice returns true")
+sess = O.GetSession()
+check(e1.unitValue == 10 and e1.value == 10, "vendor reprice: Linen Cloth 10")
+check(sess.liv == 125, "VendorValue reprice: 10+10+75+25+5 = 125 (got "
+  .. tostring(sess.liv) .. ")")
+
+-- Round-trip back to Auctionator restores the original numbers.
+O.Settings().priceSource = "Auctionator"
+check(O.RepriceSession("Auctionator") == true, "round-trip reprice returns true")
+sess = O.GetSession()
+check(sess.liv == 15330 and e2.unitValue == 5000 and e2.value == 15000,
+  "round-trip restores the Auctionator ledger (got " .. tostring(sess.liv) .. ")")
+check(e5.unitValue == 150 and e5.source == "Profession",
+  "round-trip keeps the craft entry and its provenance")
+
+-- RepriceSession with no argument follows O.Settings().priceSource.
+O.Settings().priceSource = "TSM_DBRecent"
+check(O.RepriceSession() == true, "no-arg reprice follows the setting")
+check(O.GetSession().settings.priceSource == "TSM_DBRecent"
+  and O.GetSession().liv == 16165, "no-arg reprice adopts the setting")
+O.Settings().priceSource = "Auctionator"
+O.RepriceSession("Auctionator")
+check(O.GetSession().liv == 15330, "reset to Auctionator for the next test")
 
 if failed == 0 then
   print(("on_the_grind_spec: ok (%d checks)"):format(checks))
