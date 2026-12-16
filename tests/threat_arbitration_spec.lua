@@ -683,7 +683,11 @@ do
 
   -- §7.1 measured SP slopes (ΔSP = -8, tooltip integers, ±1/8 resolution).
   local MEASURED_K = {
-    consecration = 0.375,      -- first-4 add 122 -> 119
+    -- Consecration: the record's 0.375 per SP is PER 8 s CAST (tooltip
+    -- "additional 122 damage over 8 sec" moved 122 -> 119 at ΔSP -8); the
+    -- sheet's rate is 1 tick/s and k is per tick, so k = 0.375 / 8 =
+    -- 0.046875 (Vera review, PR #352 round 2).
+    consecration = 0.046875,  -- per cast 0.375 / 8 ticks
     holy_strike_holy = 0.25,   -- 41-48 -> 39-46
     holy_shield = 0.125,       -- per block 96 -> 95
     seal_of_fury = 0.125,      -- swing 29 -> 28
@@ -756,6 +760,33 @@ do
   local t4549 = T.weightTable("45-49")
   check(near(t4549.contexts.dungeon.Healing, t4549.contexts.dungeon.SpellPower / 3, 1e-12),
     "H. §7.7: HEAL prices at 1/3 of SP (SP_eff = raw SpellDamage + HEAL/3)")
+
+  -- Consecration per-tick conversion (Vera review, PR #352 round 2): the
+  -- record measures 0.375 per SP per 8 s CAST; rate is 1 tick/s, so the
+  -- sheet's per-tick k = 0.375 / 8 = 0.046875. Pinned probe at the 45-49
+  -- reference: Consecration ~17.4% of TPS, dungeon SP weight ~0.000866.
+  local consecPin = ability(s4549, "consecration")
+  check(type(consecPin) == "table" and consecPin.rate == 1.0,
+    "H. Consecration rate is 1 tick/s")
+  check(near(consecPin.k, 0.046875, 1e-12),
+    "H. Consecration k is per tick 0.046875 (got " .. tostring(consecPin.k) .. ")")
+  check(near(consecPin.k * 8, 0.375, 1e-12),
+    "H. Consecration k x 8 ticks = the measured 0.375 per cast (got "
+      .. tostring(consecPin.k * 8) .. ")")
+  local refProbe = T.judge({ SpellPower = 1 }, {}, l48Spec, l48Totals)
+  check(type(refProbe) == "table" and type(refProbe.terms) == "table",
+    "H. 45-49 reference verdict exposes per-ability threat terms")
+  if type(refProbe) == "table" and type(refProbe.terms) == "table" then
+    local tot = 0
+    for _, v in pairs(refProbe.terms) do tot = tot + v end
+    local share = (refProbe.terms.consecration or 0) / tot
+    check(tot > 0 and near(share, 0.1738, 0.0005),
+      "H. 45-49 Consecration is ~17.4% of TPS (got "
+        .. string.format("%.2f%%", share * 100) .. ")")
+  end
+  check(near(t4549.contexts.dungeon.SpellPower, 0.000866, 5e-7),
+    "H. 45-49 dungeon SP weight is ~0.000866 (got "
+      .. tostring(t4549.contexts.dungeon.SpellPower) .. ")")
 
   -- §7.2 Consecration ticks can crit — owner-reported / community source, NOT
   -- client-measured: tagged unverified, crit active in the formula, and the
