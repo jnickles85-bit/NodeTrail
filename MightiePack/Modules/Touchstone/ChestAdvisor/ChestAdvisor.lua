@@ -239,6 +239,12 @@ ChestAdvisor._judgeKey = function(kind, a, b, slot, spec, candLines, wornLines, 
 		-- which drops the whole memo; this line is the second lock, and it is
 		-- free. A nil context appends nothing, so pre-card keys are unchanged.
 		tostring(type(spec) == "table" and spec.context or nil),
+		-- Card t_794d4051 (S2): the tank posture is an INPUT to the Tank
+		-- authority's answer (the posture gate reads it), so it belongs in
+		-- the key by this function's own rule. A posture change also bumps
+		-- the epoch, which drops the whole memo; this line is the second
+		-- lock, and it costs nothing.
+		tostring(type(spec) == "table" and spec.tankPosture or nil),
 	}, "\1") .. "\3" .. sig(candLines) .. "\3" .. sig(wornLines)
 		.. "\4" .. tostring(elig)
 	-- Card t_1677cd39 (through the t_2b9c5ad7 rebase): the weapon comparator
@@ -1838,6 +1844,82 @@ end
 ChestAdvisor.context = function() return contextWord() end
 ChestAdvisor.contextOptions = CONTEXTS
 
+-- ---- The player's tank posture (card t_794d4051, verdict core S2) -----------
+--
+-- WHAT IT IS. How the two-axis Tank authority weighs a Protection paladin's
+-- survival against their threat (design `2026-12-16-s2-tank-authority-design.md`
+-- §5; spec A1): `survival-first`, `balanced` (the default) or `threat-first`.
+-- The posture is READ by Models/TankAuthority.lua through the spec's
+-- `tankPosture` field; nothing else reads it.
+--
+-- Same shape as the context setting above, deliberately: one per-character key
+-- on `ChestAdvisorDB`, the three canonical words are the only spellings ever
+-- written, absent reads as the default WITHOUT creating the key, and a present
+-- but invalid value reads as the default and is repaired in place.
+-- `/up posture` is the one writer; `/up reset` leaves it (a judgement setting,
+-- like `context` and `role`). The read surface below is exposed for S4's
+-- Settings control — S2 adds no OptionsTab control.
+local POSTURE_DEFAULT = "balanced"
+-- ONE table: the command's options, the meanings and (later) the settings
+-- controls all read this, so the surfaces cannot drift. Order is the order the
+-- words are offered in.
+local POSTURES = {
+	{ word = "survival-first", label = "Survival-first",
+	  meaning = "survival decides; threat is shown but never vetoes or promotes" },
+	{ word = "balanced", label = "Balanced",
+	  meaning = "survival promotes; a decisive threat loss vetoes; threat never promotes" },
+	{ word = "threat-first", label = "Threat-first",
+	  meaning = "balanced's rule plus: a threat gain can promote when survival is not a decisive loss" },
+}
+local POSTURE_BY_WORD = {}
+for _, p in ipairs(POSTURES) do POSTURE_BY_WORD[p.word] = p end
+
+--- The canonical word for whatever the caller handed over, or nil. Case and
+--- surrounding space are the caller's business: a player types words, not keys.
+local function normalizePosture(word)
+	if type(word) ~= "string" then return nil end
+	local s = word:gsub("^%s+", ""):gsub("%s+$", ""):lower()
+	if POSTURE_BY_WORD[s] then return s end
+	return nil
+end
+
+--- The tank posture in force for this character. Never nil, never an error,
+--- for any stored shape: a missing key, a nil store and an unreadable value
+--- all answer the default. A present-but-invalid value is repaired in place
+--- (and an absent key is NOT created by a read).
+local function postureWord()
+	local db = rawget(_G, "ChestAdvisorDB")
+	if type(db) ~= "table" then return POSTURE_DEFAULT end
+	local stored = db.tankPosture
+	local word = normalizePosture(stored)
+	if word ~= nil then return word end
+	if stored ~= nil then db.tankPosture = POSTURE_DEFAULT end
+	return POSTURE_DEFAULT
+end
+
+--- The ONE writer. Returns the stored word, or nil when the word is not a
+--- posture — REFUSED, never coerced. A real change is a SETTINGS change (the
+--- posture is an input to the authority's answer), so it drops the verdict memo
+--- and re-judges, exactly as `/up context` does.
+local function setPostureWord(word)
+	local s = normalizePosture(word)
+	if s == nil then return nil end
+	local db = rawget(_G, "ChestAdvisorDB")
+	if type(db) ~= "table" then return nil end
+	local changed = db.tankPosture ~= s
+	db.tankPosture = s
+	if changed then
+		ChestAdvisor._invalidateJudgements("posture " .. s)
+		ChestAdvisor.scan()
+	end
+	return s
+end
+
+-- Read surface for S4's settings control (it never writes the key itself: the
+-- slash command is the writer).
+ChestAdvisor.tankPosture = function() return postureWord() end
+ChestAdvisor.tankPostureOptions = POSTURES
+
 local function playerLevel()
 	if type(UnitLevel) == "function" then
 		local ok, lv = pcall(UnitLevel, "player")
@@ -2178,6 +2260,9 @@ local function buildSpec()
 			-- every pair for the wrong situation — a field lost at a seam, which
 			-- is the defect upstream's A4 fixed one layer down (cmpSpec).
 			context = contextWord(),
+			-- Card t_794d4051 (S2): the tank posture the Tank authority reads
+			-- (the posture gate's setting; Models/TankAuthority.lua).
+			tankPosture = postureWord(),
 			-- The player's recorded `/up role` word (Settings > Role), carried
 			-- beside the chosen spec it does not override: the healer weapon
 			-- seam (Verdict.healingContext) treats a recorded "melee" as a
@@ -2222,6 +2307,8 @@ local function buildSpec()
 				-- carry it; without it the model read every talents-path pair
 				-- as Leveling whatever the Context switch said.
 				context = contextWord(),
+				-- Card t_794d4051 (S2): the tank posture (Tank authority).
+				tankPosture = postureWord(),
 				-- No role is recorded on this path, or one that agrees with the tree.
 				recordedRole = recorded,
 				-- (fk/talent-auto-role) set ONLY when the talent tree pick named
@@ -2269,6 +2356,8 @@ local function buildSpec()
 	         classDisplay = classDisplayName(),
 	         profileSource = "talents",
 	         context = contextWord(),
+	         -- Card t_794d4051 (S2): the tank posture (Tank authority).
+	         tankPosture = postureWord(),
 	         -- the recorded `/up role` word, read only (healer weapon seam)
 	         recordedRole = playerRole(token) }
 end
@@ -11702,6 +11791,7 @@ local function helpText()
 		.. "  /up spec [key|name|auto]  which spec Touchstone scores gear for (overrides talents and /up role; auto follows talents)\n"
 		.. "  /up talents    show the talent trees Touchstone reads and what Auto picked (read-only)\n"
 		.. "  /up context <leveling|dungeon|raid>  what the advice is judged for (persisted per character; default leveling)\n"
+		.. "  /up posture <survival-first|balanced|threat-first>  how much a threat loss may veto or a threat gain may promote (Protection paladin; persisted per character; default balanced)\n"
 		.. "  /up probe      run the Phase D probes P0/P1/P2/P5 (read-only)\n"
 		.. "  /up toast <on|off>  turn the \"Upgrade found!\" toast on or off (persisted; default on)\n"
 		.. "  /up toasts / /up testtoast  raise one \"Test Upgrade\" toast NOW — the real panel and the real path\n"
@@ -11715,7 +11805,6 @@ local function helpText()
 		.. "  /up reset      restore the display defaults (tooltip detail, tooltip line, toast, markers) and clear a chosen Gear-for spec (back to Auto); does not clear /up role or the log\n"
 		.. "  /up log        list the disagreement log — items you equipped that Touchstone did not call an upgrade (persisted; last 50)\n"
 		.. "  /up log clear  empty the disagreement log\n"
-		.. "  /up shadow     verdict-core shadow report (Protection paladin): core verdict beside the shipped one; /up shadow reset clears it\n"
 		.. "  /up rescan     re-scan your bags now — the marks are drawn from a fresh read (an upgrade, a trade-off, or no mark)\n"
 		.. "  /up diag       write a SavedVariables + global diag record, print rows + walk ledger to chat"
 end
@@ -11840,6 +11929,30 @@ local function cmdContext(msg)
 			.. "'); nothing changed"
 	end
 	return true, "context " .. stored .. " — " .. CONTEXT_BY_WORD[stored].meaning
+end
+
+-- /up posture — how the Tank authority weighs survival against threat for a
+-- Protection paladin (card t_794d4051, S2, design §5). Bare prints the current
+-- posture and its one-line meaning; a word sets it, in any casing; anything
+-- else is REFUSED and nothing changes (the rejected word is quoted back and
+-- the three options are named).
+local function cmdPosture(msg)
+	local lower = msg:lower()
+	local word = lower:match("^posture%s+(%S+)%s*$")
+	if word == nil then
+		if lower:match("^posture%s*$") ~= nil then
+			local cur = postureWord()
+			return true, "tank posture is " .. cur .. " — " .. POSTURE_BY_WORD[cur].meaning
+				.. "  (change with /up posture survival-first|balanced|threat-first)"
+		end
+		return false, "usage: /up posture <survival-first|balanced|threat-first>"
+	end
+	local stored = setPostureWord(word)
+	if stored == nil then
+		return false, "tank posture must be one of: survival-first, balanced, threat-first (got '"
+			.. word .. "'); nothing changed"
+	end
+	return true, "tank posture " .. stored .. " — " .. POSTURE_BY_WORD[stored].meaning
 end
 
 -- /up toast <on|off> — persist the notification setting on the EXISTING
@@ -12732,6 +12845,10 @@ local function dispatch(msg)
 	elseif subword == "context" then
 		-- t_1c9d5a17: what the advice is judged for (leveling | dungeon | raid).
 		ok, out = cmdContext(trimmed)
+	elseif subword == "posture" then
+		-- t_794d4051 (S2): the Tank authority's posture (survival-first |
+		-- balanced | threat-first) for a Protection paladin.
+		ok, out = cmdPosture(trimmed)
 	elseif subword == "spec" then
 		ok, out = cmdSpec(trimmed)
 	elseif subword == "probe" then
@@ -12767,16 +12884,6 @@ local function dispatch(msg)
 		-- list request, not usage: cmdLog's own match yields "" and it
 		-- falls through to the list branch, which prints empty explicitly.
 		ok, out = cmdLog(trimmed)
-	elseif subword == "shadow" then
-		-- Verdict core S1 (Models/VerdictShadow, card t_ce88217f): the shadow
-		-- report, printed from ChestAdvisorDB.shadow. Observation only — the
-		-- wrapped evaluate never changes a shipped verdict, reason or row.
-		if type(Verdict) == "table" and type(Verdict.verdictShadow) == "table"
-			and type(Verdict.verdictShadow.command) == "function" then
-			ok, out = Verdict.verdictShadow.command(trimmed)
-		else
-			ok, out = false, "the verdict shadow report is not loaded"
-		end
 	elseif subword == "diag" then
 		ok, out = cmdDiag()
 	elseif subword == "help" then
