@@ -50,13 +50,14 @@ What that means for you:
 
 ## Modules
 
-Two modules can be switched on and off in Pack Settings, and both are **off by
+Three modules can be switched on and off in Pack Settings, and all three are **off by
 default** — a fresh install opens an empty window until you tick one.
 
 | Module | Description | Default |
 |--------|-------------|---------|
 | Touchstone (formerly StatForge) | Gear upgrade advice (vendored Touchstone 0.8.3) | Off |
 | Forager | Where to find herbs, ore, cloth and leather: a sourced zone guide plus your own remembered finds, shared across your characters | Off |
+| On the Grind (`OnTheGrind`) | Session loot valuation ledger: prices every drop from Auctionator or TSM, shows gold/hour live, saves sessions to history; changing the price source mid-session reprices the open session, unsellable drops (no market or vendor price) are left out, and the running session + window survive `/reload`. Its own small floating window (collapsible to a one-line strip), opened with `/otg` | Off |
 
 The rest ships inside the window, on the pages below, with a switch of its own
 where it has one:
@@ -148,6 +149,7 @@ they moved out of the pack with NodeTrail, and the reply says so.
 - Untick: confirm popup "Turn off <module>? This needs a UI reload." OK saves it off and runs ReloadUI(); Cancel (or Escape) keeps it on and re-ticks the box.
 - `/up`, `/upgrade`, `/chestadvice`, `/ts`, `/touchstone`, `/sf`, `/statforge` open the window on Touchstone.
 - `/nt` and `/nodetrail` belong to the separate NodeTrail addon. `/mp skindiag` is retired and answers where those diagnostics went.
+- `/otg` toggles the On the Grind window (`/otg start|pause|new|show|hide|collapse|status` for the rest).
 
 ## Layout
 Shipping addon (the CurseForge zip contains this folder only):
@@ -182,6 +184,9 @@ MightiePack/Modules/Models/Tank.lua
 MightiePack/Modules/Models/TooltipPhrasing.lua
 MightiePack/Modules/Models/VerdictShadow.lua
 MightiePack/Modules/OffSpec/Core.lua
+MightiePack/Modules/OnTheGrind/Core.lua
+MightiePack/Modules/OnTheGrind/PriceSources.lua
+MightiePack/Modules/OnTheGrind/Window.lua
 MightiePack/Modules/QuestRewards/Core.lua
 MightiePack/Modules/Sources/Core.lua
 MightiePack/Modules/Sources/Data.lua
