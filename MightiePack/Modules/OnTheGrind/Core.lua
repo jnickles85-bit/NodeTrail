@@ -389,6 +389,7 @@ function O.Pause()
   s.paused = true
   s.pauseStart = now()
   refreshWindow()
+  O.CheckpointSession()
   return true
 end
 
@@ -401,6 +402,7 @@ function O.Resume()
   s.pauseStart = nil
   s.paused = false
   refreshWindow()
+  O.CheckpointSession()
   return true
 end
 
@@ -437,9 +439,61 @@ function O.GoldPerHour()
 end
 
 -- ── History ───────────────────────────────────────────────────────────────
+--- Deep copy of one loot entry (bonusIds/modifiers arrays included) so a live
+--- reprice never rewrites a saved record and a checkpoint never shares tables
+--- with the running session.
+local function copyEntry(e)
+  if type(e) ~= "table" then return nil end
+  local bonusIds, modifiers = {}, {}
+  for j, v in ipairs(e.bonusIds or {}) do bonusIds[j] = v end
+  for j, v in ipairs(e.modifiers or {}) do modifiers[j] = v end
+  return {
+    itemID = e.itemID,
+    itemLink = e.itemLink,
+    itemName = e.itemName,
+    itemLevel = e.itemLevel,
+    quality = e.quality,
+    quantity = e.quantity,
+    unitValue = e.unitValue,
+    value = e.value,
+    time = e.time,
+    source = e.source,
+    bonusIds = bonusIds,
+    modifiers = modifiers,
+  }
+end
+
+local function copyLoot(loot)
+  local out = {}
+  for i, e in ipairs(loot or {}) do out[i] = copyEntry(e) end
+  return out
+end
+
+local function copySession(s)
+  return {
+    start = s.start,
+    mapID = s.mapID,
+    zoneName = s.zoneName,
+    player = s.player,
+    settings = {
+      priceSource = s.settings and s.settings.priceSource or "Auctionator",
+      qualityFilter = s.settings and tonumber(s.settings.qualityFilter) or 1,
+    },
+    loot = copyLoot(s.loot),
+    liv = s.liv or 0,
+    currencyLooted = s.currencyLooted or 0,
+    itemCount = s.itemCount or 0,
+    paused = s.paused == true,
+    pauseStart = s.pauseStart,
+    pauseTotal = s.pauseTotal or 0,
+  }
+end
+
 --- Save the running session to OnTheGrindDB. A session with no loot and no
 --- value is not saved (LAR's rule). Re-saving the same started session
---- updates its record in place (dedupe by startTime).
+--- updates its record in place (dedupe by startTime). This is the archive
+--- path for an ENDED session: the live checkpoint is cleared with it, so a
+--- session is never both live and history.
 function O.SaveSession()
   local s = O.current
   if not s then return nil end
@@ -461,28 +515,7 @@ function O.SaveSession()
   local id = existingRecord and existingRecord.id or (hist.nextSessionID or 1)
   -- Entries are copied, not shared: a later live reprice of the open session
   -- must never rewrite a saved history record's values.
-  local lootCopy = {}
-  for i, e in ipairs(loot) do
-    if type(e) == "table" then
-      local bonusIds, modifiers = {}, {}
-      for j, v in ipairs(e.bonusIds or {}) do bonusIds[j] = v end
-      for j, v in ipairs(e.modifiers or {}) do modifiers[j] = v end
-      lootCopy[i] = {
-        itemID = e.itemID,
-        itemLink = e.itemLink,
-        itemName = e.itemName,
-        itemLevel = e.itemLevel,
-        quality = e.quality,
-        quantity = e.quantity,
-        unitValue = e.unitValue,
-        value = e.value,
-        time = e.time,
-        source = e.source,
-        bonusIds = bonusIds,
-        modifiers = modifiers,
-      }
-    end
-  end
+  local lootCopy = copyLoot(loot)
 
   local record = {
     id = id,
@@ -512,16 +545,91 @@ function O.SaveSession()
     hist.sessions[#hist.sessions + 1] = record
     hist.nextSessionID = id + 1
   end
+  -- The session is now history; it must not also survive as a live checkpoint.
+  hist.current = nil
   return record
 end
 
 --- Save the running session and begin a fresh one immediately (the New
---- Session button).
+--- Session button). The ended session is archived once and its checkpoint is
+--- cleared; the new empty session writes no checkpoint until it loots.
 function O.New()
   if O.current then O.SaveSession() end
+  local hist = O.History()
+  hist.current = nil
   O.current = prepareSession()
   refreshWindow()
   return O.current
+end
+
+-- ── Live-session checkpoint (/reload survival) ────────────────────────────
+--- Is the floating window visible right now? Used to restore the window with
+--- the session after a reload.
+local function windowShownNow()
+  local w = pkg.OnTheGrindWindow
+  if type(w) == "table" and type(w.IsShown) == "function" then
+    local ok, shown = pcall(w.IsShown)
+    if ok and shown == true then return true end
+  end
+  return false
+end
+
+--- Persist the live session under OnTheGrindDB.current, separately from
+--- history. Written on every loot event and on PLAYER_LOGOUT (which now
+--- checkpoints instead of archiving). A session with no loot and no value
+--- leaves no checkpoint; an ended/archived session clears it via SaveSession.
+function O.CheckpointSession()
+  local hist = O.History()
+  local s = O.current
+  if not s or (#(s.loot or {}) == 0 and (s.liv or 0) == 0) then
+    hist.current = nil
+    return false
+  end
+  local cp = copySession(s)
+  cp.checkpointAt = now()
+  cp.windowShown = windowShownNow()
+  hist.current = cp
+  return true
+end
+
+--- Restore a checkpointed session as the live session (called from Enable on
+--- load). The offline gap counts as paused: a running session folds the time
+--- between checkpoint and now into pauseTotal so gold/hr is not diluted; a
+--- session paused at logout stays frozen at its pause moment. The window comes
+--- back in the state it was saved in (shown -> shown; hidden -> hidden;
+--- collapsed is the persisted setting and applies on refresh).
+function O.RestoreSession()
+  local hist = O.History()
+  local cp = hist.current
+  if type(cp) ~= "table" then return false end
+  if O.current then return false end
+  if type(cp.start) ~= "number" then
+    hist.current = nil
+    return false
+  end
+
+  local s = copySession(cp)
+  local t = now()
+  local savedAt = tonumber(cp.checkpointAt) or t
+  if s.paused then
+    -- Stay frozen at the pause moment. A missing pauseStart falls back to the
+    -- save time so Resume() still folds the offline gap into pauseTotal.
+    if type(s.pauseStart) ~= "number" then s.pauseStart = savedAt end
+  else
+    local gap = t - savedAt
+    if gap > 0 then
+      s.pauseTotal = (tonumber(s.pauseTotal) or 0) + gap
+    end
+  end
+  O.current = s
+
+  if cp.windowShown == true then
+    local w = pkg.OnTheGrindWindow
+    if type(w) == "table" and type(w.Open) == "function" then
+      pcall(w.Open)
+    end
+  end
+  return true
 end
 
 -- ── Loot processing (LAR pipeline: filter -> price -> value -> ledger) ────
@@ -610,6 +718,7 @@ function O.HandleItemLooted(itemLink, itemID, quantity, source)
   s.liv = (s.liv or 0) + value
 
   refreshWindow()
+  O.CheckpointSession()
   return true
 end
 
@@ -657,6 +766,7 @@ function O.HandleMoneyMessage(msg)
   if copper <= 0 then return false end
   s.currencyLooted = (s.currencyLooted or 0) + copper
   refreshWindow()
+  O.CheckpointSession()
   return true
 end
 
@@ -692,6 +802,7 @@ function O.RepriceSession(preferredKey)
     and ps.Label(effective)) or effective
   say(("On the Grind: price source now %s — session repriced."):format(label))
   refreshWindow()
+  O.CheckpointSession()
   return true
 end
 
@@ -776,7 +887,8 @@ local onEvent = function(_, event, arg1)
       end
     end
   elseif event == "PLAYER_LOGOUT" then
-    O.SaveSession()
+    -- Checkpoint, NOT archive: a /reload mid-farm must not end the session.
+    O.CheckpointSession()
   end
 end
 
@@ -844,5 +956,8 @@ function O.Enable()
   if type(list) == "table" then
     list.ONTHEGRIND = O.Slash
   end
+
+  -- A /reload mid-farm must bring the session (and a shown window) back.
+  O.RestoreSession()
   return true
 end

@@ -430,7 +430,8 @@ check(hist.nextSessionID == 2, "nextSessionID advanced")
 O.New()
 check(#hist.sessions == 1, "an empty session is not saved")
 
--- PLAYER_LOGOUT saves the running non-empty session
+-- PLAYER_LOGOUT checkpoints the running non-empty session instead of archiving
+-- it (a /reload mid-farm must not end the session).
 clock = clock + 60
 O.HandleLootMessage("You loot: " .. LINK[1001] .. ".")
 local evOnEvent = evFrame.scripts.OnEvent
@@ -440,15 +441,21 @@ check(#O.GetSession().loot == 2, "CHAT_MSG_LOOT event runs the loot handler")
 evOnEvent(evFrame, "CHAT_MSG_MONEY", "You loot 5 Silver.")
 check(O.GetSession().currencyLooted == 500, "CHAT_MSG_MONEY event adds currency")
 evOnEvent(evFrame, "PLAYER_LOGOUT")
-check(#hist.sessions == 2, "PLAYER_LOGOUT saves the session")
-check(hist.sessions[2].id == 2, "second session id is 2")
+check(#hist.sessions == 1, "PLAYER_LOGOUT does not archive the running session")
+check(type(hist.current) == "table", "PLAYER_LOGOUT writes a live checkpoint")
+check(hist.current.liv == 300 and #hist.current.loot == 2,
+  "checkpoint carries the running session's ledger")
 
--- Re-saving the same session dedupes by startTime (updates in place)
-local currentId = hist.sessions[2].id
+-- Archiving the session saves it once and clears the live checkpoint.
 local nextIdBefore = hist.nextSessionID
 O.SaveSession()
+check(#hist.sessions == 2, "save-to-history archives the session once")
+check(hist.sessions[2].id == 2, "second session id is 2")
+check(hist.current == nil, "archive clears the live checkpoint")
+local nextIdAfter = hist.nextSessionID
+O.SaveSession()
 check(#hist.sessions == 2, "re-save does not add a duplicate")
-check(hist.sessions[2].id == currentId and hist.nextSessionID == nextIdBefore,
+check(hist.sessions[2].id == 2 and hist.nextSessionID == nextIdAfter,
   "re-save keeps id and nextSessionID")
 
 -- Crafted items only count when trackCrafts is on
@@ -626,6 +633,137 @@ check(O.HandleLootMessage("You loot: " .. LINK[1001] .. ".") == true,
   "vendor-priced item is still recorded")
 s9 = O.GetSession()
 check(s9.liv == 650 and s9.itemCount == baseCount + 2, "vendor-priced item keeps today's behaviour")
+
+-- ── 10. Session survives /reload (owner test) ─────────────────────────────
+W.ToggleOptions(false)
+W.Open()
+O.Settings().collapsed = false
+O.Settings().priceSource = "Auctionator"
+O.Settings().trackCrafts = false
+hist = O.History()
+
+-- An empty session writes no checkpoint, at loot or at logout.
+local sessionsBefore = #hist.sessions
+O.New()
+check(#hist.sessions == sessionsBefore + 1, "New archives the previous session once")
+check(hist.current == nil, "a new empty session leaves no checkpoint")
+check(O.CheckpointSession() == false, "checkpointing an empty session returns false")
+check(hist.current == nil, "empty session still writes no checkpoint")
+evOnEvent(evFrame, "PLAYER_LOGOUT")
+check(hist.current == nil, "PLAYER_LOGOUT on an empty session leaves no checkpoint")
+check(#hist.sessions == sessionsBefore + 1, "PLAYER_LOGOUT does not archive a session")
+
+-- Build a session, switch its source, and checkpoint it.
+clock = clock + 100
+O.HandleLootMessage("You loot: " .. LINK[1001] .. ".")
+O.HandleLootMessage("You loot: " .. LINK[1002] .. "x3.")
+O.HandleLootMessage("You loot: " .. LINK[1004] .. ".")
+O.HandleMoneyMessage("You loot 5 Silver.")
+check(O.RepriceSession("TSM_DBRecent") == true, "switch to DBRecent before reload")
+local live = O.GetSession()
+check(live.liv == 15805 and live.itemCount == 5 and live.currencyLooted == 500,
+  "pre-reload session totals (got " .. tostring(live.liv) .. ")")
+check(live.settings.priceSource == "TSM_DBRecent", "pre-reload session source")
+check(type(hist.current) == "table" and hist.current.liv == 15805,
+  "loot events checkpoint the live session")
+local origStart = live.start
+local origZone = live.zoneName
+
+W.Open()
+clock = clock + 60
+local durBefore = O.Duration()
+local gphBefore = O.GoldPerHour()
+local sessionsAtLogout = #hist.sessions
+evOnEvent(evFrame, "PLAYER_LOGOUT")
+check(#hist.sessions == sessionsAtLogout, "PLAYER_LOGOUT checkpoints instead of archiving")
+check(hist.current ~= nil and hist.current.windowShown == true,
+  "checkpoint records that the window was shown")
+
+-- Simulate /reload: in-memory session and window gone, then a one-hour gap.
+O.current = nil
+W.Close()
+clock = clock + 3600
+check(O.Enable() == true, "Enable at load runs the restore path")
+live = O.GetSession()
+check(live ~= nil and O.IsRunning(), "checkpoint restored as the live session")
+check(#live.loot == 3 and live.liv == 15805 and live.itemCount == 5
+  and live.currencyLooted == 500, "restored loot/totals/count/currency exact")
+check(live.settings.priceSource == "TSM_DBRecent", "restored price source exact")
+check(live.start == origStart and live.zoneName == origZone, "restored start and zone exact")
+check(live.loot[2].quantity == 3 and live.loot[2].unitValue == 5200
+  and live.loot[2].value == 15600, "restored entry exact (qty, unit, value)")
+check(live.loot[1].value == 180 and live.loot[3].value == 25,
+  "restored entry values exact")
+check(O.Duration() == durBefore, "offline gap does not advance session time (got "
+  .. tostring(O.Duration()) .. " vs " .. tostring(durBefore) .. ")")
+check(O.GoldPerHour() == gphBefore, "g/h unchanged by the offline gap")
+check(W.IsShown() == true, "a shown window returns shown on load")
+check(W.hero.text == O.FormatMoney(15805), "restored window paints the restored value")
+
+-- The restored session runs on: the clock resumes from where it stopped.
+clock = clock + 10
+check(O.Duration() == durBefore + 10, "clock resumes after restore")
+O.Pause()
+local pausedDur = O.Duration()
+clock = clock + 100
+check(O.Duration() == pausedDur, "the restored session can pause")
+O.Resume()
+check(O.IsPaused() == false and O.Duration() == pausedDur,
+  "the restored session resumes at the paused time")
+clock = clock + 10
+check(O.Duration() == pausedDur + 10, "time resumes ticking after resume")
+
+-- The restored session can be repriced (handoff 1).
+check(O.RepriceSession("Auctionator") == true, "the restored session reprices")
+live = O.GetSession()
+check(live.liv == 15175 and live.loot[2].unitValue == 5000
+  and live.loot[2].value == 15000, "reprice after restore values correct (got "
+  .. tostring(live.liv) .. ")")
+check(hist.current ~= nil and hist.current.liv == 15175,
+  "reprice checkpoints the restored session")
+
+-- Ending a restored session archives it once and clears the checkpoint.
+local beforeEnd = #hist.sessions
+local endNextId = hist.nextSessionID
+O.New()
+check(#hist.sessions == beforeEnd + 1, "restored session archives exactly once")
+local recEnd = hist.sessions[#hist.sessions]
+check(recEnd.totalValue == 15175 and recEnd.itemCount == 3
+  and recEnd.totalQuantity == 5 and recEnd.currencyLooted == 500
+  and recEnd.settings.priceSource == "Auctionator", "archived restored record complete")
+check(recEnd.startTime == origStart, "archived restored session keeps its start time")
+check(hist.current == nil, "ending a restored session clears the checkpoint")
+check(hist.nextSessionID == endNextId + 1, "archive advanced nextSessionID once")
+O.current = nil
+check(O.RestoreSession() == false and O.GetSession() == nil,
+  "no ghost session is restored after a real end")
+
+-- A hidden window and a paused session come back in that state too.
+check(O.Start() == true, "start another session after the ghost check")
+clock = clock + 100
+O.HandleLootMessage("You loot: " .. LINK[1001] .. ".")
+O.Pause()
+clock = clock + 50
+local hiddenPausedDur = O.Duration()
+W.Close()
+local beforeHidden = #hist.sessions
+evOnEvent(evFrame, "PLAYER_LOGOUT")
+check(#hist.sessions == beforeHidden, "logout of a paused session archives nothing")
+check(hist.current ~= nil and hist.current.windowShown == false
+  and hist.current.paused == true, "checkpoint records hidden window and paused state")
+O.current = nil
+clock = clock + 7200
+O.Enable()
+check(O.IsRunning() == true and O.IsPaused() == true,
+  "paused session restored as paused")
+check(O.Duration() == hiddenPausedDur, "paused restored session stays frozen across the gap")
+check(W.IsShown() == false, "a hidden window stays hidden on load")
+O.Resume()
+check(O.Duration() == hiddenPausedDur, "resume after reload excludes the offline gap")
+clock = clock + 10
+check(O.Duration() == hiddenPausedDur + 10, "clock runs again after resume")
+O.New()
+check(hist.current == nil, "hidden-window session ended, checkpoint cleared")
 
 if failed == 0 then
   print(("on_the_grind_spec: ok (%d checks)"):format(checks))
