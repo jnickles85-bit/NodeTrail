@@ -301,7 +301,7 @@ function S.coreVerdict(candStats, eqStats, spec, totals, shipped)
   local ok, res, why, cause = pcall(Tank.judge,
     type(candStats) == "table" and candStats or {},
     type(eqStats) == "table" and eqStats or {},
-    spec, withTankTotals(spec, totals))
+    spec, withTankTotals(spec, totals), { am1 = true })
   if not ok then return fallback("raise") end
   if type(res) ~= "table" then
     return fallback(type(cause) == "string" and cause or (type(why) == "string" and why or "refused"))
