@@ -230,7 +230,7 @@ local REASON_INV = {
   ["Arcane Resistance"] = "ArcaneResistance", ["Spell Damage"] = "SpellDamage",
 }
 local WKEY = { Strength = "STR", Agility = "AGI", Stamina = "STA",
-  Intellect = "INT", Spirit = "SPI", Armor = "ARMOR", BlockChance = "BLOCK",
+  Intellect = "INT", Spirit = "SPI", Armor = "ARMOR", BlockChance = "BLC",
   Block = "BLOCK", Hit = "HIT", Crit = "CRIT", AttackPower = "AP",
   RangedAttackPower = "RAP", FeralAttackPower = "FAP", MP5 = "MP5",
   HP5 = "HP5", Defense = "DEF", Dodge = "DODGE", Parry = "PARRY",

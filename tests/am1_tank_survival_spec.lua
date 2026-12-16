@@ -4,7 +4,8 @@
 --
 -- Pins:
 --   A. CLASSIFICATION — the 54-word parser vocabulary (Verdict KNOWN plus the
---      26 WEIGHT_KEYS words) has a class for every word on the 3 PALADIN shield
+--      28 WEIGHT_KEYS words — A7(c), card t_448207fc, added BARM and BLC to
+--      the 26) has a class for every word on the 3 PALADIN shield
 --      profiles under { am1 = true }: PRICED 14 / DECLARED ZERO 21 / REFUSED 19;
 --      no word falls through. WARRIOR and DRUID classify exactly as shipped
 --      under both modes (no zero columns built for them, spec §12.2).
@@ -97,7 +98,8 @@ local function readKnownWords()
 end
 local KEY_WORD = {
   STR = "Strength", AGI = "Agility", STA = "Stamina", INT = "Intellect",
-  SPI = "Spirit", ARMOR = "Armor", BLOCK = "Block", HIT = "Hit", CRIT = "Crit",
+  SPI = "Spirit", ARMOR = "Armor", BARM = "BonusArmor", BLOCK = "Block",
+  BLC = "BlockChance", HIT = "Hit", CRIT = "Crit",
   AP = "AttackPower", RAP = "RangedAttackPower", MP5 = "MP5", HP5 = "HP5",
   DEF = "Defense", DODGE = "Dodge", PARRY = "Parry", WDN = "WeaponDps",
   FAP = "FeralAttackPower", HEAL = "Healing", SPHOLY = "HolyPower",
