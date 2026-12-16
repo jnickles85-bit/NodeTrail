@@ -57,7 +57,7 @@ default** — a fresh install opens an empty window until you tick one.
 |--------|-------------|---------|
 | Touchstone (formerly StatForge) | Gear upgrade advice (vendored Touchstone 0.8.3) | Off |
 | Forager | Where to find herbs, ore, cloth and leather: a sourced zone guide plus your own remembered finds, shared across your characters | Off |
-| On the Grind (`OnTheGrind`) | Session loot valuation ledger: prices every drop from Auctionator or TSM, shows gold/hour live, saves sessions to history; changing the price source mid-session reprices the open session, and unsellable drops (no market or vendor price) are left out. Its own small floating window (collapsible to a one-line strip), opened with `/otg` | Off |
+| On the Grind (`OnTheGrind`) | Session loot valuation ledger: prices every drop from Auctionator or TSM, shows gold/hour live, saves sessions to history; changing the price source mid-session reprices the open session, unsellable drops (no market or vendor price) are left out, and the running session + window survive `/reload`. Its own small floating window (collapsible to a one-line strip), opened with `/otg` | Off |
 
 The rest ships inside the window, on the pages below, with a switch of its own
 where it has one:
