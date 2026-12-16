@@ -282,7 +282,7 @@ scenario({ stopFires = true }, function(c)
   check(help:find("/up toasts", 1, true) ~= nil,
     "/up help documents /up toasts (got: " .. help:gsub("\n", " | "):sub(1, 200) .. ")")
   check(help:find("testtoast", 1, true) ~= nil, "/up help documents the /up testtoast alias")
-  check(help:find("/up toast <on|off>", 1, true) ~= nil, "the existing /up toast line is still there")
+  check(help:find("/up toast <on||off>", 1, true) ~= nil, "the existing /up toast line is still there")
 
   check(type(ChestAdvisor.testToast) == "function", "ChestAdvisor.testToast is published")
 
