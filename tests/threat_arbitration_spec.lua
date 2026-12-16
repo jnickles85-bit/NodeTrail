@@ -32,6 +32,14 @@
 --      formula).
 --
 -- Run from the repo root:  lua5.1 tests/threat_arbitration_spec.lua
+--
+-- Interpreter note: the suite targets Lua 5.1.5 (the CI interpreter). This is
+-- one large chunk (>255 constants), which is the trigger for Lua 5.1.1's code
+-- generation bug #6 (lua.org/bugs.html 5.1.1-6, fixed in 5.1.2): in
+-- `constant * table.field` the table read can reuse the register that holds
+-- the constant, so the product is silently wrong. The §7.3 weight-table check
+-- reads its two weights into locals first for that reason; it passes on Lua
+-- 5.1.1 and 5.1.5 alike.
 
 local src = debug.getinfo(1, "S").source:gsub("^@", "")
 local root = src:match("^(.*)/tests/[^/]+$") or "."
@@ -865,7 +873,12 @@ do
       "H. §7.3 AGI does not feed spell crit: the Agi and Crit margins differ")
   end
   local row = t4549.contexts.dungeon
-  check(row.Agility > 0 and row.Crit > 0 and 20 * row.Agility < 14 * row.Crit,
+  -- Hoist the weights into locals before multiplying: the inline form
+  -- `20 * row.Agility < 14 * row.Crit` hits Lua 5.1.1 codegen bug #6 (see the
+  -- header) and evaluates as `(20 * Agi) < (Crit * Crit)` there.
+  local wAgi, wCrit = row.Agility, row.Crit
+  local agiProd, critProd = 20 * wAgi, 14 * wCrit
+  check(wAgi > 0 and wCrit > 0 and agiProd < critProd,
     "H. §7.3 weight table: 20 Agi < 14 Crit rating (spell crit excludes AGI)")
 
   -- §7.10 Shieldsworn / BLOCK (block value) stays threat-zero, confirmed.
