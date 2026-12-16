@@ -36,8 +36,11 @@
 -- bases, rotation rates and reference weapon below are DECLARED. Five
 -- spell-power coefficients were MEASURED BY THE OWNER in the 2026-12-15
 -- in-game sitting (record `2026-12-15-a7b-measurement-record.md`: ΔSP = -8,
--- tooltip integers, ±1/8 resolution): Consecration first-4 add 0.375, Holy
--- Strike additional Holy 0.25, Holy Shield per block 0.125, Seal of Fury
+-- tooltip integers, ±1/8 resolution). Consecration's measured 0.375 is PER
+-- 8 s CAST ("additional 122 damage over 8 sec" moved 122 -> 119 at ΔSP -8);
+-- the sheet's rate is 1 tick/s and k is PER TICK, so k = 0.375 / 8 =
+-- 0.046875 per tick (Vera review, PR #352 round 2). The other four:
+-- Holy Strike additional Holy 0.25, Holy Shield per block 0.125, Seal of Fury
 -- swing 0.125, Seal of Fury unleash (Judgement) 0.25. Those cells carry A5's
 -- measured state plus the measured-by-owner marker; everything else stays
 -- `formula-derived from a declared sheet`. The sheet's overall stamp stays
@@ -171,7 +174,7 @@ T.STAMP = {
     "reference weapon", "talent profiles",
   },
   source = "A7(b) design §4.2-§4.4; owner L47 live read [C7] scaled x level/47; owner in-game measurement sitting 2026-12-15",
-  note = "spell-power coefficients measured by the owner (±1/8 resolution); rank bases, rotation rates, reference pools and weapon remain declared; Consecration tick crit is owner-reported / community source — not client-measured (unverified, carried in the band)",
+  note = "spell-power coefficients measured by the owner (±1/8 resolution); Consecration's measured slope is per 8 s cast (0.375/SP) and is converted to the sheet's per-tick k (0.375/8 = 0.046875 at 1 tick/s); rank bases, rotation rates, reference pools and weapon remain declared; Consecration tick crit is owner-reported / community source — not client-measured (unverified, carried in the band)",
 }
 
 if type(pkg) == "table" then
@@ -433,9 +436,14 @@ local ABILITY_DEFS = {
     baseState = STATE_DECLARED,
     hitType = "ranged", crit = true, critType = "spell", holy = true, threatMult = 1,
   },
-  -- Consecration (unlock 20): one tick/s. Measured first-4 add slope 0.375
-  -- (122 -> 119 over 8 s at ΔSP -8, ±1/8, owner sitting 2026-12-15) -> the SP
-  -- coefficient is measured; the rank base stays declared (base60 30).
+  -- Consecration (unlock 20): one tick/s, 8 ticks per 8 s cast. The measured
+  -- tooltip delta is PER CAST ("additional 122 damage over 8 sec" moved
+  -- 122 -> 119 at ΔSP -8, ±1/8, owner sitting 2026-12-15): 0.375 per SP per
+  -- cast. The sheet's k is PER TICK (the formula multiplies k by rate =
+  -- 1 tick/s), so k = 0.375 / 8 = 0.046875 per tick. Entering 0.375 per tick
+  -- made an 8 s cast deal 8x the measured slope (Vera review, PR #352 round
+  -- 2). The SP coefficient is measured; the rank base stays declared
+  -- (base60 30 is per tick: 24/tick at L48 = 192 over 8 s ~ tooltip 170).
   -- FLAG: the tooltip base (48 over 8 s) did not move with SP in the read,
   -- so it stays declared and is NOT promoted to measured.
   -- §7.2: ticks CAN crit — owner-reported / community source, NOT
@@ -446,7 +454,7 @@ local ABILITY_DEFS = {
   -- Holy spec, not a rank change -> the slope stands.
   {
     id = "consecration", label = "Consecration", unlockTop = 20,
-    base60 = 30, k = 0.375, rate = 1.0,
+    base60 = 30, k = 0.046875, rate = 1.0,
     kState = STATE_MEASURED, kMeasuredByOwner = true, kTag = MEASURED_BY_OWNER,
     baseState = STATE_DECLARED,
     hitType = "spell", crit = true, critType = "spell",
