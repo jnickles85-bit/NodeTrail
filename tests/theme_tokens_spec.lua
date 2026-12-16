@@ -135,6 +135,8 @@ local WINDOW_FILES = {
   "ErrorHandler.lua",
   "Modules/XpOverlay/Core.lua",
   "Modules/Forager/Core.lua",
+  -- On the Grind's floating window (Dec 15, 2026): same one-palette rule.
+  "Modules/OnTheGrind/Window.lua",
 }
 
 -- An INTEGER colour triple at a colour call site: `AddLine(text, 1, 1, 1,

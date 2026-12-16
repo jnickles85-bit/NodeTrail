@@ -227,6 +227,7 @@ end
 pkg.moduleDefaults = {
   Touchstone = false,
   Forager = false,
+  OnTheGrind = false,
 }
 
 function pkg.GetSettings()
@@ -369,6 +370,10 @@ pkg.SlashAliases = {
   { aliases = { "/mightiepack", "/mpack", "/mp" }, tab = "settings", owner = "mightiepack" },
   { aliases = { "/up", "/upgrade", "/chestadvice", "/ts" }, tab = "touchstone", owner = "chestadvisor" },
   { aliases = { "/touchstone", "/sf", "/statforge" }, tab = "touchstone", owner = "touchstone" },
+  -- On the Grind's own floating window (not a tab of the pack window);
+  -- registered by the module's Enable, listed here so the inventory stays
+  -- exhaustive (tests/slash_retirement_spec.lua).
+  { aliases = { "/otg" }, window = "onTheGrind", owner = "onthegrind" },
 }
 
 pkg.RetiredSlashAliases = {

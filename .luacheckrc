@@ -40,6 +40,14 @@ globals = {
     -- SavedVariables; deliberately NOT per-character — see
     -- Modules/Forager/Core.lua).
     ForagerDB = { other_fields = true },
+    -- On the Grind's own session history store (declared in the TOC's
+    -- SavedVariables) and the /otg alias its module registers.
+    OnTheGrindDB = { other_fields = true },
+    SLASH_ONTHEGRIND1 = { other_fields = true },
+    LOOT_ITEM_SELF = { other_fields = true },
+    LOOT_ITEM_SELF_MULTIPLE = { other_fields = true },
+    UnitRace = { other_fields = true },
+    GetMapInfo = { other_fields = true },
     GetUnitName = { other_fields = true }, GetZone = { other_fields = true }, InCombatLockdown = { other_fields = true },
     InterfaceOptionsFrame_OpenToCategory = { other_fields = true }, InterfaceOptions_AddCategory = { other_fields = true }, IsAddOnLoaded = { other_fields = true },
     IsFishingLoot = { other_fields = true }, IsShiftKeyDown = { other_fields = true },

@@ -245,3 +245,18 @@ pkg.RegisterModule("Forager", {
     return false
   end,
 })
+
+-- On the Grind: the session loot ledger (a Loot Appraiser Reloaded clone for
+-- WoW Forever). Logic in Modules/OnTheGrind/; its floating window is its own
+-- frame (not a pack-window tab), opened with /otg. Off by default.
+pkg.RegisterModule("OnTheGrind", {
+  title = "On the Grind",
+  notes = "Session loot valuation ledger: price every drop from Auctionator or TSM, watch gold/hour live, save sessions to history. Off by default.",
+  Enable = function()
+    local O = pkg.OnTheGrind
+    if type(O) == "table" and type(O.Enable) == "function" then
+      return O.Enable()
+    end
+    return false
+  end,
+})
