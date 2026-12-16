@@ -294,6 +294,38 @@ local function build(host)
     call(w.coverage, "SetJustifyH", "LEFT")
   end
 
+  -- The On the Grind toggle (owner request, Dec 16, 2026): a checkbox at
+  -- the right end of the header row — ticked, the loot ledger window is
+  -- open; unticked, it is closed. It lives here because this is the page a
+  -- farmer already has open. The box is placed so the pair (box + label)
+  -- ends at the row's right edge, and the coverage line's right anchor
+  -- stops at the box, so the two never overlap. State is not stored here:
+  -- the checkbox READS the window's visibility (synced on every Render)
+  -- and WRITES through the window's own Open/Close.
+  if type(T) == "table" and type(T.Checkbox) == "function" then
+    local cb, cbLabel = T.Checkbox(host, {
+      label = "On the Grind",
+      onClick = function(_, checked) TAB.ToggleOnTheGrind(checked) end,
+    })
+    if type(cb) == "table" then
+      w.otgCheck = cb
+      w.otgCheckLabel = cbLabel
+      local lw = 92
+      if type(cbLabel) == "table" and type(cbLabel.GetStringWidth) == "function" then
+        local okW, gw = pcall(cbLabel.GetStringWidth, cbLabel)
+        if okW and type(gw) == "number" and gw > 0 then lw = gw end
+      end
+      call(cb, "SetPoint", "TOPRIGHT", host, "TOPRIGHT",
+        -(T.space.md + lw + T.space.xs), -T.space.sm)
+      if type(w.coverage) == "table" then
+        call(w.coverage, "ClearAllPoints")
+        call(w.coverage, "SetPoint", "TOPLEFT", host, "TOPLEFT", T.space.md, -T.space.sm)
+        call(w.coverage, "SetPoint", "RIGHT", cb, "LEFT", -T.space.md, 0)
+        call(w.coverage, "SetJustifyH", "LEFT")
+      end
+    end
+  end
+
   -- The two panels: the list and the answer are separate surfaces, each
   -- with its own fill and border, so the page reads as a list beside an
   -- answer rather than as text floating on the window field. Fills and
@@ -672,6 +704,55 @@ function TAB.ShowPin()
 end
 
 --- The tab's renderer.
+--- The On the Grind header checkbox's write path: open or close the
+--- ledger window. A disabled On the Grind module refuses (the checkbox
+--- snaps back on the next sync) — the module's own Pack Settings switch
+--- stays the one place modules are turned on and off.
+function TAB.ToggleOnTheGrind(checked)
+  local otw = pkg.OnTheGrindWindow
+  if type(otw) ~= "table" then return end
+  if type(pkg.IsModuleEnabled) == "function" then
+    local okE, on = pcall(pkg.IsModuleEnabled, "OnTheGrind")
+    if okE and on ~= true then
+      TAB.SyncOnTheGrindToggle()
+      return
+    end
+  end
+  if checked then
+    if type(otw.Open) == "function" then pcall(otw.Open) end
+  else
+    if type(otw.Close) == "function" then pcall(otw.Close) end
+  end
+  TAB.SyncOnTheGrindToggle()
+end
+
+--- Read the ledger window's visibility back into the header checkbox, and
+--- grey the box when the On the Grind module itself is off. Called on
+--- every Render, so opening or closing the window any other way (the
+--- window's own close button, /otg) is reflected the next time this page
+--- is shown.
+function TAB.SyncOnTheGrindToggle()
+  local w = TAB.widgets
+  if type(w) ~= "table" or type(w.otgCheck) ~= "table" then return end
+  local shown = false
+  local otw = pkg.OnTheGrindWindow
+  if type(otw) == "table" and type(otw.IsShown) == "function" then
+    local okS, s = pcall(otw.IsShown)
+    shown = okS and s == true
+  end
+  call(w.otgCheck, "SetChecked", shown)
+  local enabled = true
+  if type(pkg.IsModuleEnabled) == "function" then
+    local okE, on = pcall(pkg.IsModuleEnabled, "OnTheGrind")
+    if okE and on ~= true then enabled = false end
+  end
+  if enabled then
+    call(w.otgCheck, "Enable")
+  else
+    call(w.otgCheck, "Disable")
+  end
+end
+
 function TAB.Render()
   local host = W.hosts and W.hosts.forager
   if type(host) ~= "table" then return false end
@@ -686,6 +767,7 @@ function TAB.Render()
       for _, fs in ipairs(TAB.widgets.panel or {}) do call(fs, "Hide") end
       for _, btn in ipairs(TAB.widgets.zoneRows or {}) do call(btn, "Hide") end
       if type(TAB.widgets.coverage) == "table" then call(TAB.widgets.coverage, "Hide") end
+      if type(TAB.widgets.otgCheck) == "table" then call(TAB.widgets.otgCheck, "Hide") end
       if type(TAB.widgets.pinButton) == "table" then call(TAB.widgets.pinButton, "Hide") end
       if type(TAB.widgets.scroll) == "table" then call(TAB.widgets.scroll, "Hide") end
       if type(TAB.widgets.answerScroll) == "table" then call(TAB.widgets.answerScroll, "Hide") end
@@ -700,6 +782,8 @@ function TAB.Render()
   local w = build(host)
   if not w then return false end
   if type(w.coverage) == "table" then call(w.coverage, "Show") end
+  if type(w.otgCheck) == "table" then call(w.otgCheck, "Show") end
+  TAB.SyncOnTheGrindToggle()
   if type(w.scroll) == "table" then call(w.scroll, "Show") end
   if type(w.listPanel) == "table" then call(w.listPanel, "Show") end
   if type(w.answerPanel) == "table" then call(w.answerPanel, "Show") end
