@@ -28,6 +28,7 @@ O.DEFAULTS = {
   ignoreRandomEnchants = true,
   trackCrafts = false,
   listRows = 8,
+  windowWidth = 340,
   summaryMode = false,
   collapsed = false,
 }
@@ -489,6 +490,39 @@ local function copySession(s)
   }
 end
 
+-- ── Checkpoint slots (per character) ─────────────────────────────────────
+-- Checkpoints are PER CHARACTER. OnTheGrindDB is an account-wide store,
+-- and the original single shared slot carried one character's live
+-- session onto the next character who logged in (owner's in-game find,
+-- Dec 16, 2026: a hunter's farming session restored on his paladin).
+-- Slots are keyed by the session's stamped player label. A checkpoint
+-- whose owner cannot be named (empty label) is never written or read:
+-- an unattributable session is dropped rather than shown to the wrong
+-- character. The pre-fix single slot (hist.current) is migrated on
+-- first touch — a legacy checkpoint moves into its stamped owner's
+-- slot untouched, and an unstamped one is discarded.
+local function checkpointSlots(hist)
+  if type(hist.checkpoints) ~= "table" then hist.checkpoints = {} end
+  if type(hist.current) == "table" then
+    local legacy = hist.current
+    hist.current = nil
+    if type(legacy.player) == "string" and legacy.player ~= "" then
+      hist.checkpoints[legacy.player] = legacy
+    end
+  end
+  return hist.checkpoints
+end
+
+local function readCheckpoint(hist, player)
+  if type(player) ~= "string" or player == "" then return nil end
+  return checkpointSlots(hist)[player]
+end
+
+local function writeCheckpoint(hist, player, cp)
+  if type(player) ~= "string" or player == "" then return end
+  checkpointSlots(hist)[player] = cp
+end
+
 --- Save the running session to OnTheGrindDB. A session with no loot and no
 --- value is not saved (LAR's rule). Re-saving the same started session
 --- updates its record in place (dedupe by startTime). This is the archive
@@ -546,7 +580,7 @@ function O.SaveSession()
     hist.nextSessionID = id + 1
   end
   -- The session is now history; it must not also survive as a live checkpoint.
-  hist.current = nil
+  writeCheckpoint(hist, s.player, nil)
   return record
 end
 
@@ -556,7 +590,7 @@ end
 function O.New()
   if O.current then O.SaveSession() end
   local hist = O.History()
-  hist.current = nil
+  writeCheckpoint(hist, playerLabel(), nil)
   O.current = prepareSession()
   refreshWindow()
   return O.current
@@ -574,21 +608,22 @@ local function windowShownNow()
   return false
 end
 
---- Persist the live session under OnTheGrindDB.current, separately from
---- history. Written on every loot event and on PLAYER_LOGOUT (which now
---- checkpoints instead of archiving). A session with no loot and no value
---- leaves no checkpoint; an ended/archived session clears it via SaveSession.
+--- Persist the live session in its owner's checkpoint slot, separately
+--- from history. Written on every loot event and on PLAYER_LOGOUT (which
+--- now checkpoints instead of archiving). A session with no loot and no
+--- value clears its owner's slot; an ended/archived session clears it
+--- via SaveSession. Only the owner's own slot is ever touched.
 function O.CheckpointSession()
   local hist = O.History()
   local s = O.current
   if not s or (#(s.loot or {}) == 0 and (s.liv or 0) == 0) then
-    hist.current = nil
+    writeCheckpoint(hist, s and s.player or playerLabel(), nil)
     return false
   end
   local cp = copySession(s)
   cp.checkpointAt = now()
   cp.windowShown = windowShownNow()
-  hist.current = cp
+  writeCheckpoint(hist, s.player, cp)
   return true
 end
 
@@ -600,11 +635,12 @@ end
 --- collapsed is the persisted setting and applies on refresh).
 function O.RestoreSession()
   local hist = O.History()
-  local cp = hist.current
+  local me = playerLabel()
+  local cp = readCheckpoint(hist, me)
   if type(cp) ~= "table" then return false end
   if O.current then return false end
   if type(cp.start) ~= "number" then
-    hist.current = nil
+    writeCheckpoint(hist, me, nil)
     return false
   end
 

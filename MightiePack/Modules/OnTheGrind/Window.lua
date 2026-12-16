@@ -29,12 +29,21 @@ end
 
 local PAD = T.space.md
 local WIDTH = 340
+-- 340 is the width the window was designed at: the footer buttons
+-- (Start / New / mode / Options) are fixed-size and anchored from the
+-- left, so any narrower and Options runs off the panel (owner's
+-- in-game find, Dec 16, 2026). Wider is free up to MAX_W.
+local MIN_W = 340
+local MAX_W = 560
 local HEADER_H = 56
 local ROW_H = 18
 local LIST_TOP = 104
 local FOOTER_H = 24
 local COLLAPSED_H = 44
 local MAX_ROWS = 10
+-- The resize grip never makes the window shorter than this many loot rows,
+-- even though the row clamp itself still allows a hand-edited 1.
+local RESIZE_MIN_ROWS = 3
 
 local function clampedRows()
   local n = tonumber(O.Settings().listRows) or 8
@@ -42,6 +51,35 @@ local function clampedRows()
   if n < 1 then n = 1 end
   if n > MAX_ROWS then n = MAX_ROWS end
   return n
+end
+
+local function clampedWidth(w)
+  w = tonumber(w) or WIDTH
+  w = math.floor(w)
+  if w < MIN_W then w = MIN_W end
+  if w > MAX_W then w = MAX_W end
+  return w
+end
+
+local function savedWidth()
+  return clampedWidth(O.Settings().windowWidth)
+end
+
+-- The loot rows are built once at the default width; this re-fits them to
+-- the frame's current width (called on every refresh, so a resize — live or
+-- restored — never leaves a row narrower than the window).
+local function layoutRows()
+  if type(W.rows) ~= "table" then return end
+  local w = savedWidth()
+  if type(W.frame) == "table" then
+    local ok, fw = call(W.frame, "GetWidth")
+    if ok and type(fw) == "number" and fw > 0 then w = clampedWidth(fw) end
+  end
+  local rowW = w - PAD * 2
+  for i = 1, MAX_ROWS do
+    local row = W.rows[i]
+    if type(row) == "table" then call(row, "SetWidth", rowW) end
+  end
 end
 
 local function expandedHeight(rows)
@@ -537,6 +575,15 @@ function W.Refresh()
     applyCollapsed(st.collapsed)
   end
 
+  layoutRows()
+  if type(W.grip) == "table" then
+    if W._collapsed or W._optionsOpen then
+      call(W.grip, "Hide")
+    else
+      call(W.grip, "Show")
+    end
+  end
+
   -- Expanded / collapsed labels
   if type(W.zone) == "table" then
     if st.running then
@@ -571,7 +618,9 @@ function W.Refresh()
   -- Loot rows
   if type(W.rows) == "table" and not W._collapsed and not W._optionsOpen then
     local limit = clampedRows()
-    call(f, "SetHeight", expandedHeight(limit))
+    if not W._sizing then
+      call(f, "SetHeight", expandedHeight(limit))
+    end
     local rows, total = O.ViewRows(limit)
     for i = 1, MAX_ROWS do
       local row = W.rows[i]
@@ -627,6 +676,69 @@ local function savePosition()
   end
 end
 
+-- ── Resize (owner request, Dec 16, 2026) ──────────────────────────────────
+-- A grip in the bottom-right corner drags the window's size: the WIDTH is
+-- free between MIN_W and MAX_W; the HEIGHT snaps to whole loot rows (the
+-- row count is the window's own height currency — listRows — so a resize
+-- can never leave a half-painted row). Both are persisted in the settings
+-- (windowWidth / listRows) and restored on the next build. The snap runs
+-- when the drag ENDS (the grip's OnMouseUp), so the drag itself is never
+-- fought; the rows re-fit their width live via OnSizeChanged.
+function W._FinishResize()
+  local f = W.frame
+  W._sizing = false
+  if type(f) ~= "table" then return end
+  local okW, w = call(f, "GetWidth")
+  if not okW or type(w) ~= "number" then return end
+  w = clampedWidth(w)
+  local rows = clampedRows()
+  if not W._collapsed then
+    local okH, h = call(f, "GetHeight")
+    if okH and type(h) == "number" then
+      local over = h - (HEADER_H + LIST_TOP + T.space.sm + FOOTER_H + PAD)
+      local n = math.floor(over / ROW_H + 0.5)
+      if n < RESIZE_MIN_ROWS then n = RESIZE_MIN_ROWS end
+      if n > MAX_ROWS then n = MAX_ROWS end
+      rows = n
+      O.Settings().listRows = rows
+    end
+    call(f, "SetSize", w, expandedHeight(rows))
+  else
+    call(f, "SetSize", w, COLLAPSED_H)
+  end
+  O.Settings().windowWidth = w
+  layoutRows()
+  savePosition()
+  W.Refresh()
+end
+
+local function buildGrip(f)
+  local grip = T.Fill(f, "panelBg", { kind = "Button", edge = "cardLine" })
+  if type(grip) ~= "table" then return nil end
+  W.grip = grip
+  call(grip, "SetSize", 18, 18)
+  call(grip, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 2)
+  call(grip, "EnableMouse", true)
+  call(grip, "SetScript", "OnMouseDown", function(_, button)
+    if button ~= "LeftButton" then return end
+    -- While a sizing drag is live, Refresh must not touch the frame's
+    -- height: its row-snap SetHeight fought the mouse twice a second
+    -- and the drag felt like it would not stay put (owner's in-game
+    -- find, Dec 16, 2026). The release settles the size instead.
+    W._sizing = true
+    if type(W.frame) == "table" then call(W.frame, "StartSizing", "BOTTOMRIGHT") end
+  end)
+  call(grip, "SetScript", "OnMouseUp", function()
+    if type(W.frame) == "table" then call(W.frame, "StopMovingOrSizing") end
+    W._FinishResize()
+  end)
+  call(grip, "SetScript", "OnEnter", function(self)
+    T.Tooltip(self, "Resize", "Drag to resize On the Grind.")
+  end)
+  call(grip, "SetScript", "OnLeave", function() T.HideTooltip() end)
+  return grip
+end
+
 function W._Ensure()
   if type(W.frame) == "table" then return W.frame end
 
@@ -635,8 +747,11 @@ function W._Ensure()
   })
   if type(f) ~= "table" then return nil end
   W.frame = f
-  call(f, "SetSize", WIDTH, expandedHeight(clampedRows()))
+  call(f, "SetSize", savedWidth(), expandedHeight(clampedRows()))
   call(f, "SetClampedToScreen", true)
+  call(f, "SetResizable", true)
+  call(f, "SetMinResize", MIN_W, expandedHeight(RESIZE_MIN_ROWS))
+  call(f, "SetMaxResize", MAX_W, expandedHeight(MAX_ROWS))
   call(f, "SetMovable", true)
   call(f, "EnableMouse", true)
   call(f, "RegisterForDrag", "LeftButton")
@@ -645,6 +760,7 @@ function W._Ensure()
     call(self, "StopMovingOrSizing")
     savePosition()
   end)
+  call(f, "SetScript", "OnSizeChanged", function() layoutRows() end)
   call(f, "SetScript", "OnUpdate", onUpdate)
 
   local pos = O.Settings().position
@@ -659,6 +775,7 @@ function W._Ensure()
   buildHeader(f)
   buildContent(f)
   buildStrip(f)
+  buildGrip(f)
 
   W._collapsed = nil
   W._optionsOpen = false
