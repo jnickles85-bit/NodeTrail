@@ -20,6 +20,22 @@
 -- RAID; the dungeon legs pin what the merged engine actually answers there.
 --
 -- Every leg drives the real Verdict.evaluate with the Tank model loaded.
+--
+-- ── S2 (card t_794d4051): THE LEGACY SEAMS NOW COVER NON-PROT TANKS ONLY
+-- The Tank authority (Models/TankAuthority.lua, Verdict.tankAuthority) owns a
+-- PALADIN / "prot" armour pair end to end: the authority's answer replaces the
+-- ladder, and inside evaluate's armour path `Verdict.arbitrateModel`,
+-- `Verdict.modelVetoUpgrade` and the upgrade veto are SUPPRESSED for that
+-- scope (design D5) — a fallback pair is never re-judged by the 4-arg Tank
+-- judge. So the legacy-VETO pins in this spec moved to a WARRIOR prot fixture
+-- (Tank has the WARRIOR.prot profile; the authority does not apply to it), and
+-- the Prot fixtures now exercise the authority: a priced pair returns its two
+-- words (UPGRADE / NOT_UPGRADE) with the posture gate's clause, and a pair
+-- moving an unpriced word (Spirit / Intellect) falls back to TODAY's ladder
+-- unchanged plus the A3 sentence ` — judged by priority — <word> not measured
+-- for tanks`. A `crit` field sits on the fixture totals because the shipped
+-- `_totals()` always carries one; without it the threat axis refuses
+-- `incomplete_totals` and every Prot pair takes the fallback.
 -- Run from the repo root: lua5.1 tests/touchstone_tank_upgrade_veto_spec.lua
 
 local src = debug.getinfo(1, "S").source:gsub("^@", "")
@@ -98,6 +114,21 @@ end
 local T = pkg.Models and pkg.Models.Tank
 check(type(T) == "table", "the Tank model is registered on pkg.Models")
 check(type(T) == "table" and T.VETO_UPGRADE == true, "Tank opts in: VETO_UPGRADE = true")
+-- The shipped stack's other two tank modules (S2): the threat model and the
+-- Tank authority that publishes itself on Verdict.tankAuthority.
+local function loadModel(name)
+  local chunk, err = loadfile(root .. "/MightiePack/Modules/Models/" .. name)
+  check(chunk ~= nil, "loadfile " .. name .. ": " .. tostring(err))
+  if not chunk then return nil end
+  local ok, mod = pcall(chunk, "MightiePack", pkg)
+  check(ok and type(mod) == "table", "load " .. name .. ": " .. tostring(mod))
+  return mod
+end
+local TH = loadModel("Threat.lua")
+local TA = loadModel("TankAuthority.lua")
+check(type(TH) == "table" and pkg.Models.Threat == TH, "the Threat model is on pkg.Models")
+check(type(TA) == "table" and pkg.Models.TankAuthority == TA and V.tankAuthority == TA,
+  "the Tank authority is on pkg.Models and Verdict.tankAuthority")
 check(type(V.models) == "table" and #V.models >= 1, "Verdict.models holds the Tank model")
 
 -- ── The owner's L48 Prot context (dungeon) ────────────────────────
@@ -107,8 +138,17 @@ local function prot48(ctx)
     profileSource = "talents", talentTree = "Protection",
     order = V.classRoleOrder("PALADIN", "spell") }
 end
+-- The WARRIOR prot fixture the legacy-veto pins now run on (S2): Tank has the
+-- WARRIOR.prot profile, the Tank authority does not apply to it.
+local function war48(ctx)
+  return { class = "WARRIOR", weightsKey = "prot", level = 48,
+    context = ctx or "dungeon", role = "melee", clientRole = "TANK",
+    profileSource = "talents",
+    order = V.classRoleOrder("WARRIOR", "melee") }
+end
 local function totals48()
   return { level = 48, hpPerStamina = 15, bonusHealing = 129, bonusDamage = 95,
+    crit = 5, haste = 0,
     stats = { Strength = 155, Agility = 72, Stamina = 198, Intellect = 260,
       Spirit = 95, Armor = 3537 },
     tank = { hpMax = 3024, armor = 3537, defense = 233, dodge = 4.2, parry = 4.7,
@@ -135,33 +175,37 @@ local C_EQ = { "Wild Leather Cloak of the Physician", "Soulbound", "Back",
 local D_CAND = { "Tank Test Shoulders", "Soulbound", "Shoulder", "Plate",
   "547 Armor", "+10 Stamina" }
 
--- ── 1. A in RAID — the order-walk UPGRADE is VETOED to TRADE_OFF ────
+-- ── 1. WARRIOR PROT, RAID — the order-walk UPGRADE is VETOED to TRADE_OFF ────
+-- (S2: the Prot fixture moved to a WARRIOR prot one — the legacy veto seam is
+-- suppressed inside evaluate for the Tank authority's scope.)
 do
-  local v, r, d = V.evaluate(A_CAND, A_EQ, prot48("raid"), nil, "Shoulder", totals48())
-  check(v == "TRADE_OFF", "A(raid). pure-tank Mantle is TRADE_OFF (got " .. fmt(v, r) .. ")")
-  check(type(d) == "table" and d.upgradeVetoed == true, "A(raid). detail.upgradeVetoed = true")
+  local v, r, d = V.evaluate(A_CAND, A_EQ, war48("raid"), nil, "Shoulder", totals48())
+  check(v == "TRADE_OFF", "W(raid). pure-tank Mantle is TRADE_OFF (got " .. fmt(v, r) .. ")")
+  check(type(d) == "table" and d.upgradeVetoed == true, "W(raid). detail.upgradeVetoed = true")
   check(type(d) == "table" and type(d.veto) == "table"
     and d.veto.state == "NOT_UPGRADE",
-    "A(raid). detail.veto.state == NOT_UPGRADE (got "
+    "W(raid). detail.veto.state == NOT_UPGRADE (got "
     .. tostring(type(d) == "table" and type(d.veto) == "table"
       and d.veto.state) .. ")")
   check(type(d) == "table" and d.arbitration == nil,
-    "A(raid). detail.arbitration stays nil — a table with a string state there would "
+    "W(raid). detail.arbitration stays nil — a table with a string state there would "
     .. "flip the renderer into the ARBITRATED branch and word the row as a "
     .. "model-decided Not an upgrade")
+  check(type(d) == "table" and d.tankAuthority == nil and d.tankFallback == nil,
+    "W(raid). no Tank authority record on a WARRIOR pair")
 
   -- Wording: the Trade-off line leads with the model's own reason.
   check(type(r) == "string" and r:find("^Trade%-off — the tank model prices this swap as a survivability loss") ~= nil,
-    "A(raid). reason leads with the model's verdict (got " .. tostring(r) .. ")")
+    "W(raid). reason leads with the model's verdict (got " .. tostring(r) .. ")")
   check(type(r) == "string" and r:find("health", 1, true) ~= nil
     and r:find("%-6%.0%d%%") ~= nil,
-    "A(raid). reason carries driving and margin (got " .. tostring(r) .. ")")
+    "W(raid). reason carries driving and margin (got " .. tostring(r) .. ")")
   check(type(d) == "table" and d.tradeOffText == r,
-    "A(raid). detail.tradeOffText is the same Trade-off line")
+    "W(raid). detail.tradeOffText is the same Trade-off line")
   -- The arbitration detail must not read as a DECLINE to the tooltip clause.
   check(type(UI) == "table" and type(UI.declineClause) == "function"
     and UI.declineClause({ arbitration = d.veto }) == "",
-    "A(raid). declineClause does not fire on the veto's arbitration detail")
+    "W(raid). declineClause does not fire on the veto's arbitration detail")
 
   -- The composed tooltip headline and the rendered line carry it.
   local row = {
@@ -176,70 +220,112 @@ do
     and UI.weighted(row) or nil
   check(type(w) == "table" and type(w.word) == "string"
     and w.word:find("tank model prices this swap", 1, true) ~= nil,
-    "A(raid). TOOLTIP_UI.weighted leads the word with the model's reason (got "
+    "W(raid). TOOLTIP_UI.weighted leads the word with the model's reason (got "
     .. tostring(w and w.word) .. ")")
   local lines = type(CA) == "table" and type(CA.tooltipLines) == "function"
     and CA.tooltipLines(row) or nil
   check(type(lines) == "table" and type(lines[1]) == "table"
     and type(lines[1].text) == "string"
     and lines[1].text:find("tank model prices this swap", 1, true) ~= nil,
-    "A(raid). the rendered tooltip line carries the model's reason (got "
+    "W(raid). the rendered tooltip line carries the model's reason (got "
     .. tostring(lines and lines[1] and lines[1].text) .. ")")
 end
 
--- ── 2. A in DUNGEON — the gate stops it first; arbitration answers ──
--- #343: Agility is 8 of 13 distinct stats -> the rank gate fires -> the
--- ladder says TRADE_OFF -> the trade-off arbitration asks the Tank model,
--- which priced every word and answers NOT_UPGRADE. The veto block is not
--- reached (it only sees an order-walk UPGRADE).
+-- ── 2. WARRIOR PROT, DUNGEON — the trade-off arbitration answers ──────
+-- For a non-authority tank the two legacy model seams still answer exactly
+-- as at base: the order walk returns TRADE_OFF and `arbitrateModel` asks the
+-- Tank model (4 args), which priced every word and answers UPGRADE for the
+-- big-armour pair. Prot's own priced pairs are the authority's now (leg 4).
 do
-  local v, r, d = V.evaluate(A_CAND, A_EQ, prot48(), nil, "Shoulder", totals48())
-  check(v == "NOT_UPGRADE", "A(dungeon). merged answer is NOT_UPGRADE via arbitration (got " .. fmt(v, r) .. ")")
+  local v, r, d = V.evaluate(D_CAND, A_EQ, war48(), nil, "Shoulder", totals48())
+  check(v == "UPGRADE", "W(dungeon D). merged answer is UPGRADE via arbitration (got " .. fmt(v, r) .. ")")
   check(type(d) == "table" and type(d.arbitration) == "table"
-    and d.arbitration.state == "NOT_UPGRADE",
-    "A(dungeon). detail.arbitration.state == NOT_UPGRADE")
+    and d.arbitration.state == "UPGRADE",
+    "W(dungeon D). detail.arbitration.state == UPGRADE (got "
+    .. tostring(type(d) == "table" and type(d.arbitration) == "table"
+      and d.arbitration.state) .. ")")
   check(type(d) == "table" and d.upgradeVetoed ~= true and d.veto == nil,
-    "A(dungeon). the veto did not run")
-  check(type(r) == "string" and r:find("not an upgrade", 1, true) ~= nil,
-    "A(dungeon). reason carries the model's verdict (got " .. tostring(r) .. ")")
+    "W(dungeon D). the veto did not run")
+  check(type(r) == "string" and r:find("Dungeon tank survivability", 1, true) ~= nil,
+    "W(dungeon D). reason carries the model's verdict (got " .. tostring(r) .. ")")
+  check(type(d) == "table" and d.tankAuthority == nil and d.tankFallback == nil,
+    "W(dungeon D). no Tank authority record on a WARRIOR pair")
 end
 
--- ── 3. B and C — unpriced words: the model declines, no vote ────────
+-- ── 3. PROT: unpriced words — the authority falls back, ladder + A3 ────
+-- B moves Spirit (and Intellect on the worn side), C moves Intellect: Tank
+-- refuses, so the ladder answers UNCHANGED (trade-off in dungeon, upgrade in
+-- raid) plus the A3 sentence, and the fallback records the word it named.
 do
-  local vB, rB = V.evaluate(B_CAND, B_EQ, prot48(), nil, "Shoulder", totals48())
-  check(vB == "TRADE_OFF", "B(dungeon). real Mantle (Spirit unpriced) stops at the gate's TRADE_OFF (got " .. fmt(vB, rB) .. ")")
-  local vC, rC = V.evaluate(C_CAND, C_EQ, prot48(), nil, "Back", totals48())
-  check(vC == "TRADE_OFF", "C(dungeon). real Darktide Cape (Intellect unpriced) stops at the gate's TRADE_OFF (got " .. fmt(vC, rC) .. ")")
+  local vB, rB, dB = V.evaluate(B_CAND, B_EQ, prot48(), nil, "Shoulder", totals48())
+  check(vB == "TRADE_OFF", "B(dungeon). real Mantle stops at the ladder's TRADE_OFF (got " .. fmt(vB, rB) .. ")")
+  check(type(rB) == "string"
+      and rB:sub(-#(" — judged by priority — intellect not measured for tanks"))
+        == " — judged by priority — intellect not measured for tanks",
+    "B(dungeon). the A3 sentence names intellect (got " .. tostring(rB):sub(-80) .. ")")
+  check(type(dB) == "table" and type(dB.tankFallback) == "table"
+      and dB.tankFallback.axis == "survival" and dB.tankFallback.word == "Intellect"
+      and dB.tankFallback.cause == "moves_unpriced" and dB.tankFallback.suffix == true,
+    "B(dungeon). d.tankFallback names survival / Intellect / moves_unpriced / suffix")
+  local vC, rC, dC = V.evaluate(C_CAND, C_EQ, prot48(), nil, "Back", totals48())
+  check(vC == "TRADE_OFF", "C(dungeon). real Darktide Cape stops at the ladder's TRADE_OFF (got " .. fmt(vC, rC) .. ")")
+  check(type(rC) == "string"
+      and rC:sub(-#(" — judged by priority — intellect not measured for tanks"))
+        == " — judged by priority — intellect not measured for tanks",
+    "C(dungeon). the A3 sentence names intellect (got " .. tostring(rC):sub(-80) .. ")")
+  check(type(dC) == "table" and type(dC.tankFallback) == "table"
+      and dC.tankFallback.word == "Intellect" and dC.tankFallback.suffix == true,
+    "C(dungeon). d.tankFallback names Intellect / suffix")
   local vBr, rBr = V.evaluate(B_CAND, B_EQ, prot48("raid"), nil, "Shoulder", totals48())
-  check(vBr == "UPGRADE", "B(raid). real Mantle stays UPGRADE — Tank declines (got " .. fmt(vBr, rBr) .. ")")
+  check(vBr == "UPGRADE", "B(raid). real Mantle stays the ladder's UPGRADE (got " .. fmt(vBr, rBr) .. ")")
+  check(type(rBr) == "string" and rBr:find("judged by priority — intellect not measured for tanks", 1, true) ~= nil,
+    "B(raid). the UPGRADE line carries the A3 sentence (got " .. tostring(rBr):sub(-80) .. ")")
   local vCr, rCr = V.evaluate(C_CAND, C_EQ, prot48("raid"), nil, "Back", totals48())
-  check(vCr == "UPGRADE", "C(raid). real Darktide Cape stays UPGRADE — Tank declines (got " .. fmt(vCr, rCr) .. ")")
+  check(vCr == "UPGRADE", "C(raid). real Darktide Cape stays the ladder's UPGRADE (got " .. fmt(vCr, rCr) .. ")")
+  check(type(rCr) == "string" and rCr:find("judged by priority — intellect not measured for tanks", 1, true) ~= nil,
+    "C(raid). the UPGRADE line carries the A3 sentence (got " .. tostring(rCr):sub(-80) .. ")")
 end
 
--- ── 4. D — the model agrees: no veto, never promotes ──────────────
+-- ── 4. PROT: the authority prices D (survival gain, threat loss) ──────
 do
   local vD, rD, dD = V.evaluate(D_CAND, A_EQ, prot48(), nil, "Shoulder", totals48())
-  check(vD == "UPGRADE", "D. pure tank upgrade stays UPGRADE (got " .. fmt(vD, rD) .. ")")
-  check(type(dD) == "table" and dD.upgradeVetoed ~= true,
-    "D. detail.upgradeVetoed is not set")
-  -- modelVetoUpgrade itself: an UPGRADE answer returns nothing (never promotes)
+  check(vD == "NOT_UPGRADE", "D. Prot D — better on survival, costs threat — is NOT_UPGRADE (got " .. fmt(vD, rD) .. ")")
+  check(rD == "better on survival (+2.4%), costs threat (-0.5%)",
+    "D. clause is the gate's sentence minus its lead-in (got " .. tostring(rD) .. ")")
+  check(type(dD) == "table" and type(dD.tankAuthority) == "table"
+      and dD.tankAuthority.upgrade == false and dD.tankAuthority.verdict == "Not an upgrade",
+    "D. detail carries the authority table (upgrade false, verdict Not an upgrade)")
+  check(type(dD) == "table" and dD.upgradeVetoed ~= true and dD.arbitration == nil,
+    "D. no legacy veto / arbitration on an authority pair")
+  -- modelVetoUpgrade itself (the raw helper): an UPGRADE answer returns nothing
+  -- (never promotes). Run on the WARRIOR prot fixture, where the seam is live.
   local candStats = { Armor = 547, Stamina = 10 }
   local eqStats = { Armor = 347, Strength = 5, Stamina = 10 }
-  local mv = V.modelVetoUpgrade(candStats, eqStats, prot48(), totals48())
+  local mv = V.modelVetoUpgrade(candStats, eqStats, war48(), totals48())
   check(mv == nil, "D. modelVetoUpgrade returns nil when the model says UPGRADE (got "
     .. tostring(mv) .. ")")
 end
 
--- ── 5. Tank SIDEGRADE (inside its error band): no veto ────────────
+-- ── 5. +2 Armor: inside the band — the authority says about even ──────
 do
-  -- +2 Armor on the same piece: the order walk upgrades it, the model's
-  -- margin sits inside its band (SIDEGRADE) and must not be asked to veto.
+  -- +2 Armor on the same piece: survival and threat are both inside the band.
   local E_CAND = { "Tank Test Shoulders", "Soulbound", "Shoulder", "Plate",
     "349 Armor", "+5 Strength", "+10 Stamina" }
   local vE, rE, dE = V.evaluate(E_CAND, A_EQ, prot48(), nil, "Shoulder", totals48())
-  check(vE == "UPGRADE", "E. +2 Armor order-walk UPGRADE stays UPGRADE (got " .. fmt(vE, rE) .. ")")
+  check(vE == "NOT_UPGRADE", "E. +2 Armor is NOT_UPGRADE under the authority (got " .. fmt(vE, rE) .. ")")
+  check(rE == "about even (survival +0.0% · threat +0.0%)",
+    "E. clause is the about-even row (got " .. tostring(rE) .. ")")
+  check(type(dE) == "table" and type(dE.tankAuthority) == "table"
+      and dE.tankAuthority.survival.state == "neu" and dE.tankAuthority.threat.state == "neu",
+    "E. both axes read neu in the detail")
   check(type(dE) == "table" and dE.upgradeVetoed ~= true,
     "E. detail.upgradeVetoed is not set on a sidegrade")
+  -- WARRIOR prot, same pair: the legacy path — an order-walk UPGRADE, and the
+  -- Tank model's sidegrade is not asked to veto it.
+  local vWE, rWE, dWE = V.evaluate(E_CAND, A_EQ, war48(), nil, "Shoulder", totals48())
+  check(vWE == "UPGRADE", "W(E). the order-walk UPGRADE stays UPGRADE (got " .. fmt(vWE, rWE) .. ")")
+  check(type(dWE) == "table" and dWE.upgradeVetoed ~= true,
+    "W(E). detail.upgradeVetoed is not set on a sidegrade")
   -- and the model's own state for that pair is not NOT_UPGRADE
   local ok, res = pcall(T.judge, { Armor = 349, Strength = 5, Stamina = 10 },
     { Armor = 347, Strength = 5, Stamina = 10 }, prot48(), totals48())
@@ -283,7 +369,7 @@ do
   local saved = T.ENABLED
   T.ENABLED = false
   table.insert(V.models, fake)
-  local v, r = V.evaluate(A_CAND, A_EQ, prot48("raid"), nil, "Shoulder", totals48())
+  local v, r = V.evaluate(A_CAND, A_EQ, war48("raid"), nil, "Shoulder", totals48())
   table.remove(V.models)
   T.ENABLED = saved
   check(v == "UPGRADE", "F. with no VETO_UPGRADE model, the raid pair stays UPGRADE (got " .. fmt(v, r) .. ")")
@@ -297,7 +383,7 @@ do
   V.models = { { ENABLED = true, VETO_UPGRADE = true,
     applies = function() return true end,
     judge = function() return { state = "UPGRADE", reason = "model says upgrade" } end } }
-  local got = V.modelVetoUpgrade({ Armor = 10 }, { Armor = 0 }, prot48(), totals48())
+  local got = V.modelVetoUpgrade({ Armor = 10 }, { Armor = 0 }, war48(), totals48())
   V.models = savedModels
   check(got == nil, "G. modelVetoUpgrade never returns a promotion (got " .. tostring(got) .. ")")
 end

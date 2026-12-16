@@ -12603,6 +12603,37 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 -- comparators in one VM and diffed). It is read here, so the switch really does
 -- switch: with it set, the weighted path is skipped and the old block runs.
 if not Verdict.LEGACY_DOMINANCE_DECIDES then
+	-- ⚠ THE TANK AUTHORITY (card t_794d4051, verdict core S2, design
+	-- 2026-12-16-s2-tank-authority-design.md §3.4). For a pair the Tank
+	-- authority owns (PALADIN / weightsKey "prot", a string non-weapon slot
+	-- word — Models/TankAuthority.lua owns the predicate) the verdict is the
+	-- two-axis model's answer, not the ladder: the posture gate over the
+	-- survival axis (Tank.judge under AM1) and the threat axis
+	-- (Threat.judge), priced with A2. The hook sits at the TOP of the
+	-- non-legacy gate-9 block — after gates 1..8c, before the weighted
+	-- cascade — so the unusable / unreadable / lower-material gates keep
+	-- their refusals and the authority replaces the judge, not the gates.
+	-- Its answer still passes through allow() (the house material rule runs
+	-- on the model's answer exactly as it does on the weighted path) and
+	-- withIgnored() (the ignored-key suffix / d.unverifiedIgnored attach).
+	-- Read at CALL time: `Verdict.tankAuthority = nil` is the control run.
+	-- On fallback (either axis refused) `authorityFallback` carries the
+	-- cause to the ladder exit below, which appends the A3 sentence for a
+	-- refused WORD and records `d.tankFallback`; the two legacy model seams
+	-- below are suppressed for this scope (design D5) so a fallback pair is
+	-- never re-judged by the 4-arg Tank judge.
+	local TA = Verdict.tankAuthority
+	local authorityOwns = type(TA) == "table" and type(TA.owns) == "function"
+		and TA.owns(spec_, slotWord) == true
+	local authorityFallback = nil
+	if authorityOwns and type(TA.decide) == "function" then
+		local at, ar, ad, afb = TA.decide(candStats, eqStats, spec_, totals, slotWord)
+		if at ~= nil then
+			local fv, fr = allow(at, ar)
+			return withIgnored(fv, fr, ad)
+		end
+		authorityFallback = afb
+	end
 	-- The pool floor rides this seam (see poolFromTotals): floorPool is
 	-- the pool every share below is measured against, and floorApplied
 	-- names the words the floor raised, for the attribution at the
@@ -12685,7 +12716,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 		end
 	end
 	if (v == TRADE_OFF or lopV ~= nil) and type(totals) == "table"
-		and not Verdict.healingContext(spec_) then
+		and not Verdict.healingContext(spec_) and not authorityOwns then
 		local mv, mReason, mDetail = Verdict.arbitrateModel(candStats, eqStats, spec_, totals)
 		if mv ~= nil then
 			if lopV ~= nil then d = lopD end
@@ -12714,7 +12745,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	-- answer is decisive. It can never promote, and a pair that moves a word
 	-- the model does not price gets no vote (judge declines).
 	if v == "UPGRADE" and type(totals) == "table"
-		and not Verdict.healingContext(spec_) then
+		and not Verdict.healingContext(spec_) and not authorityOwns then
 		local vv, vReason, vDetail = Verdict.modelVetoUpgrade(
 			candStats, eqStats, spec_, totals)
 		if vv == "NOT_UPGRADE" then
@@ -12755,7 +12786,27 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 		end)
 		if decided ~= nil then d.poolFloor = decided end
 	end
-	if v ~= nil then return withIgnored(v, r, d) end
+	if v ~= nil then
+		if authorityFallback ~= nil then
+			-- The Tank authority refused and the ladder answered (design D4 /
+			-- A3). The ladder's own token, reason and detail are untouched
+			-- except for: (a) the cause recorded on the detail, and (b) the
+			-- A3 sentence appended to the reason when the refusal named a
+			-- word (`moves_unpriced`) — never for a structural refusal.
+			d = (type(d) == "table") and d or {}
+			d.tankFallback = authorityFallback
+			if authorityFallback.suffix == true
+				and type(authorityFallback.word) == "string" then
+				local label = string.lower(
+					tostring(Verdict.orderStatLabel(authorityFallback.word)))
+				if label ~= "" then
+					r = tostring(r or "") .. " — judged by priority — " .. label
+						.. " not measured for tanks"
+				end
+			end
+		end
+		return withIgnored(v, r, d)
+	end
 end
 
 if Verdict.LEGACY_DOMINANCE_DECIDES then

@@ -113,6 +113,7 @@ registers `/touchstone`, `/sf`, and `/statforge` on one handler, and `/ts`,
 | `/ts scale <0.5-1.5>` | Window scale (also the Settings slider; saved across `/reload`) |
 | `/up role <melee\|spell\|clear>` | Record the focus role for a hybrid class |
 | `/up context <leveling\|dungeon\|raid>` | What the advice is judged for (persisted per character; default leveling) |
+| `/up posture <survival-first\|balanced\|threat-first>` | Tank posture for a Protection paladin: how a threat loss may veto or a threat gain may promote (persisted per character; default balanced) |
 | `/up talents` | Show the talent trees Touchstone reads and what Auto picked (read-only) |
 | `/up spec [key\|name\|auto]` | Which spec Touchstone scores gear for (overrides talents and `/up role`) |
 | `/up tooltip <on\|off>` | Item-tooltip verdict line (default on) |
@@ -125,7 +126,6 @@ registers `/touchstone`, `/sf`, and `/statforge` on one handler, and `/ts`,
 | `/up bagmark <on\|off>` | Green up-arrows on upgrades in your bags, the bank and quest rewards (default on) |
 | `/up reset` | Restore display defaults and clear a chosen Gear-for spec; does not clear `/up role` or the log |
 | `/up log` / `/up log clear` | Disagreement log (items you equipped that were not called an upgrade) |
-| `/up shadow` / `/up shadow reset` **(diag)** | Verdict-core shadow report for a Protection paladin: the core verdict beside the shipped one — totals, counts per context, transition matrix, moved pairs. Observation only; shipped verdicts never change (persisted per character; reset clears it) |
 | `/up rescan` | Re-scan bags now |
 | `/up probe` **(diag)** | Run the Phase D probes (read-only) |
 | `/up diag` **(diag)** | Write a SavedVariables + global diag record; print rows to chat |
@@ -181,9 +181,9 @@ MightiePack/Modules/Models/Physical.lua
 MightiePack/Modules/Models/SpiritCal.lua
 MightiePack/Modules/Models/StatFocus.lua
 MightiePack/Modules/Models/Tank.lua
+MightiePack/Modules/Models/TankAuthority.lua
 MightiePack/Modules/Models/Threat.lua
 MightiePack/Modules/Models/TooltipPhrasing.lua
-MightiePack/Modules/Models/VerdictShadow.lua
 MightiePack/Modules/OffSpec/Core.lua
 MightiePack/Modules/OnTheGrind/Core.lua
 MightiePack/Modules/OnTheGrind/PriceSources.lua
