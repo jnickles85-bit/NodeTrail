@@ -46,7 +46,9 @@
 --            BlockChance, Defense (0.04% block chance per point only).
 --   ZERO     Stamina, Armor, BonusArmor, Block (block value), Dodge, Parry,
 --            RangedAttackPower, FeralAttackPower, HP5, the five off-school
---            powers, WandDps; Spirit and MP5 from bracket 20-24 up.
+--            powers, WandDps, the parser's 12 profession words and 6
+--            resistance words (design §3: PRICED ZERO, declared, no
+--            fallback); Spirit and MP5 from bracket 20-24 up.
 --            A declared zero means "no threat effect" — the pair does NOT
 --            fall back on this axis.
 --   REFUSED  WeaponDps, WeaponSpeed, WeaponSkill (A7(d) owns weapons),
@@ -436,12 +438,26 @@ local DECLARED_ZERO_WORDS = {
   FeralAttackPower = true, HP5 = true,
   FirePower = true, FrostPower = true, ShadowPower = true,
   NaturePower = true, ArcanePower = true, WandDps = true,
+  -- Design §3: the parser's 12 profession + 6 resistance KNOWN words
+  -- (Verdict.lua's KNOWN table) are PRICED ZERO (declared, no fallback).
+  -- They are not combat stats, so they must not fall through to refused.
+  Herbalism = true, Mining = true, Skinning = true, Fishing = true,
+  Cooking = true, FirstAid = true, Enchanting = true, Alchemy = true,
+  Blacksmithing = true, Leatherworking = true, Tailoring = true,
+  Engineering = true,
+  HolyResistance = true, FireResistance = true, NatureResistance = true,
+  FrostResistance = true, ShadowResistance = true, ArcaneResistance = true,
 }
 local ZERO_ORDER = {
   "Stamina", "Armor", "BonusArmor", "Block", "Dodge", "Parry",
   "RangedAttackPower", "FeralAttackPower", "HP5",
   "FirePower", "FrostPower", "ShadowPower", "NaturePower", "ArcanePower",
   "WandDps",
+  "Herbalism", "Mining", "Skinning", "Fishing", "Cooking", "FirstAid",
+  "Enchanting", "Alchemy", "Blacksmithing", "Leatherworking", "Tailoring",
+  "Engineering",
+  "HolyResistance", "FireResistance", "NatureResistance", "FrostResistance",
+  "ShadowResistance", "ArcaneResistance",
 }
 
 local REFUSED_WORDS = {

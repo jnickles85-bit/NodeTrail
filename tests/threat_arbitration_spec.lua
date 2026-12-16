@@ -429,6 +429,52 @@ do
     end
   end
 
+  -- D2. The parser's 12 profession + 6 resistance KNOWN words are PRICED
+  -- ZERO (design §3: declared, no fallback), not refused moves_unpriced.
+  local parserKnownZero = {
+    "Herbalism", "Mining", "Skinning", "Fishing", "Cooking", "FirstAid",
+    "Enchanting", "Alchemy", "Blacksmithing", "Leatherworking", "Tailoring",
+    "Engineering",
+    "HolyResistance", "FireResistance", "NatureResistance", "FrostResistance",
+    "ShadowResistance", "ArcaneResistance",
+  }
+  for _, w in ipairs(parserKnownZero) do
+    local v, why, cause = T.judge({ [w] = 15 }, {}, l48Spec, l48Totals)
+    check(type(v) == "table", "D2. parser known word " .. w
+      .. " is declared zero, not refused (" .. tostring(why) .. " "
+      .. tostring(cause) .. ")")
+    if type(v) == "table" then
+      check(v.margin == 0 and v.state == "neu" and v.pricedMove == false,
+        "D2. parser known word " .. w .. ": margin 0, neu, no priced move")
+    end
+  end
+
+  -- D3. A resistance/profession word on an otherwise priced pair does not
+  -- change its margin: the zero is additive-free, not a fallback.
+  local d3Base = { Intellect = 10, SpellPower = 7 }
+  local d3BaseV = T.judge(d3Base, {}, l48Spec, l48Totals)
+  check(type(d3BaseV) == "table" and d3BaseV.pricedMove == true,
+    "D3. priced base pair returns a table with pricedMove true")
+  local d3Extras = {
+    { "FireResistance", 15 },
+    { "Herbalism", 2 },
+    { "ShadowResistance", 15, "FirstAid", 2 },
+  }
+  for i, ex in ipairs(d3Extras) do
+    local stats = { Intellect = 10, SpellPower = 7 }
+    for j = 1, #ex, 2 do stats[ex[j]] = ex[j + 1] end
+    local v, why, cause = T.judge(stats, {}, l48Spec, l48Totals)
+    check(type(v) == "table", "D3." .. i .. " zero-bearing pair is priced, not refused ("
+      .. tostring(why) .. " " .. tostring(cause) .. ")")
+    if type(v) == "table" and type(d3BaseV) == "table" then
+      check(v.margin == d3BaseV.margin and v.state == d3BaseV.state
+        and v.band == d3BaseV.band,
+        "D3." .. i .. " declared zero does not change the margin ("
+          .. tostring(d3BaseV.margin) .. " vs " .. tostring(v.margin) .. ")")
+      check(v.pricedMove == true, "D3." .. i .. " pricedMove still true")
+    end
+  end
+
   local nothing, nwhy, ncause = T.judge({}, {}, l48Spec, l48Totals)
   check(nothing == nil and ncause == "moves_nothing",
     "D. a pair that moves nothing refuses moves_nothing (got " .. tostring(ncause) .. " " .. tostring(nwhy) .. ")")
