@@ -576,6 +576,13 @@ function O.HandleItemLooted(itemLink, itemID, quantity, source)
 
   local sourceKey = O.EffectiveSourceKey(s.settings and s.settings.priceSource)
   local unit = priceFor(itemID, quality, info, sourceKey)
+  -- Unsellable rule (owner's in-game test): a drop with no market price AND no
+  -- vendor price — quest items and the like — is not part of the ledger at
+  -- all: no entry, no Items Looted increment, no value. An item the chosen
+  -- source can price stays recorded even with a 0 vendor price (it can sell).
+  if unit <= 0 and ((info and info.sell) or 0) <= 0 then
+    return false
+  end
   local value = unit * quantity
 
   local parsed = O.ParseItemLink(itemLink)

@@ -43,6 +43,8 @@ local LINK = {
   [1004] = "|cff1eff00|Hitem:1004:0:0:0:0:0:0:0|h[Vendor Trash]|h|r",
   [1005] = "|cff0070dd|Hitem:1005:0:0:0:0:0:0:0|h[Bear Cloak]|h|r",
   [1006] = "|cff1eff00|Hitem:1006:0:0:0:0:0:0:0|h[TSM Priced]|h|r",
+  [1007] = "|cffffffff|Hitem:1007:0:0:0:0:0:0:0|h[Southsea Pirate Hat]|h|r",
+  [1008] = "|cff1eff00|Hitem:1008:0:0:0:0:0:0:0|h[Recruit's Cloak]|h|r",
   [20858] = "|cff0070dd|Hitem:20858:0:0:0:0:0:0:0|h[Idol of the Sage]|h|r",
 }
 
@@ -53,6 +55,8 @@ local ITEMS = {
   [1004] = { name = "Vendor Trash", quality = 2, ilvl = 10, sell = 25 },
   [1005] = { name = "Bear Cloak", quality = 3, ilvl = 20, sell = 100 },
   [1006] = { name = "TSM Priced", quality = 2, ilvl = 12, sell = 5 },
+  [1007] = { name = "Southsea Pirate Hat", quality = 1, ilvl = 10, sell = 0 },
+  [1008] = { name = "Recruit's Cloak", quality = 2, ilvl = 10, sell = 0 },
   [20858] = { name = "Idol of the Sage", quality = 3, ilvl = 30, sell = 500 },
 }
 
@@ -74,6 +78,7 @@ local PRICES = {
   [1004] = { Auctionator = 0, DBRecent = 0 },
   [1005] = { Auctionator = 4000 },
   [1006] = { Auctionator = 0, DBRecent = 180, DBMarket = 200, DBMinBuyout = 160, DBRegionSaleAvg = 250 },
+  [1008] = { Auctionator = 500 },
   [20858] = { Auctionator = 9999 },
 }
 
@@ -594,6 +599,33 @@ check(O.GetSession().settings.priceSource == "TSM_DBRecent"
 O.Settings().priceSource = "Auctionator"
 O.RepriceSession("Auctionator")
 check(O.GetSession().liv == 15330, "reset to Auctionator for the next test")
+
+-- ── 9. Unsellable items (owner test: quest items counted at 0c) ───────────
+-- A drop with no source price AND no vendor price is not ledger material:
+-- no entry, no Items Looted, no value. A 0-vendor item that a source CAN
+-- price is still recorded; a vendor-priced item is recorded as before.
+O.Settings().priceSource = "Auctionator"
+O.New()
+clock = clock + 100
+local s9 = O.GetSession()
+local baseLoot, baseCount, baseLiv = #s9.loot, s9.itemCount, s9.liv
+check(O.HandleLootMessage("You loot: " .. LINK[1007] .. ".") == false,
+  "unsellable quest item is rejected")
+s9 = O.GetSession()
+check(#s9.loot == baseLoot and s9.itemCount == baseCount and s9.liv == baseLiv,
+  "unsellable item adds no entry, no Items Looted, no value")
+
+check(O.HandleLootMessage("You loot: " .. LINK[1008] .. ".") == true,
+  "a 0-vendor item with a market price is still recorded")
+s9 = O.GetSession()
+check(#s9.loot == baseLoot + 1 and s9.loot[1].itemID == 1008
+  and s9.loot[1].unitValue == 500 and s9.liv == 500, "0-vendor auctionable item recorded at its source price")
+check(s9.itemCount == baseCount + 1, "0-vendor auctionable item counts in Items Looted")
+
+check(O.HandleLootMessage("You loot: " .. LINK[1001] .. ".") == true,
+  "vendor-priced item is still recorded")
+s9 = O.GetSession()
+check(s9.liv == 650 and s9.itemCount == baseCount + 2, "vendor-priced item keeps today's behaviour")
 
 if failed == 0 then
   print(("on_the_grind_spec: ok (%d checks)"):format(checks))
