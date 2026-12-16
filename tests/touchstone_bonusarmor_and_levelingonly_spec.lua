@@ -7,6 +7,11 @@
 -- pool.Armor (so the client's single armour total never measured it), and no
 -- place in the tank WEAPON_RELIEF_CARVE.
 --
+-- A7(c) SUPERSEDED THE KEY GAP (card t_448207fc, Dec 16 2026): BonusArmor has
+-- its own schema key (BARM) and the M11a WEIGHT_KEY_FOR_WORD override onto
+-- ARMOR is retired. This file's assertions are poolFenceMinLoss only, so they
+-- hold unchanged; the history above says what M11a added, not what ships now.
+--
 -- M12. Five secondary scans inside orderVerdict walked every tier, including
 -- levelingOnly ones that PR #314 taught the main walk to skip at level 60.
 --

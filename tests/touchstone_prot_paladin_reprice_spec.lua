@@ -101,7 +101,8 @@ local tank = V.weightsFor("PALADIN", nil, "TANK")
 check(type(tank) == "table", "the tank table resolves")
 local EXPECT = {
   STR = 0.15, AGI = 0.35, STA = 1.0, INT = 0.2, SPI = 0, ARMOR = 0.35,
-  BLOCK = 0.5, HIT = 0.8, CRIT = 0, AP = 0, RAP = 0, MP5 = 0, HP5 = 0,
+  BARM = 0.35, BLOCK = 0.5, BLC = 0.5, HIT = 0.8, CRIT = 0, AP = 0, RAP = 0,
+  MP5 = 0, HP5 = 0,
   DEF = 1.2, DODGE = 0.65, PARRY = 0.6, WDN = 0, FAP = 0, HEAL = 0,
   SPHOLY = 0.8, SPFIRE = 0, SPFROST = 0, SPSHADOW = 0, SPNATURE = 0,
   SPARCANE = 0, SPOW = 0.8,
@@ -112,6 +113,7 @@ for key, want in pairs(EXPECT) do
 end
 -- Every moved key is declared directional; nothing else is.
 local MOVED = { STR = true, AGI = true, INT = true, ARMOR = true, BLOCK = true,
+  BARM = true, BLC = true,
   HIT = true, HP5 = true, DEF = true, DODGE = true, PARRY = true, WDN = true,
   SPHOLY = true, SPOW = true }
 check(type(tank.directional) == "table", "the tank table declares a directional set")

@@ -15,7 +15,8 @@ if TouchstoneSkip then return end
 --
 --   StatForge.Weights[CLASS][SPEC] = {
 --       STR = <number>, AGI = <number>, STA = <number>, INT = <number>,
---       SPI = <number>, ARMOR = <number>, BLOCK = <number>,
+--       SPI = <number>, ARMOR = <number>, BARM = <number>, BLOCK = <number>,
+--       BLC = <number>,
 --       HIT = <number>, CRIT = <number>, AP = <number>, RAP = <number>,
 --       MP5 = <number>, HP5 = <number>, DEF = <number>, DODGE = <number>,
 --       PARRY = <number>, WDN = <number>,
@@ -26,6 +27,15 @@ if TouchstoneSkip then return end
 --       directional = { <KEY> = true, ... },   -- OPTIONAL, card DD-0
 --       source = "<provenance>",
 --   }
+--
+--   A7(c) (card t_448207fc): the key list is 28. BARM (BonusArmor) sits
+--            immediately after ARMOR and BLC (BlockChance) immediately after
+--            BLOCK; no pre-existing key changes its position relative to
+--            another. Every table carries both, BARM mirroring ARMOR and BLC
+--            mirroring BLOCK (the folded price, not a re-derivation); both
+--            keys are DIRECTIONAL, and both words are held out of every
+--            decision channel by Verdict.WEIGHT_SCHEMA_ONLY. BLOCK keeps its
+--            name: it is the blockValue word.
 --
 --   CLASS  — the uppercase class token, exactly the key Verdict.ORDERS uses.
 --   SPEC   — the role word the order table uses ("melee" | "spell"), or the
@@ -118,8 +128,14 @@ if TouchstoneSkip then return end
 -- SPI). Card DD-3 (t_6c3f414a) adds WDN on the two FERAL tables, DRUID.melee
 -- (cat) and DRUID.tank (bear): a 6.0 placeholder no pack prices, so it is
 -- DECLARED DIRECTIONAL and the citation diff reports it instead of diffing
--- it. Every table NOT named here carries no `directional` field and every
--- one of its numbers is still the cited pack's, diffed exactly as before.
+-- it. Every table NOT named here carried no `directional` field and every
+-- one of its numbers is still the cited pack's, diffed exactly as before —
+-- until A7(c) (card t_448207fc): the schema split adds BARM (all 20
+-- class+spec keys over 18 table objects) and BLC (PALADIN.tank, WARRIOR.tank),
+-- so every table now
+-- declares a `directional` set naming at least BARM. The rule is unchanged:
+-- a directional key is reported, not diffed, and every other number is still
+-- the cited pack's.
 --
 -- THE RULE DD-5'S FOUR NUMBERS FOLLOW (stated once, so no value below is a
 -- bare preference). The articles publish NO numbers, so a value here can
@@ -201,6 +217,17 @@ if TouchstoneSkip then return end
 --   one, the table carries the pack's own silence as a 0 — a 0 is the claim
 --   "this pack prices the stat at nothing", and that is what the pack says.
 --
+--   SCHEMA SPLIT (A7(c), card t_448207fc): two keys joined the list — BARM
+--   (BonusArmor) beside ARMOR and BLC (BlockChance) beside BLOCK. BLOCK
+--   stays the blockValue word (the packs' own blockValue term); BLC is the
+--   block-chance word and BARM the bonus-armour word. BARM mirrors ARMOR on
+--   every table (one armour pool: Tank.lua folds Armor + BonusArmor into one
+--   dArmor) and BLC mirrors BLOCK (0.5 on the two tank tables — the folded
+--   price; the packs price blockRating 0.7 beside blockValue 0.35, recorded
+--   and NOT adopted here). Both are DIRECTIONAL and both words are held out
+--   of every decision channel by Verdict.WEIGHT_SCHEMA_ONLY, so the split
+--   moves no number and no shipped verdict.
+--
 --   UNIFIED HIT AND CRIT (card t_9d3273cb — replacing the SPLIT that was here):
 --   every table carries the pack's hitRating on HIT and its critRating on CRIT,
 --   caster and melee alike. There is ONE hit word and ONE crit word.
@@ -245,8 +272,12 @@ if TouchstoneSkip then return end
 --
 --   STILL DROPPED (pack vocabulary the addon has no word for): hasteRating
 --   (no client key for a haste line is verified — such a line stays
---   suppressive, AC-E) and blockRating (a different term from the packs'
---   blockValue; the addon's BLOCK word is the blockValue read). The
+--   suppressive, AC-E). `blockRating` used to sit here; A7(c) (card
+--   t_448207fc) gives the schema a block-chance key (BLC), so the pack's
+--   `blockRating` term now HAS a key — but its price stays UNUSED by this
+--   card: the two tank tables keep the folded 0.5 on BLC, and the pack's
+--   blockRating 0.7 is recorded for S2 rather than adopted. (BLOCK remains
+--   the blockValue read.) The
 --   school-specific terms were on this list until card t_4e1e1b1d (DD-2) gave
 --   them words — SPHOLY..SPARCANE below — and they are priced where a pack
 --   prices them, 0 otherwise; see the HEALING AND SCHOOL POWER note.
@@ -613,7 +644,9 @@ local PRIEST_SHADOW = {
 	SPI   = 0.6,   -- source key: spirit 0.6
 	ARMOR = 0.2,   -- BRIDGED: the dps pack omits armor; the same spec's
 	               -- survival pack armor 0.2
+	BARM  = 0.2,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
 	BLOCK = 0,     -- absent from the pack
+	BLC   = 0,   -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
 	-- card t_795eee9e: priced from its own pack (priest-shadow.dps); the
 	-- DRUID.damager bridge carries the same ten values — it is the same pack
 	HIT   = 0.4,   -- source key: hitRating 0.4 (ONE word since card t_9d3273cb)
@@ -635,7 +668,8 @@ local PRIEST_SHADOW = {
 	SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
 	SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
 	SPOW  = 1.2,   -- source key: spellPower 1.2 (card t_b7cd07e1)
-	source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['priest-shadow'].dps (ARMOR bridged from the same spec's .survival pack).",
+	source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['priest-shadow'].dps (ARMOR bridged from the same spec's .survival pack). A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
+	directional = { BARM = true },
 }
 
 SF.Weights = {
@@ -659,7 +693,9 @@ SF.Weights = {
 			INT   = 0,     -- absent from the pack (no intellect term)
 			SPI   = 0,     -- absent from the pack
 			ARMOR = 0.05,  -- source key: armor 0.05 (the pack carries it — not bridged)
+			BARM  = 0.05,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
 			BLOCK = 0,     -- absent from the pack (blockValue is a survival term)
+			BLC   = 0,   -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
 			-- card t_795eee9e: priced from its own pack (warrior-arms.dps)
 			HIT   = 0.8,   -- source key: hitRating 0.8 (ONE word since card t_9d3273cb)
 			CRIT  = 1.2,   -- source key: critRating 1.2 (ONE word since card t_9d3273cb)
@@ -680,7 +716,8 @@ SF.Weights = {
 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPOW  = 0,   -- absent from the pack (card t_b7cd07e1)
-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['warrior-arms'].dps.",
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['warrior-arms'].dps. A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
+			directional = { BARM = true },
 		},
 		-- presets['warrior-prot'].survival — a Protection warrior's OWN pack.
 		-- Without it a prot warrior would be judged by the arms/fury numbers
@@ -717,6 +754,7 @@ SF.Weights = {
 			INT   = 0,     -- absent from the pack
 			SPI   = 0,     -- absent from the pack
 			ARMOR = 0.35,  -- source key: armor 0.35
+			BARM  = 0.35,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
 			-- DIRECTIONAL: "Shield Slam: Damage scaling from Block Value increased."
 			-- | 0.35 -> 0.5: half the survival primary, so one point of Block is
 			-- worth at most half a point of Stamina. ⚠ CARD t_ea260b42 RETIRED THE
@@ -731,6 +769,7 @@ SF.Weights = {
 			-- | review item 6 (WARRIOR / Protection: "BLOCK (block value) 0.35 ->
 			-- Up", confidence medium-high on DIRECTION)
 			BLOCK = 0.5,
+			BLC   = 0.5,   -- A7(c): mirrors BLOCK = 0.5, the folded price pending the model derivation — the pack prices blockRating 0.7 (DIRECTIONAL, not sourced)
 			-- ⚠ THE RULE THE BLOCK PRICE OBEYS (card t_ea260b42). It is the
 			-- engine's rule, stated beside the number because this is the table a
 			-- reader will ask about: BLOCK is TIEBREAK-ONLY, with Armor and
@@ -793,12 +832,12 @@ SF.Weights = {
 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPOW  = 0,   -- absent from the pack (card t_b7cd07e1)
-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['warrior-prot'].survival; HIT (0.5) is BRIDGED from the same spec's .dps block's hitRating, which the survival block it cites does not carry (card t_ea260b42).",
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['warrior-prot'].survival; HIT (0.5) is BRIDGED from the same spec's .dps block's hitRating, which the survival block it cites does not carry (card t_ea260b42). A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced. A7(c): BLC mirrors BLOCK 0.5 (the folded price pending the model derivation); the pack prices blockRating 0.7, so it is DIRECTIONAL, not sourced.",
 			-- card DD-5: the three overrides above, DECLARED so the citation diff
 			-- reports them as DIRECTIONAL instead of diffing them against the
 			-- warrior-prot.survival pack they deliberately leave (every OTHER key in
 			-- this table is still that pack's number, and still diffed).
-			directional = { BLOCK = true, AP = true, STR = true },
+			directional = { BARM = true, BLC = true, BLOCK = true, AP = true, STR = true },
 		},
 	},
 	-- ── PALADIN ─────────────────────────────────────────────────────────────
@@ -837,7 +876,9 @@ SF.Weights = {
 			               -- Spirit rides along only where the conversion exists
 			               -- (review section X4, paladin row).
 			ARMOR = 0.05,  -- source key: armor 0.05 (carried — not bridged)
+			BARM  = 0.05,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
 			BLOCK = 0,     -- absent from the pack
+			BLC   = 0,   -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
 			-- card t_795eee9e: priced from its own pack (paladin-ret.dps)
 			HIT   = 0.7,   -- source key: hitRating 0.7 (ONE word since card t_9d3273cb)
 			CRIT  = 1.0,   -- source key: critRating 1.0 (ONE word since card t_9d3273cb)
@@ -858,8 +899,8 @@ SF.Weights = {
 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPOW  = 0.3,   -- source key: spellPower 0.3 (card t_b7cd07e1)
-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['paladin-ret'].dps. DIRECTIONAL override, NOT sourced: INT (Champion of the Light, card DD-4 t_721a287c).",
-			directional = { INT = true },
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['paladin-ret'].dps. DIRECTIONAL override, NOT sourced: INT (Champion of the Light, card DD-4 t_721a287c). A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
+			directional = { BARM = true, INT = true },
 		},
 		-- presets['paladin-holy'].dps — the spell order's spec (int>sta>str).
 		-- Holy is the app's FIRST TALENT TAB for a paladin
@@ -877,7 +918,9 @@ SF.Weights = {
 			SPI   = 0.6,   -- source key: spirit 0.6
 			ARMOR = 0.2,   -- BRIDGED: the dps pack omits armor; this is the same
 			               -- spec's survival pack armor 0.2 (see the ARMOR rule above)
+			BARM  = 0.2,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
 			BLOCK = 0,     -- absent from the pack
+			BLC   = 0,   -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
 			-- card t_795eee9e: priced from its own pack (paladin-holy.dps)
 			HIT   = 0,     -- absent from the pack (ONE word since card t_9d3273cb)
 			CRIT  = 0.6,   -- source key: critRating 0.6 (ONE word since card t_9d3273cb)
@@ -898,8 +941,8 @@ SF.Weights = {
 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPOW  = 0,     -- DIRECTIONAL: the pack prices spellPower 1.2; zeroed on purpose (combined spell-line fix, Dec 2026) -- the weighted fold reads the combined sentence's damage half through SPOW, so the pack price here would spend the same printed number twice, once by HEAL and once by the fold. The value arrives through HEAL at the bridged price.
-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['paladin-holy'].dps (ARMOR bridged from the same spec's .survival pack). HEAL is DIRECTIONAL, not from this pack: no pack prices a healing term, so it is bridged 1:1 from this table's own spellPower (card t_4e1e1b1d, DD-2). SPOW is DIRECTIONAL, not from this pack: the pack's spellPower 1.2 is zeroed so the weighted fold cannot spend the combined sentence's damage half a second time (combined spell-line fix, Dec 2026).",
-			directional = { HEAL = true, SPOW = true },
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['paladin-holy'].dps (ARMOR bridged from the same spec's .survival pack). HEAL is DIRECTIONAL, not from this pack: no pack prices a healing term, so it is bridged 1:1 from this table's own spellPower (card t_4e1e1b1d, DD-2). SPOW is DIRECTIONAL, not from this pack: the pack's spellPower 1.2 is zeroed so the weighted fold cannot spend the combined sentence's damage half a second time (combined spell-line fix, Dec 2026). A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
+			directional = { BARM = true, HEAL = true, SPOW = true },
 		},
 		-- presets['paladin-prot'].survival — a Protection paladin's OWN pack.
 		-- REPRICED (Dec 6, 2026, the owner's tasking). The pack as
@@ -981,6 +1024,7 @@ SF.Weights = {
 			-- change to it belongs to a reverse-tier audit, not a
 			-- cleanup.
 			ARMOR = 0.35,
+			BARM  = 0.35,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
 			-- DIRECTIONAL: 0.5 stands (Dec 13, 2026) — inside the
 			-- published range (ForeverUpgrades 0.6, Warcraftmaps 0.7),
 			-- a working mitigation price of its own.
@@ -1025,6 +1069,7 @@ SF.Weights = {
 			-- = 24 against l = 5 clears the 3l margin, so the row is
 			-- UPGRADE; the WEAPON pair is unchanged (UPGRADE at any
 			-- price above 0, UNKNOWN at 0).
+			BLC   = 0.5,   -- A7(c): mirrors BLOCK = 0.5, the folded price pending the model derivation — the pack prices blockRating 0.7 (DIRECTIONAL, not sourced)
 			HIT   = 0.8,
 			CRIT  = 0,     -- the pack prices it at nothing (ONE word since card t_9d3273cb)
 			AP    = 0,     -- absent from the pack
@@ -1081,13 +1126,13 @@ SF.Weights = {
 			-- the generic spell-power word, priced level with the Holy
 			-- school word.
 			SPOW  = 0.8,
-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['paladin-prot'].survival (STA 1.0 stands as the pack's anchor). DIRECTIONAL overrides, NOT sourced: STR, AGI, INT, ARMOR, BLOCK, HIT, HP5, DEF, DODGE, PARRY, WDN, SPHOLY, SPOW (Prot Paladin repricing, Dec 13, 2026 — the Dec 2026 Prot priorities review: Wowhead and Maxroll Forever Protection guides; ForeverUpgrades and WoWForeverBiSList EP weight sets; Gemini Neon's rulings, adopted by the owner. The Dec 6, 2026 table's Blizzard Nov 17 citation is retired: the note names a direction, not a weight).",
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['paladin-prot'].survival (STA 1.0 stands as the pack's anchor). DIRECTIONAL overrides, NOT sourced: STR, AGI, INT, ARMOR, BLOCK, HIT, HP5, DEF, DODGE, PARRY, WDN, SPHOLY, SPOW (Prot Paladin repricing, Dec 13, 2026 — the Dec 2026 Prot priorities review: Wowhead and Maxroll Forever Protection guides; ForeverUpgrades and WoWForeverBiSList EP weight sets; Gemini Neon's rulings, adopted by the owner. The Dec 6, 2026 table's Blizzard Nov 17 citation is retired: the note names a direction, not a weight). A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced. A7(c): BLC mirrors BLOCK 0.5 (the folded price pending the model derivation); the pack prices blockRating 0.7, so it is DIRECTIONAL, not sourced.",
 			-- card DD-5: the HIT override above, declared for the same reason as
 			-- the warrior tank table's three. The Dec 13, 2026 repricing
 			-- declares every key it moved beside it, each with its
 			-- DIRECTIONAL note above.
-			directional = { STR = true, AGI = true, INT = true, ARMOR = true,
-				BLOCK = true, HIT = true, HP5 = true, DEF = true,
+			directional = { STR = true, AGI = true, INT = true, ARMOR = true, BARM = true,
+				BLOCK = true, BLC = true, HIT = true, HP5 = true, DEF = true,
 				DODGE = true, PARRY = true, WDN = true,
 				SPHOLY = true, SPOW = true },
 		},
@@ -1138,7 +1183,9 @@ SF.Weights = {
 			-- decide a pair by itself.
 			SPI   = 0.06,
 			ARMOR = 0.05,  -- source key: armor 0.05 (carried — not bridged)
+			BARM  = 0.05,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
 			BLOCK = 0,     -- absent from the pack
+			BLC   = 0,   -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
 			-- card t_795eee9e: priced from its own pack (shaman-enhancement.dps)
 			HIT   = 0.7,   -- source key: hitRating 0.7 (ONE word since card t_9d3273cb)
 			CRIT  = 0.9,   -- source key: critRating 0.9 (ONE word since card t_9d3273cb)
@@ -1159,8 +1206,8 @@ SF.Weights = {
 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPOW  = 0,   -- absent from the pack (card t_b7cd07e1)
-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['shaman-enhancement'].dps. DIRECTIONAL overrides, NOT sourced: INT (Mental Dexterity and Mental Quickness, card DD-4 t_721a287c) and SPI (Improved Stormstrike, card DD-4 t_721a287c).",
-			directional = { INT = true, SPI = true },
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['shaman-enhancement'].dps. DIRECTIONAL overrides, NOT sourced: INT (Mental Dexterity and Mental Quickness, card DD-4 t_721a287c) and SPI (Improved Stormstrike, card DD-4 t_721a287c). A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
+			directional = { BARM = true, INT = true, SPI = true },
 		},
 		-- presets['shaman-elemental'].dps — the spell order's spec.
 		spell = {
@@ -1171,7 +1218,9 @@ SF.Weights = {
 			SPI   = 0.8,   -- source key: spirit 0.8
 			ARMOR = 0.2,   -- BRIDGED: the dps pack omits armor; the same spec's
 			               -- survival pack armor 0.2
+			BARM  = 0.2,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
 			BLOCK = 0,     -- absent from the pack
+			BLC   = 0,   -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
 			-- card t_795eee9e: priced from its own pack (shaman-elemental.dps)
 			HIT   = 0,     -- absent from the pack (ONE word since card t_9d3273cb)
 			CRIT  = 0.4,   -- source key: critRating 0.4 (ONE word since card t_9d3273cb)
@@ -1192,7 +1241,8 @@ SF.Weights = {
 			SPNATURE = 1.0,   -- source key: spellDamageNature 1.0 (card t_4e1e1b1d)
 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPOW  = 1.0,   -- source key: spellPower 1.0 (card t_b7cd07e1)
-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['shaman-elemental'].dps (ARMOR bridged from the same spec's .survival pack).",
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['shaman-elemental'].dps (ARMOR bridged from the same spec's .survival pack). A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
+			directional = { BARM = true },
 		},
 		-- presets['shaman-resto'].dps — the client's OWN HEALER literal, and the
 		-- spec's own pack (card t_c222ff40, closing the defect card t_0e5381e1
@@ -1232,7 +1282,9 @@ SF.Weights = {
 			SPI   = 0.8,   -- source key: spirit 0.8
 			ARMOR = 0.2,   -- BRIDGED: the dps pack omits armor; the same spec's
 			               -- survival pack armor 0.2
+			BARM  = 0.2,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
 			BLOCK = 0,     -- absent from the pack
+			BLC   = 0,   -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
 			-- card t_795eee9e: priced from its own pack (shaman-resto.dps)
 			HIT   = 0,     -- absent from the pack (ONE word since card t_9d3273cb)
 			CRIT  = 0.4,   -- source key: critRating 0.4 (ONE word since card t_9d3273cb)
@@ -1253,8 +1305,8 @@ SF.Weights = {
 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPOW  = 0,     -- DIRECTIONAL: the pack prices spellPower 1.0; zeroed on purpose (combined spell-line fix, Dec 2026) -- the weighted fold reads the combined sentence's damage half through SPOW, so the pack price here would spend the same printed number twice, once by HEAL and once by the fold. The value arrives through HEAL at the bridged price.
-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['shaman-resto'].dps (ARMOR bridged from the same spec's .survival pack). HEAL is DIRECTIONAL, not from this pack: no pack prices a healing term, so it is bridged 1:1 from this table's own spellPower (card t_4e1e1b1d, DD-2). SPOW is DIRECTIONAL, not from this pack: the pack's spellPower 1.0 is zeroed so the weighted fold cannot spend the combined sentence's damage half a second time (combined spell-line fix, Dec 2026).",
-			directional = { HEAL = true, SPOW = true },
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['shaman-resto'].dps (ARMOR bridged from the same spec's .survival pack). HEAL is DIRECTIONAL, not from this pack: no pack prices a healing term, so it is bridged 1:1 from this table's own spellPower (card t_4e1e1b1d, DD-2). SPOW is DIRECTIONAL, not from this pack: the pack's spellPower 1.0 is zeroed so the weighted fold cannot spend the combined sentence's damage half a second time (combined spell-line fix, Dec 2026). A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
+			directional = { BARM = true, HEAL = true, SPOW = true },
 		},
 	},
 	-- ── DRUID ───────────────────────────────────────────────────────────────
@@ -1283,7 +1335,9 @@ SF.Weights = {
 			INT   = 0,     -- absent from the pack (a physical pack: no intellect term)
 			SPI   = 0,     -- absent from the pack
 			ARMOR = 0.05,  -- source key: armor 0.05 (the pack carries it — not bridged)
+			BARM  = 0.05,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
 			BLOCK = 0,     -- absent from the pack (blockValue is a survival term)
+			BLC   = 0,   -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
 			HIT   = 0.6,   -- source key: hitRating 0.6
 			CRIT  = 0.8,   -- source key: critRating 0.8
 			AP    = 0.4,   -- source key: attackPower 0.4
@@ -1332,8 +1386,8 @@ SF.Weights = {
 			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['druid-feral'].dps.",
-			directional = { WDN = true },
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['druid-feral'].dps. A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
+			directional = { BARM = true, WDN = true },
 		},
 		-- presets['druid-feral'].survival — the FERAL BEAR (card t_6c3f414a,
 		-- DD-3). Resolved only through the client's TANK literal; that literal
@@ -1370,7 +1424,9 @@ SF.Weights = {
 			INT   = 0,     -- absent from the pack
 			SPI   = 0,     -- absent from the pack
 			ARMOR = 0.25,  -- source key: armor 0.25 (the pack carries it — not bridged)
+			BARM  = 0.25,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
 			BLOCK = 0,     -- absent from the pack (no blockValue in the feral survival pack)
+			BLC   = 0,   -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
 			HIT   = 0,     -- absent from the pack
 			CRIT  = 0,     -- absent from the pack
 			AP    = 0,     -- absent from the survival block
@@ -1402,8 +1458,8 @@ SF.Weights = {
 			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['druid-feral'].survival.",
-			directional = { WDN = true },
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['druid-feral'].survival. A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
+			directional = { BARM = true, WDN = true },
 		},
 		-- presets['druid-resto'].dps — the spell order's spec (int>agi>sta).
 		-- WHY RESTO, when the app's DRUID default is druid-feral: its
@@ -1429,7 +1485,9 @@ SF.Weights = {
 			SPI   = 0.8,   -- source key: spirit 0.8
 			ARMOR = 0.2,   -- BRIDGED: the dps pack omits armor; the same spec's
 			               -- survival pack armor 0.2
+			BARM  = 0.2,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
 			BLOCK = 0,     -- absent from the pack
+			BLC   = 0,   -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
 			-- card t_795eee9e: priced from its own pack (druid-resto.dps)
 			HIT   = 0,     -- absent from the pack (ONE word since card t_9d3273cb)
 			CRIT  = 0.4,   -- source key: critRating 0.4 (ONE word since card t_9d3273cb)
@@ -1450,8 +1508,8 @@ SF.Weights = {
 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPOW  = 0,     -- DIRECTIONAL: the pack prices spellPower 1.0; zeroed on purpose (combined spell-line fix, Dec 2026) -- the weighted fold reads the combined sentence's damage half through SPOW, so the pack price here would spend the same printed number twice, once by HEAL and once by the fold. The value arrives through HEAL at the bridged price.
-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['druid-resto'].dps (ARMOR bridged from the same spec's .survival pack). HEAL is DIRECTIONAL, not from this pack: no pack prices a healing term, so it is bridged 1:1 from this table's own spellPower (card t_4e1e1b1d, DD-2). SPOW is DIRECTIONAL, not from this pack: the pack's spellPower 1.0 is zeroed so the weighted fold cannot spend the combined sentence's damage half a second time (combined spell-line fix, Dec 2026).",
-			directional = { HEAL = true, SPOW = true },
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['druid-resto'].dps (ARMOR bridged from the same spec's .survival pack). HEAL is DIRECTIONAL, not from this pack: no pack prices a healing term, so it is bridged 1:1 from this table's own spellPower (card t_4e1e1b1d, DD-2). SPOW is DIRECTIONAL, not from this pack: the pack's spellPower 1.0 is zeroed so the weighted fold cannot spend the combined sentence's damage half a second time (combined spell-line fix, Dec 2026). A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
+			directional = { BARM = true, HEAL = true, SPOW = true },
 		},
 		-- presets['priest-shadow'].dps — BRIDGED, for BALANCE (card t_0e5381e1,
 		-- the owner's one exception: "Leave Balance on the order fallback, or
@@ -1503,7 +1561,9 @@ SF.Weights = {
 			SPI   = 0.6,   -- source key: spirit 0.6
 			ARMOR = 0.2,   -- BRIDGED: the dps pack omits armor; the same spec's
 			               -- survival pack armor 0.2
+			BARM  = 0.2,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
 			BLOCK = 0,     -- absent from the pack
+			BLC   = 0,   -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
 			-- card t_795eee9e: the pack's own numbers (priest-shadow.dps), the
 			-- same ten values PRIEST.spell carries — it is the same pack
 			HIT   = 0.4,   -- source key: hitRating 0.4 (ONE word since card t_9d3273cb)
@@ -1525,8 +1585,8 @@ SF.Weights = {
 			SPNATURE = 0,     -- 0: no source prices a Balance Nature term (card t_4e1e1b1d default; DD-4's call)
 			SPARCANE = 0,     -- 0: no source prices a Balance Arcane term (card t_4e1e1b1d default; DD-4's call)
 			SPOW  = 1.2,   -- source key: spellPower 1.2 (card t_b7cd07e1)
-			source = MARKER .. ". BRIDGED from presets['priest-shadow'].dps — Balance is a caster DPS and the druid class has no caster-DPS pack of its own; priest-shadow is the only Intellect-first candidate that still prices Spirit, which a Balance druid's mana needs (ARMOR bridged from the same spec's .survival pack). LEAST-CERTAIN table in this file. SPSHADOW is DIRECTIONAL, priced 0: the bridged pack's spellDamageShadow 1.0 belongs to the PRIEST's spells, and a Balance druid deals Nature and Arcane damage (review X1; card t_4e1e1b1d, DD-2).",
-			directional = { SPSHADOW = true },
+			source = MARKER .. ". BRIDGED from presets['priest-shadow'].dps — Balance is a caster DPS and the druid class has no caster-DPS pack of its own; priest-shadow is the only Intellect-first candidate that still prices Spirit, which a Balance druid's mana needs (ARMOR bridged from the same spec's .survival pack). LEAST-CERTAIN table in this file. SPSHADOW is DIRECTIONAL, priced 0: the bridged pack's spellDamageShadow 1.0 belongs to the PRIEST's spells, and a Balance druid deals Nature and Arcane damage (review X1; card t_4e1e1b1d, DD-2). A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
+			directional = { BARM = true, SPSHADOW = true },
 		},
 	},
 	-- ── HUNTER ──────────────────────────────────────────────────────────────
@@ -1597,7 +1657,9 @@ SF.Weights = {
 			-- section X4, hunter rows).
 			SPI   = 0.1,
 			ARMOR = 0.05,  -- source key: armor 0.05 (the pack carries it — not bridged)
+			BARM  = 0.05,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
 			BLOCK = 0,     -- absent from the pack
+			BLC   = 0,   -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
 			-- card t_795eee9e: priced from its own pack (hunter-marksman.dps).
 			-- This is the ONE table in the file that carries RAP: the pack
 			-- prices rangedAttackPower 0.45 as a term separate from its
@@ -1622,8 +1684,8 @@ SF.Weights = {
 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPOW  = 0,   -- absent from the pack (card t_b7cd07e1)
-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['hunter-marksman'].dps. DIRECTIONAL overrides, NOT sourced: INT (Careful Aim, card DD-4 t_721a287c) and SPI (Spirit regen while casting, card DD-4 t_721a287c).",
-			directional = { INT = true, SPI = true },
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['hunter-marksman'].dps. DIRECTIONAL overrides, NOT sourced: INT (Careful Aim, card DD-4 t_721a287c) and SPI (Spirit regen while casting, card DD-4 t_721a287c). A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
+			directional = { BARM = true, INT = true, SPI = true },
 		},
 	},
 	-- ── ROGUE ───────────────────────────────────────────────────────────────
@@ -1645,7 +1707,9 @@ SF.Weights = {
 			INT   = 0,     -- absent from the pack
 			SPI   = 0,     -- absent from BOTH rogue-combat packs (dps and survival)
 			ARMOR = 0.05,  -- source key: armor 0.05 (the pack carries it — not bridged)
+			BARM  = 0.05,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
 			BLOCK = 0,     -- absent from the pack
+			BLC   = 0,   -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
 			-- card t_795eee9e: priced from its own pack (rogue-combat.dps)
 			HIT   = 0.8,   -- source key: hitRating 0.8 (ONE word since card t_9d3273cb)
 			CRIT  = 0.9,   -- source key: critRating 0.9 (ONE word since card t_9d3273cb)
@@ -1666,7 +1730,8 @@ SF.Weights = {
 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPOW  = 0,   -- absent from the pack (card t_b7cd07e1)
-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['rogue-combat'].dps.",
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['rogue-combat'].dps. A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
+			directional = { BARM = true },
 		},
 	},
 	-- ── PRIEST ──────────────────────────────────────────────────────────────
@@ -1695,7 +1760,9 @@ SF.Weights = {
 			SPI   = 0.6,   -- source key: spirit 0.6
 			ARMOR = 0.2,   -- BRIDGED: the dps pack omits armor; the same spec's
 			               -- survival pack armor 0.2
+			BARM  = 0.2,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
 			BLOCK = 0,     -- absent from the pack
+			BLC   = 0,   -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
 			-- card t_795eee9e: priced from its own pack (priest-holy.dps)
 			HIT   = 0,     -- absent from the pack (ONE word since card t_9d3273cb)
 			CRIT  = 0.4,   -- source key: critRating 0.4 (ONE word since card t_9d3273cb)
@@ -1716,8 +1783,8 @@ SF.Weights = {
 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPOW  = 0,     -- DIRECTIONAL: the pack prices spellPower 0.8; zeroed on purpose (combined spell-line fix, Dec 2026) -- the weighted fold reads the combined sentence's damage half through SPOW, so the pack price here would spend the same printed number twice, once by HEAL and once by the fold. The value arrives through HEAL at the bridged price.
-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['priest-holy'].dps (ARMOR bridged from the same spec's .survival pack). HEAL is DIRECTIONAL, not from this pack: no pack prices a healing term, so it is bridged 1:1 from this table's own spellPower (card t_4e1e1b1d, DD-2). SPOW is DIRECTIONAL, not from this pack: the pack's spellPower 0.8 is zeroed so the weighted fold cannot spend the combined sentence's damage half a second time (combined spell-line fix, Dec 2026).",
-			directional = { HEAL = true, SPOW = true },
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['priest-holy'].dps (ARMOR bridged from the same spec's .survival pack). HEAL is DIRECTIONAL, not from this pack: no pack prices a healing term, so it is bridged 1:1 from this table's own spellPower (card t_4e1e1b1d, DD-2). SPOW is DIRECTIONAL, not from this pack: the pack's spellPower 0.8 is zeroed so the weighted fold cannot spend the combined sentence's damage half a second time (combined spell-line fix, Dec 2026). A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
+			directional = { BARM = true, HEAL = true, SPOW = true },
 		},
 	},
 	-- ── MAGE ────────────────────────────────────────────────────────────────
@@ -1750,7 +1817,9 @@ SF.Weights = {
 			SPI   = 0.4,   -- source key: spirit 0.4
 			ARMOR = 0.2,   -- BRIDGED: the dps pack omits armor; the same spec's
 			               -- survival pack armor 0.2
+			BARM  = 0.2,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
 			BLOCK = 0,     -- absent from the pack
+			BLC   = 0,   -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
 			-- card t_795eee9e: priced from its own pack (mage-frostfire.dps)
 			HIT   = 0.8,   -- source key: hitRating 0.8 (ONE word since card t_9d3273cb)
 			CRIT  = 0.6,   -- source key: critRating 0.6 (ONE word since card t_9d3273cb)
@@ -1771,7 +1840,8 @@ SF.Weights = {
 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPOW  = 1.2,   -- source key: spellPower 1.2 (card t_b7cd07e1)
-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['mage-frostfire'].dps (ARMOR bridged from the same spec's .survival pack).",
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['mage-frostfire'].dps (ARMOR bridged from the same spec's .survival pack). A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
+			directional = { BARM = true },
 		},
 	},
 	-- ── WARLOCK ─────────────────────────────────────────────────────────────
@@ -1796,7 +1866,9 @@ SF.Weights = {
 			SPI   = 0.3,   -- source key: spirit 0.3 (equal to stamina — see above)
 			ARMOR = 0.2,   -- BRIDGED: the dps pack omits armor; the same spec's
 			               -- survival pack armor 0.2
+			BARM  = 0.2,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
 			BLOCK = 0,     -- absent from the pack
+			BLC   = 0,   -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
 			-- card t_795eee9e: priced from its own pack (warlock-destruction.dps)
 			HIT   = 0.8,   -- source key: hitRating 0.8 (ONE word since card t_9d3273cb)
 			CRIT  = 0.7,   -- source key: critRating 0.7 (ONE word since card t_9d3273cb)
@@ -1817,7 +1889,8 @@ SF.Weights = {
 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPOW  = 1.0,   -- source key: spellPower 1.0 (card t_b7cd07e1)
-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['warlock-destruction'].dps (ARMOR bridged from the same spec's .survival pack).",
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['warlock-destruction'].dps (ARMOR bridged from the same spec's .survival pack). A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
+			directional = { BARM = true },
 		},
 	},
 }
