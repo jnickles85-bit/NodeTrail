@@ -3614,9 +3614,14 @@ Verdict.TRADE_OFF = TRADE_OFF
 -- weights_scoring-nonvacuity.js anchors its break on the SPOW line landing
 -- directly above a table's `source` line, so a new row must not come between
 -- them. And they sit AFTER Block: every pre-card tie-break names one of the
--- first seven words, so inserting new words after them cannot change which
--- word a pre-card pair names — the ordinal wording of every old pair is
--- untouched, and the new words only ever name a pair that carries them.
+-- seven words Strength, Agility, Stamina, Intellect, Spirit, Armor, Block,
+-- so inserting new words after those cannot change which word a pre-card
+-- pair names — the ordinal wording of every old pair is untouched, and the
+-- new words only ever name a pair that carries them. (A7(c) inserts BARM
+-- immediately after ARMOR and BLC immediately after BLOCK: both new keys are
+-- held out of every tie-break and decision channel by WEIGHT_SCHEMA_ONLY,
+-- and no pre-existing key changes its position relative to another, so the
+-- named words above keep the tie-breaks they had.)
 -- The word card t_3cdbb70a (DD-1) adds — FAP — also sits BEFORE SPOW and
 -- AFTER WDN, for the same two reasons: the non-vacuity anchor on the SPOW
 -- line, and "a pre-card pair's naming tie is untouched" (the new row comes
@@ -3653,7 +3658,8 @@ Verdict.TRADE_OFF = TRADE_OFF
 -- named before and no ordinal verdict moves for a NAMING reason. A pair that
 -- moves moves because a number now prices where a zero used to, which is what
 -- docs/t_9d3273cb-changed-verdicts.txt measures row by row.
-local WEIGHT_KEYS = { "STR", "AGI", "STA", "INT", "SPI", "ARMOR", "BLOCK",
+local WEIGHT_KEYS = { "STR", "AGI", "STA", "INT", "SPI", "ARMOR", "BARM",
+                      "BLOCK", "BLC",
                       "HIT", "CRIT", "AP", "RAP", "MP5", "HP5",
                       "DEF", "DODGE", "PARRY", "WDN", "FAP",
                       -- card t_4e1e1b1d (DD-2): healing power, and one key per
@@ -3674,7 +3680,8 @@ for _, k in ipairs(WEIGHT_KEYS) do WEIGHT_KEY_SET[k] = true end
 Verdict.WEIGHT_KEYS = WEIGHT_KEYS
 local WEIGHT_WORD = {
 	STR = "Strength", AGI = "Agility", STA = "Stamina", INT = "Intellect",
-	SPI = "Spirit", ARMOR = "Armor", BLOCK = "Block",
+	SPI = "Spirit", ARMOR = "Armor", BARM = "BonusArmor",
+	BLOCK = "Block", BLC = "BlockChance",
 	HIT = "Hit", CRIT = "Crit", AP = "AttackPower", RAP = "RangedAttackPower",
 	MP5 = "MP5", HP5 = "HP5", DEF = "Defense", DODGE = "Dodge",
 	PARRY = "Parry", WDN = "WeaponDps",
@@ -3692,22 +3699,22 @@ local WEIGHT_WORD = {
 	SPOW = "SpellPower",
 }
 -- The reverse of WEIGHT_WORD, derived from it so the two cannot disagree,
--- plus the two tier words the weights schema spells differently:
--- BlockChance is priced by the BLOCK key (the same key WEIGHT_WORD's
--- "Block" reads), and SpellDamage by SPOW (the fold's own spelling).
+-- plus the ONE word the weights schema still spells differently: SpellDamage
+-- is priced by the SPOW key (the combined spell-line fold — deliberate, and
+-- kept by A7(c) as the one word left folded). A7(c) retired the two M11a
+-- overrides: BlockChance -> BLOCK and BonusArmor -> ARMOR. Those two words
+-- have their own keys now (BLC, BARM), so the derived loop above yields
+-- BlockChance -> BLC and BonusArmor -> BARM with no entry here.
 -- A word with no entry here has no key in the schema — Haste, Expertise,
--- Spell Penetration, Weapon Skill — and is priced 0 by every table. The
--- reverse tier's floored sum (see orderVerdict) reads weights through
--- this map and through Verdict.weightsFor, the one place the numeric
--- table is resolved, so the tier can never price by a second ladder.
+-- Spell Penetration, Weapon Skill — and is priced 0 by every table; the two
+-- words A7(c) covers are no longer in that class (a table that omits BARM or
+-- BLC is refused whole by weightsFor, never priced 0). The reverse tier's
+-- floored sum (see orderVerdict) reads weights through this map and through
+-- Verdict.weightsFor, the one place the numeric table is resolved, so the
+-- tier can never price by a second ladder.
 local WEIGHT_KEY_FOR_WORD = {}
 for key, word in pairs(WEIGHT_WORD) do WEIGHT_KEY_FOR_WORD[word] = key end
-WEIGHT_KEY_FOR_WORD.BlockChance = "BLOCK"
 WEIGHT_KEY_FOR_WORD.SpellDamage = "SPOW"
--- M11a: Bonus Armor is the same armour pool as Armor (one tank tier in
--- PR #316), so its reverse-tier weight is the ARMOR weight. Without this
--- it priced 0 and could never lift a pair or set a non-zero loss floor.
-WEIGHT_KEY_FOR_WORD.BonusArmor = "ARMOR"
 
 -- ── THE PROOF'S PRICED TERMS (card t_da23ec75) ──────────────────────────────
 --
@@ -3756,6 +3763,16 @@ Verdict.PROOF_EXEMPT = {
 	WeaponDps = true,
 }
 
+-- A7(c): words the schema carries and validates but no decision channel reads yet.
+-- The split gives BonusArmor and BlockChance their own keys; it does NOT make them
+-- decision terms. proofTerms / priorityWords / rankedCore's OFF walk / weightedScore
+-- and tankWeaponOrder skip these words so the split alone moves no shipped verdict.
+-- S2 (or the pricing card beside it) removes an entry when a measured number is ready.
+-- Word-keyed like PROOF_EXEMPT because the word, not the key, is the identity the
+-- loops test — and a SEPARATE set from PROOF_EXEMPT: BonusArmor and BlockChance are
+-- not tiebreak words and are not added to it.
+Verdict.WEIGHT_SCHEMA_ONLY = { BonusArmor = true, BlockChance = true }
+
 -- Returns the proof's term list: the order's words (deduplicated, order kept)
 -- followed by this pack's priced words that the order does not already name.
 -- Neither input is mutated; a no-table weights argument returns just the order
@@ -3783,7 +3800,8 @@ function Verdict.proofTerms(order, weights)
 			local w = rawget(weights, key)
 			if type(w) == "number" and w > 0 then
 				local word = WEIGHT_WORD[key]
-				if word ~= nil and not rawget(Verdict.PROOF_EXEMPT, word) then
+				if word ~= nil and not rawget(Verdict.PROOF_EXEMPT, word)
+					and not rawget(Verdict.WEIGHT_SCHEMA_ONLY, word) then
 					add(word)
 				end
 				if key == "SPOW" then
@@ -3902,7 +3920,8 @@ local function priorityWords(order, weights)
 			local w = rawget(weights, key)
 			local word = WEIGHT_WORD[key]
 			if type(w) == "number" and w > 0 and word ~= nil
-				and not rawget(Verdict.PROOF_EXEMPT, word) then
+				and not rawget(Verdict.PROOF_EXEMPT, word)
+				and not rawget(Verdict.WEIGHT_SCHEMA_ONLY, word) then
 				add(word)
 			end
 		end
@@ -3990,7 +4009,8 @@ function Verdict.rankedCore(candStats, eqStats, order, weights)
 			local word = WEIGHT_WORD[key]
 			if type(w) == "number" and w > 0 and word ~= nil
 				and not inOrder[word]
-				and not rawget(Verdict.PROOF_EXEMPT, word) then
+				and not rawget(Verdict.PROOF_EXEMPT, word)
+				and not rawget(Verdict.WEIGHT_SCHEMA_ONLY, word) then
 				local sign = termSign(word, rawget(cand, word), rawget(eq, word))
 				if sign > 0 then
 					offFor[#offFor + 1] = word
@@ -4873,7 +4893,11 @@ local function weightedScore(candStats, eqStats, weights, spec)
 		-- could be counted twice on the weapon path. The tiebreak at gate 9 is the
 		-- ONE place these words may decide a pair; every other decision, including
 		-- this one, is made on the priced RANKED words only.
-		if not rawget(Verdict.PROOF_EXEMPT, word) then
+		-- A7(c): WEIGHT_SCHEMA_ONLY is a SEPARATE claim from PROOF_EXEMPT —
+		-- BonusArmor and BlockChance are held out of the weighted sum too, so
+		-- the schema split alone spends no new number here.
+		if not rawget(Verdict.PROOF_EXEMPT, word)
+			and not rawget(Verdict.WEIGHT_SCHEMA_ONLY, word) then
 			local c, e = rawget(cand, word), rawget(eq, word)
 			if k == "SPOW" then
 				-- THE SPELL-DAMAGE FOLD (combined spell-line fix, Dec
@@ -14188,11 +14212,17 @@ end
 -- are the TERMS of the tank role? They are not invented — they are the stats the
 -- character's OWN tank weight pack prices above zero, in the fixed WEIGHT_KEYS
 -- order, with Armor and Block left OUT because those two are the tiebreak
--- everywhere and are never a term of the dominance proof (E2 / §4.1a). For the
--- shipped PALADIN.tank pack (STR 0.5, STA 1.0, ARMOR 0.35, BLOCK 0.35 —
--- paladin-prot.survival) that is exactly "Strength" then "Stamina". The pack is
--- DATA: if Intellect should ever count for a Prot paladin, the pack is edited and
--- this follows it. No second order table is spelled here.
+-- everywhere and are never a term of the dominance proof (E2 / §4.1a), and with
+-- BARM and BLC left out beside them since A7(c): those two keys are schema-only
+-- words held out of every decision channel by Verdict.WEIGHT_SCHEMA_ONLY, so a
+-- table that mirrors ARMOR into BARM does not mint a second name for the same
+-- armour price here. For the shipped PALADIN.tank pack (repriced Dec 2026: STR
+-- 0.15, STA 1.0, ARMOR 0.35, BLOCK 0.5 — paladin-prot.survival with the Prot
+-- overrides) the priced words this function reports are the ones that table
+-- prices above zero, and the shipped pinned list is
+-- "Strength,Agility,Stamina,Intellect,Hit,Defense,Dodge,Parry,HolyPower,SpellPower".
+-- The pack is DATA: if Intellect should ever count for a Prot paladin, the pack
+-- is edited and this follows it. No second order table is spelled here.
 --
 -- After card t_795eee9e the tank vocabulary can also carry DEFENSE, DODGE and
 -- PARRY (client keys ITEM_MOD_DEFENSE_SKILL_RATING, ITEM_MOD_DODGE_RATING and
@@ -14216,7 +14246,10 @@ function Verdict.tankWeaponOrder(class, role, clientRole)
 	if weights == nil then return nil end
 	local words = {}
 	for _, k in ipairs(WEIGHT_KEYS) do
-		if k ~= "ARMOR" and k ~= "BLOCK" then
+		-- A7(c): BARM and BLC are excluded beside the tiebreak pair — they are
+		-- schema-only words, held out of the weapon vocabulary so the returned
+		-- word list is byte-identical to the pre-split one.
+		if k ~= "ARMOR" and k ~= "BLOCK" and k ~= "BARM" and k ~= "BLC" then
 			local w = rawget(weights, k)
 			if type(w) == "number" and w > 0 then words[#words + 1] = WEIGHT_WORD[k] end
 		end
