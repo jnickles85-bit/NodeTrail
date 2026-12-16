@@ -4920,6 +4920,39 @@ end
 -- test that re-implemented it would prove nothing about the shipped display.
 ChestAdvisor._disclosureClause = disclosureClause
 
+-- The A3 sentence (card t_f60a908b): the tail Verdict.evaluate appends to a
+-- ladder reason when the Tank authority refused a WORD (moves_unpriced), e.g.
+--     " — judged by priority — intellect not measured for tanks"
+-- Like the disclosure clause above, it is the ENGINE's sentence: split it OFF
+-- the reason here so a renderer that rebuilds the headline (the weighted
+-- branch, describeUpgradeParts, the TRADE_OFF ordinal tail) can append the
+-- exact bytes, and the ordinal branches that print the reason whole keep it
+-- once rather than twice.
+-- Returns `sentence` (with its leading space; "" when the reason carries none)
+-- and `base` (the reason without it).
+local FALLBACK_LEAD = " — judged by priority — "
+local FALLBACK_TAIL = " not measured for tanks"
+local function fallbackSentence(reason)
+	if type(reason) ~= "string" then return "", reason end
+	local start
+	local pos = 1
+	while true do
+		local i = reason:find(FALLBACK_LEAD, pos, true)
+		if i == nil then break end
+		start = i
+		pos = i + 1
+	end
+	if start == nil then return "", reason end
+	local tail = reason:sub(start)
+	if tail:sub(-#FALLBACK_TAIL) ~= FALLBACK_TAIL then return "", reason end
+	local label = tail:sub(#FALLBACK_LEAD + 1, -#FALLBACK_TAIL - 1)
+	if label == "" or label:find(FALLBACK_LEAD, 1, true) ~= nil then
+		return "", reason
+	end
+	return tail, reason:sub(1, start - 1)
+end
+ChestAdvisor._fallbackSentence = fallbackSentence
+
 -- The explanation for an UPGRADE row: the arithmetic the card asks for, e.g.
 --     better on Strength (+2 Str, -1 Sta vs Barkeeper's Cloak)
 -- The stat word is read out of the row's OWN reason (evaluate's two win shapes:
@@ -4928,12 +4961,16 @@ ChestAdvisor._disclosureClause = disclosureClause
 -- are the two sides' parsed stat tables subtracted — read values, never weights.
 local function describeUpgradeParts(row, order, profile)
 	local reason = type(row.reason) == "string" and row.reason or "upgrade"
+	-- (card t_f60a908b) The A3 sentence ends the reason, not the headline's
+	-- "better on <Word>" sentence; split it off before the comparator
+	-- patterns read the reason and carry it back at the end of every return.
+	local fallback, reasonBase = fallbackSentence(reason)
 	-- (card t_6f0c7eaf) The engine's disclosure clause is split OFF the reason
 	-- first, and every head this function returns carries it back at the end.
 	-- This path builds its own "better on <Word>" sentence, and before the
 	-- helper existed that sentence WAS the headline — so the clause the
 	-- comparator appended to `reason` was thrown away here.
-	local sentence, clause = disclosureClause(reason)
+	local sentence, clause = disclosureClause(reasonBase)
 	-- The comparator's own reason carries an "upgrade: " lead-in that reads as a
 	-- stutter once the headline already says "Upgrade — ". Strip it for DISPLAY
 	-- only; the row's stored `reason` is untouched (the Upgrades tab, the
@@ -4943,7 +4980,7 @@ local function describeUpgradeParts(row, order, profile)
 	-- finger/trinket pair): the row's own reason already says so, and there is
 	-- no second table to subtract. Do not print a one-sided "delta".
 	if type(row.chestWornLines) ~= "table" or #row.chestWornLines == 0 then
-		return shown .. clause, nil
+		return shown .. clause .. fallback, nil
 	end
 	-- The comparator module is the only writer of stat tables in this addon; if
 	-- it did not resolve at load time (locateVerdict() nil) there is no delta to
@@ -4951,7 +4988,7 @@ local function describeUpgradeParts(row, order, profile)
 	if not (Verdict and type(Verdict.statTable) == "function"
 		and type(Verdict.statDeltas) == "function"
 		and type(Verdict.deltaText) == "function") then
-		return shown .. clause, nil
+		return shown .. clause .. fallback, nil
 	end
 	-- Card t_b91b29f9 (item 7): the reason names the stat in PLAYER words, and
 	-- one of those is TWO words long: "Feral AP", the only entry in Verdict's
@@ -4985,7 +5022,7 @@ local function describeUpgradeParts(row, order, profile)
 		-- No readable arithmetic on this pair (a weapon row judged on DPS, a
 		-- worn side whose words the parser could not place). The row's own
 		-- reason, verbatim — never a fabricated number.
-		return shown .. clause, nil
+		return shown .. clause .. fallback, nil
 	end
 	local vs = ""
 	if type(row.wornLink) == "string" then
@@ -4993,7 +5030,7 @@ local function describeUpgradeParts(row, order, profile)
 	end
 	-- (card t_6f0c7eaf) …and the engine's clause rides the arithmetic headline
 	-- exactly as it rides the reason-only one above.
-	return (word and ("better on " .. word) or shown) .. clause, (dtext .. vs)
+	return (word and ("better on " .. word) or shown) .. clause .. fallback, (dtext .. vs)
 end
 
 -- ---- The partial-read disclosure (card t_b7a9e7a5, AC-E) ---------------------
@@ -5225,6 +5262,15 @@ local function pairAltLine(row, order, profile)
 	if type(alt.decidedBy) == "string" and alt.decidedBy ~= "" then
 		bits[#bits + 1] = "decided by " .. alt.decidedBy
 	end
+	if type(alt.tankAuthority) == "table" and type(alt.reason) == "string"
+		and alt.reason ~= "" then
+		-- (card t_f60a908b) A priced Tank-authority alt carries the gate's
+		-- clause in alt.reason ("net loss (survival ... · threat ...)").
+		-- The player sees two judgements, so the losing one explains itself
+		-- too; the marker is only on an authority answer, so a ladder alt
+		-- renders exactly as before.
+		bits[#bits + 1] = alt.reason
+	end
 	if alt.verdict == "UNKNOWN" and type(alt.reason) == "string" then
 		-- A decline IS the judgement's content (the comparator could not
 		-- read that member); the word alone would hide why.
@@ -5315,8 +5361,21 @@ local function verdictLines(row, order, profile)
 		-- for one fact. It is "" on every row that carries no clause, so those
 		-- lines stay byte-identical. `type(...)` rather than a bare call: a re-pin
 		-- that moved the helper would then cost a clause, not every tooltip.
+		-- (card t_f60a908b) The A3 sentence (the ladder fallback's
+		-- "judged by priority" tail) rides the WEIGHTED headline too. This
+		-- branch rebuilds the headline from the row's fields, so a fallback
+		-- row rendered here used to lose the engine's sentence. Split it off
+		-- the reason first so the disclosure clause is read from the
+		-- sentence-free base, then append the exact sentence bytes last.
+		local fallback = ""
+		local reasonBase = row.reason
+		if type(fallbackSentence) == "function" then
+			local sentenceBase
+			fallback, sentenceBase = fallbackSentence(row.reason)
+			reasonBase = sentenceBase
+		end
 		local clause = (type(disclosureClause) == "function")
-			and select(2, disclosureClause(row.reason)) or ""
+			and select(2, disclosureClause(reasonBase)) or ""
 		-- A8 (card t_eff0caec, carried into the client by card t_18eb91e6): the
 		-- refusal clause. Upstream attaches it on the ORDINAL tail, but in THIS pack
 		-- a declined trade-off still carries its weighted detail (`d.total` rides the
@@ -5334,7 +5393,7 @@ local function verdictLines(row, order, profile)
 		local decline = (setting ~= "compact") and TOOLTIP_UI.declineClause(row) or ""
 		out[#out + 1] = {
 			text = esc .. TOOLTIP_PREFIX .. weighted.word .. " — " .. weighted.head
-				.. TOOLTIP_UI.foldTail(clause) .. decline,
+				.. TOOLTIP_UI.foldTail(clause) .. decline .. fallback,
 			colour = colour,
 		}
 		if weighted.detail and showDetail then
@@ -5367,8 +5426,10 @@ local function verdictLines(row, order, profile)
 		-- trailing parenthetical, so before this a trade-off line lost it to the
 		-- "%b()" strip — the clause is the engine's, the raw-values restatement
 		-- is the one being dropped, and the two are told apart by the helper.
-		local sentence, clause = disclosureClause(type(row.reason) == "string" and row.reason
-			or "better on some stats, worse on others")
+		local rawReason = type(row.reason) == "string" and row.reason
+			or "better on some stats, worse on others"
+		local fallback, rawBase = fallbackSentence(rawReason)
+		local sentence, clause = disclosureClause(rawBase)
 		local reason = sentence:gsub("^%s*trade%-off:%s*", ""):gsub("%s*%b()%s*$", "")
 		local detail = nil
 		if type(row.chestWornLines) == "table" and #row.chestWornLines > 0
@@ -5395,7 +5456,8 @@ local function verdictLines(row, order, profile)
 		local decline = (setting ~= "compact") and TOOLTIP_UI.declineClause(row) or ""
 		out[#out + 1] = {
 			text = TOOLTIP_AMBER .. TOOLTIP_PREFIX .. TOOLTIP_UI.word(row.verdict)
-				.. " — " .. reason .. TOOLTIP_UI.foldTail(clause) .. decline,
+				.. " — " .. reason .. TOOLTIP_UI.foldTail(clause) .. decline
+				.. fallback,
 			colour = "amber",
 		}
 		if detail and showDetail then
@@ -6902,6 +6964,10 @@ local function pairAltRecord(j)
 		wornLink = j.link,
 		wornLines = j.lines,
 		decidedBy = det and det.decidedBy or nil,
+		-- (card t_f60a908b) The marker that tells the alt line this judgement
+		-- was a PRICED Tank-authority answer: its reason is the authority
+		-- clause, which the alt line must show beside the word.
+		tankAuthority = det and det.tankAuthority or nil,
 		profile = det and det.profile or nil,
 		tradeOffText = det and det.tradeOffText or nil,
 		orderOutcome = det and det.orderOutcome or nil,
@@ -11786,22 +11852,22 @@ local function helpText()
 		.. "  /ts help       this help\n"
 		.. "  /ts scale <0.5-1.5>  window scale (also the Settings slider; saved across /reload)\n"
 		.. "  A green arrow marks an upgrade. An amber square marks a trade-off (better on some stats, worse on others). On the character sheet the arrow means a bag item is an upgrade for that slot.\n"
-		.. "  /up role <r>   record the focus role for a hybrid class (melee|spell; when unset, Auto follows your talents)\n"
+		.. "  /up role <r>   record the focus role for a hybrid class (melee||spell; when unset, Auto follows your talents)\n"
 		.. "  /up role clear clear the recorded role for this class\n"
-		.. "  /up spec [key|name|auto]  which spec Touchstone scores gear for (overrides talents and /up role; auto follows talents)\n"
+		.. "  /up spec [key||name||auto]  which spec Touchstone scores gear for (overrides talents and /up role; auto follows talents)\n"
 		.. "  /up talents    show the talent trees Touchstone reads and what Auto picked (read-only)\n"
-		.. "  /up context <leveling|dungeon|raid>  what the advice is judged for (persisted per character; default leveling)\n"
-		.. "  /up posture <survival-first|balanced|threat-first>  how much a threat loss may veto or a threat gain may promote (Protection paladin; persisted per character; default balanced)\n"
+		.. "  /up context <leveling||dungeon||raid>  what the advice is judged for (persisted per character; default leveling)\n"
+		.. "  /up posture <survival-first||balanced||threat-first>  how much a threat loss may veto or a threat gain may promote (Protection paladin; persisted per character; default balanced)\n"
 		.. "  /up probe      run the Phase D probes P0/P1/P2/P5 (read-only)\n"
-		.. "  /up toast <on|off>  turn the \"Upgrade found!\" toast on or off (persisted; default on)\n"
+		.. "  /up toast <on||off>  turn the \"Upgrade found!\" toast on or off (persisted; default on)\n"
 		.. "  /up toasts / /up testtoast  raise one \"Test Upgrade\" toast NOW — the real panel and the real path\n"
 		.. "  /up toast lifetime <s>  seconds the toast stays up, 1-30 (persisted; default 3.5)\n"
-		.. "  /up toastdebug [on|off|dump]  print every transition of one toast with GetTime stamps\n"
+		.. "  /up toastdebug [on||off||dump]  print every transition of one toast with GetTime stamps\n"
 		.. "                 (off by default; /up toasts raises one, dump prints the last lines)\n"
-		.. "  /up tooltip <on|off>  turn the item-tooltip verdict line on or off (persisted; default on)\n"
-		.. "  /up detail <full|compact|upgrades>  how much the tooltip shows (persisted; default full)\n"
-		.. "  /up glyphs <on|off>  colorblind-safe marker glyphs (persisted; default on)\n"
-		.. "  /up bagmark <on|off>  green up-arrows on upgrades in your bags, the bank and quest rewards (persisted; default on)\n"
+		.. "  /up tooltip <on||off>  turn the item-tooltip verdict line on or off (persisted; default on)\n"
+		.. "  /up detail <full||compact||upgrades>  how much the tooltip shows (persisted; default full)\n"
+		.. "  /up glyphs <on||off>  colorblind-safe marker glyphs (persisted; default on)\n"
+		.. "  /up bagmark <on||off>  green up-arrows on upgrades in your bags, the bank and quest rewards (persisted; default on)\n"
 		.. "  /up reset      restore the display defaults (tooltip detail, tooltip line, toast, markers) and clear a chosen Gear-for spec (back to Auto); does not clear /up role or the log\n"
 		.. "  /up log        list the disagreement log — items you equipped that Touchstone did not call an upgrade (persisted; last 50)\n"
 		.. "  /up log clear  empty the disagreement log\n"
@@ -11855,7 +11921,7 @@ local function cmdRole(msg)
 		return false, "rejected: '" .. w .. "' is not a recorded role for this class (melee | spell for a hybrid; "
 			.. (token or "a pure class has a single documented order") .. ")"
 	end
-	return false, "usage: /up role <melee|spell|clear>"
+	return false, "usage: /up role <melee||spell||clear>"
 end
 
 local function cmdSpec(msg)
@@ -11890,7 +11956,7 @@ local function cmdSpec(msg)
 	if rest == "" then
 		return true, "gearing for " .. currentText()
 			.. " — options: " .. listText()
-			.. " — usage: /up spec <key|name|auto>"
+			.. " — usage: /up spec <key||name||auto>"
 	end
 	local parsed = ChestAdvisor.parseSpecArg(token, rest)
 	if parsed == "auto" then
@@ -11919,9 +11985,9 @@ local function cmdContext(msg)
 		if lower:match("^context%s*$") ~= nil then
 			local cur = contextWord()
 			return true, "context is " .. cur .. " — " .. CONTEXT_BY_WORD[cur].meaning
-				.. "  (change with /up context leveling|dungeon|raid)"
+				.. "  (change with /up context leveling||dungeon||raid)"
 		end
-		return false, "usage: /up context <leveling|dungeon|raid>"
+		return false, "usage: /up context <leveling||dungeon||raid>"
 	end
 	local stored = setContextWord(word)
 	if stored == nil then
@@ -11943,9 +12009,9 @@ local function cmdPosture(msg)
 		if lower:match("^posture%s*$") ~= nil then
 			local cur = postureWord()
 			return true, "tank posture is " .. cur .. " — " .. POSTURE_BY_WORD[cur].meaning
-				.. "  (change with /up posture survival-first|balanced|threat-first)"
+				.. "  (change with /up posture survival-first||balanced||threat-first)"
 		end
-		return false, "usage: /up posture <survival-first|balanced|threat-first>"
+		return false, "usage: /up posture <survival-first||balanced||threat-first>"
 	end
 	local stored = setPostureWord(word)
 	if stored == nil then
@@ -11995,7 +12061,7 @@ local function cmdToast(msg)
 		local on = toastIsEnabled()
 		return true, "toast is currently " .. (on and "on" or "off")
 			.. ", lifetime " .. tostring(toastLifetime())
-			.. "s — usage: /up toast <on|off> | /up toast lifetime <seconds>"
+			.. "s — usage: /up toast <on||off> | /up toast lifetime <seconds>"
 	end
 	local w = word:lower()
 	ChestAdvisorDB.toast = ChestAdvisorDB.toast or {}
@@ -12009,7 +12075,7 @@ local function cmdToast(msg)
 		-- bag state. The disabled branch inside maybeToastUpgrades only clears.
 		maybeToastUpgrades({})
 	else
-		return false, "usage: /up toast <on|off>"
+		return false, "usage: /up toast <on||off>"
 	end
 	return true, "toast " .. w
 end
@@ -12057,7 +12123,7 @@ local function cmdTooltip(msg)
 	if word == nil then
 		local on = TOOLTIP_UI.enabled()
 		return true, "tooltip is currently " .. (on and "on" or "off")
-			.. " — usage: /up tooltip <on|off>"
+			.. " — usage: /up tooltip <on||off>"
 	end
 	local w = word:lower()
 	ChestAdvisorDB.tooltip = ChestAdvisorDB.tooltip or {}
@@ -12066,7 +12132,7 @@ local function cmdTooltip(msg)
 	elseif w == "off" then
 		ChestAdvisorDB.tooltip.enabled = false
 	else
-		return false, "usage: /up tooltip <on|off>"
+		return false, "usage: /up tooltip <on||off>"
 	end
 	return true, "tooltip " .. w
 end
@@ -12079,11 +12145,11 @@ local function cmdDetail(msg)
 	local word = msg:match("^detail%s+(%a+)%s*$")
 	if word == nil then
 		return true, "tooltip detail is currently " .. TOOLTIP_UI.detail()
-			.. " — usage: /up detail <full|compact|upgrades>"
+			.. " — usage: /up detail <full||compact||upgrades>"
 	end
 	local w = word:lower()
 	if not TOOLTIP_UI.details[w] then
-		return false, "usage: /up detail <full|compact|upgrades>"
+		return false, "usage: /up detail <full||compact||upgrades>"
 	end
 	ChestAdvisorDB.tooltip = ChestAdvisorDB.tooltip or {}
 	ChestAdvisorDB.tooltip.detail = w
@@ -12102,11 +12168,11 @@ local function cmdGlyphs(msg)
 	if word == nil then
 		local on = glyphsOn()
 		return true, "marker glyphs are currently " .. (on and "on" or "off")
-			.. " — usage: /up glyphs <on|off>"
+			.. " — usage: /up glyphs <on||off>"
 	end
 	local w = word:lower()
 	if w ~= "on" and w ~= "off" then
-		return false, "usage: /up glyphs <on|off>"
+		return false, "usage: /up glyphs <on||off>"
 	end
 	ChestAdvisorDB.markers = ChestAdvisorDB.markers or {}
 	ChestAdvisorDB.markers.glyphs = (w == "on")
@@ -12131,11 +12197,11 @@ local function cmdBagMark(msg)
 	local word = msg:match("^bagmark%s+(%a+)%s*$")
 	if word == nil then
 		return true, "bag arrows are currently " .. (ChestAdvisor._bagMarkOn() and "on" or "off")
-			.. " — usage: /up bagmark <on|off>"
+			.. " — usage: /up bagmark <on||off>"
 	end
 	local w = word:lower()
 	if w ~= "on" and w ~= "off" then
-		return false, "usage: /up bagmark <on|off>"
+		return false, "usage: /up bagmark <on||off>"
 	end
 	ChestAdvisorDB.bagMark = (w == "on")
 	if type(ChestAdvisor.scan) == "function" then ChestAdvisor.scan() end
