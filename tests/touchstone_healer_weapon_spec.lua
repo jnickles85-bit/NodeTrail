@@ -920,11 +920,20 @@ if os.getenv("TS_VERDICT_SRC") == nil and os.getenv("TS_ADVISOR_SRC") == nil the
     { "the fallback marked as the tree", "\t         profileSource = \"talents\",\n\t         context = contextWord(),",
       "\t         profileSource = \"talents\", talentTree = (si and si.name) or nil,\n\t         context = contextWord()," },
     { "the fallback path's recordedRole removed",
-      "\t         context = contextWord(),\n\t         -- the recorded `/up role` word, read only (healer weapon seam)\n"
+      "\t         context = contextWord(),\n"
+        .. "\t         -- Card t_794d4051 (S2): the tank posture (Tank authority).\n"
+        .. "\t         tankPosture = postureWord(),\n"
+        .. "\t         -- the recorded `/up role` word, read only (healer weapon seam)\n"
         .. "\t         recordedRole = playerRole(token) }",
-      "\t         context = contextWord() }" },
+      "\t         context = contextWord(),\n"
+        .. "\t         -- Card t_794d4051 (S2): the tank posture (Tank authority).\n"
+        .. "\t         tankPosture = postureWord() }" },
     { "the talents path's context removed",
-      "\t\t\t\tcontext = contextWord(),\n\t\t\t\t-- No role is recorded on this path", "\t\t\t\t-- No role is recorded on this path" },
+      "\t\t\t\tcontext = contextWord(),\n"
+        .. "\t\t\t\t-- Card t_794d4051 (S2): the tank posture (Tank authority).\n"
+        .. "\t\t\t\ttankPosture = postureWord(),\n\t\t\t\t-- No role is recorded on this path",
+      "\t\t\t\t-- Card t_794d4051 (S2): the tank posture (Tank authority).\n"
+        .. "\t\t\t\ttankPosture = postureWord(),\n\t\t\t\t-- No role is recorded on this path" },
     { "the chosen path's recordedRole removed", "\t\t\trecordedRole = playerRole(token),\n", "" },
   }
   for _, m in ipairs(MUTANTS) do m.ca = false end

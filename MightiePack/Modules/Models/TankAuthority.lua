@@ -1,0 +1,342 @@
+-- MightiePack / Models / TankAuthority — verdict core S2: the Tank authority.
+--
+-- WHAT IT IS. The approved verdict-core spec (§12.2 S2, design
+-- `2026-12-16-s2-tank-authority-design.md`) gives the two tank models the
+-- verdict for a Protection paladin's PRICED armour pairs. For a pair in scope
+-- (below) the answer is no longer the priority ladder: it is the posture gate
+-- `Threat.postureVerdict(posture, survivalAxis, threatAxis, context)` over
+--   * the survival axis: `Tank.judge(..., { am1 = true })` (AM1 words + the
+--     Seal of Fury absorb), and
+--   * the threat axis:   `Threat.judge(...)` (the A7(b) threat opinion),
+-- with the A2 rule as the verdict rule (a gain needs more than max(band, 0.5%),
+-- a loss is decisive below -band, else about even). `Tank.judge`'s own `state`
+-- (a symmetric 1% floor) is RECORDED in the detail and never read for the
+-- verdict: the gate recomputes both states from the margins.
+--
+-- SCOPE — `owns(spec, slotWord)` (design §3.1): PALADIN + weightsKey "prot" + a
+-- string, non-weapon slot word + `Verdict.LEGACY_ORDER_DECIDES` false.
+-- `prot_defensive`, `prot_offensive`, every other class/spec, weapon slots
+-- (`main hand`, `ranged`) and a nil/absent slot word are NOT in scope and keep
+-- today's ladder and legacy model seams byte-for-byte.
+--
+-- WORDS — a PRICED pair emits only the two spec words: `UPGRADE` or
+-- `NOT_UPGRADE` (never TRADE_OFF). The reason is the gate's sentence with its
+-- verdict lead-in ("Upgrade — " / "Not an upgrade — ") removed, so the shipped
+-- surfaces that prepend the word render exactly the A7(b) §5 line.
+--
+-- FALLBACK — if either axis refuses, or the gate refuses, the ladder answers.
+-- `decide` returns `nil, nil, nil, fallback` and Verdict.evaluate runs its own
+-- cascade unchanged (the legacy model seams are suppressed for this scope so a
+-- fallback pair is never re-judged by the 4-arg Tank judge). For a refused WORD
+-- (`moves_unpriced`) Verdict.lua appends the A3 sentence
+--   " — judged by priority — <word> not measured for tanks"
+-- to the ladder's reason; structural refusals (no totals / secret / in combat /
+-- no_band / no_output / moves_nothing) take the ladder with no sentence. The
+-- cause always rides in `d.tankFallback`.
+--
+-- NO WEIGHTS, NO NEW CLIENT READ. This module never reads `Weights.lua`,
+-- `WEIGHT_KEYS` or `WEIGHT_SCHEMA_ONLY`: it calls the two models' judges and
+-- the pure posture gate. The Tank totals snapshot is the one the model already
+-- took in this evaluate (`Tank._cachedTank`), or ONE `Tank.ReadTotals(spec)`
+-- per epoch when there is none (the model's own cache/events serve the rest),
+-- or `tank = {}` when no snapshot can be had so the model refuses
+-- `incomplete_totals` instead of reading the client a second time. The Threat
+-- model does no client read. A totals table that already carries `tank` costs
+-- zero reads, and a secret totals table is passed through untouched.
+--
+-- Published as `Verdict.tankAuthority` (read at CALL time by Verdict.evaluate,
+-- so a spec can set `Verdict.tankAuthority = nil` for a control run) and on
+-- `pkg.Models.TankAuthority`.
+
+local _, pkg = ...
+
+local TA = {}
+TA.name = "tankAuthority"
+TA.SPEC_CLASS = "PALADIN"
+TA.SPEC_KEY = "prot"
+TA.DEFAULT_POSTURE = "balanced"
+
+-- Weapon slots are A7(d)'s (out of scope): main hand and ranged. "off hand" is
+-- an armour slot here. Callers pass both cases (SLOT_WORD is lowercased in the
+-- bag walk; some probes pass "Main Hand"), so compare lowercased.
+local WEAPON_SLOTS = { ["main hand"] = true, ranged = true }
+
+local function num(v)
+  return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+local function verdictTable()
+  local V = rawget(_G, "Verdict")
+  if type(V) == "table" then return V end
+  return nil
+end
+
+local function tankModel()
+  local Models = type(pkg) == "table" and pkg.Models or nil
+  local T = type(Models) == "table" and Models.Tank or nil
+  if type(T) ~= "table" or type(T.judge) ~= "function" then return nil end
+  return T
+end
+
+local function threatModel()
+  local Models = type(pkg) == "table" and pkg.Models or nil
+  local T = type(Models) == "table" and Models.Threat or nil
+  if type(T) ~= "table" or type(T.judge) ~= "function"
+    or type(T.postureVerdict) ~= "function" then
+    return nil
+  end
+  return T
+end
+
+-- The spec's weights key, resolved the way both models resolve their own
+-- profile: the spec's own weightsKey first, then Verdict.weightsKeyFor.
+local function weightsKeyOf(spec)
+  if type(spec) ~= "table" then return nil end
+  if type(spec.weightsKey) == "string" then return spec.weightsKey end
+  local V = verdictTable()
+  if V ~= nil and type(V.weightsKeyFor) == "function" then
+    local ok, k = pcall(V.weightsKeyFor, spec)
+    if ok and type(k) == "string" then return k end
+  end
+  return nil
+end
+
+--- True when the Tank authority owns this pair (design §3.1): PALADIN + the
+--- Protection (Balanced) key "prot" + a string, non-weapon slot word + the
+--- legacy order comparator switched off. Read at call time.
+function TA.owns(spec, slotWord)
+  if type(spec) ~= "table" or spec.class ~= TA.SPEC_CLASS then return false end
+  if weightsKeyOf(spec) ~= TA.SPEC_KEY then return false end
+  if type(slotWord) ~= "string" then return false end
+  if WEAPON_SLOTS[slotWord:lower()] then return false end
+  local V = verdictTable()
+  if V ~= nil and V.LEGACY_ORDER_DECIDES == true then return false end
+  return true
+end
+
+-- The posture in force for this pair: the spec's `tankPosture`, normalised by
+-- the gate's OWN alias table (one spelling of the aliases in the repo). Absent
+-- or unrecognised reads as the gate's default — balanced.
+local function resolvePosture(Threat, spec)
+  local raw = type(spec) == "table" and spec.tankPosture or nil
+  if type(raw) == "string" then
+    local ok, probe = pcall(Threat.postureVerdict, raw, 0, 0, "dungeon")
+    if ok and type(probe) == "table" and type(probe.posture) == "string" then
+      return probe.posture
+    end
+  end
+  return type(Threat.DEFAULT_POSTURE) == "string" and Threat.DEFAULT_POSTURE or TA.DEFAULT_POSTURE
+end
+
+--- A totals table the Tank model can price WITHOUT reading the client again
+--- (the shadow's proven augmentation, moved here with the authority).
+---   * totals not a table, or secret -> unchanged (the models refuse);
+---   * totals already carries a tank table -> unchanged (no read);
+---   * the model already holds a snapshot -> reuse `Tank._cachedTank`;
+---   * otherwise ONE `Tank.ReadTotals(spec)` (the model's own cache/events
+---     serve the rest of the epoch);
+---   * no snapshot at all -> a shallow copy with `tank = {}`, so the model
+---     refuses `incomplete_totals` instead of reading the client again.
+local function withTankTotals(spec, totals)
+  if type(totals) ~= "table" then return totals end
+  if totals.secret == true then return totals end
+  if type(totals.tank) == "table" then return totals end
+  local Tank = tankModel()
+  if Tank == nil or type(Tank.ReadTotals) ~= "function" then return totals end
+  local snap = Tank._cachedTank
+  if type(snap) ~= "table" then
+    local ok, res = pcall(Tank.ReadTotals, spec)
+    if ok and type(res) == "table" then snap = res end
+  end
+  local copy = {}
+  for k, v in pairs(totals) do copy[k] = v end
+  copy.tank = type(snap) == "table" and snap or {}
+  return copy
+end
+
+-- The level the models use: totals.level, then spec.level, then 60 (the
+-- default both judges fall back to).
+local function levelOf(spec, totals)
+  if type(totals) == "table" and num(totals.level) then return totals.level end
+  if type(spec) == "table" and num(spec.level) then return spec.level end
+  return nil
+end
+
+-- The moved words of the pair, sorted alphabetically (one deterministic order:
+-- survival first, then threat, on the same list).
+local function movedWords(cand, eq)
+  local words, seen = {}, {}
+  for _, side in ipairs({ cand, eq }) do
+    if type(side) == "table" then
+      for word in pairs(side) do
+        if type(word) == "string" and not seen[word] then
+          seen[word] = true
+          local cv = num(cand[word]) and cand[word] or 0
+          local ev = num(eq[word]) and eq[word] or 0
+          if cv ~= ev then words[#words + 1] = word end
+        end
+      end
+    end
+  end
+  table.sort(words)
+  return words
+end
+
+-- The first moved word the refusing axis does not measure (the A3 sentence's
+-- word). Walked through the models' own classifiers — never parsed out of the
+-- models' English `why`.
+local function refusedWord(axis, cand, eq, spec, totals, Tank, Threat)
+  local words = movedWords(cand, eq)
+  local level = levelOf(spec, totals) or 60
+  for _, word in ipairs(words) do
+    if axis == "survival" then
+      local cls = nil
+      if type(Tank.wordClass) == "function" then
+        local ok, c = pcall(Tank.wordClass, word, spec, level, { am1 = true })
+        if ok then cls = c end
+      end
+      if cls == nil then return word end
+    else
+      if type(Threat.wordClass) == "function" then
+        local ok, cls = pcall(Threat.wordClass, word, level)
+        if ok and cls == "refused" then return word end
+      end
+    end
+  end
+  return nil
+end
+
+--- The authority's answer for one pair (design §3.3), pure apart from the one
+--- permitted `Tank.ReadTotals` snapshot (see withTankTotals).
+---   Priced:   token ("UPGRADE" | "NOT_UPGRADE"), clause, detail, nil
+---   Fallback: nil, nil, nil, fallback
+---     fallback = { axis, word, cause, why, posture, suffix }
+function TA.decide(cand, eq, spec, totals, slotWord)
+  if not TA.owns(spec, slotWord) then return nil, nil, nil, nil end
+
+  local Tank = tankModel()
+  local Threat = threatModel()
+  local posture = Threat ~= nil and resolvePosture(Threat, spec) or TA.DEFAULT_POSTURE
+  local candT = type(cand) == "table" and cand or {}
+  local eqT = type(eq) == "table" and eq or {}
+
+  local function fallback(axis, cause, why)
+    local word, suffix = nil, false
+    if cause == "moves_unpriced" and axis ~= nil and Tank ~= nil and Threat ~= nil then
+      word = refusedWord(axis, candT, eqT, spec, totals, Tank, Threat)
+      suffix = word ~= nil
+    end
+    return nil, nil, nil, {
+      axis = axis,
+      word = word,
+      cause = cause,
+      why = why,
+      posture = posture,
+      suffix = suffix,
+    }
+  end
+
+  if Tank == nil or Threat == nil then
+    return fallback(nil, "no_model", "the tank survivability or threat model is not loaded")
+  end
+
+  local tankTotals = withTankTotals(spec, totals)
+
+  -- Survival axis: the Tank model under AM1 (words + Seal of Fury absorb).
+  local okS, s, sWhy, sCause = pcall(Tank.judge, candT, eqT, spec, tankTotals, { am1 = true })
+  if not okS then return fallback("survival", "raise", tostring(s)) end
+  if type(s) ~= "table" then
+    return fallback("survival",
+      type(sCause) == "string" and sCause or "refused",
+      type(sWhy) == "string" and sWhy
+        or "the tank survivability model refused the pair")
+  end
+  if not num(s.margin) or not num(s.band) then
+    return fallback("survival", "no_output",
+      "the tank survivability model returned no usable margin")
+  end
+
+  -- Threat axis: the A7(b) threat opinion on the same totals (no client read).
+  local okT, t, tWhy, tCause = pcall(Threat.judge, candT, eqT, spec, tankTotals)
+  if not okT then return fallback("threat", "raise", tostring(t)) end
+  if type(t) ~= "table" then
+    return fallback("threat",
+      type(tCause) == "string" and tCause or "refused",
+      type(tWhy) == "string" and tWhy or "the tank threat model refused the pair")
+  end
+  if not num(t.margin) or not num(t.band) then
+    return fallback("threat", "no_output",
+      "the tank threat model returned no usable margin")
+  end
+
+  -- The posture gate decides: margins and bands, never the judges' states.
+  local ctx = (type(s.context) == "string" and s.context)
+    or (type(spec) == "table" and type(spec.context) == "string" and spec.context)
+    or "leveling"
+  local okG, gate, gWhy, gCause = pcall(Threat.postureVerdict, posture,
+    { margin = s.margin, band = s.band },
+    { margin = t.margin, band = t.band }, ctx)
+  if not okG then return fallback(nil, "raise", tostring(gate)) end
+  if type(gate) ~= "table" then
+    return fallback(nil,
+      type(gCause) == "string" and gCause or "bad_posture",
+      type(gWhy) == "string" and gWhy or "the posture gate refused the pair")
+  end
+
+  local token = gate.upgrade and "UPGRADE" or "NOT_UPGRADE"
+  -- The clause: the gate's sentence minus its verdict lead-in.
+  local sentence = type(gate.reason) == "string" and gate.reason or ""
+  local lead = tostring(gate.verdict or "") .. " — "
+  local clause = sentence
+  if #lead > 0 and clause:sub(1, #lead) == lead then
+    clause = clause:sub(#lead + 1)
+  end
+
+  local detail = {
+    tankAuthority = {
+      source = "tankAuthority",
+      posture = gate.posture or posture,
+      upgrade = gate.upgrade == true,
+      verdict = gate.verdict,
+      context = ctx,
+      weightsKey = TA.SPEC_KEY,
+      level = levelOf(spec, totals) or 60,
+      bracket = t.bracket,
+      survival = {
+        margin = s.margin,
+        band = s.band,
+        state = gate.sState,
+        judgeState = s.state,
+        driving = s.driving,
+        reason = s.reason,
+        byContext = s.byContext,
+      },
+      threat = {
+        margin = t.margin,
+        band = t.band,
+        state = gate.tState,
+        judgeState = t.state,
+        driving = type(t.driving) == "string" and t.driving or "none",
+        pricedMove = t.pricedMove == true,
+        reason = t.reason,
+        byContext = t.byContext,
+        stamp = t.stamp,
+      },
+    },
+  }
+  return token, clause, detail, nil
+end
+
+if type(pkg) == "table" then
+  pkg.Models = pkg.Models or {}
+  pkg.Models.TankAuthority = TA
+end
+
+-- Published for Verdict.evaluate (the thin hook reads it at CALL time, so
+-- `Verdict.tankAuthority = nil` is the control run).
+do
+  local V = rawget(_G, "Verdict")
+  if type(V) == "table" then V.tankAuthority = TA end
+end
+
+return TA
