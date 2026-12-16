@@ -395,8 +395,85 @@ check(type(W.priceDD) == "table" and type(W.qualityDD) == "table",
 W.ToggleOptions(false)
 check(W.content.shown == true, "content returns when options close")
 
+-- ── 6b. Resize: the grip's release settles and persists the size ─────────
+check(type(W.grip) == "table", "the resize grip is built")
+check(W.grip.shown == true, "grip visible while expanded")
+check(W.frame.width == 340, "window starts at the default width (got "
+  .. tostring(W.frame.width) .. ")")
+check(O.Settings().windowWidth == 340, "default width in settings")
+local rowW0 = W.rows[1].width
+-- A finished drag leaves the frame at the dragged size; the grip's
+-- OnMouseUp calls _FinishResize to clamp, snap and persist.
+W.frame:SetSize(460, W.frame.height + 23)
+W._FinishResize()
+check(O.Settings().windowWidth == 460, "dragged width persisted (got "
+  .. tostring(O.Settings().windowWidth) .. ")")
+check(W.frame.width == 460, "frame keeps the dragged width")
+check(O.Settings().listRows == 9, "height snapped to whole rows, 8 -> 9 (got "
+  .. tostring(O.Settings().listRows) .. ")")
+check(W.rows[1].width == rowW0 + 120, "loot rows re-fit the new width")
+-- Clamps: too narrow / too short and too wide / too tall both settle.
+W.frame:SetSize(120, 40)
+W._FinishResize()
+check(O.Settings().windowWidth == 340, "width clamped at the 340 floor (got "
+  .. tostring(O.Settings().windowWidth) .. ")")
+check(O.Settings().listRows == 3, "rows clamped at the resize floor of 3")
+W.frame:SetSize(900, 4000)
+W._FinishResize()
+check(O.Settings().windowWidth == 560, "width clamped at the 560 ceiling")
+check(O.Settings().listRows == 10, "rows clamped at the 10 ceiling")
+-- Collapsed: a width drag persists the width, the strip height and the
+-- row count are untouched, and the grip hides.
+O.Settings().collapsed = true
+W.Refresh()
+check(W.grip.shown == false, "grip hidden while collapsed")
+W.frame:SetSize(500, 44)
+W._FinishResize()
+check(O.Settings().windowWidth == 500, "collapsed width drag persisted")
+check(W.frame.height == 44, "collapsed height untouched by resize")
+check(O.Settings().listRows == 10, "row count untouched while collapsed")
+O.Settings().collapsed = false
+O.Settings().windowWidth = 340
+O.Settings().listRows = 8
+W.frame:SetSize(340, W.frame.height)
+W._FinishResize()
+W.Refresh()
+check(W.grip.shown == true, "grip back on expand")
+
+-- Mid-drag: the periodic Refresh must not reset the height being dragged
+-- (it fought the mouse twice a second in game). The grip's own scripts
+-- drive the flag, exactly as the client's mouse events would.
+local dragH = W.frame.height + 30
+W.frame:SetSize(400, dragH)
+local downFn = W.grip:GetScript("OnMouseDown")
+check(type(downFn) == "function", "grip has an OnMouseDown script")
+if type(downFn) == "function" then downFn(W.grip, "LeftButton") end
+check(W._sizing == true, "grip press marks the sizing drag live")
+W.Refresh()
+check(W.frame.height == dragH,
+  "Refresh leaves the dragged height alone mid-drag (got "
+  .. tostring(W.frame.height) .. ", want " .. tostring(dragH) .. ")")
+local upFn = W.grip:GetScript("OnMouseUp")
+check(type(upFn) == "function", "grip has an OnMouseUp script")
+if type(upFn) == "function" then upFn(W.grip) end
+check(W._sizing == false, "grip release clears the sizing flag")
+check(O.Settings().windowWidth == 400, "release persists the dragged width")
+O.Settings().windowWidth = 340
+O.Settings().listRows = 8
+W.frame:SetSize(340, W.frame.height)
+W._FinishResize()
+W.Refresh()
+
 -- ── 7. History ────────────────────────────────────────────────────────────
 local hist = O.History()
+
+-- The live checkpoint sits in the current character's slot (per-character
+-- slots since the Dec 16, 2026 cross-character fix); cpNow() reads it.
+local function cpNow()
+  local slots = O.History().checkpoints
+  if type(slots) ~= "table" then return nil end
+  return slots["Testchar-Testrealm"]
+end
 check(type(hist.sessions) == "table" and #hist.sessions == 0, "history starts empty")
 local priorLiv = O.GetSession().liv
 local priorLootCount = #O.GetSession().loot
@@ -442,8 +519,8 @@ evOnEvent(evFrame, "CHAT_MSG_MONEY", "You loot 5 Silver.")
 check(O.GetSession().currencyLooted == 500, "CHAT_MSG_MONEY event adds currency")
 evOnEvent(evFrame, "PLAYER_LOGOUT")
 check(#hist.sessions == 1, "PLAYER_LOGOUT does not archive the running session")
-check(type(hist.current) == "table", "PLAYER_LOGOUT writes a live checkpoint")
-check(hist.current.liv == 300 and #hist.current.loot == 2,
+check(type(cpNow()) == "table", "PLAYER_LOGOUT writes a live checkpoint")
+check(cpNow().liv == 300 and #cpNow().loot == 2,
   "checkpoint carries the running session's ledger")
 
 -- Archiving the session saves it once and clears the live checkpoint.
@@ -451,7 +528,7 @@ local nextIdBefore = hist.nextSessionID
 O.SaveSession()
 check(#hist.sessions == 2, "save-to-history archives the session once")
 check(hist.sessions[2].id == 2, "second session id is 2")
-check(hist.current == nil, "archive clears the live checkpoint")
+check(cpNow() == nil, "archive clears the live checkpoint")
 local nextIdAfter = hist.nextSessionID
 O.SaveSession()
 check(#hist.sessions == 2, "re-save does not add a duplicate")
@@ -646,11 +723,11 @@ hist = O.History()
 local sessionsBefore = #hist.sessions
 O.New()
 check(#hist.sessions == sessionsBefore + 1, "New archives the previous session once")
-check(hist.current == nil, "a new empty session leaves no checkpoint")
+check(cpNow() == nil, "a new empty session leaves no checkpoint")
 check(O.CheckpointSession() == false, "checkpointing an empty session returns false")
-check(hist.current == nil, "empty session still writes no checkpoint")
+check(cpNow() == nil, "empty session still writes no checkpoint")
 evOnEvent(evFrame, "PLAYER_LOGOUT")
-check(hist.current == nil, "PLAYER_LOGOUT on an empty session leaves no checkpoint")
+check(cpNow() == nil, "PLAYER_LOGOUT on an empty session leaves no checkpoint")
 check(#hist.sessions == sessionsBefore + 1, "PLAYER_LOGOUT does not archive a session")
 
 -- Build a session, switch its source, and checkpoint it.
@@ -664,7 +741,7 @@ local live = O.GetSession()
 check(live.liv == 15805 and live.itemCount == 5 and live.currencyLooted == 500,
   "pre-reload session totals (got " .. tostring(live.liv) .. ")")
 check(live.settings.priceSource == "TSM_DBRecent", "pre-reload session source")
-check(type(hist.current) == "table" and hist.current.liv == 15805,
+check(type(cpNow()) == "table" and cpNow().liv == 15805,
   "loot events checkpoint the live session")
 local origStart = live.start
 local origZone = live.zoneName
@@ -676,7 +753,7 @@ local gphBefore = O.GoldPerHour()
 local sessionsAtLogout = #hist.sessions
 evOnEvent(evFrame, "PLAYER_LOGOUT")
 check(#hist.sessions == sessionsAtLogout, "PLAYER_LOGOUT checkpoints instead of archiving")
-check(hist.current ~= nil and hist.current.windowShown == true,
+check(cpNow() ~= nil and cpNow().windowShown == true,
   "checkpoint records that the window was shown")
 
 -- Simulate /reload: in-memory session and window gone, then a one-hour gap.
@@ -719,7 +796,7 @@ live = O.GetSession()
 check(live.liv == 15175 and live.loot[2].unitValue == 5000
   and live.loot[2].value == 15000, "reprice after restore values correct (got "
   .. tostring(live.liv) .. ")")
-check(hist.current ~= nil and hist.current.liv == 15175,
+check(cpNow() ~= nil and cpNow().liv == 15175,
   "reprice checkpoints the restored session")
 
 -- Ending a restored session archives it once and clears the checkpoint.
@@ -732,7 +809,7 @@ check(recEnd.totalValue == 15175 and recEnd.itemCount == 3
   and recEnd.totalQuantity == 5 and recEnd.currencyLooted == 500
   and recEnd.settings.priceSource == "Auctionator", "archived restored record complete")
 check(recEnd.startTime == origStart, "archived restored session keeps its start time")
-check(hist.current == nil, "ending a restored session clears the checkpoint")
+check(cpNow() == nil, "ending a restored session clears the checkpoint")
 check(hist.nextSessionID == endNextId + 1, "archive advanced nextSessionID once")
 O.current = nil
 check(O.RestoreSession() == false and O.GetSession() == nil,
@@ -749,8 +826,8 @@ W.Close()
 local beforeHidden = #hist.sessions
 evOnEvent(evFrame, "PLAYER_LOGOUT")
 check(#hist.sessions == beforeHidden, "logout of a paused session archives nothing")
-check(hist.current ~= nil and hist.current.windowShown == false
-  and hist.current.paused == true, "checkpoint records hidden window and paused state")
+check(cpNow() ~= nil and cpNow().windowShown == false
+  and cpNow().paused == true, "checkpoint records hidden window and paused state")
 O.current = nil
 clock = clock + 7200
 O.Enable()
@@ -763,7 +840,52 @@ check(O.Duration() == hiddenPausedDur, "resume after reload excludes the offline
 clock = clock + 10
 check(O.Duration() == hiddenPausedDur + 10, "clock runs again after resume")
 O.New()
-check(hist.current == nil, "hidden-window session ended, checkpoint cleared")
+check(cpNow() == nil, "hidden-window session ended, checkpoint cleared")
+
+-- ── 11. A checkpoint never crosses characters (owner find, Dec 16, 2026) ──
+-- OnTheGrindDB is account-wide: the pre-fix single slot restored a
+-- hunter's farming session on the paladin who logged in next. Slots are
+-- keyed by the session's stamped player label.
+O.HandleLootMessage("You loot: " .. LINK[1001] .. ".")
+check(cpNow() ~= nil and cpNow().player == "Testchar-Testrealm",
+  "checkpoint is stamped and slotted for its owner")
+local ownerLiv = O.GetSession().liv
+
+local realGetUnitName = GetUnitName
+GetUnitName = function() return "Otherchar" end
+O.current = nil
+check(O.RestoreSession() == false,
+  "another character does not inherit the session")
+check(O.GetSession() == nil, "no live session appears on the other character")
+check(cpNow() ~= nil, "the owner's checkpoint survives the other login")
+check(O.CheckpointSession() == false,
+  "an empty checkpoint attempt on the other character writes nothing")
+check(cpNow() ~= nil,
+  "the owner's checkpoint survives the other character's logout too")
+GetUnitName = realGetUnitName
+
+check(O.RestoreSession() == true, "the owner still gets their session back")
+check(O.GetSession() ~= nil and O.GetSession().liv == ownerLiv,
+  "the restored session is the owner's, exact")
+O.New()
+check(cpNow() == nil, "ending the session clears the owner's slot")
+
+-- Legacy migration: a pre-fix single-slot checkpoint (hist.current) is
+-- adopted into its stamped owner's slot — never restored for anyone else.
+O.current = nil
+hist.current = { start = 12345, loot = {}, liv = 100,
+  player = "Testchar-Testrealm", settings = {}, checkpointAt = clock }
+GetUnitName = function() return "Otherchar" end
+check(O.RestoreSession() == false,
+  "a legacy checkpoint is not restored for another character")
+GetUnitName = realGetUnitName
+check(hist.current == nil, "the legacy slot is consumed by migration")
+check(cpNow() ~= nil and cpNow().liv == 100,
+  "the legacy checkpoint is adopted into its owner's slot")
+check(O.RestoreSession() == true,
+  "the adopted legacy checkpoint restores for its owner")
+O.New()
+check(cpNow() == nil, "the adopted session ends and clears cleanly")
 
 if failed == 0 then
   print(("on_the_grind_spec: ok (%d checks)"):format(checks))
