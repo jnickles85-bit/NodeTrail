@@ -374,6 +374,47 @@ adaptation wrong.
 
 ---
 
+## 8. The Tank authority answers a Protection paladin's priced armour pair — **permanent, by design (2026-12-16, card t_794d4051)**
+
+**What differs.** For an armour pair the Tank authority owns (`PALADIN` + weightsKey
+`prot` + a string, non-weapon slot word; `Verdict.LEGACY_ORDER_DECIDES` off) the
+shipped `Verdict.evaluate` answers from the two-axis model instead of the
+order/weighted cascade: `Tank.judge(..., { am1 = true })` (survival, AM1 words + the
+Seal of Fury absorb) and `Threat.judge(...)` go through
+`Threat.postureVerdict(posture, {margin,band}, {margin,band}, context)`, and the verdict
+is the gate's A2 rule (a gain needs more than max(band, 0.5%), a loss is decisive below
+-band). Priced pairs emit only `UPGRADE` / `NOT_UPGRADE` (never `TRADE_OFF`) with the
+gate's clause as the reason; a refused word (`moves_unpriced`, e.g. Intellect) falls
+back to the ladder with ` — judged by priority — <word> not measured for tanks`. The
+pin has no such authority: its `evaluate` answers every pair through the order cascade.
+The 'ladder' column below is the pack's own ladder with the authority switched off
+(`Verdict.tankAuthority = nil`); the pin answers through its order cascade with no
+authority at all.
+
+| pair (L48 reference totals, dungeon) | ladder (authority off) | MightiePack |
+|---|---|---|
+| Darktide Cape (pure tank words) vs Wild Leather Cloak (pure tank words) | `TRADE_OFF` | `NOT_UPGRADE` — net loss (survival -0.7% · threat +0.2%) |
+| Khan's Mantle (pure tank words) vs Berylline Pads (pure tank words), raid | `UPGRADE` | `NOT_UPGRADE` — about even (survival +0.1% · threat +0.3%) |
+| Iridium Circle of the Bandit vs Vanadium Loop of the Knight, L49 reference | `TRADE_OFF` | `NOT_UPGRADE` — net loss (survival -0.9% · threat -0.5%) |
+
+**Where it lives.** `ChestAdvisor__Verdict.lua.patch` (the hook at the top of the
+non-legacy gate-9 block, the A3 sentence and `d.tankFallback` at the ladder exit, and the
+suppression of the legacy `arbitrateModel` / `modelVetoUpgrade` seams for this scope);
+`Modules/Models/TankAuthority.lua` (`Verdict.tankAuthority`); the posture setting
+(`ChestAdvisorDB.tankPosture`, `/up posture`) rides `ChestAdvisor__ChestAdvisor.lua.patch`.
+
+**Pinned by.** `tests/touchstone_s2_tank_authority_spec.lua` (scope, A2 vs the judge's
+state, the posture table, fallback/A3, seams, gates/material, the posture setting, no
+weights, shadow retired, client reads), `tests/touchstone_s2_tank_authority_corpus_spec.lua`
+(the corpus counts), `tests/tank_arbitration_spec.lua` and
+`tests/touchstone_tank_upgrade_veto_spec.lua` (the legacy veto now exercised on a WARRIOR
+prot fixture, the Prot fixtures on the authority).
+
+**What it would take to retire.** Upstream owning a two-axis tank authority (not planned);
+the scope grows deliberately by design (S3 other specs, S4 labels/UI, A7(d) weapons).
+
+---
+
 ## Keeping this document true
 
 - A new behaviour divergence needs an entry here **in the same commit** as the patch
