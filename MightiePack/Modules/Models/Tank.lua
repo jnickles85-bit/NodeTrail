@@ -18,9 +18,12 @@
 --   margin         = (M(T') - M(T)) / M(T)
 --
 -- Fail-closed honesty:
---   * Threat/caster stats (SpellPower, Hit, Expertise, Crit, Haste, AttackPower,
---     Intellect, WeaponDps) are NOT priced by a pure survivability model and are
---     refused (`moves_unpriced`), so threat-vs-survival pairs stay honest TRADE_OFFs.
+--   * Threat/caster stats are NOT priced by a pure survivability model and are
+--     refused (`moves_unpriced`), so threat-vs-survival pairs stay honest
+--     TRADE_OFFs. AM1 (2026-12-15, shadow-only via `mode.am1`): PALADIN shield
+--     profiles price the spell-power family through the Seal of Fury absorb
+--     term from level 10 and declare a zero table for words with no survival
+--     channel; Warrior and Bear stay as today (everything not priced refused).
 --   * Out-of-combat live reader (`ReadTotals`) screens every return with issecretvalue
 --     and returns the cached snapshot during combat lockdown.
 --   * Plugs directly into `Verdict.models` with ZERO edits to vendored files.
@@ -83,7 +86,55 @@ T.PERTURB = {
   critSpikeHigh   = 2.25, -- burst-death spike weight when uncrittable cap is broken
   swingScale      = 0.25, -- +/-25% boss swing size (affects Block Value share)
   levelScale      = 0.30, -- +/-30% Agi->Dodge extrapolation away from 60
+  soFSlopeLow     = 0.5,  -- seal slope resolution: 0.125/SP +/-50% [M]
+  soFSlopeHigh    = 1.5,
+  soFRateLow      = 0.6,  -- landed swings/s 0.40 x 0.6..1.4 [D]
+  soFRateHigh     = 1.4,
+  soFBossLow      = 0.75, -- boss swing cadence 2.0 s x 0.75..1.25 [D]
+  soFBossHigh     = 1.25,
+  soFUptime       = 0.7,  -- seal uptime 1.0 -> 0.7 [D]
+  healConversionBand = 0, -- q band item: Healing -> 0 [O]
+  soFBaseDelta    = 0.30, -- declared-reference rank base x 0.7..1.3 [D]
 }
+
+-- ── Seal of Fury absorb (AM1, 2026-12-15) ─────────────────────────────────
+-- Paladin shield profiles, level >= minLevel only. Each landed seal swing
+-- grants an absorb shield of absorbRatio (100% [T]) of the seal's Holy damage
+-- per swing; the per-swing value is a measured line in effective spell power:
+--   V(SP_eff) = anchorValue + slope * (SP_eff - anchor)
+--   SP_eff     = SpellPower + HolyPower + SpellDamage + q * Healing
+--   anchor     = anchorSpellPower + q * anchorHealing   (135 at q = 1/3)
+-- Anchor-corrected: 29 is the rank-5 tooltip value AT the sitting's
+-- (raw SpellPower 100, Healing 105) — the literal 29 + 0.125 * SP would read
+-- 41.5 at SP 100 (design 2026-12-15-am1 §3.2).
+T.SOF = {
+  minLevel          = 10,     -- Seal of Fury trained at 10 [T]
+  anchorSpellPower  = 100,    -- sitting D_pre, raw SpellPower [M]
+  anchorHealing     = 105,    -- sitting H_pre [M]
+  anchorValue       = 29,     -- rank-5 tooltip Holy per swing at the anchor [M]
+  slope             = 0.125,  -- per SP_eff point (29 -> 28 at dSP -8); resolution 0.0625..0.1875 [M]
+  absorbRatio       = 1.00,   -- tooltip: 100% of the Holy damage dealt [T]
+  healConversion    = 1/3,    -- Deep Dive [T C3]; band q = 0 (owner/community [O])
+  swingsPerSec      = 0.40,   -- declared: 1H 2.4 s x ~96% land [D]
+  bossSwingInterval = 2.0,    -- declared [D]
+  uptime            = 1.0,    -- declared [D]
+  absorbCap         = 0.50,   -- mirrors the block term's ceiling [D]
+  refSpellPowerAt47 = 159,    -- A7(b) 4.2 reference pool, x L/47 below 60 [D]
+  refHealingAt47    = 200,
+}
+
+--- Absorb per seal swing for the given effective spell-power pools (central
+--- constants; q overrides the healing conversion when given). Zero-clamped:
+--- a shield absorbs no less than nothing. Pure — used by T.judge for the
+--- baseline and by the specs for the anchor points.
+function T.soFValue(spellPower, healing, q)
+  if q == nil then q = T.SOF.healConversion end
+  local spEff = (spellPower or 0) + q * (healing or 0)
+  local anchor = T.SOF.anchorSpellPower + q * T.SOF.anchorHealing
+  local v = T.SOF.anchorValue + T.SOF.slope * (spEff - anchor)
+  if v < 0 then v = 0 end
+  return T.SOF.absorbRatio * v
+end
 
 -- BonusArmor is flat armour from a shield/consumable/attachment line, and the
 -- tank model's armour->survivability term prices it exactly like Armor.
@@ -96,6 +147,55 @@ local PRICED_BEAR = {
   Stamina = true, Armor = true, BonusArmor = true, Defense = true,
   Dodge = true, Agility = true,
 }
+
+-- ── Survival-axis word classes (AM1, 2026-12-15) ───────────────────────────
+-- PRICED   — the model has a term for the word (directly, or the spell-power
+--            family through the Seal of Fury absorb term).
+-- ZERO     — DECLARED ZERO: the client record shows NO survival channel for
+--            this profile (client-read kit/tooltip fact or a measured slope —
+--            never "unmeasured, assume 0", Bruce AM1). A pair that moves only
+--            zero words is NOT refused: the model returns margin 0 (SIDEGRADE,
+--            survival-neutral) and the pair is decided on the other axis.
+-- REFUSED  — anything not listed: fail-closed. checkPair names the first moved
+--            refused word and returns the existing "moves_unpriced" cause so
+--            the pair falls back to the ladder. Never a silent zero.
+-- Paladin shield profiles, level >= T.SOF.minLevel only: the Seal of Fury
+-- absorb is a survival channel of spell power (measured 0.125/swing per SP,
+-- rank 5, 100% of the Holy damage dealt). HolyPower and SpellDamage ride the
+-- same SP_eff pool; Healing at q = 1/3 (banded to 0). Below level 10 the seal
+-- is not trained -> declared zero (no spell-power survival channel).
+local PRICED_PALADIN_SOF = {
+  SpellPower = true, HolyPower = true, SpellDamage = true, Healing = true,
+}
+-- Declared zeros for the PALADIN shield profiles — each one a claim with a
+-- premise in the client record (design 2026-12-15-am1 §2.2 / §5.1):
+--   AttackPower        no survival channel: melee swing damage only; the seal's
+--                      per-swing Holy damage is a flat, spell-power-scaled add
+--                      (the tooltip prints a constant number, no weapon-damage
+--                      term; the measured slope is against SP) [T]/[M].
+--   RangedAttackPower  no ranged attack in the paladin kit (Judgement is spell
+--                      damage) [T] kit.
+--   FeralAttackPower   feral forms only (client tooltip wording) [T].
+--   FirePower..ArcanePower  no such-school ability in the paladin kit; the seal
+--                      is Holy [T] kit.
+--   WandDps            paladins cannot use wands [T].
+--   professions (12)   non-combat skill lines (Verdict KNOWN note) [T].
+local ZERO_SHIELD = {
+  AttackPower = true, RangedAttackPower = true, FeralAttackPower = true,
+  FirePower = true, FrostPower = true, ShadowPower = true,
+  NaturePower = true, ArcanePower = true, WandDps = true,
+  Herbalism = true, Mining = true, Skinning = true, Fishing = true,
+  Cooking = true, FirstAid = true, Enchanting = true, Alchemy = true,
+  Blacksmithing = true, Leatherworking = true, Tailoring = true, Engineering = true,
+}
+-- Wire ONLY the three PALADIN shield profiles (director ruling, spec §12.2:
+-- the Warrior and Bear zero columns are deferred; their behaviour stays
+-- exactly today's — everything not in PRICED_SHIELD / PRICED_BEAR is refused).
+for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
+  local prof = T.SPEC_PROFILES.PALADIN[key]
+  prof.sof = PRICED_PALADIN_SOF
+  prof.zero = ZERO_SHIELD
+end
 
 local function num(v)
   return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -149,7 +249,12 @@ T._cachedTank = nil
 T._lastReason = nil
 
 --- Read live tank survivability totals out of combat (pcall + issecretvalue).
---- Returns `{ hpMax, armor, defense, dodge, parry, blockChance, blockValue, hpPerStamina, level }` or nil.
+--- Returns `{ hpMax, armor, defense, dodge, parry, blockChance, blockValue,
+--- hpPerStamina, level, spellPower, bonusHealing }` or nil. `spellPower`
+--- (GetSpellBonusDamage(2), the Holy school) and `bonusHealing`
+--- (GetSpellBonusHealing) are optional: a secret or unreadable value leaves
+--- the field nil and the Seal of Fury baseline falls back to the declared
+--- reference pools — never the secretField refusal.
 function T.ReadTotals(spec)
   if inCombat() then
     if T._cachedTank == nil then T._lastReason = "combat" end
@@ -284,6 +389,21 @@ function T.ReadTotals(spec)
     if ok then local n = readOptional(v); if n ~= nil and n > 0 then hpPerSta = n end end
   end
 
+  -- Seal of Fury baseline pools (AM1): optional reads. A secret value yields
+  -- nil through readOptional — never the required-field secretField path.
+  local spellPower = nil
+  local spFn = rawget(_G, "GetSpellBonusDamage")
+  if type(spFn) == "function" then
+    local ok, v = pcall(spFn, 2) -- 2 = Holy school
+    if ok then spellPower = readOptional(v) end
+  end
+  local bonusHealing = nil
+  local bhFn = rawget(_G, "GetSpellBonusHealing")
+  if type(bhFn) == "function" then
+    local ok, v = pcall(bhFn)
+    if ok then bonusHealing = readOptional(v) end
+  end
+
   if secretField ~= nil then
     T._lastReason = "secret:" .. secretField
     return nil
@@ -311,6 +431,8 @@ function T.ReadTotals(spec)
     blockValue = blockValue,
     hpPerStamina = hpPerSta,
     level = level,
+    spellPower = spellPower,
+    bonusHealing = bonusHealing,
   }
   T._cachedTank = snap
   return snap
@@ -339,8 +461,39 @@ local function resolveTankTotals(spec, totals)
   return tk, nil, nil
 end
 
-local function checkPair(cand, eq, prof)
+-- Class of one moved word on the survival axis (AM1, design §5.1):
+--   "priced" — enters the delta;
+--   "zero"   — declared zero: does not refuse and does not enter the delta;
+--   nil      — refused (fail-closed).
+-- PRICED first; then the Paladin SoF set where prof.sof ~= nil and
+-- level >= T.SOF.minLevel (below 10 those four words are "zero"); then
+-- prof.zero; else nil. `am1` is the explicit shadow mode: with it false the
+-- classes are exactly today's (only PRICED_SHIELD / PRICED_BEAR).
+local function wordClass(word, prof, level, am1)
   local pricedSet = prof.canBlock and PRICED_SHIELD or PRICED_BEAR
+  if pricedSet[word] then return "priced" end
+  if am1 then
+    if prof.sof ~= nil and prof.sof[word] then
+      if (level or 0) >= T.SOF.minLevel then return "priced" end
+      return "zero"
+    end
+    if prof.zero ~= nil and prof.zero[word] then return "zero" end
+  end
+  return nil
+end
+
+--- Public read of the same classification for one tank spec (used by the
+--- specs; the judge uses the local above). `level` defaults to spec.level;
+--- `mode` follows T.judge's optional fifth argument.
+function T.wordClass(word, spec, level, mode)
+  local prof = resolveProfile(spec)
+  if prof == nil then return nil end
+  local lv = num(level) and level or (type(spec) == "table" and num(spec.level) and spec.level or nil)
+  local am1 = type(mode) == "table" and mode.am1 == true
+  return wordClass(word, prof, lv, am1)
+end
+
+local function checkPair(cand, eq, prof, level, am1)
   local moved, unpriced = false, nil
   local seen = {}
   for _, side in ipairs({ cand, eq }) do
@@ -351,9 +504,12 @@ local function checkPair(cand, eq, prof)
         local ev = num(eq[word]) and eq[word] or 0
         if cv ~= ev then
           moved = true
-          if not pricedSet[word] then
-            unpriced = unpriced or word
+          local cls = wordClass(word, prof, level, am1)
+          if cls == nil then
+            unpriced = unpriced or word          -- refused only
           end
+          -- "priced": enters the deltas below; "zero": moved, contributes 0,
+          -- does not refuse (margin 0 -> survival-neutral SIDEGRADE).
         end
       end
     end
@@ -449,7 +605,41 @@ local function computeOutput(tk, prof, ctx, d, p, mitFn)
     if blockFactor <= 0.1 then blockFactor = 0.1 end
   end
 
+  local absorbTerm = 1.0
   local ttd = eh / (avoidFactor * blockFactor)
+  -- Seal of Fury absorb (AM1): a damage-rate factor on TTD beside block,
+  -- Paladin shield profiles level >= T.SOF.minLevel only (tk.soFActive).
+  --   perSwing   = baseline per-swing absorb + d.dSoFPerSwing
+  --   grantRate  = min(swings/s x uptime, 1 / boss swing interval)
+  --   postDps    = (boss swing / interval) x avoidFactor x blockFactor
+  --   absorbFrac = clamp(absorbDps / postDps, 0, absorbCap)
+  if tk.soFActive then
+    local S = T.SOF
+    local slopeScale = p.soFSlopeScale or 1
+    local baseScale = p.soFBaseScale or 1
+    local rateScale = p.soFRateScale or 1
+    local bossInterval = S.bossSwingInterval * (p.soFBossIntervalScale or 1)
+    local uptime = p.soFUptime or S.uptime
+    local useNoHeal = (p.healConversion ~= nil)
+    local basePerSwing = useNoHeal and tk.soFPerSwingNoHeal or tk.soFPerSwing
+    local dPerSwing = useNoHeal and d.dSoFPerSwingNoHeal or d.dSoFPerSwing
+    local perSwing = basePerSwing * baseScale + dPerSwing * slopeScale
+    if perSwing < 0 then perSwing = 0 end
+    local grantRate = S.swingsPerSec * rateScale * uptime
+    local bossHitRate = 1 / bossInterval
+    if grantRate > bossHitRate then grantRate = bossHitRate end
+    local absorbDps = perSwing * grantRate
+    local bossSwing = ctx.swing60 * (level / 60) * (p.swingScale or 1.0)
+    if bossSwing < 20 then bossSwing = 20 end
+    local postDps = (bossSwing / bossInterval) * avoidFactor * blockFactor
+    local absorbFrac = 0
+    if postDps > 0 then
+      absorbFrac = absorbDps / postDps
+      if absorbFrac < 0 then absorbFrac = 0 elseif absorbFrac > S.absorbCap then absorbFrac = S.absorbCap end
+    end
+    ttd = eh / (avoidFactor * blockFactor * (1 - absorbFrac))
+    absorbTerm = 1 / (1 - absorbFrac)
+  end
   local wEH = p.ehWeight or prof.ehWeight
   if wEH < 0 then wEH = 0 elseif wEH > 1 then wEH = 1 end
 
@@ -465,6 +655,7 @@ local function computeOutput(tk, prof, ctx, d, p, mitFn)
     defenseTerm = 1 / critFactor,
     avoidTerm   = 1 / (avoidFactor ^ surviveWeight),
     blockTerm   = 1 / (blockFactor ^ surviveWeight),
+    absorbTerm  = absorbTerm,
     eh = eh, ttd = ttd, critTakenPct = critTakenPct,
   }
 end
@@ -487,6 +678,24 @@ local function perturbations(tk, prof, d)
   if d.dAgi ~= 0 and level ~= 60 then
     out[#out + 1] = { name = "Agi->Dodge level extrapolation +30%", p = { agiDodgeScale = 1 + pt.levelScale } }
     out[#out + 1] = { name = "Agi->Dodge level extrapolation -30%", p = { agiDodgeScale = 1 - pt.levelScale } }
+  end
+  -- Seal of Fury perturbations (AM1, design §5.2): one at a time through the
+  -- same computeOutput path, when the pair moves a spell-power word.
+  if tk.soFActive and d.dSoFPerSwing ~= 0 then
+    out[#out + 1] = { name = "SoF slope -50%", p = { soFSlopeScale = pt.soFSlopeLow } }
+    out[#out + 1] = { name = "SoF slope +50%", p = { soFSlopeScale = pt.soFSlopeHigh } }
+    out[#out + 1] = { name = "SoF swing rate x0.6", p = { soFRateScale = pt.soFRateLow } }
+    out[#out + 1] = { name = "SoF swing rate x1.4", p = { soFRateScale = pt.soFRateHigh } }
+    out[#out + 1] = { name = "SoF boss cadence x0.75", p = { soFBossIntervalScale = pt.soFBossLow } }
+    out[#out + 1] = { name = "SoF boss cadence x1.25", p = { soFBossIntervalScale = pt.soFBossHigh } }
+    out[#out + 1] = { name = "SoF uptime 0.7", p = { soFUptime = pt.soFUptime } }
+    if d.dHealing ~= 0 then
+      out[#out + 1] = { name = "SoF Healing -> 0", p = { healConversion = pt.healConversionBand } }
+    end
+    if tk.soFFromReference then
+      out[#out + 1] = { name = "SoF rank base +30%", p = { soFBaseScale = 1 + pt.soFBaseDelta } }
+      out[#out + 1] = { name = "SoF rank base -30%", p = { soFBaseScale = 1 - pt.soFBaseDelta } }
+    end
   end
   return out
 end
@@ -527,6 +736,7 @@ local function drivingTerm(cp, ep)
     { "defense",   math.abs(math.log(cp.defenseTerm / ep.defenseTerm)) },
     { "avoidance", math.abs(math.log(cp.avoidTerm / ep.avoidTerm)) },
     { "block",     math.abs(math.log(cp.blockTerm / ep.blockTerm)) },
+    { "absorb",    math.abs(math.log(cp.absorbTerm / ep.absorbTerm)) },
   }
   local bestName, bestVal = "health", -1
   for _, a in ipairs(axes) do
@@ -556,7 +766,14 @@ end
 --- Pure counterfactual tank survivability judge.
 --- Returns `{ model="tank", state, reason, driving, margin, band, context, confidence }`
 --- or `nil, why, cause` when refused.
-function T.judge(candStats, eqStats, spec, totals)
+---
+--- `mode` is the optional fifth argument (AM1, spec §12.2). With it omitted
+--- (every shipped caller keeps the four-argument call) behaviour is exactly
+--- today's: only PRICED_SHIELD / PRICED_BEAR are priced and there is no Seal
+--- of Fury term. With `mode.am1 == true` the AM1 survival word classes and the
+--- SoF absorb term are in force (PALADIN shield profiles only; shadow-only).
+function T.judge(candStats, eqStats, spec, totals, mode)
+  local am1 = type(mode) == "table" and mode.am1 == true
   local prof = resolveProfile(spec)
   if prof == nil then return nil, "spec is not a tank profile", "not_tank_spec" end
 
@@ -565,8 +782,6 @@ function T.judge(candStats, eqStats, spec, totals)
 
   local cand = type(candStats) == "table" and candStats or {}
   local eq   = type(eqStats)   == "table" and eqStats   or {}
-  local pWhy, pCause = checkPair(cand, eq, prof)
-  if pWhy ~= nil then return nil, pWhy, pCause end
 
   local effTk = {}
   for k, v in pairs(tk) do effTk[k] = v end
@@ -578,6 +793,34 @@ function T.judge(candStats, eqStats, spec, totals)
     effTk.hpPerStamina = totals.hpPerStamina
   end
 
+  local pWhy, pCause = checkPair(cand, eq, prof, effTk.level, am1)
+  if pWhy ~= nil then return nil, pWhy, pCause end
+
+  -- Seal of Fury baseline (AM1, design §5.2): only for a PALADIN shield
+  -- profile at or above the seal's training level. Live pools come from the
+  -- tank snapshot (ReadTotals spellPower/bonusHealing); when either is absent
+  -- the declared reference pool at this level stands in.
+  local lv = num(effTk.level) and effTk.level or 60
+  if am1 and prof.sof ~= nil and lv >= T.SOF.minLevel then
+    local sp = num(effTk.spellPower) and effTk.spellPower
+      or (T.SOF.refSpellPowerAt47 * lv / 47)
+    local heal = num(effTk.bonusHealing) and effTk.bonusHealing
+      or (T.SOF.refHealingAt47 * lv / 47)
+    local fromRef = not (num(effTk.spellPower) and num(effTk.bonusHealing))
+    effTk.soFActive = true
+    effTk.soFFromReference = fromRef
+    effTk.soFSpellPower = sp
+    effTk.soFHealing = heal
+    effTk.soFPerSwing = T.soFValue(sp, heal, T.SOF.healConversion)
+    effTk.soFPerSwingNoHeal = T.soFValue(sp, heal, 0)
+  end
+
+  local dSoFSpell = delta(cand, eq, "SpellPower") + delta(cand, eq, "HolyPower")
+    + delta(cand, eq, "SpellDamage")
+  local dHealing = delta(cand, eq, "Healing")
+  local dSoFPerSwing = T.SOF.slope * (dSoFSpell + T.SOF.healConversion * dHealing)
+  local dSoFPerSwingNoHeal = T.SOF.slope * dSoFSpell
+
   local candD = {
     dStamina        = delta(cand, eq, "Stamina"),
     dArmor          = delta(cand, eq, "Armor") + delta(cand, eq, "BonusArmor"),
@@ -588,10 +831,14 @@ function T.judge(candStats, eqStats, spec, totals)
     dBlock          = delta(cand, eq, "Block"),
     dAgi            = delta(cand, eq, "Agility"),
     dStr            = delta(cand, eq, "Strength"),
+    dSoFPerSwing    = dSoFPerSwing,
+    dSoFPerSwingNoHeal = dSoFPerSwingNoHeal,
+    dHealing        = dHealing,
   }
   local zeroD = {
     dStamina = 0, dArmor = 0, dDefense = 0, dDodgePct = 0,
     dParryPct = 0, dBlockChancePct = 0, dBlock = 0, dAgi = 0, dStr = 0,
+    dSoFPerSwing = 0, dSoFPerSwingNoHeal = 0, dHealing = 0,
   }
 
   local mitFn = type(totals.mitigation) == "function" and totals.mitigation or nil
@@ -624,6 +871,7 @@ function T.judge(candStats, eqStats, spec, totals)
     margin = verdict.margin,
     band = verdict.band,
     bandSource = verdict.bandSource,
+    decisive = verdict.decisive,
     context = ctxKey,
     confidence = confidence,
     byContext = byContext,
