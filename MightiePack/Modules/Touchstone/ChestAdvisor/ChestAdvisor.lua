@@ -2399,13 +2399,24 @@ ChestAdvisor.weightsLine = function()
 		local okW, res = pcall(TA.weightsFor, spec)
 		if okW and type(res) == "table" then w = res end
 	end
+	if w == nil then
+		-- S3 (card t_9698ee5d): a Holy paladin is measured by the Healer
+		-- authority. Its weightsFor answers `posture = false` — a healer has
+		-- no posture, so the line carries no posture clause.
+		local HA = type(V) == "table" and V.healerAuthority or nil
+		if type(HA) == "table" and type(HA.weightsFor) == "function" then
+			local okW, res = pcall(HA.weightsFor, spec)
+			if okW and type(res) == "table" then w = res end
+		end
+	end
 	if w == nil or type(w.bracket) ~= "string" or w.bracket == "" then
 		return fallback
 	end
+	local line = "Weights: level " .. w.bracket .. " " .. DOT .. " " .. ctx
+	if w.posture == false then return line end
 	local entry = POSTURE_BY_WORD[postureWord()]
 	local label = type(entry) == "table" and entry.label or "Balanced"
-	return "Weights: level " .. w.bracket .. " " .. DOT .. " " .. ctx
-		.. " " .. DOT .. " posture " .. label
+	return line .. " " .. DOT .. " posture " .. label
 end
 
 -- ---- Tooltip surface (card t_ed71a583) ---------------------------------------
@@ -4940,7 +4951,13 @@ ChestAdvisor._disclosureClause = disclosureClause
 -- Returns `sentence` (with its leading space; "" when the reason carries none)
 -- and `base` (the reason without it).
 local FALLBACK_LEAD = " — judged by priority — "
-local FALLBACK_TAIL = " not measured for tanks"
+-- S3 (card t_9698ee5d): the Healer authority's A3 sentence ends the same
+-- way with its own words (`... not measured for healers`), so it is split
+-- off too — one line beside the tank pattern, one sentence on the line.
+local FALLBACK_TAILS = {
+	" not measured for tanks",
+	" not measured for healers",
+}
 local function fallbackSentence(reason)
 	if type(reason) ~= "string" then return "", reason end
 	local start
@@ -4953,8 +4970,12 @@ local function fallbackSentence(reason)
 	end
 	if start == nil then return "", reason end
 	local tail = reason:sub(start)
-	if tail:sub(-#FALLBACK_TAIL) ~= FALLBACK_TAIL then return "", reason end
-	local label = tail:sub(#FALLBACK_LEAD + 1, -#FALLBACK_TAIL - 1)
+	local matched = nil
+	for _, suffix in ipairs(FALLBACK_TAILS) do
+		if tail:sub(-#suffix) == suffix then matched = suffix break end
+	end
+	if matched == nil then return "", reason end
+	local label = tail:sub(#FALLBACK_LEAD + 1, -#matched - 1)
 	if label == "" or label:find(FALLBACK_LEAD, 1, true) ~= nil then
 		return "", reason
 	end
