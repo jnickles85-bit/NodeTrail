@@ -589,7 +589,7 @@ do
     return bv, br, bd
   end
   local SUFFIX = " — judged by priority — "
-  local function fallbackWord(label, cand, eq, spec, slot, tot, wantWord, wantLabel)
+  local function fallbackWord(label, cand, eq, spec, slot, tot, wantWord, wantLabel, wantAxis)
     local bv, br = control(cand, eq, spec, slot, tot)
     local av, ar, ad = eval(cand, eq, spec, slot, tot)
     check(av == bv, "F. " .. label .. ": the ladder token is unchanged (" .. tostring(av) .. " vs " .. tostring(bv) .. ")")
@@ -599,46 +599,58 @@ do
     check(ar == br .. suffix, "F. " .. label .. ": the ladder reason is otherwise untouched")
     local f = type(ad) == "table" and ad.tankFallback
     check(type(f) == "table" and f.word == wantWord and f.cause == "moves_unpriced"
-        and f.axis == "survival" and f.posture == "balanced" and f.suffix == true
-        and type(f.why) == "string",
-      "F. " .. label .. ": d.tankFallback = { word " .. wantWord .. ", moves_unpriced, suffix true }")
+        and f.axis == (wantAxis or "survival") and f.posture == "balanced" and f.suffix == true
+        and type(f.why) == "string"
+        and type(f.ignored) == "table" and table.concat(f.ignored, ",") == wantWord,
+      "F. " .. label .. ": d.tankFallback = { word " .. wantWord .. ", moves_unpriced, axis "
+        .. (wantAxis or "survival") .. ", suffix true, ignored {word} }")
     return av, ar, ad
+  end
+  local function answered(label, cand, eq, spec, slot, tot, wantTok, wantClause)
+    local v, r, d = eval(cand, eq, spec, slot, tot)
+    check(v == wantTok and r == wantClause,
+      "F. " .. label .. ": " .. wantTok .. " | " .. wantClause .. " (got " .. fmt(v, r) .. ")")
+    check(type(d) == "table" and type(d.tankAuthority) == "table" and d.tankFallback == nil,
+      "F. " .. label .. ": d.tankAuthority present, d.tankFallback absent")
+    return v, r, d
   end
 
   local T48 = totalsAt(48)
-  -- The owner's real-tooltip L48 pairs name Intellect (the sorted walk finds
-  -- Intellect before Spirit, and Tank refuses both).
-  local vm, rm = fallbackWord("Mantle dungeon", KHAN, PADS, specFor("dungeon", 48), "Shoulder", T48,
-    "Intellect", "intellect")
-  check(vm == "TRADE_OFF", "F. Mantle dungeon: ladder TRADE_OFF (got " .. tostring(vm) .. ")")
-  local vmr, rmr = fallbackWord("Mantle raid", KHAN, PADS, specFor("raid", 48), "Shoulder", T48,
-    "Intellect", "intellect")
-  check(vmr == "UPGRADE", "F. Mantle raid: ladder UPGRADE (got " .. tostring(vmr) .. ")")
-  local vc = fallbackWord("Cape dungeon", CAPE, CLOAK, specFor("dungeon", 48), "Back", T48,
-    "Intellect", "intellect")
-  check(vc == "TRADE_OFF", "F. Cape dungeon: ladder TRADE_OFF (got " .. tostring(vc) .. ")")
-  -- P3 (Int + Sta): the ladder UPGRADE with the sentence.
-  local p3 = fallbackWord("P3 Int+Sta", { "P3 A", "Plate", "400 Armor", "+10 Stamina", "+5 Intellect" },
+  -- S5 (card t_01d1eaec): the unmeasured words (Intellect, Spirit, Hit, Crit)
+  -- are IGNORED AND NAMED, so the owner's real-tooltip L48 pairs and the
+  -- constructed Hit/Crit pairs are authority answers now — the tail replaces
+  -- the A3 sentence.
+  answered("Mantle dungeon", KHAN, PADS, specFor("dungeon", 48), "Shoulder", T48,
+    "NOT_UPGRADE", "about even (survival -0.0% · threat -0.6%) (Intellect not measured for tanks)")
+  answered("Mantle raid", KHAN, PADS, specFor("raid", 48), "Shoulder", T48,
+    "NOT_UPGRADE", "about even (survival +0.0% · threat -0.6%) (Intellect not measured for tanks)")
+  answered("Cape dungeon", CAPE, CLOAK, specFor("dungeon", 48), "Back", T48,
+    "NOT_UPGRADE", "net loss (survival -0.8% · threat -0.4%) (Intellect not measured for tanks)")
+  -- P3 (Int + Sta): the authority's UPGRADE with the tail.
+  answered("P3 Int+Sta", { "P3 A", "Plate", "400 Armor", "+10 Stamina", "+5 Intellect" },
     { "P3 B", "Plate", "400 Armor", "+5 Stamina" }, specFor("dungeon", 48), "Shoulder", T48,
-    "Intellect", "intellect")
-  check(p3 == "UPGRADE", "F. P3: ladder UPGRADE (got " .. tostring(p3) .. ")")
-
-  -- Every other refused word is named (lowercased player label).
-  fallbackWord("Hit", { "T", "Plate", "400 Armor", "+10 Hit Rating" }, { "E", "Plate", "400 Armor" },
-    specFor("dungeon", 48), "Shoulder", T48, "Hit", "hit")
-  fallbackWord("Crit", { "T", "Plate", "400 Armor",
+    "UPGRADE", "survival +2.6% · threat +0.1% (about even) (Intellect not measured for tanks)")
+  answered("Hit", { "T", "Plate", "400 Armor", "+10 Hit Rating" }, { "E", "Plate", "400 Armor" },
+    specFor("dungeon", 48), "Shoulder", T48,
+    "NOT_UPGRADE", "about even (survival +0.0% · threat +0.9%) (Hit not measured for tanks)")
+  answered("Crit", { "T", "Plate", "400 Armor",
       "Equip: Improves your chance to get a critical strike by 1%." }, { "E", "Plate", "400 Armor" },
-    specFor("dungeon", 48), "Shoulder", T48, "Crit", "crit")
+    specFor("dungeon", 48), "Shoulder", T48,
+    "NOT_UPGRADE", "about even (survival +0.0% · threat +0.8%) (Crit not measured for tanks)")
+
+  -- The Threat-refused words still fall back: ladder + the A3 sentence, now on
+  -- the THREAT axis with the ignored word on the fallback record (S5: the
+  -- axis was "survival" before).
   fallbackWord("Expertise rating", { "T", "Plate", "400 Armor", "+5 Expertise Rating" },
     { "E", "Plate", "400 Armor" }, specFor("dungeon", 48), "Shoulder", T48,
-    "ExpertiseRating", "expertise rating")
+    "ExpertiseRating", "expertise rating", "threat")
   fallbackWord("Spell penetration", { "T", "Plate", "400 Armor", "+5 Spell Penetration" },
     { "E", "Plate", "400 Armor" }, specFor("dungeon", 48), "Shoulder", T48,
-    "SpellPenetration", "spell penetration")
-  -- Low-bracket Spirit (L15, bracket 15-19: Threat refuses it too, Tank always does).
+    "SpellPenetration", "spell penetration", "threat")
+  -- Low-bracket Spirit (L15, bracket 15-19: Threat refuses it too, Tank always did).
   fallbackWord("Spirit L15", { "T", "Plate", "100 Armor", "+5 Spirit" },
     { "E", "Plate", "100 Armor" }, specFor("dungeon", 15), "Shoulder", totalsAt(15),
-    "Spirit", "spirit")
+    "Spirit", "spirit", "threat")
 
   -- Structural refusals: ladder unchanged, NO sentence, cause on the detail.
   local function structural(label, spec_, tot, wantCause)
@@ -710,20 +722,28 @@ do
     "G. prot priced pair: neither legacy seam was called (arb " .. calls.arbitrate
       .. ", veto " .. calls.veto .. ")")
 
-  -- Prot fallback pair whose ladder is TRADE_OFF (real Mantle, dungeon) and
-  -- UPGRADE (real Mantle, raid): suppressed, so the ladder word stands and no
-  -- legacy arbitration/veto rewrites it.
+  -- Prot fallback pairs whose ladder is TRADE_OFF and UPGRADE (S5 re-pin: the
+  -- real Mantle pair is an authority answer now; a Threat-refused word — Haste
+  -- vs Stamina / vs plain — still falls back, so the seam-suppression pins
+  -- stand on the authority's own fallback path): suppressed, so the ladder
+  -- word stands and no legacy arbitration/veto rewrites it.
+  local HASTE5 = { "Test Shoulder Haste", "Plate", "400 Armor", "+5 Haste Rating" }
+  local HSTA5 = { "Test Shoulder B", "Plate", "400 Armor", "+5 Stamina" }
+  local PLAIN = { "E", "Plate", "400 Armor" }
   calls.arbitrate, calls.veto = 0, 0
-  local v2, r2, d2 = eval(KHAN, PADS, specFor("dungeon", 48), "Shoulder", T48)
+  local v2, r2, d2 = eval(HASTE5, HSTA5, specFor("dungeon", 48), "Shoulder", T48)
   check(v2 == "TRADE_OFF" and d2.arbitration == nil and d2.upgradeVetoed == nil,
-    "G. prot fallback (dungeon): ladder TRADE_OFF, no arbitration detail")
+    "G. prot fallback (dungeon): ladder TRADE_OFF, no arbitration detail (got " .. fmt(v2, r2) .. ")")
+  check(type(d2.tankFallback) == "table" and d2.tankFallback.axis == "threat"
+      and d2.tankFallback.word == "Haste",
+    "G. prot fallback (dungeon): d.tankFallback axis threat, word Haste")
   check(calls.arbitrate == 0 and calls.veto == 0,
     "G. prot fallback (dungeon): neither legacy seam was called (arb " .. calls.arbitrate
       .. ", veto " .. calls.veto .. ")")
   calls.arbitrate, calls.veto = 0, 0
-  local v3 = eval(KHAN, PADS, specFor("raid", 48), "Shoulder", T48)
+  local v3, r3 = eval(HASTE5, PLAIN, specFor("raid", 48), "Shoulder", T48)
   check(v3 == "UPGRADE",
-    "G. prot fallback (raid): the ladder UPGRADE is not vetoed by the legacy seam (got " .. tostring(v3) .. ")")
+    "G. prot fallback (raid): the ladder UPGRADE is not vetoed by the legacy seam (got " .. fmt(v3, r3) .. ")")
   check(calls.arbitrate == 0 and calls.veto == 0,
     "G. prot fallback (raid): neither legacy seam was called (arb " .. calls.arbitrate
       .. ", veto " .. calls.veto .. ")")
@@ -820,19 +840,34 @@ do
     "H. withIgnored: d.unverifiedIgnored carries the label and the authority detail rides along")
 
   -- withIgnored() on a FALLBACK pair: the A3 sentence and the ignored suffix
-  -- both land, in that order.
-  local apiM = { candidate = wrap({ ITEM_MOD_STAMINA_SHORT = 10, ITEM_MOD_INTELLECT_SHORT = 5,
-      RESISTANCE2_NAME = 15 }), worn = wrap({ ITEM_MOD_STAMINA_SHORT = 5 }) }
-  local vif, rif, dif = eval({ "T", "Plate", "400 Armor", "+10 Stamina", "+5 Intellect" },
+  -- both land, in that order. S5 re-pin: the fixture is cut over to a
+  -- Threat-refused word (Haste) — the Intellect version is an authority answer
+  -- now, and the authority answer + ignored-key ordering is pinned right after.
+  local apiM = { candidate = wrap({ ITEM_MOD_STAMINA_SHORT = 10, RESISTANCE2_NAME = 15 }),
+    worn = wrap({ ITEM_MOD_STAMINA_SHORT = 5 }) }
+  local vif, rif, dif = eval({ "T", "Plate", "400 Armor", "+10 Stamina", "+5 Haste Rating" },
     { "E", "Plate", "400 Armor", "+5 Stamina" }, specFor("dungeon", 48), "Shoulder", T48, apiM)
   check(vif == "UPGRADE" and type(dif) == "table" and type(dif.tankFallback) == "table"
-      and dif.tankFallback.suffix == true,
+      and dif.tankFallback.suffix == true and dif.tankFallback.axis == "threat"
+      and dif.tankFallback.word == "Haste",
     "H. fallback + ignored key: the fallback and the ignored label both recorded")
   check(type(rif) == "string"
-      and rif:find(" — judged by priority — intellect not measured for tanks", 1, true) ~= nil
-      and rif:find("(ignored: Fire Resistance, not verified)", 1, true) ~= nil,
+      and rif:find(" — judged by priority — haste not measured for tanks", 1, true) ~= nil
+      and rif:find("(ignored: Fire Resistance, not verified)", 1, true) ~= nil
+      and rif:find("haste not measured for tanks", 1, true) < rif:find("(ignored: Fire Resistance", 1, true),
     "H. fallback + ignored key: both the A3 sentence and the ignored suffix are on the reason ("
       .. tostring(rif):sub(-120) .. ")")
+  -- S5: on an AUTHORITY answer the ignored-key suffix comes AFTER the tail.
+  local via, viaR, dia = eval({ "T", "Plate", "400 Armor", "+10 Stamina", "+5 Intellect" },
+    { "E", "Plate", "400 Armor", "+5 Stamina" }, specFor("dungeon", 48), "Shoulder", T48, apiM)
+  check(via == "UPGRADE"
+      and viaR == "survival +2.6% · threat +0.1% (about even) (Intellect not measured for tanks)"
+        .. " (ignored: Fire Resistance, not verified)",
+    "H. authority + ignored key: the tail comes before the ignored suffix (" .. fmt(via, viaR) .. ")")
+  check(type(dia) == "table" and type(dia.tankAuthority) == "table"
+      and dia.tankAuthority.ignoredNote == "Intellect not measured for tanks"
+      and type(dia.unverifiedIgnored) == "table" and dia.unverifiedIgnored[1] == "Fire Resistance",
+    "H. authority + ignored key: ignoredNote and unverifiedIgnored both on the detail")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════

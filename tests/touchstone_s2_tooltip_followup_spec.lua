@@ -15,9 +15,12 @@
 -- What this spec pins:
 --   A. FALLBACK HEADLINES (AC1) — full-shaped rows (the fields the scan sets)
 --      for a fallback TRADE_OFF, a fallback downgrade and a fallback
---      decided-by UPGRADE end with the exact Intellect A3 sentence; priced
---      authority rows still read "Upgrade — <clause>" / "Not an upgrade —
---      <clause>" with no A3 sentence.
+--      decided-by UPGRADE end with the exact A3 sentence; priced authority
+--      rows still read "Upgrade — <clause>" / "Not an upgrade — <clause>" with
+--      no A3 sentence. (S5, card t_01d1eaec: the fallback fixtures are cut over
+--      to Threat-refused words — Haste / Expertise Rating — because the
+--      unmeasured Intellect words now answer with the tail; a new leg pins the
+--      authority line that carries the tail.)
 --   B. NO DOUBLE SENTENCE (AC2) — ordinal branches (reason printed whole)
 --      carry the A3 sentence exactly once.
 --   C. FOLD ALT LINE (AC3) — a priced authority alt carries its clause
@@ -176,6 +179,12 @@ local DOWNA = { "Cand Shoulder", "Plate", "400 Armor", "+5 Intellect" }
 local DOWNB = { "Worn Shoulder", "Plate", "400 Armor", "+20 Stamina", "+5 Strength" }
 local STA15 = { "Test Shoulder A", "Plate", "400 Armor", "+15 Stamina" }
 local STA5  = { "Test Shoulder B", "Plate", "400 Armor", "+5 Stamina" }
+-- S5 re-pin: the Intellect fixtures above are authority answers now (tail on
+-- the reason); the fallback-headline legs run on Threat-refused words, where
+-- the ladder + A3 sentence still answer.
+local PLAIN = { "Test Shoulder Plain", "Plate", "400 Armor" }
+local HASTE5 = { "Test Shoulder Haste", "Plate", "400 Armor", "+5 Haste Rating" }
+local EXP5 = { "Test Shoulder Exp", "Plate", "400 Armor", "+5 Expertise Rating" }
 local RING = { "Iridium Circle of the Bandit", "Binds when equipped", "Finger",
   "+3 Agility", "+7 Stamina", "Equip: +8 Attack Power.", "Requires Level 38" }
 local VANA = { "Vanadium Loop of the Knight", "Soulbound", "Finger",
@@ -206,7 +215,9 @@ local function scanRow(v, r, d, cand, eq, wornLink, extra)
   return row
 end
 
-local SUFFIX = " — judged by priority — intellect not measured for tanks"
+local SUFFIX = " — judged by priority — haste not measured for tanks"
+local SUFFIX_EXP = " — judged by priority — expertise rating not measured for tanks"
+local TAIL_INT = " (Intellect not measured for tanks)"
 
 -- ═══════════════════════════════════════════════════════════════════════════
 -- A. FALLBACK HEADLINES (AC1)
@@ -221,52 +232,66 @@ do
     return type(s) == "string" and #s >= #tail and s:sub(-#tail) == tail
   end
 
-  -- 1. fallback TRADE_OFF (the owner's cloak pair class): ladder TRADE_OFF.
-  local vt, rt, dt = evalRow(CAPE, CLOAK, "Back")
+  -- 1. fallback TRADE_OFF: a Threat-refused word (haste) — ladder TRADE_OFF.
+  -- (S5: the Intellect pairs used to stand here; they are authority answers now.)
+  local vt, rt, dt = evalRow(HASTE5, STA5, "Shoulder")
   check(vt == "TRADE_OFF", "A. fallback TRADE_OFF: evaluate TRADE_OFF (got " .. tostring(vt) .. ")")
   check(type(dt.tankFallback) == "table" and dt.tankFallback.suffix == true
-      and dt.tankFallback.word == "Intellect",
-    "A. fallback TRADE_OFF: d.tankFallback = Intellect / suffix")
-  local rtRow = scanRow(vt, rt, dt, CAPE, CLOAK, link(9301, "Wild Leather Cloak of the Physician"))
+      and dt.tankFallback.word == "Haste" and dt.tankFallback.axis == "threat",
+    "A. fallback TRADE_OFF: d.tankFallback = Haste / threat / suffix")
+  local rtRow = scanRow(vt, rt, dt, HASTE5, STA5, link(9301, "Test Shoulder B"))
   local rtHead, rtLines = headline(rtRow)
   check(endsWith(rtHead, SUFFIX),
     "A. fallback TRADE_OFF headline ends with the A3 sentence (got " .. rtHead .. ")")
-  check(rtHead:find("^Not an upgrade — %+Agility vs "),
+  check(rtHead:find("^Not an upgrade — %+Haste vs ") ~= nil,
     "A. fallback TRADE_OFF headline is the weighted Not-an-upgrade line (got " .. rtHead .. ")")
   check(rtHead:find("decided by Stamina", 1, true) ~= nil,
     "A. fallback TRADE_OFF headline names the decider (weighted branch) (got " .. rtHead .. ")")
   check(countOf(plainLines(rtLines), "judged by priority") == 1,
     "A. fallback TRADE_OFF: the A3 sentence appears exactly once")
 
-  -- 2. fallback downgrade (Intellect refused): ladder NOT_UPGRADE downgrade.
-  local vd, rd, dd = evalRow(DOWNA, DOWNB, "Shoulder")
+  -- 2. fallback downgrade (expertise refused): ladder NOT_UPGRADE decided by Stamina.
+  local vd, rd, dd = evalRow(EXP5, STA5, "Shoulder")
   check(vd == "NOT_UPGRADE", "A. fallback downgrade: evaluate NOT_UPGRADE (got " .. tostring(vd) .. ")")
   check(type(dd.tankFallback) == "table" and dd.tankFallback.suffix == true
-      and dd.tankFallback.word == "Intellect",
-    "A. fallback downgrade: d.tankFallback = Intellect / suffix")
-  local rdRow = scanRow(vd, rd, dd, DOWNA, DOWNB, link(9302, "Worn Shoulder"))
+      and dd.tankFallback.word == "ExpertiseRating",
+    "A. fallback downgrade: d.tankFallback = ExpertiseRating / suffix")
+  local rdRow = scanRow(vd, rd, dd, EXP5, STA5, link(9302, "Test Shoulder B"))
   local rdHead = headline(rdRow)
   check(rdHead:find("^Not an upgrade — ") ~= nil,
     "A. fallback downgrade headline is the weighted Not-an-upgrade line (got " .. rdHead .. ")")
-  check(endsWith(rdHead, SUFFIX),
+  check(endsWith(rdHead, SUFFIX_EXP),
     "A. fallback downgrade headline ends with the A3 sentence (got " .. rdHead .. ")")
   check(rdHead:find("decided by Stamina", 1, true) ~= nil,
     "A. fallback downgrade headline names the decider (got " .. rdHead .. ")")
 
-  -- 3. fallback decided-by UPGRADE (Intellect refused): the weighted branch.
-  local vu, ru, du = evalRow(P3A, P3B, "Shoulder")
+  -- 3. fallback decided-by UPGRADE (haste refused): the weighted branch.
+  local vu, ru, du = evalRow(HASTE5, PLAIN, "Shoulder")
   check(vu == "UPGRADE", "A. fallback UPGRADE: evaluate UPGRADE (got " .. tostring(vu) .. ")")
   check(type(du.tankFallback) == "table" and du.tankFallback.suffix == true
-      and du.tankFallback.word == "Intellect",
-    "A. fallback UPGRADE: d.tankFallback = Intellect / suffix")
-  local ruRow = scanRow(vu, ru, du, P3A, P3B, link(9303, "P3 B"))
+      and du.tankFallback.word == "Haste",
+    "A. fallback UPGRADE: d.tankFallback = Haste / suffix")
+  local ruRow = scanRow(vu, ru, du, HASTE5, PLAIN, link(9303, "Test Shoulder Plain"))
   local ruHead = headline(ruRow)
   check(ruHead:find("^Upgrade — ") ~= nil,
     "A. fallback UPGRADE headline is the weighted Upgrade line (got " .. ruHead .. ")")
   check(endsWith(ruHead, SUFFIX),
     "A. fallback UPGRADE headline ends with the A3 sentence (got " .. ruHead .. ")")
-  check(ruHead:find("decided by Stamina", 1, true) ~= nil,
+  check(ruHead:find("decided by Haste", 1, true) ~= nil,
     "A. fallback UPGRADE headline names the decider (got " .. ruHead .. ")")
+
+  -- 3b. S5 authority answers with the ignored words named (the tail rides the
+  -- reason; no A3 sentence, the tail appears exactly once).
+  local va2, ra2, da2 = evalRow(P3A, P3B, "Shoulder")
+  check(va2 == "UPGRADE" and ra2 == "survival +2.6% · threat +0.1% (about even)" .. TAIL_INT,
+    "A. authority UPGRADE with tail: clause (got " .. tostring(va2) .. " | " .. tostring(ra2) .. ")")
+  local ra2Head, ra2Lines = headline(scanRow(va2, ra2, da2, P3A, P3B, link(9306, "P3 B")))
+  check(ra2Head == "Upgrade — survival +2.6% · threat +0.1% (about even)" .. TAIL_INT,
+    "A. authority UPGRADE line carries the tail (got " .. ra2Head .. ")")
+  check(countOf(plainLines(ra2Lines), "judged by priority") == 0,
+    "A. authority UPGRADE with tail: no A3 sentence")
+  check(countOf(plainLines(ra2Lines), "not measured for tanks") == 1,
+    "A. authority UPGRADE with tail: the tail appears exactly once")
 
   -- 4. Priced Tank-authority rows: the clause, never an A3 sentence.
   local va, ra, da = evalRow(STA15, STA5, "Shoulder")
@@ -293,20 +318,22 @@ end
 -- ═══════════════════════════════════════════════════════════════════════════
 do
   local spec = specFor("dungeon", 48)
-  local vt, rt = V.evaluate(CAPE, CLOAK, spec, nil, "Back", T48)
-  local vu, ru = V.evaluate(P3A, P3B, spec, nil, "Shoulder", T48)
-  local vd, rd = V.evaluate(DOWNA, DOWNB, spec, nil, "Shoulder", T48)
-  local function whole(row, label)
+  local function whole(row, label, suffix)
     local head, lines = headline(row)
     local all = plainLines(lines)
     check(countOf(all, "judged by priority") == 1,
       label .. ": the A3 sentence appears exactly once (got " .. countOf(all, "judged by priority") .. ")")
-    check(head:sub(-#SUFFIX) == SUFFIX,
+    check(head:sub(-#suffix) == suffix,
       label .. ": headline ends with the A3 sentence (got " .. head .. ")")
   end
-  whole({ verdict = vt, reason = rt }, "B. ordinal TRADE_OFF bare row")
-  whole({ verdict = vu, reason = ru }, "B. ordinal UPGRADE bare row")
-  whole({ verdict = vd, reason = rd }, "B. ordinal plain-reason bare row")
+  -- S5 re-pin: the bare rows stand on Threat-refused words, whose fallback
+  -- still carries the ladder reason + the A3 sentence.
+  local vt, rt = V.evaluate(HASTE5, STA5, spec, nil, "Shoulder", T48)
+  local vu, ru = V.evaluate(HASTE5, PLAIN, spec, nil, "Shoulder", T48)
+  local vd, rd = V.evaluate(EXP5, STA5, spec, nil, "Shoulder", T48)
+  whole({ verdict = vt, reason = rt }, "B. ordinal TRADE_OFF bare row", SUFFIX)
+  whole({ verdict = vu, reason = ru }, "B. ordinal UPGRADE bare row", SUFFIX)
+  whole({ verdict = vd, reason = rd }, "B. ordinal plain-reason bare row", SUFFIX_EXP)
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════

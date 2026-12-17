@@ -198,6 +198,13 @@ local function movedWords(cand, eq)
   return words
 end
 
+-- S5: the Tank mode the authority judges under — AM1 words + the unmeasured
+-- class (the 16 non-weapon words the survival axis ignores and NAMES on the
+-- verdict line; Tank.lua UNMEASURED_ORDER). One table for the judge AND the
+-- `refusedWord` walk: the walk must classify under the same mode the judge ran
+-- under or an ignored word would be named as a weapon pair's refusing word.
+local TANK_MODE = { am1 = true, unmeasured = true }
+
 -- The first moved word the refusing axis does not measure (the A3 sentence's
 -- word). Walked through the models' own classifiers — never parsed out of the
 -- models' English `why`.
@@ -208,7 +215,7 @@ local function refusedWord(axis, cand, eq, spec, totals, Tank, Threat)
     if axis == "survival" then
       local cls = nil
       if type(Tank.wordClass) == "function" then
-        local ok, c = pcall(Tank.wordClass, word, spec, level, { am1 = true })
+        local ok, c = pcall(Tank.wordClass, word, spec, level, TANK_MODE)
         if ok then cls = c end
       end
       if cls == nil then return word end
@@ -220,6 +227,36 @@ local function refusedWord(axis, cand, eq, spec, totals, Tank, Threat)
     end
   end
   return nil
+end
+
+--- S5 — the ignored-word note and its parenthesised tail. Empty list -> nil/"".
+--- Labels come from Verdict.orderStatLabel (one label table for the repo);
+--- order is the list's own (Tank.UNMEASURED_ORDER); no "and", never pluralised.
+local function ignoredLabels(list)
+  if type(list) ~= "table" or #list == 0 then return nil end
+  local V = verdictTable()
+  local labels = {}
+  for i, word in ipairs(list) do
+    local label = tostring(word)
+    if V ~= nil and type(V.orderStatLabel) == "function" then
+      local ok, l = pcall(V.orderStatLabel, word)
+      if ok and type(l) == "string" then label = l end
+    end
+    labels[i] = label
+  end
+  return labels
+end
+
+local function ignoredNote(list)
+  local labels = ignoredLabels(list)
+  if labels == nil then return nil end
+  return table.concat(labels, ", ") .. " not measured for tanks"
+end
+
+local function ignoredTail(list)
+  local note = ignoredNote(list)
+  if note == nil then return "" end
+  return " (" .. note .. ")"
 end
 
 --- The authority's answer for one pair (design §3.3), pure apart from the one
@@ -236,6 +273,10 @@ function TA.decide(cand, eq, spec, totals, slotWord)
   local candT = type(cand) == "table" and cand or {}
   local eqT = type(eq) == "table" and eq or {}
 
+  -- S5: the words the survival axis ignored (canonical Tank.UNMEASURED_ORDER);
+  -- {} until a judge result carries them, and carried on a fallback record too.
+  local Ignored = {}
+
   local function fallback(axis, cause, why)
     local word, suffix = nil, false
     if cause == "moves_unpriced" and axis ~= nil and Tank ~= nil and Threat ~= nil then
@@ -249,6 +290,7 @@ function TA.decide(cand, eq, spec, totals, slotWord)
       why = why,
       posture = posture,
       suffix = suffix,
+      ignored = Ignored,
     }
   end
 
@@ -258,8 +300,9 @@ function TA.decide(cand, eq, spec, totals, slotWord)
 
   local tankTotals = withTankTotals(spec, totals)
 
-  -- Survival axis: the Tank model under AM1 (words + Seal of Fury absorb).
-  local okS, s, sWhy, sCause = pcall(Tank.judge, candT, eqT, spec, tankTotals, { am1 = true })
+  -- Survival axis: the Tank model under AM1 (words + Seal of Fury absorb) and
+  -- the unmeasured word class (S5: ignored and named, never blocking).
+  local okS, s, sWhy, sCause = pcall(Tank.judge, candT, eqT, spec, tankTotals, TANK_MODE)
   if not okS then return fallback("survival", "raise", tostring(s)) end
   if type(s) ~= "table" then
     return fallback("survival",
@@ -267,6 +310,7 @@ function TA.decide(cand, eq, spec, totals, slotWord)
       type(sWhy) == "string" and sWhy
         or "the tank survivability model refused the pair")
   end
+  if type(s.ignored) == "table" then Ignored = s.ignored end
   if not num(s.margin) or not num(s.band) then
     return fallback("survival", "no_output",
       "the tank survivability model returned no usable margin")
@@ -307,6 +351,10 @@ function TA.decide(cand, eq, spec, totals, slotWord)
   if #lead > 0 and clause:sub(1, #lead) == lead then
     clause = clause:sub(#lead + 1)
   end
+  -- S5 guardrail 2 (no silent judging): every ignored word is named at the END
+  -- of the clause, inside the stored reason — so the tooltip, the Upgrades row,
+  -- the fold alt line and /up diag all carry it with zero UI edits.
+  clause = clause .. ignoredTail(Ignored)
 
   local detail = {
     tankAuthority = {
@@ -318,6 +366,8 @@ function TA.decide(cand, eq, spec, totals, slotWord)
       weightsKey = TA.SPEC_KEY,
       level = levelOf(spec, totals) or 60,
       bracket = t.bracket,
+      ignored = Ignored,
+      ignoredNote = ignoredNote(Ignored),
       survival = {
         margin = s.margin,
         band = s.band,
