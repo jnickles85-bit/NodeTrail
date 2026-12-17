@@ -347,10 +347,11 @@ check(judgeCalls == callsBefore,
   "B. the arrival does not re-judge synchronously (debounce window first)")
 drainTimers()
 check(judgeCalls > callsBefore, "B. the debounced pass re-judges the roll")
-check(verdictOf(frames[1]) == "TRADE_OFF",
-  "B. the badge corrects to TRADE_OFF once the lines arrive "
+check(verdictOf(frames[1]) == nil,
+  "B. the badge corrects to Not an upgrade (TRADE_OFF, no mark) once the lines arrive "
     .. "(got " .. tostring(verdictOf(frames[1])) .. ")")
-check(glyphLog[frames[1].IconFrame] == "tradeoff", "B. the tradeoff glyph replaces it")
+check(markShown(frames[1]) == false, "B. the UPGRADE mark is removed on the correction")
+check(glyphLog[frames[1].IconFrame] == nil, "B. the upgrade glyph is cleared")
 
 -- ═══════════════════════════════════════════════════════════════════
 -- C. WITHHELD LINES; COMBAT ENDS WITH NO DEFERRED DRAW; BADGE CORRECTS.
@@ -365,8 +366,8 @@ check(LR.State().deferred == false,
 
 setSecretWindow(false)  -- combat ends; the secrecy window closes
 check(fireEvent("PLAYER_REGEN_ENABLED") == true, "C. PLAYER_REGEN_ENABLED is delivered")
-check(verdictOf(frames[1]) == "TRADE_OFF",
-  "C. combat ending re-judges even without a deferred draw "
+check(verdictOf(frames[1]) == nil,
+  "C. combat ending re-judges even without a deferred draw to Not an upgrade (no mark) "
     .. "(got " .. tostring(verdictOf(frames[1])) .. ")")
 
 -- ═══════════════════════════════════════════════════════════════════
@@ -374,16 +375,16 @@ check(verdictOf(frames[1]) == "TRADE_OFF",
 -- ═══════════════════════════════════════════════════════════════════
 setSecretWindow(false)
 showRoll(frames[2], 102)
-check(verdictOf(frames[2]) == "TRADE_OFF",
-  "D. a roll judged on full data is TRADE_OFF from the start "
+check(verdictOf(frames[2]) == nil,
+  "D. a roll judged on full data is TRADE_OFF (no badge) from the start "
     .. "(got " .. tostring(verdictOf(frames[2])) .. ")")
 fireEvent("GET_ITEM_INFO_RECEIVED", 9001)
 drainTimers()
-check(verdictOf(frames[2]) == "TRADE_OFF",
-  "D. an item-data re-judge does not move a correct verdict")
+check(verdictOf(frames[2]) == nil,
+  "D. an item-data re-judge does not move a correct verdict (still no badge)")
 fireEvent("PLAYER_REGEN_ENABLED")
-check(verdictOf(frames[2]) == "TRADE_OFF",
-  "D. a combat-end re-judge does not move a correct verdict")
+check(verdictOf(frames[2]) == nil,
+  "D. a combat-end re-judge does not move a correct verdict (still no badge)")
 
 -- ═══════════════════════════════════════════════════════════════════
 -- E. DEBOUNCE: A BURST OF ITEM-DATA EVENTS COSTS ONE REFRESH PASS.
@@ -410,8 +411,8 @@ frames[1]:Hide()
 frames[2]:Hide()
 setSecretWindow(false)
 showRoll(frames[3], 101)
-check(verdictOf(frames[3]) == "TRADE_OFF",
-  "F. precondition: a full-data roll stamps TRADE_OFF while on")
+check(verdictOf(frames[3]) == nil,
+  "F. precondition: a full-data roll is TRADE_OFF (no badge) while on")
 LR.SetEnabled(false)
 check(LR.State().enabled == false, "F. the feature reads off after the toggle")
 check(verdictOf(frames[3]) == nil and markShown(frames[3]) == false,
@@ -453,8 +454,9 @@ check(LR.State().refreshed == refreshedOff, "F. no refresh pass runs while off")
 check(verdictOf(frames[4]) == nil and markShown(frames[4]) == false,
   "F. no badge is stamped while off")
 LR.SetEnabled(true)
-check(verdictOf(frames[4]) == "TRADE_OFF",
-  "F. turning the feature back on re-judges the visible roll")
+check(verdictOf(frames[4]) == nil and markShown(frames[4]) == false,
+  "F. turning the feature back on re-judges the visible roll (TRADE_OFF still unmarked)")
+check(judgeCalls > callsOff, "F. the re-enable actually re-judged the visible roll")
 frames[4]:Hide()
 
 -- ═══════════════════════════════════════════════════════════════════

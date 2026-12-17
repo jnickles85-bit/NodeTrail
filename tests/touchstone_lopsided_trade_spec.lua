@@ -662,7 +662,7 @@ do
     local pAD = V.profileFor(AD)
     local tv, tr, td = V.orderVerdict({ Strength = 1 }, { Agility = 50, Haste = 1 }, AD, nil, pAD)
     check(tv == "TRADE_OFF" and type(tr) == "string"
-        and tr:find("Trade-off: +Strength vs " .. "\226\136\146" .. "Agility, " .. "\226\136\146" .. "Haste", 1, true)
+        and tr:find("+Strength vs " .. "\226\136\146" .. "Agility, " .. "\226\136\146" .. "Haste", 1, true)
         and tr:find("outranks", 1, true) == nil,
       "Arms: +1 Strength vs -50 Agility -1 Haste lists the Agility and stays a Trade-off (got "
         .. tostring(tv) .. ": " .. tostring(tr) .. ")")

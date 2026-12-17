@@ -3940,7 +3940,7 @@ end
 local function tradeOffReason(candStats, eqStats, order, weights)
 	local cand = type(candStats) == "table" and candStats or {}
 	local eq   = type(eqStats)   == "table" and eqStats   or {}
-	local head = "trade-off: better on some stats, worse on others"
+	local head = "better on some stats, worse on others"
 	local better, worse = nil, nil
 	local betterAt, worseAt = nil, nil
 	local words = priorityWords(order, weights)
@@ -5344,7 +5344,7 @@ Verdict.WEIGHTS = {
 			},
 		},
 		prot = {
-			name = "Protection (Balanced)",
+			name = "Protection",
 			kind = "order",
 			url = "https://www.wowhead.com/forever/guide/classes/warrior/protection/stat-priority-pve-tank",
 			updated = "2026-11-21",
@@ -5369,7 +5369,7 @@ Verdict.WEIGHTS = {
 			},
 			source = "https://www.wowhead.com/forever/guide/classes/warrior/protection/stat-priority-pve-tank (updated 2026-11-21, fetched 2026-11-29). Wowhead Protection Warrior Stat Priority in WoW Forever — Balanced Priority, by Riyani. Cross-check 2026-12-14: Maxroll's Warrior Endgame guide (updated 2026-12-11) prints its own Protection priority — Hit Chance (until 8%), Stamina, Armor, Defense (until 440), Agility, Strength — a six-item summary with no Expertise, Parry, Dodge or Block Value; read and not adopted, because this pack follows Wowhead's full Defensive/Balanced/Offensive variants. Order-only; no invented numeric weights.",
 			leveling = {
-				name = "Protection (Balanced)",
+				name = "Protection",
 				kind = "order",
 				context = "leveling",
 				listSource = "Icy Veins",
@@ -5391,7 +5391,7 @@ Verdict.WEIGHTS = {
 				source = "https://www.icy-veins.com/wow-forever/protection-warrior-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Protection Warrior leveling stat priority, by Abide. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Protection: Stamina ≈ Defense 440 ≈ Hit 8% ≈ Expertise 6.5% (these four are always at the top; sources order them differently) > Armor > Agility / Crit > Strength > Expertise to 14% > Parry / Dodge / Block Value. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 			dungeon = {
-				name = "Protection (Balanced)",
+				name = "Protection",
 				kind = "order",
 				context = "dungeon",
 				-- order note: DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Warrior Balanced DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Balanced) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Expertise runs the soft cap at 6.5% then the hard cap at 14%. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.
@@ -5621,7 +5621,7 @@ Verdict.WEIGHTS = {
 			},
 		},
 		prot = {
-			name = "Protection (Balanced)",
+			name = "Protection",
 			kind = "order",
 			url = "https://www.wowhead.com/forever/guide/classes/paladin/protection/stat-priority-pve-tank",
 			updated = "2026-10-28",
@@ -5648,7 +5648,7 @@ Verdict.WEIGHTS = {
 			},
 			source = "https://www.wowhead.com/forever/guide/classes/paladin/protection/stat-priority-pve-tank (updated 2026-10-28, fetched 2026-11-29). Wowhead Protection Paladin Stat Priority in WoW Forever — Balanced Priority, by Riyani. Cross-check 2026-12-14: Maxroll's Paladin Endgame guide (updated 2026-12-11) prints its own Protection priority — Hit Chance (until 8%), Stamina, Defense (until 440), Spell Power, Agility, Intellect, Strength — which ranks Intellect above Strength; read and not adopted, because this pack keeps Wowhead's tail with Intellect dead last (Jeremy, Dec 13, 2026). Order-only; no invented numeric weights.",
 			leveling = {
-				name = "Protection (Balanced)",
+				name = "Protection",
 				kind = "order",
 				context = "leveling",
 				listSource = "Icy Veins",
@@ -5674,7 +5674,7 @@ Verdict.WEIGHTS = {
 				source = "https://www.icy-veins.com/wow-forever/protection-paladin-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Protection Paladin leveling stat priority, by Mytholxgy. Order from Mightie's WoW Forever level 60 PvE stat priority doc (compiled 2026-11-29; the Protection leveling amendment line of Dec 13, 2026 carries the Dec 2026 Prot priorities review — Wowhead and Maxroll Forever Protection guides lead, the published weight sets corroborate, Gemini Neon's rulings adopted by Mightie the same day — DIRECTIONAL): Protection (leveling — Dec 13, 2026 amendment): Stamina > Spell Power > Defense > Armor > Hit 5% > Block Chance > Expertise 6.5% > Intellect > Parry / Dodge > Agility > Crit > Haste > Strength / Weapon Damage. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 			dungeon = {
-				name = "Protection (Balanced)",
+				name = "Protection",
 				kind = "order",
 				context = "dungeon",
 				-- order note: DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Paladin DUNGEON order — Wowhead's Forever Protection Balanced list (the pack's own endgame list) adapted to level-62 dungeon bosses, per the Dec 13, 2026 Prot priorities review with Gemini Neon's corrections, adopted by the owner the same day. No source publishes a dungeon-only ordered list; the adaptation moves only what the dungeon caps and the review's rulings move: melee Hit caps at 6% total (level-62), Defense at 435 (level-62 crit immunity), the spell Hit window runs to 11% total, Block Chance stands ahead of Expertise, and Parry / Dodge tie. Intellect stands dead last, below Strength — the exact tail of Wowhead's Balanced list and of the pack's own shipped Raid list, both of which end Strength above Intellect. Both lead sources bury Intellect for Protection (Maxroll ranks it below Agility; Wowhead ranks it last), and the review's first draft, which stood it eighth, was the reviewer's own deviation from both. The owner's first correction (Dec 13, 2026) stood it just above Strength, but that placement failed its acceptance drive: the walk's minor-loss relief forgives a loss only on a profile's LAST tier (Verdict.MINOR_LOSS_BOTTOM_TIERS = 1), so second-from-bottom Intellect still let a 9-point Intellect loss refuse the Jailer's Discarded Chain pair the owner ruled on Dec 8, 2026. The reviewer had assumed lower-tier stats shared softer fence handling rather than forgiveness being gated strictly to the bottom slot — the miss was the reviewer's, caught by the builder — and the owner's Option A ruling of Dec 13, 2026 stands Intellect dead last, restoring the Dec 8 reads through the identical mechanism that produced them, with the Dungeon tail in exact parity with Raid. (A bundled bottom tier tying Intellect with Strength was considered and parked: it stays a possible future follow-up for Dungeon and Raid together, not this list alone.) Defense stands twice, as on the Balanced list: to the cap at fourth, and after the cap behind Agility — a swap is judged at the pre-cap position whenever either side of it is below the cap, and at the post-cap position only when both sides stay capped, so a swap can never quietly drop the tank under crit immunity. Weapon DPS, Spirit, Healing Power and HP5 are unranked, as on the Balanced list.
@@ -7809,7 +7809,7 @@ function Verdict.orderReason(profile, kind, decidedBy, profileSource, extra)
 		local named = type(decName) == "string" and decName or "stats in the same tier"
 		text = "decided by " .. named .. " [" .. pname .. "] — " .. (extra or "those stats conflict")
 	elseif kind == "no change" then
-		local head = "no change [" .. pname .. "]"
+		local head = "nothing ranked moves either way [" .. pname .. "]"
 		if type(extra) == "string" and extra ~= "" then
 			text = head .. " — " .. extra
 		else
@@ -7867,7 +7867,7 @@ function Verdict.tradeOffText(gains, losses)
 		end
 		return table.concat(bits, ", ")
 	end
-	return "Trade-off: " .. listed(gains, "+") .. " vs " .. listed(losses, TRADE_OFF_MINUS)
+	return listed(gains, "+") .. " vs " .. listed(losses, TRADE_OFF_MINUS)
 end
 
 -- THE UNIVERSAL TIEBREAK — Armor, then Block; two-sided; absence NEUTRAL.
@@ -9954,7 +9954,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 						if #terms == 1 then
 							local t = terms[1]
 							mirrorFence.tierClause = (" — but you'd give up "
-								.. "%s%% of your %s, so it stays a Trade-off")
+								.. "%s%% of your %s, so the pair is not an upgrade")
 								:format(poolPct(t.loss, t.pool),
 									Verdict.orderStatLabel(t.word))
 						elseif #terms > 1 then
@@ -9967,8 +9967,8 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 							local shareText = (sharePct == 0 and share > 0)
 								and "<1" or string.format("%d", sharePct)
 							mirrorFence.tierClause = (" — but the %s you'd "
-								.. "give up adds up to %s%%, so it stays a "
-								.. "Trade-off")
+								.. "give up adds up to %s%%, so the pair is "
+								.. "not an upgrade")
 								:format(table.concat(otherNames, ", "), shareText)
 						end
 					end
@@ -11495,7 +11495,7 @@ function Verdict.weightedReason(w, profile, kind, tiebreakText, profileSource)
 	if kind == "trade-off" then
 		return head .. " — better on some stats, worse on others"
 	elseif kind == "no change" then
-		return head .. " — no change"
+		return head .. " — equal to what's equipped"
 	elseif (kind == "tiebreaker upgrade" or kind == "tiebreaker downgrade")
 		and type(tiebreakText) == "string" then
 		-- Damage was tied; the flag and the ranked deltas ARE the reason. The
@@ -12761,7 +12761,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 				why = why .. " (" .. vDetail.driving
 					.. (m and (", " .. string.format("%+.2f%%", m * 100)) or "") .. ")"
 			end
-			r = "Trade-off — " .. why
+			r = why
 			d = (type(d) == "table") and d or {}
 			-- NOT d.arbitration: a table there with a string state flips the
 			-- renderer into the ARBITRATED branch (verdictLines) and words the
@@ -14517,7 +14517,7 @@ function Verdict.sizedTradeOffText(cand, eq, profile)
 	for _, t in ipairs(terms.losses) do
 		losses[#losses + 1] = TRADE_OFF_MINUS .. amount(t.amount) .. " " .. t.label
 	end
-	return "Trade-off: " .. table.concat(gains, ", ") .. " vs " .. table.concat(losses, ", ")
+	return table.concat(gains, ", ") .. " vs " .. table.concat(losses, ", ")
 end
 
 -- (Review round 2) AN ENCHANT THAT MAY CHANGE HEALING KEEPS THE PAIR OUT OF THE

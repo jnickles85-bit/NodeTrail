@@ -18,10 +18,10 @@
 --   * the retired anatomy stays retired: no gutter, no mark, no rule fields;
 --   * the pill's word is DRAWN (C.Drawn — area, visibility and text, the
 --     7439f02 test), and the pill is at least as wide as its word;
---   * the pill carries the verdict's colour: bright (ledgerUpgrade /
---     ledgerTradeoff tint, pillText word) for a marked verdict, dim bronze
---     (cardLine tint, ledgerText word) for the rest — Log mirrors it, with
---     TRADE_OFF as its one bright pill;
+--   * the pill carries the verdict's colour: bright (ledgerUpgrade tint,
+--     pillText word) for UPGRADE, dim tint (cardLine for Can't judge,
+--     ledgerRefused for Not an upgrade / Blocked) with the paper word for
+--     the rest — Log mirrors it, bright only for UPGRADE (S4);
 --   * the Upgrades icon is the client's own read: shown with the texture
 --     C_Item.GetItemIconByID returns for the row's id — the record's id
 --     field, or the id parsed from the row's own link when the record
@@ -224,12 +224,12 @@ local function checkCard(tab, row, brightToken)
   local tint = type(row.pillMid) == "table" and row.pillMid.vertexColor or nil
   local wr, wg, wb
   if word then wr, wg, wb = word:GetTextColor() end
-  -- The pill's token is the row's own (Dec 5, 2026): the marked kinds wear
-  -- their verdict colour with the dark word; of the unmarked kinds,
-  -- Blocked wears ledgerBlocked grey and Not an upgrade ledgerRefused
-  -- red-brown, both with the paper word; Can't judge (brightToken nil)
-  -- keeps the cardLine bronze.
-  local bright = brightToken == "ledgerUpgrade" or brightToken == "ledgerTradeoff"
+  -- The pill's token is the row's own (Dec 5, 2026): UPGRADE wears bright
+  -- ledgerUpgrade with the dark word; every other kind wears a dim tint
+  -- with the paper word — Blocked ledgerBlocked grey, Not an upgrade
+  -- (NOT_UPGRADE and TRADE_OFF) ledgerRefused red-brown, Can't judge
+  -- (brightToken nil) keeps the cardLine bronze.
+  local bright = brightToken == "ledgerUpgrade"
   local er, eg, eb = T.R(brightToken or "cardLine")
   check(rgbEq(tint, er, eg, eb),
     label .. ": the pill wears the " .. (brightToken or "cardLine") .. " colour")
@@ -249,7 +249,8 @@ end
 if type(SF.SelectTab) == "function" then pcall(SF.SelectTab, "upgrades") end
 local up = rowsOf("TouchstoneUpgradeRow")
 check(#up == 6, "the Upgrades tab built one row per verdict (got " .. #up .. ")")
-local BRIGHT = { ["Hunter's Boomstick"] = "ledgerUpgrade", ["Mystic Robe"] = "ledgerTradeoff",
+local BRIGHT = { ["Hunter's Boomstick"] = "ledgerUpgrade",
+  ["Mystic Robe"] = "ledgerRefused",
   ["Linked Blade"] = "ledgerUpgrade", ["Satchel Blade"] = "ledgerUpgrade",
   ["Ragged Gloves"] = "ledgerRefused", ["Tattered Shawl"] = "ledgerRefused" }
 local sawIcon, sawNoIcon = false, false
@@ -334,7 +335,7 @@ check(#log == 2, "the Log tab built one row per entry (got " .. #log .. ")")
 for _, row in ipairs(log) do
   if row:IsVisible() then
     local name = row.itemName and row.itemName:GetText() or "?"
-    checkCard("Log", row, name == "Mystic Robe" and "ledgerTradeoff"
+    checkCard("Log", row, name == "Mystic Robe" and "ledgerRefused"
       or name == "Worn Axe" and "ledgerRefused" or nil)
     check(row.icon == nil, "Log/" .. name .. ": a log card carries no icon")
   end

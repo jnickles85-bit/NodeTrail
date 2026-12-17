@@ -137,14 +137,13 @@ end
 -- rest" rather than being dropped.
 local function verdictRank(v)
   if v == "UPGRADE" then return 1 end
-  if v == tradeOffWord() then return 2 end
-  return 3
+  return 2
 end
 
 -- Does this row carry a MARK (an arrow or a chip)? The toggle narrows the list
 -- to these; everything else is the "no change" tail.
 local function isMarked(v)
-  return verdictRank(v) <= 2
+  return v == "UPGRADE"
 end
 
 -- The verdict's COLOUR is the information (card t_07f778ca, PART B): green when
@@ -154,7 +153,6 @@ end
 -- without the pack's theme.
 local function verdictColor(v)
   if v == "UPGRADE" then return ledgerColor("ledgerUpgrade", C.success) end
-  if v == tradeOffWord() then return ledgerColor("ledgerTradeoff", C.warning) end
   return ledgerColor("ledgerNoUpgrade", C.textMuted)
 end
 
@@ -458,8 +456,7 @@ local state = {
 local function filterLabel(filter)
   if filter == nil then return "Showing: All" end
   if filter == "UPGRADE" then return "Showing: Upgrades" end
-  if filter == tradeOffWord() then return "Showing: Trade-offs" end
-  if filter == "REFUSED" then return "Showing: Refused" end
+  if filter == "NOTUPGRADE" then return "Showing: Not an upgrade" end
   if filter == "UNKNOWN" then return "Showing: Can't judge" end
   return "Showing: All"
 end
@@ -473,9 +470,8 @@ local function filterAdmits(row)
   local f = state.filter
   if f == nil then return true end
   local v = row.verdict
-  if f == "REFUSED" then
-    return v ~= "UPGRADE" and v ~= tradeOffWord()
-      and v ~= "UNKNOWN" and v ~= "BLOCKED"
+  if f == "NOTUPGRADE" then
+    return v ~= "UPGRADE" and v ~= "UNKNOWN" and v ~= "BLOCKED"
   end
   return v == f
 end
@@ -556,6 +552,10 @@ function SF.UpgradesTabState()
   local note = state.host and state.host.spiritNote
   out.spiritNote = note and note:GetText() or nil
   out.spiritNoteShown = note and note:IsShown() or false
+  -- S4: the weights bracket line, as drawn.
+  local wl = state.host and state.host.weights
+  out.weightsLine = wl and wl:GetText() or nil
+  out.weightsLineShown = wl and wl:IsShown() or false
   return out
 end
 
@@ -568,12 +568,12 @@ end
 local FILTER_BY_KEY = {
   all      = false,  -- false marks "clear the filter" below
   upgrade  = "UPGRADE",
-  refused  = "REFUSED",
+  notupgrade = "NOTUPGRADE",
   unknown  = "UNKNOWN",
 }
 function SF.UpgradesTabSetFilter(key)
-  if key == "tradeoff" then
-    state.filter = tradeOffWord()
+  if key == "tradeoff" or key == "refused" then
+    state.filter = "NOTUPGRADE"
   elseif FILTER_BY_KEY[key] ~= nil then
     local f = FILTER_BY_KEY[key]
     -- Written out longhand on purpose: `cond and nil or f` evaluates
@@ -1012,6 +1012,18 @@ local function build(host)
   -- note in THIS header layout — between the tiles and the list, its
   -- placement pinned by tests/window_spirit_note_placement_spec.lua.
   -- It stays here: do not drop it in a future restructure.
+  -- S4 (card t_d7cf1998): the bracket line — which weights this list was
+  -- measured against. The advisor owns the words (ChestAdvisor.weightsLine);
+  -- the label only prints what it is handed.
+  local weights = SF.UI_CreateLabel(host, "", "GameFontNormalSmall")
+  weights:SetPoint("TOPLEFT", host, "TOPLEFT", BODY_PAD, -(BODY_PAD + 22))
+  weights:SetWidth(listWidth(host))
+  weights:SetJustifyH("LEFT")
+  local wr, wg, wb, wa = ledgerColor("ledgerMuted", C.textMuted)
+  weights:SetTextColor(wr, wg, wb, wa)
+  weights:Hide()
+  host.weights = weights
+
   local note = SF.UI_CreateLabel(host, "", "GameFontNormalSmall")
   note:SetPoint("TOPLEFT", host, "TOPLEFT", BODY_PAD, -(BODY_PAD + 22))
   note:SetWidth(listWidth(host))
@@ -1240,7 +1252,7 @@ local function repopulate(host)
           local dr, dg, db = ledgerColor("cardLine", C.border)
           if r.verdict == "BLOCKED" then
             dr, dg, db = ledgerColor("ledgerBlocked", C.border)
-          elseif r.verdict == "NOT_UPGRADE" then
+          elseif r.verdict == "NOT_UPGRADE" or r.verdict == tradeOffWord() then
             dr, dg, db = ledgerColor("ledgerRefused", C.border)
           end
           row.pillCapL:SetVertexColor(dr, dg, db, 1)
@@ -1398,7 +1410,25 @@ local function render(host)
   else
     host.spiritNote:Hide()
   end
-  local labelTop = BODY_PAD + 34 + (noteText ~= nil and NOTE_H or 0)
+  -- S4: the weights bracket line, when the advisor publishes one. A
+  -- pre-S4 advisor (no weightsLine) leaves the header byte-identical.
+  local weightsText = nil
+  if ChestAdvisor and type(ChestAdvisor.weightsLine) == "function" then
+    local okW, s = pcall(ChestAdvisor.weightsLine)
+    if okW and type(s) == "string" and s ~= "" then weightsText = s end
+  end
+  local weightsShown = weightsText ~= nil
+  if weightsShown then
+    host.weights:SetText(weightsText)
+    host.weights:Show()
+  else
+    host.weights:Hide()
+  end
+  host.spiritNote:ClearAllPoints()
+  host.spiritNote:SetPoint("TOPLEFT", host, "TOPLEFT", BODY_PAD,
+    -(BODY_PAD + 22 + (weightsShown and NOTE_H or 0)))
+  local labelTop = BODY_PAD + 34 + (weightsShown and NOTE_H or 0)
+    + (noteText ~= nil and NOTE_H or 0)
   host.columns:ClearAllPoints()
   host.columns:SetPoint("TOPLEFT", host, "TOPLEFT", BODY_PAD, -labelTop)
   host.columns:SetPoint("TOPRIGHT", host, "TOPRIGHT", -BODY_PAD, -labelTop)

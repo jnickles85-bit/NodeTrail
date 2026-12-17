@@ -195,7 +195,7 @@ local vOneBlock, rOneBlock = judge(
   { "Plain Shield", "Off Hand", "+5 Stamina" }, PROT_SPEC)
 check(vOneBlock == "NOT_UPGRADE",
   "a one-sided Block is not a decision (got " .. tostring(vOneBlock) .. ")")
-check(type(rOneBlock) == "string" and rOneBlock:find("no change", 1, true) ~= nil,
+check(type(rOneBlock) == "string" and rOneBlock:find("nothing ranked moves either way", 1, true) ~= nil,
   "a one-sided Block still reads no change (got " .. tostring(rOneBlock) .. ")")
 
 local vOneArmor = judge(

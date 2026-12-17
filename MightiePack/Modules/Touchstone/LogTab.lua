@@ -119,7 +119,7 @@ end
 -- drawing's palette has no alarm red, and the ledger's rule is that the VERDICT
 -- carries the colour. A trade-off reads amber, a refusal the neutral grey.
 local function verdictColor(verdict)
-  if verdict == "TRADE_OFF" then return ledgerColor("ledgerTradeoff", C.warning) end
+  if verdict == "UPGRADE" then return ledgerColor("ledgerUpgrade", C.success) end
   return ledgerColor("ledgerNoUpgrade", C.textMuted)
 end
 
@@ -659,7 +659,7 @@ local function repopulate(host)
         local pillW = (row.verdictWord:GetStringWidth() or 0) + PILL_H + 8
         if pillW < 54 then pillW = 54 end
         row.pill:SetWidth(pillW)
-        if r.verdict == "TRADE_OFF" then
+        if r.verdict == "UPGRADE" then
           local vc = { verdictColor(r.verdict) }
           row.pillCapL:SetVertexColor(vc[1], vc[2], vc[3], 1)
           row.pillCapR:SetVertexColor(vc[1], vc[2], vc[3], 1)
@@ -673,7 +673,7 @@ local function repopulate(host)
           local dr, dg, db = ledgerColor("cardLine", C.border)
           if r.verdict == "BLOCKED" then
             dr, dg, db = ledgerColor("ledgerBlocked", C.border)
-          elseif r.verdict == "NOT_UPGRADE" then
+          elseif r.verdict == "NOT_UPGRADE" or r.verdict == "TRADE_OFF" then
             dr, dg, db = ledgerColor("ledgerRefused", C.border)
           end
           row.pillCapL:SetVertexColor(dr, dg, db, 1)

@@ -206,7 +206,7 @@ if type(l1.cardArtBorder) == "table" then
 end
 check(type(l1.cardEdges) == "table" and l1.cardEdges[1]:IsShown() == false,
   "the log card's sliced edges hide while the overlay answers")
-pillIs(l1, "ledgerTradeoff", "log trade-off row")
+pillIs(l1, "ledgerRefused", "log trade-off row (S4: TRADE_OFF wears ledgerRefused)")
 local l2 = rawget(_G, "TouchstoneLogRow2")
 pillIs(l2, "ledgerRefused", "log not-an-upgrade row (Item 3, log leg)")
 local enter = l1:GetScript("OnEnter")

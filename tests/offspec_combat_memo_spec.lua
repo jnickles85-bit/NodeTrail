@@ -98,13 +98,16 @@ local COMBAT = false
 pkg.InCombat = function() return COMBAT end
 
 -- The world's answer for the off-spec. `judgeVerdict` is what the next
--- judgement will say; `judgeCalls` counts how often it ran.
+-- judgement will say; `judgeCalls` counts how often it ran. S4: EvaluateLink
+-- only returns a table for an off-spec UPGRADE, so the re-judge legs vary the
+-- reason (`judgeTag`) rather than the token.
 local judgeVerdict = "UPGRADE"
+local judgeTag = "first"
 local judgeCalls = 0
 ChestAdvisor._judgeQuestReward = function(link, loc, id, spec)
   judgeCalls = judgeCalls + 1
   if spec and spec.weightsKey == "holy" then
-    return judgeVerdict, "spec judge: " .. tostring(judgeVerdict)
+    return judgeVerdict, "spec judge: " .. tostring(judgeTag)
   end
   return "NOT_UPGRADE", "main spec says no"
 end
@@ -130,12 +133,13 @@ check(OS._evalCache[LINK] == nil,
 
 -- Combat ends. The epoch does NOT move (this is the bug's premise).
 COMBAT = false
-judgeVerdict = "TRADE_OFF"
+judgeTag = "out-of-combat"
 local callsBefore = judgeCalls
 local rA2 = OS.EvaluateLink(LINK)
-check(type(rA2) == "table" and rA2.verdict == "TRADE_OFF",
+check(type(rA2) == "table" and rA2.verdict == "UPGRADE"
+    and rA2.reason == "spec judge: out-of-combat",
   "A3. out of combat the same link re-judges (got "
-  .. tostring(type(rA2) == "table" and rA2.verdict or rA2) .. ")")
+  .. tostring(type(rA2) == "table" and rA2.reason or rA2) .. ")")
 check(judgeCalls > callsBefore, "A4. the re-judge really called the judge")
 check(type(OS._evalCache[LINK]) == "table",
   "A5. the clean out-of-combat answer IS memoised")
@@ -146,7 +150,8 @@ check(type(OS._evalCache[LINK]) == "table",
 local callsB = judgeCalls
 local rB1 = OS.EvaluateLink(LINK)
 local rB2 = OS.EvaluateLink(LINK)
-check(rB1 == rB2 and rB1.verdict == "TRADE_OFF", "B1. the cached answer replays")
+check(rB1 == rB2 and rB1.verdict == "UPGRADE" and rB1.reason == "spec judge: out-of-combat",
+  "B1. the cached answer replays")
 check(judgeCalls == callsB, "B2. two out-of-combat renders cost no judge call (got "
   .. tostring(judgeCalls - callsB) .. ")")
 
@@ -156,9 +161,10 @@ check(judgeCalls == callsB, "B2. two out-of-combat renders cost no judge call (g
 local callsC = judgeCalls
 OS.ClearCache()
 check(next(OS._evalCache) == nil, "C1. the cache is empty after ClearCache")
-judgeVerdict = "UPGRADE"
+judgeTag = "after-clear"
 local rC = OS.EvaluateLink(LINK)
-check(type(rC) == "table" and rC.verdict == "UPGRADE",
+check(type(rC) == "table" and rC.verdict == "UPGRADE"
+    and rC.reason == "spec judge: after-clear",
   "C2. the next render re-judges and sees the new answer")
 check(judgeCalls > callsC, "C3. ClearCache forced a fresh judgement")
 
@@ -205,7 +211,7 @@ end
 seedStale()
 check(staleReplays(), "D1. the seeded stale entry replays before the regen (control)")
 seedStale()
-judgeVerdict = "TRADE_OFF"
+judgeTag = "D5"
 COMBAT = false
 LR._refreshDeferred = true   -- force the regen arm to refresh
 local refreshed = 0
@@ -217,15 +223,16 @@ check(refreshed >= 1, "D3. LootRoll refreshed on regen")
 check(next(OS._evalCache) == nil,
   "D4. the regen arm evicted the off-spec memo")
 local rD = OS.EvaluateLink(LINK)
-check(type(rD) == "table" and rD.verdict == "TRADE_OFF",
-  "D5. after the regen the link re-judges to TRADE_OFF (got "
-  .. tostring(type(rD) == "table" and rD.verdict or rD) .. ")")
+check(type(rD) == "table" and rD.verdict == "UPGRADE"
+    and rD.reason == "spec judge: D5",
+  "D5. after the regen the link re-judges (got "
+  .. tostring(type(rD) == "table" and rD.reason or rD) .. ")")
 
 -- D5n. The item-data arm is gated on a roll being on screen: item data
 -- arriving for an auction, a tooltip or a world drop is not a roll's
 -- business, and must schedule nothing and evict nothing.
 seedStale()
-judgeVerdict = "TRADE_OFF"
+judgeTag = "D5n"
 timerQueue = {}
 _G.GroupLootFrame1 = nil
 check(fireEvent("GET_ITEM_INFO_RECEIVED", 3001, true),
@@ -243,7 +250,7 @@ _G.GroupLootFrame1 = { IsShown = function() return true end }
 seedStale()
 check(staleReplays(), "D6. the seeded stale entry replays before item data (control)")
 seedStale()
-judgeVerdict = "TRADE_OFF"
+judgeTag = "D9"
 timerQueue = {}
 check(fireEvent("GET_ITEM_INFO_RECEIVED", 3001, true),
   "D7. GET_ITEM_INFO_RECEIVED is registered (a feature-on read)")
@@ -251,9 +258,10 @@ drainTimers()
 check(next(OS._evalCache) == nil,
   "D8. the item-data refresh evicted the off-spec memo")
 local rD2 = OS.EvaluateLink(LINK)
-check(type(rD2) == "table" and rD2.verdict == "TRADE_OFF",
-  "D9. and the link re-judges to TRADE_OFF (got "
-  .. tostring(type(rD2) == "table" and rD2.verdict or rD2) .. ")")
+check(type(rD2) == "table" and rD2.verdict == "UPGRADE"
+    and rD2.reason == "spec judge: D9",
+  "D9. and the link re-judges (got "
+  .. tostring(type(rD2) == "table" and rD2.reason or rD2) .. ")")
 
 if failed > 0 then
   io.stderr:write(tostring(failed) .. " of " .. tostring(checks) .. " check(s) failed\n")

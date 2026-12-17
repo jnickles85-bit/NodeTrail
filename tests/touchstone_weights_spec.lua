@@ -123,8 +123,8 @@ check(type(wp) == "table" and wp.decidedBy == "Stamina",
 check(type(rp) == "string" and rp:find("decided by Stamina", 1, true)
     and rp:find("Trade-off", 1, true) == nil,
   "Protection Upgrade names the decider and no Trade-off (got " .. tostring(rp) .. ")")
-check(type(wp) == "table" and wp.profile == "Protection (Balanced)",
-  "Protection names its Balanced profile, got " .. tostring(wp and wp.profile))
+check(type(wp) == "table" and wp.profile == "Protection",
+  "Protection names its profile, got " .. tostring(wp and wp.profile))
 
 -- ---- 1c. epsilon is a named constant, not a number in the branch ----------
 check(type(V.WEIGHT_EPSILON) == "number" and V.WEIGHT_EPSILON > 0,
@@ -142,7 +142,7 @@ local WARRIOR_PROT_SPEC = { class = "WARRIOR", role = "melee", clientRole = "TAN
 local vs_, rs, ws = judge(SIDE_CAND, SIDE_WORN, WARRIOR_PROT_SPEC)
 check(vs_ == "TRADE_OFF", "a genuine sidegrade is a trade-off, got " .. tostring(vs_))
 check(type(rs) == "string" and rs:find("decided by Strength & Attack Power", 1, true)
-    and rs:find("Trade-off: +Strength vs ", 1, true)
+    and rs:find("+Strength vs ", 1, true)
     and rs:find("Attack Power", 1, true),
   "the trade-off names both sides (got " .. tostring(rs) .. ")")
 
@@ -164,7 +164,7 @@ check(type(wz) == "table" and (wz.total == 0 or wz.orderOutcome == "no change"),
   "the zero-weight gain does not move the verdict, got " .. tostring(wz and (wz.total or wz.orderOutcome)))
 local same = judge(ZERO_BASE, ZERO_BASE, RET_SPEC)
 check(same == vz, "the verdict is unchanged by the zero-weight stat")
-check(type(rz) == "string" and rz:find("no change", 1, true) ~= nil,
+check(type(rz) == "string" and rz:find("nothing ranked moves either way", 1, true) ~= nil,
   "the zero-weight outcome reads as no change (got " .. tostring(rz) .. ")")
 
 -- ---- 1f. The legacy switch really switches --------------------------------
@@ -324,8 +324,8 @@ local headline = plain(lines and lines[1] and lines[1].text)
 print("rendered: " .. headline)
 if type(lines) == "table" and lines[2] then print("detail:   " .. plain(lines[2].text)) end
 
-check(headline:sub(1, #"Downgrade") == "Downgrade",
-  "the headline word is Downgrade (got " .. headline .. ")")
+check(headline:sub(1, #"Not an upgrade") == "Not an upgrade",
+  "the headline word is Not an upgrade (got " .. headline .. ")")
 check(headline:find("decided by Strength vs", 1, true) ~= nil,
   "the headline names the deciding tier (got " .. headline .. ")")
 check(headline:find("vs " .. WORN_NAME, 1, true) ~= nil,
@@ -349,7 +349,7 @@ check(detail:find("Retribution", 1, true) == nil,
 -- (Top-stat rollout, Nov 30, 2026 — see 1b. It read Trade-off before.)
 local protLines = ChestAdvisor.tooltipLines(rowFor(PROT_SPEC))
 local protHead = plain(protLines and protLines[1] and protLines[1].text)
-check(protHead == "Upgrade — decided by Stamina vs " .. WORN_NAME .. " [Protection (Balanced)]",
+check(protHead == "Upgrade — decided by Stamina vs " .. WORN_NAME .. " [Protection]",
   "Protection sees an Upgrade for the same pair (got " .. protHead .. ")")
 check(protLines and protLines[1] and protLines[1].colour == "green",
   "an Upgrade takes the green the chip uses (got "
@@ -366,10 +366,10 @@ local sideRow = {
 }
 local sideLines = ChestAdvisor.tooltipLines(sideRow)
 local sideHead = plain(sideLines and sideLines[1] and sideLines[1].text)
-check(sideHead:sub(1, #"Trade-off") == "Trade-off",
-  "a sidegrade still reads Trade-off (got " .. sideHead .. ")")
-check(sideLines and sideLines[1] and sideLines[1].colour == "amber",
-  "and keeps the amber the chip uses (got "
+check(sideHead:sub(1, #"Not an upgrade") == "Not an upgrade",
+  "a sidegrade still reads Not an upgrade (got " .. sideHead .. ")")
+check(sideLines and sideLines[1] and sideLines[1].colour == "grey",
+  "and keeps the grey the not-an-upgrade chip uses (got "
     .. tostring(sideLines and sideLines[1] and sideLines[1].colour) .. ")")
 
 -- ---- 3d. A zero-weight gain alone does not become a line that says change --
@@ -381,8 +381,8 @@ local zeroRow = {
   wornLink = "|cff1eff00|Hitem:9002:0:0:0:0:0:0:0|h[Old Bracers]|h|r",
 }
 local zeroHead = plain(ChestAdvisor.tooltipLines(zeroRow)[1].text)
-check(zeroHead:sub(1, #"No change") == "No change",
-  "a weighted zero with one gain reads No change (got " .. zeroHead .. ")")
+check(zeroHead:sub(1, #"Not an upgrade") == "Not an upgrade",
+  "a weighted zero with one gain reads Not an upgrade (got " .. zeroHead .. ")")
 check(zeroHead:find("weighted 0", 1, true) ~= nil,
   "and still quotes the total (got " .. zeroHead .. ")")
 

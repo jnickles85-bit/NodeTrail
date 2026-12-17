@@ -4,10 +4,10 @@
 -- Covers:
 --   A. Minimap outer-rim orbit (UI.lua): radius scales to Minimap size (+7 pad),
 --      falls back cleanly on nil/0/secret dimensions, survives drag & resize.
---   B. Quest Turn-in off-spec badges (QuestInfoFrame.questLog = false):
---      OS+ (sky-blue) and OS? (slate-blue) pills at TOPLEFT, never double-badges
---      Main-spec upgrades, skips currency & hidden buttons, zero collision with
---      Touchstone's TOPRIGHT/BOTTOMRIGHT marks.
+-- B. Quest Turn-in off-spec badges (QuestInfoFrame.questLog = false):
+--      OS+ (sky-blue) pill at TOPLEFT for off-spec UPGRADE only (S4: OS? retired);
+--      never double-badges Main-spec upgrades, skips currency & hidden buttons,
+--      zero collision with Touchstone's TOPRIGHT/BOTTOMRIGHT marks.
 --   C. Quest Log context switch (QuestInfoFrame.questLog = true): reads ONLY
 --      GetQuestLogItemLink and fails closed (never falls back to GetQuestItemLink).
 --   D. Teardown, secret values, combat deferral, live Off-spec & Pack Settings
@@ -340,8 +340,9 @@ check(dialogReadCalls > 0 and logReadCalls == 0,
 
 local st = QR.State()
 check(st.walked == 5, ("B7: walked 5 visible buttons (skipped hidden btn6); got %d"):format(st.walked))
-check(st.shown == 2 and st.upgrades == 1 and st.tradeoffs == 1,
-  ("B8: stamped 2 pills (1 OS+, 1 OS?); got shown=%d up=%d tr=%d"):format(st.shown, st.upgrades, st.tradeoffs))
+check(st.shown == 1 and st.upgrades == 1 and st.tradeoffs == nil,
+  ("B8: stamped 1 pill (1 OS+; off-spec TRADE_OFF unmarked under S4); got shown=%d up=%d tr=%s")
+    :format(st.shown, st.upgrades, tostring(st.tradeoffs)))
 
 -- Verify btn1 got sky-blue OS+ at TOPLEFT (never TOPRIGHT/BOTTOMRIGHT).
 check(btn1.__mightiePackQuestOffSpec == "UPGRADE", "B9: btn1 tagged UPGRADE")
@@ -386,10 +387,12 @@ if type(btn1.MightiePackQuestOffSpecPill) == "table" and btn1.MightiePackQuestOf
     ("B12: OS+ pill anchors at TOPLEFT clear of Touchstone marks (got %s -> %s)"):format(tostring(pt[1]), tostring(pt[3])))
 end
 
--- Verify btn2 got slate-blue OS?.
-check(btn2.__mightiePackQuestOffSpec == "TRADE_OFF", "B13: btn2 tagged TRADE_OFF")
-check(type(btn2.MightiePackQuestOffSpecText) == "table" and btn2.MightiePackQuestOffSpecText:GetText() == "OS?",
-  "B14: btn2 pill text is OS?")
+-- Verify btn2 (off-spec TRADE_OFF) got NO badge (S4: OS? retired).
+check(btn2.__mightiePackQuestOffSpec == nil, "B13: btn2 (off-spec TRADE_OFF) tagged nil under S4")
+check(btn2.MightiePackQuestOffSpecText == nil
+    or btn2.MightiePackQuestOffSpecText:IsShown() == false
+    or btn2.MightiePackQuestOffSpecText:GetText() ~= "OS?",
+  "B14: btn2 draws no OS? pill (OS? retired)")
 
 -- Verify btn3 (Main-spec UPGRADE) got NO off-spec pill.
 check(btn3.__mightiePackQuestOffSpec == nil, "B15: Main-spec UPGRADE does not get double-badged with OS+")
@@ -474,7 +477,7 @@ check(mapBtn1.__mightiePackQuestOffSpec == "UPGRADE",
 
 -- D9: Live setting toggle + /mp status probe line.
 local probeOn = pkg.QuestRewardsProbeLine()
-check(probeOn == "quest rewards: on (shown 1, upgrades 1, tradeoffs 0)",
+check(probeOn == "quest rewards: on (shown 1, upgrades 1)",
   ("D9: probe line when enabled (got '%s')"):format(tostring(probeOn)))
 
 QR.SetEnabled(false)

@@ -266,15 +266,20 @@ end
 
 -- ── 2. ordinal / weighted / upgrade rows ────────────────────────────────────
 local PRE_CLAUSE = " (judged, with an unpriced on-hit effect and an unpriced enchant on the equipped weapon)"
-local HEAD = "Trade-off: +Healing vs −Intellect — decided by Healing Power [Holy (chosen)]"
+local HEAD = "Not an upgrade — +Healing vs −Intellect — decided by Healing Power [Holy (chosen)]"
 local orderRow = { id = 2, verdict = "TRADE_OFF",
-  reason = "decided by Healing Power [Holy (chosen)] — Trade-off: +Healing vs −Intellect."
+  reason = "decided by Healing Power [Holy (chosen)] — +Healing vs −Intellect."
     .. " Type /up role spell to judge this as a healer (Settings shows it under Gear for)" .. PRE_CLAUSE,
-  decidedBy = "Healing Power", profile = "Holy (chosen)", tradeOffText = "Trade-off: +Healing vs −Intellect" }
+  decidedBy = "Healing Power", profile = "Holy (chosen)", tradeOffText = "+Healing vs −Intellect" }
 local declinedRow = {}
 for k, x in pairs(orderRow) do declinedRow[k] = x end
 declinedRow.arbitration = { declined = true, cause = "secret_totals" }
 for _, mode in ipairs(MODES) do
+  if mode == "upgrades" then
+    -- S4: Upgrades-only now hides every row that is not UPGRADE.
+    check(#render(orderRow, mode, false) == 0 and #render(declinedRow, mode, true) == 0,
+      "2/upgrades: a trade-off row yields no lines in Upgrades only")
+  else
   check(render(orderRow, mode, false)[1] == HEAD .. HINT,
     "2/" .. mode .. ": an order-only Trade-off folds its clause (got " .. tostring(render(orderRow, mode, false)[1]) .. ")")
   check(render(orderRow, mode, true)[1] == HEAD .. PRE_CLAUSE,
@@ -292,6 +297,7 @@ for _, mode in ipairs(MODES) do
   local wantDown = (mode == "compact") and (HEAD .. PRE_CLAUSE) or (HEAD .. PRE_CLAUSE .. DECLINE)
   check(render(declinedRow, mode, true)[1] == wantDown,
     "2/" .. mode .. ": Shift down: the clause, and the decline where the view carries it (got " .. tostring(render(declinedRow, mode, true)[1]) .. ")")
+  end
 end
 do
   -- The ordinal UPGRADE branch (no worn lines, so the clause rides the headline).
@@ -305,18 +311,18 @@ do
   -- The ordinal TRADE-OFF branch (no decidedBy: the comparator's own sentence).
   local to = { id = 4, verdict = "TRADE_OFF",
     reason = "trade-off: better on Intellect, worse on Stamina (judged, with an unpriced enchant on the hovered item)" }
-  check(render(to, "full", false)[1] == "Trade-off — better on Intellect, worse on Stamina" .. HINT,
+  check(render(to, "full", false)[1] == "Not an upgrade — better on Intellect, worse on Stamina" .. HINT,
     "2: the ordinal Trade-off folds its clause (got " .. tostring(render(to, "full", false)[1]) .. ")")
   check(render(to, "full", true)[1]
-    == "Trade-off — better on Intellect, worse on Stamina (judged, with an unpriced enchant on the hovered item)",
+    == "Not an upgrade — better on Intellect, worse on Stamina (judged, with an unpriced enchant on the hovered item)",
     "2: Shift down: the ordinal Trade-off's clause, whole (got " .. tostring(render(to, "full", true)[1]) .. ")")
 end
 
 -- ── 3. the detail setting is unchanged (the read-arithmetic numbers line) ───
 do
   local NUM = "-1 Int"
-  local row = { id = 5, verdict = "TRADE_OFF", reason = orderRow.reason, decidedBy = "Healing Power",
-    profile = "Holy (chosen)", tradeOffText = "Trade-off: +Healing vs −Intellect",
+  local row = { id = 5, verdict = "UPGRADE", reason = orderRow.reason, decidedBy = "Healing Power",
+    profile = "Holy (chosen)", tradeOffText = "+Healing vs −Intellect",
     lines = { "Polished ZweiHander of Healing", "+9 Intellect", "Equip: Increases healing done by up to 34." },
     chestWornLines = { "Wolfsbane", "+10 Intellect" }, class = "PALADIN", role = "spell" }
   local function hasNum(t) for _, l in ipairs(t) do if l:find(NUM, 1, true) then return true end end return false end

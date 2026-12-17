@@ -69,8 +69,8 @@ where it has one:
 | Gear Radar | `TOUCHSTONE` → **Gear Radar** — weakest slots and the live Stat Focus strip | with Touchstone |
 | Lookup | `FORAGER` → **Lookup** — the Forager answer page | with Forager |
 | Dungeon loot-roll badges | upgrade arrow on the Group Loot roll icon | on — "Dungeon loot roll badges" |
-| Quest reward marks | Main-spec arrow and trade-off chip on reward buttons | on, with Touchstone |
-| Off-spec badges | `OS+` / `OS?` pills on reward buttons and roll icons | on — "Quest reward off-spec badges" |
+| Quest reward marks | Main-spec arrow on reward buttons | on, with Touchstone |
+| Off-spec badges | `OS+` pills on reward buttons and roll icons | on — "Quest reward off-spec badges" |
 | Turn-in XP overlay | gold turn-in segment on the XP bar, with its upgrade lines | on — "Turn-in XP overlay" |
 | Off-spec hints | tooltip and roll lines for a chosen second spec | off — `/mp offspec` |
 

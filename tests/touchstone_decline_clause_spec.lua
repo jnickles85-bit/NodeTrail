@@ -382,7 +382,7 @@ do
     -- The arbitrated surface words a sidegrade with the model's WORD and its own
     -- short sentence (pack rendering, unchanged by this card); what matters here is
     -- that the row is answered rather than declined, and that no clause follows.
-    check(head ~= nil and head:find("Sidegrade", 1, true) == 1,
+    check(head ~= nil and head:find("Not an upgrade", 1, true) == 1,
       "the arbitrated row leads with the model's word (got " .. tostring(head) .. ")")
     check(head ~= nil and head:find("throughput not judged", 1, true) == nil,
       "and NO decline clause (got " .. tostring(head) .. ")")

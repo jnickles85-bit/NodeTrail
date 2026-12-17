@@ -529,7 +529,6 @@ ChestAdvisor._markKind = function(link)
 	local row = ChestAdvisor._judgement(link)
 	if row == nil then return nil end
 	if row.verdict == "UPGRADE" then return "arrow" end
-	if row.verdict == TRADE_OFF_VERDICT then return "chip" end
 	return nil
 end
 
@@ -585,11 +584,6 @@ local MARKER_MAX = 64        -- cap on concurrent markers
 -- "unify" the two: same silhouette means "upgrade" to the eye.
 -- The chip's colour is the One Ledger trade-off colour (audit C2); its alpha is
 -- the chip's own.
-local TRADEOFF_R, TRADEOFF_G, TRADEOFF_B, TRADEOFF_A = (function()
-	local c = ChestAdvisor._verdictColour("tradeoff")
-	return c[1], c[2], c[3], 0.9
-end)()
-local TRADEOFF_SIZE = 12
 
 -- ---- E3 (t_1f22bc67): the scan is slot-driven across the nine armour slots --
 --
@@ -1347,7 +1341,7 @@ ChestAdvisor.GEAR_SPECS = {
 	WARRIOR = {
 		{ key = "arms", name = "Arms",        role = "DAMAGER", weightsKey = "arms", orderWord = "melee" },
 		{ key = "fury", name = "Fury",        role = "DAMAGER", weightsKey = "fury", orderWord = "melee" },
-		{ key = "prot", name = "Protection (Balanced)",  role = "TANK", weightsKey = "prot",
+		{ key = "prot", name = "Protection",  role = "TANK", weightsKey = "prot",
 		  talentName = "Protection", orderWord = "melee" },
 		{ key = "prot_defensive", name = "Protection (Defensive)", role = "TANK",
 		  weightsKey = "prot_defensive", orderWord = "melee" },
@@ -1356,7 +1350,7 @@ ChestAdvisor.GEAR_SPECS = {
 	},
 	PALADIN = {
 		{ key = "holy", name = "Holy",        role = "HEALER",  weightsKey = "holy", orderWord = "spell" },
-		{ key = "prot", name = "Protection (Balanced)",  role = "TANK", weightsKey = "prot",
+		{ key = "prot", name = "Protection",  role = "TANK", weightsKey = "prot",
 		  talentName = "Protection", orderWord = "spell" },
 		{ key = "prot_defensive", name = "Protection (Defensive)", role = "TANK",
 		  weightsKey = "prot_defensive", orderWord = "spell" },
@@ -2385,6 +2379,35 @@ ChestAdvisor._spec = function()
 	}
 end
 
+--- S4 (card t_d7cf1998, D15): the weights line the Upgrades panel prints.
+--- Defined after buildSpec for the same local-order reason as `_spec` above.
+--- Always a string, never nil, never errors.
+ChestAdvisor.weightsLine = function()
+	local ctx = "leveling"
+	do
+		local okC, c = pcall(contextWord)
+		if okC and type(c) == "string" and c ~= "" then ctx = c end
+	end
+	local DOT = "\194\183"
+	local fallback = "Weights: priority ladder " .. DOT .. " " .. ctx
+	local okS, spec = pcall(buildSpec)
+	if not okS or type(spec) ~= "table" then return fallback end
+	local V = Verdict
+	local TA = type(V) == "table" and V.tankAuthority or nil
+	local w = nil
+	if type(TA) == "table" and type(TA.weightsFor) == "function" then
+		local okW, res = pcall(TA.weightsFor, spec)
+		if okW and type(res) == "table" then w = res end
+	end
+	if w == nil or type(w.bracket) ~= "string" or w.bracket == "" then
+		return fallback
+	end
+	local entry = POSTURE_BY_WORD[postureWord()]
+	local label = type(entry) == "table" and entry.label or "Balanced"
+	return "Weights: level " .. w.bracket .. " " .. DOT .. " " .. ctx
+		.. " " .. DOT .. " posture " .. label
+end
+
 -- ---- Tooltip surface (card t_ed71a583) ---------------------------------------
 --
 -- WHY THIS EXISTS. The addon computes a verdict and a reason for every in-scope
@@ -2473,17 +2496,11 @@ local TOOLTIP_UI = {
 		-- The bag walk records the kind where the off-hand gate's G0
 		-- decline lands (offHandGateVerdict below).
 		BLOCKED     = "Blocked",
-		-- Card t_3a744b4a: two DISPLAY words, not two new tokens. A weighted
-		-- row is still NOT_UPGRADE; which of these the player sees comes from
-		-- the sign of the weighted total. They live in this closed table so the
-		-- duplicate guard (tooltipHasOurLine) recognises them as our own line.
-		DOWNGRADE   = "Downgrade",
-		NO_CHANGE   = "No change",
 	},
 	detailDefault = "full",
 	details = { full = true, compact = true, upgrades = true },
 }
-TOOLTIP_UI.words[TRADE_OFF_VERDICT] = "Trade-off"
+TOOLTIP_UI.words[TRADE_OFF_VERDICT] = "Not an upgrade"
 
 function TOOLTIP_UI.word(v)
 	if type(v) ~= "string" then return "Can't judge" end
@@ -2580,7 +2597,7 @@ end
 -- non-answers are suppressed (the card's "no line on not-upgrades / can't-judge").
 function TOOLTIP_UI.worthALine(row)
 	if type(row) ~= "table" then return false end
-	return row.verdict == "UPGRADE" or row.verdict == TRADE_OFF_VERDICT
+	return row.verdict == "UPGRADE"
 end
 
 -- ---- STEP 3 C7 (card t_8e171c28): THE ARBITRATED SURFACE ---------------------
@@ -2612,28 +2629,10 @@ end
 -- applied that rule: `arb.survivalVerdict` is "candidate", "equipped" or nil,
 -- and the reason line was rewritten to match before it reached this renderer.
 -- This renderer only prints it.
-TOOLTIP_UI.words.SIDEGRADE = "Sidegrade"
-
---- The player word for a ROW, arbitration-aware: a Sidegrade reads "Sidegrade",
---- everything else reads through the one words table. Used by the item tooltip
---- and both mark hovers so the three surfaces cannot drift.
+--- The player word for a ROW: the one words table (S4 retires the
+--- arbitration override — a SIDEGRADE reads "Not an upgrade").
 function TOOLTIP_UI.wordFor(row)
-	if type(row) == "table" and type(row.arbitration) == "table"
-		and row.arbitration.state == "SIDEGRADE" then
-		return TOOLTIP_UI.words.SIDEGRADE
-	end
 	return TOOLTIP_UI.word(type(row) == "table" and row.verdict or row)
-end
-
---- The parenthetical a mark hover puts after the word. A Sidegrade says what it
---- is (inside the band) instead of promising the ordinal trade-off's "your
---- call" on a pair the model actually answered.
-function TOOLTIP_UI.tradeOffTail(row)
-	if type(row) == "table" and type(row.arbitration) == "table"
-		and row.arbitration.state == "SIDEGRADE" then
-		return " (inside the band either way — your call)"
-	end
-	return " (better on some stats, worse on others — your call)"
 end
 
 --- The player word for a STORED disagreement-log entry (card t_baea7949). A log
@@ -2758,7 +2757,7 @@ function TOOLTIP_UI.arbitratedLines(row, showDetail, note)
 	elseif arb.state == "NOT_UPGRADE" then
 		word, esc, colour = TOOLTIP_UI.words.NOT_UPGRADE, TOOLTIP_GREY, "grey"
 	elseif arb.state == "SIDEGRADE" then
-		word, esc, colour = TOOLTIP_UI.words.SIDEGRADE, TOOLTIP_AMBER, "amber"
+		word, esc, colour = TOOLTIP_UI.words.NOT_UPGRADE, TOOLTIP_GREY, "grey"
 	else
 		-- A state this renderer has no word for is not an arbitration it can
 		-- speak: answer nil and let the caller fall through. Never invent one.
@@ -3234,6 +3233,11 @@ function TOOLTIP_UI.displayReason(row)
 	if row.verdict == "BLOCKED" then return blockedText(row) end
 	if eligibilitySuppressed(row) then return "eligibility unconfirmed" end
 	local reason = type(row.reason) == "string" and row.reason or ""
+	-- S4 D14: stored legacy bytes are kept; the display strips a retired
+	-- lead-in (display only).
+	reason = reason:gsub("^%s*upgrade:%s*", "")
+		:gsub("^%s*[Tt]rade%-off:%s*", "")
+		:gsub("^%s*[Tt]rade%-off —%s*", "")
 	if TOOLTIP_UI.spiritUnmeasured(row) then return reason end
 	return reason .. TOOLTIP_UI.declineClause(row)
 end
@@ -3317,11 +3321,10 @@ function TOOLTIP_UI.rowText(row)
 		-- driving term are the decider — the arbitrated tooltip line's
 		-- own grammar, read off the same fields.
 		if arb.state == "SIDEGRADE" then
-			headline = "Sidegrade — " .. TOOLTIP_UI.contextLabel(arb.context)
+			headline = TOOLTIP_UI.contextLabel(arb.context)
 				.. ", too close to call on output."
 		elseif arb.state == "UPGRADE" or arb.state == "NOT_UPGRADE" then
-			headline = TOOLTIP_UI.word(arb.state) .. " — "
-				.. TOOLTIP_UI.contextLabel(arb.context)
+			headline = TOOLTIP_UI.contextLabel(arb.context)
 				.. ", decided by " .. TOOLTIP_UI.drivingPhrase(arb.driving) .. "."
 		end
 		-- A state with no word falls through to the ordinal fields,
@@ -3371,7 +3374,7 @@ function TOOLTIP_UI.rowText(row)
 				or rowLabel(d.gainWord)
 			local ll = type(d.lossLabel) == "string" and d.lossLabel
 				or rowLabel(d.lossWord)
-			headline = "Trade-off: +" .. rowAmt(d.gain) .. " " .. gl
+			headline = "+" .. rowAmt(d.gain) .. " " .. gl
 				.. " doesn't outweigh " .. ROW_MINUS .. rowAmt(d.loss)
 				.. " " .. ll .. "."
 		end
@@ -3381,7 +3384,7 @@ function TOOLTIP_UI.rowText(row)
 		local d = j.mirrorUpgraded
 		local gp, lp = rowPct(d.gain, d.gainPool), rowPct(d.loss, d.pool)
 		if gp ~= nil and lp ~= nil then
-			headline = "Upgrade: +" .. rowAmt(d.gain) .. " "
+			headline = "+" .. rowAmt(d.gain) .. " "
 				.. rowLabel(d.gainWord) .. " (" .. gp .. "% of your "
 				.. rowAmt(d.gainPool) .. ") outweighs the " .. rowAmt(d.loss)
 				.. " " .. rowLabel(d.word) .. " (" .. lp .. "% of "
@@ -3415,7 +3418,7 @@ function TOOLTIP_UI.rowText(row)
 				end
 				bits[#bits + 1] = bit
 			end
-			headline = "Upgrade: weapon +" .. rowAmt(d.dpsPct)
+			headline = "weapon +" .. rowAmt(d.dpsPct)
 				.. "% outweighs " .. table.concat(bits, ", ") .. "."
 			headlineHasTrade = tradeText ~= nil
 		end
@@ -3425,7 +3428,7 @@ function TOOLTIP_UI.rowText(row)
 		local d = j.mirrorFenced
 		local lp = rowPct(d.loss, d.pool)
 		if lp ~= nil then
-			headline = "Trade-off: +" .. rowAmt(d.gain) .. " "
+			headline = "+" .. rowAmt(d.gain) .. " "
 				.. rowLabel(d.gainWord) .. " against " .. ROW_MINUS
 				.. rowAmt(d.loss) .. " " .. rowLabel(d.word)
 				.. " — too close for the top-stat rule to settle."
@@ -3435,19 +3438,17 @@ function TOOLTIP_UI.rowText(row)
 		end
 	end
 	if headline == nil and type(row.tiebreak) == "string" and row.tiebreak ~= "" then
-		local word = (v == "UPGRADE") and TOOLTIP_UI.words.UPGRADE
-			or TOOLTIP_UI.words.NOT_UPGRADE
-		headline = word .. ": decided by the tiebreaker (" .. row.tiebreak .. ")."
+		headline = "decided by the tiebreaker (" .. row.tiebreak .. ")."
 	end
 	if headline == nil and type(row.weighted) == "number" then
 		local num = (Verdict and type(Verdict.numText) == "function")
 			and Verdict.numText(row.weighted) or tostring(row.weighted)
 		if v == "UPGRADE" then
-			headline = "Upgrade: ahead on the weighted total (" .. num .. ")."
+			headline = "ahead on the weighted total (" .. num .. ")."
 		elseif row.weighted < 0 then
-			headline = "Not an upgrade: behind on the weighted total (" .. num .. ")."
+			headline = "behind on the weighted total (" .. num .. ")."
 		else
-			headline = "No change: the weighted total is level (" .. num .. ")."
+			headline = "the weighted total is level (" .. num .. ")."
 		end
 	end
 	local decidedBy = (j ~= nil and j.decidedBy) or row.decidedBy
@@ -3455,23 +3456,24 @@ function TOOLTIP_UI.rowText(row)
 	if headline == nil then
 		if v == "UPGRADE" then
 			if decidedBy ~= nil then
-				headline = "Upgrade: decided by " .. rowLabel(decidedBy) .. "."
+				headline = "decided by " .. rowLabel(decidedBy) .. "."
 			elseif gainsText ~= nil then
-				headline = "Upgrade: " .. gainsText .. "."
+				headline = gainsText .. "."
 			end
 		elseif v == "NOT_UPGRADE" then
 			if orderOutcome == "no change" then
-				headline = "No change: nothing ranked moves either way."
+				headline = "nothing ranked moves either way."
 			elseif decidedBy ~= nil then
-				headline = "Not an upgrade: decided by " .. rowLabel(decidedBy) .. "."
+				headline = "decided by " .. rowLabel(decidedBy) .. "."
 			end
 		elseif v == TRADE_OFF_VERDICT or v == "TRADE_OFF" then
 			local tot = (j ~= nil and j.tradeOffText) or row.tradeOffText
 			if tradeText ~= nil then
-				headline = "Trade-off: " .. tradeText .. " — your call."
+				headline = tradeText .. "."
 				headlineHasTrade = true
 			elseif type(tot) == "string" and tot ~= "" then
-				headline = tot .. " — your call."
+				tot = tot:gsub("^%s*[Tt]rade%-off:%s*", ""):gsub("^%s*[Tt]rade%-off —%s*", "")
+				headline = tot .. "."
 			end
 		end
 	end
@@ -5158,13 +5160,6 @@ function TOOLTIP_UI.weighted(row, order, profile)
 	-- sentence (e.g. "decided by Hit (below 9% cap)").
 	if type(row.decidedBy) == "string" and row.decidedBy ~= "" then
 		word = TOOLTIP_UI.word(row.verdict)
-		if row.verdict == "NOT_UPGRADE" then
-			if row.orderOutcome == "no change" then
-				word = TOOLTIP_UI.words.NO_CHANGE
-			else
-				word = TOOLTIP_UI.words.DOWNGRADE
-			end
-		end
 		if row.verdict == "NOT_UPGRADE" and row.orderOutcome == "no change" then
 			head = "no change" .. (vs or "") .. (profileLabel or "")
 		else
@@ -5183,7 +5178,9 @@ function TOOLTIP_UI.weighted(row, order, profile)
 		-- decided-by line in the head, so a screenshot stays diagnosable.
 		if (row.verdict == TRADE_OFF_VERDICT or row.verdict == "TRADE_OFF")
 			and type(row.tradeOffText) == "string" and row.tradeOffText ~= "" then
-			word = row.tradeOffText
+			local tot = row.tradeOffText:gsub("^%s*[Tt]rade%-off:%s*", "")
+				:gsub("^%s*[Tt]rade%-off —%s*", "")
+			head = tot .. " — " .. head
 		end
 		if type(row.caveat) == "string" and row.caveat ~= "" then
 			head = head .. " — " .. row.caveat
@@ -5209,10 +5206,6 @@ function TOOLTIP_UI.weighted(row, order, profile)
 			and Verdict.numText(total) or tostring(total)
 		head = "weighted " .. number .. (vs or "") .. (profileLabel or "")
 		word = TOOLTIP_UI.word(row.verdict)
-		if row.verdict == "NOT_UPGRADE" then
-			if total < 0 then word = TOOLTIP_UI.words.DOWNGRADE
-			else word = TOOLTIP_UI.words.NO_CHANGE end
-		end
 	end
 	end
 	local detail = nil
@@ -5252,13 +5245,11 @@ local function pairAltLine(row, order, profile)
 	local alt = row.pairAlt
 	if type(alt) ~= "table" or type(alt.wornLink) ~= "string" then return nil end
 	local word = TOOLTIP_UI.word(alt.verdict)
-	if alt.verdict == "NOT_UPGRADE" and alt.orderOutcome == "no change" then
-		word = TOOLTIP_UI.words.NO_CHANGE
-	elseif alt.verdict == TRADE_OFF_VERDICT
-		and type(alt.tradeOffText) == "string" and alt.tradeOffText ~= "" then
-		word = alt.tradeOffText
-	end
 	local bits = { word .. " vs " .. itemNameOf(alt.wornLink) }
+	if alt.verdict == TRADE_OFF_VERDICT
+		and type(alt.tradeOffText) == "string" and alt.tradeOffText ~= "" then
+		bits[#bits + 1] = alt.tradeOffText
+	end
 	if type(alt.decidedBy) == "string" and alt.decidedBy ~= "" then
 		bits[#bits + 1] = "decided by " .. alt.decidedBy
 	end
@@ -5351,8 +5342,6 @@ local function verdictLines(row, order, profile)
 		local colour = "grey"
 		if row.verdict == "UPGRADE" then
 			esc, colour = TOOLTIP_GREEN, "green"
-		elseif row.verdict == TRADE_OFF_VERDICT then
-			esc, colour = TOOLTIP_AMBER, "amber"
 		end
 		-- Card t_6f0c7eaf: the engine's disclosure clause rides the WEIGHTED
 		-- headline too. `disclosureClause` is StatForge's own splitter — it splits
@@ -5430,7 +5419,8 @@ local function verdictLines(row, order, profile)
 			or "better on some stats, worse on others"
 		local fallback, rawBase = fallbackSentence(rawReason)
 		local sentence, clause = disclosureClause(rawBase)
-		local reason = sentence:gsub("^%s*trade%-off:%s*", ""):gsub("%s*%b()%s*$", "")
+		local reason = sentence:gsub("^%s*[Tt]rade%-off:%s*", "")
+			:gsub("^%s*[Tt]rade%-off —%s*", ""):gsub("%s*%b()%s*$", "")
 		local detail = nil
 		if type(row.chestWornLines) == "table" and #row.chestWornLines > 0
 			and Verdict and type(Verdict.statTable) == "function"
@@ -5455,10 +5445,10 @@ local function verdictLines(row, order, profile)
 		-- in Compact — and a row the model never saw adds nothing here.
 		local decline = (setting ~= "compact") and TOOLTIP_UI.declineClause(row) or ""
 		out[#out + 1] = {
-			text = TOOLTIP_AMBER .. TOOLTIP_PREFIX .. TOOLTIP_UI.word(row.verdict)
+			text = TOOLTIP_GREY .. TOOLTIP_PREFIX .. TOOLTIP_UI.word(row.verdict)
 				.. " — " .. reason .. TOOLTIP_UI.foldTail(clause) .. decline
 				.. fallback,
-			colour = "amber",
+			colour = "grey",
 		}
 		if detail and showDetail then
 			out[#out + 1] = { text = TOOLTIP_GREY .. detail, colour = "grey" }
@@ -5861,7 +5851,7 @@ end
 -- arrow and on the trade-off chip. Exotic symbols become missing-glyph
 -- squares in this client's font (the fontstring-marker bug), so the two
 -- shapes are "+" and "^".
-ChestAdvisor.markerGlyphs = { upgrade = "+", tradeoff = "^" }
+ChestAdvisor.markerGlyphs = { upgrade = "+" }
 
 function ChestAdvisor._glyphsOn()
 	local db = rawget(_G, "ChestAdvisorDB")
@@ -5953,7 +5943,7 @@ local function makeMarker(index, link, verdict, reason, roleLabel, slotWordText,
 	-- this scan ("arrow" for UPGRADE, "chip" for TRADE_OFF). Set from the
 	-- verdict, and clearMarkers drops it again so a reused frame can never keep
 	-- a stale kind.
-	f.__kind     = (verdict == TRADE_OFF_VERDICT) and "chip" or "arrow"
+	f.__kind     = "arrow"
 	f.__verdict  = verdict
 	f.__reason   = reason
 	f.__role     = roleLabel
@@ -6079,10 +6069,7 @@ local function installOnEnter(btn)
 					-- Card t_8e171c28: the word is asked of the ROW (wordFor /
 					-- tradeOffTail), so an arbitrated Sidegrade is not described
 					-- on this surface as the ordinal trade-off it is not.
-					if d.verdict == TRADE_OFF_VERDICT then
-						explainLine(tip, TOOLTIP_PREFIX .. TOOLTIP_UI.wordFor(d)
-							.. TOOLTIP_UI.tradeOffTail(d))
-					elseif d.verdict == "UPGRADE" then
+					if d.verdict == "UPGRADE" then
 						explainLine(tip, TOOLTIP_PREFIX .. TOOLTIP_UI.wordFor(d)
 							.. " (this " .. slotWordText .. " beats what you have)")
 					else
@@ -6279,50 +6266,22 @@ local function anchorMarker(f, bag, slot, link, slotWordText)
 		-- both at once.
 		local chip = (type(button.ChestAdvisorChipTexture) == "table")
 			and button.ChestAdvisorChipTexture or nil
-		local isTradeOff = (f.__verdict == TRADE_OFF_VERDICT)
 		local marks = marksModule()
 		local arrowFrame = nil
-		if isTradeOff then
-			if not chip then
-				chip = button:CreateTexture(nil, "OVERLAY", nil, 7)
-				button.ChestAdvisorChipTexture = chip
-			end
-			-- One anchor. SetPoint adds an anchor; without clearing, a cell
-			-- that flips marks keeps both and the texture stretches.
-			if type(chip.ClearAllPoints) == "function" then
-				pcall(chip.ClearAllPoints, chip)
-			end
-			-- The chip: a plain solid square, NO texture file (the card
-			-- forbids new art). SetColorTexture is the zero-asset route.
-			if type(chip.SetColorTexture) == "function" then
-				chip:SetColorTexture(TRADEOFF_R, TRADEOFF_G, TRADEOFF_B, TRADEOFF_A)
-			end
-			chip:SetSize(TRADEOFF_SIZE, TRADEOFF_SIZE)
-			chip:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 1)
-			if type(chip.SetShown) == "function" then
-				pcall(chip.SetShown, chip, true)
-			end
-			-- A chip cell never carries an arrow.
-			if marks then marks.Detach(button) end
-			f.__arrow = chip
-			button.ChestAdvisorUpgradeMarker = chip
-		else
-			-- An arrow cell: hide any chip a previous scan left here, then ask
-			-- the mark module for the arrow. With the bagMark toggle OFF the
-			-- arrow is simply not drawn — and nothing else about the cell
-			-- changes (the chip is not an arrow, and neither are the hover and
-			-- the tooltip).
-			if chip and type(chip.SetShown) == "function" then
-				pcall(chip.SetShown, chip, false)
-			end
-			if marks and ChestAdvisor._bagMarkOn() then
-				arrowFrame = marks.Attach(button)
-			elseif marks then
-				marks.Detach(button)
-			end
-			f.__arrow = arrowFrame
-			button.ChestAdvisorUpgradeMarker = arrowFrame or chip
+		-- S4 (card t_d7cf1998): only UPGRADE is marked. Hide any chip a
+		-- previous scan left here (defensive teardown), then ask the mark
+		-- module for the arrow. With the bagMark toggle OFF the arrow is
+		-- simply not drawn.
+		if chip and type(chip.SetShown) == "function" then
+			pcall(chip.SetShown, chip, false)
 		end
+		if marks and ChestAdvisor._bagMarkOn() then
+			arrowFrame = marks.Attach(button)
+		elseif marks then
+			marks.Detach(button)
+		end
+		f.__arrow = arrowFrame
+		button.ChestAdvisorUpgradeMarker = arrowFrame or chip
 		-- Bookkeeping (pool-frame side): which cell this frame's arrow lives
 		-- on. §5b's frame carries no parent/anchor, so the (frame -> cell)
 		-- pairing — the "each marker pins to its OWN slot" contract the B
@@ -6360,7 +6319,7 @@ local function anchorMarker(f, bag, slot, link, slotWordText)
 		if type(f.__arrow) == "table" and type(f.__arrow.SetShown) == "function" then
 			pcall(f.__arrow.SetShown, f.__arrow, true)
 		end
-		ChestAdvisor._paintGlyph(button, isTradeOff and "tradeoff" or "upgrade", f.__arrow)
+		ChestAdvisor._paintGlyph(button, "upgrade", f.__arrow)
 		f:SetShown(true)
 		diag = "anchored to: " .. tostring(button.name or button)
 		-- Register in activeMarkers AFTER the anchor decision, so a marker
@@ -7041,7 +7000,6 @@ local questRefreshGen = 0
 local questRefreshed = 0            -- refreshes that ran with the UI shown (test/diag)
 local questWalked = 0               -- reward buttons examined in the last refresh
 local questUpgrades = 0             -- markers anchored in the last refresh
-local questTradeoffs = 0            -- TRADE_OFF chips anchored in the last refresh
 local questNoMark = 0               -- rows that produced no mark in the last refresh
 local questCoinIndex = nil          -- reward index the coin was drawn on, or nil (test/diag)
 local questCoinCandidates = 0       -- CHOICE rows that carried a numeric sellPrice (test/diag)
@@ -7868,7 +7826,7 @@ local function makeQuestMarker(index, link, verdict, reason, roleLabel, arbitrat
 	-- Card t_89440dfa: "arrow" for UPGRADE, "chip" for TRADE_OFF — the same two
 	-- marks the bag surface draws, from the same verdict. Set from the verdict
 	-- so a pooled/reused frame can never keep a stale kind.
-	f.__kind = (verdict == TRADE_OFF_VERDICT) and "chip" or "arrow"
+	f.__kind = "arrow"
 	f.__verdict = verdict
 	f.__reason = reason
 	f.__role = roleLabel
@@ -7936,10 +7894,7 @@ local function installQuestHover(button)
 			-- SAME player-word table, so the quest hover cannot drift either.
 			-- Card t_8e171c28: arbitration-aware wording, the same two helpers
 			-- the bag hover uses — one vocabulary across all three surfaces.
-			if d.verdict == TRADE_OFF_VERDICT then
-				explainLine(tip, TOOLTIP_PREFIX .. TOOLTIP_UI.wordFor(d)
-					.. TOOLTIP_UI.tradeOffTail(d))
-			elseif d.verdict == "UPGRADE" then
+			if d.verdict == "UPGRADE" then
 				explainLine(tip, TOOLTIP_PREFIX .. TOOLTIP_UI.wordFor(d) .. " (this "
 					.. tostring(d.slotWord or "slot") .. " beats what you have)")
 			else
@@ -7977,47 +7932,20 @@ local function anchorQuestMarker(f, button, link, slotWordText)
 	-- keeps its meaning as "the mark on this button" for both shapes.
 	local chip = (type(button.ChestAdvisorChipTexture) == "table")
 		and button.ChestAdvisorChipTexture or nil
-	local isTradeOff = (f.__verdict == TRADE_OFF_VERDICT)
 	local marks = marksModule()
 	local arrowFrame = nil
-	if isTradeOff then
-		if not chip then
-			chip = button:CreateTexture(nil, "OVERLAY", nil, 7)
-			button.ChestAdvisorChipTexture = chip
-		end
-		-- Same reuse bug as the bag marker: clear the previous anchor before
-		-- the chip re-anchors it.
-		if type(chip.ClearAllPoints) == "function" then
-			pcall(chip.ClearAllPoints, chip)
-		end
-		if type(chip.SetColorTexture) == "function" then
-			chip:SetColorTexture(TRADEOFF_R, TRADEOFF_G, TRADEOFF_B, TRADEOFF_A)
-		end
-		chip:SetSize(TRADEOFF_SIZE, TRADEOFF_SIZE)
-		chip:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 1)
-		if type(chip.SetShown) == "function" then
-			pcall(chip.SetShown, chip, true)
-		end
-		if marks then marks.Detach(button) end
-		f.__arrow = chip
-		button.ChestAdvisorUpgradeMarker = chip
-	else
-		-- Card t_ee6dec52: the quest reward carries the SAME green-up mark the
-		-- bags do — the mark module's frame, same §10 geometry, same shared
-		-- clock — so a reward and a bag cell cannot bob apart or size apart.
-		-- The judgement behind it is unchanged (judgeQuestReward already ran
-		-- the comparator AND the usability gate); this is presentation only.
-		if chip and type(chip.SetShown) == "function" then
-			pcall(chip.SetShown, chip, false)
-		end
-		if marks and ChestAdvisor._bagMarkOn() then
-			arrowFrame = marks.Attach(button)
-		elseif marks then
-			marks.Detach(button)
-		end
-		f.__arrow = arrowFrame
-		button.ChestAdvisorUpgradeMarker = arrowFrame or chip
+	-- S4 (card t_d7cf1998): the quest reward carries the green-up arrow and
+	-- nothing else. Hide any chip a previous scan left here.
+	if chip and type(chip.SetShown) == "function" then
+		pcall(chip.SetShown, chip, false)
 	end
+	if marks and ChestAdvisor._bagMarkOn() then
+		arrowFrame = marks.Attach(button)
+	elseif marks then
+		marks.Detach(button)
+	end
+	f.__arrow = arrowFrame
+	button.ChestAdvisorUpgradeMarker = arrowFrame or chip
 	f.__button = button
 	button.__chestAdvisorQuestData = {
 		link = link, verdict = f.__verdict, reason = f.__reason, role = f.__role,
@@ -8027,7 +7955,7 @@ local function anchorQuestMarker(f, button, link, slotWordText)
 	if type(f.__arrow) == "table" and type(f.__arrow.SetShown) == "function" then
 		pcall(f.__arrow.SetShown, f.__arrow, true)
 	end
-	ChestAdvisor._paintGlyph(button, isTradeOff and "tradeoff" or "upgrade", f.__arrow)
+	ChestAdvisor._paintGlyph(button, "upgrade", f.__arrow)
 	f:SetShown(true)
 	questActiveMarkers[link] = true
 	f.__anchorDiag = "anchored to reward button"
@@ -8088,7 +8016,7 @@ end
 -- one pass: the coin is decided from the SAME rows the arrows were judged on.
 local function refreshQuestMarkers()
 	clearQuestMarkers()
-	questWalked, questUpgrades, questTradeoffs, questNoMark = 0, 0, 0, 0
+	questWalked, questUpgrades, questNoMark = 0, 0, 0
 	questCoinCandidates = 0
 	-- AC-F: nothing is created while the reward UI is not showing.
 	if not questRewardUIshown() then return false end
@@ -8151,18 +8079,14 @@ local function refreshQuestMarkers()
 				-- that gates the coin stays the UPGRADE count only (ruling: the
 				-- coin's rule is "no row is UPGRADE", a trade-off does not block
 				-- it); trade-offs get their own counter for the diag.
-				if v == "UPGRADE" or v == TRADE_OFF_VERDICT then
+				if v == "UPGRADE" then
 					if questMarkerNext < QUEST_MARKER_MAX then
 						questMarkerNext = questMarkerNext + 1
 						local f = makeQuestMarker(questMarkerNext, link, v, reason,
 							spec and spec.role or "class",
 							type(qrow) == "table" and qrow.arbitration or nil)
 						anchorQuestMarker(f, button, link, slotWord(wornSlotFor(loc)))
-						if v == "UPGRADE" then
-							questUpgrades = questUpgrades + 1
-						else
-							questTradeoffs = questTradeoffs + 1
-						end
+						questUpgrades = questUpgrades + 1
 					end
 				else
 					questNoMark = questNoMark + 1
@@ -8337,9 +8261,6 @@ ChestAdvisor.questState = function()
 		refreshed = questRefreshed,
 		walked = questWalked,
 		upgrades = questUpgrades,
-		-- Card t_89440dfa: the third outcome's own count, beside the arrow count
-		-- it is often confused with. A reader asking "why two marks?" needs both.
-		tradeoffs = questTradeoffs,
 		noMark = questNoMark,
 		visible = questRewardUIshown(),
 		-- Card t_8d653c12: the vendor coin's own state, reported alongside the
@@ -11360,7 +11281,7 @@ ChestAdvisor.scan = function()
 								-- verdicts[link].slotWord was written a few lines
 								-- above from this row's own invSlot.
 								local slotWordText = slotWord(invSlot)
-								local markVerdict = (markKind == "chip") and TRADE_OFF_VERDICT or "UPGRADE"
+								local markVerdict = "UPGRADE"
 								local f = makeMarker(markerNext, link, markVerdict, reason, roleLabel, slotWordText, diagRow.arbitration)
 								local anchored = anchorMarker(f, bag, slot, link, slotWordText)
 								-- Attach the anchor diagnostic to the verdict so
@@ -11851,7 +11772,7 @@ local function helpText()
 		.. "  /ts opens the window (aliases: /up = /upgrade = /chestadvice = /ts)\n"
 		.. "  /ts help       this help\n"
 		.. "  /ts scale <0.5-1.5>  window scale (also the Settings slider; saved across /reload)\n"
-		.. "  A green arrow marks an upgrade. An amber square marks a trade-off (better on some stats, worse on others). On the character sheet the arrow means a bag item is an upgrade for that slot.\n"
+		.. "  A green arrow marks an upgrade. Nothing is marked when an item is not an upgrade. On the character sheet the arrow means a bag item is an upgrade for that slot.\n"
 		.. "  /up role <r>   record the focus role for a hybrid class (melee||spell; when unset, Auto follows your talents)\n"
 		.. "  /up role clear clear the recorded role for this class\n"
 		.. "  /up spec [key||name||auto]  which spec Touchstone scores gear for (overrides talents and /up role; auto follows talents)\n"
@@ -11871,7 +11792,7 @@ local function helpText()
 		.. "  /up reset      restore the display defaults (tooltip detail, tooltip line, toast, markers) and clear a chosen Gear-for spec (back to Auto); does not clear /up role or the log\n"
 		.. "  /up log        list the disagreement log — items you equipped that Touchstone did not call an upgrade (persisted; last 50)\n"
 		.. "  /up log clear  empty the disagreement log\n"
-		.. "  /up rescan     re-scan your bags now — the marks are drawn from a fresh read (an upgrade, a trade-off, or no mark)\n"
+		.. "  /up rescan     re-scan your bags now — the marks are drawn from a fresh read (an upgrade, or no mark)\n"
 		.. "  /up diag       write a SavedVariables + global diag record, print rows + walk ledger to chat"
 end
 
@@ -12592,7 +12513,6 @@ local function cmdDiag()
 				.. " | markers shown: " .. tostring(qs.shown)
 				.. " | last refresh walked: " .. tostring(qs.walked)
 				.. " | upgrades marked: " .. tostring(qs.upgrades)
-				.. " | trade-off chips: " .. tostring(qs.tradeoffs)
 				.. " | no-mark rows: " .. tostring(qs.noMark)
 				.. " | refreshes: " .. tostring(qs.refreshed)
 				-- Card t_8d653c12: the vendor coin. `coin` is the reward index

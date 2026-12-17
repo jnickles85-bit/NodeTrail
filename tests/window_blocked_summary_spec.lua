@@ -3,9 +3,11 @@
 -- The vendored advisor's scan-world spec (upgrades_view_fixes_spec)
 -- pins the Blocked KIND at its source. This spec pins the other half of
 -- Jeremy's Dec 5, 2026 ask, in the pack's own window: the single
--- counting source (W.Summary) carries Blocked as its own bucket, the
--- four stat tiles stay four (Can't judge does NOT absorb Blocked), and
--- a tile click drives the Upgrades filter the label then names. It
+-- counting source (W.Summary) carries Blocked as its own bucket (and adds
+-- notUpgrade = tradeoff + refused, S4), the three stat tiles stay three
+-- (Can't judge does NOT absorb Blocked; TRADE_OFF and NOT_UPGRADE share the
+-- Not-an-upgrade tile), and a tile click drives the Upgrades filter the label
+-- then names. It
 -- also pins the row cap where the pack renders it: a long detail is
 -- trimmed on the card to keep headline + detail within 3 lines, while
 -- the row's stored detail keeps the full text.
@@ -105,32 +107,35 @@ if s then
 	check(s.refused == 1, "summary refused excludes Blocked (got " .. tostring(s.refused) .. ")")
 	check(s.unknown == 1, "summary can't-judge excludes Blocked (got " .. tostring(s.unknown) .. ")")
 	check(s.blocked == 1, "summary carries Blocked as its own bucket (got " .. tostring(s.blocked) .. ")")
+	check(s.notUpgrade == 2, "summary notUpgrade = tradeoff + refused (S4, got "
+		.. tostring(s.notUpgrade) .. ")")
 	check(s.upgrade + s.tradeoff + s.refused + s.unknown + s.blocked == s.total,
 		"the five buckets add up to the total — nothing double-counted, nothing dropped")
 end
 
--- ── The tiles: still four, fed honestly ────────────────────────────────
+-- ── The tiles: three, fed honestly (S4) ────────────────────────────────
 check(W.Frame() ~= nil, "the window frame is created")
 W.Open("touchstone")
 local chrome = SF.Chrome()
-check(type(chrome.tileList) == "table" and #chrome.tileList == 4,
-	"exactly four stat tiles — no fifth tile for Blocked")
-if type(chrome.tileList) == "table" and #chrome.tileList == 4 then
+check(type(chrome.tileList) == "table" and #chrome.tileList == 3,
+	"exactly three stat tiles — no tile for Blocked")
+if type(chrome.tileList) == "table" and #chrome.tileList == 3 then
 	local tl = chrome.tileList
 	check(tl[1].count:GetText() == "1" and tl[1].of:GetText() == "of 5",
 		"upgrades tile reads 1 of 5 (got " .. tostring(tl[1].count:GetText())
 			.. " " .. tostring(tl[1].of:GetText()) .. ")")
-	check(tl[2].count:GetText() == "1" and tl[3].count:GetText() == "1",
-		"trade-offs and refused tiles read 1")
-	check(tl[4].count:GetText() == "1",
+	check(tl[2].count:GetText() == "2",
+		"Not an upgrade tile reads 2 — trade-off + refused (got "
+			.. tostring(tl[2].count:GetText()) .. ")")
+	check(tl[3].count:GetText() == "1",
 		"can't judge tile reads 1 — the blocked row is not in it (got "
-			.. tostring(tl[4].count:GetText()) .. ")")
+			.. tostring(tl[3].count:GetText()) .. ")")
 
 	-- A tile click sets the filter, and the button label follows.
-	local click = tl[4]:GetScript("OnClick")
+	local click = tl[3]:GetScript("OnClick")
 	check(type(click) == "function", "the can't judge tile is clickable")
 	if type(click) == "function" then
-		click(tl[4])
+		click(tl[3])
 		local st = SF.UpgradesTabState()
 		check(st.filter == "UNKNOWN", "tile click sets the can't-judge filter")
 		check(st.toggleLabel == "Showing: Can't judge",

@@ -170,7 +170,8 @@ for _, cx in ipairs({ "leveling", "dungeon" }) do
     .. tostring(d and d.decidedByLabel) .. ")")
   local row = rowOf(v, r, d, "Lilac Sash")
   local w = UI.weighted(row)
-  check(type(w) == "table" and w.head == HEAD_WANT,
+  check(type(w) == "table"
+    and w.head == "+Attack Power, +Stamina vs \226\136\146Intellect — " .. HEAD_WANT,
     "Jailer (" .. cx .. ") COMPOSED headline is annotated (got: "
     .. tostring(w and w.head) .. ")")
   local composed = w and (w.word .. " — " .. w.head) or ""

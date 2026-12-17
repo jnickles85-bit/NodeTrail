@@ -402,8 +402,8 @@ check(vCrit == "TRADE_OFF",
 check(type(wCrit) == "table" and wCrit.decidedBy == "Crit",
   "Arms still names Crit as the first differing tier (got " .. tostring(wCrit and wCrit.decidedBy) .. ")")
 check(type(rCrit) == "string" and rCrit:find("decided by Crit", 1, true)
-    and rCrit:find("Trade-off", 1, true) ~= nil,
-  "Arms names Crit and reads a Trade-off (got " .. tostring(rCrit) .. ")")
+    and rCrit:find("+Crit vs ", 1, true) ~= nil,
+  "Arms names Crit and reads as a trade-off naming both sides (got " .. tostring(rCrit) .. ")")
 
 -- ── Override precedence ────────────────────────────────────────────
 local function asClass(token, display, name, role)
@@ -436,8 +436,8 @@ check(chosen and chosen.clientRole == "TANK",
   "chosen Protection sets clientRole TANK (got " .. tostring(chosen and chosen.clientRole) .. ")")
 check(chosen and chosen.profileSource == "chosen",
   "chosen Protection is labelled (chosen)")
-check(chosen and chosen.profileLabel == "Protection (Balanced)",
-  "chosen Protection profileLabel is Protection (Balanced)")
+check(chosen and chosen.profileLabel == "Protection",
+  "chosen Protection profileLabel is Protection")
 -- /up role spell is still saved, but gearFor wins.
 ChestAdvisorDB.role.PALADIN = "spell"
 local still = ChestAdvisor.buildSpec()
@@ -544,8 +544,8 @@ local protOff = ChestAdvisor.readOffHandSpec()
 check(protOff and protOff.role == "TANK",
   "off-hand identity is TANK when Protection is chosen (got "
     .. tostring(protOff and protOff.role) .. ")")
-check(protOff and protOff.name == "Protection (Balanced)",
-  "off-hand name is Protection (Balanced) when chosen (got " .. tostring(protOff and protOff.name) .. ")")
+check(protOff and protOff.name == "Protection",
+  "off-hand name is Protection when chosen (got " .. tostring(protOff and protOff.name) .. ")")
 local policy = Verdict.shieldPolicy(protOff)
 check(policy == "required",
   "a chosen Protection paladin requires a shield (got " .. tostring(policy) .. ")")
@@ -700,7 +700,7 @@ local vConf, rConf = Verdict.evaluate(
 check(vConf == "TRADE_OFF", "intra-tier Strength/AP conflict is TRADE_OFF (got "
   .. tostring(vConf) .. " " .. tostring(rConf) .. ")")
 check(type(rConf) == "string" and rConf:find("decided by Strength & Attack Power", 1, true)
-    and rConf:find("Trade-off: +Strength vs ", 1, true)
+    and rConf:find("+Strength vs ", 1, true)
     and rConf:find("Attack Power", 1, true),
   "TRADE_OFF names both sides (got " .. tostring(rConf) .. ")")
 
@@ -723,7 +723,7 @@ local vCapGain, rCapGain = Verdict.evaluate(
   { canUse = true, line = { "B", "+10 Strength" } },
   atCap)
 check(vCapGain == "NOT_UPGRADE" and type(rCapGain) == "string"
-    and rCapGain:find("no change", 1, true),
+    and rCapGain:find("nothing ranked moves either way", 1, true),
   "a hit gain that is already at the 8% cap does not count (got " .. tostring(rCapGain) .. ")")
 
 -- Cap clamp the other way: player at 8%, worn has the +20 hit rating, candidate
@@ -804,7 +804,7 @@ local vSpdOnly, rSpdOnly = Verdict.evaluate(
   { canUse = true, line = { "Slow", "Two-Hand Sword", "(18.0 damage per second)", "Speed 3.60", "+8 Strength" } },
   speedSpec)
 check(vSpdOnly == "NOT_UPGRADE" and type(rSpdOnly) == "string"
-    and rSpdOnly:find("no change", 1, true)
+    and rSpdOnly:find("nothing ranked moves either way", 1, true)
     and rSpdOnly:find("weapon speed differs", 1, true)
     and rSpdOnly:find("not ranked", 1, true),
   "speed-only difference is no change, reported unranked (got " .. tostring(rSpdOnly) .. ")")
@@ -975,7 +975,7 @@ local vEleMax, rEleMax = Verdict.weightedVerdict({ Strength = 10 }, { Strength =
 check(vEleLow ~= "UPGRADE",
   "Elemental no longer ranks the removed leveling-only Strength below 60 (got "
     .. tostring(vEleLow) .. " " .. tostring(rEleLow) .. ")")
-check(vEleMax == "NOT_UPGRADE" and type(rEleMax) == "string" and rEleMax:find("no change", 1, true),
+check(vEleMax == "NOT_UPGRADE" and type(rEleMax) == "string" and rEleMax:find("nothing ranked moves either way", 1, true),
   "Elemental Strength is skipped at 60 (got " .. tostring(rEleMax) .. ")")
 
 -- Feral Bear Offensive typo: Strength appears once, not twice.
@@ -995,7 +995,7 @@ ChestAdvisor.setGearFor(nil)
 ChestAdvisorDB.role = {}
 local autoProt = ChestAdvisor.buildSpec()
 check(autoProt and autoProt.weightsKey == "prot"
-    and autoProt.profileLabel == "Protection (Balanced)",
+    and autoProt.profileLabel == "Protection",
   "Auto Protection talents resolve to the Balanced default (got "
     .. tostring(autoProt and autoProt.profileLabel) .. ")")
 expectParse("PALADIN", "protection defensive", "prot_defensive")
@@ -1340,7 +1340,7 @@ check(hitTiers == 1 and not has17,
 local enhHitSpec = { class = "SHAMAN", weightsKey = "enhancement", clientRole = "DAMAGER",
   playerHitPercent = 8 }
 local vEnhHit, rEnhHit = Verdict.weightedVerdict({ Hit = 10 }, { Hit = 0 }, enhHitSpec)
-check(vEnhHit == "NOT_UPGRADE" and type(rEnhHit) == "string" and rEnhHit:find("no change", 1, true),
+check(vEnhHit == "NOT_UPGRADE" and type(rEnhHit) == "string" and rEnhHit:find("nothing ranked moves either way", 1, true),
   "Enhancement hit past 8% does not score (got " .. tostring(vEnhHit) .. " " .. tostring(rEnhHit) .. ")")
 
 do
