@@ -709,19 +709,20 @@ do
   check(type(V.WEIGHTS.WARRIOR.prot) == "table" and V.WEIGHTS.WARRIOR.prot.variant == "Balanced",
     "J. WARRIOR prot base profile variant stays Balanced")
 
-  -- the L48 Prot fallback reason reads [Protection (chosen)]: the owner's
-  -- Cape pair, where the Tank authority falls back to the ladder.
-  local CAPE = { "Darktide Cape", "Soulbound", "Back", "28 Armor", "+6 Agility", "+7 Stamina" }
-  local CLOAK = { "Wild Leather Cloak of the Physician", "Soulbound", "Back", "33 Armor",
-    "+9 Stamina", "+5 Intellect",
-    "Equip: Increases healing done by up to 8 and damage done by up to 3 for all magical spells and effects.",
-    "Requires Level 45" }
+  -- the L48 Prot fallback reason reads [Protection (chosen)]: a Threat-refused
+  -- word (spell penetration) — S5 makes the Intellect pair an authority answer
+  -- with the tail, so the fallback is cut over to a word the Threat model
+  -- still refuses at L48 (axis threat).
+  local PEN = { "Test Shoulder Pen", "Plate", "400 Armor", "+5 Spell Penetration" }
+  local PLAIN = { "Test Shoulder Plain", "Plate", "400 Armor" }
   local s = specFor("dungeon", 48, "balanced", { profileSource = "chosen" })
-  local v, r = V.evaluate(CAPE, CLOAK, s, nil, "Back", totalsAt(48))
+  local v, r = V.evaluate(PEN, PLAIN, s, nil, "Shoulder", totalsAt(48))
   check(type(r) == "string" and r:find("[Protection (chosen)]", 1, true) ~= nil,
     "J. the ladder fallback reason reads [Protection (chosen)] (" .. tostring(v) .. " | " .. tostring(r) .. ")")
   check(type(r) == "string" and r:find("Protection (Balanced)", 1, true) == nil,
     "J. no (Balanced) in the ladder reason")
+  check(type(r) == "string" and r:find(" — judged by priority — spell penetration not measured for tanks", 1, true) ~= nil,
+    "J. the fallback carries the A3 sentence naming the refusing word (" .. tostring(r) .. ")")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════

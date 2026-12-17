@@ -5,9 +5,21 @@
 -- The corpus is fixed and named here (no live data): the four S0/S1 L48 pairs
 -- x leveling/dungeon/raid, the Iridium/Vanadium ring pair at L47 and at the
 -- L49 reference x leveling/dungeon/raid, the constructed coverage pairs at
--- 45-49, and the fallback pairs (Intellect, Hit, Crit, Expertise,
--- SpellPenetration, low-bracket Spirit and MP5, a no-move pair) — every entry
--- under each of the three postures.
+-- 45-49, and the coverage rows (Expertise, SpellPenetration, low-bracket
+-- Spirit, and Intellect/Hit/Crit — the last three are authority answers since
+-- S5), a no-move pair — every entry under each of the three postures.
+--
+-- S5 (card t_01d1eaec): unmeasured tank words no longer block the authority.
+-- Spirit / MP5 / Intellect / Hit / Crit are IGNORED AND NAMED, so the L48 real
+-- Mantle/Cape fixtures and the Intellect/Hit/Crit coverage rows are authority
+-- answers; only the Threat-refused words (ExpertiseRating, SpellPenetration,
+-- Spirit L15) and the no-move pair still fall back. The counts printed below
+-- moved from 20 priced / 13 fallback per posture to 29 / 4.
+--
+-- Tail honesty (fix card t_34331b91, Bruce review): a word the THREAT axis
+-- prices (Intellect, Hit, Crit) leaves the ignored list, so those answers
+-- carry NO tail and ignored = {} / ignoredNote = nil; Spirit and MP5 (Threat
+-- zero/refused) stay named. Verdict counts do not move — only clause strings.
 --
 -- For each entry the spec runs the CONTROL (Verdict.tankAuthority = nil: the
 -- pre-S2 ladder) and the AUTHORITY (the shipped answer) and prints:
@@ -226,9 +238,19 @@ end
 local mp5Spec = specFor("dungeon", 15, "balanced")
 local mTok, mClause, mDetail, mFb = TA.decide({ MP5 = 5 }, {}, mp5Spec, totalsAt(15), "Shoulder")
 check(mTok == nil and type(mFb) == "table" and mFb.cause == "moves_unpriced"
-    and mFb.word == "MP5" and mFb.suffix == true and mFb.axis == "survival",
-  "MP5 (decide-level, L15): fallback moves_unpriced naming MP5 (got "
-    .. tostring(mFb and mFb.cause) .. "/" .. tostring(mFb and mFb.word) .. ")")
+    and mFb.word == "MP5" and mFb.suffix == true and mFb.axis == "threat"
+    and type(mFb.ignored) == "table" and #mFb.ignored == 1 and mFb.ignored[1] == "MP5",
+  "MP5 (decide-level, L15): fallback moves_unpriced naming MP5 on the threat axis, ignored {MP5} (got "
+    .. tostring(mFb and mFb.cause) .. "/" .. tostring(mFb and mFb.word)
+    .. "/axis " .. tostring(mFb and mFb.axis) .. ")")
+-- S5: at L48 MP5 is inside the 20-24 bracket's zero column — the authority
+-- answers with the tail.
+do
+  local tok45, clause45 = TA.decide({ MP5 = 5 }, {}, specFor("dungeon", 48, "balanced"), totalsAt(48), "Shoulder")
+  check(tok45 == "NOT_UPGRADE"
+      and clause45 == "about even (survival +0.0% · threat +0.0%) (MP5 not measured for tanks)",
+    "MP5 (decide-level, L48): the authority answers with the tail (got " .. tostring(tok45) .. " | " .. tostring(clause45) .. ")")
+end
 
 -- ── 1. Pairs: total / priced / fallback, per context and per bracket ────────
 local function tally(posture)
@@ -377,22 +399,43 @@ do
   end
   check(ringCount == 18, "the ring anchors covered 6 fixtures x 3 postures (got " .. ringCount .. ")")
 
-  -- Anchor 2: the L48 real-tooltip pairs stay FALLBACK (Intellect) with the A3
-  -- sentence, in every context and posture, and the ladder token is unchanged.
+  -- Anchor 2 (S5, card t_01d1eaec; tail honesty t_34331b91): the L48
+  -- real-tooltip pairs ANSWER on the Tank authority; their only unmeasured
+  -- word is Intellect, which Threat prices, so the clause carries NO tail; the
+  -- ladder tokens they kept before S5 (TRADE_OFF / UPGRADE) moved to
+  -- NOT_UPGRADE in every context and posture.
+  local MOVED = {
+    ["L48 Mantle real"] = {
+      leveling = "about even (survival -0.2% · damage/threat -0.7%)",
+      dungeon = "about even (survival -0.0% · threat -0.6%)",
+      raid = "about even (survival +0.0% · threat -0.6%)",
+    },
+    ["L48 Cape real"] = {
+      leveling = "net loss (survival -1.0% · damage/threat -0.4%)",
+      dungeon = "net loss (survival -0.8% · threat -0.4%)",
+      raid = "net loss (survival -0.7% · threat -0.4%)",
+    },
+  }
+  local anchorCount = 0
   for _, posture in ipairs(POSTURES) do
     for _, entry in ipairs(CORPUS) do
-      if entry.label == "L48 Mantle real" or entry.label == "L48 Cape real" then
+      local want = MOVED[entry.label] and MOVED[entry.label][entry.ctx]
+      if want then
         local r = results[posture][entry.id]
-        check(r.priced == false and type(r.fb) == "table" and r.fb.cause == "moves_unpriced"
-            and r.fb.word == "Intellect" and r.fb.suffix == true,
-          posture .. " " .. entry.label .. " [" .. entry.ctx .. "]: fallback moves_unpriced Intellect (got "
-            .. tostring(r.fb and r.fb.cause) .. "/" .. tostring(r.fb and r.fb.word) .. ")")
-        local suffix = " — judged by priority — intellect not measured for tanks"
-        check(r.reason == r.beforeReason .. suffix,
-          posture .. " " .. entry.label .. " [" .. entry.ctx .. "]: the ladder reason + the A3 sentence")
+        anchorCount = anchorCount + 1
+        check(r.priced == true and r.fb == nil,
+          posture .. " " .. entry.label .. " [" .. entry.ctx .. "]: the authority answered, no tankFallback")
+        check(r.token == "NOT_UPGRADE" and r.reason == want,
+          posture .. " " .. entry.label .. " [" .. entry.ctx .. "]: NOT_UPGRADE | " .. want
+            .. " (got " .. tostring(r.token) .. " | " .. tostring(r.reason) .. ")")
+        local a = type(r.detail) == "table" and r.detail.tankAuthority
+        check(type(a) == "table" and type(a.ignored) == "table" and #a.ignored == 0
+            and a.ignoredNote == nil,
+          posture .. " " .. entry.label .. " [" .. entry.ctx .. "]: Intellect is threat-priced — ignored {}, ignoredNote nil")
       end
     end
   end
+  check(anchorCount == 18, "Anchor 2 covered 2 fixtures x 3 contexts x 3 postures (got " .. anchorCount .. ")")
 
   -- Anchor 3: pure-tank Mantle raid UPGRADE -> NOT_UPGRADE (about even).
   do
@@ -449,15 +492,36 @@ do
     local r5 = res("no-move pair", "balanced")
     check(not r5.priced and r5.fb and r5.fb.cause == "moves_nothing" and r5.fb.suffix == false,
       "the no-move pair falls back moves_nothing with no sentence")
-    local words = { ["fallback: Intellect"] = "Intellect", ["fallback: Hit"] = "Hit",
-      ["fallback: Crit"] = "Crit", ["fallback: Expertise"] = "ExpertiseRating",
+    -- S5: the Threat-refused words keep their fallback (now on the threat axis,
+    -- ignored word on the record); Intellect / Hit / Crit now ANSWER (no tail —
+    -- Threat prices all three; tail honesty t_34331b91).
+    local words = { ["fallback: Expertise"] = "ExpertiseRating",
       ["fallback: SpellPenetration"] = "SpellPenetration", ["fallback: Spirit L15"] = "Spirit" }
     for label, word in pairs(words) do
       local rr = res(label, "balanced")
       check(not rr.priced and rr.fb and rr.fb.cause == "moves_unpriced" and rr.fb.word == word
-          and rr.fb.suffix == true,
-        label .. ": fallback moves_unpriced naming " .. word .. " with the A3 sentence (got "
-          .. tostring(rr.fb and rr.fb.word) .. ")")
+          and rr.fb.suffix == true and rr.fb.axis == "threat"
+          and type(rr.fb.ignored) == "table" and table.concat(rr.fb.ignored, ",") == word,
+        label .. ": fallback moves_unpriced naming " .. word .. " on the threat axis, ignored {" .. word .. "} (got "
+          .. tostring(rr.fb and rr.fb.word) .. "/axis " .. tostring(rr.fb and rr.fb.axis) .. ")")
+    end
+    local answered = {
+      ["fallback: Intellect"] = { "NOT_UPGRADE",
+        "about even (survival +0.0% · threat +0.1%)", "" },
+      ["fallback: Hit"] = { "NOT_UPGRADE",
+        "about even (survival +0.0% · threat +0.9%)", "" },
+      ["fallback: Crit"] = { "NOT_UPGRADE",
+        "about even (survival +0.0% · threat +0.8%)", "" },
+    }
+    for label, want in pairs(answered) do
+      local rr = res(label, "balanced")
+      check(rr.priced and rr.fb == nil and rr.token == want[1] and rr.reason == want[2],
+        label .. ": the authority answers " .. want[1] .. " | " .. want[2] .. " (got "
+          .. tostring(rr.token) .. " | " .. tostring(rr.reason) .. ")")
+      local a = type(rr.detail) == "table" and rr.detail.tankAuthority
+      check(type(a) == "table" and table.concat(a.ignored or {}, ",") == want[3]
+          and (want[3] ~= "" or a.ignoredNote == nil),
+        label .. ": ignored {" .. want[3] .. "} (and ignoredNote nil when empty)")
     end
   end
   -- The bracket counts add up to the total (no pair lost).
