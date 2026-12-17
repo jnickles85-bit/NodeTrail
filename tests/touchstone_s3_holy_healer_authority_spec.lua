@@ -32,6 +32,8 @@
 --      a leveling no-role Holy spec.
 --   L. PANEL LINE (S3-AC13) — the three forms; no tooltip gains the line.
 --   M. CLAUSE SHAPES (S3-AC5) — the 9 literal lines of §7.
+--   N. FOLD ALT LINE (card t_eafe4127, Vera N1) — a losing healer-authority
+--      alt carries its clause and the ignored tail on the fold's alt line.
 --
 -- Run from the repo root: lua5.1 tests/touchstone_s3_holy_healer_authority_spec.lua
 
@@ -1232,6 +1234,95 @@ do
   for _, w in ipairs({ "Trade-off", "trade-off", "Sidegrade", "Downgrade", "no change" }) do
     check(c1:lower():find(w:lower(), 1, true) == nil, "M. the clause never says " .. w)
   end
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- N. THE FOLD ALT LINE (card t_eafe4127, Vera N1) — a losing HEALER-authority
+-- alt carries its clause and the ignored tail on the second judgement line,
+-- through the real quest fold (pairAltRecord -> pairAltLine). The tank and
+-- ladder alt lines stay pinned byte-for-byte in
+-- tests/touchstone_s2_tooltip_followup_spec.lua section C.
+-- ═══════════════════════════════════════════════════════════════════════════
+do
+  local function ringLink(id, name)
+    return ("|cffffffff|Hitem:%d:0:0:0:0:0:0:0|h[%s]|h|r"):format(id, name)
+  end
+  local function countOf(haystack, needle)
+    local n, pos = 0, 1
+    while true do
+      local i = haystack:find(needle, pos, true)
+      if i == nil then break end
+      n = n + 1
+      pos = i + 1
+    end
+    return n
+  end
+  local CAND_L = ringLink(9501, "Prism Band of the Healer")
+  local WIN_L = ringLink(9502, "Worn Band of the Disciple")
+  local ALT_L = ringLink(9503, "Worn Band of the Archmage")
+  local N_LINES = {
+    [CAND_L] = { "Prism Band of the Healer", "Binds when picked up", "Finger",
+      "+12 Intellect", "+8 Stamina" },
+    [WIN_L] = { "Worn Band of the Disciple", "Finger", "+10 Intellect" },
+    [ALT_L] = { "Worn Band of the Archmage", "Finger", "+40 Intellect" },
+  }
+  local savedC_Item, savedC_TooltipInfo, savedTotals = C_Item, C_TooltipInfo, CA._totals
+  ChestAdvisorDB = freshDB()
+  C_Item = {
+    GetItemInfoInstant = function(id)
+      return id, "Item " .. tostring(id), nil, "INVTYPE_FINGER", 0, 14, 4
+    end,
+    GetItemInfo = function(l)
+      local lines = N_LINES[l]
+      if not lines then return nil end
+      return lines[1], l, 3, 48, 1, "Armor", "Misc", 1, "INVTYPE_FINGER", nil, 500
+    end,
+    GetItemStats = function() return {} end,
+  }
+  C_TooltipInfo = { GetHyperlink = function(l)
+    local lines = N_LINES[l]
+    if lines == nil then return nil end
+    return { lines = lines }
+  end }
+  local TOT = ownerTotals()
+  CA._totals = function()
+    local copy = {}
+    for k, v in pairs(TOT) do copy[k] = v end
+    return copy
+  end
+
+  local spec = specFor("dungeon", 49)
+  local vq, rq, qrow = CA._judgeQuestReward(CAND_L, "INVTYPE_FINGER", 9501, spec,
+    { [11] = WIN_L, [12] = ALT_L }, spec, nil, nil)
+  check(vq == "UPGRADE", "N. fold verdict UPGRADE (got " .. fmt(vq, rq) .. ")")
+  check(rq == "healing +1.2% (Stamina not measured for healers)",
+    "N. the winning healer-authority clause (got " .. tostring(rq) .. ")")
+  check(type(qrow) == "table" and type(qrow.pairAlt) == "table"
+      and qrow.pairAlt.verdict == "NOT_UPGRADE"
+      and qrow.pairAlt.wornLink == ALT_L,
+    "N. the losing Archmage judgement rides the row as pairAlt")
+  check(type(qrow) == "table" and type(qrow.pairAlt) == "table"
+      and type(qrow.pairAlt.healerAuthority) == "table"
+      and qrow.pairAlt.tankAuthority == nil,
+    "N. pairAltRecord carried the healer marker (and no tank marker) from the detail")
+  local altLine = nil
+  for _, l in ipairs(CA.tooltipLines(qrow) or {}) do
+    local t = plain(type(l) == "table" and l.text or l)
+    if t:find(" vs Worn Band of the Archmage", 1, true) then altLine = t end
+  end
+  check(altLine ~= nil, "N. the Full tooltip carries the Archmage alt line")
+  if altLine then
+    local CLAUSE = "net loss (healing -16.0%) (Stamina not measured for healers)"
+    check(countOf(altLine, CLAUSE) == 1,
+      "N. the alt line carries the clause with the tail exactly once (got " .. altLine .. ")")
+    check(countOf(altLine, "not measured for healers") == 1,
+      "N. the ignored tail appears exactly once (got " .. altLine .. ")")
+    check(altLine == "Not an upgrade vs Worn Band of the Archmage"
+        .. " — " .. CLAUSE
+        .. " — -28 Int, +8 Sta",
+      "N. exact alt line = word vs item — clause with tail — deltas (got " .. altLine .. ")")
+  end
+  C_Item, C_TooltipInfo, CA._totals = savedC_Item, savedC_TooltipInfo, savedTotals
 end
 
 print(("touchstone_s3_holy_healer_authority_spec: %d check(s), %d failed%s"):format(
