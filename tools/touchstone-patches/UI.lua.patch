@@ -21,6 +21,11 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
 (upgrades-view-fixes) Dec 5, 2026: the four summary tiles take mouse clicks — a click sets the Upgrades tab's verdict filter through SF.UpgradesTabSetFilter (looked up at click time) and selects the Upgrades page. Tile art, counts and layout are unchanged.
 (upgrades-view-fixes) Dec 5, 2026: the summary tiles are created as Buttons, not Frames. The tile click sets an OnClick script, and OnClick is a Button script type: the real client throws on SetScript("OnClick") for a plain Frame, and the throw landed inside createMainFrame before the content frame was created, so the hosted window opened with every page empty (the blank-window bug). One word — the EnableMouse call and the click body are unchanged.
 (feat/quest-reward-badges) Minimap button outer-rim orbit: compute radius from Minimap:GetWidth()/GetHeight()/2 + 7 (falling back to 80 when Minimap size is unavailable) instead of hardcoded 80, so StatForgeMinimapButton rides the outer brass ring on Forever 16001 alongside other addon icons.
+# Re-cut (S4, card t_d7cf1998): the two-word vocabulary, the bracket line,
+# notifications on UPGRADE only, [Protection] display name.
+# Re-cut (S4, card t_d7cf1998): the two-word vocabulary, the bracket line,
+# notifications on UPGRADE only, [Protection] display name.
+
 @@ -35,6 +35,13 @@
  -- surface (role / toast / tooltip / minimap / diagnostics).
  local TAB_ORDER = { "upgrades", "log", "options" }
@@ -140,7 +145,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
  end
  
  function SF.SelectTab(id)
-@@ -477,6 +543,295 @@
+@@ -477,6 +543,299 @@
  
  function SF.ActiveTab()
    return activeTab
@@ -353,10 +358,14 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
 +  if type(chipTiles) == "table" then
 +    if tiles then chipTiles:Show() else chipTiles:Hide() end
 +    if tiles then
-+      -- Four equal tiles across the chip's width, TILE_GAP apart.
++      -- Equal tiles across the chip's width, TILE_GAP apart (S4: three tiles,
++      -- derived from the list so the count and the width cannot drift).
 +      local w = chip:GetWidth() or 0
-+      local tw = math.max(0, (w - TILE_GAP * 3) / 4)
-+      for _, tile in ipairs(chipTileList) do tile:SetWidth(tw) end
++      local n = #chipTileList
++      if n > 0 then
++        local tw = math.max(0, (w - TILE_GAP * (n - 1)) / n)
++        for _, tile in ipairs(chipTileList) do tile:SetWidth(tw) end
++      end
 +    end
 +  end
 +  -- The medallion and the one-line chip anchor to the header zone: with
@@ -400,12 +409,12 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
 +-- way). The fallbacks are this file's own palette, for a host theme that
 +-- somehow is not there.
 +local TILE_EDGE_TOKEN = {
-+  upgrade = "ledgerUpgrade", tradeoff = "ledgerTradeoff",
-+  refused = "ledgerNoUpgrade", unknown = "ledgerDim",
++  upgrade = "ledgerUpgrade", notUpgrade = "ledgerNoUpgrade",
++  unknown = "ledgerDim",
 +}
 +local TILE_EDGE_FALLBACK = {
-+  upgrade = C.success, tradeoff = C.warning,
-+  refused = C.textMuted, unknown = C.textDim,
++  upgrade = C.success, notUpgrade = C.textMuted,
++  unknown = C.textDim,
 +}
 +
 +--- Paint the four tiles from the host's summary provider: the same
@@ -436,7 +445,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
  end
  
  local function createMainFrame()
-@@ -538,49 +893,309 @@
+@@ -538,49 +897,308 @@
      chrome.close = close
    end
  
@@ -710,8 +719,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
 +  chipTileList = {}
 +  local TILE_DEFS = {
 +    { key = "upgrade", label = "UPGRADES" },
-+    { key = "tradeoff", label = "TRADE-OFFS" },
-+    { key = "refused", label = "REFUSED" },
++    { key = "notUpgrade", label = "NOT AN UPGRADE" },
 +    { key = "unknown", label = "CAN'T JUDGE" },
 +  }
 +  for i, def in ipairs(TILE_DEFS) do
@@ -772,7 +780,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
    contentFrame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 16)
    if hostedChrome then
      -- ONE FLAT PLANE. Hosted, the content frame paints no border and no fill:
-@@ -658,12 +1273,19 @@
+@@ -658,12 +1276,19 @@
    if type(chrome.close) == "table" then chrome.close:Hide() end
    if type(chrome.title) == "table" then chrome.title:Hide() end
    if type(chrome.subtitle) == "table" then chrome.subtitle:Hide() end
@@ -798,7 +806,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
    return true
  end
  
-@@ -676,6 +1298,34 @@
+@@ -676,6 +1301,34 @@
  --- subtitle / strip). Empty when the frame was created in hosted mode.
  function SF.Chrome()
    return chrome
@@ -833,7 +841,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
  end
  
  --- The frame the inner tabs render into (a handle, not a measured height).
-@@ -749,7 +1399,41 @@
+@@ -749,7 +1402,41 @@
    local panel = CreateFrame("Frame", nil, cover, "BackdropTemplate")
    panel:SetSize(520, 360)
    panel:SetPoint("CENTER")
@@ -876,16 +884,18 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
  
    local h = SF.UI_CreateLabel(panel, SF.Accent("Welcome to Touchstone"), "GameFontNormalLarge")
    h:SetPoint("TOP", 0, -24)
-@@ -762,7 +1446,7 @@
+@@ -762,8 +1449,8 @@
    local function bodyText()
      return
        "Touchstone reads the gear you are holding and tells you, in the game, whether it beats what you wear.\n\n" ..
 -      SF.Accent("1.") .. "  Hover a chest, weapon or armour piece in your bags to see the call.\n\n" ..
+-      SF.Accent("2.") .. "  A green |cffffffffarrow|r marks an upgrade. An amber |cffffffffsquare|r marks a trade-off: better on some stats, worse on others.\n\n" ..
 +      SF.Accent("1.") .. "  Hover any piece of gear in your bags to see the call.\n\n" ..
-       SF.Accent("2.") .. "  A green |cffffffffarrow|r marks an upgrade. An amber |cffffffffsquare|r marks a trade-off: better on some stats, worse on others.\n\n" ..
++      SF.Accent("2.") .. "  A green |cffffffffarrow|r marks an upgrade. Nothing is marked when an item is not an upgrade.\n\n" ..
        SF.Accent("3.") .. "  |cffffffff/ts|r opens this window; |cffffffff/ts help|r lists the commands."
    end
-@@ -787,6 +1471,32 @@
+   body:SetText(bodyText())
+@@ -787,6 +1474,32 @@
  -- Minimap button
  -- ---------------------------------------------------------------------------
  local minimapBtn
@@ -918,7 +928,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
  
  function SF.UpdateMinimapButton()
    local hide = StatForgeDB and StatForgeDB.minimapHide
-@@ -797,7 +1507,10 @@
+@@ -797,7 +1510,10 @@
    if not minimapBtn then
      SF.CreateMinimapButton()
    end
@@ -930,7 +940,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
  end
  
  function SF.CreateMinimapButton()
-@@ -814,23 +1527,44 @@
+@@ -814,23 +1530,44 @@
    overlay:SetSize(54, 54)
    overlay:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
    overlay:SetPoint("TOPLEFT")
@@ -979,7 +989,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
  
    btn:RegisterForDrag("LeftButton")
    btn:SetScript("OnDragStart", function(self)
-@@ -880,3 +1614,49 @@
+@@ -880,3 +1617,49 @@
    minimapBtn = btn
    return btn
  end

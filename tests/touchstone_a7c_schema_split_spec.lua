@@ -443,13 +443,13 @@ end)
 --   block only v="UPGRADE" r="upgrade: more Block (20 vs 10) on an otherwise equal item" decidedBy="Block (20 vs 10)"
 do
   local v, r, d = ov({ Stamina = 107, BonusArmor = 50 }, { Stamina = 100, BonusArmor = 40 })
-  check(v == "UPGRADE" and r == "decided by Stamina [Protection (Balanced)]"
+  check(v == "UPGRADE" and r == "decided by Stamina [Protection]"
     and type(d) == "table" and d.decidedBy == "Stamina",
     "AC7: BonusArmor swap matches base (got " .. tostring(v) .. " / " .. tostring(r) .. ")")
 end
 do
   local v, r, d = ov({ BlockChance = 50 }, { BlockChance = 40 })
-  check(v == "UPGRADE" and r == "decided by Block Chance [Protection (Balanced)]"
+  check(v == "UPGRADE" and r == "decided by Block Chance [Protection]"
     and type(d) == "table" and d.decidedBy == "Block Chance",
     "AC7: BlockChance swap matches base (got " .. tostring(v) .. " / " .. tostring(r) .. ")")
 end

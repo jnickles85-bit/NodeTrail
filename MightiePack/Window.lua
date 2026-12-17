@@ -269,6 +269,7 @@ function W.Summary()
       end
     end
   end
+  out.notUpgrade = out.tradeoff + out.refused
   out.worth = out.upgrade
   return out
 end

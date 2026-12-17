@@ -174,7 +174,7 @@ local TOTALS = {
 -- ENDGAME list a Stamina tier (7 of 7), where the old four-tier stub ranked no
 -- Stamina at all. The pair loses 9 Stamina, so the endgame reason names it too —
 -- the same bytes the Leveling list has printed since FIN-11.
-local PRE_SEAM_HEAD = "decided by Intellect [Holy (chosen)] — Trade-off: +Intellect vs −Spirit, −Stamina"
+local PRE_SEAM_HEAD = "decided by Intellect [Holy (chosen)] — +Intellect vs −Spirit, −Stamina"
 local PRE_CLAUSE = " (judged, with an unpriced on-hit effect and an unpriced enchant on the equipped weapon)"
 local PRE_SEAM = PRE_SEAM_HEAD .. PRE_CLAUSE
 -- The Leveling list (the doc's Holy line) ranks Stamina last as well, so the two
@@ -337,8 +337,9 @@ do
   local all = {}
   for _, l in ipairs(type(lines) == "table" and lines or {}) do all[#all + 1] = plain(l.text) end
   print("B. tooltip: " .. table.concat(all, " / "))
-  check(all[1] ~= nil and all[1]:find("Sidegrade", 1, true) ~= nil,
-    "the tooltip's word is Sidegrade — the model's answer (got " .. tostring(all[1]) .. ")")
+  check(all[1] ~= nil and all[1]:find("Not an upgrade", 1, true) ~= nil
+    and all[1]:find("Sidegrade", 1, true) == nil,
+    "the tooltip's word is Not an upgrade (the model's answer) (got " .. tostring(all[1]) .. ")")
   check(table.concat(all, "\n"):find(HEALER_CLAUSE, 1, true) ~= nil,
     "the engine's clause reaches the tooltip whole")
   local _, clause = CA._disclosureClause(r)
@@ -363,7 +364,7 @@ do
   check(v == "TRADE_OFF", "C: a decline keeps the Trade-off word (got " .. tostring(v) .. ")")
   check(type(d) == "table" and type(d.arbitration) == "table" and d.arbitration.declined == true
     and d.arbitration.cause == "secret_totals", "C: the decline and its cause ride the detail")
-  check(r == "decided by Intellect [Holy (chosen)] — Trade-off: +30 Intellect vs −31 Spirit, −9 Stamina."
+  check(r == "decided by Intellect [Holy (chosen)] — +30 Intellect vs −31 Spirit, −9 Stamina."
     .. " Healer model: totals are secret: the client would not hand them over" .. PRE_CLAUSE,
     "C: the reason prints the sizes and the model's cause (got " .. tostring(r) .. ")")
 end
@@ -519,7 +520,7 @@ local function enchantCase(label, cand, worn, cause)
   print(("N. %-22s %s  %s"):format(label, tostring(v), tostring(r)))
   check(arbCalls == 0, "N: " .. label .. ": the model is not asked (asked " .. arbCalls .. ")")
   check(v == "TRADE_OFF", "N: " .. label .. ": it stays Trade-off (got " .. tostring(v) .. ")")
-  check(type(r) == "string" and r:find("Trade-off: +12 Intellect vs −13 Spirit. Healer model: "
+  check(type(r) == "string" and r:find("+12 Intellect vs −13 Spirit. Healer model: "
       .. cause, 1, true) ~= nil,
     "N: " .. label .. ": the reason prints the sizes and the cause (got " .. tostring(r) .. ")")
   check(type(r) == "string" and r:find("not counted for healing", 1, true) == nil,

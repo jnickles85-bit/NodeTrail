@@ -512,8 +512,7 @@ check(type(h1d) == "table" and not h1d.levelingVetoed,
   .. "the tier no longer makes")
 check(type(h1r) == "string" and h1r:find("3% of the 62 Healing", 1, true) ~= nil
     and h1r:find("4% of the 123 Intellect", 1, true) ~= nil
-    and h1r:find("but you'd give up 3% of your Stamina, so it "
-      .. "stays a Trade-off", 1, true) ~= nil
+    and h1r:find("but you'd give up 3% of your Stamina, so the pair is not an upgrade", 1, true) ~= nil
     and h1r:find("the pair is an upgrade", 1, true) == nil,
   "H. Silkstream: the line names the combined loss that failed "
   .. "the margin (got " .. tostring(h1r) .. ")")
@@ -597,7 +596,7 @@ check(h6 == "TRADE_OFF" and type(h6d) == "table"
   "H. Windchaser with heavy other losses: test (ii) still gates in "
   .. "Leveling — Trade-off (got " .. tostring(h6) .. ")")
 check(type(h6r) == "string" and h6r:find("adds up to 13%", 1, true) ~= nil
-    and h6r:find("stays a Trade-off", 1, true) ~= nil,
+    and h6r:find("so the pair is not an upgrade", 1, true) ~= nil,
   "H. the (ii) failure is named on the Leveling line (got "
   .. tostring(h6r) .. ")")
 
@@ -700,7 +699,7 @@ local i5, i5r, i5d = verdictP(CUFFS_SD, BRACERS_SD, "PALADIN", "holy",
 check(i5 == "TRADE_OFF" and type(i5d) == "table"
     and type(i5d.mirrorFenced) == "table" and not i5d.levelingVetoed
     and type(i5r) == "string"
-    and i5r:find("stays a Trade-off", 1, true) ~= nil
+    and i5r:find("so the pair is not an upgrade", 1, true) ~= nil
     and i5r:find("this spec does not price it", 1, true) == nil,
   "I. a pair already at Trade-off is not re-worded by the veto "
   .. "(got " .. tostring(i5) .. ")")

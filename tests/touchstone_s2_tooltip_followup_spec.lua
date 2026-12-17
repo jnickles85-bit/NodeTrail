@@ -231,7 +231,8 @@ do
   local rtHead, rtLines = headline(rtRow)
   check(endsWith(rtHead, SUFFIX),
     "A. fallback TRADE_OFF headline ends with the A3 sentence (got " .. rtHead .. ")")
-  check(rtHead:find("^Trade%-off: "), "A. fallback TRADE_OFF headline is the weighted Trade-off line (got " .. rtHead .. ")")
+  check(rtHead:find("^Not an upgrade — %+Agility vs "),
+    "A. fallback TRADE_OFF headline is the weighted Not-an-upgrade line (got " .. rtHead .. ")")
   check(rtHead:find("decided by Stamina", 1, true) ~= nil,
     "A. fallback TRADE_OFF headline names the decider (weighted branch) (got " .. rtHead .. ")")
   check(countOf(plainLines(rtLines), "judged by priority") == 1,
@@ -245,8 +246,8 @@ do
     "A. fallback downgrade: d.tankFallback = Intellect / suffix")
   local rdRow = scanRow(vd, rd, dd, DOWNA, DOWNB, link(9302, "Worn Shoulder"))
   local rdHead = headline(rdRow)
-  check(rdHead:find("^Downgrade — ") ~= nil,
-    "A. fallback downgrade headline is the weighted Downgrade line (got " .. rdHead .. ")")
+  check(rdHead:find("^Not an upgrade — ") ~= nil,
+    "A. fallback downgrade headline is the weighted Not-an-upgrade line (got " .. rdHead .. ")")
   check(endsWith(rdHead, SUFFIX),
     "A. fallback downgrade headline ends with the A3 sentence (got " .. rdHead .. ")")
   check(rdHead:find("decided by Stamina", 1, true) ~= nil,
@@ -405,8 +406,8 @@ do
     local text = plain(type(l) == "table" and l.text or l)
     if text:find(" vs Bloodsport Band", 1, true) then eAlt = text end
   end
-  check(eAlt == "Trade-off: +Strength, +Intellect vs −Attack Power, −Stamina"
-      .. " vs Bloodsport Band — decided by Strength & Crit"
+  check(eAlt == "Not an upgrade vs Bloodsport Band — +Strength, +Intellect vs −Attack Power, −Stamina"
+      .. " — decided by Strength & Crit"
       .. " — -22 AttackPower, +8 Int, -6 Sta, +8 Str",
     "C. ladder fold: the alt line renders exactly as before (got " .. tostring(eAlt) .. ")")
 

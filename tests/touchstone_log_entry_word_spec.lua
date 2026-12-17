@@ -22,14 +22,14 @@
 --   1. NEW ENTRY. `ChestAdvisor._logDisagreement` (the shipping recorder) on a
 --      row the engine arbitrated to SIDEGRADE writes an entry whose `arbState`
 --      is "SIDEGRADE"; the Log tab, the window row and the tooltip headline
---      then print the SAME word.
+--      then print the SAME word — "Not an upgrade" (S4: two words only).
 --   2. OLD ENTRY. A pre-change entry (the token only — the shape the field
---      writes) still loads and renders the token's word, is not guessed into a
---      judgement it never made, and round-trips through a SavedVariables-shaped
---      serialisation unchanged.
---   3. THE OTHER READER. `/up log` prints the same arbitrated word.
---   4. NON-VACUITY. The pre-fix source (`word(verdict)`) is quoted beside the
---      drawn word and the spec asserts the Log tab did NOT print it.
+--      writes) still loads and renders the token's word ("Not an upgrade"),
+--      is not guessed into a judgement it never made, and round-trips through
+--      a SavedVariables-shaped serialisation unchanged.
+--   3. THE OTHER READER. `/up log` prints the same word.
+--   4. S4: `TOOLTIP_UI.words.SIDEGRADE` is retired and the token map maps
+--      TRADE_OFF to the same "Not an upgrade" word.
 --
 -- Nothing here re-derives a judgement: the state is the engine's
 -- (`Verdict.arbitrate`), the word is the advisor's (`TOOLTIP_UI.wordFor`), and
@@ -266,11 +266,13 @@ print("SIDEGRADE · tooltip line        " .. string.format("%q", tostring(tipTex
 print("SIDEGRADE · pre-fix token word  " .. string.format("%q", tostring(tokenWord)))
 print("OLD entry · Log tab row word    " .. string.format("%q", tostring(oldWord)))
 
--- AC 1: one pair, one word, on all three surfaces.
-check(logWord == TIP.words.SIDEGRADE,
+-- AC 1: one pair, one word, on all three surfaces (S4: "Not an upgrade").
+check(logWord == "Not an upgrade",
   "the Log tab reads the model's word: expected "
-    .. string.format("%q", tostring(TIP.words.SIDEGRADE)) .. ", got "
+    .. string.format("%q", "Not an upgrade") .. ", got "
     .. string.format("%q", tostring(logWord)))
+check(TIP.words.SIDEGRADE == nil,
+  "TOOLTIP_UI.words.SIDEGRADE is retired (S4: two words only)")
 check(logWord == winWord,
   "the Log tab (" .. tostring(logWord) .. ") and the window row ("
     .. tostring(winWord) .. ") name the same pair the same way")
@@ -278,25 +280,23 @@ check(logWord == tipWord,
   "the Log tab (" .. tostring(logWord) .. ") and the tooltip headline ("
     .. tostring(tipWord) .. ") name the same pair the same way")
 
--- NON-VACUITY: the pre-fix source is `word(verdict)`, still a real function. If
--- the tab printed it, this leg names the Log tab.
-check(tokenWord == "Trade-off",
-  "the token map still says Trade-off for this token (" .. tostring(tokenWord)
-    .. ") — so the two words really are different strings")
-check(logWord ~= tokenWord,
-  "the Log tab does NOT print the pre-arbitration word "
-    .. string.format("%q", tostring(tokenWord)) .. " for a SIDEGRADE entry")
+-- S4: the token map resolves TRADE_OFF to the same negative word too.
+check(tokenWord == "Not an upgrade",
+  "the token map now says 'Not an upgrade' for this token (" .. tostring(tokenWord) .. ")")
+check(logWord == tokenWord,
+  "the Log tab and the token map agree on the single negative word "
+    .. string.format("%q", tostring(tokenWord)))
 
 -- AC 2: the old entry renders the word it recorded, and is not invented into a
--- Sidegrade.
+-- judgement it never made.
 check(oldWord == TIP.word(OLD_ENTRY.verdict),
   "the old entry renders the token's word — expected "
     .. string.format("%q", tostring(TIP.word(OLD_ENTRY.verdict))) .. ", got "
     .. string.format("%q", tostring(oldWord)))
-check(oldWord == "Trade-off",
-  "the old entry reads Trade-off (got " .. string.format("%q", tostring(oldWord)) .. ")")
-check(oldWord ~= TIP.words.SIDEGRADE,
-  "the old entry is NOT guessed into a judgement the log never made")
+check(oldWord == "Not an upgrade",
+  "the old entry reads Not an upgrade (got " .. string.format("%q", tostring(oldWord)) .. ")")
+check(TIP.words.SIDEGRADE == nil,
+  "TOOLTIP_UI.words.SIDEGRADE is retired, so the old entry cannot print it")
 check(OLD_ENTRY.arbState == nil,
   "reading an old entry does not invent an arbState on it ("
     .. tostring(OLD_ENTRY.arbState) .. ")")
@@ -343,10 +343,10 @@ if type(handler) == "function" then
 end
 local printed = table.concat(chat, "\n")
 print("chat: " .. printed:gsub("\n", " | "))
-check(printed:find(TIP.words.SIDEGRADE, 1, true) ~= nil,
-  "the /up log list prints the arbitrated word for the SIDEGRADE entry")
-check(printed:find("Trade-off", 1, true) ~= nil,
-  "the /up log list still prints Trade-off for the old entry")
+check(printed:find("Not an upgrade", 1, true) ~= nil,
+  "the /up log list prints the shared negative word for the SIDEGRADE entry")
+check(printed:find("Trade-off", 1, true) == nil,
+  "the /up log list prints no retired Trade-off word")
 
 if failed > 0 then
   io.stderr:write(tostring(failed) .. " check(s) failed\n")

@@ -619,7 +619,7 @@ check(type(open) == "function", "H: the button has its click")
 if type(open) == "function" then pcall(open, host.gearForButton) end
 check(host and host.gearForMenu:IsShown() == true, "H: a click opens the list")
 local items = (host and host.gearForItems) or {}
-local want = { "> Auto (Holy)", "Holy", "Protection (Balanced)", "Protection (Defensive)",
+local want = { "> Auto (Holy)", "Holy", "Protection", "Protection (Defensive)",
   "Protection (Offensive)", "Retribution" }
 check(#items == #want, "H: Auto plus the five Paladin specs (got " .. #items .. ")")
 for i, w in ipairs(want) do

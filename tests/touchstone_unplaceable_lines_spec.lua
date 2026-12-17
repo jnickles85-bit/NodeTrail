@@ -199,11 +199,11 @@ do
   -- Ret x AP: the Jailer pair with NO client read now reads exactly
   -- what the client's read used to explain it into.
   local wantRet = {
-    leveling = COTL .. " — Trade-off: +Attack Power, +Stamina vs " .. MINUS
+    leveling = COTL .. " — +Attack Power, +Stamina vs " .. MINUS
       .. "Intellect — the 9 Intellect you'd give up is only 7% "
       .. "of the 136 Intellect you have, and the 7 Stamina you'd gain "
       .. "is 4% of the 169 Stamina you have, so the loss does not settle it",
-    dungeon = COTL .. " — Trade-off: +Attack Power, +Stamina vs "
+    dungeon = COTL .. " — +Attack Power, +Stamina vs "
       .. MINUS .. "Intellect — the 9 Intellect you'd give up is only "
       .. "7% of the 136 Intellect you have, and the 7 Stamina you'd "
       .. "gain is 4% of the 169 Stamina you have, so the loss does "
@@ -225,7 +225,7 @@ do
   check(vL == "TRADE_OFF",
     "Holy x AP (leveling) converts via the fence extension on the "
     .. "priced Stamina gain (got " .. tostring(vL) .. ")")
-  check(rL == "decided by Intellect [Holy (talents)] — Trade-off: "
+  check(rL == "decided by Intellect [Holy (talents)] — "
     .. "+Stamina vs " .. MINUS .. "Intellect, " .. MINUS .. "Spirit — "
     .. "the 9 Intellect you'd give up is only 7% of the 136 Intellect "
     .. "you have, and the 7 Stamina you'd gain is 4% of the 169 "

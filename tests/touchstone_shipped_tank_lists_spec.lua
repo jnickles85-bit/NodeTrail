@@ -272,7 +272,7 @@ do
   local v, r, d = judge("DRUID", "feral_bear_offensive", 60, "dungeon",
     { WeaponDps = 20.0 }, { WeaponDps = 20.0, Stamina = 50 }, POOL)
   eq(v, "NOT_UPGRADE", "bearOff STA loss, dps EQUAL: verdict")
-  eq(r, "no change [Feral (Bear, Offensive)]",
+  eq(r, "nothing ranked moves either way [Feral (Bear, Offensive)]",
     "bearOff STA loss, dps EQUAL: the loss registers as nothing")
   check(type(d) == "table" and d.decidedBy == nil,
     "bearOff STA loss, dps EQUAL: nothing decides")

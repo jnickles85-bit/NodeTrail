@@ -111,7 +111,7 @@ upgrade("2c: enchant-only Intellect loss", SHOES, boots({ "Enchanted: Intellect 
 -- ---- 3. Guards that must stay Trade-off / Downgrade -------------------------
 -- 3a. Intellect (tier 5, one below the Spirit gain) carried by the item.
 local v, r, d = verdictOf(SHOES, boots({ "+1 Intellect" }))
-check(v == "TRADE_OFF" and d and d.tradeOffText == "Trade-off: +Spirit vs −Intellect",
+check(v == "TRADE_OFF" and d and d.tradeOffText == "+Spirit vs −Intellect",
   "3a: an item Intellect loss stays Trade-off (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
 -- 3b. One minor loss plus one near loss: the near loss still blocks.
 v, r = verdictOf(SHOES, boots({ "+1 Intellect", "+1 Stamina" }))

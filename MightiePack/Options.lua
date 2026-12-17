@@ -566,7 +566,7 @@ local function buildXpSection()
           end
         end,
         onEnter = function(self)
-          tip(self, "Dungeon loot roll badges", "Marks Group Loot Roll popups with Touchstone's green upgrade arrow or amber trade-off badge while the roll timer is up. Applies immediately; on by default.")
+          tip(self, "Dungeon loot roll badges", "Marks Group Loot Roll popups with Touchstone's green upgrade arrow while the roll timer is up. Applies immediately; on by default.")
         end,
         onLeave = function()
           hideTip()
@@ -601,7 +601,7 @@ local function buildXpSection()
           end
         end,
         onEnter = function(self)
-          tip(self, "Quest reward off-spec badges", "Stamps a sky-blue OS+ or slate-blue OS? pill on Quest Turn-in and Quest Log reward icons when a reward is an upgrade or trade-off for your configured Off-spec. Applies live; on by default.")
+          tip(self, "Quest reward off-spec badges", "Stamps a sky-blue OS+ pill on Quest Turn-in and Quest Log reward icons when a reward is an upgrade for your configured Off-spec. Applies live; on by default.")
         end,
         onLeave = function()
           hideTip()
@@ -635,7 +635,7 @@ local function buildXpSection()
     local btn = nil
     if type(T.Dropdown) == "function" then
       local function offSpecTip(self)
-        tip(self, "Off-spec", "Optional second spec for this character (also /mp offspec <spec|off>). When an item is not a Main-spec upgrade, tooltips call out Off-spec upgrades and trade-offs so hybrids do not vendor off-spec gear. Applies live.")
+        tip(self, "Off-spec", "Optional second spec for this character (also /mp offspec <spec|off>). When an item is not a Main-spec upgrade, tooltips call out Off-spec upgrades so hybrids do not vendor off-spec gear. Applies live.")
       end
       local dd = T.Dropdown(offSpecRow, {
         width = T.size.gearForW,

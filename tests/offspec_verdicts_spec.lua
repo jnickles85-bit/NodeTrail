@@ -4,9 +4,9 @@
 -- Pins:
 --   A. Real TOC load, default off, Pack Settings boxes.OffSpec, /mp status line
 --   B. Set/alias/clear/invalid + per-character ChestAdvisorDB.offSpec
---   C. OS.EvaluateLink: Off-spec UPGRADE, Off-spec TRADE_OFF, Main-spec UPGRADE
---      suppression, same-spec suppression, Touchstone-off guard, secret-value guard,
---      re-entrancy guard
+--   C. OS.EvaluateLink: Off-spec UPGRADE, Off-spec TRADE_OFF returns nil (S4),
+--      Main-spec UPGRADE suppression, same-spec suppression, Touchstone-off guard,
+--      secret-value guard, re-entrancy guard
 --   D. Tooltip hook: appends sky-blue Off-spec line, skips scan tooltips, dedups
 --   E. Slash command /mp offspec [spec|off|invalid] updates Pack Settings live
 --
@@ -206,11 +206,10 @@ check(type(rHeal) == "table" and rHeal.verdict == "UPGRADE"
 local rRet = OS.EvaluateLink(LINK_RET)
 check(rRet == nil, "C. Main-spec UPGRADE suppresses redundant off-spec line")
 
--- Off-spec TRADE_OFF when Main is NOT_UPGRADE -> surfaces trade-off callout
+-- Off-spec TRADE_OFF when Main is NOT_UPGRADE -> nil (S4: only an off-spec upgrade surfaces)
 local rMix = OS.EvaluateLink(LINK_MIX)
-check(type(rMix) == "table" and rMix.verdict == "TRADE_OFF"
-    and rMix.line == "Off-spec trade-off (Holy)",
-  "C. Off-spec TRADE_OFF surfaces 'Off-spec trade-off (Holy)'")
+check(rMix == nil,
+  "C. Off-spec TRADE_OFF returns nil (no 'Off-spec trade-off' callout; S4)")
 
 -- Non-gear item -> nil
 check(OS.EvaluateLink(LINK_TRASH) == nil, "C. Non-equippable item returns nil")
@@ -355,15 +354,15 @@ local origPrint = pkg.Print
 pkg.Print = function(msg) printed[#printed + 1] = tostring(msg) end
 
 SlashCmdList.MIGHTIEPACK("offspec prot")
-check(ChestAdvisorDB.offSpec == "prot" and boxes.OffSpec:GetText() == "Protection (Balanced)",
+check(ChestAdvisorDB.offSpec == "prot" and boxes.OffSpec:GetText() == "Protection",
   "E. /mp offspec prot sets off-spec and updates Pack Settings live")
 
 SlashCmdList.MIGHTIEPACK("status")
 local sawStatus = false
 for _, m in ipairs(printed) do
-  if m:find("off-spec: Protection (Balanced)", 1, true) then sawStatus = true end
+  if m:find("off-spec: Protection", 1, true) then sawStatus = true end
 end
-check(sawStatus, "E. /mp status prints 'off-spec: Protection (Balanced)'")
+check(sawStatus, "E. /mp status prints 'off-spec: Protection'")
 
 SlashCmdList.MIGHTIEPACK("offspec off")
 check(ChestAdvisorDB.offSpec == nil and boxes.OffSpec:GetText() == "Off",
@@ -433,8 +432,8 @@ if type(thost) == "table" and type(thost.offSpecButton) == "table" then
   -- Changing via /mp offspec live-syncs Touchstone Settings back!
   SlashCmdList.MIGHTIEPACK("offspec prot")
   local afterSlash = thost.offSpecButton.label and thost.offSpecButton.label:GetText() or ""
-  check(afterSlash == "Protection (Balanced)  v",
-    "F. /mp offspec prot live-syncs Touchstone Settings to 'Protection (Balanced)  v' (got '" .. tostring(afterSlash) .. "')")
+  check(afterSlash == "Protection  v",
+    "F. /mp offspec prot live-syncs Touchstone Settings to 'Protection  v' (got '" .. tostring(afterSlash) .. "')")
 
   -- Re-open menu and test outside-click catcher dismissal.
   if onClick then onClick(thost.offSpecButton) end

@@ -155,7 +155,7 @@ local TOTALS = {
 }
 
 local EXPECTED_LINE = "decided by Healing Power [Holy (talents)]"
-  .. " — Trade-off: +4 Healing Power vs −2 Intellect, −8 Spirit"
+  .. " — +4 Healing Power vs −2 Intellect, −8 Spirit"
   .. " — the 4 Healing you'd gain is only a small part of the 62 Healing you have,"
   .. " and the Intellect, Spirit, Spell Damage, Weapon DPS you'd give up adds up"
   .. " to more than a tenth of what you have — the biggest loss is the Spell"
@@ -190,7 +190,7 @@ check(V.healingAbsorbsSpellPower(prof) == true,
 local b1c, b1e = V.healerView(
   { Intellect = 9, Healing = 34, SpellDamage = 11, WeaponDps = 13.1 },
   { Intellect = 11, Spirit = 8, SpellPower = 30, WeaponDps = 19.8 }, prof)
-check(V.sizedTradeOffText(b1c, b1e, prof) == "Trade-off: +4 Healing Power vs −2 Intellect, −8 Spirit",
+check(V.sizedTradeOffText(b1c, b1e, prof) == "+4 Healing Power vs −2 Intellect, −8 Spirit",
   "B1: the owner's tables size to the net +4 (got "
     .. tostring(V.sizedTradeOffText(b1c, b1e, prof)) .. ")")
 
@@ -199,7 +199,7 @@ check(V.sizedTradeOffText(b1c, b1e, prof) == "Trade-off: +4 Healing Power vs −
 local b2c, b2e = V.healerView(
   { SpellPower = 30, Intellect = 12 },
   { Healing = 20, Spirit = 8, Intellect = 10 }, prof)
-check(V.sizedTradeOffText(b2c, b2e, prof) == "Trade-off: +10 Healing Power, +2 Intellect vs −8 Spirit",
+check(V.sizedTradeOffText(b2c, b2e, prof) == "+10 Healing Power, +2 Intellect vs −8 Spirit",
   "B2: candidate Spell Power folds before the difference (got "
     .. tostring(V.sizedTradeOffText(b2c, b2e, prof)) .. ")")
 
@@ -207,7 +207,7 @@ check(V.sizedTradeOffText(b2c, b2e, prof) == "Trade-off: +10 Healing Power, +2 I
 local b3c, b3e = V.healerView(
   { Healing = 34, Intellect = 9 },
   { Intellect = 10, Stamina = 9 }, prof)
-check(V.sizedTradeOffText(b3c, b3e, prof) == "Trade-off: +34 Healing Power vs −1 Intellect, −9 Stamina",
+check(V.sizedTradeOffText(b3c, b3e, prof) == "+34 Healing Power vs −1 Intellect, −9 Stamina",
   "B3: a pair with no Spell Power sizes exactly as before (got "
     .. tostring(V.sizedTradeOffText(b3c, b3e, prof)) .. ")")
 
@@ -223,7 +223,7 @@ check(V.healingAbsorbsSpellPower(spProfile) == false,
 check(V.sizedTradeOffText(
     { Healing = 34, Intellect = 9 },
     { SpellPower = 30, Intellect = 11 }, spProfile)
-  == "Trade-off: +34 Healing Power vs −30 Spell Power, −2 Intellect",
+  == "+34 Healing Power vs −30 Spell Power, −2 Intellect",
   "B4: the unabsorbed pair keeps both words at their gross sizes (got "
     .. tostring(V.sizedTradeOffText(
       { Healing = 34, Intellect = 9 },

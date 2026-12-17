@@ -16,12 +16,11 @@
 --
 --   1. SIDEGRADE (the parity spec's case 3: TRADE_C vs TRADE_E, totals = MID):
 --      the window row word and the tooltip headline are the SAME string, and that
---      string is "Sidegrade" — not the token's "Trade-off".
+--      string is "Not an upgrade" (S4: Sidegrade retired, two words only).
 --   2. UPGRADE and NOT_UPGRADE (cases 1 and 2, both arbitrated): both surfaces
 --      still read the token's own word, unchanged.
---   3. NON-VACUITY: the pre-fix word (word(row.verdict)) is quoted beside the
---      window's, and the spec asserts the window did NOT print it. Point the
---      ledger back at the token and leg 1 reddens, naming the window surface.
+--   3. S4: the token map now resolves TRADE_OFF to "Not an upgrade" too, so the
+--      window and tooltip agree on the single negative word.
 --
 -- The state word is the model's; the token is the surface's; the map between them
 -- is Verdict.ARBITRATION_STATE_TOKEN. Nothing here re-derives a word: every
@@ -214,19 +213,20 @@ print("case 3 · SIDEGRADE   pre-fix token word " .. string.format("%q", tostrin
 check(sideWindow == sideTipWord,
   "window ledger row (" .. tostring(sideWindow) .. ") and tooltip headline ("
     .. tostring(sideTipWord) .. ") name the same pair the same way")
-check(sideWindow == TIP.words.SIDEGRADE,
-  "the window ledger row reads the model's word, not the token's: expected "
-    .. string.format("%q", tostring(TIP.words.SIDEGRADE)) .. ", got "
+check(sideWindow == "Not an upgrade",
+  "the window ledger row reads the model's word (S4): expected "
+    .. string.format("%q", "Not an upgrade") .. ", got "
     .. string.format("%q", tostring(sideWindow)))
+check(TIP.words.SIDEGRADE == nil,
+  "TOOLTIP_UI.words.SIDEGRADE is retired (S4: two words only)")
 
--- NON-VACUITY. The pre-fix source is `word(row.verdict)`, which is still a real
--- function on the advisor: if the window printed it, this leg names the window.
-check(sideTokenWord == "Trade-off",
-  "the token map still says Trade-off for this token (" .. tostring(sideTokenWord)
-    .. ") — so the two words really are different strings")
-check(sideWindow ~= sideTokenWord,
-  "the window ledger row does NOT print the pre-arbitration word "
-    .. string.format("%q", tostring(sideTokenWord)) .. " for a SIDEGRADE pair")
+-- ONE WORD (S4): the token map resolves TRADE_OFF to the same negative word as
+-- the arbitrated SIDEGRADE row, so both surfaces print a single vocabulary.
+check(sideTokenWord == "Not an upgrade",
+  "the token map now says 'Not an upgrade' for this token (" .. tostring(sideTokenWord) .. ")")
+check(sideWindow == sideTokenWord,
+  "the window ledger row and the token map agree on the single negative word "
+    .. string.format("%q", tostring(sideTokenWord)))
 
 -- ── leg 2: UPGRADE and NOT_UPGRADE — unchanged on both surfaces ─────────────
 for _, key in ipairs({ "UPGRADE", "NOT_UPGRADE" }) do

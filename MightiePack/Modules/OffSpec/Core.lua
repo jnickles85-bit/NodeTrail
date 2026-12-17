@@ -408,12 +408,11 @@ function OS.EvaluateLink(link)
       pkg.ReportCaughtError("the off-spec judge", offVerdict)
     end
     judgeOkO, judgeOff = okO, offVerdict
-    if not okO or (offVerdict ~= "UPGRADE" and offVerdict ~= "TRADE_OFF") then
+    if not okO or offVerdict ~= "UPGRADE" then
       return nil
     end
 
-    local kindWord = (offVerdict == "UPGRADE") and "upgrade" or "trade-off"
-    local line = LINE_PREFIX .. kindWord .. " (" .. tostring(entry.name) .. ")"
+    local line = LINE_PREFIX .. "upgrade (" .. tostring(entry.name) .. ")"
     return {
       verdict = offVerdict,
       reason = offReason,

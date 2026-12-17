@@ -342,17 +342,18 @@ do
   check(tipWord == winWord,
     "the tooltip (" .. tostring(tipWord) .. ") and the window row ("
       .. tostring(winWord) .. ") name the same pair the same way")
-  check(tipWord == CA.tooltipUI.words.SIDEGRADE,
-    "both say the model's word for inside the band (expected "
-      .. string.format("%q", tostring(CA.tooltipUI.words.SIDEGRADE))
-      .. ", got " .. tostring(tipWord) .. ")")
-  -- NON-VACUITY: the pre-arbitration word really is a different string, so the
-  -- two legs above are not comparing a word to itself.
+  check(tipWord == "Not an upgrade",
+    "both say the model's word for inside the band (S4 expected 'Not an upgrade', got "
+      .. tostring(tipWord) .. ")")
+  check(CA.tooltipUI.words.SIDEGRADE == nil,
+    "TOOLTIP_UI.words.SIDEGRADE is retired (S4: two words only)")
+  -- S4: the token map resolves TRADE_OFF to the same negative word, so the
+  -- surfaces share one vocabulary.
   local tokenWord = CA.tooltipUI.word(row and row.verdict or "TRADE_OFF")
   print(("D. pre-arbitration token word %q"):format(tostring(tokenWord)))
-  check(tokenWord ~= tipWord,
-    "the token map's word (" .. tostring(tokenWord) .. ") differs from the "
-      .. "arbitrated word — the surfaces are not printing the token")
+  check(tokenWord == tipWord and tokenWord == "Not an upgrade",
+    "the token map's word (" .. tostring(tokenWord) .. ") equals the "
+      .. "arbitrated word — S4 maps both to 'Not an upgrade'")
 end
 
 if failed == 0 then
