@@ -146,6 +146,81 @@ local SURVIVAL_WORDS = {
   Armor = true,
 }
 
+-- ── The unmeasured class (S3, design 2026-12-16 §5.1) ─────────────────────
+-- UNMEASURED — a word the healer model has NO term for and cannot call a
+-- declared zero. Under `mode.unmeasured == true` the model ignores the word
+-- and the authority NAMES it on the verdict line (guardrail 2: no silent
+-- judging); it never blocks a pair. A CLOSED 43-word list — every KNOWN
+-- non-weapon word the healer does not price — so the weapon family
+-- (WeaponDps, WeaponSpeed, WeaponSkill, WandDps) and any word not listed here
+-- stay REFUSED (fail-closed, A7(d)). Precedence: PRICED > UNMEASURED > REFUSED.
+-- Canonical order below is also the print order of the authority's tail.
+local UNMEASURED_ORDER = {
+  "Armor", "Stamina", "Strength", "Agility",
+  "Block", "BlockChance", "BonusArmor", "Defense", "Dodge", "Parry",
+  "Hit", "HP5", "Expertise", "ExpertiseRating", "SpellPenetration",
+  "SpellDamage",
+  "HolyPower", "FirePower", "FrostPower", "ShadowPower", "NaturePower", "ArcanePower",
+  "AttackPower", "RangedAttackPower", "FeralAttackPower",
+  "HolyResistance", "FireResistance", "NatureResistance", "FrostResistance",
+  "ShadowResistance", "ArcaneResistance",
+  "Herbalism", "Mining", "Skinning", "Fishing", "Cooking", "FirstAid", "Enchanting",
+  "Alchemy", "Blacksmithing", "Leatherworking", "Tailoring", "Engineering",
+}
+local UNMEASURED = {}
+local UNMEASURED_INDEX = {}
+for i, w in ipairs(UNMEASURED_ORDER) do
+  UNMEASURED[w] = true
+  UNMEASURED_INDEX[w] = i
+end
+H.UNMEASURED_ORDER = UNMEASURED_ORDER
+H.UNMEASURED = UNMEASURED
+
+-- A5 three-state stamp (design §9): every constant on this sheet is DECLARED —
+-- nothing in the healer model is measured on live characters; the character's
+-- own totals are inputs, not a calibration.
+H.STAMP = {
+  state = "formula-derived from a declared sheet",
+  verified = false,
+  unverified = true,
+  states = {
+    "measured on live characters",
+    "formula-derived from a declared sheet",
+    "unverified",
+  },
+  measuredCells = {},
+  declaredCells = {
+    "baseHeal60", "cost60", "castTime", "coef", "critMult", "critRefund",
+    "intPerCrit60", "contexts", "perturbations", "rating units",
+  },
+  source = "S3 design §9 (2026-12-16): Healer.lua SPEC_PROFILES / CONTEXTS / PERTURB are declared constants",
+  note = "formula-derived from a declared sheet: no cell is measured on live characters; the character's totals are inputs",
+}
+
+-- Canonical print order for the ignored list: H.UNMEASURED_ORDER; an unlisted
+-- word (Spirit without a measured slope; nothing else reaches here) sorts last.
+local function unmeasuredLess(a, b)
+  local ia, ib = UNMEASURED_INDEX[a], UNMEASURED_INDEX[b]
+  if ia == nil and ib == nil then return a < b end
+  if ia == nil then return false end
+  if ib == nil then return true end
+  return ia < ib
+end
+
+--- The class of one moved word (S3 design §5.1): "priced" for the 7 words the
+--- model has a term for, "unmeasured" for the closed 43-word list ONLY under
+--- `mode.unmeasured == true`, "refused" for the 4 weapon words, an unknown
+--- word and anything that is not a string. Precedence PRICED > UNMEASURED >
+--- REFUSED.
+function H.wordClass(word, mode)
+  if type(word) ~= "string" then return "refused" end
+  if PRICED_WORDS[word] then return "priced" end
+  if type(mode) == "table" and mode.unmeasured == true and UNMEASURED[word] then
+    return "unmeasured"
+  end
+  return "refused"
+end
+
 local function num(v)
   return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
@@ -358,8 +433,9 @@ local function resolveHealerTotals(totals)
   return hs, nil, nil
 end
 
-local function checkPair(cand, eq)
+local function checkPair(cand, eq, unmeasured)
   local moved, pricedMove, unpriced = false, false, nil
+  local ignored, seenIgnored = {}, {}
   local seen = {}
   for _, side in ipairs({ cand, eq }) do
     for word in pairs(side) do
@@ -377,6 +453,8 @@ local function checkPair(cand, eq)
           -- Compare that excess per side: combined-vs-combined and
           -- split-vs-armour pairs now arbitrate on the armour trade, while a
           -- pure or excess-SpellDamage line still refuses (`moves_unpriced`).
+          -- S3 D7: under `mode.unmeasured` that same excess is
+          -- unmeasured-and-named as `Spell Damage` instead of refusing.
           local ch = num(cand.Healing) and cand.Healing or 0
           local eh = num(eq.Healing) and eq.Healing or 0
           cv = math.max(0, cv - ch)
@@ -386,6 +464,13 @@ local function checkPair(cand, eq)
           moved = true
           if PRICED_WORDS[word] then
             pricedMove = true
+          elseif unmeasured and UNMEASURED[word] then
+            -- S3 D5: ignored by the margin, NAMED on the verdict line by the
+            -- authority (guardrail 2). Never a refusal under the mode.
+            if not seenIgnored[word] then
+              seenIgnored[word] = true
+              ignored[#ignored + 1] = word
+            end
           elseif not SURVIVAL_WORDS[word] then
             unpriced = unpriced or word
           end
@@ -397,8 +482,13 @@ local function checkPair(cand, eq)
   if unpriced ~= nil then
     return "the pair moves " .. unpriced .. ", which the healer v2 model does not price", "moves_unpriced"
   end
-  if not pricedMove then return "the pair moves no healing stat", "not_healer_pair" end
-  return nil, nil
+  -- S5 D3's rule, carried over: a pair that moves ONLY unmeasured words still
+  -- answers (margin 0.000%) — the tail names what was ignored.
+  if not pricedMove and #ignored == 0 then
+    return "the pair moves no healing stat", "not_healer_pair"
+  end
+  if #ignored > 1 then table.sort(ignored, unmeasuredLess) end
+  return nil, nil, ignored
 end
 
 -- ── Core finite-difference healing throughput M(T) ────────────────────────
@@ -607,7 +697,16 @@ end
 --- Pure counterfactual healer v2 judge.
 --- Returns `{ model="healer", state, reason, driving, margin, band, context, confidence }`
 --- or `nil, why, cause` when refused.
-function H.judge(candStats, eqStats, spec, totals)
+---
+--- `mode` is the optional fifth argument (S3 D8). With it omitted (every
+--- legacy caller keeps the four-argument call) behaviour is exactly today's:
+--- only the 7 PRICED words are priced and the result table has no `ignored`
+--- key. With `mode.unmeasured == true` the closed 43-word unmeasured class is
+--- ignored-and-named instead of refused, and Spirit without a measured slope
+--- joins it (dSpirit zeroed) rather than refusing `spirit_slope_unmeasured`.
+--- Only HealerAuthority passes the flag.
+function H.judge(candStats, eqStats, spec, totals, mode)
+  local unmeasured = type(mode) == "table" and mode.unmeasured == true
   local prof = resolveProfile(spec)
   if prof == nil then return nil, "spec is not a healer profile", "not_healer_spec" end
 
@@ -616,8 +715,9 @@ function H.judge(candStats, eqStats, spec, totals)
 
   local cand = type(candStats) == "table" and candStats or {}
   local eq   = type(eqStats)   == "table" and eqStats   or {}
-  local pWhy, pCause = checkPair(cand, eq)
+  local pWhy, pCause, pIgnored = checkPair(cand, eq, unmeasured)
   if pWhy ~= nil then return nil, pWhy, pCause end
+  local ignored = pIgnored or {}
 
   local effHs = {}
   for k, v in pairs(hs) do effHs[k] = v end
@@ -648,7 +748,16 @@ function H.judge(candStats, eqStats, spec, totals)
   local zeroD = { dHealing = 0, dInt = 0, dSpirit = 0, dMP5 = 0, dCritPct = 0, dHastePct = 0 }
 
   if candD.dSpirit ~= 0 and effHs.spiritSlope == nil then
-    return nil, "Spirit moves and the regen slope is unmeasured", "spirit_slope_unmeasured"
+    if not unmeasured then
+      return nil, "Spirit moves and the regen slope is unmeasured", "spirit_slope_unmeasured"
+    end
+    -- S3 D6: under the authority's mode Spirit without a measured slope is
+    -- unmeasured-and-named, never a refusal: dSpirit is zeroed so it
+    -- contributes nothing to the margin or the perturbations, and the word
+    -- joins the ignored list (canonical order puts it last).
+    candD.dSpirit = 0
+    ignored[#ignored + 1] = "Spirit"
+    if #ignored > 1 then table.sort(ignored, unmeasuredLess) end
   end
 
   local ctxKey = (type(spec.context) == "string" and H.CONTEXTS[spec.context]) and spec.context or "leveling"
@@ -672,7 +781,7 @@ function H.judge(candStats, eqStats, spec, totals)
   local driving = drivingTerm(verdict.cp, verdict.ep)
   local reason = formatReason(verdict, ctx, driving, flip)
   local confidence = (effHs.level == 60) and "model" or "low"
-  return {
+  local out = {
     model = "healer",
     state = verdict.state,
     reason = reason,
@@ -686,6 +795,11 @@ function H.judge(candStats, eqStats, spec, totals)
     flip = flip,
     buffed = totals.buffed == true,
   }
+  -- S3 D8: the ignored words ride the result ONLY when the caller asked for
+  -- the unmeasured class (HealerAuthority). Without the flag the table is
+  -- exactly today's — no `ignored` key.
+  if unmeasured then out.ignored = ignored end
+  return out
 end
 
 -- Register cleanly into Verdict.models

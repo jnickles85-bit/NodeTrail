@@ -9,7 +9,9 @@
 -- A third Tank word class, "unmeasured" (Tank.UNMEASURED_ORDER, 16 closed
 -- words), behind `mode.unmeasured == true` on Tank.judge / Tank.wordClass.
 -- Precedence PRICED > ZERO > UNMEASURED > REFUSED. TankAuthority is the only
--- caller that passes the flag (TANK_MODE = { am1 = true, unmeasured = true });
+-- TANK caller that passes the flag (TANK_MODE = { am1 = true, unmeasured = true });
+-- S3 (card t_9698ee5d) added the second lane (HealerAuthority.lua -> Healer.lua,
+-- HEALER_MODE = { unmeasured = true }), and section C names both;
 -- the ignored words are named at the END of the gate clause inside the stored
 -- reason: " (Spirit, MP5 not measured for tanks)".
 --
@@ -467,10 +469,15 @@ do
     end
   end
   check(files >= 45, "C. the TOC scan read the shipped .lua files (got " .. files .. ")")
-  check(#flagAssign == 1 and flagAssign[1] == "Modules/Models/TankAuthority.lua",
-    "C. the ONLY shipped file passing unmeasured = true is TankAuthority.lua (got " .. join(flagAssign) .. ")")
-  check(#modeRead == 1 and modeRead[1] == "Modules/Models/Tank.lua",
-    "C. only Tank.lua reads mode.unmeasured (got " .. join(modeRead) .. ")")
+  -- S3 re-pin (card t_9698ee5d): the flag has TWO lanes now — the Tank pair
+  -- (TankAuthority.lua -> Tank.lua) and the Healer pair (HealerAuthority.lua ->
+  -- Healer.lua). Both are named; the check that keeps the flag out of every
+  -- other shipped file stays.
+  check(join(flagAssign) == "Modules/Models/TankAuthority.lua,Modules/Models/HealerAuthority.lua",
+    "C. the ONLY shipped files passing unmeasured = true are the two authority lanes (got "
+      .. join(flagAssign) .. ")")
+  check(join(modeRead) == "Modules/Models/Tank.lua,Modules/Models/Healer.lua",
+    "C. only Tank.lua and Healer.lua read mode.unmeasured (got " .. join(modeRead) .. ")")
   local taF = io.open(MODELS .. "TankAuthority.lua", "r")
   local taSrc = taF and taF:read("*a") or ""
   if taF then taF:close() end
@@ -481,6 +488,16 @@ do
   if tankF then tankF:close() end
   check(tankSrc:find("TANK_MODE", 1, true) == nil,
     "C. Tank.lua never names TANK_MODE — it only reads mode.unmeasured")
+  local haF = io.open(MODELS .. "HealerAuthority.lua", "r")
+  local haSrc = haF and haF:read("*a") or ""
+  if haF then haF:close() end
+  check(haSrc:find("HEALER_MODE = { unmeasured = true }", 1, true) ~= nil,
+    "C. HealerAuthority passes the flag through ONE table: HEALER_MODE = { unmeasured = true }")
+  local healerF = io.open(MODELS .. "Healer.lua", "r")
+  local healerSrc = healerF and healerF:read("*a") or ""
+  if healerF then healerF:close() end
+  check(healerSrc:find("HEALER_MODE", 1, true) == nil,
+    "C. Healer.lua never names HEALER_MODE — it only reads mode.unmeasured")
 
   -- 4. Out-of-scope specs are byte-identical armed vs control.
   local function identical(label, cand, eq, spec, slot, tot)

@@ -12634,6 +12634,37 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 		end
 		authorityFallback = afb
 	end
+	-- ⚠ THE HEALER AUTHORITY (card t_9698ee5d, verdict core S3, design
+	-- 2026-12-16-s3-holy-healer-authority-design.md §11.1). For a pair the
+	-- Healer authority owns (PALADIN / weightsKey "holy" + the healing role
+	-- gate + a string non-weapon slot word — Models/HealerAuthority.lua owns
+	-- the predicate) the verdict is the healer model's own throughput margin,
+	-- priced with A2 (a gain needs more than max(band, 0.5%), a loss is
+	-- decisive below -band, else about even). The band is H.judge's own and
+	-- every word the model does not measure is NAMED at the end of the clause.
+	-- The hook sits beside the Tank hook — after gates 1..8c, before the
+	-- weighted cascade — and the two scopes are mutually exclusive (prot vs
+	-- holy weights key), so the Tank path above is untouched. Its answer still
+	-- passes through allow() (the house material rule) and withIgnored() (the
+	-- ignored-key suffix / d.unverifiedIgnored attach). Read at CALL time:
+	-- `Verdict.healerAuthority = nil` is the control run. On fallback (the
+	-- model refused) `healerFallback` carries the cause to the ladder exit
+	-- below, which appends the A3 sentence for a refused WORD and records
+	-- `d.healerFallback`; the two legacy healer seams below are suppressed for
+	-- this scope (design §11.2) so a fallback pair is never re-judged by
+	-- the 4-arg Healer v2 call.
+	local HA = Verdict.healerAuthority
+	local healerAuthorityOwns = type(HA) == "table" and type(HA.owns) == "function"
+		and HA.owns(spec_, slotWord) == true
+	local healerFallback = nil
+	if healerAuthorityOwns and type(HA.decide) == "function" then
+		local ht, hr, hd, hfb = HA.decide(candStats, eqStats, spec_, totals, slotWord)
+		if ht ~= nil then
+			local fv, fr = allow(ht, hr)
+			return withIgnored(fv, fr, hd)
+		end
+		healerFallback = hfb
+	end
 	-- The pool floor rides this seam (see poolFromTotals): floorPool is
 	-- the pool every share below is measured against, and floorApplied
 	-- names the words the floor raised, for the attribution at the
@@ -12671,7 +12702,8 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	-- by the model while WEAPON trade-offs were held back pending a role
 	-- choice. The gate is per-pair-shape, not per-slot: a questing healer
 	-- who has not chosen a role is not a healing evaluation on either path.
-	if (v == TRADE_OFF or lopV ~= nil) and type(totals) == "table" and Verdict.healingContext(spec_) then
+	if (v == TRADE_OFF or lopV ~= nil) and type(totals) == "table" and Verdict.healingContext(spec_)
+		and not healerAuthorityOwns then
 		local Arb = rawget(_G, "Arbitration")
 		if type(Arb) == "table" and Arb.ENABLED == true then
 			local av, aReason, aDetail = Verdict.arbitrate(candStats, eqStats, spec_, totals)
@@ -12716,7 +12748,8 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 		end
 	end
 	if (v == TRADE_OFF or lopV ~= nil) and type(totals) == "table"
-		and not Verdict.healingContext(spec_) and not authorityOwns then
+		and not Verdict.healingContext(spec_) and not authorityOwns
+		and not healerAuthorityOwns then
 		local mv, mReason, mDetail = Verdict.arbitrateModel(candStats, eqStats, spec_, totals)
 		if mv ~= nil then
 			if lopV ~= nil then d = lopD end
@@ -12802,6 +12835,25 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 				if label ~= "" then
 					r = tostring(r or "") .. " — judged by priority — " .. label
 						.. " not measured for tanks"
+				end
+			end
+		end
+		if healerFallback ~= nil then
+			-- The Healer authority refused and the ladder answered (design §8).
+			-- Same shape as the Tank record above and no shared helper, so the
+			-- tank bytes cannot drift: the cause on the detail, and the A3
+			-- sentence appended to the reason ONLY when the refusal named a word
+			-- (`moves_unpriced`) — never for a structural refusal. No ignored
+			-- tail rides a fallback line; `d.healerAuthority` is absent.
+			d = (type(d) == "table") and d or {}
+			d.healerFallback = healerFallback
+			if healerFallback.suffix == true
+				and type(healerFallback.word) == "string" then
+				local label = string.lower(
+					tostring(Verdict.orderStatLabel(healerFallback.word)))
+				if label ~= "" then
+					r = tostring(r or "") .. " — judged by priority — " .. label
+						.. " not measured for healers"
 				end
 			end
 		end
