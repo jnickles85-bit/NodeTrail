@@ -19,8 +19,10 @@
 --      rows still read "Upgrade — <clause>" / "Not an upgrade — <clause>" with
 --      no A3 sentence. (S5, card t_01d1eaec: the fallback fixtures are cut over
 --      to Threat-refused words — Haste / Expertise Rating — because the
---      unmeasured Intellect words now answer with the tail; a new leg pins the
---      authority line that carries the tail.)
+--      unmeasured words now answer on the authority; a new leg pins the
+--      authority line that carries the tail — a Spirit pair, since Intellect /
+--      Hit / Crit are threat-priced and drop out of the tail — fix card
+--      t_34331b91.)
 --   B. NO DOUBLE SENTENCE (AC2) — ordinal branches (reason printed whole)
 --      carry the A3 sentence exactly once.
 --   C. FOLD ALT LINE (AC3) — a priced authority alt carries its clause
@@ -173,15 +175,16 @@ local CLOAK = { "Wild Leather Cloak of the Physician", "Soulbound", "Back", "33 
   "+9 Stamina", "+5 Intellect",
   "Equip: Increases healing done by up to 8 and damage done by up to 3 for all magical spells and effects.",
   "Requires Level 45" }
-local P3A = { "P3 A", "Plate", "400 Armor", "+10 Stamina", "+5 Intellect" }
+local P3A = { "P3 A", "Plate", "400 Armor", "+10 Stamina", "+5 Spirit" }
 local P3B = { "P3 B", "Plate", "400 Armor", "+5 Stamina" }
 local DOWNA = { "Cand Shoulder", "Plate", "400 Armor", "+5 Intellect" }
 local DOWNB = { "Worn Shoulder", "Plate", "400 Armor", "+20 Stamina", "+5 Strength" }
 local STA15 = { "Test Shoulder A", "Plate", "400 Armor", "+15 Stamina" }
 local STA5  = { "Test Shoulder B", "Plate", "400 Armor", "+5 Stamina" }
--- S5 re-pin: the Intellect fixtures above are authority answers now (tail on
--- the reason); the fallback-headline legs run on Threat-refused words, where
--- the ladder + A3 sentence still answer.
+-- S5 re-pin: the unmeasured fixtures above are authority answers now; the
+-- fallback-headline legs run on Threat-refused words, where the ladder + A3
+-- sentence still answer. Tail honesty (t_34331b91): P3A is a Spirit pair, so
+-- the authority line still carries a tail.
 local PLAIN = { "Test Shoulder Plain", "Plate", "400 Armor" }
 local HASTE5 = { "Test Shoulder Haste", "Plate", "400 Armor", "+5 Haste Rating" }
 local EXP5 = { "Test Shoulder Exp", "Plate", "400 Armor", "+5 Expertise Rating" }
@@ -217,7 +220,7 @@ end
 
 local SUFFIX = " — judged by priority — haste not measured for tanks"
 local SUFFIX_EXP = " — judged by priority — expertise rating not measured for tanks"
-local TAIL_INT = " (Intellect not measured for tanks)"
+local TAIL_SPI = " (Spirit not measured for tanks)"
 
 -- ═══════════════════════════════════════════════════════════════════════════
 -- A. FALLBACK HEADLINES (AC1)
@@ -281,12 +284,14 @@ do
     "A. fallback UPGRADE headline names the decider (got " .. ruHead .. ")")
 
   -- 3b. S5 authority answers with the ignored words named (the tail rides the
-  -- reason; no A3 sentence, the tail appears exactly once).
+  -- reason; no A3 sentence, the tail appears exactly once). Tail honesty
+  -- (t_34331b91): the fixture is a Spirit pair — Intellect / Hit / Crit are
+  -- threat-priced and drop out of the tail.
   local va2, ra2, da2 = evalRow(P3A, P3B, "Shoulder")
-  check(va2 == "UPGRADE" and ra2 == "survival +2.6% · threat +0.1% (about even)" .. TAIL_INT,
+  check(va2 == "UPGRADE" and ra2 == "survival +2.6% · threat +0.0% (about even)" .. TAIL_SPI,
     "A. authority UPGRADE with tail: clause (got " .. tostring(va2) .. " | " .. tostring(ra2) .. ")")
   local ra2Head, ra2Lines = headline(scanRow(va2, ra2, da2, P3A, P3B, link(9306, "P3 B")))
-  check(ra2Head == "Upgrade — survival +2.6% · threat +0.1% (about even)" .. TAIL_INT,
+  check(ra2Head == "Upgrade — survival +2.6% · threat +0.0% (about even)" .. TAIL_SPI,
     "A. authority UPGRADE line carries the tail (got " .. ra2Head .. ")")
   check(countOf(plainLines(ra2Lines), "judged by priority") == 0,
     "A. authority UPGRADE with tail: no A3 sentence")

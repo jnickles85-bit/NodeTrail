@@ -619,24 +619,25 @@ do
   -- S5 (card t_01d1eaec): the unmeasured words (Intellect, Spirit, Hit, Crit)
   -- are IGNORED AND NAMED, so the owner's real-tooltip L48 pairs and the
   -- constructed Hit/Crit pairs are authority answers now — the tail replaces
-  -- the A3 sentence.
+  -- the A3 sentence. Tail honesty (fix card t_34331b91): Intellect / Hit / Crit
+  -- are threat-priced, so those answers carry NO tail (Spirit / MP5 still do).
   answered("Mantle dungeon", KHAN, PADS, specFor("dungeon", 48), "Shoulder", T48,
-    "NOT_UPGRADE", "about even (survival -0.0% · threat -0.6%) (Intellect not measured for tanks)")
+    "NOT_UPGRADE", "about even (survival -0.0% · threat -0.6%)")
   answered("Mantle raid", KHAN, PADS, specFor("raid", 48), "Shoulder", T48,
-    "NOT_UPGRADE", "about even (survival +0.0% · threat -0.6%) (Intellect not measured for tanks)")
+    "NOT_UPGRADE", "about even (survival +0.0% · threat -0.6%)")
   answered("Cape dungeon", CAPE, CLOAK, specFor("dungeon", 48), "Back", T48,
-    "NOT_UPGRADE", "net loss (survival -0.8% · threat -0.4%) (Intellect not measured for tanks)")
-  -- P3 (Int + Sta): the authority's UPGRADE with the tail.
+    "NOT_UPGRADE", "net loss (survival -0.8% · threat -0.4%)")
+  -- P3 (Int + Sta): the authority's UPGRADE, no tail (Intellect is priced).
   answered("P3 Int+Sta", { "P3 A", "Plate", "400 Armor", "+10 Stamina", "+5 Intellect" },
     { "P3 B", "Plate", "400 Armor", "+5 Stamina" }, specFor("dungeon", 48), "Shoulder", T48,
-    "UPGRADE", "survival +2.6% · threat +0.1% (about even) (Intellect not measured for tanks)")
+    "UPGRADE", "survival +2.6% · threat +0.1% (about even)")
   answered("Hit", { "T", "Plate", "400 Armor", "+10 Hit Rating" }, { "E", "Plate", "400 Armor" },
     specFor("dungeon", 48), "Shoulder", T48,
-    "NOT_UPGRADE", "about even (survival +0.0% · threat +0.9%) (Hit not measured for tanks)")
+    "NOT_UPGRADE", "about even (survival +0.0% · threat +0.9%)")
   answered("Crit", { "T", "Plate", "400 Armor",
       "Equip: Improves your chance to get a critical strike by 1%." }, { "E", "Plate", "400 Armor" },
     specFor("dungeon", 48), "Shoulder", T48,
-    "NOT_UPGRADE", "about even (survival +0.0% · threat +0.8%) (Crit not measured for tanks)")
+    "NOT_UPGRADE", "about even (survival +0.0% · threat +0.8%)")
 
   -- The Threat-refused words still fall back: ladder + the A3 sentence, now on
   -- the THREAT axis with the ignored word on the fallback record (S5: the
@@ -858,14 +859,16 @@ do
     "H. fallback + ignored key: both the A3 sentence and the ignored suffix are on the reason ("
       .. tostring(rif):sub(-120) .. ")")
   -- S5: on an AUTHORITY answer the ignored-key suffix comes AFTER the tail.
-  local via, viaR, dia = eval({ "T", "Plate", "400 Armor", "+10 Stamina", "+5 Intellect" },
+  -- Tail honesty (t_34331b91): the fixture moves from Intellect (threat-priced,
+  -- dropped from the tail) to Spirit (Threat calls it zero — stays named).
+  local via, viaR, dia = eval({ "T", "Plate", "400 Armor", "+10 Stamina", "+5 Spirit" },
     { "E", "Plate", "400 Armor", "+5 Stamina" }, specFor("dungeon", 48), "Shoulder", T48, apiM)
   check(via == "UPGRADE"
-      and viaR == "survival +2.6% · threat +0.1% (about even) (Intellect not measured for tanks)"
+      and viaR == "survival +2.6% · threat +0.0% (about even) (Spirit not measured for tanks)"
         .. " (ignored: Fire Resistance, not verified)",
     "H. authority + ignored key: the tail comes before the ignored suffix (" .. fmt(via, viaR) .. ")")
   check(type(dia) == "table" and type(dia.tankAuthority) == "table"
-      and dia.tankAuthority.ignoredNote == "Intellect not measured for tanks"
+      and dia.tankAuthority.ignoredNote == "Spirit not measured for tanks"
       and type(dia.unverifiedIgnored) == "table" and dia.unverifiedIgnored[1] == "Fire Resistance",
     "H. authority + ignored key: ignoredNote and unverifiedIgnored both on the detail")
 end

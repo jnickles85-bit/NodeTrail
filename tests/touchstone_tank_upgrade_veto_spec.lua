@@ -42,8 +42,11 @@
 -- The Tank authority now ignores the 16 unmeasured non-weapon words
 -- (Intellect, Spirit, MP5 ...) and names them at the end of the gate clause,
 -- so the real Mantle / Darktide Cape fixtures of §3 are NOT_UPGRADE authority
--- answers with the tail " (Intellect, Spirit not measured for tanks)" — they
--- no longer fall back. The WARRIOR prot veto legs are unchanged.
+-- answers — they no longer fall back. Tail honesty (fix card t_34331b91): the
+-- ignored list is filtered through Threat.wordClass, so a Threat-priced word
+-- (Intellect, Hit, Crit) is dropped — Mantle's tail is " (Spirit not measured
+-- for tanks)" and the Intellect-only Cape carries NO tail. The WARRIOR prot
+-- veto legs are unchanged.
 -- Run from the repo root: lua5.1 tests/touchstone_tank_upgrade_veto_spec.lua
 
 local src = debug.getinfo(1, "S").source:gsub("^@", "")
@@ -268,35 +271,37 @@ end
 -- ── 3. PROT: the authority answers; unmeasured words are named (S5) ────
 -- B moves Spirit (and Intellect on the worn side), C moves Intellect. Since
 -- S5 (card t_01d1eaec) those are UNMEASURED words: the Tank authority ignores
--- them, answers on the priced words and names them at the end of the gate
--- clause (" (Intellect, Spirit not measured for tanks)"), so both pairs are
--- NOT_UPGRADE authority answers. Before S5 they fell back to the ladder's
--- TRADE_OFF (dungeon) / UPGRADE (raid) plus the A3 sentence.
+-- them and answers on the priced words, so both pairs are NOT_UPGRADE
+-- authority answers. Before S5 they fell back to the ladder's TRADE_OFF
+-- (dungeon) / UPGRADE (raid) plus the A3 sentence. Tail honesty (fix card
+-- t_34331b91): Intellect is threat-priced (dropped), Spirit is Threat-zero
+-- (kept), so B's tail is " (Spirit not measured for tanks)" and C has none.
 do
-  local TAIL_B = " (Intellect, Spirit not measured for tanks)"
+  local TAIL_B = " (Spirit not measured for tanks)"
   local vB, rB, dB = V.evaluate(B_CAND, B_EQ, prot48(), nil, "Shoulder", totals48())
   check(vB == "NOT_UPGRADE", "B(dungeon). real Mantle is the authority's NOT_UPGRADE (got " .. fmt(vB, rB) .. ")")
   check(rB == "net loss (survival -6.0% · threat -0.3%)" .. TAIL_B,
     "B(dungeon). the net-loss clause carries the tail (got " .. tostring(rB) .. ")")
   check(type(dB) == "table" and type(dB.tankAuthority) == "table"
-      and table.concat(dB.tankAuthority.ignored or {}, ",") == "Intellect,Spirit"
-      and dB.tankAuthority.ignoredNote == "Intellect, Spirit not measured for tanks"
+      and table.concat(dB.tankAuthority.ignored or {}, ",") == "Spirit"
+      and dB.tankAuthority.ignoredNote == "Spirit not measured for tanks"
       and dB.tankFallback == nil,
-    "B(dungeon). d.tankAuthority ignored {Intellect, Spirit} + ignoredNote; no tankFallback")
+    "B(dungeon). d.tankAuthority ignored {Spirit} + ignoredNote; no tankFallback")
   local vC, rC, dC = V.evaluate(C_CAND, C_EQ, prot48(), nil, "Back", totals48())
   check(vC == "NOT_UPGRADE", "C(dungeon). real Darktide Cape is the authority's NOT_UPGRADE (got " .. fmt(vC, rC) .. ")")
-  check(rC == "net loss (survival -0.8% · threat -0.5%) (Intellect not measured for tanks)",
-    "C(dungeon). the net-loss clause carries the tail (got " .. tostring(rC) .. ")")
+  check(rC == "net loss (survival -0.8% · threat -0.5%)",
+    "C(dungeon). the net-loss clause carries no tail (Intellect is threat-priced) (got " .. tostring(rC) .. ")")
   check(type(dC) == "table" and type(dC.tankAuthority) == "table"
-      and table.concat(dC.tankAuthority.ignored or {}, ",") == "Intellect"
+      and type(dC.tankAuthority.ignored) == "table" and #dC.tankAuthority.ignored == 0
+      and dC.tankAuthority.ignoredNote == nil
       and dC.tankFallback == nil,
-    "C(dungeon). d.tankAuthority ignored {Intellect}; no tankFallback")
+    "C(dungeon). d.tankAuthority ignored {}, ignoredNote nil; no tankFallback")
   local vBr, rBr = V.evaluate(B_CAND, B_EQ, prot48("raid"), nil, "Shoulder", totals48())
   check(vBr == "NOT_UPGRADE" and rBr == "net loss (survival -6.0% · threat -0.3%)" .. TAIL_B,
     "B(raid). the authority answers NOT_UPGRADE with the tail (got " .. fmt(vBr, rBr) .. ")")
   local vCr, rCr = V.evaluate(C_CAND, C_EQ, prot48("raid"), nil, "Back", totals48())
-  check(vCr == "NOT_UPGRADE" and rCr == "net loss (survival -0.7% · threat -0.5%) (Intellect not measured for tanks)",
-    "C(raid). the authority answers NOT_UPGRADE with the tail (got " .. fmt(vCr, rCr) .. ")")
+  check(vCr == "NOT_UPGRADE" and rCr == "net loss (survival -0.7% · threat -0.5%)",
+    "C(raid). the authority answers NOT_UPGRADE with no tail (got " .. fmt(vCr, rCr) .. ")")
 end
 
 -- ── 4. PROT: the authority prices D (survival gain, threat loss) ──────
