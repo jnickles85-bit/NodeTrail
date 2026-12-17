@@ -434,10 +434,12 @@ if ADVISOR_SRC == nil then
     { "the upgrade branch not folded", "head = sentence .. TOOLTIP_UI.foldTail(clause)", "head = sentence .. clause" },
     -- B7: the fold now wraps the disclosure clause only; the decline rides
     -- after it. The mutants below break the fold itself, as before.
-    { "the trade-off branch not folded", ".. \" — \" .. reason .. TOOLTIP_UI.foldTail(clause) .. decline,",
-      ".. \" — \" .. reason .. clause .. decline," },
-    { "the weighted branch not folded", "\t\t\t\t.. TOOLTIP_UI.foldTail(clause) .. decline,\n\t\t\tcolour = colour,",
-      "\t\t\t\t.. clause .. decline,\n\t\t\tcolour = colour," },
+    -- (card t_f60a908b) the trade-off / weighted branches now end on their
+    -- own line with `.. fallback` after the fold; the anchors follow.
+    { "the trade-off branch not folded", ".. \" — \" .. reason .. TOOLTIP_UI.foldTail(clause) .. decline\n\t\t\t\t.. fallback,",
+      ".. \" — \" .. reason .. clause .. decline\n\t\t\t\t.. fallback," },
+    { "the weighted branch not folded", "\t\t\t\t.. TOOLTIP_UI.foldTail(clause) .. decline .. fallback,\n\t\t\tcolour = colour,",
+      "\t\t\t\t.. clause .. decline .. fallback,\n\t\t\tcolour = colour," },
     { "Full hides the numbers without Shift", "local showDetail = (setting ~= \"compact\") or TOOLTIP_UI.shiftHeld()",
       "local showDetail = TOOLTIP_UI.shiftHeld()" },
     { "any key swaps", "\tif key ~= \"LSHIFT\" and key ~= \"RSHIFT\" then return false end\n", "" },

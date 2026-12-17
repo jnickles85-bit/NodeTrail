@@ -869,7 +869,7 @@ do
   ChestAdvisorDB = freshDB()
   local bare = slash("posture")
   check(bare:find("tank posture is balanced — survival promotes; a decisive threat loss vetoes; threat never promotes"
-      .. "  (change with /up posture survival-first|balanced|threat-first)", 1, true) ~= nil,
+      .. "  (change with /up posture survival-first||balanced||threat-first)", 1, true) ~= nil,
     "I. /up posture bare prints the word, meaning and change hint (got " .. bare .. ")")
   scans, invals = 0, {}
   local set = slash("posture SURVIVAL-FIRST")
@@ -888,13 +888,13 @@ do
   check(bad:find("tank posture must be one of: survival-first, balanced, threat-first (got 'heroic'); nothing changed", 1, true) ~= nil,
     "I. the refused word is quoted back (got " .. bad:sub(1, 120) .. ")")
   local usage = slash("posture survival-first extra")
-  check(usage:find("usage: /up posture <survival-first|balanced|threat-first>", 1, true) ~= nil,
+  check(usage:find("usage: /up posture <survival-first||balanced||threat-first>", 1, true) ~= nil,
     "I. a malformed command prints usage (got " .. usage:sub(1, 120) .. ")")
   ChestAdvisorDB.tankPosture = "balanced"
 
   -- help line + no shadow line
   local help = slash("help")
-  check(help:find("  /up posture <survival-first|balanced|threat-first>  how much a threat loss may veto or a threat gain may promote (Protection paladin; persisted per character; default balanced)", 1, true) ~= nil,
+  check(help:find("  /up posture <survival-first||balanced||threat-first>  how much a threat loss may veto or a threat gain may promote (Protection paladin; persisted per character; default balanced)", 1, true) ~= nil,
     "I. the help line is the design's exact line")
   check(help:find("/up shadow", 1, true) == nil, "I. the help text has no /up shadow line")
 
