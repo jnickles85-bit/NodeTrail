@@ -247,16 +247,16 @@ check(type(s1) == "table" and s1.total == 9 and s1.upgrade == 2
 W.Open("touchstone")
 local SF = rawget(_G, "StatForge")
 local bodyChrome = type(SF) == "table" and SF.Chrome() or {}
-check(type(bodyChrome.tileList) == "table" and #bodyChrome.tileList == 4,
-  "the body carries the four tiles")
+check(type(bodyChrome.tileList) == "table" and #bodyChrome.tileList == 3,
+  "the body carries the three tiles")
 if type(bodyChrome.tileList) == "table" then
   local tl = bodyChrome.tileList
   check(tl[1].count:GetText() == "2" and tl[1].of:GetText() == "of 9",
     "the Upgrades tile reads the summary (got "
       .. tostring(tl[1].count:GetText()) .. " " .. tostring(tl[1].of:GetText()) .. ")")
-  check(tl[2].count:GetText() == "1" and tl[3].count:GetText() == "6"
-    and tl[4].count:GetText() == "0",
-    "the Trade-offs / Refused / Can't judge tiles read the summary too")
+  check(tl[2].count:GetText() == "7" and tl[3].count:GetText() == "0",
+    "the Not an upgrade / Can't judge tiles read the summary too (got "
+      .. tostring(tl[2].count:GetText()) .. " / " .. tostring(tl[3].count:GetText()) .. ")")
 end
 
 -- ── 4. LIVE, NOT PAINTED ONCE ────────────────────────────────────────────

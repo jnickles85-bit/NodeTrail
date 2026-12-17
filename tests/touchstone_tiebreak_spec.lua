@@ -193,7 +193,7 @@ check(type(r2) == "string" and r2:find("decided by Stamina", 1, true)
     and r2:find("loses much more than it gains (+Agility vs −Stamina)", 1, true),
   "the lopsided Downgrade names both sides (got " .. tostring(r2) .. ")")
 local v2c, r2c = judge({ "X", "Back", "10 Armor", "+2 Agility" }, { "Y", "Back", "500 Armor", "+3 Stamina" }, RET_SPEC)
-check(v2c == "TRADE_OFF" and type(r2c) == "string" and r2c:find("Trade-off: +Agility vs −Stamina", 1, true),
+check(v2c == "TRADE_OFF" and type(r2c) == "string" and r2c:find("+Agility vs −Stamina", 1, true),
   "+2 Agility vs +3 Stamina is still a Trade-off (got " .. tostring(v2c) .. " " .. tostring(r2c) .. ")")
 local v2b, r2b = judge(ONE_AGI_WORN, ONE_AGI_CAND, RET_SPEC)
 check(v2b == "NOT_UPGRADE",
@@ -294,7 +294,7 @@ check(vt == "TRADE_OFF", "Trophy Belt vs a Crit belt is a Trade-off, got " .. to
 check(type(wt) == "table" and wt.decidedBy == "Intellect",
   "the belt pair is decided by Intellect (got " .. tostring(wt and wt.decidedBy) .. ")")
 check(type(rt) == "string" and rt:find("decided by Intellect", 1, true)
-    and rt:find("Trade-off: +Intellect vs −Crit", 1, true),
+    and rt:find("+Intellect vs −Crit", 1, true),
   "the belt reason names both sides (got " .. tostring(rt) .. ")")
 -- RE-PINNED (Jeremy, Dec 13, 2026): the owner leveling append ranks Stamina
 -- dead last on Retribution's list, so Stamina is a RANKED word here now and the
@@ -303,7 +303,7 @@ check(type(rt) == "string" and rt:find("decided by Intellect", 1, true)
 check(type(rt) == "string" and rt:find("Spirit", 1, true) == nil
     and rt:find("Armor", 1, true) == nil,
   "unranked Spirit and Armor do not decide the belt pair (got " .. tostring(rt) .. ")")
-check(type(wt) == "table" and wt.tradeOffText == "Trade-off: +Intellect vs −Crit, −Stamina",
+check(type(wt) == "table" and wt.tradeOffText == "+Intellect vs −Crit, −Stamina",
   "detail.tradeOffText is the both-sides clause, Stamina ranked (got "
     .. tostring(wt and wt.tradeOffText) .. ")")
 
@@ -318,7 +318,7 @@ local vN, rN, wN = V.orderVerdict(
   RET_SPEC)
 check(vN == "NOT_UPGRADE",
   "a ranked delta inside WEIGHT_EPSILON is not an Upgrade (got " .. tostring(vN) .. ")")
-check(type(rN) == "string" and rN:find("no change", 1, true),
+check(type(rN) == "string" and rN:find("nothing ranked moves either way", 1, true),
   "float noise is treated as no change (got " .. tostring(rN) .. ")")
 -- The same crumb must also be ignored when a later ranked stat really
 -- differs, so the first real difference (Stamina) still decides.
@@ -338,7 +338,7 @@ local vH, rH = V.orderVerdict(
   RET_SPEC)
 check(vH == "NOT_UPGRADE",
   "a capped Hit crumb inside WEIGHT_EPSILON is not an Upgrade (got " .. tostring(vH) .. ")")
-check(type(rH) == "string" and rH:find("no change", 1, true),
+check(type(rH) == "string" and rH:find("nothing ranked moves either way", 1, true),
   "a capped Hit crumb is treated as no change (got " .. tostring(rH) .. ")")
 
 -- tiebreakTotal uses the same WEIGHT_EPSILON floor, not exact ~= 0.
@@ -507,7 +507,7 @@ check(bootHead:find("weighted", 1, true) == nil,
 local rbootLines = ChestAdvisor.tooltipLines(rowFor(FERAL_LINES, SAFETY_LINES, SAFETY_LINK, RET_SPEC))
 local rbootHead = plain(rbootLines and rbootLines[1] and rbootLines[1].text)
 print("rendered: " .. rbootHead)
-check(rbootHead == "Downgrade — decided by Stamina vs " .. SAFETY_NAME .. " [Retribution]",
+check(rbootHead == "Not an upgrade — decided by Stamina vs " .. SAFETY_NAME .. " [Retribution]",
   "the reverse boots headline is a downgrade decided by Stamina (got " .. rbootHead .. ")")
 check(rbootLines and rbootLines[1] and rbootLines[1].colour == "grey",
   "and it keeps the not-an-upgrade grey (got "
@@ -518,7 +518,7 @@ local cloakRow = rowFor(CLOAK_CAND, CLOAK_WORN, CLOAK_WORN_LINK, RET_SPEC)
 local cloakLines = ChestAdvisor.tooltipLines(cloakRow)
 local cloakHead = plain(cloakLines and cloakLines[1] and cloakLines[1].text)
 print("rendered: " .. cloakHead)
-check(cloakHead == "Downgrade — decided by Strength vs Lambent Scale Cloak [Retribution]",
+check(cloakHead == "Not an upgrade — decided by Strength vs Lambent Scale Cloak [Retribution]",
   "the cloak headline names the deciding tier (got " .. cloakHead .. ")")
 check(cloakRow.tiebreak == nil, "and the cloak row carries no tiebreaker flag")
 
@@ -535,10 +535,10 @@ check(plainHead == "Upgrade — decided by Strength vs Lambent Scale Cloak [Retr
 local beltLines = ChestAdvisor.tooltipLines(rowFor(TROPHY_LINES, AGI_LINES, AGI_LINK, RET_LEVELING))
 local beltHead = plain(beltLines and beltLines[1] and beltLines[1].text)
 print("rendered: " .. beltHead)
-check(beltHead == "Trade-off: +Intellect vs −Crit, −Stamina — decided by Intellect vs " .. AGI_NAME .. " [Retribution]",
+check(beltHead == "Not an upgrade — +Intellect vs −Crit, −Stamina — decided by Intellect vs " .. AGI_NAME .. " [Retribution]",
   "the belt headline names both sides and keeps decided-by (got " .. beltHead .. ")")
-check(beltLines and beltLines[1] and beltLines[1].colour == "amber",
-  "a Trade-off keeps the amber chip colour (got "
+check(beltLines and beltLines[1] and beltLines[1].colour == "grey",
+  "a Trade-off reads in the not-an-upgrade grey (got "
     .. tostring(beltLines and beltLines[1] and beltLines[1].colour) .. ")")
 
 if failed > 0 then

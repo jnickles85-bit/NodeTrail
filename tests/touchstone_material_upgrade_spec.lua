@@ -159,7 +159,7 @@ check(v == "NOT_UPGRADE" and type(r) == "string" and r:find("cloth: you're weari
 -- 2c. The same trade, same material, stays a Trade-off (material rule silent).
 v, r, d = judge({ "Cand", "Wrist  Leather", "14 Armor", "+3 Spirit" },
   { "Worn", "Wrist  Leather", "21 Armor", "+1 Intellect" }, RESTO_END)
-check(v == "TRADE_OFF" and type(d) == "table" and d.tradeOffText == "Trade-off: +Spirit vs −Intellect",
+check(v == "TRADE_OFF" and type(d) == "table" and d.tradeOffText == "+Spirit vs −Intellect",
   "2c: the same trade, both leather, stays Trade-off (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
 
 -- 2d. A first-tier loss on cloth vs leather is still a Downgrade.

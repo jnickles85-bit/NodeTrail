@@ -11,8 +11,8 @@
 --      portrait, the player's name in the heading serif AND in their
 --      class colour, "spec class · scenario" under it;
 --   C3 the spec pill and the chip's own count line are retired hosted —
---      the spec lives in the sub line, the counts on the four tiles
---      (2 of 3 / 0 of 3 / 1 of 3 / 0 of 3 for this fixture);
+--      the spec lives in the sub line, the counts on the three tiles
+--      (2 of 3 / 1 of 3 / 0 of 3 for this fixture, S4);
 --   C4 collapsed on the Log tab (24 + 52 = 76): the medallion and parts
 --      hide, one line reads "name · spec · context", tiles still shown;
 --   C5 the minimap button wears the compass, not the stock gear icon.
@@ -130,10 +130,10 @@ check(not C.Visible(chrome.chipPill),
   "C3: the spec pill is retired hosted (the spec is in the sub line)")
 check(not C.Visible(chrome.chipCount),
   "C3: the chip's count line is retired hosted (the counts are on the tiles)")
-check(type(chrome.tileList) == "table" and #chrome.tileList == 4,
-  "C3: the header carries the four tiles")
+check(type(chrome.tileList) == "table" and #chrome.tileList == 3,
+  "C3: the header carries the three tiles")
 if type(chrome.tileList) == "table" then
-  local want = { "2", "0", "1", "0" }
+  local want = { "2", "1", "0" }
   for i, tile in ipairs(chrome.tileList) do
     check(tile.count:GetText() == want[i] and tile.of:GetText() == "of 3",
       "C3: tile " .. i .. " reads " .. want[i] .. " of 3 (got "

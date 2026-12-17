@@ -51,6 +51,11 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 # No incident convicts the site (the one captured ADDON_ACTION_BLOCKED
 # named Healium); the toast's left click carries the same guard.
 (mp-3-icon-answer) Outside audit MP-3 (Dec 8, 2026): the Upgrades icon reads accept an answer in either shape the client hands back — a texture path (a non-empty string) or a fileID (a number > 0) — through one predicate, iconAnswer, at the three guarded reads (C_Item.GetItemIconByID, the legacy GetItemIcon, the legacy GetContainerItemInfo). The string-only checks discarded the numeric answers this fork's first read returns for most items, leaving those wells empty; SetTexture takes both shapes. Jeremy's re-test item 2 (/dump type(C_Item.GetItemIconByID(19019))) measures which shape this client answers.
+# Re-cut (S4, card t_d7cf1998): the two-word vocabulary, the bracket line,
+# notifications on UPGRADE only, [Protection] display name.
+# Re-cut (S4, card t_d7cf1998): the two-word vocabulary, the bracket line,
+# notifications on UPGRADE only, [Protection] display name.
+
 @@ -15,9 +15,11 @@
  ---   * the verdict data — ChestAdvisor.getVerdicts();
  ---   * the item's real client icon — C_Item.GetItemIconByID (the toast's own read);
@@ -142,7 +147,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
  
  -- The verdict the advisor reports for a genuine trade-off. Read off the
  -- comparator when it is present (never a second hard-coded truth), with the bare
-@@ -56,6 +117,21 @@
+@@ -56,43 +117,107 @@
    return "TRADE_OFF"
  end
  
@@ -164,10 +169,19 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
  -- Rank for the card's own sort order: UPGRADE first, then TRADE_OFF, then the
  -- rest. A verdict the advisor did not produce (a future word) lands in "the
  -- rest" rather than being dropped.
-@@ -71,28 +147,79 @@
-   return verdictRank(v) <= 2
+ local function verdictRank(v)
+   if v == "UPGRADE" then return 1 end
+-  if v == tradeOffWord() then return 2 end
+-  return 3
++  return 2
  end
  
+ -- Does this row carry a MARK (an arrow or a chip)? The toggle narrows the list
+ -- to these; everything else is the "no change" tail.
+ local function isMarked(v)
+-  return verdictRank(v) <= 2
+-end
+-
 --- The client's own rarity colour, with a local fallback table so a client that
 --- does not expose GetItemQualityColor still colours the name instead of
 --- crashing. Index 1 is the client's "unknown rarity" (white).
@@ -190,6 +204,9 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 -  local c = FALLBACK_QUALITY[quality or 1] or FALLBACK_QUALITY[1]
 -  return c[1], c[2], c[3]
 -end
++  return v == "UPGRADE"
++end
++
 +-- The verdict's COLOUR is the information (card t_07f778ca, PART B): green when
 +-- equipping is right, amber when it is a trade-off, grey when it is refused.
 +-- One function, so the marker glyph and the verdict word beside it can never be
@@ -197,7 +214,6 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +-- without the pack's theme.
 +local function verdictColor(v)
 +  if v == "UPGRADE" then return ledgerColor("ledgerUpgrade", C.success) end
-+  if v == tradeOffWord() then return ledgerColor("ledgerTradeoff", C.warning) end
 +  return ledgerColor("ledgerNoUpgrade", C.textMuted)
 +end
 +
@@ -266,7 +282,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
  
  -- The item's name and rarity from the client's own read. Never fabricated: a
  -- miss falls back to the link's own bracket text, and only then to a literal.
-@@ -116,28 +243,101 @@
+@@ -116,28 +241,101 @@
    return name, quality
  end
  
@@ -378,7 +394,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    end
    return false
  end
-@@ -151,16 +351,46 @@
+@@ -151,16 +349,46 @@
    for link, row in pairs(verdicts) do
      if type(row) == "table" and type(row.verdict) == "string" then
        local name, quality = itemIdentity(link)
@@ -426,7 +442,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
      end
    end
    table.sort(rows, function(a, b)
-@@ -168,54 +398,129 @@
+@@ -168,54 +396,127 @@
      if a.name ~= b.name then return a.name < b.name end
      return tostring(a.link) < tostring(b.link)
    end)
@@ -495,8 +511,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +local function filterLabel(filter)
 +  if filter == nil then return "Showing: All" end
 +  if filter == "UPGRADE" then return "Showing: Upgrades" end
-+  if filter == tradeOffWord() then return "Showing: Trade-offs" end
-+  if filter == "REFUSED" then return "Showing: Refused" end
++  if filter == "NOTUPGRADE" then return "Showing: Not an upgrade" end
 +  if filter == "UNKNOWN" then return "Showing: Can't judge" end
 +  return "Showing: All"
 +end
@@ -510,9 +525,8 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  local f = state.filter
 +  if f == nil then return true end
 +  local v = row.verdict
-+  if f == "REFUSED" then
-+    return v ~= "UPGRADE" and v ~= tradeOffWord()
-+      and v ~= "UNKNOWN" and v ~= "BLOCKED"
++  if f == "NOTUPGRADE" then
++    return v ~= "UPGRADE" and v ~= "UNKNOWN" and v ~= "BLOCKED"
 +  end
 +  return v == f
 +end
@@ -583,7 +597,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
      offset   = state.offset,
      rows     = {},
      rendered = {},
-@@ -224,149 +529,572 @@
+@@ -224,149 +525,588 @@
      out.rows[i] = {
        link = r.link, verdict = r.verdict, reason = r.reason,
        slotWord = r.slotWord, name = r.name, rank = r.rank,
@@ -622,6 +636,10 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  local note = state.host and state.host.spiritNote
 +  out.spiritNote = note and note:GetText() or nil
 +  out.spiritNoteShown = note and note:IsShown() or false
++  -- S4: the weights bracket line, as drawn.
++  local wl = state.host and state.host.weights
++  out.weightsLine = wl and wl:GetText() or nil
++  out.weightsLineShown = wl and wl:IsShown() or false
    return out
  end
  
@@ -638,12 +656,12 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +local FILTER_BY_KEY = {
 +  all      = false,  -- false marks "clear the filter" below
 +  upgrade  = "UPGRADE",
-+  refused  = "REFUSED",
++  notupgrade = "NOTUPGRADE",
 +  unknown  = "UNKNOWN",
 +}
 +function SF.UpgradesTabSetFilter(key)
-+  if key == "tradeoff" then
-+    state.filter = tradeOffWord()
++  if key == "tradeoff" or key == "refused" then
++    state.filter = "NOTUPGRADE"
 +  elseif FILTER_BY_KEY[key] ~= nil then
 +    local f = FILTER_BY_KEY[key]
 +    -- Written out longhand on purpose: `cond and nil or f` evaluates
@@ -1123,6 +1141,18 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  -- note in THIS header layout — between the tiles and the list, its
 +  -- placement pinned by tests/window_spirit_note_placement_spec.lua.
 +  -- It stays here: do not drop it in a future restructure.
++  -- S4 (card t_d7cf1998): the bracket line — which weights this list was
++  -- measured against. The advisor owns the words (ChestAdvisor.weightsLine);
++  -- the label only prints what it is handed.
++  local weights = SF.UI_CreateLabel(host, "", "GameFontNormalSmall")
++  weights:SetPoint("TOPLEFT", host, "TOPLEFT", BODY_PAD, -(BODY_PAD + 22))
++  weights:SetWidth(listWidth(host))
++  weights:SetJustifyH("LEFT")
++  local wr, wg, wb, wa = ledgerColor("ledgerMuted", C.textMuted)
++  weights:SetTextColor(wr, wg, wb, wa)
++  weights:Hide()
++  host.weights = weights
++
 +  local note = SF.UI_CreateLabel(host, "", "GameFontNormalSmall")
 +  note:SetPoint("TOPLEFT", host, "TOPLEFT", BODY_PAD, -(BODY_PAD + 22))
 +  note:SetWidth(listWidth(host))
@@ -1227,7 +1257,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
      state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
      if state.layout then state.layout() end
    end
-@@ -390,12 +1118,24 @@
+@@ -390,12 +1130,24 @@
  -- ---------------------------------------------------------------------------
  local function repopulate(host)
    state.rows = buildRows(ChestAdvisor and ChestAdvisor.getVerdicts())
@@ -1254,7 +1284,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    end
  
    local n = #state.rendered
-@@ -405,42 +1145,192 @@
+@@ -405,42 +1157,192 @@
      end
    end
  
@@ -1375,7 +1405,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +          local dr, dg, db = ledgerColor("cardLine", C.border)
 +          if r.verdict == "BLOCKED" then
 +            dr, dg, db = ledgerColor("ledgerBlocked", C.border)
-+          elseif r.verdict == "NOT_UPGRADE" then
++          elseif r.verdict == "NOT_UPGRADE" or r.verdict == tradeOffWord() then
 +            dr, dg, db = ledgerColor("ledgerRefused", C.border)
 +          end
 +          row.pillCapL:SetVertexColor(dr, dg, db, 1)
@@ -1470,7 +1500,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    end
    state.layout()
  end
-@@ -452,24 +1342,66 @@
+@@ -452,24 +1354,84 @@
  
    repopulate(host)
  
@@ -1539,7 +1569,25 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  else
 +    host.spiritNote:Hide()
 +  end
-+  local labelTop = BODY_PAD + 34 + (noteText ~= nil and NOTE_H or 0)
++  -- S4: the weights bracket line, when the advisor publishes one. A
++  -- pre-S4 advisor (no weightsLine) leaves the header byte-identical.
++  local weightsText = nil
++  if ChestAdvisor and type(ChestAdvisor.weightsLine) == "function" then
++    local okW, s = pcall(ChestAdvisor.weightsLine)
++    if okW and type(s) == "string" and s ~= "" then weightsText = s end
++  end
++  local weightsShown = weightsText ~= nil
++  if weightsShown then
++    host.weights:SetText(weightsText)
++    host.weights:Show()
++  else
++    host.weights:Hide()
++  end
++  host.spiritNote:ClearAllPoints()
++  host.spiritNote:SetPoint("TOPLEFT", host, "TOPLEFT", BODY_PAD,
++    -(BODY_PAD + 22 + (weightsShown and NOTE_H or 0)))
++  local labelTop = BODY_PAD + 34 + (weightsShown and NOTE_H or 0)
++    + (noteText ~= nil and NOTE_H or 0)
 +  host.columns:ClearAllPoints()
 +  host.columns:SetPoint("TOPLEFT", host, "TOPLEFT", BODY_PAD, -labelTop)
 +  host.columns:SetPoint("TOPRIGHT", host, "TOPRIGHT", -BODY_PAD, -labelTop)

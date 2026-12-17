@@ -244,7 +244,7 @@ do
     "D. enabled + ready + unarmed runtime reads waiting, not on (got: "
       .. tostring(LR.ProbeLine()) .. ")")
   LR._runtime = true
-  check(LR.ProbeLine() == "loot roll badges: on (shown 0, upgrades 0, tradeoffs 0, offspec 0)",
+  check(LR.ProbeLine() == "loot roll badges: on (shown 0, upgrades 0, offspec 0)",
     "D. an armed runtime keeps the exact on line (got: " .. tostring(LR.ProbeLine()) .. ")")
   settings.lootRoll.enabled = false
   check(LR.ProbeLine() == "loot roll badges: off",

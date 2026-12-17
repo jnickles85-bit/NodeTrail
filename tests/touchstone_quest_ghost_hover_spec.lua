@@ -36,9 +36,9 @@ local TOUCH = root .. "/MightiePack/Modules/Touchstone/"
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- The world: a Holy paladin and one worn chest. Quest 1 offers the parity
--- chest (Intellect up, Spirit down, Healing equal — a TRADE_OFF the model
--- arbitrates to SIDEGRADE, so it earns a chip and a hover). Quest 2 offers
--- a strictly worse chest (a downgrade — no mark is anchored for it).
+-- chest (strictly better — an UPGRADE, so it earns an arrow mark and a hover;
+-- S4: only UPGRADE is marked). Quest 2 offers a strictly worse chest (a
+-- downgrade — no mark is anchored for it).
 -- ═══════════════════════════════════════════════════════════════════════════════
 local C = dofile(root .. "/tests/support/wowclient.lua")
 C.Install({ width = 1920, height = 1080 })
@@ -79,7 +79,7 @@ local CAND_LINK = "|cnIQ3:|Hitem:9001::::::::70:1::::::|h[Parity Chest of the Tr
 local DOWN_LINK = "|cnIQ3:|Hitem:9002::::::::70:1::::::|h[Meagre Chest of Regret]|h|r"
 local LINES = {
   [WORN_LINK] = { "Worn Chest of the Parish", "Chest", "14 Armor", "+9 Intellect", "+8 Healing", "+5 Spirit" },
-  [CAND_LINK] = { "Parity Chest of the Trade", "Chest", "16 Armor", "+12 Intellect", "+8 Healing" },
+  [CAND_LINK] = { "Parity Chest of the Trade", "Chest", "16 Armor", "+12 Intellect", "+8 Healing", "+6 Spirit" },
   [DOWN_LINK] = { "Meagre Chest of Regret", "Chest", "10 Armor", "+5 Intellect", "+2 Healing" },
 }
 
@@ -189,7 +189,7 @@ local data1 = rewardButton.__chestAdvisorQuestData
 check(type(data1) == "table",
   "A. PRECONDITION: the quest refresh anchored the mark and wrote the hover data")
 if type(data1) == "table" then
-  check(data1.link == CAND_LINK and data1.verdict == "TRADE_OFF",
+  check(data1.link == CAND_LINK and data1.verdict == "UPGRADE",
     "A. PRECONDITION: the data is the parity reward's (link "
       .. tostring(data1.link) .. ", verdict " .. tostring(data1.verdict) .. ")")
 end

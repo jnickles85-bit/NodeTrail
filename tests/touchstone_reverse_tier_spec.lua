@@ -148,7 +148,7 @@ local row = { verdict = zv, judgement = {
   tradeOffText = zd.tradeOffText, reverseTiered = zd.reverseTiered,
   sized = zd.sized } }
 local headline, rowDetail = CA.tooltipUI.rowText(row)
-eq(headline, "Trade-off: +4 Healing Power doesn't outweigh " .. MINUS .. "8 Spirit.",
+eq(headline, "+4 Healing Power doesn't outweigh " .. MINUS .. "8 Spirit.",
   "fixture 1: the row headline is Jeremy's sentence")
 check(type(rowDetail) == "string"
     and rowDetail:find(MINUS .. "2 Intellect", 1, true) ~= nil,

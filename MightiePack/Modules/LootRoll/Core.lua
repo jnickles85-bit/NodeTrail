@@ -44,7 +44,6 @@ LR._state = {
   shown = 0,
   walked = 0,
   upgrades = 0,
-  tradeoffs = 0,
   offspec = 0,
   refreshed = 0,
 }
@@ -300,7 +299,6 @@ function LR.Clear()
   LR._state.shown = 0
   LR._state.walked = 0
   LR._state.upgrades = 0
-  LR._state.tradeoffs = 0
   LR._state.offspec = 0
 end
 
@@ -327,7 +325,7 @@ local function showFrameMark(frame, verdict, link)
     mark = tex
   end
 
-  local kind = (verdict == "TRADE_OFF") and "tradeoff" or "upgrade"
+  local kind = "upgrade"
   if type(mark.SetVertexColor) == "function" then
     local r, g, b, a = verdictColor(kind)
     pcall(mark.SetVertexColor, mark, r, g, b, a)
@@ -397,7 +395,7 @@ local function showOffSpecBadge(frame, res, link)
   end
 
   local isUpgrade = (res.verdict == "UPGRADE")
-  local tag = isUpgrade and "OS+" or "OS?"
+  local tag = "OS+"
   local cr, cg, cb, ca = offSpecTextColor(isUpgrade)
 
   local okShow = false
@@ -478,7 +476,7 @@ function LR.Refresh()
   end
 
   local n = maxRollFrames()
-  local shown, walked, upgrades, tradeoffs, offspec = 0, 0, 0, 0, 0
+  local shown, walked, upgrades, offspec = 0, 0, 0, 0
   local osMod = pkg.OffSpec
   local canOffSpec = type(osMod) == "table" and type(osMod.EvaluateLink) == "function"
   for i = 1, n do
@@ -498,20 +496,16 @@ function LR.Refresh()
               pkg.ReportCaughtError("the loot roll judge", verdict)
             end
             local marked = false
-            if okJ and (verdict == "UPGRADE" or verdict == "TRADE_OFF") then
+            if okJ and verdict == "UPGRADE" then
               if showFrameMark(frame, verdict, link) then
                 marked = true
-                if verdict == "UPGRADE" then
-                  upgrades = upgrades + 1
-                else
-                  tradeoffs = tradeoffs + 1
-                end
+                upgrades = upgrades + 1
               end
             end
             if canOffSpec and (not okJ or verdict ~= "UPGRADE") then
               local okOS, osRes = pcall(osMod.EvaluateLink, link)
               if okOS and type(osRes) == "table"
-                and (osRes.verdict == "UPGRADE" or osRes.verdict == "TRADE_OFF") then
+                and osRes.verdict == "UPGRADE" then
                 if showOffSpecBadge(frame, osRes, link) then
                   marked = true
                   offspec = offspec + 1
@@ -528,7 +522,6 @@ function LR.Refresh()
   LR._state.shown = shown
   LR._state.walked = walked
   LR._state.upgrades = upgrades
-  LR._state.tradeoffs = tradeoffs
   LR._state.offspec = offspec
   LR._state.refreshed = LR._state.refreshed + 1
   return true
@@ -579,7 +572,6 @@ function LR.State()
     shown = LR._state.shown,
     walked = LR._state.walked,
     upgrades = LR._state.upgrades,
-    tradeoffs = LR._state.tradeoffs,
     offspec = LR._state.offspec,
     refreshed = LR._state.refreshed,
   }
@@ -600,8 +592,8 @@ function LR.ProbeLine()
   if not LR._runtime then
     return "loot roll badges: waiting (runtime not armed)"
   end
-  return string.format("loot roll badges: on (shown %d, upgrades %d, tradeoffs %d, offspec %d)",
-    LR._state.shown, LR._state.upgrades, LR._state.tradeoffs, LR._state.offspec)
+  return string.format("loot roll badges: on (shown %d, upgrades %d, offspec %d)",
+    LR._state.shown, LR._state.upgrades, LR._state.offspec)
 end
 pkg.LootRollProbeLine = function() return LR.ProbeLine() end
 

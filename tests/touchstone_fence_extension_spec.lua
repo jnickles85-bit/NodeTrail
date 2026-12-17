@@ -91,12 +91,12 @@ local WANT = {
   -- last on Retribution's list, so the same pair now names Stamina on the gain
   -- side (and reads its pool) instead of stopping at Attack Power.
   leveling = "decided by Intellect (ranked for Champion of the Light)"
-    .. " [Retribution (talents)] — Trade-off: +Attack Power, +Stamina vs "
+    .. " [Retribution (talents)] — +Attack Power, +Stamina vs "
     .. MINUS .. "Intellect — the 9 Intellect you'd give up is only 7% "
     .. "of the 136 Intellect you have, and the 7 Stamina you'd gain "
     .. "is 4% of the 169 Stamina you have, so the loss does not settle it",
   dungeon = "decided by Intellect (ranked for Champion of the Light)"
-    .. " [Retribution (talents)] — Trade-off: +Attack Power, +Stamina vs "
+    .. " [Retribution (talents)] — +Attack Power, +Stamina vs "
     .. MINUS .. "Intellect — the 9 Intellect you'd give up is only 7% "
     .. "of the 136 Intellect you have, and the 7 Stamina you'd gain "
     .. "is 4% of the 169 Stamina you have, so the loss does not settle it",

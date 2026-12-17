@@ -165,7 +165,7 @@ do
   check(type(d) == "table" and not d.mirrorUpgraded,
     "B. the tier did not convert")
   check(type(r) == "string"
-      and r:find("adds up to 12%, so it stays a Trade-off", 1, true) ~= nil,
+      and r:find("adds up to 12%, so the pair is not an upgrade", 1, true) ~= nil,
     "B. the line names the combined share it failed to clear "
     .. "by the margin (got " .. tostring(r) .. ")")
 

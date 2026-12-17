@@ -480,7 +480,7 @@ local function buildOffSpecSection(host, content)
       if not GameTooltip then return end
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:AddLine("Off-spec", C.accent[1], C.accent[2], C.accent[3])
-      GameTooltip:AddLine("Pick an optional secondary spec for this character (same setting as Pack Settings and /mp offspec). When an item is not a Main-spec upgrade, tooltips, dungeon loot rolls, and quest rewards call out Off-spec upgrades and trade-offs. Applies live.",
+      GameTooltip:AddLine("Pick an optional secondary spec for this character (same setting as Pack Settings and /mp offspec). When an item is not a Main-spec upgrade, tooltips, dungeon loot rolls, and quest rewards call out Off-spec upgrades. Applies live.",
         0.85, 0.85, 0.85, true)
       GameTooltip:Show()
     end)
@@ -748,7 +748,7 @@ local function build(host)
   -- the rail-narrowed body left that no room — it clipped at the window's
   -- edge in v0.3.22-beta. B1's reasoning, applied to the row itself.
   local glyphCheck = labelledCheck(content, "TouchstoneOptGlyphs",
-    "Colorblind-safe markers (+ upgrade, ^ trade-off)")
+    "Colorblind-safe markers (+ on upgrades)")
   glyphCheck:SetScript("OnClick", function(self)
     advisorSlash(self:GetChecked() and "glyphs on" or "glyphs off")
     syncShown(host)
@@ -1153,7 +1153,7 @@ local function build(host)
       SF.Accent("About") .. "\n\n" ..
       "Touchstone v" .. SF.VERSION .. "  ·  Classic Era item advisor\n" ..
       "Hover a piece of gear in your bags. A green arrow marks an upgrade;\n" ..
-      "an amber square marks a trade-off (better on some stats, worse on others).\n" ..
+      "nothing is marked when an item is not an upgrade.\n" ..
       "On the character sheet, the green arrow means a bag item is an upgrade for that slot.\n" ..
       "The Upgrades tab lists every item the advisor has judged; the Log tab\n" ..
       "shows the times you equipped an item it called not an upgrade.\n" ..

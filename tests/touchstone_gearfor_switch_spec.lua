@@ -186,7 +186,7 @@ if armsRow then
   check(armsRow.verdict == "NOT_UPGRADE",
     "Arms has no Weapon Skill tier, so +1 Swords is 'no change' (got "
       .. tostring(armsRow.verdict) .. ": " .. tostring(armsRow.reason) .. ")")
-  check(has(armsRow.reason, "no change"),
+  check(has(armsRow.reason, "nothing ranked moves either way"),
     "the Arms reason says no change (got " .. tostring(armsRow.reason) .. ")")
   check(has(armsRow.reason, "Arms (chosen)"),
     "the Arms reason names the Arms pack (got " .. tostring(armsRow.reason) .. ")")
@@ -229,7 +229,7 @@ if furyRow then
   check(furyRow.verdict == "NOT_UPGRADE",
     "as Fury, +1 Weapon Skill is 'no change' — no Weapon Skill tier (got "
       .. tostring(furyRow.verdict) .. ": " .. tostring(furyRow.reason) .. ")")
-  check(has(furyRow.reason, "no change"),
+  check(has(furyRow.reason, "nothing ranked moves either way"),
     "the Fury reason says no change (got " .. tostring(furyRow.reason) .. ")")
   check(has(furyRow.reason, "Fury (chosen)"),
     "the Fury reason names the Fury pack (got " .. tostring(furyRow.reason) .. ")")

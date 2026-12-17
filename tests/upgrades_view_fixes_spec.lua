@@ -265,7 +265,12 @@ local br, bg, bb = pillRGB(branchRow)
 local sr, sg, sb = pillRGB(pooledRow("Bark Shield"))
 check(br == sr and bg == sg and bb == sb, "blocked pill uses the same grey as the other dim pill")
 local tr, tg, tb = pillRGB(troggRow)
-check(not (br == tr and bg == tg and bb == tb), "blocked pill is not the marked trade-off amber")
+local trw, tgw, tbw = troggRow.verdictWord:GetTextColor()
+local brw, bgw, bbw = branchRow.verdictWord:GetTextColor()
+check(trw == brw and tgw == bgw and tbw == bbw,
+  "blocked pill word wears the same dim paper tint as the unmarked trogg row (S4)")
+check(troggRow.verdictWord:GetText() == "Not an upgrade",
+  "the trogg pill reads Not an upgrade (S4)")
 
 -- ── Filter legs: the label always follows the state ────────────────────
 local function admitted()
@@ -281,14 +286,14 @@ eq(SF.UpgradesTabState().toggleLabel, "Showing: All", "button toggles back to Al
 eq(admitted(), 5, "all rows back")
 SF.UpgradesTabSetFilter("tradeoff")
 st = SF.UpgradesTabState()
-eq(st.toggleLabel, "Showing: Trade-offs", "tile-set filter names itself on the button")
-eq(admitted(), 1, "only the trogg row under Trade-offs")
+eq(st.toggleLabel, "Showing: Not an upgrade", "tile-set filter names itself on the button")
+eq(admitted(), 2, "tradeoff alias lands on the not-upgrade bucket (trogg + mace)")
 SF.UpgradesTabToggleFilter()
 eq(SF.UpgradesTabState().toggleLabel, "Showing: All",
 	"from a tile-set filter, the button returns to All (the flagged interpretation)")
 SF.UpgradesTabSetFilter("refused")
-eq(admitted(), 1, "refused admits the mace alone — Blocked is not refused")
-eq(SF.UpgradesTabState().toggleLabel, "Showing: Refused", "refused label")
+eq(admitted(), 2, "refused alias also lands on the not-upgrade bucket (Blocked excluded)")
+eq(SF.UpgradesTabState().toggleLabel, "Showing: Not an upgrade", "refused alias label")
 SF.UpgradesTabSetFilter("unknown")
 eq(admitted(), 1, "can't judge admits the axe alone — Blocked is not counted there")
 eq(SF.UpgradesTabState().toggleLabel, "Showing: Can't judge", "can't judge label")

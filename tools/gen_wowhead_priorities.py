@@ -172,11 +172,11 @@ CLASS_TOKEN = {
 SPEC_KEYS = {
     ("Warrior", "Arms", None): ("arms", "Arms", "melee"),
     ("Warrior", "Fury", None): ("fury", "Fury", "melee"),
-    ("Warrior", "Protection", "Balanced"): ("prot", "Protection (Balanced)", "melee"),
+    ("Warrior", "Protection", "Balanced"): ("prot", "Protection", "melee"),
     ("Warrior", "Protection", "Defensive"): ("prot_defensive", "Protection (Defensive)", "melee"),
     ("Warrior", "Protection", "Offensive"): ("prot_offensive", "Protection (Offensive)", "melee"),
     ("Paladin", "Holy", None): ("holy", "Holy", "spell"),
-    ("Paladin", "Protection", "Balanced"): ("prot", "Protection (Balanced)", "melee"),
+    ("Paladin", "Protection", "Balanced"): ("prot", "Protection", "melee"),
     ("Paladin", "Protection", "Defensive"): ("prot_defensive", "Protection (Defensive)", "melee"),
     ("Paladin", "Protection", "Offensive"): ("prot_offensive", "Protection (Offensive)", "melee"),
     ("Paladin", "Retribution", None): ("ret", "Retribution", "melee"),

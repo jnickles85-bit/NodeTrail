@@ -752,10 +752,14 @@ layoutChip = function(full)
   if type(chipTiles) == "table" then
     if tiles then chipTiles:Show() else chipTiles:Hide() end
     if tiles then
-      -- Four equal tiles across the chip's width, TILE_GAP apart.
+      -- Equal tiles across the chip's width, TILE_GAP apart (S4: three tiles,
+      -- derived from the list so the count and the width cannot drift).
       local w = chip:GetWidth() or 0
-      local tw = math.max(0, (w - TILE_GAP * 3) / 4)
-      for _, tile in ipairs(chipTileList) do tile:SetWidth(tw) end
+      local n = #chipTileList
+      if n > 0 then
+        local tw = math.max(0, (w - TILE_GAP * (n - 1)) / n)
+        for _, tile in ipairs(chipTileList) do tile:SetWidth(tw) end
+      end
     end
   end
   -- The medallion and the one-line chip anchor to the header zone: with
@@ -799,12 +803,12 @@ end
 -- way). The fallbacks are this file's own palette, for a host theme that
 -- somehow is not there.
 local TILE_EDGE_TOKEN = {
-  upgrade = "ledgerUpgrade", tradeoff = "ledgerTradeoff",
-  refused = "ledgerNoUpgrade", unknown = "ledgerDim",
+  upgrade = "ledgerUpgrade", notUpgrade = "ledgerNoUpgrade",
+  unknown = "ledgerDim",
 }
 local TILE_EDGE_FALLBACK = {
-  upgrade = C.success, tradeoff = C.warning,
-  refused = C.textMuted, unknown = C.textDim,
+  upgrade = C.success, notUpgrade = C.textMuted,
+  unknown = C.textDim,
 }
 
 --- Paint the four tiles from the host's summary provider: the same
@@ -1138,8 +1142,7 @@ local function createMainFrame()
   chipTileList = {}
   local TILE_DEFS = {
     { key = "upgrade", label = "UPGRADES" },
-    { key = "tradeoff", label = "TRADE-OFFS" },
-    { key = "refused", label = "REFUSED" },
+    { key = "notUpgrade", label = "NOT AN UPGRADE" },
     { key = "unknown", label = "CAN'T JUDGE" },
   }
   for i, def in ipairs(TILE_DEFS) do
@@ -1447,7 +1450,7 @@ function SF.ShowFirstUseSplash()
     return
       "Touchstone reads the gear you are holding and tells you, in the game, whether it beats what you wear.\n\n" ..
       SF.Accent("1.") .. "  Hover any piece of gear in your bags to see the call.\n\n" ..
-      SF.Accent("2.") .. "  A green |cffffffffarrow|r marks an upgrade. An amber |cffffffffsquare|r marks a trade-off: better on some stats, worse on others.\n\n" ..
+      SF.Accent("2.") .. "  A green |cffffffffarrow|r marks an upgrade. Nothing is marked when an item is not an upgrade.\n\n" ..
       SF.Accent("3.") .. "  |cffffffff/ts|r opens this window; |cffffffff/ts help|r lists the commands."
   end
   body:SetText(bodyText())
