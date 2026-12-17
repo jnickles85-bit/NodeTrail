@@ -127,7 +127,7 @@ do
       .. "floored sibling erased (got " .. tostring(type(reversed) == "table"
         and reversed.loss) .. " against " .. tostring(type(reversed) == "table"
         and reversed.lossPool) .. ")")
-  check(type(r) == "string" and r:find("Trade-off", 1, true) ~= nil,
+  check(type(r) == "string" and r:find("+Spell Penetration vs ", 1, true) ~= nil,
     "1: the line reads as a Trade-off (got: " .. tostring(r) .. ")")
 end
 

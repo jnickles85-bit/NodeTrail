@@ -194,8 +194,9 @@ do
   check(type(d) == "table" and d.tankAuthority == nil and d.tankFallback == nil,
     "W(raid). no Tank authority record on a WARRIOR pair")
 
-  -- Wording: the Trade-off line leads with the model's own reason.
-  check(type(r) == "string" and r:find("^Trade%-off — the tank model prices this swap as a survivability loss") ~= nil,
+  -- Wording: the Trade-off line leads with the model's own reason (S4 drops
+  -- the retired "Trade-off — " prefix from the model veto).
+  check(type(r) == "string" and r:find("^the tank model prices this swap as a survivability loss") ~= nil,
     "W(raid). reason leads with the model's verdict (got " .. tostring(r) .. ")")
   check(type(r) == "string" and r:find("health", 1, true) ~= nil
     and r:find("%-6%.0%d%%") ~= nil,
@@ -219,9 +220,13 @@ do
   local w = type(UI) == "table" and type(UI.weighted) == "function"
     and UI.weighted(row) or nil
   check(type(w) == "table" and type(w.word) == "string"
-    and w.word:find("tank model prices this swap", 1, true) ~= nil,
-    "W(raid). TOOLTIP_UI.weighted leads the word with the model's reason (got "
+    and w.word == "Not an upgrade",
+    "W(raid). TOOLTIP_UI.weighted words the verdict from the two-word map (got "
     .. tostring(w and w.word) .. ")")
+  check(type(w) == "table" and type(w.head) == "string"
+    and w.head:find("tank model prices this swap", 1, true) ~= nil,
+    "W(raid). TOOLTIP_UI.weighted carries the model's reason in its head (got "
+    .. tostring(w and w.head) .. ")")
   local lines = type(CA) == "table" and type(CA.tooltipLines) == "function"
     and CA.tooltipLines(row) or nil
   check(type(lines) == "table" and type(lines[1]) == "table"

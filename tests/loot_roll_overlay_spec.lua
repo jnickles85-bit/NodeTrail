@@ -3,7 +3,7 @@
 --
 -- Pins:
 --   A. Real TOC load, Pack Settings checkbox (boxes.LootRoll), and /mp status line
---   B. UPGRADE (green), TRADE_OFF (amber), NOT_UPGRADE (hidden), non-gear (silent)
+--   B. UPGRADE (green), TRADE_OFF (no mark — S4), NOT_UPGRADE (hidden), non-gear (silent)
 --   C. Pooled-frame safety: OnHide clears, frame reuse clears, LOOT_ROLLS_COMPLETE clears
 --   D. Live Pack Settings toggle (MightiePackDB.lootRoll.enabled, no reload)
 --   E. Touchstone-disabled / inert guard
@@ -156,7 +156,7 @@ ChestAdvisor._paintGlyph = function(target, kind)
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════════
--- B. UPGRADE (green), TRADE_OFF (amber), NOT_UPGRADE (hidden), non-gear (silent)
+-- B. UPGRADE (green), TRADE_OFF (no mark — S4), NOT_UPGRADE (hidden), non-gear (silent)
 -- ═══════════════════════════════════════════════════════════════════════════════
 LR.InstallHooks()
 for i = 1, 4 do
@@ -167,8 +167,9 @@ LR.Refresh()
 
 local stB = LR.State()
 check(stB.walked == 4, "B. walked all 4 visible roll frames (got " .. tostring(stB.walked) .. ")")
-check(stB.shown == 2, "B. 2 marks shown (1 UPGRADE + 1 TRADE_OFF, got " .. tostring(stB.shown) .. ")")
-check(stB.upgrades == 1 and stB.tradeoffs == 1, "B. counts 1 upgrade and 1 trade-off")
+check(stB.shown == 1, "B. 1 mark shown (1 UPGRADE; TRADE_OFF unmarked under S4, got " .. tostring(stB.shown) .. ")")
+check(stB.upgrades == 1 and stB.tradeoffs == nil, "B. counts 1 upgrade and no tradeoffs field (got u="
+  .. tostring(stB.upgrades) .. " t=" .. tostring(stB.tradeoffs) .. ")")
 
 local m1 = frames[1].IconFrame.MightiePackLootRollMark
 local m2 = frames[2].IconFrame.MightiePackLootRollMark
@@ -186,19 +187,9 @@ do
     "B. Frame 1 mark uses Theme ledgerUpgrade (green) colour")
 end
 
-check(type(m2) == "table" and m2:IsShown() == true, "B. Frame 2 (TRADE_OFF) mark is shown")
-check(frames[2].__mightiePackLootRollVerdict == "TRADE_OFF", "B. Frame 2 records TRADE_OFF verdict")
-check(glyphLog[frames[2].IconFrame] == "tradeoff", "B. Frame 2 paints tradeoff glyph")
-do
-  -- The mark's colour is the ledgerTradeoff token. This leg used to read
-  -- a token named warn, which does not exist: T.R answered white, the
-  -- mark WAS white, and the leg agreed with the bug (A-08 review, Hark).
-  local wr, wg, wb = T.R("ledgerTradeoff")
-  local vc = m2.vertexColor or {}
-  local vr, vg, vb = vc[1] or 0, vc[2] or 0, vc[3] or 0
-  check(math.abs(vr - wr) < 0.01 and math.abs(vg - wg) < 0.01 and math.abs(vb - wb) < 0.01,
-    "B. Frame 2 mark uses Theme ledgerTradeoff (amber) colour")
-end
+check(m2 == nil or m2:IsShown() == false, "B. Frame 2 (TRADE_OFF) draws no mark under S4")
+check(frames[2].__mightiePackLootRollVerdict == nil, "B. Frame 2 records no verdict (S4: TRADE_OFF unmarked)")
+check(glyphLog[frames[2].IconFrame] == nil, "B. Frame 2 paints no glyph")
 
 check(m3 == nil or m3:IsShown() == false, "B. Frame 3 (NOT_UPGRADE) draws no mark")
 check(frames[3].__mightiePackLootRollVerdict == nil, "B. Frame 3 records no verdict")
@@ -228,7 +219,7 @@ check(frames[1].__mightiePackLootRollVerdict == nil, "C. Reused Frame 1 carries 
 local onEv = LR.events:GetScript("OnEvent")
 check(type(onEv) == "function", "C. LR.events has OnEvent handler")
 onEv(LR.events, "LOOT_ROLLS_COMPLETE")
-check(m2:IsShown() == false and LR.State().shown == 0, "C. LOOT_ROLLS_COMPLETE clears all active marks")
+check((m2 == nil or m2:IsShown() == false) and LR.State().shown == 0, "C. LOOT_ROLLS_COMPLETE clears all active marks")
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- D. LIVE PACK SETTINGS TOGGLE (no reload)
@@ -263,9 +254,14 @@ MightiePackDB.modules.Touchstone = true
 -- ═══════════════════════════════════════════════════════════════════════════════
 local secretSentinel = 101
 issecretvalue = function(v) return v == secretSentinel end
+-- Re-point Frame 2's fixture to UPGRADE for this leg: the subject is that a
+-- secret frame fails closed while a non-secret sibling still draws normally.
+VERDICTS[1002] = "UPGRADE"
 LR.Refresh()
 check(m1:IsShown() == false, "F. secret rollID fails closed and draws no mark")
-check(m2:IsShown() == true, "F. non-secret sibling Frame 2 still draws normally")
+local m2F = frames[2].IconFrame.MightiePackLootRollMark
+check(type(m2F) == "table" and m2F:IsShown() == true, "F. non-secret sibling Frame 2 still draws normally")
+VERDICTS[1002] = "TRADE_OFF"
 issecretvalue = function() return false end
 
 -- Combat deferral: simulate client refusing Show/SetShown during combat lockdown

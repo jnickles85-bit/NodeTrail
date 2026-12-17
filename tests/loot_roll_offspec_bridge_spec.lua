@@ -5,11 +5,10 @@
 --   A. Unmistakable separation from Main-spec Need arrows:
 --      - Off-spec UPGRADE (Main NOT_UPGRADE): sky-blue "OS+" pill at BOTTOMRIGHT,
 --        ZERO TOPRIGHT arrow (cannot be mistaken for a Main-spec Need roll)
---      - Off-spec TRADE_OFF (Main NOT_UPGRADE): slate-blue "OS?" pill at BOTTOMRIGHT,
---        ZERO TOPRIGHT arrow
+--      - Off-spec TRADE_OFF (Main NOT_UPGRADE): no mark at all (S4: OS? retired)
 --      - Main UPGRADE (+ Off-spec UPGRADE): green TOPRIGHT arrow only, NO OS pill
---      - Main TRADE_OFF + Off-spec UPGRADE: amber TOPRIGHT arrow AND sky-blue
---        BOTTOMRIGHT "OS+" pill simultaneously (opposite corners, zero overlap)
+--      - Main TRADE_OFF + Off-spec UPGRADE: no main mark (S4) but the sky-blue
+--        BOTTOMRIGHT "OS+" pill still shows (the off-spec verdict is UPGRADE)
 --   B. Live reactivity: /mp offspec off immediately removes OS pills while
 --      keeping Main arrows; /mp offspec holy restores them live without reload
 --   C. Pooled-frame teardown: OnHide, LOOT_ROLLS_COMPLETE, LR.SetEnabled(false),
@@ -162,11 +161,11 @@ LR.Refresh()
 -- A. VISUAL & SPATIAL SEPARATION ON ALL 4 ROLL COMBINATIONS
 -- ═══════════════════════════════════════════════════════════════════════════════
 local stA = LR.State()
-check(stA.shown == 4, "A. all 4 frames marked (got " .. tostring(stA.shown) .. ")")
-check(stA.upgrades == 1 and stA.tradeoffs == 1 and stA.offspec == 3,
-  "A. counts 1 main upgrade, 1 main tradeoff, 3 offspec badges (got u="
+check(stA.shown == 3, "A. 3 frames marked — frame 2 (off-spec TRADE_OFF) is unmarked (got " .. tostring(stA.shown) .. ")")
+check(stA.upgrades == 1 and stA.tradeoffs == nil and stA.offspec == 2,
+  "A. counts 1 main upgrade, no tradeoffs field, 2 offspec badges (got u="
     .. tostring(stA.upgrades) .. " t=" .. tostring(stA.tradeoffs) .. " os=" .. tostring(stA.offspec) .. ")")
-check(LR.ProbeLine():find("offspec 3", 1, true) ~= nil,
+check(LR.ProbeLine():find("offspec 2", 1, true) ~= nil,
   "A. ProbeLine reports offspec count (got: " .. tostring(LR.ProbeLine()) .. ")")
 
 -- Frame 1: Off-spec UPGRADE only -> BOTTOMRIGHT "OS+" pill, ZERO TOPRIGHT arrow!
@@ -185,16 +184,18 @@ check(frames[1].__mightiePackLootRollOffSpec == "UPGRADE"
     and frames[1].__mightiePackLootRollOffSpecName == "Holy",
   "A. Frame 1 records off-spec UPGRADE + spec name 'Holy'")
 
--- Frame 2: Off-spec TRADE_OFF only -> BOTTOMRIGHT "OS?" pill, ZERO TOPRIGHT arrow!
+-- Frame 2: Off-spec TRADE_OFF only -> NO mark at all (S4: OS? retired, Not an upgrade never notifies)
 local f2Icon = frames[2].IconFrame
 local f2Main = f2Icon.MightiePackLootRollMark
 local f2Bg   = f2Icon.MightiePackLootRollOffSpec
 local f2Txt  = f2Icon.MightiePackLootRollOffSpecText
 check(f2Main == nil or f2Main:IsShown() == false,
   "A. Frame 2 (off-spec trade-off only) draws NO TOPRIGHT main arrow")
-check(type(f2Bg) == "table" and f2Bg:IsShown() == true, "A. Frame 2 draws OS pill backing")
-check(type(f2Txt) == "table" and f2Txt:IsShown() == true and f2Txt:GetText() == "OS?",
-  "A. Frame 2 OS pill text reads 'OS?' (got " .. tostring(f2Txt and f2Txt:GetText()) .. ")")
+check(f2Bg == nil or f2Bg:IsShown() == false,
+  "A. Frame 2 (off-spec trade-off only) draws NO OS pill backing (OS? retired)")
+check(f2Txt == nil or f2Txt:IsShown() == false,
+  "A. Frame 2 (off-spec trade-off only) draws NO OS pill text (got "
+    .. tostring(f2Txt and f2Txt:GetText()) .. ")")
 
 -- Frame 3: Main UPGRADE (+ Off-spec UPGRADE) -> Main green arrow ONLY, NO OS pill!
 local f3Icon = frames[3].IconFrame
@@ -204,14 +205,14 @@ check(type(f3Main) == "table" and f3Main:IsShown() == true, "A. Frame 3 shows Ma
 check(f3Bg == nil or f3Bg:IsShown() == false,
   "A. Frame 3 suppresses OS pill when item is already a Main UPGRADE")
 
--- Frame 4: Main TRADE_OFF + Off-spec UPGRADE -> BOTH opposite-corner badges shown!
+-- Frame 4: Main TRADE_OFF + Off-spec UPGRADE -> no main mark (S4); the OS+ pill shows!
 local f4Icon = frames[4].IconFrame
 local f4Main = f4Icon.MightiePackLootRollMark
 local f4Bg   = f4Icon.MightiePackLootRollOffSpec
 local f4Txt  = f4Icon.MightiePackLootRollOffSpecText
-check(type(f4Main) == "table" and f4Main:IsShown() == true, "A. Frame 4 shows Main TRADE_OFF arrow at TOPRIGHT")
+check(f4Main == nil or f4Main:IsShown() == false, "A. Frame 4 (Main TRADE_OFF) draws NO main arrow (S4)")
 check(type(f4Bg) == "table" and f4Bg:IsShown() == true and f4Txt:GetText() == "OS+",
-  "A. Frame 4 also shows Off-spec 'OS+' pill at BOTTOMRIGHT")
+  "A. Frame 4 still shows Off-spec 'OS+' pill at BOTTOMRIGHT")
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- B. LIVE OFF-SPEC SWITCH UPDATES ACTIVE ROLL FRAMES IMMEDIATELY
@@ -219,14 +220,14 @@ check(type(f4Bg) == "table" and f4Bg:IsShown() == true and f4Txt:GetText() == "O
 OS.Set("off")
 check(f1Bg:IsShown() == false and f1Txt:IsShown() == false,
   "B. OS.Set('off') immediately hides Frame 1 OS+ pill without reload")
-check(f4Bg:IsShown() == false and f4Main:IsShown() == true,
-  "B. OS.Set('off') hides Frame 4 OS+ pill while keeping its Main TRADE_OFF mark")
+check(f4Bg:IsShown() == false and (f4Main == nil or f4Main:IsShown() == false),
+  "B. OS.Set('off') hides Frame 4 OS+ pill and keeps no Main TRADE_OFF mark (S4)")
 check(f3Main:IsShown() == true, "B. OS.Set('off') keeps Frame 3 Main UPGRADE arrow")
 check(LR.State().offspec == 0, "B. State().offspec drops to 0 when off-spec is cleared")
 
 OS.Set("holy")
-check(f1Bg:IsShown() == true and f1Txt:IsShown() == true and LR.State().offspec == 3,
-  "B. OS.Set('holy') immediately restores all 3 OS badges live")
+check(f1Bg:IsShown() == true and f1Txt:IsShown() == true and LR.State().offspec == 2,
+  "B. OS.Set('holy') immediately restores all 2 OS badges live")
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- C. POOLED-FRAME TEARDOWN & COMBAT RECOVERY
@@ -240,7 +241,7 @@ check(frames[1].__mightiePackLootRollOffSpec == nil
 
 local onEv = LR.events:GetScript("OnEvent")
 onEv(LR.events, "LOOT_ROLLS_COMPLETE")
-check(f2Bg:IsShown() == false and f4Bg:IsShown() == false and LR.State().offspec == 0,
+check((f2Bg == nil or f2Bg:IsShown() == false) and f4Bg:IsShown() == false and LR.State().offspec == 0,
   "C. LOOT_ROLLS_COMPLETE clears all off-spec badges")
 
 -- Combat deferral on OS badge creation -> recovers on PLAYER_REGEN_ENABLED

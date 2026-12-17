@@ -162,6 +162,22 @@ local function levelOf(spec, totals)
   return nil
 end
 
+--- The weights a Prot Paladin's armour pair is measured against, for the
+--- Upgrades panel (S4). Pure: no totals, no judge, no client read.
+--- Returns { mode = "bracket", bracket = "45-49", level = 48, weightsKey = "prot" }
+--- or nil when the ladder decides (any spec the authority does not own).
+function TA.weightsFor(spec)
+  local ok, owned = pcall(TA.owns, spec, "chest")
+  if not ok or not owned then return nil end
+  local Models = type(pkg) == "table" and pkg.Models or nil
+  local Threat = type(Models) == "table" and Models.Threat or nil
+  if type(Threat) ~= "table" or type(Threat.bracketFor) ~= "function" then return nil end
+  local level = levelOf(spec, nil) or 60
+  local okB, bracket = pcall(Threat.bracketFor, level)
+  if not okB or type(bracket) ~= "string" then return nil end
+  return { mode = "bracket", bracket = bracket, level = level, weightsKey = TA.SPEC_KEY }
+end
+
 -- The moved words of the pair, sorted alphabetically (one deterministic order:
 -- survival first, then threat, on the same list).
 local function movedWords(cand, eq)

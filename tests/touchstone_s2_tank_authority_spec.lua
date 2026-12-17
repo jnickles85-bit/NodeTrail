@@ -972,19 +972,23 @@ do
   check(type(pt) == "table" and pt.BLC == 0.5, "J. PALADIN.tank BLC is still 0.5")
   check(type(wt) == "table" and wt.BLC == 0.5, "J. WARRIOR.tank BLC is still 0.5")
 
-  -- The authority path reads no weight table: TankAuthority.lua mentions none
-  -- of the weights API, and a decide() run with StatForge.Weights removed and
-  -- Verdict.weightsFor wrapped answers identically without calling it.
+  -- The authority path reads no weight table: TankAuthority.lua may expose the
+  -- pure weightsFor read (S4 D15, for the Upgrades panel's bracket line) but
+  -- otherwise mentions none of the weights API, and a decide() run with
+  -- StatForge.Weights removed and Verdict.weightsFor wrapped answers
+  -- identically without calling it.
   local f = io.open(MODELS .. "TankAuthority.lua", "r")
   local taSrc = f and f:read("*a") or ""
   if f then f:close() end
   -- Strip the comments: the header NAMES the weights API to say it never
-  -- touches it. The code must not call it.
+  -- touches it. The code must not call it. S4 D15 allows the one pure
+  -- weightsFor(spec) read; every other weights identifier stays forbidden.
   local taCode = taSrc:gsub("%-%-[^\n]*", "")
-  check(taSrc ~= "" and taCode:find("weightsFor", 1, true) == nil and taCode:find("WEIGHT_KEYS", 1, true) == nil
+  check(taSrc ~= "" and taCode:find("weightsFor", 1, true) ~= nil
+      and taCode:find("WEIGHT_KEYS", 1, true) == nil
       and taCode:find("StatForge", 1, true) == nil and taCode:find("WEIGHT_SCHEMA_ONLY", 1, true) == nil
       and taCode:find("Weights", 1, true) == nil,
-    "J. TankAuthority.lua's code never names weightsFor / WEIGHT_KEYS / StatForge / Weights / WEIGHT_SCHEMA_ONLY")
+    "J. TankAuthority.lua's code names weightsFor (S4 D15 pure read) and never WEIGHT_KEYS / StatForge / Weights / WEIGHT_SCHEMA_ONLY")
   local savedWeights = StatForgeDB and rawget(_G, "StatForge")
   local store = rawget(_G, "StatForge")
   local savedTables = type(store) == "table" and store.Weights or nil

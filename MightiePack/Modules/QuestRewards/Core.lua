@@ -47,7 +47,6 @@ QR._state = {
   shown = 0,
   walked = 0,
   upgrades = 0,
-  tradeoffs = 0,
   refreshed = 0,
 }
 
@@ -263,7 +262,6 @@ function QR.Clear()
   QR._state.shown = 0
   QR._state.walked = 0
   QR._state.upgrades = 0
-  QR._state.tradeoffs = 0
 end
 
 local function ensureButtonPill(button)
@@ -344,7 +342,7 @@ local function showButtonPill(button, offRes, link)
   if type(back) ~= "table" or type(fs) ~= "table" then return false end
 
   local isUpgrade = (offRes.verdict == "UPGRADE")
-  local tag = isUpgrade and "OS+" or "OS?"
+  local tag = "OS+"
   local cr, cg, cb, ca = offSpecTextColor(isUpgrade)
 
   if type(fs.SetText) == "function" then pcall(fs.SetText, fs, tag) end
@@ -421,7 +419,7 @@ function QR.Refresh()
   table.sort(order)
 
   local OS = pkg.OffSpec
-  local walked, shown, upgrades, tradeoffs = 0, 0, 0, 0
+  local walked, shown, upgrades = 0, 0, 0
 
   for _, i in ipairs(order) do
     local button = buttons[i]
@@ -431,14 +429,10 @@ function QR.Refresh()
       if type(link) == "string" then
         local okEval, offRes = pcall(OS.EvaluateLink, link)
         if okEval and type(offRes) == "table"
-          and (offRes.verdict == "UPGRADE" or offRes.verdict == "TRADE_OFF") then
+          and offRes.verdict == "UPGRADE" then
           if showButtonPill(button, offRes, link) then
             shown = shown + 1
-            if offRes.verdict == "UPGRADE" then
-              upgrades = upgrades + 1
-            else
-              tradeoffs = tradeoffs + 1
-            end
+            upgrades = upgrades + 1
           end
         end
       end
@@ -448,7 +442,6 @@ function QR.Refresh()
   QR._state.walked = walked
   QR._state.shown = shown
   QR._state.upgrades = upgrades
-  QR._state.tradeoffs = tradeoffs
   QR._state.refreshed = QR._state.refreshed + 1
   return true
 end
@@ -527,7 +520,6 @@ function QR.State()
     walked = QR._state.walked,
     shown = QR._state.shown,
     upgrades = QR._state.upgrades,
-    tradeoffs = QR._state.tradeoffs,
     refreshed = QR._state.refreshed,
   }
 end
@@ -537,8 +529,8 @@ function QR.ProbeLine()
   if not QR.Enabled() then
     return "quest rewards: off"
   end
-  return ("quest rewards: on (shown %d, upgrades %d, tradeoffs %d)"):format(
-    QR._state.shown, QR._state.upgrades, QR._state.tradeoffs)
+  return ("quest rewards: on (shown %d, upgrades %d)"):format(
+    QR._state.shown, QR._state.upgrades)
 end
 pkg.QuestRewardsProbeLine = function() return QR.ProbeLine() end
 

@@ -71,6 +71,11 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 # when below would pass the host's bottom edge and above fits; the
 # wheel handler closes an open list when the stack scrolls. FOR
 # UPSTREAM StatForge: both belong on the pin's own open/scroll paths.
+# Re-cut (S4, card t_d7cf1998): the two-word vocabulary, the bracket line,
+# notifications on UPGRADE only, [Protection] display name.
+# Re-cut (S4, card t_d7cf1998): the two-word vocabulary, the bracket line,
+# notifications on UPGRADE only, [Protection] display name.
+
 @@ -24,6 +24,16 @@
  local SF = StatForge
  local C = SF.Colors
@@ -471,7 +476,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 +      if not GameTooltip then return end
 +      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 +      GameTooltip:AddLine("Off-spec", C.accent[1], C.accent[2], C.accent[3])
-+      GameTooltip:AddLine("Pick an optional secondary spec for this character (same setting as Pack Settings and /mp offspec). When an item is not a Main-spec upgrade, tooltips, dungeon loot rolls, and quest rewards call out Off-spec upgrades and trade-offs. Applies live.",
++      GameTooltip:AddLine("Pick an optional secondary spec for this character (same setting as Pack Settings and /mp offspec). When an item is not a Main-spec upgrade, tooltips, dungeon loot rolls, and quest rewards call out Off-spec upgrades. Applies live.",
 +        0.85, 0.85, 0.85, true)
 +      GameTooltip:Show()
 +    end)
@@ -709,7 +714,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 +  -- the rail-narrowed body left that no room — it clipped at the window's
 +  -- edge in v0.3.22-beta. B1's reasoning, applied to the row itself.
 +  local glyphCheck = labelledCheck(content, "TouchstoneOptGlyphs",
-+    "Colorblind-safe markers (+ upgrade, ^ trade-off)")
++    "Colorblind-safe markers (+ on upgrades)")
    glyphCheck:SetScript("OnClick", function(self)
      advisorSlash(self:GetChecked() and "glyphs on" or "glyphs off")
      syncShown(host)
@@ -1124,6 +1129,15 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    about:SetWidth(840)
    about:SetJustifyH("LEFT")
    -- The heading carries the accent as a colour CODE inside the string, so no
+@@ -520,7 +1153,7 @@
+       SF.Accent("About") .. "\n\n" ..
+       "Touchstone v" .. SF.VERSION .. "  ·  Classic Era item advisor\n" ..
+       "Hover a piece of gear in your bags. A green arrow marks an upgrade;\n" ..
+-      "an amber square marks a trade-off (better on some stats, worse on others).\n" ..
++      "nothing is marked when an item is not an upgrade.\n" ..
+       "On the character sheet, the green arrow means a bag item is an upgrade for that slot.\n" ..
+       "The Upgrades tab lists every item the advisor has judged; the Log tab\n" ..
+       "shows the times you equipped an item it called not an upgrade.\n" ..
 @@ -537,14 +1170,194 @@
    end
    about:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])

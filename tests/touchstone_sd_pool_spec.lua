@@ -293,8 +293,7 @@ check(type(ed) == "table" and type(ed.mirrorFenced) == "table"
     and not ed.mirrorUpgraded,
   "D1. the detail records the mirror fence and no upgrade tier")
 check(type(er) == "string"
-    and er:find("but you'd give up 67% of your Spirit, so it "
-      .. "stays a Trade-off", 1, true) ~= nil,
+    and er:find("but you'd give up 67% of your Spirit, so the pair is not an upgrade", 1, true) ~= nil,
   "D1. the line names the loss that failed the tier, in Jeremy's "
   .. "shape (got " .. tostring(er) .. ")")
 
@@ -309,13 +308,14 @@ check(type(fd) == "table" and type(fd.mirrorFenced) == "table"
   "D2. the detail records the mirror fence and no upgrade tier")
 check(type(fr) == "string"
     and fr:find("but the Spirit, Stamina you'd give up adds up "
-      .. "to 82%, so it stays a Trade-off", 1, true) ~= nil,
+      .. "to 82%, so the pair is not an upgrade", 1, true) ~= nil,
   "D2. the line names the composing losses together with their "
   .. "combined share (got " .. tostring(fr) .. ")")
 
 print(("D3. Arcane mirror tier, test (i) fails alone: %s — %s"):format(tostring(mv), tostring(mr)))
 check(type(mr) == "string"
-    and mr:find("so it stays a Trade-off", 1, true) == nil,
+    and mr:find("so it stays a Trade-off", 1, true) == nil
+    and mr:find("so the pair is not an upgrade", 1, true) == nil,
   "D3. a tier failure on the 3-to-1 alone keeps the plain mirror "
   .. "line — no tier clause (got " .. tostring(mr) .. ")")
 

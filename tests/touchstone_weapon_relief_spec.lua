@@ -151,7 +151,7 @@ local row = { verdict = dv, judgement = {
   tradeOffText = dd.tradeOffText, weaponRelief = dd.weaponRelief,
   sized = dd.sized } }
 local headline = CA.tooltipUI.rowText(row)
-eq(headline, "Upgrade: decided by Weapon DPS.",
+eq(headline, "decided by Weapon DPS.",
   "fixture 1: the row headline names the decider — with the owner-adopted Weapon DPS "
   .. "placement the carve-out is not engaged, so nothing was forgiven to name")
 

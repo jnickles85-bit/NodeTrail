@@ -242,11 +242,11 @@ local function auditRow(row, expectToken)
   if type(row.pill) ~= "table" then add("no verdict pill") end
 
   -- 2. The pill carries the verdict's colour; the word rides on it. Marked
-  -- verdicts (upgrade / trade-off) tint the pill with the verdict token and
-  -- set the word in the sheet's dark (pillText); the rest wear the dim bronze
-  -- pill (cardLine) with the paper word (ledgerText).
+  -- verdicts (UPGRADE only, S4) tint the pill with ledgerUpgrade and set the
+  -- word in the sheet's dark (pillText); the rest wear the dim pill
+  -- (ledgerRefused for a Not an upgrade) with the paper word (ledgerText).
   local word = row.verdictWord
-  local marked = expectToken ~= "ledgerNoUpgrade"
+  local marked = expectToken == "ledgerUpgrade"
   local tr, tg, tb = T.R(expectToken)
   if type(word) ~= "table" then
     add("no verdict word")
@@ -348,7 +348,7 @@ end
 -- ── 1. The rows the pack builds ────────────────────────────────────────────
 -- Row order is the tab's own (rank, then name), so the fixture's verdicts are
 -- known by index.
-local expectations = { "ledgerUpgrade", "ledgerUpgrade", "ledgerTradeoff", "ledgerNoUpgrade", "ledgerNoUpgrade" }
+local expectations = { "ledgerUpgrade", "ledgerUpgrade", "ledgerRefused", "ledgerNoUpgrade", "ledgerNoUpgrade" }
 local rows = {}
 for i = 1, #FIXTURE do
   rows[i] = findNamed(SF.GetContentFrame and SF.GetContentFrame() or W.Frame(),
