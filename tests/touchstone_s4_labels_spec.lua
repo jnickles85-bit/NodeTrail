@@ -646,6 +646,36 @@ do
     "I. the window About text no longer mentions the amber square")
   check(uit:find("Nothing is marked when an item is not an upgrade.", 1, true) ~= nil,
     "I. the window About text carries the new sentence")
+
+  -- Pack Settings (MightiePack/Options.lua, shipped .toc:58) carries its own
+  -- hover tooltips, and Vera F1 (card t_06d60235) measured three of them still
+  -- naming the retired amber badge / OS? pill / off-spec trade-off. Pin the
+  -- three byte-exact and scan every tip line in the source for the retired
+  -- words, so none of the three strings can come back.
+  local of = io.open(root .. "/MightiePack/Options.lua", "r")
+  local ops = of and of:read("*a") or ""
+  if of then of:close() end
+  check(ops ~= "", "I. MightiePack/Options.lua is readable")
+  check(ops:find("Marks Group Loot Roll popups with Touchstone's green upgrade arrow while the roll timer is up. Applies immediately; on by default.", 1, true) ~= nil,
+    "I. Options.lua dungeon loot roll tip is the new string")
+  check(ops:find("Stamps a sky-blue OS+ pill on Quest Turn-in and Quest Log reward icons when a reward is an upgrade for your configured Off-spec. Applies live; on by default.", 1, true) ~= nil,
+    "I. Options.lua quest reward off-spec tip is the new string")
+  check(ops:find("Optional second spec for this character (also /mp offspec <spec|off>). When an item is not a Main-spec upgrade, tooltips call out Off-spec upgrades so hybrids do not vendor off-spec gear. Applies live.", 1, true) ~= nil,
+    "I. Options.lua off-spec tip is the new string")
+  local TIP_BAD = { "trade-off", "tradeoff", "sidegrade", "downgrade", "no change",
+    "your call", "os?", "amber" }
+  local tipLines = 0
+  for line in ops:gmatch("[^\n]+") do
+    if line:find("tip(self", 1, true) and not line:find("function tip", 1, true) then
+      tipLines = tipLines + 1
+      local low = line:lower()
+      for _, w in ipairs(TIP_BAD) do
+        check(low:find(w, 1, true) == nil,
+          "I. Options.lua tip names retired '" .. w .. "': " .. line)
+      end
+    end
+  end
+  check(tipLines >= 9, "I. Options.lua tip lines scanned (got " .. tipLines .. ")")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -737,6 +767,66 @@ do
       "K. renderer adds only the word and the em dash (case " .. i .. ")")
   end
   check(#tokens == 4, "K. the token sweep ran four cases")
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- L. Vera F1 follow-ups (card t_06d60235) — N1 survival tie sentence, N2 dead
+--    `no change` head branch
+-- ═══════════════════════════════════════════════════════════════════════════
+do
+  -- N1: equal Stamina and Armor on an arbitration SIDEGRADE reads one plain
+  -- sentence; the retired phrase is gone.
+  local tie = UI.survivalLine({ state = "SIDEGRADE",
+    survival = { dHP = 0, dMitigation = 0 } })
+  check(tie == "Survival: health and damage taken are a wash either way.",
+    "L. N1: the equal-survival line is reworded (got " .. tostring(tie) .. ")")
+  cleanWord("L. N1 tie", tie)
+  local move = UI.survivalLine({ state = "SIDEGRADE",
+    survival = { dHP = 40, dMitigation = -0.002 } })
+  check(move == "Survival: +40 health, 0.2 % more damage taken — a wash either way.",
+    "L. N1: a moving survival line keeps its numbers (got " .. tostring(move) .. ")")
+  check(UI.survivalLine({ state = "UPGRADE",
+    survival = { dHP = 0, dMitigation = 0 } }) == nil,
+    "L. N1: survivalLine answers SIDEGRADE only")
+
+  -- the same tie through the whole tooltip surface (Shift = detail view)
+  local savedShiftL = IsShiftKeyDown
+  IsShiftKeyDown = function() return true end
+  local tieLines = linesOf({ verdict = "TRADE_OFF",
+    reason = "Raid healing: inside the band either way.",
+    arbitration = { state = "SIDEGRADE", context = "raid", driving = "healing",
+      survival = { dHP = 0, dMitigation = 0 } } })
+  IsShiftKeyDown = savedShiftL
+  cleanLines("L. N1 tooltip", tieLines)
+  check(table.concat(tieLines, "\n"):find(
+      "Survival: health and damage taken are a wash either way.", 1, true) ~= nil,
+    "L. N1: the tooltip prints the reworded survival line")
+
+  -- N2: a hand-built row carrying decidedBy + orderOutcome "no change" (the
+  -- only shape that could reach the deleted branch) now renders the decided-by
+  -- head; a live no-change order row carries no decidedBy at all.
+  local hand = UI.weighted({ verdict = "NOT_UPGRADE", decidedBy = "Stamina",
+    orderOutcome = "no change", profile = "Protection" })
+  check(type(hand) == "table" and hand.word == "Not an upgrade",
+    "L. N2: the hand-built row keeps the two-word word (got "
+      .. tostring(hand and hand.word) .. ")")
+  check(type(hand) == "table" and hand.head == "decided by Stamina [Protection]",
+    "L. N2: the head is the decided-by line (got " .. tostring(hand and hand.head) .. ")")
+  if type(hand) == "table" and type(hand.head) == "string" then
+    cleanWord("L. N2 head", hand.head)
+  end
+
+  local f = io.open(TOUCH .. "ChestAdvisor/ChestAdvisor.lua", "r")
+  local src = f and f:read("*a") or ""
+  if f then f:close() end
+  check(src:find('row.verdict == "NOT_UPGRADE" and row.orderOutcome == "no change"', 1, true) == nil,
+    "L. N2: the dead no-change branch is deleted from TOOLTIP_UI.weighted")
+  check(src:find('head = "no change"', 1, true) == nil,
+    "L. N2: no head literal 'no change' remains in the source")
+  check(src:find('"health and damage taken are a wash either way."', 1, true) ~= nil,
+    "L. N1: the reworded survival sentence is in the shipped source")
+  check(src:find('"no change to health or damage taken"', 1, true) == nil,
+    "L. N1: the old survival sentence is gone from the shipped source")
 end
 
 print(("touchstone_s4_labels_spec: %d checks, %d failed"):format(checks, failed))

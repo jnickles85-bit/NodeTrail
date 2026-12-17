@@ -2724,10 +2724,17 @@ function TOOLTIP_UI.survivalLine(arb)
 	end
 	local text = "Survival: "
 	if #parts == 0 then
-		text = text .. "no change to health or damage taken"
-	else
-		text = text .. table.concat(parts, ", ")
+		-- S4 fix (card t_06d60235): equal health and mitigation reads one
+		-- plain sentence — the retired phrase stays off every rendered
+		-- surface (S4-AC2).
+		if arb.survivalVerdict == "candidate" then
+			return text .. "health and damage taken are equal — the hovered item keeps you standing."
+		elseif arb.survivalVerdict == "equipped" then
+			return text .. "health and damage taken are equal — the equipped item keeps you standing."
+		end
+		return text .. "health and damage taken are a wash either way."
 	end
+	text = text .. table.concat(parts, ", ")
 	if arb.survivalVerdict == "candidate" then
 		text = text .. " — the hovered item keeps you standing."
 	elseif arb.survivalVerdict == "equipped" then
@@ -5160,19 +5167,20 @@ function TOOLTIP_UI.weighted(row, order, profile)
 	-- sentence (e.g. "decided by Hit (below 9% cap)").
 	if type(row.decidedBy) == "string" and row.decidedBy ~= "" then
 		word = TOOLTIP_UI.word(row.verdict)
-		if row.verdict == "NOT_UPGRADE" and row.orderOutcome == "no change" then
-			head = "no change" .. (vs or "") .. (profileLabel or "")
-		else
-			-- v0.3.65-beta (Jeremy's ruling, Dec 5, 2026): the
-			-- headline — THIS surface only — renders the row's
-			-- DISPLAY label for the decider when Verdict supplied
-			-- one ("Intellect (ranked for Champion of the Light)"
-			-- on a Champion-of-the-Light list). row.decidedBy
-			-- itself stays the bare word: the Upgrades row, the
-			-- pair-fold line and every other consumer keep it.
-			head = "decided by " .. (row.decidedByLabel or row.decidedBy)
-				.. (vs or "") .. (profileLabel or "")
-		end
+		-- S4 fix (card t_06d60235): the dead `orderOutcome == "no change"`
+		-- head branch is gone. An order row with that outcome never carries a
+		-- decidedBy (Verdict.orderVerdict's no-change finish passes nil), so
+		-- no real row reached it and only a hand-built row could print the
+		-- retired phrase on this surface (S4-AC2).
+		-- v0.3.65-beta (Jeremy's ruling, Dec 5, 2026): the
+		-- headline — THIS surface only — renders the row's
+		-- DISPLAY label for the decider when Verdict supplied
+		-- one ("Intellect (ranked for Champion of the Light)"
+		-- on a Champion-of-the-Light list). row.decidedBy
+		-- itself stays the bare word: the Upgrades row, the
+		-- pair-fold line and every other consumer keep it.
+		head = "decided by " .. (row.decidedByLabel or row.decidedBy)
+			.. (vs or "") .. (profileLabel or "")
 		-- Conservative Pareto Trade-offs name both sides in the word
 		-- ("Trade-off: +Intellect vs −Strength, −Stamina") and keep the
 		-- decided-by line in the head, so a screenshot stays diagnosable.
