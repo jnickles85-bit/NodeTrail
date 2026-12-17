@@ -49,6 +49,7 @@ Modules/Models/Threat.lua
 Modules/Models/TankAuthority.lua
 Modules/Models/Caster.lua
 Modules/Models/Healer.lua
+Modules/Models/HealerAuthority.lua
 Modules/Models/TooltipPhrasing.lua
 Modules/Models/SpiritCal.lua
 Modules/Models/StatFocus.lua
