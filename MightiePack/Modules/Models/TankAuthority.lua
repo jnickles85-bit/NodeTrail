@@ -34,6 +34,14 @@
 -- no_band / no_output / moves_nothing) take the ladder with no sentence. The
 -- cause always rides in `d.tankFallback`.
 --
+-- TAIL HONESTY (S5 fix, Bruce review): the ignored list is filtered through
+-- `Threat.wordClass(word, level)` before it feeds the tail, `ignoredNote` and
+-- the recorded `ignored` fields — a word the THREAT axis prices is dropped
+-- (its gain is the line's own threat figure; naming it "not measured" would
+-- contradict the number beside it). A word Threat refuses or declares zero
+-- stays named. One filtered list, one source, for the answer and the fallback
+-- record alike.
+--
 -- NO WEIGHTS, NO NEW CLIENT READ. This module never reads `Weights.lua`,
 -- `WEIGHT_KEYS` or `WEIGHT_SCHEMA_ONLY`: it calls the two models' judges and
 -- the pure posture gate. The Tank totals snapshot is the one the model already
@@ -259,6 +267,27 @@ local function ignoredTail(list)
   return " (" .. note .. ")"
 end
 
+--- S5 tail honesty (Bruce review): a word the THREAT axis prices is not
+--- "not measured" — its gain is the line's own threat figure, so naming it in
+--- the tail contradicts the number beside it. Drop every word
+--- `Threat.wordClass(word, level)` classifies as "priced"; a word Threat
+--- refuses or declares zero stays named (the survival axis still did not
+--- measure it). Order is the list's own (Tank.UNMEASURED_ORDER).
+local function dropThreatPriced(Threat, list, level)
+  if type(list) ~= "table" then return {} end
+  local out = {}
+  for i = 1, #list do
+    local word = list[i]
+    local drop = false
+    if type(word) == "string" and type(Threat.wordClass) == "function" then
+      local ok, cls = pcall(Threat.wordClass, word, level)
+      if ok and cls == "priced" then drop = true end
+    end
+    if not drop then out[#out + 1] = word end
+  end
+  return out
+end
+
 --- The authority's answer for one pair (design §3.3), pure apart from the one
 --- permitted `Tank.ReadTotals` snapshot (see withTankTotals).
 ---   Priced:   token ("UPGRADE" | "NOT_UPGRADE"), clause, detail, nil
@@ -299,6 +328,7 @@ function TA.decide(cand, eq, spec, totals, slotWord)
   end
 
   local tankTotals = withTankTotals(spec, totals)
+  local level = levelOf(spec, totals) or 60
 
   -- Survival axis: the Tank model under AM1 (words + Seal of Fury absorb) and
   -- the unmeasured word class (S5: ignored and named, never blocking).
@@ -310,7 +340,11 @@ function TA.decide(cand, eq, spec, totals, slotWord)
       type(sWhy) == "string" and sWhy
         or "the tank survivability model refused the pair")
   end
-  if type(s.ignored) == "table" then Ignored = s.ignored end
+  -- S5 tail honesty: one filtered list feeds the tail, ignoredNote and both
+  -- recorded `ignored` fields — a word the Threat axis priced is dropped.
+  if type(s.ignored) == "table" then
+    Ignored = dropThreatPriced(Threat, s.ignored, level)
+  end
   if not num(s.margin) or not num(s.band) then
     return fallback("survival", "no_output",
       "the tank survivability model returned no usable margin")
@@ -364,7 +398,7 @@ function TA.decide(cand, eq, spec, totals, slotWord)
       verdict = gate.verdict,
       context = ctx,
       weightsKey = TA.SPEC_KEY,
-      level = levelOf(spec, totals) or 60,
+      level = level,
       bracket = t.bracket,
       ignored = Ignored,
       ignoredNote = ignoredNote(Ignored),
