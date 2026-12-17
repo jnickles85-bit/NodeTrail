@@ -176,6 +176,7 @@ MightiePack/Modules/GearRadar/Core.lua
 MightiePack/Modules/Hearth/Core.lua
 MightiePack/Modules/LootRoll/Core.lua
 MightiePack/Modules/Models/Caster.lua
+MightiePack/Modules/Models/CasterAuthority.lua
 MightiePack/Modules/Models/Healer.lua
 MightiePack/Modules/Models/HealerAuthority.lua
 MightiePack/Modules/Models/Physical.lua

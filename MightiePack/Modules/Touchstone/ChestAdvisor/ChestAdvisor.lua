@@ -2409,6 +2409,16 @@ ChestAdvisor.weightsLine = function()
 			if okW and type(res) == "table" then w = res end
 		end
 	end
+	if w == nil then
+		-- S3 caster (card t_57da37c2): a caster DPS profile is measured by the
+		-- Caster authority. Its weightsFor answers `posture = false` — a caster
+		-- has no posture, so the line carries no posture clause.
+		local CA = type(V) == "table" and V.casterAuthority or nil
+		if type(CA) == "table" and type(CA.weightsFor) == "function" then
+			local okW, res = pcall(CA.weightsFor, spec)
+			if okW and type(res) == "table" then w = res end
+		end
+	end
 	if w == nil or type(w.bracket) ~= "string" or w.bracket == "" then
 		return fallback
 	end
@@ -4957,6 +4967,9 @@ local FALLBACK_LEAD = " — judged by priority — "
 local FALLBACK_TAILS = {
 	" not measured for tanks",
 	" not measured for healers",
+	-- S3 caster (card t_57da37c2): the Caster authority's A3 sentence ends
+	-- the same way with its own words (`... not measured for casters`).
+	" not measured for casters",
 }
 local function fallbackSentence(reason)
 	if type(reason) ~= "string" then return "", reason end
@@ -5282,7 +5295,8 @@ local function pairAltLine(row, order, profile)
 	if type(alt.decidedBy) == "string" and alt.decidedBy ~= "" then
 		bits[#bits + 1] = "decided by " .. alt.decidedBy
 	end
-	if (type(alt.tankAuthority) == "table" or type(alt.healerAuthority) == "table")
+	if (type(alt.tankAuthority) == "table" or type(alt.healerAuthority) == "table"
+		or type(alt.casterAuthority) == "table")
 		and type(alt.reason) == "string" and alt.reason ~= "" then
 		-- (card t_f60a908b) A priced Tank-authority alt carries the gate's
 		-- clause in alt.reason ("net loss (survival ... · threat ...)").
@@ -6960,6 +6974,10 @@ local function pairAltRecord(j)
 		-- authority answer.
 		tankAuthority = det and det.tankAuthority or nil,
 		healerAuthority = det and det.healerAuthority or nil,
+		-- (card t_57da37c2) The same ride for a priced Caster-authority answer:
+		-- its reason is the caster clause plus the "(... not measured for
+		-- casters)" tail, which the fold alt line must show beside the word.
+		casterAuthority = det and det.casterAuthority or nil,
 		profile = det and det.profile or nil,
 		tradeOffText = det and det.tradeOffText or nil,
 		orderOutcome = det and det.orderOutcome or nil,
