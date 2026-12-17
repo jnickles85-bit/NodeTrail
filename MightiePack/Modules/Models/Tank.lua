@@ -188,6 +188,30 @@ local ZERO_SHIELD = {
   Cooking = true, FirstAid = true, Enchanting = true, Alchemy = true,
   Blacksmithing = true, Leatherworking = true, Tailoring = true, Engineering = true,
 }
+-- ── The unmeasured class (S5, design 2026-12-16 §3) ───────────────────────
+-- UNMEASURED — a word the tank survivability model has NO term for and cannot
+-- call a declared zero (no client-read premise for a zero claim). Under
+-- `mode.unmeasured == true` the survival axis ignores the word and the
+-- authority NAMES it on the verdict line (guardrail 2: no silent judging);
+-- it never blocks a pair. A CLOSED 16-word list — every non-weapon word the
+-- Tank shield model refuses — so the weapon family (WeaponDps, WeaponSpeed,
+-- WeaponSkill) and any word not listed here stay REFUSED (fail-closed for a
+-- future weapon word, A7(d)). Precedence: PRICED > ZERO > UNMEASURED > nil.
+-- Canonical order below is also the print order of the authority's tail.
+local UNMEASURED_ORDER = {
+  "Intellect", "Spirit", "MP5", "HP5", "Hit", "Crit", "Haste", "Expertise",
+  "ExpertiseRating", "SpellPenetration",
+  "HolyResistance", "FireResistance", "NatureResistance", "FrostResistance",
+  "ShadowResistance", "ArcaneResistance",
+}
+local UNMEASURED_SHIELD = {}
+local UNMEASURED_INDEX = {}
+for i, w in ipairs(UNMEASURED_ORDER) do
+  UNMEASURED_SHIELD[w] = true
+  UNMEASURED_INDEX[w] = i
+end
+T.UNMEASURED_ORDER = UNMEASURED_ORDER
+T.UNMEASURED_SHIELD = UNMEASURED_SHIELD
 -- Wire ONLY the three PALADIN shield profiles (director ruling, spec §12.2:
 -- the Warrior and Bear zero columns are deferred; their behaviour stays
 -- exactly today's — everything not in PRICED_SHIELD / PRICED_BEAR is refused).
@@ -195,6 +219,7 @@ for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
   local prof = T.SPEC_PROFILES.PALADIN[key]
   prof.sof = PRICED_PALADIN_SOF
   prof.zero = ZERO_SHIELD
+  prof.unmeasured = UNMEASURED_SHIELD
 end
 
 local function num(v)
@@ -469,7 +494,7 @@ end
 -- level >= T.SOF.minLevel (below 10 those four words are "zero"); then
 -- prof.zero; else nil. `am1` is the explicit shadow mode: with it false the
 -- classes are exactly today's (only PRICED_SHIELD / PRICED_BEAR).
-local function wordClass(word, prof, level, am1)
+local function wordClass(word, prof, level, am1, unmeasured)
   local pricedSet = prof.canBlock and PRICED_SHIELD or PRICED_BEAR
   if pricedSet[word] then return "priced" end
   if am1 then
@@ -478,6 +503,9 @@ local function wordClass(word, prof, level, am1)
       return "zero"
     end
     if prof.zero ~= nil and prof.zero[word] then return "zero" end
+    if unmeasured and prof.unmeasured ~= nil and prof.unmeasured[word] then
+      return "unmeasured"
+    end
   end
   return nil
 end
@@ -490,11 +518,23 @@ function T.wordClass(word, spec, level, mode)
   if prof == nil then return nil end
   local lv = num(level) and level or (type(spec) == "table" and num(spec.level) and spec.level or nil)
   local am1 = type(mode) == "table" and mode.am1 == true
-  return wordClass(word, prof, lv, am1)
+  local unm = type(mode) == "table" and mode.unmeasured == true
+  return wordClass(word, prof, lv, am1, unm)
 end
 
-local function checkPair(cand, eq, prof, level, am1)
+-- Canonical print order for the ignored list: Tank.UNMEASURED_ORDER, an
+-- unlisted word (cannot happen with the closed list) falls back to alphabetical.
+local function unmeasuredLess(a, b)
+  local ia, ib = UNMEASURED_INDEX[a], UNMEASURED_INDEX[b]
+  if ia == nil and ib == nil then return a < b end
+  if ia == nil then return false end
+  if ib == nil then return true end
+  return ia < ib
+end
+
+local function checkPair(cand, eq, prof, level, am1, unmeasured)
   local moved, unpriced = false, nil
+  local ignored, seenIgnored = {}, {}
   local seen = {}
   for _, side in ipairs({ cand, eq }) do
     for word in pairs(side) do
@@ -504,9 +544,12 @@ local function checkPair(cand, eq, prof, level, am1)
         local ev = num(eq[word]) and eq[word] or 0
         if cv ~= ev then
           moved = true
-          local cls = wordClass(word, prof, level, am1)
+          local cls = wordClass(word, prof, level, am1, unmeasured)
           if cls == nil then
             unpriced = unpriced or word          -- refused only
+          elseif cls == "unmeasured" and not seenIgnored[word] then
+            seenIgnored[word] = true
+            ignored[#ignored + 1] = word
           end
           -- "priced": enters the deltas below; "zero": moved, contributes 0,
           -- does not refuse (margin 0 -> survival-neutral SIDEGRADE).
@@ -518,7 +561,8 @@ local function checkPair(cand, eq, prof, level, am1)
   if unpriced ~= nil then
     return "the pair moves " .. unpriced .. ", which the tank survivability model does not price", "moves_unpriced"
   end
-  return nil, nil
+  if #ignored > 1 then table.sort(ignored, unmeasuredLess) end
+  return nil, nil, ignored
 end
 
 -- ── Core finite-difference survivability output M(T) ──────────────────────
@@ -774,6 +818,7 @@ end
 --- SoF absorb term are in force (PALADIN shield profiles only; shadow-only).
 function T.judge(candStats, eqStats, spec, totals, mode)
   local am1 = type(mode) == "table" and mode.am1 == true
+  local unmeasured = type(mode) == "table" and mode.unmeasured == true
   local prof = resolveProfile(spec)
   if prof == nil then return nil, "spec is not a tank profile", "not_tank_spec" end
 
@@ -793,7 +838,7 @@ function T.judge(candStats, eqStats, spec, totals, mode)
     effTk.hpPerStamina = totals.hpPerStamina
   end
 
-  local pWhy, pCause = checkPair(cand, eq, prof, effTk.level, am1)
+  local pWhy, pCause, pIgnored = checkPair(cand, eq, prof, effTk.level, am1, unmeasured)
   if pWhy ~= nil then return nil, pWhy, pCause end
 
   -- Seal of Fury baseline (AM1, design §5.2): only for a PALADIN shield
@@ -863,7 +908,7 @@ function T.judge(candStats, eqStats, spec, totals, mode)
   local driving = drivingTerm(verdict.cp, verdict.ep)
   local reason = formatReason(verdict, ctx, driving, flip)
   local confidence = (effTk.level == 60) and "model" or "low"
-  return {
+  local out = {
     model = "tank",
     state = verdict.state,
     reason = reason,
@@ -878,6 +923,10 @@ function T.judge(candStats, eqStats, spec, totals, mode)
     flip = flip,
     buffed = totals.buffed == true,
   }
+  -- S5: the ignored words ride the result ONLY when the caller asked for the
+  -- unmeasured class (TankAuthority). Without the flag the table is today's.
+  if unmeasured then out.ignored = pIgnored or {} end
+  return out
 end
 
 -- Register cleanly into Verdict.models (zero edits to vendored files!)
