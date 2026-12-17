@@ -5282,13 +5282,14 @@ local function pairAltLine(row, order, profile)
 	if type(alt.decidedBy) == "string" and alt.decidedBy ~= "" then
 		bits[#bits + 1] = "decided by " .. alt.decidedBy
 	end
-	if type(alt.tankAuthority) == "table" and type(alt.reason) == "string"
-		and alt.reason ~= "" then
+	if (type(alt.tankAuthority) == "table" or type(alt.healerAuthority) == "table")
+		and type(alt.reason) == "string" and alt.reason ~= "" then
 		-- (card t_f60a908b) A priced Tank-authority alt carries the gate's
 		-- clause in alt.reason ("net loss (survival ... · threat ...)").
-		-- The player sees two judgements, so the losing one explains itself
-		-- too; the marker is only on an authority answer, so a ladder alt
-		-- renders exactly as before.
+		-- (card t_eafe4127) A priced Healer-authority alt does too: its reason
+		-- is the clause plus the "(... not measured for healers)" tail. Both
+		-- markers sit only on an authority answer, so a ladder alt renders
+		-- exactly as before.
 		bits[#bits + 1] = alt.reason
 	end
 	if alt.verdict == "UNKNOWN" and type(alt.reason) == "string" then
@@ -6954,8 +6955,11 @@ local function pairAltRecord(j)
 		decidedBy = det and det.decidedBy or nil,
 		-- (card t_f60a908b) The marker that tells the alt line this judgement
 		-- was a PRICED Tank-authority answer: its reason is the authority
-		-- clause, which the alt line must show beside the word.
+		-- clause, which the alt line must show beside the word. The healer
+		-- marker (card t_eafe4127) is the same ride for a priced Healer-
+		-- authority answer.
 		tankAuthority = det and det.tankAuthority or nil,
+		healerAuthority = det and det.healerAuthority or nil,
 		profile = det and det.profile or nil,
 		tradeOffText = det and det.tradeOffText or nil,
 		orderOutcome = det and det.orderOutcome or nil,
