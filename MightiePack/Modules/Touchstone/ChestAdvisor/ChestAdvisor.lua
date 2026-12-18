@@ -2419,6 +2419,17 @@ ChestAdvisor.weightsLine = function()
 			if okW and type(res) == "table" then w = res end
 		end
 	end
+	if w == nil then
+		-- S3 physical (card t_7e97b703): the 11 physical DPS profiles are
+		-- measured by the Physical authority. Its weightsFor answers
+		-- `posture = false` — a physical DPS has no posture, so the line
+		-- carries no posture clause.
+		local PY = type(V) == "table" and V.physicalAuthority or nil
+		if type(PY) == "table" and type(PY.weightsFor) == "function" then
+			local okW, res = pcall(PY.weightsFor, spec)
+			if okW and type(res) == "table" then w = res end
+		end
+	end
 	if w == nil or type(w.bracket) ~= "string" or w.bracket == "" then
 		return fallback
 	end
@@ -4970,6 +4981,10 @@ local FALLBACK_TAILS = {
 	-- S3 caster (card t_57da37c2): the Caster authority's A3 sentence ends
 	-- the same way with its own words (`... not measured for casters`).
 	" not measured for casters",
+	-- S3 physical (card t_7e97b703): the Physical authority's A3 sentence
+	-- ends the same way with its own family words (`... not measured for
+	-- physical DPS`, director ruling F8).
+	" not measured for physical DPS",
 }
 local function fallbackSentence(reason)
 	if type(reason) ~= "string" then return "", reason end
@@ -5296,7 +5311,7 @@ local function pairAltLine(row, order, profile)
 		bits[#bits + 1] = "decided by " .. alt.decidedBy
 	end
 	if (type(alt.tankAuthority) == "table" or type(alt.healerAuthority) == "table"
-		or type(alt.casterAuthority) == "table")
+		or type(alt.casterAuthority) == "table" or type(alt.physicalAuthority) == "table")
 		and type(alt.reason) == "string" and alt.reason ~= "" then
 		-- (card t_f60a908b) A priced Tank-authority alt carries the gate's
 		-- clause in alt.reason ("net loss (survival ... · threat ...)").
@@ -6978,6 +6993,11 @@ local function pairAltRecord(j)
 		-- its reason is the caster clause plus the "(... not measured for
 		-- casters)" tail, which the fold alt line must show beside the word.
 		casterAuthority = det and det.casterAuthority or nil,
+		-- (card t_7e97b703) The same ride for a priced Physical-authority
+		-- answer: its reason is the physical clause plus the "(... not measured
+		-- for physical DPS)" tail, which the fold alt line must show beside the
+		-- word.
+		physicalAuthority = det and det.physicalAuthority or nil,
 		profile = det and det.profile or nil,
 		tradeOffText = det and det.tradeOffText or nil,
 		orderOutcome = det and det.orderOutcome or nil,

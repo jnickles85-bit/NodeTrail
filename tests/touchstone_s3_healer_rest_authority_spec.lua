@@ -709,9 +709,10 @@ do
   end
 
   -- Source scan over the TOC (the shipped set): ONE authority table per lane
-  -- passes the flag and only the model files read `mode.unmeasured`. Three
-  -- lanes at this base (the caster authority, PR #363, is the third):
-  -- TankAuthority -> Tank, CasterAuthority -> Caster, HealerAuthority -> Healer.
+  -- passes the flag and only the model files read `mode.unmeasured`. Four
+  -- lanes on this tree (caster #363, healer-rest #365, physical #364):
+  -- TankAuthority -> Tank, CasterAuthority -> Caster, HealerAuthority -> Healer,
+  -- PhysicalAuthority -> Physical.
   local tocF = io.open(root .. "/MightiePack/MightiePack.toc", "r")
   local toc = tocF and tocF:read("*a") or ""
   if tocF then tocF:close() end
@@ -729,16 +730,18 @@ do
     end
   end
   check(files >= 50, "C. the TOC scan read the shipped .lua files (got " .. files .. ")")
-  check(#flagAssign == 3
+  check(#flagAssign == 4
     and flagAssign[1] == "Modules/Models/TankAuthority.lua"
     and flagAssign[2] == "Modules/Models/CasterAuthority.lua"
-    and flagAssign[3] == "Modules/Models/HealerAuthority.lua",
-    "C. the ONLY shipped files passing unmeasured = true are the three authority lanes (got "
+    and flagAssign[3] == "Modules/Models/HealerAuthority.lua"
+    and flagAssign[4] == "Modules/Models/PhysicalAuthority.lua",
+    "C. the ONLY shipped files passing unmeasured = true are the four authority lanes (got "
       .. join(flagAssign) .. ")")
-  check(#modeRead == 3 and modeRead[1] == "Modules/Models/Tank.lua"
-    and modeRead[2] == "Modules/Models/Caster.lua"
-    and modeRead[3] == "Modules/Models/Healer.lua",
-    "C. only Tank.lua, Caster.lua and Healer.lua read mode.unmeasured (got " .. join(modeRead) .. ")")
+  check(#modeRead == 4 and modeRead[1] == "Modules/Models/Physical.lua"
+    and modeRead[2] == "Modules/Models/Tank.lua"
+    and modeRead[3] == "Modules/Models/Caster.lua"
+    and modeRead[4] == "Modules/Models/Healer.lua",
+    "C. only Physical.lua, Tank.lua, Caster.lua and Healer.lua read mode.unmeasured (got " .. join(modeRead) .. ")")
   check(#modeNames == 1 and modeNames[1] == "Modules/Models/HealerAuthority.lua",
     "C. only HealerAuthority.lua names HEALER_MODE (got " .. join(modeNames) .. ")")
   local haF = io.open(MODELS .. "HealerAuthority.lua", "r")
@@ -1595,6 +1598,8 @@ do
     "K. the healer hook sits after the tank hook and before the weighted cascade")
   local _, nGuards = vsrc:gsub("and not healerAuthorityOwns", "")
   check(nGuards == 2, "K. exactly the two legacy healer seams are guarded (got " .. nGuards .. ")")
+  local _, nFull = vsrc:gsub("and not healerAuthorityOwns and not casterAuthorityOwns and not physicalAuthorityOwns then", "")
+  check(nFull == 2, "K. both legacy healer seams carry the full four-authority conjunction (got " .. nFull .. ")")
   local iVeto = vsrc:find("and not Verdict.healingContext(spec_) and not authorityOwns", 1, true)
   check(iVeto ~= nil, "K. the model veto is still gated on not healingContext / not authorityOwns")
 end
