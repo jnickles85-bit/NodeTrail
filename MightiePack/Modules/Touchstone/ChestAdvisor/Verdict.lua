@@ -12665,6 +12665,40 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 		end
 		healerFallback = hfb
 	end
+	-- ⚠ THE CASTER AUTHORITY (card t_57da37c2, verdict core S3, design
+	-- 2026-12-17-s3-caster-authority-design.md D1-D15, director rulings F1-F9).
+	-- For a pair the Caster authority owns (a string non-weapon slot word +
+	-- LEGACY_ORDER_DECIDES off + Caster.applies(spec) true — the 9 caster DPS
+	-- profiles: SHAMAN elemental, DRUID balance, MAGE arcane/fire/frost,
+	-- WARLOCK affliction/demonology/destruction, PRIEST shadow —
+	-- Models/CasterAuthority.lua owns the predicate) the verdict is the caster
+	-- model's own throughput margin (`C.judge` under the authority's unmeasured
+	-- mode), priced with
+	-- A2 (a gain needs more than max(band, 0.5%), a loss is decisive below
+	-- -band, else about even). The band is C.judge's own and every word the
+	-- model cannot price is NAMED at the end of the clause. The hook sits after
+	-- the Tank and Healer hooks — after gates 1..8c, before the weighted
+	-- cascade — and the three scopes are mutually exclusive by weights key, so
+	-- the two paths above are untouched. Its answer still passes through allow()
+	-- (the house material rule) and withIgnored() (the ignored-key suffix /
+	-- d.unverifiedIgnored attach). Read at CALL time: `Verdict.casterAuthority =
+	-- nil` is the control run. On fallback (the model refused) `casterFallback`
+	-- carries the cause to the ladder exit below, which appends the A3 sentence
+	-- for a refused WORD and records `d.casterFallback`; the legacy caster seams
+	-- below are suppressed for this scope (design §11.2) so a fallback pair is
+	-- never re-judged by the 4-arg Caster judge.
+	local CA = Verdict.casterAuthority
+	local casterAuthorityOwns = type(CA) == "table" and type(CA.owns) == "function"
+		and CA.owns(spec_, slotWord) == true
+	local casterFallback = nil
+	if casterAuthorityOwns and type(CA.decide) == "function" then
+		local ct, cr, cd, cfb = CA.decide(candStats, eqStats, spec_, totals, slotWord)
+		if ct ~= nil then
+			local fv, fr = allow(ct, cr)
+			return withIgnored(fv, fr, cd)
+		end
+		casterFallback = cfb
+	end
 	-- The pool floor rides this seam (see poolFromTotals): floorPool is
 	-- the pool every share below is measured against, and floorApplied
 	-- names the words the floor raised, for the attribution at the
@@ -12703,7 +12737,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	-- choice. The gate is per-pair-shape, not per-slot: a questing healer
 	-- who has not chosen a role is not a healing evaluation on either path.
 	if (v == TRADE_OFF or lopV ~= nil) and type(totals) == "table" and Verdict.healingContext(spec_)
-		and not healerAuthorityOwns then
+		and not healerAuthorityOwns and not casterAuthorityOwns then
 		local Arb = rawget(_G, "Arbitration")
 		if type(Arb) == "table" and Arb.ENABLED == true then
 			local av, aReason, aDetail = Verdict.arbitrate(candStats, eqStats, spec_, totals)
@@ -12749,7 +12783,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	end
 	if (v == TRADE_OFF or lopV ~= nil) and type(totals) == "table"
 		and not Verdict.healingContext(spec_) and not authorityOwns
-		and not healerAuthorityOwns then
+		and not healerAuthorityOwns and not casterAuthorityOwns then
 		local mv, mReason, mDetail = Verdict.arbitrateModel(candStats, eqStats, spec_, totals)
 		if mv ~= nil then
 			if lopV ~= nil then d = lopD end
@@ -12778,7 +12812,8 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	-- answer is decisive. It can never promote, and a pair that moves a word
 	-- the model does not price gets no vote (judge declines).
 	if v == "UPGRADE" and type(totals) == "table"
-		and not Verdict.healingContext(spec_) and not authorityOwns then
+		and not Verdict.healingContext(spec_) and not authorityOwns
+		and not casterAuthorityOwns then
 		local vv, vReason, vDetail = Verdict.modelVetoUpgrade(
 			candStats, eqStats, spec_, totals)
 		if vv == "NOT_UPGRADE" then
@@ -12854,6 +12889,25 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 				if label ~= "" then
 					r = tostring(r or "") .. " — judged by priority — " .. label
 						.. " not measured for healers"
+				end
+			end
+		end
+		if casterFallback ~= nil then
+			-- The Caster authority refused and the ladder answered (design §8).
+			-- Same shape as the Tank and Healer records above and no shared
+			-- helper, so their bytes cannot drift: the cause on the detail, and
+			-- the A3 sentence appended to the reason ONLY when the refusal named
+			-- a word (`moves_unpriced`) — never for a structural refusal. No
+			-- ignored tail rides a fallback line; `d.casterAuthority` is absent.
+			d = (type(d) == "table") and d or {}
+			d.casterFallback = casterFallback
+			if casterFallback.suffix == true
+				and type(casterFallback.word) == "string" then
+				local label = string.lower(
+					tostring(Verdict.orderStatLabel(casterFallback.word)))
+				if label ~= "" then
+					r = tostring(r or "") .. " — judged by priority — " .. label
+						.. " not measured for casters"
 				end
 			end
 		end

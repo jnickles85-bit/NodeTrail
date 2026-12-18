@@ -473,11 +473,13 @@ do
   -- (TankAuthority.lua -> Tank.lua) and the Healer pair (HealerAuthority.lua ->
   -- Healer.lua). Both are named; the check that keeps the flag out of every
   -- other shipped file stays.
-  check(join(flagAssign) == "Modules/Models/TankAuthority.lua,Modules/Models/HealerAuthority.lua",
-    "C. the ONLY shipped files passing unmeasured = true are the two authority lanes (got "
+  -- S3 caster re-pin (card t_57da37c2): the THIRD lane joins — CasterAuthority.lua
+  -- -> Caster.lua. TOC order: TankAuthority, CasterAuthority, HealerAuthority.
+  check(join(flagAssign) == "Modules/Models/TankAuthority.lua,Modules/Models/CasterAuthority.lua,Modules/Models/HealerAuthority.lua",
+    "C. the ONLY shipped files passing unmeasured = true are the three authority lanes (got "
       .. join(flagAssign) .. ")")
-  check(join(modeRead) == "Modules/Models/Tank.lua,Modules/Models/Healer.lua",
-    "C. only Tank.lua and Healer.lua read mode.unmeasured (got " .. join(modeRead) .. ")")
+  check(join(modeRead) == "Modules/Models/Tank.lua,Modules/Models/Caster.lua,Modules/Models/Healer.lua",
+    "C. only Tank.lua, Caster.lua and Healer.lua read mode.unmeasured (got " .. join(modeRead) .. ")")
   local taF = io.open(MODELS .. "TankAuthority.lua", "r")
   local taSrc = taF and taF:read("*a") or ""
   if taF then taF:close() end
@@ -498,6 +500,17 @@ do
   if healerF then healerF:close() end
   check(healerSrc:find("HEALER_MODE", 1, true) == nil,
     "C. Healer.lua never names HEALER_MODE — it only reads mode.unmeasured")
+  -- S3 caster re-pin (card t_57da37c2): the third flag lane.
+  local caF = io.open(MODELS .. "CasterAuthority.lua", "r")
+  local caSrc = caF and caF:read("*a") or ""
+  if caF then caF:close() end
+  check(caSrc:find("CASTER_MODE = { unmeasured = true }", 1, true) ~= nil,
+    "C. CasterAuthority passes the flag through ONE table: CASTER_MODE = { unmeasured = true }")
+  local casterF = io.open(MODELS .. "Caster.lua", "r")
+  local casterSrc = casterF and casterF:read("*a") or ""
+  if casterF then casterF:close() end
+  check(casterSrc:find("CASTER_MODE", 1, true) == nil,
+    "C. Caster.lua never names CASTER_MODE — it only reads mode.unmeasured")
 
   -- 4. Out-of-scope specs are byte-identical armed vs control.
   local function identical(label, cand, eq, spec, slot, tot)
