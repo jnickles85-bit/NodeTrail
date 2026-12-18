@@ -23,7 +23,12 @@
 --     TRADE_OFFs. AM1 (2026-12-15, shadow-only via `mode.am1`): PALADIN shield
 --     profiles price the spell-power family through the Seal of Fury absorb
 --     term from level 10 and declare a zero table for words with no survival
---     channel; Warrior and Bear stay as today (everything not priced refused).
+--     channel. P1 (2026-12-17, card t_37ba809b): the three WARRIOR shield
+--     profiles and the two DRUID bear profiles carry their own declared-zero
+--     columns (`ZERO_WARRIOR` 28, `ZERO_BEAR` 29: AM1 §2.3) and the S5
+--     unmeasured list; neither class has the Seal of Fury (`prof.sof` nil), so
+--     the spell-power family is a declared zero for them. Everything outside
+--     priced / zero / unmeasured stays refused.
 --   * Out-of-combat live reader (`ReadTotals`) screens every return with issecretvalue
 --     and returns the cached snapshot during combat lockdown.
 --   * Plugs directly into `Verdict.models` with ZERO edits to vendored files.
@@ -188,6 +193,62 @@ local ZERO_SHIELD = {
   Cooking = true, FirstAid = true, Enchanting = true, Alchemy = true,
   Blacksmithing = true, Leatherworking = true, Tailoring = true, Engineering = true,
 }
+-- ── Warrior and Druid-bear declared zeros (AM1 §2.3, P1 card t_37ba809b) ───
+-- Same three-class rule as the PALADIN shield profiles, with class-kit
+-- premises from the client-read kit (design 2026-12-15-am1 §2.3; restated in
+-- the S3 tank-rest design §6.3 / §8.2). Neither class carries `sof`: no Seal
+-- of Fury, so the spell-power family is a declared zero, never priced.
+local function mergeSets(...)
+  local out = {}
+  for i = 1, select("#", ...) do
+    for k in pairs(select(i, ...)) do out[k] = true end
+  end
+  return out
+end
+-- Shared 21, restated for a WARRIOR (the paladin's premises replaced where
+-- the class kit differs):
+--   AttackPower        melee swing/ability damage only — damage dealt, no
+--                      damage-taken / survival term [T] kit.
+--   RangedAttackPower  ranged-weapon damage dealt only (a warrior may carry a
+--                      bow/gun, but it is not a survival channel) [T] kit.
+--   FeralAttackPower   feral forms only (client tooltip wording) [T].
+--   FirePower..ArcanePower  no spell-school ability in the warrior kit [T] kit.
+--   WandDps            wand ranged damage only; no survival term [T].
+--   professions (12)   non-combat skill lines (Verdict KNOWN note) [T].
+-- Plus (AM1 §2.3):
+--   SpellPower, HolyPower, SpellDamage, Healing  no spell-damage ability in
+--                      the Warrior tank kit [T] kit (no Seal of Fury term).
+--   Intellect, Spirit, MP5  no mana pool: the warrior's resource is rage [T].
+local ZERO_WARRIOR = mergeSets(ZERO_SHIELD, {
+  SpellPower = true, HolyPower = true, SpellDamage = true, Healing = true,
+  Intellect = true, Spirit = true, MP5 = true,
+})
+-- The shared 21 restated for a DRUID feral bear:
+--   AttackPower        attack power feeds melee damage only — no survival term
+--                      (the threat stat) [T] kit.
+--   RangedAttackPower  no ranged weapon attack in the bear-form kit — damage
+--                      dealt only, no survival term [T] kit.
+--   FeralAttackPower   feral attack power feeds melee damage in feral forms
+--                      only — no survival term (the threat stat) [T].
+--   FirePower..ArcanePower  no spell-damage ability in the bear-form kit; the
+--                      one spell effect (Faerie Fire) deals no damage and is
+--                      flat, not spell-power-scaled [T] kit.
+--   WandDps            wand ranged damage only; no survival term [T].
+--   professions (12)   non-combat skill lines (Verdict KNOWN note) [T].
+-- Plus (AM1 §2.3):
+--   SpellPower, HolyPower, SpellDamage, Healing  no spell damage in form
+--                      [T] kit (no Seal of Fury term).
+--   Strength           buys attack power and block value only; a bear has
+--                      strPerBV = 0 and canBlock = false (no block value) [T].
+--   Parry              canParry = false — a bear cannot parry [T] profile flag.
+--   Block, BlockChance canBlock = false — a bear carries no shield and cannot
+--                      block [T] profile flag.
+local ZERO_BEAR = mergeSets(ZERO_SHIELD, {
+  SpellPower = true, HolyPower = true, SpellDamage = true, Healing = true,
+  Strength = true, Parry = true, Block = true, BlockChance = true,
+})
+T.ZERO_WARRIOR = ZERO_WARRIOR
+T.ZERO_BEAR = ZERO_BEAR
 -- ── The unmeasured class (S5, design 2026-12-16 §3) ───────────────────────
 -- UNMEASURED — a word the tank survivability model has NO term for and cannot
 -- call a declared zero (no client-read premise for a zero claim). Under
@@ -212,13 +273,30 @@ for i, w in ipairs(UNMEASURED_ORDER) do
 end
 T.UNMEASURED_ORDER = UNMEASURED_ORDER
 T.UNMEASURED_SHIELD = UNMEASURED_SHIELD
--- Wire ONLY the three PALADIN shield profiles (director ruling, spec §12.2:
--- the Warrior and Bear zero columns are deferred; their behaviour stays
--- exactly today's — everything not in PRICED_SHIELD / PRICED_BEAR is refused).
+-- Wire the three PALADIN shield profiles (AM1, 2026-12-15): the Seal of Fury
+-- spell-power family plus the paladin zero table and the S5 unmeasured list.
 for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
   local prof = T.SPEC_PROFILES.PALADIN[key]
   prof.sof = PRICED_PALADIN_SOF
   prof.zero = ZERO_SHIELD
+  prof.unmeasured = UNMEASURED_SHIELD
+end
+-- P1 (card t_37ba809b): the three WARRIOR shield profiles and the two DRUID
+-- bear profiles carry their own declared-zero columns (AM1 §2.3) and the S5
+-- unmeasured list, and NO `sof` (no Seal of Fury for either class). Counts
+-- over Verdict.KNOWN (54) under the AM1 + unmeasured mode: warrior
+-- 10/28/13/3, bear 6/29/16/3. Under `mode.am1` alone the unmeasured words
+-- stay refused (10/28/16 and 6/29/19); with no mode nothing changes
+-- (10/0/0/44 and 6/0/0/48). No shipped caller passes a mode for these five
+-- keys yet (TankAuthority owns PALADIN only at this base).
+for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
+  local prof = T.SPEC_PROFILES.WARRIOR[key]
+  prof.zero = ZERO_WARRIOR
+  prof.unmeasured = UNMEASURED_SHIELD
+end
+for _, key in ipairs({ "feral_bear", "feral_bear_offensive" }) do
+  local prof = T.SPEC_PROFILES.DRUID[key]
+  prof.zero = ZERO_BEAR
   prof.unmeasured = UNMEASURED_SHIELD
 end
 
@@ -491,9 +569,11 @@ end
 --   "zero"   — declared zero: does not refuse and does not enter the delta;
 --   nil      — refused (fail-closed).
 -- PRICED first; then the Paladin SoF set where prof.sof ~= nil and
--- level >= T.SOF.minLevel (below 10 those four words are "zero"); then
--- prof.zero; else nil. `am1` is the explicit shadow mode: with it false the
--- classes are exactly today's (only PRICED_SHIELD / PRICED_BEAR).
+-- level >= T.SOF.minLevel (below 10 those four words are "zero"); then the
+-- profile's own declared-zero table (PALADIN `ZERO_SHIELD`, WARRIOR
+-- `ZERO_WARRIOR`, DRUID `ZERO_BEAR`); then the S5 unmeasured list; else nil.
+-- `am1` is the explicit shadow mode: with it false the classes are exactly
+-- today's (only PRICED_SHIELD / PRICED_BEAR).
 local function wordClass(word, prof, level, am1, unmeasured)
   local pricedSet = prof.canBlock and PRICED_SHIELD or PRICED_BEAR
   if pricedSet[word] then return "priced" end
@@ -815,7 +895,9 @@ end
 --- (every shipped caller keeps the four-argument call) behaviour is exactly
 --- today's: only PRICED_SHIELD / PRICED_BEAR are priced and there is no Seal
 --- of Fury term. With `mode.am1 == true` the AM1 survival word classes and the
---- SoF absorb term are in force (PALADIN shield profiles only; shadow-only).
+--- SoF absorb term are in force (PALADIN shield profiles with `sof`; the
+--- WARRIOR shield and DRUID bear profiles carry the P1 zero columns and no
+--- `sof`; shadow-only).
 function T.judge(candStats, eqStats, spec, totals, mode)
   local am1 = type(mode) == "table" and mode.am1 == true
   local unmeasured = type(mode) == "table" and mode.unmeasured == true
