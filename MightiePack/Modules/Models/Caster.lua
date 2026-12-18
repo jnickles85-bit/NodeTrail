@@ -179,6 +179,80 @@ local SCHOOL_WORDS = {
   "ArcanePower", "FirePower", "FrostPower", "NaturePower", "ShadowPower",
 }
 
+-- ── S3 caster authority (design 2026-12-17 §5.1, §9) ─────────────────────────
+-- WEAPON_WORDS — the four weapon words A7(d) keeps out of scope. Under the
+-- authority's mode they are REFUSED (the pair falls back to the ladder with
+-- the A3 sentence); the 4-arg path keeps its own rules (WandDps stays
+-- survival-class noise for a weapon swap).
+C.WEAPON_WORDS = {
+  WeaponDps = true,
+  WeaponSpeed = true,
+  WeaponSkill = true,
+  WandDps = true,
+}
+
+-- UNMEASURED — a word the caster model has NO term for and cannot call a
+-- declared zero. Under `mode.unmeasured == true` the model ignores the word
+-- and the authority NAMES it on the verdict line (guardrail 2: no silent
+-- judging); it never blocks a pair. A CLOSED 44-word list — every KNOWN
+-- non-weapon word the caster does not price generically — so the weapon
+-- family (C.WEAPON_WORDS) and any word not listed here stay REFUSED
+-- (fail-closed, A7(d)). Precedence: PRICED > UNMEASURED > REFUSED.
+-- The six school-power words are IN this list: they are priced only for the
+-- profiles whose `schools` split names them; off-school they are a declared
+-- zero and get named (F6).
+-- Canonical order below is also the print order of the authority's tail.
+local UNMEASURED_ORDER = {
+  "Strength", "Agility", "Stamina", "Spirit", "Armor",
+  "Block", "BlockChance", "BonusArmor", "Defense", "Dodge", "Parry",
+  "HP5", "MP5", "Expertise", "ExpertiseRating", "SpellPenetration",
+  "Healing",
+  "HolyPower", "FirePower", "FrostPower", "ShadowPower", "NaturePower", "ArcanePower",
+  "AttackPower", "RangedAttackPower", "FeralAttackPower",
+  "HolyResistance", "FireResistance", "NatureResistance", "FrostResistance", "ShadowResistance", "ArcaneResistance",
+  "Herbalism", "Mining", "Skinning", "Fishing", "Cooking", "FirstAid", "Enchanting", "Alchemy", "Blacksmithing",
+  "Leatherworking", "Tailoring", "Engineering",
+}
+local UNMEASURED = {}
+local UNMEASURED_INDEX = {}
+for i, w in ipairs(UNMEASURED_ORDER) do
+  UNMEASURED[w] = true
+  UNMEASURED_INDEX[w] = i
+end
+C.UNMEASURED_ORDER = UNMEASURED_ORDER
+C.UNMEASURED = UNMEASURED
+
+-- A5 three-state stamp (design §9): every constant on this sheet is DECLARED —
+-- nothing in the caster model is measured on live characters; the character's
+-- own totals are inputs, not a calibration.
+C.STAMP = {
+  state = "formula-derived from a declared sheet",
+  verified = false,
+  unverified = true,
+  states = {
+    "measured on live characters",
+    "formula-derived from a declared sheet",
+    "unverified",
+  },
+  measuredCells = {},
+  declaredCells = {
+    "spec profiles (9)", "contexts (leveling/dungeon/raid)", "perturbations",
+    "rating units (Hit 10, Crit 14, Haste 10 per 1%)",
+  },
+  source = "S3 caster design §9 (2026-12-17): Caster.lua SPEC_PROFILES / CONTEXTS / PERTURB are declared constants",
+  note = "formula-derived from a declared sheet: no cell is measured on live characters; the character's totals are inputs",
+}
+
+-- Canonical print order for the ignored list: C.UNMEASURED_ORDER; an unlisted
+-- word sorts last (nothing reaches here with an unlisted word under the flag).
+local function unmeasuredLess(a, b)
+  local ia, ib = UNMEASURED_INDEX[a], UNMEASURED_INDEX[b]
+  if ia == nil and ib == nil then return a < b end
+  if ia == nil then return false end
+  if ib == nil then return true end
+  return ia < ib
+end
+
 local function num(v)
   return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
@@ -224,6 +298,15 @@ end
 function C.applies(spec)
   local prof = resolveProfile(spec)
   return prof ~= nil
+end
+
+--- The caster profile this spec resolves to (S3 design D1/D8): the model's own
+--- profile resolution. Returns `profile, weightsKey` (both nil for a spec that
+--- is not one of the 9 caster DPS profiles).
+function C.profileFor(spec)
+  local prof, key = resolveProfile(spec)
+  if prof == nil then return nil, nil end
+  return prof, key
 end
 
 -- ── Out-of-combat live caster totals reader ───────────────────────────────
@@ -364,8 +447,27 @@ local function isPricedWord(word, prof)
   return false
 end
 
-local function checkPair(cand, eq, prof)
+--- The class of one moved word (S3 design §5.1): "priced" for the 6 generic
+--- words and the profile's own school words (schools share > 0), "unmeasured"
+--- for the closed 44-word list ONLY under `mode.unmeasured == true`, "refused"
+--- for the 4 weapon words, an unknown word and anything that is not a string.
+--- Precedence PRICED > UNMEASURED > REFUSED.
+function C.wordClass(word, prof, mode)
+  if type(word) ~= "string" then return "refused" end
+  if GENERIC_PRICED[word] then return "priced" end
+  if type(prof) == "table" and type(prof.schools) == "table"
+    and num(prof.schools[word]) and prof.schools[word] > 0 then
+    return "priced"
+  end
+  if type(mode) == "table" and mode.unmeasured == true and UNMEASURED[word] then
+    return "unmeasured"
+  end
+  return "refused"
+end
+
+local function checkPair(cand, eq, prof, unmeasured)
   local moved, pricedMove, unpriced = false, false, nil
+  local ignored, seenIgnored = {}, {}
   local seen = {}
   for _, side in ipairs({ cand, eq }) do
     for word in pairs(side) do
@@ -395,7 +497,17 @@ local function checkPair(cand, eq, prof)
           moved = true
           if isPricedWord(word, prof) then
             pricedMove = true
-          elseif not SURVIVAL_WORDS[word] then
+          elseif unmeasured and UNMEASURED[word] then
+            -- S3 D5: ignored by the margin, NAMED on the verdict line by the
+            -- authority (guardrail 2). Never a refusal under the mode.
+            if not seenIgnored[word] then
+              seenIgnored[word] = true
+              ignored[#ignored + 1] = word
+            end
+          elseif not SURVIVAL_WORDS[word] or unmeasured then
+            -- Under the mode the survival exception does not apply: Stamina
+            -- and Armor are named above and WandDps is a refused weapon word
+            -- (S3 D12). The 4-arg path keeps today's silent survival words.
             unpriced = unpriced or word
           end
         end
@@ -406,8 +518,13 @@ local function checkPair(cand, eq, prof)
   if unpriced ~= nil then
     return "the pair moves " .. unpriced .. ", which the caster DPS model does not price", "moves_unpriced"
   end
-  if not pricedMove then return "the pair moves no caster DPS stat", "not_caster_pair" end
-  return nil, nil
+  -- S5 D3's rule, carried over: a pair that moves ONLY unmeasured words still
+  -- answers (margin 0.000%) — the tail names what was ignored.
+  if not pricedMove and #ignored == 0 then
+    return "the pair moves no caster DPS stat", "not_caster_pair"
+  end
+  if #ignored > 1 then table.sort(ignored, unmeasuredLess) end
+  return nil, nil, ignored
 end
 
 -- ── Core finite-difference spell throughput M(T) ──────────────────────────
@@ -600,7 +717,16 @@ end
 --- Pure counterfactual caster DPS judge.
 --- Returns `{ model="caster", state, reason, driving, margin, band, context, confidence }`
 --- or `nil, why, cause` when refused.
-function C.judge(candStats, eqStats, spec, totals)
+---
+--- `mode` is the optional fifth argument (S3 caster design D8). With it omitted
+--- (every legacy caller keeps the four-argument call) behaviour is exactly
+--- today's: `WandDps` stays survival-class noise, the survival words stay
+--- silent, and the result table has no `ignored` key. With
+--- `mode.unmeasured == true` the closed 44-word unmeasured class is
+--- ignored-and-named instead of refused, and the four weapon words refuse.
+--- Only CasterAuthority passes the flag.
+function C.judge(candStats, eqStats, spec, totals, mode)
+  local unmeasured = type(mode) == "table" and mode.unmeasured == true
   local prof = resolveProfile(spec)
   if prof == nil then return nil, "spec is not a caster DPS profile", "not_caster_spec" end
 
@@ -609,8 +735,9 @@ function C.judge(candStats, eqStats, spec, totals)
 
   local cand = type(candStats) == "table" and candStats or {}
   local eq   = type(eqStats)   == "table" and eqStats   or {}
-  local pWhy, pCause = checkPair(cand, eq, prof)
+  local pWhy, pCause, pIgnored = checkPair(cand, eq, prof, unmeasured)
   if pWhy ~= nil then return nil, pWhy, pCause end
+  local ignored = pIgnored or {}
 
   local effCs = {}
   for k, v in pairs(cs) do effCs[k] = v end
@@ -665,7 +792,7 @@ function C.judge(candStats, eqStats, spec, totals)
   local driving = drivingTerm(verdict.cp, verdict.ep)
   local reason = formatReason(verdict, ctx, driving, flip)
   local confidence = (effCs.level == 60) and "model" or "low"
-  return {
+  local out = {
     model = "caster",
     state = verdict.state,
     reason = reason,
@@ -679,6 +806,11 @@ function C.judge(candStats, eqStats, spec, totals)
     flip = flip,
     buffed = totals.buffed == true,
   }
+  -- S3 D8: the ignored words ride the result ONLY when the caller asked for
+  -- the unmeasured class (CasterAuthority). Without the flag the table is
+  -- exactly today's — no `ignored` key.
+  if unmeasured then out.ignored = ignored end
+  return out
 end
 
 -- Register cleanly into Verdict.models (zero edits to vendored files!)
