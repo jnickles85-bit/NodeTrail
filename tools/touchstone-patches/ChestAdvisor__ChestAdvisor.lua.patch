@@ -239,6 +239,10 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 # already predicate-driven (weightsFor / spec.tankPosture). The player-visible /up help
 # wording is deliberately unchanged (pinned as the S2 design's exact line).
 # Re-cut (t_1b6c4893): posture settings control + /up help copy fix.
+# (t_d580ef0c) The Equip button's destination: ChestAdvisor._judgedEquipSlot and the
+# equipSlot field on the scan's verdict record — the worn slot holding the opponent the
+# verdict named, or the EMPTY member of a finger/trinket pair when the opponent is
+# empty. Additive: no verdict, reason, marker or existing field moves.
 @@ -223,6 +223,15 @@
  		tostring(type(spec) == "table" and spec.role or nil),
  		tostring(type(spec) == "table" and spec.level or nil),
@@ -372,6 +376,45 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  
  -- ---- E3 (t_1f22bc67): the scan is slot-driven across the nine armour slots --
  --
+@@ -651,5 +0,0 @@
+ -- The slot word for a worn-slot index (falling back to "slot").
+ local function slotWord(invSlot)
+ 	return SLOT_WORD[invSlot] or "slot"
+ end
++-- The slot a verdict was JUDGED against (MightiePack card t_d580ef0c): the
++-- worn slot holding the opponent the verdict named; when the opponent is
++-- EMPTY (wornLink nil — the empty member of a finger/trinket pair, or a bare
++-- empty slot) the first EMPTY candidate. An occupied slot 11 plus an empty
++-- 12 therefore equips into 12 and never swaps the worn ring out, which is
++-- the empty-pair trap. Candidates are the row's own invSlot first, then the
++-- other member of a two-slot location: the second finger / trinket (11 to 12,
++-- 13 to 14) and the off hand for a one-hander whose loc is the generic
++-- INVTYPE_WEAPON (16 to 17). Read from the SAME worn snapshot the verdict was
++-- decided on (wornLinks, wornLink), so the answer is the slot the judgement
++-- was made against and never a fresh guess.
++-- A field on the module rather than a local: this chunk has no local budget
++-- left (Lua 5.1 caps a chunk at 200 locals).
++ChestAdvisor._judgedEquipSlot = function(invSlot, wornLink, wornLinks)
++	if type(invSlot) ~= "number" then return invSlot end
++	if type(wornLinks) ~= "table" then return invSlot end
++	local cand = { invSlot }
++	local alt = nil
++	if invSlot == 11 then alt = 12
++	elseif invSlot == 13 then alt = 14
++	elseif invSlot == 16 then alt = 17 end
++	if alt then cand[2] = alt end
++	local named = type(wornLink) == "string"
++	for i = 1, #cand do
++		local s = cand[i]
++		if named then
++			if wornLinks[s] == wornLink then return s end
++		elseif wornLinks[s] == nil then
++			return s
++		end
++	end
++	return invSlot
++end
+ local SCAN_TIP_MAX = 30      -- tooltip lines we read per item
 @@ -709,6 +771,40 @@
  	end
  end
@@ -5646,6 +5689,18 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  							-- The richer diag row (t_9ad3d462 part 3): everything plan s4
  							-- PASS/FIX/KILL grades from, per item. Raw stat lines (<=30, already
  							-- capped by TooltipLines), raw CanUseItem type+value, the player level
+@@ -7488,4 +0,0 @@
+ 							equipLoc = loc,
+ 							invSlot = invSlot,
++							-- The slot this verdict was JUDGED against (card t_d580ef0c):
++							-- the worn slot holding the opponent the row named — for
++							-- a finger/trinket pair the fold's winning member, for
++							-- an empty pair its EMPTY member (wornLink is nil
++							-- there). The Upgrades tab's Equip button targets THIS
++							-- slot and never the client's default-slot guess.
++							equipSlot = ChestAdvisor._judgedEquipSlot(invSlot, wornLink, wornLinks),
+ 							slotWord = slotWord(invSlot),
+ 							-- Card t_d8de0090 (AC-D): the lines this row's
 @@ -7585,8 +11357,8 @@
  								-- verdicts[link].slotWord was written a few lines
  								-- above from this row's own invSlot.

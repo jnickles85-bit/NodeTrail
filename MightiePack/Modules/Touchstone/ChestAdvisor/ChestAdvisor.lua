@@ -714,6 +714,39 @@ end
 local function slotWord(invSlot)
 	return SLOT_WORD[invSlot] or "slot"
 end
+-- The slot a verdict was JUDGED against (MightiePack card t_d580ef0c): the
+-- worn slot holding the opponent the verdict named; when the opponent is
+-- EMPTY (wornLink nil — the empty member of a finger/trinket pair, or a bare
+-- empty slot) the first EMPTY candidate. An occupied slot 11 plus an empty
+-- 12 therefore equips into 12 and never swaps the worn ring out, which is
+-- the empty-pair trap. Candidates are the row's own invSlot first, then the
+-- other member of a two-slot location: the second finger / trinket (11 to 12,
+-- 13 to 14) and the off hand for a one-hander whose loc is the generic
+-- INVTYPE_WEAPON (16 to 17). Read from the SAME worn snapshot the verdict was
+-- decided on (wornLinks, wornLink), so the answer is the slot the judgement
+-- was made against and never a fresh guess.
+-- A field on the module rather than a local: this chunk has no local budget
+-- left (Lua 5.1 caps a chunk at 200 locals).
+ChestAdvisor._judgedEquipSlot = function(invSlot, wornLink, wornLinks)
+	if type(invSlot) ~= "number" then return invSlot end
+	if type(wornLinks) ~= "table" then return invSlot end
+	local cand = { invSlot }
+	local alt = nil
+	if invSlot == 11 then alt = 12
+	elseif invSlot == 13 then alt = 14
+	elseif invSlot == 16 then alt = 17 end
+	if alt then cand[2] = alt end
+	local named = type(wornLink) == "string"
+	for i = 1, #cand do
+		local s = cand[i]
+		if named then
+			if wornLinks[s] == wornLink then return s end
+		elseif wornLinks[s] == nil then
+			return s
+		end
+	end
+	return invSlot
+end
 local SCAN_TIP_MAX = 30      -- tooltip lines we read per item
 
 local frame = nil            -- the event frame (also hosts the slash/diag)
@@ -11259,6 +11292,13 @@ ChestAdvisor.scan = function()
 							-- on top of the preserved legacy key.
 							equipLoc = loc,
 							invSlot = invSlot,
+							-- The slot this verdict was JUDGED against (card t_d580ef0c):
+							-- the worn slot holding the opponent the row named — for
+							-- a finger/trinket pair the fold's winning member, for
+							-- an empty pair its EMPTY member (wornLink is nil
+							-- there). The Upgrades tab's Equip button targets THIS
+							-- slot and never the client's default-slot guess.
+							equipSlot = ChestAdvisor._judgedEquipSlot(invSlot, wornLink, wornLinks),
 							slotWord = slotWord(invSlot),
 							-- Card t_d8de0090 (AC-D): the lines this row's
 							-- read skipped, verbatim and in the order met.

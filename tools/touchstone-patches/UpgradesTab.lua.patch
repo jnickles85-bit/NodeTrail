@@ -55,6 +55,11 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 # notifications on UPGRADE only, [Protection] display name.
 # Re-cut (S4, card t_d7cf1998): the two-word vocabulary, the bracket line,
 # notifications on UPGRADE only, [Protection] display name.
+# (t_d580ef0c) The per-row Equip button: a small Equip button in the row's right-hand
+# slot column under the slot word, plus a one-line reason when it is disabled (bank,
+# combat). One click equips the row's bag item into the slot its verdict was judged
+# against (the verdict record's equipSlot) through the client's own two-step pickup;
+# shown only on an Upgrade row; the card grows for it (rowHeight). No judgement here.
 
 @@ -15,9 +15,11 @@
  ---   * the verdict data — ChestAdvisor.getVerdicts();
@@ -394,6 +399,219 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    end
    return false
  end
+@@ -144,7 +0,0 @@
+ 
+ -- Rows, in the card's order: UPGRADE, then TRADE_OFF, then the rest. The tail
+ -- inside a rank is ordered by name then link, so the list is repeatable rather
+ -- than dependent on pairs() order.
++-- ---------------------------------------------------------------------------
++-- The Equip button (card t_d580ef0c). The Upgrades tab judged a row and could
++-- not hand the player the piece; every UPGRADE row now carries one small
++-- button in the slot column that equips THAT bag item into the slot its
++-- verdict was judged against. The advisor records that slot on the verdict
++-- row as `equipSlot` (ChestAdvisor._judgedEquipSlot: the worn slot holding
++-- the opponent the verdict named, or the EMPTY member of a finger / trinket
++-- pair), so this tab still judges nothing — it targets the slot the row's
++-- own verdict was decided against, never the client's default-slot guess.
++--
++-- ONE equip per click: the equip is the client's own and fires
++-- PLAYER_EQUIPMENT_CHANGED, which already invalidates the advisor's judgement
++-- memo and schedules a rescan (ChestAdvisor.lua's bag/equip arm), and an open
++-- window follows scan() (card t_67fccbc5). The list therefore re-judges on its
++-- own — no second refresh path is added here.
++--
++-- THIS SURFACE IS NEW TO THE TREE: no equip call existed anywhere in the
++-- addon before this card, so the calls are PROBED at click time and the names
++-- that answered are recorded for the in-client report
++-- (SF.UpgradesTabLastEquip). The mechanic is the client's own: the bag item
++-- goes on the cursor (C_Container.PickupContainerItem, or the legacy global
++-- PickupContainerItem where the namespace is absent) and the DESTINATION
++-- equipment slot is then clicked (PickupInventoryItem), so the client swaps
++-- the cursor item into THAT slot and the worn item back into the bag slot.
++-- C_Container.UseContainerItem is deliberately NOT used: it lets the client
++-- choose the slot, which is exactly the finger-guess this card forbids.
++-- ---------------------------------------------------------------------------
++local EQUIP_W        = 64   -- the button, in the slot column's width
++local EQUIP_H        = 16   -- small: it sits under the slot word
++local EQUIP_GAP      = 3    -- slot word -> button
++local EQUIP_NOTE_GAP = 2    -- button -> the one-line reason, when it has one
++local EQUIP_LABEL    = "Equip"
++
++-- The last equip attempt, for the in-client report and a spec: the row's bag
++-- and slot, the destination slot, the API names that answered, and why a
++-- click was refused. Mirrors the toastState() / UpgradesTabState() convention
++-- — the tab exposes what it did, it does not re-derive it.
++local lastEquip = nil
++function SF.UpgradesTabLastEquip() return lastEquip end
++
++-- Is this a bank container? The bank cannot be equipped from: a bank row keeps
++-- its verdict and its row, and its Equip button is disabled. The ids are the
++-- client's own, read the way the advisor reads them (SF.BANK_BAGS is the
++-- shipped list; the reagent bank's id is the client's, never assumed).
++local function isBankBag(bag)
++  if type(bag) ~= "number" then return false end
++  local list = nil
++  if type(ChestAdvisor) == "table" and type(ChestAdvisor._bankBags) == "function" then
++    local ok, l = pcall(ChestAdvisor._bankBags)
++    if ok and type(l) == "table" then list = l end
++  end
++  if type(list) ~= "table" and type(SF.BANK_BAGS) == "table" then list = SF.BANK_BAGS end
++  if type(list) ~= "table" then list = { -1, 5, 6, 7, 8, 9, 10, 11 } end
++  for _, b in ipairs(list) do
++    if b == bag then return true end
++  end
++  if type(ChestAdvisor) == "table" and type(ChestAdvisor._reagentBankBag) == "function" then
++    local ok, rb = pcall(ChestAdvisor._reagentBankBag)
++    if ok and type(rb) == "number" and rb == bag then return true end
++  end
++  return false
++end
++
++-- The client's two-step slot-targeted equip, probed at click time: the bag
++-- pickup and the slot click. Either may live under the C_Container namespace
++-- or as a bare global on this client family, so the orders are tried; nil
++-- when the client exposes neither.
++local function equipSurfaces()
++  local bagFn, bagName = nil, nil
++  if type(C_Container) == "table" and type(C_Container.PickupContainerItem) == "function" then
++    bagFn, bagName = C_Container.PickupContainerItem, "C_Container.PickupContainerItem"
++  elseif type(PickupContainerItem) == "function" then
++    bagFn, bagName = PickupContainerItem, "PickupContainerItem"
++  end
++  local slotFn, slotName = nil, nil
++  if type(PickupInventoryItem) == "function" then
++    slotFn, slotName = PickupInventoryItem, "PickupInventoryItem"
++  elseif type(C_Container) == "table" and type(C_Container.PickupInventoryItem) == "function" then
++    slotFn, slotName = C_Container.PickupInventoryItem, "C_Container.PickupInventoryItem"
++  elseif type(EquipCursorItem) == "function" then
++    slotFn, slotName = EquipCursorItem, "EquipCursorItem"
++  end
++  return bagFn, bagName, slotFn, slotName
++end
++
++-- Why this row's button cannot equip: a code and the player-visible reason, or
++-- nil when it can. Asked at bind time for the disabled state and its reason,
++-- and again at click time — the state can move between the two (combat
++-- starts, the bank closes, a rescan lands).
++local function equipBlockReason(r)
++  if type(r) ~= "table" then return "row", nil end
++  if r.verdict ~= "UPGRADE" then return "notupgrade", nil end
++  if isBankBag(r.bag) then return "bank", "In your bank" end
++  if inCombat() then return "combat", "In combat" end
++  if type(r.equipSlot) ~= "number" then return "noslot", "No slot" end
++  if type(r.bag) ~= "number" or type(r.slot) ~= "number" then
++    return "nobag", "No bag slot"
++  end
++  return nil, nil
++end
++
++-- One equip, one click. True when the client calls were made; false when the
++-- click was refused. The attempt is recorded either way.
++local function equipRow(r)
++  local rec = {
++    link = (type(r) == "table") and r.link or nil,
++    bag  = (type(r) == "table") and r.bag or nil,
++    slot = (type(r) == "table") and r.slot or nil,
++    dest = (type(r) == "table") and r.equipSlot or nil,
++  }
++  local code, note = equipBlockReason(r)
++  if code ~= nil then
++    -- A bank row is silent (its button is disabled and does nothing); combat
++    -- and a missing destination say so once, quietly, the way the bag opener
++    -- does out of combat.
++    if code == "combat" then
++      SF.Print("You can't change gear in combat.")
++    elseif code == "noslot" or code == "nobag" then
++      SF.Print("This upgrade can't be equipped from here.")
++    end
++    rec.refused = code
++    rec.reason = note
++    lastEquip = rec
++    return false
++  end
++  local bagFn, bagName, slotFn, slotName = equipSurfaces()
++  if bagFn == nil or slotFn == nil then
++    SF.Print("This client exposes no equip call.")
++    rec.refused = "nosurface"
++    lastEquip = rec
++    return false
++  end
++  rec.api = bagName .. " + " .. slotName
++  -- The bag item onto the cursor, then the destination slot: the client
++  -- swaps the two. Both run inside the click handler, on the client's thread.
++  local okBag, errBag = pcall(bagFn, r.bag, r.slot)
++  if not okBag then
++    rec.refused = "pickupfailed"
++    rec.error = tostring(errBag)
++    lastEquip = rec
++    return false
++  end
++  local okSlot, errSlot = pcall(slotFn, r.equipSlot)
++  if not okSlot then
++    -- Never leave the piece hanging on the cursor: the click refused, so the
++    -- bag keeps its item and nothing moved.
++    if type(ClearCursor) == "function" then pcall(ClearCursor) end
++    rec.refused = "equipfailed"
++    rec.error = tostring(errSlot)
++    lastEquip = rec
++    return false
++  end
++  -- The cursor should be empty again once the client has placed the item; if
++  -- it is not, drop it back rather than leave a piece stuck to the mouse.
++  if type(CursorHasItem) == "function" then
++    local okHas, has = pcall(CursorHasItem)
++    if okHas and has == true then
++      if type(ClearCursor) == "function" then pcall(ClearCursor) end
++      rec.cursorCleared = true
++    end
++  end
++  rec.ok = true
++  lastEquip = rec
++  return true
++end
++
++-- Bind one pooled row's Equip button to the row record it is showing. Called
++-- from the layout pass BEFORE the row is measured, so the card makes room for
++-- the button (and for its one-line reason, when one shows). Only an Upgrade
++-- row gets a button at all.
++local function bindEquip(row, r)
++  local btn = row.equip
++  if type(btn) ~= "table" then return end
++  btn.__row = r
++  btn.__link = (type(r) == "table") and r.link or nil
++  if type(r) ~= "table" or r.verdict ~= "UPGRADE" then
++    btn:Hide()
++    if type(row.equipNote) == "table" then row.equipNote:Hide() end
++    return
++  end
++  btn:Show()
++  local code, note = equipBlockReason(r)
++  if code ~= nil then
++    if type(btn.Disable) == "function" then btn:Disable() end
++    local lr, lg, lb, la = ledgerColor("ledgerDim", C.textDim)
++    if type(row.equipLabel) == "table" then
++      row.equipLabel:SetTextColor(lr, lg, lb, la)
++    end
++    if type(row.equipNote) == "table" then
++      row.equipNote:SetText(note or "")
++      row.equipNote:Show()
++    end
++  else
++    if type(btn.Enable) == "function" then btn:Enable() end
++    local lr, lg, lb, la = ledgerColor("ledgerText", C.text)
++    if type(row.equipLabel) == "table" then
++      row.equipLabel:SetTextColor(lr, lg, lb, la)
++    end
++    if type(row.equipNote) == "table" then
++      row.equipNote:SetText("")
++      row.equipNote:Hide()
++    end
++  end
++end
++
+ local function buildRows(verdicts)
+   local rows = {}
+   if type(verdicts) ~= "table" then return rows end
 @@ -151,16 +349,46 @@
    for link, row in pairs(verdicts) do
      if type(row) == "table" and type(row.verdict) == "string" then
@@ -430,6 +648,12 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +        -- them): the icon's last-resort read asks the container directly.
 +        bag      = row.bag,
 +        slot     = row.slot,
++        -- The equip destination (card t_d580ef0c): the advisor's own record of
++        -- which finger / trinket opponent (or which hand) this verdict was
++        -- judged against. The row's Equip button targets THIS slot.
++        invSlot   = (type(row.invSlot) == "number") and row.invSlot or nil,
++        wornLink  = (type(row.wornLink) == "string") and row.wornLink or nil,
++        equipSlot = (type(row.equipSlot) == "number") and row.equipSlot or nil,
          name     = name,
          quality  = quality,
          rank     = verdictRank(row.verdict),
@@ -602,6 +826,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
        link = r.link, verdict = r.verdict, reason = r.reason,
        slotWord = r.slotWord, name = r.name, rank = r.rank,
 +      headline = r.headline, detail = r.detailText,
++      equipSlot = r.equipSlot,
      }
    end
    for i, r in ipairs(state.rendered) do
@@ -609,6 +834,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
        link = r.link, verdict = r.verdict, reason = r.reason,
        slotWord = r.slotWord, name = r.name, rank = r.rank,
 +      headline = r.headline, detail = r.detailText,
++      equipSlot = r.equipSlot,
      }
    end
 -  for i = 1, #state.rendered do
@@ -960,6 +1186,60 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  local dr, dg, db, da = ledgerColor("ledgerDim", C.textDim)
 +  change:SetTextColor(dr, dg, db, da)
 +  row.change = change
++  -- The EQUIP button (card t_d580ef0c): a small button in the row's right-hand
++  -- column, under the slot word. Created ONCE here and re-bound to each row in
++  -- the layout pass (bindEquip); shown only where the row's verdict is the
++  -- current Upgrade. Its click is the ONE equip path (equipRow) — the row's own
++  -- click (open the bags) is not reached from here.
++  local equip = CreateFrame("Button", nil, card, "BackdropTemplate")
++  equip:SetSize(EQUIP_W, EQUIP_H)
++  equip:SetPoint("TOPRIGHT", change, "BOTTOMRIGHT", 0, -EQUIP_GAP)
++  if type(equip.SetBackdrop) == "function" then
++    equip:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
++  end
++  local ebr, ebg, ebb, eba = ledgerColor("cardBgHover", C.surface)
++  if type(equip.SetBackdropColor) == "function" then
++    equip:SetBackdropColor(ebr, ebg, ebb, eba)
++  end
++  local equipLabel = equip:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
++  ledgerFont(equipLabel, PILL_SIZE)
++  equipLabel:SetPoint("CENTER", equip, "CENTER", 0, 0)
++  equipLabel:SetText(EQUIP_LABEL)
++  local elr, elg, elb, ela = ledgerColor("ledgerText", C.text)
++  equipLabel:SetTextColor(elr, elg, elb, ela)
++  equip.label = equipLabel
++  equip:Hide()
++  row.equip, row.equipLabel = equip, equipLabel
++
++  -- The one-line reason a row's button is disabled (a bank item, combat):
++  -- under the button, the same column, dim. Hidden while the row can equip.
++  local equipNote = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
++  ledgerFont(equipNote, DETAIL_SIZE)
++  equipNote:SetPoint("TOPRIGHT", equip, "BOTTOMRIGHT", 0, -EQUIP_NOTE_GAP)
++  equipNote:SetWidth(CHANGE_W)
++  equipNote:SetJustifyH("RIGHT")
++  local enr, eng, enb, ena = ledgerColor("ledgerDim", C.textDim)
++  equipNote:SetTextColor(enr, eng, enb, ena)
++  equipNote:Hide()
++  row.equipNote = equipNote
++
++  -- The button's own scripts: the click runs the equip path; hover keeps the
++  -- card lifted and the item's own tooltip open, as hovering the row does.
++  equip:SetScript("OnClick", function(self)
++    if type(self.__row) == "table" then equipRow(self.__row) end
++  end)
++  equip:SetScript("OnEnter", function()
++    paintCard(row, true)
++    if type(row.__link) == "string" and GameTooltip then
++      GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
++      GameTooltip:SetHyperlink(row.__link)
++      GameTooltip:Show()
++    end
++  end)
++  equip:SetScript("OnLeave", function()
++    paintCard(row, false)
++    if GameTooltip then GameTooltip:Hide() end
++  end)
 +
 +  -- Hover: the card lifts (the audit's missing hover background) AND the
 +  -- client's own tooltip opens on the item's own link. The advisor's existing
@@ -1100,6 +1380,16 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +    textH = textH + DETAIL_GAP + (row.detail:GetHeight() or 0)
 +  end
 +  local changeH = row.change:GetHeight() or 0
++  -- The equip column (card t_d580ef0c): the slot word heads the column and the
++  -- Equip button — with its one-line reason, when one shows — hangs under it,
++  -- so the card makes room for what the column actually draws, exactly as it
++  -- does for the prose.
++  if type(row.equip) == "table" and row.equip:IsShown() then
++    changeH = changeH + EQUIP_GAP + (row.equip:GetHeight() or 0)
++    if type(row.equipNote) == "table" and row.equipNote:IsShown() then
++      changeH = changeH + EQUIP_NOTE_GAP + (row.equipNote:GetHeight() or 0)
++    end
++  end
 +  local inner = WELL
 +  if textH > inner then inner = textH end
 +  if changeH > inner then inner = changeH end
@@ -1324,6 +1614,10 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +        -- The change column: what this verdict would change (the advisor's own
 +        -- slot word — the same word its tooltip uses), dim and right-aligned.
 +        row.change:SetText(r.slotWord or "")
++        -- The Equip button (card t_d580ef0c): bound before the row is
++        -- measured, so a row that shows the button (or its one-line reason)
++        -- makes room for it. Only an Upgrade row gets one.
++        bindEquip(row, r)
 +
 +        -- The name is the anchor: one line, the ledger's text colour (PART B).
 +        -- The verdict, not the item's rarity, carries the colour.
@@ -1474,6 +1768,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
        else
          row.__link = nil
 -        row:Hide()
++        bindEquip(row, nil)
        end
      end
 +
