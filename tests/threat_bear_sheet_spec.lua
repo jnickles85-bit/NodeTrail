@@ -1431,15 +1431,16 @@ do
     check(cls == "priced" or cls == "zero" or cls == "refused",
       "K. KNOWN word " .. w .. " has a bear class")
   end
-  -- Tank.lua has no bear threat-sheet code (P1 owns the survival zero columns).
+  -- Tank.lua has no bear THREAT-sheet code. P1 owns the survival zero columns,
+  -- so Tank.lua's T.ZERO_BEAR is EXPECTED here (pinned by am1_tank_survival_spec
+  -- section J); asserting it away was only true before #369 landed.
   local f = assert(io.open(MODELS .. "Tank.lua", "r"))
   local tankSrc = f:read("*a")
   f:close()
   check(tankSrc:find("BEAR_SHEETS", 1, true) == nil
     and tankSrc:find("prot_bear", 1, true) == nil
-    and tankSrc:find("Threat.ReadTotals", 1, true) == nil
-    and tankSrc:find("ZERO_BEAR", 1, true) == nil,
-    "K. Tank.lua is untouched by the bear threat sheet (P1 owns it)")
+    and tankSrc:find("Threat.ReadTotals", 1, true) == nil,
+    "K. Tank.lua carries no bear threat-sheet code (P1 owns the zero columns)")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════
