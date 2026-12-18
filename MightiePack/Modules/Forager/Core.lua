@@ -610,10 +610,15 @@ function FG.OpenZoneMap(zone, x, y)
 end
 
 --- The lookup's selected material. The profession-window buttons set
---- it through OpenLookup; the tab reads it on every render.
+--- it through OpenLookup; the tab reads it on every render. The world-map
+--- overlay follows the same selection (MapOverlay.lua), so a change here
+--- redraws it at once.
 function FG.SelectMaterial(itemName)
   if FG._selected ~= itemName then FG.ClearPin() end
   FG._selected = itemName
+  if type(FG.MapOverlay) == "table" and type(FG.MapOverlay.Refresh) == "function" then
+    pcall(FG.MapOverlay.Refresh)
+  end
   return FG._selected
 end
 
@@ -1156,6 +1161,12 @@ function FG.EnableRuntime()
     pcall(frame.RegisterEvent, frame, "SKILL_LINES_CHANGED")
     pcall(frame.RegisterEvent, frame, "PLAYER_LOGIN")
     pcall(frame.RegisterEvent, frame, "PLAYER_ENTERING_WORLD")
+  end
+  -- The world-map overlay (Modules/Forager/MapOverlay.lua) is part of the
+  -- module's runtime: its map hooks and event frame exist only while
+  -- Forager is on, like everything else in this function.
+  if type(FG.MapOverlay) == "table" and type(FG.MapOverlay.Enable) == "function" then
+    pcall(FG.MapOverlay.Enable)
   end
   FG._runtime = true
   return true

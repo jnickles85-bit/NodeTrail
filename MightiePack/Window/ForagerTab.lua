@@ -326,6 +326,46 @@ local function build(host)
     end
   end
 
+  -- The map-route toggle (owner design, 2026-12-18): a second checkbox in
+  -- the same header row, to the left of the On the Grind box. Ticked, the
+  -- selected herb or ore's recorded spots draw on the world map as pins
+  -- with the guided route through them; unticked, they are gone. The state
+  -- is the module's own (FG.MapRouteEnabled, in MightiePackDB.forager) —
+  -- the box only reads it on every Render and writes it through
+  -- FG.SetMapRouteEnabled, which redraws the overlay at once.
+  if type(T) == "table" and type(T.Checkbox) == "function" then
+    local cb, cbLabel = T.Checkbox(host, {
+      label = "Map route",
+      onClick = function(_, checked) TAB.ToggleMapRoute(checked) end,
+    })
+    if type(cb) == "table" then
+      w.mapRouteCheck = cb
+      w.mapRouteCheckLabel = cbLabel
+      local lw = 92
+      if type(cbLabel) == "table" and type(cbLabel.GetStringWidth) == "function" then
+        local okW, gw = pcall(cbLabel.GetStringWidth, cbLabel)
+        if okW and type(gw) == "number" and gw > 0 then lw = gw end
+      end
+      if type(w.otgCheck) == "table" then
+        -- The label extends to the RIGHT of its box, so the pair's left
+        -- edge is the box: end it clear of the On the Grind box by the
+        -- label's width and the row gap.
+        call(cb, "SetPoint", "TOPRIGHT", w.otgCheck, "TOPLEFT",
+          -(T.space.md + lw + T.space.xs), 0)
+      else
+        call(cb, "SetPoint", "TOPRIGHT", host, "TOPRIGHT",
+          -(T.space.md + lw + T.space.xs), -T.space.sm)
+      end
+      if type(w.coverage) == "table" then
+        -- The coverage line stops at the leftmost header control.
+        call(w.coverage, "ClearAllPoints")
+        call(w.coverage, "SetPoint", "TOPLEFT", host, "TOPLEFT", T.space.md, -T.space.sm)
+        call(w.coverage, "SetPoint", "RIGHT", cb, "LEFT", -T.space.md, 0)
+        call(w.coverage, "SetJustifyH", "LEFT")
+      end
+    end
+  end
+
   -- The two panels: the list and the answer are separate surfaces, each
   -- with its own fill and border, so the page reads as a list beside an
   -- answer rather than as text floating on the window field. Fills and
@@ -753,6 +793,30 @@ function TAB.SyncOnTheGrindToggle()
   end
 end
 
+--- The map-route header checkbox's write path (owner design, 2026-12-18):
+--- tick = the recorded spots of the selected herb/ore draw on the world map
+--- with the guided route, untick = gone. FG.SetMapRouteEnabled stores the
+--- setting and redraws the overlay at once, so the map answers the click
+--- without waiting for the next map event.
+function TAB.ToggleMapRoute(checked)
+  if type(FG) ~= "table" or type(FG.SetMapRouteEnabled) ~= "function" then return end
+  FG.SetMapRouteEnabled(checked)
+  TAB.SyncMapRouteToggle()
+end
+
+--- Read the stored setting back into the header checkbox. Called on every
+--- Render, so the box always shows what the map will draw.
+function TAB.SyncMapRouteToggle()
+  local w = TAB.widgets
+  if type(w) ~= "table" or type(w.mapRouteCheck) ~= "table" then return end
+  local on = false
+  if type(FG) == "table" and type(FG.MapRouteEnabled) == "function" then
+    local ok, v = pcall(FG.MapRouteEnabled)
+    on = ok and v == true
+  end
+  call(w.mapRouteCheck, "SetChecked", on)
+end
+
 function TAB.Render()
   local host = W.hosts and W.hosts.forager
   if type(host) ~= "table" then return false end
@@ -768,6 +832,7 @@ function TAB.Render()
       for _, btn in ipairs(TAB.widgets.zoneRows or {}) do call(btn, "Hide") end
       if type(TAB.widgets.coverage) == "table" then call(TAB.widgets.coverage, "Hide") end
       if type(TAB.widgets.otgCheck) == "table" then call(TAB.widgets.otgCheck, "Hide") end
+      if type(TAB.widgets.mapRouteCheck) == "table" then call(TAB.widgets.mapRouteCheck, "Hide") end
       if type(TAB.widgets.pinButton) == "table" then call(TAB.widgets.pinButton, "Hide") end
       if type(TAB.widgets.scroll) == "table" then call(TAB.widgets.scroll, "Hide") end
       if type(TAB.widgets.answerScroll) == "table" then call(TAB.widgets.answerScroll, "Hide") end
@@ -784,6 +849,8 @@ function TAB.Render()
   if type(w.coverage) == "table" then call(w.coverage, "Show") end
   if type(w.otgCheck) == "table" then call(w.otgCheck, "Show") end
   TAB.SyncOnTheGrindToggle()
+  if type(w.mapRouteCheck) == "table" then call(w.mapRouteCheck, "Show") end
+  TAB.SyncMapRouteToggle()
   if type(w.scroll) == "table" then call(w.scroll, "Show") end
   if type(w.listPanel) == "table" then call(w.listPanel, "Show") end
   if type(w.answerPanel) == "table" then call(w.answerPanel, "Show") end

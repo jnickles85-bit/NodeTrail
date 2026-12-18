@@ -172,6 +172,7 @@ MightiePack/Media/wood-tile.tga
 MightiePack/Modules.lua
 MightiePack/Modules/Forager/Core.lua
 MightiePack/Modules/Forager/Data.lua
+MightiePack/Modules/Forager/MapOverlay.lua
 MightiePack/Modules/GearRadar/Core.lua
 MightiePack/Modules/Hearth/Core.lua
 MightiePack/Modules/LootRoll/Core.lua
