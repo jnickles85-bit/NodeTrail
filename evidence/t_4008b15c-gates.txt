@@ -1,0 +1,38 @@
+== t_4008b15c — Forager world-map pins + guided route: gates on branch fk/forager-map-route
+== base: origin/main 141000f   head: 6d5f9bb   date: 2026-12-18T18:48:39Z
+
+-- 1. the new spec on this branch --
+forager_map_route_spec: 181 check(s), 0 failed
+forager_map_route_spec: ok
+exit=0
+
+-- 2. the SAME spec on the parent tree (git archive 141000f + the spec) --
+FAIL lines: 56
+traceback lines: 0
+forager_map_route_spec: 56 of 80 check(s) failed
+exit=1
+first FAIL lines:
+FAIL: loadfile Modules/Forager/MapOverlay.lua: cannot open ./MightiePack/Modules/Forager/MapOverlay.lua: No such file or directory
+FAIL: Modules/Forager/MapOverlay.lua loaded and published FG.MapOverlay
+FAIL: FG.BuildRoute exists
+FAIL: FG.MapPlan exists
+FAIL: FG.ProjectRect / FG.IntersectRect / FG.FractionToPixel exist
+FAIL: FG.MapOverlay.Redraw exists
+FAIL: the draw puts a pin on each of the four recorded spots (got 0)
+FAIL: the overlay created its host frame
+
+-- 3. full suite: for f in tests/*.lua; do lua5.1 "$f"; done --
+specs: 273
+FAIL lines: 0
+non-zero exits: 0
+
+-- 4. luac5.1 -p on every shipped .lua --
+clean: 55 files
+
+-- 5. luacheck MightiePack --
+
+Total: [0m[0m[1m0[0m warnings / [0m[0m[1m0[0m errors in 55 files
+
+-- 6. python3 tools/sync_touchstone.py --verify-shipped --
+sync_touchstone: COPY   5 pristine files are the pin's blobs
+sync_touchstone: PATCH  11 patches reverse to the pin's blobs
