@@ -35,3 +35,27 @@ whose commit is not an ancestor of `origin/main`**, then runs BigWigsMods/packag
 `CF_API_KEY` repo secret and uploads to CurseForge project **1788533**. Confirm the run's own log
 line (`Uploading … to https://wow.curseforge.com/projects/1788533`) rather than inferring success
 from a green badge.
+
+## Branch housekeeping
+
+Branches are work surfaces, not storage. (Owner, 2026-12-18 — after a sweep
+found 344 branches, 329 of them fully-merged leftovers.)
+
+- **A branch dies when its PR merges.** The repository setting *Automatically
+  delete head branches* stays ON; it does this for you. Nothing needs its
+  branch after the merge — the work is in `main`, and the PR keeps the record.
+- **Long-lived branches are the exception, and only these:** `main`;
+  `audit/snapshot-YYYY-MM-DD` (a deliberate point-in-time snapshot);
+  `mp/base-*` while the stack they support is active (the stack's owner
+  clears them when it lands); and parked work, named for the thing it is
+  parked for (e.g. `bruce/prot-paladin-reprice`).
+- **At each release cut, sweep.** Compare every branch against `main`:
+  fully-merged branches are deleted; any branch holding commits that are not
+  in `main` is listed for the owner's ruling before anything happens to it.
+  Nothing with unique commits is ever deleted on a sweep alone.
+- Standing exemptions when this rule landed (2026-12-18):
+  `audit/snapshot-2026-12-08`, the five `mp/base-*` bases, `nt/t_a4124aed`,
+  `nt/t_e9eeb448`, `nt/t_f2571ca7`, `nt/t_6f0c7eaf`,
+  `bruce/prot-paladin-reprice`, `bruce/remove-platediag`,
+  `cursor/white-path-draw-1f7d`, `docs/handoff-status-ae-done`. A new
+  exemption needs the owner's word and a line here.
