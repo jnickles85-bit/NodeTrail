@@ -300,6 +300,15 @@ do
   falseCases[#falseCases + 1] = { "PRIEST shadow", otherSpec("PRIEST", "shadow", "dungeon", { talentTree = "Shadow" }), "Shoulder" }
   falseCases[#falseCases + 1] = { "PALADIN prot", specFor(PALADIN_HOLY, "dungeon", 49, { weightsKey = "prot", clientRole = "TANK", talentTree = "Protection" }), "Shoulder" }
   falseCases[#falseCases + 1] = { "PALADIN ret", specFor(PALADIN_HOLY, "dungeon", 49, { weightsKey = "ret", talentTree = "Retribution" }), "Shoulder" }
+  -- The class half of class+key (D1 / S3H-AC1): a key owned for another class is
+  -- NOT owned here — PALADIN/PRIEST share "holy", SHAMAN/DRUID share "resto".
+  -- The 4th field (true) makes the loop below also pin weightsFor == nil.
+  falseCases[#falseCases + 1] = { "SHAMAN with the shared key holy (key alone is not enough)",
+    otherSpec("SHAMAN", "holy", "dungeon", { talentTree = "Holy" }), "Shoulder", true }
+  falseCases[#falseCases + 1] = { "PRIEST with the shared key resto (key alone is not enough)",
+    otherSpec("PRIEST", "resto", "dungeon", { talentTree = "Restoration" }), "Shoulder", true }
+  falseCases[#falseCases + 1] = { "MAGE with an owned key (holy)",
+    otherSpec("MAGE", "holy", "dungeon", { talentTree = "Holy" }), "Shoulder", true }
   -- Other classes / off profiles.
   falseCases[#falseCases + 1] = { "MAGE frost", otherSpec("MAGE", "frost", "dungeon", { talentTree = "Frost" }), "Shoulder" }
   falseCases[#falseCases + 1] = { "WARRIOR arms", otherSpec("WARRIOR", "arms", "dungeon", { talentTree = "Arms" }), "Shoulder" }
@@ -313,8 +322,15 @@ do
       .. " (got " .. tostring(HA.owns(c[2], c[3])) .. ")")
   end
   for _, c in ipairs(falseCases) do
-    check(HA.owns(c[2], c[3]) == false, "A. owns is false for " .. c[1]
-      .. " (got " .. tostring(HA.owns(c[2], c[3])) .. ")")
+    local owned = HA.owns(c[2], c[3])
+    local ok = owned == false
+    local msg = "A. owns is false for " .. c[1] .. " (got " .. tostring(owned) .. ")"
+    if c[4] then
+      local wf = HA.weightsFor(c[2])
+      ok = ok and wf == nil
+      msg = msg .. " and weightsFor is nil (got " .. tostring(wf) .. ")"
+    end
+    check(ok, msg)
   end
   local savedLegacy = V.LEGACY_ORDER_DECIDES
   V.LEGACY_ORDER_DECIDES = true
