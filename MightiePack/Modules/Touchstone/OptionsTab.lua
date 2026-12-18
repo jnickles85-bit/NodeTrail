@@ -238,6 +238,24 @@ local function contextState()
   return options, word, meaning
 end
 
+-- Card t_1b6c4893 (owner: "it should just be a settings option"): the TANK
+-- POSTURE, read from the advisor's own table so this tab cannot hold a second
+-- copy of the three words or their meanings — the same contract as
+-- contextState above. Returns the option array and the word in force; an
+-- advisor that did not resolve returns nothing and the section degrades to
+-- its header. The fallback word is the posture default itself (balanced).
+local function postureState()
+  local advisor = rawget(_G, "ChestAdvisor")
+  local options = type(advisor) == "table" and advisor.tankPostureOptions or nil
+  if type(options) ~= "table" then return nil, nil end
+  local word = "balanced"
+  if type(advisor.tankPosture) == "function" then
+    local ok, w = pcall(advisor.tankPosture)
+    if ok and type(w) == "string" then word = w end
+  end
+  return options, word
+end
+
 local function syncShown(host)
   if not host then return end
   local detail = currentDetail()
@@ -276,6 +294,17 @@ local function syncShown(host)
     for _, opt in ipairs(options or {}) do
       local cb = host.contextChecks[opt.word]
       if cb then cb:SetChecked(opt.word == word) end
+    end
+  end
+  -- Card t_1b6c4893: exactly one posture box is checked, always — the same
+  -- radio behaviour as Context above. The stored word is the truth and a
+  -- click only ASKS the slash handler to change it, so a refused word leaves
+  -- the tab showing the setting the player actually has.
+  local pOptions, pWord = postureState()
+  if host.postureChecks then
+    for _, opt in ipairs(pOptions or {}) do
+      local cb = host.postureChecks[opt.word]
+      if cb then cb:SetChecked(opt.word == pWord) end
     end
   end
 
@@ -1123,6 +1152,77 @@ local function build(host)
     SF.optionControls.contextChecks = host.contextChecks
   end
 
+  -- Card t_1b6c4893 (owner: the posture should be a settings option, not a
+  -- command to type in chat): the TANK POSTURE control — the same shape as
+  -- the Context column above: a heading, one check box per entry of
+  -- ChestAdvisor.tankPostureOptions (Survival-first / Balanced / Threat-first),
+  -- stacked, and `/up posture` staying the ONE writer. The words, labels and
+  -- meanings come from the advisor's own table; a host whose advisor did not
+  -- resolve draws the heading and no boxes rather than a second, hand-copied
+  -- list.
+  local postureHeader = SF.UI_CreateLabel(content, "Tank posture", "GameFontNormal")
+  -- The column hangs off the Context stack: its top under the last Context
+  -- box when the advisor offered contexts, else under the Context heading
+  -- itself. Like every control in the stack it lives on `content`, so the
+  -- viewport clips it with the rest, and it goes wherever relayout() puts the
+  -- Context column (the boxes hang off the heading; the heading hangs off the
+  -- Role heading's row — no y of its own).
+  if contextRow ~= nil then
+    postureHeader:SetPoint("TOPLEFT", contextRow, "BOTTOMLEFT", 0, -10)
+  else
+    postureHeader:SetPoint("TOPLEFT", contextHeader, "BOTTOMLEFT", 0, -10)
+  end
+  local function paintPostureHeader()
+    local ac = (type(SF.ThemeAccent) == "function" and SF.ThemeAccent()) or C.accent
+    postureHeader:SetTextColor(ac[1], ac[2], ac[3])
+  end
+  paintPostureHeader()
+  if type(SF.OnAccentRepaint) == "function" then
+    SF.OnAccentRepaint(paintPostureHeader)
+  end
+  host.postureHeader = postureHeader
+
+  host.postureChecks = {}
+  local postureOptions = postureState()
+  -- The boxes STACK under their heading and under each other, exactly as the
+  -- Context boxes do (the row layout clipped at the window edge — see the
+  -- comment above); the gearRowHeight flow pays for the column's reach, so
+  -- the About block starts under it and nothing lands on the parent's origin.
+  local postureRow
+  for _, opt in ipairs(postureOptions or {}) do
+    local cb = labelledCheck(content, "TouchstoneOptPosture" .. opt.label, opt.label)
+    if postureRow == nil then
+      cb:SetPoint("TOPLEFT", postureHeader, "BOTTOMLEFT", 0, -4)
+    else
+      cb:SetPoint("TOPLEFT", postureRow, "BOTTOMLEFT", 0, -2)
+    end
+    postureRow = cb
+    cb:SetScript("OnClick", function()
+      advisorSlash("posture " .. opt.word)
+      syncShown(host)
+    end)
+    -- The one-line meaning on the control, same as Context: the checked box
+    -- says WHICH posture is in force; the hover says what it means.
+    cb:SetScript("OnEnter", function(self)
+      if not GameTooltip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:AddLine("Tank posture: " .. opt.label,
+        C.accent[1], C.accent[2], C.accent[3])
+      GameTooltip:AddLine(opt.meaning, 0.85, 0.85, 0.85, true)
+      GameTooltip:AddLine("How much a threat loss may veto a threat gain for tank specs.",
+        0.6, 0.6, 0.6, true)
+      GameTooltip:Show()
+    end)
+    cb:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    host.postureChecks[opt.word] = cb
+  end
+  -- The heading is unnamed, so a spec reaches it the way it reaches the
+  -- Context heading: through the registry.
+  if type(SF.optionControls) == "table" then
+    SF.optionControls.postureHeader = postureHeader
+    SF.optionControls.postureChecks = host.postureChecks
+  end
+
   buildOffSpecSection(host, content)
 
   -- The About block is the stack's LAST block, so it lives on `content` like
@@ -1197,6 +1297,16 @@ local function build(host)
     local checks = host.contextChecks
     local last = type(checks) == "table"
       and (checks.raid or checks.dungeon or checks.leveling) or nil
+    -- Card t_1b6c4893: the Tank posture column hangs BELOW the Context
+    -- column, so when the advisor offered postures its last box is the deeper
+    -- reach of the two, and it is what the flow measures by. Same measurement
+    -- either way: the further of the gear row's own bottom and the stack's.
+    local pchecks = host.postureChecks
+    if type(pchecks) == "table" then
+      local plast = pchecks["threat-first"] or pchecks["balanced"]
+        or pchecks["survival-first"]
+      if type(plast) == "table" then last = plast end
+    end
     if type(last) == "table" and type(last.GetBottom) == "function"
       and type(gearRow.GetTop) == "function" then
       local t, b = gearRow:GetTop(), last:GetBottom()

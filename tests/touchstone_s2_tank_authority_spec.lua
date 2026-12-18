@@ -1009,7 +1009,7 @@ do
 
   -- help line + no shadow line
   local help = slash("help")
-  check(help:find("  /up posture <survival-first||balanced||threat-first>  how much a threat loss may veto or a threat gain may promote (Protection paladin; persisted per character; default balanced)", 1, true) ~= nil,
+  check(help:find("  /up posture <survival-first||balanced||threat-first>  how much a threat loss may veto or a threat gain may promote (tank specs; persisted per character; default balanced)", 1, true) ~= nil,
     "I. the help line is the design's exact line")
   check(help:find("/up shadow", 1, true) == nil, "I. the help text has no /up shadow line")
 
