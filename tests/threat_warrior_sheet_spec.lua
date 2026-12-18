@@ -22,8 +22,9 @@
 --            bracket edges). ERRATUM recorded: the design's §11 L48 columns
 --            were produced by a top-48 prototype; the shippable "45-49"
 --            sheet is top 49 (design §3/§4.3), so the judge's A1/A3 L48
---            margins sit 0.02-0.03 pp below the table while every band and
---            every L60 column agrees to 0.01 pp. Both facts are pinned.
+--            margins sit 0.02-0.03 pp below the table while every band
+--            agrees to ≤ 0.011 pp (the A3 L48 raid band is 0.01005 pp vs
+--            0.47) and every L60 column to 0.01 pp. Both facts are pinned.
 --   F.  AC6  Refusals: no_totals, secret_totals, incomplete_totals,
 --            moves_nothing, moves_unpriced (WeaponDps, Haste, ExpertiseRating,
 --            SpellPenetration, ...), not_threat_spec, no_band; refused words
@@ -46,6 +47,23 @@
 --   K.  AC11 The P1 handshake: T.wordClass(w, 49, warriorSpec) drops exactly
 --            Hit/Crit/Expertise from P1's 13-word shield unmeasured list,
 --            leaving the §8.3 10-word tail; Tank.lua untouched.
+--   M.  B1   Defiance rank ladder (rank 0/1/2/3 -> x1.00/x1.07/x1.13/x1.20,
+--            T.WARRIOR_DEFIANCE_PCT indexed rank + 1) on a fixed anchor with
+--            the absolute TPS pinned, plus the §4.3 reference-TPS pins
+--            (L60 reference 1170.366/1055.923/956.382; L48 top-48 fixture
+--            899.215/811.321/734.903). Vera's mutant (0-based index) reddens
+--            both the ladder and the L60/ladder TPS pins.
+--
+-- Notes carried from the gate (non-blocking):
+--   N2  T.wordClass(w, 49, { class = "WARRIOR", weightsKey = "arms" }) returns
+--       the paladin answer by D10 (a non-tank warrior spec falls through to
+--       the paladin sheet); T.judge refuses arms with not_threat_spec before
+--       any word walk, so no verdict path is affected. Pinned in D below.
+--   N3  An injected totals.threat with a nil weaponDps/weaponSpeed uses the
+--       declared reference weapon (AC6/AC9); 0 / negative / non-number is
+--       incomplete_totals. Design §9.3 is aligned to this wording, pinned in I.
+--   N4  Cleave and Shield Bash stay in T.WARRIOR_ABILITIES only (9 defs) and
+--       never enter any sheet.abilities (AC3's 7/6 counts); pinned in C.
 --
 -- Run from the repo root:  lua5.1 tests/threat_warrior_sheet_spec.lua
 
@@ -377,10 +395,17 @@ do
   check(ability(T.WARRIOR_SHEETS["45-49"], "cleave") == nil
     and ability(T.WARRIOR_SHEETS["45-49"], "shield_bash") == nil,
     "C. the two rate-0 rows (Cleave, Shield Bash) are not in the rotation sheet")
+  -- N4: cleave/shield_bash stay in T.WARRIOR_ABILITIES only, on no bracket sheet.
+  for _, br in ipairs(T.BRACKETS) do
+    local sh = T.WARRIOR_SHEETS[br.key]
+    check(ability(sh, "cleave") == nil and ability(sh, "shield_bash") == nil,
+      "C. N4 " .. br.key .. " sheet.abilities carries no cleave/shield_bash row")
+  end
   local defs = {}
   for _, d in ipairs(T.WARRIOR_ABILITIES) do defs[d.id] = d end
   check(defs.cleave ~= nil and defs.cleave.rate == 0 and defs.shield_bash ~= nil
-    and defs.shield_bash.rate == 0, "C. both rate-0 rows remain declared in T.WARRIOR_ABILITIES")
+    and defs.shield_bash.rate == 0 and #T.WARRIOR_ABILITIES == 9,
+    "C. both rate-0 rows remain declared in T.WARRIOR_ABILITIES (9 defs)")
 end
 
 -- The declared values of the 7 rotation abilities at 45-49.
@@ -492,6 +517,12 @@ do
   -- a paladin spec passed as third arg keeps the paladin answer.
   check(T.wordClass("Intellect", 49, { class = "PALADIN", weightsKey = "prot" }) == "priced",
     "D. a paladin spec in the third arg keeps the paladin classification")
+  -- N2 (D10 wording): a non-tank warrior spec falls through to the paladin
+  -- answer (T.judge refuses arms with not_threat_spec before any word walk —
+  -- pinned in F; no verdict path sees this). Pinned so the D10 corner is
+  -- deliberate.
+  check(T.wordClass("Strength", 49, { class = "WARRIOR", weightsKey = "arms" }) == "priced",
+    "D. N2 WARRIOR.arms wordClass falls through to the paladin answer (D10)")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -577,14 +608,15 @@ for _, anchor in ipairs(ANCHORS) do
         check(v.byContext[ck].margin == v.margin and v.byContext[ck].band == v.band,
           "E. " .. anchor.id .. " " .. nm .. " byContext echoes the selected context")
       end
-      -- Design §11 table agreement (0.01 pp). The design's L48 columns were
-      -- computed by a top-48 prototype; the shippable 45-49 sheet is top 49
-      -- (design §3 / §4.3), so the A1/A3 L48 margins and the A3 L60 rounding
-      -- sit up to ~0.031 pp low. Bands all agree to 0.01 pp.
+      -- Design §11 table agreement. The design's L48 columns were computed by
+      -- a top-48 prototype; the shippable 45-49 sheet is top 49 (design §3 /
+      -- §4.3), so the A1/A3 L48 margins and the A3 L60 rounding sit up to
+      -- ~0.031 pp low. Bands agree to ≤ 0.011 pp (the widest is A3 L48 raid:
+      -- 0.45995 vs 0.47 = 0.01005 pp, tolerance 0.0101).
       local dm = math.abs(v.margin * 100 - dMargin)
       local db = math.abs(v.band * 100 - dBand)
       check(db <= 0.0101,
-        string.format("E. %s %s/%s band agrees with §11 to 0.01pp (%.4f vs %.2f)",
+        string.format("E. %s %s/%s band agrees with §11 to ≤0.011pp (%.4f vs %.2f)",
           anchor.id, nm, ck, v.band * 100, dBand))
       if erratum then
         check(dm <= 0.035,
@@ -918,7 +950,10 @@ do
   _G.issecretvalue = nil
 
   -- Missing weapon: ReadTotals leaves weaponDps/weaponSpeed nil (no paper-doll
-  -- DPS); the judge falls back to the declared reference weapon.
+  -- DPS); the judge falls back to the declared reference weapon. The same rule
+  -- holds for an INJECTED totals.threat (N3): nil weapon fields -> the sheet's
+  -- reference weapon; 0 / negative / non-number -> incomplete_totals (F above),
+  -- which is what design §9.3 now says.
   T._cachedThreat = nil
   _G.UnitDamage = function() return nil end
   _G.UnitAttackSpeed = function() return nil end
@@ -932,6 +967,20 @@ do
     wspec("prot", "dungeon", 48), liveTotals)
   check(type(liveV) == "table", "I. live-shape judge works with the reference weapon fallback ("
     .. tostring(liveWhy) .. " " .. tostring(liveCause) .. ")")
+  -- N3: injected totals.threat with nil weapon fields -> the reference weapon
+  -- (45-49 sheet reference weaponDps 50 x 49/60, speed 2.0), identical answer.
+  local injectedNilWeapon = { level = 48, threat = { strength = 170, agility = 75,
+    attackPower = 340, weaponSpeed = 2.0, crit = 5, hit = 0, expertise = 0,
+    blockValue = 43.2, level = 48 } }
+  local injectedRefWeapon = { level = 48, threat = { strength = 170, agility = 75,
+    attackPower = 340, weaponDps = 50 * 49 / 60, weaponSpeed = 2.0, crit = 5, hit = 0,
+    expertise = 0, blockValue = 43.2, level = 48 } }
+  local vNilW = T.judge({ Strength = 15 }, { Stamina = 15 }, wspec("prot", "dungeon", 48), injectedNilWeapon)
+  local vRefW = T.judge({ Strength = 15 }, { Stamina = 15 }, wspec("prot", "dungeon", 48), injectedRefWeapon)
+  check(type(vNilW) == "table" and type(vRefW) == "table"
+    and near(vNilW.threatEq, vRefW.threatEq, 1e-9)
+    and near(vNilW.margin, vRefW.margin, 1e-12),
+    "I. N3 injected totals.threat with nil weaponDps/weaponSpeed uses the reference weapon (AC6/AC9)")
   -- Explicit reference weapon gives the same answer; a paper-doll dps does not.
   T._cachedThreat = nil
   _G.UnitDamage = function() return 100, 140 end -- mean 120 -> paper-doll dps 60
@@ -1139,6 +1188,120 @@ do
     and type(wAfter) == "table"
     and wAfter.contexts.dungeon.Block == wBefore.contexts.dungeon.Block,
     "L3. restoring the order array restores the 7-word list and the Block weight exactly")
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- M. B1 — the Defiance rank ladder and the §4.3 reference-TPS pins
+-- ═══════════════════════════════════════════════════════════════════════════
+-- T.WARRIOR_DEFIANCE_PCT is a 1-based Lua sequence {0, 0.07, 0.13, 0.20}; the
+-- talent rank is 0..3, so the sheet value is indexed with rank + 1. The
+-- anchors in E cannot see an off-by-one index: stance x Defiance is a common
+-- factor of every ability, so margin/band/state/driving are invariant. These
+-- pins read the absolute reference TPS the verdict exposes (threatEq).
+do
+  local RANK_MULT = { 1.00, 1.07, 1.13, 1.20 }
+  local RANK_TPS48 = { 686.7603163921, 734.8335385395, 776.0391575231, 824.1123796705 }
+  local RANK_TPS60 = { 879.9360948886, 941.5316215308, 994.3277872241, 1055.9233138663 }
+  local sheet = T.WARRIOR_SHEETS["45-49"]
+  local tal = sheet.talentProfile
+  local savedDefiance = tal.defiance
+  local base48, base60 = nil, nil
+  for rank = 0, 3 do
+    tal.defiance = rank
+    local v = T.judge({ Strength = 15 }, { Stamina = 15 }, wspec("prot", "dungeon", 48),
+      { level = 48, threat = snap48 })
+    check(type(v) == "table", "M. Defiance rank " .. rank .. " judges on the L48 anchor ("
+      .. "got " .. tostring(v) .. ")")
+    if type(v) == "table" then
+      if rank == 0 then base48 = v.threatEq end
+      check(near(v.threatEq / base48, RANK_MULT[rank + 1], 1e-12),
+        string.format("M. Defiance rank %d applies x%.2f (got x%.6f)",
+          rank, RANK_MULT[rank + 1], v.threatEq / base48))
+      check(near(v.threatEq, RANK_TPS48[rank + 1], 0.01),
+        string.format("M. Defiance rank %d absolute L48 TPS %.3f (got %.6f)",
+          rank, RANK_TPS48[rank + 1], v.threatEq))
+      check(T.WARRIOR_DEFIANCE_PCT[0] == nil
+        and near(T.WARRIOR_DEFIANCE_PCT[rank + 1], RANK_MULT[rank + 1] - 1, 1e-12),
+        "M. T.WARRIOR_DEFIANCE_PCT is 1-based and [rank + 1] is the declared percentage for rank "
+          .. rank)
+      check(near(v.margin, 0.0128537417, 1e-9) and near(v.band, 0.0024706747, 1e-9)
+        and v.state == "pos",
+        "M. Defiance rank " .. rank .. ": margin/band/state stay invariant (common factor)")
+    end
+  end
+  tal.defiance = savedDefiance
+
+  local sheet60 = T.WARRIOR_SHEETS["60"]
+  local tal60 = sheet60.talentProfile
+  local saved60 = tal60.defiance
+  for rank = 0, 3 do
+    tal60.defiance = rank
+    local v = T.judge({ Strength = 15 }, { Stamina = 15 }, wspec("prot", "dungeon", 60),
+      { level = 60, threat = snap60 })
+    check(type(v) == "table", "M. Defiance rank " .. rank .. " judges on the L60 reference ("
+      .. "got " .. tostring(v) .. ")")
+    if type(v) == "table" then
+      if rank == 0 then base60 = v.threatEq end
+      check(near(v.threatEq / base60, RANK_MULT[rank + 1], 1e-12),
+        string.format("M. Defiance rank %d applies x%.2f on the L60 reference (got x%.6f)",
+          rank, RANK_MULT[rank + 1], v.threatEq / base60))
+      check(near(v.threatEq, RANK_TPS60[rank + 1], 0.01),
+        string.format("M. Defiance rank %d absolute L60 TPS %.3f (got %.6f)",
+          rank, RANK_TPS60[rank + 1], v.threatEq))
+    end
+  end
+  tal60.defiance = saved60
+
+  -- Design §4.3: L60 reference TPS 1170.4 / 1055.9 / 956.4 (leveling/dungeon/raid).
+  local L60_REF = { leveling = 1170.3662821002, dungeon = 1055.9233138663, raid = 956.3817974702 }
+  local L60_DESIGN = { leveling = 1170.4, dungeon = 1055.9, raid = 956.4 }
+  for _, ck in ipairs({ "leveling", "dungeon", "raid" }) do
+    local v = T.judge({ Strength = 15 }, { Stamina = 15 }, wspec("prot", ck, 60),
+      { level = 60, threat = snap60 })
+    check(type(v) == "table" and near(v.threatEq, L60_REF[ck], 0.01),
+      string.format("M. §4.3 L60 reference TPS %s %.3f ±0.01 (got %s)",
+        ck, L60_REF[ck], tostring(v and v.threatEq)))
+    check(type(v) == "table" and math.abs(v.threatEq - L60_DESIGN[ck]) <= 0.05,
+      string.format("M. §4.3 L60 reference TPS %s matches the design table %.1f (got %.6f)",
+        ck, L60_DESIGN[ck], v and v.threatEq or -1))
+  end
+
+  -- Design §4.3: L48 top-48 fixture 899.2 / 811.3 / 734.9. The §11 table was
+  -- computed by the top-48 prototype, while the shippable 45-49 sheet is top
+  -- 49; build the top-48 view of that sheet (abilities and agiPerCrit scaled
+  -- 48/49), swap it in for the pin, then restore the shippable sheet.
+  local s49 = T.WARRIOR_SHEETS["45-49"]
+  local s48 = {}
+  for k, val in pairs(s49) do s48[k] = val end
+  s48.top = 48
+  s48.agiPerCrit = s49.agiPerCrit * 48 / 49
+  s48.abilities = {}
+  for _, a in ipairs(s49.abilities) do
+    local b = {}
+    for k, val in pairs(a) do b[k] = val end
+    b.base = (a.base or 0) * 48 / 49
+    b.flat = (a.flat or 0) * 48 / 49
+    s48.abilities[#s48.abilities + 1] = b
+  end
+  T.WARRIOR_SHEETS["45-49"] = s48
+  local L48_FIXTURE = { leveling = 899.2152272467, dungeon = 811.3212534501, raid = 734.9033602629 }
+  local L48_DESIGN = { leveling = 899.2, dungeon = 811.3, raid = 734.9 }
+  for _, ck in ipairs({ "leveling", "dungeon", "raid" }) do
+    local v = T.judge({ Strength = 15 }, { Stamina = 15 }, wspec("prot", ck, 48),
+      { level = 48, threat = snap48 })
+    check(type(v) == "table" and near(v.threatEq, L48_FIXTURE[ck], 0.01),
+      string.format("M. §4.3 L48 top-48 fixture TPS %s %.3f ±0.01 (got %s)",
+        ck, L48_FIXTURE[ck], tostring(v and v.threatEq)))
+    check(type(v) == "table" and math.abs(v.threatEq - L48_DESIGN[ck]) <= 0.05,
+      string.format("M. §4.3 L48 top-48 fixture TPS %s matches the design table %.1f (got %.6f)",
+        ck, L48_DESIGN[ck], v and v.threatEq or -1))
+  end
+  T.WARRIOR_SHEETS["45-49"] = s49
+  local restored = T.judge({ Strength = 15 }, { Stamina = 15 }, wspec("prot", "dungeon", 48),
+    { level = 48, threat = snap48 })
+  check(T.WARRIOR_SHEETS["45-49"] == s49 and type(restored) == "table"
+    and near(restored.threatEq, 824.1123796705, 0.01),
+    "M. the 45-49 sheet is restored and its reference TPS is the fixed rank-3 value")
 end
 
 if failed == 0 then
