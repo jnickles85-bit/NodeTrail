@@ -649,11 +649,11 @@ do
     end
   end
   check(files >= 50, "C. the TOC scan read the shipped .lua files (got " .. files .. ")")
-  check(join(flagAssign) == "Modules/Models/TankAuthority.lua,Modules/Models/CasterAuthority.lua,Modules/Models/HealerAuthority.lua",
-    "C. the ONLY shipped files passing unmeasured = true are the three authority lanes (got "
+  check(join(flagAssign) == "Modules/Models/TankAuthority.lua,Modules/Models/CasterAuthority.lua,Modules/Models/HealerAuthority.lua,Modules/Models/PhysicalAuthority.lua",
+    "C. the ONLY shipped files passing unmeasured = true are the four authority lanes (got "
       .. join(flagAssign) .. ")")
-  check(join(modeRead) == "Modules/Models/Tank.lua,Modules/Models/Caster.lua,Modules/Models/Healer.lua",
-    "C. only Tank.lua, Caster.lua and Healer.lua read mode.unmeasured (got " .. join(modeRead) .. ")")
+  check(join(modeRead) == "Modules/Models/Physical.lua,Modules/Models/Tank.lua,Modules/Models/Caster.lua,Modules/Models/Healer.lua",
+    "C. only Physical.lua, Tank.lua, Caster.lua and Healer.lua read mode.unmeasured (got " .. join(modeRead) .. ")")
   check(#casterModeNames == 1 and casterModeNames[1] == "Modules/Models/CasterAuthority.lua",
     "C. only CasterAuthority.lua names CASTER_MODE (got " .. join(casterModeNames) .. ")")
   local caF = io.open(MODELS .. "CasterAuthority.lua", "r")
@@ -1318,8 +1318,10 @@ do
     "K. the caster hook sits after the healer hook and before the weighted cascade")
   local _, nGuards = vsrc:gsub("and not casterAuthorityOwns", "")
   check(nGuards == 3, "K. exactly the three legacy caster seams are guarded (got " .. nGuards .. ")")
-  check(vsrc:find("and not healerAuthorityOwns and not casterAuthorityOwns then", 1, true) ~= nil,
-    "K. the arbitrate (healer v1) seam carries the belt-and-braces caster guard")
+  local _, nFull = vsrc:gsub("and not healerAuthorityOwns and not casterAuthorityOwns and not physicalAuthorityOwns then", "")
+  check(nFull == 2, "K. the arbitrate and arbitrateModel seams carry the full four-authority conjunction (got " .. nFull .. ")")
+  check(vsrc:find("and not healerAuthorityOwns and not casterAuthorityOwns and not physicalAuthorityOwns then", 1, true) ~= nil,
+    "K. the arbitrate (healer v1) seam carries the belt-and-braces caster and physical guard")
   check(vsrc:find("d.casterFallback = casterFallback", 1, true) ~= nil,
     "K. the caster fallback exit records d.casterFallback")
   check(vsrc:find("not measured for casters", 1, true) ~= nil,
