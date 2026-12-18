@@ -13,11 +13,15 @@
 -- (a symmetric 1% floor) is RECORDED in the detail and never read for the
 -- verdict: the gate recomputes both states from the margins.
 --
--- SCOPE — `owns(spec, slotWord)` (design §3.1): PALADIN + weightsKey "prot" + a
--- string, non-weapon slot word + `Verdict.LEGACY_ORDER_DECIDES` false.
--- `prot_defensive`, `prot_offensive`, every other class/spec, weapon slots
--- (`main hand`, `ranged`) and a nil/absent slot word are NOT in scope and keep
--- today's ladder and legacy model seams byte-for-byte.
+-- SCOPE — `owns(spec, slotWord)` (design §4.1): the class + weights key pair
+-- is in `TA.OWNED_KEYS` (the three Protection paladin keys the models carry:
+-- `prot`, `prot_defensive`, `prot_offensive`; class FIRST — a key alone is
+-- not a profile) + a string, non-weapon slot word + `Verdict.LEGACY_ORDER_
+-- DECIDES` false. Every other class/spec (WARRIOR and DRUID bear keys stay on
+-- the ladder until a declared threat sheet exists, design D1/D9; PALADIN
+-- `holy`/`ret`), weapon slots (`main hand`, `ranged`) and a nil/absent slot
+-- word are NOT in scope and keep today's ladder and legacy model seams
+-- byte-for-byte.
 --
 -- WORDS — a PRICED pair emits only the two spec words: `UPGRADE` or
 -- `NOT_UPGRADE` (never TRADE_OFF). The reason is the gate's sentence with its
@@ -60,8 +64,14 @@ local _, pkg = ...
 
 local TA = {}
 TA.name = "tankAuthority"
-TA.SPEC_CLASS = "PALADIN"
-TA.SPEC_KEY = "prot"
+-- The owned class -> weights key pairs (design §4.1, D2): the three Protection
+-- paladin profiles the Tank and Threat models carry. Keyed by CLASS first —
+-- WARRIOR.prot and PALADIN.prot are different profiles — and the Warrior/Bear
+-- keys are NOT owned here (they stay on the ladder until a threat sheet
+-- exists, design D1/D9). The one source of truth for what this authority owns.
+TA.OWNED_KEYS = {
+  PALADIN = { prot = true, prot_defensive = true, prot_offensive = true },
+}
 TA.DEFAULT_POSTURE = "balanced"
 
 -- Weapon slots are A7(d)'s (out of scope): main hand and ranged. "off hand" is
@@ -109,12 +119,23 @@ local function weightsKeyOf(spec)
   return nil
 end
 
---- True when the Tank authority owns this pair (design §3.1): PALADIN + the
---- Protection (Balanced) key "prot" + a string, non-weapon slot word + the
+-- The spec's owned weights key: the resolved class + key pair must be in
+-- TA.OWNED_KEYS (class FIRST — PALADIN prot and WARRIOR prot are different
+-- profiles). Returns the key string the spec's own profile carries, or nil.
+local function ownedKey(spec)
+  if type(spec) ~= "table" then return nil end
+  local byClass = TA.OWNED_KEYS[spec.class]
+  if type(byClass) ~= "table" then return nil end
+  local key = weightsKeyOf(spec)
+  if key ~= nil and byClass[key] == true then return key end
+  return nil
+end
+
+--- True when the Tank authority owns this pair (design §4.1): a class +
+--- weights key pair in TA.OWNED_KEYS + a string, non-weapon slot word + the
 --- legacy order comparator switched off. Read at call time.
 function TA.owns(spec, slotWord)
-  if type(spec) ~= "table" or spec.class ~= TA.SPEC_CLASS then return false end
-  if weightsKeyOf(spec) ~= TA.SPEC_KEY then return false end
+  if ownedKey(spec) == nil then return false end
   if type(slotWord) ~= "string" then return false end
   if WEAPON_SLOTS[slotWord:lower()] then return false end
   local V = verdictTable()
@@ -170,20 +191,24 @@ local function levelOf(spec, totals)
   return nil
 end
 
---- The weights a Prot Paladin's armour pair is measured against, for the
+--- The weights an owned tank's armour pair is measured against, for the
 --- Upgrades panel (S4). Pure: no totals, no judge, no client read.
---- Returns { mode = "bracket", bracket = "45-49", level = 48, weightsKey = "prot" }
---- or nil when the ladder decides (any spec the authority does not own).
+--- Returns { mode = "bracket", bracket = "45-49", level = 48, weightsKey =
+--- <the spec's own key> } — no `posture` field (posture is live for the tank
+--- keys, design D12) — or nil when the ladder decides (any spec the authority
+--- does not own).
 function TA.weightsFor(spec)
   local ok, owned = pcall(TA.owns, spec, "chest")
   if not ok or not owned then return nil end
+  local key = ownedKey(spec)
+  if key == nil then return nil end
   local Models = type(pkg) == "table" and pkg.Models or nil
   local Threat = type(Models) == "table" and Models.Threat or nil
   if type(Threat) ~= "table" or type(Threat.bracketFor) ~= "function" then return nil end
   local level = levelOf(spec, nil) or 60
   local okB, bracket = pcall(Threat.bracketFor, level)
   if not okB or type(bracket) ~= "string" then return nil end
-  return { mode = "bracket", bracket = bracket, level = level, weightsKey = TA.SPEC_KEY }
+  return { mode = "bracket", bracket = bracket, level = level, weightsKey = key }
 end
 
 -- The moved words of the pair, sorted alphabetically (one deterministic order:
@@ -397,7 +422,7 @@ function TA.decide(cand, eq, spec, totals, slotWord)
       upgrade = gate.upgrade == true,
       verdict = gate.verdict,
       context = ctx,
-      weightsKey = TA.SPEC_KEY,
+      weightsKey = ownedKey(spec),
       level = level,
       bracket = t.bracket,
       ignored = Ignored,

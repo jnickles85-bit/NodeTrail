@@ -426,8 +426,18 @@ do
       == "Weights: level 45-49 · dungeon · posture Balanced",
     "E. absent posture reads as Balanced (got "
       .. tostring(weightsFor(PAL, "prot", "dungeon", nil)) .. ")")
+  -- Re-pinned by the S3 tank-rest card (t_548679f5, design t_6468ba77 D12):
+  -- the two extra PALADIN tank keys are owned by the Tank authority, so the
+  -- panel line is the bracket line with the posture clause (posture is live
+  -- for all three paladin tank keys).
   check(weightsFor(PAL, "prot_defensive", "dungeon", "balanced")
-      == "Weights: priority ladder · dungeon", "E. prot_defensive: priority ladder")
+      == "Weights: level 45-49 · dungeon · posture Balanced",
+    "E. prot_defensive: bracket line + posture clause (got "
+      .. tostring(weightsFor(PAL, "prot_defensive", "dungeon", "balanced")) .. ")")
+  check(weightsFor(PAL, "prot_offensive", "dungeon", "balanced")
+      == "Weights: level 45-49 · dungeon · posture Balanced",
+    "E. prot_offensive: bracket line + posture clause (got "
+      .. tostring(weightsFor(PAL, "prot_offensive", "dungeon", "balanced")) .. ")")
 
   -- the authority read is pure: no totals, no judge, no client read
   PLAYER_CLASS = PAL

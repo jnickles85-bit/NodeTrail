@@ -191,7 +191,7 @@ H.STAMP = {
   measuredCells = {},
   declaredCells = {
     "baseHeal60", "cost60", "castTime", "coef", "critMult", "critRefund",
-    "intPerCrit60", "contexts", "perturbations", "rating units",
+    "spPerSpirit", "intPerCrit60", "contexts", "perturbations", "rating units",
   },
   source = "S3 design §9 (2026-12-16): Healer.lua SPEC_PROFILES / CONTEXTS / PERTURB are declared constants",
   note = "formula-derived from a declared sheet: no cell is measured on live characters; the character's totals are inputs",
