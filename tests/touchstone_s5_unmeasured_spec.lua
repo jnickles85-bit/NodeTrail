@@ -473,11 +473,14 @@ do
   -- (TankAuthority.lua -> Tank.lua) and the Healer pair (HealerAuthority.lua ->
   -- Healer.lua). Both are named; the check that keeps the flag out of every
   -- other shipped file stays.
-  check(join(flagAssign) == "Modules/Models/TankAuthority.lua,Modules/Models/HealerAuthority.lua",
-    "C. the ONLY shipped files passing unmeasured = true are the two authority lanes (got "
+  -- S3 physical re-pin (card t_7e97b703): the THIRD lane joins —
+  -- PhysicalAuthority.lua -> Physical.lua. TOC order: Physical.lua loads
+  -- before Tank.lua and Healer.lua, so it is the first mode.unmeasured reader.
+  check(join(flagAssign) == "Modules/Models/TankAuthority.lua,Modules/Models/HealerAuthority.lua,Modules/Models/PhysicalAuthority.lua",
+    "C. the ONLY shipped files passing unmeasured = true are the three authority lanes (got "
       .. join(flagAssign) .. ")")
-  check(join(modeRead) == "Modules/Models/Tank.lua,Modules/Models/Healer.lua",
-    "C. only Tank.lua and Healer.lua read mode.unmeasured (got " .. join(modeRead) .. ")")
+  check(join(modeRead) == "Modules/Models/Physical.lua,Modules/Models/Tank.lua,Modules/Models/Healer.lua",
+    "C. only Physical.lua, Tank.lua and Healer.lua read mode.unmeasured (got " .. join(modeRead) .. ")")
   local taF = io.open(MODELS .. "TankAuthority.lua", "r")
   local taSrc = taF and taF:read("*a") or ""
   if taF then taF:close() end
@@ -498,6 +501,17 @@ do
   if healerF then healerF:close() end
   check(healerSrc:find("HEALER_MODE", 1, true) == nil,
     "C. Healer.lua never names HEALER_MODE — it only reads mode.unmeasured")
+  -- S3 physical re-pin (card t_7e97b703): the third flag lane.
+  local paF = io.open(MODELS .. "PhysicalAuthority.lua", "r")
+  local paSrc = paF and paF:read("*a") or ""
+  if paF then paF:close() end
+  check(paSrc:find("PHYSICAL_MODE = { unmeasured = true }", 1, true) ~= nil,
+    "C. PhysicalAuthority passes the flag through ONE table: PHYSICAL_MODE = { unmeasured = true }")
+  local physF = io.open(MODELS .. "Physical.lua", "r")
+  local physSrc = physF and physF:read("*a") or ""
+  if physF then physF:close() end
+  check(physSrc:find("PHYSICAL_MODE", 1, true) == nil,
+    "C. Physical.lua never names PHYSICAL_MODE — it only reads mode.unmeasured")
 
   -- 4. Out-of-scope specs are byte-identical armed vs control.
   local function identical(label, cand, eq, spec, slot, tot)
