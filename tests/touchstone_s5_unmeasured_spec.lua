@@ -522,12 +522,33 @@ do
       "C. " .. label .. ": no authority record on the detail")
     return av, ar
   end
-  for _, key in ipairs({ "prot_defensive", "prot_offensive", "holy", "ret" }) do
+  -- S3 tank-rest re-pin (card t_548679f5): PALADIN prot_defensive and
+  -- prot_offensive are owned by the Tank authority now (design t_6468ba77),
+  -- so they ANSWER these pairs instead of staying byte-identical to the
+  -- ladder. Pin the authority's answer here; the S3 tank-rest spec covers the
+  -- keys in full. holy / ret stay out of scope.
+  for _, key in ipairs({ "holy", "ret" }) do
     local s = specFor("dungeon", 49, nil, { weightsKey = key })
     local v, r = identical("PALADIN " .. key .. " (Intellect pair)", INT5, PLAIN, s, "Shoulder", totalsAt(48))
     check(v == "UPGRADE", "C. PALADIN " .. key .. " on the Intellect pair still answers the ladder's UPGRADE (got "
       .. fmt(v, r) .. ")")
     identical("PALADIN " .. key .. " (priced pair)", STA15, STA5, s, "Shoulder", totalsAt(48))
+  end
+  for _, key in ipairs({ "prot_defensive", "prot_offensive" }) do
+    local s = specFor("dungeon", 49, nil, { weightsKey = key })
+    local v, r, d = evalPair(INT5, PLAIN, s, "Shoulder", totalsAt(48))
+    check(v == "NOT_UPGRADE" and r == "about even (survival +0.0% · threat +0.1%)",
+      "C. PALADIN " .. key .. " (Intellect pair): the authority answers about even (got " .. fmt(v, r) .. ")")
+    check(type(d) == "table" and type(d.tankAuthority) == "table"
+        and d.tankAuthority.weightsKey == key and d.tankFallback == nil,
+      "C. PALADIN " .. key .. " (Intellect pair): authority record, weightsKey " .. key
+        .. " (got " .. tostring(type(d) == "table" and d.tankAuthority and d.tankAuthority.weightsKey) .. ")")
+    local v2, r2, d2 = evalPair(STA15, STA5, s, "Shoulder", totalsAt(48))
+    check(v2 == "UPGRADE" and r2 == "survival +5.2% · threat +0.0% (about even)",
+      "C. PALADIN " .. key .. " (priced pair): the authority answers UPGRADE (got " .. fmt(v2, r2) .. ")")
+    check(type(d2) == "table" and type(d2.tankAuthority) == "table"
+        and d2.tankAuthority.weightsKey == key,
+      "C. PALADIN " .. key .. " (priced pair): authority record, weightsKey " .. key)
   end
   identical("WARRIOR prot (Intellect pair)", INT5, PLAIN, otherSpec("WARRIOR", "prot", 48, "melee", "TANK"), "Shoulder", totalsAt(48))
   identical("DRUID bear (Intellect pair)", INT5, PLAIN, otherSpec("DRUID", "feral_bear", 48, "melee", "TANK"), "Shoulder", totalsAt(48))
