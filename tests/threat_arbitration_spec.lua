@@ -139,9 +139,15 @@ for _, k in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
   check(T.applies({ class = "WARRIOR", weightsKey = k }) == true,
     "A. applies to WARRIOR." .. k)
 end
+-- A7(b) DRUID BEAR sheet (t_9c5ebc90): the two bear tank keys are in scope
+-- for the kit `prot_bear`; feral_cat (and every other spec) stays excluded.
+for _, k in ipairs({ "feral_bear", "feral_bear_offensive" }) do
+  check(T.applies({ class = "DRUID", weightsKey = k }) == true,
+    "A. applies to DRUID." .. k)
+end
 for _, pair in ipairs({
   { "PALADIN", "holy" }, { "PALADIN", "ret" },
-  { "DRUID", "feral_bear" }, { "DRUID", "feral_bear_offensive" },
+  { "DRUID", "feral_cat" },
   { "MAGE", "fire" }, { "PRIEST", "holy" },
 }) do
   check(T.applies({ class = pair[1], weightsKey = pair[2] }) == false,

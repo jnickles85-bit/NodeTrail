@@ -187,9 +187,11 @@ for _, k in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
   check(T.applies({ class = "PALADIN", weightsKey = k }) == true,
     "A. paladin " .. k .. " still applies")
 end
+-- The two DRUID bear keys moved INTO scope with the bear sheet (t_9c5ebc90,
+-- kit prot_bear); feral_cat (not a tank key) stays excluded.
 for _, pair in ipairs({
   { "HUNTER", "beast_mastery" }, { "HUNTER", "marksmanship" },
-  { "DRUID", "feral_bear" }, { "DRUID", "feral_bear_offensive" },
+  { "DRUID", "feral_cat" },
   { "PALADIN", "holy" }, { "PALADIN", "ret" },
   { "WARRIOR", "arms" }, { "WARRIOR", "fury" },
   { "MAGE", "fire" }, { "PRIEST", "holy" },
@@ -727,8 +729,9 @@ do
 
   v, why, cause = T.judge({ Strength = 5 }, {}, { class = "WARRIOR", weightsKey = "arms", level = 48 }, goodTotals)
   check(v == nil and cause == "not_threat_spec", "F. warrior arms refuses not_threat_spec")
-  v, why, cause = T.judge({ Strength = 5 }, {}, { class = "DRUID", weightsKey = "feral_bear", level = 48 }, goodTotals)
-  check(v == nil and cause == "not_threat_spec", "F. druid bear refuses not_threat_spec")
+  v, why, cause = T.judge({ Strength = 5 }, {}, { class = "DRUID", weightsKey = "feral_cat", level = 48 }, goodTotals)
+  check(v == nil and cause == "not_threat_spec",
+    "F. druid feral_cat refuses not_threat_spec (the bear keys have their own kit since t_9c5ebc90)")
 
   -- no_band: a bracket removed / undeclared.
   local saved = T.WARRIOR_SHEETS["45-49"]
