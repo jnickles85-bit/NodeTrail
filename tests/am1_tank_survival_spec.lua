@@ -1,14 +1,22 @@
 -- am1_tank_survival_spec.lua — AM1 survival zero table + Seal of Fury absorb
 -- (card t_ddd41415; design 2026-12-15-am1-survival-zero-table-and-sof-absorb.md;
 --  spec 2026-12-15-verdict-core-spec-APPROVED.md §12.2).
+-- P1 follow-up (card t_37ba809b; tank-rest design 2026-12-17 §6.3 / §8.2 /
+-- §16 F2): the WARRIOR shield keys and DRUID bear keys gain their own declared
+-- zero columns — ZERO_WARRIOR (28) and ZERO_BEAR (29) — plus the S5 unmeasured
+-- list and NO `sof`. Counts over the 54-word vocabulary under
+-- { am1 = true, unmeasured = true }: warrior 10 priced / 28 zero / 13
+-- unmeasured / 3 refused; bear 6 / 29 / 16 / 3. Under { am1 = true } alone the
+-- unmeasured words stay refused (10/28/16 and 6/29/19); the 4-arg call is
+-- byte-identical for every profile (section J control grid).
 --
 -- Pins:
 --   A. CLASSIFICATION — the 54-word parser vocabulary (Verdict KNOWN plus the
 --      28 WEIGHT_KEYS words — A7(c), card t_448207fc, added BARM and BLC to
 --      the 26) has a class for every word on the 3 PALADIN shield
 --      profiles under { am1 = true }: PRICED 14 / DECLARED ZERO 21 / REFUSED 19;
---      no word falls through. WARRIOR and DRUID classify exactly as shipped
---      under both modes (no zero columns built for them, spec §12.2).
+--      no word falls through. WARRIOR and DRUID classify under { am1, unmeasured }
+--      as 10/28/13/3 and 6/29/16/3 (P1), with the shipped (4-arg) answers unchanged.
 --   B. BOUNDARY — the 4 spell-power words are declared zero below level 10 and
 --      priced from level 10.
 --   C. NO SILENT ZERO — Intellect still returns moves_unpriced with the exact
@@ -18,7 +26,8 @@
 --   E. SP PRICE — Prot paladin L49 +1 SpellPower vs nothing is positive in all
 --      three contexts in the loose order design §3.5 gives (leveling ~0.055%,
 --      dungeon ~0.018%, raid ~0.005%); a level-9 paladin yields 0; Warrior and
---      Bear refuse the SpellPower pair as moves_unpriced.
+--      Bear carry no SoF: SpellPower is a declared zero (margin 0, not refused)
+--      under am1 and still refused on the 4-arg path (P1).
 --   F. ANCHOR — V(100,105) = 29 exactly at q = 1/3; V(92,97) = 27.67 at q = 1/3
 --      and 28.00 at q = 0, both inside the tooltip's 0.5; V at SP 100 is NOT
 --      41.5 (the literal 29 + 0.125 * SP is not used).
@@ -35,6 +44,11 @@
 --      own legs live in touchstone_s2_tank_authority_spec.)
 --   I. READTOTALS — the snapshot gains optional spellPower / bonusHealing
 --      reads; a secret value leaves the field nil without refusing the snapshot.
+--   J. WARRIOR / BEAR ZERO COLUMNS (P1, card t_37ba809b) — ZERO_WARRIOR 28 and
+--      ZERO_BEAR 29, each zero word's class and premise, priced / refused sets,
+--      no `sof` for either class, the 4-arg control grid hashed against the
+--      base tree for all 8 profiles (and the paladin MODE grid), and
+--      representative { am1 = true } / { am1, unmeasured } margins per class.
 --
 -- Run from the repo root:  lua5.1 tests/am1_tank_survival_spec.lua
 
@@ -208,42 +222,172 @@ for _, key in ipairs(PAL_PROFILES) do
     end
   end
 end
--- WARRIOR / DRUID: exactly today's answers under both modes — no zero columns.
-for _, key in ipairs(WAR_PROFILES) do
-  local spec = specFor("WARRIOR", key, 49, "dungeon")
+-- ── WARRIOR / DRUID bear — P1 declared-zero columns (card t_37ba809b) ───────
+-- AM1 §2.3 as restated by the S3 tank-rest design (§6.3 / §8.2): the shared 21
+-- plus the class-kit additions (warrior: the 4 spell-power words + Intellect,
+-- Spirit, MP5; bear: the 4 spell-power words + Strength, Parry, Block,
+-- BlockChance), the S5 unmeasured list, and NO `sof` for either class.
+-- Precedence PRICED > ZERO > UNMEASURED > REFUSED makes a zero win over the
+-- S5 list where both apply (warrior Intellect/Spirit/MP5).
+local AM1U = { am1 = true, unmeasured = true }
+local WAR_ZERO_WORDS = {}
+for _, w in ipairs(ZERO_WORDS) do WAR_ZERO_WORDS[#WAR_ZERO_WORDS + 1] = w end
+for _, w in ipairs({ "SpellPower", "HolyPower", "SpellDamage", "Healing",
+  "Intellect", "Spirit", "MP5" }) do WAR_ZERO_WORDS[#WAR_ZERO_WORDS + 1] = w end
+local WAR_UNMEASURED_WORDS = {
+  "Hit", "Crit", "HP5", "Haste", "Expertise", "ExpertiseRating",
+  "SpellPenetration",
+  "HolyResistance", "FireResistance", "NatureResistance", "FrostResistance",
+  "ShadowResistance", "ArcaneResistance",
+}
+local WAR_REFUSED_P1 = { "WeaponDps", "WeaponSkill", "WeaponSpeed" }
+local BEAR_ZERO_WORDS = {}
+for _, w in ipairs(ZERO_WORDS) do BEAR_ZERO_WORDS[#BEAR_ZERO_WORDS + 1] = w end
+for _, w in ipairs({ "SpellPower", "HolyPower", "SpellDamage", "Healing",
+  "Strength", "Parry", "Block", "BlockChance" }) do BEAR_ZERO_WORDS[#BEAR_ZERO_WORDS + 1] = w end
+local BEAR_UNMEASURED_WORDS = {
+  "Intellect", "Spirit", "MP5", "HP5", "Hit", "Crit", "Haste", "Expertise",
+  "ExpertiseRating", "SpellPenetration",
+  "HolyResistance", "FireResistance", "NatureResistance", "FrostResistance",
+  "ShadowResistance", "ArcaneResistance",
+}
+local BEAR_REFUSED_P1 = { "WeaponDps", "WeaponSkill", "WeaponSpeed" }
+check(#WAR_ZERO_WORDS == 28 and #WAR_UNMEASURED_WORDS == 13 and #WAR_REFUSED_P1 == 3,
+  "A. P1 warrior zero/unmeasured/refused lists are 28 / 13 / 3")
+check(#BEAR_ZERO_WORDS == 29 and #BEAR_UNMEASURED_WORDS == 16 and #BEAR_REFUSED_P1 == 3,
+  "A. P1 bear zero/unmeasured/refused lists are 29 / 16 / 3")
+local function setOf(words, cls, errPrefix)
+  local out = {}
+  for _, w in ipairs(words) do
+    check(out[w] == nil, errPrefix .. " word listed twice: " .. w)
+    out[w] = cls
+  end
+  return out
+end
+local WAR_KIT = setOf(WAR_ZERO_WORDS, "zero", "A. P1 warrior")
+local WAR_UNM = setOf(WAR_UNMEASURED_WORDS, "unmeasured", "A. P1 warrior")
+local WAR_REF = setOf(WAR_REFUSED_P1, "refused", "A. P1 warrior")
+local BEAR_KIT = setOf(BEAR_ZERO_WORDS, "zero", "A. P1 bear")
+local BEAR_UNM = setOf(BEAR_UNMEASURED_WORDS, "unmeasured", "A. P1 bear")
+local BEAR_REF = setOf(BEAR_REFUSED_P1, "refused", "A. P1 bear")
+local function p1Class(w, priced, kit, unm, ref)
+  if priced[w] then return "priced" end
+  if kit[w] then return "zero" end
+  if unm[w] then return "unmeasured" end
+  if ref[w] then return "refused" end
+  return nil
+end
+local function checkP1Profile(cls, key, priced, kit, unm, ref, wantZero)
+  local spec = specFor(cls, key, 49, "dungeon")
+  local prof = T.SPEC_PROFILES[cls][key]
+  check(type(prof) == "table" and prof.zero == wantZero,
+    "A. " .. cls .. "." .. key .. ": prof.zero is the " .. cls .. " zero table")
+  check(type(prof) == "table" and prof.unmeasured == T.UNMEASURED_SHIELD,
+    "A. " .. cls .. "." .. key .. ": prof.unmeasured is UNMEASURED_SHIELD")
+  check(type(prof) == "table" and prof.sof == nil,
+    "A. " .. cls .. "." .. key .. ": no Seal of Fury (prof.sof nil)")
+  local tally = { priced = 0, zero = 0, unmeasured = 0, refused = 0 }
   for _, w in ipairs(vocab) do
-    local want = WAR_PRICED[w] and "priced" or nil
-    check(T.wordClass(w, spec, 49, AM1) == want,
-      "A. WARRIOR." .. key .. " under am1: " .. w .. " stays " .. tostring(want))
-    check(T.wordClass(w, spec, 49, nil) == want,
-      "A. WARRIOR." .. key .. " shipped mode: " .. w .. " stays " .. tostring(want))
+    local want = p1Class(w, priced, kit, unm, ref)      -- "refused" for the 3 weapons
+    local wantGot = want
+    if wantGot == "refused" then wantGot = nil end
+    local got = T.wordClass(w, spec, 49, AM1U)
+    check(got == wantGot, "A. P1 " .. cls .. "." .. key .. " under { am1, unmeasured } classifies "
+      .. w .. " as " .. tostring(wantGot) .. " (got " .. tostring(got) .. ")")
+    tally[want or "refused"] = tally[want or "refused"] + 1
+    -- judge agrees in { am1, unmeasured }
+    local r, why, cause = T.judge({ [w] = 5 }, {}, spec, tot49, AM1U)
+    if want == "priced" then
+      check(type(r) == "table" and type(r.margin) == "number" and r.margin ~= 0,
+        "A. P1 judge (" .. cls .. "." .. key .. ") priced word " .. w .. " enters the margin (got "
+          .. tostring(r and r.margin) .. " / " .. tostring(cause) .. ")")
+      check(type(r) == "table" and type(r.ignored) == "table" and #r.ignored == 0,
+        "A. P1 judge (" .. cls .. "." .. key .. ") priced word " .. w .. " names nothing as unmeasured (got "
+          .. tostring(r and type(r.ignored)) .. ")")
+    elseif want == "zero" then
+      check(type(r) == "table" and r.margin == 0 and r.state == "SIDEGRADE" and r.decisive == false,
+        "A. P1 judge (" .. cls .. "." .. key .. ") zero word " .. w
+          .. " is not a fallback and carries margin 0 (got "
+          .. tostring(r and r.margin) .. " / " .. tostring(r and r.state) .. ")")
+      check(type(r) == "table" and type(r.ignored) == "table" and #r.ignored == 0,
+        "A. P1 judge (" .. cls .. "." .. key .. ") zero word " .. w .. " names nothing as unmeasured")
+    elseif want == "unmeasured" then
+      check(type(r) == "table" and r.margin == 0 and r.state == "SIDEGRADE" and r.decisive == false,
+        "A. P1 judge (" .. cls .. "." .. key .. ") unmeasured word " .. w
+          .. " is ignored and carries margin 0 (got "
+          .. tostring(r and r.margin) .. " / " .. tostring(r and r.state) .. ")")
+      check(type(r) == "table" and type(r.ignored) == "table" and #r.ignored == 1
+          and r.ignored[1] == w,
+        "A. P1 judge (" .. cls .. "." .. key .. ") unmeasured word " .. w .. " is named in ignored (got "
+          .. tostring(r and type(r.ignored) == "table" and r.ignored[1]) .. ")")
+    else
+      check(r == nil and cause == "moves_unpriced"
+          and type(why) == "string" and why:find(w, 1, true) ~= nil,
+        "A. P1 judge (" .. cls .. "." .. key .. ") refuses " .. w .. " as moves_unpriced naming it (got "
+          .. tostring(r) .. " / " .. tostring(cause) .. " / " .. tostring(why) .. ")")
+    end
+    -- { am1 = true } alone: the unmeasured words stay refused; zero words stay zero.
+    local gotAm1 = T.wordClass(w, spec, 49, AM1)
+    local wantAm1 = want
+    if wantAm1 == "unmeasured" or wantAm1 == "refused" then wantAm1 = nil end
+    check(gotAm1 == wantAm1, "A. P1 " .. cls .. "." .. key .. " under { am1 } alone classifies "
+      .. w .. " as " .. tostring(wantAm1) .. " (got " .. tostring(gotAm1) .. ")")
+    if want == "unmeasured" then
+      local ra, _, ca = T.judge({ [w] = 5 }, {}, spec, tot49, AM1)
+      check(ra == nil and ca == "moves_unpriced",
+        "A. P1 " .. cls .. "." .. key .. " refuses " .. w .. " under { am1 } alone (got "
+          .. tostring(ca) .. ")")
+    end
+    -- 4-arg (no mode): only the priced set speaks; no ignored key ever.
+    local want4 = priced[w] and "priced" or nil
+    check(T.wordClass(w, spec, 49, nil) == want4,
+      "A. P1 " .. cls .. "." .. key .. " 4-arg: " .. w .. " stays " .. tostring(want4))
+    local r4, _, c4 = T.judge({ [w] = 5 }, {}, spec, tot49)
+    if priced[w] then
+      check(type(r4) == "table" and type(r4.margin) == "number" and r4.margin ~= 0
+          and r4.ignored == nil,
+        "A. P1 " .. cls .. "." .. key .. " 4-arg prices " .. w .. " and has no ignored key (got "
+          .. tostring(type(r4) == "table" and r4.margin) .. ")")
+    else
+      check(r4 == nil and c4 == "moves_unpriced",
+        "A. P1 " .. cls .. "." .. key .. " 4-arg refuses " .. w .. " (got " .. tostring(c4) .. ")")
+    end
   end
-  for _, w in ipairs({ "SpellPower", "Healing", "HolyPower", "SpellDamage",
-    "AttackPower", "Intellect", "Herbalism" }) do
-    local r, _, cause = T.judge({ [w] = 5 }, {}, spec, tot49, AM1)
-    check(r == nil and cause == "moves_unpriced",
-      "A. WARRIOR." .. key .. " refuses " .. w .. " under am1 (got " .. tostring(cause) .. ")")
-    local r2, _, cause2 = T.judge({ [w] = 5 }, {}, spec, tot49)
-    check(r2 == nil and cause2 == "moves_unpriced",
-      "A. WARRIOR." .. key .. " refuses " .. w .. " shipped mode (got " .. tostring(cause2) .. ")")
-  end
+  check(tally.priced == (cls == "WARRIOR" and 10 or 6)
+      and tally.zero == (cls == "WARRIOR" and 28 or 29)
+      and tally.unmeasured == (cls == "WARRIOR" and 13 or 16)
+      and tally.refused == 3,
+    "A. P1 " .. cls .. "." .. key .. " counts over the 54 words: "
+      .. tally.priced .. "/" .. tally.zero .. "/" .. tally.unmeasured .. "/" .. tally.refused)
+end
+for _, key in ipairs(WAR_PROFILES) do
+  checkP1Profile("WARRIOR", key, WAR_PRICED, WAR_KIT, WAR_UNM, WAR_REF, T.ZERO_WARRIOR)
 end
 for _, key in ipairs(BEAR_PROFILES) do
-  local spec = specFor("DRUID", key, 49, "dungeon")
-  for _, w in ipairs(vocab) do
-    local want = BEAR_PRICED[w] and "priced" or nil
-    check(T.wordClass(w, spec, 49, AM1) == want,
-      "A. DRUID." .. key .. " under am1: " .. w .. " stays " .. tostring(want))
-    check(T.wordClass(w, spec, 49, nil) == want,
-      "A. DRUID." .. key .. " shipped mode: " .. w .. " stays " .. tostring(want))
+  checkP1Profile("DRUID", key, BEAR_PRICED, BEAR_KIT, BEAR_UNM, BEAR_REF, T.ZERO_BEAR)
+end
+-- { am1 } alone tallies: warrior 10/28/0/16, bear 6/29/0/19.
+do
+  local function tallyAm1(cls, key)
+    local spec = specFor(cls, key, 49, "dungeon")
+    local t = { priced = 0, zero = 0, unmeasured = 0, refused = 0 }
+    for _, w in ipairs(vocab) do
+      local c = T.wordClass(w, spec, 49, AM1) or "refused"
+      t[c] = t[c] + 1
+    end
+    return t
   end
-  for _, w in ipairs({ "SpellPower", "Healing", "AttackPower", "Strength", "Parry", "Block", "Intellect" }) do
-    local r, _, cause = T.judge({ [w] = 5 }, {}, spec, tot49, AM1)
-    check(r == nil and cause == "moves_unpriced",
-      "A. DRUID." .. key .. " refuses " .. w .. " under am1 (got " .. tostring(cause) .. ")")
-    local r2, _, cause2 = T.judge({ [w] = 5 }, {}, spec, tot49)
-    check(r2 == nil and cause2 == "moves_unpriced",
-      "A. DRUID." .. key .. " refuses " .. w .. " shipped mode (got " .. tostring(cause2) .. ")")
+  for _, key in ipairs(WAR_PROFILES) do
+    local t = tallyAm1("WARRIOR", key)
+    check(t.priced == 10 and t.zero == 28 and t.unmeasured == 0 and t.refused == 16,
+      "A. P1 WARRIOR." .. key .. " under { am1 } alone: 10/28/0/16 (got "
+        .. t.priced .. "/" .. t.zero .. "/" .. t.unmeasured .. "/" .. t.refused .. ")")
+  end
+  for _, key in ipairs(BEAR_PROFILES) do
+    local t = tallyAm1("DRUID", key)
+    check(t.priced == 6 and t.zero == 29 and t.unmeasured == 0 and t.refused == 19,
+      "A. P1 DRUID." .. key .. " under { am1 } alone: 6/29/0/19 (got "
+        .. t.priced .. "/" .. t.zero .. "/" .. t.unmeasured .. "/" .. t.refused .. ")")
   end
 end
 
@@ -339,9 +483,26 @@ do
   for _, pair in ipairs({ { "WARRIOR", "prot" }, { "WARRIOR", "prot_defensive" },
     { "DRUID", "feral_bear" }, { "DRUID", "feral_bear_offensive" } }) do
     local spec = specFor(pair[1], pair[2], 49, "dungeon")
-    local r, _, cause = T.judge({ SpellPower = 1 }, {}, spec, tot49, AM1)
-    check(r == nil and cause == "moves_unpriced",
-      "E. " .. pair[1] .. "." .. pair[2] .. " refuses SpellPower under am1 as moves_unpriced")
+    -- P1 (card t_37ba809b): neither class has a Seal of Fury, so SpellPower is
+    -- a declared zero under am1 (margin 0, not a fallback, no `ignored` key
+    -- without the unmeasured flag) and still refused on the 4-arg path.
+    local r, why, cause = T.judge({ SpellPower = 1 }, {}, spec, tot49, AM1)
+    check(type(r) == "table" and why == nil and cause == nil and r.margin == 0
+        and r.state == "SIDEGRADE" and r.decisive == false and r.ignored == nil,
+      "E. " .. pair[1] .. "." .. pair[2]
+        .. " declares SpellPower zero under am1 (no SoF): margin 0, no refusal (got "
+        .. tostring(r and r.margin) .. " / " .. tostring(cause) .. ")")
+    if type(r) == "table" then
+      for _, ctx in ipairs({ "leveling", "dungeon", "raid" }) do
+        check(r.byContext[ctx] ~= nil and r.byContext[ctx].margin == 0
+            and r.byContext[ctx].decisive == false,
+          "E. " .. pair[1] .. "." .. pair[2] .. " " .. ctx .. " SpellPower is survival-neutral")
+      end
+    end
+    local r4, _, c4 = T.judge({ SpellPower = 1 }, {}, spec, tot49)
+    check(r4 == nil and c4 == "moves_unpriced",
+      "E. " .. pair[1] .. "." .. pair[2] .. " refuses SpellPower on the 4-arg path (got "
+        .. tostring(c4) .. ")")
   end
 end
 
@@ -624,6 +785,324 @@ do
 
   for _, n in ipairs(names) do _G[n] = old[n] end
   T._cachedTank = nil
+end
+
+-- ── J. WARRIOR / BEAR zero columns (P1, card t_37ba809b) ─────────────────────
+do
+  -- J.1 Model review of the class-kit premises (AM1 §2.3; tank-rest §8.2).
+  -- Every zero word is a claim with a premise in the client record; the shared
+  -- 21 is restated for a bear where the paladin wording does not hold
+  -- (FeralAttackPower for a bear is "melee damage only", not "feral forms only").
+  local SHARED_PREMISE = {
+    AttackPower = "no survival channel: damage dealt only [T] kit",
+    RangedAttackPower = "no survival channel: ranged damage dealt only [T] kit",
+    FeralAttackPower = "feral forms only (client tooltip wording) [T]",
+    FirePower = "no Fire-school ability in the tank kit [T] kit",
+    FrostPower = "no Frost-school ability in the tank kit [T] kit",
+    ShadowPower = "no Shadow-school ability in the tank kit [T] kit",
+    NaturePower = "no Nature-school ability in the tank kit [T] kit",
+    ArcanePower = "no Arcane-school ability in the tank kit [T] kit",
+    WandDps = "wand ranged damage only; no survival term [T]",
+    Herbalism = "non-combat skill line [T]",
+    Mining = "non-combat skill line [T]",
+    Skinning = "non-combat skill line [T]",
+    Fishing = "non-combat skill line [T]",
+    Cooking = "non-combat skill line [T]",
+    FirstAid = "non-combat skill line [T]",
+    Enchanting = "non-combat skill line [T]",
+    Alchemy = "non-combat skill line [T]",
+    Blacksmithing = "non-combat skill line [T]",
+    Leatherworking = "non-combat skill line [T]",
+    Tailoring = "non-combat skill line [T]",
+    Engineering = "non-combat skill line [T]",
+  }
+  local WAR_PREMISE = {}
+  for w, p in pairs(SHARED_PREMISE) do WAR_PREMISE[w] = p end
+  -- warrior restatements of the shared 21
+  WAR_PREMISE.AttackPower = "melee swing/ability damage only; no damage-taken term [T] kit"
+  WAR_PREMISE.RangedAttackPower = "ranged-weapon damage dealt only (bow/gun is not a survival channel) [T] kit"
+  -- class-kit additions (AM1 §2.3)
+  for _, w in ipairs({ "SpellPower", "HolyPower", "SpellDamage", "Healing" }) do
+    WAR_PREMISE[w] = "no spell-damage ability in the Warrior tank kit; no SoF [T] kit"
+  end
+  for _, w in ipairs({ "Intellect", "Spirit", "MP5" }) do
+    WAR_PREMISE[w] = "no mana pool: the warrior's resource is rage [T]"
+  end
+  local BEAR_PREMISE = {}
+  for w, p in pairs(SHARED_PREMISE) do BEAR_PREMISE[w] = p end
+  -- bear restatements of the shared 21
+  BEAR_PREMISE.AttackPower = "attack power feeds melee damage only; no survival term (the threat stat) [T] kit"
+  BEAR_PREMISE.RangedAttackPower = "no ranged weapon attack in the bear-form kit; damage dealt only [T] kit"
+  BEAR_PREMISE.FeralAttackPower = "feral attack power feeds melee damage in feral forms only; no survival term (the threat stat) [T]"
+  for _, w in ipairs({ "FirePower", "FrostPower", "ShadowPower", "NaturePower", "ArcanePower" }) do
+    BEAR_PREMISE[w] = "no spell-damage ability in the bear-form kit; Faerie Fire deals no damage [T] kit"
+  end
+  -- class-kit additions (AM1 §2.3)
+  for _, w in ipairs({ "SpellPower", "HolyPower", "SpellDamage", "Healing" }) do
+    BEAR_PREMISE[w] = "no spell damage in form; no SoF [T] kit"
+  end
+  BEAR_PREMISE.Strength = "strPerBV = 0, canBlock = false: buys no block value; attack power is damage only [T]"
+  BEAR_PREMISE.Parry = "canParry = false: a bear cannot parry [T] profile flag"
+  BEAR_PREMISE.Block = "canBlock = false: a bear carries no shield and cannot block [T] profile flag"
+  BEAR_PREMISE.BlockChance = "canBlock = false: a bear carries no shield and cannot block [T] profile flag"
+
+  local function checkPremises(label, kitWords, premiseMap)
+    local kitSet = {}
+    for _, w in ipairs(kitWords) do kitSet[w] = true end
+    local nKit, nPrem = 0, 0
+    for _, w in ipairs(kitWords) do
+      nKit = nKit + 1
+      check(type(premiseMap[w]) == "string" and #premiseMap[w] > 8,
+        "J. " .. label .. " zero word " .. w .. " carries a premise")
+    end
+    for w in pairs(premiseMap) do
+      nPrem = nPrem + 1
+      check(kitSet[w] == true, "J. " .. label .. " premise " .. w .. " belongs to a zero word")
+    end
+    return nKit, nPrem
+  end
+  local wk, wp = checkPremises("warrior", WAR_ZERO_WORDS, WAR_PREMISE)
+  check(wk == 28 and wp == 28, "J. warrior zero list and premise table both 28 (got " .. wk .. "/" .. wp .. ")")
+  local bk, bp = checkPremises("bear", BEAR_ZERO_WORDS, BEAR_PREMISE)
+  check(bk == 29 and bp == 29, "J. bear zero list and premise table both 29 (got " .. bk .. "/" .. bp .. ")")
+
+  -- The shipped Tank.lua comment block carries the class-kit premises.
+  local tankPath = root .. "/MightiePack/Modules/Models/Tank.lua"
+  local tf = assert(io.open(tankPath, "r"))
+  local tankSrc = tf:read("*a")
+  tf:close()
+  for _, phrase in ipairs({
+    "no mana pool: the warrior's resource is rage",
+    "the Warrior tank kit [T] kit (no Seal of Fury term)",
+    "ranged-weapon damage dealt only (a warrior may carry a",
+    "no spell damage in form",
+    "canParry = false",
+    "canBlock = false",
+    "strPerBV = 0 and canBlock = false",
+    "attack power feeds melee damage only",
+    "feral attack power feeds melee damage in feral forms",
+    "Faerie Fire) deals no damage",
+    "wand ranged damage only",
+    "non-combat skill lines",
+  }) do
+    check(tankSrc:find(phrase, 1, true) ~= nil,
+      "J. Tank.lua premises carry the phrase: " .. phrase)
+  end
+
+  -- J.2 The zero sets as the module exposes them (mutation: dropping one word
+  -- reddens the key count and the per-word class pins in section A).
+  local function countKeys(tbl)
+    local n = 0
+    for _ in pairs(tbl) do n = n + 1 end
+    return n
+  end
+  check(type(T.ZERO_WARRIOR) == "table" and countKeys(T.ZERO_WARRIOR) == 28,
+    "J. Tank.ZERO_WARRIOR has 28 keys (got " .. countKeys(T.ZERO_WARRIOR or {}) .. ")")
+  check(type(T.ZERO_BEAR) == "table" and countKeys(T.ZERO_BEAR) == 29,
+    "J. Tank.ZERO_BEAR has 29 keys (got " .. countKeys(T.ZERO_BEAR or {}) .. ")")
+  for _, w in ipairs(WAR_ZERO_WORDS) do
+    check(type(T.ZERO_WARRIOR) == "table" and T.ZERO_WARRIOR[w] == true,
+      "J. ZERO_WARRIOR[" .. w .. "] is true")
+  end
+  for _, w in ipairs(BEAR_ZERO_WORDS) do
+    check(type(T.ZERO_BEAR) == "table" and T.ZERO_BEAR[w] == true,
+      "J. ZERO_BEAR[" .. w .. "] is true")
+  end
+  -- no `sof` for either class; the paladin sof set is untouched
+  for _, key in ipairs(WAR_PROFILES) do
+    check(T.SPEC_PROFILES.WARRIOR[key].sof == nil, "J. WARRIOR." .. key .. ".sof is nil")
+    check(T.SPEC_PROFILES.WARRIOR[key].zero == T.ZERO_WARRIOR, "J. WARRIOR." .. key .. ".zero wired")
+  end
+  for _, key in ipairs(BEAR_PROFILES) do
+    check(T.SPEC_PROFILES.DRUID[key].sof == nil, "J. DRUID." .. key .. ".sof is nil")
+    check(T.SPEC_PROFILES.DRUID[key].zero == T.ZERO_BEAR, "J. DRUID." .. key .. ".zero wired")
+  end
+  for _, key in ipairs(PAL_PROFILES) do
+    check(type(T.SPEC_PROFILES.PALADIN[key].sof) == "table", "J. PALADIN." .. key .. ".sof untouched")
+    check(T.SPEC_PROFILES.PALADIN[key].zero ~= T.ZERO_WARRIOR
+        and T.SPEC_PROFILES.PALADIN[key].zero ~= T.ZERO_BEAR,
+      "J. PALADIN." .. key .. ".zero is the paladin table")
+  end
+
+  -- J.3 The 4-arg control grid: all 8 tank profiles x the 54-word vocabulary at
+  -- L49 dungeon, mode omitted. Pinned to the base tree (origin/main 60f5f29;
+  -- Tank.lua is byte-identical at 4827cc4): the P1 wiring changes nothing on
+  -- the shipped call. The paladin { am1, unmeasured } grid is pinned to the
+  -- base too: the paladin tables and the SoF path are untouched.
+  local PROFILES8 = {
+    { "PALADIN", "prot" }, { "PALADIN", "prot_defensive" }, { "PALADIN", "prot_offensive" },
+    { "WARRIOR", "prot" }, { "WARRIOR", "prot_defensive" }, { "WARRIOR", "prot_offensive" },
+    { "DRUID", "feral_bear" }, { "DRUID", "feral_bear_offensive" },
+  }
+  local function hashOf(s)
+    local h = 7
+    for i = 1, #s do h = (h * 31 + s:byte(i)) % 2147483647 end
+    return h
+  end
+  local function gridLine(spec, i, w, mode)
+    local r, why, cause = T.judge({ [w] = 5 }, {}, spec, tot49, mode)
+    if type(r) == "table" then
+      return ("TG\t%s\t%s\t%d\t%s\t%s\t%.9f\t%.9f\t%s\t%s\t%s"):format(
+        spec.class, spec.weightsKey, i, w, tostring(r.state), r.margin, r.band,
+        tostring(r.driving), tostring(r.bandSource), tostring(r.reason))
+    end
+    return ("TG\t%s\t%s\t%d\t%s\tnil\t%s\t%s"):format(
+      spec.class, spec.weightsKey, i, w, tostring(cause), tostring(why))
+  end
+  local function buildGrid(mode, filterClass)
+    local lines, cells = {}, 0
+    for _, p in ipairs(PROFILES8) do
+      if filterClass == nil or filterClass == p[1] then
+        local spec = specFor(p[1], p[2], 49, "dungeon")
+        for i, w in ipairs(vocab) do
+          cells = cells + 1
+          lines[#lines + 1] = gridLine(spec, i, w, mode)
+        end
+      end
+    end
+    return table.concat(lines, "\n"), cells
+  end
+  local J4_LEN, J4_HASH = 61448, 436009303
+  local PALMODE_LEN, PALMODE_HASH = 26913, 1683847837
+  local blob4, cells4 = buildGrid(nil)
+  check(cells4 == 8 * 54,
+    "J. the 4-arg control grid is 8 profiles x 54 words = 432 cells (got " .. cells4 .. ")")
+  check(#blob4 == J4_LEN and hashOf(blob4) == J4_HASH,
+    "J. the 4-arg control grid is the base snapshot (len " .. #blob4 .. " hash " .. hashOf(blob4)
+      .. " vs " .. J4_LEN .. "/" .. J4_HASH .. ")")
+  check(buildGrid({}) == blob4, "J. a {} fifth argument changes nothing on the control grid")
+  check(buildGrid({ am1 = false }) == blob4, "J. { am1 = false } changes nothing on the control grid")
+  check(buildGrid({ unmeasured = true }) == blob4,
+    "J. { unmeasured = true } alone changes nothing on the control grid")
+  local blobPalMode, cellsPal = buildGrid(AM1U, "PALADIN")
+  check(cellsPal == 3 * 54, "J. the paladin { am1, unmeasured } grid is 3 x 54 = 162 cells")
+  check(#blobPalMode == PALMODE_LEN and hashOf(blobPalMode) == PALMODE_HASH,
+    "J. the paladin { am1, unmeasured } grid is the base snapshot (len " .. #blobPalMode
+      .. " hash " .. hashOf(blobPalMode) .. " vs " .. PALMODE_LEN .. "/" .. PALMODE_HASH .. ")")
+
+  -- J.4 Representative pairs per class (declared baseline, L49 dungeon, the S0
+  -- reference sheet tot49): the zero table changes nothing a priced pair
+  -- computes, makes a zero-only pair survival-neutral (margin 0), and never
+  -- refuses a zero; the 4-arg path is unchanged.
+  local function near(a, b, eps)
+    return type(a) == "number" and type(b) == "number" and math.abs(a - b) <= eps
+  end
+  local function marginOf(cand, eq, spec, mode)
+    local r = T.judge(cand, eq, spec, tot49, mode)
+    return type(r) == "table" and r.margin or nil
+  end
+  local W = specFor("WARRIOR", "prot", 49, "dungeon")
+  local B = specFor("DRUID", "feral_bear", 49, "dungeon")
+  local P = specFor("PALADIN", "prot", 49, "dungeon")
+
+  -- Warrior priced baseline: +15 Sta vs +5 Sta is +5.048% in dungeon on both
+  -- paths; +100 Armor vs nothing is +1.255% on both paths.
+  local wSta4 = marginOf({ Stamina = 15 }, { Stamina = 5 }, W, nil)
+  local wStaA = marginOf({ Stamina = 15 }, { Stamina = 5 }, W, AM1)
+  check(wSta4 ~= nil and near(wSta4 * 100, 5.0483, 0.002),
+    "J. WARRIOR 4-arg +15 Sta vs +5 Sta +5.048% (got "
+      .. string.format("%.4f", (wSta4 or 0) * 100) .. ")")
+  check(wStaA ~= nil and wStaA == wSta4,
+    "J. WARRIOR { am1 } leaves the priced Stamina margin byte-identical")
+  local wArm4 = marginOf({ Armor = 100 }, {}, W, nil)
+  local wArmA = marginOf({ Armor = 100 }, {}, W, AM1)
+  check(wArm4 ~= nil and near(wArm4 * 100, 1.2552, 0.002),
+    "J. WARRIOR 4-arg +100 Armor +1.255% (got "
+      .. string.format("%.4f", (wArm4 or 0) * 100) .. ")")
+  check(wArmA ~= nil and wArmA == wArm4,
+    "J. WARRIOR { am1 } leaves the priced Armor margin byte-identical")
+
+  local wAPr, wAPw, wAPc = T.judge({ AttackPower = 25 }, {}, W, tot49, AM1)
+  check(type(wAPr) == "table" and wAPr.margin == 0 and wAPr.state == "SIDEGRADE"
+      and wAPr.decisive == false and wAPr.ignored == nil and wAPr.bandSource == nil,
+    "J. WARRIOR { am1 } +25 AttackPower is a declared zero: margin 0, SIDEGRADE, not refused (got "
+      .. tostring(type(wAPr)) .. " why=" .. tostring(wAPw) .. " cause=" .. tostring(wAPc) .. ")")
+  local wAP4r, _, wAP4c = T.judge({ AttackPower = 25 }, {}, W, tot49, nil)
+  check(wAP4r == nil and wAP4c == "moves_unpriced",
+    "J. WARRIOR 4-arg +25 AttackPower still refuses")
+  local wSP = T.judge({ SpellPower = 10 }, {}, W, tot49, AM1)
+  check(type(wSP) == "table" and wSP.margin == 0 and wSP.state == "SIDEGRADE"
+      and wSP.decisive == false,
+    "J. WARRIOR { am1 } +10 SpellPower is a zero (no SoF), not priced")
+  check(type(wSP) == "table"
+      and (type(wSP.bandSource) ~= "string" or not wSP.bandSource:find("SoF", 1, true)),
+    "J. WARRIOR +10 SpellPower bandSource is not a SoF perturbation (got "
+      .. tostring(wSP and wSP.bandSource) .. ")")
+  local wSP4, _, wSP4c = T.judge({ SpellPower = 10 }, {}, W, tot49, nil)
+  check(wSP4 == nil and wSP4c == "moves_unpriced",
+    "J. WARRIOR 4-arg +10 SpellPower still refuses")
+  local wMix = marginOf({ Armor = 100, AttackPower = 25 }, {}, W, AM1)
+  check(wMix ~= nil and wMix == wArmA,
+    "J. WARRIOR { am1 } Armor+AP == Armor alone (zero contributes 0)")
+  local wIntA = marginOf({ Stamina = 15, Intellect = 10 }, { Stamina = 5 }, W, AM1)
+  check(wIntA ~= nil and wIntA == wStaA,
+    "J. WARRIOR { am1 } Sta+Int == Sta alone (Intellect declared zero)")
+  local wIntM = T.judge({ Stamina = 15, Intellect = 10 }, { Stamina = 5 }, W, tot49, AM1U)
+  check(type(wIntM) == "table" and type(wIntM.ignored) == "table" and #wIntM.ignored == 0,
+    "J. WARRIOR { am1, unmeasured } Sta+Int names nothing (Intellect is zero, not unmeasured)")
+  local wHitM = T.judge({ Hit = 10 }, {}, W, tot49, AM1U)
+  check(type(wHitM) == "table" and wHitM.margin == 0 and wHitM.state == "SIDEGRADE"
+      and type(wHitM.ignored) == "table" and wHitM.ignored[1] == "Hit",
+    "J. WARRIOR { am1, unmeasured } +10 Hit is ignored and named (margin 0)")
+  local wHitA, wHitAw, wHitAc = T.judge({ Hit = 10 }, {}, W, tot49, AM1)
+  check(wHitA == nil and wHitAc == "moves_unpriced" and type(wHitAw) == "string"
+      and wHitAw:find("Hit", 1, true) ~= nil,
+    "J. WARRIOR { am1 } alone +10 Hit is refused naming Hit")
+
+  -- Bear: priced baseline unchanged; Strength / Parry / SpellPower are zeros
+  -- (the tank-rest §6.1 probe_refusals pair { Strength = 15 } is the witness).
+  local bStaA = marginOf({ Stamina = 15 }, { Stamina = 5 }, B, AM1)
+  check(bStaA ~= nil and near(bStaA * 100, 5.0483, 0.002),
+    "J. DRUID bear { am1 } +15 Sta vs +5 Sta +5.048% (got "
+      .. string.format("%.4f", (bStaA or 0) * 100) .. ")")
+  local bArmA = marginOf({ Armor = 100 }, {}, B, AM1)
+  local bArm4 = marginOf({ Armor = 100 }, {}, B, nil)
+  check(bArmA ~= nil and near(bArmA * 100, 1.2552, 0.002),
+    "J. DRUID bear { am1 } +100 Armor +1.255% (got "
+      .. string.format("%.4f", (bArmA or 0) * 100) .. ")")
+  check(bArm4 ~= nil and bArmA == bArm4,
+    "J. DRUID bear { am1 } leaves the priced Armor margin byte-identical")
+  local bStrA = T.judge({ Strength = 15 }, {}, B, tot49, AM1)
+  check(type(bStrA) == "table" and bStrA.margin == 0 and bStrA.state == "SIDEGRADE"
+      and bStrA.decisive == false and bStrA.ignored == nil,
+    "J. DRUID bear { am1 } +15 Strength is a declared zero (margin 0, not refused)")
+  local bStr4, _, bStr4c = T.judge({ Strength = 15 }, {}, B, tot49, nil)
+  check(bStr4 == nil and bStr4c == "moves_unpriced",
+    "J. DRUID bear 4-arg +15 Strength still refuses (tank-rest §6.1 probe pair)")
+  local bParA = T.judge({ Parry = 10 }, {}, B, tot49, AM1)
+  check(type(bParA) == "table" and bParA.margin == 0 and bParA.state == "SIDEGRADE"
+      and bParA.decisive == false,
+    "J. DRUID bear { am1 } +10 Parry is a zero (canParry = false)")
+  local bSP = T.judge({ SpellPower = 10 }, {}, B, tot49, AM1)
+  check(type(bSP) == "table" and bSP.margin == 0 and bSP.state == "SIDEGRADE"
+      and bSP.decisive == false,
+    "J. DRUID bear { am1 } +10 SpellPower is a zero (no SoF)")
+  local bSP4, _, bSP4c = T.judge({ SpellPower = 10 }, {}, B, tot49, nil)
+  check(bSP4 == nil and bSP4c == "moves_unpriced",
+    "J. DRUID bear 4-arg +10 SpellPower still refuses")
+  local bMix = marginOf({ Armor = 100, Strength = 15 }, {}, B, AM1)
+  check(bMix ~= nil and bMix == bArmA,
+    "J. DRUID bear { am1 } Armor+Strength == Armor alone")
+  local bSpiM = T.judge({ Armor = 100, Spirit = 5 }, {}, B, tot49, AM1U)
+  check(type(bSpiM) == "table" and bSpiM.margin == bArmA and type(bSpiM.ignored) == "table"
+      and #bSpiM.ignored == 1 and bSpiM.ignored[1] == "Spirit",
+    "J. DRUID bear { am1, unmeasured } Armor+Spirit == Armor margin, Spirit named")
+  local bIntM = T.judge({ Intellect = 10 }, {}, B, tot49, AM1U)
+  check(type(bIntM) == "table" and bIntM.margin == 0 and bIntM.state == "SIDEGRADE"
+      and type(bIntM.ignored) == "table" and bIntM.ignored[1] == "Intellect",
+    "J. DRUID bear { am1, unmeasured } +10 Intellect is unmeasured (margin 0, named)")
+  local bIntA, bIntAw, bIntAc = T.judge({ Intellect = 10 }, {}, B, tot49, AM1)
+  check(bIntA == nil and bIntAc == "moves_unpriced" and type(bIntAw) == "string"
+      and bIntAw:find("Intellect", 1, true) ~= nil,
+    "J. DRUID bear { am1 } alone +10 Intellect is refused naming Intellect")
+  local bHitM = T.judge({ Hit = 10 }, {}, B, tot49, AM1U)
+  check(type(bHitM) == "table" and type(bHitM.ignored) == "table" and bHitM.ignored[1] == "Hit",
+    "J. DRUID bear { am1, unmeasured } +10 Hit is unmeasured and named")
+  -- Paladin contrast: the same SpellPower pair is priced through the SoF absorb.
+  local pSP = T.judge({ SpellPower = 10 }, {}, P, tot49, AM1)
+  check(type(pSP) == "table" and pSP.margin > 0 and pSP.driving == "absorb"
+      and type(pSP.bandSource) == "string" and pSP.bandSource:find("SoF", 1, true) ~= nil,
+    "J. PALADIN.prot { am1 } +10 SpellPower still prices through the SoF absorb")
 end
 
 if failed == 0 then
