@@ -254,7 +254,7 @@ local function refusedWord(axis, cand, eq, spec, totals, Tank, Threat)
       if cls == nil then return word end
     else
       if type(Threat.wordClass) == "function" then
-        local ok, cls = pcall(Threat.wordClass, word, level)
+        local ok, cls = pcall(Threat.wordClass, word, level, spec)
         if ok and cls == "refused" then return word end
       end
     end
@@ -298,14 +298,14 @@ end
 --- `Threat.wordClass(word, level)` classifies as "priced"; a word Threat
 --- refuses or declares zero stays named (the survival axis still did not
 --- measure it). Order is the list's own (Tank.UNMEASURED_ORDER).
-local function dropThreatPriced(Threat, list, level)
+local function dropThreatPriced(Threat, list, level, spec)
   if type(list) ~= "table" then return {} end
   local out = {}
   for i = 1, #list do
     local word = list[i]
     local drop = false
     if type(word) == "string" and type(Threat.wordClass) == "function" then
-      local ok, cls = pcall(Threat.wordClass, word, level)
+      local ok, cls = pcall(Threat.wordClass, word, level, spec)
       if ok and cls == "priced" then drop = true end
     end
     if not drop then out[#out + 1] = word end
@@ -368,7 +368,7 @@ function TA.decide(cand, eq, spec, totals, slotWord)
   -- S5 tail honesty: one filtered list feeds the tail, ignoredNote and both
   -- recorded `ignored` fields — a word the Threat axis priced is dropped.
   if type(s.ignored) == "table" then
-    Ignored = dropThreatPriced(Threat, s.ignored, level)
+    Ignored = dropThreatPriced(Threat, s.ignored, level, spec)
   end
   if not num(s.margin) or not num(s.band) then
     return fallback("survival", "no_output",
