@@ -88,6 +88,14 @@ globals = {
     UnitPosition = { other_fields = true }, WOW_PROJECT_ID = { other_fields = true }, WorldFrame = { other_fields = true },
     date = { other_fields = true }, debugstack = { other_fields = true }, geterrorhandler = { other_fields = true }, canaccessvalue = { other_fields = true }, hooksecurefunc = { other_fields = true }, issecretvalue = { other_fields = true }, seterrorhandler = { other_fields = true },
     time = { other_fields = true }, tinsert = { other_fields = true },
+    -- The Equip button's client surface (card t_d580ef0c): the vendored Upgrades
+    -- tab probes these at click time for the slot-targeted equip — the bag
+    -- pickup (C_Container.PickupContainerItem, or the legacy global) and the
+    -- equipment-slot click, plus the cursor reads that keep a refused equip
+    -- from leaving the piece on the mouse.
+    PickupContainerItem = { other_fields = true }, PickupInventoryItem = { other_fields = true },
+    EquipCursorItem = { other_fields = true }, ClearCursor = { other_fields = true },
+    CursorHasItem = { other_fields = true },
 }
 
 -- Vendored Touchstone: the fold copies upstream files verbatim (see
