@@ -473,14 +473,16 @@ do
   -- (TankAuthority.lua -> Tank.lua) and the Healer pair (HealerAuthority.lua ->
   -- Healer.lua). Both are named; the check that keeps the flag out of every
   -- other shipped file stays.
-  -- S3 physical re-pin (card t_7e97b703): the THIRD lane joins —
-  -- PhysicalAuthority.lua -> Physical.lua. TOC order: Physical.lua loads
-  -- before Tank.lua and Healer.lua, so it is the first mode.unmeasured reader.
-  check(join(flagAssign) == "Modules/Models/TankAuthority.lua,Modules/Models/HealerAuthority.lua,Modules/Models/PhysicalAuthority.lua",
-    "C. the ONLY shipped files passing unmeasured = true are the three authority lanes (got "
+  -- S3 caster re-pin (card t_57da37c2) + S3 physical re-pin (card t_7e97b703):
+  -- the flag has FOUR lanes now — TankAuthority.lua -> Tank.lua,
+  -- CasterAuthority.lua -> Caster.lua, HealerAuthority.lua -> Healer.lua and
+  -- PhysicalAuthority.lua -> Physical.lua. All four are named in TOC order;
+  -- the check that keeps the flag out of every other shipped file stays.
+  check(join(flagAssign) == "Modules/Models/TankAuthority.lua,Modules/Models/CasterAuthority.lua,Modules/Models/HealerAuthority.lua,Modules/Models/PhysicalAuthority.lua",
+    "C. the ONLY shipped files passing unmeasured = true are the four authority lanes (got "
       .. join(flagAssign) .. ")")
-  check(join(modeRead) == "Modules/Models/Physical.lua,Modules/Models/Tank.lua,Modules/Models/Healer.lua",
-    "C. only Physical.lua, Tank.lua and Healer.lua read mode.unmeasured (got " .. join(modeRead) .. ")")
+  check(join(modeRead) == "Modules/Models/Physical.lua,Modules/Models/Tank.lua,Modules/Models/Caster.lua,Modules/Models/Healer.lua",
+    "C. only Physical.lua, Tank.lua, Caster.lua and Healer.lua read mode.unmeasured (got " .. join(modeRead) .. ")")
   local taF = io.open(MODELS .. "TankAuthority.lua", "r")
   local taSrc = taF and taF:read("*a") or ""
   if taF then taF:close() end
@@ -501,7 +503,18 @@ do
   if healerF then healerF:close() end
   check(healerSrc:find("HEALER_MODE", 1, true) == nil,
     "C. Healer.lua never names HEALER_MODE — it only reads mode.unmeasured")
-  -- S3 physical re-pin (card t_7e97b703): the third flag lane.
+  -- S3 caster re-pin (card t_57da37c2): the third flag lane.
+  local caF = io.open(MODELS .. "CasterAuthority.lua", "r")
+  local caSrc = caF and caF:read("*a") or ""
+  if caF then caF:close() end
+  check(caSrc:find("CASTER_MODE = { unmeasured = true }", 1, true) ~= nil,
+    "C. CasterAuthority passes the flag through ONE table: CASTER_MODE = { unmeasured = true }")
+  local casterF = io.open(MODELS .. "Caster.lua", "r")
+  local casterSrc = casterF and casterF:read("*a") or ""
+  if casterF then casterF:close() end
+  check(casterSrc:find("CASTER_MODE", 1, true) == nil,
+    "C. Caster.lua never names CASTER_MODE — it only reads mode.unmeasured")
+  -- S3 physical re-pin (card t_7e97b703): the fourth flag lane.
   local paF = io.open(MODELS .. "PhysicalAuthority.lua", "r")
   local paSrc = paF and paF:read("*a") or ""
   if paF then paF:close() end
