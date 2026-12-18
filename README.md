@@ -179,6 +179,7 @@ MightiePack/Modules/Models/Caster.lua
 MightiePack/Modules/Models/Healer.lua
 MightiePack/Modules/Models/HealerAuthority.lua
 MightiePack/Modules/Models/Physical.lua
+MightiePack/Modules/Models/PhysicalAuthority.lua
 MightiePack/Modules/Models/SpiritCal.lua
 MightiePack/Modules/Models/StatFocus.lua
 MightiePack/Modules/Models/Tank.lua

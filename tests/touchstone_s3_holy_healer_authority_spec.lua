@@ -521,14 +521,18 @@ do
     end
   end
   check(files >= 50, "C. the TOC scan read the shipped .lua files (got " .. files .. ")")
-  check(#flagAssign == 2
+  check(#flagAssign == 3
     and flagAssign[1] == "Modules/Models/TankAuthority.lua"
-    and flagAssign[2] == "Modules/Models/HealerAuthority.lua",
-    "C. the ONLY shipped files passing unmeasured = true are the two authority lanes (got "
+    and flagAssign[2] == "Modules/Models/HealerAuthority.lua"
+    and flagAssign[3] == "Modules/Models/PhysicalAuthority.lua",
+    "C. the ONLY shipped files passing unmeasured = true are the three authority lanes (got "
       .. join(flagAssign) .. ")")
-  check(#modeRead == 2 and modeRead[1] == "Modules/Models/Tank.lua"
-    and modeRead[2] == "Modules/Models/Healer.lua",
-    "C. only Tank.lua and Healer.lua read mode.unmeasured (got " .. join(modeRead) .. ")")
+  -- S3 physical re-pin (card t_7e97b703): Physical.lua loads first in the TOC
+  -- and reads mode.unmeasured too.
+  check(#modeRead == 3 and modeRead[1] == "Modules/Models/Physical.lua"
+    and modeRead[2] == "Modules/Models/Tank.lua"
+    and modeRead[3] == "Modules/Models/Healer.lua",
+    "C. only Physical.lua, Tank.lua and Healer.lua read mode.unmeasured (got " .. join(modeRead) .. ")")
   check(#modeNames == 1 and modeNames[1] == "Modules/Models/HealerAuthority.lua",
     "C. only HealerAuthority.lua names HEALER_MODE (got " .. join(modeNames) .. ")")
   local haF = io.open(MODELS .. "HealerAuthority.lua", "r")
@@ -1104,7 +1108,10 @@ do
   check(iTank ~= nil and iHealer ~= nil and iWeighted ~= nil
     and iTank < iHealer and iHealer < iWeighted,
     "K. the healer hook sits after the tank hook and before the weighted cascade")
-  local iGuard1 = vsrc:find("and not healerAuthorityOwns then", 1, true)
+  -- S3 physical re-pin (card t_7e97b703): the physical hook's belt-and-braces
+  -- guard now rides the same gate expressions after the healer guard, so the
+  -- check looks for the guard token rather than its line ending.
+  local iGuard1 = vsrc:find("and not healerAuthorityOwns", 1, true)
   check(iGuard1 ~= nil, "K. the legacy healer seams carry the healerAuthorityOwns guard")
   local _, nGuards = vsrc:gsub("and not healerAuthorityOwns", "")
   check(nGuards == 2, "K. exactly the two legacy healer seams are guarded (got " .. nGuards .. ")")
