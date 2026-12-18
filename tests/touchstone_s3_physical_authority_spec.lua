@@ -774,11 +774,11 @@ do
     end
   end
   check(files >= 50, "C. the TOC scan read the shipped .lua files (got " .. files .. ")")
-  check(join(flagAssign) == "Modules/Models/TankAuthority.lua,Modules/Models/HealerAuthority.lua,Modules/Models/PhysicalAuthority.lua",
-    "C. the ONLY shipped files passing unmeasured = true are the three authority lanes (got "
+  check(join(flagAssign) == "Modules/Models/TankAuthority.lua,Modules/Models/CasterAuthority.lua,Modules/Models/HealerAuthority.lua,Modules/Models/PhysicalAuthority.lua",
+    "C. the ONLY shipped files passing unmeasured = true are the four authority lanes (got "
       .. join(flagAssign) .. ")")
-  check(join(modeRead) == "Modules/Models/Physical.lua,Modules/Models/Tank.lua,Modules/Models/Healer.lua",
-    "C. only Physical.lua, Tank.lua and Healer.lua read mode.unmeasured (got " .. join(modeRead) .. ")")
+  check(join(modeRead) == "Modules/Models/Physical.lua,Modules/Models/Tank.lua,Modules/Models/Caster.lua,Modules/Models/Healer.lua",
+    "C. only Physical.lua, Tank.lua, Caster.lua and Healer.lua read mode.unmeasured (got " .. join(modeRead) .. ")")
   check(#physModeNames == 1 and physModeNames[1] == "Modules/Models/PhysicalAuthority.lua",
     "C. only PhysicalAuthority.lua names PHYSICAL_MODE (got " .. join(physModeNames) .. ")")
   local paF = io.open(MODELS .. "PhysicalAuthority.lua", "r")
@@ -1692,8 +1692,10 @@ do
     "K. the physical hook sits after the healer hook and before the weighted cascade")
   local _, nGuards = vsrc:gsub("and not physicalAuthorityOwns", "")
   check(nGuards == 3, "K. exactly the three legacy physical seams are guarded (got " .. nGuards .. ")")
-  check(vsrc:find("and not healerAuthorityOwns and not physicalAuthorityOwns then", 1, true) ~= nil,
-    "K. the arbitrate / arbitrateModel seams carry the belt-and-braces physical guard")
+  local _, nFull = vsrc:gsub("and not healerAuthorityOwns and not casterAuthorityOwns and not physicalAuthorityOwns then", "")
+  check(nFull == 2, "K. the arbitrate and arbitrateModel seams carry the full four-authority conjunction (got " .. nFull .. ")")
+  check(vsrc:find("and not healerAuthorityOwns and not casterAuthorityOwns and not physicalAuthorityOwns then", 1, true) ~= nil,
+    "K. the arbitrate / arbitrateModel seams carry the belt-and-braces physical guard after the caster guard")
   check(vsrc:find("d.physicalFallback = physicalFallback", 1, true) ~= nil,
     "K. the physical fallback exit records d.physicalFallback")
   check(vsrc:find("not measured for physical DPS", 1, true) ~= nil,
