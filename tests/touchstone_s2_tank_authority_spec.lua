@@ -237,10 +237,15 @@ do
   check(TA.owns(specFor(), "Finger") == true, "A. owns: Finger")
   check(TA.owns(specFor("dungeon", 60), "Head") == true, "A. owns: level 60 Head")
 
-  check(TA.owns(specFor(nil, nil, nil, { weightsKey = "prot_defensive" }), "Shoulder") == false,
-    "A. owns: prot_defensive is not in scope")
-  check(TA.owns(specFor(nil, nil, nil, { weightsKey = "prot_offensive" }), "Shoulder") == false,
-    "A. owns: prot_offensive is not in scope")
+  -- S3 tank-rest re-pin (t_548679f5): PALADIN prot_defensive / prot_offensive
+  -- are now owned by this authority (the S3 tank-rest spec covers them); the
+  -- out-of-scope rows move to the WARRIOR keys, which stay on the ladder.
+  check(TA.owns({ class = "WARRIOR", weightsKey = "prot_defensive", level = 48,
+    context = "dungeon", role = "melee" }, "Shoulder") == false,
+    "A. owns: WARRIOR prot_defensive is not in scope")
+  check(TA.owns({ class = "WARRIOR", weightsKey = "prot_offensive", level = 48,
+    context = "dungeon", role = "melee" }, "Shoulder") == false,
+    "A. owns: WARRIOR prot_offensive is not in scope")
   check(TA.owns(specFor(nil, nil, nil, { weightsKey = "holy" }), "Shoulder") == false,
     "A. owns: Holy paladin is not in scope")
   check(TA.owns(specFor(nil, nil, nil, { weightsKey = "ret" }), "Shoulder") == false,
@@ -283,8 +288,6 @@ do
       "A. " .. label .. ": no authority record in the detail")
   end
   local T49 = totalsAt(49)
-  identical("prot_defensive", RING, VANA, specFor("dungeon", 49, nil, { weightsKey = "prot_defensive" }), "Finger", T49)
-  identical("prot_offensive", RING, VANA, specFor("dungeon", 49, nil, { weightsKey = "prot_offensive" }), "Finger", T49)
   identical("holy", RING, VANA, specFor("dungeon", 49, nil, { weightsKey = "holy" }), "Finger", T49)
   identical("ret", RING, VANA, specFor("dungeon", 49, nil, { weightsKey = "ret" }), "Finger", T49)
   identical("warrior prot", RING, VANA, war48("dungeon", 49), "Finger", T49)
@@ -296,6 +299,27 @@ do
   V.LEGACY_ORDER_DECIDES = true
   identical("LEGACY_ORDER_DECIDES pair", RING, VANA, specFor("dungeon", 49), "Finger", T49)
   V.LEGACY_ORDER_DECIDES = false
+
+  -- S3 tank-rest re-pin (t_548679f5): the two extra PALADIN tank keys answer
+  -- from the authority now (design t_6468ba77); pin token, clause and the key
+  -- the authority reports, and the authority record replaces the ladder's on
+  -- the detail.
+  for _, row in ipairs({
+    { key = "prot_defensive", clause = "net loss (survival -0.9% · threat -0.5%)" },
+    { key = "prot_offensive", clause = "net loss (survival -0.9% · threat -0.5%)" },
+  }) do
+    local sp = specFor("dungeon", 49, nil, { weightsKey = row.key })
+    local av, ar, ad = eval(RING, VANA, sp, "Finger", T49)
+    check(av == "NOT_UPGRADE" and ar == row.clause,
+      "A. " .. row.key .. ": the authority answers NOT_UPGRADE | " .. row.clause
+        .. " (got " .. fmt(av, ar) .. ")")
+    local a = type(ad) == "table" and ad.tankAuthority
+    check(type(a) == "table" and a.weightsKey == row.key and a.posture == "balanced",
+      "A. " .. row.key .. ": detail.tankAuthority.weightsKey = " .. row.key
+        .. " (got " .. tostring(a and a.weightsKey) .. ")")
+    check(type(ad) ~= "table" or ad.tankFallback == nil,
+      "A. " .. row.key .. ": no tankFallback on an authority answer")
+  end
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════
