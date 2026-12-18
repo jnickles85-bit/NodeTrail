@@ -133,9 +133,14 @@ for _, k in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
   check(T.applies({ class = "PALADIN", weightsKey = k }) == true,
     "A. applies to PALADIN." .. k)
 end
+-- A7(b) WARRIOR sheet (t_1ea9c8f2): the three Protection warrior keys are in
+-- scope for the kit `prot_warrior`; every other spec stays excluded.
+for _, k in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
+  check(T.applies({ class = "WARRIOR", weightsKey = k }) == true,
+    "A. applies to WARRIOR." .. k)
+end
 for _, pair in ipairs({
   { "PALADIN", "holy" }, { "PALADIN", "ret" },
-  { "WARRIOR", "prot" }, { "WARRIOR", "prot_defensive" },
   { "DRUID", "feral_bear" }, { "DRUID", "feral_bear_offensive" },
   { "MAGE", "fire" }, { "PRIEST", "holy" },
 }) do
