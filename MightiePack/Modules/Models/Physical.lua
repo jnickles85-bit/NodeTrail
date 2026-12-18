@@ -30,6 +30,9 @@
 --     return with issecretvalue, and fails closed when totals are incomplete.
 --   * Unpriced stats (e.g. SpellPower, Intellect, Defense) are refused rather
 --     than silently ignored (fail-closed honesty).
+--   * S3 authority mode (`mode.unmeasured`, the optional fifth argument of
+--     P.judge): the closed 44-word unmeasured class is ignored-and-named by
+--     PhysicalAuthority instead of refused; the 4-arg path is byte-identical.
 
 local _, pkg = ...
 
@@ -98,6 +101,29 @@ P.HIT_RATING_PER_PCT   = 10
 P.CRIT_RATING_PER_PCT  = 14
 P.HASTE_RATING_PER_PCT = 10
 
+-- A5 three-state stamp (S3 design §9): every constant on this sheet is DECLARED —
+-- nothing in the physical model is measured on live characters; the character's
+-- own totals are inputs, not a calibration.
+P.STAMP = {
+  state = "formula-derived from a declared sheet",
+  verified = false,
+  unverified = true,
+  states = {
+    "measured on live characters",
+    "formula-derived from a declared sheet",
+    "unverified",
+  },
+  measuredCells = {},
+  declaredCells = {
+    "spec profiles (11: arms, fury, ret, enhancement, feral_cat, assassination, combat, subtlety, beast_mastery, marksmanship, survival)",
+    "contexts (leveling/dungeon/raid: yellowMiss, dwPenalty, dodge, glancing)",
+    "perturbations (apWeight, whiteShare, hasteWeight, critMultAlt, levelScale)",
+    "rating units (Hit 10, Crit 14, Haste 10 per 1%)",
+  },
+  source = "S3 physical design §9 (2026-12-17): Physical.lua SPEC_PROFILES / CONTEXTS / PERTURB are declared constants",
+  note = "formula-derived from a declared sheet: no cell is measured on live characters; the character's totals are inputs",
+}
+
 -- Words the model prices for EVERY physical profile. Strength STAYS here on
 -- purpose, hunters included: real mail and leather drops routinely carry
 -- incidental +Strength beside +Agility/+Stamina, and apPerStr = 0 prices its
@@ -110,6 +136,48 @@ local PRICED_WORDS = {
 local SURVIVAL_WORDS = {
   Stamina = true, Armor = true,
 }
+
+-- ── S3 physical authority (design 2026-12-17 §5.1, §9) ─────────────────────
+-- WEAPON_WORDS — the five weapon words A7(d) keeps out of scope. Under the
+-- authority's mode they are REFUSED (the pair falls back to the ladder with the
+-- A3 sentence, and the authority never prices a weapon swap); the 4-arg path
+-- keeps its own rules (WeaponDps priced; RangedDps is the hunter's WeaponDps
+-- alias and is not a KNOWN tooltip word).
+P.WEAPON_WORDS = {
+  WeaponDps = true, RangedDps = true, WeaponSpeed = true, WeaponSkill = true, WandDps = true,
+}
+
+-- UNMEASURED — a word the physical model has NO term for and cannot call a
+-- declared zero. Under `mode.unmeasured == true` the model ignores the word
+-- and the authority NAMES it on the verdict line (guardrail 2: no silent
+-- judging); it never blocks a pair. A CLOSED 44-word list — every KNOWN
+-- non-weapon word the model does not price generically — so the weapon family
+-- (P.WEAPON_WORDS), the six generic priced words and any word not listed here
+-- stay REFUSED (fail-closed, A7(d)). Precedence: PRICED > UNMEASURED > REFUSED.
+-- The three profile-conditional priced words (Expertise for the 8 melee
+-- profiles, RangedAttackPower for the 3 hunters, FeralAttackPower for
+-- feral_cat) are IN this list: priced only for the profile the model has a
+-- term for, unmeasured-named on the others (F6). Stamina and Armor (today's
+-- silent survival words), SpellPower, SpellDamage, Healing and ExpertiseRating
+-- (today refused) move into the named class.
+-- Canonical order below is also the print order of the authority's tail.
+P.UNMEASURED_ORDER = {
+  "Intellect", "Spirit", "Stamina", "Armor",
+  "Block", "BlockChance", "BonusArmor", "Defense", "Dodge", "Parry",
+  "HP5", "MP5", "Expertise", "ExpertiseRating", "SpellPenetration",
+  "Healing", "SpellDamage", "SpellPower",
+  "HolyPower", "FirePower", "FrostPower", "ShadowPower", "NaturePower", "ArcanePower",
+  "RangedAttackPower", "FeralAttackPower",
+  "HolyResistance", "FireResistance", "NatureResistance", "FrostResistance", "ShadowResistance", "ArcaneResistance",
+  "Herbalism", "Mining", "Skinning", "Fishing", "Cooking", "FirstAid", "Enchanting", "Alchemy",
+  "Blacksmithing", "Leatherworking", "Tailoring", "Engineering",
+}
+P.UNMEASURED = {}
+local UNMEASURED_INDEX = {}
+for i, w in ipairs(P.UNMEASURED_ORDER) do
+  P.UNMEASURED[w] = true
+  UNMEASURED_INDEX[w] = i
+end
 
 local function num(v)
   return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -156,6 +224,15 @@ end
 function P.applies(spec)
   local prof = resolveProfile(spec)
   return prof ~= nil
+end
+
+--- The physical profile this spec resolves to (S3 design D1/D8): the model's own
+--- profile resolution. Returns `profile, weightsKey` (both nil for a spec that
+--- is not one of the 11 physical DPS profiles).
+function P.profileFor(spec)
+  local prof, key = resolveProfile(spec)
+  if prof == nil then return nil, nil end
+  return prof, key
 end
 
 -- ── Out-of-combat live physical totals reader ─────────────────────────────
@@ -336,8 +413,45 @@ local function wordPricedFor(word, prof)
   return false
 end
 
-local function checkPair(cand, eq, prof)
+-- Canonical print order for the ignored list: P.UNMEASURED_ORDER; an unlisted
+-- word sorts last (nothing reaches here with an unlisted word under the flag).
+local function unmeasuredLess(a, b)
+  local ia, ib = UNMEASURED_INDEX[a], UNMEASURED_INDEX[b]
+  if ia == nil and ib == nil then return a < b end
+  if ia == nil then return false end
+  if ib == nil then return true end
+  return ia < ib
+end
+
+--- S3: the mode-aware priced test. Under `mode.unmeasured` the weapon words are
+--- NOT priced (they are refused: the authority never prices a weapon swap, D7);
+--- the 4-arg path keeps wordPricedFor byte-for-byte.
+local function wordPricedForMode(word, prof, mode)
+  if type(mode) == "table" and mode.unmeasured == true and P.WEAPON_WORDS[word] then
+    return false
+  end
+  return wordPricedFor(word, prof)
+end
+
+--- The class of one moved word (S3 design §5.1): "priced" for the 6 generic
+--- words and the profile's own conditional word (Expertise for the 8 melee
+--- profiles, RangedAttackPower for the 3 hunters, FeralAttackPower for
+--- feral_cat), "unmeasured" for the closed 44-word list ONLY under
+--- `mode.unmeasured == true`, "refused" for the 5 weapon words, an unknown word
+--- and anything that is not a string. Precedence PRICED > UNMEASURED > REFUSED.
+function P.wordClass(word, prof, mode)
+  if type(word) ~= "string" or type(prof) ~= "table" then return "refused" end
+  if wordPricedForMode(word, prof, mode) then return "priced" end
+  if type(mode) == "table" and mode.unmeasured == true and P.UNMEASURED[word] then
+    return "unmeasured"
+  end
+  return "refused"
+end
+
+local function checkPair(cand, eq, prof, mode)
+  local unmeasuredOn = type(mode) == "table" and mode.unmeasured == true
   local moved, pricedMove, unpriced = false, false, nil
+  local ignored, seenIgnored = {}, {}
   local seen = {}
   for _, side in ipairs({ cand, eq }) do
     for word in pairs(side) do
@@ -347,8 +461,23 @@ local function checkPair(cand, eq, prof)
         local ev = num(eq[word]) and eq[word] or 0
         if cv ~= ev then
           moved = true
-          -- Priced for THIS profile, or refused (M9): see wordPricedFor.
-          if wordPricedFor(word, prof) then
+          if unmeasuredOn then
+            -- S3 authority mode: three classes, profile-aware. Unmeasured words
+            -- are ignored by the margin and NAMED on the verdict line (guardrail
+            -- 2); a weapon word or an unknown word refuses (moves_unpriced).
+            local cls = P.wordClass(word, prof, mode)
+            if cls == "priced" then
+              pricedMove = true
+            elseif cls == "unmeasured" then
+              if not seenIgnored[word] then
+                seenIgnored[word] = true
+                ignored[#ignored + 1] = word
+              end
+            else
+              unpriced = unpriced or word
+            end
+          elseif wordPricedFor(word, prof) then
+            -- Priced for THIS profile, or refused (M9): the shipped 4-arg path.
             pricedMove = true
           elseif not SURVIVAL_WORDS[word] then
             unpriced = unpriced or word
@@ -361,8 +490,17 @@ local function checkPair(cand, eq, prof)
   if unpriced ~= nil then
     return "the pair moves " .. unpriced .. ", which the physical model does not price", "moves_unpriced"
   end
-  if not pricedMove then return "the pair moves no physical DPS stat", "not_physical_pair" end
-  return nil, nil
+  if not unmeasuredOn then
+    if not pricedMove then return "the pair moves no physical DPS stat", "not_physical_pair" end
+    return nil, nil
+  end
+  -- S5 D3's rule, carried over: a pair that moves ONLY unmeasured words still
+  -- answers (margin 0.000%) — the tail names what was ignored.
+  if not pricedMove and #ignored == 0 then
+    return "the pair moves no physical DPS stat", "not_physical_pair"
+  end
+  if #ignored > 1 then table.sort(ignored, unmeasuredLess) end
+  return nil, nil, ignored
 end
 
 -- ── Core finite-difference output M(T) ────────────────────────────────────
@@ -532,7 +670,16 @@ end
 --- Pure counterfactual physical DPS judge.
 --- Returns verdict table `{ state, reason, driving, margin, band, context, confidence }`
 --- or `nil, why, cause` when refused.
-function P.judge(candStats, eqStats, spec, totals)
+---
+--- `mode` is the optional fifth argument (S3 design D8). With it omitted (every
+--- legacy caller keeps the four-argument call) behaviour is exactly today's:
+--- WeaponDps stays priced, Stamina/Armor stay silent, and the result table has
+--- no `ignored` key. With `mode.unmeasured == true` the closed 44-word
+--- unmeasured class is ignored-and-named instead of refused, the five weapon
+--- words refuse, and the ignored list rides the result. Only PhysicalAuthority
+--- passes the flag.
+function P.judge(candStats, eqStats, spec, totals, mode)
+  local unmeasured = type(mode) == "table" and mode.unmeasured == true
   local prof = resolveProfile(spec)
   if prof == nil then return nil, "spec is not a physical DPS profile", "not_physical_spec" end
 
@@ -541,8 +688,9 @@ function P.judge(candStats, eqStats, spec, totals)
 
   local cand = type(candStats) == "table" and candStats or {}
   local eq   = type(eqStats)   == "table" and eqStats   or {}
-  local pWhy, pCause = checkPair(cand, eq, prof)
+  local pWhy, pCause, pIgnored = checkPair(cand, eq, prof, mode)
   if pWhy ~= nil then return nil, pWhy, pCause end
+  local ignored = pIgnored or {}
 
   -- Resolve live hit/expertise overrides from spec (unit tests or live client)
   local effPhys = {}
@@ -603,7 +751,7 @@ function P.judge(candStats, eqStats, spec, totals)
   local driving = drivingTerm(verdict.cp, verdict.ep)
   local reason = formatReason(verdict, ctx, driving, flip)
   local confidence = (effPhys.level == 60) and "model" or "low"
-  return {
+  local out = {
     model = "physical",
     state = verdict.state,
     reason = reason,
@@ -617,6 +765,11 @@ function P.judge(candStats, eqStats, spec, totals)
     flip = flip,
     buffed = totals.buffed == true,
   }
+  -- S3 D8: the ignored words ride the result ONLY when the caller asked for
+  -- the unmeasured class (PhysicalAuthority). Without the flag the table is
+  -- exactly today's — no `ignored` key.
+  if unmeasured then out.ignored = ignored end
+  return out
 end
 
 -- Register with Verdict.models when Touchstone's Verdict is loaded
