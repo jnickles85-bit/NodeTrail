@@ -42,8 +42,10 @@
 --            GetCritChance (not GetSpellCritChance); totals.tank.blockValue
 --            flows in; missing weapon -> reference weapon, never paper-doll;
 --            paladin TankAuthority.decide parity.
---   J.  AC10 No shipped verdict moves: TA.owns(WARRIOR/*) false, T.ENABLED
---            false, not on Verdict.models, V.evaluate unchanged.
+--   J.  AC10 No shipped verdict moves: T.ENABLED false, not on Verdict.models,
+--            V.evaluate unchanged; TA.owns(WARRIOR/*) is TRUE since the tank
+--            authority took the five keys (t_48df0c04) — class first, so
+--            DRUID.prot stays false.
 --   K.  AC11 The P1 handshake: T.wordClass(w, 49, warriorSpec) drops exactly
 --            Hit/Crit/Expertise from P1's 13-word shield unmeasured list,
 --            leaving the §8.3 10-word tail; Tank.lua untouched.
@@ -1060,11 +1062,13 @@ check(beforeVerdict == afterVerdict and beforeReason == afterReason,
   "J. a real V.evaluate answer is identical before/after loading Threat ("
     .. tostring(beforeVerdict) .. ")")
 for _, k in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
-  check(TA.owns({ class = "WARRIOR", weightsKey = k, level = 48 }, "Chest") == false,
-    "J. TA.owns(WARRIOR." .. k .. ") is still false (tank-rest-2 owns the keys)")
+  check(TA.owns({ class = "WARRIOR", weightsKey = k, level = 48 }, "Chest") == true,
+    "J. TA.owns(WARRIOR." .. k .. ") is true — the sheet exists, the Tank authority owns the key (t_48df0c04)")
 end
 check(TA.owns({ class = "PALADIN", weightsKey = "prot", level = 48 }, "Chest") == true,
   "J. TA.owns(PALADIN.prot) is still true")
+check(TA.owns({ class = "DRUID", weightsKey = "prot", level = 48 }, "Chest") == false,
+  "J. TA.owns(DRUID.prot) is false — class first, the warrior key is not a druid key")
 
 -- ═══════════════════════════════════════════════════════════════════════════
 -- K. AC11 — the P1 handshake (Tank.lua untouched)

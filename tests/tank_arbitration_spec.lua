@@ -55,6 +55,21 @@ local taChunk = assert(loadfile(root .. "/MightiePack/Modules/Models/TankAuthori
 local TA = taChunk("MightiePack", pkg)
 check(type(TA) == "table" and pkg.Models.TankAuthority == TA and V.tankAuthority == TA,
   "setup: TankAuthority loads and publishes on Verdict.tankAuthority")
+-- Card t_48df0c04: the Tank authority now owns all eight tank keys (PALADIN,
+-- WARRIOR and DRUID bear). This spec pins the Tank model's own seams
+-- (T.judge, the 4-arg arbitrateModel / modelVetoUpgrade paths through
+-- evaluate) on the WARRIOR and FERAL BEAR fixtures, so those legs switch the
+-- authority off (the documented control-run knob) with `legacy()`. The
+-- authority's own PALADIN answers stay armed (B3) and its WARRIOR / DRUID
+-- answers are pinned in touchstone_s3_tank_authority_rest_spec.lua sections J
+-- and K.
+local function legacy(fn)
+  local saved = V.tankAuthority
+  V.tankAuthority = nil
+  local ok, err = pcall(fn)
+  V.tankAuthority = saved
+  if not ok then error(err, 0) end
+end
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- A. PROFILE COVERAGE (8 TANK PROFILES) & EXCLUSIONS
@@ -105,15 +120,17 @@ do
   local stam1 = { "Stam Chest", "Plate", "600 Armor", "+21 Stamina" }
   local def15 = { "Def Chest",  "Plate", "600 Armor", "+20 Stamina", "Equip: Increased Defense +15." }
 
-  local vDown, rDown, dDown = V.evaluate(stam1, def15, sp, nil, "Chest", tot)
+  local vDown, rDown, dDown
+  legacy(function() vDown, rDown, dDown = V.evaluate(stam1, def15, sp, nil, "Chest", tot) end)
   check(vDown == "NOT_UPGRADE",
-    "B1. Prot Warrior +1 Stam vs +15 Def @410 => decisive NOT_UPGRADE (got "
+    "B1. Prot Warrior +1 Stam vs +15 Def @410 => decisive NOT_UPGRADE (authority off: the 4-arg Tank seam; got "
       .. tostring(vDown) .. ": " .. tostring(rDown) .. ")")
   check(type(dDown) == "table" and type(dDown.arbitration) == "table"
       and dDown.arbitration.model == "tank",
     "B1. Prot Warrior detail carries tank arbitration record")
 
-  local vUp, rUp = V.evaluate(def15, stam1, sp, nil, "Chest", tot)
+  local vUp, rUp
+  legacy(function() vUp, rUp = V.evaluate(def15, stam1, sp, nil, "Chest", tot) end)
   check(vUp == "UPGRADE",
     "B1. Prot Warrior reversed (+15 Def vs +1 Stam @410) => decisive UPGRADE (got "
       .. tostring(vUp) .. ": " .. tostring(rUp) .. ")")
@@ -125,7 +142,8 @@ do
   local tot = makeTankTotals(7200, 7500, 455, 14, 12, 16, 130)
   local bigStam = { "Titan Chest", "Plate", "600 Armor", "+50 Stamina" }
   local smallDef = { "Def10 Chest", "Plate", "600 Armor", "+20 Stamina", "Equip: Increased Defense +10." }
-  local vOver, rOver = V.evaluate(bigStam, smallDef, sp, nil, "Chest", tot)
+  local vOver, rOver
+  legacy(function() vOver, rOver = V.evaluate(bigStam, smallDef, sp, nil, "Chest", tot) end)
   check(vOver == "UPGRADE",
     "B2. Prot Warrior @455 (over 440 cap) +30 Stam vs +10 Def => UPGRADE (got "
       .. tostring(vOver) .. ": " .. tostring(rOver) .. ")")
@@ -180,12 +198,16 @@ do
   local tot = makeTankTotals(8500, 9000, 420, 22, 0, 0, 0,
     { Strength = 180, Agility = 220, Stamina = 560, Intellect = 100, Spirit = 110, Armor = 9000 })
 
-  local vBearDef = V.evaluate(
-    { "Bear Stam", "Leather", "400 Armor", "+21 Stamina" },
-    { "Bear Def",  "Leather", "400 Armor", "+20 Stamina", "Equip: Increased Defense +15." },
-    sp, nil, "Chest", tot)
+  local vBearDef
+  legacy(function()
+    vBearDef = V.evaluate(
+      { "Bear Stam", "Leather", "400 Armor", "+21 Stamina" },
+      { "Bear Def",  "Leather", "400 Armor", "+20 Stamina", "Equip: Increased Defense +15." },
+      sp, nil, "Chest", tot)
+  end)
   check(vBearDef == "NOT_UPGRADE",
-    "B4. Feral Bear +1 Stam vs +15 Def @420 => NOT_UPGRADE (got " .. tostring(vBearDef) .. ")")
+    "B4. Feral Bear +1 Stam vs +15 Def @420 => NOT_UPGRADE (authority off: the 4-arg Tank seam; got "
+      .. tostring(vBearDef) .. ")")
 
   -- Pure judge: +600 Armor vs +2 Stamina -> Armor clearly wins on Bear EH!
   local rBearArm = T.judge({ Armor = 600 }, { Stamina = 2 }, sp, tot)
@@ -301,9 +323,11 @@ do
   local def15 = { "Def Chest",  "Plate", "600 Armor", "+20 Stamina", "Equip: Increased Defense +15." }
 
   T.ENABLED = false
-  local vOff = V.evaluate(stam1, def15, sp, nil, "Chest", tot)
+  local vOff
+  legacy(function() vOff = V.evaluate(stam1, def15, sp, nil, "Chest", tot) end)
   T.ENABLED = true
-  local vOn = V.evaluate(stam1, def15, sp, nil, "Chest", tot)
+  local vOn
+  legacy(function() vOn = V.evaluate(stam1, def15, sp, nil, "Chest", tot) end)
   check(vOff == "TRADE_OFF" and vOn == "NOT_UPGRADE",
     "E. TEETH: T.ENABLED=false reverts Prot Warrior to TRADE_OFF (" .. tostring(vOff) .. "), true => " .. tostring(vOn))
 end

@@ -238,22 +238,45 @@ do
   check(TA.owns(specFor("dungeon", 60), "Head") == true, "A. owns: level 60 Head")
 
   -- S3 tank-rest re-pin (t_548679f5): PALADIN prot_defensive / prot_offensive
-  -- are now owned by this authority (the S3 tank-rest spec covers them); the
-  -- out-of-scope rows move to the WARRIOR keys, which stay on the ladder.
+  -- are now owned by this authority (the S3 tank-rest spec covers them).
+  -- Card t_48df0c04: the five remaining tank keys joined too — WARRIOR prot,
+  -- prot_defensive, prot_offensive and DRUID feral_bear, feral_bear_offensive —
+  -- each by its OWN class row (class first). The out-of-scope rows are now the
+  -- non-tank keys of those classes and the other classes.
   check(TA.owns({ class = "WARRIOR", weightsKey = "prot_defensive", level = 48,
-    context = "dungeon", role = "melee" }, "Shoulder") == false,
-    "A. owns: WARRIOR prot_defensive is not in scope")
+    context = "dungeon", role = "melee" }, "Shoulder") == true,
+    "A. owns: WARRIOR prot_defensive is owned by the WARRIOR row (t_48df0c04)")
   check(TA.owns({ class = "WARRIOR", weightsKey = "prot_offensive", level = 48,
-    context = "dungeon", role = "melee" }, "Shoulder") == false,
-    "A. owns: WARRIOR prot_offensive is not in scope")
+    context = "dungeon", role = "melee" }, "Shoulder") == true,
+    "A. owns: WARRIOR prot_offensive is owned by the WARRIOR row (t_48df0c04)")
   check(TA.owns(specFor(nil, nil, nil, { weightsKey = "holy" }), "Shoulder") == false,
     "A. owns: Holy paladin is not in scope")
   check(TA.owns(specFor(nil, nil, nil, { weightsKey = "ret" }), "Shoulder") == false,
     "A. owns: Ret paladin is not in scope")
-  check(TA.owns(war48(), "Shoulder") == false, "A. owns: WARRIOR prot is not in scope")
+  check(TA.owns(war48(), "Shoulder") == true,
+    "A. owns: WARRIOR prot is owned by the WARRIOR row (t_48df0c04)")
   check(TA.owns({ class = "DRUID", weightsKey = "feral_bear", level = 48,
+    context = "dungeon", role = "melee" }, "Shoulder") == true,
+    "A. owns: DRUID bear is owned by the DRUID row (t_48df0c04)")
+  check(TA.owns({ class = "DRUID", weightsKey = "feral_bear_offensive", level = 48,
+    context = "dungeon", role = "melee" }, "Shoulder") == true,
+    "A. owns: DRUID feral_bear_offensive is owned by the DRUID row (t_48df0c04)")
+  -- Class-first collision rows: the key name alone is never enough.
+  check(TA.owns({ class = "WARRIOR", weightsKey = "feral_bear", level = 48,
     context = "dungeon", role = "melee" }, "Shoulder") == false,
-    "A. owns: DRUID bear is not in scope")
+    "A. owns: WARRIOR + feral_bear is not in scope (class first)")
+  check(TA.owns({ class = "PALADIN", weightsKey = "feral_bear", level = 48,
+    context = "dungeon", role = "melee" }, "Shoulder") == false,
+    "A. owns: PALADIN + feral_bear is not in scope (class first)")
+  check(TA.owns({ class = "DRUID", weightsKey = "prot", level = 48,
+    context = "dungeon", role = "melee" }, "Shoulder") == false,
+    "A. owns: DRUID + prot is not in scope (class first)")
+  check(TA.owns({ class = "WARRIOR", weightsKey = "arms", level = 48,
+    context = "dungeon", role = "melee" }, "Shoulder") == false,
+    "A. owns: WARRIOR arms is not a tank key")
+  check(TA.owns({ class = "DRUID", weightsKey = "feral_cat", level = 48,
+    context = "dungeon", role = "melee" }, "Shoulder") == false,
+    "A. owns: DRUID feral_cat is not a tank key")
   check(TA.owns({ class = "MAGE", weightsKey = "fire", level = 48,
     context = "dungeon", role = "spell" }, "Shoulder") == false,
     "A. owns: other classes are not in scope")
@@ -290,8 +313,11 @@ do
   local T49 = totalsAt(49)
   identical("holy", RING, VANA, specFor("dungeon", 49, nil, { weightsKey = "holy" }), "Finger", T49)
   identical("ret", RING, VANA, specFor("dungeon", 49, nil, { weightsKey = "ret" }), "Finger", T49)
-  identical("warrior prot", RING, VANA, war48("dungeon", 49), "Finger", T49)
-  identical("druid bear", RING, VANA, { class = "DRUID", weightsKey = "feral_bear", level = 49,
+  -- Card t_48df0c04: warrior prot and druid bear are owned now; the
+  -- out-of-scope rows of those two classes are arms / feral_cat.
+  identical("warrior arms", RING, VANA, { class = "WARRIOR", weightsKey = "arms", level = 49,
+    context = "dungeon", role = "melee", order = V.classRoleOrder("WARRIOR", "melee") }, "Finger", T49)
+  identical("druid feral_cat", RING, VANA, { class = "DRUID", weightsKey = "feral_cat", level = 49,
     context = "dungeon", role = "melee", order = V.classRoleOrder("DRUID", "melee") }, "Finger", T49)
   identical("weapon slot (main hand)", RING, VANA, specFor("dungeon", 49), "Main Hand", T49)
   identical("weapon slot (ranged)", RING, VANA, specFor("dungeon", 49), "Ranged", T49)
@@ -773,23 +799,34 @@ do
     "G. prot fallback (raid): neither legacy seam was called (arb " .. calls.arbitrate
       .. ", veto " .. calls.veto .. ")")
 
-  -- WARRIOR prot: the veto still answers (raid)...
+  -- WARRIOR prot: owned by the Tank authority since card t_48df0c04 (all eight
+  -- tank keys). The legacy seams are reachable only with the authority switched
+  -- off (the control-run knob): with it off the veto still answers (raid)...
+  local savedTA = V.tankAuthority
+  V.tankAuthority = nil
   calls.arbitrate, calls.veto = 0, 0
   local wv, wr, wd = eval(A_CAND, A_EQ, war48("raid"), "Shoulder", T48)
   check(wv == "TRADE_OFF" and type(wd) == "table" and wd.upgradeVetoed == true
       and type(wd.veto) == "table" and wd.veto.state == "NOT_UPGRADE",
-    "G. WARRIOR prot raid: the veto answers as at base (" .. fmt(wv, wr) .. ")")
-  check(calls.veto > 0, "G. WARRIOR prot raid: modelVetoUpgrade was asked (got " .. calls.veto .. ")")
-  check(calls.arbitrate == 0, "G. WARRIOR prot raid: arbitrateModel not asked (got " .. calls.arbitrate .. ")")
+    "G. WARRIOR prot raid (authority off): the veto answers as at base ("
+      .. fmt(wv, wr) .. ")")
+  check(calls.veto > 0, "G. WARRIOR prot raid (authority off): modelVetoUpgrade was asked (got "
+    .. calls.veto .. ")")
+  check(calls.arbitrate == 0, "G. WARRIOR prot raid (authority off): arbitrateModel not asked (got "
+    .. calls.arbitrate .. ")")
   -- ...and arbitrateModel still answers (dungeon, big-armour pair).
   calls.arbitrate, calls.veto = 0, 0
   local wd2, wr2, wdd = eval(D_CAND, A_EQ, war48(), "Shoulder", T48)
   check(wd2 == "UPGRADE" and type(wdd) == "table" and type(wdd.arbitration) == "table"
       and wdd.arbitration.state == "UPGRADE",
-    "G. WARRIOR prot dungeon: arbitrateModel answers as at base (" .. fmt(wd2, wr2) .. ")")
-  check(calls.arbitrate > 0, "G. WARRIOR prot dungeon: arbitrateModel was asked (got " .. calls.arbitrate .. ")")
+    "G. WARRIOR prot dungeon (authority off): arbitrateModel answers as at base ("
+      .. fmt(wd2, wr2) .. ")")
+  check(calls.arbitrate > 0, "G. WARRIOR prot dungeon (authority off): arbitrateModel was asked (got "
+    .. calls.arbitrate .. ")")
+  V.tankAuthority = savedTA
 
-  -- DRUID bear (tank_arbitration_spec's fixture): the seams still answer.
+  -- DRUID bear (tank_arbitration_spec's fixture): owned by the Tank authority
+  -- since card t_48df0c04; with the authority off the legacy seams still answer.
   calls.arbitrate, calls.veto = 0, 0
   local bearSpec = { class = "DRUID", weightsKey = "feral_bear", context = "raid",
     level = 60, playerDefense = 420 }
@@ -800,12 +837,28 @@ do
       blockChance = 0, blockValue = 0, hpPerStamina = 15, level = 60 } }
   local bStam = { "BearStam1", "Leather", "400 Armor", "+21 Stamina" }
   local bDef = { "BearDef15", "Leather", "400 Armor", "+20 Stamina", "Equip: Increased Defense +15." }
-  local bv, br, bd = eval(bStam, bDef, bearSpec, "Chest", bearTot)
-  check(bv == "NOT_UPGRADE", "G. DRUID bear: the base answer stands (" .. fmt(bv, br) .. ")")
+  local bv, br, bd
+  V.tankAuthority = nil
+  bv, br, bd = eval(bStam, bDef, bearSpec, "Chest", bearTot)
+  V.tankAuthority = savedTA
+  check(bv == "NOT_UPGRADE", "G. DRUID bear (authority off): the base answer stands (" .. fmt(bv, br) .. ")")
   check(calls.arbitrate + calls.veto > 0,
-    "G. DRUID bear: a legacy seam answered the pair (arb " .. calls.arbitrate .. ", veto " .. calls.veto .. ")")
+    "G. DRUID bear (authority off): a legacy seam answered the pair (arb "
+      .. calls.arbitrate .. ", veto " .. calls.veto .. ")")
   check(type(bd) ~= "table" or (bd.tankAuthority == nil and bd.tankFallback == nil),
-    "G. DRUID bear: no authority record on the detail")
+    "G. DRUID bear (authority off): no authority record on the detail")
+  -- With the authority armed the bear pair is owned: the seams stay silent and
+  -- the authority records its own fallback (this fixture carries no threat
+  -- snapshot, so the threat sheet refuses incomplete_totals).
+  calls.arbitrate, calls.veto = 0, 0
+  local abv, abr, abd = eval(bStam, bDef, bearSpec, "Chest", bearTot)
+  check(calls.arbitrate == 0 and calls.veto == 0,
+    "G. DRUID bear armed: neither legacy seam was called (arb " .. calls.arbitrate
+      .. ", veto " .. calls.veto .. ")")
+  check(type(abd) == "table" and abd.tankAuthority == nil and type(abd.tankFallback) == "table"
+      and abd.tankFallback.cause == "incomplete_totals" and abv == "TRADE_OFF",
+    "G. DRUID bear armed: the authority owns the pair — ladder TRADE_OFF, d.tankFallback incomplete_totals ("
+      .. fmt(abv, abr) .. ")")
 
   V.arbitrateModel, V.modelVetoUpgrade = origArb, origVeto
 end

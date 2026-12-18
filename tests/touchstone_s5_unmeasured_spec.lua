@@ -585,8 +585,30 @@ do
         and d2.tankAuthority.weightsKey == key,
       "C. PALADIN " .. key .. " (priced pair): authority record, weightsKey " .. key)
   end
-  identical("WARRIOR prot (Intellect pair)", INT5, PLAIN, otherSpec("WARRIOR", "prot", 48, "melee", "TANK"), "Shoulder", totalsAt(48))
-  identical("DRUID bear (Intellect pair)", INT5, PLAIN, otherSpec("DRUID", "feral_bear", 48, "melee", "TANK"), "Shoulder", totalsAt(48))
+  -- Card t_48df0c04: WARRIOR prot and DRUID bear are owned by the Tank
+  -- authority now. This fixture (totalsAt(48)) carries a `tank` block but no
+  -- `threat` snapshot, and the harness has no client for Threat.ReadTotals, so
+  -- the threat sheet refuses structurally: the ladder answers byte-identically
+  -- to the control and d.tankFallback records the cause (no A3 sentence). The
+  -- authority's own answers for the Intellect pair on these keys are pinned in
+  -- touchstone_s3_tank_authority_rest_spec section K5.
+  for _, row in ipairs({ { "WARRIOR prot", "WARRIOR", "prot" },
+    { "DRUID bear", "DRUID", "feral_bear" } }) do
+    local label, cls, key = row[1], row[2], row[3]
+    local s = otherSpec(cls, key, 48, "melee", "TANK")
+    local bv, br = control(INT5, PLAIN, s, "Shoulder", totalsAt(48))
+    local av, ar, ad = evalPair(INT5, PLAIN, s, "Shoulder", totalsAt(48))
+    check(bv == av and br == ar,
+      "C. " .. label .. " (Intellect pair): ladder control-equal ("
+        .. fmt(bv, br) .. " vs " .. fmt(av, ar) .. ")")
+    local f = type(ad) == "table" and ad.tankFallback
+    check(type(ad) == "table" and ad.tankAuthority == nil and type(f) == "table"
+        and f.axis == "threat" and f.cause == "incomplete_totals" and f.suffix == false,
+      "C. " .. label .. " (Intellect pair): owned — d.tankFallback threat/incomplete_totals (got "
+        .. tostring(f and f.axis) .. "/" .. tostring(f and f.cause) .. ")")
+  end
+  identical("WARRIOR arms (Intellect pair)", INT5, PLAIN, otherSpec("WARRIOR", "arms", 48, "melee", "DAMAGER"), "Shoulder", totalsAt(48))
+  identical("DRUID feral_cat (Intellect pair)", INT5, PLAIN, otherSpec("DRUID", "feral_cat", 48, "melee", "DAMAGER"), "Shoulder", totalsAt(48))
   identical("PALADIN prot weapon slot", INT5, PLAIN, specFor("dungeon", 48), "Main Hand", totalsAt(48))
 end
 
@@ -982,9 +1004,15 @@ do
   check(keySet(fth) == "axis,cause,ignored,posture,suffix,why,word",
     "I. d.tankFallback field set = S2 + ignored (got " .. keySet(fth) .. ")")
   -- out-of-scope specs never carry the records (also proved armed-vs-control in C).
-  local _, _, wo = evalPair(INT5, PLAIN, otherSpec("WARRIOR", "prot", 48, "melee", "TANK"), "Shoulder", T48)
+  local _, _, wo = evalPair(INT5, PLAIN, otherSpec("WARRIOR", "arms", 48, "melee", "DAMAGER"), "Shoulder", T48)
   check(type(wo) ~= "table" or (wo.tankAuthority == nil and wo.tankFallback == nil),
-    "I. WARRIOR prot detail carries no tankAuthority / tankFallback")
+    "I. WARRIOR arms detail carries no tankAuthority / tankFallback")
+  -- Card t_48df0c04: WARRIOR prot is owned now — the same fixture (totals.tank,
+  -- no threat snapshot) records the structural fallback on the detail.
+  local _, _, wprot = evalPair(INT5, PLAIN, otherSpec("WARRIOR", "prot", 48, "melee", "TANK"), "Shoulder", T48)
+  check(type(wprot) == "table" and wprot.tankAuthority == nil and type(wprot.tankFallback) == "table"
+      and wprot.tankFallback.cause == "incomplete_totals",
+    "I. WARRIOR prot detail carries d.tankFallback incomplete_totals (owned, no threat snapshot)")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════
