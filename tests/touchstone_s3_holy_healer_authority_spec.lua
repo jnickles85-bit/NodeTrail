@@ -202,8 +202,14 @@ end
 -- A. SCOPE (S3-AC1) — the owns matrix of §3, publication, nil control
 -- ═══════════════════════════════════════════════════════════════════════════
 do
-  check(HA.SPEC_CLASS == "PALADIN", "A. HA.SPEC_CLASS is PALADIN")
-  check(HA.SPEC_KEY == "holy", "A. HA.SPEC_KEY is holy")
+  -- S3 re-pin (card t_d3f4dc3c, design §15.2): the two paladin scalars became
+  -- the five-profile ownership table; this spec pins the paladin row and the
+  -- removal of the old constants (the four other healer profiles have their
+  -- own spec: touchstone_s3_healer_rest_authority_spec.lua).
+  check(type(HA.OWNED_KEYS) == "table" and type(HA.OWNED_KEYS.PALADIN) == "table"
+    and HA.OWNED_KEYS.PALADIN.holy == true, "A. HA.OWNED_KEYS.PALADIN.holy is true")
+  check(HA.SPEC_CLASS == nil and HA.SPEC_KEY == nil,
+    "A. the single-class constants HA.SPEC_CLASS / HA.SPEC_KEY are removed")
   check(HA.FLOOR == 0.005, "A. HA.FLOOR is the A2 0.5% floor (got " .. tostring(HA.FLOOR) .. ")")
 
   local trueCases = {
@@ -228,9 +234,9 @@ do
     { "PALADIN prot", { class = "PALADIN", weightsKey = "prot", level = 49, context = "dungeon", role = "spell", clientRole = "TANK", talentTree = "Protection" }, "Shoulder" },
     { "PALADIN ret", specFor("dungeon", 49, { weightsKey = "ret", talentTree = "Retribution" }), "Shoulder" },
     { "PALADIN holy_offensive (no such key)", specFor("dungeon", 49, { weightsKey = "holy_offensive" }), "Shoulder" },
-    { "PRIEST holy", otherSpec("PRIEST", "holy", "dungeon", { talentTree = "Holy" }), "Shoulder" },
-    { "SHAMAN resto", otherSpec("SHAMAN", "resto", "dungeon", { talentTree = "Restoration" }), "Shoulder" },
-    { "DRUID resto", otherSpec("DRUID", "resto", "dungeon", { talentTree = "Restoration" }), "Shoulder" },
+    { "PRIEST shadow", otherSpec("PRIEST", "shadow", "dungeon", { talentTree = "Shadow" }), "Shoulder" },
+    { "SHAMAN elemental", otherSpec("SHAMAN", "elemental", "dungeon", { talentTree = "Elemental" }), "Shoulder" },
+    { "DRUID balance", otherSpec("DRUID", "balance", "dungeon", { talentTree = "Balance" }), "Shoulder" },
     { "WARRIOR arms", otherSpec("WARRIOR", "arms", "dungeon", { talentTree = "Arms" }), "Shoulder" },
     { "leveling, no tree, no role", specFor("leveling", 49, { talentTree = false }), "Shoulder" },
     { "leveling, no tree, /up role melee", specFor("leveling", 49, { talentTree = false, recordedRole = "melee" }), "Shoulder" },
@@ -281,8 +287,12 @@ do
   identical("PALADIN prot", HEAL10, PLAIN,
     specFor("dungeon", 49, { weightsKey = "prot", clientRole = "TANK", talentTree = "Protection" }))
   identical("PALADIN ret", HEAL10, PLAIN, specFor("dungeon", 49, { weightsKey = "ret", talentTree = "Retribution" }))
-  identical("PRIEST holy", HEAL10, PLAIN, otherSpec("PRIEST", "holy", "dungeon", { talentTree = "Holy" }))
-  identical("SHAMAN resto", HEAL10, PLAIN, otherSpec("SHAMAN", "resto", "dungeon", { talentTree = "Restoration" }))
+  -- S3 re-pin (card t_d3f4dc3c, design §15.2): PRIEST holy and SHAMAN resto
+  -- are owned profiles now (their rows live in the healer-rest spec); the
+  -- out-of-scope list here is the off-spec keys of the healer classes.
+  identical("PRIEST shadow", HEAL10, PLAIN, otherSpec("PRIEST", "shadow", "dungeon", { talentTree = "Shadow" }))
+  identical("SHAMAN elemental", HEAL10, PLAIN, otherSpec("SHAMAN", "elemental", "dungeon", { talentTree = "Elemental" }))
+  identical("DRUID balance", HEAL10, PLAIN, otherSpec("DRUID", "balance", "dungeon", { talentTree = "Balance" }))
   identical("leveling no-role Holy paladin", HEAL10, PLAIN, specFor("leveling", 49, { talentTree = false }))
   identical("PALADIN holy Main Hand", HEAL10, PLAIN, specFor("dungeon"), "Main Hand")
 end
@@ -1166,8 +1176,11 @@ do
   check(reads == 0 and judges == 0, "L. weightsFor is pure (reads=" .. reads .. " judges=" .. judges .. ")")
   check(HA.weightsFor({ class = "PALADIN", weightsKey = "prot", level = 49, context = "dungeon",
     role = "spell", clientRole = "TANK" }) == nil, "L. weightsFor is nil for a prot spec")
-  check(HA.weightsFor({ class = "PRIEST", weightsKey = "holy", level = 49, context = "dungeon",
-    role = "spell", clientRole = "HEALER", talentTree = "Holy" }) == nil, "L. weightsFor is nil for a priest")
+  -- S3 re-pin (card t_d3f4dc3c): PRIEST holy is owned now; the non-owned row
+  -- on the same class is an off-spec key (shadow).
+  check(HA.weightsFor({ class = "PRIEST", weightsKey = "shadow", level = 49, context = "dungeon",
+    role = "spell", clientRole = "HEALER", talentTree = "Shadow" }) == nil,
+    "L. weightsFor is nil for a shadow priest")
 
   -- No tooltip gains the line.
   local rowPlain = { verdict = "NOT_UPGRADE",
