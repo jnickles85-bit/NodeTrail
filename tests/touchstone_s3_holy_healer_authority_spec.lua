@@ -533,16 +533,20 @@ do
     end
   end
   check(files >= 50, "C. the TOC scan read the shipped .lua files (got " .. files .. ")")
-  check(#flagAssign == 3
+  check(#flagAssign == 4
     and flagAssign[1] == "Modules/Models/TankAuthority.lua"
     and flagAssign[2] == "Modules/Models/CasterAuthority.lua"
-    and flagAssign[3] == "Modules/Models/HealerAuthority.lua",
-    "C. the ONLY shipped files passing unmeasured = true are the three authority lanes (got "
+    and flagAssign[3] == "Modules/Models/HealerAuthority.lua"
+    and flagAssign[4] == "Modules/Models/PhysicalAuthority.lua",
+    "C. the ONLY shipped files passing unmeasured = true are the four authority lanes (got "
       .. join(flagAssign) .. ")")
-  check(#modeRead == 3 and modeRead[1] == "Modules/Models/Tank.lua"
-    and modeRead[2] == "Modules/Models/Caster.lua"
-    and modeRead[3] == "Modules/Models/Healer.lua",
-    "C. only Tank.lua, Caster.lua and Healer.lua read mode.unmeasured (got " .. join(modeRead) .. ")")
+  -- S3 physical re-pin (card t_7e97b703): Physical.lua loads first in the TOC
+  -- and reads mode.unmeasured too.
+  check(#modeRead == 4 and modeRead[1] == "Modules/Models/Physical.lua"
+    and modeRead[2] == "Modules/Models/Tank.lua"
+    and modeRead[3] == "Modules/Models/Caster.lua"
+    and modeRead[4] == "Modules/Models/Healer.lua",
+    "C. only Physical.lua, Tank.lua, Caster.lua and Healer.lua read mode.unmeasured (got " .. join(modeRead) .. ")")
   check(#modeNames == 1 and modeNames[1] == "Modules/Models/HealerAuthority.lua",
     "C. only HealerAuthority.lua names HEALER_MODE (got " .. join(modeNames) .. ")")
   local haF = io.open(MODELS .. "HealerAuthority.lua", "r")
@@ -1119,12 +1123,15 @@ do
     and iTank < iHealer and iHealer < iWeighted,
     "K. the healer hook sits after the tank hook and before the weighted cascade")
   -- S3 caster re-pin (card t_57da37c2): the caster hook's belt-and-braces
+  -- S3 physical re-pin (card t_7e97b703): the physical hook's belt-and-braces
   -- guard now rides the same gate expressions after the healer guard, so the
   -- check looks for the guard token rather than its line ending.
   local iGuard1 = vsrc:find("and not healerAuthorityOwns", 1, true)
   check(iGuard1 ~= nil, "K. the legacy healer seams carry the healerAuthorityOwns guard")
   local _, nGuards = vsrc:gsub("and not healerAuthorityOwns", "")
   check(nGuards == 2, "K. exactly the two legacy healer seams are guarded (got " .. nGuards .. ")")
+  local _, nFull = vsrc:gsub("and not healerAuthorityOwns and not casterAuthorityOwns and not physicalAuthorityOwns then", "")
+  check(nFull == 2, "K. both legacy healer seams carry the full four-authority conjunction (got " .. nFull .. ")")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════

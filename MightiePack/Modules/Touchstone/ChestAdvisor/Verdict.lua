@@ -12699,6 +12699,42 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 		end
 		casterFallback = cfb
 	end
+	-- ⚠ THE PHYSICAL AUTHORITY (card t_7e97b703, verdict core S3, design
+	-- 2026-12-17-s3-physical-authority-design.md D1-D15, director rulings
+	-- F1-F11). For a pair the Physical authority owns (a string non-weapon
+	-- slot word + LEGACY_ORDER_DECIDES off + Physical.applies(spec) true —
+	-- the 11 physical DPS profiles: WARRIOR arms/fury, PALADIN ret, SHAMAN
+	-- enhancement, DRUID feral_cat, ROGUE assassination/combat/subtlety,
+	-- HUNTER beast_mastery/marksmanship/survival — Models/PhysicalAuthority.lua
+	-- owns the predicate) the verdict is the physical model's own throughput
+	-- margin (`P.judge` under the authority's unmeasured mode), priced with A2 (a gain needs
+	-- more than max(band, 0.5%), a loss is decisive below -band, else about
+	-- even). The band is P.judge's own and every word the model cannot price
+	-- is NAMED at the end of the clause. The hook sits after the Tank,
+	-- Healer and Caster hooks — after gates 1..8c, before the weighted cascade — and the
+	-- scopes are mutually exclusive by weights key, so the paths above are
+	-- untouched. Its answer still passes through allow() (the house material
+	-- rule) and withIgnored() (the ignored-key suffix /
+	-- d.unverifiedIgnored attach). Read at CALL time: `Verdict.physicalAuthority
+	-- = nil` is the control run. On fallback (the model refused)
+	-- `physicalFallback` carries the cause to the ladder exit below, which
+	-- appends the A3 sentence for a refused WORD and records
+	-- `d.physicalFallback`; the legacy physical seams below are suppressed for
+	-- this scope (design §11.2) so a fallback pair is never re-judged by the
+	-- 4-arg Physical judge. The weapon path (compareWeapon and its legacy
+	-- physical seam) is untouched — weapons stay out (A7(d) open).
+	local PY = Verdict.physicalAuthority
+	local physicalAuthorityOwns = type(PY) == "table" and type(PY.owns) == "function"
+		and PY.owns(spec_, slotWord) == true
+	local physicalFallback = nil
+	if physicalAuthorityOwns and type(PY.decide) == "function" then
+		local pt, pr, pd, pfb = PY.decide(candStats, eqStats, spec_, totals, slotWord)
+		if pt ~= nil then
+			local fv, fr = allow(pt, pr)
+			return withIgnored(fv, fr, pd)
+		end
+		physicalFallback = pfb
+	end
 	-- The pool floor rides this seam (see poolFromTotals): floorPool is
 	-- the pool every share below is measured against, and floorApplied
 	-- names the words the floor raised, for the attribution at the
@@ -12737,7 +12773,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	-- choice. The gate is per-pair-shape, not per-slot: a questing healer
 	-- who has not chosen a role is not a healing evaluation on either path.
 	if (v == TRADE_OFF or lopV ~= nil) and type(totals) == "table" and Verdict.healingContext(spec_)
-		and not healerAuthorityOwns and not casterAuthorityOwns then
+		and not healerAuthorityOwns and not casterAuthorityOwns and not physicalAuthorityOwns then
 		local Arb = rawget(_G, "Arbitration")
 		if type(Arb) == "table" and Arb.ENABLED == true then
 			local av, aReason, aDetail = Verdict.arbitrate(candStats, eqStats, spec_, totals)
@@ -12783,7 +12819,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	end
 	if (v == TRADE_OFF or lopV ~= nil) and type(totals) == "table"
 		and not Verdict.healingContext(spec_) and not authorityOwns
-		and not healerAuthorityOwns and not casterAuthorityOwns then
+		and not healerAuthorityOwns and not casterAuthorityOwns and not physicalAuthorityOwns then
 		local mv, mReason, mDetail = Verdict.arbitrateModel(candStats, eqStats, spec_, totals)
 		if mv ~= nil then
 			if lopV ~= nil then d = lopD end
@@ -12813,7 +12849,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	-- the model does not price gets no vote (judge declines).
 	if v == "UPGRADE" and type(totals) == "table"
 		and not Verdict.healingContext(spec_) and not authorityOwns
-		and not casterAuthorityOwns then
+		and not casterAuthorityOwns and not physicalAuthorityOwns then
 		local vv, vReason, vDetail = Verdict.modelVetoUpgrade(
 			candStats, eqStats, spec_, totals)
 		if vv == "NOT_UPGRADE" then
@@ -12908,6 +12944,26 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 				if label ~= "" then
 					r = tostring(r or "") .. " — judged by priority — " .. label
 						.. " not measured for casters"
+				end
+			end
+		end
+		if physicalFallback ~= nil then
+			-- The Physical authority refused and the ladder answered (design §8).
+			-- Same shape as the Tank and Healer records above and no shared
+			-- helper, so their bytes cannot drift: the cause on the detail, and
+			-- the A3 sentence appended to the reason ONLY when the refusal named
+			-- a word (`moves_unpriced`) — never for a structural refusal. No
+			-- ignored tail rides a fallback line; `d.physicalAuthority` is absent.
+			-- Family word `physical DPS` (director ruling F8).
+			d = (type(d) == "table") and d or {}
+			d.physicalFallback = physicalFallback
+			if physicalFallback.suffix == true
+				and type(physicalFallback.word) == "string" then
+				local label = string.lower(
+					tostring(Verdict.orderStatLabel(physicalFallback.word)))
+				if label ~= "" then
+					r = tostring(r or "") .. " — judged by priority — " .. label
+						.. " not measured for physical DPS"
 				end
 			end
 		end
