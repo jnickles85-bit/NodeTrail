@@ -150,12 +150,23 @@ local function prot48(ctx)
     order = V.classRoleOrder("PALADIN", "spell") }
 end
 -- The WARRIOR prot fixture the legacy-veto pins now run on (S2): Tank has the
--- WARRIOR.prot profile, the Tank authority does not apply to it.
+-- WARRIOR.prot profile. Card t_48df0c04: the Tank authority owns WARRIOR prot
+-- now too, so the legacy veto / arbitrate pins run with the authority switched
+-- off (the documented control-run knob) through `legacy()`. The authority's
+-- own WARRIOR answers are pinned in touchstone_s3_tank_authority_rest_spec.lua
+-- (sections J and K).
 local function war48(ctx)
   return { class = "WARRIOR", weightsKey = "prot", level = 48,
     context = ctx or "dungeon", role = "melee", clientRole = "TANK",
     profileSource = "talents",
     order = V.classRoleOrder("WARRIOR", "melee") }
+end
+local function legacy(fn)
+  local saved = V.tankAuthority
+  V.tankAuthority = nil
+  local ok, err = pcall(fn)
+  V.tankAuthority = saved
+  if not ok then error(err, 0) end
 end
 local function totals48()
   return { level = 48, hpPerStamina = 15, bonusHealing = 129, bonusDamage = 95,
@@ -190,8 +201,9 @@ local D_CAND = { "Tank Test Shoulders", "Soulbound", "Shoulder", "Plate",
 -- (S2: the Prot fixture moved to a WARRIOR prot one — the legacy veto seam is
 -- suppressed inside evaluate for the Tank authority's scope.)
 do
-  local v, r, d = V.evaluate(A_CAND, A_EQ, war48("raid"), nil, "Shoulder", totals48())
-  check(v == "TRADE_OFF", "W(raid). pure-tank Mantle is TRADE_OFF (got " .. fmt(v, r) .. ")")
+  local v, r, d
+  legacy(function() v, r, d = V.evaluate(A_CAND, A_EQ, war48("raid"), nil, "Shoulder", totals48()) end)
+  check(v == "TRADE_OFF", "W(raid). pure-tank Mantle is TRADE_OFF (authority off: the legacy veto seam; got " .. fmt(v, r) .. ")")
   check(type(d) == "table" and d.upgradeVetoed == true, "W(raid). detail.upgradeVetoed = true")
   check(type(d) == "table" and type(d.veto) == "table"
     and d.veto.state == "NOT_UPGRADE",
@@ -253,8 +265,9 @@ end
 -- Tank model (4 args), which priced every word and answers UPGRADE for the
 -- big-armour pair. Prot's own priced pairs are the authority's now (leg 4).
 do
-  local v, r, d = V.evaluate(D_CAND, A_EQ, war48(), nil, "Shoulder", totals48())
-  check(v == "UPGRADE", "W(dungeon D). merged answer is UPGRADE via arbitration (got " .. fmt(v, r) .. ")")
+  local v, r, d
+  legacy(function() v, r, d = V.evaluate(D_CAND, A_EQ, war48(), nil, "Shoulder", totals48()) end)
+  check(v == "UPGRADE", "W(dungeon D). merged answer is UPGRADE via arbitration (authority off: the legacy arbitrate seam; got " .. fmt(v, r) .. ")")
   check(type(d) == "table" and type(d.arbitration) == "table"
     and d.arbitration.state == "UPGRADE",
     "W(dungeon D). detail.arbitration.state == UPGRADE (got "
@@ -387,7 +400,8 @@ do
   local saved = T.ENABLED
   T.ENABLED = false
   table.insert(V.models, fake)
-  local v, r = V.evaluate(A_CAND, A_EQ, war48("raid"), nil, "Shoulder", totals48())
+  local v, r
+  legacy(function() v, r = V.evaluate(A_CAND, A_EQ, war48("raid"), nil, "Shoulder", totals48()) end)
   table.remove(V.models)
   T.ENABLED = saved
   check(v == "UPGRADE", "F. with no VETO_UPGRADE model, the raid pair stays UPGRADE (got " .. fmt(v, r) .. ")")

@@ -1,41 +1,58 @@
--- touchstone_s3_tank_authority_rest_spec.lua — card t_548679f5 (S3 tank-rest):
--- THE TANK AUTHORITY for the two remaining PALADIN tank keys
--- (`PALADIN prot_defensive` and `PALADIN prot_offensive`).
+-- touchstone_s3_tank_authority_rest_spec.lua — card t_548679f5 (S3 tank-rest)
+-- and card t_48df0c04 (the five remaining tank keys):
+-- THE TANK AUTHORITY for every tank key the two tank models carry —
+-- PALADIN / WARRIOR prot, prot_defensive, prot_offensive and DRUID feral_bear,
+-- feral_bear_offensive.
 --
 -- Design: `2026-12-17-s3-tank-rest-design.md` (lena, card t_6468ba77); the
 -- decisions D1-D15 and §15.2 AC1-AC12 are the spec. `TankAuthority.OWNED_KEYS`
 -- replaces `TA.SPEC_CLASS` / `TA.SPEC_KEY` with one class -> weights-key table
--- `{ PALADIN = { prot, prot_defensive, prot_offensive } }`; the authority
--- reports the spec's OWN key (weightsFor and detail.tankAuthority.weightsKey);
--- the two models, the gate, the clause grammar, the words, the fallback and
--- the panel line are the live S2/S5 code — no new constant, no Verdict /
--- ChestAdvisor / Tank / Threat / Weights edit. WARRIOR (3 keys) and DRUID bear
--- (2 keys) stay on the priority ladder until a declared threat sheet exists
--- (director ruling on F1), and are pinned unchanged here.
+-- `{ PALADIN = { prot, prot_defensive, prot_offensive },
+--    WARRIOR = { prot, prot_defensive, prot_offensive },
+--    DRUID   = { feral_bear, feral_bear_offensive } }`;
+-- the authority reports the spec's OWN key (weightsFor and
+-- detail.tankAuthority.weightsKey); the two models, the gate, the clause
+-- grammar, the words, the fallback and the panel line are the live S2/S5 code —
+-- no new constant, no Tank / Threat / Weights edit. Card t_48df0c04 widens the
+-- ownership to the five WARRIOR and DRUID bear keys once both threat sheets
+-- (kits prot_warrior and prot_bear) and the AM1 warrior/bear survival zero
+-- columns existed (design D1/D9's "until a declared threat sheet exists" is
+-- satisfied), and updates the stale scope comments. The remaining classes keep
+-- today's ladder: they are pinned unchanged here.
 --
--- What this spec pins (§15.3 test plan, sections A-J):
---   A. SCOPE (AC1) — TA.OWNED_KEYS, the owns matrix of §4.4, the
---      LEGACY_ORDER_DECIDES control, the cross-class key trap.
+-- What this spec pins (§15.3 test plan, sections A-J + K):
+--   A. SCOPE (AC1) — TA.OWNED_KEYS (3 classes, 8 pairs), the owns matrix of
+--      §4.4, the class-first collision rows, the LEGACY_ORDER_DECIDES control,
+--      the cross-class key trap.
 --   B. IDENTITY AND PANEL (AC2) — weightsFor / detail weightsKey report the
---      spec's own key, no posture field on weightsFor, weightsLine for all
---      three keys, TA.name / TANK_MODE / DEFAULT_POSTURE literals, no TA.FLOOR.
+--      spec's own key for all eight keys, no posture field on weightsFor,
+--      weightsLine for all eight (per client class), TA.name / TANK_MODE /
+--      DEFAULT_POSTURE literals, no TA.FLOOR.
 --   C. THE GATE ROWS (AC3) — the live two axes (Tank.judge TANK_MODE,
 --      Threat.judge, Threat.postureVerdict), A2 via Threat.FLOOR only, and the
---      eight gate rows x three postures for both keys (exact §9.1 literals).
---   D. THE ehWeight SPREAD (AC4) — three keys x five anchors, four decimals;
---      threat identical across keys; prot unchanged from base.
---   E. LEGACY SEAMS (AC5) — suppressed for the new keys, live for WARRIOR.
+--      eight gate rows x three postures for both paladin keys (§9.1 literals).
+--   D. THE ehWeight SPREAD (AC4) — three paladin keys x five anchors, four
+--      decimals; threat identical across keys; prot unchanged from base.
+--   E. LEGACY SEAMS (AC5) — suppressed for the owned scope, live for the
+--      unowned classes; the WARRIOR legs re-pinned for the widened ownership.
 --   F. FALLBACK AND A3 (AC6) — d.tankFallback field set, the ExpertiseRating
 --      literal, structural causes with no sentence, control equality.
 --   G. WORDS AND TAIL (AC7) — 14/21/16/3 counts at L>=10 (25 zero at L9), the
 --      §9.1/S5 tail literals, tail last, threat-priced words dropped.
 --   H. POSTURE SWEEP (AC2/AC12) — Sta15 vs SP20 across the three postures for
---      both keys, /up posture strings, buildSpec chosen path carries posture.
+--      both paladin keys, /up posture strings, buildSpec chosen path carries
+--      posture.
 --   I. READS AND PURITY (AC10) — Tank.ReadTotals counts, Threat read 0,
 --      weightsFor pure, Weights.lua absent still answers.
---   J. CORPUS LEG (AC12) — the §14 14-fixture paladin set x 3 contexts x both
---      keys, the §14 counts, anchors A1-A5 / B1-B4, and the Warrior/Bear 0
---      answered unchanged.
+--   J. CORPUS LEG (AC12) — the paladin 14-fixture set x 3 contexts x both keys
+--      plus the WARRIOR (15) and DRUID (14) sets x 3 contexts x their keys;
+--      measured answered/fallback/moved counts pinned per key; anchors
+--      A1-A5 / B1-B4 (paladin).
+--   K. THE FIVE NEW KEYS (card t_48df0c04) — the live pipeline for a warrior
+--      and a bear key, gate rows (exact token + clause) for all five, the
+--      posture knob, the class-first collision rows (same key name, different
+--      class -> different answer), the bear/warrior Intellect tail, the A3
+--      fallback rows, and weightsFor purity.
 --
 -- Run from the repo root: lua5.1 tests/touchstone_s3_tank_authority_rest_spec.lua
 
@@ -170,6 +187,37 @@ local function corpusTotals(lv)
       spellPower = 159 * rr, bonusHealing = 200 * rr } }
 end
 
+-- Card t_48df0c04: the WARRIOR and DRUID bear threat sheets (kits prot_warrior
+-- / prot_bear) price from a `totals.threat` snapshot (attack power, weapon,
+-- crit); the paladin sheet reads `totals.tank` / bonusDamage. The harness has
+-- no client for T.ReadTotals, so a WARRIOR or DRUID fixture carries the
+-- declared reference snapshot at the fixture's own stats (strength 170,
+-- agility 75, crit 5 base, the sheet's 50 DPS reference weapon at level, the
+-- warrior's 0.9 x level block value and 2.0 s swing, the bear's form AP
+-- 2 x strength + 3 x level + 1.5 x level and form crit +6 +3). A PALADIN
+-- totals table is left untouched — no `threat` key, so its rows are the same
+-- bytes as before.
+local function threatFor(class, lv)
+  if class == "WARRIOR" then
+    return { strength = 170, agility = 75, attackPower = 340,
+      weaponDps = 50 * (lv / 60), weaponSpeed = 2.0,
+      crit = 5, hit = 0, expertise = 0, blockValue = 0.9 * lv, level = lv }
+  elseif class == "DRUID" then
+    return { strength = 170, agility = 75,
+      attackPower = 2 * 170 + 3 * lv + 1.5 * lv,
+      weaponDps = 50 * (lv / 60),
+      crit = 5 + (75 / (20 * lv / 60)) + 6 + 3,
+      hit = 0, expertise = 0, level = lv }
+  end
+  return nil
+end
+local function classTotals(class, lv)
+  local t = corpusTotals(lv)
+  local th = threatFor(class, lv)
+  if th ~= nil then t.threat = th end
+  return t
+end
+
 local DISPLAY = {
   prot = "Protection (Balanced)",
   prot_defensive = "Protection (Defensive)",
@@ -276,11 +324,28 @@ do
   check(type(palKeys) == "table" and palKeys.prot == true
       and palKeys.prot_defensive == true and palKeys.prot_offensive == true,
     "A. PALADIN owns prot, prot_defensive and prot_offensive")
-  local classes = 0
+  -- Card t_48df0c04: the five remaining tank keys joined the ownership table.
+  local warKeys = type(TA.OWNED_KEYS) == "table" and TA.OWNED_KEYS.WARRIOR
+  check(type(warKeys) == "table" and warKeys.prot == true
+      and warKeys.prot_defensive == true and warKeys.prot_offensive == true
+      and warKeys.feral_bear == nil and warKeys.feral_bear_offensive == nil
+      and warKeys.feral_cat == nil and warKeys.arms == nil,
+    "A. WARRIOR owns prot, prot_defensive and prot_offensive (and no other key)")
+  local druKeys = type(TA.OWNED_KEYS) == "table" and TA.OWNED_KEYS.DRUID
+  check(type(druKeys) == "table" and druKeys.feral_bear == true
+      and druKeys.feral_bear_offensive == true
+      and druKeys.prot == nil and druKeys.prot_defensive == nil
+      and druKeys.prot_offensive == nil and druKeys.feral_cat == nil,
+    "A. DRUID owns feral_bear and feral_bear_offensive (and no other key)")
+  local classes, total = 0, 0
   if type(TA.OWNED_KEYS) == "table" then
-    for _ in pairs(TA.OWNED_KEYS) do classes = classes + 1 end
+    for _, byClass in pairs(TA.OWNED_KEYS) do
+      classes = classes + 1
+      for _ in pairs(byClass) do total = total + 1 end
+    end
   end
-  check(classes == 1, "A. only PALADIN is in TA.OWNED_KEYS (got " .. classes .. ")")
+  check(classes == 3, "A. PALADIN, WARRIOR and DRUID are in TA.OWNED_KEYS (got " .. classes .. ")")
+  check(total == 8, "A. TA.OWNED_KEYS holds 8 class->key pairs (got " .. total .. ")")
   check(TA.SPEC_CLASS == nil and TA.SPEC_KEY == nil,
     "A. TA.SPEC_CLASS / TA.SPEC_KEY are removed (got "
       .. tostring(TA.SPEC_CLASS) .. "/" .. tostring(TA.SPEC_KEY) .. ")")
@@ -291,13 +356,18 @@ do
     { "PALADIN", "prot", true },
     { "PALADIN", "prot_defensive", true },
     { "PALADIN", "prot_offensive", true },
-    { "WARRIOR", "prot", false },
-    { "WARRIOR", "prot_defensive", false },
-    { "WARRIOR", "prot_offensive", false },
-    { "DRUID", "feral_bear", false },
-    { "DRUID", "feral_bear_offensive", false },
+    { "WARRIOR", "prot", true },
+    { "WARRIOR", "prot_defensive", true },
+    { "WARRIOR", "prot_offensive", true },
+    { "DRUID", "feral_bear", true },
+    { "DRUID", "feral_bear_offensive", true },
     { "PALADIN", "holy", false },
     { "PALADIN", "ret", false },
+    { "WARRIOR", "arms", false },
+    { "WARRIOR", "fury", false },
+    { "DRUID", "feral_cat", false },
+    { "DRUID", "balance", false },
+    { "DRUID", "resto", false },
     { "MAGE", "fire", false },
   }
   local SLOTS = { { "Shoulder", true }, { "Off Hand", true }, { "Chest", true },
@@ -321,29 +391,73 @@ do
   end
   check(TA.owns(nil, "Shoulder") == false, "A. owns(nil spec) == false")
   check(TA.owns(5, "Shoulder") == false, "A. owns(number spec) == false")
-  -- The class -> key pair, never the key alone: WARRIOR.prot is not PALADIN.prot.
-  check(TA.owns({ class = "WARRIOR", weightsKey = "prot", level = 48 }, "Shoulder") == false
-      and TA.owns({ class = "PALADIN", weightsKey = "prot", level = 48 }, "Shoulder") == true,
-    "A. the predicate is class -> key: PALADIN.prot owned, WARRIOR.prot not")
+  -- The class -> key pair, never the key alone (class-first rule): every
+  -- collision crosses to false, and the same key name under two classes is two
+  -- different profiles (both owned, each by its own class row).
+  local COLLIDE = {
+    { "DRUID", "prot" }, { "DRUID", "prot_defensive" }, { "DRUID", "prot_offensive" },
+    { "WARRIOR", "feral_bear" }, { "WARRIOR", "feral_bear_offensive" },
+    { "PALADIN", "feral_bear" }, { "PALADIN", "feral_bear_offensive" },
+    { "DRUID", "feral_cat" }, { "MAGE", "prot" }, { "PRIEST", "prot_defensive" },
+  }
+  for _, pair in ipairs(COLLIDE) do
+    local sp = { class = pair[1], weightsKey = pair[2], level = 48, context = "dungeon", role = "melee" }
+    check(TA.owns(sp, "Shoulder") == false and TA.owns(sp, "Chest") == false,
+      "A. collision: owns(" .. pair[1] .. " " .. pair[2] .. ") == false — class-first rule")
+    local tok, clause, det, fb = TA.decide({ Stamina = 15 }, { Stamina = 5 }, sp, totalsAt(48), "Shoulder")
+    check(tok == nil and clause == nil and det == nil and fb == nil,
+      "A. collision: decide declines " .. pair[1] .. " " .. pair[2] .. " (all nil)")
+  end
+  check(TA.owns({ class = "WARRIOR", weightsKey = "prot", level = 48 }, "Shoulder") == true
+      and TA.owns({ class = "PALADIN", weightsKey = "prot", level = 48 }, "Shoulder") == true
+      and TA.owns({ class = "WARRIOR", weightsKey = "prot_defensive", level = 48 }, "Shoulder") == true
+      and TA.owns({ class = "PALADIN", weightsKey = "prot_defensive", level = 48 }, "Shoulder") == true,
+    "A. the same key name under PALADIN and WARRIOR is owned by each class row (two profiles)")
   -- Weights key resolved through Verdict.weightsKeyFor when the spec has none.
   local bareSpec = { class = "PALADIN", clientRole = "TANK", role = "spell", level = 48 }
   local wk = V.weightsKeyFor(bareSpec)
   check(TA.owns(bareSpec, "Shoulder") == (wk == "prot"),
     "A. a spec without weightsKey resolves through Verdict.weightsKeyFor (got " .. tostring(wk) .. ")")
-  -- LEGACY_ORDER_DECIDES switches the scope off for all three keys.
-  for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
+  local bareWar = { class = "WARRIOR", clientRole = "TANK", role = "melee", level = 48 }
+  local wkWar = V.weightsKeyFor(bareWar)
+  check(wkWar == "prot" and TA.owns(bareWar, "Shoulder") == true,
+    "A. a WARRIOR tank spec without weightsKey resolves to prot and is owned (got " .. tostring(wkWar) .. ")")
+  local bareDru = { class = "DRUID", clientRole = "TANK", role = "melee", level = 48 }
+  local wkDru = V.weightsKeyFor(bareDru)
+  check(wkDru == "feral_bear" and TA.owns(bareDru, "Shoulder") == true,
+    "A. a DRUID tank spec without weightsKey resolves to feral_bear and is owned (got " .. tostring(wkDru) .. ")")
+  local bareDruDps = { class = "DRUID", clientRole = "DAMAGER", role = "melee", level = 48 }
+  check(V.weightsKeyFor(bareDruDps) ~= "feral_bear" and TA.owns(bareDruDps, "Shoulder") == false,
+    "A. a DRUID DAMAGER spec never resolves to the bear key and is not owned (got "
+      .. tostring(V.weightsKeyFor(bareDruDps)) .. ")")
+  local catSpec = { class = "DRUID", weightsKey = "feral_cat", clientRole = "DAMAGER", role = "melee", level = 48 }
+  check(TA.owns(catSpec, "Shoulder") == false,
+    "A. a DRUID feral_cat spec is not owned (the bear row holds feral_bear and feral_bear_offensive only)")
+  -- LEGACY_ORDER_DECIDES switches the scope off for all eight owned keys.
+  local ALL8 = {
+    { "PALADIN", "prot" }, { "PALADIN", "prot_defensive" }, { "PALADIN", "prot_offensive" },
+    { "WARRIOR", "prot" }, { "WARRIOR", "prot_defensive" }, { "WARRIOR", "prot_offensive" },
+    { "DRUID", "feral_bear" }, { "DRUID", "feral_bear_offensive" },
+  }
+  for _, pair in ipairs(ALL8) do
     V.LEGACY_ORDER_DECIDES = true
-    local legOwns = TA.owns(specFor(key, "dungeon", 48), "Shoulder")
+    local legOwns = TA.owns({ class = pair[1], weightsKey = pair[2], level = 48, context = "dungeon",
+      role = "melee" }, "Shoulder")
     V.LEGACY_ORDER_DECIDES = false
     check(legOwns == false,
-      "A. owns(" .. key .. ") false while Verdict.LEGACY_ORDER_DECIDES is true")
+      "A. owns(" .. pair[1] .. "." .. pair[2] .. ") false while Verdict.LEGACY_ORDER_DECIDES is true")
   end
   -- decide() declines (all four returns nil) for an unowned spec/slot.
   local tok, clause, det, fb = TA.decide({ Stamina = 15 }, { Stamina = 5 },
-    { class = "WARRIOR", weightsKey = "prot", level = 48, context = "dungeon", role = "melee" },
+    { class = "WARRIOR", weightsKey = "arms", level = 48, context = "dungeon", role = "melee" },
     totalsAt(48), "Shoulder")
   check(tok == nil and clause == nil and det == nil and fb == nil,
-    "A. decide declines a WARRIOR prot spec (all nil)")
+    "A. decide declines a WARRIOR arms spec (all nil)")
+  tok, clause, det, fb = TA.decide({ Stamina = 15 }, { Stamina = 5 },
+    { class = "DRUID", weightsKey = "feral_cat", level = 48, context = "dungeon", role = "melee" },
+    totalsAt(48), "Shoulder")
+  check(tok == nil and clause == nil and det == nil and fb == nil,
+    "A. decide declines a DRUID feral_cat spec (all nil)")
   tok, clause, det, fb = TA.decide({ Stamina = 15 }, { Stamina = 5 },
     specFor("prot_defensive", "dungeon", 48), totalsAt(48), "Main Hand")
   check(tok == nil and clause == nil and det == nil and fb == nil,
@@ -428,12 +542,85 @@ do
       "B. weightsLine " .. key .. " raid (got "
         .. tostring(lineFor(key, "raid", "balanced", 48)) .. ")")
   end
-  -- The unowned WARRIOR keys still read the priority ladder.
+  -- Card t_48df0c04: the five new owned keys report their OWN key, like the
+  -- paladin ones (weightsFor + detail.tankAuthority.weightsKey).
+  local NEW5 = {
+    { "WARRIOR", "prot" },
+    { "WARRIOR", "prot_defensive" },
+    { "WARRIOR", "prot_offensive" },
+    { "DRUID", "feral_bear" },
+    { "DRUID", "feral_bear_offensive" },
+  }
+  local function newSpec(class, key, ctx, lv, posture)
+    return { class = class, weightsKey = key, level = lv or 48, context = ctx or "dungeon",
+      role = "melee", clientRole = "TANK", profileSource = "talents",
+      order = V.classRoleOrder(class, "melee"), tankPosture = posture }
+  end
+  for _, pair in ipairs(NEW5) do
+    local class, key = pair[1], pair[2]
+    local w = TA.weightsFor(newSpec(class, key, "dungeon", 48, "balanced"))
+    check(type(w) == "table" and w.mode == "bracket" and w.bracket == "45-49"
+        and w.level == 48 and w.weightsKey == key and w.posture == nil,
+      "B. weightsFor(" .. class .. "." .. key .. "): bracket 45-49, level 48, own key "
+        .. key .. " (got " .. tostring(w and w.weightsKey) .. ")")
+    local fields = 0
+    if type(w) == "table" then for _ in pairs(w) do fields = fields + 1 end end
+    check(fields == 4, "B. weightsFor(" .. class .. "." .. key .. ") has the four fields (got " .. fields .. ")")
+    local tok, clause, det = TA.decide(V.statTable(RING, "candidate"), V.statTable(VANA, "worn"),
+      newSpec(class, key, "dungeon", 49, "balanced"), classTotals(class, 49), "Finger")
+    local a = type(det) == "table" and det.tankAuthority
+    check(tok == "NOT_UPGRADE" and type(a) == "table" and a.weightsKey == key
+        and a.source == "tankAuthority" and a.posture == "balanced" and a.upgrade == false
+        and a.verdict == "Not an upgrade" and a.context == "dungeon"
+        and type(a.survival) == "table" and type(a.threat) == "table",
+      "B. detail.tankAuthority.weightsKey for " .. class .. "." .. key .. " = " .. key
+        .. " (got " .. tostring(a and a.weightsKey) .. ")")
+    check(clause == (class == "WARRIOR"
+        and "net loss (survival -0.8% · threat +0.0%)"
+        or "net loss (survival -0.8% · threat +0.1%)"),
+      "B. " .. class .. "." .. key .. " ring L49 clause (got " .. tostring(clause) .. ")")
+  end
+  -- The panel line follows the client class: a WARRIOR prot and a DRUID bear
+  -- print the bracket line with the posture clause (one predicate, no class
+  -- test in ChestAdvisor), and an unowned key keeps the priority-ladder line.
+  local function classLine(cls, token, id, gear, ctx, posture)
+    local oldName, oldToken, oldId = playerInfo.name, playerInfo.token, playerInfo.id
+    playerInfo.name, playerInfo.token, playerInfo.id = cls, token, id
+    if type(CA._clearClassCache) == "function" then CA._clearClassCache() end
+    local got = lineFor(gear, ctx, posture, 48)
+    playerInfo.name, playerInfo.token, playerInfo.id = oldName, oldToken, oldId
+    if type(CA._clearClassCache) == "function" then CA._clearClassCache() end
+    return got
+  end
+  check(classLine("Warrior", "WARRIOR", 1, "prot", "dungeon", "balanced")
+      == "Weights: level 45-49 · dungeon · posture Balanced",
+    "B. weightsLine WARRIOR prot L48 dungeon balanced (got "
+      .. tostring(classLine("Warrior", "WARRIOR", 1, "prot", "dungeon", "balanced")) .. ")")
+  check(classLine("Warrior", "WARRIOR", 1, "prot_defensive", "raid", "threat-first")
+      == "Weights: level 45-49 · raid · posture Threat-first",
+    "B. weightsLine WARRIOR prot_defensive raid threat-first (got "
+      .. tostring(classLine("Warrior", "WARRIOR", 1, "prot_defensive", "raid", "threat-first")) .. ")")
+  check(classLine("Druid", "DRUID", 11, "feral_bear", "dungeon", "survival-first")
+      == "Weights: level 45-49 · dungeon · posture Survival-first",
+    "B. weightsLine DRUID feral_bear dungeon survival-first (got "
+      .. tostring(classLine("Druid", "DRUID", 11, "feral_bear", "dungeon", "survival-first")) .. ")")
+  check(classLine("Druid", "DRUID", 11, "feral_bear_offensive", "dungeon", "balanced")
+      == "Weights: level 45-49 · dungeon · posture Balanced",
+    "B. weightsLine DRUID feral_bear_offensive dungeon balanced (got "
+      .. tostring(classLine("Druid", "DRUID", 11, "feral_bear_offensive", "dungeon", "balanced")) .. ")")
+  check(classLine("Warrior", "WARRIOR", 1, "arms", "dungeon", "balanced")
+      == "Weights: priority ladder · dungeon",
+    "B. weightsLine WARRIOR arms: the ladder (NOT the tank panel line) (got "
+      .. tostring(classLine("Warrior", "WARRIOR", 1, "arms", "dungeon", "balanced")) .. ")")
+  -- The unowned keys under a tank model still read the priority ladder.
   playerLevel = 48
   ChestAdvisorDB = freshDB()
-  local warSpec = { class = "WARRIOR", weightsKey = "prot_defensive", level = 48,
-    context = "dungeon", role = "melee", clientRole = "TANK" }
-  check(TA.weightsFor(warSpec) == nil, "B. WARRIOR prot_defensive: ladder decides (weightsFor nil)")
+  local armsSpec = { class = "WARRIOR", weightsKey = "arms", level = 48,
+    context = "dungeon", role = "melee", clientRole = "DAMAGER" }
+  check(TA.weightsFor(armsSpec) == nil, "B. WARRIOR arms: ladder decides (weightsFor nil)")
+  local catSpec = { class = "DRUID", weightsKey = "feral_cat", level = 48,
+    context = "dungeon", role = "melee", clientRole = "DAMAGER" }
+  check(TA.weightsFor(catSpec) == nil, "B. DRUID feral_cat: ladder decides (weightsFor nil)")
   ChestAdvisorDB = freshDB()
 end
 
@@ -716,7 +903,10 @@ do
     "E. prot_defensive ExpertiseRating fallback: ladder, seams suppressed (arb "
       .. calls.arbitrate .. ", veto " .. calls.veto .. ")")
 
-  -- WARRIOR prot stays on the 4-arg model exactly as at base.
+  -- Card t_48df0c04: WARRIOR prot is owned now. The paladin fixture totals
+  -- carry no `threat` snapshot (the warrior sheet prices from one), so the
+  -- authority falls back structurally (threat/incomplete_totals): the ladder
+  -- answers and both legacy seams stay suppressed for the owned scope.
   local warSpec = { class = "WARRIOR", weightsKey = "prot", level = 48, context = "dungeon",
     role = "melee", clientRole = "TANK", profileSource = "talents",
     order = V.classRoleOrder("WARRIOR", "melee") }
@@ -724,24 +914,46 @@ do
   local WSTA = { "WSta", "Plate", "400 Armor", "+15 Stamina" }
   calls.arbitrate, calls.veto = 0, 0
   local wv, wr, wd = eval(WSTR, WSTA, warSpec, "Chest", T48)
-  check(wv == "NOT_UPGRADE"
-      and wr == "Dungeon tank survivability: not an upgrade (-7.7%, driven by health).",
-    "E. WARRIOR prot Str vs Sta: the 4-arg model answers as at base (" .. fmt(wv, wr) .. ")")
-  check(calls.arbitrate >= 1 and type(wd) == "table" and wd.tankAuthority == nil,
-    "E. WARRIOR prot Str vs Sta: the arbitrate seam ran, no authority detail (arb "
+  check(wv == "TRADE_OFF"
+      and wr == "decided by Stamina [Protection (talents)] — +Strength vs −Stamina — the 15 Stamina you'd give up is only 8% of the 190 Stamina you have, and the 15 Strength you'd gain is 9% of the 170 Strength you have, so the top-stat loss does not settle it",
+    "E. WARRIOR prot Str vs Sta (paladin totals, no threat snapshot): ladder TRADE_OFF (" .. fmt(wv, wr) .. ")")
+  check(calls.arbitrate == 0 and calls.veto == 0,
+    "E. WARRIOR prot Str vs Sta armed: neither legacy seam ran (arb "
+      .. calls.arbitrate .. ", veto " .. calls.veto .. ")")
+  local wf = type(wd) == "table" and wd.tankFallback
+  check(type(wd) == "table" and wd.tankAuthority == nil and type(wf) == "table"
+      and wf.axis == "threat" and wf.cause == "incomplete_totals" and wf.suffix == false
+      and wd.arbitration == nil and wd.veto == nil,
+    "E. WARRIOR prot Str vs Sta armed: d.tankFallback threat/incomplete_totals, no seam detail")
+  -- With the authority off (control) the 4-arg model answers as at base and
+  -- the arbitrate seam runs.
+  local savedTA = V.tankAuthority
+  V.tankAuthority = nil
+  local wbv, wbr, wbd = eval(WSTR, WSTA, warSpec, "Chest", T48)
+  V.tankAuthority = savedTA
+  check(wbv == "NOT_UPGRADE"
+      and wbr == "Dungeon tank survivability: not an upgrade (-7.7%, driven by health).",
+    "E. WARRIOR prot Str vs Sta control (authority off): the 4-arg model answers as at base ("
+      .. fmt(wbv, wbr) .. ")")
+  check(calls.arbitrate >= 1 and type(wbd) == "table" and type(wbd.arbitration) == "table",
+    "E. WARRIOR prot Str vs Sta control (authority off): the arbitrate seam ran (arb "
       .. calls.arbitrate .. ")")
-  local wbv, wbr = control(WSTR, WSTA, warSpec, "Chest", T48)
-  check(wv == wbv and wr == wbr, "E. WARRIOR prot Str vs Sta: identical to the authority-off control")
 
-  -- Cross-class check: WARRIOR prot_defensive is not owned and keeps the ladder.
+  -- Cross-class check: WARRIOR prot_defensive is owned by its own class row
+  -- (the same key name as PALADIN prot_defensive, a different profile).
   local warDef = { class = "WARRIOR", weightsKey = "prot_defensive", level = 48,
     context = "dungeon", role = "melee", clientRole = "TANK",
     profileSource = "talents", order = V.classRoleOrder("WARRIOR", "melee") }
+  calls.arbitrate, calls.veto = 0, 0
   local wdv, wdr, wdd = eval(WSTR, WSTA, warDef, "Chest", T48)
-  check(type(wdd) == "table" and wdd.tankAuthority == nil and wdd.tankFallback == nil,
-    "E. WARRIOR prot_defensive: untouched — no authority record on the detail")
-  check(wdv == "NOT_UPGRADE" and wdr == "Dungeon tank survivability: not an upgrade (-7.7%, driven by health).",
-    "E. WARRIOR prot_defensive: the 4-arg model answers as at base (" .. fmt(wdv, wdr) .. ")")
+  check(type(wdd) == "table" and type(wdd.tankFallback) == "table"
+      and wdd.tankFallback.axis == "threat" and wdd.tankFallback.cause == "incomplete_totals",
+    "E. WARRIOR prot_defensive armed: owned by the WARRIOR row — authority fallback record")
+  check(calls.arbitrate == 0 and calls.veto == 0,
+    "E. WARRIOR prot_defensive armed: neither legacy seam ran (arb "
+      .. calls.arbitrate .. ", veto " .. calls.veto .. ")")
+  check(type(wdd) == "table" and wdd.tankAuthority == nil,
+    "E. WARRIOR prot_defensive armed: no authority answer on this fixture (incomplete_totals)")
 
   V.arbitrateModel, V.modelVetoUpgrade = origArb, origVeto
 end
@@ -1242,7 +1454,7 @@ do
       results[key][entry.id] = results[key][entry.id] or {}
       for _, ctx in ipairs(CTXS) do
         local spec = corpusSpec(entry, key, ctx)
-        local tot = corpusTotals(entry.lv)
+        local tot = classTotals(entry.class, entry.lv)
         local saved = V.tankAuthority
         V.tankAuthority = nil
         local bv, br = V.evaluate(entry.cand, entry.eq, spec, nil, entry.slot, tot)
@@ -1288,8 +1500,10 @@ do
   end
 
   print("")
-  print("== S3 TANK-REST CORPUS (Lua 5.1; 14 paladin x 3 contexts x 2 keys, balanced) ==")
-  for _, key in ipairs({ "PALADIN.prot_defensive", "PALADIN.prot_offensive" }) do
+  print("== TANK-AUTHORITY CORPUS (Lua 5.1; paladin 14 / warrior 15 / bear 14 fixtures x 3 contexts, balanced) ==")
+  for _, key in ipairs({ "PALADIN.prot_defensive", "PALADIN.prot_offensive",
+    "WARRIOR.prot", "WARRIOR.prot_defensive", "WARRIOR.prot_offensive",
+    "DRUID.feral_bear", "DRUID.feral_bear_offensive" }) do
     local t = tally(key)
     local tr = {}
     for k in pairs(t.transitions) do tr[#tr + 1] = k end
@@ -1310,20 +1524,25 @@ do
         row.ctx, row.entry.label, row.r.before, row.r.reason))
     end
   end
-  print("-- gated keys (not owned): warrior 15 fixtures x 3 ctx x 3 keys = 135, bear 14 x 3 x 2 = 84")
-  for _, key in ipairs({ "WARRIOR.prot", "WARRIOR.prot_defensive", "WARRIOR.prot_offensive",
-    "DRUID.feral_bear", "DRUID.feral_bear_offensive" }) do
-    local t = tally(key)
-    print(("-- %s: rows %d, answered %d, fallback %d, moved %d"):format(
-      key, t.total, t.answered, t.fallback, t.moved))
-  end
 
-  -- AC12: the §14 counts for the two owned keys.
+  -- AC12: the §14 counts for the two paladin keys and the five new keys
+  -- (card t_48df0c04). perCtx carries one moved count per context for the
+  -- paladin keys (9/9/9) and the measured figure per context for the five.
   local WANT = {
     ["PALADIN.prot_defensive"] = { rows = 42, answered = 42, fallback = 0, moved = 27,
-      perCtx = 9, trade = 18, up = 9 },
+      perCtx = { leveling = 9, dungeon = 9, raid = 9 }, trade = 18, up = 9 },
     ["PALADIN.prot_offensive"] = { rows = 42, answered = 42, fallback = 0, moved = 27,
-      perCtx = 9, trade = 26, up = 1 },
+      perCtx = { leveling = 9, dungeon = 9, raid = 9 }, trade = 26, up = 1 },
+    ["WARRIOR.prot"] = { rows = 45, answered = 45, fallback = 0, moved = 12,
+      perCtx = { leveling = 2, dungeon = 5, raid = 5 }, trade = 12, up = 0 },
+    ["WARRIOR.prot_defensive"] = { rows = 45, answered = 45, fallback = 0, moved = 10,
+      perCtx = { leveling = 2, dungeon = 4, raid = 4 }, trade = 10, up = 0 },
+    ["WARRIOR.prot_offensive"] = { rows = 45, answered = 45, fallback = 0, moved = 10,
+      perCtx = { leveling = 2, dungeon = 4, raid = 4 }, trade = 8, up = 2 },
+    ["DRUID.feral_bear"] = { rows = 42, answered = 42, fallback = 0, moved = 11,
+      perCtx = { leveling = 2, dungeon = 7, raid = 2 }, trade = 10, up = 1 },
+    ["DRUID.feral_bear_offensive"] = { rows = 42, answered = 42, fallback = 0, moved = 19,
+      perCtx = { leveling = 6, dungeon = 7, raid = 6 }, trade = 8, up = 11 },
   }
   for key, want in pairs(WANT) do
     local t = tally(key)
@@ -1337,43 +1556,28 @@ do
       "J. " .. key .. ": transitions TRADE_OFF->NOT_UPGRADE " .. want.trade
         .. ", UPGRADE->NOT_UPGRADE " .. want.up)
     for _, ctx in ipairs(CTXS) do
-      check(t.byCtx[ctx].moved == want.perCtx,
-        "J. " .. key .. " [" .. ctx .. "]: moved " .. want.perCtx .. " (got " .. t.byCtx[ctx].moved .. ")")
-    end
-  end
-  -- The five gated keys: 0 answered, 0 moved, armed == control row by row.
-  for _, key in ipairs({ "WARRIOR.prot", "WARRIOR.prot_defensive", "WARRIOR.prot_offensive",
-    "DRUID.feral_bear", "DRUID.feral_bear_offensive" }) do
-    local t = tally(key)
-    check(t.answered == 0 and t.moved == 0 and t.fallback == t.total,
-      "J. " .. key .. ": 0 answered / 0 moved unchanged (got answered " .. t.answered
-        .. ", moved " .. t.moved .. ", fallback " .. t.fallback .. "/" .. t.total .. ")")
-    for _, row in ipairs(rows) do
-      if row.key == key then
-        check(row.r.token == row.r.before and row.r.reason == row.r.beforeReason,
-          "J. " .. key .. " " .. row.entry.label .. " [" .. row.ctx .. "]: armed == control")
-        check(type(row.r.detail) ~= "table" or row.r.detail.tankAuthority == nil,
-          "J. " .. key .. " " .. row.entry.label .. ": no authority detail")
-      end
+      check(t.byCtx[ctx].moved == want.perCtx[ctx],
+        "J. " .. key .. " [" .. ctx .. "]: moved " .. want.perCtx[ctx] .. " (got " .. t.byCtx[ctx].moved .. ")")
     end
   end
 
-  -- Every owned answer uses one of the two tokens, never TRADE_OFF.
-  for key in pairs(WANT) do
-    local t = tally(key)
-    -- (checked below on the rows)
-    _ = t
-  end
+  -- Every owned answer uses one of the two tokens, never TRADE_OFF, and its
+  -- detail reports the spec's own key.
   for _, row in ipairs(rows) do
-    if row.key == "PALADIN.prot_defensive" or row.key == "PALADIN.prot_offensive" then
+    local class, key = string.match(row.key, "^(%u+)%.(.*)$")
+    if WANT[row.key] ~= nil then
       check(row.r.priced == true and row.r.fb == nil,
         "J. " .. row.key .. " " .. row.entry.label .. " [" .. row.ctx .. "]: the authority answers, no fallback")
       check(row.r.token == "UPGRADE" or row.r.token == "NOT_UPGRADE",
         "J. " .. row.key .. " " .. row.entry.label .. " [" .. row.ctx .. "]: two tokens only (got "
           .. tostring(row.r.token) .. ")")
       local a = type(row.r.detail) == "table" and row.r.detail.tankAuthority
-      check(type(a) == "table" and a.weightsKey == string.match(row.key, "PALADIN%.(.*)"),
+      check(type(a) == "table" and a.weightsKey == key,
         "J. " .. row.key .. " " .. row.entry.label .. ": detail weightsKey is the spec's own key")
+      check(type(a) == "table" and a.source == "tankAuthority" and a.context == row.ctx
+          and (row.r.detail.tankFallback == nil) and (row.r.detail.arbitration == nil),
+        "J. " .. row.key .. " " .. row.entry.label .. " [" .. row.ctx .. "]: authority record, no ladder seam detail")
+      _ = class
     end
   end
 
@@ -1482,6 +1686,293 @@ do
     end
     check(movedCtx == 18, "J. the per-context anchors cover 2 keys x 3 fixtures x 3 contexts (got "
       .. movedCtx .. ")")
+  end
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- K. THE FIVE NEW KEYS (card t_48df0c04) — WARRIOR prot / prot_defensive /
+-- prot_offensive and DRUID feral_bear / feral_bear_offensive
+-- ═══════════════════════════════════════════════════════════════════════════
+do
+  local NEW5 = {
+    { "WARRIOR", "prot" },
+    { "WARRIOR", "prot_defensive" },
+    { "WARRIOR", "prot_offensive" },
+    { "DRUID", "feral_bear" },
+    { "DRUID", "feral_bear_offensive" },
+  }
+  local function newSpec(class, key, ctx, lv, posture)
+    return { class = class, weightsKey = key, level = lv or 48, context = ctx or "dungeon",
+      role = "melee", clientRole = "TANK", profileSource = "talents",
+      order = V.classRoleOrder(class, "melee"), tankPosture = posture }
+  end
+  local WSTR = { "WStr", "Plate", "400 Armor", "+15 Strength" }
+  local WSTA = { "WSta", "Plate", "400 Armor", "+15 Stamina" }
+  local L_AGI_A = { "Bear A", "Leather", "200 Armor", "+10 Agility", "+10 Stamina" }
+  local L_AGI_B = { "Bear B", "Leather", "200 Armor", "+8 Agility", "+12 Stamina" }
+  local L_STR = { "Bear Str", "Leather", "200 Armor", "+15 Strength" }
+  local L_STA = { "Bear Sta", "Leather", "200 Armor", "+15 Stamina" }
+
+  -- K1. THE LIVE PIPELINE for one warrior key and one bear key: the survival
+  -- axis is Tank.judge(..., TANK_MODE), the threat axis is Threat.judge with no
+  -- mode, the verdict is Threat.postureVerdict(posture, s, t, ctx) — the same
+  -- call shape section C pins for the paladin keys.
+  for _, pair in ipairs({ { "WARRIOR", "prot_defensive", STA15, STA5, "Shoulder", "UPGRADE" },
+    { "DRUID", "feral_bear", L_STR, L_STA, "Chest", "NOT_UPGRADE" } }) do
+    local class, key, cand, eq, slot, wantTok = pair[1], pair[2], pair[3], pair[4], pair[5], pair[6]
+    local seen = { tank = {}, threat = {}, gate = {} }
+    local origTank, origThreat, origGate = T.judge, TH.judge, TH.postureVerdict
+    T.judge = function(...)
+      local args = { ... }
+      seen.tank[#seen.tank + 1] = args
+      return origTank(...)
+    end
+    TH.judge = function(...)
+      local args = { ... }
+      seen.threat[#seen.threat + 1] = args
+      return origThreat(...)
+    end
+    TH.postureVerdict = function(...)
+      local args = { ... }
+      if type(args[2]) == "table" and type(args[3]) == "table" then
+        seen.gate[#seen.gate + 1] = args
+      end
+      return origGate(...)
+    end
+    local tok, clause, det, fb = TA.decide(V.statTable(cand, "candidate"), V.statTable(eq, "worn"),
+      newSpec(class, key, "dungeon", 48, "balanced"), classTotals(class, 48), slot)
+    T.judge, TH.judge, TH.postureVerdict = origTank, origThreat, origGate
+    check(tok == wantTok and type(fb) ~= "table",
+      "K. " .. class .. "." .. key .. ": the authority answers the pair (" .. fmt(tok, clause) .. ")")
+    check(#seen.tank == 1 and type(seen.tank[1][5]) == "table"
+        and seen.tank[1][5].am1 == true and seen.tank[1][5].unmeasured == true,
+      "K. " .. class .. "." .. key .. ": survival axis is Tank.judge(..., TANK_MODE {am1, unmeasured})")
+    check(#seen.threat == 1 and seen.threat[1][5] == nil,
+      "K. " .. class .. "." .. key .. ": threat axis is Threat.judge(cand, eq, spec, totals) — no mode argument")
+    local g = seen.gate[1]
+    local a = type(det) == "table" and det.tankAuthority
+    check(#seen.gate == 1 and g ~= nil and g[1] == "balanced" and g[4] == "dungeon"
+        and type(g[2]) == "table" and type(g[3]) == "table"
+        and type(a) == "table" and near(g[2].margin, a.survival.margin, 1e-12)
+        and near(g[3].margin, a.threat.margin, 1e-12),
+      "K. " .. class .. "." .. key .. ": the gate receives posture, context and the same margins the detail records")
+  end
+
+  -- K2. THE GATE ROWS for the five keys (L48 dungeon, balanced, classTotals).
+  -- Exact token + exact clause; two tokens only; detail carries the own key.
+  local ROWS = {
+    { "WARRIOR", "prot", STA15, STA5, "Shoulder", "UPGRADE", "survival +5.2% · threat +0.0% (about even)" },
+    { "WARRIOR", "prot_defensive", STA15, STA5, "Shoulder", "UPGRADE", "survival +5.2% · threat +0.0% (about even)" },
+    { "WARRIOR", "prot_offensive", STA15, STA5, "Shoulder", "UPGRADE", "survival +5.2% · threat +0.0% (about even)" },
+    { "WARRIOR", "prot", WSTR, WSTA, "Chest", "NOT_UPGRADE", "net loss (survival -7.7% · threat +1.3%)" },
+    { "WARRIOR", "prot_defensive", WSTR, WSTA, "Chest", "NOT_UPGRADE", "net loss (survival -7.7% · threat +1.3%)" },
+    { "WARRIOR", "prot_offensive", WSTR, WSTA, "Chest", "NOT_UPGRADE", "net loss (survival -7.7% · threat +1.3%)" },
+    -- ehWeight 0.50 / 0.55 / 0.45: the Def8 vs Sta10 survival loss differs by key.
+    { "WARRIOR", "prot", DEF8, STA10, "Shoulder", "NOT_UPGRADE", "net loss (survival -4.1% · threat +0.0%)" },
+    { "WARRIOR", "prot_defensive", DEF8, STA10, "Shoulder", "NOT_UPGRADE", "net loss (survival -4.2% · threat +0.0%)" },
+    { "WARRIOR", "prot_offensive", DEF8, STA10, "Shoulder", "NOT_UPGRADE", "net loss (survival -4.1% · threat +0.0%)" },
+    { "DRUID", "feral_bear", L_AGI_A, L_AGI_B, "Chest", "NOT_UPGRADE", "net loss (survival -0.9% · threat +0.1%)" },
+    { "DRUID", "feral_bear_offensive", L_AGI_A, L_AGI_B, "Chest", "NOT_UPGRADE", "net loss (survival -0.9% · threat +0.1%)" },
+    { "DRUID", "feral_bear", L_STR, L_STA, "Chest", "NOT_UPGRADE", "net loss (survival -7.7% · threat +1.9%)" },
+    { "DRUID", "feral_bear_offensive", L_STR, L_STA, "Chest", "NOT_UPGRADE", "net loss (survival -7.7% · threat +1.9%)" },
+    { "DRUID", "feral_bear", DEF8, STA10, "Shoulder", "NOT_UPGRADE", "net loss (survival -4.4% · threat +0.0%)" },
+    { "DRUID", "feral_bear_offensive", DEF8, STA10, "Shoulder", "NOT_UPGRADE", "net loss (survival -4.3% · threat +0.0%)" },
+  }
+  for _, r in ipairs(ROWS) do
+    local class, key, cand, eq, slot, wantTok, wantClause = r[1], r[2], r[3], r[4], r[5], r[6], r[7]
+    local tok, clause, det = TA.decide(V.statTable(cand, "candidate"), V.statTable(eq, "worn"),
+      newSpec(class, key, "dungeon", 48, "balanced"), classTotals(class, 48), slot)
+    local label = class .. "." .. key .. " " .. cand[1] .. " vs " .. eq[1]
+    check(tok == wantTok and clause == wantClause,
+      "K. " .. label .. ": " .. wantTok .. " | " .. wantClause .. " (got " .. fmt(tok, clause) .. ")")
+    check(tok == "UPGRADE" or tok == "NOT_UPGRADE", "K. " .. label .. ": two tokens only, never TRADE_OFF")
+    local a = type(det) == "table" and det.tankAuthority
+    check(type(a) == "table" and a.weightsKey == key and a.posture == "balanced"
+        and a.context == "dungeon" and a.verdict == (wantTok == "UPGRADE" and "Upgrade" or "Not an upgrade"),
+      "K. " .. label .. ": detail own key, posture, context, verdict")
+  end
+
+  -- K3. THE POSTURE KNOB for the new keys: the same pair through the three
+  -- postures; a decisive survival loss is never promoted by threat-first, but
+  -- the clause changes (net loss -> better on threat, costs survival).
+  local POST_ROWS = {
+    { "WARRIOR", "prot", WSTR, WSTA, "Chest", "net loss (survival -7.7% · threat +1.3%)",
+      "net loss (survival -7.7% · threat +1.3%)", "better on threat (+1.3%), costs survival (-7.7%)" },
+    { "WARRIOR", "prot_defensive", WSTR, WSTA, "Chest", "net loss (survival -7.7% · threat +1.3%)",
+      "net loss (survival -7.7% · threat +1.3%)", "better on threat (+1.3%), costs survival (-7.7%)" },
+    { "WARRIOR", "prot_offensive", WSTR, WSTA, "Chest", "net loss (survival -7.7% · threat +1.3%)",
+      "net loss (survival -7.7% · threat +1.3%)", "better on threat (+1.3%), costs survival (-7.7%)" },
+    { "DRUID", "feral_bear", L_STR, L_STA, "Chest", "net loss (survival -7.7% · threat +1.9%)",
+      "net loss (survival -7.7% · threat +1.9%)", "better on threat (+1.9%), costs survival (-7.7%)" },
+    { "DRUID", "feral_bear_offensive", L_STR, L_STA, "Chest", "net loss (survival -7.7% · threat +1.9%)",
+      "net loss (survival -7.7% · threat +1.9%)", "better on threat (+1.9%), costs survival (-7.7%)" },
+  }
+  for _, r in ipairs(POST_ROWS) do
+    local class, key, cand, eq, slot = r[1], r[2], r[3], r[4], r[5]
+    local want = { ["survival-first"] = r[6], ["balanced"] = r[7], ["threat-first"] = r[8] }
+    for _, posture in ipairs(POSTURES) do
+      local tok, clause, det = TA.decide(V.statTable(cand, "candidate"), V.statTable(eq, "worn"),
+        newSpec(class, key, "dungeon", 48, posture), classTotals(class, 48), slot)
+      check(tok == "NOT_UPGRADE" and clause == want[posture],
+        "K. " .. class .. "." .. key .. " / " .. posture .. ": NOT_UPGRADE | " .. want[posture]
+          .. " (got " .. fmt(tok, clause) .. ")")
+      local a = type(det) == "table" and det.tankAuthority
+      check(type(a) == "table" and a.posture == posture and a.weightsKey == key,
+        "K. " .. class .. "." .. key .. " / " .. posture .. ": detail records the posture and own key")
+    end
+  end
+  -- An absent posture reads as balanced for the new keys too.
+  do
+    local tok, clause, det = TA.decide(V.statTable(STA15, "candidate"), V.statTable(STA5, "worn"),
+      newSpec("WARRIOR", "prot", "dungeon", 48, nil), classTotals("WARRIOR", 48), "Shoulder")
+    local a = type(det) == "table" and det.tankAuthority
+    check(tok == "UPGRADE" and type(a) == "table" and a.posture == "balanced",
+      "K. WARRIOR.prot with tankPosture nil reads as balanced (got " .. tostring(a and a.posture) .. ")")
+  end
+
+  -- K4. CLASS-FIRST COLLISION ROWS (the #365 B1 rule, proved on behaviour): the
+  -- SAME weights key name and the SAME pair answers differently under PALADIN
+  -- and WARRIOR — the class row selects a different profile (paladin: Seal of
+  -- Fury prices spell power on the survival side and the paladin sheet prices
+  -- it on the threat side; a warrior's spell power is a declared zero).
+  local COLLIDE_ROWS = {
+    { "prot", "better on survival (+7.2%), costs threat (-2.3%)", "UPGRADE",
+      "survival +7.7% · threat +0.0% (about even)" },
+    { "prot_defensive", "better on survival (+7.3%), costs threat (-2.3%)", "UPGRADE",
+      "survival +7.7% · threat +0.0% (about even)" },
+    { "prot_offensive", "better on survival (+7.2%), costs threat (-2.3%)", "UPGRADE",
+      "survival +7.7% · threat +0.0% (about even)" },
+  }
+  for _, r in ipairs(COLLIDE_ROWS) do
+    local key = r[1]
+    local ptok, pclause, pdet = TA.decide(V.statTable(STA15, "candidate"), V.statTable(SP20, "worn"),
+      specFor(key, "dungeon", 48, "balanced"), classTotals("PALADIN", 48), "Shoulder")
+    local wtok, wclause, wdet = TA.decide(V.statTable(STA15, "candidate"), V.statTable(SP20, "worn"),
+      newSpec("WARRIOR", key, "dungeon", 48, "balanced"), classTotals("WARRIOR", 48), "Shoulder")
+    local pa = type(pdet) == "table" and pdet.tankAuthority
+    local wa = type(wdet) == "table" and wdet.tankAuthority
+    check(ptok == "NOT_UPGRADE" and pclause == r[2],
+      "K. collision " .. key .. " PALADIN: NOT_UPGRADE | " .. r[2] .. " (got " .. fmt(ptok, pclause) .. ")")
+    check(wtok == r[3] and wclause == r[4],
+      "K. collision " .. key .. " WARRIOR: " .. r[3] .. " | " .. r[4] .. " (got " .. fmt(wtok, wclause) .. ")")
+    check(type(pa) == "table" and type(wa) == "table" and pa.weightsKey == key and wa.weightsKey == key,
+      "K. collision " .. key .. ": both details report the same weightsKey " .. key)
+    check(pa.survival.margin ~= wa.survival.margin and pa.threat.margin ~= wa.threat.margin,
+      "K. collision " .. key .. ": PALADIN and WARRIOR select different profiles (margins differ)")
+  end
+  -- The Intellect pair under the same key name: the paladin threat sheet prices
+  -- Intellect (about +0.08% damage/threat), the warrior's is a declared zero.
+  do
+    local ptok, pclause, pdet = TA.decide(V.statTable(INT5, "candidate"), V.statTable(PLAIN, "worn"),
+      specFor("prot_defensive", "leveling", 48, "balanced"), classTotals("PALADIN", 48), "Shoulder")
+    local wtok, wclause, wdet = TA.decide(V.statTable(INT5, "candidate"), V.statTable(PLAIN, "worn"),
+      newSpec("WARRIOR", "prot_defensive", "leveling", 48, "balanced"), classTotals("WARRIOR", 48), "Shoulder")
+    local pa = type(pdet) == "table" and pdet.tankAuthority
+    local wa = type(wdet) == "table" and wdet.tankAuthority
+    check(ptok == "NOT_UPGRADE" and pclause == "about even (survival +0.0% · damage/threat +0.1%)",
+      "K. collision prot_defensive PALADIN Intellect pair: about even, threat +0.1% (got " .. fmt(ptok, pclause) .. ")")
+    check(wtok == "NOT_UPGRADE" and wclause == "about even (survival +0.0% · damage/threat +0.0%)",
+      "K. collision prot_defensive WARRIOR Intellect pair: threat +0.0%, no tail (got " .. fmt(wtok, wclause) .. ")")
+    check(type(pa) == "table" and type(wa) == "table"
+        and near(pa.threat.margin * 100, 0.0782, 0.0001) and wa.threat.margin == 0,
+      "K. collision prot_defensive: paladin threat margin 0.0782%, warrior 0.0000%")
+  end
+  -- Cross-class key leak: PALADIN and WARRIOR never own the bear keys, and the
+  -- bear row never owns a paladin key (owns/decide decline, no fallback record).
+  for _, pair in ipairs({ { "PALADIN", "feral_bear" }, { "PALADIN", "feral_bear_offensive" },
+    { "WARRIOR", "feral_bear" }, { "WARRIOR", "feral_bear_offensive" },
+    { "DRUID", "prot" }, { "DRUID", "prot_defensive" }, { "DRUID", "prot_offensive" } }) do
+    local sp = newSpec(pair[1], pair[2], "dungeon", 48, "balanced")
+    check(TA.owns(sp, "Shoulder") == false, "K. collision: " .. pair[1] .. "." .. pair[2] .. " is not owned")
+    local tok, clause, det, fb = TA.decide({ Stamina = 15 }, { Stamina = 5 }, sp, classTotals(pair[1], 48), "Shoulder")
+    check(tok == nil and clause == nil and det == nil and fb == nil,
+      "K. collision: decide declines " .. pair[1] .. "." .. pair[2] .. " (all nil)")
+  end
+
+  -- K5. WORDS, TAIL AND FALLBACK for the new keys.
+  -- Bear: Intellect is unmeasured on the survival axis and not priced by the
+  -- bear threat sheet -> ignored and NAMED in the tail. Warrior: Intellect is a
+  -- declared zero (no mana pool, Tank.lua ZERO_WARRIOR) -> no tail.
+  do
+    local tok, clause, det = TA.decide(V.statTable(INT5, "candidate"), V.statTable(PLAIN, "worn"),
+      newSpec("DRUID", "feral_bear", "leveling", 48, "balanced"), classTotals("DRUID", 48), "Shoulder")
+    local a = type(det) == "table" and det.tankAuthority
+    check(tok == "NOT_UPGRADE"
+        and clause == "about even (survival +0.0% · damage/threat +0.0%) (Intellect not measured for tanks)",
+      "K. DRUID.feral_bear Intellect pair: tail names Intellect (got " .. fmt(tok, clause) .. ")")
+    check(type(a) == "table" and join(a.ignored) == "Intellect"
+        and a.ignoredNote == "Intellect not measured for tanks",
+      "K. DRUID.feral_bear Intellect: ignored {Intellect}, ignoredNote set")
+    local wtok, wclause, wdet = TA.decide(V.statTable(INT5, "candidate"), V.statTable(PLAIN, "worn"),
+      newSpec("WARRIOR", "prot", "leveling", 48, "balanced"), classTotals("WARRIOR", 48), "Shoulder")
+    local wa = type(wdet) == "table" and wdet.tankAuthority
+    check(wtok == "NOT_UPGRADE" and wclause == "about even (survival +0.0% · damage/threat +0.0%)",
+      "K. WARRIOR.prot Intellect pair: declared zero, no tail (got " .. fmt(wtok, wclause) .. ")")
+    check(type(wa) == "table" and #wa.ignored == 0 and wa.ignoredNote == nil,
+      "K. WARRIOR.prot Intellect: ignored {}, ignoredNote nil")
+  end
+  -- A refused word on the new keys: ExpertiseRating and Haste fall to the ladder
+  -- with d.tankFallback moves_unpriced naming the word (no authority record).
+  for _, pair in ipairs(NEW5) do
+    local class, key = pair[1], pair[2]
+    for _, word in ipairs({ "ExpertiseRating", "Haste" }) do
+      local tok, clause, det, fb = TA.decide({ [word] = 5 }, {},
+        newSpec(class, key, "dungeon", 48, "balanced"), classTotals(class, 48), "Shoulder")
+      check(tok == nil and clause == nil and det == nil and type(fb) == "table"
+          and fb.axis == "threat" and fb.cause == "moves_unpriced" and fb.word == word
+          and fb.suffix == true and fb.posture == "balanced",
+        "K. " .. class .. "." .. key .. " " .. word .. ": fallback threat/moves_unpriced naming " .. word
+          .. " (got " .. tostring(fb and fb.axis) .. "/" .. tostring(fb and fb.cause) .. "/"
+          .. tostring(fb and fb.word) .. ")")
+    end
+  end
+  -- At the evaluate level the A3 sentence rides the ladder's reason for the new
+  -- keys, the ladder token stands, and d.tankFallback records the cause.
+  for _, pair in ipairs({ { "WARRIOR", "prot", "Protection (talents)" },
+    { "DRUID", "feral_bear", "Feral (Bear, Defensive) (talents)" } }) do
+    local class, key, profile = pair[1], pair[2], pair[3]
+    local v, r, d = V.evaluate(EXP5, PLAIN, newSpec(class, key, "dungeon", 48, "balanced"),
+      nil, "Shoulder", classTotals(class, 48))
+    check(v == "UPGRADE" and r == "decided by Expertise (cap status unknown) [" .. profile
+        .. "] — judged by priority — expertise rating not measured for tanks",
+      "K. " .. class .. "." .. key .. " ExpertiseRating evaluate: ladder + A3 sentence (got " .. fmt(v, r) .. ")")
+    local f = type(d) == "table" and d.tankFallback
+    check(type(d) == "table" and d.tankAuthority == nil and type(f) == "table"
+        and f.axis == "threat" and f.cause == "moves_unpriced" and f.word == "ExpertiseRating"
+        and f.suffix == true and f.posture == "balanced" and join(f.ignored) == "ExpertiseRating",
+      "K. " .. class .. "." .. key .. " ExpertiseRating evaluate: d.tankFallback threat/moves_unpriced, word ExpertiseRating")
+  end
+  -- Structural refusal on the new keys: the paladin fixture totals carry no
+  -- `threat` snapshot, so the threat sheet refuses incomplete_totals and the
+  -- ladder answers with no A3 sentence.
+  do
+    local spec = newSpec("WARRIOR", "prot_defensive", "dungeon", 48, "balanced")
+    local bv, br = control(STA15, STA5, spec, "Shoulder", totalsAt(48))
+    local av, ar, ad = eval(STA15, STA5, spec, "Shoulder", totalsAt(48))
+    check(av == bv and ar == br,
+      "K. WARRIOR.prot_defensive without a threat snapshot: ladder control-equal (" .. fmt(av, ar) .. ")")
+    local f = type(ad) == "table" and ad.tankFallback
+    check(type(f) == "table" and f.axis == "threat" and f.cause == "incomplete_totals"
+        and f.suffix == false and f.word == nil and type(ad) == "table" and ad.tankAuthority == nil,
+      "K. WARRIOR.prot_defensive without a threat snapshot: structural fallback (threat/incomplete_totals, no sentence)")
+  end
+
+  -- K6. PURITY: weightsFor answers for all five keys with no judge call and no
+  -- client read (same contract as section I for the paladin keys).
+  do
+    local reads, judges = 0, 0
+    local origRead, origTJ, origHJ = T.ReadTotals, T.judge, TH.judge
+    T.ReadTotals = function(...) reads = reads + 1; return origRead(...) end
+    T.judge = function(...) judges = judges + 1; return origTJ(...) end
+    TH.judge = function(...) judges = judges + 1; return origHJ(...) end
+    for _, pair in ipairs(NEW5) do
+      local w = TA.weightsFor(newSpec(pair[1], pair[2], "dungeon", 48, "balanced"))
+      check(type(w) == "table" and w.weightsKey == pair[2],
+        "K. weightsFor(" .. pair[1] .. "." .. pair[2] .. ") answers while counting reads/judges")
+    end
+    T.ReadTotals, T.judge, TH.judge = origRead, origTJ, origHJ
+    check(reads == 0 and judges == 0,
+      "K. weightsFor is pure for the five new keys (reads " .. reads .. ", judges " .. judges .. ")")
   end
 end
 

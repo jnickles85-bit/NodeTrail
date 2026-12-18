@@ -12605,8 +12605,11 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	-- ⚠ THE TANK AUTHORITY (card t_794d4051, verdict core S2, design
 	-- 2026-12-16-s2-tank-authority-design.md §3.4). For a pair the Tank
-	-- authority owns (PALADIN / weightsKey "prot", a string non-weapon slot
-	-- word — Models/TankAuthority.lua owns the predicate) the verdict is the
+	-- authority owns (the eight tank keys — PALADIN and WARRIOR prot,
+	-- prot_defensive, prot_offensive and DRUID feral_bear,
+	-- feral_bear_offensive; class first — plus a string non-weapon slot
+	-- word; Models/TankAuthority.lua owns the predicate; widened to the
+	-- five WARRIOR / DRUID keys by card t_48df0c04) the verdict is the
 	-- two-axis model's answer, not the ladder: the posture gate over the
 	-- survival axis (Tank.judge under AM1) and the threat axis
 	-- (Threat.judge), priced with A2. The hook sits at the TOP of the

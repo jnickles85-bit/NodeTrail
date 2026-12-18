@@ -1,9 +1,10 @@
 -- MightiePack / Models / TankAuthority — verdict core S2: the Tank authority.
 --
 -- WHAT IT IS. The approved verdict-core spec (§12.2 S2, design
--- `2026-12-16-s2-tank-authority-design.md`) gives the two tank models the
--- verdict for a Protection paladin's PRICED armour pairs. For a pair in scope
--- (below) the answer is no longer the priority ladder: it is the posture gate
+-- `2026-12-16-s2-tank-authority-design.md`, extended to the remaining tank
+-- keys by card t_48df0c04) gives the two tank models the verdict for a tank
+-- profile's PRICED armour pairs. For a pair in scope (below) the answer is no
+-- longer the priority ladder: it is the posture gate
 -- `Threat.postureVerdict(posture, survivalAxis, threatAxis, context)` over
 --   * the survival axis: `Tank.judge(..., { am1 = true })` (AM1 words + the
 --     Seal of Fury absorb), and
@@ -14,14 +15,19 @@
 -- verdict: the gate recomputes both states from the margins.
 --
 -- SCOPE — `owns(spec, slotWord)` (design §4.1): the class + weights key pair
--- is in `TA.OWNED_KEYS` (the three Protection paladin keys the models carry:
--- `prot`, `prot_defensive`, `prot_offensive`; class FIRST — a key alone is
--- not a profile) + a string, non-weapon slot word + `Verdict.LEGACY_ORDER_
--- DECIDES` false. Every other class/spec (WARRIOR and DRUID bear keys stay on
--- the ladder until a declared threat sheet exists, design D1/D9; PALADIN
--- `holy`/`ret`), weapon slots (`main hand`, `ranged`) and a nil/absent slot
--- word are NOT in scope and keep today's ladder and legacy model seams
--- byte-for-byte.
+-- is in `TA.OWNED_KEYS` (the eight tank keys the models carry: PALADIN and
+-- WARRIOR `prot`, `prot_defensive`, `prot_offensive`, and DRUID `feral_bear`,
+-- `feral_bear_offensive`; class FIRST — a key alone is not a profile) + a
+-- string, non-weapon slot word + `Verdict.LEGACY_ORDER_DECIDES` false.
+-- Design D1/D9 held the WARRIOR and DRUID bear keys on the ladder "until a
+-- declared threat sheet exists": both sheets now exist in `Models/Threat.lua`
+-- (kits `prot_warrior` and `prot_bear`, cards t_1ea9c8f2 / t_9c5ebc90) and the
+-- survival model carries their declared-zero columns (`Tank.lua` AM1 P1, card
+-- t_37ba809b), so the authority owns those five keys too. Every other
+-- class/spec (PALADIN `holy`/`ret`, the caster / healer / physical lanes,
+-- warrior `fury`/`arms`, druid `feral_cat`/`balance`/`resto`), weapon slots
+-- (`main hand`, `ranged`) and a nil/absent slot word are NOT in scope and keep
+-- today's ladder and legacy model seams byte-for-byte.
 --
 -- WORDS — a PRICED pair emits only the two spec words: `UPGRADE` or
 -- `NOT_UPGRADE` (never TRADE_OFF). The reason is the gate's sentence with its
@@ -64,13 +70,17 @@ local _, pkg = ...
 
 local TA = {}
 TA.name = "tankAuthority"
--- The owned class -> weights key pairs (design §4.1, D2): the three Protection
--- paladin profiles the Tank and Threat models carry. Keyed by CLASS first —
--- WARRIOR.prot and PALADIN.prot are different profiles — and the Warrior/Bear
--- keys are NOT owned here (they stay on the ladder until a threat sheet
--- exists, design D1/D9). The one source of truth for what this authority owns.
+-- The owned class -> weights key pairs (design §4.1, D2; widened by card
+-- t_48df0c04): every tank profile the Tank and Threat models carry — the three
+-- Protection keys for PALADIN and for WARRIOR, and the two Feral (bear) keys
+-- for DRUID. Keyed by CLASS first — WARRIOR.prot and PALADIN.prot, and
+-- PALADIN.prot_defensive and WARRIOR.prot_defensive, are different profiles —
+-- so both the class and the key must match. The one source of truth for what
+-- this authority owns.
 TA.OWNED_KEYS = {
   PALADIN = { prot = true, prot_defensive = true, prot_offensive = true },
+  WARRIOR = { prot = true, prot_defensive = true, prot_offensive = true },
+  DRUID = { feral_bear = true, feral_bear_offensive = true },
 }
 TA.DEFAULT_POSTURE = "balanced"
 
