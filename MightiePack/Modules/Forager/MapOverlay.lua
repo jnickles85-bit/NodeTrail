@@ -51,8 +51,10 @@ local MO = {}
 FG.MapOverlay = MO
 
 -- ── Sizes and colours ───────────────────────────────────────────────────
-MO.PIN_SIZE = 8        -- px, the recorded spot's pin
-MO.DOT_SIZE = 3        -- px, one dash of the guided route
+MO.PIN_SIZE = 12       -- px, the recorded spot's pin (look B, Jeremy's pick Dec 18, 2026)
+MO.PIN_EDGE = 2        -- px of dark outline around a pin
+MO.DOT_SIZE = 5        -- px, one dash of the guided route
+MO.DOT_EDGE = 1        -- px of dark outline around a route dot
 MO.DOT_SPACING = 18    -- px along the route between dashes
 MO.SOLID = "Interface\\Buttons\\WHITE8X8"
 
@@ -75,6 +77,7 @@ end
 
 local function pinColour() return colour("accent", 1, 0.855, 0.690, 0.365) end
 local function routeColour() return colour("accentDim", 1, 0.480, 0.385, 0.200) end
+local function edgeColour() return 0.10, 0.08, 0.05, 1 end
 
 -- ── Guarded client calls ────────────────────────────────────────────────
 local function call(obj, name, ...)
@@ -540,6 +543,8 @@ local function ensureHost(mapFrame)
   MO._hostParent = mapFrame
   MO.pinPool = {}
   MO.dotPool = {}
+  MO.pinEdgePool = {}
+  MO.dotEdgePool = {}
   return host
 end
 
@@ -607,6 +612,8 @@ end
 function MO.Hide(why)
   retire(type(MO.pinPool) == "table" and MO.pinPool or {}, 0)
   retire(type(MO.dotPool) == "table" and MO.dotPool or {}, 0)
+  retire(type(MO.pinEdgePool) == "table" and MO.pinEdgePool or {}, 0)
+  retire(type(MO.dotEdgePool) == "table" and MO.dotEdgePool or {}, 0)
   MO._pins = {}
   MO._dots = {}
   MO._pinsDrawn = 0
@@ -644,6 +651,7 @@ function MO.Redraw()
 
   local pinCol = pinColour
   local routeCol = routeColour
+  local edgeCol = edgeColour
 
   -- 1. Pins for the recorded spots, in recorded order.
   local pins = 0
@@ -651,14 +659,19 @@ function MO.Redraw()
   for _, spot in ipairs(plan.spots) do
     local x, y = FG.FractionToPixel(spot.x, spot.y, rect)
     if x and inWindow(x, y, window) then
+      local etex = acquire(MO.pinEdgePool, pins + 1, host, MO.PIN_SIZE + 2 * MO.PIN_EDGE, edgeCol)
       local tex = acquire(MO.pinPool, pins + 1, host, MO.PIN_SIZE, pinCol)
       if tex and paintAt(tex, host, x, y, MO.PIN_SIZE) then
+        if etex then paintAt(etex, host, x, y, MO.PIN_SIZE + 2 * MO.PIN_EDGE) end
         pins = pins + 1
         pinPts[pins] = { x = x, y = y }
+      elseif etex then
+        call(etex, "Hide")
       end
     end
   end
   retire(MO.pinPool, pins)
+  retire(MO.pinEdgePool, pins)
 
   -- 2. The guided route: straight segments of the closed loop, as dots.
   local dots = 0
@@ -672,15 +685,20 @@ function MO.Redraw()
     if x1 and x2 then
       eachDot(x1, y1, x2, y2, MO.DOT_SPACING, function(cx, cy)
         if not inWindow(cx, cy, window) then return end
+        local etex = acquire(MO.dotEdgePool, dots + 1, host, MO.DOT_SIZE + 2 * MO.DOT_EDGE, edgeCol)
         local tex = acquire(MO.dotPool, dots + 1, host, MO.DOT_SIZE, routeCol)
         if tex and paintAt(tex, host, cx, cy, MO.DOT_SIZE) then
+          if etex then paintAt(etex, host, cx, cy, MO.DOT_SIZE + 2 * MO.DOT_EDGE) end
           dots = dots + 1
           dotPts[dots] = { x = cx, y = cy }
+        elseif etex then
+          call(etex, "Hide")
         end
       end)
     end
   end
   retire(MO.dotPool, dots)
+  retire(MO.dotEdgePool, dots)
 
   MO._pins = pinPts
   MO._dots = dotPts
