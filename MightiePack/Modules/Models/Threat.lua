@@ -187,6 +187,60 @@
 -- A missing weapon read falls back to the declared reference weapon. The
 -- paladin path performs no client read (still `totals.threat` or `_totals`).
 -- S2 remains gated: `T.ENABLED = false`, not on `Verdict.models`.
+--
+-- DRUID (Feral Bear) (kit `prot_bear`, design `2026-12-17-a7b-bear-threat-sheet-design.md`,
+-- card t_74232ed1; director rulings F1-F10). A THIRD declared sheet inside
+-- this module, selected by `SPEC_PROFILES.DRUID = { feral_bear,
+-- feral_bear_offensive }` -> kit `prot_bear`. The paladin and warrior paths
+-- are untouched.
+--
+-- THE BEAR FORMULA (design §5.1):
+--   Threat = SUM_a rate_a x hitAvoid_a x [ mult_a x dmg_a x crit_a + flat_a ] x form
+--   dmg_a  = base_a + kAP_a x AP + weaponM_a x swing
+--   swing  = (weaponDps + AP / 14) x 2.5          (form speed, a sheet constant)
+--   AP     = attackPower + 2 x dStrength + dAttackPower + dFeralAttackPower
+--   crit%  = crit + dCritRating/14 + dAgility / agiPerCrit(level)   (all-in crit)
+--   hit%   = hit + dHitRating/10        (miss = ctx.miss - hit%)
+--   exp%   = expertise + dExpertise     (subtracts from target dodge AND parry)
+--   form   = 2.15 (Bear Form +115% threat, Nov 2 2026 notes)
+-- The form multiplier applies to ALL threat (damage and flat); flat threat is
+-- NOT crit-multiplied and an ability's own multiplier is on damage only.
+-- Agility is a crit channel only for a bear (the 1 AP/Agi conversion is Cat
+-- Form's); the weapon term uses the weapon's OWN DPS (`weaponDps = (min+max)/2
+-- /speed - AP/14`), never the paper-doll DPS, or AP would be counted twice.
+--
+-- THE DECLARED BEAR SHEET: 13 bracket sheets (`T.BEAR_SHEETS`), the reference
+-- character (`T.BEAR_REFERENCE`), the per-bracket talent profile
+-- (`T.BEAR_TALENT_BY_BRACKET`) and the ability sheet (`T.BEAR_ABILITIES`, 8
+-- defs) are DECLARED. No cell is measured on live characters for the bear kit:
+-- `T.BEAR_STAMP` carries measuredByOwner = false, measuredCells = {},
+-- pendingMeasurement = the 12 cells a sitting would settle. The band carries
+-- every pending alternative (`T.BEAR_PERTURB` / `buildBearPerturbations`):
+-- the form multiplier at 1.50 / 1.30, the pre-Dec 4 ability multipliers
+-- (Maul 1.75, Lacerate 3.33/3.33, Primal Bite 3.0), Lacerate's direct-hit
+-- share at 0 and at 100% swing, Faerie Fire at 2 x level, the roar rank
+-- ladder, expertise on dodge only, Lacerate bleed ticks critting, the raid
+-- 9% melee hit cap, sub-60 Agi->crit scaling and the dungeon spell-hit cap.
+--
+-- THE BEAR WORD CLASSES over the parser's 54 KNOWN words (design §8.1):
+--   PRICED (7)  Strength, Agility, AttackPower, FeralAttackPower, Hit, Crit,
+--               Expertise
+--   ZERO (41)   Stamina, Armor, BonusArmor, Intellect, Spirit, MP5, HP5,
+--               SpellPower, HolyPower, SpellDamage, Healing, Dodge, Parry,
+--               Block, BlockChance, Defense, RangedAttackPower, FirePower,
+--               FrostPower, ShadowPower, NaturePower, ArcanePower, WandDps,
+--               the 12 profession words, the 6 resistance words
+--   REFUSED (6) WeaponDps, WeaponSpeed, WeaponSkill, ExpertiseRating, Haste,
+--               SpellPenetration; unknown words are refused (fail-closed)
+--
+-- THE BEAR TOTALS READER: `T.ReadTotals(spec)` bear branch (out of combat,
+-- cached `T._cachedThreat`, issecretvalue-screened) reads attack power, weapon
+-- DPS (AP excluded), GetCritChance (the all-in melee crit — never the spell
+-- crit), playerHitPercent("melee"), playerExpertisePercent() and level. The
+-- bear needs NO weapon speed (the form swing is the 2.5 s constant) and NO
+-- `totals.tank` (a bear has neither block value nor parry/block); a missing
+-- weapon read falls back to the declared reference weapon. S2 remains gated:
+-- `T.ENABLED = false`, not on `Verdict.models`.
 
 local _, pkg = ...
 
@@ -289,11 +343,13 @@ T.PERTURB = {
 }
 
 -- ── Profiles (the declared tank threat kits) ─────────────────────────────────
--- Two declared kits: the Protection paladin kit (`prot_paladin`, the original
--- sheet) and the Protection warrior kit (`prot_warrior`, design
--- `2026-12-17-a7b-warrior-threat-sheet-design.md`, director F1). The three
--- weights keys of each tank share its kit; other tank classes (DRUID bear) have
--- no declared threat sheet yet and are excluded (fail-closed).
+-- Three declared kits: the Protection paladin kit (`prot_paladin`, the original
+-- sheet), the Protection warrior kit (`prot_warrior`, design
+-- `2026-12-17-a7b-warrior-threat-sheet-design.md`, director F1) and the Feral
+-- bear kit (`prot_bear`, design `2026-12-17-a7b-bear-threat-sheet-design.md`,
+-- director F1). The tank weights keys of each class share its kit; every
+-- other tank class/spec has no declared threat sheet and is excluded
+-- (fail-closed).
 T.SPEC_PROFILES = {
   PALADIN = {
     prot = { kit = "prot_paladin" },
@@ -304,6 +360,10 @@ T.SPEC_PROFILES = {
     prot = { kit = "prot_warrior" },
     prot_defensive = { kit = "prot_warrior" },
     prot_offensive = { kit = "prot_warrior" },
+  },
+  DRUID = {
+    feral_bear = { kit = "prot_bear" },
+    feral_bear_offensive = { kit = "prot_bear" },
   },
 }
 
@@ -336,7 +396,8 @@ local function resolveProfile(spec)
 end
 
 --- True when this model owns the given spec (the declared tank threat kits:
---- Protection paladin `prot_paladin` and Protection warrior `prot_warrior`).
+--- Protection paladin `prot_paladin`, Protection warrior `prot_warrior` and
+--- Feral bear `prot_bear`).
 function T.applies(spec)
   local prof = resolveProfile(spec)
   return prof ~= nil
@@ -1301,15 +1362,19 @@ end
 
 T._cachedThreat = nil
 
---- Read the live warrior character totals out of combat (design §9.2).
---- Warrior kit only, called from resolveWarriorTotals. Returns
---- `{ attackPower, weaponDps, weaponSpeed, crit, hit, expertise, level }` or
---- nil (in combat with no cache, or any secret value). weaponDps is the
---- weapon's OWN DPS — AP/14 subtracted from the UnitDamage range — so AP is
---- never counted twice; nil means no weapon was read (resolveWarriorTotals
---- then uses the declared reference weapon, never the paper-doll DPS).
+--- Read the live tank character totals out of combat (design §9.2).
+--- Called from resolveWarriorTotals and resolveBearTotals (tank kits only).
+--- Returns `{ attackPower, weaponDps, crit, hit, expertise, level }` plus
+--- `weaponSpeed` for the warrior kit (the bear swing is the declared 2.5 s
+--- form constant, so the bear snapshot carries no weapon speed), or nil (in
+--- combat with no cache, or any secret value). weaponDps is the weapon's OWN
+--- DPS — AP/14 subtracted from the UnitDamage range — so AP is never counted
+--- twice; nil means no weapon was read (the resolver then uses the declared
+--- reference weapon, never the paper-doll DPS).
 function T.ReadTotals(spec)
   if inCombat() then return T._cachedThreat end
+  local prof = resolveProfile(spec)
+  local kit = prof and prof.kit or nil
   local secret = false
   local function cleanNum(v)
     if safeIsSecret(v) then secret = true; return nil end
@@ -1383,16 +1448,24 @@ function T.ReadTotals(spec)
     expertise = expertise,
     level = level,
   }
+  -- Bear branch: the bear kit needs no weapon speed (the form swing is the
+  -- 2.5 s sheet constant) and no totals.tank; the snapshot omits weaponSpeed.
+  if kit == "prot_bear" then snap.weaponSpeed = nil end
   T._cachedThreat = snap
   return snap
 end
 
 -- Cache invalidation on the same events as Physical, through the shared
--- pkg.WatchEvents skeleton (zero work before ADDON_LOADED).
+-- pkg.WatchEvents skeleton (zero work before ADDON_LOADED). A shapeshift-form
+-- change invalidates too: the form AP rides `UnitAttackPower` (and the bear
+-- form is the whole threat multiplier), so a form change must drop the cache
+-- (event name from the pinned client docs, SpellBookDocumentation
+-- UPDATE_SHAPESHIFT_FORM).
 if type(pkg) == "table" and type(pkg.WatchEvents) == "function" then
   pkg.WatchEvents({
     events = {
       "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED",
+      "UPDATE_SHAPESHIFT_FORM",
     },
     unitEvents = { "UNIT_STATS", "UNIT_ATTACK_POWER", "UNIT_DAMAGE", "UNIT_ATTACK_SPEED" },
     onEvent = function()
@@ -1509,6 +1582,855 @@ local function resolveWarriorTotals(spec, totals, sheet)
   return snap, nil, nil
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════
+-- DRUID (Feral Bear) tank threat sheet (kit `prot_bear`) — design
+-- `2026-12-17-a7b-bear-threat-sheet-design.md` (card t_74232ed1; director
+-- rulings F1-F10). Declared sheet only; the paladin and warrior paths above
+-- are untouched.
+-- ═══════════════════════════════════════════════════════════════════════════
+
+-- A5 stamp for the bear kit: NOTHING is measured on live characters (no owner
+-- bear read exists). The paladin's five measured SP cells are not bear cells;
+-- the pending list is the sitting agenda (design §16).
+T.BEAR_STAMP = {
+  state = "formula-derived from a declared sheet",
+  verified = false,
+  unverified = true,
+  states = {
+    "measured on live characters",
+    "formula-derived from a declared sheet",
+    "unverified",
+  },
+  measuredByOwner = false,
+  measuredCells = {}, -- nothing measured for this kit
+  pendingMeasurement = { -- the cells a sitting would settle (§16)
+    "bear_form.threatMult", "maul.threatMult", "lacerate.hitMult", "lacerate.bleedMult",
+    "primal_bite.threatMult", "faerie_fire.flat", "lacerate.directHitWeaponShare",
+    "swipe.threatMult", "swipe.apCoef", "demoralizing_roar.rankLadder", "target avoidance",
+    "expertise-rating conversion",
+  },
+  declaredCells = {
+    "all rank bases", "all rotation rates", "reference pools", "reference weapon", "form speed 2.5 s",
+    "form AP 3 x level", "talent profiles", "flat threat values", "threat multipliers",
+    "lacerate mean existing stacks", "target avoidance table", "glancing table",
+  },
+  source = "Forever client build 1.60.1.71346 tooltips/effects and checked notes (read 2026-12-17) + Blizzard "
+    .. "Development Notes Nov 2 2026 (bear form +115% threat) + Class Tuning incoming Dec 4/7 2026 (Maul 1.2, "
+    .. "Lacerate 1.5 / 2.3, Primal Bite 2.1) + Class Deep Dive Hunter and Druid Sep 30 2026 + Classic live "
+    .. "baseline (Warcraft Tavern) — no bear live read; owner sitting 2026-12-15 is paladin only",
+  note = "no cell measured on live characters for the bear kit; the form multiplier and the four Dec 4 ability "
+    .. "multipliers are announcements (server-side; the client shows a server-script dummy) and are carried at their "
+    .. "pre-Dec 4 / beta / Classic alternatives in the band; Faerie Fire's flat is declared at the Classic 108 "
+    .. "(the client threat effect is 0); Lacerate's direct-hit weapon share is declared at 20% x 2.0 mean stacks; "
+    .. "rank bases, rates, reference pools, form speed, form AP and weapon are declared",
+}
+
+-- The bear attack table per context (design §12.1, D6): melee miss, target
+-- dodge/parry/block %, glancing chance and average glancing penalty. The hit
+-- caps are the shared T.CONTEXTS[k].hitCaps (melee 5/6/8, spell 4/11/17).
+T.BEAR_CONTEXTS = {
+  leveling = { key = "leveling", label = "Leveling", miss = 5, dodge = 5.0, parry = 5.0, block = 5.0, glancing = 10, glancePenalty = 0.05 },
+  dungeon  = { key = "dungeon",  label = "Dungeon",  miss = 6, dodge = 5.5, parry = 11.0, block = 5.0, glancing = 30, glancePenalty = 0.15 },
+  raid     = { key = "raid",     label = "Raid",     miss = 8, dodge = 6.5, parry = 14.0, block = 5.0, glancing = 40, glancePenalty = 0.35 },
+}
+
+T.BEAR_FORM_MULT = 2.15            -- Bear/Dire Bear: +115% threat (Nov 2 2026 notes)
+T.BEAR_FORM_ALTERNATIVES = { 1.50, 1.30 } -- Oct 8 beta value / Classic value (band)
+T.BEAR_FORM_SPEED = 2.5            -- form attack speed, SpellShapeshiftForm (seconds)
+T.BEAR_MAUL_RATE_CAP = 0.20        -- Maul: min(0.20 s^-1, 1/formSpeed), on-next-swing
+T.BEAR_CRIT_MULT = 2.0             -- base crit multiplier; Natural Instinct lifts it
+T.BEAR_AGI_PER_CRIT60 = 20         -- 20 Agi = 1% crit at 60, scaled by top/60
+T.BEAR_LACERATE_STACKS = 2.0       -- declared mean existing applications (D16)
+
+-- The declared bear reference character (design §4.1), scaled by top/47.
+-- No owner bear live read exists (tank-rest F8): the pools are the S2 L48
+-- fixture the design declares.
+T.BEAR_REFERENCE = {
+  scaleLevel = 47,
+  strength = 170,
+  agility = 75,
+  stamina = 190,
+  armor = 3100,
+  critBase = 5,                -- base 5% melee crit
+  sharpenedClawsPerRank = 3,   -- +3% crit per rank in form
+  leaderOfThePackCrit = 3,     -- +3% crit (party and the druid itself)
+  hit = 0,                     -- declared reference gear hit
+  expertise = 0,
+  formApPerLevel = 3,          -- Bear +120 @ 40 / Dire Bear +180 @ 60
+  predatoryStrikesPerRank = 0.5, -- 1.5 x top x rank/3 = 0.5 x top per rank
+  weaponDps60 = 50,            -- declared reference weapon, scaled by top/60
+  agiPerCrit60 = 20,
+  maulRate = 0.20,
+  lacerateStacks = 2.0,
+}
+
+-- Declared threat-relevant Feral talents per bracket (design §4.2, AM3 shape).
+-- Threat-neutral / rage-only points are deliberately absent. `primalBite` is a
+-- talent flag, but its row is gated at unlockTop 40 (the rank-1 spell stores
+-- level 40).
+local BEAR_TALENT_BY_BRACKET = {
+  ["1-4"]   = { points = 0,  sharpenedClaws = 0, feralInstinct = 0, savageFury = 0, predatoryStrikes = 0, lacerate = 0, leaderOfThePack = 0, primalBite = 0, naturalInstinct = 0, rendAndTear = 0 },
+  ["5-9"]   = { points = 0,  sharpenedClaws = 0, feralInstinct = 0, savageFury = 0, predatoryStrikes = 0, lacerate = 0, leaderOfThePack = 0, primalBite = 0, naturalInstinct = 0, rendAndTear = 0 },
+  ["10-14"] = { points = 5,  sharpenedClaws = 0, feralInstinct = 3, savageFury = 0, predatoryStrikes = 0, lacerate = 0, leaderOfThePack = 0, primalBite = 0, naturalInstinct = 0, rendAndTear = 0 },
+  ["15-19"] = { points = 10, sharpenedClaws = 2, feralInstinct = 3, savageFury = 2, predatoryStrikes = 0, lacerate = 0, leaderOfThePack = 0, primalBite = 0, naturalInstinct = 0, rendAndTear = 0 },
+  ["20-24"] = { points = 15, sharpenedClaws = 2, feralInstinct = 3, savageFury = 2, predatoryStrikes = 3, lacerate = 0, leaderOfThePack = 0, primalBite = 0, naturalInstinct = 0, rendAndTear = 0 },
+  ["25-29"] = { points = 20, sharpenedClaws = 2, feralInstinct = 3, savageFury = 2, predatoryStrikes = 3, lacerate = 1, leaderOfThePack = 0, primalBite = 0, naturalInstinct = 2, rendAndTear = 0 },
+  ["30-34"] = { points = 25, sharpenedClaws = 2, feralInstinct = 3, savageFury = 2, predatoryStrikes = 3, lacerate = 1, leaderOfThePack = 1, primalBite = 0, naturalInstinct = 2, rendAndTear = 2 },
+  ["35-39"] = { points = 30, sharpenedClaws = 2, feralInstinct = 3, savageFury = 2, predatoryStrikes = 3, lacerate = 1, leaderOfThePack = 1, primalBite = 1, naturalInstinct = 2, rendAndTear = 3 },
+  ["40-44"] = { points = 35, sharpenedClaws = 2, feralInstinct = 3, savageFury = 2, predatoryStrikes = 3, lacerate = 1, leaderOfThePack = 1, primalBite = 1, naturalInstinct = 2, rendAndTear = 5 },
+  ["45-49"] = { points = 40, sharpenedClaws = 2, feralInstinct = 3, savageFury = 2, predatoryStrikes = 3, lacerate = 1, leaderOfThePack = 1, primalBite = 1, naturalInstinct = 2, rendAndTear = 5 },
+  ["50-54"] = { points = 45, sharpenedClaws = 2, feralInstinct = 3, savageFury = 2, predatoryStrikes = 3, lacerate = 1, leaderOfThePack = 1, primalBite = 1, naturalInstinct = 2, rendAndTear = 5 },
+  ["55-59"] = { points = 50, sharpenedClaws = 2, feralInstinct = 3, savageFury = 2, predatoryStrikes = 3, lacerate = 1, leaderOfThePack = 1, primalBite = 1, naturalInstinct = 2, rendAndTear = 5 },
+  ["60"]    = { points = 51, spec = "46 Feral / 5 Restoration (Heart of the Wild 5)", sharpenedClaws = 2, feralInstinct = 3, savageFury = 2, predatoryStrikes = 3, lacerate = 1, leaderOfThePack = 1, primalBite = 1, naturalInstinct = 2, rendAndTear = 5 },
+}
+for _, tal in pairs(BEAR_TALENT_BY_BRACKET) do
+  tal.note = "declared threat-relevant talents only; non-threat points not listed"
+  tal.naturalist = 0 -- recorded, not modelled: the declared 46/5 build puts its 5 Restoration points in Heart of the Wild
+end
+T.BEAR_TALENT_BY_BRACKET = BEAR_TALENT_BY_BRACKET
+
+-- The declared bear ability sheet (design §3), 8 defs. `base60` is the L60
+-- rank damage and `flat60` the L60 flat threat; per bracket the sheet stores
+-- `base = base60 * top/60`, `flat = flat60 * top/60` (the paladin declared
+-- linear rank curve). `unlockTop` gates the row; `talent` gates a talent row
+-- (Lacerate hit + bleed: `lacerate`; Primal Bite: `primalBite`). `weaponM`
+-- multiplies the form swing `(weaponDps + AP/14) * 2.5`; `kAP` multiplies AP;
+-- `mult` is the ability's own threat multiplier on damage. Swipe is kept as a
+-- row at rate 0 (AoE only: 3 targets) so the AoE story and the 3% AP channel
+-- are declared. Every cell is `formula-derived from a declared sheet`; the
+-- pending cells keep their pending flag and carry no measured-by-owner tag.
+local BEAR_ABILITY_DEFS = {
+  -- Form auto-attacks: one damage = one threat, x form. White swings replace
+  -- nothing; Maul takes the next swing (white rate = 1/2.5 - maulRate).
+  {
+    id = "white", label = "white swings", unlockTop = 1,
+    base60 = 0, kAP = 0, weaponM = 1.0, flat60 = 0, mult = 1.0,
+    hitType = "melee", crit = true, rateKind = "white",
+  },
+  -- Maul R7: swing + 128, threat multiplier 1.2 (Dec 4; pre-Dec 4 1.75 in the
+  -- band). Savage Fury +5%/rank and Rend and Tear +3%/rank while bleeding.
+  {
+    id = "maul", label = "Maul (bonus)", unlockTop = 10,
+    base60 = 128, kAP = 0, weaponM = 1.0, flat60 = 0, mult = 1.2,
+    hitType = "melee", crit = true, rateKind = "maul",
+    savageFury = true, rendAndTear = true,
+    multPending = true, pendingMeasurement = { "maul.threatMult" },
+  },
+  -- Demoralizing Roar R5: flat 42 + 0.8 x level = 90 at 60 (client effect);
+  -- no damage, no hit roll, no crit.
+  {
+    id = "demoralizing_roar", label = "Demoralizing Roar", unlockTop = 10,
+    base60 = 0, kAP = 0, weaponM = 0, flat60 = 90, mult = 1.0,
+    hitType = "none", crit = false, rate = 1 / 30,
+    flatPending = true, pendingMeasurement = { "demoralizing_roar.rankLadder" },
+  },
+  -- Swipe R5: 83 + 3% AP per target (Oct 1 note, server-side), multiplier 1.75
+  -- (Classic); AoE only -> rate 0 in the single-target reference rotation.
+  {
+    id = "swipe", label = "Swipe (AoE only)", unlockTop = 16,
+    base60 = 83, kAP = 0.03, weaponM = 0, flat60 = 0, mult = 1.75,
+    hitType = "melee", crit = true, rate = 0,
+    savageFury = true, feralInstinct = true, rendAndTear = true,
+    kAPPending = true, multPending = true,
+    pendingMeasurement = { "swipe.threatMult", "swipe.apCoef" },
+  },
+  -- Faerie Fire R4: flat 108 (Classic baseline; the client threat effect is 0)
+  -- rolled on spell hit; no damage, no crit; 40 s debuff -> 1/40 upkeep.
+  {
+    id = "faerie_fire", label = "Faerie Fire", unlockTop = 18,
+    base60 = 0, kAP = 0, weaponM = 0, flat60 = 108, mult = 1.0,
+    hitType = "spell", crit = false, rate = 1 / 40,
+    flatPending = true, pendingMeasurement = { "faerie_fire.flat" },
+  },
+  -- Lacerate (Feral row-4 talent, 1 point): bleed 75 over 15 s per application
+  -- (multiplier 2.3) plus 20% weapon damage per existing stack on the
+  -- application (multiplier 1.5); mean 2.0 existing stacks -> weaponM 0.40
+  -- (declared, D16; carried in the band at 0 and at 100% swing).
+  {
+    id = "lacerate_hit", label = "Lacerate (weapon damage)", unlockTop = 25,
+    base60 = 0, kAP = 0, weaponM = 0.40, flat60 = 0, mult = 1.5,
+    hitType = "melee", crit = true, rate = 1 / 3,
+    talent = "lacerate", laceratePair = true, rendAndTear = true,
+    weaponMPending = true, multPending = true,
+    pendingMeasurement = { "lacerate.hitMult", "lacerate.directHitWeaponShare" },
+  },
+  {
+    id = "lacerate_bleed", label = "Lacerate (bleed, 15 s)", unlockTop = 25,
+    base60 = 75, kAP = 0, weaponM = 0, flat60 = 0, mult = 2.3,
+    hitType = "melee", crit = false, rate = 1 / 3,
+    talent = "lacerate", laceratePair = true,
+    multPending = true, pendingMeasurement = { "lacerate.bleedMult" },
+  },
+  -- Primal Bite R3: swing + 77, threat multiplier 2.1 (Dec 4; 3.0 in the
+  -- band); 6 s cooldown; Feral row-7 talent (rank 1 stores level 40).
+  {
+    id = "primal_bite", label = "Primal Bite", unlockTop = 40,
+    base60 = 77, kAP = 0, weaponM = 1.0, flat60 = 0, mult = 2.1,
+    hitType = "melee", crit = true, rate = 1 / 6,
+    talent = "primalBite", rendAndTear = true,
+    multPending = true, pendingMeasurement = { "primal_bite.threatMult" },
+  },
+}
+T.BEAR_ABILITIES = BEAR_ABILITY_DEFS
+
+local function buildBearSheet(key, top)
+  local tal = BEAR_TALENT_BY_BRACKET[key]
+  local refdef = T.BEAR_REFERENCE
+  local scale = top / refdef.scaleLevel
+  local abilities = {}
+  for _, def in ipairs(BEAR_ABILITY_DEFS) do
+    local gated = true
+    if def.talent ~= nil and (tal[def.talent] or 0) <= 0 then gated = false end
+    if top >= def.unlockTop and gated then
+      local a = {}
+      for k, v in pairs(def) do a[k] = v end
+      a.base = (def.base60 or 0) * (top / 60)
+      a.flat = (def.flat60 or 0) * (top / 60)
+      a.kAP = def.kAP or 0
+      a.weaponM = def.weaponM or 0
+      a.mult = def.mult or 1.0
+      -- Per-cell A5 states: every bear cell is declared; the pending cells keep
+      -- their pending flag and carry no measured-by-owner tag.
+      a.baseState = STATE_DECLARED
+      a.flatState = STATE_DECLARED
+      a.kState = STATE_DECLARED
+      a.rateState = STATE_DECLARED
+      a.critState = STATE_DECLARED
+      a.multState = STATE_DECLARED
+      a.weaponMState = STATE_DECLARED
+      abilities[#abilities + 1] = a
+    end
+  end
+  local strength = refdef.strength * scale
+  local agility = refdef.agility * scale
+  local agiPerCrit = refdef.agiPerCrit60 * (top / 60)
+  local formAp = refdef.formApPerLevel * top
+  local psAp = refdef.predatoryStrikesPerRank * top * (tal.predatoryStrikes or 0)
+  local attackPower = 2 * strength + formAp + psAp
+  -- The all-in reference crit: base 5 + Agility/agiPerCrit + Sharpened Claws +
+  -- Leader of the Pack (§4.1); the same meaning as GetCritChance in form.
+  local crit = refdef.critBase + agility / agiPerCrit
+    + refdef.sharpenedClawsPerRank * (tal.sharpenedClaws or 0)
+    + (tal.leaderOfThePack or 0) * refdef.leaderOfThePackCrit
+  local ref = {
+    strength = strength,
+    agility = agility,
+    stamina = refdef.stamina * scale,
+    armor = refdef.armor * scale,
+    attackPower = attackPower,
+    weaponDps = refdef.weaponDps60 * (top / 60),
+    formSpeed = T.BEAR_FORM_SPEED,
+    crit = crit,
+    hit = refdef.hit,
+    expertise = refdef.expertise,
+    agiPerCrit = agiPerCrit,
+    formAp = formAp,
+    predatoryStrikesAp = psAp,
+  }
+  return {
+    kit = "prot_bear",
+    key = key,
+    top = top,
+    declared = true,
+    talentProfile = tal,
+    abilities = abilities,
+    reference = ref,
+    formMult = T.BEAR_FORM_MULT,
+    formSpeed = T.BEAR_FORM_SPEED,
+    critMult = T.BEAR_CRIT_MULT * (1 + 0.10 * (tal.naturalInstinct or 0)),
+    agiPerCrit = agiPerCrit,
+    lacerateStacks = T.BEAR_LACERATE_STACKS,
+    maulRate = math.min(T.BEAR_MAUL_RATE_CAP, 1 / T.BEAR_FORM_SPEED),
+    stamp = T.BEAR_STAMP,
+    unit = T.UNIT,
+    unverifiedReason = "declared sheet: no bear cell is measured on live characters; pending coefficients are carried in the band",
+  }
+end
+
+T.BEAR_SHEETS = {}
+for _, b in ipairs(T.BRACKETS) do T.BEAR_SHEETS[b.key] = buildBearSheet(b.key, b.top) end
+
+-- ── Bear word classification (design §8.1) ──────────────────────────────────
+-- PRICED (7): Strength, Agility (crit only — NOT AP), AttackPower,
+-- FeralAttackPower, Hit, Crit, Expertise.
+-- ZERO (41): declared priced-at-zero with a premise (no fallback). Block is
+-- zero (a bear has no shield; canBlock = false); FeralAttackPower is priced
+-- (swapped vs the warrior sheet).
+-- REFUSED (6): the three weapon words (A7(d)), ExpertiseRating (no sourced
+-- conversion), Haste (no melee-haste term; the 2.5 s swing is a constant),
+-- SpellPenetration; unknown -> refused.
+local BEAR_PRICED_WORDS = {
+  Strength = true, Agility = true, AttackPower = true, FeralAttackPower = true,
+  Hit = true, Crit = true, Expertise = true,
+}
+local BEAR_PRICED_ORDER = {
+  "Strength", "Agility", "AttackPower", "FeralAttackPower", "Hit", "Crit", "Expertise",
+}
+
+local BEAR_ZERO_WORDS = {
+  Stamina = true, Armor = true, BonusArmor = true,
+  Intellect = true, Spirit = true, MP5 = true, HP5 = true,
+  SpellPower = true, HolyPower = true, SpellDamage = true, Healing = true,
+  Dodge = true, Parry = true, Block = true, BlockChance = true, Defense = true,
+  RangedAttackPower = true,
+  FirePower = true, FrostPower = true, ShadowPower = true,
+  NaturePower = true, ArcanePower = true, WandDps = true,
+  Herbalism = true, Mining = true, Skinning = true, Fishing = true,
+  Cooking = true, FirstAid = true, Enchanting = true, Alchemy = true,
+  Blacksmithing = true, Leatherworking = true, Tailoring = true,
+  Engineering = true,
+  HolyResistance = true, FireResistance = true, NatureResistance = true,
+  FrostResistance = true, ShadowResistance = true, ArcaneResistance = true,
+}
+local BEAR_ZERO_ORDER = {
+  "Stamina", "Armor", "BonusArmor",
+  "Intellect", "Spirit", "MP5", "HP5",
+  "SpellPower", "HolyPower", "SpellDamage", "Healing",
+  "Dodge", "Parry", "Block", "BlockChance", "Defense",
+  "RangedAttackPower",
+  "FirePower", "FrostPower", "ShadowPower", "NaturePower", "ArcanePower",
+  "WandDps",
+  "Herbalism", "Mining", "Skinning", "Fishing", "Cooking", "FirstAid",
+  "Enchanting", "Alchemy", "Blacksmithing", "Leatherworking", "Tailoring",
+  "Engineering",
+  "HolyResistance", "FireResistance", "NatureResistance", "FrostResistance",
+  "ShadowResistance", "ArcaneResistance",
+}
+
+local BEAR_REFUSED_WORDS = {
+  WeaponDps = true, WeaponSpeed = true, WeaponSkill = true,
+  ExpertiseRating = true, Haste = true, SpellPenetration = true,
+}
+local BEAR_REFUSED_ORDER = {
+  "WeaponDps", "WeaponSpeed", "WeaponSkill",
+  "ExpertiseRating", "Haste", "SpellPenetration",
+}
+
+T.BEAR_PRICED_ORDER = BEAR_PRICED_ORDER
+T.BEAR_ZERO_ORDER = BEAR_ZERO_ORDER
+T.BEAR_REFUSED_ORDER = BEAR_REFUSED_ORDER
+
+local function bearWordClass(word)
+  if type(word) ~= "string" then return nil end
+  if BEAR_PRICED_WORDS[word] then return "priced" end
+  if BEAR_ZERO_WORDS[word] then return "zero" end
+  if BEAR_REFUSED_WORDS[word] then return "refused" end
+  return "refused" -- unknown word: fail closed, never a silent zero
+end
+
+-- The bear delta (design §5.1): dAP = 2*dStr + dAttackPower + dFeralAttackPower;
+-- Agility adds no AP for a bear (the 1 AP/Agi conversion is Cat Form only).
+local function bearDelta(cand, eq, word)
+  return (num(cand[word]) and cand[word] or 0) - (num(eq[word]) and eq[word] or 0)
+end
+
+local function buildBearDelta(cand, eq)
+  local dStr = bearDelta(cand, eq, "Strength")
+  return {
+    dStr = dStr,
+    dAgi = bearDelta(cand, eq, "Agility"),
+    dAP = 2 * dStr + bearDelta(cand, eq, "AttackPower") + bearDelta(cand, eq, "FeralAttackPower"),
+    dHitRating = bearDelta(cand, eq, "Hit"),
+    dCritRating = bearDelta(cand, eq, "Crit"),
+    dExp = bearDelta(cand, eq, "Expertise"),
+  }
+end
+local ZERO_BEAR_DELTA = {
+  dStr = 0, dAgi = 0, dAP = 0, dHitRating = 0, dCritRating = 0, dExp = 0,
+}
+
+local function checkBearPair(cand, eq, top, spec)
+  local moved, pricedMove, unpriced = false, false, nil
+  local seen = {}
+  for _, side in ipairs({ cand, eq }) do
+    for word in pairs(side) do
+      if type(word) == "string" and not seen[word] then
+        seen[word] = true
+        local cv = num(cand[word]) and cand[word] or 0
+        local ev = num(eq[word]) and eq[word] or 0
+        if cv ~= ev then
+          moved = true
+          local cls = bearWordClass(word)
+          if cls == "priced" then
+            pricedMove = true
+          elseif cls == "refused" then
+            unpriced = unpriced or word
+          end
+        end
+      end
+    end
+  end
+  if not moved then
+    return nil, false, "moves_nothing", "the pair moves nothing: there is no trade to arbitrate"
+  end
+  if unpriced ~= nil then
+    return nil, false, "moves_unpriced",
+      "the pair moves " .. unpriced .. ", which the tank threat model does not price"
+  end
+  return true, pricedMove, nil, nil
+end
+
+-- Design §7 item 18: Demoralizing Roar's true client rank ladder — the five
+-- ranks' threat effect 8/16/26/34/42 plus 0.8 per level, at the highest rank
+-- learned by the bracket's top level (rank learn levels 10/20/32/42/52).
+local BEAR_ROAR_LADDER = {
+  { learn = 10, flat = 8 },
+  { learn = 20, flat = 16 },
+  { learn = 32, flat = 26 },
+  { learn = 42, flat = 34 },
+  { learn = 52, flat = 42 },
+}
+local function bearRoarLadder(top)
+  local best = BEAR_ROAR_LADDER[1].flat
+  for _, r in ipairs(BEAR_ROAR_LADDER) do
+    if top >= r.learn then best = r.flat end
+  end
+  return best + 0.8 * top
+end
+
+-- ── Bear core calculator (design §5.1) ───────────────────────────────────────
+-- Threat = SUM_a rate_a x hitAvoid_a x [ mult_a x dmg_a x crit_a + flat_a ] x form
+-- dmg_a  = base_a + kAP_a x AP + weaponM_a x swing
+-- swing  = (weaponDps + AP / 14) x 2.5
+-- The form multiplier applies to ALL threat (damage and flat); flat threat is
+-- NOT crit-multiplied and an ability's own multiplier is on damage only.
+local function computeBearThreat(snap, sheet, ctx, d, p)
+  p = p or {}
+  d = d or ZERO_BEAR_DELTA
+  local tal = sheet.talentProfile or {}
+  local top = sheet.top
+  local formSpeed = sheet.formSpeed or T.BEAR_FORM_SPEED
+  if not num(formSpeed) or formSpeed <= 0 then return nil end
+
+  local form = p.formMult or sheet.formMult or T.BEAR_FORM_MULT
+  local critMult = p.critMult or sheet.critMult or T.BEAR_CRIT_MULT
+  if critMult < 1 then critMult = 1 end
+  local agiPerCrit = (sheet.agiPerCrit or T.BEAR_AGI_PER_CRIT60) * (p.agiCritScale or 1)
+  if not num(agiPerCrit) or agiPerCrit <= 0 then agiPerCrit = 1 end
+
+  local ap = (snap.attackPower or (2 * (snap.strength or 0))) + (d.dAP or 0)
+  if ap < 0 then ap = 0 end
+  local mainDPS = (snap.weaponDps or sheet.reference.weaponDps or 0)
+    + (ap / 14) * (p.apWeight or 1.0)
+  local swing = mainDPS * formSpeed * (p.weaponScale or 1.0)
+
+  local crit = (snap.crit or 0) + ((d.dCritRating or 0) / T.CRIT_RATING_PER_PCT)
+    + ((d.dAgi or 0) / agiPerCrit)
+  if crit < 0 then crit = 0 elseif crit > 100 then crit = 100 end
+
+  local hit = (snap.hit or 0) + ((d.dHitRating or 0) / T.HIT_RATING_PER_PCT)
+    + (p.hitExtra or 0)
+  if hit < 0 then hit = 0 end
+
+  local exp = (snap.expertise or 0) + (d.dExp or 0)
+  if exp < 0 then exp = 0 end
+
+  local avoidScale = p.avoidScale or 1
+  local miss = ctx.miss + (p.missExtra or 0) - hit
+  if miss < 0 then miss = 0 end
+  -- Expertise (the percent word) comes off target dodge AND parry; the
+  -- "dodge only" reading is the band perturbation expOnParry = false.
+  local dodge = ctx.dodge * avoidScale - exp
+  if dodge < 0 then dodge = 0 end
+  local parry = ctx.parry * avoidScale - ((p.expOnParry == false) and 0 or exp)
+  if parry < 0 then parry = 0 end
+  local block = ctx.block * avoidScale
+  if block < 0 then block = 0 end
+  local glance = ctx.glancing * (p.glanceScale or 1)
+
+  local land = 1 - (miss + dodge + parry + block) / 100
+  local special = land < 0 and 0 or land
+  local whiteRaw = land - glance * ctx.glancePenalty / 100
+  local white = whiteRaw < 0 and 0 or whiteRaw
+  local whiteCritCap = 100 - miss - dodge - parry - block - glance
+  if whiteCritCap < 0 then whiteCritCap = 0 end
+  local whiteCrit = crit < whiteCritCap and crit or whiteCritCap
+
+  local shared = T.CONTEXTS[ctx.key]
+  local spellCap = (shared and shared.hitCaps and shared.hitCaps.spell) or 0
+  if ctx.key == "dungeon" and p.spellDungeonCap then spellCap = p.spellDungeonCap end
+  local spellMiss = spellCap - hit
+  if spellMiss < 0 then spellMiss = 0 elseif spellMiss > 100 then spellMiss = 100 end
+  local spellHit = (100 - spellMiss) / 100
+
+  local maulRate = sheet.maulRate or math.min(T.BEAR_MAUL_RATE_CAP, 1 / formSpeed)
+  -- White swings and Maul move together (design §7 item 6): a Maul rate
+  -- perturbation also shrinks the swing pool Maul consumes.
+  if p.rateScale ~= nil and p.rateScale.maul ~= nil then
+    maulRate = maulRate * p.rateScale.maul
+  end
+  local lacerateUp = (tal.lacerate or 0) > 0 and top >= 25
+  local savageFury = tal.savageFury or 0
+  local feralInstinct = tal.feralInstinct or 0
+  local rendAndTear = tal.rendAndTear or 0
+
+  local total, terms = 0, {}
+  for _, a in ipairs(sheet.abilities) do
+    if top >= (a.unlockTop or 1)
+      and (a.talent == nil or (tal[a.talent] or 0) > 0) then
+      local id = a.id
+      local rate
+      if a.rateKind == "white" then
+        rate = 1 / formSpeed - maulRate
+        if p.rateScale ~= nil and p.rateScale[id] ~= nil then
+          rate = rate * p.rateScale[id]
+        end
+      elseif a.rateKind == "maul" then
+        rate = maulRate
+      else
+        rate = a.rate or 0
+        if p.rateScale ~= nil and p.rateScale[id] ~= nil then
+          rate = rate * p.rateScale[id]
+        end
+      end
+
+      local base = a.base or 0
+      if p.baseScale ~= nil and p.baseScale[id] ~= nil then
+        base = base * p.baseScale[id]
+      end
+      local flat = a.flat or 0
+      if p.flatScale ~= nil and p.flatScale[id] ~= nil then
+        flat = flat * p.flatScale[id]
+      end
+      if id == "faerie_fire" and p.ffFlat2Level then flat = 2 * top end
+      if id == "demoralizing_roar" and p.roarRankLadder then flat = bearRoarLadder(top) end
+      local kAP = a.kAP or 0
+      if p.kAPScale ~= nil and p.kAPScale[id] ~= nil then
+        kAP = kAP * p.kAPScale[id]
+      end
+      local wm = a.weaponM or 0
+      if p.weaponMScale ~= nil and p.weaponMScale[id] ~= nil then
+        wm = wm * p.weaponMScale[id]
+      end
+
+      local dmg = base + kAP * ap + wm * swing
+      if a.savageFury then dmg = dmg * (1 + 0.05 * savageFury) end
+      if a.feralInstinct then dmg = dmg * (1 + 0.10 * feralInstinct) end
+      if a.rendAndTear and lacerateUp then dmg = dmg * (1 + 0.03 * rendAndTear) end
+
+      local mult = a.mult or 1.0
+      if p.multScale ~= nil and p.multScale[id] ~= nil then
+        mult = mult * p.multScale[id]
+      end
+
+      local canCrit = a.crit
+      if id == "lacerate_bleed" and p.bleedCritOff == false then canCrit = true end
+      local critF = 1.0
+      if canCrit then
+        local cpct = (a.rateKind == "white") and whiteCrit or crit
+        critF = 1 + (cpct / 100) * (critMult - 1.0)
+      end
+
+      local factor = 1.0
+      if a.hitType == "spell" then
+        factor = spellHit
+      elseif a.hitType == "melee" then
+        factor = (a.rateKind == "white") and white or special
+      end
+
+      local contrib = rate * factor * (mult * dmg * critF + flat) * form
+      if not num(contrib) or contrib < 0 then contrib = 0 end
+      total = total + contrib
+      terms[id] = contrib
+    end
+  end
+  if not num(total) or total <= 0 then return nil end
+  return total, terms
+end
+
+-- ── Bear band: perturb the declared sheet (design §7) ──────────────────────
+T.BEAR_PERTURB = {
+  coeff = 0.25,     -- kAP / weapon / multiplier coefficients +-25%
+  base = 0.15,      -- every rank base +-15%
+  flat = 0.15,      -- every declared flat +-15%
+  critMult = 0.20,  -- critMult +-0.2
+  uptime = 0.25,    -- every rotation rate +-25%
+  avoid = 0.25,     -- target avoidance table +-25%
+  glance = 0.25,    -- glancing penalty +-25%
+  form = 0.15,      -- bear form threat multiplier 2.15 +-15%
+  agiCrit = 0.30,   -- sub-60 Agi->crit level scaling +-30%
+  apConv = 0.10,    -- 14 AP = 1 DPS +-10%
+}
+
+local function buildBearPerturbations(sheet, ctx)
+  local P = T.BEAR_PERTURB
+  local out = {}
+  local function add(name, p) out[#out + 1] = { name = name, p = p } end
+  local top = sheet.top
+  local hasLacerate, hasPrimal = false, false
+  for _, a in ipairs(sheet.abilities) do
+    if a.id == "lacerate_hit" then hasLacerate = true end
+    if a.id == "primal_bite" then hasPrimal = true end
+  end
+  for _, a in ipairs(sheet.abilities) do
+    local id = a.id
+    if (a.flat or 0) > 0 then
+      add("flat threat " .. id .. " +15%", { flatScale = { [id] = 1 + P.flat } })
+      add("flat threat " .. id .. " -15%", { flatScale = { [id] = 1 - P.flat } })
+    end
+    if (a.base or 0) > 0 then
+      add("damage " .. id .. " +15%", { baseScale = { [id] = 1 + P.base } })
+      add("damage " .. id .. " -15%", { baseScale = { [id] = 1 - P.base } })
+    end
+    if (a.kAP or 0) > 0 then
+      add("AP damage coefficient " .. id .. " +25%", { kAPScale = { [id] = 1 + P.coeff } })
+      add("AP damage coefficient " .. id .. " -25%", { kAPScale = { [id] = 1 - P.coeff } })
+    end
+    if (a.weaponM or 0) > 0 then
+      add("weapon term " .. id .. " +25%", { weaponMScale = { [id] = 1 + P.coeff } })
+      add("weapon term " .. id .. " -25%", { weaponMScale = { [id] = 1 - P.coeff } })
+    end
+    if (a.mult or 1.0) ~= 1.0 then
+      add("threat multiplier " .. id .. " +25%", { multScale = { [id] = 1 + P.coeff } })
+      add("threat multiplier " .. id .. " -25%", { multScale = { [id] = 1 - P.coeff } })
+    end
+    -- A lacerate hit and its bleed share one cast (one rate, 1/3 s^-1): one
+    -- pair of rate items moves both. Swipe is rate 0 (AoE only).
+    if (a.rateKind == "white" or a.rateKind == "maul" or (a.rate or 0) > 0)
+      and not a.laceratePair then
+      if a.rateKind == "white" then
+        -- "white and Maul move together" (design §7 item 6).
+        add("rotation rate white +25%", { rateScale = { white = 1 + P.uptime, maul = 1 + P.uptime } })
+        add("rotation rate white -25%", { rateScale = { white = 1 - P.uptime, maul = 1 - P.uptime } })
+      else
+        add("rotation rate " .. id .. " +25%", { rateScale = { [id] = 1 + P.uptime } })
+        add("rotation rate " .. id .. " -25%", { rateScale = { [id] = 1 - P.uptime } })
+      end
+    end
+  end
+  if hasLacerate then
+    add("rotation rate lacerate +25%",
+      { rateScale = { lacerate_hit = 1 + P.uptime, lacerate_bleed = 1 + P.uptime } })
+    add("rotation rate lacerate -25%",
+      { rateScale = { lacerate_hit = 1 - P.uptime, lacerate_bleed = 1 - P.uptime } })
+  end
+  add("AP->DPS conversion +10% (14 AP = 1 DPS)", { apWeight = 1 + P.apConv })
+  add("AP->DPS conversion -10% (14 AP = 1 DPS)", { apWeight = 1 - P.apConv })
+  add("crit multiplier +0.2", { critMult = (sheet.critMult or T.BEAR_CRIT_MULT) + P.critMult })
+  add("crit multiplier -0.2", { critMult = (sheet.critMult or T.BEAR_CRIT_MULT) - P.critMult })
+  add("bear form threat multiplier +15%",
+    { formMult = (sheet.formMult or T.BEAR_FORM_MULT) * (1 + P.form) })
+  add("bear form threat multiplier -15%",
+    { formMult = (sheet.formMult or T.BEAR_FORM_MULT) * (1 - P.form) })
+  add("bear form threat multiplier 1.50 (Oct 8 value)", { formMult = T.BEAR_FORM_ALTERNATIVES[1] })
+  add("bear form threat multiplier 1.30 (Classic value)", { formMult = T.BEAR_FORM_ALTERNATIVES[2] })
+  add("target avoidance +25%", { avoidScale = 1 + P.avoid })
+  add("target avoidance -25%", { avoidScale = 1 - P.avoid })
+  add("glancing penalty +25%", { glanceScale = 1 + P.glance })
+  add("glancing penalty -25%", { glanceScale = 1 - P.glance })
+  -- Pending-measurement alternatives (design §7 items 13-20). The static
+  -- alternatives stay in every bracket's list (they produce a zero spread
+  -- when their row is not unlocked); the Lacerate and Primal Bite blocks are
+  -- only carried where the talent row exists.
+  add("Maul threat multiplier 1.75 (pre-Dec 4)", { multScale = { maul = 1.75 / 1.2 } })
+  if hasLacerate then
+    add("Lacerate hit threat multiplier 3.33 (pre-Dec 4)",
+      { multScale = { lacerate_hit = 3.33 / 1.5 } })
+    add("Lacerate bleed threat multiplier 3.33 (pre-Dec 4)",
+      { multScale = { lacerate_bleed = 3.33 / 2.3 } })
+    add("Lacerate direct hit = 100% form swing (no stack share)",
+      { weaponMScale = { lacerate_hit = 1.0 / 0.40 } })
+    add("Lacerate direct hit = 0 weapon damage",
+      { weaponMScale = { lacerate_hit = 0.0 } })
+  end
+  if hasPrimal then
+    add("Primal Bite threat multiplier 3.0 (pre-Dec 4)",
+      { multScale = { primal_bite = 3.0 / 2.1 } })
+  end
+  add("Faerie Fire flat = 2 x level (120 at 60)", { ffFlat2Level = true })
+  add("Demoralizing Roar flat on the client rank ladder", { roarRankLadder = true })
+  add("expertise reduces dodge only", { expOnParry = false })
+  add("Lacerate bleed ticks can crit", { bleedCritOff = false })
+  -- Design §7 item 21: the Classic +3 hit suppression (9% melee cap) is a
+  -- RAID-only alternative and is absent from the leveling/dungeon lists.
+  if ctx.key == "raid" then
+    local extra = 9 - ctx.miss
+    if extra > 0 then
+      add("melee hit cap 9% (1% suppression)", { missExtra = extra })
+    end
+  end
+  -- Design §7 item 22: the level/60 Agility->crit law away from 60.
+  if top < 60 then
+    add("Agi->crit level scaling +30%", { agiCritScale = 1 + P.agiCrit })
+    add("Agi->crit level scaling -30%", { agiCritScale = 1 - P.agiCrit })
+  end
+  -- Design §7 item 23: the shared paladin dungeon spell-hit segment
+  -- (Faerie Fire's spell hit), dungeon only.
+  if ctx.key == "dungeon" then
+    add("dungeon spell-hit cap 6%", { spellDungeonCap = 6 })
+  end
+  return out
+end
+
+local function evaluateBearContext(snap, sheet, ctx, d, perturbList)
+  local c0, cp = computeBearThreat(snap, sheet, ctx, d, nil)
+  local e0, ep = computeBearThreat(snap, sheet, ctx, ZERO_BEAR_DELTA, nil)
+  if c0 == nil or e0 == nil then return nil, "no_output" end
+  local margin = (c0 - e0) / e0
+  if not num(margin) then return nil, "no_output" end
+
+  local band, worst, produced = 0, nil, 0
+  local items = perturbList or buildBearPerturbations(sheet, ctx)
+  for _, item in ipairs(items) do
+    local c = computeBearThreat(snap, sheet, ctx, d, item.p)
+    local e = computeBearThreat(snap, sheet, ctx, ZERO_BEAR_DELTA, item.p)
+    if c ~= nil and e ~= nil and e > 0 then
+      local m = (c - e) / e
+      local spread = math.abs(m - margin)
+      produced = produced + 1
+      if spread > band then band, worst = spread, item.name end
+    end
+  end
+  -- No perturbation produced a spread: refuse, never default to a fixed band.
+  if produced == 0 then return nil, "no_band" end
+
+  local state = "neu"
+  if margin > math.max(band, T.FLOOR) then
+    state = "pos"
+  elseif margin < -band then
+    state = "neg"
+  end
+  return {
+    context = ctx.key,
+    margin = margin,
+    band = band,
+    bandSource = worst,
+    state = state,
+    threatCand = c0,
+    threatEq = e0,
+    cp = cp,
+    ep = ep,
+  }
+end
+-- Exported for the spec's band-refusal path (optional perturbation list:
+-- produced == 0 -> no_band is otherwise unreachable with the declared list).
+T.evaluateBearContext = evaluateBearContext
+
+local function validBearSheet(sheet)
+  if type(sheet) ~= "table" then return false end
+  if sheet.kit ~= "prot_bear" then return false end
+  if sheet.declared ~= true then return false end
+  if type(sheet.stamp) ~= "table" or type(sheet.talentProfile) ~= "table" then return false end
+  if type(sheet.abilities) ~= "table" or #sheet.abilities == 0 then return false end
+  local ref = sheet.reference
+  if type(ref) ~= "table" then return false end
+  for _, f in ipairs({ "strength", "agility", "crit", "hit", "expertise",
+    "weaponDps", "formSpeed", "agiPerCrit" }) do
+    if not num(ref[f]) then return false end
+  end
+  return true
+end
+
+local function bearReferenceSnapshot(sheet)
+  local ref = sheet.reference
+  return {
+    strength = ref.strength,
+    agility = ref.agility,
+    attackPower = ref.attackPower,
+    weaponDps = ref.weaponDps,
+    crit = ref.crit,
+    hit = ref.hit,
+    expertise = ref.expertise,
+    level = sheet.top,
+  }
+end
+
+-- ── Bear totals screen (design §9.3) ────────────────────────────────────────
+-- No totals.tank dependency: the bear threat axis reads no block value and no
+-- parry/block (a bear has neither); the form speed is the 2.5 s sheet constant.
+local function resolveBearTotals(spec, totals, sheet)
+  if type(totals) ~= "table" then
+    return nil, "no totals: the model needs the character's own numbers", "no_totals"
+  end
+  if totals.secret == true then
+    return nil, "totals are secret: the client would not hand them over", "secret_totals"
+  end
+  local ref = sheet.reference
+  local ts = type(totals.threat) == "table" and totals.threat or nil
+  local snap
+  if ts ~= nil then
+    snap = {
+      attackPower = ts.attackPower,
+      weaponDps = ts.weaponDps,
+      crit = ts.crit,
+      hit = ts.hit,
+      expertise = ts.expertise,
+      strength = (ts.strength ~= nil and ts.strength)
+        or (type(totals.stats) == "table" and totals.stats.Strength or nil),
+      agility = (ts.agility ~= nil and ts.agility)
+        or (type(totals.stats) == "table" and totals.stats.Agility or nil),
+      level = (ts.level ~= nil and ts.level) or totals.level,
+    }
+  else
+    local live = T.ReadTotals(spec)
+    if type(live) ~= "table" then
+      return nil, "threat totals are incomplete: attack power, weapon and crit are required",
+        "incomplete_totals"
+    end
+    local stats = type(totals.stats) == "table" and totals.stats or {}
+    snap = {
+      attackPower = live.attackPower,
+      weaponDps = live.weaponDps,
+      crit = live.crit,
+      hit = live.hit,
+      expertise = live.expertise,
+      strength = stats.Strength,
+      agility = stats.Agility,
+      level = (num(totals.level) and totals.level) or live.level,
+    }
+  end
+
+  -- Secret screen over every numeric pool (before any validation/default).
+  for _, k in ipairs({ "attackPower", "weaponDps", "crit", "hit", "expertise",
+    "strength", "agility" }) do
+    if safeIsSecret(snap[k]) then
+      return nil, "totals are secret: the client would not hand them over", "secret_totals"
+    end
+  end
+
+  if snap.strength == nil then snap.strength = ref.strength
+  elseif not num(snap.strength) then
+    return nil, "threat totals are incomplete: strength is not a number", "incomplete_totals"
+  end
+  if snap.agility == nil then snap.agility = ref.agility
+  elseif not num(snap.agility) then
+    return nil, "threat totals are incomplete: agility is not a number", "incomplete_totals"
+  end
+  -- attackPower is required in a caller-injected snapshot (design §9.3 step 2,
+  -- AC6: "missing attackPower -> incomplete_totals"); the live path takes it
+  -- from ReadTotals and falls back to 2 x strength only if absent there.
+  if ts == nil and snap.attackPower == nil then snap.attackPower = 2 * snap.strength end
+  if not num(snap.attackPower) or snap.attackPower < 0 then
+    return nil, "threat totals are incomplete: attack power is not a number", "incomplete_totals"
+  end
+  if not num(snap.crit) or snap.crit < 0 then
+    return nil, "threat totals are incomplete: crit is not a number", "incomplete_totals"
+  end
+  -- Weapon: an ABSENT read falls back to the declared reference weapon; a
+  -- present value that is not > 0 is incomplete (never the paper-doll DPS).
+  if snap.weaponDps == nil then
+    snap.weaponDps = ref.weaponDps
+  elseif not num(snap.weaponDps) or snap.weaponDps <= 0 then
+    return nil, "threat totals are incomplete: weapon damage per second is not a number",
+      "incomplete_totals"
+  end
+  if snap.hit == nil then
+    snap.hit = 0
+  elseif not num(snap.hit) then
+    return nil, "threat totals are incomplete: hit is not a number", "incomplete_totals"
+  end
+  if snap.expertise == nil then
+    snap.expertise = 0
+  elseif not num(snap.expertise) then
+    return nil, "threat totals are incomplete: expertise is not a number", "incomplete_totals"
+  end
+  if snap.level == nil then snap.level = sheet.top
+  elseif not num(snap.level) then
+    return nil, "threat totals are incomplete: level is not a number", "incomplete_totals"
+  end
+  return snap, nil, nil
+end
+
 -- ── Word classification (design §3) ─────────────────────────────────────────
 local PRICED_WORDS = {
   SpellPower = true, HolyPower = true, SpellDamage = true, Healing = true,
@@ -1573,11 +2495,15 @@ end
 --- the bracket's top level is what `classifyWord` reads (Spirit/MP5 below 20).
 function T.wordClass(word, level, spec)
   if type(word) ~= "string" then return nil end
-  -- Optional third argument (design D10): a warrior tank spec classifies
-  -- against the warrior sheet; absent or non-warrior keeps the paladin answer.
+  -- Optional third argument (design D10): a warrior or bear tank spec
+  -- classifies against that kit's sheet; absent or non-tank (paladin) keeps
+  -- the paladin answer.
   local prof = resolveProfile(spec)
   if prof ~= nil and prof.kit == "prot_warrior" then
     return warriorWordClass(word)
+  end
+  if prof ~= nil and prof.kit == "prot_bear" then
+    return bearWordClass(word)
   end
   local lv = num(level) and level or 60
   local sheet = T.SHEETS[T.bracketFor(lv)]
@@ -2013,6 +2939,17 @@ function T.perturbationNames(bracketKey, contextKey, spec)
     end
     return wnames
   end
+  if prof ~= nil and prof.kit == "prot_bear" then
+    local bsheet = T.BEAR_SHEETS[bracketKey]
+    if not validBearSheet(bsheet) then return nil end
+    local bctx = T.BEAR_CONTEXTS[contextKey or "dungeon"]
+    if bctx == nil then return nil end
+    local bnames = {}
+    for _, item in ipairs(buildBearPerturbations(bsheet, bctx)) do
+      bnames[#bnames + 1] = item.name
+    end
+    return bnames
+  end
   local sheet = T.SHEETS[bracketKey]
   if not validSheet(sheet) then return nil end
   local ctx = T.CONTEXTS[contextKey or "dungeon"]
@@ -2129,6 +3066,82 @@ function T.judge(candStats, eqStats, spec, totals)
       terms = wverdict.cp,
       zeroTerms = wverdict.ep,
       pricedMove = wPriced == true,
+    }
+  end
+
+  -- BEAR kit branch (design D1/D11/D12): the declared bear sheet, its totals
+  -- screen (no totals.tank), its word classes and its band perturbations.
+  if prof.kit == "prot_bear" then
+    local blevel = nil
+    if type(totals) == "table" and num(totals.level) then blevel = totals.level end
+    if blevel == nil and type(spec) == "table" and num(spec.level) then blevel = spec.level end
+    if blevel == nil then blevel = 60 end
+    local bbracket = T.bracketFor(blevel)
+    local bsheet = bbracket and T.BEAR_SHEETS[bbracket] or nil
+    if not validBearSheet(bsheet) then
+      return nil, "threat sheet for level " .. tostring(blevel)
+        .. " is undeclared: the model cannot produce a band", "no_band"
+    end
+
+    local bsnap, btWhy, btCause = resolveBearTotals(spec, totals, bsheet)
+    if bsnap == nil then return nil, btWhy, btCause end
+
+    local bcand = type(candStats) == "table" and candStats or {}
+    local beq = type(eqStats) == "table" and eqStats or {}
+    local bOk, bPriced, bCause, bWhy = checkBearPair(bcand, beq, bsheet.top, spec)
+    if not bOk then return nil, bWhy, bCause end
+
+    local bd = buildBearDelta(bcand, beq)
+    local bctxKey = (type(spec) == "table" and type(spec.context) == "string"
+      and T.BEAR_CONTEXTS[spec.context]) and spec.context or "leveling"
+    local bctx = T.BEAR_CONTEXTS[bctxKey]
+    local bverdict, bwhy = evaluateBearContext(bsnap, bsheet, bctx, bd)
+    if bverdict == nil then
+      if bwhy == "no_band" then
+        return nil, "the threat sheet cannot produce a band: refusing rather than defaulting to a fixed band",
+          "no_band"
+      end
+      return nil, "the threat model could not produce a positive output", "no_output"
+    end
+
+    local bByContext = {}
+    for _, key in ipairs(T.CONTEXT_ORDER) do
+      local v = (key == bctxKey) and bverdict
+        or evaluateBearContext(bsnap, bsheet, T.BEAR_CONTEXTS[key], bd)
+      if v ~= nil then
+        bByContext[key] = {
+          context = v.context,
+          margin = v.margin,
+          band = v.band,
+          bandSource = v.bandSource,
+          state = v.state,
+        }
+      end
+    end
+
+    local bDriving = bPriced and drivingTerm(bsheet, bverdict.cp, bverdict.ep) or "none"
+    local bReason = formatReason(bverdict, bctx, bDriving)
+    return {
+      model = "threat",
+      kit = "prot_bear",
+      state = bverdict.state,
+      margin = bverdict.margin,
+      band = bverdict.band,
+      bandSource = bverdict.bandSource,
+      reason = bReason,
+      driving = bDriving,
+      context = bctxKey,
+      bracket = bsheet.key,
+      level = bsheet.top,
+      byContext = bByContext,
+      unit = T.UNIT,
+      stamp = bsheet.stamp,
+      talentProfile = bsheet.talentProfile,
+      threatCand = bverdict.threatCand,
+      threatEq = bverdict.threatEq,
+      terms = bverdict.cp,
+      zeroTerms = bverdict.ep,
+      pricedMove = bPriced == true,
     }
   end
 
@@ -2253,6 +3266,44 @@ function T.weightTable(bracketKey, spec)
       wout.contexts[key] = wrow
     end
     return wout
+  end
+  if prof ~= nil and prof.kit == "prot_bear" then
+    local bsheet = T.BEAR_SHEETS[bracketKey]
+    if not validBearSheet(bsheet) then
+      return nil, "threat sheet for bracket " .. tostring(bracketKey)
+        .. " is undeclared: the model cannot produce weights", "no_band"
+    end
+    local bsnap = bearReferenceSnapshot(bsheet)
+    local bout = {
+      kit = "prot_bear",
+      bracket = bsheet.key,
+      level = bsheet.top,
+      unit = T.UNIT,
+      stamp = T.BEAR_STAMP,
+      talentProfile = bsheet.talentProfile,
+      contexts = {},
+      zero = {},
+      refused = {},
+    }
+    for _, word in ipairs(BEAR_ZERO_ORDER) do bout.zero[word] = 0 end
+    for _, word in ipairs(BEAR_REFUSED_ORDER) do bout.refused[word] = true end
+    for _, key in ipairs(T.CONTEXT_ORDER) do
+      local bctx = T.BEAR_CONTEXTS[key]
+      local brow = {}
+      local be0 = computeBearThreat(bsnap, bsheet, bctx, ZERO_BEAR_DELTA, nil)
+      for _, word in ipairs(BEAR_PRICED_ORDER) do
+        local bd = buildBearDelta({ [word] = 1 }, {})
+        local bc0 = computeBearThreat(bsnap, bsheet, bctx, bd, nil)
+        if bc0 ~= nil and be0 ~= nil and be0 > 0 then
+          brow[word] = (bc0 - be0) / be0
+        else
+          brow[word] = 0
+        end
+      end
+      for word in pairs(bout.zero) do brow[word] = 0 end
+      bout.contexts[key] = brow
+    end
+    return bout
   end
   local sheet = T.SHEETS[bracketKey]
   if not validSheet(sheet) then
