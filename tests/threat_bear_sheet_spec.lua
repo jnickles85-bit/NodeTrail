@@ -53,8 +53,10 @@
 --            GetCritChance (not GetSpellCritChance); no weaponSpeed and no
 --            totals.tank; missing weapon -> reference weapon, never
 --            paper-doll DPS; paladin TankAuthority.decide parity.
---   J.  AC10 No shipped verdict moves: TA.owns(DRUID/*) false, T.ENABLED
---            false, not on Verdict.models, V.evaluate unchanged.
+--   J.  AC10 No shipped verdict moves: T.ENABLED false, not on Verdict.models,
+--            V.evaluate unchanged; TA.owns(DRUID/*) is TRUE since the tank
+--            authority took the five keys (t_48df0c04) — class first, so
+--            PALADIN.feral_bear stays false and WARRIOR.prot is true too.
 --   K.  AC11 The P1 handshake: T.wordClass(w, 49, bearSpec) lines up with
 --            P1's survival table (6/29/16/3): the 16-word unmeasured list
 --            drops Hit/Crit/Expertise leaving the §8.3 13-word tail; Tank.lua
@@ -1343,15 +1345,17 @@ check(beforeVerdict == afterVerdict and beforeReason == afterReason,
   "J. a real V.evaluate answer is identical before/after loading Threat ("
     .. tostring(beforeVerdict) .. ")")
 for _, k in ipairs({ "feral_bear", "feral_bear_offensive" }) do
-  check(TA.owns({ class = "DRUID", weightsKey = k, level = 48 }, "Chest") == false,
-    "J. TA.owns(DRUID." .. k .. ") is still false (tank-rest-2 owns the keys)")
-  check(TA.owns({ class = "DRUID", weightsKey = k, level = 48 }, "Shoulder") == false,
-    "J. TA.owns(DRUID." .. k .. ", Shoulder) is still false")
+  check(TA.owns({ class = "DRUID", weightsKey = k, level = 48 }, "Chest") == true,
+    "J. TA.owns(DRUID." .. k .. ") is true — the sheet exists, the Tank authority owns the key (t_48df0c04)")
+  check(TA.owns({ class = "DRUID", weightsKey = k, level = 48 }, "Shoulder") == true,
+    "J. TA.owns(DRUID." .. k .. ", Shoulder) is true")
 end
 check(TA.owns({ class = "PALADIN", weightsKey = "prot", level = 48 }, "Chest") == true,
   "J. TA.owns(PALADIN.prot) is still true")
-check(TA.owns({ class = "WARRIOR", weightsKey = "prot", level = 48 }, "Chest") == false,
-  "J. TA.owns(WARRIOR.prot) is still false")
+check(TA.owns({ class = "WARRIOR", weightsKey = "prot", level = 48 }, "Chest") == true,
+  "J. TA.owns(WARRIOR.prot) is true — the warrior sheet landed (t_48df0c04)")
+check(TA.owns({ class = "PALADIN", weightsKey = "feral_bear", level = 48 }, "Chest") == false,
+  "J. TA.owns(PALADIN.feral_bear) is false — class first, the bear key is not a paladin key")
 
 -- ═══════════════════════════════════════════════════════════════════════════
 -- K. AC11 — the P1 handshake (Tank.lua untouched)

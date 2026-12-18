@@ -1615,22 +1615,30 @@ do
     "K. control: no A3 sentence (got " .. fmt(cv, cr) .. ")")
   check(u2V >= 1, "K. control (authority nil): modelVetoUpgrade runs on an UPGRADE (got " .. u2V .. ")")
 
-  -- A non-owned spec of the physical class family keeps the legacy seams live
-  -- (WARRIOR prot: not a physical profile; a TRADE_OFF ladder pair — Hit 1%
-  -- vs Crit 1% — still hands the pair to arbitrateModel).
+  -- Card t_48df0c04: WARRIOR prot is not a PHYSICAL profile, and the Tank
+  -- authority now owns it — so the physical authority leaves it alone, the
+  -- Tank authority owns the pair end to end, and the legacy physical seams
+  -- stay silent. Every shipped spec is owned by one authority now, so the
+  -- legacy arbitrateModel seam is reachable only with the owning authority
+  -- switched off: the control leg (Verdict.tankAuthority = nil) proves the
+  -- seam is still live on the WARRIOR prot pair.
   local protSpec = otherSpec("WARRIOR", "prot", "dungeon", { clientRole = "TANK" })
-  check(PA.owns(protSpec, "Shoulder") == false, "K. WARRIOR prot is not owned")
+  check(PA.owns(protSpec, "Shoulder") == false, "K. WARRIOR prot is not a physical profile")
   local PROT_HIT = { "A", "Plate", "400 Armor", "+10 Hit Rating" }
   local PROT_CRIT = { "B", "Plate", "400 Armor",
     "Equip: Improves your chance to get a critical strike by 1%." }
   local eA, eM, eV, ev, er = countSeamCalls(PROT_HIT, PROT_CRIT, protSpec, "Chest", base49())
-  local savedC = V.physicalAuthority
-  V.physicalAuthority = nil
+  check(eM == 0 and eV == 0,
+    "K. WARRIOR prot (Tank-owned): the physical legacy seams stay silent (got "
+      .. eM .. "/" .. eV .. ")")
+  local savedPy, savedTk = V.physicalAuthority, V.tankAuthority
+  V.tankAuthority = nil
   local ecA, ecM, ecV, ecv, ecr = countSeamCalls(PROT_HIT, PROT_CRIT, protSpec, "Chest", base49())
-  V.physicalAuthority = savedC
-  check(ev == ecv and er == ecr, "K. WARRIOR prot: byte-identical armed vs control (" .. fmt(ev, er) .. ")")
-  check(eM >= 1 and ecM >= 1, "K. WARRIOR prot: the legacy arbitrateModel seam is still live (got "
-    .. eM .. "/" .. ecM .. ")")
+  V.physicalAuthority, V.tankAuthority = savedPy, savedTk
+  check(ecM >= 1, "K. WARRIOR prot, owning authority off (control): the legacy arbitrateModel seam is still live (got "
+    .. ecM .. ")")
+  check(ecv == "TRADE_OFF", "K. WARRIOR prot, owning authority off: the ladder pair is a TRADE_OFF ("
+    .. fmt(ecv, ecr) .. ")")
 
   -- allow() still runs on the authority's answer: wrapping lowerArmorReason
   -- proves the hook passes the answer through the house material rule.
@@ -1756,8 +1764,12 @@ do
   check(line("elemental", "dungeon", {}, "SHAMAN") == "Weights: priority ladder · dungeon",
     "L. non-owned (SHAMAN elemental): the ladder (got "
       .. tostring(line("elemental", "dungeon", {}, "SHAMAN")) .. ")")
-  check(line("prot", "dungeon", {}, "WARRIOR") == "Weights: priority ladder · dungeon",
-    "L. non-owned (WARRIOR prot): the ladder (got " .. tostring(line("prot", "dungeon", {}, "WARRIOR")) .. ")")
+  check(line("prot", "dungeon", {}, "WARRIOR") == "Weights: level 45-49 · dungeon · posture Balanced",
+    "L. WARRIOR prot: the Tank authority owns it now (t_48df0c04) — bracket line + posture (got "
+      .. tostring(line("prot", "dungeon", {}, "WARRIOR")) .. ")")
+  check(line("arms", "dungeon", {}, "WARRIOR") == "Weights: level 45-49 · dungeon",
+    "L. WARRIOR arms: the Physical authority's bracket line, no posture (got "
+      .. tostring(line("arms", "dungeon", {}, "WARRIOR")) .. ")")
   check(line("fire", "dungeon", {}, "MAGE") == "Weights: priority ladder · dungeon",
     "L. non-owned (MAGE fire): the ladder (got " .. tostring(line("fire", "dungeon", {}, "MAGE")) .. ")")
   check(line("auto", "dungeon", {}, "WARRIOR") == "Weights: priority ladder · dungeon",
