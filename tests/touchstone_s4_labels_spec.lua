@@ -416,12 +416,23 @@ do
   local holyLine = weightsFor(PAL, "holy", "dungeon", "balanced")
   check(holyLine == "Weights: priority ladder · dungeon",
     "E. HOLY paladin: priority ladder (got " .. tostring(holyLine) .. ")")
-  -- WARRIOR prot cannot be driven through weightsLine() in this process (the
-  -- advisor caches the client's class token once, per character); pin the
-  -- pure read that turns the authority off for a WARRIOR prot spec instead.
+  -- Card t_48df0c04: WARRIOR prot is owned by the Tank authority now, so the
+  -- pure read answers the bracket form with the spec's own key (no posture
+  -- field on weightsFor). The weightsLine path for a WARRIOR is pinned with the
+  -- client class switched in touchstone_s3_tank_authority_rest_spec section B.
   local warSpec = { class = "WARRIOR", weightsKey = "prot", level = 48,
     context = "dungeon", role = "melee", clientRole = "TANK" }
-  check(TA.weightsFor(warSpec) == nil, "E. WARRIOR prot: authority declines (ladder decides)")
+  local warW = TA.weightsFor(warSpec)
+  check(type(warW) == "table" and warW.mode == "bracket" and warW.bracket == "45-49"
+      and warW.level == 48 and warW.weightsKey == "prot" and warW.posture == nil,
+    "E. WARRIOR prot: the Tank authority owns it now (t_48df0c04) — bracket, own key, no posture"
+      .. " (got " .. tostring(warW and warW.weightsKey) .. ")")
+  check(TA.weightsFor({ class = "WARRIOR", weightsKey = "arms", level = 48,
+      context = "dungeon", role = "melee", clientRole = "DAMAGER" }) == nil,
+    "E. WARRIOR arms: the Tank authority declines (a physical profile, ladder/tier line)")
+  check(TA.weightsFor({ class = "PALADIN", weightsKey = "feral_bear", level = 48,
+      context = "dungeon", role = "melee", clientRole = "TANK" }) == nil,
+    "E. PALADIN feral_bear: class-first — the bear key is not a paladin key, the authority declines")
   check(weightsFor(PAL, "prot", "dungeon", nil)
       == "Weights: level 45-49 · dungeon · posture Balanced",
     "E. absent posture reads as Balanced (got "

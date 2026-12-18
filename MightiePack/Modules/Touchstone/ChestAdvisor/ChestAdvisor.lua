@@ -1840,8 +1840,10 @@ ChestAdvisor.contextOptions = CONTEXTS
 
 -- ---- The player's tank posture (card t_794d4051, verdict core S2) -----------
 --
--- WHAT IT IS. How the two-axis Tank authority weighs a Protection paladin's
--- survival against their threat (design `2026-12-16-s2-tank-authority-design.md`
+-- WHAT IT IS. How the two-axis Tank authority weighs a tank's survival against
+-- their threat — every owned tank key (PALADIN / WARRIOR prot, prot_defensive,
+-- prot_offensive; DRUID feral_bear, feral_bear_offensive; card t_48df0c04)
+-- (design `2026-12-16-s2-tank-authority-design.md`
 -- §5; spec A1): `survival-first`, `balanced` (the default) or `threat-first`.
 -- The posture is READ by Models/TankAuthority.lua through the spec's
 -- `tankPosture` field; nothing else reads it.
@@ -11990,7 +11992,8 @@ local function cmdContext(msg)
 end
 
 -- /up posture — how the Tank authority weighs survival against threat for a
--- Protection paladin (card t_794d4051, S2, design §5). Bare prints the current
+-- tank profile (card t_794d4051, S2, design §5; every owned tank key since
+-- t_48df0c04). Bare prints the current
 -- posture and its one-line meaning; a word sets it, in any casing; anything
 -- else is REFUSED and nothing changes (the rejected word is quoted back and
 -- the three options are named).
@@ -12904,7 +12907,7 @@ local function dispatch(msg)
 		ok, out = cmdContext(trimmed)
 	elseif subword == "posture" then
 		-- t_794d4051 (S2): the Tank authority's posture (survival-first |
-		-- balanced | threat-first) for a Protection paladin.
+		-- balanced | threat-first) for every owned tank key (t_48df0c04).
 		ok, out = cmdPosture(trimmed)
 	elseif subword == "spec" then
 		ok, out = cmdSpec(trimmed)
