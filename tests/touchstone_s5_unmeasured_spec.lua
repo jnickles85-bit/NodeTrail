@@ -337,18 +337,29 @@ do
   check(tally.priced == 14 and tally.zero == 21 and tally.unmeasured == 16 and tally.refused == 3,
     ("A. L49 classes under the flag: priced 14 / zero 21 / unmeasured 16 / refused 3 (got %s/%s/%s/%s)")
       :format(tostring(tally.priced), tostring(tally.zero), tostring(tally.unmeasured), tostring(tally.refused)))
-  -- Profile wiring: the three PALADIN shield profiles only.
+  -- Profile wiring: the three PALADIN shield profiles; P1 (card t_37ba809b)
+  -- wired the three WARRIOR shield keys and the two DRUID bear keys to the
+  -- same UNMEASURED_SHIELD list (with their own zero table and no `sof`).
   for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
     local prof = T.SPEC_PROFILES.PALADIN and T.SPEC_PROFILES.PALADIN[key]
     check(type(prof) == "table" and type(prof.unmeasured) == "table"
         and prof.unmeasured == T.UNMEASURED_SHIELD,
       "A. PALADIN." .. key .. ".unmeasured is wired to UNMEASURED_SHIELD")
   end
-  local war = T.SPEC_PROFILES.WARRIOR and T.SPEC_PROFILES.WARRIOR.prot
-  check(type(war) == "table" and war.unmeasured == nil,
-    "A. WARRIOR.prot has no unmeasured column (out of scope)")
-  local bear = T.SPEC_PROFILES.DRUID and T.SPEC_PROFILES.DRUID.feral_bear
-  check(bear == nil or bear.unmeasured == nil, "A. DRUID feral_bear has no unmeasured column")
+  for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
+    local prof = T.SPEC_PROFILES.WARRIOR and T.SPEC_PROFILES.WARRIOR[key]
+    check(type(prof) == "table" and prof.unmeasured == T.UNMEASURED_SHIELD,
+      "A. WARRIOR." .. key .. ".unmeasured is wired to UNMEASURED_SHIELD (P1)")
+    check(type(prof) == "table" and prof.zero == T.ZERO_WARRIOR and prof.sof == nil,
+      "A. WARRIOR." .. key .. ".zero is ZERO_WARRIOR and prof.sof is nil (P1)")
+  end
+  for _, key in ipairs({ "feral_bear", "feral_bear_offensive" }) do
+    local prof = T.SPEC_PROFILES.DRUID and T.SPEC_PROFILES.DRUID[key]
+    check(type(prof) == "table" and prof.unmeasured == T.UNMEASURED_SHIELD,
+      "A. DRUID." .. key .. ".unmeasured is wired to UNMEASURED_SHIELD (P1)")
+    check(type(prof) == "table" and prof.zero == T.ZERO_BEAR and prof.sof == nil,
+      "A. DRUID." .. key .. ".zero is ZERO_BEAR and prof.sof is nil (P1)")
+  end
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -399,10 +410,20 @@ do
     "B. prot_defensive is wired (the flag is never passed for it by the authority)")
   check(T.wordClass("Intellect", specFor("dungeon", 49, nil, { weightsKey = "prot_offensive" }), 49, MODE) == "unmeasured",
     "B. prot_offensive is wired")
-  check(T.wordClass("Intellect", otherSpec("WARRIOR", "prot", 49, "melee", "TANK"), 49, MODE) == nil,
-    "B. WARRIOR prot: Intellect stays refused")
-  check(T.wordClass("Intellect", otherSpec("DRUID", "feral_bear", 49, "melee", "TANK"), 49, MODE) == nil,
-    "B. DRUID bear: Intellect stays refused")
+  -- P1 (card t_37ba809b): WARRIOR Intellect is a declared zero (no mana pool —
+  -- the warrior's resource is rage), which wins over the S5 list; a bear's
+  -- Intellect is unmeasured (the S5 list). Under { am1 = true } alone the
+  -- warrior's Intellect is still zero and the bear's stays refused.
+  check(T.wordClass("Intellect", otherSpec("WARRIOR", "prot", 49, "melee", "TANK"), 49, MODE) == "zero",
+    "B. WARRIOR prot: Intellect is a declared zero (P1)")
+  check(T.wordClass("Intellect", otherSpec("WARRIOR", "prot", 49, "melee", "TANK"), 49, { am1 = true }) == "zero",
+    "B. WARRIOR prot: Intellect is zero under { am1 } alone too (P1)")
+  check(T.wordClass("Intellect", otherSpec("WARRIOR", "prot", 49, "melee", "TANK"), 49, nil) == nil,
+    "B. WARRIOR prot: Intellect stays refused on the 4-arg path")
+  check(T.wordClass("Intellect", otherSpec("DRUID", "feral_bear", 49, "melee", "TANK"), 49, MODE) == "unmeasured",
+    "B. DRUID bear: Intellect is unmeasured under the flag (P1)")
+  check(T.wordClass("Intellect", otherSpec("DRUID", "feral_bear", 49, "melee", "TANK"), 49, { am1 = true }) == nil,
+    "B. DRUID bear: Intellect stays refused under { am1 } alone (P1)")
   check(T.wordClass("Intellect", nil, 49, MODE) == nil, "B. nil spec -> nil")
   -- 4-arg class counts unchanged: priced 10, refused 44.
   local off = classTally(nil)
