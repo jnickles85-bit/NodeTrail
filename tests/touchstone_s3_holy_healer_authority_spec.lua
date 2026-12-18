@@ -514,6 +514,8 @@ do
 
   -- Source scan over the TOC (the shipped set): ONE authority table per lane
   -- passes the flag and only the two models read `mode.unmeasured`.
+  -- S3 caster re-pin (card t_57da37c2): the third lane joins — CasterAuthority.lua
+  -- passes the flag and Caster.lua reads `mode.unmeasured`.
   local tocF = io.open(root .. "/MightiePack/MightiePack.toc", "r")
   local toc = tocF and tocF:read("*a") or ""
   if tocF then tocF:close() end
@@ -531,14 +533,16 @@ do
     end
   end
   check(files >= 50, "C. the TOC scan read the shipped .lua files (got " .. files .. ")")
-  check(#flagAssign == 2
+  check(#flagAssign == 3
     and flagAssign[1] == "Modules/Models/TankAuthority.lua"
-    and flagAssign[2] == "Modules/Models/HealerAuthority.lua",
-    "C. the ONLY shipped files passing unmeasured = true are the two authority lanes (got "
+    and flagAssign[2] == "Modules/Models/CasterAuthority.lua"
+    and flagAssign[3] == "Modules/Models/HealerAuthority.lua",
+    "C. the ONLY shipped files passing unmeasured = true are the three authority lanes (got "
       .. join(flagAssign) .. ")")
-  check(#modeRead == 2 and modeRead[1] == "Modules/Models/Tank.lua"
-    and modeRead[2] == "Modules/Models/Healer.lua",
-    "C. only Tank.lua and Healer.lua read mode.unmeasured (got " .. join(modeRead) .. ")")
+  check(#modeRead == 3 and modeRead[1] == "Modules/Models/Tank.lua"
+    and modeRead[2] == "Modules/Models/Caster.lua"
+    and modeRead[3] == "Modules/Models/Healer.lua",
+    "C. only Tank.lua, Caster.lua and Healer.lua read mode.unmeasured (got " .. join(modeRead) .. ")")
   check(#modeNames == 1 and modeNames[1] == "Modules/Models/HealerAuthority.lua",
     "C. only HealerAuthority.lua names HEALER_MODE (got " .. join(modeNames) .. ")")
   local haF = io.open(MODELS .. "HealerAuthority.lua", "r")
@@ -1114,7 +1118,10 @@ do
   check(iTank ~= nil and iHealer ~= nil and iWeighted ~= nil
     and iTank < iHealer and iHealer < iWeighted,
     "K. the healer hook sits after the tank hook and before the weighted cascade")
-  local iGuard1 = vsrc:find("and not healerAuthorityOwns then", 1, true)
+  -- S3 caster re-pin (card t_57da37c2): the caster hook's belt-and-braces
+  -- guard now rides the same gate expressions after the healer guard, so the
+  -- check looks for the guard token rather than its line ending.
+  local iGuard1 = vsrc:find("and not healerAuthorityOwns", 1, true)
   check(iGuard1 ~= nil, "K. the legacy healer seams carry the healerAuthorityOwns guard")
   local _, nGuards = vsrc:gsub("and not healerAuthorityOwns", "")
   check(nGuards == 2, "K. exactly the two legacy healer seams are guarded (got " .. nGuards .. ")")
