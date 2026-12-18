@@ -71,11 +71,10 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 # when below would pass the host's bottom edge and above fits; the
 # wheel handler closes an open list when the stack scrolls. FOR
 # UPSTREAM StatForge: both belong on the pin's own open/scroll paths.
-# Re-cut (S4, card t_d7cf1998): the two-word vocabulary, the bracket line,
 # notifications on UPGRADE only, [Protection] display name.
-# Re-cut (S4, card t_d7cf1998): the two-word vocabulary, the bracket line,
 # notifications on UPGRADE only, [Protection] display name.
 
+# Re-cut (t_1b6c4893): posture settings control + /up help copy fix.
 @@ -24,6 +24,16 @@
  local SF = StatForge
  local C = SF.Colors
@@ -225,7 +224,32 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
  end
  
  -- Card t_1c9d5a17: the CONTEXT, read from the advisor's own table so this tab
-@@ -125,25 +247,26 @@
+@@ -116,6 +238,24 @@
+   return options, word, meaning
+ end
+ 
++-- Card t_1b6c4893 (owner: "it should just be a settings option"): the TANK
++-- POSTURE, read from the advisor's own table so this tab cannot hold a second
++-- copy of the three words or their meanings — the same contract as
++-- contextState above. Returns the option array and the word in force; an
++-- advisor that did not resolve returns nothing and the section degrades to
++-- its header. The fallback word is the posture default itself (balanced).
++local function postureState()
++  local advisor = rawget(_G, "ChestAdvisor")
++  local options = type(advisor) == "table" and advisor.tankPostureOptions or nil
++  if type(options) ~= "table" then return nil, nil end
++  local word = "balanced"
++  if type(advisor.tankPosture) == "function" then
++    local ok, w = pcall(advisor.tankPosture)
++    if ok and type(w) == "string" then word = w end
++  end
++  return options, word
++end
++
+ local function syncShown(host)
+   if not host then return end
+   local detail = currentDetail()
+@@ -125,25 +265,26 @@
    if host.tooltipCheck then host.tooltipCheck:SetChecked(tooltipLineOn()) end
    if host.toastCheck then host.toastCheck:SetChecked(toastOn()) end
    if host.glyphCheck then host.glyphCheck:SetChecked(glyphsOn()) end
@@ -267,13 +291,24 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
  
    -- Card t_1c9d5a17: exactly one context box is checked, always. The stored word
    -- is the truth and a click only ASKS the slash handler to change it, so a
-@@ -155,39 +278,303 @@
+@@ -155,39 +296,314 @@
        if cb then cb:SetChecked(opt.word == word) end
      end
    end
 -end
 -
 -local function labelledCheck(parent, name, text, x, y)
++  -- Card t_1b6c4893: exactly one posture box is checked, always — the same
++  -- radio behaviour as Context above. The stored word is the truth and a
++  -- click only ASKS the slash handler to change it, so a refused word leaves
++  -- the tab showing the setting the player actually has.
++  local pOptions, pWord = postureState()
++  if host.postureChecks then
++    for _, opt in ipairs(pOptions or {}) do
++      local cb = host.postureChecks[opt.word]
++      if cb then cb:SetChecked(opt.word == pWord) end
++    end
++  end
 +
 +  local osp = type(SF.OffSpecProvider) == "table" and SF.OffSpecProvider or nil
 +  local hasOffSpec = osp ~= nil and type(osp.label) == "function"
@@ -591,7 +626,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    l1:SetPoint("LEFT", cb1, "RIGHT", 4, 0)
    cb1:SetScript("OnClick", function(self)
      if not StatForgeDB then return end
-@@ -199,10 +586,9 @@
+@@ -199,10 +615,9 @@
    -- Card t_b7b5f60c (audit U1 §4): diagnostics behind a BUTTON. The panel and
    -- the `/sf diag` / `/up diag` chat commands are unchanged — this is an
    -- additional surface, not a replacement, so the command path keeps working.
@@ -604,7 +639,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
      "GameFontHighlight")
    l2:SetPoint("LEFT", diagBtn, "RIGHT", 10, 0)
    l2:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
-@@ -217,8 +603,7 @@
+@@ -217,8 +632,7 @@
    -- rescales the window under the cursor, so a small drag runs the value to the
    -- end of the track. A drag updates the label only; the scale is applied on
    -- mouse-up. A SetValue that is not a drag still applies immediately.
@@ -614,7 +649,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    host.scaleLabel = scaleLabel
  
    local lo, hi = 0.5, 1.5
-@@ -226,7 +611,7 @@
+@@ -226,7 +640,7 @@
      lo, hi = SF.WindowScaleBounds()
    end
    local SLIDER_STEP = 0.05
@@ -623,7 +658,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    slider:SetOrientation("HORIZONTAL")
    slider:SetSize(360, 20)
    slider:SetPoint("TOPLEFT", scaleLabel, "BOTTOMLEFT", 0, -3)
-@@ -237,7 +622,7 @@
+@@ -237,7 +651,7 @@
    end
    local track = slider:CreateTexture(nil, "BACKGROUND")
    if type(track.SetColorTexture) == "function" then
@@ -632,7 +667,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    end
    track:SetPoint("LEFT", slider, "LEFT", 0, 0)
    track:SetPoint("RIGHT", slider, "RIGHT", 0, 0)
-@@ -249,12 +634,12 @@
+@@ -249,12 +663,12 @@
      painted = thumb:SetTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
    end
    if not painted and type(thumb.SetColorTexture) == "function" then
@@ -647,7 +682,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    scaleValue:SetPoint("LEFT", slider, "RIGHT", 12, 0)
    host.scaleValue = scaleValue
    host.scaleSlider = slider
-@@ -306,18 +691,20 @@
+@@ -306,18 +720,20 @@
  
    -- "What Touchstone shows". Every control writes through the slash handler
    -- that already owns the ChestAdvisorDB key, then syncShown re-reads it.
@@ -676,7 +711,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    detailFull:SetScript("OnClick", function()
      advisorSlash("detail full")
      syncShown(host)
-@@ -334,38 +721,139 @@
+@@ -334,38 +750,139 @@
    host.detailCompact = detailCompact
    host.detailUpgrades = detailUpgrades
  
@@ -825,7 +860,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    -- Card t_4ddeae90 (defect 2): ONE command, ONE chat line. This used to fire
    -- the four settings subcommands in a row, and the success echo prints once
    -- per call, so a single click produced four lines ("tooltip detail full",
-@@ -379,19 +867,27 @@
+@@ -379,19 +896,27 @@
      advisorSlash("reset")
      syncShown(host)
    end)
@@ -859,7 +894,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    host.classLabel = classLabel
    -- The reset control and class label are unnamed, so tests reach them here.
    -- Named checkboxes and the role row register themselves in CreateFrame.
-@@ -400,34 +896,124 @@
+@@ -400,34 +925,124 @@
      classLabel = classLabel,
    }
  
@@ -1009,7 +1044,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
  
    -- Card t_1c9d5a17: the CONTEXT — what the advice is judged for. It is the
    -- other per-character judgement setting (the role picks WHICH stat order the
-@@ -453,16 +1039,63 @@
+@@ -453,16 +1068,63 @@
    -- table (ChestAdvisor.contextOptions): the command and this tab cannot drift.
    -- A host whose advisor did not resolve draws the heading and no boxes rather
    -- than a second, hand-copied list of words.
@@ -1078,7 +1113,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
      cb:SetScript("OnClick", function()
        advisorSlash("context " .. opt.word)
        syncShown(host)
-@@ -482,7 +1115,6 @@
+@@ -482,7 +1144,6 @@
      end)
      cb:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
      host.contextChecks[opt.word] = cb
@@ -1086,7 +1121,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    end
    -- The heading is unnamed, so a test reaches it the way it reaches the reset
    -- button and the class label.
-@@ -491,24 +1123,25 @@
+@@ -491,24 +1152,96 @@
      SF.optionControls.contextChecks = host.contextChecks
    end
  
@@ -1096,6 +1131,77 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 -  -- it ended 111 units below the 515-unit content frame and -- with no clip and
 -  -- no scroll anywhere in this tab -- the tail (/up diag and the Tip line) was
 -  -- drawn over the panel's border in open space.
++  -- Card t_1b6c4893 (owner: the posture should be a settings option, not a
++  -- command to type in chat): the TANK POSTURE control — the same shape as
++  -- the Context column above: a heading, one check box per entry of
++  -- ChestAdvisor.tankPostureOptions (Survival-first / Balanced / Threat-first),
++  -- stacked, and `/up posture` staying the ONE writer. The words, labels and
++  -- meanings come from the advisor's own table; a host whose advisor did not
++  -- resolve draws the heading and no boxes rather than a second, hand-copied
++  -- list.
++  local postureHeader = SF.UI_CreateLabel(content, "Tank posture", "GameFontNormal")
++  -- The column hangs off the Context stack: its top under the last Context
++  -- box when the advisor offered contexts, else under the Context heading
++  -- itself. Like every control in the stack it lives on `content`, so the
++  -- viewport clips it with the rest, and it goes wherever relayout() puts the
++  -- Context column (the boxes hang off the heading; the heading hangs off the
++  -- Role heading's row — no y of its own).
++  if contextRow ~= nil then
++    postureHeader:SetPoint("TOPLEFT", contextRow, "BOTTOMLEFT", 0, -10)
++  else
++    postureHeader:SetPoint("TOPLEFT", contextHeader, "BOTTOMLEFT", 0, -10)
++  end
++  local function paintPostureHeader()
++    local ac = (type(SF.ThemeAccent) == "function" and SF.ThemeAccent()) or C.accent
++    postureHeader:SetTextColor(ac[1], ac[2], ac[3])
++  end
++  paintPostureHeader()
++  if type(SF.OnAccentRepaint) == "function" then
++    SF.OnAccentRepaint(paintPostureHeader)
++  end
++  host.postureHeader = postureHeader
++
++  host.postureChecks = {}
++  local postureOptions = postureState()
++  -- The boxes STACK under their heading and under each other, exactly as the
++  -- Context boxes do (the row layout clipped at the window edge — see the
++  -- comment above); the gearRowHeight flow pays for the column's reach, so
++  -- the About block starts under it and nothing lands on the parent's origin.
++  local postureRow
++  for _, opt in ipairs(postureOptions or {}) do
++    local cb = labelledCheck(content, "TouchstoneOptPosture" .. opt.label, opt.label)
++    if postureRow == nil then
++      cb:SetPoint("TOPLEFT", postureHeader, "BOTTOMLEFT", 0, -4)
++    else
++      cb:SetPoint("TOPLEFT", postureRow, "BOTTOMLEFT", 0, -2)
++    end
++    postureRow = cb
++    cb:SetScript("OnClick", function()
++      advisorSlash("posture " .. opt.word)
++      syncShown(host)
++    end)
++    -- The one-line meaning on the control, same as Context: the checked box
++    -- says WHICH posture is in force; the hover says what it means.
++    cb:SetScript("OnEnter", function(self)
++      if not GameTooltip then return end
++      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
++      GameTooltip:AddLine("Tank posture: " .. opt.label,
++        C.accent[1], C.accent[2], C.accent[3])
++      GameTooltip:AddLine(opt.meaning, 0.85, 0.85, 0.85, true)
++      GameTooltip:AddLine("How much a threat loss may veto a threat gain for tank specs.",
++        0.6, 0.6, 0.6, true)
++      GameTooltip:Show()
++    end)
++    cb:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
++    host.postureChecks[opt.word] = cb
++  end
++  -- The heading is unnamed, so a spec reaches it the way it reaches the
++  -- Context heading: through the registry.
++  if type(SF.optionControls) == "table" then
++    SF.optionControls.postureHeader = postureHeader
++    SF.optionControls.postureChecks = host.postureChecks
++  end
++
 +  buildOffSpecSection(host, content)
 +
 +  -- The About block is the stack's LAST block, so it lives on `content` like
@@ -1129,7 +1235,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    about:SetWidth(840)
    about:SetJustifyH("LEFT")
    -- The heading carries the accent as a colour CODE inside the string, so no
-@@ -520,7 +1153,7 @@
+@@ -520,7 +1253,7 @@
        SF.Accent("About") .. "\n\n" ..
        "Touchstone v" .. SF.VERSION .. "  ·  Classic Era item advisor\n" ..
        "Hover a piece of gear in your bags. A green arrow marks an upgrade;\n" ..
@@ -1138,7 +1244,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
        "On the character sheet, the green arrow means a bag item is an upgrade for that slot.\n" ..
        "The Upgrades tab lists every item the advisor has judged; the Log tab\n" ..
        "shows the times you equipped an item it called not an upgrade.\n" ..
-@@ -537,14 +1170,194 @@
+@@ -537,14 +1270,204 @@
    end
    about:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
    host.about = about
@@ -1169,6 +1275,16 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
 +    local checks = host.contextChecks
 +    local last = type(checks) == "table"
 +      and (checks.raid or checks.dungeon or checks.leveling) or nil
++    -- Card t_1b6c4893: the Tank posture column hangs BELOW the Context
++    -- column, so when the advisor offered postures its last box is the deeper
++    -- reach of the two, and it is what the flow measures by. Same measurement
++    -- either way: the further of the gear row's own bottom and the stack's.
++    local pchecks = host.postureChecks
++    if type(pchecks) == "table" then
++      local plast = pchecks["threat-first"] or pchecks["balanced"]
++        or pchecks["survival-first"]
++      if type(plast) == "table" then last = plast end
++    end
 +    if type(last) == "table" and type(last.GetBottom) == "function"
 +      and type(gearRow.GetTop) == "function" then
 +      local t, b = gearRow:GetTop(), last:GetBottom()
@@ -1333,7 +1449,7 @@ Concept A Phase 4 (OptionsTab): the title takes the heading serif, and the two s
    local hideMini = StatForgeDB and StatForgeDB.minimapHide
    if host.minimapCheck then host.minimapCheck:SetChecked(not hideMini) end
    if host.scaleSlider and type(SF.GetWindowScale) == "function" then
-@@ -555,7 +1368,27 @@
+@@ -555,7 +1478,27 @@
        host.scaleValue:SetText(string.format("%.2f", SF.GetWindowScale()))
      end
    end

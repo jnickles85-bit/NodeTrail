@@ -1853,8 +1853,10 @@ ChestAdvisor.contextOptions = CONTEXTS
 -- written, absent reads as the default WITHOUT creating the key, and a present
 -- but invalid value reads as the default and is repaired in place.
 -- `/up posture` is the one writer; `/up reset` leaves it (a judgement setting,
--- like `context` and `role`). The read surface below is exposed for S4's
--- Settings control — S2 adds no OptionsTab control.
+-- like `context` and `role`). The read surface below is what S4's Settings
+-- control reads (card t_1b6c4893): the Options tab draws its boxes from
+-- `tankPostureOptions` and a click goes through `/up posture`, so the command
+-- stays the one writer.
 local POSTURE_DEFAULT = "balanced"
 -- ONE table: the command's options, the meanings and (later) the settings
 -- controls all read this, so the surfaces cannot drift. Order is the order the
@@ -1911,8 +1913,9 @@ local function setPostureWord(word)
 	return s
 end
 
--- Read surface for S4's settings control (it never writes the key itself: the
--- slash command is the writer).
+-- Read surface for the Settings control (card t_1b6c4893): the Options tab
+-- reads these; the control itself never writes the key — the slash command
+-- is the writer.
 ChestAdvisor.tankPosture = function() return postureWord() end
 ChestAdvisor.tankPostureOptions = POSTURES
 
@@ -11851,7 +11854,7 @@ local function helpText()
 		.. "  /up spec [key||name||auto]  which spec Touchstone scores gear for (overrides talents and /up role; auto follows talents)\n"
 		.. "  /up talents    show the talent trees Touchstone reads and what Auto picked (read-only)\n"
 		.. "  /up context <leveling||dungeon||raid>  what the advice is judged for (persisted per character; default leveling)\n"
-		.. "  /up posture <survival-first||balanced||threat-first>  how much a threat loss may veto or a threat gain may promote (Protection paladin; persisted per character; default balanced)\n"
+		.. "  /up posture <survival-first||balanced||threat-first>  how much a threat loss may veto or a threat gain may promote (tank specs; persisted per character; default balanced)\n"
 		.. "  /up probe      run the Phase D probes P0/P1/P2/P5 (read-only)\n"
 		.. "  /up toast <on||off>  turn the \"Upgrade found!\" toast on or off (persisted; default on)\n"
 		.. "  /up toasts / /up testtoast  raise one \"Test Upgrade\" toast NOW — the real panel and the real path\n"
