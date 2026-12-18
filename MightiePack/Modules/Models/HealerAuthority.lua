@@ -2,7 +2,11 @@
 --
 -- WHAT IT IS. The approved verdict-core design (`2026-12-16-s3-holy-healer-
 -- authority-design.md`, card t_80bb9ac9) gives the Healer model the verdict for
--- a Holy paladin's armour pairs. For a pair in scope (below) the answer is no
+-- a Holy paladin's armour pairs, and the healer-rest design (`2026-12-17-s3-
+-- healer-rest-design.md`, card t_48831355, D1) widens the same authority to
+-- the remaining four healer profiles — SHAMAN resto, DRUID resto, PRIEST holy
+-- and PRIEST disc — through one ownership table (`HA.OWNED_KEYS`). For a pair
+-- in scope (below) the answer is no
 -- longer the priority ladder: it is the healer model's own marginal throughput
 -- margin (`H.judge(..., HEALER_MODE)`), priced with A2 — a gain needs more than
 -- max(band, 0.5%), a loss is decisive below -band, else about even. The band is
@@ -11,15 +15,18 @@
 -- RECORDED as `judgeState` and never read for the verdict — the gate recomputes
 -- the state from the numbers, as the Tank authority does.
 --
--- SCOPE — `owns(spec, slotWord)` (design §3): PALADIN + weightsKey "holy" +
--- `Verdict.healingContext(spec)` true + a string, non-weapon slot word +
--- `Verdict.LEGACY_ORDER_DECIDES` false. `holy` is one weights key (there is no
--- `holy_offensive`); every other class/spec, `PALADIN prot` (the Tank
--- authority's), weapon slots (`main hand`, `ranged`) and a nil/absent slot word
--- are NOT in scope and keep today's ladder and legacy model seams byte-for-
--- byte. The `healingContext` gate is the one the model itself honours
--- (`Healer.applies`), so a Holy paladin in Leveling with no recorded role and
--- no talent-tree read stays exactly as today (ladder + the role hint).
+-- SCOPE — `owns(spec, slotWord)` (design §3): the class + weights key pair is
+-- in `HA.OWNED_KEYS` (the five healer profiles of the model: PALADIN holy,
+-- SHAMAN resto, DRUID resto, PRIEST holy, PRIEST disc — class FIRST, because
+-- PALADIN holy and PRIEST holy share the key "holy") + `Verdict.healingContext`
+-- true + a string, non-weapon slot word + `Verdict.LEGACY_ORDER_DECIDES`
+-- false. Every other class/spec, off-spec keys of the same classes (PRIEST
+-- shadow, SHAMAN elemental, ...), the tank specs (the Tank authority's),
+-- weapon slots (`main hand`, `ranged`) and a nil/absent slot word are NOT in
+-- scope and keep today's ladder and legacy model seams byte-for-byte. The
+-- `healingContext` gate is the one the model itself honours (`Healer.applies`),
+-- so a healer in Leveling with no recorded role and no talent-tree read stays
+-- exactly as today (ladder + the role hint).
 --
 -- WORDS — three classes, one rule: PRICED (7: Healing, SpellPower, Intellect,
 -- Spirit, MP5, Crit, Haste) > UNMEASURED (the closed 43-word list in
@@ -68,8 +75,17 @@ local _, pkg = ...
 
 local HA = {}
 HA.name = "healerAuthority"
-HA.SPEC_CLASS = "PALADIN"
-HA.SPEC_KEY = "holy"
+-- The owned class -> weights key pairs (design §3.2, D1/D13): the five healer
+-- profiles the Healer model carries. Keyed by CLASS first — PALADIN holy and
+-- PRIEST holy share the weights key "holy" and are different profiles on the
+-- model's sheet (baseHeal60 1350 vs 1550, critRefund 0.70 vs 0.0, coef 0.714 vs
+-- 0.857). The one source of truth for what this authority owns.
+HA.OWNED_KEYS = {
+  PALADIN = { holy = true },
+  SHAMAN = { resto = true },
+  DRUID = { resto = true },
+  PRIEST = { holy = true, disc = true },
+}
 -- A2 gain floor (the approved verdict-core rule, same value as Threat.FLOOR):
 -- an Upgrade needs more than max(band, 0.5%). No floor on losses.
 HA.FLOOR = 0.005
@@ -110,14 +126,25 @@ local function weightsKeyOf(spec)
   return nil
 end
 
---- True when the Healer authority owns this pair (design §3): PALADIN + the
---- weights key "holy" + a string, non-weapon slot word + the legacy order
---- comparator switched off + `Verdict.healingContext(spec)` true (the healer
---- role gate the model itself honours). Read at call time; a gate that cannot
---- be consulted reads closed.
+-- The spec's owned weights key: the resolved class + key pair must be in
+-- HA.OWNED_KEYS (class FIRST — PALADIN holy and PRIEST holy share a key).
+-- Returns the key string the spec's own sheet carries, or nil.
+local function ownedKey(spec)
+  if type(spec) ~= "table" then return nil end
+  local byClass = HA.OWNED_KEYS[spec.class]
+  if type(byClass) ~= "table" then return nil end
+  local key = weightsKeyOf(spec)
+  if key ~= nil and byClass[key] == true then return key end
+  return nil
+end
+
+--- True when the Healer authority owns this pair (design §3): a class +
+--- weights key pair in `HA.OWNED_KEYS` + a string, non-weapon slot word + the
+--- legacy order comparator switched off + `Verdict.healingContext(spec)` true
+--- (the healer role gate the model itself honours). Read at call time; a gate
+--- that cannot be consulted reads closed.
 function HA.owns(spec, slotWord)
-  if type(spec) ~= "table" or spec.class ~= HA.SPEC_CLASS then return false end
-  if weightsKeyOf(spec) ~= HA.SPEC_KEY then return false end
+  if ownedKey(spec) == nil then return false end
   if type(slotWord) ~= "string" then return false end
   if WEAPON_SLOTS[slotWord:lower()] then return false end
   local V = verdictTable()
@@ -136,15 +163,17 @@ local function levelOf(spec, totals)
   return nil
 end
 
---- The weights a Holy Paladin's armour pair is measured against, for the
+--- The weights an owned healer's armour pair is measured against, for the
 --- Upgrades panel (S4). Pure: no totals, no judge, no client read.
 --- Returns { mode = "bracket", bracket = "45-49", level = 49, weightsKey =
---- "holy", posture = false } or nil when the ladder decides (any spec the
---- authority does not own). `posture = false`: a healer has no posture, so the
---- panel line carries no posture clause.
+--- <the spec's own key>, posture = false } or nil when the ladder decides (any
+--- spec the authority does not own). `posture = false`: a healer has no
+--- posture, so the panel line carries no posture clause.
 function HA.weightsFor(spec)
   local ok, owned = pcall(HA.owns, spec, "chest")
   if not ok or not owned then return nil end
+  local key = ownedKey(spec)
+  if key == nil then return nil end
   local Models = type(pkg) == "table" and pkg.Models or nil
   local Threat = type(Models) == "table" and Models.Threat or nil
   if type(Threat) ~= "table" or type(Threat.bracketFor) ~= "function" then return nil end
@@ -155,7 +184,7 @@ function HA.weightsFor(spec)
     mode = "bracket",
     bracket = bracket,
     level = level,
-    weightsKey = HA.SPEC_KEY,
+    weightsKey = key,
     posture = false,
   }
 end
@@ -362,7 +391,7 @@ function HA.decide(cand, eq, spec, totals, slotWord)
       verdict = (state == "pos") and "Upgrade" or "Not an upgrade",
       state = state,
       context = ctx,
-      weightsKey = HA.SPEC_KEY,
+      weightsKey = ownedKey(spec) or weightsKeyOf(spec),
       level = level,
       bracket = bracket,
       margin = j.margin,
