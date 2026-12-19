@@ -230,15 +230,15 @@ check(T.STAMP.state == "formula-derived from a declared sheet"
   and #(T.STAMP.measuredCells or {}) == 5,
   "B. T.STAMP unchanged (declared state, measuredByOwner true, 5 measured cells)")
 
--- 2-arg wordClass counts on the paladin sheet: 12 priced / 35 zero / 7 refused.
+-- 2-arg wordClass counts on the paladin sheet: 11 priced / 36 zero / 7 refused (Batch A T-01: Healing -> zero).
 do
   local c = { priced = 0, zero = 0, refused = 0 }
   for _, w in ipairs(knownList) do
     local cls = T.wordClass(w, 49)
     if c[cls] then c[cls] = c[cls] + 1 end
   end
-  check(c.priced == 12 and c.zero == 35 and c.refused == 7,
-    "B. 2-arg wordClass counts 12/35/7 (got " .. c.priced .. "/" .. c.zero .. "/" .. c.refused .. ")")
+  check(c.priced == 11 and c.zero == 36 and c.refused == 7,
+    "B. 2-arg wordClass counts 11/36/7 (got " .. c.priced .. "/" .. c.zero .. "/" .. c.refused .. ")")
   check(T.wordClass("Intellect", 49) == "priced" and T.wordClass("Spirit", 15) == "refused",
     "B. 2-arg wordClass keeps the paladin answers")
   -- a paladin spec as third arg keeps the paladin answer; a warrior spec the
@@ -267,33 +267,34 @@ do
   local mp = T.judge(mantlePure, {}, l48Spec, l48Totals)
   local mr = T.judge(mantleReal, {}, l48Spec, l48Totals)
   local cr = T.judge(capeReal, {}, l48Spec, l48Totals)
-  check(type(mp) == "table" and near(mp.margin, 0.003270906227, 1e-9)
-    and near(mp.band, 0.000611931506, 1e-9) and mp.state == "neu"
+  -- Batch A (T-01..T-04) re-pin: Healing->ZERO, Dec 18-19 slopes, no crit double-count, HS weaponTerm.
+  check(type(mp) == "table" and near(mp.margin, 0.003423166176, 1e-9)
+    and near(mp.band, 0.000662933626, 1e-9) and mp.state == "neu"
     and mp.driving == "white swings" and mp.kit == "prot_paladin",
     "B. paladin mantlePure anchor identical to base (margin/band/state/driving)")
-  check(type(mr) == "table" and near(mr.margin, -0.004399904511, 1e-9)
-    and near(mr.band, 0.000680606169, 1e-9) and mr.state == "neg"
+  check(type(mr) == "table" and near(mr.margin, -0.002907616900, 1e-9)
+    and near(mr.band, 0.000566813428, 1e-9) and mr.state == "neg"
     and mr.driving == "Consecration",
     "B. paladin mantleReal anchor identical to base")
-  check(type(cr) == "table" and near(cr.margin, -0.004088945231, 1e-9)
-    and near(cr.band, 0.000369917924, 1e-9) and cr.state == "neg"
-    and cr.driving == "Seal of Fury",
+  check(type(cr) == "table" and near(cr.margin, -0.001031221880, 1e-9)
+    and near(cr.band, 0.000284537712, 1e-9) and cr.state == "neg"
+    and cr.driving == "Consecration",
     "B. paladin capeReal anchor identical to base")
 end
 
--- 2-arg weightTable pins unchanged.
+-- 2-arg weightTable pins (re-pinned for Batch A T-01..T-04).
 do
   local t = T.weightTable("45-49")
   check(type(t) == "table" and t.stamp == T.STAMP and t.unit == T.UNIT,
     "B. 2-arg weightTable still returns the paladin table")
   local r = t.contexts.dungeon
-  check(near(r.SpellPower, 0.000865950052, 5e-12)
-    and near(r.Hit, 0.000873665548, 5e-12)
-    and near(r.Strength, 0.000820528195, 5e-12)
-    and near(r.BlockChance, 0.001971632499, 5e-12),
+  check(near(r.SpellPower, 0.000836512940, 5e-12)
+    and near(r.Hit, 0.000866276278, 5e-12)
+    and near(r.Strength, 0.000898669892, 5e-12)
+    and near(r.BlockChance, 0.001888686919, 5e-12),
     "B. paladin 45-49 dungeon weight pins identical to base")
   local r60 = T.weightTable("60").contexts.dungeon
-  check(near(r60.SpellPower, 0.000697435452, 5e-12),
+  check(near(r60.SpellPower, 0.000654429579, 5e-12),
     "B. paladin 60 dungeon SpellPower pin identical to base")
 end
 
@@ -313,8 +314,9 @@ do
   local wv = T.judge({ Strength = 15 }, { Stamina = 15 },
     { class = "WARRIOR", weightsKey = "prot", context = "dungeon", level = 48 },
     { level = 48, threat = wsnap48 })
-  check(type(wv) == "table" and near(wv.margin, 0.0128537417, 1e-9)
-    and near(wv.band, 0.0024706747, 1e-9) and wv.kit == "prot_warrior"
+  -- Batch A (T-03 + T-04) re-pin: warrior A1 without Agi crit double-count and with heroic_strike weaponM = 1.0.
+  check(type(wv) == "table" and near(wv.margin, 0.0137651151, 1e-9)
+    and near(wv.band, 0.0023801154, 1e-9) and wv.kit == "prot_warrior"
     and wv.stamp == T.WARRIOR_STAMP,
     "B. the warrior A1 anchor is unchanged (kit prot_warrior, margin/band pinned)")
   local t = T.weightTable("45-49", wspec)

@@ -330,9 +330,10 @@ do
   -- from the authority now (design t_6468ba77); pin token, clause and the key
   -- the authority reports, and the authority record replaces the ladder's on
   -- the detail.
+  -- Batch A (T-01..T-04) re-pin: Ring vs Vana threat -0.5% -> -0.3%.
   for _, row in ipairs({
-    { key = "prot_defensive", clause = "net loss (survival -0.9% · threat -0.5%)" },
-    { key = "prot_offensive", clause = "net loss (survival -0.9% · threat -0.5%)" },
+    { key = "prot_defensive", clause = "net loss (survival -0.9% · threat -0.3%)" },
+    { key = "prot_offensive", clause = "net loss (survival -0.9% · threat -0.3%)" },
   }) do
     local sp = specFor("dungeon", 49, nil, { weightsKey = row.key })
     local av, ar, ad = eval(RING, VANA, sp, "Finger", T49)
@@ -357,20 +358,20 @@ do
   local cand, eq = V.statTable(RING, "candidate"), V.statTable(VANA, "worn")
   local s = T.judge(cand, eq, spec, T49, { am1 = true })
   check(type(s) == "table", "B. Tank.judge(am1) answers the ring pair")
-  check(near(s.margin * 100, -0.913, 0.001),
-    "B. Tank margin is about -0.913% (got " .. string.format("%.4f", s.margin * 100) .. ")")
-  check(near(s.band * 100, 0.047, 0.001),
-    "B. Tank band is about 0.047% (got " .. string.format("%.4f", s.band * 100) .. ")")
+  check(near(s.margin * 100, -0.8750, 0.001),
+    "B. Tank margin is about -0.875% (got " .. string.format("%.4f", s.margin * 100) .. ")")
+  check(near(s.band * 100, 0.0356, 0.001),
+    "B. Tank band is about 0.036% (got " .. string.format("%.4f", s.band * 100) .. ")")
   check(s.state == "SIDEGRADE", "B. Tank.judge's own state is SIDEGRADE (1% floor) (got " .. tostring(s.state) .. ")")
   local t = TH.judge(cand, eq, spec, T49)
-  check(type(t) == "table" and near(t.margin * 100, -0.470, 0.001) and near(t.band * 100, 0.034, 0.001)
+  check(type(t) == "table" and near(t.margin * 100, -0.343, 0.001) and near(t.band * 100, 0.023, 0.001)
       and t.state == "neg",
-    "B. Threat.judge: margin about -0.470%, band 0.034%, state neg (got "
+    "B. Threat.judge: margin about -0.343%, band 0.023%, state neg (got "
       .. string.format("%.3f / %.3f / %s", t.margin * 100, t.band * 100, tostring(t.state)) .. ")")
 
   local tok, clause, d = TA.decide(cand, eq, spec, T49, "Finger")
   check(tok == "NOT_UPGRADE", "B. decide: the ring pair is NOT_UPGRADE (got " .. tostring(tok) .. ")")
-  check(clause == "net loss (survival -0.9% · threat -0.5%)",
+  check(clause == "net loss (survival -0.9% · threat -0.3%)",
     "B. decide: clause is the gate's net-loss clause (got " .. tostring(clause) .. ")")
   local a = type(d) == "table" and d.tankAuthority
   check(type(a) == "table" and a.source == "tankAuthority" and a.posture == "balanced"
@@ -391,14 +392,14 @@ do
 
   -- At the evaluate seam too: token, clause, and the detail keys left nil.
   local v, r, de = eval(RING, VANA, spec, "Finger", T49)
-  check(v == "NOT_UPGRADE" and r == "net loss (survival -0.9% · threat -0.5%)",
+  check(v == "NOT_UPGRADE" and r == "net loss (survival -0.9% · threat -0.3%)",
     "B. evaluate: NOT_UPGRADE with the clause (" .. fmt(v, r) .. ")")
   check(type(de) == "table" and de.arbitration == nil and de.weighted == nil
       and de.total == nil and de.decidedBy == nil and de.orderOutcome == nil
       and de.tradeOffText == nil,
     "B. evaluate detail: arbitration/weighted/total/decidedBy/orderOutcome/tradeOffText are nil")
   local line, word = tooltipLine(v, r)
-  check(line == "Not an upgrade — net loss (survival -0.9% · threat -0.5%)",
+  check(line == "Not an upgrade — net loss (survival -0.9% · threat -0.3%)",
     "B. tooltip line: Not an upgrade — <clause> (got " .. tostring(line) .. ")")
   check(word == "Not an upgrade", "B. pill word: Not an upgrade (got " .. tostring(word) .. ")")
 
@@ -511,26 +512,27 @@ do
     check(word == wantWord, label .. ": pill word '" .. wantWord .. "' (got '" .. tostring(word) .. "')")
     return v, r
   end
-  -- P1: {Stamina=15} vs {SpellPower=20} — survival +7.2%, threat -2.3% tNeg.
+  -- Batch A (T-01..T-04) re-pin: P1 (+7.4% / -1.7%), P2 (+0.3% / +1.6%), BlockChance (+4.8%).
+  -- P1: {Stamina=15} vs {SpellPower=20} — survival +7.4%, threat -1.7% tNeg.
   evalRow("P1 survival-first", STA15, SP20, "survival-first", "UPGRADE",
-    "Upgrade — survival +7.2% · costs threat (-2.3%)", "Upgrade")
+    "Upgrade — survival +7.4% · costs threat (-1.7%)", "Upgrade")
   evalRow("P1 balanced veto", STA15, SP20, "balanced", "NOT_UPGRADE",
-    "Not an upgrade — better on survival (+7.2%), costs threat (-2.3%)", "Not an upgrade")
+    "Not an upgrade — better on survival (+7.4%), costs threat (-1.7%)", "Not an upgrade")
   evalRow("P1 threat-first veto", STA15, SP20, "threat-first", "NOT_UPGRADE",
-    "Not an upgrade — better on survival (+7.2%), costs threat (-2.3%)", "Not an upgrade")
-  -- P2: {SpellPower=20} vs {Strength=1} — sNeu +0.5%, tPos +2.3%.
+    "Not an upgrade — better on survival (+7.4%), costs threat (-1.7%)", "Not an upgrade")
+  -- P2: {SpellPower=20} vs {Strength=1} — sNeu +0.3%, tPos +1.6%.
   evalRow("P2 survival-first", SP20, STR1, "survival-first", "NOT_UPGRADE",
-    "Not an upgrade — about even (survival +0.5% · threat +2.3%)", "Not an upgrade")
+    "Not an upgrade — about even (survival +0.3% · threat +1.6%)", "Not an upgrade")
   evalRow("P2 balanced", SP20, STR1, "balanced", "NOT_UPGRADE",
-    "Not an upgrade — about even (survival +0.5% · threat +2.3%)", "Not an upgrade")
+    "Not an upgrade — about even (survival +0.3% · threat +1.6%)", "Not an upgrade")
   evalRow("P2 threat-first promo", SP20, STR1, "threat-first", "UPGRADE",
-    "Upgrade — threat +2.3% · survival about even (+0.5%)", "Upgrade")
-  -- BlockChance pair: sNeu +0.3% (band 0.134%), tPos +4.9% (band 1.075%).
+    "Upgrade — threat +1.6% · survival about even (+0.3%)", "Upgrade")
+  -- BlockChance pair: sNeu +0.3%, tPos +4.8%.
   local BCR = { "Test Shoulder E", "Plate", "400 Armor", "+25 Block Rating" }
   evalRow("BlockChance balanced", BCR, STR1, "balanced", "NOT_UPGRADE",
-    "Not an upgrade — about even (survival +0.3% · threat +4.9%)", "Not an upgrade")
+    "Not an upgrade — about even (survival +0.3% · threat +4.8%)", "Not an upgrade")
   evalRow("BlockChance threat-first", BCR, STR1, "threat-first", "UPGRADE",
-    "Upgrade — threat +4.9% · survival about even (+0.3%)", "Upgrade")
+    "Upgrade — threat +4.8% · survival about even (+0.3%)", "Upgrade")
   -- Pure survival gain with the threat axis neutral, and a pure survival loss.
   evalRow("Stamina gain, threat neutral", STA15, STA5, "balanced", "UPGRADE",
     "Upgrade — survival +5.2% · threat +0.0% (about even)", "Upgrade")
@@ -671,16 +673,17 @@ do
   -- constructed Hit/Crit pairs are authority answers now — the tail replaces
   -- the A3 sentence. Tail honesty (fix card t_34331b91): Intellect / Hit / Crit
   -- are threat-priced, so those answers carry NO tail (Spirit / MP5 still do).
+  -- Batch A (T-01..T-04) re-pin.
   answered("Mantle dungeon", KHAN, PADS, specFor("dungeon", 48), "Shoulder", T48,
-    "NOT_UPGRADE", "about even (survival -0.0% · threat -0.6%)")
+    "NOT_UPGRADE", "about even (survival +0.0% · threat -0.3%)")
   answered("Mantle raid", KHAN, PADS, specFor("raid", 48), "Shoulder", T48,
-    "NOT_UPGRADE", "about even (survival +0.0% · threat -0.6%)")
+    "NOT_UPGRADE", "about even (survival +0.1% · threat -0.3%)")
   answered("Cape dungeon", CAPE, CLOAK, specFor("dungeon", 48), "Back", T48,
-    "NOT_UPGRADE", "net loss (survival -0.8% · threat -0.4%)")
+    "NOT_UPGRADE", "net loss (survival -0.7% · threat -0.1%)")
   -- P3 (Int + Sta): the authority's UPGRADE, no tail (Intellect is priced).
   answered("P3 Int+Sta", { "P3 A", "Plate", "400 Armor", "+10 Stamina", "+5 Intellect" },
     { "P3 B", "Plate", "400 Armor", "+5 Stamina" }, specFor("dungeon", 48), "Shoulder", T48,
-    "UPGRADE", "survival +2.6% · threat +0.1% (about even)")
+    "UPGRADE", "survival +2.6% · threat +0.0% (about even)")
   answered("Hit", { "T", "Plate", "400 Armor", "+10 Hit Rating" }, { "E", "Plate", "400 Armor" },
     specFor("dungeon", 48), "Shoulder", T48,
     "NOT_UPGRADE", "about even (survival +0.0% · threat +0.9%)")
@@ -1115,7 +1118,7 @@ do
   local tok, clause = TA.decide(V.statTable(RING, "candidate"), V.statTable(VANA, "worn"), spec, totalsAt(49), "Finger")
   if type(store) == "table" then store.Weights = savedTables end
   V.weightsFor = origW
-  check(tok == "NOT_UPGRADE" and clause == "net loss (survival -0.9% · threat -0.5%)",
+  check(tok == "NOT_UPGRADE" and clause == "net loss (survival -0.9% · threat -0.3%)",
     "J. decide() answers with StatForge.Weights absent (" .. fmt(tok, clause) .. ")")
   check(calls == 0, "J. weightsFor is never called on the authority path (got " .. calls .. ")")
   _ = savedWeights
