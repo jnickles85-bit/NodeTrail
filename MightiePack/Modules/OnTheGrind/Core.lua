@@ -79,6 +79,10 @@ local function safeIsSecret(v)
   return ok and res == true
 end
 
+local function escapePattern(s)
+  return (s:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1"))
+end
+
 local function refreshWindow()
   local win = pkg.OnTheGrindWindow
   if type(win) == "table" and type(win.Refresh) == "function" then
@@ -128,6 +132,8 @@ function O.History()
   if OnTheGrindDB ~= nil and type(OnTheGrindDB) ~= "table" then
     local bad = OnTheGrindDB
     OnTheGrindDB = { _corrupt = bad }
+    say("OnTheGrindDB was not a table; the old value was kept under "
+      .. "OnTheGrindDB._corrupt and On the Grind history was reset.")
   end
   if type(OnTheGrindDB) ~= "table" then OnTheGrindDB = {} end
   local h = OnTheGrindDB
@@ -162,11 +168,53 @@ function O.FormatMoney(copper)
   return text
 end
 
+local function currencyWords(globalName, fallback)
+  local words, seen = {}, {}
+  local function addWord(w)
+    if type(w) ~= "string" then return end
+    w = w:match("^%s*(.-)%s*$"):lower()
+    if w ~= "" and not seen[w] then
+      seen[w] = true
+      words[#words + 1] = w
+    end
+  end
+  local tmpl = rawget(_G, globalName)
+  if type(tmpl) == "string" and tmpl ~= "" then
+    local stripped = tmpl:gsub("%%d", "")
+    local sing, plur = stripped:match("|4([^:;]+):([^;]+);")
+    if sing then
+      addWord(sing)
+      addWord(plur)
+    else
+      addWord(stripped)
+    end
+  end
+  addWord(fallback)
+  return words
+end
+
+local function sumDenomination(low, words)
+  local total = 0
+  local matched = false
+  for _, w in ipairs(words) do
+    local pat = "(%d+)%s*" .. escapePattern(w) .. "()"
+    for d, pos in low:gmatch(pat) do
+      local nextCh = low:sub(pos, pos)
+      if nextCh == "" or not nextCh:match("%a") then
+        total = total + (tonumber(d) or 0)
+        matched = true
+      end
+    end
+    if matched then break end
+  end
+  return total, matched
+end
+
 --- Parse a money loot message ("... 2 Gold, 30 Silver, 5 Copper" and its
 --- shorter forms) into copper. The Zandalari Troll branches mirror LAR's
 --- digit-count heuristic (race 31 gets extra currency digits).
 function O.StringToMoney(text)
-  if type(text) ~= "string" then return 0 end
+  if safeIsSecret(text) or type(text) ~= "string" then return 0 end
   local digits = {}
   for d in text:gmatch("%d+") do
     digits[#digits + 1] = tonumber(d)
@@ -181,40 +229,38 @@ function O.StringToMoney(text)
     if ok then raceID = rid end
   end
 
-  local copper
   if raceID == 31 then
     if n == 6 then
-      copper = digits[1] * 10000 + digits[2] * 100 + digits[3]
+      return digits[1] * 10000 + digits[2] * 100 + digits[3]
         + digits[4] * 10000 + digits[5] * 100 + digits[6]
     elseif n == 5 then
-      copper = digits[1] * 10000 + digits[2] * 100 + digits[3]
+      return digits[1] * 10000 + digits[2] * 100 + digits[3]
         + digits[4] * 100 + digits[5]
     elseif n == 4 then
-      copper = digits[1] * 100 + digits[2] + digits[3] * 100 + digits[4]
+      return digits[1] * 100 + digits[2] + digits[3] * 100 + digits[4]
     elseif n == 3 then
-      copper = digits[1] * 100 + digits[2] + digits[3]
+      return digits[1] * 100 + digits[2] + digits[3]
     elseif n == 2 then
-      copper = digits[1] + digits[2]
+      return digits[1] + digits[2]
     else
-      copper = digits[1]
-    end
-  elseif n >= 3 then
-    copper = digits[n - 2] * 10000 + digits[n - 1] * 100 + digits[n]
-  elseif n == 2 then
-    copper = digits[1] * 100 + digits[2]
-  else
-    -- A single number carries no digit count to infer from (LAR reads it as
-    -- copper); read the currency word where the text names one.
-    local low = text:lower()
-    if low:find("gold", 1, true) then
-      copper = digits[1] * 10000
-    elseif low:find("silver", 1, true) then
-      copper = digits[1] * 100
-    else
-      copper = digits[1]
+      return digits[1]
     end
   end
-  return copper
+
+  local low = text:lower()
+  local g, hasG = sumDenomination(low, currencyWords("GOLD_AMOUNT", "gold"))
+  local s, hasS = sumDenomination(low, currencyWords("SILVER_AMOUNT", "silver"))
+  local c, hasC = sumDenomination(low, currencyWords("COPPER_AMOUNT", "copper"))
+  if hasG or hasS or hasC then
+    return g * 10000 + s * 100 + c
+  end
+
+  if n >= 3 then
+    return digits[n - 2] * 10000 + digits[n - 1] * 100 + digits[n]
+  elseif n == 2 then
+    return digits[1] * 100 + digits[2]
+  end
+  return digits[1]
 end
 
 --- Parse the item link's bonus IDs and type-9 modifiers (LAR's ParseItemLink)
@@ -321,13 +367,48 @@ local function getItemInfo(itemID)
     or safeIsSecret(sell) then
     return nil
   end
+  if name == nil and link == nil and quality == nil then
+    return nil
+  end
   return {
     name = type(name) == "string" and name or nil,
     link = type(link) == "string" and link or nil,
-    quality = num(quality) or 0,
+    quality = num(quality),
     ilvl = num(ilvl) or 0,
     sell = num(sell) or 0,
   }
+end
+
+local LINK_QUALITY_COLOR = {
+  ["9d9d9d"] = 0,
+  ["ffffff"] = 1,
+  ["1eff00"] = 2,
+  ["0070dd"] = 3,
+  ["a335ee"] = 4,
+  ["ff8000"] = 5,
+  ["e6cc80"] = 6,
+}
+
+local function inferQuality(info, itemLink, itemID)
+  if info and type(info.quality) == "number" then
+    return info.quality
+  end
+  local ci = rawget(_G, "C_Item")
+  local byID = type(ci) == "table" and ci.GetItemQualityByID or nil
+  if type(byID) == "function" and itemID then
+    local ok, q = pcall(byID, itemID)
+    if ok and not safeIsSecret(q) then
+      local qn = num(q)
+      if qn then return qn end
+    end
+  end
+  if type(itemLink) == "string" then
+    local hex = itemLink:lower():match("|cff(%x%x%x%x%x%x)")
+    if hex and LINK_QUALITY_COLOR[hex] ~= nil then
+      return LINK_QUALITY_COLOR[hex]
+    end
+  end
+  return 0
 end
 
 --- The price source actually used for a session: the requested key when it
@@ -532,7 +613,7 @@ function O.SaveSession()
   local s = O.current
   if not s then return nil end
   local loot = s.loot or {}
-  if #loot == 0 and (s.liv or 0) == 0 then return nil end
+  if #loot == 0 and (s.liv or 0) == 0 and (s.currencyLooted or 0) == 0 then return nil end
 
   local hist = O.History()
   local endTime = now()
@@ -616,7 +697,7 @@ end
 function O.CheckpointSession()
   local hist = O.History()
   local s = O.current
-  if not s or (#(s.loot or {}) == 0 and (s.liv or 0) == 0) then
+  if not s or (#(s.loot or {}) == 0 and (s.liv or 0) == 0 and (s.currencyLooted or 0) == 0) then
     writeCheckpoint(hist, s and s.player or playerLabel(), nil)
     return false
   end
@@ -694,6 +775,9 @@ end
 function O.HandleItemLooted(itemLink, itemID, quantity, source)
   local s = O.current
   if not s then return false end
+  if safeIsSecret(itemLink) or safeIsSecret(itemID) or safeIsSecret(quantity) then
+    return false
+  end
 
   itemID = tonumber(itemID)
   if not itemID and type(itemLink) == "string" then
@@ -706,14 +790,14 @@ function O.HandleItemLooted(itemLink, itemID, quantity, source)
   quantity = math.floor(quantity)
 
   local info = getItemInfo(itemID)
-  local quality = info and info.quality or 0
+  local quality = inferQuality(info, itemLink, itemID)
 
-  local qFilter = tonumber(s.settings and s.settings.qualityFilter) or 1
+  local settings = O.Settings()
+  local qFilter = tonumber(settings.qualityFilter) or 1
   if quality < qFilter then return false end
 
   if O.BLACKLIST[tostring(itemID)] then return false end
 
-  local settings = O.Settings()
   if settings.ignoreRandomEnchants and info and info.link then
     itemLink = info.link
   end
@@ -762,21 +846,26 @@ end
 -- a localised client works without a second grammar (LAR's approach).
 O._patSingle = nil
 O._patMulti = nil
+local function buildLootPattern(tmpl)
+  local escaped = escapePattern(tmpl)
+  return (escaped:gsub("%%%%s", "(.+)"):gsub("%%%%d", "(%%d+)"))
+end
+
 local function ensureLootPatterns()
   local single = rawget(_G, "LOOT_ITEM_SELF")
   local multi = rawget(_G, "LOOT_ITEM_SELF_MULTIPLE")
   if type(single) == "string" and single ~= "" then
-    O._patSingle = (single:gsub("%%s", "(.+)"))
+    O._patSingle = buildLootPattern(single)
   end
   if type(multi) == "string" and multi ~= "" then
-    O._patMulti = (multi:gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)"))
+    O._patMulti = buildLootPattern(multi)
   end
 end
 
 --- A CHAT_MSG_LOOT line: multi-item form first (it carries a count), then
 --- the single-item form.
 function O.HandleLootMessage(msg)
-  if type(msg) ~= "string" then return false end
+  if safeIsSecret(msg) or type(msg) ~= "string" then return false end
   ensureLootPatterns()
   if O._patMulti then
     local ok, link, qty = pcall(string.match, msg, O._patMulti)
@@ -797,7 +886,7 @@ end
 --- counter (the separate "Currency Looted" stat row, as in LAR).
 function O.HandleMoneyMessage(msg)
   local s = O.current
-  if not s or type(msg) ~= "string" then return false end
+  if not s or safeIsSecret(msg) or type(msg) ~= "string" then return false end
   local copper = O.StringToMoney(msg)
   if copper <= 0 then return false end
   s.currencyLooted = (s.currencyLooted or 0) + copper
@@ -915,11 +1004,15 @@ local onEvent = function(_, event, arg1)
   elseif event == "CHAT_MSG_MONEY" then
     O.HandleMoneyMessage(arg1)
   elseif event == "TRADE_SKILL_ITEM_CRAFTED_RESULT" then
-    if O.Settings().trackCrafts and O.current and type(arg1) == "table" then
+    if O.Settings().trackCrafts and O.current and not safeIsSecret(arg1)
+      and type(arg1) == "table" then
       local link = arg1.hyperlink
-      local qty = num(arg1.quantity) or 1
-      if type(link) == "string" and link ~= "" then
-        O.HandleItemLooted(link, link:match("|Hitem:(%d+):"), qty, "Profession")
+      local rawQty = arg1.quantity
+      if not safeIsSecret(link) and not safeIsSecret(rawQty) then
+        local qty = num(rawQty) or 1
+        if type(link) == "string" and link ~= "" then
+          O.HandleItemLooted(link, link:match("|Hitem:(%d+):"), qty, "Profession")
+        end
       end
     end
   elseif event == "PLAYER_LOGOUT" then

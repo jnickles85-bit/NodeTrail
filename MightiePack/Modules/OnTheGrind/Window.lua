@@ -447,6 +447,10 @@ local function buildOptions(f)
       onSelect = function(entry)
         if type(entry) == "table" and type(entry.value) == "number" then
           O.Settings().qualityFilter = entry.value
+          local s = O.GetSession()
+          if type(s) == "table" and type(s.settings) == "table" then
+            s.settings.qualityFilter = entry.value
+          end
           W.Refresh()
         end
       end,
@@ -638,7 +642,7 @@ function W.Refresh()
           if r and type(row._name) == "table" then
             call(row._name, "SetTextColor", r, g, b)
           end
-          row._link = (not entry.summary) and entry.itemLink or nil
+          row._link = (type(entry.itemLink) == "string" and entry.itemLink ~= "") and entry.itemLink or nil
         else
           call(row, "Hide")
           row._link = nil
@@ -660,6 +664,7 @@ local function onUpdate(_, dt)
   W._elapsed = (W._elapsed or 0) + (tonumber(dt) or 0)
   if W._elapsed >= 0.5 then
     W._elapsed = 0
+    if W._optionsOpen or not (O.IsRunning() or O.IsPaused()) then return end
     local okShown, shown = call(f, "IsShown")
     if okShown and shown == true then W.Refresh() end
   end
@@ -750,8 +755,14 @@ function W._Ensure()
   call(f, "SetSize", savedWidth(), expandedHeight(clampedRows()))
   call(f, "SetClampedToScreen", true)
   call(f, "SetResizable", true)
-  call(f, "SetMinResize", MIN_W, expandedHeight(RESIZE_MIN_ROWS))
-  call(f, "SetMaxResize", MAX_W, expandedHeight(MAX_ROWS))
+  local minH = expandedHeight(RESIZE_MIN_ROWS)
+  local maxH = expandedHeight(MAX_ROWS)
+  if type(f.SetResizeBounds) == "function" then
+    call(f, "SetResizeBounds", MIN_W, minH, MAX_W, maxH)
+  else
+    call(f, "SetMinResize", MIN_W, minH)
+    call(f, "SetMaxResize", MAX_W, maxH)
+  end
   call(f, "SetMovable", true)
   call(f, "EnableMouse", true)
   call(f, "RegisterForDrag", "LeftButton")
@@ -762,6 +773,7 @@ function W._Ensure()
   end)
   call(f, "SetScript", "OnSizeChanged", function() layoutRows() end)
   call(f, "SetScript", "OnUpdate", onUpdate)
+  call(f, "SetScript", "OnHide", function() W._sizing = nil end)
 
   local pos = O.Settings().position
   local parent = rawget(_G, "UIParent")
