@@ -773,8 +773,16 @@ do
     prot_offensive = all("NOT_UPGRADE", "net loss (survival +0.1% · threat -0.3%)"),
   })
   row("row8 about even (Int5 vs plain)", INT5, PLAIN, "Shoulder", 48, "dungeon", {
-    prot_defensive = all("NOT_UPGRADE", "about even (survival +0.0% · threat +0.0%)"),
-    prot_offensive = all("NOT_UPGRADE", "about even (survival +0.0% · threat +0.0%)"),
+    prot_defensive = {
+      ["survival-first"] = same("NOT_UPGRADE", "about even (survival +0.0% · threat +0.0%)"),
+      ["balanced"] = same("NOT_UPGRADE", "about even (survival +0.0% · threat +0.0%)"),
+      ["threat-first"] = same("UPGRADE", "threat +0.0% · survival about even (+0.0%)"),
+    },
+    prot_offensive = {
+      ["survival-first"] = same("NOT_UPGRADE", "about even (survival +0.0% · threat +0.0%)"),
+      ["balanced"] = same("NOT_UPGRADE", "about even (survival +0.0% · threat +0.0%)"),
+      ["threat-first"] = same("UPGRADE", "threat +0.0% · survival about even (+0.0%)"),
+    },
   })
 end
 

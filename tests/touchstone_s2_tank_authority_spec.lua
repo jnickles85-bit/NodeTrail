@@ -566,17 +566,22 @@ do
       check(v == "UPGRADE", "D. Stamina only: survival decides — UPGRADE (got " .. tostring(v) .. ")")
     end
   end
-  -- Threat-first does NOT promote on a threat-neutral pair: a survival-neutral
-  -- pair moving only Armor (+1) is not an upgrade under any posture (tPos false).
+  -- Threat-first does NOT promote on a threat-neutral non-dominating pair:
+  -- +1 Armor vs +1 Spirit (survival-neutral trade-off, threat-neutral) stays
+  -- about even under every posture (tPos false). A pure +1 Armor with zero
+  -- losses strictly dominates on survival under every posture.
   local tiny = { "Tiny Shoulder", "Plate", "401 Armor" }
   local plate = { "Plate Shoulder", "Plate", "400 Armor" }
+  local plateSpi = { "Plate Shoulder", "Plate", "400 Armor", "+1 Spirit" }
   for _, p in ipairs({ "survival-first", "balanced", "threat-first" }) do
-    local v, r, d = eval(tiny, plate, specFor("dungeon", 48, p), "Shoulder", T48)
-    check(v == "NOT_UPGRADE", "D. " .. p .. ": a +1 Armor pair cannot be promoted (got " .. fmt(v, r) .. ")")
+    local v, r, d = eval(tiny, plateSpi, specFor("dungeon", 48, p), "Shoulder", T48)
+    check(v == "NOT_UPGRADE", "D. " .. p .. ": a non-dominating +1 Armor pair cannot be promoted (got " .. fmt(v, r) .. ")")
     local a = type(d) == "table" and d.tankAuthority
     check(type(a) == "table" and a.threat.state == "neu" and a.threat.pricedMove == false
         and a.survival.state == "neu",
       "D. " .. p .. ": both axes neu, no threat word moved")
+    local vd = eval(tiny, plate, specFor("dungeon", 48, p), "Shoulder", T48)
+    check(vd == "UPGRADE", "D. " .. p .. ": pure zero-loss +1 Armor strictly dominates on survival")
   end
   -- Leveling spells the neutral threat word "damage/threat".
   local vL, rL = eval(STA15, STA5, specFor("leveling", 48, "balanced"), "Shoulder", totalsAt(48))

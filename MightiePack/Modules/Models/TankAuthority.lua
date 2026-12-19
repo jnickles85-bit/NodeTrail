@@ -221,6 +221,30 @@ function TA.weightsFor(spec)
   return { mode = "bracket", bracket = bracket, level = level, weightsKey = key }
 end
 
+-- Strict raw-stat dominance fence: checks every parsed stat word (including
+-- Armor, Stamina, and unmeasured stats) except words explicitly listed in
+-- `ignoredWords`.
+local function strictStatRelation(cand, eq, ignoredWords)
+  local candNoLoss, eqNoLoss = true, true
+  local seen = {}
+  for _, side in ipairs({ cand, eq }) do
+    if type(side) == "table" then
+      for word in pairs(side) do
+        if type(word) == "string" and not seen[word] then
+          seen[word] = true
+          if not (ignoredWords and ignoredWords[word]) then
+            local cv = num(cand[word]) and cand[word] or 0
+            local ev = num(eq[word]) and eq[word] or 0
+            if cv < ev then candNoLoss = false end
+            if ev < cv then eqNoLoss = false end
+          end
+        end
+      end
+    end
+  end
+  return candNoLoss, eqNoLoss
+end
+
 -- The moved words of the pair, sorted alphabetically (one deterministic order:
 -- survival first, then threat, on the same list).
 local function movedWords(cand, eq)
@@ -399,12 +423,16 @@ function TA.decide(cand, eq, spec, totals, slotWord)
   end
 
   -- The posture gate decides: margins and bands, never the judges' states.
+  -- Pass the strict raw-stat relation so posture-respecting dominance can
+  -- break a zero-loss tie without overriding posture or Armor regressions.
   local ctx = (type(s.context) == "string" and s.context)
     or (type(spec) == "table" and type(spec.context) == "string" and spec.context)
     or "leveling"
+  local candNoLoss, eqNoLoss = strictStatRelation(candT, eqT, nil)
   local okG, gate, gWhy, gCause = pcall(Threat.postureVerdict, posture,
     { margin = s.margin, band = s.band },
-    { margin = t.margin, band = t.band }, ctx)
+    { margin = t.margin, band = t.band }, ctx,
+    { candNoLoss = candNoLoss, eqNoLoss = eqNoLoss })
   if not okG then return fallback(nil, "raise", tostring(gate)) end
   if type(gate) ~= "table" then
     return fallback(nil,
@@ -431,6 +459,7 @@ function TA.decide(cand, eq, spec, totals, slotWord)
       posture = gate.posture or posture,
       upgrade = gate.upgrade == true,
       verdict = gate.verdict,
+      dominance = gate.dominance,
       context = ctx,
       weightsKey = ownedKey(spec),
       level = level,

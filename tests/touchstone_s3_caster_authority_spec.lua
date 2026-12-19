@@ -834,8 +834,8 @@ do
   row("Haste 10 vs plain (fire)", { Haste = 10 }, {}, sFire, "UPGRADE",
     "caster DPS +0.8%", 0.8267, 0.1340, "SIDEGRADE")
   row("Haste 10 vs plain (affliction)",
-    { Haste = 10 }, {}, specFor("WARLOCK", "affliction", "leveling"), "NOT_UPGRADE",
-    "about even (caster DPS +0.5% · band ±0.1%)", 0.4854, 0.1305, "SIDEGRADE")
+    { Haste = 10 }, {}, specFor("WARLOCK", "affliction", "leveling"), "UPGRADE",
+    "caster DPS +0.5%", 0.4854, 0.1305, "SIDEGRADE")
   for _, cl in ipairs({
     { "leveling", 1.0101, 0.0000, "caster DPS +1.0%" },
     { "dungeon", 1.0309, 0.0000, "caster DPS +1.0%" },
@@ -848,14 +848,14 @@ do
     "NOT_UPGRADE", "net loss (caster DPS -0.8%)", -0.8482, 0.5157, "SIDEGRADE")
   row("Hit 20 vs SpellPower 12 (fire, dungeon)", { Hit = 20 }, { SpellPower = 12 }, sFireDun,
     "NOT_UPGRADE", "about even (caster DPS +0.2% · band ±0.5%)", 0.1842, 0.5210, "SIDEGRADE")
-  row("Intellect 10 vs plain (fire)", { Intellect = 10 }, {}, sFire, "NOT_UPGRADE",
-    "about even (caster DPS +0.2% · band ±0.1%)", 0.1956, 0.0587, "SIDEGRADE")
+  row("Intellect 10 vs plain (fire)", { Intellect = 10 }, {}, sFire, "UPGRADE",
+    "caster DPS +0.2%", 0.1956, 0.0587, "SIDEGRADE")
   row("Intellect 10 vs SpellPower 6 (fire)", { Intellect = 10 }, { SpellPower = 6 }, sFire,
     "NOT_UPGRADE", "net loss (caster DPS -0.7%)", -0.7261, 0.2557, "SIDEGRADE")
   row("Crit 1% vs Haste 1% (fire)", { Crit = 14 }, { Haste = 10 }, sFire, "NOT_UPGRADE",
     "about even (caster DPS +0.1% · band ±0.1%)", 0.1156, 0.1352, "SIDEGRADE")
   row("Spirit 5 + Intellect 5 vs plain (fire)", { Spirit = 5, Intellect = 5 }, {}, sFire,
-    "NOT_UPGRADE", "about even (caster DPS +0.1% · band ±0.0%) (Spirit not measured for casters)",
+    "UPGRADE", "caster DPS +0.1% (Spirit not measured for casters)",
     0.0978, 0.0293, "SIDEGRADE")
   -- S3C-AC9: Healing excess.
   row("Healing 6 + SpellDamage 11 (fire)", { Healing = 6, SpellDamage = 11 }, {}, sFire,
@@ -1455,7 +1455,7 @@ do
   exact("7 Hit 20 vs SpellPower 12, fire, dungeon", { Hit = 20 }, { SpellPower = 12 }, sFireDun,
     "NOT_UPGRADE", "Not an upgrade — about even (caster DPS +0.2% · band ±0.5%)")
   exact("8 Intellect 10 vs plain, fire", { Intellect = 10 }, {}, sFire,
-    "NOT_UPGRADE", "Not an upgrade — about even (caster DPS +0.2% · band ±0.1%)")
+    "UPGRADE", "Upgrade — caster DPS +0.2%")
   exact("9 Spirit 10 vs plain, fire", { Spirit = 10 }, {}, sFire,
     "NOT_UPGRADE", "Not an upgrade — about even (caster DPS +0.0% · band ±0.0%) (Spirit not measured for casters)")
   exact("10 FrostPower 20 vs plain, fire", { FrostPower = 20 }, {}, sFire,
@@ -1463,7 +1463,7 @@ do
   exact("11 SpellPower 10 vs plain, fire", { SpellPower = 10 }, {}, sFire,
     "UPGRADE", "Upgrade — caster DPS +1.5%")
   exact("12 Haste 10 vs plain, affliction", { Haste = 10 }, {}, specFor("WARLOCK", "affliction", "leveling"),
-    "NOT_UPGRADE", "Not an upgrade — about even (caster DPS +0.5% · band ±0.1%)")
+    "UPGRADE", "Upgrade — caster DPS +0.5%")
   exact("13 Haste 10 vs plain, fire", { Haste = 10 }, {}, sFire,
     "UPGRADE", "Upgrade — caster DPS +0.8%")
   local GLOVE_SWORD = { "Glove of the Sword", "Soulbound", "Hands", "Plate", "300 Armor", "+5 Sword Skill" }
@@ -1480,7 +1480,7 @@ do
 
   -- Literals: the middle dot U+00B7, plus-minus U+00B1, em dash U+2014; the
   -- minus inside a negative percentage is ASCII hyphen; no TRADE_OFF token.
-  local _, cAbout = decide({ Intellect = 10 }, {}, sFire)
+  local _, cAbout = decide({ Hit = 20 }, { SpellPower = 12 }, sFireDun)
   check(cAbout:find("\194\183", 1, true) ~= nil, "M. the about-even clause uses · U+00B7")
   check(cAbout:find("\194\177", 1, true) ~= nil, "M. the about-even clause uses ± U+00B1")
   local _, cNeg = decide({ Intellect = 10 }, { SpellPower = 6 }, sFire)

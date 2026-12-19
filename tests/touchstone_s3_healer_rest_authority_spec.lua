@@ -799,30 +799,30 @@ do
   for _, p in ipairs(PROFILES) do
     local sDun = specFor(p, "dungeon")
     stub(0.0010, 0.0005, "UPGRADE")
-    local tokA, clauseA, detA = HA.decide({ Healing = 10 }, {}, sDun, ownerTotals(), "Shoulder")
+    local tokA, clauseA, detA = HA.decide({ Healing = 10 }, { Intellect = 5 }, sDun, ownerTotals(), "Shoulder")
     check(tokA == "NOT_UPGRADE" and detA.healerAuthority.state == "neu"
       and detA.healerAuthority.judgeState == "UPGRADE",
       "D. " .. p.name .. ": a judge state of UPGRADE does not upgrade a 0.10% margin (got "
         .. tostring(tokA) .. " " .. tostring(clauseA) .. ")")
     stub(0.0500, 0.0010, "SIDEGRADE")
-    local tokB, clauseB, detB = HA.decide({ Healing = 10 }, {}, sDun, ownerTotals(), "Shoulder")
+    local tokB, clauseB, detB = HA.decide({ Healing = 10 }, { Intellect = 5 }, sDun, ownerTotals(), "Shoulder")
     check(tokB == "UPGRADE" and detB.healerAuthority.state == "pos"
       and detB.healerAuthority.judgeState == "SIDEGRADE",
       "D. " .. p.name .. ": a judge state of SIDEGRADE does not hold back a +5% margin (got "
         .. tostring(tokB) .. " " .. tostring(clauseB) .. ")")
     stub(-0.0021, 0.0020, "SIDEGRADE")
-    local tokC, clauseC, detC = HA.decide({ Healing = 10 }, {}, sDun, ownerTotals(), "Shoulder")
+    local tokC, clauseC, detC = HA.decide({ Healing = 10 }, { Intellect = 5 }, sDun, ownerTotals(), "Shoulder")
     check(tokC == "NOT_UPGRADE" and detC.healerAuthority.state == "neg"
       and clauseC == "net loss (healing -0.2%)",
       "D. " .. p.name .. ": below -band the clause is net loss (got " .. tostring(clauseC) .. ")")
     stub(0.0040, 0.0040, "UPGRADE")
-    local tokD, clauseD = HA.decide({ Healing = 10 }, {}, sDun, ownerTotals(), "Shoulder")
+    local tokD, clauseD = HA.decide({ Healing = 10 }, { Intellect = 5 }, sDun, ownerTotals(), "Shoulder")
     check(tokD == "NOT_UPGRADE" and clauseD == "about even (healing +0.4% · band ±0.4%)",
       "D. " .. p.name .. ": the about-even clause carries the band (F1) (got " .. tostring(clauseD) .. ")")
     -- a margin +0.451% / band 0.118% reads about even even though the judge's
     -- own symmetric-floor state says SIDEGRADE (judgeState is never an input).
     stub(0.00451, 0.00118, "SIDEGRADE")
-    local tokE, clauseE, detE = HA.decide({ Crit = 14 }, {}, sDun, ownerTotals(), "Shoulder")
+    local tokE, clauseE, detE = HA.decide({ Crit = 14 }, { Intellect = 5 }, sDun, ownerTotals(), "Shoulder")
     check(tokE == "NOT_UPGRADE" and detE.healerAuthority.state == "neu"
       and clauseE == "about even (healing +0.5% · band ±0.1%)",
       "D. " .. p.name .. ": +0.451% / band 0.118% is about even (got " .. tostring(clauseE) .. ")")
@@ -978,9 +978,9 @@ do
       margin = 1.2317, band = 0.3295, src = "Spirit regen slope high", driving = "mana", js = "UPGRADE", state = "pos",
       ign = "", wk = "holy" },
     { label = "Spirit 10 vs plain, slope 0.00, dungeon", ctx = "dungeon", lv = 49, cand = { Spirit = 10 }, eq = {},
-      slot = "Shoulder", tot = { spiritSlopeCasting = 0.0 }, tok = "NOT_UPGRADE",
-      clause = "about even (healing +0.1% · band ±0.0%)",
-      margin = 0.1333, band = 0.0466, src = "base heal low", driving = "healing", js = "SIDEGRADE", state = "neu",
+      slot = "Shoulder", tot = { spiritSlopeCasting = 0.0 }, tok = "UPGRADE",
+      clause = "healing +0.1%",
+      margin = 0.1333, band = 0.0466, src = "base heal low", driving = "healing", js = "SIDEGRADE", state = "pos",
       ign = "", wk = "holy" },
   })
 
@@ -1103,17 +1103,17 @@ do
     and near(aP.margin * 100, 5.2100, 5e-4) and near(aP.band * 100, 5.1181, 5e-4),
     "F. PALADIN holy Int 9 dungeon unchanged: +5.2% / band 5.12% (got " .. fmt(tP, cP) .. ")")
 
-  -- Crit 1%: +0.4507% / band 0.1183% in every context for the four → about
-  -- even, below the 0.5% floor (no refund in the four: critFactor only).
+  -- Crit 1%: +0.4507% / band 0.1183% in every context for the four → strict
+  -- dominance promotes zero-loss Crit gain above the 0.5% floor.
   for _, p in ipairs(PROFILES) do
     for _, ctx in ipairs({ "leveling", "dungeon", "raid" }) do
       local t, c, d = HA.decide({ Crit = 14 }, {}, specFor(p, ctx), ownerTotals(), "Shoulder")
       local a = type(d) == "table" and d.healerAuthority or nil
-      check(t == "NOT_UPGRADE" and c == "about even (healing +0.5% · band ±0.1%)",
-        "F. " .. p.name .. " Crit 1% " .. ctx .. ": about even +0.5% (got " .. fmt(t, c) .. ")")
+      check(t == "UPGRADE" and c == "healing +0.5%",
+        "F. " .. p.name .. " Crit 1% " .. ctx .. ": dominance UPGRADE +0.5% (got " .. fmt(t, c) .. ")")
       check(type(a) == "table" and near(a.margin * 100, 0.4507, 5e-4) and near(a.band * 100, 0.1183, 5e-4)
-        and a.state == "neu" and a.judgeState == "SIDEGRADE",
-        "F. " .. p.name .. " Crit 1% " .. ctx .. ": margin 0.4507 / band 0.1183 / neu")
+        and a.state == "pos" and a.judgeState == "SIDEGRADE",
+        "F. " .. p.name .. " Crit 1% " .. ctx .. ": margin 0.4507 / band 0.1183 / pos")
     end
   end
   -- Crit 2%: +0.9013% / band 0.2367% → Upgrade everywhere for the four.
@@ -1249,8 +1249,8 @@ do
       ownerTotals({ spiritSlopeCasting = 0.0 }), "Shoulder")
     local a0 = type(d0) == "table" and d0.healerAuthority or nil
     if p.tag == "holy" then
-      check(t0 == "NOT_UPGRADE" and c0 == "about even (healing +0.1% · band ±0.0%)",
-        "G. PRIEST holy Spirit 10 slope 0.00 dungeon: about even +0.1%, no tail (got " .. fmt(t0, c0) .. ")")
+      check(t0 == "UPGRADE" and c0 == "healing +0.1%",
+        "G. PRIEST holy Spirit 10 slope 0.00 dungeon: dominance UPGRADE +0.1%, no tail (got " .. fmt(t0, c0) .. ")")
       check(type(a0) == "table" and near(a0.margin * 100, 0.1333, 5e-4) and near(a0.band * 100, 0.0466, 5e-4)
         and #a0.ignored == 0,
         "G. PRIEST holy slope 0.00: +0.1333% / band 0.0466%, nothing ignored")
@@ -1267,8 +1267,8 @@ do
     local tL, cL = HA.decide({ Spirit = 10 }, {}, specFor(p, "leveling"),
       ownerTotals({ spiritSlopeCasting = 0.10 }), "Shoulder")
     if p.tag == "holy" then
-      check(tL == "NOT_UPGRADE" and cL == "about even (healing +0.1% · band ±0.0%)",
-        "G. PRIEST holy Spirit 10 slope 0.10 leveling: about even +0.1% (got " .. fmt(tL, cL) .. ")")
+      check(tL == "UPGRADE" and cL == "healing +0.1%",
+        "G. PRIEST holy Spirit 10 slope 0.10 leveling: dominance UPGRADE +0.1% (got " .. fmt(tL, cL) .. ")")
     else
       check(tL == "NOT_UPGRADE" and cL == "about even (healing +0.0% · band ±0.0%)",
         "G. " .. p.name .. " Spirit 10 slope 0.10 leveling: about even +0.0% (got " .. fmt(tL, cL) .. ")")
@@ -1742,8 +1742,8 @@ do
   exact("S3 Prophet vs Wall dungeon", PROPHET, WALL, sDun, "UPGRADE",
     "Upgrade — healing +4.7%" .. OWNER_TAIL)
   exact("S4 Heal 10 leveling", { Healing = 10 }, {}, sLev, "UPGRADE", "Upgrade — healing +0.6%")
-  exact("S5 Crit 1% dungeon", { Crit = 14 }, {}, sDun, "NOT_UPGRADE",
-    "Not an upgrade — about even (healing +0.5% · band ±0.1%)")
+  exact("S5 Crit 1% dungeon", { Crit = 14 }, {}, sDun, "UPGRADE",
+    "Upgrade — healing +0.5%")
   exact("S6 Int 9 dungeon", { Intellect = 9 }, {}, sDun, "UPGRADE", "Upgrade — healing +5.0%")
   exact("S7 Spirit 5 leveling", { Spirit = 5 }, {}, sLev, "NOT_UPGRADE",
     "Not an upgrade — about even (healing +0.0% · band ±0.0%) (Spirit not measured for healers)")
@@ -1785,8 +1785,8 @@ do
   exact("H7 MP5 10 vs Heal 6 dungeon", { MP5 = 10 }, { Healing = 6 }, sDun, "UPGRADE", "Upgrade — healing +1.8%")
   exact("H8 Spirit 10 slope 0.10 dungeon", { Spirit = 10 }, {}, sDun, "UPGRADE", "Upgrade — healing +1.2%",
     ownerTotals({ spiritSlopeCasting = 0.10 }))
-  exact("H9 Spirit 10 slope 0.00 dungeon", { Spirit = 10 }, {}, sDun, "NOT_UPGRADE",
-    "Not an upgrade — about even (healing +0.1% · band ±0.0%)", ownerTotals({ spiritSlopeCasting = 0.0 }))
+  exact("H9 Spirit 10 slope 0.00 dungeon", { Spirit = 10 }, {}, sDun, "UPGRADE",
+    "Upgrade — healing +0.1%", ownerTotals({ spiritSlopeCasting = 0.0 }))
   exact("H10 Spirit 5 no slope leveling", { Spirit = 5 }, {}, sLev, "NOT_UPGRADE",
     "Not an upgrade — about even (healing +0.0% · band ±0.0%) (Spirit not measured for healers)")
 

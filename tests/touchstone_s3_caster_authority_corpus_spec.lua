@@ -321,19 +321,19 @@ end
 -- quoted in the PR body are the ones this spec prints and pins.
 local PINNED = {
   ["fire"] = {
-    leveling = { moved = 11, un = 7, tn = 4, tu = 0, legacy = 5 },
-    dungeon = { moved = 10, un = 6, tn = 4, tu = 0, legacy = 5 },
-    raid = { moved = 10, un = 6, tn = 4, tu = 0, legacy = 5 },
+    leveling = { moved = 9, un = 5, tn = 4, tu = 0, legacy = 5 },
+    dungeon = { moved = 8, un = 4, tn = 4, tu = 0, legacy = 5 },
+    raid = { moved = 8, un = 4, tn = 4, tu = 0, legacy = 5 },
   },
   ["affliction"] = {
-    leveling = { moved = 9, un = 5, tn = 4, tu = 0, legacy = 5 },
-    dungeon = { moved = 11, un = 7, tn = 4, tu = 0, legacy = 5 },
-    raid = { moved = 11, un = 7, tn = 4, tu = 0, legacy = 5 },
+    leveling = { moved = 6, un = 2, tn = 4, tu = 0, legacy = 5 },
+    dungeon = { moved = 8, un = 4, tn = 4, tu = 0, legacy = 5 },
+    raid = { moved = 8, un = 4, tn = 4, tu = 0, legacy = 5 },
   },
   ["shadow"] = {
-    leveling = { moved = 12, un = 8, tn = 3, tu = 1, legacy = 4 },
-    dungeon = { moved = 12, un = 8, tn = 3, tu = 1, legacy = 4 },
-    raid = { moved = 12, un = 8, tn = 3, tu = 1, legacy = 4 },
+    leveling = { moved = 10, un = 5, tn = 3, tu = 1, legacy = 4 },
+    dungeon = { moved = 8, un = 4, tn = 3, tu = 1, legacy = 4 },
+    raid = { moved = 8, un = 4, tn = 3, tu = 1, legacy = 4 },
   },
 }
 local ALL = { total = 0, answered = 0, fallback = 0, moved = 0 }
