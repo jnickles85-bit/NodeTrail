@@ -6975,6 +6975,29 @@ local function pairFoldLossShare(j, candLines, spec)
 	return sum
 end
 
+-- Extract the authority margin(s) from one judgement's detail, when present.
+-- Returns (primary, secondary) where larger margin = weaker worn opponent.
+local function pairFoldAuthorityMargin(j)
+	local det = type(j) == "table" and type(j.det) == "table" and j.det or nil
+	if det == nil then return nil, nil end
+	local ta = det.tankAuthority
+	if type(ta) == "table" then
+		local surv = type(ta.survival) == "table" and type(ta.survival.margin) == "number" and ta.survival.margin or nil
+		local threat = type(ta.threat) == "table" and type(ta.threat.margin) == "number" and ta.threat.margin or nil
+		if ta.posture == "threat-first" then
+			return threat, surv
+		end
+		return surv, threat
+	end
+	for _, k in ipairs({ "healerAuthority", "casterAuthority", "physicalAuthority" }) do
+		local auth = det[k]
+		if type(auth) == "table" and type(auth.margin) == "number" then
+			return auth.margin, nil
+		end
+	end
+	return nil, nil
+end
+
 -- Keep the better of two judgements of ONE candidate against two worn
 -- members. Returns (winner, loser). Pure: every input is an argument.
 local function pairFoldJudgements(a, b, candLines, spec)
@@ -6983,6 +7006,19 @@ local function pairFoldJudgements(a, b, candLines, spec)
 	if ra ~= rb then
 		if ra > rb then return a, b end
 		return b, a
+	end
+	-- (0) Authority margin tie-break (larger margin = weaker worn opponent).
+	local ma, ma2 = pairFoldAuthorityMargin(a)
+	local mb, mb2 = pairFoldAuthorityMargin(b)
+	if type(ma) == "number" and type(mb) == "number" then
+		if ma ~= mb then
+			if ma > mb then return a, b end
+			return b, a
+		end
+		if type(ma2) == "number" and type(mb2) == "number" and ma2 ~= mb2 then
+			if ma2 > mb2 then return a, b end
+			return b, a
+		end
 	end
 	-- (1) The deciding-stat loss, when both judgements name the same one.
 	local da = type(a.det) == "table" and a.det.decidingLoss or nil
@@ -7005,6 +7041,7 @@ local function pairFoldJudgements(a, b, candLines, spec)
 	if (a.slot or 0) <= (b.slot or 0) then return a, b end
 	return b, a
 end
+ChestAdvisor._pairFoldJudgements = pairFoldJudgements
 
 -- The losing judgement of a fold, as the row carries it: the fields the
 -- Full tooltip detail renders the second judgement line from — its

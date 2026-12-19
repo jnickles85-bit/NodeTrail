@@ -480,7 +480,8 @@ local function specFor(cls, key, lv)
   return { class = cls, weightsKey = key, level = lv or 49, context = "dungeon" }
 end
 local profiles = {
-  { cls = "PALADIN", keys = { "prot", "prot_defensive", "prot_offensive" }, modes = { "shipped", "am1" }, pricedBase = 10, pricedAm1 = 14 },
+  -- Batch A (T-01): Healing moved from PRICED_PALADIN_SOF to ZERO_SHIELD -> pricedAm1 = 13.
+  { cls = "PALADIN", keys = { "prot", "prot_defensive", "prot_offensive" }, modes = { "shipped", "am1" }, pricedBase = 10, pricedAm1 = 13 },
   { cls = "WARRIOR", keys = { "prot", "prot_defensive", "prot_offensive" }, modes = { "shipped" }, pricedBase = 10 },
   { cls = "DRUID", keys = { "feral_bear", "feral_bear_offensive" }, modes = { "shipped" }, pricedBase = 6 },
 }
