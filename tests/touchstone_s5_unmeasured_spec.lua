@@ -501,8 +501,10 @@ do
   -- CasterAuthority.lua -> Caster.lua, HealerAuthority.lua -> Healer.lua and
   -- PhysicalAuthority.lua -> Physical.lua. All four are named in TOC order;
   -- the check that keeps the flag out of every other shipped file stays.
-  check(join(flagAssign) == "Modules/Models/TankAuthority.lua,Modules/Models/CasterAuthority.lua,Modules/Models/HealerAuthority.lua,Modules/Models/PhysicalAuthority.lua",
-    "C. the ONLY shipped files passing unmeasured = true are the four authority lanes (got "
+  -- Best in Bags (v2): Modules/Models/BestSet.lua also invokes the models
+  -- under the authority unmeasured mode via one canonical BEST_SET_MODE table.
+  check(join(flagAssign) == "Modules/Models/TankAuthority.lua,Modules/Models/CasterAuthority.lua,Modules/Models/HealerAuthority.lua,Modules/Models/PhysicalAuthority.lua,Modules/Models/BestSet.lua",
+    "C. the ONLY shipped files passing unmeasured = true are the four authority lanes + BestSet (got "
       .. join(flagAssign) .. ")")
   check(join(modeRead) == "Modules/Models/Physical.lua,Modules/Models/Tank.lua,Modules/Models/Caster.lua,Modules/Models/Healer.lua",
     "C. only Physical.lua, Tank.lua, Caster.lua and Healer.lua read mode.unmeasured (got " .. join(modeRead) .. ")")

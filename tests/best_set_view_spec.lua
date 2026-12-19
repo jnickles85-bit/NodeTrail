@@ -1,0 +1,391 @@
+-- best_set_view_spec.lua — §10 Spec #9 + BestSetView UI states + combat guard + Equip seam.
+--
+-- Run from the repo root:  lua5.1 tests/best_set_view_spec.lua
+
+local src = debug.getinfo(1, "S").source:gsub("^@", "")
+local root = src:match("^(.*)/tests/[^/]+$") or "."
+
+local failed, checks = 0, 0
+local function check(cond, msg)
+  checks = checks + 1
+  if not cond then
+    failed = failed + 1
+    print("FAIL: " .. tostring(msg))
+  end
+end
+local function eq(a, b, msg)
+  check(a == b, ("%s (got %s, want %s)"):format(msg, tostring(a), tostring(b)))
+end
+
+local C = dofile(root .. "/tests/support/wowclient.lua")
+C.Install({ width = 1920, height = 1080 })
+
+local TOUCH = root .. "/MightiePack/Modules/Touchstone/"
+
+tinsert = table.insert
+tremove = table.remove
+wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+MightiePackDB = { modules = {} }
+StatForgeDB = { ui = { scale = 1 }, firstUse = false }
+ChestAdvisorDB = { gearFor = "combat", context = "leveling" }
+
+local pkg = { PackVersion = function() return "0.5.0" end }
+_G.MightiePack = pkg
+
+local COMBAT = false
+InCombatLockdown = function() return COMBAT end
+UnitAffectingCombat = function() return COMBAT end
+TooltipDataProcessor = { AddTooltipPostCall = function() end }
+Enum = { TooltipDataType = { Item = 0 } }
+CreateColor = function(r, g, b) return { GetRGB = function() return r, g, b end } end
+
+local function link(id, name)
+  return ("|cnIQ3:|Hitem:%d::::::::70:1::::::|h[%s]|h|r"):format(id, name)
+end
+
+local R_STRONG = link(9701, "Band of the Tiger")
+local R_WEAK   = link(9702, "Cracked Band")
+local R_CAND   = link(9703, "Ring of the Bear")
+local MH_WORN  = link(9710, "Warlord's Sword")
+local MH_CAND  = link(9711, "Keen Main-Hand Blade")
+
+local LINES = {
+  [R_STRONG] = { "Band of the Tiger", "Finger", "+20 Agility", "Item Level 40" },
+  [R_WEAK]   = { "Cracked Band", "Finger", "+3 Agility", "Item Level 30" },
+  [R_CAND]   = { "Ring of the Bear", "Finger", "+8 Agility", "Item Level 40" },
+  [MH_WORN]  = { "Warlord's Sword", "Main Hand  Sword", "40 - 56 Damage  Speed 2.00", "(24.0 damage per second)" },
+  [MH_CAND]  = { "Keen Main-Hand Blade", "Main Hand  Sword", "50 - 70 Damage  Speed 2.00", "(30.0 damage per second)" },
+}
+local TOKEN = {
+  [9701] = "INVTYPE_FINGER", [9702] = "INVTYPE_FINGER", [9703] = "INVTYPE_FINGER",
+  [9710] = "INVTYPE_WEAPONMAINHAND", [9711] = "INVTYPE_WEAPONMAINHAND",
+}
+
+local WORN = { [11] = R_STRONG, [12] = R_WEAK, [16] = MH_WORN }
+local WORN_IDS = { [11] = 9701, [12] = 9702, [16] = 9710 }
+function GetInventoryItemLink(unit, slot)
+  if unit == "player" then return WORN[slot] end
+  return nil
+end
+function GetInventoryItemID(unit, slot)
+  if unit == "player" then return WORN_IDS[slot] end
+  return nil
+end
+function UnitClass(unit) if unit == "player" then return "Rogue", "ROGUE", 4 end end
+function UnitLevel(unit) if unit == "player" then return 40 end end
+function UnitName(unit) if unit == "player" then return "Testrogue" end end
+
+C_Item = {
+  GetItemInfoInstant = function(id)
+    return id, "Item " .. tostring(id), nil, TOKEN[id] or "INVTYPE_FINGER", 0, 14, 4
+  end,
+  GetItemInfo = function(l)
+    local lines = LINES[l]
+    local id = l and tonumber(l:match("item:(%d+)")) or nil
+    return lines and lines[1] or nil, l, 3, 70, 1, "Armor", "Misc",
+      1, (id and TOKEN[id]) or "INVTYPE_FINGER", nil, 500
+  end,
+  GetItemIconByID = function(id)
+    return 130000 + (tonumber(id) or 0)
+  end,
+}
+C_PlayerInfo = { CanUseItem = function() return true end }
+
+local BAGS = {
+  [0] = {
+    [1] = { hyperlink = R_CAND, itemID = 9703, iconFileID = 139703 },
+    [2] = { hyperlink = MH_CAND, itemID = 9711, iconFileID = 139711 },
+  },
+}
+local EQUIP_LOG = {}
+local function resetEquipLog() EQUIP_LOG = {} end
+
+C_Container = {
+  GetContainerNumSlots = function(bag) return #(BAGS[bag] or {}) end,
+  GetContainerItemInfo = function(bag, slot) return (BAGS[bag] or {})[slot] end,
+  GetContainerItemLink = function(bag, slot)
+    local info = (BAGS[bag] or {})[slot]
+    return info and info.hyperlink or nil
+  end,
+  PickupContainerItem = function(bag, slot)
+    EQUIP_LOG[#EQUIP_LOG + 1] = { api = "C_Container.PickupContainerItem", bag = bag, slot = slot }
+  end,
+}
+function PickupInventoryItem(invSlot)
+  EQUIP_LOG[#EQUIP_LOG + 1] = { api = "PickupInventoryItem", slot = invSlot }
+end
+C_TooltipInfo = {
+  GetHyperlink = function(l)
+    local lines = LINES[l]
+    if lines == nil then return nil end
+    return { lines = lines }
+  end,
+}
+
+local function loadTouch(name)
+  local chunk, err = loadfile(TOUCH .. name)
+  check(chunk ~= nil, "loadfile " .. name .. ": " .. tostring(err))
+  if not chunk then return end
+  local ok, e = pcall(chunk, "MightiePack", pkg)
+  check(ok, "load " .. name .. ": " .. tostring(e))
+end
+for _, name in ipairs({
+  "Bootstrap.lua", "Constants.lua", "Weights.lua", "UI.lua",
+  "UpgradesTab.lua", "LogTab.lua",
+  "ChestAdvisor/Marks.lua", "ChestAdvisor/Verdict.lua", "ChestAdvisor/StatOrders.lua",
+  "ChestAdvisor/Arbitration.lua", "ChestAdvisor/ChestAdvisor.lua", "GearAPI.lua",
+}) do loadTouch(name) end
+
+local function loadPack(rel)
+  local chunk, err = loadfile(root .. "/MightiePack/" .. rel)
+  check(chunk ~= nil, "loadfile " .. rel .. ": " .. tostring(err))
+  if not chunk then return false end
+  local ok, e = pcall(chunk, "MightiePack", pkg)
+  check(ok, "load " .. rel .. ": " .. tostring(e))
+  return ok
+end
+
+loadPack("Modules/Window/BestSetView.lua")
+
+local CA = _G.ChestAdvisor
+local SF = _G.StatForge
+local BSV = pkg.Window and pkg.Window.BestSetView
+check(type(SF) == "table", "StatForge loaded")
+check(type(SF.UpgradesTabEquipRow) == "function", "UpgradesTab exports SF.UpgradesTabEquipRow")
+check(type(SF.UpgradesTabEquipBlockReason) == "function", "UpgradesTab exports SF.UpgradesTabEquipBlockReason")
+check(type(BSV) == "table", "pkg.Window.BestSetView loaded")
+check(type(SF.BestSetMount) == "table", "SF.BestSetMount registered")
+
+if type(BSV) ~= "table" or type(SF.BestSetMount) ~= "table" or type(SF.UpgradesTabEquipRow) ~= "function" then
+  print(("best_set_view_spec: %d checks, %d failures (missing module/seam)"):format(checks, failed))
+  os.exit(1)
+end
+
+check(pcall(CA.Enable), "ChestAdvisor.Enable")
+CA._totals = function()
+  return { stats = { Strength = 90, Agility = 130, Stamina = 95, Intellect = 40, Spirit = 45, Armor = 900, AttackPower = 220 } }
+end
+CA.scan()
+
+local ENCHANT_NOTE = "New enchants/gems not counted (enchants already on your worn gear stay counted against bag pieces — the gain shown is a floor)."
+
+local searchCalls = 0
+local nextSearchResult = nil
+BSV._searchFn = function()
+  searchCalls = searchCalls + 1
+  return nextSearchResult
+end
+
+-- ═══ 1. Header button placement & initial closed state ═════════════════════
+SF.ShowMain("upgrades")
+
+local st = BSV.State()
+eq(st.open, false, "1: panel starts closed")
+eq(st.buttonEnabled, true, "1: Find best set button enabled out of combat")
+eq(st.combatReason, nil, "1: no combat reason out of combat")
+
+local host = nil
+for _, f in ipairs(C.allFrames) do
+  if type(f) == "table" and type(f.bestSetBtn) == "table" then
+    host = f
+    break
+  end
+end
+check(host ~= nil, "1: UpgradesTab host carries bestSetBtn")
+if host then
+  check(host.bestSetBtn:IsShown(), "1: bestSetBtn is shown")
+  check(host.bestSetBtn:IsEnabled(), "1: bestSetBtn is enabled out of combat")
+  eq(host.bestSetBtn.label and host.bestSetBtn.label:GetText(), "Find best set", "1: button label")
+  check(host.bestSetBtn._primary == true, "1: bestSetBtn carries the primary (accent) treatment")
+  check(type(host.bestSetPanel) == "table" and host.bestSetPanel.backBtn._primary == true,
+    "1: Back to list carries the primary (accent) treatment")
+  check(type(host.bestSetPanel) == "table" and host.bestSetPanel.rerunBtn._primary == true,
+    "1: Re-run carries the primary (accent) treatment")
+  local btnR = C.Rect(host.bestSetBtn)
+  local togR = C.Rect(host.toggle)
+  check(btnR.right <= togR.left + 0.01,
+    ("1: bestSetBtn sits left of toggle (btn right %.1f, toggle left %.1f)"):format(btnR.right, togR.left))
+  check(type(host.bestSetPanel) == "table" and not host.bestSetPanel:IsShown(),
+    "1: bestSetPanel starts hidden")
+  check(host.columns:IsShown(), "1: normal UpgradesTab columns shown initially")
+end
+
+-- ═══ 2. Combat guard (§8) ══════════════════════════════════════════════════
+COMBAT = true
+SF.RefreshActiveTab()
+st = BSV.State()
+eq(st.buttonEnabled, false, "2: in combat buttonEnabled is false")
+eq(st.combatReason, "Disabled in combat", "2: combatReason names combat")
+if host then
+  check(not host.bestSetBtn:IsEnabled(), "2: bestSetBtn disabled in combat")
+  local before = searchCalls
+  C.lastScriptError = nil
+  C.FireScript(host.bestSetBtn, "OnClick")
+  eq(searchCalls, before, "2: clicking Find best set in combat does not call search")
+  eq(BSV.State().open, false, "2: clicking in combat keeps panel closed")
+  eq(C.lastScriptError, nil, "2: in-combat click raises no error")
+end
+
+COMBAT = false
+SF.RefreshActiveTab()
+eq(BSV.State().buttonEnabled, true, "2: out of combat buttonEnabled restored")
+eq(BSV.State().combatReason, nil, "2: out of combat combatReason cleared")
+
+-- ═══ 3. Result state (a): proposal with tank two-axis gain, ignored, §7 note ═
+nextSearchResult = {
+  status = "proposal",
+  authority = "tank",
+  context = "raid",
+  posture = "balanced",
+  swaps = {
+    {
+      equipSlot = 12, slotWord = "finger",
+      bag = 0, slot = 1, link = R_CAND, name = "Ring of the Bear", id = 9703,
+      wornLink = R_WEAK, wornName = "Cracked Band", wornId = 9702,
+    },
+    {
+      equipSlot = 16, slotWord = "main hand",
+      bag = 0, slot = 2, link = MH_CAND, name = "Keen Main-Hand Blade", id = 9711,
+      wornLink = MH_WORN, wornName = "Warlord's Sword", wornId = 9710,
+    },
+  },
+  gainText = "survival +4.2% (+3.8% to +4.6%) · threat -1.1% (-1.4% to -0.8%)",
+  ignoredText = "Ignored words: +10 Frost Resistance",
+  enchantNote = ENCHANT_NOTE,
+  stale = false,
+}
+
+C.FireScript(host.bestSetBtn, "OnClick")
+st = BSV.State()
+eq(searchCalls, 1, "3: clicking Find best set invokes search once")
+eq(st.open, true, "3: panel opens")
+eq(st.status, "proposal", "3: status is proposal")
+eq(st.stale, false, "3: fresh proposal is not stale")
+eq(st.swapsCount, 2, "3: swapsCount is 2")
+eq(#st.rows, 2, "3: 2 swap rows displayed")
+check(host.bestSetPanel:IsShown(), "3: bestSetPanel shown")
+check(not host.columns:IsShown(), "3: normal columns hidden when panel open")
+check(not host.viewport:IsShown(), "3: normal viewport hidden when panel open")
+check(not host.empty:IsShown(), "3: normal empty label hidden when panel open")
+check(type(st.summaryText) == "string"
+  and st.summaryText:find("survival +4.2%", 1, true) ~= nil
+  and st.summaryText:find("threat -1.1%", 1, true) ~= nil,
+  "3: tank two-axis gainText displayed (" .. tostring(st.summaryText) .. ")")
+eq(st.ignoredText, "Ignored words: +10 Frost Resistance", "3: ignored disclosure displayed")
+eq(st.enchantNote, ENCHANT_NOTE, "3: §7 enchant floor note displayed")
+eq(st.staleText, nil, "3: no stale banner on fresh proposal")
+
+-- Verify row contents
+eq(st.rows[1].slotWord, "finger", "3: row 1 slotWord")
+eq(st.rows[1].name, "Ring of the Bear", "3: row 1 proposed name")
+eq(st.rows[1].vsText, "vs Cracked Band", "3: row 1 vs wornName")
+eq(st.rows[1].equipEnabled, true, "3: row 1 Equip enabled")
+eq(st.rows[2].slotWord, "main hand", "3: row 2 slotWord")
+eq(st.rows[2].name, "Keen Main-Hand Blade", "3: row 2 proposed name")
+eq(st.rows[2].vsText, "vs Warlord's Sword", "3: row 2 vs wornName")
+eq(st.rows[2].equipEnabled, true, "3: row 2 Equip enabled")
+
+-- ═══ 4. Spec #9: Stale after equip + Re-run + OnEquipmentChanged ═══════════
+resetEquipLog()
+local rowFrame1 = host.bestSetPanel.rows[1]
+local rowFrame2 = host.bestSetPanel.rows[2]
+check(type(rowFrame1) == "table" and type(rowFrame1.equip) == "table", "4: row 1 has equip button")
+C.FireScript(rowFrame1.equip, "OnClick")
+
+eq(#EQUIP_LOG, 2, "4: clicking Equip triggers real 2-call equip seam")
+eq(EQUIP_LOG[1] and EQUIP_LOG[1].api, "C_Container.PickupContainerItem", "4: bag pickup called")
+eq(EQUIP_LOG[1] and EQUIP_LOG[1].bag, 0, "4: bag 0")
+eq(EQUIP_LOG[1] and EQUIP_LOG[1].slot, 1, "4: slot 1")
+eq(EQUIP_LOG[2] and EQUIP_LOG[2].api, "PickupInventoryItem", "4: inventory slot click called")
+eq(EQUIP_LOG[2] and EQUIP_LOG[2].slot, 12, "4: destination slot 12")
+
+st = BSV.State()
+eq(st.stale, true, "4: proposal IMMEDIATELY marked stale after Equip")
+check(type(st.staleText) == "string" and st.staleText:lower():find("stale", 1, true) ~= nil,
+  "4: stale banner shown (" .. tostring(st.staleText) .. ")")
+check(not rowFrame2.equip:IsEnabled(), "4: remaining Equip button disabled when stale")
+eq(st.rows[2].equipEnabled, false, "4: state reports row 2 Equip disabled")
+
+-- Clicking disabled/stale row 2 Equip refuses cleanly
+resetEquipLog()
+C.FireScript(rowFrame2.equip, "OnClick")
+eq(#EQUIP_LOG, 0, "4: clicking stale Equip makes zero client calls")
+
+-- In combat, Re-run is disabled and refuses cleanly
+COMBAT = true
+BSV.OnCombatChanged()
+check(not host.bestSetPanel.rerunBtn:IsEnabled(), "4: Re-run disabled in combat")
+local callsBeforeCombatRerun = searchCalls
+C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+eq(searchCalls, callsBeforeCombatRerun, "4: Re-run in combat does not search")
+
+COMBAT = false
+BSV.OnCombatChanged()
+check(host.bestSetPanel.rerunBtn:IsEnabled(), "4: Re-run re-enabled out of combat")
+
+-- Click Re-run out of combat -> clears stale and restores fresh proposal
+C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+eq(searchCalls, 2, "4: Re-run invokes search")
+st = BSV.State()
+eq(st.stale, false, "4: Re-run clears stale flag")
+eq(st.staleText, nil, "4: stale banner hidden after Re-run")
+eq(st.rows[1].equipEnabled, true, "4: Equip enabled again after Re-run")
+
+-- PLAYER_EQUIPMENT_CHANGED / BSV.OnEquipmentChanged() marks open proposal stale
+BSV.OnEquipmentChanged()
+st = BSV.State()
+eq(st.stale, true, "4: OnEquipmentChanged marks open proposal stale")
+check(type(st.staleText) == "string" and st.staleText:lower():find("stale", 1, true) ~= nil,
+  "4: stale banner shown after OnEquipmentChanged")
+check(not rowFrame1.equip:IsEnabled(), "4: Equip disabled after OnEquipmentChanged")
+
+-- ═══ 5. Result state (b): about_even ═══════════════════════════════════════
+nextSearchResult = {
+  status = "about_even",
+  reason = "Margin is within perturbation tolerance.",
+}
+C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+st = BSV.State()
+eq(st.status, "about_even", "5: status is about_even")
+eq(st.swapsCount, 0, "5: swapsCount is 0")
+eq(#st.rows, 0, "5: 0 swap rows rendered")
+check(type(st.summaryText) == "string"
+  and st.summaryText:find("About even — keep what you're wearing.", 1, true) ~= nil,
+  "5: about_even one-liner shown (" .. tostring(st.summaryText) .. ")")
+eq(st.enchantNote, nil, "5: enchant note hidden on about_even")
+
+-- ═══ 6. Result state (c): nothing_searchable and blocked ═══════════════════
+nextSearchResult = {
+  status = "nothing_searchable",
+  reason = "No equippable bag items for searchable slots.",
+}
+C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+st = BSV.State()
+eq(st.status, "nothing_searchable", "6a: status is nothing_searchable")
+eq(st.swapsCount, 0, "6a: swapsCount is 0")
+eq(#st.rows, 0, "6a: 0 swap rows rendered")
+eq(st.summaryText, "No equippable bag items for searchable slots.", "6a: reason displayed")
+eq(st.enchantNote, nil, "6a: enchant note hidden")
+
+nextSearchResult = {
+  status = "blocked",
+  cause = "secret_totals",
+  reason = "Character stats are temporarily secret.",
+}
+C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+st = BSV.State()
+eq(st.status, "blocked", "6b: status is blocked")
+eq(st.swapsCount, 0, "6b: swapsCount is 0")
+eq(#st.rows, 0, "6b: 0 swap rows rendered")
+eq(st.summaryText, "Character stats are temporarily secret.", "6b: reason displayed")
+
+-- ═══ 7. Back to list ═══════════════════════════════════════════════════════
+C.FireScript(host.bestSetPanel.backBtn, "OnClick")
+st = BSV.State()
+eq(st.open, false, "7: Back to list closes panel")
+check(not host.bestSetPanel:IsShown(), "7: bestSetPanel hidden")
+check(host.columns:IsShown(), "7: UpgradesTab columns restored")
+check(host.viewport:IsShown(), "7: UpgradesTab viewport restored")
+
+print(("best_set_view_spec: %d checks, %d failures"):format(checks, failed))
+if failed > 0 then os.exit(1) end

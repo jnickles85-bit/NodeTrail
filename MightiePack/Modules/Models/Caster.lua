@@ -714,30 +714,35 @@ local function formatReason(verdict, ctx, driving, flip)
   return label .. ": not an upgrade (" .. pct .. ", driven by " .. driving .. ")." .. flipNote
 end
 
---- Pure counterfactual caster DPS judge.
---- Returns `{ model="caster", state, reason, driving, margin, band, context, confidence }`
---- or `nil, why, cause` when refused.
----
---- `mode` is the optional fifth argument (S3 caster design D8). With it omitted
---- (every legacy caller keeps the four-argument call) behaviour is exactly
---- today's: `WandDps` stays survival-class noise, the survival words stay
---- silent, and the result table has no `ignored` key. With
---- `mode.unmeasured == true` the closed 44-word unmeasured class is
---- ignored-and-named instead of refused, and the four weapon words refuse.
---- Only CasterAuthority passes the flag.
-function C.judge(candStats, eqStats, spec, totals, mode)
-  local unmeasured = type(mode) == "table" and mode.unmeasured == true
+local EMPTY_STATS = {}
+local ZERO_SCHOOLS = {}
+for _, sw in ipairs(SCHOOL_WORDS) do ZERO_SCHOOLS[sw] = 0 end
+local ZERO_DELTA = {
+  dSpellPower = 0, dHitPct = 0, dCritPct = 0, dHastePct = 0, dInt = 0,
+  schools = ZERO_SCHOOLS,
+}
+
+local function buildCandDelta(cand, eq)
+  local candSchools = {}
+  for _, sw in ipairs(SCHOOL_WORDS) do
+    candSchools[sw] = delta(cand, eq, sw)
+  end
+  return {
+    dSpellPower = delta(cand, eq, "SpellPower") + delta(cand, eq, "SpellDamage"),
+    dHitPct     = delta(cand, eq, "Hit") / C.HIT_RATING_PER_PCT,
+    dCritPct    = delta(cand, eq, "Crit") / C.CRIT_RATING_PER_PCT,
+    dHastePct   = delta(cand, eq, "Haste") / C.HASTE_RATING_PER_PCT,
+    dInt        = delta(cand, eq, "Intellect"),
+    schools     = candSchools,
+  }
+end
+
+local function resolveCasterSetup(spec, totals)
   local prof = resolveProfile(spec)
-  if prof == nil then return nil, "spec is not a caster DPS profile", "not_caster_spec" end
+  if prof == nil then return nil, nil, nil, nil, "spec is not a caster DPS profile", "not_caster_spec" end
 
   local cs, cWhy, cCause = resolveCasterTotals(spec, totals)
-  if cs == nil then return nil, cWhy, cCause end
-
-  local cand = type(candStats) == "table" and candStats or {}
-  local eq   = type(eqStats)   == "table" and eqStats   or {}
-  local pWhy, pCause, pIgnored = checkPair(cand, eq, prof, unmeasured)
-  if pWhy ~= nil then return nil, pWhy, pCause end
-  local ignored = pIgnored or {}
+  if cs == nil then return nil, nil, nil, nil, cWhy, cCause end
 
   local effCs = {}
   for k, v in pairs(cs) do effCs[k] = v end
@@ -752,35 +757,135 @@ function C.judge(candStats, eqStats, spec, totals, mode)
     effCs.level = num(totals.level) and totals.level or (num(spec.level) and spec.level or 60)
   end
 
-  local candSchools, zeroSchools = {}, {}
-  for _, sw in ipairs(SCHOOL_WORDS) do
-    candSchools[sw] = delta(cand, eq, sw)
-    zeroSchools[sw] = 0
-  end
-
-  local candD = {
-    dSpellPower = delta(cand, eq, "SpellPower") + delta(cand, eq, "SpellDamage"),
-    dHitPct     = delta(cand, eq, "Hit") / C.HIT_RATING_PER_PCT,
-    dCritPct    = delta(cand, eq, "Crit") / C.CRIT_RATING_PER_PCT,
-    dHastePct   = delta(cand, eq, "Haste") / C.HASTE_RATING_PER_PCT,
-    dInt        = delta(cand, eq, "Intellect"),
-    schools     = candSchools,
-  }
-  local zeroD = {
-    dSpellPower = 0, dHitPct = 0, dCritPct = 0, dHastePct = 0, dInt = 0,
-    schools = zeroSchools,
-  }
-
   local ctxKey = (type(spec.context) == "string" and C.CONTEXTS[spec.context]) and spec.context or "leveling"
   local ctx = C.CONTEXTS[ctxKey]
-  local verdict = evaluateContext(effCs, prof, ctx, candD, zeroD)
+  return prof, effCs, ctxKey, ctx, nil, nil
+end
+
+--- Prepare a cached counterfactual caster DPS scorer (Best in Bags v2).
+--- Resolves profile, totals, and baseline M once so candidate stat-deltas
+--- can be scored and band-evaluated directly.
+function C.prepareScorer(spec, totals, mode)
+  local prof, effCs, ctxKey, ctx, why, cause = resolveCasterSetup(spec, totals)
+  if prof == nil then return nil, why, cause end
+
+  local baseM, baseMeta = computeOutput(effCs, prof, ctx, ZERO_DELTA, nil)
+  if baseM == nil or not num(baseM) or baseM <= 0 then
+    return nil, "the caster model could not produce a positive output", "no_output"
+  end
+
+  local pricedWords = {}
+  for w in pairs(GENERIC_PRICED) do pricedWords[w] = true end
+  if type(prof.schools) == "table" then
+    for sw, w in pairs(prof.schools) do
+      if num(w) and w > 0 then pricedWords[sw] = true end
+    end
+  end
+
+  local baseByPerturb = {}
+  local function getPerturbedBase(item)
+    local cached = baseByPerturb[item.name]
+    if cached == nil then
+      local e = computeOutput(effCs, prof, ctx, ZERO_DELTA, item.p)
+      cached = (e ~= nil and num(e) and e > 0) and e or false
+      baseByPerturb[item.name] = cached
+    end
+    return cached or nil
+  end
+
+  local function scoreDelta(netStatDelta)
+    local candD = type(netStatDelta) == "table"
+      and buildCandDelta(netStatDelta, EMPTY_STATS)
+      or ZERO_DELTA
+    return computeOutput(effCs, prof, ctx, candD, nil)
+  end
+
+  local function evaluateDelta(netStatDelta)
+    local candD = type(netStatDelta) == "table"
+      and buildCandDelta(netStatDelta, EMPTY_STATS)
+      or ZERO_DELTA
+    local c0, cp = computeOutput(effCs, prof, ctx, candD, nil)
+    if c0 == nil then
+      return nil, "the caster model could not produce a positive output", "no_output"
+    end
+    local margin = (c0 - baseM) / baseM
+    if not num(margin) then
+      return nil, "the caster model could not produce a positive output", "no_output"
+    end
+
+    local band, bandSource = 0, nil
+    local minMargin, minSource = margin, "nominal"
+    local maxMargin, maxSource = margin, "nominal"
+    for _, item in ipairs(perturbations(effCs, prof, candD)) do
+      local c = computeOutput(effCs, prof, ctx, candD, item.p)
+      local e = getPerturbedBase(item)
+      if c ~= nil and e ~= nil then
+        local m = (c - e) / e
+        if num(m) then
+          local spread = math.abs(m - margin)
+          if spread > band then band, bandSource = spread, item.name end
+          if m < minMargin then minMargin, minSource = m, item.name end
+          if m > maxMargin then maxMargin, maxSource = m, item.name end
+        end
+      end
+    end
+
+    return {
+      context = ctxKey,
+      margin = margin,
+      minMargin = minMargin,
+      maxMargin = maxMargin,
+      band = band,
+      bandSource = bandSource,
+      minSource = minSource,
+      maxSource = maxSource,
+      cp = cp,
+      ep = baseMeta,
+    }
+  end
+
+  return {
+    model = "caster",
+    context = ctxKey,
+    baseM = baseM,
+    baseMeta = baseMeta,
+    pricedWords = pricedWords,
+    scoreDelta = scoreDelta,
+    evaluateDelta = evaluateDelta,
+  }
+end
+
+--- Pure counterfactual caster DPS judge.
+--- Returns `{ model="caster", state, reason, driving, margin, band, context, confidence }`
+--- or `nil, why, cause` when refused.
+---
+--- `mode` is the optional fifth argument (S3 caster design D8). With it omitted
+--- (every legacy caller keeps the four-argument call) behaviour is exactly
+--- today's: `WandDps` stays survival-class noise, the survival words stay
+--- silent, and the result table has no `ignored` key. With
+--- `mode.unmeasured == true` the closed 44-word unmeasured class is
+--- ignored-and-named instead of refused, and the four weapon words refuse.
+--- Only CasterAuthority passes the flag.
+function C.judge(candStats, eqStats, spec, totals, mode)
+  local unmeasured = type(mode) == "table" and mode.unmeasured == true
+  local prof, effCs, ctxKey, ctx, why, cause = resolveCasterSetup(spec, totals)
+  if prof == nil then return nil, why, cause end
+
+  local cand = type(candStats) == "table" and candStats or {}
+  local eq   = type(eqStats)   == "table" and eqStats   or {}
+  local pWhy, pCause, pIgnored = checkPair(cand, eq, prof, unmeasured)
+  if pWhy ~= nil then return nil, pWhy, pCause end
+  local ignored = pIgnored or {}
+
+  local candD = buildCandDelta(cand, eq)
+  local verdict = evaluateContext(effCs, prof, ctx, candD, ZERO_DELTA)
   if verdict == nil then
     return nil, "the caster model could not produce a positive output", "no_output"
   end
 
   local byContext, flip = {}, nil
   for _, key in ipairs(C.CONTEXT_ORDER) do
-    local v = (key == ctxKey) and verdict or evaluateContext(effCs, prof, C.CONTEXTS[key], candD, zeroD)
+    local v = (key == ctxKey) and verdict or evaluateContext(effCs, prof, C.CONTEXTS[key], candD, ZERO_DELTA)
     if v ~= nil then
       byContext[key] = v
       if flip == nil and v.decisive and verdict.decisive and (v.margin > 0) ~= (verdict.margin > 0) then
