@@ -526,6 +526,26 @@ local function newFrame(kind, name, parent, template)
   end
   function f:GetHighlightTexture() return self.highlightTexture end
   function f:SetDisabledTexture(tex) self.disabledTexture = tex or true end
+  -- Enable / Disable / IsEnabled (the client's Button enable state). A Button
+  -- is born enabled; Disable() and Enable() fire the OnDisable / OnEnable
+  -- scripts only on the transition, exactly as the client does — the pack's
+  -- Theme.Button state machine and the Upgrades tab's Equip button both read
+  -- the state back with IsEnabled (card t_d580ef0c: a bank or combat row's
+  -- button must be disabled, with a reason, and never equip).
+  function f:Enable()
+    if self.enabled == false then
+      self.enabled = true
+      fire(self, "OnEnable")
+    end
+    self.enabled = true
+  end
+  function f:Disable()
+    if self.enabled ~= false then
+      self.enabled = false
+      fire(self, "OnDisable")
+    end
+  end
+  function f:IsEnabled() return self.enabled ~= false end
   function f:GetChildren()
     local out = {}
     for i, c in ipairs(self.children) do out[i] = c end

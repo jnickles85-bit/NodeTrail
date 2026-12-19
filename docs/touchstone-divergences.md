@@ -415,6 +415,48 @@ the scope grows deliberately by design (S3 other specs, S4 labels/UI, A7(d) weap
 
 ---
 
+## 9. The Upgrades tab equips a row into the slot its verdict judged — **permanent, by design (2026-12-18, card t_d580ef0c)**
+
+**What differs.** Upstream's Upgrades tab is a judge only: its rows carry no equip
+affordance and nothing in the vendored tree calls the client's equip surface. The
+pack's rows carry a small `Equip` button in the slot column that runs the client's own
+slot-targeted equip — the bag item onto the cursor
+(`C_Container.PickupContainerItem(bag, slot)`) and the equipment slot clicked
+(`PickupInventoryItem(equipSlot)`), which makes the client swap the two. The
+destination comes from the verdict row's own record: the pin's verdict record has no
+slot field, and its `invSlot` is the pair's FIRST member, so the pack adds
+`equipSlot` — `ChestAdvisor._judgedEquipSlot(invSlot, wornLink, wornLinks)`, the worn
+slot holding the opponent the verdict named, or the first EMPTY candidate when the
+opponent is empty (an occupied slot 11 + empty 12 equips into 12, never into the worn
+ring's slot).
+
+**Why it is deliberate, not stale.** It is the pack's own product surface (the owner's
+design of 2026-12-18): the tab judged a row and could not hand the player the piece.
+It judges nothing new — the button acts on the verdict the row already shows, one
+equip per click, and the equip-triggered `PLAYER_EQUIPMENT_CHANGED` rescan the pin
+already has re-judges the list. A bank row's button is disabled with a visible reason
+and never equips; in combat the button is disabled and a click refuses cleanly. No
+addon-side BoE dialog (the client's own popup is inherited) and no new keybind.
+
+**Where it lives.** `UpgradesTab.lua.patch` (the button, its label and reason, the
+`bindEquip` / `equipRow` / `equipSurfaces` / `isBankBag` helpers, the `rowHeight` and
+`SF.UpgradesTabState` changes) and `ChestAdvisor__ChestAdvisor.lua.patch`
+(`ChestAdvisor._judgedEquipSlot` and the `equipSlot` field on the scan's verdict
+record).
+
+**Pinned by.** `tests/upgrades_equip_button_spec.lua` — the real scan, the real window
+and the row's own `OnClick` handler against a recording client: empty-pair → 12,
+pair-with-both (the fold names the slot-12 ring) → 12, weapons → 16 / 17 / 18, bank
+disabled and silent, combat silent and error-free, a refused row with no button, the
+legacy pickup global when the namespace is absent. The client surface itself is probed
+at click time and recorded in `SF.UpgradesTabLastEquip()`; the harness stubs those
+calls, so the live client's own answer is the owner's in-game run.
+
+**What it would take to retire.** Upstream shipping an equip affordance of its own;
+until then the pack's button and its `equipSlot` record stand, and this entry stays.
+
+---
+
 ## Keeping this document true
 
 - A new behaviour divergence needs an entry here **in the same commit** as the patch
