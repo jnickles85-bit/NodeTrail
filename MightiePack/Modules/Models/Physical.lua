@@ -564,8 +564,9 @@ local function computeOutput(phys, prof, ctx, d, p)
   -- above that ceiling, which is why crit stacked past it is worth far less to
   -- a Fury warrior or a rogue than to a two-hander.
   local effCritPct = critPct
+  local whiteCritCap = nil
   if prof.dualWield then
-    local whiteCritCap = 100 - whiteMiss - dodgePct - (ctx.glancing or 40.0)
+    whiteCritCap = 100 - whiteMiss - dodgePct - (ctx.glancing or 40.0)
     if whiteCritCap < 0 then whiteCritCap = 0 end
     effCritPct = (1 - whiteShare) * critPct + whiteShare * math.min(critPct, whiteCritCap)
   end
@@ -581,6 +582,7 @@ local function computeOutput(phys, prof, ctx, d, p)
   if not num(M) or M <= 0 then return nil end
   return M, {
     baseDps = baseDps, pHit = pHit, pExp = pExp, mCrit = mCrit, mHaste = mHaste,
+    yellowMiss = yellowMiss, dodgePct = dodgePct, whiteCritCap = whiteCritCap,
   }
 end
 
@@ -667,40 +669,15 @@ local function formatReason(verdict, ctx, driving, flip)
   return label .. ": not an upgrade (" .. pct .. ", driven by " .. driving .. ")." .. flipNote
 end
 
---- Pure counterfactual physical DPS judge.
---- Returns verdict table `{ state, reason, driving, margin, band, context, confidence }`
---- or `nil, why, cause` when refused.
----
---- `mode` is the optional fifth argument (S3 design D8). With it omitted (every
---- legacy caller keeps the four-argument call) behaviour is exactly today's:
---- WeaponDps stays priced, Stamina/Armor stay silent, and the result table has
---- no `ignored` key. With `mode.unmeasured == true` the closed 44-word
---- unmeasured class is ignored-and-named instead of refused, the five weapon
---- words refuse, and the ignored list rides the result. Only PhysicalAuthority
---- passes the flag.
-function P.judge(candStats, eqStats, spec, totals, mode)
-  local unmeasured = type(mode) == "table" and mode.unmeasured == true
-  local prof = resolveProfile(spec)
-  if prof == nil then return nil, "spec is not a physical DPS profile", "not_physical_spec" end
+local EMPTY_STATS = {}
+local ZERO_DELTA = {
+  dAP = 0, dAgi = 0, dHitPct = 0, dCritPct = 0, dExpPct = 0, dHastePct = 0, dWeaponDps = 0,
+}
+local CONDITIONAL_PRICED_WORDS = {
+  "FeralAttackPower", "RangedAttackPower", "RangedDps", "Expertise",
+}
 
-  local phys, tWhy, tCause = resolvePhysicalTotals(spec, totals)
-  if phys == nil then return nil, tWhy, tCause end
-
-  local cand = type(candStats) == "table" and candStats or {}
-  local eq   = type(eqStats)   == "table" and eqStats   or {}
-  local pWhy, pCause, pIgnored = checkPair(cand, eq, prof, mode)
-  if pWhy ~= nil then return nil, pWhy, pCause end
-  local ignored = pIgnored or {}
-
-  -- Resolve live hit/expertise overrides from spec (unit tests or live client)
-  local effPhys = {}
-  for k, v in pairs(phys) do effPhys[k] = v end
-  if type(spec.playerHitPercent) == "number" then effPhys.hit = spec.playerHitPercent end
-  if type(spec.playerExpertisePercent) == "number" then effPhys.expertise = spec.playerExpertisePercent end
-  if effPhys.level == nil then
-    effPhys.level = num(totals.level) and totals.level or (num(spec.level) and spec.level or 60)
-  end
-
+local function buildCandDelta(cand, eq, prof)
   local dStr = delta(cand, eq, "Strength")
   local dAgi = delta(cand, eq, "Agility")
   local dAPDirect = delta(cand, eq, "AttackPower")
@@ -719,7 +696,7 @@ function P.judge(candStats, eqStats, spec, totals, mode)
   if prof.ranged and dWeaponDps == 0 then
     dWeaponDps = delta(cand, eq, "RangedDps")
   end
-  local candD = {
+  return {
     dAP        = dStr * prof.apPerStr + dAgi * prof.apPerAgi + dAPDirect,
     dAgi       = dAgi,
     dHitPct    = delta(cand, eq, "Hit") / P.HIT_RATING_PER_PCT,
@@ -728,18 +705,153 @@ function P.judge(candStats, eqStats, spec, totals, mode)
     dHastePct  = delta(cand, eq, "Haste") / P.HASTE_RATING_PER_PCT,
     dWeaponDps = dWeaponDps,
   }
-  local zeroD = { dAP = 0, dAgi = 0, dHitPct = 0, dCritPct = 0, dExpPct = 0, dHastePct = 0, dWeaponDps = 0 }
+end
+
+local function resolvePhysicalSetup(spec, totals)
+  local prof = resolveProfile(spec)
+  if prof == nil then return nil, nil, nil, nil, "spec is not a physical DPS profile", "not_physical_spec" end
+
+  local phys, tWhy, tCause = resolvePhysicalTotals(spec, totals)
+  if phys == nil then return nil, nil, nil, nil, tWhy, tCause end
+
+  -- Resolve live hit/expertise overrides from spec (unit tests or live client)
+  local effPhys = {}
+  for k, v in pairs(phys) do effPhys[k] = v end
+  if type(spec.playerHitPercent) == "number" then effPhys.hit = spec.playerHitPercent end
+  if type(spec.playerExpertisePercent) == "number" then effPhys.expertise = spec.playerExpertisePercent end
+  if effPhys.level == nil then
+    effPhys.level = num(totals.level) and totals.level or (num(spec.level) and spec.level or 60)
+  end
 
   local ctxKey = (type(spec.context) == "string" and P.CONTEXTS[spec.context]) and spec.context or "leveling"
   local ctx = P.CONTEXTS[ctxKey]
-  local verdict = evaluateContext(effPhys, prof, ctx, candD, zeroD)
+  return prof, effPhys, ctxKey, ctx, nil, nil
+end
+
+--- Prepare a cached counterfactual physical DPS scorer (Best in Bags v2).
+--- Resolves profile, totals, and baseline M once so candidate stat-deltas
+--- can be scored and band-evaluated directly.
+function P.prepareScorer(spec, totals, mode)
+  local prof, effPhys, ctxKey, ctx, why, cause = resolvePhysicalSetup(spec, totals)
+  if prof == nil then return nil, why, cause end
+
+  local baseM, baseMeta = computeOutput(effPhys, prof, ctx, ZERO_DELTA, nil)
+  if baseM == nil or not num(baseM) or baseM <= 0 then
+    return nil, "the physical model could not produce a positive output", "no_output"
+  end
+
+  local pricedWords = {}
+  for w in pairs(PRICED_WORDS) do
+    if wordPricedForMode(w, prof, mode) then pricedWords[w] = true end
+  end
+  for _, w in ipairs(CONDITIONAL_PRICED_WORDS) do
+    if wordPricedForMode(w, prof, mode) then pricedWords[w] = true end
+  end
+
+  local baseByPerturb = {}
+  local function getPerturbedBase(item)
+    local cached = baseByPerturb[item.name]
+    if cached == nil then
+      local e = computeOutput(effPhys, prof, ctx, ZERO_DELTA, item.p)
+      cached = (e ~= nil and num(e) and e > 0) and e or false
+      baseByPerturb[item.name] = cached
+    end
+    return cached or nil
+  end
+
+  local function scoreDelta(netStatDelta)
+    local candD = type(netStatDelta) == "table"
+      and buildCandDelta(netStatDelta, EMPTY_STATS, prof)
+      or ZERO_DELTA
+    return computeOutput(effPhys, prof, ctx, candD, nil)
+  end
+
+  local function evaluateDelta(netStatDelta)
+    local candD = type(netStatDelta) == "table"
+      and buildCandDelta(netStatDelta, EMPTY_STATS, prof)
+      or ZERO_DELTA
+    local c0, cp = computeOutput(effPhys, prof, ctx, candD, nil)
+    if c0 == nil then
+      return nil, "the physical model could not produce a positive output", "no_output"
+    end
+    local margin = (c0 - baseM) / baseM
+    if not num(margin) then
+      return nil, "the physical model could not produce a positive output", "no_output"
+    end
+
+    local band, bandSource = 0, nil
+    local minMargin, minSource = margin, "nominal"
+    local maxMargin, maxSource = margin, "nominal"
+    for _, item in ipairs(perturbations(effPhys, candD)) do
+      local c = computeOutput(effPhys, prof, ctx, candD, item.p)
+      local e = getPerturbedBase(item)
+      if c ~= nil and e ~= nil then
+        local m = (c - e) / e
+        if num(m) then
+          local spread = math.abs(m - margin)
+          if spread > band then band, bandSource = spread, item.name end
+          if m < minMargin then minMargin, minSource = m, item.name end
+          if m > maxMargin then maxMargin, maxSource = m, item.name end
+        end
+      end
+    end
+
+    return {
+      context = ctxKey,
+      margin = margin,
+      minMargin = minMargin,
+      maxMargin = maxMargin,
+      band = band,
+      bandSource = bandSource,
+      minSource = minSource,
+      maxSource = maxSource,
+      cp = cp,
+      ep = baseMeta,
+    }
+  end
+
+  return {
+    model = "physical",
+    context = ctxKey,
+    baseM = baseM,
+    baseMeta = baseMeta,
+    pricedWords = pricedWords,
+    scoreDelta = scoreDelta,
+    evaluateDelta = evaluateDelta,
+  }
+end
+
+--- Pure counterfactual physical DPS judge.
+--- Returns verdict table `{ state, reason, driving, margin, band, context, confidence }`
+--- or `nil, why, cause` when refused.
+---
+--- `mode` is the optional fifth argument (S3 design D8). With it omitted (every
+--- legacy caller keeps the four-argument call) behaviour is exactly today's:
+--- WeaponDps stays priced, Stamina/Armor stay silent, and the result table has
+--- no `ignored` key. With `mode.unmeasured == true` the closed 44-word
+--- unmeasured class is ignored-and-named instead of refused, the five weapon
+--- words refuse, and the ignored list rides the result. Only PhysicalAuthority
+--- passes the flag.
+function P.judge(candStats, eqStats, spec, totals, mode)
+  local unmeasured = type(mode) == "table" and mode.unmeasured == true
+  local prof, effPhys, ctxKey, ctx, why, cause = resolvePhysicalSetup(spec, totals)
+  if prof == nil then return nil, why, cause end
+
+  local cand = type(candStats) == "table" and candStats or {}
+  local eq   = type(eqStats)   == "table" and eqStats   or {}
+  local pWhy, pCause, pIgnored = checkPair(cand, eq, prof, mode)
+  if pWhy ~= nil then return nil, pWhy, pCause end
+  local ignored = pIgnored or {}
+
+  local candD = buildCandDelta(cand, eq, prof)
+  local verdict = evaluateContext(effPhys, prof, ctx, candD, ZERO_DELTA)
   if verdict == nil then
     return nil, "the physical model could not produce a positive output", "no_output"
   end
 
   local byContext, flip = {}, nil
   for _, key in ipairs(P.CONTEXT_ORDER) do
-    local v = (key == ctxKey) and verdict or evaluateContext(effPhys, prof, P.CONTEXTS[key], candD, zeroD)
+    local v = (key == ctxKey) and verdict or evaluateContext(effPhys, prof, P.CONTEXTS[key], candD, ZERO_DELTA)
     if v ~= nil then
       byContext[key] = v
       if flip == nil and v.decisive and verdict.decisive and (v.margin > 0) ~= (verdict.margin > 0) then

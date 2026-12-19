@@ -3056,6 +3056,172 @@ function T.referenceSnapshot(sheet)
   }
 end
 
+local EMPTY_STATS = {}
+
+local THREAT_KITS = {
+  prot_paladin = {
+    getSheets = function() return T.SHEETS end,
+    validSheet = validSheet,
+    resolveTotals = resolveThreatTotals,
+    getContexts = function() return T.CONTEXTS end,
+    buildPerturbations = function(sheet, ctx) return buildPerturbations(sheet, ctx) end,
+    compute = computeThreat,
+    buildDelta = buildDelta,
+    zeroDelta = ZERO_DELTA,
+    pricedWords = PRICED_WORDS,
+  },
+  prot_warrior = {
+    getSheets = function() return T.WARRIOR_SHEETS end,
+    validSheet = validWarriorSheet,
+    resolveTotals = resolveWarriorTotals,
+    getContexts = function() return T.WARRIOR_CONTEXTS end,
+    buildPerturbations = buildWarriorPerturbations,
+    compute = computeWarriorThreat,
+    buildDelta = buildWarriorDelta,
+    zeroDelta = ZERO_WARRIOR_DELTA,
+    pricedWords = WARRIOR_PRICED_WORDS,
+  },
+  prot_bear = {
+    getSheets = function() return T.BEAR_SHEETS end,
+    validSheet = validBearSheet,
+    resolveTotals = resolveBearTotals,
+    getContexts = function() return T.BEAR_CONTEXTS end,
+    buildPerturbations = function(sheet, ctx) return buildBearPerturbations(sheet, ctx) end,
+    compute = computeBearThreat,
+    buildDelta = buildBearDelta,
+    zeroDelta = ZERO_BEAR_DELTA,
+    pricedWords = BEAR_PRICED_WORDS,
+  },
+}
+
+--- Prepare a cached counterfactual tank threat scorer across all three kits
+--- (`prot_paladin`, `prot_warrior`, `prot_bear`) for Best in Bags v2.
+function T.prepareScorer(spec, totals, mode)
+  local prof = resolveProfile(spec)
+  if prof == nil then
+    return nil, "spec is not a tank threat profile", "not_threat_spec"
+  end
+  local kit = THREAT_KITS[prof.kit]
+  if kit == nil then
+    return nil, "spec is not a tank threat profile", "not_threat_spec"
+  end
+
+  local level = nil
+  if type(totals) == "table" and num(totals.level) then level = totals.level end
+  if level == nil and type(spec) == "table" and num(spec.level) then level = spec.level end
+  if level == nil then level = 60 end
+  local bracket = T.bracketFor(level)
+  local sheets = kit.getSheets()
+  local sheet = bracket and type(sheets) == "table" and sheets[bracket] or nil
+  if not kit.validSheet(sheet) then
+    return nil, "threat sheet for level " .. tostring(level)
+      .. " is undeclared: the model cannot produce a band", "no_band"
+  end
+
+  local snap, tWhy, tCause = kit.resolveTotals(spec, totals, sheet)
+  if snap == nil then return nil, tWhy, tCause end
+
+  local contexts = kit.getContexts()
+  local ctxKey = (type(spec) == "table" and type(spec.context) == "string"
+    and contexts[spec.context]) and spec.context or "leveling"
+  local ctx = contexts[ctxKey]
+
+  local baseM, baseMeta = kit.compute(snap, sheet, ctx, kit.zeroDelta, nil)
+  if baseM == nil or not num(baseM) or baseM <= 0 then
+    return nil, "the threat model could not produce a positive output", "no_output"
+  end
+
+  local perturbEntries = {}
+  local baseProduced = 0
+  for i, item in ipairs(kit.buildPerturbations(sheet, ctx, snap) or {}) do
+    local e = kit.compute(snap, sheet, ctx, kit.zeroDelta, item.p)
+    local validBase = (e ~= nil and num(e) and e > 0) and e or nil
+    if validBase ~= nil then baseProduced = baseProduced + 1 end
+    perturbEntries[i] = { name = item.name, p = item.p, base = validBase }
+  end
+  if baseProduced == 0 then
+    return nil, "the threat sheet cannot produce a band: refusing rather than defaulting to a fixed band",
+      "no_band"
+  end
+
+  local pricedWords = {}
+  for w in pairs(kit.pricedWords) do pricedWords[w] = true end
+
+  local function deltaFromNet(netStatDelta)
+    if type(netStatDelta) ~= "table" then return kit.zeroDelta end
+    return kit.buildDelta(netStatDelta, EMPTY_STATS)
+  end
+
+  local function scoreDelta(netStatDelta)
+    return kit.compute(snap, sheet, ctx, deltaFromNet(netStatDelta), nil)
+  end
+
+  local function evaluateDelta(netStatDelta)
+    local d = deltaFromNet(netStatDelta)
+    local c0, cp = kit.compute(snap, sheet, ctx, d, nil)
+    if c0 == nil or not num(c0) then
+      return nil, "the threat model could not produce a positive output", "no_output"
+    end
+    local margin = (c0 - baseM) / baseM
+    if not num(margin) then
+      return nil, "the threat model could not produce a positive output", "no_output"
+    end
+
+    local band, bandSource, produced = 0, nil, 0
+    local minMargin, minSource = margin, "nominal"
+    local maxMargin, maxSource = margin, "nominal"
+    for _, entry in ipairs(perturbEntries) do
+      local e = entry.base
+      if e ~= nil then
+        local c = kit.compute(snap, sheet, ctx, d, entry.p)
+        if c ~= nil then
+          local m = (c - e) / e
+          if num(m) then
+            produced = produced + 1
+            local spread = math.abs(m - margin)
+            if spread > band then band, bandSource = spread, entry.name end
+            if m < minMargin then minMargin, minSource = m, entry.name end
+            if m > maxMargin then maxMargin, maxSource = m, entry.name end
+          end
+        end
+      end
+    end
+    if produced == 0 then
+      return nil, "the threat sheet cannot produce a band: refusing rather than defaulting to a fixed band",
+        "no_band"
+    end
+
+    return {
+      context = ctxKey,
+      kit = prof.kit,
+      bracket = sheet.key,
+      margin = margin,
+      minMargin = minMargin,
+      maxMargin = maxMargin,
+      band = band,
+      bandSource = bandSource,
+      minSource = minSource,
+      maxSource = maxSource,
+      cp = cp,
+      ep = baseMeta,
+    }
+  end
+
+  return {
+    model = "threat",
+    kit = prof.kit,
+    context = ctxKey,
+    bracket = sheet.key,
+    level = sheet.top,
+    stamp = sheet.stamp,
+    baseM = baseM,
+    baseMeta = baseMeta,
+    pricedWords = pricedWords,
+    scoreDelta = scoreDelta,
+    evaluateDelta = evaluateDelta,
+  }
+end
+
 --- Pure tank threat judge (shadow/gated — see the header).
 --- Returns `{ model="threat", state="pos"|"neg"|"neu", margin, band, bandSource,
 --- reason, driving, context, bracket, level, byContext, unit, stamp,

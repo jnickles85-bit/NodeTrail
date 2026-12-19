@@ -62,6 +62,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 # shown only on an Upgrade row; the card grows for it (rowHeight). No judgement here.
 
 # T-12: pre-click cursor guard and stale bag-slot check in equipRow
+# Best in Bags: minimal BestSetMount hook and exported equipRow seam
 --- a/UpgradesTab.lua
 +++ b/UpgradesTab.lua
 @@ -15,9 +15,11 @@
@@ -370,7 +371,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    for _, name in ipairs(OPENERS) do
      local fn = rawget(_G, name)
      if type(fn) == "function" then
-@@ -142,25 +314,335 @@
+@@ -142,25 +314,338 @@
    return false
  end
  
@@ -612,6 +613,9 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  return true
 +end
 +
++SF.UpgradesTabEquipRow = equipRow
++SF.UpgradesTabEquipBlockReason = equipBlockReason
++
 +-- Bind one pooled row's Equip button to the row record it is showing. Called
 +-- from the layout pass BEFORE the row is measured, so the card makes room for
 +-- the button (and for its one-line reason, when one shows). Only an Upgrade
@@ -707,7 +711,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
      end
    end
    table.sort(rows, function(a, b)
-@@ -168,54 +650,127 @@
+@@ -168,54 +653,127 @@
      if a.name ~= b.name then return a.name < b.name end
      return tostring(a.link) < tostring(b.link)
    end)
@@ -862,7 +866,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
      offset   = state.offset,
      rows     = {},
      rendered = {},
-@@ -224,149 +779,654 @@
+@@ -224,149 +782,654 @@
      out.rows[i] = {
        link = r.link, verdict = r.verdict, reason = r.reason,
        slotWord = r.slotWord, name = r.name, rank = r.rank,
@@ -1588,7 +1592,17 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
      state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
      if state.layout then state.layout() end
    end
-@@ -390,12 +1450,24 @@
+@@ -382,6 +1445,9 @@
+   host.empty = empty
+ 
+   state.host = host
++  if type(SF.BestSetMount) == "table" and type(SF.BestSetMount.build) == "function" then
++    pcall(SF.BestSetMount.build, host)
++  end
+ end
+ 
+ -- ---------------------------------------------------------------------------
+@@ -390,12 +1456,24 @@
  -- ---------------------------------------------------------------------------
  local function repopulate(host)
    state.rows = buildRows(ChestAdvisor and ChestAdvisor.getVerdicts())
@@ -1615,7 +1629,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    end
  
    local n = #state.rendered
-@@ -405,42 +1477,197 @@
+@@ -405,42 +1483,197 @@
      end
    end
  
@@ -1836,7 +1850,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    end
    state.layout()
  end
-@@ -452,24 +1679,84 @@
+@@ -452,29 +1685,95 @@
  
    repopulate(host)
  
@@ -1865,7 +1879,6 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 -    -- an empty column.
 -    if #state.rendered > 0 then host.colSlot:Show() else host.colSlot:Hide() end
 -    host.count:SetText(summaryText())
--  end
 +    -- The section head's second half, in the ledger's own words: how many rows
 +    -- the advisor judged and how many are worth taking. Both are COUNTED from
 +    -- the list on this render — never carried over from the last one.
@@ -1927,6 +1940,17 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  host.columns:ClearAllPoints()
 +  host.columns:SetPoint("TOPLEFT", host, "TOPLEFT", BODY_PAD, -labelTop)
 +  host.columns:SetPoint("TOPRIGHT", host, "TOPRIGHT", -BODY_PAD, -labelTop)
++  if type(SF.BestSetMount) == "table" and type(SF.BestSetMount.render) == "function" then
++    pcall(SF.BestSetMount.render, host)
+   end
  end
  
  local function release()
+   -- Nothing session-scoped is held: the host and the row pool outlive a hide, and
+   -- the tooltip is the client's own. The rows keep no state that must be dropped.
++  if type(SF.BestSetMount) == "table" and type(SF.BestSetMount.release) == "function" then
++    pcall(SF.BestSetMount.release)
++  end
+ end
+ 
+ SF.RegisterTab("upgrades", render, release)

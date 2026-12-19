@@ -55,12 +55,14 @@ Modules/Models/PhysicalAuthority.lua
 Modules/Models/TooltipPhrasing.lua
 Modules/Models/SpiritCal.lua
 Modules/Models/StatFocus.lua
+Modules/Models/BestSet.lua
 Modules/Sources/Data.lua
 Modules/Sources/Core.lua
 BugReport.lua
 Options.lua
 Window.lua
 Window/TouchstoneTab.lua
+Modules/Window/BestSetView.lua
 Window/GearRadarTab.lua
 Window/HearthTab.lua
 Window/ForagerTab.lua
