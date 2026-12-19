@@ -194,6 +194,7 @@ end
 -- must classify under the same mode the judge ran under.
 local PHYSICAL_MODE = { unmeasured = true }
 local PHYSICAL_STAT_STICK_MODE = { unmeasured = PHYSICAL_MODE.unmeasured, statStick = true }
+local STAT_STICK_DOMINANCE_IGNORED = { WeaponDps = true, WeaponSpeed = true }
 
 local function modeForSlot(prof, slotWord)
   if type(prof) == "table" and prof.ranged == true
@@ -395,8 +396,9 @@ function PA.decide(cand, eq, spec, totals, slotWord)
   -- The model under the unmeasured class. The totals table is the
   -- withPhysicalTotals view: one snapshot per epoch when `totals.physical` and
   -- the cache are absent, `physical = {}` when no snapshot exists.
+  local mode = modeForSlot(prof, slotWord)
   local okJ, j, jWhy, jCause = pcall(Physical.judge, candT, eqT, spec,
-    withPhysicalTotals(spec, totals), modeForSlot(prof, slotWord))
+    withPhysicalTotals(spec, totals), mode)
   if not okJ then return fallback(PA.AXIS, "raise", tostring(j)) end
   if type(j) ~= "table" then
     return fallback(PA.AXIS,
@@ -419,7 +421,8 @@ function PA.decide(cand, eq, spec, totals, slotWord)
   end
   local dominance = nil
   if state == "neu" then
-    local candNoLoss, eqNoLoss = strictStatRelation(candT, eqT, nil)
+    local domIgnored = (mode == PHYSICAL_STAT_STICK_MODE) and STAT_STICK_DOMINANCE_IGNORED or nil
+    local candNoLoss, eqNoLoss = strictStatRelation(candT, eqT, domIgnored)
     if j.margin > DOMINANCE_EPS and candNoLoss then
       token, state, dominance = "UPGRADE", "pos", "upgrade"
     elseif j.margin < -DOMINANCE_EPS and eqNoLoss then
