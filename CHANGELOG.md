@@ -8,6 +8,8 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.22] - 2026-12-19
+
 ### Fixed
 
 - **Batch A tank-engine fixes (audit T-01..T-05: Paladin threat calibration, live hit/spellPower/crit snapshot plumbing, Heroic Strike weapon scaling, and ChestAdvisor authority-margin pair fold).**
