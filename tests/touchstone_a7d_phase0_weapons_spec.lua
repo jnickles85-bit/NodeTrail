@@ -514,6 +514,77 @@ do
   check(resTank.lockedSlots[16] == "weapon_locked", "D5. Tank keeps slot 16 weapon_locked")
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════
+-- E. PHASE 0 x DOMINANCE COMPOSITION (STAT-STICK WEAPON WORDS IGNORED, ARMOR FENCED)
+-- ═══════════════════════════════════════════════════════════════════════════
+do
+  -- E1. Caster 2H Staff: lower WeaponDps & different WeaponSpeed, sub-floor +8 Int (~+0.16%),
+  -- zero loss on any non-weapon stat -> strict dominance UPGRADE (reverse -> net loss).
+  -- Adding a -1 Armor loss blocks dominance -> about even.
+  local spC, totC = casterSpec(), casterTotals()
+  local cTok, cClause, cDet = CAu.decide(
+    { WeaponDps = 15.0, WeaponSpeed = 3.2, Armor = 40, Intellect = 13, Stamina = 5 },
+    { WeaponDps = 30.0, WeaponSpeed = 2.8, Armor = 40, Intellect = 5,  Stamina = 5 },
+    spC, totC, "Main Hand"
+  )
+  check(cTok == "UPGRADE" and type(cClause) == "string" and cClause:find("^caster DPS %+") ~= nil
+      and type(cDet) == "table" and cDet.casterAuthority and cDet.casterAuthority.dominance == "upgrade",
+    "E1. Caster stat-stick lower WeaponDps + sub-floor +8 Int -> dominance UPGRADE (got " .. fmt(cTok, cClause) .. ")")
+
+  local cArmTok, cArmClause = CAu.decide(
+    { WeaponDps = 15.0, WeaponSpeed = 3.2, Armor = 39, Intellect = 13, Stamina = 5 },
+    { WeaponDps = 30.0, WeaponSpeed = 2.8, Armor = 40, Intellect = 5,  Stamina = 5 },
+    spC, totC, "Main Hand"
+  )
+  check(cArmTok == "NOT_UPGRADE" and type(cArmClause) == "string" and cArmClause:find("^about even") ~= nil,
+    "E1. Caster stat-stick -1 Armor still blocks dominance -> about even (got " .. fmt(cArmTok, cArmClause) .. ")")
+
+  -- E2. Healer 1H Mace: lower WeaponDps & different WeaponSpeed, sub-floor +8 Int,
+  -- zero loss on Armor/Stam -> strict dominance UPGRADE; -1 Armor still blocks dominance.
+  local spH, totH = healerSpec("PRIEST", "holy"), healerTotals()
+  local hTok, hClause, hDet = HA.decide(
+    { WeaponDps = 14.0, WeaponSpeed = 2.4, Armor = 40, Intellect = 13, Stamina = 5 },
+    { WeaponDps = 26.0, WeaponSpeed = 1.8, Armor = 40, Intellect = 5,  Stamina = 5 },
+    spH, totH, "Main Hand"
+  )
+  check(hTok == "UPGRADE" and type(hClause) == "string" and hClause:find("^healing %+") ~= nil
+      and type(hDet) == "table" and hDet.healerAuthority and hDet.healerAuthority.dominance == "upgrade",
+    "E2. Healer stat-stick lower WeaponDps + sub-floor +8 Int -> dominance UPGRADE (got " .. fmt(hTok, hClause) .. ")")
+
+  local hArmTok, hArmClause = HA.decide(
+    { WeaponDps = 14.0, WeaponSpeed = 2.4, Armor = 39, Intellect = 13, Stamina = 5 },
+    { WeaponDps = 26.0, WeaponSpeed = 1.8, Armor = 40, Intellect = 5,  Stamina = 5 },
+    spH, totH, "Main Hand"
+  )
+  check(hArmTok == "NOT_UPGRADE" and type(hArmClause) == "string" and hArmClause:find("^about even") ~= nil,
+    "E2. Healer stat-stick -1 Armor still blocks dominance -> about even (got " .. fmt(hArmTok, hArmClause) .. ")")
+
+  -- E3. Hunter melee stat stick (Main Hand and Off Hand Weapon): lower WeaponDps & different
+  -- WeaponSpeed, sub-floor +1 Agi -> strict dominance UPGRADE; -1 Armor still blocks dominance.
+  local spP, totP = hunterSpec(49), {
+    level = 49,
+    physical = { attackPower = 900, weaponDps = 50, crit = 18, hit = 2, expertise = 0, haste = 0, level = 49 },
+  }
+  for _, sw in ipairs({ "Main Hand", "off hand weapon" }) do
+    local pTok, pClause, pDet = PA.decide(
+      { WeaponDps = 12.0, WeaponSpeed = 2.9, Armor = 40, Agility = 6, Stamina = 5 },
+      { WeaponDps = 28.0, WeaponSpeed = 2.0, Armor = 40, Agility = 5, Stamina = 5 },
+      spP, totP, sw
+    )
+    check(pTok == "UPGRADE" and type(pClause) == "string" and pClause:find("^physical DPS %+") ~= nil
+        and type(pDet) == "table" and pDet.physicalAuthority and pDet.physicalAuthority.dominance == "upgrade",
+      "E3. Hunter " .. sw .. " lower WeaponDps + sub-floor +1 Agi -> dominance UPGRADE (got " .. fmt(pTok, pClause) .. ")")
+
+    local pArmTok, pArmClause = PA.decide(
+      { WeaponDps = 12.0, WeaponSpeed = 2.9, Armor = 39, Agility = 6, Stamina = 5 },
+      { WeaponDps = 28.0, WeaponSpeed = 2.0, Armor = 40, Agility = 5, Stamina = 5 },
+      spP, totP, sw
+    )
+    check(pArmTok == "NOT_UPGRADE" and type(pArmClause) == "string" and pArmClause:find("^about even") ~= nil,
+      "E3. Hunter " .. sw .. " -1 Armor still blocks dominance -> about even (got " .. fmt(pArmTok, pArmClause) .. ")")
+  end
+end
+
 if failed > 0 then
   io.stderr:write(string.format("touchstone_a7d_phase0_weapons_spec: %d of %d failed\n", failed, checks))
   os.exit(1)

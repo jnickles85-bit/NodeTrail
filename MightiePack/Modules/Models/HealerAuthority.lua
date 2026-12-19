@@ -197,6 +197,7 @@ end
 -- walk must classify under the same mode the judge ran under.
 local HEALER_MODE = { unmeasured = true }
 local HEALER_STAT_STICK_MODE = { unmeasured = HEALER_MODE.unmeasured, statStick = true }
+local STAT_STICK_DOMINANCE_IGNORED = { WeaponDps = true, WeaponSpeed = true }
 
 local function modeForSlot(slotWord)
   if type(slotWord) == "string" and STAT_STICK_SLOTS[slotWord:lower()] then
@@ -396,7 +397,8 @@ function HA.decide(cand, eq, spec, totals, slotWord)
   end
   local dominance = nil
   if state == "neu" then
-    local candNoLoss, eqNoLoss = strictStatRelation(candT, eqT, nil)
+    local domIgnored = (mode == HEALER_STAT_STICK_MODE) and STAT_STICK_DOMINANCE_IGNORED or nil
+    local candNoLoss, eqNoLoss = strictStatRelation(candT, eqT, domIgnored)
     if j.margin > DOMINANCE_EPS and candNoLoss then
       token, state, dominance = "UPGRADE", "pos", "upgrade"
     elseif j.margin < -DOMINANCE_EPS and eqNoLoss then
