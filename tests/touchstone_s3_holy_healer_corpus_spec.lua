@@ -327,14 +327,14 @@ check(ALL.answered == 63, "63 of 66 runs answered (95.5%) (got " .. ALL.answered
 -- The measured counts on THIS named corpus (the PR body quotes them): the
 -- transition mix per context is pinned, not only the total, so a fixture or a
 -- clause change that re-orders a move is visible.
-check(T.leveling.moved == 10 and T.leveling.transitions["UPGRADE->NOT_UPGRADE"] == 7
+check(T.leveling.moved == 8 and T.leveling.transitions["UPGRADE->NOT_UPGRADE"] == 5
   and T.leveling.transitions["TRADE_OFF->UPGRADE"] == 2
   and T.leveling.transitions["TRADE_OFF->NOT_UPGRADE"] == 1,
-  "leveling: 10 moved = UPGRADE->NOT_UPGRADE 7, TRADE_OFF->UPGRADE 2, TRADE_OFF->NOT_UPGRADE 1 (got "
+  "leveling: 8 moved = UPGRADE->NOT_UPGRADE 5, TRADE_OFF->UPGRADE 2, TRADE_OFF->NOT_UPGRADE 1 (got "
     .. T.leveling.moved .. ": " .. transText(T.leveling.transitions) .. ")")
-check(T.dungeon.moved == 9 and T.dungeon.transitions["UPGRADE->NOT_UPGRADE"] == 6
+check(T.dungeon.moved == 8 and T.dungeon.transitions["UPGRADE->NOT_UPGRADE"] == 5
   and T.dungeon.transitions["TRADE_OFF->NOT_UPGRADE"] == 3,
-  "dungeon: 9 moved = UPGRADE->NOT_UPGRADE 6, TRADE_OFF->NOT_UPGRADE 3 (got "
+  "dungeon: 8 moved = UPGRADE->NOT_UPGRADE 5, TRADE_OFF->NOT_UPGRADE 3 (got "
     .. T.dungeon.moved .. ": " .. transText(T.dungeon.transitions) .. ")")
 check(T.raid.moved == 7 and T.raid.transitions["UPGRADE->NOT_UPGRADE"] == 4
   and T.raid.transitions["TRADE_OFF->UPGRADE"] == 2

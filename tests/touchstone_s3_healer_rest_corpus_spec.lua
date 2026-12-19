@@ -319,36 +319,36 @@ for _, p in ipairs(PROFILES) do
 end
 check(ALL.answered == 252 and ALL.fallback == 12,
   "252 of 264 runs answered = 95.5% (12 fallbacks = 4.5%) (got " .. ALL.answered .. "/" .. ALL.fallback .. ")")
-check(ALL.moved == 101, "101 of 264 runs moved (got " .. ALL.moved .. ")")
+check(ALL.moved == 85, "85 of 264 runs moved (got " .. ALL.moved .. ")")
 
--- Moved counts per profile and context (design §13: 10/8/8 for shaman,
--- 10/7/8 for druid, holy priest and disc) with the measured transition mix.
+-- Moved counts per profile and context (strict dominance keeps pure-gain
+-- zero-loss upgrades as UPGRADE instead of demoting them to about even).
 local MOVED = {
-  shaman = { leveling = 10, dungeon = 8, raid = 8 },
-  druid  = { leveling = 10, dungeon = 7, raid = 8 },
-  holy   = { leveling = 10, dungeon = 7, raid = 8 },
-  disc   = { leveling = 10, dungeon = 7, raid = 8 },
+  shaman = { leveling = 8, dungeon = 7, raid = 7 },
+  druid  = { leveling = 8, dungeon = 6, raid = 7 },
+  holy   = { leveling = 8, dungeon = 6, raid = 7 },
+  disc   = { leveling = 8, dungeon = 6, raid = 7 },
 }
 local TRANS = {
   shaman = {
-    leveling = { ["UPGRADE->NOT_UPGRADE"] = 6, ["TRADE_OFF->NOT_UPGRADE"] = 3, ["TRADE_OFF->UPGRADE"] = 1 },
-    dungeon  = { ["UPGRADE->NOT_UPGRADE"] = 5, ["TRADE_OFF->NOT_UPGRADE"] = 2, ["TRADE_OFF->UPGRADE"] = 1 },
-    raid     = { ["UPGRADE->NOT_UPGRADE"] = 5, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
+    leveling = { ["UPGRADE->NOT_UPGRADE"] = 4, ["TRADE_OFF->NOT_UPGRADE"] = 3, ["TRADE_OFF->UPGRADE"] = 1 },
+    dungeon  = { ["UPGRADE->NOT_UPGRADE"] = 4, ["TRADE_OFF->NOT_UPGRADE"] = 2, ["TRADE_OFF->UPGRADE"] = 1 },
+    raid     = { ["UPGRADE->NOT_UPGRADE"] = 4, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
   },
   druid = {
-    leveling = { ["UPGRADE->NOT_UPGRADE"] = 7, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
-    dungeon  = { ["UPGRADE->NOT_UPGRADE"] = 5, ["TRADE_OFF->NOT_UPGRADE"] = 2 },
-    raid     = { ["UPGRADE->NOT_UPGRADE"] = 5, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
+    leveling = { ["UPGRADE->NOT_UPGRADE"] = 5, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
+    dungeon  = { ["UPGRADE->NOT_UPGRADE"] = 4, ["TRADE_OFF->NOT_UPGRADE"] = 2 },
+    raid     = { ["UPGRADE->NOT_UPGRADE"] = 4, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
   },
   holy = {
-    leveling = { ["UPGRADE->NOT_UPGRADE"] = 7, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
-    dungeon  = { ["UPGRADE->NOT_UPGRADE"] = 5, ["TRADE_OFF->NOT_UPGRADE"] = 2 },
-    raid     = { ["UPGRADE->NOT_UPGRADE"] = 5, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
+    leveling = { ["UPGRADE->NOT_UPGRADE"] = 5, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
+    dungeon  = { ["UPGRADE->NOT_UPGRADE"] = 4, ["TRADE_OFF->NOT_UPGRADE"] = 2 },
+    raid     = { ["UPGRADE->NOT_UPGRADE"] = 4, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
   },
   disc = {
-    leveling = { ["UPGRADE->NOT_UPGRADE"] = 7, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
-    dungeon  = { ["UPGRADE->NOT_UPGRADE"] = 5, ["TRADE_OFF->NOT_UPGRADE"] = 2 },
-    raid     = { ["UPGRADE->NOT_UPGRADE"] = 5, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
+    leveling = { ["UPGRADE->NOT_UPGRADE"] = 5, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
+    dungeon  = { ["UPGRADE->NOT_UPGRADE"] = 4, ["TRADE_OFF->NOT_UPGRADE"] = 2 },
+    raid     = { ["UPGRADE->NOT_UPGRADE"] = 4, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
   },
 }
 for _, p in ipairs(PROFILES) do

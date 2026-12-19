@@ -3669,7 +3669,7 @@ end
 --- Returns `{ model="posture", posture, upgrade, verdict, reason, sState,
 --- tState, sPos, sNeg, tPos, tNeg, sNet, sBand, tNet, tBand }`
 --- or `nil, why, cause` on an unknown posture / malformed axis.
-function T.postureVerdict(posture, s, t, context)
+function T.postureVerdict(posture, s, t, context, opts)
   local pk = normalizePosture(posture)
   if pk == nil then
     return nil, "unknown posture: " .. tostring(posture), "bad_posture"
@@ -3697,6 +3697,37 @@ function T.postureVerdict(posture, s, t, context)
     upgrade = (sPos and not tNeg) or (tPos and not sNeg)
   end
 
+  -- Strict dominance clause (posture-respecting): fires only when one side has
+  -- zero raw-stat regression (opts.candNoLoss / opts.eqNoLoss) and gains on an
+  -- axis the active posture is allowed to promote (survival under Balanced /
+  -- Survival-first; survival or threat under Threat-first).
+  local dominance = nil
+  local DOM_EPS = 1e-6
+  local candNoLoss = type(opts) == "table" and opts.candNoLoss == true
+  local eqNoLoss = type(opts) == "table" and opts.eqNoLoss == true
+  if not upgrade and candNoLoss and sNet >= -DOM_EPS and tNet >= -DOM_EPS then
+    if (pk == "survival-first" or pk == "balanced") and sNet > DOM_EPS then
+      sPos = true
+      upgrade = true
+      dominance = "upgrade"
+    elseif pk == "threat-first" and (sNet > DOM_EPS or tNet > DOM_EPS) then
+      if sNet > DOM_EPS then sPos = true end
+      if tNet > DOM_EPS then tPos = true end
+      upgrade = true
+      dominance = "upgrade"
+    end
+  elseif not upgrade and not sNeg and not tNeg and eqNoLoss
+    and sNet <= DOM_EPS and tNet <= DOM_EPS then
+    if (pk == "survival-first" or pk == "balanced") and sNet < -DOM_EPS then
+      sNeg = true
+      dominance = "downgrade"
+    elseif pk == "threat-first" and (sNet < -DOM_EPS or tNet < -DOM_EPS) then
+      if sNet < -DOM_EPS then sNeg = true end
+      if tNet < -DOM_EPS then tNeg = true end
+      dominance = "downgrade"
+    end
+  end
+
   local sState = sPos and "pos" or (sNeg and "neg" or "neu")
   local tState = tPos and "pos" or (tNeg and "neg" or "neu")
   local reason = postureReason(pk, upgrade, sNet, tNet, sState, tState,
@@ -3708,6 +3739,7 @@ function T.postureVerdict(posture, s, t, context)
     upgrade = upgrade,
     verdict = upgrade and "Upgrade" or "Not an upgrade",
     reason = reason,
+    dominance = dominance,
     sState = sState,
     tState = tState,
     sPos = sPos,

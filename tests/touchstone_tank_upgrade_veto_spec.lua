@@ -340,18 +340,27 @@ end
 
 -- ── 5. +2 Armor: inside the band — the authority says about even ──────
 do
-  -- +2 Armor on the same piece: survival and threat are both inside the band.
+  -- +2 Armor on the same piece with zero losses: strict survival dominance
+  -- promotes to UPGRADE; a non-dominating +2 Armor (trading -1 Spirit) stays
+  -- about even under the authority.
   local E_CAND = { "Tank Test Shoulders", "Soulbound", "Shoulder", "Plate",
     "349 Armor", "+5 Strength", "+10 Stamina" }
   local vE, rE, dE = V.evaluate(E_CAND, A_EQ, prot48(), nil, "Shoulder", totals48())
-  check(vE == "NOT_UPGRADE", "E. +2 Armor is NOT_UPGRADE under the authority (got " .. fmt(vE, rE) .. ")")
-  check(rE == "about even (survival +0.0% · threat +0.0%)",
-    "E. clause is the about-even row (got " .. tostring(rE) .. ")")
+  check(vE == "UPGRADE", "E. pure +2 Armor strictly dominates -> UPGRADE under the authority (got " .. fmt(vE, rE) .. ")")
+  check(rE == "survival +0.0% · threat +0.0% (about even)",
+    "E. clause is the survival upgrade row (got " .. tostring(rE) .. ")")
   check(type(dE) == "table" and type(dE.tankAuthority) == "table"
-      and dE.tankAuthority.survival.state == "neu" and dE.tankAuthority.threat.state == "neu",
-    "E. both axes read neu in the detail")
+      and dE.tankAuthority.survival.state == "pos" and dE.tankAuthority.threat.state == "neu",
+    "E. survival pos / threat neu in the detail")
   check(type(dE) == "table" and dE.upgradeVetoed ~= true,
-    "E. detail.upgradeVetoed is not set on a sidegrade")
+    "E. detail.upgradeVetoed is not set on a dominance upgrade")
+  local A_EQ_SPI = { "Tank Test Shoulders", "Soulbound", "Shoulder", "Plate",
+    "347 Armor", "+5 Strength", "+10 Stamina", "+1 Spirit" }
+  local vEs, rEs, dEs = V.evaluate(E_CAND, A_EQ_SPI, prot48(), nil, "Shoulder", totals48())
+  check(vEs == "NOT_UPGRADE" and rEs == "about even (survival +0.0% · threat +0.0%) (Spirit not measured for tanks)"
+      and type(dEs) == "table" and type(dEs.tankAuthority) == "table"
+      and dEs.tankAuthority.survival.state == "neu" and dEs.tankAuthority.threat.state == "neu",
+    "E. non-dominating +2 Armor (loses 1 Spirit) stays about even (got " .. fmt(vEs, rEs) .. ")")
   -- WARRIOR prot, same pair: the legacy path — an order-walk UPGRADE, and the
   -- Tank model's sidegrade is not asked to veto it.
   local vWE, rWE, dWE = V.evaluate(E_CAND, A_EQ, war48(), nil, "Shoulder", totals48())
