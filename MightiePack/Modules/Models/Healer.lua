@@ -176,6 +176,15 @@ end
 H.UNMEASURED_ORDER = UNMEASURED_ORDER
 H.UNMEASURED = UNMEASURED
 
+-- A7(d) Phase 0: melee/staff damage-rate words treated as UNMEASURED on Healer
+-- stat-stick weapon slots (16/17). Precedence stays PRICED > UNMEASURED >
+-- REFUSED (WeaponSkill and WandDps stay REFUSED).
+local STAT_STICK_WEAPON_WORDS = {
+  WeaponDps = true,
+  WeaponSpeed = true,
+}
+local STAT_STICK_ORDER = { WeaponDps = 1, WeaponSpeed = 2 }
+
 -- A5 three-state stamp (design §9): every constant on this sheet is DECLARED —
 -- nothing in the healer model is measured on live characters; the character's
 -- own totals are inputs, not a calibration.
@@ -201,7 +210,13 @@ H.STAMP = {
 -- word (Spirit without a measured slope; nothing else reaches here) sorts last.
 local function unmeasuredLess(a, b)
   local ia, ib = UNMEASURED_INDEX[a], UNMEASURED_INDEX[b]
-  if ia == nil and ib == nil then return a < b end
+  if ia == nil and ib == nil then
+    local sa, sb = STAT_STICK_ORDER[a], STAT_STICK_ORDER[b]
+    if sa ~= nil and sb ~= nil then return sa < sb end
+    if sa ~= nil then return true end
+    if sb ~= nil then return false end
+    return a < b
+  end
   if ia == nil then return false end
   if ib == nil then return true end
   return ia < ib
@@ -209,14 +224,17 @@ end
 
 --- The class of one moved word (S3 design §5.1): "priced" for the 7 words the
 --- model has a term for, "unmeasured" for the closed 43-word list ONLY under
---- `mode.unmeasured == true`, "refused" for the 4 weapon words, an unknown
---- word and anything that is not a string. Precedence PRICED > UNMEASURED >
---- REFUSED.
+--- `mode.unmeasured == true` (plus WeaponDps / WeaponSpeed when
+--- `mode.statStick == true` on stat-stick weapon slots), "refused" for
+--- WeaponSkill, WandDps, unknown words and non-strings.
 function H.wordClass(word, mode)
   if type(word) ~= "string" then return "refused" end
   if PRICED_WORDS[word] then return "priced" end
-  if type(mode) == "table" and mode.unmeasured == true and UNMEASURED[word] then
-    return "unmeasured"
+  if type(mode) == "table" and mode.unmeasured == true then
+    if UNMEASURED[word] then return "unmeasured" end
+    if mode.statStick == true and STAT_STICK_WEAPON_WORDS[word] then
+      return "unmeasured"
+    end
   end
   return "refused"
 end
@@ -433,7 +451,9 @@ local function resolveHealerTotals(totals)
   return hs, nil, nil
 end
 
-local function checkPair(cand, eq, unmeasured)
+local function checkPair(cand, eq, mode)
+  local unmeasured = (mode == true) or (type(mode) == "table" and mode.unmeasured == true)
+  local statStick = type(mode) == "table" and mode.statStick == true
   local moved, pricedMove, unpriced = false, false, nil
   local ignored, seenIgnored = {}, {}
   local seen = {}
@@ -464,9 +484,9 @@ local function checkPair(cand, eq, unmeasured)
           moved = true
           if PRICED_WORDS[word] then
             pricedMove = true
-          elseif unmeasured and UNMEASURED[word] then
-            -- S3 D5: ignored by the margin, NAMED on the verdict line by the
-            -- authority (guardrail 2). Never a refusal under the mode.
+          elseif unmeasured and (UNMEASURED[word] or (statStick and STAT_STICK_WEAPON_WORDS[word])) then
+            -- S3 D5 / A7(d) Phase 0: ignored by the margin, NAMED on the
+            -- verdict line by the authority (guardrail 2).
             if not seenIgnored[word] then
               seenIgnored[word] = true
               ignored[#ignored + 1] = word
@@ -864,7 +884,7 @@ function H.judge(candStats, eqStats, spec, totals, mode)
 
   local cand = type(candStats) == "table" and candStats or {}
   local eq   = type(eqStats)   == "table" and eqStats   or {}
-  local pWhy, pCause, pIgnored = checkPair(cand, eq, unmeasured)
+  local pWhy, pCause, pIgnored = checkPair(cand, eq, mode)
   if pWhy ~= nil then return nil, pWhy, pCause end
   local ignored = pIgnored or {}
 

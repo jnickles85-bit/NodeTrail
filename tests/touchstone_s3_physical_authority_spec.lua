@@ -291,7 +291,7 @@ do
     { "arms, ranged (lowercase)", specFor("WARRIOR", "arms", "dungeon"), "ranged" },
     { "arms, nil slot word", specFor("WARRIOR", "arms", "dungeon"), nil },
     { "arms, numeric slot word", specFor("WARRIOR", "arms", "dungeon"), 7 },
-    { "HUNTER survival, Main Hand", specFor("HUNTER", "survival", "dungeon"), "Main Hand" },
+    { "HUNTER survival, Ranged", specFor("HUNTER", "survival", "dungeon"), "Ranged" },
     { "ROGUE combat, Ranged", specFor("ROGUE", "combat", "dungeon"), "Ranged" },
     -- non-physical specs of the physical classes
     { "PALADIN prot", otherSpec("PALADIN", "prot", "dungeon", { clientRole = "TANK" }), "Chest" },
@@ -1161,7 +1161,9 @@ do
       if PA.owns(spec, slot) == false then ownCount = ownCount + 1 end
     end
   end
-  check(ownCount == 44, "H. owns is false on every weapon slot for all 11 profiles (got " .. ownCount .. "/44)")
+  -- A7(d) Phase 0: Ranged is false for all 11 profiles (22); Main Hand is false
+  -- for the 8 melee profiles (16) and TRUE for the 3 Hunter profiles (6): 38/44 false.
+  check(ownCount == 38, "H. owns is false on Ranged (all 11) and Main Hand (8 melee) = 38/44 (got " .. ownCount .. "/44)")
   check(PA.owns(specFor("WARRIOR", "arms", "dungeon"), "Main Hand") == false, "H. owns(spec, Main Hand) == false")
   check(PA.owns(specFor("WARRIOR", "arms", "dungeon"), "Ranged") == false, "H. owns(spec, Ranged) == false")
   check(PA.owns(specFor("WARRIOR", "arms", "dungeon"), "Off Hand") == true,
