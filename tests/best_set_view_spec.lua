@@ -196,6 +196,11 @@ if host then
   check(host.bestSetBtn:IsShown(), "1: bestSetBtn is shown")
   check(host.bestSetBtn:IsEnabled(), "1: bestSetBtn is enabled out of combat")
   eq(host.bestSetBtn.label and host.bestSetBtn.label:GetText(), "Find best set", "1: button label")
+  check(host.bestSetBtn._primary == true, "1: bestSetBtn carries the primary (accent) treatment")
+  check(type(host.bestSetPanel) == "table" and host.bestSetPanel.backBtn._primary == true,
+    "1: Back to list carries the primary (accent) treatment")
+  check(type(host.bestSetPanel) == "table" and host.bestSetPanel.rerunBtn._primary == true,
+    "1: Re-run carries the primary (accent) treatment")
   local btnR = C.Rect(host.bestSetBtn)
   local togR = C.Rect(host.toggle)
   check(btnR.right <= togR.left + 0.01,

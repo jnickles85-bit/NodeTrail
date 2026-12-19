@@ -16,6 +16,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
   - **Pack-owned Upgrades tab view + minimal vendored seam (`Modules/Window/BestSetView.lua`, `Modules/Touchstone/UpgradesTab.lua`, `tools/touchstone-patches/UpgradesTab.lua.patch`):** Added a 12-line `StatForge.BestSetMount` hook and exported `StatForge.UpgradesTabEquipRow` / `UpgradesTabEquipBlockReason` seam in `UpgradesTab.lua` (re-cut `UpgradesTab.lua.patch`). `BestSetView.lua` mounts the combat-guarded `"Find best set"` button beside the filter toggle, renders proposal / about-even / nothing-searchable states, reuses the #373 + T-12 per-row `Equip` machinery, marks proposals stale on any equip or `PLAYER_EQUIPMENT_CHANGED`, shows tank axes separately, discloses S5 ignored words, and prints the worn-enchant floor note. Updated `MightiePack.toc`, `.luacheckrc`, `README.md` Layout inventory, and the S5 unmeasured-flag allow-list across the five authority specs.
   - **Verification:** Added `tests/best_set_prepare_scorer_dps_healer_spec.lua` (265 checks), `tests/best_set_prepare_scorer_tank_spec.lua` (276 checks), `tests/best_set_engine_spec.lua` (106 checks covering §10 specs #1–#8 and #10–#16 + guardrails), and `tests/best_set_view_spec.lua` (112 checks covering §10 spec #9 + UI states + combat guard + Equip seam). Full CI: `luac -p` OK (56 files), `luacheck MightiePack` 0 warnings / 0 errors in 56 files, `tools/sync_touchstone.py --verify-shipped` COPY 5 / PATCH 11 + `--self-test-patches` ok, and 281/281 Lua 5.1 specs passing.
 
+### Fixed
+
+- **Best in Bags buttons hard to see (owner report, Dec 19, 2026).** The Find best set / Re-run / Back to list / Equip buttons took the flat rest-state plate with a pale label and all but disappeared on the dark panel. They now carry the primary (accent) treatment, enabled labels take the accent colour, and the "Disabled in combat" reason beside the header button prints at normal font size.
+
 ## [0.4.22] - 2026-12-19
 
 ### Fixed
