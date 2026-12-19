@@ -655,7 +655,36 @@ end
 
 -- ── Core finite-difference survivability output M(T) ──────────────────────
 local function delta(cand, eq, word)
-  return (num(cand[word]) and cand[word] or 0) - (num(eq[word]) and eq[word] or 0)
+  local cv = (cand ~= nil and num(cand[word])) and cand[word] or 0
+  if eq == nil then return cv end
+  return cv - (num(eq[word]) and eq[word] or 0)
+end
+
+local ZERO_DELTA = {
+  dStamina = 0, dArmor = 0, dDefense = 0, dDodgePct = 0,
+  dParryPct = 0, dBlockChancePct = 0, dBlock = 0, dAgi = 0, dStr = 0,
+  dSoFPerSwing = 0,
+}
+
+local function buildCandDelta(cand, eq, soFActive)
+  local dSoFPerSwing = 0
+  if soFActive then
+    local dSoFSpell = delta(cand, eq, "SpellPower") + delta(cand, eq, "HolyPower")
+      + delta(cand, eq, "SpellDamage")
+    dSoFPerSwing = T.SOF.slope * dSoFSpell
+  end
+  return {
+    dStamina        = delta(cand, eq, "Stamina"),
+    dArmor          = delta(cand, eq, "Armor") + delta(cand, eq, "BonusArmor"),
+    dDefense        = delta(cand, eq, "Defense"),
+    dDodgePct       = delta(cand, eq, "Dodge") / T.DODGE_RATING_PER_PCT,
+    dParryPct       = delta(cand, eq, "Parry") / T.PARRY_RATING_PER_PCT,
+    dBlockChancePct = delta(cand, eq, "BlockChance") / T.BLOCK_RATING_PER_PCT,
+    dBlock          = delta(cand, eq, "Block"),
+    dAgi            = delta(cand, eq, "Agility"),
+    dStr            = delta(cand, eq, "Strength"),
+    dSoFPerSwing    = dSoFPerSwing,
+  }
 end
 
 local function armorMitigation(armor, attackerLevel, mitFn, playerLevel)
@@ -902,28 +931,12 @@ local function formatReason(verdict, ctx, driving, flip)
   return label .. ": not an upgrade (" .. pct .. ", driven by " .. driving .. ")." .. flipNote
 end
 
---- Pure counterfactual tank survivability judge.
---- Returns `{ model="tank", state, reason, driving, margin, band, context, confidence }`
---- or `nil, why, cause` when refused.
----
---- `mode` is the optional fifth argument (AM1, spec §12.2). With it omitted
---- (every shipped caller keeps the four-argument call) behaviour is exactly
---- today's: only PRICED_SHIELD / PRICED_BEAR are priced and there is no Seal
---- of Fury term. With `mode.am1 == true` the AM1 survival word classes and the
---- SoF absorb term are in force (PALADIN shield profiles with `sof`; the
---- WARRIOR shield and DRUID bear profiles carry the P1 zero columns and no
---- `sof`; shadow-only).
-function T.judge(candStats, eqStats, spec, totals, mode)
-  local am1 = type(mode) == "table" and mode.am1 == true
-  local unmeasured = type(mode) == "table" and mode.unmeasured == true
+local function resolveTankSetup(spec, totals, am1)
   local prof = resolveProfile(spec)
-  if prof == nil then return nil, "spec is not a tank profile", "not_tank_spec" end
+  if prof == nil then return nil, nil, nil, nil, nil, "spec is not a tank profile", "not_tank_spec" end
 
   local tk, tWhy, tCause = resolveTankTotals(spec, totals)
-  if tk == nil then return nil, tWhy, tCause end
-
-  local cand = type(candStats) == "table" and candStats or {}
-  local eq   = type(eqStats)   == "table" and eqStats   or {}
+  if tk == nil then return nil, nil, nil, nil, nil, tWhy, tCause end
 
   local effTk = {}
   for k, v in pairs(tk) do effTk[k] = v end
@@ -934,9 +947,6 @@ function T.judge(candStats, eqStats, spec, totals, mode)
   if effTk.hpPerStamina == nil and num(totals.hpPerStamina) then
     effTk.hpPerStamina = totals.hpPerStamina
   end
-
-  local pWhy, pCause, pIgnored = checkPair(cand, eq, prof, effTk.level, am1, unmeasured)
-  if pWhy ~= nil then return nil, pWhy, pCause end
 
   -- Seal of Fury baseline (AM1, design §5.2): only for a PALADIN shield
   -- profile at or above the seal's training level. Live pools come from the
@@ -956,39 +966,135 @@ function T.judge(candStats, eqStats, spec, totals, mode)
     effTk.soFPerSwing = T.soFValue(sp, heal, T.SOF.healConversion)
   end
 
-  local dSoFSpell = delta(cand, eq, "SpellPower") + delta(cand, eq, "HolyPower")
-    + delta(cand, eq, "SpellDamage")
-  local dSoFPerSwing = T.SOF.slope * dSoFSpell
-
-  local candD = {
-    dStamina        = delta(cand, eq, "Stamina"),
-    dArmor          = delta(cand, eq, "Armor") + delta(cand, eq, "BonusArmor"),
-    dDefense        = delta(cand, eq, "Defense"),
-    dDodgePct       = delta(cand, eq, "Dodge") / T.DODGE_RATING_PER_PCT,
-    dParryPct       = delta(cand, eq, "Parry") / T.PARRY_RATING_PER_PCT,
-    dBlockChancePct = delta(cand, eq, "BlockChance") / T.BLOCK_RATING_PER_PCT,
-    dBlock          = delta(cand, eq, "Block"),
-    dAgi            = delta(cand, eq, "Agility"),
-    dStr            = delta(cand, eq, "Strength"),
-    dSoFPerSwing    = dSoFPerSwing,
-  }
-  local zeroD = {
-    dStamina = 0, dArmor = 0, dDefense = 0, dDodgePct = 0,
-    dParryPct = 0, dBlockChancePct = 0, dBlock = 0, dAgi = 0, dStr = 0,
-    dSoFPerSwing = 0,
-  }
-
   local mitFn = type(totals.mitigation) == "function" and totals.mitigation or nil
   local ctxKey = (type(spec.context) == "string" and T.CONTEXTS[spec.context]) and spec.context or "leveling"
   local ctx = T.CONTEXTS[ctxKey]
-  local verdict = evaluateContext(effTk, prof, ctx, candD, zeroD, mitFn)
+  return prof, effTk, mitFn, ctxKey, ctx, nil, nil
+end
+
+--- Prepare a cached counterfactual tank survivability scorer (Best in Bags v2).
+--- Resolves profile, totals, SoF baseline, and baseline M once so candidate
+--- stat-deltas can be scored and band-evaluated directly.
+function T.prepareScorer(spec, totals, mode)
+  local am1 = type(mode) == "table" and mode.am1 == true
+  local prof, effTk, mitFn, ctxKey, ctx, why, cause = resolveTankSetup(spec, totals, am1)
+  if prof == nil then return nil, why, cause end
+
+  local baseM, baseMeta = computeOutput(effTk, prof, ctx, ZERO_DELTA, nil, mitFn)
+  if baseM == nil or not num(baseM) or baseM <= 0 then
+    return nil, "the tank model could not produce a positive output", "no_output"
+  end
+
+  local pricedSet = prof.canBlock and PRICED_SHIELD or PRICED_BEAR
+  local pricedWords = {}
+  for w in pairs(pricedSet) do pricedWords[w] = true end
+  if effTk.soFActive and prof.sof ~= nil then
+    for w in pairs(prof.sof) do pricedWords[w] = true end
+  end
+
+  local baseByPerturb = {}
+  local function getPerturbedBase(item)
+    local cached = baseByPerturb[item.name]
+    if cached == nil then
+      local e = computeOutput(effTk, prof, ctx, ZERO_DELTA, item.p, mitFn)
+      cached = (e ~= nil and num(e) and e > 0) and e or false
+      baseByPerturb[item.name] = cached
+    end
+    return cached or nil
+  end
+
+  local function scoreDelta(netStatDelta)
+    local net = type(netStatDelta) == "table" and netStatDelta or nil
+    local candD = net and buildCandDelta(net, nil, effTk.soFActive) or ZERO_DELTA
+    return computeOutput(effTk, prof, ctx, candD, nil, mitFn)
+  end
+
+  local function evaluateDelta(netStatDelta)
+    local net = type(netStatDelta) == "table" and netStatDelta or nil
+    local candD = net and buildCandDelta(net, nil, effTk.soFActive) or ZERO_DELTA
+    local c0, cp = computeOutput(effTk, prof, ctx, candD, nil, mitFn)
+    if c0 == nil then
+      return nil, "the tank model could not produce a positive output", "no_output"
+    end
+    local margin = (c0 - baseM) / baseM
+    if not num(margin) then
+      return nil, "the tank model could not produce a positive output", "no_output"
+    end
+
+    local band, bandSource = 0, nil
+    local minMargin, minSource = margin, "nominal"
+    local maxMargin, maxSource = margin, "nominal"
+    for _, item in ipairs(perturbations(effTk, prof, candD)) do
+      local c = computeOutput(effTk, prof, ctx, candD, item.p, mitFn)
+      local e = getPerturbedBase(item)
+      if c ~= nil and e ~= nil then
+        local m = (c - e) / e
+        if num(m) then
+          local spread = math.abs(m - margin)
+          if spread > band then band, bandSource = spread, item.name end
+          if m < minMargin then minMargin, minSource = m, item.name end
+          if m > maxMargin then maxMargin, maxSource = m, item.name end
+        end
+      end
+    end
+
+    return {
+      context = ctxKey,
+      margin = margin,
+      minMargin = minMargin,
+      maxMargin = maxMargin,
+      band = band,
+      bandSource = bandSource,
+      minSource = minSource,
+      maxSource = maxSource,
+      cp = cp,
+      ep = baseMeta,
+    }
+  end
+
+  return {
+    model = "tank",
+    context = ctxKey,
+    baseM = baseM,
+    baseMeta = baseMeta,
+    pricedWords = pricedWords,
+    scoreDelta = scoreDelta,
+    evaluateDelta = evaluateDelta,
+  }
+end
+
+--- Pure counterfactual tank survivability judge.
+--- Returns `{ model="tank", state, reason, driving, margin, band, context, confidence }`
+--- or `nil, why, cause` when refused.
+---
+--- `mode` is the optional fifth argument (AM1, spec §12.2). With it omitted
+--- (every shipped caller keeps the four-argument call) behaviour is exactly
+--- today's: only PRICED_SHIELD / PRICED_BEAR are priced and there is no Seal
+--- of Fury term. With `mode.am1 == true` the AM1 survival word classes and the
+--- SoF absorb term are in force (PALADIN shield profiles with `sof`; the
+--- WARRIOR shield and DRUID bear profiles carry the P1 zero columns and no
+--- `sof`; shadow-only).
+function T.judge(candStats, eqStats, spec, totals, mode)
+  local am1 = type(mode) == "table" and mode.am1 == true
+  local unmeasured = type(mode) == "table" and mode.unmeasured == true
+  local prof, effTk, mitFn, ctxKey, ctx, why, cause = resolveTankSetup(spec, totals, am1)
+  if prof == nil then return nil, why, cause end
+
+  local cand = type(candStats) == "table" and candStats or {}
+  local eq   = type(eqStats)   == "table" and eqStats   or {}
+
+  local pWhy, pCause, pIgnored = checkPair(cand, eq, prof, effTk.level, am1, unmeasured)
+  if pWhy ~= nil then return nil, pWhy, pCause end
+
+  local candD = buildCandDelta(cand, eq, effTk.soFActive)
+  local verdict = evaluateContext(effTk, prof, ctx, candD, ZERO_DELTA, mitFn)
   if verdict == nil then
     return nil, "the tank model could not produce a positive output", "no_output"
   end
 
   local byContext, flip = {}, nil
   for _, key in ipairs(T.CONTEXT_ORDER) do
-    local v = (key == ctxKey) and verdict or evaluateContext(effTk, prof, T.CONTEXTS[key], candD, zeroD, mitFn)
+    local v = (key == ctxKey) and verdict or evaluateContext(effTk, prof, T.CONTEXTS[key], candD, ZERO_DELTA, mitFn)
     if v ~= nil then
       byContext[key] = v
       if flip == nil and v.decisive and verdict.decisive and (v.margin > 0) ~= (verdict.margin > 0) then

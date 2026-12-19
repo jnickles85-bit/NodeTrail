@@ -694,30 +694,26 @@ local function formatReason(verdict, ctx, driving, flip)
   return label .. ": not an upgrade (" .. pct .. ", driven by " .. driving .. ")." .. flipNote
 end
 
---- Pure counterfactual healer v2 judge.
---- Returns `{ model="healer", state, reason, driving, margin, band, context, confidence }`
---- or `nil, why, cause` when refused.
----
---- `mode` is the optional fifth argument (S3 D8). With it omitted (every
---- legacy caller keeps the four-argument call) behaviour is exactly today's:
---- only the 7 PRICED words are priced and the result table has no `ignored`
---- key. With `mode.unmeasured == true` the closed 43-word unmeasured class is
---- ignored-and-named instead of refused, and Spirit without a measured slope
---- joins it (dSpirit zeroed) rather than refusing `spirit_slope_unmeasured`.
---- Only HealerAuthority passes the flag.
-function H.judge(candStats, eqStats, spec, totals, mode)
-  local unmeasured = type(mode) == "table" and mode.unmeasured == true
+local EMPTY_STATS = {}
+local ZERO_DELTA = { dHealing = 0, dInt = 0, dSpirit = 0, dMP5 = 0, dCritPct = 0, dHastePct = 0 }
+
+local function buildCandDelta(cand, eq)
+  return {
+    dHealing  = delta(cand, eq, "Healing") + delta(cand, eq, "SpellPower"),
+    dInt      = delta(cand, eq, "Intellect"),
+    dSpirit   = delta(cand, eq, "Spirit"),
+    dMP5      = delta(cand, eq, "MP5"),
+    dCritPct  = delta(cand, eq, "Crit") / H.CRIT_RATING_PER_PCT,
+    dHastePct = delta(cand, eq, "Haste") / H.HASTE_RATING_PER_PCT,
+  }
+end
+
+local function resolveHealerSetup(spec, totals)
   local prof = resolveProfile(spec)
-  if prof == nil then return nil, "spec is not a healer profile", "not_healer_spec" end
+  if prof == nil then return nil, nil, nil, nil, "spec is not a healer profile", "not_healer_spec" end
 
   local hs, hWhy, hCause = resolveHealerTotals(totals)
-  if hs == nil then return nil, hWhy, hCause end
-
-  local cand = type(candStats) == "table" and candStats or {}
-  local eq   = type(eqStats)   == "table" and eqStats   or {}
-  local pWhy, pCause, pIgnored = checkPair(cand, eq, unmeasured)
-  if pWhy ~= nil then return nil, pWhy, pCause end
-  local ignored = pIgnored or {}
+  if hs == nil then return nil, nil, nil, nil, hWhy, hCause end
 
   local effHs = {}
   for k, v in pairs(hs) do effHs[k] = v end
@@ -737,15 +733,142 @@ function H.judge(candStats, eqStats, spec, totals, mode)
     (num(totals.spiritSlopeCasting) and totals.spiritSlopeCasting >= 0 and totals.spiritSlopeCasting) or
     nil
 
-  local candD = {
-    dHealing  = delta(cand, eq, "Healing") + delta(cand, eq, "SpellPower"),
-    dInt      = delta(cand, eq, "Intellect"),
-    dSpirit   = delta(cand, eq, "Spirit"),
-    dMP5      = delta(cand, eq, "MP5"),
-    dCritPct  = delta(cand, eq, "Crit") / H.CRIT_RATING_PER_PCT,
-    dHastePct = delta(cand, eq, "Haste") / H.HASTE_RATING_PER_PCT,
+  local ctxKey = (type(spec.context) == "string" and H.CONTEXTS[spec.context]) and spec.context or "leveling"
+  local ctx = H.CONTEXTS[ctxKey]
+  return prof, effHs, ctxKey, ctx, nil, nil
+end
+
+--- Prepare a cached counterfactual healer v2 scorer (Best in Bags v2).
+--- Resolves profile, totals, Spirit slope, and baseline M once so candidate
+--- stat-deltas can be scored and band-evaluated directly.
+function H.prepareScorer(spec, totals, mode)
+  local unmeasured = type(mode) == "table" and mode.unmeasured == true
+  local prof, effHs, ctxKey, ctx, why, cause = resolveHealerSetup(spec, totals)
+  if prof == nil then return nil, why, cause end
+
+  local baseM, baseMeta = computeOutput(effHs, prof, ctx, ZERO_DELTA, nil)
+  if baseM == nil or not num(baseM) or baseM <= 0 then
+    return nil, "the healer v2 model could not produce a positive output", "no_output"
+  end
+
+  local spiritMeasured = effHs.spiritSlope ~= nil
+  local pricedWords = {
+    Healing = true,
+    SpellPower = true,
+    Intellect = true,
+    MP5 = true,
+    Crit = true,
+    Haste = true,
   }
-  local zeroD = { dHealing = 0, dInt = 0, dSpirit = 0, dMP5 = 0, dCritPct = 0, dHastePct = 0 }
+  if spiritMeasured then pricedWords.Spirit = true end
+
+  local baseByPerturb = {}
+  local function getPerturbedBase(item)
+    local cached = baseByPerturb[item.name]
+    if cached == nil then
+      local e = computeOutput(effHs, prof, ctx, ZERO_DELTA, item.p)
+      cached = (e ~= nil and num(e) and e > 0) and e or false
+      baseByPerturb[item.name] = cached
+    end
+    return cached or nil
+  end
+
+  local function resolveNetDelta(netStatDelta)
+    if type(netStatDelta) ~= "table" then return ZERO_DELTA end
+    local candD = buildCandDelta(netStatDelta, EMPTY_STATS)
+    if candD.dSpirit ~= 0 and not spiritMeasured then
+      if not unmeasured then
+        return nil, "Spirit moves and the regen slope is unmeasured", "spirit_slope_unmeasured"
+      end
+      candD.dSpirit = 0
+    end
+    return candD
+  end
+
+  local function scoreDelta(netStatDelta)
+    local candD, sWhy, sCause = resolveNetDelta(netStatDelta)
+    if candD == nil then return nil, sWhy, sCause end
+    return computeOutput(effHs, prof, ctx, candD, nil)
+  end
+
+  local function evaluateDelta(netStatDelta)
+    local candD, sWhy, sCause = resolveNetDelta(netStatDelta)
+    if candD == nil then return nil, sWhy, sCause end
+    local c0, cp = computeOutput(effHs, prof, ctx, candD, nil)
+    if c0 == nil then
+      return nil, "the healer v2 model could not produce a positive output", "no_output"
+    end
+    local margin = (c0 - baseM) / baseM
+    if not num(margin) then
+      return nil, "the healer v2 model could not produce a positive output", "no_output"
+    end
+
+    local band, bandSource = 0, nil
+    local minMargin, minSource = margin, "nominal"
+    local maxMargin, maxSource = margin, "nominal"
+    for _, item in ipairs(perturbations(effHs, prof, candD)) do
+      local c = computeOutput(effHs, prof, ctx, candD, item.p)
+      local e = getPerturbedBase(item)
+      if c ~= nil and e ~= nil then
+        local m = (c - e) / e
+        if num(m) then
+          local spread = math.abs(m - margin)
+          if spread > band then band, bandSource = spread, item.name end
+          if m < minMargin then minMargin, minSource = m, item.name end
+          if m > maxMargin then maxMargin, maxSource = m, item.name end
+        end
+      end
+    end
+
+    return {
+      context = ctxKey,
+      margin = margin,
+      minMargin = minMargin,
+      maxMargin = maxMargin,
+      band = band,
+      bandSource = bandSource,
+      minSource = minSource,
+      maxSource = maxSource,
+      cp = cp,
+      ep = baseMeta,
+    }
+  end
+
+  return {
+    model = "healer",
+    context = ctxKey,
+    baseM = baseM,
+    baseMeta = baseMeta,
+    pricedWords = pricedWords,
+    spiritUnmeasured = unmeasured and not spiritMeasured,
+    scoreDelta = scoreDelta,
+    evaluateDelta = evaluateDelta,
+  }
+end
+
+--- Pure counterfactual healer v2 judge.
+--- Returns `{ model="healer", state, reason, driving, margin, band, context, confidence }`
+--- or `nil, why, cause` when refused.
+---
+--- `mode` is the optional fifth argument (S3 D8). With it omitted (every
+--- legacy caller keeps the four-argument call) behaviour is exactly today's:
+--- only the 7 PRICED words are priced and the result table has no `ignored`
+--- key. With `mode.unmeasured == true` the closed 43-word unmeasured class is
+--- ignored-and-named instead of refused, and Spirit without a measured slope
+--- joins it (dSpirit zeroed) rather than refusing `spirit_slope_unmeasured`.
+--- Only HealerAuthority passes the flag.
+function H.judge(candStats, eqStats, spec, totals, mode)
+  local unmeasured = type(mode) == "table" and mode.unmeasured == true
+  local prof, effHs, ctxKey, ctx, why, cause = resolveHealerSetup(spec, totals)
+  if prof == nil then return nil, why, cause end
+
+  local cand = type(candStats) == "table" and candStats or {}
+  local eq   = type(eqStats)   == "table" and eqStats   or {}
+  local pWhy, pCause, pIgnored = checkPair(cand, eq, unmeasured)
+  if pWhy ~= nil then return nil, pWhy, pCause end
+  local ignored = pIgnored or {}
+
+  local candD = buildCandDelta(cand, eq)
 
   if candD.dSpirit ~= 0 and effHs.spiritSlope == nil then
     if not unmeasured then
@@ -760,16 +883,14 @@ function H.judge(candStats, eqStats, spec, totals, mode)
     if #ignored > 1 then table.sort(ignored, unmeasuredLess) end
   end
 
-  local ctxKey = (type(spec.context) == "string" and H.CONTEXTS[spec.context]) and spec.context or "leveling"
-  local ctx = H.CONTEXTS[ctxKey]
-  local verdict = evaluateContext(effHs, prof, ctx, candD, zeroD)
+  local verdict = evaluateContext(effHs, prof, ctx, candD, ZERO_DELTA)
   if verdict == nil then
     return nil, "the healer v2 model could not produce a positive output", "no_output"
   end
 
   local byContext, flip = {}, nil
   for _, key in ipairs(H.CONTEXT_ORDER) do
-    local v = (key == ctxKey) and verdict or evaluateContext(effHs, prof, H.CONTEXTS[key], candD, zeroD)
+    local v = (key == ctxKey) and verdict or evaluateContext(effHs, prof, H.CONTEXTS[key], candD, ZERO_DELTA)
     if v ~= nil then
       byContext[key] = v
       if flip == nil and v.decisive and verdict.decisive and (v.margin > 0) ~= (verdict.margin > 0) then

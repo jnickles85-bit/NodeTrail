@@ -552,6 +552,9 @@ local function equipRow(r)
   return true
 end
 
+SF.UpgradesTabEquipRow = equipRow
+SF.UpgradesTabEquipBlockReason = equipBlockReason
+
 -- Bind one pooled row's Equip button to the row record it is showing. Called
 -- from the layout pass BEFORE the row is measured, so the card makes room for
 -- the button (and for its one-line reason, when one shows). Only an Upgrade
@@ -1442,6 +1445,9 @@ local function build(host)
   host.empty = empty
 
   state.host = host
+  if type(SF.BestSetMount) == "table" and type(SF.BestSetMount.build) == "function" then
+    pcall(SF.BestSetMount.build, host)
+  end
 end
 
 -- ---------------------------------------------------------------------------
@@ -1757,11 +1763,17 @@ local function render(host)
   host.columns:ClearAllPoints()
   host.columns:SetPoint("TOPLEFT", host, "TOPLEFT", BODY_PAD, -labelTop)
   host.columns:SetPoint("TOPRIGHT", host, "TOPRIGHT", -BODY_PAD, -labelTop)
+  if type(SF.BestSetMount) == "table" and type(SF.BestSetMount.render) == "function" then
+    pcall(SF.BestSetMount.render, host)
+  end
 end
 
 local function release()
   -- Nothing session-scoped is held: the host and the row pool outlive a hide, and
   -- the tooltip is the client's own. The rows keep no state that must be dropped.
+  if type(SF.BestSetMount) == "table" and type(SF.BestSetMount.release) == "function" then
+    pcall(SF.BestSetMount.release)
+  end
 end
 
 SF.RegisterTab("upgrades", render, release)
