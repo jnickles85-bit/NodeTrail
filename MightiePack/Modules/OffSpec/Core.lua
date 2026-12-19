@@ -379,13 +379,26 @@ function OS.EvaluateLink(link)
     judgeOkWorn = okWorn and type(wornLinks) == "table"
     if not okWorn or type(wornLinks) ~= "table" then wornLinks = {} end
 
-    local offHandSpec, mainHandLoc, wornOffLoc = nil, nil, nil
+    local offHandSpec, offSpecOffHand, mainHandLoc, wornOffLoc = nil, nil, nil, nil
     local V = rawget(_G, "Verdict")
     if type(V) == "table" and type(V.offHandGate) == "function" then
       if type(ca.readOffHandSpec) == "function" then
         local okOff, off = pcall(ca.readOffHandSpec)
         if okOff then offHandSpec = off end
       end
+      -- T-11a: derive off-hand identity from the off-spec itself (role, name,
+      -- weightsKey, classDisplay, level) so shields/holdables follow the
+      -- off-spec's own offHandGate / shieldPolicy rules rather than main spec's.
+      offSpecOffHand = {
+        class = offSpec.class or mainSpec.class
+          or (type(offHandSpec) == "table" and offHandSpec.class or nil),
+        role = entry.role or offSpec.clientRole,
+        name = entry.name or offSpec.name,
+        weightsKey = entry.weightsKey or entry.key or offSpec.weightsKey,
+        level = offSpec.level or mainSpec.level,
+        classDisplay = offSpec.classDisplay or mainSpec.classDisplay
+          or (type(offHandSpec) == "table" and offHandSpec.classDisplay or nil),
+      }
       local ml = wornLinks[16]
       if type(ml) == "string" then mainHandLoc = equipLocation(itemIDOf(ml)) end
       local ol = wornLinks[17]
@@ -403,7 +416,7 @@ function OS.EvaluateLink(link)
     end
 
     local okO, offVerdict, offReason = pcall(ca._judgeQuestReward,
-      link, loc, id, offSpec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
+      link, loc, id, offSpec, wornLinks, offSpecOffHand, mainHandLoc, wornOffLoc)
     if not okO and type(pkg.ReportCaughtError) == "function" then
       pkg.ReportCaughtError("the off-spec judge", offVerdict)
     end

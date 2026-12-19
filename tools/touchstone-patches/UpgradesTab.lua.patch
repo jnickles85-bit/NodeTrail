@@ -61,6 +61,9 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 # against (the verdict record's equipSlot) through the client's own two-step pickup;
 # shown only on an Upgrade row; the card grows for it (rowHeight). No judgement here.
 
+# T-12: pre-click cursor guard and stale bag-slot check in equipRow
+--- a/UpgradesTab.lua
++++ b/UpgradesTab.lua
 @@ -15,9 +15,11 @@
  ---   * the verdict data — ChestAdvisor.getVerdicts();
  ---   * the item's real client icon — C_Item.GetItemIconByID (the toast's own read);
@@ -287,7 +290,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
  
  -- The item's name and rarity from the client's own read. Never fabricated: a
  -- miss falls back to the link's own bracket text, and only then to a literal.
-@@ -116,28 +241,101 @@
+@@ -116,22 +241,69 @@
    return name, quality
  end
  
@@ -367,13 +370,10 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    for _, name in ipairs(OPENERS) do
      local fn = rawget(_G, name)
      if type(fn) == "function" then
-       pcall(fn)
-       return true
-     end
-+  end
-+  return false
-+end
-+
+@@ -142,25 +314,335 @@
+   return false
+ end
+ 
 +-- Shift-click a row: put the item's link in the chat edit box, the way every
 +-- other item list in the game does (UI/UX audit §4.1: links were displayed
 +-- everywhere and insertable nowhere — the player had to find the physical
@@ -396,11 +396,10 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  if type(ChatFrame_OpenChat) == "function" then
 +    local ok = pcall(ChatFrame_OpenChat, link)
 +    if ok then return true end
-   end
-   return false
- end
-@@ -144,7 +0,0 @@
- 
++  end
++  return false
++end
++
  -- Rows, in the card's order: UPGRADE, then TRADE_OFF, then the rest. The tail
  -- inside a rank is ordered by name then link, so the list is repeatable rather
  -- than dependent on pairs() order.
@@ -505,6 +504,14 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  return nil, nil
 +end
 +
++local function safeIsSecret(v)
++  if v == nil then return false end
++  local fn = rawget(_G, "issecretvalue")
++  if type(fn) ~= "function" then return false end
++  local ok, res = pcall(fn, v)
++  return ok and res == true
++end
++
 +-- One equip, one click. True when the client calls were made; false when the
 +-- click was refused. The attempt is recorded either way.
 +local function equipRow(r)
@@ -528,6 +535,41 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +    rec.reason = note
 +    lastEquip = rec
 +    return false
++  end
++  -- T-12: refuse before picking up if the cursor already holds an item, so
++  -- clicking Equip never swaps an arbitrary held item into the bag slot.
++  if type(CursorHasItem) == "function" then
++    local okCur, has = pcall(CursorHasItem)
++    if okCur and has == true then
++      SF.Print("Put down the item on your cursor before equipping.")
++      rec.refused = "cursorbusy"
++      rec.reason = "Cursor busy"
++      lastEquip = rec
++      return false
++    end
++  end
++  -- T-12: verify the bag slot still holds the judged link before picking up.
++  -- If no container link API exists (minimal test harnesses), skip gracefully.
++  local linkReader = nil
++  if type(C_Container) == "table" and type(C_Container.GetContainerItemLink) == "function" then
++    linkReader = C_Container.GetContainerItemLink
++  elseif type(GetContainerItemLink) == "function" then
++    linkReader = GetContainerItemLink
++  end
++  if linkReader ~= nil and type(r.link) == "string" then
++    local okLink, curLink = pcall(linkReader, r.bag, r.slot)
++    if not okLink or safeIsSecret(curLink) or type(curLink) ~= "string" or curLink ~= r.link then
++      SF.Print("That bag slot changed — rescanning your bags.")
++      rec.refused = "stale"
++      rec.reason = "Bag slot changed"
++      lastEquip = rec
++      if type(ChestAdvisor) == "table" then
++        local scanFn = (type(ChestAdvisor.scan) == "function" and ChestAdvisor.scan)
++          or (type(ChestAdvisor.Scan) == "function" and ChestAdvisor.Scan)
++        if scanFn ~= nil then pcall(scanFn) end
++      end
++      return false
++    end
 +  end
 +  local bagFn, bagName, slotFn, slotName = equipSurfaces()
 +  if bagFn == nil or slotFn == nil then
@@ -612,7 +654,6 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
  local function buildRows(verdicts)
    local rows = {}
    if type(verdicts) ~= "table" then return rows end
-@@ -151,16 +349,46 @@
    for link, row in pairs(verdicts) do
      if type(row) == "table" and type(row.verdict) == "string" then
        local name, quality = itemIdentity(link)
@@ -666,7 +707,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
      end
    end
    table.sort(rows, function(a, b)
-@@ -168,54 +396,127 @@
+@@ -168,54 +650,127 @@
      if a.name ~= b.name then return a.name < b.name end
      return tostring(a.link) < tostring(b.link)
    end)
@@ -821,7 +862,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
      offset   = state.offset,
      rows     = {},
      rendered = {},
-@@ -224,149 +525,588 @@
+@@ -224,149 +779,654 @@
      out.rows[i] = {
        link = r.link, verdict = r.verdict, reason = r.reason,
        slotWord = r.slotWord, name = r.name, rank = r.rank,
@@ -1547,7 +1588,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
      state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
      if state.layout then state.layout() end
    end
-@@ -390,12 +1130,24 @@
+@@ -390,12 +1450,24 @@
  -- ---------------------------------------------------------------------------
  local function repopulate(host)
    state.rows = buildRows(ChestAdvisor and ChestAdvisor.getVerdicts())
@@ -1574,7 +1615,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    end
  
    local n = #state.rendered
-@@ -405,42 +1157,192 @@
+@@ -405,42 +1477,197 @@
      end
    end
  
@@ -1795,7 +1836,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    end
    state.layout()
  end
-@@ -452,24 +1354,84 @@
+@@ -452,24 +1679,84 @@
  
    repopulate(host)
  

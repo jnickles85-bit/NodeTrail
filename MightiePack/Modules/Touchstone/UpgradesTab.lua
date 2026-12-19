@@ -444,6 +444,14 @@ local function equipBlockReason(r)
   return nil, nil
 end
 
+local function safeIsSecret(v)
+  if v == nil then return false end
+  local fn = rawget(_G, "issecretvalue")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn, v)
+  return ok and res == true
+end
+
 -- One equip, one click. True when the client calls were made; false when the
 -- click was refused. The attempt is recorded either way.
 local function equipRow(r)
@@ -467,6 +475,41 @@ local function equipRow(r)
     rec.reason = note
     lastEquip = rec
     return false
+  end
+  -- T-12: refuse before picking up if the cursor already holds an item, so
+  -- clicking Equip never swaps an arbitrary held item into the bag slot.
+  if type(CursorHasItem) == "function" then
+    local okCur, has = pcall(CursorHasItem)
+    if okCur and has == true then
+      SF.Print("Put down the item on your cursor before equipping.")
+      rec.refused = "cursorbusy"
+      rec.reason = "Cursor busy"
+      lastEquip = rec
+      return false
+    end
+  end
+  -- T-12: verify the bag slot still holds the judged link before picking up.
+  -- If no container link API exists (minimal test harnesses), skip gracefully.
+  local linkReader = nil
+  if type(C_Container) == "table" and type(C_Container.GetContainerItemLink) == "function" then
+    linkReader = C_Container.GetContainerItemLink
+  elseif type(GetContainerItemLink) == "function" then
+    linkReader = GetContainerItemLink
+  end
+  if linkReader ~= nil and type(r.link) == "string" then
+    local okLink, curLink = pcall(linkReader, r.bag, r.slot)
+    if not okLink or safeIsSecret(curLink) or type(curLink) ~= "string" or curLink ~= r.link then
+      SF.Print("That bag slot changed — rescanning your bags.")
+      rec.refused = "stale"
+      rec.reason = "Bag slot changed"
+      lastEquip = rec
+      if type(ChestAdvisor) == "table" then
+        local scanFn = (type(ChestAdvisor.scan) == "function" and ChestAdvisor.scan)
+          or (type(ChestAdvisor.Scan) == "function" and ChestAdvisor.Scan)
+        if scanFn ~= nil then pcall(scanFn) end
+      end
+      return false
+    end
   end
   local bagFn, bagName, slotFn, slotName = equipSurfaces()
   if bagFn == nil or slotFn == nil then
