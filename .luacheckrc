@@ -96,6 +96,8 @@ globals = {
     PickupContainerItem = { other_fields = true }, PickupInventoryItem = { other_fields = true },
     EquipCursorItem = { other_fields = true }, ClearCursor = { other_fields = true },
     CursorHasItem = { other_fields = true },
+    GetShapeshiftForm = { other_fields = true }, GetShapeshiftFormID = { other_fields = true },
+    GetShapeshiftFormInfo = { other_fields = true }, NUM_BAG_SLOTS = { other_fields = true },
 }
 
 -- Vendored Touchstone: the fold copies upstream files verbatim (see

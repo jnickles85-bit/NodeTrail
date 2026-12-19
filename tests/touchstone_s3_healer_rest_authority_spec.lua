@@ -730,12 +730,13 @@ do
     end
   end
   check(files >= 50, "C. the TOC scan read the shipped .lua files (got " .. files .. ")")
-  check(#flagAssign == 4
+  check(#flagAssign == 5
     and flagAssign[1] == "Modules/Models/TankAuthority.lua"
     and flagAssign[2] == "Modules/Models/CasterAuthority.lua"
     and flagAssign[3] == "Modules/Models/HealerAuthority.lua"
-    and flagAssign[4] == "Modules/Models/PhysicalAuthority.lua",
-    "C. the ONLY shipped files passing unmeasured = true are the four authority lanes (got "
+    and flagAssign[4] == "Modules/Models/PhysicalAuthority.lua"
+    and flagAssign[5] == "Modules/Models/BestSet.lua",
+    "C. the ONLY shipped files passing unmeasured = true are the four authority lanes + BestSet (got "
       .. join(flagAssign) .. ")")
   check(#modeRead == 4 and modeRead[1] == "Modules/Models/Physical.lua"
     and modeRead[2] == "Modules/Models/Tank.lua"

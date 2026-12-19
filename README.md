@@ -175,6 +175,7 @@ MightiePack/Modules/Forager/Data.lua
 MightiePack/Modules/GearRadar/Core.lua
 MightiePack/Modules/Hearth/Core.lua
 MightiePack/Modules/LootRoll/Core.lua
+MightiePack/Modules/Models/BestSet.lua
 MightiePack/Modules/Models/Caster.lua
 MightiePack/Modules/Models/CasterAuthority.lua
 MightiePack/Modules/Models/Healer.lua
@@ -225,6 +226,7 @@ MightiePack/Modules/Touchstone/Probe.lua
 MightiePack/Modules/Touchstone/UI.lua
 MightiePack/Modules/Touchstone/UpgradesTab.lua
 MightiePack/Modules/Touchstone/Weights.lua
+MightiePack/Modules/Window/BestSetView.lua
 MightiePack/Modules/XpOverlay/Core.lua
 MightiePack/Options.lua
 MightiePack/Theme.lua
