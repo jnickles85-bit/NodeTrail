@@ -91,35 +91,35 @@ T.PERTURB = {
   critSpikeHigh   = 2.25, -- burst-death spike weight when uncrittable cap is broken
   swingScale      = 0.25, -- +/-25% boss swing size (affects Block Value share)
   levelScale      = 0.30, -- +/-30% Agi->Dodge extrapolation away from 60
-  soFSlopeLow     = 0.5,  -- seal slope resolution: 0.125/SP +/-50% [M]
+  soFSlopeLow     = 0.5,  -- seal slope resolution: 0.10/SP +/-50% [M]
   soFSlopeHigh    = 1.5,
   soFRateLow      = 0.6,  -- landed swings/s 0.40 x 0.6..1.4 [D]
   soFRateHigh     = 1.4,
   soFBossLow      = 0.75, -- boss swing cadence 2.0 s x 0.75..1.25 [D]
   soFBossHigh     = 1.25,
   soFUptime       = 0.7,  -- seal uptime 1.0 -> 0.7 [D]
-  healConversionBand = 0, -- q band item: Healing -> 0 [O]
   soFBaseDelta    = 0.30, -- declared-reference rank base x 0.7..1.3 [D]
 }
 
--- ── Seal of Fury absorb (AM1, 2026-12-15) ─────────────────────────────────
+-- ── Seal of Fury absorb (AM1, re-based 2026-12-19) ────────────────────────
 -- Paladin shield profiles, level >= minLevel only. Each landed seal swing
 -- grants an absorb shield of absorbRatio (100% [T]) of the seal's Holy damage
--- per swing; the per-swing value is a measured line in effective spell power:
---   V(SP_eff) = anchorValue + slope * (SP_eff - anchor)
---   SP_eff     = SpellPower + HolyPower + SpellDamage + q * Healing
---   anchor     = anchorSpellPower + q * anchorHealing   (135 at q = 1/3)
--- Anchor-corrected: 29 is the rank-5 tooltip value AT the sitting's
--- (raw SpellPower 100, Healing 105) — the literal 29 + 0.125 * SP would read
--- 41.5 at SP 100 (design 2026-12-15-am1 §3.2).
+-- per swing; the per-swing value is a measured line in Holy spell damage:
+--   V(SP)  = anchorValue + slope * (SP - anchorSpellPower)
+--   SP     = SpellPower + HolyPower + SpellDamage  (Healing adds 0)
+-- Owner Dec 18-19 measurements (three-state tooltip test + combat text + AH
+-- sweep): healing's coefficient is ~0 on every moving read and every +Healing
+-- item already carries its printed round(H/3) damage line. healConversion is
+-- retired (0); empty-hand GetSpellBonusDamage(2) = 84, SoF Rank 6 tooltip = 32,
+-- slope = 0.10/SP.
 T.SOF = {
   minLevel          = 10,     -- Seal of Fury trained at 10 [T]
-  anchorSpellPower  = 100,    -- sitting D_pre, raw SpellPower [M]
-  anchorHealing     = 105,    -- sitting H_pre [M]
-  anchorValue       = 29,     -- rank-5 tooltip Holy per swing at the anchor [M]
-  slope             = 0.125,  -- per SP_eff point (29 -> 28 at dSP -8); resolution 0.0625..0.1875 [M]
+  anchorSpellPower  = 84,     -- Dec 19 empty-hand GetSpellBonusDamage(2) [M]
+  anchorHealing     = 0,      -- retired (Dec 18-19: Healing adds 0) [M]
+  anchorValue       = 32,     -- Dec 18-19 Rank 6 tooltip Holy per swing at SP 84 [M]
+  slope             = 0.10,   -- Dec 18 three-state slope (32 -> 35 at +27, 32 -> 36 at +43) [M]
   absorbRatio       = 1.00,   -- tooltip: 100% of the Holy damage dealt [T]
-  healConversion    = 1/3,    -- Deep Dive [T C3]; band q = 0 (owner/community [O])
+  healConversion    = 0,      -- retired (Dec 18-19: Healing adds 0; damage-only) [M]
   swingsPerSec      = 0.40,   -- declared: 1H 2.4 s x ~96% land [D]
   bossSwingInterval = 2.0,    -- declared [D]
   uptime            = 1.0,    -- declared [D]
@@ -128,10 +128,9 @@ T.SOF = {
   refHealingAt47    = 200,
 }
 
---- Absorb per seal swing for the given effective spell-power pools (central
---- constants; q overrides the healing conversion when given). Zero-clamped:
---- a shield absorbs no less than nothing. Pure — used by T.judge for the
---- baseline and by the specs for the anchor points.
+--- Absorb per seal swing for the given spell-power pool (central constants;
+--- healConversion is retired at 0 unless an explicit q override is passed).
+--- Zero-clamped: a shield absorbs no less than nothing.
 function T.soFValue(spellPower, healing, q)
   if q == nil then q = T.SOF.healConversion end
   local spEff = (spellPower or 0) + q * (healing or 0)
@@ -165,12 +164,14 @@ local PRICED_BEAR = {
 --            refused word and returns the existing "moves_unpriced" cause so
 --            the pair falls back to the ladder. Never a silent zero.
 -- Paladin shield profiles, level >= T.SOF.minLevel only: the Seal of Fury
--- absorb is a survival channel of spell power (measured 0.125/swing per SP,
--- rank 5, 100% of the Holy damage dealt). HolyPower and SpellDamage ride the
--- same SP_eff pool; Healing at q = 1/3 (banded to 0). Below level 10 the seal
--- is not trained -> declared zero (no spell-power survival channel).
+-- absorb is a survival channel of spell power (measured 0.10/swing per SP,
+-- rank 6, 100% of the Holy damage dealt). HolyPower and SpellDamage ride the
+-- same SP pool; Healing is declared ZERO (Dec 18-19: healing contributes ~0 to
+-- SoF damage/absorb; moving it to ZERO rather than REFUSED keeps combined
+-- "damage and healing" items priced on SpellDamage without falling back).
+-- Below level 10 the seal is not trained -> declared zero.
 local PRICED_PALADIN_SOF = {
-  SpellPower = true, HolyPower = true, SpellDamage = true, Healing = true,
+  SpellPower = true, HolyPower = true, SpellDamage = true,
 }
 -- Declared zeros for the PALADIN shield profiles — each one a claim with a
 -- premise in the client record (design 2026-12-15-am1 §2.2 / §5.1):
@@ -186,6 +187,7 @@ local PRICED_PALADIN_SOF = {
 --   WandDps            paladins cannot use wands [T].
 --   professions (12)   non-combat skill lines (Verdict KNOWN note) [T].
 local ZERO_SHIELD = {
+  Healing = true,
   AttackPower = true, RangedAttackPower = true, FeralAttackPower = true,
   FirePower = true, FrostPower = true, ShadowPower = true,
   NaturePower = true, ArcanePower = true, WandDps = true,
@@ -506,6 +508,11 @@ function T.ReadTotals(spec)
     local ok, v = pcall(bhFn)
     if ok then bonusHealing = readOptional(v) end
   end
+  local hit = nil
+  if type(V) == "table" and type(V.playerHitPercent) == "function" then
+    local ok, v = pcall(V.playerHitPercent, "melee")
+    if ok then hit = readOptional(v) end
+  end
 
   if secretField ~= nil then
     T._lastReason = "secret:" .. secretField
@@ -536,6 +543,7 @@ function T.ReadTotals(spec)
     level = level,
     spellPower = spellPower,
     bonusHealing = bonusHealing,
+    hit = hit,
   }
   T._cachedTank = snap
   return snap
@@ -744,10 +752,7 @@ local function computeOutput(tk, prof, ctx, d, p, mitFn)
     local rateScale = p.soFRateScale or 1
     local bossInterval = S.bossSwingInterval * (p.soFBossIntervalScale or 1)
     local uptime = p.soFUptime or S.uptime
-    local useNoHeal = (p.healConversion ~= nil)
-    local basePerSwing = useNoHeal and tk.soFPerSwingNoHeal or tk.soFPerSwing
-    local dPerSwing = useNoHeal and d.dSoFPerSwingNoHeal or d.dSoFPerSwing
-    local perSwing = basePerSwing * baseScale + dPerSwing * slopeScale
+    local perSwing = tk.soFPerSwing * baseScale + d.dSoFPerSwing * slopeScale
     if perSwing < 0 then perSwing = 0 end
     local grantRate = S.swingsPerSec * rateScale * uptime
     local bossHitRate = 1 / bossInterval
@@ -813,9 +818,6 @@ local function perturbations(tk, prof, d)
     out[#out + 1] = { name = "SoF boss cadence x0.75", p = { soFBossIntervalScale = pt.soFBossLow } }
     out[#out + 1] = { name = "SoF boss cadence x1.25", p = { soFBossIntervalScale = pt.soFBossHigh } }
     out[#out + 1] = { name = "SoF uptime 0.7", p = { soFUptime = pt.soFUptime } }
-    if d.dHealing ~= 0 then
-      out[#out + 1] = { name = "SoF Healing -> 0", p = { healConversion = pt.healConversionBand } }
-    end
     if tk.soFFromReference then
       out[#out + 1] = { name = "SoF rank base +30%", p = { soFBaseScale = 1 + pt.soFBaseDelta } }
       out[#out + 1] = { name = "SoF rank base -30%", p = { soFBaseScale = 1 - pt.soFBaseDelta } }
@@ -933,20 +935,17 @@ function T.judge(candStats, eqStats, spec, totals, mode)
       or (T.SOF.refSpellPowerAt47 * lv / 47)
     local heal = num(effTk.bonusHealing) and effTk.bonusHealing
       or (T.SOF.refHealingAt47 * lv / 47)
-    local fromRef = not (num(effTk.spellPower) and num(effTk.bonusHealing))
+    local fromRef = not num(effTk.spellPower)
     effTk.soFActive = true
     effTk.soFFromReference = fromRef
     effTk.soFSpellPower = sp
     effTk.soFHealing = heal
     effTk.soFPerSwing = T.soFValue(sp, heal, T.SOF.healConversion)
-    effTk.soFPerSwingNoHeal = T.soFValue(sp, heal, 0)
   end
 
   local dSoFSpell = delta(cand, eq, "SpellPower") + delta(cand, eq, "HolyPower")
     + delta(cand, eq, "SpellDamage")
-  local dHealing = delta(cand, eq, "Healing")
-  local dSoFPerSwing = T.SOF.slope * (dSoFSpell + T.SOF.healConversion * dHealing)
-  local dSoFPerSwingNoHeal = T.SOF.slope * dSoFSpell
+  local dSoFPerSwing = T.SOF.slope * dSoFSpell
 
   local candD = {
     dStamina        = delta(cand, eq, "Stamina"),
@@ -959,13 +958,11 @@ function T.judge(candStats, eqStats, spec, totals, mode)
     dAgi            = delta(cand, eq, "Agility"),
     dStr            = delta(cand, eq, "Strength"),
     dSoFPerSwing    = dSoFPerSwing,
-    dSoFPerSwingNoHeal = dSoFPerSwingNoHeal,
-    dHealing        = dHealing,
   }
   local zeroD = {
     dStamina = 0, dArmor = 0, dDefense = 0, dDodgePct = 0,
     dParryPct = 0, dBlockChancePct = 0, dBlock = 0, dAgi = 0, dStr = 0,
-    dSoFPerSwing = 0, dSoFPerSwingNoHeal = 0, dHealing = 0,
+    dSoFPerSwing = 0,
   }
 
   local mitFn = type(totals.mitigation) == "function" and totals.mitigation or nil

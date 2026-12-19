@@ -15,14 +15,14 @@
 -- verdict input only when A7(a) + S2 land, and then deliberately.
 --
 -- THE FORMULA (design §4.3):
---   SP_eff      = SPOW + SPHOLY + SpellDamage + HEAL / 3
+--   SP_eff      = SPOW + SPHOLY + SpellDamage   (Healing retired to ZERO, Dec 18-19)
 --   AP          = 2 x STR + AP_gear
 --   mainDPS     = WDN + AP / 14
---   critMelee%  = base + gearCRIT + AGI / agiPerCrit + INT / intPerCrit(level)
---   critSpell%  = base + gearCRIT + INT / intPerCrit(level)
+--   critMelee%  = totals.meleeCrit (all-in) + dCRIT/14 + dAGI/agiPerCrit
+--   critSpell%  = totals.crit (all-in) + dCRIT/14 + dINT/intPerCrit(level)
 --                 (§7.3, owner 2026-12-15: Agility feeds MELEE crit only —
 --                  spell-tagged abilities take no AGI/agiPerCrit term)
---   hit%        = gearHIT + talent precision
+--   hit%        = gearHIT (or all-in live hit) + talent precision (when not included)
 --   blockEvents = min(blockChance% x incomingSwingsPerSec, HS_charges / HS_duration)
 --   Threat      = SUM_abilities rate_a x hit_a(hit%, ctx) x crit_a(crit%)
 --                               x (base_a(level) + k_a x SP_eff
@@ -34,15 +34,15 @@
 --
 -- DECLARED SHEET (design §4.1-§4.2, §7.1-§7.14). The reference character, rank
 -- bases, rotation rates and reference weapon below are DECLARED. Five
--- spell-power coefficients were MEASURED BY THE OWNER in the 2026-12-15
--- in-game sitting (record `2026-12-15-a7b-measurement-record.md`: ΔSP = -8,
--- tooltip integers, ±1/8 resolution). Consecration's measured 0.375 is PER
--- 8 s CAST ("additional 122 damage over 8 sec" moved 122 -> 119 at ΔSP -8);
--- the sheet's rate is 1 tick/s and k is PER TICK, so k = 0.375 / 8 =
--- 0.046875 per tick (Vera review, PR #352 round 2). The other four:
--- Holy Strike additional Holy 0.25, Holy Shield per block 0.125, Seal of Fury
--- swing 0.125, Seal of Fury unleash (Judgement) 0.25. Those cells carry A5's
--- measured state plus the measured-by-owner marker; everything else stays
+-- spell-power coefficients were re-measured by the owner in the 2026-12-18..19
+-- in-game sittings (three-state + empty-vs-Rune-Sword tooltip/combat-text
+-- reads): Holy Strike Holy 0.19, Seal of Fury 0.10, Judgement (SoF unleash)
+-- 0.35, Consecration 0.35 / 8 = 0.04375 per tick (the main number 64 never
+-- moves while the first-4-enemies rider moves 188 / 197 / 203 across 0 / +27 /
+-- +43), and Holy Shield 0.07. Healing's coefficient is ~0 on every moving
+-- read and +Healing items already carry their printed round(H/3) SpellDamage
+-- line, so Healing is retired to ZERO. Those five cells carry A5's measured
+-- state plus the measured-by-owner marker; everything else stays
 -- `formula-derived from a declared sheet`. The sheet's overall stamp stays
 --   state = "formula-derived from a declared sheet", verified = false
 -- and the band is produced by perturbing the declared numbers (§4.6): every
@@ -52,11 +52,13 @@
 -- dungeon spell-hit cap (6% vs 11%), and the owner-reported (not
 -- client-measured) Consecration-crit alternative (crit excluded).
 --
--- THE WORD CLASSES (design §3):
---   PRICED   SpellPower, HolyPower, SpellDamage, Healing (1/3 of SP),
+-- THE WORD CLASSES (design §3, updated Dec 19):
+--   PRICED   SpellPower, HolyPower, SpellDamage,
 --            Intellect, Crit, Hit, Strength, AttackPower, Agility,
 --            BlockChance, Defense (0.04% block chance per point only).
---   ZERO     Stamina, Armor, BonusArmor, Block (block value), Dodge, Parry,
+--   ZERO     Healing (retired from damage/SP fold Dec 18-19; ZERO not REFUSED
+--            so combined "+damage and healing" items stay priced on SpellDamage),
+--            Stamina, Armor, BonusArmor, Block (block value), Dodge, Parry,
 --            RangedAttackPower, FeralAttackPower, HP5, the five off-school
 --            powers, WandDps, the parser's 12 profession words and 6
 --            resistance words (design §3: PRICED ZERO, declared, no
@@ -260,7 +262,7 @@ T.UNIT = "% of the reference character's TPS per +1 tooltip point"
 local STATE_MEASURED = "measured on live characters"
 local STATE_DECLARED = "formula-derived from a declared sheet"
 local STATE_UNVERIFIED = "unverified"
-local MEASURED_BY_OWNER = "measured by owner — in-game sitting 2026-12-15, tooltip integers, ±1/8 resolution"
+local MEASURED_BY_OWNER = "measured by owner — in-game sittings 2026-12-18..19 (three-state + empty-vs-Rune-Sword reads)"
 
 -- A5's three-state stamp. Every sheet carries this exact table.
 -- MIXED SHEET (card t_f43fe3d7): the sheet's overall state stays
@@ -287,8 +289,8 @@ T.STAMP = {
     "all rank bases", "all rotation rates", "reference pools",
     "reference weapon", "talent profiles",
   },
-  source = "A7(b) design §4.2-§4.4; owner L47 live read [C7] scaled x level/47; owner in-game measurement sitting 2026-12-15",
-  note = "spell-power coefficients measured by the owner (±1/8 resolution); Consecration's measured slope is per 8 s cast (0.375/SP) and is converted to the sheet's per-tick k (0.375/8 = 0.046875 at 1 tick/s); rank bases, rotation rates, reference pools and weapon remain declared; Consecration tick crit is owner-reported / community source — not client-measured (unverified, carried in the band)",
+  source = "A7(b) design §4.2-§4.4; owner L47 live read [C7] scaled x level/47; owner in-game sittings 2026-12-18..19",
+  note = "spell-power coefficients re-measured by the owner 2026-12-18..19 (damage-only SP, Healing/3 retired to ZERO): Seal of Fury 0.10, Judgement 0.35, Consecration 0.35/8 = 0.04375 per tick (main number 64 static, first-4-enemies rider moves 188/197/203 across 0/+27/+43), Holy Strike Holy 0.19, Holy Shield 0.07; rank bases, rotation rates, reference pools and weapon remain declared; Consecration tick crit is owner-reported / community source — not client-measured (unverified, carried in the band)",
 }
 
 if type(pkg) == "table" then
@@ -510,10 +512,10 @@ local ABILITY_DEFS = {
     base60 = 30, k = 0, rateKind = "incoming",
     hitType = "none", crit = false, holy = true, threatMult = 1,
   },
-  -- Holy Strike (unlock 6): "43% weapon damage plus an additional 41-48 as
-  -- Holy damage" (owner tooltip, Rank 6 at L48, 2026-12-15). Declared physical
-  -- (no RF) for the weapon part (answers §7.4 by declaration); the Holy part's
-  -- rank base stays declared (base60 93, from the client-read 81-105).
+  -- Holy Strike (unlock 6): "43% weapon damage plus an additional 38-45 as
+  -- Holy damage" at empty SP 84, moving to 46-53 at +43 Rune Sword (+8/43 ~= 0.19,
+  -- owner Dec 19 read). Declared physical (no RF) for the weapon part (§7.4);
+  -- the Holy part's rank base stays declared (base60 93).
   -- §7.10 Shieldsworn (Rank 1/1 passive, at 40 per the leveling note; owner
   -- tooltip read 2026-12-15): Holy Strike cooldown -4 s (10 s -> 6 s measured)
   -- and it strikes with the shield, triggering Shield Specialization / an
@@ -530,60 +532,54 @@ local ABILITY_DEFS = {
   },
   {
     id = "holy_strike_holy", label = "Holy Strike (Holy part)", unlockTop = 6,
-    base60 = 93, k = 0.25, rate = 1 / 12,
+    base60 = 93, k = 0.19, rate = 1 / 12,
     kState = STATE_MEASURED, kMeasuredByOwner = true, kTag = MEASURED_BY_OWNER,
     baseState = STATE_DECLARED,
     hitType = "melee", crit = true, critType = "melee", holy = true, threatMult = 1, ironCreed = true,
   },
-  -- Seal of Fury (unlock 10): 29 Holy on a landed melee swing at Rank 5 / L48
-  -- (owner tooltip, 2026-12-15); the SP coefficient is the measured swing
-  -- slope 0.125 (29 -> 28 at ΔSP -8, ±1/8, owner sitting 2026-12-15); the
-  -- rank base stays declared (base60 35).
+  -- Seal of Fury (unlock 10): Dec 18 three-state tooltip read: 32 / 35 / 36
+  -- across 0 / +27 / +43 SP (k = 0.10); combat text 36-37 confirms damage-only
+  -- (Healing adds 0). The rank base stays declared (base60 35).
   -- R-1 (owner / community summary, not client-measured beyond the tooltip):
   -- while a shield is equipped each landed melee swing that triggers this
   -- Seal's Holy damage also builds an absorb shield equal to 100% of the
   -- Holy damage dealt (Dec 7 hotfix); it scales with SP through this swing
-  -- (measured swing k = 0.125), bonus healing does NOT inflate it, a shield is
+  -- (measured swing k = 0.10), bonus healing does NOT inflate it, a shield is
   -- required, and the amount banked per swing is tagged declared. The absorb
   -- is a survival channel, not a threat term here (design §7.14 / R-1).
   {
     id = "seal_of_fury", label = "Seal of Fury", unlockTop = 10,
-    base60 = 35, k = 0.125, rateKind = "swing",
+    base60 = 35, k = 0.10, rateKind = "swing",
     kState = STATE_MEASURED, kMeasuredByOwner = true, kTag = MEASURED_BY_OWNER,
     baseState = STATE_DECLARED,
     hitType = "melee", crit = true, critType = "melee", holy = true, threatMult = 1,
   },
   -- Judgement (unlock 10): ranged hit since the Nov 11 hotfix [S: C5]. The
   -- tooltip carries no numbers (seal-dependent); the SP coefficient is the
-  -- measured Seal of Fury unleash slope 0.25 (126-135 -> 124-133 at ΔSP -8,
-  -- ±1/8, owner sitting 2026-12-15). The rank base stays declared (base60 60).
+  -- Dec 18 three-state Seal of Fury unleash slope 0.35 (126-135 / 136-145 /
+  -- 141-150 across 0 / +27 / +43 SP). The rank base stays declared (base60 60).
   -- §7.3: a spell-tagged ability (spell crit, not melee crit).
   {
     id = "judgement", label = "Judgement (Seal of Fury unleash)", unlockTop = 10,
-    base60 = 60, k = 0.25, rate = 1 / 10,
+    base60 = 60, k = 0.35, rate = 1 / 10,
     kState = STATE_MEASURED, kMeasuredByOwner = true, kTag = MEASURED_BY_OWNER,
     baseState = STATE_DECLARED,
     hitType = "ranged", crit = true, critType = "spell", holy = true, threatMult = 1,
   },
-  -- Consecration (unlock 20): one tick/s, 8 ticks per 8 s cast. The measured
-  -- tooltip delta is PER CAST ("additional 122 damage over 8 sec" moved
-  -- 122 -> 119 at ΔSP -8, ±1/8, owner sitting 2026-12-15): 0.375 per SP per
-  -- cast. The sheet's k is PER TICK (the formula multiplies k by rate =
-  -- 1 tick/s), so k = 0.375 / 8 = 0.046875 per tick. Entering 0.375 per tick
-  -- made an 8 s cast deal 8x the measured slope (Vera review, PR #352 round
-  -- 2). The SP coefficient is measured; the rank base stays declared
-  -- (base60 30 is per tick: 24/tick at L48 = 192 over 8 s ~ tooltip 170).
-  -- FLAG: the tooltip base (48 over 8 s) did not move with SP in the read,
-  -- so it stays declared and is NOT promoted to measured.
+  -- Consecration (unlock 20): one tick/s, 8 ticks per 8 s cast. Dec 18
+  -- three-state tooltip read: the main damage number (64) never moves, while
+  -- the first-4-enemies rider moves 188 / 197 / 203 across 0 / +27 / +43 SP
+  -- -> 0.35 per SP per 8 s cast. The sheet's k is PER TICK (the formula
+  -- multiplies k by rate = 1 tick/s), so k = 0.35 / 8 = 0.04375 per tick.
+  -- The SP coefficient is measured; the rank base stays declared (base60 30
+  -- is per tick: 24/tick at L48 = 192 over 8 s ~ tooltip 188).
   -- §7.2: ticks CAN crit — owner-reported / community source, NOT
   -- client-measured: crit=true tagged `unverified`, and the no-crit
   -- alternative is perturbed into the band. Its spell-hit tagging is the
-  -- disputed segment carried inside the band (§7.5a). The mana shift across
-  -- the sitting (173 -> 320) was resolved as Holy Conduit + Benediction in
-  -- Holy spec, not a rank change -> the slope stands.
+  -- disputed segment carried inside the band (§7.5a).
   {
     id = "consecration", label = "Consecration", unlockTop = 20,
-    base60 = 30, k = 0.046875, rate = 1.0,
+    base60 = 30, k = 0.04375, rate = 1.0,
     kState = STATE_MEASURED, kMeasuredByOwner = true, kTag = MEASURED_BY_OWNER,
     baseState = STATE_DECLARED,
     hitType = "spell", crit = true, critType = "spell",
@@ -609,13 +605,13 @@ local ABILITY_DEFS = {
   -- Holy Shield (unlock ~40): 110-221 per block (client-read), Dec 7 -18% cut
   -- -> declared average ~136; +20% threat [S: C2/C12], 4 charges / 10 s.
   -- Declared no hit roll (block damage; §7.5) and crit=false. Measured SP
-  -- coefficient 0.125 per block (96 -> 95 at ΔSP -8, ±1/8, owner sitting
-  -- 2026-12-15); the rank base stays declared. Block value is flat-vs-BV
+  -- coefficient 0.07 per block (Dec 19 empty vs +43 Rune Sword: 130 -> 133,
+  -- +3/43 ~= 0.07); the rank base stays declared. Block value is flat-vs-BV
   -- confirmed NOT converted to damage by Shieldsworn (§7.10) -> BLOCK stays
   -- threat-zero.
   {
     id = "holy_shield", label = "Holy Shield", unlockTop = 40,
-    base60 = 136, k = 0.125, rateKind = "block",
+    base60 = 136, k = 0.07, rateKind = "block",
     kState = STATE_MEASURED, kMeasuredByOwner = true, kTag = MEASURED_BY_OWNER,
     baseState = STATE_DECLARED,
     hitType = "none", crit = false, holy = true, threatMult = 1.20,
@@ -797,11 +793,11 @@ local WARRIOR_ABILITY_DEFS = {
     base60 = 0, kAP = 0, weaponM = 1.0, bvCoef = 0, flat60 = 0, threatMult = 1.0,
     hit = true, crit = true, rateKind = "white",
   },
-  -- Heroic Strike R9: weaponDamage replaced (yellow, no glancing) + bonus 157;
-  -- flat threat 173 at R9 (Classic live, files unchanged).
+  -- Heroic Strike R9: weaponDamage (yellow, no glancing, weaponM = 1.0 matching
+  -- Bear Maul) + bonus 157; flat threat 173 at R9 (Classic live, files unchanged).
   {
     id = "heroic_strike", label = "Heroic Strike (bonus)", unlockTop = 1,
-    base60 = 157, kAP = 0, weaponM = 0, bvCoef = 0, flat60 = 173, threatMult = 1.0,
+    base60 = 157, kAP = 0, weaponM = 1.0, bvCoef = 0, flat60 = 173, threatMult = 1.0,
     hit = true, crit = true, rateKind = "hs",
   },
   -- Thunder Clap R6: base 103, Classic measured multiplier 2.5 ("reduced" on
@@ -1076,7 +1072,7 @@ local function computeWarriorThreat(snap, sheet, ctx, d, p)
   local swing = mainDPS * speed
 
   local crit = (snap.crit or 0) + ((d.dCritRating or 0) / T.CRIT_RATING_PER_PCT)
-    + ((snap.agility or 0) + (d.dAgi or 0)) / agiPerCrit
+    + ((d.dAgi or 0) / agiPerCrit)
   if crit < 0 then crit = 0 elseif crit > 100 then crit = 100 end
 
   local hit = (snap.hit or 0) + ((d.dHitRating or 0) / T.HIT_RATING_PER_PCT)
@@ -1204,6 +1200,7 @@ local function buildWarriorPerturbations(sheet, ctx, snap)
   end
   local refAP = (snap ~= nil and num(snap.attackPower)) and snap.attackPower
     or (2 * (sheet.reference.strength or 0))
+  local addedWeapon = false
   for _, a in ipairs(sheet.abilities) do
     local id = a.id
     if (a.flat or 0) > 0 then
@@ -1224,7 +1221,8 @@ local function buildWarriorPerturbations(sheet, ctx, snap)
       add("AP damage coefficient " .. id .. " +25%", { kAPScale = 1 + P.coeff })
       add("AP damage coefficient " .. id .. " -25%", { kAPScale = 1 - P.coeff })
     end
-    if (a.weaponM or 0) > 0 then
+    if (a.weaponM or 0) > 0 and not addedWeapon then
+      addedWeapon = true
       add("weapon term +25%", { weaponScale = 1 + P.coeff })
       add("weapon term -25%", { weaponScale = 1 - P.coeff })
     end
@@ -1342,7 +1340,7 @@ local function warriorReferenceSnapshot(sheet)
     attackPower = 2 * ref.strength,
     weaponDps = ref.weaponDps,
     weaponSpeed = ref.weaponSpeed,
-    crit = ref.crit,
+    crit = ref.crit + ref.agility / ref.agiPerCrit,
     hit = ref.hit,
     expertise = ref.expertise,
     blockValue = ref.blockValue,
@@ -2434,16 +2432,17 @@ end
 
 -- ── Word classification (design §3) ─────────────────────────────────────────
 local PRICED_WORDS = {
-  SpellPower = true, HolyPower = true, SpellDamage = true, Healing = true,
+  SpellPower = true, HolyPower = true, SpellDamage = true,
   Intellect = true, Crit = true, Hit = true, Strength = true,
   AttackPower = true, Agility = true, BlockChance = true, Defense = true,
 }
 local PRICED_ORDER = {
-  "SpellPower", "SpellDamage", "HolyPower", "Healing", "Intellect", "Crit",
+  "SpellPower", "SpellDamage", "HolyPower", "Intellect", "Crit",
   "Hit", "Strength", "AttackPower", "Agility", "BlockChance", "Defense",
 }
 
 local DECLARED_ZERO_WORDS = {
+  Healing = true,
   Stamina = true, Armor = true, BonusArmor = true, Block = true,
   Dodge = true, Parry = true, RangedAttackPower = true,
   FeralAttackPower = true, HP5 = true,
@@ -2460,6 +2459,7 @@ local DECLARED_ZERO_WORDS = {
   FrostResistance = true, ShadowResistance = true, ArcaneResistance = true,
 }
 local ZERO_ORDER = {
+  "Healing",
   "Stamina", "Armor", "BonusArmor", "Block", "Dodge", "Parry",
   "RangedAttackPower", "FeralAttackPower", "HP5",
   "FirePower", "FrostPower", "ShadowPower", "NaturePower", "ArcanePower",
@@ -2520,7 +2520,7 @@ local function buildDelta(cand, eq)
   local dStr = delta(cand, eq, "Strength")
   return {
     dSP_eff = delta(cand, eq, "SpellPower") + delta(cand, eq, "HolyPower")
-      + delta(cand, eq, "SpellDamage") + delta(cand, eq, "Healing") / 3,
+      + delta(cand, eq, "SpellDamage"),
     dInt = delta(cand, eq, "Intellect"),
     dAgi = delta(cand, eq, "Agility"),
     dCritRating = delta(cand, eq, "Crit"),
@@ -2567,7 +2567,7 @@ local function checkPair(cand, eq, top)
   return true, pricedMove, nil, nil
 end
 
--- ── Totals snapshot (no client read) ───────────────────────────────────────
+-- ── Totals snapshot ──────────────────────────────────────────────────────────
 local function resolveThreatTotals(spec, totals, sheet)
   if type(totals) ~= "table" then
     return nil, "no totals: the model needs the character's own numbers", "no_totals"
@@ -2578,6 +2578,13 @@ local function resolveThreatTotals(spec, totals, sheet)
   local ts = type(totals.threat) == "table" and totals.threat or nil
   local snap
   if ts ~= nil then
+    for _, k in ipairs({ "spellPower", "holyPower", "spellDamage", "bonusHealing",
+      "intellect", "strength", "agility", "crit", "meleeCrit", "hit",
+      "attackPower", "blockChance", "weaponDps", "weaponSpeed", "manaPool" }) do
+      if safeIsSecret(ts[k]) then
+        return nil, "totals are secret: the client would not hand them over", "secret_totals"
+      end
+    end
     snap = {
       spellPower = num(ts.spellPower) and ts.spellPower or nil,
       holyPower = num(ts.holyPower) and ts.holyPower or 0,
@@ -2587,7 +2594,9 @@ local function resolveThreatTotals(spec, totals, sheet)
       strength = num(ts.strength) and ts.strength or 0,
       agility = num(ts.agility) and ts.agility or 0,
       crit = num(ts.crit) and ts.crit or nil,
+      meleeCrit = num(ts.meleeCrit) and ts.meleeCrit or nil,
       hit = num(ts.hit) and ts.hit or 0,
+      hitIncludesTalents = (ts.hitIncludesTalents == true),
       attackPower = num(ts.attackPower) and ts.attackPower or nil,
       blockChance = num(ts.blockChance) and ts.blockChance or nil,
       weaponDps = num(ts.weaponDps) and ts.weaponDps or nil,
@@ -2596,12 +2605,70 @@ local function resolveThreatTotals(spec, totals, sheet)
     }
   else
     local stats = type(totals.stats) == "table" and totals.stats or {}
-    local sp = num(totals.bonusDamage) and totals.bonusDamage
-      or (num(totals.spellPower) and totals.spellPower or nil)
+    local tank = type(totals.tank) == "table" and totals.tank or nil
+    local rawTankSP = tank ~= nil and tank.spellPower or nil
+    local rawTankHit = tank ~= nil and tank.hit or nil
+    local rawTankBC = tank ~= nil and tank.blockChance or nil
+    local rawSpecHit = type(spec) == "table" and spec.playerHit or nil
+    local rawSpecHitPct = type(spec) == "table" and spec.playerHitPercent or nil
+    if safeIsSecret(rawTankSP) or safeIsSecret(rawTankHit) or safeIsSecret(rawTankBC)
+      or safeIsSecret(totals.bonusDamage) or safeIsSecret(totals.spellPower)
+      or safeIsSecret(totals.holyPower) or safeIsSecret(totals.spellDamage)
+      or safeIsSecret(totals.bonusHealing) or safeIsSecret(totals.crit)
+      or safeIsSecret(totals.meleeCrit) or safeIsSecret(totals.spellHit)
+      or safeIsSecret(totals.hit) or safeIsSecret(rawSpecHit)
+      or safeIsSecret(rawSpecHitPct) or safeIsSecret(totals.attackPower)
+      or safeIsSecret(totals.blockChance) or safeIsSecret(totals.pool)
+      or safeIsSecret(stats.Intellect) or safeIsSecret(totals.intellect)
+      or safeIsSecret(stats.Strength) or safeIsSecret(totals.strength)
+      or safeIsSecret(stats.Agility) or safeIsSecret(totals.agility) then
+      return nil, "totals are secret: the client would not hand them over", "secret_totals"
+    end
+    local sp = (num(rawTankSP) and rawTankSP)
+      or (num(totals.bonusDamage) and totals.bonusDamage)
+      or (num(totals.spellPower) and totals.spellPower)
+      or nil
     local crit = num(totals.crit) and totals.crit or nil
     if sp == nil or crit == nil then
       return nil, "threat totals are incomplete: spell power and crit are required", "incomplete_totals"
     end
+    local meleeCrit = num(totals.meleeCrit) and totals.meleeCrit or nil
+
+    local hit, hitIncludesTalents
+    if num(totals.spellHit) then
+      hit = totals.spellHit
+      hitIncludesTalents = (totals.hitIncludesTalents == true)
+    elseif num(totals.hit) then
+      hit = totals.hit
+      hitIncludesTalents = (totals.hitIncludesTalents == true)
+    elseif num(rawSpecHit) then
+      hit = rawSpecHit
+      hitIncludesTalents = (totals.hitIncludesTalents == true)
+    elseif num(rawSpecHitPct) then
+      hit = rawSpecHitPct
+      hitIncludesTalents = true
+    elseif num(rawTankHit) then
+      hit = rawTankHit
+      hitIncludesTalents = true
+    else
+      local V = rawget(_G, "Verdict")
+      if not inCombat() and type(V) == "table" and type(V.playerHitPercent) == "function" then
+        local okH, h = pcall(V.playerHitPercent, "melee")
+        if okH then
+          if safeIsSecret(h) then
+            return nil, "totals are secret: the client would not hand them over", "secret_totals"
+          elseif num(h) then
+            hit = h
+            hitIncludesTalents = true
+          end
+        end
+      end
+    end
+    if hit == nil then
+      hit = 0
+      hitIncludesTalents = false
+    end
+
     local str = num(stats.Strength) and stats.Strength
       or (num(totals.strength) and totals.strength or 0)
     snap = {
@@ -2615,13 +2682,12 @@ local function resolveThreatTotals(spec, totals, sheet)
       agility = num(stats.Agility) and stats.Agility
         or (num(totals.agility) and totals.agility or 0),
       crit = crit,
-      hit = num(totals.spellHit) and totals.spellHit
-        or (num(totals.hit) and totals.hit
-          or (type(spec) == "table" and num(spec.playerHit) and spec.playerHit or 0)),
+      meleeCrit = meleeCrit,
+      hit = hit,
+      hitIncludesTalents = hitIncludesTalents,
       attackPower = num(totals.attackPower) and totals.attackPower or nil,
       blockChance = num(totals.blockChance) and totals.blockChance
-        or (type(totals.tank) == "table" and num(totals.tank.blockChance)
-            and totals.tank.blockChance or nil),
+        or (num(rawTankBC) and rawTankBC or nil),
       weaponDps = nil,
       weaponSpeed = nil,
       manaPool = num(totals.pool) and totals.pool or 0,
@@ -2631,7 +2697,7 @@ local function resolveThreatTotals(spec, totals, sheet)
   -- Secret screen over every numeric pool (a secret value must never be used
   -- in arithmetic — and must never be cached).
   for _, k in ipairs({ "spellPower", "holyPower", "spellDamage", "bonusHealing",
-    "intellect", "strength", "agility", "crit", "hit", "attackPower",
+    "intellect", "strength", "agility", "crit", "meleeCrit", "hit", "attackPower",
     "blockChance", "weaponDps", "weaponSpeed", "manaPool" }) do
     if safeIsSecret(snap[k]) then
       return nil, "totals are secret: the client would not hand them over", "secret_totals"
@@ -2666,24 +2732,24 @@ local function computeThreat(snap, sheet, ctx, d, p)
   local agiPerCrit = sheet.agiPerCrit or T.AGI_PER_CRIT
   if agiPerCrit < 1 then agiPerCrit = 1 end
 
-  -- §7.3 (owner 2026-12-15): Agility feeds MELEE crit only. Spell-tagged
-  -- abilities (Judgement, Consecration) take base + gear crit + Int; the
-  -- AGI/agiPerCrit term is not a spell-crit channel. The merged gear crit stat
-  -- and Int count for spells; melee-tagged abilities keep the declared formula.
-  local critBase = (snap.crit or 0)
-    + ((d.dCritRating or 0) / T.CRIT_RATING_PER_PCT)
-  local intCritTerm = ((snap.intellect or 0) + (d.dInt or 0)) / intPerCrit
-  local agiCritTerm = ((snap.agility or 0) + (d.dAgi or 0)) / agiPerCrit
+  -- §7.3 (owner 2026-12-15) + T-03 (Dec 19): GetSpellCritChance() and
+  -- GetCritChance() are already all-in; baseline Int/Agi are NOT added on top
+  -- of snap.crit / snap.meleeCrit (only gear deltas dInt / dAgi enter).
+  local dCritPct = (d.dCritRating or 0) / T.CRIT_RATING_PER_PCT
+  local dIntCrit = (d.dInt or 0) / intPerCrit
+  local dAgiCrit = (d.dAgi or 0) / agiPerCrit
   local function clampPct(v)
     if v < 0 then return 0 elseif v > 100 then return 100 end
     return v
   end
-  local meleeCritPct = clampPct(critBase + agiCritTerm + intCritTerm)
-  local spellCritPct = clampPct(critBase + intCritTerm)
+  local baseMeleeCrit = num(snap.meleeCrit) and snap.meleeCrit or (snap.crit or 0)
+  local meleeCritPct = clampPct(baseMeleeCrit + dCritPct + dAgiCrit)
+  local spellCritPct = clampPct((snap.crit or 0) + dCritPct + dIntCrit)
   local critMult = p.critMult or sheet.critMult or T.CRIT_MULT
   if critMult < 1 then critMult = 1 end
 
-  local hitPct = (snap.hit or 0) + (tal.precision or 0) * 1.0
+  local hitPct = (snap.hit or 0)
+    + (snap.hitIncludesTalents and 0 or ((tal.precision or 0) * 1.0))
     + ((d.dHitRating or 0) / T.HIT_RATING_PER_PCT)
   if hitPct < 0 then hitPct = 0 end
 
@@ -2691,7 +2757,7 @@ local function computeThreat(snap, sheet, ctx, d, p)
   if ctx.key == "dungeon" and p.spellDungeonCap then spellCap = p.spellDungeonCap end
 
   local spEff = (snap.spellPower or 0) + (snap.holyPower or 0)
-    + (snap.spellDamage or 0) + ((snap.bonusHealing or 0) / 3)
+    + (snap.spellDamage or 0)
     + (d.dSP_eff or 0)
   if spEff < 0 then spEff = 0 end
 
@@ -2767,7 +2833,7 @@ local function computeThreat(snap, sheet, ctx, d, p)
     end
 
     local weaponTerm = 0
-    if a.weaponKind == "white" or a.weaponKind == "swing" then
+    if a.weaponKind == "white" or a.weaponKind == "swing" or a.weaponKind == "hs" then
       weaponTerm = (a.weaponM or 1) * weaponDamage
     elseif a.weaponKind == "hammer" then
       weaponTerm = (a.weaponM or 1) * mainDPS
@@ -2966,6 +3032,11 @@ end
 function T.referenceSnapshot(sheet)
   if type(sheet) ~= "table" or type(sheet.reference) ~= "table" then return nil end
   local ref = sheet.reference
+  local top = num(sheet.top) and sheet.top or 60
+  local intPerCrit = (sheet.intPerCrit60 or T.INT_PER_CRIT60) * (top / 60)
+  if intPerCrit < 1 then intPerCrit = 1 end
+  local agiPerCrit = sheet.agiPerCrit or T.AGI_PER_CRIT
+  if agiPerCrit < 1 then agiPerCrit = 1 end
   return {
     spellPower = ref.spellPower,
     holyPower = ref.holyPower or 0,
@@ -2974,7 +3045,8 @@ function T.referenceSnapshot(sheet)
     intellect = ref.intellect,
     strength = ref.strength,
     agility = ref.agility,
-    crit = ref.crit,
+    crit = ref.crit + ref.intellect / intPerCrit,
+    meleeCrit = ref.crit + ref.agility / agiPerCrit,
     hit = ref.hit,
     attackPower = 2 * ref.strength,
     blockChance = ref.blockChance,
