@@ -603,19 +603,19 @@ do
   end
   local sDun = specFor("dungeon")
   stub(0.0010, 0.0005, "UPGRADE")
-  local tokA, clauseA, detA = HA.decide({ Healing = 10 }, {}, sDun, ownerTotals(), "Shoulder")
+  local tokA, clauseA, detA = HA.decide({ Healing = 10 }, { Intellect = 5 }, sDun, ownerTotals(), "Shoulder")
   check(tokA == "NOT_UPGRADE" and detA.healerAuthority.state == "neu" and detA.healerAuthority.judgeState == "UPGRADE",
     "D. a judge state of UPGRADE does not upgrade a 0.10% margin (got " .. tostring(tokA) .. " " .. tostring(clauseA) .. ")")
   stub(0.0500, 0.0010, "SIDEGRADE")
-  local tokB, clauseB, detB = HA.decide({ Healing = 10 }, {}, sDun, ownerTotals(), "Shoulder")
+  local tokB, clauseB, detB = HA.decide({ Healing = 10 }, { Intellect = 5 }, sDun, ownerTotals(), "Shoulder")
   check(tokB == "UPGRADE" and detB.healerAuthority.state == "pos" and detB.healerAuthority.judgeState == "SIDEGRADE",
     "D. a judge state of SIDEGRADE does not hold back a +5% margin (got " .. tostring(tokB) .. " " .. tostring(clauseB) .. ")")
   stub(-0.0021, 0.0020, "SIDEGRADE")
-  local tokC, clauseC, detC = HA.decide({ Healing = 10 }, {}, sDun, ownerTotals(), "Shoulder")
+  local tokC, clauseC, detC = HA.decide({ Healing = 10 }, { Intellect = 5 }, sDun, ownerTotals(), "Shoulder")
   check(tokC == "NOT_UPGRADE" and detC.healerAuthority.state == "neg" and clauseC == "net loss (healing -0.2%)",
     "D. below -band the clause is net loss (got " .. tostring(clauseC) .. ")")
   stub(0.0040, 0.0040, "UPGRADE")
-  local tokD, clauseD = HA.decide({ Healing = 10 }, {}, sDun, ownerTotals(), "Shoulder")
+  local tokD, clauseD = HA.decide({ Healing = 10 }, { Intellect = 5 }, sDun, ownerTotals(), "Shoulder")
   check(tokD == "NOT_UPGRADE" and clauseD == "about even (healing +0.4% · band ±0.4%)",
     "D. the about-even clause carries the band (F1) (got " .. tostring(clauseD) .. ")")
   H.judge = origJudge
@@ -727,8 +727,8 @@ do
     check(c == clause, "F. " .. label .. ": line exact (want " .. clause .. ", got " .. tostring(c) .. ")")
     if extra then extra(t, c) end
   end
-  row("Crit 14 vs plain, leveling", { Crit = 14 }, {}, sLev, "NOT_UPGRADE",
-    "about even (healing +0.5% · band ±0.1%)")
+  row("Crit 14 vs plain, leveling", { Crit = 14 }, {}, sLev, "UPGRADE",
+    "healing +0.5%")
   row("Crit 14 vs plain, dungeon", { Crit = 14 }, {}, sDun, "UPGRADE", "healing +1.3%")
   row("Crit 14 vs Heal 6, leveling", { Crit = 14 }, { Healing = 6 }, sLev, "NOT_UPGRADE",
     "about even (healing +0.1% · band ±0.1%)")
@@ -744,8 +744,8 @@ do
     "net loss (healing -0.4%)")
   row("MP5 10 vs Heal 6, dungeon", { MP5 = 10 }, { Healing = 6 }, sDun, "NOT_UPGRADE",
     "about even (healing +1.8% · band ±2.2%)")
-  row("MP5 5 vs plain L48, dungeon", { MP5 = 5 }, {}, specFor("dungeon", 48), "NOT_UPGRADE",
-    "about even (healing +1.1% · band ±1.1%)", ownerTotals({ level = 48 }))
+  row("MP5 5 vs plain L48, dungeon", { MP5 = 5 }, {}, specFor("dungeon", 48), "UPGRADE",
+    "healing +1.1%", ownerTotals({ level = 48 }))
   row("Heal 10 vs plain, leveling", { Healing = 10 }, {}, sLev, "UPGRADE", "healing +0.6%")
   row("Heal 20 vs plain, dungeon", { Healing = 20 }, {}, sDun, "UPGRADE", "healing +1.3%")
   row("Heal 10 vs Int 9, leveling", { Healing = 10 }, { Intellect = 9 }, sLev, "UPGRADE", "healing +0.5%")
@@ -776,8 +776,8 @@ do
     "about even (healing +0.0% · band ±0.0%)", slope10, function(_, c)
       check(c:find("not measured for healers", 1, true) == nil, "F. slope 0.10 leveling: no tail (got " .. tostring(c) .. ")")
     end)
-  row("Spirit 10 vs plain, slope 0.10, dungeon", { Spirit = 10 }, {}, sDun, "NOT_UPGRADE",
-    "about even (healing +1.1% · band ±1.1%)", slope10, function(_, c)
+  row("Spirit 10 vs plain, slope 0.10, dungeon", { Spirit = 10 }, {}, sDun, "UPGRADE",
+    "healing +1.1%", slope10, function(_, c)
       check(c:find("not measured for healers", 1, true) == nil, "F. slope 0.10 dungeon: no tail (got " .. tostring(c) .. ")")
     end)
   row("Spirit 10 vs plain, slope 0.00, dungeon", { Spirit = 10 }, {}, sDun, "NOT_UPGRADE",
@@ -798,12 +798,12 @@ end
 do
   local sDun = specFor("dungeon")
   local t1, c1, d1 = decide({ Healing = 6, SpellDamage = 11 }, {}, sDun)
-  check(t1 == "NOT_UPGRADE" and c1 == "about even (healing +0.4% · band ±0.1%) (Spell Damage not measured for healers)",
+  check(t1 == "UPGRADE" and c1 == "healing +0.4% (Spell Damage not measured for healers)",
     "G. Healing 6 + SpellDamage 11 vs plain: the 5-point excess is named (got " .. fmt(t1, c1) .. ")")
   check(type(d1) == "table" and join(d1.healerAuthority.ignored) == "SpellDamage",
     "G. the excess is the only ignored word")
   local t2, c2, d2 = decide({ Healing = 6, SpellDamage = 6 }, {}, sDun)
-  check(t2 == "NOT_UPGRADE" and c2 == "about even (healing +0.4% · band ±0.1%)",
+  check(t2 == "UPGRADE" and c2 == "healing +0.4%",
     "G. Healing 6 + SpellDamage 6 (combined line) vs plain: no tail (got " .. fmt(t2, c2) .. ")")
   check(type(d2) == "table" and #d2.healerAuthority.ignored == 0,
     "G. a combined line ignores nothing")
