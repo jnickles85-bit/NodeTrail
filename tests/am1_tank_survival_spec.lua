@@ -135,7 +135,8 @@ local BASE_PRICED = {
   "Stamina", "Armor", "BonusArmor", "Defense", "Dodge", "Parry", "Block",
   "BlockChance", "Agility", "Strength",
 }
-local SOF_PRICED = { "SpellPower", "HolyPower", "SpellDamage", "Healing" }
+-- Batch A (T-01): Healing moved from PRICED_PALADIN_SOF to ZERO_SHIELD -> 3 SoF priced, 22 paladin zero.
+local SOF_PRICED = { "SpellPower", "HolyPower", "SpellDamage" }
 local ZERO_WORDS = {
   "AttackPower", "RangedAttackPower", "FeralAttackPower",
   "FirePower", "FrostPower", "ShadowPower", "NaturePower", "ArcanePower",
@@ -144,6 +145,9 @@ local ZERO_WORDS = {
   "Enchanting", "Alchemy", "Blacksmithing", "Leatherworking", "Tailoring",
   "Engineering",
 }
+local PAL_ZERO_WORDS = {}
+for _, w in ipairs(ZERO_WORDS) do PAL_ZERO_WORDS[#PAL_ZERO_WORDS + 1] = w end
+PAL_ZERO_WORDS[#PAL_ZERO_WORDS + 1] = "Healing"
 local REFUSED_WORDS = {
   "Intellect", "Spirit", "Hit", "Crit", "MP5", "HP5", "WeaponDps", "Haste",
   "Expertise", "ExpertiseRating", "SpellPenetration", "WeaponSkill",
@@ -160,11 +164,11 @@ local function tag(words, cls)
 end
 tag(BASE_PRICED, "priced")
 tag(SOF_PRICED, "priced")
-tag(ZERO_WORDS, "zero")
+tag(PAL_ZERO_WORDS, "zero")
 tag(REFUSED_WORDS, "refused")
-check(#BASE_PRICED == 10 and #SOF_PRICED == 4 and #ZERO_WORDS == 21 and #REFUSED_WORDS == 19,
-  "A. class counts 10 + 4 / 21 / 19")
-check(10 + 4 + 21 + 19 == 54, "A. the classes add up to 54")
+check(#BASE_PRICED == 10 and #SOF_PRICED == 3 and #PAL_ZERO_WORDS == 22 and #REFUSED_WORDS == 19,
+  "A. class counts 10 + 3 / 22 / 19")
+check(10 + 3 + 22 + 19 == 54, "A. the classes add up to 54")
 for _, w in ipairs(vocab) do
   check(classOf[w] ~= nil, "A. vocabulary word listed in a class: " .. w)
 end
@@ -401,6 +405,9 @@ do
     check(T.wordClass(w, spec10, 10, AM1) == "priced",
       "B. at level 10 the SoF word " .. w .. " is priced")
   end
+  check(T.wordClass("Healing", spec9, 9, AM1) == "zero"
+    and T.wordClass("Healing", spec10, 10, AM1) == "zero",
+    "B. Healing is a declared zero at all levels (T-01)")
   local r9 = T.judge({ SpellPower = 1 }, {}, spec9, {
     level = 9,
     tank = { hpMax = 500, armor = 200, defense = 45, dodge = 4.79, parry = 5,
@@ -506,37 +513,34 @@ do
   end
 end
 
--- ── F. Anchor points (and the literal is not used) ──────────────────────────
+-- ── F. Anchor points (re-based Dec 19, T-01) ──────────────────────────────────
 do
   local S = T.SOF
-  check(S.minLevel == 10 and S.anchorSpellPower == 100 and S.anchorHealing == 105
-    and S.anchorValue == 29 and S.slope == 0.125 and S.absorbRatio == 1.00
-    and math.abs(S.healConversion - 1/3) < 1e-12 and S.swingsPerSec == 0.40
+  check(S.minLevel == 10 and S.anchorSpellPower == 84 and S.anchorHealing == 0
+    and S.anchorValue == 32 and math.abs(S.slope - 0.10) < 1e-12 and S.absorbRatio == 1.00
+    and S.healConversion == 0 and S.swingsPerSec == 0.40
     and S.bossSwingInterval == 2.0 and S.uptime == 1.0 and S.absorbCap == 0.50
     and S.refSpellPowerAt47 == 159 and S.refHealingAt47 == 200,
-    "F. T.SOF carries the design §5.2 constants exactly")
+    "F. T.SOF carries the Dec 19 re-based constants exactly")
   check(T.FLOOR == 0.01, "F. T.FLOOR stays 0.01")
   check(T.SPEC_PROFILES.PALADIN.prot.ehWeight == 0.50
     and T.SPEC_PROFILES.PALADIN.prot_defensive.ehWeight == 0.55
     and T.SPEC_PROFILES.PALADIN.prot_offensive.ehWeight == 0.45,
     "F. ehWeight is untouched")
 
-  local vAnchor = T.soFValue(100, 105, 1/3)
-  check(vAnchor == 29, "F. V(SpellPower=100, Healing=105) is 29 exactly at q = 1/3 (got "
+  local vAnchor = T.soFValue(84, 0)
+  check(math.abs(vAnchor - 32) < 1e-12, "F. V(SpellPower=84, Healing=0) is 32 exactly (got "
     .. tostring(vAnchor) .. ")")
-  check(math.abs(vAnchor - 41.5) > 10, "F. the value at SP 100 is NOT 41.5")
-  local vPostQ = T.soFValue(92, 97, 1/3)
-  local vPostZero = T.soFValue(92, 97, 0)
-  check(math.abs(vPostQ - 27.67) < 0.01 and math.abs(28 - vPostQ) < 0.5,
-    "F. V(92, 97) at q = 1/3 is 27.67 and inside the tooltip's 0.5 (got " .. tostring(vPostQ) .. ")")
-  check(vPostZero == 28, "F. V(92, 97) at q = 0 is 28.00 exactly (got " .. tostring(vPostZero) .. ")")
-  check(math.abs(vPostZero - 28) <= 0.5, "F. the q = 0 point is inside the tooltip's 0.5")
-  -- The literal 29 + 0.125*SP would be 41.5 at SP 100; the anchor-corrected line
-  -- at (100, 0) with q = 1/3 is 24.625, not 41.5.
-  local vLiteral = T.soFValue(100, 0, 1/3)
-  check(vLiteral ~= 29 + 0.125 * 100, "F. the literal 29 + 0.125 * SP is not the formula")
-  check(math.abs(vLiteral - (29 + 0.125 * (100 - 135))) < 1e-9,
-    "F. anchor correction is 29 + 0.125 * (SP_eff - 135) at q = 1/3 (got " .. tostring(vLiteral) .. ")")
+  check(math.abs(vAnchor - 40.4) > 5, "F. the value at SP 84 is NOT literal 32 + 0.10 * 84 = 40.4")
+  local vHealIgnored = T.soFValue(84, 500)
+  check(math.abs(vHealIgnored - 32) < 1e-12, "F. Healing adds 0 at default healConversion = 0 (got "
+    .. tostring(vHealIgnored) .. ")")
+  local vPlus43 = T.soFValue(127, 43)
+  check(math.abs(vPlus43 - 36.3) < 1e-12, "F. V(127, 43) is 36.3 (0.10/SP from anchor 84, got "
+    .. tostring(vPlus43) .. ")")
+  local vWithQ = T.soFValue(100, 105, 1/3)
+  check(math.abs(vWithQ - (32 + 0.10 * (100 + 35 - 84))) < 1e-9,
+    "F. explicit q=1/3 override uses anchor 84: 32 + 0.10 * (SP_eff - 84) (got " .. tostring(vWithQ) .. ")")
 end
 
 -- ── G. Perturbation direction and zero-pair stability ───────────────────────
@@ -560,7 +564,7 @@ do
   end
   local baseSP = spM()
   local baseHeal = healM()
-  check(baseSP > 0 and baseHeal > 0, "G. base SP and Healing margins positive")
+  check(baseSP > 0 and baseHeal == 0, "G. base SP margin positive and Healing margin 0 (T-01)")
 
   local up = {}
   up.slopeUp = withSoF(function() T.SOF.slope = T.SOF.slope * 1.5 end, spM)
@@ -963,7 +967,8 @@ do
     return table.concat(lines, "\n"), cells
   end
   local J4_LEN, J4_HASH = 61448, 436009303
-  local PALMODE_LEN, PALMODE_HASH = 26913, 1683847837
+  -- Batch A (T-01): Healing -> ZERO and Tank.SOF re-based (84 / 32 / 0.10 / healConversion=0).
+  local PALMODE_LEN, PALMODE_HASH = 26916, 389392529
   local blob4, cells4 = buildGrid(nil)
   check(cells4 == 8 * 54,
     "J. the 4-arg control grid is 8 profiles x 54 words = 432 cells (got " .. cells4 .. ")")

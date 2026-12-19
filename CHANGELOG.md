@@ -8,6 +8,16 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Batch A tank-engine fixes (audit T-01..T-05: Paladin threat calibration, live hit/spellPower/crit snapshot plumbing, Heroic Strike weapon scaling, and ChestAdvisor authority-margin pair fold).**
+  - **T-01 (`Tank.lua`, `Threat.lua`):** Re-based Paladin Seal of Fury on `Tank.lua` (`T.SOF` anchor `(84, 32)`, slope `0.10`, `healConversion = 0`) and retired the old `SoF Healing -> 0` perturbation; moved `Healing` from priced to `ZERO_SHIELD` / `Threat.DECLARED_ZERO_WORDS` (zero, not refused, so combined "+damage and healing" items remain priced on `SpellDamage`). Removed the `Healing / 3` terms from `Threat.buildDelta` and `computeThreat`, and updated the five measured Paladin slopes in `Threat.ABILITY_DEFS` to the Dec 18–19 three-state + empty-vs-Rune-Sword reads (`holy_strike_holy = 0.19`, `seal_of_fury = 0.10`, `judgement = 0.35`, `consecration = 0.04375` [`0.35 / 8` per tick], `holy_shield = 0.07`), updating `MEASURED_BY_OWNER` and `T.STAMP` (`source` / `note`).
+  - **T-02 (`Tank.lua`, `Threat.lua`):** `Tank.ReadTotals` now reads `hit` via `Verdict.playerHitPercent("melee")`. `Threat.resolveThreatTotals` prefers `totals.tank.spellPower` (`GetSpellBonusDamage(2)` Holy school) over `totals.bonusDamage` and `totals.spellPower` (after `safeIsSecret` screening), and resolves live `hit` + `hitIncludesTalents` without double-counting the Precision talent (+3%).
+  - **T-03 (`Threat.lua`):** Removed baseline `snap.agility` (Warrior & Paladin) and `snap.intellect` (Paladin) from `computeWarriorThreat` / `computeThreat` since `GetCritChance()` and `GetSpellCritChance()` are already all-in; Paladin reads `meleeCrit` separately from `spellCrit`, only gear deltas move crit, and `warriorReferenceSnapshot` / `T.referenceSnapshot` pass all-in baseline crit.
+  - **T-04 (`Threat.lua`):** Included `a.weaponKind == "hs"` in Paladin Holy Strike weapon-DPS scaling, and set Warrior `heroic_strike` `weaponM = 1.0` (matching Bear `maul`, with scalar `weaponScale` perturbation deduped across `white` and `heroic_strike`).
+  - **T-05 (`ChestAdvisor.lua`, patch-lane):** Added `pairFoldAuthorityMargin` in `pairFoldJudgements` (breaking ties after verdict rank by numeric authority margin, primary then secondary for `tankAuthority`, before falling through to loss share) and exported `ChestAdvisor._pairFoldJudgements`; re-cut `tools/touchstone-patches/ChestAdvisor__ChestAdvisor.lua.patch` (`--verify-shipped` COPY 5 / PATCH 11).
+  - **Verification:** New `tests/audit_batch_a_tank_fixes_spec.lua` (29 checks; RED at base 22/25 failed -> GREEN 29/29) plus re-pins in 12 existing specs (`am1_tank_survival_spec`, `tank_arbitration_spec`, `threat_arbitration_spec`, `threat_bear_sheet_spec`, `threat_warrior_sheet_spec`, `touchstone_a7c_schema_split_spec`, `touchstone_s2_tank_authority_corpus_spec`, `touchstone_s2_tank_authority_spec`, `touchstone_s2_tooltip_followup_spec`, `touchstone_s3_tank_authority_rest_spec`, `touchstone_s5_unmeasured_spec`, `touchstone_tank_upgrade_veto_spec`). Full CI: `luac -p` OK (54 files), `luacheck MightiePack` 0 warnings / 0 errors, `--verify-shipped` COPY 5 / PATCH 11, `--self-test-patches` ok, and 274/274 Lua specs passing.
+
 ## [0.4.21] - 2026-12-18
 
 ### Added

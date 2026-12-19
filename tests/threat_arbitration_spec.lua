@@ -243,8 +243,8 @@ for _, bk in ipairs(T.BRACKET_ORDER) do
         if type(row[w]) ~= "number" or row[w] ~= row[w] then allNum = false end
       end
       check(allNum, "B. " .. bk .. "/" .. ctx .. ": every priced word has a finite weight")
-      check(near(row.Healing, row.SpellPower / 3, 1e-12),
-        "B. " .. bk .. "/" .. ctx .. ": HEAL is 1/3 of SPOW")
+      check(row.Healing == 0 and t.zero.Healing == 0,
+        "B. " .. bk .. "/" .. ctx .. ": Healing is declared zero (T-01)")
       check(near(row.SpellDamage, row.SpellPower, 1e-12)
         and near(row.HolyPower, row.SpellPower, 1e-12),
         "B. " .. bk .. "/" .. ctx .. ": SpellDamage and HolyPower price like SPOW")
@@ -700,17 +700,16 @@ do
   end
   local s4549 = T.SHEETS["45-49"]
 
-  -- §7.1 measured SP slopes (ΔSP = -8, tooltip integers, ±1/8 resolution).
+  -- Dec 18-19 measured SP slopes (three-state + empty-vs-Rune-Sword reads, T-01).
   local MEASURED_K = {
-    -- Consecration: the record's 0.375 per SP is PER 8 s CAST (tooltip
-    -- "additional 122 damage over 8 sec" moved 122 -> 119 at ΔSP -8); the
-    -- sheet's rate is 1 tick/s and k is per tick, so k = 0.375 / 8 =
-    -- 0.046875 (Vera review, PR #352 round 2).
-    consecration = 0.046875,  -- per cast 0.375 / 8 ticks
-    holy_strike_holy = 0.25,   -- 41-48 -> 39-46
-    holy_shield = 0.125,       -- per block 96 -> 95
-    seal_of_fury = 0.125,      -- swing 29 -> 28
-    judgement = 0.25,          -- Seal of Fury unleash 126-135 -> 124-133
+    -- Consecration: main number 64 static, first-4-enemies rider moves
+    -- 188 / 197 / 203 across 0 / +27 / +43 SP -> 0.35 per 8 s cast, so
+    -- per-tick k = 0.35 / 8 = 0.04375.
+    consecration = 0.04375,    -- per cast 0.35 / 8 ticks
+    holy_strike_holy = 0.19,   -- 38-45 -> 46-53 (+8/43)
+    holy_shield = 0.07,        -- per block 130 -> 133 (+3/43)
+    seal_of_fury = 0.10,       -- swing 32 / 35 / 36
+    judgement = 0.35,          -- Seal of Fury unleash 126-135 / 136-145 / 141-150
   }
   for id, k in pairs(MEASURED_K) do
     local a = ability(s4549, id)
@@ -722,8 +721,8 @@ do
         "H. " .. id .. " k carries A5's measured state (got " .. tostring(a.kState) .. ")")
       check(a.kMeasuredByOwner == true,
         "H. " .. id .. " k carries the measured-by-owner marker")
-      check(type(a.kTag) == "string" and a.kTag:find("1/8", 1, true) ~= nil,
-        "H. " .. id .. " k tag states the ±1/8 resolution")
+      check(type(a.kTag) == "string" and a.kTag:find("2026-12-18..19", 1, true) ~= nil,
+        "H. " .. id .. " k tag states the Dec 18-19 measurement sittings")
       check(a.baseState == "formula-derived from a declared sheet",
         "H. " .. id .. " base stays formula-derived (declared)")
     end
@@ -764,8 +763,8 @@ do
     "H. stamp carries the measured-by-owner marker")
   check(type(T.STAMP.measuredTag) == "string"
     and T.STAMP.measuredTag:find("owner", 1, true) ~= nil
-    and T.STAMP.measuredTag:find("1/8", 1, true) ~= nil,
-    "H. stamp measuredTag names the owner and the ±1/8 resolution")
+    and T.STAMP.measuredTag:find("2026-12-18..19", 1, true) ~= nil,
+    "H. stamp measuredTag names the owner and the Dec 18-19 sittings")
   local cellSet = {}
   for _, c in ipairs(T.STAMP.measuredCells or {}) do cellSet[c] = true end
   for id in pairs(MEASURED_K) do
@@ -774,23 +773,19 @@ do
   check(#(T.STAMP.measuredCells or {}) == 5,
     "H. stamp lists exactly the five measured coefficient cells")
 
-  -- §7.7: the API does not fold healing into spell damage -> the reader adds
-  -- HEAL/3 as its own term; HEAL prices at 1/3 of SP.
+  -- T-01 (Dec 18-19): Healing retired to ZERO in Threat.lua (0/SP).
   local t4549 = T.weightTable("45-49")
-  check(near(t4549.contexts.dungeon.Healing, t4549.contexts.dungeon.SpellPower / 3, 1e-12),
-    "H. §7.7: HEAL prices at 1/3 of SP (SP_eff = raw SpellDamage + HEAL/3)")
+  check(t4549.contexts.dungeon.Healing == 0 and T.wordClass("Healing", 49) == "zero",
+    "H. T-01: Healing is declared zero (no Healing/3 SP fold)")
 
-  -- Consecration per-tick conversion (Vera review, PR #352 round 2): the
-  -- record measures 0.375 per SP per 8 s CAST; rate is 1 tick/s, so the
-  -- sheet's per-tick k = 0.375 / 8 = 0.046875. Pinned probe at the 45-49
-  -- reference: Consecration ~17.4% of TPS, dungeon SP weight ~0.000866.
+  -- Consecration per-tick conversion (T-01): 0.35 per 8 s cast / 8 = 0.04375.
   local consecPin = ability(s4549, "consecration")
   check(type(consecPin) == "table" and consecPin.rate == 1.0,
     "H. Consecration rate is 1 tick/s")
-  check(near(consecPin.k, 0.046875, 1e-12),
-    "H. Consecration k is per tick 0.046875 (got " .. tostring(consecPin.k) .. ")")
-  check(near(consecPin.k * 8, 0.375, 1e-12),
-    "H. Consecration k x 8 ticks = the measured 0.375 per cast (got "
+  check(near(consecPin.k, 0.04375, 1e-12),
+    "H. Consecration k is per tick 0.04375 (got " .. tostring(consecPin.k) .. ")")
+  check(near(consecPin.k * 8, 0.35, 1e-12),
+    "H. Consecration k x 8 ticks = the measured 0.35 per cast (got "
       .. tostring(consecPin.k * 8) .. ")")
   local refProbe = T.judge({ SpellPower = 1 }, {}, l48Spec, l48Totals)
   check(type(refProbe) == "table" and type(refProbe.terms) == "table",
@@ -799,12 +794,12 @@ do
     local tot = 0
     for _, v in pairs(refProbe.terms) do tot = tot + v end
     local share = (refProbe.terms.consecration or 0) / tot
-    check(tot > 0 and near(share, 0.1738, 0.0005),
-      "H. 45-49 Consecration is ~17.4% of TPS (got "
+    check(tot > 0 and near(share, 0.1674, 0.0005),
+      "H. 45-49 Consecration is ~16.7% of TPS (got "
         .. string.format("%.2f%%", share * 100) .. ")")
   end
-  check(near(t4549.contexts.dungeon.SpellPower, 0.000866, 5e-7),
-    "H. 45-49 dungeon SP weight is ~0.000866 (got "
+  check(near(t4549.contexts.dungeon.SpellPower, 0.0008365, 5e-7),
+    "H. 45-49 dungeon SP weight is ~0.0008365 (got "
       .. tostring(t4549.contexts.dungeon.SpellPower) .. ")")
 
   -- §7.2 Consecration ticks can crit — owner-reported / community source, NOT
@@ -897,8 +892,8 @@ do
   check(type(zv) == "table" and zv.margin == 0 and zv.state == "neu",
     "H. §7.10 BLOCK (block value) stays threat-zero with Shieldsworn")
   local hs = ability(s4549, "holy_shield")
-  check(hs ~= nil and hs.threatMult == 1.20 and near(hs.k, 0.125, 1e-12),
-    "H. §7.10 Holy Shield stays a flat-damage +20% threat term (no block value)")
+  check(hs ~= nil and hs.threatMult == 1.20 and near(hs.k, 0.07, 1e-12),
+    "H. §7.10 Holy Shield stays a flat-damage +20% threat term (k=0.07, no block value)")
 end
 
 if failed == 0 then
