@@ -633,14 +633,14 @@ local function perturbations(cs, prof, d)
   if d.dCritPct ~= 0 or d.dInt ~= 0 then
     out[#out + 1] = { name = "crit multiplier low",  p = { critMult = prof.critMult - pt.critMultDelta } }
     out[#out + 1] = { name = "crit multiplier high", p = { critMult = prof.critMult + pt.critMultDelta } }
-    if prof.dotFrac > 0 then
-      out[#out + 1] = { name = "DoT share low",  p = { dotFrac = prof.dotFrac - pt.dotFracDelta } }
-      out[#out + 1] = { name = "DoT share high", p = { dotFrac = prof.dotFrac + pt.dotFracDelta } }
-    end
   end
   if d.dHastePct ~= 0 then
     out[#out + 1] = { name = "haste scaling low",  p = { hasteEff = pt.hasteEffLow } }
     out[#out + 1] = { name = "haste scaling high", p = { hasteEff = pt.hasteEffHigh } }
+    if prof.dotFrac > 0 then
+      out[#out + 1] = { name = "DoT share low",  p = { dotFrac = prof.dotFrac - pt.dotFracDelta } }
+      out[#out + 1] = { name = "DoT share high", p = { dotFrac = prof.dotFrac + pt.dotFracDelta } }
+    end
   end
   if hasPartialSchoolMove(prof, d) then
     out[#out + 1] = { name = "school share low",  p = { schoolShift = -pt.schoolDelta } }

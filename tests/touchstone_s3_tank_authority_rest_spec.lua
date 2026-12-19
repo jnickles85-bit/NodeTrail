@@ -767,10 +767,10 @@ do
     prot_defensive = all("NOT_UPGRADE", "net loss (survival -4.1% · threat +0.3%)"),
     prot_offensive = all("NOT_UPGRADE", "net loss (survival -4.0% · threat +0.3%)"),
   })
-  -- row 8: otherwise (survival about even) — Mantle real, Int5 vs plain.
-  row("row8 about even (Mantle real)", KHAN, PADS, "Shoulder", 48, "dungeon", {
-    prot_defensive = all("NOT_UPGRADE", "about even (survival +0.0% · threat -0.3%)"),
-    prot_offensive = all("NOT_UPGRADE", "about even (survival +0.1% · threat -0.3%)"),
+  -- row 8: survival about even — Int5 vs plain is about even; Mantle real (sNeu+tNeg) is net loss.
+  row("row8 net loss (Mantle real)", KHAN, PADS, "Shoulder", 48, "dungeon", {
+    prot_defensive = all("NOT_UPGRADE", "net loss (survival +0.0% · threat -0.3%)"),
+    prot_offensive = all("NOT_UPGRADE", "net loss (survival +0.1% · threat -0.3%)"),
   })
   row("row8 about even (Int5 vs plain)", INT5, PLAIN, "Shoulder", 48, "dungeon", {
     prot_defensive = all("NOT_UPGRADE", "about even (survival +0.0% · threat +0.0%)"),
@@ -1595,12 +1595,12 @@ do
   end
 
   -- A1 — Mantle real, dungeon, prot_defensive: ladder UPGRADE -> authority
-  -- NOT_UPGRADE, about even (+0.0% / -0.3%).
+  -- NOT_UPGRADE, net loss (+0.0% / -0.3%).
   do
     local r = res("prot_defensive", "L48 Mantle real (Int)", "dungeon")
     check(r.before == "UPGRADE" and r.token == "NOT_UPGRADE"
-        and r.reason == "about even (survival +0.0% · threat -0.3%)",
-      "J. A1: prot_defensive Mantle real dungeon UPGRADE -> NOT_UPGRADE | about even (got "
+        and r.reason == "net loss (survival +0.0% · threat -0.3%)",
+      "J. A1: prot_defensive Mantle real dungeon UPGRADE -> NOT_UPGRADE | net loss (got "
         .. fmt(r.token, r.reason) .. ")")
     local a = r.detail and r.detail.tankAuthority
     check(type(r.detail) == "table" and r.detail.arbitration == nil and type(a) == "table"
@@ -1619,7 +1619,7 @@ do
   do
     local r = res("prot_defensive", "L48 Mantle real (Int)", "leveling")
     check(r.before == "TRADE_OFF" and r.token == "NOT_UPGRADE"
-        and r.reason == "about even (survival -0.0% · damage/threat -0.3%)",
+        and r.reason == "net loss (survival -0.0% · damage/threat -0.3%)",
       "J. A3: prot_defensive Mantle real leveling TRADE_OFF -> NOT_UPGRADE (got " .. fmt(r.token, r.reason) .. ")")
   end
   -- A4 — Cape pure-tank, leveling, prot_defensive.
@@ -1640,7 +1640,7 @@ do
   do
     local r = res("prot_offensive", "L48 Mantle real (Int)", "dungeon")
     check(r.before == "TRADE_OFF" and r.token == "NOT_UPGRADE"
-        and r.reason == "about even (survival +0.1% · threat -0.3%)",
+        and r.reason == "net loss (survival +0.1% · threat -0.3%)",
       "J. B1: prot_offensive Mantle real dungeon TRADE_OFF -> NOT_UPGRADE (got " .. fmt(r.token, r.reason) .. ")")
   end
   -- B2 — Cape pure-tank, dungeon, prot_offensive.

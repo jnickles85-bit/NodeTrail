@@ -407,9 +407,9 @@ do
   -- Batch A (T-01..T-04) re-pin: Healing->ZERO, Dec 18-19 slopes, no crit double-count, HS weaponTerm.
   local MOVED = {
     ["L48 Mantle real"] = {
-      leveling = "about even (survival -0.0% · damage/threat -0.3%)",
-      dungeon = "about even (survival +0.0% · threat -0.3%)",
-      raid = "about even (survival +0.1% · threat -0.3%)",
+      leveling = "net loss (survival -0.0% · damage/threat -0.3%)",
+      dungeon = "net loss (survival +0.0% · threat -0.3%)",
+      raid = "net loss (survival +0.1% · threat -0.3%)",
     },
     ["L48 Cape real"] = {
       leveling = "net loss (survival -0.8% · damage/threat -0.1%)",
