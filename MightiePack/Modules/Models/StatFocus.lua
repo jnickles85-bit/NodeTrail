@@ -108,20 +108,34 @@ SF.PROBES = {
   },
 
   tank = {
-    { key = "Stamina",     label = "Stamina",  amount = 10 },
-    { key = "Armor",       label = "Armor",    amount = 100 },
-    { key = "Defense",     label = "Defense",  amount = 10 },
-    { key = "Dodge",       label = "Dodge",    amount = 10 },
-    { key = "Parry",       label = "Parry",    amount = 10,
+    { key = "Stamina",     label = "Stamina",     amount = 10 },
+    { key = "Armor",       label = "Armor",       amount = 100 },
+    { key = "Defense",     label = "Defense",     amount = 10 },
+    { key = "Dodge",       label = "Dodge",       amount = 10 },
+    { key = "Parry",       label = "Parry",       amount = 10,
       -- A bear has no parry: the dodge/stamina side of the feral order only.
       skip = function(spec)
         return tostringSafe(spec.class) == "DRUID" and tostringSafe(spec.role) == "melee"
       end },
-    { key = "BlockChance", label = "Block",    amount = 10,
+    { key = "BlockChance", label = "Block",       amount = 10,
       -- Only the three shield classes can block at all.
       skip = function(spec)
         local c = tostringSafe(spec.class)
         return not (c == "WARRIOR" or c == "PALADIN" or c == "SHAMAN")
+      end },
+    { key = "Strength",    label = "Strength",    amount = 10 },
+    { key = "Agility",     label = "Agility",     amount = 10 },
+    { key = "SpellPower",  label = "Spell Power", amount = 12,
+      -- Only Paladin tanks scale with Spell Power (Seal of Fury, Consecration, Judgement).
+      skip = function(spec)
+        return tostringSafe(spec.class) ~= "PALADIN"
+      end },
+    { key = "Hit",         label = "Hit",         amount = 10 },
+    { key = "Crit",        label = "Crit",        amount = 10 },
+    { key = "Expertise",   label = "Expertise",   amount = 1,
+      -- Paladin threat sheet refuses Expertise; Warrior and Bear price it.
+      skip = function(spec)
+        return tostringSafe(spec.class) == "PALADIN"
       end },
   },
 
@@ -264,13 +278,20 @@ local function regimeFor(modelName, positive, capped, totals, ctxRaw, spec)
   end
 
   if modelName == "tank" then
-    -- The crit-immunity Defense cap is a RAID/DUNGEON concern: 435 for a
-    -- dungeon target (level+2), 440 for a raid boss (level+3). Per the Dec 13
-    -- Prot leveling ruling (docs/touchstone-divergences.md) a leveling tank
-    -- does not chase the raid cap, so leveling shows no cap tag at all rather
-    -- than a misleading one.
+    -- The crit-immunity Defense cap scales by player level (T-13):
+    -- 5 * (level + levelOffset) + 125 (level+2 for dungeon = 435 at L60, 375 at
+    -- L48; level+3 for raid = 440 at L60, 380 at L48). Per the Dec 13 Prot
+    -- leveling ruling (docs/touchstone-divergences.md) a leveling tank does not
+    -- chase the raid cap, so leveling shows no cap tag at all.
     if ctxRaw ~= "dungeon" and ctxRaw ~= "raid" then return nil end
-    local defCap = (ctxRaw == "dungeon") and (SF.DEF_CAP_DUNGEON or 435) or SF.DEF_CAP
+    local level = (type(totals) == "table" and type(totals.tank) == "table"
+      and num(totals.tank.level))
+      or (type(totals) == "table" and num(totals.level))
+      or (type(spec) == "table" and num(spec.level))
+      or 60
+    if level <= 0 then level = 60 end
+    local levelOffset = (ctxRaw == "dungeon") and 2 or 3
+    local defCap = 5 * (level + levelOffset) + 125
     -- Live defense first (the advisor's tank totals), then the spec's own
     -- field — Tank.lua honours spec.playerDefense too. With neither there is
     -- nothing honest to say: Defense still pays avoidance ABOVE the cap, so a
@@ -290,6 +311,50 @@ local function regimeFor(modelName, positive, capped, totals, ctxRaw, spec)
   if hit == nil then return nil end
   if hit <= SF.HELP_MIN then return "hit capped" end
   return "building hit"
+end
+
+local TANK_AM1_MODE = { am1 = true }
+local TANK_POSTURE_WEIGHTS = {
+  ["survival-first"] = { 0.75, 0.25 },
+  balanced           = { 0.50, 0.50 },
+  ["threat-first"]   = { 0.25, 0.75 },
+}
+
+local function probeTank(model, stats, key, spec, totals)
+  local okS, sv = pcall(model.judge, stats, {}, spec, totals, TANK_AM1_MODE)
+  local sOk = okS and type(sv) == "table" and num(sv.margin)
+
+  local Threat = (type(pkg.Models) == "table") and pkg.Models.Threat or nil
+  local tOk, tv = false, nil
+  if type(Threat) == "table" and type(Threat.applies) == "function"
+    and type(Threat.judge) == "function" then
+    local okApp, applies = pcall(Threat.applies, spec)
+    if okApp and applies == true then
+      local okT, resT = pcall(Threat.judge, stats, {}, spec, totals)
+      if okT and type(resT) == "table" and num(resT.margin) then
+        tOk, tv = true, resT
+      end
+    end
+  end
+
+  local pw = TANK_POSTURE_WEIGHTS[tostringSafe(spec.tankPosture) or "balanced"]
+    or TANK_POSTURE_WEIGHTS.balanced
+  local margin, ctx = nil, nil
+  if sOk and tOk then
+    margin = pw[1] * sv.margin + pw[2] * tv.margin
+    ctx = tostringSafe(sv.context) or tostringSafe(tv.context)
+  elseif sOk then
+    if sv.margin == 0 and type(model.wordClass) == "function" then
+      local okWc, wc = pcall(model.wordClass, key, spec, nil, TANK_AM1_MODE)
+      if okWc and wc == "zero" then return nil, nil end
+    end
+    margin = sv.margin
+    ctx = tostringSafe(sv.context)
+  elseif tOk then
+    margin = pw[2] * tv.margin
+    ctx = tostringSafe(tv.context)
+  end
+  return margin, ctx
 end
 
 -- ---------------------------------------------------------------------------
@@ -316,6 +381,7 @@ function SF.Evaluate(spec, totals)
 
   local positive, capped, unmeasured = {}, {}, {}
   local liveContext = nil
+  local isTank = (modelKey == "tank" or modelName:lower() == "tank")
 
   for _, p in ipairs(probes) do
     local skip = p.skip
@@ -327,26 +393,39 @@ function SF.Evaluate(spec, totals)
     if not skipped then
       local stats = {}
       stats[p.key] = p.amount
-      local ok, v, why, cause = pcall(model.judge, stats, {}, spec, totals)
-      if ok and type(v) == "table" and num(v.margin) then
-        liveContext = liveContext or tostringSafe(v.context)
-        local entry = { key = p.key, label = p.label, margin = v.margin }
-        if v.margin > SF.HELP_MIN then
-          positive[#positive + 1] = entry
-        else
-          capped[#capped + 1] = entry
+      if isTank then
+        local margin, tankCtx = probeTank(model, stats, p.key, spec, totals)
+        if num(margin) then
+          liveContext = liveContext or tankCtx
+          local entry = { key = p.key, label = p.label, margin = margin }
+          if margin > SF.HELP_MIN then
+            positive[#positive + 1] = entry
+          else
+            capped[#capped + 1] = entry
+          end
         end
-      elseif ok and cause == "spirit_slope_unmeasured" then
-        -- The refusal comes with the model's own sentence; keep it so the
-        -- tooltip can explain itself without this module inventing prose.
-        unmeasured[#unmeasured + 1] = {
-          key = p.key,
-          label = "Spirit (run " .. slashCommand() .. " cal)",
-          why = tostringSafe(why),
-        }
+      else
+        local ok, v, why, cause = pcall(model.judge, stats, {}, spec, totals)
+        if ok and type(v) == "table" and num(v.margin) then
+          liveContext = liveContext or tostringSafe(v.context)
+          local entry = { key = p.key, label = p.label, margin = v.margin }
+          if v.margin > SF.HELP_MIN then
+            positive[#positive + 1] = entry
+          else
+            capped[#capped + 1] = entry
+          end
+        elseif ok and cause == "spirit_slope_unmeasured" then
+          -- The refusal comes with the model's own sentence; keep it so the
+          -- tooltip can explain itself without this module inventing prose.
+          unmeasured[#unmeasured + 1] = {
+            key = p.key,
+            label = "Spirit (run " .. slashCommand() .. " cal)",
+            why = tostringSafe(why),
+          }
+        end
+        -- Every other refusal is the model saying this stat does not move its
+        -- objective for this spec. Dropped, never priced at zero.
       end
-      -- Every other refusal is the model saying this stat does not move its
-      -- objective for this spec. Dropped, never priced at zero.
     end
   end
 
@@ -456,6 +535,12 @@ function SF.ReadLive()
           local copy = {}
           for k, v in pairs(totals) do copy[k] = v end
           copy.tank = tk
+          if copy.spellPower == nil and num(tk.spellPower) then
+            copy.spellPower = tk.spellPower
+          end
+          if copy.bonusHealing == nil and num(tk.bonusHealing) then
+            copy.bonusHealing = tk.bonusHealing
+          end
           evalTotals = copy
         end
       end
