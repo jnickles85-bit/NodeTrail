@@ -89,6 +89,7 @@ HA.OWNED_KEYS = {
 -- A2 gain floor (the approved verdict-core rule, same value as Threat.FLOOR):
 -- an Upgrade needs more than max(band, 0.5%). No floor on losses.
 HA.FLOOR = 0.005
+local DOMINANCE_EPS = 1e-6
 
 -- Weapon slots are A7(d)'s (out of scope): main hand and ranged. "off hand" is
 -- an armour slot here — that is the paladin's shield. Callers pass both cases
@@ -279,6 +280,30 @@ end
 --- The A2 gate, one axis (design §4.4): UPGRADE iff margin > max(band, 0.5%);
 --- a loss is decisive iff margin < -band; else about even. `judgeState` is never
 --- an input. Returns `token, state` ("UPGRADE"|"NOT_UPGRADE", "pos"|"neg"|"neu").
+-- Strict raw-stat dominance fence: checks every parsed stat word (including
+-- unmeasured survival words like Armor, Stamina, Block) except words explicitly
+-- listed in `ignoredWords`.
+local function strictStatRelation(cand, eq, ignoredWords)
+  local candNoLoss, eqNoLoss = true, true
+  local seen = {}
+  for _, side in ipairs({ cand, eq }) do
+    if type(side) == "table" then
+      for word in pairs(side) do
+        if type(word) == "string" and not seen[word] then
+          seen[word] = true
+          if not (ignoredWords and ignoredWords[word]) then
+            local cv = num(cand[word]) and cand[word] or 0
+            local ev = num(eq[word]) and eq[word] or 0
+            if cv < ev then candNoLoss = false end
+            if ev < cv then eqNoLoss = false end
+          end
+        end
+      end
+    end
+  end
+  return candNoLoss, eqNoLoss
+end
+
 function HA.gate(margin, band)
   if not num(margin) or not num(band) then return nil, nil end
   local sPos = margin > math.max(band, HA.FLOOR)
@@ -350,11 +375,21 @@ function HA.decide(cand, eq, spec, totals, slotWord)
   end
 
   -- The gate decides: the margin and the model's own band, never the judge's
-  -- state (recorded as judgeState below).
+  -- state (recorded as judgeState below). Strict dominance breaks an about-even
+  -- tie when one side gains real healing throughput and loses zero stat words.
   local token, state = HA.gate(j.margin, j.band)
   if token == nil then
     return fallback("healing", "no_output",
       "the healer model returned no usable margin")
+  end
+  local dominance = nil
+  if state == "neu" then
+    local candNoLoss, eqNoLoss = strictStatRelation(candT, eqT, nil)
+    if j.margin > DOMINANCE_EPS and candNoLoss then
+      token, state, dominance = "UPGRADE", "pos", "upgrade"
+    elseif j.margin < -DOMINANCE_EPS and eqNoLoss then
+      token, state, dominance = "NOT_UPGRADE", "neg", "downgrade"
+    end
   end
 
   -- The clause (S4 grammar, two tokens, never TRADE_OFF). The band rides the
@@ -390,6 +425,7 @@ function HA.decide(cand, eq, spec, totals, slotWord)
       upgrade = state == "pos",
       verdict = (state == "pos") and "Upgrade" or "Not an upgrade",
       state = state,
+      dominance = dominance,
       context = ctx,
       weightsKey = ownedKey(spec) or weightsKeyOf(spec),
       level = level,
