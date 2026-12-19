@@ -8,6 +8,16 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.24] - 2026-12-19
+
+### Added
+
+- **A7(d) Phase 0 — stat-stick weapons for Caster, Healer, and Hunter melee (PR #382).** Weapon slots 16/17 for casters and healers are now judged by the authority models on their stat lines, with weapon DPS/speed counted as zero (Caster) or ignored-and-named (Healer), instead of refusing the pair to the ladder — a high-DPS staff can no longer outvote Spell Power under the ladder's weapon rule. Hunter melee weapons are routed the same way inside Physical (profile-level slot policy; ranged slot 18 stays refused, non-Hunter Physical and Tank untouched). Guards: same-configuration pairs only (2H vs 2H, 1H vs 1H), slot-18 wands stay refused, proc / unknown-word weapons stay refused, and the unknown-word fail-closed rule is unchanged. Best in Bags unlocks slots 16 & 17 same-configuration for Caster / Healer / Hunter (including a dual-wield pair stage for Hunters); slot 18 stays locked for all profiles, and an empty main hand keeps 16/17 locked. Composition wire: on stat-stick slots, WeaponDps/WeaponSpeed are excluded from the dominance regression fence below (a lower-DPS stat stick can still dominate), while Armor stays strictly fenced. Verification: new `tests/touchstone_a7d_phase0_weapons_spec.lua` (99 checks incl. the full acceptance matrix), full CI green (283 specs, luacheck 0/0, verify-shipped COPY 5 / PATCH 11).
+
+### Fixed
+
+- **Strict dominance clause (PR #381; owner-found boots case, Dec 19, 2026).** A candidate that gains real stats and loses nothing — e.g. Seer's Boots (+6 Armor, +3 Stamina, +1 Intellect) over stat-less Calico Shoes — no longer reads "Not an upgrade — about even" just because its modeled gain sits under the authority's band/floor. All four authorities and the tank posture gate now apply a strict raw-stat non-regression check on neutral pairs: no loss on any parsed stat word (Armor fenced strictly — any Armor loss blocks dominance), a real modeled gain, refusal checks still take precedence, and the result is strictly antisymmetric (standard Upgrade / Downgrade phrasing, no new tier). Tank dominance respects the active posture — a threat-only gain does not promote under Balanced. Best in Bags' 0.5% set floor is intentionally unchanged. Verification: new `tests/touchstone_dominance_clause_spec.lua` (82 checks incl. the boots acceptance case) plus honest re-pins in 9 existing authority/corpus specs.
+
 ## [0.4.23] - 2026-12-19
 
 ### Added
