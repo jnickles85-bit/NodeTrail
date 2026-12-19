@@ -487,11 +487,11 @@ do
     row(p, -0.009, 0.001, -0.005, 0.001, "raid", neu,
       "net loss (survival -0.9% · threat -0.5%)", p .. " row 7 (ring numbers)")
   end
-  -- row 8: otherwise (survival about even) — sNeu+tNeu and sNeu+tNeg, which
-  -- Balanced/Threat-first/Survival-first all read as "about even".
+  -- row 8: survival about even — sNeu+tNeg is a net loss (threat lost);
+  -- sNeu+tNeu reads as "about even".
   for _, p in ipairs({ "survival-first", "balanced", "threat-first" }) do
     row(p, 0.001, 0.010, -0.007, 0.001, "raid", neu,
-      "about even (survival +0.1% · threat -0.7%)", p .. " row 8 (sNeu+tNeg)")
+      "net loss (survival +0.1% · threat -0.7%)", p .. " row 8 (sNeu+tNeg)")
     row(p, 0.001, 0.010, 0.001, 0.010, "raid", neu,
       "about even (survival +0.1% · threat +0.1%)", p .. " row 8 (both even)")
   end
@@ -675,9 +675,9 @@ do
   -- are threat-priced, so those answers carry NO tail (Spirit / MP5 still do).
   -- Batch A (T-01..T-04) re-pin.
   answered("Mantle dungeon", KHAN, PADS, specFor("dungeon", 48), "Shoulder", T48,
-    "NOT_UPGRADE", "about even (survival +0.0% · threat -0.3%)")
+    "NOT_UPGRADE", "net loss (survival +0.0% · threat -0.3%)")
   answered("Mantle raid", KHAN, PADS, specFor("raid", 48), "Shoulder", T48,
-    "NOT_UPGRADE", "about even (survival +0.1% · threat -0.3%)")
+    "NOT_UPGRADE", "net loss (survival +0.1% · threat -0.3%)")
   answered("Cape dungeon", CAPE, CLOAK, specFor("dungeon", 48), "Back", T48,
     "NOT_UPGRADE", "net loss (survival -0.7% · threat -0.1%)")
   -- P3 (Int + Sta): the authority's UPGRADE, no tail (Intellect is priced).

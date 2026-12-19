@@ -557,7 +557,10 @@ local PARITY = {
   ["plain-vs-plain/dungeon"] = "nil|moves_nothing|the pair moves nothing: there is no trade to arbitrate",
   ["plain-vs-plain/raid"] = "nil|moves_nothing|the pair moves nothing: there is no trade to arbitrate",
 }
-local GRID_HASH, GRID_LEN = 767080775, 37977
+-- (20 pairs x 9 profiles x 3 contexts = 540 cells) updated for T-08
+-- (DoT share perturbations moved from dCritPct/dInt to dHastePct, changing
+-- Haste10 band/bandSource for DoT-bearing specs; 36 MAGE fire cells unchanged).
+local GRID_HASH, GRID_LEN = 1636531300, 37941
 do
   local PAIRS = {
     { "SP10", { SpellPower = 10 }, {} },
@@ -832,7 +835,7 @@ do
     "caster DPS +0.8%", 0.8267, 0.1340, "SIDEGRADE")
   row("Haste 10 vs plain (affliction)",
     { Haste = 10 }, {}, specFor("WARLOCK", "affliction", "leveling"), "NOT_UPGRADE",
-    "about even (caster DPS +0.5% · band ±0.1%)", 0.4854, 0.0796, "SIDEGRADE")
+    "about even (caster DPS +0.5% · band ±0.1%)", 0.4854, 0.1305, "SIDEGRADE")
   for _, cl in ipairs({
     { "leveling", 1.0101, 0.0000, "caster DPS +1.0%" },
     { "dungeon", 1.0309, 0.0000, "caster DPS +1.0%" },

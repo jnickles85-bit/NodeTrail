@@ -658,18 +658,31 @@ local function delta(cand, eq, word)
   return (num(cand[word]) and cand[word] or 0) - (num(eq[word]) and eq[word] or 0)
 end
 
-local function armorMitigation(armor, attackerLevel, mitFn)
+local function armorMitigation(armor, attackerLevel, mitFn, playerLevel)
   if armor < 0 then armor = 0 end
-  if type(mitFn) == "function" then
+  if (playerLevel == nil or attackerLevel == playerLevel) and type(mitFn) == "function" then
     local ok, m = pcall(mitFn, armor)
-    if ok and num(m) and m >= 0 and m < 0.95 then
+    if ok and not safeIsSecret(m) and num(m) and m >= 0 and m < 0.95 then
       return m
+    end
+  end
+  -- ChestAdvisor binds totals.mitigation to playerLevel (ctx.levelOffset == 0).
+  -- For dungeon (+2) and raid (+3) targets, query C_PaperDollInfo directly with
+  -- attackerLevel before falling back to the Classic formula (audit T-10).
+  if (playerLevel ~= nil and attackerLevel ~= playerLevel) or type(mitFn) ~= "function" then
+    local pdi = rawget(_G, "C_PaperDollInfo")
+    local fn = type(pdi) == "table" and pdi.GetArmorEffectiveness or nil
+    if type(fn) == "function" then
+      local ok, m = pcall(fn, armor, attackerLevel)
+      if ok and not safeIsSecret(m) and num(m) and m >= 0 and m < 0.95 then
+        return m
+      end
     end
   end
   local denom = armor + 400 + 85 * attackerLevel
   if denom <= 0 then return 0 end
   local m = armor / denom
-  if m > 0.75 then m = 0.75 end
+  if m < 0 then m = 0 elseif m > 0.75 then m = 0.75 end
   return m
 end
 
@@ -685,7 +698,7 @@ local function computeOutput(tk, prof, ctx, d, p, mitFn)
   -- Classic/Forever: +1 Agility also grants +2 Armor
   local armor = tk.armor + d.dArmor + d.dAgi * 2
   if armor < 0 then armor = 0 end
-  local mit = armorMitigation(armor, attackerLevel, mitFn)
+  local mit = armorMitigation(armor, attackerLevel, mitFn, level)
   local armorFactor = 1 - mit
   if armorFactor <= 0 then return nil end
   local ehBase = hp / armorFactor
@@ -1032,6 +1045,7 @@ if type(pkg.WatchEvents) == "function" then
   pkg.WatchEvents({
     events = {
       "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED",
+      "UPDATE_SHAPESHIFT_FORM",
     },
     unitEvents = { "UNIT_STATS", "UNIT_MAXHEALTH" },
     onLoaded = registerWithVerdict,

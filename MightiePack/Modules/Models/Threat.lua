@@ -3489,7 +3489,7 @@ local function postureReason(pk, upgrade, sNet, tNet, sState, tState,
     return "Not an upgrade — better on " .. tw .. " (" .. fmtPct(tNet)
       .. "), costs survival (" .. fmtPct(sNet) .. ")"
   end
-  if sNeg then
+  if sNeg or tNeg then
     return "Not an upgrade — net loss (survival " .. fmtPct(sNet)
       .. " · " .. tw .. " " .. fmtPct(tNet) .. ")"
   end
