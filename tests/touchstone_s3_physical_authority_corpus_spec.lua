@@ -528,8 +528,11 @@ for wi, w in ipairs(WEAPONS) do
       .. tostring(v) .. " | " .. plain(r):sub(1, 90) .. ")")
     check(type(d) ~= "table" or (d.physicalAuthority == nil and d.physicalFallback == nil),
       "W. " .. w.label .. " " .. ctx .. ": no physical authority record")
-    check(PA.owns(spec, "main hand") == false and PA.owns(spec, "ranged") == false,
-      "W. " .. w.label .. " " .. ctx .. ": the authority does not own the weapon slot")
+    -- A7(d) Phase 0: Hunter melee main hand is now owned as a stat stick;
+    -- Ranged stays unowned for all profiles, and melee main hand stays unowned for non-Hunters.
+    local wantMh = (w.cls == "HUNTER")
+    check(PA.owns(spec, "main hand") == wantMh and PA.owns(spec, "ranged") == false,
+      "W. " .. w.label .. " " .. ctx .. ": PA.owns matches Phase 0 (ranged=false, mh=" .. tostring(wantMh) .. ")")
     local gotArb = type(d) == "table" and type(d.arbitration) == "table"
       and (tostring(d.arbitration.model) .. "/" .. tostring(d.arbitration.state)) or nil
     check(gotArb == want.arb, "W. " .. w.label .. " " .. ctx .. ": arbitration " .. tostring(want.arb)

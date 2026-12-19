@@ -272,13 +272,10 @@ do
     "A. owns compares the slot word case-insensitively (lowercase chest)")
 
   local outCases = {
-    { "affliction, Main Hand", specFor("WARLOCK", "affliction", "dungeon"), "Main Hand" },
-    { "affliction, main hand (lowercase)", specFor("WARLOCK", "affliction", "dungeon"), "main hand" },
     { "affliction, Ranged", specFor("WARLOCK", "affliction", "dungeon"), "Ranged" },
     { "affliction, ranged (lowercase)", specFor("WARLOCK", "affliction", "dungeon"), "ranged" },
     { "affliction, nil slot word", specFor("WARLOCK", "affliction", "dungeon"), nil },
     { "affliction, numeric slot word", specFor("WARLOCK", "affliction", "dungeon"), 7 },
-    { "MAGE frost, Main Hand", specFor("MAGE", "frost", "dungeon"), "Main Hand" },
     { "PRIEST shadow, Ranged", specFor("PRIEST", "shadow", "dungeon"), "Ranged" },
     { "PRIEST holy", otherSpec("PRIEST", "holy", "dungeon", { clientRole = "HEALER" }), "Chest" },
     { "PRIEST disc", otherSpec("PRIEST", "disc", "dungeon", { clientRole = "HEALER" }), "Chest" },
@@ -307,10 +304,10 @@ do
   check(CAu.owns(specFor("MAGE", "fire", "dungeon"), "Chest") == true,
     "A. owns reads LEGACY_ORDER_DECIDES at call time (true again after restore)")
 
-  -- decide declines a pair it does not own: all four returns nil.
-  local t, r, d, fb = decide({ SpellPower = 10 }, {}, sFire, base49(), "Main Hand")
+  -- decide declines a pair it does not own (Ranged / Wand stays out of scope): all four returns nil.
+  local t, r, d, fb = decide({ SpellPower = 10 }, {}, sFire, base49(), "Ranged")
   check(t == nil and r == nil and d == nil and fb == nil,
-    "A. decide declines a Main Hand pair (all four returns nil)")
+    "A. decide declines a Ranged pair (all four returns nil)")
   local t2, r2, d2, fb2 = decide({ SpellPower = 10 }, {}, specFor("PRIEST", "holy", "dungeon"), base49(), "Chest")
   check(t2 == nil and r2 == nil and d2 == nil and fb2 == nil,
     "A. decide declines a PRIEST holy spec (all four returns nil)")
@@ -350,7 +347,7 @@ do
   identical("WARRIOR arms", SP10_L, PLAIN, otherSpec("WARRIOR", "arms", "dungeon"))
   identical("MAGE unresolved (no weightsKey)", SP10_L, PLAIN, specFor("MAGE", false, "dungeon"))
   identical("MAGE weightsKey spell (not a profile)", SP10_L, PLAIN, specFor("MAGE", "spell", "dungeon"))
-  identical("MAGE fire, Main Hand weapon slot", SP10_L, PLAIN, specFor("MAGE", "fire", "dungeon"), "Main Hand")
+  -- A7(d) Phase 0: Main Hand stat-stick slot is now owned by CasterAuthority; Ranged stays out.
   identical("MAGE fire, Ranged weapon slot", SP10_L, PLAIN, specFor("MAGE", "fire", "dungeon"), "Ranged")
   local sv = V.LEGACY_ORDER_DECIDES
   V.LEGACY_ORDER_DECIDES = true
@@ -935,7 +932,7 @@ end
 -- H. WEAPONS (S3C-AC10) — slot matrix, weapon words, glove line, record
 -- ═══════════════════════════════════════════════════════════════════════════
 do
-  check(CAu.owns(sFire, "Main Hand") == false, "H. owns(spec, Main Hand) == false")
+  check(CAu.owns(sFire, "Main Hand") == true, "H. owns(spec, Main Hand) == true (A7(d) Phase 0 stat stick)")
   check(CAu.owns(sFire, "Ranged") == false, "H. owns(spec, Ranged) == false")
   local fireProf = Cst.profileFor(sFire)
   for _, w in ipairs({ "WeaponDps", "WeaponSpeed", "WeaponSkill", "WandDps" }) do

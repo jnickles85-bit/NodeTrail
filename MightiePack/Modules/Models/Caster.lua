@@ -191,6 +191,14 @@ C.WEAPON_WORDS = {
   WandDps = true,
 }
 
+-- A7(d) Phase 0: the two melee/staff damage-rate words that are declared zero
+-- on Caster stat-stick weapon slots (16/17). WeaponSkill and WandDps stay
+-- REFUSED even under statStick mode.
+local STAT_STICK_WEAPON_WORDS = {
+  WeaponDps = true,
+  WeaponSpeed = true,
+}
+
 -- UNMEASURED — a word the caster model has NO term for and cannot call a
 -- declared zero. Under `mode.unmeasured == true` the model ignores the word
 -- and the authority NAMES it on the verdict line (guardrail 2: no silent
@@ -459,14 +467,19 @@ function C.wordClass(word, prof, mode)
     and num(prof.schools[word]) and prof.schools[word] > 0 then
     return "priced"
   end
+  if type(mode) == "table" and mode.statStick == true and STAT_STICK_WEAPON_WORDS[word] then
+    return "zero"
+  end
   if type(mode) == "table" and mode.unmeasured == true and UNMEASURED[word] then
     return "unmeasured"
   end
   return "refused"
 end
 
-local function checkPair(cand, eq, prof, unmeasured)
-  local moved, pricedMove, unpriced = false, false, nil
+local function checkPair(cand, eq, prof, mode)
+  local unmeasured = (mode == true) or (type(mode) == "table" and mode.unmeasured == true)
+  local statStick = type(mode) == "table" and mode.statStick == true
+  local moved, pricedMove, statStickZeroMove, unpriced = false, false, false, nil
   local ignored, seenIgnored = {}, {}
   local seen = {}
   for _, side in ipairs({ cand, eq }) do
@@ -497,6 +510,8 @@ local function checkPair(cand, eq, prof, unmeasured)
           moved = true
           if isPricedWord(word, prof) then
             pricedMove = true
+          elseif statStick and STAT_STICK_WEAPON_WORDS[word] then
+            statStickZeroMove = true
           elseif unmeasured and UNMEASURED[word] then
             -- S3 D5: ignored by the margin, NAMED on the verdict line by the
             -- authority (guardrail 2). Never a refusal under the mode.
@@ -518,9 +533,9 @@ local function checkPair(cand, eq, prof, unmeasured)
   if unpriced ~= nil then
     return "the pair moves " .. unpriced .. ", which the caster DPS model does not price", "moves_unpriced"
   end
-  -- S5 D3's rule, carried over: a pair that moves ONLY unmeasured words still
-  -- answers (margin 0.000%) — the tail names what was ignored.
-  if not pricedMove and #ignored == 0 then
+  -- S5 D3's rule, carried over: a pair that moves ONLY unmeasured words (or
+  -- declared-zero stat-stick weapon words in Phase 0) still answers (0.000%).
+  if not pricedMove and #ignored == 0 and not statStickZeroMove then
     return "the pair moves no caster DPS stat", "not_caster_pair"
   end
   if #ignored > 1 then table.sort(ignored, unmeasuredLess) end
@@ -873,7 +888,7 @@ function C.judge(candStats, eqStats, spec, totals, mode)
 
   local cand = type(candStats) == "table" and candStats or {}
   local eq   = type(eqStats)   == "table" and eqStats   or {}
-  local pWhy, pCause, pIgnored = checkPair(cand, eq, prof, unmeasured)
+  local pWhy, pCause, pIgnored = checkPair(cand, eq, prof, mode)
   if pWhy ~= nil then return nil, pWhy, pCause end
   local ignored = pIgnored or {}
 
