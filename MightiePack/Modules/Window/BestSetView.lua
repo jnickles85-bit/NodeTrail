@@ -73,7 +73,10 @@ local function inCombat()
   return false
 end
 
-local function setButtonEnabled(btn, enabled, labelColorToken, fallbackColor)
+-- Enabled buttons take the accent (gold) label so the control reads as a
+-- button against the dark panel; disabled buttons dim. (Owner report,
+-- Dec 19, 2026: the buttons were hard to see — flat plate, pale label.)
+local function setButtonEnabled(btn, enabled)
   if type(btn) ~= "table" then return end
   if enabled then
     if type(btn.Enable) == "function" then btn:Enable() end
@@ -81,8 +84,14 @@ local function setButtonEnabled(btn, enabled, labelColorToken, fallbackColor)
     if type(btn.Disable) == "function" then btn:Disable() end
   end
   if type(btn.label) == "table" then
-    local r, g, b, a = ledgerColor(labelColorToken or (enabled and "ledgerText" or "ledgerDim"), fallbackColor or C.text)
-    btn.label:SetTextColor(r, g, b, a)
+    if enabled and type(SF.UI_SetAccent) == "function" then
+      SF.UI_SetAccent(btn.label)
+    elseif enabled then
+      btn.label:SetTextColor(C.accent[1], C.accent[2], C.accent[3])
+    else
+      local r, g, b, a = ledgerColor("ledgerDim", C.textDim)
+      btn.label:SetTextColor(r, g, b, a)
+    end
   end
 end
 
@@ -138,7 +147,7 @@ local function updateCombatWidgets(host)
   if type(host) ~= "table" then return end
   local combat = inCombat()
   if type(host.bestSetBtn) == "table" then
-    setButtonEnabled(host.bestSetBtn, not combat, combat and "ledgerDim" or "ledgerText", combat and C.textDim or C.text)
+    setButtonEnabled(host.bestSetBtn, not combat)
   end
   if type(host.bestSetCombatNote) == "table" then
     if combat then
@@ -151,7 +160,7 @@ local function updateCombatWidgets(host)
   end
   local panel = host.bestSetPanel
   if type(panel) == "table" and type(panel.rerunBtn) == "table" then
-    setButtonEnabled(panel.rerunBtn, not combat, combat and "ledgerDim" or "ledgerText", combat and C.textDim or C.text)
+    setButtonEnabled(panel.rerunBtn, not combat)
   end
 end
 
@@ -204,6 +213,7 @@ local function buildSwapRow(panel, index)
   row.vsLabel = vsLabel
 
   local equip = SF.UI_CreateButton(row, "Equip", 72, 22)
+  if type(equip.SetPrimary) == "function" then equip:SetPrimary(true) end
   equip:SetPoint("TOPRIGHT", row, "TOPRIGHT", -10, -8)
   row.equip = equip
 
@@ -280,7 +290,7 @@ local function bindSwapRow(row, swap)
   end
 
   local enabled = (disabledReason == nil)
-  setButtonEnabled(row.equip, enabled, enabled and "ledgerText" or "ledgerDim", enabled and C.text or C.textDim)
+  setButtonEnabled(row.equip, enabled)
   if disabledReason ~= nil then
     row.equipNote:SetText(disabledReason)
     row.equipNote:Show()
@@ -543,10 +553,12 @@ function BSV.build(host)
   btn:SetScript("OnLeave", function()
     local gt = rawget(_G, "GameTooltip")
     if type(gt) == "table" then gt:Hide() end
+    updateCombatWidgets(state.host)
   end)
+  if type(btn.SetPrimary) == "function" then btn:SetPrimary(true) end
   host.bestSetBtn = btn
 
-  local combatNote = SF.UI_CreateLabel(host, "", "GameFontNormalSmall")
+  local combatNote = SF.UI_CreateLabel(host, "", "GameFontNormal")
   combatNote:SetPoint("RIGHT", btn, "LEFT", -8, 0)
   combatNote:SetJustifyH("RIGHT")
   local dr, dg, db, da = ledgerColor("danger", { 0.937, 0.267, 0.267 })
@@ -575,6 +587,7 @@ function BSV.build(host)
   backBtn:SetScript("OnClick", function()
     BSV.Close()
   end)
+  if type(backBtn.SetPrimary) == "function" then backBtn:SetPrimary(true) end
   panel.backBtn = backBtn
 
   local rerunBtn = SF.UI_CreateButton(panel, "Re-run", 80, 24)
@@ -582,6 +595,7 @@ function BSV.build(host)
   rerunBtn:SetScript("OnClick", function()
     BSV.RunSearch()
   end)
+  if type(rerunBtn.SetPrimary) == "function" then rerunBtn:SetPrimary(true) end
   panel.rerunBtn = rerunBtn
 
   local staleBanner = SF.UI_CreateLabel(panel, "", "GameFontNormalSmall")
