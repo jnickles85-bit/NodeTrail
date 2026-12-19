@@ -79,12 +79,17 @@ PA.AXIS = "physicalDps"
 PA.FLOOR = 0.005
 local DOMINANCE_EPS = 1e-6
 
--- Weapon slots are A7(d)'s (out of scope): main hand and ranged. "off hand" is
--- in scope (a shield / holdable for a Ret paladin or Enhancement shaman; an
--- off-hand weapon row goes through compareWeapon, never evaluate). Callers
--- pass both cases (SLOT_WORD is lowercased in the bag walk; some probes pass
--- "Main Hand"), so compare lowercased.
-local WEAPON_SLOTS = { ["main hand"] = true, ranged = true }
+-- A7(d) Phase 0: ranged stays out of scope for every Physical profile. Melee
+-- weapon slots (main hand / one-hand / two-hand) stay out of scope for melee
+-- Physical profiles, and are in scope ONLY for Hunter profiles (prof.ranged),
+-- where melee weapons are pure stat sticks.
+local ALWAYS_OUT_SLOTS = { ranged = true }
+local MELEE_WEAPON_SLOTS = {
+  ["main hand"] = true, ["one-hand"] = true, ["two-hand"] = true, ["off hand weapon"] = true,
+}
+local HUNTER_STAT_STICK_SLOTS = {
+  ["main hand"] = true, ["one-hand"] = true, ["two-hand"] = true, ["off hand weapon"] = true,
+}
 
 local function num(v)
   return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -130,14 +135,20 @@ end
 function PA.owns(spec, slotWord)
   if type(spec) ~= "table" then return false end
   if type(slotWord) ~= "string" then return false end
-  if WEAPON_SLOTS[slotWord:lower()] then return false end
+  local low = slotWord:lower()
+  if ALWAYS_OUT_SLOTS[low] then return false end
   local V = verdictTable()
   if V == nil then return false end
   if V.LEGACY_ORDER_DECIDES == true then return false end
   local Physical = physicalModule()
   if Physical == nil or type(Physical.applies) ~= "function" then return false end
   local ok, res = pcall(Physical.applies, spec)
-  return ok and res == true
+  if not (ok and res == true) then return false end
+  if MELEE_WEAPON_SLOTS[low] then
+    local prof = profileOf(spec, Physical)
+    return type(prof) == "table" and prof.ranged == true
+  end
+  return true
 end
 
 -- The level the model uses: totals.level, then spec.level, then 60 (the
@@ -182,6 +193,16 @@ end
 -- verdict line. ONE table for the judge AND the `refusedWord` walk: the walk
 -- must classify under the same mode the judge ran under.
 local PHYSICAL_MODE = { unmeasured = true }
+local PHYSICAL_STAT_STICK_MODE = { unmeasured = PHYSICAL_MODE.unmeasured, statStick = true }
+local STAT_STICK_DOMINANCE_IGNORED = { WeaponDps = true, WeaponSpeed = true }
+
+local function modeForSlot(prof, slotWord)
+  if type(prof) == "table" and prof.ranged == true
+    and type(slotWord) == "string" and HUNTER_STAT_STICK_SLOTS[slotWord:lower()] then
+    return PHYSICAL_STAT_STICK_MODE
+  end
+  return PHYSICAL_MODE
+end
 
 -- The words the pair moves, sorted alphabetically (one deterministic order for
 -- the refused-word walk).
@@ -207,18 +228,19 @@ end
 -- mode: the first `"refused"` word (alphabetically) is the A3 sentence's word,
 -- and the `"unmeasured"` ones are the words the model ignored before refusing
 -- ({} for a pure weapon pair). Never parsed out of the model's English `why`.
-local function classifyMoved(cand, eq, Physical, prof)
+local function classifyMoved(cand, eq, Physical, prof, mode)
   local words = movedWords(cand, eq)
   local refused, ignored = nil, {}
+  local m = mode or PHYSICAL_MODE
   for _, word in ipairs(words) do
     local cls = nil
     if type(Physical.wordClass) == "function" then
-      local ok, c = pcall(Physical.wordClass, word, prof, PHYSICAL_MODE)
+      local ok, c = pcall(Physical.wordClass, word, prof, m)
       if ok then cls = c end
     end
     if cls == "unmeasured" then
       ignored[#ignored + 1] = word
-    elseif cls ~= "priced" and refused == nil then
+    elseif cls ~= "priced" and cls ~= "zero" and refused == nil then
       refused = word
     end
   end
@@ -346,7 +368,7 @@ function PA.decide(cand, eq, spec, totals, slotWord)
       local prof = profileOf(spec, Physical)
       if type(prof) == "table" then
         local ignoredWords
-        word, ignoredWords = classifyMoved(candT, eqT, Physical, prof)
+        word, ignoredWords = classifyMoved(candT, eqT, Physical, prof, modeForSlot(prof, slotWord))
         suffix = word ~= nil
         if ignoredWords ~= nil then Ignored = ignoredWords end
       end
@@ -374,8 +396,9 @@ function PA.decide(cand, eq, spec, totals, slotWord)
   -- The model under the unmeasured class. The totals table is the
   -- withPhysicalTotals view: one snapshot per epoch when `totals.physical` and
   -- the cache are absent, `physical = {}` when no snapshot exists.
+  local mode = modeForSlot(prof, slotWord)
   local okJ, j, jWhy, jCause = pcall(Physical.judge, candT, eqT, spec,
-    withPhysicalTotals(spec, totals), PHYSICAL_MODE)
+    withPhysicalTotals(spec, totals), mode)
   if not okJ then return fallback(PA.AXIS, "raise", tostring(j)) end
   if type(j) ~= "table" then
     return fallback(PA.AXIS,
@@ -398,7 +421,8 @@ function PA.decide(cand, eq, spec, totals, slotWord)
   end
   local dominance = nil
   if state == "neu" then
-    local candNoLoss, eqNoLoss = strictStatRelation(candT, eqT, nil)
+    local domIgnored = (mode == PHYSICAL_STAT_STICK_MODE) and STAT_STICK_DOMINANCE_IGNORED or nil
+    local candNoLoss, eqNoLoss = strictStatRelation(candT, eqT, domIgnored)
     if j.margin > DOMINANCE_EPS and candNoLoss then
       token, state, dominance = "UPGRADE", "pos", "upgrade"
     elseif j.margin < -DOMINANCE_EPS and eqNoLoss then
