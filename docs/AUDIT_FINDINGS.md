@@ -284,3 +284,132 @@ MightiePack's H/M/L audit queue, closed one PR at a time and merged
 - `Tank.lua` `mitFn` — 1-arg closure note (calls a vendored ChestAdvisor
   closure).
 - `StatOrders.lua` — orphaned COPY-lane file.
+
+---
+
+## Sage audit — Dec 19, 2026 — commit `2b2f0b9` (tag `v0.4.21`)
+
+Model: Glimmer 1.5 · Agent: Sage · Repo state: `HEAD` == `origin/main`,
+clean tree. Gates reproduced at this head, exactly as CI runs them:
+273 specs / 0 failures on Lua 5.1.5 (one process per spec);
+`luac5.1 -p` clean on 54 shipping files; `luacheck MightiePack`
+0 warnings / 0 errors in 54 files; `tools/sync_touchstone.py
+--verify-shipped` COPY 5 / PATCH 11, exit 0; CI `lua` and `CurseForge`
+check runs green on `2b2f0b9`, and the release run log shows
+`Uploading MightiePack-v0.4.21-forever.zip … to
+https://wow.curseforge.com/projects/1788533`. The standalone
+`NodeTrail-Standalone` repo was cloned and checked separately
+(branch ancestry, tree contents, workflows, tags, releases).
+
+**Bottom line.** A user who lands on this repo today is misled
+twice: the repo description says it is a herb-route addon (it is
+not — it is MightiePack; the README's own title says so), and the
+README's install steps send them to install a standalone NodeTrail
+addon that has never been published anywhere a player can get it
+(no release workflow, no CurseForge project ID, no tag, no GitHub
+release, and `main` in that repo is a one-file README). The
+MightiePack code itself is healthy. The defect is the hand-over
+story, not the code.
+
+### Findings
+
+- **Sage-F2 · blocker · README.md Install / "NodeTrail moved out"
+  (MightiePack.toc:7 `NodeTrailDB` declaration) — the migration
+  instructions point at an addon that cannot be installed.** The
+  `NodeTrailDB` declaration is present exactly once and no shipping
+  file reads or writes it (verified: grep over `*.lua` / `*.toc`
+  finds only the TOC line, a comment in `Core.lua:535`, and
+  tests). But the receiving addon is not installable by any
+  channel: `NodeTrail-Standalone` `main` is one commit, one file
+  (`README.md`); the addon (108 files, `Migration.lua` with
+  `/nt migrated`) sits on `feat/standalone-extraction` behind OPEN
+  PR #1 (CI green), with no `release.yml`, no `X-Curse-Project-ID`
+  in `.pkgmeta` or `NodeTrail.toc`, no tags and no GitHub releases
+  — the packager literally could not publish from that branch.
+  Web search finds no Mightie/NodeTrail CurseForge page. The
+  migration machinery is real; there is nothing on the receiving
+  end. Status: open. (This is the finding; Sage-F1 is its
+  context.)
+- **Sage-F1 · minor · repo description metadata — stale: it
+  describes NodeTrail, not the addon that ships here.** The
+  description reads "WoW: Forever Classic herb gathering routes
+  from GatherMate2 nodes — world map and minimap white path
+  (MVP)". The addon that ships is MightiePack; NodeTrail was
+  deleted from this repo in `c0d688f` (99 files changed, 449
+  insertions, 49,593 deletions — 84 files deleted: 34 in
+  `MightiePack/` (23,272 lines) and 62 in `tests/` (26,140
+  lines)) and re-created only as an unmerged branch in
+  `NodeTrail-Standalone`. The README title (`MightiePack —
+  Touchstone (and the NodeTrail hand-over)`) is correct; only
+  the GitHub description is stale. Status: open.
+- **Sage-F3 · minor · PR #374 (`fk/forager-map-route`, Forager map
+  route) — mergeable in substance, not yet in form.** A simulated
+  merge of the branch into `main` conflicts only in `CHANGELOG.md`;
+  the staged result adds `Modules/Forager/MapOverlay.lua`, the
+  TOC entry and the ForagerTab/Core changes, and leaves
+  `UpgradesTab.lua` untouched, so PR #373's Equip button survives
+  (the `git diff main..branch` deletion of #373's files was a
+  stale-base artifact, not a revert). The new spec passes 181/0
+  on the branch. `gh` reports `mergeable: CONFLICTING`. Status:
+  open.
+  - Owner note, verbatim: "Owner confirms PR #374 was parked by
+    the owner on 2026-12-18; it is not open work. (Park recorded
+    here at the owner's direction, 2026-12-19 — it previously
+    existed only in the owner's instruction to Bruce.)"
+- **Sage-F4 · withdrawn · (was: CHANGELOG beta entry's suite
+  counts) — withdrawn on re-check.** The original filing read
+  the `[0.4.21-beta]` entry's "6 Windows environmental
+  failures" as a stale claim; it is a platform note, not a
+  defect: the README itself documents that a handful of specs
+  use POSIX-only child-process syntax and must be run through
+  bash on Windows. The Linux run at this head is 273/0. No
+  finding stands here.
+- **Sage-F7 · minor · main branch protection absent — the
+  RELEASING.md merge discipline is process-only.** `gh api
+  repos/jnickles85-bit/NodeTrail/branches/main/protection`
+  returns 404 ("Branch not protected"). Merging "through
+  review, CI green at the exact head" is not enforced by any
+  setting; a direct push or force-push to `main` is not
+  blocked. Status: open.
+- **Sage-F6 · nit · branch count drift — 15 claimed Dec 18, 17
+  today.** PR #372's housekeeping sweep claimed 15 remote
+  branches; `git ls-remote --heads origin` shows 17 today, the
+  two additions (`bruce/branch-housekeeping-rule`,
+  `fk/forager-map-route`) both carrying Dec 18 head commits, so
+  the sweep's count cannot be faulted from the current state.
+  `deleteBranchOnMerge` is `true` (verified via API). Count
+  drift, not an error. Status: open.
+
+### Verified clean
+
+- Full suite 273 specs / 0 failures on Lua 5.1.5, run exactly as
+  CI does; `luac5.1 -p` clean on 54 files; `luacheck
+  MightiePack` 0/0 in 54 files; `--verify-shipped` COPY 5 /
+  PATCH 11.
+- Every TOC entry present on disk, no orphan `.lua` files, all
+  22 declared assets present; every `MightiePack/…` path in the
+  README Layout section exists.
+- v0.4.21: the changelog-cut commit `2b2f0b9` is the tag
+  target, and the release run log shows the CurseForge upload
+  to project 1788533 (RELEASING.md's ordering rule followed).
+- `/nt` and `/nodetrail` are correctly retired in
+  `Core.lua:380-381` with a reason; `no_nodetrail_keys_spec`
+  holds — `NodeTrailDB` declared once, no shipping file reads
+  or writes it.
+
+### Still could not verify
+
+- **In-game behaviour of anything.** The migration flow, the
+  Equip button (PR #373) and the MapOverlay compositing (PR
+  #374) all rest on harness stubs; acceptance needs a live
+  client run by the owner.
+- **A CurseForge API proof of non-existence.** The CurseForge
+  API is behind a Cloudflare challenge from this machine
+  (both endpoint shapes returned 404 / challenge HTML), so
+  Sage-F2's "no page exists" half rests on web search plus the
+  repo-side absence of any publishing machinery, not an API
+  proof.
+- Whether `t_4008b15c` is parked by the owner — no trace in
+  GitHub (no labels, comments or reviews on PR #374) or in
+  this log. (Park now recorded in the Sage-F3 owner note
+  above, at the owner's direction.)
