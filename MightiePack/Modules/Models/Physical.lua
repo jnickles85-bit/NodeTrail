@@ -147,6 +147,13 @@ P.WEAPON_WORDS = {
   WeaponDps = true, RangedDps = true, WeaponSpeed = true, WeaponSkill = true, WandDps = true,
 }
 
+-- A7(d) Phase 0: melee stat-stick words zeroed ONLY for Hunter (prof.ranged)
+-- on melee weapon slots (16/17). RangedDps, WeaponSkill, WandDps stay REFUSED.
+local STAT_STICK_WEAPON_WORDS = {
+  WeaponDps = true,
+  WeaponSpeed = true,
+}
+
 -- UNMEASURED — a word the physical model has NO term for and cannot call a
 -- declared zero. Under `mode.unmeasured == true` the model ignores the word
 -- and the authority NAMES it on the verdict line (guardrail 2: no silent
@@ -442,15 +449,20 @@ end
 function P.wordClass(word, prof, mode)
   if type(word) ~= "string" or type(prof) ~= "table" then return "refused" end
   if wordPricedForMode(word, prof, mode) then return "priced" end
-  if type(mode) == "table" and mode.unmeasured == true and P.UNMEASURED[word] then
-    return "unmeasured"
+  if type(mode) == "table" and mode.unmeasured == true then
+    if mode.statStick == true and prof.ranged == true and STAT_STICK_WEAPON_WORDS[word] then
+      return "zero"
+    end
+    if P.UNMEASURED[word] then
+      return "unmeasured"
+    end
   end
   return "refused"
 end
 
 local function checkPair(cand, eq, prof, mode)
   local unmeasuredOn = type(mode) == "table" and mode.unmeasured == true
-  local moved, pricedMove, unpriced = false, false, nil
+  local moved, pricedMove, statStickZeroMove, unpriced = false, false, false, nil
   local ignored, seenIgnored = {}, {}
   local seen = {}
   for _, side in ipairs({ cand, eq }) do
@@ -464,10 +476,13 @@ local function checkPair(cand, eq, prof, mode)
           if unmeasuredOn then
             -- S3 authority mode: three classes, profile-aware. Unmeasured words
             -- are ignored by the margin and NAMED on the verdict line (guardrail
-            -- 2); a weapon word or an unknown word refuses (moves_unpriced).
+            -- 2); Hunter melee stat-stick weapon words resolve as zero; other
+            -- weapon words or unknown words refuse (moves_unpriced).
             local cls = P.wordClass(word, prof, mode)
             if cls == "priced" then
               pricedMove = true
+            elseif cls == "zero" then
+              statStickZeroMove = true
             elseif cls == "unmeasured" then
               if not seenIgnored[word] then
                 seenIgnored[word] = true
@@ -494,9 +509,9 @@ local function checkPair(cand, eq, prof, mode)
     if not pricedMove then return "the pair moves no physical DPS stat", "not_physical_pair" end
     return nil, nil
   end
-  -- S5 D3's rule, carried over: a pair that moves ONLY unmeasured words still
-  -- answers (margin 0.000%) — the tail names what was ignored.
-  if not pricedMove and #ignored == 0 then
+  -- S5 D3's rule, carried over: a pair that moves ONLY unmeasured words (or
+  -- declared-zero Hunter stat-stick weapon words in Phase 0) still answers.
+  if not pricedMove and #ignored == 0 and not statStickZeroMove then
     return "the pair moves no physical DPS stat", "not_physical_pair"
   end
   if #ignored > 1 then table.sort(ignored, unmeasuredLess) end
@@ -677,7 +692,7 @@ local CONDITIONAL_PRICED_WORDS = {
   "FeralAttackPower", "RangedAttackPower", "RangedDps", "Expertise",
 }
 
-local function buildCandDelta(cand, eq, prof)
+local function buildCandDelta(cand, eq, prof, mode)
   local dStr = delta(cand, eq, "Strength")
   local dAgi = delta(cand, eq, "Agility")
   local dAPDirect = delta(cand, eq, "AttackPower")
@@ -692,9 +707,14 @@ local function buildCandDelta(cand, eq, prof)
   -- Verdict.lua parses bows/guns/crossbows onto "WeaponDps", so a Hunter's
   -- weapon move usually lands there. "RangedDps" stays as the fallback for a
   -- caller that spells it that way, consulted only when WeaponDps did not move.
-  local dWeaponDps = delta(cand, eq, "WeaponDps")
-  if prof.ranged and dWeaponDps == 0 then
-    dWeaponDps = delta(cand, eq, "RangedDps")
+  -- Under A7(d) Phase 0 statStick mode (Hunter melee slots 16/17), WeaponDps is
+  -- a declared zero and MUST NOT feed dWeaponDps.
+  local dWeaponDps = 0
+  if not (type(mode) == "table" and mode.statStick == true) then
+    dWeaponDps = delta(cand, eq, "WeaponDps")
+    if prof.ranged and dWeaponDps == 0 then
+      dWeaponDps = delta(cand, eq, "RangedDps")
+    end
   end
   return {
     dAP        = dStr * prof.apPerStr + dAgi * prof.apPerAgi + dAPDirect,
@@ -843,7 +863,7 @@ function P.judge(candStats, eqStats, spec, totals, mode)
   if pWhy ~= nil then return nil, pWhy, pCause end
   local ignored = pIgnored or {}
 
-  local candD = buildCandDelta(cand, eq, prof)
+  local candD = buildCandDelta(cand, eq, prof, mode)
   local verdict = evaluateContext(effPhys, prof, ctx, candD, ZERO_DELTA)
   if verdict == nil then
     return nil, "the physical model could not produce a positive output", "no_output"

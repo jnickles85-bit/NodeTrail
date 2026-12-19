@@ -75,11 +75,12 @@ CA.AXIS = "casterDps"
 CA.FLOOR = 0.005
 local DOMINANCE_EPS = 1e-6
 
--- Weapon slots are A7(d)'s (out of scope): main hand and ranged. "off hand" is
--- in scope (a caster's off-hand frill). Callers pass both cases (SLOT_WORD is
--- lowercased in the bag walk; some probes pass "Main Hand"), so compare
--- lowercased.
-local WEAPON_SLOTS = { ["main hand"] = true, ranged = true }
+-- A7(d) Phase 0: Caster main-hand / two-hand / one-hand weapons are pure stat
+-- sticks (in scope); Slot 18 ranged/wand slots and off-hand weapons stay out.
+local WEAPON_SLOTS = { ranged = true, ["off hand weapon"] = true }
+local STAT_STICK_SLOTS = {
+  ["main hand"] = true, ["one-hand"] = true, ["two-hand"] = true,
+}
 
 local function num(v)
   return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -175,6 +176,14 @@ end
 -- judge AND the `refusedWord` walk: the walk must classify under the same mode
 -- the judge ran under.
 local CASTER_MODE = { unmeasured = true }
+local CASTER_STAT_STICK_MODE = { unmeasured = CASTER_MODE.unmeasured, statStick = true }
+
+local function modeForSlot(slotWord)
+  if type(slotWord) == "string" and STAT_STICK_SLOTS[slotWord:lower()] then
+    return CASTER_STAT_STICK_MODE
+  end
+  return CASTER_MODE
+end
 
 -- The words the pair moves, sorted alphabetically (one deterministic order for
 -- the refused-word walk). Healing compares as the EXCESS over the side's own
@@ -209,18 +218,19 @@ end
 -- mode: the first `"refused"` word (alphabetically) is the A3 sentence's word,
 -- and the `"unmeasured"` ones are the words the model ignored before refusing
 -- ({} for a pure weapon pair). Never parsed out of the model's English `why`.
-local function classifyMoved(cand, eq, Caster, prof)
+local function classifyMoved(cand, eq, Caster, prof, mode)
   local words = movedWords(cand, eq)
   local refused, ignored = nil, {}
+  local m = mode or CASTER_MODE
   for _, word in ipairs(words) do
     local cls = nil
     if type(Caster.wordClass) == "function" then
-      local ok, c = pcall(Caster.wordClass, word, prof, CASTER_MODE)
+      local ok, c = pcall(Caster.wordClass, word, prof, m)
       if ok then cls = c end
     end
     if cls == "unmeasured" then
       ignored[#ignored + 1] = word
-    elseif cls ~= "priced" and refused == nil then
+    elseif cls ~= "priced" and cls ~= "zero" and refused == nil then
       refused = word
     end
   end
@@ -342,12 +352,14 @@ function CA.decide(cand, eq, spec, totals, slotWord)
   -- judge result carries them, and carried on a fallback record too.
   local Ignored = {}
 
+  local mode = modeForSlot(slotWord)
+
   local function fallback(axis, cause, why)
     local word, suffix = nil, false
     if cause == "moves_unpriced" and Caster ~= nil then
       local ignoredWords
       local prof = profileOf(spec, Caster)
-      word, ignoredWords = classifyMoved(candT, eqT, Caster, prof)
+      word, ignoredWords = classifyMoved(candT, eqT, Caster, prof, mode)
       suffix = word ~= nil
       if ignoredWords ~= nil then Ignored = ignoredWords end
     end
@@ -370,7 +382,7 @@ function CA.decide(cand, eq, spec, totals, slotWord)
   -- view: one snapshot per epoch when `totals.caster` and the cache are absent,
   -- untouched otherwise.
   local okJ, j, jWhy, jCause = pcall(Caster.judge, candT, eqT, spec,
-    withCasterTotals(spec, totals), CASTER_MODE)
+    withCasterTotals(spec, totals), mode)
   if not okJ then return fallback(CA.AXIS, "raise", tostring(j)) end
   if type(j) ~= "table" then
     return fallback(CA.AXIS,

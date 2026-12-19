@@ -283,7 +283,6 @@ do
       trueCases[#trueCases + 1] = { p.name .. " weightsKey resolved by Verdict.weightsKeyFor", specFor(p, "dungeon", 49, { weightsKey = false }), "Shoulder" }
     end
 
-    falseCases[#falseCases + 1] = { p.name .. " Main Hand", specFor(p, "dungeon"), "Main Hand" }
     falseCases[#falseCases + 1] = { p.name .. " Ranged", specFor(p, "dungeon"), "Ranged" }
     falseCases[#falseCases + 1] = { p.name .. " nil slot word", specFor(p, "dungeon"), nil }
     falseCases[#falseCases + 1] = { p.name .. " numeric slot word", specFor(p, "dungeon"), 7 }
@@ -368,11 +367,11 @@ do
     end
   end
 
-  -- decide declines a Main Hand pair: all four returns nil.
+  -- decide declines a Ranged pair (stays out of scope in Phase 0): all four returns nil.
   for _, p in ipairs(PROFILES) do
-    local t, r, d, fb = HA.decide(WALL, PROPHET, specFor(p, "dungeon"), ownerTotals(), "Main Hand")
+    local t, r, d, fb = HA.decide(WALL, PROPHET, specFor(p, "dungeon"), ownerTotals(), "Ranged")
     check(t == nil and r == nil and d == nil and fb == nil,
-      "A. " .. p.name .. ": decide declines a Main Hand pair (all four returns nil)")
+      "A. " .. p.name .. ": decide declines a Ranged pair (all four returns nil)")
   end
 
   -- The published hook is read at CALL time: `Verdict.healerAuthority = nil`
@@ -418,7 +417,7 @@ do
     specFor(PROFILES[1], "leveling", 49, { talentTree = false }))
   identical("leveling no-role PRIEST disc", HEAL10, PLAIN,
     specFor(PROFILES[4], "leveling", 49, { talentTree = false }))
-  identical("SHAMAN resto Main Hand", HEAL10, PLAIN, specFor(PROFILES[1], "dungeon"), "Main Hand")
+  identical("SHAMAN resto Ranged", HEAL10, PLAIN, specFor(PROFILES[1], "dungeon"), "Ranged")
   check(HA.owns(sDun, "Shoulder") == true, "A. owns is read at call time (shaman shoulder is owned)")
 end
 
@@ -1293,7 +1292,7 @@ do
   local SWORD_B = { "Blade B", "One-Hand", "Sword", "Speed 2.60", "(13.8 damage per second)", "+5 Intellect" }
   for _, p in ipairs(PROFILES) do
     local sDun = specFor(p, "dungeon")
-    check(HA.owns(sDun, "Main Hand") == false, "H. " .. p.name .. ": owns(spec, \"Main Hand\") == false")
+    check(HA.owns(sDun, "Main Hand") == true, "H. " .. p.name .. ": owns(spec, \"Main Hand\") == true (A7(d) Phase 0)")
     check(HA.owns(sDun, "Ranged") == false, "H. " .. p.name .. ": owns(spec, \"Ranged\") == false")
     check(HA.owns(sDun, "Off Hand") == true, "H. " .. p.name .. ": owns(spec, \"Off Hand\") == true")
 
@@ -1335,12 +1334,12 @@ do
     end
     check(type(ad) == "table" and ad.healerAuthority == nil, "H. " .. p.name .. ": d.healerAuthority is absent on a fallback")
 
-    -- A weapon pair is never owned: today's weapon path answers, byte-identical.
-    local bv, br = control(SWORD_B, SWORD_A, sDun, "Main Hand")
+    -- A7(d) Phase 0: same-config 1H Main Hand stat-stick weapon pair is owned by HealerAuthority.
     local wv, wr, wd = evaluate(SWORD_B, SWORD_A, sDun, "Main Hand")
-    check(bv == wv and br == wr, "H. " .. p.name .. ": a weapon pair answers as at 4827cc4 (" .. fmt(wv, wr) .. ")")
-    check(type(wd) == "table" and wd.healerAuthority == nil and wd.healerFallback == nil,
-      "H. " .. p.name .. ": a weapon pair carries no healer authority record")
+    check(wv == "UPGRADE" and wr == "healing +2.8%",
+      "H. " .. p.name .. ": A7(d) Phase 0 same-config 1H weapon pair judged by healerAuthority (" .. fmt(wv, wr) .. ")")
+    check(type(wd) == "table" and type(wd.healerAuthority) == "table" and wd.healerFallback == nil,
+      "H. " .. p.name .. ": A7(d) Phase 0 weapon pair carries healerAuthority record")
   end
   local vf = io.open(TOUCH .. "ChestAdvisor/Verdict.lua", "r")
   local vsrc = vf and vf:read("*a") or ""

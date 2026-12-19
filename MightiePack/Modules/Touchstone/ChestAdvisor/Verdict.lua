@@ -12656,8 +12656,29 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	-- `d.healerFallback`; the two legacy healer seams below are suppressed for
 	-- this scope (design §11.2) so a fallback pair is never re-judged by
 	-- the 4-arg Healer v2 call.
+	-- A7(d) Phase 0 same-configuration weapon guard on evaluate(): when a caller
+	-- passes a weapon slot word ("Main Hand") directly to Verdict.evaluate, an
+	-- authority may judge only a same-configuration non-ranged/non-wand pair
+	-- (e.g. Two-Hand vs One-Hand stays off the authority).
+	local evalWeaponConfigBlocked = false
+	if type(slotWord) == "string" then
+		local swLow = slotWord:lower()
+		if swLow == "main hand" or swLow == "one-hand" or swLow == "two-hand" then
+			local eCandSlot, eCandFam = Verdict.weaponType(candidate)
+			local eEqSlot, eEqFam = Verdict.weaponType(equipped)
+			if eCandSlot == "ranged" or eEqSlot == "ranged"
+				or eCandFam == "wand" or eEqFam == "wand"
+				or candStats.WandDps ~= nil or eqStats.WandDps ~= nil then
+				evalWeaponConfigBlocked = true
+			elseif eCandSlot ~= nil and eEqSlot ~= nil
+				and ((eCandSlot == "two-hand") ~= (eEqSlot == "two-hand")) then
+				evalWeaponConfigBlocked = true
+			end
+		end
+	end
 	local HA = Verdict.healerAuthority
-	local healerAuthorityOwns = type(HA) == "table" and type(HA.owns) == "function"
+	local healerAuthorityOwns = (not evalWeaponConfigBlocked)
+		and type(HA) == "table" and type(HA.owns) == "function"
 		and HA.owns(spec_, slotWord) == true
 	local healerFallback = nil
 	if healerAuthorityOwns and type(HA.decide) == "function" then
@@ -12691,7 +12712,8 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	-- below are suppressed for this scope (design §11.2) so a fallback pair is
 	-- never re-judged by the 4-arg Caster judge.
 	local CA = Verdict.casterAuthority
-	local casterAuthorityOwns = type(CA) == "table" and type(CA.owns) == "function"
+	local casterAuthorityOwns = (not evalWeaponConfigBlocked)
+		and type(CA) == "table" and type(CA.owns) == "function"
 		and CA.owns(spec_, slotWord) == true
 	local casterFallback = nil
 	if casterAuthorityOwns and type(CA.decide) == "function" then
@@ -12727,7 +12749,8 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	-- 4-arg Physical judge. The weapon path (compareWeapon and its legacy
 	-- physical seam) is untouched — weapons stay out (A7(d) open).
 	local PY = Verdict.physicalAuthority
-	local physicalAuthorityOwns = type(PY) == "table" and type(PY.owns) == "function"
+	local physicalAuthorityOwns = (not evalWeaponConfigBlocked)
+		and type(PY) == "table" and type(PY.owns) == "function"
 		and PY.owns(spec_, slotWord) == true
 	local physicalFallback = nil
 	if physicalAuthorityOwns and type(PY.decide) == "function" then
@@ -14944,7 +14967,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 	-- unreadable WORN family simply drops that claim and leaves the comparator's
 	-- own answer in place.
 	local candSlot, candFamily = Verdict.weaponType(candLines)
-	local _, wornFamily = Verdict.weaponType(wornLines)
+	local wornSlot, wornFamily = Verdict.weaponType(wornLines)
 	local familySet = Verdict.weaponFamilies(spec)
 	if familySet ~= nil then
 		if candFamily == nil then
@@ -15117,6 +15140,53 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			if wornNumbers.dps then tierEq.WeaponDps = wornNumbers.dps end
 			if wornNumbers.speed then tierEq.WeaponSpeed = wornNumbers.speed end
 		end
+		-- A7(d) Phase 0: stat-stick weapon authority hook for Caster, Healer,
+		-- and Hunter (melee slots 16/17 only). Guarded at slot level: non-proc,
+		-- non-ranged, non-wand, and same-configuration (2H vs 2H or 1H vs 1H).
+		local statStickSameConfig = (not Verdict.LEGACY_DOMINANCE_DECIDES)
+			and (not seen.onHit)
+			and candSlot ~= nil and wornSlot ~= nil
+			and candSlot ~= "ranged" and wornSlot ~= "ranged"
+			and candFamily ~= "wand" and wornFamily ~= "wand"
+			and tierCand.WandDps == nil and tierEq.WandDps == nil
+			and ((candSlot == "two-hand") == (wornSlot == "two-hand"))
+		local wSlotWord = offHandRow and "off hand weapon" or "main hand"
+		local wAuthorityFallback = nil
+		local wAuthorityKey = nil
+		if statStickSameConfig then
+			local HA = Verdict.healerAuthority
+			if type(HA) == "table" and type(HA.owns) == "function"
+				and HA.owns(spec, wSlotWord) == true and type(HA.decide) == "function" then
+				local ht, hr, hd, hfb = HA.decide(tierCand, tierEq, spec, totals, wSlotWord)
+				if ht ~= nil then
+					local av, ar = answer(ht, hr, hd)
+					return av, ar, hd
+				end
+				wAuthorityFallback, wAuthorityKey = hfb, "healerFallback"
+			else
+				local CA = Verdict.casterAuthority
+				if type(CA) == "table" and type(CA.owns) == "function"
+					and CA.owns(spec, wSlotWord) == true and type(CA.decide) == "function" then
+					local ct, cr, cd, cfb = CA.decide(tierCand, tierEq, spec, totals, wSlotWord)
+					if ct ~= nil then
+						local av, ar = answer(ct, cr, cd)
+						return av, ar, cd
+					end
+					wAuthorityFallback, wAuthorityKey = cfb, "casterFallback"
+				else
+					local PY = Verdict.physicalAuthority
+					if type(PY) == "table" and type(PY.owns) == "function"
+						and PY.owns(spec, wSlotWord) == true and type(PY.decide) == "function" then
+						local pt, pr, pd, pfb = PY.decide(tierCand, tierEq, spec, totals, wSlotWord)
+						if pt ~= nil then
+							local av, ar = answer(pt, pr, pd)
+							return av, ar, pd
+						end
+						wAuthorityFallback, wAuthorityKey = pfb, "physicalFallback"
+					end
+				end
+			end
+		end
 		-- The pool floor rides this seam too (see poolFromTotals): the
 		-- stat-led weapon judgement measures its shares against the
 		-- floored pool; the WeaponDps denominators inside orderVerdict
@@ -15259,6 +15329,10 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 				return av2
 			end)
 			if decided ~= nil then td.poolFloor = decided end
+		end
+		if wAuthorityFallback ~= nil and wAuthorityKey ~= nil then
+			td = (type(td) == "table") and td or {}
+			td[wAuthorityKey] = wAuthorityFallback
 		end
 		local av, ar = answer(tv, tr, td)
 		return av, ar, td
