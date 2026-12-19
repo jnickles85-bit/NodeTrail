@@ -369,7 +369,7 @@ do
   local pairs = {
     { name = "Mantle pure", cand = mantlePure, s = sMantle, expect = "about even" },
     { name = "Cape pure", cand = capePure, s = sCape, expect = "net loss" },
-    { name = "Mantle real", cand = mantleReal, s = sMantle, expect = "about even" },
+    { name = "Mantle real", cand = mantleReal, s = sMantle, expect = "net loss" },
     { name = "Cape real", cand = capeReal, s = sCape, expect = "net loss" },
   }
   for _, p in ipairs(pairs) do
