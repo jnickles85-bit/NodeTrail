@@ -338,6 +338,33 @@ local function strictStatRelation(cand, eq, ignoredWords)
   return candNoLoss, eqNoLoss
 end
 
+--- A dominance-CAUSING gain: a parsed word strictly greater on the winning
+--- side, skipping the mode's ignored words and `excludeWord`. In wand mode
+--- WandDps is excluded as a cause (owner ruling, Dec 20, 2026): Shoot damage
+--- is priced into the healer output scalar, but a WandDps-only gain is not a
+--- healing gain and must not trigger strict dominance on its own — two wands
+--- with identical healing lines and a +0.1 WandDps step are about even, not
+--- an upgrade. A WandDps LOSS still blocks dominance: it is not in the
+--- ignored set, so strictStatRelation keeps counting it.
+local function hasDominanceGain(winner, loser, ignoredWords, excludeWord)
+  local seen = {}
+  for _, side in ipairs({ winner, loser }) do
+    if type(side) == "table" then
+      for word in pairs(side) do
+        if type(word) == "string" and not seen[word] then
+          seen[word] = true
+          if word ~= excludeWord and not (ignoredWords and ignoredWords[word]) then
+            local wv = num(winner[word]) and winner[word] or 0
+            local lv = num(loser[word]) and loser[word] or 0
+            if wv > lv then return true end
+          end
+        end
+      end
+    end
+  end
+  return false
+end
+
 function HA.gate(margin, band)
   if not num(margin) or not num(band) then return nil, nil end
   local sPos = margin > math.max(band, HA.FLOOR)
@@ -420,16 +447,19 @@ function HA.decide(cand, eq, spec, totals, slotWord)
   end
   local dominance = nil
   if state == "neu" then
-    local domIgnored = nil
+    local domIgnored, domExclude = nil, nil
     if mode == HEALER_STAT_STICK_MODE then
       domIgnored = STAT_STICK_DOMINANCE_IGNORED
     elseif mode == HEALER_WAND_MODE then
       domIgnored = WAND_DOMINANCE_IGNORED
+      domExclude = "WandDps"
     end
     local candNoLoss, eqNoLoss = strictStatRelation(candT, eqT, domIgnored)
-    if j.margin > DOMINANCE_EPS and candNoLoss then
+    if j.margin > DOMINANCE_EPS and candNoLoss
+      and hasDominanceGain(candT, eqT, domIgnored, domExclude) then
       token, state, dominance = "UPGRADE", "pos", "upgrade"
-    elseif j.margin < -DOMINANCE_EPS and eqNoLoss then
+    elseif j.margin < -DOMINANCE_EPS and eqNoLoss
+      and hasDominanceGain(eqT, candT, domIgnored, domExclude) then
       token, state, dominance = "NOT_UPGRADE", "neg", "downgrade"
     end
   end
