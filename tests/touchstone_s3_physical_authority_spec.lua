@@ -285,8 +285,7 @@ do
     "A. owns compares the slot word case-insensitively (lowercase chest)")
 
   local outCases = {
-    { "PALADIN ret, Main Hand", specFor("PALADIN", "ret", "dungeon"), "Main Hand" },
-    { "PALADIN ret, main hand (lowercase)", specFor("PALADIN", "ret", "dungeon"), "main hand" },
+    { "PALADIN ret, Off Hand Weapon", specFor("PALADIN", "ret", "dungeon"), "Off Hand Weapon" },
     { "PALADIN ret, Ranged", specFor("PALADIN", "ret", "dungeon"), "Ranged" },
     { "WARRIOR arms, Off Hand Weapon", specFor("WARRIOR", "arms", "dungeon"), "Off Hand Weapon" },
     { "ROGUE combat, Off Hand Weapon", specFor("ROGUE", "combat", "dungeon"), "Off Hand Weapon" },
@@ -329,6 +328,10 @@ do
     "A. owns is true for WARRIOR arms, Main Hand (Phase 1A)")
   check(PA.owns(specFor("WARRIOR", "arms", "dungeon"), "main hand") == true,
     "A. owns is true for WARRIOR arms, main hand (lowercase)")
+  check(PA.owns(specFor("PALADIN", "ret", "dungeon"), "Main Hand") == true,
+    "A. owns is true for PALADIN ret, Main Hand (Phase 1B)")
+  check(PA.owns(specFor("PALADIN", "ret", "dungeon"), "main hand") == true,
+    "A. owns is true for PALADIN ret, main hand (lowercase, Phase 1B)")
   check(PA.owns(specFor("HUNTER", "survival", "dungeon"), "Ranged") == true,
     "A. owns is true for HUNTER survival, Ranged (Phase 1A)")
   check(PA.owns(specFor("HUNTER", "survival", "dungeon"), "Off Hand Weapon") == true,
@@ -347,9 +350,9 @@ do
     "A. owns reads LEGACY_ORDER_DECIDES at call time (true again after restore)")
 
   -- decide declines a pair it does not own: all four returns nil.
-  local t, r, d, fb = decide({ Strength = 10 }, {}, specFor("PALADIN", "ret", "dungeon"), base49(), "Main Hand")
+  local t, r, d, fb = decide({ Strength = 10 }, {}, specFor("PALADIN", "ret", "dungeon"), base49(), "Off Hand Weapon")
   check(t == nil and r == nil and d == nil and fb == nil,
-    "A. decide declines a PALADIN ret Main Hand pair (all four returns nil)")
+    "A. decide declines a PALADIN ret Off Hand Weapon pair (all four returns nil)")
   local t1b, r1b, d1b, fb1b = decide({ Strength = 10 }, {}, specFor("WARRIOR", "arms", "dungeon"), base49(), "Ranged")
   check(t1b == nil and r1b == nil and d1b == nil and fb1b == nil,
     "A. decide declines a WARRIOR arms Ranged pair (all four returns nil)")
@@ -389,7 +392,7 @@ do
   identical("MAGE fire", SP10_L, PLATE_PLAIN, otherSpec("MAGE", "fire", "dungeon", { role = "spell" }))
   identical("WARRIOR unresolved (no weightsKey)", SP10_L, PLATE_PLAIN, specFor("WARRIOR", false, "dungeon"))
   identical("WARRIOR weightsKey prot (not a profile)", SP10_L, PLATE_PLAIN, specFor("WARRIOR", "prot", "dungeon"))
-  identical("PALADIN ret, Main Hand weapon slot (Phase 1B)", SP10_L, PLATE_PLAIN, specFor("PALADIN", "ret", "dungeon"), "Main Hand")
+  identical("PALADIN ret, Off Hand Weapon slot", SP10_L, PLATE_PLAIN, specFor("PALADIN", "ret", "dungeon"), "Off Hand Weapon")
   identical("WARRIOR arms, Off Hand Weapon slot", SP10_L, PLATE_PLAIN, specFor("WARRIOR", "arms", "dungeon"), "Off Hand Weapon")
   identical("WARRIOR arms, Ranged weapon slot", SP10_L, PLATE_PLAIN, specFor("WARRIOR", "arms", "dungeon"), "Ranged")
   local sv = V.LEGACY_ORDER_DECIDES
@@ -1167,9 +1170,9 @@ end
 -- H. WEAPONS (S3P-AC9) — slot matrix, weapon words, glove line, compareWeapon
 -- ═══════════════════════════════════════════════════════════════════════════
 do
-  -- A7(d) Phase 1A: Ranged is true for the 3 Hunter profiles (6) and false for
-  -- the 8 non-Hunter profiles (16); Main Hand is true for the 10 Phase 1A
-  -- profiles (20) and false ONLY for Ret Paladin (2): 18/44 false.
+  -- A7(d) Phase 1B: Ranged is true for the 3 Hunter profiles (6) and false for
+  -- the 8 non-Hunter profiles (16); Main Hand is true for all 11 Physical profiles:
+  -- 16/44 false.
   local ownCount = 0
   for _, p in ipairs(PROFILES) do
     local spec = specFor(p[1], p[2], "dungeon")
@@ -1177,19 +1180,19 @@ do
       if PA.owns(spec, slot) == false then ownCount = ownCount + 1 end
     end
   end
-  check(ownCount == 18, "H. owns is false on Ranged (8 non-Hunters=16) and Main Hand (ret=2) = 18/44 (got " .. ownCount .. "/44)")
+  check(ownCount == 16, "H. owns is false only on non-Hunter Ranged (8 non-Hunters=16) = 16/44 (got " .. ownCount .. "/44)")
   local mhTrue, ohwFalse, rngTrue = 0, 0, 0
   for _, p in ipairs(PROFILES) do
     local spec = specFor(p[1], p[2], "dungeon")
-    if p[2] ~= "ret" and PA.owns(spec, "Main Hand") == true then mhTrue = mhTrue + 1 end
+    if PA.owns(spec, "Main Hand") == true then mhTrue = mhTrue + 1 end
     if p[1] ~= "HUNTER" and PA.owns(spec, "Off Hand Weapon") == false then ohwFalse = ohwFalse + 1 end
     if p[1] == "HUNTER" and PA.owns(spec, "Ranged") == true then rngTrue = rngTrue + 1 end
   end
-  check(mhTrue == 10, "H. owns(spec, Main Hand) == true for the 10 Phase 1A profiles (got " .. mhTrue .. "/10)")
+  check(mhTrue == 11, "H. owns(spec, Main Hand) == true for all 11 physical profiles (got " .. mhTrue .. "/11)")
   check(ohwFalse == 8, "H. owns(spec, Off Hand Weapon) == false for the 8 non-Hunter profiles (got " .. ohwFalse .. "/8)")
   check(rngTrue == 3, "H. owns(spec, Ranged) == true for the 3 Hunter profiles (got " .. rngTrue .. "/3)")
   check(PA.owns(specFor("WARRIOR", "arms", "dungeon"), "Main Hand") == true, "H. owns(WARRIOR arms, Main Hand) == true")
-  check(PA.owns(specFor("PALADIN", "ret", "dungeon"), "Main Hand") == false, "H. owns(PALADIN ret, Main Hand) == false (Phase 1B)")
+  check(PA.owns(specFor("PALADIN", "ret", "dungeon"), "Main Hand") == true, "H. owns(PALADIN ret, Main Hand) == true (Phase 1B)")
   check(PA.owns(specFor("WARRIOR", "arms", "dungeon"), "Ranged") == false, "H. owns(WARRIOR arms, Ranged) == false")
   check(PA.owns(specFor("WARRIOR", "arms", "dungeon"), "Off Hand") == true,
     "H. owns(spec, Off Hand) == true (an off-hand armour/shield pair is in scope)")
@@ -1304,13 +1307,14 @@ do
       end
     end
   end
-  -- Phase 1B / refused / cross-config remain off physicalAuthority on compareWeapon.
+  -- Phase 1B: Ret Paladin 2H vs 2H is judged by physicalAuthority; refused / cross-config remain off.
   do
     local w1 = WEAPON_FIXTURES[1]
     local retSpec = specFor("PALADIN", "ret", "dungeon", 49)
     local vr, rr, dr = V.compareWeapon(w1.cand, w1.eq, true, retSpec, true, nil, nil, base49())
-    check(type(dr) ~= "table" or (dr.physicalAuthority == nil and dr.physicalFallback == nil),
-      "H. PALADIN ret 2H vs 2H stays off physicalAuthority (Phase 1B) (got " .. fmt(vr, rr) .. ")")
+    check(vr == "UPGRADE" and type(dr) == "table" and type(dr.physicalAuthority) == "table"
+        and dr.physicalFallback == nil and rr == "physical DPS +13.7%",
+      "H. PALADIN ret 2H vs 2H judged by physicalAuthority -> UPGRADE (Phase 1B) (got " .. fmt(vr, rr) .. ")")
 
     local proc2H = { "Proc 2H", "Two-Hand Sword", "100 - 150 Damage  Speed 3.60", "(34.7 damage per second)",
       "+20 Strength", "Chance on hit: Blasts target for 40 fire damage." }

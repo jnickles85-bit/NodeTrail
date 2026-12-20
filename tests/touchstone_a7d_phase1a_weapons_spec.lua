@@ -888,42 +888,51 @@ do
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════
--- 7. OUT-OF-SCOPE / FAIL-CLOSED INVARIANTS (PHASE 1B & PHASE 2)
+-- 7. PHASE 1B OWNED PALADIN WEAPONS & PHASE 2 OUT-OF-SCOPE INVARIANTS
 -- ═══════════════════════════════════════════════════════════════════════════
 do
-  -- 7a. Prot Paladin slot 16: TankAuthority.owns == false, compareWeapon off tankAuthority, BestSet weapon_locked.
+  -- 7a. Prot Paladin slot 16 (Phase 1B): TankAuthority.owns main hand / one-hand == true
+  -- (two-hand, ranged, off hand weapon stay false), compareWeapon judged by tankAuthority,
+  -- BestSet unlocks slot 16 (keeps slot 18 weapon_locked).
   local spPal = protPalSpec("balanced", 60)
   local totPal = protPalTotals(60)
-  check(TA.owns(spPal, "main hand") == false and TA.owns(spPal, "one-hand") == false,
-    "7a. Prot Paladin TankAuthority does NOT own main hand / one-hand")
+  check(TA.owns(spPal, "main hand") == true and TA.owns(spPal, "one-hand") == true
+      and TA.owns(spPal, "two-hand") == false and TA.owns(spPal, "ranged") == false
+      and TA.owns(spPal, "off hand weapon") == false,
+    "7a. Prot Paladin TankAuthority owns main hand / one-hand (two-hand/ranged/off hand weapon stay false)")
   local palA = makeSwordLines("Pal Sword A", "One-Hand", 36, 54, 2.0, "+8 Stamina")
   local palB = makeSwordLines("Pal Sword B", "One-Hand", 54, 78, 2.0, "+12 Stamina")
-  local _, _, dPal = V.compareWeapon(palB, palA, true, spPal, true, nil, nil, totPal)
-  check(not (type(dPal) == "table" and type(dPal.tankAuthority) == "table"),
-    "7a. Prot Paladin compareWeapon stays off tankAuthority")
+  local vPal, _, dPal = V.compareWeapon(palB, palA, true, spPal, true, nil, nil, totPal)
+  check(vPal == "UPGRADE" and type(dPal) == "table" and type(dPal.tankAuthority) == "table",
+    "7a. Prot Paladin compareWeapon judged by tankAuthority -> UPGRADE")
   local resPal = BS.FindBestSet({
     spec = spPal, totals = totPal,
     wornBySlot = { [16] = { id = 10601, name = "Pal Sword A", equipLoc = "INVTYPE_WEAPON", lines = palA } },
     bagItems = { { id = 10602, name = "Pal Sword B", equipLoc = "INVTYPE_WEAPON", bag = 0, slot = 1, canUse = true, lines = palB } },
   })
-  check(resPal.lockedSlots[16] == "weapon_locked", "7a. Prot Paladin BestSet locks slot 16 weapon_locked")
+  check(resPal.lockedSlots[16] == nil and resPal.lockedSlots[18] == "weapon_locked",
+    "7a. Prot Paladin BestSet unlocks slot 16 and keeps slot 18 weapon_locked")
 
-  -- 7b. Ret Paladin slot 16: PhysicalAuthority.owns == false, compareWeapon off physicalAuthority, BestSet weapon_locked.
+  -- 7b. Ret Paladin slot 16 (Phase 1B): PhysicalAuthority.owns main hand / two-hand == true
+  -- (ranged, off hand weapon stay false), compareWeapon judged by physicalAuthority,
+  -- BestSet unlocks slot 16 (keeps slots 17 & 18 weapon_locked).
   local spRet = physSpec("PALADIN", "ret", 60)
   local totRet = physTotals(60, 900, 40, 3.4)
-  check(PA.owns(spRet, "main hand") == false and PA.owns(spRet, "two-hand") == false,
-    "7b. Ret Paladin PhysicalAuthority does NOT own main hand / two-hand")
+  check(PA.owns(spRet, "main hand") == true and PA.owns(spRet, "two-hand") == true
+      and PA.owns(spRet, "ranged") == false and PA.owns(spRet, "off hand weapon") == false,
+    "7b. Ret Paladin PhysicalAuthority owns main hand / two-hand (ranged/off hand weapon stay false)")
   local retA = makeMelee2HLines("Ret 2H A", 100, 140, 3.4, "+10 Strength")
   local retB = makeMelee2HLines("Ret 2H B", 130, 180, 3.4, "+16 Strength")
-  local _, _, dRet = V.compareWeapon(retB, retA, true, spRet, true, nil, nil, totRet)
-  check(not (type(dRet) == "table" and type(dRet.physicalAuthority) == "table"),
-    "7b. Ret Paladin compareWeapon stays off physicalAuthority")
+  local vRet, _, dRet = V.compareWeapon(retB, retA, true, spRet, true, nil, nil, totRet)
+  check(vRet == "UPGRADE" and type(dRet) == "table" and type(dRet.physicalAuthority) == "table",
+    "7b. Ret Paladin compareWeapon judged by physicalAuthority -> UPGRADE")
   local resRet = BS.FindBestSet({
     spec = spRet, totals = totRet,
     wornBySlot = { [16] = { id = 10611, name = "Ret 2H A", equipLoc = "INVTYPE_2HWEAPON", lines = retA } },
     bagItems = { { id = 10612, name = "Ret 2H B", equipLoc = "INVTYPE_2HWEAPON", bag = 0, slot = 1, canUse = true, lines = retB } },
   })
-  check(resRet.lockedSlots[16] == "weapon_locked", "7b. Ret Paladin BestSet locks slot 16 weapon_locked")
+  check(resRet.lockedSlots[16] == nil and resRet.lockedSlots[17] == "weapon_locked" and resRet.lockedSlots[18] == "weapon_locked",
+    "7b. Ret Paladin BestSet unlocks slot 16 and keeps slots 17 & 18 weapon_locked")
 
   -- 7c. Cross-config (2H vs 1H), Hunter Wand / Thrown in slot 18, Melee DW OH weapon stay off authorities & locked.
   local spArms = physSpec("WARRIOR", "arms", 60)

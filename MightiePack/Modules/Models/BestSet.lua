@@ -563,11 +563,18 @@ local STAT_STICK_SKIP_WORDS = {
   RangedDps = true,
 }
 
-local function buildPricedVec(stats, pricedList, isStatStickWeapon)
+local RET_ARMOUR_SKIP_WORDS = {
+  SpellPower = true,
+  HolyPower = true,
+  SpellDamage = true,
+}
+
+local function buildPricedVec(stats, pricedList, isStatStickWeapon, skipRetSpellWords)
   local vec = {}
   if type(stats) ~= "table" then return vec end
   for _, w in ipairs(pricedList) do
-    if not (isStatStickWeapon and STAT_STICK_SKIP_WORDS[w]) then
+    if not (isStatStickWeapon and STAT_STICK_SKIP_WORDS[w])
+      and not (skipRetSpellWords and RET_ARMOUR_SKIP_WORDS[w]) then
       local v = stats[w]
       if num(v) and v ~= 0 then vec[w] = v end
     end
@@ -1388,13 +1395,15 @@ function BS.FindBestSet(input)
     end
   end
 
-  -- Determine weapon slot capability & locks BEFORE prepareScorer (A7(d) Phase 0 + 1A)
+  -- Determine weapon slot capability & locks BEFORE prepareScorer (A7(d) Phase 0 + 1A + 1B)
   local isRanged = false
   local isPhysical1A = false
+  local isRetProfile = false
   if authority == "physical" and type(M.Physical.profileFor) == "function" then
     local prof = M.Physical.profileFor(spec)
     isRanged = (type(prof) == "table" and prof.ranged == true)
     isPhysical1A = (type(prof) == "table" and not isRanged and prof.weapon1A == true)
+    isRetProfile = (type(prof) == "table" and prof.weaponProfile == "ret")
   end
   local isStatStickProfile = (authority == "caster") or (authority == "healer")
     or (authority == "physical" and isRanged)
@@ -1469,7 +1478,7 @@ function BS.FindBestSet(input)
     if worn16Is2H or worn17IsWeapon then
       lockedSlots[17] = "weapon_locked"
     end
-  elseif authority == "tank" and spec.class == "WARRIOR" then
+  elseif authority == "tank" and (spec.class == "WARRIOR" or spec.class == "PALADIN") then
     lockedSlots[18] = "weapon_locked"
     if type(raw16) == "table" and not worn16Is2H then
       modeledSlot16 = true
@@ -1550,11 +1559,24 @@ function BS.FindBestSet(input)
   elseif authority == "healer" then
     primaryScorer, prepErr, prepCause = M.Healer.prepareScorer(spec, totals, BEST_SET_MODE)
   elseif authority == "tank" then
-    local tankMode = hasModeled and BEST_SET_TANK_MODELED_MODE or BEST_SET_TANK_MODE
+    local tankMode = hasModeled
+      and { am1 = true, unmeasured = BEST_SET_MODE.unmeasured, modeledWeapon = true, wornWeapon = wornWeapon }
+      or BEST_SET_TANK_MODE
     local threatMode = hasModeled and { modeledWeapon = true, wornWeapon = wornWeapon } or nil
     primaryScorer, prepErr, prepCause = M.Tank.prepareScorer(spec, totals, tankMode)
     if primaryScorer ~= nil then
       threatScorer, prepErr, prepCause = M.Threat.prepareScorer(spec, totals, threatMode)
+    end
+    if hasModeled and (primaryScorer == nil or threatScorer == nil)
+      and prepCause == "incomplete_totals" and modeledSlot ~= nil then
+      lockedSlots[modeledSlot] = "unreadable_worn"
+      if modeledSlot == 16 then modeledSlot16 = false else modeledSlot18 = false end
+      preParsedModeled = nil
+      threatScorer = nil
+      primaryScorer, prepErr, prepCause = M.Tank.prepareScorer(spec, totals, BEST_SET_TANK_MODE)
+      if primaryScorer ~= nil then
+        threatScorer, prepErr, prepCause = M.Threat.prepareScorer(spec, totals, nil)
+      end
     end
   end
 
@@ -1606,7 +1628,7 @@ function BS.FindBestSet(input)
             item.equipSlot = s
             item.isStatStickWeapon = isSSW
             item.isModeledWeapon = isModeled
-            item.pricedVec = buildPricedVec(item.stats, pricedList, isSSW)
+            item.pricedVec = buildPricedVec(item.stats, pricedList, isSSW, isRetProfile and not isModeled)
             parsedWorn[s] = item
           end
         end
@@ -1668,7 +1690,7 @@ function BS.FindBestSet(input)
           local okWords = classifier.inspectItem(item.stats, "statStick")
           if okWords then
             item.isStatStickWeapon = true
-            item.pricedVec = buildPricedVec(item.stats, pricedList, true)
+            item.pricedVec = buildPricedVec(item.stats, pricedList, true, isRetProfile)
             item.bagKey = (raw.bag ~= nil and raw.slot ~= nil)
               and ("b" .. tostring(raw.bag) .. "s" .. tostring(raw.slot))
               or ("idx" .. tostring(idx))
@@ -1687,7 +1709,7 @@ function BS.FindBestSet(input)
           local okWords = classifier.inspectItem(item.stats, "modeled")
           if okWords then
             item.isModeledWeapon = true
-            item.pricedVec = buildPricedVec(item.stats, pricedList, false)
+            item.pricedVec = buildPricedVec(item.stats, pricedList, false, false)
             item.bagKey = (raw.bag ~= nil and raw.slot ~= nil)
               and ("b" .. tostring(raw.bag) .. "s" .. tostring(raw.slot))
               or ("idx" .. tostring(idx))
@@ -1707,7 +1729,7 @@ function BS.FindBestSet(input)
           if item ~= nil and not item.secret and not item.unreadable and item.sup == nil then
             local okWords = classifier.inspectItem(item.stats, "armour")
             if okWords then
-              item.pricedVec = buildPricedVec(item.stats, pricedList, false)
+              item.pricedVec = buildPricedVec(item.stats, pricedList, false, isRetProfile)
               item.bagKey = (raw.bag ~= nil and raw.slot ~= nil)
                 and ("b" .. tostring(raw.bag) .. "s" .. tostring(raw.slot))
                 or ("idx" .. tostring(idx))

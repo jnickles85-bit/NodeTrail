@@ -79,11 +79,11 @@ PA.AXIS = "physicalDps"
 PA.FLOOR = 0.005
 local DOMINANCE_EPS = 1e-6
 
--- A7(d) Phase 0 + Phase 1A:
+-- A7(d) Phase 0 + Phase 1A + Phase 1B:
 --   * "off hand weapon": ONLY Hunter profiles (prof.ranged == true), as stat sticks.
 --   * "ranged": ONLY Hunter profiles (prof.ranged == true), Phase 1A modeled weapon.
---   * "main hand", "one-hand", "two-hand": Hunter stat-stick OR Phase 1A melee/cat
---     (prof.weapon1A == true). Ret Paladin (weapon1A ~= true) stays out of scope.
+--   * "main hand", "one-hand", "two-hand": Hunter stat-stick OR modeled melee/cat
+--     (prof.weapon1A == true, including Ret Paladin in Phase 1B).
 local PHASE1A_MELEE_WEAPON_SLOTS = {
   ["main hand"] = true, ["one-hand"] = true, ["two-hand"] = true,
 }

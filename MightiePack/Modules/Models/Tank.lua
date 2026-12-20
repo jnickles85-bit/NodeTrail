@@ -514,6 +514,20 @@ function T.ReadTotals(spec)
     if ok then hit = readOptional(v) end
   end
 
+  local weaponSpeed = nil
+  local spdFn = rawget(_G, "UnitAttackSpeed")
+  if type(spdFn) == "function" then
+    local ok, ms = pcall(spdFn, "player")
+    if ok then
+      if safeIsSecret(ms) then
+        secretField = secretField or "weaponSpeed"
+      else
+        local ws = readOptional(ms)
+        if ws ~= nil and ws > 0 then weaponSpeed = ws end
+      end
+    end
+  end
+
   if secretField ~= nil then
     T._lastReason = "secret:" .. secretField
     return nil
@@ -544,6 +558,7 @@ function T.ReadTotals(spec)
     spellPower = spellPower,
     bonusHealing = bonusHealing,
     hit = hit,
+    weaponSpeed = weaponSpeed,
   }
   T._cachedTank = snap
   return snap
@@ -582,10 +597,12 @@ end
 -- `ZERO_WARRIOR`, DRUID `ZERO_BEAR`); then the S5 unmeasured list; else nil.
 -- `am1` is the explicit shadow mode: with it false the classes are exactly
 -- today's (only PRICED_SHIELD / PRICED_BEAR).
--- A7(d) Phase 1A: Bear and Prot Warrior weapon slots have no survival channel
--- for WeaponDps / WeaponSpeed (declared zero under modeledWeapon mode; Paladin
--- has `prof.sof ~= nil` and stays refused until Phase 1B). WeaponSkill remains
--- refused everywhere.
+-- A7(d) Phase 1A/1B: Bear and Prot Warrior weapon slots have no survival
+-- channel for WeaponDps / WeaponSpeed (declared zero under modeledWeapon
+-- mode). Prot Paladin (`prof.sof ~= nil`) has no survival channel for
+-- WeaponDps (declared zero), while WeaponSpeed enters Seal of Fury swing
+-- cadence from T.SOF.minLevel (10+) and is declared zero below 10.
+-- WeaponSkill remains refused everywhere.
 local MODELED_WEAPON_ZERO = {
   WeaponDps = true,
   WeaponSpeed = true,
@@ -599,8 +616,16 @@ local function wordClass(word, prof, level, am1, unmeasured, modeledWeapon)
       if (level or 0) >= T.SOF.minLevel then return "priced" end
       return "zero"
     end
-    if modeledWeapon and prof.sof == nil and MODELED_WEAPON_ZERO[word] then
-      return "zero"
+    if modeledWeapon then
+      if prof.sof ~= nil then
+        if word == "WeaponDps" then return "zero" end
+        if word == "WeaponSpeed" then
+          if (level or 0) >= T.SOF.minLevel then return "priced" end
+          return "zero"
+        end
+      elseif MODELED_WEAPON_ZERO[word] then
+        return "zero"
+      end
     end
     if prof.zero ~= nil and prof.zero[word] then return "zero" end
     if unmeasured and prof.unmeasured ~= nil and prof.unmeasured[word] then
@@ -676,10 +701,10 @@ end
 local ZERO_DELTA = {
   dStamina = 0, dArmor = 0, dDefense = 0, dDodgePct = 0,
   dParryPct = 0, dBlockChancePct = 0, dBlock = 0, dAgi = 0, dStr = 0,
-  dSoFPerSwing = 0,
+  dSoFPerSwing = 0, dWeaponSpeed = 0,
 }
 
-local function buildCandDelta(cand, eq, soFActive)
+local function buildCandDelta(cand, eq, soFActive, modeledWeapon)
   local dSoFPerSwing = 0
   if soFActive then
     local dSoFSpell = delta(cand, eq, "SpellPower") + delta(cand, eq, "HolyPower")
@@ -697,6 +722,7 @@ local function buildCandDelta(cand, eq, soFActive)
     dAgi            = delta(cand, eq, "Agility"),
     dStr            = delta(cand, eq, "Strength"),
     dSoFPerSwing    = dSoFPerSwing,
+    dWeaponSpeed    = (soFActive and modeledWeapon) and delta(cand, eq, "WeaponSpeed") or 0,
   }
 end
 
@@ -809,7 +835,20 @@ local function computeOutput(tk, prof, ctx, d, p, mitFn)
     local uptime = p.soFUptime or S.uptime
     local perSwing = tk.soFPerSwing * baseScale + d.dSoFPerSwing * slopeScale
     if perSwing < 0 then perSwing = 0 end
-    local grantRate = S.swingsPerSec * rateScale * uptime
+    local grantRate
+    if tk.useWeaponSpeed == true and num(tk.weaponSpeed) and tk.weaponSpeed > 0 then
+      local speed = tk.weaponSpeed + (d.dWeaponSpeed or 0)
+      if not num(speed) or speed <= 0 then return nil end
+      local meleeMissCap = (ctx.key == "raid" and 8) or (ctx.key == "dungeon" and 6) or 5
+      local hitPct = num(tk.hit) and tk.hit or 0
+      local miss = meleeMissCap - hitPct
+      if miss < 0 then miss = 0 elseif miss > 100 then miss = 100 end
+      local landProb = (100 - miss) / 100
+      local swingsPerSec = landProb / speed
+      grantRate = swingsPerSec * rateScale * uptime
+    else
+      grantRate = S.swingsPerSec * rateScale * uptime
+    end
     local bossHitRate = 1 / bossInterval
     if grantRate > bossHitRate then grantRate = bossHitRate end
     local absorbDps = perSwing * grantRate
@@ -864,8 +903,8 @@ local function perturbations(tk, prof, d)
     out[#out + 1] = { name = "Agi->Dodge level extrapolation -30%", p = { agiDodgeScale = 1 - pt.levelScale } }
   end
   -- Seal of Fury perturbations (AM1, design §5.2): one at a time through the
-  -- same computeOutput path, when the pair moves a spell-power word.
-  if tk.soFActive and d.dSoFPerSwing ~= 0 then
+  -- same computeOutput path, when the pair moves a spell-power word or weapon speed.
+  if tk.soFActive and (d.dSoFPerSwing ~= 0 or (d.dWeaponSpeed or 0) ~= 0) then
     out[#out + 1] = { name = "SoF slope -50%", p = { soFSlopeScale = pt.soFSlopeLow } }
     out[#out + 1] = { name = "SoF slope +50%", p = { soFSlopeScale = pt.soFSlopeHigh } }
     out[#out + 1] = { name = "SoF swing rate x0.6", p = { soFRateScale = pt.soFRateLow } }
@@ -990,8 +1029,18 @@ end
 --- stat-deltas can be scored and band-evaluated directly.
 function T.prepareScorer(spec, totals, mode)
   local am1 = type(mode) == "table" and mode.am1 == true
+  local modeledWeapon = type(mode) == "table" and mode.modeledWeapon == true
   local prof, effTk, mitFn, ctxKey, ctx, why, cause = resolveTankSetup(spec, totals, am1)
   if prof == nil then return nil, why, cause end
+
+  if modeledWeapon and effTk.soFActive then
+    effTk.weaponSpeed = (type(mode.wornWeapon) == "table" and num(mode.wornWeapon.speed) and mode.wornWeapon.speed > 0)
+      and mode.wornWeapon.speed or effTk.weaponSpeed
+    if not num(effTk.weaponSpeed) or effTk.weaponSpeed <= 0 then
+      return nil, "tank totals are incomplete: weaponSpeed is required for Paladin modeled weapons", "incomplete_totals"
+    end
+    effTk.useWeaponSpeed = true
+  end
 
   local baseM, baseMeta = computeOutput(effTk, prof, ctx, ZERO_DELTA, nil, mitFn)
   if baseM == nil or not num(baseM) or baseM <= 0 then
@@ -1003,6 +1052,7 @@ function T.prepareScorer(spec, totals, mode)
   for w in pairs(pricedSet) do pricedWords[w] = true end
   if effTk.soFActive and prof.sof ~= nil then
     for w in pairs(prof.sof) do pricedWords[w] = true end
+    if modeledWeapon then pricedWords.WeaponSpeed = true end
   end
 
   local baseByPerturb = {}
@@ -1018,13 +1068,13 @@ function T.prepareScorer(spec, totals, mode)
 
   local function scoreDelta(netStatDelta)
     local net = type(netStatDelta) == "table" and netStatDelta or nil
-    local candD = net and buildCandDelta(net, nil, effTk.soFActive) or ZERO_DELTA
+    local candD = net and buildCandDelta(net, nil, effTk.soFActive, modeledWeapon) or ZERO_DELTA
     return computeOutput(effTk, prof, ctx, candD, nil, mitFn)
   end
 
   local function evaluateDelta(netStatDelta)
     local net = type(netStatDelta) == "table" and netStatDelta or nil
-    local candD = net and buildCandDelta(net, nil, effTk.soFActive) or ZERO_DELTA
+    local candD = net and buildCandDelta(net, nil, effTk.soFActive, modeledWeapon) or ZERO_DELTA
     local c0, cp = computeOutput(effTk, prof, ctx, candD, nil, mitFn)
     if c0 == nil then
       return nil, "the tank model could not produce a positive output", "no_output"
@@ -1100,7 +1150,15 @@ function T.judge(candStats, eqStats, spec, totals, mode)
   local pWhy, pCause, pIgnored = checkPair(cand, eq, prof, effTk.level, am1, unmeasured, modeledWeapon)
   if pWhy ~= nil then return nil, pWhy, pCause end
 
-  local candD = buildCandDelta(cand, eq, effTk.soFActive)
+  if modeledWeapon and effTk.soFActive then
+    effTk.weaponSpeed = (num(eq.WeaponSpeed) and eq.WeaponSpeed > 0) and eq.WeaponSpeed or effTk.weaponSpeed
+    if not num(effTk.weaponSpeed) or effTk.weaponSpeed <= 0 then
+      return nil, "tank totals are incomplete: weaponSpeed is required for Paladin modeled weapons", "incomplete_totals"
+    end
+    effTk.useWeaponSpeed = true
+  end
+
+  local candD = buildCandDelta(cand, eq, effTk.soFActive, modeledWeapon)
   local verdict = evaluateContext(effTk, prof, ctx, candD, ZERO_DELTA, mitFn)
   if verdict == nil then
     return nil, "the tank model could not produce a positive output", "no_output"
@@ -1167,7 +1225,7 @@ if type(pkg.WatchEvents) == "function" then
       "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED",
       "UPDATE_SHAPESHIFT_FORM",
     },
-    unitEvents = { "UNIT_STATS", "UNIT_MAXHEALTH" },
+    unitEvents = { "UNIT_STATS", "UNIT_MAXHEALTH", "UNIT_ATTACK_SPEED" },
     onLoaded = registerWithVerdict,
     onEvent = function()
       if not inCombat() then T._cachedTank = nil end

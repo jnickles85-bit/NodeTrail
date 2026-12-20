@@ -382,7 +382,7 @@ do
         "A. owns(" .. cls .. " " .. key .. ", " .. tostring(sl[1]) .. ") == " .. tostring(expect)
           .. " (got " .. tostring(got) .. ")")
     end
-    local wantMh = want and (cls == "WARRIOR" or cls == "DRUID")
+    local wantMh = want and (cls == "PALADIN" or cls == "WARRIOR" or cls == "DRUID")
     check(TA.owns(sp, "Main Hand") == wantMh,
       "A. owns(" .. cls .. " " .. key .. ", Main Hand) == " .. tostring(wantMh)
         .. " (got " .. tostring(TA.owns(sp, "Main Hand")) .. ")")
@@ -468,7 +468,7 @@ do
   check(tok == nil and clause == nil and det == nil and fb == nil,
     "A. decide declines a DRUID feral_cat spec (all nil)")
   tok, clause, det, fb = TA.decide({ Stamina = 15 }, { Stamina = 5 },
-    specFor("prot_defensive", "dungeon", 48), totalsAt(48), "Main Hand")
+    specFor("prot_defensive", "dungeon", 48), totalsAt(48), "Two-Hand")
   check(tok == nil and clause == nil and det == nil and fb == nil,
     "A. decide declines a weapon slot for an owned key (all nil)")
 end
@@ -522,8 +522,8 @@ do
         and a.upgrade == false and a.verdict == "Not an upgrade" and a.context == "dungeon"
         and type(a.survival) == "table" and type(a.threat) == "table",
       "B. detail.tankAuthority carries the authority record for " .. key)
-    -- Batch A (T-01..T-04) re-pin: Ring L49 threat -0.5% -> -0.3%.
-    check(clause == "net loss (survival -0.9% · threat -0.3%)",
+    -- Phase 1B re-pin: Hammer removed + Holy Strike normalized x2.4 rank curve + holy = true.
+    check(clause == "net loss (survival -0.9% · threat -0.4%)",
       "B. " .. key .. " ring L49 clause (got " .. tostring(clause) .. ")")
   end
 
@@ -720,11 +720,11 @@ do
       ["threat-first"] = same(tok, clause) }
   end
 
-  -- Batch A (T-01..T-04) re-pin: Paladin/Warrior Tank & Threat margins/clauses.
+  -- Phase 1B re-pin: Paladin threat margins shifted by Hammer removal & Holy Strike normalization/rank curve.
   -- row 1: survival positive, threat positive (BlockRating vs Str, leveling).
   row("row1 sPos+tPos (BlockRating vs Str, leveling)", BCR, STR6, "Shoulder", 48, "leveling", {
-    prot_defensive = all("UPGRADE", "survival +0.9% · damage/threat +4.2%"),
-    prot_offensive = all("UPGRADE", "survival +1.1% · damage/threat +4.2%"),
+    prot_defensive = all("UPGRADE", "survival +0.9% · damage/threat +5.3%"),
+    prot_offensive = all("UPGRADE", "survival +1.1% · damage/threat +5.3%"),
   })
   -- row 2: survival positive, threat neutral (Sta15 vs Sta5).
   row("row2 sPos+tNeu (Sta15 vs Sta5)", STA15, STA5, "Shoulder", 48, "dungeon", {
@@ -735,27 +735,27 @@ do
   -- threat-first veto.
   row("row3/5 sPos+tNeg (Sta15 vs SP20)", STA15, SP20, "Shoulder", 48, "dungeon", {
     prot_defensive = {
-      ["survival-first"] = same("UPGRADE", "survival +7.4% · costs threat (-1.7%)"),
-      ["balanced"] = same("NOT_UPGRADE", "better on survival (+7.4%), costs threat (-1.7%)"),
-      ["threat-first"] = same("NOT_UPGRADE", "better on survival (+7.4%), costs threat (-1.7%)"),
+      ["survival-first"] = same("UPGRADE", "survival +7.4% · costs threat (-2.0%)"),
+      ["balanced"] = same("NOT_UPGRADE", "better on survival (+7.4%), costs threat (-2.0%)"),
+      ["threat-first"] = same("NOT_UPGRADE", "better on survival (+7.4%), costs threat (-2.0%)"),
     },
     prot_offensive = {
-      ["survival-first"] = same("UPGRADE", "survival +7.4% · costs threat (-1.7%)"),
-      ["balanced"] = same("NOT_UPGRADE", "better on survival (+7.4%), costs threat (-1.7%)"),
-      ["threat-first"] = same("NOT_UPGRADE", "better on survival (+7.4%), costs threat (-1.7%)"),
+      ["survival-first"] = same("UPGRADE", "survival +7.4% · costs threat (-2.0%)"),
+      ["balanced"] = same("NOT_UPGRADE", "better on survival (+7.4%), costs threat (-2.0%)"),
+      ["threat-first"] = same("NOT_UPGRADE", "better on survival (+7.4%), costs threat (-2.0%)"),
     },
   })
   -- row 4: threat-first promotion (BlockRating vs Str, dungeon).
   row("row4 threat-first promotion (BlockRating vs Str)", BCR, STR6, "Shoulder", 48, "dungeon", {
     prot_defensive = {
-      ["survival-first"] = same("NOT_UPGRADE", "about even (survival +0.3% · threat +4.3%)"),
-      ["balanced"] = same("NOT_UPGRADE", "about even (survival +0.3% · threat +4.3%)"),
-      ["threat-first"] = same("UPGRADE", "threat +4.3% · survival about even (+0.3%)"),
+      ["survival-first"] = same("NOT_UPGRADE", "about even (survival +0.3% · threat +5.4%)"),
+      ["balanced"] = same("NOT_UPGRADE", "about even (survival +0.3% · threat +5.4%)"),
+      ["threat-first"] = same("UPGRADE", "threat +5.4% · survival about even (+0.3%)"),
     },
     prot_offensive = {
-      ["survival-first"] = same("NOT_UPGRADE", "about even (survival +0.4% · threat +4.3%)"),
-      ["balanced"] = same("NOT_UPGRADE", "about even (survival +0.4% · threat +4.3%)"),
-      ["threat-first"] = same("UPGRADE", "threat +4.3% · survival about even (+0.4%)"),
+      ["survival-first"] = same("NOT_UPGRADE", "about even (survival +0.4% · threat +5.4%)"),
+      ["balanced"] = same("NOT_UPGRADE", "about even (survival +0.4% · threat +5.4%)"),
+      ["threat-first"] = same("UPGRADE", "threat +5.4% · survival about even (+0.4%)"),
     },
   })
   -- row 6: threat-first — survival loss, threat gain (Hit10 vs Agi8).
@@ -773,13 +773,13 @@ do
   })
   -- row 7: survival loss (sNeg) — Def8 vs Sta10.
   row("row7 sNeg (Def8 vs Sta10)", DEF8, STA10, "Shoulder", 48, "dungeon", {
-    prot_defensive = all("NOT_UPGRADE", "net loss (survival -4.1% · threat +0.3%)"),
-    prot_offensive = all("NOT_UPGRADE", "net loss (survival -4.0% · threat +0.3%)"),
+    prot_defensive = all("NOT_UPGRADE", "net loss (survival -4.1% · threat +0.4%)"),
+    prot_offensive = all("NOT_UPGRADE", "net loss (survival -4.0% · threat +0.4%)"),
   })
   -- row 8: survival about even — Int5 vs plain is about even; Mantle real (sNeu+tNeg) is net loss.
   row("row8 net loss (Mantle real)", KHAN, PADS, "Shoulder", 48, "dungeon", {
-    prot_defensive = all("NOT_UPGRADE", "net loss (survival +0.0% · threat -0.3%)"),
-    prot_offensive = all("NOT_UPGRADE", "net loss (survival +0.1% · threat -0.3%)"),
+    prot_defensive = all("NOT_UPGRADE", "net loss (survival +0.0% · threat -0.5%)"),
+    prot_offensive = all("NOT_UPGRADE", "net loss (survival +0.1% · threat -0.5%)"),
   })
   row("row8 about even (Int5 vs plain)", INT5, PLAIN, "Shoulder", 48, "dungeon", {
     prot_defensive = {
@@ -804,27 +804,27 @@ do
       cand = KHAN, eq = PADS, slot = "Shoulder", lv = 48, ctx = "leveling",
       s = { prot = { -0.0126, 0.1808 }, prot_defensive = { -0.0409, 0.1626 },
             prot_offensive = { 0.0158, 0.1989 } },
-      t = { -0.3047, 0.0556 } },
+      t = { -0.4754, 0.0670 } },
     { label = "Mantle real, dungeon",
       cand = KHAN, eq = PADS, slot = "Shoulder", lv = 48, ctx = "dungeon",
       s = { prot = { 0.0422, 0.1482 }, prot_defensive = { 0.0034, 0.1333 },
             prot_offensive = { 0.0811, 0.1631 } },
-      t = { -0.2949, 0.0566 } },
+      t = { -0.4656, 0.0671 } },
     { label = "Cape pure-tank, dungeon",
       cand = PURE_CAPE, eq = PURE_CLOAK, slot = "Back", lv = 48, ctx = "dungeon",
       s = { prot = { -0.6990, 0.0733 }, prot_defensive = { -0.7234, 0.0730 },
             prot_offensive = { -0.6747, 0.0806 } },
-      t = { 0.1709, 0.0331 } },
+      t = { 0.1483, 0.0288 } },
     { label = "Sta15 vs SP20, dungeon",
       cand = STA15, eq = SP20, slot = "Shoulder", lv = 48, ctx = "dungeon",
       s = { prot = { 7.4176, 0.1560 }, prot_defensive = { 7.4489, 0.1404 },
             prot_offensive = { 7.3864, 0.1715 } },
-      t = { -1.6895, 0.1229 } },
+      t = { -2.0224, 0.1430 } },
     { label = "Ring L49, dungeon",
       cand = RING, eq = VANA, slot = "Finger", lv = 49, ctx = "dungeon",
       s = { prot = { -0.8750, 0.0356 }, prot_defensive = { -0.8810, 0.0321 },
             prot_offensive = { -0.8690, 0.0392 } },
-      t = { -0.3430, 0.0230 } },
+      t = { -0.3965, 0.0268 } },
   }
   local EPS = 0.0001
   for _, an in ipairs(ANCHORS) do
@@ -887,7 +887,7 @@ do
   check(bv == "UPGRADE" and br:find("^decided by Agility %[Protection %(Defensive%) %(chosen%)%]"),
     "E. prot_defensive Cape pure-tank base: the ladder UPGRADE " .. fmt(bv, br))
   check(baseCalls >= 1, "E. prot_defensive Cape pure-tank base: the 4-arg veto seam ran")
-  check(av == "NOT_UPGRADE" and ar == "net loss (survival -0.7% · threat +0.2%)",
+  check(av == "NOT_UPGRADE" and ar == "net loss (survival -0.7% · threat +0.1%)",
     "E. prot_defensive Cape pure-tank armed: the authority answer (" .. fmt(av, ar) .. ")")
   check(calls.arbitrate == 0 and calls.veto == 0,
     "E. prot_defensive Cape pure-tank armed: neither legacy seam ran (arb "
@@ -909,7 +909,7 @@ do
       and obr == "Dungeon tank survivability: under the band either way — pick the one you like.",
     "E. prot_offensive Cape pure-tank base: the 4-arg model TRADE_OFF " .. fmt(obv, obr))
   check(obase >= 1, "E. prot_offensive Cape pure-tank base: the 4-arg arbitrate seam ran")
-  check(oav == "NOT_UPGRADE" and oar == "net loss (survival -0.7% · threat +0.2%)",
+  check(oav == "NOT_UPGRADE" and oar == "net loss (survival -0.7% · threat +0.1%)",
     "E. prot_offensive Cape pure-tank armed: the authority answer (" .. fmt(oav, oar) .. ")")
   check(calls.arbitrate == 0 and calls.veto == 0,
     "E. prot_offensive Cape pure-tank armed: neither legacy seam ran")
@@ -1149,14 +1149,14 @@ do
   -- Sta15 vs SP20 across the three postures for both keys.
   local EXPECT = {
     prot_defensive = {
-      ["survival-first"] = { "UPGRADE", "survival +7.4% · costs threat (-1.7%)" },
-      ["balanced"] = { "NOT_UPGRADE", "better on survival (+7.4%), costs threat (-1.7%)" },
-      ["threat-first"] = { "NOT_UPGRADE", "better on survival (+7.4%), costs threat (-1.7%)" },
+      ["survival-first"] = { "UPGRADE", "survival +7.4% · costs threat (-2.0%)" },
+      ["balanced"] = { "NOT_UPGRADE", "better on survival (+7.4%), costs threat (-2.0%)" },
+      ["threat-first"] = { "NOT_UPGRADE", "better on survival (+7.4%), costs threat (-2.0%)" },
     },
     prot_offensive = {
-      ["survival-first"] = { "UPGRADE", "survival +7.4% · costs threat (-1.7%)" },
-      ["balanced"] = { "NOT_UPGRADE", "better on survival (+7.4%), costs threat (-1.7%)" },
-      ["threat-first"] = { "NOT_UPGRADE", "better on survival (+7.4%), costs threat (-1.7%)" },
+      ["survival-first"] = { "UPGRADE", "survival +7.4% · costs threat (-2.0%)" },
+      ["balanced"] = { "NOT_UPGRADE", "better on survival (+7.4%), costs threat (-2.0%)" },
+      ["threat-first"] = { "NOT_UPGRADE", "better on survival (+7.4%), costs threat (-2.0%)" },
     },
   }
   for _, key in ipairs({ "prot_defensive", "prot_offensive" }) do
@@ -1320,7 +1320,7 @@ do
   for _, key in ipairs({ "prot_defensive", "prot_offensive" }) do
     local tok, clause = TA.decide(V.statTable(RING, "candidate"), V.statTable(VANA, "worn"),
       specFor(key, "dungeon", 49, "balanced"), totalsAt(49), "Finger")
-    check(tok == "NOT_UPGRADE" and clause == "net loss (survival -0.9% · threat -0.3%)",
+    check(tok == "NOT_UPGRADE" and clause == "net loss (survival -0.9% · threat -0.4%)",
       "I. " .. key .. ": decide() answers with StatForge.Weights absent (" .. fmt(tok, clause) .. ")")
   end
   if type(store) == "table" then store.Weights = savedTables end
@@ -1612,11 +1612,11 @@ do
   end
 
   -- A1 — Mantle real, dungeon, prot_defensive: ladder UPGRADE -> authority
-  -- NOT_UPGRADE, net loss (+0.0% / -0.3%).
+  -- NOT_UPGRADE, net loss (+0.0% / -0.5%).
   do
     local r = res("prot_defensive", "L48 Mantle real (Int)", "dungeon")
     check(r.before == "UPGRADE" and r.token == "NOT_UPGRADE"
-        and r.reason == "net loss (survival +0.0% · threat -0.3%)",
+        and r.reason == "net loss (survival +0.0% · threat -0.5%)",
       "J. A1: prot_defensive Mantle real dungeon UPGRADE -> NOT_UPGRADE | net loss (got "
         .. fmt(r.token, r.reason) .. ")")
     local a = r.detail and r.detail.tankAuthority
@@ -1628,7 +1628,7 @@ do
   do
     local r = res("prot_defensive", "L48 Cape pure-tank", "dungeon")
     check(r.before == "UPGRADE" and r.token == "NOT_UPGRADE"
-        and r.reason == "net loss (survival -0.7% · threat +0.2%)",
+        and r.reason == "net loss (survival -0.7% · threat +0.1%)",
       "J. A2: prot_defensive Cape pure-tank dungeon UPGRADE -> NOT_UPGRADE | net loss (got "
         .. fmt(r.token, r.reason) .. ")")
   end
@@ -1636,42 +1636,42 @@ do
   do
     local r = res("prot_defensive", "L48 Mantle real (Int)", "leveling")
     check(r.before == "TRADE_OFF" and r.token == "NOT_UPGRADE"
-        and r.reason == "net loss (survival -0.0% · damage/threat -0.3%)",
+        and r.reason == "net loss (survival -0.0% · damage/threat -0.5%)",
       "J. A3: prot_defensive Mantle real leveling TRADE_OFF -> NOT_UPGRADE (got " .. fmt(r.token, r.reason) .. ")")
   end
   -- A4 — Cape pure-tank, leveling, prot_defensive.
   do
     local r = res("prot_defensive", "L48 Cape pure-tank", "leveling")
     check(r.before == "TRADE_OFF" and r.token == "NOT_UPGRADE"
-        and r.reason == "net loss (survival -0.7% · damage/threat +0.2%)",
+        and r.reason == "net loss (survival -0.7% · damage/threat +0.1%)",
       "J. A4: prot_defensive Cape pure-tank leveling TRADE_OFF -> NOT_UPGRADE (got " .. fmt(r.token, r.reason) .. ")")
   end
   -- A5 — Sta15 vs SP20, dungeon, prot_defensive, balanced.
   do
     local r = res("prot_defensive", "Sta15 vs SP20", "dungeon")
     check(r.before == "TRADE_OFF" and r.token == "NOT_UPGRADE"
-        and r.reason == "better on survival (+7.4%), costs threat (-1.7%)",
+        and r.reason == "better on survival (+7.4%), costs threat (-2.0%)",
       "J. A5: prot_defensive Sta15 vs SP20 balanced (got " .. fmt(r.token, r.reason) .. ")")
   end
   -- B1 — Mantle real, dungeon, prot_offensive.
   do
     local r = res("prot_offensive", "L48 Mantle real (Int)", "dungeon")
     check(r.before == "TRADE_OFF" and r.token == "NOT_UPGRADE"
-        and r.reason == "net loss (survival +0.1% · threat -0.3%)",
+        and r.reason == "net loss (survival +0.1% · threat -0.5%)",
       "J. B1: prot_offensive Mantle real dungeon TRADE_OFF -> NOT_UPGRADE (got " .. fmt(r.token, r.reason) .. ")")
   end
   -- B2 — Cape pure-tank, dungeon, prot_offensive.
   do
     local r = res("prot_offensive", "L48 Cape pure-tank", "dungeon")
     check(r.before == "TRADE_OFF" and r.token == "NOT_UPGRADE"
-        and r.reason == "net loss (survival -0.7% · threat +0.2%)",
+        and r.reason == "net loss (survival -0.7% · threat +0.1%)",
       "J. B2: prot_offensive Cape pure-tank dungeon (got " .. fmt(r.token, r.reason) .. ")")
   end
   -- B3 — Ring L49, dungeon: the same line the S2 card pinned for prot.
   for _, key in ipairs({ "prot_defensive", "prot_offensive" }) do
     local r = res(key, "Ring L49", "dungeon")
     check(r.before == "TRADE_OFF" and r.token == "NOT_UPGRADE"
-        and r.reason == "net loss (survival -0.9% · threat -0.3%)",
+        and r.reason == "net loss (survival -0.9% · threat -0.4%)",
       "J. B3: " .. key .. " Ring L49 dungeon TRADE_OFF -> NOT_UPGRADE (got " .. fmt(r.token, r.reason) .. ")")
     check(r.detail and r.detail.arbitration == nil,
       "J. B3: " .. key .. " Ring L49: no arbitration table")
@@ -1682,7 +1682,7 @@ do
   do
     local r = res("prot_offensive", "Sta15 vs SP20", "dungeon")
     check(r.before == "NOT_UPGRADE" and r.token == "NOT_UPGRADE"
-        and r.reason == "better on survival (+7.4%), costs threat (-1.7%)",
+        and r.reason == "better on survival (+7.4%), costs threat (-2.0%)",
       "J. B4: prot_offensive Sta15 vs SP20 balanced: NOT_UPGRADE | better on survival (got "
         .. fmt(r.token, r.reason) .. ")")
   end
@@ -1856,11 +1856,11 @@ do
   -- Fury prices spell power on the survival side and the paladin sheet prices
   -- it on the threat side; a warrior's spell power is a declared zero).
   local COLLIDE_ROWS = {
-    { "prot", "better on survival (+7.4%), costs threat (-1.7%)", "UPGRADE",
+    { "prot", "better on survival (+7.4%), costs threat (-2.0%)", "UPGRADE",
       "survival +7.7% · threat +0.0% (about even)" },
-    { "prot_defensive", "better on survival (+7.4%), costs threat (-1.7%)", "UPGRADE",
+    { "prot_defensive", "better on survival (+7.4%), costs threat (-2.0%)", "UPGRADE",
       "survival +7.7% · threat +0.0% (about even)" },
-    { "prot_offensive", "better on survival (+7.4%), costs threat (-1.7%)", "UPGRADE",
+    { "prot_offensive", "better on survival (+7.4%), costs threat (-2.0%)", "UPGRADE",
       "survival +7.7% · threat +0.0% (about even)" },
   }
   for _, r in ipairs(COLLIDE_ROWS) do
@@ -1894,8 +1894,8 @@ do
     check(wtok == "NOT_UPGRADE" and wclause == "about even (survival +0.0% · damage/threat +0.0%)",
       "K. collision prot_defensive WARRIOR Intellect pair: threat +0.0%, no tail (got " .. fmt(wtok, wclause) .. ")")
     check(type(pa) == "table" and type(wa) == "table"
-        and near(pa.threat.margin * 100, 0.0231, 0.0001) and wa.threat.margin == 0,
-      "K. collision prot_defensive: paladin threat margin 0.0231%, warrior 0.0000% (got "
+        and near(pa.threat.margin * 100, 0.0276, 0.0001) and wa.threat.margin == 0,
+      "K. collision prot_defensive: paladin threat margin 0.0276%, warrior 0.0000% (got "
         .. string.format("%.6f / %.6f", (pa and pa.threat.margin or -1) * 100, (wa and wa.threat.margin or -1) * 100) .. ")")
   end
   -- Cross-class key leak: PALADIN and WARRIOR never own the bear keys, and the

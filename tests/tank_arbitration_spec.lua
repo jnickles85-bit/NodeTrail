@@ -183,8 +183,8 @@ do
   check(vThreat == "NOT_UPGRADE",
     "B3. Prot Paladin +24 SP vs +10 Def is NOT_UPGRADE under the Tank authority (got "
       .. tostring(vThreat) .. ": " .. tostring(rThreat) .. ")")
-  -- Batch A (T-01..T-04) re-pin: survival -1.4% · threat +1.4% (Healing->0, Dec 18-19 slopes, no crit double-count, HS weaponM).
-  check(rThreat == "net loss (survival -1.4% · threat +1.4%)",
+  -- Phase 1B re-pin (Hammer removal + Holy Strike 2.4x normalization / rank curve / holy = true): survival -1.4% · threat +1.7%.
+  check(rThreat == "net loss (survival -1.4% · threat +1.7%)",
     "B3. the reason is the posture gate's clause (got " .. tostring(rThreat) .. ")")
   check(type(dThreat) == "table" and type(dThreat.tankAuthority) == "table"
       and dThreat.tankAuthority.posture == "balanced"
