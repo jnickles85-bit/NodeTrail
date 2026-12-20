@@ -602,13 +602,21 @@ end
 -- mode). Prot Paladin (`prof.sof ~= nil`) has no survival channel for
 -- WeaponDps (declared zero), while WeaponSpeed enters Seal of Fury swing
 -- cadence from T.SOF.minLevel (10+) and is declared zero below 10.
--- WeaponSkill remains refused everywhere.
+-- A7(d) Phase 4: Prot Warrior ranged stat sticks (thrown / bow / gun /
+-- crossbow) have no survival channel for WeaponDps / RangedDps / WeaponSpeed
+-- (declared zero under rangedStatStick mode, mutually exclusive with
+-- modeledWeapon). WeaponSkill remains refused everywhere.
 local MODELED_WEAPON_ZERO = {
   WeaponDps = true,
   WeaponSpeed = true,
 }
+local RANGED_STAT_STICK_ZERO = {
+  WeaponDps = true,
+  RangedDps = true,
+  WeaponSpeed = true,
+}
 
-local function wordClass(word, prof, level, am1, unmeasured, modeledWeapon)
+local function wordClass(word, prof, level, am1, unmeasured, modeledWeapon, rangedStatStick)
   local pricedSet = prof.canBlock and PRICED_SHIELD or PRICED_BEAR
   if pricedSet[word] then return "priced" end
   if am1 then
@@ -616,7 +624,11 @@ local function wordClass(word, prof, level, am1, unmeasured, modeledWeapon)
       if (level or 0) >= T.SOF.minLevel then return "priced" end
       return "zero"
     end
-    if modeledWeapon then
+    if rangedStatStick then
+      if prof.zero == ZERO_WARRIOR and RANGED_STAT_STICK_ZERO[word] then
+        return "zero"
+      end
+    elseif modeledWeapon then
       if prof.sof ~= nil then
         if word == "WeaponDps" then return "zero" end
         if word == "WeaponSpeed" then
@@ -644,8 +656,9 @@ function T.wordClass(word, spec, level, mode)
   local lv = num(level) and level or (type(spec) == "table" and num(spec.level) and spec.level or nil)
   local am1 = type(mode) == "table" and mode.am1 == true
   local unm = type(mode) == "table" and mode.unmeasured == true
-  local mw = type(mode) == "table" and mode.modeledWeapon == true
-  return wordClass(word, prof, lv, am1, unm, mw)
+  local rangedStatStick = type(mode) == "table" and (mode.rangedStatStick == true or mode.thrownStatStick == true)
+  local mw = type(mode) == "table" and mode.modeledWeapon == true and not rangedStatStick
+  return wordClass(word, prof, lv, am1, unm, mw, rangedStatStick)
 end
 
 -- Canonical print order for the ignored list: Tank.UNMEASURED_ORDER, an
@@ -658,7 +671,7 @@ local function unmeasuredLess(a, b)
   return ia < ib
 end
 
-local function checkPair(cand, eq, prof, level, am1, unmeasured, modeledWeapon)
+local function checkPair(cand, eq, prof, level, am1, unmeasured, modeledWeapon, rangedStatStick)
   local moved, unpriced = false, nil
   local ignored, seenIgnored = {}, {}
   local seen = {}
@@ -670,7 +683,7 @@ local function checkPair(cand, eq, prof, level, am1, unmeasured, modeledWeapon)
         local ev = num(eq[word]) and eq[word] or 0
         if cv ~= ev then
           moved = true
-          local cls = wordClass(word, prof, level, am1, unmeasured, modeledWeapon)
+          local cls = wordClass(word, prof, level, am1, unmeasured, modeledWeapon, rangedStatStick)
           if cls == nil then
             unpriced = unpriced or word          -- refused only
           elseif cls == "unmeasured" and not seenIgnored[word] then
@@ -1029,7 +1042,8 @@ end
 --- stat-deltas can be scored and band-evaluated directly.
 function T.prepareScorer(spec, totals, mode)
   local am1 = type(mode) == "table" and mode.am1 == true
-  local modeledWeapon = type(mode) == "table" and mode.modeledWeapon == true
+  local rangedStatStick = type(mode) == "table" and (mode.rangedStatStick == true or mode.thrownStatStick == true)
+  local modeledWeapon = type(mode) == "table" and mode.modeledWeapon == true and not rangedStatStick
   local prof, effTk, mitFn, ctxKey, ctx, why, cause = resolveTankSetup(spec, totals, am1)
   if prof == nil then return nil, why, cause end
 
@@ -1140,14 +1154,15 @@ end
 function T.judge(candStats, eqStats, spec, totals, mode)
   local am1 = type(mode) == "table" and mode.am1 == true
   local unmeasured = type(mode) == "table" and mode.unmeasured == true
-  local modeledWeapon = type(mode) == "table" and mode.modeledWeapon == true
+  local rangedStatStick = type(mode) == "table" and (mode.rangedStatStick == true or mode.thrownStatStick == true)
+  local modeledWeapon = type(mode) == "table" and mode.modeledWeapon == true and not rangedStatStick
   local prof, effTk, mitFn, ctxKey, ctx, why, cause = resolveTankSetup(spec, totals, am1)
   if prof == nil then return nil, why, cause end
 
   local cand = type(candStats) == "table" and candStats or {}
   local eq   = type(eqStats)   == "table" and eqStats   or {}
 
-  local pWhy, pCause, pIgnored = checkPair(cand, eq, prof, effTk.level, am1, unmeasured, modeledWeapon)
+  local pWhy, pCause, pIgnored = checkPair(cand, eq, prof, effTk.level, am1, unmeasured, modeledWeapon, rangedStatStick)
   if pWhy ~= nil then return nil, pWhy, pCause end
 
   if modeledWeapon and effTk.soFActive then

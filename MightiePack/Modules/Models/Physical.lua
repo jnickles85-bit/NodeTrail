@@ -207,10 +207,11 @@ local STAT_STICK_WEAPON_WORDS = {
   WeaponSpeed = true,
 }
 
--- A7(d) Phase 3: thrown stat-stick words zeroed ONLY for Warrior (arms/fury)
--- and Rogue profiles on thrown slots. WeaponSkill and WandDps stay REFUSED.
-local THROWN_STAT_STICK_WORDS = { WeaponDps = true, RangedDps = true, WeaponSpeed = true }
-local THROWN_STAT_STICK_PROFILES = { arms = true, fury = true, rogue = true }
+-- A7(d) Phase 3 + Phase 4: slot-18 ranged stat-stick words (thrown, bow, gun,
+-- crossbow) zeroed ONLY for Warrior (arms/fury) and Rogue profiles. WeaponSkill
+-- and WandDps stay REFUSED.
+local RANGED_STAT_STICK_WORDS = { WeaponDps = true, RangedDps = true, WeaponSpeed = true }
+local RANGED_STAT_STICK_PROFILES = { arms = true, fury = true, rogue = true }
 
 -- A7(d) Phase 1B: Holy/Spell Power words priced ONLY for Retribution Paladin
 -- modeled weapons (feeds SoR + JoR SP terms).
@@ -679,7 +680,7 @@ end
 local function wordPricedForMode(word, prof, mode)
   if type(mode) == "table" and mode.unmeasured == true then
     if P.WEAPON_WORDS[word] then
-      if mode.thrownStatStick == true then
+      if mode.thrownStatStick == true or mode.rangedStatStick == true then
         return false
       end
       if mode.modeledWeapon == true and type(prof) == "table" and prof.weapon1A == true and mode.statStick ~= true then
@@ -700,7 +701,8 @@ local function wordPricedForMode(word, prof, mode)
       return false
     end
     if mode.modeledWeapon == true and type(prof) == "table" and prof.weaponProfile == "ret"
-      and mode.statStick ~= true and mode.weaponSlot ~= "oh" and RET_SP_WORDS[word] then
+      and mode.statStick ~= true and mode.thrownStatStick ~= true and mode.rangedStatStick ~= true
+      and mode.weaponSlot ~= "oh" and RET_SP_WORDS[word] then
       return true
     end
   end
@@ -720,8 +722,9 @@ function P.wordClass(word, prof, mode)
     if mode.statStick == true and prof.ranged == true and STAT_STICK_WEAPON_WORDS[word] then
       return "zero"
     end
-    if mode.thrownStatStick == true and THROWN_STAT_STICK_PROFILES[prof.weaponProfile]
-      and THROWN_STAT_STICK_WORDS[word] then
+    if (mode.thrownStatStick == true or mode.rangedStatStick == true)
+      and RANGED_STAT_STICK_PROFILES[prof.weaponProfile]
+      and RANGED_STAT_STICK_WORDS[word] then
       return "zero"
     end
     if mode.modeledWeapon == true and prof.weapon1A == true and prof.feral == true
@@ -1200,7 +1203,8 @@ local function buildCandDelta(cand, eq, prof, mode)
   local dWeaponSpeed = 0
   local dOhWeaponDps = 0
   local dOhWeaponSpeed = 0
-  local isStatStick = type(mode) == "table" and (mode.statStick == true or mode.thrownStatStick == true)
+  local isStatStick = type(mode) == "table"
+    and (mode.statStick == true or mode.thrownStatStick == true or mode.rangedStatStick == true)
   local isOhMode = type(mode) == "table" and mode.modeledWeapon == true
     and mode.weaponSlot == "oh" and prof.canDW == true
   if isOhMode then
@@ -1244,7 +1248,9 @@ end
 
 local function buildWeaponCtx(prof, effPhys, mode, eq)
   if type(mode) ~= "table" or mode.modeledWeapon ~= true
-    or prof.weapon1A ~= true or mode.statStick == true or prof.feral == true then
+    or prof.weapon1A ~= true or mode.statStick == true
+    or mode.thrownStatStick == true or mode.rangedStatStick == true
+    or prof.feral == true then
     return nil, nil, nil
   end
   if mode.weaponSlot == "oh" then
@@ -1334,7 +1340,8 @@ function P.prepareScorer(spec, totals, mode)
       refSpeed = mode.baseWeaponCfg.mhSpeed,
     }
   else
-    if type(mode) == "table" and mode.modeledWeapon == true and prof.weapon1A == true and mode.statStick ~= true then
+    if type(mode) == "table" and mode.modeledWeapon == true and prof.weapon1A == true
+      and mode.statStick ~= true and mode.thrownStatStick ~= true and mode.rangedStatStick ~= true then
       if type(mode.wornWeapon) == "table" then
         if mode.weaponSlot == "oh" then
           if num(mode.wornWeapon.dps) and mode.wornWeapon.dps > 0 then
@@ -1382,7 +1389,8 @@ function P.prepareScorer(spec, totals, mode)
       end
     end
   elseif type(mode) == "table" and mode.modeledWeapon == true and prof.weaponProfile == "ret"
-    and mode.statStick ~= true and mode.weaponSlot ~= "oh" then
+    and mode.statStick ~= true and mode.thrownStatStick ~= true and mode.rangedStatStick ~= true
+    and mode.weaponSlot ~= "oh" then
     pricedWords.WeaponDps = true
     pricedWords.WeaponSpeed = true
     for w in pairs(RET_SP_WORDS) do
@@ -1486,7 +1494,8 @@ function P.judge(candStats, eqStats, spec, totals, mode)
   local ignored = pIgnored or {}
 
   if type(mode) == "table" and mode.modeledWeapon == true and prof.weapon1A == true
-    and mode.statStick ~= true and mode.weaponSlot ~= "oh" then
+    and mode.statStick ~= true and mode.thrownStatStick ~= true and mode.rangedStatStick ~= true
+    and mode.weaponSlot ~= "oh" then
     local eqDps = num(eq.WeaponDps) and eq.WeaponDps or nil
     if prof.ranged and not (eqDps and eqDps > 0) then
       eqDps = num(eq.RangedDps) and eq.RangedDps or nil
