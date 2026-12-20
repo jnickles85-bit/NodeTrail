@@ -582,12 +582,24 @@ end
 -- `ZERO_WARRIOR`, DRUID `ZERO_BEAR`); then the S5 unmeasured list; else nil.
 -- `am1` is the explicit shadow mode: with it false the classes are exactly
 -- today's (only PRICED_SHIELD / PRICED_BEAR).
-local function wordClass(word, prof, level, am1, unmeasured)
+-- A7(d) Phase 1A: Bear and Prot Warrior weapon slots have no survival channel
+-- for WeaponDps / WeaponSpeed (declared zero under modeledWeapon mode; Paladin
+-- has `prof.sof ~= nil` and stays refused until Phase 1B). WeaponSkill remains
+-- refused everywhere.
+local MODELED_WEAPON_ZERO = {
+  WeaponDps = true,
+  WeaponSpeed = true,
+}
+
+local function wordClass(word, prof, level, am1, unmeasured, modeledWeapon)
   local pricedSet = prof.canBlock and PRICED_SHIELD or PRICED_BEAR
   if pricedSet[word] then return "priced" end
   if am1 then
     if prof.sof ~= nil and prof.sof[word] then
       if (level or 0) >= T.SOF.minLevel then return "priced" end
+      return "zero"
+    end
+    if modeledWeapon and prof.sof == nil and MODELED_WEAPON_ZERO[word] then
       return "zero"
     end
     if prof.zero ~= nil and prof.zero[word] then return "zero" end
@@ -607,7 +619,8 @@ function T.wordClass(word, spec, level, mode)
   local lv = num(level) and level or (type(spec) == "table" and num(spec.level) and spec.level or nil)
   local am1 = type(mode) == "table" and mode.am1 == true
   local unm = type(mode) == "table" and mode.unmeasured == true
-  return wordClass(word, prof, lv, am1, unm)
+  local mw = type(mode) == "table" and mode.modeledWeapon == true
+  return wordClass(word, prof, lv, am1, unm, mw)
 end
 
 -- Canonical print order for the ignored list: Tank.UNMEASURED_ORDER, an
@@ -620,7 +633,7 @@ local function unmeasuredLess(a, b)
   return ia < ib
 end
 
-local function checkPair(cand, eq, prof, level, am1, unmeasured)
+local function checkPair(cand, eq, prof, level, am1, unmeasured, modeledWeapon)
   local moved, unpriced = false, nil
   local ignored, seenIgnored = {}, {}
   local seen = {}
@@ -632,7 +645,7 @@ local function checkPair(cand, eq, prof, level, am1, unmeasured)
         local ev = num(eq[word]) and eq[word] or 0
         if cv ~= ev then
           moved = true
-          local cls = wordClass(word, prof, level, am1, unmeasured)
+          local cls = wordClass(word, prof, level, am1, unmeasured, modeledWeapon)
           if cls == nil then
             unpriced = unpriced or word          -- refused only
           elseif cls == "unmeasured" and not seenIgnored[word] then
@@ -1077,13 +1090,14 @@ end
 function T.judge(candStats, eqStats, spec, totals, mode)
   local am1 = type(mode) == "table" and mode.am1 == true
   local unmeasured = type(mode) == "table" and mode.unmeasured == true
+  local modeledWeapon = type(mode) == "table" and mode.modeledWeapon == true
   local prof, effTk, mitFn, ctxKey, ctx, why, cause = resolveTankSetup(spec, totals, am1)
   if prof == nil then return nil, why, cause end
 
   local cand = type(candStats) == "table" and candStats or {}
   local eq   = type(eqStats)   == "table" and eqStats   or {}
 
-  local pWhy, pCause, pIgnored = checkPair(cand, eq, prof, effTk.level, am1, unmeasured)
+  local pWhy, pCause, pIgnored = checkPair(cand, eq, prof, effTk.level, am1, unmeasured, modeledWeapon)
   if pWhy ~= nil then return nil, pWhy, pCause end
 
   local candD = buildCandDelta(cand, eq, effTk.soFActive)

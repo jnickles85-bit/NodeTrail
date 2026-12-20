@@ -752,17 +752,17 @@ do
   v, why, cause = T.judge({ Strength = 5 }, {}, spec48, goodTotals)
   check(type(v) == "table", "F. the real warrior sheet is restored and judges again")
 
-  -- TankAuthority's two Threat.wordClass call sites pass spec (source pins).
+  -- TankAuthority's two Threat.wordClass call sites pass spec and threatMode (source pins).
   local f = assert(io.open(MODELS .. "TankAuthority.lua", "r"))
   local taSrc = f:read("*a")
   f:close()
-  local _, specCalls = taSrc:gsub("pcall%(Threat%.wordClass, word, level, spec%)", "")
-  check(specCalls == 2, "F. TankAuthority passes spec at both Threat.wordClass call sites (got "
+  local _, specCalls = taSrc:gsub("pcall%(Threat%.wordClass, word, level, spec, threatMode%)", "")
+  check(specCalls == 2, "F. TankAuthority passes spec and threatMode at both Threat.wordClass call sites (got "
     .. specCalls .. ")")
-  check(taSrc:find("dropThreatPriced(Threat, list, level, spec)", 1, true) ~= nil,
-    "F. dropThreatPriced signature gains spec")
-  check(taSrc:find("dropThreatPriced(Threat, s.ignored, level, spec)", 1, true) ~= nil,
-    "F. dropThreatPriced call site passes spec")
+  check(taSrc:find("dropThreatPriced(Threat, list, level, spec, threatMode)", 1, true) ~= nil,
+    "F. dropThreatPriced signature gains spec and threatMode")
+  check(taSrc:find("dropThreatPriced(Threat, s.ignored, level, spec, threatMode)", 1, true) ~= nil,
+    "F. dropThreatPriced call site passes spec and threatMode")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════

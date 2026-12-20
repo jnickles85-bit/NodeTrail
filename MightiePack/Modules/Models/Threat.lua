@@ -984,9 +984,13 @@ T.WARRIOR_PRICED_ORDER = WARRIOR_PRICED_ORDER
 T.WARRIOR_ZERO_ORDER = WARRIOR_ZERO_ORDER
 T.WARRIOR_REFUSED_ORDER = WARRIOR_REFUSED_ORDER
 
-local function warriorWordClass(word)
+local function warriorWordClass(word, mode)
   if type(word) ~= "string" then return nil end
   if WARRIOR_PRICED_WORDS[word] then return "priced" end
+  if type(mode) == "table" and mode.modeledWeapon == true
+    and (word == "WeaponDps" or word == "WeaponSpeed") then
+    return "priced"
+  end
   if WARRIOR_ZERO_WORDS[word] then return "zero" end
   if WARRIOR_REFUSED_WORDS[word] then return "refused" end
   return "refused" -- unknown word: fail closed, never a silent zero
@@ -996,7 +1000,8 @@ local function warriorDelta(cand, eq, word)
   return (num(cand[word]) and cand[word] or 0) - (num(eq[word]) and eq[word] or 0)
 end
 
-local function buildWarriorDelta(cand, eq)
+local function buildWarriorDelta(cand, eq, mode)
+  local mw = type(mode) == "table" and mode.modeledWeapon == true
   return {
     dStr = warriorDelta(cand, eq, "Strength"),
     dAgi = warriorDelta(cand, eq, "Agility"),
@@ -1005,13 +1010,16 @@ local function buildWarriorDelta(cand, eq)
     dCritRating = warriorDelta(cand, eq, "Crit"),
     dExp = warriorDelta(cand, eq, "Expertise"),
     dBV = warriorDelta(cand, eq, "Block"),
+    dWeaponDps = mw and warriorDelta(cand, eq, "WeaponDps") or 0,
+    dWeaponSpeed = mw and warriorDelta(cand, eq, "WeaponSpeed") or 0,
   }
 end
 local ZERO_WARRIOR_DELTA = {
   dStr = 0, dAgi = 0, dAP = 0, dHitRating = 0, dCritRating = 0, dExp = 0, dBV = 0,
+  dWeaponDps = 0, dWeaponSpeed = 0,
 }
 
-local function checkWarriorPair(cand, eq, top, spec)
+local function checkWarriorPair(cand, eq, top, spec, mode)
   local moved, pricedMove, unpriced = false, false, nil
   local seen = {}
   for _, side in ipairs({ cand, eq }) do
@@ -1022,7 +1030,7 @@ local function checkWarriorPair(cand, eq, top, spec)
         local ev = num(eq[word]) and eq[word] or 0
         if cv ~= ev then
           moved = true
-          local cls = warriorWordClass(word)
+          local cls = warriorWordClass(word, mode)
           if cls == "priced" then
             pricedMove = true
           elseif cls == "refused" then
@@ -1048,7 +1056,8 @@ local function computeWarriorThreat(snap, sheet, ctx, d, p)
   d = d or ZERO_WARRIOR_DELTA
   local tal = sheet.talentProfile or {}
   local top = sheet.top
-  local speed = snap.weaponSpeed or sheet.reference.weaponSpeed
+  local baseSpeed = snap.weaponSpeed or sheet.reference.weaponSpeed
+  local speed = (num(baseSpeed) and baseSpeed or 0) + (d.dWeaponSpeed or 0)
   if not num(speed) or speed <= 0 then return nil end
 
   local stance = p.stance or sheet.stanceMult or T.WARRIOR_STANCE_MULT
@@ -1067,8 +1076,9 @@ local function computeWarriorThreat(snap, sheet, ctx, d, p)
   local ap = (snap.attackPower or (2 * (snap.strength or 0)))
     + 2 * (d.dStr or 0) + (d.dAP or 0)
   if ap < 0 then ap = 0 end
-  local mainDPS = (snap.weaponDps or sheet.reference.weaponDps or 0)
-    + (ap / 14) * (p.apWeight or 1.0)
+  local wdps = (snap.weaponDps or sheet.reference.weaponDps or 0) + (d.dWeaponDps or 0)
+  if not num(wdps) or wdps <= 0 then return nil end
+  local mainDPS = wdps + (ap / 14) * (p.apWeight or 1.0)
   local swing = mainDPS * speed
 
   local crit = (snap.crit or 0) + ((d.dCritRating or 0) / T.CRIT_RATING_PER_PCT)
@@ -1106,8 +1116,9 @@ local function computeWarriorThreat(snap, sheet, ctx, d, p)
   if whiteCritCap < 0 then whiteCritCap = 0 end
   local whiteCrit = crit < whiteCritCap and crit or whiteCritCap
 
+  local hsCap = p.hsRateCap or T.WARRIOR_HS_RATE_CAP
   local hsRate = 1 / speed
-  if hsRate > T.WARRIOR_HS_RATE_CAP then hsRate = T.WARRIOR_HS_RATE_CAP end
+  if hsRate > hsCap then hsRate = hsCap end
 
   local total, terms = 0, {}
   for _, a in ipairs(sheet.abilities) do
@@ -1189,7 +1200,7 @@ T.WARRIOR_PERTURB = {
   apConv = 0.10,    -- 14 AP = 1 DPS +-10%
 }
 
-local function buildWarriorPerturbations(sheet, ctx, snap)
+local function buildWarriorPerturbations(sheet, ctx, snap, d)
   local P = T.WARRIOR_PERTURB
   local out = {}
   local function add(name, p) out[#out + 1] = { name = name, p = p } end
@@ -1269,6 +1280,17 @@ local function buildWarriorPerturbations(sheet, ctx, snap)
     add("Agi->crit level scaling +30%", { agiCritScale = 1 + P.agiCrit })
     add("Agi->crit level scaling -30%", { agiCritScale = 1 - P.agiCrit })
   end
+  -- A7(d) Phase 1A: when weapon speed changes, add the rage-flooded Heroic
+  -- Strike cadence alternative (up to 1/speed, where faster 1H weapons dump
+  -- more HS bonus + flat threat per second vs the nominal rage-capped 0.20/s
+  -- where slower 1H weapons convert more glancing white swings to yellow HS).
+  if type(d) == "table" and ((d.dWeaponSpeed or 0) ~= 0 or d.includeSpeedPerturb == true) then
+    out[#out + 1] = {
+      name = "Heroic Strike rage-flooded cadence (up to 1/speed)",
+      p = { hsRateCap = 1.0 },
+      speedOnly = true,
+    }
+  end
   return out
 end
 
@@ -1280,7 +1302,7 @@ local function evaluateWarriorContext(snap, sheet, ctx, d, perturbList)
   if not num(margin) then return nil, "no_output" end
 
   local band, worst, produced = 0, nil, 0
-  local items = perturbList or buildWarriorPerturbations(sheet, ctx, snap)
+  local items = perturbList or buildWarriorPerturbations(sheet, ctx, snap, d)
   for _, item in ipairs(items) do
     local c = computeWarriorThreat(snap, sheet, ctx, d, item.p)
     local e = computeWarriorThreat(snap, sheet, ctx, ZERO_WARRIOR_DELTA, item.p)
@@ -1909,9 +1931,13 @@ T.BEAR_PRICED_ORDER = BEAR_PRICED_ORDER
 T.BEAR_ZERO_ORDER = BEAR_ZERO_ORDER
 T.BEAR_REFUSED_ORDER = BEAR_REFUSED_ORDER
 
-local function bearWordClass(word)
+local function bearWordClass(word, mode)
   if type(word) ~= "string" then return nil end
   if BEAR_PRICED_WORDS[word] then return "priced" end
+  if type(mode) == "table" and mode.modeledWeapon == true then
+    if word == "WeaponDps" then return "priced" end
+    if word == "WeaponSpeed" then return "zero" end -- fixed 2.5 s form speed
+  end
   if BEAR_ZERO_WORDS[word] then return "zero" end
   if BEAR_REFUSED_WORDS[word] then return "refused" end
   return "refused" -- unknown word: fail closed, never a silent zero
@@ -1923,7 +1949,8 @@ local function bearDelta(cand, eq, word)
   return (num(cand[word]) and cand[word] or 0) - (num(eq[word]) and eq[word] or 0)
 end
 
-local function buildBearDelta(cand, eq)
+local function buildBearDelta(cand, eq, mode)
+  local mw = type(mode) == "table" and mode.modeledWeapon == true
   local dStr = bearDelta(cand, eq, "Strength")
   return {
     dStr = dStr,
@@ -1932,13 +1959,15 @@ local function buildBearDelta(cand, eq)
     dHitRating = bearDelta(cand, eq, "Hit"),
     dCritRating = bearDelta(cand, eq, "Crit"),
     dExp = bearDelta(cand, eq, "Expertise"),
+    dWeaponDps = mw and bearDelta(cand, eq, "WeaponDps") or 0,
   }
 end
 local ZERO_BEAR_DELTA = {
   dStr = 0, dAgi = 0, dAP = 0, dHitRating = 0, dCritRating = 0, dExp = 0,
+  dWeaponDps = 0,
 }
 
-local function checkBearPair(cand, eq, top, spec)
+local function checkBearPair(cand, eq, top, spec, mode)
   local moved, pricedMove, unpriced = false, false, nil
   local seen = {}
   for _, side in ipairs({ cand, eq }) do
@@ -1949,7 +1978,7 @@ local function checkBearPair(cand, eq, top, spec)
         local ev = num(eq[word]) and eq[word] or 0
         if cv ~= ev then
           moved = true
-          local cls = bearWordClass(word)
+          local cls = bearWordClass(word, mode)
           if cls == "priced" then
             pricedMove = true
           elseif cls == "refused" then
@@ -2009,8 +2038,9 @@ local function computeBearThreat(snap, sheet, ctx, d, p)
 
   local ap = (snap.attackPower or (2 * (snap.strength or 0))) + (d.dAP or 0)
   if ap < 0 then ap = 0 end
-  local mainDPS = (snap.weaponDps or sheet.reference.weaponDps or 0)
-    + (ap / 14) * (p.apWeight or 1.0)
+  local wdps = (snap.weaponDps or sheet.reference.weaponDps or 0) + (d.dWeaponDps or 0)
+  if not num(wdps) or wdps <= 0 then return nil end
+  local mainDPS = wdps + (ap / 14) * (p.apWeight or 1.0)
   local swing = mainDPS * formSpeed * (p.weaponScale or 1.0)
 
   local crit = (snap.crit or 0) + ((d.dCritRating or 0) / T.CRIT_RATING_PER_PCT)
@@ -2494,17 +2524,18 @@ end
 
 --- Public read of the same classification for one level (S2's A3 word walk):
 --- the bracket's top level is what `classifyWord` reads (Spirit/MP5 below 20).
-function T.wordClass(word, level, spec)
+function T.wordClass(word, level, spec, mode)
   if type(word) ~= "string" then return nil end
   -- Optional third argument (design D10): a warrior or bear tank spec
   -- classifies against that kit's sheet; absent or non-tank (paladin) keeps
-  -- the paladin answer.
+  -- the paladin answer. Optional fourth argument (`mode.modeledWeapon`)
+  -- unlocks A7(d) Phase 1A weapon words for Warrior / Bear (Paladin waits 1B).
   local prof = resolveProfile(spec)
   if prof ~= nil and prof.kit == "prot_warrior" then
-    return warriorWordClass(word)
+    return warriorWordClass(word, mode)
   end
   if prof ~= nil and prof.kit == "prot_bear" then
-    return bearWordClass(word)
+    return bearWordClass(word, mode)
   end
   local lv = num(level) and level or 60
   local sheet = T.SHEETS[T.bracketFor(lv)]
@@ -3121,6 +3152,20 @@ function T.prepareScorer(spec, totals, mode)
   local snap, tWhy, tCause = kit.resolveTotals(spec, totals, sheet)
   if snap == nil then return nil, tWhy, tCause end
 
+  local mw = type(mode) == "table" and mode.modeledWeapon == true
+    and (prof.kit == "prot_warrior" or prof.kit == "prot_bear")
+  if mw and type(mode.wornWeapon) == "table" then
+    local copy = {}
+    for k, v in pairs(snap) do copy[k] = v end
+    if num(mode.wornWeapon.dps) and mode.wornWeapon.dps > 0 then
+      copy.weaponDps = mode.wornWeapon.dps
+    end
+    if prof.kit == "prot_warrior" and num(mode.wornWeapon.speed) and mode.wornWeapon.speed > 0 then
+      copy.weaponSpeed = mode.wornWeapon.speed
+    end
+    snap = copy
+  end
+
   local contexts = kit.getContexts()
   local ctxKey = (type(spec) == "table" and type(spec.context) == "string"
     and contexts[spec.context]) and spec.context or "leveling"
@@ -3131,13 +3176,14 @@ function T.prepareScorer(spec, totals, mode)
     return nil, "the threat model could not produce a positive output", "no_output"
   end
 
+  local perturbSeed = (mw and prof.kit == "prot_warrior") and { includeSpeedPerturb = true } or nil
   local perturbEntries = {}
   local baseProduced = 0
-  for i, item in ipairs(kit.buildPerturbations(sheet, ctx, snap) or {}) do
+  for i, item in ipairs(kit.buildPerturbations(sheet, ctx, snap, perturbSeed) or {}) do
     local e = kit.compute(snap, sheet, ctx, kit.zeroDelta, item.p)
     local validBase = (e ~= nil and num(e) and e > 0) and e or nil
-    if validBase ~= nil then baseProduced = baseProduced + 1 end
-    perturbEntries[i] = { name = item.name, p = item.p, base = validBase }
+    if validBase ~= nil and not item.speedOnly then baseProduced = baseProduced + 1 end
+    perturbEntries[i] = { name = item.name, p = item.p, base = validBase, speedOnly = item.speedOnly == true }
   end
   if baseProduced == 0 then
     return nil, "the threat sheet cannot produce a band: refusing rather than defaulting to a fixed band",
@@ -3146,10 +3192,17 @@ function T.prepareScorer(spec, totals, mode)
 
   local pricedWords = {}
   for w in pairs(kit.pricedWords) do pricedWords[w] = true end
+  if mw then
+    pricedWords.WeaponDps = true
+    if prof.kit == "prot_warrior" then
+      pricedWords.WeaponSpeed = true
+    end
+  end
 
+  local activeMode = mw and { modeledWeapon = true } or nil
   local function deltaFromNet(netStatDelta)
     if type(netStatDelta) ~= "table" then return kit.zeroDelta end
-    return kit.buildDelta(netStatDelta, EMPTY_STATS)
+    return kit.buildDelta(netStatDelta, EMPTY_STATS, activeMode)
   end
 
   local function scoreDelta(netStatDelta)
@@ -3170,9 +3223,10 @@ function T.prepareScorer(spec, totals, mode)
     local band, bandSource, produced = 0, nil, 0
     local minMargin, minSource = margin, "nominal"
     local maxMargin, maxSource = margin, "nominal"
+    local speedMoved = (d.dWeaponSpeed or 0) ~= 0
     for _, entry in ipairs(perturbEntries) do
       local e = entry.base
-      if e ~= nil then
+      if e ~= nil and (not entry.speedOnly or speedMoved) then
         local c = kit.compute(snap, sheet, ctx, d, entry.p)
         if c ~= nil then
           local m = (c - e) / e
@@ -3226,11 +3280,12 @@ end
 --- Returns `{ model="threat", state="pos"|"neg"|"neu", margin, band, bandSource,
 --- reason, driving, context, bracket, level, byContext, unit, stamp,
 --- talentProfile, terms, ... }` or `nil, why, cause` when refused.
-function T.judge(candStats, eqStats, spec, totals)
+function T.judge(candStats, eqStats, spec, totals, mode)
   local prof = resolveProfile(spec)
   if prof == nil then
     return nil, "spec is not a tank threat profile", "not_threat_spec"
   end
+  local mw = type(mode) == "table" and mode.modeledWeapon == true
 
   -- WARRIOR kit branch (design D1/D11/D12): the declared warrior sheet,
   -- its totals screen, its word classes and its band perturbations.
@@ -3251,10 +3306,18 @@ function T.judge(candStats, eqStats, spec, totals)
 
     local wcand = type(candStats) == "table" and candStats or {}
     local weq = type(eqStats) == "table" and eqStats or {}
-    local wOk, wPriced, wCause, wWhy = checkWarriorPair(wcand, weq, wsheet.top, spec)
+    local wOk, wPriced, wCause, wWhy = checkWarriorPair(wcand, weq, wsheet.top, spec, mode)
     if not wOk then return nil, wWhy, wCause end
 
-    local wd = buildWarriorDelta(wcand, weq)
+    if mw and ((num(weq.WeaponDps) and weq.WeaponDps > 0) or (num(weq.WeaponSpeed) and weq.WeaponSpeed > 0)) then
+      local copy = {}
+      for k, v in pairs(wsnap) do copy[k] = v end
+      if num(weq.WeaponDps) and weq.WeaponDps > 0 then copy.weaponDps = weq.WeaponDps end
+      if num(weq.WeaponSpeed) and weq.WeaponSpeed > 0 then copy.weaponSpeed = weq.WeaponSpeed end
+      wsnap = copy
+    end
+
+    local wd = buildWarriorDelta(wcand, weq, mode)
     local wctxKey = (type(spec) == "table" and type(spec.context) == "string"
       and T.WARRIOR_CONTEXTS[spec.context]) and spec.context or "leveling"
     local wctx = T.WARRIOR_CONTEXTS[wctxKey]
@@ -3327,10 +3390,17 @@ function T.judge(candStats, eqStats, spec, totals)
 
     local bcand = type(candStats) == "table" and candStats or {}
     local beq = type(eqStats) == "table" and eqStats or {}
-    local bOk, bPriced, bCause, bWhy = checkBearPair(bcand, beq, bsheet.top, spec)
+    local bOk, bPriced, bCause, bWhy = checkBearPair(bcand, beq, bsheet.top, spec, mode)
     if not bOk then return nil, bWhy, bCause end
 
-    local bd = buildBearDelta(bcand, beq)
+    if mw and num(beq.WeaponDps) and beq.WeaponDps > 0 then
+      local copy = {}
+      for k, v in pairs(bsnap) do copy[k] = v end
+      copy.weaponDps = beq.WeaponDps
+      bsnap = copy
+    end
+
+    local bd = buildBearDelta(bcand, beq, mode)
     local bctxKey = (type(spec) == "table" and type(spec.context) == "string"
       and T.BEAR_CONTEXTS[spec.context]) and spec.context or "leveling"
     local bctx = T.BEAR_CONTEXTS[bctxKey]
