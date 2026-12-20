@@ -186,11 +186,12 @@ for _, bk in ipairs(T.BRACKET_ORDER) do
   check(sh.stamp == T.STAMP, "B. sheet " .. bk .. " carries the stamp table")
   check(sh.unit == T.UNIT, "B. sheet " .. bk .. " carries the unit")
   local tal = sh.talentProfile
+  -- Phase 1B: hammerOfTheRighteous removed (Dec 19 owner live check).
   check(type(tal) == "table" and type(tal.precision) == "number"
     and type(tal.ironCreed) == "number" and type(tal.reckoning) == "number"
     and type(tal.shieldSpecialization) == "number"
     and type(tal.righteousFury) == "boolean" and type(tal.holyShield) == "boolean"
-    and type(tal.hammerOfTheRighteous) == "boolean",
+    and tal.hammerOfTheRighteous == nil,
     "B. AM3 talent profile present for " .. bk)
   check(tal.improvedRighteousFuryThreatBonus == 0,
     "B. AM3 " .. bk .. ": Improved Righteous Fury contributes no threat bonus")
@@ -207,10 +208,11 @@ check(T.SHEETS["15-19"].talentProfile.righteousFury == true,
 check(T.SHEETS["15-19"].talentProfile.reckoning == 2
   and T.SHEETS["20-24"].talentProfile.reckoning == 5,
   "B. AM3: Reckoning declared per bracket (2 at 15-19, 5 at 20-24)")
+-- Phase 1B: Hammer of the Righteous removed; Holy Shield unlocks at 40-44.
 check(T.SHEETS["35-39"].talentProfile.holyShield == false
   and T.SHEETS["40-44"].talentProfile.holyShield == true
-  and T.SHEETS["40-44"].talentProfile.hammerOfTheRighteous == true,
-  "B. Holy Shield / Hammer unlock at 40-44")
+  and T.SHEETS["40-44"].talentProfile.hammerOfTheRighteous == nil,
+  "B. Holy Shield unlocks at 40-44 (Hammer removed in Phase 1B)")
 
 -- §4.2 reference character: the L47 live read scaled by level/47.
 local r4549 = T.SHEETS["45-49"].reference
@@ -746,14 +748,16 @@ do
       end
     end
   end
-  -- Unmeasured cells stay formula-derived.
+  -- Unmeasured cells stay formula-derived (Phase 1B: Hammer of the Righteous removed).
   for _, id in ipairs({ "white", "retribution_aura", "holy_strike_weapon",
-    "reckoning", "hammer" }) do
+    "reckoning" }) do
     local a = ability(s4549, id)
     check(a ~= nil and a.kState == "formula-derived from a declared sheet"
       and a.baseState == "formula-derived from a declared sheet",
       "H. unmeasured ability " .. id .. " cells stay formula-derived")
   end
+  check(ability(s4549, "hammer") == nil,
+    "H. Phase 1B: Hammer of the Righteous removed from ability sheet")
 
   -- Sheet stamp: not upgraded to measured; measured cells carry the measured
   -- state plus the measured-by-owner marker.
@@ -794,12 +798,14 @@ do
     local tot = 0
     for _, v in pairs(refProbe.terms) do tot = tot + v end
     local share = (refProbe.terms.consecration or 0) / tot
-    check(tot > 0 and near(share, 0.1674, 0.0005),
-      "H. 45-49 Consecration is ~16.7% of TPS (got "
+    -- Phase 1B re-pin (Hammer removal + Holy Strike 2.4x norm / holy = true): Consecration ~20.04% of TPS.
+    check(tot > 0 and near(share, 0.2004, 0.0005),
+      "H. 45-49 Consecration is ~20.0% of TPS (got "
         .. string.format("%.2f%%", share * 100) .. ")")
   end
-  check(near(t4549.contexts.dungeon.SpellPower, 0.0008365, 5e-7),
-    "H. 45-49 dungeon SP weight is ~0.0008365 (got "
+  -- Phase 1B re-pin (Hammer removal + Holy Strike normalization): dungeon SP weight ~0.0010037.
+  check(near(t4549.contexts.dungeon.SpellPower, 0.0010037, 5e-7),
+    "H. 45-49 dungeon SP weight is ~0.0010037 (got "
       .. tostring(t4549.contexts.dungeon.SpellPower) .. ")")
 
   -- §7.2 Consecration ticks can crit — owner-reported / community source, NOT
@@ -858,8 +864,9 @@ do
   check(ability(s4549, "judgement").critType == "spell"
     and ability(s4549, "consecration").critType == "spell",
     "H. §7.3 Judgement and Consecration are the spell-tagged crit abilities")
+  -- Phase 1B: Hammer of the Righteous removed.
   for _, id in ipairs({ "white", "holy_strike_weapon", "holy_strike_holy",
-    "seal_of_fury", "reckoning", "hammer" }) do
+    "seal_of_fury", "reckoning" }) do
     check(ability(s4549, id).critType == "melee",
       "H. §7.3 " .. id .. " is melee-tagged")
   end

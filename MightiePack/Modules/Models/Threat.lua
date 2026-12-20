@@ -310,6 +310,27 @@ T.CRIT_MULT = 2.0          -- declared, §4.3; perturbed +-0.2
 T.RF_MULT = 1.80           -- Righteous Fury, Dec 7 hotfix [C4]; +80%
 T.HS_CHARGES = 4           -- Holy Shield charges per 10 s
 T.HS_DURATION = 10
+-- Owner-measured Dec 19, 2026: normalized 1H speed 2.4 predicts 41-49 vs
+-- observed 43-50 on 1.60 Rune Sword (actual-speed 30-39 refuted).
+T.PALADIN_1H_NORM_SPEED = 2.4
+T.HOLY_STRIKE_WEAPON_M = {
+  { learn = 6,  m = 0.25 },
+  { learn = 14, m = 0.29 },
+  { learn = 22, m = 0.33 },
+  { learn = 30, m = 0.36 },
+  { learn = 38, m = 0.40 },
+  { learn = 46, m = 0.43 },
+  { learn = 54, m = 0.47 },
+  { learn = 60, m = 0.50 },
+}
+
+local function holyStrikeWeaponM(level)
+  local m = 0.25
+  for _, r in ipairs(T.HOLY_STRIKE_WEAPON_M) do
+    if level >= r.learn then m = r.m end
+  end
+  return m
+end
 
 -- ── Contexts (design §4.3) ──────────────────────────────────────────────────
 -- Hit caps are per attack type: melee/ranged 5/6/8%, spell 4/11/17%
@@ -464,20 +485,22 @@ T.REFERENCE = {
 -- Shield / Shield Specialization proc and 6 s spell-block survival channel.
 -- Those channels are recorded in the ABILITY_DEFS comments and the header;
 -- block value is not converted to damage, so BLOCK stays threat-zero.
+-- Owner live check (L49, Dec 19, 2026) confirmed Hammer of the Righteous
+-- does not exist on the live build -> removed from TALENT_BY_BRACKET and ABILITY_DEFS.
 local TALENT_BY_BRACKET = {
-  ["1-4"]   = { precision = 0, ironCreed = 0, reckoning = 0, shieldSpecialization = 0, redoubt = 0, righteousFury = false, holyShield = false, hammerOfTheRighteous = false },
-  ["5-9"]   = { precision = 0, ironCreed = 0, reckoning = 0, shieldSpecialization = 0, redoubt = 0, righteousFury = false, holyShield = false, hammerOfTheRighteous = false },
-  ["10-14"] = { precision = 3, ironCreed = 2, reckoning = 0, shieldSpecialization = 0, redoubt = 0, righteousFury = false, holyShield = false, hammerOfTheRighteous = false },
-  ["15-19"] = { precision = 3, ironCreed = 5, reckoning = 2, shieldSpecialization = 0, redoubt = 0, righteousFury = true,  holyShield = false, hammerOfTheRighteous = false },
-  ["20-24"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 2, redoubt = 0, righteousFury = true,  holyShield = false, hammerOfTheRighteous = false },
-  ["25-29"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 4, righteousFury = true,  holyShield = false, hammerOfTheRighteous = false },
-  ["30-34"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = false, hammerOfTheRighteous = false },
-  ["35-39"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = false, hammerOfTheRighteous = false },
-  ["40-44"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = true,  hammerOfTheRighteous = true },
-  ["45-49"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = true,  hammerOfTheRighteous = true },
-  ["50-54"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = true,  hammerOfTheRighteous = true },
-  ["55-59"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = true,  hammerOfTheRighteous = true },
-  ["60"]    = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = true,  hammerOfTheRighteous = true },
+  ["1-4"]   = { precision = 0, ironCreed = 0, reckoning = 0, shieldSpecialization = 0, redoubt = 0, righteousFury = false, holyShield = false },
+  ["5-9"]   = { precision = 0, ironCreed = 0, reckoning = 0, shieldSpecialization = 0, redoubt = 0, righteousFury = false, holyShield = false },
+  ["10-14"] = { precision = 3, ironCreed = 2, reckoning = 0, shieldSpecialization = 0, redoubt = 0, righteousFury = false, holyShield = false },
+  ["15-19"] = { precision = 3, ironCreed = 5, reckoning = 2, shieldSpecialization = 0, redoubt = 0, righteousFury = true,  holyShield = false },
+  ["20-24"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 2, redoubt = 0, righteousFury = true,  holyShield = false },
+  ["25-29"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 4, righteousFury = true,  holyShield = false },
+  ["30-34"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = false },
+  ["35-39"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = false },
+  ["40-44"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = true },
+  ["45-49"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = true },
+  ["50-54"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = true },
+  ["55-59"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = true },
+  ["60"]    = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = true },
 }
 for _, tal in pairs(TALENT_BY_BRACKET) do
   tal.improvedRighteousFuryThreatBonus = 0
@@ -494,7 +517,8 @@ T.TALENT_BY_BRACKET = TALENT_BY_BRACKET
 -- per-bracket sheet (a declared linear rank curve — unverified). k is the
 -- declared spell-power coefficient. Unlock levels: Holy Strike 6, Retribution
 -- Aura 6, Seal of Fury 10, Judgement 10, Righteous Fury 16, Consecration 20,
--- Hammer of the Righteous 40, Holy Shield 40. `holy=true` abilities take
+-- Holy Shield 40 (owner live check L49 Dec 19, 2026 confirmed Hammer of the
+-- Righteous does not exist on the live build). `holy=true` abilities take
 -- Righteous Fury (1.80). `ironCreed=true` takes +5%/rank on Holy Strike.
 -- `hitType`: melee / ranged / spell (per-ability caps) or none (no hit roll).
 local ABILITY_DEFS = {
@@ -514,8 +538,13 @@ local ABILITY_DEFS = {
   },
   -- Holy Strike (unlock 6): "43% weapon damage plus an additional 38-45 as
   -- Holy damage" at empty SP 84, moving to 46-53 at +43 Rune Sword (+8/43 ~= 0.19,
-  -- owner Dec 19 read). Declared physical (no RF) for the weapon part (§7.4);
-  -- the Holy part's rank base stays declared (base60 93).
+  -- owner Dec 19 read; second owner reading Dec 19: +10 / +43 SP -> honest
+  -- range 0.19-0.23, inside the +-25% coeff band). Result 1 & 2 (owner Dec 19
+  -- combat-text read): the whole strike lands as a single Holy line in combat
+  -- text (not armor-mitigated -> holy = true / Righteous Fury applies!) and
+  -- uses normalized 2.4 s 1H weapon speed (`PALADIN_1H_NORM_SPEED`), with
+  -- rank-curved `weaponM` set per bracket in `buildSheet` via
+  -- `T.HOLY_STRIKE_WEAPON_M`. The Holy part's rank base stays declared (base60 93).
   -- §7.10 Shieldsworn (Rank 1/1 passive, at 40 per the leveling note; owner
   -- tooltip read 2026-12-15): Holy Strike cooldown -4 s (10 s -> 6 s measured)
   -- and it strikes with the shield, triggering Shield Specialization / an
@@ -527,10 +556,12 @@ local ABILITY_DEFS = {
   {
     id = "holy_strike_weapon", label = "Holy Strike (weapon part)", unlockTop = 6,
     base60 = 0, k = 0, rate = 1 / 12,
-    hitType = "melee", crit = true, critType = "melee", holy = false,
-    weaponKind = "hs", weaponM = 0.40, threatMult = 1, ironCreed = true,
+    hitType = "melee", crit = true, critType = "melee", holy = true,
+    weaponKind = "hs", threatMult = 1, ironCreed = true,
   },
   {
+    -- k = 0.19 [M]; second owner reading Dec 19 (+10 / +43 SP -> honest range
+    -- 0.19-0.23, inside the +-25% coeff band).
     id = "holy_strike_holy", label = "Holy Strike (Holy part)", unlockTop = 6,
     base60 = 93, k = 0.19, rate = 1 / 12,
     kState = STATE_MEASURED, kMeasuredByOwner = true, kTag = MEASURED_BY_OWNER,
@@ -595,13 +626,8 @@ local ABILITY_DEFS = {
     hitType = "melee", crit = true, critType = "melee", holy = false,
     weaponKind = "swing", weaponM = 1, threatMult = 1,
   },
-  -- Hammer of the Righteous (unlock 40): Holy damage = 3x main-hand DPS [S: C1/C2].
-  {
-    id = "hammer", label = "Hammer of the Righteous", unlockTop = 40,
-    base60 = 0, k = 0, rate = 1 / 6,
-    hitType = "melee", crit = true, critType = "melee", holy = true,
-    weaponKind = "hammer", weaponM = 3, threatMult = 1,
-  },
+  -- Owner live check (L49, Dec 19, 2026) confirmed Hammer of the Righteous
+  -- does not exist on the live build (removed from ABILITY_DEFS).
   -- Holy Shield (unlock ~40): 110-221 per block (client-read), Dec 7 -18% cut
   -- -> declared average ~136; +20% threat [S: C2/C12], 4 charges / 10 s.
   -- Declared no hit roll (block damage; §7.5) and crit=false. Measured SP
@@ -633,6 +659,9 @@ local function buildSheet(key, top)
       local a = {}
       for k, v in pairs(def) do a[k] = v end
       a.base = (def.base60 or 0) * (top / 60)
+      if def.id == "holy_strike_weapon" then
+        a.weaponM = holyStrikeWeaponM(top)
+      end
       -- Per-cell A5 states: only cells the owner measured carry the measured
       -- state + measured-by-owner marker; every other cell stays declared
       -- (spec A5; card t_f43fe3d7).
@@ -2511,8 +2540,12 @@ local REFUSED_ORDER = {
   "Expertise", "ExpertiseRating", "Haste", "SpellPenetration",
 }
 
-local function classifyWord(word, top)
+local function classifyWord(word, top, mode)
   if PRICED_WORDS[word] then return "priced" end
+  if type(mode) == "table" and mode.modeledWeapon == true
+    and (word == "WeaponDps" or word == "WeaponSpeed") then
+    return "priced"
+  end
   if word == "Spirit" or word == "MP5" then
     if top >= 20 then return "zero" end
     return "refused" -- mana sub-model unmeasured below 20-24 (§7.8)
@@ -2529,7 +2562,7 @@ function T.wordClass(word, level, spec, mode)
   -- Optional third argument (design D10): a warrior or bear tank spec
   -- classifies against that kit's sheet; absent or non-tank (paladin) keeps
   -- the paladin answer. Optional fourth argument (`mode.modeledWeapon`)
-  -- unlocks A7(d) Phase 1A weapon words for Warrior / Bear (Paladin waits 1B).
+  -- unlocks A7(d) Phase 1A/1B weapon words.
   local prof = resolveProfile(spec)
   if prof ~= nil and prof.kit == "prot_warrior" then
     return warriorWordClass(word, mode)
@@ -2540,15 +2573,16 @@ function T.wordClass(word, level, spec, mode)
   local lv = num(level) and level or 60
   local sheet = T.SHEETS[T.bracketFor(lv)]
   local top = (sheet and num(sheet.top)) and sheet.top or lv
-  return classifyWord(word, top)
+  return classifyWord(word, top, mode)
 end
 
 local function delta(cand, eq, word)
   return (num(cand[word]) and cand[word] or 0) - (num(eq[word]) and eq[word] or 0)
 end
 
-local function buildDelta(cand, eq)
+local function buildDelta(cand, eq, mode)
   local dStr = delta(cand, eq, "Strength")
+  local mw = type(mode) == "table" and mode.modeledWeapon == true
   return {
     dSP_eff = delta(cand, eq, "SpellPower") + delta(cand, eq, "HolyPower")
       + delta(cand, eq, "SpellDamage"),
@@ -2559,15 +2593,16 @@ local function buildDelta(cand, eq)
     dAP = delta(cand, eq, "AttackPower") + 2 * dStr,
     dBlockChanceRating = delta(cand, eq, "BlockChance"),
     dDefense = delta(cand, eq, "Defense"),
-    dWDN = delta(cand, eq, "WeaponDps"),
+    dWDN = (mode == nil or mw) and delta(cand, eq, "WeaponDps") or 0,
+    dWeaponSpeed = mw and delta(cand, eq, "WeaponSpeed") or 0,
   }
 end
 local ZERO_DELTA = {
   dSP_eff = 0, dInt = 0, dAgi = 0, dCritRating = 0, dHitRating = 0,
-  dAP = 0, dBlockChanceRating = 0, dDefense = 0, dWDN = 0,
+  dAP = 0, dBlockChanceRating = 0, dDefense = 0, dWDN = 0, dWeaponSpeed = 0,
 }
 
-local function checkPair(cand, eq, top)
+local function checkPair(cand, eq, top, mode)
   local moved, pricedMove, unpriced = false, false, nil
   local seen = {}
   for _, side in ipairs({ cand, eq }) do
@@ -2578,7 +2613,7 @@ local function checkPair(cand, eq, top)
         local ev = num(eq[word]) and eq[word] or 0
         if cv ~= ev then
           moved = true
-          local cls = classifyWord(word, top)
+          local cls = classifyWord(word, top, mode)
           if cls == "priced" then
             pricedMove = true
           elseif cls == "refused" then
@@ -2723,6 +2758,13 @@ local function resolveThreatTotals(spec, totals, sheet)
       weaponSpeed = nil,
       manaPool = num(totals.pool) and totals.pool or 0,
     }
+    local live = T.ReadTotals(spec)
+    if type(live) == "table" then
+      snap.weaponDps = live.weaponDps
+      snap.weaponSpeed = live.weaponSpeed
+      snap.attackPower = snap.attackPower or live.attackPower
+      snap.meleeCrit = snap.meleeCrit or live.crit
+    end
   end
 
   -- Secret screen over every numeric pool (a secret value must never be used
@@ -2754,7 +2796,7 @@ local function computeThreat(snap, sheet, ctx, d, p)
   p = p or {}
   local tal = sheet.talentProfile
   local top = sheet.top
-  local weaponSpeed = snap.weaponSpeed or sheet.reference.weaponSpeed
+  local weaponSpeed = (snap.weaponSpeed or sheet.reference.weaponSpeed) + (d.dWeaponSpeed or 0)
   if not num(weaponSpeed) or weaponSpeed <= 0 then return nil end
 
   local intPerCrit = (sheet.intPerCrit60 or T.INT_PER_CRIT60) * (top / 60)
@@ -2795,9 +2837,10 @@ local function computeThreat(snap, sheet, ctx, d, p)
   local ap = (snap.attackPower or (2 * (snap.strength or 0))) + (d.dAP or 0)
   if ap < 0 then ap = 0 end
   local wdn = (snap.weaponDps or sheet.reference.weaponDps or 0) + (d.dWDN or 0)
-  if wdn < 0 then wdn = 0 end
+  if not num(wdn) or wdn <= 0 then return nil end
   local mainDPS = wdn + ap / 14
   local weaponDamage = mainDPS * weaponSpeed
+  local normWeaponDamage = wdn * weaponSpeed + (ap / 14) * T.PALADIN_1H_NORM_SPEED
 
   local bcPct = (snap.blockChance or sheet.reference.blockChance or 0)
     + ((d.dBlockChanceRating or 0) / T.BLOCK_RATING_PER_PCT)
@@ -2864,10 +2907,10 @@ local function computeThreat(snap, sheet, ctx, d, p)
     end
 
     local weaponTerm = 0
-    if a.weaponKind == "white" or a.weaponKind == "swing" or a.weaponKind == "hs" then
+    if a.weaponKind == "white" or a.weaponKind == "swing" then
       weaponTerm = (a.weaponM or 1) * weaponDamage
-    elseif a.weaponKind == "hammer" then
-      weaponTerm = (a.weaponM or 1) * mainDPS
+    elseif a.weaponKind == "hs" then
+      weaponTerm = (a.weaponM or 0.43) * normWeaponDamage
     end
 
     local rf = 1.0
@@ -3153,14 +3196,15 @@ function T.prepareScorer(spec, totals, mode)
   if snap == nil then return nil, tWhy, tCause end
 
   local mw = type(mode) == "table" and mode.modeledWeapon == true
-    and (prof.kit == "prot_warrior" or prof.kit == "prot_bear")
+    and (prof.kit == "prot_paladin" or prof.kit == "prot_warrior" or prof.kit == "prot_bear")
   if mw and type(mode.wornWeapon) == "table" then
     local copy = {}
     for k, v in pairs(snap) do copy[k] = v end
     if num(mode.wornWeapon.dps) and mode.wornWeapon.dps > 0 then
       copy.weaponDps = mode.wornWeapon.dps
     end
-    if prof.kit == "prot_warrior" and num(mode.wornWeapon.speed) and mode.wornWeapon.speed > 0 then
+    if (prof.kit == "prot_paladin" or prof.kit == "prot_warrior")
+      and num(mode.wornWeapon.speed) and mode.wornWeapon.speed > 0 then
       copy.weaponSpeed = mode.wornWeapon.speed
     end
     snap = copy
@@ -3194,7 +3238,7 @@ function T.prepareScorer(spec, totals, mode)
   for w in pairs(kit.pricedWords) do pricedWords[w] = true end
   if mw then
     pricedWords.WeaponDps = true
-    if prof.kit == "prot_warrior" then
+    if prof.kit == "prot_paladin" or prof.kit == "prot_warrior" then
       pricedWords.WeaponSpeed = true
     end
   end
@@ -3470,10 +3514,18 @@ function T.judge(candStats, eqStats, spec, totals, mode)
 
   local cand = type(candStats) == "table" and candStats or {}
   local eq = type(eqStats) == "table" and eqStats or {}
-  local okPair, pricedMove, pCause, pWhy = checkPair(cand, eq, sheet.top)
+  local okPair, pricedMove, pCause, pWhy = checkPair(cand, eq, sheet.top, mode)
   if not okPair then return nil, pWhy, pCause end
 
-  local d = buildDelta(cand, eq)
+  if mw and ((num(eq.WeaponDps) and eq.WeaponDps > 0) or (num(eq.WeaponSpeed) and eq.WeaponSpeed > 0)) then
+    local copy = {}
+    for k, v in pairs(snap) do copy[k] = v end
+    if num(eq.WeaponDps) and eq.WeaponDps > 0 then copy.weaponDps = eq.WeaponDps end
+    if num(eq.WeaponSpeed) and eq.WeaponSpeed > 0 then copy.weaponSpeed = eq.WeaponSpeed end
+    snap = copy
+  end
+
+  local d = buildDelta(cand, eq, mode)
   local ctxKey = (type(spec) == "table" and type(spec.context) == "string"
     and T.CONTEXTS[spec.context]) and spec.context or "leveling"
   local ctx = T.CONTEXTS[ctxKey]

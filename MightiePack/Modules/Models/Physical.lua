@@ -58,7 +58,7 @@ P.SPEC_PROFILES = {
     fury = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = true,  ranged = false, whiteShare = 0.45, weapon1A = true, weaponProfile = "fury" },
   },
   PALADIN = {
-    ret  = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = false, ranged = false, whiteShare = 0.40, weapon1A = false },
+    ret  = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = false, ranged = false, whiteShare = 0.40, weapon1A = true, weaponProfile = "ret" },
   },
   SHAMAN = {
     enhancement = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = false, ranged = false, whiteShare = 0.45, weapon1A = true, weaponProfile = "enhancement" },
@@ -122,6 +122,36 @@ P.AIMED_SHOT_RANKS = {
   { learn = 60, flat = 350 },
 }
 
+-- A7(d) Phase 1B (Result 3 — owner-measured Dec 19, 2026 on L49 Mightie):
+-- Seal of Righteousness per-swing damage does NOT scale with weapon speed;
+-- Judgement of Righteousness unleash uses k = 0.42 on a 10 s cooldown.
+P.SOR_SP_LOW  = 0.0765
+P.SOR_SP_HIGH = 0.12
+P.SOR_SP_MEAN = (0.0765 + 0.12) / 2
+P.JOR_SP_COEF = 0.42
+P.JOR_CD      = 10.0
+
+P.SOR_RANKS = {
+  { rank = 1, learn = 1,  mean = 3.5,   declared = true },
+  { rank = 2, learn = 8,  mean = 6.5,   declared = true },
+  { rank = 3, learn = 16, mean = 11.0,  declared = true },
+  { rank = 4, learn = 24, mean = 16.5,  declared = true },
+  { rank = 5, learn = 32, mean = 22.5,  declared = true },
+  { rank = 6, learn = 40, mean = 28.5,  declared = true },
+  { rank = 7, learn = 48, mean = 35.25, low = 15.5, high = 55.0, measured = true },
+  { rank = 8, learn = 56, mean = 43.0,  declared = true },
+}
+
+P.JOR_RANKS = {
+  { rank = 2, learn = 10, mean = 28.0,  declared = true },
+  { rank = 3, learn = 16, mean = 44.0,  declared = true },
+  { rank = 4, learn = 24, mean = 65.0,  declared = true },
+  { rank = 5, learn = 32, mean = 88.0,  declared = true },
+  { rank = 6, learn = 40, mean = 112.0, declared = true },
+  { rank = 7, learn = 48, mean = 134.5, low = 128.0, high = 141.0, measured = true },
+  { rank = 8, learn = 56, mean = 162.0, declared = true },
+}
+
 -- A5 three-state stamp (S3 design §9): every constant on this sheet is DECLARED —
 -- nothing in the physical model is measured on live characters; the character's
 -- own totals are inputs, not a calibration.
@@ -173,6 +203,14 @@ P.WEAPON_WORDS = {
 local STAT_STICK_WEAPON_WORDS = {
   WeaponDps = true,
   WeaponSpeed = true,
+}
+
+-- A7(d) Phase 1B: Holy/Spell Power words priced ONLY for Retribution Paladin
+-- modeled weapons (feeds SoR + JoR SP terms).
+local RET_SP_WORDS = {
+  SpellPower = true,
+  HolyPower = true,
+  SpellDamage = true,
 }
 
 -- UNMEASURED — a word the physical model has NO term for and cannot call a
@@ -286,6 +324,31 @@ function P.aimedShotFlat(level)
   for _, rank in ipairs(P.AIMED_SHOT_RANKS) do
     if lvl >= rank.learn then
       best = rank.flat
+    end
+  end
+  return best
+end
+
+--- Seal of Righteousness per-swing base damage by level (R7 owner-measured).
+function P.sorBase(level)
+  local lvl = num(level) and level or 60
+  local best = P.SOR_RANKS[1].mean
+  for _, rank in ipairs(P.SOR_RANKS) do
+    if lvl >= rank.learn then
+      best = rank.mean
+    end
+  end
+  return best
+end
+
+--- Judgement of Righteousness base damage by level (unlocks L10; R7 owner-measured).
+function P.jorBase(level)
+  local lvl = num(level) and level or 60
+  if lvl < 10 then return 0 end
+  local best = 0
+  for _, rank in ipairs(P.JOR_RANKS) do
+    if lvl >= rank.learn then
+      best = rank.mean
     end
   end
   return best
@@ -509,6 +572,15 @@ function P.ReadTotals(spec)
     end
   end
 
+  local spellPower = nil
+  if type(prof) == "table" and prof.weaponProfile == "ret" then
+    local spFn = rawget(_G, "GetSpellBonusDamage")
+    if type(spFn) == "function" then
+      local okSP, spVal = pcall(spFn, 2) -- 2 = Holy school
+      if okSP then spellPower = cleanNum(spVal) end
+    end
+  end
+
   if secret then return nil end
   if not num(ap) or not num(crit) or not num(weaponDps) or weaponDps <= 0 then
     return nil
@@ -524,6 +596,7 @@ function P.ReadTotals(spec)
     expertise = expertise,
     haste = haste,
     level = level,
+    spellPower = spellPower,
   }
   P._cachedPhysical = snap
   return snap
@@ -583,17 +656,23 @@ end
 --- NOT priced unless `mode.modeledWeapon == true` for a Phase 1A weapon profile;
 --- the 4-arg path keeps wordPricedFor byte-for-byte.
 local function wordPricedForMode(word, prof, mode)
-  if type(mode) == "table" and mode.unmeasured == true and P.WEAPON_WORDS[word] then
-    if mode.modeledWeapon == true and type(prof) == "table" and prof.weapon1A == true and mode.statStick ~= true then
-      if prof.feral == true then
-        return word == "WeaponDps"
-      elseif prof.ranged == true then
-        return word == "WeaponDps" or word == "RangedDps" or word == "WeaponSpeed"
-      else
-        return word == "WeaponDps" or word == "WeaponSpeed"
+  if type(mode) == "table" and mode.unmeasured == true then
+    if P.WEAPON_WORDS[word] then
+      if mode.modeledWeapon == true and type(prof) == "table" and prof.weapon1A == true and mode.statStick ~= true then
+        if prof.feral == true then
+          return word == "WeaponDps"
+        elseif prof.ranged == true then
+          return word == "WeaponDps" or word == "RangedDps" or word == "WeaponSpeed"
+        else
+          return word == "WeaponDps" or word == "WeaponSpeed"
+        end
       end
+      return false
     end
-    return false
+    if mode.modeledWeapon == true and type(prof) == "table" and prof.weaponProfile == "ret"
+      and mode.statStick ~= true and RET_SP_WORDS[word] then
+      return true
+    end
   end
   return wordPricedFor(word, prof)
 end
@@ -700,6 +779,10 @@ local function meleeInstantShare(prof, level)
   elseif wp == "enhancement" then
     if lvl >= 40 then return 0.25 end
     return 0.0
+  elseif wp == "ret" then
+    if lvl >= 40 then return 0.25 end
+    if lvl >= 6 then return 0.20 end
+    return 0.0
   end
   return 0.0
 end
@@ -707,7 +790,7 @@ end
 local EMPTY_STATS = {}
 local ZERO_DELTA = {
   dAP = 0, dAgi = 0, dHitPct = 0, dCritPct = 0, dExpPct = 0, dHastePct = 0,
-  dWeaponDps = 0, dWeaponSpeed = 0,
+  dWeaponDps = 0, dWeaponSpeed = 0, dSP = 0,
 }
 
 local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
@@ -752,8 +835,9 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
     local fInst = meleeInstantShare(prof, level) * (p.instantShareScale or 1.0)
     if fInst < 0 then fInst = 0 elseif fInst > 1 then fInst = 1 end
     local dWhite = wdps + (ap / 14) * apWeight
+    local meleeBaseDps
     if fInst <= 0 then
-      baseDps = dWhite
+      meleeBaseDps = dWhite
     else
       local eqNorm = weaponCtx.eqNormSpeed or (weaponCtx.is2H and 3.3 or (weaponCtx.isDagger and 1.7 or 2.4))
       local candNorm = weaponCtx.candNormSpeed or eqNorm
@@ -764,7 +848,20 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
         sNorm = sNorm * p.normSpeedScale
       end
       local dInst = (wdps * sActual + (ap / 14) * sNorm * apWeight) / sBase
-      baseDps = (1 - fInst) * dWhite + fInst * dInst
+      meleeBaseDps = (1 - fInst) * dWhite + fInst * dInst
+    end
+    if prof.weaponProfile == "ret" then
+      local spEff = (num(phys.spellPower) and phys.spellPower or 0) + (d.dSP or 0)
+      if spEff < 0 then spEff = 0 end
+      local sorPerSwing = P.sorBase(level) * (p.sorBaseScale or 1.0) + spEff * P.SOR_SP_MEAN * (p.sorSpScale or 1.0)
+      local dSoR = (1 / sActual) * sorPerSwing
+      local dJoR = 0
+      if level >= 10 then
+        dJoR = (1 / P.JOR_CD) * (p.jorRateScale or 1.0) * (P.jorBase(level) * (p.sorBaseScale or 1.0) + spEff * P.JOR_SP_COEF * (p.sorSpScale or 1.0))
+      end
+      baseDps = meleeBaseDps + dSoR + dJoR
+    else
+      baseDps = meleeBaseDps
     end
   end
   if baseDps <= 0 then return nil end
@@ -863,6 +960,19 @@ local function perturbations(phys, d, prof, weaponCtx)
           out[#out + 1] = { name = "AP normalization speed -15%", p = { normSpeedScale = 0.85 } }
           out[#out + 1] = { name = "unnormalized AP on instants", p = { unnormalizedAP = true } }
         end
+      end
+    end
+    if prof.weaponProfile == "ret"
+      and ((d.dWeaponDps or 0) ~= 0 or (d.dWeaponSpeed or 0) ~= 0 or (d.dSP or 0) ~= 0) then
+      out[#out + 1] = { name = "SoR/JoR rank base +15%", p = { sorBaseScale = 1.15 } }
+      out[#out + 1] = { name = "SoR/JoR rank base -15%", p = { sorBaseScale = 0.85 } }
+      if (num(phys.spellPower) and phys.spellPower > 0) or (d.dSP or 0) ~= 0 then
+        out[#out + 1] = { name = "SoR/JoR SP coefficient +25%", p = { sorSpScale = 1.25 } }
+        out[#out + 1] = { name = "SoR/JoR SP coefficient -25%", p = { sorSpScale = 0.75 } }
+      end
+      if level >= 10 then
+        out[#out + 1] = { name = "Judgement cadence +25%", p = { jorRateScale = 1.25 } }
+        out[#out + 1] = { name = "Judgement cadence -25%", p = { jorRateScale = 0.75 } }
       end
     end
   end
@@ -964,6 +1074,11 @@ local function buildCandDelta(cand, eq, prof, mode)
     and not prof.feral and mode.statStick ~= true then
     dWeaponSpeed = delta(cand, eq, "WeaponSpeed")
   end
+  local dSP = 0
+  if type(mode) == "table" and mode.modeledWeapon == true and prof.weaponProfile == "ret"
+    and mode.statStick ~= true then
+    dSP = delta(cand, eq, "SpellPower") + delta(cand, eq, "HolyPower") + delta(cand, eq, "SpellDamage")
+  end
   return {
     dAP          = dStr * prof.apPerStr + dAgi * prof.apPerAgi + dAPDirect,
     dAgi         = dAgi,
@@ -973,6 +1088,7 @@ local function buildCandDelta(cand, eq, prof, mode)
     dHastePct    = delta(cand, eq, "Haste") / P.HASTE_RATING_PER_PCT,
     dWeaponDps   = dWeaponDps,
     dWeaponSpeed = dWeaponSpeed,
+    dSP          = dSP,
   }
 end
 
@@ -1063,6 +1179,14 @@ function P.prepareScorer(spec, totals, mode)
   end
   if wordPricedForMode("WeaponSpeed", prof, mode) then
     pricedWords.WeaponSpeed = true
+  end
+  if type(mode) == "table" and mode.modeledWeapon == true and prof.weaponProfile == "ret"
+    and mode.statStick ~= true then
+    pricedWords.WeaponDps = true
+    pricedWords.WeaponSpeed = true
+    for w in pairs(RET_SP_WORDS) do
+      pricedWords[w] = true
+    end
   end
 
   local baseByPerturb = {}

@@ -311,10 +311,10 @@ do
   check(PA.owns(hSp, "Main Hand") == true, "C1. PhysicalAuthority owns Hunter Main Hand")
   check(PA.owns(hSp, "Off Hand") == true, "C1. PhysicalAuthority owns Hunter Off Hand")
   check(PA.owns(hSp, "Ranged") == true, "C1. PhysicalAuthority owns Hunter Ranged (Phase 1A)")
-  check(PA.owns(retSp, "Main Hand") == false, "C1. PhysicalAuthority does NOT own Ret Paladin Main Hand (Phase 1B)")
+  check(PA.owns(retSp, "Main Hand") == true, "C1. PhysicalAuthority owns Ret Paladin Main Hand (Phase 1B)")
   check(PA.owns(wSp, "Main Hand") == true, "C2. PhysicalAuthority owns Warrior Main Hand (Phase 1A)")
   check(PA.owns(wSp, "Ranged") == false, "C2. PhysicalAuthority does NOT own Warrior Ranged")
-  check(TA.owns(tankSpec(), "Main Hand") == false, "C2. TankAuthority does NOT own Prot Paladin Main Hand (Phase 1B)")
+  check(TA.owns(tankSpec(), "Main Hand") == true, "C2. TankAuthority owns Prot Paladin Main Hand (Phase 1B)")
 
   -- C3. Hunter 2H vs 2H melee stat stick: higher Agi wins even with lower WeaponDps!
   local poleHiDps = { "Heavy Polearm", "Two-Hand", "Polearm", "60 - 90 Damage", "Speed 3.20", "(23.4 damage per second)", "+2 Agility" }
@@ -343,14 +343,15 @@ do
   check(not (type(dcw) == "table" and type(dcw.casterAuthority) == "table"),
     "C5. Caster Wand vs Wand stays off authority (Phase 2) (got " .. fmt(vcw, rcw) .. ")")
 
-  -- C6. Warrior 2H vs 2H is judged by PhysicalAuthority (Phase 1A); Ret Paladin 2H vs 2H stays off authority (Phase 1B).
+  -- C6. Warrior 2H vs 2H (Phase 1A) and Ret Paladin 2H vs 2H (Phase 1B) are judged by PhysicalAuthority.
   local vw, rw, dw = V.compareWeapon(poleHiAgi, poleHiDps, true, wSp, true, nil, nil, mTot)
   check(vw == "NOT_UPGRADE" and type(dw) == "table" and type(dw.physicalAuthority) == "table"
       and type(rw) == "string" and rw:find("^net loss %(physical DPS %-") ~= nil,
     "C6. Warrior 2H vs 2H judged by physicalAuthority -> NOT_UPGRADE net loss (got " .. fmt(vw, rw) .. ")")
   local vret, rret, dret = V.compareWeapon(poleHiAgi, poleHiDps, true, retSp, true, nil, nil, mTot)
-  check(not (type(dret) == "table" and type(dret.physicalAuthority) == "table"),
-    "C6. Ret Paladin 2H vs 2H stays off physicalAuthority (Phase 1B) (got " .. fmt(vret, rret) .. ")")
+  check(vret == "NOT_UPGRADE" and type(dret) == "table" and type(dret.physicalAuthority) == "table"
+      and type(rret) == "string" and rret:find("^net loss %(physical DPS %-") ~= nil,
+    "C6. Ret Paladin 2H vs 2H judged by physicalAuthority -> NOT_UPGRADE net loss (got " .. fmt(vret, rret) .. ")")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -501,8 +502,8 @@ do
   check(resHDWU.status == "proposal" and #resHDWU.swaps == 1,
     "D4c. Hunter DW: Unique-Equipped prevents equipping two copies of 3099 (got swaps=" .. tostring(#resHDWU.swaps) .. ")")
 
-  -- D5. Warrior 2H unlocks slot 16 (keeps slots 17 & 18 weapon_locked);
-  -- Prot Paladin & Ret Paladin keep slots 16 & 18 weapon_locked (Phase 1B).
+  -- D5. Warrior 2H, Ret Paladin 2H (Phase 1B), and Prot Paladin 1H (Phase 1B) unlock slot 16;
+  -- Warrior/Ret 2H keep slots 17 & 18 weapon_locked, Prot Paladin keeps slot 18 weapon_locked.
   local resWar = BS.FindBestSet({
     spec = warriorSpec(),
     totals = meleeTotals(),
@@ -530,8 +531,9 @@ do
         lines = { "Tank Sword", "One-Hand", "Sword", "45 - 80 Damage", "Speed 2.20", "(28.4 damage per second)", "+15 Stamina" } },
     },
   })
-  check(resTank.lockedSlots[16] == "weapon_locked" and resTank.lockedSlots[18] == "weapon_locked",
-    "D5. Prot Paladin keeps slots 16 & 18 weapon_locked (Phase 1B)")
+  check(resTank.lockedSlots[16] == nil and resTank.lockedSlots[18] == "weapon_locked",
+    "D5. Prot Paladin 1H unlocks slot 16 and keeps slot 18 weapon_locked (Phase 1B) (got 16="
+      .. tostring(resTank.lockedSlots[16]) .. ")")
 
   local resRet = BS.FindBestSet({
     spec = { class = "PALADIN", weightsKey = "ret", context = "dungeon", level = 49, role = "melee", clientRole = "DAMAGER",
@@ -546,8 +548,9 @@ do
         lines = { "New Ret 2H", "Two-Hand", "Sword", "70 - 110 Damage", "Speed 3.40", "(26.5 damage per second)", "+15 Strength" } },
     },
   })
-  check(resRet.lockedSlots[16] == "weapon_locked" and resRet.lockedSlots[18] == "weapon_locked",
-    "D5. Ret Paladin keeps slots 16 & 18 weapon_locked (Phase 1B)")
+  check(resRet.lockedSlots[16] == nil and resRet.lockedSlots[17] == "weapon_locked" and resRet.lockedSlots[18] == "weapon_locked",
+    "D5. Ret Paladin 2H unlocks slot 16 and keeps slots 17 & 18 weapon_locked (Phase 1B) (got 16="
+      .. tostring(resRet.lockedSlots[16]) .. ")")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════
