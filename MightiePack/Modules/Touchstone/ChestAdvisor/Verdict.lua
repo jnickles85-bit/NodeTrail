@@ -1671,6 +1671,9 @@ local WEAPON_TYPE_SUBTYPES = {
 -- on this tooltip. The caller must not invent a family for it.
 local function weaponTypeLine(low)
 	if type(low) ~= "string" then return nil, nil end
+	if low == "thrown" or low:match("^thrown%s+thrown$") then
+		return "ranged", "thrown"
+	end
 	for _, slot in ipairs(WEAPON_TYPE_SLOTS) do
 		if low == slot.plain then return slot.plain, nil end
 		for _, sub in ipairs(WEAPON_TYPE_SUBTYPES) do
@@ -1682,6 +1685,18 @@ local function weaponTypeLine(low)
 	return nil, nil
 end
 Verdict.weaponTypeLine = weaponTypeLine
+
+-- Relic type line (A7(d) Phase 3): matches "Relic", "Relic  Libram/Idol/Totem",
+-- or bare "Libram"/"Idol"/"Totem" on de-coloured, trimmed, lowercased text.
+-- Returns (isRelic, subtype) where subtype is "libram" | "idol" | "totem" | nil.
+local function relicTypeLine(plain)
+	if type(plain) ~= "string" then return false, nil end
+	if plain == "relic" then return true, nil end
+	if plain == "libram" or plain:match("^relic%s+libram$") then return true, "libram" end
+	if plain == "idol" or plain:match("^relic%s+idol$") then return true, "idol" end
+	if plain == "totem" or plain:match("^relic%s+totem$") then return true, "totem" end
+	return false, nil
+end
 -- The subtype vocabulary, exposed the same way weaponDamageSchools is: a test
 -- enumerates the SHIPPED list rather than a copy of it (card t_1677cd39).
 Verdict.weaponSubtypes = WEAPON_TYPE_SUBTYPES
@@ -2324,6 +2339,8 @@ local function parseLine_(line)
 	local typeSlot = weaponTypeLine(low)
 	local is_weapon_type = typeSlot ~= nil
 	if is_weapon_type then return nil, nil, "structural" end
+	local is_relic_type = relicTypeLine(plain:gsub("^%s+", ""):gsub("%s+$", ""))
+	if is_relic_type then return nil, nil, "structural" end
 	-- Structural chrome (gate C1, E1, t_7b8f504a). Each of these ships on
 	-- real items in this era (captured in the repo; see the card's WHY
 	-- section and probe output at t_970229ce). Classifying as structural
@@ -12632,6 +12649,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	-- 1H/2H; ranged bow/gun/crossbow vs bow/gun/crossbow).
 	local evalWeaponConfigBlocked = false
 	local evalWeaponMeta = nil
+	local effSlotWord = slotWord
 	if type(slotWord) == "string" then
 		local swLow = slotWord:lower()
 		local function hasBareWeaponType(lines, target)
@@ -12644,10 +12662,28 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 			end
 			return false
 		end
+		local function relicInfo(lines)
+			if type(lines) ~= "table" then return false, nil end
+			if Verdict.weaponType(lines) ~= nil then return false, nil end
+			local found = false
+			local sub = nil
+			for _, ln in ipairs(lines) do
+				if type(ln) == "string" then
+					local plain = deColour_(ln:lower()):gsub("^%s+", ""):gsub("%s+$", "")
+					local isRel, rSub = relicTypeLine(plain)
+					if isRel then
+						found = true
+						if rSub ~= nil and sub == nil then sub = rSub end
+					end
+				end
+			end
+			return found, sub
+		end
 		if swLow == "main hand" or swLow == "one-hand" or swLow == "two-hand" then
 			local eCandSlot, eCandFam = Verdict.weaponType(candLines)
 			local eEqSlot, eEqFam = Verdict.weaponType(eqLines)
-			if eCandSlot == "ranged" or eEqSlot == "ranged"
+			if relicInfo(candLines) or relicInfo(eqLines)
+				or eCandSlot == "ranged" or eEqSlot == "ranged"
 				or eCandFam == "wand" or eEqFam == "wand"
 				or eCandFam == "thrown" or eEqFam == "thrown"
 				or hasBareWeaponType(candLines, "wand") or hasBareWeaponType(eqLines, "wand")
@@ -12664,10 +12700,54 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 					candIsDagger = (eCandFam == "dagger"),
 				}
 			end
+		elseif swLow == "relic" then
+			local eCandSlot = Verdict.weaponType(candLines)
+			local eEqSlot = Verdict.weaponType(eqLines)
+			local _, cRelSub = relicInfo(candLines)
+			local _, eRelSub = relicInfo(eqLines)
+			if eCandSlot ~= nil or eEqSlot ~= nil
+				or hasBareWeaponType(candLines, "wand") or hasBareWeaponType(eqLines, "wand")
+				or hasBareWeaponType(candLines, "thrown") or hasBareWeaponType(eqLines, "thrown")
+				or candStats.WandDps ~= nil or eqStats.WandDps ~= nil
+				or candStats.WeaponDps ~= nil or eqStats.WeaponDps ~= nil
+				or (cRelSub ~= nil and eRelSub ~= nil and cRelSub ~= eRelSub) then
+				evalWeaponConfigBlocked = true
+			end
+		elseif swLow == "thrown" then
+			local eCandSlot, eCandFam = Verdict.weaponType(candLines)
+			local eEqSlot, eEqFam = Verdict.weaponType(eqLines)
+			if relicInfo(candLines) or relicInfo(eqLines)
+				or (eCandSlot ~= nil and eCandSlot ~= "ranged")
+				or (eEqSlot ~= nil and eEqSlot ~= "ranged")
+				or (eCandFam ~= nil and eCandFam ~= "thrown")
+				or (eEqFam ~= nil and eEqFam ~= "thrown")
+				or hasBareWeaponType(candLines, "wand") or hasBareWeaponType(eqLines, "wand")
+				or candStats.WandDps ~= nil or eqStats.WandDps ~= nil then
+				evalWeaponConfigBlocked = true
+			end
 		elseif swLow == "ranged" then
 			local eCandSlot, eCandFam = Verdict.weaponType(candLines)
 			local eEqSlot, eEqFam = Verdict.weaponType(eqLines)
-			if eCandFam == "wand" or eEqFam == "wand"
+			local cIsRelic, cRelSub = relicInfo(candLines)
+			local eIsRelic, eRelSub = relicInfo(eqLines)
+			if cIsRelic and eIsRelic then
+				if (cRelSub ~= nil and eRelSub ~= nil and cRelSub ~= eRelSub)
+					or candStats.WandDps ~= nil or eqStats.WandDps ~= nil
+					or candStats.WeaponDps ~= nil or eqStats.WeaponDps ~= nil then
+					evalWeaponConfigBlocked = true
+				else
+					effSlotWord = "relic"
+				end
+			elseif cIsRelic or eIsRelic then
+				evalWeaponConfigBlocked = true
+			elseif eCandFam == "thrown" and eEqFam == "thrown" then
+				if hasBareWeaponType(candLines, "wand") or hasBareWeaponType(eqLines, "wand")
+					or candStats.WandDps ~= nil or eqStats.WandDps ~= nil then
+					evalWeaponConfigBlocked = true
+				else
+					effSlotWord = "thrown"
+				end
+			elseif eCandFam == "wand" or eEqFam == "wand"
 				or eCandFam == "thrown" or eEqFam == "thrown"
 				or hasBareWeaponType(candLines, "wand") or hasBareWeaponType(eqLines, "wand")
 				or hasBareWeaponType(candLines, "thrown") or hasBareWeaponType(eqLines, "thrown")
@@ -12679,7 +12759,8 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 		elseif swLow == "wand" then
 			local eCandSlot, eCandFam = Verdict.weaponType(candLines)
 			local eEqSlot, eEqFam = Verdict.weaponType(eqLines)
-			if eCandFam == "thrown" or eEqFam == "thrown"
+			if relicInfo(candLines) or relicInfo(eqLines)
+				or eCandFam == "thrown" or eEqFam == "thrown"
 				or hasBareWeaponType(candLines, "thrown") or hasBareWeaponType(eqLines, "thrown")
 				or (eCandFam ~= nil and eCandFam ~= "wand")
 				or (eEqFam ~= nil and eEqFam ~= "wand")
@@ -12690,7 +12771,8 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 		elseif swLow == "off hand weapon" then
 			local eCandSlot, eCandFam = Verdict.weaponType(candLines)
 			local eEqSlot, eEqFam = Verdict.weaponType(eqLines)
-			if eCandSlot == "two-hand" or eEqSlot == "two-hand"
+			if relicInfo(candLines) or relicInfo(eqLines)
+				or eCandSlot == "two-hand" or eEqSlot == "two-hand"
 				or eCandSlot == "ranged" or eEqSlot == "ranged"
 				or eCandFam == "wand" or eEqFam == "wand"
 				or eCandFam == "thrown" or eEqFam == "thrown"
@@ -12710,10 +12792,10 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	local TA = Verdict.tankAuthority
 	local authorityOwns = (not evalWeaponConfigBlocked)
 		and type(TA) == "table" and type(TA.owns) == "function"
-		and TA.owns(spec_, slotWord) == true
+		and TA.owns(spec_, effSlotWord) == true
 	local authorityFallback = nil
 	if authorityOwns and type(TA.decide) == "function" then
-		local at, ar, ad, afb = TA.decide(candStats, eqStats, spec_, totals, slotWord)
+		local at, ar, ad, afb = TA.decide(candStats, eqStats, spec_, totals, effSlotWord)
 		if at ~= nil then
 			local fv, fr = allow(at, ar)
 			return withIgnored(fv, fr, ad)
@@ -12742,10 +12824,10 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	local HA = Verdict.healerAuthority
 	local healerAuthorityOwns = (not evalWeaponConfigBlocked)
 		and type(HA) == "table" and type(HA.owns) == "function"
-		and HA.owns(spec_, slotWord) == true
+		and HA.owns(spec_, effSlotWord) == true
 	local healerFallback = nil
 	if healerAuthorityOwns and type(HA.decide) == "function" then
-		local ht, hr, hd, hfb = HA.decide(candStats, eqStats, spec_, totals, slotWord)
+		local ht, hr, hd, hfb = HA.decide(candStats, eqStats, spec_, totals, effSlotWord)
 		if ht ~= nil then
 			local fv, fr = allow(ht, hr)
 			return withIgnored(fv, fr, hd)
@@ -12777,10 +12859,10 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	local CA = Verdict.casterAuthority
 	local casterAuthorityOwns = (not evalWeaponConfigBlocked)
 		and type(CA) == "table" and type(CA.owns) == "function"
-		and CA.owns(spec_, slotWord) == true
+		and CA.owns(spec_, effSlotWord) == true
 	local casterFallback = nil
 	if casterAuthorityOwns and type(CA.decide) == "function" then
-		local ct, cr, cd, cfb = CA.decide(candStats, eqStats, spec_, totals, slotWord)
+		local ct, cr, cd, cfb = CA.decide(candStats, eqStats, spec_, totals, effSlotWord)
 		if ct ~= nil then
 			local fv, fr = allow(ct, cr)
 			return withIgnored(fv, fr, cd)
@@ -12814,10 +12896,10 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	local PY = Verdict.physicalAuthority
 	local physicalAuthorityOwns = (not evalWeaponConfigBlocked)
 		and type(PY) == "table" and type(PY.owns) == "function"
-		and PY.owns(spec_, slotWord) == true
+		and PY.owns(spec_, effSlotWord) == true
 	local physicalFallback = nil
 	if physicalAuthorityOwns and type(PY.decide) == "function" then
-		local pt, pr, pd, pfb = PY.decide(candStats, eqStats, spec_, totals, slotWord, evalWeaponMeta)
+		local pt, pr, pd, pfb = PY.decide(candStats, eqStats, spec_, totals, effSlotWord, evalWeaponMeta)
 		if pt ~= nil then
 			local fv, fr = allow(pt, pr)
 			return withIgnored(fv, fr, pd)
@@ -15203,13 +15285,17 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			if wornNumbers.dps then tierEq.WeaponDps = wornNumbers.dps end
 			if wornNumbers.speed then tierEq.WeaponSpeed = wornNumbers.speed end
 		end
-		-- A7(d) Phase 0 / 1A / 2: weapon authority hook for Tank, Healer, Caster,
-		-- and Physical (modeled weapons + Hunter stat sticks + wands). Guarded at
-		-- slot level: non-proc, non-thrown, and same-configuration (melee 2H vs 2H
-		-- or 1H vs 1H, ranged vs ranged, or wand vs wand).
+		-- A7(d) Phase 0 / 1A / 2 / 3: weapon authority hook for Tank, Healer, Caster,
+		-- and Physical (modeled weapons + Hunter stat sticks + wands + thrown). Guarded at
+		-- slot level: non-proc, and same-configuration (melee 2H vs 2H or 1H vs 1H,
+		-- ranged vs ranged, wand vs wand, or thrown vs thrown).
 		local wandSameConfig = (not Verdict.LEGACY_DOMINANCE_DECIDES)
 			and (not seen.onHit)
 			and candFamily == "wand" and wornFamily == "wand"
+		local thrownSameConfig = (not Verdict.LEGACY_DOMINANCE_DECIDES)
+			and (not seen.onHit)
+			and candFamily == "thrown" and wornFamily == "thrown"
+			and tierCand.WandDps == nil and tierEq.WandDps == nil
 		local weaponAuthoritySameConfig = (not Verdict.LEGACY_DOMINANCE_DECIDES)
 			and (not seen.onHit)
 			and candSlot ~= nil and wornSlot ~= nil
@@ -15266,6 +15352,17 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 					end
 					wAuthorityFallback, wAuthorityKey = cfb, "casterFallback"
 				end
+			end
+		elseif thrownSameConfig then
+			local PY = Verdict.physicalAuthority
+			if type(PY) == "table" and type(PY.owns) == "function"
+				and PY.owns(spec, "thrown") == true and type(PY.decide) == "function" then
+				local pt, pr, pd, pfb = PY.decide(tierCand, tierEq, spec, totals, "thrown")
+				if pt ~= nil then
+					local av, ar = answer(pt, pr, pd)
+					return av, ar, pd
+				end
+				wAuthorityFallback, wAuthorityKey = pfb, "physicalFallback"
 			end
 		elseif weaponAuthoritySameConfig then
 			local TA = Verdict.tankAuthority
