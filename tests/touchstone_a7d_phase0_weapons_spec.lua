@@ -358,7 +358,8 @@ end
 -- D. BEST IN BAGS LOCK-TABLE UNLOCK (PHASE 0)
 -- ═══════════════════════════════════════════════════════════════════════════
 do
-  -- D1. Caster wearing 2H Staff: Slot 16 unlocked for 2H only; 17 & 18 locked; ignores 1H, Wands, procs, WeaponSkill.
+  -- D1. Caster wearing 2H Staff: Slots 16 & 17 unlocked for Phase 2 cross-config bundle; 18 locked;
+  -- 2003 (1H with higher SP) legally selected over 2002 (2H Staff), skipping proc/skill/wand.
   local resC2H = BS.FindBestSet({
     spec = casterSpec(),
     totals = casterTotals(),
@@ -385,11 +386,12 @@ do
     },
   })
   check(resC2H.lockedSlots[16] == nil, "D1. Caster 2H: slot 16 unlocked (got " .. tostring(resC2H.lockedSlots[16]) .. ")")
-  check(resC2H.lockedSlots[17] == "weapon_locked", "D1. Caster 2H: slot 17 stays weapon_locked")
+  check(resC2H.lockedSlots[17] == nil, "D1. Caster 2H: slot 17 unlocked for Phase 2 cross-config bundle (got "
+      .. tostring(resC2H.lockedSlots[17]) .. ")")
   check(resC2H.lockedSlots[18] == "weapon_locked", "D1. Caster 2H: slot 18 stays weapon_locked")
   check(resC2H.status == "proposal" and #resC2H.swaps == 1 and resC2H.swaps[1].equipSlot == 16
-      and resC2H.swaps[1].id == 2002,
-    "D1. Caster 2H: swaps only Seer Staff (2002), skipping 1H/proc/skill/wand (got status="
+      and resC2H.swaps[1].id == 2003,
+    "D1. Caster 2H: swaps 1H Dagger (2003) via cross-config bundle, skipping proc/skill/wand (got status="
       .. tostring(resC2H.status) .. " id=" .. tostring(resC2H.swaps[1] and resC2H.swaps[1].id) .. ")")
 
   -- D2. Healer wearing 1H + Shield: Slot 16 unlocked for 1H MH-legal, Slot 17 unlocked for Holdable/Shield; 2H ignored.
@@ -503,7 +505,8 @@ do
     "D4c. Hunter DW: Unique-Equipped prevents equipping two copies of 3099 (got swaps=" .. tostring(#resHDWU.swaps) .. ")")
 
   -- D5. Warrior 2H, Ret Paladin 2H (Phase 1B), and Prot Paladin 1H (Phase 1B) unlock slot 16;
-  -- Warrior/Ret 2H keep slots 17 & 18 weapon_locked, Prot Paladin keeps slot 18 weapon_locked.
+  -- Warrior/Ret 2H unlock slot 17 for Phase 2 cross-config bundles and keep slot 18 weapon_locked;
+  -- Prot Paladin keeps slot 18 weapon_locked.
   local resWar = BS.FindBestSet({
     spec = warriorSpec(),
     totals = meleeTotals(),
@@ -516,8 +519,9 @@ do
         lines = { "New Greatsword", "Two-Hand", "Sword", "70 - 110 Damage", "Speed 3.40", "(26.5 damage per second)", "+15 Strength" } },
     },
   })
-  check(resWar.lockedSlots[16] == nil and resWar.lockedSlots[17] == "weapon_locked" and resWar.lockedSlots[18] == "weapon_locked",
-    "D5. Warrior 2H unlocks slot 16 and keeps slots 17 & 18 weapon_locked (got 16=" .. tostring(resWar.lockedSlots[16]) .. ")")
+  check(resWar.lockedSlots[16] == nil and resWar.lockedSlots[17] == nil and resWar.lockedSlots[18] == "weapon_locked",
+    "D5. Warrior 2H unlocks slots 16 & 17 (cross-config) and keeps slot 18 weapon_locked (got 16="
+      .. tostring(resWar.lockedSlots[16]) .. " 17=" .. tostring(resWar.lockedSlots[17]) .. ")")
 
   local resTank = BS.FindBestSet({
     spec = tankSpec(),
@@ -548,9 +552,9 @@ do
         lines = { "New Ret 2H", "Two-Hand", "Sword", "70 - 110 Damage", "Speed 3.40", "(26.5 damage per second)", "+15 Strength" } },
     },
   })
-  check(resRet.lockedSlots[16] == nil and resRet.lockedSlots[17] == "weapon_locked" and resRet.lockedSlots[18] == "weapon_locked",
-    "D5. Ret Paladin 2H unlocks slot 16 and keeps slots 17 & 18 weapon_locked (Phase 1B) (got 16="
-      .. tostring(resRet.lockedSlots[16]) .. ")")
+  check(resRet.lockedSlots[16] == nil and resRet.lockedSlots[17] == nil and resRet.lockedSlots[18] == "weapon_locked",
+    "D5. Ret Paladin 2H unlocks slots 16 & 17 (cross-config) and keeps slot 18 weapon_locked (got 16="
+      .. tostring(resRet.lockedSlots[16]) .. " 17=" .. tostring(resRet.lockedSlots[17]) .. ")")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════

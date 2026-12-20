@@ -79,8 +79,9 @@ PA.AXIS = "physicalDps"
 PA.FLOOR = 0.005
 local DOMINANCE_EPS = 1e-6
 
--- A7(d) Phase 0 + Phase 1A + Phase 1B:
---   * "off hand weapon": ONLY Hunter profiles (prof.ranged == true), as stat sticks.
+-- A7(d) Phase 0 + Phase 1A + Phase 1B + Phase 2:
+--   * "off hand weapon": Hunter profiles (prof.ranged == true) as stat sticks,
+--     OR dual-wield melee profiles (prof.canDW == true) as modeled OH weapons.
 --   * "ranged": ONLY Hunter profiles (prof.ranged == true), Phase 1A modeled weapon.
 --   * "main hand", "one-hand", "two-hand": Hunter stat-stick OR modeled melee/cat
 --     (prof.weapon1A == true, including Ret Paladin in Phase 1B).
@@ -143,9 +144,13 @@ function PA.owns(spec, slotWord)
   if Physical == nil or type(Physical.applies) ~= "function" then return false end
   local ok, res = pcall(Physical.applies, spec)
   if not (ok and res == true) then return false end
-  if low == "ranged" or low == "off hand weapon" then
+  if low == "ranged" then
     local prof = profileOf(spec, Physical)
     return type(prof) == "table" and prof.ranged == true
+  end
+  if low == "off hand weapon" then
+    local prof = profileOf(spec, Physical)
+    return type(prof) == "table" and (prof.ranged == true or prof.canDW == true)
   end
   if PHASE1A_MELEE_WEAPON_SLOTS[low] then
     local prof = profileOf(spec, Physical)
@@ -214,6 +219,18 @@ local function modeForSlot(prof, slotWord, weaponMeta)
       return PHYSICAL_MODELED_MODE
     end
     return PHYSICAL_MODE
+  end
+  if low == "off hand weapon" and prof.canDW == true then
+    local hasMeta = type(weaponMeta) == "table"
+    return {
+      unmeasured = PHYSICAL_MODE.unmeasured,
+      modeledWeapon = true,
+      weaponSlot = "oh",
+      is2H = false,
+      isDagger = hasMeta and weaponMeta.isDagger == true,
+      eqIsDagger = hasMeta and weaponMeta.eqIsDagger == true,
+      candIsDagger = hasMeta and weaponMeta.candIsDagger == true,
+    }
   end
   if prof.weapon1A == true and PHASE1A_MELEE_WEAPON_SLOTS[low] then
     local hasMeta = type(weaponMeta) == "table"

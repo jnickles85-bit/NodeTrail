@@ -40,6 +40,7 @@ local P = {}
 P.name = "physical"
 P.ENABLED = true
 P.FLOOR = 0.01
+P.DW_OH_PENALTY = 0.50
 
 if type(pkg) == "table" then
   pkg.Models = pkg.Models or {}
@@ -54,27 +55,27 @@ end
 -- whiteShare: nominal white-swing share of total damage (perturbed +/-20%).
 P.SPEC_PROFILES = {
   WARRIOR = {
-    arms = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = false, ranged = false, whiteShare = 0.35, weapon1A = true, weaponProfile = "arms" },
-    fury = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = true,  ranged = false, whiteShare = 0.45, weapon1A = true, weaponProfile = "fury" },
+    arms = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = false, canDW = false, ranged = false, whiteShare = 0.35, weapon1A = true, weaponProfile = "arms" },
+    fury = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = true,  canDW = true,  ranged = false, whiteShare = 0.45, weapon1A = true, weaponProfile = "fury" },
   },
   PALADIN = {
-    ret  = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = false, ranged = false, whiteShare = 0.40, weapon1A = true, weaponProfile = "ret" },
+    ret  = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = false, canDW = false, ranged = false, whiteShare = 0.40, weapon1A = true, weaponProfile = "ret" },
   },
   SHAMAN = {
-    enhancement = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = false, ranged = false, whiteShare = 0.45, weapon1A = true, weaponProfile = "enhancement" },
+    enhancement = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = false, canDW = true, ranged = false, whiteShare = 0.45, weapon1A = true, weaponProfile = "enhancement" },
   },
   DRUID = {
-    feral_cat = { apPerStr = 2, apPerAgi = 1, agiPerCrit60 = 20, dualWield = false, ranged = false, whiteShare = 0.40, feral = true, weapon1A = true, weaponProfile = "feral_cat" },
+    feral_cat = { apPerStr = 2, apPerAgi = 1, agiPerCrit60 = 20, dualWield = false, canDW = false, ranged = false, whiteShare = 0.40, feral = true, weapon1A = true, weaponProfile = "feral_cat" },
   },
   ROGUE = {
-    assassination = { apPerStr = 1, apPerAgi = 1, agiPerCrit60 = 29, dualWield = true, ranged = false, whiteShare = 0.45, weapon1A = true, weaponProfile = "rogue" },
-    combat        = { apPerStr = 1, apPerAgi = 1, agiPerCrit60 = 29, dualWield = true, ranged = false, whiteShare = 0.50, weapon1A = true, weaponProfile = "rogue" },
-    subtlety      = { apPerStr = 1, apPerAgi = 1, agiPerCrit60 = 29, dualWield = true, ranged = false, whiteShare = 0.40, weapon1A = true, weaponProfile = "rogue" },
+    assassination = { apPerStr = 1, apPerAgi = 1, agiPerCrit60 = 29, dualWield = true, canDW = true, ranged = false, whiteShare = 0.45, weapon1A = true, weaponProfile = "rogue" },
+    combat        = { apPerStr = 1, apPerAgi = 1, agiPerCrit60 = 29, dualWield = true, canDW = true, ranged = false, whiteShare = 0.50, weapon1A = true, weaponProfile = "rogue" },
+    subtlety      = { apPerStr = 1, apPerAgi = 1, agiPerCrit60 = 29, dualWield = true, canDW = true, ranged = false, whiteShare = 0.40, weapon1A = true, weaponProfile = "rogue" },
   },
   HUNTER = {
-    beast_mastery = { apPerStr = 0, apPerAgi = 2, agiPerCrit60 = 53, dualWield = false, ranged = true, whiteShare = 0.55, weapon1A = true, weaponProfile = "hunter" },
-    marksmanship  = { apPerStr = 0, apPerAgi = 2, agiPerCrit60 = 53, dualWield = false, ranged = true, whiteShare = 0.50, weapon1A = true, weaponProfile = "hunter" },
-    survival      = { apPerStr = 0, apPerAgi = 2, agiPerCrit60 = 53, dualWield = false, ranged = true, whiteShare = 0.45, weapon1A = true, weaponProfile = "hunter" },
+    beast_mastery = { apPerStr = 0, apPerAgi = 2, agiPerCrit60 = 53, dualWield = false, canDW = false, ranged = true, whiteShare = 0.55, weapon1A = true, weaponProfile = "hunter" },
+    marksmanship  = { apPerStr = 0, apPerAgi = 2, agiPerCrit60 = 53, dualWield = false, canDW = false, ranged = true, whiteShare = 0.50, weapon1A = true, weaponProfile = "hunter" },
+    survival      = { apPerStr = 0, apPerAgi = 2, agiPerCrit60 = 53, dualWield = false, canDW = false, ranged = true, whiteShare = 0.45, weapon1A = true, weaponProfile = "hunter" },
   },
 }
 
@@ -170,6 +171,7 @@ P.STAMP = {
     "contexts (leveling/dungeon/raid: yellowMiss, dwPenalty, dodge, glancing)",
     "perturbations (apWeight, whiteShare, hasteWeight, critMultAlt, levelScale)",
     "rating units (Hit 10, Crit 14, Haste 10 per 1%)",
+    "dual-wield off-hand penalty (0.50, declared)",
   },
   source = "S3 physical design §9 (2026-12-17): Physical.lua SPEC_PROFILES / CONTEXTS / PERTURB are declared constants",
   note = "formula-derived from a declared sheet: no cell is measured on live characters; the character's totals are inputs",
@@ -469,6 +471,8 @@ function P.ReadTotals(spec)
 
   local weaponDps = nil
   local weaponSpeed = nil
+  local ohWeaponDps = nil
+  local ohWeaponSpeed = nil
   local ammoDps, ammoFromTier = nil, nil
   if isRanged then
     local aDps, aFromTier, aSecret = P.ReadAmmoDps(level or 60)
@@ -501,15 +505,18 @@ function P.ReadTotals(spec)
   else
     local dmgFn = rawget(_G, "UnitDamage")
     local spdFn = rawget(_G, "UnitAttackSpeed")
+    local offSp = nil
     if type(spdFn) == "function" then
-      local okS, mainSpeed = pcall(spdFn, "player")
+      local okS, mainSpeed, offSpeed = pcall(spdFn, "player")
       if okS then
         local sp = cleanNum(mainSpeed)
         if sp ~= nil and sp > 0 then weaponSpeed = sp end
+        local osp = cleanNum(offSpeed)
+        if osp ~= nil and osp > 0 then offSp = osp end
       end
     end
     if type(dmgFn) == "function" and weaponSpeed ~= nil then
-      local okD, minD, maxD = pcall(dmgFn, "player")
+      local okD, minD, maxD, minOffD, maxOffD = pcall(dmgFn, "player")
       if okD then
         local lo, hi = cleanNum(minD), cleanNum(maxD)
         if lo ~= nil and hi ~= nil and (lo + hi) > 0 then
@@ -521,6 +528,13 @@ function P.ReadTotals(spec)
           else
             weaponDps = totalDps
           end
+        end
+        local loOff, hiOff = cleanNum(minOffD), cleanNum(maxOffD)
+        if offSp ~= nil and offSp > 0 and loOff ~= nil and hiOff ~= nil and (loOff + hiOff) > 0 then
+          local ohRawTotal = (((loOff + hiOff) / 2) / offSp) / P.DW_OH_PENALTY
+          local ohBase = (ap ~= nil) and (ohRawTotal - (ap / 14)) or ohRawTotal
+          ohWeaponDps = (ohBase > 1) and ohBase or ohRawTotal
+          ohWeaponSpeed = offSp
         end
       end
     end
@@ -589,6 +603,8 @@ function P.ReadTotals(spec)
     attackPower = ap,
     weaponDps = weaponDps,
     weaponSpeed = weaponSpeed,
+    ohWeaponDps = ohWeaponDps,
+    ohWeaponSpeed = ohWeaponSpeed,
     ammoDps = ammoDps,
     ammoFromTier = ammoFromTier,
     crit = crit,
@@ -659,6 +675,12 @@ local function wordPricedForMode(word, prof, mode)
   if type(mode) == "table" and mode.unmeasured == true then
     if P.WEAPON_WORDS[word] then
       if mode.modeledWeapon == true and type(prof) == "table" and prof.weapon1A == true and mode.statStick ~= true then
+        if mode.weaponSlot == "oh" then
+          if prof.canDW == true then
+            return word == "WeaponDps" or word == "WeaponSpeed"
+          end
+          return false
+        end
         if prof.feral == true then
           return word == "WeaponDps"
         elseif prof.ranged == true then
@@ -670,7 +692,7 @@ local function wordPricedForMode(word, prof, mode)
       return false
     end
     if mode.modeledWeapon == true and type(prof) == "table" and prof.weaponProfile == "ret"
-      and mode.statStick ~= true and RET_SP_WORDS[word] then
+      and mode.statStick ~= true and mode.weaponSlot ~= "oh" and RET_SP_WORDS[word] then
       return true
     end
   end
@@ -690,7 +712,8 @@ function P.wordClass(word, prof, mode)
     if mode.statStick == true and prof.ranged == true and STAT_STICK_WEAPON_WORDS[word] then
       return "zero"
     end
-    if mode.modeledWeapon == true and prof.weapon1A == true and prof.feral == true and word == "WeaponSpeed" then
+    if mode.modeledWeapon == true and prof.weapon1A == true and prof.feral == true
+      and mode.weaponSlot ~= "oh" and word == "WeaponSpeed" then
       return "zero"
     end
     if P.UNMEASURED[word] then
@@ -790,8 +813,21 @@ end
 local EMPTY_STATS = {}
 local ZERO_DELTA = {
   dAP = 0, dAgi = 0, dHitPct = 0, dCritPct = 0, dExpPct = 0, dHastePct = 0,
-  dWeaponDps = 0, dWeaponSpeed = 0, dSP = 0,
+  dWeaponDps = 0, dWeaponSpeed = 0, dOhWeaponDps = 0, dOhWeaponSpeed = 0, dSP = 0,
 }
+
+local function isValidWeaponCfg(cfg)
+  if type(cfg) ~= "table" then return false end
+  if not num(cfg.mhDps) or cfg.mhDps <= 0 or not num(cfg.mhSpeed) or cfg.mhSpeed <= 0 then
+    return false
+  end
+  if cfg.hasOH then
+    if not num(cfg.ohDps) or cfg.ohDps <= 0 or not num(cfg.ohSpeed) or cfg.ohSpeed <= 0 then
+      return false
+    end
+  end
+  return true
+end
 
 local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
   p = p or {}
@@ -808,11 +844,68 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
 
   local ap = phys.attackPower + d.dAP
   if ap < 0 then ap = 0 end
+  local isCrossConfig = type(weaponCtx) == "table" and weaponCtx.crossConfig == true
+  local isOhSlot = type(weaponCtx) == "table" and weaponCtx.slot == "oh"
   local wdps = phys.weaponDps + d.dWeaponDps
-  if wdps <= 0 then return nil end
+  if not isCrossConfig and not isOhSlot and wdps <= 0 then return nil end
 
+  local activeDW = (prof.dualWield == true)
   local baseDps
-  if weaponCtx == nil or prof.feral == true then
+  if isCrossConfig then
+    local cfg = (type(d) == "table" and type(d.weaponCfg) == "table") and d.weaponCfg or weaponCtx.baseCfg
+    if not isValidWeaponCfg(cfg) then return nil end
+    local sRef = weaponCtx.refSpeed
+    if not num(sRef) or sRef <= 0 then return nil end
+    activeDW = (cfg.activeDW == true)
+    local dWhiteMh = cfg.mhDps + (ap / 14) * apWeight
+    local dWhiteOh = cfg.hasOH and (P.DW_OH_PENALTY * (cfg.ohDps + (ap / 14) * apWeight)) or 0
+    local fInst = meleeInstantShare(prof, level) * (p.instantShareScale or 1.0)
+    if fInst < 0 then fInst = 0 elseif fInst > 1 then fInst = 1 end
+    local meleeBaseDps
+    if fInst <= 0 then
+      meleeBaseDps = dWhiteMh + dWhiteOh
+    else
+      local sNorm = cfg.is2H and 3.3 or (cfg.isDagger and 1.7 or 2.4)
+      if not cfg.is2H then
+        if p.unnormalizedAP == true then
+          sNorm = cfg.mhSpeed
+        elseif p.normSpeedScale then
+          sNorm = sNorm * p.normSpeedScale
+        end
+      end
+      local dInstMh = (cfg.mhDps * cfg.mhSpeed + (ap / 14) * sNorm * apWeight) / sRef
+      meleeBaseDps = (1 - fInst) * (dWhiteMh + dWhiteOh) + fInst * dInstMh
+    end
+    if prof.weaponProfile == "ret" then
+      local spEff = (num(phys.spellPower) and phys.spellPower or 0) + (d.dSP or 0)
+      if spEff < 0 then spEff = 0 end
+      local sorPerSwing = P.sorBase(level) * (p.sorBaseScale or 1.0) + spEff * P.SOR_SP_MEAN * (p.sorSpScale or 1.0)
+      local dSoR = (1 / cfg.mhSpeed) * sorPerSwing
+      local dJoR = 0
+      if level >= 10 then
+        dJoR = (1 / P.JOR_CD) * (p.jorRateScale or 1.0) * (P.jorBase(level) * (p.sorBaseScale or 1.0) + spEff * P.JOR_SP_COEF * (p.sorSpScale or 1.0))
+      end
+      baseDps = meleeBaseDps + dSoR + dJoR
+    else
+      baseDps = meleeBaseDps
+    end
+  elseif isOhSlot then
+    local mhDps = weaponCtx.mhDps
+    local mhSpeed = weaponCtx.mhSpeed
+    if not num(mhDps) or mhDps <= 0 or not num(mhSpeed) or mhSpeed <= 0 then return nil end
+    if not num(weaponCtx.ohDps) or not num(weaponCtx.ohSpeed) then return nil end
+    local ohDps = weaponCtx.ohDps + (d.dOhWeaponDps or 0)
+    local ohSpeed = weaponCtx.ohSpeed + (d.dOhWeaponSpeed or 0)
+    if not num(ohDps) or ohDps <= 0 or not num(ohSpeed) or ohSpeed <= 0 then return nil end
+    activeDW = true
+    local dWhiteMh = mhDps + (ap / 14) * apWeight
+    local dWhiteOh = P.DW_OH_PENALTY * (ohDps + (ap / 14) * apWeight)
+    local fInst = meleeInstantShare(prof, level) * (p.instantShareScale or 1.0)
+    if fInst < 0 then fInst = 0 elseif fInst > 1 then fInst = 1 end
+    local sNorm = weaponCtx.mhNormSpeed or 2.4
+    local dInstMh = (mhDps * mhSpeed + (ap / 14) * sNorm * apWeight) / mhSpeed
+    baseDps = (1 - fInst) * (dWhiteMh + dWhiteOh) + fInst * dInstMh
+  elseif weaponCtx == nil or prof.feral == true then
     baseDps = wdps + (ap / 14) * apWeight
   elseif prof.ranged == true then
     local sBase = weaponCtx.baseSpeed
@@ -872,7 +965,7 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
   if yellowMiss < 0 then yellowMiss = 0 end
   local pYellowHit = 1 - (yellowMiss / 100)
 
-  local whiteMissBase = prof.dualWield and (ctx.yellowMiss + ctx.dwPenalty) or ctx.yellowMiss
+  local whiteMissBase = activeDW and (ctx.yellowMiss + ctx.dwPenalty) or ctx.yellowMiss
   local whiteMiss = whiteMissBase - hitPct
   if whiteMiss < 0 then whiteMiss = 0 end
   local pWhiteHit = 1 - (whiteMiss / 100)
@@ -902,7 +995,7 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
   -- a Fury warrior or a rogue than to a two-hander.
   local effCritPct = critPct
   local whiteCritCap = nil
-  if prof.dualWield then
+  if activeDW then
     whiteCritCap = 100 - whiteMiss - dodgePct - (ctx.glancing or 40.0)
     if whiteCritCap < 0 then whiteCritCap = 0 end
     effCritPct = (1 - whiteShare) * critPct + whiteShare * math.min(critPct, whiteCritCap)
@@ -942,37 +1035,66 @@ local function perturbations(phys, d, prof, weaponCtx)
     out[#out + 1] = { name = "Agi->Crit level extrapolation -30%", p = { agiCritScale = 1 - pt.levelScale } }
   end
   if weaponCtx ~= nil and type(prof) == "table" then
-    if prof.ranged == true then
-      if weaponCtx.ammoFromTier == true and ((d.dWeaponDps or 0) ~= 0 or (d.dWeaponSpeed or 0) ~= 0 or (d.dAP or 0) ~= 0) then
-        out[#out + 1] = { name = "ammo DPS +30%", p = { ammoScale = 1.30 } }
-        out[#out + 1] = { name = "ammo DPS -30%", p = { ammoScale = 0.70 } }
-      end
-      if (d.dWeaponSpeed or 0) ~= 0 and level >= 18 then
-        out[#out + 1] = { name = "instant shot cadence +25%", p = { instantRateScale = 1.25 } }
-        out[#out + 1] = { name = "instant shot cadence -25%", p = { instantRateScale = 0.75 } }
-      end
-    elseif not prof.feral and (d.dWeaponSpeed or 0) ~= 0 then
-      if meleeInstantShare(prof, level) > 0 then
-        out[#out + 1] = { name = "instant strike share +25%", p = { instantShareScale = 1.25 } }
-        out[#out + 1] = { name = "instant strike share -25%", p = { instantShareScale = 0.75 } }
-        if not weaponCtx.is2H then
-          out[#out + 1] = { name = "AP normalization speed +15%", p = { normSpeedScale = 1.15 } }
-          out[#out + 1] = { name = "AP normalization speed -15%", p = { normSpeedScale = 0.85 } }
-          out[#out + 1] = { name = "unnormalized AP on instants", p = { unnormalizedAP = true } }
+    if weaponCtx.crossConfig == true then
+      local cfg = (type(d) == "table" and type(d.weaponCfg) == "table") and d.weaponCfg or weaponCtx.baseCfg
+      local baseCfg = weaponCtx.baseCfg
+      local hasBothCfgs = type(cfg) == "table" and type(baseCfg) == "table"
+      if not prof.feral and hasBothCfgs and (cfg.mhSpeed ~= baseCfg.mhSpeed or cfg.is2H ~= baseCfg.is2H) then
+        if meleeInstantShare(prof, level) > 0 then
+          out[#out + 1] = { name = "instant strike share +25%", p = { instantShareScale = 1.25 } }
+          out[#out + 1] = { name = "instant strike share -25%", p = { instantShareScale = 0.75 } }
+          if not (cfg.is2H and baseCfg.is2H) then
+            out[#out + 1] = { name = "AP normalization speed +15%", p = { normSpeedScale = 1.15 } }
+            out[#out + 1] = { name = "AP normalization speed -15%", p = { normSpeedScale = 0.85 } }
+            out[#out + 1] = { name = "unnormalized AP on instants", p = { unnormalizedAP = true } }
+          end
         end
       end
-    end
-    if prof.weaponProfile == "ret"
-      and ((d.dWeaponDps or 0) ~= 0 or (d.dWeaponSpeed or 0) ~= 0 or (d.dSP or 0) ~= 0) then
-      out[#out + 1] = { name = "SoR/JoR rank base +15%", p = { sorBaseScale = 1.15 } }
-      out[#out + 1] = { name = "SoR/JoR rank base -15%", p = { sorBaseScale = 0.85 } }
-      if (num(phys.spellPower) and phys.spellPower > 0) or (d.dSP or 0) ~= 0 then
-        out[#out + 1] = { name = "SoR/JoR SP coefficient +25%", p = { sorSpScale = 1.25 } }
-        out[#out + 1] = { name = "SoR/JoR SP coefficient -25%", p = { sorSpScale = 0.75 } }
+      if prof.weaponProfile == "ret" then
+        out[#out + 1] = { name = "SoR/JoR rank base +15%", p = { sorBaseScale = 1.15 } }
+        out[#out + 1] = { name = "SoR/JoR rank base -15%", p = { sorBaseScale = 0.85 } }
+        if (num(phys.spellPower) and phys.spellPower > 0) or (d.dSP or 0) ~= 0 then
+          out[#out + 1] = { name = "SoR/JoR SP coefficient +25%", p = { sorSpScale = 1.25 } }
+          out[#out + 1] = { name = "SoR/JoR SP coefficient -25%", p = { sorSpScale = 0.75 } }
+        end
+        if level >= 10 then
+          out[#out + 1] = { name = "Judgement cadence +25%", p = { jorRateScale = 1.25 } }
+          out[#out + 1] = { name = "Judgement cadence -25%", p = { jorRateScale = 0.75 } }
+        end
       end
-      if level >= 10 then
-        out[#out + 1] = { name = "Judgement cadence +25%", p = { jorRateScale = 1.25 } }
-        out[#out + 1] = { name = "Judgement cadence -25%", p = { jorRateScale = 0.75 } }
+    elseif weaponCtx.slot ~= "oh" then
+      if prof.ranged == true then
+        if weaponCtx.ammoFromTier == true and ((d.dWeaponDps or 0) ~= 0 or (d.dWeaponSpeed or 0) ~= 0 or (d.dAP or 0) ~= 0) then
+          out[#out + 1] = { name = "ammo DPS +30%", p = { ammoScale = 1.30 } }
+          out[#out + 1] = { name = "ammo DPS -30%", p = { ammoScale = 0.70 } }
+        end
+        if (d.dWeaponSpeed or 0) ~= 0 and level >= 18 then
+          out[#out + 1] = { name = "instant shot cadence +25%", p = { instantRateScale = 1.25 } }
+          out[#out + 1] = { name = "instant shot cadence -25%", p = { instantRateScale = 0.75 } }
+        end
+      elseif not prof.feral and (d.dWeaponSpeed or 0) ~= 0 then
+        if meleeInstantShare(prof, level) > 0 then
+          out[#out + 1] = { name = "instant strike share +25%", p = { instantShareScale = 1.25 } }
+          out[#out + 1] = { name = "instant strike share -25%", p = { instantShareScale = 0.75 } }
+          if not weaponCtx.is2H then
+            out[#out + 1] = { name = "AP normalization speed +15%", p = { normSpeedScale = 1.15 } }
+            out[#out + 1] = { name = "AP normalization speed -15%", p = { normSpeedScale = 0.85 } }
+            out[#out + 1] = { name = "unnormalized AP on instants", p = { unnormalizedAP = true } }
+          end
+        end
+      end
+      if prof.weaponProfile == "ret"
+        and ((d.dWeaponDps or 0) ~= 0 or (d.dWeaponSpeed or 0) ~= 0 or (d.dSP or 0) ~= 0) then
+        out[#out + 1] = { name = "SoR/JoR rank base +15%", p = { sorBaseScale = 1.15 } }
+        out[#out + 1] = { name = "SoR/JoR rank base -15%", p = { sorBaseScale = 0.85 } }
+        if (num(phys.spellPower) and phys.spellPower > 0) or (d.dSP or 0) ~= 0 then
+          out[#out + 1] = { name = "SoR/JoR SP coefficient +25%", p = { sorSpScale = 1.25 } }
+          out[#out + 1] = { name = "SoR/JoR SP coefficient -25%", p = { sorSpScale = 0.75 } }
+        end
+        if level >= 10 then
+          out[#out + 1] = { name = "Judgement cadence +25%", p = { jorRateScale = 1.25 } }
+          out[#out + 1] = { name = "Judgement cadence -25%", p = { jorRateScale = 0.75 } }
+        end
       end
     end
   end
@@ -1063,32 +1185,45 @@ local function buildCandDelta(cand, eq, prof, mode)
   -- Under A7(d) Phase 0 statStick mode (Hunter melee slots 16/17), WeaponDps is
   -- a declared zero and MUST NOT feed dWeaponDps.
   local dWeaponDps = 0
-  if not (type(mode) == "table" and mode.statStick == true) then
-    dWeaponDps = delta(cand, eq, "WeaponDps")
-    if prof.ranged and dWeaponDps == 0 then
-      dWeaponDps = delta(cand, eq, "RangedDps")
+  local dWeaponSpeed = 0
+  local dOhWeaponDps = 0
+  local dOhWeaponSpeed = 0
+  local isOhMode = type(mode) == "table" and mode.modeledWeapon == true
+    and mode.weaponSlot == "oh" and prof.canDW == true
+  if isOhMode then
+    dOhWeaponDps = delta(cand, eq, "WeaponDps")
+    dOhWeaponSpeed = delta(cand, eq, "WeaponSpeed")
+  else
+    if not (type(mode) == "table" and mode.statStick == true) then
+      dWeaponDps = delta(cand, eq, "WeaponDps")
+      if prof.ranged and dWeaponDps == 0 then
+        dWeaponDps = delta(cand, eq, "RangedDps")
+      end
+    end
+    if type(mode) == "table" and mode.modeledWeapon == true and prof.weapon1A == true
+      and not prof.feral and mode.statStick ~= true then
+      dWeaponSpeed = delta(cand, eq, "WeaponSpeed")
     end
   end
-  local dWeaponSpeed = 0
-  if type(mode) == "table" and mode.modeledWeapon == true and prof.weapon1A == true
-    and not prof.feral and mode.statStick ~= true then
-    dWeaponSpeed = delta(cand, eq, "WeaponSpeed")
-  end
   local dSP = 0
-  if type(mode) == "table" and mode.modeledWeapon == true and prof.weaponProfile == "ret"
-    and mode.statStick ~= true then
+  if type(mode) == "table" and (mode.modeledWeapon == true or mode.crossConfig == true)
+    and prof.weaponProfile == "ret" and mode.statStick ~= true and mode.weaponSlot ~= "oh" then
     dSP = delta(cand, eq, "SpellPower") + delta(cand, eq, "HolyPower") + delta(cand, eq, "SpellDamage")
   end
+  local weaponCfg = (type(cand) == "table" and type(cand._weaponCfg) == "table") and cand._weaponCfg or nil
   return {
-    dAP          = dStr * prof.apPerStr + dAgi * prof.apPerAgi + dAPDirect,
-    dAgi         = dAgi,
-    dHitPct      = delta(cand, eq, "Hit") / P.HIT_RATING_PER_PCT,
-    dCritPct     = delta(cand, eq, "Crit") / P.CRIT_RATING_PER_PCT,
-    dExpPct      = delta(cand, eq, "Expertise"),
-    dHastePct    = delta(cand, eq, "Haste") / P.HASTE_RATING_PER_PCT,
-    dWeaponDps   = dWeaponDps,
-    dWeaponSpeed = dWeaponSpeed,
-    dSP          = dSP,
+    dAP            = dStr * prof.apPerStr + dAgi * prof.apPerAgi + dAPDirect,
+    dAgi           = dAgi,
+    dHitPct        = delta(cand, eq, "Hit") / P.HIT_RATING_PER_PCT,
+    dCritPct       = delta(cand, eq, "Crit") / P.CRIT_RATING_PER_PCT,
+    dExpPct        = delta(cand, eq, "Expertise"),
+    dHastePct      = delta(cand, eq, "Haste") / P.HASTE_RATING_PER_PCT,
+    dWeaponDps     = dWeaponDps,
+    dWeaponSpeed   = dWeaponSpeed,
+    dOhWeaponDps   = dOhWeaponDps,
+    dOhWeaponSpeed = dOhWeaponSpeed,
+    dSP            = dSP,
+    weaponCfg      = weaponCfg,
   }
 end
 
@@ -1096,6 +1231,28 @@ local function buildWeaponCtx(prof, effPhys, mode, eq)
   if type(mode) ~= "table" or mode.modeledWeapon ~= true
     or prof.weapon1A ~= true or mode.statStick == true or prof.feral == true then
     return nil, nil, nil
+  end
+  if mode.weaponSlot == "oh" then
+    if prof.canDW ~= true then
+      return nil, nil, nil
+    end
+    local ohDps = (type(eq) == "table" and num(eq.WeaponDps) and eq.WeaponDps > 0)
+      and eq.WeaponDps or effPhys.ohWeaponDps
+    local ohSpeed = (type(eq) == "table" and num(eq.WeaponSpeed) and eq.WeaponSpeed > 0)
+      and eq.WeaponSpeed or effPhys.ohWeaponSpeed
+    if not num(ohDps) or ohDps <= 0 or not num(ohSpeed) or ohSpeed <= 0 then
+      return nil, "physical totals are incomplete: off-hand weaponDps and weaponSpeed are required", "incomplete_totals"
+    end
+    local mhDps = effPhys.weaponDps
+    local mhSpeed = (num(effPhys.weaponSpeed) and effPhys.weaponSpeed > 0) and effPhys.weaponSpeed or 2.4
+    return {
+      slot = "oh",
+      mhDps = mhDps,
+      mhSpeed = mhSpeed,
+      ohDps = ohDps,
+      ohSpeed = ohSpeed,
+      mhNormSpeed = 2.4,
+    }, nil, nil
   end
   local baseSpeed = (type(eq) == "table" and num(eq.WeaponSpeed) and eq.WeaponSpeed > 0)
     and eq.WeaponSpeed or effPhys.weaponSpeed
@@ -1151,19 +1308,40 @@ function P.prepareScorer(spec, totals, mode)
   local prof, effPhys, ctxKey, ctx, why, cause = resolvePhysicalSetup(spec, totals)
   if prof == nil then return nil, why, cause end
 
-  if type(mode) == "table" and mode.modeledWeapon == true and prof.weapon1A == true and mode.statStick ~= true then
-    if type(mode.wornWeapon) == "table" then
-      if num(mode.wornWeapon.dps) and mode.wornWeapon.dps > 0 then
-        effPhys.weaponDps = mode.wornWeapon.dps
-      end
-      if num(mode.wornWeapon.speed) and mode.wornWeapon.speed > 0 then
-        effPhys.weaponSpeed = mode.wornWeapon.speed
+  local weaponCtx, wWhy, wCause
+  if type(mode) == "table" and mode.crossConfig == true and type(mode.baseWeaponCfg) == "table" then
+    if not isValidWeaponCfg(mode.baseWeaponCfg) then
+      return nil, "physical totals are incomplete: baseWeaponCfg requires positive mhDps and mhSpeed (and ohDps/ohSpeed when hasOH)", "incomplete_totals"
+    end
+    weaponCtx = {
+      crossConfig = true,
+      baseCfg = mode.baseWeaponCfg,
+      refSpeed = mode.baseWeaponCfg.mhSpeed,
+    }
+  else
+    if type(mode) == "table" and mode.modeledWeapon == true and prof.weapon1A == true and mode.statStick ~= true then
+      if type(mode.wornWeapon) == "table" then
+        if mode.weaponSlot == "oh" then
+          if num(mode.wornWeapon.dps) and mode.wornWeapon.dps > 0 then
+            effPhys.ohWeaponDps = mode.wornWeapon.dps
+          end
+          if num(mode.wornWeapon.speed) and mode.wornWeapon.speed > 0 then
+            effPhys.ohWeaponSpeed = mode.wornWeapon.speed
+          end
+        else
+          if num(mode.wornWeapon.dps) and mode.wornWeapon.dps > 0 then
+            effPhys.weaponDps = mode.wornWeapon.dps
+          end
+          if num(mode.wornWeapon.speed) and mode.wornWeapon.speed > 0 then
+            effPhys.weaponSpeed = mode.wornWeapon.speed
+          end
+        end
       end
     end
-  end
 
-  local weaponCtx, wWhy, wCause = buildWeaponCtx(prof, effPhys, mode, nil)
-  if wWhy ~= nil then return nil, wWhy, wCause end
+    weaponCtx, wWhy, wCause = buildWeaponCtx(prof, effPhys, mode, nil)
+    if wWhy ~= nil then return nil, wWhy, wCause end
+  end
 
   local baseM, baseMeta = computeOutput(effPhys, prof, ctx, ZERO_DELTA, nil, weaponCtx)
   if baseM == nil or not num(baseM) or baseM <= 0 then
@@ -1180,8 +1358,16 @@ function P.prepareScorer(spec, totals, mode)
   if wordPricedForMode("WeaponSpeed", prof, mode) then
     pricedWords.WeaponSpeed = true
   end
-  if type(mode) == "table" and mode.modeledWeapon == true and prof.weaponProfile == "ret"
-    and mode.statStick ~= true then
+  if type(mode) == "table" and mode.crossConfig == true then
+    pricedWords.WeaponDps = true
+    pricedWords.WeaponSpeed = true
+    if prof.weaponProfile == "ret" then
+      for w in pairs(RET_SP_WORDS) do
+        pricedWords[w] = true
+      end
+    end
+  elseif type(mode) == "table" and mode.modeledWeapon == true and prof.weaponProfile == "ret"
+    and mode.statStick ~= true and mode.weaponSlot ~= "oh" then
     pricedWords.WeaponDps = true
     pricedWords.WeaponSpeed = true
     for w in pairs(RET_SP_WORDS) do
@@ -1284,7 +1470,8 @@ function P.judge(candStats, eqStats, spec, totals, mode)
   if pWhy ~= nil then return nil, pWhy, pCause end
   local ignored = pIgnored or {}
 
-  if type(mode) == "table" and mode.modeledWeapon == true and prof.weapon1A == true and mode.statStick ~= true then
+  if type(mode) == "table" and mode.modeledWeapon == true and prof.weapon1A == true
+    and mode.statStick ~= true and mode.weaponSlot ~= "oh" then
     local eqDps = num(eq.WeaponDps) and eq.WeaponDps or nil
     if prof.ranged and not (eqDps and eqDps > 0) then
       eqDps = num(eq.RangedDps) and eq.RangedDps or nil

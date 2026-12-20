@@ -1449,13 +1449,15 @@ do
     and H.STAMP.states[3] == "unverified", "J. H.STAMP carries A5's three-state vocabulary")
   check(type(H.STAMP.measuredCells) == "table" and #H.STAMP.measuredCells == 0,
     "J. H.STAMP.measuredCells is empty — nothing is measured on live characters")
-  check(type(H.STAMP.declaredCells) == "table" and #H.STAMP.declaredCells == 11,
-    "J. H.STAMP.declaredCells names the 11 declared cells (got " .. #(H.STAMP.declaredCells or {}) .. ")")
-  local hasSp = false
+  check(type(H.STAMP.declaredCells) == "table" and #H.STAMP.declaredCells == 12,
+    "J. H.STAMP.declaredCells names the 12 declared cells (got " .. #(H.STAMP.declaredCells or {}) .. ")")
+  local hasSp, hasWandWeight = false, false
   for _, cellName in ipairs(H.STAMP.declaredCells or {}) do
     if cellName == "spPerSpirit" then hasSp = true end
+    if cellName == "wand Shoot weight (leveling/dungeon/raid)" then hasWandWeight = true end
   end
   check(hasSp, "J. H.STAMP.declaredCells now names spPerSpirit (D9 / F6)")
+  check(hasWandWeight, "J. H.STAMP.declaredCells now names wand Shoot weight (leveling/dungeon/raid) (A7d Phase 2)")
 
   for _, p in ipairs(PROFILES) do
     local _, _, det = decide(WALL, PROPHET, specFor(p, "dungeon"), ownerTotals(), "Off Hand")

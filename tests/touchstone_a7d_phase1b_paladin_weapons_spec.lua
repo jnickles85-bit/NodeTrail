@@ -924,7 +924,7 @@ do
   check(resDeg.status == "proposal" and #resDeg.swaps == 1 and resDeg.swaps[1].id == 20104,
     "5b. Prot Paladin BestSet still searches and upgrades shield (20104) when slot 16 is unreadable_worn")
 
-  -- 5c. Ret Paladin wearing 2H unlocks slot 16, locks 17 & 18, picks +SP 2H, does NOT leak armour SP
+  -- 5c. Ret Paladin wearing 2H unlocks slots 16 & 17 (cross-config bundle), locks 18, picks +SP 2H, does NOT leak armour SP
   local spRet60 = retPalSpec(60, "dungeon")
   local totRet60 = retTotals(60, 1000, 40.0, 3.3, 0, 14, 3)
   local wornRet2H = {
@@ -949,9 +949,9 @@ do
     wornBySlot = { [16] = wornRet2H, [5] = wornRetChest },
     bagItems = { bagRet2H, bagRetChestWithSP },
   })
-  check(resRet.lockedSlots[16] == nil and resRet.lockedSlots[17] == "weapon_locked"
+  check(resRet.lockedSlots[16] == nil and resRet.lockedSlots[17] == nil
       and resRet.lockedSlots[18] == "weapon_locked",
-    "5c. Ret Paladin BestSet unlocks slot 16 and locks slots 17 & 18")
+    "5c. Ret Paladin BestSet unlocks slots 16 & 17 (cross-config) and locks slot 18")
   check(resRet.status == "proposal" and #resRet.swaps == 1 and resRet.swaps[1].id == 20203,
     "5c. Ret Paladin BestSet picks +SP 2H (20203) and does NOT swap equal-Str +60 SP chest (20204)")
 
