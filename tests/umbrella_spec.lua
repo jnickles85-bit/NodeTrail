@@ -256,8 +256,12 @@ check(MightiePack == pkg, "MightiePack global == pkg")
 --   * /nt is not registered here, and /mp no longer answers for skindiag;
 --   * the window has the two tabs that are the pack's own.
 
-check(MightiePackDB and MightiePackDB.modules and MightiePackDB.modules.Touchstone == false,
-  "Touchstone default false")
+check(MightiePackDB and MightiePackDB.modules and MightiePackDB.modules.Touchstone == true,
+  "Touchstone default true (plug-and-play: on for fresh installs)")
+check(MightiePackDB and MightiePackDB.modules and MightiePackDB.modules.Forager == true,
+  "Forager default true (plug-and-play: on for fresh installs)")
+check(MightiePackDB and MightiePackDB.modules and MightiePackDB.modules.OnTheGrind == true,
+  "OnTheGrind default true (plug-and-play: on for fresh installs)")
 check(MightiePackDB and MightiePackDB.modules and MightiePackDB.modules.NodeTrail == nil,
   "no default is written for a module this pack no longer has")
 
@@ -277,7 +281,9 @@ check(pkg.Skinning == nil, "pkg.Skinning is not published")
 check(pkg.moduleDefaults and pkg.moduleDefaults.NodeTrail == nil,
   "moduleDefaults has no NodeTrail entry")
 check(pkg.IsModuleEnabled("NodeTrail") == false, "IsModuleEnabled('NodeTrail') is false")
-check(pkg.IsModuleEnabled("Touchstone") == false, "Touchstone disabled by default")
+check(pkg.IsModuleEnabled("Touchstone") == true, "Touchstone enabled by default")
+check(pkg.IsModuleEnabled("Forager") == true, "Forager enabled by default")
+check(pkg.IsModuleEnabled("OnTheGrind") == true, "OnTheGrind enabled by default")
 
 -- The migration window: the TOC still declares NodeTrailDB.
 check(tocContent:find("## SavedVariables: MightiePackDB, NodeTrailDB, StatForgeDB", 1, true) ~= nil,
@@ -341,11 +347,11 @@ SlashCmdList.MIGHTIEPACK("status")
 local foundTS, foundNTLine, foundSkinLine = false, false, false
 for i = stBefore + 1, #chat do
   local m = tostring(chat[i])
-  if m:find("Touchstone: off", 1, true) then foundTS = true end
+  if m:find("Touchstone: on", 1, true) then foundTS = true end
   if m:find("NodeTrail: a separate addon", 1, true) then foundNTLine = true end
   if m:find("Skinning:", 1, true) then foundSkinLine = true end
 end
-check(foundTS, "status shows Touchstone off")
+check(foundTS, "status shows Touchstone on")
 check(foundNTLine, "status says NodeTrail is a separate addon (chat: "
   .. table.concat(chat, " | ") .. ")")
 check(not foundSkinLine, "status prints no Skinning module line")

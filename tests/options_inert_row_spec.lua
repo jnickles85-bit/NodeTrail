@@ -49,7 +49,9 @@ local function loadFile(path)
   check(ok, "load " .. path .. ": " .. tostring(e))
 end
 
-MightiePackDB = { modules = { Touchstone = true }, seen = { firstRun = true }, bugCount = 0 }
+-- Forager / OnTheGrind are pinned off here: this spec's panel-wide "on" checks
+-- are scoped to the Touchstone row, and both modules default ON now.
+MightiePackDB = { modules = { Touchstone = true, Forager = false, OnTheGrind = false }, seen = { firstRun = true }, bugCount = 0 }
 
 loadFile("Core.lua")
 loadFile("Modules.lua")
