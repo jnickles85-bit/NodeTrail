@@ -570,7 +570,7 @@ for wi, w in ipairs(WEAPONS) do
     end
   end
 end
--- Cross-config / proc / Ret Paladin / Wand stay pinned as off-authority.
+-- Cross-config / proc / Wand stay pinned as off-authority; Ret Paladin 2H is judged in Phase 1B.
 do
   local w1 = WEAPONS[1]
   local armsSpec = { class = "WARRIOR", weightsKey = "arms", level = 49, context = "dungeon",
@@ -586,9 +586,10 @@ do
   local _, _, dProc = V.compareWeapon(proc2H, w1.eq, true, armsSpec, true, nil, nil, baseTotals(49))
   check(type(dProc) ~= "table" or dProc.physicalAuthority == nil,
     "W. proc 2H stays off physicalAuthority")
-  local _, _, dRet = V.compareWeapon(w1.cand, w1.eq, true, retSpec, true, nil, nil, baseTotals(49))
-  check(PA.owns(retSpec, "main hand") == false and (type(dRet) ~= "table" or dRet.physicalAuthority == nil),
-    "W. Ret Paladin 2H stays off physicalAuthority (Phase 1B)")
+  local vRet, _, dRet = V.compareWeapon(w1.cand, w1.eq, true, retSpec, true, nil, nil, baseTotals(49))
+  check(PA.owns(retSpec, "main hand") == true and vRet == "UPGRADE"
+      and type(dRet) == "table" and type(dRet.physicalAuthority) == "table",
+    "W. Ret Paladin 2H judged by physicalAuthority (Phase 1B)")
   local wandA = { "Lesser Wand", "Ranged", "Wand", "10 - 20 Arcane Damage", "Speed 1.50", "(10.0 damage per second)", "+2 Spirit" }
   local wandB = { "Greater Wand", "Ranged", "Wand", "40 - 60 Arcane Damage", "Speed 1.50", "(33.3 damage per second)" }
   local mageSpec = { class = "MAGE", weightsKey = "fire", level = 49, context = "dungeon",

@@ -291,10 +291,10 @@ end
 -- (kept), so B's tail is " (Spirit not measured for tanks)" and C has none.
 do
   local TAIL_B = " (Spirit not measured for tanks)"
-  -- Batch A (T-01..T-04) re-pin: Healing->ZERO, Dec 18-19 slopes, no crit double-count, HS weaponTerm.
+  -- Phase 1B re-pin: Hammer removed + Holy Strike normalized x2.4 rank curve + holy = true.
   local vB, rB, dB = V.evaluate(B_CAND, B_EQ, prot48(), nil, "Shoulder", totals48())
   check(vB == "NOT_UPGRADE", "B(dungeon). real Mantle is the authority's NOT_UPGRADE (got " .. fmt(vB, rB) .. ")")
-  check(rB == "net loss (survival -6.0% · threat -0.2%)" .. TAIL_B,
+  check(rB == "net loss (survival -6.0% · threat -0.1%)" .. TAIL_B,
     "B(dungeon). the net-loss clause carries the tail (got " .. tostring(rB) .. ")")
   check(type(dB) == "table" and type(dB.tankAuthority) == "table"
       and table.concat(dB.tankAuthority.ignored or {}, ",") == "Spirit"
@@ -303,7 +303,7 @@ do
     "B(dungeon). d.tankAuthority ignored {Spirit} + ignoredNote; no tankFallback")
   local vC, rC, dC = V.evaluate(C_CAND, C_EQ, prot48(), nil, "Back", totals48())
   check(vC == "NOT_UPGRADE", "C(dungeon). real Darktide Cape is the authority's NOT_UPGRADE (got " .. fmt(vC, rC) .. ")")
-  check(rC == "net loss (survival -0.7% · threat -0.1%)",
+  check(rC == "net loss (survival -0.7% · threat -0.2%)",
     "C(dungeon). the net-loss clause carries no tail (Intellect is threat-priced) (got " .. tostring(rC) .. ")")
   check(type(dC) == "table" and type(dC.tankAuthority) == "table"
       and type(dC.tankAuthority.ignored) == "table" and #dC.tankAuthority.ignored == 0
@@ -311,10 +311,10 @@ do
       and dC.tankFallback == nil,
     "C(dungeon). d.tankAuthority ignored {}, ignoredNote nil; no tankFallback")
   local vBr, rBr = V.evaluate(B_CAND, B_EQ, prot48("raid"), nil, "Shoulder", totals48())
-  check(vBr == "NOT_UPGRADE" and rBr == "net loss (survival -6.0% · threat -0.2%)" .. TAIL_B,
+  check(vBr == "NOT_UPGRADE" and rBr == "net loss (survival -6.0% · threat -0.1%)" .. TAIL_B,
     "B(raid). the authority answers NOT_UPGRADE with the tail (got " .. fmt(vBr, rBr) .. ")")
   local vCr, rCr = V.evaluate(C_CAND, C_EQ, prot48("raid"), nil, "Back", totals48())
-  check(vCr == "NOT_UPGRADE" and rCr == "net loss (survival -0.7% · threat -0.1%)",
+  check(vCr == "NOT_UPGRADE" and rCr == "net loss (survival -0.7% · threat -0.2%)",
     "C(raid). the authority answers NOT_UPGRADE with no tail (got " .. fmt(vCr, rCr) .. ")")
 end
 
@@ -322,7 +322,7 @@ end
 do
   local vD, rD, dD = V.evaluate(D_CAND, A_EQ, prot48(), nil, "Shoulder", totals48())
   check(vD == "NOT_UPGRADE", "D. Prot D — better on survival, costs threat — is NOT_UPGRADE (got " .. fmt(vD, rD) .. ")")
-  check(rD == "better on survival (+2.4%), costs threat (-0.5%)",
+  check(rD == "better on survival (+2.4%), costs threat (-0.4%)",
     "D. clause is the gate's sentence minus its lead-in (got " .. tostring(rD) .. ")")
   check(type(dD) == "table" and type(dD.tankAuthority) == "table"
       and dD.tankAuthority.upgrade == false and dD.tankAuthority.verdict == "Not an upgrade",

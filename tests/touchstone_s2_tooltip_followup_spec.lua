@@ -308,12 +308,12 @@ do
   check(countOf(plainLines(raLines), "judged by priority") == 0,
     "A. priced authority UPGRADE: no A3 sentence")
 
-  -- Batch A (T-01..T-04) re-pin: Healing->ZERO, Dec 18-19 slopes, no crit double-count, HS weaponTerm.
+  -- Phase 1B re-pin: Hammer removed + Holy Strike normalized x2.4 rank curve + holy = true.
   local vn, rn, dn = evalRow(RING, VANA, "Finger")
-  check(vn == "NOT_UPGRADE" and rn == "net loss (survival -0.9% · threat -0.3%)",
+  check(vn == "NOT_UPGRADE" and rn == "net loss (survival -0.9% · threat -0.4%)",
     "A. priced authority NOT_UPGRADE: evaluate clause (" .. tostring(vn) .. " | " .. tostring(rn) .. ")")
   local rnHead, rnLines = headline(scanRow(vn, rn, dn, RING, VANA, link(9305, "Vanadium Loop of the Knight")))
-  check(rnHead == "Not an upgrade — net loss (survival -0.9% · threat -0.3%)",
+  check(rnHead == "Not an upgrade — net loss (survival -0.9% · threat -0.4%)",
     "A. priced authority NOT_UPGRADE line: Not an upgrade — <clause> (got " .. rnHead .. ")")
   check(countOf(plainLines(rnLines), "judged by priority") == 0,
     "A. priced authority NOT_UPGRADE: no A3 sentence")
@@ -406,11 +406,11 @@ do
   end
   check(altLine ~= nil, "C. priced fold: the Full tooltip carries the Vanadium alt line")
   if altLine then
-    -- Batch A (T-01..T-04) re-pin: threat margin -0.5% -> -0.3%.
-    check(altLine:find(" — net loss (survival -0.9% · threat -0.3%) — ", 1, true) ~= nil,
+    -- Phase 1B re-pin: Hammer removed + Holy Strike normalized x2.4 rank curve + holy = true.
+    check(altLine:find(" — net loss (survival -0.9% · threat -0.4%) — ", 1, true) ~= nil,
       "C. priced fold: the alt line carries the authority clause (got " .. altLine .. ")")
     check(altLine == "Not an upgrade vs Vanadium Loop of the Knight"
-        .. " — net loss (survival -0.9% · threat -0.3%)"
+        .. " — net loss (survival -0.9% · threat -0.4%)"
         .. " — +3 Agi, +8 AttackPower, -4 Healing, -4 Spell Damage, \226\128\166",
       "C. priced fold: exact alt line = word vs item — clause — deltas (got " .. altLine .. ")")
   end

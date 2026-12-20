@@ -220,8 +220,9 @@ check(T.SHEETS["45-49"] ~= nil and T.SHEETS["45-49"].kit == nil,
   "B. the paladin sheet table is untouched (no kit field added)")
 check(T.SHEETS["45-49"].declared == true and T.SHEETS["45-49"].stamp == T.STAMP,
   "B. paladin sheet 45-49 carries T.STAMP")
-check(#T.SHEETS["45-49"].abilities == 10,
-  "B. paladin 45-49 still has its 10 abilities")
+-- Phase 1B: Hammer of the Righteous removed -> 9 abilities in 45-49.
+check(#T.SHEETS["45-49"].abilities == 9,
+  "B. paladin 45-49 has its 9 abilities (Hammer removed in Phase 1B)")
 check(near(T.SHEETS["45-49"].reference.spellPower, 159 * 49 / 47, 1e-9),
   "B. paladin 45-49 reference spellPower is still 159 x 49/47")
 
@@ -267,35 +268,35 @@ do
   local mp = T.judge(mantlePure, {}, l48Spec, l48Totals)
   local mr = T.judge(mantleReal, {}, l48Spec, l48Totals)
   local cr = T.judge(capeReal, {}, l48Spec, l48Totals)
-  -- Batch A (T-01..T-04) re-pin: Healing->ZERO, Dec 18-19 slopes, no crit double-count, HS weaponTerm.
-  check(type(mp) == "table" and near(mp.margin, 0.003423166176, 1e-9)
-    and near(mp.band, 0.000662933626, 1e-9) and mp.state == "neu"
+  -- Phase 1B re-pin (Hammer removal + Holy Strike 2.4x norm / rank curve / holy = true).
+  check(type(mp) == "table" and near(mp.margin, 0.002970907785, 1e-9)
+    and near(mp.band, 0.000576140857, 1e-9) and mp.state == "neu"
     and mp.driving == "white swings" and mp.kit == "prot_paladin",
-    "B. paladin mantlePure anchor identical to base (margin/band/state/driving)")
-  check(type(mr) == "table" and near(mr.margin, -0.002907616900, 1e-9)
-    and near(mr.band, 0.000566813428, 1e-9) and mr.state == "neg"
+    "B. paladin mantlePure anchor matches Phase 1B (margin/band/state/driving)")
+  check(type(mr) == "table" and near(mr.margin, -0.004609548091, 1e-9)
+    and near(mr.band, 0.000669874537, 1e-9) and mr.state == "neg"
     and mr.driving == "Consecration",
-    "B. paladin mantleReal anchor identical to base")
-  check(type(cr) == "table" and near(cr.margin, -0.001031221880, 1e-9)
-    and near(cr.band, 0.000284537712, 1e-9) and cr.state == "neg"
+    "B. paladin mantleReal anchor matches Phase 1B")
+  check(type(cr) == "table" and near(cr.margin, -0.001798770474, 1e-9)
+    and near(cr.band, 0.000302104610, 1e-9) and cr.state == "neg"
     and cr.driving == "Consecration",
-    "B. paladin capeReal anchor identical to base")
+    "B. paladin capeReal anchor matches Phase 1B")
 end
 
--- 2-arg weightTable pins (re-pinned for Batch A T-01..T-04).
+-- 2-arg weightTable pins (re-pinned for Phase 1B: Hammer removal + Holy Strike normalization).
 do
   local t = T.weightTable("45-49")
   check(type(t) == "table" and t.stamp == T.STAMP and t.unit == T.UNIT,
     "B. 2-arg weightTable still returns the paladin table")
   local r = t.contexts.dungeon
-  check(near(r.SpellPower, 0.000836512940, 5e-12)
-    and near(r.Hit, 0.000866276278, 5e-12)
-    and near(r.Strength, 0.000898669892, 5e-12)
-    and near(r.BlockChance, 0.001888686919, 5e-12),
-    "B. paladin 45-49 dungeon weight pins identical to base")
+  check(near(r.SpellPower, 0.001003664805, 5e-12)
+    and near(r.Hit, 0.000833375634, 5e-12)
+    and near(r.Strength, 0.000657336792, 5e-12)
+    and near(r.BlockChance, 0.002266083999, 5e-12),
+    "B. paladin 45-49 dungeon weight pins match Phase 1B")
   local r60 = T.weightTable("60").contexts.dungeon
-  check(near(r60.SpellPower, 0.000654429579, 5e-12),
-    "B. paladin 60 dungeon SpellPower pin identical to base")
+  check(near(r60.SpellPower, 0.000766412269, 5e-12),
+    "B. paladin 60 dungeon SpellPower pin matches Phase 1B")
 end
 
 -- The warrior sheet (built in t_1ea9c8f2) is untouched by this build.

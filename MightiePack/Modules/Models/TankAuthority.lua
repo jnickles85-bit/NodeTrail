@@ -87,9 +87,11 @@ TA.DEFAULT_POSTURE = "balanced"
 -- Weapon slots: ranged and off-hand weapons stay out of scope for all tanks.
 -- A7(d) Phase 1A unlocks same-configuration main-hand weapons for Bear Druid
 -- (2H / 1H at fixed 2.5 s form speed) and Prot Warrior (1H same-config; 2H
--- stays out because Prot Warrior is a shield kit). Prot Paladin weapons wait
--- for Phase 1B. Callers pass mixed case, so compare lowercased.
+-- stays out because Prot Warrior is a shield kit). Phase 1B unlocks 1H
+-- same-config weapons for Prot Paladin (2H stays out because Prot Paladin
+-- is a shield kit). Callers pass mixed case, so compare lowercased.
 local ALWAYS_OUT_SLOTS = { ranged = true, ["off hand weapon"] = true }
+local PALADIN_WEAPON_SLOTS = { ["main hand"] = true, ["one-hand"] = true }
 local WARRIOR_WEAPON_SLOTS = { ["main hand"] = true, ["one-hand"] = true }
 local BEAR_WEAPON_SLOTS = { ["main hand"] = true, ["one-hand"] = true, ["two-hand"] = true }
 local ALL_MODELED_WEAPON_SLOTS = { ["main hand"] = true, ["one-hand"] = true, ["two-hand"] = true }
@@ -149,6 +151,7 @@ end
 local function isModeledWeaponSlot(spec, slotWord)
   if type(spec) ~= "table" or type(slotWord) ~= "string" then return false end
   local low = slotWord:lower()
+  if spec.class == "PALADIN" then return PALADIN_WEAPON_SLOTS[low] == true end
   if spec.class == "DRUID" then return BEAR_WEAPON_SLOTS[low] == true end
   if spec.class == "WARRIOR" then return WARRIOR_WEAPON_SLOTS[low] == true end
   return false
@@ -450,8 +453,9 @@ function TA.decide(cand, eq, spec, totals, slotWord)
   -- The posture gate decides: margins and bands, never the judges' states.
   -- Pass the strict raw-stat relation so posture-respecting dominance can
   -- break a zero-loss tie without overriding posture or Armor regressions.
-  -- Phase 1A dominance composition: Bear ignores WeaponSpeed only (fixed 2.5 s
-  -- form speed; WeaponDps stays fenced); Prot Warrior ignores neither.
+  -- Phase 1A/1B dominance composition: Bear ignores WeaponSpeed only (fixed
+  -- 2.5 s form speed; WeaponDps stays fenced); Prot Warrior and Prot Paladin
+  -- ignore neither.
   local ctx = (type(s.context) == "string" and s.context)
     or (type(spec) == "table" and type(spec.context) == "string" and spec.context)
     or "leveling"
