@@ -302,12 +302,19 @@ do
   local hTot = hunterTotals()
   local mTot = meleeTotals()
 
+  local retSp = {
+    class = "PALADIN", weightsKey = "ret", context = "dungeon", level = 49,
+    role = "melee", clientRole = "DAMAGER", profileSource = "talents",
+    order = V.classRoleOrder("PALADIN", "melee"),
+  }
+
   check(PA.owns(hSp, "Main Hand") == true, "C1. PhysicalAuthority owns Hunter Main Hand")
   check(PA.owns(hSp, "Off Hand") == true, "C1. PhysicalAuthority owns Hunter Off Hand")
-  check(PA.owns(hSp, "Ranged") == false, "C1. PhysicalAuthority does NOT own Hunter Ranged (Phase 1)")
-  check(PA.owns(wSp, "Main Hand") == false, "C2. PhysicalAuthority does NOT own Warrior Main Hand (Phase 1)")
+  check(PA.owns(hSp, "Ranged") == true, "C1. PhysicalAuthority owns Hunter Ranged (Phase 1A)")
+  check(PA.owns(retSp, "Main Hand") == false, "C1. PhysicalAuthority does NOT own Ret Paladin Main Hand (Phase 1B)")
+  check(PA.owns(wSp, "Main Hand") == true, "C2. PhysicalAuthority owns Warrior Main Hand (Phase 1A)")
   check(PA.owns(wSp, "Ranged") == false, "C2. PhysicalAuthority does NOT own Warrior Ranged")
-  check(TA.owns(tankSpec(), "Main Hand") == false, "C2. TankAuthority does NOT own Tank Main Hand (Phase 1)")
+  check(TA.owns(tankSpec(), "Main Hand") == false, "C2. TankAuthority does NOT own Prot Paladin Main Hand (Phase 1B)")
 
   -- C3. Hunter 2H vs 2H melee stat stick: higher Agi wins even with lower WeaponDps!
   local poleHiDps = { "Heavy Polearm", "Two-Hand", "Polearm", "60 - 90 Damage", "Speed 3.20", "(23.4 damage per second)", "+2 Agility" }
@@ -322,17 +329,28 @@ do
   check(not (type(dhx) == "table" and type(dhx.physicalAuthority) == "table"),
     "C4. Hunter 2H vs 1H cross-config NOT judged by physicalAuthority (got " .. fmt(vhx, rhx) .. ")")
 
-  -- C5. Hunter Ranged Slot 18 Bow vs Bow stays OFF PhysicalAuthority (Phase 1).
+  -- C5. Hunter Ranged Slot 18 Bow vs Bow is judged by PhysicalAuthority (Phase 1A);
+  -- Caster Wand vs Wand stays off authority (Phase 2).
   local bowA = { "Short Bow", "Ranged", "Bow", "12 - 24 Damage", "Speed 2.20", "(8.2 damage per second)", "+2 Agility" }
   local bowB = { "Long Bow", "Ranged", "Bow", "28 - 52 Damage", "Speed 2.80", "(14.3 damage per second)", "+4 Agility" }
   local vhb, rhb, dhb = V.compareWeapon(bowB, bowA, true, hSp, true, nil, nil, hTot)
-  check(not (type(dhb) == "table" and type(dhb.physicalAuthority) == "table"),
-    "C5. Hunter Ranged Bow vs Bow stays off physicalAuthority (got " .. fmt(vhb, rhb) .. ")")
+  check(vhb == "UPGRADE" and type(dhb) == "table" and type(dhb.physicalAuthority) == "table"
+      and type(rhb) == "string" and rhb:find("^physical DPS %+") ~= nil,
+    "C5. Hunter Ranged Bow vs Bow judged by physicalAuthority -> UPGRADE (got " .. fmt(vhb, rhb) .. ")")
+  local wandA = { "Lesser Wand", "Ranged", "Wand", "10 - 20 Arcane Damage", "Speed 1.50", "(10.0 damage per second)", "+2 Spirit" }
+  local wandB = { "Greater Wand", "Ranged", "Wand", "40 - 60 Arcane Damage", "Speed 1.50", "(33.3 damage per second)" }
+  local vcw, rcw, dcw = V.compareWeapon(wandA, wandB, true, casterSpec(), true, nil, nil, casterTotals())
+  check(not (type(dcw) == "table" and type(dcw.casterAuthority) == "table"),
+    "C5. Caster Wand vs Wand stays off authority (Phase 2) (got " .. fmt(vcw, rcw) .. ")")
 
-  -- C6. Non-Hunter Physical (Warrior) 2H vs 2H stays OFF PhysicalAuthority.
+  -- C6. Warrior 2H vs 2H is judged by PhysicalAuthority (Phase 1A); Ret Paladin 2H vs 2H stays off authority (Phase 1B).
   local vw, rw, dw = V.compareWeapon(poleHiAgi, poleHiDps, true, wSp, true, nil, nil, mTot)
-  check(not (type(dw) == "table" and type(dw.physicalAuthority) == "table"),
-    "C6. Warrior 2H vs 2H stays off physicalAuthority (got " .. fmt(vw, rw) .. ")")
+  check(vw == "NOT_UPGRADE" and type(dw) == "table" and type(dw.physicalAuthority) == "table"
+      and type(rw) == "string" and rw:find("^net loss %(physical DPS %-") ~= nil,
+    "C6. Warrior 2H vs 2H judged by physicalAuthority -> NOT_UPGRADE net loss (got " .. fmt(vw, rw) .. ")")
+  local vret, rret, dret = V.compareWeapon(poleHiAgi, poleHiDps, true, retSp, true, nil, nil, mTot)
+  check(not (type(dret) == "table" and type(dret.physicalAuthority) == "table"),
+    "C6. Ret Paladin 2H vs 2H stays off physicalAuthority (Phase 1B) (got " .. fmt(vret, rret) .. ")")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -483,7 +501,8 @@ do
   check(resHDWU.status == "proposal" and #resHDWU.swaps == 1,
     "D4c. Hunter DW: Unique-Equipped prevents equipping two copies of 3099 (got swaps=" .. tostring(#resHDWU.swaps) .. ")")
 
-  -- D5. Non-Hunter Physical (Warrior) and Tank (Prot Paladin) keep Slots 16 & 17 (if weapon) locked.
+  -- D5. Warrior 2H unlocks slot 16 (keeps slots 17 & 18 weapon_locked);
+  -- Prot Paladin & Ret Paladin keep slots 16 & 18 weapon_locked (Phase 1B).
   local resWar = BS.FindBestSet({
     spec = warriorSpec(),
     totals = meleeTotals(),
@@ -496,8 +515,8 @@ do
         lines = { "New Greatsword", "Two-Hand", "Sword", "70 - 110 Damage", "Speed 3.40", "(26.5 damage per second)", "+15 Strength" } },
     },
   })
-  check(resWar.lockedSlots[16] == "weapon_locked" and resWar.lockedSlots[17] == "weapon_locked",
-    "D5. Warrior 2H keeps slots 16 & 17 weapon_locked")
+  check(resWar.lockedSlots[16] == nil and resWar.lockedSlots[17] == "weapon_locked" and resWar.lockedSlots[18] == "weapon_locked",
+    "D5. Warrior 2H unlocks slot 16 and keeps slots 17 & 18 weapon_locked (got 16=" .. tostring(resWar.lockedSlots[16]) .. ")")
 
   local resTank = BS.FindBestSet({
     spec = tankSpec(),
@@ -511,7 +530,24 @@ do
         lines = { "Tank Sword", "One-Hand", "Sword", "45 - 80 Damage", "Speed 2.20", "(28.4 damage per second)", "+15 Stamina" } },
     },
   })
-  check(resTank.lockedSlots[16] == "weapon_locked", "D5. Tank keeps slot 16 weapon_locked")
+  check(resTank.lockedSlots[16] == "weapon_locked" and resTank.lockedSlots[18] == "weapon_locked",
+    "D5. Prot Paladin keeps slots 16 & 18 weapon_locked (Phase 1B)")
+
+  local resRet = BS.FindBestSet({
+    spec = { class = "PALADIN", weightsKey = "ret", context = "dungeon", level = 49, role = "melee", clientRole = "DAMAGER",
+      order = V.classRoleOrder("PALADIN", "melee") },
+    totals = meleeTotals(),
+    wornBySlot = {
+      [16] = { id = 4201, name = "Old Ret 2H", equipLoc = "INVTYPE_2HWEAPON",
+        lines = { "Old Ret 2H", "Two-Hand", "Sword", "60 - 90 Damage", "Speed 3.40", "(22.1 damage per second)", "+5 Strength" } },
+    },
+    bagItems = {
+      { id = 4202, name = "New Ret 2H", equipLoc = "INVTYPE_2HWEAPON", bag = 0, slot = 1, canUse = true,
+        lines = { "New Ret 2H", "Two-Hand", "Sword", "70 - 110 Damage", "Speed 3.40", "(26.5 damage per second)", "+15 Strength" } },
+    },
+  })
+  check(resRet.lockedSlots[16] == "weapon_locked" and resRet.lockedSlots[18] == "weapon_locked",
+    "D5. Ret Paladin keeps slots 16 & 18 weapon_locked (Phase 1B)")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════
