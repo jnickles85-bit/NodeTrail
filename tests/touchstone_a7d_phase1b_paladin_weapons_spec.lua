@@ -1163,7 +1163,8 @@ do
   check(PA.owns(spRet, "off hand weapon") == false and TA.owns(spPal, "off hand weapon") == false,
     "6c. Off hand weapon stays off authority for both Ret and Prot Paladin")
 
-  -- 6d. Wands, Thrown, Relics stay off authorities and slot 18 weapon_locked in BestSet
+  -- 6d. Wands and Thrown stay off Paladin authorities; Phase 3 plain Relics unlock slot 18 in BestSet
+  --     (while empty slot 18 stays weapon_locked and equip-effect Libram is refused)
   local relicA = { "Libram A", "Relic  Libram", "+10 Spell Power" }
   local relicB = { "Libram B", "Relic  Libram", "+20 Spell Power" }
   local _, _, dRelicPal = V.compareWeapon(relicB, relicA, true, spPal, true, nil, nil, totPal)
@@ -1195,8 +1196,36 @@ do
       { id = 20412, name = "Libram B", equipLoc = "INVTYPE_RELIC", bag = 0, slot = 1, canUse = true, lines = relicB },
     },
   })
-  check(resRelicBS.lockedSlots[18] == "weapon_locked",
-    "6d. Paladin BestSet keeps Relic slot 18 weapon_locked")
+  check(resRelicBS.lockedSlots[18] == nil and resRelicBS.status == "proposal"
+      and #resRelicBS.swaps == 1 and resRelicBS.swaps[1].equipSlot == 18 and resRelicBS.swaps[1].id == 20412,
+    "6d. Paladin BestSet unlocks Relic slot 18 and proposes Libram B (20412) under threat-first")
+
+  local resRelicEmptyBS = BS.FindBestSet({
+    spec = spPal, totals = totPal,
+    wornBySlot = {
+      [16] = { id = 20410, name = "Pal 1H", equipLoc = "INVTYPE_WEAPON", lines = pal1H },
+    },
+    bagItems = {
+      { id = 20412, name = "Libram B", equipLoc = "INVTYPE_RELIC", bag = 0, slot = 1, canUse = true, lines = relicB },
+    },
+  })
+  check(resRelicEmptyBS.lockedSlots[18] == "weapon_locked" and #resRelicEmptyBS.swaps == 0,
+    "6d. Paladin BestSet keeps empty Relic slot 18 weapon_locked")
+
+  local relicEquip = { "Libram Equip", "Relic  Libram", "+25 Spell Power", "Equip: Increases the damage of your Judgement by 33." }
+  local resRelicEquipBS = BS.FindBestSet({
+    spec = spPal, totals = totPal,
+    wornBySlot = {
+      [16] = { id = 20410, name = "Pal 1H", equipLoc = "INVTYPE_WEAPON", lines = pal1H },
+      [18] = { id = 20411, name = "Libram A", equipLoc = "INVTYPE_RELIC", lines = relicA },
+    },
+    bagItems = {
+      { id = 20413, name = "Libram Equip", equipLoc = "INVTYPE_RELIC", bag = 0, slot = 1, canUse = true, lines = relicEquip },
+    },
+  })
+  check(resRelicEquipBS.lockedSlots[18] == nil and resRelicEquipBS.status == "nothing_searchable"
+      and #resRelicEquipBS.swaps == 0,
+    "6d. Paladin BestSet refuses equip-effect Libram in bags")
 
   -- 6e. WeaponSkill, WandDps, RangedDps, on-hit proc line, unknown stat word stay REFUSED / off-authority
   for _, badWord in ipairs({ "WeaponSkill", "RangedDps", "Frobnitz" }) do

@@ -1002,6 +1002,11 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 # routing in evaluate() and compareWeapon(): same-config wand pairs route
 # to HealerAuthority / CasterAuthority with WandDps; off-hand melee weapon
 # pairs keep same-config guards and route DW-capable profiles to PhysicalAuthority.
+#
+# (feat/a7d-phase3-relics-thrown) A7(d) Phase 3 relic & thrown stat-stick
+# routing: recognize bare Thrown / Thrown  Thrown and Relic type lines,
+# route same-config relic pairs via evaluate() to all four authorities,
+# and route same-config thrown pairs via compareWeapon()/evaluate() to PhysicalAuthority.
 --- a/ChestAdvisor/Verdict.lua
 +++ b/ChestAdvisor/Verdict.lua
 @@ -347,8 +347,10 @@
@@ -1181,7 +1186,36 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  --                            fabricated zero, not silently dropped.
  --   blank      (nil, nil)   — nothing here, nothing to judge.
  --
-@@ -1616,9 +1736,135 @@
+@@ -1551,6 +1671,9 @@
+ -- on this tooltip. The caller must not invent a family for it.
+ local function weaponTypeLine(low)
+ 	if type(low) ~= "string" then return nil, nil end
++	if low == "thrown" or low:match("^thrown%s+thrown$") then
++		return "ranged", "thrown"
++	end
+ 	for _, slot in ipairs(WEAPON_TYPE_SLOTS) do
+ 		if low == slot.plain then return slot.plain, nil end
+ 		for _, sub in ipairs(WEAPON_TYPE_SUBTYPES) do
+@@ -1562,6 +1685,18 @@
+ 	return nil, nil
+ end
+ Verdict.weaponTypeLine = weaponTypeLine
++
++-- Relic type line (A7(d) Phase 3): matches "Relic", "Relic  Libram/Idol/Totem",
++-- or bare "Libram"/"Idol"/"Totem" on de-coloured, trimmed, lowercased text.
++-- Returns (isRelic, subtype) where subtype is "libram" | "idol" | "totem" | nil.
++local function relicTypeLine(plain)
++	if type(plain) ~= "string" then return false, nil end
++	if plain == "relic" then return true, nil end
++	if plain == "libram" or plain:match("^relic%s+libram$") then return true, "libram" end
++	if plain == "idol" or plain:match("^relic%s+idol$") then return true, "idol" end
++	if plain == "totem" or plain:match("^relic%s+totem$") then return true, "totem" end
++	return false, nil
++end
+ -- The subtype vocabulary, exposed the same way weaponDamageSchools is: a test
+ -- enumerates the SHIPPED list rather than a copy of it (card t_1677cd39).
+ Verdict.weaponSubtypes = WEAPON_TYPE_SUBTYPES
+@@ -1616,9 +1751,135 @@
  	-- A chest's bare armor line ("12 Armor") lands here too and reads as
  	-- the known stat Armor — inert in practice, since no order in ORDERS
  	-- consumes Armor, and never a suppression trigger.
@@ -1319,7 +1353,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	end
  	-- ── card t_9d718a77: THE RATING-TIP SPELLINGS OF THE TWO SCALE WORDS ────
  	-- The generic clause above reads "+12 Crit" / "+10 Hit" and nothing else,
-@@ -1660,6 +1906,21 @@
+@@ -1660,6 +1921,21 @@
  		end
  	end
  	-- proc line:  "Equip: +X Foo"
@@ -1341,7 +1375,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local pnum, pword = trimmed:match("^%s*Equip:%s*%+%s*(%d+)%s+(%a+)")
  	if pnum and pword then
  		return nil, "Equip:" .. pword
-@@ -1667,6 +1928,22 @@
+@@ -1667,6 +1943,22 @@
  	-- "Adds X" style lines, if the client ever uses them here.
  	local an, aw = trimmed:match("^%s*Adds%s*(%d+)%s+(%a+)")
  	if an and aw then return tonumber(an), aw end
@@ -1364,7 +1398,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- ── card t_3cdbb70a (DD-1): the HIT and CRIT sentences ────────────────
  	-- The client prints these four phrasings, and until this card NOT ONE of
  	-- them was placeable: they carry a number, so they suppressed the item
-@@ -1752,6 +2029,166 @@
+@@ -1752,6 +2044,166 @@
  	if meleehitp then return Verdict.ratingFromPercent("Hit", tonumber(meleehitp)), "Hit" end
  	local meleecritp = stat_sentence:match("^improves your chance to get a critical strike by (%d+%.?%d*)%%$")
  	if meleecritp then return Verdict.ratingFromPercent("Crit", tonumber(meleecritp)), "Crit" end
@@ -1531,7 +1565,16 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- Structural tooltip chrome (gate C1). Case-insensitive, anchored.
  	-- Matched against `plain` (color/|r stripped) so a colored stat line
  	-- (e.g. "|cff9d9d9d+12 agility|r") still classifies as a stat below,
-@@ -1970,19 +2407,41 @@
+@@ -1887,6 +2339,8 @@
+ 	local typeSlot = weaponTypeLine(low)
+ 	local is_weapon_type = typeSlot ~= nil
+ 	if is_weapon_type then return nil, nil, "structural" end
++	local is_relic_type = relicTypeLine(plain:gsub("^%s+", ""):gsub("%s+$", ""))
++	if is_relic_type then return nil, nil, "structural" end
+ 	-- Structural chrome (gate C1, E1, t_7b8f504a). Each of these ships on
+ 	-- real items in this era (captured in the repo; see the card's WHY
+ 	-- section and probe output at t_970229ce). Classifying as structural
+@@ -1970,19 +2424,41 @@
  	-- Healing or FireSpellPower word to put them in". Card t_4e1e1b1d (DD-2)
  	-- gave them words (Healing, and one per school), so they are read now —
  	-- see the DD-2 clauses below the generic match.
@@ -1584,7 +1627,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- ── card t_4e1e1b1d (DD-2): healing-only and school-specific damage ────
  	-- The two shapes the note above used to send to the suppression bucket.
  	-- They are exact matches, in the same style as the generic clause above:
-@@ -2173,21 +2632,40 @@
+@@ -2173,21 +2649,40 @@
  	Intellect  = { "intellect" },
  	Spirit     = { "spirit" },
  	Armor      = { "armor" },
@@ -1633,7 +1676,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	FeralAttackPower = { "in cat, bear", "feral attack power",
  	                     "dire bear", "moonkin" },
  	-- card t_4e1e1b1d (DD-2): healing-only and the six schools. The parser now
-@@ -2243,18 +2721,144 @@
+@@ -2243,18 +2738,144 @@
  	WeaponDps = { "weapon dps", "damage per second" },
  }
  
@@ -1783,7 +1826,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  end
  
  -- Lines another addon appends to the RENDERED tooltip are not the item.
-@@ -2453,6 +3057,15 @@
+@@ -2453,6 +3074,15 @@
  -- not captured AND the line's own text talks about that stat. Nothing else about
  -- the parse changes, and with `apiWords` nil every branch below is byte-identical
  -- to the pre-card behaviour — the fail-closed answer for an absent API.
@@ -1799,7 +1842,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  local parseSide = function(lines, side, apiWords)
  	local stats, procWord, unknown, ignored, foreign = {}, nil, nil, {}, {}
  	if type(lines) ~= "table" then return stats, procWord, unknown, ignored, foreign end
-@@ -2490,7 +3103,20 @@
+@@ -2490,7 +3120,20 @@
  	--
  	-- `rawget(stats, w) == nil` is what stops a stat the text parse ALREADY read
  	-- from being claimed a second time: the text parse stays primary for every
@@ -1821,7 +1864,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local function explain(line)
  		if not api then return nil end
  		-- A line that is suppressive BY DESIGN is never explained away.
-@@ -2499,17 +3125,53 @@
+@@ -2499,17 +3142,53 @@
  			return nil
  		end
  		local low = line:lower()
@@ -1879,7 +1922,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	end
  	-- Name-line rule (gate C1): a real item tooltip's position 1 is the item
  	-- NAME — free text no content pattern can enumerate, and a chest's name
-@@ -2535,19 +3197,53 @@
+@@ -2535,19 +3214,53 @@
  				-- only understate it, and the evidence base is n=1 (AC-C).
  				if side == "worn" then
  					local encStats = parseEnchantPayload(line)
@@ -1941,7 +1984,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  					end
  				end
  				-- side ~= "worn": the enchant line is dropped (not counted,
-@@ -2556,12 +3252,15 @@
+@@ -2556,12 +3269,15 @@
  				if word:match("^Equip:") then
  					-- Reconciliation: a proc line the client's own stat read can
  					-- name is not a proc — it is a stat we could not phrase.
@@ -1963,7 +2006,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  				elseif KNOWN[word] then
  					-- Accumulate (t_ea70928d): the worn side merges a folded enchant
  					-- bonus into the same stat word (armor: 55 base + 8 enchant).
-@@ -2588,23 +3287,43 @@
+@@ -2588,23 +3304,43 @@
  					-- read explains it (the owner's helm line arrives HERE, not
  					-- through the proc channel: "Equip: Increases damage and
  					-- healing … 11." matches no `Equip: +N <Word>` shape).
@@ -2024,7 +2067,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  				end
  			elseif kind == "structural" then
  				-- Legitimate tooltip chrome (durability, requires-level,
-@@ -2637,14 +3356,37 @@
+@@ -2637,14 +3373,37 @@
  				-- the day parseLine_ starts returning a bare `nil, nil` for
  				-- an unplaceable line, and leaving the old suppress-everything
  				-- body there would silently re-introduce this card's defect.
@@ -2070,7 +2113,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			end
  		end
  	end
-@@ -2701,6 +3443,30 @@
+@@ -2701,6 +3460,30 @@
  			for i = 1, #pending do fold(pending[i]) end
  		end
  	end
@@ -2101,7 +2144,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	return stats, procWord, unknown, ignored, foreign
  end
  
-@@ -2743,6 +3509,15 @@
+@@ -2743,6 +3526,15 @@
  	ShadowPower = "Shadow Power",
  	NaturePower = "Nature Power",
  	ArcanePower = "Arcane Power",
@@ -2117,7 +2160,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- card t_8575389a: the damage half's token is not a player's spelling
  	-- either — the item says "damage done by … for all magical spells and
  	-- effects", and a player says "spell damage".
-@@ -2839,9 +3614,14 @@
+@@ -2839,9 +3631,14 @@
  -- weights_scoring-nonvacuity.js anchors its break on the SPOW line landing
  -- directly above a table's `source` line, so a new row must not come between
  -- them. And they sit AFTER Block: every pre-card tie-break names one of the
@@ -2135,7 +2178,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- The word card t_3cdbb70a (DD-1) adds — FAP — also sits BEFORE SPOW and
  -- AFTER WDN, for the same two reasons: the non-vacuity anchor on the SPOW
  -- line, and "a pre-card pair's naming tie is untouched" (the new row comes
-@@ -2878,7 +3658,8 @@
+@@ -2878,7 +3675,8 @@
  -- named before and no ordinal verdict moves for a NAMING reason. A pair that
  -- moves moves because a number now prices where a zero used to, which is what
  -- docs/t_9d3273cb-changed-verdicts.txt measures row by row.
@@ -2145,7 +2188,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
                        "HIT", "CRIT", "AP", "RAP", "MP5", "HP5",
                        "DEF", "DODGE", "PARRY", "WDN", "FAP",
                        -- card t_4e1e1b1d (DD-2): healing power, and one key per
-@@ -2899,7 +3680,8 @@
+@@ -2899,7 +3697,8 @@
  Verdict.WEIGHT_KEYS = WEIGHT_KEYS
  local WEIGHT_WORD = {
  	STR = "Strength", AGI = "Agility", STA = "Stamina", INT = "Intellect",
@@ -2155,7 +2198,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	HIT = "Hit", CRIT = "Crit", AP = "AttackPower", RAP = "RangedAttackPower",
  	MP5 = "MP5", HP5 = "HP5", DEF = "Defense", DODGE = "Dodge",
  	PARRY = "Parry", WDN = "WeaponDps",
-@@ -2916,6 +3698,23 @@
+@@ -2916,6 +3715,23 @@
  	SPSHADOW = "ShadowPower", SPNATURE = "NaturePower", SPARCANE = "ArcanePower",
  	SPOW = "SpellPower",
  }
@@ -2179,7 +2222,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  
  -- ── THE PROOF'S PRICED TERMS (card t_da23ec75) ──────────────────────────────
  --
-@@ -2964,6 +3763,16 @@
+@@ -2964,6 +3780,16 @@
  	WeaponDps = true,
  }
  
@@ -2196,7 +2239,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- Returns the proof's term list: the order's words (deduplicated, order kept)
  -- followed by this pack's priced words that the order does not already name.
  -- Neither input is mutated; a no-table weights argument returns just the order
-@@ -2991,8 +3800,22 @@
+@@ -2991,8 +3817,22 @@
  			local w = rawget(weights, key)
  			if type(w) == "number" and w > 0 then
  				local word = WEIGHT_WORD[key]
@@ -2220,7 +2263,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  				end
  			end
  		end
-@@ -3097,7 +3920,8 @@
+@@ -3097,7 +3937,8 @@
  			local w = rawget(weights, key)
  			local word = WEIGHT_WORD[key]
  			if type(w) == "number" and w > 0 and word ~= nil
@@ -2230,7 +2273,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  				add(word)
  			end
  		end
-@@ -3116,7 +3940,7 @@
+@@ -3116,7 +3957,7 @@
  local function tradeOffReason(candStats, eqStats, order, weights)
  	local cand = type(candStats) == "table" and candStats or {}
  	local eq   = type(eqStats)   == "table" and eqStats   or {}
@@ -2239,7 +2282,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local better, worse = nil, nil
  	local betterAt, worseAt = nil, nil
  	local words = priorityWords(order, weights)
-@@ -3185,7 +4009,8 @@
+@@ -3185,7 +4026,8 @@
  			local word = WEIGHT_WORD[key]
  			if type(w) == "number" and w > 0 and word ~= nil
  				and not inOrder[word]
@@ -2249,7 +2292,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  				local sign = termSign(word, rawget(cand, word), rawget(eq, word))
  				if sign > 0 then
  					offFor[#offFor + 1] = word
-@@ -3665,12 +4490,13 @@
+@@ -3665,12 +4507,13 @@
  --    and ranged critical chance."
  --
  -- — and a word that does not exist needs no entry, no factor and no guard.
@@ -2268,7 +2311,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4067,8 +4893,32 @@
+@@ -4067,8 +4910,32 @@
  		-- could be counted twice on the weapon path. The tiebreak at gate 9 is the
  		-- ONE place these words may decide a pair; every other decision, including
  		-- this one, is made on the priced RANKED words only.
@@ -2302,7 +2345,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			if c ~= nil or e ~= nil then
  				-- CARD t_43f8cd6f: a hit/crit difference under one tooltip step is
  				-- the tooltip's own rounding, not a stat the player has — see
-@@ -4201,12 +5051,6552 @@
+@@ -4201,12 +5068,6552 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -8861,7 +8904,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4307,6 +11697,77 @@
+@@ -4307,6 +11714,77 @@
  	return "UNKNOWN", reason .. " (on the " .. which .. " item)"
  end
  
@@ -8939,7 +8982,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- ── CARD t_9d718a77: SILENCE IS NOT "NOTHING THERE" ───────────────────────
  -- The equal-damage-per-second claim is a claim ABOUT THE READ: "these two
  -- weapons are the same" is only sayable over two tooltips that were both
-@@ -4458,6 +11919,24 @@
+@@ -4458,6 +11936,24 @@
  	return CANNOT_EQUIP_LEAD .. "this character cannot use it"
  end
  
@@ -8964,7 +9007,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- `slotWord` (card t_d88b7f28, item 3) is OPTIONAL and is the display word for
  -- the worn slot this pair is judged in ("chest", "legs", "finger"). It is used by
  -- ONE branch — the empty-slot shortcut, gate 6 — so that the reason names the
-@@ -4561,10 +12040,44 @@
+@@ -4561,10 +12057,44 @@
  	return nil
  end
  
@@ -9009,7 +9052,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
  	if not ok then return nil end
  	if type(v) ~= "table" then
-@@ -4586,10 +12099,15 @@
+@@ -4586,10 +12116,15 @@
  	-- §4.4, in ONE place: the survival axis may only speak inside the band.
  	if v.state == "SIDEGRADE" then
  		local sv = survivalVerdict(v.survival)
@@ -9026,7 +9069,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  				reason = reason:sub(1, pos - 1) .. SURVIVAL_SENTENCE[sv]
  					.. reason:sub(pos + #TIE_SENTENCE)
  			end
-@@ -4603,6 +12121,79 @@
+@@ -4603,6 +12138,79 @@
  		reason = reason .. " " .. Verdict.BUFF_WARNING .. "."
  	end
  	return token, reason, v
@@ -9106,7 +9149,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  end
  
  function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals)
-@@ -4652,6 +12243,20 @@
+@@ -4652,6 +12260,20 @@
  	local api = type(apiBySide) == "table" and apiBySide or nil
  	local candWords, candUnmapped = apiSideResolve(api and rawget(api, "candidate"))
  	local wornWords, wornUnmapped = apiSideResolve(api and rawget(api, "worn"))
@@ -9127,7 +9170,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local candStats, candProc, candUnknown =
  		parseSide(candLines, "candidate", candWords)
  	local eqStats,   eqProc,   eqUnknown   =
-@@ -4695,12 +12300,24 @@
+@@ -4695,12 +12317,24 @@
  	--     "eligibility unconfirmed" wording, byte for byte. The secret check
  	--     comes FIRST: a secret value that compares equal to `false` is not a
  	--     decision we are allowed to read, so it stays unconfirmed.
@@ -9153,7 +9196,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			return "UNKNOWN", Verdict.cannotEquipReason(candLines, spec_)
  		end
  		local detail
-@@ -4722,14 +12339,17 @@
+@@ -4722,14 +12356,17 @@
  	--     the empty-slot shortcut (gate 6) and the gate-5 text suppress
  	--     alike: an unclassified stat on the candidate wins in both slot
  	--     states, the same AC-E13(a) placement gate 5 itself has.
@@ -9174,7 +9217,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	--     Runs BEFORE the empty-slot shortcut (gate 6) — AC-E13(a): the
  	--     suppress must win "in both slot states" — and before the armour
  	--     tiebreak (gate 9), so a strictly-higher-armour item carrying an
-@@ -4782,9 +12402,14 @@
+@@ -4782,9 +12419,14 @@
  	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
  	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
  	-- candidate against the class's best and hard-blocked upgrades the player
@@ -9192,7 +9235,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- Unknown lines have already returned, so this does not hide a stat we
  	-- failed to read, and an unreadable WORN material falls through unchanged.
  	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
-@@ -4805,8 +12430,15 @@
+@@ -4805,8 +12447,15 @@
  		if emptySlot then return verdict, reason end
  		local why = Verdict.lowerArmorReason(candLines, eqLines)
  		if why ~= nil then
@@ -9209,7 +9252,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			end
  			return "NOT_UPGRADE", why
  		end
-@@ -4815,11 +12447,11 @@
+@@ -4815,11 +12464,11 @@
  
  	if eqLines == nil and candExplicit and candCanUse == true then
  		if slotName ~= nil then
@@ -9226,7 +9269,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	end
  
  	-- Gate (7) — a slot FILLED by an item whose stats we could not read.
-@@ -4838,8 +12470,10 @@
+@@ -4838,8 +12487,10 @@
  	--     an unverified key in the client's read of the worn item suppresses
  	--     too — the player is not compared against a half-read item, and the
  	--     unknown stat is never priced as the zero it is not.
@@ -9239,7 +9282,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			"a client stat key this addon has not verified")
  	end
  
-@@ -4952,123 +12586,556 @@
+@@ -4952,123 +12603,621 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
@@ -9290,6 +9333,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +	-- 1H/2H; ranged bow/gun/crossbow vs bow/gun/crossbow).
 +	local evalWeaponConfigBlocked = false
 +	local evalWeaponMeta = nil
++	local effSlotWord = slotWord
 +	if type(slotWord) == "string" then
 +		local swLow = slotWord:lower()
 +		local function hasBareWeaponType(lines, target)
@@ -9302,10 +9346,28 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +			end
 +			return false
 +		end
++		local function relicInfo(lines)
++			if type(lines) ~= "table" then return false, nil end
++			if Verdict.weaponType(lines) ~= nil then return false, nil end
++			local found = false
++			local sub = nil
++			for _, ln in ipairs(lines) do
++				if type(ln) == "string" then
++					local plain = deColour_(ln:lower()):gsub("^%s+", ""):gsub("%s+$", "")
++					local isRel, rSub = relicTypeLine(plain)
++					if isRel then
++						found = true
++						if rSub ~= nil and sub == nil then sub = rSub end
++					end
++				end
++			end
++			return found, sub
++		end
 +		if swLow == "main hand" or swLow == "one-hand" or swLow == "two-hand" then
 +			local eCandSlot, eCandFam = Verdict.weaponType(candLines)
 +			local eEqSlot, eEqFam = Verdict.weaponType(eqLines)
-+			if eCandSlot == "ranged" or eEqSlot == "ranged"
++			if relicInfo(candLines) or relicInfo(eqLines)
++				or eCandSlot == "ranged" or eEqSlot == "ranged"
 +				or eCandFam == "wand" or eEqFam == "wand"
 +				or eCandFam == "thrown" or eEqFam == "thrown"
 +				or hasBareWeaponType(candLines, "wand") or hasBareWeaponType(eqLines, "wand")
@@ -9322,10 +9384,54 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +					candIsDagger = (eCandFam == "dagger"),
 +				}
 +			end
++		elseif swLow == "relic" then
++			local eCandSlot = Verdict.weaponType(candLines)
++			local eEqSlot = Verdict.weaponType(eqLines)
++			local _, cRelSub = relicInfo(candLines)
++			local _, eRelSub = relicInfo(eqLines)
++			if eCandSlot ~= nil or eEqSlot ~= nil
++				or hasBareWeaponType(candLines, "wand") or hasBareWeaponType(eqLines, "wand")
++				or hasBareWeaponType(candLines, "thrown") or hasBareWeaponType(eqLines, "thrown")
++				or candStats.WandDps ~= nil or eqStats.WandDps ~= nil
++				or candStats.WeaponDps ~= nil or eqStats.WeaponDps ~= nil
++				or (cRelSub ~= nil and eRelSub ~= nil and cRelSub ~= eRelSub) then
++				evalWeaponConfigBlocked = true
++			end
++		elseif swLow == "thrown" then
++			local eCandSlot, eCandFam = Verdict.weaponType(candLines)
++			local eEqSlot, eEqFam = Verdict.weaponType(eqLines)
++			if relicInfo(candLines) or relicInfo(eqLines)
++				or (eCandSlot ~= nil and eCandSlot ~= "ranged")
++				or (eEqSlot ~= nil and eEqSlot ~= "ranged")
++				or (eCandFam ~= nil and eCandFam ~= "thrown")
++				or (eEqFam ~= nil and eEqFam ~= "thrown")
++				or hasBareWeaponType(candLines, "wand") or hasBareWeaponType(eqLines, "wand")
++				or candStats.WandDps ~= nil or eqStats.WandDps ~= nil then
++				evalWeaponConfigBlocked = true
++			end
 +		elseif swLow == "ranged" then
 +			local eCandSlot, eCandFam = Verdict.weaponType(candLines)
 +			local eEqSlot, eEqFam = Verdict.weaponType(eqLines)
-+			if eCandFam == "wand" or eEqFam == "wand"
++			local cIsRelic, cRelSub = relicInfo(candLines)
++			local eIsRelic, eRelSub = relicInfo(eqLines)
++			if cIsRelic and eIsRelic then
++				if (cRelSub ~= nil and eRelSub ~= nil and cRelSub ~= eRelSub)
++					or candStats.WandDps ~= nil or eqStats.WandDps ~= nil
++					or candStats.WeaponDps ~= nil or eqStats.WeaponDps ~= nil then
++					evalWeaponConfigBlocked = true
++				else
++					effSlotWord = "relic"
++				end
++			elseif cIsRelic or eIsRelic then
++				evalWeaponConfigBlocked = true
++			elseif eCandFam == "thrown" and eEqFam == "thrown" then
++				if hasBareWeaponType(candLines, "wand") or hasBareWeaponType(eqLines, "wand")
++					or candStats.WandDps ~= nil or eqStats.WandDps ~= nil then
++					evalWeaponConfigBlocked = true
++				else
++					effSlotWord = "thrown"
++				end
++			elseif eCandFam == "wand" or eEqFam == "wand"
 +				or eCandFam == "thrown" or eEqFam == "thrown"
 +				or hasBareWeaponType(candLines, "wand") or hasBareWeaponType(eqLines, "wand")
 +				or hasBareWeaponType(candLines, "thrown") or hasBareWeaponType(eqLines, "thrown")
@@ -9337,7 +9443,8 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +		elseif swLow == "wand" then
 +			local eCandSlot, eCandFam = Verdict.weaponType(candLines)
 +			local eEqSlot, eEqFam = Verdict.weaponType(eqLines)
-+			if eCandFam == "thrown" or eEqFam == "thrown"
++			if relicInfo(candLines) or relicInfo(eqLines)
++				or eCandFam == "thrown" or eEqFam == "thrown"
 +				or hasBareWeaponType(candLines, "thrown") or hasBareWeaponType(eqLines, "thrown")
 +				or (eCandFam ~= nil and eCandFam ~= "wand")
 +				or (eEqFam ~= nil and eEqFam ~= "wand")
@@ -9348,7 +9455,8 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +		elseif swLow == "off hand weapon" then
 +			local eCandSlot, eCandFam = Verdict.weaponType(candLines)
 +			local eEqSlot, eEqFam = Verdict.weaponType(eqLines)
-+			if eCandSlot == "two-hand" or eEqSlot == "two-hand"
++			if relicInfo(candLines) or relicInfo(eqLines)
++				or eCandSlot == "two-hand" or eEqSlot == "two-hand"
 +				or eCandSlot == "ranged" or eEqSlot == "ranged"
 +				or eCandFam == "wand" or eEqFam == "wand"
 +				or eCandFam == "thrown" or eEqFam == "thrown"
@@ -9368,10 +9476,10 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +	local TA = Verdict.tankAuthority
 +	local authorityOwns = (not evalWeaponConfigBlocked)
 +		and type(TA) == "table" and type(TA.owns) == "function"
-+		and TA.owns(spec_, slotWord) == true
++		and TA.owns(spec_, effSlotWord) == true
 +	local authorityFallback = nil
 +	if authorityOwns and type(TA.decide) == "function" then
-+		local at, ar, ad, afb = TA.decide(candStats, eqStats, spec_, totals, slotWord)
++		local at, ar, ad, afb = TA.decide(candStats, eqStats, spec_, totals, effSlotWord)
 +		if at ~= nil then
 +			local fv, fr = allow(at, ar)
 +			return withIgnored(fv, fr, ad)
@@ -9400,10 +9508,10 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +	local HA = Verdict.healerAuthority
 +	local healerAuthorityOwns = (not evalWeaponConfigBlocked)
 +		and type(HA) == "table" and type(HA.owns) == "function"
-+		and HA.owns(spec_, slotWord) == true
++		and HA.owns(spec_, effSlotWord) == true
 +	local healerFallback = nil
 +	if healerAuthorityOwns and type(HA.decide) == "function" then
-+		local ht, hr, hd, hfb = HA.decide(candStats, eqStats, spec_, totals, slotWord)
++		local ht, hr, hd, hfb = HA.decide(candStats, eqStats, spec_, totals, effSlotWord)
 +		if ht ~= nil then
 +			local fv, fr = allow(ht, hr)
 +			return withIgnored(fv, fr, hd)
@@ -9435,10 +9543,10 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +	local CA = Verdict.casterAuthority
 +	local casterAuthorityOwns = (not evalWeaponConfigBlocked)
 +		and type(CA) == "table" and type(CA.owns) == "function"
-+		and CA.owns(spec_, slotWord) == true
++		and CA.owns(spec_, effSlotWord) == true
 +	local casterFallback = nil
 +	if casterAuthorityOwns and type(CA.decide) == "function" then
-+		local ct, cr, cd, cfb = CA.decide(candStats, eqStats, spec_, totals, slotWord)
++		local ct, cr, cd, cfb = CA.decide(candStats, eqStats, spec_, totals, effSlotWord)
 +		if ct ~= nil then
 +			local fv, fr = allow(ct, cr)
 +			return withIgnored(fv, fr, cd)
@@ -9472,10 +9580,10 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +	local PY = Verdict.physicalAuthority
 +	local physicalAuthorityOwns = (not evalWeaponConfigBlocked)
 +		and type(PY) == "table" and type(PY.owns) == "function"
-+		and PY.owns(spec_, slotWord) == true
++		and PY.owns(spec_, effSlotWord) == true
 +	local physicalFallback = nil
 +	if physicalAuthorityOwns and type(PY.decide) == "function" then
-+		local pt, pr, pd, pfb = PY.decide(candStats, eqStats, spec_, totals, slotWord, evalWeaponMeta)
++		local pt, pr, pd, pfb = PY.decide(candStats, eqStats, spec_, totals, effSlotWord, evalWeaponMeta)
 +		if pt ~= nil then
 +			local fv, fr = allow(pt, pr)
 +			return withIgnored(fv, fr, pd)
@@ -9902,7 +10010,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  end
  
  
-@@ -5134,7 +13201,7 @@
+@@ -5134,7 +13283,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -9911,7 +10019,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5548,6 +13615,17 @@
+@@ -5548,6 +13697,17 @@
  -- rogue's own comment in OFF_HAND_BUCKETS since Tier B) was always a class fact.
  function Verdict.offHandHoldsWeapon(spec)
  	if type(spec) ~= "table" or type(spec.class) ~= "string" then return false end
@@ -9929,7 +10037,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local entry = Verdict.OFF_HAND_BUCKETS[spec.class]
  	if type(entry) ~= "table" or type(entry.roles) ~= "table" then return false end
  	return entry.roles.offHandWeapon == true
-@@ -5869,12 +13947,20 @@
+@@ -5869,12 +14029,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -9953,7 +10061,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5933,10 +14019,12 @@
+@@ -5933,10 +14101,12 @@
  		end
  	end
  
@@ -9970,7 +10078,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6426,11 +14514,17 @@
+@@ -6426,11 +14596,17 @@
  -- are the TERMS of the tank role? They are not invented — they are the stats the
  -- character's OWN tank weight pack prices above zero, in the fixed WEIGHT_KEYS
  -- order, with Armor and Block left OUT because those two are the tiebreak
@@ -9993,7 +10101,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  --
  -- After card t_795eee9e the tank vocabulary can also carry DEFENSE, DODGE and
  -- PARRY (client keys ITEM_MOD_DEFENSE_SKILL_RATING, ITEM_MOD_DODGE_RATING and
-@@ -6454,7 +14548,10 @@
+@@ -6454,7 +14630,10 @@
  	if weights == nil then return nil end
  	local words = {}
  	for _, k in ipairs(WEIGHT_KEYS) do
@@ -10005,7 +10113,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			local w = rawget(weights, k)
  			if type(w) == "number" and w > 0 then words[#words + 1] = WEIGHT_WORD[k] end
  		end
-@@ -6498,6 +14595,291 @@
+@@ -6498,6 +14677,291 @@
  -- its own value (spelled ONCE, at its definition above) so a re-spelling of that
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
@@ -10297,7 +10405,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
-@@ -6553,6 +14935,24 @@
+@@ -6553,6 +15017,24 @@
  			disclosure = " (judged, with " .. table.concat(parts, " and ") .. ")"
  		end
  	end
@@ -10322,7 +10430,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- (card t_1677cd39) The off-hand promotion note, filled in below (before any
  	-- comparison is made) and spent by `answer` — declared HERE because `answer`
  	-- is the ONE place a reason is finalised and Lua closures see only locals
-@@ -6581,12 +14981,24 @@
+@@ -6581,12 +15063,24 @@
  		-- the promotion line concatenates that instead of the removed local; with
  		-- neither fact present it is "" and the bytes are the pre-card ones.
  		if promotionNote ~= "" and tostring(v) == "UPGRADE" then
@@ -10351,7 +10459,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	end
  
  	-- ---- CARD t_1677cd39: A WEAPON THE SPEC CANNOT USE ----------------------
-@@ -6618,7 +15030,7 @@
+@@ -6618,7 +15112,7 @@
  	-- unreadable WORN family simply drops that claim and leaves the comparator's
  	-- own answer in place.
  	local candSlot, candFamily = Verdict.weaponType(candLines)
@@ -10360,7 +10468,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local familySet = Verdict.weaponFamilies(spec)
  	if familySet ~= nil then
  		if candFamily == nil then
-@@ -6687,6 +15099,369 @@
+@@ -6687,6 +15181,384 @@
  		end
  	end
  
@@ -10468,13 +10576,17 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +			if wornNumbers.dps then tierEq.WeaponDps = wornNumbers.dps end
 +			if wornNumbers.speed then tierEq.WeaponSpeed = wornNumbers.speed end
 +		end
-+		-- A7(d) Phase 0 / 1A / 2: weapon authority hook for Tank, Healer, Caster,
-+		-- and Physical (modeled weapons + Hunter stat sticks + wands). Guarded at
-+		-- slot level: non-proc, non-thrown, and same-configuration (melee 2H vs 2H
-+		-- or 1H vs 1H, ranged vs ranged, or wand vs wand).
++		-- A7(d) Phase 0 / 1A / 2 / 3: weapon authority hook for Tank, Healer, Caster,
++		-- and Physical (modeled weapons + Hunter stat sticks + wands + thrown). Guarded at
++		-- slot level: non-proc, and same-configuration (melee 2H vs 2H or 1H vs 1H,
++		-- ranged vs ranged, wand vs wand, or thrown vs thrown).
 +		local wandSameConfig = (not Verdict.LEGACY_DOMINANCE_DECIDES)
 +			and (not seen.onHit)
 +			and candFamily == "wand" and wornFamily == "wand"
++		local thrownSameConfig = (not Verdict.LEGACY_DOMINANCE_DECIDES)
++			and (not seen.onHit)
++			and candFamily == "thrown" and wornFamily == "thrown"
++			and tierCand.WandDps == nil and tierEq.WandDps == nil
 +		local weaponAuthoritySameConfig = (not Verdict.LEGACY_DOMINANCE_DECIDES)
 +			and (not seen.onHit)
 +			and candSlot ~= nil and wornSlot ~= nil
@@ -10531,6 +10643,17 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +					end
 +					wAuthorityFallback, wAuthorityKey = cfb, "casterFallback"
 +				end
++			end
++		elseif thrownSameConfig then
++			local PY = Verdict.physicalAuthority
++			if type(PY) == "table" and type(PY.owns) == "function"
++				and PY.owns(spec, "thrown") == true and type(PY.decide) == "function" then
++				local pt, pr, pd, pfb = PY.decide(tierCand, tierEq, spec, totals, "thrown")
++				if pt ~= nil then
++					local av, ar = answer(pt, pr, pd)
++					return av, ar, pd
++				end
++				wAuthorityFallback, wAuthorityKey = pfb, "physicalFallback"
 +			end
 +		elseif weaponAuthoritySameConfig then
 +			local TA = Verdict.tankAuthority
@@ -10730,7 +10853,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6803,14 +15578,19 @@
+@@ -6803,14 +15675,19 @@
  	end
  
  	local api = type(apiBySide) == "table" and apiBySide or nil
@@ -10756,7 +10879,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			"a client stat key this addon has not verified")
  	end
  
-@@ -6902,6 +15682,7 @@
+@@ -6902,6 +15779,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  
@@ -10764,7 +10887,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	if not suppressed and next(eqStats) == nil then
  		-- The worn weapon carries NO stat at all: a KNOWN absence (every line on
  		-- it parsed cleanly, so nothing suppressed and no stat is hidden), not a
-@@ -6952,12 +15733,20 @@
+@@ -6952,12 +15830,20 @@
  	-- t_4590ab7e, item 2); the weights the layer consults are reached through
  	-- class/role/clientRole, which are carried across unchanged.
  	--
@@ -10790,7 +10913,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	return answer(ev, er, ed)
  end
  
-@@ -7134,14 +15923,54 @@
+@@ -7134,14 +16020,54 @@
  --
  -- Returns an array of { word = <stat word>, delta = <candidate - equipped> }.
  -- Neither input table is mutated.
@@ -10846,7 +10969,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  		local c = (cand and cand[word]) or 0
  		local e = (eq   and eq[word])   or 0
  		if c ~= e then out[#out + 1] = { word = word, delta = c - e } end
-@@ -7158,6 +15987,12 @@
+@@ -7158,6 +16084,12 @@
  	end
  	for word in pairs(eq or {}) do
  		if not seen[word] then rest[#rest + 1] = word end

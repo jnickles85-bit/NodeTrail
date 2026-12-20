@@ -1254,22 +1254,34 @@ do
       "4d. BestSet " .. case.label .. " unlocks slot 18 and upgrades wand (30603)")
   end
 
-  -- Non-wand Casters/Healers keep slot 18 weapon_locked (SHAMAN Totem, DRUID Idol, PALADIN Libram)
+  -- Phase 3 Relic Casters/Healers unlock slot 18 when a matching Relic is worn (SHAMAN Totem, DRUID Idol, PALADIN Libram),
+  -- still reject Wands in slot 18, and keep empty slot 18 weapon_locked.
   for _, case in ipairs({
-    { label = "SHAMAN ele Totem",   spec = casterSpec("SHAMAN", "elemental", "dungeon", 60, "Elemental"), tot = totMageDng,
-      relic = { id = 30610, name = "Totem", equipLoc = "INVTYPE_RELIC", lines = { "Totem", "Relic  Totem", "+10 Spell Power" } } },
-    { label = "DRUID bal Idol",     spec = casterSpec("DRUID", "balance", "dungeon", 60, "Balance"), tot = totMageDng,
-      relic = { id = 30611, name = "Idol", equipLoc = "INVTYPE_RELIC", lines = { "Idol", "Relic  Idol", "+10 Spell Power" } } },
-    { label = "PALADIN holy Libram", spec = healerSpec("PALADIN", "holy", "dungeon", 60, "Holy"), tot = totPriestDng,
-      relic = { id = 30612, name = "Libram", equipLoc = "INVTYPE_RELIC", lines = { "Libram", "Relic  Libram", "+15 Healing" } } },
+    { label = "SHAMAN ele Totem",    spec = casterSpec("SHAMAN", "elemental", "dungeon", 60, "Elemental"), tot = totMageDng,
+      relic    = { id = 30610, name = "Totem",     equipLoc = "INVTYPE_RELIC", lines = { "Totem", "Relic  Totem", "+10 Spell Power" } },
+      bagRelic = { id = 30613, name = "Totem Hi",  equipLoc = "INVTYPE_RELIC", bag = 0, slot = 2, canUse = true, lines = { "Totem Hi", "Relic  Totem", "+25 Spell Power" } } },
+    { label = "DRUID bal Idol",      spec = casterSpec("DRUID", "balance", "dungeon", 60, "Balance"),     tot = totMageDng,
+      relic    = { id = 30611, name = "Idol",      equipLoc = "INVTYPE_RELIC", lines = { "Idol", "Relic  Idol", "+10 Spell Power" } },
+      bagRelic = { id = 30614, name = "Idol Hi",   equipLoc = "INVTYPE_RELIC", bag = 0, slot = 2, canUse = true, lines = { "Idol Hi", "Relic  Idol", "+25 Spell Power" } } },
+    { label = "PALADIN holy Libram", spec = healerSpec("PALADIN", "holy", "dungeon", 60, "Holy"),         tot = totPriestDng,
+      relic    = { id = 30612, name = "Libram",    equipLoc = "INVTYPE_RELIC", lines = { "Libram", "Relic  Libram", "+15 Healing" } },
+      bagRelic = { id = 30615, name = "Libram Hi", equipLoc = "INVTYPE_RELIC", bag = 0, slot = 2, canUse = true, lines = { "Libram Hi", "Relic  Libram", "+35 Healing" } } },
   }) do
     local resRelic = BS.FindBestSet({
       spec = case.spec, totals = case.tot,
       wornBySlot = { [16] = wornCasterStaff, [18] = case.relic },
       bagItems = { bagWand18 },
     })
-    check(resRelic.lockedSlots[18] == "weapon_locked" and findSwap(resRelic, 18) == nil,
-      "4d. BestSet " .. case.label .. " keeps slot 18 weapon_locked")
+    check(resRelic.lockedSlots[18] == nil and findSwap(resRelic, 18) == nil,
+      "4d. BestSet " .. case.label .. " unlocks slot 18 as Phase 3 relic and rejects Wand in bags")
+
+    local resRelicEmpty = BS.FindBestSet({
+      spec = case.spec, totals = case.tot,
+      wornBySlot = { [16] = wornCasterStaff },
+      bagItems = { bagWand18, case.bagRelic },
+    })
+    check(resRelicEmpty.lockedSlots[18] == "weapon_locked" and findSwap(resRelicEmpty, 18) == nil,
+      "4d. BestSet " .. case.label .. " keeps empty slot 18 weapon_locked")
   end
 
   -- Worn wand lacking readable DPS degrades cleanly (unreadable_worn) while armour still upgrades
@@ -1294,12 +1306,22 @@ do
   local thrownA    = { "Thrown A", "Ranged  Thrown", "15 - 25 Damage", "Speed 1.50", "(13.3 damage per second)" }
   local thrownB    = { "Thrown B", "Ranged  Thrown", "30 - 50 Damage", "Speed 1.50", "(26.7 damage per second)" }
 
-  local _, _, dWandRelic = V.compareWeapon(wand30, relicLines, true, spMageDng, true, nil, nil, totMageDng)
-  local _, _, dWandBow   = V.compareWeapon(wand30, bowLines, true, spMageDng, true, nil, nil, totMageDng)
-  local _, _, dWandBowEv = V.evaluate(wand30, bowLines, spMageDng, nil, "wand", totMageDng)
-  local _, _, dThrownC   = V.compareWeapon(thrownB, thrownA, true, spMageDng, true, nil, nil, totMageDng)
-  local _, _, dThrownH   = V.compareWeapon(thrownB, thrownA, true, spPriestDng, true, nil, nil, totPriestDng)
-  local _, _, dThrownP   = V.compareWeapon(thrownB, thrownA, true, physSpec("ROGUE", "combat", "dungeon", 60), true, nil, nil, physTotals())
+  local spRogueThrown   = physSpec("ROGUE", "combat", "dungeon", 60)
+  local spWarriorThrown = physSpec("WARRIOR", "fury", "dungeon", 60, "Fury")
+  local spHunterThrown  = physSpec("HUNTER", "beast_mastery", "dungeon", 60, "Beast Mastery")
+  local spProtThrown    = tankSpec("WARRIOR", "prot", "balanced", "dungeon", 60)
+  local totPhysThrown   = physTotals()
+  local _, _, dWandRelic   = V.compareWeapon(wand30, relicLines, true, spMageDng, true, nil, nil, totMageDng)
+  local _, _, dWandBow     = V.compareWeapon(wand30, bowLines, true, spMageDng, true, nil, nil, totMageDng)
+  local _, _, dWandBowEv   = V.evaluate(wand30, bowLines, spMageDng, nil, "wand", totMageDng)
+  local _, _, dThrownC     = V.compareWeapon(thrownB, thrownA, true, spMageDng, true, nil, nil, totMageDng)
+  local _, _, dThrownH     = V.compareWeapon(thrownB, thrownA, true, spPriestDng, true, nil, nil, totPriestDng)
+  local _, _, dThrownTank  = V.compareWeapon(thrownB, thrownA, true, spProtThrown, true, nil, nil, tankTotals())
+  local _, _, dThrownHunt  = V.compareWeapon(thrownB, thrownA, true, spHunterThrown, true, nil, nil, totPhysThrown)
+  local _, _, dThrownBowR  = V.compareWeapon(thrownB, bowLines, true, spRogueThrown, true, nil, nil, totPhysThrown)
+  local _, _, dThrownBowW  = V.compareWeapon(thrownB, bowLines, true, spWarriorThrown, true, nil, nil, totPhysThrown)
+  local _, _, dThrownR     = V.compareWeapon(thrownB, thrownA, true, spRogueThrown, true, nil, nil, totPhysThrown)
+  local _, _, dThrownW     = V.compareWeapon(thrownB, thrownA, true, spWarriorThrown, true, nil, nil, totPhysThrown)
 
   check(not (type(dWandRelic) == "table" and type(dWandRelic.casterAuthority) == "table"),
     "4e. Wand vs Relic stays off casterAuthority")
@@ -1308,8 +1330,15 @@ do
     "4e. Wand vs Bow stays off casterAuthority (compareWeapon & evaluate)")
   check(not (type(dThrownC) == "table" and type(dThrownC.casterAuthority) == "table")
       and not (type(dThrownH) == "table" and type(dThrownH.healerAuthority) == "table")
-      and not (type(dThrownP) == "table" and type(dThrownP.physicalAuthority) == "table"),
-    "4e. Thrown weapon stays off Caster/Healer/Physical authorities")
+      and not (type(dThrownTank) == "table" and type(dThrownTank.tankAuthority) == "table")
+      and not (type(dThrownHunt) == "table" and type(dThrownHunt.physicalAuthority) == "table"),
+    "4e. Thrown weapon stays off Caster/Healer/Tank and Hunter physicalAuthority")
+  check(not (type(dThrownBowR) == "table" and type(dThrownBowR.physicalAuthority) == "table")
+      and not (type(dThrownBowW) == "table" and type(dThrownBowW.physicalAuthority) == "table"),
+    "4e. Thrown vs Bow stays off Rogue/Warrior physicalAuthority")
+  check(type(dThrownR) == "table" and type(dThrownR.physicalAuthority) == "table"
+      and type(dThrownW) == "table" and type(dThrownW.physicalAuthority) == "table",
+    "4e. Rogue/Warrior Thrown vs Thrown is judged by physicalAuthority")
 
   -- WeaponDps, WeaponSkill & Frobnitz on wand slots stay refused (moves_unpriced)
   for _, badWord in ipairs({ "WeaponDps", "WeaponSkill", "Frobnitz" }) do
