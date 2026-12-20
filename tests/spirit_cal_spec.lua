@@ -243,9 +243,18 @@ check("injected spiritSlope",
 v = Healer and Healer.judge({ Spirit = 20 }, {}, palSpec, ca._totals())
 check("judge prices Spirit with measured slope",
   type(v) == "table" and not containsReason(v, "spirit_slope_unmeasured"))
-check("ProbeLine measured", SC.ProbeLine() == "spirit cal: 0.0375 mana/s per Spirit (L44, manual)")
+local probeMeasured = SC.ProbeLine()
+check("ProbeLine measured carries slope and compact telemetry",
+  probeMeasured:sub(1, 51) == "spirit cal: 0.0375 mana/s per Spirit (L44, manual) "
+  and probeMeasured:find("Spi 88", 1, true) ~= nil
+  and probeMeasured:find("dSpi 13", 1, true) ~= nil
+  and probeMeasured:find("mp5 0", 1, true) ~= nil,
+  probeMeasured)
 
 check("Store accepts zero slope", SC.Store(0, { level = 44, talents = "35/0/0", source = "manual" }) == true)
+check("ProbeLine legacy record without telemetry",
+  SC.ProbeLine() == "spirit cal: 0.0000 mana/s per Spirit (L44, manual)",
+  SC.ProbeLine())
 v = Healer and Healer.judge({ Spirit = 20 }, {}, palSpec, ca._totals())
 check("zero slope is not spirit_slope_unmeasured",
   type(v) == "table" and not containsReason(v, "spirit_slope_unmeasured"))
