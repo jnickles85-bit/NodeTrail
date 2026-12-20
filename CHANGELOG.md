@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Healer wand verdicts: a wand-DPS-only gain no longer reads as a healing upgrade (owner-found).** Two wands with identical healing lines whose only difference was +0.1 WandDps (from a faster speed) read "Upgrade — healing +0.1%": Shoot damage is priced into the healer output scalar, and strict dominance promoted the pair on that alone. Dominance now requires a gain in a healing word — WandDps can still block dominance when it drops, a large WandDps gain still upgrades through the normal gate, and Caster wand dominance is unchanged (WandDps is the caster axis). Verification: new `tests/touchstone_healer_wand_dominance_spec.lua` (40 checks; the owner's pair reproduces the old string on the unfixed code), one honest re-pin in the Phase 2 weapons spec.
+
 ## [0.4.27] - 2026-12-19
 
 ### Added
