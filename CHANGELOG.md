@@ -8,6 +8,12 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.27] - 2026-12-19
+
+### Added
+
+- **A7(d) Phase 4 — bows, guns, and crossbows judged for melee classes (PR #388).** Slot 18 is now judged for every class that can fill it. Warriors and Rogues equipping a bow, gun, or crossbow get a stat-stick verdict: carried stats price normally, while the ranged damage and speed count as zero on that slot (those classes don't shoot it in their rotation). Protection Warriors get the same treatment on both tank axes — survival and threat — for thrown and all three ranged families. Pairs stay same-family only (bow vs bow, gun vs gun; cross-family pairs remain Hunter territory, whose ranged weapons stay fully modeled with ammo). Also fixes Assassination Rogues being falsely refused on ranged-slot hovers by the melee dagger gate. Scopes, procs, and unknown-word items stay refused. Verification: new `tests/touchstone_a7d_phase4_ranged_stat_sticks_spec.lua` (456 checks), honest re-pins in the Phase 2/3 specs, full CI green (288 specs, luacheck 0/0, verify-shipped COPY 5 / PATCH 11).
+
 ## [0.4.26] - 2026-12-19
 
 ### Added
