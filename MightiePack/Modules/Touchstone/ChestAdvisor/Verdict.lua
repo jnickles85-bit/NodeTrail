@@ -12676,6 +12676,35 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 				or (eEqSlot ~= nil and eEqSlot ~= "ranged") then
 				evalWeaponConfigBlocked = true
 			end
+		elseif swLow == "wand" then
+			local eCandSlot, eCandFam = Verdict.weaponType(candLines)
+			local eEqSlot, eEqFam = Verdict.weaponType(eqLines)
+			if eCandFam == "thrown" or eEqFam == "thrown"
+				or hasBareWeaponType(candLines, "thrown") or hasBareWeaponType(eqLines, "thrown")
+				or (eCandFam ~= nil and eCandFam ~= "wand")
+				or (eEqFam ~= nil and eEqFam ~= "wand")
+				or (eCandSlot ~= nil and eCandSlot ~= "ranged")
+				or (eEqSlot ~= nil and eEqSlot ~= "ranged") then
+				evalWeaponConfigBlocked = true
+			end
+		elseif swLow == "off hand weapon" then
+			local eCandSlot, eCandFam = Verdict.weaponType(candLines)
+			local eEqSlot, eEqFam = Verdict.weaponType(eqLines)
+			if eCandSlot == "two-hand" or eEqSlot == "two-hand"
+				or eCandSlot == "ranged" or eEqSlot == "ranged"
+				or eCandFam == "wand" or eEqFam == "wand"
+				or eCandFam == "thrown" or eEqFam == "thrown"
+				or hasBareWeaponType(candLines, "wand") or hasBareWeaponType(eqLines, "wand")
+				or hasBareWeaponType(candLines, "thrown") or hasBareWeaponType(eqLines, "thrown")
+				or candStats.WandDps ~= nil or eqStats.WandDps ~= nil then
+				evalWeaponConfigBlocked = true
+			else
+				evalWeaponMeta = {
+					is2H = false,
+					eqIsDagger = (eEqFam == "dagger"),
+					candIsDagger = (eCandFam == "dagger"),
+				}
+			end
 		end
 	end
 	local TA = Verdict.tankAuthority
@@ -15174,10 +15203,13 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			if wornNumbers.dps then tierEq.WeaponDps = wornNumbers.dps end
 			if wornNumbers.speed then tierEq.WeaponSpeed = wornNumbers.speed end
 		end
-		-- A7(d) Phase 0 / 1A: weapon authority hook for Tank, Healer, Caster,
-		-- and Physical (modeled weapons + Hunter stat sticks). Guarded at slot
-		-- level: non-proc, non-wand, non-thrown, and same-configuration (melee
-		-- 2H vs 2H or 1H vs 1H, or ranged vs ranged).
+		-- A7(d) Phase 0 / 1A / 2: weapon authority hook for Tank, Healer, Caster,
+		-- and Physical (modeled weapons + Hunter stat sticks + wands). Guarded at
+		-- slot level: non-proc, non-thrown, and same-configuration (melee 2H vs 2H
+		-- or 1H vs 1H, ranged vs ranged, or wand vs wand).
+		local wandSameConfig = (not Verdict.LEGACY_DOMINANCE_DECIDES)
+			and (not seen.onHit)
+			and candFamily == "wand" and wornFamily == "wand"
 		local weaponAuthoritySameConfig = (not Verdict.LEGACY_DOMINANCE_DECIDES)
 			and (not seen.onHit)
 			and candSlot ~= nil and wornSlot ~= nil
@@ -15206,7 +15238,36 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 		}
 		local wAuthorityFallback = nil
 		local wAuthorityKey = nil
-		if weaponAuthoritySameConfig then
+		if wandSameConfig then
+			local wandCand, wandEq = {}, {}
+			for k, v in pairs(tierCand) do wandCand[k] = v end
+			for k, v in pairs(tierEq) do wandEq[k] = v end
+			wandCand.WandDps = wandCand.WandDps or wandCand.WeaponDps
+			wandCand.WeaponDps = nil
+			wandEq.WandDps = wandEq.WandDps or wandEq.WeaponDps
+			wandEq.WeaponDps = nil
+			local HA = Verdict.healerAuthority
+			if type(HA) == "table" and type(HA.owns) == "function"
+				and HA.owns(spec, "wand") == true and type(HA.decide) == "function" then
+				local ht, hr, hd, hfb = HA.decide(wandCand, wandEq, spec, totals, "wand")
+				if ht ~= nil then
+					local av, ar = answer(ht, hr, hd)
+					return av, ar, hd
+				end
+				wAuthorityFallback, wAuthorityKey = hfb, "healerFallback"
+			else
+				local CA = Verdict.casterAuthority
+				if type(CA) == "table" and type(CA.owns) == "function"
+					and CA.owns(spec, "wand") == true and type(CA.decide) == "function" then
+					local ct, cr, cd, cfb = CA.decide(wandCand, wandEq, spec, totals, "wand")
+					if ct ~= nil then
+						local av, ar = answer(ct, cr, cd)
+						return av, ar, cd
+					end
+					wAuthorityFallback, wAuthorityKey = cfb, "casterFallback"
+				end
+			end
+		elseif weaponAuthoritySameConfig then
 			local TA = Verdict.tankAuthority
 			if type(TA) == "table" and type(TA.owns) == "function"
 				and TA.owns(spec, wSlotWord) == true and type(TA.decide) == "function" then

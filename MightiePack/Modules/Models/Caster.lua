@@ -155,6 +155,12 @@ C.PERTURB = {
   levelScale    = 0.30, -- +/-30% sub-60 spell rank & Int->Crit extrapolation
 }
 
+-- A7(d) Phase 2: wands are owned on wand-using caster classes only (MAGE,
+-- WARLOCK, PRIEST). Declared Shoot DPS share per context (Spell Power adds
+-- zero to Shoot damage per Blizzard beta note / Dec 9 hotfix).
+C.WAND_CLASSES = { MAGE = true, WARLOCK = true, PRIEST = true }
+C.WAND_SHARE = { leveling = 0.25, dungeon = 0.05, raid = 0.02 }
+
 local GENERIC_PRICED = {
   SpellPower = true,
   SpellDamage = true,
@@ -246,6 +252,7 @@ C.STAMP = {
   declaredCells = {
     "spec profiles (9)", "contexts (leveling/dungeon/raid)", "perturbations",
     "rating units (Hit 10, Crit 14, Haste 10 per 1%)",
+    "wand Shoot share (leveling/dungeon/raid)",
   },
   source = "S3 caster design §9 (2026-12-17): Caster.lua SPEC_PROFILES / CONTEXTS / PERTURB are declared constants",
   note = "formula-derived from a declared sheet: no cell is measured on live characters; the character's totals are inputs",
@@ -470,6 +477,10 @@ function C.wordClass(word, prof, mode)
   if type(mode) == "table" and mode.statStick == true and STAT_STICK_WEAPON_WORDS[word] then
     return "zero"
   end
+  if type(mode) == "table" and mode.unmeasured == true and mode.wand == true then
+    if word == "WandDps" then return "priced" end
+    if word == "WeaponSpeed" then return "zero" end
+  end
   if type(mode) == "table" and mode.unmeasured == true and UNMEASURED[word] then
     return "unmeasured"
   end
@@ -479,6 +490,7 @@ end
 local function checkPair(cand, eq, prof, mode)
   local unmeasured = (mode == true) or (type(mode) == "table" and mode.unmeasured == true)
   local statStick = type(mode) == "table" and mode.statStick == true
+  local wand = type(mode) == "table" and mode.wand == true
   local moved, pricedMove, statStickZeroMove, unpriced = false, false, false, nil
   local ignored, seenIgnored = {}, {}
   local seen = {}
@@ -508,9 +520,9 @@ local function checkPair(cand, eq, prof, mode)
         end
         if cv ~= ev then
           moved = true
-          if isPricedWord(word, prof) then
+          if isPricedWord(word, prof) or (wand and word == "WandDps") then
             pricedMove = true
-          elseif statStick and STAT_STICK_WEAPON_WORDS[word] then
+          elseif (statStick and STAT_STICK_WEAPON_WORDS[word]) or (wand and word == "WeaponSpeed") then
             statStickZeroMove = true
           elseif unmeasured and UNMEASURED[word] then
             -- S3 D5: ignored by the margin, NAMED on the verdict line by the
@@ -547,7 +559,7 @@ local function delta(cand, eq, word)
   return (num(cand[word]) and cand[word] or 0) - (num(eq[word]) and eq[word] or 0)
 end
 
-local function computeOutput(cs, prof, ctx, d, p)
+local function computeOutput(cs, prof, ctx, d, p, wandCtx)
   p = p or {}
   local level = num(cs.level) and cs.level or 60
   if level < 1 then level = 1 end
@@ -615,7 +627,25 @@ local function computeOutput(cs, prof, ctx, d, p)
   local hasteFactor = 1.0 + (hastePct / 100.0) * hasteEff * (1.0 - dotFrac)
   if hasteFactor <= 0 then return nil end
 
-  local M = (hitDmg / prof.castTime) * hitFactor * critFactor * hasteFactor
+  local M_spell = (hitDmg / prof.castTime) * hitFactor * critFactor * hasteFactor
+  if not num(M_spell) or M_spell <= 0 then return nil end
+
+  if wandCtx == nil then
+    return M_spell, {
+      spTerm    = hitDmg,
+      hitTerm   = hitFactor,
+      critTerm  = critFactor,
+      hasteTerm = hasteFactor,
+      missPct   = missPct,
+      critPct   = critPct,
+    }
+  end
+
+  local wandDps = wandCtx.baseWandDps + (d.dWandDps or 0)
+  if not num(wandDps) or wandDps <= 0 then return nil end
+  local w = (C.WAND_SHARE[ctx.key] or 0.05) * (p.wandShareScale or 1.0)
+  if w < 0.005 then w = 0.005 elseif w > 0.60 then w = 0.60 end
+  local M = (1 - w) * M_spell + w * wandDps
   if not num(M) or M <= 0 then return nil end
 
   return M, {
@@ -625,6 +655,8 @@ local function computeOutput(cs, prof, ctx, d, p)
     hasteTerm = hasteFactor,
     missPct   = missPct,
     critPct   = critPct,
+    wandTerm  = wandDps,
+    wandShare = w,
   }
 end
 
@@ -637,7 +669,7 @@ local function hasPartialSchoolMove(prof, d)
   return false
 end
 
-local function perturbations(cs, prof, d)
+local function perturbations(cs, prof, d, wandCtx)
   local pt = C.PERTURB
   local level = num(cs.level) and cs.level or 60
   local dmgSpread = (level == 60) and pt.baseDmgScale or pt.levelScale
@@ -665,20 +697,25 @@ local function perturbations(cs, prof, d)
     out[#out + 1] = { name = "Int->Crit level extrapolation +30%", p = { intCritScale = 1 + pt.levelScale } }
     out[#out + 1] = { name = "Int->Crit level extrapolation -30%", p = { intCritScale = 1 - pt.levelScale } }
   end
+  if wandCtx ~= nil and ((d.dWandDps or 0) ~= 0 or d.dSpellPower ~= 0 or d.dInt ~= 0
+    or d.dHitPct ~= 0 or d.dCritPct ~= 0 or d.dHastePct ~= 0) then
+    out[#out + 1] = { name = "wand share +50%", p = { wandShareScale = 1.50 } }
+    out[#out + 1] = { name = "wand share -50%", p = { wandShareScale = 0.50 } }
+  end
   return out
 end
 
-local function evaluateContext(cs, prof, ctx, candD, zeroD)
-  local c0, cp = computeOutput(cs, prof, ctx, candD, nil)
-  local e0, ep = computeOutput(cs, prof, ctx, zeroD, nil)
+local function evaluateContext(cs, prof, ctx, candD, zeroD, wandCtx)
+  local c0, cp = computeOutput(cs, prof, ctx, candD, nil, wandCtx)
+  local e0, ep = computeOutput(cs, prof, ctx, zeroD, nil, wandCtx)
   if c0 == nil or e0 == nil then return nil end
   local margin = (c0 - e0) / e0
   if not num(margin) then return nil end
 
   local band, worst = 0, nil
-  for _, item in ipairs(perturbations(cs, prof, candD)) do
-    local c = computeOutput(cs, prof, ctx, candD, item.p)
-    local e = computeOutput(cs, prof, ctx, zeroD, item.p)
+  for _, item in ipairs(perturbations(cs, prof, candD, wandCtx)) do
+    local c = computeOutput(cs, prof, ctx, candD, item.p, wandCtx)
+    local e = computeOutput(cs, prof, ctx, zeroD, item.p, wandCtx)
     if c ~= nil and e ~= nil then
       local spread = math.abs((c - e) / e - margin)
       if spread > band then band, worst = spread, item.name end
@@ -704,6 +741,9 @@ local function drivingTerm(cp, ep)
     { "spell crit",  math.abs(math.log(cp.critTerm / ep.critTerm)) },
     { "spell haste", math.abs(math.log(cp.hasteTerm / ep.hasteTerm)) },
   }
+  if cp.wandTerm and ep.wandTerm then
+    axes[#axes + 1] = { "wand DPS", math.abs(math.log(cp.wandTerm / ep.wandTerm)) * (cp.wandShare or 0.05) }
+  end
   local bestName, bestVal = "spell power", -1
   for _, a in ipairs(axes) do
     if a[2] > bestVal then bestName, bestVal = a[1], a[2] end
@@ -733,21 +773,23 @@ local EMPTY_STATS = {}
 local ZERO_SCHOOLS = {}
 for _, sw in ipairs(SCHOOL_WORDS) do ZERO_SCHOOLS[sw] = 0 end
 local ZERO_DELTA = {
-  dSpellPower = 0, dHitPct = 0, dCritPct = 0, dHastePct = 0, dInt = 0,
+  dSpellPower = 0, dHitPct = 0, dCritPct = 0, dHastePct = 0, dInt = 0, dWandDps = 0,
   schools = ZERO_SCHOOLS,
 }
 
-local function buildCandDelta(cand, eq)
+local function buildCandDelta(cand, eq, _, mode)
   local candSchools = {}
   for _, sw in ipairs(SCHOOL_WORDS) do
     candSchools[sw] = delta(cand, eq, sw)
   end
+  local wand = type(mode) == "table" and mode.wand == true
   return {
     dSpellPower = delta(cand, eq, "SpellPower") + delta(cand, eq, "SpellDamage"),
     dHitPct     = delta(cand, eq, "Hit") / C.HIT_RATING_PER_PCT,
     dCritPct    = delta(cand, eq, "Crit") / C.CRIT_RATING_PER_PCT,
     dHastePct   = delta(cand, eq, "Haste") / C.HASTE_RATING_PER_PCT,
     dInt        = delta(cand, eq, "Intellect"),
+    dWandDps    = wand and delta(cand, eq, "WandDps") or 0,
     schools     = candSchools,
   }
 end
@@ -784,7 +826,18 @@ function C.prepareScorer(spec, totals, mode)
   local prof, effCs, ctxKey, ctx, why, cause = resolveCasterSetup(spec, totals)
   if prof == nil then return nil, why, cause end
 
-  local baseM, baseMeta = computeOutput(effCs, prof, ctx, ZERO_DELTA, nil)
+  local wandCtx = nil
+  if type(mode) == "table" and mode.wand == true then
+    local baseWandDps = (type(mode.wornWand) == "table" and num(mode.wornWand.dps) and mode.wornWand.dps > 0)
+      and mode.wornWand.dps
+      or (num(effCs.wandDps) and effCs.wandDps or nil)
+    if not num(baseWandDps) or baseWandDps <= 0 then
+      return nil, "caster totals are incomplete: WandDps is required for wand comparisons", "incomplete_totals"
+    end
+    wandCtx = { baseWandDps = baseWandDps }
+  end
+
+  local baseM, baseMeta = computeOutput(effCs, prof, ctx, ZERO_DELTA, nil, wandCtx)
   if baseM == nil or not num(baseM) or baseM <= 0 then
     return nil, "the caster model could not produce a positive output", "no_output"
   end
@@ -796,12 +849,13 @@ function C.prepareScorer(spec, totals, mode)
       if num(w) and w > 0 then pricedWords[sw] = true end
     end
   end
+  if wandCtx ~= nil then pricedWords.WandDps = true end
 
   local baseByPerturb = {}
   local function getPerturbedBase(item)
     local cached = baseByPerturb[item.name]
     if cached == nil then
-      local e = computeOutput(effCs, prof, ctx, ZERO_DELTA, item.p)
+      local e = computeOutput(effCs, prof, ctx, ZERO_DELTA, item.p, wandCtx)
       cached = (e ~= nil and num(e) and e > 0) and e or false
       baseByPerturb[item.name] = cached
     end
@@ -810,16 +864,16 @@ function C.prepareScorer(spec, totals, mode)
 
   local function scoreDelta(netStatDelta)
     local candD = type(netStatDelta) == "table"
-      and buildCandDelta(netStatDelta, EMPTY_STATS)
+      and buildCandDelta(netStatDelta, EMPTY_STATS, prof, mode)
       or ZERO_DELTA
-    return computeOutput(effCs, prof, ctx, candD, nil)
+    return computeOutput(effCs, prof, ctx, candD, nil, wandCtx)
   end
 
   local function evaluateDelta(netStatDelta)
     local candD = type(netStatDelta) == "table"
-      and buildCandDelta(netStatDelta, EMPTY_STATS)
+      and buildCandDelta(netStatDelta, EMPTY_STATS, prof, mode)
       or ZERO_DELTA
-    local c0, cp = computeOutput(effCs, prof, ctx, candD, nil)
+    local c0, cp = computeOutput(effCs, prof, ctx, candD, nil, wandCtx)
     if c0 == nil then
       return nil, "the caster model could not produce a positive output", "no_output"
     end
@@ -831,8 +885,8 @@ function C.prepareScorer(spec, totals, mode)
     local band, bandSource = 0, nil
     local minMargin, minSource = margin, "nominal"
     local maxMargin, maxSource = margin, "nominal"
-    for _, item in ipairs(perturbations(effCs, prof, candD)) do
-      local c = computeOutput(effCs, prof, ctx, candD, item.p)
+    for _, item in ipairs(perturbations(effCs, prof, candD, wandCtx)) do
+      local c = computeOutput(effCs, prof, ctx, candD, item.p, wandCtx)
       local e = getPerturbedBase(item)
       if c ~= nil and e ~= nil then
         local m = (c - e) / e
@@ -892,15 +946,25 @@ function C.judge(candStats, eqStats, spec, totals, mode)
   if pWhy ~= nil then return nil, pWhy, pCause end
   local ignored = pIgnored or {}
 
-  local candD = buildCandDelta(cand, eq)
-  local verdict = evaluateContext(effCs, prof, ctx, candD, ZERO_DELTA)
+  local wandCtx = nil
+  if type(mode) == "table" and mode.wand == true then
+    local baseWandDps = (num(eq.WandDps) and eq.WandDps > 0) and eq.WandDps
+      or (num(effCs.wandDps) and effCs.wandDps or nil)
+    if not num(baseWandDps) or baseWandDps <= 0 then
+      return nil, "caster totals are incomplete: WandDps is required for wand comparisons", "incomplete_totals"
+    end
+    wandCtx = { baseWandDps = baseWandDps }
+  end
+
+  local candD = buildCandDelta(cand, eq, prof, mode)
+  local verdict = evaluateContext(effCs, prof, ctx, candD, ZERO_DELTA, wandCtx)
   if verdict == nil then
     return nil, "the caster model could not produce a positive output", "no_output"
   end
 
   local byContext, flip = {}, nil
   for _, key in ipairs(C.CONTEXT_ORDER) do
-    local v = (key == ctxKey) and verdict or evaluateContext(effCs, prof, C.CONTEXTS[key], candD, ZERO_DELTA)
+    local v = (key == ctxKey) and verdict or evaluateContext(effCs, prof, C.CONTEXTS[key], candD, ZERO_DELTA, wandCtx)
     if v ~= nil then
       byContext[key] = v
       if flip == nil and v.decisive and verdict.decisive and (v.margin > 0) ~= (verdict.margin > 0) then

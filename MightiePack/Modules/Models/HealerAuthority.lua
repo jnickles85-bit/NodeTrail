@@ -108,10 +108,16 @@ local function verdictTable()
   return nil
 end
 
-local function healerModel()
+local function healerModule()
   local Models = type(pkg) == "table" and pkg.Models or nil
   local H = type(Models) == "table" and Models.Healer or nil
-  if type(H) ~= "table" or type(H.judge) ~= "function" then return nil end
+  if type(H) ~= "table" then return nil end
+  return H
+end
+
+local function healerModel()
+  local H = healerModule()
+  if H == nil or type(H.judge) ~= "function" then return nil end
   return H
 end
 
@@ -148,13 +154,19 @@ end
 function HA.owns(spec, slotWord)
   if ownedKey(spec) == nil then return false end
   if type(slotWord) ~= "string" then return false end
-  if WEAPON_SLOTS[slotWord:lower()] then return false end
+  local low = slotWord:lower()
+  if WEAPON_SLOTS[low] then return false end
   local V = verdictTable()
   if V == nil then return false end
   if V.LEGACY_ORDER_DECIDES == true then return false end
   if type(V.healingContext) ~= "function" then return false end
   local ok, res = pcall(V.healingContext, spec)
-  return ok and res == true
+  if not (ok and res == true) then return false end
+  if low == "wand" then
+    local Healer = healerModule()
+    return Healer ~= nil and type(Healer.WAND_CLASSES) == "table" and Healer.WAND_CLASSES[spec.class] == true
+  end
+  return true
 end
 
 -- The level the model uses: totals.level, then spec.level, then 60 (the
@@ -197,11 +209,15 @@ end
 -- walk must classify under the same mode the judge ran under.
 local HEALER_MODE = { unmeasured = true }
 local HEALER_STAT_STICK_MODE = { unmeasured = HEALER_MODE.unmeasured, statStick = true }
+local HEALER_WAND_MODE = { unmeasured = HEALER_MODE.unmeasured, wand = true }
 local STAT_STICK_DOMINANCE_IGNORED = { WeaponDps = true, WeaponSpeed = true }
+local WAND_DOMINANCE_IGNORED = { WeaponSpeed = true }
 
 local function modeForSlot(slotWord)
-  if type(slotWord) == "string" and STAT_STICK_SLOTS[slotWord:lower()] then
-    return HEALER_STAT_STICK_MODE
+  if type(slotWord) == "string" then
+    local low = slotWord:lower()
+    if low == "wand" then return HEALER_WAND_MODE end
+    if STAT_STICK_SLOTS[low] then return HEALER_STAT_STICK_MODE end
   end
   return HEALER_MODE
 end
@@ -397,7 +413,12 @@ function HA.decide(cand, eq, spec, totals, slotWord)
   end
   local dominance = nil
   if state == "neu" then
-    local domIgnored = (mode == HEALER_STAT_STICK_MODE) and STAT_STICK_DOMINANCE_IGNORED or nil
+    local domIgnored = nil
+    if mode == HEALER_STAT_STICK_MODE then
+      domIgnored = STAT_STICK_DOMINANCE_IGNORED
+    elseif mode == HEALER_WAND_MODE then
+      domIgnored = WAND_DOMINANCE_IGNORED
+    end
     local candNoLoss, eqNoLoss = strictStatRelation(candT, eqT, domIgnored)
     if j.margin > DOMINANCE_EPS and candNoLoss then
       token, state, dominance = "UPGRADE", "pos", "upgrade"
