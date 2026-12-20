@@ -124,14 +124,19 @@ end
 function CA.owns(spec, slotWord)
   if type(spec) ~= "table" then return false end
   if type(slotWord) ~= "string" then return false end
-  if WEAPON_SLOTS[slotWord:lower()] then return false end
+  local low = slotWord:lower()
+  if WEAPON_SLOTS[low] then return false end
   local V = verdictTable()
   if V == nil then return false end
   if V.LEGACY_ORDER_DECIDES == true then return false end
   local Caster = casterModule()
   if Caster == nil or type(Caster.applies) ~= "function" then return false end
   local ok, res = pcall(Caster.applies, spec)
-  return ok and res == true
+  if not (ok and res == true) then return false end
+  if low == "wand" then
+    return type(Caster.WAND_CLASSES) == "table" and Caster.WAND_CLASSES[spec.class] == true
+  end
+  return true
 end
 
 -- The level the model uses: totals.level, then spec.level, then 60 (the
@@ -177,11 +182,15 @@ end
 -- the judge ran under.
 local CASTER_MODE = { unmeasured = true }
 local CASTER_STAT_STICK_MODE = { unmeasured = CASTER_MODE.unmeasured, statStick = true }
+local CASTER_WAND_MODE = { unmeasured = CASTER_MODE.unmeasured, wand = true }
 local STAT_STICK_DOMINANCE_IGNORED = { WeaponDps = true, WeaponSpeed = true }
+local WAND_DOMINANCE_IGNORED = { WeaponSpeed = true }
 
 local function modeForSlot(slotWord)
-  if type(slotWord) == "string" and STAT_STICK_SLOTS[slotWord:lower()] then
-    return CASTER_STAT_STICK_MODE
+  if type(slotWord) == "string" then
+    local low = slotWord:lower()
+    if low == "wand" then return CASTER_WAND_MODE end
+    if STAT_STICK_SLOTS[low] then return CASTER_STAT_STICK_MODE end
   end
   return CASTER_MODE
 end
@@ -406,7 +415,12 @@ function CA.decide(cand, eq, spec, totals, slotWord)
   end
   local dominance = nil
   if state == "neu" then
-    local domIgnored = (mode == CASTER_STAT_STICK_MODE) and STAT_STICK_DOMINANCE_IGNORED or nil
+    local domIgnored = nil
+    if mode == CASTER_STAT_STICK_MODE then
+      domIgnored = STAT_STICK_DOMINANCE_IGNORED
+    elseif mode == CASTER_WAND_MODE then
+      domIgnored = WAND_DOMINANCE_IGNORED
+    end
     local candNoLoss, eqNoLoss = strictStatRelation(candT, eqT, domIgnored)
     if j.margin > DOMINANCE_EPS and candNoLoss then
       token, state, dominance = "UPGRADE", "pos", "upgrade"

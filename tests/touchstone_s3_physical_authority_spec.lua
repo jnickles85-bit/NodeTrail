@@ -288,7 +288,7 @@ do
     { "PALADIN ret, Off Hand Weapon", specFor("PALADIN", "ret", "dungeon"), "Off Hand Weapon" },
     { "PALADIN ret, Ranged", specFor("PALADIN", "ret", "dungeon"), "Ranged" },
     { "WARRIOR arms, Off Hand Weapon", specFor("WARRIOR", "arms", "dungeon"), "Off Hand Weapon" },
-    { "ROGUE combat, Off Hand Weapon", specFor("ROGUE", "combat", "dungeon"), "Off Hand Weapon" },
+    { "DRUID feral_cat, Off Hand Weapon", specFor("DRUID", "feral_cat", "dungeon"), "Off Hand Weapon" },
     { "arms, Ranged", specFor("WARRIOR", "arms", "dungeon"), "Ranged" },
     { "arms, ranged (lowercase)", specFor("WARRIOR", "arms", "dungeon"), "ranged" },
     { "arms, nil slot word", specFor("WARRIOR", "arms", "dungeon"), nil },
@@ -336,6 +336,12 @@ do
     "A. owns is true for HUNTER survival, Ranged (Phase 1A)")
   check(PA.owns(specFor("HUNTER", "survival", "dungeon"), "Off Hand Weapon") == true,
     "A. owns is true for HUNTER survival, Off Hand Weapon")
+  check(PA.owns(specFor("ROGUE", "combat", "dungeon"), "Off Hand Weapon") == true,
+    "A. owns is true for ROGUE combat, Off Hand Weapon (Phase 2)")
+  check(PA.owns(specFor("WARRIOR", "fury", "dungeon"), "Off Hand Weapon") == true,
+    "A. owns is true for WARRIOR fury, Off Hand Weapon (Phase 2)")
+  check(PA.owns(specFor("SHAMAN", "enhancement", "dungeon"), "Off Hand Weapon") == true,
+    "A. owns is true for SHAMAN enhancement, Off Hand Weapon (Phase 2)")
   -- PALADIN / SHAMAN auto-shape with role melee resolves through weightsKeyFor.
   check(PA.owns(specFor("PALADIN", false, "dungeon"), "Chest") == true,
     "A. owns resolves PALADIN role melee to ret")
@@ -353,6 +359,9 @@ do
   local t, r, d, fb = decide({ Strength = 10 }, {}, specFor("PALADIN", "ret", "dungeon"), base49(), "Off Hand Weapon")
   check(t == nil and r == nil and d == nil and fb == nil,
     "A. decide declines a PALADIN ret Off Hand Weapon pair (all four returns nil)")
+  local tArmsOh, rArmsOh, dArmsOh, fbArmsOh = decide({ Strength = 10 }, {}, specFor("WARRIOR", "arms", "dungeon"), base49(), "Off Hand Weapon")
+  check(tArmsOh == nil and rArmsOh == nil and dArmsOh == nil and fbArmsOh == nil,
+    "A. decide declines a WARRIOR arms Off Hand Weapon pair (all four returns nil)")
   local t1b, r1b, d1b, fb1b = decide({ Strength = 10 }, {}, specFor("WARRIOR", "arms", "dungeon"), base49(), "Ranged")
   check(t1b == nil and r1b == nil and d1b == nil and fb1b == nil,
     "A. decide declines a WARRIOR arms Ranged pair (all four returns nil)")
@@ -1181,15 +1190,17 @@ do
     end
   end
   check(ownCount == 16, "H. owns is false only on non-Hunter Ranged (8 non-Hunters=16) = 16/44 (got " .. ownCount .. "/44)")
-  local mhTrue, ohwFalse, rngTrue = 0, 0, 0
+  local mhTrue, ohwFalse, ohwTrue, rngTrue = 0, 0, 0, 0
   for _, p in ipairs(PROFILES) do
     local spec = specFor(p[1], p[2], "dungeon")
     if PA.owns(spec, "Main Hand") == true then mhTrue = mhTrue + 1 end
+    if PA.owns(spec, "Off Hand Weapon") == true then ohwTrue = ohwTrue + 1 end
     if p[1] ~= "HUNTER" and PA.owns(spec, "Off Hand Weapon") == false then ohwFalse = ohwFalse + 1 end
     if p[1] == "HUNTER" and PA.owns(spec, "Ranged") == true then rngTrue = rngTrue + 1 end
   end
   check(mhTrue == 11, "H. owns(spec, Main Hand) == true for all 11 physical profiles (got " .. mhTrue .. "/11)")
-  check(ohwFalse == 8, "H. owns(spec, Off Hand Weapon) == false for the 8 non-Hunter profiles (got " .. ohwFalse .. "/8)")
+  check(ohwFalse == 3, "H. owns(spec, Off Hand Weapon) == false for the 3 non-DW non-Hunter profiles (got " .. ohwFalse .. "/8)")
+  check(ohwTrue == 8, "H. owns(spec, Off Hand Weapon) == true for 5 DW melee + 3 Hunter profiles (got " .. ohwTrue .. "/11)")
   check(rngTrue == 3, "H. owns(spec, Ranged) == true for the 3 Hunter profiles (got " .. rngTrue .. "/3)")
   check(PA.owns(specFor("WARRIOR", "arms", "dungeon"), "Main Hand") == true, "H. owns(WARRIOR arms, Main Hand) == true")
   check(PA.owns(specFor("PALADIN", "ret", "dungeon"), "Main Hand") == true, "H. owns(PALADIN ret, Main Hand) == true (Phase 1B)")
@@ -1335,21 +1346,30 @@ do
     "H. a Fury warrior's off hand holds a weapon")
   check(V.offHandHoldsWeapon(specFor("WARRIOR", "arms", "dungeon")) == false,
     "H. an Arms warrior's off hand holds no weapon")
-  -- An off-hand weapon pair through compareWeapon (ctx.offHand) is unchanged
-  -- and carries no authority record.
+  -- Phase 2: An off-hand weapon pair through compareWeapon (ctx.offHand) is owned by
+  -- physicalAuthority for DW-capable melee (Rogue/Fury/Enhancement), while non-DW
+  -- melee (Arms/Ret/Feral Cat) remains unchanged and carries no authority record.
   local OFF_A = { "Off Dagger A", "One-Hand Dagger", "30 - 56 Damage  Speed 1.80", "(23.9 damage per second)", "+8 Agility" }
   local OFF_B = { "Off Dagger B", "One-Hand Dagger", "28 - 52 Damage  Speed 1.80", "(22.2 damage per second)", "+10 Agility" }
-  local function offCall()
-    return V.compareWeapon(OFF_A, OFF_B, true, sRogue, true, nil, { offHand = true }, base49())
+  local function offCall(specArg)
+    return V.compareWeapon(OFF_A, OFF_B, true, specArg, true, nil, { offHand = true }, base49())
   end
+  local ov, orr, od = offCall(sRogue)
+  check(ov == "NOT_UPGRADE" and type(orr) == "string" and orr:find("about even", 1, true) ~= nil,
+    "H. Rogue DW off-hand weapon pair: judged by physicalAuthority (" .. fmt(ov, orr) .. ")")
+  check(type(od) == "table" and type(od.physicalAuthority) == "table",
+    "H. Rogue DW off-hand weapon pair: carries physicalAuthority record")
+
+  local sArmsOh = specFor("WARRIOR", "arms", "dungeon")
   local sv2 = V.physicalAuthority
   V.physicalAuthority = nil
-  local obv, obr = offCall()
+  local obv, obr = offCall(sArmsOh)
   V.physicalAuthority = sv2
-  local ov, orr, od = offCall()
-  check(obv == ov and obr == orr, "H. off-hand weapon pair: byte-identical to the control (" .. fmt(ov, orr) .. ")")
-  check(type(od) ~= "table" or (od.physicalAuthority == nil and od.physicalFallback == nil),
-    "H. off-hand weapon pair: no physical authority record")
+  local ovNonDw, orrNonDw, odNonDw = offCall(sArmsOh)
+  check(obv == ovNonDw and obr == orrNonDw,
+    "H. non-DW Arms off-hand weapon pair: byte-identical to control (" .. fmt(ovNonDw, orrNonDw) .. ")")
+  check(type(odNonDw) ~= "table" or (odNonDw.physicalAuthority == nil and odNonDw.physicalFallback == nil),
+    "H. non-DW Arms off-hand weapon pair: no physical authority record")
   -- rogue weaponFamilies unchanged.
   local fam = V.weaponFamilies({ class = "ROGUE", role = "melee", name = "Assassination", level = 49 })
   check(type(fam) == "table" and fam.dagger == true,
