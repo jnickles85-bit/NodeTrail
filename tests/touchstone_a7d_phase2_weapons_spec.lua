@@ -1175,7 +1175,12 @@ do
   check(tokWandLoseArm == "NOT_UPGRADE" and detWandLoseArm and detWandLoseArm.casterAuthority.dominance == nil,
     "4c. Caster wand lower Armor blocks strict dominance")
 
-  -- Also check Healer wand dominance composition
+  -- Also check Healer wand dominance composition.
+  -- RE-PINNED Dec 20, 2026 (owner ruling): a WandDps-only gain no longer
+  -- triggers Healer strict dominance — Shoot damage is priced into the
+  -- healer output scalar, but it is not a healing gain, so this pair is
+  -- about even now. The Caster twin above is unchanged (WandDps IS the
+  -- caster axis). Full legs: touchstone_healer_wand_dominance_spec.lua.
   local spPriestDng = healerSpec("PRIEST", "holy", "dungeon", 60, "Holy")
   local totPriestDng = healerTotals(400, 8, 35, 5200)
   local hTokDom, _, hDetDom = HAuth.decide(
@@ -1183,8 +1188,8 @@ do
     { WandDps = 30.0, WeaponSpeed = 1.5, Armor = 10 },
     spPriestDng, totPriestDng, "wand"
   )
-  check(hTokDom == "UPGRADE" and hDetDom and hDetDom.healerAuthority.dominance == "upgrade",
-    "4c. Healer wand higher WandDps + different WeaponSpeed triggers strict dominance")
+  check(hTokDom == "NOT_UPGRADE" and hDetDom and hDetDom.healerAuthority.dominance == nil,
+    "4c. Healer wand WandDps-only gain no longer triggers strict dominance (owner ruling Dec 20, 2026)")
 
   local hTokLoseArm, _, hDetLoseArm = HAuth.decide(
     { WandDps = 30.5, WeaponSpeed = 1.5, Armor = 0 },
