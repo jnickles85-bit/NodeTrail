@@ -8,6 +8,12 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.29] - 2026-12-20
+
+### Fixed
+
+- **Spirit calibration re-arms after leveling or a respec, and no longer trusts half-loaded gear reads (PR #390).** Spirit is priced for healers only from a measured regen slope, and the passive capture that harvests that slope from ordinary gear swaps silently stopped working in three ordinary situations: a level-up or talent change wiped its baseline with no re-seed (the first swap after a ding could never complete a measurement), a buff gained after login poisoned the baseline's aura fingerprint so later swaps were rejected, and a baseline captured before the client's gear data finished loading was one the slope maths would always refuse. Passive capture now re-seeds (debounced) after level/talent changes, keeps a small set of baselines keyed by aura state, refreshes on combat exit and aura changes, and never stores an incomplete gear read. Calibration records also carry the full measurement row (class, Intellect, base slope, casting ratio, and the swap's raw values), and `/mp cal status` prints a live regen readout alongside the stored record — the first step of the Spirit validation campaign, collecting the rows that decide whether Forever's regen curve can be computed instead of measured per character. Verification: new `tests/spirit_cal_step1_spec.lua` (57 checks), full CI green (290 specs, luacheck 0/0, verify-shipped COPY 5 / PATCH 11).
+
 ## [0.4.28] - 2026-12-20
 
 ### Fixed
