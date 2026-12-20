@@ -1310,6 +1310,7 @@ do
   local spWarriorThrown = physSpec("WARRIOR", "fury", "dungeon", 60, "Fury")
   local spHunterThrown  = physSpec("HUNTER", "beast_mastery", "dungeon", 60, "Beast Mastery")
   local spProtThrown    = tankSpec("WARRIOR", "prot", "balanced", "dungeon", 60)
+  local spProtPalThrown = tankSpec("PALADIN", "prot", "balanced", "dungeon", 60)
   local totPhysThrown   = physTotals()
   local _, _, dWandRelic   = V.compareWeapon(wand30, relicLines, true, spMageDng, true, nil, nil, totMageDng)
   local _, _, dWandBow     = V.compareWeapon(wand30, bowLines, true, spMageDng, true, nil, nil, totMageDng)
@@ -1317,6 +1318,7 @@ do
   local _, _, dThrownC     = V.compareWeapon(thrownB, thrownA, true, spMageDng, true, nil, nil, totMageDng)
   local _, _, dThrownH     = V.compareWeapon(thrownB, thrownA, true, spPriestDng, true, nil, nil, totPriestDng)
   local _, _, dThrownTank  = V.compareWeapon(thrownB, thrownA, true, spProtThrown, true, nil, nil, tankTotals())
+  local _, _, dThrownPal   = V.compareWeapon(thrownB, thrownA, true, spProtPalThrown, true, nil, nil, tankTotals())
   local _, _, dThrownHunt  = V.compareWeapon(thrownB, thrownA, true, spHunterThrown, true, nil, nil, totPhysThrown)
   local _, _, dThrownBowR  = V.compareWeapon(thrownB, bowLines, true, spRogueThrown, true, nil, nil, totPhysThrown)
   local _, _, dThrownBowW  = V.compareWeapon(thrownB, bowLines, true, spWarriorThrown, true, nil, nil, totPhysThrown)
@@ -1330,9 +1332,12 @@ do
     "4e. Wand vs Bow stays off casterAuthority (compareWeapon & evaluate)")
   check(not (type(dThrownC) == "table" and type(dThrownC.casterAuthority) == "table")
       and not (type(dThrownH) == "table" and type(dThrownH.healerAuthority) == "table")
-      and not (type(dThrownTank) == "table" and type(dThrownTank.tankAuthority) == "table")
+      and not (type(dThrownPal) == "table" and type(dThrownPal.tankAuthority) == "table")
       and not (type(dThrownHunt) == "table" and type(dThrownHunt.physicalAuthority) == "table"),
-    "4e. Thrown weapon stays off Caster/Healer/Tank and Hunter physicalAuthority")
+    "4e. Thrown weapon stays off Caster/Healer/Prot-Paladin and Hunter physicalAuthority")
+  -- Phase 4: Prot Warrior thrown-vs-thrown now routes to tankAuthority as a stat stick.
+  check(type(dThrownTank) == "table" and type(dThrownTank.tankAuthority) == "table",
+    "4e. Prot Warrior Thrown vs Thrown is judged by tankAuthority (Phase 4)")
   check(not (type(dThrownBowR) == "table" and type(dThrownBowR.physicalAuthority) == "table")
       and not (type(dThrownBowW) == "table" and type(dThrownBowW.physicalAuthority) == "table"),
     "4e. Thrown vs Bow stays off Rogue/Warrior physicalAuthority")

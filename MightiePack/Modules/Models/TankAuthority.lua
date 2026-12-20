@@ -84,18 +84,21 @@ TA.OWNED_KEYS = {
 }
 TA.DEFAULT_POSTURE = "balanced"
 
--- Weapon slots: ranged and off-hand weapons stay out of scope for all tanks.
--- A7(d) Phase 1A unlocks same-configuration main-hand weapons for Bear Druid
--- (2H / 1H at fixed 2.5 s form speed) and Prot Warrior (1H same-config; 2H
--- stays out because Prot Warrior is a shield kit). Phase 1B unlocks 1H
--- same-config weapons for Prot Paladin (2H stays out because Prot Paladin
--- is a shield kit). Callers pass mixed case, so compare lowercased.
-local ALWAYS_OUT_SLOTS = { ranged = true, thrown = true, wand = true, ["off hand weapon"] = true }
+-- Weapon slots: generic ranged, wand, and off-hand weapons stay out of scope
+-- for all tanks. A7(d) Phase 1A unlocks same-configuration main-hand weapons
+-- for Bear Druid (2H / 1H at fixed 2.5 s form speed) and Prot Warrior (1H
+-- same-config; 2H stays out because Prot Warrior is a shield kit). Phase 1B
+-- unlocks 1H same-config weapons for Prot Paladin (2H stays out because Prot
+-- Paladin is a shield kit). Phase 4 unlocks thrown / bow / gun / crossbow as
+-- ranged stat sticks for Prot Warrior only (Prot Paladin and Bear Druid cannot
+-- equip them and stay out). Callers pass mixed case, so compare lowercased.
+local ALWAYS_OUT_SLOTS = { ranged = true, wand = true, ["off hand weapon"] = true }
 local RELIC_CLASSES = { PALADIN = true, DRUID = true }
 local PALADIN_WEAPON_SLOTS = { ["main hand"] = true, ["one-hand"] = true }
 local WARRIOR_WEAPON_SLOTS = { ["main hand"] = true, ["one-hand"] = true }
 local BEAR_WEAPON_SLOTS = { ["main hand"] = true, ["one-hand"] = true, ["two-hand"] = true }
 local ALL_MODELED_WEAPON_SLOTS = { ["main hand"] = true, ["one-hand"] = true, ["two-hand"] = true }
+local WARRIOR_RANGED_STAT_STICK_SLOTS = { thrown = true, bow = true, gun = true, crossbow = true }
 
 local function num(v)
   return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -158,7 +161,13 @@ local function isModeledWeaponSlot(spec, slotWord)
   return false
 end
 
---- True when the Tank authority owns this pair (design §4.1 + A7(d) Phase 1A):
+local function isRangedStatStickSlot(spec, slotWord)
+  return type(spec) == "table" and spec.class == "WARRIOR"
+    and type(slotWord) == "string"
+    and WARRIOR_RANGED_STAT_STICK_SLOTS[slotWord:lower()] == true
+end
+
+--- True when the Tank authority owns this pair (design §4.1 + A7(d) Phase 1A/4):
 --- a class + weights key pair in TA.OWNED_KEYS + an in-scope slot word + the
 --- legacy order comparator switched off. Read at call time.
 function TA.owns(spec, slotWord)
@@ -171,6 +180,9 @@ function TA.owns(spec, slotWord)
   end
   local V = verdictTable()
   if V ~= nil and V.LEGACY_ORDER_DECIDES == true then return false end
+  if WARRIOR_RANGED_STAT_STICK_SLOTS[low] then
+    return spec.class == "WARRIOR"
+  end
   if low == "relic" then
     return RELIC_CLASSES[spec.class] == true
   end
@@ -297,7 +309,10 @@ end
 local TANK_MODE = { am1 = true, unmeasured = true }
 local TANK_WEAPON_MODE = { am1 = true, unmeasured = TANK_MODE.unmeasured, modeledWeapon = true }
 local THREAT_WEAPON_MODE = { modeledWeapon = true }
+local TANK_RANGED_STAT_STICK_MODE = { am1 = true, unmeasured = TANK_MODE.unmeasured, rangedStatStick = true }
+local THREAT_RANGED_STAT_STICK_MODE = { rangedStatStick = true }
 local BEAR_WEAPON_DOMINANCE_IGNORED = { WeaponSpeed = true }
+local RANGED_STAT_STICK_DOMINANCE_IGNORED = { WeaponDps = true, RangedDps = true, WeaponSpeed = true }
 
 -- The first moved word the refusing axis does not measure (the A3 sentence's
 -- word). Walked through the models' own classifiers — never parsed out of the
@@ -389,9 +404,12 @@ function TA.decide(cand, eq, spec, totals, slotWord)
   local candT = type(cand) == "table" and cand or {}
   local eqT = type(eq) == "table" and eq or {}
 
+  local rangedStatStick = isRangedStatStickSlot(spec, slotWord)
   local modeledWeapon = isModeledWeaponSlot(spec, slotWord)
-  local tankMode = modeledWeapon and TANK_WEAPON_MODE or TANK_MODE
-  local threatMode = modeledWeapon and THREAT_WEAPON_MODE or nil
+  local tankMode = rangedStatStick and TANK_RANGED_STAT_STICK_MODE
+    or (modeledWeapon and TANK_WEAPON_MODE or TANK_MODE)
+  local threatMode = rangedStatStick and THREAT_RANGED_STAT_STICK_MODE
+    or (modeledWeapon and THREAT_WEAPON_MODE or nil)
 
   -- S5: the words the survival axis ignored (canonical Tank.UNMEASURED_ORDER);
   -- {} until a judge result carries them, and carried on a fallback record too.
@@ -457,14 +475,20 @@ function TA.decide(cand, eq, spec, totals, slotWord)
   -- The posture gate decides: margins and bands, never the judges' states.
   -- Pass the strict raw-stat relation so posture-respecting dominance can
   -- break a zero-loss tie without overriding posture or Armor regressions.
-  -- Phase 1A/1B dominance composition: Bear ignores WeaponSpeed only (fixed
-  -- 2.5 s form speed; WeaponDps stays fenced); Prot Warrior and Prot Paladin
+  -- Phase 1A/1B/4 dominance composition: Prot Warrior ranged stat sticks
+  -- ignore WeaponDps, RangedDps, and WeaponSpeed (Armor stays strictly fenced);
+  -- Bear modeled weapons ignore WeaponSpeed only (fixed 2.5 s form speed;
+  -- WeaponDps stays fenced); Prot Warrior and Prot Paladin modeled 1H weapons
   -- ignore neither.
   local ctx = (type(s.context) == "string" and s.context)
     or (type(spec) == "table" and type(spec.context) == "string" and spec.context)
     or "leveling"
-  local domIgnored = (modeledWeapon and type(spec) == "table" and spec.class == "DRUID")
-    and BEAR_WEAPON_DOMINANCE_IGNORED or nil
+  local domIgnored = nil
+  if rangedStatStick then
+    domIgnored = RANGED_STAT_STICK_DOMINANCE_IGNORED
+  elseif modeledWeapon and type(spec) == "table" and spec.class == "DRUID" then
+    domIgnored = BEAR_WEAPON_DOMINANCE_IGNORED
+  end
   local candNoLoss, eqNoLoss = strictStatRelation(candT, eqT, domIgnored)
   local okG, gate, gWhy, gCause = pcall(Threat.postureVerdict, posture,
     { margin = s.margin, band = s.band },
