@@ -12725,6 +12725,19 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 				or candStats.WandDps ~= nil or eqStats.WandDps ~= nil then
 				evalWeaponConfigBlocked = true
 			end
+		elseif swLow == "bow" or swLow == "gun" or swLow == "crossbow" then
+			local eCandSlot, eCandFam = Verdict.weaponType(candLines)
+			local eEqSlot, eEqFam = Verdict.weaponType(eqLines)
+			if relicInfo(candLines) or relicInfo(eqLines)
+				or (eCandSlot ~= nil and eCandSlot ~= "ranged")
+				or (eEqSlot ~= nil and eEqSlot ~= "ranged")
+				or (eCandFam ~= nil and eCandFam ~= swLow)
+				or (eEqFam ~= nil and eEqFam ~= swLow)
+				or hasBareWeaponType(candLines, "wand") or hasBareWeaponType(eqLines, "wand")
+				or hasBareWeaponType(candLines, "thrown") or hasBareWeaponType(eqLines, "thrown")
+				or candStats.WandDps ~= nil or eqStats.WandDps ~= nil then
+				evalWeaponConfigBlocked = true
+			end
 		elseif swLow == "ranged" then
 			local eCandSlot, eCandFam = Verdict.weaponType(candLines)
 			local eEqSlot, eEqFam = Verdict.weaponType(eqLines)
@@ -12755,6 +12768,9 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 				or (eCandSlot ~= nil and eCandSlot ~= "ranged")
 				or (eEqSlot ~= nil and eEqSlot ~= "ranged") then
 				evalWeaponConfigBlocked = true
+			elseif eCandFam ~= nil and eCandFam == eEqFam
+				and (eCandFam == "bow" or eCandFam == "gun" or eCandFam == "crossbow") then
+				effSlotWord = eCandFam
 			end
 		elseif swLow == "wand" then
 			local eCandSlot, eCandFam = Verdict.weaponType(candLines)
@@ -15114,7 +15130,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 	local candSlot, candFamily = Verdict.weaponType(candLines)
 	local wornSlot, wornFamily = Verdict.weaponType(wornLines)
 	local familySet = Verdict.weaponFamilies(spec)
-	if familySet ~= nil then
+	if familySet ~= nil and not (candSlot == "ranged" and (wornSlot == "ranged" or wornLines == nil)) then
 		if candFamily == nil then
 			return answer("UNKNOWN",
 				"not judged: cannot tell what kind of weapon this is (its tooltip names no weapon type)")
@@ -15309,7 +15325,12 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			)
 		local wSlotWord
 		if candSlot == "ranged" then
-			wSlotWord = "ranged"
+			if candFamily ~= nil and candFamily == wornFamily
+				and (candFamily == "bow" or candFamily == "gun" or candFamily == "crossbow") then
+				wSlotWord = candFamily
+			else
+				wSlotWord = "ranged"
+			end
 		elseif offHandRow then
 			wSlotWord = "off hand weapon"
 		elseif candSlot == "two-hand" then
@@ -15354,15 +15375,26 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 				end
 			end
 		elseif thrownSameConfig then
-			local PY = Verdict.physicalAuthority
-			if type(PY) == "table" and type(PY.owns) == "function"
-				and PY.owns(spec, "thrown") == true and type(PY.decide) == "function" then
-				local pt, pr, pd, pfb = PY.decide(tierCand, tierEq, spec, totals, "thrown")
-				if pt ~= nil then
-					local av, ar = answer(pt, pr, pd)
-					return av, ar, pd
+			local TA = Verdict.tankAuthority
+			if type(TA) == "table" and type(TA.owns) == "function"
+				and TA.owns(spec, "thrown") == true and type(TA.decide) == "function" then
+				local at, ar, ad, afb = TA.decide(tierCand, tierEq, spec, totals, "thrown")
+				if at ~= nil then
+					local av, ar2 = answer(at, ar, ad)
+					return av, ar2, ad
 				end
-				wAuthorityFallback, wAuthorityKey = pfb, "physicalFallback"
+				wAuthorityFallback, wAuthorityKey = afb, "tankFallback"
+			else
+				local PY = Verdict.physicalAuthority
+				if type(PY) == "table" and type(PY.owns) == "function"
+					and PY.owns(spec, "thrown") == true and type(PY.decide) == "function" then
+					local pt, pr, pd, pfb = PY.decide(tierCand, tierEq, spec, totals, "thrown")
+					if pt ~= nil then
+						local av, ar = answer(pt, pr, pd)
+						return av, ar, pd
+					end
+					wAuthorityFallback, wAuthorityKey = pfb, "physicalFallback"
+				end
 			end
 		elseif weaponAuthoritySameConfig then
 			local TA = Verdict.tankAuthority

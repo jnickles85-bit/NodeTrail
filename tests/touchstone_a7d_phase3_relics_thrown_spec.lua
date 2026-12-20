@@ -630,7 +630,8 @@ do
     eq(PA.owns(case.spec, "thrown"), case.want, "3a. PA.owns(" .. case.label .. ", 'thrown')")
   end
 
-  eq(TA.owns(tankSpec("WARRIOR", "prot"), "thrown"), false, "3a. TA.owns(WARRIOR prot, 'thrown') == false")
+  -- Phase 4: Prot Warrior now owns thrown (and bow/gun/crossbow) as Tank-authority stat sticks.
+  eq(TA.owns(tankSpec("WARRIOR", "prot"), "thrown"), true, "3a. TA.owns(WARRIOR prot, 'thrown') == true (Phase 4)")
   eq(TA.owns(tankSpec("PALADIN", "prot"), "thrown"), false, "3a. TA.owns(PALADIN prot, 'thrown') == false")
   eq(TA.owns(tankSpec("DRUID", "feral_bear"), "thrown"), false, "3a. TA.owns(DRUID bear, 'thrown') == false")
   eq(HAuth.owns(healerSpec("PRIEST", "holy"), "thrown"), false, "3a. HA.owns(PRIEST holy, 'thrown') == false")
@@ -730,18 +731,24 @@ do
     local _, _, dTB  = V.compareWeapon(thrownRef, bowRef,   true, sp, true, nil, nil, totPhys)
     local _, _, dTG  = V.compareWeapon(thrownRef, gunRef,   true, sp, true, nil, nil, totPhys)
     local _, _, dTW  = V.compareWeapon(thrownRef, wandRef2, true, sp, true, nil, nil, totPhys)
+    local _, _, dBG  = V.compareWeapon(bowHi,     gunRef,   true, sp, true, nil, nil, totPhys)
     local _, _, dBB  = V.compareWeapon(bowHi,     bowRef,   true, sp, true, nil, nil, totPhys)
-    local _, _, dTBe = V.evaluate(thrownRef, bowRef, sp, nil, "ranged", totPhys)
-    local _, _, dBBe = V.evaluate(bowHi,     bowRef, sp, nil, "ranged", totPhys)
+    local _, _, dTBe = V.evaluate(V.weaponStatLines(thrownRef), V.weaponStatLines(bowRef), sp, nil, "ranged", totPhys)
+    local _, _, dBGe = V.evaluate(V.weaponStatLines(bowHi),     V.weaponStatLines(gunRef), sp, nil, "ranged", totPhys)
+    local _, _, dBBe = V.evaluate(V.weaponStatLines(bowHi),     V.weaponStatLines(bowRef), sp, nil, "ranged", totPhys)
 
     check((dTB == nil or dTB.physicalAuthority == nil)
         and (dTG == nil or dTG.physicalAuthority == nil)
         and (dTW == nil or dTW.physicalAuthority == nil)
         and (dTBe == nil or dTBe.physicalAuthority == nil),
       "3c. Thrown vs Bow/Gun/Wand stays off physicalAuthority for " .. sp.weightsKey)
-    check((dBB == nil or dBB.physicalAuthority == nil)
-        and (dBBe == nil or dBBe.physicalAuthority == nil),
-      "3c. Bow vs Bow stays off physicalAuthority for " .. sp.weightsKey)
+    check((dBG == nil or dBG.physicalAuthority == nil)
+        and (dBGe == nil or dBGe.physicalAuthority == nil),
+      "3c. Cross-family Bow vs Gun stays off physicalAuthority for " .. sp.weightsKey)
+    -- Phase 4: same-config Bow vs Bow now routes to physicalAuthority as a stat stick.
+    check(type(dBB) == "table" and type(dBB.physicalAuthority) == "table"
+        and type(dBBe) == "table" and type(dBBe.physicalAuthority) == "table",
+      "3c. Same-config Bow vs Bow routes to physicalAuthority for " .. sp.weightsKey .. " (Phase 4)")
   end
 end
 
@@ -1217,14 +1224,23 @@ do
       and findSwap(resPrHeal, 18) ~= nil and findSwap(resPrHeal, 18).id == 40314,
     "5d. PRIEST holy slot 18 stays Phase 2 Wand (40314), excluding Relic/Thrown")
 
-  --     Prot Warrior slot 18 stays weapon_locked
+  --     Phase 4: Prot Warrior wearing Thrown unlocks slot 18 (same-config only,
+  --     rejecting cross-family Bow and Relic); empty slot 18 stays weapon_locked.
   local resProtWar = BS.FindBestSet({
     spec = tankSpec("WARRIOR", "prot", "balanced"), totals = totTank,
     wornBySlot = { [16] = worn1HMace, [18] = wornThrown },
     bagItems = { bagThrownLowDpsBetter, bagBowHuge, bagLibGood },
   })
-  check(resProtWar.lockedSlots[18] == "weapon_locked" and findSwap(resProtWar, 18) == nil,
-    "5d. Prot Warrior slot 18 stays weapon_locked")
+  check(resProtWar.lockedSlots[18] == nil and resProtWar.status == "proposal"
+      and findSwap(resProtWar, 18) ~= nil and findSwap(resProtWar, 18).id == 40211,
+    "5d. Prot Warrior slot 18 unlocks same-config Thrown (40211), rejecting Bow and Relic (Phase 4)")
+  local resProtWarEmpty = BS.FindBestSet({
+    spec = tankSpec("WARRIOR", "prot", "balanced"), totals = totTank,
+    wornBySlot = { [16] = worn1HMace },
+    bagItems = { bagThrownLowDpsBetter, bagBowHuge, bagLibGood },
+  })
+  check(resProtWarEmpty.lockedSlots[18] == "weapon_locked" and findSwap(resProtWarEmpty, 18) == nil,
+    "5d. Prot Warrior empty slot 18 stays weapon_locked (Phase 4)")
 end
 
 if failed > 0 then
