@@ -79,13 +79,13 @@ PA.AXIS = "physicalDps"
 PA.FLOOR = 0.005
 local DOMINANCE_EPS = 1e-6
 
--- A7(d) Phase 0: ranged stays out of scope for every Physical profile. Melee
--- weapon slots (main hand / one-hand / two-hand) stay out of scope for melee
--- Physical profiles, and are in scope ONLY for Hunter profiles (prof.ranged),
--- where melee weapons are pure stat sticks.
-local ALWAYS_OUT_SLOTS = { ranged = true }
-local MELEE_WEAPON_SLOTS = {
-  ["main hand"] = true, ["one-hand"] = true, ["two-hand"] = true, ["off hand weapon"] = true,
+-- A7(d) Phase 0 + Phase 1A:
+--   * "off hand weapon": ONLY Hunter profiles (prof.ranged == true), as stat sticks.
+--   * "ranged": ONLY Hunter profiles (prof.ranged == true), Phase 1A modeled weapon.
+--   * "main hand", "one-hand", "two-hand": Hunter stat-stick OR Phase 1A melee/cat
+--     (prof.weapon1A == true). Ret Paladin (weapon1A ~= true) stays out of scope.
+local PHASE1A_MELEE_WEAPON_SLOTS = {
+  ["main hand"] = true, ["one-hand"] = true, ["two-hand"] = true,
 }
 local HUNTER_STAT_STICK_SLOTS = {
   ["main hand"] = true, ["one-hand"] = true, ["two-hand"] = true, ["off hand weapon"] = true,
@@ -136,7 +136,6 @@ function PA.owns(spec, slotWord)
   if type(spec) ~= "table" then return false end
   if type(slotWord) ~= "string" then return false end
   local low = slotWord:lower()
-  if ALWAYS_OUT_SLOTS[low] then return false end
   local V = verdictTable()
   if V == nil then return false end
   if V.LEGACY_ORDER_DECIDES == true then return false end
@@ -144,9 +143,13 @@ function PA.owns(spec, slotWord)
   if Physical == nil or type(Physical.applies) ~= "function" then return false end
   local ok, res = pcall(Physical.applies, spec)
   if not (ok and res == true) then return false end
-  if MELEE_WEAPON_SLOTS[low] then
+  if low == "ranged" or low == "off hand weapon" then
     local prof = profileOf(spec, Physical)
     return type(prof) == "table" and prof.ranged == true
+  end
+  if PHASE1A_MELEE_WEAPON_SLOTS[low] then
+    local prof = profileOf(spec, Physical)
+    return type(prof) == "table" and (prof.ranged == true or prof.weapon1A == true)
   end
   return true
 end
@@ -194,12 +197,41 @@ end
 -- must classify under the same mode the judge ran under.
 local PHYSICAL_MODE = { unmeasured = true }
 local PHYSICAL_STAT_STICK_MODE = { unmeasured = PHYSICAL_MODE.unmeasured, statStick = true }
+local PHYSICAL_MODELED_MODE = { unmeasured = PHYSICAL_MODE.unmeasured, modeledWeapon = true }
 local STAT_STICK_DOMINANCE_IGNORED = { WeaponDps = true, WeaponSpeed = true }
+local CAT_WEAPON_DOMINANCE_IGNORED = { WeaponSpeed = true }
 
-local function modeForSlot(prof, slotWord)
-  if type(prof) == "table" and prof.ranged == true
-    and type(slotWord) == "string" and HUNTER_STAT_STICK_SLOTS[slotWord:lower()] then
-    return PHYSICAL_STAT_STICK_MODE
+local function modeForSlot(prof, slotWord, weaponMeta)
+  if type(prof) ~= "table" or type(slotWord) ~= "string" then
+    return PHYSICAL_MODE
+  end
+  local low = slotWord:lower()
+  if prof.ranged == true then
+    if HUNTER_STAT_STICK_SLOTS[low] then
+      return PHYSICAL_STAT_STICK_MODE
+    end
+    if low == "ranged" then
+      return PHYSICAL_MODELED_MODE
+    end
+    return PHYSICAL_MODE
+  end
+  if prof.weapon1A == true and PHASE1A_MELEE_WEAPON_SLOTS[low] then
+    local hasMeta = type(weaponMeta) == "table"
+    local is2H = (low == "two-hand") or (hasMeta and weaponMeta.is2H == true)
+    local isDagger = hasMeta and weaponMeta.isDagger == true
+    local eqIsDagger = hasMeta and weaponMeta.eqIsDagger == true
+    local candIsDagger = hasMeta and weaponMeta.candIsDagger == true
+    if not is2H and not isDagger and not eqIsDagger and not candIsDagger then
+      return PHYSICAL_MODELED_MODE
+    end
+    return {
+      unmeasured = PHYSICAL_MODELED_MODE.unmeasured,
+      modeledWeapon = true,
+      is2H = is2H,
+      isDagger = isDagger,
+      eqIsDagger = eqIsDagger,
+      candIsDagger = candIsDagger,
+    }
   end
   return PHYSICAL_MODE
 end
@@ -345,7 +377,7 @@ end
 ---   Priced:   token ("UPGRADE" | "NOT_UPGRADE"), clause, detail, nil
 ---   Fallback: nil, nil, nil, fallback
 ---     fallback = { axis, word, cause, why, context, suffix, ignored }
-function PA.decide(cand, eq, spec, totals, slotWord)
+function PA.decide(cand, eq, spec, totals, slotWord, weaponMeta)
   if not PA.owns(spec, slotWord) then return nil, nil, nil, nil end
 
   local Physical = physicalModel()
@@ -368,7 +400,7 @@ function PA.decide(cand, eq, spec, totals, slotWord)
       local prof = profileOf(spec, Physical)
       if type(prof) == "table" then
         local ignoredWords
-        word, ignoredWords = classifyMoved(candT, eqT, Physical, prof, modeForSlot(prof, slotWord))
+        word, ignoredWords = classifyMoved(candT, eqT, Physical, prof, modeForSlot(prof, slotWord, weaponMeta))
         suffix = word ~= nil
         if ignoredWords ~= nil then Ignored = ignoredWords end
       end
@@ -396,7 +428,7 @@ function PA.decide(cand, eq, spec, totals, slotWord)
   -- The model under the unmeasured class. The totals table is the
   -- withPhysicalTotals view: one snapshot per epoch when `totals.physical` and
   -- the cache are absent, `physical = {}` when no snapshot exists.
-  local mode = modeForSlot(prof, slotWord)
+  local mode = modeForSlot(prof, slotWord, weaponMeta)
   local okJ, j, jWhy, jCause = pcall(Physical.judge, candT, eqT, spec,
     withPhysicalTotals(spec, totals), mode)
   if not okJ then return fallback(PA.AXIS, "raise", tostring(j)) end
@@ -421,7 +453,12 @@ function PA.decide(cand, eq, spec, totals, slotWord)
   end
   local dominance = nil
   if state == "neu" then
-    local domIgnored = (mode == PHYSICAL_STAT_STICK_MODE) and STAT_STICK_DOMINANCE_IGNORED or nil
+    local domIgnored = nil
+    if mode.statStick == true then
+      domIgnored = STAT_STICK_DOMINANCE_IGNORED
+    elseif mode.modeledWeapon == true and prof.feral == true then
+      domIgnored = CAT_WEAPON_DOMINANCE_IGNORED
+    end
     local candNoLoss, eqNoLoss = strictStatRelation(candT, eqT, domIgnored)
     if j.margin > DOMINANCE_EPS and candNoLoss then
       token, state, dominance = "UPGRADE", "pos", "upgrade"

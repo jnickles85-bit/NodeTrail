@@ -84,10 +84,15 @@ TA.OWNED_KEYS = {
 }
 TA.DEFAULT_POSTURE = "balanced"
 
--- Weapon slots are A7(d)'s (out of scope): main hand and ranged. "off hand" is
--- an armour slot here. Callers pass both cases (SLOT_WORD is lowercased in the
--- bag walk; some probes pass "Main Hand"), so compare lowercased.
-local WEAPON_SLOTS = { ["main hand"] = true, ranged = true }
+-- Weapon slots: ranged and off-hand weapons stay out of scope for all tanks.
+-- A7(d) Phase 1A unlocks same-configuration main-hand weapons for Bear Druid
+-- (2H / 1H at fixed 2.5 s form speed) and Prot Warrior (1H same-config; 2H
+-- stays out because Prot Warrior is a shield kit). Prot Paladin weapons wait
+-- for Phase 1B. Callers pass mixed case, so compare lowercased.
+local ALWAYS_OUT_SLOTS = { ranged = true, ["off hand weapon"] = true }
+local WARRIOR_WEAPON_SLOTS = { ["main hand"] = true, ["one-hand"] = true }
+local BEAR_WEAPON_SLOTS = { ["main hand"] = true, ["one-hand"] = true, ["two-hand"] = true }
+local ALL_MODELED_WEAPON_SLOTS = { ["main hand"] = true, ["one-hand"] = true, ["two-hand"] = true }
 
 local function num(v)
   return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -141,13 +146,25 @@ local function ownedKey(spec)
   return nil
 end
 
---- True when the Tank authority owns this pair (design §4.1): a class +
---- weights key pair in TA.OWNED_KEYS + a string, non-weapon slot word + the
+local function isModeledWeaponSlot(spec, slotWord)
+  if type(spec) ~= "table" or type(slotWord) ~= "string" then return false end
+  local low = slotWord:lower()
+  if spec.class == "DRUID" then return BEAR_WEAPON_SLOTS[low] == true end
+  if spec.class == "WARRIOR" then return WARRIOR_WEAPON_SLOTS[low] == true end
+  return false
+end
+
+--- True when the Tank authority owns this pair (design §4.1 + A7(d) Phase 1A):
+--- a class + weights key pair in TA.OWNED_KEYS + an in-scope slot word + the
 --- legacy order comparator switched off. Read at call time.
 function TA.owns(spec, slotWord)
   if ownedKey(spec) == nil then return false end
   if type(slotWord) ~= "string" then return false end
-  if WEAPON_SLOTS[slotWord:lower()] then return false end
+  local low = slotWord:lower()
+  if ALWAYS_OUT_SLOTS[low] then return false end
+  if ALL_MODELED_WEAPON_SLOTS[low] and not isModeledWeaponSlot(spec, low) then
+    return false
+  end
   local V = verdictTable()
   if V ~= nil and V.LEGACY_ORDER_DECIDES == true then return false end
   return true
@@ -271,24 +288,28 @@ end
 -- `refusedWord` walk: the walk must classify under the same mode the judge ran
 -- under or an ignored word would be named as a weapon pair's refusing word.
 local TANK_MODE = { am1 = true, unmeasured = true }
+local TANK_WEAPON_MODE = { am1 = true, unmeasured = TANK_MODE.unmeasured, modeledWeapon = true }
+local THREAT_WEAPON_MODE = { modeledWeapon = true }
+local BEAR_WEAPON_DOMINANCE_IGNORED = { WeaponSpeed = true }
 
 -- The first moved word the refusing axis does not measure (the A3 sentence's
 -- word). Walked through the models' own classifiers — never parsed out of the
 -- models' English `why`.
-local function refusedWord(axis, cand, eq, spec, totals, Tank, Threat)
+local function refusedWord(axis, cand, eq, spec, totals, Tank, Threat, tankMode, threatMode)
   local words = movedWords(cand, eq)
   local level = levelOf(spec, totals) or 60
+  local tm = tankMode or TANK_MODE
   for _, word in ipairs(words) do
     if axis == "survival" then
       local cls = nil
       if type(Tank.wordClass) == "function" then
-        local ok, c = pcall(Tank.wordClass, word, spec, level, TANK_MODE)
+        local ok, c = pcall(Tank.wordClass, word, spec, level, tm)
         if ok then cls = c end
       end
       if cls == nil then return word end
     else
       if type(Threat.wordClass) == "function" then
-        local ok, cls = pcall(Threat.wordClass, word, level, spec)
+        local ok, cls = pcall(Threat.wordClass, word, level, spec, threatMode)
         if ok and cls == "refused" then return word end
       end
     end
@@ -332,14 +353,14 @@ end
 --- `Threat.wordClass(word, level)` classifies as "priced"; a word Threat
 --- refuses or declares zero stays named (the survival axis still did not
 --- measure it). Order is the list's own (Tank.UNMEASURED_ORDER).
-local function dropThreatPriced(Threat, list, level, spec)
+local function dropThreatPriced(Threat, list, level, spec, threatMode)
   if type(list) ~= "table" then return {} end
   local out = {}
   for i = 1, #list do
     local word = list[i]
     local drop = false
     if type(word) == "string" and type(Threat.wordClass) == "function" then
-      local ok, cls = pcall(Threat.wordClass, word, level, spec)
+      local ok, cls = pcall(Threat.wordClass, word, level, spec, threatMode)
       if ok and cls == "priced" then drop = true end
     end
     if not drop then out[#out + 1] = word end
@@ -361,6 +382,10 @@ function TA.decide(cand, eq, spec, totals, slotWord)
   local candT = type(cand) == "table" and cand or {}
   local eqT = type(eq) == "table" and eq or {}
 
+  local modeledWeapon = isModeledWeaponSlot(spec, slotWord)
+  local tankMode = modeledWeapon and TANK_WEAPON_MODE or TANK_MODE
+  local threatMode = modeledWeapon and THREAT_WEAPON_MODE or nil
+
   -- S5: the words the survival axis ignored (canonical Tank.UNMEASURED_ORDER);
   -- {} until a judge result carries them, and carried on a fallback record too.
   local Ignored = {}
@@ -368,7 +393,7 @@ function TA.decide(cand, eq, spec, totals, slotWord)
   local function fallback(axis, cause, why)
     local word, suffix = nil, false
     if cause == "moves_unpriced" and axis ~= nil and Tank ~= nil and Threat ~= nil then
-      word = refusedWord(axis, candT, eqT, spec, totals, Tank, Threat)
+      word = refusedWord(axis, candT, eqT, spec, totals, Tank, Threat, tankMode, threatMode)
       suffix = word ~= nil
     end
     return nil, nil, nil, {
@@ -391,7 +416,7 @@ function TA.decide(cand, eq, spec, totals, slotWord)
 
   -- Survival axis: the Tank model under AM1 (words + Seal of Fury absorb) and
   -- the unmeasured word class (S5: ignored and named, never blocking).
-  local okS, s, sWhy, sCause = pcall(Tank.judge, candT, eqT, spec, tankTotals, TANK_MODE)
+  local okS, s, sWhy, sCause = pcall(Tank.judge, candT, eqT, spec, tankTotals, tankMode)
   if not okS then return fallback("survival", "raise", tostring(s)) end
   if type(s) ~= "table" then
     return fallback("survival",
@@ -402,7 +427,7 @@ function TA.decide(cand, eq, spec, totals, slotWord)
   -- S5 tail honesty: one filtered list feeds the tail, ignoredNote and both
   -- recorded `ignored` fields — a word the Threat axis priced is dropped.
   if type(s.ignored) == "table" then
-    Ignored = dropThreatPriced(Threat, s.ignored, level, spec)
+    Ignored = dropThreatPriced(Threat, s.ignored, level, spec, threatMode)
   end
   if not num(s.margin) or not num(s.band) then
     return fallback("survival", "no_output",
@@ -410,7 +435,7 @@ function TA.decide(cand, eq, spec, totals, slotWord)
   end
 
   -- Threat axis: the A7(b) threat opinion on the same totals (no client read).
-  local okT, t, tWhy, tCause = pcall(Threat.judge, candT, eqT, spec, tankTotals)
+  local okT, t, tWhy, tCause = pcall(Threat.judge, candT, eqT, spec, tankTotals, threatMode)
   if not okT then return fallback("threat", "raise", tostring(t)) end
   if type(t) ~= "table" then
     return fallback("threat",
@@ -425,10 +450,14 @@ function TA.decide(cand, eq, spec, totals, slotWord)
   -- The posture gate decides: margins and bands, never the judges' states.
   -- Pass the strict raw-stat relation so posture-respecting dominance can
   -- break a zero-loss tie without overriding posture or Armor regressions.
+  -- Phase 1A dominance composition: Bear ignores WeaponSpeed only (fixed 2.5 s
+  -- form speed; WeaponDps stays fenced); Prot Warrior ignores neither.
   local ctx = (type(s.context) == "string" and s.context)
     or (type(spec) == "table" and type(spec.context) == "string" and spec.context)
     or "leveling"
-  local candNoLoss, eqNoLoss = strictStatRelation(candT, eqT, nil)
+  local domIgnored = (modeledWeapon and type(spec) == "table" and spec.class == "DRUID")
+    and BEAR_WEAPON_DOMINANCE_IGNORED or nil
+  local candNoLoss, eqNoLoss = strictStatRelation(candT, eqT, domIgnored)
   local okG, gate, gWhy, gCause = pcall(Threat.postureVerdict, posture,
     { margin = s.margin, band = s.band },
     { margin = t.margin, band = t.band }, ctx,

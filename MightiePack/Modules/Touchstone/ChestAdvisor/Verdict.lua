@@ -12625,8 +12625,62 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	-- refused WORD and records `d.tankFallback`; the two legacy model seams
 	-- below are suppressed for this scope (design D5) so a fallback pair is
 	-- never re-judged by the 4-arg Tank judge.
+	-- A7(d) Phase 0 / 1A same-configuration weapon guard on evaluate(): when a
+	-- caller passes a weapon slot word ("Main Hand", "Two-Hand", "Ranged", ...)
+	-- directly to Verdict.evaluate, an authority may judge only a
+	-- same-configuration non-wand/non-thrown pair (melee vs melee of matching
+	-- 1H/2H; ranged bow/gun/crossbow vs bow/gun/crossbow).
+	local evalWeaponConfigBlocked = false
+	local evalWeaponMeta = nil
+	if type(slotWord) == "string" then
+		local swLow = slotWord:lower()
+		local function hasBareWeaponType(lines, target)
+			if type(lines) ~= "table" then return false end
+			for _, ln in ipairs(lines) do
+				if type(ln) == "string" then
+					local plain = deColour_(ln:lower()):gsub("^%s+", ""):gsub("%s+$", "")
+					if plain == target then return true end
+				end
+			end
+			return false
+		end
+		if swLow == "main hand" or swLow == "one-hand" or swLow == "two-hand" then
+			local eCandSlot, eCandFam = Verdict.weaponType(candLines)
+			local eEqSlot, eEqFam = Verdict.weaponType(eqLines)
+			if eCandSlot == "ranged" or eEqSlot == "ranged"
+				or eCandFam == "wand" or eEqFam == "wand"
+				or eCandFam == "thrown" or eEqFam == "thrown"
+				or hasBareWeaponType(candLines, "wand") or hasBareWeaponType(eqLines, "wand")
+				or hasBareWeaponType(candLines, "thrown") or hasBareWeaponType(eqLines, "thrown")
+				or candStats.WandDps ~= nil or eqStats.WandDps ~= nil then
+				evalWeaponConfigBlocked = true
+			elseif eCandSlot ~= nil and eEqSlot ~= nil
+				and ((eCandSlot == "two-hand") ~= (eEqSlot == "two-hand")) then
+				evalWeaponConfigBlocked = true
+			else
+				evalWeaponMeta = {
+					is2H = (eCandSlot == "two-hand") or (eEqSlot == "two-hand") or (swLow == "two-hand"),
+					eqIsDagger = (eEqFam == "dagger"),
+					candIsDagger = (eCandFam == "dagger"),
+				}
+			end
+		elseif swLow == "ranged" then
+			local eCandSlot, eCandFam = Verdict.weaponType(candLines)
+			local eEqSlot, eEqFam = Verdict.weaponType(eqLines)
+			if eCandFam == "wand" or eEqFam == "wand"
+				or eCandFam == "thrown" or eEqFam == "thrown"
+				or hasBareWeaponType(candLines, "wand") or hasBareWeaponType(eqLines, "wand")
+				or hasBareWeaponType(candLines, "thrown") or hasBareWeaponType(eqLines, "thrown")
+				or candStats.WandDps ~= nil or eqStats.WandDps ~= nil
+				or (eCandSlot ~= nil and eCandSlot ~= "ranged")
+				or (eEqSlot ~= nil and eEqSlot ~= "ranged") then
+				evalWeaponConfigBlocked = true
+			end
+		end
+	end
 	local TA = Verdict.tankAuthority
-	local authorityOwns = type(TA) == "table" and type(TA.owns) == "function"
+	local authorityOwns = (not evalWeaponConfigBlocked)
+		and type(TA) == "table" and type(TA.owns) == "function"
 		and TA.owns(spec_, slotWord) == true
 	local authorityFallback = nil
 	if authorityOwns and type(TA.decide) == "function" then
@@ -12656,26 +12710,6 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 	-- `d.healerFallback`; the two legacy healer seams below are suppressed for
 	-- this scope (design §11.2) so a fallback pair is never re-judged by
 	-- the 4-arg Healer v2 call.
-	-- A7(d) Phase 0 same-configuration weapon guard on evaluate(): when a caller
-	-- passes a weapon slot word ("Main Hand") directly to Verdict.evaluate, an
-	-- authority may judge only a same-configuration non-ranged/non-wand pair
-	-- (e.g. Two-Hand vs One-Hand stays off the authority).
-	local evalWeaponConfigBlocked = false
-	if type(slotWord) == "string" then
-		local swLow = slotWord:lower()
-		if swLow == "main hand" or swLow == "one-hand" or swLow == "two-hand" then
-			local eCandSlot, eCandFam = Verdict.weaponType(candidate)
-			local eEqSlot, eEqFam = Verdict.weaponType(equipped)
-			if eCandSlot == "ranged" or eEqSlot == "ranged"
-				or eCandFam == "wand" or eEqFam == "wand"
-				or candStats.WandDps ~= nil or eqStats.WandDps ~= nil then
-				evalWeaponConfigBlocked = true
-			elseif eCandSlot ~= nil and eEqSlot ~= nil
-				and ((eCandSlot == "two-hand") ~= (eEqSlot == "two-hand")) then
-				evalWeaponConfigBlocked = true
-			end
-		end
-	end
 	local HA = Verdict.healerAuthority
 	local healerAuthorityOwns = (not evalWeaponConfigBlocked)
 		and type(HA) == "table" and type(HA.owns) == "function"
@@ -12754,7 +12788,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 		and PY.owns(spec_, slotWord) == true
 	local physicalFallback = nil
 	if physicalAuthorityOwns and type(PY.decide) == "function" then
-		local pt, pr, pd, pfb = PY.decide(candStats, eqStats, spec_, totals, slotWord)
+		local pt, pr, pd, pfb = PY.decide(candStats, eqStats, spec_, totals, slotWord, evalWeaponMeta)
 		if pt ~= nil then
 			local fv, fr = allow(pt, pr)
 			return withIgnored(fv, fr, pd)
@@ -15140,49 +15174,79 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			if wornNumbers.dps then tierEq.WeaponDps = wornNumbers.dps end
 			if wornNumbers.speed then tierEq.WeaponSpeed = wornNumbers.speed end
 		end
-		-- A7(d) Phase 0: stat-stick weapon authority hook for Caster, Healer,
-		-- and Hunter (melee slots 16/17 only). Guarded at slot level: non-proc,
-		-- non-ranged, non-wand, and same-configuration (2H vs 2H or 1H vs 1H).
-		local statStickSameConfig = (not Verdict.LEGACY_DOMINANCE_DECIDES)
+		-- A7(d) Phase 0 / 1A: weapon authority hook for Tank, Healer, Caster,
+		-- and Physical (modeled weapons + Hunter stat sticks). Guarded at slot
+		-- level: non-proc, non-wand, non-thrown, and same-configuration (melee
+		-- 2H vs 2H or 1H vs 1H, or ranged vs ranged).
+		local weaponAuthoritySameConfig = (not Verdict.LEGACY_DOMINANCE_DECIDES)
 			and (not seen.onHit)
 			and candSlot ~= nil and wornSlot ~= nil
-			and candSlot ~= "ranged" and wornSlot ~= "ranged"
 			and candFamily ~= "wand" and wornFamily ~= "wand"
+			and candFamily ~= "thrown" and wornFamily ~= "thrown"
 			and tierCand.WandDps == nil and tierEq.WandDps == nil
-			and ((candSlot == "two-hand") == (wornSlot == "two-hand"))
-		local wSlotWord = offHandRow and "off hand weapon" or "main hand"
+			and (
+				(candSlot ~= "ranged" and wornSlot ~= "ranged"
+					and ((candSlot == "two-hand") == (wornSlot == "two-hand")))
+				or (candSlot == "ranged" and wornSlot == "ranged")
+			)
+		local wSlotWord
+		if candSlot == "ranged" then
+			wSlotWord = "ranged"
+		elseif offHandRow then
+			wSlotWord = "off hand weapon"
+		elseif candSlot == "two-hand" then
+			wSlotWord = "two-hand"
+		else
+			wSlotWord = "main hand"
+		end
+		local weaponMeta = {
+			is2H = (candSlot == "two-hand"),
+			eqIsDagger = (wornFamily == "dagger"),
+			candIsDagger = (candFamily == "dagger"),
+		}
 		local wAuthorityFallback = nil
 		local wAuthorityKey = nil
-		if statStickSameConfig then
-			local HA = Verdict.healerAuthority
-			if type(HA) == "table" and type(HA.owns) == "function"
-				and HA.owns(spec, wSlotWord) == true and type(HA.decide) == "function" then
-				local ht, hr, hd, hfb = HA.decide(tierCand, tierEq, spec, totals, wSlotWord)
-				if ht ~= nil then
-					local av, ar = answer(ht, hr, hd)
-					return av, ar, hd
+		if weaponAuthoritySameConfig then
+			local TA = Verdict.tankAuthority
+			if type(TA) == "table" and type(TA.owns) == "function"
+				and TA.owns(spec, wSlotWord) == true and type(TA.decide) == "function" then
+				local at, ar, ad, afb = TA.decide(tierCand, tierEq, spec, totals, wSlotWord)
+				if at ~= nil then
+					local av, ar2 = answer(at, ar, ad)
+					return av, ar2, ad
 				end
-				wAuthorityFallback, wAuthorityKey = hfb, "healerFallback"
+				wAuthorityFallback, wAuthorityKey = afb, "tankFallback"
 			else
-				local CA = Verdict.casterAuthority
-				if type(CA) == "table" and type(CA.owns) == "function"
-					and CA.owns(spec, wSlotWord) == true and type(CA.decide) == "function" then
-					local ct, cr, cd, cfb = CA.decide(tierCand, tierEq, spec, totals, wSlotWord)
-					if ct ~= nil then
-						local av, ar = answer(ct, cr, cd)
-						return av, ar, cd
+				local HA = Verdict.healerAuthority
+				if type(HA) == "table" and type(HA.owns) == "function"
+					and HA.owns(spec, wSlotWord) == true and type(HA.decide) == "function" then
+					local ht, hr, hd, hfb = HA.decide(tierCand, tierEq, spec, totals, wSlotWord)
+					if ht ~= nil then
+						local av, ar = answer(ht, hr, hd)
+						return av, ar, hd
 					end
-					wAuthorityFallback, wAuthorityKey = cfb, "casterFallback"
+					wAuthorityFallback, wAuthorityKey = hfb, "healerFallback"
 				else
-					local PY = Verdict.physicalAuthority
-					if type(PY) == "table" and type(PY.owns) == "function"
-						and PY.owns(spec, wSlotWord) == true and type(PY.decide) == "function" then
-						local pt, pr, pd, pfb = PY.decide(tierCand, tierEq, spec, totals, wSlotWord)
-						if pt ~= nil then
-							local av, ar = answer(pt, pr, pd)
-							return av, ar, pd
+					local CA = Verdict.casterAuthority
+					if type(CA) == "table" and type(CA.owns) == "function"
+						and CA.owns(spec, wSlotWord) == true and type(CA.decide) == "function" then
+						local ct, cr, cd, cfb = CA.decide(tierCand, tierEq, spec, totals, wSlotWord)
+						if ct ~= nil then
+							local av, ar = answer(ct, cr, cd)
+							return av, ar, cd
 						end
-						wAuthorityFallback, wAuthorityKey = pfb, "physicalFallback"
+						wAuthorityFallback, wAuthorityKey = cfb, "casterFallback"
+					else
+						local PY = Verdict.physicalAuthority
+						if type(PY) == "table" and type(PY.owns) == "function"
+							and PY.owns(spec, wSlotWord) == true and type(PY.decide) == "function" then
+							local pt, pr, pd, pfb = PY.decide(tierCand, tierEq, spec, totals, wSlotWord, weaponMeta)
+							if pt ~= nil then
+								local av, ar = answer(pt, pr, pd)
+								return av, ar, pd
+							end
+							wAuthorityFallback, wAuthorityKey = pfb, "physicalFallback"
+						end
 					end
 				end
 			end

@@ -23,6 +23,9 @@ BS.ENCHANT_NOTE = "New enchants/gems not counted (enchants already on your worn 
 local BEST_SET_MODE = { unmeasured = true }
 local BEST_SET_TANK_MODE = { am1 = true, unmeasured = BEST_SET_MODE.unmeasured }
 local BEST_SET_STAT_STICK_MODE = { unmeasured = BEST_SET_MODE.unmeasured, statStick = true }
+local BEST_SET_MODELED_MODE = { unmeasured = BEST_SET_MODE.unmeasured, modeledWeapon = true }
+local BEST_SET_TANK_MODELED_MODE = { am1 = true, unmeasured = BEST_SET_MODE.unmeasured, modeledWeapon = true }
+local BEST_SET_THREAT_MODELED_MODE = { modeledWeapon = true }
 
 BS.SLOT_WORDS = {
   [1]  = "head",
@@ -80,7 +83,7 @@ BS.WEAPON_EQUIP_LOCS = {
   INVTYPE_RELIC          = true,
 }
 
-local SINGLE_SEARCH_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 15, 16, 17 }
+local SINGLE_SEARCH_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 15, 16, 17, 18 }
 local PAIR_GROUPS = {
   { slots = { 11, 12 }, kind = "finger" },
   { slots = { 13, 14 }, kind = "trinket" },
@@ -220,6 +223,37 @@ local function linesHaveWeaponDps(lines)
   return false
 end
 
+local function linesHaveWandOrThrown(lines)
+  if type(lines) ~= "table" then return false end
+  for _, line in ipairs(lines) do
+    if type(line) == "string" and not safeIsSecret(line) then
+      local plain = trim(deColour(line)):lower()
+      if plain == "wand" or plain:match("^ranged%s+wand$") or plain:match("%swand$")
+        or plain == "thrown" or plain:match("^ranged%s+thrown$") or plain:match("%sthrown$")
+        or plain:find("wand damage", 1, true) then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+local function linesHaveDagger(lines)
+  if type(lines) ~= "table" then return false end
+  for _, line in ipairs(lines) do
+    if type(line) == "string" and not safeIsSecret(line) then
+      local plain = trim(deColour(line)):lower()
+      if plain == "dagger"
+        or plain:match("^one%-hand%s+dagger$")
+        or plain:match("^main hand%s+dagger$")
+        or plain:match("^off hand%s+dagger$") then
+        return true
+      end
+    end
+  end
+  return false
+end
+
 -- ── Authority & Scorer Resolution ────────────────────────────────────────────
 
 local function getModels()
@@ -281,7 +315,7 @@ end
 
 -- ── Item Parsing & Per-Item Word-Class Gating (§4, §7) ───────────────────────
 
-local function parseItem(raw, side, isStatStickWeapon)
+local function parseItem(raw, side, isWeaponSlot)
   if type(raw) ~= "table" then return nil end
   if raw.secret == true then
     return {
@@ -312,13 +346,13 @@ local function parseItem(raw, side, isStatStickWeapon)
     end
     if type(V) == "table" and type(V.statTable) == "function" then
       local parseLines = lines
-      if isStatStickWeapon and type(V.weaponStatLines) == "function" then
+      if isWeaponSlot and type(V.weaponStatLines) == "function" then
         parseLines = V.weaponStatLines(lines)
       end
       local pStats, pSup = V.statTable(parseLines, side, raw.api)
       stats = pStats
       sup = sup or pSup
-      if isStatStickWeapon and type(stats) == "table" and type(V.weaponNumbers) == "function" then
+      if isWeaponSlot and type(stats) == "table" and type(V.weaponNumbers) == "function" then
         local wn = V.weaponNumbers(lines)
         if type(wn) == "table" then
           if wn.dps and stats.WeaponDps == nil then stats.WeaponDps = wn.dps end
@@ -437,21 +471,33 @@ local function makeWordClassifier(authority, spec, totals, primaryScorer, M)
     return v
   end
 
-  local function classifyWord(word, isStatStickWeapon)
-    local mode = isStatStickWeapon and BEST_SET_STAT_STICK_MODE or MODE
+  local spiritUnmeasured = type(primaryScorer) == "table" and primaryScorer.spiritUnmeasured == true
+  local function setSpiritUnmeasured(v)
+    spiritUnmeasured = (v == true)
+  end
+
+  local function classifyWord(word, slotKind)
+    local mode = MODE
+    if slotKind == "statStick" then
+      mode = BEST_SET_STAT_STICK_MODE
+    elseif slotKind == "modeled" then
+      mode = BEST_SET_MODELED_MODE
+    end
     if authority == "physical" then
       return M.Physical.wordClass(word, prof, mode)
     elseif authority == "caster" then
       return M.Caster.wordClass(word, prof, mode)
     elseif authority == "healer" then
-      if word == "Spirit" and primaryScorer.spiritUnmeasured == true then
+      if word == "Spirit" and spiritUnmeasured then
         return "unmeasured"
       end
       return M.Healer.wordClass(word, mode)
     elseif authority == "tank" then
-      local sCls = M.Tank.wordClass(word, spec, level, TANK_MODE)
+      local tMode = (slotKind == "modeled") and BEST_SET_TANK_MODELED_MODE or TANK_MODE
+      local thMode = (slotKind == "modeled") and BEST_SET_THREAT_MODELED_MODE or nil
+      local sCls = M.Tank.wordClass(word, spec, level, tMode)
       if sCls == nil then return "refused" end
-      local tCls = M.Threat.wordClass(word, level, spec)
+      local tCls = M.Threat.wordClass(word, level, spec, thMode)
       if tCls == "refused" then return "refused" end
       if sCls == "unmeasured" and tCls ~= "priced" then
         return "unmeasured"
@@ -464,13 +510,13 @@ local function makeWordClassifier(authority, spec, totals, primaryScorer, M)
     return "refused"
   end
 
-  local function inspectItem(stats, isStatStickWeapon)
+  local function inspectItem(stats, slotKind)
     local unmeasured = {}
     for w, rawVal in pairs(stats) do
       if type(w) == "string" and num(rawVal) and rawVal ~= 0 then
         local eff = effectiveValue(stats, w)
         if eff ~= 0 then
-          local cls = classifyWord(w, isStatStickWeapon)
+          local cls = classifyWord(w, slotKind)
           if cls == "refused" or cls == nil then
             return false, w, unmeasured
           elseif cls == "unmeasured" then
@@ -482,7 +528,7 @@ local function makeWordClassifier(authority, spec, totals, primaryScorer, M)
     return true, nil, unmeasured
   end
 
-  local function swapIgnoredWords(candStats, wornStats, isStatStickWeapon)
+  local function swapIgnoredWords(candStats, wornStats, slotKind)
     local out, seen = {}, {}
     for _, side in ipairs({ candStats, wornStats }) do
       if type(side) == "table" then
@@ -491,7 +537,7 @@ local function makeWordClassifier(authority, spec, totals, primaryScorer, M)
             seen[w] = true
             local cv = effectiveValue(candStats or {}, w)
             local ev = effectiveValue(wornStats or {}, w)
-            if cv ~= ev and classifyWord(w, isStatStickWeapon) == "unmeasured" then
+            if cv ~= ev and classifyWord(w, slotKind) == "unmeasured" then
               out[#out + 1] = w
             end
           end
@@ -505,17 +551,26 @@ local function makeWordClassifier(authority, spec, totals, primaryScorer, M)
     inspectItem = inspectItem,
     swapIgnoredWords = swapIgnoredWords,
     sortIgnored = sortIgnored,
+    setSpiritUnmeasured = setSpiritUnmeasured,
   }
 end
 
 -- ── Delta & Dominance Helpers ────────────────────────────────────────────────
 
-local function buildPricedVec(stats, pricedList)
+local STAT_STICK_SKIP_WORDS = {
+  WeaponDps = true,
+  WeaponSpeed = true,
+  RangedDps = true,
+}
+
+local function buildPricedVec(stats, pricedList, isStatStickWeapon)
   local vec = {}
   if type(stats) ~= "table" then return vec end
   for _, w in ipairs(pricedList) do
-    local v = stats[w]
-    if num(v) and v ~= 0 then vec[w] = v end
+    if not (isStatStickWeapon and STAT_STICK_SKIP_WORDS[w]) then
+      local v = stats[w]
+      if num(v) and v ~= 0 then vec[w] = v end
+    end
   end
   return vec
 end
@@ -560,8 +615,12 @@ local function dominatesSingle(a, b, pricedList)
   for _, w in ipairs(pricedList) do
     local av = a.pricedVec[w] or 0
     local bv = b.pricedVec[w] or 0
-    if av < bv then return false end
-    if av > bv then strictlyBetter = true end
+    if w == "WeaponSpeed" then
+      if av ~= bv then return false end
+    else
+      if av < bv then return false end
+      if av > bv then strictlyBetter = true end
+    end
   end
   return strictlyBetter
 end
@@ -599,8 +658,12 @@ local function dominatesPairOption(a, b, pricedList)
   for _, w in ipairs(pricedList) do
     local av = a.combinedVec[w] or 0
     local bv = b.combinedVec[w] or 0
-    if av < bv then return false end
-    if av > bv then strictlyBetter = true end
+    if w == "WeaponSpeed" then
+      if av ~= bv then return false end
+    else
+      if av < bv then return false end
+      if av > bv then strictlyBetter = true end
+    end
   end
   return strictlyBetter and a.swapCount <= b.swapCount
 end
@@ -1325,78 +1388,39 @@ function BS.FindBestSet(input)
     end
   end
 
-  -- Prepare scorer(s)
-  local primaryScorer, threatScorer, prepErr, prepCause
-  if authority == "physical" then
-    primaryScorer, prepErr, prepCause = M.Physical.prepareScorer(spec, totals, BEST_SET_MODE)
-  elseif authority == "caster" then
-    primaryScorer, prepErr, prepCause = M.Caster.prepareScorer(spec, totals, BEST_SET_MODE)
-  elseif authority == "healer" then
-    primaryScorer, prepErr, prepCause = M.Healer.prepareScorer(spec, totals, BEST_SET_MODE)
-  elseif authority == "tank" then
-    primaryScorer, prepErr, prepCause = M.Tank.prepareScorer(spec, totals, BEST_SET_TANK_MODE)
-    if primaryScorer ~= nil then
-      threatScorer, prepErr, prepCause = M.Threat.prepareScorer(spec, totals)
-    end
-  end
-
-  if primaryScorer == nil or (authority == "tank" and threatScorer == nil) then
-    local r = makeBaseResult(authority, spec.context, posture, {})
-    r.status = "blocked"
-    r.cause = prepCause or "no_totals"
-    r.reason = prepErr or "Character totals are unavailable."
-    return r
-  end
-
-  local ctxKey = primaryScorer.context
-
-  -- Priced words union (for Tank, union of Tank + Threat pricedWords)
-  local pricedWordsMap, pricedList = {}, {}
-  for w in pairs(primaryScorer.pricedWords or {}) do
-    pricedWordsMap[w] = true
-  end
-  if threatScorer then
-    for w in pairs(threatScorer.pricedWords or {}) do
-      pricedWordsMap[w] = true
-    end
-  end
-  for w in pairs(pricedWordsMap) do pricedList[#pricedList + 1] = w end
-  table.sort(pricedList)
-
-  local classifier = makeWordClassifier(authority, spec, totals, primaryScorer, M)
-
+  -- Determine weapon slot capability & locks BEFORE prepareScorer (A7(d) Phase 0 + 1A)
   local isRanged = false
+  local isPhysical1A = false
   if authority == "physical" and type(M.Physical.profileFor) == "function" then
-    local p = M.Physical.profileFor(spec)
-    isRanged = (type(p) == "table" and p.ranged == true)
+    local prof = M.Physical.profileFor(spec)
+    isRanged = (type(prof) == "table" and prof.ranged == true)
+    isPhysical1A = (type(prof) == "table" and not isRanged and prof.weapon1A == true)
   end
-  -- A7(d) Phase 0: stat-stick weapon slots (16/17, same-configuration only)
-  -- unlock for Caster, Healer, and Hunter (ranged Physical). Slot 18 always
-  -- stays locked; Tank and non-Hunter Physical keep slots 16/17 locked.
   local isStatStickProfile = (authority == "caster") or (authority == "healer")
     or (authority == "physical" and isRanged)
 
-  -- Lock weapons & prep worn slots
-  local lockedSlots = { [18] = "weapon_locked" }
+  local lockedSlots = {}
   local rawWorn = type(input.wornBySlot) == "table" and input.wornBySlot or {}
   local parsedWorn = {}
 
   local raw16 = rawWorn[16]
   local raw17 = rawWorn[17]
+  local raw18 = rawWorn[18]
   local worn16Is2H = type(raw16) == "table"
     and (raw16.equipLoc == "INVTYPE_2HWEAPON" or linesHaveTwoHand(raw16.lines))
   local worn17IsWeapon = type(raw17) == "table"
     and (raw17.equipLoc == "INVTYPE_WEAPON" or raw17.equipLoc == "INVTYPE_WEAPONOFFHAND"
       or raw17.equipLoc == "INVTYPE_2HWEAPON" or linesHaveWeaponDps(raw17.lines))
+  local worn18IsWandOrThrown = type(raw18) == "table"
+    and (raw18.equipLoc == "INVTYPE_THROWN" or raw18.equipLoc == "INVTYPE_RELIC"
+      or linesHaveWandOrThrown(raw18.lines))
 
-  local slot16Mode = nil -- "2h" or "1h" when unlocked for stat-stick profile
+  local slot16Mode = nil
   local hunterDW = false
-  if not isStatStickProfile then
-    lockedSlots[16] = "weapon_locked"
-    if worn16Is2H or worn17IsWeapon then
-      lockedSlots[17] = "weapon_locked"
-    end
-  else
+  local modeledSlot16 = false
+  local modeledSlot18 = false
+
+  if isStatStickProfile then
     if type(raw16) ~= "table" then
       -- Empty slot 16 stays locked (avoids cross-config ambiguity on naked slots).
       lockedSlots[16] = "weapon_locked"
@@ -1416,27 +1440,173 @@ function BS.FindBestSet(input)
         lockedSlots[17] = "weapon_locked"
       end
     end
+    if authority == "physical" and isRanged
+      and type(raw18) == "table" and not worn18IsWandOrThrown then
+      modeledSlot18 = true
+    else
+      lockedSlots[18] = "weapon_locked"
+    end
+  elseif isPhysical1A then
+    lockedSlots[18] = "weapon_locked"
+    if type(raw16) == "table" then
+      modeledSlot16 = true
+      slot16Mode = worn16Is2H and "2h" or "1h"
+    else
+      lockedSlots[16] = "weapon_locked"
+      lockedSlots[17] = "weapon_locked"
+    end
+    if worn16Is2H or worn17IsWeapon then
+      lockedSlots[17] = "weapon_locked"
+    end
+  elseif authority == "tank" and spec.class == "DRUID" then
+    lockedSlots[18] = "weapon_locked"
+    if type(raw16) == "table" then
+      modeledSlot16 = true
+      slot16Mode = worn16Is2H and "2h" or "1h"
+    else
+      lockedSlots[16] = "weapon_locked"
+    end
+    if worn16Is2H or worn17IsWeapon then
+      lockedSlots[17] = "weapon_locked"
+    end
+  elseif authority == "tank" and spec.class == "WARRIOR" then
+    lockedSlots[18] = "weapon_locked"
+    if type(raw16) == "table" and not worn16Is2H then
+      modeledSlot16 = true
+      slot16Mode = "1h"
+    else
+      lockedSlots[16] = "weapon_locked"
+    end
+    if worn16Is2H or worn17IsWeapon then
+      lockedSlots[17] = "weapon_locked"
+    end
+  else
+    lockedSlots[16] = "weapon_locked"
+    lockedSlots[18] = "weapon_locked"
+    if worn16Is2H or worn17IsWeapon then
+      lockedSlots[17] = "weapon_locked"
+    end
   end
 
-  local searchableWornSlots = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 }
+  local classifier = makeWordClassifier(authority, spec, totals, nil, M)
+  local preParsedModeled = nil
+  local wornWeapon = nil
+  local modeledSlot = modeledSlot16 and 16 or (modeledSlot18 and 18 or nil)
+  if modeledSlot ~= nil then
+    local rawM = rawWorn[modeledSlot]
+    local item = parseItem(rawM, "worn", true)
+    if item == nil or item.secret or item.unreadable then
+      lockedSlots[modeledSlot] = "unreadable_worn"
+      if modeledSlot == 16 then modeledSlot16 = false else modeledSlot18 = false end
+    elseif item.sup ~= nil then
+      lockedSlots[modeledSlot] = "suppressive_worn"
+      if modeledSlot == 16 then modeledSlot16 = false else modeledSlot18 = false end
+    elseif modeledSlot == 18 and item.stats.WandDps ~= nil then
+      lockedSlots[18] = "weapon_locked"
+      modeledSlot18 = false
+    else
+      local okWords = classifier.inspectItem(item.stats, "modeled")
+      if not okWords then
+        lockedSlots[modeledSlot] = "refused_worn"
+        if modeledSlot == 16 then modeledSlot16 = false else modeledSlot18 = false end
+      else
+        preParsedModeled = item
+        wornWeapon = {
+          dps = item.stats.WeaponDps or item.stats.RangedDps,
+          speed = item.stats.WeaponSpeed,
+          is2H = (modeledSlot == 16) and worn16Is2H or false,
+          isDagger = (modeledSlot == 16) and linesHaveDagger(rawM.lines) or false,
+        }
+      end
+    end
+  end
+
+  -- Prepare scorer(s)
+  local hasModeled = modeledSlot16 or modeledSlot18
+  local primaryScorer, threatScorer, prepErr, prepCause
+  if authority == "physical" then
+    local physMode = BEST_SET_MODE
+    if hasModeled then
+      physMode = {
+        unmeasured = BEST_SET_MODE.unmeasured,
+        modeledWeapon = true,
+        wornWeapon = wornWeapon,
+        is2H = wornWeapon and wornWeapon.is2H or false,
+        isDagger = wornWeapon and wornWeapon.isDagger or false,
+      }
+    end
+    primaryScorer, prepErr, prepCause = M.Physical.prepareScorer(spec, totals, physMode)
+    if primaryScorer == nil and hasModeled and prepCause == "incomplete_totals" and modeledSlot ~= nil then
+      -- Worn modeled weapon lacked readable speed/totals: lock that weapon slot
+      -- and degrade cleanly to normal armour/stat-stick search rather than
+      -- blocking the whole Best in Bags run.
+      lockedSlots[modeledSlot] = "unreadable_worn"
+      if modeledSlot == 16 then modeledSlot16 = false else modeledSlot18 = false end
+      preParsedModeled = nil
+      primaryScorer, prepErr, prepCause = M.Physical.prepareScorer(spec, totals, BEST_SET_MODE)
+    end
+  elseif authority == "caster" then
+    primaryScorer, prepErr, prepCause = M.Caster.prepareScorer(spec, totals, BEST_SET_MODE)
+  elseif authority == "healer" then
+    primaryScorer, prepErr, prepCause = M.Healer.prepareScorer(spec, totals, BEST_SET_MODE)
+  elseif authority == "tank" then
+    local tankMode = hasModeled and BEST_SET_TANK_MODELED_MODE or BEST_SET_TANK_MODE
+    local threatMode = hasModeled and { modeledWeapon = true, wornWeapon = wornWeapon } or nil
+    primaryScorer, prepErr, prepCause = M.Tank.prepareScorer(spec, totals, tankMode)
+    if primaryScorer ~= nil then
+      threatScorer, prepErr, prepCause = M.Threat.prepareScorer(spec, totals, threatMode)
+    end
+  end
+
+  if primaryScorer == nil or (authority == "tank" and threatScorer == nil) then
+    local r = makeBaseResult(authority, spec.context, posture, lockedSlots)
+    r.status = "blocked"
+    r.cause = prepCause or "no_totals"
+    r.reason = prepErr or "Character totals are unavailable."
+    return r
+  end
+
+  if authority == "healer" then
+    classifier.setSpiritUnmeasured(primaryScorer.spiritUnmeasured == true)
+  end
+
+  local ctxKey = primaryScorer.context
+
+  -- Priced words union (for Tank, union of Tank + Threat pricedWords)
+  local pricedWordsMap, pricedList = {}, {}
+  for w in pairs(primaryScorer.pricedWords or {}) do
+    pricedWordsMap[w] = true
+  end
+  if threatScorer then
+    for w in pairs(threatScorer.pricedWords or {}) do
+      pricedWordsMap[w] = true
+    end
+  end
+  for w in pairs(pricedWordsMap) do pricedList[#pricedList + 1] = w end
+  table.sort(pricedList)
+
+  local searchableWornSlots = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }
   for _, s in ipairs(searchableWornSlots) do
     local raw = rawWorn[s]
     if raw ~= nil then
       if lockedSlots[s] == nil then
         local isSSW = isStatStickProfile and (s == 16 or (s == 17 and hunterDW))
-        local item = parseItem(raw, "worn", isSSW)
+        local isModeled = (s == 16 and modeledSlot16) or (s == 18 and modeledSlot18)
+        local slotKind = isSSW and "statStick" or (isModeled and "modeled" or "armour")
+        local item = (isModeled and preParsedModeled) or parseItem(raw, "worn", isSSW or isModeled)
         if item == nil or item.secret or item.unreadable then
           lockedSlots[s] = "unreadable_worn"
         elseif item.sup ~= nil then
           lockedSlots[s] = "suppressive_worn"
         else
-          local okWords = classifier.inspectItem(item.stats, isSSW)
+          local okWords = isModeled and true or classifier.inspectItem(item.stats, slotKind)
           if not okWords then
             lockedSlots[s] = "refused_worn"
           else
             item.equipSlot = s
             item.isStatStickWeapon = isSSW
-            item.pricedVec = buildPricedVec(item.stats, pricedList)
+            item.isModeledWeapon = isModeled
+            item.pricedVec = buildPricedVec(item.stats, pricedList, isSSW)
             parsedWorn[s] = item
           end
         end
@@ -1459,6 +1629,7 @@ function BS.FindBestSet(input)
 
       local acceptStatStickSlot = nil
       local acceptHunterDW = false
+      local acceptModeledSlot = nil
       if isStatStickProfile and not isRangedOrRelic then
         local candIs2H = (loc == "INVTYPE_2HWEAPON") or (loc == nil and linesHaveTwoHand(raw.lines))
         local candIs1HMH = (loc == "INVTYPE_WEAPON" or loc == "INVTYPE_WEAPONMAINHAND")
@@ -1474,13 +1645,30 @@ function BS.FindBestSet(input)
         end
       end
 
+      if modeledSlot16 and lockedSlots[16] == nil and not isRangedOrRelic
+        and not linesHaveWandOrThrown(raw.lines) then
+        local candIs2H = (loc == "INVTYPE_2HWEAPON") or (loc == nil and linesHaveTwoHand(raw.lines))
+        local candIs1HMH = (loc == "INVTYPE_WEAPON" or loc == "INVTYPE_WEAPONMAINHAND")
+          or (loc == nil and slotHint == 16 and not candIs2H)
+        if slot16Mode == "2h" and candIs2H then
+          acceptModeledSlot = 16
+        elseif slot16Mode == "1h" and candIs1HMH then
+          acceptModeledSlot = 16
+        end
+      elseif modeledSlot18 and lockedSlots[18] == nil
+        and (loc == "INVTYPE_RANGED" or loc == "INVTYPE_RANGEDRIGHT" or slotHint == 18)
+        and loc ~= "INVTYPE_THROWN" and loc ~= "INVTYPE_RELIC"
+        and not linesHaveWandOrThrown(raw.lines) then
+        acceptModeledSlot = 18
+      end
+
       if acceptStatStickSlot ~= nil or acceptHunterDW then
         local item = parseItem(raw, "candidate", true)
         if item ~= nil and not item.secret and not item.unreadable and item.sup == nil then
-          local okWords = classifier.inspectItem(item.stats, true)
+          local okWords = classifier.inspectItem(item.stats, "statStick")
           if okWords then
             item.isStatStickWeapon = true
-            item.pricedVec = buildPricedVec(item.stats, pricedList)
+            item.pricedVec = buildPricedVec(item.stats, pricedList, true)
             item.bagKey = (raw.bag ~= nil and raw.slot ~= nil)
               and ("b" .. tostring(raw.bag) .. "s" .. tostring(raw.slot))
               or ("idx" .. tostring(idx))
@@ -1490,6 +1678,21 @@ function BS.FindBestSet(input)
               candsBySingleSlot[acceptStatStickSlot] = candsBySingleSlot[acceptStatStickSlot] or {}
               candsBySingleSlot[acceptStatStickSlot][#candsBySingleSlot[acceptStatStickSlot] + 1] = item
             end
+          end
+        end
+      elseif acceptModeledSlot ~= nil then
+        local item = parseItem(raw, "candidate", true)
+        if item ~= nil and not item.secret and not item.unreadable and item.sup == nil
+          and item.stats.WandDps == nil then
+          local okWords = classifier.inspectItem(item.stats, "modeled")
+          if okWords then
+            item.isModeledWeapon = true
+            item.pricedVec = buildPricedVec(item.stats, pricedList, false)
+            item.bagKey = (raw.bag ~= nil and raw.slot ~= nil)
+              and ("b" .. tostring(raw.bag) .. "s" .. tostring(raw.slot))
+              or ("idx" .. tostring(idx))
+            candsBySingleSlot[acceptModeledSlot] = candsBySingleSlot[acceptModeledSlot] or {}
+            candsBySingleSlot[acceptModeledSlot][#candsBySingleSlot[acceptModeledSlot] + 1] = item
           end
         end
       else
@@ -1502,9 +1705,9 @@ function BS.FindBestSet(input)
         if not isWeapon and slotHint ~= nil then
           local item = parseItem(raw, "candidate", false)
           if item ~= nil and not item.secret and not item.unreadable and item.sup == nil then
-            local okWords = classifier.inspectItem(item.stats, false)
+            local okWords = classifier.inspectItem(item.stats, "armour")
             if okWords then
-              item.pricedVec = buildPricedVec(item.stats, pricedList)
+              item.pricedVec = buildPricedVec(item.stats, pricedList, false)
               item.bagKey = (raw.bag ~= nil and raw.slot ~= nil)
                 and ("b" .. tostring(raw.bag) .. "s" .. tostring(raw.slot))
                 or ("idx" .. tostring(idx))
@@ -1892,7 +2095,9 @@ function BS.FindBestSet(input)
   for _, sw in ipairs(winner.swaps) do
     local cand = sw.cand
     local worn = sw.worn
-    local swIgnored = classifier.swapIgnoredWords(cand.stats, worn and worn.stats or {}, cand.isStatStickWeapon == true)
+    local slotKind = cand.isStatStickWeapon and "statStick"
+      or (cand.isModeledWeapon and "modeled" or "armour")
+    local swIgnored = classifier.swapIgnoredWords(cand.stats, worn and worn.stats or {}, slotKind)
     for _, w in ipairs(swIgnored) do
       if not ignoredSeen[w] then
         ignoredSeen[w] = true
