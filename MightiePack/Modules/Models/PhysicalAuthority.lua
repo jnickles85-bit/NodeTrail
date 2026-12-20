@@ -79,10 +79,13 @@ PA.AXIS = "physicalDps"
 PA.FLOOR = 0.005
 local DOMINANCE_EPS = 1e-6
 
--- A7(d) Phase 0 + Phase 1A + Phase 1B + Phase 2:
+-- A7(d) Phase 0 + Phase 1A + Phase 1B + Phase 2 + Phase 3 + Phase 4:
 --   * "off hand weapon": Hunter profiles (prof.ranged == true) as stat sticks,
 --     OR dual-wield melee profiles (prof.canDW == true) as modeled OH weapons.
 --   * "ranged": ONLY Hunter profiles (prof.ranged == true), Phase 1A modeled weapon.
+--   * "thrown": Warrior (arms/fury) and Rogue profiles as slot-18 stat sticks.
+--   * "bow", "gun", "crossbow": Hunter profiles as modeled ranged weapons, OR
+--     Warrior (arms/fury) and Rogue profiles as slot-18 stat sticks.
 --   * "main hand", "one-hand", "two-hand": Hunter stat-stick OR modeled melee/cat
 --     (prof.weapon1A == true, including Ret Paladin in Phase 1B).
 local PHASE1A_MELEE_WEAPON_SLOTS = {
@@ -91,8 +94,14 @@ local PHASE1A_MELEE_WEAPON_SLOTS = {
 local HUNTER_STAT_STICK_SLOTS = {
   ["main hand"] = true, ["one-hand"] = true, ["two-hand"] = true, ["off hand weapon"] = true,
 }
+local HUNTER_MODELED_RANGED_SLOTS = {
+  ranged = true, bow = true, gun = true, crossbow = true,
+}
+local RANGED_STAT_STICK_SLOTS = {
+  thrown = true, bow = true, gun = true, crossbow = true,
+}
+local RANGED_STAT_STICK_PROFILES = { arms = true, fury = true, rogue = true }
 local RELIC_CLASSES = { PALADIN = true, DRUID = true, SHAMAN = true }
-local THROWN_PROFILES = { arms = true, fury = true, rogue = true }
 
 local function num(v)
   return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -152,7 +161,12 @@ function PA.owns(spec, slotWord)
   end
   if low == "thrown" then
     local prof = profileOf(spec, Physical)
-    return type(prof) == "table" and THROWN_PROFILES[prof.weaponProfile] == true
+    return type(prof) == "table" and RANGED_STAT_STICK_PROFILES[prof.weaponProfile] == true
+  end
+  if low == "bow" or low == "gun" or low == "crossbow" then
+    local prof = profileOf(spec, Physical)
+    return type(prof) == "table"
+      and (prof.ranged == true or RANGED_STAT_STICK_PROFILES[prof.weaponProfile] == true)
   end
   if low == "relic" then
     return RELIC_CLASSES[spec.class] == true
@@ -214,10 +228,10 @@ end
 -- must classify under the same mode the judge ran under.
 local PHYSICAL_MODE = { unmeasured = true }
 local PHYSICAL_STAT_STICK_MODE = { unmeasured = PHYSICAL_MODE.unmeasured, statStick = true }
-local PHYSICAL_THROWN_MODE = { unmeasured = PHYSICAL_MODE.unmeasured, thrownStatStick = true }
+local PHYSICAL_RANGED_STAT_STICK_MODE = { unmeasured = PHYSICAL_MODE.unmeasured, rangedStatStick = true }
 local PHYSICAL_MODELED_MODE = { unmeasured = PHYSICAL_MODE.unmeasured, modeledWeapon = true }
 local STAT_STICK_DOMINANCE_IGNORED = { WeaponDps = true, WeaponSpeed = true }
-local THROWN_DOMINANCE_IGNORED = { WeaponDps = true, RangedDps = true, WeaponSpeed = true }
+local RANGED_STAT_STICK_DOMINANCE_IGNORED = { WeaponDps = true, RangedDps = true, WeaponSpeed = true }
 local CAT_WEAPON_DOMINANCE_IGNORED = { WeaponSpeed = true }
 
 local function modeForSlot(prof, slotWord, weaponMeta)
@@ -225,9 +239,6 @@ local function modeForSlot(prof, slotWord, weaponMeta)
     return PHYSICAL_MODE
   end
   local low = slotWord:lower()
-  if low == "thrown" and THROWN_PROFILES[prof.weaponProfile] then
-    return PHYSICAL_THROWN_MODE
-  end
   if low == "relic" then
     return PHYSICAL_MODE
   end
@@ -235,10 +246,13 @@ local function modeForSlot(prof, slotWord, weaponMeta)
     if HUNTER_STAT_STICK_SLOTS[low] then
       return PHYSICAL_STAT_STICK_MODE
     end
-    if low == "ranged" then
+    if HUNTER_MODELED_RANGED_SLOTS[low] then
       return PHYSICAL_MODELED_MODE
     end
     return PHYSICAL_MODE
+  end
+  if RANGED_STAT_STICK_SLOTS[low] and RANGED_STAT_STICK_PROFILES[prof.weaponProfile] then
+    return PHYSICAL_RANGED_STAT_STICK_MODE
   end
   if low == "off hand weapon" and prof.canDW == true then
     local hasMeta = type(weaponMeta) == "table"
@@ -491,8 +505,8 @@ function PA.decide(cand, eq, spec, totals, slotWord, weaponMeta)
   local dominance = nil
   if state == "neu" then
     local domIgnored = nil
-    if mode == PHYSICAL_THROWN_MODE then
-      domIgnored = THROWN_DOMINANCE_IGNORED
+    if mode == PHYSICAL_RANGED_STAT_STICK_MODE or mode.rangedStatStick == true or mode.thrownStatStick == true then
+      domIgnored = RANGED_STAT_STICK_DOMINANCE_IGNORED
     elseif mode.statStick == true then
       domIgnored = STAT_STICK_DOMINANCE_IGNORED
     elseif mode.modeledWeapon == true and prof.feral == true then

@@ -1013,10 +1013,24 @@ T.WARRIOR_PRICED_ORDER = WARRIOR_PRICED_ORDER
 T.WARRIOR_ZERO_ORDER = WARRIOR_ZERO_ORDER
 T.WARRIOR_REFUSED_ORDER = WARRIOR_REFUSED_ORDER
 
+-- A7(d) Phase 4: Prot Warrior ranged stat sticks (thrown / bow / gun /
+-- crossbow) have no threat channel for ranged weapon DPS or speed; declared
+-- zero under rangedStatStick mode (mutually exclusive with modeledWeapon).
+local WARRIOR_RANGED_STAT_STICK_ZERO = {
+  WeaponDps = true,
+  RangedDps = true,
+  WeaponSpeed = true,
+}
+
 local function warriorWordClass(word, mode)
   if type(word) ~= "string" then return nil end
   if WARRIOR_PRICED_WORDS[word] then return "priced" end
+  if type(mode) == "table" and (mode.rangedStatStick == true or mode.thrownStatStick == true)
+    and WARRIOR_RANGED_STAT_STICK_ZERO[word] then
+    return "zero"
+  end
   if type(mode) == "table" and mode.modeledWeapon == true
+    and mode.rangedStatStick ~= true and mode.thrownStatStick ~= true
     and (word == "WeaponDps" or word == "WeaponSpeed") then
     return "priced"
   end
@@ -1031,6 +1045,7 @@ end
 
 local function buildWarriorDelta(cand, eq, mode)
   local mw = type(mode) == "table" and mode.modeledWeapon == true
+    and mode.rangedStatStick ~= true and mode.thrownStatStick ~= true
   return {
     dStr = warriorDelta(cand, eq, "Strength"),
     dAgi = warriorDelta(cand, eq, "Agility"),
@@ -3196,6 +3211,7 @@ function T.prepareScorer(spec, totals, mode)
   if snap == nil then return nil, tWhy, tCause end
 
   local mw = type(mode) == "table" and mode.modeledWeapon == true
+    and not (prof.kit == "prot_warrior" and (mode.rangedStatStick == true or mode.thrownStatStick == true))
     and (prof.kit == "prot_paladin" or prof.kit == "prot_warrior" or prof.kit == "prot_bear")
   if mw and type(mode.wornWeapon) == "table" then
     local copy = {}
@@ -3353,7 +3369,8 @@ function T.judge(candStats, eqStats, spec, totals, mode)
     local wOk, wPriced, wCause, wWhy = checkWarriorPair(wcand, weq, wsheet.top, spec, mode)
     if not wOk then return nil, wWhy, wCause end
 
-    if mw and ((num(weq.WeaponDps) and weq.WeaponDps > 0) or (num(weq.WeaponSpeed) and weq.WeaponSpeed > 0)) then
+    local wMw = mw and mode.rangedStatStick ~= true and mode.thrownStatStick ~= true
+    if wMw and ((num(weq.WeaponDps) and weq.WeaponDps > 0) or (num(weq.WeaponSpeed) and weq.WeaponSpeed > 0)) then
       local copy = {}
       for k, v in pairs(wsnap) do copy[k] = v end
       if num(weq.WeaponDps) and weq.WeaponDps > 0 then copy.weaponDps = weq.WeaponDps end
