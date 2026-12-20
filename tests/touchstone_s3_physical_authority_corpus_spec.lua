@@ -502,15 +502,26 @@ for _, prof in ipairs(PROFILES) do
   end
 end
 
--- ── 5. The 15 weapon runs (compareWeapon) unchanged ─────────────────────────
+-- ── 5. The 15 weapon runs (compareWeapon) under A7(d) Phase 1A ─────────────────
 local WANT_W = {
-  { label = "W1 2H dps swap (Slow vs Old)", v = "UPGRADE", r = "decided by Weapon DPS [Arms]", arb = nil },
-  { label = "W2 2H equal dps Str vs Crit", v = "UPGRADE",
-    r = "Leveling physical DPS: an upgrade (+3.9%, driven by attack power).", arb = "physical/UPGRADE" },
-  { label = "W3 dagger dps swap", v = "UPGRADE", r = "decided by Weapon DPS [Combat]", arb = nil },
-  { label = "W4 bow equal dps Agi vs Crit", v = "TRADE_OFF",
-    r = "Leveling physical DPS: under the band either way — pick the one you like.", arb = "physical/SIDEGRADE" },
-  { label = "W5 2H skill vs Str", v = "NOT_UPGRADE", r = "decided by Strength [Arms]", arb = nil },
+  { label = "W1 2H dps swap (Slow vs Old)",
+    hasAuth = true, v = "UPGRADE", r = "physical DPS +20.9%",
+    ctrlV = "UPGRADE", ctrlR = "decided by Weapon DPS [Arms]", ctrlArb = nil },
+  { label = "W2 2H equal dps Str vs Crit",
+    hasAuth = true, v = "UPGRADE", r = "physical DPS +3.6%",
+    ctrlV = "UPGRADE", ctrlR = "Leveling physical DPS: an upgrade (+3.9%, driven by attack power).",
+    ctrlArb = "physical/UPGRADE" },
+  { label = "W3 dagger dps swap",
+    hasAuth = true, v = "UPGRADE", r = "physical DPS +3.1%",
+    ctrlV = "UPGRADE", ctrlR = "decided by Weapon DPS [Combat]", ctrlArb = nil },
+  { label = "W4 bow equal dps Agi vs Crit",
+    hasAuth = true, v = "NOT_UPGRADE", r = "about even (physical DPS +0.4% · band ±0.2%)",
+    ctrlV = "TRADE_OFF", ctrlR = "Leveling physical DPS: under the band either way — pick the one you like.",
+    ctrlArb = "physical/SIDEGRADE" },
+  { label = "W5 2H skill vs Str",
+    hasAuth = false, fbCause = "moves_unpriced", fbWord = "WeaponSkill",
+    v = "NOT_UPGRADE", r = "decided by Strength [Arms]",
+    ctrlV = "NOT_UPGRADE", ctrlR = "decided by Strength [Arms]", ctrlArb = nil },
 }
 local weaponRuns = 0
 for wi, w in ipairs(WEAPONS) do
@@ -521,35 +532,73 @@ for wi, w in ipairs(WEAPONS) do
       role = "melee", clientRole = "DAMAGER" }
     local saved = V.physicalAuthority
     V.physicalAuthority = nil
-    local bv, br = V.compareWeapon(w.cand, w.eq, true, spec, true, nil, nil, baseTotals(w.lv))
+    local bv, br, bd = V.compareWeapon(w.cand, w.eq, true, spec, true, nil, nil, baseTotals(w.lv))
     V.physicalAuthority = saved
     local v, r, d = V.compareWeapon(w.cand, w.eq, true, spec, true, nil, nil, baseTotals(w.lv))
-    check(bv == v and br == r, "W. " .. w.label .. " " .. ctx .. ": byte-identical to the control ("
-      .. tostring(v) .. " | " .. plain(r):sub(1, 90) .. ")")
-    check(type(d) ~= "table" or (d.physicalAuthority == nil and d.physicalFallback == nil),
-      "W. " .. w.label .. " " .. ctx .. ": no physical authority record")
-    -- A7(d) Phase 0: Hunter melee main hand is now owned as a stat stick;
-    -- Ranged stays unowned for all profiles, and melee main hand stays unowned for non-Hunters.
-    local wantMh = (w.cls == "HUNTER")
-    check(PA.owns(spec, "main hand") == wantMh and PA.owns(spec, "ranged") == false,
-      "W. " .. w.label .. " " .. ctx .. ": PA.owns matches Phase 0 (ranged=false, mh=" .. tostring(wantMh) .. ")")
+    -- A7(d) Phase 1A: all 10 Phase 1A profiles own main hand (only PALADIN ret stays false);
+    -- only Hunter owns ranged.
+    local wantMh = (w.cls ~= "PALADIN")
+    local wantRng = (w.cls == "HUNTER")
+    check(PA.owns(spec, "main hand") == wantMh and PA.owns(spec, "ranged") == wantRng,
+      "W. " .. w.label .. " " .. ctx .. ": PA.owns matches Phase 1A (ranged=" .. tostring(wantRng) .. ", mh=" .. tostring(wantMh) .. ")")
+    local ctrlArb = type(bd) == "table" and type(bd.arbitration) == "table"
+      and (tostring(bd.arbitration.model) .. "/" .. tostring(bd.arbitration.state)) or nil
+    check(ctrlArb == want.ctrlArb, "W. " .. w.label .. " " .. ctx .. ": control arbitration " .. tostring(want.ctrlArb)
+      .. " (got " .. tostring(ctrlArb) .. ")")
     local gotArb = type(d) == "table" and type(d.arbitration) == "table"
       and (tostring(d.arbitration.model) .. "/" .. tostring(d.arbitration.state)) or nil
-    check(gotArb == want.arb, "W. " .. w.label .. " " .. ctx .. ": arbitration " .. tostring(want.arb)
-      .. " (got " .. tostring(gotArb) .. ")")
-    if ctx == "leveling" then
-      check(v == want.v and r == want.r, "W. " .. w.label .. " leveling: " .. want.v .. " — " .. want.r
+    if want.hasAuth then
+      check(type(d) == "table" and type(d.physicalAuthority) == "table" and d.physicalFallback == nil,
+        "W. " .. w.label .. " " .. ctx .. ": judged by physicalAuthority")
+      check(gotArb == nil, "W. " .. w.label .. " " .. ctx .. ": arbitration bypassed (got " .. tostring(gotArb) .. ")")
+      check(v == want.v and r == want.r, "W. " .. w.label .. " " .. ctx .. ": " .. want.v .. " — " .. want.r
         .. " (got " .. tostring(v) .. " | " .. tostring(r) .. ")")
+      local ctxLabel = (ctx == "dungeon") and "Dungeon" or ((ctx == "raid") and "Raid" or "Leveling")
+      local wantCtrlR = want.ctrlR:gsub("^Leveling", ctxLabel)
+      check(bv == want.ctrlV and br == wantCtrlR,
+        "W. " .. w.label .. " " .. ctx .. ": control intact (" .. tostring(bv) .. " | " .. tostring(br) .. ")")
     else
-      local ctxLabel = (ctx == "dungeon") and "Dungeon" or "Raid"
-      local wantR = want.r:gsub("^Leveling", ctxLabel)
-      check(v == want.v and r == wantR, "W. " .. w.label .. " " .. ctx .. ": " .. want.v .. " — " .. wantR
+      check(bv == v and br == r, "W. " .. w.label .. " " .. ctx .. ": byte-identical to the control ("
+        .. tostring(v) .. " | " .. plain(r):sub(1, 90) .. ")")
+      check(type(d) == "table" and d.physicalAuthority == nil and type(d.physicalFallback) == "table"
+        and d.physicalFallback.cause == want.fbCause and d.physicalFallback.word == want.fbWord,
+        "W. " .. w.label .. " " .. ctx .. ": physicalFallback " .. tostring(want.fbCause) .. "/" .. tostring(want.fbWord))
+      check(gotArb == want.ctrlArb, "W. " .. w.label .. " " .. ctx .. ": arbitration " .. tostring(want.ctrlArb)
+        .. " (got " .. tostring(gotArb) .. ")")
+      check(v == want.v and r == want.r, "W. " .. w.label .. " " .. ctx .. ": " .. want.v .. " — " .. want.r
         .. " (got " .. tostring(v) .. " | " .. tostring(r) .. ")")
     end
   end
 end
+-- Cross-config / proc / Ret Paladin / Wand stay pinned as off-authority.
+do
+  local w1 = WEAPONS[1]
+  local armsSpec = { class = "WARRIOR", weightsKey = "arms", level = 49, context = "dungeon",
+    role = "melee", clientRole = "DAMAGER" }
+  local retSpec = { class = "PALADIN", weightsKey = "ret", level = 49, context = "dungeon",
+    role = "melee", clientRole = "DAMAGER" }
+  local oneH = { "Fast 1H", "One-Hand Sword", "40 - 70 Damage  Speed 2.20", "(25.0 damage per second)", "+10 Strength" }
+  local _, _, dCross = V.compareWeapon(w1.cand, oneH, true, armsSpec, true, nil, nil, baseTotals(49))
+  check(type(dCross) ~= "table" or dCross.physicalAuthority == nil,
+    "W. cross-config 2H vs 1H stays off physicalAuthority")
+  local proc2H = { "Proc 2H", "Two-Hand Sword", "100 - 150 Damage  Speed 3.60", "(34.7 damage per second)",
+    "+20 Strength", "Chance on hit: Blasts target for 40 fire damage." }
+  local _, _, dProc = V.compareWeapon(proc2H, w1.eq, true, armsSpec, true, nil, nil, baseTotals(49))
+  check(type(dProc) ~= "table" or dProc.physicalAuthority == nil,
+    "W. proc 2H stays off physicalAuthority")
+  local _, _, dRet = V.compareWeapon(w1.cand, w1.eq, true, retSpec, true, nil, nil, baseTotals(49))
+  check(PA.owns(retSpec, "main hand") == false and (type(dRet) ~= "table" or dRet.physicalAuthority == nil),
+    "W. Ret Paladin 2H stays off physicalAuthority (Phase 1B)")
+  local wandA = { "Lesser Wand", "Ranged", "Wand", "10 - 20 Arcane Damage", "Speed 1.50", "(10.0 damage per second)", "+2 Spirit" }
+  local wandB = { "Greater Wand", "Ranged", "Wand", "40 - 60 Arcane Damage", "Speed 1.50", "(33.3 damage per second)" }
+  local mageSpec = { class = "MAGE", weightsKey = "fire", level = 49, context = "dungeon",
+    role = "spell", clientRole = "DAMAGER" }
+  local _, _, dWand = V.compareWeapon(wandA, wandB, true, mageSpec, true, nil, nil, baseTotals(49))
+  check(PA.owns(mageSpec, "ranged") == false and (type(dWand) ~= "table" or dWand.physicalAuthority == nil),
+    "W. Caster Wand vs Wand stays off physicalAuthority (Phase 2)")
+end
 check(weaponRuns == 15, "the weapon corpus ran 5 x 3 = 15 compareWeapon runs (got " .. weaponRuns .. ")")
-print("  WEAPONS  total 15  unchanged in every context")
+print("  WEAPONS  total 15  12 physicalAuthority-judged (W1-W4), 3 WeaponSkill-fallback (W5)")
 
 print(("touchstone_s3_physical_authority_corpus_spec: %d check(s), %d failed%s"):format(
   checks, failed, failed == 0 and " — ok" or ""))

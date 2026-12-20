@@ -371,7 +371,7 @@ do
     { "MAGE", "fire", false },
   }
   local SLOTS = { { "Shoulder", true }, { "Off Hand", true }, { "Chest", true },
-    { "Main Hand", false }, { "Ranged", false }, { nil, false } }
+    { "Ranged", false }, { "Off Hand Weapon", false }, { nil, false } }
   for _, row in ipairs(MATRIX) do
     local cls, key, want = row[1], row[2], row[3]
     local sp = { class = cls, weightsKey = key, level = 48, context = "dungeon", role = "spell" }
@@ -382,8 +382,17 @@ do
         "A. owns(" .. cls .. " " .. key .. ", " .. tostring(sl[1]) .. ") == " .. tostring(expect)
           .. " (got " .. tostring(got) .. ")")
     end
-    check(TA.owns(sp, "MAIN HAND") == false,
-      "A. owns(" .. cls .. " " .. key .. ", MAIN HAND) == false (weapon slots lowercased)")
+    local wantMh = want and (cls == "WARRIOR" or cls == "DRUID")
+    check(TA.owns(sp, "Main Hand") == wantMh,
+      "A. owns(" .. cls .. " " .. key .. ", Main Hand) == " .. tostring(wantMh)
+        .. " (got " .. tostring(TA.owns(sp, "Main Hand")) .. ")")
+    check(TA.owns(sp, "MAIN HAND") == wantMh,
+      "A. owns(" .. cls .. " " .. key .. ", MAIN HAND) == " .. tostring(wantMh)
+        .. " (weapon slots lowercased)")
+    local want2H = want and (cls == "DRUID")
+    check(TA.owns(sp, "Two-Hand") == want2H,
+      "A. owns(" .. cls .. " " .. key .. ", Two-Hand) == " .. tostring(want2H)
+        .. " (got " .. tostring(TA.owns(sp, "Two-Hand")) .. ")")
     check(TA.owns(sp, "Ranged") == false,
       "A. owns(" .. cls .. " " .. key .. ", Ranged) == false (weapon slots lowercased)")
     check(TA.owns(sp, 5) == false,
