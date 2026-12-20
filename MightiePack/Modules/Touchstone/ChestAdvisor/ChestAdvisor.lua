@@ -653,6 +653,7 @@ local EQUIP_SLOTS = {
 	["INVTYPE_RANGED"]         = 18,
 	["INVTYPE_RANGEDRIGHT"]    = 18,
 	["INVTYPE_THROWN"]         = 18,
+	["INVTYPE_RELIC"]          = 18,
 }
 
 -- Tier A (t_1c8e911b): the paired slot groups. Two rings and two trinkets
@@ -711,7 +712,8 @@ local function wornSlotFor(loc)
 end
 
 -- The slot word for a worn-slot index (falling back to "slot").
-local function slotWord(invSlot)
+local function slotWord(invSlot, loc)
+	if loc == "INVTYPE_RELIC" then return "relic" end
 	return SLOT_WORD[invSlot] or "slot"
 end
 -- The slot a verdict was JUDGED against (MightiePack card t_d580ef0c): the
@@ -7855,7 +7857,7 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 						{ line = mlines },
 						spec,
 						mapi,
-						slotWord(invSlot),
+						slotWord(invSlot, loc),
 						(ChestAdvisor._totals())
 					)
 				end)
@@ -7886,7 +7888,7 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 				{ line = wornLines },
 				spec,
 				api,
-				slotWord(invSlot),
+				slotWord(invSlot, loc),
 				(ChestAdvisor._totals())
 			)
 		end)
@@ -11155,7 +11157,7 @@ ChestAdvisor.scan = function()
 											{ line = mlines },
 											spec,
 											apiBySideOf(id, itemIDOf(mlink)),
-											slotWord(invSlot),
+											slotWord(invSlot, loc),
 											(ChestAdvisor._totals())
 										)
 									end)
@@ -11182,7 +11184,7 @@ ChestAdvisor.scan = function()
 										-- stat read for both sides; nil when the API
 										-- cannot read them (fail-closed, unchanged).
 										apiBySideOf(id, wornLink and itemIDOf(wornLink) or nil),
-										slotWord(invSlot),
+										slotWord(invSlot, loc),
 										(ChestAdvisor._totals())
 									)
 								end)

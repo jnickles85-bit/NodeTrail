@@ -207,6 +207,11 @@ local STAT_STICK_WEAPON_WORDS = {
   WeaponSpeed = true,
 }
 
+-- A7(d) Phase 3: thrown stat-stick words zeroed ONLY for Warrior (arms/fury)
+-- and Rogue profiles on thrown slots. WeaponSkill and WandDps stay REFUSED.
+local THROWN_STAT_STICK_WORDS = { WeaponDps = true, RangedDps = true, WeaponSpeed = true }
+local THROWN_STAT_STICK_PROFILES = { arms = true, fury = true, rogue = true }
+
 -- A7(d) Phase 1B: Holy/Spell Power words priced ONLY for Retribution Paladin
 -- modeled weapons (feeds SoR + JoR SP terms).
 local RET_SP_WORDS = {
@@ -674,6 +679,9 @@ end
 local function wordPricedForMode(word, prof, mode)
   if type(mode) == "table" and mode.unmeasured == true then
     if P.WEAPON_WORDS[word] then
+      if mode.thrownStatStick == true then
+        return false
+      end
       if mode.modeledWeapon == true and type(prof) == "table" and prof.weapon1A == true and mode.statStick ~= true then
         if mode.weaponSlot == "oh" then
           if prof.canDW == true then
@@ -710,6 +718,10 @@ function P.wordClass(word, prof, mode)
   if wordPricedForMode(word, prof, mode) then return "priced" end
   if type(mode) == "table" and mode.unmeasured == true then
     if mode.statStick == true and prof.ranged == true and STAT_STICK_WEAPON_WORDS[word] then
+      return "zero"
+    end
+    if mode.thrownStatStick == true and THROWN_STAT_STICK_PROFILES[prof.weaponProfile]
+      and THROWN_STAT_STICK_WORDS[word] then
       return "zero"
     end
     if mode.modeledWeapon == true and prof.weapon1A == true and prof.feral == true
@@ -1188,26 +1200,29 @@ local function buildCandDelta(cand, eq, prof, mode)
   local dWeaponSpeed = 0
   local dOhWeaponDps = 0
   local dOhWeaponSpeed = 0
+  local isStatStick = type(mode) == "table" and (mode.statStick == true or mode.thrownStatStick == true)
   local isOhMode = type(mode) == "table" and mode.modeledWeapon == true
     and mode.weaponSlot == "oh" and prof.canDW == true
   if isOhMode then
-    dOhWeaponDps = delta(cand, eq, "WeaponDps")
-    dOhWeaponSpeed = delta(cand, eq, "WeaponSpeed")
+    if not isStatStick then
+      dOhWeaponDps = delta(cand, eq, "WeaponDps")
+      dOhWeaponSpeed = delta(cand, eq, "WeaponSpeed")
+    end
   else
-    if not (type(mode) == "table" and mode.statStick == true) then
+    if not isStatStick then
       dWeaponDps = delta(cand, eq, "WeaponDps")
       if prof.ranged and dWeaponDps == 0 then
         dWeaponDps = delta(cand, eq, "RangedDps")
       end
     end
     if type(mode) == "table" and mode.modeledWeapon == true and prof.weapon1A == true
-      and not prof.feral and mode.statStick ~= true then
+      and not prof.feral and not isStatStick then
       dWeaponSpeed = delta(cand, eq, "WeaponSpeed")
     end
   end
   local dSP = 0
   if type(mode) == "table" and (mode.modeledWeapon == true or mode.crossConfig == true)
-    and prof.weaponProfile == "ret" and mode.statStick ~= true and mode.weaponSlot ~= "oh" then
+    and prof.weaponProfile == "ret" and not isStatStick and mode.weaponSlot ~= "oh" then
     dSP = delta(cand, eq, "SpellPower") + delta(cand, eq, "HolyPower") + delta(cand, eq, "SpellDamage")
   end
   local weaponCfg = (type(cand) == "table" and type(cand._weaponCfg) == "table") and cand._weaponCfg or nil

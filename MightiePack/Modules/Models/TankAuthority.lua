@@ -90,7 +90,8 @@ TA.DEFAULT_POSTURE = "balanced"
 -- stays out because Prot Warrior is a shield kit). Phase 1B unlocks 1H
 -- same-config weapons for Prot Paladin (2H stays out because Prot Paladin
 -- is a shield kit). Callers pass mixed case, so compare lowercased.
-local ALWAYS_OUT_SLOTS = { ranged = true, ["off hand weapon"] = true }
+local ALWAYS_OUT_SLOTS = { ranged = true, thrown = true, wand = true, ["off hand weapon"] = true }
+local RELIC_CLASSES = { PALADIN = true, DRUID = true }
 local PALADIN_WEAPON_SLOTS = { ["main hand"] = true, ["one-hand"] = true }
 local WARRIOR_WEAPON_SLOTS = { ["main hand"] = true, ["one-hand"] = true }
 local BEAR_WEAPON_SLOTS = { ["main hand"] = true, ["one-hand"] = true, ["two-hand"] = true }
@@ -170,6 +171,9 @@ function TA.owns(spec, slotWord)
   end
   local V = verdictTable()
   if V ~= nil and V.LEGACY_ORDER_DECIDES == true then return false end
+  if low == "relic" then
+    return RELIC_CLASSES[spec.class] == true
+  end
   return true
 end
 

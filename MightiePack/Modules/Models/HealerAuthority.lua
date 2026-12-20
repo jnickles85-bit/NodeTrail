@@ -93,7 +93,8 @@ local DOMINANCE_EPS = 1e-6
 
 -- A7(d) Phase 0: Healer main-hand / two-hand / one-hand weapons are stat
 -- sticks (in scope); Slot 18 ranged/wand slots and off-hand weapons stay out.
-local WEAPON_SLOTS = { ranged = true, ["off hand weapon"] = true }
+local WEAPON_SLOTS = { ranged = true, thrown = true, ["off hand weapon"] = true }
+local RELIC_CLASSES = { PALADIN = true, DRUID = true, SHAMAN = true }
 local STAT_STICK_SLOTS = {
   ["main hand"] = true, ["one-hand"] = true, ["two-hand"] = true,
 }
@@ -165,6 +166,9 @@ function HA.owns(spec, slotWord)
   if low == "wand" then
     local Healer = healerModule()
     return Healer ~= nil and type(Healer.WAND_CLASSES) == "table" and Healer.WAND_CLASSES[spec.class] == true
+  end
+  if low == "relic" then
+    return RELIC_CLASSES[spec.class] == true
   end
   return true
 end

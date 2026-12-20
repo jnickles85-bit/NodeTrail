@@ -26,8 +26,12 @@ local BEST_SET_STAT_STICK_MODE = { unmeasured = BEST_SET_MODE.unmeasured, statSt
 local BEST_SET_MODELED_MODE = { unmeasured = BEST_SET_MODE.unmeasured, modeledWeapon = true }
 local BEST_SET_MODELED_OH_MODE = { unmeasured = BEST_SET_MODE.unmeasured, modeledWeapon = true, weaponSlot = "oh" }
 local BEST_SET_WAND_MODE = { unmeasured = BEST_SET_MODE.unmeasured, wand = true }
+local BEST_SET_THROWN_MODE = { unmeasured = BEST_SET_MODE.unmeasured, thrownStatStick = true }
 local BEST_SET_TANK_MODELED_MODE = { am1 = true, unmeasured = BEST_SET_MODE.unmeasured, modeledWeapon = true }
 local BEST_SET_THREAT_MODELED_MODE = { modeledWeapon = true }
+
+local RELIC_SUBTYPE_BY_CLASS = { PALADIN = "libram", DRUID = "idol", SHAMAN = "totem" }
+local THROWN_PROFILES = { arms = true, fury = true, rogue = true }
 
 BS.SLOT_WORDS = {
   [1]  = "head",
@@ -72,6 +76,7 @@ BS.EQUIP_SLOTS = {
   INVTYPE_RANGED        = 18,
   INVTYPE_RANGEDRIGHT   = 18,
   INVTYPE_THROWN        = 18,
+  INVTYPE_RELIC         = 18,
 }
 
 BS.WEAPON_EQUIP_LOCS = {
@@ -254,16 +259,92 @@ local function linesHaveWand(lines)
   return false
 end
 
+local function linesHaveThrown(lines)
+  if type(lines) ~= "table" then return false end
+  for _, line in ipairs(lines) do
+    if type(line) == "string" and not safeIsSecret(line) then
+      local plain = trim(deColour(line)):lower()
+      if plain == "thrown"
+        or plain:match("^ranged%s+thrown$")
+        or plain:match("^thrown%s+thrown$")
+        or plain:match("%sthrown$") then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+local function relicSubtypeOf(lines)
+  if type(lines) ~= "table" then return nil end
+  local sub = nil
+  for _, line in ipairs(lines) do
+    if type(line) == "string" and not safeIsSecret(line) then
+      local plain = trim(deColour(line)):lower()
+      if plain == "wand" or plain:match("^ranged%s+wand$") or plain:match("%swand$")
+        or plain:find("wand damage", 1, true)
+        or plain == "thrown" or plain:match("^ranged%s+thrown$")
+        or plain:match("^thrown%s+thrown$") or plain:match("%sthrown$")
+        or plain == "bow" or plain:match("^ranged%s+bow$") or plain:match("%sbow$")
+        or plain == "crossbow" or plain:match("^ranged%s+crossbow$") or plain:match("%scrossbow$")
+        or plain == "gun" or plain:match("^ranged%s+gun$") or plain:match("%sgun$") then
+        return nil
+      end
+      if plain == "libram" or plain:match("^relic%s+libram$") or plain:match("%slibram$") then
+        sub = "libram"
+      elseif plain == "idol" or plain:match("^relic%s+idol$") or plain:match("%sidol$") then
+        sub = "idol"
+      elseif plain == "totem" or plain:match("^relic%s+totem$") or plain:match("%stotem$") then
+        sub = "totem"
+      elseif plain == "relic" or plain:match("^relic%s+relic$") then
+        if sub == nil then sub = "generic" end
+      end
+    end
+  end
+  return sub
+end
+
+local function isRelicItemForClass(raw, class)
+  local wantSub = RELIC_SUBTYPE_BY_CLASS[class]
+  if wantSub == nil or type(raw) ~= "table" then return false end
+  if raw.equipLoc ~= nil and raw.equipLoc ~= "INVTYPE_RELIC" then
+    return false
+  end
+  if linesHaveWand(raw.lines) or linesHaveThrown(raw.lines) or linesHaveWeaponDps(raw.lines) then
+    return false
+  end
+  local sub = relicSubtypeOf(raw.lines)
+  if sub == wantSub then
+    return true
+  end
+  if sub == "generic" or (sub == nil and raw.equipLoc == "INVTYPE_RELIC" and raw.lines == nil) then
+    return true
+  end
+  return false
+end
+
+local function isThrownItem(raw)
+  if type(raw) ~= "table" then return false end
+  if raw.equipLoc == "INVTYPE_THROWN" then
+    return not linesHaveWand(raw.lines) and relicSubtypeOf(raw.lines) == nil
+  end
+  if raw.equipLoc ~= nil then
+    return false
+  end
+  return linesHaveThrown(raw.lines) and not linesHaveWand(raw.lines)
+end
+
 local function linesHaveNonWandRanged(lines)
   if type(lines) ~= "table" then return false end
   for _, line in ipairs(lines) do
     if type(line) == "string" and not safeIsSecret(line) then
       local plain = trim(deColour(line)):lower()
-      if plain == "thrown" or plain:match("^ranged%s+thrown$") or plain:match("%sthrown$")
+      if plain == "thrown" or plain:match("^ranged%s+thrown$") or plain:match("^thrown%s+thrown$") or plain:match("%sthrown$")
         or plain == "bow" or plain:match("^ranged%s+bow$") or plain:match("%sbow$")
         or plain == "crossbow" or plain:match("^ranged%s+crossbow$") or plain:match("%scrossbow$")
         or plain == "gun" or plain:match("^ranged%s+gun$") or plain:match("%sgun$")
-        or plain == "relic" or plain == "idol" or plain == "libram" or plain == "totem" then
+        or plain == "relic" or plain == "idol" or plain == "libram" or plain == "totem"
+        or plain:match("^relic%s+libram$") or plain:match("^relic%s+idol$") or plain:match("^relic%s+totem$") then
         return true
       end
     end
@@ -538,6 +619,8 @@ local function makeWordClassifier(authority, spec, totals, primaryScorer, M)
     local mode = MODE
     if slotKind == "statStick" then
       mode = BEST_SET_STAT_STICK_MODE
+    elseif slotKind == "thrownStatStick" then
+      mode = BEST_SET_THROWN_MODE
     elseif slotKind == "modeled" then
       mode = BEST_SET_MODELED_MODE
     elseif slotKind == "modeledOH" then
@@ -1868,12 +1951,13 @@ function BS.FindBestSet(input)
     end
   end
 
-  -- Determine weapon slot capability & locks BEFORE prepareScorer (A7(d) Phase 0 + 1A + 1B + 2)
+  -- Determine weapon slot capability & locks BEFORE prepareScorer (A7(d) Phase 0 + 1A + 1B + 2 + 3)
   local isRanged = false
   local isPhysical1A = false
   local isRetProfile = false
   local isCrossConfigMelee = false
   local isRogueDW = false
+  local isThrownProfile = false
   local canDW = false
   if authority == "physical" and type(M.Physical.profileFor) == "function" then
     local prof = M.Physical.profileFor(spec)
@@ -1884,12 +1968,14 @@ function BS.FindBestSet(input)
     local wp = type(prof) == "table" and prof.weaponProfile or nil
     isCrossConfigMelee = (not isRanged) and (wp == "arms" or wp == "fury" or wp == "ret" or wp == "enhancement")
     isRogueDW = (not isRanged) and (wp == "rogue")
+    isThrownProfile = (not isRanged) and (THROWN_PROFILES[wp] == true)
   end
   local isCrossConfigStatStick = (authority == "caster") or (authority == "healer")
   local isHunterRanged = (authority == "physical" and isRanged)
   local isStatStickProfile = isCrossConfigStatStick or isHunterRanged
   local isWandProfile = (authority == "caster" and type(M.Caster.WAND_CLASSES) == "table" and M.Caster.WAND_CLASSES[spec.class] == true)
     or (authority == "healer" and type(M.Healer.WAND_CLASSES) == "table" and M.Healer.WAND_CLASSES[spec.class] == true)
+  local isRelicProfile = (RELIC_SUBTYPE_BY_CLASS[spec.class] ~= nil)
 
   local lockedSlots = {}
   local rawWorn = type(input.wornBySlot) == "table" and input.wornBySlot or {}
@@ -1912,6 +1998,8 @@ function BS.FindBestSet(input)
   local modeledSlot16 = false
   local modeledSlot18 = false
   local wandSlot18 = false
+  local relicSlot18 = false
+  local thrownSlot18 = false
   local usePhysicalBundle = false
   local preParsedBundle16 = nil
   local preParsedBundle17 = nil
@@ -1926,14 +2014,6 @@ function BS.FindBestSet(input)
       lockedSlots[17] = "weapon_locked"
     else
       slot16Mode = worn16Is2H and "2h" or "1h"
-    end
-    if isWandProfile and type(raw18) == "table"
-      and (isWandItem(raw18) or raw18.secret == true
-        or (type(raw18.lines) == "table" and #raw18.lines == 0)
-        or (raw18.lines == nil and raw18.stats == nil and raw18.equipLoc == "INVTYPE_RANGEDRIGHT")) then
-      wandSlot18 = true
-    else
-      lockedSlots[18] = "weapon_locked"
     end
   elseif isHunterRanged then
     if type(raw16) ~= "table" then
@@ -1950,13 +2030,7 @@ function BS.FindBestSet(input)
         lockedSlots[17] = "weapon_locked"
       end
     end
-    if type(raw18) == "table" and not worn18IsWandOrThrown then
-      modeledSlot18 = true
-    else
-      lockedSlots[18] = "weapon_locked"
-    end
   elseif isCrossConfigMelee or isRogueDW then
-    lockedSlots[18] = "weapon_locked"
     if type(raw16) ~= "table" or (isRogueDW and worn16Is2H) then
       lockedSlots[16] = "weapon_locked"
       lockedSlots[17] = "weapon_locked"
@@ -2020,7 +2094,6 @@ function BS.FindBestSet(input)
       end
     end
   elseif isPhysical1A then
-    lockedSlots[18] = "weapon_locked"
     if type(raw16) == "table" then
       modeledSlot16 = true
       slot16Mode = worn16Is2H and "2h" or "1h"
@@ -2032,7 +2105,6 @@ function BS.FindBestSet(input)
       lockedSlots[17] = "weapon_locked"
     end
   elseif authority == "tank" and spec.class == "DRUID" then
-    lockedSlots[18] = "weapon_locked"
     if type(raw16) == "table" then
       modeledSlot16 = true
       slot16Mode = worn16Is2H and "2h" or "1h"
@@ -2043,7 +2115,6 @@ function BS.FindBestSet(input)
       lockedSlots[17] = "weapon_locked"
     end
   elseif authority == "tank" and (spec.class == "WARRIOR" or spec.class == "PALADIN") then
-    lockedSlots[18] = "weapon_locked"
     if type(raw16) == "table" and not worn16Is2H then
       modeledSlot16 = true
       slot16Mode = "1h"
@@ -2055,10 +2126,40 @@ function BS.FindBestSet(input)
     end
   else
     lockedSlots[16] = "weapon_locked"
-    lockedSlots[18] = "weapon_locked"
     if worn16Is2H or worn17IsWeapon then
       lockedSlots[17] = "weapon_locked"
     end
+  end
+
+  if isHunterRanged then
+    if type(raw18) == "table" and not worn18IsWandOrThrown then
+      modeledSlot18 = true
+    else
+      lockedSlots[18] = "weapon_locked"
+    end
+  elseif isWandProfile then
+    if type(raw18) == "table"
+      and (isWandItem(raw18) or raw18.secret == true
+        or (type(raw18.lines) == "table" and #raw18.lines == 0)
+        or (raw18.lines == nil and raw18.stats == nil and raw18.equipLoc == "INVTYPE_RANGEDRIGHT")) then
+      wandSlot18 = true
+    else
+      lockedSlots[18] = "weapon_locked"
+    end
+  elseif isRelicProfile then
+    if type(raw18) == "table" and isRelicItemForClass(raw18, spec.class) then
+      relicSlot18 = true
+    else
+      lockedSlots[18] = "weapon_locked"
+    end
+  elseif isThrownProfile then
+    if type(raw18) == "table" and isThrownItem(raw18) then
+      thrownSlot18 = true
+    else
+      lockedSlots[18] = "weapon_locked"
+    end
+  else
+    lockedSlots[18] = "weapon_locked"
   end
 
   local preParsedModeled = nil
@@ -2266,8 +2367,10 @@ function BS.FindBestSet(input)
           item.pricedVec = buildPricedVec(item.stats, pricedList, false, false, true)
           parsedWorn[18] = item
         else
-          local slotKind = isSSW and "statStick" or (isModeled and "modeled" or "armour")
-          local item = (isModeled and preParsedModeled) or parseItem(raw, "worn", isSSW or isModeled)
+          local isThrown18 = (s == 18 and thrownSlot18)
+          local slotKind = isThrown18 and "thrownStatStick"
+            or (isSSW and "statStick" or (isModeled and "modeled" or "armour"))
+          local item = (isModeled and preParsedModeled) or parseItem(raw, "worn", isSSW or isModeled or isThrown18)
           if item == nil or item.secret or item.unreadable then
             lockedSlots[s] = "unreadable_worn"
           elseif item.sup ~= nil then
@@ -2279,8 +2382,9 @@ function BS.FindBestSet(input)
             else
               item.equipSlot = s
               item.isStatStickWeapon = isSSW
+              item.isThrownStatStick = isThrown18
               item.isModeledWeapon = isModeled
-              item.pricedVec = buildPricedVec(item.stats, pricedList, isSSW, isRetProfile and not isModeled, false)
+              item.pricedVec = buildPricedVec(item.stats, pricedList, isSSW or isThrown18, isRetProfile and not isModeled and not isThrown18, false)
               parsedWorn[s] = item
             end
           end
@@ -2319,6 +2423,10 @@ function BS.FindBestSet(input)
         and (loc == "INVTYPE_RANGEDRIGHT" or loc == "INVTYPE_RANGED" or slotHint == 18)
         and loc ~= "INVTYPE_THROWN" and loc ~= "INVTYPE_RELIC"
         and isWandItem(raw)
+      local acceptRelic18 = relicSlot18 and lockedSlots[18] == nil
+        and isRelicItemForClass(raw, spec.class)
+      local acceptThrown18 = thrownSlot18 and lockedSlots[18] == nil
+        and isThrownItem(raw)
 
       local acceptStatStickSlot = nil
       local acceptHunterDW = false
@@ -2332,6 +2440,33 @@ function BS.FindBestSet(input)
           if okWords then
             item.isWand = true
             item.pricedVec = buildPricedVec(item.stats, pricedList, false, false, true)
+            item.bagKey = (raw.bag ~= nil and raw.slot ~= nil)
+              and ("b" .. tostring(raw.bag) .. "s" .. tostring(raw.slot))
+              or ("idx" .. tostring(idx))
+            candsBySingleSlot[18] = candsBySingleSlot[18] or {}
+            candsBySingleSlot[18][#candsBySingleSlot[18] + 1] = item
+          end
+        end
+      elseif acceptRelic18 then
+        local item = parseItem(raw, "candidate", false)
+        if item ~= nil and not item.secret and not item.unreadable and item.sup == nil then
+          local okWords = classifier.inspectItem(item.stats, "armour")
+          if okWords then
+            item.pricedVec = buildPricedVec(item.stats, pricedList, false, isRetProfile, false)
+            item.bagKey = (raw.bag ~= nil and raw.slot ~= nil)
+              and ("b" .. tostring(raw.bag) .. "s" .. tostring(raw.slot))
+              or ("idx" .. tostring(idx))
+            candsBySingleSlot[18] = candsBySingleSlot[18] or {}
+            candsBySingleSlot[18][#candsBySingleSlot[18] + 1] = item
+          end
+        end
+      elseif acceptThrown18 then
+        local item = parseItem(raw, "candidate", true)
+        if item ~= nil and not item.secret and not item.unreadable and item.sup == nil then
+          local okWords = classifier.inspectItem(item.stats, "thrownStatStick")
+          if okWords then
+            item.isThrownStatStick = true
+            item.pricedVec = buildPricedVec(item.stats, pricedList, true, false, false)
             item.bagKey = (raw.bag ~= nil and raw.slot ~= nil)
               and ("b" .. tostring(raw.bag) .. "s" .. tostring(raw.slot))
               or ("idx" .. tostring(idx))
@@ -2989,7 +3124,8 @@ function BS.FindBestSet(input)
     local cand = sw.cand
     local worn = sw.worn
     if sw.unequip or cand == nil then
-      local slotKind = (worn and worn.isStatStickWeapon and "statStick")
+      local slotKind = (worn and worn.isThrownStatStick and "thrownStatStick")
+        or (worn and worn.isStatStickWeapon and "statStick")
         or (worn and worn.isModeledWeapon and ((sw.equipSlot == 17) and "modeledOH" or "modeled"))
         or "armour"
       local swIgnored = classifier.swapIgnoredWords({}, worn and worn.stats or {}, slotKind)
@@ -3016,6 +3152,7 @@ function BS.FindBestSet(input)
       }
     else
       local slotKind = cand.isWand and "wand"
+        or (cand.isThrownStatStick and "thrownStatStick")
         or (cand.isStatStickWeapon and "statStick")
         or (cand.isModeledWeapon and ((sw.equipSlot == 17) and "modeledOH" or "modeled"))
         or "armour"
