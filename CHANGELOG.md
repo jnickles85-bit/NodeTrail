@@ -8,6 +8,12 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.26] - 2026-12-19
+
+### Added
+
+- **A7(d) Phase 3 — relics and thrown weapons as slot-18 stat sticks (PR #387).** The last refused gear family is now judged. Plain-stat relics (Paladin Libram, Druid Idol, Shaman Totem) are priced on their carried stat lines by the wearer's authority, in pair verdicts and in Best in Bags, with strict class/subtype gating — relic vs relic only, never against a wand. Relics whose value is a spell-specific equip effect stay refused (they are unmodeled effects, not stat sticks), with or without plain stats alongside. Thrown weapons are judged as stat sticks for Arms/Fury Warriors and Rogues: their carried stats price normally while the thrown damage and speed count as zero (real thrown tooltips emit WeaponDps + WeaponSpeed; both are zeroed alongside RangedDps on that slot for those profiles only — Hunter ranged stays fully modeled, and Prot Warrior is unchanged). Slot 18 is now fully covered: wands modeled, relics and thrown as stat sticks, effects and procs still refused. Verification: new `tests/touchstone_a7d_phase3_relics_thrown_spec.lua` (233 checks), 2 honest re-pins, full CI green (287 specs, luacheck 0/0, verify-shipped COPY 5 / PATCH 11).
+
 ## [0.4.25] - 2026-12-19
 
 ### Added
