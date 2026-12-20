@@ -512,7 +512,7 @@ do
       and det4Hi.physicalAuthority.margin > 0.10,
     "4a. L4 Arms Warrior higher WeaponDps -> UPGRADE (got " .. fmt(v4Hi, r4Hi) .. ")")
 
-  -- 4a-bis. L36+ Fury Warrior (instantShare == 0.25): slower 1H beats faster 1H of equal DPS, and DW OH stays locked.
+  -- 4a-bis. L36+ Fury Warrior (instantShare == 0.25): slower 1H beats faster 1H of equal DPS, and DW unlocks MH + OH.
   local spFury = physSpec("WARRIOR", "fury", 60, "dungeon")
   local totFury = physTotals(60, 1100, 40, 1.8)
   local furyFast = makeSwordLines("Fast Fury 1H", "Main Hand", 58, 86, 1.8)
@@ -534,9 +534,13 @@ do
         lines = makeSwordLines("Better Fury OH", "Off Hand", 90, 130, 1.8, "+25 Strength") },
     },
   })
-  check(resFuryDW.lockedSlots[16] == nil and resFuryDW.lockedSlots[17] == "weapon_locked"
-      and resFuryDW.status == "proposal" and #resFuryDW.swaps == 1 and resFuryDW.swaps[1].id == 10293,
-    "4a-bis. Fury Warrior DW unlocks MH (10293) and keeps OH weapon_locked")
+  local furyBySlot = {}
+  for _, sw in ipairs(resFuryDW.swaps or {}) do furyBySlot[sw.equipSlot] = sw.id end
+  check(resFuryDW.lockedSlots[16] == nil and resFuryDW.lockedSlots[17] == nil
+      and resFuryDW.lockedSlots[18] == "weapon_locked"
+      and resFuryDW.status == "proposal" and #resFuryDW.swaps == 2
+      and furyBySlot[16] == 10293 and furyBySlot[17] == 10294,
+    "4a-bis. Fury Warrior DW unlocks MH + OH and upgrades both (16=10293, 17=10294)")
 
   -- 4b. L40 Arms Warrior (instantShare == 0.50, 2H norm 3.3): slower 3.6s beats faster 2.6s of equal DPS.
   local spArms40 = physSpec("WARRIOR", "arms", 40, "dungeon")
@@ -614,7 +618,7 @@ do
       and domWDpsDet.physicalAuthority.margin > 0 and domWDpsDet.physicalAuthority.dominance == nil,
     "4e. Modeled melee lower WeaponDps blocks strict dominance (got " .. fmt(domWDpsTok, domWDpsClause) .. ")")
 
-  -- 4f. BestSet: Arms 2H and Combat 1H unlock slot 16; Combat Rogue DW keeps slot 17 weapon_locked.
+  -- 4f. BestSet: Arms 2H unlocks slots 16 & 17 (cross-config); Combat Rogue DW unlocks slots 16 & 17 (MH + OH).
   local resArms = BS.FindBestSet({
     spec = spArms40,
     totals = tot40,
@@ -623,9 +627,10 @@ do
       { id = 10302, name = "Slow 40 2H", equipLoc = "INVTYPE_2HWEAPON", bag = 0, slot = 1, canUse = true, lines = twoH_40slow },
     },
   })
-  check(resArms.lockedSlots[16] == nil and resArms.lockedSlots[17] == "weapon_locked"
+  check(resArms.lockedSlots[16] == nil and resArms.lockedSlots[17] == nil
+      and resArms.lockedSlots[18] == "weapon_locked"
       and resArms.status == "proposal" and resArms.swaps[1].id == 10302,
-    "4f. Arms BestSet unlocks slot 16 and picks slower 3.6s 2H")
+    "4f. Arms BestSet unlocks slots 16 & 17 (cross-config) and picks slower 3.6s 2H")
 
   local resRogDW = BS.FindBestSet({
     spec = spRog,
@@ -641,10 +646,14 @@ do
         lines = makeSwordLines("Better OH Sword", "Off Hand", 90, 130, 1.8, "+25 Agility") },
     },
   })
-  check(resRogDW.lockedSlots[16] == nil and resRogDW.lockedSlots[17] == "weapon_locked",
-    "4f. Combat Rogue DW unlocks slot 16 and keeps slot 17 weapon_locked")
-  check(resRogDW.status == "proposal" and #resRogDW.swaps == 1 and resRogDW.swaps[1].id == 10313,
-    "4f. Combat Rogue DW upgrades MH (10313) and leaves OH locked")
+  local rogBySlot = {}
+  for _, sw in ipairs(resRogDW.swaps or {}) do rogBySlot[sw.equipSlot] = sw.id end
+  check(resRogDW.lockedSlots[16] == nil and resRogDW.lockedSlots[17] == nil
+      and resRogDW.lockedSlots[18] == "weapon_locked",
+    "4f. Combat Rogue DW unlocks slots 16 & 17 and keeps slot 18 weapon_locked")
+  check(resRogDW.status == "proposal" and #resRogDW.swaps == 2
+      and rogBySlot[16] == 10313 and rogBySlot[17] == 10314,
+    "4f. Combat Rogue DW upgrades both MH (10313) and OH (10314)")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -859,10 +868,17 @@ do
     wornBySlot = { [16] = worn16 },
     bagItems = { slowCand, fastCand },
   })
-  check(resOrderA.status == "proposal" and #resOrderA.swaps == 1 and resOrderA.swaps[1].id == 10502,
-    "6. Combat Rogue selects slower 2.6s sword when fast comes first (got id=" .. tostring(resOrderA.swaps and resOrderA.swaps[1] and resOrderA.swaps[1].id) .. ")")
-  check(resOrderB.status == "proposal" and #resOrderB.swaps == 1 and resOrderB.swaps[1].id == 10502,
-    "6. Combat Rogue selects slower 2.6s sword when slow comes first (got id=" .. tostring(resOrderB.swaps and resOrderB.swaps[1] and resOrderB.swaps[1].id) .. ")")
+  local orderABySlot, orderBBySlot = {}, {}
+  for _, sw in ipairs(resOrderA.swaps or {}) do orderABySlot[sw.equipSlot] = sw.id end
+  for _, sw in ipairs(resOrderB.swaps or {}) do orderBBySlot[sw.equipSlot] = sw.id end
+  check(resOrderA.status == "proposal" and #resOrderA.swaps == 2
+      and orderABySlot[16] == 10502 and orderABySlot[17] == 10501,
+    "6. Combat Rogue selects slower 2.6s sword in MH (10502) and fast in OH (10501) when fast comes first (got 16="
+      .. tostring(orderABySlot[16]) .. " 17=" .. tostring(orderABySlot[17]) .. ")")
+  check(resOrderB.status == "proposal" and #resOrderB.swaps == 2
+      and orderBBySlot[16] == 10502 and orderBBySlot[17] == 10501,
+    "6. Combat Rogue selects slower 2.6s sword in MH (10502) and fast in OH (10501) when slow comes first (got 16="
+      .. tostring(orderBBySlot[16]) .. " 17=" .. tostring(orderBBySlot[17]) .. ")")
 
   -- Prot Warrior: slow candidate with equal WeaponDps does NOT Pareto-prune a fast candidate with +2 Strength.
   local spPW = protWarSpec("threat-first", 60)
@@ -931,8 +947,8 @@ do
     wornBySlot = { [16] = { id = 10611, name = "Ret 2H A", equipLoc = "INVTYPE_2HWEAPON", lines = retA } },
     bagItems = { { id = 10612, name = "Ret 2H B", equipLoc = "INVTYPE_2HWEAPON", bag = 0, slot = 1, canUse = true, lines = retB } },
   })
-  check(resRet.lockedSlots[16] == nil and resRet.lockedSlots[17] == "weapon_locked" and resRet.lockedSlots[18] == "weapon_locked",
-    "7b. Ret Paladin BestSet unlocks slot 16 and keeps slots 17 & 18 weapon_locked")
+  check(resRet.lockedSlots[16] == nil and resRet.lockedSlots[17] == nil and resRet.lockedSlots[18] == "weapon_locked",
+    "7b. Ret Paladin BestSet unlocks slots 16 & 17 (cross-config) and keeps slot 18 weapon_locked")
 
   -- 7c. Cross-config (2H vs 1H), Hunter Wand / Thrown in slot 18, Melee DW OH weapon stay off authorities & locked.
   local spArms = physSpec("WARRIOR", "arms", 60)
@@ -969,8 +985,12 @@ do
     "7c. Hunter BestSet wearing Thrown in slot 18 keeps slot 18 weapon_locked")
 
   local spRog = physSpec("ROGUE", "combat", 60)
-  check(PA.owns(spRog, "off hand weapon") == false,
-    "7c. Combat Rogue PhysicalAuthority does NOT own off hand weapon")
+  check(PA.owns(spRog, "off hand weapon") == true,
+    "7c. Combat Rogue PhysicalAuthority owns off hand weapon (Phase 2 DW)")
+  check(PA.owns(spArms, "off hand weapon") == false,
+    "7c. Arms Warrior PhysicalAuthority does NOT own off hand weapon")
+  check(PA.owns(physSpec("DRUID", "feral_cat", 60), "off hand weapon") == false,
+    "7c. Feral Cat PhysicalAuthority does NOT own off hand weapon")
 
   -- 7d. WeaponSkill, WandDps, RangedDps (on Warrior/Rogue), on-hit proc line, unknown stat word stay REFUSED everywhere.
   local spPW = protWarSpec("threat-first", 60)

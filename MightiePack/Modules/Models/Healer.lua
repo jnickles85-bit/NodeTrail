@@ -131,6 +131,12 @@ H.PERTURB = {
   levelScale    = 0.30, -- +/-30% sub-60 spell rank & Int->Crit extrapolation
 }
 
+-- A7(d) Phase 2: wands are owned on wand-using healer classes only (PRIEST).
+-- Declared Shoot weight per context (Spell Power / Healing adds zero to
+-- Shoot damage per Blizzard beta note / Dec 9 hotfix).
+H.WAND_CLASSES = { PRIEST = true }
+H.WAND_WEIGHT = { leveling = 0.25, dungeon = 0.04, raid = 0.01 }
+
 local PRICED_WORDS = {
   Healing = true,
   SpellPower = true,
@@ -201,6 +207,7 @@ H.STAMP = {
   declaredCells = {
     "baseHeal60", "cost60", "castTime", "coef", "critMult", "critRefund",
     "spPerSpirit", "intPerCrit60", "contexts", "perturbations", "rating units",
+    "wand Shoot weight (leveling/dungeon/raid)",
   },
   source = "S3 design §9 (2026-12-16): Healer.lua SPEC_PROFILES / CONTEXTS / PERTURB are declared constants",
   note = "formula-derived from a declared sheet: no cell is measured on live characters; the character's totals are inputs",
@@ -234,6 +241,10 @@ function H.wordClass(word, mode)
     if UNMEASURED[word] then return "unmeasured" end
     if mode.statStick == true and STAT_STICK_WEAPON_WORDS[word] then
       return "unmeasured"
+    end
+    if mode.wand == true then
+      if word == "WandDps" then return "priced" end
+      if word == "WeaponSpeed" then return "unmeasured" end
     end
   end
   return "refused"
@@ -454,6 +465,7 @@ end
 local function checkPair(cand, eq, mode)
   local unmeasured = (mode == true) or (type(mode) == "table" and mode.unmeasured == true)
   local statStick = type(mode) == "table" and mode.statStick == true
+  local wand = type(mode) == "table" and mode.wand == true
   local moved, pricedMove, unpriced = false, false, nil
   local ignored, seenIgnored = {}, {}
   local seen = {}
@@ -482,11 +494,12 @@ local function checkPair(cand, eq, mode)
         end
         if cv ~= ev then
           moved = true
-          if PRICED_WORDS[word] then
+          if PRICED_WORDS[word] or (wand and word == "WandDps") then
             pricedMove = true
-          elseif unmeasured and (UNMEASURED[word] or (statStick and STAT_STICK_WEAPON_WORDS[word])) then
-            -- S3 D5 / A7(d) Phase 0: ignored by the margin, NAMED on the
-            -- verdict line by the authority (guardrail 2).
+          elseif unmeasured and (UNMEASURED[word] or (statStick and STAT_STICK_WEAPON_WORDS[word])
+            or (wand and word == "WeaponSpeed")) then
+            -- S3 D5 / A7(d) Phase 0 / Phase 2: ignored by the margin, NAMED on
+            -- the verdict line by the authority (guardrail 2).
             if not seenIgnored[word] then
               seenIgnored[word] = true
               ignored[#ignored + 1] = word
@@ -521,7 +534,7 @@ local function manaFromInt(intVal)
   return H.INT_BREAK + H.MANA_PER_INT * (intVal - H.INT_BREAK)
 end
 
-local function computeOutput(hs, prof, ctx, d, p)
+local function computeOutput(hs, prof, ctx, d, p, wandCtx)
   p = p or {}
   local level = num(hs.level) and hs.level or 60
   if level < 1 then level = 1 end
@@ -579,7 +592,26 @@ local function computeOutput(hs, prof, ctx, d, p)
 
   local casts = (cTime < cMana) and cTime or cMana
   local boundBy = (cTime <= cMana) and "time" or "mana"
-  local M = perCast * critFactor * casts
+  local M_heal = perCast * critFactor * casts
+  if not num(M_heal) or M_heal <= 0 then return nil end
+
+  if wandCtx == nil then
+    return M_heal, {
+      healTerm  = perCast,
+      critTerm  = critFactor,
+      castsTerm = casts,
+      boundBy   = boundBy,
+      cTime = cTime, cMana = cMana,
+    }
+  end
+
+  local wandDps = wandCtx.baseWandDps + (d.dWandDps or 0)
+  if not num(wandDps) or wandDps <= 0 then return nil end
+  local w = (H.WAND_WEIGHT[ctx.key] or 0.04) * (p.wandWeightScale or 1.0)
+  if w < 0.002 then w = 0.002 elseif w > 0.60 then w = 0.60 end
+  local wandFactor = 1.0 + w * ((wandDps / wandCtx.baseWandDps) - 1.0)
+  if not num(wandFactor) or wandFactor <= 0 then return nil end
+  local M = M_heal * wandFactor
   if not num(M) or M <= 0 then return nil end
 
   return M, {
@@ -588,10 +620,11 @@ local function computeOutput(hs, prof, ctx, d, p)
     castsTerm = casts,
     boundBy   = boundBy,
     cTime = cTime, cMana = cMana,
+    wandTerm  = wandFactor,
   }
 end
 
-local function perturbations(hs, prof, d)
+local function perturbations(hs, prof, d, wandCtx)
   local pt = H.PERTURB
   local level = num(hs.level) and hs.level or 60
   local baseSpread = (level == 60) and pt.baseHeal or pt.levelScale
@@ -624,20 +657,24 @@ local function perturbations(hs, prof, d)
     out[#out + 1] = { name = "Int->Crit level extrapolation +30%", p = { intCritScale = 1 + pt.levelScale } }
     out[#out + 1] = { name = "Int->Crit level extrapolation -30%", p = { intCritScale = 1 - pt.levelScale } }
   end
+  if wandCtx ~= nil and (d.dWandDps or 0) ~= 0 then
+    out[#out + 1] = { name = "wand weight +50%", p = { wandWeightScale = 1.50 } }
+    out[#out + 1] = { name = "wand weight -50%", p = { wandWeightScale = 0.50 } }
+  end
   return out
 end
 
-local function evaluateContext(hs, prof, ctx, candD, zeroD)
-  local c0, cp = computeOutput(hs, prof, ctx, candD, nil)
-  local e0, ep = computeOutput(hs, prof, ctx, zeroD, nil)
+local function evaluateContext(hs, prof, ctx, candD, zeroD, wandCtx)
+  local c0, cp = computeOutput(hs, prof, ctx, candD, nil, wandCtx)
+  local e0, ep = computeOutput(hs, prof, ctx, zeroD, nil, wandCtx)
   if c0 == nil or e0 == nil then return nil end
   local margin = (c0 - e0) / e0
   if not num(margin) then return nil end
 
   local band, worst = 0, nil
-  for _, item in ipairs(perturbations(hs, prof, candD)) do
-    local c = computeOutput(hs, prof, ctx, candD, item.p)
-    local e = computeOutput(hs, prof, ctx, zeroD, item.p)
+  for _, item in ipairs(perturbations(hs, prof, candD, wandCtx)) do
+    local c = computeOutput(hs, prof, ctx, candD, item.p, wandCtx)
+    local e = computeOutput(hs, prof, ctx, zeroD, item.p, wandCtx)
     if c ~= nil and e ~= nil then
       local spread = math.abs((c - e) / e - margin)
       if spread > band then band, worst = spread, item.name end
@@ -689,6 +726,9 @@ local function drivingTerm(cp, ep)
     { "spell crit",math.abs(math.log(cp.critTerm / ep.critTerm)) },
     { castsAxis,   math.abs(math.log(cp.castsTerm / ep.castsTerm)) },
   }
+  if cp.wandTerm and ep.wandTerm then
+    axes[#axes + 1] = { "wand DPS", math.abs(math.log(cp.wandTerm / ep.wandTerm)) }
+  end
   local bestName, bestVal = "healing", -1
   for _, a in ipairs(axes) do
     if a[2] > bestVal then bestName, bestVal = a[1], a[2] end
@@ -715,9 +755,12 @@ local function formatReason(verdict, ctx, driving, flip)
 end
 
 local EMPTY_STATS = {}
-local ZERO_DELTA = { dHealing = 0, dInt = 0, dSpirit = 0, dMP5 = 0, dCritPct = 0, dHastePct = 0 }
+local ZERO_DELTA = {
+  dHealing = 0, dInt = 0, dSpirit = 0, dMP5 = 0, dCritPct = 0, dHastePct = 0, dWandDps = 0,
+}
 
-local function buildCandDelta(cand, eq)
+local function buildCandDelta(cand, eq, mode)
+  local wand = type(mode) == "table" and mode.wand == true
   return {
     dHealing  = delta(cand, eq, "Healing") + delta(cand, eq, "SpellPower"),
     dInt      = delta(cand, eq, "Intellect"),
@@ -725,6 +768,7 @@ local function buildCandDelta(cand, eq)
     dMP5      = delta(cand, eq, "MP5"),
     dCritPct  = delta(cand, eq, "Crit") / H.CRIT_RATING_PER_PCT,
     dHastePct = delta(cand, eq, "Haste") / H.HASTE_RATING_PER_PCT,
+    dWandDps  = wand and delta(cand, eq, "WandDps") or 0,
   }
 end
 
@@ -766,7 +810,18 @@ function H.prepareScorer(spec, totals, mode)
   local prof, effHs, ctxKey, ctx, why, cause = resolveHealerSetup(spec, totals)
   if prof == nil then return nil, why, cause end
 
-  local baseM, baseMeta = computeOutput(effHs, prof, ctx, ZERO_DELTA, nil)
+  local wandCtx = nil
+  if type(mode) == "table" and mode.wand == true then
+    local baseWandDps = (type(mode.wornWand) == "table" and num(mode.wornWand.dps) and mode.wornWand.dps > 0)
+      and mode.wornWand.dps
+      or (num(effHs.wandDps) and effHs.wandDps or nil)
+    if not num(baseWandDps) or baseWandDps <= 0 then
+      return nil, "healer totals are incomplete: WandDps is required for wand comparisons", "incomplete_totals"
+    end
+    wandCtx = { baseWandDps = baseWandDps }
+  end
+
+  local baseM, baseMeta = computeOutput(effHs, prof, ctx, ZERO_DELTA, nil, wandCtx)
   if baseM == nil or not num(baseM) or baseM <= 0 then
     return nil, "the healer v2 model could not produce a positive output", "no_output"
   end
@@ -781,12 +836,13 @@ function H.prepareScorer(spec, totals, mode)
     Haste = true,
   }
   if spiritMeasured then pricedWords.Spirit = true end
+  if wandCtx ~= nil then pricedWords.WandDps = true end
 
   local baseByPerturb = {}
   local function getPerturbedBase(item)
     local cached = baseByPerturb[item.name]
     if cached == nil then
-      local e = computeOutput(effHs, prof, ctx, ZERO_DELTA, item.p)
+      local e = computeOutput(effHs, prof, ctx, ZERO_DELTA, item.p, wandCtx)
       cached = (e ~= nil and num(e) and e > 0) and e or false
       baseByPerturb[item.name] = cached
     end
@@ -795,7 +851,7 @@ function H.prepareScorer(spec, totals, mode)
 
   local function resolveNetDelta(netStatDelta)
     if type(netStatDelta) ~= "table" then return ZERO_DELTA end
-    local candD = buildCandDelta(netStatDelta, EMPTY_STATS)
+    local candD = buildCandDelta(netStatDelta, EMPTY_STATS, mode)
     if candD.dSpirit ~= 0 and not spiritMeasured then
       if not unmeasured then
         return nil, "Spirit moves and the regen slope is unmeasured", "spirit_slope_unmeasured"
@@ -808,13 +864,13 @@ function H.prepareScorer(spec, totals, mode)
   local function scoreDelta(netStatDelta)
     local candD, sWhy, sCause = resolveNetDelta(netStatDelta)
     if candD == nil then return nil, sWhy, sCause end
-    return computeOutput(effHs, prof, ctx, candD, nil)
+    return computeOutput(effHs, prof, ctx, candD, nil, wandCtx)
   end
 
   local function evaluateDelta(netStatDelta)
     local candD, sWhy, sCause = resolveNetDelta(netStatDelta)
     if candD == nil then return nil, sWhy, sCause end
-    local c0, cp = computeOutput(effHs, prof, ctx, candD, nil)
+    local c0, cp = computeOutput(effHs, prof, ctx, candD, nil, wandCtx)
     if c0 == nil then
       return nil, "the healer v2 model could not produce a positive output", "no_output"
     end
@@ -826,8 +882,8 @@ function H.prepareScorer(spec, totals, mode)
     local band, bandSource = 0, nil
     local minMargin, minSource = margin, "nominal"
     local maxMargin, maxSource = margin, "nominal"
-    for _, item in ipairs(perturbations(effHs, prof, candD)) do
-      local c = computeOutput(effHs, prof, ctx, candD, item.p)
+    for _, item in ipairs(perturbations(effHs, prof, candD, wandCtx)) do
+      local c = computeOutput(effHs, prof, ctx, candD, item.p, wandCtx)
       local e = getPerturbedBase(item)
       if c ~= nil and e ~= nil then
         local m = (c - e) / e
@@ -888,7 +944,17 @@ function H.judge(candStats, eqStats, spec, totals, mode)
   if pWhy ~= nil then return nil, pWhy, pCause end
   local ignored = pIgnored or {}
 
-  local candD = buildCandDelta(cand, eq)
+  local wandCtx = nil
+  if type(mode) == "table" and mode.wand == true then
+    local baseWandDps = (num(eq.WandDps) and eq.WandDps > 0) and eq.WandDps
+      or (num(effHs.wandDps) and effHs.wandDps or nil)
+    if not num(baseWandDps) or baseWandDps <= 0 then
+      return nil, "healer totals are incomplete: WandDps is required for wand comparisons", "incomplete_totals"
+    end
+    wandCtx = { baseWandDps = baseWandDps }
+  end
+
+  local candD = buildCandDelta(cand, eq, mode)
 
   if candD.dSpirit ~= 0 and effHs.spiritSlope == nil then
     if not unmeasured then
@@ -903,14 +969,14 @@ function H.judge(candStats, eqStats, spec, totals, mode)
     if #ignored > 1 then table.sort(ignored, unmeasuredLess) end
   end
 
-  local verdict = evaluateContext(effHs, prof, ctx, candD, ZERO_DELTA)
+  local verdict = evaluateContext(effHs, prof, ctx, candD, ZERO_DELTA, wandCtx)
   if verdict == nil then
     return nil, "the healer v2 model could not produce a positive output", "no_output"
   end
 
   local byContext, flip = {}, nil
   for _, key in ipairs(H.CONTEXT_ORDER) do
-    local v = (key == ctxKey) and verdict or evaluateContext(effHs, prof, H.CONTEXTS[key], candD, ZERO_DELTA)
+    local v = (key == ctxKey) and verdict or evaluateContext(effHs, prof, H.CONTEXTS[key], candD, ZERO_DELTA, wandCtx)
     if v ~= nil then
       byContext[key] = v
       if flip == nil and v.decisive and verdict.decisive and (v.margin > 0) ~= (verdict.margin > 0) then
