@@ -224,10 +224,14 @@ end
 -- `modules.NodeTrail` key in an existing MightiePackDB is left exactly as it is:
 -- the pack no longer has a module to read it, and dropping a saved key is not
 -- this card's business.
+-- Plug-and-play (owner ruling, Dec 19, 2026): every module starts ON for a
+-- fresh install. A default only fills a key the user has never saved, so an
+-- existing install keeps whatever it has -- nobody who turned a module off
+-- gets it forced back on.
 pkg.moduleDefaults = {
-  Touchstone = false,
-  Forager = false,
-  OnTheGrind = false,
+  Touchstone = true,
+  Forager = true,
+  OnTheGrind = true,
 }
 
 function pkg.GetSettings()

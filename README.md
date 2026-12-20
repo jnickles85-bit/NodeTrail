@@ -50,14 +50,14 @@ What that means for you:
 
 ## Modules
 
-Three modules can be switched on and off in Pack Settings, and all three are **off by
-default** — a fresh install opens an empty window until you tick one.
+Three modules can be switched on and off in Pack Settings, and all three are **on by
+default** — a fresh install works out of the box; untick one if you don't want it.
 
 | Module | Description | Default |
 |--------|-------------|---------|
-| Touchstone (formerly StatForge) | Gear upgrade advice (vendored Touchstone 0.8.3) | Off |
-| Forager | Where to find herbs, ore, cloth and leather: a sourced zone guide plus your own remembered finds, shared across your characters | Off |
-| On the Grind (`OnTheGrind`) | Session loot valuation ledger: prices every drop from Auctionator or TSM, shows gold/hour live, saves sessions to history; changing the price source mid-session reprices the open session, unsellable drops (no market or vendor price) are left out, and the running session + window survive `/reload`. Its own small floating window (collapsible to a one-line strip), opened with `/otg` | Off |
+| Touchstone (formerly StatForge) | Gear upgrade advice (vendored Touchstone 0.8.3) | On |
+| Forager | Where to find herbs, ore, cloth and leather: a sourced zone guide plus your own remembered finds, shared across your characters | On |
+| On the Grind (`OnTheGrind`) | Session loot valuation ledger: prices every drop from Auctionator or TSM, shows gold/hour live, saves sessions to history; changing the price source mid-session reprices the open session, unsellable drops (no market or vendor price) are left out, and the running session + window survive `/reload`. Its own small floating window (collapsible to a one-line strip), opened with `/otg` | On |
 
 The rest ships inside the window, on the pages below, with a switch of its own
 where it has one:

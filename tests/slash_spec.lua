@@ -74,8 +74,8 @@ check(st:find("client 16.0.0.16001", 1, true) ~= nil, "mpack status: full GetBui
 check(st:find("locale enUS", 1, true) ~= nil, "mpack status: current locale")
 check(st:find("GatherMate2: loaded", 1, true) ~= nil, "mpack status: GatherMate2 loaded")
 check(st:find("NodeTrail: a separate addon", 1, true) ~= nil, "mpack status: the NodeTrail line says it is a separate addon")
-check(st:find("Touchstone: off", 1, true) ~= nil, "mpack status: Touchstone module line still off")
-local vPos, ntPos = st:find("version 0.3.0", 1, true), st:find("Touchstone: off", 1, true)
+check(st:find("Touchstone: on", 1, true) ~= nil, "mpack status: Touchstone module line on (default)")
+local vPos, ntPos = st:find("version 0.3.0", 1, true), st:find("Touchstone: on", 1, true)
 check(vPos ~= nil and ntPos ~= nil and vPos < ntPos, "mpack status: header lines come before module lines")
 
 IsAddOnLoaded = function() return false end
@@ -113,7 +113,7 @@ check(okE, "mpack status: nil GetAddOnMetadata does not error (missing function)
 if okE then
   check(stE:find("version unknown", 1, true) ~= nil, "mpack status: nil GetAddOnMetadata prints version unknown")
   check(stE:find("interface unknown", 1, true) ~= nil, "mpack status: nil GetAddOnMetadata prints interface unknown")
-  check(stE:find("Touchstone: off", 1, true) ~= nil, "mpack status: module lines survive the nil metadata")
+  check(stE:find("Touchstone: on", 1, true) ~= nil, "mpack status: module lines survive the nil metadata")
 end
 GetAddOnMetadata = function() return nil end
 local okR, stR = pcall(runMp, "status")
@@ -135,7 +135,7 @@ if okN then
   check(stN:find("build unknown", 1, true) ~= nil, "all absent: build unknown")
   check(stN:find("locale unknown", 1, true) ~= nil, "all absent: locale unknown")
   check(stN:find("GatherMate2: unknown", 1, true) ~= nil, "all absent: GatherMate2 unknown")
-  check(stN:find("Touchstone: off", 1, true) ~= nil, "all absent: module lines still printed")
+  check(stN:find("Touchstone: on", 1, true) ~= nil, "all absent: module lines still printed")
 end
 
 -- A module that refused to run (Touchstone while the standalone folder exists)

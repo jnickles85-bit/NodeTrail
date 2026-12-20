@@ -156,7 +156,7 @@ end
 pkg.RegisterModule("Touchstone", {
   title = "Touchstone",
   inertWord = "inactive, standalone Touchstone installed",
-  notes = "Gear upgrade advice, vendored from Touchstone 0.8.3. Off by default; refuses to run while the standalone Touchstone addon folder is installed (two copies must never write StatForgeDB).",
+  notes = "Gear upgrade advice, vendored from Touchstone 0.8.3. On by default; refuses to run while the standalone Touchstone addon folder is installed (two copies must never write StatForgeDB).",
   Enable = function(def)
     local detection = pkg.TouchstoneDetection
     -- The detection record is the second witness (audit round 2, B13): the
@@ -236,7 +236,7 @@ pkg.RegisterModule("Touchstone", {
 -- and the hooks exist only while the module is on.
 pkg.RegisterModule("Forager", {
   title = "Forager",
-  notes = "Where to find herbs, ore, cloth and leather: a sourced zone guide plus your own remembered finds, shared across your characters. Off by default.",
+  notes = "Where to find herbs, ore, cloth and leather: a sourced zone guide plus your own remembered finds, shared across your characters. On by default.",
   Enable = function()
     local FG = pkg.Forager
     if type(FG) == "table" and type(FG.EnableRuntime) == "function" then
@@ -248,10 +248,10 @@ pkg.RegisterModule("Forager", {
 
 -- On the Grind: the session loot ledger (a Loot Appraiser Reloaded clone for
 -- WoW Forever). Logic in Modules/OnTheGrind/; its floating window is its own
--- frame (not a pack-window tab), opened with /otg. Off by default.
+-- frame (not a pack-window tab), opened with /otg. On by default.
 pkg.RegisterModule("OnTheGrind", {
   title = "On the Grind",
-  notes = "Session loot valuation ledger: price every drop from Auctionator or TSM, watch gold/hour live, save sessions to history. Off by default.",
+  notes = "Session loot valuation ledger: price every drop from Auctionator or TSM, watch gold/hour live, save sessions to history. On by default.",
   Enable = function()
     local O = pkg.OnTheGrind
     if type(O) == "table" and type(O.Enable) == "function" then
