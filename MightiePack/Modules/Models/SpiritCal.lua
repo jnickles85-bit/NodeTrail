@@ -6,6 +6,8 @@ local SC = {}
 
 SC.MIN_DELTA_SPIRIT = 5
 SC.MAX_SLOPE = 2.0
+SC.MAX_BASELINES = 4
+SC.RESEED_DEBOUNCE = 0.5
 
 if type(pkg) == "table" then
   pkg.Models = pkg.Models or {}
@@ -69,6 +71,16 @@ local function liveLevel()
   local ok, l = pcall(f, "player")
   if ok and num(l) and not safeIsSecret(l) then return l end
   return nil
+end
+
+local function liveClass()
+  local f = rawget(_G, "UnitClass")
+  if type(f) ~= "function" then return nil, false end
+  local ok, _, token = pcall(f, "player")
+  if not ok then return nil, false end
+  if safeIsSecret(token) then return nil, true end
+  if type(token) == "string" and token ~= "" then return token, false end
+  return nil, false
 end
 
 -- ---------------------------------------------------------------------------
@@ -229,10 +241,17 @@ end
 function SC.ReadPoint()
   if inCombat() then return nil, "in combat" end
 
-  local spirit, base, casting = nil, nil, nil
+  local spirit, intellect, base, casting = nil, nil, nil, nil
+  local classToken, secretClass = liveClass()
+  if secretClass then return nil, "class is secret" end
 
   local UnitStat = rawget(_G, "UnitStat")
   if type(UnitStat) == "function" then
+    local okInt, _, effInt = pcall(UnitStat, "player", 4)
+    if okInt then
+      if safeIsSecret(effInt) then return nil, "intellect is secret" end
+      if num(effInt) then intellect = effInt end
+    end
     local ok, _, eff = pcall(UnitStat, "player", 5)
     if ok and num(eff) and not safeIsSecret(eff) then spirit = eff end
   end
@@ -257,7 +276,9 @@ function SC.ReadPoint()
     -- Force a fresh read so PLAYER_EQUIPMENT_CHANGED ordering cannot hand back
     -- a pre-swap cached totals table.
     ca._totalsCache = nil
+    SC._inReadPoint = true
     local ok, t = pcall(ca._totals)
+    SC._inReadPoint = false
     if ok and type(t) == "table" and not safeIsSecret(t) and t.secret ~= true then
       mp5 = (type(t.gearStats) == "table" and num(t.gearStats.MP5)) and t.gearStats.MP5 or 0
       gearComplete = (t.gearComplete ~= false)
@@ -267,7 +288,9 @@ function SC.ReadPoint()
   end
 
   return {
+    class = classToken,
     spirit = spirit,
+    intellect = intellect,
     base = base,
     casting = casting,
     level = level,
@@ -298,6 +321,40 @@ local function db()
   return repaired
 end
 
+local function buildCalMeta(p1, p2, source)
+  local rawDSpirit = p2.spirit - p1.spirit
+  local baseSlope = nil
+  if num(p1.base) and num(p2.base) and rawDSpirit ~= 0 then
+    local bs = (p2.base - p1.base) / rawDSpirit
+    if bs < 0 and bs > -1e-4 then bs = 0 end
+    if num(bs) then baseSlope = bs end
+  end
+  local castingRatio = nil
+  if num(p2.base) and p2.base > 0 and num(p2.casting) then
+    local r = p2.casting / p2.base
+    if num(r) then castingRatio = r end
+  end
+  local dInt = nil
+  if num(p1.intellect) and num(p2.intellect) then
+    dInt = p2.intellect - p1.intellect
+  end
+  return {
+    level = p2.level,
+    talents = p2.talents,
+    dSpirit = math.abs(rawDSpirit),
+    source = source,
+    class = p2.class or p1.class,
+    intellect = p2.intellect,
+    dInt = dInt,
+    baseSlope = baseSlope,
+    castingRatio = castingRatio,
+    spirit = p2.spirit,
+    base = p2.base,
+    casting = p2.casting,
+    mp5 = num(p2.mp5) and p2.mp5 or 0,
+  }
+end
+
 function SC.Store(slope, meta)
   if not num(slope) or slope < 0 or slope > SC.MAX_SLOPE then return false end
   meta = type(meta) == "table" and meta or {}
@@ -309,17 +366,35 @@ function SC.Store(slope, meta)
     slope = slope,
     level = meta.level,
     talents = meta.talents,
-    dSpirit = meta.dSpirit,
+    dSpirit = num(meta.dSpirit) and meta.dSpirit or nil,
     source = meta.source or "manual",
+    class = (type(meta.class) == "string" and meta.class ~= "") and meta.class or nil,
+    intellect = num(meta.intellect) and meta.intellect or nil,
+    dInt = num(meta.dInt) and meta.dInt or nil,
+    baseSlope = num(meta.baseSlope) and meta.baseSlope or nil,
+    castingRatio = num(meta.castingRatio) and meta.castingRatio or nil,
+    spirit = num(meta.spirit) and meta.spirit or nil,
+    base = num(meta.base) and meta.base or nil,
+    casting = num(meta.casting) and meta.casting or nil,
+    mp5 = num(meta.mp5) and meta.mp5 or nil,
   }
   return true
+end
+
+local function clearBaselines()
+  SC._baselines = {}
+  SC._baselineOrder = {}
+  SC._baselineLevel = nil
+  SC._baselineTalents = nil
+  SC._lastPassive = nil
 end
 
 function SC.Clear()
   local d = rawget(_G, "ChestAdvisorDB")
   if type(d) == "table" then d.spiritCal = nil end
   SC._pendingManual = nil
-  SC._lastPassive = nil
+  SC._reseedGen = (SC._reseedGen or 0) + 1
+  clearBaselines()
   SC.InvalidateJudgements()
 end
 
@@ -370,12 +445,20 @@ function SC.Install(ca)
   ca._totals = function(...)
     local value, why = origTotals(...)
     if type(value) == "table" and value.secret ~= true then
+      local slope
       if value.spiritSlopeCasting == nil and value.spiritSlope == nil then
-        local slope = SC.GetSlope(value.level, SC.ReadTalentFingerprint())
+        slope = SC.GetSlope(value.level, SC.ReadTalentFingerprint())
         if num(slope) then
           value.spiritSlopeCasting = slope
           value.spiritSlope = slope
         end
+      else
+        slope = value.spiritSlopeCasting or value.spiritSlope
+      end
+      if not num(slope) and not SC._inReadPoint and not inCombat()
+        and value.gearComplete ~= false
+        and next(SC._baselines) == nil then
+        SC.ScheduleReseed()
       end
     end
     return value, why
@@ -391,24 +474,79 @@ end
 
 SC._pendingManual = nil
 SC._lastPassive = nil
+SC._baselines = {}
+SC._baselineOrder = {}
+SC._baselineLevel = nil
+SC._baselineTalents = nil
+SC._reseedGen = 0
+SC._inReadPoint = false
 SC._bootFrame = nil
 SC._eventFrame = nil
 
-function SC.SeedPassive()
-  if inCombat() then
-    SC._lastPassive = nil
-    return false
-  end
-  local p = SC.ReadPoint()
-  if p == nil then
-    SC._lastPassive = nil
-    return false
-  end
+local function isCleanBaseline(p)
+  return type(p) == "table"
+    and p.gearComplete ~= false
+    and num(p.spirit)
+    and num(p.casting)
+    and num(p.level)
+end
+
+local function recordBaseline(p)
+  if not isCleanBaseline(p) then return false end
   if SC.GetSlope(p.level, p.talents) ~= nil then
-    SC._lastPassive = nil
+    clearBaselines()
     return false
+  end
+  if SC._baselineLevel ~= p.level or SC._baselineTalents ~= p.talents then
+    clearBaselines()
+    SC._baselineLevel = p.level
+    SC._baselineTalents = p.talents
+  end
+  local key = tostring(p.auraHash or "")
+  local order = SC._baselineOrder
+  for i = #order, 1, -1 do
+    if order[i] == key then
+      table.remove(order, i)
+      break
+    end
+  end
+  order[#order + 1] = key
+  SC._baselines[key] = p
+  local maxN = num(SC.MAX_BASELINES) and SC.MAX_BASELINES >= 1 and SC.MAX_BASELINES or 4
+  while #order > maxN do
+    local oldest = table.remove(order, 1)
+    if oldest ~= nil then SC._baselines[oldest] = nil end
   end
   SC._lastPassive = p
+  return true
+end
+
+function SC.SeedPassive()
+  if inCombat() then return false end
+  local p = SC.ReadPoint()
+  if not isCleanBaseline(p) then return false end
+  if SC.GetSlope(p.level, p.talents) ~= nil then
+    clearBaselines()
+    return false
+  end
+  return recordBaseline(p)
+end
+
+function SC.ScheduleReseed(delay)
+  if SC._inReadPoint or inCombat() then return false end
+  if SC.GetSlope(nil, nil) ~= nil then return false end
+  SC._reseedGen = (SC._reseedGen or 0) + 1
+  local myGen = SC._reseedGen
+  local function run()
+    if myGen ~= SC._reseedGen then return end
+    SC.SeedPassive()
+  end
+  local timer = rawget(_G, "C_Timer")
+  if type(timer) == "table" and type(timer.After) == "function" then
+    pcall(timer.After, num(delay) and delay or SC.RESEED_DEBOUNCE, run)
+  else
+    run()
+  end
   return true
 end
 
@@ -440,14 +578,10 @@ function SC.OnEquipmentChanged()
     if p2.spirit == pending.spirit then return false end
     local slope, why = SC.ComputeSlope(pending, p2)
     if slope ~= nil then
-      local saved = SC.Store(slope, {
-        level = p2.level,
-        talents = p2.talents,
-        dSpirit = math.abs(p2.spirit - pending.spirit),
-        source = "manual",
-      })
+      local saved = SC.Store(slope, buildCalMeta(pending, p2, "manual"))
       if saved then
         SC._pendingManual = nil
+        clearBaselines()
         SC.InvalidateJudgements()
         say(string.format("Spirit calibration saved: %.4f mana/s per Spirit at L%d (you can re-equip your item now).",
           slope, p2.level))
@@ -461,36 +595,108 @@ function SC.OnEquipmentChanged()
   end
 
   if SC.GetSlope(p2.level, p2.talents) ~= nil then return false end
+  if not isCleanBaseline(p2) then return false end
 
-  local last = SC._lastPassive
-  if last ~= nil then
-    local slope = SC.ComputeSlope(last, p2)
+  local key = tostring(p2.auraHash or "")
+  local basePt = SC._baselines[key]
+  if basePt == nil and type(SC._lastPassive) == "table" and tostring(SC._lastPassive.auraHash or "") == key then
+    basePt = SC._lastPassive
+  end
+  if basePt ~= nil then
+    local slope = SC.ComputeSlope(basePt, p2)
     if slope ~= nil then
-      local saved = SC.Store(slope, {
-        level = p2.level,
-        talents = p2.talents,
-        dSpirit = math.abs(p2.spirit - last.spirit),
-        source = "passive",
-      })
+      local saved = SC.Store(slope, buildCalMeta(basePt, p2, "passive"))
       if saved then
+        clearBaselines()
         SC.InvalidateJudgements()
         say(string.format("Spirit casting regen calibrated automatically: %.4f mana/s per Spirit at L%d.",
           slope, p2.level))
-        SC._lastPassive = p2
         return true
       end
     end
   end
 
-  SC._lastPassive = p2
+  recordBaseline(p2)
   return false
+end
+
+local function signedInt(n)
+  local i = math.floor(n + (n >= 0 and 0.5 or -0.5))
+  if i == 0 then return "0" end
+  return string.format("%+d", i)
+end
+
+local function formatRecordTelemetry(rec)
+  local parts = {}
+  if type(rec.class) == "string" and rec.class ~= "" then
+    parts[#parts + 1] = rec.class
+  end
+  if num(rec.intellect) then
+    parts[#parts + 1] = string.format("Int %d", math.floor(rec.intellect + 0.5))
+  end
+  if num(rec.dInt) then
+    parts[#parts + 1] = "dInt " .. signedInt(rec.dInt)
+  end
+  if num(rec.spirit) then
+    parts[#parts + 1] = string.format("Spi %d", math.floor(rec.spirit + 0.5))
+  end
+  if num(rec.dSpirit) then
+    parts[#parts + 1] = string.format("dSpi %d", math.floor(rec.dSpirit + 0.5))
+  end
+  if num(rec.base) then
+    parts[#parts + 1] = string.format("base %.2f", rec.base)
+  end
+  if num(rec.casting) then
+    parts[#parts + 1] = string.format("cast %.2f", rec.casting)
+  end
+  if num(rec.baseSlope) then
+    parts[#parts + 1] = string.format("bSlope %.4f", rec.baseSlope)
+  end
+  if num(rec.castingRatio) then
+    parts[#parts + 1] = string.format("ratio %.3f", rec.castingRatio)
+  end
+  if num(rec.mp5) then
+    parts[#parts + 1] = string.format("mp5 %d", math.floor(rec.mp5 + 0.5))
+  end
+  if #parts == 0 then return "" end
+  return " [" .. table.concat(parts, " ") .. "]"
 end
 
 function SC.ProbeLine()
   local rec = SC.GetRecord(nil, nil)
   if rec == nil then return "spirit cal: unmeasured (type " .. typedCommand() .. " cal to measure)" end
-  return string.format("spirit cal: %.4f mana/s per Spirit (L%s, %s)",
-    rec.slope, tostring(rec.level), tostring(rec.source or "manual"))
+  return string.format("spirit cal: %.4f mana/s per Spirit (L%s, %s)%s",
+    rec.slope, tostring(rec.level), tostring(rec.source or "manual"), formatRecordTelemetry(rec))
+end
+
+function SC.LiveLine()
+  if inCombat() then return "spirit live: unavailable (in combat)" end
+  local p, why = SC.ReadPoint()
+  if p == nil then
+    return "spirit live: unavailable (" .. tostring(why or "unreadable") .. ")"
+  end
+  local parts = {}
+  if type(p.class) == "string" and p.class ~= "" then
+    parts[#parts + 1] = p.class
+  end
+  parts[#parts + 1] = string.format("L%d", math.floor(p.level + 0.5))
+  if type(p.talents) == "string" and p.talents ~= "" then
+    parts[#parts + 1] = "(" .. p.talents .. ")"
+  end
+  if num(p.intellect) then
+    parts[#parts + 1] = string.format("Int %d", math.floor(p.intellect + 0.5))
+  end
+  parts[#parts + 1] = string.format("Spi %d", math.floor(p.spirit + 0.5))
+  if num(p.base) then
+    parts[#parts + 1] = string.format("base %.4f", p.base)
+  end
+  parts[#parts + 1] = string.format("cast %.4f", p.casting)
+  if num(p.base) and p.base > 0 then
+    parts[#parts + 1] = string.format("ratio %.3f", p.casting / p.base)
+  end
+  parts[#parts + 1] = string.format("mp5 %d", num(p.mp5) and math.floor(p.mp5 + 0.5) or 0)
+  parts[#parts + 1] = "gear " .. (p.gearComplete == false and "incomplete" or "ok")
+  return "spirit live: " .. table.concat(parts, " ")
 end
 
 function SC.HandleSlash(rest)
@@ -507,6 +713,7 @@ function SC.HandleSlash(rest)
   end
   if cmd == "status" then
     say(SC.ProbeLine())
+    say(SC.LiveLine())
     return
   end
   if cmd == "" or cmd == "start" then
@@ -528,19 +735,29 @@ local function newFrame(name)
   return frame
 end
 
-local function onEvent(_, event)
+local function onEvent(_, event, arg1)
   if event == "PLAYER_ENTERING_WORLD" then
     SC._pendingManual = nil
     SC.InvalidateTalentCache()
     SC.Install()
-    SC.SeedPassive()
+    if not SC.SeedPassive() then
+      SC.ScheduleReseed()
+    end
   elseif event == "PLAYER_EQUIPMENT_CHANGED" then
+    SC._reseedGen = (SC._reseedGen or 0) + 1
     SC.OnEquipmentChanged()
   elseif event == "PLAYER_LEVEL_UP" or event == "PLAYER_TALENT_UPDATE"
       or event == "TRAIT_CONFIG_UPDATED" or event == "ACTIVE_COMBAT_CONFIG_CHANGED" then
     SC.InvalidateTalentCache()
-    SC._lastPassive = nil
+    clearBaselines()
     SC._pendingManual = nil
+    SC.ScheduleReseed()
+  elseif event == "PLAYER_REGEN_ENABLED" then
+    SC.ScheduleReseed()
+  elseif event == "UNIT_AURA" then
+    if arg1 == "player" then
+      SC.ScheduleReseed()
+    end
   end
 end
 
@@ -555,6 +772,7 @@ local function armEvents()
     "PLAYER_EQUIPMENT_CHANGED", "PLAYER_ENTERING_WORLD",
     "PLAYER_LEVEL_UP", "PLAYER_TALENT_UPDATE",
     "TRAIT_CONFIG_UPDATED", "ACTIVE_COMBAT_CONFIG_CHANGED",
+    "PLAYER_REGEN_ENABLED", "UNIT_AURA",
   }) do
     pcall(frame.RegisterEvent, frame, ev)
   end
