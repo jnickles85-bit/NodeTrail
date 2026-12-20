@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Changed
+
+- **Modules are on by default for fresh installs (plug-and-play).** Touchstone, Forager, and On the Grind previously defaulted to off, so a fresh install opened an empty window until the user found the module toggles in Pack Settings. All three now start enabled. A default only fills a setting the user has never saved, so existing installs keep exactly the on/off choices they already have — nobody who turned a module off gets it forced back on.
+
 ## [0.4.24] - 2026-12-19
 
 ### Added
