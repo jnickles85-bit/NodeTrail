@@ -49,6 +49,8 @@ end
 
 -- ── Class / spec physical conversion tables (Classic / Forever 1.60.1) ────
 -- apPerStr, apPerAgi: Attack Power (or Ranged AP for Hunter) per stat point.
+-- apPerInt: Ranged AP per Intellect point, present ONLY on a profile whose
+-- spec converts Intellect to attack power (Marksmanship / Careful Aim).
 -- agiPerCrit60: Agility per 1% physical crit at level 60 (scales by level/60).
 -- dualWield: true when white swings suffer the 19% DW miss penalty.
 -- ranged: true for Hunter (uses RAP, ranged crit, no target dodge/expertise).
@@ -74,7 +76,16 @@ P.SPEC_PROFILES = {
   },
   HUNTER = {
     beast_mastery = { apPerStr = 0, apPerAgi = 2, agiPerCrit60 = 53, dualWield = false, canDW = false, ranged = true, whiteShare = 0.55, weapon1A = true, weaponProfile = "hunter" },
-    marksmanship  = { apPerStr = 0, apPerAgi = 2, agiPerCrit60 = 53, dualWield = false, canDW = false, ranged = true, whiteShare = 0.50, weapon1A = true, weaponProfile = "hunter" },
+    -- Careful Aim (owner-raised Dec 20, 2026): "Increases melee and ranged
+    -- Attack Power by 20/40/60/80/100% of the Hunter's Intellect." At 5/5 one
+    -- Intellect is one Ranged AP, so marksmanship carries apPerInt = 1.0 and
+    -- Intellect is PRICED for this profile instead of named unmeasured. THE
+    -- ASSUMPTION, same as Weights.lua's INT 0.65: 5/5 Careful Aim, baked
+    -- because the comparator sees no talents; a Marksman without the talent
+    -- reads high here. beast_mastery and survival carry NO apPerInt:
+    -- Survival x Careful Aim is ruled NO CHANGE (talent-conversions record),
+    -- and no conversion is assumed for Beast Mastery.
+    marksmanship  = { apPerStr = 0, apPerAgi = 2, apPerInt = 1.0, agiPerCrit60 = 53, dualWield = false, canDW = false, ranged = true, whiteShare = 0.50, weapon1A = true, weaponProfile = "hunter" },
     survival      = { apPerStr = 0, apPerAgi = 2, agiPerCrit60 = 53, dualWield = false, canDW = false, ranged = true, whiteShare = 0.45, weapon1A = true, weaponProfile = "hunter" },
   },
 }
@@ -228,9 +239,10 @@ local RET_SP_WORDS = {
 -- non-weapon word the model does not price generically — so the weapon family
 -- (P.WEAPON_WORDS), the six generic priced words and any word not listed here
 -- stay REFUSED (fail-closed, A7(d)). Precedence: PRICED > UNMEASURED > REFUSED.
--- The three profile-conditional priced words (Expertise for the 8 melee
+-- The four profile-conditional priced words (Expertise for the 8 melee
 -- profiles, RangedAttackPower for the 3 hunters, FeralAttackPower for
--- feral_cat) are IN this list: priced only for the profile the model has a
+-- feral_cat, Intellect for marksmanship via Careful Aim) are IN this list:
+-- priced only for the profile the model has a
 -- term for, unmeasured-named on the others (F6). Stamina and Armor (today's
 -- silent survival words), SpellPower, SpellDamage, Healing and ExpertiseRating
 -- (today refused) move into the named class.
@@ -655,10 +667,14 @@ end
 --   * Expertise — ranged attacks cannot be dodged or parried, so
 --     computeOutput() skips dExpPct for a hunter and priced it at 0.
 --   * FeralAttackPower — the cat's own attack power (DRUID.feral_cat).
+--   * Intellect — priced ONLY for marksmanship (Careful Aim converts it to
+--     ranged attack power at the profile's apPerInt); every other profile
+--     leaves it unmeasured/refused as before.
 local function wordPricedFor(word, prof)
   if PRICED_WORDS[word] then return true end
   if type(prof) ~= "table" then return false end
   if word == "FeralAttackPower" then return prof.feral == true end
+  if word == "Intellect" then return type(prof.apPerInt) == "number" end
   if word == "RangedAttackPower" or word == "RangedDps" then return prof.ranged == true end
   if word == "Expertise" then return prof.ranged ~= true end
   return false
@@ -712,7 +728,7 @@ end
 --- The class of one moved word (S3 design §5.1): "priced" for the 6 generic
 --- words and the profile's own conditional word (Expertise for the 8 melee
 --- profiles, RangedAttackPower for the 3 hunters, FeralAttackPower for
---- feral_cat), "unmeasured" for the closed 44-word list ONLY under
+--- feral_cat, Intellect for marksmanship), "unmeasured" for the closed 44-word list ONLY under
 --- `mode.unmeasured == true`, "refused" for the 5 weapon words, an unknown word
 --- and anything that is not a string. Precedence PRICED > UNMEASURED > REFUSED.
 function P.wordClass(word, prof, mode)
@@ -1180,6 +1196,7 @@ end
 
 local CONDITIONAL_PRICED_WORDS = {
   "FeralAttackPower", "RangedAttackPower", "RangedDps", "Expertise",
+  "Intellect",
 }
 
 local function buildCandDelta(cand, eq, prof, mode)
@@ -1193,6 +1210,14 @@ local function buildCandDelta(cand, eq, prof, mode)
   -- folds into the same /14 AP->DPS term as a plain AttackPower line.
   if prof.feral == true then
     dAPDirect = dAPDirect + delta(cand, eq, "FeralAttackPower")
+  end
+  -- Careful Aim: on a profile carrying apPerInt (marksmanship), an Intellect
+  -- move is an attack-power move at that rate and folds into dAP the same
+  -- way. Profiles without apPerInt never reach here with a priced Intellect
+  -- word (wordPricedFor gates it), so their dAP is unchanged.
+  local dIntAP = 0
+  if type(prof.apPerInt) == "number" then
+    dIntAP = delta(cand, eq, "Intellect") * prof.apPerInt
   end
   -- Verdict.lua parses bows/guns/crossbows onto "WeaponDps", so a Hunter's
   -- weapon move usually lands there. "RangedDps" stays as the fallback for a
@@ -1231,7 +1256,7 @@ local function buildCandDelta(cand, eq, prof, mode)
   end
   local weaponCfg = (type(cand) == "table" and type(cand._weaponCfg) == "table") and cand._weaponCfg or nil
   return {
-    dAP            = dStr * prof.apPerStr + dAgi * prof.apPerAgi + dAPDirect,
+    dAP            = dStr * prof.apPerStr + dAgi * prof.apPerAgi + dIntAP + dAPDirect,
     dAgi           = dAgi,
     dHitPct        = delta(cand, eq, "Hit") / P.HIT_RATING_PER_PCT,
     dCritPct       = delta(cand, eq, "Crit") / P.CRIT_RATING_PER_PCT,
