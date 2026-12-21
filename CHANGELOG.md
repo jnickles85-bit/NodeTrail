@@ -8,6 +8,12 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.30] - 2026-12-20
+
+### Fixed
+
+- **Marksmanship hunters: Intellect is now priced in physical DPS verdicts, per Careful Aim (owner-found, PR #391).** The Physical model carried no Intellect term for hunters, so a pair trading Intellect away was judged as if the stat were free: Forest Leather Bracers (+5 Agility) over Superior Bracers of the Falcon (+3 Agility, +3 Intellect) read "Upgrade — physical DPS +0.7%" with Intellect named as not measured, counting the full Agility gain and none of the Intellect loss — but at 5/5 Careful Aim each Intellect is a point of ranged attack power, so the real trade was +4 AP against −3 AP. The Marksmanship profile now converts Intellect at the 5/5 Careful Aim rate (1 Int = 1 ranged AP, the same baked assumption the weights layer already stated, since the comparator sees no talents) and Intellect leaves the not-measured tail for that spec. Beast Mastery and Survival are unchanged (Survival × Careful Aim remains a deliberate no-change), and every other profile is byte-identical. Verification: new `tests/physical_careful_aim_spec.lua` (20 checks; the owner's pair is pinned in it), S3 verdict pins re-measured with the grid diff verified as exactly the three Marksmanship × Intellect cells (corpus moved total 389 → 383), full CI green (291 specs, luacheck 0/0, verify-shipped COPY 5 / PATCH 11).
+
 ## [0.4.29] - 2026-12-20
 
 ### Fixed
