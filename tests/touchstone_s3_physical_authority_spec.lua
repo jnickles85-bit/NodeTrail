@@ -554,7 +554,7 @@ do
     arms = { 7, 43 }, fury = { 7, 43 }, ret = { 7, 43 }, enhancement = { 7, 43 },
     feral_cat = { 8, 42 },
     assassination = { 7, 43 }, combat = { 7, 43 }, subtlety = { 7, 43 },
-    beast_mastery = { 7, 43 }, marksmanship = { 7, 43 }, survival = { 7, 43 },
+    beast_mastery = { 7, 43 }, marksmanship = { 8, 42 }, survival = { 7, 43 },
   }
   for _, p in ipairs(PROFILES) do
     local prof = P.profileFor(specFor(p[1], p[2], "dungeon"))
@@ -580,14 +580,18 @@ end
 -- cells, authority nil) and the 15 weapon compareWeapon cells were measured on
 -- the unmodified 4827cc4 tree (scratch s3p/base_parity.txt: 1764 lines). The
 -- blob hashes below are recomputed here from the shipped tree, so a single
--- changed digit on the legacy path fails by name.
+-- changed digit on the legacy path fails by name. J4 re-measured Dec 20,
+-- 2026 for the Careful Aim repricing: exactly 3 cells differ from the
+-- 4827cc4 snapshot (marksmanship x { Intellect = 10 } x 3 contexts — refused
+-- moves_unpriced there, judged UPGRADE on attack power now); the evaluate
+-- and weapon snapshots are unchanged.
 local GRID_WORDS = {
   { Strength = 20 }, { Agility = 20 }, { AttackPower = 20 }, { Crit = 14 }, { Hit = 10 }, { Haste = 10 },
   { Expertise = 1 }, { Stamina = 15 }, { Armor = 126 }, { Intellect = 10 }, { SpellPower = 10 },
   { ExpertiseRating = 10 }, { WeaponSkill = 5 }, { WeaponDps = 5 }, { WeaponSpeed = 2.4 }, { Xyz = 5 },
   { Strength = 20, Stamina = 5 }, { Strength = 20, Crit = 14 }, { Crit = 14, Hit = 10 }, { Armor = 246 },
 }
-local J4_LEN, J4_HASH = 63312, 1978301680
+local J4_LEN, J4_HASH = 63234, 653883860
 local E_LEN, E_HASH = 134977, 1492006441
 local W_LEN, W_HASH = 1569, 839192443
 local WEAPON_FIXTURES = {
