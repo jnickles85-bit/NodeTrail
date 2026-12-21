@@ -314,7 +314,9 @@ end
 -- runs): 31 answered / 2 fallback in every one of the 66 cells (93.9% / 6.1%)
 -- and the moved / legacy counts below, which match the design §13 prototype
 -- corpus row for row (arms 10/10/10, ret 14, enhancement 14, feral_cat 13,
--- rogue 11, BM/MM 8 leveling & 10 dungeon/raid, survival 17).
+-- rogue 11, BM 8 leveling & 10 dungeon/raid, survival 17; marksmanship
+-- re-pinned Dec 20, 2026 for the Careful Aim repricing (Intellect priced for
+-- MM): 6 leveling & 8 dungeon/raid, total moved 389 -> 383).
 local PINNED = {
   arms = {
     leveling = { moved = 10, legacy = 5, tu = 1, un = 4, tn = 5 },
@@ -362,9 +364,9 @@ local PINNED = {
     raid     = { moved = 10, legacy = 1, tu = 2, un = 6, tn = 2 },
   },
   marksmanship = {
-    leveling = { moved = 8, legacy = 0, tu = 1, un = 6, tn = 0, nu = 1 },
-    dungeon  = { moved = 10, legacy = 1, tu = 2, un = 6, tn = 2 },
-    raid     = { moved = 10, legacy = 1, tu = 2, un = 6, tn = 2 },
+    leveling = { moved = 6, legacy = 0, tu = 1, un = 4, tn = 0, nu = 1 },
+    dungeon  = { moved = 8, legacy = 1, tu = 2, un = 4, tn = 2 },
+    raid     = { moved = 8, legacy = 1, tu = 2, un = 4, tn = 2 },
   },
   survival = {
     leveling = { moved = 17, legacy = 5, tu = 4, un = 9, tn = 3, nu = 1 },
@@ -405,8 +407,8 @@ end
 check(ALL.total == 1089, "the corpus ran 33 x 3 x 11 = 1089 runs (got " .. ALL.total .. ")")
 check(ALL.answered == 1023 and ALL.fallback == 66,
   "1023 of 1089 runs answered (93.9%), 66 fallback (6.1%) (got " .. ALL.answered .. "/" .. ALL.fallback .. ")")
-check(ALL.moved == 389 and ALL.legacy == 148,
-  "389 token moves and 148 legacy-model-answered control runs (got " .. ALL.moved .. "/" .. ALL.legacy .. ")")
+check(ALL.moved == 383 and ALL.legacy == 148,
+  "383 token moves and 148 legacy-model-answered control runs (got " .. ALL.moved .. "/" .. ALL.legacy .. ")")
 print(string.format("  ALL      total %d  answered %d  fallback %d  moved %d  legacy %d", ALL.total,
   ALL.answered, ALL.fallback, ALL.moved, ALL.legacy))
 
