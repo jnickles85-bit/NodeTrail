@@ -1,8 +1,8 @@
 # Touchstone: where the pack's copy diverges from the pin
 
 The vendored Touchstone under `MightiePack/Modules/Touchstone/` is generated from a
-named StatForge commit (`SOURCE_REF` in `tools/sync_touchstone.py`). Five of the
-sixteen files are that commit's blobs, byte for byte. Eleven carry a patch, and every
+named StatForge commit (`SOURCE_REF` in `tools/sync_touchstone.py`). Four of the
+sixteen files are that commit's blobs, byte for byte. Twelve carry a patch, and every
 patch names its reason in its own header.
 
 **A file that differs from the pin is not a divergence. It is a failed copy check.**
@@ -13,8 +13,8 @@ pack's own product surface (the registry, the row model, the ledger drawing, the
 Settings flow), which is additive and answers nothing differently.
 
 The mechanism that keeps this honest is `tools/sync_touchstone.py --verify-shipped`:
-it hashes the five pristine files against the pin's blobs (`COPY:`) and reverses each
-of the eleven patches back to the pin's blob (`PATCH:`). Both messages name the file
+it hashes the four pristine files against the pin's blobs (`COPY:`) and reverses each
+of the twelve patches back to the pin's blob (`PATCH:`). Both messages name the file
 and the patch, and both run in CI on every pull request.
 
 ---
@@ -454,6 +454,43 @@ calls, so the live client's own answer is the owner's in-game run.
 
 **What it would take to retire.** Upstream shipping an equip affordance of its own;
 until then the pack's button and its `equipSlot` record stand, and this entry stays.
+
+---
+
+## 10. The Fury warrior ladder is a corrected transcription, not the pin's — **permanent, by owner decision (2026-12-22)**
+
+**What differs.** The pin's `ORDERS["WH-fury"]` in `ChestAdvisor/StatOrders.lua`
+reads "Weapon Skill until 305", "Hit Chance until **9%**", "Critical Strike Chance",
+"Strength", "Agility", "Stamina". The shipped row reads "Weapon Skill until 305",
+"Hit Chance until **8%**", "**Expertise until 6.5%**", "Critical Strike Chance",
+"Strength", "Agility", "Stamina". No other ORDERS row changes.
+
+**Why it is deliberate, not stale.** The 9% figure is Maxroll's, filed under a
+Wowhead (`WH-`) provenance id — no Wowhead Fury page in force prints it. Wowhead's
+Fury guide (W5, 2026-12-19 — the newest Fury page in the Warrior reference dossier)
+prints Hit 8% with the Expertise step after it, and the pack's own Physical model
+already judges Fury at raid `yellowMiss` 8.0, so the pin's ladder contradicted the
+pack's model on a shipped surface. The correction is a transcription fix against
+the page the row cites; it is **not** a claim that every Wowhead page prints 8% —
+the pages disagree (dossier conflicts C-08/C-11), and W5 is the authority for this
+row by the owner's ruling of 2026-12-22. Nothing at runtime reads
+`StatOrders.CLAIMS`/`get` today (the file loads and publishes `_G.StatOrders`;
+the compiled Verdict tiers, which already pin Fury Hit at 8%, are the verdict
+path), so this entry corrects the published-claims register the pack ships, and
+any future reader of the register gets the in-force order.
+
+**Where it lives.** `tools/touchstone-patches/ChestAdvisor__StatOrders.lua.patch`
+(new patch, 2026-12-22) and the `PATCHED` list entry in
+`tools/sync_touchstone.py`. StatOrders.lua was COPY-lane pristine until this
+patch; `--verify-shipped` now reads COPY 4 / PATCH 12.
+
+**Pinned by.** `tests/statorders_fury_ladder_spec.lua` — the exact WH-fury
+sequence, and a whole-table check that every other ORDERS row is byte-identical
+to its pin sequence.
+
+**What it would take to retire.** Upstream correcting the WH-fury row to the
+W5 order, or a re-pin carrying the correction; until then the patch and this
+entry stand.
 
 ---
 

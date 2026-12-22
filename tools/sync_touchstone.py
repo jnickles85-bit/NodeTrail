@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Vendor Touchstone from StatForge into MightiePack/Modules/Touchstone.
 
-THE SHAPE. Five of the sixteen vendored files are the pin's own blobs, byte for
-byte. The other eleven are the pin's blob plus one patch each, and every patch
+THE SHAPE. Four of the sixteen vendored files are the pin's own blobs, byte for
+byte. The other twelve are the pin's blob plus one patch each, and every patch
 starts with a header that names its reason. There is no third mechanism: no
 anchored text editors, no asset retargeting, no guard insertion. If a file is not
 pristine it is a patch, and every patch says why it exists.
@@ -248,7 +248,9 @@ SOURCE_REF = "20419a041fb366fec78c419be0e9dac13cbcb927"
 # (Verdict.lua `local A = rawget(_G, "Arbitration")`, ChestAdvisor.lua the same,
 # and `type(Arbitration) == "table"` in the tooltip's context label), so the
 # module has to be loaded before either can ask. StatOrders.lua is the published
-# order data the arbitration reads. Both are pristine: they go in the COPY lane.
+# order data the arbitration reads. Arbitration is pristine (COPY lane);
+# StatOrders.lua was pristine until 2026-12-22, when the Fury ladder
+# correction (see PATCHED below) moved it into the PATCH lane.
 # Calibration.lua is deliberately NOT vendored — it is a dev surface (/ts3cal)
 # that no verdict path reads (P3's absence check is what keeps that true).
 LUA_FILES = [
@@ -271,7 +273,7 @@ LUA_FILES = [
 ]
 ASSET_FILES = ["ChestAdvisor/marker.tga"]
 
-# The eleven files whose patch carries something the seams do not. Everything not
+# The twelve files whose patch carries something the seams do not. Everything not
 # named here is vendored pristine — and the copy check proves it. This list is
 # explicit on purpose: deriving it from the presence of a patch file would let a
 # missing patch file silently turn a patched file into a "pristine" one.
@@ -284,6 +286,12 @@ ASSET_FILES = ["ChestAdvisor/marker.tga"]
 # audit Bruce-P1): its patch idles the arrow driver's placements while no
 # arrow's bag button is visible. Like the reprice it is the pack's own
 # call for this client and stays unless a re-pin carries it upstream.
+# ChestAdvisor/StatOrders.lua became the twelfth on 2026-12-22 (owner's
+# ruling, Warrior dossier check): its patch corrects the WH-fury ladder
+# transcription — Hit 8% (not the 9% no Wowhead Fury page in force prints)
+# with the Expertise step restored after it, matching Wowhead's Fury
+# guide (W5, 2026-12-19) and the pack's own Physical model (raid
+# yellowMiss 8.0). The file was COPY-lane pristine until this patch.
 PATCHED = [
     "UI.lua",
     "OptionsTab.lua",
@@ -293,6 +301,7 @@ PATCHED = [
     "ChestAdvisor/Verdict.lua",
     "ChestAdvisor/ChestAdvisor.lua",
     "ChestAdvisor/Marks.lua",
+    "ChestAdvisor/StatOrders.lua",
     "Integration.lua",
     "Core.lua",
     "Weights.lua",
