@@ -1080,6 +1080,12 @@ local function getFrame()
 				if type(ChestAdvisor._installMerchantHooks) == "function" then
 					ChestAdvisor._installMerchantHooks()
 				end
+				-- The auction frame is created lazily too (opening the house
+				-- the first time), so its OnHide installer is re-attempted
+				-- here on the same terms.
+				if type(ChestAdvisor._installAuctionHooks) == "function" then
+					ChestAdvisor._installAuctionHooks()
+				end
 				-- #5 Disagreement log (t_bc9c69d3): this event is the ONE
 				-- moment the player tells us he disagreed with the advisor —
 				-- he is putting on an item the scan did not call UPGRADE.
@@ -2980,6 +2986,23 @@ local questTooltipRows = {}
 -- clearQuestMarkers, which runs both at the top of each refresh and on close).
 local function clearQuestTooltipRows()
 	for link in pairs(questTooltipRows) do questTooltipRows[link] = nil end
+end
+
+-- Auction-house rows, keyed by link (owner ask, Dec 21, 2026: "judge items
+-- from the AH before I buy them" — the verdict only; price is the player's
+-- own call and no surface here reads one). The AH owns no buttons the pack
+-- may draw on — the browse list is pooled and virtualised — so this surface
+-- is rows only: a row is judged lazily by ChestAdvisor._ahRowFor (defined
+-- with the vendor surface below, where the judge and its pre-reads live)
+-- the first time a tooltip asks for a link no other surface has answered
+-- while the house is open, and dropped when the house closes — the quest
+-- surface's closed-panel rule, kept by the OnHide hook the installer below
+-- hangs on the frame. Each row also carries the judge epoch stamp, so
+-- servedRow refuses one the moment gear or spec moves on, exactly as it
+-- refuses a superseded bag row.
+local ahTooltipRows = {}
+local function clearAHTooltipRows()
+	for link in pairs(ahTooltipRows) do ahTooltipRows[link] = nil end
 end
 
 -- The client's own displayed-item read, in the order the reference uses
@@ -5700,6 +5723,17 @@ local function tooltipRowFor(tip, data)
 	if bagRow ~= nil then return bagRow end
 	local questRow = servedRow(questTooltipRows[link])
 	if questRow ~= nil then return questRow end
+	-- The auction surface: a judged row from an earlier hover this visit, or
+	-- a fresh judgement now. The builder is published on the module table
+	-- because it lives with the vendor surface, far below this scope; it
+	-- answers nil unless the auction house is open, and it never stores an
+	-- UNKNOWN row (an unread is retried on the next hover, not remembered).
+	local ahRow = servedRow(ahTooltipRows[link])
+	if ahRow ~= nil then return ahRow end
+	if type(ChestAdvisor._ahRowFor) == "function" then
+		local ok, built = pcall(ChestAdvisor._ahRowFor, link)
+		if ok and built ~= nil then return servedRow(built) end
+	end
 	return nil
 end
 
@@ -8988,6 +9022,102 @@ ChestAdvisor._installMerchantHooks = function()
 	end)
 	frame:HookScript("OnHide", function()
 		ChestAdvisor._clearVendorMarks()
+	end)
+end
+
+-- ---- The auction surface (owner ask, Dec 21, 2026) ---------------------------
+--
+-- The vendor surface above judges a shop's goods on a WALK, because a
+-- merchant page is twelve fixed buttons a mark can be drawn on. The auction
+-- house has no such buttons — its browse list is pooled and virtualised —
+-- so this surface judges on the HOVER instead: the tooltip asks
+-- tooltipRowFor for a row, and a link no surface has answered is judged
+-- here, once, and kept in ahTooltipRows for the rest of the visit. The
+-- player asked for the verdict only ("just like to know if its an upgrade
+-- to what im wearing or not"), so nothing here reads a price, draws on a
+-- row, or touches the buy path.
+--
+-- THE JUDGE IS THE QUEST JUDGE, UNCHANGED. judgeQuestReward is the one
+-- comparator entry that takes a bare link and the worn set — the vendor
+-- walk calls it for exactly this shape of question — and the row it builds
+-- is the row the tooltip already renders for quest rewards, so the AH line
+-- and the reward line can never disagree about the same pair. The pre-reads
+-- (spec, worn links, the off-hand triple) are the vendor walk's own,
+-- copied line for line.
+--
+-- GATES, all fail-closed:
+--   * The house must be OPEN (AuctionHouseFrame shown). A link hovered
+--     anywhere else earns no judgement from this surface.
+--   * The item must resolve to a slot the advisor judges (the vendor
+--     walk's own loc/wornSlotFor guard): a potion, a herb, a recipe on the
+--     AH is not gear and is never judged.
+--   * The judgement itself is pcall'd by the caller in tooltipRowFor, and
+--     any internal decline lands as the comparator's own UNKNOWN.
+--
+-- CACHING. A decided row (UPGRADE / NOT_UPGRADE / TRADE_OFF / BLOCKED) is
+-- stored under the current judge epoch; servedRow and the builder's own
+-- epoch check refuse it the moment gear or spec moves on. An UNKNOWN row
+-- is SERVED for this hover but never STORED: an UNKNOWN is often an
+-- unread (the client had not cached the item's lines when the hover
+-- began), and remembering it would pin a can't-judge answer to an item
+-- the next hover could judge perfectly well. The house closing drops
+-- every row regardless (the OnHide hook below).
+local function auctionHouseShown()
+	return frameIsShown(rawget(_G, "AuctionHouseFrame"))
+end
+
+ChestAdvisor._ahRowFor = function(link)
+	if type(link) ~= "string" then return nil end
+	local cached = ahTooltipRows[link]
+	if type(cached) == "table" then
+		if cached.__epoch == ChestAdvisor._judgeEpoch then return cached end
+		ahTooltipRows[link] = nil
+	end
+	if not auctionHouseShown() then return nil end
+	local id = itemIDOf(link)
+	local loc = type(id) == "number" and equipLocation(id) or nil
+	if loc == nil or wornSlotFor(loc) == nil then return nil end
+	local spec = buildSpec()
+	local wornLinks = readWornLinks()
+	local offHandSpec, mainHandLoc, wornOffLoc = nil, nil, nil
+	if Verdict and type(Verdict.offHandGate) == "function" then
+		offHandSpec = readOffHandSpec()
+		local ml = wornLinks[16]
+		if ml then mainHandLoc = equipLocation(itemIDOf(ml)) end
+		local ol = wornLinks[17]
+		if ol then wornOffLoc = equipLocation(itemIDOf(ol)) end
+	end
+	local _v, _reason, row = judgeQuestReward(
+		link, loc, id, spec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
+	if type(row) ~= "table" then return nil end
+	row.__epoch = ChestAdvisor._judgeEpoch
+	ChestAdvisor.ahJudged = (ChestAdvisor.ahJudged or 0) + 1
+	if row.verdict ~= "UNKNOWN" then ahTooltipRows[link] = row end
+	return row
+end
+
+-- Test + diag access (read-only), the vendorState shape.
+ChestAdvisor.ahState = function()
+	local rows = 0
+	for _ in pairs(ahTooltipRows) do rows = rows + 1 end
+	return {
+		rows = rows,
+		judged = ChestAdvisor.ahJudged or 0,
+		visible = auctionHouseShown(),
+	}
+end
+
+-- The house closing drops every judged row, so a stale verdict can never
+-- outlive the visit that produced it. HookScript, never SetScript, once —
+-- the merchant installer's own discipline.
+ChestAdvisor.ahHooked = false
+ChestAdvisor._installAuctionHooks = function()
+	local frame = rawget(_G, "AuctionHouseFrame")
+	if type(frame) ~= "table" or ChestAdvisor.ahHooked then return end
+	if type(frame.HookScript) ~= "function" then return end
+	ChestAdvisor.ahHooked = true
+	frame:HookScript("OnHide", function()
+		clearAHTooltipRows()
 	end)
 end
 
