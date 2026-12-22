@@ -8,6 +8,16 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.32] - 2026-12-22
+
+### Changed
+
+- **The off-spec tooltip line now sits directly under the verdict and carries its margin (owner ask, PR #394).** The line used to be appended at the very end of the tooltip, where it landed under other addons' blocks — in the owner's screenshot it sat below MasterCraft's disenchant table, far from the verdict it belonged to — and it was bare: "Off-spec upgrade (Feral (Cat))" with no size to the win. OffSpec now places the line through a tooltip pre-call, inserted into the item's own line list immediately after Touchstone's verdict lines, and the text carries the judge's own reason for the pair, its margin phrase — for example "Off-spec upgrade (Feral (Cat)) — physical +6.2% · band ±1.0%". Only off-spec upgrades speak, exactly as before (trade-offs and downgrades stay silent, S4), and the loot-roll and quest-reward pills keep the short bare line. The old append-at-the-end post-call remains as the fallback for surfaces the pre-call cannot reach, and the two can never print the line twice. Verification: new `tests/offspec_tooltip_placement_spec.lua` (19 checks: placement after the last verdict line, margin text, a rebuild never duplicates, scan/appended-section/main-upgrade guards, the fallback stays bare), the existing off-spec pins hold (182 + 140 + 142 checks), suite 294 specs, luacheck 0/0, verify-shipped COPY 5 / PATCH 11, PR CI green at the merged head.
+
+### Fixed
+
+- **Spirit calibration no longer trusts its first measurement forever (owner-found, PR #393).** A stored calibration record priced Spirit for the rest of the level even as gear moved on: it survived later MP5 changes, although MP5 identity is one of the guard conditions that made the measurement trustworthy in the first place, and a mistimed first capture could never be corrected except by a manual `/mp cal` run most players will never know exists. The record now refreshes itself. An equipment change that moves your MP5 clears the record — announced in chat ("Spirit calibration reopened: MP5 changed (2 -> 4); measuring again") — and the passive collector measures again under current conditions; baselines keep collecting while a record stands, and a fresh qualifying measurement that disagrees with the stored slope by more than 0.01 mana/s per Spirit replaces it, printing the calibrated-automatically line again so a replacement is never silent. A measurement that agrees within tolerance leaves the record untouched. The first live automatic calibration (the owner's druid, Dec 21: casting slope 0.0000 at L25 — a true zero for that build; its base slope moved at 0.1250 in the same capture) stands under the new policy: the next qualifying pair confirms it rather than replacing it. Verification: new `tests/spirit_cal_refresh_spec.lua` (28 checks: MP5 reopen and refill, drift replacement, within-tolerance stand, legacy record reopen, first fill unchanged), suite 294 specs, luacheck 0/0, verify-shipped COPY 5 / PATCH 11, PR CI green at the merged head.
+
 ## [0.4.31] - 2026-12-21
 
 ### Added
