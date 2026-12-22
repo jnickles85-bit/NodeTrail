@@ -1,0 +1,175 @@
+-- physical_enhancement_int_spec.lua — Enhancement Shaman Intellect scaling:
+-- Mental Dexterity (Intellect -> Attack Power 33/66/100%) and Mental
+-- Quickness (Intellect -> spell damage/healing 15/30%) are live 1.60.1
+-- conversions (tooltips verified Dec 22, 2026, shaman-reference.md audit),
+-- so the Physical model must PRICE Intellect, SpellPower and SpellDamage
+-- for the enhancement profile instead of naming them unmeasured
+-- (owner-ruled Dec 22, 2026: both fixes scoped together, Option 1 K).
+--
+-- The rates are baked at max rank (apPerInt = 1.0 at 3/3, spPerInt = 0.30
+-- at 2/2), the same assumption Weights.lua and marksmanship's Careful Aim
+-- carry, because the comparator sees no talents. Ancestral Knowledge's
+-- +10% Intellect is NOT grossed up (house convention for %-stat talents;
+-- a known ~10% undercount on Int deltas for AK builds). The Mental
+-- Quickness healing leg is NOT priced, and the school words (NaturePower,
+-- FirePower, FrostPower) stay unmeasured-named for v1 -- pricing them
+-- would need school shares invented on top of spellK.
+--
+-- spellK = 0.10 DPS per effective spell-power point and ENH_SPELL_BASE
+-- are a DECLARED low-end rotation sketch (Earth Shock on cooldown + one
+-- Lightning Bolt per ~20 s), stamped declared/unverified, perturbed
+-- +/-20% in the band. The spell component is FULL (base + totals SP):
+-- the margin denominator M(eq) must carry the baseline spell DPS or
+-- every spell margin inflates (section D pins the arithmetic).
+--
+-- Run from the repo root:  lua5.1 tests/physical_enhancement_int_spec.lua
+
+local here = (arg and arg[0] or "tests/physical_enhancement_int_spec.lua")
+  :match("^(.*)[/\\][^/\\]*$") or "."
+local root = here:gsub("[/\\]tests$", "")
+if root == "tests" then root = "." end
+local TOUCH = root .. "/MightiePack/Modules/Touchstone/"
+
+local failed, checks = 0, 0
+local function check(cond, msg)
+  checks = checks + 1
+  if not cond then
+    failed = failed + 1
+    io.stderr:write("FAIL: " .. tostring(msg) .. "\n")
+  end
+end
+
+_G.UnitLevel = function() return 60 end
+assert(loadfile(TOUCH .. "Constants.lua"))()
+assert(loadfile(TOUCH .. "Weights.lua"))()
+assert(loadfile(TOUCH .. "ChestAdvisor/StatOrders.lua"))()
+local V = assert(loadfile(TOUCH .. "ChestAdvisor/Verdict.lua"))()
+_G.Verdict = V
+_G.Arbitration = assert(loadfile(TOUCH .. "ChestAdvisor/Arbitration.lua"))()
+
+local pkg = {}
+local P = assert(loadfile(root .. "/MightiePack/Modules/Models/Physical.lua"))("MightiePack", pkg)
+check(type(P) == "table" and type(P.judge) == "function", "setup: Physical model loads")
+
+local ENH = { class = "SHAMAN", weightsKey = "enhancement", context = "dungeon", level = 60 }
+local UNMEAS = { unmeasured = true }
+
+local function enhTotals(sp)
+  return {
+    level = 60, pool = 0, regenCasting = 0, crit = 5.0, bonusHealing = 0, bonusDamage = 0,
+    haste = 0,
+    stats = { Strength = 200, Agility = 150, Stamina = 250, Intellect = 180,
+      Spirit = 90, Armor = 3800 },
+    physical = { attackPower = 800, weaponDps = 40, crit = 20, hit = 6,
+      expertise = 0, haste = 0, level = 60, spellPower = sp },
+  }
+end
+
+local profEnh = P.SPEC_PROFILES.SHAMAN.enhancement
+local profMM = P.SPEC_PROFILES.HUNTER.marksmanship
+local profRet = P.SPEC_PROFILES.PALADIN.ret
+local profArms = P.SPEC_PROFILES.WARRIOR.arms
+
+-- ── A. Profile shape ────────────────────────────────────────────────────
+check(profEnh.apPerInt == 1.0, "A1. enhancement carries apPerInt = 1.0 (3/3 Mental Dexterity)")
+check(profEnh.spPerInt == 0.30, "A2. enhancement carries spPerInt = 0.30 (2/2 Mental Quickness)")
+check(profEnh.spellK == 0.10, "A3. enhancement carries spellK = 0.10 (declared low-end sketch K)")
+check(profRet.apPerInt == nil and profRet.spellK == nil,
+  "A4. ret carries neither (Champion of the Light is Int->spell damage, not AP; no Physical spellK)")
+check(profArms.apPerInt == nil and profArms.spellK == nil, "A5. arms carries neither")
+check(profMM.spellK == nil, "A6. marksmanship carries no spellK (Careful Aim is AP-only)")
+
+-- ── B. Word classification ──────────────────────────────────────────────
+check(P.wordClass("Intellect", profEnh, UNMEAS) == "priced", "B1. Intellect is priced for enhancement")
+check(P.wordClass("SpellPower", profEnh, UNMEAS) == "priced", "B2. SpellPower is priced for enhancement")
+check(P.wordClass("SpellDamage", profEnh, UNMEAS) == "priced", "B3. SpellDamage is priced for enhancement")
+check(P.wordClass("NaturePower", profEnh, UNMEAS) == "unmeasured",
+  "B4. NaturePower stays unmeasured-named for enhancement (v1: no invented school shares)")
+check(P.wordClass("FirePower", profEnh, UNMEAS) == "unmeasured", "B5. FirePower stays unmeasured-named")
+check(P.wordClass("FrostPower", profEnh, UNMEAS) == "unmeasured", "B6. FrostPower stays unmeasured-named")
+check(P.wordClass("SpellPower", profArms, UNMEAS) == "unmeasured", "B7. SpellPower stays unmeasured for arms")
+check(P.wordClass("SpellPower", profMM, UNMEAS) == "unmeasured", "B8. SpellPower stays unmeasured for marksmanship")
+check(P.wordClass("Intellect", profRet, UNMEAS) == "unmeasured", "B9. Intellect stays unmeasured for ret")
+
+-- ── C. enhSpellBase tiers ───────────────────────────────────────────────
+local function esb(lvl)
+  if type(P.enhSpellBase) ~= "function" then return nil end
+  return P.enhSpellBase(lvl)
+end
+check(esb(60) == 50, "C1. enhSpellBase(60) = 50 (declared low end)")
+check(esb(50) == 45, "C2. enhSpellBase(50) = 45")
+check(esb(3) == 0, "C3. enhSpellBase(3) = 0 (no shock yet)")
+
+-- ── D. Denominator: the spell component is FULL, not delta-only ─────────
+-- Totals: melee base = 40 + 800/14 = 97.142857; spell eq = 50 + 100 x 0.10
+-- = 60; full eq base = 157.142857. A +30 SP pair moves the spell component
+-- by 30 x 0.10 = 3.0, so the margin must be 3 / 157.142857 = 0.0190909.
+-- A delta-only term over a melee-only denominator would read 3 / 97.14 =
+-- 0.0309 -- D1's exact value is what proves the denominator is whole.
+do
+  local th = enhTotals(100)
+  local okS, resS = pcall(P.judge, { SpellPower = 30 }, {}, ENH, th, UNMEAS)
+  check(okS and resS ~= nil and math.abs(resS.margin - 3 / 157.142857142857) < 1e-9,
+    "D1. +30 SpellPower margin is 3/full-base (got " .. tostring(okS and resS and resS.margin) .. ")")
+  local ok0, res0 = pcall(P.judge, { SpellPower = 30 }, {}, ENH, enhTotals(0), UNMEAS)
+  check(ok0 and res0 ~= nil and math.abs(res0.margin - 3 / 147.142857142857) < 1e-9,
+    "D2. at 0 SP totals the denominator is melee + spell base only (got "
+    .. tostring(ok0 and res0 and res0.margin) .. ")")
+  check(okS and resS ~= nil and resS.bandSource == "enhancement spell K -20%",
+    "D3. the band's worst perturbation on a spell pair is the spell K +/-20% leg (got "
+    .. tostring(okS and resS and resS.bandSource) .. ")")
+end
+
+-- ── E. Mental Dexterity + Mental Quickness together on one Int move ─────
+-- +30 Int = +30 AP (MD) and +9 effective SP (MQ): the margin must equal
+-- the same pair spelled out as {AttackPower = 30, SpellPower = 9}.
+do
+  local th = enhTotals(100)
+  local okI, resI = pcall(P.judge, { Intellect = 30 }, {}, ENH, th, UNMEAS)
+  local okC, resC = pcall(P.judge, { AttackPower = 30, SpellPower = 9 }, {}, ENH, th, UNMEAS)
+  check(okI and resI ~= nil and resI.margin > 0, "E1. +30 Intellect alone is judged and positive")
+  check(okI and okC and resI ~= nil and resC ~= nil
+    and math.abs(resI.margin - resC.margin) < 1e-9,
+    "E2. +30 Intellect margins exactly +30 AP and +9 SP combined (1 Int = 1 AP + 0.3 SP)")
+  local okA, resA = pcall(P.judge, { AttackPower = 30 }, {}, ENH, th, UNMEAS)
+  check(okI and okA and resI ~= nil and resA ~= nil and resI.margin > resA.margin,
+    "E3. +30 Intellect beats +30 AttackPower alone (the MQ leg adds on top of MD)")
+  local okL, resL = pcall(P.judge, {}, { Intellect = 30 }, ENH, th, UNMEAS)
+  check(okL and resL ~= nil and resL.margin < 0, "E4. losing 30 Intellect is judged and negative")
+end
+
+-- ── F. Authority-mode tails ─────────────────────────────────────────────
+do
+  local th = enhTotals(100)
+  local okN, resN = pcall(P.judge, { NaturePower = 30, Strength = 10 }, {}, ENH, th, UNMEAS)
+  local ign = {}
+  if okN and resN and type(resN.ignored) == "table" then
+    for _, w in ipairs(resN.ignored) do ign[w] = true end
+  end
+  check(okN and resN ~= nil and ign.NaturePower == true,
+    "F1. a NaturePower move is still named on the tail for enhancement")
+  local okI, resI = pcall(P.judge, { Intellect = 10, Armor = 37 }, {}, ENH, th, UNMEAS)
+  local ignI = {}
+  if okI and resI and type(resI.ignored) == "table" then
+    for _, w in ipairs(resI.ignored) do ignI[w] = true end
+  end
+  check(okI and resI ~= nil and ignI.Intellect == nil and ignI.Armor == true,
+    "F2. Intellect leaves the tail for enhancement; Armor stays named")
+end
+
+-- ── G. Other profiles unchanged (4-arg path still refuses) ──────────────
+do
+  local th = enhTotals(100)
+  local RET = { class = "PALADIN", weightsKey = "ret", context = "dungeon", level = 60 }
+  local okR, resR, _, causeR = pcall(P.judge, { Intellect = 30 }, {}, RET, th)
+  check(okR and resR == nil and causeR == "moves_unpriced",
+    "G1. ret still refuses an Intellect-only pair on the 4-arg path (got "
+    .. tostring(okR and causeR) .. ")")
+  local okP, resP, _, causeP = pcall(P.judge, { SpellPower = 30 }, {}, ENH, th)
+  check(okP and resP ~= nil,
+    "G2. enhancement judges a SpellPower-only pair even on the 4-arg path (got "
+    .. tostring(okP and causeP) .. ")")
+end
+
+io.stdout:write(string.format("physical_enhancement_int_spec: %d checks, %d failed\n", checks, failed))
+os.exit(failed == 0 and 0 or 1)

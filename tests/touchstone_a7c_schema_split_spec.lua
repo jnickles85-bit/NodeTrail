@@ -181,6 +181,14 @@ check(SRC:sub(commentStart, commentStart + 1600):find("left folded", 1, true) ~=
 local SNAP = assert(loadfile(root .. "/tests/fixtures/touchstone_weights_at_17298ce.lua"))()
 local snapKeys, snapTables, liveTables = 0, {}, {}
 local DIRECTIONAL_BLC = { ["PALADIN.tank"] = true, ["WARRIOR.tank"] = true }
+-- Deliberate post-snapshot moves, each with its own ruling -- AC3 asserts
+-- the MOVED value for these keys and the snapshot value for everything
+-- else, so a deliberate reprice does not falsify the snapshot and an
+-- accidental one still fails by name:
+--   SHAMAN.melee INT 0.12 -> 0.40 (Dec 22, 2026, the owner's word): the
+--   0.12 was derived from a borrowed 0.30 rate; the live Mental Dexterity
+--   tooltip publishes 100% of Intellect to Attack Power (1.00 x AP 0.4).
+local MOVED_SINCE_SNAPSHOT = { ["SHAMAN.melee"] = { INT = 0.40 } }
 for cls, bySpec in pairs(SNAP) do
   for spec, old in pairs(bySpec) do
     snapKeys = snapKeys + 1
@@ -192,7 +200,9 @@ for cls, bySpec in pairs(SNAP) do
         liveTables[#liveTables + 1] = live
       end
       for k, v in pairs(old) do
-        check(live[k] == v, ("AC3: %s.%s %s stayed %s (got %s)"):format(cls, spec, k, tostring(v), tostring(live[k])))
+        local moved = MOVED_SINCE_SNAPSHOT[cls .. "." .. spec]
+        local want = (moved and moved[k]) or v
+        check(live[k] == want, ("AC3: %s.%s %s stayed %s (got %s)"):format(cls, spec, k, tostring(want), tostring(live[k])))
       end
       check(type(live.BARM) == "number" and live.BARM == live.ARMOR,
         ("AC3: %s.%s BARM == ARMOR"):format(cls, spec))

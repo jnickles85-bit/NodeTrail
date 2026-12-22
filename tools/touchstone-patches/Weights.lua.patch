@@ -54,6 +54,17 @@
 # (BLC = true on the two tank tables), the header/bucket/STILL-DROPPED notes
 # are corrected, and the 26 pre-split values are untouched. The split is
 # provable inert: nothing re-priced.
+#
+# ⚠ AND IT CARRIES THE ENHANCEMENT INTELLECT CORRECTION (Dec 22, 2026, the
+# owner's word). SHAMAN.melee only: INT 0.12 -> 0.40. The 0.12 was derived
+# from a borrowed 0.30 rate under a "no percentage is published" note; the
+# live 1.60.1 Mental Dexterity tooltip (verified in the Dec 22, 2026
+# shaman-reference.md audit) publishes 100% of Intellect to Attack Power,
+# so the leg is 1.00 x this table's own attackPower 0.4 = 0.40. The stale
+# derivation comment is rewritten in the same hunk, and the SPI placeholder
+# comment is corrected to stand alone (its value, 0.06, does not move).
+# SPOW deliberately stays 0 on this table: repricing it is a separate
+# weights pass; the Mental Quickness leg is priced in the Physical model.
 --- a/MightiePack/Modules/Touchstone/Weights.lua
 +++ b/MightiePack/Modules/Touchstone/Weights.lua
 @@ -15,7 +15,8 @@
@@ -455,6 +466,63 @@
  		},
  	},
  	-- ── SHAMAN ──────────────────────────────────────────────────────────────
+@@ -967,30 +1153,35 @@
+ 			-- Increases your spell damage and healing by a percentage of your
+ 			-- Intellect"; "Ancestral Knowledge: Now increases Intellect instead
+ 			-- of maximum Mana".
+-			-- NO PERCENTAGE IS PUBLISHED for either talent, so the RATE is
+-			-- borrowed and declared as borrowed: 0.30, the only Intellect to
+-			-- damage rate the review records (Champion of the Light's smaller
+-			-- reading, quoted on PALADIN.melee).
++			-- THE RATES ARE NOW PUBLISHED (Dec 22, 2026: the live 1.60.1
++			-- tooltips, verified in the shaman-reference.md audit): Mental
++			-- Dexterity "Increases your Attack Power by an amount equal to
++			-- 100% of your Intellect" (33/66/100 by rank); Mental Quickness
++			-- "Increases your spell damage and healing by up to 30% of your
++			-- Intellect" (15/30). This replaces the earlier borrowed 0.30
++			-- rate ("no percentage is published"), which produced 0.12.
+ 			-- THE DERIVATION, from THIS table's own cited pack
+-			-- (presets['shaman-enhancement'].dps): 0.30 x attackPower 0.4 = 0.12
+-			-- for the Mental Dexterity leg. The Mental Quickness leg converts to
+-			-- spell damage, which this table prices at SPOW 0 because
+-			-- shaman-enhancement.dps carries no spellPower term, so on THIS table
+-			-- that leg adds 0.30 x 0 = 0. The second leg is the reason 0.12 is a
+-			-- FLOOR and not a measurement, and re-pricing SPOW is outside this
+-			-- card by its own instruction.
+-			-- A NOTE ON AN EARLIER CUT (branch wt/t_04e0b9c5, never merged): it
+-			-- reached the same 0.12 by multiplying 0.30 by the PALADIN table's
+-			-- attackPower 0.3 and by a SPOW 0.10 it also moved. The number is the
+-			-- same; the arithmetic was a cross-table transcription and is
+-			-- corrected here, not copied.
+-			INT   = 0.12,
++			-- (presets['shaman-enhancement'].dps): 1.00 x attackPower 0.4 =
++			-- 0.40 for the Mental Dexterity leg at 3/3. The Mental Quickness
++			-- leg converts to spell damage, which this table prices at SPOW 0
++			-- because shaman-enhancement.dps carries no spellPower term, so
++			-- on THIS table that leg adds 0.30 x 0 = 0; the model's spell
++			-- component (Physical.lua, spellK) is where that leg is priced.
++			-- Re-pricing SPOW on this table is a separate weights pass,
++			-- deliberately not folded in here (the owner's word, Dec 22,
++			-- 2026). Ancestral Knowledge's +10% Intellect is not grossed up:
++			-- deltas price at face value (house convention for %-stat
++			-- talents), a known ~10% undercount for AK builds.
++			INT   = 0.40,
+ 			-- card DD-4 (t_721a287c): THE QUOTE: "Improved Stormstrike allows
+ 			-- Enhancement Shamans to regenerate Mana from Spirit". No ratio is
+-			-- published. 0.06 is a PLACEHOLDER and is declared as one: half this
+-			-- table's own Intellect 0.12, the same one-to-two relation the hunter
+-			-- table uses (PALADIN.melee is not a model here, because a Ret
+-			-- paladin has no Spirit conversion at all).
++			-- published. 0.06 is a PLACEHOLDER and is declared as one: it was
++			-- set as half this table's then-Intellect 0.12 (the same one-to-two
++			-- relation the hunter table uses; PALADIN.melee is not a model
++			-- here, because a Ret paladin has no Spirit conversion at all).
++			-- The value STANDS at 0.06 after the Dec 22, 2026 Intellect
++			-- correction above -- it is a standalone placeholder now, not a
++			-- fraction of Intellect, and re-deriving it was not in that card.
+ 			-- Both numbers are placeholders, so the ratio between them is a
+ 			-- convention and not a measurement. What the value buys is that Spirit
+ 			-- stays below every other weighted key on this table and so cannot
 @@ -997,7 +1183,9 @@
  			-- decide a pair by itself.
  			SPI   = 0.06,
