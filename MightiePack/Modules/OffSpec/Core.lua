@@ -5,10 +5,11 @@
 -- (stored in ChestAdvisorDB.offSpec, default nil/off). When hovering an
 -- item that is NOT an upgrade for your active Main spec, Touchstone's own
 -- link-generic judge (ChestAdvisor._judgeQuestReward) evaluates it against
--- your Off-spec and appends a clear callout line:
+-- your Off-spec; an off-spec UPGRADE (the only verdict that surfaces — S4)
+-- earns a callout line directly under the main verdict, carrying the
+-- judge's own reason (its margin phrase):
 --
---   Off-spec upgrade (Holy): ...
---   Off-spec trade-off (Protection (Balanced)): ...
+--   Off-spec upgrade (Feral (Cat)) — physical +6.2% · band ±1.0%
 --
 -- Guardrails (Forever / Midnight client):
 --   1. ZERO DUPLICATED VERDICT MATH: reuses ChestAdvisor.specsFor,
@@ -306,8 +307,8 @@ end
 --- Returns nil when off-spec is unset, Touchstone is off, the off-spec
 --- matches the active main spec, the link is non-gear/secret, or the
 --- item is already a Main-spec UPGRADE.
---- Otherwise, when off-spec verdict is UPGRADE or TRADE_OFF, returns:
----   { verdict, reason, specName, specKey, mainVerdict, line }
+--- Otherwise, when the off-spec verdict is UPGRADE, returns:
+---   { verdict, reason, specName, specKey, mainVerdict, line, tooltipLine }
 function OS.EvaluateLink(link)
   if OS._evaluating then return nil end
   if type(link) ~= "string" or safeIsSecret(link) or link == "" then return nil end
@@ -426,6 +427,16 @@ function OS.EvaluateLink(link)
     end
 
     local line = LINE_PREFIX .. "upgrade (" .. tostring(entry.name) .. ")"
+    -- The tooltip surface's fuller line (owner ruling, Dec 22 2026): the
+    -- same callout carrying the judge's reason — its margin phrase — so a
+    -- player deciding whether to keep an item for the off-spec sees the
+    -- size of the win, not just the word. `line` stays bare: the loot-roll
+    -- and quest-reward pills and the post-call fallback render it exactly
+    -- as they always have.
+    local tooltipLine = line
+    if type(offReason) == "string" and offReason ~= "" then
+      tooltipLine = line .. " — " .. offReason
+    end
     return {
       verdict = offVerdict,
       reason = offReason,
@@ -433,6 +444,7 @@ function OS.EvaluateLink(link)
       specKey = entry.key,
       mainVerdict = okM and mainVerdict or nil,
       line = line,
+      tooltipLine = tooltipLine,
     }
   end)
   OS._evaluating = false
@@ -513,15 +525,110 @@ function OS._onTooltipItem(tip, data)
   end
 end
 
+-- The pre-call's line-data mark, the sibling of Touchstone's own
+-- TOOLTIP_UI.LINE_MARK: how a rebuilt tooltip's data list recognises the
+-- line this module put there (see OS._onTooltipItemPreCall).
+local OS_LINE_MARK = "__mightiePackOffSpec"
+
+-- A colour object for the client's line-data model, the shape the vendored
+-- pre-call builds: CreateColor when the client has it, else the one method
+-- the render path calls.
+local function dataLineColour(r, g, b)
+  local cc = rawget(_G, "CreateColor")
+  if type(cc) == "function" then
+    local ok, colour = pcall(cc, r, g, b)
+    if ok and type(colour) == "table" then return colour end
+  end
+  return { GetRGB = function() return r, g, b end }
+end
+
+-- Touchstone's line-data mark, read from the table the vendored module
+-- publishes (ChestAdvisor._tooltipUI.LINE_MARK) so the two cannot drift;
+-- the literal is only a fallback for a build that does not publish it.
+local function touchstoneLineMark()
+  local ca = rawget(_G, "ChestAdvisor")
+  local ui = type(ca) == "table" and ca._tooltipUI or nil
+  if type(ui) == "table" and type(ui.LINE_MARK) == "string" and ui.LINE_MARK ~= "" then
+    return ui.LINE_MARK
+  end
+  return "__touchstoneVerdict"
+end
+
+--- The pre-call (owner ruling, Dec 22 2026): the off-spec line belongs
+--- directly under Touchstone's verdict, inside the item's own line list.
+--- The post-call above appends at the very end of the rendered tooltip,
+--- where the line landed under other addons' blocks (MasterCraft's table,
+--- in the owner's screenshot). Mirrors the vendored pre-call's discipline:
+--- the item's own (primary) data only, rebuild-safe (a cached data table
+--- is reused on TOOLTIP_DATA_UPDATE, so our marked tail is stripped and
+--- rebuilt, never duplicated), and never returns true (a pre-call that
+--- returns true terminates the tooltip).
+function OS._onTooltipItemPreCall(tip, data)
+  if OS._evaluating then return end
+  if isScanTooltip(tip) then return end
+  if type(data) ~= "table" or type(data.lines) ~= "table" then return end
+  if type(tip) == "table" and type(tip.GetPrimaryTooltipData) == "function" then
+    local ok, primary = pcall(tip.GetPrimaryTooltipData, tip)
+    if ok and primary ~= nil and primary ~= data then return end
+  end
+  local lines = data.lines
+  while #lines > 0 and type(lines[#lines]) == "table" and lines[#lines][OS_LINE_MARK] do
+    lines[#lines] = nil
+  end
+  for i = 1, #lines do
+    local ld = lines[i]
+    if type(ld) == "table" and ld[OS_LINE_MARK] then return end
+  end
+  local link = extractTooltipLink(tip, data)
+  if link == nil then return end
+  local res = OS.EvaluateLink(link)
+  if type(res) ~= "table" then return end
+  local text = (type(res.tooltipLine) == "string" and res.tooltipLine) or res.line
+  if type(text) ~= "string" then return end
+  -- Directly under the verdict: after the LAST line carrying Touchstone's
+  -- mark (the verdict headline and its detail lines). No marked line —
+  -- the main verdict was suppressed, or Touchstone is inert — the line
+  -- goes at the end of the item's own list, still above every block a
+  -- post-call appends.
+  local mark = touchstoneLineMark()
+  local at = #lines
+  for i = 1, #lines do
+    local ld = lines[i]
+    if type(ld) == "table" and ld[mark] then at = i end
+  end
+  local r, g, b = offSpecRGB(res.verdict == "UPGRADE")
+  table.insert(lines, at + 1, {
+    leftText = text,
+    leftColor = dataLineColour(r, g, b),
+    wrapText = true,
+    [OS_LINE_MARK] = true,
+  })
+end
+
 function OS.InstallTooltipHook()
   if OS._hooked then return true end
   local proc = rawget(_G, "TooltipDataProcessor")
   local enum = rawget(_G, "Enum")
   local dataType = type(enum) == "table" and type(enum.TooltipDataType) == "table"
     and enum.TooltipDataType.Item or nil
-  if type(proc) == "table" and dataType ~= nil and type(proc.AddTooltipPostCall) == "function" then
-    local ok = pcall(proc.AddTooltipPostCall, dataType, OS._onTooltipItem)
-    if ok then
+  if type(proc) == "table" and dataType ~= nil then
+    local installed = false
+    if type(proc.AddTooltipPreCall) == "function" then
+      -- The pre-call places the line; the post-call stays registered as
+      -- the fallback for surfaces the pre-call cannot reach. The two can
+      -- never print the line twice: _onTooltipItem reads the rendered
+      -- lines first, and the pre-call's line carries the same
+      -- "Off-spec " lead it looks for.
+      if pcall(proc.AddTooltipPreCall, dataType, OS._onTooltipItemPreCall) then
+        installed = true
+      end
+    end
+    if type(proc.AddTooltipPostCall) == "function" then
+      if pcall(proc.AddTooltipPostCall, dataType, OS._onTooltipItem) then
+        installed = true
+      end
+    end
+    if installed then
       OS._hooked = true
       return true
     end
