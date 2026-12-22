@@ -301,11 +301,14 @@ if type(Healer.prepareScorer) == "function" then
       eq   = { Healing = 42, Intellect = 20, Spirit = 18, MP5 = 10, Crit = 14 },
     },
     {
-      name = "Healer Resto Druid leveling (no spiritSlope, no Spirit move)",
+      -- Bloom ruling (Dec 22, 2026): resto druid Spirit is priced by the
+      -- Bloom leg even with no measured regen slope, so pricedWords.Spirit
+      -- is true here (this case's pair itself moves no Spirit).
+      name = "Healer Resto Druid leveling (no spiritSlope, Bloom-priced Spirit)",
       spec = { class = "DRUID", weightsKey = "resto", level = 60 },
       totals = healerTotals(60, { spiritSlope = nil }),
       mode = nil,
-      expectSpirit = false,
+      expectSpirit = true,
       cand = { Healing = 36, MP5 = 10, Intellect = 16 },
       eq   = { Healing = 22, Haste = 10, Crit = 14 },
     },
