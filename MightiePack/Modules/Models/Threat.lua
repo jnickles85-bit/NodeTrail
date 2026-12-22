@@ -970,6 +970,11 @@ local WARRIOR_PRICED_ORDER = {
   "Strength", "Agility", "AttackPower", "Hit", "Crit", "Expertise", "Block",
 }
 
+-- BonusArmor is declared zero on threat (Threat) only: Bonus Armor is
+-- priced on survivability (Tank, 1:1 as Armor — mechanically identical in
+-- mitigation), unmeasured on DPS (Physical), zero on threat (Threat). One
+-- stat, three axes, no conversion invented: no approved source publishes a
+-- Bonus Armor rate (Warrior dossier gap G-01; owner's ruling, Dec 22, 2026).
 local WARRIOR_ZERO_WORDS = {
   Stamina = true, Armor = true, BonusArmor = true,
   Intellect = true, Spirit = true, MP5 = true, HP5 = true,

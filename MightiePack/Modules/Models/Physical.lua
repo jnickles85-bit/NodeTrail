@@ -302,6 +302,12 @@ local RET_SP_WORDS = {
 -- silent survival words), SpellPower, SpellDamage, Healing and ExpertiseRating
 -- (today refused) move into the named class.
 -- Canonical order below is also the print order of the authority's tail.
+-- BonusArmor sits in this list as unmeasured on DPS (Physical): Bonus Armor
+-- is priced on survivability (Tank, 1:1 as Armor — mechanically identical
+-- in mitigation), unmeasured on DPS (Physical), zero on threat (Threat).
+-- One stat, three axes, no conversion invented: no approved source
+-- publishes a Bonus Armor rate (Warrior dossier gap G-01; owner's ruling,
+-- Dec 22, 2026).
 P.UNMEASURED_ORDER = {
   "Intellect", "Spirit", "Stamina", "Armor",
   "Block", "BlockChance", "BonusArmor", "Defense", "Dodge", "Parry",
