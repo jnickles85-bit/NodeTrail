@@ -8,6 +8,11 @@ SC.MIN_DELTA_SPIRIT = 5
 SC.MAX_SLOPE = 2.0
 SC.MAX_BASELINES = 4
 SC.RESEED_DEBOUNCE = 0.5
+-- Refresh policy (owner ruling, Dec 22 2026): a fresh qualifying pair whose
+-- casting slope disagrees with the stored record by more than this replaces
+-- the record. Two honest measurements of the same build agree well inside
+-- it; a bigger gap means the measured world moved.
+SC.DRIFT_TOLERANCE = 0.01
 
 if type(pkg) == "table" then
   pkg.Models = pkg.Models or {}
@@ -493,10 +498,8 @@ end
 
 local function recordBaseline(p)
   if not isCleanBaseline(p) then return false end
-  if SC.GetSlope(p.level, p.talents) ~= nil then
-    clearBaselines()
-    return false
-  end
+  -- Baselines keep collecting while a record stands: the refresh policy
+  -- pairs fresh swaps against them to detect drift (OnEquipmentChanged).
   if SC._baselineLevel ~= p.level or SC._baselineTalents ~= p.talents then
     clearBaselines()
     SC._baselineLevel = p.level
@@ -525,10 +528,6 @@ function SC.SeedPassive()
   if inCombat() then return false end
   local p = SC.ReadPoint()
   if not isCleanBaseline(p) then return false end
-  if SC.GetSlope(p.level, p.talents) ~= nil then
-    clearBaselines()
-    return false
-  end
   return recordBaseline(p)
 end
 
@@ -594,8 +593,28 @@ function SC.OnEquipmentChanged()
     return false
   end
 
-  if SC.GetSlope(p2.level, p2.talents) ~= nil then return false end
   if not isCleanBaseline(p2) then return false end
+
+  -- Refresh policy (owner ruling, Dec 22 2026): a stored record describes
+  -- the MP5 it was measured under, and MP5 identity is a guard condition of
+  -- the measurement itself — so when the player's current MP5 no longer
+  -- matches the record's, the record is stale. Clear it and measure again
+  -- under current conditions; the slot refills through the passive path
+  -- below. A legacy record with no MP5 stored reopens the same way, once.
+  local rec = SC.GetRecord(p2.level, p2.talents)
+  if rec ~= nil then
+    local liveMp5 = num(p2.mp5) and p2.mp5 or 0
+    local storedMp5 = rec.mp5
+    if not num(storedMp5) or storedMp5 ~= liveMp5 then
+      local d = db()
+      d.spiritCal = nil
+      rec = nil
+      SC.InvalidateJudgements()
+      say(string.format("Spirit calibration reopened: MP5 changed (%s -> %d); measuring again.",
+        num(storedMp5) and tostring(math.floor(storedMp5 + 0.5)) or "unknown",
+        math.floor(liveMp5 + 0.5)))
+    end
+  end
 
   local key = tostring(p2.auraHash or "")
   local basePt = SC._baselines[key]
@@ -605,13 +624,20 @@ function SC.OnEquipmentChanged()
   if basePt ~= nil then
     local slope = SC.ComputeSlope(basePt, p2)
     if slope ~= nil then
-      local saved = SC.Store(slope, buildCalMeta(basePt, p2, "passive"))
-      if saved then
-        clearBaselines()
-        SC.InvalidateJudgements()
-        say(string.format("Spirit casting regen calibrated automatically: %.4f mana/s per Spirit at L%d.",
-          slope, p2.level))
-        return true
+      -- First fill (no record standing) always stores. With a record
+      -- standing, only a material drift replaces it: two honest
+      -- measurements of the same build agree within DRIFT_TOLERANCE, so a
+      -- bigger gap means the world the record describes has moved — new
+      -- gear state, or a mistimed first capture — and the fresh pair wins.
+      if rec == nil or math.abs(slope - rec.slope) > SC.DRIFT_TOLERANCE then
+        local saved = SC.Store(slope, buildCalMeta(basePt, p2, "passive"))
+        if saved then
+          clearBaselines()
+          SC.InvalidateJudgements()
+          say(string.format("Spirit casting regen calibrated automatically: %.4f mana/s per Spirit at L%d.",
+            slope, p2.level))
+          return true
+        end
       end
     end
   end
