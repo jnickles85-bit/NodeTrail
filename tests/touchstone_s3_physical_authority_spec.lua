@@ -551,7 +551,7 @@ do
   local known = knownWords()
   check(#known == 54, "B. Verdict.KNOWN is the 54-word list (got " .. #known .. ")")
   local expect = {
-    arms = { 7, 43 }, fury = { 7, 43 }, ret = { 7, 43 }, enhancement = { 7, 43 },
+    arms = { 7, 43 }, fury = { 7, 43 }, ret = { 7, 43 }, enhancement = { 10, 40 },
     feral_cat = { 8, 42 },
     assassination = { 7, 43 }, combat = { 7, 43 }, subtlety = { 7, 43 },
     beast_mastery = { 7, 43 }, marksmanship = { 8, 42 }, survival = { 7, 43 },
@@ -585,14 +585,23 @@ end
 -- 4827cc4 snapshot (marksmanship x { Intellect = 10 } x 3 contexts — refused
 -- moves_unpriced there, judged UPGRADE on attack power now); the evaluate
 -- and weapon snapshots are unchanged.
+-- J4 + E re-measured Dec 22, 2026 for the Enhancement Intellect scaling
+-- build (Mental Dexterity / Mental Quickness, owner's word): the diff
+-- against the Dec 20 pins was dumped and read cell by cell — J4 differs
+-- in 26 cells, ALL of them SHAMAN enhancement rows (Intellect and
+-- SpellPower cells move from refused to judged; every other enhancement
+-- margin rescales on the fuller denominator that now carries the spell
+-- component's baseline); E differs in 12 cells, ALL in the enhancement
+-- block (fixtures 11, 12, 16, 24 x 3 contexts). No other profile's cell
+-- moved in either grid. The weapon snapshot is unchanged.
 local GRID_WORDS = {
   { Strength = 20 }, { Agility = 20 }, { AttackPower = 20 }, { Crit = 14 }, { Hit = 10 }, { Haste = 10 },
   { Expertise = 1 }, { Stamina = 15 }, { Armor = 126 }, { Intellect = 10 }, { SpellPower = 10 },
   { ExpertiseRating = 10 }, { WeaponSkill = 5 }, { WeaponDps = 5 }, { WeaponSpeed = 2.4 }, { Xyz = 5 },
   { Strength = 20, Stamina = 5 }, { Strength = 20, Crit = 14 }, { Crit = 14, Hit = 10 }, { Armor = 246 },
 }
-local J4_LEN, J4_HASH = 63234, 653883860
-local E_LEN, E_HASH = 134977, 1492006441
+local J4_LEN, J4_HASH = 63111, 986361504
+local E_LEN, E_HASH = 134807, 640777276
 local W_LEN, W_HASH = 1569, 839192443
 local WEAPON_FIXTURES = {
   { label = "W1 2H dps swap (Slow vs Old)",
@@ -1162,7 +1171,7 @@ do
     { "WARRIOR", "arms", "NOT_UPGRADE", "net loss (physical DPS -2.4%) (Feral AP not measured for physical DPS)" },
     { "WARRIOR", "fury", "NOT_UPGRADE", "net loss (physical DPS -2.4%) (Feral AP not measured for physical DPS)" },
     { "PALADIN", "ret", "NOT_UPGRADE", "net loss (physical DPS -2.4%) (Feral AP not measured for physical DPS)" },
-    { "SHAMAN", "enhancement", "NOT_UPGRADE", "net loss (physical DPS -2.4%) (Feral AP not measured for physical DPS)" },
+    { "SHAMAN", "enhancement", "NOT_UPGRADE", "net loss (physical DPS -1.5%) (Feral AP not measured for physical DPS)" },
     { "DRUID", "feral_cat", "NOT_UPGRADE", "about even (physical DPS +0.0% · band ±0.0%)" },
     { "ROGUE", "assassination", "NOT_UPGRADE", "net loss (physical DPS -1.2%) (Feral AP not measured for physical DPS)" },
     { "ROGUE", "combat", "NOT_UPGRADE", "net loss (physical DPS -1.2%) (Feral AP not measured for physical DPS)" },
