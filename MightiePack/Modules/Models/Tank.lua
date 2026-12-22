@@ -142,6 +142,12 @@ end
 
 -- BonusArmor is flat armour from a shield/consumable/attachment line, and the
 -- tank model's armour->survivability term prices it exactly like Armor.
+-- Bonus Armor: priced on survivability (Tank, 1:1 as Armor — mechanically
+-- identical in mitigation), unmeasured on DPS (Physical), zero on threat
+-- (Threat). One stat, three axes, no conversion invented: no approved source
+-- publishes a Bonus Armor rate (Warrior dossier gap G-01; owner's ruling,
+-- Dec 22, 2026 — the three models' treatments are per-axis, not a
+-- disagreement).
 local PRICED_SHIELD = {
   Stamina = true, Armor = true, BonusArmor = true, Defense = true,
   Dodge = true, Parry = true, Block = true, BlockChance = true,
