@@ -319,13 +319,17 @@ for _, p in ipairs(PROFILES) do
 end
 check(ALL.answered == 252 and ALL.fallback == 12,
   "252 of 264 runs answered = 95.5% (12 fallbacks = 4.5%) (got " .. ALL.answered .. "/" .. ALL.fallback .. ")")
-check(ALL.moved == 85, "85 of 264 runs moved (got " .. ALL.moved .. ")")
+-- RE-PIN (Dec 22, 2026, Bloom pricing): the total drops 85 -> 79, all of
+-- it on the druid rows — Bloom's constant in the fight total shrinks the
+-- druid margins slightly, so six borderline druid runs no longer cross
+-- the authority's gate. The other three profiles are untouched.
+check(ALL.moved == 79, "79 of 264 runs moved (got " .. ALL.moved .. ")")
 
 -- Moved counts per profile and context (strict dominance keeps pure-gain
 -- zero-loss upgrades as UPGRADE instead of demoting them to about even).
 local MOVED = {
   shaman = { leveling = 8, dungeon = 7, raid = 7 },
-  druid  = { leveling = 8, dungeon = 6, raid = 7 },
+  druid  = { leveling = 6, dungeon = 4, raid = 5 },
   holy   = { leveling = 8, dungeon = 6, raid = 7 },
   disc   = { leveling = 8, dungeon = 6, raid = 7 },
 }
@@ -336,9 +340,9 @@ local TRANS = {
     raid     = { ["UPGRADE->NOT_UPGRADE"] = 4, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
   },
   druid = {
-    leveling = { ["UPGRADE->NOT_UPGRADE"] = 5, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
-    dungeon  = { ["UPGRADE->NOT_UPGRADE"] = 4, ["TRADE_OFF->NOT_UPGRADE"] = 2 },
-    raid     = { ["UPGRADE->NOT_UPGRADE"] = 4, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
+    leveling = { ["UPGRADE->NOT_UPGRADE"] = 4, ["TRADE_OFF->UPGRADE"] = 1, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
+    dungeon  = { ["UPGRADE->NOT_UPGRADE"] = 3, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
+    raid     = { ["UPGRADE->NOT_UPGRADE"] = 3, ["TRADE_OFF->UPGRADE"] = 2 },
   },
   holy = {
     leveling = { ["UPGRADE->NOT_UPGRADE"] = 5, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },

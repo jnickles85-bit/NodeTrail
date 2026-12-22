@@ -10,7 +10,9 @@
 --     which both level-60 Holy builds take: raid/dungeon 31/7/13 and PvP
 --     32/7/12)
 --   * Shaman:  resto (Healing Wave / Chain Heal, MP5-heavy)
---   * Druid:   resto (Healing Touch, Intensity in-combat Spirit regen)
+--   * Druid:   resto (Healing Touch, Intensity in-combat Spirit regen, Bloom:
+--     one HoT-expiry heal of 100% of Spirit per fight — owner ruling,
+--     Dec 22, 2026; see bloomPerSpirit below)
 --   * Priest:  holy (Meditation + Spiritual Guidance Spirit->Healing), disc (Meditation)
 --
 -- Closed-form finite-difference healing throughput model:
@@ -22,6 +24,9 @@
 --   B_mana(T)     = manaPool(T) + regenCasting(T) * window
 --   C_mana(T)     = B_mana(T) / effCost(T)
 --   M(T)          = H(T) * critFactor(T) * min(C_time(T), C_mana(T))
+--   M(T)         += bloomPerSpirit * Spirit(T)   (Bloom profiles only: a
+--     single per-fight HoT-expiry heal, added AFTER the cast product — never
+--     per cast, never scaled by coef / crit / perturbations)
 --   margin        = (M(T') - M(T)) / M(T)
 --
 -- Seam discipline:
@@ -29,9 +34,13 @@
 --     Holy Light pairs. Healer v2 steps in cleanly when v1 declines for missing
 --     spell records, unmeasured Spirit slopes, or Crit/Haste/MP5 trades — and
 --     NEVER bypasses no_totals / secret_totals / incomplete_totals / no_role.
---   * Spirit is priced only from a MEASURED regen slope (`totals.spiritSlope`);
---     with none, the pair is refused (`spirit_slope_unmeasured`) rather than
---     valued on an assumed constant. Touchstone §8.8 makes the same refusal.
+--   * Spirit regen is priced only from a MEASURED regen slope
+--     (`totals.spiritSlope`); with none, the pair is refused
+--     (`spirit_slope_unmeasured`) rather than valued on an assumed constant.
+--     Touchstone §8.8 makes the same refusal. ONE exception (owner ruling,
+--     Dec 22, 2026): a Bloom profile's Spirit also carries the deterministic
+--     Bloom heal, which needs no slope — the regen leg prices at 0 and the
+--     pair is judged on the Bloom leg instead of refused.
 --   * Non-healing stats (Strength, Agility, AttackPower, Defense, Hit, Expertise,
 --     SpellDamage-only, SpellPenetration) are refused (`moves_unpriced`).
 --   * Out-of-combat `ReadTotals` screens every client return with `issecretvalue`
@@ -64,6 +73,14 @@ end
 -- tuning). Ranks 1-4 give 20/40/60/80%; this model carries no rank scaling and
 -- assumes 5/5. (Audit 2026-12-15: F-B1 withdrawn — its 20% was rank 1.)
 -- spPerSpirit: bonus Healing per point of Spirit (Holy Priest Spiritual Guidance).
+-- bloomPerSpirit: Bloom profiles only (DRUID resto). Bloom heals the target
+-- for 100% of the druid's Spirit when Rejuvenation or Regrowth expires by
+-- duration (50% if dispelled — the dispel case is NOT priced). Measured live
+-- Dec 22, 2026: Bloom healed 92 at Spirit 92 on Mightie Drood (Bloom 1/1).
+-- Owner ruling (Dec 22, 2026): price it CONSERVATIVELY — exactly ONE Bloom
+-- per fight, whatever the context window. It is an event heal, not a
+-- per-cast conversion: it must never ride spPerSpirit (that knob prices
+-- Spirit on every representative Healing Touch cast, x coef).
 -- intPerCrit60: Intellect per 1% Spell Crit at level 60.
 H.SPEC_PROFILES = {
   PALADIN = {
@@ -84,7 +101,7 @@ H.SPEC_PROFILES = {
     resto = {
       baseHeal60 = 1600, cost60 = 440, castTime = 2.5, coef = 0.857,
       critMult = 1.50, critRefund = 0.0,
-      spPerSpirit = 0.0, intPerCrit60 = 60.0,
+      spPerSpirit = 0.0, bloomPerSpirit = 1.0, intPerCrit60 = 60.0,
     },
   },
   PRIEST = {
@@ -206,7 +223,7 @@ H.STAMP = {
   measuredCells = {},
   declaredCells = {
     "baseHeal60", "cost60", "castTime", "coef", "critMult", "critRefund",
-    "spPerSpirit", "intPerCrit60", "contexts", "perturbations", "rating units",
+    "spPerSpirit", "bloomPerSpirit", "intPerCrit60", "contexts", "perturbations", "rating units",
     "wand Shoot weight (leveling/dungeon/raid)",
   },
   source = "S3 design §9 (2026-12-16): Healer.lua SPEC_PROFILES / CONTEXTS / PERTURB are declared constants",
@@ -595,8 +612,24 @@ local function computeOutput(hs, prof, ctx, d, p, wandCtx)
   local M_heal = perCast * critFactor * casts
   if not num(M_heal) or M_heal <= 0 then return nil end
 
+  -- Bloom (DRUID resto only, owner ruling Dec 22, 2026): exactly ONE
+  -- HoT-expiry heal per fight, at bloomPerSpirit x the side's Spirit. It is
+  -- added to the fight total AFTER the cast product: not per cast, no coef,
+  -- no crit factor, no perturbation scaling (a fixed tooltip number, proved
+  -- in the combat log at 92 for Spirit 92). The side's Spirit is the
+  -- equipped total (`hs.spirit`, when the totals carry one) plus the pair's
+  -- delta; with no absolute Spirit on the totals it degenerates to the
+  -- delta alone, so the candidate still gains exactly dSpirit of healing.
+  local bloom = 0
+  local bloomRate = prof.bloomPerSpirit or 0
+  if bloomRate > 0 then
+    local spiritSide = (num(hs.spirit) and hs.spirit or 0) + d.dSpirit
+    if spiritSide < 0 then spiritSide = 0 end
+    bloom = spiritSide * bloomRate
+  end
+
   if wandCtx == nil then
-    return M_heal, {
+    return M_heal + bloom, {
       healTerm  = perCast,
       critTerm  = critFactor,
       castsTerm = casts,
@@ -611,7 +644,7 @@ local function computeOutput(hs, prof, ctx, d, p, wandCtx)
   if w < 0.002 then w = 0.002 elseif w > 0.60 then w = 0.60 end
   local wandFactor = 1.0 + w * ((wandDps / wandCtx.baseWandDps) - 1.0)
   if not num(wandFactor) or wandFactor <= 0 then return nil end
-  local M = M_heal * wandFactor
+  local M = M_heal * wandFactor + bloom
   if not num(M) or M <= 0 then return nil end
 
   return M, {
@@ -772,6 +805,12 @@ local function buildCandDelta(cand, eq, mode)
   }
 end
 
+--- True when the profile prices Bloom (DRUID resto): Spirit then carries a
+--- deterministic per-fight heal that needs no measured regen slope.
+local function bloomPriced(prof)
+  return prof ~= nil and num(prof.bloomPerSpirit) and prof.bloomPerSpirit > 0
+end
+
 local function resolveHealerSetup(spec, totals)
   local prof = resolveProfile(spec)
   if prof == nil then return nil, nil, nil, nil, "spec is not a healer profile", "not_healer_spec" end
@@ -795,6 +834,16 @@ local function resolveHealerSetup(spec, totals)
     (num(hs.spiritSlope) and hs.spiritSlope >= 0 and hs.spiritSlope) or
     (num(totals.spiritSlope) and totals.spiritSlope >= 0 and totals.spiritSlope) or
     (num(totals.spiritSlopeCasting) and totals.spiritSlopeCasting >= 0 and totals.spiritSlopeCasting) or
+    nil
+
+  -- Absolute equipped Spirit, for the Bloom term: the healer snapshot when
+  -- it carries one, else the arbitration totals' stat table (the shape
+  -- Verdict hands every model). Absent both, Bloom falls back to the pair's
+  -- Spirit delta alone (see computeOutput).
+  effHs.spirit =
+    (num(hs.spirit) and hs.spirit >= 0 and hs.spirit) or
+    (type(totals.stats) == "table" and num(totals.stats.Spirit)
+      and totals.stats.Spirit >= 0 and totals.stats.Spirit) or
     nil
 
   local ctxKey = (type(spec.context) == "string" and H.CONTEXTS[spec.context]) and spec.context or "leveling"
@@ -827,6 +876,7 @@ function H.prepareScorer(spec, totals, mode)
   end
 
   local spiritMeasured = effHs.spiritSlope ~= nil
+  local bloom = bloomPriced(prof)
   local pricedWords = {
     Healing = true,
     SpellPower = true,
@@ -835,7 +885,9 @@ function H.prepareScorer(spec, totals, mode)
     Crit = true,
     Haste = true,
   }
-  if spiritMeasured then pricedWords.Spirit = true end
+  -- Spirit is priced with a measured slope — or, on a Bloom profile, by the
+  -- Bloom leg alone (the regen leg still prices at 0 without a slope).
+  if spiritMeasured or bloom then pricedWords.Spirit = true end
   if wandCtx ~= nil then pricedWords.WandDps = true end
 
   local baseByPerturb = {}
@@ -852,12 +904,15 @@ function H.prepareScorer(spec, totals, mode)
   local function resolveNetDelta(netStatDelta)
     if type(netStatDelta) ~= "table" then return ZERO_DELTA end
     local candD = buildCandDelta(netStatDelta, EMPTY_STATS, mode)
-    if candD.dSpirit ~= 0 and not spiritMeasured then
+    if candD.dSpirit ~= 0 and not spiritMeasured and not bloom then
       if not unmeasured then
         return nil, "Spirit moves and the regen slope is unmeasured", "spirit_slope_unmeasured"
       end
       candD.dSpirit = 0
     end
+    -- Bloom profile with no slope: dSpirit is PRESERVED — computeOutput
+    -- prices the Bloom leg from it while the regen leg contributes 0
+    -- (spiritSlope is nil, read as 0 there).
     return candD
   end
 
@@ -916,7 +971,10 @@ function H.prepareScorer(spec, totals, mode)
     baseM = baseM,
     baseMeta = baseMeta,
     pricedWords = pricedWords,
-    spiritUnmeasured = unmeasured and not spiritMeasured,
+    -- The flag means "Spirit carries no price at all" (BestSet classifies
+    -- the word unmeasured off it); a Bloom profile prices Spirit, so it
+    -- stays false there even with no regen slope measured.
+    spiritUnmeasured = unmeasured and not spiritMeasured and not bloom,
     scoreDelta = scoreDelta,
     evaluateDelta = evaluateDelta,
   }
@@ -932,7 +990,9 @@ end
 --- key. With `mode.unmeasured == true` the closed 43-word unmeasured class is
 --- ignored-and-named instead of refused, and Spirit without a measured slope
 --- joins it (dSpirit zeroed) rather than refusing `spirit_slope_unmeasured`.
---- Only HealerAuthority passes the flag.
+--- Only HealerAuthority passes the flag. Bloom profiles (DRUID resto) are
+--- the one exception in both modes: dSpirit is preserved and judged on the
+--- Bloom leg (regen leg 0), never refused or zeroed for the missing slope.
 function H.judge(candStats, eqStats, spec, totals, mode)
   local unmeasured = type(mode) == "table" and mode.unmeasured == true
   local prof, effHs, ctxKey, ctx, why, cause = resolveHealerSetup(spec, totals)
@@ -956,7 +1016,7 @@ function H.judge(candStats, eqStats, spec, totals, mode)
 
   local candD = buildCandDelta(cand, eq, mode)
 
-  if candD.dSpirit ~= 0 and effHs.spiritSlope == nil then
+  if candD.dSpirit ~= 0 and effHs.spiritSlope == nil and not bloomPriced(prof) then
     if not unmeasured then
       return nil, "Spirit moves and the regen slope is unmeasured", "spirit_slope_unmeasured"
     end
@@ -968,6 +1028,10 @@ function H.judge(candStats, eqStats, spec, totals, mode)
     ignored[#ignored + 1] = "Spirit"
     if #ignored > 1 then table.sort(ignored, unmeasuredLess) end
   end
+  -- Bloom profile with no slope: fall through with dSpirit intact. The
+  -- regen leg contributes 0 (spiritSlope nil reads as 0 in computeOutput)
+  -- and the Bloom leg prices the move; Spirit is NOT named as ignored,
+  -- because it was priced.
 
   local verdict = evaluateContext(effHs, prof, ctx, candD, ZERO_DELTA, wandCtx)
   if verdict == nil then
