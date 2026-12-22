@@ -147,11 +147,14 @@ do
       .. tostring(rDruidFlip and rDruidFlip.state) .. ", flip="
       .. tostring(rDruidFlip and rDruidFlip.flip and rDruidFlip.flip.context) .. ")")
 
-  -- 4. Spirit is priced ONLY from a MEASURED regen slope (Touchstone §8.8
-  --    discipline). No measurement on the totals => refused, never guessed.
+  -- 4. Spirit regen is priced ONLY from a MEASURED regen slope (Touchstone
+  --    §8.8 discipline). No measurement on the totals => refused, never
+  --    guessed. DRUID resto is the one exception since the Bloom ruling
+  --    (Dec 22, 2026): its Spirit carries the deterministic Bloom heal, so
+  --    the pair is judged on that leg — pinned in healer_bloom_pricing_spec.
   local hPriestSp = { class = "PRIEST", weightsKey = "holy", context = "raid", level = 60 }
   local spiritSpecs = {
-    { "PALADIN", "holy"  }, { "SHAMAN", "resto" }, { "DRUID", "resto" },
+    { "PALADIN", "holy"  }, { "SHAMAN", "resto" },
     { "PRIEST",  "holy"  }, { "PRIEST", "disc"  },
   }
   for _, s in ipairs(spiritSpecs) do
