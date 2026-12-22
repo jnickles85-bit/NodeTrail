@@ -8,6 +8,12 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.31] - 2026-12-21
+
+### Added
+
+- **Auction House verdicts: judge a listing before you buy it (owner ask, PR #392).** While the auction house is open, an equippable item's tooltip now carries the same Touchstone verdict line that bags and quest rewards already show — Upgrade / Not an upgrade / Trade-off / Can't judge, against what you're wearing — so gear can be judged at the moment of purchase instead of after the gold is spent. The judgement is the quest-reward judge itself, not a second comparator: a listing is judged on its first hover, the row is kept for the visit under the judge epoch (a gear or spec change re-judges), and closing the house drops every row. Verdict only: no price is read, nothing is drawn on the pooled browse list, and non-gear (potions, herbs, recipes) is never judged. An item whose lines the client has not cached yet reads Can't judge for that hover and is retried on the next one, never pinned. Scope: the default Auction House frame — TSM's replacement AH is out of scope for v1. Verification: new `tests/touchstone_ah_tooltip_spec.lua` (50 checks driving the real tooltip pre-call: the upgrade line lands, a downgrade is answered, a cache hit does not re-judge, a potion is ignored, an epoch move re-judges, closing the house drops the rows), suite 292 specs, luacheck 0/0, verify-shipped COPY 5 / PATCH 11, PR CI green at the merged head.
+
 ## [0.4.30] - 2026-12-20
 
 ### Fixed
