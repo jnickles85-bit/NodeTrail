@@ -8,6 +8,12 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.33] - 2026-12-22
+
+### Added
+
+- **Resto druid verdicts now price Spirit through Bloom (owner ruling, PR #395).** Healer v2 priced a druid's Spirit only through measured mana regen, and for a build without Reflection that price is honestly zero while casting: the owner's druid (L25, Reflection 0/3, measured casting slope 0.0000) had Spirit counting for nothing on healer verdicts, even with Bloom 1/1 paying 100% of Spirit as healing every time Rejuvenation or Regrowth runs its full duration (proved in his combat log: Bloom healed 92 at Spirit 92, exactly the tooltip). The druid profile now adds exactly one Bloom per fight — Spirit × 1.0, once, at the fight level, with no spell-power coefficient and no crit factor — the conservative cadence the owner ruled, raisable later from measured play; the 50%-on-dispel case is not priced. It is deliberately NOT the `spPerSpirit` conversion knob, which would have paid Bloom out on every Healing Touch cast. Bloom needs no measured slope: a druid Spirit pair whose regen slope was never measured is now judged on the Bloom leg (regen leg at zero) instead of being refused as `spirit_slope_unmeasured`, and under the authority's unmeasured mode Spirit is no longer zeroed or named-ignored for the druid. Every other healer profile is unchanged, regen pricing included. Verification: new `tests/healer_bloom_pricing_spec.lua` (38 checks: slope-0 Spirit pair moves by exactly the Bloom amount both ways in all three contexts, no Bloom for any other profile, unmeasured-slope druid judged on Bloom, non-Spirit pairs untouched), the S3 druid rows re-pinned for Bloom (authority spec 2755 checks, corpus spec 623 checks), suite 295 specs, luacheck 0/0, verify-shipped COPY 5 / PATCH 11, PR CI green at the merged head.
+
 ## [0.4.32] - 2026-12-22
 
 ### Changed
