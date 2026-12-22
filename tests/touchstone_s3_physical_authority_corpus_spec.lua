@@ -333,10 +333,15 @@ local PINNED = {
     dungeon  = { moved = 14, legacy = 5, tu = 1, un = 6, tn = 6, nu = 1 },
     raid     = { moved = 14, legacy = 5, tu = 1, un = 6, tn = 6, nu = 1 },
   },
+  -- enhancement re-pinned Dec 22, 2026 (Mental Dexterity / Mental
+  -- Quickness build, owner's word): moved 14 -> 13 and legacy +1 per
+  -- context, transitions as below. The re-pin was verified scoped: every
+  -- other profile's row is byte-identical to the previous pin, and the
+  -- authority spec's grid diffs moved only in enhancement cells.
   enhancement = {
-    leveling = { moved = 14, legacy = 4, tu = 1, un = 6, tn = 5, nu = 2 },
-    dungeon  = { moved = 14, legacy = 5, tu = 1, un = 6, tn = 6, nu = 1 },
-    raid     = { moved = 14, legacy = 5, tu = 1, un = 6, tn = 6, nu = 1 },
+    leveling = { moved = 13, legacy = 5, tu = 1, un = 4, tn = 7, nu = 1 },
+    dungeon  = { moved = 13, legacy = 6, tu = 1, un = 4, tn = 8, nu = 0 },
+    raid     = { moved = 13, legacy = 6, tu = 1, un = 4, tn = 8, nu = 0 },
   },
   feral_cat = {
     leveling = { moved = 13, legacy = 6, tu = 1, un = 5, tn = 7 },
@@ -407,8 +412,8 @@ end
 check(ALL.total == 1089, "the corpus ran 33 x 3 x 11 = 1089 runs (got " .. ALL.total .. ")")
 check(ALL.answered == 1023 and ALL.fallback == 66,
   "1023 of 1089 runs answered (93.9%), 66 fallback (6.1%) (got " .. ALL.answered .. "/" .. ALL.fallback .. ")")
-check(ALL.moved == 383 and ALL.legacy == 148,
-  "383 token moves and 148 legacy-model-answered control runs (got " .. ALL.moved .. "/" .. ALL.legacy .. ")")
+check(ALL.moved == 380 and ALL.legacy == 151,
+  "380 token moves and 151 legacy-model-answered control runs (got " .. ALL.moved .. "/" .. ALL.legacy .. ")")
 print(string.format("  ALL      total %d  answered %d  fallback %d  moved %d  legacy %d", ALL.total,
   ALL.answered, ALL.fallback, ALL.moved, ALL.legacy))
 
