@@ -49,8 +49,12 @@ end
 
 -- ── Class / spec physical conversion tables (Classic / Forever 1.60.1) ────
 -- apPerStr, apPerAgi: Attack Power (or Ranged AP for Hunter) per stat point.
--- apPerInt: Ranged AP per Intellect point, present ONLY on a profile whose
--- spec converts Intellect to attack power (Marksmanship / Careful Aim).
+-- apPerInt: Attack Power per Intellect point, present ONLY on a profile whose
+-- spec converts Intellect to attack power (Marksmanship / Careful Aim, ranged;
+-- Enhancement / Mental Dexterity, melee).
+-- spPerInt, spellK: present ONLY on the enhancement profile (Mental Quickness):
+-- spell power per Intellect point, and the declared DPS value of one effective
+-- spell-power point for that profile's spell component (see ENH_SPELL_BASE).
 -- agiPerCrit60: Agility per 1% physical crit at level 60 (scales by level/60).
 -- dualWield: true when white swings suffer the 19% DW miss penalty.
 -- ranged: true for Hunter (uses RAP, ranged crit, no target dodge/expertise).
@@ -64,7 +68,27 @@ P.SPEC_PROFILES = {
     ret  = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = false, canDW = false, ranged = false, whiteShare = 0.40, weapon1A = true, weaponProfile = "ret" },
   },
   SHAMAN = {
-    enhancement = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = false, canDW = true, ranged = false, whiteShare = 0.45, weapon1A = true, weaponProfile = "enhancement" },
+    -- Mental Dexterity + Mental Quickness (owner-ruled Dec 22, 2026; live
+    -- 1.60.1 tooltips in obsidian/wow-forever/shaman-reference.md):
+    -- Mental Dexterity converts Intellect to Attack Power at 33/66/100% --
+    -- at 3/3 one Intellect is one AP, so enhancement carries apPerInt = 1.0
+    -- and Intellect is PRICED for this profile instead of named unmeasured.
+    -- Mental Quickness converts Intellect to spell damage and healing at
+    -- 15/30% -- at 2/2 spPerInt = 0.30, priced through the declared spell
+    -- component below (spellK / ENH_SPELL_BASE); SpellPower and SpellDamage
+    -- are priced for this profile on the same term. THE ASSUMPTIONS, same
+    -- as marksmanship's: max ranks baked because the comparator sees no
+    -- talents; an Enhancement build with fewer points reads high here.
+    -- ANCESTRAL KNOWLEDGE (+10% Intellect at 5/5) DOES scale item deltas
+    -- (an item's +10 Int yields 1.10 AP / 0.33 SP, not 1.0 / 0.30); it is
+    -- NOT grossed up -- house convention for %-stat talents: deltas price
+    -- at face value, a known ~10% undercount on Int deltas for AK builds.
+    -- The healing leg of Mental Quickness is deliberately NOT priced (an
+    -- Enhancement shaman's off-healing is judged nowhere in this pack), and
+    -- the school words (NaturePower / FirePower / FrostPower) stay
+    -- unmeasured-named for v1: pricing them would need school shares
+    -- invented on top of spellK.
+    enhancement = { apPerStr = 2, apPerAgi = 0, apPerInt = 1.0, spPerInt = 0.30, spellK = 0.10, agiPerCrit60 = 20, dualWield = false, canDW = true, ranged = false, whiteShare = 0.45, weapon1A = true, weaponProfile = "enhancement" },
   },
   DRUID = {
     feral_cat = { apPerStr = 2, apPerAgi = 1, agiPerCrit60 = 20, dualWield = false, canDW = false, ranged = false, whiteShare = 0.40, feral = true, weapon1A = true, weaponProfile = "feral_cat" },
@@ -164,6 +188,33 @@ P.JOR_RANKS = {
   { rank = 8, learn = 56, mean = 162.0, declared = true },
 }
 
+-- Enhancement spell component (owner-ruled Dec 22, 2026, Option 1: declared
+-- low-end rotation sketch, stamped declared/unverified -- NOT measured, and
+-- no tooltip or guide publishes an Enhancement spell share to measure it
+-- against). The sketch, low end: Earth Shock on its 6 s cooldown plus one
+-- Lightning Bolt per ~20 s. Its SP slope is 0.385/6 + 0.857/20 ~= 0.107 DPS
+-- per spell-power point, rounded DOWN to the profile's spellK = 0.10.
+-- ENH_SPELL_BASE is the same sketch's non-SP part: average shock base
+-- damage on the 6 s cadence, tiered by level (at 60, ~330 / 6 ~= 55,
+-- declared low at 50). The component is FULL, not delta-only -- the
+-- equipped side carries base + totals spellPower x spellK -- because the
+-- margin's denominator is M(eq) at totals: a delta-only term would shrink
+-- the denominator by the whole baseline spell DPS and inflate every %.
+-- The component rides the model's global hit/crit/haste factors like
+-- Ret's SoR/JoR terms do; that is a declared simplification.
+P.ENH_SPELL_BASE = {
+  { learn = 4,  dps = 8 },
+  { learn = 10, dps = 14 },
+  { learn = 20, dps = 22 },
+  { learn = 30, dps = 30 },
+  { learn = 40, dps = 38 },
+  { learn = 50, dps = 45 },
+  { learn = 60, dps = 50 },
+}
+
+-- P.enhSpellBase(level) is defined beside P.sorBase below (it needs the
+-- file's `num` helper, declared later than this constants block).
+
 -- A5 three-state stamp (S3 design §9): every constant on this sheet is DECLARED —
 -- nothing in the physical model is measured on live characters; the character's
 -- own totals are inputs, not a calibration.
@@ -183,6 +234,8 @@ P.STAMP = {
     "perturbations (apWeight, whiteShare, hasteWeight, critMultAlt, levelScale)",
     "rating units (Hit 10, Crit 14, Haste 10 per 1%)",
     "dual-wield off-hand penalty (0.50, declared)",
+    "enhancement Intellect conversions (Mental Dexterity apPerInt 1.0, Mental Quickness spPerInt 0.30: live 1.60.1 tooltips, Dec 22 2026 dossier)",
+    "enhancement spell component (spellK 0.10 DPS per spell-power point, ENH_SPELL_BASE tiers: declared low-end rotation sketch, owner-ruled Dec 22 2026, NOT measured)",
   },
   source = "S3 physical design §9 (2026-12-17): Physical.lua SPEC_PROFILES / CONTEXTS / PERTURB are declared constants",
   note = "formula-derived from a declared sheet: no cell is measured on live characters; the character's totals are inputs",
@@ -239,9 +292,11 @@ local RET_SP_WORDS = {
 -- non-weapon word the model does not price generically — so the weapon family
 -- (P.WEAPON_WORDS), the six generic priced words and any word not listed here
 -- stay REFUSED (fail-closed, A7(d)). Precedence: PRICED > UNMEASURED > REFUSED.
--- The four profile-conditional priced words (Expertise for the 8 melee
+-- The profile-conditional priced words (Expertise for the 8 melee
 -- profiles, RangedAttackPower for the 3 hunters, FeralAttackPower for
--- feral_cat, Intellect for marksmanship via Careful Aim) are IN this list:
+-- feral_cat, Intellect for marksmanship via Careful Aim and for
+-- enhancement via Mental Dexterity, SpellPower/SpellDamage for
+-- enhancement via Mental Quickness) are IN this list:
 -- priced only for the profile the model has a
 -- term for, unmeasured-named on the others (F6). Stamina and Armor (today's
 -- silent survival words), SpellPower, SpellDamage, Healing and ExpertiseRating
@@ -344,6 +399,19 @@ function P.aimedShotFlat(level)
   for _, rank in ipairs(P.AIMED_SHOT_RANKS) do
     if lvl >= rank.learn then
       best = rank.flat
+    end
+  end
+  return best
+end
+
+--- Enhancement baseline spell DPS by level (declared sketch, ENH_SPELL_BASE).
+function P.enhSpellBase(level)
+  local lvl = num(level) and level or 60
+  if lvl < 4 then return 0 end
+  local best = 0
+  for _, tier in ipairs(P.ENH_SPELL_BASE) do
+    if lvl >= tier.learn then
+      best = tier.dps
     end
   end
   return best
@@ -611,6 +679,17 @@ function P.ReadTotals(spec)
       local okSP, spVal = pcall(spFn, 2) -- 2 = Holy school
       if okSP then spellPower = cleanNum(spVal) end
     end
+  elseif type(prof) == "table" and prof.weaponProfile == "enhancement" then
+    -- Enhancement spell component (Dec 22, 2026): the totals spell power is
+    -- the denominator's baseline, so it must be captured or every spell
+    -- margin inflates. Nature (4) is the primary school (shocks, Lightning);
+    -- generic spell power reads identically in every school, and v1 prices
+    -- only the generic words, so one school's read is the generic total.
+    local spFn = rawget(_G, "GetSpellBonusDamage")
+    if type(spFn) == "function" then
+      local okSP, spVal = pcall(spFn, 4) -- 4 = Nature school
+      if okSP then spellPower = cleanNum(spVal) end
+    end
   end
 
   if secret then return nil end
@@ -667,14 +746,19 @@ end
 --   * Expertise — ranged attacks cannot be dodged or parried, so
 --     computeOutput() skips dExpPct for a hunter and priced it at 0.
 --   * FeralAttackPower — the cat's own attack power (DRUID.feral_cat).
---   * Intellect — priced ONLY for marksmanship (Careful Aim converts it to
---     ranged attack power at the profile's apPerInt); every other profile
---     leaves it unmeasured/refused as before.
+--   * Intellect — priced ONLY for a profile carrying apPerInt (marksmanship
+--     via Careful Aim, enhancement via Mental Dexterity); every other
+--     profile leaves it unmeasured/refused as before.
+--   * SpellPower / SpellDamage — priced ONLY for a profile carrying spellK
+--     (enhancement, via Mental Quickness's spell component); every other
+--     profile leaves them unmeasured/refused as before. (Ret's modeled-
+--     weapon SP words are a separate seam in wordPricedForMode.)
 local function wordPricedFor(word, prof)
   if PRICED_WORDS[word] then return true end
   if type(prof) ~= "table" then return false end
   if word == "FeralAttackPower" then return prof.feral == true end
   if word == "Intellect" then return type(prof.apPerInt) == "number" end
+  if word == "SpellPower" or word == "SpellDamage" then return type(prof.spellK) == "number" end
   if word == "RangedAttackPower" or word == "RangedDps" then return prof.ranged == true end
   if word == "Expertise" then return prof.ranged ~= true end
   return false
@@ -845,6 +929,7 @@ local EMPTY_STATS = {}
 local ZERO_DELTA = {
   dAP = 0, dAgi = 0, dHitPct = 0, dCritPct = 0, dExpPct = 0, dHastePct = 0,
   dWeaponDps = 0, dWeaponSpeed = 0, dOhWeaponDps = 0, dOhWeaponSpeed = 0, dSP = 0,
+  dSpellEff = 0,
 }
 
 local function isValidWeaponCfg(cfg)
@@ -988,6 +1073,19 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
       baseDps = meleeBaseDps
     end
   end
+  -- Enhancement spell component (Mental Quickness; see ENH_SPELL_BASE):
+  -- FULL component, added in every branch -- the equipped side carries
+  -- enhSpellBase + totals spellPower x spellK, the candidate side carries
+  -- the same plus dSpellEff x spellK -- so the margin denominator M(eq)
+  -- includes the baseline spell DPS and a spell move is priced against
+  -- the whole output, not against a melee-only denominator.
+  if type(prof.spellK) == "number" then
+    local spEff = (num(phys.spellPower) and phys.spellPower or 0) + (d.dSpellEff or 0)
+    if spEff < 0 then spEff = 0 end
+    baseDps = baseDps
+      + P.enhSpellBase(level) * (p.enhBaseScale or 1.0)
+      + spEff * prof.spellK * (p.spKScale or 1.0)
+  end
   if baseDps <= 0 then return nil end
 
   local hitPct = (num(phys.hit) and phys.hit or 0) + d.dHitPct
@@ -1059,6 +1157,16 @@ local function perturbations(phys, d, prof, weaponCtx)
   if d.dHastePct ~= 0 then
     out[#out + 1] = { name = "haste scaling +20%", p = { hasteWeight = 0.75 * (1 + pt.hasteWeight) } }
     out[#out + 1] = { name = "haste scaling -20%", p = { hasteWeight = 0.75 * (1 - pt.hasteWeight) } }
+  end
+  -- Enhancement spellK is a declared sketch constant, not a measurement:
+  -- perturb it +/-20% (owner-ruled Dec 22, 2026) whenever the spell
+  -- component can move this pair -- a spell delta, or a totals spellPower
+  -- the denominator carries. Not gated on weaponCtx: armor pairs are
+  -- this component's main surface.
+  if type(prof) == "table" and type(prof.spellK) == "number"
+    and ((d.dSpellEff or 0) ~= 0 or (num(phys.spellPower) and phys.spellPower > 0)) then
+    out[#out + 1] = { name = "enhancement spell K +20%", p = { spKScale = 1.20 } }
+    out[#out + 1] = { name = "enhancement spell K -20%", p = { spKScale = 0.80 } }
   end
   local level = num(phys.level) and phys.level or 60
   if d.dAgi ~= 0 and level ~= 60 then
@@ -1196,7 +1304,7 @@ end
 
 local CONDITIONAL_PRICED_WORDS = {
   "FeralAttackPower", "RangedAttackPower", "RangedDps", "Expertise",
-  "Intellect",
+  "Intellect", "SpellPower", "SpellDamage",
 }
 
 local function buildCandDelta(cand, eq, prof, mode)
@@ -1211,13 +1319,24 @@ local function buildCandDelta(cand, eq, prof, mode)
   if prof.feral == true then
     dAPDirect = dAPDirect + delta(cand, eq, "FeralAttackPower")
   end
-  -- Careful Aim: on a profile carrying apPerInt (marksmanship), an Intellect
-  -- move is an attack-power move at that rate and folds into dAP the same
-  -- way. Profiles without apPerInt never reach here with a priced Intellect
-  -- word (wordPricedFor gates it), so their dAP is unchanged.
+  -- Careful Aim / Mental Dexterity: on a profile carrying apPerInt
+  -- (marksmanship, enhancement), an Intellect move is an attack-power move
+  -- at that rate and folds into dAP the same way. Profiles without apPerInt
+  -- never reach here with a priced Intellect word (wordPricedFor gates it),
+  -- so their dAP is unchanged.
   local dIntAP = 0
   if type(prof.apPerInt) == "number" then
     dIntAP = delta(cand, eq, "Intellect") * prof.apPerInt
+  end
+  -- Mental Quickness: on a profile carrying spellK (enhancement only), the
+  -- effective spell-power move is the generic spell words' move plus the
+  -- Intellect move at spPerInt. It feeds computeOutput's spell component
+  -- (totals spellPower + dSpellEff), never dAP. Profiles without spellK
+  -- never reach here with a priced spell word, so their dSpellEff is 0.
+  local dSpellEff = 0
+  if type(prof.spellK) == "number" then
+    dSpellEff = delta(cand, eq, "SpellPower") + delta(cand, eq, "SpellDamage")
+      + delta(cand, eq, "Intellect") * (prof.spPerInt or 0)
   end
   -- Verdict.lua parses bows/guns/crossbows onto "WeaponDps", so a Hunter's
   -- weapon move usually lands there. "RangedDps" stays as the fallback for a
@@ -1267,6 +1386,7 @@ local function buildCandDelta(cand, eq, prof, mode)
     dOhWeaponDps   = dOhWeaponDps,
     dOhWeaponSpeed = dOhWeaponSpeed,
     dSP            = dSP,
+    dSpellEff      = dSpellEff,
     weaponCfg      = weaponCfg,
   }
 end
