@@ -305,10 +305,13 @@ local pShadow = V.profileFor(SHADOW_T)
 v, r, d = V.orderVerdict({ SpellPower = 2 }, { Intellect = 5, Spirit = 3 }, SHADOW_T, nil, pShadow)
 check(v == "NOT_UPGRADE" and type(r) == "string" and r:find("loses much more than it gains", 1, true),
   "Shadow: +2 Spell Power vs -5 Intellect -3 Spirit is a lopsided Downgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
--- Shadow Dungeon, 8 positions: spell power tier 4 (5/8), Intellect 6 (3/8), Spirit 7 (2/8).
+-- Shadow Dungeon, 7 positions since Dec 22, 2026 (Priest PR 2 retired the
+-- Spell Penetration tier): spell power tier 3 (5/7), Intellect 5 (3/7),
+-- Spirit 6 (2/7). The weights are the same numerators over the smaller N —
+-- the tier-renumbering mechanism, measured on the new board.
 check(type(d) == "table" and type(d.lopsided) == "table"
-    and math.abs(d.lopsided.gained - 10 / 8) < 1e-9 and math.abs(d.lopsided.lost - 21 / 8) < 1e-9,
-  "Shadow: 10/8 gained, 21/8 lost")
+    and math.abs(d.lopsided.gained - 10 / 7) < 1e-9 and math.abs(d.lopsided.lost - 21 / 7) < 1e-9,
+  "Shadow: 10/7 gained, 21/7 lost")
 v = V.orderVerdict({ SpellPower = 3 }, { Intellect = 5 }, SHADOW_T, nil, pShadow)
 check(v == "TRADE_OFF", "Shadow: +3 Spell Power vs -5 Intellect stays a Trade-off (got " .. tostring(v) .. ")")
 
@@ -509,6 +512,17 @@ end
 -- nothing for the switch to put in front of the model. That last leg is the
 -- regression pin for the coverage loss: if a future order re-arms the rule on a
 -- healer board, it fails.
+--
+-- RE-PINNED (owner's ruling, Dec 22, 2026; Priest PR 2) — THE RULE IS
+-- RE-ARMED ON THIS BOARD, and the Dec 13 coverage loss above is reversed
+-- for this pair. Holy's ruled order stands Intellect SECOND, outside the
+-- bottom-slot forgiveness window, so the +3 Intellect / -8 Spirit pair now
+-- reaches the lopsided rule: without totals it is a Downgrade the walk
+-- returns WITH the lopsided clause, with totals the model's Upgrade still
+-- wins, with the model off the lopsided Downgrade stands (no longer a
+-- plain Trade-off), and with LOPSIDED_HEALER_MATH_WINS off the walk's
+-- Downgrade stands in front of the model — the switch has something to
+-- switch again. Every leg below is measured on the new board.
 do
   local HOLY = spec("PRIEST", "holy", "dungeon", { role = "spell", clientRole = "HEALER",
     talentTree = "Holy", profileSource = "talents" })
@@ -516,8 +530,10 @@ do
   local C = { canUse = true, line = { "C", "Chest Cloth", "40 Armor", "+3 Intellect" } }
   local W = { line = { "W", "Chest Cloth", "40 Armor", "+8 Spirit" } }
   local nv, nr = V.evaluate(C, W, HOLY, nil, nil, nil)
-  check(nv == "NOT_UPGRADE" and nr == "decided by Spirit [Holy (talents)]",
-    "Holy, no totals: +3 Intellect vs -8 Spirit is the walk's Downgrade, no lopsided clause "
+  check(nv == "NOT_UPGRADE" and type(nr) == "string"
+      and nr:find("decided by Spirit [Holy (talents)]", 1, true) ~= nil
+      and nr:find("loses much more than it gains", 1, true) ~= nil,
+    "Holy, no totals: +3 Intellect vs -8 Spirit is the walk's lopsided Downgrade "
       .. "(got " .. tostring(nv) .. ": " .. tostring(nr) .. ")")
   local hv, hr, hd = V.evaluate(C, W, HOLY, nil, nil, CASTER_TOTALS)
   check(hv == "UPGRADE" and type(hr) == "string" and hr:find("healing: an upgrade", 1, true)
@@ -535,7 +551,7 @@ do
   local ov1 = V.evaluate(C, W, HOLY, nil, nil, CASTER_TOTALS)
   local ov2, or2 = V.compareWeapon(W_SPI, W_INT, true, RESTO60, true, nil, nil, CASTER_TOTALS)
   A.ENABLED = savedOn
-  check(ov1 == "TRADE_OFF", "Holy armor, model off: the walk's plain Trade-off stands (got " .. tostring(ov1) .. ")")
+  check(ov1 == "NOT_UPGRADE", "Holy armor, model off: the walk's lopsided Downgrade stands (got " .. tostring(ov1) .. ")")
   check(ov2 == "NOT_UPGRADE" and type(or2) == "string" and or2:find("loses much more", 1, true),
     "Resto weapon, model off: the lopsided Downgrade stands (got " .. tostring(ov2) .. ": " .. tostring(or2) .. ")")
   -- The switch puts the rule back in front of the model.
@@ -543,8 +559,9 @@ do
   V.LOPSIDED_HEALER_MATH_WINS = false
   local sv = V.evaluate(C, W, HOLY, nil, nil, CASTER_TOTALS)
   V.LOPSIDED_HEALER_MATH_WINS = savedH
-  check(sv == "UPGRADE", "with LOPSIDED_HEALER_MATH_WINS off the answer is unchanged — no healer "
-    .. "pair reaches the rule on this board, so the model still answers (got " .. tostring(sv) .. ")")
+  check(sv == "NOT_UPGRADE", "with LOPSIDED_HEALER_MATH_WINS off the walk's lopsided Downgrade "
+    .. "stands in front of the model — the Dec 22 order re-armed the rule on this board, so the "
+    .. "switch changes the answer again (got " .. tostring(sv) .. ")")
 end
 
 -- ---- 17. Strength decides before Agility for DPS warriors -----------------

@@ -3,6 +3,9 @@
   "caveats": {
     "SHAMAN.enhancement": {
       "text": "Hit past the listed 8% melee minimum is not scored."
+    },
+    "PRIEST.shadow": {
+      "text": "Spell Penetration is named, not measured: it is not ranked for Shadow and no price is invented for it."
     }
   }
 }

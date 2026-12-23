@@ -36,7 +36,7 @@
 --
 -- WHAT THIS PINS
 --   1. THE MAIN PAIR, and the section that fails on HEAD: Shadow Priest,
---      Raid, a dominant +40 Spell Penetration (13.3% of its pool, too large
+--      Raid, a dominant +40 Haste (13.3% of its pool, too large
 --      for the gain fence to run), −2 SpellDamage (floored: 2 <= minLoss 11)
 --      and −18 SpellPower (60% of the 30-point damage pool, set aside). HEAD
 --      reads UPGRADE; the tier now measures the SpellPower loss and the pair
@@ -83,10 +83,19 @@ local V = load("ChestAdvisor/Verdict.lua")
 check(type(V) == "table" and type(V.orderVerdict) == "function",
   "Verdict.lua loads with orderVerdict")
 
--- Shadow Priest: the dominant tier is Spell Penetration, and the damage words
--- sit BELOW it (tier 4). That is what makes the SpellPower loss a set-aside
+-- Shadow Priest: the dominant gain is Haste, and the damage words
+-- sit BELOW it (tier 3). That is what makes the SpellPower loss a set-aside
 -- one — a loss on a peer of the gaining stat would never be forgiven, and the
 -- walk would answer before the tier was ever asked.
+--
+-- RE-PINNED (owner's ruling, Dec 22, 2026; Priest PR 2): the fixture's
+-- dominant gain was Spell Penetration when Pen stood as Shadow's tier 2.
+-- Pen is now named-unmeasured and unranked, so it can no longer carry a
+-- dominant gain; the gain moves to Haste, the ranked tier directly above
+-- the damage words, at the same 40/300 shape. The mechanism under test —
+-- a floored sibling erasing the pool a set-aside loss is measured by —
+-- is unchanged, and every expected answer below is the pre-ruling one,
+-- re-measured on the new board.
 local S = { class = "PRIEST", weightsKey = "shadow", level = 60, context = "raid" }
 local PROF = V.profileFor(S)
 check(type(PROF) == "table", "the Shadow profile resolves")
@@ -94,7 +103,7 @@ check(type(PROF) == "table", "the Shadow profile resolves")
 -- The damage pool the floored loss erases, and the pool the dominant gain is
 -- measured against. 30 makes 2 a floored SpellDamage loss (minLoss 11) and 18
 -- exactly 60% of the SpellPower read (which poolShare resolves here).
-local POOL = { Intellect = 300, SpellDamage = 30, SpellPenetration = 300,
+local POOL = { Intellect = 300, SpellDamage = 30, Haste = 300,
   Stamina = 200 }
 
 local function verdict(cand, eq, pool)
@@ -106,9 +115,9 @@ local function detailMark(d, key)
 end
 
 -- ---- 1. the main pair: the loss the floored sibling took the pool from -----
-local cand = { SpellDamage = 48, SpellPower = 32, SpellPenetration = 140,
+local cand = { SpellDamage = 48, SpellPower = 32, Haste = 140,
   Intellect = 100 }
-local eq = { SpellDamage = 50, SpellPower = 50, SpellPenetration = 100,
+local eq = { SpellDamage = 50, SpellPower = 50, Haste = 100,
   Intellect = 100 }
 do
   local v, r, d = verdict(cand, eq, POOL)
@@ -127,13 +136,13 @@ do
       .. "floored sibling erased (got " .. tostring(type(reversed) == "table"
         and reversed.loss) .. " against " .. tostring(type(reversed) == "table"
         and reversed.lossPool) .. ")")
-  check(type(r) == "string" and r:find("+Spell Penetration vs ", 1, true) ~= nil,
+  check(type(r) == "string" and r:find("+Haste vs ", 1, true) ~= nil,
     "1: the line reads as a Trade-off (got: " .. tostring(r) .. ")")
 end
 
 -- ---- 2. the floor's own limit: a loss at or below its minimum stays unmeasured
 do
-  local smallCand = { SpellDamage = 48, SpellPower = 45, SpellPenetration = 140,
+  local smallCand = { SpellDamage = 48, SpellPower = 45, Haste = 140,
     Intellect = 100 }
   local v, r, d = verdict(smallCand, eq, POOL)
   check(v == "UPGRADE",
@@ -147,11 +156,11 @@ end
 
 -- ---- 3. the B-floor's sum: a GAIN whose pool the floored loss erased --------
 do
-  local POOL2 = { Intellect = 300, SpellDamage = 100, SpellPenetration = 100,
+  local POOL2 = { Intellect = 300, SpellDamage = 100, Haste = 100,
     Stamina = 200 }
-  local gainCand = { SpellDamage = 98, SpellPower = 68, SpellPenetration = 103,
+  local gainCand = { SpellDamage = 98, SpellPower = 68, Haste = 103,
     Intellect = 80 }
-  local gainEq = { SpellDamage = 100, SpellPower = 50, SpellPenetration = 100,
+  local gainEq = { SpellDamage = 100, SpellPower = 50, Haste = 100,
     Intellect = 100 }
   local v, r, d = verdict(gainCand, gainEq, POOL2)
   check(v == "UPGRADE",

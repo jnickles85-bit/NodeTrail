@@ -71,10 +71,11 @@ PRIEST
 ====================================================
 Discipline: Healing Power > Crit > MP5 > Intellect > Haste > Spirit > Stamina
   Notes: Divine Aegis turns crit heals into a 15% shield (up to 1,200). Meditation keeps 50% of Spirit regen. Mental Strength adds 10% Intellect.
-Holy: Healing Power > Crit > MP5 > Spirit > Haste > Intellect > Stamina
+Holy: Healing Power > Intellect > Spirit > MP5 > Crit > Haste > Stamina
   Notes: Spiritual Guidance turns 25% of Spirit into healing. Crit mostly overheals.
-Shadow: Hit 17% (Shadow Focus gives 5%, so 12% from gear) > Shadow damage / Spell Power > Crit > Intellect ≈ Spell Piercing > Spirit > Stamina
+Shadow: Hit 17% (Shadow Focus gives 5%, so 12% from gear) > Shadow damage / Spell Power > Crit > Intellect > Spirit > Stamina
   Notes: Shadowform crits deal 200% and DoTs can crit. Haste doesn't help DoTs or channels. Stamina offsets the Shadow Word: Death backlash.
+  Notes (owner ruling, Dec 22, 2026): Holy's line now follows the Priest reference dossier's Wowhead order (C-21) — Intellect second, Spirit above MP5 — in every context. Shadow's Spell Piercing is retired to named-unmeasured: not ranked on this line and priced nowhere in the pack; Intellect stands alone on its tier.
 
 ====================================================
 SHAMAN
