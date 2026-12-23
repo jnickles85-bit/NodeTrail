@@ -33,6 +33,7 @@ Modules/CalmUI/ObjectiveTracker.lua
 Modules/CalmUI/Probe.lua
 Modules/CalmUI/TargetDots.lua
 Modules/CalmUI/Nameplates.lua
+Modules/CalmUI/BuffAlerts.lua
 Modules/Touchstone/Bootstrap.lua
 Modules/Touchstone/Constants.lua
 Modules/Touchstone/Weights.lua

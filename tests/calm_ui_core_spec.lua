@@ -45,6 +45,7 @@ check(C.IsSubEnabled("chat") == true, "chat defaults ON after master opt-in")
 check(C.IsSubEnabled("targetDots") == true, "targetDots defaults ON after master opt-in")
 check(C.IsSubEnabled("nameplates") == true, "nameplates defaults ON after master opt-in")
 check(C.IsSubEnabled("objectiveTracker") == false, "objectiveTracker defaults OFF after master opt-in")
+check(C.IsSubEnabled("buffAlerts") == true, "buffAlerts defaults ON after master opt-in")
 
 -- Review Focus #1: corrupt MightiePackDB.calmUI preserved under _corrupt.calmUI and reset cleanly.
 printed = {}
