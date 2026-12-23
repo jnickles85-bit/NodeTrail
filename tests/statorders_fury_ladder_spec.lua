@@ -8,7 +8,12 @@
 --      Chance -> Strength -> Agility -> Stamina. The pin's "Hit Chance
 --      until 9%" with no Expertise step must never come back.
 --   B. Every OTHER published claim (36 of 37) keeps its exact pin
---      sequence — the correction moves one row and no other.
+--      sequence — the correction moves one row and no other, except the
+--      two Priest rows re-pinned by the owner's ladder ruling of
+--      Dec 22, 2026 (docs/touchstone-divergences.md §11): WH-holy-pr and
+--      WH-shadow carry the ruled sequences below, and every other row
+--      still stands at its pin sequence, which is what keeps this
+--      whole-table check meaningful.
 --   C. The claim resolves through the public lookup in both endgame
 --      contexts (Raid and Dungeon share the endgame regime).
 --
@@ -64,8 +69,8 @@ local EXPECTED = {
 ["endgame|ROGUE|Combat"] = { "Hit Chance until 8% (Ability cap)", "Expertise to 6.5%", "Weapon skill to 308", "Hit to 17% (Poison cap)", "Agility", "Critical Strike Chance", "Haste Rating", "Strength", "Attack Power", "Stamina" },
 ["endgame|ROGUE|Subtlety"] = { "Hit Chance until 8% (Ability cap)", "Expertise to 6.5%", "Weapon skill to 308", "Hit to 17% (Poison cap)", "Agility", "Critical Strike Chance", "Haste Rating", "Strength", "Attack Power", "Stamina" },
 ["endgame|PRIEST|Discipline"] = { "Healing Power", "Intellect", "Spirit", "Critical Strike Chance", "Spell Damage", "Stamina" },
-["endgame|PRIEST|Holy"] = { "Healing Power", "Intellect", "Mana per 5 seconds", "Spirit", "Spell Critical Strike Chance", "Stamina" },
-["endgame|PRIEST|Shadow"] = { "Hit Chance until 17%", "Spell Critical Strike Chance", "Spell Damage (Shadow Damage)", "Intellect", "Spirit", "Stamina" },
+["endgame|PRIEST|Holy"] = { "Healing Power", "Intellect", "Spirit", "Mana per 5 seconds", "Spell Critical Strike Chance", "Haste", "Stamina" },
+["endgame|PRIEST|Shadow"] = { "Hit Chance until 17%", "Haste", "Spell Damage (Shadow Damage)", "Spell Critical Strike Chance", "Intellect", "Spirit", "Stamina" },
 ["endgame|SHAMAN|Elemental"] = { "Spell Piercing", "Haste / Cast Speed", "Hit Chance until 17%", "Spell Damage", "Critical Strike Chance", "Nature Damage / Fire Damage", "Intellect", "Spirit", "Strength (Only while leveling)", "Stamina" },
 ["endgame|SHAMAN|Enhancement"] = { "Hit Chance to minimum 8%", "Expertise to 6.5%", "Intellect", "Spell Damage", "Strength", "Spell Piercing", "Haste", "Critical Strike Chance", "Agility", "Spirit", "Stamina" },
 ["endgame|SHAMAN|Restoration"] = { "Spell Healing", "Critical Strike Chance", "Haste / Cast Speed", "Intellect", "Spirit", "Mp5", "Spell Damage (Only while leveling)", "Hit Chance until 17% (Only while leveling)", "Spell Piercing (Only while leveling)", "Strength (Only while leveling)", "Stamina" },
