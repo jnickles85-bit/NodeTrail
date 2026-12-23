@@ -232,6 +232,7 @@ pkg.moduleDefaults = {
   Touchstone = true,
   Forager = true,
   OnTheGrind = true,
+  CalmUI = false,
 }
 
 function pkg.GetSettings()
@@ -1017,6 +1018,20 @@ SlashCmdList.MIGHTIEPACK = function(msg)
       pkg.Sources.HandleSlash(rest)
     else
       pkg.Print("sources unavailable (Sources module did not load)")
+    end
+  elseif first == "ui" then
+    local W = pkg.Window
+    if type(W) == "table" and type(W.Open) == "function" then
+      W.Open("calm_ui")
+    else
+      pkg.Print("Calm UI unavailable (Window module did not load)")
+    end
+  elseif first == "uiprobe" then
+    local C = pkg.CalmUI
+    if type(C) == "table" and type(C.Probe) == "table" and type(C.Probe.Run) == "function" then
+      C.Probe.Run()
+    else
+      pkg.Print("Calm UI probe unavailable (Probe module did not load)")
     end
   else
     -- The historical line, from whichever alias the pack still owns:

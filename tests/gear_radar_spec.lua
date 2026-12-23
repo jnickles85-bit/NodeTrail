@@ -272,7 +272,7 @@ end
 -- C. WINDOW INTEGRATION, /mp radar & /mp status PROBE
 -- ═══════════════════════════════════════════════════════════════════════════════
 do
-  check(#W.TABS == 3, "C1. Outer W.TABS stays at 3 (touchstone, forager, settings)")
+  check(#W.TABS == 4, "C1. Outer W.TABS stays at 4 (touchstone, forager, calm_ui, settings)")
   W.Open("touchstone")
   check(type(W.navButtons) == "table" and type(W.navButtons.radar) == "table",
     "C2. Sidebar carries the Gear Radar nav button")

@@ -80,10 +80,11 @@ W.NAME = "MightiePackWindow"
 W.WIDTH = T.size.windowW
 W.HEIGHT = T.size.windowH
 W.DEFAULT_TAB = "settings"
-W.TABS = { "touchstone", "forager", "settings" }
+W.TABS = { "touchstone", "forager", "calm_ui", "settings" }
 W.TAB_LABELS = {
   touchstone = "Touchstone",
   forager = "Forager",
+  calm_ui = "Calm UI",
   settings = "Pack Settings",
 }
 -- The sidebar's navigation (Phase 1 of the visual pass): grouped entries.
@@ -91,8 +92,9 @@ W.TAB_LABELS = {
 -- window tabs — the window still has one Touchstone tab, and these switch
 -- the page inside it (through W.SelectPage, the seam's route, with the
 -- body's own page switches reported back through its nav hook). FORAGER's
--- Lookup is the Forager tab itself. Pack Settings is the settings tab,
--- pinned to the sidebar's foot rather than stacked with the groups.
+-- Lookup is the Forager tab itself. INTERFACE's Calm UI is the opt-in UI
+-- settings tab. Pack Settings is the settings tab, pinned to the sidebar's
+-- foot rather than stacked with the groups.
 W.NAV = {
   { group = "HEARTH" },
   { key = "home", label = "Home", tab = "touchstone", page = "home" },
@@ -103,6 +105,8 @@ W.NAV = {
   { key = "radar", label = "Gear Radar", tab = "touchstone", page = "radar" },
   { group = "FORAGER" },
   { key = "forager", label = "Lookup", tab = "forager" },
+  { group = "INTERFACE" },
+  { key = "calm_ui", label = "Calm UI", tab = "calm_ui" },
   { key = "settings", label = "Pack Settings", tab = "settings" },
 }
 W.NAV_BY_KEY = {}
@@ -1159,6 +1163,7 @@ local function buildWindow()
   W.tabButtons = {
     touchstone = W.navButtons.upgrades,
     forager = W.navButtons.forager,
+    calm_ui = W.navButtons.calm_ui,
     settings = W.navButtons.settings,
   }
 

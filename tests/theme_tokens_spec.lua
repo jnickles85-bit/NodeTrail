@@ -143,6 +143,11 @@ local WINDOW_FILES = {
   -- whole hole — see the tree-enumerating leg below, which no longer trusts
   -- a human to remember.
   "Modules/Window/BestSetView.lua",
+  "Window/CalmUITab.lua",
+  "Modules/CalmUI/Tooltips.lua",
+  "Modules/CalmUI/Chat.lua",
+  "Modules/CalmUI/TargetDots.lua",
+  "Modules/CalmUI/Nameplates.lua",
 }
 
 -- An INTEGER colour triple at a colour call site: `AddLine(text, 1, 1, 1,
