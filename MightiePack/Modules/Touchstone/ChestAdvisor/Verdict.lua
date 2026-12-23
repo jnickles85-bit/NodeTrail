@@ -6420,11 +6420,11 @@ Verdict.WEIGHTS = {
 			fetched = "2026-11-29",
 			tiers = {
 				{ name = "Healing Power", stats = { "Healing" } },
-				{ name = "Crit", stats = { "Crit" } },
-				{ name = "MP5", stats = { "MP5" } },
-				{ name = "Spirit", stats = { "Spirit" } },
-				{ name = "Haste", stats = { "Haste" } },
 				{ name = "Intellect", stats = { "Intellect" } },
+				{ name = "Spirit", stats = { "Spirit" } },
+				{ name = "MP5", stats = { "MP5" } },
+				{ name = "Crit", stats = { "Crit" } },
+				{ name = "Haste", stats = { "Haste" } },
 				{ name = "Stamina", stats = { "Stamina" } },
 			},
 			source = "https://www.wowhead.com/forever/guide/classes/priest/holy/stat-priority-pve-healer (updated 2026-10-31, fetched 2026-11-29). Wowhead Holy Priest Stat Priority in WoW Forever, by Spanklord. The page is built from beta data and says the priority will shift once level 60 dungeon and raid gear is available. Order-only; no invented numeric weights.",
@@ -6439,27 +6439,27 @@ Verdict.WEIGHTS = {
 				-- order note: The tier order is the Holy Priest line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled Nov 29, 2026; docs/forever-l60-stat-priorities-2026-11-29.txt), as written: '>' separates tiers, and '≈', '/' and ',' are ties on one tier. Mightie, 2026-11-30: Hit, Expertise and Defense carry caps on leveling lists at the doc's numbers: Hit at the doc's same-level 5% weapon or 4% spell, Expertise and Defense at the number the line prints. The Icy Veins page above is the list's original leveling source and is kept as the record of where it came from. Mightie, 2026-11-30: the priority sheet is the source for leveling lists.
 				tiers = {
 					{ name = "Healing Power", stats = { "Healing" } },
-					{ name = "Crit", stats = { "Crit" } },
-					{ name = "MP5", stats = { "MP5" } },
-					{ name = "Spirit", stats = { "Spirit" } },
-					{ name = "Haste", stats = { "Haste" } },
 					{ name = "Intellect", stats = { "Intellect" } },
+					{ name = "Spirit", stats = { "Spirit" } },
+					{ name = "MP5", stats = { "MP5" } },
+					{ name = "Crit", stats = { "Crit" } },
+					{ name = "Haste", stats = { "Haste" } },
 					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/holy-priest-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Holy Priest leveling stat priority, by Rainy. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Holy: Healing Power > Crit > MP5 > Spirit > Haste > Intellect > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/holy-priest-leveling (updated 2026-11-16, fetched 2026-11-29). Icy Veins Holy Priest leveling stat priority, by Rainy. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Holy: Healing Power > Intellect > Spirit > MP5 > Crit > Haste > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 			dungeon = {
 				name = "Holy",
 				kind = "order",
 				context = "dungeon",
-				-- order note: DIRECTIONAL (Jeremy, Dec 13, 2026): the Holy Priest DUNGEON order. No source publishes a dungeon-only ordered list, so this is the pack's own Raid list verbatim: a healer list carries no Hit, Defense or Expertise cap, so the level-62 dungeon figures move nothing. The order itself is inherited from the Raid list, not re-derived; no invented numeric weights.
+				-- order note: DIRECTIONAL (Jeremy, Dec 13, 2026): the Holy Priest DUNGEON order. No source publishes a dungeon-only ordered list, so this is the pack's own Raid list verbatim: a healer list carries no Hit, Defense or Expertise cap, so the level-62 dungeon figures move nothing. The order itself is inherited from the Raid list, not re-derived; no invented numeric weights. OWNER RULING (Jeremy, Dec 22, 2026): the shared Raid list now stands Healing Power > Intellect > Spirit > MP5 > Crit > Haste > Stamina (the Wowhead order in the Dec 22, 2026 Priest reference dossier, conflict C-21; Spirit above MP5 by the owner's ruling); this Dungeon list follows it, as before.
 				tiers = {
 					{ name = "Healing Power", stats = { "Healing" } },
-					{ name = "Crit", stats = { "Crit" } },
-					{ name = "MP5", stats = { "MP5" } },
-					{ name = "Spirit", stats = { "Spirit" } },
-					{ name = "Haste", stats = { "Haste" } },
 					{ name = "Intellect", stats = { "Intellect" } },
+					{ name = "Spirit", stats = { "Spirit" } },
+					{ name = "MP5", stats = { "MP5" } },
+					{ name = "Crit", stats = { "Crit" } },
+					{ name = "Haste", stats = { "Haste" } },
 					{ name = "Stamina", stats = { "Stamina" } },
 				},
 				source = "Holy Priest dungeon order (Dec 13, 2026): the pack's own Raid list, which this spec's Dungeon list shares — healer lists carry no caps, so nothing moves with the context. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the order is the Raid list's, unchanged.",
@@ -6471,9 +6471,9 @@ Verdict.WEIGHTS = {
 			url = "https://www.wowhead.com/forever/guide/classes/priest/shadow/stat-priority-pve-dps",
 			updated = "2026-11-25",
 			fetched = "2026-11-29",
+			caveat = "Spell Penetration is named, not measured: it is not ranked for Shadow and no price is invented for it.",
 			tiers = {
 				{ name = "Hit", stats = { "Hit" }, capPercent = 17, hitKind = "spell", ratingPerPercent = 10 }, -- page states a from-gear hit target (talents cover the rest); clamp the player's total hit, which already includes talents, at the 17% cap stated on the page
-				{ name = "Spell Penetration", stats = { "SpellPenetration" } },
 				{ name = "Haste", stats = { "Haste" } },
 				{ name = "Spell Damage & Shadow Damage", stats = { "SpellDamage", "SpellPower", "ShadowPower" } },
 				{ name = "Crit", stats = { "Crit" } },
@@ -6495,20 +6495,19 @@ Verdict.WEIGHTS = {
 					{ name = "Hit", stats = { "Hit" }, capPercent = 4, hitKind = "spell", ratingPerPercent = 10 }, -- leveling: the doc's same-level spell hit cap (Mightie, 2026-11-30)
 					{ name = "Spell Damage & Shadow Damage", stats = { "ShadowPower", "SpellPower", "SpellDamage" } },
 					{ name = "Crit", stats = { "Crit" } },
-					{ name = "Intellect & Spell Penetration", stats = { "Intellect", "SpellPenetration" } },
+					{ name = "Intellect", stats = { "Intellect" } },
 					{ name = "Spirit", stats = { "Spirit" } },
 					{ name = "Stamina", stats = { "Stamina" } },
 				},
-				source = "https://www.icy-veins.com/wow-forever/shadow-priest-leveling (updated 2026-11-17, fetched 2026-11-29). Icy Veins Shadow Priest leveling stat priority, by Anshlun. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Shadow: Hit 17% (Shadow Focus gives 5%, so 12% from gear) > Shadow damage / Spell Power > Crit > Intellect ≈ Spell Piercing > Spirit > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
+				source = "https://www.icy-veins.com/wow-forever/shadow-priest-leveling (updated 2026-11-17, fetched 2026-11-29). Icy Veins Shadow Priest leveling stat priority, by Anshlun. Order from Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (ConquestCapped, Icy Veins, Method, mmonster, MythicSim, Wowhead Forever guides): Shadow: Hit 17% (Shadow Focus gives 5%, so 12% from gear) > Shadow damage / Spell Power > Crit > Intellect > Spirit > Stamina. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). Order-only; no invented numeric weights.",
 			},
 			dungeon = {
 				name = "Shadow",
 				kind = "order",
 				context = "dungeon",
-				-- order note: DIRECTIONAL (Jeremy, Dec 13, 2026): the Shadow Priest DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.
+				-- order note: DIRECTIONAL (Jeremy, Dec 13, 2026): the Shadow Priest DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. OWNER RULING (Jeremy, Dec 22, 2026): Spell Piercing comes off this list with the Raid list — Spell Penetration is named, not ranked, and priced nowhere in the pack; the 6% dungeon Hit cap is untouched.
 				tiers = {
 					{ name = "Hit", stats = { "Hit" }, capPercent = 6, hitKind = "spell", ratingPerPercent = 10 },
-					{ name = "Spell Penetration", stats = { "SpellPenetration" } },
 					{ name = "Haste", stats = { "Haste" } },
 					{ name = "Spell Damage & Shadow Damage", stats = { "SpellDamage", "SpellPower", "ShadowPower" } },
 					{ name = "Crit", stats = { "Crit" } },
