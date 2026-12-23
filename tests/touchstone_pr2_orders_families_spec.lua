@@ -184,7 +184,7 @@ do
   check((hasWord(bal, "ArcanePower")), "C. Balance prices Arcane damage")
   check((hasWord(bal, "NaturePower")), "C. Balance prices Nature damage")
   local shad = prof("PRIEST", "shadow", "raid")
-  check((hasWord(shad, "SpellPenetration")), "C. Shadow prices Spell Penetration")
+  check(not (hasWord(shad, "SpellPenetration")), "C. Shadow does NOT rank Spell Penetration (named-unmeasured, owner's ruling Dec 22, 2026)")
   check((hasWord(shad, "Haste")), "C. Shadow prices Haste")
   local frost = prof("MAGE", "frost", "raid")
   check((hasWord(frost, "SpellPenetration")), "C. Frost prices Spell Penetration")

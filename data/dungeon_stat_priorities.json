@@ -682,26 +682,26 @@
           "Healing Power"
         ],
         [
-          "Crit"
-        ],
-        [
-          "MP5"
+          "Intellect"
         ],
         [
           "Spirit"
         ],
         [
-          "Haste"
+          "MP5"
         ],
         [
-          "Intellect"
+          "Crit"
+        ],
+        [
+          "Haste"
         ],
         [
           "Stamina"
         ]
       ],
-      "orderVerbatim": "Healing Power > Crit > MP5 > Spirit > Haste > Intellect > Stamina",
-      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Holy Priest DUNGEON order. No source publishes a dungeon-only ordered list, so this is the pack's own Raid list verbatim: a healer list carries no Hit, Defense or Expertise cap, so the level-62 dungeon figures move nothing. The order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+      "orderVerbatim": "Healing Power > Intellect > Spirit > MP5 > Crit > Haste > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Holy Priest DUNGEON order. No source publishes a dungeon-only ordered list, so this is the pack's own Raid list verbatim: a healer list carries no Hit, Defense or Expertise cap, so the level-62 dungeon figures move nothing. The order itself is inherited from the Raid list, not re-derived; no invented numeric weights. OWNER RULING (Jeremy, Dec 22, 2026): the shared Raid list now stands Healing Power > Intellect > Spirit > MP5 > Crit > Haste > Stamina (the Wowhead order in the Dec 22, 2026 Priest reference dossier, conflict C-21; Spirit above MP5 by the owner's ruling); this Dungeon list follows it, as before."
     },
     {
       "class": "Warrior",
@@ -1535,9 +1535,6 @@
           "hitKind": "spell"
         },
         [
-          "Spell Piercing"
-        ],
-        [
           "Haste"
         ],
         [
@@ -1557,8 +1554,8 @@
           "Stamina"
         ]
       ],
-      "orderVerbatim": "Hit (to 6% spell) > Spell Piercing > Haste > Spell Damage / Shadow Damage > Crit > Intellect > Spirit > Stamina",
-      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Shadow Priest DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+      "orderVerbatim": "Hit (to 6% spell) > Haste > Spell Damage / Shadow Damage > Crit > Intellect > Spirit > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Shadow Priest DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. OWNER RULING (Jeremy, Dec 22, 2026): Spell Piercing comes off this list with the Raid list \u2014 Spell Penetration is named, not ranked, and priced nowhere in the pack; the 6% dungeon Hit cap is untouched."
     },
     {
       "class": "Shaman",

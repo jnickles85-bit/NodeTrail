@@ -65,8 +65,22 @@
 # comment is corrected to stand alone (its value, 0.06, does not move).
 # SPOW deliberately stays 0 on this table: repricing it is a separate
 # weights pass; the Mental Quickness leg is priced in the Physical model.
---- a/MightiePack/Modules/Touchstone/Weights.lua
-+++ b/MightiePack/Modules/Touchstone/Weights.lua
+#
+# UPDATE — the Disc Weights declaration (owner's ruling, Dec 22 2026;
+# Priest dossier conflict C-22).
+#
+# reason: Discipline resolves through PRIEST.healer (this patch's
+# priest-holy table) because weights resolve by class + role word, and
+# the file's coverage ledger already records that as BRIDGED — but the
+# ledger sits ~1,200 lines from the table and the table's own comment
+# named only Holy, so the sharing read as silence. This update adds a
+# comment AT the PRIEST.healer table declaring the sharing deliberate:
+# no presets['priest-disc'] exists in the cited statforge-app source,
+# and the pack models no Disc-only mechanic (Power Word: Shield is
+# unmodeled), so a separate Disc table would be invented numbers. A Disc
+# reprice waits on a Disc source. COMMENT ONLY — no weights number
+# changes, and the build gates this section on a byte-identical corpus.
+# Behaviour entry: docs/touchstone-divergences.md §11.
 @@ -15,7 +15,8 @@
  --
  --   StatForge.Weights[CLASS][SPEC] = {
@@ -466,7 +480,7 @@
  		},
  	},
  	-- ── SHAMAN ──────────────────────────────────────────────────────────────
-@@ -967,30 +1153,35 @@
+@@ -967,37 +1153,44 @@
  			-- Increases your spell damage and healing by a percentage of your
  			-- Intellect"; "Ancestral Knowledge: Now increases Intellect instead
  			-- of maximum Mana".
@@ -523,7 +537,6 @@
  			-- Both numbers are placeholders, so the ratio between them is a
  			-- convention and not a measurement. What the value buys is that Spirit
  			-- stays below every other weighted key on this table and so cannot
-@@ -997,7 +1183,9 @@
  			-- decide a pair by itself.
  			SPI   = 0.06,
  			ARMOR = 0.05,  -- source key: armor 0.05 (carried — not bridged)
@@ -533,7 +546,7 @@
  			-- card t_795eee9e: priced from its own pack (shaman-enhancement.dps)
  			HIT   = 0.7,   -- source key: hitRating 0.7 (ONE word since card t_9d3273cb)
  			CRIT  = 0.9,   -- source key: critRating 0.9 (ONE word since card t_9d3273cb)
-@@ -1018,8 +1206,8 @@
+@@ -1018,8 +1211,8 @@
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPOW  = 0,   -- absent from the pack (card t_b7cd07e1)
@@ -544,7 +557,7 @@
  		},
  		-- presets['shaman-elemental'].dps — the spell order's spec.
  		spell = {
-@@ -1030,7 +1218,9 @@
+@@ -1030,7 +1223,9 @@
  			SPI   = 0.8,   -- source key: spirit 0.8
  			ARMOR = 0.2,   -- BRIDGED: the dps pack omits armor; the same spec's
  			               -- survival pack armor 0.2
@@ -554,7 +567,7 @@
  			-- card t_795eee9e: priced from its own pack (shaman-elemental.dps)
  			HIT   = 0,     -- absent from the pack (ONE word since card t_9d3273cb)
  			CRIT  = 0.4,   -- source key: critRating 0.4 (ONE word since card t_9d3273cb)
-@@ -1051,7 +1241,8 @@
+@@ -1051,7 +1246,8 @@
  			SPNATURE = 1.0,   -- source key: spellDamageNature 1.0 (card t_4e1e1b1d)
  			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPOW  = 1.0,   -- source key: spellPower 1.0 (card t_b7cd07e1)
@@ -564,7 +577,7 @@
  		},
  		-- presets['shaman-resto'].dps — the client's OWN HEALER literal, and the
  		-- spec's own pack (card t_c222ff40, closing the defect card t_0e5381e1
-@@ -1091,7 +1282,9 @@
+@@ -1091,7 +1287,9 @@
  			SPI   = 0.8,   -- source key: spirit 0.8
  			ARMOR = 0.2,   -- BRIDGED: the dps pack omits armor; the same spec's
  			               -- survival pack armor 0.2
@@ -574,7 +587,7 @@
  			-- card t_795eee9e: priced from its own pack (shaman-resto.dps)
  			HIT   = 0,     -- absent from the pack (ONE word since card t_9d3273cb)
  			CRIT  = 0.4,   -- source key: critRating 0.4 (ONE word since card t_9d3273cb)
-@@ -1111,9 +1304,9 @@
+@@ -1111,9 +1309,9 @@
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -587,7 +600,7 @@
  		},
  	},
  	-- ── DRUID ───────────────────────────────────────────────────────────────
-@@ -1142,7 +1335,9 @@
+@@ -1142,7 +1340,9 @@
  			INT   = 0,     -- absent from the pack (a physical pack: no intellect term)
  			SPI   = 0,     -- absent from the pack
  			ARMOR = 0.05,  -- source key: armor 0.05 (the pack carries it — not bridged)
@@ -597,7 +610,7 @@
  			HIT   = 0.6,   -- source key: hitRating 0.6
  			CRIT  = 0.8,   -- source key: critRating 0.8
  			AP    = 0.4,   -- source key: attackPower 0.4
-@@ -1191,8 +1386,8 @@
+@@ -1191,8 +1391,8 @@
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -608,7 +621,7 @@
  		},
  		-- presets['druid-feral'].survival — the FERAL BEAR (card t_6c3f414a,
  		-- DD-3). Resolved only through the client's TANK literal; that literal
-@@ -1229,7 +1424,9 @@
+@@ -1229,7 +1429,9 @@
  			INT   = 0,     -- absent from the pack
  			SPI   = 0,     -- absent from the pack
  			ARMOR = 0.25,  -- source key: armor 0.25 (the pack carries it — not bridged)
@@ -618,7 +631,7 @@
  			HIT   = 0,     -- absent from the pack
  			CRIT  = 0,     -- absent from the pack
  			AP    = 0,     -- absent from the survival block
-@@ -1261,8 +1458,8 @@
+@@ -1261,8 +1463,8 @@
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -629,7 +642,7 @@
  		},
  		-- presets['druid-resto'].dps — the spell order's spec (int>agi>sta).
  		-- WHY RESTO, when the app's DRUID default is druid-feral: its
-@@ -1288,7 +1485,9 @@
+@@ -1288,7 +1490,9 @@
  			SPI   = 0.8,   -- source key: spirit 0.8
  			ARMOR = 0.2,   -- BRIDGED: the dps pack omits armor; the same spec's
  			               -- survival pack armor 0.2
@@ -639,7 +652,7 @@
  			-- card t_795eee9e: priced from its own pack (druid-resto.dps)
  			HIT   = 0,     -- absent from the pack (ONE word since card t_9d3273cb)
  			CRIT  = 0.4,   -- source key: critRating 0.4 (ONE word since card t_9d3273cb)
-@@ -1308,9 +1507,9 @@
+@@ -1308,9 +1512,9 @@
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -652,7 +665,7 @@
  		},
  		-- presets['priest-shadow'].dps — BRIDGED, for BALANCE (card t_0e5381e1,
  		-- the owner's one exception: "Leave Balance on the order fallback, or
-@@ -1362,7 +1561,9 @@
+@@ -1362,7 +1566,9 @@
  			SPI   = 0.6,   -- source key: spirit 0.6
  			ARMOR = 0.2,   -- BRIDGED: the dps pack omits armor; the same spec's
  			               -- survival pack armor 0.2
@@ -662,7 +675,7 @@
  			-- card t_795eee9e: the pack's own numbers (priest-shadow.dps), the
  			-- same ten values PRIEST.spell carries — it is the same pack
  			HIT   = 0.4,   -- source key: hitRating 0.4 (ONE word since card t_9d3273cb)
-@@ -1384,8 +1585,8 @@
+@@ -1384,8 +1590,8 @@
  			SPNATURE = 0,     -- 0: no source prices a Balance Nature term (card t_4e1e1b1d default; DD-4's call)
  			SPARCANE = 0,     -- 0: no source prices a Balance Arcane term (card t_4e1e1b1d default; DD-4's call)
  			SPOW  = 1.2,   -- source key: spellPower 1.2 (card t_b7cd07e1)
@@ -673,7 +686,7 @@
  		},
  	},
  	-- ── HUNTER ──────────────────────────────────────────────────────────────
-@@ -1456,7 +1657,9 @@
+@@ -1456,7 +1662,9 @@
  			-- section X4, hunter rows).
  			SPI   = 0.1,
  			ARMOR = 0.05,  -- source key: armor 0.05 (the pack carries it — not bridged)
@@ -683,7 +696,7 @@
  			-- card t_795eee9e: priced from its own pack (hunter-marksman.dps).
  			-- This is the ONE table in the file that carries RAP: the pack
  			-- prices rangedAttackPower 0.45 as a term separate from its
-@@ -1481,8 +1684,8 @@
+@@ -1481,8 +1689,8 @@
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPOW  = 0,   -- absent from the pack (card t_b7cd07e1)
@@ -694,7 +707,7 @@
  		},
  	},
  	-- ── ROGUE ───────────────────────────────────────────────────────────────
-@@ -1504,7 +1707,9 @@
+@@ -1504,7 +1712,9 @@
  			INT   = 0,     -- absent from the pack
  			SPI   = 0,     -- absent from BOTH rogue-combat packs (dps and survival)
  			ARMOR = 0.05,  -- source key: armor 0.05 (the pack carries it — not bridged)
@@ -704,7 +717,7 @@
  			-- card t_795eee9e: priced from its own pack (rogue-combat.dps)
  			HIT   = 0.8,   -- source key: hitRating 0.8 (ONE word since card t_9d3273cb)
  			CRIT  = 0.9,   -- source key: critRating 0.9 (ONE word since card t_9d3273cb)
-@@ -1525,7 +1730,8 @@
+@@ -1525,7 +1735,8 @@
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPOW  = 0,   -- absent from the pack (card t_b7cd07e1)
@@ -714,7 +727,23 @@
  		},
  	},
  	-- ── PRIEST ──────────────────────────────────────────────────────────────
-@@ -1554,7 +1760,9 @@
+@@ -1546,6 +1757,15 @@
+ 		-- Holy priest would be judged by the Shadow numbers above, which price
+ 		-- intellect 0.8 vs 0.7, crit 0.5 vs 0.4 and the same stamina 0.3 —
+ 		-- close, but a different pack, and this file does not blend two.
++		-- Discipline is deliberately served by THIS table (owner's ruling,
++		-- Dec 22, 2026; Priest dossier conflict C-22). The coverage ledger
++		-- above already records Discipline as BRIDGED onto PRIEST.healer
++		-- from priest-holy.dps; this note declares it at the table itself.
++		-- No presets['priest-disc'] exists in the cited source, weights
++		-- resolve by class + role word rather than by spec, and the pack
++		-- models no Disc-only mechanic (Power Word: Shield is unmodeled --
++		-- pile 3), so a separate Disc table would invent numbers no shipped
++		-- surface could act on. A Disc reprice waits on a Disc source.
+ 		healer = {
+ 			STR   = 0,     -- absent from the pack
+ 			AGI   = 0,     -- absent from the pack
+@@ -1554,7 +1774,9 @@
  			SPI   = 0.6,   -- source key: spirit 0.6
  			ARMOR = 0.2,   -- BRIDGED: the dps pack omits armor; the same spec's
  			               -- survival pack armor 0.2
@@ -724,7 +753,7 @@
  			-- card t_795eee9e: priced from its own pack (priest-holy.dps)
  			HIT   = 0,     -- absent from the pack (ONE word since card t_9d3273cb)
  			CRIT  = 0.4,   -- source key: critRating 0.4 (ONE word since card t_9d3273cb)
-@@ -1574,9 +1782,9 @@
+@@ -1574,9 +1796,9 @@
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -737,7 +766,7 @@
  		},
  	},
  	-- ── MAGE ────────────────────────────────────────────────────────────────
-@@ -1609,7 +1817,9 @@
+@@ -1609,7 +1831,9 @@
  			SPI   = 0.4,   -- source key: spirit 0.4
  			ARMOR = 0.2,   -- BRIDGED: the dps pack omits armor; the same spec's
  			               -- survival pack armor 0.2
@@ -747,7 +776,7 @@
  			-- card t_795eee9e: priced from its own pack (mage-frostfire.dps)
  			HIT   = 0.8,   -- source key: hitRating 0.8 (ONE word since card t_9d3273cb)
  			CRIT  = 0.6,   -- source key: critRating 0.6 (ONE word since card t_9d3273cb)
-@@ -1630,7 +1840,8 @@
+@@ -1630,7 +1854,8 @@
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPOW  = 1.2,   -- source key: spellPower 1.2 (card t_b7cd07e1)
@@ -757,7 +786,7 @@
  		},
  	},
  	-- ── WARLOCK ─────────────────────────────────────────────────────────────
-@@ -1655,7 +1866,9 @@
+@@ -1655,7 +1880,9 @@
  			SPI   = 0.3,   -- source key: spirit 0.3 (equal to stamina — see above)
  			ARMOR = 0.2,   -- BRIDGED: the dps pack omits armor; the same spec's
  			               -- survival pack armor 0.2
@@ -767,7 +796,7 @@
  			-- card t_795eee9e: priced from its own pack (warlock-destruction.dps)
  			HIT   = 0.8,   -- source key: hitRating 0.8 (ONE word since card t_9d3273cb)
  			CRIT  = 0.7,   -- source key: critRating 0.7 (ONE word since card t_9d3273cb)
-@@ -1676,7 +1889,8 @@
+@@ -1676,7 +1903,8 @@
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPOW  = 1.0,   -- source key: spellPower 1.0 (card t_b7cd07e1)

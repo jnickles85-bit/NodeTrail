@@ -1472,19 +1472,19 @@
           "Healing Power"
         ],
         [
-          "Spell Critical Strike Chance"
-        ],
-        [
-          "Mana per 5 seconds"
+          "Intellect"
         ],
         [
           "Spirit"
         ],
         [
-          "Haste"
+          "Mana per 5 seconds"
         ],
         [
-          "Intellect"
+          "Spell Critical Strike Chance"
+        ],
+        [
+          "Haste"
         ],
         [
           "Stamina"
@@ -1496,7 +1496,8 @@
         "In Forever, bonus healing also includes one-third as much bonus damage (a Forever change). Spiritual Guidance at 5 points increases spell healing by up to 25% of total Spirit and spell damage by up to 8% of total Spirit (Classic gave 25% to both).",
         "Author treats MP5 and Spirit as roughly equal depending on content: MP5 works during chain pulls; Spirit is more available below high-tier gear. Note: Renew cannot critically strike. Inspiration (armor buff on crit heals) is the main reason to take Spell Crit.",
         "Body formula for Spirit regen while casting uses a 0.15 multiplier 'assuming 3/3 Meditation'; 3/3 Meditation is normally 50%. Flag this as a possible typo on the page, not used in the priority list.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the shared healer shape — throughput first, then mana regen (MP5) and Spirit, then crit and haste, Intellect, Stamina dead last. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the shared healer shape — throughput first, then mana regen (MP5) and Spirit, then crit and haste, Intellect, Stamina dead last. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
+        "OWNER RULING (Jeremy, Dec 22, 2026): the endgame order now follows the Wowhead order in the Dec 22, 2026 Priest reference dossier (conflict C-21) \u2014 Healing Power > Intellect > Spirit > MP5 > Crit > Haste > Stamina, Stamina last as before. On the one swap: the page's own numbering stands MP5 (3) above Spirit (4); the dossier's Wowhead candidate and the owner's ruling stand Spirit above MP5, and the ruling governs \u2014 do not 'correct' Spirit/MP5 back against the page numbers without the owner's word. Intellect's move from sixth to second is live: the tier walk is lexicographic, so Holy pairs that tie on Healing Power are now decided at Intellect."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1516,7 +1517,6 @@
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are ultimately going to be the most important for Shadow Priest, but also the general availability of specific stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. Hit Chance until 17%",
-        "(owner-adopted) Spell Piercing — spell penetration, which the page does not rank (Jeremy, Dec 13, 2026)",
         "(owner-adopted) Haste — cast speed, which the page does not rank (Jeremy, Dec 13, 2026)",
         "3. Spell Damage (Shadow Damage)",
         "2. Spell Critical Strike Chance",
@@ -1527,9 +1527,6 @@
       "tiers": [
         [
           "Hit Chance"
-        ],
-        [
-          "Spell Piercing"
         ],
         [
           "Haste"
@@ -1557,7 +1554,8 @@
       "notes": [
         "This Wowhead page has no separate leveling list. No Haste or Spell Pierce on the list.",
         "Shadowform raises crits to 200%. Missing long-cooldown spells like Devouring Plague is called a substantial loss; missed spells still cost mana and cooldown.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Hit 17% > Spell Crit > Spell Damage (Shadow) > Intellect > Spirit > Stamina; it ranked neither Haste nor Spell Penetration."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Hit 17% > Spell Crit > Spell Damage (Shadow) > Intellect > Spirit > Stamina; it ranked neither Haste nor Spell Penetration.",
+        "OWNER RULING (Jeremy, Dec 22, 2026): Spell Penetration is named, not ranked. Its Dec 13, 2026 owner-adopted tier is retired: the Wowhead page does not rank it, the Caster model names it unmeasured and prices it nowhere, and the compiled tiers now name it in this record and in the profile caveat instead of ranking it. No price is invented for it."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "Page date moved to 2026/11/25 but the numbered list is word-for-word the same as Nov 11. Body changes, if any, were not diffed."
