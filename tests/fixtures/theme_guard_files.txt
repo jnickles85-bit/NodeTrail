@@ -6,8 +6,11 @@ BugReport.lua
 Core.lua
 ErrorHandler.lua
 Modules.lua
+Modules/CalmUI/Chat.lua
 Modules/CalmUI/Core.lua
 Modules/CalmUI/Fonts.lua
+Modules/CalmUI/ObjectiveTracker.lua
+Modules/CalmUI/Tooltips.lua
 Modules/Forager/Core.lua
 Modules/Forager/Data.lua
 Modules/GearRadar/Core.lua

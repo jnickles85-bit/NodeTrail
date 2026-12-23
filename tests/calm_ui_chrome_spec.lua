@@ -1,0 +1,122 @@
+-- Calm UI Task 4: Smoked Walnut & Double Gold Tooltips and Chat frame skins.
+
+local function loadChunk(path, ...)
+  local chunk, err = loadfile(path)
+  assert(chunk, "loadfile(" .. path .. "): " .. tostring(err))
+  return chunk(...)
+end
+
+_G.MightiePackDB = nil
+_G.SlashCmdList = {}
+_G.DEFAULT_CHAT_FRAME = { AddMessage = function() end }
+
+local setFontCalls = 0
+local channelColorCalls = 0
+_G.ChangeChatColor = function() channelColorCalls = channelColorCalls + 1 end
+
+local function makeFrame(name, lvl)
+  local textures = {}
+  local f = {
+    _name = name,
+    _level = lvl or 10,
+    _shown = true,
+    _textures = textures,
+    _points = {},
+    _scripts = {},
+  }
+  function f:GetFrameLevel() return self._level end
+  function f:SetFrameLevel(l) self._level = l end
+  function f:GetFrameStrata() return "MEDIUM" end
+  function f:SetFrameStrata(s) self._strata = s end
+  function f:SetAllPoints(target) self._allPoints = target end
+  function f:ClearAllPoints() self._points = {} end
+  function f:SetPoint(...) self._points[#self._points + 1] = { ... } end
+  function f:SetHeight(h) self._h = h end
+  function f:SetWidth(w) self._w = w end
+  function f:Show() self._shown = true end
+  function f:Hide() self._shown = false end
+  function f:SetAlpha(a) self._alpha = a end
+  function f:SetFont() setFontCalls = setFontCalls + 1 end
+  function f:HookScript(ev, fn) self._scripts[ev] = fn end
+  function f:CreateTexture(_, layer)
+    local t = { _layer = layer, _points = {} }
+    function t:SetColorTexture(r, g, b, a) t._r, t._g, t._b, t._a = r, g, b, a end
+    function t:SetAllPoints(target) t._allPoints = target end
+    function t:ClearAllPoints() t._points = {} end
+    function t:SetPoint(...) t._points[#t._points + 1] = { ... } end
+    function t:SetHeight(h) t._h = h end
+    function t:SetWidth(w) t._w = w end
+    function t:Show() t._shown = true end
+    function t:Hide() t._shown = false end
+    textures[#textures + 1] = t
+    return t
+  end
+  return f
+end
+
+local createdFrames = {}
+_G.CreateFrame = function(_, name, parent)
+  local f = makeFrame(name or ("Anon" .. (#createdFrames + 1)), parent and parent._level or 10)
+  f._parent = parent
+  createdFrames[#createdFrames + 1] = f
+  return f
+end
+
+_G.GameTooltip = makeFrame("GameTooltip", 20)
+_G.GameTooltip.NineSlice = makeFrame("GameTooltipNineSlice", 21)
+_G.GameTooltipStatusBar = makeFrame("GameTooltipStatusBar", 22)
+_G.ChatFrame1 = makeFrame("ChatFrame1", 10)
+_G.ChatFrame1Tab = makeFrame("ChatFrame1Tab", 11)
+_G.NUM_CHAT_WINDOWS = 1
+
+local pkg = {}
+loadChunk("MightiePack/ErrorHandler.lua", "MightiePack", pkg)
+loadChunk("MightiePack/Core.lua", "MightiePack", pkg)
+loadChunk("MightiePack/Modules.lua", "MightiePack", pkg)
+loadChunk("MightiePack/Theme.lua", "MightiePack", pkg)
+loadChunk("MightiePack/Modules/CalmUI/Core.lua", "MightiePack", pkg)
+loadChunk("MightiePack/Modules/CalmUI/Tooltips.lua", "MightiePack", pkg)
+loadChunk("MightiePack/Modules/CalmUI/Chat.lua", "MightiePack", pkg)
+
+local fails = 0
+local function check(cond, msg)
+  if not cond then
+    io.stderr:write("FAIL: " .. msg .. "\n")
+    fails = fails + 1
+  end
+end
+
+local C = pkg.CalmUI
+local T = pkg.Theme
+
+-- Master OFF -> SkinTooltip & SkinChatFrame do nothing.
+createdFrames = {}
+check(C.Tooltips.SkinTooltip(_G.GameTooltip) == false, "Tooltips OFF returns false without skinning")
+check(C.Chat.SkinChatFrame(_G.ChatFrame1, _G.ChatFrame1Tab) == false, "Chat OFF returns false without skinning")
+check(#createdFrames == 0, "zero frames created by chrome skins while master OFF")
+
+-- Enable master -> skin GameTooltip & ChatFrame1.
+pkg.SetModuleEnabled("CalmUI", true)
+check(C.Tooltips.SkinTooltip(_G.GameTooltip) == true, "SkinTooltip returns true when enabled")
+check(_G.GameTooltip._calmSkin ~= nil, "GameTooltip receives _calmSkin backdrop frame")
+check(_G.GameTooltip.NineSlice._alpha == 0, "GameTooltip NineSlice muted cleanly")
+local wr, wg, wb = T.Craft("woodDeep", 0.94)
+local bg = _G.GameTooltip._calmSkin._bg
+check(bg and math.abs(bg._r - wr) < 0.005 and math.abs(bg._g - wg) < 0.005 and math.abs(bg._b - wb) < 0.005,
+  "GameTooltip backdrop uses Theme woodDeep craft colour")
+check(_G.GameTooltip._calmSkin._outer ~= nil and _G.GameTooltip._calmSkin._inner ~= nil,
+  "GameTooltip has double gold outer+inner border")
+
+check(C.Chat.SkinChatFrame(_G.ChatFrame1, _G.ChatFrame1Tab) == true, "SkinChatFrame returns true when enabled")
+check(_G.ChatFrame1._calmSkin ~= nil, "ChatFrame1 receives _calmSkin backdrop")
+check(_G.ChatFrame1._calmSkin:GetFrameLevel() < _G.ChatFrame1:GetFrameLevel(),
+  "Chat backdrop sits strictly below ChatFrame1 frame level")
+check(_G.ChatFrame1Tab._calmTabBg ~= nil, "ChatFrame1Tab receives walnut/gold tab skin")
+check(channelColorCalls == 0, "Chat skin never calls ChangeChatColor")
+check(setFontCalls == 0, "Tooltips and Chat skins make ZERO SetFont calls (Fonts owns fonts)")
+
+if fails > 0 then
+  io.stderr:write(string.format("calm_ui_chrome_spec: %d failure(s)\n", fails))
+  os.exit(1)
+end
+print("calm_ui_chrome_spec: ok")
