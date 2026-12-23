@@ -71,19 +71,32 @@ local needsReloadOn = C.SetSubEnabled("tooltips", true)
 check(needsReloadOn == false, "enabling sub returns needsReload=false")
 check(enabledCount == 1, "Enable hook invoked")
 
--- Role helper: reads UnitGroupRolesAssigned or Touchstone role, safe fallback false.
+-- Role helper: reads UnitGroupRolesAssigned (secret-safe) or Touchstone's real gearForKey/lookupSpec/role API.
 _G.UnitGroupRolesAssigned = function() return "TANK" end
 check(C.IsTankRole() == true, "IsTankRole true when group role is TANK")
 _G.UnitGroupRolesAssigned = function() return "DAMAGER" end
 check(C.IsTankRole() == false, "IsTankRole false when group role is DAMAGER")
 _G.UnitGroupRolesAssigned = function() return "NONE" end
 _G.UnitClass = function() return "Warrior", "WARRIOR" end
-_G.ChestAdvisorDB = { spec = { WARRIOR = "protection" } }
-check(C.IsTankRole() == true, "IsTankRole falls back to Touchstone tank spec")
-_G.ChestAdvisorDB = { spec = { WARRIOR = "arms" } }
-check(C.IsTankRole() == false, "IsTankRole false for non-tank Touchstone spec")
+_G.ChestAdvisor = {
+  gearForKey = function() return "protection" end,
+  lookupSpec = function(_, k) return k == "protection" and { key = "protection", role = "TANK" } or nil end,
+}
+check(C.IsTankRole() == true, "IsTankRole reads Touchstone gearForKey() + lookupSpec().role == 'TANK'")
+_G.ChestAdvisor = {
+  gearForKey = function() return "arms" end,
+  lookupSpec = function(_, k) return k == "arms" and { key = "arms", role = "DAMAGER" } or nil end,
+}
+check(C.IsTankRole() == false, "IsTankRole false for DAMAGER spec from ChestAdvisor")
+_G.ChestAdvisor = nil
+_G.ChestAdvisorDB = { role = { WARRIOR = "tank" } }
+check(C.IsTankRole() == true, "IsTankRole falls back to ChestAdvisorDB.role[class]")
 _G.ChestAdvisorDB = nil
 check(C.IsTankRole() == false, "IsTankRole safely false when Touchstone unset")
+
+-- Pack Settings metadata uses title & notes (Options.lua contract).
+check(pkg.modules.CalmUI.title == "Calm UI" and type(pkg.modules.CalmUI.notes) == "string" and pkg.modules.CalmUI.notes ~= "",
+  "CalmUI registration uses title and notes for Pack Settings")
 
 -- Slash routing: /mp ui and /mp uiprobe
 local openedTab, probed = nil, false

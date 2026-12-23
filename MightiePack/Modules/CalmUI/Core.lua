@@ -154,11 +154,18 @@ function C.DisableAll()
   end
 end
 
+local function isSecret(v)
+  local fn = rawget(_G, "issecretvalue")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn, v)
+  return ok and res == true
+end
+
 function C.IsTankRole()
   local ugr = rawget(_G, "UnitGroupRolesAssigned")
   if type(ugr) == "function" then
     local ok, role = pcall(ugr, "player")
-    if ok and type(role) == "string" and role ~= "" and role ~= "NONE" then
+    if ok and not isSecret(role) and type(role) == "string" and role ~= "" and role ~= "NONE" then
       return role == "TANK"
     end
   end
@@ -166,28 +173,38 @@ function C.IsTankRole()
   local classTok = nil
   if type(uc) == "function" then
     local ok, _, tok = pcall(uc, "player")
-    if ok and type(tok) == "string" then classTok = tok end
+    if ok and not isSecret(tok) and type(tok) == "string" then classTok = tok end
   end
   local ca = rawget(_G, "ChestAdvisor")
-  if type(ca) == "table" and type(ca.activeSpecFor) == "function" and classTok then
-    local ok, spec = pcall(ca.activeSpecFor, classTok)
-    if ok and type(spec) == "string" then
-      local low = spec:lower()
-      if TANK_SPECS[low] or low:find("tank", 1, true) or low:find("prot", 1, true) or low:find("bear", 1, true) then
-        return true
+  if type(ca) == "table" and classTok then
+    local key = nil
+    if type(ca.gearForKey) == "function" then
+      local okK, k = pcall(ca.gearForKey)
+      if okK and type(k) == "string" and k ~= "" then key = k end
+    end
+    if key and type(ca.lookupSpec) == "function" then
+      local okS, entry = pcall(ca.lookupSpec, classTok, key)
+      if okS and type(entry) == "table" then
+        if type(entry.role) == "string" then
+          return entry.role:upper() == "TANK"
+        end
+        if type(entry.key) == "string" then
+          local low = entry.key:lower()
+          return TANK_SPECS[low] == true
+            or low:find("tank", 1, true) ~= nil
+            or low:find("prot", 1, true) ~= nil
+            or low:find("bear", 1, true) ~= nil
+        end
       end
-      return false
     end
   end
   local cadb = rawget(_G, "ChestAdvisorDB")
-  if type(cadb) == "table" and type(cadb.spec) == "table" and classTok then
-    local spec = cadb.spec[classTok]
-    if type(spec) == "string" then
-      local low = spec:lower()
-      return TANK_SPECS[low] == true
-        or low:find("tank", 1, true) ~= nil
-        or low:find("prot", 1, true) ~= nil
-        or low:find("bear", 1, true) ~= nil
+  if type(cadb) == "table" and type(cadb.role) == "table" and classTok then
+    local r = cadb.role[classTok]
+    if type(r) == "table" and type(r.role) == "string" then r = r.role end
+    if type(r) == "string" then
+      local low = r:lower()
+      return TANK_SPECS[low] == true or low:find("tank", 1, true) ~= nil
     end
   end
   return false
@@ -195,8 +212,8 @@ end
 
 if type(pkg.RegisterModule) == "function" then
   pkg.RegisterModule("CalmUI", {
-    label = "Calm UI",
-    description = "Opt-in warm craft tooltips, chat, soft fonts, target DoTs, and dungeon nameplates.",
+    title = "Calm UI",
+    notes = "Opt-in warm craft tooltips, chat, soft fonts, target DoTs, and dungeon nameplates.",
     Enable = C.EnableAll,
     Disable = C.DisableAll,
   })

@@ -1,6 +1,7 @@
 -- MightiePack Calm UI — Smoked Walnut & Double Gold Tooltip skin.
--- Skins standard Blizzard tooltips in-place using Theme.lua craft tokens
--- without modifying tooltip text lines or fonts (Fonts.lua owns fonts).
+-- Draws BACKGROUND/BORDER textures directly on each tooltip so the backdrop
+-- always renders strictly behind tooltip text even at frame level 0 or after
+-- Blizzard re-levels GameTooltip. Never alters tooltip lines or fonts.
 
 local _, pkg = ...
 local C = pkg.CalmUI
@@ -9,6 +10,7 @@ if type(C) ~= "table" or type(T) ~= "table" then return end
 
 local TT = {}
 C.Tooltips = TT
+TT._backdropHooked = false
 
 local TARGET_TOOLTIPS = {
   "GameTooltip",
@@ -54,7 +56,7 @@ local function makeBorderSet(host, inset, r, g, b, a)
 end
 
 local function muteNineSlice(tt)
-  local ns = tt.NineSlice
+  local ns = type(tt) == "table" and tt.NineSlice or nil
   if type(ns) == "table" and type(ns.SetAlpha) == "function" then
     pcall(ns.SetAlpha, ns, 0)
   end
@@ -63,30 +65,32 @@ end
 local function skinStatusBar()
   local sb = rawget(_G, "GameTooltipStatusBar")
   if type(sb) ~= "table" or sb._calmBarSkin then return end
-  if type(CreateFrame) ~= "function" then return end
-  local ok, bgFrame = pcall(CreateFrame, "Frame", nil, sb)
-  if not ok or type(bgFrame) ~= "table" then return end
-  if type(sb.GetFrameLevel) == "function" and type(bgFrame.SetFrameLevel) == "function" then
-    local okL, lvl = pcall(sb.GetFrameLevel, sb)
-    if okL and type(lvl) == "number" then
-      pcall(bgFrame.SetFrameLevel, bgFrame, math.max(0, lvl - 1))
-    end
-  end
-  if type(bgFrame.SetPoint) == "function" then
-    pcall(bgFrame.SetPoint, bgFrame, "TOPLEFT", sb, "TOPLEFT", -1, 1)
-    pcall(bgFrame.SetPoint, bgFrame, "BOTTOMRIGHT", sb, "BOTTOMRIGHT", 1, -1)
-  end
-  if type(bgFrame.CreateTexture) == "function" then
-    local okT, bg = pcall(bgFrame.CreateTexture, bgFrame, nil, "BACKGROUND")
-    if okT and type(bg) == "table" and type(bg.SetColorTexture) == "function" then
-      local r, g, b, a = T.Craft("barCavity", 1)
-      pcall(bg.SetColorTexture, bg, r, g, b, a)
-      if type(bg.SetAllPoints) == "function" then pcall(bg.SetAllPoints, bg, bgFrame) end
+  if type(sb.CreateTexture) ~= "function" then return end
+  local okT, bg = pcall(sb.CreateTexture, sb, nil, "BACKGROUND")
+  if okT and type(bg) == "table" then
+    local r, g, b, a = T.Craft("barCavity", 1)
+    if type(bg.SetColorTexture) == "function" then pcall(bg.SetColorTexture, bg, r, g, b, a) end
+    if type(bg.SetPoint) == "function" then
+      pcall(bg.SetPoint, bg, "TOPLEFT", sb, "TOPLEFT", -1, 1)
+      pcall(bg.SetPoint, bg, "BOTTOMRIGHT", sb, "BOTTOMRIGHT", 1, -1)
     end
   end
   local gr, gg, gb, ga = T.Craft("goldDim", 1)
-  makeBorderSet(bgFrame, 0, gr, gg, gb, ga)
-  sb._calmBarSkin = bgFrame
+  local border = makeBorderSet(sb, -1, gr, gg, gb, ga)
+  sb._calmBarSkin = { _bg = bg, _border = border, _isLayerBg = true }
+end
+
+local function ensureBackdropHook()
+  if TT._backdropHooked then return end
+  TT._backdropHooked = true
+  local hsf = rawget(_G, "hooksecurefunc")
+  if type(hsf) == "function" and type(rawget(_G, "SharedTooltip_SetBackdropStyle")) == "function" then
+    pcall(hsf, "SharedTooltip_SetBackdropStyle", function(tt)
+      if C.IsSubEnabled("tooltips") and type(tt) == "table" and tt._calmSkin then
+        muteNineSlice(tt)
+      end
+    end)
+  end
 end
 
 function TT.SkinTooltip(tt)
@@ -97,32 +101,21 @@ function TT.SkinTooltip(tt)
     return false
   end
   muteNineSlice(tt)
+  ensureBackdropHook()
   if not tt._calmSkin then
-    if type(CreateFrame) ~= "function" then return false end
-    local ok, skin = pcall(CreateFrame, "Frame", nil, tt)
-    if not ok or type(skin) ~= "table" then return false end
-    if type(tt.GetFrameLevel) == "function" and type(skin.SetFrameLevel) == "function" then
-      local okL, lvl = pcall(tt.GetFrameLevel, tt)
-      if okL and type(lvl) == "number" then
-        pcall(skin.SetFrameLevel, skin, math.max(0, lvl - 1))
-      end
-    end
-    if type(skin.SetAllPoints) == "function" then
-      pcall(skin.SetAllPoints, skin, tt)
-    end
-    if type(skin.CreateTexture) == "function" then
-      local okB, bg = pcall(skin.CreateTexture, skin, nil, "BACKGROUND")
-      if okB and type(bg) == "table" then
-        local r, g, b, a = T.Craft("woodDeep", 0.94)
-        if type(bg.SetColorTexture) == "function" then pcall(bg.SetColorTexture, bg, r, g, b, a) end
-        if type(bg.SetAllPoints) == "function" then pcall(bg.SetAllPoints, bg, skin) end
-        skin._bg = bg
-      end
+    if type(tt.CreateTexture) ~= "function" then return false end
+    local skin = { _isLayerBg = true }
+    local okB, bg = pcall(tt.CreateTexture, tt, nil, "BACKGROUND")
+    if okB and type(bg) == "table" then
+      local r, g, b, a = T.Craft("woodDeep", 0.94)
+      if type(bg.SetColorTexture) == "function" then pcall(bg.SetColorTexture, bg, r, g, b, a) end
+      if type(bg.SetAllPoints) == "function" then pcall(bg.SetAllPoints, bg, tt) end
+      skin._bg = bg
     end
     local or1, og1, ob1, oa1 = T.Craft("gold", 1)
-    skin._outer = makeBorderSet(skin, 0, or1, og1, ob1, oa1)
+    skin._outer = makeBorderSet(tt, 0, or1, og1, ob1, oa1)
     local ir1, ig1, ib1, ia1 = T.Craft("goldDim", 1)
-    skin._inner = makeBorderSet(skin, 3, ir1, ig1, ib1, ia1)
+    skin._inner = makeBorderSet(tt, 3, ir1, ig1, ib1, ia1)
     tt._calmSkin = skin
     if type(tt.HookScript) == "function" then
       pcall(tt.HookScript, tt, "OnShow", function(self)

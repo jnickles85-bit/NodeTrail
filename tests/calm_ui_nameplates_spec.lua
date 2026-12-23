@@ -166,7 +166,11 @@ local C = pkg.CalmUI
 local NP = assert(C.Nameplates, "CalmUI.Nameplates exported")
 local T = pkg.Theme
 
+-- Review #4: while CalmUI is OFF at load, zero global hooks installed yet!
+check(hookedUpdateHealthColor == nil, "no global CompactUnitFrame_UpdateHealthColor hook installed while CalmUI is OFF")
+
 pkg.SetModuleEnabled("CalmUI", true)
+C.EnableAll()
 C.SetSubEnabled("fonts", false)
 
 -- 1. Friendly town unit is skipped untouched!
@@ -198,6 +202,13 @@ check(math.abs(casterPlate.UnitFrame.healthBar._barR - cr) < 0.005
   "mana caster paints live StatusBar with plateCaster")
 check(casterPlate.UnitFrame._calmChrome._manaTag._shown == true, "mana caster shows MANA badge outside bar")
 
+-- Review #1: Recycled enemy plate reused for a friendly town unit MUST hide enemy chrome & badges!
+env.isFriend = true; env.canAttack = false
+NP.ApplyPlate(casterPlate, "nameplate2")
+check(casterPlate.UnitFrame._calmChrome._manaTag._shown == false, "recycled friendly plate hides MANA badge")
+check(casterPlate.UnitFrame._calmChrome._border._shown == false, "recycled friendly plate hides enemy border")
+env.isFriend = false; env.canAttack = true
+
 -- Fake powerType=0 with powerMax=0 (e.g. non-caster beast) stays normal melee!
 env.powerType = 0; env.powerMax = 0
 local stateFakeMana = NP.ClassifyUnit("nameplate2")
@@ -215,7 +226,13 @@ check(NP.ClassifyUnit("nameplate1").isAggroAlert == false, "group Tank: calm whe
 env.threat = 0; env.inCombatUnit = true
 check(NP.ClassifyUnit("nameplate1").isAggroAlert == true, "group Tank: aggro alert ON when not tanking engaged mob")
 
--- 5. Review Focus #5: Secret values fail closed; notInterruptible drives SetAlphaFromBoolean!
+-- 5. Review #6: isEnemyUnit fails CLOSED when UnitIsFriend & UnitCanAttack return secrets!
+env.isFriend = makeSecret("boolean")
+env.canAttack = makeSecret("boolean")
+check(NP.ClassifyUnit("nameplate1").isEnemy == false, "isEnemyUnit fails CLOSED on secret friend/attack values")
+env.isFriend = false; env.canAttack = true
+
+-- 6. Review Focus #5 & Review #7: Secret values fail closed; notInterruptible calls SetAlphaFromBoolean on Texture regions!
 _G.UnitGroupRolesAssigned = function() return "DAMAGER" end
 env.threat = makeSecret("number")
 env.powerType = makeSecret("number")
@@ -223,16 +240,39 @@ env.classification = makeSecret("string")
 env.castName = "Heal"
 env.castNotInt = makeSecret("boolean")
 local secretPlate = makeMockPlate("nameplate3")
+-- Add SetAlphaFromBoolean to edge textures (matching real WoW Region/Texture API).
+local origCreateFrame = _G.CreateFrame
+local secretTexCalls = 0
+_G.CreateFrame = function(_, _, parent)
+  local fr = origCreateFrame(_, _, parent)
+  local origCT = fr.CreateTexture
+  function fr:CreateTexture(...)
+    local t = origCT(self, ...)
+    function t:SetAlphaFromBoolean(b, tv, fv)
+      if b == env.castNotInt and tv == 0 and fv == 1 then secretTexCalls = secretTexCalls + 1 end
+    end
+    return t
+  end
+  return fr
+end
 local okSecret = pcall(NP.ApplyPlate, secretPlate, "nameplate3")
+_G.CreateFrame = origCreateFrame
 check(okSecret == true, "ApplyPlate succeeds with ZERO errors when threat/power/class/notInt are secrets")
-local kickFrame = secretPlate.UnitFrame._calmChrome._kickGlow
-check(#kickFrame._alphaBoolCalls >= 1 and kickFrame._alphaBoolCalls[#kickFrame._alphaBoolCalls].b == env.castNotInt
-  and kickFrame._alphaBoolCalls[#kickFrame._alphaBoolCalls].t == 0
-  and kickFrame._alphaBoolCalls[#kickFrame._alphaBoolCalls].f == 1,
-  "secret notInterruptible passed directly to SetAlphaFromBoolean(notInt, 0, 1)")
+check(secretTexCalls >= 4, "secret notInterruptible passed directly to SetAlphaFromBoolean on all 4 edge Textures (got " .. secretTexCalls .. ")")
 
--- 6. CompactUnitFrame_UpdateHealthColor hook ignores non-nameplate party/raid frames!
-check(type(hookedUpdateHealthColor) == "function", "CompactUnitFrame_UpdateHealthColor hooked securely")
+-- 7. Review #5: scalePlateAuras defers during InCombatLockdown!
+local combatFlag = true
+_G.InCombatLockdown = function() return combatFlag end
+env.castName = nil
+local combatPlate = makeMockPlate("nameplate4")
+NP.ApplyPlate(combatPlate, "nameplate4")
+check(combatPlate.UnitFrame.AurasFrame._scaled ~= true, "scalePlateAuras does NOT mutate AurasFrame during combat")
+combatFlag = false
+NP.OnCombatEnd()
+check(combatPlate.UnitFrame.AurasFrame._scaled == true, "OnCombatEnd flushes deferred AurasFrame scaling")
+
+-- 8. CompactUnitFrame_UpdateHealthColor hook ignores non-nameplate party/raid frames!
+check(type(hookedUpdateHealthColor) == "function", "CompactUnitFrame_UpdateHealthColor hooked securely on Enable")
 local partyUF = makeMockPlate("party1").UnitFrame
 hookedUpdateHealthColor(partyUF)
 check(partyUF.healthBar._colorCalls == 0, "hook ignores party1 unit frame")

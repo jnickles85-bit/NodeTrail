@@ -62,11 +62,12 @@ _G.CreateFrame = function(_, name, parent)
   return f
 end
 
-_G.GameTooltip = makeFrame("GameTooltip", 20)
-_G.GameTooltip.NineSlice = makeFrame("GameTooltipNineSlice", 21)
-_G.GameTooltipStatusBar = makeFrame("GameTooltipStatusBar", 22)
-_G.ChatFrame1 = makeFrame("ChatFrame1", 10)
-_G.ChatFrame1Tab = makeFrame("ChatFrame1Tab", 11)
+-- Review #3: GameTooltip at frame level 0 uses BACKGROUND textures directly (never an opaque child frame at level 0 covering text!).
+_G.GameTooltip = makeFrame("GameTooltip", 0)
+_G.GameTooltip.NineSlice = makeFrame("GameTooltipNineSlice", 1)
+_G.GameTooltipStatusBar = makeFrame("GameTooltipStatusBar", 0)
+_G.ChatFrame1 = makeFrame("ChatFrame1", 0)
+_G.ChatFrame1Tab = makeFrame("ChatFrame1Tab", 1)
 _G.NUM_CHAT_WINDOWS = 1
 
 local pkg = {}
@@ -109,8 +110,8 @@ check(_G.GameTooltip._calmSkin._outer ~= nil and _G.GameTooltip._calmSkin._inner
 
 check(C.Chat.SkinChatFrame(_G.ChatFrame1, _G.ChatFrame1Tab) == true, "SkinChatFrame returns true when enabled")
 check(_G.ChatFrame1._calmSkin ~= nil, "ChatFrame1 receives _calmSkin backdrop")
-check(_G.ChatFrame1._calmSkin:GetFrameLevel() < _G.ChatFrame1:GetFrameLevel(),
-  "Chat backdrop sits strictly below ChatFrame1 frame level")
+check(_G.ChatFrame1._calmSkin._isLayerBg == true, "Chat backdrop uses direct BACKGROUND layer (safe even at frame level 0)")
+check(_G.GameTooltip._calmSkin._isLayerBg == true, "Tooltip backdrop uses direct BACKGROUND layer (safe even at frame level 0)")
 check(_G.ChatFrame1Tab._calmTabBg ~= nil, "ChatFrame1Tab receives walnut/gold tab skin")
 check(channelColorCalls == 0, "Chat skin never calls ChangeChatColor")
 check(setFontCalls == 0, "Tooltips and Chat skins make ZERO SetFont calls (Fonts owns fonts)")

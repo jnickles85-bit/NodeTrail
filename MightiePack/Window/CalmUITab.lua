@@ -170,14 +170,6 @@ function TAB.Build(host)
   end
   y = y - 26
 
-  local status = T.Label(host, T.font.body or "GameFontHighlightSmall", "")
-  if type(status) == "table" then
-    local r, g, b, a = T.R("ledgerMuted")
-    call(status, "SetTextColor", r, g, b, a)
-    call(status, "SetPoint", "TOPLEFT", host, "TOPLEFT", 18, y)
-  end
-  TAB._statusText = status
-
   local enableBtn = makeButton(host, "Enable Calm UI", 124, 24, function()
     if type(pkg.SetModuleEnabled) == "function" then
       pkg.SetModuleEnabled("CalmUI", true)
@@ -189,6 +181,18 @@ function TAB.Build(host)
     call(enableBtn, "SetPoint", "TOPRIGHT", host, "TOPRIGHT", -18, y + 4)
   end
   TAB._enableBtn = enableBtn
+
+  local status = T.Label(host, T.font.body or "GameFontHighlightSmall", "")
+  if type(status) == "table" then
+    local r, g, b, a = T.R("ledgerMuted")
+    call(status, "SetTextColor", r, g, b, a)
+    call(status, "SetPoint", "TOPLEFT", host, "TOPLEFT", 18, y)
+    if enableBtn then
+      call(status, "SetPoint", "RIGHT", enableBtn, "LEFT", -12, 0)
+    end
+    call(status, "SetJustifyH", "LEFT")
+  end
+  TAB._statusText = status
   y = y - 34
 
   -- Six independent sub-toggles
