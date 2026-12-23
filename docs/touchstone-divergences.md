@@ -494,6 +494,80 @@ entry stand.
 
 ---
 
+## 11. The Priest ladders follow the owner's Dec 22, 2026 ruling, not the pin's — **permanent, by owner decision (2026-12-22)**
+
+**What differs.** Three shipped surfaces answer Priest ladder questions
+differently from the pin, by one ruling (the Dec 22, 2026 Priest reference
+dossier; conflicts C-21/C-23, and C-22 for the Weights note):
+
+- The compiled **Holy** tiers (`ChestAdvisor/Verdict.lua`, generated region)
+  stand Healing Power → Intellect → Spirit → MP5 → Crit → Haste → Stamina in
+  all three contexts. The pin's stand Healing Power → Crit → MP5 → Spirit →
+  Haste → Intellect → Stamina (the Nov 29 compiled-doc order).
+- The compiled **Shadow** tiers no longer rank Spell Penetration. The pin's
+  rank it second in the raid and dungeon lists and bundle it with Intellect
+  while leveling. The shipped lists name it instead: a `PRIEST.shadow`
+  profile caveat reads "Spell Penetration is named, not measured: it is not
+  ranked for Shadow and no price is invented for it."
+- The **StatOrders register** rows `WH-holy-pr` and `WH-shadow` read as the
+  tiers now do (the Holy row gains the Haste step it never carried; the
+  Shadow row gains Haste and carries no Penetration entry — a comment above
+  the row says Penetration is deliberately not encoded). `WH-disc` is **not**
+  changed by this entry: its disagreement with Discipline's compiled tiers
+  stands, deliberately, as a separate unruled question.
+- A comment at the `Weights.lua` `PRIEST.healer` table declares that
+  Discipline is served by that table deliberately (BRIDGED from
+  priest-holy, as the file's coverage ledger already records). No weights
+  number changes.
+
+**Why it is deliberate, not stale.** The Holy order is the Wowhead order in
+the Priest reference dossier (C-21). On the one swap — the Wowhead page's own
+numbering stands MP5 (3) above Spirit (4) — the owner's ruling follows the
+dossier candidate and stands Spirit above MP5; the data record carries the
+dated ruling sentence so the swap is not "corrected" back. Intellect's move
+from sixth to second is live: the tier walk is lexicographic (first differing
+tier decides), so Holy verdicts move. Spell Penetration's tier was an
+owner-adopted insertion of Dec 13, 2026 that the Wowhead page never ranked,
+and the pack prices Penetration nowhere (the Caster model names it
+unmeasured); ranking it second contradicted the pack's own model, so the
+ruling retires it to named-unmeasured. The tiers are owner-ruled orders now,
+not transcriptions of any single page. The register half of this entry moves
+no verdict — nothing at runtime reads the register (re-verified 2026-12-22;
+the compiled tiers are the verdict path) — it corrects the published-claims
+register, as §10 did for Fury. The Weights comment likewise moves nothing:
+no `presets['priest-disc']` exists in the cited source and the pack models
+no Disc-only mechanic (Power Word: Shield is unmodeled), so a separate Disc
+table would be invented numbers; the sharing is declared at the table
+instead of standing silent.
+
+**Where it lives.** The tier changes live in the pack-owned data files
+(`data/wowhead_stat_priorities.json`, `data/leveling_stat_priorities.json`
+with the owner's priority doc `docs/forever-l60-stat-priorities-2026-11-29.txt`
+amended and its recorded sha256 updated, `data/dungeon_stat_priorities.json`,
+`data/wowhead_profile_caveats.json`), regenerated into `Verdict.lua` by
+`tools/gen_wowhead_priorities.py` and carried by the re-cut
+`tools/touchstone-patches/ChestAdvisor__Verdict.lua.patch`. The register
+rows are new hunks in the existing
+`tools/touchstone-patches/ChestAdvisor__StatOrders.lua.patch` (the §10
+patch), and the Weights comment rides an extension of
+`tools/touchstone-patches/Weights.lua.patch`. All three files were already
+PATCH-lane; `--verify-shipped` still reads COPY 4 / PATCH 12.
+
+**Pinned by.** `tests/priest_pr2_ladders_spec.lua` — the exact Holy and
+Shadow tier sequences in all three contexts, Penetration's absence from
+every Shadow tier, the caveat text, the two register rows, and
+Discipline's tiers unchanged; and the extended
+`tests/statorders_fury_ladder_spec.lua` §B, whose whole-table pins now lock
+the two ruled Priest rows alongside the Fury correction.
+
+**What it would take to retire.** Upstream publishing the ruled Holy order
+and an unranked Penetration, or a re-pin carrying them; a published
+`presets['priest-disc']` (or another dossier-grade Disc source) would open
+the separate Disc weights question. Until then the patches and this entry
+stand.
+
+---
+
 ## Keeping this document true
 
 - A new behaviour divergence needs an entry here **in the same commit** as the patch

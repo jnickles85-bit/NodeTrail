@@ -174,12 +174,18 @@ ORDERS["WH-disc"] = {
 	"Spell Damage", "Stamina",
 }
 ORDERS["WH-holy-pr"] = {
-	"Healing Power", "Intellect", "Mana per 5 seconds", "Spirit",
-	"Spell Critical Strike Chance", "Stamina",
+	"Healing Power", "Intellect", "Spirit", "Mana per 5 seconds",
+	"Spell Critical Strike Chance", "Haste", "Stamina",
 }
+-- Priest Shadow: Spell Penetration is deliberately NOT in this sequence.
+-- It is named-unmeasured by the owner's ruling (Dec 22, 2026): the Wowhead
+-- page does not rank it, the pack prices it nowhere, and the compiled tiers
+-- name it in their record and in the profile caveat instead of ranking it.
+-- Encoding it as a sequence entry would rank it, which is the opposite of
+-- the ruling.
 ORDERS["WH-shadow"] = {
-	"Hit Chance until 17%", "Spell Critical Strike Chance",
-	"Spell Damage (Shadow Damage)", "Intellect", "Spirit", "Stamina",
+	"Hit Chance until 17%", "Haste", "Spell Damage (Shadow Damage)",
+	"Spell Critical Strike Chance", "Intellect", "Spirit", "Stamina",
 }
 ORDERS["WH-elem"] = {
 	"Spell Piercing", "Haste / Cast Speed", "Hit Chance until 17%",

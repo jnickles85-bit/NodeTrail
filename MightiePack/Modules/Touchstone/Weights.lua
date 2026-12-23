@@ -1757,6 +1757,15 @@ SF.Weights = {
 		-- Holy priest would be judged by the Shadow numbers above, which price
 		-- intellect 0.8 vs 0.7, crit 0.5 vs 0.4 and the same stamina 0.3 —
 		-- close, but a different pack, and this file does not blend two.
+		-- Discipline is deliberately served by THIS table (owner's ruling,
+		-- Dec 22, 2026; Priest dossier conflict C-22). The coverage ledger
+		-- above already records Discipline as BRIDGED onto PRIEST.healer
+		-- from priest-holy.dps; this note declares it at the table itself.
+		-- No presets['priest-disc'] exists in the cited source, weights
+		-- resolve by class + role word rather than by spec, and the pack
+		-- models no Disc-only mechanic (Power Word: Shield is unmodeled --
+		-- pile 3), so a separate Disc table would invent numbers no shipped
+		-- surface could act on. A Disc reprice waits on a Disc source.
 		healer = {
 			STR   = 0,     -- absent from the pack
 			AGI   = 0,     -- absent from the pack
