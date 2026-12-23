@@ -413,3 +413,349 @@ story, not the code.
   GitHub (no labels, comments or reviews on PR #374) or in
   this log. (Park now recorded in the Sage-F3 owner note
   above, at the owner's direction.)
+
+---
+
+## 2026-12-23 — Ruth — b986854 (v0.4.36)
+
+# MightiePack UI/UX, visual-polish & feature-discovery audit — v0.4.36
+
+**Bottom line for Jeremy:** the pack is healthy and its own rules mostly hold — vendored pin verified, 56 shipping files compile, the TOC matches disk exactly, and CI was green on this exact commit. The one place the rules break is the **newest UI**: the Best-in-Bags panel (v0.4.23) was added *after* the literal-colour guard's file list was last edited, so it ships with inline colour literals the guard can't see, no scroll/cap for long swap lists, and a synchronous bag-wide search on click. Nothing here is a blocker for the v0.4.36 tag; my verdict is **GO WITH NOTES** (no criticals). My GO is advice only — only your word ships or merges anything. I did not edit or append anything to the repo or the findings log.
+
+---
+
+## Report header
+
+| Field | Value |
+|---|---|
+| Date | 2026-12-23 |
+| Repo | github.com/jnickles85-bit/NodeTrail |
+| Tag → commit | `v0.4.36` → `b98685478b0d24ec07cccb50a0ba42a8bda9c1d8` (tag ref resolved via `gh api`; tag SHA == target SHA) |
+| Client / .toc | `MightiePack/MightiePack.toc:1` → Interface **16001** |
+| Model / effort | `deepseek-v4.1-flash:1214-cloud` (profile config `model.default`); `agent.reasoning_effort: high` |
+| Agent | Ruth (fresh-eyes auditor; read-only) |
+| Sections | 1, 2, 5, 3, 4, 6 — all completed, none skipped |
+| Fresh eyes | Only the pinned tree and `docs/AUDIT_FINDINGS.md` (rule 1) were opened; no earlier audit reports, scratch notes or feedback files |
+| Verdict | GO WITH NOTES (0 critical, 5 medium, rest low) |
+
+**Gates reproduced at the pin** (detached worktree of `b986854`, removed afterwards; shared checkout clean):
+
+- `python3 tools/sync_touchstone.py --verify-shipped` → `COPY 4 / PATCH 12`, exit 0 (matches the stated baseline).
+- `luac5.1 -p` on all 56 `MightiePack/**/*.lua` → clean.
+- Spec suite, Lua 5.1.5 (Windows) one process per file: **299 specs, 7 failed**.
+  - 6 are the named Windows POSIX-child baseline (`gen_leveling_guards`, `touchstone_class_spell`, `touchstone_healer_weapon`, `touchstone_leveling_lists`, `touchstone_talent_role`, `touchstone_tooltip_shift`).
+  - 1 extra: `tests/am1_tank_survival_spec.lua` check J (paladin `{am1, unmeasured}` grid: `len 26909 hash 439226430 vs 26916/389392529`); its 4-arg control grid passes. `gh api …/commits/b986854…/check-runs` shows the CI **lua** job and **CurseForge** job both `completed/success` at `head=b986854`, so this is an environmental snapshot drift (fixed-width `%.9f` hashing under the Windows C runtime), **not a finding** — recorded here so the next auditor doesn't chase it.
+- TOC manifest (one Python pass): 56 `.lua` listed = 56 on disk, 0 missing, 0 unlisted; **22** declared assets, 0 missing.
+- AceGUI / LibStub / LibDBIcon: **0 hits** in the whole tree → rule 7: AceGUI absent confirmed, inventory below is the pack's own kit + the vendored Touchstone files.
+- Read-only: `git status --porcelain` on the audited tree and on the shared checkout both empty; worktree removed.
+
+---
+
+## 1. Current UI & asset inventory
+
+**Pack-owned shipping Lua: 38 files; vendored Touchstone Lua: 18 files** (all under `MightiePack/Modules/Touchstone/`, never edited — patch-lane).
+
+### Windows and surfaces that exist today
+
+| Surface | File | Notes |
+|---|---|---|
+| One main window (960×640, strata DIALOG, fill at BACKGROUND) | `Window.lua` | sidebar 200 px (`T.size.sidebarW`), 3 hosts, close button (`UIPanelCloseButton`), crest + name plaque, ESC via UISpecialFrames |
+| Sidebar nav | `Window.lua:96-110, 1000-1151` | groups HEARTH / TOUCHSTONE / FORAGER; Home, Upgrades, Log, Settings, Gear Radar, Lookup; foot: Report a bug + Pack Settings |
+| Home page | `Window/HearthTab.lua` | PlayerModel 3D portrait, XP/turn-in bar, 4 stat tiles, professions panel (2 primary + 5 secondary chips), 3 co-pilot suggestion rows |
+| Gear Radar page | `Window/GearRadarTab.lua` | 4 clickable filter tiles, Stat Focus strip, scrollable 17+ slot-card list, per-row "Farm <Material>" button |
+| Forager Lookup page | `Window/ForagerTab.lua` | 80-row material list (scroll), answer panel with header band + 56-line answer column (scroll), zone row buttons, "On the Grind" checkbox, "Show on map" pin button |
+| Touchstone host seam | `Window/TouchstoneTab.lua` | page switch (Upgrades / Log / Settings / Home / Radar), SF entry points rewritten |
+| Best-in-Bags view (new, v0.4.23) | `Modules/Window/BestSetView.lua` | "Find best set" button in the Upgrades header + full-panel overlay with per-swap rows and Equip buttons |
+| Pack Settings | `Options.lua` | MODULES card (3 rows + "Gear for" dropdown), FEATURES rows (XP overlay, Loot roll badges, Quest reward badges, Off-spec dropdown), FEEDBACK buttons, footer |
+| Bug / idea popups | `BugReport.lua` | 520×460 copy popup, `T.EditBox`, `T.Button` Close |
+| On the Grind window | `Modules/OnTheGrind/Window.lua` | separate 340 px resizable floating window, collapsed strip, Options sub-panel |
+| Touchstone body (vendored) | `Modules/Touchstone/*` | chip + 4 summary tiles (`UI.lua`), Upgrades list, Log list, Settings, Diagnostics (has `UIPanelScrollFrameTemplate`), minimap button (`UI.lua:1555+`), upgrade toast |
+
+### Construct inventory (pack-owned, `Touchstone/` excluded)
+
+| Construct | Count | Where |
+|---|---|---|
+| `T.NewFrame` / raw `CreateFrame("Frame")` | 20 + (Window.lua via local `newFrame`) | Theme kit, tabs, Window, Options, OnTheGrind, BugReport, BestSetView (2 raw) |
+| Buttons (`T.Button` calls / `CreateFrame("Button")`) | 17 / 3 | kit button is the standard; BestSetView and OnTheGrind use it |
+| CheckButtons | 1 raw (`T.Checkbox`) + 8 `T.Checkbox` call sites | Options ×4, Forager ×1, OnTheGrind ×2 |
+| EditBoxes | `T.EditBox` (1 in kit) + 1 raw fallback (`BugReport.lua:545`) | Bug/idea popup only |
+| ScrollFrames | 1 (`T.ScrollList` in Theme) + 4 `T.ScrollList` call sites | Forager list + answer, GearRadar list |
+| Sliders | **0** | — |
+| PlayerModel | 1 (`HearthTab.lua:86`) | Home |
+| FontStrings (`T.Label`/`T.Text` calls) | 53 | all pack pages |
+| Textures (`CreateTexture`) | 3 raw + kit primitives (`T.Rule`, `T.Swatch`, `T.Tile`, `T.Corners`, `T.FiligreeCorners`, `T.BandFill`, `T.IconFrame`) | 11 corner-system calls |
+| Panels / fills | 24 (`T.Panel`/`T.Fill`/`T.FillBackdrop`) | |
+| Dropdowns | 5 `T.Dropdown` call sites | Options ×2, OnTheGrind ×2, + kit |
+| Bars | 3 `T.Bar` call sites | Home XP bar, 2 profession bars |
+| Animations / masks (pack) | **0** `CreateAnimationGroup`, **0** `CreateMaskTexture` | vendored: 3 anim groups, 2 masks |
+| `OnUpdate` sites (pack) | 8 | HearthTab drag (bounded), GearRadar/Hearth debounce fallback, XpOverlay (gated by enabled), OnTheGrind (permanent while shown) |
+| `HookScript` (pack) | 0 | vendored: 18 |
+
+### Widget kit — what the pack's own kit (`Theme.lua`) publishes
+
+`T.NewFrame, T.Label, T.Text, T.TextShadow, T.SetFont, T.HeadingFont, T.FontPath, T.FillBackdrop, T.Fill, T.Panel, T.Rule, T.Swatch, T.Diamond, T.Bar, T.Button, T.Checkbox, T.Dropdown, T.EditBox, T.Tooltip, T.HideTooltip, T.ScrollList, T.PageHeader, T.IconFrame, T.Corners, T.FiligreeCorners, T.BandFill, T.Tile, T.R, T.Ledger, T.Craft, T.Dim, T.ClassColor, T.ArtFile/ArtApply/ArtFlat/ArtLoads/ArtReport` (40 functions).
+
+### Missing widgets — filed as findings
+
+- **R-01 · low · `MightiePack/Theme.lua` (no `T.Slider`; `CreateFrame("Slider")` = 0 tree-wide) — the kit has no slider or numeric input.**
+  detail: On the Grind's row count and width are adjusted only by dragging a grip (`Modules/OnTheGrind/Window.lua:720-745, 692-718`); every other numeric setting is preset. Not needed for anything shipped today; worth adding only if a window-scale or opacity slider is picked (see roadmap).
+- **R-02 · low · `MightiePack/Theme.lua:1872-1944` — the kit's scroll cue is paint-only: the track/thumb are `T.Swatch` textures with no mouse handlers, so `T.ScrollList` has no draggable scrollbar.**
+  detail: wheel scroll is the only input; the thumb reports position, it does not accept a drag. Every list is wheel-only today (same user friction as Hark-A-18's "no cue" item, now half-closed).
+- **R-03 · low · `MightiePack/Window.lua:1000-1062` — no tab-strip widget in the kit; navigation is six hand-built `Button`s with their own paint helper (`W.PaintNav`).**
+  detail: only one navigation exists, so no duplication today; a tab strip would be needed only if a second tabbed surface appears (Touchstone's own page strip is vendored).
+- **R-04 · low · `MightiePack/Theme.lua:1587-1799` — `T.Dropdown` is a settings picker only; the kit has no general context-menu widget (no right-click menu framework anywhere: `RightButton` = 0 hits in pack code).**
+  detail: right-click menus on list rows would need a new primitive (see carried Bruce-F-H / Hark-N-02 / Qwen-F-D).
+- **R-05 · low · `MightiePack/Theme.lua` (no toast/banner helper) — the kit has no transient notification widget; the only toast is the vendored upgrade toast.**
+  detail: pack messages all go to chat (`pkg.Print`). Fine while chat is the chosen voice; a toast would be a new primitive, not a tweak.
+- **R-06 · low · `MightiePack/Theme.lua` — no sortable-list header primitive (`sortable` = 0 hits tree-wide).**
+  detail: lists render in fixed order (Upgrades verdict-first, Gear Radar slot order, Forager category order). See carried Bruce-F-C.
+- **R-07 · low · `MightiePack/Theme.lua:1807-1827` — `T.Tooltip` takes title + body only; there is no hyperlink / item-link / shift-click helper in the kit (`HandleModifiedItemClick` = 0 hits).**
+  detail: OnTheGrind and BestSetView each hand-roll `GameTooltip:SetHyperlink` (`OnTheGrind/Window.lua:246-254`, `BestSetView.lua:239-255`); `ChatEdit_InsertLink` exists only in vendored files (4 hits).
+- **R-08 · low · `Theme.lua:747, 763, 766, 770, 771, 467, 471` — published-but-unread tokens after the card-row redesign: `T.inset.panel`, `T.list.gutter`, `T.list.mark`, `T.list.nameGapX`, `T.list.rule`, and the `T.size` keys that feed only them (`verdictGutter`, `rowRule`).**
+  detail: consumer counts outside Theme.lua (grep over `MightiePack` + `tests`, excluding the defining file): `inset.panel` 0, `LIST.gutter` 0, `LIST.mark` 0, `LIST.nameGapX` 0, `LIST.rule` 0; UpgradesTab reads `LIST.{inset,nameGap,change,padTop,padBottom,nameSize,reasonSize,labelSize,cardMin,cardGap,cardPad,icon,pillH,pillSize}` and LogTab reads the card keys — neither reads gutter/rule/mark/nameGapX. `T.size.changeCol/rowPadTop/rowPadBottom` are consumed transitively (via `T.list.change/padTop/padBottom`), so only the two above are dead. Same class as Qwen-V8 (which the guard now pins: "a published-but-unread token is a promise nothing keeps").
+
+**PROGRESS — sections done: 1 · next: 2 · commit: b98685478b0d24ec07cccb50a0ba42a8bda9c1d8**
+
+---
+
+## 2. Visual & layout gaps
+
+### New findings
+
+- **R-09 · medium · `tests/theme_tokens_spec.lua:120-140` + `MightiePack/Modules/Window/BestSetView.lua:20-28, 548, 564, 176, 569` — the literal-colour guard's `WINDOW_FILES` list was last edited 2026-12-15 and does not include the Best-in-Bags UI file added 2026-12-19; that file carries the exact literals the guard exists to catch.**
+  detail: `WINDOW_FILES` (12 files) has `Modules/OnTheGrind/Window.lua` as its newest entry; `git log -1 -- tests/theme_tokens_spec.lua` = `9840b5d 2026-12-15`, while `BestSetView.lua` first appeared 2026-12-19 (`1530697`) and last changed `2fe3500` (Dec 19). Re-running the guard's own rules over the tree (fractional triples, `0x`/`#RRGGBB`, integer colour triples at `AddLine/SetTextColor/SetVertexColor`, `Interface\\` paths) reports `BestSetView.lua` with hits a guarded file would fail on:
+  - `:21-27` — a six-colour fallback palette (`accent 0.855,0.690,0.365` … `warning 0.961,0.620,0.043`) duplicating `T.fallback` (`Theme.lua:42-57`): a second palette copy that can drift silently. Used only when `MightiePackTheme` is absent (`ledgerColor`, `:52-60`).
+  - `:548` — `gt:AddLine(COMBAT_REASON, 1, 0.4, 0.4)`: an unconditional inline colour triple, live every hover of the disabled button out of the guard's sight.
+  - `:564` — `ledgerColor("danger", { 0.937, 0.267, 0.267 })` (fallback copy again).
+  - Two raw `CreateFrame` sites (`:176`, `:569`) bypass `T.NewFrame`, and the file builds its labels/buttons through `SF.UI_Create*` rather than the pack kit — so the newest pack UI is written in the vendored UI language instead of the pack's.
+  - Guard runs green today because the file is simply not in the list (`tests/theme_tokens_spec.lua:177-206` scans only `WINDOW_FILES`). Same defect class as Qwen-V1, which was fixed for HearthTab/GearRadarTab. No other spec guards this file for literals (`best_set_view_spec.lua` checks states/combat/equip seam only).
+- **R-10 · medium · `MightiePack/Modules/Window/BestSetView.lua:312-445, 363-411` — the Best-in-Bags panel has no scroll container and no row cap, so a proposal with 8 or more swaps overflows the panel's bottom edge.**
+  detail: panel anchors: `TOPLEFT host.columns TOPLEFT 0,0` and `BOTTOMRIGHT host BOTTOMRIGHT -BODY_PAD, BODY_PAD` (`:569-575`); `host.columns` sits at `labelTop = BODY_PAD + 34 + NOTE_H*` (`Modules/Touchstone/UpgradesTab.lua:1761-1765`), so at the 960×640 window (host 728×608) the panel is **534 px** tall with no notes shown (less with the weights/spirit notes). Rows start at `y = -32` and step `ROW_H + ROW_GAP = 56 + 6 = 62` (`:35-37, 363-370`), then gain (+18), ignored (+18) and enchant note (+18…34) follow. Row 7 ends at −466 with its notes reaching ≈−526 (fits); row 8 ends at −522 and pushes the three stacked notes to ≈−534…−590, i.e. past the panel's bottom edge. Rows accumulate across stages (`Modules/Models/BestSet.lua:2910-2913`), so multi-slot proposals are reachable. **UNVERIFIED in game** — needs a character with 8+ upgrade slots (or `beamWidth` probe); the arithmetic is from the pinned anchors. Fix: cap rendered rows + a "+N more" line (the pattern already used at `HearthTab.lua:672-679`) or host the rows in a `T.ScrollList`.
+- **R-11 · low · `MightiePack/Window.lua:752-755, 895-898` — the brand title and the top plaque still take the heading serif only through the vendored `SF.ApplyHeadingFont`, while page titles go through the pack's own `T.HeadingFont` (`Theme.lua:367-376`, called from `T.PageHeader` `:1328`).**
+  detail: when Touchstone is skipped (`TouchstoneSkip` set by `Bootstrap.lua:93-99`; every vendored file returns at `UI.lua:4`, so `SF.ApplyHeadingFont` is nil), Home / Gear Radar / Pack Settings headings keep the serif and the window's own name loses it. `T.HeadingFont` exists and is used by `BugReport.lua:507-510` and `OnTheGrind/Window.lua:130, 180` — only these two Window.lua sites still reach for the vendored applier.
+- **R-12 · low · `MightiePack/Window/ForagerTab.lua:313` (`local lw = 92`), `Window.lua:1077` (`T.space.md + 2`), `Window/HearthTab.lua:413` (`34`), `Window/HearthTab.lua:278` (`-T.space.xs - 2`) — residual off-grid literals.**
+  detail: 92 is not a multiple of the 8 px grid; the others are `+2`/`−2` fudges beside a token. Small, but they are exactly what Hark-A-12/Qwen-V2 asked to be tokenised, and the guard doesn't check geometry.
+- **R-13 · low · `MightiePack/Theme.lua:1059-1066` — the `T.MediaPath` doc block is written twice, identically.**
+  detail: lines 1059-1062 and 1063-1066 are the same four lines; harmless, but it is the kind of duplicate a design pass should not leave in the one vocabulary file.
+- **R-14 · low · `MightiePack/Modules/OnTheGrind/Window.lua` (no opener in the window chrome), `Window.lua:96-110` (no sidebar entry), `Core.lua:1024-1037` (`/mp` help lists no On the Grind command) — On the Grind has no open control inside the pack window.**
+  detail: it opens only by `/otg` (`Core.lua:380`, `OnTheGrind/Core.lua:1083`) or the Forager page's header checkbox (`ForagerTab.lua:305-327, 711-726`). Pack Settings does list it as a module row (data-driven from `pkg.moduleOrder`, `Options.lua:205-211, 248-346`) but the row is a checkbox with no Open button — ticking it on opens nothing. Player friction: a player who turns it on from Pack Settings has no visible next step.
+
+### CARRIED — re-verified at `b986854`, still open (status word in the log is stale only where noted)
+
+- **R-15 · medium · `Theme.lua:552, 629-640` — CARRIED (Hark-A-07): the window frame's primary border art is still the legacy `UI-DialogBox-Border` (file ID 131072), used whenever the probe resolves.**
+- **R-16 · medium · `Theme.lua:49, 250, 306` + `Modules/Touchstone/Constants.lua:62` — CARRIED (Hark-A-10): three competing "primary text" creams remain — brand `text #EAE5DA (0.918,0.898,0.855)`, ledger `text #EDE3CB (0.929,0.890,0.796)`, `hearthCream #F8E7BF (0.973,0.906,0.749)`.**
+- **R-17 · medium · `Theme.lua:410-411` (`windowW/H = 960/640`), `Window.lua:80-81` — CARRIED (Bruce-V1 / Hark-A-16 / Hark-N-07): no scale control on the pack window; Touchstone's own `StatForgeDB.ui.scale` still applies to the hosted body only.**
+- **R-18 · low · `Window.lua:719-731, 734-759` — CARRIED (Hark-A-13): crest anchored `TOPLEFT -22, 18` and plaque `CENTER TOP 0, 2` hang outside the clamped rect. UNVERIFIED in game.**
+- **R-19 · low · `Window.lua:748` (plaque "MightiePack") vs `:891` (sidebar title) — CARRIED (Hark-A-14): brand name drawn twice, ~100 px apart.**
+- **R-20 · low · `Window/GearRadarTab.lua:458` + `:552-573` — CARRIED (Hark-A-17): slot cards are `Button`-kind with hover paint and no `OnClick` — still a dead affordance.**
+- **R-21 · low · `Options.lua:196-802` — CARRIED (Hark-A-19): Pack Settings still has no scroll frame. Arithmetic at this commit: content reaches ≈472 px against a ≈608 px host, so it fits today; the footer is anchored to the panel bottom (`:783-788`), so the next two rows collide with it.**
+- **R-22 · low · `Window/ForagerTab.lua:357-372` — CARRIED (Qwen-V14): both `C.Corners` and `T.FiligreeCorners` are still applied to both Forager panels. UNVERIFIED in game whether it reads as layered trim or mud.**
+- **R-23 · low · `Window/GearRadarTab.lua:393-409` — CARRIED (Qwen-V15): the Stat Focus strip still bounds only the trailing run (`focusHelp`); `focusPre` and `focusSeek` have no right clamp. UNVERIFIED in game.**
+- **R-24 · low · `Window/HearthTab.lua:18-23`, `Window/GearRadarTab.lua:27-34, 40-43`, `OnTheGrind/Window.lua:30-46` — CARRIED (Hark-A-12 / Qwen-V2): file-local geometry constants and magic offsets remain unguarded by the spec.**
+- **R-25 · low · `Modules/Touchstone/UpgradesTab.lua:1405-1410`, `LogTab.lua:577-586` [vendored — patch-lane] — CARRIED (Bruce-V4 / Hark-A-18 remainder): the two vendored lists are plain viewports with wheel handlers and no scroll cue; the pack-owned lists now use `T.ScrollList`'s cue.**
+- **R-26 · low · `Window/ForagerTab.lua:45` (`ROW_H = 18`) — CARRIED (Bruce-V6): the 18 px row is a recorded in-game density decision; for the record only.**
+- **R-27 · low · `Window.lua:475, 566, 1525` etc. — CARRIED (Bruce-V7): strata still re-asserted at multiple sites (fill BACKGROUND, body MEDIUM, chrome DIALOG, close +20, menus FULLSCREEN_DIALOG).**
+
+### Verified fixed in code — log status stale (do not re-file; the log's "open" rows are behind the code)
+
+`Hark-A-01` (`T.Checkbox`, `Theme.lua:1373`, used in `Options.lua:254, 526, 561, 596` and Forager/OnTheGrind), `Hark-A-02` (`T.Dropdown`, `Theme.lua:1587`), `Hark-A-03`/`Hark-A-18` pack half (`T.ScrollList`, `Theme.lua:1842`, used `ForagerTab.lua:421, 507`, `GearRadarTab.lua:438`), `Hark-A-04` (`T.Bar`, `Theme.lua:1468`, used `HearthTab.lua:236, 341`), `Hark-A-05` (`T.EditBox` `:1530`, `T.Tooltip` `:1807`), `Hark-A-11` / `Bruce-V5` (`T.HeadingFont` + `T.PageHeader`; residual is R-11), `Bruce-V4` pack half, `Bruce-P4` (`pkg.WatchEvents` now used by GearRadar, Hearth, Caster, Healer, Physical, Tank, Threat, BestSetView — 17 call sites, 0 hand-rolled event frames left in those files), `Qwen-V10` (`Options.lua` no longer calls raw `CreateFrame`), `Qwen-V13` (`TouchstoneTab.lua:79-110` centralises the page-switch hides), `Hark-A-20` (`Core.lua:1024-1037` matches the dispatcher's live commands).
+
+**PROGRESS — sections done: 1, 2 · next: 5 · commit: b98685478b0d24ec07cccb50a0ba42a8bda9c1d8**
+
+---
+
+## 5. Combat & performance risks
+
+### New findings
+
+- **R-29 · medium · `MightiePack/Modules/Window/BestSetView.lua:459-482` + `Modules/Models/BestSet.lua:3373-3550` — "Find best set" runs the whole bag scan and the beam search synchronously on the click, with no busy state, no budget and no yield, and the tooltip-line cache is local to the call.**
+  detail: `BSV.RunSearch` → `BS.SearchLive` reads 18 worn slots, walks every non-bank bag slot (`BestSet.lua:3484-3530`), calls `C_TooltipInfo.GetHyperlink` per candidate (40-line parse each, `readItemLinesLive` `:3293-3326`) and then `BS.FindBestSet` (beam width 16, `BEST_SET.DEFAULT_BEAM_WIDTH` at `:16`, staged beam + whole-set gate at `:2860-2990`). `lineCache` is created inside `SearchLive` so a second click re-parses everything; the only guard is `inCombat()`. Combat safety is fine (refuses in combat); the risk is a UI hitch on click, and a double-click running the search twice. **Cost UNVERIFIED** — probe: wrap the click with `debugprofilestop()` on a level-49+ character with 4 full bags. Fix: busy flag + `C_Timer.After(0, …)` so the button paints its disabled state first, and hoist the tooltip cache to module scope with an epoch invalidation.
+- **R-30 · low · `MightiePack/Modules/OnTheGrind/Window.lua:661-671, 775` — the On the Grind window refreshes itself on a permanent 2 Hz `OnUpdate` while shown (full text/row rewrite with no dirty check).**
+  detail: `onUpdate` accumulates `dt`, and every 0.5 s calls `W.Refresh()` (`:573-658`) which rebuilds money strings, iterates all 10 row frames and calls `O.ViewRows`; no change detection. Hidden frames don't tick, so the idle cost when closed is nil. Low: set a dirty flag on loot/money events or drop to 1 s.
+
+### CARRIED (vendored — patch-lane) and still open
+
+- **R-31 · medium · `Modules/Touchstone/ChestAdvisor/ChestAdvisor.lua:10608` (`ChestAdvisor.scan`, bag walk from `:10811`) [vendored — patch-lane] — CARRIED (Bruce-P3): `scan()` is still a multi-hundred-call burst over all containers; debounced, not budgeted.**
+- **R-32 · low · `Modules/XpOverlay/Core.lua:534, 543` — CARRIED (Hark-A-26, UNVERIFIED): questID passed as the second argument to `GetQuestLogChoiceInfo/GetQuestLogRewardInfo`; needs an in-game probe on Forever.**
+- **R-33 · low · `Modules/Forager/Core.lua:696-700, 827-845` — CARRIED (Hark-A-27, UNVERIFIED): child Button + `_fgButton` key attached to Blizzard's pooled profession reagent slots.**
+
+### Clean bills — checked this pass, result is a result
+
+- **No combat-log use:** `COMBAT_LOG_EVENT` = 0 hits, pack and vendored.
+- **No addon comms:** `SendAddonMessage` = 0, `C_ChatInfo` = 0 — Forever's "no addon chat in instances" rule is not touched.
+- **No secure templates / protected frames:** `SecureActionButton` = 0, `SetAttribute` = 1 hit and it is a comment (`BugReport.lua:348`); frames are plain `Frame/Button/CheckButton/EditBox/ScrollFrame`, none protected.
+- **Combat gates present:** `pkg.InCombat` (fail-closed) is the shared helper; `InCombatLockdown` 23 pack hits; secret screening via `issecretvalue` 37 pack hits (plus the vendored gate). Best-in-Bags refuses in combat (`BestSet.lua:3377-3381`), the dropdown's `SetPropagateKeyboardInput` is explicitly combat-skipped (`Theme.lua:1654-1665`), XpOverlay defers a `/reload`-in-combat request.
+- **Bounded / gated `OnUpdate`:** HearthTab's drag spin installs on mouse-down and clears on up/hide (`HearthTab.lua:98-131`); GearRadar/Hearth debounce fallbacks clear themselves (`GearRadar/Core.lua:637-645`, `Hearth/Core.lua:551-560`); XpOverlay's driver installs only while the feature is on (`XpOverlay/Core.lua:1112-1120`); Marks' driver clears at zero arrows (vendored, `Marks.lua:218-227`).
+- **Event coalescing:** `pkg.WatchEvents` (`Core.lua:157-190`) + `C_Timer.After` debounce with a latch that clears on scheduling failure (M3/M10/C08 patterns) across 8 files.
+- **Frame creation is not done mid-combat by design** except the Best-in-Bags panel build (`BestSetView.lua:530-639`), which creates plain (unprotected) frames on first render — legal in combat, but it is a frame-creation burst if it ever fires in combat; not a taint risk.
+- **Vendored pin verified:** COPY 4 / PATCH 12 at the pin, exit 0.
+
+**PROGRESS — sections done: 1, 2, 5 · next: 3 · commit: b98685478b0d24ec07cccb50a0ba42a8bda9c1d8**
+
+---
+
+## 3. Visual overhaul plan
+
+**Verdict: EVOLVE — keep the kit and the craft palette; do not replace.** The palette, the token system, the 8 px grid and the widget kit are coherent and already do the job (all 20 pack pages paint through `T.R`). What remains is *drift*: one unguarded file, three competing creams, one legacy border art, and leftovers the guard can't see. A redesign would touch 38 files to fix three defects.
+
+All proposals route through `Theme.lua` — no per-file values.
+
+| Proposal | Closes | Exact values |
+|---|---|---|
+| Add `Modules/Window/BestSetView.lua` to `WINDOW_FILES` (`tests/theme_tokens_spec.lua:120-140`) and add a tree-enumerating leg: every `MightiePack/**/*.lua` that calls `CreateFrame`/`T.NewFrame`/`SetTextColor` must be either in the list or in an explicit exempt map (Theme.lua, vendored) | R-09 | list change + one loop over `io.popen`-free directory walk (the spec already does `io.open` only — use a checked-in file list generated by `tools/`) |
+| In `BestSetView.lua`: delete the local fallback palette (`:20-28`) and read `T.R("accent")`, `T.R("text")`, … via `MightiePackTheme` (already referenced at `:53`); replace `:548` with `T.R("danger")`; replace `:564` with `T.R("danger")`; replace the two raw `CreateFrame` calls with `T.NewFrame`/`T.Panel` | R-09 | no new colours — all six tokens already exist (`T.pack.*`, `T.craftPalette.*`) |
+| Give the Best-in-Bags panel a row cap + tail line (or wrap in `T.ScrollList`) | R-10 | cap 6 rows, `+N more upgrades` line in `small`/`textMuted`, `ROW_H = 56`, `ROW_GAP = 6` unchanged |
+| Heading serif for brand title and plaque: call `T.HeadingFont` first, keep the vendored applier only as fallback | R-11 | `EBGaramond-SemiBold.ttf` at `size + 2` (the kit's existing rule, `Theme.lua:374`) |
+| Retire the legacy dialog border as **primary** frame art: make `frameBorder` `{ primary = 137057, backup = 131072, edge = 16 }` (swap primary/backup — the tooltip border is already the card-border choice at `:570`) | R-15 | `T.art.frameBorder` at `Theme.lua:552`; ring `panel-edge.tga` (`T.size.artCorner = 24`) remains the non-resolving fallback |
+| One primary text cream: set brand `text` to the ledger's `#EDE3CB (0.929, 0.890, 0.796)` and keep `hearthCream #F8E7BF` only for headings/active nav; delete the third value's role | R-16 | `Theme.fallback.text` / `Constants.lua:62` (vendored — the brand table migrates upstream; file the change as patch-lane) |
+| Retire the dead tokens | R-08 | delete `T.inset.panel`, remove `T.list.{gutter,mark,nameGapX,rule}` and `T.size.{verdictGutter,rowRule}`; extend `theme_tokens_spec`'s V8 leg to keep them out |
+| Tokenise the last off-grid literals | R-12 | add `T.size.foragerOtgFallbackW = 96` (or compute from the label's measured width only), replace `+2`/`−2` with `T.space.hair * 2` or `T.space.xs` |
+| Textures (unchanged, for the record) | — | pack Media: `wood-tile.tga`, `leather-tile.tga`, `filigree-corner.tga`, `plaque-bg.tga`, `nav-sep.tga`, `crest.tga`, `hearth-scene.tga`, `bar-fill.tga`; client art by file ID only: 137057 (tooltip border), 131072 (dialog border fallback), 136430 (medallion ring); `WHITE8X8` for flat fills |
+| Fonts (unchanged) | — | `GameFontNormalLarge` display, `GameFontNormal` body/heading, `GameFontNormalSmall` small, `GameFontHighlightSmall` hint, `GameFontDisableSmall` quiet; `EBGaramond-SemiBold.ttf` headings only |
+| Spacing rule | — | `T.space` grid 8 (`hair 1, xs 4, sm 8, md 16, lg 24, xl 32`); every new offset a token or a sum of tokens |
+
+**PROGRESS — sections done: 1, 2, 5, 3 · next: 4 · commit: b98685478b0d24ec07cccb50a0ba42a8bda9c1d8**
+
+---
+
+## 4. Blind-spot feature ideation
+
+### What the addon already has (so it is not pitched back)
+
+Home page (portrait, XP+turn-in bar, 4 tiles, professions, co-pilot suggestions) · Gear Radar (4 clickable filter tiles, Stat Focus strip + tooltip, scroll list with per-row Farm button) · Forager Lookup (80-row scroll list, answer panel with scroll, clickable zone rows → map/pin, Show on map, On the Grind toggle) · Touchstone Upgrades (verdict tiles **that already filter on click** — `UpgradesTab.lua:821-856`, per-row Equip buttons, Best in Bags view, weights/spirit notes) · Log · Touchstone Settings · Pack Settings (module rows, 3 feature toggles, Off-spec, Gear for, bug/idea, footer) · Spirit calibration (`/mp cal`) · AH tooltips · off-spec tooltip line with margin · quest-reward and loot-roll pills · XP overlay · On the Grind window (value, g/h, item/currency, Detail/Summary toggle, price source, quality filter, resize, collapse, session history **saved**) · On the Grind history store (`OnTheGrindDB`, `OnTheGrind/Core.lua:130, 523-720`) · `/mp home|radar|cal|source|offspec|texcheck|bug|idea|status`, `/otg`, `/up` family · bug/idea copy popups · `/mp texcheck` art report.
+
+### New features (verified absent at this commit)
+
+1. **On the Grind session history viewer.** Absence: `history` appears **once** in `Modules/OnTheGrind/Window.lua:284` (a tooltip saying "Saves this session to history") — no list, no button, no `O.History()` read in the window; `O.History()` reads/writes exist only in `Modules/OnTheGrind/Core.lua:130-140, 523-720`. Friction: every finished session is kept and unreachable — the only way to see it is a `/dump` of the SavedVariable.
+2. **Best-in-Bags "Equip all".** Absence: `equip all|equipall` = **0 hits** tree-wide; `BestSetView.lua:228-237` wires only a per-row Equip. Friction: a 5-slot proposal is five clicks, each one re-rendering the panel into the stale state (`BSV.MarkStale`, `:504-514`), so the second click is already on a stale proposal.
+3. **On the Grind "Copy session summary".** Absence: `copy|clipboard|export` in `Modules/OnTheGrind/` matches only internal deep-copy helpers (`Core.lua:524-554`). Friction: a farmer cannot share a session (gold, g/h, top items) with a guild or Discord; the pack already owns the copy-popup machinery (`BugReport.lua:352-643`).
+4. **An Open control for On the Grind where it is switched on.** Absence: `OnTheGrind` = **0 hits** in `Options.lua` and `Window.lua`; the module row is a checkbox (`Options.lua:244-346`); the window only opens via `/otg` or the Forager header checkbox (`ForagerTab.lua:305-327, 711-726`). Friction: enabling it in Pack Settings produces no visible next step (see R-14).
+5. **"What's new" / version notes after an update.** Absence: `what's new|whatsnew|changelog` = **0 hits** in `MightiePack/**/*.lua`. Friction: this pack ships several times a week (v0.4.27→v0.4.36 in three days); players see behaviour change (verdicts move, ladders re-order) with no in-client explanation. The footer already carries version + interface (`Options.lua:756-789`) — one line or a small popup tied to a saved last-seen version would do it.
+
+### Already open in the log — CARRIED, not new (re-verified still absent at this commit)
+
+Forager text search/filter on the 64-material Lookup list (`EditBox|search|filter` = 0 hits in `ForagerTab.lua`) — Bruce-F-B · keybinding to toggle the window (no `Bindings.xml`, `BINDINGS` 0 hits) — Bruce-F-D / Hark-N-04 · right-click context menus on rows (`RightButton` = 0 hits in pack code) — Bruce-F-H / Hark-N-02 / Qwen-F-D · shift-click chat linking (`ChatEdit_InsertLink` = 0 in pack) — Hark-N-02 / Qwen-F-E · slash autocomplete (`autocomplete|AutoComplete` = 0) — Bruce-F-I / Qwen-F-A · optional upgrade-toast sound (`PlaySound` = 0) — Bruce-F-E · durability/repair warning (`GetInventoryItemDurability` = 0) — Hark-N-03 · XP-per-hour / time-to-level (no such feature in `XpOverlay`/`Hearth`) — Hark-N-05 · Forager lines on item tooltips (`OnTooltipSetItem` only in `Modules/OffSpec/Core.lua:640`) — Hark-N-06 · pack-owned launcher / minimap / AddonCompartment (TOC has no `AddonCompartmentFunc`; `Minimap` in pack code only in comments) — Hark-N-01 / Qwen-F-B · window scale slider — Bruce-V1 / Hark-N-07 · per-spec pack settings memory (`perSpec|bySpec` = 0) — Qwen-F-G · sortable list columns — Bruce-F-C / Qwen-F-C · Forager favourites/recents (no such key: `favourite|recent` hits only TSM `DBRecent` and comments) — Bruce-F-G · auto-hide window/overlays in combat (`autohide|hideInCombat` = 0) — Bruce-F-A / Qwen-F-F · Pack Settings toggles for GearRadar / Hearth / Sources (**3 of 6** feature rows now have toggles — XpOverlay, LootRoll, QuestRewards, `Options.lua:507-619`; GearRadar, Hearth and Sources still have none) — Bruce-F-F, partially done.
+
+**PROGRESS — sections done: 1, 2, 5, 3, 4 · next: 6 · commit: b98685478b0d24ec07cccb50a0ba42a8bda9c1d8**
+
+---
+
+## 6. Prioritized roadmap & what to skip
+
+### Fixes — critical
+
+None. (0 criticals; nothing breaks shipped behaviour at this commit.)
+
+### Fixes — medium (Quick Wins first)
+
+| Order | ID | Item | Effort |
+|---|---|---|---|
+| 1 | R-09 | BestSetView guard hole + 3 literal sites + fallback palette → tokens; add file to `WINDOW_FILES` and a tree-enumerating guard leg | quick win (one spec list + 3 edits) |
+| 2 | R-11 | Brand title + plaque use `T.HeadingFont` first | quick win (2 sites) |
+| 3 | R-10 | Best-in-Bags panel: row cap + "+N more" or `T.ScrollList` | small |
+| 4 | R-29 | Find-best-set busy flag, deferred run, hoisted tooltip cache | small |
+| 5 | R-15 | `frameBorder` primary → 137057 (tooltip border), 131072 backup | quick win (1 token) |
+| 6 | R-16 | One primary text cream (brand `text` → `#EDE3CB`); patch-lane for `Constants.lua` | small (needs a Touchstone patch) |
+
+### Fixes — low (Quick Wins first)
+
+| Order | ID | Item | Effort |
+|---|---|---|---|
+| 7 | R-13 | Delete duplicated `T.MediaPath` doc block (`Theme.lua:1059-1066`) | quick win |
+| 8 | R-08 | Retire the 7 dead tokens + extend the V8 guard leg | quick win |
+| 9 | R-12 | Tokenise the four off-grid literals | quick win |
+| 10 | R-14 | Open button for On the Grind on its Pack Settings row (or a sidebar entry) | small |
+| 11 | R-30 | On the Grind: dirty flag or 1 s tick instead of 2 Hz `Refresh` | quick win |
+| 12 | R-18 / R-19 / R-20 / R-21 / R-22 / R-23 / R-24 / R-27 | carried visual lows — pick individually (crest clip, name twice, dead radar cards, Options scroll, Forager double corners, focus clamp, file-local geometry, strata) | mixed |
+| 13 | R-25 / R-31 | vendored scroll cue + scan budget — **patch-lane only** | vendor |
+
+### Improvements — by player gain, biggest first (Quick Wins first inside)
+
+| Order | ID / source | Improvement |
+|---|---|---|
+| 1 | P1 (new, = 4-1) | On the Grind session history viewer (data already stored) |
+| 2 | P2 (new, = 4-2) | Best-in-Bags "Equip all" |
+| 3 | P3 (CARRIED Bruce-F-B) | Forager text search/filter on the Lookup list |
+| 4 | P4 (CARRIED Bruce-F-D / Hark-N-04) | Keybinding to toggle the pack window (needs a `Bindings.xml` in the TOC) |
+| 5 | P5 (CARRIED Hark-N-01 / Qwen-F-B) | Pack-owned launcher: `AddonCompartmentFunc` + optional minimap button (probe `AddonCompartmentFrame` on 16001 first) |
+| 6 | P6 (CARRIED Hark-N-02 / Bruce-F-H / Qwen-F-D, F-E) | Right-click context menus + shift-click chat linking on pack rows (also resolves R-20) |
+| 7 | P7 (CARRIED Hark-N-03) | Durability warning on Home + Gear Radar (probe secret-read in combat first) |
+| 8 | P8 (new, = 4-3) | On the Grind "Copy session summary" (reuse the copy popup) |
+| 9 | P9 (CARRIED Hark-N-05) | XP/hour and time-to-level on Home + XP overlay tooltip |
+| 10 | P10 (CARRIED Bruce-V1 / Hark-N-07) | Pack window scale slider (0.8–1.2) + pin hosted body to 1.0 in the same change |
+| 11 | P11 (CARRIED Bruce-F-I / Qwen-F-A) | `/mp` + `/up` slash subcommand completion (probe autocomplete support first) |
+| 12 | P12 (new, = 4-5) | "What's new" version notes in the window |
+| 13 | P13 (CARRIED Hark-N-06) | Forager lines on item tooltips (herbs, ore, cloth, leather) |
+| 14 | P14 (CARRIED Bruce-F-E) | Optional upgrade-toast sound, default OFF |
+| 15 | P15 (CARRIED Qwen-F-G) | Per-spec pack settings memory (add-only inside `MightiePackDB`) |
+| 16 | P16 (CARRIED Bruce-F-C / Qwen-F-C) | Sortable list columns (Upgrades, Log — patch-lane half; Gear Radar pack half) |
+| 17 | P17 (CARRIED Bruce-F-G) | Forager favourites + recents pinned at the top |
+| 18 | P18 (CARRIED Bruce-F-A / Qwen-F-F) | Auto-hide in combat/instances, opt-in default OFF |
+| 19 | P19 (CARRIED Bruce-F-F remainder) | Pack Settings toggles for GearRadar, Hearth, Sources |
+| 20 | P20 (CARRIED Qwen-V2 geometry) | Move the remaining file-local geometry into `T.size` (the R-24 remainder) |
+
+### What to skip
+
+- Any UI reskin / re-theme (the **Calm UI reskin is parked by the owner** — do not propose it) and any new visual language: the craft palette + kit are coherent; churn would touch 38 files for three defects.
+- Rebuilding the vendored UpgradesTab/LogTab lists directly (patch-lane at best), or any direct edit under `MightiePack/Modules/Touchstone/`.
+- A draggable custom scrollbar on top of `T.ScrollList` (R-02) unless a pick explicitly asks — wheel + painted cue is enough for 17-slot / 80-row lists.
+- A slider widget (R-01) unless the window-scale pick (P10) is approved.
+- Sortable columns as a *first* improvement (P16) — the lists are short and verdict-first order is the product.
+- Onboarding wizards, 3D/crest additions on Home, per-frame `OnUpdate` animation, or reviving the retired Blizzard art IDs (the Dec 5, 2026 owner rulings in `Theme.lua:539-548`).
+- Any new library (LibStub/LibDBIcon/AceGUI) — the pack is deliberately library-free; hand-roll the minimap button if P5 is picked.
+- Re-litigating the parked Forager map route (PR #374) or the Rogue / Priest / Fury rulings in the baseline.
+
+### Approval pick-list (one line each — approve by ID)
+
+- **R-09** — BestSetView literal guard + tokens (medium)
+- **R-11** — heading serif via `T.HeadingFont` on title/plaque (medium)
+- **R-10** — Best-in-Bags panel row cap / scroll (medium)
+- **R-29** — Find-best-set busy/defer/cache (medium)
+- **R-15** — frame border primary → 137057 (medium)
+- **R-16** — one primary text cream (medium, patch-lane half)
+- **R-13** — delete duplicated doc block (low)
+- **R-08** — retire 7 dead tokens + guard (low)
+- **R-12** — tokenise 4 off-grid literals (low)
+- **R-14** — Open control for On the Grind (low)
+- **R-30** — On the Grind refresh dirty flag (low)
+- **R-18** — crest/plaque clamp (carried low, UNVERIFIED)
+- **R-19** — brand name once (carried low)
+- **R-20** — Gear Radar dead cards (carried low; folds into P6 or drop hover)
+- **R-21** — Options scroll frame (carried low)
+- **R-22** — Forager double corners (carried low, UNVERIFIED)
+- **R-23** — Stat Focus clamp (carried low, UNVERIFIED)
+- **R-24** — file-local geometry → tokens (carried low; = P20)
+- **R-27** — strata re-assertion cleanup (carried low)
+- **R-25** — vendored scroll cue [patch-lane] (carried low)
+- **R-31** — vendored scan budget [patch-lane] (carried medium)
+- **P1** — On the Grind history viewer (new)
+- **P2** — Best-in-Bags Equip all (new)
+- **P3** — Forager search/filter (carried)
+- **P4** — window toggle keybinding (carried)
+- **P5** — pack launcher / minimap button (carried)
+- **P6** — context menus + shift-click linking (carried)
+- **P7** — durability warning (carried)
+- **P8** — On the Grind copy session summary (new)
+- **P9** — XP/hour on Home + overlay (carried)
+- **P10** — window scale slider (carried)
+- **P11** — slash autocomplete (carried)
+- **P12** — What's new notes (new)
+- **P13** — Forager item tooltips (carried)
+- **P14** — upgrade-toast sound, default OFF (carried)
+- **P15** — per-spec settings memory (carried)
+- **P16** — sortable columns (carried)
+- **P17** — Forager favourites/recents (carried)
+- **P18** — auto-hide in combat, default OFF (carried)
+- **P19** — GearRadar/Hearth/Sources toggles (carried)
+- **P20** — geometry tokens (carried; with R-24)
+
+---
+
+## What I could not verify
+
+- **In-game behaviour of anything:** R-10 (overflow at 8+ swaps), R-18/R-22/R-23 (overlap/clipping), R-16 (how the three creams read on the real UI), R-29 (actual search cost) — each needs a live 16001 client probe named in its finding.
+- **Fork API facts** the log still carries as UNVERIFIED and I could not settle from source: `GetQuestLogChoiceInfo/GetQuestLogRewardInfo` questID argument (Hark-A-26), pooled profession-slot button interactions (Hark-A-27), `AddonCompartmentFrame` / slash autocomplete / sound IDs on Forever (P5/P11/P14), `HandleModifiedItemClick` (P6), durability secret-in-combat (P7).
+- **The one extra local spec failure** (`am1_tank_survival_spec` check J) is settled as *not a defect* only by CI being green at this SHA; I did not reproduce it under Linux Lua 5.1.5 here.
+- Fresh-eyes note: I did not open any earlier audit report or Bruce's prompt-review notes — only the in-repo findings log and the pinned tree.
+
+Not filed: nothing was appended to `docs/AUDIT_FINDINGS.md` (read-only, rule 2). This report is ready to append as a new section the moment you say so.

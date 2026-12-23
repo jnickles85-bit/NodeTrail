@@ -137,6 +137,12 @@ local WINDOW_FILES = {
   "Modules/Forager/Core.lua",
   -- On the Grind's floating window (Dec 15, 2026): same one-palette rule.
   "Modules/OnTheGrind/Window.lua",
+  -- Best-in-Bags' panel (audit R-09): the file landed Dec 19, four days after
+  -- this list was last edited, and it carried a local six-colour copy of
+  -- T.fallback plus two inline triples. The list is hand-kept, which is the
+  -- whole hole — see the tree-enumerating leg below, which no longer trusts
+  -- a human to remember.
+  "Modules/Window/BestSetView.lua",
 }
 
 -- An INTEGER colour triple at a colour call site: `AddLine(text, 1, 1, 1,
@@ -209,6 +215,115 @@ check(#offenders == 0, "no colour/texture literals in the window files (found "
 -- palette came from somewhere else and this pass measured nothing.
 local themeText = readFile(root .. "/MightiePack/Theme.lua") or ""
 check(themeText:find("%d%.%d%d%d"), "Theme.lua is the one file that states colour values")
+
+-- ── A2a. The guard's COVERAGE is enumerated, not remembered (audit R-09) ───
+-- WINDOW_FILES above is a hand-kept list, and that is the whole hole the audit
+-- found: BestSetView.lua landed Dec 19 while the list was last edited Dec 15,
+-- so a file carrying a six-colour copy of T.fallback and two inline triples sat
+-- outside the guard and the guard still passed. This leg stops trusting the
+-- list: every pack-owned MightiePack/**\/*.lua that creates a frame or paints
+-- text colour must be in WINDOW_FILES or named in one of the two exempt
+-- entries below.
+--
+-- The enumeration is a checked-in file (tests/fixtures/theme_guard_files.txt,
+-- written by tools/gen_theme_guard_files.py): this harness is io.open-only —
+-- there is no lfs, and io.popen is POSIX-child noise on the Windows loop. The
+-- TOC cross-check is what keeps a checked-in list honest — a shipping file the
+-- list does not carry fails here, by name, until the generator is re-run.
+do
+  local GUARD_FILES = "tests/fixtures/theme_guard_files.txt"
+  local GUARD_EXEMPT = {
+    ["Theme.lua"] = "the one file that states the colour values themselves",
+  }
+  local GUARD_EXEMPT_PREFIX = {
+    ["Modules/Touchstone/"] = "vendored upstream code, folded verbatim — "
+      .. "its literals are upstream's, and a hand edit is undone by the next sync",
+  }
+
+  local listText = readFile(root .. "/" .. GUARD_FILES)
+  check(listText ~= nil, "A2a. the guard's file list is checked in (" .. GUARD_FILES .. ")")
+
+  local guardSet, listed = {}, {}
+  for line in (listText or ""):gmatch("[^\r\n]+") do
+    local rel = line:match("^%s*(.-)%s*$")
+    if rel ~= "" and rel:sub(1, 2) ~= "--" and not guardSet[rel] then
+      guardSet[rel] = true
+      listed[#listed + 1] = rel
+    end
+  end
+  table.sort(listed)
+  check(#listed > 30,
+    "A2a. the enumeration is non-empty (" .. tostring(#listed) .. " file(s) listed)")
+
+  -- The TOC's own list of shipped .lua files is every file the client loads;
+  -- anything it names that the enumeration lacks means the list is stale.
+  local missingFromList, tocLua = {}, 0
+  local tocText = readFile(root .. "/MightiePack/MightiePack.toc") or ""
+  for line in tocText:gmatch("[^\r\n]+") do
+    if not line:match("^%s*##") and line:match("%.lua%s*$") then
+      local rel = line:match("^%s*(.-)%s*$")
+      tocLua = tocLua + 1
+      if not guardSet[rel] then missingFromList[#missingFromList + 1] = rel end
+    end
+  end
+  check(tocLua > 30,
+    "A2a. the TOC's .lua entries were read (non-vacuity) — got " .. tostring(tocLua))
+  check(#missingFromList == 0,
+    "A2a. every file the TOC ships is in the guard's enumeration — missing "
+      .. table.concat(missingFromList, ", ")
+      .. " (re-run tools/gen_theme_guard_files.py)")
+
+  -- What "creates frames or sets text colour" means, stated once: a raw frame
+  -- or fontstring, a colour call on text, or one of the kit's own builders
+  -- (which can still be handed a literal).
+  local FRAME_OR_COLOUR = {
+    "CreateFrame(", "CreateFontString(", "SetTextColor(", "AddLine(",
+    "T.NewFrame(", "T.Panel(", "T.Button(", "T.Text(", "T.Label(",
+    "T.ScrollList(", "T.PageHeader(",
+  }
+
+  local guardWindow = {}
+  for _, rel in ipairs(WINDOW_FILES) do guardWindow[rel] = true end
+
+  local unguarded, goneOnDisk, judged = {}, {}, 0
+  for _, rel in ipairs(listed) do
+    local exempt = GUARD_EXEMPT[rel]
+    if not exempt then
+      for prefix in pairs(GUARD_EXEMPT_PREFIX) do
+        if rel:sub(1, #prefix) == prefix then exempt = GUARD_EXEMPT_PREFIX[prefix] end
+      end
+    end
+    if not exempt then
+      local text = readFile(root .. "/MightiePack/" .. rel)
+      if text == nil then
+        goneOnDisk[#goneOnDisk + 1] = rel
+      else
+        local hit = nil
+        for _, call in ipairs(FRAME_OR_COLOUR) do
+          if text:find(call, 1, true) ~= nil then
+            hit = call
+            break
+          end
+        end
+        if hit then
+          judged = judged + 1
+          if not guardWindow[rel] then
+            unguarded[#unguarded + 1] = rel .. " (" .. hit .. ")"
+          end
+        end
+      end
+    end
+  end
+  check(#goneOnDisk == 0,
+    "A2a. every file the enumeration names still exists — gone: "
+      .. table.concat(goneOnDisk, ", ")
+      .. " (re-run tools/gen_theme_guard_files.py)")
+  check(judged >= 10,
+    "A2a. the coverage leg judged real files (non-vacuity) — got " .. tostring(judged))
+  check(#unguarded == 0,
+    "A2a. every pack-owned file that creates frames or paints text colour is in "
+      .. "WINDOW_FILES or the exempt map — unguarded: " .. table.concat(unguarded, ", "))
+end
 
 -- ── A2b. The Phase 4/5 pages answer to the same guard (audit V1) ──────────
 -- HearthTab and GearRadarTab joined WINDOW_FILES above after the Dec 11

@@ -17,31 +17,30 @@ if type(SF) ~= "table" then
 end
 SF.BestSetMount = BSV
 
-local C = SF.Colors or {
-  accent = { 0.855, 0.690, 0.365 },
-  surface = { 0.086, 0.082, 0.075 },
-  border = { 0.200, 0.180, 0.145 },
-  text = { 0.918, 0.898, 0.855 },
-  textMuted = { 0.640, 0.610, 0.555 },
-  textDim = { 0.420, 0.395, 0.355 },
-  warning = { 0.961, 0.620, 0.043 },
-}
-
 local ENCHANT_NOTE_DEFAULT =
   "New enchants/gems not counted (enchants already on your worn gear stay counted against bag pieces — the gain shown is a floor)."
 local COMBAT_REASON = "Disabled in combat"
 local STALE_DEFAULT = "Gear changed — this proposal is stale. Click Re-run."
+local SEARCH_LABEL = "Find best set"
+local BUSY_LABEL = "Searching..."
 
 local BODY_PAD = 20
 local ROW_H = 56
 local ROW_GAP = 6
 local ICON_SIZE = 32
+-- The panel has no scroll container, and rows step ROW_H + ROW_GAP (62 px):
+-- at the default 960x640 window the 8th row's notes fall past the panel's
+-- bottom edge (audit R-10). Six rows is what fits above the gain/ignored/
+-- enchant lines; a longer proposal states the remainder in a tail line
+-- instead of drawing rows nobody can see.
+local MAX_SWAP_ROWS = 6
 
 local state = {
   host = nil,
   open = false,
   stale = false,
   staleText = nil,
+  busy = false,
   result = nil,
   summaryText = nil,
   ignoredText = nil,
@@ -49,14 +48,32 @@ local state = {
   renderedRows = {},
 }
 
-local function ledgerColor(token, fallback)
+--- r, g, b, a for one of the pack's published tokens (Theme.lua), read through
+--- the global the theme publishes. There is NO local palette here any more:
+--- this file carried a six-colour copy of T.fallback that could only drift
+--- (audit R-09), and the theme's own contract already answers white for a name
+--- it does not know — a nil in SetTextColor raises in the client, so the
+--- fallback has to be a colour, never nil.
+local function tokenColor(token)
   local theme = rawget(_G, "MightiePackTheme")
   if type(theme) == "table" and type(theme.R) == "function" then
     local ok, r, g, b, a = pcall(theme.R, token)
     if ok and type(r) == "number" then return r, g, b, a or 1 end
   end
-  local c = fallback or { 1, 1, 1 }
-  return c[1], c[2], c[3], (c[4] or 1)
+  return 1, 1, 1, 1
+end
+
+--- A frame through the pack's kit when the theme is loaded, the client's own
+--- CreateFrame otherwise. Same four arguments in the same order, so both
+--- call sites below keep their exact anchors; the kit's only difference is
+--- that it guards a client without BackdropTemplate (audit R-09).
+local function newFrame(kind, name, parent, template)
+  local theme = rawget(_G, "MightiePackTheme")
+  if type(theme) == "table" and type(theme.NewFrame) == "function" then
+    local ok, f = pcall(theme.NewFrame, kind, name, parent, template)
+    if ok and type(f) == "table" then return f end
+  end
+  return CreateFrame(kind, name, parent, template)
 end
 
 local function inCombat()
@@ -87,9 +104,10 @@ local function setButtonEnabled(btn, enabled)
     if enabled and type(SF.UI_SetAccent) == "function" then
       SF.UI_SetAccent(btn.label)
     elseif enabled then
-      btn.label:SetTextColor(C.accent[1], C.accent[2], C.accent[3])
+      local ar, ag, ab, aa = tokenColor("accent")
+      btn.label:SetTextColor(ar, ag, ab, aa)
     else
-      local r, g, b, a = ledgerColor("ledgerDim", C.textDim)
+      local r, g, b, a = tokenColor("ledgerDim")
       btn.label:SetTextColor(r, g, b, a)
     end
   end
@@ -146,8 +164,15 @@ end
 local function updateCombatWidgets(host)
   if type(host) ~= "table" then return end
   local combat = inCombat()
+  -- R-29: a running search holds both buttons disabled and says so on the
+  -- primary one, so the click's own paint lands before the heavy work starts.
+  local idle = (not combat) and (not state.busy)
   if type(host.bestSetBtn) == "table" then
-    setButtonEnabled(host.bestSetBtn, not combat)
+    setButtonEnabled(host.bestSetBtn, idle)
+    if type(host.bestSetBtn.label) == "table"
+      and type(host.bestSetBtn.label.SetText) == "function" then
+      host.bestSetBtn.label:SetText(state.busy and BUSY_LABEL or SEARCH_LABEL)
+    end
   end
   if type(host.bestSetCombatNote) == "table" then
     if combat then
@@ -160,7 +185,7 @@ local function updateCombatWidgets(host)
   end
   local panel = host.bestSetPanel
   if type(panel) == "table" and type(panel.rerunBtn) == "table" then
-    setButtonEnabled(panel.rerunBtn, not combat)
+    setButtonEnabled(panel.rerunBtn, idle)
   end
 end
 
@@ -173,14 +198,14 @@ local function panelWidth(host)
 end
 
 local function buildSwapRow(panel, index)
-  local row = CreateFrame("Frame", "TouchstoneBestSetRow" .. index, panel, "BackdropTemplate")
+  local row = newFrame("Frame", "TouchstoneBestSetRow" .. index, panel, "BackdropTemplate")
   row:SetHeight(ROW_H)
 
   local theme = rawget(_G, "MightiePackTheme")
   if type(theme) == "table" and type(theme.FillBackdrop) == "function" then
     pcall(theme.FillBackdrop, row, "cardBg")
   elseif type(row.SetBackdropColor) == "function" then
-    local br, bg, bb, ba = ledgerColor("cardBg", C.surface)
+    local br, bg, bb, ba = tokenColor("cardBg")
     row:SetBackdropColor(br, bg, bb, ba)
   end
 
@@ -194,21 +219,21 @@ local function buildSwapRow(panel, index)
   slotLabel:SetPoint("TOPLEFT", row, "TOPLEFT", 10 + ICON_SIZE + 10, -8)
   slotLabel:SetWidth(90)
   slotLabel:SetJustifyH("LEFT")
-  local dr, dg, db, da = ledgerColor("ledgerDim", C.textDim)
+  local dr, dg, db, da = tokenColor("ledgerDim")
   slotLabel:SetTextColor(dr, dg, db, da)
   row.slotLabel = slotLabel
 
   local itemName = SF.UI_CreateLabel(row, "", "GameFontNormal")
   itemName:SetPoint("TOPLEFT", slotLabel, "TOPRIGHT", 8, 2)
   itemName:SetJustifyH("LEFT")
-  local tr, tg, tb, ta = ledgerColor("ledgerText", C.text)
+  local tr, tg, tb, ta = tokenColor("ledgerText")
   itemName:SetTextColor(tr, tg, tb, ta)
   row.itemName = itemName
 
   local vsLabel = SF.UI_CreateLabel(row, "", "GameFontNormalSmall")
   vsLabel:SetPoint("TOPLEFT", itemName, "BOTTOMLEFT", 0, -4)
   vsLabel:SetJustifyH("LEFT")
-  local mr, mg, mb, ma = ledgerColor("ledgerMuted", C.textMuted)
+  local mr, mg, mb, ma = tokenColor("ledgerMuted")
   vsLabel:SetTextColor(mr, mg, mb, ma)
   row.vsLabel = vsLabel
 
@@ -354,7 +379,10 @@ local function renderPanel(host)
     panel.message:Hide()
 
     local swaps = (type(res.swaps) == "table") and res.swaps or {}
-    for i, swap in ipairs(swaps) do
+    -- R-10: cap what the panel draws; the rest is stated, not dropped.
+    local shown = math.min(#swaps, MAX_SWAP_ROWS)
+    for i = 1, shown do
+      local swap = swaps[i]
       if not panel.rows[i] then
         panel.rows[i] = buildSwapRow(panel, i)
       end
@@ -369,8 +397,21 @@ local function renderPanel(host)
       row:Show()
       y = y - ROW_H - ROW_GAP
     end
-    for i = #swaps + 1, #panel.rows do
+    for i = shown + 1, #panel.rows do
       panel.rows[i]:Hide()
+    end
+
+    local hiddenCount = #swaps - shown
+    if hiddenCount > 0 then
+      panel.moreLabel:ClearAllPoints()
+      panel.moreLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, y)
+      panel.moreLabel:SetWidth(w)
+      panel.moreLabel:SetText(("+%d more upgrades"):format(hiddenCount))
+      panel.moreLabel:Show()
+      y = y - 18
+    else
+      panel.moreLabel:SetText("")
+      panel.moreLabel:Hide()
     end
 
     y = y - 6
@@ -413,6 +454,8 @@ local function renderPanel(host)
     for _, row in ipairs(panel.rows) do
       row:Hide()
     end
+    panel.moreLabel:SetText("")
+    panel.moreLabel:Hide()
     panel.gainLabel:SetText("")
     panel.gainLabel:Hide()
     panel.ignoredLabel:SetText("")
@@ -456,11 +499,8 @@ local function resolveSearchFn()
   return nil
 end
 
-function BSV.RunSearch(opts)
-  if inCombat() then
-    if state.host then updateCombatWidgets(state.host) end
-    return false, "combat"
-  end
+--- The search itself, run once the click's frame has painted.
+local function runSearchNow(opts)
   local fn = resolveSearchFn()
   if type(fn) ~= "function" then
     state.result = { status = "blocked", reason = "Best-set engine is not loaded." }
@@ -472,13 +512,41 @@ function BSV.RunSearch(opts)
       state.result = { status = "blocked", reason = "Best-set search failed." }
     end
   end
+  state.busy = false
   state.stale = false
   state.staleText = nil
   state.open = true
   if state.host then
+    -- The button's label and enable state come back through the one painter,
+    -- so it never disagrees with the combat guard beside it.
+    updateCombatWidgets(state.host)
     renderPanel(state.host)
   end
   return true
+end
+
+--- One search at a time, and never on the click's own stack (audit R-29): a
+--- bag-wide counterfactual search is heavy enough that running it inside
+--- OnClick froze the button before it could paint its own busy state, and a
+--- second click queued a second run behind the first. The busy flag makes the
+--- overlap a no-op; C_Timer.After(0, ...) gives the client the frame it needs
+--- to paint the disabled label. Combat refusal is unchanged and still first.
+function BSV.RunSearch(opts)
+  if inCombat() then
+    if state.host then updateCombatWidgets(state.host) end
+    return false, "combat"
+  end
+  if state.busy then return false, "busy" end
+  state.busy = true
+  if state.host then updateCombatWidgets(state.host) end
+  local timer = rawget(_G, "C_Timer")
+  if type(timer) == "table" and type(timer.After) == "function" then
+    local ok = pcall(timer.After, 0, function() runSearchNow(opts) end)
+    if ok then return true end
+  end
+  -- No usable timer: run now rather than leave the flag latched and the
+  -- button disabled for the rest of the session.
+  return runSearchNow(opts)
 end
 
 function BSV.Close()
@@ -531,7 +599,7 @@ function BSV.build(host)
   if type(host) ~= "table" or type(host.bestSetPanel) == "table" then return end
   state.host = host
 
-  local btn = SF.UI_CreateButton(host, "Find best set", 116, 24)
+  local btn = SF.UI_CreateButton(host, SEARCH_LABEL, 116, 24)
   if type(host.toggle) == "table" then
     btn:SetPoint("RIGHT", host.toggle, "LEFT", -8, 0)
   else
@@ -544,8 +612,9 @@ function BSV.build(host)
     if inCombat() then
       local gt = rawget(_G, "GameTooltip")
       if type(gt) == "table" then
+        local dr, dg, db = tokenColor("danger")
         gt:SetOwner(self, "ANCHOR_BOTTOM")
-        gt:AddLine(COMBAT_REASON, 1, 0.4, 0.4)
+        gt:AddLine(COMBAT_REASON, dr, dg, db)
         gt:Show()
       end
     end
@@ -561,12 +630,12 @@ function BSV.build(host)
   local combatNote = SF.UI_CreateLabel(host, "", "GameFontNormal")
   combatNote:SetPoint("RIGHT", btn, "LEFT", -8, 0)
   combatNote:SetJustifyH("RIGHT")
-  local dr, dg, db, da = ledgerColor("danger", { 0.937, 0.267, 0.267 })
+  local dr, dg, db, da = tokenColor("danger")
   combatNote:SetTextColor(dr, dg, db, da)
   combatNote:Hide()
   host.bestSetCombatNote = combatNote
 
-  local panel = CreateFrame("Frame", "TouchstoneBestSetPanel", host, "BackdropTemplate")
+  local panel = newFrame("Frame", "TouchstoneBestSetPanel", host, "BackdropTemplate")
   if type(host.columns) == "table" then
     panel:SetPoint("TOPLEFT", host.columns, "TOPLEFT", 0, 0)
   else
@@ -577,7 +646,7 @@ function BSV.build(host)
 
   local title = SF.UI_CreateLabel(panel, "Best set", "GameFontNormalLarge")
   title:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
-  local tr, tg, tb, ta = ledgerColor("ledgerText", C.text)
+  local tr, tg, tb, ta = tokenColor("ledgerText")
   title:SetTextColor(tr, tg, tb, ta)
   if type(SF.ApplyHeadingFont) == "function" then SF.ApplyHeadingFont(title) end
   panel.title = title
@@ -602,14 +671,14 @@ function BSV.build(host)
   staleBanner:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -28)
   staleBanner:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, -28)
   staleBanner:SetJustifyH("LEFT")
-  local wr, wg, wb, wa = ledgerColor("warning", C.warning)
+  local wr, wg, wb, wa = tokenColor("warning")
   staleBanner:SetTextColor(wr, wg, wb, wa)
   staleBanner:Hide()
   panel.staleBanner = staleBanner
 
   local message = SF.UI_CreateLabel(panel, "", "GameFontHighlight")
   message:SetJustifyH("LEFT")
-  local mr, mg, mb, ma = ledgerColor("ledgerMuted", C.textMuted)
+  local mr, mg, mb, ma = tokenColor("ledgerMuted")
   message:SetTextColor(mr, mg, mb, ma)
   message:Hide()
   panel.message = message
@@ -628,10 +697,18 @@ function BSV.build(host)
 
   local enchantLabel = SF.UI_CreateLabel(panel, "", "GameFontNormalSmall")
   enchantLabel:SetJustifyH("LEFT")
-  local lr, lg, lb, la = ledgerColor("ledgerDim", C.textDim)
+  local lr, lg, lb, la = tokenColor("ledgerDim")
   enchantLabel:SetTextColor(lr, lg, lb, la)
   enchantLabel:Hide()
   panel.enchantLabel = enchantLabel
+
+  -- R-10: the tail line for a proposal longer than the panel can draw. Small
+  -- and muted, the same voice as the ignored/enchant notes above it.
+  local moreLabel = SF.UI_CreateLabel(panel, "", "GameFontNormalSmall")
+  moreLabel:SetJustifyH("LEFT")
+  moreLabel:SetTextColor(mr, mg, mb, ma)
+  moreLabel:Hide()
+  panel.moreLabel = moreLabel
 
   panel.rows = {}
   host.bestSetPanel = panel
@@ -678,6 +755,7 @@ function BSV.State()
   return {
     open = state.open == true,
     stale = state.stale == true,
+    busy = state.busy == true,
     status = status,
     swapsCount = swapsCount,
     buttonEnabled = btnEnabled,
