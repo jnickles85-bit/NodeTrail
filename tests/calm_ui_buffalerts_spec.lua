@@ -40,6 +40,14 @@ _G.CreateFrame = function(ftype, name, parent, template)
   function f:SetBackdrop() end
   function f:SetBackdropColor() end
   function f:SetBackdropBorderColor() end
+  local origCreateTex = f.CreateTexture
+  function f:CreateTexture(...)
+    local tex = origCreateTex and origCreateTex(self, ...) or {}
+    function tex:SetColorTexture(r, g, b, a) self._color = { r, g, b, a } end
+    function tex:Show() self._shown = true end
+    function tex:Hide() self._shown = false end
+    return tex
+  end
   createdFrames[#createdFrames + 1] = f
   return f
 end
@@ -305,6 +313,15 @@ check(firstBtn ~= nil and firstBtn._template == "SecureActionButtonTemplate", "p
 check(firstBtn:GetAttribute("type") == "spell" and firstBtn:GetAttribute("spell") == "Power Word: Fortitude"
   and firstBtn:GetAttribute("unit") == "party1",
   "click-to-cast button wired to spell + first missing party unit")
+local bgc = firstBtn._bg and firstBtn._bg._color
+check(type(bgc) == "table" and bgc[1] < 0.25 and bgc[1] > bgc[3],
+  "pill backdrop paints Smoked Walnut (dark warm wood, not white fallback)")
+local oc = firstBtn._outerEdges and firstBtn._outerEdges[1] and firstBtn._outerEdges[1]._color
+check(type(oc) == "table" and oc[1] > 0.7 and oc[2] > 0.5 and oc[3] < 0.5,
+  "pill outer border paints craft gold (not white fallback)")
+local ic = firstBtn._innerEdges and firstBtn._innerEdges[1] and firstBtn._innerEdges[1]._color
+check(type(ic) == "table" and ic[1] > 0.35 and ic[1] < 0.65 and ic[1] > ic[3],
+  "pill inner border paints craft goldDim (Double Gold)")
 
 -- 4. Paladin: Righteous Fury is Tank-only; Aura & Blessing remember last cast.
 state.classTok = "PALADIN"
