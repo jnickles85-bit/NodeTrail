@@ -269,7 +269,7 @@ end
 -- C. WINDOW INTEGRATION, GEOMETRY, INTERACTION & /mp status
 -- ═══════════════════════════════════════════════════════════════════════════════
 do
-  check(#W.TABS == 3, "C1. Outer W.TABS stays at 3 (touchstone, forager, settings)")
+  check(#W.TABS == 4, "C1. Outer W.TABS stays at 4 (touchstone, forager, calm_ui, settings)")
   W.Open("touchstone")
   check(type(W.navButtons) == "table" and type(W.navButtons.home) == "table",
     "C2. Sidebar carries the Home nav button")
