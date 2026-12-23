@@ -996,13 +996,13 @@ do
       margin = 0, band = 0, src = nil, driving = "healing", js = "SIDEGRADE", state = "neu",
       ign = "Spirit", note = "Spirit not measured for healers", wk = "holy" },
     { label = "Spirit 10 vs plain, slope 0.10, dungeon", ctx = "dungeon", lv = 49, cand = { Spirit = 10 }, eq = {},
-      slot = "Shoulder", tot = { spiritSlopeCasting = 0.10 }, tok = "UPGRADE", clause = "healing +1.2%",
-      margin = 1.2317, band = 0.3295, src = "Spirit regen slope high", driving = "mana", js = "UPGRADE", state = "pos",
+      slot = "Shoulder", tot = { spiritSlopeCasting = 0.10 }, tok = "UPGRADE", clause = "healing +1.3%",
+      margin = 1.2654, band = 0.3296, src = "Spirit regen slope high", driving = "mana", js = "UPGRADE", state = "pos",
       ign = "", wk = "holy" },
     { label = "Spirit 10 vs plain, slope 0.00, dungeon", ctx = "dungeon", lv = 49, cand = { Spirit = 10 }, eq = {},
       slot = "Shoulder", tot = { spiritSlopeCasting = 0.0 }, tok = "UPGRADE",
-      clause = "healing +0.1%",
-      margin = 0.1333, band = 0.0466, src = "base heal low", driving = "healing", js = "SIDEGRADE", state = "pos",
+      clause = "healing +0.2%",
+      margin = 0.1667, band = 0.0583, src = "base heal low", driving = "healing", js = "SIDEGRADE", state = "pos",
       ign = "", wk = "holy" },
   })
 
@@ -1229,13 +1229,13 @@ do
   end
 
   -- Spirit 10, slope 0.10, dungeon: the `spPerSpirit` term (holy priest only)
-  -- puts the holy priest at +1.2317% against +1.0969% for shaman and disc
+  -- puts the holy priest at +1.2654% against +1.0969% for shaman and disc
   -- (regen only). The druid sits between at +1.1668%: the same regen leg
   -- plus the Bloom leg on top (Bloom re-pin, Dec 22, 2026).
   local SPI = {
     { PROFILES[1], 1.0969, 0.3291, "healing +1.1%", "Spirit regen slope low" },
     { PROFILES[2], 1.1668, 0.3266, "healing +1.2%", "Spirit regen slope low" },
-    { PROFILES[3], 1.2317, 0.3295, "healing +1.2%", "Spirit regen slope high" },
+    { PROFILES[3], 1.2654, 0.3296, "healing +1.3%", "Spirit regen slope high" },
     { PROFILES[4], 1.0969, 0.3291, "healing +1.1%", "Spirit regen slope high" },
   }
   for _, r in ipairs(SPI) do
@@ -1299,7 +1299,7 @@ do
     end
     -- The 4-arg judge still refuses Spirit without a slope (three of the
     -- four, including the holy priest whose sheet carries spPerSpirit
-    -- 0.20). The druid is the exception: judged on the Bloom leg.
+    -- 0.25). The druid is the exception: judged on the Bloom leg.
     local r, w, cause = H.judge({ Spirit = 5 }, {}, specFor(p, "leveling"), ownerTotals())
     if p.tag == "druid" then
       check(type(r) == "table" and near(r.margin * 100, 0.0619, 5e-4),
@@ -1310,18 +1310,18 @@ do
         "G. " .. p.name .. " 4-arg judge: spirit_slope_unmeasured (got " .. tostring(cause) .. ": " .. tostring(w) .. ")")
     end
 
-    -- Slope 0.00: priced, no tail. The holy priest's declared 0.20 is the
-    -- family's only spPerSpirit term: +0.1333% / band 0.0466%. The druid's
+    -- Slope 0.00: priced, no tail. The holy priest's declared 0.25 is the
+    -- family's only spPerSpirit term: +0.1667% / band 0.0583%. The druid's
     -- Bloom term pays +0.0780% / band 0.0271% at slope 0.00.
     local t0, c0, d0 = HA.decide({ Spirit = 10 }, {}, specFor(p, "dungeon"),
       ownerTotals({ spiritSlopeCasting = 0.0 }), "Shoulder")
     local a0 = type(d0) == "table" and d0.healerAuthority or nil
     if p.tag == "holy" then
-      check(t0 == "UPGRADE" and c0 == "healing +0.1%",
-        "G. PRIEST holy Spirit 10 slope 0.00 dungeon: dominance UPGRADE +0.1%, no tail (got " .. fmt(t0, c0) .. ")")
-      check(type(a0) == "table" and near(a0.margin * 100, 0.1333, 5e-4) and near(a0.band * 100, 0.0466, 5e-4)
+      check(t0 == "UPGRADE" and c0 == "healing +0.2%",
+        "G. PRIEST holy Spirit 10 slope 0.00 dungeon: dominance UPGRADE +0.2%, no tail (got " .. fmt(t0, c0) .. ")")
+      check(type(a0) == "table" and near(a0.margin * 100, 0.1667, 5e-4) and near(a0.band * 100, 0.0583, 5e-4)
         and #a0.ignored == 0,
-        "G. PRIEST holy slope 0.00: +0.1333% / band 0.0466%, nothing ignored")
+        "G. PRIEST holy slope 0.00: +0.1667% / band 0.0583%, nothing ignored")
     elseif p.tag == "druid" then
       check(t0 == "UPGRADE" and c0 == "healing +0.1%",
         "G. DRUID resto Spirit 10 slope 0.00 dungeon: dominance UPGRADE +0.1%, no tail (got " .. fmt(t0, c0) .. ")")
@@ -1337,14 +1337,14 @@ do
     check(type(c0) == "string" and c0:find("not measured for healers", 1, true) == nil,
       "G. " .. p.name .. " slope 0.00: no tail (a slope is present)")
 
-    -- Slope 0.10, leveling: the holy priest moves (+0.1333%) and the druid
+    -- Slope 0.10, leveling: the holy priest moves (+0.1667%) and the druid
     -- moves on Bloom (+0.1237% — regen pays nothing in the 0 s window);
     -- shaman and disc stay at +0.0%. No tail anywhere.
     local tL, cL = HA.decide({ Spirit = 10 }, {}, specFor(p, "leveling"),
       ownerTotals({ spiritSlopeCasting = 0.10 }), "Shoulder")
     if p.tag == "holy" then
-      check(tL == "UPGRADE" and cL == "healing +0.1%",
-        "G. PRIEST holy Spirit 10 slope 0.10 leveling: dominance UPGRADE +0.1% (got " .. fmt(tL, cL) .. ")")
+      check(tL == "UPGRADE" and cL == "healing +0.2%",
+        "G. PRIEST holy Spirit 10 slope 0.10 leveling: dominance UPGRADE +0.2% (got " .. fmt(tL, cL) .. ")")
     elseif p.tag == "druid" then
       check(tL == "UPGRADE" and cL == "healing +0.1%",
         "G. DRUID resto Spirit 10 slope 0.10 leveling: dominance UPGRADE +0.1% on Bloom (got " .. fmt(tL, cL) .. ")")
@@ -1352,11 +1352,11 @@ do
       check(tL == "NOT_UPGRADE" and cL == "about even (healing +0.0% · band ±0.0%)",
         "G. " .. p.name .. " Spirit 10 slope 0.10 leveling: about even +0.0% (got " .. fmt(tL, cL) .. ")")
     end
-    -- Slope 0.10, raid: the 300 s window is all regen (+11.1% holy / +11.0%).
+    -- Slope 0.10, raid: the 300 s window is all regen (+11.2% holy / +11.0%).
     local tR, cR = HA.decide({ Spirit = 10 }, {}, specFor(p, "raid"),
       ownerTotals({ spiritSlopeCasting = 0.10 }), "Shoulder")
-    check(tR == "UPGRADE" and cR == (p.tag == "holy" and "healing +11.1%" or "healing +11.0%"),
-      "G. " .. p.name .. " Spirit 10 slope 0.10 raid: Upgrade " .. (p.tag == "holy" and "+11.1%" or "+11.0%")
+    check(tR == "UPGRADE" and cR == (p.tag == "holy" and "healing +11.2%" or "healing +11.0%"),
+      "G. " .. p.name .. " Spirit 10 slope 0.10 raid: Upgrade " .. (p.tag == "holy" and "+11.2%" or "+11.0%")
         .. " (got " .. fmt(tR, cR) .. ")")
   end
 end
@@ -1867,10 +1867,10 @@ do
   exact("H6 MP5 10 vs Heal 6 leveling", { MP5 = 10 }, { Healing = 6 }, sLev, "NOT_UPGRADE",
     "Not an upgrade — net loss (healing -0.4%)")
   exact("H7 MP5 10 vs Heal 6 dungeon", { MP5 = 10 }, { Healing = 6 }, sDun, "UPGRADE", "Upgrade — healing +1.8%")
-  exact("H8 Spirit 10 slope 0.10 dungeon", { Spirit = 10 }, {}, sDun, "UPGRADE", "Upgrade — healing +1.2%",
+  exact("H8 Spirit 10 slope 0.10 dungeon", { Spirit = 10 }, {}, sDun, "UPGRADE", "Upgrade — healing +1.3%",
     ownerTotals({ spiritSlopeCasting = 0.10 }))
   exact("H9 Spirit 10 slope 0.00 dungeon", { Spirit = 10 }, {}, sDun, "UPGRADE",
-    "Upgrade — healing +0.1%", ownerTotals({ spiritSlopeCasting = 0.0 }))
+    "Upgrade — healing +0.2%", ownerTotals({ spiritSlopeCasting = 0.0 }))
   exact("H10 Spirit 5 no slope leveling", { Spirit = 5 }, {}, sLev, "NOT_UPGRADE",
     "Not an upgrade — about even (healing +0.0% · band ±0.0%) (Spirit not measured for healers)")
 
