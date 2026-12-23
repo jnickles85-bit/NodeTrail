@@ -25,6 +25,7 @@ Modules/OffSpec/Core.lua
 Modules/QuestRewards/Core.lua
 Modules/GearRadar/Core.lua
 Modules/Hearth/Core.lua
+Modules/CalmUI/Core.lua
 Modules/Touchstone/Bootstrap.lua
 Modules/Touchstone/Constants.lua
 Modules/Touchstone/Weights.lua
