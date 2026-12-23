@@ -56,6 +56,11 @@ local A = assert(loadfile(TOUCH .. "ChestAdvisor/Arbitration.lua"))()
 _G.Arbitration = A
 
 local pkg = { Models = {} }
+-- R-29: the pack's event seam, recorded rather than armed. Core.lua owns the
+-- real event frame; the spec captures the registration and fires the event
+-- itself, so the cache-invalidation contract is testable without a client.
+local WATCH = {}
+pkg.WatchEvents = function(spec) WATCH[#WATCH + 1] = spec end
 local Physical = assert(loadfile(MODELS .. "Physical.lua"))("MightiePack", pkg)
 local Caster   = assert(loadfile(MODELS .. "Caster.lua"))("MightiePack", pkg)
 local Healer   = assert(loadfile(MODELS .. "Healer.lua"))("MightiePack", pkg)
@@ -897,6 +902,76 @@ do
   })
   eq(resPhys.status, "proposal", "Guardrail 16f: Physical multi-slot proposal succeeds")
   eq(#resPhys.swaps, 2, "Guardrail 16f: Physical proposes both Chest and Legs")
+
+  -- 16g (audit R-29): the tooltip-line cache is the MODULE's, not one per
+  -- search. Every click used to re-parse every candidate's lines; now a second
+  -- search over the same bags reads none of them again, and a bag change
+  -- invalidates the cache through the pack's own WatchEvents seam.
+  local reg = nil
+  for _, s in ipairs(WATCH) do
+    for _, ev in ipairs(s.events or {}) do
+      if ev == "BAG_UPDATE" then reg = s end
+    end
+  end
+  check(type(reg) == "table",
+    "Guardrail 16g: BestSet registers a bag/equipment watcher on pkg.WatchEvents")
+  if type(reg) == "table" then
+    local watchedEquip = false
+    for _, ev in ipairs(reg.events or {}) do
+      if ev == "PLAYER_EQUIPMENT_CHANGED" then watchedEquip = true end
+    end
+    check(watchedEquip, "Guardrail 16g: and it watches PLAYER_EQUIPMENT_CHANGED too")
+  end
+
+  local tipReads = 0
+  _G.C_TooltipInfo = {
+    GetHyperlink = function(l)
+      tipReads = tipReads + 1
+      local ls = liveLines[l]
+      return ls and { lines = ls } or nil
+    end,
+  }
+
+  -- Start from a known-dirty cache: 16e above already searched these bags, and
+  -- a warm cache would hide the fill this leg is measuring.
+  if type(reg) == "table" and type(reg.onEvent) == "function" then
+    reg.onEvent(nil, "BAG_UPDATE")
+  end
+  tipReads = 0
+  local firstRes = BS.SearchLive()
+  local firstReads = tipReads
+  check(firstReads > 0,
+    "Guardrail 16g: the first search reads candidate tooltip lines (got " .. tostring(firstReads) .. ")")
+  eq(firstRes.status, "proposal", "Guardrail 16g: the first search still proposes")
+
+  tipReads = 0
+  local secondRes = BS.SearchLive()
+  eq(tipReads, 0,
+    "Guardrail 16g: a second search over the same bags reads no tooltip lines again")
+  eq(secondRes.status, "proposal", "Guardrail 16g: the second search answers from the cache")
+  eq(#secondRes.swaps, 1, "Guardrail 16g: and proposes the same swap")
+
+  -- A bag change marks it dirty: the next search re-reads.
+  if type(reg) == "table" and type(reg.onEvent) == "function" then
+    reg.onEvent(nil, "BAG_UPDATE")
+    tipReads = 0
+    BS.SearchLive()
+    check(tipReads > 0,
+      "Guardrail 16g: a bag change invalidates the cache — the next search re-reads ("
+        .. tostring(tipReads) .. ")")
+
+    -- A burst coalesces: twenty events cost one refill, not twenty.
+    for _ = 1, 20 do reg.onEvent(nil, "BAG_UPDATE") end
+    tipReads = 0
+    BS.SearchLive()
+    eq(tipReads, firstReads,
+      "Guardrail 16g: a burst of bag events coalesces into one cache refill")
+
+    reg.onEvent(nil, "PLAYER_EQUIPMENT_CHANGED")
+    tipReads = 0
+    BS.SearchLive()
+    check(tipReads > 0, "Guardrail 16g: an equipment change invalidates the cache too")
+  end
 end
 
 print(string.format("best_set_engine_spec: %d/%d checks passed", checks - failed, checks))
