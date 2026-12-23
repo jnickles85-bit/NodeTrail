@@ -34,10 +34,8 @@ F.OUTLINE_LABELS = {
 }
 
 local BUILTIN_BY_ID = {}
-local BUILTIN_BY_LABEL = {}
 for _, entry in ipairs(F.BUILTINS) do
   BUILTIN_BY_ID[entry.id] = entry
-  BUILTIN_BY_LABEL[entry.label:lower()] = entry
 end
 
 F._callbacks = {}
