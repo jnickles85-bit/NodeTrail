@@ -14,10 +14,10 @@ BA.needsReloadOnDisable = false
 C.BuffAlerts = BA
 
 local MAX_PILLS = 6
-local PILL_W = 54
-local PILL_H = 56
-local PILL_GAP = 6
-local ICON_SIZE = 34
+local PILL_W = 142
+local PILL_H = 44
+local PILL_GAP = 8
+local ICON_SIZE = 28
 local DEFAULT_Y = -110
 
 -- Short, readable pill captions for common Classic/Forever buff names.
@@ -861,31 +861,60 @@ local function savePosition(bar)
   }
 end
 
-local function paintBorder(btn, token)
-  if type(btn) ~= "table" or type(btn._edges) ~= "table" then return end
-  local r, g, b, a = T.R(token)
-  for _, edge in ipairs(btn._edges) do
+local function paintEdges(edges, r, g, b, a)
+  if type(edges) ~= "table" then return end
+  for _, edge in ipairs(edges) do
     call(edge, "SetColorTexture", r, g, b, a)
   end
 end
 
-local function makeBorderEdges(frame)
+local function paintPillState(btn, hovered)
+  if type(btn) ~= "table" then return end
+  if hovered then
+    local or1, og1, ob1, oa1 = T.Craft("goldBright", 1)
+    paintEdges(btn._outerEdges, or1, og1, ob1, oa1)
+    local ir1, ig1, ib1, ia1 = T.Craft("gold", 1)
+    paintEdges(btn._innerEdges, ir1, ig1, ib1, ia1)
+    if btn._hoverWash then call(btn._hoverWash, "Show") end
+  else
+    local or1, og1, ob1, oa1 = T.Craft("gold", 0.85)
+    paintEdges(btn._outerEdges, or1, og1, ob1, oa1)
+    local ir1, ig1, ib1, ia1 = T.Craft("goldDim", 0.90)
+    paintEdges(btn._innerEdges, ir1, ig1, ib1, ia1)
+    if btn._hoverWash then call(btn._hoverWash, "Hide") end
+  end
+end
+
+local function makeBorderEdges(frame, inset)
   local edges = {}
-  local specs = {
-    { "TOPLEFT", "TOPRIGHT", 0, 0, nil, 1 },
-    { "BOTTOMLEFT", "BOTTOMRIGHT", 0, 0, nil, 1 },
-    { "TOPLEFT", "BOTTOMLEFT", 0, 0, 1, nil },
-    { "TOPRIGHT", "BOTTOMRIGHT", 0, 0, 1, nil },
-  }
-  for _, sp in ipairs(specs) do
-    local ok, tex = call(frame, "CreateTexture", nil, "BORDER")
-    if ok and type(tex) == "table" then
-      call(tex, "SetPoint", sp[1], frame, sp[1], 0, 0)
-      call(tex, "SetPoint", sp[2], frame, sp[2], 0, 0)
-      if sp[5] then call(tex, "SetWidth", sp[5]) end
-      if sp[6] then call(tex, "SetHeight", sp[6]) end
-      edges[#edges + 1] = tex
-    end
+  local ins = inset or 0
+  local top = select(2, call(frame, "CreateTexture", nil, "BORDER"))
+  if type(top) == "table" then
+    call(top, "SetPoint", "TOPLEFT", frame, "TOPLEFT", ins, -ins)
+    call(top, "SetPoint", "TOPRIGHT", frame, "TOPRIGHT", -ins, -ins)
+    call(top, "SetHeight", 1)
+    edges[#edges + 1] = top
+  end
+  local bot = select(2, call(frame, "CreateTexture", nil, "BORDER"))
+  if type(bot) == "table" then
+    call(bot, "SetPoint", "BOTTOMLEFT", frame, "BOTTOMLEFT", ins, ins)
+    call(bot, "SetPoint", "BOTTOMRIGHT", frame, "BOTTOMRIGHT", -ins, ins)
+    call(bot, "SetHeight", 1)
+    edges[#edges + 1] = bot
+  end
+  local left = select(2, call(frame, "CreateTexture", nil, "BORDER"))
+  if type(left) == "table" then
+    call(left, "SetPoint", "TOPLEFT", frame, "TOPLEFT", ins, -ins)
+    call(left, "SetPoint", "BOTTOMLEFT", frame, "BOTTOMLEFT", ins, ins)
+    call(left, "SetWidth", 1)
+    edges[#edges + 1] = left
+  end
+  local right = select(2, call(frame, "CreateTexture", nil, "BORDER"))
+  if type(right) == "table" then
+    call(right, "SetPoint", "TOPRIGHT", frame, "TOPRIGHT", -ins, -ins)
+    call(right, "SetPoint", "BOTTOMRIGHT", frame, "BOTTOMRIGHT", -ins, ins)
+    call(right, "SetWidth", 1)
+    edges[#edges + 1] = right
   end
   return edges
 end
@@ -898,7 +927,7 @@ local function showPillTooltip(btn)
   local hr, hg, hb = T.R("hearthCream")
   call(gt, "AddLine", item.fullName or item.label or "Missing Buff", hr, hg, hb)
 
-  local gr, gg, gb = T.R("gold")
+  local gr, gg, gb = T.Craft("gold", 1)
   if item.openBags then
     call(gt, "AddLine", "Click to open bags and apply poison", gr, gg, gb)
   elseif item.castSpell then
@@ -936,18 +965,38 @@ local function createPill(bar, index)
 
   local okBg, bg = call(btn, "CreateTexture", nil, "BACKGROUND")
   if okBg and type(bg) == "table" then
-    local r, g, b, a = T.R("woodDeep")
+    local r, g, b, a = T.Craft("woodDeep", 0.94)
     call(bg, "SetColorTexture", r, g, b, a)
     call(bg, "SetAllPoints", btn)
   end
+  btn._bg = bg
 
-  btn._edges = makeBorderEdges(btn)
-  paintBorder(btn, "goldDim")
+  local okHw, hw = call(btn, "CreateTexture", nil, "BACKGROUND")
+  if okHw and type(hw) == "table" then
+    local r, g, b, a = T.Craft("gold", 0.14)
+    call(hw, "SetColorTexture", r, g, b, a)
+    call(hw, "SetPoint", "TOPLEFT", btn, "TOPLEFT", 3, -3)
+    call(hw, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT", -3, 3)
+    call(hw, "Hide")
+  end
+  btn._hoverWash = hw
+
+  btn._outerEdges = makeBorderEdges(btn, 0)
+  btn._innerEdges = makeBorderEdges(btn, 3)
+  paintPillState(btn, false)
+
+  local okSlot, slotBg = call(btn, "CreateTexture", nil, "BORDER")
+  if okSlot and type(slotBg) == "table" then
+    local r, g, b, a = T.Craft("barCavity", 1)
+    call(slotBg, "SetColorTexture", r, g, b, a)
+    call(slotBg, "SetSize", ICON_SIZE + 2, ICON_SIZE + 2)
+    call(slotBg, "SetPoint", "LEFT", btn, "LEFT", 7, 0)
+  end
 
   local okIc, icon = call(btn, "CreateTexture", nil, "ARTWORK")
   if okIc and type(icon) == "table" then
     call(icon, "SetSize", ICON_SIZE, ICON_SIZE)
-    call(icon, "SetPoint", "TOP", btn, "TOP", 0, -4)
+    call(icon, "SetPoint", "LEFT", btn, "LEFT", 8, 0)
     local crop = type(T.tex) == "table" and T.tex.iconCrop
     if type(crop) == "table" then
       call(icon, "SetTexCoord", crop[1], crop[2], crop[3], crop[4])
@@ -955,25 +1004,42 @@ local function createPill(bar, index)
   end
   btn._icon = icon
 
-  local lbl = T.Label(btn, T.font.small or "GameFontHighlightSmall", "")
+  local lbl = T.Label(btn, T.font.body or "GameFontHighlight", "")
   if type(lbl) == "table" then
     local r, g, b, a = T.R("hearthCream")
     call(lbl, "SetTextColor", r, g, b, a)
-    call(lbl, "SetPoint", "BOTTOMLEFT", btn, "BOTTOMLEFT", 2, 3)
-    call(lbl, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 3)
-    call(lbl, "SetJustifyH", "CENTER")
+    call(lbl, "SetPoint", "TOPLEFT", btn, "TOPLEFT", 44, -8)
+    call(lbl, "SetPoint", "TOPRIGHT", btn, "TOPRIGHT", -8, -8)
+    call(lbl, "SetJustifyH", "LEFT")
+    call(lbl, "SetWordWrap", false)
+    if type(T.TextShadow) == "function" then pcall(T.TextShadow, lbl, true) end
     if type(C.Fonts) == "table" and type(C.Fonts.ApplyFontString) == "function" then
-      pcall(C.Fonts.ApplyFontString, lbl, "ui", 10)
+      pcall(C.Fonts.ApplyFontString, lbl, "ui", 12)
     end
   end
   btn._label = lbl
 
+  local sub = T.Label(btn, T.font.small or "GameFontHighlightSmall", "")
+  if type(sub) == "table" then
+    local r, g, b, a = T.R("ledgerMuted")
+    call(sub, "SetTextColor", r, g, b, a)
+    call(sub, "SetPoint", "BOTTOMLEFT", btn, "BOTTOMLEFT", 44, 8)
+    call(sub, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT", -8, 8)
+    call(sub, "SetJustifyH", "LEFT")
+    call(sub, "SetWordWrap", false)
+    if type(T.TextShadow) == "function" then pcall(T.TextShadow, sub, false) end
+    if type(C.Fonts) == "table" and type(C.Fonts.ApplyFontString) == "function" then
+      pcall(C.Fonts.ApplyFontString, sub, "ui", 10)
+    end
+  end
+  btn._subLabel = sub
+
   call(btn, "SetScript", "OnEnter", function(self)
-    paintBorder(self, "gold")
+    paintPillState(self, true)
     showPillTooltip(self)
   end)
   call(btn, "SetScript", "OnLeave", function(self)
-    paintBorder(self, "goldDim")
+    paintPillState(self, false)
     local gt = rawget(_G, "GameTooltip")
     if type(gt) == "table" then call(gt, "Hide") end
   end)
@@ -1078,7 +1144,17 @@ function BA.Refresh()
         if btn._label then
           call(btn._label, "SetText", item.label or "")
           if type(C.Fonts) == "table" and type(C.Fonts.ApplyFontString) == "function" then
-            pcall(C.Fonts.ApplyFontString, btn._label, "ui", 10)
+            pcall(C.Fonts.ApplyFontString, btn._label, "ui", 12)
+          end
+        end
+        if btn._subLabel then
+          local hint = item.openBags and "Click for bags" or "Click to cast"
+          if type(item.missingNames) == "table" and #item.missingNames > 1 then
+            hint = #item.missingNames .. " missing · Click"
+          end
+          call(btn._subLabel, "SetText", hint)
+          if type(C.Fonts) == "table" and type(C.Fonts.ApplyFontString) == "function" then
+            pcall(C.Fonts.ApplyFontString, btn._subLabel, "ui", 10)
           end
         end
         if item.castSpell then
