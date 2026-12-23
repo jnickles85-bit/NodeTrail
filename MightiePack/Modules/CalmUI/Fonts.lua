@@ -63,45 +63,37 @@ local UI_FONT_OBJECTS = {
   "QuestTitleFont",
 }
 
-local function ensureSlots()
-  local cfg = C.GetConfig()
+local SLOT_DEFAULTS = {
+  ui     = { font = "nunito", sizeDelta = 0, outline = "" },
+  chat   = { font = "nunito", sizeDelta = 0, outline = "" },
+  plates = { font = "nunito", sizeDelta = 0, outline = "OUTLINE" },
+}
+
+local function populateSlots(cfg)
   if type(cfg.fonts) ~= "table" then cfg.fonts = {} end
-  local defaults = {
-    ui     = { font = "nunito", sizeDelta = 0, outline = "" },
-    chat   = { font = "nunito", sizeDelta = 0, outline = "" },
-    plates = { font = "nunito", sizeDelta = 0, outline = "OUTLINE" },
-  }
-  for slot, def in pairs(defaults) do
-    if type(cfg.fonts[slot]) ~= "table" then
-      cfg.fonts[slot] = { font = def.font, sizeDelta = def.sizeDelta, outline = def.outline }
+  local slots = cfg.fonts
+  for slot, def in pairs(SLOT_DEFAULTS) do
+    local cur = slots[slot]
+    if type(cur) ~= "table" then
+      slots[slot] = { font = def.font, sizeDelta = def.sizeDelta, outline = def.outline }
     else
-      if type(cfg.fonts[slot].font) ~= "string" then cfg.fonts[slot].font = def.font end
-      if type(cfg.fonts[slot].sizeDelta) ~= "number" then cfg.fonts[slot].sizeDelta = def.sizeDelta end
-      if type(cfg.fonts[slot].outline) ~= "string" then cfg.fonts[slot].outline = def.outline end
+      if type(cur.font) ~= "string" then cur.font = def.font end
+      if type(cur.sizeDelta) ~= "number" then cur.sizeDelta = def.sizeDelta end
+      if type(cur.outline) ~= "string" then cur.outline = def.outline end
     end
   end
-  return cfg.fonts
+  return slots
 end
 
--- Seed defaults immediately so GetConfig().fonts is always populated once Fonts.lua loads.
+local function ensureSlots()
+  return populateSlots(C.GetConfig())
+end
+
+-- Seed defaults cleanly without per-call table allocations.
 local origGetConfig = C.GetConfig
 function C.GetConfig()
   local cfg = origGetConfig()
-  if type(cfg.fonts) ~= "table" then cfg.fonts = {} end
-  local defaults = {
-    ui     = { font = "nunito", sizeDelta = 0, outline = "" },
-    chat   = { font = "nunito", sizeDelta = 0, outline = "" },
-    plates = { font = "nunito", sizeDelta = 0, outline = "OUTLINE" },
-  }
-  for slot, def in pairs(defaults) do
-    if type(cfg.fonts[slot]) ~= "table" then
-      cfg.fonts[slot] = { font = def.font, sizeDelta = def.sizeDelta, outline = def.outline }
-    else
-      if type(cfg.fonts[slot].font) ~= "string" then cfg.fonts[slot].font = def.font end
-      if type(cfg.fonts[slot].sizeDelta) ~= "number" then cfg.fonts[slot].sizeDelta = def.sizeDelta end
-      if type(cfg.fonts[slot].outline) ~= "string" then cfg.fonts[slot].outline = def.outline end
-    end
-  end
+  populateSlots(cfg)
   return cfg
 end
 

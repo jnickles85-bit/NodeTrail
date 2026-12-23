@@ -11,6 +11,25 @@ C.ObjectiveTracker = OT
 OT._pending = false
 OT._hiddenByUs = false
 OT._eventFrame = nil
+OT._showHooked = false
+
+local function ensureShowHook(tracker)
+  if OT._showHooked or type(tracker) ~= "table" then return end
+  local hsf = rawget(_G, "hooksecurefunc")
+  if type(hsf) == "function" and type(tracker.Show) == "function" then
+    OT._showHooked = true
+    pcall(hsf, tracker, "Show", function(self)
+      if C.IsSubEnabled("objectiveTracker") then
+        if inCombat() then
+          OT._pending = true
+          ensureEventFrame()
+        elseif type(self.Hide) == "function" then
+          pcall(self.Hide, self)
+        end
+      end
+    end)
+  end
+end
 
 local function getTracker()
   local f = rawget(_G, "ObjectiveTrackerFrame")
@@ -58,6 +77,7 @@ function OT.Apply()
     return wantHide and "hidden" or "shown"
   end
   if wantHide then
+    ensureShowHook(tracker)
     if type(tracker.Hide) == "function" then
       pcall(tracker.Hide, tracker)
     end

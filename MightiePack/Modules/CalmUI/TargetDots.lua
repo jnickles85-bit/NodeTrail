@@ -52,7 +52,7 @@ local function styleCooldown(cd)
 end
 
 function TD.StyleAuraCountdowns()
-  if not C.IsSubEnabled("targetDots") then return false end
+  if not C.IsSubEnabled("targetDots") or not C.IsSubEnabled("fonts") then return false end
   local ac = getContainer()
   if not ac or type(ac.GetChildren) ~= "function" then return false end
   local ok, children = pcall(function() return { ac:GetChildren() } end)
@@ -77,12 +77,15 @@ local function ensureHooks()
       TD._eventFrame = ef
       if type(ef.RegisterEvent) == "function" then
         pcall(ef.RegisterEvent, ef, "PLAYER_REGEN_ENABLED")
+        pcall(ef.RegisterEvent, ef, "PLAYER_ENTERING_WORLD")
         pcall(ef.RegisterEvent, ef, "PLAYER_TARGET_CHANGED")
       end
       if type(ef.SetScript) == "function" then
         pcall(ef.SetScript, ef, "OnEvent", function(_, event)
           if event == "PLAYER_REGEN_ENABLED" then
             TD.OnCombatEnd()
+          elseif event == "PLAYER_ENTERING_WORLD" and C.IsSubEnabled("targetDots") then
+            TD.Apply()
           elseif event == "PLAYER_TARGET_CHANGED" and C.IsSubEnabled("targetDots") then
             TD.StyleAuraCountdowns()
           end
