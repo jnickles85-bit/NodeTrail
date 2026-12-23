@@ -104,13 +104,14 @@ local function findByText(parent, needle)
   return nil
 end
 
--- ── 1. THE SHAPE: three tabs, and only three ─────────────────────────────
-check(#W.TABS == 3, "the window has three outer tabs (got " .. tostring(#W.TABS) .. ")")
-check(W.TABS[1] == "touchstone" and W.TABS[2] == "forager" and W.TABS[3] == "settings",
-  "the three tabs are Touchstone, Forager, then Pack Settings")
+-- ── 1. THE SHAPE: four tabs, and only four ──────────────────────────────
+check(#W.TABS == 4, "the window has four outer tabs (got " .. tostring(#W.TABS) .. ")")
+check(W.TABS[1] == "touchstone" and W.TABS[2] == "forager"
+  and W.TABS[3] == "calm_ui" and W.TABS[4] == "settings",
+  "the four tabs are Touchstone, Forager, Calm UI, then Pack Settings")
 check(W.tabButtons.touchstone ~= nil and W.tabButtons.forager ~= nil
-  and W.tabButtons.settings ~= nil,
-  "all three tab buttons exist")
+  and W.tabButtons.calm_ui ~= nil and W.tabButtons.settings ~= nil,
+  "all four tab buttons exist")
 check(W.tabButtons.herbs == nil and W.tabButtons.skinning == nil,
   "there is no Herbs or Skinning tab button left anywhere in the frame")
 check(W.hosts.herbs == nil and W.hosts.skinning == nil,

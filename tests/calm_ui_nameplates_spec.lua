@@ -1,0 +1,277 @@
+-- Calm UI Task 9: Calm Craft / Loud Alerts enemy nameplates (Interface 16001).
+-- Pins: live-draining SetStatusBarColor (never a frozen static overlay over healthBar),
+-- mana-caster cue, elite trim, solo/pet-guarded role-aware aggro, SetAlphaFromBoolean
+-- interruptible glow, secret-value fail-closed safety, and Fonts=OFF zero-SetFont rule.
+
+local function loadChunk(path, ...)
+  local chunk, err = loadfile(path)
+  assert(chunk, "loadfile(" .. path .. "): " .. tostring(err))
+  return chunk(...)
+end
+
+_G.MightiePackDB = nil
+_G.SlashCmdList = {}
+_G.DEFAULT_CHAT_FRAME = { AddMessage = function() end }
+
+local function makeSecret(kind)
+  return setmetatable({ _secretKind = kind }, {
+    __tostring = function() error("FORBIDDEN tostring on secret value!") end,
+    __eq = function() error("FORBIDDEN eq on secret value!") end,
+    __lt = function() error("FORBIDDEN lt on secret value!") end,
+  })
+end
+_G.issecretvalue = function(v)
+  return type(v) == "table" and rawget(v, "_secretKind") ~= nil
+end
+
+local setFontCalls = 0
+local function makeFS()
+  local fs = { _text = "" }
+  function fs:SetText(t) self._text = t end
+  function fs:GetText() return self._text end
+  function fs:SetTextColor(r, g, b, a) self._r, self._g, self._b, self._a = r, g, b, a end
+  function fs:SetPoint(...) end
+  function fs:Show() self._shown = true end
+  function fs:Hide() self._shown = false end
+  function fs:GetFont() return "Fonts\\FRIZQT__.TTF", 12, "" end
+  function fs:SetFont(p, s, f) self._path, self._size, self._flags = p, s, f; setFontCalls = setFontCalls + 1 end
+  return fs
+end
+
+local function makeFrame(parent)
+  local f = { _parent = parent, _textures = {}, _alpha = 1, _shown = true, _alphaBoolCalls = {} }
+  function f:SetFrameLevel(l) self._level = l end
+  function f:GetFrameLevel() return self._level or 10 end
+  function f:SetAllPoints(target) self._allPoints = target end
+  function f:SetPoint(...) end
+  function f:ClearAllPoints() end
+  function f:SetSize(w, h) self._w, self._h = w, h end
+  function f:SetHeight(h) self._h = h end
+  function f:SetWidth(w) self._w = w end
+  function f:Show() self._shown = true end
+  function f:Hide() self._shown = false end
+  function f:SetAlpha(a) self._alpha = a end
+  function f:SetAlphaFromBoolean(b, tVal, fVal)
+    self._alphaBoolCalls[#self._alphaBoolCalls + 1] = { b = b, t = tVal, f = fVal }
+  end
+  function f:RegisterEvent() end
+  function f:SetScript(ev, fn) self._scripts = self._scripts or {}; self._scripts[ev] = fn end
+  function f:CreateTexture(_, layer)
+    local t = { _layer = layer }
+    function t:SetColorTexture(r, g, b, a) t._r, t._g, t._b, t._a = r, g, b, a end
+    function t:SetAllPoints(target) t._allPoints = target end
+    function t:SetPoint(...) end
+    function t:SetHeight(h) t._h = h end
+    function t:SetWidth(w) t._w = w end
+    function t:Show() t._shown = true end
+    function t:Hide() t._shown = false end
+    f._textures[#f._textures + 1] = t
+    return t
+  end
+  function f:CreateFontString() return makeFS() end
+  return f
+end
+
+_G.CreateFrame = function(_, _, parent) return makeFrame(parent) end
+
+local hookedUpdateHealthColor = nil
+_G.hooksecurefunc = function(fnName, cb)
+  if fnName == "CompactUnitFrame_UpdateHealthColor" then
+    hookedUpdateHealthColor = cb
+  end
+end
+_G.CompactUnitFrame_UpdateHealthColor = function() end
+
+local function makeMockPlate(unit)
+  local hb = makeFrame(nil)
+  hb._colorCalls = 0
+  hb._fillOverlays = 0
+  local origCreateTex = hb.CreateTexture
+  function hb:CreateTexture(...)
+    hb._fillOverlays = hb._fillOverlays + 1
+    return origCreateTex(self, ...)
+  end
+  function hb:SetStatusBarColor(r, g, b, a)
+    self._barR, self._barG, self._barB, self._barA = r, g, b, a
+    self._colorCalls = self._colorCalls + 1
+  end
+  local cb = makeFrame(nil)
+  function cb:SetStatusBarColor(r, g, b, a)
+    self._barR, self._barG, self._barB, self._barA = r, g, b, a
+  end
+  local uf = {
+    unit = unit,
+    displayedUnit = unit,
+    HealthBarsContainer = { healthBar = hb },
+    healthBar = hb,
+    CastBarsContainer = { castBar = cb },
+    AurasFrame = { auraItemScale = 1, UpdateAuraScale = function(self) self._scaled = true end },
+    name = makeFS(),
+  }
+  return { UnitFrame = uf, unitToken = unit }
+end
+
+local env = {
+  isFriend = false,
+  canAttack = true,
+  powerType = 1,
+  powerMax = 0,
+  classification = "normal",
+  threat = nil,
+  inCombatUnit = true,
+  inGroup = false,
+  hasPet = false,
+  castName = nil,
+  castNotInt = nil,
+}
+
+_G.UnitIsFriend = function() return env.isFriend end
+_G.UnitCanAttack = function() return env.canAttack end
+_G.UnitPowerType = function() return env.powerType end
+_G.UnitPowerMax = function() return env.powerMax end
+_G.UnitClassification = function() return env.classification end
+_G.UnitThreatSituation = function() return env.threat end
+_G.UnitAffectingCombat = function(u)
+  if u == "player" then return false end
+  return env.inCombatUnit
+end
+_G.IsInGroup = function() return env.inGroup end
+_G.UnitExists = function(u) return u == "pet" and env.hasPet or false end
+_G.UnitCastingInfo = function()
+  if not env.castName then return nil end
+  return env.castName, nil, nil, nil, nil, nil, nil, env.castNotInt
+end
+_G.UnitChannelInfo = function() return nil end
+_G.UnitGroupRolesAssigned = function() return "DAMAGER" end
+_G.C_NamePlate = { GetNamePlates = function() return {} end }
+
+local pkg = {}
+loadChunk("MightiePack/ErrorHandler.lua", "MightiePack", pkg)
+loadChunk("MightiePack/Core.lua", "MightiePack", pkg)
+loadChunk("MightiePack/Modules.lua", "MightiePack", pkg)
+loadChunk("MightiePack/Theme.lua", "MightiePack", pkg)
+loadChunk("MightiePack/Modules/CalmUI/Core.lua", "MightiePack", pkg)
+loadChunk("MightiePack/Modules/CalmUI/Fonts.lua", "MightiePack", pkg)
+loadChunk("MightiePack/Modules/CalmUI/Nameplates.lua", "MightiePack", pkg)
+
+local fails = 0
+local function check(cond, msg)
+  if not cond then
+    io.stderr:write("FAIL: " .. msg .. "\n")
+    fails = fails + 1
+  end
+end
+
+local C = pkg.CalmUI
+local NP = assert(C.Nameplates, "CalmUI.Nameplates exported")
+local T = pkg.Theme
+
+-- Review #4 & 16001 zero-taint: NEVER hook global CompactUnitFrame_UpdateHealthColor!
+check(hookedUpdateHealthColor == nil, "no global CompactUnitFrame_UpdateHealthColor hook while OFF")
+
+pkg.SetModuleEnabled("CalmUI", true)
+C.EnableAll()
+C.SetSubEnabled("fonts", false)
+check(hookedUpdateHealthColor == nil, "NEVER hooks global CompactUnitFrame_UpdateHealthColor even when ON (prevents 16001 secret-key taint)")
+
+-- 1. Friendly town unit is skipped untouched!
+env.isFriend = true; env.canAttack = false
+local friendlyPlate = makeMockPlate("nameplate1")
+check(NP.ApplyPlate(friendlyPlate, "nameplate1") == false, "friendly unit skipped")
+check(friendlyPlate.UnitFrame.healthBar._colorCalls == 0, "friendly healthBar untouched")
+
+-- 2. Normal enemy melee mob: paints live StatusBar via SetStatusBarColor (plateNormal), ZERO fill overlays!
+env.isFriend = false; env.canAttack = true; env.powerType = 1; env.powerMax = 0; env.classification = "normal"; env.threat = 3
+local meleePlate = makeMockPlate("nameplate1")
+setFontCalls = 0
+check(NP.ApplyPlate(meleePlate, "nameplate1") == true, "enemy melee plate applied")
+local nr, ng, nb = T.R("plateNormal")
+local hb = meleePlate.UnitFrame.healthBar
+check(hb._colorCalls >= 1 and math.abs(hb._barR - nr) < 0.005 and math.abs(hb._barG - ng) < 0.005,
+  "normal melee paints live StatusBar with plateNormal")
+check(hb._fillOverlays == 0, "ZERO static textures created directly on healthBar (bar always drains live!)")
+check(hb.r == nil and hb.g == nil and hb.b == nil, "never writes Blizzard internal healthBar.r/g/b cache fields")
+check(meleePlate.UnitFrame._calmChrome == nil, "NEVER writes _calmChrome onto Blizzard CompactUnitFrame table (uses weak table)")
+check(meleePlate.UnitFrame.AurasFrame._calmScaled == nil and meleePlate.UnitFrame.AurasFrame.auraItemScale == 1,
+  "NEVER mutates Blizzard AurasFrame fields")
+check(setFontCalls == 0, "Fonts=OFF makes ZERO SetFont calls on nameplates")
+
+-- 3. Mana-using caster mob (powerType=0 and powerMax>0): paints plateCaster + shows MANA tag!
+env.powerType = 0; env.powerMax = 2400
+local casterPlate = makeMockPlate("nameplate2")
+NP.ApplyPlate(casterPlate, "nameplate2")
+local cr, cg, cb2 = T.R("plateCaster")
+check(math.abs(casterPlate.UnitFrame.healthBar._barR - cr) < 0.005
+  and math.abs(casterPlate.UnitFrame.healthBar._barB - cb2) < 0.005,
+  "mana caster paints live StatusBar with plateCaster")
+local casterChrome = NP.GetChrome(casterPlate.UnitFrame)
+check(casterChrome and casterChrome._manaTag._shown == true, "mana caster shows MANA badge outside bar")
+
+-- Review #1: Recycled enemy plate reused for a friendly town unit MUST hide enemy chrome & badges!
+env.isFriend = true; env.canAttack = false
+NP.ApplyPlate(casterPlate, "nameplate2")
+check(casterChrome._manaTag._shown == false, "recycled friendly plate hides MANA badge")
+check(casterChrome._border._shown == false, "recycled friendly plate hides enemy border")
+env.isFriend = false; env.canAttack = true
+
+-- Fake powerType=0 with powerMax=0 (e.g. non-caster beast) stays normal melee!
+env.powerType = 0; env.powerMax = 0
+local stateFakeMana = NP.ClassifyUnit("nameplate2")
+check(stateFakeMana.isCaster == false, "powerType=0 with powerMax=0 is NOT misclassified as caster")
+
+-- 4. Review Focus #4: Solo non-Tank vs. Solo with Pet vs. Group DPS vs. Group Tank aggro!
+env.powerType = 1; env.powerMax = 0; env.threat = 3; env.inGroup = false; env.hasPet = false
+check(NP.ClassifyUnit("nameplate1").isAggroAlert == false, "solo non-Tank without pet: NO aggro alert")
+env.hasPet = true
+check(NP.ClassifyUnit("nameplate1").isAggroAlert == true, "solo non-Tank WITH pet: aggro alert ON when threat=3")
+env.hasPet = false; env.inGroup = true
+check(NP.ClassifyUnit("nameplate1").isAggroAlert == true, "group DPS: aggro alert ON when threat>=2")
+_G.UnitGroupRolesAssigned = function() return "TANK" end
+check(NP.ClassifyUnit("nameplate1").isAggroAlert == false, "group Tank: calm when tanking (threat=3)")
+env.threat = 0; env.inCombatUnit = true
+check(NP.ClassifyUnit("nameplate1").isAggroAlert == true, "group Tank: aggro alert ON when not tanking engaged mob")
+
+-- 5. Review #6: isEnemyUnit fails CLOSED when UnitIsFriend & UnitCanAttack return secrets!
+env.isFriend = makeSecret("boolean")
+env.canAttack = makeSecret("boolean")
+check(NP.ClassifyUnit("nameplate1").isEnemy == false, "isEnemyUnit fails CLOSED on secret friend/attack values")
+env.isFriend = false; env.canAttack = true
+
+-- 6. Review Focus #5 & Review #7: Secret values fail closed; notInterruptible calls SetAlphaFromBoolean on Texture regions!
+_G.UnitGroupRolesAssigned = function() return "DAMAGER" end
+env.threat = makeSecret("number")
+env.powerType = makeSecret("number")
+env.classification = makeSecret("string")
+env.castName = "Heal"
+env.castNotInt = makeSecret("boolean")
+local secretPlate = makeMockPlate("nameplate3")
+-- Add SetAlphaFromBoolean to edge textures (matching real WoW Region/Texture API).
+local origCreateFrame = _G.CreateFrame
+local secretTexCalls = 0
+_G.CreateFrame = function(_, _, parent)
+  local fr = origCreateFrame(_, _, parent)
+  local origCT = fr.CreateTexture
+  function fr:CreateTexture(...)
+    local t = origCT(self, ...)
+    function t:SetAlphaFromBoolean(b, tv, fv)
+      if b == env.castNotInt and tv == 0 and fv == 1 then secretTexCalls = secretTexCalls + 1 end
+    end
+    return t
+  end
+  return fr
+end
+local okSecret = pcall(NP.ApplyPlate, secretPlate, "nameplate3")
+_G.CreateFrame = origCreateFrame
+check(okSecret == true, "ApplyPlate succeeds with ZERO errors when threat/power/class/notInt are secrets")
+check(secretTexCalls >= 4, "secret notInterruptible passed directly to SetAlphaFromBoolean on all 4 edge Textures (got " .. secretTexCalls .. ")")
+
+-- 7. Party/raid frames are ignored cleanly if passed to ApplyUnitFrame.
+local partyUF = makeMockPlate("party1").UnitFrame
+check(NP.ApplyUnitFrame(partyUF) == false, "ApplyUnitFrame ignores party1 unit frame")
+check(partyUF.healthBar._colorCalls == 0, "party1 healthBar untouched")
+
+if fails > 0 then
+  io.stderr:write(string.format("calm_ui_nameplates_spec: %d failure(s)\n", fails))
+  os.exit(1)
+end
+print("calm_ui_nameplates_spec: ok")
