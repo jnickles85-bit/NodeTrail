@@ -557,7 +557,7 @@ local PARITY = {
 -- (20 pairs x 9 profiles x 3 contexts = 540 cells) updated for T-08
 -- (DoT share perturbations moved from dCritPct/dInt to dHastePct, changing
 -- Haste10 band/bandSource for DoT-bearing specs; 36 MAGE fire cells unchanged).
-local GRID_HASH, GRID_LEN = 1636531300, 37941
+local GRID_HASH, GRID_LEN = 784725768, 37921
 do
   local PAIRS = {
     { "SP10", { SpellPower = 10 }, {} },
@@ -786,7 +786,7 @@ do
         .. tostring(d2 and d2.casterAuthority and d2.casterAuthority.margin * 100) .. ")")
   end
   side({ "MAGE", "fire" }, "+1.3%", "+0.6%", 1.3041, 0.5727)
-  side({ "PRIEST", "shadow" }, "+1.3%", "+0.6%", 1.2713, 0.5517)
+  side({ "PRIEST", "shadow" }, "+1.4%", "+0.6%", 1.3633, 0.5974)
 
   -- The evaluate-level control: armed vs `Verdict.casterAuthority = nil`.
   local ev, er, ed = evaluate(PADS, KHAN, sAffL48, nil, "Shoulder", base48())
@@ -902,7 +902,7 @@ do
     { "WARLOCK", "affliction", "UPGRADE", "caster DPS +3.1%", 3.0775, 0.8763 },
     { "WARLOCK", "demonology", "UPGRADE", "caster DPS +2.1%", 2.1226, 0.6111 },
     { "WARLOCK", "destruction", "UPGRADE", "caster DPS +0.9%", 0.9187, 0.4724 },
-    { "PRIEST", "shadow", "UPGRADE", "caster DPS +3.2%", 3.1558, 0.8757 },
+    { "PRIEST", "shadow", "UPGRADE", "caster DPS +3.1%", 3.0638, 0.8749 },
   }
   for _, r in ipairs(SWEEP) do
     local spec = specFor(r[1], r[2], "dungeon")

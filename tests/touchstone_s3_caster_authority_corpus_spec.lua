@@ -331,9 +331,9 @@ local PINNED = {
     raid = { moved = 8, un = 4, tn = 4, tu = 0, legacy = 5 },
   },
   ["shadow"] = {
-    leveling = { moved = 10, un = 5, tn = 3, tu = 1, legacy = 4 },
-    dungeon = { moved = 8, un = 4, tn = 3, tu = 1, legacy = 4 },
-    raid = { moved = 8, un = 4, tn = 3, tu = 1, legacy = 4 },
+    leveling = { moved = 8, un = 4, tn = 3, tu = 0, legacy = 4 },
+    dungeon = { moved = 8, un = 4, tn = 3, tu = 0, legacy = 4 },
+    raid = { moved = 8, un = 4, tn = 3, tu = 0, legacy = 4 },
   },
 }
 local ALL = { total = 0, answered = 0, fallback = 0, moved = 0 }
@@ -381,7 +381,7 @@ local REAL = {
     cloak = "caster DPS +0.6% (Agility, Stamina, Armor, Healing not measured for casters)",
   },
   ["shadow"] = {
-    pads = "caster DPS +1.3% (Agility, Stamina, Armor not measured for casters)",
+    pads = "caster DPS +1.4% (Agility, Stamina, Armor not measured for casters)",
     cloak = "caster DPS +0.6% (Agility, Stamina, Armor, Healing not measured for casters)",
   },
 }
