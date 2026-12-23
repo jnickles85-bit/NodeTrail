@@ -14,6 +14,10 @@ local combat = false
 _G.InCombatLockdown = function() return combat end
 
 local hideCalls, showCalls = 0, 0
+local hookedShow = nil
+_G.hooksecurefunc = function(obj, method, fn)
+  if obj == _G.ObjectiveTrackerFrame and method == "Show" then hookedShow = fn end
+end
 _G.ObjectiveTrackerFrame = {
   _shown = true,
   Hide = function(self) hideCalls = hideCalls + 1; self._shown = false end,
@@ -44,9 +48,15 @@ local OT = assert(C.ObjectiveTracker, "CalmUI.ObjectiveTracker exported")
 pkg.SetModuleEnabled("CalmUI", true)
 check(OT.Apply() == "shown" and hideCalls == 0, "default OFF leaves ObjectiveTrackerFrame untouched")
 
--- Enable out of combat -> hides cleanly.
+-- Enable out of combat -> hides cleanly and re-hides if Blizzard calls Show().
 C.SetSubEnabled("objectiveTracker", true)
 check(hideCalls == 1 and _G.ObjectiveTrackerFrame._shown == false, "out-of-combat enable hides tracker")
+check(type(hookedShow) == "function", "ObjectiveTracker Show hooked")
+if type(hookedShow) == "function" then
+  _G.ObjectiveTrackerFrame._shown = true
+  hookedShow(_G.ObjectiveTrackerFrame)
+  check(hideCalls == 2 and _G.ObjectiveTrackerFrame._shown == false, "Show hook re-hides tracker out of combat")
+end
 
 -- Review Focus #3: toggle OFF during combat -> deferred, zero Show/Hide calls until combat ends.
 combat = true

@@ -13,24 +13,6 @@ OT._hiddenByUs = false
 OT._eventFrame = nil
 OT._showHooked = false
 
-local function ensureShowHook(tracker)
-  if OT._showHooked or type(tracker) ~= "table" then return end
-  local hsf = rawget(_G, "hooksecurefunc")
-  if type(hsf) == "function" and type(tracker.Show) == "function" then
-    OT._showHooked = true
-    pcall(hsf, tracker, "Show", function(self)
-      if C.IsSubEnabled("objectiveTracker") then
-        if inCombat() then
-          OT._pending = true
-          ensureEventFrame()
-        elseif type(self.Hide) == "function" then
-          pcall(self.Hide, self)
-        end
-      end
-    end)
-  end
-end
-
 local function getTracker()
   local f = rawget(_G, "ObjectiveTrackerFrame")
   if type(f) == "table" then return f end
@@ -59,6 +41,24 @@ local function ensureEventFrame()
     pcall(f.SetScript, f, "OnEvent", function(_, event)
       if event == "PLAYER_REGEN_ENABLED" then
         OT.OnCombatEnd()
+      end
+    end)
+  end
+end
+
+local function ensureShowHook(tracker)
+  if OT._showHooked or type(tracker) ~= "table" then return end
+  local hsf = rawget(_G, "hooksecurefunc")
+  if type(hsf) == "function" and type(tracker.Show) == "function" then
+    OT._showHooked = true
+    pcall(hsf, tracker, "Show", function(self)
+      if C.IsSubEnabled("objectiveTracker") then
+        if inCombat() then
+          OT._pending = true
+          ensureEventFrame()
+        elseif type(self.Hide) == "function" then
+          pcall(self.Hide, self)
+        end
       end
     end)
   end
