@@ -304,19 +304,20 @@ check(type(f.points[1]) == "table" and f.points[1][1] == "CENTER",
   "with no saved position the window opens centred (got " .. tostring(f.points[1] and f.points[1][1]) .. ")")
 
 local order = W.TABS
-check(#order == 3, "three tabs (got " .. tostring(#order) .. ")")
-check(order[1] == "touchstone" and order[2] == "forager" and order[3] == "settings",
-  "tab order is Touchstone / Forager / Pack Settings (Forager earned the middle tab)")
+check(#order == 4, "four tabs (got " .. tostring(#order) .. ")")
+check(order[1] == "touchstone" and order[2] == "forager"
+  and order[3] == "calm_ui" and order[4] == "settings",
+  "tab order is Touchstone / Forager / Calm UI / Pack Settings")
 check(W.TAB_LABELS.touchstone == "Touchstone" and W.TAB_LABELS.forager == "Forager"
-  and W.TAB_LABELS.settings == "Pack Settings",
-  "tab labels are the pack's own three")
+  and W.TAB_LABELS.calm_ui == "Calm UI" and W.TAB_LABELS.settings == "Pack Settings",
+  "tab labels are the pack's own four")
 check(W.TAB_LABELS.herbs == nil and W.TAB_LABELS.skinning == nil,
   "Herbs and Skinning moved out with NodeTrail, which is its own addon now")
 local seenButtons = 0
 for _, id in ipairs(order) do
   if W.tabButtons[id] then seenButtons = seenButtons + 1 end
 end
-check(seenButtons == 3, "three tab buttons exist (got " .. tostring(seenButtons) .. ")")
+check(seenButtons == 4, "four tab buttons exist (got " .. tostring(seenButtons) .. ")")
 check(W.sidebar ~= nil and type(W.sidebar.RegisterForDrag) == "function",
   "the window has a drag handle (the sidebar)")
 

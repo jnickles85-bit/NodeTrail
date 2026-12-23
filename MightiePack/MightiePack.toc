@@ -30,6 +30,7 @@ Modules/CalmUI/Fonts.lua
 Modules/CalmUI/Tooltips.lua
 Modules/CalmUI/Chat.lua
 Modules/CalmUI/ObjectiveTracker.lua
+Modules/CalmUI/Probe.lua
 Modules/Touchstone/Bootstrap.lua
 Modules/Touchstone/Constants.lua
 Modules/Touchstone/Weights.lua
@@ -71,3 +72,4 @@ Modules/Window/BestSetView.lua
 Window/GearRadarTab.lua
 Window/HearthTab.lua
 Window/ForagerTab.lua
+Window/CalmUITab.lua
