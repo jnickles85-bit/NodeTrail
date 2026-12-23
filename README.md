@@ -184,6 +184,7 @@ MightiePack/Modules/CalmUI/Core.lua
 MightiePack/Modules/CalmUI/Fonts.lua
 MightiePack/Modules/CalmUI/ObjectiveTracker.lua
 MightiePack/Modules/CalmUI/Probe.lua
+MightiePack/Modules/CalmUI/TargetDots.lua
 MightiePack/Modules/CalmUI/Tooltips.lua
 MightiePack/Modules/Forager/Core.lua
 MightiePack/Modules/Forager/Data.lua
