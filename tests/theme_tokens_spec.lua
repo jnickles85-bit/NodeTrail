@@ -147,6 +147,7 @@ local WINDOW_FILES = {
   "Modules/CalmUI/Tooltips.lua",
   "Modules/CalmUI/Chat.lua",
   "Modules/CalmUI/TargetDots.lua",
+  "Modules/CalmUI/Nameplates.lua",
 }
 
 -- An INTEGER colour triple at a colour call site: `AddLine(text, 1, 1, 1,
