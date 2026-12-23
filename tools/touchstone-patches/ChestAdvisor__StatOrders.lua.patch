@@ -1,0 +1,38 @@
+# ChestAdvisor/StatOrders.lua — the WH-fury ladder transcription correction
+# (owner's ruling, Dec 22 2026).
+#
+# reason: the pin's WH-fury order reads "Hit Chance until 9%" and carries
+# no Expertise step. The 9% figure is Maxroll's, filed under a Wowhead
+# (WH-) provenance id — no Wowhead Fury page in force prints it. Wowhead's
+# Fury guide (W5, 2026-12-19, the newest Fury page in the Warrior dossier)
+# prints: Weapon Skill until 305 -> Hit Chance until 8% -> Expertise ->
+# Critical Strike Chance -> Strength -> Agility -> Stamina, and the pack's
+# own Physical model already judges Fury at raid yellowMiss 8.0, so the
+# shipped ladder contradicted the shipped model. This patch corrects the
+# transcription against W5. It is NOT a claim that every Wowhead page
+# prints 8%: the pages disagree (the dossier's C-08/C-11 conflict) and W5
+# is the page this row cites.
+#
+# This file was COPY-lane pristine until this patch; the patch moves it
+# into the PATCH lane (tools/sync_touchstone.py PATCHED list, 2026-12-22).
+# No other ORDERS row changes. Behaviour entry: docs/touchstone-
+# divergences.md §10.
+#
+# Base: MightiePack/Modules/Touchstone/ChestAdvisor/StatOrders.lua at pin
+# 20419a04 (sha256
+# 6c9a7b8404e9f6b3d6529ba40d14bebb1aefe750698e3dd251a938f9e981d07a).
+# Applies to: the vendored file at the pin.
+#
+--- a/MightiePack/Modules/Touchstone/ChestAdvisor/StatOrders.lua
++++ b/MightiePack/Modules/Touchstone/ChestAdvisor/StatOrders.lua
+@@ -120,8 +120,8 @@ ORDERS["WH-arms"] = {
+ 	"Strength", "Agility", "Haste", "Hit Chance after 8%",
+ }
+ ORDERS["WH-fury"] = {
+-	"Weapon Skill until 305", "Hit Chance until 9%", "Critical Strike Chance",
+-	"Strength", "Agility", "Stamina",
++	"Weapon Skill until 305", "Hit Chance until 8%", "Expertise until 6.5%",
++	"Critical Strike Chance", "Strength", "Agility", "Stamina",
+ }
+ -- D2: Warrior Protection's DEFENSIVE list. Balanced and Offensive exist on the
+ -- same page and are not encoded (see `variant` on the row below). The three
