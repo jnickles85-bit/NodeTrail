@@ -20,6 +20,24 @@ end
 local C = dofile(root .. "/tests/support/wowclient.lua")
 C.Install({ width = 1920, height = 1080 })
 
+-- R-29: a click no longer runs the search on its own stack — it paints the
+-- busy state, then hands the heavy work to C_Timer.After(0, ...). This client
+-- is deterministic and has no frame loop, so the timer queue is driven by
+-- hand: `flushTimers()` runs whatever the click scheduled, in order.
+local PENDING_TIMERS = {}
+C_Timer = {
+  After = function(_seconds, fn) PENDING_TIMERS[#PENDING_TIMERS + 1] = fn end,
+  NewTimer = function() return { Cancel = function() end } end,
+}
+local function flushTimers()
+  local guard = 0
+  while #PENDING_TIMERS > 0 and guard < 100 do
+    guard = guard + 1
+    local fn = table.remove(PENDING_TIMERS, 1)
+    fn()
+  end
+end
+
 local TOUCH = root .. "/MightiePack/Modules/Touchstone/"
 
 tinsert = table.insert
@@ -256,6 +274,7 @@ nextSearchResult = {
 }
 
 C.FireScript(host.bestSetBtn, "OnClick")
+flushTimers()
 st = BSV.State()
 eq(searchCalls, 1, "3: clicking Find best set invokes search once")
 eq(st.open, true, "3: panel opens")
@@ -325,6 +344,7 @@ check(host.bestSetPanel.rerunBtn:IsEnabled(), "4: Re-run re-enabled out of comba
 
 -- Click Re-run out of combat -> clears stale and restores fresh proposal
 C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+flushTimers()
 eq(searchCalls, 2, "4: Re-run invokes search")
 st = BSV.State()
 eq(st.stale, false, "4: Re-run clears stale flag")
@@ -345,6 +365,7 @@ nextSearchResult = {
   reason = "Margin is within perturbation tolerance.",
 }
 C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+flushTimers()
 st = BSV.State()
 eq(st.status, "about_even", "5: status is about_even")
 eq(st.swapsCount, 0, "5: swapsCount is 0")
@@ -360,6 +381,7 @@ nextSearchResult = {
   reason = "No equippable bag items for searchable slots.",
 }
 C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+flushTimers()
 st = BSV.State()
 eq(st.status, "nothing_searchable", "6a: status is nothing_searchable")
 eq(st.swapsCount, 0, "6a: swapsCount is 0")
@@ -373,6 +395,7 @@ nextSearchResult = {
   reason = "Character stats are temporarily secret.",
 }
 C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+flushTimers()
 st = BSV.State()
 eq(st.status, "blocked", "6b: status is blocked")
 eq(st.swapsCount, 0, "6b: swapsCount is 0")
@@ -386,6 +409,108 @@ eq(st.open, false, "7: Back to list closes panel")
 check(not host.bestSetPanel:IsShown(), "7: bestSetPanel hidden")
 check(host.columns:IsShown(), "7: UpgradesTab columns restored")
 check(host.viewport:IsShown(), "7: UpgradesTab viewport restored")
+
+-- ═══ 8. R-29: one search at a time, painted before it runs ═════════════════
+-- The click used to run the whole bag-wide search on its own stack, so the
+-- button never got a frame to show it was working and a second click queued a
+-- second run. Now: busy → click is a no-op → the deferred run lands once.
+do
+  local function swapFor(i)
+    return {
+      equipSlot = 12, slotWord = "finger",
+      bag = 0, slot = 1, link = R_CAND, name = "Ring " .. i, id = 9703,
+      wornLink = R_WEAK, wornName = "Cracked Band", wornId = 9702,
+    }
+  end
+  nextSearchResult = { status = "proposal", swaps = { swapFor(1) }, gainText = "" }
+  local before = searchCalls
+  C.FireScript(host.bestSetBtn, "OnClick")
+  eq(searchCalls, before, "8: the click itself does not run the search on its own stack")
+  check(BSV.State().busy == true, "8: the click leaves the module busy")
+  check(not host.bestSetBtn:IsEnabled(), "8: Find best set is disabled while busy")
+  eq(host.bestSetBtn.label and host.bestSetBtn.label:GetText(), "Searching...",
+    "8: the button says it is searching")
+  check(not host.bestSetPanel.rerunBtn:IsEnabled(), "8: Re-run is disabled while busy")
+
+  -- A second click while the first is still queued must do nothing at all.
+  C.FireScript(host.bestSetBtn, "OnClick")
+  C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+  eq(searchCalls, before, "8: a second click while busy is a no-op")
+  eq(#PENDING_TIMERS, 1, "8: the busy guard queues no second run")
+
+  flushTimers()
+  eq(searchCalls, before + 1, "8: the deferred run invokes the search exactly once")
+  local st8 = BSV.State()
+  eq(st8.busy, false, "8: the run clears the busy flag")
+  check(host.bestSetBtn:IsEnabled(), "8: Find best set is enabled again")
+  eq(host.bestSetBtn.label and host.bestSetBtn.label:GetText(), "Find best set",
+    "8: the button label returns to its own text")
+  eq(st8.status, "proposal", "8: the deferred run lands its result")
+end
+
+-- ═══ 9. R-10: the panel draws at most 6 rows and states the rest ═══════════
+do
+  local function proposal(n)
+    local swaps = {}
+    for i = 1, n do
+      swaps[i] = {
+        equipSlot = 12, slotWord = "finger",
+        bag = 0, slot = 1, link = R_CAND, name = "Ring " .. i, id = 9703,
+        wornLink = R_WEAK, wornName = "Cracked Band", wornId = 9702,
+      }
+    end
+    return { status = "proposal", swaps = swaps, gainText = "survival +1.0%" }
+  end
+
+  nextSearchResult = proposal(9)
+  C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+  flushTimers()
+  local st9 = BSV.State()
+  eq(st9.swapsCount, 9, "9: the proposal carries 9 swaps")
+  eq(#st9.rows, 6, "9: the panel renders 6 rows, not 9")
+  local more = host.bestSetPanel.moreLabel
+  check(type(more) == "table", "9: the panel carries a tail label")
+  if more then
+    eq(more:GetText(), "+3 more upgrades", "9: the tail states the 3 hidden upgrades")
+    check(more:IsShown(), "9: the tail line is shown")
+  end
+  check(host.bestSetPanel.rows[7] == nil or not host.bestSetPanel.rows[7]:IsShown(),
+    "9: no seventh row frame is shown")
+  eq(st9.rows[6].name, "Ring 6", "9: the sixth rendered row is the sixth swap")
+
+  -- Exactly at the cap: six rows and no tail line.
+  nextSearchResult = proposal(6)
+  C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+  flushTimers()
+  eq(#BSV.State().rows, 6, "9: a 6-swap proposal renders all 6 rows")
+  if more then
+    check(not more:IsShown(), "9: no tail line at exactly the cap")
+    eq(more:GetText(), "", "9: the tail line is blank at exactly the cap")
+  end
+
+  -- A shorter proposal hides the row frames the longer one created.
+  nextSearchResult = proposal(2)
+  C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+  flushTimers()
+  eq(#BSV.State().rows, 2, "9: a 2-swap proposal renders 2 rows")
+  local shown = 0
+  for _, r in ipairs(host.bestSetPanel.rows) do
+    if r:IsShown() then shown = shown + 1 end
+  end
+  eq(shown, 2, "9: the 4 leftover row frames are hidden")
+  if more then
+    check(not more:IsShown(), "9: no tail line on a short proposal")
+  end
+
+  -- And the non-proposal branches clear the tail too.
+  nextSearchResult = { status = "about_even", reason = "Too close to call." }
+  C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+  flushTimers()
+  if more then
+    check(not more:IsShown(), "9: the tail is hidden on an about_even answer")
+    eq(more:GetText(), "", "9: the tail text is cleared on an about_even answer")
+  end
+end
 
 print(("best_set_view_spec: %d checks, %d failures"):format(checks, failed))
 if failed > 0 then os.exit(1) end

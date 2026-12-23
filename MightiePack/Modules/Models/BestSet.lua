@@ -3368,6 +3368,34 @@ local function itemIconLive(id, infoIcon)
   return nil
 end
 
+-- ── The live search's tooltip-line cache (audit R-29) ─────────────────────
+-- `cachedLines` used to own a fresh table per SearchLive call, so every click
+-- re-parsed the tooltip lines of every candidate in the bags — the most
+-- expensive per-item work in the search, thrown away and redone each time.
+-- The cache is the module's now, so a second search over the same bags reads
+-- what the first one already parsed.
+--
+-- It is INVALIDATED, not trusted: bag and equipment changes mark it dirty
+-- through the pack's own pkg.WatchEvents seam, and the flag is consumed by the
+-- next search. A flag rather than a rebuild on each event is the coalescing —
+-- a bag update fires once per slot, and one wipe before the next search is the
+-- same answer as a hundred wipes during the burst.
+local liveLineCache = {}
+local liveLineCacheDirty = false
+
+local function invalidateLiveLineCache()
+  liveLineCacheDirty = true
+end
+
+--- Drop whatever the cache holds if anything has moved since it was filled.
+local function refreshLiveLineCache()
+  if liveLineCacheDirty then
+    liveLineCache = {}
+    liveLineCacheDirty = false
+  end
+  return liveLineCache
+end
+
 --- Live client search: refuses combat, reads equipped slots 1..18 and bags 0..NUM_BAG_SLOTS
 --- (never bank bags), and runs `BS.FindBestSet`.
 function BS.SearchLive(opts)
@@ -3394,7 +3422,7 @@ function BS.SearchLive(opts)
     if ok then totals = t end
   end
 
-  local lineCache = {}
+  local lineCache = refreshLiveLineCache()
   local function cachedLines(link)
     if type(link) ~= "string" then return nil end
     local hit = lineCache[link]
@@ -3543,6 +3571,22 @@ function BS.SearchLive(opts)
     beamWidth = opts.beamWidth,
     pruneEps = opts.pruneEps,
     pruneBudget = opts.pruneBudget,
+  })
+end
+
+-- Bag and equipment changes invalidate the live search's line cache (audit
+-- R-29). One registration, on the pack's own pkg.WatchEvents seam — never a
+-- second hand-rolled event frame — and the handler only marks the flag: the
+-- next search does the wiping, so a burst of BAG_UPDATEs costs one assignment
+-- each instead of one rebuild each.
+if type(pkg.WatchEvents) == "function" then
+  pkg.WatchEvents({
+    events = { "BAG_UPDATE", "PLAYER_EQUIPMENT_CHANGED" },
+    onEvent = function(_, event)
+      if event == "BAG_UPDATE" or event == "PLAYER_EQUIPMENT_CHANGED" then
+        invalidateLiveLineCache()
+      end
+    end,
   })
 end
 
