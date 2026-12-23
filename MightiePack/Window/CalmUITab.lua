@@ -195,14 +195,14 @@ function TAB.Build(host)
   TAB._statusText = status
   y = y - 34
 
-  -- Six independent sub-toggles
+  -- Independent sub-toggles
   TAB._subChecks = {}
   for _, key in ipairs(C.SUB_ORDER) do
     local subKey = key
     local label = C.SUB_LABELS[subKey] or subKey
     local btn = T.NewFrame("CheckButton", nil, host)
     if type(btn) == "table" then
-      call(btn, "SetSize", 260, 22)
+      call(btn, "SetSize", 280, 22)
       call(btn, "SetPoint", "TOPLEFT", host, "TOPLEFT", 20, y)
       local mark = T.Label(btn, T.font.body or "GameFontHighlight", "[ ]")
       if type(mark) == "table" then
@@ -226,6 +226,17 @@ function TAB.Build(host)
         end
       end)
       TAB._subChecks[subKey] = btn
+      if subKey == "buffAlerts" then
+        local resetBtn = makeButton(host, "Reset Bar", 76, 20, function()
+          if type(C.BuffAlerts) == "table" and type(C.BuffAlerts.ResetPosition) == "function" then
+            C.BuffAlerts.ResetPosition()
+          end
+        end)
+        if resetBtn then
+          call(resetBtn, "SetPoint", "TOPLEFT", host, "TOPLEFT", 312, y - 1)
+          TAB._resetBuffBarBtn = resetBtn
+        end
+      end
     end
     y = y - 26
   end

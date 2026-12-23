@@ -13,6 +13,7 @@ C.SUB_ORDER = {
   "targetDots",
   "nameplates",
   "objectiveTracker",
+  "buffAlerts",
 }
 
 C.SUB_LABELS = {
@@ -22,6 +23,7 @@ C.SUB_LABELS = {
   targetDots       = "Target Frame DoTs (enlarged player DoTs)",
   nameplates       = "Enemy Nameplates (Calm Craft, Loud Alerts)",
   objectiveTracker = "Hide Objective Tracker",
+  buffAlerts       = "Missing Buff Alerts (out of combat)",
 }
 
 C.SUB_DEFAULTS = {
@@ -31,6 +33,7 @@ C.SUB_DEFAULTS = {
   targetDots       = true,
   nameplates       = true,
   objectiveTracker = false,
+  buffAlerts       = true,
 }
 
 C._subs = {}
