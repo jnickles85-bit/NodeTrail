@@ -1,16 +1,17 @@
 -- MightiePack Calm UI — Calm Craft / Loud Alerts enemy nameplates (Interface 16001).
 --
--- Key 16001 invariants (verified from live SavedVariables probe + whole-branch review):
---   * Enemy nameplates ONLY — recycled enemy plates clear/hide all chrome when reused
---     for friendly town players or NPCs.
---   * Zero global hooks or events registered while CalmUI is OFF (opt-in invariant).
---   * Health bar ALWAYS drains live: tints Blizzard's native StatusBar fill via
---     healthBar:SetStatusBarColor(r, g, b) inside CompactUnitFrame_UpdateHealthColor
---     (never placing an opaque overlay over healthBar and never mutating r/g/b cache).
---   * All borders, aggro pulse, interruptible cast glow (SetAlphaFromBoolean called on
---     Texture regions), and MANA / ! badges sit OUTSIDE healthBar at hb level + 1.
---   * Every unit read checks issecretvalue() BEFORE any comparison or tostring() and
---     fails CLOSED on secrets. AurasFrame scaling defers out of pkg.InCombat().
+-- Zero-taint 16001 invariants:
+--   * NEVER hooks global CompactUnitFrame_UpdateHealthColor (prevents secret-key taint
+--     inside Blizzard_UnitFrame/Shared/CompactUnitFrame.lua).
+--   * NEVER writes custom fields onto Blizzard's CompactUnitFrame (uf), healthBar, or
+--     AurasFrame tables — all addon chrome references live in a private weak-keyed table.
+--   * Enemy nameplates ONLY — recycled plates clear/hide all chrome when reused for
+--     friendly town players or NPCs.
+--   * Health bar ALWAYS drains live: tints Blizzard's native StatusBar fill directly via
+--     healthBar:SetStatusBarColor(r, g, b) from our own private event frame (never placing
+--     an opaque overlay texture over healthBar).
+--   * All borders, aggro marker, interruptible cast glow (SetAlphaFromBoolean on Texture
+--     regions), and MANA / ! badges sit OUTSIDE healthBar at hb level + 1.
 
 local _, pkg = ...
 local C = pkg.CalmUI
@@ -20,9 +21,11 @@ if type(C) ~= "table" or type(T) ~= "table" then return end
 local NP = {}
 C.Nameplates = NP
 
+local CHROME = setmetatable({}, { __mode = "k" })
+
 NP._hooked = false
 NP._eventFrame = nil
-NP._pendingAuraFrames = {}
+NP._deferredUnits = {}
 
 local ELITE_CLASSES = {
   elite = true,
@@ -36,13 +39,6 @@ local function isSecret(v)
   if type(fn) ~= "function" then return false end
   local ok, res = pcall(fn, v)
   return ok and res == true
-end
-
-local function inCombat()
-  if type(pkg.InCombat) == "function" then
-    return pkg.InCombat() == true
-  end
-  return false
 end
 
 local function safeCall(globalName, ...)
@@ -77,6 +73,11 @@ local function aggroContextActive()
     return true
   end
   return false
+end
+
+function NP.GetChrome(uf)
+  if type(uf) ~= "table" then return nil end
+  return CHROME[uf]
 end
 
 function NP.ClassifyUnit(unit)
@@ -233,7 +234,7 @@ end
 
 local function hideChrome(uf)
   if type(uf) ~= "table" then return end
-  local chrome = uf._calmChrome
+  local chrome = CHROME[uf]
   if type(chrome) == "table" then
     if chrome._border and type(chrome._border.Hide) == "function" then
       pcall(chrome._border.Hide, chrome._border)
@@ -250,13 +251,14 @@ local function hideChrome(uf)
   end
 end
 
-local function ensureChrome(uf, hb)
-  if uf._calmChrome then return uf._calmChrome end
+local function ensureChrome(plate, uf, hb)
+  if CHROME[uf] then return CHROME[uf] end
+  local host = (type(plate) == "table" and type(plate.GetObjectType) == "function" and plate) or uf
   local chrome = {}
   -- Hollow outer border around healthBar (NEVER covers the moving fill interior).
-  chrome._border = makeHollowBorder(uf, hb, 1, 1)
+  chrome._border = makeHollowBorder(host, hb, 1, 1)
   -- Separate warm-gold interruptible cast glow outside healthBar (driven via Texture SetAlphaFromBoolean).
-  local kick = makeHollowBorder(uf, hb, 3, 2)
+  local kick = makeHollowBorder(host, hb, 3, 2)
   if kick then
     local kr, kg, kb, ka = T.R("plateKickGlow")
     kick:SetBorderColor(kr, kg, kb, ka)
@@ -265,7 +267,7 @@ local function ensureChrome(uf, hb)
   chrome._kickGlow = kick
 
   if type(CreateFrame) == "function" then
-    local okB, badgeHost = pcall(CreateFrame, "Frame", nil, uf)
+    local okB, badgeHost = pcall(CreateFrame, "Frame", nil, host)
     if okB and type(badgeHost) == "table" then
       syncAboveBar(badgeHost, hb, 2)
       if type(badgeHost.CreateFontString) == "function" then
@@ -295,12 +297,12 @@ local function ensureChrome(uf, hb)
     end
   end
 
-  uf._calmChrome = chrome
+  CHROME[uf] = chrome
   return chrome
 end
 
 local function updateCastHighlight(uf, unit)
-  local chrome = uf._calmChrome
+  local chrome = CHROME[uf]
   if not chrome or not chrome._kickGlow then return end
   local kick = chrome._kickGlow
   local notInt = nil
@@ -330,7 +332,6 @@ local function updateCastHighlight(uf, unit)
     kick:SetEdgesAlpha(1)
   end
 
-  -- Only tint castbar amber if notInterruptible is not known-true (avoids tinting uninterruptible casts).
   local knownUninterruptible = (not isSecret(notInt)) and (notInt == true)
   local cb = getCastBar(uf)
   if cb and not knownUninterruptible and type(cb.SetStatusBarColor) == "function" then
@@ -353,44 +354,14 @@ local function applyFontsIfEnabled(uf)
       end
     end
   end
-  local chrome = uf._calmChrome
+  local chrome = CHROME[uf]
   if chrome then
     if chrome._manaTag then F.ApplyFontString(chrome._manaTag, "plates", 9) end
     if chrome._aggroTag then F.ApplyFontString(chrome._aggroTag, "plates", 13) end
   end
 end
 
-local function applyAuraScaleNow(af)
-  if type(af) ~= "table" or af._calmScaled then return end
-  af.auraItemScale = 1.25
-  if type(af.UpdateAuraScale) == "function" then
-    local ok = pcall(af.UpdateAuraScale, af)
-    if ok then af._calmScaled = true end
-  else
-    af._calmScaled = true
-  end
-end
-
-local function scalePlateAuras(uf)
-  local af = uf.AurasFrame
-  if type(af) ~= "table" or af._calmScaled then return end
-  if inCombat() then
-    NP._pendingAuraFrames[af] = true
-    return
-  end
-  applyAuraScaleNow(af)
-end
-
-function NP.OnCombatEnd()
-  if inCombat() then return false end
-  for af in pairs(NP._pendingAuraFrames) do
-    applyAuraScaleNow(af)
-    NP._pendingAuraFrames[af] = nil
-  end
-  return true
-end
-
-function NP.ApplyUnitFrame(uf, unitOverride)
+function NP.ApplyUnitFrame(uf, unitOverride, plate)
   if not C.IsSubEnabled("nameplates") then return false end
   if type(uf) ~= "table" then return false end
   local unit = unitOverride or uf.displayedUnit or uf.unit
@@ -407,7 +378,7 @@ function NP.ApplyUnitFrame(uf, unitOverride)
   local hb = getHealthBar(uf)
   if not hb then return false end
 
-  local chrome = ensureChrome(uf, hb)
+  local chrome = ensureChrome(plate, uf, hb)
 
   -- Pick live StatusBar fill colour & outer border colour by priority:
   -- Aggro Alert > Mana Caster > Normal Melee (Elite upgrades border to antique gold when calm).
@@ -452,7 +423,6 @@ function NP.ApplyUnitFrame(uf, unitOverride)
   end
 
   updateCastHighlight(uf, unit)
-  scalePlateAuras(uf)
   applyFontsIfEnabled(uf)
   return true
 end
@@ -461,7 +431,7 @@ function NP.ApplyPlate(plate, unitOverride)
   if type(plate) ~= "table" then return false end
   local uf = plate.UnitFrame
   if type(uf) ~= "table" then return false end
-  return NP.ApplyUnitFrame(uf, unitOverride or plate.namePlateUnitToken or plate.unitToken)
+  return NP.ApplyUnitFrame(uf, unitOverride or plate.namePlateUnitToken or plate.unitToken, plate)
 end
 
 function NP.ApplyAll()
@@ -478,20 +448,33 @@ function NP.ApplyAll()
   return true
 end
 
+local function refreshUnitNextFrame(unit)
+  local cnp = rawget(_G, "C_NamePlate")
+  if type(cnp) ~= "table" or type(cnp.GetNamePlateForUnit) ~= "function" then return end
+  local okP, plate = pcall(cnp.GetNamePlateForUnit, unit)
+  if okP and type(plate) == "table" then
+    NP.ApplyPlate(plate, unit)
+  end
+  -- Also repaint after Blizzard's same-tick untainted CompactUnitFrame_UpdateHealthColor finishes.
+  local ct = rawget(_G, "C_Timer")
+  if type(ct) == "table" and type(ct.After) == "function" and not NP._deferredUnits[unit] then
+    NP._deferredUnits[unit] = true
+    pcall(ct.After, 0, function()
+      NP._deferredUnits[unit] = nil
+      if not C.IsSubEnabled("nameplates") then return end
+      local ok2, plate2 = pcall(cnp.GetNamePlateForUnit, unit)
+      if ok2 and type(plate2) == "table" then
+        NP.ApplyPlate(plate2, unit)
+      end
+    end)
+  end
+end
+
 local function ensureHooks()
   if NP._hooked then return end
   NP._hooked = true
 
-  -- Re-apply our live StatusBar tint right after Blizzard paints its own health color.
-  local hsf = rawget(_G, "hooksecurefunc")
-  if type(hsf) == "function" and type(rawget(_G, "CompactUnitFrame_UpdateHealthColor")) == "function" then
-    pcall(hsf, "CompactUnitFrame_UpdateHealthColor", function(frame)
-      if C.IsSubEnabled("nameplates") then
-        NP.ApplyUnitFrame(frame)
-      end
-    end)
-  end
-
+  -- Pure event-driven updates on our own private frame: NEVER hooks global CompactUnitFrame_UpdateHealthColor.
   if type(CreateFrame) == "function" then
     local ok, ef = pcall(CreateFrame, "Frame")
     if ok and type(ef) == "table" then
@@ -499,7 +482,8 @@ local function ensureHooks()
       local events = {
         "NAME_PLATE_UNIT_ADDED",
         "NAME_PLATE_UNIT_REMOVED",
-        "PLAYER_REGEN_ENABLED",
+        "UNIT_HEALTH",
+        "UNIT_FACTION",
         "UNIT_THREAT_LIST_UPDATE",
         "UNIT_THREAT_SITUATION_UPDATE",
         "UNIT_POWER_UPDATE",
@@ -511,6 +495,7 @@ local function ensureHooks()
         "UNIT_SPELLCAST_CHANNEL_STOP",
         "UNIT_SPELLCAST_INTERRUPTIBLE",
         "UNIT_SPELLCAST_NOT_INTERRUPTIBLE",
+        "PLAYER_TARGET_CHANGED",
         "GROUP_ROSTER_UPDATE",
         "UNIT_PET",
       }
@@ -521,24 +506,20 @@ local function ensureHooks()
       end
       if type(ef.SetScript) == "function" then
         pcall(ef.SetScript, ef, "OnEvent", function(_, event, unit)
-          if event == "PLAYER_REGEN_ENABLED" then
-            NP.OnCombatEnd()
-            return
-          end
           if not C.IsSubEnabled("nameplates") then return end
-          if event == "GROUP_ROSTER_UPDATE" or event == "UNIT_PET" then
+          if event == "GROUP_ROSTER_UPDATE" or event == "UNIT_PET" or event == "PLAYER_TARGET_CHANGED" then
             NP.ApplyAll()
           elseif type(unit) == "string" and not isSecret(unit) and unit:match("^nameplate") then
-            local cnp = rawget(_G, "C_NamePlate")
-            if type(cnp) == "table" and type(cnp.GetNamePlateForUnit) == "function" then
-              local okP, plate = pcall(cnp.GetNamePlateForUnit, unit)
-              if okP and type(plate) == "table" then
-                if event == "NAME_PLATE_UNIT_REMOVED" then
+            if event == "NAME_PLATE_UNIT_REMOVED" then
+              local cnp = rawget(_G, "C_NamePlate")
+              if type(cnp) == "table" and type(cnp.GetNamePlateForUnit) == "function" then
+                local okP, plate = pcall(cnp.GetNamePlateForUnit, unit)
+                if okP and type(plate) == "table" then
                   hideChrome(plate.UnitFrame)
-                else
-                  NP.ApplyPlate(plate, unit)
                 end
               end
+            else
+              refreshUnitNextFrame(unit)
             end
           end
         end)

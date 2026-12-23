@@ -166,12 +166,13 @@ local C = pkg.CalmUI
 local NP = assert(C.Nameplates, "CalmUI.Nameplates exported")
 local T = pkg.Theme
 
--- Review #4: while CalmUI is OFF at load, zero global hooks installed yet!
-check(hookedUpdateHealthColor == nil, "no global CompactUnitFrame_UpdateHealthColor hook installed while CalmUI is OFF")
+-- Review #4 & 16001 zero-taint: NEVER hook global CompactUnitFrame_UpdateHealthColor!
+check(hookedUpdateHealthColor == nil, "no global CompactUnitFrame_UpdateHealthColor hook while OFF")
 
 pkg.SetModuleEnabled("CalmUI", true)
 C.EnableAll()
 C.SetSubEnabled("fonts", false)
+check(hookedUpdateHealthColor == nil, "NEVER hooks global CompactUnitFrame_UpdateHealthColor even when ON (prevents 16001 secret-key taint)")
 
 -- 1. Friendly town unit is skipped untouched!
 env.isFriend = true; env.canAttack = false
@@ -190,6 +191,9 @@ check(hb._colorCalls >= 1 and math.abs(hb._barR - nr) < 0.005 and math.abs(hb._b
   "normal melee paints live StatusBar with plateNormal")
 check(hb._fillOverlays == 0, "ZERO static textures created directly on healthBar (bar always drains live!)")
 check(hb.r == nil and hb.g == nil and hb.b == nil, "never writes Blizzard internal healthBar.r/g/b cache fields")
+check(meleePlate.UnitFrame._calmChrome == nil, "NEVER writes _calmChrome onto Blizzard CompactUnitFrame table (uses weak table)")
+check(meleePlate.UnitFrame.AurasFrame._calmScaled == nil and meleePlate.UnitFrame.AurasFrame.auraItemScale == 1,
+  "NEVER mutates Blizzard AurasFrame fields")
 check(setFontCalls == 0, "Fonts=OFF makes ZERO SetFont calls on nameplates")
 
 -- 3. Mana-using caster mob (powerType=0 and powerMax>0): paints plateCaster + shows MANA tag!
@@ -200,13 +204,14 @@ local cr, cg, cb2 = T.R("plateCaster")
 check(math.abs(casterPlate.UnitFrame.healthBar._barR - cr) < 0.005
   and math.abs(casterPlate.UnitFrame.healthBar._barB - cb2) < 0.005,
   "mana caster paints live StatusBar with plateCaster")
-check(casterPlate.UnitFrame._calmChrome._manaTag._shown == true, "mana caster shows MANA badge outside bar")
+local casterChrome = NP.GetChrome(casterPlate.UnitFrame)
+check(casterChrome and casterChrome._manaTag._shown == true, "mana caster shows MANA badge outside bar")
 
 -- Review #1: Recycled enemy plate reused for a friendly town unit MUST hide enemy chrome & badges!
 env.isFriend = true; env.canAttack = false
 NP.ApplyPlate(casterPlate, "nameplate2")
-check(casterPlate.UnitFrame._calmChrome._manaTag._shown == false, "recycled friendly plate hides MANA badge")
-check(casterPlate.UnitFrame._calmChrome._border._shown == false, "recycled friendly plate hides enemy border")
+check(casterChrome._manaTag._shown == false, "recycled friendly plate hides MANA badge")
+check(casterChrome._border._shown == false, "recycled friendly plate hides enemy border")
 env.isFriend = false; env.canAttack = true
 
 -- Fake powerType=0 with powerMax=0 (e.g. non-caster beast) stays normal melee!
@@ -260,22 +265,10 @@ _G.CreateFrame = origCreateFrame
 check(okSecret == true, "ApplyPlate succeeds with ZERO errors when threat/power/class/notInt are secrets")
 check(secretTexCalls >= 4, "secret notInterruptible passed directly to SetAlphaFromBoolean on all 4 edge Textures (got " .. secretTexCalls .. ")")
 
--- 7. Review #5: scalePlateAuras defers during InCombatLockdown!
-local combatFlag = true
-_G.InCombatLockdown = function() return combatFlag end
-env.castName = nil
-local combatPlate = makeMockPlate("nameplate4")
-NP.ApplyPlate(combatPlate, "nameplate4")
-check(combatPlate.UnitFrame.AurasFrame._scaled ~= true, "scalePlateAuras does NOT mutate AurasFrame during combat")
-combatFlag = false
-NP.OnCombatEnd()
-check(combatPlate.UnitFrame.AurasFrame._scaled == true, "OnCombatEnd flushes deferred AurasFrame scaling")
-
--- 8. CompactUnitFrame_UpdateHealthColor hook ignores non-nameplate party/raid frames!
-check(type(hookedUpdateHealthColor) == "function", "CompactUnitFrame_UpdateHealthColor hooked securely on Enable")
+-- 7. Party/raid frames are ignored cleanly if passed to ApplyUnitFrame.
 local partyUF = makeMockPlate("party1").UnitFrame
-hookedUpdateHealthColor(partyUF)
-check(partyUF.healthBar._colorCalls == 0, "hook ignores party1 unit frame")
+check(NP.ApplyUnitFrame(partyUF) == false, "ApplyUnitFrame ignores party1 unit frame")
+check(partyUF.healthBar._colorCalls == 0, "party1 healthBar untouched")
 
 if fails > 0 then
   io.stderr:write(string.format("calm_ui_nameplates_spec: %d failure(s)\n", fails))
