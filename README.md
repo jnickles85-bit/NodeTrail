@@ -182,6 +182,7 @@ MightiePack/Modules.lua
 MightiePack/Modules/CalmUI/Chat.lua
 MightiePack/Modules/CalmUI/Core.lua
 MightiePack/Modules/CalmUI/Fonts.lua
+MightiePack/Modules/CalmUI/Nameplates.lua
 MightiePack/Modules/CalmUI/ObjectiveTracker.lua
 MightiePack/Modules/CalmUI/Probe.lua
 MightiePack/Modules/CalmUI/TargetDots.lua

@@ -9,6 +9,7 @@ Modules.lua
 Modules/CalmUI/Chat.lua
 Modules/CalmUI/Core.lua
 Modules/CalmUI/Fonts.lua
+Modules/CalmUI/Nameplates.lua
 Modules/CalmUI/ObjectiveTracker.lua
 Modules/CalmUI/Probe.lua
 Modules/CalmUI/TargetDots.lua
