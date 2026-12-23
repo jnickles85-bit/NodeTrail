@@ -749,9 +749,16 @@ local function buildWindow()
         local pr, pg, pb, pa = T.R("hearthCream")
         call(pfs, "SetTextColor", pr, pg, pb, pa)
         if type(T.TextShadow) == "function" then T.TextShadow(pfs, true) end
-        local SFp = rawget(_G, "StatForge")
-        if type(SFp) == "table" and type(SFp.ApplyHeadingFont) == "function" then
-          pcall(SFp.ApplyHeadingFont, pfs)
+        -- R-11: the pack's own heading serif first. The vendored applier is
+        -- only the fallback for a build where the pack theme is absent: with
+        -- Touchstone skipped there is no SF.ApplyHeadingFont to call, and the
+        -- window's own name lost its face while every page title kept it.
+        local heading = type(T.HeadingFont) == "function" and T.HeadingFont(pfs)
+        if not heading then
+          local SFp = rawget(_G, "StatForge")
+          if type(SFp) == "table" and type(SFp.ApplyHeadingFont) == "function" then
+            pcall(SFp.ApplyHeadingFont, pfs)
+          end
         end
         plaque.label = pfs
       end
@@ -889,12 +896,17 @@ local function buildWindow()
     call(title, "SetTextColor", r, g, b, a)
     if type(T.TextShadow) == "function" then T.TextShadow(title, true) end
     call(title, "SetText", "MightiePack")
-    -- The heading serif (Concept A Phase 4): the pack title takes the
-    -- shipped serif when the Touchstone body has loaded it; the client
-    -- font stands otherwise.
-    local SFg = rawget(_G, "StatForge")
-    if type(SFg) == "table" and type(SFg.ApplyHeadingFont) == "function" then
-      pcall(SFg.ApplyHeadingFont, title)
+    -- The heading serif (Concept A Phase 4, reordered by audit R-11): the
+    -- pack's own heading face first — the same one every page title takes
+    -- through T.PageHeader. The vendored applier is the fallback for a build
+    -- with no pack theme: with Touchstone skipped the window's own name used
+    -- to lose the serif while the page titles kept it.
+    local heading = type(T.HeadingFont) == "function" and T.HeadingFont(title)
+    if not heading then
+      local SFg = rawget(_G, "StatForge")
+      if type(SFg) == "table" and type(SFg.ApplyHeadingFont) == "function" then
+        pcall(SFg.ApplyHeadingFont, title)
+      end
     end
   end
 
