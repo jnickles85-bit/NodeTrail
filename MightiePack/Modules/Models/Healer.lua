@@ -73,6 +73,8 @@ end
 -- tuning). Ranks 1-4 give 20/40/60/80%; this model carries no rank scaling and
 -- assumes 5/5. (Audit 2026-12-15: F-B1 withdrawn — its 20% was rank 1.)
 -- spPerSpirit: bonus Healing per point of Spirit (Holy Priest Spiritual Guidance).
+-- 0.25 for Holy Priest (Spiritual Guidance, 25% of Spirit, live 1.60.1
+-- tooltip; Priest dossier Dec 22, 2026); 0.0 elsewhere.
 -- bloomPerSpirit: Bloom profiles only (DRUID resto). Bloom heals the target
 -- for 100% of the druid's Spirit when Rejuvenation or Regrowth expires by
 -- duration (50% if dispelled — the dispel case is NOT priced). Measured live
@@ -108,7 +110,7 @@ H.SPEC_PROFILES = {
     holy = {
       baseHeal60 = 1550, cost60 = 430, castTime = 2.5, coef = 0.857,
       critMult = 1.50, critRefund = 0.0,
-      spPerSpirit = 0.20, intPerCrit60 = 59.5,
+      spPerSpirit = 0.25, intPerCrit60 = 59.5,
     },
     disc = {
       baseHeal60 = 1400, cost60 = 400, castTime = 2.5, coef = 0.857,
