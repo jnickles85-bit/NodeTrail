@@ -11,6 +11,7 @@ Modules/CalmUI/Core.lua
 Modules/CalmUI/Fonts.lua
 Modules/CalmUI/ObjectiveTracker.lua
 Modules/CalmUI/Probe.lua
+Modules/CalmUI/TargetDots.lua
 Modules/CalmUI/Tooltips.lua
 Modules/Forager/Core.lua
 Modules/Forager/Data.lua
