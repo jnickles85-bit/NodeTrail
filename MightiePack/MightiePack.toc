@@ -27,6 +27,9 @@ Modules/GearRadar/Core.lua
 Modules/Hearth/Core.lua
 Modules/CalmUI/Core.lua
 Modules/CalmUI/Fonts.lua
+Modules/CalmUI/Tooltips.lua
+Modules/CalmUI/Chat.lua
+Modules/CalmUI/ObjectiveTracker.lua
 Modules/Touchstone/Bootstrap.lua
 Modules/Touchstone/Constants.lua
 Modules/Touchstone/Weights.lua

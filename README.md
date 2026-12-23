@@ -178,8 +178,11 @@ MightiePack/Media/nav-sep.tga
 MightiePack/Media/plaque-bg.tga
 MightiePack/Media/wood-tile.tga
 MightiePack/Modules.lua
+MightiePack/Modules/CalmUI/Chat.lua
 MightiePack/Modules/CalmUI/Core.lua
 MightiePack/Modules/CalmUI/Fonts.lua
+MightiePack/Modules/CalmUI/ObjectiveTracker.lua
+MightiePack/Modules/CalmUI/Tooltips.lua
 MightiePack/Modules/Forager/Core.lua
 MightiePack/Modules/Forager/Data.lua
 MightiePack/Modules/GearRadar/Core.lua
