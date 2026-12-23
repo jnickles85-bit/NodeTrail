@@ -119,11 +119,24 @@ C.SPEC_PROFILES = {
     },
   },
   PRIEST = {
+    -- Shadowform (Forever 1.60.1): +10% Shadow damage and +100% crit damage.
+    -- The crit half is priced in the profile below (critMult = 2.00). The
+    -- +10% damage half is deliberately NOT a term: this model answers with a
+    -- ratio between two items under identical totals, and this profile's
+    -- spell output is 100% Shadow (schools share 1.00), so a flat x1.10
+    -- multiplies candidate and equipped alike and cancels in the margin,
+    -- the band and the scorer's ratio to base. It would NOT cancel in wand
+    -- mode, where Shoot DPS is not Shadow damage and enters M as a weighted
+    -- addend -- a further reason it stays out rather than being applied to
+    -- the spell component alone. Baked assumption, as with every talent
+    -- assumption in this file (the comparator sees no talents): the shadow
+    -- profile is judged in Shadowform. Out-of-form healing is the Healer
+    -- model's surface, not this profile's.
     shadow = {
       primarySchool = 6,
       schools = { ShadowPower = 1.00 },
       baseDmg60 = 500, coeff = 0.80, castTime = 2.5,
-      critMult = 1.50, dotFrac = 0.55, intPerCrit60 = 59.5,
+      critMult = 2.00, dotFrac = 0.55, intPerCrit60 = 59.5,
     },
   },
 }
