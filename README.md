@@ -159,8 +159,16 @@ MightiePack/MightiePack.toc
 MightiePack/BugReport.lua
 MightiePack/Core.lua
 MightiePack/ErrorHandler.lua
+MightiePack/Fonts/ComicNeue-Bold.ttf
 MightiePack/Fonts/EBGaramond-SemiBold.ttf
+MightiePack/Fonts/Fredoka-SemiBold.ttf
+MightiePack/Fonts/Nunito-Bold.ttf
+MightiePack/Fonts/OFL-ComicNeue.txt
+MightiePack/Fonts/OFL-Fredoka.txt
+MightiePack/Fonts/OFL-Nunito.txt
+MightiePack/Fonts/OFL-Quicksand.txt
 MightiePack/Fonts/OFL.txt
+MightiePack/Fonts/Quicksand-Bold.ttf
 MightiePack/Media/bar-fill.tga
 MightiePack/Media/crest.tga
 MightiePack/Media/filigree-corner.tga

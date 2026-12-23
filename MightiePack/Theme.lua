@@ -188,6 +188,20 @@ T.pack = {
   -- bar. The mark is the brighter gold, for the level-up cap.
   xpSegment       = { craft = "gold", alpha = 0.9 },
   xpSegmentMark   = { craft = "goldBright", alpha = 1 },
+  -- Calm UI semantic combat tokens (Option A: Calm Craft, Loud Alerts).
+  plateNormal        = { craft = "plateNormal" },
+  plateNormalDark    = { craft = "plateNormalDark" },
+  plateCaster        = { craft = "plateCaster" },
+  plateCasterDark    = { craft = "plateCasterDark" },
+  plateCasterEdge    = { craft = "plateCasterEdge" },
+  plateEliteEdge     = { craft = "gold" },
+  plateAggro         = { craft = "plateAggro" },
+  plateAggroPulse    = { craft = "plateAggroPulse" },
+  plateKickGlow      = { craft = "goldBright" },
+  plateKickPulse     = { craft = "plateKickPulse" },
+  plateCastBar       = { craft = "plateCastBar" },
+  plateCastBarBright = { craft = "plateCastBarBright" },
+  dotExpireBorder    = { craft = "dotExpireBorder" },
 }
 
 --- r, g, b, a for a token name. A pack token is resolved against the brand on
@@ -314,6 +328,18 @@ T.craftPalette = {
   -- tokens; the literal tables they used to keep in three modules are gone.
   skyBlue      = { 0.450, 0.780, 1.000 },  -- #73C7FF  off-spec upgrade
   slateBlue    = { 0.650, 0.760, 0.880 },  -- #A6C2E0  off-spec trade-off
+  -- Calm UI combat palette (semantic use names so hues can be tuned cleanly):
+  plateNormal        = { 0.620, 0.278, 0.247 }, -- #9E473F  muted terracotta melee bar
+  plateNormalDark    = { 0.490, 0.200, 0.173 }, -- #7D332C  muted terracotta shadow
+  plateCaster        = { 0.294, 0.427, 0.620 }, -- #4B6D9E  calm steel-blue mana/caster bar
+  plateCasterDark    = { 0.216, 0.318, 0.471 }, -- #375178  steel-blue shadow
+  plateCasterEdge    = { 0.431, 0.549, 0.722 }, -- #6E8CB8  muted steel caster border
+  plateAggro         = { 0.937, 0.267, 0.267 }, -- #EF4444  role-aware aggro alert red
+  plateAggroPulse    = { 0.988, 0.647, 0.647 }, -- #FCA5A5  aggro pulse peak
+  plateKickPulse     = { 1.000, 0.953, 0.769 }, -- #FFF3C4  interruptible cast pulse peak
+  plateCastBar       = { 0.851, 0.467, 0.024 }, -- #D97706  amber cast bar base
+  plateCastBarBright = { 0.984, 0.749, 0.141 }, -- #FBBF24  amber cast bar bright
+  dotExpireBorder    = { 0.961, 0.620, 0.043 }, -- #F59E0B  expiring DoT border highlight
 }
 
 --- r, g, b, a for a craft token. Unknown is white, never nil (see T.Ledger).
