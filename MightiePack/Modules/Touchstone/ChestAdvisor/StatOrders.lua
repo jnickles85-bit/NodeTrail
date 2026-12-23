@@ -120,8 +120,8 @@ ORDERS["WH-arms"] = {
 	"Strength", "Agility", "Haste", "Hit Chance after 8%",
 }
 ORDERS["WH-fury"] = {
-	"Weapon Skill until 305", "Hit Chance until 9%", "Critical Strike Chance",
-	"Strength", "Agility", "Stamina",
+	"Weapon Skill until 305", "Hit Chance until 8%", "Expertise until 6.5%",
+	"Critical Strike Chance", "Strength", "Agility", "Stamina",
 }
 -- D2: Warrior Protection's DEFENSIVE list. Balanced and Offensive exist on the
 -- same page and are not encoded (see `variant` on the row below). The three
