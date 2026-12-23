@@ -351,6 +351,16 @@ function T.Craft(name, alpha)
   return c[1], c[2], c[3], a
 end
 
+-- Bundled OFL font paths for Calm UI's 3-slot font picker (kept in Theme.lua so
+-- zero AddOns/Interface paths live outside the single token file).
+T.calmFonts = {
+  nunito      = "Interface\\AddOns\\MightiePack\\Fonts\\Nunito-Bold.ttf",
+  comic_neue  = "Interface\\AddOns\\MightiePack\\Fonts\\ComicNeue-Bold.ttf",
+  fredoka     = "Interface\\AddOns\\MightiePack\\Fonts\\Fredoka-SemiBold.ttf",
+  quicksand   = "Interface\\AddOns\\MightiePack\\Fonts\\Quicksand-Bold.ttf",
+  eb_garamond = "Interface\\AddOns\\MightiePack\\Fonts\\EBGaramond-SemiBold.ttf",
+}
+
 --- Set a FontString's size, keeping the client's own font file and flags.
 --- `size` is a number of pixels (T.list.nameSize and friends).
 ---
