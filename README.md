@@ -141,6 +141,7 @@ they moved out of the pack with NodeTrail, and the reply says so.
   - **HEARTH** → Home
   - **TOUCHSTONE** → Upgrades, Log, Settings, Gear Radar
   - **FORAGER** → Lookup
+  - **INTERFACE** → Calm UI
   - **Pack Settings**, pinned to the foot of the sidebar rather than stacked with
     the groups
 - Home, the four Touchstone pages and Gear Radar are pages *inside* the Touchstone
@@ -182,6 +183,7 @@ MightiePack/Modules/CalmUI/Chat.lua
 MightiePack/Modules/CalmUI/Core.lua
 MightiePack/Modules/CalmUI/Fonts.lua
 MightiePack/Modules/CalmUI/ObjectiveTracker.lua
+MightiePack/Modules/CalmUI/Probe.lua
 MightiePack/Modules/CalmUI/Tooltips.lua
 MightiePack/Modules/Forager/Core.lua
 MightiePack/Modules/Forager/Data.lua
@@ -244,6 +246,7 @@ MightiePack/Modules/XpOverlay/Core.lua
 MightiePack/Options.lua
 MightiePack/Theme.lua
 MightiePack/Window.lua
+MightiePack/Window/CalmUITab.lua
 MightiePack/Window/ForagerTab.lua
 MightiePack/Window/GearRadarTab.lua
 MightiePack/Window/HearthTab.lua
