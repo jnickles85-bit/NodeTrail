@@ -318,21 +318,16 @@ adversarial("4a Mage fire -Intellect", "MAGE", "fire", "spell", "DAMAGER",
 -- The expected values below are MEASURED on the shipped board (both specs, every
 -- loss/gain pair), not predicted. Leveling is untouched — its lists already rank
 -- Spirit above Intellect — and 4a, 4c and 4e read exactly as before.
+-- RE-PINNED AGAIN (owner's ruling, Dec 22, 2026; Priest PR 2): Holy's order
+-- now stands Intellect SECOND, above Spirit, in every context (the Wowhead
+-- order from the Priest reference dossier, C-21), so an Intellect loss
+-- against a Spirit gain loses the walk everywhere again — every cell of 4b
+-- is NOT_UPGRADE, exactly as 4a and 4c read. Measured on the new board:
+-- the three cells the Dec 13 pin held as TRADE_OFF (15/5, 15/8, 20/8 in
+-- both contexts) all flipped to NOT_UPGRADE, and no other cell moved.
 adversarial("4b Priest holy -Intellect", "PRIEST", "holy", "spell", "HEALER",
   "Intellect", { 0.15, 0.20 }, { "Stamina", "Armor", "Spirit" },
-  function(cx, ls, gs)
-    if cx == "leveling" then
-      -- RE-PINNED (Jeremy, Dec 13, 2026), measured: the leveling line now mirrors
-      -- the endgame order (Spirit above Intellect), so an Intellect loss against a
-      -- Spirit gain no longer always loses the walk here either.
-      local lv = { ["0.15/0.05"] = true, ["0.15/0.08"] = true, ["0.20/0.08"] = true }
-      return lv[string.format("%.2f/%.2f", ls, gs)] and "TRADE_OFF" or "NOT_UPGRADE"
-    end
-    -- Dungeon measured: Holy's Dungeon list is Healing > Crit > Intellect > MP5 >
-    -- Haste > Spirit > Stamina.
-    local trade = { ["0.15/0.05"] = true, ["0.15/0.08"] = true, ["0.20/0.08"] = true }
-    return trade[string.format("%.2f/%.2f", ls, gs)] and "TRADE_OFF" or "NOT_UPGRADE"
-  end)
+  always("NOT_UPGRADE"))
 adversarial("4c Paladin holy -Intellect", "PALADIN", "holy", "spell", "HEALER",
   "Intellect", { 0.15, 0.20 }, { "Stamina", "Armor", "Spirit" },
   always("NOT_UPGRADE"))

@@ -331,9 +331,15 @@ local PINNED = {
     raid = { moved = 8, un = 4, tn = 4, tu = 0, legacy = 5 },
   },
   ["shadow"] = {
-    leveling = { moved = 8, un = 4, tn = 3, tu = 0, legacy = 4 },
-    dungeon = { moved = 8, un = 4, tn = 3, tu = 0, legacy = 4 },
-    raid = { moved = 8, un = 4, tn = 3, tu = 0, legacy = 4 },
+    -- Re-pinned Dec 22, 2026 (Priest PR 2): Spell Penetration's tier is
+    -- retired to named-unmeasured, so one fewer corpus pair moves in each
+    -- context (moved 8 -> 7: UPGRADE->NOT_UPGRADE 4 -> 3, plus a
+    -- NOT_UPGRADE->UPGRADE the pin fields do not enumerate). Fire and
+    -- Affliction rows above are byte-identical — the movement is the
+    -- Pen-decided / tier-renumbering mechanism, Shadow only.
+    leveling = { moved = 7, un = 3, tn = 3, tu = 0, legacy = 4 },
+    dungeon = { moved = 7, un = 3, tn = 3, tu = 0, legacy = 4 },
+    raid = { moved = 7, un = 3, tn = 3, tu = 0, legacy = 4 },
   },
 }
 local ALL = { total = 0, answered = 0, fallback = 0, moved = 0 }

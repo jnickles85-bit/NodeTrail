@@ -1087,7 +1087,12 @@ do
         "E. control " .. p.name .. " Prophet vs Wall: today's TRADE_OFF both contexts (got "
           .. tostring(rcv) .. "/" .. tostring(rcvL) .. ")")
     else
-      local drvWord = (i == 4) and ("Intellect [" .. tree .. " (talents)]") or ("Spirit [" .. tree .. " (talents)]")
+      -- i == 3 (PRIEST holy) joins i == 4 (disc) on Intellect from
+      -- Dec 22, 2026 (Priest PR 2): the ruled Holy order stands Intellect
+      -- second, so this pair — tied on Healing Power — is now decided at
+      -- Intellect where the Nov 29 order decided it at Spirit. The
+      -- verdict (UPGRADE) is unchanged in both contexts.
+      local drvWord = (i == 3 or i == 4) and ("Intellect [" .. tree .. " (talents)]") or ("Spirit [" .. tree .. " (talents)]")
       check(rcv == "UPGRADE" and tostring(rcr):find("decided by " .. drvWord, 1, true) ~= nil,
         "E. control " .. p.name .. " Prophet vs Wall dungeon: today's UPGRADE by " .. drvWord .. " (got " .. fmt(rcv, rcr) .. ")")
       check(rcvL == "UPGRADE" and tostring(rcrL):find("decided by " .. drvWord, 1, true) ~= nil,

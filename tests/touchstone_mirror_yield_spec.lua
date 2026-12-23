@@ -349,22 +349,6 @@ for _, id in ipairs({
   "grid|without|PRIEST|disc|dungeon|G|full|l5|g10|sd1|o6",
   "grid|without|PRIEST|disc|dungeon|G|full|l5|g4|sd0|o6",
   "grid|without|PRIEST|disc|dungeon|G|full|l5|g4|sd1|o6",
-  "grid|without|PRIEST|holy|dungeon|G|full|l10|g10|sd0|o6",
-  "grid|without|PRIEST|holy|dungeon|G|full|l10|g10|sd1|o6",
-  "grid|without|PRIEST|holy|dungeon|G|full|l1|g10|sd0|o6",
-  "grid|without|PRIEST|holy|dungeon|G|full|l1|g10|sd1|o6",
-  "grid|without|PRIEST|holy|dungeon|G|full|l1|g1|sd0|o6",
-  "grid|without|PRIEST|holy|dungeon|G|full|l1|g1|sd1|o6",
-  "grid|without|PRIEST|holy|dungeon|G|full|l1|g4|sd0|o6",
-  "grid|without|PRIEST|holy|dungeon|G|full|l1|g4|sd1|o6",
-  "grid|without|PRIEST|holy|dungeon|G|full|l2|g10|sd0|o6",
-  "grid|without|PRIEST|holy|dungeon|G|full|l2|g10|sd1|o6",
-  "grid|without|PRIEST|holy|dungeon|G|full|l2|g4|sd0|o6",
-  "grid|without|PRIEST|holy|dungeon|G|full|l2|g4|sd1|o6",
-  "grid|without|PRIEST|holy|dungeon|G|full|l5|g10|sd0|o6",
-  "grid|without|PRIEST|holy|dungeon|G|full|l5|g10|sd1|o6",
-  "grid|without|PRIEST|holy|dungeon|G|full|l5|g4|sd0|o6",
-  "grid|without|PRIEST|holy|dungeon|G|full|l5|g4|sd1|o6",
   "grid|without|SHAMAN|resto|dungeon|G|full|l1|g1|sd0|o0",
   "grid|without|SHAMAN|resto|dungeon|G|full|l1|g1|sd1|o0",
   "grid|without|SHAMAN|resto|dungeon|G|full|l2|g1|sd0|o0",
@@ -429,22 +413,6 @@ for _, id in ipairs({
   "grid|with|PRIEST|disc|dungeon|G|full|l5|g10|sd1|o6",
   "grid|with|PRIEST|disc|dungeon|G|full|l5|g4|sd0|o6",
   "grid|with|PRIEST|disc|dungeon|G|full|l5|g4|sd1|o6",
-  "grid|with|PRIEST|holy|dungeon|G|full|l10|g10|sd0|o6",
-  "grid|with|PRIEST|holy|dungeon|G|full|l10|g10|sd1|o6",
-  "grid|with|PRIEST|holy|dungeon|G|full|l1|g10|sd0|o6",
-  "grid|with|PRIEST|holy|dungeon|G|full|l1|g10|sd1|o6",
-  "grid|with|PRIEST|holy|dungeon|G|full|l1|g1|sd0|o6",
-  "grid|with|PRIEST|holy|dungeon|G|full|l1|g1|sd1|o6",
-  "grid|with|PRIEST|holy|dungeon|G|full|l1|g4|sd0|o6",
-  "grid|with|PRIEST|holy|dungeon|G|full|l1|g4|sd1|o6",
-  "grid|with|PRIEST|holy|dungeon|G|full|l2|g10|sd0|o6",
-  "grid|with|PRIEST|holy|dungeon|G|full|l2|g10|sd1|o6",
-  "grid|with|PRIEST|holy|dungeon|G|full|l2|g4|sd0|o6",
-  "grid|with|PRIEST|holy|dungeon|G|full|l2|g4|sd1|o6",
-  "grid|with|PRIEST|holy|dungeon|G|full|l5|g10|sd0|o6",
-  "grid|with|PRIEST|holy|dungeon|G|full|l5|g10|sd1|o6",
-  "grid|with|PRIEST|holy|dungeon|G|full|l5|g4|sd0|o6",
-  "grid|with|PRIEST|holy|dungeon|G|full|l5|g4|sd1|o6",
   "grid|with|SHAMAN|resto|dungeon|G|full|l1|g1|sd0|o0",
   "grid|with|SHAMAN|resto|dungeon|G|full|l1|g1|sd1|o0",
   "grid|with|SHAMAN|resto|dungeon|G|full|l2|g1|sd0|o0",
@@ -1021,6 +989,58 @@ for _, id in ipairs({
   "sweep|SHAMAN|resto|dungeon|loss=MP5|set=hi3|ls=0.08|gs=0.03",
 }) do FIXTURE[id] = true end
 
+-- The PRIEST LADDER growth (owner's ruling, Dec 22, 2026; Priest PR 2,
+-- divergences §11). Measured from a dump of the corpora on the new board,
+-- never predicted: 35 pairs added, 32 retired, so 690 -> 693.
+-- Every added pair is a Shadow DUNGEON grid pair: the Penetration tier's
+-- retirement (tier 2 of 8 deleted, the rest renumbered) moved the walk on
+-- pairs Pen was deciding or fence-weighing, and the mirror now agrees
+-- with it there. Every retired pair is a Holy DUNGEON grid pair: the
+-- ruled order stands Intellect second, so pairs the old order's late
+-- Intellect let stand as both-Upgrade no longer read that way on the
+-- walk side. No other class, spec or context moved a pair. The grid
+-- corpus went 107,136 -> 108,288 cases and the sweep 61,912 -> 61,732
+-- (both construction counts move with the Shadow dungeon tier count);
+-- the grid's walk x mirror population went 175 -> 184, the sweep's 627
+-- stands. The struck Holy ids are removed from the blocks above.
+for _, id in ipairs({
+  "grid|with|PRIEST|shadow|dungeon|G|full|l10|g10|sd0|o0",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l10|g10|sd0|o6",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l10|g1|sd0|o0",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l10|g1|sd0|o6",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l10|g4|sd0|o0",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l10|g4|sd0|o6",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l1|g1|sd0|o0",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l1|g1|sd0|o6",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l1|g4|sd0|o6",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l2|g1|sd0|o0",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l2|g1|sd0|o6",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l2|g4|sd0|o6",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l5|g1|sd0|o0",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l5|g1|sd0|o6",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l5|g4|sd0|o0",
+  "grid|with|PRIEST|shadow|dungeon|G|full|l5|g4|sd0|o6",
+  "grid|with|PRIEST|shadow|dungeon|M|full|l10|g10|sd0|o0",
+  "grid|with|PRIEST|shadow|dungeon|M|full|l10|g10|sd0|o6",
+  "grid|with|PRIEST|shadow|dungeon|M|full|l10|g30|sd1|o0",
+  "grid|with|PRIEST|shadow|dungeon|M|full|l10|g30|sd1|o6",
+  "grid|with|PRIEST|shadow|dungeon|M|full|l1|g10|sd0|o0",
+  "grid|with|PRIEST|shadow|dungeon|M|full|l1|g10|sd0|o6",
+  "grid|with|PRIEST|shadow|dungeon|M|full|l1|g1|sd0|o0",
+  "grid|with|PRIEST|shadow|dungeon|M|full|l1|g30|sd1|o0",
+  "grid|with|PRIEST|shadow|dungeon|M|full|l1|g30|sd1|o6",
+  "grid|with|PRIEST|shadow|dungeon|M|full|l1|g4|sd0|o0",
+  "grid|with|PRIEST|shadow|dungeon|M|full|l2|g10|sd0|o0",
+  "grid|with|PRIEST|shadow|dungeon|M|full|l2|g10|sd0|o6",
+  "grid|with|PRIEST|shadow|dungeon|M|full|l2|g30|sd1|o0",
+  "grid|with|PRIEST|shadow|dungeon|M|full|l2|g30|sd1|o6",
+  "grid|with|PRIEST|shadow|dungeon|M|full|l2|g4|sd0|o0",
+  "grid|with|PRIEST|shadow|dungeon|M|full|l5|g10|sd0|o0",
+  "grid|with|PRIEST|shadow|dungeon|M|full|l5|g10|sd0|o6",
+  "grid|with|PRIEST|shadow|dungeon|M|full|l5|g30|sd1|o0",
+  "grid|with|PRIEST|shadow|dungeon|M|full|l5|g30|sd1|o6"
+}) do FIXTURE[id] = true end
+
 -- ── corpus accounting ──
 local sharedBothUp = {}   -- set of case ids, both directions Upgrade at shared totals
 local pdBothUpCount = { grid = 0, sweep = 0 }
@@ -1319,10 +1339,10 @@ end
 -- ═══════════════════════════════════════════════════════════════════
 -- THE CORPUS ASSERTIONS
 -- ═══════════════════════════════════════════════════════════════════
-check(caseCount.grid == 107136,
-  "grid corpus construction: 107,136 cases (got " .. caseCount.grid .. ")")
-check(caseCount.sweep == 61912,
-  "sweep corpus construction: 61,912 cases (got " .. caseCount.sweep .. ")")
+check(caseCount.grid == 108288,
+  "grid corpus construction: 108,288 cases (got " .. caseCount.grid .. ")")
+check(caseCount.sweep == 61732,
+  "sweep corpus construction: 61,732 cases (got " .. caseCount.sweep .. ")")
 check(classACount == 0,
   "decided-by property: no Upgrade names a stat the candidate loses "
   .. "(got " .. classACount .. " across the corpora)")
@@ -1335,9 +1355,9 @@ for id in pairs(sharedBothUp) do
 end
 local fixtureTotal = 0
 for _ in pairs(FIXTURE) do fixtureTotal = fixtureTotal + 1 end
-check(fixtureTotal == 690, "the fixture holds 690 pairs (got " .. fixtureTotal .. ")")
-check(fixtureSeen == 690,
-  "shared totals: all 690 fixture pairs still stand (saw " .. fixtureSeen .. ")")
+check(fixtureTotal == 693, "the fixture holds 693 pairs (got " .. fixtureTotal .. ")")
+check(fixtureSeen == 693,
+  "shared totals: all 693 fixture pairs still stand (saw " .. fixtureSeen .. ")")
 
 check(pdCollisionCount == 0,
   "per-direction totals: no mirror x lift both-Upgrade pair (got "
@@ -1345,9 +1365,9 @@ check(pdCollisionCount == 0,
 check(pdShapeBad == 0,
   "per-direction totals: every both-Upgrade pair is one mirror side "
   .. "against a plain walk side (got " .. pdShapeBad .. " of another shape)")
-check(pdBothUpCount.grid == 175,
+check(pdBothUpCount.grid == 184,
   "per-direction totals: the grid's walk x mirror population "
-  .. "is 175 (got " .. pdBothUpCount.grid .. ")")
+  .. "is 184 (got " .. pdBothUpCount.grid .. ")")
 check(pdBothUpCount.sweep == 627,
   "per-direction totals: the sweep's walk x mirror population "
   .. "is 627 (got " .. pdBothUpCount.sweep .. ")")
