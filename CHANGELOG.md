@@ -11,6 +11,7 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 ### Fixed
 
 - **Best in Bags — Find best set C stack overflow (PR #405).** Clicking Find best set disabled the search button under the cursor; on this client that fires the button's OnLeave, whose repaint disabled it again, recursing until the client killed the call stack. Button state changes are now transition-only, and the panel repaint can neither re-enter itself nor latch if a native call throws. Regression from the R-29 busy paint in PR #402.
+- **Calm UI / Gear Radar — Ruth v3.1 audit quick wins (PR #406).** Seven lows from the Dec 24, 2026 full audit, each verified in code before the batch: Missing Buff Alerts no longer builds its secure click-to-cast frames in combat (the failure was silent — frames now build on the first out-of-combat refresh), and its refresh scheduler can no longer latch if the timer call itself fails; Nameplates no longer guess "caster" when a mob's mana read is secret — the stock plate is the default; the Gear Radar Stat Focus strip now marks when it is showing the class stat order instead of live margins; Calm UI's settings toggles are built through the kit checkbox like every other toggle surface; and the vendored Log/Upgrades tabs' fractional font-size fallbacks (14.5/9.5/10.5) now match the integer theme tokens (patch-lane).
 
 ## [0.4.38] - 2026-12-23
 
