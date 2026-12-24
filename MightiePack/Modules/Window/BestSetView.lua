@@ -172,16 +172,7 @@ local function iconForSwap(swap)
   return nil
 end
 
--- Painting re-enters: disabling the search button under the cursor fires
--- its OnLeave on this client, and the leave handler calls straight back
--- here. The nested pass has nothing new to apply — this pass already holds
--- the current combat/busy state — so it returns at once. Without the
--- guard, Find best set recursed to a C stack overflow (Dec 24, 2026).
-local paintingWidgets = false
-local function updateCombatWidgets(host)
-  if type(host) ~= "table" then return end
-  if paintingWidgets then return end
-  paintingWidgets = true
+local function paintCombatWidgets(host)
   local combat = inCombat()
   -- R-29: a running search holds both buttons disabled and says so on the
   -- primary one, so the click's own paint lands before the heavy work starts.
@@ -206,6 +197,25 @@ local function updateCombatWidgets(host)
   if type(panel) == "table" and type(panel.rerunBtn) == "table" then
     setButtonEnabled(panel.rerunBtn, idle)
   end
+end
+
+-- Painting re-enters: disabling the search button under the cursor fires
+-- its OnLeave on this client, and the leave handler calls straight back
+-- here. The nested pass has nothing new to apply — the outer pass already
+-- holds the current combat/busy state — so it returns at once. Without
+-- the guard, Find best set recursed to a C stack overflow (Dec 24, 2026).
+-- The paint runs under pcall so the guard itself can never latch: the
+-- body makes unprotected native calls, and a throw with the flag held
+-- would leave the panel unpaintable for the rest of the session (Ruth,
+-- PR #405 review). A failed paint is skipped, not fatal — the next
+-- repaint applies the then-current state, and a search whose busy paint
+-- failed still runs and clears its own flag.
+local paintingWidgets = false
+local function updateCombatWidgets(host)
+  if type(host) ~= "table" then return end
+  if paintingWidgets then return end
+  paintingWidgets = true
+  pcall(paintCombatWidgets, host)
   paintingWidgets = false
 end
 

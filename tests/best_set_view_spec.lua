@@ -547,5 +547,36 @@ do
   btn.Disable = rawDisable
 end
 
+-- ═══ 11. PR #405 F1: a throwing paint must not latch the painter ══════════
+-- The re-entrancy guard is a flag, and the paint body makes unprotected
+-- native calls. If one ever throws, the flag must still clear — a latched
+-- painter makes every later repaint a no-op and the search button never
+-- comes back (Ruth's review probe). Here the search button's IsEnabled
+-- throws exactly once, in the middle of the busy paint: the click must
+-- survive it, the deferred search must still run, and busy must clear.
+do
+  local btn = host.bestSetBtn
+  local rawIsEnabled = btn.IsEnabled
+  local calls = 0
+  btn.IsEnabled = function(self, ...)
+    calls = calls + 1
+    if calls == 1 then error("probe: IsEnabled throws once") end
+    return rawIsEnabled(self, ...)
+  end
+
+  nextSearchResult = { status = "proposal", swaps = { {
+    equipSlot = 12, slotWord = "finger",
+    bag = 0, slot = 1, link = R_CAND, name = "Ring 11", id = 9703,
+    wornLink = R_WEAK, wornName = "Cracked Band", wornId = 9702,
+  } }, gainText = "" }
+  local before = searchCalls
+  C.FireScript(btn, "OnClick")
+  flushTimers()
+  eq(searchCalls, before + 1, "11: the search still runs after a throwing paint")
+  eq(BSV.State().busy, false, "11: busy clears after a throwing paint")
+  check(btn:IsEnabled(), "11: the search button is repainted back to enabled")
+  btn.IsEnabled = rawIsEnabled
+end
+
 print(("best_set_view_spec: %d checks, %d failures"):format(checks, failed))
 if failed > 0 then os.exit(1) end
