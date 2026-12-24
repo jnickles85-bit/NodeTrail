@@ -67,6 +67,7 @@ Modules/Models/StatFocus.lua
 Modules/Models/BestSet.lua
 Modules/Sources/Data.lua
 Modules/Sources/Core.lua
+Modules/AuctionUpgrades/Core.lua
 BugReport.lua
 Options.lua
 Window.lua
@@ -76,3 +77,4 @@ Window/GearRadarTab.lua
 Window/HearthTab.lua
 Window/ForagerTab.lua
 Window/CalmUITab.lua
+Modules/AuctionUpgrades/Panel.lua

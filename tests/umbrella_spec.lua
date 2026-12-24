@@ -33,12 +33,14 @@ check(#tocLines > 0, "TOC has lines")
 check(tocLines[1] == "ErrorHandler.lua", "TOC first is ErrorHandler.lua, got " .. tostring(tocLines[1]))
 check(tocLines[2] == "Core.lua", "TOC second is Core.lua, got " .. tostring(tocLines[2]))
 check(tocLines[3] == "Modules.lua", "TOC third is Modules.lua, got " .. tostring(tocLines[3]))
-check(tocLines[#tocLines] == "Window/CalmUITab.lua",
-  "TOC last is the last window tab file, got " .. tostring(tocLines[#tocLines]))
+check(tocLines[#tocLines] == "Modules/AuctionUpgrades/Panel.lua",
+  "TOC last is Modules/AuctionUpgrades/Panel.lua, got " .. tostring(tocLines[#tocLines]))
 -- Card t_a5de2f16: the ONE window's shell loads before its tab files, and both
 -- load after Options.lua (the Pack Settings tab is that panel).
 local inToc = {}
 for _, l in ipairs(tocLines) do inToc[l] = true end
+check(inToc["Window/CalmUITab.lua"], "TOC contains Window/CalmUITab.lua")
+check(inToc["Modules/AuctionUpgrades/Core.lua"], "TOC contains Modules/AuctionUpgrades/Core.lua")
 check(inToc["Options.lua"], "TOC contains Options.lua")
 check(inToc["Window.lua"], "TOC contains the unified window shell")
 check(inToc["Theme.lua"], "TOC contains the pack's theme (tokens and kit)")

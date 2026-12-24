@@ -10,6 +10,10 @@
 --   F. Spec override, ChestAdvisorDB isolation, BuildEvalContext (with & without OffSpec)
 --   G. EvaluateItemLink (UPGRADE only; TRADE_OFF/NOT_UPGRADE/BLOCKED/UNKNOWN -> nil; combat & secret fail-closed)
 --
+--   P. Panel rows, tooltips, click-through
+--   Q. Spec dropdown, scope, greens checkbox, AH close hook
+--   R. Pack integration (TOC wiring, Pack Settings live toggle, /mp status, /mp ah)
+--
 -- Run from the repo root:  lua5.1 tests/auction_upgrades_spec.lua
 
 local src = debug.getinfo(1, "S").source:gsub("^@", "")
@@ -57,11 +61,25 @@ end
 local toc = assert(io.open(root .. "/MightiePack/MightiePack.toc", "r"))
 local tocText = toc:read("*a")
 toc:close()
+local frameCountBeforePanel, frameCountAfterPanel
+local tocLoaded = {}
 for line in tocText:gmatch("[^\r\n]+") do
   local t = line:gsub("^%s+", ""):gsub("%s+$", "")
-  if t ~= "" and not t:match("^##") then loadFile(t) end
+  if t ~= "" and not t:match("^##") then
+    tocLoaded[t] = true
+    if t == "Modules/AuctionUpgrades/Panel.lua" then
+      frameCountBeforePanel = #C.allFrames
+      loadFile(t)
+      frameCountAfterPanel = #C.allFrames
+    else
+      loadFile(t)
+    end
+  end
 end
-loadFile("Modules/AuctionUpgrades/Core.lua")
+check(tocLoaded["Modules/AuctionUpgrades/Core.lua"] == true,
+  "A. MightiePack.toc loads Modules/AuctionUpgrades/Core.lua")
+check(tocLoaded["Modules/AuctionUpgrades/Panel.lua"] == true,
+  "A. MightiePack.toc loads Modules/AuctionUpgrades/Panel.lua")
 check(pcall(pkg.EnableModules), "A. enabled modules start cleanly")
 
 local AU = pkg.AuctionUpgrades
@@ -1247,6 +1265,7 @@ end
 -- ═══════════════════════════════════════════════════════════════════════════════
 do
   resetAHMock()
+  local savedPanel = AU.Panel
   local panelLog = {}
   AU.Panel = {
     OnAuctionHouseShow = function() panelLog[#panelLog + 1] = "show" end,
@@ -1315,7 +1334,7 @@ do
   AU.HandleSlash("")
   check(C.ChatHas("Open the Auction House"), "N. HandleSlash('') prints hint when AH closed")
 
-  AU.Panel = nil
+  AU.Panel = savedPanel
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════════
@@ -1354,12 +1373,11 @@ do
     end
   end
 
-  -- Zero frames created at Panel.lua load time
-  local frameCountBeforeLoad = #C.allFrames
-  loadFile("Modules/AuctionUpgrades/Panel.lua")
+  -- Zero frames created at Panel.lua load time (loaded once from MightiePack.toc)
   local P = pkg.AuctionUpgradesPanel
   check(type(P) == "table" and AU.Panel == P, "O. Panel.lua exports pkg.AuctionUpgradesPanel and AU.Panel")
-  check(#C.allFrames == frameCountBeforeLoad, "O. Zero frames created at Panel.lua load time")
+  check(frameCountBeforePanel ~= nil and frameCountAfterPanel == frameCountBeforePanel,
+    "O. Zero frames created at Panel.lua load time")
   check(P.State().built == false and P.State().panelShown == false and P.State().buttonShown == false,
     "O. P.State() reports unbuilt before OnAuctionHouseShow")
 
@@ -1710,6 +1728,104 @@ do
   P.OnAuctionHouseClosed()
 
   hooksecurefunc = savedHookSecureFunc
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- R. Pack Integration (TOC, Pack Settings Live Toggle, /mp status & /mp ah)
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  -- 1. MightiePack.toc ships both AuctionUpgrades files in correct order
+  local corePos = tocText:find("Modules/AuctionUpgrades/Core.lua", 1, true)
+  local optPos = tocText:find("Options.lua", 1, true)
+  local calmPos = tocText:find("Window/CalmUITab.lua", 1, true)
+  local panelPos = tocText:find("Modules/AuctionUpgrades/Panel.lua", 1, true)
+  check(corePos ~= nil and optPos ~= nil and corePos < optPos,
+    "R. MightiePack.toc lists Modules/AuctionUpgrades/Core.lua before Options.lua")
+  check(calmPos ~= nil and panelPos ~= nil and calmPos < panelPos,
+    "R. MightiePack.toc lists Modules/AuctionUpgrades/Panel.lua after Window/CalmUITab.lua")
+
+  -- 2. Pack Settings live toggle
+  local W = pkg.Window
+  local P = pkg.AuctionUpgradesPanel
+  check(type(W) == "table" and type(W.Open) == "function", "R. pkg.Window.Open exists")
+  W.Open("settings")
+  local cb = pkg.optionsBoxes and pkg.optionsBoxes.AuctionUpgrades
+  check(type(cb) == "table", "R. pkg.optionsBoxes.AuctionUpgrades checkbox exists")
+  if type(cb) == "table" then
+    check(cb:GetChecked() == true, "R. AuctionUpgrades checkbox starts checked")
+
+    -- Start an active scan with panel & button visible, then uncheck live
+    resetAHMock()
+    AU.SetEnabled(true)
+    AU.SetAutoOpen(true)
+    ahShown = true
+    P.OnAuctionHouseShow()
+    AU.StartScan()
+    check(AU.IsScanning() == true and P.State().panelShown == true and P.State().buttonShown == true,
+      "R. Precondition: active scan and AH panel/button shown before unchecking")
+
+    cb:SetChecked(false)
+    C.FireScript(cb, "OnClick")
+    check(AU.Enabled() == false, "R. Unchecking Pack Settings checkbox sets AU.Enabled() == false")
+    check(AU.IsScanning() == false, "R. Unchecking stops active AH scan immediately without reload")
+    check(P.State().panelShown == false and P.State().buttonShown == false,
+      "R. Unchecking hides AH panel and button immediately without reload")
+
+    -- Re-check live
+    cb:SetChecked(true)
+    C.FireScript(cb, "OnClick")
+    check(AU.Enabled() == true, "R. Re-checking Pack Settings checkbox sets AU.Enabled() == true")
+    check(P.State().panelShown == true and P.State().buttonShown == true,
+      "R. Re-checking restores AH panel and button when AH is open")
+
+    ahShown = false
+    P.OnAuctionHouseClosed()
+  end
+  if type(W) == "table" and type(W.Close) == "function" then
+    W.Close()
+  end
+
+  -- 3. /mp status and /mp ah dispatch via SlashCmdList.MIGHTIEPACK
+  check(type(SlashCmdList.MIGHTIEPACK) == "function", "R. SlashCmdList.MIGHTIEPACK is registered")
+  local captured = {}
+  local savedPrint = pkg.Print
+  pkg.Print = function(msg)
+    captured[#captured + 1] = tostring(msg or "")
+    if type(savedPrint) == "function" then
+      return savedPrint(msg)
+    end
+  end
+  local function clearCaptured()
+    for i = #captured, 1, -1 do captured[i] = nil end
+  end
+  local function capturedHas(needle)
+    for _, line in ipairs(captured) do
+      if line:find(needle, 1, true) then return true end
+    end
+    return false
+  end
+
+  clearCaptured()
+  local expectedProbe = AU.ProbeLine()
+  SlashCmdList.MIGHTIEPACK("status")
+  check(capturedHas(expectedProbe),
+    "R. /mp status output contains AU.ProbeLine() ('" .. tostring(expectedProbe) .. "')")
+
+  clearCaptured()
+  SlashCmdList.MIGHTIEPACK("ah status")
+  check(capturedHas(expectedProbe), "R. /mp ah status dispatches to AU.HandleSlash and prints ProbeLine")
+
+  clearCaptured()
+  SlashCmdList.MIGHTIEPACK("ah off")
+  check(AU.Enabled() == false and capturedHas("disabled"),
+    "R. /mp ah off disables AuctionUpgrades")
+
+  clearCaptured()
+  SlashCmdList.MIGHTIEPACK("ah on")
+  check(AU.Enabled() == true and capturedHas("enabled"),
+    "R. /mp ah on enables AuctionUpgrades")
+
+  pkg.Print = savedPrint
 end
 
 if failed == 0 then
