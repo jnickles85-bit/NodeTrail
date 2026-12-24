@@ -1188,6 +1188,19 @@ local function linkItemQuality(link)
   return nil
 end
 
+local function resolveItemQuality(itemID, itemKey, link)
+  local _, _, infoQual = getItemInfoFields(link or itemID)
+  if infoQual == nil and link ~= nil and itemID ~= nil then
+    _, _, infoQual = getItemInfoFields(itemID)
+  end
+  if infoQual ~= nil then return infoQual end
+  local lq = linkItemQuality(link)
+  if lq ~= nil then return lq end
+  local _, keyQual = getItemKeyInfo(itemKey)
+  if keyQual ~= nil then return keyQual end
+  return nil
+end
+
 local function isItemCached(id)
   if not num(id) or id <= 0 then return false end
   local ci = rawget(_G, "C_Item")
@@ -1245,7 +1258,10 @@ local function buildBrowseFilters()
     and type(enumTbl.AuctionHouseFilter) == "table"
     and not safeIsSecret(enumTbl.AuctionHouseFilter) then
     local ahf = enumTbl.AuctionHouseFilter
-    for _, fname in ipairs({ "UsableOnly", "UncommonQuality", "RareQuality", "EpicQuality" }) do
+    local filterNames = AU.IncludeRandom()
+      and { "UsableOnly", "UncommonQuality", "RareQuality", "EpicQuality" }
+      or  { "UsableOnly", "RareQuality", "EpicQuality" }
+    for _, fname in ipairs(filterNames) do
       local val = ahf[fname]
       if val ~= nil and not safeIsSecret(val) then
         filters[#filters + 1] = val
@@ -1352,7 +1368,7 @@ local function enrichFixedEntry(eval, rec, cachedPrice)
   local finalLink = (cachedPrice and type(cachedPrice.link) == "string" and cachedPrice.link ~= ""
     and cachedPrice.link) or infoLink or eval.link
   local finalName = keyName or infoName or linkItemName(finalLink) or ("Item #" .. tostring(rec.itemID))
-  local finalQuality = keyQual or infoQual or linkItemQuality(finalLink) or 1
+  local finalQuality = infoQual or linkItemQuality(finalLink) or keyQual or 1
   local finalIcon = keyIcon or infoIcon or getItemIcon(rec.itemID)
 
   eval.link = finalLink
@@ -1426,14 +1442,22 @@ local function evaluateFixedPool(gen)
   unregisterScanEvent("ITEM_DATA_LOAD_RESULT")
   scan.pendingLoadIds = nil
 
+  local includeRand = AU.IncludeRandom()
   scan.upgrades = {}
   scan.upgradesByKey = {}
   for _, rec in ipairs(scan.fixedPool) do
-    local eval = AU.EvaluateItemLink("item:" .. tostring(rec.itemID), rec.itemID, rec.equipLoc, scan.ctx)
-    if type(eval) == "table" then
-      local enriched = enrichFixedEntry(eval, rec, nil)
-      scan.upgrades[#scan.upgrades + 1] = enriched
-      scan.upgradesByKey[rec.keyStr] = enriched
+    local evalLink = "item:" .. tostring(rec.itemID)
+    local q = not includeRand and resolveItemQuality(rec.itemID, rec.itemKey, evalLink) or nil
+    if includeRand or q == nil or q > 2 then
+      local eval = AU.EvaluateItemLink(evalLink, rec.itemID, rec.equipLoc, scan.ctx)
+      if type(eval) == "table" then
+        local enriched = enrichFixedEntry(eval, rec, nil)
+        local resolvedQ = not includeRand and resolveItemQuality(rec.itemID, rec.itemKey, enriched.link) or nil
+        if includeRand or resolvedQ == nil or resolvedQ > 2 then
+          scan.upgrades[#scan.upgrades + 1] = enriched
+          scan.upgradesByKey[rec.keyStr] = enriched
+        end
+      end
     end
   end
   table.sort(scan.upgrades, AU.CompareUpgradeRows)
@@ -1777,10 +1801,24 @@ local function processDetailRows(task, rows)
         entry.price = entry.buyout or entry.bid or entry.minPrice
       end
       entry.priceChecked = true
+      if not AU.IncludeRandom() then
+        local q = resolveItemQuality(task.itemID, task.itemKey, priceRec.link)
+        if q ~= nil and q <= 2 then
+          scan.upgradesByKey[task.keyStr] = nil
+          for i = 1, #scan.upgrades do
+            if scan.upgrades[i] == entry then
+              table.remove(scan.upgrades, i)
+              break
+            end
+          end
+          return
+        end
+      end
       table.sort(scan.upgrades, AU.CompareUpgradeRows)
     end
   elseif task.kind == "suffix" then
     lastCache.resolvedSuffix[task.keyStr] = groups
+    if not AU.IncludeRandom() then return end
     local bestEval, bestGroup = bestSuffixEvaluation(groups, task.itemID, task.equipLoc, scan.ctx)
     if type(bestEval) == "table" and type(bestGroup) == "table" then
       local enriched = enrichSuffixEntry(bestEval, task.rec, bestGroup)
@@ -2089,11 +2127,17 @@ function AU.RescoreCached()
       local cachedPrice = lastCache.priceByKey[rec.keyStr]
       local evalLink = (cachedPrice and type(cachedPrice.link) == "string" and cachedPrice.link ~= ""
         and cachedPrice.link) or ("item:" .. tostring(rec.itemID))
-      local eval = AU.EvaluateItemLink(evalLink, rec.itemID, rec.equipLoc, ctx)
-      if type(eval) == "table" then
-        local enriched = enrichFixedEntry(eval, rec, cachedPrice)
-        newUpgrades[#newUpgrades + 1] = enriched
-        newByKey[rec.keyStr] = enriched
+      local q = not includeRand and resolveItemQuality(rec.itemID, rec.itemKey, evalLink) or nil
+      if includeRand or q == nil or q > 2 then
+        local eval = AU.EvaluateItemLink(evalLink, rec.itemID, rec.equipLoc, ctx)
+        if type(eval) == "table" then
+          local enriched = enrichFixedEntry(eval, rec, cachedPrice)
+          local resolvedQ = not includeRand and resolveItemQuality(rec.itemID, rec.itemKey, enriched.link) or nil
+          if includeRand or resolvedQ == nil or resolvedQ > 2 then
+            newUpgrades[#newUpgrades + 1] = enriched
+            newByKey[rec.keyStr] = enriched
+          end
+        end
       end
     end
   end

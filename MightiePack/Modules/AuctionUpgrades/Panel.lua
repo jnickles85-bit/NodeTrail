@@ -15,14 +15,15 @@ if type(AU) == "table" then
   AU.Panel = P
 end
 
-local PANEL_W = 316
+local PANEL_W = 352
 local PANEL_H = 540
 local ROW_H = 40
 local ROW_GAP = 4
 local ICON_SIZE = 28
-local PRICE_W = 84
+local PRICE_W = 104
 local BTN_W = 180
-local SPEC_DD_W = 132
+local SPEC_DD_W = 168
+local SPEC_MENU_W = 224
 
 local built = false
 local deferred = false
@@ -448,7 +449,7 @@ function P.EnsureUI()
   call(toggleBtn, "SetSize", BTN_W, T.space.lg)
   call(toggleBtn, "Hide")
 
-  -- 2. Docked panel (316 x 540)
+  -- 2. Docked panel (352 x 540)
   panel = T.Panel(uiParent, {
     name = "MightiePackAHPanel",
     bg = "windowBg",
@@ -517,7 +518,7 @@ function P.EnsureUI()
 
   if type(T.Dropdown) == "function" then
     specDropdown = T.Dropdown(panel, {
-      width = SPEC_DD_W,
+      width = SPEC_MENU_W,
       getLabel = function()
         local curAU = getAU()
         if type(curAU) == "table" and type(curAU.ActiveSpecLabel) == "function" then
@@ -595,7 +596,15 @@ function P.EnsureUI()
       local curAU = getAU()
       if type(curAU) == "table" then curAU.SetScope("all") end
     end,
-    onLeave = function() paintScopeButtons() end,
+    onEnter = function(self)
+      if type(T.Tooltip) == "function" then
+        T.Tooltip(self, "All slots", "Scan upgrades across every equippable armor and weapon slot.")
+      end
+    end,
+    onLeave = function()
+      paintScopeButtons()
+      if type(T.HideTooltip) == "function" then T.HideTooltip() end
+    end,
   })
   if type(allSlotsBtn) == "table" then
     call(allSlotsBtn, "SetSize", 78, T.space.lg)
@@ -608,7 +617,16 @@ function P.EnsureUI()
       local curAU = getAU()
       if type(curAU) == "table" then curAU.SetScope("weak") end
     end,
-    onLeave = function() paintScopeButtons() end,
+    onEnter = function(self)
+      if type(T.Tooltip) == "function" then
+        T.Tooltip(self, "Weak slots (Gear Radar)",
+          "Only show upgrades for slots flagged by Gear Radar as empty, wrong armor, or outleveled.")
+      end
+    end,
+    onLeave = function()
+      paintScopeButtons()
+      if type(T.HideTooltip) == "function" then T.HideTooltip() end
+    end,
   })
   if type(weakSlotsBtn) == "table" then
     call(weakSlotsBtn, "SetSize", 86, T.space.lg)
@@ -622,6 +640,15 @@ function P.EnsureUI()
       onClick = function(_, checked)
         local curAU = getAU()
         if type(curAU) == "table" then curAU.SetIncludeRandom(checked) end
+      end,
+      onEnter = function(self)
+        if type(T.Tooltip) == "function" then
+          T.Tooltip(self, "Include Uncommon (green) gear",
+            "Include Uncommon (green) upgrades \226\128\148 both fixed pieces and random-suffix rolls ('of the Bear', 'of the Owl'). Uncheck to show only Rare (blue) and Epic (purple) upgrades.")
+        end
+      end,
+      onLeave = function()
+        if type(T.HideTooltip) == "function" then T.HideTooltip() end
       end,
     })
     if type(greensCheck) == "table" then
