@@ -1112,6 +1112,15 @@ do
     and resBack[2].priceChecked == true,
     "K. Switching back restores 3001 with preserved cached buyout=4500 and priceChecked=true")
 
+  -- Unchecking Greens (SetIncludeRandom(false)) immediately hides cached random-suffix upgrades
+  AU.SetIncludeRandom(false)
+  local resNoRand = AU.GetResults()
+  check(#resNoRand == 1 and resNoRand[1].itemID == 3001,
+    "K. SetIncludeRandom(false) immediately hides cached random-suffix upgrades via RescoreCached")
+  AU.SetIncludeRandom(true)
+  check(#AU.GetResults() == 2,
+    "K. SetIncludeRandom(true) restores cached random-suffix upgrades via RescoreCached")
+
   -- Switching spec mid-details does not mutate dropped row and still caches incoming price for 3001
   resetAHMock()
   AU.SetOverrideSpec(nil) -- Retribution: 3001 is UPGRADE
@@ -1411,8 +1420,15 @@ do
   check(P.OnAuctionHouseShow() == false and P.State().built == false,
     "O. OnAuctionHouseShow builds nothing when AU.Enabled() == false")
 
-  -- Combat guard: defers build when InCombatLockdown() == true
+  -- Hidden AH guard: returns false and shows nothing when AuctionHouseFrame is hidden
+  ahShown = false
   AU.SetEnabled(true)
+  check(P.OnAuctionHouseShow() == false and P.State().built == false
+    and P.State().panelShown == false and P.State().buttonShown == false,
+    "O. OnAuctionHouseShow returns false and does not show panel/button when AuctionHouseFrame is hidden")
+
+  -- Combat guard: defers build when InCombatLockdown() == true
+  ahShown = true
   InCombatLockdown = function() return true end
   check(P.OnAuctionHouseShow() == false and P.State().built == false and P.State().deferred == true,
     "O. OnAuctionHouseShow defers build in combat")
@@ -1447,6 +1463,9 @@ do
       "O. MightiePackAHPanel size is 316 x 540")
     check(pnl:GetFrameStrata() == "HIGH" and pnl:GetFrameLevel() == 50,
       "O. Panel syncs AuctionHouseFrame strata ('HIGH') and level (min(10+40, 9000) = 50)")
+    check(type(P.scrollList) == "table" and type(P.scrollList.cue) == "table"
+      and P.scrollList.cue:GetFrameLevel() > pnl:GetFrameLevel(),
+      "O. scrollList.cue frame level stays strictly above panel frame level after P.Dock()")
   end
 
   -- Clicking toggle button when panel hidden shows panel (and starts scan)
@@ -1508,8 +1527,10 @@ do
   local savedGetInfo = C_Item.GetItemInfo
   local savedGetIcon = C_Item.GetItemIconByID
   local savedGetQual = C_Item.GetItemQualityColor
+  local savedGetKeyInfo = C_AuctionHouse.GetItemKeyInfo
   local savedJudge = ChestAdvisor._judgeQuestReward
 
+  C_AuctionHouse.GetItemKeyInfo = function() return nil end
   C_Item.GetItemIconByID = function(id) return 150000 + id end
   C_Item.GetItemQualityColor = function(q)
     if q == 4 then return 0.64, 0.21, 0.93 end
@@ -1653,6 +1674,7 @@ do
   C_Item.GetItemInfo = savedGetInfo
   C_Item.GetItemIconByID = savedGetIcon
   C_Item.GetItemQualityColor = savedGetQual
+  C_AuctionHouse.GetItemKeyInfo = savedGetKeyInfo
   ChestAdvisor._judgeQuestReward = savedJudge
 
   -- ═══════════════════════════════════════════════════════════════════════════
@@ -1725,7 +1747,10 @@ do
       "Q. Error status colors statusFS with T.R('warning')")
   end
   AU.SetEnabled(true)
+  ahShown = false
   P.OnAuctionHouseClosed()
+  check(P.OnAuctionHouseShow() == false and P.State().panelShown == false and P.State().buttonShown == false,
+    "O. OnAuctionHouseShow returns false and keeps panel/button hidden when AH is hidden after build")
 
   hooksecurefunc = savedHookSecureFunc
 end

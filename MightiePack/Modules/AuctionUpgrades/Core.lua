@@ -1669,6 +1669,7 @@ startDetails = function(gen)
       AU.MAX_SUFFIX_QUERIES
     )
     for _, rec in ipairs(picked) do
+      requestLoadItem(rec.itemID)
       queue[#queue + 1] = {
         kind = "suffix",
         itemKey = rec.itemKey,
@@ -2297,7 +2298,7 @@ handleSettingsChanged = function(key, val)
       notifyListeners()
     end
   elseif key == "scope" or key == "includeRandom" then
-    if key == "scope" and not AU.IsScanning() and hasCachedResults() then
+    if not AU.IsScanning() and hasCachedResults() then
       AU.RescoreCached()
     else
       notifyListeners()
@@ -2336,6 +2337,7 @@ local function onRuntimeEvent(_, event)
       return
     end
     afterDelay(0, function()
+      if not auctionHouseShown() then return end
       if inCombat() then
         AU._deferredShow = true
         return
@@ -2417,8 +2419,18 @@ function AU.HandleSlash(rest)
       pkg.Print(AU.ProbeLine())
     end
   else
-    if auctionHouseShown() and type(AU.Panel) == "table" and type(AU.Panel.Toggle) == "function" then
-      pcall(AU.Panel.Toggle)
+    if auctionHouseShown() then
+      if not AU.Enabled() then
+        if type(pkg.Print) == "function" then
+          pkg.Print("AH Upgrade Scanner is disabled (use /mp ah on).")
+        end
+      elseif inCombat() then
+        if type(pkg.Print) == "function" then
+          pkg.Print("Cannot open AH Upgrades while in combat.")
+        end
+      elseif type(AU.Panel) == "table" and type(AU.Panel.Toggle) == "function" then
+        pcall(AU.Panel.Toggle)
+      end
     elseif type(pkg.Print) == "function" then
       pkg.Print("Open the Auction House to scan for upgrades (or /mp ah on|off|status).")
     end

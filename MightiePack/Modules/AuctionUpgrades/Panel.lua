@@ -322,6 +322,14 @@ local function showRowTooltip(card, entry)
 end
 
 -- ── Blizzard hooks & docking ──────────────────────────────────────────────
+local function syncScrollCueLevel()
+  if type(scrollList) ~= "table" or type(scrollList.cue) ~= "table" then return end
+  local minFromPanel = (readLevel(panel) or 1) + 1
+  local sfLvl = readLevel(scrollFrame) or 0
+  local baseLvl = (sfLvl > minFromPanel) and sfLvl or minFromPanel
+  call(scrollList.cue, "SetFrameLevel", math.min(baseLvl + 5, 9000))
+end
+
 local function installBlizzardHooks(ah)
   if type(ah) == "table" and hookedAH ~= ah and type(ah.HookScript) == "function" then
     hookedAH = ah
@@ -346,7 +354,10 @@ local function installBlizzardHooks(ah)
           local ahStrata = readStrata(curAH)
           if ahStrata then call(panel, "SetFrameStrata", ahStrata) end
           local ahLvl = readLevel(curAH)
-          if ahLvl then call(panel, "SetFrameLevel", math.min(ahLvl + 1, 9000)) end
+          if ahLvl then
+            call(panel, "SetFrameLevel", math.min(ahLvl + 1, 9000))
+            syncScrollCueLevel()
+          end
         end
       end)
     end
@@ -391,6 +402,7 @@ function P.Dock()
   if type(panel) == "table" then
     call(panel, "SetFrameStrata", ahStrata)
     call(panel, "SetFrameLevel", targetLevel)
+    syncScrollCueLevel()
   end
   if type(toggleBtn) == "table" then
     call(toggleBtn, "SetFrameStrata", ahStrata)
@@ -458,6 +470,7 @@ function P.EnsureUI()
     if curAH then
       local lvl = readLevel(curAH) or 1
       call(self, "SetFrameLevel", math.min(lvl + 40, 9000))
+      syncScrollCueLevel()
     end
   end)
 
@@ -802,9 +815,12 @@ function P.Refresh()
   end
 
   local status = (type(au.GetStatus) == "function") and au.GetStatus() or nil
+  local phase = type(status) == "table" and status.phase or "idle"
+  if phase == "browse" then
+    scrollOffset = 0
+  end
   if type(statusFS) == "table" then
     local text = "Click Search to scan usable gear at your level."
-    local phase = type(status) == "table" and status.phase or "idle"
     if type(status) == "table" and safeStr(status.text) then
       if phase ~= "idle" or status.text ~= "Ready to scan." then
         text = status.text
@@ -938,6 +954,10 @@ function P.OnAuctionHouseShow()
   local au = getAU()
   if type(au) ~= "table" or not au.Enabled() then
     P.OnDisabled()
+    return false
+  end
+  local ah = auctionHouseFrame()
+  if not ah or not isShown(ah) then
     return false
   end
   if inCombat() then
