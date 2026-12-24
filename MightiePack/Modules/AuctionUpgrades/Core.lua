@@ -87,7 +87,7 @@ local function equipLocation(id)
 end
 
 local function itemLevelOf(link)
-  if type(link) ~= "string" or safeIsSecret(link) or link == "" then return nil end
+  if safeIsSecret(link) or type(link) ~= "string" or link == "" then return nil end
   local ci = rawget(_G, "C_Item")
   if type(ci) == "table" and type(ci.GetDetailedItemLevelInfo) == "function" then
     local ok, ilvl = pcall(ci.GetDetailedItemLevelInfo, link)
@@ -390,9 +390,9 @@ function AU.ExtractRank(verdict, reason, qrow, candIlvl, wornIlvl)
 end
 
 function AU.CompareUpgradeRows(a, b)
-  if a == b then return false end
-  local ra = type(a) == "table" and type(a.rank) == "table" and a.rank or nil
-  local rb = type(b) == "table" and type(b.rank) == "table" and b.rank or nil
+  if rawequal(a, b) then return false end
+  local ra = type(a) == "table" and not safeIsSecret(a) and type(a.rank) == "table" and a.rank or nil
+  local rb = type(b) == "table" and not safeIsSecret(b) and type(b.rank) == "table" and b.rank or nil
   local ta = (ra and num(ra.tier)) and ra.tier or 0
   local tb = (rb and num(rb.tier)) and rb.tier or 0
   if ta ~= tb then return ta > tb end
@@ -405,47 +405,54 @@ function AU.CompareUpgradeRows(a, b)
   local sb = (rb and num(rb.secondary)) and rb.secondary or 0
   if sa ~= sb then return sa > sb end
 
-  local priceA = (type(a) == "table" and num(a.buyout) and a.buyout > 0 and a.buyout)
-    or (type(a) == "table" and num(a.price) and a.price > 0 and a.price)
+  local priceA = (type(a) == "table" and not safeIsSecret(a) and num(a.buyout) and a.buyout > 0 and a.buyout)
+    or (type(a) == "table" and not safeIsSecret(a) and num(a.price) and a.price > 0 and a.price)
     or math.huge
-  local priceB = (type(b) == "table" and num(b.buyout) and b.buyout > 0 and b.buyout)
-    or (type(b) == "table" and num(b.price) and b.price > 0 and b.price)
+  local priceB = (type(b) == "table" and not safeIsSecret(b) and num(b.buyout) and b.buyout > 0 and b.buyout)
+    or (type(b) == "table" and not safeIsSecret(b) and num(b.price) and b.price > 0 and b.price)
     or math.huge
   if priceA ~= priceB then return priceA < priceB end
 
-  local idA = (type(a) == "table" and num(a.itemID)) and a.itemID or math.huge
-  local idB = (type(b) == "table" and num(b.itemID)) and b.itemID or math.huge
+  local idA = (type(a) == "table" and not safeIsSecret(a) and num(a.itemID)) and a.itemID or math.huge
+  local idB = (type(b) == "table" and not safeIsSecret(b) and num(b.itemID)) and b.itemID or math.huge
   if idA ~= idB then return idA < idB end
 
-  local nameA = (type(a) == "table" and type(a.name) == "string") and a.name or ""
-  local nameB = (type(b) == "table" and type(b.name) == "string") and b.name or ""
+  local nameA = (type(a) == "table" and not safeIsSecret(a) and not safeIsSecret(a.name) and type(a.name) == "string")
+    and a.name or ""
+  local nameB = (type(b) == "table" and not safeIsSecret(b) and not safeIsSecret(b.name) and type(b.name) == "string")
+    and b.name or ""
   if nameA ~= nameB then return nameA < nameB end
 
-  local linkA = (type(a) == "table" and type(a.link) == "string") and a.link or ""
-  local linkB = (type(b) == "table" and type(b.link) == "string") and b.link or ""
+  local linkA = (type(a) == "table" and not safeIsSecret(a) and not safeIsSecret(a.link) and type(a.link) == "string")
+    and a.link or ""
+  local linkB = (type(b) == "table" and not safeIsSecret(b) and not safeIsSecret(b.link) and type(b.link) == "string")
+    and b.link or ""
   return linkA < linkB
 end
 
 function AU.FormatGainText(slotLabel, reason, qrow)
   local DOT = "\194\183"
+  local safeReason = (not safeIsSecret(reason) and type(reason) == "string") and reason or nil
+  local safeQrow = (not safeIsSecret(qrow) and type(qrow) == "table") and qrow or nil
   local detail
-  local pct = extractModelPct(reason, qrow)
+  local pct = extractModelPct(safeReason, safeQrow)
   if num(pct) then
     local pctText = string.format("%+.1f%%", pct)
-    local model = type(qrow) == "table" and type(qrow.arbitration) == "table"
-      and type(qrow.arbitration.model) == "string" and qrow.arbitration.model or nil
+    local arb = (safeQrow and not safeIsSecret(safeQrow.arbitration) and type(safeQrow.arbitration) == "table")
+      and safeQrow.arbitration or nil
+    local model = (arb and not safeIsSecret(arb.model) and type(arb.model) == "string") and arb.model or nil
     if model and model ~= "" then
       detail = pctText .. " (" .. model .. ")"
     else
       detail = pctText
     end
-  elseif type(qrow) == "table" and num(qrow.weighted) and qrow.weighted > 0 then
-    detail = string.format("Upgrade (+%.1f)", qrow.weighted)
+  elseif safeQrow and num(safeQrow.weighted) and safeQrow.weighted > 0 then
+    detail = string.format("Upgrade (+%.1f)", safeQrow.weighted)
   else
     detail = "Upgrade"
   end
 
-  if type(slotLabel) == "string" and slotLabel ~= "" then
+  if not safeIsSecret(slotLabel) and type(slotLabel) == "string" and slotLabel ~= "" then
     return slotLabel .. " " .. DOT .. " " .. detail
   end
   return detail
@@ -468,8 +475,8 @@ function AU.SelectSuffixBudget(suffixList, wornIlvlBySlot, weakSet, maxPerSlot, 
         or (key and num(key.itemID) and key.itemID) or 0
       local itemLevel = (num(entry.itemLevel) and entry.itemLevel)
         or (key and num(key.itemLevel) and key.itemLevel) or 0
-      local equipLoc = (type(entry.equipLoc) == "string" and entry.equipLoc ~= "" and entry.equipLoc)
-        or equipLocation(itemID)
+      local equipLoc = (not safeIsSecret(entry.equipLoc) and type(entry.equipLoc) == "string"
+        and entry.equipLoc ~= "" and entry.equipLoc) or equipLocation(itemID)
       local slots = AU.EquipLocToSlots(equipLoc)
       if type(slots) == "table" and #slots > 0 then
         local skip = false
@@ -552,7 +559,7 @@ function AU.AggregateSearchListings(rows, maxLinks)
   for _, row in ipairs(rows) do
     if type(row) == "table" then
       local link = row.itemLink
-      if type(link) == "string" and link ~= "" and not safeIsSecret(link) then
+      if not safeIsSecret(link) and type(link) == "string" and link ~= "" then
         local group = byLink[link]
         if group == nil then
           if distinct < cap then
@@ -611,7 +618,7 @@ function AU.SpecsForPlayer()
 end
 
 local function findSpecEntry(key)
-  if type(key) ~= "string" or key == "" or safeIsSecret(key) then return nil end
+  if safeIsSecret(key) or type(key) ~= "string" or key == "" then return nil end
   for _, entry in ipairs(AU.SpecsForPlayer()) do
     if type(entry) == "table" and entry.key == key then
       return entry
@@ -631,11 +638,14 @@ function AU.GetOverrideSpec()
 end
 
 function AU.SetOverrideSpec(keyOrNil)
+  if safeIsSecret(keyOrNil) then
+    return false
+  end
   if keyOrNil == nil or keyOrNil == "" then
     AU._overrideSpecKey = nil
     return true
   end
-  if type(keyOrNil) ~= "string" or safeIsSecret(keyOrNil) then
+  if type(keyOrNil) ~= "string" then
     return false
   end
   local entry = findSpecEntry(keyOrNil)
@@ -735,8 +745,9 @@ function AU.BuildEvalContext(overrideKey)
     and mainSpec.name or "Follow Touchstone"
   local isOverride = false
 
+  if safeIsSecret(overrideKey) then return nil end
   if overrideKey ~= nil then
-    if type(overrideKey) ~= "string" or overrideKey == "" or safeIsSecret(overrideKey) then
+    if type(overrideKey) ~= "string" or overrideKey == "" then
       return nil
     end
     local cls = (type(mainSpec.class) == "string" and mainSpec.class ~= "") and mainSpec.class or playerClass()
@@ -801,7 +812,7 @@ function AU.EvaluateItemLink(link, itemID, equipLoc, ctx)
   if inCombat() then return nil end
   if not touchstoneModuleAllowed() then return nil end
   if type(ctx) ~= "table" or type(ctx.spec) ~= "table" then return nil end
-  if type(link) ~= "string" or safeIsSecret(link) or link == "" then return nil end
+  if safeIsSecret(link) or type(link) ~= "string" or link == "" then return nil end
 
   local id = nil
   if itemID ~= nil then
@@ -813,10 +824,13 @@ function AU.EvaluateItemLink(link, itemID, equipLoc, ctx)
   end
 
   local loc = nil
-  if equipLoc ~= nil and equipLoc ~= "" then
+  if equipLoc ~= nil then
     if safeIsSecret(equipLoc) or type(equipLoc) ~= "string" then return nil end
-    loc = equipLoc
-  else
+    if equipLoc ~= "" then
+      loc = equipLoc
+    end
+  end
+  if loc == nil then
     loc = equipLocation(id)
   end
   if type(loc) ~= "string" or safeIsSecret(loc) or not AU.IsCombatEquipLoc(loc) then

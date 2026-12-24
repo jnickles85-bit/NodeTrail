@@ -504,14 +504,37 @@ do
   check(AU.EvaluateItemLink(candHelm, 3001, "INVTYPE_HEAD", nil) == nil, "G. missing ctx returns nil")
 
   -- Secret link / secret itemID / secret equipLoc fail-closed (even when verdict would be UPGRADE)
+  -- Use a metatable sentinel whose __eq/__lt throw if compared before issecretvalue().
   local prevJudge = ChestAdvisor._judgeQuestReward
   ChestAdvisor._judgeQuestReward = function()
     return "UPGRADE", "test", { verdict = "UPGRADE" }
   end
-  issecretvalue = function(v) return v == candHelm or v == 3001 or v == "INVTYPE_HEAD" end
+  local trapMeta = {
+    __eq = function() error("secret value compared before issecretvalue!") end,
+    __lt = function() error("secret value ordered before issecretvalue!") end,
+  }
+  local secretTrap = setmetatable({}, trapMeta)
+  issecretvalue = function(v)
+    return v == secretTrap or v == candHelm or v == 3001 or v == "INVTYPE_HEAD"
+  end
   check(AU.EvaluateItemLink(candHelm, 3002, "INVTYPE_CHEST", ctxProt) == nil, "G. secret link fails closed")
   check(AU.EvaluateItemLink(candTrade, 3001, "INVTYPE_CHEST", ctxProt) == nil, "G. secret itemID fails closed")
   check(AU.EvaluateItemLink(candTrade, 3002, "INVTYPE_HEAD", ctxProt) == nil, "G. secret equipLoc fails closed")
+  check(AU.EvaluateItemLink(secretTrap, 3002, "INVTYPE_CHEST", ctxProt) == nil,
+    "G. secretTrap link fails closed before string comparison")
+  check(AU.EvaluateItemLink(candTrade, 3002, secretTrap, ctxProt) == nil,
+    "G. secretTrap equipLoc fails closed before string comparison")
+  check(AU.SetOverrideSpec(secretTrap) == false and AU.BuildEvalContext(secretTrap) == nil,
+    "G. secretTrap spec key fails closed before string comparison")
+  check(#AU.AggregateSearchListings({
+    { itemLink = secretTrap, buyoutAmount = secretTrap, bidAmount = secretTrap, quantity = secretTrap },
+  }, 6) == 0, "G. secretTrap listing skipped cleanly")
+  check(AU.FormatGainText(secretTrap, secretTrap, secretTrap) == "Upgrade",
+    "G. FormatGainText handles secretTrap arguments safely")
+  local cmpOk = pcall(AU.CompareUpgradeRows,
+    { itemID = 1, name = secretTrap, link = secretTrap, rank = { tier = 0, primary = 1, secondary = 1 } },
+    { itemID = 1, name = "Normal", link = "L", rank = { tier = 0, primary = 1, secondary = 1 } })
+  check(cmpOk == true, "G. CompareUpgradeRows screens secret name/link without throwing")
   issecretvalue = function() return false end
   ChestAdvisor._judgeQuestReward = prevJudge
 
