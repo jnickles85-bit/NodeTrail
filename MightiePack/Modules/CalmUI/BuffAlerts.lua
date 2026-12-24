@@ -1207,10 +1207,14 @@ local function scheduleRefresh()
   local ct = rawget(_G, "C_Timer")
   if type(ct) == "table" and type(ct.After) == "function" then
     BA._pending = true
-    pcall(ct.After, 0.12, function()
+    local ok = pcall(ct.After, 0.12, function()
       BA._pending = false
       BA.Refresh()
     end)
+    -- If the timer call itself failed, the callback never runs — clear
+    -- the flag here or it latches and every later event-driven refresh
+    -- returns early for the rest of the session (V31-05).
+    if not ok then BA._pending = false end
   else
     BA.Refresh()
   end
@@ -1282,7 +1286,11 @@ end
 function BA.Enable()
   BA._enabled = true
   ensureCfg()
-  ensureFrames()
+  -- Secure frames cannot be built in combat on this client, and a failure
+  -- here would be silent (EnableAll pcalls each sub) — so the build waits
+  -- for the first out-of-combat Refresh, which the 5s ticker and the event
+  -- path both reach, instead of erroring now (V31-04).
+  if not inCombat() then ensureFrames() end
   local f = ensureEventFrame()
   if f then
     for _, ev in ipairs(EVENTS) do

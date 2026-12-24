@@ -246,6 +246,14 @@ env.powerType = 0; env.powerMax = 0
 local stateFakeMana = NP.ClassifyUnit("nameplate2")
 check(stateFakeMana.isCaster == false, "powerType=0 with powerMax=0 is NOT misclassified as caster")
 
+-- V31-03: powerType=0 with a SECRET powerMax (an in-combat read) must not
+-- guess "caster" either — when the verification read can't be trusted,
+-- the stock plate is the honest default.
+env.powerMax = makeSecret("number")
+local stateSecretMana = NP.ClassifyUnit("nameplate2")
+check(stateSecretMana.isCaster == false, "powerType=0 with SECRET powerMax is NOT classified as caster")
+env.powerMax = 0
+
 -- 4. Review Focus #4: Solo non-Tank vs. Solo with Pet vs. Group DPS vs. Group Tank aggro!
 env.powerType = 1; env.powerMax = 0; env.threat = 3; env.inGroup = false; env.hasPet = false
 check(NP.ClassifyUnit("nameplate1").isAggroAlert == false, "solo non-Tank without pet: NO aggro alert")

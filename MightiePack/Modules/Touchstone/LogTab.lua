@@ -31,16 +31,16 @@ local LIST = (type(MightiePackTheme) == "table"
 local CHANGE_W    = LIST.change or 110
 local PAD_TOP     = LIST.padTop or 11
 local PAD_BOTTOM  = LIST.padBottom or 12
-local NAME_SIZE   = LIST.nameSize or 14.5
+local NAME_SIZE   = LIST.nameSize or 15
 local REASON_SIZE = LIST.reasonSize or 12
-local LABEL_SIZE  = LIST.labelSize or 9.5
+local LABEL_SIZE  = LIST.labelSize or 10
 -- Concept A Phase 2 (Nov 30): the same card metrics Upgrades reads, from the
 -- same tokens — the two lists still cannot draw two different drawings.
 local CARD_MIN    = LIST.cardMin or 64
 local CARD_GAP    = LIST.cardGap or 6
 local CARD_PAD    = LIST.cardPad or 10
 local PILL_H      = LIST.pillH or 16
-local PILL_SIZE   = LIST.pillSize or 10.5
+local PILL_SIZE   = LIST.pillSize or 11
 local PILL_GAP    = 3
 local ROW_W_FALLBACK = 780   -- the pre-rail list width; fallback only
 local BODY_PAD    = (type(MightiePackTheme) == "table"
