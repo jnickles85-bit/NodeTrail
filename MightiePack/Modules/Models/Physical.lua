@@ -42,6 +42,36 @@ P.ENABLED = true
 P.FLOOR = 0.01
 P.DW_OH_PENALTY = 0.50
 
+-- ── Instant-strike cast cadence (option A) ────────────────────────────────
+-- Instant strikes are priced at a real cast cadence — Energy regenerated per
+-- second ÷ Sinister Strike's Energy cost — not at the worn weapon's swing
+-- speed. Energy refills at a fixed rate that neither weapon speed nor haste
+-- touches (Rogue dossier W1-W6, W17), so the cast rate is a constant and the
+-- slow weapon wins on per-swing damage at an unchanged cadence.
+--
+-- READ-AND-CITE: the two client reads below are Jeremy's in-game reads — the
+-- Sinister Strike Energy cost (client tooltip) and the Energy regenerated per
+-- second. Neither number is written from memory; both stay nil (unread) until
+-- he supplies them. While either slot is unread the model uses the arithmetic
+-- ILLUSTRATION below and stamps it illustrative (P.STAMP.declaredCells):
+-- 10/s ÷ 40 = 0.25 casts/s, i.e. 4.0 s per cast — NOT a claim about the client.
+P.SS_ENERGY_COST       = nil  -- READ-AND-CITE: Sinister Strike Energy cost (client read pending)
+P.ENERGY_REGEN_PER_SEC = nil  -- READ-AND-CITE: Energy regenerated per second (client read pending)
+P.INSTANT_STRIKE_RATE_ILLUSTRATIVE = 10 / 40
+
+local function instantStrikeReadsPresent()
+  return type(P.SS_ENERGY_COST) == "number" and P.SS_ENERGY_COST > 0
+    and type(P.ENERGY_REGEN_PER_SEC) == "number" and P.ENERGY_REGEN_PER_SEC > 0
+end
+
+-- Effective rate in casts per second (cited regen ÷ cost when both reads are
+-- present, else the illustrative rate) and cadence = 1 / rate in seconds.
+P.INSTANT_STRIKE_RATE = instantStrikeReadsPresent()
+  and (P.ENERGY_REGEN_PER_SEC / P.SS_ENERGY_COST)
+  or P.INSTANT_STRIKE_RATE_ILLUSTRATIVE
+P.INSTANT_STRIKE_CADENCE = 1 / P.INSTANT_STRIKE_RATE
+P.INSTANT_STRIKE_ILLUSTRATIVE = not instantStrikeReadsPresent()
+
 if type(pkg) == "table" then
   pkg.Models = pkg.Models or {}
   pkg.Models.Physical = P
@@ -139,11 +169,12 @@ P.CONTEXTS = {
 P.CONTEXT_ORDER = { "leveling", "dungeon", "raid" }
 
 P.PERTURB = {
-  apWeight    = 0.20,
-  whiteShare  = 0.20,
-  hasteWeight = 0.20,
-  critMultAlt = 2.20,
-  levelScale  = 0.30,
+  apWeight       = 0.20,
+  whiteShare     = 0.20,
+  hasteWeight    = 0.20,
+  critMultAlt    = 2.20,
+  levelScale     = 0.30,
+  instantCadence = 0.25,
 }
 
 -- Parser rating units matching Verdict.statTable (Verdict.lua).
@@ -286,7 +317,8 @@ P.STAMP = {
   declaredCells = {
     "spec profiles (11: arms, fury, ret, enhancement, feral_cat, assassination, combat, subtlety, beast_mastery, marksmanship, survival)",
     "contexts (leveling/dungeon/raid: yellowMiss, dwPenalty, dodge, glancing)",
-    "perturbations (apWeight, whiteShare, hasteWeight, critMultAlt, levelScale)",
+    "perturbations (apWeight, whiteShare, hasteWeight, critMultAlt, levelScale, instantCadence)",
+    "instant-strike cast cadence (rate = Energy regen/s ÷ SS cost: Jeremy's client reads, read-and-cite; declared/unverified; illustrative 0.25 casts/s, 4.0 s cadence, until the reads land) — replaces the worn-weapon-speed divisor",
     "rating units (Hit 10, Crit 14, Haste 10 per 1%)",
     "dual-wield off-hand penalty (0.50, declared)",
     "enhancement Intellect conversions (Mental Dexterity apPerInt 1.0, Mental Quickness spPerInt 0.30: live 1.60.1 tooltips, Dec 22 2026 dossier)",
@@ -984,6 +1016,17 @@ local function delta(cand, eq, word)
   return (num(cand[word]) and cand[word] or 0) - (num(eq[word]) and eq[word] or 0)
 end
 
+-- fInst — KEEP (option A of the SS cast-cadence card §6). The table is the
+-- blend weight on the instant-strike channel priced at
+-- P.INSTANT_STRIKE_RATE × the main-hand's per-swing damage; it is NOT a share
+-- of output. The instant channel moved from the worn weapon's swing rate to the
+-- constant cast cadence (sEq × rate of its old level), so the weight now
+-- multiplies a smaller channel: at 1.8 s with fInst 0.35 the channel is 0.45×
+-- its old level (an implied ~19.5% of baseDps if the channel were 0.45× white).
+-- Re-deriving fInst' = fInst / (sNorm × rate) was rejected: it pushes the rogue
+-- weight to 0.82, multiplies the rogue band ×6.5, and needs a speed to divide
+-- by — reintroducing the speed dependence this change removes. No table
+-- values move.
 local function meleeInstantShare(prof, level)
   local wp = type(prof) == "table" and prof.weaponProfile or nil
   local lvl = num(level) and level or 60
@@ -1057,8 +1100,6 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
   if isCrossConfig then
     local cfg = (type(d) == "table" and type(d.weaponCfg) == "table") and d.weaponCfg or weaponCtx.baseCfg
     if not isValidWeaponCfg(cfg) then return nil end
-    local sRef = weaponCtx.refSpeed
-    if not num(sRef) or sRef <= 0 then return nil end
     activeDW = (cfg.activeDW == true)
     local dWhiteMh = cfg.mhDps + (ap / 14) * apWeight
     local dWhiteOh = cfg.hasOH and (P.DW_OH_PENALTY * (cfg.ohDps + (ap / 14) * apWeight)) or 0
@@ -1076,7 +1117,8 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
           sNorm = sNorm * p.normSpeedScale
         end
       end
-      local dInstMh = (cfg.mhDps * cfg.mhSpeed + (ap / 14) * sNorm * apWeight) / sRef
+      local instRate = P.INSTANT_STRIKE_RATE * (p.instantCadenceScale or 1.0)
+      local dInstMh = (cfg.mhDps * cfg.mhSpeed + (ap / 14) * sNorm * apWeight) * instRate
       meleeBaseDps = (1 - fInst) * (dWhiteMh + dWhiteOh) + fInst * dInstMh
     end
     retSpeed = cfg.mhSpeed
@@ -1095,7 +1137,8 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
     local fInst = meleeInstantShare(prof, level) * (p.instantShareScale or 1.0)
     if fInst < 0 then fInst = 0 elseif fInst > 1 then fInst = 1 end
     local sNorm = weaponCtx.mhNormSpeed or 2.4
-    local dInstMh = (mhDps * mhSpeed + (ap / 14) * sNorm * apWeight) / mhSpeed
+    local instRate = P.INSTANT_STRIKE_RATE * (p.instantCadenceScale or 1.0)
+    local dInstMh = (mhDps * mhSpeed + (ap / 14) * sNorm * apWeight) * instRate
     retSpeed = mhSpeed
     baseDps = (1 - fInst) * (dWhiteMh + dWhiteOh) + fInst * dInstMh
   elseif weaponCtx == nil or prof.feral == true then
@@ -1134,7 +1177,8 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
       elseif p.normSpeedScale then
         sNorm = sNorm * p.normSpeedScale
       end
-      local dInst = (wdps * sActual + (ap / 14) * sNorm * apWeight) / sBase
+      local instRate = P.INSTANT_STRIKE_RATE * (p.instantCadenceScale or 1.0)
+      local dInst = (wdps * sActual + (ap / 14) * sNorm * apWeight) * instRate
       meleeBaseDps = (1 - fInst) * dWhite + fInst * dInst
     end
     retSpeed = sActual
@@ -1306,6 +1350,16 @@ local function perturbations(phys, d, prof, weaponCtx)
     out[#out + 1] = { name = "Agi->Crit level extrapolation -30%", p = { agiCritScale = 1 - pt.levelScale } }
   end
   if weaponCtx ~= nil and type(prof) == "table" then
+    -- Constant instant-strike cadence is itself a declared baseline (passive
+    -- Energy regen ÷ SS cost only: Relentless Strikes, Shank, Adrenaline Rush
+    -- and pooling are ignored). A build with those talents casts faster, so the
+    -- baseline reads the instant channel low on such a build; perturb the
+    -- cadence ±25% on every melee instant channel (cross-config, main-hand
+    -- speed swap, off-hand alike) and never present the baseline as measured.
+    if not prof.feral and meleeInstantShare(prof, level) > 0 then
+      out[#out + 1] = { name = "instant strike cadence +25% (energy-return talents ignored)", p = { instantCadenceScale = 1 + pt.instantCadence } }
+      out[#out + 1] = { name = "instant strike cadence -25% (energy-return talents ignored)", p = { instantCadenceScale = 1 - pt.instantCadence } }
+    end
     if weaponCtx.crossConfig == true then
       local cfg = (type(d) == "table" and type(d.weaponCfg) == "table") and d.weaponCfg or weaponCtx.baseCfg
       local baseCfg = weaponCtx.baseCfg

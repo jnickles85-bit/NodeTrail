@@ -520,9 +520,12 @@ for _, prof in ipairs(PROFILES) do
 end
 
 -- ── 5. The 15 weapon runs (compareWeapon) under A7(d) Phase 1A ─────────────────
+-- Re-baselined (SS cast-cadence divisor): the constant cast cadence shrinks the
+-- instant channel, so W1 "Slow vs Old" reads physical DPS +20.8% (was +20.9%);
+-- verdict UPGRADE unchanged.
 local WANT_W = {
   { label = "W1 2H dps swap (Slow vs Old)",
-    hasAuth = true, v = "UPGRADE", r = "physical DPS +20.9%",
+    hasAuth = true, v = "UPGRADE", r = "physical DPS +20.8%",
     ctrlV = "UPGRADE", ctrlR = "decided by Weapon DPS [Arms]", ctrlArb = nil },
   { label = "W2 2H equal dps Str vs Crit",
     hasAuth = true, v = "UPGRADE", r = "physical DPS +3.6%",

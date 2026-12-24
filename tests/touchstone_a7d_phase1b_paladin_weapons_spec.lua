@@ -683,9 +683,17 @@ do
   )
   check(type(jSlowVsFastNoSP) == "table" and type(jSlowVsFastHiSP) == "table",
     "4c. L49 Ret slow vs fast 2H evaluates cleanly")
-  check(jSlowVsFastNoSP.margin > 0 and jSlowVsFastHiSP.margin < jSlowVsFastNoSP.margin,
-    "4c. L49 Ret slow 2H instant advantage shrinks as SoR SP pool rises (noSP="
-    .. tostring(jSlowVsFastNoSP.margin) .. ", hiSP=" .. tostring(jSlowVsFastHiSP.margin) .. ")")
+  -- Re-baselined (SS cast-cadence divisor, card §9.2): the ret slow-vs-fast sign
+  -- flips inside the band — ret's Seal of Righteousness cadence term (1/sActual)
+  -- now outweighs the smaller constant-cadence instant channel. Ret is the named
+  -- exception to the "slow still wins" pin (which covers the pure-physical
+  -- profiles): measured noSP = -0.483% inside band 0.694% (SIDEGRADE), hiSP =
+  -- -2.121% (still shrinks as the SoR SP pool rises).
+  check(jSlowVsFastNoSP.state == "SIDEGRADE" and math.abs(jSlowVsFastNoSP.margin) <= jSlowVsFastNoSP.band
+      and jSlowVsFastHiSP.margin < jSlowVsFastNoSP.margin,
+    "4c. L49 Ret slow vs fast 2H is speed-neutral inside the band and the SoR SP pool shrinks it (noSP="
+    .. tostring(jSlowVsFastNoSP.margin) .. ", band=" .. tostring(jSlowVsFastNoSP.band)
+    .. ", hiSP=" .. tostring(jSlowVsFastHiSP.margin) .. ")")
 
   -- Verify SoR/JoR perturbations engage: SP coefficient perturbation only fires when SP > 0 or dSP ~= 0,
   -- and rank base / Judgement cadence widen band on SP/speed swaps.
