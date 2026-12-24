@@ -1318,6 +1318,400 @@ do
   AU.Panel = nil
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- O. Task 3 Panel Lazy Build, Anchoring, Guards & FormatMoney
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  -- Build a real wowclient frame for AuctionHouseFrame with HookScript/SetScript spies
+  local ahHooks = {}
+  local ahSetScriptCalled = false
+  local ahFrame = CreateFrame("Frame", "AuctionHouseFrame", UIParent)
+  ahFrame:SetSize(800, 540)
+  ahFrame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 100, -100)
+  ahFrame:SetFrameStrata("HIGH")
+  ahFrame:SetFrameLevel(10)
+  ahFrame.IsShown = function() return ahShown end
+  ahFrame.SetDisplayMode = function(_, mode) ahCalls.displayMode = mode end
+  ahFrame.SelectBrowseResult = function(_, res) ahCalls.selected = res end
+  ahFrame.SearchBar = {
+    SearchBox = {
+      SetText = function(_, txt) ahCalls.searchText = txt end,
+    },
+  }
+  ahFrame.HookScript = function(_, scriptName, fn)
+    ahHooks[scriptName] = ahHooks[scriptName] or {}
+    ahHooks[scriptName][#ahHooks[scriptName] + 1] = fn
+  end
+  ahFrame.SetScript = function()
+    ahSetScriptCalled = true
+  end
+
+  local showUIPanelHooks = {}
+  local savedHookSecureFunc = hooksecurefunc
+  hooksecurefunc = function(name, fn)
+    if name == "ShowUIPanel" and type(fn) == "function" then
+      showUIPanelHooks[#showUIPanelHooks + 1] = fn
+    end
+  end
+
+  -- Zero frames created at Panel.lua load time
+  local frameCountBeforeLoad = #C.allFrames
+  loadFile("Modules/AuctionUpgrades/Panel.lua")
+  local P = pkg.AuctionUpgradesPanel
+  check(type(P) == "table" and AU.Panel == P, "O. Panel.lua exports pkg.AuctionUpgradesPanel and AU.Panel")
+  check(#C.allFrames == frameCountBeforeLoad, "O. Zero frames created at Panel.lua load time")
+  check(P.State().built == false and P.State().panelShown == false and P.State().buttonShown == false,
+    "O. P.State() reports unbuilt before OnAuctionHouseShow")
+
+  -- FormatMoney tests (including secret guard, currency providers, ~pending, bid )
+  local trapMeta = {
+    __eq = function() error("secret value compared!") end,
+    __lt = function() error("secret value ordered!") end,
+  }
+  local secretVal = setmetatable({}, trapMeta)
+  issecretvalue = function(v) return v == secretVal end
+  check(P.FormatMoney(secretVal) == "", "O. FormatMoney screens secret value safely")
+  issecretvalue = function() return false end
+
+  check(P.FormatMoney(nil) == "" and P.FormatMoney(0) == "" and P.FormatMoney(-50) == "",
+    "O. FormatMoney returns '' for nil/0/negative")
+  check(P.FormatMoney(12345) == "1g 23s 45c", "O. FormatMoney fallback formats g/s/c")
+  check(P.FormatMoney(12345, true, false) == "~1g 23s 45c", "O. FormatMoney prefixes ~ when pending")
+  check(P.FormatMoney(12345, false, true) == "bid 1g 23s 45c", "O. FormatMoney prefixes 'bid ' when bidOnly")
+  check(P.FormatMoney(12345, true, true) == "bid 1g 23s 45c", "O. FormatMoney prefers 'bid ' over ~ when bidOnly")
+
+  GetCoinTextureString = function(c) return "GCT:" .. tostring(c) end
+  check(P.FormatMoney(500) == "GCT:500", "O. FormatMoney uses GetCoinTextureString when available")
+  C_CurrencyInfo = { GetCoinTextureString = function(c) return "CCI:" .. tostring(c) end }
+  check(P.FormatMoney(500) == "CCI:500", "O. FormatMoney prefers C_CurrencyInfo.GetCoinTextureString")
+  C_CurrencyInfo = nil
+  GetCoinTextureString = nil
+
+  -- Disabled guard: OnAuctionHouseShow builds nothing when AU.Enabled() == false
+  AU.SetEnabled(false)
+  ahShown = true
+  check(P.OnAuctionHouseShow() == false and P.State().built == false,
+    "O. OnAuctionHouseShow builds nothing when AU.Enabled() == false")
+
+  -- Combat guard: defers build when InCombatLockdown() == true
+  AU.SetEnabled(true)
+  InCombatLockdown = function() return true end
+  check(P.OnAuctionHouseShow() == false and P.State().built == false and P.State().deferred == true,
+    "O. OnAuctionHouseShow defers build in combat")
+  InCombatLockdown = function() return false end
+
+  -- AutoOpen == false shows button only, keeps panel hidden until P.Show() / click
+  AU.SetAutoOpen(false)
+  AU.SetDock(8, -12)
+  check(P.OnAuctionHouseShow() == true, "O. OnAuctionHouseShow builds UI out of combat")
+  do
+    local st = P.State()
+    check(st.built == true and st.deferred == false and st.buttonShown == true and st.panelShown == false,
+      "O. AutoOpen == false shows toggle button and keeps panel hidden")
+  end
+  check(ahSetScriptCalled == false, "O. Panel never calls SetScript on AuctionHouseFrame")
+  check(ahHooks.OnShow and #ahHooks.OnShow == 1 and ahHooks.OnHide and #ahHooks.OnHide == 1,
+    "O. Panel installs HookScript OnShow and OnHide on AuctionHouseFrame")
+  check(#showUIPanelHooks == 1, "O. Panel hooks ShowUIPanel via hooksecurefunc")
+
+  -- Verify exact anchor & geometry of MightiePackAHButton and MightiePackAHPanel
+  local btn = rawget(_G, "MightiePackAHButton")
+  local pnl = rawget(_G, "MightiePackAHPanel")
+  check(type(btn) == "table" and type(pnl) == "table", "O. Named frames MightiePackAHButton and MightiePackAHPanel exist")
+  do
+    local pt, rel, relPt, ox, oy = btn:GetPoint(1)
+    check(pt == "BOTTOMLEFT" and rel == ahFrame and relPt == "TOPLEFT" and ox == 0 and oy == 4,
+      "O. MightiePackAHButton anchored BOTTOMLEFT to AuctionHouseFrame TOPLEFT (0, 4)")
+    local ppt, prel, prelPt, pox, poy = pnl:GetPoint(1)
+    check(ppt == "TOPLEFT" and prel == ahFrame and prelPt == "TOPRIGHT" and pox == 8 and poy == -12,
+      "O. MightiePackAHPanel anchored TOPLEFT to AuctionHouseFrame TOPRIGHT at saved dock (8, -12)")
+    check(pnl:GetWidth() == 316 and pnl:GetHeight() == 540,
+      "O. MightiePackAHPanel size is 316 x 540")
+    check(pnl:GetFrameStrata() == "HIGH" and pnl:GetFrameLevel() == 50,
+      "O. Panel syncs AuctionHouseFrame strata ('HIGH') and level (min(10+40, 9000) = 50)")
+  end
+
+  -- Clicking toggle button when panel hidden shows panel (and starts scan)
+  resetAHMock()
+  C.FireScript(btn, "OnClick")
+  check(P.State().panelShown == true, "O. Clicking MightiePackAHButton shows hidden panel")
+  check(AU.IsScanning() == true, "O. Clicking MightiePackAHButton starts scan when not scanning")
+  check(btn:GetText() == "MightiePack: Scanning...", "O. Toggle button label updates while scanning")
+  check(P.scanButton:GetText() == "Stop Scan", "O. Primary scan button updates to 'Stop Scan' while scanning")
+  AU.StopScan(false)
+  check(btn:GetText() == "MightiePack: Find Upgrades", "O. Toggle button label restores after stop")
+  check(P.scanButton:GetText() == "Search Auction House", "O. Primary scan button restores after stop")
+
+  -- ShowUIPanel hook steps panel level/strata cleanly when another panel opens
+  local otherPanel = CreateFrame("Frame", "SpellBookFrame", UIParent)
+  showUIPanelHooks[1](otherPanel)
+  check(pnl:GetFrameStrata() == "HIGH" and pnl:GetFrameLevel() <= 11,
+    "O. ShowUIPanel hook steps panel level down cleanly while matching AuctionHouseFrame strata")
+
+  -- Close button hides panel only, keeps toggle button shown
+  C.FireScript(P.closeButton, "OnClick")
+  check(P.State().panelShown == false and P.State().buttonShown == true,
+    "O. Close button hides panel while keeping toggle button visible")
+
+  -- AutoOpen == true shows both button and panel
+  AU.SetAutoOpen(true)
+  P.OnAuctionHouseShow()
+  check(P.State().panelShown == true and P.State().buttonShown == true,
+    "O. AutoOpen == true shows both button and panel on OnAuctionHouseShow")
+
+  -- OnDisabled hides immediately; OnEnabled restores when AH is shown
+  AU.SetEnabled(false)
+  check(P.State().panelShown == false and P.State().buttonShown == false,
+    "O. AU.SetEnabled(false) hides panel and button immediately")
+  AU.SetEnabled(true)
+  check(P.State().panelShown == true and P.State().buttonShown == true,
+    "O. AU.SetEnabled(true) while AH shown re-opens panel and button")
+
+  -- OnDragStop computes offset relative to AuctionHouseFrame TOPRIGHT and persists dock
+  pnl:ClearAllPoints()
+  pnl:SetPoint("TOPLEFT", ahFrame, "TOPRIGHT", 24, -36)
+  C.FireScript(pnl, "OnDragStart")
+  C.FireScript(pnl, "OnDragStop")
+  local savedDock = AU.GetDock()
+  check(savedDock.x == 24 and savedDock.y == -36,
+    "O. OnDragStop computes and persists dock offset (24, -36)")
+  AU.SetDock(4, 0)
+  P.Dock()
+
+  -- ═══════════════════════════════════════════════════════════════════════════
+  -- P. Task 3 Rows, Quality Colors, Hover Tooltip (Override vs Follow), Click
+  -- ═══════════════════════════════════════════════════════════════════════════
+  resetAHMock()
+  ahShown = true
+  AU.SetOverrideSpec(nil)
+  AU.SetScope("all")
+  AU.SetIncludeRandom(true)
+
+  local savedGetInfo = C_Item.GetItemInfo
+  local savedGetIcon = C_Item.GetItemIconByID
+  local savedGetQual = C_Item.GetItemQualityColor
+  local savedJudge = ChestAdvisor._judgeQuestReward
+
+  C_Item.GetItemIconByID = function(id) return 150000 + id end
+  C_Item.GetItemQualityColor = function(q)
+    if q == 4 then return 0.64, 0.21, 0.93 end
+    if q == 3 then return 0.00, 0.44, 0.87 end
+    return 0.12, 1.00, 0.00
+  end
+  C_Item.GetItemInfo = function(id)
+    local numId = type(id) == "number" and id or tonumber(tostring(id):match("item:(%d+)"))
+    if numId == 3001 then
+      return "Helm of Justice", candHelm, 3, 62, 60, "Armor", "Plate", 1, "INVTYPE_HEAD", 153001
+    elseif numId == 3011 then
+      return "Breastplate of Might", "|cffa335ee|Hitem:3011::::::::60:::::|h[Breastplate of Might]|h|r", 4, 66, 60, "Armor", "Plate", 1, "INVTYPE_CHEST", 153011
+    elseif numId == 3012 then
+      return "Pauldrons of Valor", "|cff1eff00|Hitem:3012::::::::60:::::|h[Pauldrons of Valor]|h|r", 2, 58, 60, "Armor", "Plate", 1, "INVTYPE_SHOULDER", 153012
+    end
+    return nil
+  end
+  ChestAdvisor._judgeQuestReward = function(link, loc, id, spec)
+    if id == 3011 then
+      return "UPGRADE", "Ret: +15.0%", { verdict = "UPGRADE", arbitration = { model = "physical", margin = 0.15 } }
+    elseif id == 3001 then
+      return "UPGRADE", "Ret: +8.0%", { verdict = "UPGRADE", arbitration = { model = "physical", margin = 0.08 } }
+    elseif id == 3012 then
+      return "UPGRADE", "Tank: +11.0%", { verdict = "UPGRADE", arbitration = { model = "tank", margin = 0.11 } }
+    end
+    return "NOT_UPGRADE", "", { verdict = "NOT_UPGRADE" }
+  end
+
+  ahState.browseResults = {
+    { itemKey = { itemID = 3011, itemLevel = 66, itemSuffix = 0 }, minPrice = 20000, totalQuantity = 2 },
+    { itemKey = { itemID = 3001, itemLevel = 62, itemSuffix = 0 }, minPrice = 5000, totalQuantity = 1 },
+    { itemKey = { itemID = 3012, itemLevel = 58, itemSuffix = 0 }, minPrice = 3000, totalQuantity = 3 },
+  }
+
+  AU.StartScan()
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  -- Before Stage 2 finishes, all 3 rows have pending ~minPrice
+  check(P.State().rowCount == 3, "P. Panel renders 3 upgrade rows after browse")
+  check(P.rows[1].name:GetText() == "Breastplate of Might", "P. Row 1 shows top upgrade (+15%)")
+  check(P.rows[1].gain:GetText() == "Chest \194\183 +15.0% (physical)", "P. Row 1 shows gainText")
+  check(P.rows[1].price:GetText() == "~2g 0s 0c", "P. Row 1 shows pending ~minPrice before Stage 2")
+  do
+    local r, g, b = P.rows[1].name:GetTextColor()
+    check(math.abs(r - 0.64) < 0.01 and math.abs(g - 0.21) < 0.01 and math.abs(b - 0.93) < 0.01,
+      "P. Row 1 item name uses quality color")
+  end
+
+  -- Complete Stage 2 queries: 3011 exact buyout (15000), 3012 bid-only (4200), 3001 buyout (5000)
+  ahState.searchResults["3011:66:0"] = {
+    { itemLink = "|cffa335ee|Hitem:3011::::::::60:::::|h[Breastplate of Might]|h|r", buyoutAmount = 15000, quantity = 4 },
+  }
+  fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 3011, itemLevel = 66, itemSuffix = 0 })
+  flushTimers(function(d) return d == AU.QUERY_PACE_SEC end)
+  ahState.searchResults["3012:58:0"] = {
+    { itemLink = "|cff1eff00|Hitem:3012::::::::60:::::|h[Pauldrons of Valor]|h|r", buyoutAmount = 0, bidAmount = 0, minBid = 4200, quantity = 2 },
+  }
+  fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 3012, itemLevel = 58, itemSuffix = 0 })
+  flushTimers(function(d) return d == AU.QUERY_PACE_SEC end)
+  ahState.searchResults["3001:62:0"] = {
+    { itemLink = candHelm, buyoutAmount = 5000, quantity = 1 },
+  }
+  fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 3001, itemLevel = 62, itemSuffix = 0 })
+
+  check(P.rows[1].price:GetText() == "1g 50s 0c", "P. Row 1 updates to exact buyout '1g 50s 0c'")
+  check(P.rows[2].name:GetText() == "Pauldrons of Valor" and P.rows[2].price:GetText() == "bid 42s 0c",
+    "P. Row 2 updates to bid-only 'bid 42s 0c'")
+
+  -- Tooltip spy on GameTooltip
+  local tipLog = { owner = nil, hyperlink = nil, lines = {}, shown = false, hidden = false }
+  local savedGT = GameTooltip
+  GameTooltip = {
+    SetOwner = function(_, owner, anchor)
+      tipLog.owner = owner
+      tipLog.anchor = anchor
+      tipLog.lines = {}
+      tipLog.hyperlink = nil
+      tipLog.shown = false
+      tipLog.hidden = false
+    end,
+    SetHyperlink = function(_, link) tipLog.hyperlink = link end,
+    SetItemByID = function(_, id) tipLog.itemID = id end,
+    AddLine = function(_, text, r, g, b)
+      tipLog.lines[#tipLog.lines + 1] = { text = text, r = r, g = g, b = b }
+    end,
+    Show = function() tipLog.shown = true end,
+    Hide = function() tipLog.hidden = true end,
+  }
+
+  local function findTipLine(needle)
+    for _, l in ipairs(tipLog.lines) do
+      if type(l.text) == "string" and l.text:find(needle, 1, true) then
+        return l
+      end
+    end
+    return nil
+  end
+
+  -- Hover while following active Touchstone spec (override nil): NO "AH Scan (" line
+  C.FireScript(P.rows[1].card, "OnEnter")
+  check(tipLog.owner == P.rows[1].card and tipLog.anchor == "ANCHOR_RIGHT" and tipLog.shown == true,
+    "P. Row OnEnter sets GameTooltip owner ANCHOR_RIGHT and calls Show")
+  check(type(tipLog.hyperlink) == "string" and tipLog.hyperlink:find("3011", 1, true) ~= nil,
+    "P. Row OnEnter calls GameTooltip:SetHyperlink with item link")
+  check(findTipLine("AH Scan (") == nil,
+    "P. Row OnEnter omits 'AH Scan (<Spec>):' line when following active Touchstone spec")
+  check(findTipLine("Cheapest buyout: 1g 50s 0c") ~= nil,
+    "P. Row OnEnter shows cheapest buyout line")
+  check(findTipLine("4 listed") ~= nil, "P. Row OnEnter shows listed quantity")
+  check(findTipLine("Click to view in Auction House") ~= nil, "P. Row OnEnter shows click hint")
+  C.FireScript(P.rows[1].card, "OnLeave")
+  check(tipLog.hidden == true, "P. Row OnLeave hides GameTooltip")
+
+  -- Hover bid-only row
+  C.FireScript(P.rows[2].card, "OnEnter")
+  check(findTipLine("No buyout \226\128\148 bids only") ~= nil and findTipLine("Lowest bid: 42s 0c") ~= nil,
+    "P. Bid-only row OnEnter shows 'No buyout — bids only' and 'Lowest bid'")
+  C.FireScript(P.rows[2].card, "OnLeave")
+
+  -- Hover with override spec active -> appends "AH Scan (<SpecName>): Upgrade — <reason>" colored ledgerUpgrade
+  AU.SetOverrideSpec("prot")
+  check(P.State().rowCount == 3, "P. Switching override spec to 'prot' refreshes rows")
+  C.FireScript(P.rows[1].card, "OnEnter")
+  local ovLine = findTipLine("AH Scan (Protection): Upgrade \226\128\148 ")
+  check(ovLine ~= nil, "P. Override spec OnEnter appends 'AH Scan (Protection): Upgrade — <reason>'")
+  if ovLine then
+    local lr, lg, lb = pkg.Theme.R("ledgerUpgrade")
+    check(math.abs(ovLine.r - lr) < 0.001 and math.abs(ovLine.g - lg) < 0.001 and math.abs(ovLine.b - lb) < 0.001,
+      "P. Override spec tooltip line uses T.R('ledgerUpgrade') color")
+  end
+  C.FireScript(P.rows[1].card, "OnLeave")
+
+  -- Row OnClick calls AU.OpenInAH(entry)
+  ahCalls.displayMode = nil
+  ahCalls.searchText = nil
+  C.FireScript(P.rows[1].card, "OnClick")
+  check(ahCalls.displayMode == AuctionHouseFrameDisplayMode.Buy
+    and type(ahCalls.searchText) == "string" and ahCalls.searchText ~= "",
+    "P. Row OnClick triggers AU.OpenInAH(entry)")
+
+  GameTooltip = savedGT
+  C_Item.GetItemInfo = savedGetInfo
+  C_Item.GetItemIconByID = savedGetIcon
+  C_Item.GetItemQualityColor = savedGetQual
+  ChestAdvisor._judgeQuestReward = savedJudge
+
+  -- ═══════════════════════════════════════════════════════════════════════════
+  -- Q. Spec Dropdown, Scope Controls, Greens Checkbox & AH Close Hook
+  -- ═══════════════════════════════════════════════════════════════════════════
+  local dd = P.specDropdown
+  check(type(dd) == "table" and type(dd.button) == "table", "Q. Spec dropdown exists")
+  C.FireScript(dd.button, "OnClick")
+  check(dd.menu:IsShown() == true, "Q. Clicking spec dropdown opens menu")
+  local optLabels = {}
+  local radarRow, followRow
+  for _, rowBtn in ipairs(dd.rows) do
+    if rowBtn:IsShown() and type(rowBtn._entry) == "table" then
+      optLabels[#optLabels + 1] = rowBtn._entry.label
+      if rowBtn._entry.value == "__radar__" then radarRow = rowBtn end
+      if rowBtn._entry.value == "__auto__" then followRow = rowBtn end
+    end
+  end
+  check(#optLabels == 5 and optLabels[1] == "Follow Touchstone"
+    and optLabels[2] == "Holy" and optLabels[3] == "Protection"
+    and optLabels[4] == "Retribution" and optLabels[5] == "Open Gear Radar",
+    "Q. Spec dropdown lists Follow Touchstone, class specs, and Open Gear Radar")
+
+  -- Clicking Follow Touchstone clears override spec
+  check(type(followRow) == "table", "Q. Follow Touchstone menu row exists")
+  C.FireScript(followRow, "OnClick")
+  check(AU.GetOverrideSpec() == nil, "Q. Clicking Follow Touchstone clears override spec")
+
+  -- Clicking Open Gear Radar opens touchstone/radar
+  local winCalls = {}
+  local savedWindow = pkg.Window
+  pkg.Window = {
+    Open = function(tab) winCalls[#winCalls + 1] = "open:" .. tostring(tab) end,
+    SelectNav = function(nav) winCalls[#winCalls + 1] = "nav:" .. tostring(nav) end,
+  }
+  C.FireScript(dd.button, "OnClick")
+  C.FireScript(radarRow, "OnClick")
+  check(#winCalls == 2 and winCalls[1] == "open:touchstone" and winCalls[2] == "nav:radar",
+    "Q. Clicking 'Open Gear Radar' calls Window.Open('touchstone') and Window.SelectNav('radar')")
+  pkg.Window = savedWindow
+
+  -- Scope buttons & Greens checkbox
+  C.FireScript(P.weakSlotsButton, "OnClick")
+  check(AU.Scope() == "weak", "Q. Clicking Weak slots sets AU.Scope('weak')")
+  C.FireScript(P.allSlotsButton, "OnClick")
+  check(AU.Scope() == "all", "Q. Clicking All slots sets AU.Scope('all')")
+
+  P.greensCheckbox:SetChecked(false)
+  C.FireScript(P.greensCheckbox, "OnClick")
+  check(AU.IncludeRandom() == false, "Q. Unchecking Greens updates AU.IncludeRandom(false)")
+  P.greensCheckbox:SetChecked(true)
+  C.FireScript(P.greensCheckbox, "OnClick")
+  check(AU.IncludeRandom() == true, "Q. Checking Greens updates AU.IncludeRandom(true)")
+
+  -- AuctionHouseFrame OnHide HookScript hides panel & button (and closes dropdown menu)
+  C.FireScript(dd.button, "OnClick")
+  check(dd.menu:IsShown() == true, "Q. Menu open before AH close")
+  ahHooks.OnHide[1]()
+  check(P.State().panelShown == false and P.State().buttonShown == false and dd.menu:IsShown() == false,
+    "Q. AuctionHouseFrame OnHide hook hides panel, button, and closes dropdown menu")
+
+  -- Error status colors statusFS with T.R('warning')
+  P.Show()
+  AU.SetEnabled(false)
+  AU.StartScan()
+  do
+    local wr, wg, wb = pkg.Theme.R("warning")
+    local sr, sg, sb = P.statusFS:GetTextColor()
+    check(math.abs(sr - wr) < 0.001 and math.abs(sg - wg) < 0.001 and math.abs(sb - wb) < 0.001,
+      "Q. Error status colors statusFS with T.R('warning')")
+  end
+  AU.SetEnabled(true)
+  P.OnAuctionHouseClosed()
+
+  hooksecurefunc = savedHookSecureFunc
+end
+
 if failed == 0 then
   print(string.format("auction_upgrades_spec: %d check(s), 0 failed", checks))
   print("auction_upgrades_spec: ok")
