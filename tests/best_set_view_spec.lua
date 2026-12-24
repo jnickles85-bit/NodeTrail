@@ -512,5 +512,40 @@ do
   end
 end
 
+-- ═══ 10. Dec 24, 2026: Disable under the cursor fires OnLeave ═════════════
+-- On the owner's client, disabling a button the cursor is resting on fires
+-- the button's OnLeave script, and this view's leave handler repaints the
+-- combat widgets — which disable the button again. Live, clicking Find
+-- best set looped that to a C stack overflow. This section re-arms the
+-- search button with the client's behaviour (every Disable also fires
+-- OnLeave) and proves the click still lands exactly one deferred search.
+do
+  local btn = host.bestSetBtn
+  local rawDisable = btn.Disable
+  local disableCalls = 0
+  btn.Disable = function(self, ...)
+    disableCalls = disableCalls + 1
+    local out = rawDisable(self, ...)
+    C.FireScript(self, "OnLeave")
+    return out
+  end
+
+  nextSearchResult = { status = "proposal", swaps = { {
+    equipSlot = 12, slotWord = "finger",
+    bag = 0, slot = 1, link = R_CAND, name = "Ring 10", id = 9703,
+    wornLink = R_WEAK, wornName = "Cracked Band", wornId = 9702,
+  } }, gainText = "" }
+  local before = searchCalls
+  C.FireScript(btn, "OnClick")
+  check(BSV.State().busy == true, "10: the click still leaves the module busy")
+  eq(disableCalls, 1, "10: the busy paint disables the search button exactly once")
+  eq(#PENDING_TIMERS, 1, "10: exactly one deferred search is queued")
+  flushTimers()
+  eq(searchCalls, before + 1, "10: the deferred search runs exactly once")
+  eq(BSV.State().busy, false, "10: busy clears after the run")
+  check(btn:IsEnabled(), "10: the search button is enabled again")
+  btn.Disable = rawDisable
+end
+
 print(("best_set_view_spec: %d checks, %d failures"):format(checks, failed))
 if failed > 0 then os.exit(1) end
