@@ -932,6 +932,7 @@ local scanFrame = nil
 local pickerFrame = nil
 local runtimeFrame = nil
 
+local addonLoaded = false
 AU._runtime = false
 AU._deferredShow = false
 
@@ -950,6 +951,7 @@ local scan = {
   activeDetail = nil,
   pendingLoadIds = nil,
   morePending = false,
+  moreSeq = 0,
   checked = 0,
   total = 0,
   error = nil,
@@ -1446,6 +1448,7 @@ local function finishBrowseAndLoadFixed(gen)
   unregisterScanEvent("AUCTION_HOUSE_BROWSE_RESULTS_ADDED")
   unregisterScanEvent("AUCTION_HOUSE_BROWSE_FAILURE")
   scan.morePending = false
+  scan.moreSeq = scan.moreSeq + 1
 
   clearLastCache()
   scan.fixedPool = {}
@@ -1571,10 +1574,12 @@ local function handleBrowseProgress(gen)
     notifyListeners()
     if not scan.morePending then
       scan.morePending = true
+      scan.moreSeq = scan.moreSeq + 1
+      local mySeq = scan.moreSeq
       afterDelay(AU.QUERY_PACE_SEC, function()
-        if gen ~= scanGen or scan.phase ~= "browse" then return end
+        if gen ~= scanGen or scan.phase ~= "browse" or scan.moreSeq ~= mySeq then return end
         whenThrottleReady(gen, function()
-          if gen ~= scanGen or scan.phase ~= "browse" then return end
+          if gen ~= scanGen or scan.phase ~= "browse" or scan.moreSeq ~= mySeq then return end
           scan.morePending = false
           pcall(cah.RequestMoreBrowseResults)
         end)
@@ -1650,7 +1655,8 @@ startDetails = function(gen)
       keyStr = row.keyStr,
       itemID = row.itemID,
       equipLoc = row.equipLoc,
-      entry = row,
+      qty = row.qty,
+      link = row.link,
     }
   end
 
@@ -1699,7 +1705,7 @@ end
 local function processDetailRows(task, rows)
   local groups = AU.AggregateSearchListings(rows, AU.MAX_LINKS_PER_KEY)
   if task.kind == "buyout" then
-    local entry = task.entry
+    local entry = scan.upgradesByKey[task.keyStr]
     local bestGroup = nil
     local totalQty = 0
     if #groups > 0 then
@@ -1738,28 +1744,40 @@ local function processDetailRows(task, rows)
       totalQty = sumQty
     end
 
-    if bestGroup then
-      entry.buyout = bestGroup.buyout
-      entry.bid = bestGroup.bid
-      if totalQty > 0 then entry.qty = totalQty end
-      if not safeIsSecret(bestGroup.link) and type(bestGroup.link) == "string" and bestGroup.link ~= "" then
-        entry.link = bestGroup.link
-        local lnkName = linkItemName(bestGroup.link)
-        if lnkName and (not entry.name or entry.name:match("^Item #")) then
-          entry.name = lnkName
-        end
-      end
-      entry.price = entry.buyout or entry.bid or entry.minPrice
-    end
-    entry.priceChecked = true
-    lastCache.priceByKey[task.keyStr] = {
-      buyout = entry.buyout,
-      bid = entry.bid,
-      qty = entry.qty,
-      link = entry.link,
+    local priceRec = {
+      buyout = entry and entry.buyout or nil,
+      bid = entry and entry.bid or nil,
+      qty = (entry and entry.qty) or task.qty or 0,
+      link = (entry and entry.link) or task.link,
       priceChecked = true,
     }
-    table.sort(scan.upgrades, AU.CompareUpgradeRows)
+    if bestGroup then
+      priceRec.buyout = bestGroup.buyout
+      priceRec.bid = bestGroup.bid
+      if totalQty > 0 then priceRec.qty = totalQty end
+      if not safeIsSecret(bestGroup.link) and type(bestGroup.link) == "string" and bestGroup.link ~= "" then
+        priceRec.link = bestGroup.link
+      end
+    end
+    lastCache.priceByKey[task.keyStr] = priceRec
+
+    if type(entry) == "table" then
+      if bestGroup then
+        entry.buyout = priceRec.buyout
+        entry.bid = priceRec.bid
+        if priceRec.qty and priceRec.qty > 0 then entry.qty = priceRec.qty end
+        if type(priceRec.link) == "string" and priceRec.link ~= "" then
+          entry.link = priceRec.link
+          local lnkName = linkItemName(priceRec.link)
+          if lnkName and (not entry.name or entry.name:match("^Item #")) then
+            entry.name = lnkName
+          end
+        end
+        entry.price = entry.buyout or entry.bid or entry.minPrice
+      end
+      entry.priceChecked = true
+      table.sort(scan.upgrades, AU.CompareUpgradeRows)
+    end
   elseif task.kind == "suffix" then
     lastCache.resolvedSuffix[task.keyStr] = groups
     local bestEval, bestGroup = bestSuffixEvaluation(groups, task.itemID, task.equipLoc, scan.ctx)
@@ -1799,6 +1817,7 @@ local function onScanEvent(_, event, arg1)
   if event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
     if scan.phase ~= "browse" then return end
     scan.morePending = false
+    scan.moreSeq = scan.moreSeq + 1
     local cah = rawget(_G, "C_AuctionHouse")
     if type(cah) == "table" and type(cah.GetBrowseResults) == "function" then
       local ok, rows = pcall(cah.GetBrowseResults)
@@ -1811,6 +1830,7 @@ local function onScanEvent(_, event, arg1)
   if event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
     if scan.phase ~= "browse" then return end
     scan.morePending = false
+    scan.moreSeq = scan.moreSeq + 1
     if not safeIsSecret(arg1) and type(arg1) == "table" and #arg1 > 0 then
       absorbBrowseRows(arg1, false)
     else
@@ -1871,7 +1891,6 @@ local function onScanEvent(_, event, arg1)
 
     processDetailRows(task, rows)
     scan.checked = scan.checked + 1
-    notifyListeners()
 
     local nextIdx = detail.qIndex + 1
     if nextIdx > #scan.detailQueue then
@@ -1880,6 +1899,7 @@ local function onScanEvent(_, event, arg1)
       unregisterScannerEvents()
       notifyListeners()
     else
+      notifyListeners()
       afterDelay(AU.QUERY_PACE_SEC, function()
         runNextDetail(gen, nextIdx)
       end)
@@ -2269,7 +2289,9 @@ handleSettingsChanged = function(key, val)
       end
       notifyListeners()
     elseif val == true then
-      AU.EnableRuntime()
+      if addonLoaded then
+        AU.EnableRuntime()
+      end
       if type(AU.Panel) == "table" and type(AU.Panel.OnEnabled) == "function" then
         pcall(AU.Panel.OnEnabled)
       end
@@ -2287,9 +2309,23 @@ end
 AU._onSettingsChanged = handleSettingsChanged
 
 onOverrideSpecChanged = function()
-  if hasCachedResults() and scan.phase ~= "browse" then
+  if scan.phase == "browse" then
+    if not inCombat() and touchstoneReady() then
+      local newCtx = AU.BuildEvalContext(AU.GetOverrideSpec())
+      if type(newCtx) == "table" then
+        scan.ctx = newCtx
+      end
+    end
+    notifyListeners()
+  elseif hasCachedResults() then
     AU.RescoreCached()
   else
+    if AU.IsScanning() and not inCombat() and touchstoneReady() then
+      local newCtx = AU.BuildEvalContext(AU.GetOverrideSpec())
+      if type(newCtx) == "table" then
+        scan.ctx = newCtx
+      end
+    end
     notifyListeners()
   end
 end
@@ -2328,6 +2364,7 @@ local function onRuntimeEvent(_, event)
 end
 
 function AU.EnableRuntime()
+  addonLoaded = true
   if AU._runtime then return true end
   local cf = rawget(_G, "CreateFrame")
   if type(cf) ~= "function" then return false end
@@ -2417,6 +2454,7 @@ do
         pcall(boot.SetScript, boot, "OnEvent", function(_, event, arg1)
           local target = addonName or pkg.addonName or "MightiePack"
           if event == "ADDON_LOADED" and not safeIsSecret(arg1) and arg1 == target then
+            addonLoaded = true
             pcall(AU.EnableRuntime)
             if type(boot.UnregisterEvent) == "function" then
               pcall(boot.UnregisterEvent, boot, "ADDON_LOADED")
