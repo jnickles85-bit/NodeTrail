@@ -2287,7 +2287,6 @@ handleSettingsChanged = function(key, val)
       if type(AU.Panel) == "table" and type(AU.Panel.OnDisabled) == "function" then
         pcall(AU.Panel.OnDisabled)
       end
-      notifyListeners()
     elseif val == true then
       if addonLoaded then
         AU.EnableRuntime()
