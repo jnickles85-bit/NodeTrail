@@ -1293,9 +1293,12 @@ do
 
   -- W1-W5 through compareWeapon: Phase 1A modeled weapons (W1-W4) are judged
   -- by physicalAuthority; W5 (WeaponSkill) refuses and falls back to the ladder.
+  -- Re-baselined (SS cast-cadence divisor): the constant cast cadence shrinks the
+  -- instant channel, so W1 "Slow vs Old" reads physical DPS +20.8% (was +20.9%)
+  -- and the Phase 1B Ret 2H pin below reads +13.5% (was +13.7%); verdicts unchanged.
   local WANT = {
     { label = "W1 2H dps swap (Slow vs Old)",
-      hasAuth = true, v = "UPGRADE", r = "physical DPS +20.9%",
+      hasAuth = true, v = "UPGRADE", r = "physical DPS +20.8%",
       ctrlV = "UPGRADE", ctrlR = "decided by Weapon DPS [Arms]", ctrlArb = nil },
     { label = "W2 2H equal dps Str vs Crit",
       hasAuth = true, v = "UPGRADE", r = "physical DPS +3.6%",

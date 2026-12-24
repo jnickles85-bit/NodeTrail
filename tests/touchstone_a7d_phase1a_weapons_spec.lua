@@ -513,13 +513,18 @@ do
     "4a. L4 Arms Warrior higher WeaponDps -> UPGRADE (got " .. fmt(v4Hi, r4Hi) .. ")")
 
   -- 4a-bis. L36+ Fury Warrior (instantShare == 0.25): slower 1H beats faster 1H of equal DPS, and DW unlocks MH + OH.
+  -- Re-baselined (SS cast-cadence divisor): the instant channel is now priced at the
+  -- constant cast cadence (0.25 casts/s illustrative) instead of the worn weapon's
+  -- spin rate, so the speed-margin magnitude drops while direction and verdict stay.
+  -- Measured 2026-12-24: margin +1.901% (was +6.140% on the canonical probe; this
+  -- pair's own margin drops from above 2% to +1.901%), state still UPGRADE.
   local spFury = physSpec("WARRIOR", "fury", 60, "dungeon")
   local totFury = physTotals(60, 1100, 40, 1.8)
   local furyFast = makeSwordLines("Fast Fury 1H", "Main Hand", 58, 86, 1.8)
   local furySlow = makeSwordLines("Slow Fury 1H", "Main Hand", 83, 125, 2.6)
   local vFury, rFury, dFury = V.compareWeapon(furySlow, furyFast, true, spFury, true, nil, nil, totFury)
   check(vFury == "UPGRADE" and type(dFury) == "table" and type(dFury.physicalAuthority) == "table"
-      and dFury.physicalAuthority.margin > 0.02,
+      and dFury.physicalAuthority.margin > 0.018,
     "4a-bis. L60 Fury Warrior slower 2.6s 1H beats faster 1.8s of equal DPS (got " .. fmt(vFury, rFury) .. ")")
   local resFuryDW = BS.FindBestSet({
     spec = spFury, totals = totFury,
@@ -554,13 +559,17 @@ do
 
   -- 4c. L60 Combat Rogue (instantShare == 0.35, 1H norm 2.4): slower 2.6s 1H sword beats faster 1.8s 1H sword,
   -- and inherited 1H normalization widens the band compared to same-speed swap.
+  -- Re-baselined (SS cast-cadence divisor): the instant channel no longer divides by
+  -- the worn 1.8 s swing rate, so the margin shrinks (measured +2.804%, was above 4%)
+  -- while direction and UPGRADE stay. Band pin below is unchanged (speed swap still
+  -- widens the band vs same-speed).
   local spRog = physSpec("ROGUE", "combat", 60, "dungeon")
   local tot60 = physTotals(60, 1100, 40, 1.8)
   local rogFast = makeSwordLines("Fast Combat Sword", "Main Hand", 58, 86, 1.8)  -- 40.0 DPS
   local rogSlow = makeSwordLines("Slow Combat Sword", "Main Hand", 83, 125, 2.6) -- 40.0 DPS
   local vRog, rRog, dRog = V.compareWeapon(rogSlow, rogFast, true, spRog, true, nil, nil, tot60)
   check(vRog == "UPGRADE" and type(dRog) == "table" and type(dRog.physicalAuthority) == "table"
-      and dRog.physicalAuthority.margin > 0.04,
+      and dRog.physicalAuthority.margin > 0.025,
     "4c. L60 Combat Rogue slower 2.6s sword beats faster 1.8s of equal DPS (got " .. fmt(vRog, rRog) .. ")")
 
   local jRogSame = P.judge(
@@ -583,6 +592,9 @@ do
     "4c. Combat Rogue speed swap bandSource reflects instant/normalization uncertainty (got " .. tostring(jRogSpd.bandSource) .. ")")
 
   -- 4d. L20 vs L40 Enhancement Shaman: L20 speed-neutral (instantShare=0), L40 prefers slower 2H (instantShare=0.25).
+  -- Re-baselined (SS cast-cadence divisor): instant channel priced at the constant
+  -- cadence shrinks the L40 2H speed margin to +1.657% (was above 2%); direction and
+  -- UPGRADE stand (band 0.436%).
   local spEnh20 = physSpec("SHAMAN", "enhancement", 20, "leveling")
   local spEnh40 = physSpec("SHAMAN", "enhancement", 40, "dungeon")
   local _, _, detEnh20 = PA.decide(
@@ -597,7 +609,7 @@ do
   )
   check(type(detEnh20) == "table" and near(detEnh20.physicalAuthority.margin, 0, 1e-9),
     "4d. L20 Enhancement Shaman is speed-neutral (0% margin)")
-  check(tokEnh40 == "UPGRADE" and type(detEnh40) == "table" and detEnh40.physicalAuthority.margin > 0.02,
+  check(tokEnh40 == "UPGRADE" and type(detEnh40) == "table" and detEnh40.physicalAuthority.margin > 0.015,
     "4d. L40 Enhancement Shaman prefers slower 2H (got " .. tostring(tokEnh40) .. ")")
 
   -- 4e. Dominance on modeled melee: lower WeaponSpeed or lower WeaponDps blocks strict dominance (neither ignored).
