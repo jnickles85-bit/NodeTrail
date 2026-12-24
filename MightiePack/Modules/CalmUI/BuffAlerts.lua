@@ -14,7 +14,7 @@ BA.needsReloadOnDisable = false
 C.BuffAlerts = BA
 
 local MAX_PILLS = 6
-local PILL_W = 142
+local PILL_W = 148
 local PILL_H = 44
 local PILL_GAP = 8
 local ICON_SIZE = 28
@@ -949,7 +949,7 @@ local function showPillTooltip(btn)
   end
 
   local dr, dg, db = T.R("ledgerDim")
-  call(gt, "AddLine", "Shift-drag to move", dr, dg, db)
+  call(gt, "AddLine", "Right-drag to move", dr, dg, db)
   call(gt, "Show")
 end
 
@@ -960,8 +960,8 @@ local function createPill(bar, index)
   if type(btn) ~= "table" then return nil end
 
   call(btn, "SetSize", PILL_W, PILL_H)
-  call(btn, "RegisterForClicks", "LeftButtonUp")
-  call(btn, "RegisterForDrag", "LeftButton")
+  call(btn, "RegisterForClicks", "LeftButtonDown", "LeftButtonUp")
+  call(btn, "RegisterForDrag", "RightButton")
 
   local okBg, bg = call(btn, "CreateTexture", nil, "BACKGROUND")
   if okBg and type(bg) == "table" then
@@ -1044,9 +1044,7 @@ local function createPill(bar, index)
     if type(gt) == "table" then call(gt, "Hide") end
   end)
   call(btn, "SetScript", "OnDragStart", function()
-    local shiftFn = rawget(_G, "IsShiftKeyDown")
-    local shift = type(shiftFn) == "function" and shiftFn()
-    if shift and not inCombat() then
+    if not inCombat() then
       call(bar, "StartMoving")
     end
   end)
@@ -1056,7 +1054,8 @@ local function createPill(bar, index)
       savePosition(bar)
     end
   end)
-  call(btn, "SetScript", "PostClick", function(self)
+  call(btn, "SetScript", "PostClick", function(self, _, down)
+    if down then return end
     local item = self._item
     if type(item) == "table" and item.openBags and not inCombat() then
       local openFn = rawget(_G, "OpenAllBags")
@@ -1148,10 +1147,8 @@ function BA.Refresh()
           end
         end
         if btn._subLabel then
-          local hint = item.openBags and "Click for bags" or "Click to cast"
-          if type(item.missingNames) == "table" and #item.missingNames > 1 then
-            hint = #item.missingNames .. " missing · Click"
-          end
+          local hint = item.openBags and "Click for bags"
+            or (item.kind == "group" and "Click to buff" or "Click to cast")
           call(btn._subLabel, "SetText", hint)
           if type(C.Fonts) == "table" and type(C.Fonts.ApplyFontString) == "function" then
             pcall(C.Fonts.ApplyFontString, btn._subLabel, "ui", 10)

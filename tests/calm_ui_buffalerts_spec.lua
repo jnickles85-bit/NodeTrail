@@ -310,6 +310,10 @@ check(hasGate == true, "combatGate registered with [combat] hide; show state dri
 check(BA._bar ~= nil and BA._bar:IsShown() == true, "bar shown when buffs are missing out of combat")
 local firstBtn = BA._buttons and BA._buttons[1]
 check(firstBtn ~= nil and firstBtn._template == "SecureActionButtonTemplate", "pill uses SecureActionButtonTemplate")
+check(type(firstBtn._clicks) == "table" and firstBtn._clicks[1] == "LeftButtonDown" and firstBtn._clicks[2] == "LeftButtonUp",
+  "pill registers both LeftButtonDown and LeftButtonUp for ActionButtonUseKeyDown compatibility")
+check(type(firstBtn._drags) == "table" and firstBtn._drags[1] == "RightButton",
+  "pill uses RightButton drag so LeftButton clicks never conflict with drag threshold")
 check(firstBtn:GetAttribute("type") == "spell" and firstBtn:GetAttribute("spell") == "Power Word: Fortitude"
   and firstBtn:GetAttribute("unit") == "party1",
   "click-to-cast button wired to spell + first missing party unit")
