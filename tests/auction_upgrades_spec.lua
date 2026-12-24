@@ -84,6 +84,7 @@ end
 
 do
   local hookCalls = {}
+  local prevOnSettingsChanged = AU._onSettingsChanged
   AU._onSettingsChanged = function(on) hookCalls[#hookCalls + 1] = on end
   AU.SetEnabled(false)
   check(AU.Enabled() == false and MightiePackDB.auctionUpgrades.enabled == false,
@@ -96,7 +97,9 @@ do
     "A. SetEnabled(true) persists true")
   check(#hookCalls == 2 and hookCalls[2] == true,
     "A. SetEnabled(true) calls AU._onSettingsChanged(true)")
-  AU._onSettingsChanged = nil
+  check(AU._runtime == false,
+    "A. SetEnabled(true) before ADDON_LOADED does not arm runtime prematurely")
+  AU._onSettingsChanged = prevOnSettingsChanged
 end
 
 AU.SetAutoOpen(false)
@@ -712,10 +715,17 @@ do
   AU.SetScope("all")
   AU.SetIncludeRandom(true)
 
+  for i = #listenerLog, 1, -1 do listenerLog[i] = nil end
   AU.SetEnabled(false)
+  check(#listenerLog == 1 and listenerLog[1].phase == "idle" and listenerLog[1].found == 0
+    and type(listenerLog[1].text) == "string",
+    "H. OnChange deduplicates testListener (1 call on SetEnabled(false)) and passes status/results")
   local ok1, err1 = AU.StartScan()
   check(ok1 == false and err1 == "AH Upgrade Scanner is disabled." and AU.GetStatus().phase == "error",
     "H. StartScan fails closed when disabled")
+  check(#listenerLog == 2 and listenerLog[2].phase == "error"
+    and listenerLog[2].text == "AH Upgrade Scanner is disabled.",
+    "H. OnChange delivers error status once on pre-flight failure")
   AU.SetEnabled(true)
 
   InCombatLockdown = function() return true end
@@ -777,14 +787,15 @@ do
   check(q.sorts[1].sortOrder == 0 and q.sorts[1].reverseSort == false,
     "I. Browse query sorts by Price ascending")
 
-  -- Page 1 arrives (incomplete)
+  -- Page 1 arrives (incomplete), rapid second UPDATED before 0.15s timer fires must not double-request
   ahState.browseResults = {
     { itemKey = { itemID = 3003, itemLevel = 45, itemSuffix = 0 }, minPrice = 1000, totalQuantity = 1 },
   }
   fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
   check(ahState.moreRequests == 0, "I. RequestMoreBrowseResults is paced by 0.15s delay")
   flushTimers(function(d) return d == AU.QUERY_PACE_SEC end)
-  check(ahState.moreRequests == 1, "I. RequestMoreBrowseResults fires after 0.15s")
+  check(ahState.moreRequests == 1, "I. RequestMoreBrowseResults fires only once after 0.15s despite duplicate UPDATED")
 
   -- Page 2 arrives via ADDED and completes browse
   ahState.hasFullBrowse = true
@@ -1082,6 +1093,31 @@ do
   check(#resBack == 2 and resBack[2].itemID == 3001 and resBack[2].buyout == 4500
     and resBack[2].priceChecked == true,
     "K. Switching back restores 3001 with preserved cached buyout=4500 and priceChecked=true")
+
+  -- Switching spec mid-details does not mutate dropped row and still caches incoming price for 3001
+  resetAHMock()
+  AU.SetOverrideSpec(nil) -- Retribution: 3001 is UPGRADE
+  ahState.browseResults = {
+    { itemKey = { itemID = 3001, itemLevel = 62, itemSuffix = 0 }, minPrice = 5000, totalQuantity = 1 },
+  }
+  AU.StartScan()
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  check(AU.GetStatus().phase == "details" and #AU.GetResults() == 1,
+    "K. Mid-details spec switch setup: 3001 in details queue")
+  AU.SetOverrideSpec("prot") -- Protection: 3001 is NOT_UPGRADE -> dropped from upgrades
+  check(#AU.GetResults() == 0 and AU.GetStatus().phase == "details",
+    "K. Mid-details SetOverrideSpec('prot') drops 3001 while keeping details phase active")
+  ahState.searchResults["3001:62:0"] = {
+    { itemLink = candHelm, buyoutAmount = 3700, quantity = 2 },
+  }
+  fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 3001, itemLevel = 62, itemSuffix = 0 })
+  check(#AU.GetResults() == 0 and AU.GetStatus().phase == "done",
+    "K. Mid-details ITEM_SEARCH_RESULTS_UPDATED does not resurrect dropped 3001")
+  AU.SetOverrideSpec(nil) -- Back to Retribution: 3001 now has cached buyout=3700!
+  local resMidSwitch = AU.GetResults()
+  check(#resMidSwitch == 1 and resMidSwitch[1].buyout == 3700 and resMidSwitch[1].qty == 2
+    and resMidSwitch[1].priceChecked == true,
+    "K. Mid-details cached buyout (3700) is preserved when switching back to Retribution")
 
   ChestAdvisor._judgeQuestReward = savedJudge
   C_Item.GetItemIconByID = savedGetIcon
