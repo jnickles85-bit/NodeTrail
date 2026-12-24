@@ -168,7 +168,7 @@ Mirrors ForeverMyBis's proven Forever `16001` flow (`AH.lua:534-600`) with full 
 
 ### 5.6 Docked Side Panel UI (`Panel.lua`)
 Built lazily on first `AUCTION_HOUSE_SHOW` (never before `ADDON_LOADED`, never in combat) using `pkg.Theme`:
-- **Toggle Button (`MightiePackAHButton`):** Anchored `BOTTOMLEFT` to `AuctionHouseFrame` `TOPLEFT` `(0, 4)` *(builder call: placed at `(158, 4)` if `ForeverMyBis` button is detected or at `(0, 4)` otherwise so both addons can coexist cleanly while the user compares them!)*. Label: `"MightiePack: Find Upgrades"` (or `"MightiePack: Scanning..."`).
+- **Toggle Button (`MightiePackAHButton`):** Anchored `BOTTOMLEFT` to `AuctionHouseFrame` `TOPLEFT` `(0, 4)` (user confirmed ForeverMyBis won't need to run alongside it). Label: `"MightiePack: Find Upgrades"` (or `"MightiePack: Scanning..."`).
 - **Docked Panel (`MightiePackAHPanel`):** `316 × 540` `T.Panel` frame anchored `TOPLEFT` to `AuctionHouseFrame` `TOPRIGHT` at saved `dock` offset `{ x, y }`. Draggable via header; saves scale-adjusted offset on `OnDragStop`. Re-docks on `AuctionHouseFrame` `OnShow`; hides on `AUCTION_HOUSE_CLOSED` / `AuctionHouseFrame` `OnHide`.
 - **Strata management:** Follows `AuctionHouseFrame` strata + level (`+40`), steps back when other `UIPanel`s open (`hooksecurefunc("ShowUIPanel", ...)`), rises on click.
 - **Controls:**
