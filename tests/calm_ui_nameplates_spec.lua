@@ -114,6 +114,7 @@ end
 local env = {
   isFriend = false,
   canAttack = true,
+  isEnemy = true,
   reaction = 2,
   powerType = 1,
   powerMax = 0,
@@ -128,7 +129,13 @@ local env = {
 
 _G.UnitIsFriend = function() return env.isFriend end
 _G.UnitCanAttack = function() return env.canAttack end
-_G.UnitReaction = function() return env.reaction end
+_G.UnitIsEnemy = function() return env.isEnemy end
+_G.UnitReaction = function(u, other)
+  -- Pin exact WoW argument order: subject unit FIRST, "player" SECOND.
+  if u == "player" then return 2 end
+  if other == "player" then return env.reaction end
+  return nil
+end
 _G.UnitPowerType = function() return env.powerType end
 _G.UnitPowerMax = function() return env.powerMax end
 _G.UnitClassification = function() return env.classification end
@@ -272,9 +279,9 @@ local partyUF = makeMockPlate("party1").UnitFrame
 check(NP.ApplyUnitFrame(partyUF) == false, "ApplyUnitFrame ignores party1 unit frame")
 check(partyUF.healthBar._colorCalls == 0, "party1 healthBar untouched")
 
--- 8. Neutral (reaction == 4) mob paints warm honey-ochre while unpulled,
+-- 8. Neutral (reaction == 4 or UnitIsEnemy == false) mob paints calm honey-ochre while unpulled,
 -- then switches to active hostile/caster palette once pulled into combat!
-env.isFriend = false; env.canAttack = true; env.reaction = 4
+env.isFriend = false; env.canAttack = true; env.isEnemy = false; env.reaction = 4
 env.powerType = 1; env.powerMax = 0; env.classification = "normal"
 env.threat = nil; env.inGroup = false; env.hasPet = false
 env.inCombatUnit = false
@@ -284,7 +291,17 @@ local neur, neug, neub = T.R("plateNeutral")
 check(math.abs(neutralPlate.UnitFrame.healthBar._barR - neur) < 0.005
   and math.abs(neutralPlate.UnitFrame.healthBar._barG - neug) < 0.005
   and math.abs(neutralPlate.UnitFrame.healthBar._barB - neub) < 0.005,
-  "unpulled neutral mob (reaction 4) paints warm honey-ochre plateNeutral")
+  "unpulled neutral mob (UnitReaction(unit,'player') == 4) paints calm honey-ochre plateNeutral")
+
+-- Even if UnitReaction returns nil/secret inside an instance, UnitIsEnemy == false still catches neutral!
+env.reaction = makeSecret("number")
+env.isEnemy = false
+local neutralFallback = makeMockPlate("nameplate5")
+NP.ApplyPlate(neutralFallback, "nameplate5")
+check(math.abs(neutralFallback.UnitFrame.healthBar._barR - neur) < 0.005
+  and math.abs(neutralFallback.UnitFrame.healthBar._barG - neug) < 0.005,
+  "UnitIsEnemy('player', unit) == false fallback catches neutral mob when UnitReaction is secret")
+env.reaction = 4
 
 env.inCombatUnit = true
 NP.ApplyPlate(neutralPlate, "nameplate4")

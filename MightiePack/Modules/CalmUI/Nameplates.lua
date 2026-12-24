@@ -99,11 +99,25 @@ function NP.ClassifyUnit(unit)
     mobInCombat = true
   end
 
-  -- 0. Neutral reaction (UnitReaction == 4) stays calm ochre while unpulled;
-  -- once engaged in combat it joins the active hostile/caster/aggro palette.
-  local okR, reaction = safeCall("UnitReaction", "player", unit)
-  if okR and not isSecret(reaction) and reaction == 4 and not mobInCombat then
-    state.isNeutral = true
+  -- 0. Neutral reaction stays calm honey-ochre while unpulled; once engaged in
+  -- combat it joins the active hostile/caster/aggro palette.
+  -- Note: UnitReaction(unit, "player") measures the mob's reaction toward us (4 = neutral).
+  -- Also check UnitIsEnemy("player", unit) == false as a fallback for neutral dungeon mobs.
+  if not mobInCombat then
+    local isNeutralReaction = false
+    local okR, reaction = safeCall("UnitReaction", unit, "player")
+    if okR and not isSecret(reaction) and type(reaction) == "number" and reaction == 4 then
+      isNeutralReaction = true
+    end
+    if not isNeutralReaction then
+      local okE, isHostile = safeCall("UnitIsEnemy", "player", unit)
+      if okE and not isSecret(isHostile) and isHostile == false then
+        isNeutralReaction = true
+      end
+    end
+    if isNeutralReaction then
+      state.isNeutral = true
+    end
   end
 
   -- 1. Mana / Caster cue (non-secret UnitPowerType == 0, verified against UnitPowerMax if non-secret).

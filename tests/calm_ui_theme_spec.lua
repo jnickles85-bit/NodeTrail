@@ -25,7 +25,7 @@ end
 local expectedTokens = {
   plateNormal        = { 0.620, 0.278, 0.247 }, -- #9E473F
   plateNormalDark    = { 0.490, 0.200, 0.173 }, -- #7D332C
-  plateNeutral       = { 0.690, 0.565, 0.235 }, -- #B0903C
+  plateNeutral       = { 0.950, 0.820, 0.050 }, -- #F2D10D
   plateCaster        = { 0.294, 0.427, 0.620 }, -- #4B6D9E
   plateCasterDark    = { 0.216, 0.318, 0.471 }, -- #375178
   plateCasterEdge    = { 0.431, 0.549, 0.722 }, -- #6E8CB8
