@@ -1,0 +1,485 @@
+-- Calm UI — Missing Buff Alerts (out-of-combat) unit tests.
+
+local function loadChunk(path, ...)
+  local chunk, err = loadfile(path)
+  assert(chunk, "loadfile(" .. path .. "): " .. tostring(err))
+  return chunk(...)
+end
+
+local fakeui = dofile("tests/support/fakeui.lua")
+fakeui.install()
+
+-- Enhance fakeui frames with SecureActionButton/drag/attribute support for this spec.
+local origCreateFrame = _G.CreateFrame
+local createdFrames = {}
+_G.CreateFrame = function(ftype, name, parent, template)
+  local f = origCreateFrame(ftype, name, parent, template)
+  f._frameType = ftype
+  f._template = template
+  f._attrs = {}
+  f._shown = true
+  function f:SetAttribute(k, v) self._attrs[k] = v end
+  function f:GetAttribute(k) return self._attrs[k] end
+  function f:Show() self._shown = true end
+  function f:Hide() self._shown = false end
+  function f:IsShown() return self._shown == true end
+  function f:SetMovable(v) self._movable = v end
+  function f:SetClampedToScreen(v) self._clamped = v end
+  function f:RegisterForClicks(...) self._clicks = { ... } end
+  function f:RegisterForDrag(...) self._drags = { ... } end
+  function f:StartMoving() self._moving = true end
+  function f:StopMovingOrSizing() self._moving = false end
+  function f:GetPoint() return "TOP", _G.UIParent, "TOP", 12, -140 end
+  function f:ClearAllPoints() self._points = {} end
+  function f:SetPoint(...)
+    self._points = self._points or {}
+    self._points[#self._points + 1] = { ... }
+  end
+  function f:SetFrameStrata(s) self._strata = s end
+  function f:SetFrameLevel(l) self._level = l end
+  function f:SetBackdrop() end
+  function f:SetBackdropColor() end
+  function f:SetBackdropBorderColor() end
+  local origCreateTex = f.CreateTexture
+  function f:CreateTexture(...)
+    local tex = origCreateTex and origCreateTex(self, ...) or {}
+    function tex:SetColorTexture(r, g, b, a) self._color = { r, g, b, a } end
+    function tex:Show() self._shown = true end
+    function tex:Hide() self._shown = false end
+    return tex
+  end
+  createdFrames[#createdFrames + 1] = f
+  return f
+end
+
+local stateDrivers = {}
+_G.RegisterStateDriver = function(frame, state, values)
+  stateDrivers[#stateDrivers + 1] = { frame = frame, state = state, values = values }
+end
+_G.UnregisterStateDriver = function(frame, state)
+  for i = #stateDrivers, 1, -1 do
+    if stateDrivers[i].frame == frame and stateDrivers[i].state == state then
+      table.remove(stateDrivers, i)
+    end
+  end
+end
+
+_G.MightiePackDB = nil
+_G.SlashCmdList = {}
+
+-- Default mock world state (open world, out of combat, alive, not on taxi).
+local state = {
+  inCombat = false,
+  encounter = false,
+  resting = false,
+  inInstance = false,
+  dead = false,
+  taxi = false,
+  classTok = "PRIEST",
+  isTank = false,
+  inGroup = false,
+  inRaid = false,
+  groupUnits = {},
+  spellbook = {},
+  auras = {},
+  auraThrow = false,
+  weapons = { mh = false, oh = false, mhItem = nil, ohItem = nil, ohWeapon = false },
+  bags = {},
+}
+
+local function makeSecret(kind)
+  return setmetatable({ _secretKind = kind }, {
+    __tostring = function() error("secret") end,
+  })
+end
+_G.issecretvalue = function(v)
+  return type(v) == "table" and rawget(v, "_secretKind") ~= nil
+end
+
+_G.InCombatLockdown = function() return state.inCombat end
+_G.IsEncounterInProgress = function() return state.encounter end
+_G.UnitAffectingCombat = function(u)
+  if u == "player" then return state.inCombat end
+  local info = state.groupUnits[u]
+  return info and info.inCombat == true or false
+end
+_G.IsResting = function() return state.resting end
+_G.IsInInstance = function() return state.inInstance, state.inInstance and "party" or "none" end
+_G.UnitIsDeadOrGhost = function(u)
+  if u == "player" then return state.dead end
+  local info = state.groupUnits[u]
+  return info and info.dead == true or false
+end
+_G.UnitOnTaxi = function() return state.taxi end
+_G.UnitClass = function(u)
+  if u == "player" then return state.classTok, state.classTok end
+  local info = state.groupUnits[u]
+  return info and info.class or "WARRIOR", info and info.class or "WARRIOR"
+end
+_G.UnitExists = function(u)
+  if u == "player" then return true end
+  return state.groupUnits[u] ~= nil
+end
+_G.UnitIsConnected = function(u)
+  if u == "player" then return true end
+  local info = state.groupUnits[u]
+  return info and info.connected ~= false or false
+end
+_G.UnitIsVisible = function(u)
+  if u == "player" then return true end
+  local info = state.groupUnits[u]
+  return info and info.visible ~= false or false
+end
+_G.UnitName = function(u)
+  if u == "player" then return "PlayerMe" end
+  local info = state.groupUnits[u]
+  return info and info.name or u
+end
+_G.UnitPowerType = function(u)
+  if u == "player" then return 0, "MANA" end
+  local info = state.groupUnits[u]
+  return info and info.powerType or 0
+end
+_G.UnitPowerMax = function(u)
+  if u == "player" then return 1000 end
+  local info = state.groupUnits[u]
+  if info and info.powerMax ~= nil then return info.powerMax end
+  return (info and info.powerType == 0 or info == nil) and 1000 or 0
+end
+_G.IsInGroup = function() return state.inGroup end
+_G.IsInRaid = function() return state.inRaid end
+_G.GetNumGroupMembers = function()
+  local n = 1
+  for _ in pairs(state.groupUnits) do n = n + 1 end
+  return n
+end
+_G.GetNumSubgroupMembers = function()
+  local n = 0
+  for k in pairs(state.groupUnits) do
+    if k:match("^party") then n = n + 1 end
+  end
+  return n
+end
+_G.Enum = {
+  SpellBookSpellBank = { Player = 0 },
+  SpellBookItemType = { Spell = 1, FutureSpell = 2 },
+}
+_G.C_SpellBook = {
+  GetNumSpellBookSkillLines = function() return 1 end,
+  GetSpellBookSkillLineInfo = function()
+    return { itemIndexOffset = 0, numSpellBookItems = #state.spellbook, isGuild = false, offSpecID = nil }
+  end,
+  GetSpellBookItemInfo = function(slot)
+    local sp = state.spellbook[slot]
+    if not sp then return nil end
+    return { itemType = sp.future and 2 or 1, spellID = sp.id or slot, iconID = sp.icon or 135987, name = sp.name }
+  end,
+  GetSpellBookItemName = function(slot)
+    local sp = state.spellbook[slot]
+    return sp and sp.name or nil
+  end,
+  GetSpellBookItemTexture = function(slot)
+    local sp = state.spellbook[slot]
+    return sp and (sp.icon or 135987) or nil
+  end,
+}
+_G.C_Spell = {
+  GetSpellInfo = function(idOrName)
+    for _, sp in ipairs(state.spellbook) do
+      if sp.id == idOrName or sp.name == idOrName then
+        return { name = sp.name, iconID = sp.icon or 135987, spellID = sp.id }
+      end
+    end
+    return nil
+  end,
+}
+_G.C_UnitAuras = {
+  GetBuffDataByIndex = function(unit, idx)
+    if state.auraThrow then
+      error("Auras cannot be accessed when secret")
+    end
+    local list = state.auras[unit]
+    if not list or not list[idx] then return nil end
+    return { name = list[idx], sourceUnit = "player" }
+  end,
+}
+_G.GetWeaponEnchantInfo = function()
+  return state.weapons.mh, 600000, 10, 1, state.weapons.oh, 600000, 10, 1
+end
+_G.GetInventoryItemID = function(_, slot)
+  if slot == 16 then return state.weapons.mhItem end
+  if slot == 17 then return state.weapons.ohItem end
+  return nil
+end
+_G.OffhandHasWeapon = function() return state.weapons.ohWeapon == true end
+_G.NUM_BAG_SLOTS = 4
+_G.C_Container = {
+  GetContainerNumSlots = function(bag)
+    local b = state.bags[bag]
+    return b and #b or 0
+  end,
+  GetContainerItemInfo = function(bag, slot)
+    local b = state.bags[bag]
+    return b and b[slot] or nil
+  end,
+}
+_G.GetItemInfo = function(idOrName)
+  for _, b in pairs(state.bags) do
+    for _, item in ipairs(b) do
+      if item.itemID == idOrName or item.itemName == idOrName then
+        return item.itemName, nil, 1, 1, 1, "Consumable", "Poison", 20, "", item.iconFileID
+      end
+    end
+  end
+  return nil
+end
+
+local pkg = {}
+loadChunk("MightiePack/ErrorHandler.lua", "MightiePack", pkg)
+loadChunk("MightiePack/Core.lua", "MightiePack", pkg)
+loadChunk("MightiePack/Modules.lua", "MightiePack", pkg)
+loadChunk("MightiePack/Theme.lua", "MightiePack", pkg)
+loadChunk("MightiePack/Modules/CalmUI/Core.lua", "MightiePack", pkg)
+loadChunk("MightiePack/Modules/CalmUI/Fonts.lua", "MightiePack", pkg)
+loadChunk("MightiePack/Modules/CalmUI/BuffAlerts.lua", "MightiePack", pkg)
+
+local fails = 0
+local function check(cond, msg)
+  if not cond then
+    io.stderr:write("FAIL: " .. msg .. "\n")
+    fails = fails + 1
+  end
+end
+
+local C = pkg.CalmUI
+local BA = C.BuffAlerts
+check(type(BA) == "table", "pkg.CalmUI.BuffAlerts exported")
+check(C.SUB_DEFAULTS.buffAlerts == true, "buffAlerts defaults ON when CalmUI is opted into")
+check(BA.needsReloadOnDisable == false, "buffAlerts disables cleanly without reload")
+
+-- Enable CalmUI so BuffAlerts runs.
+pkg.SetModuleEnabled("CalmUI", true)
+C.EnableAll()
+
+-- 1. Quiet zone / combat / dead / taxi rules.
+state.inCombat = false; state.resting = false; state.inInstance = false; state.dead = false; state.taxi = false
+check(BA.IsQuietNow() == false, "active in open world out of combat")
+
+state.inCombat = true
+check(BA.IsQuietNow() == true, "quiet during combat")
+state.inCombat = false
+
+state.resting = true; state.inInstance = false
+check(BA.IsQuietNow() == true, "quiet in rested city/inn outside instance")
+
+state.resting = true; state.inInstance = true
+check(BA.IsQuietNow() == false, "active inside dungeon/raid even if rested flag is set")
+state.resting = false; state.inInstance = false
+
+state.dead = true
+check(BA.IsQuietNow() == true, "quiet while dead or ghost")
+state.dead = false
+
+state.taxi = true
+check(BA.IsQuietNow() == true, "quiet while on a flight path")
+state.taxi = false
+
+-- 2. Priest: Fortitude (group) + Inner Fire (self) + Divine Spirit (mana-only).
+state.classTok = "PRIEST"
+state.spellbook = {
+  { id = 1243, name = "Power Word: Fortitude", icon = 135987 },
+  { id = 588, name = "Inner Fire", icon = 135926 },
+  { id = 14752, name = "Divine Spirit", icon = 135898 },
+  { id = 99999, name = "Shadowform", icon = 136200, future = true }, -- unlearned future spell must be skipped
+}
+state.inGroup = true
+state.groupUnits = {
+  party1 = { name = "TankGuy", class = "WARRIOR", powerType = 1, powerMax = 100, visible = true, connected = true },
+  party2 = { name = "MagePal", class = "MAGE", powerType = 0, powerMax = 2000, visible = true, connected = true },
+  party3 = { name = "FarAway", class = "MAGE", powerType = 0, powerMax = 2000, visible = false, connected = true },
+  party4 = { name = "DeadDude", class = "PRIEST", powerType = 0, powerMax = 2000, visible = true, dead = true },
+}
+state.auras = {
+  player = { "Prayer of Fortitude", "Inner Fire", "Divine Spirit" },
+  party1 = {}, -- missing Fortitude; NOT mana user so must NOT need Divine Spirit
+  party2 = { "Power Word: Fortitude" }, -- has Fortitude; missing Divine Spirit
+}
+BA.ScanSpellbook()
+local missing = BA.ComputeMissing()
+local byKey = {}
+for _, m in ipairs(missing) do byKey[m.key] = m end
+
+check(byKey["PRIEST_SHADOWFORM"] == nil, "FutureSpell in spellbook is ignored")
+check(byKey["PRIEST_INNER_FIRE"] == nil, "Inner Fire satisfied when present on player")
+check(byKey["PRIEST_FORTITUDE"] ~= nil and byKey["PRIEST_FORTITUDE"].count == 1
+  and byKey["PRIEST_FORTITUDE"].targetUnit == "party1",
+  "Fortitude flags only visible alive party1 (skips FarAway and DeadDude; Prayer satisfies player)")
+check(byKey["PRIEST_SPIRIT"] ~= nil and byKey["PRIEST_SPIRIT"].count == 1
+  and byKey["PRIEST_SPIRIT"].targetUnit == "party2",
+  "Divine Spirit skips Warrior (rage) and flags only mana-using party2")
+
+-- 3. Secure button rendering + RegisterStateDriver combat gate.
+BA.Refresh()
+local hasGate = false
+for _, sd in ipairs(stateDrivers) do
+  if sd.state == "visibility" and sd.values == "[combat] hide; show" then
+    hasGate = true
+  end
+end
+check(hasGate == true, "combatGate registered with [combat] hide; show state driver")
+check(BA._bar ~= nil and BA._bar:IsShown() == true, "bar shown when buffs are missing out of combat")
+local firstBtn = BA._buttons and BA._buttons[1]
+check(firstBtn ~= nil and firstBtn._template == "SecureActionButtonTemplate", "pill uses SecureActionButtonTemplate")
+check(type(firstBtn._clicks) == "table" and firstBtn._clicks[1] == "LeftButtonDown" and firstBtn._clicks[2] == "LeftButtonUp",
+  "pill registers both LeftButtonDown and LeftButtonUp for ActionButtonUseKeyDown compatibility")
+check(type(firstBtn._drags) == "table" and firstBtn._drags[1] == "RightButton",
+  "pill uses RightButton drag so LeftButton clicks never conflict with drag threshold")
+check(firstBtn:GetAttribute("type") == "spell" and firstBtn:GetAttribute("spell") == "Power Word: Fortitude"
+  and firstBtn:GetAttribute("unit") == "party1",
+  "click-to-cast button wired to spell + first missing party unit")
+local bgc = firstBtn._bg and firstBtn._bg._color
+check(type(bgc) == "table" and bgc[1] < 0.25 and bgc[1] > bgc[3],
+  "pill backdrop paints Smoked Walnut (dark warm wood, not white fallback)")
+local oc = firstBtn._outerEdges and firstBtn._outerEdges[1] and firstBtn._outerEdges[1]._color
+check(type(oc) == "table" and oc[1] > 0.7 and oc[2] > 0.5 and oc[3] < 0.5,
+  "pill outer border paints craft gold (not white fallback)")
+local ic = firstBtn._innerEdges and firstBtn._innerEdges[1] and firstBtn._innerEdges[1]._color
+check(type(ic) == "table" and ic[1] > 0.35 and ic[1] < 0.65 and ic[1] > ic[3],
+  "pill inner border paints craft goldDim (Double Gold)")
+
+-- 4. Paladin: Righteous Fury is Tank-only; Aura & Blessing remember last cast.
+state.classTok = "PALADIN"
+state.inGroup = false
+state.groupUnits = {}
+state.spellbook = {
+  { id = 25780, name = "Righteous Fury", icon = 135962 },
+  { id = 465, name = "Devotion Aura", icon = 135893 },
+  { id = 7294, name = "Retribution Aura", icon = 135873 },
+  { id = 19740, name = "Blessing of Might", icon = 135906 },
+  { id = 20217, name = "Blessing of Kings", icon = 135995 },
+}
+state.auras = { player = {} }
+C.IsTankRole = function() return false end
+BA.ScanSpellbook()
+missing = BA.ComputeMissing()
+byKey = {}
+for _, m in ipairs(missing) do byKey[m.key] = m end
+check(byKey["PALADIN_RF"] == nil, "Righteous Fury skipped when not tank role")
+check(byKey["PALADIN_AURA"] ~= nil and byKey["PALADIN_AURA"].castSpell == "Devotion Aura",
+  "Paladin Aura defaults to Devotion Aura before any cast remembered")
+check(byKey["PALADIN_BLESSING"] ~= nil and byKey["PALADIN_BLESSING"].castSpell == "Blessing of Kings",
+  "Paladin Blessing defaults to highest-priority known (Kings) before cast remembered")
+
+-- Record casts and flip to Tank role.
+C.IsTankRole = function() return true end
+BA.RecordCast("Retribution Aura")
+BA.RecordCast("Blessing of Might")
+missing = BA.ComputeMissing()
+byKey = {}
+for _, m in ipairs(missing) do byKey[m.key] = m end
+check(byKey["PALADIN_RF"] ~= nil and byKey["PALADIN_RF"].castSpell == "Righteous Fury",
+  "Righteous Fury alerts when IsTankRole() is true")
+check(byKey["PALADIN_AURA"] ~= nil and byKey["PALADIN_AURA"].castSpell == "Retribution Aura",
+  "Paladin Aura remembers last-cast Retribution Aura")
+check(byKey["PALADIN_BLESSING"] ~= nil and byKey["PALADIN_BLESSING"].castSpell == "Blessing of Might",
+  "Paladin Blessing remembers last-cast Blessing of Might")
+
+-- Any Blessing / Aura satisfies the family.
+state.auras = { player = { "Righteous Fury", "Devotion Aura", "Greater Blessing of Wisdom" } }
+missing = BA.ComputeMissing()
+check(#missing == 0, "Paladin fully buffed returns 0 missing items")
+
+-- 5. Rogue: MH & OH weapon poisons only when weapon equipped AND poison in bags.
+state.classTok = "ROGUE"
+state.spellbook = {}
+state.auras = { player = {} }
+state.weapons = { mh = false, oh = false, mhItem = 1234, ohItem = 5678, ohWeapon = true }
+state.bags = {}
+BA.ScanSpellbook()
+missing = BA.ComputeMissing()
+check(#missing == 0, "Rogue with no poisons in bags gets no false poison nag")
+
+state.bags = {
+  [0] = { { itemID = 6947, itemName = "Instant Poison", iconFileID = 132273 } },
+}
+missing = BA.ComputeMissing()
+byKey = {}
+for _, m in ipairs(missing) do byKey[m.key] = m end
+check(byKey["ROGUE_POISON_MH"] ~= nil and byKey["ROGUE_POISON_OH"] ~= nil,
+  "Rogue with MH+OH weapons and poison in bags gets both MH and OH reminders")
+
+state.weapons.mh = true
+state.weapons.ohWeapon = false
+missing = BA.ComputeMissing()
+check(#missing == 0, "Rogue with MH poisoned and no OH weapon has 0 missing alerts")
+
+-- 6. Shaman: MH Weapon Imbue remembers last cast + Lightning Shield.
+state.classTok = "SHAMAN"
+state.spellbook = {
+  { id = 8232, name = "Windfury Weapon", icon = 136114 },
+  { id = 8024, name = "Flametongue Weapon", icon = 135814 },
+  { id = 324, name = "Lightning Shield", icon = 136051 },
+}
+state.weapons = { mh = false, mhItem = 4321, ohWeapon = false }
+state.auras = { player = {} }
+BA.ScanSpellbook()
+BA.RecordCast("Flametongue Weapon")
+missing = BA.ComputeMissing()
+byKey = {}
+for _, m in ipairs(missing) do byKey[m.key] = m end
+check(byKey["SHAMAN_IMBUE"] ~= nil and byKey["SHAMAN_IMBUE"].castSpell == "Flametongue Weapon",
+  "Shaman MH imbue uses remembered Flametongue Weapon")
+check(byKey["SHAMAN_SHIELD"] ~= nil and byKey["SHAMAN_SHIELD"].castSpell == "Lightning Shield",
+  "Shaman Lightning Shield alerts when missing")
+
+-- 7. Boss pull / secret aura fail-closed safety (zero false missing-buff flashes).
+state.classTok = "PRIEST"
+state.inGroup = true
+state.spellbook = {
+  { id = 1243, name = "Power Word: Fortitude", icon = 135987 },
+  { id = 588, name = "Inner Fire", icon = 135926 },
+}
+state.groupUnits = {
+  party1 = { name = "TankPulling", class = "WARRIOR", powerType = 1, powerMax = 100, visible = true, connected = true, inCombat = true },
+}
+state.auras = { player = { "Power Word: Fortitude", "Inner Fire" }, party1 = {} }
+BA.ScanSpellbook()
+missing = BA.ComputeMissing()
+check(#missing == 0, "party member already in combat (pulling boss) is skipped cleanly")
+
+-- Secret aura name or throwing GetBuffDataByIndex fails CLOSED (never false-alerts).
+state.groupUnits = {}
+state.inGroup = false
+state.auras = { player = { makeSecret("string") } }
+missing = BA.ComputeMissing()
+check(#missing == 0, "secret aura.name on boss pull fails closed with 0 false alerts")
+
+state.auras = { player = {} }
+state.auraThrow = true
+missing = BA.ComputeMissing()
+check(#missing == 0, "throwing C_UnitAuras.GetBuffDataByIndex fails closed with 0 false alerts")
+state.auraThrow = false
+
+state.encounter = true
+check(BA.IsQuietNow() == true, "quiet during active boss encounter (IsEncounterInProgress)")
+state.encounter = false
+
+-- 8. Disable hides bar cleanly and ResetPosition restores default point.
+state.classTok = "SHAMAN"
+state.spellbook = { { id = 324, name = "Lightning Shield", icon = 136051 } }
+state.auras = { player = {} }
+BA.ScanSpellbook()
+BA.Refresh()
+check(BA._bar:IsShown() == true, "bar visible before disable")
+C.SetSubEnabled("buffAlerts", false)
+check(BA._bar:IsShown() == false, "bar hidden immediately when buffAlerts sub-toggle disabled")
+
+BA.ResetPosition()
+local cfg = C.GetConfig()
+check(cfg.buffAlerts.pos == nil, "ResetPosition clears saved custom position")
+
+if fails > 0 then
+  io.stderr:write(string.format("calm_ui_buffalerts_spec: %d failure(s)\n", fails))
+  os.exit(1)
+end
+print("calm_ui_buffalerts_spec: ok")

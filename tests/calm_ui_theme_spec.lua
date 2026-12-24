@@ -25,9 +25,10 @@ end
 local expectedTokens = {
   plateNormal        = { 0.620, 0.278, 0.247 }, -- #9E473F
   plateNormalDark    = { 0.490, 0.200, 0.173 }, -- #7D332C
-  plateCaster        = { 0.294, 0.427, 0.620 }, -- #4B6D9E
-  plateCasterDark    = { 0.216, 0.318, 0.471 }, -- #375178
-  plateCasterEdge    = { 0.431, 0.549, 0.722 }, -- #6E8CB8
+  plateNeutral       = { 0.950, 0.820, 0.050 }, -- #F2D10D
+  plateCaster        = { 0.220, 0.596, 1.000 }, -- #3898FF
+  plateCasterDark    = { 0.141, 0.420, 0.722 }, -- #246BB8
+  plateCasterEdge    = { 0.431, 0.757, 1.000 }, -- #6EC1FF
   plateEliteEdge     = { 0.855, 0.690, 0.365 }, -- #DAB05D (gold)
   plateAggro         = { 0.937, 0.267, 0.267 }, -- #EF4444
   plateAggroPulse    = { 0.988, 0.647, 0.647 }, -- #FCA5A5

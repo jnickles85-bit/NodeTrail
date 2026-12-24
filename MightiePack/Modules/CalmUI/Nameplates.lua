@@ -22,6 +22,9 @@ local NP = {}
 C.Nameplates = NP
 
 local CHROME = setmetatable({}, { __mode = "k" })
+local CHROME_BY_HB = setmetatable({}, { __mode = "k" })
+local HOOKED_HB = setmetatable({}, { __mode = "k" })
+local PAINTING_HB = false
 
 NP._hooked = false
 NP._eventFrame = nil
@@ -83,6 +86,7 @@ end
 function NP.ClassifyUnit(unit)
   local state = {
     isEnemy = false,
+    isNeutral = false,
     isCaster = false,
     isElite = false,
     isAggroAlert = false,
@@ -91,6 +95,33 @@ function NP.ClassifyUnit(unit)
     return state
   end
   state.isEnemy = true
+
+  local mobInCombat = false
+  local okUac, uacVal = safeCall("UnitAffectingCombat", unit)
+  if okUac and not isSecret(uacVal) and uacVal then
+    mobInCombat = true
+  end
+
+  -- 0. Neutral reaction stays calm honey-ochre while unpulled; once engaged in
+  -- combat it joins the active hostile/caster/aggro palette.
+  -- Note: UnitReaction(unit, "player") measures the mob's reaction toward us (4 = neutral).
+  -- Also check UnitIsEnemy("player", unit) == false as a fallback for neutral dungeon mobs.
+  if not mobInCombat then
+    local isNeutralReaction = false
+    local okR, reaction = safeCall("UnitReaction", unit, "player")
+    if okR and not isSecret(reaction) and type(reaction) == "number" and reaction == 4 then
+      isNeutralReaction = true
+    end
+    if not isNeutralReaction then
+      local okE, isHostile = safeCall("UnitIsEnemy", "player", unit)
+      if okE and not isSecret(isHostile) and isHostile == false then
+        isNeutralReaction = true
+      end
+    end
+    if isNeutralReaction then
+      state.isNeutral = true
+    end
+  end
 
   -- 1. Mana / Caster cue (non-secret UnitPowerType == 0, verified against UnitPowerMax if non-secret).
   local okP, pType = safeCall("UnitPowerType", unit)
@@ -115,12 +146,6 @@ function NP.ClassifyUnit(unit)
     if okT and not isSecret(threat) then
       local isTank = type(C.IsTankRole) == "function" and C.IsTankRole() == true
       if isTank then
-        local uacFn = rawget(_G, "UnitAffectingCombat")
-        local mobInCombat = false
-        if type(uacFn) == "function" then
-          local okU, v = pcall(uacFn, unit)
-          if okU and not isSecret(v) and v then mobInCombat = true end
-        end
         if mobInCombat and (threat == nil or (type(threat) == "number" and threat < 2)) then
           state.isAggroAlert = true
         end
@@ -236,6 +261,7 @@ local function hideChrome(uf)
   if type(uf) ~= "table" then return end
   local chrome = CHROME[uf]
   if type(chrome) == "table" then
+    chrome._barColor = nil
     if chrome._border and type(chrome._border.Hide) == "function" then
       pcall(chrome._border.Hide, chrome._border)
     end
@@ -248,6 +274,24 @@ local function hideChrome(uf)
     if chrome._aggroTag and type(chrome._aggroTag.Hide) == "function" then
       pcall(chrome._aggroTag.Hide, chrome._aggroTag)
     end
+  end
+end
+
+local function ensureBarColorHook(hb)
+  if type(hb) ~= "table" or HOOKED_HB[hb] then return end
+  local hsf = rawget(_G, "hooksecurefunc")
+  if type(hsf) == "function" and type(hb.SetStatusBarColor) == "function" then
+    HOOKED_HB[hb] = true
+    pcall(hsf, hb, "SetStatusBarColor", function(self)
+      if PAINTING_HB or not C.IsSubEnabled("nameplates") then return end
+      local chrome = CHROME_BY_HB[self]
+      local col = chrome and chrome._barColor
+      if type(col) == "table" then
+        PAINTING_HB = true
+        pcall(self.SetStatusBarColor, self, col[1], col[2], col[3])
+        PAINTING_HB = false
+      end
+    end)
   end
 end
 
@@ -298,6 +342,8 @@ local function ensureChrome(plate, uf, hb)
   end
 
   CHROME[uf] = chrome
+  CHROME_BY_HB[hb] = chrome
+  ensureBarColorHook(hb)
   return chrome
 end
 
@@ -381,11 +427,14 @@ function NP.ApplyUnitFrame(uf, unitOverride, plate)
   local chrome = ensureChrome(plate, uf, hb)
 
   -- Pick live StatusBar fill colour & outer border colour by priority:
-  -- Aggro Alert > Mana Caster > Normal Melee (Elite upgrades border to antique gold when calm).
+  -- Aggro Alert > Unpulled Neutral > Mana Caster > Normal Melee (Elite upgrades border to antique gold when calm).
   local barToken, borderToken = "plateNormal", "goldDim"
   if state.isAggroAlert then
     barToken = "plateAggro"
     borderToken = "plateAggro"
+  elseif state.isNeutral then
+    barToken = "plateNeutral"
+    borderToken = state.isElite and "plateEliteEdge" or "goldDim"
   elseif state.isCaster then
     barToken = "plateCaster"
     borderToken = state.isElite and "plateEliteEdge" or "plateCasterEdge"
@@ -393,10 +442,16 @@ function NP.ApplyUnitFrame(uf, unitOverride, plate)
     borderToken = "plateEliteEdge"
   end
 
-  -- Paint the LIVE StatusBar fill directly (never touches Blizzard's internal r/g/b cache).
+  -- Paint the LIVE StatusBar fill directly and cache desired RGB in private CHROME
+  -- so Blizzard's same-tick SetStatusBarColor repaints never strobe back to stock red.
+  local r, g, b = T.R(barToken)
+  CHROME_BY_HB[hb] = chrome
+  ensureBarColorHook(hb)
+  chrome._barColor = { r, g, b }
   if type(hb.SetStatusBarColor) == "function" then
-    local r, g, b = T.R(barToken)
+    PAINTING_HB = true
     pcall(hb.SetStatusBarColor, hb, r, g, b)
+    PAINTING_HB = false
   end
 
   if chrome._border then
@@ -484,6 +539,7 @@ local function ensureHooks()
         "NAME_PLATE_UNIT_REMOVED",
         "UNIT_HEALTH",
         "UNIT_FACTION",
+        "UNIT_FLAGS",
         "UNIT_THREAT_LIST_UPDATE",
         "UNIT_THREAT_SITUATION_UPDATE",
         "UNIT_POWER_UPDATE",

@@ -75,9 +75,16 @@ end
 _G.CreateFrame = function(_, _, parent) return makeFrame(parent) end
 
 local hookedUpdateHealthColor = nil
-_G.hooksecurefunc = function(fnName, cb)
-  if fnName == "CompactUnitFrame_UpdateHealthColor" then
-    hookedUpdateHealthColor = cb
+_G.hooksecurefunc = function(a, b, c)
+  if a == "CompactUnitFrame_UpdateHealthColor" then
+    hookedUpdateHealthColor = b
+  elseif type(a) == "table" and type(b) == "string" and type(c) == "function" then
+    local orig = a[b]
+    a[b] = function(...)
+      local res = orig and orig(...)
+      c(...)
+      return res
+    end
   end
 end
 _G.CompactUnitFrame_UpdateHealthColor = function() end
@@ -114,6 +121,8 @@ end
 local env = {
   isFriend = false,
   canAttack = true,
+  isEnemy = true,
+  reaction = 2,
   powerType = 1,
   powerMax = 0,
   classification = "normal",
@@ -127,6 +136,13 @@ local env = {
 
 _G.UnitIsFriend = function() return env.isFriend end
 _G.UnitCanAttack = function() return env.canAttack end
+_G.UnitIsEnemy = function() return env.isEnemy end
+_G.UnitReaction = function(u, other)
+  -- Pin exact WoW argument order: subject unit FIRST, "player" SECOND.
+  if u == "player" then return 2 end
+  if other == "player" then return env.reaction end
+  return nil
+end
 _G.UnitPowerType = function() return env.powerType end
 _G.UnitPowerMax = function() return env.powerMax end
 _G.UnitClassification = function() return env.classification end
@@ -207,11 +223,22 @@ check(math.abs(casterPlate.UnitFrame.healthBar._barR - cr) < 0.005
 local casterChrome = NP.GetChrome(casterPlate.UnitFrame)
 check(casterChrome and casterChrome._manaTag._shown == true, "mana caster shows MANA badge outside bar")
 
--- Review #1: Recycled enemy plate reused for a friendly town unit MUST hide enemy chrome & badges!
+-- Anti-flicker: if Blizzard repaints the caster's healthBar stock red (1, 0, 0) on the same tick,
+-- the post-hook immediately restores plateCaster blue with zero red strobe!
+casterPlate.UnitFrame.healthBar:SetStatusBarColor(1, 0, 0)
+check(math.abs(casterPlate.UnitFrame.healthBar._barR - cr) < 0.005
+  and math.abs(casterPlate.UnitFrame.healthBar._barB - cb2) < 0.005,
+  "Blizzard stock-red repaint immediately snaps back to plateCaster blue (zero red/blue flicker)")
+
+-- Review #1: Recycled enemy plate reused for a friendly town unit MUST hide enemy chrome & badges
+-- and clear cached _barColor so Blizzard's friendly green sticks untouched!
 env.isFriend = true; env.canAttack = false
 NP.ApplyPlate(casterPlate, "nameplate2")
 check(casterChrome._manaTag._shown == false, "recycled friendly plate hides MANA badge")
 check(casterChrome._border._shown == false, "recycled friendly plate hides enemy border")
+casterPlate.UnitFrame.healthBar:SetStatusBarColor(0, 1, 0)
+check(casterPlate.UnitFrame.healthBar._barG == 1 and casterPlate.UnitFrame.healthBar._barR == 0,
+  "recycled friendly plate allows Blizzard friendly green untouched")
 env.isFriend = false; env.canAttack = true
 
 -- Fake powerType=0 with powerMax=0 (e.g. non-caster beast) stays normal melee!
@@ -269,6 +296,36 @@ check(secretTexCalls >= 4, "secret notInterruptible passed directly to SetAlphaF
 local partyUF = makeMockPlate("party1").UnitFrame
 check(NP.ApplyUnitFrame(partyUF) == false, "ApplyUnitFrame ignores party1 unit frame")
 check(partyUF.healthBar._colorCalls == 0, "party1 healthBar untouched")
+
+-- 8. Neutral (reaction == 4 or UnitIsEnemy == false) mob paints calm honey-ochre while unpulled,
+-- then switches to active hostile/caster palette once pulled into combat!
+env.isFriend = false; env.canAttack = true; env.isEnemy = false; env.reaction = 4
+env.powerType = 1; env.powerMax = 0; env.classification = "normal"
+env.threat = nil; env.inGroup = false; env.hasPet = false
+env.inCombatUnit = false
+local neutralPlate = makeMockPlate("nameplate4")
+NP.ApplyPlate(neutralPlate, "nameplate4")
+local neur, neug, neub = T.R("plateNeutral")
+check(math.abs(neutralPlate.UnitFrame.healthBar._barR - neur) < 0.005
+  and math.abs(neutralPlate.UnitFrame.healthBar._barG - neug) < 0.005
+  and math.abs(neutralPlate.UnitFrame.healthBar._barB - neub) < 0.005,
+  "unpulled neutral mob (UnitReaction(unit,'player') == 4) paints calm honey-ochre plateNeutral")
+
+-- Even if UnitReaction returns nil/secret inside an instance, UnitIsEnemy == false still catches neutral!
+env.reaction = makeSecret("number")
+env.isEnemy = false
+local neutralFallback = makeMockPlate("nameplate5")
+NP.ApplyPlate(neutralFallback, "nameplate5")
+check(math.abs(neutralFallback.UnitFrame.healthBar._barR - neur) < 0.005
+  and math.abs(neutralFallback.UnitFrame.healthBar._barG - neug) < 0.005,
+  "UnitIsEnemy('player', unit) == false fallback catches neutral mob when UnitReaction is secret")
+env.reaction = 4
+
+env.inCombatUnit = true
+NP.ApplyPlate(neutralPlate, "nameplate4")
+check(math.abs(neutralPlate.UnitFrame.healthBar._barR - nr) < 0.005
+  and math.abs(neutralPlate.UnitFrame.healthBar._barG - ng) < 0.005,
+  "neutral mob engaged in combat transitions to hostile plateNormal")
 
 if fails > 0 then
   io.stderr:write(string.format("calm_ui_nameplates_spec: %d failure(s)\n", fails))
