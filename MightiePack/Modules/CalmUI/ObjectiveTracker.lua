@@ -53,6 +53,9 @@ local function ensureShowHook(tracker)
     OT._showHooked = true
     pcall(hsf, tracker, "Show", function(self)
       if C.IsSubEnabled("objectiveTracker") then
+        if type(self.SetAlpha) == "function" then
+          pcall(self.SetAlpha, self, 0)
+        end
         if inCombat() then
           OT._pending = true
           ensureEventFrame()
@@ -78,6 +81,9 @@ function OT.Apply()
   end
   if wantHide then
     ensureShowHook(tracker)
+    if type(tracker.SetAlpha) == "function" then
+      pcall(tracker.SetAlpha, tracker, 0)
+    end
     if type(tracker.Hide) == "function" then
       pcall(tracker.Hide, tracker)
     end
@@ -85,6 +91,9 @@ function OT.Apply()
     return "hidden"
   end
   if OT._hiddenByUs then
+    if type(tracker.SetAlpha) == "function" then
+      pcall(tracker.SetAlpha, tracker, 1)
+    end
     if type(tracker.Show) == "function" then
       pcall(tracker.Show, tracker)
     end
