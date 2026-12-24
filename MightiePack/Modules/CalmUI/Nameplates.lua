@@ -83,6 +83,7 @@ end
 function NP.ClassifyUnit(unit)
   local state = {
     isEnemy = false,
+    isNeutral = false,
     isCaster = false,
     isElite = false,
     isAggroAlert = false,
@@ -91,6 +92,19 @@ function NP.ClassifyUnit(unit)
     return state
   end
   state.isEnemy = true
+
+  local mobInCombat = false
+  local okUac, uacVal = safeCall("UnitAffectingCombat", unit)
+  if okUac and not isSecret(uacVal) and uacVal then
+    mobInCombat = true
+  end
+
+  -- 0. Neutral reaction (UnitReaction == 4) stays calm ochre while unpulled;
+  -- once engaged in combat it joins the active hostile/caster/aggro palette.
+  local okR, reaction = safeCall("UnitReaction", "player", unit)
+  if okR and not isSecret(reaction) and reaction == 4 and not mobInCombat then
+    state.isNeutral = true
+  end
 
   -- 1. Mana / Caster cue (non-secret UnitPowerType == 0, verified against UnitPowerMax if non-secret).
   local okP, pType = safeCall("UnitPowerType", unit)
@@ -115,12 +129,6 @@ function NP.ClassifyUnit(unit)
     if okT and not isSecret(threat) then
       local isTank = type(C.IsTankRole) == "function" and C.IsTankRole() == true
       if isTank then
-        local uacFn = rawget(_G, "UnitAffectingCombat")
-        local mobInCombat = false
-        if type(uacFn) == "function" then
-          local okU, v = pcall(uacFn, unit)
-          if okU and not isSecret(v) and v then mobInCombat = true end
-        end
         if mobInCombat and (threat == nil or (type(threat) == "number" and threat < 2)) then
           state.isAggroAlert = true
         end
@@ -381,11 +389,14 @@ function NP.ApplyUnitFrame(uf, unitOverride, plate)
   local chrome = ensureChrome(plate, uf, hb)
 
   -- Pick live StatusBar fill colour & outer border colour by priority:
-  -- Aggro Alert > Mana Caster > Normal Melee (Elite upgrades border to antique gold when calm).
+  -- Aggro Alert > Unpulled Neutral > Mana Caster > Normal Melee (Elite upgrades border to antique gold when calm).
   local barToken, borderToken = "plateNormal", "goldDim"
   if state.isAggroAlert then
     barToken = "plateAggro"
     borderToken = "plateAggro"
+  elseif state.isNeutral then
+    barToken = "plateNeutral"
+    borderToken = state.isElite and "plateEliteEdge" or "goldDim"
   elseif state.isCaster then
     barToken = "plateCaster"
     borderToken = state.isElite and "plateEliteEdge" or "plateCasterEdge"
@@ -484,6 +495,7 @@ local function ensureHooks()
         "NAME_PLATE_UNIT_REMOVED",
         "UNIT_HEALTH",
         "UNIT_FACTION",
+        "UNIT_FLAGS",
         "UNIT_THREAT_LIST_UPDATE",
         "UNIT_THREAT_SITUATION_UPDATE",
         "UNIT_POWER_UPDATE",

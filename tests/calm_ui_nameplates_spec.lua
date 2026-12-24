@@ -114,6 +114,7 @@ end
 local env = {
   isFriend = false,
   canAttack = true,
+  reaction = 2,
   powerType = 1,
   powerMax = 0,
   classification = "normal",
@@ -127,6 +128,7 @@ local env = {
 
 _G.UnitIsFriend = function() return env.isFriend end
 _G.UnitCanAttack = function() return env.canAttack end
+_G.UnitReaction = function() return env.reaction end
 _G.UnitPowerType = function() return env.powerType end
 _G.UnitPowerMax = function() return env.powerMax end
 _G.UnitClassification = function() return env.classification end
@@ -269,6 +271,26 @@ check(secretTexCalls >= 4, "secret notInterruptible passed directly to SetAlphaF
 local partyUF = makeMockPlate("party1").UnitFrame
 check(NP.ApplyUnitFrame(partyUF) == false, "ApplyUnitFrame ignores party1 unit frame")
 check(partyUF.healthBar._colorCalls == 0, "party1 healthBar untouched")
+
+-- 8. Neutral (reaction == 4) mob paints warm honey-ochre while unpulled,
+-- then switches to active hostile/caster palette once pulled into combat!
+env.isFriend = false; env.canAttack = true; env.reaction = 4
+env.powerType = 1; env.powerMax = 0; env.classification = "normal"
+env.threat = nil; env.inGroup = false; env.hasPet = false
+env.inCombatUnit = false
+local neutralPlate = makeMockPlate("nameplate4")
+NP.ApplyPlate(neutralPlate, "nameplate4")
+local neur, neug, neub = T.R("plateNeutral")
+check(math.abs(neutralPlate.UnitFrame.healthBar._barR - neur) < 0.005
+  and math.abs(neutralPlate.UnitFrame.healthBar._barG - neug) < 0.005
+  and math.abs(neutralPlate.UnitFrame.healthBar._barB - neub) < 0.005,
+  "unpulled neutral mob (reaction 4) paints warm honey-ochre plateNeutral")
+
+env.inCombatUnit = true
+NP.ApplyPlate(neutralPlate, "nameplate4")
+check(math.abs(neutralPlate.UnitFrame.healthBar._barR - nr) < 0.005
+  and math.abs(neutralPlate.UnitFrame.healthBar._barG - ng) < 0.005,
+  "neutral mob engaged in combat transitions to hostile plateNormal")
 
 if fails > 0 then
   io.stderr:write(string.format("calm_ui_nameplates_spec: %d failure(s)\n", fails))

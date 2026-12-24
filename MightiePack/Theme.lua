@@ -191,6 +191,7 @@ T.pack = {
   -- Calm UI semantic combat tokens (Option A: Calm Craft, Loud Alerts).
   plateNormal        = { craft = "plateNormal" },
   plateNormalDark    = { craft = "plateNormalDark" },
+  plateNeutral       = { craft = "plateNeutral" },
   plateCaster        = { craft = "plateCaster" },
   plateCasterDark    = { craft = "plateCasterDark" },
   plateCasterEdge    = { craft = "plateCasterEdge" },
@@ -331,6 +332,7 @@ T.craftPalette = {
   -- Calm UI combat palette (semantic use names so hues can be tuned cleanly):
   plateNormal        = { 0.620, 0.278, 0.247 }, -- #9E473F  muted terracotta melee bar
   plateNormalDark    = { 0.490, 0.200, 0.173 }, -- #7D332C  muted terracotta shadow
+  plateNeutral       = { 0.690, 0.565, 0.235 }, -- #B0903C  muted honey-ochre neutral bar
   plateCaster        = { 0.294, 0.427, 0.620 }, -- #4B6D9E  calm steel-blue mana/caster bar
   plateCasterDark    = { 0.216, 0.318, 0.471 }, -- #375178  steel-blue shadow
   plateCasterEdge    = { 0.431, 0.549, 0.722 }, -- #6E8CB8  muted steel caster border
