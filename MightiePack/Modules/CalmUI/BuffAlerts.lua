@@ -314,6 +314,18 @@ end
 function BA.IsQuietNow()
   if inCombat() then return true end
 
+  local uacFn = rawget(_G, "UnitAffectingCombat")
+  if type(uacFn) == "function" then
+    local ok, comb = pcall(uacFn, "player")
+    if ok and not isSecret(comb) and comb then return true end
+  end
+
+  local encFn = rawget(_G, "IsEncounterInProgress")
+  if type(encFn) == "function" then
+    local ok, enc = pcall(encFn)
+    if ok and not isSecret(enc) and enc then return true end
+  end
+
   local deadFn = rawget(_G, "UnitIsDeadOrGhost")
   if type(deadFn) == "function" then
     local ok, dead = pcall(deadFn, "player")
@@ -487,11 +499,15 @@ function BA.UnitHasAnyAura(unit, nameSet, checkShapeshift)
   if type(cua) == "table" and type(cua.GetBuffDataByIndex) == "function" then
     for i = 1, 40 do
       local ok, aura = pcall(cua.GetBuffDataByIndex, unit, i)
-      if not ok then break end
+      -- Fail CLOSED if 16001 locks auras behind Secret Values (e.g. boss pull
+      -- or encounter start before player enters combat) so we never flash false alerts.
+      if not ok then return true end
       if aura == nil then break end
-      if type(aura) == "table" and not isSecret(aura) then
+      if isSecret(aura) then return true end
+      if type(aura) == "table" then
         local nm = aura.name
-        if not isSecret(nm) and type(nm) == "string" and nameSet[nm] then
+        if isSecret(nm) then return true end
+        if type(nm) == "string" and nameSet[nm] then
           return true
         end
       end
@@ -501,8 +517,10 @@ function BA.UnitHasAnyAura(unit, nameSet, checkShapeshift)
     if type(ub) == "function" then
       for i = 1, 40 do
         local ok, nm = pcall(ub, unit, i)
-        if not ok or nm == nil then break end
-        if not isSecret(nm) and type(nm) == "string" and nameSet[nm] then
+        if not ok then return true end
+        if nm == nil then break end
+        if isSecret(nm) then return true end
+        if type(nm) == "string" and nameSet[nm] then
           return true
         end
       end
@@ -549,6 +567,12 @@ local function unitIsEligible(unit, manaOnly)
   if type(visFn) == "function" then
     local ok, vis = pcall(visFn, unit)
     if ok and not isSecret(vis) and not vis then return false end
+  end
+
+  local uacFn = rawget(_G, "UnitAffectingCombat")
+  if type(uacFn) == "function" then
+    local ok, comb = pcall(uacFn, unit)
+    if ok and not isSecret(comb) and comb then return false end
   end
 
   if manaOnly then
@@ -1234,6 +1258,8 @@ local EVENTS = {
   "SPELLS_CHANGED",
   "PLAYER_REGEN_ENABLED",
   "PLAYER_UPDATE_RESTING",
+  "ENCOUNTER_START",
+  "ENCOUNTER_END",
   "UNIT_AURA",
   "GROUP_ROSTER_UPDATE",
   "UNIT_INVENTORY_CHANGED",
