@@ -95,10 +95,21 @@ end
 -- Dec 19, 2026: the buttons were hard to see — flat plate, pale label.)
 local function setButtonEnabled(btn, enabled)
   if type(btn) ~= "table" then return end
+  -- Transition-only: a redundant Disable() is not harmless on this client.
+  -- Disabling a button the cursor rests on fires its OnLeave, whose handler
+  -- repaints the panel and disables again — the Dec 24, 2026 Find-best-set
+  -- C stack overflow. When the button already sits in the wanted state,
+  -- skip the native call (the label repaint below still runs).
   if enabled then
-    if type(btn.Enable) == "function" then btn:Enable() end
+    if type(btn.Enable) == "function"
+      and (type(btn.IsEnabled) ~= "function" or not btn:IsEnabled()) then
+      btn:Enable()
+    end
   else
-    if type(btn.Disable) == "function" then btn:Disable() end
+    if type(btn.Disable) == "function"
+      and (type(btn.IsEnabled) ~= "function" or btn:IsEnabled()) then
+      btn:Disable()
+    end
   end
   if type(btn.label) == "table" then
     if enabled and type(SF.UI_SetAccent) == "function" then
@@ -161,8 +172,7 @@ local function iconForSwap(swap)
   return nil
 end
 
-local function updateCombatWidgets(host)
-  if type(host) ~= "table" then return end
+local function paintCombatWidgets(host)
   local combat = inCombat()
   -- R-29: a running search holds both buttons disabled and says so on the
   -- primary one, so the click's own paint lands before the heavy work starts.
@@ -187,6 +197,26 @@ local function updateCombatWidgets(host)
   if type(panel) == "table" and type(panel.rerunBtn) == "table" then
     setButtonEnabled(panel.rerunBtn, idle)
   end
+end
+
+-- Painting re-enters: disabling the search button under the cursor fires
+-- its OnLeave on this client, and the leave handler calls straight back
+-- here. The nested pass has nothing new to apply — the outer pass already
+-- holds the current combat/busy state — so it returns at once. Without
+-- the guard, Find best set recursed to a C stack overflow (Dec 24, 2026).
+-- The paint runs under pcall so the guard itself can never latch: the
+-- body makes unprotected native calls, and a throw with the flag held
+-- would leave the panel unpaintable for the rest of the session (Ruth,
+-- PR #405 review). A failed paint is skipped, not fatal — the next
+-- repaint applies the then-current state, and a search whose busy paint
+-- failed still runs and clears its own flag.
+local paintingWidgets = false
+local function updateCombatWidgets(host)
+  if type(host) ~= "table" then return end
+  if paintingWidgets then return end
+  paintingWidgets = true
+  pcall(paintCombatWidgets, host)
+  paintingWidgets = false
 end
 
 local function panelWidth(host)
