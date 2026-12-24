@@ -16,10 +16,27 @@
 --   4. SAVEDVARIABLES SAFETY: MightiePackDB.auctionUpgrades preserves corrupt
 --      non-table values under MightiePackDB._corrupt.auctionUpgrades.
 
-local _, pkg = ...
+local addonName, pkg = ...
 
 local AU = {}
 pkg.AuctionUpgrades = AU
+
+-- ── Scanner & click-through tuning constants ─────────────────────────────
+AU.LEVEL_LOOKBACK = 10
+AU.MAX_BROWSE_RESULTS = 500
+AU.BROWSE_TIMEOUT_SEC = 15
+AU.ITEM_LOAD_TIMEOUT_SEC = 2.5
+AU.QUERY_PACE_SEC = 0.15
+AU.SEARCH_TIMEOUT_SEC = 3.0
+AU.MAX_BUYOUT_CHECKS = 40
+AU.MAX_SUFFIX_PER_SLOT = 3
+AU.MAX_SUFFIX_QUERIES = 25
+AU.MAX_LINKS_PER_KEY = 6
+AU.PICKER_SELECT_DELAY_SEC = 0.1
+AU.PICKER_TIMEOUT_SEC = 3.0
+
+local handleSettingsChanged
+local onOverrideSpecChanged
 
 -- ── Safety & client helpers ───────────────────────────────────────────────
 local function safeIsSecret(v)
@@ -183,7 +200,10 @@ function AU.SetEnabled(on)
   on = on and true or false
   local s = featureSettings()
   if type(s) == "table" then s.enabled = on end
-  if type(AU._onSettingsChanged) == "function" then
+  if type(handleSettingsChanged) == "function" then
+    handleSettingsChanged("enabled", on)
+  end
+  if type(AU._onSettingsChanged) == "function" and AU._onSettingsChanged ~= handleSettingsChanged then
     pcall(AU._onSettingsChanged, on)
   end
 end
@@ -212,6 +232,12 @@ function AU.SetScope(scope)
   if scope ~= "all" and scope ~= "weak" then return end
   local s = featureSettings()
   if type(s) == "table" then s.scope = scope end
+  if type(handleSettingsChanged) == "function" then
+    handleSettingsChanged("scope", scope)
+  end
+  if type(AU._onSettingsChanged) == "function" and AU._onSettingsChanged ~= handleSettingsChanged then
+    pcall(AU._onSettingsChanged, "scope", scope)
+  end
 end
 
 function AU.IncludeRandom()
@@ -224,6 +250,12 @@ function AU.SetIncludeRandom(on)
   on = on and true or false
   local s = featureSettings()
   if type(s) == "table" then s.includeRandom = on end
+  if type(handleSettingsChanged) == "function" then
+    handleSettingsChanged("includeRandom", on)
+  end
+  if type(AU._onSettingsChanged) == "function" and AU._onSettingsChanged ~= handleSettingsChanged then
+    pcall(AU._onSettingsChanged, "includeRandom", on)
+  end
 end
 
 function AU.GetDock()
@@ -643,6 +675,9 @@ function AU.SetOverrideSpec(keyOrNil)
   end
   if keyOrNil == nil or keyOrNil == "" then
     AU._overrideSpecKey = nil
+    if type(onOverrideSpecChanged) == "function" then
+      onOverrideSpecChanged()
+    end
     return true
   end
   if type(keyOrNil) ~= "string" then
@@ -653,6 +688,9 @@ function AU.SetOverrideSpec(keyOrNil)
     return false
   end
   AU._overrideSpecKey = entry.key or keyOrNil
+  if type(onOverrideSpecChanged) == "function" then
+    onOverrideSpecChanged()
+  end
   return true
 end
 
@@ -883,4 +921,1509 @@ function AU.EvaluateItemLink(link, itemID, equipLoc, ctx)
     specName = ctx.specName,
     isOverride = ctx.isOverride == true,
   }
+end
+
+-- ── Two-Stage Live AH Scanner State Machine & Click-Through ──────────────
+local listeners = {}
+local scanGen = 0
+local pickerGen = 0
+local waitingThrottle = nil
+local scanFrame = nil
+local pickerFrame = nil
+local runtimeFrame = nil
+
+AU._runtime = false
+AU._deferredShow = false
+
+local scan = {
+  phase = "idle",
+  gen = 0,
+  ctx = nil,
+  weakSet = nil,
+  browseResults = {},
+  browseSeen = {},
+  fixedPool = {},
+  suffixPool = {},
+  upgrades = {},
+  upgradesByKey = {},
+  detailQueue = {},
+  activeDetail = nil,
+  pendingLoadIds = nil,
+  morePending = false,
+  checked = 0,
+  total = 0,
+  error = nil,
+}
+
+local lastCache = {
+  browse = {},
+  byKey = {},
+  resolvedSuffix = {},
+  priceByKey = {},
+}
+
+local function clearLastCache()
+  lastCache.browse = {}
+  lastCache.byKey = {}
+  lastCache.resolvedSuffix = {}
+  lastCache.priceByKey = {}
+end
+
+local function hasCachedResults()
+  return #lastCache.browse > 0 or next(lastCache.resolvedSuffix) ~= nil
+end
+
+local function auctionHouseApiReady()
+  local cah = rawget(_G, "C_AuctionHouse")
+  return type(cah) == "table" and type(cah.SendBrowseQuery) == "function"
+end
+
+local function auctionHouseShown()
+  local ah = rawget(_G, "AuctionHouseFrame")
+  if type(ah) ~= "table" or safeIsSecret(ah) then return false end
+  if type(ah.IsShown) == "function" then
+    local ok, shown = pcall(ah.IsShown, ah)
+    return ok and not safeIsSecret(shown) and shown == true
+  end
+  return not safeIsSecret(ah.shown) and ah.shown == true
+end
+
+local function afterDelay(sec, fn)
+  if type(fn) ~= "function" then return end
+  local ct = rawget(_G, "C_Timer")
+  if type(ct) == "table" and type(ct.After) == "function" then
+    pcall(ct.After, sec, fn)
+  elseif sec == 0 then
+    pcall(fn)
+  end
+end
+
+local function formatStatusText()
+  local p = scan.phase
+  if p == "error" then
+    return scan.error or "Scan error."
+  elseif p == "browse" then
+    return string.format("Browsing AH (%d items)...", #scan.browseResults)
+  elseif p == "load_fixed" then
+    return string.format("Loading %d item(s)...", #scan.fixedPool)
+  elseif p == "details" then
+    return string.format("Found %d upgrade(s) \194\183 checking %d/%d",
+      #scan.upgrades, scan.checked, scan.total)
+  elseif p == "done" then
+    if #scan.upgrades > 0 then
+      return string.format("Found %d upgrade(s) \194\183 checked %d listings",
+        #scan.upgrades, scan.checked)
+    end
+    return string.format("No upgrades found \194\183 checked %d listings", scan.checked)
+  elseif p == "stopped" then
+    return string.format("Stopped \194\183 %d upgrade(s) found", #scan.upgrades)
+  end
+  return "Ready to scan."
+end
+
+function AU.IsScanning()
+  return scan.phase == "browse" or scan.phase == "load_fixed" or scan.phase == "details"
+end
+
+function AU.GetResults()
+  return scan.upgrades
+end
+
+function AU.GetStatus()
+  return {
+    phase = scan.phase,
+    text = formatStatusText(),
+    found = #scan.upgrades,
+    checked = scan.checked,
+    total = scan.total,
+    scanning = AU.IsScanning(),
+    error = scan.error,
+  }
+end
+
+local function notifyListeners()
+  if #listeners == 0 then return end
+  local status = AU.GetStatus()
+  local results = scan.upgrades
+  local snapshot = {}
+  for i = 1, #listeners do
+    snapshot[i] = listeners[i]
+  end
+  for _, fn in ipairs(snapshot) do
+    pcall(fn, status, results)
+  end
+end
+
+function AU.OnChange(fn)
+  if type(fn) ~= "function" then return end
+  for _, existing in ipairs(listeners) do
+    if existing == fn then return end
+  end
+  listeners[#listeners + 1] = fn
+end
+
+-- ── Client item metadata & Gear Radar helpers ────────────────────────────
+local function readWeakSlots()
+  local gr = pkg.GearRadar
+  if type(gr) ~= "table" or type(gr.Scan) ~= "function" then return {} end
+  local ok, report = pcall(gr.Scan)
+  if not ok or type(report) ~= "table" or safeIsSecret(report) then return {} end
+  return AU.WeakSlotSet(report)
+end
+
+local function ownedItemCount(id)
+  if not num(id) or id <= 0 then return 0 end
+  local ci = rawget(_G, "C_Item")
+  if type(ci) == "table" and type(ci.GetItemCount) == "function" then
+    local ok, cnt = pcall(ci.GetItemCount, id, false)
+    if ok and num(cnt) then return cnt end
+  end
+  local fn = rawget(_G, "GetItemCount")
+  if type(fn) == "function" then
+    local ok, cnt = pcall(fn, id, false)
+    if ok and num(cnt) then return cnt end
+  end
+  return 0
+end
+
+local function getItemKeyInfo(itemKey)
+  if type(itemKey) ~= "table" or safeIsSecret(itemKey) then return nil, nil, nil end
+  local cah = rawget(_G, "C_AuctionHouse")
+  if type(cah) == "table" and type(cah.GetItemKeyInfo) == "function" then
+    local ok, info = pcall(cah.GetItemKeyInfo, itemKey)
+    if ok and type(info) == "table" and not safeIsSecret(info) then
+      local nm = (not safeIsSecret(info.itemName) and type(info.itemName) == "string"
+        and info.itemName ~= "") and info.itemName or nil
+      local ql = (not safeIsSecret(info.quality) and num(info.quality)) and info.quality or nil
+      local ic = (not safeIsSecret(info.iconFileID) and num(info.iconFileID)
+        and info.iconFileID > 0) and info.iconFileID or nil
+      return nm, ql, ic
+    end
+  end
+  return nil, nil, nil
+end
+
+local function getItemInfoFields(idOrLink)
+  if safeIsSecret(idOrLink) or idOrLink == nil then return nil, nil, nil, nil end
+  local ci = rawget(_G, "C_Item")
+  if type(ci) == "table" and type(ci.GetItemInfo) == "function" then
+    local ok, name, link, quality, _, _, _, _, _, _, icon = pcall(ci.GetItemInfo, idOrLink)
+    if ok then
+      local nm = (not safeIsSecret(name) and type(name) == "string" and name ~= "") and name or nil
+      local lnk = (not safeIsSecret(link) and type(link) == "string" and link ~= "") and link or nil
+      local ql = (not safeIsSecret(quality) and num(quality)) and quality or nil
+      local ic = (not safeIsSecret(icon) and (num(icon) or (type(icon) == "string" and icon ~= "")))
+        and icon or nil
+      if nm or lnk or ql or ic then return nm, lnk, ql, ic end
+    end
+  end
+  local gii = rawget(_G, "GetItemInfo")
+  if type(gii) == "function" then
+    local ok, name, link, quality, _, _, _, _, _, _, icon = pcall(gii, idOrLink)
+    if ok then
+      local nm = (not safeIsSecret(name) and type(name) == "string" and name ~= "") and name or nil
+      local lnk = (not safeIsSecret(link) and type(link) == "string" and link ~= "") and link or nil
+      local ql = (not safeIsSecret(quality) and num(quality)) and quality or nil
+      local ic = (not safeIsSecret(icon) and (num(icon) or (type(icon) == "string" and icon ~= "")))
+        and icon or nil
+      if nm or lnk or ql or ic then return nm, lnk, ql, ic end
+    end
+  end
+  return nil, nil, nil, nil
+end
+
+local function getItemIcon(id)
+  if not num(id) or id <= 0 then return nil end
+  local ci = rawget(_G, "C_Item")
+  if type(ci) == "table" and type(ci.GetItemIconByID) == "function" then
+    local ok, ic = pcall(ci.GetItemIconByID, id)
+    if ok and not safeIsSecret(ic) and (num(ic) or (type(ic) == "string" and ic ~= "")) then
+      return ic
+    end
+  end
+  if type(ci) == "table" and type(ci.GetItemInfoInstant) == "function" then
+    local ok, _, _, _, _, ic = pcall(ci.GetItemInfoInstant, id)
+    if ok and not safeIsSecret(ic) and (num(ic) or (type(ic) == "string" and ic ~= "")) then
+      return ic
+    end
+  end
+  local fn = rawget(_G, "GetItemInfoInstant")
+  if type(fn) == "function" then
+    local ok, _, _, _, _, ic = pcall(fn, id)
+    if ok and not safeIsSecret(ic) and (num(ic) or (type(ic) == "string" and ic ~= "")) then
+      return ic
+    end
+  end
+  local gic = rawget(_G, "GetItemIcon")
+  if type(gic) == "function" then
+    local ok, ic = pcall(gic, id)
+    if ok and not safeIsSecret(ic) and (num(ic) or (type(ic) == "string" and ic ~= "")) then
+      return ic
+    end
+  end
+  return nil
+end
+
+local function linkItemName(link)
+  if safeIsSecret(link) or type(link) ~= "string" then return nil end
+  local bracket = link:match("%[(.-)%]")
+  if type(bracket) == "string" and bracket ~= "" then return bracket end
+  return nil
+end
+
+local function linkItemQuality(link)
+  if safeIsSecret(link) or type(link) ~= "string" then return nil end
+  local hex = link:match("^|c[fF][fF](%x%x%x%x%x%x)")
+  if hex then
+    local h = hex:lower()
+    if h == "9d9d9d" then return 0 end
+    if h == "ffffff" then return 1 end
+    if h == "1eff00" then return 2 end
+    if h == "0070dd" then return 3 end
+    if h == "a335ee" then return 4 end
+    if h == "ff8000" then return 5 end
+  end
+  return nil
+end
+
+local function isItemCached(id)
+  if not num(id) or id <= 0 then return false end
+  local ci = rawget(_G, "C_Item")
+  if type(ci) == "table" and type(ci.IsItemDataCachedByID) == "function" then
+    local ok, cached = pcall(ci.IsItemDataCachedByID, id)
+    if ok and not safeIsSecret(cached) and cached == true then return true end
+  end
+  local nm = getItemInfoFields(id)
+  return nm ~= nil
+end
+
+local function requestLoadItem(id)
+  if not num(id) or id <= 0 then return end
+  local ci = rawget(_G, "C_Item")
+  if type(ci) == "table" and type(ci.RequestLoadItemDataByID) == "function" then
+    pcall(ci.RequestLoadItemDataByID, id)
+    return
+  end
+  local fn = rawget(_G, "RequestLoadItemDataByID")
+  if type(fn) == "function" then
+    pcall(fn, id)
+  end
+end
+
+local function readPlayerLevel()
+  local fn = rawget(_G, "UnitLevel")
+  if type(fn) == "function" then
+    local ok, lvl = pcall(fn, "player")
+    if ok and num(lvl) and lvl > 0 then
+      local n = math.floor(lvl)
+      if n < 1 then n = 1 end
+      if n > 60 then n = 60 end
+      return n
+    end
+  end
+  return 60
+end
+
+local function priceSorts()
+  local enumTbl = rawget(_G, "Enum")
+  local sortOrder = 0
+  if type(enumTbl) == "table" and not safeIsSecret(enumTbl)
+    and type(enumTbl.AuctionHouseSortOrder) == "table"
+    and not safeIsSecret(enumTbl.AuctionHouseSortOrder) then
+    local p = enumTbl.AuctionHouseSortOrder.Price
+    if num(p) then sortOrder = p end
+  end
+  return { { sortOrder = sortOrder, reverseSort = false } }
+end
+
+local function buildBrowseFilters()
+  local filters = {}
+  local enumTbl = rawget(_G, "Enum")
+  if type(enumTbl) == "table" and not safeIsSecret(enumTbl)
+    and type(enumTbl.AuctionHouseFilter) == "table"
+    and not safeIsSecret(enumTbl.AuctionHouseFilter) then
+    local ahf = enumTbl.AuctionHouseFilter
+    for _, fname in ipairs({ "UsableOnly", "UncommonQuality", "RareQuality", "EpicQuality" }) do
+      local val = ahf[fname]
+      if val ~= nil and not safeIsSecret(val) then
+        filters[#filters + 1] = val
+      end
+    end
+  end
+
+  local armorClass, weaponClass = 4, 2
+  if type(enumTbl) == "table" and not safeIsSecret(enumTbl)
+    and type(enumTbl.ItemClass) == "table"
+    and not safeIsSecret(enumTbl.ItemClass) then
+    if num(enumTbl.ItemClass.Armor) then armorClass = enumTbl.ItemClass.Armor end
+    if num(enumTbl.ItemClass.Weapon) then weaponClass = enumTbl.ItemClass.Weapon end
+  end
+  local itemClassFilters = {
+    { classID = armorClass },
+    { classID = weaponClass },
+  }
+  return filters, itemClassFilters
+end
+
+local function itemKeysMatch(a, b)
+  if a == nil then return true end
+  if safeIsSecret(a) or type(a) ~= "table" then return false end
+  if safeIsSecret(b) or type(b) ~= "table" then return false end
+  local aid = num(a.itemID) and a.itemID or 0
+  local bid = num(b.itemID) and b.itemID or 0
+  if aid ~= bid then return false end
+  local ail = num(a.itemLevel) and a.itemLevel or 0
+  local bil = num(b.itemLevel) and b.itemLevel or 0
+  if ail ~= bil then return false end
+  local asuf = num(a.itemSuffix) and a.itemSuffix or 0
+  local bsuf = num(b.itemSuffix) and b.itemSuffix or 0
+  return asuf == bsuf
+end
+
+-- ── Scanner event frame & throttle gate ──────────────────────────────────
+local SCAN_EVENTS = {
+  "AUCTION_HOUSE_THROTTLED_SYSTEM_READY",
+  "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
+  "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
+  "AUCTION_HOUSE_BROWSE_FAILURE",
+  "GET_ITEM_INFO_RECEIVED",
+  "ITEM_DATA_LOAD_RESULT",
+  "ITEM_SEARCH_RESULTS_UPDATED",
+}
+
+local function unregisterScannerEvents()
+  if type(scanFrame) ~= "table" or type(scanFrame.UnregisterEvent) ~= "function" then return end
+  for _, ev in ipairs(SCAN_EVENTS) do
+    pcall(scanFrame.UnregisterEvent, scanFrame, ev)
+  end
+end
+
+local function registerScanEvent(ev)
+  if type(scanFrame) == "table" and type(scanFrame.RegisterEvent) == "function" then
+    pcall(scanFrame.RegisterEvent, scanFrame, ev)
+  end
+end
+
+local function unregisterScanEvent(ev)
+  if type(scanFrame) == "table" and type(scanFrame.UnregisterEvent) == "function" then
+    pcall(scanFrame.UnregisterEvent, scanFrame, ev)
+  end
+end
+
+local function whenThrottleReady(gen, fn)
+  if gen ~= scanGen or type(fn) ~= "function" then return end
+  local cah = rawget(_G, "C_AuctionHouse")
+  local ready = true
+  if type(cah) == "table" and type(cah.IsThrottledMessageSystemReady) == "function" then
+    local ok, res = pcall(cah.IsThrottledMessageSystemReady)
+    if ok and not safeIsSecret(res) then
+      ready = (res == true)
+    else
+      ready = false
+    end
+  end
+  if ready then
+    fn()
+  else
+    waitingThrottle = { gen = gen, fn = fn }
+    registerScanEvent("AUCTION_HOUSE_THROTTLED_SYSTEM_READY")
+  end
+end
+
+local function finishError(msg)
+  scanGen = scanGen + 1
+  scan.gen = scanGen
+  waitingThrottle = nil
+  scan.activeDetail = nil
+  scan.pendingLoadIds = nil
+  scan.morePending = false
+  unregisterScannerEvents()
+  scan.phase = "error"
+  scan.error = msg
+  notifyListeners()
+end
+
+local function enrichFixedEntry(eval, rec, cachedPrice)
+  local keyName, keyQual, keyIcon = getItemKeyInfo(rec.itemKey)
+  local infoName, infoLink, infoQual, infoIcon = getItemInfoFields(
+    (cachedPrice and cachedPrice.link) or rec.itemID)
+  local finalLink = (cachedPrice and type(cachedPrice.link) == "string" and cachedPrice.link ~= ""
+    and cachedPrice.link) or infoLink or eval.link
+  local finalName = keyName or infoName or linkItemName(finalLink) or ("Item #" .. tostring(rec.itemID))
+  local finalQuality = keyQual or infoQual or linkItemQuality(finalLink) or 1
+  local finalIcon = keyIcon or infoIcon or getItemIcon(rec.itemID)
+
+  eval.link = finalLink
+  eval.itemKey = rec.itemKey
+  eval.keyStr = rec.keyStr
+  eval.browseResult = rec.browseResult
+  eval.name = finalName
+  eval.quality = finalQuality
+  eval.icon = finalIcon
+  eval.minPrice = rec.minPrice
+  eval.buyout = cachedPrice and cachedPrice.buyout or nil
+  eval.bid = cachedPrice and cachedPrice.bid or nil
+  eval.qty = (cachedPrice and cachedPrice.qty) or rec.totalQuantity or 0
+  eval.price = eval.buyout or eval.bid or eval.minPrice
+  eval.priceChecked = (cachedPrice and cachedPrice.priceChecked == true) or false
+  eval.isRandomSuffix = false
+  return eval
+end
+
+local function enrichSuffixEntry(eval, rec, grp)
+  local keyName, keyQual, keyIcon = getItemKeyInfo(rec.itemKey)
+  local infoName, _, infoQual, infoIcon = getItemInfoFields(grp.link)
+  local finalName = linkItemName(grp.link) or infoName or keyName or ("Item #" .. tostring(rec.itemID))
+  local finalQuality = infoQual or keyQual or linkItemQuality(grp.link) or 2
+  local finalIcon = infoIcon or keyIcon or getItemIcon(rec.itemID)
+
+  eval.itemKey = rec.itemKey
+  eval.keyStr = rec.keyStr
+  eval.browseResult = rec.browseResult
+  eval.name = finalName
+  eval.quality = finalQuality
+  eval.icon = finalIcon
+  eval.minPrice = rec.minPrice
+  eval.buyout = grp.buyout
+  eval.bid = grp.bid
+  eval.qty = grp.qty or rec.totalQuantity or 0
+  eval.price = grp.buyout or grp.bid or rec.minPrice
+  eval.priceChecked = true
+  eval.isRandomSuffix = true
+  return eval
+end
+
+local function bestSuffixEvaluation(groups, itemID, equipLoc, ctx)
+  if type(groups) ~= "table" or #groups == 0 then return nil, nil end
+  local bestEval, bestGroup = nil, nil
+  for _, grp in ipairs(groups) do
+    if type(grp) == "table" and type(grp.link) == "string" and not safeIsSecret(grp.link)
+      and grp.link ~= "" then
+      local ev = AU.EvaluateItemLink(grp.link, itemID, equipLoc, ctx)
+      if type(ev) == "table" then
+        ev.buyout = grp.buyout
+        ev.bid = grp.bid
+        ev.price = grp.buyout or grp.bid or math.huge
+        ev.name = linkItemName(grp.link) or ""
+        if bestEval == nil or AU.CompareUpgradeRows(ev, bestEval) then
+          bestEval = ev
+          bestGroup = grp
+        end
+      end
+    end
+  end
+  return bestEval, bestGroup
+end
+
+-- Forward declaration for Stage 2 transition
+local startDetails
+
+local function evaluateFixedPool(gen)
+  if gen ~= scanGen then return end
+  unregisterScanEvent("GET_ITEM_INFO_RECEIVED")
+  unregisterScanEvent("ITEM_DATA_LOAD_RESULT")
+  scan.pendingLoadIds = nil
+
+  scan.upgrades = {}
+  scan.upgradesByKey = {}
+  for _, rec in ipairs(scan.fixedPool) do
+    local eval = AU.EvaluateItemLink("item:" .. tostring(rec.itemID), rec.itemID, rec.equipLoc, scan.ctx)
+    if type(eval) == "table" then
+      local enriched = enrichFixedEntry(eval, rec, nil)
+      scan.upgrades[#scan.upgrades + 1] = enriched
+      scan.upgradesByKey[rec.keyStr] = enriched
+    end
+  end
+  table.sort(scan.upgrades, AU.CompareUpgradeRows)
+  notifyListeners()
+
+  startDetails(gen)
+end
+
+local function finishBrowseAndLoadFixed(gen)
+  if gen ~= scanGen or scan.phase ~= "browse" then return end
+  unregisterScanEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  unregisterScanEvent("AUCTION_HOUSE_BROWSE_RESULTS_ADDED")
+  unregisterScanEvent("AUCTION_HOUSE_BROWSE_FAILURE")
+  scan.morePending = false
+
+  clearLastCache()
+  scan.fixedPool = {}
+  scan.suffixPool = {}
+
+  local scope = AU.Scope()
+  local includeRand = AU.IncludeRandom()
+
+  for _, rec in ipairs(scan.browseResults) do
+    if not rec.containsOnlyMine and AU.IsCombatEquipLoc(rec.equipLoc) then
+      lastCache.browse[#lastCache.browse + 1] = rec
+      lastCache.byKey[rec.keyStr] = rec
+      if AU.MatchesScope(rec.equipLoc, scope, scan.weakSet) then
+        if rec.itemSuffix == 0 then
+          if ownedItemCount(rec.itemID) == 0 then
+            scan.fixedPool[#scan.fixedPool + 1] = rec
+          end
+        elseif includeRand then
+          scan.suffixPool[#scan.suffixPool + 1] = rec
+        end
+      end
+    end
+  end
+
+  -- Check which fixed items need async item data loading.
+  local pending = {}
+  local hasPending = false
+  for _, rec in ipairs(scan.fixedPool) do
+    if not isItemCached(rec.itemID) and not pending[rec.itemID] then
+      pending[rec.itemID] = true
+      hasPending = true
+    end
+  end
+
+  if not hasPending then
+    evaluateFixedPool(gen)
+    return
+  end
+
+  scan.phase = "load_fixed"
+  scan.pendingLoadIds = pending
+  registerScanEvent("GET_ITEM_INFO_RECEIVED")
+  registerScanEvent("ITEM_DATA_LOAD_RESULT")
+  notifyListeners()
+
+  local toLoad = {}
+  for id in pairs(pending) do
+    toLoad[#toLoad + 1] = id
+  end
+  for _, id in ipairs(toLoad) do
+    if gen ~= scanGen or scan.phase ~= "load_fixed" then return end
+    requestLoadItem(id)
+  end
+
+  if gen ~= scanGen or scan.phase ~= "load_fixed" then return end
+  if not scan.pendingLoadIds or not next(scan.pendingLoadIds) then
+    evaluateFixedPool(gen)
+    return
+  end
+
+  afterDelay(AU.ITEM_LOAD_TIMEOUT_SEC, function()
+    if gen ~= scanGen or scan.phase ~= "load_fixed" then return end
+    evaluateFixedPool(gen)
+  end)
+end
+
+local function absorbBrowseRows(rows, replaceAll)
+  if replaceAll then
+    scan.browseResults = {}
+    scan.browseSeen = {}
+  end
+  if safeIsSecret(rows) or type(rows) ~= "table" then return end
+  for _, r in ipairs(rows) do
+    if #scan.browseResults >= AU.MAX_BROWSE_RESULTS then break end
+    if type(r) == "table" and not safeIsSecret(r) then
+      local k = r.itemKey
+      if type(k) == "table" and not safeIsSecret(k) then
+        local itemID = k.itemID
+        if num(itemID) and itemID > 0 then
+          local itemLevel = num(k.itemLevel) and k.itemLevel or 0
+          local itemSuffix = num(k.itemSuffix) and k.itemSuffix or 0
+          local keyStr = tostring(itemID) .. ":" .. tostring(itemLevel) .. ":" .. tostring(itemSuffix)
+          if not scan.browseSeen[keyStr] then
+            local onlyMine = (not safeIsSecret(r.containsOnlyMine) and r.containsOnlyMine == true)
+            if not onlyMine then
+              local loc = equipLocation(itemID)
+              local minPrice = (num(r.minPrice) and r.minPrice > 0) and r.minPrice or nil
+              local totalQty = (num(r.totalQuantity) and r.totalQuantity > 0) and r.totalQuantity or 0
+              scan.browseSeen[keyStr] = true
+              scan.browseResults[#scan.browseResults + 1] = {
+                itemKey = k,
+                itemID = itemID,
+                itemLevel = itemLevel,
+                itemSuffix = itemSuffix,
+                keyStr = keyStr,
+                equipLoc = loc,
+                containsOnlyMine = false,
+                minPrice = minPrice,
+                totalQuantity = totalQty,
+                browseResult = r,
+              }
+            end
+          end
+        end
+      end
+    end
+  end
+end
+
+local function handleBrowseProgress(gen)
+  if gen ~= scanGen or scan.phase ~= "browse" then return end
+  local cah = rawget(_G, "C_AuctionHouse")
+  local hasFull = true
+  if type(cah) == "table" and type(cah.HasFullBrowseResults) == "function" then
+    local ok, full = pcall(cah.HasFullBrowseResults)
+    if ok and not safeIsSecret(full) then
+      hasFull = (full == true)
+    end
+  end
+
+  if not hasFull and #scan.browseResults < AU.MAX_BROWSE_RESULTS
+    and type(cah) == "table" and type(cah.RequestMoreBrowseResults) == "function" then
+    notifyListeners()
+    if not scan.morePending then
+      scan.morePending = true
+      afterDelay(AU.QUERY_PACE_SEC, function()
+        if gen ~= scanGen or scan.phase ~= "browse" then return end
+        whenThrottleReady(gen, function()
+          if gen ~= scanGen or scan.phase ~= "browse" then return end
+          scan.morePending = false
+          pcall(cah.RequestMoreBrowseResults)
+        end)
+      end)
+    end
+  else
+    finishBrowseAndLoadFixed(gen)
+  end
+end
+
+local function runNextDetail(gen, qIndex)
+  if gen ~= scanGen or scan.phase ~= "details" then return end
+  if qIndex > #scan.detailQueue then
+    scan.phase = "done"
+    scan.activeDetail = nil
+    unregisterScannerEvents()
+    notifyListeners()
+    return
+  end
+
+  whenThrottleReady(gen, function()
+    if gen ~= scanGen or scan.phase ~= "details" then return end
+    local cah = rawget(_G, "C_AuctionHouse")
+    if type(cah) ~= "table" or type(cah.SendSearchQuery) ~= "function" then
+      scan.phase = "done"
+      scan.activeDetail = nil
+      unregisterScannerEvents()
+      notifyListeners()
+      return
+    end
+
+    local task = scan.detailQueue[qIndex]
+    local detail = { gen = gen, qIndex = qIndex, task = task, done = false }
+    scan.activeDetail = detail
+
+    local ok = pcall(cah.SendSearchQuery, task.itemKey, priceSorts(), false)
+    if not ok then
+      if not detail.done and gen == scanGen and scan.phase == "details" then
+        detail.done = true
+        scan.checked = scan.checked + 1
+        notifyListeners()
+        afterDelay(AU.QUERY_PACE_SEC, function()
+          runNextDetail(gen, qIndex + 1)
+        end)
+      end
+      return
+    end
+
+    if detail.done or gen ~= scanGen or scan.phase ~= "details" then return end
+
+    afterDelay(AU.SEARCH_TIMEOUT_SEC, function()
+      if gen ~= scanGen or scan.phase ~= "details" then return end
+      if scan.activeDetail ~= detail or detail.done then return end
+      detail.done = true
+      scan.checked = scan.checked + 1
+      notifyListeners()
+      afterDelay(AU.QUERY_PACE_SEC, function()
+        runNextDetail(gen, qIndex + 1)
+      end)
+    end)
+  end)
+end
+
+startDetails = function(gen)
+  if gen ~= scanGen then return end
+  local queue = {}
+  local buyoutCap = math.min(#scan.upgrades, AU.MAX_BUYOUT_CHECKS)
+  for i = 1, buyoutCap do
+    local row = scan.upgrades[i]
+    queue[#queue + 1] = {
+      kind = "buyout",
+      itemKey = row.itemKey,
+      keyStr = row.keyStr,
+      itemID = row.itemID,
+      equipLoc = row.equipLoc,
+      entry = row,
+    }
+  end
+
+  if AU.IncludeRandom() and #scan.suffixPool > 0 then
+    local picked = AU.SelectSuffixBudget(
+      scan.suffixPool,
+      scan.ctx and scan.ctx.wornIlvlBySlot or nil,
+      scan.weakSet,
+      AU.MAX_SUFFIX_PER_SLOT,
+      AU.MAX_SUFFIX_QUERIES
+    )
+    for _, rec in ipairs(picked) do
+      queue[#queue + 1] = {
+        kind = "suffix",
+        itemKey = rec.itemKey,
+        keyStr = rec.keyStr,
+        itemID = rec.itemID,
+        equipLoc = rec.equipLoc,
+        rec = rec,
+      }
+    end
+  end
+
+  scan.detailQueue = queue
+  scan.checked = 0
+  scan.total = #queue
+  scan.activeDetail = nil
+
+  local cah = rawget(_G, "C_AuctionHouse")
+  local canSearch = type(cah) == "table" and type(cah.SendSearchQuery) == "function"
+    and type(cah.GetItemSearchResultInfo) == "function"
+
+  if #queue == 0 or not canSearch then
+    scan.phase = "done"
+    unregisterScannerEvents()
+    notifyListeners()
+    return
+  end
+
+  scan.phase = "details"
+  registerScanEvent("ITEM_SEARCH_RESULTS_UPDATED")
+  notifyListeners()
+  runNextDetail(gen, 1)
+end
+
+local function processDetailRows(task, rows)
+  local groups = AU.AggregateSearchListings(rows, AU.MAX_LINKS_PER_KEY)
+  if task.kind == "buyout" then
+    local entry = task.entry
+    local bestGroup = nil
+    local totalQty = 0
+    if #groups > 0 then
+      for _, g in ipairs(groups) do
+        totalQty = totalQty + (num(g.qty) and g.qty or 0)
+        if num(g.buyout) and g.buyout > 0 then
+          if bestGroup == nil or g.buyout < bestGroup.buyout then
+            bestGroup = g
+          end
+        end
+      end
+      if bestGroup == nil then
+        bestGroup = groups[1]
+      end
+    elseif #rows > 0 then
+      -- Fallback if fixed-stat search rows lack itemLink
+      local minBo, minBid, sumQty = nil, nil, 0
+      for _, r in ipairs(rows) do
+        if type(r) == "table" and not safeIsSecret(r) then
+          if not safeIsSecret(r.buyoutAmount) and num(r.buyoutAmount) and r.buyoutAmount > 0 then
+            if minBo == nil or r.buyoutAmount < minBo then minBo = r.buyoutAmount end
+          end
+          local bVal = nil
+          if not safeIsSecret(r.bidAmount) and num(r.bidAmount) and r.bidAmount > 0 then
+            bVal = r.bidAmount
+          elseif not safeIsSecret(r.minBid) and num(r.minBid) and r.minBid > 0 then
+            bVal = r.minBid
+          end
+          if bVal and (minBid == nil or bVal < minBid) then minBid = bVal end
+          if not safeIsSecret(r.quantity) and num(r.quantity) and r.quantity > 0 then
+            sumQty = sumQty + r.quantity
+          end
+        end
+      end
+      bestGroup = { buyout = minBo, bid = minBid, qty = sumQty }
+      totalQty = sumQty
+    end
+
+    if bestGroup then
+      entry.buyout = bestGroup.buyout
+      entry.bid = bestGroup.bid
+      if totalQty > 0 then entry.qty = totalQty end
+      if not safeIsSecret(bestGroup.link) and type(bestGroup.link) == "string" and bestGroup.link ~= "" then
+        entry.link = bestGroup.link
+        local lnkName = linkItemName(bestGroup.link)
+        if lnkName and (not entry.name or entry.name:match("^Item #")) then
+          entry.name = lnkName
+        end
+      end
+      entry.price = entry.buyout or entry.bid or entry.minPrice
+    end
+    entry.priceChecked = true
+    lastCache.priceByKey[task.keyStr] = {
+      buyout = entry.buyout,
+      bid = entry.bid,
+      qty = entry.qty,
+      link = entry.link,
+      priceChecked = true,
+    }
+    table.sort(scan.upgrades, AU.CompareUpgradeRows)
+  elseif task.kind == "suffix" then
+    lastCache.resolvedSuffix[task.keyStr] = groups
+    local bestEval, bestGroup = bestSuffixEvaluation(groups, task.itemID, task.equipLoc, scan.ctx)
+    if type(bestEval) == "table" and type(bestGroup) == "table" then
+      local enriched = enrichSuffixEntry(bestEval, task.rec, bestGroup)
+      local existing = scan.upgradesByKey[task.keyStr]
+      if existing then
+        for i = 1, #scan.upgrades do
+          if scan.upgrades[i] == existing then
+            scan.upgrades[i] = enriched
+            break
+          end
+        end
+      else
+        scan.upgrades[#scan.upgrades + 1] = enriched
+      end
+      scan.upgradesByKey[task.keyStr] = enriched
+      table.sort(scan.upgrades, AU.CompareUpgradeRows)
+    end
+  end
+end
+
+local function onScanEvent(_, event, arg1)
+  if event == "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" then
+    unregisterScanEvent("AUCTION_HOUSE_THROTTLED_SYSTEM_READY")
+    local w = waitingThrottle
+    waitingThrottle = nil
+    if type(w) == "table" and w.gen == scanGen and type(w.fn) == "function" then
+      w.fn()
+    end
+    return
+  end
+
+  local gen = scan.gen
+  if gen ~= scanGen then return end
+
+  if event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
+    if scan.phase ~= "browse" then return end
+    scan.morePending = false
+    local cah = rawget(_G, "C_AuctionHouse")
+    if type(cah) == "table" and type(cah.GetBrowseResults) == "function" then
+      local ok, rows = pcall(cah.GetBrowseResults)
+      if ok then absorbBrowseRows(rows, true) end
+    end
+    handleBrowseProgress(gen)
+    return
+  end
+
+  if event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
+    if scan.phase ~= "browse" then return end
+    scan.morePending = false
+    if not safeIsSecret(arg1) and type(arg1) == "table" and #arg1 > 0 then
+      absorbBrowseRows(arg1, false)
+    else
+      local cah = rawget(_G, "C_AuctionHouse")
+      if type(cah) == "table" and type(cah.GetBrowseResults) == "function" then
+        local ok, rows = pcall(cah.GetBrowseResults)
+        if ok then absorbBrowseRows(rows, false) end
+      end
+    end
+    handleBrowseProgress(gen)
+    return
+  end
+
+  if event == "AUCTION_HOUSE_BROWSE_FAILURE" then
+    if scan.phase ~= "browse" then return end
+    if #scan.browseResults > 0 then
+      finishBrowseAndLoadFixed(gen)
+    else
+      finishError("Auction House search failed \226\128\148 try again.")
+    end
+    return
+  end
+
+  if event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
+    if scan.phase ~= "load_fixed" or type(scan.pendingLoadIds) ~= "table" then return end
+    if num(arg1) and scan.pendingLoadIds[arg1] then
+      scan.pendingLoadIds[arg1] = nil
+      if not next(scan.pendingLoadIds) then
+        evaluateFixedPool(gen)
+      end
+    end
+    return
+  end
+
+  if event == "ITEM_SEARCH_RESULTS_UPDATED" then
+    if scan.phase ~= "details" then return end
+    local detail = scan.activeDetail
+    if type(detail) ~= "table" or detail.done or detail.gen ~= scanGen then return end
+    local task = detail.task
+    if not itemKeysMatch(arg1, task.itemKey) then return end
+
+    detail.done = true
+    local cah = rawget(_G, "C_AuctionHouse")
+    local rows = {}
+    if type(cah) == "table" and type(cah.GetItemSearchResultInfo) == "function" then
+      local n = 0
+      if type(cah.GetNumItemSearchResults) == "function" then
+        local okN, cnt = pcall(cah.GetNumItemSearchResults, task.itemKey)
+        if okN and num(cnt) and cnt > 0 then n = math.floor(cnt) end
+      end
+      for i = 1, n do
+        local okR, info = pcall(cah.GetItemSearchResultInfo, task.itemKey, i)
+        if okR and type(info) == "table" and not safeIsSecret(info) then
+          rows[#rows + 1] = info
+        end
+      end
+    end
+
+    processDetailRows(task, rows)
+    scan.checked = scan.checked + 1
+    notifyListeners()
+
+    local nextIdx = detail.qIndex + 1
+    if nextIdx > #scan.detailQueue then
+      scan.phase = "done"
+      scan.activeDetail = nil
+      unregisterScannerEvents()
+      notifyListeners()
+    else
+      afterDelay(AU.QUERY_PACE_SEC, function()
+        runNextDetail(gen, nextIdx)
+      end)
+    end
+  end
+end
+
+local function ensureScanFrame()
+  if type(scanFrame) == "table" then return scanFrame end
+  local cf = rawget(_G, "CreateFrame")
+  if type(cf) ~= "function" then return nil end
+  local ok, f = pcall(cf, "Frame")
+  if not ok or type(f) ~= "table" then return nil end
+  scanFrame = f
+  if type(f.SetScript) == "function" then
+    pcall(f.SetScript, f, "OnEvent", onScanEvent)
+  end
+  return f
+end
+
+local function cancelPicker()
+  pickerGen = pickerGen + 1
+  if type(pickerFrame) == "table" and type(pickerFrame.UnregisterEvent) == "function" then
+    pcall(pickerFrame.UnregisterEvent, pickerFrame, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  end
+end
+
+function AU.StopScan(keepResults)
+  scanGen = scanGen + 1
+  scan.gen = scanGen
+  waitingThrottle = nil
+  scan.activeDetail = nil
+  scan.pendingLoadIds = nil
+  scan.morePending = false
+  unregisterScannerEvents()
+  scan.error = nil
+
+  if keepResults then
+    scan.phase = "stopped"
+  else
+    scan.phase = "idle"
+    scan.upgrades = {}
+    scan.upgradesByKey = {}
+    scan.browseResults = {}
+    scan.browseSeen = {}
+    scan.fixedPool = {}
+    scan.suffixPool = {}
+    scan.detailQueue = {}
+    clearLastCache()
+    scan.checked = 0
+    scan.total = 0
+  end
+  notifyListeners()
+end
+
+function AU.StartScan()
+  local function failPreflight(msg)
+    if AU.IsScanning() then
+      scanGen = scanGen + 1
+      scan.gen = scanGen
+      waitingThrottle = nil
+      scan.activeDetail = nil
+      scan.pendingLoadIds = nil
+      scan.morePending = false
+      unregisterScannerEvents()
+    end
+    scan.phase = "error"
+    scan.error = msg
+    notifyListeners()
+    return false, msg
+  end
+
+  if not AU.Enabled() then
+    return failPreflight("AH Upgrade Scanner is disabled.")
+  end
+  if inCombat() then
+    return failPreflight("Cannot scan while in combat.")
+  end
+  if not auctionHouseApiReady() then
+    return failPreflight("Auction House search API unavailable.")
+  end
+  if not touchstoneReady() then
+    return failPreflight("Enable Touchstone to scan for upgrades.")
+  end
+  if not auctionHouseShown() then
+    return failPreflight("Open the Auction House first.")
+  end
+  local ctx = AU.BuildEvalContext(AU.GetOverrideSpec())
+  if type(ctx) ~= "table" then
+    return failPreflight("Could not read character gear or spec.")
+  end
+
+  cancelPicker()
+  scanGen = scanGen + 1
+  local gen = scanGen
+  waitingThrottle = nil
+  unregisterScannerEvents()
+  ensureScanFrame()
+
+  scan.phase = "browse"
+  scan.gen = gen
+  scan.ctx = ctx
+  scan.weakSet = (AU.Scope() == "weak") and readWeakSlots() or nil
+  scan.browseResults = {}
+  scan.browseSeen = {}
+  scan.fixedPool = {}
+  scan.suffixPool = {}
+  scan.upgrades = {}
+  scan.upgradesByKey = {}
+  scan.detailQueue = {}
+  scan.activeDetail = nil
+  scan.pendingLoadIds = nil
+  scan.morePending = false
+  scan.checked = 0
+  scan.total = 0
+  scan.error = nil
+  clearLastCache()
+
+  notifyListeners()
+
+  local maxLevel = readPlayerLevel()
+  local minLevel = math.max(1, maxLevel - AU.LEVEL_LOOKBACK)
+  local filters, itemClassFilters = buildBrowseFilters()
+  local sorts = priceSorts()
+
+  registerScanEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  registerScanEvent("AUCTION_HOUSE_BROWSE_RESULTS_ADDED")
+  registerScanEvent("AUCTION_HOUSE_BROWSE_FAILURE")
+
+  whenThrottleReady(gen, function()
+    if gen ~= scanGen or scan.phase ~= "browse" then return end
+    local cah = rawget(_G, "C_AuctionHouse")
+    if type(cah) ~= "table" or type(cah.SendBrowseQuery) ~= "function" then
+      finishError("Auction House search API unavailable.")
+      return
+    end
+    local ok = pcall(cah.SendBrowseQuery, {
+      searchString = "",
+      minLevel = minLevel,
+      maxLevel = maxLevel,
+      filters = filters,
+      itemClassFilters = itemClassFilters,
+      sorts = sorts,
+    })
+    if not ok and gen == scanGen and scan.phase == "browse" then
+      finishError("Auction House search failed \226\128\148 try again.")
+    end
+  end)
+
+  if gen == scanGen and scan.phase == "browse" then
+    afterDelay(AU.BROWSE_TIMEOUT_SEC, function()
+      if gen ~= scanGen or scan.phase ~= "browse" then return end
+      if #scan.browseResults > 0 then
+        finishBrowseAndLoadFixed(gen)
+      else
+        finishError("Auction House search timed out \226\128\148 try again.")
+      end
+    end)
+  end
+
+  return true
+end
+
+function AU.RescoreCached()
+  if inCombat() or not touchstoneReady() then
+    return #scan.upgrades
+  end
+  local ctx = AU.BuildEvalContext(AU.GetOverrideSpec())
+  if type(ctx) ~= "table" then
+    return #scan.upgrades
+  end
+  if scan.phase ~= "browse" then
+    scan.ctx = ctx
+  end
+
+  local scope = AU.Scope()
+  local weakSet = (scope == "weak") and readWeakSlots() or nil
+  local includeRand = AU.IncludeRandom()
+
+  local newUpgrades = {}
+  local newByKey = {}
+
+  for _, rec in ipairs(lastCache.browse) do
+    if rec.itemSuffix == 0 and AU.MatchesScope(rec.equipLoc, scope, weakSet)
+      and ownedItemCount(rec.itemID) == 0 then
+      local cachedPrice = lastCache.priceByKey[rec.keyStr]
+      local evalLink = (cachedPrice and type(cachedPrice.link) == "string" and cachedPrice.link ~= ""
+        and cachedPrice.link) or ("item:" .. tostring(rec.itemID))
+      local eval = AU.EvaluateItemLink(evalLink, rec.itemID, rec.equipLoc, ctx)
+      if type(eval) == "table" then
+        local enriched = enrichFixedEntry(eval, rec, cachedPrice)
+        newUpgrades[#newUpgrades + 1] = enriched
+        newByKey[rec.keyStr] = enriched
+      end
+    end
+  end
+
+  if includeRand then
+    for keyStr, groups in pairs(lastCache.resolvedSuffix) do
+      local rec = lastCache.byKey[keyStr]
+      if type(rec) == "table" and AU.MatchesScope(rec.equipLoc, scope, weakSet) then
+        local bestEval, bestGroup = bestSuffixEvaluation(groups, rec.itemID, rec.equipLoc, ctx)
+        if type(bestEval) == "table" and type(bestGroup) == "table" then
+          local enriched = enrichSuffixEntry(bestEval, rec, bestGroup)
+          newUpgrades[#newUpgrades + 1] = enriched
+          newByKey[keyStr] = enriched
+        end
+      end
+    end
+  end
+
+  table.sort(newUpgrades, AU.CompareUpgradeRows)
+  scan.upgrades = newUpgrades
+  scan.upgradesByKey = newByKey
+  notifyListeners()
+  return #scan.upgrades
+end
+
+-- ── Row click-through navigation (OpenInAH) ──────────────────────────────
+local function selectBestBrowseMatch(targetKey, cachedBrowse)
+  local cah = rawget(_G, "C_AuctionHouse")
+  local results = nil
+  if type(cah) == "table" and type(cah.GetBrowseResults) == "function" then
+    local ok, list = pcall(cah.GetBrowseResults)
+    if ok and not safeIsSecret(list) and type(list) == "table" then
+      results = list
+    end
+  end
+
+  local tID = (type(targetKey) == "table" and num(targetKey.itemID)) and targetKey.itemID or nil
+  local tIlvl = (type(targetKey) == "table" and num(targetKey.itemLevel)) and targetKey.itemLevel or 0
+  local tSuf = (type(targetKey) == "table" and num(targetKey.itemSuffix)) and targetKey.itemSuffix or 0
+
+  if results and tID then
+    local exact, sameSuffix, sameID = nil, nil, nil
+    for _, r in ipairs(results) do
+      if type(r) == "table" and not safeIsSecret(r) then
+        local k = r.itemKey
+        if type(k) == "table" and not safeIsSecret(k) and num(k.itemID) and k.itemID == tID then
+          local suf = num(k.itemSuffix) and k.itemSuffix or 0
+          local ilvl = num(k.itemLevel) and k.itemLevel or 0
+          if suf == tSuf and ilvl == tIlvl then
+            exact = r
+            break
+          elseif suf == tSuf and sameSuffix == nil then
+            sameSuffix = r
+          elseif sameID == nil then
+            sameID = r
+          end
+        end
+      end
+    end
+    local picked = exact or sameSuffix or sameID
+    if picked then return picked end
+  end
+
+  return cachedBrowse
+end
+
+local function selectInAHFrame(browseResult)
+  if type(browseResult) ~= "table" or safeIsSecret(browseResult) then return end
+  if inCombat() or not auctionHouseShown() then return end
+  local ah = rawget(_G, "AuctionHouseFrame")
+  if type(ah) == "table" and type(ah.SelectBrowseResult) == "function" then
+    pcall(ah.SelectBrowseResult, ah, browseResult)
+  end
+end
+
+local function ensurePickerFrame()
+  if type(pickerFrame) == "table" then return pickerFrame end
+  local cf = rawget(_G, "CreateFrame")
+  if type(cf) ~= "function" then return nil end
+  local ok, f = pcall(cf, "Frame")
+  if not ok or type(f) ~= "table" then return nil end
+  pickerFrame = f
+  if type(f.SetScript) == "function" then
+    pcall(f.SetScript, f, "OnEvent", function(_, event)
+      if event ~= "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then return end
+      local ctx = pickerFrame._ctx
+      if type(ctx) ~= "table" or ctx.gen ~= pickerGen then return end
+      pickerFrame._ctx = nil
+      if type(pickerFrame.UnregisterEvent) == "function" then
+        pcall(pickerFrame.UnregisterEvent, pickerFrame, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+      end
+      afterDelay(AU.PICKER_SELECT_DELAY_SEC, function()
+        if ctx.gen ~= pickerGen then return end
+        pickerGen = pickerGen + 1
+        local best = selectBestBrowseMatch(ctx.targetKey, ctx.cachedBrowse)
+        selectInAHFrame(best)
+      end)
+    end)
+  end
+  return f
+end
+
+function AU.OpenInAH(entry)
+  if inCombat() or not auctionHouseShown() then return false end
+  if safeIsSecret(entry) or type(entry) ~= "table" then return false end
+
+  AU.StopScan(true)
+
+  local targetKey = (type(entry.itemKey) == "table" and not safeIsSecret(entry.itemKey))
+    and entry.itemKey or (num(entry.itemID) and { itemID = entry.itemID, itemLevel = 0, itemSuffix = 0 } or nil)
+
+  local searchName = nil
+  if not safeIsSecret(entry.name) and type(entry.name) == "string" and entry.name ~= "" then
+    searchName = entry.name
+  end
+  if not searchName and targetKey then
+    searchName = getItemKeyInfo(targetKey)
+  end
+  if not searchName then
+    local infoName = getItemInfoFields(entry.link or entry.itemID)
+    searchName = infoName or linkItemName(entry.link)
+  end
+  searchName = searchName or ""
+
+  local ah = rawget(_G, "AuctionHouseFrame")
+  local modes = rawget(_G, "AuctionHouseFrameDisplayMode")
+  if type(ah) == "table" and type(ah.SetDisplayMode) == "function"
+    and type(modes) == "table" and not safeIsSecret(modes)
+    and modes.Buy ~= nil and not safeIsSecret(modes.Buy) then
+    pcall(ah.SetDisplayMode, ah, modes.Buy)
+  end
+
+  if type(ah) == "table" and type(ah.SearchBar) == "table"
+    and type(ah.SearchBar.SearchBox) == "table"
+    and type(ah.SearchBar.SearchBox.SetText) == "function" then
+    pcall(ah.SearchBar.SearchBox.SetText, ah.SearchBar.SearchBox, searchName)
+  end
+
+  cancelPicker()
+  local myGen = pickerGen
+
+  local cah = rawget(_G, "C_AuctionHouse")
+  if searchName ~= "" and type(cah) == "table" and type(cah.SendBrowseQuery) == "function" then
+    local pf = ensurePickerFrame()
+    if type(pf) == "table" then
+      pf._ctx = {
+        gen = myGen,
+        targetKey = targetKey,
+        cachedBrowse = entry.browseResult,
+      }
+      if type(pf.RegisterEvent) == "function" then
+        pcall(pf.RegisterEvent, pf, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+      end
+    end
+
+    local ok = pcall(cah.SendBrowseQuery, {
+      searchString = searchName,
+      sorts = priceSorts(),
+      filters = {},
+      itemClassFilters = {},
+    })
+
+    if not ok then
+      cancelPicker()
+      selectInAHFrame(entry.browseResult)
+      return true
+    end
+
+    if myGen == pickerGen then
+      afterDelay(AU.PICKER_TIMEOUT_SEC, function()
+        if myGen ~= pickerGen then return end
+        cancelPicker()
+        selectInAHFrame(entry.browseResult)
+      end)
+    end
+  else
+    selectInAHFrame(entry.browseResult)
+  end
+
+  return true
+end
+
+-- ── Settings wiring, runtime lifecycle, slash & probe ────────────────────
+handleSettingsChanged = function(key, val)
+  if type(key) == "boolean" then
+    val = key
+    key = "enabled"
+  end
+  if key == "enabled" then
+    if val == false then
+      AU.StopScan(false)
+      if type(AU.Panel) == "table" and type(AU.Panel.OnDisabled) == "function" then
+        pcall(AU.Panel.OnDisabled)
+      end
+      notifyListeners()
+    elseif val == true then
+      AU.EnableRuntime()
+      if type(AU.Panel) == "table" and type(AU.Panel.OnEnabled) == "function" then
+        pcall(AU.Panel.OnEnabled)
+      end
+      notifyListeners()
+    end
+  elseif key == "scope" or key == "includeRandom" then
+    if key == "scope" and not AU.IsScanning() and hasCachedResults() then
+      AU.RescoreCached()
+    else
+      notifyListeners()
+    end
+  end
+end
+
+AU._onSettingsChanged = handleSettingsChanged
+
+onOverrideSpecChanged = function()
+  if hasCachedResults() and scan.phase ~= "browse" then
+    AU.RescoreCached()
+  else
+    notifyListeners()
+  end
+end
+
+local function onRuntimeEvent(_, event)
+  if event == "AUCTION_HOUSE_SHOW" then
+    if inCombat() then
+      AU._deferredShow = true
+      return
+    end
+    afterDelay(0, function()
+      if inCombat() then
+        AU._deferredShow = true
+        return
+      end
+      if type(AU.Panel) == "table" and type(AU.Panel.OnAuctionHouseShow) == "function" then
+        pcall(AU.Panel.OnAuctionHouseShow)
+      end
+    end)
+  elseif event == "PLAYER_REGEN_ENABLED" then
+    if AU._deferredShow then
+      AU._deferredShow = false
+      if not inCombat() and auctionHouseShown()
+        and type(AU.Panel) == "table" and type(AU.Panel.OnAuctionHouseShow) == "function" then
+        pcall(AU.Panel.OnAuctionHouseShow)
+      end
+    end
+  elseif event == "AUCTION_HOUSE_CLOSED" then
+    AU._deferredShow = false
+    AU.StopScan(false)
+    cancelPicker()
+    if type(AU.Panel) == "table" and type(AU.Panel.OnAuctionHouseClosed) == "function" then
+      pcall(AU.Panel.OnAuctionHouseClosed)
+    end
+  end
+end
+
+function AU.EnableRuntime()
+  if AU._runtime then return true end
+  local cf = rawget(_G, "CreateFrame")
+  if type(cf) ~= "function" then return false end
+  local okF, f = pcall(cf, "Frame")
+  if not okF or type(f) ~= "table" then return false end
+  runtimeFrame = f
+  if type(f.SetScript) == "function" then
+    pcall(f.SetScript, f, "OnEvent", onRuntimeEvent)
+  end
+  if type(f.RegisterEvent) == "function" then
+    for _, ev in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "PLAYER_REGEN_ENABLED" }) do
+      pcall(f.RegisterEvent, f, ev)
+    end
+  end
+  AU._runtime = true
+  return true
+end
+
+AU._runtimeFrame = function() return runtimeFrame end
+
+function AU.HandleSlash(rest)
+  local cmd = ""
+  if not safeIsSecret(rest) and type(rest) == "string" then
+    cmd = (rest:match("^%s*(%S*)") or ""):lower()
+  end
+
+  if cmd == "scan" then
+    if auctionHouseShown() then
+      if type(AU.Panel) == "table" and type(AU.Panel.Show) == "function" then
+        pcall(AU.Panel.Show)
+      end
+      local ok, err = AU.StartScan()
+      if not ok and err and type(pkg.Print) == "function" then
+        pkg.Print(err)
+      end
+    elseif type(pkg.Print) == "function" then
+      pkg.Print("Open the Auction House first.")
+    end
+  elseif cmd == "on" then
+    AU.SetEnabled(true)
+    if type(pkg.Print) == "function" then
+      pkg.Print("AH Upgrade Scanner enabled.")
+    end
+  elseif cmd == "off" then
+    AU.SetEnabled(false)
+    if type(pkg.Print) == "function" then
+      pkg.Print("AH Upgrade Scanner disabled.")
+    end
+  elseif cmd == "status" then
+    if type(pkg.Print) == "function" then
+      pkg.Print(AU.ProbeLine())
+    end
+  else
+    if auctionHouseShown() and type(AU.Panel) == "table" and type(AU.Panel.Toggle) == "function" then
+      pcall(AU.Panel.Toggle)
+    elseif type(pkg.Print) == "function" then
+      pkg.Print("Open the Auction House to scan for upgrades (or /mp ah on|off|status).")
+    end
+  end
+end
+
+function AU.ProbeLine()
+  if not AU.Enabled() then
+    return "ah upgrades: off"
+  end
+  if not touchstoneReady() then
+    return "ah upgrades: waiting (Touchstone off)"
+  end
+  if not AU._runtime then
+    return "ah upgrades: waiting (runtime not armed)"
+  end
+  return string.format("ah upgrades: on (phase %s, %d found, scope %s)",
+    tostring(scan.phase), #scan.upgrades, AU.Scope())
+end
+pkg.AuctionUpgradesProbeLine = function() return AU.ProbeLine() end
+
+-- Self-arm on MightiePack ADDON_LOADED (zero work before addon load).
+do
+  local cf = rawget(_G, "CreateFrame")
+  if type(cf) == "function" then
+    local okB, boot = pcall(cf, "Frame")
+    if okB and type(boot) == "table" then
+      if type(boot.RegisterEvent) == "function" then
+        pcall(boot.RegisterEvent, boot, "ADDON_LOADED")
+      end
+      if type(boot.SetScript) == "function" then
+        pcall(boot.SetScript, boot, "OnEvent", function(_, event, arg1)
+          local target = addonName or pkg.addonName or "MightiePack"
+          if event == "ADDON_LOADED" and not safeIsSecret(arg1) and arg1 == target then
+            pcall(AU.EnableRuntime)
+            if type(boot.UnregisterEvent) == "function" then
+              pcall(boot.UnregisterEvent, boot, "ADDON_LOADED")
+            end
+          end
+        end)
+      end
+    end
+  end
 end

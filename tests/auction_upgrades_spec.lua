@@ -544,6 +544,744 @@ do
   InCombatLockdown = function() return false end
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- H. Task 2 Constants, ADDON_LOADED self-arm, Pre-flight & Listeners
+-- ═══════════════════════════════════════════════════════════════════════════════
+check(AU.LEVEL_LOOKBACK == 10, "H. LEVEL_LOOKBACK == 10")
+check(AU.MAX_BROWSE_RESULTS == 500, "H. MAX_BROWSE_RESULTS == 500")
+check(AU.BROWSE_TIMEOUT_SEC == 15, "H. BROWSE_TIMEOUT_SEC == 15")
+check(AU.ITEM_LOAD_TIMEOUT_SEC == 2.5, "H. ITEM_LOAD_TIMEOUT_SEC == 2.5")
+check(AU.QUERY_PACE_SEC == 0.15, "H. QUERY_PACE_SEC == 0.15")
+check(AU.SEARCH_TIMEOUT_SEC == 3.0, "H. SEARCH_TIMEOUT_SEC == 3.0")
+check(AU.MAX_BUYOUT_CHECKS == 40, "H. MAX_BUYOUT_CHECKS == 40")
+check(AU.MAX_SUFFIX_PER_SLOT == 3, "H. MAX_SUFFIX_PER_SLOT == 3")
+check(AU.MAX_SUFFIX_QUERIES == 25, "H. MAX_SUFFIX_QUERIES == 25")
+check(AU.MAX_LINKS_PER_KEY == 6, "H. MAX_LINKS_PER_KEY == 6")
+check(AU.PICKER_SELECT_DELAY_SEC == 0.1, "H. PICKER_SELECT_DELAY_SEC == 0.1")
+check(AU.PICKER_TIMEOUT_SEC == 3.0, "H. PICKER_TIMEOUT_SEC == 3.0")
+
+-- Helper: dispatch an event to all frames that registered for it
+local function fireEvent(ev, ...)
+  for _, f in ipairs(C.allFrames) do
+    if type(f._registered) == "table" and f._registered[ev] then
+      C.FireScript(f, "OnEvent", ev, ...)
+    end
+  end
+end
+
+-- Controllable timer queue for Task 2 state machine tests
+local timerQueue = {}
+local function clearTimers()
+  for i = #timerQueue, 1, -1 do timerQueue[i] = nil end
+end
+local function flushTimers(predicate)
+  local ran = 0
+  local pending = {}
+  for i = 1, #timerQueue do pending[i] = timerQueue[i] end
+  clearTimers()
+  for _, t in ipairs(pending) do
+    if not predicate or predicate(t.delay) then
+      ran = ran + 1
+      t.fn()
+    else
+      timerQueue[#timerQueue + 1] = t
+    end
+  end
+  return ran
+end
+C_Timer = {
+  After = function(delay, fn)
+    if type(fn) == "function" then
+      timerQueue[#timerQueue + 1] = { delay = delay, fn = fn }
+    end
+  end,
+}
+
+-- Zero runtime work before ADDON_LOADED; arms only on MightiePack
+check(AU._runtime == false, "H. AU._runtime is false before ADDON_LOADED")
+check(AU.ProbeLine() == "ah upgrades: waiting (runtime not armed)",
+  "H. ProbeLine reports waiting before ADDON_LOADED")
+fireEvent("ADDON_LOADED", "SomeOtherAddon")
+check(AU._runtime == false, "H. ADDON_LOADED for another addon does not arm runtime")
+fireEvent("ADDON_LOADED", "MightiePack")
+check(AU._runtime == true, "H. ADDON_LOADED for MightiePack arms runtime")
+
+-- Mock AuctionHouseFrame, Enum, UnitLevel, and C_AuctionHouse
+Enum = {
+  AuctionHouseFilter = {
+    UsableOnly = 1,
+    UncommonQuality = 2,
+    RareQuality = 3,
+    EpicQuality = 4,
+  },
+  ItemClass = {
+    Armor = 4,
+    Weapon = 2,
+  },
+  AuctionHouseSortOrder = {
+    Price = 0,
+  },
+}
+AuctionHouseFrameDisplayMode = { Buy = 1, Sell = 2 }
+
+local ahShown = false
+local ahCalls = { displayMode = nil, searchText = nil, selected = nil }
+AuctionHouseFrame = {
+  IsShown = function() return ahShown end,
+  SetDisplayMode = function(_, mode) ahCalls.displayMode = mode end,
+  SelectBrowseResult = function(_, res) ahCalls.selected = res end,
+  SearchBar = {
+    SearchBox = {
+      SetText = function(_, txt) ahCalls.searchText = txt end,
+    },
+  },
+}
+
+local playerLevelVal = 45
+UnitLevel = function(unit)
+  if unit == "player" then return playerLevelVal end
+  return 60
+end
+
+local ahState = {
+  throttledReady = true,
+  hasFullBrowse = true,
+  browseResults = {},
+  searchResults = {},
+  browseQueries = {},
+  moreRequests = 0,
+  searchQueries = {},
+}
+
+C_Item.IsItemDataCachedByID = function() return true end
+
+local function resetAHMock()
+  ahState.throttledReady = true
+  ahState.hasFullBrowse = true
+  ahState.browseResults = {}
+  ahState.searchResults = {}
+  ahState.browseQueries = {}
+  ahState.moreRequests = 0
+  ahState.searchQueries = {}
+  ahCalls.displayMode = nil
+  ahCalls.searchText = nil
+  ahCalls.selected = nil
+  clearTimers()
+end
+
+local function keyToStr(k)
+  if type(k) ~= "table" then return "" end
+  return tostring(k.itemID or 0) .. ":" .. tostring(k.itemLevel or 0) .. ":" .. tostring(k.itemSuffix or 0)
+end
+
+C_AuctionHouse = {
+  IsThrottledMessageSystemReady = function() return ahState.throttledReady end,
+  SendBrowseQuery = function(q) ahState.browseQueries[#ahState.browseQueries + 1] = q end,
+  HasFullBrowseResults = function() return ahState.hasFullBrowse end,
+  RequestMoreBrowseResults = function() ahState.moreRequests = ahState.moreRequests + 1 end,
+  GetBrowseResults = function() return ahState.browseResults end,
+  SendSearchQuery = function(k, sorts, sep)
+    ahState.searchQueries[#ahState.searchQueries + 1] = { itemKey = k, sorts = sorts, separate = sep }
+  end,
+  GetNumItemSearchResults = function(k)
+    local list = ahState.searchResults[keyToStr(k)]
+    return list and #list or 0
+  end,
+  GetItemSearchResultInfo = function(k, i)
+    local list = ahState.searchResults[keyToStr(k)]
+    return list and list[i] or nil
+  end,
+  GetItemKeyInfo = function(k)
+    if type(k) ~= "table" then return nil end
+    return { itemName = "Item " .. tostring(k.itemID), quality = 3 }
+  end,
+}
+
+-- Listener tracking & deduplication
+local listenerLog = {}
+local function testListener(status, results)
+  listenerLog[#listenerLog + 1] = { phase = status.phase, found = #results, text = status.text }
+end
+AU.OnChange(testListener)
+AU.OnChange(testListener) -- deduplicated
+
+-- Pre-flight checks
+do
+  resetAHMock()
+  AU.SetOverrideSpec(nil)
+  AU.SetScope("all")
+  AU.SetIncludeRandom(true)
+
+  AU.SetEnabled(false)
+  local ok1, err1 = AU.StartScan()
+  check(ok1 == false and err1 == "AH Upgrade Scanner is disabled." and AU.GetStatus().phase == "error",
+    "H. StartScan fails closed when disabled")
+  AU.SetEnabled(true)
+
+  InCombatLockdown = function() return true end
+  local ok2, err2 = AU.StartScan()
+  check(ok2 == false and err2 == "Cannot scan while in combat.",
+    "H. StartScan fails closed in combat")
+  InCombatLockdown = function() return false end
+
+  local savedSendBrowse = C_AuctionHouse.SendBrowseQuery
+  C_AuctionHouse.SendBrowseQuery = nil
+  local ok3, err3 = AU.StartScan()
+  check(ok3 == false and err3 == "Auction House search API unavailable.",
+    "H. StartScan fails closed when SendBrowseQuery missing")
+  C_AuctionHouse.SendBrowseQuery = savedSendBrowse
+
+  MightiePackDB.modules.Touchstone = false
+  local ok4, err4 = AU.StartScan()
+  check(ok4 == false and err4 == "Enable Touchstone to scan for upgrades.",
+    "H. StartScan fails closed when Touchstone disabled")
+  MightiePackDB.modules.Touchstone = true
+
+  ahShown = false
+  local ok5, err5 = AU.StartScan()
+  check(ok5 == false and err5 == "Open the Auction House first.",
+    "H. StartScan fails closed when AH hidden")
+  ahShown = true
+
+  local savedBuildSpec = ChestAdvisor.buildSpec
+  ChestAdvisor.buildSpec = function() return nil end
+  local ok6, err6 = AU.StartScan()
+  check(ok6 == false and err6 == "Could not read character gear or spec.",
+    "H. StartScan fails closed when BuildEvalContext returns nil")
+  ChestAdvisor.buildSpec = savedBuildSpec
+
+  check(#ahState.browseQueries == 0, "H. None of the pre-flight failures called SendBrowseQuery")
+  check(AU.IsScanning() == false, "H. IsScanning is false after pre-flight failures")
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- I. Stage 1 Browse Query Shape, Pagination, Failure & Timeout
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  resetAHMock()
+  ahShown = true
+  playerLevelVal = 45
+  ahState.hasFullBrowse = false
+
+  local okStart = AU.StartScan()
+  check(okStart == true and AU.IsScanning() == true and AU.GetStatus().phase == "browse",
+    "I. StartScan enters browse phase")
+  check(#ahState.browseQueries == 1, "I. StartScan issues 1 SendBrowseQuery")
+  local q = ahState.browseQueries[1]
+  check(q.searchString == "" and q.minLevel == 35 and q.maxLevel == 45,
+    "I. Browse query uses searchString='' and [level-10 .. level] (35..45)")
+  check(#q.filters == 4 and q.filters[1] == 1 and q.filters[2] == 2 and q.filters[3] == 3 and q.filters[4] == 4,
+    "I. Browse query includes UsableOnly + Uncommon/Rare/Epic filters")
+  check(#q.itemClassFilters == 2 and q.itemClassFilters[1].classID == 4 and q.itemClassFilters[2].classID == 2,
+    "I. Browse query includes Armor and Weapon itemClassFilters")
+  check(q.sorts[1].sortOrder == 0 and q.sorts[1].reverseSort == false,
+    "I. Browse query sorts by Price ascending")
+
+  -- Page 1 arrives (incomplete)
+  ahState.browseResults = {
+    { itemKey = { itemID = 3003, itemLevel = 45, itemSuffix = 0 }, minPrice = 1000, totalQuantity = 1 },
+  }
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  check(ahState.moreRequests == 0, "I. RequestMoreBrowseResults is paced by 0.15s delay")
+  flushTimers(function(d) return d == AU.QUERY_PACE_SEC end)
+  check(ahState.moreRequests == 1, "I. RequestMoreBrowseResults fires after 0.15s")
+
+  -- Page 2 arrives via ADDED and completes browse
+  ahState.hasFullBrowse = true
+  local page2 = {
+    { itemKey = { itemID = 3002, itemLevel = 58, itemSuffix = 0 }, minPrice = 2000, totalQuantity = 1 },
+  }
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", page2)
+  check(AU.GetStatus().phase == "done" and #AU.GetResults() == 0,
+    "I. Browse completes cleanly when only non-upgrade items were found")
+
+  -- Low-level player clamps minLevel to 1
+  resetAHMock()
+  playerLevelVal = 5
+  AU.StartScan()
+  check(ahState.browseQueries[1].minLevel == 1 and ahState.browseQueries[1].maxLevel == 5,
+    "I. Low-level browse clamps minLevel to 1")
+  AU.StopScan(false)
+
+  -- Browse failure with 0 results -> error
+  resetAHMock()
+  AU.StartScan()
+  fireEvent("AUCTION_HOUSE_BROWSE_FAILURE")
+  check(AU.GetStatus().phase == "error" and AU.IsScanning() == false,
+    "I. AUCTION_HOUSE_BROWSE_FAILURE with 0 results ends in error")
+
+  -- Browse timeout (15s) with 0 results -> error
+  resetAHMock()
+  AU.StartScan()
+  flushTimers(function(d) return d == AU.BROWSE_TIMEOUT_SEC end)
+  check(AU.GetStatus().phase == "error" and AU.IsScanning() == false,
+    "I. BROWSE_TIMEOUT_SEC with 0 results ends in error")
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- J. Pre-filter, Item Load, Fixed Upgrades, Stage 2 Buyout & Bid-only
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  resetAHMock()
+  playerLevelVal = 60
+  local ownedSet = { [3010] = 1 }
+  local cachedSet = { [3001] = true, [3002] = true, [3010] = true, [3013] = true }
+  local requestedLoads = {}
+
+  itemLocMap[3010] = "INVTYPE_HEAD"     -- owned fixed -> skipped
+  itemLocMap[3011] = "INVTYPE_CHEST"    -- uncached fixed upgrade -> loads async
+  itemLocMap[3012] = "INVTYPE_SHOULDER" -- weak-slot test item
+  itemLocMap[3013] = "INVTYPE_HEAD"     -- containsOnlyMine test item
+
+  local nameMap = {
+    [3001] = "Helm of Justice",
+    [3011] = "Breastplate of Might",
+    [3012] = "Pauldrons of Valor",
+    [3013] = "My Own Helm",
+  }
+
+  local savedGetItemInfo = C_Item.GetItemInfo
+  local savedIsCached = C_Item.IsItemDataCachedByID
+  local savedRequestLoad = C_Item.RequestLoadItemDataByID
+  local savedGetCount = C_Item.GetItemCount
+  local savedGetIcon = C_Item.GetItemIconByID
+
+  C_Item.GetItemInfo = function(id)
+    local numId = type(id) == "number" and id or tonumber(tostring(id):match("item:(%d+)"))
+    if numId and cachedSet[numId] then
+      return nameMap[numId] or ("Item " .. numId),
+        string.format("|cff0070dd|Hitem:%d::::::::60:::::|h[%s]|h|r", numId, nameMap[numId] or "Item"),
+        3, 62, 60, "Armor", "Plate", 1, itemLocMap[numId], 135000 + numId
+    end
+    return nil
+  end
+  C_Item.IsItemDataCachedByID = function(id) return cachedSet[id] == true end
+  C_Item.RequestLoadItemDataByID = function(id) requestedLoads[#requestedLoads + 1] = id end
+  C_Item.GetItemCount = function(id) return ownedSet[id] or 0 end
+  C_Item.GetItemIconByID = function(id) return 135000 + id end
+
+  local savedJudge = ChestAdvisor._judgeQuestReward
+  ChestAdvisor._judgeQuestReward = function(link, loc, id, spec)
+    if id == 3001 or id == 3013 then
+      return "UPGRADE", "Ret: +8.0%", { verdict = "UPGRADE", arbitration = { model = "physical", margin = 0.08 } }
+    elseif id == 3011 then
+      return "UPGRADE", "Ret: +15.0%", { verdict = "UPGRADE", arbitration = { model = "physical", margin = 0.15 } }
+    elseif id == 3002 then
+      return "TRADE_OFF", "sidegrade", { verdict = "TRADE_OFF" }
+    elseif id == 3012 then
+      return "UPGRADE", "Ret: +5.0%", { verdict = "UPGRADE", arbitration = { model = "physical", margin = 0.05 } }
+    end
+    return "NOT_UPGRADE", "worse", { verdict = "NOT_UPGRADE" }
+  end
+
+  local secretRow = setmetatable({}, { __eq = function() error("secret row compared!") end })
+  issecretvalue = function(v) return v == secretRow end
+
+  ahState.browseResults = {
+    secretRow,
+    -- Non-combat bag -> filtered
+    { itemKey = { itemID = 3005, itemLevel = 1, itemSuffix = 0 }, minPrice = 500, totalQuantity = 1 },
+    -- Player's own auction -> filtered
+    { itemKey = { itemID = 3013, itemLevel = 62, itemSuffix = 0 }, minPrice = 100, totalQuantity = 1, containsOnlyMine = true },
+    -- Owned fixed item -> filtered
+    { itemKey = { itemID = 3010, itemLevel = 60, itemSuffix = 0 }, minPrice = 100, totalQuantity = 1 },
+    -- Uncached fixed upgrade (3011) -> triggers load_fixed
+    { itemKey = { itemID = 3011, itemLevel = 62, itemSuffix = 0 }, minPrice = 9000, totalQuantity = 1 },
+    -- Cached fixed upgrade (3001)
+    { itemKey = { itemID = 3001, itemLevel = 62, itemSuffix = 0 }, minPrice = 5000, totalQuantity = 2 },
+    -- Fixed TRADE_OFF (3002) -> excluded from upgrades
+    { itemKey = { itemID = 3002, itemLevel = 58, itemSuffix = 0 }, minPrice = 2000, totalQuantity = 1 },
+  }
+
+  AU.StartScan()
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  check(AU.GetStatus().phase == "load_fixed", "J. Uncached fixed item transitions to load_fixed")
+  check(#requestedLoads == 1 and requestedLoads[1] == 3011, "J. RequestLoadItemDataByID called for uncached 3011")
+
+  -- Simulate item data arrival for 3011
+  cachedSet[3011] = true
+  fireEvent("GET_ITEM_INFO_RECEIVED", 3011, true)
+
+  -- Fixed upgrades appear immediately before Stage 2 responses arrive!
+  local resBefore = AU.GetResults()
+  check(#resBefore == 2, "J. Fixed pass emits 2 upgrades only (excludes owned, mine, bag, trade_off)")
+  check(resBefore[1].itemID == 3011 and resBefore[2].itemID == 3001,
+    "J. Fixed upgrades sorted best-first (+15% > +8%)")
+  check(resBefore[1].priceChecked == false and resBefore[1].buyout == nil and resBefore[1].minPrice == 9000,
+    "J. Fixed upgrade starts with priceChecked=false and browse minPrice")
+
+  -- Stage 2 Priority A: buyout + bid-only
+  check(AU.GetStatus().phase == "details" and #ahState.searchQueries == 1
+    and ahState.searchQueries[1].itemKey.itemID == 3011,
+    "J. Stage 2 starts Priority A SendSearchQuery for top upgrade (3011)")
+
+  -- 3011 has exact buyout
+  ahState.searchResults["3011:62:0"] = {
+    { itemLink = "|cff0070dd|Hitem:3011::::::::60:::::|h[Breastplate of Might]|h|r",
+      buyoutAmount = 12000, bidAmount = 8000, quantity = 1 },
+    { itemLink = "|cff0070dd|Hitem:3011::::::::60:::::|h[Breastplate of Might]|h|r",
+      buyoutAmount = 9500, bidAmount = 7000, quantity = 2 },
+  }
+  fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 3011, itemLevel = 62, itemSuffix = 0 })
+  check(resBefore[1].priceChecked == true and resBefore[1].buyout == 9500
+    and resBefore[1].bid == 7000 and resBefore[1].qty == 3,
+    "J. Priority A updates lowest buyout (9500), bid (7000), qty (3), priceChecked=true")
+
+  -- Advance 0.15s pace to query 3001
+  flushTimers(function(d) return d == AU.QUERY_PACE_SEC end)
+  check(#ahState.searchQueries == 2 and ahState.searchQueries[2].itemKey.itemID == 3001,
+    "J. Stage 2 advances after 0.15s to query 3001")
+
+  -- 3001 is bid-only (buyoutAmount = 0, minBid = 4200)
+  ahState.searchResults["3001:62:0"] = {
+    { itemLink = candHelm, buyoutAmount = 0, bidAmount = 0, minBid = 4200, quantity = 1 },
+  }
+  fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 3001, itemLevel = 62, itemSuffix = 0 })
+  check(resBefore[2].priceChecked == true and resBefore[2].buyout == nil and resBefore[2].bid == 4200,
+    "J. Priority A handles bid-only listing (buyout=nil, bid=4200)")
+  check(AU.GetStatus().phase == "done" and AU.IsScanning() == false,
+    "J. Scan transitions to done after last Priority A query")
+
+  -- Weak-slot scope filter during scan
+  local savedGR = pkg.GearRadar
+  pkg.GearRadar = {
+    Scan = function()
+      return { slots = { { slotId = 3, flags = { "outleveled" } }, { slotId = 1, flags = { "no_enchant" } } } }
+    end,
+  }
+  resetAHMock()
+  AU.SetScope("weak")
+  ahState.browseResults = {
+    { itemKey = { itemID = 3001, itemLevel = 62, itemSuffix = 0 }, minPrice = 5000, totalQuantity = 1 }, -- head (no_enchant only -> skip)
+    { itemKey = { itemID = 3012, itemLevel = 60, itemSuffix = 0 }, minPrice = 3000, totalQuantity = 1 }, -- shoulder (outleveled -> keep)
+  }
+  cachedSet[3012] = true
+  AU.StartScan()
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  check(#AU.GetResults() == 1 and AU.GetResults()[1].itemID == 3012,
+    "J. Scope 'weak' filters scan to Gear Radar weak slots only")
+  AU.StopScan(false)
+  AU.SetScope("all")
+
+  -- Restore mocks
+  issecretvalue = function() return false end
+  pkg.GearRadar = savedGR
+  ChestAdvisor._judgeQuestReward = savedJudge
+  C_Item.GetItemInfo = savedGetItemInfo
+  C_Item.IsItemDataCachedByID = savedIsCached
+  C_Item.RequestLoadItemDataByID = savedRequestLoad
+  C_Item.GetItemCount = savedGetCount
+  C_Item.GetItemIconByID = savedGetIcon
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- K. Stage 2 Priority B Random-Suffix Grouping, Multi-Link Eval & RescoreCached
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  resetAHMock()
+  itemLocMap[4001] = "INVTYPE_HEAD"
+  itemLocMap[4002] = "INVTYPE_CHEST"
+
+  local linkBear  = "|cff1eff00|Hitem:4001::::::101:0:60:::::|h[Plate Helm of the Bear]|h|r"
+  local linkTiger = "|cff1eff00|Hitem:4001::::::102:0:60:::::|h[Plate Helm of the Tiger]|h|r"
+  local linkOwl   = "|cff1eff00|Hitem:4001::::::103:0:60:::::|h[Plate Helm of the Owl]|h|r"
+  local linkBad   = "|cff1eff00|Hitem:4002::::::201:0:60:::::|h[Tunic of the Whale]|h|r"
+
+  local savedGetIcon = C_Item.GetItemIconByID
+  C_Item.GetItemIconByID = function(id) return 140000 + id end
+
+  local savedJudge = ChestAdvisor._judgeQuestReward
+  ChestAdvisor._judgeQuestReward = function(link, loc, id, spec)
+    -- Fixed item 3001: UPGRADE for ret, NOT_UPGRADE for prot
+    if id == 3001 then
+      if spec.weightsKey == "ret" then
+        return "UPGRADE", "Ret: +6.0%", { verdict = "UPGRADE", arbitration = { model = "physical", margin = 0.06 } }
+      end
+      return "NOT_UPGRADE", "not tanky", { verdict = "NOT_UPGRADE" }
+    end
+    -- Random-suffix 4001:
+    --   Ret: Tiger (+14%) > Bear (+4%), Owl is TRADE_OFF
+    --   Prot: Bear (+18%), Tiger/Owl are NOT_UPGRADE
+    if link == linkTiger then
+      if spec.weightsKey == "ret" then
+        return "UPGRADE", "Ret: +14.0%", { verdict = "UPGRADE", arbitration = { model = "physical", margin = 0.14 } }
+      end
+      return "NOT_UPGRADE", "no stam", { verdict = "NOT_UPGRADE" }
+    elseif link == linkBear then
+      if spec.weightsKey == "ret" then
+        return "UPGRADE", "Ret: +4.0%", { verdict = "UPGRADE", arbitration = { model = "physical", margin = 0.04 } }
+      elseif spec.weightsKey == "prot" then
+        return "UPGRADE", "Tank: +18.0%", { verdict = "UPGRADE", arbitration = { model = "tank", margin = 0.18 } }
+      end
+    elseif link == linkOwl then
+      return "TRADE_OFF", "int only", { verdict = "TRADE_OFF" }
+    elseif link == linkBad then
+      return "NOT_UPGRADE", "worse", { verdict = "NOT_UPGRADE" }
+    end
+    return "UNKNOWN", "unreadable", { verdict = "UNKNOWN" }
+  end
+
+  AU.SetOverrideSpec(nil) -- Retribution
+  AU.SetIncludeRandom(true)
+  ahState.browseResults = {
+    { itemKey = { itemID = 3001, itemLevel = 62, itemSuffix = 0 }, minPrice = 5000, totalQuantity = 1 },
+    { itemKey = { itemID = 4001, itemLevel = 58, itemSuffix = 101 }, minPrice = 1200, totalQuantity = 4 },
+    { itemKey = { itemID = 4002, itemLevel = 56, itemSuffix = 201 }, minPrice = 800, totalQuantity = 1 },
+  }
+
+  AU.StartScan()
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  -- Queue should be: Priority A (3001), Priority B (4001, 4002)
+  check(AU.GetStatus().total == 3, "K. Detail queue has 1 buyout + 2 suffix queries")
+
+  -- 1. 3001 buyout
+  ahState.searchResults["3001:62:0"] = {
+    { itemLink = candHelm, buyoutAmount = 4500, quantity = 1 },
+  }
+  fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 3001, itemLevel = 62, itemSuffix = 0 })
+  flushTimers(function(d) return d == AU.QUERY_PACE_SEC end)
+
+  -- 2. 4001 random suffix with multiple links
+  ahState.searchResults["4001:58:101"] = {
+    { itemLink = linkOwl, buyoutAmount = 500, quantity = 1 },
+    { itemLink = linkBear, buyoutAmount = 1200, quantity = 2 },
+    { itemLink = linkTiger, buyoutAmount = 3400, quantity = 1 },
+    { itemLink = linkTiger, buyoutAmount = 2900, quantity = 2 },
+  }
+  fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 4001, itemLevel = 58, itemSuffix = 101 })
+
+  local resRet = AU.GetResults()
+  check(#resRet == 2 and resRet[1].itemID == 4001 and resRet[1].link == linkTiger
+    and resRet[1].buyout == 2900 and resRet[1].qty == 3 and resRet[1].isRandomSuffix == true,
+    "K. Random-suffix picks best UPGRADE link (Tiger +14%) with its exact lowest buyout (2900) & qty (3)")
+
+  -- 3. 4002 random suffix (all NOT_UPGRADE)
+  flushTimers(function(d) return d == AU.QUERY_PACE_SEC end)
+  ahState.searchResults["4002:56:201"] = {
+    { itemLink = linkBad, buyoutAmount = 800, quantity = 1 },
+  }
+  fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 4002, itemLevel = 56, itemSuffix = 201 })
+  check(AU.GetStatus().phase == "done" and #AU.GetResults() == 2,
+    "K. Non-upgrade random-suffix item is excluded and scan finishes")
+
+  -- Instant RescoreCached on spec switch (zero AH queries!)
+  local browseCountBefore = #ahState.browseQueries
+  local searchCountBefore = #ahState.searchQueries
+  check(AU.SetOverrideSpec("prot") == true, "K. SetOverrideSpec('prot') succeeds")
+  check(#ahState.browseQueries == browseCountBefore and #ahState.searchQueries == searchCountBefore,
+    "K. SetOverrideSpec re-scores cached items with zero new AH queries")
+
+  local resProt = AU.GetResults()
+  check(#resProt == 1 and resProt[1].itemID == 4001 and resProt[1].link == linkBear
+    and resProt[1].buyout == 1200 and resProt[1].specName == "Protection",
+    "K. RescoreCached drops 3001 and switches 4001 to Bear roll (+18%, buyout 1200) for Protection")
+
+  -- Switch back to Retribution -> 3001 returns with cached buyout=4500 preserved!
+  AU.SetOverrideSpec(nil)
+  local resBack = AU.GetResults()
+  check(#resBack == 2 and resBack[2].itemID == 3001 and resBack[2].buyout == 4500
+    and resBack[2].priceChecked == true,
+    "K. Switching back restores 3001 with preserved cached buyout=4500 and priceChecked=true")
+
+  ChestAdvisor._judgeQuestReward = savedJudge
+  C_Item.GetItemIconByID = savedGetIcon
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- L. Throttle Gate, Stale Generation Guard & Search Timeout
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  resetAHMock()
+  ahState.throttledReady = false
+
+  AU.StartScan()
+  check(#ahState.browseQueries == 0,
+    "L. StartScan waits when IsThrottledMessageSystemReady() is false")
+  fireEvent("AUCTION_HOUSE_THROTTLED_SYSTEM_READY")
+  check(#ahState.browseQueries == 1,
+    "L. AUCTION_HOUSE_THROTTLED_SYSTEM_READY resumes SendBrowseQuery")
+
+  -- Capture timers from first scan, cancel/restart, and ensure stale timers & events do nothing
+  local savedJudge = ChestAdvisor._judgeQuestReward
+  ChestAdvisor._judgeQuestReward = function(link, loc, id)
+    if id == 3001 then
+      return "UPGRADE", "Ret: +6.0%", { verdict = "UPGRADE", arbitration = { model = "physical", margin = 0.06 } }
+    end
+    return "NOT_UPGRADE", "", { verdict = "NOT_UPGRADE" }
+  end
+
+  local staleTimers = {}
+  for i, t in ipairs(timerQueue) do staleTimers[i] = t end
+  ahState.throttledReady = true
+  AU.StartScan() -- increments scanGen; stale scan's 15s timeout must be ignored
+  for _, t in ipairs(staleTimers) do t.fn() end
+  check(AU.GetStatus().phase == "browse" and AU.IsScanning() == true,
+    "L. Stale generation timeout does not corrupt new scan")
+
+  -- Now test Stage 2 SEARCH_TIMEOUT_SEC (3.0s) advancing past a stalled query
+  ahState.browseResults = {
+    { itemKey = { itemID = 3001, itemLevel = 62, itemSuffix = 0 }, minPrice = 5000, totalQuantity = 1 },
+  }
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  check(AU.GetStatus().phase == "details" and AU.GetStatus().checked == 0,
+    "L. Scan entered details phase for 3001")
+
+  -- Mismatched ITEM_SEARCH_RESULTS_UPDATED key is ignored
+  fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 9999, itemLevel = 1, itemSuffix = 0 })
+  check(AU.GetStatus().checked == 0 and AU.GetStatus().phase == "details",
+    "L. Mismatched ITEM_SEARCH_RESULTS_UPDATED key is ignored")
+
+  -- Fire 3.0s search timeout -> advances checked to 1 and schedules 0.15s next -> done
+  flushTimers(function(d) return d == AU.SEARCH_TIMEOUT_SEC end)
+  check(AU.GetStatus().checked == 1, "L. SEARCH_TIMEOUT_SEC increments checked")
+  flushTimers(function(d) return d == AU.QUERY_PACE_SEC end)
+  check(AU.GetStatus().phase == "done", "L. Scan finishes cleanly after search timeout")
+
+  ChestAdvisor._judgeQuestReward = savedJudge
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- M. OpenInAH Click-Through Navigation (Exact Match & Timeout Fallback)
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  resetAHMock()
+  local savedJudge = ChestAdvisor._judgeQuestReward
+  ChestAdvisor._judgeQuestReward = function(link, loc, id)
+    if id == 3001 then
+      return "UPGRADE", "Ret: +6.0%", { verdict = "UPGRADE", arbitration = { model = "physical", margin = 0.06 } }
+    end
+    return "NOT_UPGRADE", "", { verdict = "NOT_UPGRADE" }
+  end
+
+  -- Start a scan, finish fixed pass so results exist, leave in details phase
+  ahState.browseResults = {
+    { itemKey = { itemID = 3001, itemLevel = 62, itemSuffix = 0 }, minPrice = 5000, totalQuantity = 1 },
+  }
+  AU.StartScan()
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  check(AU.IsScanning() == true and #AU.GetResults() == 1, "M. Scan active with 1 result before OpenInAH")
+
+  local entry = AU.GetResults()[1]
+
+  -- Combat & AH hidden fail-closed
+  InCombatLockdown = function() return true end
+  check(AU.OpenInAH(entry) == false and AU.IsScanning() == true,
+    "M. OpenInAH fails closed in combat without stopping scan")
+  InCombatLockdown = function() return false end
+
+  ahShown = false
+  check(AU.OpenInAH(entry) == false and AU.IsScanning() == true,
+    "M. OpenInAH fails closed when AH hidden")
+  ahShown = true
+
+  -- Click-through succeeds: stops scan keeping results, sets Buy mode, sets SearchBox, sends browse
+  ahState.browseQueries = {}
+  local okOpen = AU.OpenInAH(entry)
+  check(okOpen == true, "M. OpenInAH returns true")
+  check(AU.IsScanning() == false and AU.GetStatus().phase == "stopped" and #AU.GetResults() == 1,
+    "M. OpenInAH stops active scan while preserving found upgrades")
+  check(ahCalls.displayMode == AuctionHouseFrameDisplayMode.Buy,
+    "M. OpenInAH switches AuctionHouseFrame to Buy mode")
+  check(type(ahCalls.searchText) == "string" and ahCalls.searchText ~= "",
+    "M. OpenInAH populates SearchBox text")
+  check(#ahState.browseQueries == 1 and ahState.browseQueries[1].searchString == ahCalls.searchText,
+    "M. OpenInAH sends fresh browse query for item name")
+
+  local wrongIlvl = { itemKey = { itemID = 3001, itemLevel = 55, itemSuffix = 0 }, minPrice = 2000 }
+  local exactRow  = { itemKey = { itemID = 3001, itemLevel = 62, itemSuffix = 0 }, minPrice = 5000 }
+  ahState.browseResults = { wrongIlvl, exactRow }
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  check(ahCalls.selected == nil, "M. SelectBrowseResult waits 0.1s defer")
+  flushTimers(function(d) return d == AU.PICKER_SELECT_DELAY_SEC end)
+  check(ahCalls.selected == exactRow, "M. OpenInAH selects exact itemID+itemLevel+itemSuffix match")
+
+  -- Timeout fallback when browse event never arrives
+  ahCalls.selected = nil
+  clearTimers()
+  AU.OpenInAH(entry)
+  flushTimers(function(d) return d == AU.PICKER_TIMEOUT_SEC end)
+  check(ahCalls.selected == entry.browseResult,
+    "M. OpenInAH falls back to cached entry.browseResult on 3.0s timeout")
+
+  ChestAdvisor._judgeQuestReward = savedJudge
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- N. SetEnabled(false) Stop, Runtime Show/Close/Combat-Defer, Slash & ProbeLine
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  resetAHMock()
+  local panelLog = {}
+  AU.Panel = {
+    OnAuctionHouseShow = function() panelLog[#panelLog + 1] = "show" end,
+    OnAuctionHouseClosed = function() panelLog[#panelLog + 1] = "closed" end,
+    OnDisabled = function() panelLog[#panelLog + 1] = "disabled" end,
+    OnEnabled = function() panelLog[#panelLog + 1] = "enabled" end,
+    Toggle = function() panelLog[#panelLog + 1] = "toggle" end,
+    Show = function() panelLog[#panelLog + 1] = "panel_show" end,
+  }
+
+  -- AUCTION_HOUSE_SHOW deferred in combat, fires on PLAYER_REGEN_ENABLED
+  InCombatLockdown = function() return true end
+  fireEvent("AUCTION_HOUSE_SHOW")
+  check(AU._deferredShow == true and #panelLog == 0,
+    "N. AUCTION_HOUSE_SHOW defers during combat")
+  InCombatLockdown = function() return false end
+  ahShown = true
+  fireEvent("PLAYER_REGEN_ENABLED")
+  check(AU._deferredShow == false and panelLog[#panelLog] == "show",
+    "N. PLAYER_REGEN_ENABLED triggers deferred OnAuctionHouseShow")
+
+  -- Normal AUCTION_HOUSE_SHOW schedules 0s defer
+  fireEvent("AUCTION_HOUSE_SHOW")
+  flushTimers(function(d) return d == 0 end)
+  check(panelLog[#panelLog] == "show", "N. Normal AUCTION_HOUSE_SHOW calls Panel.OnAuctionHouseShow")
+
+  -- SetEnabled(false) stops active scan and calls Panel.OnDisabled
+  AU.StartScan()
+  check(AU.IsScanning() == true, "N. Scan active before SetEnabled(false)")
+  AU.SetEnabled(false)
+  check(AU.IsScanning() == false and AU.GetStatus().phase == "idle"
+    and panelLog[#panelLog] == "disabled",
+    "N. SetEnabled(false) stops scan and notifies Panel.OnDisabled")
+  check(AU.ProbeLine() == "ah upgrades: off", "N. ProbeLine reports off when disabled")
+
+  AU.SetEnabled(true)
+  check(panelLog[#panelLog] == "enabled", "N. SetEnabled(true) notifies Panel.OnEnabled")
+  check(AU.ProbeLine():find("^ah upgrades: on"), "N. ProbeLine reports on when enabled and armed")
+
+  -- AUCTION_HOUSE_CLOSED stops scan & notifies panel
+  AU.StartScan()
+  fireEvent("AUCTION_HOUSE_CLOSED")
+  check(AU.IsScanning() == false and panelLog[#panelLog] == "closed",
+    "N. AUCTION_HOUSE_CLOSED stops active scan and calls Panel.OnAuctionHouseClosed")
+
+  -- HandleSlash commands
+  C.ClearChat()
+  ahShown = true
+  AU.HandleSlash("")
+  check(panelLog[#panelLog] == "toggle", "N. HandleSlash('') toggles panel when AH is shown")
+
+  AU.HandleSlash("scan")
+  check(panelLog[#panelLog] == "panel_show" and AU.IsScanning() == true,
+    "N. HandleSlash('scan') shows panel and starts scan")
+  AU.StopScan(false)
+
+  AU.HandleSlash("off")
+  check(AU.Enabled() == false and C.ChatHas("disabled"), "N. HandleSlash('off') disables")
+  AU.HandleSlash("on")
+  check(AU.Enabled() == true and C.ChatHas("enabled"), "N. HandleSlash('on') enables")
+  AU.HandleSlash("status")
+  check(C.ChatHas("ah upgrades: on"), "N. HandleSlash('status') prints ProbeLine")
+
+  ahShown = false
+  C.ClearChat()
+  AU.HandleSlash("")
+  check(C.ChatHas("Open the Auction House"), "N. HandleSlash('') prints hint when AH closed")
+
+  AU.Panel = nil
+end
+
 if failed == 0 then
   print(string.format("auction_upgrades_spec: %d check(s), 0 failed", checks))
   print("auction_upgrades_spec: ok")
