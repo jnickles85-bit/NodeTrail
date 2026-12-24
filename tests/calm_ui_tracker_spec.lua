@@ -20,9 +20,11 @@ _G.hooksecurefunc = function(obj, method, fn)
 end
 _G.ObjectiveTrackerFrame = {
   _shown = true,
+  _alpha = 1,
   Hide = function(self) hideCalls = hideCalls + 1; self._shown = false end,
   Show = function(self) showCalls = showCalls + 1; self._shown = true end,
   IsShown = function(self) return self._shown end,
+  SetAlpha = function(self, a) self._alpha = a end,
 }
 
 local pkg = {}
@@ -55,7 +57,23 @@ check(type(hookedShow) == "function", "ObjectiveTracker Show hooked")
 if type(hookedShow) == "function" then
   _G.ObjectiveTrackerFrame._shown = true
   hookedShow(_G.ObjectiveTrackerFrame)
-  check(hideCalls == 2 and _G.ObjectiveTrackerFrame._shown == false, "Show hook re-hides tracker out of combat")
+  check(hideCalls == 2 and _G.ObjectiveTrackerFrame._shown == false and _G.ObjectiveTrackerFrame._alpha == 0,
+    "Show hook re-hides tracker and keeps alpha 0 out of combat")
+
+  -- Blizzard calling Show() mid-combat (e.g. quest progress update) keeps tracker invisible via SetAlpha(0)
+  -- and defers Hide() until combat ends with zero Hide() calls during combat lockdown.
+  combat = true
+  _G.ObjectiveTrackerFrame._shown = true
+  _G.ObjectiveTrackerFrame._alpha = 1
+  local prevHides = hideCalls
+  hookedShow(_G.ObjectiveTrackerFrame)
+  check(hideCalls == prevHides, "Show hook makes zero Hide() calls during combat")
+  check(_G.ObjectiveTrackerFrame._alpha == 0, "Show hook keeps tracker invisible (alpha 0) during combat")
+  check(OT._pending == true, "Show hook defers Hide() to PLAYER_REGEN_ENABLED")
+  combat = false
+  OT.OnCombatEnd()
+  check(hideCalls == prevHides + 1 and _G.ObjectiveTrackerFrame._shown == false,
+    "OnCombatEnd flushes deferred Hide() after combat")
 end
 
 -- Review Focus #3: toggle OFF during combat -> deferred, zero Show/Hide calls until combat ends.
@@ -68,7 +86,8 @@ check(OT.Apply() == "deferred", "Apply() returns 'deferred' in combat")
 -- Combat ends -> pending restore flushes immediately.
 combat = false
 OT.OnCombatEnd()
-check(showCalls == 1 and _G.ObjectiveTrackerFrame._shown == true, "OnCombatEnd restores ObjectiveTrackerFrame")
+check(showCalls == 1 and _G.ObjectiveTrackerFrame._shown == true and _G.ObjectiveTrackerFrame._alpha == 1,
+  "OnCombatEnd restores ObjectiveTrackerFrame and alpha 1")
 
 if fails > 0 then
   io.stderr:write(string.format("calm_ui_tracker_spec: %d failure(s)\n", fails))

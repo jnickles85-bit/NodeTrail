@@ -44,12 +44,13 @@ local tab = assert(W.CalmUITab, "Window.CalmUITab exported")
 check(tab._built == true, "CalmUITab built on open")
 check(tab._enableBtn ~= nil, "Master Enable button rendered while CalmUI is OFF")
 
--- Count the 6 sub-toggle checkboxes and 3 font slot controls.
+-- Count the 7 sub-toggle checkboxes and 3 font slot controls.
 local subCount = 0
 for _, k in ipairs(C.SUB_ORDER) do
   if tab._subChecks and tab._subChecks[k] then subCount = subCount + 1 end
 end
-check(subCount == 6, "all 6 sub-toggle checkboxes rendered (got " .. subCount .. ")")
+check(subCount == 7, "all 7 sub-toggle checkboxes rendered (got " .. subCount .. ")")
+check(tab._resetBuffBarBtn ~= nil, "Reset Bar button rendered beside buffAlerts toggle")
 
 local slotCount = 0
 for _, s in ipairs(C.Fonts.SLOT_ORDER) do
