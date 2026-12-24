@@ -179,6 +179,8 @@ MightiePack/Media/nav-sep.tga
 MightiePack/Media/plaque-bg.tga
 MightiePack/Media/wood-tile.tga
 MightiePack/Modules.lua
+MightiePack/Modules/AuctionUpgrades/Core.lua
+MightiePack/Modules/AuctionUpgrades/Panel.lua
 MightiePack/Modules/CalmUI/BuffAlerts.lua
 MightiePack/Modules/CalmUI/Chat.lua
 MightiePack/Modules/CalmUI/Core.lua

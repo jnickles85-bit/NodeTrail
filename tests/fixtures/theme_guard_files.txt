@@ -6,6 +6,8 @@ BugReport.lua
 Core.lua
 ErrorHandler.lua
 Modules.lua
+Modules/AuctionUpgrades/Core.lua
+Modules/AuctionUpgrades/Panel.lua
 Modules/CalmUI/BuffAlerts.lua
 Modules/CalmUI/Chat.lua
 Modules/CalmUI/Core.lua
