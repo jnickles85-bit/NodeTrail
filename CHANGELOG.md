@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Best in Bags — Find best set C stack overflow (PR #405).** Clicking Find best set disabled the search button under the cursor; on this client that fires the button's OnLeave, whose repaint disabled it again, recursing until the client killed the call stack. Button state changes are now transition-only, and the panel repaint can neither re-enter itself nor latch if a native call throws. Regression from the R-29 busy paint in PR #402.
+
 ## [0.4.38] - 2026-12-23
 
 ### Added
