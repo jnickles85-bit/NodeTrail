@@ -22,6 +22,9 @@ local NP = {}
 C.Nameplates = NP
 
 local CHROME = setmetatable({}, { __mode = "k" })
+local CHROME_BY_HB = setmetatable({}, { __mode = "k" })
+local HOOKED_HB = setmetatable({}, { __mode = "k" })
+local PAINTING_HB = false
 
 NP._hooked = false
 NP._eventFrame = nil
@@ -258,6 +261,7 @@ local function hideChrome(uf)
   if type(uf) ~= "table" then return end
   local chrome = CHROME[uf]
   if type(chrome) == "table" then
+    chrome._barColor = nil
     if chrome._border and type(chrome._border.Hide) == "function" then
       pcall(chrome._border.Hide, chrome._border)
     end
@@ -270,6 +274,24 @@ local function hideChrome(uf)
     if chrome._aggroTag and type(chrome._aggroTag.Hide) == "function" then
       pcall(chrome._aggroTag.Hide, chrome._aggroTag)
     end
+  end
+end
+
+local function ensureBarColorHook(hb)
+  if type(hb) ~= "table" or HOOKED_HB[hb] then return end
+  local hsf = rawget(_G, "hooksecurefunc")
+  if type(hsf) == "function" and type(hb.SetStatusBarColor) == "function" then
+    HOOKED_HB[hb] = true
+    pcall(hsf, hb, "SetStatusBarColor", function(self)
+      if PAINTING_HB or not C.IsSubEnabled("nameplates") then return end
+      local chrome = CHROME_BY_HB[self]
+      local col = chrome and chrome._barColor
+      if type(col) == "table" then
+        PAINTING_HB = true
+        pcall(self.SetStatusBarColor, self, col[1], col[2], col[3])
+        PAINTING_HB = false
+      end
+    end)
   end
 end
 
@@ -320,6 +342,8 @@ local function ensureChrome(plate, uf, hb)
   end
 
   CHROME[uf] = chrome
+  CHROME_BY_HB[hb] = chrome
+  ensureBarColorHook(hb)
   return chrome
 end
 
@@ -418,10 +442,16 @@ function NP.ApplyUnitFrame(uf, unitOverride, plate)
     borderToken = "plateEliteEdge"
   end
 
-  -- Paint the LIVE StatusBar fill directly (never touches Blizzard's internal r/g/b cache).
+  -- Paint the LIVE StatusBar fill directly and cache desired RGB in private CHROME
+  -- so Blizzard's same-tick SetStatusBarColor repaints never strobe back to stock red.
+  local r, g, b = T.R(barToken)
+  CHROME_BY_HB[hb] = chrome
+  ensureBarColorHook(hb)
+  chrome._barColor = { r, g, b }
   if type(hb.SetStatusBarColor) == "function" then
-    local r, g, b = T.R(barToken)
+    PAINTING_HB = true
     pcall(hb.SetStatusBarColor, hb, r, g, b)
+    PAINTING_HB = false
   end
 
   if chrome._border then

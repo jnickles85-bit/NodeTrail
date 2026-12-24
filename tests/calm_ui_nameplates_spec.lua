@@ -75,9 +75,16 @@ end
 _G.CreateFrame = function(_, _, parent) return makeFrame(parent) end
 
 local hookedUpdateHealthColor = nil
-_G.hooksecurefunc = function(fnName, cb)
-  if fnName == "CompactUnitFrame_UpdateHealthColor" then
-    hookedUpdateHealthColor = cb
+_G.hooksecurefunc = function(a, b, c)
+  if a == "CompactUnitFrame_UpdateHealthColor" then
+    hookedUpdateHealthColor = b
+  elseif type(a) == "table" and type(b) == "string" and type(c) == "function" then
+    local orig = a[b]
+    a[b] = function(...)
+      local res = orig and orig(...)
+      c(...)
+      return res
+    end
   end
 end
 _G.CompactUnitFrame_UpdateHealthColor = function() end
@@ -216,11 +223,22 @@ check(math.abs(casterPlate.UnitFrame.healthBar._barR - cr) < 0.005
 local casterChrome = NP.GetChrome(casterPlate.UnitFrame)
 check(casterChrome and casterChrome._manaTag._shown == true, "mana caster shows MANA badge outside bar")
 
--- Review #1: Recycled enemy plate reused for a friendly town unit MUST hide enemy chrome & badges!
+-- Anti-flicker: if Blizzard repaints the caster's healthBar stock red (1, 0, 0) on the same tick,
+-- the post-hook immediately restores plateCaster blue with zero red strobe!
+casterPlate.UnitFrame.healthBar:SetStatusBarColor(1, 0, 0)
+check(math.abs(casterPlate.UnitFrame.healthBar._barR - cr) < 0.005
+  and math.abs(casterPlate.UnitFrame.healthBar._barB - cb2) < 0.005,
+  "Blizzard stock-red repaint immediately snaps back to plateCaster blue (zero red/blue flicker)")
+
+-- Review #1: Recycled enemy plate reused for a friendly town unit MUST hide enemy chrome & badges
+-- and clear cached _barColor so Blizzard's friendly green sticks untouched!
 env.isFriend = true; env.canAttack = false
 NP.ApplyPlate(casterPlate, "nameplate2")
 check(casterChrome._manaTag._shown == false, "recycled friendly plate hides MANA badge")
 check(casterChrome._border._shown == false, "recycled friendly plate hides enemy border")
+casterPlate.UnitFrame.healthBar:SetStatusBarColor(0, 1, 0)
+check(casterPlate.UnitFrame.healthBar._barG == 1 and casterPlate.UnitFrame.healthBar._barR == 0,
+  "recycled friendly plate allows Blizzard friendly green untouched")
 env.isFriend = false; env.canAttack = true
 
 -- Fake powerType=0 with powerMax=0 (e.g. non-caster beast) stays normal melee!
