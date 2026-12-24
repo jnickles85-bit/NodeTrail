@@ -183,8 +183,12 @@ local function paintFocus()
   end
 
   if type(focusPre) == "table" then call(focusPre, "SetText", prefix) end
+  -- When no live reading exists, StatFocus falls back to the class stat
+  -- order. The tooltip says so; the strip must too — an order is not
+  -- measured margins (V31-01).
+  local orderNote = (res.source == "order") and " (class order)" or ""
   if type(focusSeek) == "table" then
-    call(focusSeek, "SetText", (seekTxt ~= "" and ("Seek: " .. seekTxt)) or "Seek: none")
+    call(focusSeek, "SetText", ((seekTxt ~= "" and ("Seek: " .. seekTxt)) or "Seek: none") .. orderNote)
   end
   if type(focusHelp) == "table" then
     call(focusHelp, "SetText", (helpTxt ~= "" and ("\194\183 Helpful: " .. helpTxt)) or "")

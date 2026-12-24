@@ -130,7 +130,10 @@ function NP.ClassifyUnit(unit)
     if okM and not isSecret(pMax) and type(pMax) == "number" then
       state.isCaster = (pMax > 0)
     else
-      state.isCaster = true
+      -- The verification read is secret or unavailable: never guess
+      -- "caster" off a value that could not be checked — the stock
+      -- plate is the honest default (V31-03).
+      state.isCaster = false
     end
   end
 

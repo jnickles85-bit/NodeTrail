@@ -478,6 +478,72 @@ BA.ResetPosition()
 local cfg = C.GetConfig()
 check(cfg.buffAlerts.pos == nil, "ResetPosition clears saved custom position")
 
+-- ═══ V31-04 / V31-05: fresh module instances for the enable-path probes ═══
+-- (Loaded into their own package tables so the sections above keep the
+-- shared instance; the mock world below is the same one.)
+local function freshBA()
+  local p = {}
+  loadChunk("MightiePack/ErrorHandler.lua", "MightiePack", p)
+  loadChunk("MightiePack/Core.lua", "MightiePack", p)
+  loadChunk("MightiePack/Modules.lua", "MightiePack", p)
+  loadChunk("MightiePack/Theme.lua", "MightiePack", p)
+  loadChunk("MightiePack/Modules/CalmUI/Core.lua", "MightiePack", p)
+  loadChunk("MightiePack/Modules/CalmUI/Fonts.lua", "MightiePack", p)
+  loadChunk("MightiePack/Modules/CalmUI/BuffAlerts.lua", "MightiePack", p)
+  if type(p.SetModuleEnabled) == "function" then p.SetModuleEnabled("CalmUI", true) end
+  return p.CalmUI.BuffAlerts, p.CalmUI
+end
+
+-- V31-04: Enable() in combat must not build the secure frames — creation
+-- errors on this client and the failure would be silent. The first
+-- out-of-combat Refresh builds them instead.
+do
+  local BA3, C3 = freshBA()
+  -- The shared settings DB ends the sections above with this sub OFF;
+  -- the recovery half needs it on. Written directly into the config —
+  -- C.SetSubEnabled would fire the sub's Enable immediately, before the
+  -- combat probe below. Restored at the end of the block.
+  C3.GetConfig().subs.buffAlerts = true
+  local before = #createdFrames
+  state.inCombat = true
+  BA3.Enable()
+  local secure = 0
+  for i = before + 1, #createdFrames do
+    local t = createdFrames[i]._template or ""
+    if t:find("Secure") then secure = secure + 1 end
+  end
+  check(secure == 0, "V31-04: Enable in combat builds no secure frames")
+  check(BA3._bar == nil, "V31-04: buff bar not built in combat")
+  state.inCombat = false
+  BA3.Refresh()
+  check(BA3._bar ~= nil, "V31-04: frames build on the first out-of-combat refresh")
+  C3.GetConfig().subs.buffAlerts = false
+end
+
+-- V31-05: if C_Timer.After itself fails, scheduleRefresh must not latch
+-- its _pending flag — the next event has to schedule again.
+do
+  local BA2 = freshBA()
+  local afterCalls = 0
+  _G.C_Timer = {
+    After = function(_, fn)
+      afterCalls = afterCalls + 1
+      if afterCalls == 1 then error("timer unavailable") end
+      fn()
+    end,
+    NewTicker = function() return { Cancel = function() end } end,
+  }
+  state.inCombat = false
+  BA2.Enable()
+  local ev = BA2._evFrame
+  check(type(ev) == "table" and type(ev.scripts) == "table"
+    and type(ev.scripts.OnEvent) == "function", "V31-05 setup: event frame live")
+  ev.scripts.OnEvent(ev, "UNIT_AURA", "player")
+  ev.scripts.OnEvent(ev, "UNIT_AURA", "player")
+  check(afterCalls == 2, "V31-05: a failed C_Timer.After does not latch the refresh scheduler")
+  _G.C_Timer = nil
+end
+
 if fails > 0 then
   io.stderr:write(string.format("calm_ui_buffalerts_spec: %d failure(s)\n", fails))
   os.exit(1)
