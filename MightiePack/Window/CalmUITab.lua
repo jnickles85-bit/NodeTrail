@@ -1,5 +1,5 @@
 -- MightiePack — Calm UI sidebar page (minimal v1).
--- Hosts master opt-in status, 6 independent sub-toggles, and the 3-slot
+-- Hosts master opt-in status, 7 independent sub-toggles, and the 3-slot
 -- font controls (Font / Size / Outline). All visuals read from Theme.lua.
 
 local _, pkg = ...
@@ -195,37 +195,31 @@ function TAB.Build(host)
   TAB._statusText = status
   y = y - 34
 
-  -- Independent sub-toggles
+  -- Independent sub-toggles — built through the kit checkbox, like every
+  -- other toggle surface in the pack (V31-07). The config stays the
+  -- source of truth: the click re-reads it, and Refresh repaints the
+  -- checked state from it.
   TAB._subChecks = {}
   for _, key in ipairs(C.SUB_ORDER) do
     local subKey = key
     local label = C.SUB_LABELS[subKey] or subKey
-    local btn = T.NewFrame("CheckButton", nil, host)
-    if type(btn) == "table" then
-      call(btn, "SetSize", 280, 22)
-      call(btn, "SetPoint", "TOPLEFT", host, "TOPLEFT", 20, y)
-      local mark = T.Label(btn, T.font.body or "GameFontHighlight", "[ ]")
-      if type(mark) == "table" then
-        local r, g, b, a = T.R("tabUnder")
-        call(mark, "SetTextColor", r, g, b, a)
-        call(mark, "SetPoint", "LEFT", btn, "LEFT", 0, 0)
-      end
-      btn._mark = mark
-      local txt = T.Label(btn, T.font.body or "GameFontHighlight", label)
-      if type(txt) == "table" then
-        local r, g, b, a = T.R("ledgerText")
-        call(txt, "SetTextColor", r, g, b, a)
-        call(txt, "SetPoint", "LEFT", btn, "LEFT", 26, 0)
-      end
-      call(btn, "SetScript", "OnClick", function()
-        local cur = C.GetConfig().subs[subKey] == true
-        local needsReload = C.SetSubEnabled(subKey, not cur)
-        TAB.Refresh()
-        if needsReload then
-          showReloadConfirm(label)
-        end
-      end)
-      TAB._subChecks[subKey] = btn
+    local cb = nil
+    if type(T.Checkbox) == "function" then
+      cb = T.Checkbox(host, {
+        label = label,
+        onClick = function()
+          local cur = C.GetConfig().subs[subKey] == true
+          local needsReload = C.SetSubEnabled(subKey, not cur)
+          TAB.Refresh()
+          if needsReload then
+            showReloadConfirm(label)
+          end
+        end,
+      })
+    end
+    if type(cb) == "table" then
+      call(cb, "SetPoint", "TOPLEFT", host, "TOPLEFT", 20, y)
+      TAB._subChecks[subKey] = cb
       if subKey == "buffAlerts" then
         local resetBtn = makeButton(host, "Reset Bar", 76, 20, function()
           if type(C.BuffAlerts) == "table" and type(C.BuffAlerts.ResetPosition) == "function" then

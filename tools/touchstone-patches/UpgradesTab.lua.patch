@@ -105,7 +105,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +local CHANGE_W    = LIST.change or 110    -- the right-aligned change column
 +local PAD_TOP     = LIST.padTop or 11
 +local PAD_BOTTOM  = LIST.padBottom or 12
-+local NAME_SIZE   = LIST.nameSize or 14.5
++local NAME_SIZE   = LIST.nameSize or 15
 +local REASON_SIZE = LIST.reasonSize or 12
 +-- The reason's second voice (Dec 5, 2026): the DETAIL line under the
 +-- headline — smaller than the reason by a step, in the dim token, with
@@ -113,7 +113,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +local DETAIL_SIZE = math.max(9, REASON_SIZE - 2)
 +local DETAIL_GAP  = 1     -- headline -> detail
 +local REASON_SPACING = 2  -- px of line spacing on the reason text
-+local LABEL_SIZE  = LIST.labelSize or 9.5 -- the column-label line, uppercase
++local LABEL_SIZE  = LIST.labelSize or 10 -- the column-label line, uppercase
 +-- Concept A Phase 2 (Nov 30): the row is a CARD. Its metrics ride the same
 +-- token read, with the same literal fallbacks for a load without the pack.
 +local CARD_MIN    = LIST.cardMin or 64    -- a card's floor (icon + pill + name)
@@ -122,7 +122,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +local ICON        = LIST.icon or 36       -- the item's icon, in its well
 +local WELL        = ICON + 4              -- the well the icon sits in
 +local PILL_H      = LIST.pillH or 16      -- the verdict pill's height
-+local PILL_SIZE   = LIST.pillSize or 10.5 -- the verdict pill's word
++local PILL_SIZE   = LIST.pillSize or 11 -- the verdict pill's word
 +local PILL_GAP    = 3                     -- pill -> name
 +local ROW_W_FALLBACK = 780                -- the pre-rail list width; fallback only
 +local BODY_PAD    = (type(MightiePackTheme) == "table"
@@ -1508,7 +1508,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    end)
    host.toggle = toggle
 +
-+  -- The column-label line: ITEM AND REASON / SLOT, at 9.5px uppercase.
++  -- The column-label line: ITEM AND REASON / SLOT, at 10px uppercase.
 +  -- Uppercase IS the client's substitute for letter-spacing (a FontString has
 +  -- none); the labels sit on the same columns as the cards, so a column cannot
 +  -- drift from its heading.
