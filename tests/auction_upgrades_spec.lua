@@ -824,6 +824,19 @@ do
   check(AU.GetStatus().phase == "done" and #AU.GetResults() == 0,
     "I. Browse completes cleanly when only non-upgrade items were found")
 
+  -- Browse with Greens unchecked omits UncommonQuality from SendBrowseQuery.filters
+  -- and filters out fixed-stat green (quality <= 2) items in evaluateFixedPool
+  resetAHMock()
+  playerLevelVal = 45
+  AU.SetIncludeRandom(false)
+  AU.StartScan()
+  local qNoGreen = ahState.browseQueries[1]
+  check(qNoGreen ~= nil and #qNoGreen.filters == 3
+    and qNoGreen.filters[1] == 1 and qNoGreen.filters[2] == 3 and qNoGreen.filters[3] == 4,
+    "I. Browse query with Greens unchecked omits UncommonQuality (includes UsableOnly, RareQuality, EpicQuality)")
+  AU.StopScan(false)
+  AU.SetIncludeRandom(true)
+
   -- Low-level player clamps minLevel to 1
   resetAHMock()
   playerLevelVal = 5
@@ -1120,6 +1133,86 @@ do
   AU.SetIncludeRandom(true)
   check(#AU.GetResults() == 2,
     "K. SetIncludeRandom(true) restores cached random-suffix upgrades via RescoreCached")
+
+  -- Unchecking Greens (SetIncludeRandom(false)) immediately hides BOTH fixed-stat green (quality <= 2)
+  -- AND random-suffix items while keeping Rare (quality 3) and Epic (quality 4) upgrades
+  resetAHMock()
+  AU.SetOverrideSpec(nil)
+  AU.SetIncludeRandom(true)
+  itemLocMap[3020] = "INVTYPE_CHEST" -- fixed green (quality 2)
+  itemLocMap[3021] = "INVTYPE_LEGS"  -- fixed epic (quality 4)
+  local linkGreenFixed = "|cff1eff00|Hitem:3020::::::::60:::::|h[Azure Silk Vest]|h|r"
+  local linkEpicFixed  = "|cffa335ee|Hitem:3021::::::::60:::::|h[Legplates of Might]|h|r"
+  local savedGetInfoK = C_Item.GetItemInfo
+  local savedJudgeK = ChestAdvisor._judgeQuestReward
+  C_Item.GetItemInfo = function(id)
+    local numId = type(id) == "number" and id or tonumber(tostring(id):match("item:(%d+)"))
+    if numId == 3020 then
+      return "Azure Silk Vest", linkGreenFixed, 2, 60, 60, "Armor", "Cloth", 1, "INVTYPE_CHEST", 143020
+    elseif numId == 3021 then
+      return "Legplates of Might", linkEpicFixed, 4, 66, 60, "Armor", "Plate", 1, "INVTYPE_LEGS", 143021
+    elseif numId == 3001 then
+      return "Helm of Justice", candHelm, 3, 62, 60, "Armor", "Plate", 1, "INVTYPE_HEAD", 143001
+    end
+    return nil
+  end
+  ChestAdvisor._judgeQuestReward = function(link, loc, id, spec)
+    if id == 3001 then
+      return "UPGRADE", "Ret: +6.0%", { verdict = "UPGRADE", arbitration = { model = "physical", margin = 0.06 } }
+    elseif id == 3020 then
+      return "UPGRADE", "Ret: +9.0%", { verdict = "UPGRADE", arbitration = { model = "physical", margin = 0.09 } }
+    elseif id == 3021 then
+      return "UPGRADE", "Ret: +12.0%", { verdict = "UPGRADE", arbitration = { model = "physical", margin = 0.12 } }
+    elseif link == linkTiger then
+      return "UPGRADE", "Ret: +14.0%", { verdict = "UPGRADE", arbitration = { model = "physical", margin = 0.14 } }
+    end
+    return "NOT_UPGRADE", "worse", { verdict = "NOT_UPGRADE" }
+  end
+
+  ahState.browseResults = {
+    { itemKey = { itemID = 3001, itemLevel = 62, itemSuffix = 0 }, minPrice = 5000, totalQuantity = 1 },
+    { itemKey = { itemID = 3020, itemLevel = 60, itemSuffix = 0 }, minPrice = 1500, totalQuantity = 1 },
+    { itemKey = { itemID = 3021, itemLevel = 66, itemSuffix = 0 }, minPrice = 9000, totalQuantity = 1 },
+    { itemKey = { itemID = 4001, itemLevel = 58, itemSuffix = 101 }, minPrice = 1200, totalQuantity = 2 },
+  }
+  AU.StartScan()
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  -- Complete Stage 2 buyouts & suffix
+  ahState.searchResults["3021:66:0"] = { { itemLink = linkEpicFixed, buyoutAmount = 9000, quantity = 1 } }
+  fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 3021, itemLevel = 66, itemSuffix = 0 })
+  flushTimers(function(d) return d == AU.QUERY_PACE_SEC end)
+  ahState.searchResults["3020:60:0"] = { { itemLink = linkGreenFixed, buyoutAmount = 1500, quantity = 1 } }
+  fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 3020, itemLevel = 60, itemSuffix = 0 })
+  flushTimers(function(d) return d == AU.QUERY_PACE_SEC end)
+  ahState.searchResults["3001:62:0"] = { { itemLink = candHelm, buyoutAmount = 5000, quantity = 1 } }
+  fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 3001, itemLevel = 62, itemSuffix = 0 })
+  flushTimers(function(d) return d == AU.QUERY_PACE_SEC end)
+  ahState.searchResults["4001:58:101"] = { { itemLink = linkTiger, buyoutAmount = 2900, quantity = 1 } }
+  fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 4001, itemLevel = 58, itemSuffix = 101 })
+  check(#AU.GetResults() == 4, "K. Scan with Greens checked finds 4 upgrades (random, epic, fixed green, rare)")
+
+  AU.SetIncludeRandom(false)
+  local resRareEpic = AU.GetResults()
+  check(#resRareEpic == 2 and resRareEpic[1].itemID == 3021 and resRareEpic[2].itemID == 3001,
+    "K. SetIncludeRandom(false) hides BOTH fixed-stat green (3020) and random-suffix (4001), keeping Epic (3021) and Rare (3001)")
+
+  -- Starting a fresh scan with Greens unchecked also skips fixed-stat green items in evaluateFixedPool
+  resetAHMock()
+  ahState.browseResults = {
+    { itemKey = { itemID = 3001, itemLevel = 62, itemSuffix = 0 }, minPrice = 5000, totalQuantity = 1 },
+    { itemKey = { itemID = 3020, itemLevel = 60, itemSuffix = 0 }, minPrice = 1500, totalQuantity = 1 },
+    { itemKey = { itemID = 3021, itemLevel = 66, itemSuffix = 0 }, minPrice = 9000, totalQuantity = 1 },
+    { itemKey = { itemID = 4001, itemLevel = 58, itemSuffix = 101 }, minPrice = 1200, totalQuantity = 2 },
+  }
+  AU.StartScan()
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  local resFreshNoGreen = AU.GetResults()
+  check(#resFreshNoGreen == 2 and resFreshNoGreen[1].itemID == 3021 and resFreshNoGreen[2].itemID == 3001,
+    "K. Fresh scan with Greens unchecked skips fixed-stat green (3020) in evaluateFixedPool while keeping Epic/Rare")
+  AU.StopScan(false)
+  AU.SetIncludeRandom(true)
+  ChestAdvisor._judgeQuestReward = savedJudgeK
+  C_Item.GetItemInfo = savedGetInfoK
 
   -- Switching spec mid-details does not mutate dropped row and still caches incoming price for 3001
   resetAHMock()
@@ -1459,8 +1552,8 @@ do
     local ppt, prel, prelPt, pox, poy = pnl:GetPoint(1)
     check(ppt == "TOPLEFT" and prel == ahFrame and prelPt == "TOPRIGHT" and pox == 8 and poy == -12,
       "O. MightiePackAHPanel anchored TOPLEFT to AuctionHouseFrame TOPRIGHT at saved dock (8, -12)")
-    check(pnl:GetWidth() == 316 and pnl:GetHeight() == 540,
-      "O. MightiePackAHPanel size is 316 x 540")
+    check(pnl:GetWidth() == 352 and pnl:GetHeight() == 540,
+      "O. MightiePackAHPanel size is 352 x 540")
     check(pnl:GetFrameStrata() == "HIGH" and pnl:GetFrameLevel() == 50,
       "O. Panel syncs AuctionHouseFrame strata ('HIGH') and level (min(10+40, 9000) = 50)")
     check(type(P.scrollList) == "table" and type(P.scrollList.cue) == "table"
@@ -1682,8 +1775,11 @@ do
   -- ═══════════════════════════════════════════════════════════════════════════
   local dd = P.specDropdown
   check(type(dd) == "table" and type(dd.button) == "table", "Q. Spec dropdown exists")
+  check(dd.button:GetWidth() == 168, "Q. Spec dropdown trigger button width is 168")
   C.FireScript(dd.button, "OnClick")
   check(dd.menu:IsShown() == true, "Q. Clicking spec dropdown opens menu")
+  check(dd.menu:GetWidth() >= 220 and dd.menu:GetWidth() == 224,
+    "Q. Spec dropdown popup menu width is 224 (>= 220) to fit long spec names")
   local optLabels = {}
   local radarRow, followRow
   for _, rowBtn in ipairs(dd.rows) do
@@ -1728,6 +1824,51 @@ do
   P.greensCheckbox:SetChecked(true)
   C.FireScript(P.greensCheckbox, "OnClick")
   check(AU.IncludeRandom() == true, "Q. Checking Greens updates AU.IncludeRandom(true)")
+
+  -- Hovering Greens checkbox and scope buttons invokes GameTooltip with helpful text
+  do
+    local ctrlTip = { owner = nil, title = nil, lines = {}, shown = false, hidden = false }
+    local savedGT2 = GameTooltip
+    GameTooltip = {
+      SetOwner = function(_, owner, anchor)
+        ctrlTip.owner = owner
+        ctrlTip.anchor = anchor
+        ctrlTip.lines = {}
+        ctrlTip.title = nil
+        ctrlTip.shown = false
+        ctrlTip.hidden = false
+      end,
+      SetText = function(_, txt) ctrlTip.title = txt end,
+      AddLine = function(_, txt) ctrlTip.lines[#ctrlTip.lines + 1] = txt end,
+      Show = function() ctrlTip.shown = true end,
+      Hide = function() ctrlTip.hidden = true end,
+    }
+
+    C.FireScript(P.greensCheckbox, "OnEnter")
+    check(ctrlTip.owner == P.greensCheckbox and ctrlTip.shown == true
+      and ctrlTip.title == "Include Uncommon (green) gear"
+      and type(ctrlTip.lines[1]) == "string"
+      and ctrlTip.lines[1]:find("Rare (blue) and Epic (purple)", 1, true) ~= nil,
+      "Q. Hovering Greens checkbox shows GameTooltip explaining Uncommon vs Rare/Epic gear")
+    C.FireScript(P.greensCheckbox, "OnLeave")
+    check(ctrlTip.hidden == true, "Q. Leaving Greens checkbox hides GameTooltip")
+
+    C.FireScript(P.allSlotsButton, "OnEnter")
+    check(ctrlTip.owner == P.allSlotsButton and ctrlTip.shown == true
+      and ctrlTip.title == "All slots",
+      "Q. Hovering All slots button shows GameTooltip")
+    C.FireScript(P.allSlotsButton, "OnLeave")
+    check(ctrlTip.hidden == true, "Q. Leaving All slots button hides GameTooltip")
+
+    C.FireScript(P.weakSlotsButton, "OnEnter")
+    check(ctrlTip.owner == P.weakSlotsButton and ctrlTip.shown == true
+      and ctrlTip.title == "Weak slots (Gear Radar)",
+      "Q. Hovering Weak slots button shows GameTooltip")
+    C.FireScript(P.weakSlotsButton, "OnLeave")
+    check(ctrlTip.hidden == true, "Q. Leaving Weak slots button hides GameTooltip")
+
+    GameTooltip = savedGT2
+  end
 
   -- AuctionHouseFrame OnHide HookScript hides panel & button (and closes dropdown menu)
   C.FireScript(dd.button, "OnClick")
