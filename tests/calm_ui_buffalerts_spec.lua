@@ -70,6 +70,7 @@ _G.SlashCmdList = {}
 -- Default mock world state (open world, out of combat, alive, not on taxi).
 local state = {
   inCombat = false,
+  encounter = false,
   resting = false,
   inInstance = false,
   dead = false,
@@ -81,11 +82,27 @@ local state = {
   groupUnits = {},
   spellbook = {},
   auras = {},
+  auraThrow = false,
   weapons = { mh = false, oh = false, mhItem = nil, ohItem = nil, ohWeapon = false },
   bags = {},
 }
 
+local function makeSecret(kind)
+  return setmetatable({ _secretKind = kind }, {
+    __tostring = function() error("secret") end,
+  })
+end
+_G.issecretvalue = function(v)
+  return type(v) == "table" and rawget(v, "_secretKind") ~= nil
+end
+
 _G.InCombatLockdown = function() return state.inCombat end
+_G.IsEncounterInProgress = function() return state.encounter end
+_G.UnitAffectingCombat = function(u)
+  if u == "player" then return state.inCombat end
+  local info = state.groupUnits[u]
+  return info and info.inCombat == true or false
+end
 _G.IsResting = function() return state.resting end
 _G.IsInInstance = function() return state.inInstance, state.inInstance and "party" or "none" end
 _G.UnitIsDeadOrGhost = function(u)
@@ -178,6 +195,9 @@ _G.C_Spell = {
 }
 _G.C_UnitAuras = {
   GetBuffDataByIndex = function(unit, idx)
+    if state.auraThrow then
+      error("Auras cannot be accessed when secret")
+    end
     local list = state.auras[unit]
     if not list or not list[idx] then return nil end
     return { name = list[idx], sourceUnit = "player" }
@@ -412,7 +432,43 @@ check(byKey["SHAMAN_IMBUE"] ~= nil and byKey["SHAMAN_IMBUE"].castSpell == "Flame
 check(byKey["SHAMAN_SHIELD"] ~= nil and byKey["SHAMAN_SHIELD"].castSpell == "Lightning Shield",
   "Shaman Lightning Shield alerts when missing")
 
--- 7. Disable hides bar cleanly and ResetPosition restores default point.
+-- 7. Boss pull / secret aura fail-closed safety (zero false missing-buff flashes).
+state.classTok = "PRIEST"
+state.inGroup = true
+state.spellbook = {
+  { id = 1243, name = "Power Word: Fortitude", icon = 135987 },
+  { id = 588, name = "Inner Fire", icon = 135926 },
+}
+state.groupUnits = {
+  party1 = { name = "TankPulling", class = "WARRIOR", powerType = 1, powerMax = 100, visible = true, connected = true, inCombat = true },
+}
+state.auras = { player = { "Power Word: Fortitude", "Inner Fire" }, party1 = {} }
+BA.ScanSpellbook()
+missing = BA.ComputeMissing()
+check(#missing == 0, "party member already in combat (pulling boss) is skipped cleanly")
+
+-- Secret aura name or throwing GetBuffDataByIndex fails CLOSED (never false-alerts).
+state.groupUnits = {}
+state.inGroup = false
+state.auras = { player = { makeSecret("string") } }
+missing = BA.ComputeMissing()
+check(#missing == 0, "secret aura.name on boss pull fails closed with 0 false alerts")
+
+state.auras = { player = {} }
+state.auraThrow = true
+missing = BA.ComputeMissing()
+check(#missing == 0, "throwing C_UnitAuras.GetBuffDataByIndex fails closed with 0 false alerts")
+state.auraThrow = false
+
+state.encounter = true
+check(BA.IsQuietNow() == true, "quiet during active boss encounter (IsEncounterInProgress)")
+state.encounter = false
+
+-- 8. Disable hides bar cleanly and ResetPosition restores default point.
+state.classTok = "SHAMAN"
+state.spellbook = { { id = 324, name = "Lightning Shield", icon = 136051 } }
+state.auras = { player = {} }
+BA.ScanSpellbook()
 BA.Refresh()
 check(BA._bar:IsShown() == true, "bar visible before disable")
 C.SetSubEnabled("buffAlerts", false)
