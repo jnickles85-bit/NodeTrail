@@ -8,6 +8,23 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.38] - 2026-12-23
+
+### Added
+
+- **Calm UI — Out-of-Combat Missing Buff Alerts (`Modules/CalmUI/BuffAlerts.lua`, PR #404).** Automatically scans your spellbook across all ranks and classes to alert when personal upkeep buffs, party/raid buffs (*Power Word: Fortitude*, *Divine Spirit*, *Arcane Intellect*, *Mark of the Wild*, Paladin Blessings), Shaman weapon imbues, or Rogue MH/OH poisons (when carrying poisons in bags) are missing out of combat.
+  - **Smoked Walnut & Double Gold click-to-cast cards:** Horizontal `SecureActionButtonTemplate` pills (`LeftButtonDown` + `LeftButtonUp` for `ActionButtonUseKeyDown` compatibility, Right-drag to reposition, `Reset Bar` button beside the opt-out checkbox on `/mp` → `INTERFACE → Calm UI`). Clicking casts directly (advancing through missing party members in range and remembering your last-used Blessing, Aura, Mage Armor, Hunter Aspect, or Shaman Imbue); clicking a Rogue Poison pill opens bags.
+  - **Zero-taint `16001` combat safety:** Wrapped in Blizzard's `[combat] hide; show` state driver gate with fail-closed Secret Values aura checks (`IsEncounterInProgress`, `UnitAffectingCombat`, secret aura guard) so boss pulls never flash false missing-buff alerts. Stays quiet in rested cities/inns outside instances, while dead/ghost, or on flight paths.
+
+### Changed
+
+- **Calm UI Nameplates — Stock Yellow Neutrals & Bright Mana Blue Casters (`Modules/CalmUI/Nameplates.lua`, `Theme.lua`, PR #404):** Unpulled neutral mobs (`UnitReaction(unit, "player") == 4` or `UnitIsEnemy("player", unit) == false`) now paint in stock WoW neutral yellow (`plateNeutral = #F2D10D`) until engaged in combat; mana/caster bars brightened to `#3898FF` for crisp contrast against dark dungeon stone.
+
+### Fixed
+
+- **Calm UI Nameplates — Eliminated red/blue caster bar flicker (`Modules/CalmUI/Nameplates.lua`, PR #404):** Added a zero-taint weak-keyed `SetStatusBarColor` post-hook on active enemy health bars so Blizzard's same-tick repaints never strobe blue casters back to stock red for a frame, while clearing cached color cleanly when plates recycle for friendly units.
+- **Calm UI Objective Tracker — Stays hidden during combat (`Modules/CalmUI/ObjectiveTracker.lua`, PR #404):** Applies combat-safe `SetAlpha(0)` when hiding and inside the `Show` hook so mid-fight quest progress updates never pop the objective tracker onto screen during combat (still deferring `Hide()` cleanly until combat ends and restoring `SetAlpha(1)` when disabled).
+
 ## [0.4.37] - 2026-12-23
 
 ### Added
