@@ -759,3 +759,316 @@ None. (0 criticals; nothing breaks shipped behaviour at this commit.)
 - Fresh-eyes note: I did not open any earlier audit report or Bruce's prompt-review notes — only the in-repo findings log and the pinned tree.
 
 Not filed: nothing was appended to `docs/AUDIT_FINDINGS.md` (read-only, rule 2). This report is ready to append as a new section the moment you say so.
+
+---
+
+## 2026-12-24 — Ruth — b3d6121 (v0.4.38 + PR #405)
+
+[Filing note by Bruce, Dec 24, 2026: the section below is Ruth's v3.1 audit report, filed verbatim at the owner's direction. One correction: her verdict line says "6 new lows" — the report files seven (V31-01…V31-07). All seven were verified in code by Bruce at the pin before filing.]
+
+# MightiePack Audit — v3.1 @ b3d6121
+
+Verdict: GO WITH NOTES (0 critical, 0 new mediums, 6 new lows, 3 carried mediums). The Dec 23 fixes landed and held: the literal-guard hole, the Best-in-Bags overflow, the synchronous search, and the heading-serif seam are all fixed in code. The new Calm UI is secret-screened and fail-closed. My GO is advice only — only your named word ships or merges anything. Read-only throughout: detached worktree at the pin, removed afterwards, shared checkout clean.
+
+Report header
+
+| Field | Value |
+|---|---|
+| Date | 2026-12-24 |
+| Repo | github.com/jnickles85-bit/NodeTrail |
+| Audit target | main @ b3d61214913af3f9a9459da76056946843e61f55 (v0.4.38 c3e45c70 + PR #405) — verified IN main; v0.4.38 tag ≠ target, audited the SHA as instructed |
+| Client / .toc | MightiePack/MightiePack.toc:1 → Interface 16001 |
+| Model | muse-glimmer-1.5:30b-1m |
+| Agent | Ruth (fresh-eyes auditor; read-only) |
+| Effort | xhigh requested by the handoff — not verifiable from here: profile config.yaml shows reasoning_effort: high and model.default: deepseek-v4.1-flash:1214-cloud, while the runtime model field shows muse-glimmer-1.5:30b-1m. Flagging rather than asserting. |
+| Sections | 1, 2, 6, 3, 4, 5, 7, 8 — all completed, none skipped |
+| Fresh eyes | Only the pinned tree and docs/AUDIT_FINDINGS.md (rule 1) were opened. Prior Ruth findings (v0.4.36, b986854) re-verified against code, not trusted. |
+| Severity scale | critical / medium / low (handoff scale). IDs: V31-## new this round; carried items cite their prior ID. |
+| Findings log | Not appended — report-only per standing rule 2. The section below is fileable verbatim if you approve. |
+
+Gates reproduced at the pin (detached worktree, Lua 5.1.5 C:/Users/jnick/tools/lua51/):
+
+- python3 tools/sync_touchstone.py --verify-shipped → COPY 4 / PATCH 12, exit 0 — matches the stated baseline.
+- luac5.1 -p on all 66 MightiePack/**/*.lua → clean.
+- Spec suite, one process per file: 310 run, 7 failed — exactly the named Windows baseline: 6 POSIX-child specs (gen_leveling_guards, touchstone_class_spell, touchstone_healer_weapon, touchstone_leveling_lists, touchstone_talent_role, touchstone_tooltip_shift) + am1_tank_survival_spec (paladin snapshot). gh api …/commits/b3d6121…/check-runs shows CI lua completed/success at this exact SHA, so the 7 are environmental, not findings. (luacheck is CI-only; not run here.)
+- TOC manifest (Python pass): 66 .lua listed = 66 on disk, 0 missing, 0 unlisted; 30 declared assets, 0 missing. 48 pack-owned + 18 vendored Touchstone files.
+- AceGUI / LibDBIcon: 0 hits (rule 7). LibStub appears once, probed defensively in Modules/CalmUI/Fonts.lua:99 for optional LibSharedMedia — no hard dependency.
+
+## 1. Intent Verification
+
+| # | Contract | Result | Evidence |
+|---|---|---|---|
+| 1 | Verdicts, all 33 specs, refusals stay refusals | PASS | 33 profiles pinned by tests/all_class_golden_spec.lua:95 (passes); unknown-stat refusal at Verdict.lua:12488; proc/Use:/Weapon Skill channels at Verdict.lua:1386-1387, 2788, WeaponSkill suppression set :657 |
+| 2 | No live-stat arithmetic in combat | PASS (note V31-03) | ChestAdvisor.lua:1237-1238, 3015-3016 secret screens; Calm UI screens every read (Nameplates.lua:40-47, 127-131; BuffAlerts.lua:278, 502-518); no UnitStat/UnitPower arithmetic in pack-owned non-vendored models outside the screened paths |
+| 3 | Manual context; posture Balanced veto | PASS | No GetZoneText/IsInInstance context inference in pack modules; BestSet.lua:1886-1888 — balanced returns sPos and not tNeg; Threat.lua:3750 DEFAULT_POSTURE = "balanced" |
+| 4 | Weapons incl. slot 18; healer wand dominance | PASS | ChestAdvisor.lua:655 INVTYPE_THROWN→18; Verdict.lua:13296-13302; tests/touchstone_healer_wand_dominance_spec.lua passes (exit 0) |
+| 5 | Spirit: measured slope, healers only, drift 0.01, Bloom once | PASS | SpiritCal.lua:15 DRIFT_TOLERANCE = 0.01, MP5-reopen :599-613; Healer.lua:106 bloomPerSpirit = 1.0, exactly-one-Bloom ruling :617. Calibration prompt absence is correct per contract — not filed |
+| 6 | Best in Bags: bags only, downside gate, busy/defer, 6 rows, worn enchants | PASS | Bank exclusion BestSet.lua:3489-3508; downside gate :3027-3028; BestSetView.lua:569-585 busy flag + C_Timer.After(0); MAX_SWAP_ROWS = 6 :36 + +N more upgrades :439; worn-enchant floor pinned by tests/best_set_engine_spec.lua:664-689 |
+| 7 | AH: default frame only, verdict only, UNKNOWN not stored | PASS [vendored — patch-lane surface] | ChestAdvisor.lua:9065-9066 AuctionHouseFrame only; :9100 if row.verdict ~= "UNKNOWN" then store; no price reads in that path |
+| 8 | Gear Radar: judge() margins, not a weight table | PASS with note (V31-01) | StatFocus.lua probes via model.judge (:430-455); fallback OrderFallback (:221) disclosed in the tooltip (GearRadarTab.lua:225-227) but not in the strip itself |
+| 9 | Off-spec line directly under verdict, no trade-off line | PASS | OffSpec/Core.lua:558-588 inserts after the last verdict-carrying line; no trade-off emission found |
+| 10 | Equip buttons: upgrade-only, one click, blocked = visible reason | PASS | UpgradesTab.lua:562-576 — non-UPGRADE rows get no button; equipBlockReason :435-451 returns reasons for bank/combat/noslot; note shown via equipNote |
+| 11 | Quest rewards: mark only, never accept | PASS | QuestRewards/Core.lua:1-11, 157 — pills only, live toggle clears pills; no AcceptQuest/ChooseReward anywhere in pack code |
+| 12 | Forager: remember spots, nearest Lookup, no routes | PASS | Forager/Core.lua:26 MAX_SPOTS = 12 per material/zone, dedupe :302-328; no MapOverlay/route code in Forager (PR #374 park stands — not filed) |
+| 13 | OnTheGrind: own contract | PASS | Header contract OnTheGrind/Core.lua:1-22 (ledger only, integer copper, history to OnTheGrindDB); DEFAULTS :26-36; session/history code :523-720 present. Phase-2 kill tracking / gold alerts still unbuilt — contract itself calls them phase 2, so not a defect |
+| 14 | Calm UI: opt-in OFF, colours, tracker fade, buff alerts fail-closed | PASS | Core.lua:232-235 CalmUI = false; Theme.lua:335-336 #F2D10D / #3898FF exact via tokens; ObjectiveTracker.lua:56-85 alpha-0 in combat; BuffAlerts.lua:494-518 returns "buffed" (no alert) on combat/secret — fail-closed |
+| 15 | Defaults + Options control for every setting | PASS (note) | Core.lua:232-235 Touchstone/Forager/OnTheGrind ON, CalmUI OFF; CalmUI 7 subs all driven by SUB_ORDER checkboxes (CalmUITab.lua:200-260); /up role exception stands — no Options twin, not filed |
+| 16 | Vendoring: generated tree, patch-lane, COPY 4 / PATCH 12 | PASS | Pin verified above. All vendored findings below tagged [vendored — patch-lane] |
+| 17 | Error discipline; no latching guards | PASS with 2 findings (V31-04, V31-05) | ErrorHandler.lua:465-473 busy flag resets on all paths; BestSetView.lua:545 state.busy = false unconditional. Two latch-class spots in new Calm UI code — see §6 |
+
+New findings — Section 1
+
+V31-01 · low · MightiePack/Window/GearRadarTab.lua:180-190 — Stat Focus strip does not disclose when it is showing the class-order fallback instead of live judge() margins.
+detail: StatFocus.Evaluate falls back to OrderFallback (source "order") when no live model applies or no live reading exists (StatFocus.lua:365-376, 432-446). The tooltip discloses this (GearRadarTab.lua:225-227: "Class stat order (live totals unavailable)"), but the always-visible strip paints identical "Seek:/Helpful:" text either way, so a player can read an order as if it were measured margins. Contract 8's "real judge() margins" reading is met on the live path; the fallback path is honest only on hover. Inference on impact: low — the fallback is a documented, labelled order, not fabricated margins.
+
+V31-02 · low · MightiePack/Window/CalmUITab.lua:2 — stale comment: "6 independent sub-toggles" vs 7 in C.SUB_ORDER.
+detail: Modules/CalmUI/Core.lua:9-16 lists fonts, tooltips, chat, targetDots, nameplates, objectiveTracker, buffAlerts. The tab builds checkboxes from SUB_ORDER (CalmUITab.lua:200), so behaviour is correct; the header comment is one behind. Documentation drift only — no behavioural effect.
+
+PROGRESS — sections done: 1 · next: 2 · commit: b3d61214913af3f9a9459da76056946843e61f55
+
+## 2. Current UI & Asset Inventory
+
+Pack-owned shipping Lua: 48 files; vendored Touchstone: 18. No AceGUI, no LibStub/LibDBIcon dependency (one defensive LibStub probe, §header).
+
+| Surface | File | Notes |
+|---|---|---|
+| Main window (960×640, DIALOG) | Window.lua | sidebar 200px, crest + plaque, UIPanelCloseButton, hosted Touchstone body |
+| Home | Window/HearthTab.lua | PlayerModel, XP/turn-in bar, stat tiles, professions, co-pilot suggestions |
+| Gear Radar | Window/GearRadarTab.lua | filter tiles, Stat Focus strip, slot-card list, per-card Farm button |
+| Forager Lookup | Window/ForagerTab.lua | 80-row material list, answer panel, zone rows, Show on map |
+| Touchstone host | Window/TouchstoneTab.lua | page switching (Upgrades/Log/Settings/…) |
+| Calm UI settings | Window/CalmUITab.lua | master enable, 7 sub-toggles, 3 font slots |
+| Best-in-Bags view | Modules/Window/BestSetView.lua | 6-row cap + tail line, busy/defer search (fixed) |
+| Pack Settings | Options.lua | module rows, feature toggles (XpOverlay/LootRoll/QuestRewards), Off-spec, Gear-for |
+| Bug/idea popups | BugReport.lua | copy popup via T.EditBox/T.Button |
+| On the Grind window | Modules/OnTheGrind/Window.lua | 340px resizable floating window, 2 Hz refresh while running |
+| Calm UI runtime | Modules/CalmUI/{Core,Chat,Fonts,Nameplates,ObjectiveTracker,Tooltips,TargetDots,BuffAlerts,Probe}.lua | secure-gated buff-alert pills, nameplate chrome, tracker fade |
+| Vendored body | Modules/Touchstone/* | Upgrades list, Log, Settings, Diagnostics (has UIPanelScrollFrameTemplate), minimap button, toast |
+
+Construct inventory (pack-owned, Touchstone/ excluded)
+
+- CreateFrame raw: 60 sites (kit-mediated in most; CalmUITab builds raw CheckButtons — V31-07).
+- Theme.lua publishes 40 T.* functions (kit unchanged in shape): NewFrame, Label, Text, TextShadow, SetFont, HeadingFont, FontPath, FillBackdrop, Fill, Panel, Rule, Swatch, Diamond, Bar, Button, Checkbox, Dropdown, EditBox, Tooltip, HideTooltip, ScrollList, PageHeader, IconFrame, Corners, FiligreeCorners, BandFill, Tile, R, Ledger, Craft, Dim, ClassColor, ArtFile/ArtApply/ArtFlat/ArtLoads/ArtReport + MediaPath.
+- OnUpdate: 13 sites in 5 pack files (HearthTab drag, GearRadar/Hearth debounce fallbacks, XpOverlay gated, OnTheGrind 2 Hz while running). 0 in Calm UI — event- and C_Timer-driven.
+- Animations / masks (pack): 0. Sliders: 0 (vendored OptionsTab only). HandleModifiedItemClick: 0. RightButton context menus (pack): 0 (one RegisterForDrag("RightButton") in BuffAlerts). No Bindings.xml, no BINDINGS.
+- Assets: 30 declared, all present — 13 ChestAdvisor .tga, 4 fonts + 4 OFL, 8 pack Media/*.tga.
+- Missing widgets — carried, re-verified still absent (all low): slider/numeric input (R-01), draggable scrollbar thumb — T.ScrollList thumb is paint-only (Theme.lua:1880+, no mouse handlers) (R-02), tab-strip widget (R-03), general context-menu widget (R-04), toast/banner helper (R-05), sortable-list header (R-06), hyperlink/shift-click helper in kit (R-07).
+
+New finding — Section 2
+
+V31-07 · low · MightiePack/Window/CalmUITab.lua:202-240 — Calm UI sub-toggles bypass the kit's T.Checkbox with a hand-rolled raw CheckButton + literal "[ ]" mark.
+detail: every other toggle surface uses T.Checkbox (Options.lua, Forager, OnTheGrind); the newest settings page re-implements a checkbox with a text glyph mark and its own OnClick. It works, but it is a second checkbox language in the newest UI — exactly the split Hark-A-01 closed elsewhere. One-line fix class: build through T.Checkbox like the rest.
+
+PROGRESS — sections done: 1, 2 · next: 6 · commit: b3d61214913af3f9a9459da76056946843e61f55
+
+## 6. Combat & Performance Risks
+
+New findings
+
+V31-04 · low · MightiePack/Modules/CalmUI/BuffAlerts.lua:1282-1292 — BA.Enable() builds secure frames without a combat gate.
+detail: Enable() calls ensureFrames() unconditionally; ensureFrames creates a SecureHandlerStateTemplate gate and SecureActionButtonTemplate pills (:1104, 983). The Refresh() path is combat-gated (:1128), but Enable() is reachable from the "Enable Calm UI" button (Window/CalmUITab.lua:173-181) with no inCombat() check. In combat, secure-template creation errors; C.EnableAll pcalls each sub (CalmUI/Core.lua:145), so the error is swallowed and pills simply don't build until the 5s ticker's out-of-combat Refresh self-heals. No taint (pcall), no user-visible error — but the failure is silent and the enable feels dead if clicked in combat. Fix: gate ensureFrames() on not inCombat() in Enable(), or defer via C_Timer.After + PLAYER_REGEN_ENABLED. UNVERIFIED in game that the client rejects the creation in combat on this fork — source-provable that the gate is missing.
+
+V31-05 · low · MightiePack/Modules/CalmUI/BuffAlerts.lua:1204-1214 — scheduleRefresh() _pending latch if C_Timer.After fails.
+detail: BA._pending = true is set before pcall(ct.After, 0.12, …) and cleared only inside the callback; the pcall result is not checked. If the timer call fails, _pending stays true and every later event-driven scheduleRefresh() returns early forever (event frame + ENCOUNTER_END etc.). The 5s ticker still calls Refresh() directly, so the feature degrades to 5s polling rather than dying — but this is exactly the latch class contract 17 names. Fix: capture the pcall result; clear _pending on failure.
+
+V31-03 · low · MightiePack/Modules/CalmUI/Nameplates.lua:129-134 — secret UnitPowerMax defaults the mob to "caster".
+detail: when pType == 0 but UnitPowerMax is secret/unavailable, state.isCaster = true unconditionally. The read itself is screened (not isSecret(pMax) guards the arithmetic at :131), so this is a classification guess on a secret value, not secret arithmetic — display-only colour (plateCaster #3898FF). In combat, a non-caster mana-less mob could briefly wear the caster blue. Low; the safe default would be isCaster = false (stock plate) when the verification read is secret.
+
+V31-06 · low [vendored — patch-lane] · MightiePack/Modules/Touchstone/LogTab.lua:34-36, 43 and UpgradesTab.lua:56-57 — fractional font-size fallbacks (14.5 / 9.5 / 10.5) survive in the vendored files.
+detail: T.list now carries integers (15 / 10 / 11 — Bruce-V9 fixed), but the vendored or fallbacks still carry the fractional values, used only if the token is missing. No behavioural effect today; a future token rename would silently reintroduce the shimmer Bruce-V9 removed. Patch-lane only.
+
+Carried, re-verified still open
+
+- R-31 · medium [vendored — patch-lane] — ChestAdvisor.scan() bag-wide burst, debounced not budgeted (ChestAdvisor.lua:10608+).
+- R-32 · low, UNVERIFIED — XpOverlay/Core.lua:534, 543: questID as 2nd arg to GetQuestLogChoiceInfo/GetQuestLogRewardInfo; needs in-game probe.
+- R-33 · low, UNVERIFIED — Forager/Core.lua:696-700: child Button on Blizzard's pooled profession reagent slots.
+
+Clean bills — checked this pass
+
+- No combat-log use (COMBAT_LOG_EVENT: 0), no addon comms (SendAddonMessage: 0), no absent APIs (GetMouseFocus, GetNumTalentTabs, GetTalentInfo, GetSpecialization, GetItemInfo: 0).
+- Secure frames are used only where required (BuffAlerts click-to-cast) behind a RegisterStateDriver("[combat] hide; show") gate (BuffAlerts.lua:1104-1111); all SetAttribute sites are in that same module.
+- Best-in-Bags busy flag is latch-proof: cleared unconditionally in runSearchNow (BestSetView.lua:545), second click is a no-op, combat refusal first (:563-569).
+- Calm UI has zero OnUpdate; BuffAlerts refresh is event-debounced + a 5s ticker gated on not inCombat() (:1293-1302).
+- OTG 2 Hz OnUpdate runs only while the window is shown and a session is running/paused (OnTheGrind/Window.lua:661-671) — R-30's dirty-flag improvement still applies, re-graded as an improvement, not a risk.
+- Vendored pin COPY 4 / PATCH 12 verified; CI lua green at the pin.
+
+PROGRESS — sections done: 1, 2, 6 · next: 3 · commit: b3d61214913af3f9a9459da76056946843e61f55
+
+## 3. Visual & Layout Gaps
+
+Positive first: literal-colour scan of all pack-owned files outside Theme.lua (fractional triples, #RRGGBB, 0x byte literals, SetTextColor/AddLine inline triples) returns zero hits — the tree-enumerating guard leg (tests/theme_tokens_spec.lua:226-331 + tests/fixtures/theme_guard_files.txt, generated by tools/gen_theme_guard_files.py) closed R-09 structurally, and Calm UI's 9 files + CalmUITab.lua are all in it. BestSetView's fallback palette and inline triples are gone.
+
+Carried, re-verified at this commit
+
+- Hark-A-07 / R-15 · medium · Theme.lua:590 — frameBorder.primary is still 131072 (UI-DialogBox-Border), with 137057 as backup. The file now documents a rationale ("edge file by design, tiles as a backdrop edge" :586-589), which weakens the original filing but does not settle whether it reads well on the live client. Owner decision, not a code defect I can prove from source.
+- Hark-A-10 / R-16 · medium · Theme.lua:49, 265, 321 — three primary-text creams still live: #EAE5DA (brand), #EDE3CB (ledger), #F8E7BF (hearthCream). No code change since v0.4.36.
+- Bruce-V1 / Hark-A-16 · improvement-tier — window still fixed 960×640 (Theme.lua:448-449), no SetScale on the pack window anywhere; hosted body keeps its own StatForgeDB.ui.scale.
+- Hark-A-13 · low · Window.lua:726 — crest still anchored TOPLEFT -22, 18, outside the clamped rect. UNVERIFIED in game.
+- Hark-A-14 · low · Window.lua:748 vs :891 — brand name still drawn twice.
+- Hark-A-17 / R-20 · low · Window/GearRadarTab.lua:554-570 — slot cards still have hover paint + tooltip + Farm button but no card OnClick. Partially justified now (hover does something), still a dead click target. Low.
+- Hark-A-19 / R-21 · low · Options.lua (878 lines, no ScrollList) — Pack Settings still has no scroll frame; content fits today, footer is bottom-anchored, next two rows collide.
+- Qwen-V14 / R-22 · low · Window/ForagerTab.lua:355-370 — both C.Corners and T.FiligreeCorners still applied to both panels. UNVERIFIED in game.
+- Qwen-V15 · low, partially improved · Window/GearRadarTab.lua:403-407 — focusHelp now has a RIGHT clamp; focusSeek is still word-wrap-off with no width bound, so a long spec name can squeeze focusHelp. UNVERIFIED in game.
+- Hark-A-12 / Qwen-V2 · low — file-local geometry constants remain in HearthTab.lua, GearRadarTab.lua, OnTheGrind/Window.lua; guard still doesn't check geometry.
+- Bruce-V7 / R-27 · low — strata still re-asserted at multiple sites in Window.lua.
+- R-08 · low, now documented — T.inset.panel and T.list.{gutter,mark,rule,nameGapX} / T.size.{verdictGutter,rowRule} still have no consumer outside Theme, but Theme.lua:779-809 now documents why (V1 ledger metrics, kept as shared vocabulary). Downgrade to "retire or keep deliberately" — no behavioural effect.
+- R-14 · low — On the Grind still has no open control in Pack Settings or the sidebar (Options.lua/Window.lua: 0 hits); only /otg or the Forager header checkbox.
+
+Verified fixed since v0.4.36 (do not re-file): R-09 guard hole + BestSetView literals; R-10 6-row cap + tail line; R-29 busy/defer search; R-11 T.HeadingFont first on title/plaque (Window.lua:760, 908); R-13 duplicated doc block gone.
+
+New: V31-02 (stale comment), V31-07 (raw CheckButton in CalmUITab).
+
+PROGRESS — sections done: 1, 2, 6, 3 · next: 4 · commit: b3d61214913af3f9a9459da76056946843e61f55
+
+## 4. Visual Overhaul Plan
+
+Verdict: EVOLVE — keep the kit, the craft palette, and the token system; fix drift only. The evidence supports it: the token system now actually holds (zero literal colours outside Theme across 48 pack files, enforced by a tree-enumerating guard), the Calm UI suite is built on the same tokens, and every remaining defect is a leftover (three creams, one legacy border primary, one fixed size), not a broken language. A reskin would touch 48 files to move three numbers. The Calm UI park is lifted and shipped — this plan does not touch it except V31-07.
+
+All proposals route through Theme.lua; none introduce per-file values.
+
+| Proposal | Closes | Exact values |
+|---|---|---|
+| One primary text cream | Hark-A-10 / R-16 | Set brand text (Theme.lua:49) to ledger #EDE3CB (0.929, 0.890, 0.796); keep hearthCream #F8E7BF for headings/active nav only. Vendored Constants.lua:62 half is patch-lane |
+| Frame border primary → tooltip border | Hark-A-07 / R-15 | T.art.frameBorder (Theme.lua:590): primary = 137057, backup = 131072, edge = 32 unchanged — same swap the card border already uses (:608). Only if Jeremy approves overriding the documented "by design" rationale |
+| Pack window scale slider 0.8–1.2 | Bruce-V1 | New T.size.windowScale token, default 1.0, applied via SetScale on the pack window; pin hosted body StatForgeDB.ui.scale to 1.0 in the same change (the Hark-A-28 half). Needs the kit's first slider — build it as T.Slider (closes R-01) rather than a one-off |
+| CalmUITab toggles through kit | V31-07 | Replace raw CheckButton + "[ ]" mark (CalmUITab.lua:202-240) with T.Checkbox |
+| Crest/plaque inside clamped rect | Hark-A-13 / Hark-A-14 | Crest TOPLEFT 8, -8 (inside frame); draw "MightiePack" once (plaque) and make the sidebar title a group label, not the brand |
+| Options scroll | Hark-A-19 | Wrap Pack Settings body in T.ScrollList; footer stays bottom-anchored |
+| Forager corners: one system | Qwen-V14 | Drop C.Corners on the two Forager panels; keep T.FiligreeCorners (the Lodge skin) — decide in game with a screenshot, then delete the loser |
+| Retire or document dead tokens | R-08 | Either delete T.inset.panel + ledger keys and extend the guard, or keep the current documentation and add a spec pin asserting they stay published — pick one; don't leave it ambiguous |
+
+Textures/fonts/spacing stay as shipped: pack Media (8 files) via T.media/T.MediaPath; client art by file ID only (137057, 131072 fallback, 136430 medallion ring); EBGaramond-SemiBold.ttf headings, GameFont* body; T.space 8px grid (hair 1, xs 4, sm 8, md 16, lg 24, xl 32). No new art, no new library, no reskin.
+
+PROGRESS — sections done: 1, 2, 6, 3, 4 · next: 5 · commit: b3d61214913af3f9a9459da76056946843e61f55
+
+## 5. Blind-Spot Feature Ideation
+
+Already shipped (not pitched back): Touchstone verdicts (33 specs, weapons incl. slot 18, healer wand dominance), Best-in-Bags (busy/defer, 6-row cap), AH verdict-only, Spirit calibration + Bloom, off-spec line, Equip buttons, quest-reward pills, LootRoll badges, XpOverlay, Gear Radar + Stat Focus, Forager (spots, unit tooltips, Show on map), On the Grind (history store, price sources, pause), Calm UI (7 subs: fonts/tooltips/chat/DoTs/nameplates/tracker/buff alerts), bug/idea copy popups, /mp texcheck. Carried from the log (not new): Forager search, keybinding, context menus + shift-click linking, toast sound, durability warning, XP/hour, Forager item tooltips, minimap/launcher, per-spec settings memory, sortable columns, favourites/recents, auto-hide, GearRadar/Hearth/Sources toggles, OTG history viewer, Equip-all, OTG copy summary, What's new, OTG Open control.
+
+New features — verified absent at this commit
+
+- Enchant/gem what-if. Absence: what.if|enchant.*preview|gem.*preview|suggest.*enchant = 0 hits. Friction: Best-in-Bags explicitly does not count new enchants/gems (the gain is a floor, BestSet.lua:19) — a player staring at a "Not an upgrade" often can't tell whether one enchant flips it. A tooltip line "with Enchant: … this becomes an Upgrade (+X)" reuses the existing floor logic, not new math.
+- Per-spec gear sets (save / restore). Absence: gearSet|specSet|savedSet = 0 hits in pack code (only a comment that legacy gearSetups was retired, Touchstone/Core.lua:29). Friction: a two-spec character re-equips by hand every switch; the pack already knows every worn link and judges every swap. Save the worn set per spec, one-click restore out of combat (same guard shape as Equip buttons).
+- Verdict digest ("what did I judge today?"). Absence: verdictHistory|recentVerdicts|verdictLog = 0 hits (one comment only). Friction: verdicts are ephemeral tooltip lines — the player can't revisit "that ring I saw in the AH yesterday" or see how often the engine refused. A session list (item, verdict, margin, when) in the Log tab would make the engine's honesty auditable by the player.
+- On-the-Grind auto-pause on death. Absence: OTG registers only CHAT_MSG_LOOT, CHAT_MSG_MONEY, TRADE_SKILL_ITEM_CRAFTED_RESULT, PLAYER_LOGOUT (OnTheGrind/Core.lua:1073-1076); no PLAYER_DEAD/PLAYER_ALIVE. Friction: a wipe or corpse-run inflates gold/hour denominators with dead time; manual pause exists (:468) but nobody pauses mid-wipe. Auto-pause on death, auto-resume on respawn, with the pause shown in the window.
+- Copy a verdict as text. Absence: no user-facing verdict copy/export path (36 hits for copy.*verdict|export are internal code-copy comments). Friction: players screenshot verdicts to argue with guildmates; a "Copy verdict" on the Upgrades row reusing the existing copy-popup machinery (BugReport.lua) would paste "Upgrade — healing +2.1% (deciding: Intellect)" as text. Distinct from carried shift-click item linking — this copies the judgement, not the item.
+
+PROGRESS — sections done: 1, 2, 6, 3, 4, 5 · next: 7 · commit: b3d61214913af3f9a9459da76056946843e61f55
+
+## 7. Prioritized Roadmap & What to Skip
+
+Fixes — medium (Quick Wins first)
+
+| Order | ID | Item | Effort |
+|---|---|---|---|
+| 1 | Hark-A-10 / R-16 | One primary text cream (brand text → #EDE3CB) | quick win (1 token + patch-lane half) |
+| 2 | Hark-A-07 / R-15 | frameBorder.primary → 137057 (only if Jeremy overrules the documented rationale) | quick win (1 token) |
+| 3 | V31-04 | Gate BA.Enable() secure-frame build on not inCombat() | quick win (1 check) |
+| 4 | V31-05 | Check pcall(C_Timer.After) result in scheduleRefresh; clear _pending on failure | quick win (2 lines) |
+
+Fixes — low (Quick Wins first)
+
+| Order | ID | Item | Effort |
+|---|---|---|---|
+| 5 | V31-07 | CalmUITab toggles through T.Checkbox | quick win |
+| 6 | V31-02 | CalmUITab header comment "6" → "7" sub-toggles | quick win |
+| 7 | V31-03 | Secret UnitPowerMax → isCaster = false (stock plate), not caster-blue | quick win |
+| 8 | V31-01 | Stat Focus strip: dim or suffix the line when source == "order" | quick win |
+| 9 | V31-06 | Vendored fractional font fallbacks → integers [patch-lane] | quick win |
+| 10 | Hark-A-13 / A-14 | Crest inside clamped rect; brand once | small |
+| 11 | Hark-A-19 / R-21 | Pack Settings in T.ScrollList | small |
+| 12 | Qwen-V14 / V15 | Forager: one corner system; bound focusSeek | small, in-game check |
+| 13 | Hark-A-12 / Qwen-V2 | Remaining file-local geometry → T.size | small |
+| 14 | R-08 | Retire dead tokens or pin them as deliberately published | quick win |
+| 15 | R-14 | Open control for On the Grind in Pack Settings | small |
+| 16 | R-02 / R-31 / R-32 / R-33 | Draggable scrollbar thumb; vendored scan budget; questID probe; pooled-slot probe | mixed (2 are in-game probes) |
+
+Improvements — by player gain, biggest first
+
+| Order | ID | Improvement |
+|---|---|---|
+| 1 | NEW F1 | Enchant/gem what-if on tooltips |
+| 2 | NEW F2 | Per-spec gear sets (save/restore) |
+| 3 | CARRIED P3 (Bruce-F-B) | Forager text search/filter |
+| 4 | CARRIED P4 (Bruce-F-D) | Window-toggle keybinding (Bindings.xml) |
+| 5 | CARRIED P5 (Hark-N-01) | Pack launcher: AddonCompartmentFunc + hand-rolled minimap button |
+| 6 | CARRIED P6 (Hark-N-02) | Right-click menus + shift-click linking on pack rows |
+| 7 | NEW F3 | Verdict digest (session list in Log) |
+| 8 | CARRIED P7 (Hark-N-03) | Durability warning (probe secret-read first) |
+| 9 | CARRIED P1 (v0.4.36 §4-1) | On the Grind history viewer |
+| 10 | CARRIED P2 (v0.4.36 §4-2) | Best-in-Bags "Equip all" |
+| 11 | NEW F4 | On the Grind auto-pause on death |
+| 12 | NEW F5 | Copy a verdict as text |
+| 13 | CARRIED P10 (Bruce-V1) | Window scale slider 0.8–1.2 + pin hosted body (builds T.Slider) |
+| 14 | CARRIED P8 / P12 (v0.4.36) | OTG copy session summary; "What's new" notes |
+| 15 | CARRIED P9, P13–P19 | XP/hour · Forager item tooltips · toast sound · per-spec settings memory · sortable columns · favourites/recents · auto-hide · GearRadar/Hearth/Sources toggles |
+
+What to Skip
+
+- Any reskin/re-theme or new visual language — the kit + tokens hold; Calm UI shipped and is the owner's choice.
+- Direct edits under Modules/Touchstone/ (patch-lane only, always).
+- Draggable custom scrollbar art on T.ScrollList unless a pick explicitly asks (painted cue + wheel is enough).
+- A slider widget unless the scale pick (P10) is approved.
+- Price-aware AH verdicts — contract 7 is verdict-only by design.
+- Auto-pass on loot rolls — LootRoll is badge-only by guardrail 2; don't quietly weaken it.
+- Sortable columns as a first improvement (short, verdict-first lists are the product).
+- Forager map routes (parked, PR #374), Rogue/Priest/Fury rulings, onboarding wizards, per-frame OnUpdate animation, any new library.
+
+Approval pick-list (one line each — approve by ID)
+
+- F1 — one primary text cream (medium)
+- F2 — frameBorder.primary → 137057 (medium; needs rationale overrule)
+- F3 — gate BA.Enable() secure build on combat (medium)
+- F4 — scheduleRefresh _pending latch fix (medium)
+- F5 — CalmUITab toggles via T.Checkbox (low)
+- F6 — CalmUITab "6" → "7" comment (low)
+- F7 — secret UnitPowerMax → stock plate, not caster (low)
+- F8 — Stat Focus strip marks order-fallback (low)
+- F9 — vendored fractional font fallbacks [patch-lane] (low)
+- F10 — crest clamp + brand once (low)
+- F11 — Pack Settings scroll frame (low)
+- F12 — Forager single corner system + focusSeek bound (low)
+- F13 — file-local geometry → tokens (low)
+- F14 — dead tokens: retire or pin (low)
+- F15 — On the Grind Open control (low)
+- F16 — enchant/gem what-if (new)
+- F17 — per-spec gear sets (new)
+- F18 — verdict digest (new)
+- F19 — OTG auto-pause on death (new)
+- F20 — copy verdict as text (new)
+- F21 — Forager search/filter (carried)
+- F22 — keybinding (carried)
+- F23 — launcher / minimap button (carried)
+- F24 — context menus + shift-click linking (carried)
+- F25 — durability warning (carried)
+- F26 — OTG history viewer (carried)
+- F27 — Best-in-Bags Equip all (carried)
+- F28 — window scale slider (carried)
+- F29 — OTG copy summary + What's new (carried)
+- F30 — XP/hour, Forager item tooltips, toast sound, per-spec memory, sortable, favourites, auto-hide, remaining toggles (carried bundle — pick individually)
+
+PROGRESS — sections done: 1, 2, 6, 3, 4, 5, 7 · next: 8 · commit: b3d61214913af3f9a9459da76056946843e61f55
+
+## 8. The Vision — 100x
+
+Unconstrained by design. None of this needs the audit's evidence to be true.
+
+The spec oracle. Today Touchstone judges gear for your spec. The authority models (Physical/Tank/Caster/Healer) are pure functions of (stats, worn, spec) — nothing stops them judging for any of the 33 specs. Player gets: "this ring is an Upgrade for my Ret, a downgrade for my Prot, and a sidegrade for my Feral — here's the deciding term for each." Alt planning, gear sharing between specs, and "what spec would this gear actually suit?" become one hover away. Grows out of StatFocus's probe machinery.
+
+The verdict memory. Every judgement the engine ever makes, stored: item, verdict, margin, deciding term, character, spec, date. Player gets a gear-history time machine — "I passed on this trinket in March; it was an Upgrade then and still is" — and the engine becomes auditable by its own user. Everything today is ephemeral; the memory makes the promise "trustworthy verdicts" checkable over time. Entirely new.
+
+The living stat budget. Replace "Seek: Strength, Agility" with a budget: "You have 1,240 points of value left before Agility caps; this piece spends 300 of it, that one 900." The models already compute margins and caps; a budget turns a list into a plan. Grows out of StatFocus + cap logic.
+
+Loot as a group problem, solved locally. A dungeon group with four players all rolling on the same sword: the pack simulates each roller's verdict locally (no addon comms — Forever forbids them in instances) and suggests who should win, from the verdicts each player would get. No messages, no coordination channel — just a local "you'd gain +2.1%, your tank would gain −0.4%" whisper to yourself. Grows out of LootRoll's badges.
+
+The grind economy. Forager knows where things grow; On the Grind knows what drops are worth. Merge them: "Fungalwood is worth 4.2g/h here vs 2.1g/h at the last node — the market moved." A personal, data-driven gathering economy instead of a static zone list. Grows out of both modules' stores.
+
+Pre-pull prep as a checklist, not a guess. Calm UI's buff alerts already know what's missing. Extend the idea: before a boss pull, a card lists "Mark of the Wild missing — 3 of 5 need it; Blessing: Might (you last cast Might)" and click-to-cast from one place. The player enters combat already buffed, by design of the alert system rather than by memory.
+
+The counterfactual deck. A "what if" sandbox: drag any bag item into a test slot and see the verdict against any hypothetical worn set — including gear you don't own yet. The engine already judges pairs; a deck of hypotheticals turns it from a shopping aid into a theorycrafting instrument.
+
+Build first: the spec oracle (#1). It's the largest multiplier per line of code — the models are already pure and spec-parameterised, so the work is plumbing, not new game knowledge. It instantly makes the addon useful for every alt, every spec swap, and every "should I play this class?" question, and it forces the verdict-memory (#2) and budget (#3) into existence as natural follow-ons. The rest can wait; the oracle changes what the product is.
+
+PROGRESS — sections done: 1, 2, 6, 3, 4, 5, 7, 8 · next: — (complete) · commit: b3d61214913af3f9a9459da76056946843e61f55
+
+What I could not verify (in-game / client-only). Crest/plaque clipping, Forager double corners, focusSeek overflow, R-31 scan cost, Hark-A-26 questID argument, Hark-A-27 pooled profession-slot interaction, whether secure-template creation errors in combat on this fork (V31-04 mechanism), AddonCompartmentFrame / slash autocomplete / sound IDs on Forever. Each is named in its finding. The 7 local spec failures are settled as environmental only by CI being green at the pin (Linux Lua 5.1.5), not by a local Linux run.
