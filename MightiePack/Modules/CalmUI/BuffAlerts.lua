@@ -264,6 +264,7 @@ BA._knownSpells = {}
 BA._knownIcons = {}
 BA._enabled = false
 BA._pending = false
+BA._pendingHide = false
 BA._ticker = nil
 
 local function call(obj, name, ...)
@@ -668,10 +669,26 @@ local function isPoisonName(name)
   return false
 end
 
+local function itemNameFromHyperlink(link)
+  if type(link) ~= "string" or isSecret(link) then return nil end
+  return link:match("%[(.-)%]")
+end
+
+local function queryItemInfo(fn, query)
+  if type(fn) ~= "function" or query == nil then return nil, nil end
+  local ok, nm, _, _, _, _, _, _, _, _, ic = pcall(fn, query)
+  if not ok then return nil, nil end
+  local name = (not isSecret(nm) and type(nm) == "string" and nm ~= "") and nm or nil
+  local icon = (not isSecret(ic)) and ic or nil
+  return name, icon
+end
+
 local function findBagPoison()
   local cc = rawget(_G, "C_Container")
+  local ci = rawget(_G, "C_Item")
+  local cGetItemInfo = (type(ci) == "table" and type(ci.GetItemInfo) == "function") and ci.GetItemInfo or nil
   local numBags = tonumber(rawget(_G, "NUM_BAG_SLOTS")) or 4
-  local gii = rawget(_G, "GetItemInfo")
+  local legacyGii = rawget(_G, "GetItemInfo")
 
   for bag = 0, numBags do
     local numSlots = 0
@@ -691,23 +708,46 @@ local function findBagPoison()
       if type(cc) == "table" and type(cc.GetContainerItemInfo) == "function" then
         local ok, info = pcall(cc.GetContainerItemInfo, bag, slot)
         if ok and type(info) == "table" then
-          itemName = not isSecret(info.itemName) and info.itemName or nil
           icon = not isSecret(info.iconFileID) and info.iconFileID or nil
-          if (not itemName or not icon) and info.itemID and type(gii) == "function" then
-            local okG, nm, _, _, _, _, _, _, _, _, ic = pcall(gii, info.itemID)
-            if okG then
-              if not itemName then itemName = nm end
-              if not icon then icon = ic end
-            end
+          local link = (not isSecret(info.hyperlink) and type(info.hyperlink) == "string") and info.hyperlink or nil
+          local itemID = (not isSecret(info.itemID)) and info.itemID or nil
+          local query = itemID or link
+          -- N-01: resolve via C_Item.GetItemInfo first (Forever 16001 omits
+          -- legacy GetItemInfo and does not guarantee info.itemName), then
+          -- parse hyperlink brackets, then legacy GetItemInfo last.
+          if cGetItemInfo and query ~= nil then
+            local nm, ic = queryItemInfo(cGetItemInfo, query)
+            if nm then itemName = nm end
+            if not icon and ic then icon = ic end
+          end
+          if not itemName and link then
+            itemName = itemNameFromHyperlink(link)
+          end
+          if (not itemName or not icon) and legacyGii and query ~= nil then
+            local nm, ic = queryItemInfo(legacyGii, query)
+            if not itemName and nm then itemName = nm end
+            if not icon and ic then icon = ic end
+          end
+          if not itemName and not isSecret(info.itemName) and type(info.itemName) == "string" then
+            itemName = info.itemName
           end
         end
       else
         local legacyLink = rawget(_G, "GetContainerItemLink")
         if type(legacyLink) == "function" then
           local okL, link = pcall(legacyLink, bag, slot)
-          if okL and type(link) == "string" and type(gii) == "function" then
-            local okG, nm, _, _, _, _, _, _, _, _, ic = pcall(gii, link)
-            if okG then itemName = nm; icon = ic end
+          if okL and not isSecret(link) and type(link) == "string" then
+            if cGetItemInfo then
+              itemName, icon = queryItemInfo(cGetItemInfo, link)
+            end
+            if not itemName then
+              itemName = itemNameFromHyperlink(link)
+            end
+            if (not itemName or not icon) and legacyGii then
+              local nm, ic = queryItemInfo(legacyGii, link)
+              if not itemName and nm then itemName = nm end
+              if not icon and ic then icon = ic end
+            end
           end
         end
       end
@@ -1227,7 +1267,16 @@ local function ensureEventFrame()
   local f = cf("Frame")
   if type(f) ~= "table" then return nil end
   call(f, "SetScript", "OnEvent", function(_, ev, arg1, _, arg3)
-    if not BA._enabled then return end
+    if not BA._enabled then
+      -- N-06: an in-combat Disable defers bar:Hide() here so Blizzard's
+      -- [combat] hide; show state driver cannot re-show stale pills on regen.
+      if BA._pendingHide and ev == "PLAYER_REGEN_ENABLED" and not inCombat() then
+        BA._pendingHide = false
+        if BA._bar then call(BA._bar, "Hide") end
+        if BA._evFrame then call(BA._evFrame, "UnregisterAllEvents") end
+      end
+      return
+    end
     if ev == "UNIT_SPELLCAST_SUCCEEDED" then
       if arg1 == "player" and not isSecret(arg3) and type(arg3) == "number" then
         local name = resolveSpellNameAndIcon(arg3)
@@ -1285,6 +1334,7 @@ end
 
 function BA.Enable()
   BA._enabled = true
+  BA._pendingHide = false
   ensureCfg()
   -- Secure frames cannot be built in combat on this client, and a failure
   -- here would be silent (EnableAll pcalls each sub) — so the build waits
@@ -1316,14 +1366,26 @@ end
 
 function BA.Disable()
   BA._enabled = false
-  if BA._evFrame then
-    call(BA._evFrame, "UnregisterAllEvents")
-  end
   if BA._ticker and type(BA._ticker.Cancel) == "function" then
     pcall(BA._ticker.Cancel, BA._ticker)
     BA._ticker = nil
   end
-  if BA._bar and not inCombat() then
+  if BA._bar and inCombat() then
+    -- Cannot Hide() parent of SecureActionButtonTemplate pills in combat;
+    -- keep only PLAYER_REGEN_ENABLED to hide and finish cleanup after combat (N-06).
+    BA._pendingHide = true
+    local f = ensureEventFrame()
+    if f then
+      call(f, "UnregisterAllEvents")
+      call(f, "RegisterEvent", "PLAYER_REGEN_ENABLED")
+    end
+    return
+  end
+  BA._pendingHide = false
+  if BA._evFrame then
+    call(BA._evFrame, "UnregisterAllEvents")
+  end
+  if BA._bar then
     call(BA._bar, "Hide")
   end
 end

@@ -150,6 +150,13 @@ local WINDOW_FILES = {
   "Modules/CalmUI/Nameplates.lua",
   "Modules/CalmUI/BuffAlerts.lua",
   "Modules/AuctionUpgrades/Panel.lua",
+  -- Extended (audit N-11): files whose frame/fontstring creation went through
+  -- pcall(CreateFrame, ...) or pcall(f.CreateFontString, ...) and slipped past
+  -- the literal "CreateFrame(" / "CreateFontString(" detector below.
+  "Modules/CalmUI/ObjectiveTracker.lua",
+  "Modules/LootRoll/Core.lua",
+  "Modules/Models/SpiritCal.lua",
+  "Modules/QuestRewards/Core.lua",
 }
 
 -- An INTEGER colour triple at a colour call site: `AddLine(text, 1, 1, 1,
@@ -284,7 +291,8 @@ do
   -- or fontstring, a colour call on text, or one of the kit's own builders
   -- (which can still be handed a literal).
   local FRAME_OR_COLOUR = {
-    "CreateFrame(", "CreateFontString(", "SetTextColor(", "AddLine(",
+    "CreateFrame(", "pcall(CreateFrame,", "CreateFontString(", "CreateFontString,",
+    "SetTextColor(", "AddLine(",
     "T.NewFrame(", "T.Panel(", "T.Button(", "T.Text(", "T.Label(",
     "T.ScrollList(", "T.PageHeader(",
   }

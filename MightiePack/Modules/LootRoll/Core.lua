@@ -118,8 +118,12 @@ local function assetPath(name)
     local ok, path = pcall(sf.AssetPath, name)
     if ok and type(path) == "string" and path ~= "" then return path end
   end
-  return "Interface\\AddOns\\" .. tostring(addonName or "MightiePack")
-    .. "\\Modules\\Touchstone\\ChestAdvisor\\" .. tostring(name)
+  local T = pkg.Theme
+  if type(T) == "table" and type(T.AssetPath) == "function" then
+    local ok, path = pcall(T.AssetPath, name)
+    if ok and type(path) == "string" and path ~= "" then return path end
+  end
+  return nil
 end
 
 local function verdictColor(kind)

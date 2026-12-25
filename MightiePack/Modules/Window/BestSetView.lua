@@ -539,6 +539,9 @@ local function runSearchNow(opts)
     if ok and type(res) == "table" then
       state.result = res
     else
+      if not ok and type(pkg.ReportCaughtError) == "function" then
+        pkg.ReportCaughtError("Best in Bags search", res)
+      end
       state.result = { status = "blocked", reason = "Best-set search failed." }
     end
   end
