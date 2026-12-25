@@ -328,10 +328,17 @@ local PINNED = {
     dungeon  = { moved = 10, legacy = 5, tu = 1, un = 4, tn = 5 },
     raid     = { moved = 10, legacy = 5, tu = 1, un = 4, tn = 5 },
   },
+  -- ret re-pinned Dec 24, 2026 (the spell channel: SoR + JoR + Holy Strike
+  -- priced on armour pairs, Champion of the Light Intellect): the spell words
+  -- now ANSWER instead of falling back/ignoring, so SpellPower10-vs-plain and
+  -- Spirit5+Int5-vs-plain are no longer control/authority disagreements, and
+  -- the larger ret denominator moves Crit1% vs Str10 into a net loss. Every
+  -- other profile's row below is byte-identical to the previous pin, and the
+  -- authority spec's J4/E grid diffs moved only in PALADIN ret cells.
   ret = {
-    leveling = { moved = 14, legacy = 4, tu = 1, un = 6, tn = 5, nu = 2 },
-    dungeon  = { moved = 14, legacy = 5, tu = 1, un = 6, tn = 6, nu = 1 },
-    raid     = { moved = 14, legacy = 5, tu = 1, un = 6, tn = 6, nu = 1 },
+    leveling = { moved = 12, legacy = 5, tu = 0, un = 4, tn = 6, nu = 2 },
+    dungeon  = { moved = 12, legacy = 6, tu = 0, un = 4, tn = 7, nu = 1 },
+    raid     = { moved = 12, legacy = 6, tu = 0, un = 4, tn = 7, nu = 1 },
   },
   -- enhancement re-pinned Dec 22, 2026 (Mental Dexterity / Mental
   -- Quickness build, owner's word): moved 14 -> 13 and legacy +1 per
@@ -412,8 +419,8 @@ end
 check(ALL.total == 1089, "the corpus ran 33 x 3 x 11 = 1089 runs (got " .. ALL.total .. ")")
 check(ALL.answered == 1023 and ALL.fallback == 66,
   "1023 of 1089 runs answered (93.9%), 66 fallback (6.1%) (got " .. ALL.answered .. "/" .. ALL.fallback .. ")")
-check(ALL.moved == 380 and ALL.legacy == 151,
-  "380 token moves and 151 legacy-model-answered control runs (got " .. ALL.moved .. "/" .. ALL.legacy .. ")")
+check(ALL.moved == 374 and ALL.legacy == 154,
+  "374 token moves and 154 legacy-model-answered control runs (got " .. ALL.moved .. "/" .. ALL.legacy .. ")")
 print(string.format("  ALL      total %d  answered %d  fallback %d  moved %d  legacy %d", ALL.total,
   ALL.answered, ALL.fallback, ALL.moved, ALL.legacy))
 
@@ -440,11 +447,14 @@ local REAL = {
     feral = { ctrl = "NOT_UPGRADE", auth = "NOT_UPGRADE",
       reason = "about even (physical DPS +0.0% · band ±0.0%) (Stamina, Armor not measured for physical DPS)" },
   },
+  -- Dec 24, 2026 ret spell channel: Intellect and Spell Damage are priced for
+  -- ret and leave the tail; Pads vs Khan reads about even (+0.6%, band ±0.6%:
+  -- the Champion of the Light 0/5 leg) instead of a -0.7% net loss.
   ret = {
     khan = { ctrl = "NOT_UPGRADE", auth = "UPGRADE",
-      reason = "physical DPS +0.7% (Intellect, Stamina, Armor, Healing, Spell Damage not measured for physical DPS)" },
+      reason = "physical DPS +0.7% (Stamina, Armor, Healing not measured for physical DPS)" },
     pads = { ctrl = "TRADE_OFF", auth = "NOT_UPGRADE",
-      reason = "net loss (physical DPS -0.7%) (Intellect, Stamina, Armor, Healing, Spell Damage not measured for physical DPS)" },
+      reason = "about even (physical DPS +0.6% · band ±0.6%) (Stamina, Armor, Healing not measured for physical DPS)" },
   },
   combat = {
     ring = { ctrl = "TRADE_OFF", auth = "UPGRADE",
