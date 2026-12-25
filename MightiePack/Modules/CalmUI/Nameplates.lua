@@ -83,11 +83,12 @@ function NP.GetChrome(uf)
   return CHROME[uf]
 end
 
-function NP.ClassifyUnit(unit)
+function NP.ClassifyUnit(unit, cachedCaster)
   local state = {
     isEnemy = false,
     isNeutral = false,
     isCaster = false,
+    casterKnown = false,
     isElite = false,
     isAggroAlert = false,
   }
@@ -124,17 +125,27 @@ function NP.ClassifyUnit(unit)
   end
 
   -- 1. Mana / Caster cue (non-secret UnitPowerType == 0, verified against UnitPowerMax if non-secret).
+  -- On Forever 16001 UnitPowerMax turns secret in combat, so preserve the plate's
+  -- last non-secret classification (N-02) and default false only when never observed
+  -- non-secretly (V31-03).
   local okP, pType = safeCall("UnitPowerType", unit)
-  if okP and not isSecret(pType) and pType == 0 then
-    local okM, pMax = safeCall("UnitPowerMax", unit, 0)
-    if okM and not isSecret(pMax) and type(pMax) == "number" then
-      state.isCaster = (pMax > 0)
+  if okP and not isSecret(pType) then
+    if pType == 0 then
+      local okM, pMax = safeCall("UnitPowerMax", unit, 0)
+      if okM and not isSecret(pMax) and type(pMax) == "number" then
+        state.isCaster = (pMax > 0)
+        state.casterKnown = true
+      elseif cachedCaster ~= nil then
+        state.isCaster = (cachedCaster == true)
+      else
+        state.isCaster = false
+      end
     else
-      -- The verification read is secret or unavailable: never guess
-      -- "caster" off a value that could not be checked — the stock
-      -- plate is the honest default (V31-03).
       state.isCaster = false
+      state.casterKnown = true
     end
+  elseif okP and isSecret(pType) and cachedCaster ~= nil then
+    state.isCaster = (cachedCaster == true)
   end
 
   -- 2. Elite / Rare cue (non-secret UnitClassification).
@@ -265,6 +276,7 @@ local function hideChrome(uf)
   local chrome = CHROME[uf]
   if type(chrome) == "table" then
     chrome._barColor = nil
+    chrome._isCaster = nil
     if chrome._border and type(chrome._border.Hide) == "function" then
       pcall(chrome._border.Hide, chrome._border)
     end
@@ -410,7 +422,7 @@ local function applyFontsIfEnabled(uf)
   end
 end
 
-function NP.ApplyUnitFrame(uf, unitOverride, plate)
+function NP.ApplyUnitFrame(uf, unitOverride, plate, applyFonts)
   if not C.IsSubEnabled("nameplates") then return false end
   if type(uf) ~= "table" then return false end
   local unit = unitOverride or uf.displayedUnit or uf.unit
@@ -418,7 +430,9 @@ function NP.ApplyUnitFrame(uf, unitOverride, plate)
     return false
   end
 
-  local state = NP.ClassifyUnit(unit)
+  local prevChrome = CHROME[uf]
+  local cachedCaster = (type(prevChrome) == "table") and prevChrome._isCaster or nil
+  local state = NP.ClassifyUnit(unit, cachedCaster)
   if not state.isEnemy then
     hideChrome(uf)
     return false
@@ -427,7 +441,11 @@ function NP.ApplyUnitFrame(uf, unitOverride, plate)
   local hb = getHealthBar(uf)
   if not hb then return false end
 
+  local isNewChrome = (CHROME[uf] == nil)
   local chrome = ensureChrome(plate, uf, hb)
+  if state.casterKnown then
+    chrome._isCaster = state.isCaster
+  end
 
   -- Pick live StatusBar fill colour & outer border colour by priority:
   -- Aggro Alert > Unpulled Neutral > Mana Caster > Normal Melee (Elite upgrades border to antique gold when calm).
@@ -481,43 +499,45 @@ function NP.ApplyUnitFrame(uf, unitOverride, plate)
   end
 
   updateCastHighlight(uf, unit)
-  applyFontsIfEnabled(uf)
+  if isNewChrome or applyFonts then
+    applyFontsIfEnabled(uf)
+  end
   return true
 end
 
-function NP.ApplyPlate(plate, unitOverride)
+function NP.ApplyPlate(plate, unitOverride, applyFonts)
   if type(plate) ~= "table" then return false end
   local uf = plate.UnitFrame
   if type(uf) ~= "table" then return false end
-  return NP.ApplyUnitFrame(uf, unitOverride or plate.namePlateUnitToken or plate.unitToken, plate)
+  return NP.ApplyUnitFrame(uf, unitOverride or plate.namePlateUnitToken or plate.unitToken, plate, applyFonts)
 end
 
-function NP.ApplyAll()
+function NP.ApplyAll(applyFonts)
   if not C.IsSubEnabled("nameplates") then return false end
   local cnp = rawget(_G, "C_NamePlate")
   if type(cnp) == "table" and type(cnp.GetNamePlates) == "function" then
     local ok, plates = pcall(cnp.GetNamePlates)
     if ok and type(plates) == "table" then
       for _, plate in ipairs(plates) do
-        NP.ApplyPlate(plate)
+        NP.ApplyPlate(plate, nil, applyFonts)
       end
     end
   end
   return true
 end
 
-local function refreshUnitNextFrame(unit)
+local function refreshUnitNextFrame(unit, applyFonts)
   local cnp = rawget(_G, "C_NamePlate")
   if type(cnp) ~= "table" or type(cnp.GetNamePlateForUnit) ~= "function" then return end
   local okP, plate = pcall(cnp.GetNamePlateForUnit, unit)
   if okP and type(plate) == "table" then
-    NP.ApplyPlate(plate, unit)
+    NP.ApplyPlate(plate, unit, applyFonts)
   end
   -- Also repaint after Blizzard's same-tick untainted CompactUnitFrame_UpdateHealthColor finishes.
   local ct = rawget(_G, "C_Timer")
   if type(ct) == "table" and type(ct.After) == "function" and not NP._deferredUnits[unit] then
     NP._deferredUnits[unit] = true
-    pcall(ct.After, 0, function()
+    local ok = pcall(ct.After, 0, function()
       NP._deferredUnits[unit] = nil
       if not C.IsSubEnabled("nameplates") then return end
       local ok2, plate2 = pcall(cnp.GetNamePlateForUnit, unit)
@@ -525,6 +545,9 @@ local function refreshUnitNextFrame(unit)
         NP.ApplyPlate(plate2, unit)
       end
     end)
+    -- If C_Timer.After itself threw, the callback never runs — clear the flag
+    -- here so this recycled nameplate token cannot latch for the session (N-04).
+    if not ok then NP._deferredUnits[unit] = nil end
   end
 end
 
@@ -537,15 +560,17 @@ local function ensureHooks()
     local ok, ef = pcall(CreateFrame, "Frame")
     if ok and type(ef) == "table" then
       NP._eventFrame = ef
+      -- N-05: ClassifyUnit never reads current health or current power, so
+      -- UNIT_HEALTH and UNIT_POWER_UPDATE are omitted to avoid AoE tick storms;
+      -- UNIT_DISPLAYPOWER covers power-type shifts.
       local events = {
         "NAME_PLATE_UNIT_ADDED",
         "NAME_PLATE_UNIT_REMOVED",
-        "UNIT_HEALTH",
         "UNIT_FACTION",
         "UNIT_FLAGS",
         "UNIT_THREAT_LIST_UPDATE",
         "UNIT_THREAT_SITUATION_UPDATE",
-        "UNIT_POWER_UPDATE",
+        "UNIT_DISPLAYPOWER",
         "UNIT_SPELLCAST_START",
         "UNIT_SPELLCAST_STOP",
         "UNIT_SPELLCAST_INTERRUPTED",
@@ -577,6 +602,16 @@ local function ensureHooks()
                   hideChrome(plate.UnitFrame)
                 end
               end
+            elseif event == "NAME_PLATE_UNIT_ADDED" then
+              local cnp = rawget(_G, "C_NamePlate")
+              if type(cnp) == "table" and type(cnp.GetNamePlateForUnit) == "function" then
+                local okP, plate = pcall(cnp.GetNamePlateForUnit, unit)
+                if okP and type(plate) == "table" and type(plate.UnitFrame) == "table" then
+                  local ch = CHROME[plate.UnitFrame]
+                  if type(ch) == "table" then ch._isCaster = nil end
+                end
+              end
+              refreshUnitNextFrame(unit, true)
             else
               refreshUnitNextFrame(unit)
             end
@@ -589,7 +624,7 @@ local function ensureHooks()
   if type(C.Fonts) == "table" and type(C.Fonts.RegisterRefreshCallback) == "function" then
     C.Fonts.RegisterRefreshCallback(function()
       if C.IsSubEnabled("nameplates") then
-        NP.ApplyAll()
+        NP.ApplyAll(true)
       end
     end)
   end

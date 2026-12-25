@@ -106,6 +106,14 @@ function C.IsSubEnabled(key)
   return cfg.subs[key] == true
 end
 
+local function callSub(site, fn)
+  local ok, err = pcall(fn)
+  if not ok and type(pkg.ReportCaughtError) == "function" then
+    pkg.ReportCaughtError(site, err)
+  end
+  return ok
+end
+
 function C.RegisterSub(key, impl)
   if type(key) ~= "string" or key == "" or type(impl) ~= "table" then
     return nil
@@ -113,7 +121,7 @@ function C.RegisterSub(key, impl)
   impl.key = key
   C._subs[key] = impl
   if C._started and C.IsSubEnabled(key) and type(impl.Enable) == "function" then
-    pcall(impl.Enable)
+    callSub("Calm UI (" .. tostring(key) .. " enable)", impl.Enable)
   end
   return impl
 end
@@ -126,12 +134,12 @@ function C.SetSubEnabled(key, on)
   local impl = C._subs[key]
   if not nextVal then
     if prevVal and type(impl) == "table" and type(impl.Disable) == "function" then
-      pcall(impl.Disable)
+      callSub("Calm UI (" .. tostring(key) .. " disable)", impl.Disable)
     end
     return type(impl) == "table" and impl.needsReloadOnDisable == true
   end
   if C.IsMasterEnabled() and type(impl) == "table" and type(impl.Enable) == "function" then
-    pcall(impl.Enable)
+    callSub("Calm UI (" .. tostring(key) .. " enable)", impl.Enable)
   end
   return false
 end
@@ -142,7 +150,7 @@ function C.EnableAll()
   for _, key in ipairs(C.SUB_ORDER) do
     local impl = C._subs[key]
     if type(impl) == "table" and C.IsSubEnabled(key) and type(impl.Enable) == "function" then
-      pcall(impl.Enable)
+      callSub("Calm UI (" .. tostring(key) .. " enable)", impl.Enable)
     end
   end
 end
@@ -152,7 +160,7 @@ function C.DisableAll()
   for _, key in ipairs(C.SUB_ORDER) do
     local impl = C._subs[key]
     if type(impl) == "table" and type(impl.Disable) == "function" then
-      pcall(impl.Disable)
+      callSub("Calm UI (" .. tostring(key) .. " disable)", impl.Disable)
     end
   end
 end

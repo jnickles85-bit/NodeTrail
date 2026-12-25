@@ -578,5 +578,42 @@ do
   btn.IsEnabled = rawIsEnabled
 end
 
+-- ═══ 12. N-08: throwing _searchFn reports via pkg.ReportCaughtError ═══════
+do
+  local caught = {}
+  local origReport = pkg.ReportCaughtError
+  local origSearch = BSV._searchFn
+  pkg.ReportCaughtError = function(site, err)
+    caught[#caught + 1] = { site = site, err = tostring(err or "") }
+  end
+  BSV._searchFn = function()
+    error("boom-best-set-search")
+  end
+
+  local ok = pcall(BSV.RunSearch)
+  check(ok, "12: BSV.RunSearch does not crash when _searchFn throws")
+  flushTimers()
+
+  local st12 = BSV.State()
+  eq(st12.busy, false, "12: busy resets to false when _searchFn throws")
+  eq(st12.status, "blocked", "12: status is 'blocked' when _searchFn throws")
+  eq(st12.summaryText, "Best-set search failed.",
+    "12: user-facing blocked reason is 'Best-set search failed.'")
+  check(host and host.bestSetPanel and host.bestSetPanel:IsShown(),
+    "12: bestSetPanel is shown with the blocked state")
+  check(host and host.bestSetPanel and host.bestSetPanel.message
+      and host.bestSetPanel.message:GetText() == "Best-set search failed.",
+    "12: panel message displays 'Best-set search failed.'")
+  check(#caught == 1,
+    "12: pkg.ReportCaughtError called once when _searchFn throws (got " .. tostring(#caught) .. ")")
+  check(#caught >= 1 and type(caught[1].site) == "string" and caught[1].site ~= "",
+    "12: ReportCaughtError received a non-empty site")
+  check(#caught >= 1 and caught[1].err:find("boom-best-set-search", 1, true) ~= nil,
+    "12: ReportCaughtError received the thrown error message")
+
+  BSV._searchFn = origSearch
+  pkg.ReportCaughtError = origReport
+end
+
 print(("best_set_view_spec: %d checks, %d failures"):format(checks, failed))
 if failed > 0 then os.exit(1) end
