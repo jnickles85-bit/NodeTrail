@@ -1801,9 +1801,10 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local needles = API_WORD_TEXT[word]
  	if type(needles) ~= "table" then
 -		return lowerLine:find(word:lower(), 1, true) ~= nil
+-	end
 +		local own = word:lower()
 +		return needleInLine(lowerLine, own) and #own or nil
- 	end
++	end
 +	local best = nil
  	for _, needle in ipairs(needles) do
 -		if lowerLine:find(needle, 1, true) then return true end
@@ -1909,10 +1910,11 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  end
  
  -- Lines another addon appends to the RENDERED tooltip are not the item.
-@@ -2453,6 +3111,15 @@
+@@ -2453,7 +3111,123 @@
  -- not captured AND the line's own text talks about that stat. Nothing else about
  -- the parse changes, and with `apiWords` nil every branch below is byte-identical
  -- to the pre-card behaviour — the fail-closed answer for an absent API.
+-local parseSide = function(lines, side, apiWords)
 +-- (fk/verdict-enchant-only-loss) The WORN side's enchant bonus, kept apart
 +-- from the item's own stats. parseSide still folds it in (t_ea70928d is
 +-- unchanged); this weak-keyed side table only remembers WHICH part of the worn
@@ -1922,10 +1924,145 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +-- byte-identical.
 +local wornEnchantBonus = setmetatable({}, { __mode = "k" })
 +
- local parseSide = function(lines, side, apiWords)
++-- ── Inactive-set carve-out (Jeremy, Dec 24 2026, 22:24 ET) ───────────────────
++-- A set item's tooltip carries its own set summary: a header line
++-- "<Set name> (<n>/<m>)" where n is the number of pieces of that set the
++-- character has EQUIPPED (confirmed in game: an equipped Rotmender's Sash
++-- reads "(1/5)" with its own row highlighted; the Sandals in the bags read
++-- "(0/5)") and m is the set's size, the piece list under it, and the
++-- "(k) Set: …" tier lines. There is no set API on this client, so the
++-- tooltip lines are the ONLY source. The header carries digits and matches no
++-- structural or stat clause, and the tier lines are suppressive BY DESIGN
++-- (AC-E8: a "Set:" line is never explained away) — so any set item used to
++-- refuse the pair.
++--
++-- THE RULING (v1, deliberately narrow): a set block on the CANDIDATE side is
++-- inert chrome — its header line, piece names and "(k) Set:" lines are
++-- recorded as ignored (disclosed through the partial-read note, never
++-- classified and never a suppression) — ONLY when BOTH hold:
++--   (1) the candidate's own set block is provably inactive: its header reads
++--       (0/M) — zero pieces of that set equipped, so wearing this one piece
++--       reaches at most 1/M and no bonus (bonuses start at 2) can activate —
++--       AND the worn item being replaced provably is not a piece of that set
++--       (its name is not one of the block's piece names); and
++--   (2) the WORN side is readable and carries NO set header at all.
++-- Everything else stays exactly as today: a candidate at (1/M) or more
++-- refuses; any set block on the worn side refuses; a "Set:" line outside a
++-- qualified block suppresses (the AC-E8 invariant is untouched); a missing or
++-- malformed header refuses; an unreadable worn side refuses. Bonus lines are
++-- ignored only AS PART OF a qualified block — there is no global
++-- "(k) Set:" structural clause.
++-- Out of scope v1 (stay refused): worn-side set items, same-set swaps,
++-- candidate at (1/M) or higher. (Phase 2 — one tier flip, completion or
++-- break — is its own card.)
++
++-- The set header, exactly: "<name> (<n>/<m>)" at the end of the line.
++local function setHeaderInfo(line)
++	if type(line) ~= "string" then return nil end
++	local low = deColour_(line):lower()
++	low = low:gsub("^%s+", ""):gsub("%s+$", "")
++	local name, n, m = low:match("^(.-)%s*%((%d+)%s*/%s*(%d+)%)$")
++	if name == nil then return nil end
++	name = name:gsub("%s+$", "")
++	if name == "" then return nil end
++	n, m = tonumber(n), tonumber(m)
++	if not n or not m or m < 1 or n > m then return nil end
++	return { name = name, count = n, size = m }
++end
++
++-- A set-bonus tier line: "(2) Set: …", or a bare "Set: …".
++local function setTierLine(line)
++	if type(line) ~= "string" then return false end
++	local low = deColour_(line):lower()
++	return low:match("^%s*%(%-?%d+%)%s*set%s*:") ~= nil
++		or low:match("^%s*set%s*:") ~= nil
++end
++
++local function setLineName(line)
++	if type(line) ~= "string" then return "" end
++	return deColour_(line):lower():gsub("^%s+", ""):gsub("%s+$", "")
++end
++
++-- The pair-level qualification (see the ruling above). Pure: reads the two
++-- line lists only, no client state. Returns the qualified block descriptor
++-- ({ name = <lower set name>, size = <m> }) or nil — fail closed on anything
++-- unreadable, ambiguous, or already live.
++function Verdict.setBlockCarveOut(candLines, wornLines)
++	if type(candLines) ~= "table" or #candLines == 0 then return nil end
++	if type(wornLines) ~= "table" or #wornLines == 0 then return nil end
++	-- The candidate must carry EXACTLY ONE readable set header, reading (0/M).
++	local headerIdx, info, headerCount = nil, nil, 0
++	for i, line in ipairs(candLines) do
++		local h = setHeaderInfo(line)
++		if h ~= nil then
++			headerCount = headerCount + 1
++			if headerCount == 1 then headerIdx, info = i, h end
++		end
++	end
++	if headerCount ~= 1 or info == nil or info.count ~= 0 then return nil end
++	-- The worn side must carry NO set header at all (any set block on the
++	-- worn side stays refused — v1 out of scope).
++	for _, line in ipairs(wornLines) do
++		if setHeaderInfo(line) ~= nil then return nil end
++	end
++	-- "Provably not a piece of that set": the worn item's name (its first
++	-- non-blank line) must not be one of the block's piece names, and no
++	-- worn line may name one either.
++	local firstTier = nil
++	for i = headerIdx + 1, #candLines do
++		if setTierLine(candLines[i]) then firstTier = i; break end
++	end
++	local pieceNames = {}
++	for i = headerIdx + 1, (firstTier and (firstTier - 1) or #candLines) do
++		local name = setLineName(candLines[i])
++		if name ~= "" then pieceNames[name] = true end
++	end
++	local wornName = nil
++	for _, line in ipairs(wornLines) do
++		local name = setLineName(line)
++		if name ~= "" then wornName = name; break end
++	end
++	if wornName == nil then return nil end
++	if pieceNames[wornName] then return nil end
++	for _, line in ipairs(wornLines) do
++		local name = setLineName(line)
++		if name ~= "" and pieceNames[name] then return nil end
++	end
++	return { name = info.name, size = info.size }
++end
++
++local parseSide = function(lines, side, apiWords, carveOut)
  	local stats, procWord, unknown, ignored, foreign = {}, nil, nil, {}, {}
  	if type(lines) ~= "table" then return stats, procWord, unknown, ignored, foreign end
-@@ -2490,7 +3157,20 @@
+ 	-- Card t_4ff4ebef: the foreign split happens HERE, at the parse boundary, and
+@@ -2467,6 +3241,26 @@
+ 	foreign = type(setAside) == "table" and setAside or {}
+ 	local nonblank = function(l)
+ 		return type(l) == "string" and l:gsub("^%s+", ""):gsub("%s+$", "") ~= ""
++	end
++	-- Inactive-set carve-out: when the pair-level qualification passed, the
++	-- candidate's (0/M) set block is inert chrome (see the ruling above).
++	-- Locate it in the KEPT lines: the qualified header and everything through
++	-- its last "(k) Set:" tier line — header, piece names and tiers together.
++	local carveLo, carveHi = nil, nil
++	if side ~= "worn" and type(carveOut) == "table"
++		and type(carveOut.name) == "string" then
++		local headerIdx, lastTier = nil, nil
++		for i, l in ipairs(lines) do
++			local h = setHeaderInfo(l)
++			if h ~= nil and h.count == 0 and h.name == carveOut.name then
++				headerIdx = headerIdx or i
++			end
++			if headerIdx ~= nil and setTierLine(l) then lastTier = i end
++		end
++		if headerIdx ~= nil then
++			carveLo = headerIdx
++			carveHi = lastTier or headerIdx
++		end
+ 	end
+ 	-- The API words, in a stable order so which word claims a line cannot vary
+ 	-- between runs (pairs() is unordered).
+@@ -2490,7 +3284,20 @@
  	--
  	-- `rawget(stats, w) == nil` is what stops a stat the text parse ALREADY read
  	-- from being claimed a second time: the text parse stays primary for every
@@ -1947,7 +2084,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local function explain(line)
  		if not api then return nil end
  		-- A line that is suppressive BY DESIGN is never explained away.
-@@ -2499,17 +3179,53 @@
+@@ -2499,17 +3306,53 @@
  			return nil
  		end
  		local low = line:lower()
@@ -2005,7 +2142,21 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	end
  	-- Name-line rule (gate C1): a real item tooltip's position 1 is the item
  	-- NAME — free text no content pattern can enumerate, and a chest's name
-@@ -2535,19 +3251,53 @@
+@@ -2522,7 +3365,12 @@
+ 		local isNameShape = nonblank(line) and i == 1
+ 			and line:match("^%s*[%a]") ~= nil
+ 			and line ~= "Unknown"
+-		if isNameShape then
++		if carveLo ~= nil and i >= carveLo and i <= carveHi then
++			-- Inactive-set carve-out (see the ruling above): the lines of a
++			-- qualified (0/M) candidate set block are inert chrome —
++			-- disclosed as ignored, never classified and never a suppression.
++			if nonblank(line) then ignored[#ignored + 1] = line end
++		elseif isNameShape then
+ 			-- The name line: exempt, never a suppression.
+ 		else
+ 			local num, word, kind, also = parseLine_(line)
+@@ -2535,19 +3383,53 @@
  				-- only understate it, and the evidence base is n=1 (AC-C).
  				if side == "worn" then
  					local encStats = parseEnchantPayload(line)
@@ -2067,7 +2218,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  					end
  				end
  				-- side ~= "worn": the enchant line is dropped (not counted,
-@@ -2556,12 +3306,15 @@
+@@ -2556,12 +3438,15 @@
  				if word:match("^Equip:") then
  					-- Reconciliation: a proc line the client's own stat read can
  					-- name is not a proc — it is a stat we could not phrase.
@@ -2089,7 +2240,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  				elseif KNOWN[word] then
  					-- Accumulate (t_ea70928d): the worn side merges a folded enchant
  					-- bonus into the same stat word (armor: 55 base + 8 enchant).
-@@ -2588,22 +3341,56 @@
+@@ -2588,22 +3473,56 @@
  					-- read explains it (the owner's helm line arrives HERE, not
  					-- through the proc channel: "Equip: Increases damage and
  					-- healing … 11." matches no `Equip: +N <Word>` shape).
@@ -2161,7 +2312,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  					end
  				end
  			elseif kind == "structural" then
-@@ -2637,14 +3424,37 @@
+@@ -2637,14 +3556,37 @@
  				-- the day parseLine_ starts returning a bare `nil, nil` for
  				-- an unplaceable line, and leaving the old suppress-everything
  				-- body there would silently re-introduce this card's defect.
@@ -2207,7 +2358,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			end
  		end
  	end
-@@ -2701,6 +3511,30 @@
+@@ -2701,6 +3643,30 @@
  			for i = 1, #pending do fold(pending[i]) end
  		end
  	end
@@ -2238,7 +2389,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	return stats, procWord, unknown, ignored, foreign
  end
  
-@@ -2743,6 +3577,15 @@
+@@ -2743,6 +3709,15 @@
  	ShadowPower = "Shadow Power",
  	NaturePower = "Nature Power",
  	ArcanePower = "Arcane Power",
@@ -2254,7 +2405,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- card t_8575389a: the damage half's token is not a player's spelling
  	-- either — the item says "damage done by … for all magical spells and
  	-- effects", and a player says "spell damage".
-@@ -2839,9 +3682,14 @@
+@@ -2839,9 +3814,14 @@
  -- weights_scoring-nonvacuity.js anchors its break on the SPOW line landing
  -- directly above a table's `source` line, so a new row must not come between
  -- them. And they sit AFTER Block: every pre-card tie-break names one of the
@@ -2272,7 +2423,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- The word card t_3cdbb70a (DD-1) adds — FAP — also sits BEFORE SPOW and
  -- AFTER WDN, for the same two reasons: the non-vacuity anchor on the SPOW
  -- line, and "a pre-card pair's naming tie is untouched" (the new row comes
-@@ -2878,7 +3726,8 @@
+@@ -2878,7 +3858,8 @@
  -- named before and no ordinal verdict moves for a NAMING reason. A pair that
  -- moves moves because a number now prices where a zero used to, which is what
  -- docs/t_9d3273cb-changed-verdicts.txt measures row by row.
@@ -2282,7 +2433,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
                        "HIT", "CRIT", "AP", "RAP", "MP5", "HP5",
                        "DEF", "DODGE", "PARRY", "WDN", "FAP",
                        -- card t_4e1e1b1d (DD-2): healing power, and one key per
-@@ -2899,7 +3748,8 @@
+@@ -2899,7 +3880,8 @@
  Verdict.WEIGHT_KEYS = WEIGHT_KEYS
  local WEIGHT_WORD = {
  	STR = "Strength", AGI = "Agility", STA = "Stamina", INT = "Intellect",
@@ -2292,7 +2443,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	HIT = "Hit", CRIT = "Crit", AP = "AttackPower", RAP = "RangedAttackPower",
  	MP5 = "MP5", HP5 = "HP5", DEF = "Defense", DODGE = "Dodge",
  	PARRY = "Parry", WDN = "WeaponDps",
-@@ -2916,6 +3766,23 @@
+@@ -2916,6 +3898,23 @@
  	SPSHADOW = "ShadowPower", SPNATURE = "NaturePower", SPARCANE = "ArcanePower",
  	SPOW = "SpellPower",
  }
@@ -2316,7 +2467,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  
  -- ── THE PROOF'S PRICED TERMS (card t_da23ec75) ──────────────────────────────
  --
-@@ -2964,6 +3831,16 @@
+@@ -2964,6 +3963,16 @@
  	WeaponDps = true,
  }
  
@@ -2333,7 +2484,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- Returns the proof's term list: the order's words (deduplicated, order kept)
  -- followed by this pack's priced words that the order does not already name.
  -- Neither input is mutated; a no-table weights argument returns just the order
-@@ -2991,8 +3868,22 @@
+@@ -2991,8 +4000,22 @@
  			local w = rawget(weights, key)
  			if type(w) == "number" and w > 0 then
  				local word = WEIGHT_WORD[key]
@@ -2357,7 +2508,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  				end
  			end
  		end
-@@ -3097,7 +3988,8 @@
+@@ -3097,7 +4120,8 @@
  			local w = rawget(weights, key)
  			local word = WEIGHT_WORD[key]
  			if type(w) == "number" and w > 0 and word ~= nil
@@ -2367,7 +2518,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  				add(word)
  			end
  		end
-@@ -3116,7 +4008,7 @@
+@@ -3116,7 +4140,7 @@
  local function tradeOffReason(candStats, eqStats, order, weights)
  	local cand = type(candStats) == "table" and candStats or {}
  	local eq   = type(eqStats)   == "table" and eqStats   or {}
@@ -2376,7 +2527,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local better, worse = nil, nil
  	local betterAt, worseAt = nil, nil
  	local words = priorityWords(order, weights)
-@@ -3185,7 +4077,8 @@
+@@ -3185,7 +4209,8 @@
  			local word = WEIGHT_WORD[key]
  			if type(w) == "number" and w > 0 and word ~= nil
  				and not inOrder[word]
@@ -2386,7 +2537,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  				local sign = termSign(word, rawget(cand, word), rawget(eq, word))
  				if sign > 0 then
  					offFor[#offFor + 1] = word
-@@ -3665,12 +4558,13 @@
+@@ -3665,12 +4690,13 @@
  --    and ranged critical chance."
  --
  -- — and a word that does not exist needs no entry, no factor and no guard.
@@ -2405,7 +2556,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- Card t_9d3273cb: THE TWO SPELL ENTRIES ARE GONE. They joined this list on
  	-- card t_b91b29f9 only because the split gave them a per-rating price with no
  	-- factor; with the split retired there is no such word to guard — a spell
-@@ -4067,8 +4961,32 @@
+@@ -4067,8 +5093,32 @@
  		-- could be counted twice on the weapon path. The tiebreak at gate 9 is the
  		-- ONE place these words may decide a pair; every other decision, including
  		-- this one, is made on the priced RANKED words only.
@@ -2439,7 +2590,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			if c ~= nil or e ~= nil then
  				-- CARD t_43f8cd6f: a hit/crit difference under one tooltip step is
  				-- the tooltip's own rounding, not a stat the player has — see
-@@ -4201,12 +5119,6551 @@
+@@ -4201,12 +5251,6551 @@
  	return "NOT_UPGRADE", reason
  end
  
@@ -8997,12 +9148,10 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  
  -- The tri-state comparator.
  --   candidate  — table { canUse = [nil|true|false], line = [raw lines or nil] }
-@@ -4305,6 +11762,77 @@
- 		return "UNKNOWN", reason .. " (" .. qualifier .. "; on the " .. which .. " item)"
- 	end
+@@ -4307,6 +11896,77 @@
  	return "UNKNOWN", reason .. " (on the " .. which .. " item)"
-+end
-+
+ end
+ 
 +-- ── THE SCOPED AC-C GATE (Jeremy's ruling, Dec 5, 2026; v0.3.61) ──────
 +--
 +-- The unverified-key gates (5a/8a on the armour path, the pair on the
@@ -9072,10 +9221,12 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +	local suffix = ""
 +	if notes ~= nil then suffix = " (" .. table.concat(notes, "; ") .. ")" end
 +	return pricedCand, pricedWorn, suffix, labels
- end
- 
++end
++
  -- ── CARD t_9d718a77: SILENCE IS NOT "NOTHING THERE" ───────────────────────
-@@ -4458,6 +11986,24 @@
+ -- The equal-damage-per-second claim is a claim ABOUT THE READ: "these two
+ -- weapons are the same" is only sayable over two tooltips that were both
+@@ -4458,6 +12118,24 @@
  	return CANNOT_EQUIP_LEAD .. "this character cannot use it"
  end
  
@@ -9100,7 +9251,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- `slotWord` (card t_d88b7f28, item 3) is OPTIONAL and is the display word for
  -- the worn slot this pair is judged in ("chest", "legs", "finger"). It is used by
  -- ONE branch — the empty-slot shortcut, gate 6 — so that the reason names the
-@@ -4561,10 +12107,44 @@
+@@ -4561,10 +12239,44 @@
  	return nil
  end
  
@@ -9145,7 +9296,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local ok, v, why, cause = pcall(A.judge, candStats, eqStats, spec, totals)
  	if not ok then return nil end
  	if type(v) ~= "table" then
-@@ -4586,10 +12166,15 @@
+@@ -4586,10 +12298,15 @@
  	-- §4.4, in ONE place: the survival axis may only speak inside the band.
  	if v.state == "SIDEGRADE" then
  		local sv = survivalVerdict(v.survival)
@@ -9162,7 +9313,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  				reason = reason:sub(1, pos - 1) .. SURVIVAL_SENTENCE[sv]
  					.. reason:sub(pos + #TIE_SENTENCE)
  			end
-@@ -4603,6 +12188,79 @@
+@@ -4603,6 +12320,79 @@
  		reason = reason .. " " .. Verdict.BUFF_WARNING .. "."
  	end
  	return token, reason, v
@@ -9242,7 +9393,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  end
  
  function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals)
-@@ -4652,6 +12310,20 @@
+@@ -4652,8 +12442,23 @@
  	local api = type(apiBySide) == "table" and apiBySide or nil
  	local candWords, candUnmapped = apiSideResolve(api and rawget(api, "candidate"))
  	local wornWords, wornUnmapped = apiSideResolve(api and rawget(api, "worn"))
@@ -9260,10 +9411,14 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +		end
 +		return v, r, d
 +	end
++	local carveOut = Verdict.setBlockCarveOut(candLines, eqLines)
  	local candStats, candProc, candUnknown =
- 		parseSide(candLines, "candidate", candWords)
+-		parseSide(candLines, "candidate", candWords)
++		parseSide(candLines, "candidate", candWords, carveOut)
  	local eqStats,   eqProc,   eqUnknown   =
-@@ -4695,12 +12367,24 @@
+ 		parseSide(eqLines,   "worn",      wornWords)
+ 
+@@ -4695,12 +12500,24 @@
  	--     "eligibility unconfirmed" wording, byte for byte. The secret check
  	--     comes FIRST: a secret value that compares equal to `false` is not a
  	--     decision we are allowed to read, so it stays unconfirmed.
@@ -9289,7 +9444,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			return "UNKNOWN", Verdict.cannotEquipReason(candLines, spec_)
  		end
  		local detail
-@@ -4722,14 +12406,17 @@
+@@ -4722,14 +12539,17 @@
  	--     the empty-slot shortcut (gate 6) and the gate-5 text suppress
  	--     alike: an unclassified stat on the candidate wins in both slot
  	--     states, the same AC-E13(a) placement gate 5 itself has.
@@ -9310,7 +9465,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	--     Runs BEFORE the empty-slot shortcut (gate 6) — AC-E13(a): the
  	--     suppress must win "in both slot states" — and before the armour
  	--     tiebreak (gate 9), so a strictly-higher-armour item carrying an
-@@ -4782,9 +12469,14 @@
+@@ -4782,9 +12602,14 @@
  	-- Lower armor is a SOFT cost against the WORN item, never a veto (owner
  	-- ruling 2026-11-03 — card t_c1b7f815; the rule used to compare the
  	-- candidate against the class's best and hard-blocked upgrades the player
@@ -9328,7 +9483,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- Unknown lines have already returned, so this does not hide a stat we
  	-- failed to read, and an unreadable WORN material falls through unchanged.
  	-- The slot the reason names (card t_d88b7f28, item 3): the word the caller
-@@ -4805,8 +12497,15 @@
+@@ -4805,8 +12630,15 @@
  		if emptySlot then return verdict, reason end
  		local why = Verdict.lowerArmorReason(candLines, eqLines)
  		if why ~= nil then
@@ -9345,23 +9500,24 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			end
  			return "NOT_UPGRADE", why
  		end
-@@ -4815,11 +12514,11 @@
+@@ -4815,11 +12647,11 @@
  
  	if eqLines == nil and candExplicit and candCanUse == true then
  		if slotName ~= nil then
 -			return allow("UPGRADE",
 -				"no " .. slotName .. " equipped; this item would fill the slot", true)
-+			return withIgnored(allow("UPGRADE",
-+				"no " .. slotName .. " equipped; this item would fill the slot", true))
- 		end
+-		end
 -		return allow("UPGRADE",
 -			"nothing equipped in that slot; this item would fill it", true)
++			return withIgnored(allow("UPGRADE",
++				"no " .. slotName .. " equipped; this item would fill the slot", true))
++		end
 +		return withIgnored(allow("UPGRADE",
 +			"nothing equipped in that slot; this item would fill it", true))
  	end
  
  	-- Gate (7) — a slot FILLED by an item whose stats we could not read.
-@@ -4838,8 +12537,10 @@
+@@ -4838,8 +12670,10 @@
  	--     an unverified key in the client's read of the worn item suppresses
  	--     too — the player is not compared against a half-read item, and the
  	--     unknown stat is never priced as the zero it is not.
@@ -9374,76 +9530,11 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			"a client stat key this addon has not verified")
  	end
  
-@@ -4952,123 +12653,637 @@
+@@ -4952,123 +12786,637 @@
  		return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
  	end
  
 -	-- (card t_0bf5c207, Touchstone Step 1) THE ORDERED VERDICT.
--	--
--	-- The cascade itself lives in ONE place — Verdict.rankedVerdict above — and
--	-- takes the ORDER AS AN INPUT (`order`, this spec's resolved list). Nothing
--	-- in it reads Verdict.ORDERS, so Step 2 can hand it a leveling or endgame
--	-- list per character without touching the comparator.
--	--
--	-- This gate owns exactly the two things the cascade deliberately leaves to its
--	-- caller:
--	--   * the Armor/Block tiebreak, for a pair the order calls level (E2:
--	--     "armour is never a win, only a tiebreak" — absence NEUTRAL, a literal
--	--     0 a VALUE, so rawget is what keeps them distinguishable);
--	--   * the lower-material rule (allow), which has always outranked the green
--	--     arrow and the trade-off and does not govern a DOWNGRADE or an equality
--	--     (nothing to soften there).
--	-- The Oct 19 off-order hand-off is GONE from this path: a priced word the order
--	-- does not rank is read by the cascade itself, as movement (card t_0bf5c207,
--	-- clause A/B; declared on the card, not slipped in).
--	--
--	-- Gate 8d (card t_e2ebb44e) stays ABSENT — see the SUPERSEDED record above.
--	-- It was a cost with no remaining protection once every priced word was
--	-- weighed; the cascade now reads those words directly, which is the same
--	-- coverage on a stricter rule.
--	local verdict, reason, state = Verdict.rankedVerdict(candStats, eqStats, order, specWeights)
--
--	if state == "unresolved" then
--		-- No order for this class/role: refuse. Never a guessed arrow (C1b).
--		return "UNKNOWN", reason
--	end
--
--	if state == "equal" then
--		-- The role's own terms are all EQUAL (or absent on both sides) AND no
--		-- priced off-order word moved. Only now are the two UNIVERSAL terms
--		-- consulted — in their set order, Armor first then Block — exactly as
--		-- E2 (t_8bc7d7f2, §4.1a) and Tier B (t_73e20edb) ruled: "Armor and Block
--		-- break a remaining tie, and only that" (the Tier B/AC-E comment,
--		-- verbatim).
--		--
--		-- ⚠ WHY Armor/Block are members of the relevance SET (relevanceSet,
--		-- above: unconditional per RULING (b)) but NOT terms of the ranked
--		-- cascade:
--		--   * E2 ruled "armour is never a win, only a tiebreak" and graded
--		--     AC-E13(b) "armour never overturns a class-order loss — worse primary
--		--     + higher armor is NOT_UPGRADE". If Armor sat inside the cascade, that
--		--     pair would read TRADE_OFF and overturn the loss. The maintainer: "E2 … stands".
--		--   * Their semantics are a two-sided value comparison, absence NEUTRAL
--		--     (never a fabricated 0), a literal 0 a VALUE. rawget keeps absence
--		--     distinguishable from zero (AC-E13(c)/(d)).
--		--   * Card t_ea260b42 makes this the ONLY place their prices can decide:
--		--     `weightedScore` no longer spends a PROOF_EXEMPT word, so the same 40
--		--     Block is silent on a trade-off pair (W4f) exactly as it is on a
--		--     one-sided one (W4e) — and still decides an otherwise-equal two-sided
--		--     pair (W4c), which is the tiebreak doing its one job. On THIS path
--		--     the cascade already treats Armor/Block as PROOF_EXEMPT movement
--		--     (see Verdict.rankedCore), so the tiebreak stays the only reader.
--		-- The universal terms are read from the SAME relevanceSet the set is
--		-- built from, so the tiebreak order (Armor, Block) has one definition.
--		-- Iterating it after the cascade has already found nothing moving
--		-- (state == "equal") reaches exactly the Armor/Block tail.
--		for _, word in ipairs(Verdict.relevanceSet(order)) do
--			local c = rawget(candStats, word)
--			local e = rawget(eqStats, word)
--			if c ~= nil and e ~= nil and c ~= e then
--				if c > e then
--					return allow("UPGRADE", "upgrade: more " .. word .. " (" .. c .. " vs "
--						.. e .. ") on an otherwise equal item")
 +	-- (card t_da23ec75) THE PROOF'S TERM LIST — order first (wording), then
 +	-- every word this pair's own pack prices (proof). One list, built by one
 +	-- function, read by the proof AND by the two loops that word its answer
@@ -9499,9 +9590,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +				if type(ln) == "string" then
 +					local plain = deColour_(ln:lower()):gsub("^%s+", ""):gsub("%s+$", "")
 +					if plain == target then return true end
- 				end
--				return "NOT_UPGRADE", "less " .. word .. " (" .. c .. " vs "
--					.. e .. ") on an otherwise equal item"
++				end
 +			end
 +			return false
 +		end
@@ -9645,14 +9734,9 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +					eqIsDagger = (eEqFam == "dagger"),
 +					candIsDagger = (eCandFam == "dagger"),
 +				}
- 			end
- 		end
--		return verdict, reason
- 	end
--
--	-- "upgrade" | "downgrade" | "trade_off": the cascade's own answer, worded by
--	-- the cascade, with the lower-material rule applied where it has always
--	-- applied (it passes a NOT_UPGRADE through untouched).
++			end
++		end
++	end
 +	local TA = Verdict.tankAuthority
 +	local authorityOwns = (not evalWeaponConfigBlocked)
 +		and type(TA) == "table" and type(TA.owns) == "function"
@@ -9781,6 +9865,82 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
 +	-- pair is the only thing this engine ever offers the model, and this is the
 +	-- only place the shipped path hands one back.
  	--
+-	-- The cascade itself lives in ONE place — Verdict.rankedVerdict above — and
+-	-- takes the ORDER AS AN INPUT (`order`, this spec's resolved list). Nothing
+-	-- in it reads Verdict.ORDERS, so Step 2 can hand it a leveling or endgame
+-	-- list per character without touching the comparator.
+-	--
+-	-- This gate owns exactly the two things the cascade deliberately leaves to its
+-	-- caller:
+-	--   * the Armor/Block tiebreak, for a pair the order calls level (E2:
+-	--     "armour is never a win, only a tiebreak" — absence NEUTRAL, a literal
+-	--     0 a VALUE, so rawget is what keeps them distinguishable);
+-	--   * the lower-material rule (allow), which has always outranked the green
+-	--     arrow and the trade-off and does not govern a DOWNGRADE or an equality
+-	--     (nothing to soften there).
+-	-- The Oct 19 off-order hand-off is GONE from this path: a priced word the order
+-	-- does not rank is read by the cascade itself, as movement (card t_0bf5c207,
+-	-- clause A/B; declared on the card, not slipped in).
+-	--
+-	-- Gate 8d (card t_e2ebb44e) stays ABSENT — see the SUPERSEDED record above.
+-	-- It was a cost with no remaining protection once every priced word was
+-	-- weighed; the cascade now reads those words directly, which is the same
+-	-- coverage on a stricter rule.
+-	local verdict, reason, state = Verdict.rankedVerdict(candStats, eqStats, order, specWeights)
+-
+-	if state == "unresolved" then
+-		-- No order for this class/role: refuse. Never a guessed arrow (C1b).
+-		return "UNKNOWN", reason
+-	end
+-
+-	if state == "equal" then
+-		-- The role's own terms are all EQUAL (or absent on both sides) AND no
+-		-- priced off-order word moved. Only now are the two UNIVERSAL terms
+-		-- consulted — in their set order, Armor first then Block — exactly as
+-		-- E2 (t_8bc7d7f2, §4.1a) and Tier B (t_73e20edb) ruled: "Armor and Block
+-		-- break a remaining tie, and only that" (the Tier B/AC-E comment,
+-		-- verbatim).
+-		--
+-		-- ⚠ WHY Armor/Block are members of the relevance SET (relevanceSet,
+-		-- above: unconditional per RULING (b)) but NOT terms of the ranked
+-		-- cascade:
+-		--   * E2 ruled "armour is never a win, only a tiebreak" and graded
+-		--     AC-E13(b) "armour never overturns a class-order loss — worse primary
+-		--     + higher armor is NOT_UPGRADE". If Armor sat inside the cascade, that
+-		--     pair would read TRADE_OFF and overturn the loss. The maintainer: "E2 … stands".
+-		--   * Their semantics are a two-sided value comparison, absence NEUTRAL
+-		--     (never a fabricated 0), a literal 0 a VALUE. rawget keeps absence
+-		--     distinguishable from zero (AC-E13(c)/(d)).
+-		--   * Card t_ea260b42 makes this the ONLY place their prices can decide:
+-		--     `weightedScore` no longer spends a PROOF_EXEMPT word, so the same 40
+-		--     Block is silent on a trade-off pair (W4f) exactly as it is on a
+-		--     one-sided one (W4e) — and still decides an otherwise-equal two-sided
+-		--     pair (W4c), which is the tiebreak doing its one job. On THIS path
+-		--     the cascade already treats Armor/Block as PROOF_EXEMPT movement
+-		--     (see Verdict.rankedCore), so the tiebreak stays the only reader.
+-		-- The universal terms are read from the SAME relevanceSet the set is
+-		-- built from, so the tiebreak order (Armor, Block) has one definition.
+-		-- Iterating it after the cascade has already found nothing moving
+-		-- (state == "equal") reaches exactly the Armor/Block tail.
+-		for _, word in ipairs(Verdict.relevanceSet(order)) do
+-			local c = rawget(candStats, word)
+-			local e = rawget(eqStats, word)
+-			if c ~= nil and e ~= nil and c ~= e then
+-				if c > e then
+-					return allow("UPGRADE", "upgrade: more " .. word .. " (" .. c .. " vs "
+-						.. e .. ") on an otherwise equal item")
+-				end
+-				return "NOT_UPGRADE", "less " .. word .. " (" .. c .. " vs "
+-					.. e .. ") on an otherwise equal item"
+-			end
+-		end
+-		return verdict, reason
+-	end
+-
+-	-- "upgrade" | "downgrade" | "trade_off": the cascade's own answer, worded by
+-	-- the cascade, with the lower-material rule applied where it has always
+-	-- applied (it passes a NOT_UPGRADE through untouched).
+-	--
 -	-- TRADE_OFF_SEAM (card t_8e171c28). ONLY the trade-off state is offered to
 -	-- the arbitration, and only after the cascade declined to settle the pair.
 -	--
@@ -10114,7 +10274,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  end
  
  
-@@ -5134,7 +13349,7 @@
+@@ -5134,7 +13482,7 @@
  -- candidate test, so every bow/gun/crossbow/thrown candidate against a
  -- character with anything in the off-hand was refused with W0 — "a two-handed
  -- weapon takes your off-hand" — a reason that is not true of the item. The live
@@ -10123,7 +10283,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  -- item:3742 [Bow of Plunder], slot 18, W0.
  --
  -- The two sets therefore differ by design and must not be collapsed:
-@@ -5548,6 +13763,17 @@
+@@ -5548,6 +13896,17 @@
  -- rogue's own comment in OFF_HAND_BUCKETS since Tier B) was always a class fact.
  function Verdict.offHandHoldsWeapon(spec)
  	if type(spec) ~= "table" or type(spec.class) ~= "string" then return false end
@@ -10141,7 +10301,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local entry = Verdict.OFF_HAND_BUCKETS[spec.class]
  	if type(entry) ~= "table" or type(entry.roles) ~= "table" then return false end
  	return entry.roles.offHandWeapon == true
-@@ -5869,12 +14095,20 @@
+@@ -5869,12 +14228,20 @@
  --      nor reach the suppression channel.
  --   4. Does it SUPPRESS the pair? No. It is NAMED on the answer, with the side
  --      that carries it — "present but unpriced", the honest form of "we read it
@@ -10165,7 +10325,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  local function weaponEnchantLine(line)
  	if type(line) ~= "string" then return false end
  	-- Colour escapes and case are transparent, exactly as in the proc recogniser:
-@@ -5933,10 +14167,12 @@
+@@ -5933,10 +14300,12 @@
  		end
  	end
  
@@ -10182,7 +10342,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local sp = trimmed:lower():match("speed%s*:?%s*([%d]+[%.%,]?%d*)")
  	if sp then
  		local v = tonumber((sp:gsub(",", ".")))
-@@ -6426,11 +14662,17 @@
+@@ -6426,11 +14795,17 @@
  -- are the TERMS of the tank role? They are not invented — they are the stats the
  -- character's OWN tank weight pack prices above zero, in the fixed WEIGHT_KEYS
  -- order, with Armor and Block left OUT because those two are the tiebreak
@@ -10205,7 +10365,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  --
  -- After card t_795eee9e the tank vocabulary can also carry DEFENSE, DODGE and
  -- PARRY (client keys ITEM_MOD_DEFENSE_SKILL_RATING, ITEM_MOD_DODGE_RATING and
-@@ -6454,7 +14696,10 @@
+@@ -6454,7 +14829,10 @@
  	if weights == nil then return nil end
  	local words = {}
  	for _, k in ipairs(WEIGHT_KEYS) do
@@ -10217,7 +10377,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			local w = rawget(weights, k)
  			if type(w) == "number" and w > 0 then words[#words + 1] = WEIGHT_WORD[k] end
  		end
-@@ -6498,6 +14743,291 @@
+@@ -6498,6 +14876,291 @@
  -- its own value (spelled ONCE, at its definition above) so a re-spelling of that
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
@@ -10509,7 +10669,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
-@@ -6553,6 +15083,24 @@
+@@ -6553,6 +15216,24 @@
  			disclosure = " (judged, with " .. table.concat(parts, " and ") .. ")"
  		end
  	end
@@ -10534,7 +10694,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	-- (card t_1677cd39) The off-hand promotion note, filled in below (before any
  	-- comparison is made) and spent by `answer` — declared HERE because `answer`
  	-- is the ONE place a reason is finalised and Lua closures see only locals
-@@ -6581,12 +15129,24 @@
+@@ -6581,12 +15262,24 @@
  		-- the promotion line concatenates that instead of the removed local; with
  		-- neither fact present it is "" and the bytes are the pre-card ones.
  		if promotionNote ~= "" and tostring(v) == "UPGRADE" then
@@ -10563,7 +10723,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	end
  
  	-- ---- CARD t_1677cd39: A WEAPON THE SPEC CANNOT USE ----------------------
-@@ -6618,9 +15178,9 @@
+@@ -6618,9 +15311,9 @@
  	-- unreadable WORN family simply drops that claim and leaves the comparator's
  	-- own answer in place.
  	local candSlot, candFamily = Verdict.weaponType(candLines)
@@ -10575,7 +10735,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  		if candFamily == nil then
  			return answer("UNKNOWN",
  				"not judged: cannot tell what kind of weapon this is (its tooltip names no weapon type)")
-@@ -6687,6 +15247,400 @@
+@@ -6687,6 +15380,400 @@
  		end
  	end
  
@@ -10976,7 +11136,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	local statLed = type(spec) == "table"
  		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
  		and type(spec.order) == "table"
-@@ -6803,14 +15757,19 @@
+@@ -6803,14 +15890,19 @@
  	end
  
  	local api = type(apiBySide) == "table" and apiBySide or nil
@@ -11002,7 +11162,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  			"a client stat key this addon has not verified")
  	end
  
-@@ -6902,6 +15861,7 @@
+@@ -6902,6 +15994,7 @@
  		outcome = Verdict.dominance(candStats, eqStats, order)
  	end
  
@@ -11010,7 +11170,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	if not suppressed and next(eqStats) == nil then
  		-- The worn weapon carries NO stat at all: a KNOWN absence (every line on
  		-- it parsed cleanly, so nothing suppressed and no stat is hidden), not a
-@@ -6952,12 +15912,20 @@
+@@ -6952,12 +16045,20 @@
  	-- t_4590ab7e, item 2); the weights the layer consults are reached through
  	-- class/role/clientRole, which are carried across unchanged.
  	--
@@ -11036,7 +11196,41 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  	return answer(ev, er, ed)
  end
  
-@@ -7134,14 +16102,54 @@
+@@ -7018,16 +16119,20 @@
+ -- resolution is apiSideResolve, the SAME function evaluate() uses, so the
+ -- numbers a caller prints are the numbers the verdict was decided on. It
+ -- resolves an unplaceable line exactly as the comparator's own parse does.
+-function Verdict.statTable(lines, side, apiWords)
++function Verdict.statTable(lines, side, apiWords, carveOut)
+ 	-- Both sides keep their own half of this call (merge of origin/main into
+ 	-- card t_795eee9e): the api read still crosses apiSideResolve — the live
+ 	-- edge ships { words = ..., unmapped = ... }, so handing the wrapper to
+ 	-- parseSide would feed it a table with no words — while main's foreign
+ 	-- channel is handed straight back to the caller, which is what the
+ 	-- disclosure reads as the FOURTH return.
++	-- `carveOut` (OPTIONAL, inactive-set Phase 1): the pair-level qualified
++	-- block descriptor from Verdict.setBlockCarveOut, honoured on the
++	-- candidate side only — the same decision Verdict.evaluate makes, so the
++	-- disclosure and the tooltip arithmetic read the block the verdict read.
+ 	local words = apiSideResolve(apiWords)
+ 	local stats, proc, unknown, ignored, foreign =
+-		parseSide(lines, side == "worn" and "worn" or "candidate", words)
++		parseSide(lines, side == "worn" and "worn" or "candidate", words, carveOut)
+ 	return stats, (proc or unknown), ignored, foreign
+ end
+ 
+@@ -7051,8 +16156,9 @@
+ function Verdict.ignoredLines(candLines, wornLines, apiBySide)
+ 	local api = type(apiBySide) == "table" and apiBySide or nil
+ 	local out = {}
++	local carveOut = Verdict.setBlockCarveOut(candLines, wornLines)
+ 	local _, _, candIgnored =
+-		Verdict.statTable(candLines, "candidate", api and api.candidate or nil)
++		Verdict.statTable(candLines, "candidate", api and api.candidate or nil, carveOut)
+ 	for _, line in ipairs(candIgnored or {}) do out[#out + 1] = line end
+ 	if type(wornLines) == "table" then
+ 		local _, _, wornIgnored =
+@@ -7134,14 +16240,54 @@
  --
  -- Returns an array of { word = <stat word>, delta = <candidate - equipped> }.
  -- Neither input table is mutated.
@@ -11092,7 +11286,7 @@ THE FENCE EXTENSION WITH THE H3 ALL-LOSSES GUARD (Jeremy, Dec 5, 2026, on the Ja
  		local c = (cand and cand[word]) or 0
  		local e = (eq   and eq[word])   or 0
  		if c ~= e then out[#out + 1] = { word = word, delta = c - e } end
-@@ -7158,6 +16166,12 @@
+@@ -7158,6 +16304,12 @@
  	end
  	for word in pairs(eq or {}) do
  		if not seen[word] then rest[#rest + 1] = word end
