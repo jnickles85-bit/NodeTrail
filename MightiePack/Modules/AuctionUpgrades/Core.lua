@@ -23,7 +23,8 @@ pkg.AuctionUpgrades = AU
 
 -- ── Scanner & click-through tuning constants ─────────────────────────────
 AU.LEVEL_LOOKBACK = 10
-AU.MAX_BROWSE_RESULTS = 500
+AU.MAX_BROWSE_RESULTS = 2000
+AU.MAX_BROWSE_PER_PASS = 1500
 AU.BROWSE_TIMEOUT_SEC = 15
 AU.ITEM_LOAD_TIMEOUT_SEC = 2.5
 AU.QUERY_PACE_SEC = 0.15
@@ -943,6 +944,14 @@ local scan = {
   weakSet = nil,
   browseResults = {},
   browseSeen = {},
+  browsePasses = {},
+  browsePassIdx = 0,
+  browseMinLevel = 1,
+  browseMaxLevel = 60,
+  passCount = 0,
+  passWaitingSend = false,
+  browseHadFailure = false,
+  browseHadTimeout = false,
   fixedPool = {},
   suffixPool = {},
   upgrades = {},
@@ -1005,6 +1014,10 @@ local function formatStatusText()
   if p == "error" then
     return scan.error or "Scan error."
   elseif p == "browse" then
+    local pass = scan.browsePasses and scan.browsePasses[scan.browsePassIdx]
+    if type(pass) == "table" and pass.kind == "uncommon" then
+      return string.format("Browsing Auction House (greens, %d items)...", #scan.browseResults)
+    end
     return string.format("Browsing AH (%d items)...", #scan.browseResults)
   elseif p == "load_fixed" then
     return string.format("Loading %d item(s)...", #scan.fixedPool)
@@ -1251,16 +1264,26 @@ local function priceSorts()
   return { { sortOrder = sortOrder, reverseSort = false } }
 end
 
-local function buildBrowseFilters()
+local function uncommonSorts()
+  local enumTbl = rawget(_G, "Enum")
+  if type(enumTbl) == "table" and not safeIsSecret(enumTbl)
+    and type(enumTbl.AuctionHouseSortOrder) == "table"
+    and not safeIsSecret(enumTbl.AuctionHouseSortOrder) then
+    local lvl = enumTbl.AuctionHouseSortOrder.Level
+    if num(lvl) then
+      return { { sortOrder = lvl, reverseSort = true } }
+    end
+  end
+  return priceSorts()
+end
+
+local function filterValues(filterNames)
   local filters = {}
   local enumTbl = rawget(_G, "Enum")
   if type(enumTbl) == "table" and not safeIsSecret(enumTbl)
     and type(enumTbl.AuctionHouseFilter) == "table"
     and not safeIsSecret(enumTbl.AuctionHouseFilter) then
     local ahf = enumTbl.AuctionHouseFilter
-    local filterNames = AU.IncludeRandom()
-      and { "UsableOnly", "UncommonQuality", "RareQuality", "EpicQuality" }
-      or  { "UsableOnly", "RareQuality", "EpicQuality" }
     for _, fname in ipairs(filterNames) do
       local val = ahf[fname]
       if val ~= nil and not safeIsSecret(val) then
@@ -1268,7 +1291,11 @@ local function buildBrowseFilters()
       end
     end
   end
+  return filters
+end
 
+local function itemClassFiltersList()
+  local enumTbl = rawget(_G, "Enum")
   local armorClass, weaponClass = 4, 2
   if type(enumTbl) == "table" and not safeIsSecret(enumTbl)
     and type(enumTbl.ItemClass) == "table"
@@ -1276,11 +1303,54 @@ local function buildBrowseFilters()
     if num(enumTbl.ItemClass.Armor) then armorClass = enumTbl.ItemClass.Armor end
     if num(enumTbl.ItemClass.Weapon) then weaponClass = enumTbl.ItemClass.Weapon end
   end
-  local itemClassFilters = {
+  return {
     { classID = armorClass },
     { classID = weaponClass },
   }
-  return filters, itemClassFilters
+end
+
+local function hasUncommonFilter()
+  local enumTbl = rawget(_G, "Enum")
+  if type(enumTbl) ~= "table" or safeIsSecret(enumTbl) then return false end
+  local ahf = enumTbl.AuctionHouseFilter
+  if type(ahf) ~= "table" or safeIsSecret(ahf) then return false end
+  return ahf.UncommonQuality ~= nil and not safeIsSecret(ahf.UncommonQuality)
+end
+
+local function buildBrowseFilters(passKind)
+  local filterNames
+  if passKind == "uncommon" then
+    filterNames = { "UsableOnly", "UncommonQuality" }
+  elseif passKind == "rare_epic" then
+    filterNames = { "UsableOnly", "RareQuality", "EpicQuality" }
+  else
+    filterNames = AU.IncludeRandom()
+      and { "UsableOnly", "UncommonQuality", "RareQuality", "EpicQuality" }
+      or  { "UsableOnly", "RareQuality", "EpicQuality" }
+  end
+  return filterValues(filterNames), itemClassFiltersList()
+end
+
+local function buildBrowsePasses()
+  local rareFilters, classFilters = buildBrowseFilters("rare_epic")
+  local passes = {
+    {
+      kind = "rare_epic",
+      filters = rareFilters,
+      itemClassFilters = classFilters,
+      sorts = priceSorts(),
+    },
+  }
+  if AU.IncludeRandom() and hasUncommonFilter() then
+    local greenFilters = buildBrowseFilters("uncommon")
+    passes[#passes + 1] = {
+      kind = "uncommon",
+      filters = greenFilters,
+      itemClassFilters = classFilters,
+      sorts = uncommonSorts(),
+    }
+  end
+  return passes
 end
 
 local function itemKeysMatch(a, b)
@@ -1355,6 +1425,8 @@ local function finishError(msg)
   scan.activeDetail = nil
   scan.pendingLoadIds = nil
   scan.morePending = false
+  scan.passWaitingSend = false
+  scan.passCount = 0
   unregisterScannerEvents()
   scan.phase = "error"
   scan.error = msg
@@ -1472,6 +1544,7 @@ local function finishBrowseAndLoadFixed(gen)
   unregisterScanEvent("AUCTION_HOUSE_BROWSE_RESULTS_ADDED")
   unregisterScanEvent("AUCTION_HOUSE_BROWSE_FAILURE")
   scan.morePending = false
+  scan.passWaitingSend = false
   scan.moreSeq = scan.moreSeq + 1
 
   clearLastCache()
@@ -1543,10 +1616,13 @@ local function absorbBrowseRows(rows, replaceAll)
   if replaceAll then
     scan.browseResults = {}
     scan.browseSeen = {}
+    scan.passCount = 0
   end
   if safeIsSecret(rows) or type(rows) ~= "table" then return end
   for _, r in ipairs(rows) do
-    if #scan.browseResults >= AU.MAX_BROWSE_RESULTS then break end
+    if #scan.browseResults >= AU.MAX_BROWSE_RESULTS or scan.passCount >= AU.MAX_BROWSE_PER_PASS then
+      break
+    end
     if type(r) == "table" and not safeIsSecret(r) then
       local k = r.itemKey
       if type(k) == "table" and not safeIsSecret(k) then
@@ -1562,6 +1638,7 @@ local function absorbBrowseRows(rows, replaceAll)
               local minPrice = (num(r.minPrice) and r.minPrice > 0) and r.minPrice or nil
               local totalQty = (num(r.totalQuantity) and r.totalQuantity > 0) and r.totalQuantity or 0
               scan.browseSeen[keyStr] = true
+              scan.passCount = scan.passCount + 1
               scan.browseResults[#scan.browseResults + 1] = {
                 itemKey = k,
                 itemID = itemID,
@@ -1582,6 +1659,86 @@ local function absorbBrowseRows(rows, replaceAll)
   end
 end
 
+local advanceOrFinishBrowse
+
+local function scheduleBrowseTimeout(gen, passIdx)
+  afterDelay(AU.BROWSE_TIMEOUT_SEC, function()
+    if gen ~= scanGen or scan.phase ~= "browse" or scan.browsePassIdx ~= passIdx then return end
+    scan.browseHadTimeout = true
+    advanceOrFinishBrowse(gen)
+  end)
+end
+
+local function sendBrowsePass(gen, passIdx)
+  if gen ~= scanGen or scan.phase ~= "browse" then return end
+  local pass = scan.browsePasses and scan.browsePasses[passIdx]
+  if type(pass) ~= "table" then
+    finishBrowseAndLoadFixed(gen)
+    return
+  end
+
+  scan.browsePassIdx = passIdx
+  scan.passCount = 0
+  scan.morePending = false
+  scan.moreSeq = scan.moreSeq + 1
+  scan.passWaitingSend = true
+  notifyListeners()
+
+  whenThrottleReady(gen, function()
+    if gen ~= scanGen or scan.phase ~= "browse" or scan.browsePassIdx ~= passIdx then return end
+    local cah = rawget(_G, "C_AuctionHouse")
+    if type(cah) ~= "table" or type(cah.SendBrowseQuery) ~= "function" then
+      finishError("Auction House search API unavailable.")
+      return
+    end
+    scan.passWaitingSend = false
+    local ok = pcall(cah.SendBrowseQuery, {
+      searchString = "",
+      minLevel = scan.browseMinLevel,
+      maxLevel = scan.browseMaxLevel,
+      filters = pass.filters,
+      itemClassFilters = pass.itemClassFilters,
+      sorts = pass.sorts,
+    })
+    if not ok and gen == scanGen and scan.phase == "browse" and scan.browsePassIdx == passIdx then
+      scan.browseHadFailure = true
+      advanceOrFinishBrowse(gen)
+    end
+  end)
+
+  if gen == scanGen and scan.phase == "browse" and scan.browsePassIdx == passIdx then
+    scheduleBrowseTimeout(gen, passIdx)
+  end
+end
+
+advanceOrFinishBrowse = function(gen)
+  if gen ~= scanGen or scan.phase ~= "browse" then return end
+  if scan.browsePassIdx < #scan.browsePasses and #scan.browseResults < AU.MAX_BROWSE_RESULTS then
+    local nextPassIdx = scan.browsePassIdx + 1
+    scan.browsePassIdx = nextPassIdx
+    scan.passCount = 0
+    scan.morePending = false
+    scan.moreSeq = scan.moreSeq + 1
+    scan.passWaitingSend = true
+    notifyListeners()
+    afterDelay(AU.QUERY_PACE_SEC, function()
+      if gen ~= scanGen or scan.phase ~= "browse" or scan.browsePassIdx ~= nextPassIdx then return end
+      sendBrowsePass(gen, nextPassIdx)
+    end)
+    return
+  end
+
+  if #scan.browseResults > 0 then
+    finishBrowseAndLoadFixed(gen)
+  elseif scan.browseHadFailure then
+    finishError("Auction House search failed \226\128\148 try again.")
+  elseif scan.browseHadTimeout then
+    finishError("Auction House search timed out \226\128\148 try again.")
+  else
+    finishBrowseAndLoadFixed(gen)
+  end
+end
+
 local function handleBrowseProgress(gen)
   if gen ~= scanGen or scan.phase ~= "browse" then return end
   local cah = rawget(_G, "C_AuctionHouse")
@@ -1593,24 +1750,28 @@ local function handleBrowseProgress(gen)
     end
   end
 
-  if not hasFull and #scan.browseResults < AU.MAX_BROWSE_RESULTS
-    and type(cah) == "table" and type(cah.RequestMoreBrowseResults) == "function" then
+  if not hasFull
+    and #scan.browseResults < AU.MAX_BROWSE_RESULTS
+    and scan.passCount < AU.MAX_BROWSE_PER_PASS
+    and type(cah) == "table"
+    and type(cah.RequestMoreBrowseResults) == "function" then
     notifyListeners()
     if not scan.morePending then
       scan.morePending = true
       scan.moreSeq = scan.moreSeq + 1
       local mySeq = scan.moreSeq
+      local myPass = scan.browsePassIdx
       afterDelay(AU.QUERY_PACE_SEC, function()
-        if gen ~= scanGen or scan.phase ~= "browse" or scan.moreSeq ~= mySeq then return end
+        if gen ~= scanGen or scan.phase ~= "browse" or scan.moreSeq ~= mySeq or scan.browsePassIdx ~= myPass then return end
         whenThrottleReady(gen, function()
-          if gen ~= scanGen or scan.phase ~= "browse" or scan.moreSeq ~= mySeq then return end
+          if gen ~= scanGen or scan.phase ~= "browse" or scan.moreSeq ~= mySeq or scan.browsePassIdx ~= myPass then return end
           scan.morePending = false
           pcall(cah.RequestMoreBrowseResults)
         end)
       end)
     end
   else
-    finishBrowseAndLoadFixed(gen)
+    advanceOrFinishBrowse(gen)
   end
 end
 
@@ -1854,20 +2015,20 @@ local function onScanEvent(_, event, arg1)
   if gen ~= scanGen then return end
 
   if event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
-    if scan.phase ~= "browse" then return end
+    if scan.phase ~= "browse" or scan.passWaitingSend then return end
     scan.morePending = false
     scan.moreSeq = scan.moreSeq + 1
     local cah = rawget(_G, "C_AuctionHouse")
     if type(cah) == "table" and type(cah.GetBrowseResults) == "function" then
       local ok, rows = pcall(cah.GetBrowseResults)
-      if ok then absorbBrowseRows(rows, true) end
+      if ok then absorbBrowseRows(rows, false) end
     end
     handleBrowseProgress(gen)
     return
   end
 
   if event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
-    if scan.phase ~= "browse" then return end
+    if scan.phase ~= "browse" or scan.passWaitingSend then return end
     scan.morePending = false
     scan.moreSeq = scan.moreSeq + 1
     if not safeIsSecret(arg1) and type(arg1) == "table" and #arg1 > 0 then
@@ -1884,12 +2045,9 @@ local function onScanEvent(_, event, arg1)
   end
 
   if event == "AUCTION_HOUSE_BROWSE_FAILURE" then
-    if scan.phase ~= "browse" then return end
-    if #scan.browseResults > 0 then
-      finishBrowseAndLoadFixed(gen)
-    else
-      finishError("Auction House search failed \226\128\148 try again.")
-    end
+    if scan.phase ~= "browse" or scan.passWaitingSend then return end
+    scan.browseHadFailure = true
+    advanceOrFinishBrowse(gen)
     return
   end
 
@@ -1973,6 +2131,10 @@ function AU.StopScan(keepResults)
   scan.activeDetail = nil
   scan.pendingLoadIds = nil
   scan.morePending = false
+  scan.passWaitingSend = false
+  scan.passCount = 0
+  scan.browseHadFailure = false
+  scan.browseHadTimeout = false
   unregisterScannerEvents()
   scan.error = nil
 
@@ -1984,6 +2146,8 @@ function AU.StopScan(keepResults)
     scan.upgradesByKey = {}
     scan.browseResults = {}
     scan.browseSeen = {}
+    scan.browsePasses = {}
+    scan.browsePassIdx = 0
     scan.fixedPool = {}
     scan.suffixPool = {}
     scan.detailQueue = {}
@@ -2003,6 +2167,7 @@ function AU.StartScan()
       scan.activeDetail = nil
       scan.pendingLoadIds = nil
       scan.morePending = false
+      scan.passWaitingSend = false
       unregisterScannerEvents()
     end
     scan.phase = "error"
@@ -2038,12 +2203,23 @@ function AU.StartScan()
   unregisterScannerEvents()
   ensureScanFrame()
 
+  local maxLevel = readPlayerLevel()
+  local minLevel = math.max(1, maxLevel - AU.LEVEL_LOOKBACK)
+
   scan.phase = "browse"
   scan.gen = gen
   scan.ctx = ctx
   scan.weakSet = (AU.Scope() == "weak") and readWeakSlots() or nil
   scan.browseResults = {}
   scan.browseSeen = {}
+  scan.browsePasses = buildBrowsePasses()
+  scan.browsePassIdx = 1
+  scan.browseMinLevel = minLevel
+  scan.browseMaxLevel = maxLevel
+  scan.passCount = 0
+  scan.passWaitingSend = false
+  scan.browseHadFailure = false
+  scan.browseHadTimeout = false
   scan.fixedPool = {}
   scan.suffixPool = {}
   scan.upgrades = {}
@@ -2057,47 +2233,11 @@ function AU.StartScan()
   scan.error = nil
   clearLastCache()
 
-  notifyListeners()
-
-  local maxLevel = readPlayerLevel()
-  local minLevel = math.max(1, maxLevel - AU.LEVEL_LOOKBACK)
-  local filters, itemClassFilters = buildBrowseFilters()
-  local sorts = priceSorts()
-
   registerScanEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
   registerScanEvent("AUCTION_HOUSE_BROWSE_RESULTS_ADDED")
   registerScanEvent("AUCTION_HOUSE_BROWSE_FAILURE")
 
-  whenThrottleReady(gen, function()
-    if gen ~= scanGen or scan.phase ~= "browse" then return end
-    local cah = rawget(_G, "C_AuctionHouse")
-    if type(cah) ~= "table" or type(cah.SendBrowseQuery) ~= "function" then
-      finishError("Auction House search API unavailable.")
-      return
-    end
-    local ok = pcall(cah.SendBrowseQuery, {
-      searchString = "",
-      minLevel = minLevel,
-      maxLevel = maxLevel,
-      filters = filters,
-      itemClassFilters = itemClassFilters,
-      sorts = sorts,
-    })
-    if not ok and gen == scanGen and scan.phase == "browse" then
-      finishError("Auction House search failed \226\128\148 try again.")
-    end
-  end)
-
-  if gen == scanGen and scan.phase == "browse" then
-    afterDelay(AU.BROWSE_TIMEOUT_SEC, function()
-      if gen ~= scanGen or scan.phase ~= "browse" then return end
-      if #scan.browseResults > 0 then
-        finishBrowseAndLoadFixed(gen)
-      else
-        finishError("Auction House search timed out \226\128\148 try again.")
-      end
-    end)
-  end
+  sendBrowsePass(gen, 1)
 
   return true
 end

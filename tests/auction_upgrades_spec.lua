@@ -569,7 +569,8 @@ end
 -- H. Task 2 Constants, ADDON_LOADED self-arm, Pre-flight & Listeners
 -- ═══════════════════════════════════════════════════════════════════════════════
 check(AU.LEVEL_LOOKBACK == 10, "H. LEVEL_LOOKBACK == 10")
-check(AU.MAX_BROWSE_RESULTS == 500, "H. MAX_BROWSE_RESULTS == 500")
+check(AU.MAX_BROWSE_RESULTS == 2000, "H. MAX_BROWSE_RESULTS == 2000")
+check(AU.MAX_BROWSE_PER_PASS == 1500, "H. MAX_BROWSE_PER_PASS == 1500")
 check(AU.BROWSE_TIMEOUT_SEC == 15, "H. BROWSE_TIMEOUT_SEC == 15")
 check(AU.ITEM_LOAD_TIMEOUT_SEC == 2.5, "H. ITEM_LOAD_TIMEOUT_SEC == 2.5")
 check(AU.QUERY_PACE_SEC == 0.15, "H. QUERY_PACE_SEC == 0.15")
@@ -782,8 +783,17 @@ do
   check(AU.IsScanning() == false, "H. IsScanning is false after pre-flight failures")
 end
 
+local function finishBrowsePasses()
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  if AU.GetStatus().phase == "browse" then
+    flushTimers(function(d) return d == AU.QUERY_PACE_SEC end)
+    ahState.browseResults = {}
+    fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  end
+end
+
 -- ═══════════════════════════════════════════════════════════════════════════════
--- I. Stage 1 Browse Query Shape, Pagination, Failure & Timeout
+-- I. Stage 1 Two-Pass Browse Query Shape, Pagination, Failure, Timeout & Monotonicity
 -- ═══════════════════════════════════════════════════════════════════════════════
 do
   resetAHMock()
@@ -794,16 +804,16 @@ do
   local okStart = AU.StartScan()
   check(okStart == true and AU.IsScanning() == true and AU.GetStatus().phase == "browse",
     "I. StartScan enters browse phase")
-  check(#ahState.browseQueries == 1, "I. StartScan issues 1 SendBrowseQuery")
-  local q = ahState.browseQueries[1]
-  check(q.searchString == "" and q.minLevel == 35 and q.maxLevel == 45,
-    "I. Browse query uses searchString='' and [level-10 .. level] (35..45)")
-  check(#q.filters == 4 and q.filters[1] == 1 and q.filters[2] == 2 and q.filters[3] == 3 and q.filters[4] == 4,
-    "I. Browse query includes UsableOnly + Uncommon/Rare/Epic filters")
-  check(#q.itemClassFilters == 2 and q.itemClassFilters[1].classID == 4 and q.itemClassFilters[2].classID == 2,
-    "I. Browse query includes Armor and Weapon itemClassFilters")
-  check(q.sorts[1].sortOrder == 0 and q.sorts[1].reverseSort == false,
-    "I. Browse query sorts by Price ascending")
+  check(#ahState.browseQueries == 1, "I. StartScan issues Pass 1 SendBrowseQuery immediately")
+  local q1 = ahState.browseQueries[1]
+  check(q1.searchString == "" and q1.minLevel == 35 and q1.maxLevel == 45,
+    "I. Pass 1 query uses searchString='' and [level-10 .. level] (35..45)")
+  check(#q1.filters == 3 and q1.filters[1] == 1 and q1.filters[2] == 3 and q1.filters[3] == 4,
+    "I. Pass 1 query uses UsableOnly + RareQuality + EpicQuality (never UncommonQuality)")
+  check(#q1.itemClassFilters == 2 and q1.itemClassFilters[1].classID == 4 and q1.itemClassFilters[2].classID == 2,
+    "I. Pass 1 query includes Armor and Weapon itemClassFilters")
+  check(q1.sorts[1].sortOrder == 0 and q1.sorts[1].reverseSort == false,
+    "I. Pass 1 query sorts by Price ascending")
 
   -- Page 1 arrives (incomplete), rapid second UPDATED before 0.15s timer fires must not double-request
   ahState.browseResults = {
@@ -815,26 +825,57 @@ do
   flushTimers(function(d) return d == AU.QUERY_PACE_SEC end)
   check(ahState.moreRequests == 1, "I. RequestMoreBrowseResults fires only once after 0.15s despite duplicate UPDATED")
 
-  -- Page 2 arrives via ADDED and completes browse
+  -- Page 2 arrives via ADDED and completes Pass 1 -> advances to Pass 2 (greens)
   ahState.hasFullBrowse = true
   local page2 = {
     { itemKey = { itemID = 3002, itemLevel = 58, itemSuffix = 0 }, minPrice = 2000, totalQuantity = 1 },
   }
   fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", page2)
-  check(AU.GetStatus().phase == "done" and #AU.GetResults() == 0,
-    "I. Browse completes cleanly when only non-upgrade items were found")
+  check(AU.GetStatus().phase == "browse" and #ahState.browseQueries == 1,
+    "I. Pass 1 completion with Greens checked stays in browse and paces Pass 2 by 0.15s")
+  check(AU.GetStatus().text:find("greens", 1, true) ~= nil,
+    "I. Status text indicates greens pass while waiting for Pass 2")
 
-  -- Browse with Greens unchecked omits UncommonQuality from SendBrowseQuery.filters
-  -- and filters out fixed-stat green (quality <= 2) items in evaluateFixedPool
+  -- Flush 0.15s -> Pass 2 SendBrowseQuery fires with UncommonQuality
+  ahState.browseResults = {}
+  flushTimers(function(d) return d == AU.QUERY_PACE_SEC end)
+  check(#ahState.browseQueries == 2, "I. Greens checked issues 2 sequential SendBrowseQuery calls (Rare+Epic, then Uncommon)")
+  local q2 = ahState.browseQueries[2]
+  check(#q2.filters == 2 and q2.filters[1] == 1 and q2.filters[2] == 2,
+    "I. Pass 2 query uses UsableOnly + UncommonQuality")
+  check(q2.sorts[1].sortOrder == 0 and q2.sorts[1].reverseSort == false,
+    "I. Pass 2 falls back to Price ascending when Enum.AuctionHouseSortOrder.Level is absent")
+
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  check(AU.GetStatus().phase == "done" and #AU.GetResults() == 0,
+    "I. Browse completes cleanly after Pass 2 when only non-upgrade items were found")
+
+  -- Pass 2 prefers Level descending sort when Enum.AuctionHouseSortOrder.Level exists
+  resetAHMock()
+  Enum.AuctionHouseSortOrder.Level = 5
+  AU.StartScan()
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  flushTimers(function(d) return d == AU.QUERY_PACE_SEC end)
+  check(#ahState.browseQueries == 2
+    and ahState.browseQueries[2].sorts[1].sortOrder == 5
+    and ahState.browseQueries[2].sorts[1].reverseSort == true,
+    "I. Pass 2 uses Enum.AuctionHouseSortOrder.Level descending when available")
+  AU.StopScan(false)
+  Enum.AuctionHouseSortOrder.Level = nil
+
+  -- Browse with Greens unchecked sends ONLY 1 SendBrowseQuery (RareQuality + EpicQuality)
   resetAHMock()
   playerLevelVal = 45
   AU.SetIncludeRandom(false)
   AU.StartScan()
   local qNoGreen = ahState.browseQueries[1]
-  check(qNoGreen ~= nil and #qNoGreen.filters == 3
+  check(#ahState.browseQueries == 1 and qNoGreen ~= nil and #qNoGreen.filters == 3
     and qNoGreen.filters[1] == 1 and qNoGreen.filters[2] == 3 and qNoGreen.filters[3] == 4,
-    "I. Browse query with Greens unchecked omits UncommonQuality (includes UsableOnly, RareQuality, EpicQuality)")
-  AU.StopScan(false)
+    "I. Browse with Greens unchecked sends 1 query with UsableOnly, RareQuality, EpicQuality")
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  flushTimers(function(d) return d == AU.QUERY_PACE_SEC end)
+  check(#ahState.browseQueries == 1 and AU.GetStatus().phase == "done",
+    "I. Browse with Greens unchecked never sends a second Uncommon query")
   AU.SetIncludeRandom(true)
 
   -- Low-level player clamps minLevel to 1
@@ -845,19 +886,183 @@ do
     "I. Low-level browse clamps minLevel to 1")
   AU.StopScan(false)
 
-  -- Browse failure with 0 results -> error
+  -- Browse failure with Greens unchecked (1 pass) and 0 results -> error
   resetAHMock()
+  AU.SetIncludeRandom(false)
   AU.StartScan()
   fireEvent("AUCTION_HOUSE_BROWSE_FAILURE")
-  check(AU.GetStatus().phase == "error" and AU.IsScanning() == false,
+  check(AU.GetStatus().phase == "error" and AU.IsScanning() == false
+    and AU.GetStatus().text == "Auction House search failed \226\128\148 try again.",
     "I. AUCTION_HOUSE_BROWSE_FAILURE with 0 results ends in error")
 
-  -- Browse timeout (15s) with 0 results -> error
+  -- Browse timeout (15s) with Greens unchecked and 0 results -> error
   resetAHMock()
   AU.StartScan()
   flushTimers(function(d) return d == AU.BROWSE_TIMEOUT_SEC end)
-  check(AU.GetStatus().phase == "error" and AU.IsScanning() == false,
+  check(AU.GetStatus().phase == "error" and AU.IsScanning() == false
+    and AU.GetStatus().text == "Auction House search timed out \226\128\148 try again.",
     "I. BROWSE_TIMEOUT_SEC with 0 results ends in error")
+  AU.SetIncludeRandom(true)
+
+  -- Browse failure across BOTH passes with Greens checked and 0 results -> error
+  resetAHMock()
+  AU.StartScan()
+  fireEvent("AUCTION_HOUSE_BROWSE_FAILURE")
+  check(AU.GetStatus().phase == "browse", "I. Pass 1 failure with Greens checked advances to Pass 2")
+  flushTimers(function(d) return d == AU.QUERY_PACE_SEC end)
+  check(#ahState.browseQueries == 2, "I. Pass 2 query sent after Pass 1 failure")
+  fireEvent("AUCTION_HOUSE_BROWSE_FAILURE")
+  check(AU.GetStatus().phase == "error"
+    and AU.GetStatus().text == "Auction House search failed \226\128\148 try again.",
+    "I. All passes failing with 0 results ends in search failed error")
+
+  -- Pass 1 succeeds with blue upgrade, Pass 2 fails -> keeps Pass 1 Rare/Epic results intact!
+  resetAHMock()
+  local savedJudgeFail2 = ChestAdvisor._judgeQuestReward
+  ChestAdvisor._judgeQuestReward = function(link, loc, id)
+    if id == 3001 then
+      return "UPGRADE", "Ret: +8.0%", { verdict = "UPGRADE", arbitration = { model = "physical", margin = 0.08 } }
+    end
+    return "NOT_UPGRADE", "", { verdict = "NOT_UPGRADE" }
+  end
+  ahState.browseResults = {
+    { itemKey = { itemID = 3001, itemLevel = 62, itemSuffix = 0 }, minPrice = 5000, totalQuantity = 1 },
+  }
+  AU.StartScan()
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  flushTimers(function(d) return d == AU.QUERY_PACE_SEC end)
+  ahState.browseResults = {}
+  fireEvent("AUCTION_HOUSE_BROWSE_FAILURE")
+  check(AU.GetStatus().phase == "details" and #AU.GetResults() == 1 and AU.GetResults()[1].itemID == 3001,
+    "I. Pass 2 AUCTION_HOUSE_BROWSE_FAILURE still proceeds with Pass 1 Rare/Epic results intact")
+  AU.StopScan(false)
+
+  -- Pass 1 succeeds with blue upgrade, Pass 2 times out -> keeps Pass 1 Rare/Epic results intact!
+  resetAHMock()
+  ahState.browseResults = {
+    { itemKey = { itemID = 3001, itemLevel = 62, itemSuffix = 0 }, minPrice = 5000, totalQuantity = 1 },
+  }
+  AU.StartScan()
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  flushTimers(function(d) return d == AU.QUERY_PACE_SEC end)
+  flushTimers(function(d) return d == AU.BROWSE_TIMEOUT_SEC end)
+  check(AU.GetStatus().phase == "details" and #AU.GetResults() == 1 and AU.GetResults()[1].itemID == 3001,
+    "I. Pass 2 BROWSE_TIMEOUT_SEC still proceeds with Pass 1 Rare/Epic results intact")
+  AU.StopScan(false)
+  ChestAdvisor._judgeQuestReward = savedJudgeFail2
+
+  -- Strict Monotonicity Regression: Results(Greens=OFF) subset of Results(Greens=ON)
+  -- even when >500 green items exist on the AH.
+  resetAHMock()
+  playerLevelVal = 60
+  local savedJudgeMono = ChestAdvisor._judgeQuestReward
+  local savedGetInfoMono = C_Item.GetItemInfo
+  local savedIsCachedMono = C_Item.IsItemDataCachedByID
+  local savedGetKeyMono = C_AuctionHouse.GetItemKeyInfo
+
+  local blueIDs = {
+    [5001] = { name = "Battlechaser's Greaves", loc = "INVTYPE_FEET", margin = 0.14 },
+    [5002] = { name = "Warbear Woolies",        loc = "INVTYPE_LEGS", margin = 0.12 },
+    [5003] = { name = "Elven Chain Boots",      loc = "INVTYPE_FEET", margin = 0.09 },
+  }
+  local greenUpgradeID = 5100
+  for id, info in pairs(blueIDs) do itemLocMap[id] = info.loc end
+  itemLocMap[greenUpgradeID] = "INVTYPE_WAIST"
+  for i = 1, 550 do
+    itemLocMap[6000 + i] = "INVTYPE_WRIST"
+  end
+
+  C_Item.IsItemDataCachedByID = function() return true end
+  C_AuctionHouse.GetItemKeyInfo = function(k)
+    if type(k) == "table" and blueIDs[k.itemID] then
+      return { itemName = blueIDs[k.itemID].name, quality = 3 }
+    elseif type(k) == "table" and k.itemID == greenUpgradeID then
+      return { itemName = "Girdle of the Hawk", quality = 2 }
+    end
+    return { itemName = "Trash Green " .. tostring(k and k.itemID), quality = 2 }
+  end
+  C_Item.GetItemInfo = function(id)
+    local numId = type(id) == "number" and id or tonumber(tostring(id):match("item:(%d+)"))
+    if numId and blueIDs[numId] then
+      local info = blueIDs[numId]
+      return info.name,
+        string.format("|cff0070dd|Hitem:%d::::::::60:::::|h[%s]|h|r", numId, info.name),
+        3, 58, 52, "Armor", "Mail", 1, info.loc, 160000 + numId
+    elseif numId == greenUpgradeID then
+      return "Girdle of the Hawk",
+        "|cff1eff00|Hitem:5100::::::::60:::::|h[Girdle of the Hawk]|h|r",
+        2, 57, 52, "Armor", "Mail", 1, "INVTYPE_WAIST", 165100
+    elseif numId and numId > 6000 then
+      return "Bracer " .. numId,
+        string.format("|cff1eff00|Hitem:%d::::::::60:::::|h[Bracer %d]|h|r", numId, numId),
+        2, 54, 50, "Armor", "Mail", 1, "INVTYPE_WRIST", 160000 + numId
+    end
+    return nil
+  end
+  ChestAdvisor._judgeQuestReward = function(link, loc, id)
+    if blueIDs[id] then
+      return "UPGRADE", string.format("Ret: +%.1f%%", blueIDs[id].margin * 100),
+        { verdict = "UPGRADE", arbitration = { model = "physical", margin = blueIDs[id].margin } }
+    elseif id == greenUpgradeID then
+      return "UPGRADE", "Ret: +4.0%",
+        { verdict = "UPGRADE", arbitration = { model = "physical", margin = 0.04 } }
+    end
+    return "NOT_UPGRADE", "worse", { verdict = "NOT_UPGRADE" }
+  end
+
+  local pass1Blues = {
+    { itemKey = { itemID = 5001, itemLevel = 58, itemSuffix = 0 }, minPrice = 10000, totalQuantity = 1 },
+    { itemKey = { itemID = 5002, itemLevel = 58, itemSuffix = 0 }, minPrice = 15000, totalQuantity = 1 },
+    { itemKey = { itemID = 5003, itemLevel = 56, itemSuffix = 0 }, minPrice = 8000,  totalQuantity = 1 },
+  }
+  local pass2Greens = {}
+  for i = 1, 550 do
+    pass2Greens[i] = { itemKey = { itemID = 6000 + i, itemLevel = 54, itemSuffix = 0 }, minPrice = 500 + i, totalQuantity = 1 }
+  end
+  pass2Greens[#pass2Greens + 1] = {
+    itemKey = { itemID = greenUpgradeID, itemLevel = 57, itemSuffix = 0 }, minPrice = 1200, totalQuantity = 1,
+  }
+
+  -- Scan 1: Greens CHECKED -> Pass 1 gets 3 blues, Pass 2 gets 551 greens (exceeding old 500 cap!)
+  AU.SetIncludeRandom(true)
+  ahState.browseResults = pass1Blues
+  AU.StartScan()
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  ahState.browseResults = pass2Greens
+  flushTimers(function(d) return d == AU.QUERY_PACE_SEC end)
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+
+  local resGreensOn = AU.GetResults()
+  local foundOn = {}
+  for _, row in ipairs(resGreensOn) do foundOn[row.itemID] = true end
+  check(#resGreensOn == 4
+    and foundOn[5001] and foundOn[5002] and foundOn[5003] and foundOn[greenUpgradeID],
+    "I. Monotonicity (Greens=ON): all 3 blues + 1 green upgrade found despite >500 green listings")
+  AU.StopScan(false)
+
+  -- Scan 2: Greens UNCHECKED -> Pass 1 gets exact same 3 blues
+  resetAHMock()
+  AU.SetIncludeRandom(false)
+  ahState.browseResults = pass1Blues
+  AU.StartScan()
+  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  local resGreensOff = AU.GetResults()
+  local foundOff = {}
+  for _, row in ipairs(resGreensOff) do foundOff[row.itemID] = true end
+  check(#resGreensOff == 3 and foundOff[5001] and foundOff[5002] and foundOff[5003],
+    "I. Monotonicity (Greens=OFF): exact same 3 blue upgrades found")
+  local subsetOk = true
+  for id in pairs(foundOff) do
+    if not foundOn[id] then subsetOk = false end
+  end
+  check(subsetOk, "I. Strict monotonicity: Results(Greens=OFF) subset of Results(Greens=ON)")
+  AU.StopScan(false)
+  AU.SetIncludeRandom(true)
+
+  ChestAdvisor._judgeQuestReward = savedJudgeMono
+  C_Item.GetItemInfo = savedGetInfoMono
+  C_Item.IsItemDataCachedByID = savedIsCachedMono
+  C_AuctionHouse.GetItemKeyInfo = savedGetKeyMono
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════════
@@ -936,7 +1141,7 @@ do
   }
 
   AU.StartScan()
-  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  finishBrowsePasses()
   check(AU.GetStatus().phase == "load_fixed", "J. Uncached fixed item transitions to load_fixed")
   check(#requestedLoads == 1 and requestedLoads[1] == 3011, "J. RequestLoadItemDataByID called for uncached 3011")
 
@@ -999,7 +1204,7 @@ do
   }
   cachedSet[3012] = true
   AU.StartScan()
-  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  finishBrowsePasses()
   check(#AU.GetResults() == 1 and AU.GetResults()[1].itemID == 3012,
     "J. Scope 'weak' filters scan to Gear Radar weak slots only")
   AU.StopScan(false)
@@ -1072,7 +1277,7 @@ do
   }
 
   AU.StartScan()
-  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  finishBrowsePasses()
   -- Queue should be: Priority A (3001), Priority B (4001, 4002)
   check(AU.GetStatus().total == 3, "K. Detail queue has 1 buyout + 2 suffix queries")
 
@@ -1176,7 +1381,7 @@ do
     { itemKey = { itemID = 4001, itemLevel = 58, itemSuffix = 101 }, minPrice = 1200, totalQuantity = 2 },
   }
   AU.StartScan()
-  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  finishBrowsePasses()
   -- Complete Stage 2 buyouts & suffix
   ahState.searchResults["3021:66:0"] = { { itemLink = linkEpicFixed, buyoutAmount = 9000, quantity = 1 } }
   fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 3021, itemLevel = 66, itemSuffix = 0 })
@@ -1221,7 +1426,7 @@ do
     { itemKey = { itemID = 3001, itemLevel = 62, itemSuffix = 0 }, minPrice = 5000, totalQuantity = 1 },
   }
   AU.StartScan()
-  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  finishBrowsePasses()
   check(AU.GetStatus().phase == "details" and #AU.GetResults() == 1,
     "K. Mid-details spec switch setup: 3001 in details queue")
   AU.SetOverrideSpec("prot") -- Protection: 3001 is NOT_UPGRADE -> dropped from upgrades
@@ -1278,7 +1483,7 @@ do
   ahState.browseResults = {
     { itemKey = { itemID = 3001, itemLevel = 62, itemSuffix = 0 }, minPrice = 5000, totalQuantity = 1 },
   }
-  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  finishBrowsePasses()
   check(AU.GetStatus().phase == "details" and AU.GetStatus().checked == 0,
     "L. Scan entered details phase for 3001")
 
@@ -1314,7 +1519,7 @@ do
     { itemKey = { itemID = 3001, itemLevel = 62, itemSuffix = 0 }, minPrice = 5000, totalQuantity = 1 },
   }
   AU.StartScan()
-  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  finishBrowsePasses()
   check(AU.IsScanning() == true and #AU.GetResults() == 1, "M. Scan active with 1 result before OpenInAH")
 
   local entry = AU.GetResults()[1]
@@ -1659,7 +1864,7 @@ do
   }
 
   AU.StartScan()
-  fireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  finishBrowsePasses()
   -- Before Stage 2 finishes, all 3 rows have pending ~minPrice
   check(P.State().rowCount == 3, "P. Panel renders 3 upgrade rows after browse")
   check(P.rows[1].name:GetText() == "Breastplate of Might", "P. Row 1 shows top upgrade (+15%)")
