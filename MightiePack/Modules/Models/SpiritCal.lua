@@ -365,6 +365,20 @@ local function buildCalMeta(p1, p2, source)
   }
 end
 
+local function truthLayer()
+  if type(pkg) == "table" and type(pkg.Models) == "table" and type(pkg.Models.TruthLayer) == "table" then
+    return pkg.Models.TruthLayer
+  end
+  return nil
+end
+
+local function inAnyReadPoint()
+  if SC._inReadPoint then return true end
+  local tl = truthLayer()
+  if tl ~= nil and tl._inReadPoint then return true end
+  return false
+end
+
 function SC.Store(slope, meta)
   if not num(slope) or slope < 0 or slope > SC.MAX_SLOPE then return false end
   meta = type(meta) == "table" and meta or {}
@@ -388,6 +402,30 @@ function SC.Store(slope, meta)
     casting = num(meta.casting) and meta.casting or nil,
     mp5 = num(meta.mp5) and meta.mp5 or nil,
   }
+  if not meta._fromTruthLayer then
+    local tl = truthLayer()
+    if tl ~= nil and type(tl.StoreMetric) == "function" then
+      pcall(tl.StoreMetric, "spiritSlope", slope, {
+        level = meta.level,
+        talents = meta.talents,
+        dX = num(meta.dSpirit) and meta.dSpirit or nil,
+        x2 = num(meta.spirit) and meta.spirit or nil,
+        y2 = num(meta.casting) and meta.casting or nil,
+        source = meta.source or "manual",
+        class = (type(meta.class) == "string" and meta.class ~= "") and meta.class or nil,
+        intellect = num(meta.intellect) and meta.intellect or nil,
+        dInt = num(meta.dInt) and meta.dInt or nil,
+        baseSlope = num(meta.baseSlope) and meta.baseSlope or nil,
+        castingRatio = num(meta.castingRatio) and meta.castingRatio or nil,
+        spirit = num(meta.spirit) and meta.spirit or nil,
+        base = num(meta.base) and meta.base or nil,
+        casting = num(meta.casting) and meta.casting or nil,
+        mp5 = num(meta.mp5) and meta.mp5 or nil,
+        guards = num(meta.mp5) and { mp5 = meta.mp5 } or nil,
+        _fromSpiritCal = true,
+      })
+    end
+  end
   return true
 end
 
@@ -399,19 +437,50 @@ local function clearBaselines()
   SC._lastPassive = nil
 end
 
-function SC.Clear()
+function SC.Clear(fromTruthLayer)
   local d = rawget(_G, "ChestAdvisorDB")
   if type(d) == "table" then d.spiritCal = nil end
   SC._pendingManual = nil
   SC._reseedGen = (SC._reseedGen or 0) + 1
   clearBaselines()
+  if not fromTruthLayer then
+    local tl = truthLayer()
+    if tl ~= nil and type(tl.ClearMetric) == "function" then
+      pcall(tl.ClearMetric, "spiritSlope", true)
+    end
+  end
   SC.InvalidateJudgements()
 end
 
 function SC.GetRecord(level, talents)
   local d = rawget(_G, "ChestAdvisorDB")
   local rec = (type(d) == "table") and d.spiritCal or nil
-  if type(rec) ~= "table" then return nil end
+  if type(rec) ~= "table" then
+    local tl = truthLayer()
+    if tl ~= nil and type(tl.GetRecord) == "function" then
+      local ok, trec = pcall(tl.GetRecord, "spiritSlope", level, talents)
+      if ok and type(trec) == "table" and num(trec.value)
+        and trec.value >= 0 and trec.value <= SC.MAX_SLOPE then
+        return {
+          slope = trec.value,
+          level = trec.level,
+          talents = trec.talents,
+          dSpirit = trec.dX,
+          source = trec.source,
+          class = trec.class,
+          intellect = trec.intellect,
+          dInt = trec.dInt,
+          baseSlope = trec.baseSlope,
+          castingRatio = trec.castingRatio,
+          spirit = trec.spirit or trec.x2,
+          base = trec.base,
+          casting = trec.casting or trec.y2,
+          mp5 = trec.mp5,
+        }
+      end
+    end
+    return nil
+  end
   if not num(rec.slope) or rec.slope < 0 or rec.slope > SC.MAX_SLOPE then return nil end
   if level == nil then level = liveLevel() end
   if talents == nil then talents = SC.ReadTalentFingerprint() end
@@ -465,7 +534,7 @@ function SC.Install(ca)
       else
         slope = value.spiritSlopeCasting or value.spiritSlope
       end
-      if not num(slope) and not SC._inReadPoint and not inCombat()
+      if not num(slope) and not inAnyReadPoint() and not inCombat()
         and value.gearComplete ~= false
         and next(SC._baselines) == nil then
         SC.ScheduleReseed()
@@ -537,7 +606,7 @@ function SC.SeedPassive()
 end
 
 function SC.ScheduleReseed(delay)
-  if SC._inReadPoint or inCombat() then return false end
+  if inAnyReadPoint() or inCombat() then return false end
   if SC.GetSlope(nil, nil) ~= nil then return false end
   SC._reseedGen = (SC._reseedGen or 0) + 1
   local myGen = SC._reseedGen
@@ -569,6 +638,10 @@ function SC.StartManual()
     p1.level, p1.spirit, p1.casting))
   say("Unequip (or swap) one +Spirit piece with NO MP5 for 1 second — calibration completes automatically (or type "
     .. typedCommand() .. " cal cancel).")
+  local tl = truthLayer()
+  if tl ~= nil and type(tl.NotifyChange) == "function" then
+    pcall(tl.NotifyChange, "guidedStart", "spiritSlope")
+  end
   return true
 end
 
@@ -614,6 +687,10 @@ function SC.OnEquipmentChanged()
       local d = db()
       d.spiritCal = nil
       rec = nil
+      local tl = truthLayer()
+      if tl ~= nil and type(tl.ClearMetric) == "function" then
+        pcall(tl.ClearMetric, "spiritSlope", true)
+      end
       SC.InvalidateJudgements()
       say(string.format("Spirit calibration reopened: MP5 changed (%s -> %d); measuring again.",
         num(storedMp5) and tostring(math.floor(storedMp5 + 0.5)) or "unknown",
@@ -744,6 +821,10 @@ function SC.HandleSlash(rest)
   end
   if cmd == "cancel" then
     SC._pendingManual = nil
+    local tl = truthLayer()
+    if tl ~= nil and type(tl.NotifyChange) == "function" then
+      pcall(tl.NotifyChange, "guidedCancel", "spiritSlope")
+    end
     say("Spirit calibration cancelled.")
     return
   end
