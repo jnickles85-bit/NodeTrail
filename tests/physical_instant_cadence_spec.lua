@@ -3,16 +3,35 @@
 -- cadence — Energy regen/s ÷ SS Energy cost — instead of the worn weapon's
 -- swing speed). Lane: MightiePack/Modules/Models/Physical.lua.
 --
--- Pins (card §10):
+-- Follow-up build (Dec 25, 2026): the constant slots are now FILLED.
+--   * SS Energy cost = 45 base — CITED owner read (dossier §12.5, C-26,
+--     WS-36–WS-45; tooltip 30 = 45 − 5 Efficient Strikes 2/2 − 10 Poised).
+--   * Energy regen = 10/s — CANDIDATE, NOT a read (G-10: smooth fill only).
+--     The stamp, the provenance, and the checks below flag it candidate.
+--   * Efficient Strikes (spell 13732) rank -3/-5 -> effective cost
+--     45 / 42 / 40, rates 10/45 / 10/42 / 10/40 (0.2222 / 0.2381 / 0.25
+--     casts/s; 4.5 / 4.2 / 4.0 s). The rate is per-character via
+--     spec.efficientStrikesRank (live C_Traits read, PlayerTraits); the
+--     baked fallback is rank 2 (40 -> 0.25, 4.0 s) and reports
+--     source = "fallback". This re-pin re-baselines the old illustrative
+--     10/40 pins: the fallback numbers are unchanged, rank 0/1 are new.
+--
+-- Pins:
 --   1. The divisor is a constant and does NOT read weapon speed:
---      (a) P.INSTANT_STRIKE_RATE == 1 / P.INSTANT_STRIKE_CADENCE, and the
---          read-and-cite slots are unread (illustrative 0.25 casts/s path);
+--      (a) filled constants, candidate regen flag, fallback default rate
+--          0.25 (4.0 s), and the stamp naming the candidate leg;
 --      (b) canonical combat-rogue 1.8 s → 2.6 s equal-DPS probe reads +4.821%
---          (the old worn-speed divisor read +9.051%);
+--          (the old worn-speed divisor read +9.051%) at fallback rank 2;
 --      (c) same 2.6 s candidate against worn 1.8 s vs 2.2 s reads +4.740% / +2.315%;
---      (d) source tooth: the three instant lines use instRate /
---          P.INSTANT_STRIKE_RATE and no `/ sBase`, `/ sRef`, `/ mhSpeed` divisor
---          remains; normalization speeds 1.7 / 2.4 / 3.3 untouched.
+--      (d) source tooth: the three instant lines use baseInstRate (the
+--          per-evaluation rate resolved from spec rank/cost, else the
+--          fallback P.INSTANT_STRIKE_RATE) and no `/ sBase`, `/ sRef`,
+--          `/ mhSpeed` divisor remains; normalization speeds 1.7 / 2.4 / 3.3
+--          untouched.
+--   1r. Rank-aware rates: rank 0/1/2 and the fallback path price the
+--       canonical probe at +4.358% / +4.625% / +4.821% / +4.821% with
+--       provenance (source, rank, cost, candidate regen) on the scorer;
+--       invalid ranks and direct spec.ssEnergyCost inputs behave as pinned.
 --   2. Direction preserved: same-DPS slow-vs-fast is still UPGRADE for arms 2H,
 --      fury 1H, enhancement 1H and rogue 1H; ret is the named exception
 --      (SIDEGRADE inside the band), per card §9.2.
@@ -20,11 +39,12 @@
 --      instants), instant-share -25% spread 1.463%, cadence ±25% spreads
 --      0.987% / 1.064%.
 --
--- All numbers are the card's canonical probe (leveling, AP 200, 12% crit,
--- 5% hit, 6.5% expertise, 35 DPS main hand both sides) measured on the
--- ILLUSTRATIVE 0.25 casts/s rate: Jeremy's two client reads (SS Energy cost,
--- Energy regen/s) are not in yet (card §3, §12). When they land, re-run §7–§8
--- and re-pin.
+-- Rebase note: rebased onto origin/main 94abbff (ret spell component,
+-- b006c09). The ret@40 pins moved with main: margin -0.064% -> -0.059%
+-- and band 0.427% -> 0.395% (cadence -25% leg unchanged in kind).
+-- All other margins above are the fallback 0.25 casts/s rate, measured on
+-- the canonical probe (leveling, AP 200, 12% crit, 5% hit, 6.5% expertise,
+-- 35 DPS main hand both sides).
 --
 -- Run from the repo root: lua5.1 tests/physical_instant_cadence_spec.lua
 
@@ -116,29 +136,36 @@ do
       .. tostring(P.INSTANT_STRIKE_RATE) .. ", cadence=" .. tostring(P.INSTANT_STRIKE_CADENCE) .. ")")
   check(type(P.INSTANT_STRIKE_RATE) == "number" and P.INSTANT_STRIKE_RATE > 0,
     "1a. P.INSTANT_STRIKE_RATE is a positive number")
-  if P.INSTANT_STRIKE_ILLUSTRATIVE == true then
-    -- Read-and-cite slots stay unread; the number is the arithmetic illustration
-    -- (10/s ÷ 40 = 0.25 casts/s, 4.0 s), NOT a client read.
-    check(P.SS_ENERGY_COST == nil and P.ENERGY_REGEN_PER_SEC == nil,
-      "1a. read-and-cite slots P.SS_ENERGY_COST / P.ENERGY_REGEN_PER_SEC are unread (nil), not hard-coded")
-    check(P.INSTANT_STRIKE_RATE == P.INSTANT_STRIKE_RATE_ILLUSTRATIVE
-        and near(P.INSTANT_STRIKE_RATE, 0.25, 1e-12) and near(P.INSTANT_STRIKE_CADENCE, 4.0, 1e-12),
-      "1a. illustrative path is 10/40 = 0.25 casts/s, 4.0 s cadence (illustrative="
-        .. tostring(P.INSTANT_STRIKE_ILLUSTRATIVE) .. ")")
-  else
-    check(type(P.SS_ENERGY_COST) == "number" and P.SS_ENERGY_COST > 0
-        and type(P.ENERGY_REGEN_PER_SEC) == "number" and P.ENERGY_REGEN_PER_SEC > 0
-        and P.INSTANT_STRIKE_RATE == P.ENERGY_REGEN_PER_SEC / P.SS_ENERGY_COST,
-      "1a. cited path: P.INSTANT_STRIKE_RATE == P.ENERGY_REGEN_PER_SEC / P.SS_ENERGY_COST")
-  end
+  -- Filled constants: SS cost 45 is a cited owner read; regen 10/s is a
+  -- CANDIDATE (G-10), flagged, never presented as a read. The default
+  -- rate is the baked rank-2 fallback (10/40), NOT regen/base cost.
+  check(P.SS_ENERGY_COST == 45, "1a. P.SS_ENERGY_COST == 45 (cited owner read)")
+  check(P.ENERGY_REGEN_PER_SEC == 10 and P.ENERGY_REGEN_IS_CANDIDATE == true,
+    "1a. P.ENERGY_REGEN_PER_SEC == 10, flagged candidate (not a read)")
+  check(P.EFFICIENT_STRIKES_SPELL_ID == 13732 and P.EFFICIENT_STRIKES_FALLBACK_RANK == 2,
+    "1a. Efficient Strikes spell 13732, baked fallback rank 2")
+  check(P.efficientStrikesCost(0) == 45 and P.efficientStrikesCost(1) == 42
+      and P.efficientStrikesCost(2) == 40,
+    "1a. effective SS cost by rank: 45 / 42 / 40 (-3/-5)")
+  check(P.efficientStrikesCost(3) == nil and P.efficientStrikesCost(1.5) == nil
+      and P.efficientStrikesCost(-1) == nil and P.efficientStrikesCost("2") == nil,
+    "1a. invalid Efficient Strikes ranks return nil cost (fallback, never guessed)")
+  check(near(P.instantStrikeRateForRank(0), 10 / 45, 1e-12)
+      and near(P.instantStrikeRateForRank(1), 10 / 42, 1e-12)
+      and near(P.instantStrikeRateForRank(2), 10 / 40, 1e-12)
+      and P.instantStrikeRateForRank(3) == nil,
+    "1a. rate by rank: 10/45, 10/42, 10/40 casts/s")
+  check(near(P.INSTANT_STRIKE_RATE, 0.25, 1e-12) and near(P.INSTANT_STRIKE_CADENCE, 4.0, 1e-12),
+    "1a. default rate is the rank-2 fallback 10/40 = 0.25 casts/s, 4.0 s cadence")
   local stamped = false
   for _, cell in ipairs(P.STAMP.declaredCells or {}) do
     if type(cell) == "string" and cell:find("instant-strike cast cadence", 1, true) ~= nil
-      and cell:find("read-and-cite", 1, true) ~= nil then
+      and cell:find("CANDIDATE", 1, true) ~= nil
+      and cell:find("fallback rank 2", 1, true) ~= nil then
       stamped = true
     end
   end
-  check(stamped, "1a. P.STAMP.declaredCells carries the read-and-cite instant-strike cast cadence line")
+  check(stamped, "1a. P.STAMP.declaredCells carries the cadence line flagging regen as CANDIDATE and the rank-2 fallback")
 
   -- (b) canonical combat rogue 1.8 s → 2.6 s equal-DPS probe.
   local rRog = probe("ROGUE", "combat", 60, rogBase, rogCand)
@@ -174,8 +201,11 @@ do
     end
   end
   check(instLines == 3, "1d. three instant divisor lines found in Physical.lua (got " .. tostring(instLines) .. ")")
-  local _, rateUses = src:gsub("P%.INSTANT_STRIKE_RATE %* %(p%.instantCadenceScale or 1%.0%)", "")
-  check(rateUses == 3, "1d. three instRate lines read P.INSTANT_STRIKE_RATE (got " .. tostring(rateUses) .. ")")
+  local _, rateUses = src:gsub("baseInstRate %* %(p%.instantCadenceScale or 1%.0%)", "")
+  check(rateUses == 3, "1d. three instRate lines read baseInstRate (got " .. tostring(rateUses) .. ")")
+  check(src:find("local baseInstRate", 1, true) ~= nil
+      and src:find("phys.instantStrikeRate or P.INSTANT_STRIKE_RATE", 1, true) ~= nil,
+    "1d. baseInstRate resolves per-evaluation (phys.instantStrikeRate, else fallback P.INSTANT_STRIKE_RATE)")
   check(src:find("/ sRef", 1, true) == nil, "1d. no '/ sRef' divisor remains in Physical.lua")
   check(src:find("/ mhSpeed", 1, true) == nil, "1d. no '/ mhSpeed' divisor remains in Physical.lua")
   check(src:find("/ sBase", 1, true) == nil, "1d. no '/ sBase' divisor remains in Physical.lua")
@@ -187,6 +217,62 @@ do
   check(src:find("eqNormSpeed = is2H and 3.3 or (eqIsDagger and 1.7 or 2.4)", 1, true) ~= nil
       and src:find("candNormSpeed = is2H and 3.3 or (candIsDagger and 1.7 or 2.4)", 1, true) ~= nil,
     "1d. main-hand eq/cand norm speeds unchanged (3.3 / 1.7 / 2.4)")
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- 1r. RANK-AWARE RATES — rank 0/1/2 and the baked fallback
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  local function probeWith(extra)
+    local spec = { class = "ROGUE", weightsKey = "combat", context = "leveling", level = 60 }
+    if extra then for k, v in pairs(extra) do spec[k] = v end end
+    local sc = P.prepareScorer(spec, probeTotals(60, rogBase),
+      { unmeasured = true, modeledWeapon = true, crossConfig = true, baseWeaponCfg = rogBase })
+    local r = sc and sc.evaluateDelta({ _weaponCfg = rogCand })
+    return r, sc
+  end
+  local cases = {
+    { label = "rank 0", extra = { efficientStrikesRank = 0 }, margin = 0.04358392, band = 0.01765318,
+      rate = 10 / 45, cadence = 4.5, source = "rank", rank = 0, cost = 45 },
+    { label = "rank 1", extra = { efficientStrikesRank = 1 }, margin = 0.04624823, band = 0.01872352,
+      rate = 10 / 42, cadence = 4.2, source = "rank", rank = 1, cost = 42 },
+    { label = "rank 2", extra = { efficientStrikesRank = 2 }, margin = 0.04821309, band = 0.01951222,
+      rate = 10 / 40, cadence = 4.0, source = "rank", rank = 2, cost = 40 },
+    -- Fallback: no input at all prices exactly like rank 2, but the
+    -- provenance must say "fallback" (assumed rank 2), not pretend a read.
+    { label = "fallback (no input)", extra = nil, margin = 0.04821309, band = 0.01951222,
+      rate = 10 / 40, cadence = 4.0, source = "fallback", rank = 2, cost = 40 },
+  }
+  for _, c in ipairs(cases) do
+    local r, sc = probeWith(c.extra)
+    check(type(r) == "table" and type(sc) == "table", "1r. " .. c.label .. " probe evaluates")
+    if type(r) == "table" and type(sc) == "table" and type(sc.instantStrike) == "table" then
+      local prov = sc.instantStrike
+      check(near(r.margin, c.margin, 1e-4) and near(r.band, c.band, 1e-4),
+        "1r. " .. c.label .. " reads +" .. string.format("%.4f%%", c.margin * 100)
+          .. " (got " .. string.format("%+.4f%%", r.margin * 100) .. ")")
+      check(near(prov.rate, c.rate, 1e-12) and near(prov.cadence, c.cadence, 1e-9)
+          and prov.source == c.source and prov.efficientStrikesRank == c.rank
+          and prov.ssEnergyCost == c.cost and prov.regenCandidate == true
+          and prov.energyRegenPerSec == 10,
+        "1r. " .. c.label .. " provenance: rate " .. tostring(c.rate) .. " cadence " .. tostring(c.cadence)
+          .. " source=" .. c.source .. " rank=" .. tostring(c.rank) .. " cost=" .. tostring(c.cost)
+          .. " regen candidate (got rate=" .. tostring(prov.rate) .. " source=" .. tostring(prov.source)
+          .. " rank=" .. tostring(prov.efficientStrikesRank) .. " cost=" .. tostring(prov.ssEnergyCost)
+          .. " regenCandidate=" .. tostring(prov.regenCandidate) .. ")")
+    end
+  end
+  -- Invalid ranks fall back (never guessed); a direct ssEnergyCost input
+  -- wins over a rank input and reports source = "cost".
+  local rBad, scBad = probeWith({ efficientStrikesRank = 3 })
+  check(type(rBad) == "table" and scBad.instantStrike.source == "fallback"
+      and scBad.instantStrike.efficientStrikesRank == 2 and near(rBad.margin, 0.04821309, 1e-4),
+    "1r. rank 3 falls back to rank 2, source fallback")
+  local rCost, scCost = probeWith({ efficientStrikesRank = 1, ssEnergyCost = 45 })
+  check(type(rCost) == "table" and scCost.instantStrike.source == "cost"
+      and scCost.instantStrike.ssEnergyCost == 45
+      and near(rCost.margin, 0.04358392, 1e-4),
+    "1r. spec.ssEnergyCost wins over rank and prices at 10/45")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════════
@@ -222,8 +308,8 @@ do
   -- Named exception (card §9.2): ret slow-vs-fast flips sign inside the band —
   -- its SoR cadence term (1/sActual) now outweighs the smaller instant channel.
   local rRet = probe("PALADIN", "ret", 40, twoHBase, twoHCand)
-  check(type(rRet) == "table" and near(rRet.margin, -0.00063635, 1e-4) and stateOf(rRet) == "SIDEGRADE",
-    "2. ret 2H 3.3 -> 3.8 is the named SIDEGRADE exception at -0.064% (got "
+  check(type(rRet) == "table" and near(rRet.margin, -0.00059077, 1e-4) and stateOf(rRet) == "SIDEGRADE",
+    "2. ret 2H 3.3 -> 3.8 is the named SIDEGRADE exception at -0.059% (got "
       .. tostring(rRet and string.format("%+.4f%%", rRet.margin * 100)) .. " / " .. tostring(stateOf(rRet)) .. ")")
 end
 
@@ -253,8 +339,16 @@ do
   end
   check(type(P.PERTURB) == "table" and P.PERTURB.instantCadence == 0.25,
     "3. P.PERTURB.instantCadence == 0.25")
-  check(P.INSTANT_STRIKE_ILLUSTRATIVE == true,
-    "3. numbers above are stamped ILLUSTRATIVE until Jeremy's two client reads land")
+  -- Follow-up: no illustrative path remains. The fallback rate is a
+  -- cited-cost / candidate-regen derivation, and the scorer provenance
+  -- flags the regen leg candidate with the fallback path named.
+  check(P.ENERGY_REGEN_IS_CANDIDATE == true and P.SS_ENERGY_COST == 45,
+    "3. regen leg is candidate-flagged against the cited SS cost 45 (no illustrative path)")
+  check(scRog ~= nil and type(scRog.instantStrike) == "table"
+      and scRog.instantStrike.source == "fallback"
+      and scRog.instantStrike.efficientStrikesRank == 2
+      and scRog.instantStrike.regenCandidate == true,
+    "3. canonical probe (no rank input) reports fallback rank 2, regen candidate")
 
   -- Cadence ±25% leg: fresh scorer at rate × 1.25 / × 0.75 (the perturbation
   -- rows scale both sides' instant rate by the same factor).
@@ -290,10 +384,10 @@ do
   -- Ret@40's band source is the cadence -25% leg (card §8): proves the new rows
   -- ride the perturbation set.
   local rRet = probe("PALADIN", "ret", 40, twoHBase, twoHCand)
-  check(type(rRet) == "table" and near(rRet.band, 0.00426941, 1e-4)
+  check(type(rRet) == "table" and near(rRet.band, 0.00395077, 1e-4)
       and type(rRet.bandSource) == "string"
       and rRet.bandSource:find("instant strike cadence -25%", 1, true) ~= nil,
-    "3. ret@40 band 0.427% sourced from the instant strike cadence -25% leg (got "
+    "3. ret@40 band 0.395% sourced from the instant strike cadence -25% leg (got "
       .. tostring(rRet and string.format("±%.4f%% / %s", rRet.band * 100, tostring(rRet.bandSource))) .. ")")
 end
 

@@ -1359,12 +1359,14 @@ do
     end
   end
   -- Phase 1B: Ret Paladin 2H vs 2H is judged by physicalAuthority; refused / cross-config remain off.
+  -- Re-pinned on the 94abbff rebase (ret spell component, b006c09): +13.5% (pre-rebase cadence
+  -- build) / +12.6% (main alone) -> +12.4% with both landed.
   do
     local w1 = WEAPON_FIXTURES[1]
     local retSpec = specFor("PALADIN", "ret", "dungeon", 49)
     local vr, rr, dr = V.compareWeapon(w1.cand, w1.eq, true, retSpec, true, nil, nil, base49())
     check(vr == "UPGRADE" and type(dr) == "table" and type(dr.physicalAuthority) == "table"
-        and dr.physicalFallback == nil and rr == "physical DPS +12.6%",
+        and dr.physicalFallback == nil and rr == "physical DPS +12.4%",
       "H. PALADIN ret 2H vs 2H judged by physicalAuthority -> UPGRADE (Phase 1B) (got " .. fmt(vr, rr) .. ")")
 
     local proc2H = { "Proc 2H", "Two-Hand Sword", "100 - 150 Damage  Speed 3.60", "(34.7 damage per second)",
