@@ -357,12 +357,13 @@ T.CONTEXTS = {
 T.CONTEXT_ORDER = { "leveling", "dungeon", "raid" }
 
 T.PERTURB = {
-  coeff = 0.25,    -- every k_a +-25%
-  base = 0.15,     -- every base_a +-15%
-  critMult = 0.20, -- critMult +-0.2
-  uptime = 0.25,   -- every rotation rate +-25%
-  incoming = 0.25, -- incomingSwingsPerSec +-25%
-  intCrit = 0.30,  -- sub-60 Int->crit level scaling +-30%
+  coeff           = 0.25, -- every k_a +-25%
+  base            = 0.15, -- every base_a +-15%
+  critMult        = 0.20, -- critMult +-0.2
+  uptime          = 0.25, -- every rotation rate +-25%
+  incoming        = 0.25, -- incomingSwingsPerSec +-25%
+  intCrit         = 0.30, -- sub-60 Int->crit level scaling +-30%
+  intCritMeasured = 0.02, -- +/-2% residual measurement floor when intCritSlope is TruthLayer-calibrated
 }
 
 -- ── Profiles (the declared tank threat kits) ─────────────────────────────────
@@ -2666,7 +2667,8 @@ local function resolveThreatTotals(spec, totals, sheet)
   if ts ~= nil then
     for _, k in ipairs({ "spellPower", "holyPower", "spellDamage", "bonusHealing",
       "intellect", "strength", "agility", "crit", "meleeCrit", "hit",
-      "attackPower", "blockChance", "weaponDps", "weaponSpeed", "manaPool" }) do
+      "attackPower", "blockChance", "weaponDps", "weaponSpeed", "manaPool",
+      "intCritSlope" }) do
       if safeIsSecret(ts[k]) then
         return nil, "totals are secret: the client would not hand them over", "secret_totals"
       end
@@ -2688,6 +2690,7 @@ local function resolveThreatTotals(spec, totals, sheet)
       weaponDps = num(ts.weaponDps) and ts.weaponDps or nil,
       weaponSpeed = num(ts.weaponSpeed) and ts.weaponSpeed or nil,
       manaPool = num(ts.manaPool) and ts.manaPool or 0,
+      intCritSlope = (num(ts.intCritSlope) and ts.intCritSlope > 0) and ts.intCritSlope or nil,
     }
   else
     local stats = type(totals.stats) == "table" and totals.stats or {}
@@ -2787,11 +2790,25 @@ local function resolveThreatTotals(spec, totals, sheet)
     end
   end
 
+  local rawTruthIntCrit = type(totals.truth) == "table" and totals.truth.intCritSlope or nil
+  if safeIsSecret(rawTruthIntCrit) or safeIsSecret(totals.intCritSlope) then
+    return nil, "totals are secret: the client would not hand them over", "secret_totals"
+  end
+  if not (num(snap.intCritSlope) and snap.intCritSlope > 0) then
+    if num(rawTruthIntCrit) and rawTruthIntCrit > 0 then
+      snap.intCritSlope = rawTruthIntCrit
+    elseif num(totals.intCritSlope) and totals.intCritSlope > 0 then
+      snap.intCritSlope = totals.intCritSlope
+    else
+      snap.intCritSlope = nil
+    end
+  end
+
   -- Secret screen over every numeric pool (a secret value must never be used
   -- in arithmetic — and must never be cached).
   for _, k in ipairs({ "spellPower", "holyPower", "spellDamage", "bonusHealing",
     "intellect", "strength", "agility", "crit", "meleeCrit", "hit", "attackPower",
-    "blockChance", "weaponDps", "weaponSpeed", "manaPool" }) do
+    "blockChance", "weaponDps", "weaponSpeed", "manaPool", "intCritSlope" }) do
     if safeIsSecret(snap[k]) then
       return nil, "totals are secret: the client would not hand them over", "secret_totals"
     end
@@ -2819,9 +2836,6 @@ local function computeThreat(snap, sheet, ctx, d, p)
   local weaponSpeed = (snap.weaponSpeed or sheet.reference.weaponSpeed) + (d.dWeaponSpeed or 0)
   if not num(weaponSpeed) or weaponSpeed <= 0 then return nil end
 
-  local intPerCrit = (sheet.intPerCrit60 or T.INT_PER_CRIT60) * (top / 60)
-    * (p.intCritScale or 1)
-  if intPerCrit < 1 then intPerCrit = 1 end
   local agiPerCrit = sheet.agiPerCrit or T.AGI_PER_CRIT
   if agiPerCrit < 1 then agiPerCrit = 1 end
 
@@ -2829,7 +2843,15 @@ local function computeThreat(snap, sheet, ctx, d, p)
   -- GetCritChance() are already all-in; baseline Int/Agi are NOT added on top
   -- of snap.crit / snap.meleeCrit (only gear deltas dInt / dAgi enter).
   local dCritPct = (d.dCritRating or 0) / T.CRIT_RATING_PER_PCT
-  local dIntCrit = (d.dInt or 0) / intPerCrit
+  local dIntCrit
+  if num(snap.intCritSlope) and snap.intCritSlope > 0 then
+    dIntCrit = (d.dInt or 0) * snap.intCritSlope * (p.intCritScale or 1)
+  else
+    local intPerCrit = (sheet.intPerCrit60 or T.INT_PER_CRIT60) * (top / 60)
+      * (p.intCritScale or 1)
+    if intPerCrit < 1 then intPerCrit = 1 end
+    dIntCrit = (d.dInt or 0) / intPerCrit
+  end
   local dAgiCrit = (d.dAgi or 0) / agiPerCrit
   local function clampPct(v)
     if v < 0 then return 0 elseif v > 100 then return 100 end
@@ -2949,7 +2971,7 @@ local function computeThreat(snap, sheet, ctx, d, p)
 end
 
 -- ── Band: perturb the declared sheet (design §4.6) ──────────────────────────
-local function buildPerturbations(sheet, ctx)
+local function buildPerturbations(sheet, ctx, snap)
   local P = T.PERTURB
   local out = {}
   local function add(name, p) out[#out + 1] = { name = name, p = p } end
@@ -2984,7 +3006,11 @@ local function buildPerturbations(sheet, ctx)
     add("Holy Shield charges +1", { hsCharges = T.HS_CHARGES + 1 })
     add("Holy Shield charges -1", { hsCharges = T.HS_CHARGES - 1 })
   end
-  if sheet.top < 60 then
+  if type(snap) == "table" and num(snap.intCritSlope) and snap.intCritSlope > 0 then
+    local meas = P.intCritMeasured or 0.02
+    add("Int->crit measured residual +2%", { intCritScale = 1 + meas })
+    add("Int->crit measured residual -2%", { intCritScale = 1 - meas })
+  elseif sheet.top < 60 then
     add("Int->crit level scaling +30%", { intCritScale = 1 + P.intCrit })
     add("Int->crit level scaling -30%", { intCritScale = 1 - P.intCrit })
   end
@@ -3012,7 +3038,7 @@ local function evaluateContext(snap, sheet, ctx, d)
   if not num(margin) then return nil, "no_output" end
 
   local band, worst, produced = 0, nil, 0
-  for _, item in ipairs(buildPerturbations(sheet, ctx)) do
+  for _, item in ipairs(buildPerturbations(sheet, ctx, snap)) do
     local c = computeThreat(snap, sheet, ctx, d, item.p)
     local e = computeThreat(snap, sheet, ctx, ZERO_DELTA, item.p)
     if c ~= nil and e ~= nil and e > 0 then
@@ -3158,7 +3184,7 @@ local THREAT_KITS = {
     validSheet = validSheet,
     resolveTotals = resolveThreatTotals,
     getContexts = function() return T.CONTEXTS end,
-    buildPerturbations = function(sheet, ctx) return buildPerturbations(sheet, ctx) end,
+    buildPerturbations = function(sheet, ctx, snap) return buildPerturbations(sheet, ctx, snap) end,
     compute = computeThreat,
     buildDelta = buildDelta,
     zeroDelta = ZERO_DELTA,

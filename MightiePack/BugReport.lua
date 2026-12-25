@@ -617,15 +617,60 @@ local function ensureCopyPopup(key, opts)
       end
     end
   end
-  if type(closeBtn) == "table" then
+  local btnW = sizeToken("popupCloseW", 96)
+  local btnH = 24
+  if type(T) == "table" and type(T.space) == "table"
+    and type(T.space.lg) == "number" then
+    btnH = T.space.lg
+  end
+  local btnGap = 8
+  if type(T) == "table" and type(T.space) == "table"
+    and type(T.space.sm) == "number" then
+    btnGap = T.space.sm
+  end
+
+  if opts.showSelectAll == true then
+    local function selectAllClick()
+      if type(edit) == "table" then
+        if type(edit.SetFocus) == "function" then pcall(edit.SetFocus, edit) end
+        if type(edit.HighlightText) == "function" then pcall(edit.HighlightText, edit) end
+      end
+    end
+    local selectAllBtn = nil
+    if type(T) == "table" and type(T.Button) == "function" then
+      selectAllBtn = T.Button(frame, "Select All", {
+        name = opts.frameName .. "SelectAll",
+        onClick = selectAllClick,
+      })
+    end
+    if type(selectAllBtn) ~= "table" then
+      selectAllBtn = CreateFrame("Button", opts.frameName .. "SelectAll", frame, "UIPanelButtonTemplate")
+      if type(selectAllBtn) == "table" then
+        if type(selectAllBtn.SetText) == "function" then pcall(selectAllBtn.SetText, selectAllBtn, "Select All") end
+        if type(selectAllBtn.SetScript) == "function" then
+          pcall(selectAllBtn.SetScript, selectAllBtn, "OnClick", selectAllClick)
+        end
+      end
+    end
+    local halfShift = (btnW + btnGap) / 2
+    if type(selectAllBtn) == "table" then
+      selectAllBtn:SetPoint("BOTTOM", frame, "BOTTOM", -halfShift, 16)
+      if type(selectAllBtn.SetSize) == "function" then
+        pcall(selectAllBtn.SetSize, selectAllBtn, btnW, btnH)
+      end
+      p.selectAllBtn = selectAllBtn
+    end
+    if type(closeBtn) == "table" then
+      closeBtn:SetPoint("BOTTOM", frame, "BOTTOM", halfShift, 16)
+      if type(closeBtn.SetSize) == "function" then
+        pcall(closeBtn.SetSize, closeBtn, btnW, btnH)
+      end
+      p.closeBtn = closeBtn
+    end
+  elseif type(closeBtn) == "table" then
     closeBtn:SetPoint("BOTTOM", frame, "BOTTOM", 0, 16)
     if type(closeBtn.SetSize) == "function" then
-      local closeH = 24
-      if type(T) == "table" and type(T.space) == "table"
-        and type(T.space.lg) == "number" then
-        closeH = T.space.lg
-      end
-      pcall(closeBtn.SetSize, closeBtn, sizeToken("popupCloseW", 96), closeH)
+      pcall(closeBtn.SetSize, closeBtn, btnW, btnH)
     end
     p.closeBtn = closeBtn
   end
@@ -659,8 +704,12 @@ local function openCopyPopup(key, opts, text, failMsg)
     if p.editBox and type(p.editBox.SetText) == "function" then
       p.editBox:SetText(text)
     end
-    if p.hintFS and type(p.hintFS.SetText) == "function" and type(opts.hintFn) == "function" then
-      pcall(p.hintFS.SetText, p.hintFS, opts.hintFn())
+    if p.hintFS and type(p.hintFS.SetText) == "function" then
+      if type(opts.hintFn) == "function" then
+        pcall(p.hintFS.SetText, p.hintFS, opts.hintFn())
+      elseif type(opts.hint) == "string" then
+        pcall(p.hintFS.SetText, p.hintFS, opts.hint)
+      end
     end
     if p.frame and type(p.frame.Show) == "function" then
       -- Re-assert strata/toplevel each open: the Options window may have
@@ -682,8 +731,12 @@ local function openCopyPopup(key, opts, text, failMsg)
     end
   end)
   if not ok and type(pkg.Print) == "function" then
-    pkg.Print(failMsg .. tostring(err))
+    pkg.Print((failMsg or "could not open popup: ") .. tostring(err))
   end
+end
+
+function pkg.OpenCopyPopup(key, opts, text, failMsg)
+  return openCopyPopup(key, opts, text, failMsg or "could not open popup: ")
 end
 
 function pkg.OpenBugReport()

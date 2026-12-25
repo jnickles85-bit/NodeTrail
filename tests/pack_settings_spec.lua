@@ -167,7 +167,9 @@ check(hasText("/mp status"), "the footer names the one command that prints a dia
 
 -- ── Geometry: rows on the grid, the card sized to its rows ────────────────
 local card = boxes.Touchstone and boxes.Touchstone:GetParent()
-check(type(card) == "table" and card:GetParent() == panel,
+local scrollChild = type(pkg.optionsScrollList) == "table"
+  and (pkg.optionsScrollList.child or pkg.optionsScrollList.content) or nil
+check(type(card) == "table" and (card:GetParent() == panel or (scrollChild ~= nil and card:GetParent() == scrollChild)),
   "the module rows live in a card inside the panel")
 local cardRect = C.Rect(card or panel)
 check(cardRect.height > 0, "the card has a height it computed itself")
@@ -244,13 +246,22 @@ end
 
 -- The feedback block sits below the card, and the footer below that.
 local bug = nil
-for _, kid in ipairs(panel:GetChildren()) do
-  if type(kid) == "table" and type(kid.GetText) == "function" then
-    local ok, t = pcall(kid.GetText, kid)
-    if ok and t == "Report a bug" then bug = kid end
+local function findChildByText(node, needle, depth)
+  if type(node) ~= "table" or depth > 6 then return nil end
+  local kids = type(node.GetChildren) == "function" and node:GetChildren() or node.children
+  if type(kids) ~= "table" then return nil end
+  for _, kid in ipairs(kids) do
+    if type(kid) == "table" and type(kid.GetText) == "function" then
+      local ok, t = pcall(kid.GetText, kid)
+      if ok and t == needle then return kid end
+    end
+    local sub = findChildByText(kid, needle, depth + 1)
+    if sub then return sub end
   end
+  return nil
 end
-check(bug ~= nil, "the Report-a-bug button is a child of the panel")
+bug = findChildByText(panel, "Report a bug", 0)
+check(bug ~= nil, "the Report-a-bug button is inside the panel")
 if bug then
   local bugRect = C.Rect(bug)
   check(bugRect.top <= cardRect.bottom,
