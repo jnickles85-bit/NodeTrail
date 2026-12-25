@@ -614,7 +614,13 @@ local GRID_WORDS = {
 -- in the ret block (fixtures 11, 12, 16, 24 x 3 contexts — the denominator
 -- rescale plus fixture 12 Crit-vs-Strength reading about even). No other
 -- profile's cell moved in either grid; the weapon snapshot is unchanged.
-local J4_LEN, J4_HASH = 63063, 958768874
+-- Re-pin (Dec 24, 2026 — N-07, Physical drivingTerm spell-power split):
+-- J4 differs in exactly 9 cells (PALADIN ret x {leveling, dungeon, raid} x
+-- {Intellect, SpellPower} = 6 cells, SHAMAN enhancement x {leveling, dungeon,
+-- raid} x {SpellPower} = 3 cells), each changing the driving label from
+-- "attack power" (12 bytes) to "spell power" (11 bytes) = -9 bytes (63063 ->
+-- 63054). Text only — zero margins, bands, states, E cells, or W cells moved.
+local J4_LEN, J4_HASH = 63054, 402983805
 local E_LEN, E_HASH = 134317, 2043442465
 local W_LEN, W_HASH = 1569, 839192443
 local WEAPON_FIXTURES = {

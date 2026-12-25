@@ -108,6 +108,68 @@ check(openedTab == "calm_ui", "/mp ui opens calm_ui tab")
 _G.SlashCmdList.MIGHTIEPACK("uiprobe")
 check(probed == true, "/mp uiprobe triggers CalmUI.Probe.Run")
 
+-- N-08: sub-module Enable/Disable errors report via pkg.ReportCaughtError without crashing.
+do
+  local caught = {}
+  local origReport = pkg.ReportCaughtError
+  pkg.ReportCaughtError = function(site, err)
+    caught[#caught + 1] = { site = site, err = tostring(err or "") }
+    if type(origReport) == "function" then
+      return origReport(site, err)
+    end
+  end
+
+  local subKey = "fonts"
+  local origSub = C._subs[subKey]
+  C._subs[subKey] = {
+    key = subKey,
+    Enable = function() error("boom-calm-enable") end,
+    Disable = function() error("boom-calm-disable") end,
+  }
+
+  caught = {}
+  local okEnableAll = pcall(C.EnableAll)
+  check(okEnableAll, "N-08: C.EnableAll does not crash when sub Enable throws")
+  check(#caught == 1 and type(caught[1].site) == "string" and caught[1].site ~= ""
+      and caught[1].err:find("boom-calm-enable", 1, true) ~= nil,
+    "N-08: C.EnableAll calls pkg.ReportCaughtError with site and error (got " .. tostring(#caught) .. ")")
+
+  caught = {}
+  local okSetOff = pcall(C.SetSubEnabled, subKey, false)
+  check(okSetOff, "N-08: C.SetSubEnabled(false) does not crash when sub Disable throws")
+  check(#caught == 1 and type(caught[1].site) == "string" and caught[1].site ~= ""
+      and caught[1].err:find("boom-calm-disable", 1, true) ~= nil,
+    "N-08: C.SetSubEnabled(false) calls pkg.ReportCaughtError with site and error (got " .. tostring(#caught) .. ")")
+
+  caught = {}
+  local okSetOn = pcall(C.SetSubEnabled, subKey, true)
+  check(okSetOn, "N-08: C.SetSubEnabled(true) does not crash when sub Enable throws")
+  check(#caught == 1 and type(caught[1].site) == "string" and caught[1].site ~= ""
+      and caught[1].err:find("boom-calm-enable", 1, true) ~= nil,
+    "N-08: C.SetSubEnabled(true) calls pkg.ReportCaughtError with site and error (got " .. tostring(#caught) .. ")")
+
+  caught = {}
+  local okDisableAll = pcall(C.DisableAll)
+  check(okDisableAll, "N-08: C.DisableAll does not crash when sub Disable throws")
+  check(#caught == 1 and type(caught[1].site) == "string" and caught[1].site ~= ""
+      and caught[1].err:find("boom-calm-disable", 1, true) ~= nil,
+    "N-08: C.DisableAll calls pkg.ReportCaughtError with site and error (got " .. tostring(#caught) .. ")")
+
+  C._started = true
+  caught = {}
+  local okReg = pcall(C.RegisterSub, subKey, {
+    Enable = function() error("boom-calm-register") end,
+  })
+  check(okReg, "N-08: C.RegisterSub while started does not crash when sub Enable throws")
+  check(#caught == 1 and type(caught[1].site) == "string" and caught[1].site ~= ""
+      and caught[1].err:find("boom-calm-register", 1, true) ~= nil,
+    "N-08: C.RegisterSub while started calls pkg.ReportCaughtError with site and error (got " .. tostring(#caught) .. ")")
+
+  C._started = false
+  C._subs[subKey] = origSub
+  pkg.ReportCaughtError = origReport
+end
+
 if fails > 0 then
   io.stderr:write(string.format("calm_ui_core_spec: %d failure(s)\n", fails))
   os.exit(1)
