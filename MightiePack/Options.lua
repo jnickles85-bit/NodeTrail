@@ -460,6 +460,7 @@ end
 local xpHeading, xpRow, xpBox
 local lootRollRow, lootRollBox
 local questRewardsRow, questRewardsBox
+local auctionUpgradesRow, auctionUpgradesBox
 local offSpecRow, offSpecLabel, offSpecBtn
 
 local function xpOverlayOn()
@@ -481,6 +482,14 @@ end
 local function questRewardsOn()
   if type(pkg.QuestRewards) == "table" and type(pkg.QuestRewards.Enabled) == "function" then
     local ok, on = pcall(pkg.QuestRewards.Enabled)
+    if ok then return on and true or false end
+  end
+  return true
+end
+
+local function auctionUpgradesOn()
+  if type(pkg.AuctionUpgrades) == "table" and type(pkg.AuctionUpgrades.Enabled) == "function" then
+    local ok, on = pcall(pkg.AuctionUpgrades.Enabled)
     if ok then return on and true or false end
   end
   return true
@@ -617,12 +626,47 @@ local function buildXpSection()
   if type(questRewardsBox) == "table" then
     call(questRewardsBox, "SetChecked", questRewardsOn())
   end
+  if type(auctionUpgradesRow) ~= "table" then
+    auctionUpgradesRow = T.NewFrame("Frame", nil, panel)
+    if type(auctionUpgradesRow) == "table" then
+      call(auctionUpgradesRow, "SetHeight", T.size.rowPitch)
+      call(auctionUpgradesRow, "SetPoint", "TOPLEFT", questRewardsRow or lootRollRow or xpRow or xpHeading or subtitle, "BOTTOMLEFT", 0, 0)
+      call(auctionUpgradesRow, "SetPoint", "TOPRIGHT", questRewardsRow or lootRollRow or xpRow or xpHeading or subtitle, "BOTTOMRIGHT", 0, 0)
+    end
+  end
+  if type(auctionUpgradesRow) == "table" and not auctionUpgradesBox then
+    local cb = nil
+    if type(T.Checkbox) == "function" then
+      cb = T.Checkbox(auctionUpgradesRow, {
+        label = "AH upgrade scanner",
+        onClick = function(_, on)
+          if type(pkg.AuctionUpgrades) == "table" and type(pkg.AuctionUpgrades.SetEnabled) == "function" then
+            pcall(pkg.AuctionUpgrades.SetEnabled, on)
+          end
+        end,
+        onEnter = function(self)
+          tip(self, "AH upgrade scanner", "Docks an upgrade scanner beside the Auction House that searches usable gear at your level and judges listings through Touchstone. Applies live; on by default.")
+        end,
+        onLeave = function()
+          hideTip()
+        end,
+      })
+    end
+    if type(cb) == "table" then
+      call(cb, "SetPoint", "LEFT", auctionUpgradesRow, "LEFT", 0, 0)
+      auctionUpgradesBox = cb
+      boxes.AuctionUpgrades = cb
+    end
+  end
+  if type(auctionUpgradesBox) == "table" then
+    call(auctionUpgradesBox, "SetChecked", auctionUpgradesOn())
+  end
   if type(offSpecRow) ~= "table" then
     offSpecRow = T.NewFrame("Frame", nil, panel)
     if type(offSpecRow) == "table" then
       call(offSpecRow, "SetHeight", T.size.rowPitch)
-      call(offSpecRow, "SetPoint", "TOPLEFT", questRewardsRow or lootRollRow or xpRow or xpHeading or subtitle, "BOTTOMLEFT", 0, -T.space.xs)
-      call(offSpecRow, "SetPoint", "TOPRIGHT", questRewardsRow or lootRollRow or xpRow or xpHeading or subtitle, "BOTTOMRIGHT", 0, -T.space.xs)
+      call(offSpecRow, "SetPoint", "TOPLEFT", auctionUpgradesRow or questRewardsRow or lootRollRow or xpRow or xpHeading or subtitle, "BOTTOMLEFT", 0, -T.space.xs)
+      call(offSpecRow, "SetPoint", "TOPRIGHT", auctionUpgradesRow or questRewardsRow or lootRollRow or xpRow or xpHeading or subtitle, "BOTTOMRIGHT", 0, -T.space.xs)
     end
   end
   if type(offSpecRow) == "table" and not offSpecLabel then
