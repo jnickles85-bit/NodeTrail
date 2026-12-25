@@ -3121,6 +3121,12 @@ end
 local wornEnchantBonus = setmetatable({}, { __mode = "k" })
 
 -- ── Inactive-set carve-out (Jeremy, Dec 24 2026, 22:24 ET) ───────────────────
+-- Phase 2A (Dec 25 2026): generalised into the set-block planner below
+-- (`Verdict.extractSetBlock` / `Verdict.setBlockPlan`). The Phase 1 (0/M)
+-- candidate case is preserved unchanged; Phase 2A additionally admits
+-- zero-delta pairs — a worn (1/M) piece against a non-set candidate, and
+-- same-set swaps whose pre- and post-swap counts are equal — and still
+-- refuses every pair that crosses a bonus tier. See the planner note.
 -- A set item's tooltip carries its own set summary: a header line
 -- "<Set name> (<n>/<m>)" where n is the number of pieces of that set the
 -- character has EQUIPPED (confirmed in game: an equipped Rotmender's Sash
@@ -3179,52 +3185,199 @@ local function setLineName(line)
 	return deColour_(line):lower():gsub("^%s+", ""):gsub("%s+$", "")
 end
 
--- The pair-level qualification (see the ruling above). Pure: reads the two
--- line lists only, no client state. Returns the qualified block descriptor
--- ({ name = <lower set name>, size = <m> }) or nil — fail closed on anything
--- unreadable, ambiguous, or already live.
-function Verdict.setBlockCarveOut(candLines, wornLines)
-	if type(candLines) ~= "table" or #candLines == 0 then return nil end
-	if type(wornLines) ~= "table" or #wornLines == 0 then return nil end
-	-- The candidate must carry EXACTLY ONE readable set header, reading (0/M).
+-- ── Set-block planner (Phase 2A, Dec 25 2026) ───────────────────────────────
+-- `extractSetBlock` parses ONE side. `setBlockPlan` decides the PAIR.
+--
+-- HEADER SEMANTICS (the whole transition rests on this): a header's
+-- (n/m) counts the set pieces EQUIPPED when the tooltip was read. A
+-- candidate in the bags is not equipped, so its header counts the worn
+-- pieces only; a worn item IS equipped, so its header counts itself.
+-- Hence, for a same-set pair, both headers describe the SAME pre-swap
+-- count (n_c == n_w) and swapping one piece for another leaves the
+-- count unchanged. A candidate-only pair moves 0 -> n_c + 1; a
+-- worn-only pair moves n_w -> n_w - 1. A bonus tier k (2 <= k <= m)
+-- is CROSSED when the count moves across it. Phase 2A admits a pair
+-- only when #crossingTiers == 0 — the pair then judges on its own
+-- stats and both blocks are inert chrome. Any crossing tier stays
+-- REFUSED (that is Phase 2B's pricing + disclosure). A worn header
+-- reading (0/m) is impossible — the worn piece itself counts — and
+-- refuses. Different sets, malformed blocks and unreadable sides
+-- refuse, as before.
+function Verdict.extractSetBlock(lines)
+	if type(lines) ~= "table" or #lines == 0 then
+		return { malformed = true, reason = "unreadable" }
+	end
+	local kept = Verdict.splitForeign(lines)
+	if type(kept) ~= "table" or #kept == 0 then
+		return { malformed = true, reason = "unreadable" }
+	end
 	local headerIdx, info, headerCount = nil, nil, 0
-	for i, line in ipairs(candLines) do
+	for i, line in ipairs(kept) do
 		local h = setHeaderInfo(line)
 		if h ~= nil then
 			headerCount = headerCount + 1
 			if headerCount == 1 then headerIdx, info = i, h end
 		end
 	end
-	if headerCount ~= 1 or info == nil or info.count ~= 0 then return nil end
-	-- The worn side must carry NO set header at all (any set block on the
-	-- worn side stays refused — v1 out of scope).
-	for _, line in ipairs(wornLines) do
-		if setHeaderInfo(line) ~= nil then return nil end
+	if headerCount > 1 then
+		return { malformed = true, reason = "multiple headers" }
 	end
-	-- "Provably not a piece of that set": the worn item's name (its first
-	-- non-blank line) must not be one of the block's piece names, and no
-	-- worn line may name one either.
-	local firstTier = nil
-	for i = headerIdx + 1, #candLines do
-		if setTierLine(candLines[i]) then firstTier = i; break end
+	if headerCount == 0 then
+		for _, line in ipairs(kept) do
+			if setTierLine(line) then
+				return { malformed = true, reason = "stray tier line" }
+			end
+		end
+		return nil
 	end
-	local pieceNames = {}
-	for i = headerIdx + 1, (firstTier and (firstTier - 1) or #candLines) do
-		local name = setLineName(candLines[i])
-		if name ~= "" then pieceNames[name] = true end
+	for i = 1, headerIdx - 1 do
+		if setTierLine(kept[i]) then
+			return { malformed = true, reason = "tier line before header" }
+		end
 	end
-	local wornName = nil
-	for _, line in ipairs(wornLines) do
+	local firstTier, lastTier = nil, nil
+	local tiers, seenK = {}, {}
+	for i = headerIdx + 1, #kept do
+		local line = kept[i]
+		if setTierLine(line) then
+			if firstTier == nil then firstTier = i end
+			lastTier = i
+			local low = deColour_(line):lower()
+			local k = tonumber(low:match("^%s*%(%s*(%d+)%s*%)%s*set%s*:"))
+			if k == nil or k < 2 or k > info.size then
+				return { malformed = true, reason = "un-numbered or out-of-range tier" }
+			end
+			if seenK[k] then
+				return { malformed = true, reason = "duplicate tier" }
+			end
+			seenK[k] = true
+			tiers[#tiers + 1] = { k = k, line = line }
+		end
+	end
+	if firstTier == nil or #tiers == 0 then
+		return { malformed = true, reason = "no numbered tier" }
+	end
+	local pieces = {}
+	for i = headerIdx + 1, firstTier - 1 do
+		local name = setLineName(kept[i])
+		if name ~= "" then pieces[#pieces + 1] = name end
+	end
+	return {
+		name = info.name, count = info.count, size = info.size,
+		headerIdx = headerIdx, firstTier = firstTier, lastTier = lastTier,
+		span = { first = headerIdx, last = lastTier },
+		pieces = pieces, tiers = tiers,
+	}
+end
+
+local function crossedTiers(lo, hi, size)
+	local out = {}
+	local a, b = math.min(lo, hi), math.max(lo, hi)
+	for k = 2, size do
+		if k > a and k <= b then out[#out + 1] = k end
+	end
+	return out
+end
+
+local function sideDescriptor(block, side)
+	if block == nil then return nil end
+	return { name = block.name, size = block.size, count = block.count, side = side }
+end
+
+local function namesInPieces(kept, block)
+	local pieceSet = {}
+	for _, p in ipairs(block.pieces) do pieceSet[p] = true end
+	for _, line in ipairs(kept) do
 		local name = setLineName(line)
-		if name ~= "" then wornName = name; break end
+		if name ~= "" and pieceSet[name] then return true end
 	end
-	if wornName == nil then return nil end
-	if pieceNames[wornName] then return nil end
-	for _, line in ipairs(wornLines) do
-		local name = setLineName(line)
-		if name ~= "" and pieceNames[name] then return nil end
+	return false
+end
+
+-- The pair-level transition. Pure: reads the two line lists only, no
+-- client state. Returns nil only for an unreadable side (non-table or
+-- empty); otherwise a plan table { allowed, reason, cand, worn,
+-- crossingTiers, pre, post, name, size } where cand/worn are the
+-- `extractSetBlock` blocks (nil for a non-set side, a malformed table
+-- for a malformed one). 2A gate: allowed is true only when every
+-- guard passes and #crossingTiers == 0.
+function Verdict.setBlockPlan(candLines, wornLines)
+	if type(candLines) ~= "table" or #candLines == 0 then return nil end
+	if type(wornLines) ~= "table" or #wornLines == 0 then return nil end
+	local cand = Verdict.extractSetBlock(candLines)
+	local worn = Verdict.extractSetBlock(wornLines)
+	if type(cand) == "table" and cand.malformed then
+		return { allowed = false, reason = "malformed candidate set block: " .. tostring(cand.reason),
+			cand = cand, worn = worn, crossingTiers = {} }
 	end
-	return { name = info.name, size = info.size }
+	if type(worn) == "table" and worn.malformed then
+		return { allowed = false, reason = "malformed worn set block: " .. tostring(worn.reason),
+			cand = cand, worn = worn, crossingTiers = {} }
+	end
+	if cand == nil and worn == nil then
+		return { allowed = true, cand = nil, worn = nil, crossingTiers = {} }
+	end
+	if cand ~= nil and worn ~= nil then
+		if cand.name ~= worn.name or cand.size ~= worn.size then
+			return { allowed = false, reason = "different sets on the two sides",
+				cand = cand, worn = worn, crossingTiers = {} }
+		end
+		if worn.count == 0 then
+			return { allowed = false, reason = "worn set header reads (0/M)",
+				cand = cand, worn = worn, crossingTiers = {} }
+		end
+		if cand.count ~= worn.count then
+			return { allowed = false, reason = "same-set counts differ between headers",
+				cand = cand, worn = worn, crossingTiers = {} }
+		end
+		-- Both headers describe the same pre-swap count; swapping one
+		-- piece for another leaves it unchanged — no tier can cross.
+		return { allowed = true, cand = cand, worn = worn, crossingTiers = {},
+			pre = cand.count, post = cand.count, name = cand.name, size = cand.size }
+	end
+	if cand ~= nil then
+		-- Candidate-only: the worn side must provably not be a piece of
+		-- this set (Phase 1's rule), else the (0/M) header contradicts
+		-- the worn item being equipped.
+		local kept = Verdict.splitForeign(wornLines)
+		if namesInPieces(kept, cand) then
+			return { allowed = false, reason = "worn item is a piece of the candidate set",
+				cand = cand, worn = worn, crossingTiers = {} }
+		end
+		local crossing = crossedTiers(0, cand.count + 1, cand.size)
+		return { allowed = #crossing == 0,
+			reason = #crossing == 0 and nil or "candidate set crosses a bonus tier",
+			cand = cand, worn = worn, crossingTiers = crossing,
+			pre = 0, post = cand.count + 1, name = cand.name, size = cand.size }
+	end
+	-- Worn-only: symmetric — the candidate must not be a piece of the
+	-- worn set, and the worn piece itself must count (n_w >= 1).
+	if worn.count == 0 then
+		return { allowed = false, reason = "worn set header reads (0/M)",
+			cand = cand, worn = worn, crossingTiers = {} }
+	end
+	local kept = Verdict.splitForeign(candLines)
+	if namesInPieces(kept, worn) then
+		return { allowed = false, reason = "candidate item is a piece of the worn set",
+			cand = cand, worn = worn, crossingTiers = {} }
+	end
+	local crossing = crossedTiers(worn.count - 1, worn.count, worn.size)
+	return { allowed = #crossing == 0,
+		reason = #crossing == 0 and nil or "worn set crosses a bonus tier",
+		cand = cand, worn = worn, crossingTiers = crossing,
+		pre = worn.count, post = worn.count - 1, name = worn.name, size = worn.size }
+end
+
+-- Backwards-compatible shim over the planner: the CANDIDATE-side view
+-- Phase 1 pinned. Returns the candidate block's descriptor
+-- ({ name, size, count, side = "candidate" }) when the plan allows
+-- and a candidate block exists, else nil. Worn-only pairs are
+-- unlocked through Verdict.setBlockPlan directly (see evaluate /
+-- ignoredLines), which carve each side with its own descriptor.
+function Verdict.setBlockCarveOut(candLines, wornLines)
+	local plan = Verdict.setBlockPlan(candLines, wornLines)
+	if plan == nil or not plan.allowed or plan.cand == nil then return nil end
+	return sideDescriptor(plan.cand, "candidate")
 end
 
 -- ── Worn-side completeness: named-not-priced families (Dec 25 2026) ─────
@@ -3245,10 +3398,11 @@ end
 --       that reaches the gate unplaced carries no priced-stat
 --       assignment.
 -- This helper answers ONLY the completeness question for the note a
--- worn read already produced. It is called from _totals alone:
--- parseSide and evaluate are untouched, so pair verdicts do not move
--- (a worn set piece still refuses a pair — Phase 2). Fail-closed
--- throughout: a note that is not one of the item's own lines, a
+-- worn read already produced. It is called from _totals alone, so it
+-- does not itself move pair verdicts: the set-block planner
+-- (Phase 2A) admits only zero-delta pairs, and a worn piece whose
+-- swap crosses a bonus tier still refuses a pair.
+-- Fail-closed throughout: a note that is not one of the item's own lines, a
 -- malformed or ambiguous set block, a tier line with no header, or an
 -- "Equip:" sentence that prices a stat ("by N", "up to N", "+N ...",
 -- "Restores N ...") all answer false.
@@ -3319,17 +3473,27 @@ local parseSide = function(lines, side, apiWords, carveOut)
 	local nonblank = function(l)
 		return type(l) == "string" and l:gsub("^%s+", ""):gsub("%s+$", "") ~= ""
 	end
-	-- Inactive-set carve-out: when the pair-level qualification passed, the
-	-- candidate's (0/M) set block is inert chrome (see the ruling above).
-	-- Locate it in the KEPT lines: the qualified header and everything through
-	-- its last "(k) Set:" tier line — header, piece names and tiers together.
+	-- Set-block carve-out (Phase 1 / Phase 2A): when the pair-level
+	-- plan allowed the swap, this side's set block is inert chrome.
+	-- Locate it in the KEPT lines: the qualified header and everything
+	-- through its last "(k) Set:" tier line — header, piece names and
+	-- tiers together. A descriptor applies only to its own side (a
+	-- candidate descriptor never carves the worn side — Phase 1 D10),
+	-- and, when it carries a count, only to a header reading that
+	-- count (Phase 1's (0/M) case is the count-less legacy form).
 	local carveLo, carveHi = nil, nil
-	if side ~= "worn" and type(carveOut) == "table"
-		and type(carveOut.name) == "string" then
+	local carveApplies = type(carveOut) == "table"
+		and type(carveOut.name) == "string"
+		and ((carveOut.side == nil and side == "candidate")
+			or (carveOut.side ~= nil and carveOut.side == side))
+	if carveApplies then
 		local headerIdx, lastTier = nil, nil
 		for i, l in ipairs(lines) do
 			local h = setHeaderInfo(l)
-			if h ~= nil and h.count == 0 and h.name == carveOut.name then
+			if h ~= nil and h.name == carveOut.name
+				and (carveOut.size == nil or h.size == carveOut.size)
+				and ((carveOut.count == nil and h.count == 0)
+					or (carveOut.count ~= nil and h.count == carveOut.count)) then
 				headerIdx = headerIdx or i
 			end
 			if headerIdx ~= nil and setTierLine(l) then lastTier = i end
@@ -12533,11 +12697,16 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 		end
 		return v, r, d
 	end
-	local carveOut = Verdict.setBlockCarveOut(candLines, eqLines)
+	local plan = Verdict.setBlockPlan(candLines, eqLines)
+	local candCarve, wornCarve = nil, nil
+	if plan ~= nil and plan.allowed then
+		candCarve = sideDescriptor(plan.cand, "candidate")
+		wornCarve = sideDescriptor(plan.worn, "worn")
+	end
 	local candStats, candProc, candUnknown =
-		parseSide(candLines, "candidate", candWords, carveOut)
+		parseSide(candLines, "candidate", candWords, candCarve)
 	local eqStats,   eqProc,   eqUnknown   =
-		parseSide(eqLines,   "worn",      wornWords)
+		parseSide(eqLines,   "worn",      wornWords, wornCarve)
 
 	-- Gate (1) — nothing on either side to compare.
 	if not isReadable(candLines) and not isReadable(eqLines) then
@@ -16203,10 +16372,11 @@ function Verdict.statTable(lines, side, apiWords, carveOut)
 	-- parseSide would feed it a table with no words — while main's foreign
 	-- channel is handed straight back to the caller, which is what the
 	-- disclosure reads as the FOURTH return.
-	-- `carveOut` (OPTIONAL, inactive-set Phase 1): the pair-level qualified
-	-- block descriptor from Verdict.setBlockCarveOut, honoured on the
-	-- candidate side only — the same decision Verdict.evaluate makes, so the
-	-- disclosure and the tooltip arithmetic read the block the verdict read.
+	-- `carveOut` (OPTIONAL, inactive-set Phase 1 / Phase 2A): a side-tagged
+	-- block descriptor from Verdict.setBlockPlan (or the candidate-side
+	-- shim, Verdict.setBlockCarveOut), honoured only on the side it names
+	-- — the same decision Verdict.evaluate makes, so the disclosure and
+	-- the tooltip arithmetic read the block the verdict read.
 	local words = apiSideResolve(apiWords)
 	local stats, proc, unknown, ignored, foreign =
 		parseSide(lines, side == "worn" and "worn" or "candidate", words, carveOut)
@@ -16233,13 +16403,18 @@ end
 function Verdict.ignoredLines(candLines, wornLines, apiBySide)
 	local api = type(apiBySide) == "table" and apiBySide or nil
 	local out = {}
-	local carveOut = Verdict.setBlockCarveOut(candLines, wornLines)
+	local plan = Verdict.setBlockPlan(candLines, wornLines)
+	local candCarve, wornCarve = nil, nil
+	if plan ~= nil and plan.allowed then
+		candCarve = sideDescriptor(plan.cand, "candidate")
+		wornCarve = sideDescriptor(plan.worn, "worn")
+	end
 	local _, _, candIgnored =
-		Verdict.statTable(candLines, "candidate", api and api.candidate or nil, carveOut)
+		Verdict.statTable(candLines, "candidate", api and api.candidate or nil, candCarve)
 	for _, line in ipairs(candIgnored or {}) do out[#out + 1] = line end
 	if type(wornLines) == "table" then
 		local _, _, wornIgnored =
-			Verdict.statTable(wornLines, "worn", api and api.worn or nil)
+			Verdict.statTable(wornLines, "worn", api and api.worn or nil, wornCarve)
 		for _, line in ipairs(wornIgnored or {}) do out[#out + 1] = line end
 	end
 	return out
