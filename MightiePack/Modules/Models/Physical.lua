@@ -1402,14 +1402,34 @@ local function evaluateContext(phys, prof, ctx, candD, zeroD, weaponCtx)
 end
 
 local function drivingTerm(cp, ep)
+  -- N-07: baseDps carries both melee and the hybrid spell channel (Ret
+  -- seal/judgement/holystrike; Enhancement spell). Label the axis by whichever
+  -- component moved more so pure spell-power or Intellect swaps report
+  -- "spell power" instead of "attack power". Text only — margins unchanged.
+  local baseLabel = "attack power"
+  if type(cp.terms) == "table" and type(ep.terms) == "table" then
+    local cMelee = num(cp.terms.melee) and cp.terms.melee or 0
+    local eMelee = num(ep.terms.melee) and ep.terms.melee or 0
+    local cSpell = (num(cp.terms.spell) and cp.terms.spell or 0)
+      + (num(cp.terms.seal) and cp.terms.seal or 0)
+      + (num(cp.terms.judgement) and cp.terms.judgement or 0)
+      + (num(cp.terms.holystrike) and cp.terms.holystrike or 0)
+    local eSpell = (num(ep.terms.spell) and ep.terms.spell or 0)
+      + (num(ep.terms.seal) and ep.terms.seal or 0)
+      + (num(ep.terms.judgement) and ep.terms.judgement or 0)
+      + (num(ep.terms.holystrike) and ep.terms.holystrike or 0)
+    if math.abs(cSpell - eSpell) > math.abs(cMelee - eMelee) then
+      baseLabel = "spell power"
+    end
+  end
   local axes = {
-    { "attack power", math.abs(math.log(cp.baseDps / ep.baseDps)) },
-    { "hit",          math.abs(math.log(cp.pHit / ep.pHit)) },
-    { "expertise",    math.abs(math.log(cp.pExp / ep.pExp)) },
-    { "crit",         math.abs(math.log(cp.mCrit / ep.mCrit)) },
-    { "haste",        math.abs(math.log(cp.mHaste / ep.mHaste)) },
+    { baseLabel,   math.abs(math.log(cp.baseDps / ep.baseDps)) },
+    { "hit",       math.abs(math.log(cp.pHit / ep.pHit)) },
+    { "expertise", math.abs(math.log(cp.pExp / ep.pExp)) },
+    { "crit",      math.abs(math.log(cp.mCrit / ep.mCrit)) },
+    { "haste",     math.abs(math.log(cp.mHaste / ep.mHaste)) },
   }
-  local bestName, bestVal = "attack power", -1
+  local bestName, bestVal = baseLabel, -1
   for _, a in ipairs(axes) do
     if a[2] > bestVal then bestName, bestVal = a[1], a[2] end
   end

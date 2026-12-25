@@ -40,6 +40,11 @@ _G.CreateFrame = function(ftype, name, parent, template)
   function f:SetBackdrop() end
   function f:SetBackdropColor() end
   function f:SetBackdropBorderColor() end
+  f._registeredEvents = {}
+  function f:RegisterEvent(ev) self._registeredEvents[ev] = true end
+  function f:UnregisterEvent(ev) self._registeredEvents[ev] = nil end
+  function f:UnregisterAllEvents() self._registeredEvents = {} end
+  function f:IsEventRegistered(ev) return self._registeredEvents[ev] == true end
   local origCreateTex = f.CreateTexture
   function f:CreateTexture(...)
     local tex = origCreateTex and origCreateTex(self, ...) or {}
@@ -542,6 +547,105 @@ do
   ev.scripts.OnEvent(ev, "UNIT_AURA", "player")
   check(afterCalls == 2, "V31-05: a failed C_Timer.After does not latch the refresh scheduler")
   _G.C_Timer = nil
+end
+
+-- ═══ N-01: 16001 findBagPoison without legacy GetItemInfo or info.itemName ═══
+do
+  local origGetItemInfo = _G.GetItemInfo
+  local origCItem = _G.C_Item
+
+  state.inCombat = false
+  state.encounter = false
+  state.resting = false
+  state.inInstance = false
+  state.dead = false
+  state.taxi = false
+  state.classTok = "ROGUE"
+  state.spellbook = {}
+  state.auras = { player = {} }
+  state.weapons = { mh = false, oh = false, mhItem = 1234, ohItem = nil, ohWeapon = false }
+
+  _G.GetItemInfo = nil
+
+  -- Sub-check A: C_Item.GetItemInfo resolves itemID when info.itemName is absent.
+  state.bags = {
+    [0] = {
+      {
+        itemID = 8928,
+        iconFileID = 134799,
+        hyperlink = "|cffffffff|Hitem:8928::::::::60:::::::|h[Instant Poison VI]|h|r",
+      },
+    },
+  }
+  _G.C_Item = {
+    GetItemInfo = function(id)
+      if id == 8928 then
+        return "Instant Poison VI", nil, 1, 1, 1, "Consumable", "Poison", 20, "", 134799
+      end
+    end,
+  }
+  local missingA = BA.ComputeMissing()
+  local byKeyA = {}
+  for _, m in ipairs(missingA) do byKeyA[m.key] = m end
+  check(byKeyA["ROGUE_POISON_MH"] ~= nil and byKeyA["ROGUE_POISON_MH"].icon == 134799,
+    "N-01A: findBagPoison uses C_Item.GetItemInfo when legacy GetItemInfo and info.itemName are nil")
+
+  -- Sub-check B: both C_Item and GetItemInfo are nil; hyperlink bracket fallback finds [Deadly Poison V].
+  _G.C_Item = nil
+  state.bags = {
+    [0] = {
+      {
+        itemID = 8985,
+        iconFileID = 134799,
+        hyperlink = "|cffffffff|Hitem:8985::::::::60:::::::|h[Deadly Poison V]|h|r",
+      },
+    },
+  }
+  local missingB = BA.ComputeMissing()
+  local byKeyB = {}
+  for _, m in ipairs(missingB) do byKeyB[m.key] = m end
+  check(byKeyB["ROGUE_POISON_MH"] ~= nil and byKeyB["ROGUE_POISON_MH"].icon == 134799,
+    "N-01B: findBagPoison falls back to hyperlink [Name] when both C_Item and GetItemInfo are nil")
+
+  _G.GetItemInfo = origGetItemInfo
+  _G.C_Item = origCItem
+end
+
+-- ═══ N-06: in-combat BA.Disable() defers bar hide to PLAYER_REGEN_ENABLED ═══
+do
+  state.inCombat = false
+  state.encounter = false
+  state.resting = false
+  state.inInstance = false
+  state.dead = false
+  state.taxi = false
+  state.classTok = "SHAMAN"
+  state.spellbook = { { id = 324, name = "Lightning Shield", icon = 136051 } }
+  state.auras = { player = {} }
+
+  C.SetSubEnabled("buffAlerts", true)
+  BA.ScanSpellbook()
+  BA.Refresh()
+  check(BA._bar ~= nil and BA._bar:IsShown() == true,
+    "N-06 setup: bar is shown out of combat when a buff is missing")
+
+  state.inCombat = true
+  BA.Disable()
+  check(BA._bar:IsShown() == true,
+    "N-06: BA.Disable() in combat does not call protected Hide() on BA._bar")
+  check(BA._evFrame ~= nil and BA._evFrame._registeredEvents["PLAYER_REGEN_ENABLED"] == true,
+    "N-06: BA.Disable() in combat keeps PLAYER_REGEN_ENABLED registered on BA._evFrame")
+
+  state.inCombat = false
+  if BA._evFrame and BA._evFrame.scripts and type(BA._evFrame.scripts.OnEvent) == "function" then
+    BA._evFrame.scripts.OnEvent(BA._evFrame, "PLAYER_REGEN_ENABLED")
+  end
+  check(BA._bar:IsShown() == false,
+    "N-06: PLAYER_REGEN_ENABLED after combat hides BA._bar so state driver cannot re-show stale pills")
+  check(BA._evFrame ~= nil and next(BA._evFrame._registeredEvents) == nil,
+    "N-06: all events are unregistered once deferred hide completes out of combat")
+
+  C.SetSubEnabled("buffAlerts", false)
 end
 
 if fails > 0 then

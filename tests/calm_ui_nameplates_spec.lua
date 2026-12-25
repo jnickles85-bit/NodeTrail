@@ -39,7 +39,7 @@ local function makeFS()
 end
 
 local function makeFrame(parent)
-  local f = { _parent = parent, _textures = {}, _alpha = 1, _shown = true, _alphaBoolCalls = {} }
+  local f = { _parent = parent, _textures = {}, _alpha = 1, _shown = true, _alphaBoolCalls = {}, _registeredEvents = {} }
   function f:SetFrameLevel(l) self._level = l end
   function f:GetFrameLevel() return self._level or 10 end
   function f:SetAllPoints(target) self._allPoints = target end
@@ -54,7 +54,9 @@ local function makeFrame(parent)
   function f:SetAlphaFromBoolean(b, tVal, fVal)
     self._alphaBoolCalls[#self._alphaBoolCalls + 1] = { b = b, t = tVal, f = fVal }
   end
-  function f:RegisterEvent() end
+  function f:RegisterEvent(ev)
+    if ev ~= nil then self._registeredEvents[ev] = true end
+  end
   function f:SetScript(ev, fn) self._scripts = self._scripts or {}; self._scripts[ev] = fn end
   function f:CreateTexture(_, layer)
     local t = { _layer = layer }
@@ -334,6 +336,138 @@ NP.ApplyPlate(neutralPlate, "nameplate4")
 check(math.abs(neutralPlate.UnitFrame.healthBar._barR - nr) < 0.005
   and math.abs(neutralPlate.UnitFrame.healthBar._barG - ng) < 0.005,
   "neutral mob engaged in combat transitions to hostile plateNormal")
+
+-- ═══ N-02: per-plate non-secret isCaster cache survives combat-secret UnitPowerMax ═══
+do
+  env.isFriend = false; env.canAttack = true; env.isEnemy = true; env.reaction = 2
+  env.classification = "normal"; env.threat = nil; env.inGroup = false; env.hasPet = false
+  env.castName = nil; env.castNotInt = nil
+
+  -- Out of combat: powerType=0 and powerMax=2400 -> plateCaster blue + MANA tag shown.
+  env.powerType = 0; env.powerMax = 2400; env.inCombatUnit = false
+  local casterCombatPlate = makeMockPlate("nameplate6")
+  NP.ApplyPlate(casterCombatPlate, "nameplate6")
+  local casterCombatChrome = NP.GetChrome(casterCombatPlate.UnitFrame)
+  check(math.abs(casterCombatPlate.UnitFrame.healthBar._barR - cr) < 0.005
+    and math.abs(casterCombatPlate.UnitFrame.healthBar._barB - cb2) < 0.005
+    and casterCombatChrome and casterCombatChrome._manaTag._shown == true,
+    "N-02 setup: out-of-combat mana caster paints plateCaster and shows MANA tag")
+
+  -- Combat begins: UnitPowerMax becomes secret -> must KEEP plateCaster blue + MANA tag!
+  env.powerMax = makeSecret("number"); env.inCombatUnit = true
+  NP.ApplyPlate(casterCombatPlate, "nameplate6")
+  check(math.abs(casterCombatPlate.UnitFrame.healthBar._barR - cr) < 0.005
+    and math.abs(casterCombatPlate.UnitFrame.healthBar._barB - cb2) < 0.005
+    and casterCombatChrome._manaTag._shown == true,
+    "N-02: cached mana caster keeps plateCaster blue and MANA tag when UnitPowerMax turns secret in combat")
+
+  -- Never-seen mob in combat with secret UnitPowerMax -> stays plateNormal and MANA hidden (V31-03).
+  local neverSeenPlate = makeMockPlate("nameplate7")
+  NP.ApplyPlate(neverSeenPlate, "nameplate7")
+  local neverSeenChrome = NP.GetChrome(neverSeenPlate.UnitFrame)
+  check(math.abs(neverSeenPlate.UnitFrame.healthBar._barR - nr) < 0.005
+    and math.abs(neverSeenPlate.UnitFrame.healthBar._barG - ng) < 0.005
+    and neverSeenChrome and neverSeenChrome._manaTag._shown == false,
+    "N-02: never-seen mob in combat with secret UnitPowerMax stays plateNormal with MANA hidden (V31-03)")
+
+  -- Recycling to friendly clears the cache so reusing as enemy with secret powerMax stays plateNormal.
+  env.isFriend = true; env.canAttack = false
+  NP.ApplyPlate(casterCombatPlate, "nameplate6")
+  env.isFriend = false; env.canAttack = true; env.isEnemy = true
+  env.powerType = 0; env.powerMax = makeSecret("number"); env.inCombatUnit = true
+  NP.ApplyPlate(casterCombatPlate, "nameplate6")
+  check(math.abs(casterCombatPlate.UnitFrame.healthBar._barR - nr) < 0.005
+    and math.abs(casterCombatPlate.UnitFrame.healthBar._barG - ng) < 0.005
+    and casterCombatChrome._manaTag._shown == false,
+    "N-02: recycling plate to friendly clears isCaster cache (stays plateNormal on secret powerMax)")
+
+  -- Also verify NAME_PLATE_UNIT_REMOVED clears the cache.
+  env.powerType = 0; env.powerMax = 2400; env.inCombatUnit = false
+  NP.ApplyPlate(casterCombatPlate, "nameplate6")
+  check(casterCombatChrome._manaTag._shown == true,
+    "N-02 setup: re-verified caster plate before NAME_PLATE_UNIT_REMOVED")
+  local origGetNamePlateForUnit = _G.C_NamePlate.GetNamePlateForUnit
+  _G.C_NamePlate.GetNamePlateForUnit = function(u)
+    if u == "nameplate6" then return casterCombatPlate end
+  end
+  if NP._eventFrame and NP._eventFrame._scripts and type(NP._eventFrame._scripts.OnEvent) == "function" then
+    NP._eventFrame._scripts.OnEvent(NP._eventFrame, "NAME_PLATE_UNIT_REMOVED", "nameplate6")
+  end
+  _G.C_NamePlate.GetNamePlateForUnit = origGetNamePlateForUnit
+  env.powerType = 0; env.powerMax = makeSecret("number"); env.inCombatUnit = true
+  NP.ApplyPlate(casterCombatPlate, "nameplate6")
+  check(math.abs(casterCombatPlate.UnitFrame.healthBar._barR - nr) < 0.005
+    and math.abs(casterCombatPlate.UnitFrame.healthBar._barG - ng) < 0.005
+    and casterCombatChrome._manaTag._shown == false,
+    "N-02: NAME_PLATE_UNIT_REMOVED clears isCaster cache (stays plateNormal on secret powerMax)")
+end
+
+-- ═══ N-04: refreshUnitNextFrame does not latch NP._deferredUnits[unit] if C_Timer.After throws ═══
+do
+  env.isFriend = false; env.canAttack = true; env.isEnemy = true; env.reaction = 2
+  env.powerType = 1; env.powerMax = 0; env.classification = "normal"; env.threat = nil
+  local origTimer = _G.C_Timer
+  local origGetNamePlateForUnit = _G.C_NamePlate.GetNamePlateForUnit
+
+  _G.C_NamePlate.GetNamePlateForUnit = function(u)
+    if u == "nameplate1" then return meleePlate end
+  end
+  _G.C_Timer = { After = function() error("timer boom") end }
+
+  NP._eventFrame._scripts.OnEvent(NP._eventFrame, "UNIT_FLAGS", "nameplate1")
+  check(NP._deferredUnits["nameplate1"] == nil,
+    "N-04: throwing C_Timer.After does not latch NP._deferredUnits['nameplate1']")
+
+  local afterCalls = 0
+  local scheduledFn = nil
+  _G.C_Timer = {
+    After = function(_, fn)
+      afterCalls = afterCalls + 1
+      scheduledFn = fn
+    end,
+  }
+  NP._eventFrame._scripts.OnEvent(NP._eventFrame, "UNIT_FLAGS", "nameplate1")
+  check(afterCalls == 1 and type(scheduledFn) == "function",
+    "N-04: working C_Timer.After schedules deferred callback after prior throw")
+  if type(scheduledFn) == "function" then
+    local okCb = pcall(scheduledFn)
+    check(okCb == true and NP._deferredUnits["nameplate1"] == nil,
+      "N-04: deferred callback runs cleanly and clears _deferredUnits")
+  end
+
+  _G.C_Timer = origTimer
+  _G.C_NamePlate.GetNamePlateForUnit = origGetNamePlateForUnit
+end
+
+-- ═══ N-05: event list drops UNIT_HEALTH / UNIT_POWER_UPDATE, adds UNIT_DISPLAYPOWER, and ApplyPlate skips repeat SetFont ═══
+do
+  local reg = NP._eventFrame and NP._eventFrame._registeredEvents or {}
+  check(reg["UNIT_HEALTH"] == nil,
+    "N-05: UNIT_HEALTH is NOT registered on NP._eventFrame")
+  check(reg["UNIT_POWER_UPDATE"] == nil,
+    "N-05: UNIT_POWER_UPDATE is NOT registered on NP._eventFrame")
+  check(reg["UNIT_DISPLAYPOWER"] == true,
+    "N-05: UNIT_DISPLAYPOWER IS registered on NP._eventFrame")
+  check(reg["UNIT_THREAT_SITUATION_UPDATE"] == true
+    and reg["UNIT_SPELLCAST_START"] == true
+    and reg["NAME_PLATE_UNIT_ADDED"] == true
+    and reg["NAME_PLATE_UNIT_REMOVED"] == true,
+    "N-05: threat, cast, and plate add/remove events remain registered")
+
+  env.isFriend = false; env.canAttack = true; env.isEnemy = true; env.reaction = 2
+  env.powerType = 1; env.powerMax = 0; env.classification = "normal"; env.threat = nil
+  C.SetSubEnabled("fonts", true)
+  local fontPlate = makeMockPlate("nameplate8")
+  setFontCalls = 0
+  NP.ApplyPlate(fontPlate, "nameplate8")
+  check(setFontCalls > 0,
+    "N-05 setup: Fonts=ON applies SetFont on first ApplyPlate for a new enemy plate")
+  setFontCalls = 0
+  NP.ApplyPlate(fontPlate, "nameplate8")
+  check(setFontCalls == 0,
+    "N-05: repeated ApplyPlate on same plate does NOT re-call SetFont")
+  C.SetSubEnabled("fonts", false)
+end
 
 if fails > 0 then
   io.stderr:write(string.format("calm_ui_nameplates_spec: %d failure(s)\n", fails))

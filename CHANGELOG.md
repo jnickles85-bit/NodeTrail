@@ -8,6 +8,15 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Calm UI / Physical / Best-in-Bags — Neon v3.2 audit fix batch (`N-01`, `N-02`, `N-04`, `N-05`, `N-06`, `N-07`, `N-08`, `N-11`).**
+  - **Missing Buff Alerts (`Modules/CalmUI/BuffAlerts.lua`, `N-01`, `N-06`):** `findBagPoison()` now resolves bag item names via `C_Item.GetItemInfo` first, falling back to `info.hyperlink` bracket parsing and legacy `GetItemInfo` last (no longer depending on absent 16001 `GetItemInfo` or unverified `info.itemName`), so Rogue poison alerts work on live Forever 16001. Disabling BuffAlerts during combat now sets a pending-hide flag and retains `PLAYER_REGEN_ENABLED` to hide the bar and finish cleanup when combat ends, preventing Blizzard's `[combat] hide; show` state driver from re-showing stale pills.
+  - **Nameplates (`Modules/CalmUI/Nameplates.lua`, `N-02`, `N-04`, `N-05`):** Caches the last non-secret `isCaster` classification per plate inside the private `CHROME` table (cleared on `NAME_PLATE_UNIT_REMOVED`, `NAME_PLATE_UNIT_ADDED`, `hideChrome`, and non-enemy recycle) so mana casters keep `#3898FF` blue and their `MANA` badge when `UnitPowerMax` becomes secret in combat, while never-seen secret reads still default `false` (preserving V31-03). Fixed the `NP._deferredUnits[unit]` timer latch when `C_Timer.After` throws (mirroring V31-05). Dropped `UNIT_HEALTH` and `UNIT_POWER_UPDATE` (adding `UNIT_DISPLAYPOWER`), and moved `applyFontsIfEnabled` off per-event repaints onto plate-add and the Fonts refresh callback.
+  - **Physical driving-term label (`Modules/Models/Physical.lua`, `N-07`):** `drivingTerm()` now splits `baseDps` using `cp.terms` / `ep.terms`, reporting `"spell power"` instead of `"attack power"` when the hybrid spell channel dominates (Retribution / Enhancement spell-power and Champion of the Light swaps). Text only — zero margin changes.
+  - **Dev-build error reporting (`Modules/CalmUI/Core.lua`, `Modules/Window/BestSetView.lua`, `N-08`):** Routed caught `pcall` failures in Calm UI sub-module lifecycle and Best-in-Bags search through `pkg.ReportCaughtError(site, err)` while keeping BestSetView's `"Best-set search failed."` fallback state.
+  - **Theme literal-guard coverage (`tests/theme_tokens_spec.lua`, `Modules/LootRoll/Core.lua`, `N-11`):** Widened `FRAME_OR_COLOUR` to catch `pcall(CreateFrame, ...)` and `CreateFontString,` forms and added `Modules/LootRoll/Core.lua`, `Modules/QuestRewards/Core.lua`, `Modules/CalmUI/ObjectiveTracker.lua`, and `Modules/Models/SpiritCal.lua` to `WINDOW_FILES`. The widened guard immediately caught a hard-coded `Interface\\AddOns\\...` texture path in `Modules/LootRoll/Core.lua:121`, now routed through `T.AssetPath`.
+
 ## [0.4.40] - 2026-12-24
 
 ### Added

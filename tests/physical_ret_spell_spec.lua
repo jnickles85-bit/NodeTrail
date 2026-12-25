@@ -277,5 +277,66 @@ for _, o in ipairs(OTHER) do
   end
 end
 
+-- ── F. Driving term labels (N-07) ───────────────────────────────────────────
+do
+  -- 1. L51 Deep Woodlands Cloak pair: spell power drives the upgrade.
+  local jc = P.judge(CLOAK_CAND, CLOAK_EQ, retSpec(51, "dungeon"), T51, UNMEAS)
+  check(type(jc) == "table" and jc.driving == "spell power",
+    "F1a. cloak pair driving is 'spell power' (got " .. tostring(jc and jc.driving) .. ")")
+  check(type(jc) == "table" and type(jc.reason) == "string"
+      and jc.reason:find("driven by attack power", 1, true) == nil,
+    "F1b. cloak pair reason does not misstate 'driven by attack power' (got " .. tostring(jc and jc.reason) .. ")")
+
+  -- Decisive Ret SpellPower pair (+20 SP > 1% judge floor) carries 'driven by spell power' in reason.
+  local jr20 = P.judge({ SpellPower = 20 }, {}, retSpec(51, "dungeon"), T51, UNMEAS)
+  check(type(jr20) == "table" and jr20.driving == "spell power",
+    "F1c. Ret L51 +20 SpellPower driving is 'spell power' (got " .. tostring(jr20 and jr20.driving) .. ")")
+  check(type(jr20) == "table" and type(jr20.reason) == "string"
+      and jr20.reason:find("driven by spell power", 1, true) ~= nil
+      and jr20.reason:find("driven by attack power", 1, true) == nil,
+    "F1d. Ret L51 +20 SpellPower reason names 'driven by spell power', not attack power (got " .. tostring(jr20 and jr20.reason) .. ")")
+
+  local _, _, det = PA.decide(CLOAK_CAND, CLOAK_EQ, retSpec(51, "dungeon"), T51, "Back")
+  local pa = type(det) == "table" and det.physicalAuthority or nil
+  check(type(pa) == "table" and pa.driving == "spell power",
+    "F1e. PA.decide cloak pair det.physicalAuthority.driving == 'spell power' (got " .. tostring(pa and pa.driving) .. ")")
+
+  -- 2. Pure Enhancement SpellPower move.
+  local enhSpec = { class = "SHAMAN", weightsKey = "enhancement", context = "dungeon",
+    level = 60, role = "melee", clientRole = "DAMAGER" }
+  local enhTotals = totals(60, 800, 40, 2.4, 20, 6, 100)
+  local je = P.judge({ SpellPower = 20 }, {}, enhSpec, enhTotals, UNMEAS)
+  check(type(je) == "table" and je.driving == "spell power",
+    "F2a. Enhancement +20 SpellPower driving == 'spell power' (got " .. tostring(je and je.driving) .. ")")
+  check(type(je) == "table" and type(je.reason) == "string"
+      and je.reason:find("driven by spell power", 1, true) ~= nil
+      and je.reason:find("driven by attack power", 1, true) == nil,
+    "F2b. Enhancement +20 SpellPower reason names 'driven by spell power' (got " .. tostring(je and je.reason) .. ")")
+
+  -- 3. Pure Attack Power / Strength pair on Ret L60 and Arms L60.
+  local jr = P.judge({ Strength = 10 }, {}, retSpec(60, "dungeon"), T60, UNMEAS)
+  check(type(jr) == "table" and jr.driving == "attack power",
+    "F3a. Ret L60 +10 Strength driving == 'attack power' (got " .. tostring(jr and jr.driving) .. ")")
+  check(type(jr) == "table" and type(jr.reason) == "string"
+      and jr.reason:find("driven by attack power", 1, true) ~= nil,
+    "F3b. Ret L60 +10 Strength reason contains 'driven by attack power' (got " .. tostring(jr and jr.reason) .. ")")
+
+  local armsSpec = { class = "WARRIOR", weightsKey = "arms", context = "dungeon",
+    level = 60, role = "melee", clientRole = "DAMAGER" }
+  local armsTotals = totals(60, 900, 60, 3.3, 20, 6, 0)
+  local ja = P.judge({ Strength = 10 }, {}, armsSpec, armsTotals, UNMEAS)
+  check(type(ja) == "table" and ja.driving == "attack power",
+    "F3c. Arms L60 +10 Strength driving == 'attack power' (got " .. tostring(ja and ja.driving) .. ")")
+  check(type(ja) == "table" and type(ja.reason) == "string"
+      and ja.reason:find("driven by attack power", 1, true) ~= nil,
+    "F3d. Arms L60 +10 Strength reason contains 'driven by attack power' (got " .. tostring(ja and ja.reason) .. ")")
+
+  -- 4. TooltipPhrasing maps "spell power" -> "the spell power it adds".
+  local TP = assert(loadfile(root .. "/MightiePack/Modules/Models/TooltipPhrasing.lua"))("MightiePack", pkg)
+  check(type(TP) == "table" and TP.DrivingPhrase("spell power") == "the spell power it adds",
+    "F4. TooltipPhrasing.DrivingPhrase('spell power') == 'the spell power it adds' (got "
+      .. tostring(type(TP) == "table" and TP.DrivingPhrase("spell power")) .. ")")
+end
+
 io.stdout:write(string.format("physical_ret_spell_spec: %d checks, %d failed\n", checks, failed))
 os.exit(failed == 0 and 0 or 1)

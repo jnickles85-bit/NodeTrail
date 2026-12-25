@@ -1072,3 +1072,401 @@ Build first: the spec oracle (#1). It's the largest multiplier per line of code 
 PROGRESS — sections done: 1, 2, 6, 3, 4, 5, 7, 8 · next: — (complete) · commit: b3d61214913af3f9a9459da76056946843e61f55
 
 What I could not verify (in-game / client-only). Crest/plaque clipping, Forager double corners, focusSeek overflow, R-31 scan cost, Hark-A-26 questID argument, Hark-A-27 pooled profession-slot interaction, whether secure-template creation errors in combat on this fork (V31-04 mechanism), AddonCompartmentFrame / slash autocomplete / sound IDs on Forever. Each is named in its finding. The 7 local spec failures are settled as environmental only by CI being green at the pin (Linux Lua 5.1.5), not by a local Linux run.
+
+---
+
+## 2026-12-24 — Neon — 606f52a8 (v0.4.39)
+
+[Filing note: N-03 is recorded as a wording defect in the audit prompt's contract 14, not a code defect — the Objective Tracker was verified against its own design spec (static hide toggle); the prompt wording is corrected in v3.3.]
+
+# MightiePack Audit — v3.2 @ `606f52a8` (v0.4.39)
+
+## Report Header
+
+| Field | Value |
+|---|---|
+| Date | 2026-12-24 |
+| Model | Gemini 4 Neon via Antigravity |
+| Agent | Neon (read-only) |
+| Repo | `https://github.com/jnickles85-bit/NodeTrail` |
+| Commit | `606f52a8698a9be37f3e46d9d3ad847ca0ec7477` (`v0.4.39` — `v0.4.38` + PRs #405, #406, #407) |
+| Client / `.toc` | `MightiePack/MightiePack.toc:1` → Interface **16001** (WoW: Forever) |
+| Sections completed | 1, 2, 6, 3, 4, 5, 7, 8 — all completed in budget order, none skipped |
+| Findings log | Read `docs/AUDIT_FINDINGS.md` first (Rule 1). Not edited on disk (Rule 2); this report is formatted ready to append verbatim once approved. |
+| Verdict | **GO WITH NOTES** — **0 critical, 5 new medium, 6 new low** (plus carried items re-verified). PRs #405, #406 (V31-01…V31-07), and #407 (Retribution spell channel) all landed cleanly; the new mediums are concentrated in Calm UI (`BuffAlerts` 16001 API bug, `Nameplates` combat caster-drop + event storm + timer latch, and the `ObjectiveTracker` Contract 14 divergence). |
+
+### Verification Gates Reproduced at `606f52a8`
+
+Audited on an isolated local clone at exact SHA `606f52a8698a9be37f3e46d9d3ad847ca0ec7477`; the local checkout `C:\Users\jnick\dev\NodeTrail-release` was never modified or switched.
+
+- **`luac5.1 -p`** (`C:\Users\jnick\tools\lua51\luac5.1.exe`) across all **66** `MightiePack/**/*.lua` files: **66/66 clean, 0 errors**.
+- **TOC manifest parity**: **66** `.lua` entries in `MightiePack/MightiePack.toc` = **66** on disk (0 missing, 0 unlisted); **30** declared assets in `## Assets:`, **0 missing**.
+- **Vendored pin check (`COPY 4 / PATCH 12`)**: `python3` was not installed in this Windows shell (`exit 9009`), so the exact SHA-256 reverse-patch verification algorithm from `tools/sync_touchstone.py` was executed against `tools/touchstone-patches/pin.txt` (`ref 20419a041fb366fec78c419be0e9dac13cbcb927`) via Node.js (`v24.20.0`): **`COPY=4/4 PATCH=12/12 ERRS=0`**.
+- **Spec suite (Lua 5.1.5, Windows desktop, one process per file)**: **311** specs run, **301 PASS**, **10 FAIL** — the 7 known Windows desktop environmental failures (6 POSIX-child specs + `am1_tank_survival_spec.lua` paladin-grid snapshot) plus 3 Python-subshell specs (`sync_touchstone_patch_spec.lua`, `touchstone_gen_postcap_parse_spec.lua`, `touchstone_pin_checks_spec.lua`) that failed solely because `python3` is absent on PATH (`status 9009`). New `tests/physical_ret_spell_spec.lua` ran **79/79 checks, 0 failed**.
+- **AceGUI / library check (Rule 7)**: `AceGUI`, `AceAddon`, `AceConfig`, `LibDBIcon` = **0 hits** tree-wide; `LibStub` appears only as a defensive optional probe for `LibSharedMedia-3.0` (`Modules/CalmUI/Fonts.lua:99-101`).
+
+---
+
+## 1. Intent Verification (Contracts 1–18)
+
+| # | Contract | Status | Verification / Evidence |
+|---|---|---|---|
+| 1 | Touchstone verdicts, 33 specs, refusals stay refusals | **PASS** | `tests/all_class_golden_spec.lua:52-67` pins all 9 classes / 33 profiles (passes); `Modules/Touchstone/ChestAdvisor/Verdict.lua:24, 528-529, 656` keeps unknown words, procs, Use:/equip lines, set bonuses, and `WeaponSkill` refused. |
+| 2 | No live-stat arithmetic in combat | **PASS** | `ChestAdvisor.lua` screens totals via `issecretvalue`; `pkg.InCombat` gates live readers; pack-owned models screen every stat/power read before comparison/arithmetic. (See **N-02** for the combat-secret side effect on Calm UI nameplate caster tinting, which is fail-closed with no secret arithmetic.) |
+| 3 | Manual context; Tank posture Balanced veto; spec auto-follow + override | **PASS** | No `IsInInstance`/`GetZoneText` context inference anywhere in models or Touchstone (`IsInInstance` appears only in `BuffAlerts.lua:345` quiet-in-city check and `CalmUI/Probe.lua:50`). `Modules/Models/Threat.lua:3750` sets `DEFAULT_POSTURE = "balanced"`; `Modules/Models/BestSet.lua:1879-1888` and `Threat.lua:3838-3853` veto survival gains on any decisive threat loss under Balanced. |
+| 4 | Weapons incl. slot 18; healer wand dominance; weapon verdicts name deciding term | **PASS** | `ChestAdvisor.lua:653-656` maps `INVTYPE_RANGED`/`RANGEDRIGHT`/`THROWN`/`RELIC` → slot 18; `Verdict.lua:656, 3463-3465` remaps wand DPS to `WandDps`; `tests/touchstone_healer_wand_dominance_spec.lua` passes. |
+| 5 | Spirit: measured slope for healers only, MP5 reopen, >0.01 drift replace + chat announce, Bloom once | **PASS** | `Modules/Models/SpiritCal.lua:15` (`DRIFT_TOLERANCE = 0.01`), `:598-617` (MP5 change clears record, invalidates, announces in chat), `:632-641` (replaces on `> DRIFT_TOLERANCE` and announces). `Modules/Models/Healer.lua:78-82, 106` prices Resto Druid `bloomPerSpirit = 1.0` once per fight. Absence of user calibration prompt is deliberate per contract. |
+| 6 | Best in Bags: bags only, downside gate, posture after search, busy/defer, 6-row cap + tail, worn enchants floor | **PASS** | Bank bags excluded unconditionally (`BestSet.lua:100, 3486-3495`); downside-gated whole-set perturbation (`BestSet.lua:1869-1873, 2945-3025`); busy flag + `C_Timer.After(0)` defer + latch-proof `state.busy = false` (`BestSetView.lua:545, 564-580`); `MAX_SWAP_ROWS = 6` + `moreLabel` (`BestSetView.lua:36, 439`). |
+| 7 | Auction House verdicts: default AH frame only, verdict only, UNKNOWN not stored | **PASS** `[vendored — patch-lane]` | `ChestAdvisor.lua:9065-9067` checks `AuctionHouseFrame` only; `:9095` stores row only when `row.verdict ~= "UNKNOWN"`; `:9119-9120` clears rows on `OnHide`; no price logic in path. |
+| 8 | Gear Radar: real `judge()` margins, not a weight table | **PASS** | `StatFocus.lua` probes via live `model.judge`; V31-01 is fixed at `Window/GearRadarTab.lua:189-191`, appending `" (class order)"` directly on the visible strip whenever `res.source == "order"`. |
+| 9 | Off-spec line directly under main verdict with margin; no trade-off line | **PASS** | `Modules/OffSpec/Core.lua:425-427` emits only on `UPGRADE` (deliberate silence on trade-off); `:588-600` inserts after the last `__touchstoneVerdict`-marked line inside the item's own tooltip line list. |
+| 10 | Equip buttons: out of combat, upgrade-only, blocked = visible reason | **PASS** | `Modules/Touchstone/UpgradesTab.lua:435-445` (`equipBlockReason`) restricts to `UPGRADE`, blocks bank (`"In your bank"`), combat (`"In combat"`), missing slot/bag with visible `equipNote`; `BestSetView.lua:96-114, 176-184, 340-343` mirrors the disabled reason in combat. |
+| 11 | Quest rewards: mark only, never choose/accept/claim | **PASS** | `Modules/QuestRewards/Core.lua:1-29` renders badges only; `AcceptQuest`/`GetQuestReward`/`ChooseReward` = **0 hits** in pack code. |
+| 12 | Forager: remembers spots per material/zone, nearest Lookup, no map routes | **PASS** | `Modules/Forager/Core.lua:26` (`MAX_SPOTS = 12`), `:308-360` (`RecordFind`), `:558-575` (`NearestFind`); no `MapOverlay` / route drawing (PR #374 park stands). |
+| 13 | OnTheGrind: verified against its own header/Options contract | **PASS** | `Modules/OnTheGrind/Core.lua:1-34` declares v1 as integer-copper farming ledger with pluggable price sources, `CHAT_MSG_LOOT` + opt-in `TRADE_SKILL_ITEM_CRAFTED_RESULT`, `issecretvalue` screening, and `OnTheGrindDB` session history; `DEFAULTS`, `FormatMoney`, `StringToMoney`, `History()`, and `Window.lua` options sub-panel (`Window.lua:400-500`) match the declared contract. (Kill tracking / gold alerts are explicitly declared Phase 2.) |
+| 14 | Calm UI: opt-in OFF, neutral `#F2D10D`, caster `#3898FF`, tracker fade in combat, BuffAlerts fail-closed + last-cast blessing | **FAIL (4 findings: N-01, N-02, N-03, N-06)** | Master default is `false` (`Core.lua:235`); palette tokens `#F2D10D`/`#3898FF` match; `UnitHasAnyAura` (`BuffAlerts.lua:494-527`) fails closed on combat/secret; `RecordCast` (`BuffAlerts.lua:466-474`) persists last-cast blessing. **Contradictions:** Rogue bag-poison lookup calls absent `GetItemInfo` (**N-01**); V31-03's combat-secret fallback wipes caster blue (`#3898FF`) as soon as combat begins (**N-02**); `ObjectiveTracker.lua` is a static hide toggle, not a combat fade (**N-03**); disabling BuffAlerts in combat lets stale pills reappear after combat (**N-06**). |
+| 15 | Defaults (Touchstone/Forager/OnTheGrind ON, CalmUI OFF) + Options control for every setting, no slash-only features | **PASS** (carried note R-14) | `Core.lua:231-235` matches defaults; Pack Settings (`Options.lua`) + CalmUITab + OTG Options cover persistent settings; `/up role` is the accepted exception. (OnTheGrind still lacks an Open button on its Pack Settings row — carried **R-14**, though reachable via ForagerTab's checkbox.) |
+| 16 | Vendoring: generated tree, patch-lane, `COPY 4 / PATCH 12` | **PASS** | `COPY=4/4 PATCH=12/12` verified against `tools/touchstone-patches/pin.txt` (`ref 20419a0`); all vendored findings tagged `[vendored — patch-lane]`. |
+| 17 | Error discipline: dev builds do not swallow errors; no latching guards | **FAIL (2 findings: N-04, N-08)** | `ErrorHandler.lua:459-473`, `BestSetView.lua:213-219, 545`, `BuffAlerts.lua:1209-1217`, `OffSpec/Core.lua:377-450`, `Hearth/Core.lua:540-560`, `GearRadar/Core.lua:625-656` are latch-proof. **Violations:** `Nameplates.lua:518-528` has a live `C_Timer.After` latch identical to V31-05 (**N-04**); `CalmUI/Core.lua` and `BestSetView.lua` swallow caught errors without calling `pkg.ReportCaughtError` on dev builds (**N-08**). |
+| 18 | Retribution spell channel on all pair types, CotL `0.60` + 0/5 band leg, breakdown names spell term, BestSet fence retired, L51 cloak reference pair | **PASS with 1 finding (N-07)** | `Physical.lua:82, 178-203, 262-271, 1153-1175, 1285-1302, 1378-1396` implements SoR (`0.09825`/swing, speed-independent), JoR (`0.42`, 10s), Holy Strike (`0.19`, declared 1/12s & base 93 at L60), CotL (`0.60` + `0/5` band leg on Int moves), and `breakdown.terms.spell` (`PhysicalAuthority.lua:572`). `BestSet.lua:769-774` retires the armour SP fence. `tests/physical_ret_spell_spec.lua` passes 79/79 including the L51 Deep Woodlands Cloak pair (`UPGRADE`, `+0.617%`, `terms.spell == margin`). **Defect:** `drivingTerm` (`Physical.lua:1404-1417`) still labels all `baseDps` moves `"attack power"`, misstating pure spell/Int swaps as `"driven by attack power"` (**N-07**). |
+
+### New Findings — Section 1
+
+- **N-01 · medium · `MightiePack/Modules/CalmUI/BuffAlerts.lua:671-718` — `findBagPoison()` uses legacy `GetItemInfo` (absent on Forever 16001) and never checks `C_Item.GetItemInfo`, breaking Rogue poison alerts on live 16001.**
+  detail: Line 674 reads `local gii = rawget(_G, "GetItemInfo")` and never probes `C_Item.GetItemInfo` (nor parses the name from `info.hyperlink`). On Forever 16001, `GetItemInfo` is absent (verified in Client Verification), and Blizzard's `C_Container.GetContainerItemInfo` struct returns `{ iconFileID, stackCount, hyperlink, itemID, ... }` without an `itemName` field. Consequently `info.itemName` is `nil`, the `gii` fallback is `nil`, `isPoisonName(nil)` is always `false`, and `findBagPoison()` silently returns `false` on live clients — so `ROGUE_POISON_MH` / `ROGUE_POISON_OH` alerts never appear unless Forever's `GetContainerItemInfo` adds a non-standard `itemName` key (**UNVERIFIED** in live client whether 16001 adds `info.itemName`, but source-provable that `C_Item.GetItemInfo` is missing here while every other pack module — `Forager`, `GearRadar`, `OnTheGrind`, `Sources`, `XpOverlay`, `BestSet` — uses `C_Item.GetItemInfo` first). Fix: resolve via `C_Item.GetItemInfo` first (falling back to `info.hyperlink:match("%[(.-)%]")` and legacy `GetItemInfo`).
+
+- **N-02 · medium · `MightiePack/Modules/CalmUI/Nameplates.lua:126-138` — V31-03's secret-`UnitPowerMax` fallback (`isCaster = false`) strips caster mana-blue (`#3898FF`) and the `MANA` badge the instant combat starts.**
+  detail: On Forever 16001, `UnitPowerMax` is non-secret out of combat and **secret in combat** (even on open-world trash). Out of combat, `ClassifyUnit` sees `pType == 0` and non-secret `pMax > 0`, painting the plate `plateCaster` (`#3898FF`) and showing `MANA`. The moment the mob is pulled, `UNIT_FLAGS` / `UNIT_HEALTH` / `UNIT_POWER_UPDATE` re-runs `NP.ApplyUnitFrame` → `NP.ClassifyUnit`, where `UnitPowerMax(unit, 0)` is now secret; line 130 fails `not isSecret(pMax)` and line 136 sets `state.isCaster = false`, flipping the live caster plate back to muted terracotta (`plateNormal`) and hiding `chrome._manaTag` (`:471`) right when the player needs caster identification most. Fix: cache the last non-secret `isCaster` boolean per nameplate/unit inside the private `CHROME[uf]` table (cleared on `NAME_PLATE_UNIT_REMOVED` / `hideChrome` / non-enemy recycle) and fall back to the cached value when `UnitPowerMax` is secret (defaulting to `false` only if never seen non-secret).
+
+- **N-03 · medium · `MightiePack/Modules/CalmUI/ObjectiveTracker.lua:54-103` + `MightiePack/Modules/CalmUI/Core.lua:25, 35` — Contract 14 ambiguity/divergence: Objective Tracker is a static hide toggle (default OFF), not a combat fade-out.**
+  detail: Contract 14 in the audit spec states: *"The objective tracker fades out in combat."* By contrast, the Calm UI design spec (`docs/superpowers/specs/2026-12-21-mightiepack-calm-ui-design.md:33, 151-153`) and `CalmUI/Core.lua:25, 35` (`"Hide Objective Tracker"`, default `false`) define a static always-hidden toggle, and `ObjectiveTracker.lua:70-103` hides the tracker both in and out of combat when toggled ON (using `SetAlpha(0)` inside the combat `Show` hook at `:56-58` to prevent Blizzard re-showing it mid-combat) and does nothing at all in combat when OFF. Verified against the design spec reading, `ObjectiveTracker.lua` matches its own spec; verified against Contract 14's literal reading ("fades out in combat"), it does not. Owner decision needed: either update Contract 14 to say "opt-in Hide Objective Tracker (combat-safe alpha-0)", or add a "Fade in combat only" mode listening to `PLAYER_REGEN_DISABLED` / `PLAYER_REGEN_ENABLED`.
+
+- **N-04 · medium · `MightiePack/Modules/CalmUI/Nameplates.lua:517-528` — Latching guard on `NP._deferredUnits[unit]` if `C_Timer.After` throws.**
+  detail: `NP._deferredUnits[unit] = true` is assigned at `:519` before `pcall(ct.After, 0, ...)` at `:520`, and the `pcall` return value is discarded. If `ct.After` errors, the callback never runs, `NP._deferredUnits[unit]` remains `true` for the rest of the session, and every future next-frame repaint for that recycled nameplate slot (`"nameplate1"`, `"nameplate2"`, …) is skipped permanently. This is the exact latch class named in Contract 17 and fixed in `BuffAlerts.lua:1209-1217` (V31-05). Fix: capture `local ok = pcall(...)` and set `if not ok then NP._deferredUnits[unit] = nil end`.
+
+- **N-06 · low · `MightiePack/Modules/CalmUI/BuffAlerts.lua:1317-1329` — Disabling BuffAlerts in combat allows stale pills to reappear when combat ends.**
+  detail: When `BA.Disable()` runs during combat, it sets `BA._enabled = false`, unregisters all events from `BA._evFrame` (`:1320`), cancels `BA._ticker` (`:1323`), and skips `call(BA._bar, "Hide")` because `inCombat()` is true (`:1326`). Because `BA._combatGate` is driven by `RegisterStateDriver(gate, "visibility", "[combat] hide; show")` (`:1106`), leaving combat causes Blizzard's state driver to show `BA._combatGate` while `BA._bar` is still shown — popping the stale buff pills back onto screen while BuffAlerts is disabled. Fix: when `Disable()` sees `inCombat()`, set a pending-hide flag and leave `PLAYER_REGEN_ENABLED` registered on `BA._evFrame` so the bar hides (and unregisters) as soon as combat ends.
+
+- **N-07 · low · `MightiePack/Modules/Models/Physical.lua:1404-1417` — `drivingTerm()` reports `"attack power"` on pure Spell Power / Intellect swaps for Retribution and Enhancement.**
+  detail: `drivingTerm(cp, ep)` maps the entire `cp.baseDps / ep.baseDps` ratio to the string `"attack power"`, without checking `cp.terms` (`melee` vs `seal + judgement + holystrike + spell`). On pure spell-power or Intellect moves — including Contract 18's L51 Deep Woodlands Cloak reference pair (+7 SP, 0 AP) and Ret +40 SP weapon swaps — `j.driving` is `"attack power"`, `j.reason` reads `"driven by attack power"`, and `TooltipPhrasing.DrivingPhrase(driving)` renders `"the attack power it adds"`, even though `breakdown.terms.melee == 0` and `breakdown.terms.spell` accounts for 100% of the margin. `Modules/Models/TooltipPhrasing.lua:71` already defines `["spell power"] = "the spell power it adds"`. Fix: split `baseDps` inside `drivingTerm` using `cp.terms` / `ep.terms` (label `"spell power"` when `|spell delta| > |melee delta|`).
+
+- **N-08 · low · `MightiePack/Modules/CalmUI/Core.lua:116, 129, 134, 145, 155` + `MightiePack/Modules/Window/BestSetView.lua:538-543` — Dev-build error swallowing in Calm UI lifecycle and Best-in-Bags search.**
+  detail: Contract 17 requires dev builds not to swallow errors. The rest of the pack consistently routes caught `pcall` failures through `pkg.ReportCaughtError(site, err)` (`Core.lua`, `Window.lua`, `OffSpec`, `StatFocus`, `GearRadar`, `Hearth`, `LootRoll`, `XpOverlay`, `TouchstoneTab`). Both `CalmUI/Core.lua` (`RegisterSub`, `SetSubEnabled`, `EnableAll`, `DisableAll` bare `pcall(impl.Enable/Disable)`) and `BestSetView.lua:538-543` (`local ok, res = pcall(fn, opts or {})`) discard `err` silently even when `pkg.IsDevBuild()` is true. Fix: call `pkg.ReportCaughtError` on `not ok` at those sites.
+
+**PROGRESS — sections done: 1 · next: 2 · commit: 606f52a8698a9be37f3e46d9d3ad847ca0ec7477**
+
+---
+
+## 2. Current UI & Asset Inventory
+
+**Rule 7 check:** **AceGUI is absent** (0 hits). The pack is intentionally library-free (only an optional `LibStub` probe for `LibSharedMedia-3.0` in `CalmUI/Fonts.lua:99-101`).
+**Shipping file count:** **66** `.lua` files (**48** pack-owned, **18** vendored under `MightiePack/Modules/Touchstone/` — patch-lane only).
+
+### Surfaces & Windows
+
+| Surface | File | Key Elements |
+|---|---|---|
+| Main pack window (`960×640`, `DIALOG` chrome, `BACKGROUND` fill, `UISpecialFrames` ESC) | `Window.lua` | 200 px sidebar (`HEARTH` / `TOUCHSTONE` / `FORAGER` / `INTERFACE`), crest + plaque, `UIPanelCloseButton`, 3 content hosts, footer (`Report a bug` + `Pack Settings`) |
+| Home | `Window/HearthTab.lua` | `PlayerModel` 3D portrait, XP + turn-in bar (`T.Bar`), 4 stat tiles, professions (2 primary `T.Bar`s + secondary chips), 3 co-pilot suggestion rows + `+N MORE` |
+| Gear Radar | `Window/GearRadarTab.lua` | 4 clickable filter tiles, Stat Focus strip (`focusPre`/`focusSeek`/`focusHelp` + `(class order)` suffix), `T.ScrollList` of 17+ slot cards, per-card `Farm <Material>` button |
+| Forager Lookup | `Window/ForagerTab.lua` | 80-row material `T.ScrollList`, answer panel `T.ScrollList`, clickable zone rows, `On the Grind` `T.Checkbox`, `Show on map` pin button |
+| Touchstone host seam | `Window/TouchstoneTab.lua` | Centralized page switching (`Upgrades`, `Log`, `Settings`, `Home`, `Radar`), `StatForge` entry rerouting |
+| Best-in-Bags overlay | `Modules/Window/BestSetView.lua` | `Find best set` button (`Busy`/`Combat` gated), full-panel overlay, `MAX_SWAP_ROWS = 6` + `+N more upgrades` tail, per-row `Equip` button, gain/ignored/enchant notes |
+| Calm UI tab | `Window/CalmUITab.lua` | Master status + `Enable Calm UI` button, 7 `T.Checkbox` sub-toggles (migrated in PR #406 / V31-07), `Reset Bar` button, 3-slot Font/Size/Outline controls |
+| Pack Settings | `Options.lua` | Module rows (`T.Checkbox`), `Gear for` `T.Dropdown`, 3 feature checkboxes (`XpOverlay`, `LootRoll`, `QuestRewards`), `Off-spec` `T.Dropdown`, Feedback buttons, version footer |
+| Bug / Idea copy popup | `BugReport.lua` | `520×460` copyable dialog (`T.EditBox`, `T.Button` Close, legacy fallbacks) |
+| On the Grind floating window | `Modules/OnTheGrind/Window.lua` | `340 px` resizable floating frame, collapsed strip, Detail/Summary view, Options sub-panel (2 `T.Dropdown`s, 2 `T.Checkbox`es) |
+| Calm UI live overlays | `Modules/CalmUI/{BuffAlerts,Chat,Fonts,Nameplates,ObjectiveTracker,TargetDots,Tooltips}.lua` | `SecureHandlerStateTemplate` combat gate + 6 `SecureActionButtonTemplate` buff pills; nameplate hollow borders, cast kick-glow, `MANA`/`!` badges; walnut chat & tooltip chrome; enlarged target DoTs |
+| In-world overlays | `Modules/{XpOverlay,LootRoll,QuestRewards,OffSpec,Forager}/Core.lua` | XP bar turn-in overlay; loot-roll badges; quest-reward badges; tooltip off-spec line; profession reagent lookup button |
+| Vendored Touchstone `[patch-lane]` | `Modules/Touchstone/*` | Upgrades list + Equip buttons + verdict filter tiles, Log list, Settings (with Blizzard `Slider`), Diagnostics (`UIPanelScrollFrameTemplate`), minimap button, upgrade toast |
+
+### Pack-Owned Construct Inventory (`Modules/Touchstone/` excluded)
+
+- **Widget kit (`Theme.lua`):** Publishes **41** `T.*` functions (`Brand, Dim, R, Ledger, Craft, SetFont, FontPath, HeadingFont, ArtLoads, ArtFile, ArtApply, ArtFlat, ArtReport, NewFrame, TextShadow, ClassColor, Label, Text, FillBackdrop, Fill, Panel, Rule, Swatch, AssetPath, Corners, BandFill, Diamond, MediaPath, Tile, FiligreeCorners, IconFrame, Button, PageHeader, Checkbox, Bar, EditBox, Dropdown, Tooltip, HideTooltip, ScrollList`).
+- **Frame / widget counts (call sites in pack-owned Lua):**
+  - `T.NewFrame`: **28** · Raw `CreateFrame(`: **5** (`BugReport.lua:366, 545, 612` fallbacks, `Options.lua:184` fallback, `BestSetView.lua:76` fallback) — plus `pcall(CreateFrame, ...)` in CalmUI/LootRoll/QuestRewards/Core/ErrorHandler.
+  - `T.Button`: **27** · `T.Checkbox`: **16** · `T.Dropdown`: **9** · `T.EditBox`: **4** · `T.ScrollList`: **9** · `T.Bar`: **6** · `T.PageHeader`: **6** · `T.Panel`/`Fill`/`FillBackdrop`: **28** · `T.Label`/`T.Text`: **65** · `T.Tooltip`: **9**.
+  - `CreateTexture`: **71** · `CreateFontString`: **13** · `PlayerModel`: **1** (`HearthTab.lua:86`).
+  - `StatusBar`: **0** created by pack (25 method hits on Blizzard's `healthBar`/`castBar`/`GameTooltipStatusBar`/`MainStatusTrackingBarContainer`).
+  - `Slider`: **0** in pack (**69** hits in vendored `OptionsTab.lua`).
+  - `CreateAnimationGroup` / `CreateMaskTexture`: **0** in pack (**3** anim groups, **2** masks in vendored Touchstone).
+  - Secure templates: **2** (`SecureHandlerStateTemplate` gate + `SecureActionButtonTemplate` pills in `CalmUI/BuffAlerts.lua:983, 1100`); `RegisterStateDriver`: **1** (`BuffAlerts.lua:1106`).
+  - `HookScript`: **18** · `hooksecurefunc`: **9** · `OnUpdate` sites: **5** pack files (`HearthTab` drag, `GearRadar`/`Hearth` debounce fallbacks, `XpOverlay` gated, `OnTheGrind/Window` while shown).
+- **Declared assets (`MightiePack.toc:9`, 30 total, all present):** 13 ChestAdvisor `.tga` textures, 8 pack `Media/*.tga` textures (`crest`, `hearth-scene`, `wood-tile`, `leather-tile`, `filigree-corner`, `plaque-bg`, `nav-sep`, `bar-fill`), 5 bundled `.ttf` fonts (`EBGaramond-SemiBold`, `Nunito-Bold`, `ComicNeue-Bold`, `Fredoka-SemiBold`, `Quicksand-Bold`) + 4 OFL license files (`OFL.txt` for EB Garamond is also on disk under `Fonts/`).
+
+### Missing Widgets in the Pack Kit (`Theme.lua`)
+
+- **Carried, re-verified still absent (all low):**
+  - **R-01** — No `T.Slider` or numeric stepper (`CreateFrame("Slider")` = 0 in pack; `CalmUITab.lua:262-273` hand-builds `-` / `+` buttons around a raw label).
+  - **R-02** — `T.ScrollList` (`Theme.lua:1880+`) thumb/track are paint-only `T.Swatch` textures with no drag/click handlers (mouse-wheel only).
+  - **R-03** — No `T.TabStrip` widget (sidebar nav hand-built in `Window.lua`).
+  - **R-04** — No general context-menu / right-click popup widget (`RightButton` in pack is only `RegisterForDrag("RightButton")` in `BuffAlerts.lua`).
+  - **R-05** — No toast/banner helper in `Theme.lua` (only vendored upgrade toast exists).
+  - **R-06** — No sortable column header primitive.
+  - **R-07** — `T.Tooltip` supports plain `title + body` only; no hyperlink / shift-click / `HandleModifiedItemClick` helper (`HandleModifiedItemClick` = 0, `ChatEdit_InsertLink` = 0 in pack).
+
+### New Finding — Section 2
+
+- **N-09 · low · `MightiePack/Window/CalmUITab.lua:22-40, 121-123, 130-132, 164-286` — Calm UI tab bypasses `T.Button` with a hand-rolled `makeButton`, leaves dead V31-07 `_mark` code, has no in-tab Disable button, and hard-codes off-grid layout literals.**
+  detail: While V31-07 migrated CalmUITab's 7 checkboxes onto `T.Checkbox`, all 14 buttons on the page (`Enable Calm UI`, `Reset Bar`, and the 3 × 4 Font/Size/Outline controls) still build through a local `makeButton()` (`:22-40`) using `T.NewFrame("Button")` + `T.Swatch` — giving them no border and no hover/pushed/disabled states, visually splitting them from `T.Button` everywhere else. In addition: `:130-132` retains dead `if cb._mark then call(cb._mark, "SetText", ...)` from the pre-V31-07 raw CheckButton; `:121-123` hides `Enable Calm UI` once enabled without providing a Disable toggle in the tab; and `:164-286` uses raw off-grid offsets (`18, 20, 26, 28, 34, 175, 312, 340, 368, 398`). Fix: replace `makeButton` with `T.Button`, delete the dead `cb._mark` branch, toggle the header button between `"Enable Calm UI"` and `"Disable Calm UI"`, and route spacings through `T.space`.
+
+**PROGRESS — sections done: 1, 2 · next: 6 · commit: 606f52a8698a9be37f3e46d9d3ad847ca0ec7477**
+
+---
+
+## 6. Combat & Performance Risks
+
+### New Findings
+
+- **N-05 · medium · `MightiePack/Modules/CalmUI/Nameplates.lua:540-585` — Unthrottled `UNIT_HEALTH` and `UNIT_POWER_UPDATE` event storm runs two full nameplate repaint passes (including `SetFont`) on every damage/mana tick.**
+  detail: `NP._eventFrame` registers `UNIT_HEALTH` (`:543`) and `UNIT_POWER_UPDATE` (`:548`) for all units, filtering to `^nameplate` at `:571`. However, `NP.ClassifyUnit(unit)` (`:86-164`) **never reads current health or current power** (it checks faction/combat/reaction/`UnitPowerType`/`UnitPowerMax`/classification/threat). In a 10-mob dungeon AoE pull, `UNIT_HEALTH` fires dozens of times per second; every event calls `refreshUnitNextFrame(unit)` (`:509-529`), which immediately executes `NP.ApplyPlate` (7–10 `pcall`s, fresh `state` + `{r,g,b}` table allocations, `SetStatusBarColor`, 4-edge `SetBorderColor`, `updateCastHighlight`, and `applyFontsIfEnabled` invoking `SetFont` on up to 7 FontStrings) AND schedules a `C_Timer.After(0)` that runs the entire `NP.ApplyPlate` pass a **second** time on the next frame. Fix: drop `UNIT_HEALTH` and `UNIT_POWER_UPDATE` entirely (keep `UNIT_DISPLAYPOWER` if power-type changes matter), and move `applyFontsIfEnabled` to plate-creation / `NAME_PLATE_UNIT_ADDED` + `C.Fonts` refresh callback instead of every threat/cast event.
+
+- **N-04 · medium · `MightiePack/Modules/CalmUI/Nameplates.lua:517-528` — `NP._deferredUnits[unit]` timer latch (detailed in §1).**
+- **N-02 · medium · `MightiePack/Modules/CalmUI/Nameplates.lua:126-138` — Combat-secret `UnitPowerMax` drops caster blue / `MANA` tag in combat (detailed in §1).**
+- **N-06 · low · `MightiePack/Modules/CalmUI/BuffAlerts.lua:1317-1329` — In-combat `Disable()` leaves bar shown under state driver (detailed in §1).**
+
+- **N-10 · low · `MightiePack/Modules/CalmUI/Chat.lua:89, 97, 140` + `MightiePack/Modules/CalmUI/Tooltips.lua:80, 119` — Custom keys written directly onto Blizzard global frames (`GameTooltip`, `ItemRefTooltip`, `ShoppingTooltip1/2`, `GameTooltipStatusBar`, `ChatFrame1..N`, `ChatFrame1..NTab`).**
+  detail: `Nameplates.lua:6-7, 24-26` explicitly stores all chrome references in private weak-keyed tables (`CHROME`, `CHROME_BY_HB`, `HOOKED_HB`) to eliminate 16001 table-taint risk on Blizzard frames. `Tooltips.lua` (`_calmSkin`, `_calmBarSkin`) and `Chat.lua` (`_calmSkin`, `_calmTabBg`, `_calmTabEdge`) write custom fields directly onto Blizzard's global frame tables instead. Lower risk than `CompactUnitFrame` (no secure unit-frame table iteration), so graded low; moving them into module-local weak-keyed tables (`setmetatable({}, { __mode = "k" })`) makes Calm UI's zero-taint hygiene uniform across all sub-modules.
+
+### Carried, Re-Verified Still Open
+
+- **R-31 · medium `[vendored — patch-lane]` · `Modules/Touchstone/ChestAdvisor/ChestAdvisor.lua:10608+`** — `ChestAdvisor.scan()` remains a synchronous multi-hundred-call bag walk (debounced, not frame-budgeted).
+- **R-30 · low · `Modules/OnTheGrind/Window.lua:661-671, 775`** — 2 Hz `OnUpdate` runs `W.Refresh()` with no dirty flag while the window is shown (idle cost is zero when hidden).
+- **R-32 · low (UNVERIFIED) · `Modules/XpOverlay/Core.lua:534, 543`** — `questID` passed as 2nd arg to `GetQuestLogChoiceInfo`/`GetQuestLogRewardInfo`; needs live 16001 probe.
+- **R-33 · low (UNVERIFIED) · `Modules/Forager/Core.lua:696-700, 827-845`** — Child button + `_fgButton` attached to Blizzard's pooled Professions reagent slots; needs live monitoring.
+
+### Clean Bills Verified at `606f52a8`
+
+- **Zero combat-log use:** `COMBAT_LOG_EVENT` = **0 hits** across pack and vendored trees.
+- **Zero addon comms:** `SendAddonMessage` = **0**, `C_ChatInfo` = **0** (compliant with Forever's instance comms ban).
+- **Zero absent APIs called unsafely:** `GetMouseFocus`, `GetTalentInfo`, `GetSpecialization` = **0** live calls (only Diagnostic/Probe tables); `GetNumTalentTabs` in `SpiritCal.lua:193` is a guarded legacy fallback behind `C_ClassTalents` (`:160-191`); `GetItemInfo` is guarded behind `C_Item.GetItemInfo` everywhere *except* `BuffAlerts.lua:674` (**N-01**).
+- **Secure frames properly gated:** `BuffAlerts.lua:1100-1108` uses `RegisterStateDriver(gate, "visibility", "[combat] hide; show")` and `BA.Enable()` (`:1293`) now gates `ensureFrames()` on `not inCombat()` (V31-04 verified fixed). `BA.scheduleRefresh` (`:1210-1217`) now clears `BA._pending` on `pcall` failure (V31-05 verified fixed).
+- **BestSetView stack-overflow fix holds (PR #405):** `setButtonEnabled` (`BestSetView.lua:96-114`) is transition-only, `updateCombatWidgets` (`:213-219`) runs under a `pcall`-safe `paintingWidgets` reentrancy guard, and `state.busy` clears unconditionally at `:545`.
+- **Bounded `OnUpdate` scripts:** 0 `OnUpdate` in Calm UI; `HearthTab` drag installs on mouse-down and clears on mouse-up/hide (`:94-126`); `XpOverlay` installs only when enabled (`:1112-1120`); `GearRadar`/`Hearth` debounce fallbacks self-clear (`GearRadar/Core.lua:641`, `Hearth/Core.lua:555`).
+
+**PROGRESS — sections done: 1, 2, 6 · next: 3 · commit: 606f52a8698a9be37f3e46d9d3ad847ca0ec7477**
+
+---
+
+## 3. Visual & Layout Gaps
+
+**Clean bill first:** A full-tree regex scan for literal RGB triples, `#RRGGBB` strings, `|cAARRGGBB` colour codes, and inline `SetTextColor`/`SetColorTexture`/`SetBackdropColor`/`AddLine` colour triples across all 47 non-`Theme.lua` pack-owned Lua files returned **0 hits**. The `tests/theme_tokens_spec.lua` tree-enumerating guard (`A2a`) holds cleanly, and V31-06's vendored fractional font fallbacks (`LogTab.lua:34-36`, `UpgradesTab.lua:61-69`) are now integers (`15 / 12 / 10`).
+
+### New Findings
+
+- **N-09 · low · `MightiePack/Window/CalmUITab.lua:22-40, 164-286`** — Local `makeButton` lacks borders/hover/pushed states and splits visual language from `T.Button`; 18+ off-grid pixel literals (`18, 20, 26, 28, 34, 175, 312, 340, 368, 398`). (Detailed in §2.)
+- **N-11 · low · `tests/theme_tokens_spec.lua:285-289` — Literal-guard coverage detector misses `pcall(CreateFrame, ...)` / `pcall(f.CreateFontString, ...)` call forms.**
+  detail: `FRAME_OR_COLOUR` matches literal substrings `"CreateFrame("` and `"CreateFontString("`. Files that create frames/fontstrings exclusively via `pcall(CreateFrame, ...)` (such as `Modules/LootRoll/Core.lua` and `Modules/QuestRewards/Core.lua`) are silently skipped by `A2a`'s `WINDOW_FILES` enforcement. Both files are clean today (verified by our regex scan), so this is a latent guard blind spot rather than an active leak. Fix: add `"CreateFrame"` and `"CreateFontString"` (without the trailing `(`) or `"pcall(CreateFrame"` to `FRAME_OR_COLOUR` and add `LootRoll/Core.lua` and `QuestRewards/Core.lua` to `WINDOW_FILES`.
+
+### Carried, Re-Verified Still Open at `606f52a8`
+
+- **Hark-A-10 / R-16 · medium · `Theme.lua:49, 265, 321` (+ `Modules/Touchstone/Constants.lua:62` `[vendored — patch-lane]`)** — Three competing primary-text creams remain: brand `text #EAE5DA (0.918, 0.898, 0.855)`, ledger `text #EDE3CB (0.929, 0.890, 0.796)`, `hearthCream #F8E7BF (0.973, 0.906, 0.749)`.
+- **Hark-A-07 / R-15 · medium · `Theme.lua:590`** — `T.art.frameBorder.primary` is still legacy `131072` (`UI-DialogBox-Border`, with `137057` as backup). Documented as intentional in `Theme.lua:586-589`; owner aesthetic call, not a code bug.
+- **Bruce-V1 / Hark-A-16 / Hark-A-28 · improvement-tier · `Theme.lua:448-449`, `Window.lua:80-81`** — Pack window remains fixed at `960×640` with no pack-level scale control while the hosted Touchstone body retains its own `StatForgeDB.ui.scale`.
+- **Hark-A-13 · low (UNVERIFIED in game) · `Window.lua:726`** — Crest anchored `TOPLEFT -22, 18`, outside the clamped frame rect.
+- **Hark-A-14 · low · `Window.lua:752` vs `:902`** — `"MightiePack"` drawn twice (~100 px apart: plaque + sidebar header).
+- **Hark-A-17 / R-20 · low · `Window/GearRadarTab.lua:458, 552-573`** — Slot cards have hover paint + tooltip but no `OnClick` (dead click target unless paired with context menu / link).
+- **Hark-A-19 / R-21 · low · `Options.lua:196-802`** — Pack Settings has no `T.ScrollList`; fits today, but the bottom-anchored footer will collide once 2 more rows are added.
+- **Qwen-V14 / R-22 · low (UNVERIFIED in game) · `Window/ForagerTab.lua:357-370`** — Both `C.Corners` and `T.FiligreeCorners` still applied to both Forager panels.
+- **Qwen-V15 / R-23 · low (UNVERIFIED in game) · `Window/GearRadarTab.lua:397-405`** — `focusSeek` still has no width clamp (now slightly longer when `" (class order)"` is appended by V31-01), which could crowd `focusHelp` on narrow/long spec names.
+- **Hark-A-12 / Qwen-V2 · low · `HearthTab.lua`, `GearRadarTab.lua`, `OnTheGrind/Window.lua`, `CalmUITab.lua`** — File-local geometry constants remain outside `T.size` and unguarded by specs.
+- **Bruce-V7 / R-27 · low · `Window.lua:479, 570, 1542`** — Strata re-asserted across multiple sites (`BACKGROUND`, `MEDIUM`, `DIALOG`).
+- **R-08 · low · `Theme.lua:505, 509, 804, 808`** — Documented V1 ledger tokens (`inset.panel`, `verdictGutter`, `rowRule`, `list.{gutter,mark,nameGapX,rule}`) remain unread outside `Theme.lua`.
+- **R-14 · low · `Options.lua`, `Window.lua`** — No Open control for On the Grind in Pack Settings or sidebar.
+- **R-25 · low `[vendored — patch-lane]` · `Modules/Touchstone/UpgradesTab.lua`, `LogTab.lua`** — Vendored lists remain wheel-only with no painted scroll cue.
+
+**PROGRESS — sections done: 1, 2, 6, 3 · next: 4 · commit: 606f52a8698a9be37f3e46d9d3ad847ca0ec7477**
+
+---
+
+## 4. Visual Overhaul Plan
+
+**Verdict: EVOLVE — keep the warm walnut-and-gold craft kit and token architecture; close the remaining drift.**
+
+**Why from the evidence (not taste):** Zero literal colours exist outside `Theme.lua` across 47 pack-owned files; Calm UI extends the exact same `woodDeep` (`#1B140E`) + `gold` (`#DAB05D`) + `goldDim` (`#7A6233`) language out to tooltips, chat, and buff pills; and the kit's widgets (`T.Button`, `T.Checkbox`, `T.Dropdown`, `T.ScrollList`, `T.PageHeader`) already cover 95% of surfaces. Replacing the visual system would churn 48 files to solve five localized drift items.
+
+All styling changes below route strictly through `MightiePack/Theme.lua` tokens — zero per-file literals:
+
+| # | Change | Closes | Exact Tokens / WoW Textures / RGBA / Spacing |
+|---|---|---|---|
+| 1 | Migrate `CalmUITab.lua` buttons onto `T.Button`, drop dead `cb._mark`, add Disable toggle, align to `T.space` grid | **N-09** | `T.Button(host, label, { font = "small", height = T.space.lg })`; margins `T.space.md` (`16`), row step `T.space.lg + T.space.xs` (`28`), control gaps `T.space.sm` (`8`). Zero new colours. |
+| 2 | Unify primary body cream from 3 values to 2 explicit roles | **Hark-A-10 / R-16** | Set `T.fallback.text` (`Theme.lua:49`) to ledger parchment `#EDE3CB` (`0.929, 0.890, 0.796, 1.0`) matching `Theme.lua:265`; reserve `hearthCream` `#F8E7BF` (`0.973, 0.906, 0.749, 1.0`) exclusively for headings, active nav, and crimson-button labels. Mirror in vendored `Constants.lua:62` via patch-lane. |
+| 3 | Optional border primary swap (owner sign-off required to override `Theme.lua:586` rationale) | **Hark-A-07 / R-15** | `T.art.frameBorder` (`Theme.lua:590`): swap `primary = 137057` (`Interface\Tooltips\UI-Tooltip-Border`), `backup = 131072` (`Interface\DialogFrame\UI-DialogBox-Border`), `edge = 16` — matching `cardBorder`. Keep `Modules/Touchstone/ChestAdvisor/panel-edge.tga` as non-resolving fallback. |
+| 4 | Pack window scale control (`0.80–1.20`) + pin hosted Touchstone scale | **Bruce-V1 / Hark-A-28 / R-01** | Add `T.Slider` to `Theme.lua` (track `T.Craft("barCavity", 1)`, fill `T.Craft("goldDim", 1)`, thumb `T.Craft("gold", 1)`, 8 px track height); add `T.size.windowScaleMin = 0.8`, `windowScaleMax = 1.2`, `windowScaleStep = 0.05`; apply `SetScale` on `MightiePackWindow` and lock hosted `StatForgeDB.ui.scale` to `1.0` when hosted. |
+| 5 | Wrap Pack Settings body in `T.ScrollList` | **Hark-A-19 / R-21** | Host `Options.lua` content inside `T.ScrollList` with `T.space.md` (`16`) top/side padding and bottom clearance `T.space.xl + T.space.sm` (`40`) above the pinned version footer. |
+| 6 | Clamp crest inside window rect & draw brand name once | **Hark-A-13 / Hark-A-14** | Anchor crest `TOPLEFT`, `T.space.sm` (`8`), `-T.space.sm` (`-8`) inside `MightiePackWindow`; keep `"MightiePack"` on the top plaque and replace the duplicate sidebar title with `"COMPANION"` in `navGroupText` (`small`). |
+| 7 | Close `theme_tokens_spec.lua` `pcall(CreateFrame, ...)` detector gap | **N-11** | Add `"CreateFrame"` / `"CreateFontString"` to `FRAME_OR_COLOUR` (`tests/theme_tokens_spec.lua:285-289`) and include `Modules/LootRoll/Core.lua` and `Modules/QuestRewards/Core.lua` in `WINDOW_FILES`. |
+
+**Unchanged foundation (kept as-is):**
+- **Textures (by FileID / pack Media only):** `WHITE8X8` flat fills via `T.Swatch`/`T.Panel`; Blizzard FileIDs `137057` (tooltip border), `131072` (dialog border fallback), `136430` (medallion ring); pack `Media/*.tga` via `T.MediaPath` (`wood-tile`, `leather-tile`, `filigree-corner`, `plaque-bg`, `nav-sep`, `crest`, `hearth-scene`, `bar-fill`).
+- **Typography:** `EBGaramond-SemiBold.ttf` (`T.HeadingFont`) for window/page headings; Blizzard `GameFont*` (or Calm UI's opt-in `Nunito-Bold.ttf` / `ComicNeue` / `Fredoka` / `Quicksand`) for body/small/hint.
+- **Grid:** `T.space` 8 px rhythm (`hair 1, xs 4, sm 8, md 16, lg 24, xl 32`).
+
+**PROGRESS — sections done: 1, 2, 6, 3, 4 · next: 5 · commit: 606f52a8698a9be37f3e46d9d3ad847ca0ec7477**
+
+---
+
+## 5. Blind-Spot Feature Ideation (Features You Haven't Thought Of)
+
+### Already Shipped or Already Logged (Not Pitched Back)
+
+- **Shipped (excluded):** Touchstone verdicts (33 specs, full weapons incl. slot 18, healer wand dominance, Retribution spell channel + CotL, Enhancement Int/spell, Careful Aim, Priest live model corrections, Fury ladder correction); Best in Bags (busy/defer, 6-row cap, worn-enchant floor); AH verdicts (verdict-only); SpiritCal + Resto Druid Bloom; off-spec tooltip line with margin; Equip buttons; Quest Rewards & Loot Roll badges; XP Overlay; Gear Radar + Stat Focus; Forager spots/Lookup/Show-on-map; On the Grind (live repricing, quality filter, craft toggle, history store); Calm UI (7 subs + 3-slot fonts + LSM probe + BuffAlerts); bug/idea copy popups; `/mp texcheck`.
+- **Carried open in `docs/AUDIT_FINDINGS.md` (excluded from "new"):** Forager search (Bruce-F-B), keybinding (Bruce-F-D), right-click menus + shift-click linking (Hark-N-02), toast sound (Bruce-F-E), durability warning (Hark-N-03), XP/hour + time-to-level (Hark-N-05), Forager item tooltips (Hark-N-06), pack launcher/minimap (Hark-N-01), window scale slider (Bruce-V1), per-spec settings memory (Qwen-F-G), sortable columns (Bruce-F-C), Forager favourites/recents (Bruce-F-G), auto-hide in combat (Bruce-F-A), GearRadar/Hearth/Sources toggles (Bruce-F-F), OTG history viewer (P1), Best-in-Bags Equip-all (P2), OTG copy summary (P8), OTG Open control (R-14), What's New notes (P12), Enchant/gem what-if (V31-F1), Per-spec gear sets (V31-F2), Verdict digest (V31-F3), OTG auto-pause on death (V31-F4), Copy verdict as text (V31-F5).
+
+### 6 New High-Value Absent Features (Verified Absent at `606f52a8`)
+
+1. **"Safe to Vendor / Disenchant" Bag Clearance Guard (at Merchants & in Upgrades).**
+   - *Absence verified:* `MERCHANT_SHOW|safeToSell|disenchant|junkSell|UseContainerItem` = **0 hits** in pack-owned Lua.
+   - *Player friction solved:* After a dungeon or quest loop, players stare at 15 green/blue drops in their bags wondering *"Is this an off-spec upgrade? Is it part of a Best-in-Bags swap combo? Or can I safely vendor/DE it?"* Touchstone + OffSpec + BestSet already have all three answers. A non-destructive badge/filter ("Safe to vendor — not main, off-spec, or Best-in-Bags") — never auto-selling without an explicit player action — eliminates post-run bag anxiety and accidental vendoring of combo pieces.
+
+2. **Stat-Cap Proximity Gauges (Hit / Expertise / Defense Crit-Immunity / DW White Crit Cap) on Home & Gear Radar.**
+   - *Absence verified:* `capBar|capProgress|hitCapBar|critImmuneBar|toRaidCap` = **0 hits** in pack-owned Lua; `HearthTab.lua` renders `T.Bar` only for XP and professions.
+   - *Player friction solved:* Touchstone's models already know your exact live Hit %, Expertise %, Defense vs `440` crit immunity, and Dual-Wield white crit ceiling (`Physical.lua:1228`, `Tank.lua`), yet the player never sees how close they are to a breakpoint. Compact `T.Bar` gauges (`Hit 6.2% / 8.0% — 1.8% to raid cap`, `Defense 425 / 440 — 15 short of crit-immune`) turn abstract "Seek: Hit" text into an instant shopping target.
+
+3. **Best-in-Bags User Slot-Lock / Pin ("Keep this item equipped").**
+   - *Absence verified:* `BestSet.lua:1934, 2037` already carries an internal `lockedSlots` table for unjudgeable items, but `BestSetView.lua` has **0** lock/pin UI controls and `BestSet.SearchLive(opts)` (`BestSet.lua:3398-3570`) accepts no `userLockedSlots` option (`lockSlot|pinSlot|excludedItems` = **0 hits**).
+   - *Player friction solved:* Players routinely want to keep a specific piece on (Carrot on a Stick, an on-use trinket, a 2-piece set bonus, a fire-resist ring, or a weapon they are leveling skill on) while optimizing the other 17 slots. Exposing a one-click padlock toggle per slot on the Best-in-Bags view wires directly into `BestSet.lua`'s existing `lockedSlots` plumbing and solves the #1 real-world reason players ignore Best-in-Bags proposals.
+
+4. **Calm UI Missing Buff Alerts — Consumable, Food & Temporary Weapon Oil/Stone Reminders (Opt-In Sub-Check).**
+   - *Absence verified:* `Well Fed|Sharpening Stone|Weightstone|Wizard Oil|Mana Oil|Elixir|Flask` = **0 hits** in pack-owned Lua.
+   - *Player friction solved:* `BuffAlerts.lua` catches class buffs, Rogue poisons, and Shaman imbues, but dungeons and raids also hinge on Well Fed, Wizard/Mana Oil, Sharpening/Weightstones, and Elixirs/Flasks. Adding an opt-in, bag-gated consumable check (only alerts inside instances when the player actually carries the consumable in bags, using `C_Item.GetItemInfo` — never nagging when bags are empty) turns BuffAlerts into a complete pre-pull readiness strip.
+
+5. **Direct Candidate-vs-Candidate Comparison ("Pin & Compare Any Two Items").**
+   - *Absence verified:* `comparePair|compareTwo|pinCompare|vsLink` = **0 hits** in pack-owned Lua; every judge path compares candidate vs currently equipped slot only.
+   - *Player friction solved:* At the Auction House, crafting table, or multi-choice quest screen, players constantly face *"Both Item A and Item B are Upgrades over my worn belt — which of the two is better?"* Allowing a player to pin any hovered item link as the temporary baseline and hover a second item to run the exact `Verdict`/authority comparator directly between A and B removes mental subtraction across two separate tooltips.
+
+6. **Drop Wishlist Integrated with `Sources` + `GearRadar`.**
+   - *Absence verified:* `wishlist|wishList|watchItem|pinnedDrop|targetDrop` = **0 hits** in pack-owned Lua.
+   - *Player friction solved:* `Modules/Sources/Core.lua` already tracks where items drop and `GearRadar` flags your weakest slots, yet there is no way to star a specific upgrade target ("track Hand of Justice in BRD") and surface it on Home when entering that dungeon/zone or highlight it in `LootRoll` when it drops.
+
+**PROGRESS — sections done: 1, 2, 6, 3, 4, 5 · next: 7 · commit: 606f52a8698a9be37f3e46d9d3ad847ca0ec7477**
+
+---
+
+## 7. Prioritized Roadmap & What to Skip
+
+### Fixes — Critical
+
+None. (**0 criticals** at `606f52a8`; core verdict, combat-secret, and Best-in-Bags paths are sound.)
+
+### Fixes — Medium (Quick Wins first)
+
+| Order | ID | Item | Effort |
+|---|---|---|---|
+| 1 | **N-04** | Fix `NP._deferredUnits[unit]` `C_Timer.After` latch in `Nameplates.lua:517-528` (Contract 17) | quick win (2 lines) |
+| 2 | **N-01** | Use `C_Item.GetItemInfo` (+ `info.hyperlink` fallback) in `BuffAlerts.lua:671-718` so Rogue poisons detect on 16001 | quick win (10 lines) |
+| 3 | **N-05** | Remove `UNIT_HEALTH` / `UNIT_POWER_UPDATE` from `Nameplates.lua:543, 548` and stop running `SetFont` on every combat event | quick win (15 lines) |
+| 4 | **N-02** | Cache non-secret `isCaster` per plate in `CHROME[uf]` so caster blue (`#3898FF`) and `MANA` survive combat start on 16001 | small |
+| 5 | **N-03** | Resolve Objective Tracker Contract 14 divergence (either align contract wording to static hide or add combat-only fade option) | owner ruling + small |
+| 6 | **Hark-A-10 / R-16** | Carried: unify 3 primary text creams → 2 roles (`#EDE3CB` body, `#F8E7BF` headings/active; patch-lane half for `Constants.lua`) | quick win |
+| 7 | **Hark-A-07 / R-15** | Carried: swap `frameBorder.primary` → `137057` (only if owner overrules `Theme.lua:586` rationale) | quick win (1 token) |
+| 8 | **R-31** | Carried `[vendored — patch-lane]`: frame-budget `ChestAdvisor.scan()` | medium (vendor) |
+
+### Fixes — Low (Quick Wins first)
+
+| Order | ID | Item | Effort |
+|---|---|---|---|
+| 9 | **N-07** | Split `baseDps` into melee vs spell inside `Physical.lua:1404-1417` `drivingTerm()` so pure spell/Int Ret & Enhancement swaps say `"spell power"` | quick win (10 lines) |
+| 10 | **N-06** | Defer `BA._bar:Hide()` to `PLAYER_REGEN_ENABLED` when `BuffAlerts.Disable()` is called in combat | quick win (8 lines) |
+| 11 | **N-08** | Route caught `pcall` errors in `CalmUI/Core.lua` and `BestSetView.lua:538-543` to `pkg.ReportCaughtError` | quick win (6 lines) |
+| 12 | **N-11** | Harden `tests/theme_tokens_spec.lua:285-289` `FRAME_OR_COLOUR` to catch `pcall(CreateFrame, ...)` and add `LootRoll`/`QuestRewards` | quick win |
+| 13 | **N-10** | Move `Chat.lua` / `Tooltips.lua` `_calmSkin` flags into module-local weak-keyed tables (match `Nameplates.lua` taint hygiene) | small |
+| 14 | **N-09** | Migrate `CalmUITab.lua` buttons to `T.Button`, delete dead `cb._mark`, add Disable button, align to `T.space` | small |
+| 15 | **Hark-A-13/14/17/19, Qwen-V14/V15, R-08, R-14, R-25, R-30, R-32, R-33** | Carried lows (crest clamp, duplicate brand, GearRadar dead card, Options scroll, Forager double corners, `focusSeek` clamp, dead tokens, OTG Open button, OTG dirty flag, vendored scroll cue, live probes) | mixed |
+
+### Improvements — Ranked by Player Gain (Quick Wins first within tier)
+
+| Order | ID | Improvement |
+|---|---|---|
+| 1 | **NEW-1** | Best-in-Bags user slot-lock / pin (`lockedSlots` already exists in `BestSet.lua` — huge friction relief, small build) |
+| 2 | **NEW-2** | "Safe to Vendor / Disenchant" bag clearance indicator (not main, off-spec, or Best-in-Bags) |
+| 3 | **NEW-3** | Stat-cap proximity `T.Bar` gauges (Hit / Expertise / Defense crit-immunity / DW crit cap) on Home & Gear Radar |
+| 4 | **NEW-4** | Direct Candidate-vs-Candidate comparison ("Pin & compare two items" at AH / quests / crafting) |
+| 5 | **CARRIED** | Enchant/gem what-if (V31-F1) · Per-spec gear sets (V31-F2) · Forager search/filter (Bruce-F-B) · Window toggle keybinding (Bruce-F-D) · Pack launcher / minimap button (Hark-N-01) |
+| 6 | **NEW-5** | Calm UI BuffAlerts opt-in bag-gated Consumable / Food / Oil / Stone reminder inside instances |
+| 7 | **NEW-6** | Drop Wishlist over `Sources` + `GearRadar` (pin target drops, highlight on `LootRoll`) |
+| 8 | **CARRIED** | Right-click menus + shift-click linking (Hark-N-02) · OTG history viewer (P1) · Best-in-Bags Equip-all (P2) · Verdict digest (V31-F3) · OTG auto-pause on death (V31-F4) · Copy verdict as text (V31-F5) · Durability warning (Hark-N-03) · Window scale slider + `T.Slider` (Bruce-V1) · XP/hour (Hark-N-05) · Forager item tooltips (Hark-N-06) · Auto-hide in combat (Bruce-F-A) |
+
+### What to Skip
+
+- **Full visual reskin or new UI framework:** The craft palette + `Theme.lua` token guard hold at 0 leaks across 47 files; replacing them would be pure churn.
+- **Direct edits under `MightiePack/Modules/Touchstone/`:** Always go through `tools/touchstone-patches/` (`COPY 4 / PATCH 12`).
+- **Third-party libraries (`AceGUI`, `LibStub`, `LibDBIcon`):** The library-free footprint is a major stability win on Forever 16001.
+- **Auto-selling / auto-choosing quest rewards / auto-rolling loot:** Violates Contracts 10–11 and player trust; always mark, never act without a click.
+- **Price-aware AH verdicts:** Contract 7 is verdict-only by design.
+- **Re-litigating parked or ruled items:** Forager map routes (PR #374), SpiritCal prompt gating, Rogue/Priest/Fury baseline rulings, SS cast-cadence divisor (already in flight on `ss-cast-cadence-divisor`), and trinket utility-line refusals (working as designed per Contract 1).
+- **Custom draggable scrollbars (`R-02`) or `T.Slider` (`R-01`) in isolation:** Only build `T.Slider` if window-scale (`Bruce-V1`) is picked; wheel + painted thumb is already sufficient for short lists.
+- **Per-frame `OnUpdate` animations or nameplate health-bar polling:** Keep Calm UI 100% event-driven and zero-`OnUpdate`.
+
+### Approval Pick-List (approve by ID)
+
+- **N-04** — Fix `Nameplates.lua` `_deferredUnits` `C_Timer.After` latch (medium fix, quick win)
+- **N-01** — Fix `BuffAlerts.lua` `findBagPoison()` to use `C_Item.GetItemInfo` on 16001 (medium fix, quick win)
+- **N-05** — Drop `UNIT_HEALTH`/`UNIT_POWER_UPDATE` storm + per-tick `SetFont` in `Nameplates.lua` (medium fix, quick win)
+- **N-02** — Cache non-secret `isCaster` per plate so caster blue survives combat start (medium fix, small)
+- **N-03** — Objective Tracker Contract 14 alignment vs combat-only fade option (medium, owner ruling)
+- **N-07** — `Physical.lua` `drivingTerm()` reports `"spell power"` on pure spell/Int Ret & Enh swaps (low fix, quick win)
+- **N-06** — Defer `BuffAlerts` `BA._bar:Hide()` to `PLAYER_REGEN_ENABLED` when disabled in combat (low fix, quick win)
+- **N-08** — Wire `pkg.ReportCaughtError` into `CalmUI/Core.lua` and `BestSetView.lua` (low fix, quick win)
+- **N-11** — Catch `pcall(CreateFrame, ...)` in `theme_tokens_spec.lua` coverage guard (low fix, quick win)
+- **N-10** — Move `Chat.lua`/`Tooltips.lua` `_calmSkin` onto weak-keyed tables (low fix, small)
+- **N-09** — Migrate `CalmUITab.lua` onto `T.Button`, add Disable button, clean `_mark` & grid offsets (low fix, small)
+- **NEW-1** — Best-in-Bags user slot-lock / pin (improvement, high gain, small)
+- **NEW-2** — "Safe to Vendor / Disenchant" bag clearance indicator (improvement, high gain)
+- **NEW-3** — Stat-cap proximity `T.Bar` gauges on Home & Gear Radar (improvement, high gain)
+- **NEW-4** — Direct Candidate-vs-Candidate two-item compare (improvement, high gain)
+- **NEW-5** — Calm UI BuffAlerts bag-gated Consumable/Oil/Food reminder in instances (improvement)
+- **NEW-6** — Drop Wishlist linking `Sources` + `GearRadar` + `LootRoll` (improvement)
+- **CARRIED-FIXES** — Pick individually from `Hark-A-10/R-16`, `Hark-A-07/R-15`, `Hark-A-13/14/17/19`, `Qwen-V14/V15`, `R-08`, `R-14`, `R-25`, `R-30`, `R-31`, `R-32`, `R-33`
+- **CARRIED-FEATURES** — Pick individually from `V31-F1..F5`, `P1`, `P2`, `P8`, `P12`, `Bruce-F-A..I`, `Hark-N-01..07`, `Qwen-F-G`
+
+**PROGRESS — sections done: 1, 2, 6, 3, 4, 5, 7 · next: 8 · commit: 606f52a8698a9be37f3e46d9d3ad847ca0ec7477**
+
+---
+
+## 8. The Vision — 100x
+
+*(Unconstrained by design — brand-new directions welcome alongside extensions of what exists.)*
+
+1. **The Living Character Digital Twin (Self-Calibrating Mechanics Engine).**
+   - *What the player gets:* An engine that stops relying on hand-maintained spreadsheets or web guides whenever Blizzard hotfixes Forever — because it *calibrates itself from your own character* just like `SpiritCal` already calibrates Spirit regen. Equip a piece with +Spell Power, cast two spells out of combat, and the addon measures the exact tooltip delta (coefficients, talent multipliers, armour curves, spell ranks, crit scaling) and locks them into a personal, version-stamped Forever Truth Table.
+   - *What becomes possible:* Day-zero accuracy on every Forever hotfix or custom class rework before any guide or Wowhead page updates — and an opt-in export button ("Share my verified measurements") that turns the community into a crowdsourced, mathematically verified Forever mechanics database. *(Grows out of `SpiritCal` + `Probe`.)*
+
+2. **Full-Character Upgrade Planner ("Road to Raid-Ready" Graph).**
+   - *What the player gets:* Instead of only reacting to drops in your bags, MightiePack maps the shortest path from your *exact current character* to your next major milestone (e.g., "Crit-immune for Heroics/Raids" or "+12% DPS before Molten Core") across dungeons, quests, reputations, crafted recipes, and the Auction House — ranking every attainable item in the game by **marginal gain per hour of effort**.
+   - *What becomes possible:* Opening your Home tab and seeing: *"Your 3 biggest upgrades right now: (1) Quest 'X' in Plaguelands (+3.4%, 25 min), (2) Craft 'Y' — you already have 60% of mats in bags (+2.1%, 40g), (3) BRD Emperor run (+1.9% + finishes Hit cap)."* Every module in the pack — Touchstone math, Gear Radar, Sources, Forager, OnTheGrind prices — fuses into one coherent progression GPS. *(Grows out of `Touchstone` + `GearRadar` + `Sources` + `Forager` + `OnTheGrind`.)*
+
+3. **Zero-Gold-Wasted Auction House Sniper & Upgrade-Per-Gold Market Lens.**
+   - *What the player gets:* While browsing the default Auction House (or scanning a slot), every listed upgrade is scored not just as `+2.4%`, but as **upgrade gain per gold spent** — alongside a visual "diminishing returns frontier" showing which single 15g cloak beats a 400g epic in raw `% per gold`, plus a one-click shopping list of the cheapest AH + craft upgrades to plug your current stat-cap holes.
+   - *What becomes possible:* Budget-aware gearing: *"You have 120g. Buying these 3 specific AH items right now gives you +8.7% DPS; spending all 120g on that one epic gives +2.9%."* *(Entirely new synthesis — stays strictly opt-in alongside Contract 7's pure verdict line.)*
+
+4. **The "Whole-Account Warband" Quartermaster.**
+   - *What the player gets:* Every character you log into snapshots their worn gear, bank, bags, professions, recipes, and spec models into `MightiePackDB`. Hover a BoE drop on your Paladin and see: *"Not an upgrade for you — **+4.8% Upgrade for your Lv44 Rogue (Shadowstep)**, and your Tailor can craft the matching wrists with mats sitting in your Mage's bank."*
+   - *What becomes possible:* Your entire roster behaves like one intelligent guild bank and crafting co-pilot with zero external websites, zero alt-logging guesswork, and instant mail-to-alt suggestions. *(Entirely new.)*
+
+5. **Interactive "Why?" Proof Inspector & Trade-Off Sandbox.**
+   - *What the player gets:* Shift-clicking any Touchstone verdict opens an interactive visual waterfall showing *exact* bar contributions (`+1.4% AP`, `+0.6% Ret Spell Channel [Seal 0.21 + JoR 0.30 + HS 0.11]`, `-0.8% Crit`, `±0.15% uncertainty band`), with live toggles for buffs, fight length, enchant/gem what-ifs, and target level.
+   - *What becomes possible:* Players stop treating gear addons as black boxes — they actually *learn* why a slower weapon, a Hit breakpoint, or Champion of the Light Intellect beats raw item level, and can test hypothetical gear + enchant combinations before spending 200g on an enchant. *(Grows out of `Physical.lua`'s new `breakdown` + `Verdict` perturbation engine.)*
+
+6. **Dynamic, Context-Aware Calm HUD ("Focus Modes").**
+   - *What the player gets:* Calm UI evolves from static toggles into automatic **environmental moods** — *City/Auction* (full utility, crisp crafting/AH tooltips, zero combat clutter), *Questing/Farming* (OnTheGrind + Forager + XP overlay active, relaxed nameplates), and *Dungeon/Raid Pull* (non-essential panels fade, buff/consumable readiness strip upfront out of combat, high-contrast caster/aggro/interrupt clarity the second the pull starts).
+   - *What becomes possible:* Zero manual toggling between activities — the interface breathes with what you are actually doing in Azeroth. *(Grows out of `CalmUI` + `OnTheGrind` + `Forager`.)*
+
+7. **Procedural Local Raid/Dungeon Post-Mortem & Loot Advisor (Zero Comms, Zero Combat-Log Dependency).**
+   - *What the player gets:* After every dungeon or session, a clean 30-second recap card in Hearth: XP & gold earned, upgrades looted vs missed, mana/spirit efficiency, buff uptime between pulls, and the single highest-leverage gear or prep change before the next run.
+   - *What becomes possible:* A private, zero-drama personal coach that celebrates progress and points out the next lever to pull — completely local, respectful of Forever's 16001 constraints. *(Entirely new.)*
+
+### The Single Most Ambitious Item to Build First — and Why
+
+**Build first: #2 — The Full-Character Upgrade Planner ("Road to Raid-Ready" Graph) paired with #1's Self-Calibrating Truth Layer — starting with #2 as the flagship player experience.**
+
+Why **#2** first: Every competitor in WoW (Pawn, SimulationCraft, BiS lists) is either *blind to your current gear* (static BiS lists that ignore your Hit cap and budget) or *reactive only* (only judges items already in your bags). MightiePack is uniquely positioned because it **already owns every ingredient of the graph under one roof**: exact counterfactual math (`Touchstone` + all 4 authority models + `BestSet`), slot weakness ranking (`GearRadar`), drop locations (`Sources`), gathering spots (`Forager`), and live market pricing (`OnTheGrind/PriceSources`). Unifying them into *"Here are the 3 highest-impact things you can go get right now — quest, craft, AH, or dungeon — computed against your exact live character"* transforms MightiePack from a **tooltip calculator** into an **irreplaceable progression co-pilot** that nothing else in WoW: Forever can touch.
+
+**PROGRESS — sections done: 1, 2, 6, 3, 4, 5, 7, 8 · next: — (complete) · commit: 606f52a8698a9be37f3e46d9d3ad847ca0ec7477**
+
+---
+
+### What Could Not Be Verified From Source (Client / Environment Only)
+
+- **Live 16001 client probes:** Whether Forever 16001 populates a non-standard `info.itemName` field on `C_Container.GetContainerItemInfo` (**N-01**); live visual overlap/clipping on crest/plaque (**Hark-A-13**), Forager double corners (**Qwen-V14**), and `focusSeek` width (**Qwen-V15**); `GetQuestLogChoiceInfo`/`GetQuestLogRewardInfo` 2nd arg (**R-32**); pooled Professions reagent slot button taint (**R-33**); and live `debugprofilestop()` cost of `ChestAdvisor.scan()` (**R-31**).
+- **Local Python-dependent specs:** `sync_touchstone_patch_spec.lua`, `touchstone_gen_postcap_parse_spec.lua`, and `touchstone_pin_checks_spec.lua` could not run under `python3` in this shell (`exit 9009`), though the underlying `COPY 4 / PATCH 12` SHA-256 + reverse-patch check was independently verified via Node.js with 0 errors.
