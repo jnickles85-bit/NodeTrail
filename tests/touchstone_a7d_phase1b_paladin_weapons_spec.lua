@@ -696,11 +696,15 @@ do
     { WeaponDps = 50.0, WeaponSpeed = 3.3, SpellPower = 0 },
     spRet60, totRet60, PHYS_WEP_MODE_2H
   )
+  -- Dec 24, 2026: the ret spell component's band legs are named "Ret spell ..."
+  -- (rank base / SP coefficient; the component now covers Holy Strike too),
+  -- plus the Judgement and Holy Strike cadence legs.
   check(type(jSpSwap) == "table" and jSpSwap.margin > 0.01 and jSpSwap.band > 0
       and type(jSpSwap.bandSource) == "string"
-      and (jSpSwap.bandSource:find("SoR/JoR", 1, true) ~= nil
-        or jSpSwap.bandSource:find("Judgement cadence", 1, true) ~= nil),
-    "4c. Ret +SP weapon swap engages SoR/JoR/Judgement band perturbations (band="
+      and (jSpSwap.bandSource:find("Ret spell", 1, true) ~= nil
+        or jSpSwap.bandSource:find("Judgement cadence", 1, true) ~= nil
+        or jSpSwap.bandSource:find("Holy Strike cadence", 1, true) ~= nil),
+    "4c. Ret +SP weapon swap engages Ret spell / Judgement / Holy Strike band perturbations (band="
     .. tostring(jSpSwap and jSpSwap.band) .. ", bandSource=" .. tostring(jSpSwap and jSpSwap.bandSource) .. ")")
 
   -- Compare L9 (< 10, no JoR) vs L10 (>= 10, Judgement cadence perturbation engages) on +SP weapon
@@ -733,21 +737,25 @@ do
     { Armor = 600, Strength = 20, SpellPower = 0 },
     spRet60, totRet60, "chest"
   )
-  check(armTok == "NOT_UPGRADE" and type(armDet) == "table" and type(armDet.physicalAuthority) == "table",
-    "4d. Ret armour +40 SpellPower evaluated by PhysicalAuthority")
+  -- Dec 24, 2026 (the armour-pair fix): +40 SpellPower on an armour pair is
+  -- now a real physical-DPS gain for Ret — UPGRADE, priced, no longer named
+  -- unmeasured on the verdict line.
+  check(armTok == "UPGRADE" and type(armDet) == "table" and type(armDet.physicalAuthority) == "table",
+    "4d. Ret armour +40 SpellPower is UPGRADE under PhysicalAuthority")
   if type(armDet) == "table" and type(armDet.physicalAuthority) == "table" then
     local foundSpIgnored = false
     for _, w in ipairs(armDet.physicalAuthority.ignored or {}) do
       if w == "SpellPower" then foundSpIgnored = true end
     end
-    check(foundSpIgnored
+    check(not foundSpIgnored
         and type(armClause) == "string"
-        and armClause:find("Spell Power not measured for physical DPS", 1, true) ~= nil,
-      "4d. Ret armour keeps SpellPower unmeasured and names it on the verdict line (clause="
-      .. tostring(armClause) .. ")")
+        and armClause:find("Spell Power not measured", 1, true) == nil
+        and armDet.physicalAuthority.margin > 0.01,
+      "4d. Ret armour prices SpellPower (not named unmeasured; margin="
+      .. tostring(armDet.physicalAuthority.margin) .. ", clause=" .. tostring(armClause) .. ")")
   end
-  eq(P.wordClass("SpellPower", P.profileFor(spRet60), PHYS_ARMOUR_MODE), "unmeasured",
-    "4d. P.wordClass SpellPower == unmeasured in Ret armour mode")
+  eq(P.wordClass("SpellPower", P.profileFor(spRet60), PHYS_ARMOUR_MODE), "priced",
+    "4d. P.wordClass SpellPower == priced in Ret armour mode")
   eq(P.wordClass("SpellPower", P.profileFor(spRet60), PHYS_WEP_MODE_2H), "priced",
     "4d. P.wordClass SpellPower == priced in Ret modeledWeapon mode")
 
@@ -952,8 +960,15 @@ do
   check(resRet.lockedSlots[16] == nil and resRet.lockedSlots[17] == nil
       and resRet.lockedSlots[18] == "weapon_locked",
     "5c. Ret Paladin BestSet unlocks slots 16 & 17 (cross-config) and locks slot 18")
-  check(resRet.status == "proposal" and #resRet.swaps == 1 and resRet.swaps[1].id == 20203,
-    "5c. Ret Paladin BestSet picks +SP 2H (20203) and does NOT swap equal-Str +60 SP chest (20204)")
+  -- Dec 24, 2026: with the Ret spell component priced on armour pairs, the
+  -- equal-Str/Sta +60 SP chest is a real gain too — BestSet proposes BOTH the
+  -- +SP 2H (20203) and the +60 SP chest (20204).
+  local retSwapIds = {}
+  for _, sw in ipairs(resRet.swaps or {}) do retSwapIds[sw.id] = true end
+  check(resRet.status == "proposal" and #resRet.swaps == 2
+      and retSwapIds[20203] == true and retSwapIds[20204] == true,
+    "5c. Ret Paladin BestSet picks +SP 2H (20203) AND the +60 SP chest (20204) (got "
+    .. tostring(#resRet.swaps) .. " swaps)")
 
   -- Also test chest +10 Strength +60 SpellPower vs +10 Strength alone to confirm armour SpellPower
   -- never leaks into netDelta (identical eval.margin, SpellPower reported as ignored).
@@ -981,10 +996,14 @@ do
   for _, w in ipairs(resRetArmLeak.ignored or {}) do
     if w == "SpellPower" then armHasSP = true end
   end
+  -- Dec 24, 2026: the old "armour SpellPower is ignored in BestSet" fence is
+  -- retired with the model change — the +60 SP chest now scores HIGHER than
+  -- the Str-only chest and SpellPower is not in the ignored list.
   check(resRetArmOnly.status == "proposal" and resRetArmLeak.status == "proposal"
-      and near(resRetArmLeak.eval.margin, resRetArmOnly.eval.margin, 1e-9)
-      and armHasSP,
-    "5c. Ret Paladin armour SpellPower does NOT leak into BestSet netDelta (margin matches +Str-only, SpellPower ignored)")
+      and resRetArmLeak.eval.margin > resRetArmOnly.eval.margin
+      and not armHasSP,
+    "5c. Ret Paladin armour SpellPower counts in BestSet netDelta (leak margin "
+      .. tostring(resRetArmLeak.eval.margin) .. " vs Str-only " .. tostring(resRetArmOnly.eval.margin) .. ")")
 
   -- 5d. Non-monotonic WeaponSpeed Pareto guard in BestSet (Prot Paladin + Ret Paladin)
   -- Prot Paladin: fast 1.9s vs slow 2.8s equal-DPS 1H regardless of bag order -> always picks faster 1.9s

@@ -74,8 +74,12 @@ local profArms = P.SPEC_PROFILES.WARRIOR.arms
 check(profEnh.apPerInt == 1.0, "A1. enhancement carries apPerInt = 1.0 (3/3 Mental Dexterity)")
 check(profEnh.spPerInt == 0.30, "A2. enhancement carries spPerInt = 0.30 (2/2 Mental Quickness)")
 check(profEnh.spellK == 0.10, "A3. enhancement carries spellK = 0.10 (declared low-end sketch K)")
-check(profRet.apPerInt == nil and profRet.spellK == nil,
-  "A4. ret carries neither (Champion of the Light is Int->spell damage, not AP; no Physical spellK)")
+-- Dec 24, 2026 (the Ret spell channel): ret carries spPerInt 0.60 (5/5
+-- Champion of the Light, Int -> spell damage) and retSpell = true (its own
+-- SoR + JoR + Holy Strike component), but still no apPerInt and no spellK.
+check(profRet.apPerInt == nil and profRet.spellK == nil
+    and profRet.spPerInt == 0.60 and profRet.retSpell == true,
+  "A4. ret carries spPerInt 0.60 + retSpell (Champion of the Light is Int->spell damage, not AP)")
 check(profArms.apPerInt == nil and profArms.spellK == nil, "A5. arms carries neither")
 check(profMM.spellK == nil, "A6. marksmanship carries no spellK (Careful Aim is AP-only)")
 
@@ -89,7 +93,12 @@ check(P.wordClass("FirePower", profEnh, UNMEAS) == "unmeasured", "B5. FirePower 
 check(P.wordClass("FrostPower", profEnh, UNMEAS) == "unmeasured", "B6. FrostPower stays unmeasured-named")
 check(P.wordClass("SpellPower", profArms, UNMEAS) == "unmeasured", "B7. SpellPower stays unmeasured for arms")
 check(P.wordClass("SpellPower", profMM, UNMEAS) == "unmeasured", "B8. SpellPower stays unmeasured for marksmanship")
-check(P.wordClass("Intellect", profRet, UNMEAS) == "unmeasured", "B9. Intellect stays unmeasured for ret")
+-- Dec 24, 2026: ret's Intellect is priced through Champion of the Light
+-- (spPerInt 0.60), the same word rule enhancement's Mental Quickness uses.
+check(P.wordClass("Intellect", profRet, UNMEAS) == "priced",
+  "B9. Intellect is priced for ret via Champion of the Light")
+check(P.wordClass("Intellect", profArms, UNMEAS) == "unmeasured",
+  "B9. Intellect stays unmeasured for arms")
 
 -- ── C. enhSpellBase tiers ───────────────────────────────────────────────
 local function esb(lvl)
@@ -161,10 +170,16 @@ end
 do
   local th = enhTotals(100)
   local RET = { class = "PALADIN", weightsKey = "ret", context = "dungeon", level = 60 }
-  local okR, resR, _, causeR = pcall(P.judge, { Intellect = 30 }, {}, RET, th)
-  check(okR and resR == nil and causeR == "moves_unpriced",
-    "G1. ret still refuses an Intellect-only pair on the 4-arg path (got "
-    .. tostring(okR and causeR) .. ")")
+  -- Dec 24, 2026: ret judges an Intellect-only pair on the 4-arg path too
+  -- (Champion of the Light); an unpriced word (Spirit) still refuses.
+  local okR, resR = pcall(P.judge, { Intellect = 30 }, {}, RET, th)
+  check(okR and resR ~= nil,
+    "G1. ret judges an Intellect-only pair on the 4-arg path (got "
+    .. tostring(okR and resR) .. ")")
+  local okS, resS, _, causeS = pcall(P.judge, { Spirit = 10 }, {}, RET, th)
+  check(okS and resS == nil and causeS == "moves_unpriced",
+    "G1. ret still refuses an unpriced word (Spirit) on the 4-arg path (got "
+    .. tostring(okS and causeS) .. ")")
   local okP, resP, _, causeP = pcall(P.judge, { SpellPower = 30 }, {}, ENH, th)
   check(okP and resP ~= nil,
     "G2. enhancement judges a SpellPower-only pair even on the 4-arg path (got "
