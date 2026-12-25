@@ -3227,6 +3227,83 @@ function Verdict.setBlockCarveOut(candLines, wornLines)
 	return { name = info.name, size = info.size }
 end
 
+-- ── Worn-side completeness: named-not-priced families (Dec 25 2026) ─────
+-- ChestAdvisor._totals judges a worn slot complete by statTable's note:
+-- any note other than a single-word "Equip:X" proc token makes the read
+-- gearComplete=false. That gate is right for a genuinely unplaced stat
+-- line, but it also fails two families the parser has already classified
+-- as named-not-priced in substance (see the ruling at the gate in
+-- ChestAdvisor.lua):
+--   (1) set-block chrome — the "<name> (n/m)" header and "(k) Set:"
+--       tier lines behind it. A worn set piece's header carries digits
+--       and matches no clause, and tier lines are suppressive BY DESIGN
+--       (AC-E8) in pair verdicts — but for the worn read the block is
+--       chrome around the item's own stats, which read fine.
+--   (2) proc/effect "Equip:" sentences — "Equip: Spells and attacks
+--       deal 2 Shadow damage. Deals 4 times as much damage to Murlocs."
+--       The parser prices every "Equip:" sentence it understands; one
+--       that reaches the gate unplaced carries no priced-stat
+--       assignment.
+-- This helper answers ONLY the completeness question for the note a
+-- worn read already produced. It is called from _totals alone:
+-- parseSide and evaluate are untouched, so pair verdicts do not move
+-- (a worn set piece still refuses a pair — Phase 2). Fail-closed
+-- throughout: a note that is not one of the item's own lines, a
+-- malformed or ambiguous set block, a tier line with no header, or an
+-- "Equip:" sentence that prices a stat ("by N", "up to N", "+N ...",
+-- "Restores N ...") all answer false.
+function Verdict.wornNoteIsNamedNotPriced(lines, note)
+	if type(lines) ~= "table" or type(note) ~= "string" then return false end
+	local noteKey = deColour_(note):lower():gsub("^%s+", ""):gsub("%s+$", "")
+	if noteKey == "" then return false end
+	-- The note must be one of the item's own lines (statTable's unknown
+	-- channel hands back the raw line; the proc channel hands back the
+	-- "Equip:<word>" token, handled first).
+	if note:match("^Equip:%a+$") then return true end
+	local noteIdx = nil
+	for i, line in ipairs(lines) do
+		if type(line) == "string"
+			and deColour_(line):lower():gsub("^%s+", ""):gsub("%s+$", "") == noteKey then
+			noteIdx = i
+			break
+		end
+	end
+	if noteIdx == nil then return false end
+	-- Family (2): an "Equip:" sentence with no priced-stat assignment.
+	if noteKey:match("^equip%s*:") then
+		local body = noteKey:match("^equip%s*:%s*(.-)%s*%.?$") or ""
+		if body == "" or not body:match("[%a]") then return false end
+		if body:match("^%+%s*%d") then return false end
+		if body:match("^%d+%.?%d*%s+%a") and not body:match("^%d+%%") then
+			return false end
+		if body:match("^restores%s+%d") then return false end
+		if body:match("^increased%s+%a") then return false end
+		if body:match("%sby%s+%d") then return false end
+		if body:match("%sup%s+to%s+%d") then return false end
+		return true
+	end
+	-- Family (1): set-block chrome. Exactly one well-formed header in
+	-- the whole line list; the note must be the header itself, a tier
+	-- line behind it, or a piece-name line between the header and the
+	-- first tier line.
+	local headerIdx, headerCount = nil, 0
+	for i, line in ipairs(lines) do
+		if setHeaderInfo(line) ~= nil then
+			headerCount = headerCount + 1
+			headerIdx = headerIdx or i
+		end
+	end
+	if headerCount ~= 1 or headerIdx == nil then return false end
+	if noteIdx == headerIdx then return true end
+	if noteIdx < headerIdx then return false end
+	local firstTier = nil
+	for i = headerIdx + 1, #lines do
+		if setTierLine(lines[i]) then firstTier = i; break end
+	end
+	if firstTier ~= nil and noteIdx < firstTier then return true end
+	return setTierLine(lines[noteIdx]) == true
+end
+
 local parseSide = function(lines, side, apiWords, carveOut)
 	local stats, procWord, unknown, ignored, foreign = {}, nil, nil, {}, {}
 	if type(lines) ~= "table" then return stats, procWord, unknown, ignored, foreign end
