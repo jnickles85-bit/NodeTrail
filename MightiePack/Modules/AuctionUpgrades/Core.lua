@@ -853,7 +853,7 @@ function AU.EvaluateItemLink(link, itemID, equipLoc, ctx)
   if type(ctx) ~= "table" or type(ctx.spec) ~= "table" then return nil end
   if safeIsSecret(link) or type(link) ~= "string" or link == "" then return nil end
 
-  local id = nil
+  local id
   if itemID ~= nil then
     if safeIsSecret(itemID) or not num(itemID) or itemID <= 0 then return nil end
     id = itemID
