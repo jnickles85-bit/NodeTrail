@@ -130,10 +130,10 @@ end
 
 local function setButtonLabel(btn, text)
   if type(btn) ~= "table" then return end
-  call(btn, "SetText", text)
-  if type(btn._label) == "table" and type(btn.SetFontString) ~= "function" then
+  if type(btn._label) == "table" then
     call(btn._label, "SetText", text)
   end
+  call(btn, "SetText", text)
 end
 
 local gearForDD
@@ -190,14 +190,29 @@ local function makeButton(parent, text, opts)
   return btn
 end
 
+-- Scrollable body (fixes Hark-A-19 overflow): wraps the stacked settings
+-- sections inside T.ScrollList while keeping the footer pinned at the foot of
+-- `panel`. Falls back cleanly to `panel` if T.ScrollList is unavailable.
+local scrollList = (type(T.ScrollList) == "function")
+  and T.ScrollList(panel, { step = T.space.lg }) or nil
+local content = (type(scrollList) == "table"
+  and ((type(scrollList.child) == "table" and scrollList.child)
+    or (type(scrollList.content) == "table" and scrollList.content)))
+  or panel
+if type(scrollList) == "table" and type(scrollList.frame) == "table" then
+  call(scrollList.frame, "SetPoint", "TOPLEFT", panel, "TOPLEFT", 0, 0)
+  call(scrollList.frame, "SetPoint", "BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, T.space.xl)
+end
+pkg.optionsScrollList = scrollList
+
 -- The panel is hosted by the window's settings tab (SetAllPoints) and by the
--- Settings canvas; both give it its size, so the furniture anchors to the panel
--- rather than to a fixed width.
-local subtitle = label(panel, "hint", "textMuted",
+-- Settings canvas; both give it its size, so the furniture anchors to the
+-- scrollable content host rather than to a fixed width.
+local subtitle = label(content, "hint", "textMuted",
   "Touchstone is the pack's product. Turn a module on or off here.")
 if type(subtitle) == "table" then
-  call(subtitle, "SetPoint", "TOPLEFT", panel, "TOPLEFT", 0, 0)
-  call(subtitle, "SetPoint", "RIGHT", panel, "RIGHT", 0, 0)
+  call(subtitle, "SetPoint", "TOPLEFT", content, "TOPLEFT", 0, 0)
+  call(subtitle, "SetPoint", "TOPRIGHT", content, "TOPRIGHT", 0, 0)
   call(subtitle, "SetJustifyH", "LEFT")
 end
 
@@ -216,25 +231,31 @@ local stateWords = {}
 --- Lay the card out for the rows it has right now. Called from the build, so a
 --- module turned on/off (which adds or removes the "Gear for" sub-row) resizes
 --- the card instead of leaving a hole.
+local moduleCardH = 0
 local function layoutModuleCard()
-  if type(moduleCard) ~= "table" then return end
+  if type(moduleCard) ~= "table" then
+    moduleCardH = 0
+    return 0
+  end
   local defs = moduleList()
   local subRows = touchstoneOn() and 1 or 0
   local pad = T.space.md
   local headingH = T.size.rowPitch
   local height = pad + headingH + (#defs + subRows) * T.size.rowPitch + pad
+  moduleCardH = height
   call(moduleCard, "SetHeight", height)
   if type(moduleHeading) == "table" then
     call(moduleHeading, "SetPoint", "TOPLEFT", moduleCard, "TOPLEFT", pad, -pad)
   end
+  return height
 end
 
 local function buildModuleCard()
   if type(moduleCard) ~= "table" then
-    moduleCard = C.Panel(panel, { bg = "panelBg", edge = "hairline" })
+    moduleCard = C.Panel(content, { bg = "panelBg", edge = "hairline" })
     if type(moduleCard) ~= "table" then return end
     call(moduleCard, "SetPoint", "TOPLEFT", subtitle, "BOTTOMLEFT", 0, -T.space.md)
-    call(moduleCard, "SetPoint", "TOPRIGHT", panel, "TOPRIGHT", 0, 0)
+    call(moduleCard, "SetPoint", "TOPRIGHT", subtitle, "BOTTOMRIGHT", 0, -T.space.md)
     moduleHeading = label(moduleCard, "small", "textDim", "MODULES")
   end
   call(moduleCard, "Show")
@@ -515,18 +536,20 @@ pkg.RefreshOffSpecUI = refreshOffSpecButton
 
 local function buildXpSection()
   if type(xpHeading) ~= "table" then
-    xpHeading = label(panel, "small", "textDim", "FEATURES")
+    xpHeading = label(content, "small", "textDim", "FEATURES")
     if type(xpHeading) == "table" then
       call(xpHeading, "SetPoint", "TOPLEFT", moduleCard or subtitle, "BOTTOMLEFT", 0, -T.size.sectionGap)
+      call(xpHeading, "SetPoint", "TOPRIGHT", moduleCard or subtitle, "BOTTOMRIGHT", 0, -T.size.sectionGap)
+      call(xpHeading, "SetJustifyH", "LEFT")
     end
-    rule(panel, xpHeading)
+    rule(content, xpHeading)
   end
   if type(xpRow) ~= "table" then
-    xpRow = T.NewFrame("Frame", nil, panel)
+    xpRow = T.NewFrame("Frame", nil, content)
     if type(xpRow) == "table" then
       call(xpRow, "SetHeight", T.size.rowPitch)
       call(xpRow, "SetPoint", "TOPLEFT", xpHeading or subtitle, "BOTTOMLEFT", 0, -T.space.sm)
-      call(xpRow, "SetPoint", "RIGHT", panel, "RIGHT", 0, 0)
+      call(xpRow, "SetPoint", "TOPRIGHT", xpHeading or subtitle, "BOTTOMRIGHT", 0, -T.space.sm)
     end
   end
   if type(xpRow) == "table" and not xpBox then
@@ -557,7 +580,7 @@ local function buildXpSection()
     call(xpBox, "SetChecked", xpOverlayOn())
   end
   if type(lootRollRow) ~= "table" then
-    lootRollRow = T.NewFrame("Frame", nil, panel)
+    lootRollRow = T.NewFrame("Frame", nil, content)
     if type(lootRollRow) == "table" then
       call(lootRollRow, "SetHeight", T.size.rowPitch)
       call(lootRollRow, "SetPoint", "TOPLEFT", xpRow or xpHeading or subtitle, "BOTTOMLEFT", 0, 0)
@@ -592,7 +615,7 @@ local function buildXpSection()
     call(lootRollBox, "SetChecked", lootRollOn())
   end
   if type(questRewardsRow) ~= "table" then
-    questRewardsRow = T.NewFrame("Frame", nil, panel)
+    questRewardsRow = T.NewFrame("Frame", nil, content)
     if type(questRewardsRow) == "table" then
       call(questRewardsRow, "SetHeight", T.size.rowPitch)
       call(questRewardsRow, "SetPoint", "TOPLEFT", lootRollRow or xpRow or xpHeading or subtitle, "BOTTOMLEFT", 0, 0)
@@ -627,7 +650,7 @@ local function buildXpSection()
     call(questRewardsBox, "SetChecked", questRewardsOn())
   end
   if type(auctionUpgradesRow) ~= "table" then
-    auctionUpgradesRow = T.NewFrame("Frame", nil, panel)
+    auctionUpgradesRow = T.NewFrame("Frame", nil, content)
     if type(auctionUpgradesRow) == "table" then
       call(auctionUpgradesRow, "SetHeight", T.size.rowPitch)
       call(auctionUpgradesRow, "SetPoint", "TOPLEFT", questRewardsRow or lootRollRow or xpRow or xpHeading or subtitle, "BOTTOMLEFT", 0, 0)
@@ -662,7 +685,7 @@ local function buildXpSection()
     call(auctionUpgradesBox, "SetChecked", auctionUpgradesOn())
   end
   if type(offSpecRow) ~= "table" then
-    offSpecRow = T.NewFrame("Frame", nil, panel)
+    offSpecRow = T.NewFrame("Frame", nil, content)
     if type(offSpecRow) == "table" then
       call(offSpecRow, "SetHeight", T.size.rowPitch)
       call(offSpecRow, "SetPoint", "TOPLEFT", auctionUpgradesRow or questRewardsRow or lootRollRow or xpRow or xpHeading or subtitle, "BOTTOMLEFT", 0, -T.space.xs)
@@ -740,20 +763,279 @@ local function buildXpSection()
   refreshOffSpecButton()
 end
 
+-- ── CALIBRATION: plug-and-play Truth Layer + Spirit calibration controls ──
+local calHeading, calIntCritFS, calSpiritFS, calBtnRow
+local calListenerRegistered = false
+
+local function truthLayer()
+  return type(pkg.Models) == "table" and type(pkg.Models.TruthLayer) == "table"
+    and pkg.Models.TruthLayer or nil
+end
+
+local function spiritCal()
+  return type(pkg.Models) == "table" and type(pkg.Models.SpiritCal) == "table"
+    and pkg.Models.SpiritCal or nil
+end
+
+local function pendingGuidedMetric()
+  local TL = truthLayer()
+  if TL and type(TL.PendingGuided) == "function" then
+    local ok, metric = pcall(TL.PendingGuided)
+    if ok and type(metric) == "string" and metric ~= "" then return metric end
+  end
+  return nil
+end
+
+local function isSpiritPending()
+  if pendingGuidedMetric() == "spiritSlope" then return true end
+  local SC = spiritCal()
+  return type(SC) == "table" and SC._pendingManual ~= nil
+end
+
+local function statusLineFor(TL, metricId)
+  if not TL then return nil end
+  if type(TL.StatusText) == "function" then
+    local ok, s = pcall(TL.StatusText, metricId)
+    if ok and type(s) == "string" and s ~= "" then return s end
+  end
+  if type(TL.StatusFor) == "function" then
+    local ok, s = pcall(TL.StatusFor, metricId)
+    if ok and type(s) == "string" and s ~= "" then return s end
+    if ok and type(s) == "table" and type(s.text) == "string" and s.text ~= "" then
+      return s.text
+    end
+  end
+  return nil
+end
+
+local function refreshCalibrationSection()
+  local TL = truthLayer()
+
+  local intText = statusLineFor(TL, "intCritSlope") or "Int -> Spell Crit: unavailable"
+  if type(calIntCritFS) == "table" then
+    call(calIntCritFS, "SetText", intText)
+  end
+
+  local spiText = statusLineFor(TL, "spiritSlope")
+  if not spiText and type(pkg.SpiritCalProbeLine) == "function" then
+    local ok, s = pcall(pkg.SpiritCalProbeLine)
+    if ok and type(s) == "string" and s ~= "" then spiText = s end
+  end
+  if not spiText then
+    spiText = "Spirit casting regen: unmeasured"
+  end
+  if type(calSpiritFS) == "table" then
+    call(calSpiritFS, "SetText", spiText)
+  end
+
+  if type(boxes.CalIntCrit) == "table" then
+    local lbl = (pendingGuidedMetric() == "intCritSlope")
+      and "Cancel Int->Crit" or "Measure Int->Crit"
+    setButtonLabel(boxes.CalIntCrit, lbl)
+  end
+  if type(boxes.CalSpirit) == "table" then
+    local lbl = isSpiritPending() and "Cancel Spirit" or "Measure Spirit"
+    setButtonLabel(boxes.CalSpirit, lbl)
+  end
+end
+
+local function ensureCalListener()
+  if calListenerRegistered then return end
+  local TL = truthLayer()
+  if TL and type(TL.OnChange) == "function" then
+    local ok = pcall(TL.OnChange, refreshCalibrationSection)
+    if ok then calListenerRegistered = true end
+  end
+end
+
+local function buildCalibrationSection()
+  if type(calHeading) ~= "table" then
+    calHeading = label(content, "small", "textDim", "CALIBRATION")
+    if type(calHeading) == "table" then
+      local prev = offSpecRow or auctionUpgradesRow or questRewardsRow or lootRollRow or xpRow or moduleCard or subtitle
+      call(calHeading, "SetPoint", "TOPLEFT", prev, "BOTTOMLEFT", 0, -T.size.sectionGap)
+      call(calHeading, "SetPoint", "TOPRIGHT", prev, "BOTTOMRIGHT", 0, -T.size.sectionGap)
+      call(calHeading, "SetJustifyH", "LEFT")
+    end
+    rule(content, calHeading)
+  end
+
+  if type(calIntCritFS) ~= "table" then
+    calIntCritFS = label(content, "small", "textMuted", "Int -> Spell Crit: unmeasured")
+    if type(calIntCritFS) == "table" then
+      local prev = calHeading or subtitle
+      call(calIntCritFS, "SetPoint", "TOPLEFT", prev, "BOTTOMLEFT", 0, -T.space.md)
+      call(calIntCritFS, "SetPoint", "TOPRIGHT", prev, "BOTTOMRIGHT", 0, -T.space.md)
+      call(calIntCritFS, "SetJustifyH", "LEFT")
+    end
+  end
+
+  if type(calSpiritFS) ~= "table" then
+    calSpiritFS = label(content, "small", "textMuted", "Spirit casting regen: unmeasured")
+    if type(calSpiritFS) == "table" then
+      local prev = calIntCritFS or calHeading or subtitle
+      call(calSpiritFS, "SetPoint", "TOPLEFT", prev, "BOTTOMLEFT", 0, -T.space.xs)
+      call(calSpiritFS, "SetPoint", "TOPRIGHT", prev, "BOTTOMRIGHT", 0, -T.space.xs)
+      call(calSpiritFS, "SetJustifyH", "LEFT")
+    end
+  end
+
+  if type(calBtnRow) ~= "table" then
+    calBtnRow = T.NewFrame("Frame", nil, content)
+    if type(calBtnRow) == "table" then
+      local prev = calSpiritFS or calIntCritFS or calHeading or subtitle
+      call(calBtnRow, "SetHeight", T.space.lg)
+      call(calBtnRow, "SetPoint", "TOPLEFT", prev, "BOTTOMLEFT", 0, -T.space.sm)
+      call(calBtnRow, "SetPoint", "TOPRIGHT", prev, "BOTTOMRIGHT", 0, -T.space.sm)
+    end
+  end
+
+  local btnHost = type(calBtnRow) == "table" and calBtnRow or content
+
+  if type(boxes.CalIntCrit) ~= "table" then
+    local btn = makeButton(btnHost, "Measure Int->Crit", {
+      font = "small",
+      onClick = function()
+        local TL = truthLayer()
+        if pendingGuidedMetric() == "intCritSlope" then
+          if TL and type(TL.CancelGuided) == "function" then
+            pcall(TL.CancelGuided)
+          end
+        elseif TL and type(TL.StartGuided) == "function" then
+          pcall(TL.StartGuided, "intCritSlope")
+        elseif type(pkg.Print) == "function" then
+          pkg.Print("calibration unavailable (TruthLayer module did not load)")
+        end
+        refreshCalibrationSection()
+      end,
+      onEnter = function(self)
+        tip(self, "Measure Int -> Spell Crit",
+          "Starts a guided one-swap measurement of your Intellect-to-Spell-Crit slope on this client. Click again to cancel.")
+      end,
+      onLeave = function() hideTip() end,
+    })
+    if type(btn) == "table" then
+      call(btn, "SetSize", T.space.xl * 4 + T.space.sm, T.space.lg)
+      call(btn, "SetPoint", "LEFT", btnHost, "LEFT", 0, 0)
+      boxes.CalIntCrit = btn
+    end
+  end
+
+  if type(boxes.CalSpirit) ~= "table" then
+    local btn = makeButton(btnHost, "Measure Spirit", {
+      font = "small",
+      onClick = function()
+        local TL = truthLayer()
+        local SC = spiritCal()
+        if isSpiritPending() then
+          if TL and type(TL.CancelGuided) == "function"
+            and pendingGuidedMetric() == "spiritSlope" then
+            pcall(TL.CancelGuided)
+          end
+          if SC and SC._pendingManual ~= nil then
+            SC._pendingManual = nil
+            if type(pkg.Print) == "function" then
+              pkg.Print("Spirit calibration cancelled.")
+            end
+          end
+        elseif TL and type(TL.StartGuided) == "function" then
+          pcall(TL.StartGuided, "spiritSlope")
+        elseif SC and type(SC.StartManual) == "function" then
+          pcall(SC.StartManual)
+        elseif type(pkg.Print) == "function" then
+          pkg.Print("spirit calibration unavailable (SpiritCal module did not load)")
+        end
+        refreshCalibrationSection()
+      end,
+      onEnter = function(self)
+        tip(self, "Measure Spirit casting regen",
+          "Starts a guided one-swap measurement of your Spirit while-casting mana regen slope (unequip or swap a +Spirit piece with no MP5). Click again to cancel.")
+      end,
+      onLeave = function() hideTip() end,
+    })
+    if type(btn) == "table" then
+      call(btn, "SetSize", T.space.xl * 3 + T.space.lg, T.space.lg)
+      call(btn, "SetPoint", "LEFT", boxes.CalIntCrit or btnHost, "RIGHT", T.space.sm, 0)
+      boxes.CalSpirit = btn
+    end
+  end
+
+  if type(boxes.CalReset) ~= "table" then
+    local btn = makeButton(btnHost, "Reset", {
+      font = "small",
+      onClick = function()
+        local TL = truthLayer()
+        local SC = spiritCal()
+        if TL and type(TL.ClearAll) == "function" then
+          pcall(TL.ClearAll)
+        elseif SC and type(SC.Clear) == "function" then
+          pcall(SC.Clear)
+          if type(pkg.Print) == "function" then
+            pkg.Print("Spirit calibration cleared — Spirit regen is unmeasured again.")
+          end
+        elseif type(pkg.Print) == "function" then
+          pkg.Print("calibration unavailable (TruthLayer module did not load)")
+        end
+        refreshCalibrationSection()
+      end,
+      onEnter = function(self)
+        tip(self, "Reset calibration",
+          "Clears all saved calibration measurements for this character so they can be re-measured fresh.")
+      end,
+      onLeave = function() hideTip() end,
+    })
+    if type(btn) == "table" then
+      call(btn, "SetSize", T.space.xl * 2 + T.space.sm, T.space.lg)
+      call(btn, "SetPoint", "LEFT", boxes.CalSpirit or boxes.CalIntCrit or btnHost, "RIGHT", T.space.sm, 0)
+      boxes.CalReset = btn
+    end
+  end
+
+  if type(boxes.CalExport) ~= "table" then
+    local btn = makeButton(btnHost, "Copy Export", {
+      font = "small",
+      onClick = function()
+        local TL = truthLayer()
+        if TL and type(TL.OpenExportPopup) == "function" then
+          pcall(TL.OpenExportPopup)
+        elseif type(pkg.Print) == "function" then
+          pkg.Print("calibration export unavailable (TruthLayer module did not load)")
+        end
+      end,
+      onEnter = function(self)
+        tip(self, "Copy calibration export",
+          "Opens a copyable summary of your measured calibration data (nothing is uploaded — press Ctrl+C to copy).")
+      end,
+      onLeave = function() hideTip() end,
+    })
+    if type(btn) == "table" then
+      call(btn, "SetSize", T.space.xl * 3 + T.space.sm, T.space.lg)
+      call(btn, "SetPoint", "LEFT", boxes.CalReset or boxes.CalSpirit or btnHost, "RIGHT", T.space.sm, 0)
+      boxes.CalExport = btn
+    end
+  end
+
+  ensureCalListener()
+  refreshCalibrationSection()
+end
+
 -- ── FEEDBACK: the two popups the pack already had ─────────────────────────
 local feedbackHeading, bugButton, ideaButton
 
 local function buildFeedback()
   if type(feedbackHeading) ~= "table" then
-    feedbackHeading = label(panel, "small", "textDim", "FEEDBACK")
+    feedbackHeading = label(content, "small", "textDim", "FEEDBACK")
     if type(feedbackHeading) == "table" then
-      call(feedbackHeading, "SetPoint", "TOPLEFT", offSpecRow or lootRollRow or xpRow or moduleCard or subtitle, "BOTTOMLEFT", 0, -T.size.sectionGap)
+      local prev = calBtnRow or offSpecRow or lootRollRow or xpRow or moduleCard or subtitle
+      call(feedbackHeading, "SetPoint", "TOPLEFT", prev, "BOTTOMLEFT", 0, -T.size.sectionGap)
+      call(feedbackHeading, "SetPoint", "TOPRIGHT", prev, "BOTTOMRIGHT", 0, -T.size.sectionGap)
+      call(feedbackHeading, "SetJustifyH", "LEFT")
     end
-    rule(panel, feedbackHeading)
+    rule(content, feedbackHeading)
   end
 
   if type(bugButton) ~= "table" then
-    bugButton = makeButton(panel, "Report a bug", {
+    bugButton = makeButton(content, "Report a bug", {
       onClick = function()
         if type(pkg.OpenBugReport) == "function" then
           pkg.OpenBugReport()
@@ -775,7 +1057,7 @@ local function buildFeedback()
   end
 
   if type(ideaButton) ~= "table" then
-    ideaButton = makeButton(panel, "Suggest an idea", {
+    ideaButton = makeButton(content, "Suggest an idea", {
       onClick = function()
         if type(pkg.OpenIdeaReport) == "function" then
           pkg.OpenIdeaReport()
@@ -827,9 +1109,83 @@ local function buildFooter()
   footer = label(panel, "quiet", "textDim", table.concat(parts, " · "))
   if type(footer) == "table" then
     call(footer, "SetPoint", "BOTTOMLEFT", panel, "BOTTOMLEFT", 0, T.space.sm)
-    call(footer, "SetPoint", "RIGHT", panel, "RIGHT", 0, 0)
+    call(footer, "SetPoint", "BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, T.space.sm)
     call(footer, "SetJustifyH", "LEFT")
   end
+end
+
+local function measureTextH(fs, fallback)
+  if type(fs) == "table" then
+    local ok, h = call(fs, "GetStringHeight")
+    if ok and type(h) == "number" and h > 0 then return math.max(h, fallback) end
+    local ok2, h2 = call(fs, "GetHeight")
+    if ok2 and type(h2) == "number" and h2 > 0 then return math.max(h2, fallback) end
+  end
+  return fallback
+end
+
+local function computeContentHeight()
+  local lineH = T.space.md
+  local subH = measureTextH(subtitle, lineH)
+  local featuresH = T.size.sectionGap + lineH + T.space.sm
+    + 5 * T.size.rowPitch + T.space.xs
+  local calIntH = measureTextH(calIntCritFS, lineH)
+  local calSpiH = measureTextH(calSpiritFS, lineH)
+  local calH = T.size.sectionGap + lineH + T.space.md
+    + calIntH + T.space.xs + calSpiH + T.space.sm + T.space.lg
+  local feedbackH = T.size.sectionGap + lineH + T.space.md + T.space.lg
+  return subH + T.space.md + moduleCardH + featuresH + calH + feedbackH + T.space.lg
+end
+
+local function syncScrollLayout()
+  if type(scrollList) ~= "table" then return end
+  local totalH = computeContentHeight()
+  local sf = scrollList.frame
+  local viewW, viewH = 0, 0
+  if type(sf) == "table" then
+    local okW, w = call(sf, "GetWidth")
+    if okW and type(w) == "number" and w > 0 then viewW = w end
+    local okH, h = call(sf, "GetHeight")
+    if okH and type(h) == "number" and h > 0 then viewH = h end
+  end
+  if viewW <= 0 then
+    local okPW, pw = call(panel, "GetWidth")
+    if okPW and type(pw) == "number" and pw > 0 then viewW = pw end
+  end
+  if viewW <= 0 then
+    viewW = (T.size.windowW or 960) - (T.size.sidebarW or 200) - (T.size.bodyPad or 20) * 2
+  end
+  if viewH <= 0 then
+    local okPH, ph = call(panel, "GetHeight")
+    if okPH and type(ph) == "number" and ph > T.space.xl then viewH = ph - T.space.xl end
+  end
+  local gutter = (type(T.size) == "table" and type(T.size.scrollCueGutter) == "number")
+    and T.size.scrollCueGutter or 12
+  local contentW = (viewW > gutter) and (viewW - gutter) or viewW
+  if type(scrollList.SetContentHeight) == "function" then
+    pcall(scrollList.SetContentHeight, scrollList, totalH)
+  end
+  if type(scrollList.SetContent) == "function" then
+    pcall(scrollList.SetContent, scrollList, contentW, totalH)
+  end
+  if type(scrollList.SetRange) == "function" then
+    local maxScroll = (viewH > 0) and math.max(0, totalH - viewH) or 0
+    pcall(scrollList.SetRange, scrollList, maxScroll)
+  end
+end
+
+if type(scrollList) == "table" and type(scrollList.frame) == "table"
+  and type(scrollList.frame.SetScript) == "function" then
+  local sf = scrollList.frame
+  local prev = nil
+  if type(sf.GetScript) == "function" then
+    local okG, g = pcall(sf.GetScript, sf, "OnSizeChanged")
+    if okG and type(g) == "function" then prev = g end
+  end
+  pcall(sf.SetScript, sf, "OnSizeChanged", function(...)
+    if prev then pcall(prev, ...) end
+    syncScrollLayout()
+  end)
 end
 
 --- The Pack Settings build: the one named path (card t_ea66cd84, AC-N3).
@@ -841,8 +1197,10 @@ function pkg.SyncOptionsRows()
   buildModuleCard()
   buildModuleRows()
   buildXpSection()
+  buildCalibrationSection()
   buildFeedback()
   buildFooter()
+  syncScrollLayout()
 end
 
 --- Re-lay the panel after something outside it changed (a module was turned on

@@ -138,16 +138,17 @@ H.INT_BREAK            = 20
 -- the pair is refused (`spirit_slope_unmeasured`). See H.judge.
 
 H.PERTURB = {
-  coef          = 0.20, -- +/-20% healing coefficient
-  baseHeal      = 0.15, -- +/-15% representative spell base heal at 60
-  fight         = 0.25, -- +/-25% fight length
-  cost          = 0.05, -- +/-5% spell mana cost
-  spirit        = 0.30, -- +/-30% Spirit casting-regen slope
-  critMultHigh  = 1.65, -- talent/proc healing crit variance
-  critRefund    = 0.15, -- +/-15% Illumination refund variance on Holy Paladin
-  hasteEffLow   = 0.80, -- instant casts / GCD slightly reduce haste scaling
-  hasteEffHigh  = 1.00, -- pure cast-time scaling
-  levelScale    = 0.30, -- +/-30% sub-60 spell rank & Int->Crit extrapolation
+  coef            = 0.20, -- +/-20% healing coefficient
+  baseHeal        = 0.15, -- +/-15% representative spell base heal at 60
+  fight           = 0.25, -- +/-25% fight length
+  cost            = 0.05, -- +/-5% spell mana cost
+  spirit          = 0.30, -- +/-30% Spirit casting-regen slope
+  critMultHigh    = 1.65, -- talent/proc healing crit variance
+  critRefund      = 0.15, -- +/-15% Illumination refund variance on Holy Paladin
+  hasteEffLow     = 0.80, -- instant casts / GCD slightly reduce haste scaling
+  hasteEffHigh    = 1.00, -- pure cast-time scaling
+  levelScale      = 0.30, -- +/-30% sub-60 spell rank & Int->Crit extrapolation
+  intCritMeasured = 0.02, -- +/-2% residual measurement floor when intCritSlope is TruthLayer-calibrated
 }
 
 -- A7(d) Phase 2: wands are owned on wand-using healer classes only (PRIEST).
@@ -570,9 +571,16 @@ local function computeOutput(hs, prof, ctx, d, p, wandCtx)
   if perCast <= 0 then return nil end
 
   -- Spell Crit (including Intellect -> Spell Crit)
-  local intPerCrit = prof.intPerCrit60 * (level / 60)
-  if intPerCrit < 10 then intPerCrit = 10 end
-  local critPct = hs.crit + d.dCritPct + (d.dInt / intPerCrit) * (p.intCritScale or 1.0)
+  local intCritScale = p.intCritScale or 1.0
+  local dIntCrit
+  if num(hs.intCritSlope) and hs.intCritSlope > 0 then
+    dIntCrit = d.dInt * hs.intCritSlope * intCritScale
+  else
+    local intPerCrit = prof.intPerCrit60 * (level / 60)
+    if intPerCrit < 10 then intPerCrit = 10 end
+    dIntCrit = (d.dInt / intPerCrit) * intCritScale
+  end
+  local critPct = hs.crit + d.dCritPct + dIntCrit
   if critPct < 0 then critPct = 0 elseif critPct > 100 then critPct = 100 end
   local critMult = p.critMult or prof.critMult
   local critFactor = 1.0 + (critPct / 100.0) * (critMult - 1.0)
@@ -688,7 +696,11 @@ local function perturbations(hs, prof, d, wandCtx)
     out[#out + 1] = { name = "haste scaling low",  p = { hasteEff = pt.hasteEffLow } }
     out[#out + 1] = { name = "haste scaling high", p = { hasteEff = pt.hasteEffHigh } }
   end
-  if d.dInt ~= 0 and level ~= 60 then
+  if d.dInt ~= 0 and num(hs.intCritSlope) and hs.intCritSlope > 0 then
+    local meas = pt.intCritMeasured or 0.02
+    out[#out + 1] = { name = "Int->Crit measured residual +2%", p = { intCritScale = 1 + meas } }
+    out[#out + 1] = { name = "Int->Crit measured residual -2%", p = { intCritScale = 1 - meas } }
+  elseif d.dInt ~= 0 and level ~= 60 then
     out[#out + 1] = { name = "Int->Crit level extrapolation +30%", p = { intCritScale = 1 + pt.levelScale } }
     out[#out + 1] = { name = "Int->Crit level extrapolation -30%", p = { intCritScale = 1 - pt.levelScale } }
   end
@@ -836,7 +848,22 @@ local function resolveHealerSetup(spec, totals)
     (num(hs.spiritSlope) and hs.spiritSlope >= 0 and hs.spiritSlope) or
     (num(totals.spiritSlope) and totals.spiritSlope >= 0 and totals.spiritSlope) or
     (num(totals.spiritSlopeCasting) and totals.spiritSlopeCasting >= 0 and totals.spiritSlopeCasting) or
+    (type(totals.truth) == "table" and not safeIsSecret(totals.truth.spiritSlope)
+      and num(totals.truth.spiritSlope) and totals.truth.spiritSlope >= 0 and totals.truth.spiritSlope) or
     nil
+
+  local intCritSlope = nil
+  if type(hs) == "table" and not safeIsSecret(hs.intCritSlope)
+    and num(hs.intCritSlope) and hs.intCritSlope > 0 then
+    intCritSlope = hs.intCritSlope
+  elseif type(totals.truth) == "table" and not safeIsSecret(totals.truth.intCritSlope)
+    and num(totals.truth.intCritSlope) and totals.truth.intCritSlope > 0 then
+    intCritSlope = totals.truth.intCritSlope
+  elseif not safeIsSecret(totals.intCritSlope)
+    and num(totals.intCritSlope) and totals.intCritSlope > 0 then
+    intCritSlope = totals.intCritSlope
+  end
+  effHs.intCritSlope = intCritSlope
 
   -- Absolute equipped Spirit, for the Bloom term: the healer snapshot when
   -- it carries one, else the arbitration totals' stat table (the shape
