@@ -569,6 +569,7 @@ function PA.decide(cand, eq, spec, totals, slotWord, weaponMeta)
       reason = j.reason,
       byContext = j.byContext,
       flip = j.flip,
+      marginBreakdown = j.breakdown,
       stamp = Physical.STAMP,
     },
   }

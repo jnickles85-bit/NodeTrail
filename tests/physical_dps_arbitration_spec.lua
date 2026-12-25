@@ -212,10 +212,17 @@ do
   local retSp = { class = "PALADIN", weightsKey = "ret", context = "raid", level = 60, playerHitPercent = 8 }
   local tot = makeTotals(800, 60, 20, 8, 6.5)
 
-  -- Unpriced stat (SpellPower on Ret Paladin) -> refuses cleanly, never drops it silently
-  local rUnp, _, cUnp = P.judge({ Strength = 20 }, { SpellPower = 35 }, retSp, tot)
+  -- Dec 24, 2026 (Ret spell channel): SpellPower is PRICED for Ret now -- the
+  -- SoR/JoR/Holy Strike component prices it on armour pairs too, so a pair
+  -- moving it is judged, never refused. A word the model still has no term
+  -- for (Spirit) refuses cleanly, never drops it silently.
+  local rSp = P.judge({ Strength = 20 }, { SpellPower = 35 }, retSp, tot)
+  check(type(rSp) == "table" and type(rSp.margin) == "number",
+    "D1. Ret pair moving SpellPower is judged (the spell channel), not refused (got "
+      .. tostring(rSp and rSp.margin) .. ")")
+  local rUnp, _, cUnp = P.judge({ Strength = 20 }, { Spirit = 10 }, retSp, tot)
   check(rUnp == nil and cUnp == "moves_unpriced",
-    "D1. Ret pair moving SpellPower refused as moves_unpriced (got " .. tostring(cUnp) .. ")")
+    "D1. Ret pair moving an unpriced word (Spirit) refused as moves_unpriced (got " .. tostring(cUnp) .. ")")
 
   -- Incomplete totals (no totals.physical and no live WoW APIs) -> fails closed
   local rInc, _, cInc = P.judge({ Strength = 20 }, { Crit = 14 }, retSp, { level = 60, stats = { Strength = 300 } })
