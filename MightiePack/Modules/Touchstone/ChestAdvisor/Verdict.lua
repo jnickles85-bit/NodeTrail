@@ -3120,7 +3120,114 @@ end
 -- byte-identical.
 local wornEnchantBonus = setmetatable({}, { __mode = "k" })
 
-local parseSide = function(lines, side, apiWords)
+-- ── Inactive-set carve-out (Jeremy, Dec 24 2026, 22:24 ET) ───────────────────
+-- A set item's tooltip carries its own set summary: a header line
+-- "<Set name> (<n>/<m>)" where n is the number of pieces of that set the
+-- character has EQUIPPED (confirmed in game: an equipped Rotmender's Sash
+-- reads "(1/5)" with its own row highlighted; the Sandals in the bags read
+-- "(0/5)") and m is the set's size, the piece list under it, and the
+-- "(k) Set: …" tier lines. There is no set API on this client, so the
+-- tooltip lines are the ONLY source. The header carries digits and matches no
+-- structural or stat clause, and the tier lines are suppressive BY DESIGN
+-- (AC-E8: a "Set:" line is never explained away) — so any set item used to
+-- refuse the pair.
+--
+-- THE RULING (v1, deliberately narrow): a set block on the CANDIDATE side is
+-- inert chrome — its header line, piece names and "(k) Set:" lines are
+-- recorded as ignored (disclosed through the partial-read note, never
+-- classified and never a suppression) — ONLY when BOTH hold:
+--   (1) the candidate's own set block is provably inactive: its header reads
+--       (0/M) — zero pieces of that set equipped, so wearing this one piece
+--       reaches at most 1/M and no bonus (bonuses start at 2) can activate —
+--       AND the worn item being replaced provably is not a piece of that set
+--       (its name is not one of the block's piece names); and
+--   (2) the WORN side is readable and carries NO set header at all.
+-- Everything else stays exactly as today: a candidate at (1/M) or more
+-- refuses; any set block on the worn side refuses; a "Set:" line outside a
+-- qualified block suppresses (the AC-E8 invariant is untouched); a missing or
+-- malformed header refuses; an unreadable worn side refuses. Bonus lines are
+-- ignored only AS PART OF a qualified block — there is no global
+-- "(k) Set:" structural clause.
+-- Out of scope v1 (stay refused): worn-side set items, same-set swaps,
+-- candidate at (1/M) or higher. (Phase 2 — one tier flip, completion or
+-- break — is its own card.)
+
+-- The set header, exactly: "<name> (<n>/<m>)" at the end of the line.
+local function setHeaderInfo(line)
+	if type(line) ~= "string" then return nil end
+	local low = deColour_(line):lower()
+	low = low:gsub("^%s+", ""):gsub("%s+$", "")
+	local name, n, m = low:match("^(.-)%s*%((%d+)%s*/%s*(%d+)%)$")
+	if name == nil then return nil end
+	name = name:gsub("%s+$", "")
+	if name == "" then return nil end
+	n, m = tonumber(n), tonumber(m)
+	if not n or not m or m < 1 or n > m then return nil end
+	return { name = name, count = n, size = m }
+end
+
+-- A set-bonus tier line: "(2) Set: …", or a bare "Set: …".
+local function setTierLine(line)
+	if type(line) ~= "string" then return false end
+	local low = deColour_(line):lower()
+	return low:match("^%s*%(%-?%d+%)%s*set%s*:") ~= nil
+		or low:match("^%s*set%s*:") ~= nil
+end
+
+local function setLineName(line)
+	if type(line) ~= "string" then return "" end
+	return deColour_(line):lower():gsub("^%s+", ""):gsub("%s+$", "")
+end
+
+-- The pair-level qualification (see the ruling above). Pure: reads the two
+-- line lists only, no client state. Returns the qualified block descriptor
+-- ({ name = <lower set name>, size = <m> }) or nil — fail closed on anything
+-- unreadable, ambiguous, or already live.
+function Verdict.setBlockCarveOut(candLines, wornLines)
+	if type(candLines) ~= "table" or #candLines == 0 then return nil end
+	if type(wornLines) ~= "table" or #wornLines == 0 then return nil end
+	-- The candidate must carry EXACTLY ONE readable set header, reading (0/M).
+	local headerIdx, info, headerCount = nil, nil, 0
+	for i, line in ipairs(candLines) do
+		local h = setHeaderInfo(line)
+		if h ~= nil then
+			headerCount = headerCount + 1
+			if headerCount == 1 then headerIdx, info = i, h end
+		end
+	end
+	if headerCount ~= 1 or info == nil or info.count ~= 0 then return nil end
+	-- The worn side must carry NO set header at all (any set block on the
+	-- worn side stays refused — v1 out of scope).
+	for _, line in ipairs(wornLines) do
+		if setHeaderInfo(line) ~= nil then return nil end
+	end
+	-- "Provably not a piece of that set": the worn item's name (its first
+	-- non-blank line) must not be one of the block's piece names, and no
+	-- worn line may name one either.
+	local firstTier = nil
+	for i = headerIdx + 1, #candLines do
+		if setTierLine(candLines[i]) then firstTier = i; break end
+	end
+	local pieceNames = {}
+	for i = headerIdx + 1, (firstTier and (firstTier - 1) or #candLines) do
+		local name = setLineName(candLines[i])
+		if name ~= "" then pieceNames[name] = true end
+	end
+	local wornName = nil
+	for _, line in ipairs(wornLines) do
+		local name = setLineName(line)
+		if name ~= "" then wornName = name; break end
+	end
+	if wornName == nil then return nil end
+	if pieceNames[wornName] then return nil end
+	for _, line in ipairs(wornLines) do
+		local name = setLineName(line)
+		if name ~= "" and pieceNames[name] then return nil end
+	end
+	return { name = info.name, size = info.size }
+end
+
+local parseSide = function(lines, side, apiWords, carveOut)
 	local stats, procWord, unknown, ignored, foreign = {}, nil, nil, {}, {}
 	if type(lines) ~= "table" then return stats, procWord, unknown, ignored, foreign end
 	-- Card t_4ff4ebef: the foreign split happens HERE, at the parse boundary, and
@@ -3134,6 +3241,26 @@ local parseSide = function(lines, side, apiWords)
 	foreign = type(setAside) == "table" and setAside or {}
 	local nonblank = function(l)
 		return type(l) == "string" and l:gsub("^%s+", ""):gsub("%s+$", "") ~= ""
+	end
+	-- Inactive-set carve-out: when the pair-level qualification passed, the
+	-- candidate's (0/M) set block is inert chrome (see the ruling above).
+	-- Locate it in the KEPT lines: the qualified header and everything through
+	-- its last "(k) Set:" tier line — header, piece names and tiers together.
+	local carveLo, carveHi = nil, nil
+	if side ~= "worn" and type(carveOut) == "table"
+		and type(carveOut.name) == "string" then
+		local headerIdx, lastTier = nil, nil
+		for i, l in ipairs(lines) do
+			local h = setHeaderInfo(l)
+			if h ~= nil and h.count == 0 and h.name == carveOut.name then
+				headerIdx = headerIdx or i
+			end
+			if headerIdx ~= nil and setTierLine(l) then lastTier = i end
+		end
+		if headerIdx ~= nil then
+			carveLo = headerIdx
+			carveHi = lastTier or headerIdx
+		end
 	end
 	-- The API words, in a stable order so which word claims a line cannot vary
 	-- between runs (pairs() is unordered).
@@ -3238,7 +3365,12 @@ local parseSide = function(lines, side, apiWords)
 		local isNameShape = nonblank(line) and i == 1
 			and line:match("^%s*[%a]") ~= nil
 			and line ~= "Unknown"
-		if isNameShape then
+		if carveLo ~= nil and i >= carveLo and i <= carveHi then
+			-- Inactive-set carve-out (see the ruling above): the lines of a
+			-- qualified (0/M) candidate set block are inert chrome —
+			-- disclosed as ignored, never classified and never a suppression.
+			if nonblank(line) then ignored[#ignored + 1] = line end
+		elseif isNameShape then
 			-- The name line: exempt, never a suppression.
 		else
 			local num, word, kind, also = parseLine_(line)
@@ -12324,8 +12456,9 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 		end
 		return v, r, d
 	end
+	local carveOut = Verdict.setBlockCarveOut(candLines, eqLines)
 	local candStats, candProc, candUnknown =
-		parseSide(candLines, "candidate", candWords)
+		parseSide(candLines, "candidate", candWords, carveOut)
 	local eqStats,   eqProc,   eqUnknown   =
 		parseSide(eqLines,   "worn",      wornWords)
 
@@ -15986,16 +16119,20 @@ end
 -- resolution is apiSideResolve, the SAME function evaluate() uses, so the
 -- numbers a caller prints are the numbers the verdict was decided on. It
 -- resolves an unplaceable line exactly as the comparator's own parse does.
-function Verdict.statTable(lines, side, apiWords)
+function Verdict.statTable(lines, side, apiWords, carveOut)
 	-- Both sides keep their own half of this call (merge of origin/main into
 	-- card t_795eee9e): the api read still crosses apiSideResolve — the live
 	-- edge ships { words = ..., unmapped = ... }, so handing the wrapper to
 	-- parseSide would feed it a table with no words — while main's foreign
 	-- channel is handed straight back to the caller, which is what the
 	-- disclosure reads as the FOURTH return.
+	-- `carveOut` (OPTIONAL, inactive-set Phase 1): the pair-level qualified
+	-- block descriptor from Verdict.setBlockCarveOut, honoured on the
+	-- candidate side only — the same decision Verdict.evaluate makes, so the
+	-- disclosure and the tooltip arithmetic read the block the verdict read.
 	local words = apiSideResolve(apiWords)
 	local stats, proc, unknown, ignored, foreign =
-		parseSide(lines, side == "worn" and "worn" or "candidate", words)
+		parseSide(lines, side == "worn" and "worn" or "candidate", words, carveOut)
 	return stats, (proc or unknown), ignored, foreign
 end
 
@@ -16019,8 +16156,9 @@ end
 function Verdict.ignoredLines(candLines, wornLines, apiBySide)
 	local api = type(apiBySide) == "table" and apiBySide or nil
 	local out = {}
+	local carveOut = Verdict.setBlockCarveOut(candLines, wornLines)
 	local _, _, candIgnored =
-		Verdict.statTable(candLines, "candidate", api and api.candidate or nil)
+		Verdict.statTable(candLines, "candidate", api and api.candidate or nil, carveOut)
 	for _, line in ipairs(candIgnored or {}) do out[#out + 1] = line end
 	if type(wornLines) == "table" then
 		local _, _, wornIgnored =

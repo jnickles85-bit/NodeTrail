@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Vendored Touchstone — inactive set blocks no longer refuse a pair (inactive-set carve-out, Phase 1).** A candidate whose own set header reads **(0/M)** — zero pieces of that set equipped, so wearing this one piece reaches at most 1/M and no bonus (bonuses start at 2) can activate — and whose worn side carries no set block at all now has its set block (header, piece names and `(k) Set:` lines) treated as inert chrome: recorded as ignored and disclosed in the partial-read note, never classified and never a suppression. The owner's pair (Violet Sorcerer's Sandals vs Glinteye Slippers on a L28 priest) judges on the Sandals' own stats instead of reading "cannot classify: Violet Sorcerer's Vestments (0/5)". Everything else keeps today's answer — candidate at (1/M)+, any worn-side set block, a `Set:` line with no qualified block (AC-E8 untouched), a missing/malformed header, and an unreadable worn side all still refuse; out of scope for v1 (stay refused): worn-side set items, same-set swaps, candidate at (1/M) or higher. The qualification is one pure pair-level helper (`Verdict.setBlockCarveOut`) feeding `evaluate`, `statTable` (optional fourth argument) and `ignoredLines`, so the verdict, the disclosure and the tooltip arithmetic agree. Patch-lane: `ChestAdvisor/Verdict.lua` patch amended; `--verify-shipped` stays COPY 4 / PATCH 12. New `tests/touchstone_inactive_set_carveout_spec.lua` (42 checks, 13 red on the base).
+
 ## [0.4.41] - 2026-12-24
 
 ### Fixed
