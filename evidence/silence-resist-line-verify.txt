@@ -1,0 +1,52 @@
+=== silence-resist equip line (Bruce card, 2026-12-24) — verification
+branch: fix/silence-resist-equip   base: origin/main 22ac649a (v0.4.41)
+
+--- RED on base (spec run before the parser fix):
+tests/touchstone_silence_resist_line_spec.lua: 14 of 51 checks failed
+  - statTable note = the line itself (unplaced) -> gearComplete=false
+    "the item in the neck slot: a line on it could not be placed (...)"
+  - evaluate worn/candidate pairs -> UNKNOWN "cannot classify: ..."
+  - /mp cal status -> "gear incomplete" (no reason)
+full output: evidence/silence-resist-line-RED.txt
+
+--- GREEN after fix:
+tests/touchstone_silence_resist_line_spec.lua: 53 checks ok
+  (parser family + near-miss fail-closed + pair judged + disclosure names
+   the line + totals gearComplete=true + /mp cal status "gear ok" and the
+   incomplete reason appended)
+
+--- verify-shipped (COPY 4 / PATCH 12):
+sync_touchstone: COPY   4 pristine files are the pin's blobs
+sync_touchstone: PATCH  12 patches reverse to the pin's blobs
+exit=0
+
+--- luac -p every shipping file: 68 files, 0 failures
+
+--- touched-area specs:
+spirit_cal_spec: ok
+spirit_cal_step1_spec: ok
+spirit_cal_refresh_spec: ok
+touchstone_unplaceable_lines_spec: 35 checks, 0 failed
+touchstone_pool_floor_attribution_spec: 64 check(s) passed
+touchstone_parser_fold_order_spec: 24 checks, 0 failed
+touchstone_disclosure_spec: all checks passed
+touchstone_pin_checks_spec: ok
+sync_touchstone_patch_spec: ok
+touchstone_shipped_seam_spec: ok
+touchstone_silence_resist_line_spec: 53 checks ok
+
+--- full suite (Windows, Lua 5.1.5 at C:/Users/jnick/tools/lua51/lua5.1.exe):
+313 spec(s) run, 7 failure(s)
+The 7 failures are PRE-EXISTING environment failures — identical on clean
+origin/main 22ac649 (verified in a fresh worktree):
+  am1_tank_survival_spec (snapshot hash/len differs by platform)
+  gen_leveling_guards_spec (subprocess copy)
+  touchstone_class_spell_spec (cmd TS_CLASS_LEG)
+  touchstone_healer_weapon_spec (spawns `lua` for legFile)
+  touchstone_leveling_lists_spec (subprocess copy)
+  touchstone_talent_role_spec (spawns `lua`/cmd)
+  touchstone_tooltip_shift_spec (spawns `lua` for legFile)
+
+--- luacheck: NOT run locally — luacheck/luarocks is not installed on this
+Windows host (CI runs `luacheck MightiePack` on ubuntu-24.04). Lua 5.1
+syntax (luac -p, as CI's syntax gate) is clean on all 68 shipping files.

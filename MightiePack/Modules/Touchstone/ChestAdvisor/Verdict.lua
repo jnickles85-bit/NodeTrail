@@ -2567,6 +2567,43 @@ local function parseLine_(line)
 	local spnOnly = plain:match(
 		"^equip:%s*increases damage done by spells and effects by up to (%d+)%.?$")
 	if spnOnly then return tonumber(spnOnly), "SpellDamage" end
+	-- ── NAMED-NOT-PRICED: THE STATUS-RESIST SENTENCES (2026-12-24) ──────
+	-- The Forever client prints a family of "Equip:" sentences that name a
+	-- crowd-control resistance effect and carry a percent with no stat
+	-- behind it. Measured live on the owner's priest (L29 Disc), a worn
+	-- neck:
+	--   "Equip: Reduces the hit chance of Silence effects against you by 4%."
+	-- Siblings on this client's corpus use the duration wording and the
+	-- "on you" / "inflicted on you" tails: "Equip: Reduces the duration
+	-- of Stun and Charm effects on you by 10%." No client stat API carries
+	-- such a value and no profile
+	-- prices one, so the number can never be folded into a stat. The line
+	-- is CLASSIFIED, NAMED, NOT PRICED — the doctrine seat procs and
+	-- resistances already sit in — and set aside into the ignored channel
+	-- (disclosed on the partial-read note, never a suppression). Before
+	-- this clause one such line made the whole worn read gearComplete =
+	-- false ("a line on it could not be placed"), which refused every
+	-- SpiritCal snapshot for the character, and turned every pair carrying
+	-- the item UNKNOWN ("cannot classify: Equip: Reduces …").
+	--
+	-- The SHAPE is the whole sentence (stat_sentence strips an optional
+	-- "equip:" prefix and the trailing period), the effect list is
+	-- letters/commas/spaces/hyphens, and the number is a percent — a near
+	-- miss (trailing clause, no percent, a different verb) still falls
+	-- through to the unplaceable tail and fails closed, unchanged.
+	-- "against you" and "on you" are both spelled out (Lua 5.1 patterns
+	-- have no unequal-length alternation groups).
+	local namedResist = stat_sentence:match(
+		"^reduces the hit chance of [%a][%a,%-%s]* effects against you by %d+%.?%d*%%$")
+		or stat_sentence:match(
+		"^reduces the hit chance of [%a][%a,%-%s]* effects on you by %d+%.?%d*%%$")
+		or stat_sentence:match(
+		"^reduces the duration of [%a][%a,%-%s]* effects against you by %d+%.?%d*%%$")
+		or stat_sentence:match(
+		"^reduces the duration of [%a][%a,%-%s]* effects on you by %d+%.?%d*%%$")
+		or stat_sentence:match(
+		"^reduces the duration of [%a][%a,%-%s]* effects inflicted on you by %d+%.?%d*%%$")
+	if namedResist then return nil, "Unknown", "named" end
 	-- A non-blank line we cannot place. Returning "Unknown" (a word) rather
 	-- than nil keeps it in the same channel as procs, so parseSide routes
 	-- it to the suppression bucket exactly like any other unknown word.
@@ -3308,9 +3345,22 @@ local parseSide = function(lines, side, apiWords)
 					-- the fallback below is the channel's own behaviour,
 					-- unchanged, when no word claims the line.
 					local dLine, dWord, dKind = line, word, kind
-					deferred[#deferred + 1] = { explain = dLine,
-						fallback = function()
-						if dKind == "cosmetic" then
+					if dKind == "named" then
+						-- NAMED-NOT-PRICED (the status-resist sentence
+						-- family): the parser's own grammar understood
+						-- the sentence and it carries no priced stat, so
+						-- it is set aside with the cosmetic lines and
+						-- DISCLOSED — never a suppression. It skips
+						-- `explain` on purpose: the sentence contains
+						-- "hit", and the client's read must never claim
+						-- the line as the Hit stat.
+						deferred[#deferred + 1] = { act = function()
+							ignored[#ignored + 1] = dLine
+						end }
+					else
+						deferred[#deferred + 1] = { explain = dLine,
+							fallback = function()
+							if dKind == "cosmetic" then
 							-- Card t_b7a9e7a5: THE LIVE PATH for an unplaceable
 							-- line. parseLine_ returns its sentinel as a WORD
 							-- ("Unknown"), so an unplaceable line arrives HERE
@@ -3341,6 +3391,7 @@ local parseSide = function(lines, side, apiWords)
 								or (dWord == "Unknown" and dLine or dWord)
 						end
 					end }
+					end
 				end
 			elseif kind == "structural" then
 				-- Legitimate tooltip chrome (durability, requires-level,
@@ -3376,7 +3427,7 @@ local parseSide = function(lines, side, apiWords)
 				local dLine, dKind = line, kind
 				deferred[#deferred + 1] = { explain = dLine,
 					fallback = function()
-						if dKind == "cosmetic" then
+						if dKind == "cosmetic" or dKind == "named" then
 							ignored[#ignored + 1] = dLine
 						else
 							unknown = unknown or dLine
