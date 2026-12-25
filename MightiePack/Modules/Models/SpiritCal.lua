@@ -275,7 +275,7 @@ function SC.ReadPoint()
     return nil, "could not read Spirit, casting regen or level"
   end
 
-  local mp5, gearComplete = 0, false
+  local mp5, gearComplete, gearIncompleteWhy = 0, false, nil
   local ca = rawget(_G, "ChestAdvisor")
   if type(ca) == "table" and type(ca._totals) == "function" then
     -- Force a fresh read so PLAYER_EQUIPMENT_CHANGED ordering cannot hand back
@@ -287,6 +287,10 @@ function SC.ReadPoint()
     if ok and type(t) == "table" and not safeIsSecret(t) and t.secret ~= true then
       mp5 = (type(t.gearStats) == "table" and num(t.gearStats.MP5)) and t.gearStats.MP5 or 0
       gearComplete = (t.gearComplete ~= false)
+      if t.gearComplete == false and type(t.gearIncompleteWhy) == "string"
+        and t.gearIncompleteWhy ~= "" then
+        gearIncompleteWhy = t.gearIncompleteWhy
+      end
     end
   elseif rawget(_G, "Verdict") == nil then
     mp5, gearComplete = 0, true
@@ -303,6 +307,7 @@ function SC.ReadPoint()
     auraHash = SC.ReadAuraHash(),
     mp5 = mp5,
     gearComplete = gearComplete,
+    gearIncompleteWhy = gearIncompleteWhy,
   }
 end
 
@@ -721,7 +726,12 @@ function SC.LiveLine()
     parts[#parts + 1] = string.format("ratio %.3f", p.casting / p.base)
   end
   parts[#parts + 1] = string.format("mp5 %d", num(p.mp5) and math.floor(p.mp5 + 0.5) or 0)
-  parts[#parts + 1] = "gear " .. (p.gearComplete == false and "incomplete" or "ok")
+  local gearLine = "gear " .. (p.gearComplete == false and "incomplete" or "ok")
+  if p.gearComplete == false and type(p.gearIncompleteWhy) == "string"
+    and p.gearIncompleteWhy ~= "" then
+    gearLine = gearLine .. " (" .. p.gearIncompleteWhy .. ")"
+  end
+  parts[#parts + 1] = gearLine
   return "spirit live: " .. table.concat(parts, " ")
 end
 

@@ -1,0 +1,15 @@
+FAIL: the silence-resist line leaves no unplaced note (note=Equip: Reduces the hit chance of Silence effects against you by 4%.)
+FAIL: the line is set aside in the ignored disclosure list
+FAIL: the duration/on-you sibling classifies (note=Equip: Reduces the duration of Stun and Charm effects on you by 10%.)
+FAIL: the duration/against-you sibling classifies (note=Equip: Reduces the duration of Silence effects against you by 20%.)
+FAIL: worn-side silence line no longer refuses the pair (got UNKNOWN: cannot classify: Equip: Reduces the hit chance of Silence effects against you by 4%. (on the equipped item))
+FAIL: the pair is judged on its real stats (got UNKNOWN: cannot classify: Equip: Reduces the hit chance of Silence effects against you by 4%. (on the equipped item))
+FAIL: ignoredLines names the worn silence-resist line for disclosure
+FAIL: the disclosure names the line (got: )
+FAIL: candidate-side silence line no longer refuses either (got UNKNOWN: cannot classify: Equip: Reduces the hit chance of Silence effects against you by 4%. (on the hovered item))
+FAIL: totals: the silence-resist neck reads gearComplete=true (got false, why=the item in the neck slot: a line on it could not be placed (Equip: Reduces the hit chance of Silence effects against you by 4%.))
+FAIL: totals: no gearIncompleteWhy is recorded (got the item in the neck slot: a line on it could not be placed (Equip: Reduces the hit chance of Silence effects against you by 4%.))
+FAIL: /mp cal status: silence-resist neck shows gear ok (got: spirit live: PRIEST L29 (none) Int 60 Spi 104 base 80.0000 cast 4.5000 ratio 0.056 mp5 0 gear incomplete)
+FAIL: /mp cal status: it does not say incomplete
+FAIL: /mp cal status: the incomplete status line carries the reason (got: spirit live: PRIEST L29 (none) Int 60 Spi 104 base 80.0000 cast 4.5000 ratio 0.056 mp5 0 gear incomplete)
+14 of 51 checks failed
