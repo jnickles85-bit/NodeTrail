@@ -35,6 +35,7 @@ Modules/Models/Tank.lua
 Modules/Models/TankAuthority.lua
 Modules/Models/Threat.lua
 Modules/Models/TooltipPhrasing.lua
+Modules/Models/TruthLayer.lua
 Modules/OffSpec/Core.lua
 Modules/OnTheGrind/Core.lua
 Modules/OnTheGrind/PriceSources.lua

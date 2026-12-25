@@ -892,6 +892,14 @@ SlashCmdList.MIGHTIEPACK = function(msg)
         pkg.ReportCaughtError("the /mp status probe (Spirit calibration)", line)
       end
     end
+    if type(pkg.TruthLayerProbeLine) == "function" then
+      local ok, line = pcall(pkg.TruthLayerProbeLine)
+      if ok and type(line) == "string" and line ~= "" then
+        pkg.Print(line)
+      elseif not ok and type(pkg.ReportCaughtError) == "function" then
+        pkg.ReportCaughtError("the /mp status probe (Truth Layer)", line)
+      end
+    end
     -- The source layer's counters (Modules/Sources): how much of what the pack
     -- can see it can actually explain, and how often this client was willing to
     -- name a loot source at all. That second number is what the next phase is
@@ -1012,8 +1020,11 @@ SlashCmdList.MIGHTIEPACK = function(msg)
       pkg.Print("off-spec unavailable (OffSpec module did not load)")
     end
   elseif first == "cal" or first == "calibrate" then
+    local tl = type(pkg.Models) == "table" and pkg.Models.TruthLayer or nil
     local sc = type(pkg.Models) == "table" and pkg.Models.SpiritCal or nil
-    if type(sc) == "table" and type(sc.HandleSlash) == "function" then
+    if type(tl) == "table" and type(tl.HandleSlash) == "function" then
+      tl.HandleSlash(rest)
+    elseif type(sc) == "table" and type(sc.HandleSlash) == "function" then
       sc.HandleSlash(rest)
     else
       pkg.Print("spirit calibration unavailable (SpiritCal module did not load)")

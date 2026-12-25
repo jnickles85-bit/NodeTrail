@@ -159,13 +159,14 @@ C.CRIT_RATING_PER_PCT  = 14
 C.HASTE_RATING_PER_PCT = 10
 
 C.PERTURB = {
-  baseDmgScale  = 0.20, -- +/-20% representative spell base damage / rank spread
-  critMultDelta = 0.15, -- +/-0.15 effective crit damage multiplier
-  dotFracDelta  = 0.15, -- +/-0.15 haste-inert DoT/channel share on DoT-bearing specs
-  hasteEffLow   = 0.75, -- instant casts / GCD floor partially reduce haste scaling
-  hasteEffHigh  = 1.00, -- pure cast-time scaling
-  schoolDelta   = 0.15, -- +/-15% school split on multi-school casters
-  levelScale    = 0.30, -- +/-30% sub-60 spell rank & Int->Crit extrapolation
+  baseDmgScale    = 0.20, -- +/-20% representative spell base damage / rank spread
+  critMultDelta   = 0.15, -- +/-0.15 effective crit damage multiplier
+  dotFracDelta    = 0.15, -- +/-0.15 haste-inert DoT/channel share on DoT-bearing specs
+  hasteEffLow     = 0.75, -- instant casts / GCD floor partially reduce haste scaling
+  hasteEffHigh    = 1.00, -- pure cast-time scaling
+  schoolDelta     = 0.15, -- +/-15% school split on multi-school casters
+  levelScale      = 0.30, -- +/-30% sub-60 spell rank & Int->Crit extrapolation
+  intCritMeasured = 0.02, -- +/-2% residual measurement floor when intCritSlope is TruthLayer-calibrated
 }
 
 -- A7(d) Phase 2: wands are owned on wand-using caster classes only (MAGE,
@@ -616,10 +617,16 @@ local function computeOutput(cs, prof, ctx, d, p, wandCtx)
   -- Bolt/Immolate) make almost every crit deal double damage" — captured
   -- Wowhead Affliction notes, 2026-11-11), so crit scales the whole mix
   -- (audit 2026-12-15, F-D1; the old (1 - dotFrac) discount was Classic's).
-  local intPerCrit = prof.intPerCrit60 * (level / 60)
-  if intPerCrit < 10 then intPerCrit = 10 end
   local intCritScale = p.intCritScale or 1.0
-  local critPct = cs.crit + d.dCritPct + (d.dInt / intPerCrit) * intCritScale
+  local dIntCrit
+  if num(cs.intCritSlope) and cs.intCritSlope > 0 then
+    dIntCrit = d.dInt * cs.intCritSlope * intCritScale
+  else
+    local intPerCrit = prof.intPerCrit60 * (level / 60)
+    if intPerCrit < 10 then intPerCrit = 10 end
+    dIntCrit = (d.dInt / intPerCrit) * intCritScale
+  end
+  local critPct = cs.crit + d.dCritPct + dIntCrit
   if critPct < 0 then critPct = 0 elseif critPct > 100 then critPct = 100 end
 
   local critMult = p.critMult or prof.critMult
@@ -706,7 +713,11 @@ local function perturbations(cs, prof, d, wandCtx)
     out[#out + 1] = { name = "school share low",  p = { schoolShift = -pt.schoolDelta } }
     out[#out + 1] = { name = "school share high", p = { schoolShift =  pt.schoolDelta } }
   end
-  if d.dInt ~= 0 and level ~= 60 then
+  if d.dInt ~= 0 and num(cs.intCritSlope) and cs.intCritSlope > 0 then
+    local meas = pt.intCritMeasured or 0.02
+    out[#out + 1] = { name = "Int->Crit measured residual +2%", p = { intCritScale = 1 + meas } }
+    out[#out + 1] = { name = "Int->Crit measured residual -2%", p = { intCritScale = 1 - meas } }
+  elseif d.dInt ~= 0 and level ~= 60 then
     out[#out + 1] = { name = "Int->Crit level extrapolation +30%", p = { intCritScale = 1 + pt.levelScale } }
     out[#out + 1] = { name = "Int->Crit level extrapolation -30%", p = { intCritScale = 1 - pt.levelScale } }
   end
@@ -826,6 +837,19 @@ local function resolveCasterSetup(spec, totals)
   if effCs.level == nil then
     effCs.level = num(totals.level) and totals.level or (num(spec.level) and spec.level or 60)
   end
+
+  local slope = nil
+  if type(cs) == "table" and not safeIsSecret(cs.intCritSlope)
+    and num(cs.intCritSlope) and cs.intCritSlope > 0 then
+    slope = cs.intCritSlope
+  elseif type(totals.truth) == "table" and not safeIsSecret(totals.truth.intCritSlope)
+    and num(totals.truth.intCritSlope) and totals.truth.intCritSlope > 0 then
+    slope = totals.truth.intCritSlope
+  elseif not safeIsSecret(totals.intCritSlope)
+    and num(totals.intCritSlope) and totals.intCritSlope > 0 then
+    slope = totals.intCritSlope
+  end
+  effCs.intCritSlope = slope
 
   local ctxKey = (type(spec.context) == "string" and C.CONTEXTS[spec.context]) and spec.context or "leveling"
   local ctx = C.CONTEXTS[ctxKey]
