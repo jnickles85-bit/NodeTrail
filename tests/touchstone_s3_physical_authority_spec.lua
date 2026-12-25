@@ -551,7 +551,12 @@ do
   local known = knownWords()
   check(#known == 54, "B. Verdict.KNOWN is the 54-word list (got " .. #known .. ")")
   local expect = {
-    arms = { 7, 43 }, fury = { 7, 43 }, ret = { 7, 43 }, enhancement = { 10, 40 },
+    arms = { 7, 43 }, fury = { 7, 43 },
+    -- ret carries the spell component (Dec 24, 2026): Intellect (Champion of
+    -- the Light, spPerInt 0.60) and SpellPower / SpellDamage (SoR + JoR +
+    -- Holy Strike) are priced for ret, like enhancement's Mental Quickness
+    -- pair -- 7 generic + 3 spell = 10 priced / 40 unmeasured / 4 refused.
+    ret = { 10, 40 }, enhancement = { 10, 40 },
     feral_cat = { 8, 42 },
     assassination = { 7, 43 }, combat = { 7, 43 }, subtlety = { 7, 43 },
     beast_mastery = { 7, 43 }, marksmanship = { 8, 42 }, survival = { 7, 43 },
@@ -600,8 +605,17 @@ local GRID_WORDS = {
   { ExpertiseRating = 10 }, { WeaponSkill = 5 }, { WeaponDps = 5 }, { WeaponSpeed = 2.4 }, { Xyz = 5 },
   { Strength = 20, Stamina = 5 }, { Strength = 20, Crit = 14 }, { Crit = 14, Hit = 10 }, { Armor = 246 },
 }
-local J4_LEN, J4_HASH = 63111, 986361504
-local E_LEN, E_HASH = 134807, 640777276
+-- J4 + E re-measured Dec 24, 2026 for the Retribution spell channel (the
+-- armour-pair fix, owner's Dec 24 defect card): J4 differs in 52 cells, ALL of
+-- them PALADIN ret rows (Strength/Agility/AP/Hit/Expertise/Intellect/SpellPower/
+-- WeaponDps/Crit/Haste x 3 contexts: margins rescale on the fuller denominator
+-- that now carries the ret spell component; the Intellect, SpellPower and
+-- SpellDamage cells move from refused to judged); E differs in 12 cells, ALL
+-- in the ret block (fixtures 11, 12, 16, 24 x 3 contexts — the denominator
+-- rescale plus fixture 12 Crit-vs-Strength reading about even). No other
+-- profile's cell moved in either grid; the weapon snapshot is unchanged.
+local J4_LEN, J4_HASH = 63063, 958768874
+local E_LEN, E_HASH = 134317, 2043442465
 local W_LEN, W_HASH = 1569, 839192443
 local WEAPON_FIXTURES = {
   { label = "W1 2H dps swap (Slow vs Old)",
@@ -910,9 +924,13 @@ do
     { "Khan vs Pads", KHAN_S, PADS_S, "WARRIOR", "arms", "UPGRADE",
       "physical DPS +0.7% " .. TAIL5, 0.6818, 0.2045, "crit",
       "Intellect,Stamina,Armor,Healing,SpellDamage", "SIDEGRADE", "pos" },
+    -- Dec 24, 2026 ret spell channel: Intellect and Spell Damage are priced
+    -- for ret now and leave the tail; the declared L48 fixture carries zero
+    -- spell power, so the pair's spell loss clamps at zero and the margin is
+    -- unchanged (the crit leg only).
     { "Khan vs Pads", KHAN_S, PADS_S, "PALADIN", "ret", "UPGRADE",
-      "physical DPS +0.7% " .. TAIL5, 0.6818, 0.2045, "crit",
-      "Intellect,Stamina,Armor,Healing,SpellDamage", "SIDEGRADE", "pos" },
+      "physical DPS +0.7% (Stamina, Armor, Healing not measured for physical DPS)", 0.6818, 0.2045, "crit",
+      "Stamina,Armor,Healing", "SIDEGRADE", "pos" },
     { "Khan vs Pads", KHAN_S, PADS_S, "HUNTER", "beast_mastery", "UPGRADE",
       "physical DPS +3.2% " .. TAIL5, 3.1633, 0.3462, "attack power",
       "Intellect,Stamina,Armor,Healing,SpellDamage", "UPGRADE", "pos" },
@@ -978,10 +996,10 @@ do
       authV = "UPGRADE", authR = "physical DPS +0.7% " .. TAIL5 },
     { label = "Khan vs Pads ret leveling", cand = KHAN, eq = PADS, spec = specFor("PALADIN", "ret", "leveling", 48),
       ctrlV = "NOT_UPGRADE", ctrlR = "decided by Strength & Spell Damage & Holy Damage [Retribution]",
-      authV = "UPGRADE", authR = "physical DPS +0.7% " .. TAIL5 },
+      authV = "UPGRADE", authR = "physical DPS +0.7% (Stamina, Armor, Healing not measured for physical DPS)" },
     { label = "Khan vs Pads ret dungeon", cand = KHAN, eq = PADS, spec = specFor("PALADIN", "ret", "dungeon", 48),
       ctrlV = "NOT_UPGRADE", ctrlR = "decided by Spell Damage [Retribution]",
-      authV = "UPGRADE", authR = "physical DPS +0.7% " .. TAIL5 },
+      authV = "UPGRADE", authR = "physical DPS +0.7% (Stamina, Armor, Healing not measured for physical DPS)" },
     { label = "Khan vs Pads BM", cand = KHAN, eq = PADS, spec = specFor("HUNTER", "beast_mastery", "leveling", 48),
       ctrlV = "TRADE_OFF", ctrlR = "decided by Agility [Beast Mastery] — +Agility vs −Intellect, −Stamina",
       authV = "UPGRADE", authR = "physical DPS +3.2% " .. TAIL5 },
@@ -1170,7 +1188,7 @@ do
   local FERAL_SWEEP = {
     { "WARRIOR", "arms", "NOT_UPGRADE", "net loss (physical DPS -2.4%) (Feral AP not measured for physical DPS)" },
     { "WARRIOR", "fury", "NOT_UPGRADE", "net loss (physical DPS -2.4%) (Feral AP not measured for physical DPS)" },
-    { "PALADIN", "ret", "NOT_UPGRADE", "net loss (physical DPS -2.4%) (Feral AP not measured for physical DPS)" },
+    { "PALADIN", "ret", "NOT_UPGRADE", "net loss (physical DPS -1.6%) (Feral AP not measured for physical DPS)" },
     { "SHAMAN", "enhancement", "NOT_UPGRADE", "net loss (physical DPS -1.5%) (Feral AP not measured for physical DPS)" },
     { "DRUID", "feral_cat", "NOT_UPGRADE", "about even (physical DPS +0.0% · band ±0.0%)" },
     { "ROGUE", "assassination", "NOT_UPGRADE", "net loss (physical DPS -1.2%) (Feral AP not measured for physical DPS)" },
@@ -1337,7 +1355,7 @@ do
     local retSpec = specFor("PALADIN", "ret", "dungeon", 49)
     local vr, rr, dr = V.compareWeapon(w1.cand, w1.eq, true, retSpec, true, nil, nil, base49())
     check(vr == "UPGRADE" and type(dr) == "table" and type(dr.physicalAuthority) == "table"
-        and dr.physicalFallback == nil and rr == "physical DPS +13.7%",
+        and dr.physicalFallback == nil and rr == "physical DPS +12.6%",
       "H. PALADIN ret 2H vs 2H judged by physicalAuthority -> UPGRADE (Phase 1B) (got " .. fmt(vr, rr) .. ")")
 
     local proc2H = { "Proc 2H", "Two-Hand Sword", "100 - 150 Damage  Speed 3.60", "(34.7 damage per second)",
@@ -1974,7 +1992,7 @@ do
     "Upgrade — physical DPS +0.8% (Stamina, Healing, Spell Damage not measured for physical DPS)",
     base48(), "Finger")
   exact("6 Khan vs Pads, PALADIN ret", KHAN_S, PADS_S, sRetL48, "UPGRADE",
-    "Upgrade — physical DPS +0.7% " .. TAIL5, base48(), "Shoulder")
+    "Upgrade — physical DPS +0.7% (Stamina, Armor, Healing not measured for physical DPS)", base48(), "Shoulder")
   exact("7 Khan vs Pads, HUNTER BM", KHAN_S, PADS_S, sBML48, "UPGRADE",
     "Upgrade — physical DPS +3.2% " .. TAIL5, base48(), "Shoulder")
   exact("8 Strength 20 vs plain", { Strength = 20 }, {}, sArms, "UPGRADE",

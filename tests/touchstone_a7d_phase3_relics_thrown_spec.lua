@@ -963,7 +963,10 @@ do
       and findSwap(resRetLib, 18) ~= nil and findSwap(resRetLib, 18).id == 40142,
     "5b. BestSet Ret Paladin unlocks slot 18 and upgrades Libram (40142)")
 
-  -- Ret Paladin MUST NOT leak SpellPower on a Relic into netDelta!
+  -- Dec 24, 2026 (Ret spell channel): the model now prices SpellPower on Ret
+  -- armour/relic pairs (SoR + JoR + Holy Strike), so BestSet must COUNT it —
+  -- the old "must not leak" fence is retired with the fix. A +40 SP relic is a
+  -- real upgrade over the plain one.
   local resRetNoSpLeak = BS.FindBestSet({
     spec = spRet, totals = totPhys,
     wornBySlot = {
@@ -975,11 +978,13 @@ do
         lines = { "SP Ret Lib", "Relic  Libram", "+10 Strength", "+40 Spell Power" } },
     },
   })
-  check(resRetNoSpLeak.lockedSlots[18] == nil and resRetNoSpLeak.status == "about_even"
-      and findSwap(resRetNoSpLeak, 18) == nil,
-    "5b. BestSet Ret Paladin does NOT leak SpellPower on a Relic into netDelta (status=" .. tostring(resRetNoSpLeak.status) .. ")")
+  check(resRetNoSpLeak.lockedSlots[18] == nil and resRetNoSpLeak.status == "proposal"
+      and findSwap(resRetNoSpLeak, 18) ~= nil and findSwap(resRetNoSpLeak, 18).id == 40144,
+    "5b. BestSet Ret Paladin COUNTS SpellPower on a Relic (proposed 40144, status="
+      .. tostring(resRetNoSpLeak.status) .. ")")
 
-  -- And when Strength upgrades alongside SpellPower on a Relic, margin matches pure Strength delta only
+  -- And when Strength upgrades alongside SpellPower on a Relic, the margin is
+  -- the pure Strength delta PLUS the spell term (withSP > pureStr).
   local resRetPureStr = BS.FindBestSet({
     spec = spRet, totals = totPhys,
     wornBySlot = {
@@ -1003,8 +1008,8 @@ do
     },
   })
   check(resRetPureStr.status == "proposal" and resRetWithSp.status == "proposal"
-      and near(resRetPureStr.eval.margin, resRetWithSp.eval.margin, 1e-9),
-    "5b. BestSet Ret Paladin Relic margin ignores SpellPower completely (pure="
+      and resRetWithSp.eval.margin > resRetPureStr.eval.margin,
+    "5b. BestSet Ret Paladin Relic margin includes SpellPower (pure="
     .. tostring(resRetPureStr.eval and resRetPureStr.eval.margin) .. ", withSP="
     .. tostring(resRetWithSp.eval and resRetWithSp.eval.margin) .. ")")
 

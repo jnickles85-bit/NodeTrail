@@ -52,9 +52,13 @@ end
 -- apPerInt: Attack Power per Intellect point, present ONLY on a profile whose
 -- spec converts Intellect to attack power (Marksmanship / Careful Aim, ranged;
 -- Enhancement / Mental Dexterity, melee).
--- spPerInt, spellK: present ONLY on the enhancement profile (Mental Quickness):
--- spell power per Intellect point, and the declared DPS value of one effective
--- spell-power point for that profile's spell component (see ENH_SPELL_BASE).
+-- spPerInt: spell power per Intellect point, on the two profiles with an
+-- Intellect -> spell conversion: enhancement (Mental Quickness 2/2, 0.30) and
+-- ret (Champion of the Light 5/5, 0.60 -- see RET_COTL_SP_PER_INT below).
+-- spellK: the declared DPS value of one effective spell-power point for the
+-- enhancement profile's spell component (see ENH_SPELL_BASE). Ret has its own
+-- spell component instead (retSpell = true; SoR + JoR + Holy Strike, priced
+-- from the owner's measured coefficients -- see RET_HS_SP_COEF).
 -- agiPerCrit60: Agility per 1% physical crit at level 60 (scales by level/60).
 -- dualWield: true when white swings suffer the 19% DW miss penalty.
 -- ranged: true for Hunter (uses RAP, ranged crit, no target dodge/expertise).
@@ -65,7 +69,17 @@ P.SPEC_PROFILES = {
     fury = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = true,  canDW = true,  ranged = false, whiteShare = 0.45, weapon1A = true, weaponProfile = "fury" },
   },
   PALADIN = {
-    ret  = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = false, canDW = false, ranged = false, whiteShare = 0.40, weapon1A = true, weaponProfile = "ret" },
+    -- Retribution (Dec 24, 2026: the spell channel). Ret is a hybrid: Seal of
+    -- Righteousness, Judgement of Righteousness and Holy Strike all scale with
+    -- spell power, and Champion of the Light (Ret tree, 12/24/36/48/60% of
+    -- Intellect -> spell damage, W17) turns Intellect into spell damage too.
+    -- spPerInt = 0.60 at 5/5 and retSpell = true carry that component on EVERY
+    -- branch -- armour pairs included (see the ret spell component in
+    -- computeOutput). THE ASSUMPTIONS, same as enhancement's and marksmanship's:
+    -- max rank baked because the comparator sees no talents (W3: the talent is
+    -- reached around L39, so a sub-39 Ret reads high on Intellect here), the
+    -- rank bases and the Holy Strike cadence are DECLARED, not measured.
+    ret  = { apPerStr = 2, apPerAgi = 0, spPerInt = 0.60, retSpell = true, agiPerCrit60 = 20, dualWield = false, canDW = false, ranged = false, whiteShare = 0.40, weapon1A = true, weaponProfile = "ret" },
   },
   SHAMAN = {
     -- Mental Dexterity + Mental Quickness (owner-ruled Dec 22, 2026; live
@@ -215,6 +229,47 @@ P.ENH_SPELL_BASE = {
 -- P.enhSpellBase(level) is defined beside P.sorBase below (it needs the
 -- file's `num` helper, declared later than this constants block).
 
+-- ── Retribution spell component (owner-measured Dec 19, 2026, L49 Mightie) ──
+-- Ret is a hybrid: three of its channels scale with spell power, and the
+-- owner's Dec 19 sitting measured the coefficients (same sheet Threat.lua's
+-- paladin abilities carry):
+--   * Judgement of Righteousness -- SP k = 0.42 [M] (P.JOR_SP_COEF), R7 base
+--     128-141 [M] (P.JOR_RANKS), 10 s cooldown (P.JOR_CD). Unlocks L10.
+--   * Seal of Righteousness -- SP 0.0765 low / 0.12 high per swing [M] ->
+--     mean 0.09825 (P.SOR_SP_MEAN); the per-swing figure does NOT scale with
+--     weapon speed (Result 3), so its DPS is per-swing / swing speed.
+--   * Holy Strike (Holy part) -- SP k = 0.19 [M] (second owner reading Dec 19
+--     -> honest range 0.19-0.23), declared rank base 93 at L60 (the Threat.lua
+--     sheet's declared base60), unlocks L6. The CADENCE is a DECLARED rotation
+--     sketch -- one Holy Strike per 12 s, Threat.lua's own declared rate -- NOT
+--     measured: the same honesty standard as enhancement's spellK.
+-- The component is FULL (rank base + totals spell power x coefficient) on
+-- EVERY branch, armour pairs included, shaped like enhancement's
+-- ENH_SPELL_BASE / spellK component: the margin denominator M(eq) must carry
+-- the baseline spell DPS or every spell margin inflates. Before Dec 24, 2026
+-- the SoR/JoR terms existed only inside the modeled-weapon branches, so an
+-- armour pair moving spell power read +0.0% for Ret.
+-- Champion of the Light (Ret tree, 5 ranks, 12/24/36/48/60% of Intellect ->
+-- spell damage; W17, W3) is baked at max rank 5/5 (spPerInt = 0.60) -- the
+-- same precedent as enhancement's Mental Quickness 2/2 and marksmanship's
+-- Careful Aim 5/5, because the comparator sees no talents. W3 places the
+-- talent around L39: a sub-39 Ret reads high on Intellect. Perturbed in the
+-- band (cotlScale 0 = the 0/5 rank) on any pair that moves Intellect.
+-- NOT priced in this component (declared omissions, not measured): Consecration
+-- (Threat.lua carries its measured 0.35 per 8 s cast, but no Ret rotation
+-- share is declared here), Seal of Command / Judgement of Command, and the
+-- school words (HolyPower stays priced only on modeled weapons, RET_SP_WORDS).
+P.RET_HS_SP_COEF   = 0.19
+P.RET_HS_SP_LOW    = 0.19
+P.RET_HS_SP_HIGH   = 0.23
+P.RET_HS_RATE      = 1 / 12   -- declared rotation sketch (one HS per 12 s)
+P.RET_HS_BASE60    = 93       -- declared rank base at L60 (Threat.lua sheet)
+P.RET_COTL_SP_PER_INT = 0.60  -- 5/5 Champion of the Light (baked max rank)
+-- Swing speed for the Seal of Righteousness term when an armour pair's
+-- snapshot carries no weaponSpeed: the model's own two-hand normalization
+-- speed (3.3 s, declared). Ret weapon pairs carry the compared weapon's speed.
+P.RET_ARMOR_SWING_SPEED = 3.3
+
 -- A5 three-state stamp (S3 design §9): every constant on this sheet is DECLARED —
 -- nothing in the physical model is measured on live characters; the character's
 -- own totals are inputs, not a calibration.
@@ -236,6 +291,8 @@ P.STAMP = {
     "dual-wield off-hand penalty (0.50, declared)",
     "enhancement Intellect conversions (Mental Dexterity apPerInt 1.0, Mental Quickness spPerInt 0.30: live 1.60.1 tooltips, Dec 22 2026 dossier)",
     "enhancement spell component (spellK 0.10 DPS per spell-power point, ENH_SPELL_BASE tiers: declared low-end rotation sketch, owner-ruled Dec 22 2026, NOT measured)",
+    "retribution spell component (SoR SP 0.0765-0.12/swing, JoR k 0.42, Holy Strike Holy k 0.19: owner-measured Dec 19 2026; rank bases and the 1/12 s Holy Strike cadence DECLARED)",
+    "retribution Champion of the Light spPerInt 0.60 (5/5 max rank baked, W17 tooltip; talent reached ~L39 -- declared, not measured)",
   },
   source = "S3 physical design §9 (2026-12-17): Physical.lua SPEC_PROFILES / CONTEXTS / PERTURB are declared constants",
   note = "formula-derived from a declared sheet: no cell is measured on live characters; the character's totals are inputs",
@@ -446,6 +503,20 @@ function P.jorBase(level)
     end
   end
   return best
+end
+
+--- Holy Strike (Holy part) declared rank base by level (unlocks L6; base60 93,
+--- the Threat.lua sheet's declared shape: base = base60 * level / 60).
+function P.holyStrikeBase(level)
+  local lvl = num(level) and level or 60
+  if lvl < 6 then return 0 end
+  return P.RET_HS_BASE60 * (lvl / 60)
+end
+
+--- True when this profile carries a spell-power component the model prices:
+--- enhancement (declared spellK sketch) or ret (SoR + JoR + Holy Strike).
+local function hasSpellComponent(prof)
+  return type(prof) == "table" and (type(prof.spellK) == "number" or prof.retSpell == true)
 end
 
 local function extractAmmoDpsFromText(txt)
@@ -753,18 +824,24 @@ end
 --     computeOutput() skips dExpPct for a hunter and priced it at 0.
 --   * FeralAttackPower — the cat's own attack power (DRUID.feral_cat).
 --   * Intellect — priced ONLY for a profile carrying apPerInt (marksmanship
---     via Careful Aim, enhancement via Mental Dexterity); every other
+--     via Careful Aim, enhancement via Mental Dexterity) or spPerInt (ret via
+--     Champion of the Light, enhancement via Mental Quickness); every other
 --     profile leaves it unmeasured/refused as before.
---   * SpellPower / SpellDamage — priced ONLY for a profile carrying spellK
---     (enhancement, via Mental Quickness's spell component); every other
---     profile leaves them unmeasured/refused as before. (Ret's modeled-
---     weapon SP words are a separate seam in wordPricedForMode.)
+--   * SpellPower / SpellDamage — priced ONLY for a profile carrying a spell
+--     component (enhancement's spellK, ret's retSpell: SoR + JoR + Holy Strike
+--     -- Dec 24, 2026, the armour-pair fix); every other profile leaves them
+--     unmeasured/refused as before. (Ret's modeled-weapon HolyPower word is a
+--     separate seam in wordPricedForMode.)
 local function wordPricedFor(word, prof)
   if PRICED_WORDS[word] then return true end
   if type(prof) ~= "table" then return false end
   if word == "FeralAttackPower" then return prof.feral == true end
-  if word == "Intellect" then return type(prof.apPerInt) == "number" end
-  if word == "SpellPower" or word == "SpellDamage" then return type(prof.spellK) == "number" end
+  if word == "Intellect" then
+    return type(prof.apPerInt) == "number" or type(prof.spPerInt) == "number"
+  end
+  if word == "SpellPower" or word == "SpellDamage" then
+    return type(prof.spellK) == "number" or prof.retSpell == true
+  end
   if word == "RangedAttackPower" or word == "RangedDps" then return prof.ranged == true end
   if word == "Expertise" then return prof.ranged ~= true end
   return false
@@ -934,7 +1011,7 @@ end
 local EMPTY_STATS = {}
 local ZERO_DELTA = {
   dAP = 0, dAgi = 0, dHitPct = 0, dCritPct = 0, dExpPct = 0, dHastePct = 0,
-  dWeaponDps = 0, dWeaponSpeed = 0, dOhWeaponDps = 0, dOhWeaponSpeed = 0, dSP = 0,
+  dWeaponDps = 0, dWeaponSpeed = 0, dOhWeaponDps = 0, dOhWeaponSpeed = 0,
   dSpellEff = 0,
 }
 
@@ -973,6 +1050,10 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
 
   local activeDW = (prof.dualWield == true)
   local baseDps
+  -- The swing speed the Ret spell component's Seal of Righteousness term
+  -- divides by: the candidate weapon's speed on the weapon branches, the worn
+  -- weapon's speed on an armour pair (see RET_ARMOR_SWING_SPEED when absent).
+  local retSpeed = nil
   if isCrossConfig then
     local cfg = (type(d) == "table" and type(d.weaponCfg) == "table") and d.weaponCfg or weaponCtx.baseCfg
     if not isValidWeaponCfg(cfg) then return nil end
@@ -998,19 +1079,8 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
       local dInstMh = (cfg.mhDps * cfg.mhSpeed + (ap / 14) * sNorm * apWeight) / sRef
       meleeBaseDps = (1 - fInst) * (dWhiteMh + dWhiteOh) + fInst * dInstMh
     end
-    if prof.weaponProfile == "ret" then
-      local spEff = (num(phys.spellPower) and phys.spellPower or 0) + (d.dSP or 0)
-      if spEff < 0 then spEff = 0 end
-      local sorPerSwing = P.sorBase(level) * (p.sorBaseScale or 1.0) + spEff * P.SOR_SP_MEAN * (p.sorSpScale or 1.0)
-      local dSoR = (1 / cfg.mhSpeed) * sorPerSwing
-      local dJoR = 0
-      if level >= 10 then
-        dJoR = (1 / P.JOR_CD) * (p.jorRateScale or 1.0) * (P.jorBase(level) * (p.sorBaseScale or 1.0) + spEff * P.JOR_SP_COEF * (p.sorSpScale or 1.0))
-      end
-      baseDps = meleeBaseDps + dSoR + dJoR
-    else
-      baseDps = meleeBaseDps
-    end
+    retSpeed = cfg.mhSpeed
+    baseDps = meleeBaseDps
   elseif isOhSlot then
     local mhDps = weaponCtx.mhDps
     local mhSpeed = weaponCtx.mhSpeed
@@ -1026,8 +1096,10 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
     if fInst < 0 then fInst = 0 elseif fInst > 1 then fInst = 1 end
     local sNorm = weaponCtx.mhNormSpeed or 2.4
     local dInstMh = (mhDps * mhSpeed + (ap / 14) * sNorm * apWeight) / mhSpeed
+    retSpeed = mhSpeed
     baseDps = (1 - fInst) * (dWhiteMh + dWhiteOh) + fInst * dInstMh
   elseif weaponCtx == nil or prof.feral == true then
+    retSpeed = (num(phys.weaponSpeed) and phys.weaponSpeed > 0) and phys.weaponSpeed or P.RET_ARMOR_SWING_SPEED
     baseDps = wdps + (ap / 14) * apWeight
   elseif prof.ranged == true then
     local sBase = weaponCtx.baseSpeed
@@ -1065,19 +1137,41 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
       local dInst = (wdps * sActual + (ap / 14) * sNorm * apWeight) / sBase
       meleeBaseDps = (1 - fInst) * dWhite + fInst * dInst
     end
-    if prof.weaponProfile == "ret" then
-      local spEff = (num(phys.spellPower) and phys.spellPower or 0) + (d.dSP or 0)
-      if spEff < 0 then spEff = 0 end
-      local sorPerSwing = P.sorBase(level) * (p.sorBaseScale or 1.0) + spEff * P.SOR_SP_MEAN * (p.sorSpScale or 1.0)
-      local dSoR = (1 / sActual) * sorPerSwing
-      local dJoR = 0
-      if level >= 10 then
-        dJoR = (1 / P.JOR_CD) * (p.jorRateScale or 1.0) * (P.jorBase(level) * (p.sorBaseScale or 1.0) + spEff * P.JOR_SP_COEF * (p.sorSpScale or 1.0))
-      end
-      baseDps = meleeBaseDps + dSoR + dJoR
-    else
-      baseDps = meleeBaseDps
+    retSpeed = sActual
+    baseDps = meleeBaseDps
+  end
+  local meleeDps = baseDps
+  local sealDps, judgementDps, holystrikeDps, spellDps = 0, 0, 0, 0
+  -- Retribution spell component (see RET_HS_SP_COEF): Seal of Righteousness +
+  -- Judgement of Righteousness + Holy Strike (Holy part), FULL (rank base +
+  -- totals spell power x coefficient) on EVERY branch, armour pairs included.
+  -- The equipped side carries base + totals spellPower x slope, the candidate
+  -- side carries the same plus dSpellEff x slope -- so the margin denominator
+  -- M(eq) includes the baseline spell DPS and a spell move is priced against
+  -- the whole output, not a melee-only denominator. Rides the model's global
+  -- hit/crit/haste factors (declared simplification, same as enhancement).
+  if prof.retSpell == true then
+    local spEff = (num(phys.spellPower) and phys.spellPower or 0) + (d.dSpellEff or 0)
+    -- Champion of the Light's Intellect leg is perturbable (cotlScale 0 = 0/5).
+    if (d.dIntSpell or 0) ~= 0 then
+      spEff = spEff - d.dIntSpell + d.dIntSpell * (p.cotlScale or 1.0)
     end
+    if spEff < 0 then spEff = 0 end
+    local speed = retSpeed
+    if not num(speed) or speed <= 0 then speed = P.RET_ARMOR_SWING_SPEED end
+    local rankScale = p.sorBaseScale or 1.0
+    local spScale = p.sorSpScale or 1.0
+    sealDps = (P.sorBase(level) * rankScale
+      + spEff * P.SOR_SP_MEAN * spScale) / speed
+    if level >= 10 then
+      judgementDps = (1 / P.JOR_CD) * (p.jorRateScale or 1.0)
+        * (P.jorBase(level) * rankScale + spEff * P.JOR_SP_COEF * spScale)
+    end
+    if level >= 6 then
+      holystrikeDps = P.RET_HS_RATE * (p.hsRateScale or 1.0)
+        * (P.holyStrikeBase(level) * rankScale + spEff * P.RET_HS_SP_COEF * spScale)
+    end
+    baseDps = baseDps + sealDps + judgementDps + holystrikeDps
   end
   -- Enhancement spell component (Mental Quickness; see ENH_SPELL_BASE):
   -- FULL component, added in every branch -- the equipped side carries
@@ -1088,9 +1182,9 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
   if type(prof.spellK) == "number" then
     local spEff = (num(phys.spellPower) and phys.spellPower or 0) + (d.dSpellEff or 0)
     if spEff < 0 then spEff = 0 end
-    baseDps = baseDps
-      + P.enhSpellBase(level) * (p.enhBaseScale or 1.0)
+    spellDps = P.enhSpellBase(level) * (p.enhBaseScale or 1.0)
       + spEff * prof.spellK * (p.spKScale or 1.0)
+    baseDps = baseDps + spellDps
   end
   if baseDps <= 0 then return nil end
 
@@ -1148,6 +1242,12 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
   return M, {
     baseDps = baseDps, pHit = pHit, pExp = pExp, mCrit = mCrit, mHaste = mHaste,
     yellowMiss = yellowMiss, dodgePct = dodgePct, whiteCritCap = whiteCritCap,
+    -- DPS parts of baseDps (margin breakdown): melee (white + instants),
+    -- ret seal / judgement / holy strike, enhancement spell component.
+    terms = {
+      melee = meleeDps, seal = sealDps, judgement = judgementDps,
+      holystrike = holystrikeDps, spell = spellDps,
+    },
   }
 end
 
@@ -1174,6 +1274,32 @@ local function perturbations(phys, d, prof, weaponCtx)
     out[#out + 1] = { name = "enhancement spell K +20%", p = { spKScale = 1.20 } }
     out[#out + 1] = { name = "enhancement spell K -20%", p = { spKScale = 0.80 } }
   end
+  -- Retribution spell component (see RET_HS_SP_COEF): the measured SP
+  -- coefficients ride one +/-25% leg (SoR 0.0765-0.12 is +/-22% around the
+  -- mean, JoR 0.42 measured, Holy Strike 0.19-0.23 is +21%); the rank bases
+  -- ride the +/-15% leg; Judgement and Holy Strike cadences are declared
+  -- rotation sketches and get their own +/-25% legs; Champion of the Light's
+  -- baked 5/5 is carried as its 0/5 alternative (cotlScale 0) on any pair that
+  -- moves Intellect. Fires whenever the component can move the pair -- armour
+  -- pairs included (its main surface, not gated on weaponCtx).
+  if type(prof) == "table" and prof.retSpell == true
+    and ((d.dSpellEff or 0) ~= 0 or (num(phys.spellPower) and phys.spellPower > 0)) then
+    out[#out + 1] = { name = "Ret spell rank base +15%", p = { sorBaseScale = 1.15 } }
+    out[#out + 1] = { name = "Ret spell rank base -15%", p = { sorBaseScale = 0.85 } }
+    out[#out + 1] = { name = "Ret spell SP coefficient +25%", p = { sorSpScale = 1.25 } }
+    out[#out + 1] = { name = "Ret spell SP coefficient -25%", p = { sorSpScale = 0.75 } }
+    if (num(phys.level) and phys.level or 60) >= 10 then
+      out[#out + 1] = { name = "Judgement cadence +25%", p = { jorRateScale = 1.25 } }
+      out[#out + 1] = { name = "Judgement cadence -25%", p = { jorRateScale = 0.75 } }
+    end
+    if (num(phys.level) and phys.level or 60) >= 6 then
+      out[#out + 1] = { name = "Holy Strike cadence +25% (declared sketch)", p = { hsRateScale = 1.25 } }
+      out[#out + 1] = { name = "Holy Strike cadence -25% (declared sketch)", p = { hsRateScale = 0.75 } }
+    end
+    if (d.dIntRaw or 0) ~= 0 then
+      out[#out + 1] = { name = "Champion of the Light 5/5 -> 0/5", p = { cotlScale = 0 } }
+    end
+  end
   local level = num(phys.level) and phys.level or 60
   if d.dAgi ~= 0 and level ~= 60 then
     out[#out + 1] = { name = "Agi->Crit level extrapolation +30%", p = { agiCritScale = 1 + pt.levelScale } }
@@ -1195,18 +1321,6 @@ local function perturbations(phys, d, prof, weaponCtx)
           end
         end
       end
-      if prof.weaponProfile == "ret" then
-        out[#out + 1] = { name = "SoR/JoR rank base +15%", p = { sorBaseScale = 1.15 } }
-        out[#out + 1] = { name = "SoR/JoR rank base -15%", p = { sorBaseScale = 0.85 } }
-        if (num(phys.spellPower) and phys.spellPower > 0) or (d.dSP or 0) ~= 0 then
-          out[#out + 1] = { name = "SoR/JoR SP coefficient +25%", p = { sorSpScale = 1.25 } }
-          out[#out + 1] = { name = "SoR/JoR SP coefficient -25%", p = { sorSpScale = 0.75 } }
-        end
-        if level >= 10 then
-          out[#out + 1] = { name = "Judgement cadence +25%", p = { jorRateScale = 1.25 } }
-          out[#out + 1] = { name = "Judgement cadence -25%", p = { jorRateScale = 0.75 } }
-        end
-      end
     elseif weaponCtx.slot ~= "oh" then
       if prof.ranged == true then
         if weaponCtx.ammoFromTier == true and ((d.dWeaponDps or 0) ~= 0 or (d.dWeaponSpeed or 0) ~= 0 or (d.dAP or 0) ~= 0) then
@@ -1226,19 +1340,6 @@ local function perturbations(phys, d, prof, weaponCtx)
             out[#out + 1] = { name = "AP normalization speed -15%", p = { normSpeedScale = 0.85 } }
             out[#out + 1] = { name = "unnormalized AP on instants", p = { unnormalizedAP = true } }
           end
-        end
-      end
-      if prof.weaponProfile == "ret"
-        and ((d.dWeaponDps or 0) ~= 0 or (d.dWeaponSpeed or 0) ~= 0 or (d.dSP or 0) ~= 0) then
-        out[#out + 1] = { name = "SoR/JoR rank base +15%", p = { sorBaseScale = 1.15 } }
-        out[#out + 1] = { name = "SoR/JoR rank base -15%", p = { sorBaseScale = 0.85 } }
-        if (num(phys.spellPower) and phys.spellPower > 0) or (d.dSP or 0) ~= 0 then
-          out[#out + 1] = { name = "SoR/JoR SP coefficient +25%", p = { sorSpScale = 1.25 } }
-          out[#out + 1] = { name = "SoR/JoR SP coefficient -25%", p = { sorSpScale = 0.75 } }
-        end
-        if level >= 10 then
-          out[#out + 1] = { name = "Judgement cadence +25%", p = { jorRateScale = 1.25 } }
-          out[#out + 1] = { name = "Judgement cadence -25%", p = { jorRateScale = 0.75 } }
         end
       end
     end
@@ -1268,10 +1369,35 @@ local function evaluateContext(phys, prof, ctx, candD, zeroD, weaponCtx)
   if decisive then
     state = (margin > 0) and "UPGRADE" or "NOT_UPGRADE"
   end
+  -- Margin breakdown: each baseDps part's move as a share of the equipped
+  -- baseDps, plus the multiplicative legs (hit / expertise / crit / haste) as
+  -- their ratio move. Sum of the terms is the baseDps move; the legs multiply.
+  -- `terms.spell` is the profile's whole spell component (ret: seal +
+  -- judgement + holystrike; enhancement: the ENH_SPELL_BASE/spellK component),
+  -- with the ret parts also listed on their own.
+  local breakdown = nil
+  if type(cp.terms) == "table" and type(ep.terms) == "table" and num(ep.baseDps) and ep.baseDps > 0 then
+    local terms = {}
+    for _, key in ipairs({ "melee", "seal", "judgement", "holystrike", "spell" }) do
+      local c = num(cp.terms[key]) and cp.terms[key] or 0
+      local e = num(ep.terms[key]) and ep.terms[key] or 0
+      terms[key] = (c - e) / ep.baseDps
+    end
+    terms.spell = (terms.spell or 0) + (terms.seal or 0) + (terms.judgement or 0) + (terms.holystrike or 0)
+    breakdown = {
+      terms = terms,
+      multipliers = {
+        hit = (cp.pHit / ep.pHit) - 1,
+        expertise = (cp.pExp / ep.pExp) - 1,
+        crit = (cp.mCrit / ep.mCrit) - 1,
+        haste = (cp.mHaste / ep.mHaste) - 1,
+      },
+    }
+  end
   return {
     context = ctx.key, margin = margin, band = band, bandSource = worst,
     state = state, decisive = decisive,
-    cp = cp, ep = ep,
+    cp = cp, ep = ep, breakdown = breakdown,
   }
 end
 
@@ -1334,16 +1460,14 @@ local function buildCandDelta(cand, eq, prof, mode)
   if type(prof.apPerInt) == "number" then
     dIntAP = delta(cand, eq, "Intellect") * prof.apPerInt
   end
-  -- Mental Quickness: on a profile carrying spellK (enhancement only), the
-  -- effective spell-power move is the generic spell words' move plus the
-  -- Intellect move at spPerInt. It feeds computeOutput's spell component
-  -- (totals spellPower + dSpellEff), never dAP. Profiles without spellK
-  -- never reach here with a priced spell word, so their dSpellEff is 0.
-  local dSpellEff = 0
-  if type(prof.spellK) == "number" then
-    dSpellEff = delta(cand, eq, "SpellPower") + delta(cand, eq, "SpellDamage")
-      + delta(cand, eq, "Intellect") * (prof.spPerInt or 0)
-  end
+  -- Spell component (enhancement via Mental Quickness; ret via Champion of the
+  -- Light + the SoR/JoR/Holy Strike spell coefficients): the effective
+  -- spell-power move is the generic spell words' move plus the Intellect move
+  -- at spPerInt -- and, on a Ret modeled weapon, HolyPower (the one seam that
+  -- word is priced on). It feeds computeOutput's spell component
+  -- (totals spellPower + dSpellEff), never dAP. Computed below, after the
+  -- mode/stat-stick flags are known.
+  local dIntRaw = delta(cand, eq, "Intellect")
   -- Verdict.lua parses bows/guns/crossbows onto "WeaponDps", so a Hunter's
   -- weapon move usually lands there. "RangedDps" stays as the fallback for a
   -- caller that spells it that way, consulted only when WeaponDps did not move.
@@ -1374,10 +1498,16 @@ local function buildCandDelta(cand, eq, prof, mode)
       dWeaponSpeed = delta(cand, eq, "WeaponSpeed")
     end
   end
-  local dSP = 0
+  local dSpellWords = delta(cand, eq, "SpellPower") + delta(cand, eq, "SpellDamage")
   if type(mode) == "table" and (mode.modeledWeapon == true or mode.crossConfig == true)
     and prof.weaponProfile == "ret" and not isStatStick and mode.weaponSlot ~= "oh" then
-    dSP = delta(cand, eq, "SpellPower") + delta(cand, eq, "HolyPower") + delta(cand, eq, "SpellDamage")
+    dSpellWords = dSpellWords + delta(cand, eq, "HolyPower")
+  end
+  local dIntSpell = 0
+  local dSpellEff = 0
+  if hasSpellComponent(prof) then
+    dIntSpell = dIntRaw * (prof.spPerInt or 0)
+    dSpellEff = dSpellWords + dIntSpell
   end
   local weaponCfg = (type(cand) == "table" and type(cand._weaponCfg) == "table") and cand._weaponCfg or nil
   return {
@@ -1391,7 +1521,8 @@ local function buildCandDelta(cand, eq, prof, mode)
     dWeaponSpeed   = dWeaponSpeed,
     dOhWeaponDps   = dOhWeaponDps,
     dOhWeaponSpeed = dOhWeaponSpeed,
-    dSP            = dSP,
+    dIntRaw        = dIntRaw,
+    dIntSpell      = dIntSpell,
     dSpellEff      = dSpellEff,
     weaponCfg      = weaponCfg,
   }
@@ -1690,6 +1821,7 @@ function P.judge(candStats, eqStats, spec, totals, mode)
     confidence = confidence,
     byContext = byContext,
     flip = flip,
+    breakdown = verdict.breakdown,
     buffed = totals.buffed == true,
   }
   -- S3 D8: the ignored words ride the result ONLY when the caller asked for

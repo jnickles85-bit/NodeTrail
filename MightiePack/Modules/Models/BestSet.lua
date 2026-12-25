@@ -766,18 +766,17 @@ local STAT_STICK_SKIP_WORDS = {
   RangedDps = true,
 }
 
-local RET_ARMOUR_SKIP_WORDS = {
-  SpellPower = true,
-  HolyPower = true,
-  SpellDamage = true,
-}
-
-local function buildPricedVec(stats, pricedList, isStatStickWeapon, skipRetSpellWords, isWand)
+-- Dec 24, 2026: the Ret armoured skip of SpellPower/HolyPower/SpellDamage is
+-- retired. The Physical model now prices Ret's spell component on armour pairs
+-- (SoR + JoR + Holy Strike, Champion of the Light), so an armour spell-power
+-- move is a real physical-DPS move and must count in the set search, exactly
+-- as the verdict counts it. Leaving the skip would make BestSet blind to a gain
+-- the Upgrades tab calls an upgrade.
+local function buildPricedVec(stats, pricedList, isStatStickWeapon, isWand)
   local vec = {}
   if type(stats) ~= "table" then return vec end
   for _, w in ipairs(pricedList) do
     if not (isStatStickWeapon and STAT_STICK_SKIP_WORDS[w])
-      and not (skipRetSpellWords and RET_ARMOUR_SKIP_WORDS[w])
       and not (w == "WandDps" and not isWand) then
       local v = stats[w]
       if num(v) and v ~= 0 then vec[w] = v end
@@ -2012,7 +2011,6 @@ function BS.FindBestSet(input)
   -- Determine weapon slot capability & locks BEFORE prepareScorer (A7(d) Phase 0 + 1A + 1B + 2 + 3 + 4)
   local isRanged = false
   local isPhysical1A = false
-  local isRetProfile = false
   local isCrossConfigMelee = false
   local isRogueDW = false
   local isRangedStatStickProfile = false
@@ -2021,7 +2019,6 @@ function BS.FindBestSet(input)
     local prof = M.Physical.profileFor(spec)
     isRanged = (type(prof) == "table" and prof.ranged == true)
     isPhysical1A = (type(prof) == "table" and not isRanged and prof.weapon1A == true)
-    isRetProfile = (type(prof) == "table" and prof.weaponProfile == "ret")
     canDW = (type(prof) == "table" and prof.canDW == true)
     local wp = type(prof) == "table" and prof.weaponProfile or nil
     isCrossConfigMelee = (not isRanged) and (wp == "arms" or wp == "fury" or wp == "ret" or wp == "enhancement")
@@ -2415,19 +2412,19 @@ function BS.FindBestSet(input)
           local item = preParsedBundle16
           item.equipSlot = 16
           item.isModeledWeapon = true
-          item.pricedVec = buildPricedVec(item.stats, pricedList, true, false, false)
+          item.pricedVec = buildPricedVec(item.stats, pricedList, true, false)
           parsedWorn[16] = item
         elseif isPhysB17 and preParsedBundle17 ~= nil then
           local item = preParsedBundle17
           item.equipSlot = 17
           item.isModeledWeapon = worn17IsWeapon
-          item.pricedVec = buildPricedVec(item.stats, pricedList, worn17IsWeapon, (not worn17IsWeapon) and isRetProfile, false)
+          item.pricedVec = buildPricedVec(item.stats, pricedList, worn17IsWeapon, false)
           parsedWorn[17] = item
         elseif isWand and preParsedWand ~= nil then
           local item = preParsedWand
           item.equipSlot = 18
           item.isWand = true
-          item.pricedVec = buildPricedVec(item.stats, pricedList, false, false, true)
+          item.pricedVec = buildPricedVec(item.stats, pricedList, false, true)
           parsedWorn[18] = item
         else
           local isRangedStatStick18 = (s == 18 and rangedStatStickSlot18)
@@ -2447,7 +2444,7 @@ function BS.FindBestSet(input)
               item.isStatStickWeapon = isSSW
               item.isRangedStatStick = isRangedStatStick18
               item.isModeledWeapon = isModeled
-              item.pricedVec = buildPricedVec(item.stats, pricedList, isSSW or isRangedStatStick18, isRetProfile and not isModeled and not isRangedStatStick18, false)
+              item.pricedVec = buildPricedVec(item.stats, pricedList, isSSW or isRangedStatStick18, false)
               parsedWorn[s] = item
             end
           end
@@ -2502,7 +2499,7 @@ function BS.FindBestSet(input)
           local okWords = classifier.inspectItem(item.stats, "wand")
           if okWords then
             item.isWand = true
-            item.pricedVec = buildPricedVec(item.stats, pricedList, false, false, true)
+            item.pricedVec = buildPricedVec(item.stats, pricedList, false, true)
             item.bagKey = (raw.bag ~= nil and raw.slot ~= nil)
               and ("b" .. tostring(raw.bag) .. "s" .. tostring(raw.slot))
               or ("idx" .. tostring(idx))
@@ -2515,7 +2512,7 @@ function BS.FindBestSet(input)
         if item ~= nil and not item.secret and not item.unreadable and item.sup == nil then
           local okWords = classifier.inspectItem(item.stats, "armour")
           if okWords then
-            item.pricedVec = buildPricedVec(item.stats, pricedList, false, isRetProfile, false)
+            item.pricedVec = buildPricedVec(item.stats, pricedList, false, false)
             item.bagKey = (raw.bag ~= nil and raw.slot ~= nil)
               and ("b" .. tostring(raw.bag) .. "s" .. tostring(raw.slot))
               or ("idx" .. tostring(idx))
@@ -2529,7 +2526,7 @@ function BS.FindBestSet(input)
           local okWords = classifier.inspectItem(item.stats, "rangedStatStick")
           if okWords then
             item.isRangedStatStick = true
-            item.pricedVec = buildPricedVec(item.stats, pricedList, true, false, false)
+            item.pricedVec = buildPricedVec(item.stats, pricedList, true, false)
             item.bagKey = (raw.bag ~= nil and raw.slot ~= nil)
               and ("b" .. tostring(raw.bag) .. "s" .. tostring(raw.slot))
               or ("idx" .. tostring(idx))
@@ -2550,7 +2547,7 @@ function BS.FindBestSet(input)
             if useStatStickBundle then
               if classifier.inspectItem(item.stats, "statStick") then
                 item.isStatStickWeapon = true
-                item.pricedVec = buildPricedVec(item.stats, pricedList, true, false, false)
+                item.pricedVec = buildPricedVec(item.stats, pricedList, true, false)
                 item.bagKey = (raw.bag ~= nil and raw.slot ~= nil)
                   and ("b" .. tostring(raw.bag) .. "s" .. tostring(raw.slot))
                   or ("idx" .. tostring(idx))
@@ -2560,7 +2557,7 @@ function BS.FindBestSet(input)
               and num(item.stats.WeaponSpeed) and item.stats.WeaponSpeed > 0
               and classifier.inspectItem(item.stats, "modeled") then
               item.isModeledWeapon = true
-              item.pricedVec = buildPricedVec(item.stats, pricedList, true, false, false)
+              item.pricedVec = buildPricedVec(item.stats, pricedList, true, false)
               item.bagKey = (raw.bag ~= nil and raw.slot ~= nil)
                 and ("b" .. tostring(raw.bag) .. "s" .. tostring(raw.slot))
                 or ("idx" .. tostring(idx))
@@ -2576,7 +2573,7 @@ function BS.FindBestSet(input)
             if useStatStickBundle then
               if candIs1HMH and classifier.inspectItem(item.stats, "statStick") then
                 item.isStatStickWeapon = true
-                item.pricedVec = buildPricedVec(item.stats, pricedList, true, false, false)
+                item.pricedVec = buildPricedVec(item.stats, pricedList, true, false)
                 item.bagKey = bk
                 bundle1HMH[#bundle1HMH + 1] = item
               end
@@ -2587,7 +2584,7 @@ function BS.FindBestSet(input)
               if okMH or okOH then
                 item.isModeledWeapon = true
                 item.isDagger = linesHaveDagger(raw.lines)
-                item.pricedVec = buildPricedVec(item.stats, pricedList, true, false, false)
+                item.pricedVec = buildPricedVec(item.stats, pricedList, true, false)
                 item.bagKey = bk
                 if okMH then bundle1HMH[#bundle1HMH + 1] = item end
                 if okOH then bundleOHWeapon[#bundleOHWeapon + 1] = item end
@@ -2599,7 +2596,7 @@ function BS.FindBestSet(input)
             local item = parseItem(raw, "candidate", false)
             if item ~= nil and not item.secret and not item.unreadable and item.sup == nil then
               if classifier.inspectItem(item.stats, "armour") then
-                item.pricedVec = buildPricedVec(item.stats, pricedList, false, isRetProfile, false)
+                item.pricedVec = buildPricedVec(item.stats, pricedList, false, false)
                 item.bagKey = (raw.bag ~= nil and raw.slot ~= nil)
                   and ("b" .. tostring(raw.bag) .. "s" .. tostring(raw.slot))
                   or ("idx" .. tostring(idx))
@@ -2614,7 +2611,7 @@ function BS.FindBestSet(input)
             local item = parseItem(raw, "candidate", false)
             if item ~= nil and not item.secret and not item.unreadable and item.sup == nil then
               if classifier.inspectItem(item.stats, "armour") then
-                item.pricedVec = buildPricedVec(item.stats, pricedList, false, isRetProfile, false)
+                item.pricedVec = buildPricedVec(item.stats, pricedList, false, false)
                 item.bagKey = (raw.bag ~= nil and raw.slot ~= nil)
                   and ("b" .. tostring(raw.bag) .. "s" .. tostring(raw.slot))
                   or ("idx" .. tostring(idx))
@@ -2669,7 +2666,7 @@ function BS.FindBestSet(input)
             local okWords = classifier.inspectItem(item.stats, "statStick")
             if okWords then
               item.isStatStickWeapon = true
-              item.pricedVec = buildPricedVec(item.stats, pricedList, true, isRetProfile, false)
+              item.pricedVec = buildPricedVec(item.stats, pricedList, true, false)
               item.bagKey = (raw.bag ~= nil and raw.slot ~= nil)
                 and ("b" .. tostring(raw.bag) .. "s" .. tostring(raw.slot))
                 or ("idx" .. tostring(idx))
@@ -2688,7 +2685,7 @@ function BS.FindBestSet(input)
             local okWords = classifier.inspectItem(item.stats, "modeled")
             if okWords then
               item.isModeledWeapon = true
-              item.pricedVec = buildPricedVec(item.stats, pricedList, false, false, false)
+              item.pricedVec = buildPricedVec(item.stats, pricedList, false, false)
               item.bagKey = (raw.bag ~= nil and raw.slot ~= nil)
                 and ("b" .. tostring(raw.bag) .. "s" .. tostring(raw.slot))
                 or ("idx" .. tostring(idx))
@@ -2708,7 +2705,7 @@ function BS.FindBestSet(input)
             if item ~= nil and not item.secret and not item.unreadable and item.sup == nil then
               local okWords = classifier.inspectItem(item.stats, "armour")
               if okWords then
-                item.pricedVec = buildPricedVec(item.stats, pricedList, false, isRetProfile, false)
+                item.pricedVec = buildPricedVec(item.stats, pricedList, false, false)
                 item.bagKey = (raw.bag ~= nil and raw.slot ~= nil)
                   and ("b" .. tostring(raw.bag) .. "s" .. tostring(raw.slot))
                   or ("idx" .. tostring(idx))
