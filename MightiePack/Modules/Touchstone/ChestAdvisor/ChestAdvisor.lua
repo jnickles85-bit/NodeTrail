@@ -4016,6 +4016,21 @@ local function readTotals()
 	-- compareWeapon's own strips first, so its damage chrome and
 	-- its named-not-priced proc and enchant lines never reach the
 	-- parse, exactly as they never reach the weapon verdict).
+	-- (Dec 25 2026, worn-completeness named families) Two further
+	-- named-not-priced families do not fail this read either, via
+	-- Verdict.wornNoteIsNamedNotPriced on the note just produced: a
+	-- well-formed set block's header / piece names / "(k) Set:" tier
+	-- lines, and an "Equip:" sentence carrying no priced-stat
+	-- assignment (the Cursed Murloc Eye family). The helper is called
+	-- ONLY here — parseSide and the pair verdicts are untouched, so a
+	-- worn set piece still refuses a pair (Phase 2). Completeness
+	-- only: tier stats are still not attributed (apiStatsOf reads the
+	-- bare item id — the base template, no bonus — and gearStats is
+	-- summed from statTable's stats alone), and the consumers stay
+	-- fail-closed without them: learnPoolFloorsImpl's residue goes
+	-- positive on a missing active bonus and holds the floor back,
+	-- and SpiritCal / TruthLayer read gearStats.MP5 / Crit only
+	-- behind gearComplete.
 	-- Completeness is judged against the COMPARATOR's read, no
 	-- wider: the client's API read rides along only as the parse's
 	-- explainer input, exactly as it does for the verdicts, so a
@@ -4092,7 +4107,9 @@ local function readTotals()
 								.. " slot: its stats could not be read")
 						else
 							if type(note) == "string"
-								and not note:match("^Equip:%a+$") then
+								and not note:match("^Equip:%a+$")
+								and not (Verdict and type(Verdict.wornNoteIsNamedNotPriced) == "function"
+									and Verdict.wornNoteIsNamedNotPriced(wlines, note)) then
 								incomplete("the item in the " .. slotWord
 									.. " slot: a line on it could not"
 									.. " be placed (" .. note .. ")")
