@@ -8,6 +8,15 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.40] - 2026-12-24
+
+### Added
+
+- **Live Auction House Upgrade Scanner (`Modules/AuctionUpgrades/`, PR #408).** Docks an AH Upgrades side panel next to the Auction House (`MightiePack: Find Upgrades` button above the AH top-left) that scans usable gear currently listed for sale on WoW Forever's `C_AuctionHouse` API and evaluates listings live through Touchstone's real verdict engine (**Upgrades only**, zero static item database).
+  - **Two-pass live browse + buyout & random-suffix drilldown (`Modules/AuctionUpgrades/Core.lua`):** Pass 1 always scans **Rare + Epic** usable armor and weapons in `[max(1, level - 10) .. level]` first so green suffix spam can never crowd out blue/purple upgrades; Pass 2 (when **Greens** is checked) appends **Uncommon** items sorted highest item level first. Fixed-stat items are judged locally with zero extra AH queries, followed by throttle-gated `SendSearchQuery` lookups for exact lowest buyouts (distinguishing bid-only auctions) and top random-suffix green `itemLink` resolution grouped by exact link.
+  - **Spec preview, Gear Radar integration, and one-click AH jump (`Modules/AuctionUpgrades/Panel.lua`):** Styled strictly with `Theme.lua` tokens, sorted highest Touchstone `%` upgrade first, with a spec dropdown (`Follow Touchstone` + all class specs via `OffSpec.BuildSpec` without mutating saved Touchstone settings + `Open Gear Radar` shortcut), **All slots** / **Weak slots** (Gear Radar empty, wrong-armor, and outleveled slots) and **Greens** filter controls with hover tooltips, override-spec hover verdict lines, and row click-through (`SelectBrowseResult`) to jump straight to that item's AH listings.
+  - **Live Pack Settings & slash integration (`Options.lua`, `Core.lua`):** Live **AH upgrade scanner** toggle under `Pack Settings → Features` (ON by default, no reload required), `/mp ah [scan|on|off|status]` command, and `/mp status` probe line.
+
 ## [0.4.39] - 2026-12-24
 
 ### Fixed
