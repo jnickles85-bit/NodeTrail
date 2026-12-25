@@ -8,6 +8,8 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.41] - 2026-12-24
+
 ### Fixed
 
 - **Calm UI / Physical / Best-in-Bags — Neon v3.2 audit fix batch (`N-01`, `N-02`, `N-04`, `N-05`, `N-06`, `N-07`, `N-08`, `N-11`).**
