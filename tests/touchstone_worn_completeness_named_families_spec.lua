@@ -23,10 +23,12 @@
 --       sentences it understands; what reaches the gate unplaced is
 --       effect prose, never a missed stat.
 -- A genuinely unknown worn line STILL fails closed, naming slot and
--- line. PAIR VERDICTS DO NOT MOVE: the helper is called only from
--- ChestAdvisor._totals; Verdict.parseSide / evaluate are untouched,
--- so a worn set piece or worn Murloc trinket still refuses a pair
--- exactly as before (Phase 2 territory).
+-- line. This card's completeness helper does not itself move pair
+-- verdicts — but Phase 2A (Dec 25) now does, deliberately, for
+-- zero-delta pairs only: a worn (1/M) piece against a non-set
+-- candidate judges on its own stats. A worn piece whose swap crosses
+-- a bonus tier (2/M and up against a non-set candidate) still
+-- refuses a pair, exactly as before.
 --
 -- HINGING QUESTION (answered in code, see ChestAdvisor.lua note at
 -- the gate): apiStatsOf reads C_Item.GetItemStats on the BARE item id
@@ -159,22 +161,37 @@ do
     .. tostring(stats and stats.Spirit) .. ")")
 end
 
--- ── 3. Pair verdicts do not move ────────────────────────────────────────
+-- ── 3. Pair verdicts: zero-delta only (Phase 2A) ─────────────────────────
 do
   local SP = { class = "PRIEST", weightsKey = "holy", context = "dungeon", level = 28 }
   local plainWaist = { "Plain Belt", "Waist", "20 Armor", "+4 Intellect", "+2 Spirit" }
   local v, r = V.evaluate(plainWaist, SASH, SP, nil, "Waist")
-  check(v == "UNKNOWN" and type(r) == "string"
-    and r:find("cannot classify: " .. SASH_HEADER, 1, true) ~= nil,
-    "confinement: a worn set piece still refuses a PAIR verdict naming the header (got "
-    .. tostring(v) .. " | " .. tostring(r) .. ")")
-  local plainTrinket = { "Plain Charm", "Trinket", "+4 Spirit" }
-  local v2, r2 = V.evaluate(plainTrinket, MURLOC, SP, nil, "Trinket")
+  check(v ~= "UNKNOWN" and type(r) == "string"
+    and r:find("cannot classify", 1, true) == nil,
+    "Phase 2A: a worn (1/5) piece against a non-set candidate now judges "
+      .. "(zero-delta: 1 -> 0 crosses no bonus tier) (got "
+      .. tostring(v) .. " | " .. tostring(r) .. ")")
+  -- TEETH: the same pair with the worn set block removed lands on the
+  -- same verdict — the block is inert chrome, nothing priced.
+  local bareSash = { "Rotmender's Sash", "Waist", "27 Armor", "+5 Intellect", "+3 Spirit" }
+  local vb, rb = V.evaluate(plainWaist, bareSash, SP, nil, "Waist")
+  check(vb == v and rb == r,
+    "Phase 2A TEETH: the block-less worn twin lands on the same verdict "
+      .. "(got " .. tostring(vb) .. " | " .. tostring(rb) .. ")")
+  -- A crossing tier still refuses: worn (2/5) against a non-set
+  -- candidate moves 2 -> 1, crossing tier (2).
+  local v2, r2 = V.evaluate(plainWaist, withHeader(SASH, "Rotmender's Raiment (2/5)"), SP, nil, "Waist")
   check(v2 == "UNKNOWN" and type(r2) == "string"
-    and r2:find("cannot classify", 1, true) ~= nil
-    and r2:find("Murlocs", 1, true) ~= nil,
-    "confinement: a worn Murloc trinket still refuses a PAIR verdict (got "
+    and r2:find("cannot classify: Rotmender's Raiment (2/5)", 1, true) ~= nil,
+    "Phase 2A: a worn (2/5) piece still refuses a pair naming the header (got "
     .. tostring(v2) .. " | " .. tostring(r2) .. ")")
+  local plainTrinket = { "Plain Charm", "Trinket", "+4 Spirit" }
+  local v3, r3 = V.evaluate(plainTrinket, MURLOC, SP, nil, "Trinket")
+  check(v3 == "UNKNOWN" and type(r3) == "string"
+    and r3:find("cannot classify", 1, true) ~= nil
+    and r3:find("Murlocs", 1, true) ~= nil,
+    "confinement: a worn Murloc trinket still refuses a PAIR verdict (got "
+    .. tostring(v3) .. " | " .. tostring(r3) .. ")")
 end
 
 -- ── 4 + 5. ChestAdvisor._totals + SpiritCal /mp cal status ──────────────
