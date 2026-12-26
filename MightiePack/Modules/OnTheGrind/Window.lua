@@ -298,7 +298,7 @@ local function buildContent(f)
       W.Refresh()
     end,
     onEnter = function(self)
-      T.Tooltip(self, "Loot list view", "Detail: every drop, newest first. Summary: totals per item.")
+      T.Tooltip(self, "Loot list view", "Detail: stacked per item, most recent loot first. Summary: stacked per item, highest value first.")
     end,
     onLeave = function() T.HideTooltip() end,
   })
