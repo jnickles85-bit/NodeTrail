@@ -12,6 +12,19 @@ local TT = {}
 C.Tooltips = TT
 TT._backdropHooked = false
 
+-- Private weak-keyed chrome registries (matches Nameplates.lua taint hygiene,
+-- audit N-10): never write custom fields onto Blizzard tooltip/status-bar frames.
+local SKINS = setmetatable({}, { __mode = "k" })
+local BAR_SKINS = setmetatable({}, { __mode = "k" })
+
+function TT.GetSkin(tt)
+  return SKINS[tt]
+end
+
+function TT.GetBarSkin(sb)
+  return BAR_SKINS[sb]
+end
+
 local TARGET_TOOLTIPS = {
   "GameTooltip",
   "ItemRefTooltip",
@@ -64,7 +77,7 @@ end
 
 local function skinStatusBar()
   local sb = rawget(_G, "GameTooltipStatusBar")
-  if type(sb) ~= "table" or sb._calmBarSkin then return end
+  if type(sb) ~= "table" or BAR_SKINS[sb] then return end
   if type(sb.CreateTexture) ~= "function" then return end
   local okT, bg = pcall(sb.CreateTexture, sb, nil, "BACKGROUND")
   if okT and type(bg) == "table" then
@@ -77,7 +90,7 @@ local function skinStatusBar()
   end
   local gr, gg, gb, ga = T.Craft("goldDim", 1)
   local border = makeBorderSet(sb, -1, gr, gg, gb, ga)
-  sb._calmBarSkin = { _bg = bg, _border = border, _isLayerBg = true }
+  BAR_SKINS[sb] = { _bg = bg, _border = border, _isLayerBg = true }
 end
 
 local function ensureBackdropHook()
@@ -86,7 +99,7 @@ local function ensureBackdropHook()
   local hsf = rawget(_G, "hooksecurefunc")
   if type(hsf) == "function" and type(rawget(_G, "SharedTooltip_SetBackdropStyle")) == "function" then
     pcall(hsf, "SharedTooltip_SetBackdropStyle", function(tt)
-      if C.IsSubEnabled("tooltips") and type(tt) == "table" and tt._calmSkin then
+      if C.IsSubEnabled("tooltips") and type(tt) == "table" and SKINS[tt] then
         muteNineSlice(tt)
       end
     end)
@@ -102,7 +115,7 @@ function TT.SkinTooltip(tt)
   end
   muteNineSlice(tt)
   ensureBackdropHook()
-  if not tt._calmSkin then
+  if not SKINS[tt] then
     if type(tt.CreateTexture) ~= "function" then return false end
     local skin = { _isLayerBg = true }
     local okB, bg = pcall(tt.CreateTexture, tt, nil, "BACKGROUND")
@@ -116,7 +129,7 @@ function TT.SkinTooltip(tt)
     skin._outer = makeBorderSet(tt, 0, or1, og1, ob1, oa1)
     local ir1, ig1, ib1, ia1 = T.Craft("goldDim", 1)
     skin._inner = makeBorderSet(tt, 3, ir1, ig1, ib1, ia1)
-    tt._calmSkin = skin
+    SKINS[tt] = skin
     if type(tt.HookScript) == "function" then
       pcall(tt.HookScript, tt, "OnShow", function(self)
         if C.IsSubEnabled("tooltips") then
