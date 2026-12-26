@@ -263,11 +263,24 @@ local function detectUnmeasured(opts, winner, candStats, eqStats)
 end
 
 local function hasMeasuredTruth(totals, metricId)
-  if type(totals) ~= "table" or type(totals.truth) ~= "table" then return false end
-  local v = totals.truth[metricId]
-  if not num(v) then return false end
-  if metricId == "spiritSlope" then return v >= 0 end
-  return v > 0
+  if type(totals) ~= "table" then return false end
+  if type(totals.truth) == "table" then
+    local v = totals.truth[metricId]
+    if num(v) then
+      if metricId == "spiritSlope" then
+        if v >= 0 then return true end
+      elseif v > 0 then
+        return true
+      end
+    end
+  end
+  if metricId == "spiritSlope" then
+    if num(totals.spiritSlope) and totals.spiritSlope >= 0 then return true end
+    if num(totals.spiritSlopeCasting) and totals.spiritSlopeCasting >= 0 then return true end
+  elseif metricId == "intCritSlope" then
+    if num(totals.intCritSlope) and totals.intCritSlope > 0 then return true end
+  end
+  return false
 end
 
 local function bandSourceIsCalibrated(lowSrc)
@@ -761,8 +774,12 @@ end
 local function normalizeTankPosture(posture)
   if type(posture) ~= "string" then return "balanced" end
   local p = posture:lower()
-  if p == "threat" or p == "threat-first" then return "threat-first" end
-  if p == "survival" or p == "survival-first" then return "survival-first" end
+  if p == "threat" or p == "threat-first" or p == "threat_first" or p == "t-first" then
+    return "threat-first"
+  end
+  if p == "survival" or p == "survival-first" or p == "survival_first" or p == "s-first" then
+    return "survival-first"
+  end
   return "balanced"
 end
 
