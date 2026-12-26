@@ -870,6 +870,10 @@ local function getFrame()
 		frame:RegisterEvent("MERCHANT_SHOW")
 		frame:RegisterEvent("MERCHANT_UPDATE")
 		frame:RegisterEvent("MERCHANT_CLOSED")
+		-- The loot-roll tooltip surface (card t_c5218d74): the roll lifecycle
+		-- even LootRoll listens to. Guarded like the talent block below, so a
+		-- client that does not know the name keeps every other registration.
+		pcall(frame.RegisterEvent, frame, "LOOT_ROLLS_COMPLETE")
 		-- Card t_ee6dec52 (Slice 1): the invalidation events and the bank
 		-- lifecycle. Each name is a long-standing documented event on every
 		-- client this addon targets (classic era, the Forever beta, modern);
@@ -983,6 +987,18 @@ local function getFrame()
 			if ev == "MERCHANT_CLOSED" then
 				if type(ChestAdvisor._onMerchantClosed) == "function" then
 					ChestAdvisor._onMerchantClosed()
+				end
+				return
+			end
+			-- The loot-roll tooltip surface (card t_c5218d74): the roll lifecycle
+			-- the client already fires for LootRoll. Every row is keyed by the
+			-- rolled link and re-checked against a shown roll frame on every
+			-- hover, so this is memory hygiene only — a finished roll cannot
+			-- leave a row behind. Late-bound through the module table (the
+			-- surface is defined far below this closure).
+			if ev == "LOOT_ROLLS_COMPLETE" then
+				if type(ChestAdvisor._clearLootRollTooltipRows) == "function" then
+					ChestAdvisor._clearLootRollTooltipRows()
 				end
 				return
 			end
@@ -5756,7 +5772,18 @@ end
 -- quest surface's anchored rows are the second.
 local function tooltipRowFor(tip, data)
 	local link = displayedLinkOf(tip, data)
-	if type(link) ~= "string" then return nil end
+	if type(link) ~= "string" then
+		-- The loot-roll surface's fail-closed leg (card t_c5218d74): a roll
+		-- tooltip whose item link cannot be read still answers, with the
+		-- renderer's own refusal ("Can't judge — …"), instead of silence.
+		-- The helper is a field on the module table (the Lua 5.1 main-chunk
+		-- local budget is spent) and answers nil for every non-roll tooltip.
+		if type(ChestAdvisor._lootRollRefusalRow) == "function" then
+			local ok, row = pcall(ChestAdvisor._lootRollRefusalRow, tip, link)
+			if ok and row ~= nil then return row end
+		end
+		return nil
+	end
 	-- Wonder audit A-3: both sources pass the epoch gate (servedRow), so a
 	-- superseded scan's row is never printed as a current answer.
 	local bagRow = servedRow(ChestAdvisor.__verdicts and ChestAdvisor.__verdicts[link])
@@ -5773,6 +5800,20 @@ local function tooltipRowFor(tip, data)
 	if type(ChestAdvisor._ahRowFor) == "function" then
 		local ok, built = pcall(ChestAdvisor._ahRowFor, link)
 		if ok and built ~= nil then return servedRow(built) end
+	end
+	-- The loot-roll surface (card t_c5218d74): a rolled item is not in the bags
+	-- yet, so it has no bag, quest or AH row and this hover used to say
+	-- nothing. While a shown GroupLootFrame owns the link the SAME quest judge
+	-- answers on demand (the auction surface's pattern, gated on the roll);
+	-- when the roll tooltip cannot be read at all the refusal answers instead
+	-- of silence. Both helpers answer nil for a non-roll hover.
+	if type(ChestAdvisor._lootRollRowFor) == "function" then
+		local ok, built = pcall(ChestAdvisor._lootRollRowFor, link)
+		if ok and built ~= nil then return servedRow(built) end
+	end
+	if type(ChestAdvisor._lootRollRefusalRow) == "function" then
+		local ok, row = pcall(ChestAdvisor._lootRollRefusalRow, tip, link)
+		if ok and row ~= nil then return row end
 	end
 	return nil
 end
@@ -9164,6 +9205,229 @@ ChestAdvisor._installAuctionHooks = function()
 	frame:HookScript("OnHide", function()
 		clearAHTooltipRows()
 	end)
+end
+
+-- ---- The loot-roll tooltip surface (card t_c5218d74) -------------------------
+--
+-- The loot-roll window is where a snap verdict matters most: the timer is
+-- running and the item is not in the bags yet, so it has no bag row, no quest
+-- row and no AH row — tooltipRowFor answered nil and the tooltip said nothing
+-- (not even a refusal). The hover seam itself is fine: SetLootRollItem
+-- dispatches through TooltipDataProcessor as Enum.TooltipDataType.Item (live:
+-- Mastercraft's and TSM's Item post-calls render on the owner's roll tooltip)
+-- and tip:GetItem() returns the rolled link there (live: Zygor's ItemScore
+-- reads it). What was missing was a row builder — this is the auction
+-- surface's pattern, second instance: the SAME quest judge on an uncached
+-- link, gated on "a shown GroupLootFrame owns this link" instead of "the house
+-- is open".
+--
+-- GATES, all fail-closed:
+--   * A shown GroupLootFrame1..N must own the link (frame.rollID ->
+--     GetLootRollItemLink — the roll module's own walk, LootRoll/Core.lua).
+--     The same link hovered anywhere else earns no judgement from this surface.
+--   * The item must resolve to a slot the advisor judges (wornSlotFor): a
+--     potion, a recipe or a shirt rolled for greed stays silent, exactly as on
+--     the auction surface (leg D there).
+--   * When the tooltip IS a roll tooltip (its owner is a shown roll frame or a
+--     child of one) and the seam cannot be read — no link, no readable rollID,
+--     an unreadable GetLootRollItemLink, or item data the client has not
+--     cached — the tooltip answers with the renderer's own refusal
+--     ("Can't judge — …") instead of silence. The refusal row is never stored,
+--     so the next hover re-reads.
+--
+-- CACHING. The auction surface's rule: a decided row is stored under the judge
+-- epoch and served only while a shown roll frame still owns the link; an
+-- UNKNOWN row is served for that hover and never stored; the roll lifecycle
+-- ending (LOOT_ROLLS_COMPLETE) drops every row.
+--
+-- No new top-level local: the Lua 5.1 main-chunk local budget is spent (see
+-- the note above _ahRowFor), so the cache and the helpers hang off the module
+-- table — the same shape as _ahRowFor / ahState.
+ChestAdvisor._lootRollTooltipRows = {}
+
+ChestAdvisor._clearLootRollTooltipRows = function()
+	local cache = ChestAdvisor._lootRollTooltipRows
+	if type(cache) == "table" then
+		for link in pairs(cache) do cache[link] = nil end
+	end
+end
+
+-- NUM_GROUP_LOOT_FRAMES on the client; the roll module's own fallback/cap
+-- (LootRoll/Core.lua): default 4, never walk more than 8.
+ChestAdvisor._lootRollMaxFrames = function()
+	local n = rawget(_G, "NUM_GROUP_LOOT_FRAMES")
+	if type(n) ~= "number" or safeIsSecret(n) or n < 1 then return 4 end
+	n = math.floor(n)
+	if n > 8 then n = 8 end
+	return n
+end
+
+ChestAdvisor._lootRollAnyShown = function()
+	local n = ChestAdvisor._lootRollMaxFrames()
+	for i = 1, n do
+		if frameIsShown(rawget(_G, "GroupLootFrame" .. i)) then return true end
+	end
+	return false
+end
+
+--- The shown roll frame that owns `link`, as rollID + rolled link — or nil.
+--- Every client read is pcall'd and secret-screened (the roll module's own
+--- walk, LootRoll/Core.lua:89-97, 486-492).
+ChestAdvisor._lootRollRollFor = function(link)
+	if type(link) ~= "string" or safeIsSecret(link) then return nil end
+	local getLink = rawget(_G, "GetLootRollItemLink")
+	if type(getLink) ~= "function" then return nil end
+	local wantID = itemIDOf(link)
+	local n = ChestAdvisor._lootRollMaxFrames()
+	for i = 1, n do
+		local rollFrame = rawget(_G, "GroupLootFrame" .. i)
+		if frameIsShown(rollFrame) then
+			local okId, rollID = pcall(function() return rollFrame.rollID end)
+			if okId and type(rollID) == "number" and not safeIsSecret(rollID) and rollID > 0 then
+				local okLink, rolled = pcall(getLink, rollID)
+				if okLink and type(rolled) == "string" and rolled ~= ""
+					and not safeIsSecret(rolled) then
+					if rolled == link then return rollID, rolled end
+					if wantID ~= nil and itemIDOf(rolled) == wantID then return rollID, rolled end
+				end
+			end
+		end
+	end
+	return nil
+end
+
+--- Is this tooltip a loot-roll tooltip? The owner the client hands the
+--- tooltip is a shown GroupLootFrame or one of its children (IconFrame …) —
+--- the one positive identification available when the item link itself cannot
+--- be read. pcall + secret screening on every client read.
+ChestAdvisor._lootRollOwnsTip = function(tip)
+	if type(tip) ~= "table" or type(tip.GetOwner) ~= "function" then return false end
+	local ok, owner = pcall(tip.GetOwner, tip)
+	if not ok or type(owner) ~= "table" then return false end
+	local n = ChestAdvisor._lootRollMaxFrames()
+	for i = 1, n do
+		local rollFrame = rawget(_G, "GroupLootFrame" .. i)
+		if frameIsShown(rollFrame) then
+			local node, depth = owner, 0
+			while type(node) == "table" and depth < 5 do
+				if node == rollFrame then return true end
+				local gp = node.GetParent
+				if type(gp) ~= "function" then break end
+				local okP, parent = pcall(gp, node)
+				if not okP then break end
+				node, depth = parent, depth + 1
+			end
+		end
+	end
+	return false
+end
+
+--- The on-demand loot-roll row for `link`: the auction surface's builder
+--- (ChestAdvisor._ahRowFor), gated on a shown roll frame instead of the house.
+--- Returns the judged row or nil; never stores an UNKNOWN row.
+ChestAdvisor._lootRollRowFor = function(link)
+	if type(link) ~= "string" then return nil end
+	local cache = ChestAdvisor._lootRollTooltipRows
+	if type(cache) ~= "table" then
+		cache = {}
+		ChestAdvisor._lootRollTooltipRows = cache
+	end
+	-- Recheck live ownership FIRST: a pooled roll frame's link outlives its
+	-- roll, and a cached row must not answer after the window has gone.
+	local rollID, rolledLink = ChestAdvisor._lootRollRollFor(link)
+	if rollID == nil then
+		cache[link] = nil
+		return nil
+	end
+	local cached = cache[link]
+	if type(cached) == "table" then
+		if cached.__epoch == ChestAdvisor._judgeEpoch then return cached end
+		cache[link] = nil
+	end
+	local id = itemIDOf(link) or itemIDOf(rolledLink)
+	local loc = type(id) == "number" and equipLocation(id) or nil
+	if loc == nil or safeIsSecret(loc) or wornSlotFor(loc) == nil then return nil end
+	local spec = buildSpec()
+	local wornLinks = readWornLinks()
+	local offHandSpec, mainHandLoc, wornOffLoc = nil, nil, nil
+	if Verdict and type(Verdict.offHandGate) == "function" then
+		offHandSpec = readOffHandSpec()
+		local ml = wornLinks[16]
+		if ml then mainHandLoc = equipLocation(itemIDOf(ml)) end
+		local ol = wornLinks[17]
+		if ol then wornOffLoc = equipLocation(itemIDOf(ol)) end
+	end
+	local _v, _reason, row = judgeQuestReward(
+		link, loc, id, spec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
+	if type(row) ~= "table" then return nil end
+	row.__epoch = ChestAdvisor._judgeEpoch
+	ChestAdvisor.lootRollJudged = (ChestAdvisor.lootRollJudged or 0) + 1
+	if row.verdict ~= "UNKNOWN" then cache[link] = row end
+	return row
+end
+
+--- The fail-closed row for a loot-roll tooltip whose item could not be read:
+--- an UNSTORED { verdict = "UNKNOWN", reason = … } row — the renderer's own
+--- "Can't judge — <reason>" line — or nil when the tooltip is not a roll
+--- tooltip, or the rolled item is a deliberate out-of-scope kind (a potion, a
+--- recipe, a shirt) which stays silent like the auction surface's leg D.
+ChestAdvisor._lootRollRefusalRow = function(tip, link)
+	local owned = ChestAdvisor._lootRollOwnsTip(tip)
+	if type(link) ~= "string" or safeIsSecret(link) then
+		if owned then
+			return { verdict = "UNKNOWN", reason = "the loot roll item could not be read" }
+		end
+		return nil
+	end
+	local rollID, rolledLink = ChestAdvisor._lootRollRollFor(link)
+	if rollID == nil then
+		-- The tooltip belongs to a shown roll frame, but no roll frame could
+		-- be read (rollID nil/secret, GetLootRollItemLink refused, or the
+		-- links disagree): the roll owns the tooltip, so say so.
+		if owned and ChestAdvisor._lootRollAnyShown() then
+			return { verdict = "UNKNOWN", reason = "the loot roll could not be read" }
+		end
+		return nil
+	end
+	local id = itemIDOf(link) or itemIDOf(rolledLink)
+	if type(id) ~= "number" then
+		return { verdict = "UNKNOWN", reason = "the loot roll item could not be read" }
+	end
+	local loc = equipLocation(id)
+	if loc == nil then
+		-- The client has not cached this item's data yet: not silent — and the
+		-- refusal is retried on the next hover (the row is never stored).
+		return { verdict = "UNKNOWN", reason = "the loot roll item is not cached yet" }
+	end
+	if safeIsSecret(loc) then
+		-- A secret equip location on a restricted map reads as unreadable.
+		return { verdict = "UNKNOWN", reason = "the loot roll item could not be read" }
+	end
+	if wornSlotFor(loc) == nil then
+		-- Out of scope (potion, recipe, shirt/tabard): stay silent.
+		return nil
+	end
+	-- A slot the advisor judges whose row did not come back: fail closed.
+	return { verdict = "UNKNOWN", reason = "the loot roll item could not be judged" }
+end
+
+-- Test + diag access (read-only), the ahState shape.
+ChestAdvisor.lootRollState = function()
+	local rows = 0
+	local cache = ChestAdvisor._lootRollTooltipRows
+	if type(cache) == "table" then
+		for _ in pairs(cache) do rows = rows + 1 end
+	end
+	local rolls = 0
+	local n = ChestAdvisor._lootRollMaxFrames()
+	for i = 1, n do
+		if frameIsShown(rawget(_G, "GroupLootFrame" .. i)) then rolls = rolls + 1 end
+	end
+	return {
+		rows = rows,
+		judged = ChestAdvisor.lootRollJudged or 0,
+		rolls = rolls,
+	}
 end
 
 -- Fold (MightiePack Touchstone module): deferred to ChestAdvisor.Enable(),
@@ -13339,6 +13603,7 @@ if frame then
 	frame:RegisterEvent("MERCHANT_SHOW")
 	frame:RegisterEvent("MERCHANT_UPDATE")
 	frame:RegisterEvent("MERCHANT_CLOSED")
+	frame:RegisterEvent("LOOT_ROLLS_COMPLETE")
 end
 -- Fold (MightiePack Touchstone module): every load-time surface is installed
 -- here, in the order the file used to install them at load, and only when the
@@ -13369,6 +13634,9 @@ function ChestAdvisor.Enable()
 	loginFrame:RegisterEvent("MERCHANT_SHOW")
 	loginFrame:RegisterEvent("MERCHANT_UPDATE")
 	loginFrame:RegisterEvent("MERCHANT_CLOSED")
+	-- The loot-roll tooltip surface (card t_c5218d74): drop the roll rows when
+	-- the roll lifecycle ends, on the same scan frame (idempotent in game).
+	pcall(loginFrame.RegisterEvent, loginFrame, "LOOT_ROLLS_COMPLETE")
 
 	-- Card t_ed71a583: install the item-tooltip verdict line ONCE, on first enable. Nothing
 	-- here reads the world — the hook is a passive post-call that resolves its row
