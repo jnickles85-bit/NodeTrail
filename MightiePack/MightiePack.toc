@@ -70,6 +70,7 @@ Modules/Models/BestSet.lua
 Modules/Sources/Data.lua
 Modules/Sources/Core.lua
 Modules/AuctionUpgrades/Core.lua
+Modules/Planner/Core.lua
 BugReport.lua
 Options.lua
 Window.lua
