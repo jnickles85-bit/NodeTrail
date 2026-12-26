@@ -109,6 +109,15 @@ local function casterModel()
   return C
 end
 
+local function tieBreakModel()
+  local Models = type(pkg) == "table" and pkg.Models or nil
+  local TB = type(Models) == "table" and Models.TieBreak or nil
+  if type(TB) == "table" then return TB end
+  local V = verdictTable()
+  if V ~= nil and type(V.tieBreak) == "table" then return V.tieBreak end
+  return nil
+end
+
 -- The caster profile the spec resolves to (the model's own resolution): the
 -- profile table and its weights key, or nil.
 local function profileOf(spec, Caster)
@@ -360,7 +369,7 @@ end
 ---   Priced:   token ("UPGRADE" | "NOT_UPGRADE"), clause, detail, nil
 ---   Fallback: nil, nil, nil, fallback
 ---     fallback = { axis, word, cause, why, context, suffix, ignored }
-function CA.decide(cand, eq, spec, totals, slotWord)
+function CA.decide(cand, eq, spec, totals, slotWord, tieCtx)
   if not CA.owns(spec, slotWord) then return nil, nil, nil, nil end
 
   local Caster = casterModel()
@@ -406,8 +415,9 @@ function CA.decide(cand, eq, spec, totals, slotWord)
   -- The model under the unmeasured class. The totals table is the withCasterTotals
   -- view: one snapshot per epoch when `totals.caster` and the cache are absent,
   -- untouched otherwise.
+  local casterTotals = withCasterTotals(spec, totals)
   local okJ, j, jWhy, jCause = pcall(Caster.judge, candT, eqT, spec,
-    withCasterTotals(spec, totals), mode)
+    casterTotals, mode)
   if not okJ then return fallback(CA.AXIS, "raise", tostring(j)) end
   if type(j) ~= "table" then
     return fallback(CA.AXIS,
@@ -497,6 +507,39 @@ function CA.decide(cand, eq, spec, totals, slotWord)
       stamp = Caster.STAMP,
     },
   }
+  if state == "neu" then
+    local tc = type(tieCtx) == "table" and tieCtx or {}
+    if tc.skip ~= true then
+      local TB = tieBreakModel()
+      if TB ~= nil and type(TB.resolveSingleTrack) == "function" then
+        local isWep = (tc.isWeapon == true) and (mode ~= CASTER_STAT_STICK_MODE)
+        local tb = TB.resolveSingleTrack({
+          candStats = candT,
+          eqStats = eqT,
+          candName = tc.candName,
+          wornName = tc.wornName,
+          spec = spec,
+          totals = casterTotals,
+          margin = j.margin,
+          band = j.band,
+          bandSource = j.bandSource,
+          axisLabel = "caster DPS",
+          ignored = Ignored,
+          setPlan = tc.setPlan,
+          postAblation = tc.postAblation,
+          hasEffectSetBonus = tc.hasEffectSetBonus,
+          isWeapon = isWep,
+          weaponNumbers = tc.weaponNumbers,
+          slotWord = tc.slotWord or slotWord,
+          weaponMeta = tc.weaponMeta,
+          candProc = tc.candProc,
+          eqProc = tc.eqProc,
+        })
+        detail.tieBreak = tb
+        detail.casterAuthority.tieBreak = tb
+      end
+    end
+  end
   return token, clause, detail, nil
 end
 

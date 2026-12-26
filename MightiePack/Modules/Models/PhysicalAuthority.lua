@@ -129,6 +129,15 @@ local function physicalModel()
   return P
 end
 
+local function tieBreakModel()
+  local Models = type(pkg) == "table" and pkg.Models or nil
+  local TB = type(Models) == "table" and Models.TieBreak or nil
+  if type(TB) == "table" then return TB end
+  local V = verdictTable()
+  if V ~= nil and type(V.tieBreak) == "table" then return V.tieBreak end
+  return nil
+end
+
 -- The physical profile the spec resolves to (the model's own resolution): the
 -- profile table and its weights key, or nil.
 local function profileOf(spec, Physical)
@@ -437,7 +446,7 @@ end
 ---   Priced:   token ("UPGRADE" | "NOT_UPGRADE"), clause, detail, nil
 ---   Fallback: nil, nil, nil, fallback
 ---     fallback = { axis, word, cause, why, context, suffix, ignored }
-function PA.decide(cand, eq, spec, totals, slotWord, weaponMeta)
+function PA.decide(cand, eq, spec, totals, slotWord, weaponMeta, tieCtx)
   if not PA.owns(spec, slotWord) then return nil, nil, nil, nil end
 
   local Physical = physicalModel()
@@ -500,8 +509,9 @@ function PA.decide(cand, eq, spec, totals, slotWord, weaponMeta)
   -- withPhysicalTotals view: one snapshot per epoch when `totals.physical` and
   -- the cache are absent, `physical = {}` when no snapshot exists.
   local mode = modeForSlot(prof, slotWord, weaponMeta)
+  local physTotals = withPhysicalTotals(spec, totals)
   local okJ, j, jWhy, jCause = pcall(Physical.judge, candT, eqT, spec,
-    withPhysicalTotals(spec, totals), mode)
+    physTotals, mode)
   if not okJ then return fallback(PA.AXIS, "raise", tostring(j)) end
   if type(j) ~= "table" then
     return fallback(PA.AXIS,
@@ -594,6 +604,39 @@ function PA.decide(cand, eq, spec, totals, slotWord, weaponMeta)
       stamp = Physical.STAMP,
     },
   }
+  if state == "neu" then
+    local tc = type(tieCtx) == "table" and tieCtx or {}
+    if tc.skip ~= true then
+      local TB = tieBreakModel()
+      if TB ~= nil and type(TB.resolveSingleTrack) == "function" then
+        local isWep = (tc.isWeapon ~= false) and (mode.modeledWeapon == true)
+        local tb = TB.resolveSingleTrack({
+          candStats = candT,
+          eqStats = eqT,
+          candName = tc.candName,
+          wornName = tc.wornName,
+          spec = spec,
+          totals = physTotals,
+          margin = j.margin,
+          band = j.band,
+          bandSource = j.bandSource,
+          axisLabel = "physical DPS",
+          ignored = Ignored,
+          setPlan = tc.setPlan,
+          postAblation = tc.postAblation,
+          hasEffectSetBonus = tc.hasEffectSetBonus,
+          isWeapon = isWep,
+          weaponNumbers = tc.weaponNumbers,
+          slotWord = tc.slotWord or slotWord,
+          weaponMeta = tc.weaponMeta or weaponMeta,
+          candProc = tc.candProc,
+          eqProc = tc.eqProc,
+        })
+        detail.tieBreak = tb
+        detail.physicalAuthority.tieBreak = tb
+      end
+    end
+  end
   return token, clause, detail, nil
 end
 

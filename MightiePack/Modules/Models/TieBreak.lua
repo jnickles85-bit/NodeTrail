@@ -827,7 +827,7 @@ local function tankPostureStats(posture, spec)
   if posture == "threat-first" then
     local class = type(spec) == "table" and type(spec.class) == "string" and spec.class:upper() or nil
     if class == "PALADIN" then
-      return { "Hit", "Expertise", "SpellPower", "HolyPower" }
+      return { "Hit", "Expertise", "SpellPower", "SpellDamage", "HolyPower" }
     end
     return { "Hit", "Expertise", "Strength", "Agility", "Crit", "AttackPower" }
   end

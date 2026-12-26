@@ -125,6 +125,15 @@ local function healerModel()
   return H
 end
 
+local function tieBreakModel()
+  local Models = type(pkg) == "table" and pkg.Models or nil
+  local TB = type(Models) == "table" and Models.TieBreak or nil
+  if type(TB) == "table" then return TB end
+  local V = verdictTable()
+  if V ~= nil and type(V.tieBreak) == "table" then return V.tieBreak end
+  return nil
+end
+
 -- The spec's weights key, resolved the way the model resolves its own profile:
 -- the spec's own weightsKey first, then Verdict.weightsKeyFor.
 local function weightsKeyOf(spec)
@@ -388,7 +397,7 @@ end
 ---   Priced:   token ("UPGRADE" | "NOT_UPGRADE"), clause, detail, nil
 ---   Fallback: nil, nil, nil, fallback
 ---     fallback = { axis, word, cause, why, context, suffix, ignored }
-function HA.decide(cand, eq, spec, totals, slotWord)
+function HA.decide(cand, eq, spec, totals, slotWord, tieCtx)
   if not HA.owns(spec, slotWord) then return nil, nil, nil, nil end
 
   local Healer = healerModel()
@@ -524,6 +533,39 @@ function HA.decide(cand, eq, spec, totals, slotWord)
       stamp = Healer.STAMP,
     },
   }
+  if state == "neu" then
+    local tc = type(tieCtx) == "table" and tieCtx or {}
+    if tc.skip ~= true then
+      local TB = tieBreakModel()
+      if TB ~= nil and type(TB.resolveSingleTrack) == "function" then
+        local isWep = (tc.isWeapon == true) and (mode ~= HEALER_STAT_STICK_MODE)
+        local tb = TB.resolveSingleTrack({
+          candStats = candT,
+          eqStats = eqT,
+          candName = tc.candName,
+          wornName = tc.wornName,
+          spec = spec,
+          totals = totals,
+          margin = j.margin,
+          band = j.band,
+          bandSource = j.bandSource,
+          axisLabel = "healing",
+          ignored = Ignored,
+          setPlan = tc.setPlan,
+          postAblation = tc.postAblation,
+          hasEffectSetBonus = tc.hasEffectSetBonus,
+          isWeapon = isWep,
+          weaponNumbers = tc.weaponNumbers,
+          slotWord = tc.slotWord or slotWord,
+          weaponMeta = tc.weaponMeta,
+          candProc = tc.candProc,
+          eqProc = tc.eqProc,
+        })
+        detail.tieBreak = tb
+        detail.healerAuthority.tieBreak = tb
+      end
+    end
+  end
   return token, clause, detail, nil
 end
 
