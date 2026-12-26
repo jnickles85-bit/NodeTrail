@@ -216,6 +216,7 @@ MightiePack/Modules/OnTheGrind/PriceSources.lua
 MightiePack/Modules/OnTheGrind/Window.lua
 MightiePack/Modules/Planner/Core.lua
 MightiePack/Modules/Planner/CraftRoute.lua
+MightiePack/Modules/Planner/DropRoute.lua
 MightiePack/Modules/QuestRewards/Core.lua
 MightiePack/Modules/Sources/Core.lua
 MightiePack/Modules/Sources/Data.lua
