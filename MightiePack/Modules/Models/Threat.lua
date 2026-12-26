@@ -364,6 +364,7 @@ T.PERTURB = {
   incoming        = 0.25, -- incomingSwingsPerSec +-25%
   intCrit         = 0.30, -- sub-60 Int->crit level scaling +-30%
   intCritMeasured = 0.02, -- +/-2% residual measurement floor when intCritSlope is TruthLayer-calibrated
+  agiCritMeasured = 0.02, -- +/-2% residual measurement floor when agiCritSlope is TruthLayer-calibrated
 }
 
 -- ── Profiles (the declared tank threat kits) ─────────────────────────────────
@@ -1118,9 +1119,15 @@ local function computeWarriorThreat(snap, sheet, ctx, d, p)
   local critMult = p.critMult or sheet.critMult or T.CRIT_MULT
   if critMult < 1 then critMult = 1 end
 
-  -- Agi->crit level scaling: sub-60 the perturbation divides agiPerCrit by
-  -- the scale (design §7 item 18 / prototype), so +30% is a tighter curve.
+  -- Agi->crit: a TruthLayer-measured melee slope (snap.agiCritSlope, resolved
+  -- in resolveWarriorTotals from totals.truth) replaces the declared
+  -- level-scaled law; the perturbation still divides agiPerCrit by its scale
+  -- (so +30% is a tighter curve) and, uncalibrated, this is byte-identical to
+  -- the law before.
   local agiPerCrit = sheet.agiPerCrit or T.WARRIOR_AGI_PER_CRIT60
+  if snap ~= nil and num(snap.agiCritSlope) and snap.agiCritSlope > 0 then
+    agiPerCrit = 1 / snap.agiCritSlope
+  end
   if p.agiCritScale then agiPerCrit = agiPerCrit / p.agiCritScale end
 
   local ap = (snap.attackPower or (2 * (snap.strength or 0)))
@@ -1247,6 +1254,7 @@ T.WARRIOR_PERTURB = {
   glance = 0.25,    -- glancing penalty +-25%
   stance = 0.15,    -- Defensive Stance +80% -> +65% / +95%
   agiCrit = 0.30,   -- sub-60 Agi->crit level scaling +-30%
+  agiCritMeasured = 0.02, -- +/-2% residual measurement floor when agiCritSlope is TruthLayer-calibrated
   apConv = 0.10,    -- 14 AP = 1 DPS +-10%
 }
 
@@ -1326,7 +1334,11 @@ local function buildWarriorPerturbations(sheet, ctx, snap, d)
   add("Revenge flat excluded (multiplier only)", { flatScale = { revenge = 0.0 } })
   add("Revenge flat x2", { flatScale = { revenge = 2.0 } })
   add("expertise reduces dodge only", { expOnParry = false })
-  if top < 60 then
+  if type(snap) == "table" and num(snap.agiCritSlope) and snap.agiCritSlope > 0 then
+    local meas = P.agiCritMeasured or 0.02
+    add("Agi->crit measured residual +2%", { agiCritScale = 1 + meas })
+    add("Agi->crit measured residual -2%", { agiCritScale = 1 - meas })
+  elseif top < 60 then
     add("Agi->crit level scaling +30%", { agiCritScale = 1 + P.agiCrit })
     add("Agi->crit level scaling -30%", { agiCritScale = 1 - P.agiCrit })
   end
@@ -1432,6 +1444,27 @@ local function inCombat()
 end
 
 T._cachedThreat = nil
+
+-- Truth Layer Agi->Physical-Crit slope (Phase 3): every tank threat kit is a
+-- MELEE channel, so a TruthLayer record is only accepted when its channel is
+-- "melee". A flat totals.agiCritSlope (caller-injected) is honoured untagged,
+-- the same precedence the intCritSlope path uses. Secret values fail closed.
+local function attachAgiCritSlope(snap, totals)
+  local truth = type(totals) == "table" and totals.truth or nil
+  local raw = type(truth) == "table" and truth.agiCritSlope or nil
+  local ch = type(truth) == "table" and truth.agiCritChannel or nil
+  if safeIsSecret(raw) or safeIsSecret(ch) then return false end
+  if num(snap.agiCritSlope) and snap.agiCritSlope > 0 then return true end
+  local flat = type(totals) == "table" and totals.agiCritSlope or nil
+  if safeIsSecret(flat) then return false end
+  snap.agiCritSlope = nil
+  if num(raw) and raw > 0 and ch == "melee" then
+    snap.agiCritSlope = raw
+  elseif num(flat) and flat > 0 then
+    snap.agiCritSlope = flat
+  end
+  return true
+end
 
 --- Read the live tank character totals out of combat (design §9.2).
 --- Called from resolveWarriorTotals and resolveBearTotals (tank kits only).
@@ -1595,10 +1628,13 @@ local function resolveWarriorTotals(spec, totals, sheet)
 
   -- Secret screen over every numeric pool (before any validation/default).
   for _, k in ipairs({ "attackPower", "weaponDps", "weaponSpeed", "crit", "hit",
-    "expertise", "blockValue", "strength", "agility" }) do
+    "expertise", "blockValue", "strength", "agility", "agiCritSlope" }) do
     if safeIsSecret(snap[k]) then
       return nil, "totals are secret: the client would not hand them over", "secret_totals"
     end
+  end
+  if not attachAgiCritSlope(snap, totals) then
+    return nil, "totals are secret: the client would not hand them over", "secret_totals"
   end
 
   -- Required: attack power >= 0, crit >= 0.
@@ -2083,7 +2119,16 @@ local function computeBearThreat(snap, sheet, ctx, d, p)
   local form = p.formMult or sheet.formMult or T.BEAR_FORM_MULT
   local critMult = p.critMult or sheet.critMult or T.BEAR_CRIT_MULT
   if critMult < 1 then critMult = 1 end
-  local agiPerCrit = (sheet.agiPerCrit or T.BEAR_AGI_PER_CRIT60) * (p.agiCritScale or 1)
+  -- Agi->crit: a TruthLayer-measured melee slope (snap.agiCritSlope, resolved
+  -- in resolveBearTotals from totals.truth) replaces the declared level-scaled
+  -- law; uncalibrated, this is byte-identical to the law before.
+  local agiPerCrit
+  if snap ~= nil and num(snap.agiCritSlope) and snap.agiCritSlope > 0 then
+    agiPerCrit = 1 / snap.agiCritSlope
+  else
+    agiPerCrit = sheet.agiPerCrit or T.BEAR_AGI_PER_CRIT60
+  end
+  agiPerCrit = agiPerCrit * (p.agiCritScale or 1)
   if not num(agiPerCrit) or agiPerCrit <= 0 then agiPerCrit = 1 end
 
   local ap = (snap.attackPower or (2 * (snap.strength or 0))) + (d.dAP or 0)
@@ -2228,10 +2273,11 @@ T.BEAR_PERTURB = {
   glance = 0.25,    -- glancing penalty +-25%
   form = 0.15,      -- bear form threat multiplier 2.15 +-15%
   agiCrit = 0.30,   -- sub-60 Agi->crit level scaling +-30%
+  agiCritMeasured = 0.02, -- +/-2% residual measurement floor when agiCritSlope is TruthLayer-calibrated
   apConv = 0.10,    -- 14 AP = 1 DPS +-10%
 }
 
-local function buildBearPerturbations(sheet, ctx)
+local function buildBearPerturbations(sheet, ctx, snap)
   local P = T.BEAR_PERTURB
   local out = {}
   local function add(name, p) out[#out + 1] = { name = name, p = p } end
@@ -2329,7 +2375,11 @@ local function buildBearPerturbations(sheet, ctx)
     end
   end
   -- Design §7 item 22: the level/60 Agility->crit law away from 60.
-  if top < 60 then
+  if type(snap) == "table" and num(snap.agiCritSlope) and snap.agiCritSlope > 0 then
+    local meas = P.agiCritMeasured or 0.02
+    add("Agi->crit measured residual +2%", { agiCritScale = 1 + meas })
+    add("Agi->crit measured residual -2%", { agiCritScale = 1 - meas })
+  elseif top < 60 then
     add("Agi->crit level scaling +30%", { agiCritScale = 1 + P.agiCrit })
     add("Agi->crit level scaling -30%", { agiCritScale = 1 - P.agiCrit })
   end
@@ -2349,7 +2399,7 @@ local function evaluateBearContext(snap, sheet, ctx, d, perturbList)
   if not num(margin) then return nil, "no_output" end
 
   local band, worst, produced = 0, nil, 0
-  local items = perturbList or buildBearPerturbations(sheet, ctx)
+  local items = perturbList or buildBearPerturbations(sheet, ctx, snap)
   for _, item in ipairs(items) do
     local c = computeBearThreat(snap, sheet, ctx, d, item.p)
     local e = computeBearThreat(snap, sheet, ctx, ZERO_BEAR_DELTA, item.p)
@@ -2461,10 +2511,13 @@ local function resolveBearTotals(spec, totals, sheet)
 
   -- Secret screen over every numeric pool (before any validation/default).
   for _, k in ipairs({ "attackPower", "weaponDps", "crit", "hit", "expertise",
-    "strength", "agility" }) do
+    "strength", "agility", "agiCritSlope" }) do
     if safeIsSecret(snap[k]) then
       return nil, "totals are secret: the client would not hand them over", "secret_totals"
     end
+  end
+  if not attachAgiCritSlope(snap, totals) then
+    return nil, "totals are secret: the client would not hand them over", "secret_totals"
   end
 
   if snap.strength == nil then snap.strength = ref.strength
@@ -2808,10 +2861,13 @@ local function resolveThreatTotals(spec, totals, sheet)
   -- in arithmetic — and must never be cached).
   for _, k in ipairs({ "spellPower", "holyPower", "spellDamage", "bonusHealing",
     "intellect", "strength", "agility", "crit", "meleeCrit", "hit", "attackPower",
-    "blockChance", "weaponDps", "weaponSpeed", "manaPool", "intCritSlope" }) do
+    "blockChance", "weaponDps", "weaponSpeed", "manaPool", "intCritSlope", "agiCritSlope" }) do
     if safeIsSecret(snap[k]) then
       return nil, "totals are secret: the client would not hand them over", "secret_totals"
     end
+  end
+  if not attachAgiCritSlope(snap, totals) then
+    return nil, "totals are secret: the client would not hand them over", "secret_totals"
   end
 
   if not num(snap.spellPower) or snap.spellPower < 0 then
@@ -2836,8 +2892,16 @@ local function computeThreat(snap, sheet, ctx, d, p)
   local weaponSpeed = (snap.weaponSpeed or sheet.reference.weaponSpeed) + (d.dWeaponSpeed or 0)
   if not num(weaponSpeed) or weaponSpeed <= 0 then return nil end
 
+  -- Agi->crit: a TruthLayer-measured melee slope (snap.agiCritSlope, resolved
+  -- in resolveThreatTotals from totals.truth) replaces the declared
+  -- T.AGI_PER_CRIT constant (unscaled today); uncalibrated, this is
+  -- byte-identical to the constant before.
   local agiPerCrit = sheet.agiPerCrit or T.AGI_PER_CRIT
-  if agiPerCrit < 1 then agiPerCrit = 1 end
+  if snap ~= nil and num(snap.agiCritSlope) and snap.agiCritSlope > 0 then
+    agiPerCrit = 1 / snap.agiCritSlope
+  elseif agiPerCrit < 1 then
+    agiPerCrit = 1
+  end
 
   -- §7.3 (owner 2026-12-15) + T-03 (Dec 19): GetSpellCritChance() and
   -- GetCritChance() are already all-in; baseline Int/Agi are NOT added on top
@@ -2852,7 +2916,7 @@ local function computeThreat(snap, sheet, ctx, d, p)
     if intPerCrit < 1 then intPerCrit = 1 end
     dIntCrit = (d.dInt or 0) / intPerCrit
   end
-  local dAgiCrit = (d.dAgi or 0) / agiPerCrit
+  local dAgiCrit = ((d.dAgi or 0) / agiPerCrit) * (p.agiCritScale or 1)
   local function clampPct(v)
     if v < 0 then return 0 elseif v > 100 then return 100 end
     return v
@@ -3013,6 +3077,14 @@ local function buildPerturbations(sheet, ctx, snap)
   elseif sheet.top < 60 then
     add("Int->crit level scaling +30%", { intCritScale = 1 + P.intCrit })
     add("Int->crit level scaling -30%", { intCritScale = 1 - P.intCrit })
+  end
+  -- Agi->crit: when the melee slope is TruthLayer-measured its +/-2% residual
+  -- floor replaces the declared T.AGI_PER_CRIT constant; uncalibrated the
+  -- paladin sheet carries no Agi->crit leg and gains none here.
+  if type(snap) == "table" and num(snap.agiCritSlope) and snap.agiCritSlope > 0 then
+    local meas = P.agiCritMeasured or 0.02
+    add("Agi->crit measured residual +2%", { agiCritScale = 1 + meas })
+    add("Agi->crit measured residual -2%", { agiCritScale = 1 - meas })
   end
   add("Consecration spell-hit segment excluded", { consecrationNoHit = true })
   -- §7.2: Consecration tick crit is owner-reported / community source, not
@@ -3206,7 +3278,7 @@ local THREAT_KITS = {
     validSheet = validBearSheet,
     resolveTotals = resolveBearTotals,
     getContexts = function() return T.BEAR_CONTEXTS end,
-    buildPerturbations = function(sheet, ctx) return buildBearPerturbations(sheet, ctx) end,
+    buildPerturbations = function(sheet, ctx, snap) return buildBearPerturbations(sheet, ctx, snap) end,
     compute = computeBearThreat,
     buildDelta = buildBearDelta,
     zeroDelta = ZERO_BEAR_DELTA,
