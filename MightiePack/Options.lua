@@ -765,6 +765,7 @@ end
 
 -- ── CALIBRATION: plug-and-play Truth Layer + Spirit calibration controls ──
 local calHeading, calIntCritFS, calSpiritFS, calBtnRow
+local calAgiCritFS, calAgiDodgeFS, calSpPerIntFS, calApPerIntFS, calBtnRow2
 local calListenerRegistered = false
 
 local function truthLayer()
@@ -828,6 +829,26 @@ local function refreshCalibrationSection()
     call(calSpiritFS, "SetText", spiText)
   end
 
+  local agiCritText = statusLineFor(TL, "agiCritSlope") or "Agility -> Physical Crit: unavailable"
+  if type(calAgiCritFS) == "table" then
+    call(calAgiCritFS, "SetText", agiCritText)
+  end
+
+  local agiDodgeText = statusLineFor(TL, "agiDodgeSlope") or "Agility -> Dodge: unavailable"
+  if type(calAgiDodgeFS) == "table" then
+    call(calAgiDodgeFS, "SetText", agiDodgeText)
+  end
+
+  local spIntText = statusLineFor(TL, "spPerInt") or "Intellect -> Spell Power: unavailable"
+  if type(calSpPerIntFS) == "table" then
+    call(calSpPerIntFS, "SetText", spIntText)
+  end
+
+  local apIntText = statusLineFor(TL, "apPerInt") or "Intellect -> Attack Power: unavailable"
+  if type(calApPerIntFS) == "table" then
+    call(calApPerIntFS, "SetText", apIntText)
+  end
+
   if type(boxes.CalIntCrit) == "table" then
     local lbl = (pendingGuidedMetric() == "intCritSlope")
       and "Cancel Int->Crit" or "Measure Int->Crit"
@@ -836,6 +857,26 @@ local function refreshCalibrationSection()
   if type(boxes.CalSpirit) == "table" then
     local lbl = isSpiritPending() and "Cancel Spirit" or "Measure Spirit"
     setButtonLabel(boxes.CalSpirit, lbl)
+  end
+  if type(boxes.CalAgiCrit) == "table" then
+    local lbl = (pendingGuidedMetric() == "agiCritSlope")
+      and "Cancel Agi->Crit" or "Measure Agi->Crit"
+    setButtonLabel(boxes.CalAgiCrit, lbl)
+  end
+  if type(boxes.CalAgiDodge) == "table" then
+    local lbl = (pendingGuidedMetric() == "agiDodgeSlope")
+      and "Cancel Agi->Dodge" or "Measure Agi->Dodge"
+    setButtonLabel(boxes.CalAgiDodge, lbl)
+  end
+  if type(boxes.CalSpInt) == "table" then
+    local lbl = (pendingGuidedMetric() == "spPerInt")
+      and "Cancel SP/Int" or "Measure SP/Int"
+    setButtonLabel(boxes.CalSpInt, lbl)
+  end
+  if type(boxes.CalApInt) == "table" then
+    local lbl = (pendingGuidedMetric() == "apPerInt")
+      and "Cancel AP/Int" or "Measure AP/Int"
+    setButtonLabel(boxes.CalApInt, lbl)
   end
 end
 
@@ -880,13 +921,65 @@ local function buildCalibrationSection()
     end
   end
 
+  if type(calAgiCritFS) ~= "table" then
+    calAgiCritFS = label(content, "small", "textMuted", "Agility -> Physical Crit: unmeasured")
+    if type(calAgiCritFS) == "table" then
+      local prev = calSpiritFS or calIntCritFS or calHeading or subtitle
+      call(calAgiCritFS, "SetPoint", "TOPLEFT", prev, "BOTTOMLEFT", 0, -T.space.xs)
+      call(calAgiCritFS, "SetPoint", "TOPRIGHT", prev, "BOTTOMRIGHT", 0, -T.space.xs)
+      call(calAgiCritFS, "SetJustifyH", "LEFT")
+    end
+  end
+
+  if type(calAgiDodgeFS) ~= "table" then
+    calAgiDodgeFS = label(content, "small", "textMuted", "Agility -> Dodge: unmeasured")
+    if type(calAgiDodgeFS) == "table" then
+      local prev = calAgiCritFS or calSpiritFS or calHeading or subtitle
+      call(calAgiDodgeFS, "SetPoint", "TOPLEFT", prev, "BOTTOMLEFT", 0, -T.space.xs)
+      call(calAgiDodgeFS, "SetPoint", "TOPRIGHT", prev, "BOTTOMRIGHT", 0, -T.space.xs)
+      call(calAgiDodgeFS, "SetJustifyH", "LEFT")
+    end
+  end
+
+  if type(calSpPerIntFS) ~= "table" then
+    calSpPerIntFS = label(content, "small", "textMuted", "Intellect -> Spell Power: unmeasured")
+    if type(calSpPerIntFS) == "table" then
+      local prev = calAgiDodgeFS or calAgiCritFS or calSpiritFS or calHeading or subtitle
+      call(calSpPerIntFS, "SetPoint", "TOPLEFT", prev, "BOTTOMLEFT", 0, -T.space.xs)
+      call(calSpPerIntFS, "SetPoint", "TOPRIGHT", prev, "BOTTOMRIGHT", 0, -T.space.xs)
+      call(calSpPerIntFS, "SetJustifyH", "LEFT")
+    end
+  end
+
+  if type(calApPerIntFS) ~= "table" then
+    calApPerIntFS = label(content, "small", "textMuted", "Intellect -> Attack Power: unmeasured")
+    if type(calApPerIntFS) == "table" then
+      local prev = calSpPerIntFS or calAgiDodgeFS or calAgiCritFS or calSpiritFS
+        or calHeading or subtitle
+      call(calApPerIntFS, "SetPoint", "TOPLEFT", prev, "BOTTOMLEFT", 0, -T.space.xs)
+      call(calApPerIntFS, "SetPoint", "TOPRIGHT", prev, "BOTTOMRIGHT", 0, -T.space.xs)
+      call(calApPerIntFS, "SetJustifyH", "LEFT")
+    end
+  end
+
   if type(calBtnRow) ~= "table" then
     calBtnRow = T.NewFrame("Frame", nil, content)
     if type(calBtnRow) == "table" then
-      local prev = calSpiritFS or calIntCritFS or calHeading or subtitle
+      local prev = calApPerIntFS or calSpPerIntFS or calAgiDodgeFS or calAgiCritFS
+        or calSpiritFS or calIntCritFS or calHeading or subtitle
       call(calBtnRow, "SetHeight", T.space.lg)
       call(calBtnRow, "SetPoint", "TOPLEFT", prev, "BOTTOMLEFT", 0, -T.space.sm)
       call(calBtnRow, "SetPoint", "TOPRIGHT", prev, "BOTTOMRIGHT", 0, -T.space.sm)
+    end
+  end
+
+  if type(calBtnRow2) ~= "table" then
+    calBtnRow2 = T.NewFrame("Frame", nil, content)
+    if type(calBtnRow2) == "table" then
+      local prev = calBtnRow or calApPerIntFS or calHeading or subtitle
+      call(calBtnRow2, "SetHeight", T.space.lg)
+      call(calBtnRow2, "SetPoint", "TOPLEFT", prev, "BOTTOMLEFT", 0, -T.space.xs)
+      call(calBtnRow2, "SetPoint", "TOPRIGHT", prev, "BOTTOMRIGHT", 0, -T.space.xs)
     end
   end
 
@@ -1015,6 +1108,67 @@ local function buildCalibrationSection()
     end
   end
 
+  -- Phase 3 metric buttons (second row): every ranked out-of-combat metric has
+  -- a clickable Measure control — nothing here is slash-only.
+  local function addMeasureButton(host, boxKey, metricId, tipTitle, tipBody, width)
+    if type(boxes[boxKey]) == "table" then return boxes[boxKey] end
+    local btn = makeButton(host, tipTitle, {
+      font = "small",
+      onClick = function()
+        local TL = truthLayer()
+        if pendingGuidedMetric() == metricId then
+          if TL and type(TL.CancelGuided) == "function" then
+            pcall(TL.CancelGuided)
+          end
+        elseif TL and type(TL.StartGuided) == "function" then
+          pcall(TL.StartGuided, metricId)
+        elseif type(pkg.Print) == "function" then
+          pkg.Print("calibration unavailable (TruthLayer module did not load)")
+        end
+        refreshCalibrationSection()
+      end,
+      onEnter = function(self)
+        tip(self, tipTitle, tipBody)
+      end,
+      onLeave = function() hideTip() end,
+    })
+    if type(btn) == "table" then
+      call(btn, "SetSize", width, T.space.lg)
+      boxes[boxKey] = btn
+    end
+    return boxes[boxKey]
+  end
+
+  local host2 = type(calBtnRow2) == "table" and calBtnRow2 or content
+  local bAgiCrit = addMeasureButton(host2, "CalAgiCrit", "agiCritSlope",
+    "Measure Agi -> Physical Crit",
+    "Starts a guided one-swap measurement of your Agility-to-physical-crit slope (% crit per Agi) on this client. Click again to cancel.",
+    T.space.xl * 4 + T.space.sm)
+  if type(bAgiCrit) == "table" then
+    call(bAgiCrit, "SetPoint", "LEFT", host2, "LEFT", 0, 0)
+  end
+  local bAgiDodge = addMeasureButton(host2, "CalAgiDodge", "agiDodgeSlope",
+    "Measure Agi -> Dodge",
+    "Starts a guided one-swap measurement of your Agility-to-dodge slope (% dodge per Agi) on this client. Swap a piece with no dodge and no defense. Click again to cancel.",
+    T.space.xl * 4 + T.space.sm)
+  if type(bAgiDodge) == "table" then
+    call(bAgiDodge, "SetPoint", "LEFT", bAgiCrit or host2, "RIGHT", T.space.sm, 0)
+  end
+  local bSpInt = addMeasureButton(host2, "CalSpInt", "spPerInt",
+    "Measure SP/Int",
+    "Starts a guided one-swap measurement of your Intellect-to-spell-power conversion (spell power per Int) on this client. Click again to cancel.",
+    T.space.xl * 3 + T.space.lg)
+  if type(bSpInt) == "table" then
+    call(bSpInt, "SetPoint", "LEFT", bAgiDodge or bAgiCrit or host2, "RIGHT", T.space.sm, 0)
+  end
+  local bApInt = addMeasureButton(host2, "CalApInt", "apPerInt",
+    "Measure AP/Int",
+    "Starts a guided one-swap measurement of your Intellect-to-attack-power conversion (attack power per Int) on this client. Click again to cancel.",
+    T.space.xl * 3 + T.space.lg)
+  if type(bApInt) == "table" then
+    call(bApInt, "SetPoint", "LEFT", bSpInt or bAgiDodge or bAgiCrit or host2, "RIGHT", T.space.sm, 0)
+  end
+
   ensureCalListener()
   refreshCalibrationSection()
 end
@@ -1026,7 +1180,7 @@ local function buildFeedback()
   if type(feedbackHeading) ~= "table" then
     feedbackHeading = label(content, "small", "textDim", "FEEDBACK")
     if type(feedbackHeading) == "table" then
-      local prev = calBtnRow or offSpecRow or lootRollRow or xpRow or moduleCard or subtitle
+      local prev = calBtnRow2 or calBtnRow or offSpecRow or lootRollRow or xpRow or moduleCard or subtitle
       call(feedbackHeading, "SetPoint", "TOPLEFT", prev, "BOTTOMLEFT", 0, -T.size.sectionGap)
       call(feedbackHeading, "SetPoint", "TOPRIGHT", prev, "BOTTOMRIGHT", 0, -T.size.sectionGap)
       call(feedbackHeading, "SetJustifyH", "LEFT")
@@ -1131,8 +1285,15 @@ local function computeContentHeight()
     + 5 * T.size.rowPitch + T.space.xs
   local calIntH = measureTextH(calIntCritFS, lineH)
   local calSpiH = measureTextH(calSpiritFS, lineH)
+  local calAgiCritH = measureTextH(calAgiCritFS, lineH)
+  local calAgiDodgeH = measureTextH(calAgiDodgeFS, lineH)
+  local calSpIntH = measureTextH(calSpPerIntFS, lineH)
+  local calApIntH = measureTextH(calApPerIntFS, lineH)
   local calH = T.size.sectionGap + lineH + T.space.md
-    + calIntH + T.space.xs + calSpiH + T.space.sm + T.space.lg
+    + calIntH + T.space.xs + calSpiH + T.space.xs + calAgiCritH + T.space.xs
+    + calAgiDodgeH + T.space.xs + calSpIntH + T.space.xs + calApIntH
+    + T.space.sm + T.space.lg
+    + T.space.xs + T.space.lg
   local feedbackH = T.size.sectionGap + lineH + T.space.md + T.space.lg
   return subH + T.space.md + moduleCardH + featuresH + calH + feedbackH + T.space.lg
 end

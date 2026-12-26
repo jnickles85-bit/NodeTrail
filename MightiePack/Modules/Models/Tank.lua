@@ -91,6 +91,7 @@ T.PERTURB = {
   critSpikeHigh   = 2.25, -- burst-death spike weight when uncrittable cap is broken
   swingScale      = 0.25, -- +/-25% boss swing size (affects Block Value share)
   levelScale      = 0.30, -- +/-30% Agi->Dodge extrapolation away from 60
+  agiDodgeMeasured = 0.02, -- +/-2% residual floor on a TruthLayer-calibrated Agi->Dodge slope
   soFSlopeLow     = 0.5,  -- seal slope resolution: 0.10/SP +/-50% [M]
   soFSlopeHigh    = 1.5,
   soFRateLow      = 0.6,  -- landed swings/s 0.40 x 0.6..1.4 [D]
@@ -804,9 +805,18 @@ local function computeOutput(tk, prof, ctx, d, p, mitFn)
   local eh = ehBase / critFactor
 
   -- Avoidance: Miss + Dodge + Parry (each +1 Defense adds 0.04% per available table roll)
-  local agiPerDodge = prof.agiPerDodge60 * (level / 60)
-  if agiPerDodge < 1 then agiPerDodge = 1 end
-  local agiDodgeSlope = (1 / agiPerDodge) * (p.agiDodgeScale or 1.0)
+  -- Agility -> Dodge: a TruthLayer-measured slope (tk.agiDodgeSlope, resolved
+  -- in resolveTankSetup from totals.truth) replaces the declared per-level
+  -- law; uncalibrated, the law is byte-identical to before.
+  local dodgeScale = p.agiDodgeScale or 1.0
+  local agiDodgeSlope
+  if num(tk.agiDodgeSlope) and tk.agiDodgeSlope > 0 then
+    agiDodgeSlope = tk.agiDodgeSlope * dodgeScale
+  else
+    local agiPerDodge = prof.agiPerDodge60 * (level / 60)
+    if agiPerDodge < 1 then agiPerDodge = 1 end
+    agiDodgeSlope = (1 / agiPerDodge) * dodgeScale
+  end
 
   local baseMiss = 5.0 + 0.04 * (defSkill - 5 * attackerLevel)
   if baseMiss < 0 then baseMiss = 0 end
@@ -917,7 +927,11 @@ local function perturbations(tk, prof, d)
     out[#out + 1] = { name = "boss swing -25%", p = { swingScale = 1 - pt.swingScale } }
   end
   local level = num(tk.level) and tk.level or 60
-  if d.dAgi ~= 0 and level ~= 60 then
+  if d.dAgi ~= 0 and num(tk.agiDodgeSlope) and tk.agiDodgeSlope > 0 then
+    local meas = pt.agiDodgeMeasured or 0.02
+    out[#out + 1] = { name = "Agi->Dodge measured residual +2%", p = { agiDodgeScale = 1 + meas } }
+    out[#out + 1] = { name = "Agi->Dodge measured residual -2%", p = { agiDodgeScale = 1 - meas } }
+  elseif d.dAgi ~= 0 and level ~= 60 then
     out[#out + 1] = { name = "Agi->Dodge level extrapolation +30%", p = { agiDodgeScale = 1 + pt.levelScale } }
     out[#out + 1] = { name = "Agi->Dodge level extrapolation -30%", p = { agiDodgeScale = 1 - pt.levelScale } }
   end
@@ -1002,6 +1016,26 @@ local function formatReason(verdict, ctx, driving, flip)
   return label .. ": not an upgrade (" .. pct .. ", driven by " .. driving .. ")." .. flipNote
 end
 
+-- Truth Layer Agi->Dodge slope: a caller-injected snapshot value wins, then
+-- the zero-vendored-edit totals.truth injection (ChestAdvisor._totals), then
+-- a flat totals field. Secret values fail closed to nil.
+local function resolveAgiDodgeSlope(tk, totals)
+  if type(tk) == "table" and not safeIsSecret(tk.agiDodgeSlope)
+    and num(tk.agiDodgeSlope) and tk.agiDodgeSlope > 0 then
+    return tk.agiDodgeSlope
+  end
+  local truth = type(totals) == "table" and totals.truth or nil
+  if type(truth) == "table" and not safeIsSecret(truth.agiDodgeSlope)
+    and num(truth.agiDodgeSlope) and truth.agiDodgeSlope > 0 then
+    return truth.agiDodgeSlope
+  end
+  if type(totals) == "table" and not safeIsSecret(totals.agiDodgeSlope)
+    and num(totals.agiDodgeSlope) and totals.agiDodgeSlope > 0 then
+    return totals.agiDodgeSlope
+  end
+  return nil
+end
+
 local function resolveTankSetup(spec, totals, am1)
   local prof = resolveProfile(spec)
   if prof == nil then return nil, nil, nil, nil, nil, "spec is not a tank profile", "not_tank_spec" end
@@ -1018,6 +1052,7 @@ local function resolveTankSetup(spec, totals, am1)
   if effTk.hpPerStamina == nil and num(totals.hpPerStamina) then
     effTk.hpPerStamina = totals.hpPerStamina
   end
+  effTk.agiDodgeSlope = resolveAgiDodgeSlope(tk, totals)
 
   -- Seal of Fury baseline (AM1, design §5.2): only for a PALADIN shield
   -- profile at or above the seal's training level. Live pools come from the
