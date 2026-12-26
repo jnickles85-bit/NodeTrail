@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Added
+
+- **Full-Character Upgrade Planner — Phase 2 (`Modules/Planner/Core.lua`, `Modules/AuctionUpgrades/Core.lua`, `Window/HearthTab.lua`).** Aggregates actionable gear upgrades across Bags, Quest rewards (completed turn-ins immediately; in-progress quests gated behind a one-time-per-build `16001` quest-log `qid` probe), and retained last-scan Auction House snapshots (4-hour TTL, invalidated on judge epoch, level, or spec change) alongside extensible route providers, Touchstone-ranked with per-slot Bag dominance and dual-slot Ring/Trinket handling. Adds a compact `728 × 104` **Road Ahead** Top-3 band at the bottom of the Home dashboard (`Window/HearthTab.lua`) featuring a live Milestone header, clickable `[Cal]` (Pack Settings) and `[Probe Quests]` buttons, clickable Bag/Quest/AH/Gear Radar/Forager rows with themed `GameTooltip` hover details, empty-state messaging, and hoverable refusal disclosure (`skipped by judge`) preserving Contract 1. Adds `/mp plan [open|probe|status]` and `/mp status` probe output, `tests/planner_spec.lua`, and `tests/planner_home_band_spec.lua`.
+
 ### Fixed
 
 - **Calm UI — remaining Neon v3.2 audit polish (`N-09`, `N-10`).**

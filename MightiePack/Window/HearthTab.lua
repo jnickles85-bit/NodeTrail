@@ -21,6 +21,24 @@ local TILE_H = 46
 local PROF_H = 88
 local SUG_H = 144
 local SUG_ROW_H = 34
+local PLANNER_H = 104
+local PLANNER_ROW_H = 20
+local PLANNER_ROW_GAP = 2
+local PLANNER_DOT = "\194\183"
+local PLANNER_CHECK = "\226\156\147"
+
+local function safeIsSecret(v)
+  if v == nil then return false end
+  local fn = rawget(_G, "issecretvalue")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn, v)
+  return ok and res == true
+end
+
+local function safeStr(v)
+  if safeIsSecret(v) or type(v) ~= "string" or v == "" then return nil end
+  return v
+end
 
 local function call(obj, name, ...)
   local f = type(obj) == "table" and obj[name]
@@ -80,6 +98,76 @@ local sugPanel
 local sugHeaderFS
 local sugRows = {}
 local lastRightW = 480
+local plannerPanel, plannerHeaderFS, plannerCalBtn, plannerProbeBtn
+local plannerRows = {}
+local plannerEmptyFS, plannerRefusedBtn, plannerRefusedFS
+local plannerRefusedList = {}
+local plannerCurrentMilestone = nil
+
+local function showSimpleTooltip(owner, title, lines)
+  if type(owner) ~= "table" then return end
+  local gt = rawget(_G, "GameTooltip")
+  if type(gt) ~= "table" then return end
+  call(gt, "SetOwner", owner, "ANCHOR_RIGHT")
+  call(gt, "ClearLines")
+  local hr, hg, hb = T.R("hearthCream")
+  call(gt, "SetText", title or "", hr, hg, hb)
+  if type(lines) == "table" then
+    for _, ln in ipairs(lines) do
+      if type(ln) == "table" and type(ln.text) == "string" and ln.text ~= "" then
+        local lr, lg, lb = T.R(ln.color or "textMuted")
+        call(gt, "AddLine", ln.text, lr, lg, lb, ln.wrap == true)
+      end
+    end
+  end
+  call(gt, "Show")
+end
+
+local function hideTooltip()
+  if type(T) == "table" and type(T.HideTooltip) == "function" then
+    T.HideTooltip()
+    return
+  end
+  local gt = rawget(_G, "GameTooltip")
+  if type(gt) == "table" then call(gt, "Hide") end
+end
+
+local function showPlannerRowTooltip(owner, row)
+  if type(owner) ~= "table" or type(row) ~= "table" or safeIsSecret(row) then return end
+  local gt = rawget(_G, "GameTooltip")
+  if type(gt) ~= "table" then return end
+  call(gt, "SetOwner", owner, "ANCHOR_RIGHT")
+  call(gt, "ClearLines")
+
+  local link = safeStr(row.link)
+  if row.isGap ~= true and link and type(gt.SetHyperlink) == "function" then
+    pcall(gt.SetHyperlink, gt, link)
+    local effort = safeStr(row.effortText)
+    if effort then
+      local mr, mg, mb = T.R("textMuted")
+      call(gt, "AddLine", effort, mr, mg, mb)
+    end
+    local gain = safeStr(row.gainText)
+    if gain then
+      local sr, sg, sb = T.R("success")
+      call(gt, "AddLine", gain, sr, sg, sb)
+    end
+    local badge = safeStr(row.milestoneBadge) or safeStr(row.badge)
+    if badge then
+      local ar, ag, ab = T.R("accent")
+      call(gt, "AddLine", badge, ar, ag, ab)
+    end
+  else
+    local hr, hg, hb = T.R("hearthCream")
+    local mr, mg, mb = T.R("textMuted")
+    call(gt, "SetText", safeStr(row.name) or "Gear Lead", hr, hg, hb)
+    local detail = safeStr(row.detail) or safeStr(row.gainText) or safeStr(row.reason)
+    if detail then call(gt, "AddLine", detail, mr, mg, mb, true) end
+    local hint = (row.isGap == true) and "Click to open lead" or (safeStr(row.effortText) or "Click to open")
+    call(gt, "AddLine", hint, mr, mg, mb)
+  end
+  call(gt, "Show")
+end
 
 local function attachModel(parent)
   if type(CreateFrame) ~= "function" or type(parent) ~= "table" then return nil end
@@ -457,6 +545,226 @@ local function ensurePanel()
     end
   end
 
+  -- ── Full-Character Upgrade Planner Bottom Band (728 x 104) ──────────────
+  plannerPanel = T.Panel(p, { bg = "cardBg", edge = "brassEdge" })
+  if type(plannerPanel) == "table" then
+    call(plannerPanel, "SetSize", contentW, PLANNER_H)
+    call(plannerPanel, "SetPoint", "TOPLEFT", p, "TOPLEFT", 0, -(bodyTop + BODY_H + T.space.sm))
+    if type(T.FiligreeCorners) == "function" then
+      plannerPanel._filigree = T.FiligreeCorners(plannerPanel, "brassEdge", 10)
+    end
+
+    plannerCalBtn = T.Button(plannerPanel, "Cal", {
+      font = "quiet",
+      onClick = function()
+        if type(W) == "table" and type(W.SelectTab) == "function" then
+          pcall(W.SelectTab, "settings")
+        end
+      end,
+      onEnter = function(self)
+        local ms = plannerCurrentMilestone
+        local detail = (type(ms) == "table" and safeStr(ms.calDetail))
+          or "Open Pack Settings -> Calibration"
+        showSimpleTooltip(self, "Truth Layer Calibration", {
+          { text = detail, color = "text", wrap = true },
+        })
+      end,
+      onLeave = function() hideTooltip() end,
+    })
+    if type(plannerCalBtn) == "table" then
+      call(plannerCalBtn, "SetSize", 52, 18)
+      call(plannerCalBtn, "SetPoint", "TOPRIGHT", plannerPanel, "TOPRIGHT", -T.space.sm, -2)
+    end
+
+    plannerProbeBtn = T.Button(plannerPanel, "Probe Quests", {
+      font = "quiet",
+      onClick = function()
+        if inCombat() then
+          if type(pkg.Print) == "function" then
+            pkg.Print("Cannot probe quest log while in combat.")
+          end
+          return
+        end
+        local PL = pkg.Planner
+        if type(PL) == "table" and type(PL.ProbeQuestLogAPI) == "function" then
+          local ok, probe, err = pcall(PL.ProbeQuestLogAPI)
+          if ok and type(probe) == "table" and type(pkg.Print) == "function"
+            and type(probe.summary) == "string" then
+            pkg.Print(probe.summary)
+          elseif not ok and type(pkg.Print) == "function" then
+            pkg.Print("Quest probe failed: " .. tostring(probe))
+          elseif err and type(pkg.Print) == "function" then
+            pkg.Print("Quest probe: " .. tostring(err))
+          end
+        end
+        TAB.Refresh()
+      end,
+      onEnter = function(self)
+        showSimpleTooltip(self, "Verify Quest-Log Routing", {
+          {
+            text = "Verify 16001 quest-log reward routing (unlocks in-progress quest upgrades)",
+            color = "textMuted",
+            wrap = true,
+          },
+        })
+      end,
+      onLeave = function() hideTooltip() end,
+    })
+    if type(plannerProbeBtn) == "table" then
+      call(plannerProbeBtn, "SetSize", 92, 18)
+      if type(plannerCalBtn) == "table" then
+        call(plannerProbeBtn, "SetPoint", "RIGHT", plannerCalBtn, "LEFT", -T.space.xs, 0)
+      else
+        call(plannerProbeBtn, "SetPoint", "TOPRIGHT", plannerPanel, "TOPRIGHT", -T.space.sm, -2)
+      end
+      call(plannerProbeBtn, "Hide")
+    end
+
+    plannerHeaderFS = T.Text(plannerPanel, "quiet", "accent", "ROAD AHEAD")
+    if type(plannerHeaderFS) == "table" then
+      call(plannerHeaderFS, "SetPoint", "TOPLEFT", plannerPanel, "TOPLEFT", T.space.sm, -T.space.xs)
+      if type(plannerProbeBtn) == "table" then
+        call(plannerHeaderFS, "SetPoint", "RIGHT", plannerProbeBtn, "LEFT", -T.space.xs, 0)
+      elseif type(plannerCalBtn) == "table" then
+        call(plannerHeaderFS, "SetPoint", "RIGHT", plannerCalBtn, "LEFT", -T.space.xs, 0)
+      end
+      call(plannerHeaderFS, "SetJustifyH", "LEFT")
+      call(plannerHeaderFS, "SetWordWrap", false)
+    end
+
+    local plannerRowW = contentW - T.space.sm * 2
+    for i = 1, 3 do
+      local rowBtn = T.Panel(plannerPanel, { kind = "Button", bg = "cardBg", edge = "hairline" })
+      if type(rowBtn) == "table" then
+        call(rowBtn, "SetSize", plannerRowW, PLANNER_ROW_H)
+        call(rowBtn, "SetPoint", "TOPLEFT", plannerPanel, "TOPLEFT",
+          T.space.sm, -(22 + (i - 1) * (PLANNER_ROW_H + PLANNER_ROW_GAP)))
+        call(rowBtn, "Hide")
+
+        local rankFS = T.Text(rowBtn, "quiet", "textMuted", "")
+        if type(rankFS) == "table" then
+          call(rankFS, "SetPoint", "LEFT", rowBtn, "LEFT", T.space.xs, 0)
+        end
+
+        local ibox, itex = nil, nil
+        if type(T.IconFrame) == "function" then
+          ibox, itex = T.IconFrame(rowBtn, nil, 16)
+          if type(ibox) == "table" then
+            call(ibox, "SetPoint", "LEFT", rowBtn, "LEFT", 20, 0)
+          end
+        end
+
+        local nameFS = T.Text(rowBtn, "small", "hearthCream", "")
+        if type(nameFS) == "table" then
+          call(nameFS, "SetPoint", "LEFT", rowBtn, "LEFT", 42, 0)
+          call(nameFS, "SetPoint", "RIGHT", rowBtn, "LEFT", 276, 0)
+          call(nameFS, "SetJustifyH", "LEFT")
+          call(nameFS, "SetWordWrap", false)
+        end
+
+        local gainFS = T.Text(rowBtn, "small", "success", "")
+        if type(gainFS) == "table" then
+          call(gainFS, "SetPoint", "LEFT", rowBtn, "LEFT", 280, 0)
+          call(gainFS, "SetPoint", "RIGHT", rowBtn, "RIGHT", -160, 0)
+          call(gainFS, "SetJustifyH", "LEFT")
+          call(gainFS, "SetWordWrap", false)
+        end
+
+        local effortFS = T.Text(rowBtn, "quiet", "accent", "")
+        if type(effortFS) == "table" then
+          call(effortFS, "SetPoint", "RIGHT", rowBtn, "RIGHT", -20, 0)
+          call(effortFS, "SetJustifyH", "RIGHT")
+          call(effortFS, "SetWordWrap", false)
+        end
+
+        local chevFS = T.Text(rowBtn, "small", "accent", ">")
+        if type(chevFS) == "table" then
+          call(chevFS, "SetPoint", "RIGHT", rowBtn, "RIGHT", -T.space.xs, 0)
+        end
+
+        local entry = {
+          btn = rowBtn,
+          rankFS = rankFS,
+          iconBox = ibox,
+          iconTex = itex,
+          nameFS = nameFS,
+          gainFS = gainFS,
+          effortFS = effortFS,
+          chevFS = chevFS,
+          data = nil,
+          hovered = false,
+        }
+        call(rowBtn, "SetScript", "OnEnter", function(self)
+          entry.hovered = true
+          paintPanelHover(self, true)
+          showPlannerRowTooltip(self, entry.data)
+        end)
+        call(rowBtn, "SetScript", "OnLeave", function(self)
+          entry.hovered = false
+          paintPanelHover(self, false)
+          hideTooltip()
+        end)
+        call(rowBtn, "SetScript", "OnClick", function()
+          if type(entry.data) ~= "table" then return end
+          local PL = pkg.Planner
+          if type(PL) == "table" and type(PL.ExecuteAction) == "function" then
+            pcall(PL.ExecuteAction, entry.data)
+          end
+        end)
+        plannerRows[i] = entry
+      end
+    end
+
+    plannerEmptyFS = T.Text(plannerPanel, "small", "textMuted",
+      "All gear slots current \226\128\148 scan the Auction House or check quests for next upgrades.")
+    if type(plannerEmptyFS) == "table" then
+      call(plannerEmptyFS, "SetPoint", "CENTER", plannerPanel, "CENTER", 0, -4)
+      call(plannerEmptyFS, "Hide")
+    end
+
+    plannerRefusedBtn = T.NewFrame("Button", nil, plannerPanel)
+    if type(plannerRefusedBtn) == "table" then
+      call(plannerRefusedBtn, "EnableMouse", true)
+      call(plannerRefusedBtn, "SetSize", plannerRowW, 14)
+      call(plannerRefusedBtn, "SetPoint", "BOTTOMLEFT", plannerPanel, "BOTTOMLEFT", T.space.sm, 2)
+      plannerRefusedFS = T.Text(plannerRefusedBtn, "quiet", "textDim", "")
+      if type(plannerRefusedFS) == "table" then
+        call(plannerRefusedFS, "SetPoint", "LEFT", plannerRefusedBtn, "LEFT", 0, 0)
+        call(plannerRefusedFS, "SetPoint", "RIGHT", plannerRefusedBtn, "RIGHT", 0, 0)
+        call(plannerRefusedFS, "SetJustifyH", "LEFT")
+        call(plannerRefusedFS, "SetWordWrap", false)
+      end
+      call(plannerRefusedBtn, "SetScript", "OnEnter", function(self)
+        if type(plannerRefusedList) ~= "table" or #plannerRefusedList == 0 then return end
+        local lines = {}
+        local cap = math.min(8, #plannerRefusedList)
+        for idx = 1, cap do
+          local ref = plannerRefusedList[idx]
+          if type(ref) == "table" then
+            local rName = safeStr(ref.name) or "Item"
+            local rRoute = safeStr(ref.route) or "unknown"
+            local rReason = safeStr(ref.reason) or "Refused by judge"
+            lines[#lines + 1] = {
+              text = ("%s (%s): %s"):format(rName, rRoute, rReason),
+              color = "textMuted",
+              wrap = true,
+            }
+          end
+        end
+        if #plannerRefusedList > cap then
+          lines[#lines + 1] = {
+            text = ("+%d more"):format(#plannerRefusedList - cap),
+            color = "textDim",
+          }
+        end
+        showSimpleTooltip(self, "Skipped by Judge", lines)
+      end)
+      call(plannerRefusedBtn, "SetScript", "OnLeave", function() hideTooltip() end)
+      call(plannerRefusedBtn, "SetScript", "OnClick", function() end)
+      call(plannerRefusedBtn, "Hide")
+    end
+  end
+
   -- Cache `panel` only after all child widgets finish constructing cleanly.
   panel = p
   TAB.panel = p
@@ -473,6 +781,14 @@ local function ensurePanel()
   TAB.profChips = profChips
   TAB.sugHeader = sugHeaderFS
   TAB.suggestionRows = sugRows
+  TAB.plannerPanel = plannerPanel
+  TAB.plannerHeader = plannerHeaderFS
+  TAB.plannerCalBtn = plannerCalBtn
+  TAB.plannerProbeBtn = plannerProbeBtn
+  TAB.plannerRows = plannerRows
+  TAB.plannerEmpty = plannerEmptyFS
+  TAB.plannerRefusedBtn = plannerRefusedBtn
+  TAB.plannerRefusedFS = plannerRefusedFS
   return p
 end
 
@@ -695,6 +1011,143 @@ function TAB.Refresh(snapshotOverride, modelStale)
       e.suggestion = nil
       e.hovered = false
       call(e.btn, "Hide")
+    end
+  end
+
+  -- Full-Character Upgrade Planner bottom band
+  if type(plannerPanel) == "table" then
+    local PL = pkg.Planner
+    local plan = nil
+    if type(snapshotOverride) == "table" and type(snapshotOverride.plan) == "table" then
+      plan = snapshotOverride.plan
+    elseif type(PL) == "table" and type(PL.BuildPlan) == "function" then
+      local okP, resP = pcall(PL.BuildPlan)
+      if okP and type(resP) == "table" then plan = resP end
+    end
+
+    if type(plan) == "table" then
+      local ms = type(plan.milestone) == "table" and plan.milestone or nil
+      plannerCurrentMilestone = ms
+      local msText = ms and safeStr(ms.text) or nil
+      if type(plannerHeaderFS) == "table" then
+        call(plannerHeaderFS, "SetText",
+          msText and ("ROAD AHEAD " .. PLANNER_DOT .. " " .. msText) or "ROAD AHEAD")
+      end
+
+      local calNeeded = (type(ms) == "table" and ms.calNeeded == true)
+      local calLabel = (type(ms) == "table" and safeStr(ms.calLabel))
+        or (calNeeded and "Cal" or ("Cal " .. PLANNER_CHECK))
+      if type(plannerCalBtn) == "table" then
+        call(plannerCalBtn, "SetText", calLabel)
+        if type(plannerCalBtn._label) == "table" then
+          setTextColor(plannerCalBtn._label, calNeeded and "warning" or "text")
+        end
+      end
+
+      local qp = type(plan.questProbe) == "table" and plan.questProbe or nil
+      local qStatus = qp and safeStr(qp.status) or "unprobed"
+      if type(plannerProbeBtn) == "table" then
+        if qStatus == "unprobed" or qStatus == "inconclusive" then
+          call(plannerProbeBtn, "Show")
+        else
+          call(plannerProbeBtn, "Hide")
+        end
+      end
+
+      local rows = type(plan.rows) == "table" and plan.rows or {}
+      local texTbl = type(T.tex) == "table" and T.tex or {}
+      for i = 1, #plannerRows do
+        local e = plannerRows[i]
+        local rowData = rows[i]
+        if type(rowData) == "table" and not safeIsSecret(rowData) then
+          e.data = rowData
+          local isGap = (rowData.isGap == true)
+          call(e.rankFS, "SetText", isGap and PLANNER_DOT or ("#" .. tostring(i)))
+          if type(e.iconBox) == "table" then
+            local ic = (not safeIsSecret(rowData.icon)
+              and (type(rowData.icon) == "number" or (type(rowData.icon) == "string" and rowData.icon ~= "")))
+              and rowData.icon or (isGap and texTbl.tileRadar or nil)
+            if ic and type(e.iconTex) == "table" then
+              call(e.iconTex, "SetTexture", ic)
+              call(e.iconBox, "Show")
+            else
+              call(e.iconBox, "Hide")
+            end
+          end
+          call(e.nameFS, "SetText", safeStr(rowData.name) or "Unknown")
+          setTextColor(e.nameFS, isGap and "text" or "hearthCream")
+
+          local badge = safeStr(rowData.milestoneBadge) or safeStr(rowData.badge)
+          local gainStr
+          if isGap then
+            gainStr = safeStr(rowData.detail) or "Check Gear Radar"
+          else
+            gainStr = safeStr(rowData.gainText) or safeStr(rowData.reason) or "Upgrade"
+            if badge then gainStr = gainStr .. " " .. PLANNER_DOT .. " " .. badge end
+          end
+          call(e.gainFS, "SetText", gainStr)
+          setTextColor(e.gainFS, isGap and "textMuted" or "success")
+
+          call(e.effortFS, "SetText", safeStr(rowData.effortText) or "")
+          setTextColor(e.effortFS, isGap and "textMuted" or "accent")
+
+          paintPanelHover(e.btn, e.hovered == true)
+          call(e.btn, "Show")
+        else
+          e.data = nil
+          e.hovered = false
+          call(e.btn, "Hide")
+        end
+      end
+
+      if type(plannerEmptyFS) == "table" then
+        if #rows == 0 then
+          call(plannerEmptyFS, "SetText",
+            "All gear slots current \226\128\148 scan the Auction House or check quests for next upgrades.")
+          call(plannerEmptyFS, "Show")
+        else
+          call(plannerEmptyFS, "Hide")
+        end
+      end
+
+      local refused = type(plan.refused) == "table" and plan.refused or {}
+      plannerRefusedList = refused
+      if type(plannerRefusedBtn) == "table" then
+        if #refused > 0 then
+          call(plannerRefusedFS, "SetText", ("%d skipped by judge (hover for reasons)"):format(#refused))
+          call(plannerRefusedBtn, "Show")
+        else
+          call(plannerRefusedFS, "SetText", "")
+          call(plannerRefusedBtn, "Hide")
+        end
+      end
+    else
+      plannerCurrentMilestone = nil
+      if type(plannerHeaderFS) == "table" then
+        call(plannerHeaderFS, "SetText", "ROAD AHEAD")
+      end
+      if type(plannerCalBtn) == "table" then
+        call(plannerCalBtn, "SetText", "Cal")
+        if type(plannerCalBtn._label) == "table" then
+          setTextColor(plannerCalBtn._label, "text")
+        end
+      end
+      if type(plannerProbeBtn) == "table" then call(plannerProbeBtn, "Hide") end
+      for i = 1, #plannerRows do
+        local e = plannerRows[i]
+        e.data = nil
+        e.hovered = false
+        call(e.btn, "Hide")
+      end
+      if type(plannerEmptyFS) == "table" then
+        call(plannerEmptyFS, "SetText", "Upgrade planner unavailable.")
+        call(plannerEmptyFS, "Show")
+      end
+      plannerRefusedList = {}
+      if type(plannerRefusedBtn) == "table" then
+        call(plannerRefusedFS, "SetText", "")
+        call(plannerRefusedBtn, "Hide")
+      end
     end
   end
   return true
