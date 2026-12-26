@@ -53,6 +53,7 @@ Modules/Touchstone/Integration.lua
 Modules/Touchstone/Core.lua
 Modules/Touchstone/BootstrapEnd.lua
 Modules/Models/Physical.lua
+Modules/Models/PlayerTraits.lua
 Modules/Models/Tank.lua
 Modules/Models/Threat.lua
 Modules/Models/TankAuthority.lua

@@ -830,10 +830,17 @@ do
     bagItems = { bagArmsBigChest, bagArms1HTiny, bagArmsShieldMarg },
   })
   local pa16, pa17, pa5 = findSwap(resPruneArms, 16), findSwap(resPruneArms, 17), findSwap(resPruneArms, 5)
+  -- Re-baselined (SS cast-cadence divisor, card §9.3 — flagged as the one
+  -- verdict-shaped move in the suite, for Ruth/Jeremy ruling): the 1H candidate's
+  -- instant channel is no longer divided by the worn 2H speed (3.3 s), so the
+  -- 83.1-DPS one-hander clears the prune epsilon in a 2H slot. Measured:
+  -- raw=3, pruned=0; the proposal carries Arms Tiny 1H (30524) + Marginal Shield
+  -- (30523) beside the chest (30502) instead of pruning slots 16+17.
   check(resPruneArms.status == "proposal" and pa5 ~= nil and pa5.id == 30502
-      and pa16 == nil and pa17 == nil
-      and resPruneArms.stats.rawSwapCount == 3 and resPruneArms.stats.prunedSwaps == 2,
-    "1e. Arms Warrior atomic cross-config prune drops BOTH slot 16 & 17 (raw=3, pruned=2), leaving only chest (30502)")
+      and pa16 ~= nil and pa16.id == 30524
+      and pa17 ~= nil and pa17.id == 30523
+      and resPruneArms.stats.rawSwapCount == 3 and resPruneArms.stats.prunedSwaps == 0,
+    "1e. Arms Warrior cross-config bundle now survives prune (raw=3, pruned=0), keeping chest (30502) + 1H (30524) + shield (30523)")
 
   -- Sub-floor anti-churn: Caster 2H -> 1H+OH for +1 SP (< 0.5% floor) fails downside gate
   local resSubFloor = BS.FindBestSet({

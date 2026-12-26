@@ -3412,6 +3412,16 @@ function BS.SearchLive(opts)
     local ok, s = pcall(CA.buildSpec)
     if ok then spec = s end
   end
+  -- Live Efficient Strikes rank (rogues only; PlayerTraits, outside the
+  -- pure model). EnrichSpec returns a copy and leaves the spec untouched
+  -- on any failure, so Physical's baked fallback applies. Enriched once
+  -- per search, before any prepareScorer call.
+  local PTModels = type(pkg) == "table" and pkg.Models or nil
+  local PT = type(PTModels) == "table" and PTModels.PlayerTraits or nil
+  if type(spec) == "table" and type(PT) == "table" and type(PT.EnrichSpec) == "function" then
+    local okE, enriched = pcall(PT.EnrichSpec, spec)
+    if okE and type(enriched) == "table" then spec = enriched end
+  end
 
   local totals = opts.totals
   if totals == nil and type(CA) == "table" and type(CA._totals) == "function" then

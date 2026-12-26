@@ -42,6 +42,72 @@ P.ENABLED = true
 P.FLOOR = 0.01
 P.DW_OH_PENALTY = 0.50
 
+-- ── Instant-strike cast cadence (option A) ────────────────────────────────
+-- Instant strikes are priced at a real cast cadence — Energy regenerated per
+-- second ÷ Sinister Strike's Energy cost — not at the worn weapon's swing
+-- speed. Energy refills at a fixed rate that neither weapon speed nor haste
+-- touches (Rogue dossier W1-W6, W17), so the cast rate is a constant and the
+-- slow weapon wins on per-swing damage at an unchanged cadence.
+--
+-- The two legs have different evidence, and the stamp/provenance says so:
+--   * SS Energy cost = 45 base — CITED owner read (Dec 25, 2026; dossier
+--     §12.5, C-26, WS-36–WS-45): the 30-Energy tooltip reconciles as
+--     45 − 5 (Efficient Strikes 2/2) − 10 (Poised, out of combat at max
+--     Energy), cross-checked by 18 dmg = 15 × 1.20 (Aggression 2/3).
+--   * Energy regen = 10/s — CANDIDATE, NOT a read (G-10). The owner
+--     confirmed only that the bar fills smoothly (no ticks). Every stamp and
+--     provenance line that prints this rate must flag it candidate.
+--
+-- Efficient Strikes (ex-Improved Sinister Strike; spell 13732, Combat tier
+-- 1, 2 ranks) reduces the SS Energy cost by 3 (rank 1) / 5 (rank 2) — WS-38;
+-- the tooltip's "by 5" is the known single-value display artefact (C-24).
+-- Effective SS cost is therefore 45 / 42 / 40 for ranks 0 / 1 / 2.
+--
+-- The rate is per-character: the live C_Traits rank read (PlayerTraits,
+-- outside this pure module) arrives as `spec.efficientStrikesRank`. When no
+-- rank/cost input arrives, the model uses the baked FALLBACK — rank 2,
+-- cost 40, rate 10/40 = 0.25 casts/s, 4.0 s cadence — and reports
+-- `instantStrike.source = "fallback"` with the rank it assumed. A fixed
+-- 2/2 assumption with no provenance would be wrong for every rogue who did
+-- not take the talent; the fallback is honest only because it says so.
+P.SS_ENERGY_COST       = 45  -- cited owner read, see above
+P.ENERGY_REGEN_PER_SEC = 10  -- CANDIDATE, NOT a read (G-10): smooth fill only
+P.ENERGY_REGEN_IS_CANDIDATE = true
+P.EFFICIENT_STRIKES_SPELL_ID = 13732
+P.EFFICIENT_STRIKES_COST_REDUCTION = { [0] = 0, [1] = 3, [2] = 5 }
+P.EFFICIENT_STRIKES_FALLBACK_RANK = 2
+
+local function validEfficientStrikesRank(rank)
+  return type(rank) == "number" and rank == math.floor(rank) and rank >= 0 and rank <= 2
+end
+
+-- Effective SS Energy cost for an Efficient Strikes rank (0..2), or nil
+-- for any other input — callers fall back rather than price a guessed rank.
+function P.efficientStrikesCost(rank)
+  if not validEfficientStrikesRank(rank) then return nil end
+  return P.SS_ENERGY_COST - (P.EFFICIENT_STRIKES_COST_REDUCTION[rank] or 0)
+end
+
+-- Casts per second for a given effective SS Energy cost, or nil when the
+-- cost (or the regen candidate) is not a positive number.
+function P.instantStrikeRateForCost(cost)
+  if type(cost) ~= "number" or cost <= 0 then return nil end
+  if type(P.ENERGY_REGEN_PER_SEC) ~= "number" or P.ENERGY_REGEN_PER_SEC <= 0 then return nil end
+  return P.ENERGY_REGEN_PER_SEC / cost
+end
+
+-- Casts per second for an Efficient Strikes rank (0..2), or nil for any
+-- other input. rank 0 -> 10/45, rank 1 -> 10/42, rank 2 -> 10/40.
+function P.instantStrikeRateForRank(rank)
+  return P.instantStrikeRateForCost(P.efficientStrikesCost(rank))
+end
+
+-- Default rate when no rank/cost input arrives: the baked 2/2 fallback
+-- (10/40 = 0.25 casts/s, 4.0 s cadence). Per-character rates override this
+-- through resolvePhysicalSetup's effPhys.instantStrikeRate.
+P.INSTANT_STRIKE_RATE = P.instantStrikeRateForRank(P.EFFICIENT_STRIKES_FALLBACK_RANK)
+P.INSTANT_STRIKE_CADENCE = 1 / P.INSTANT_STRIKE_RATE
+
 if type(pkg) == "table" then
   pkg.Models = pkg.Models or {}
   pkg.Models.Physical = P
@@ -139,11 +205,12 @@ P.CONTEXTS = {
 P.CONTEXT_ORDER = { "leveling", "dungeon", "raid" }
 
 P.PERTURB = {
-  apWeight    = 0.20,
-  whiteShare  = 0.20,
-  hasteWeight = 0.20,
-  critMultAlt = 2.20,
-  levelScale  = 0.30,
+  apWeight       = 0.20,
+  whiteShare     = 0.20,
+  hasteWeight    = 0.20,
+  critMultAlt    = 2.20,
+  levelScale     = 0.30,
+  instantCadence = 0.25,
 }
 
 -- Parser rating units matching Verdict.statTable (Verdict.lua).
@@ -286,7 +353,8 @@ P.STAMP = {
   declaredCells = {
     "spec profiles (11: arms, fury, ret, enhancement, feral_cat, assassination, combat, subtlety, beast_mastery, marksmanship, survival)",
     "contexts (leveling/dungeon/raid: yellowMiss, dwPenalty, dodge, glancing)",
-    "perturbations (apWeight, whiteShare, hasteWeight, critMultAlt, levelScale)",
+    "perturbations (apWeight, whiteShare, hasteWeight, critMultAlt, levelScale, instantCadence)",
+    "instant-strike cast cadence (rate = Energy regen/s ÷ SS cost: SS cost 45 cited owner read, regen 10/s CANDIDATE not a read (G-10); Efficient Strikes spell 13732 rank -3/-5 -> cost 45/42/40; live C_Traits rank via spec.efficientStrikesRank, baked fallback rank 2 -> 0.25 casts/s, 4.0 s, provenance in instantStrike) — replaces the worn-weapon-speed divisor",
     "rating units (Hit 10, Crit 14, Haste 10 per 1%)",
     "dual-wield off-hand penalty (0.50, declared)",
     "enhancement Intellect conversions (Mental Dexterity apPerInt 1.0, Mental Quickness spPerInt 0.30: live 1.60.1 tooltips, Dec 22 2026 dossier)",
@@ -984,6 +1052,17 @@ local function delta(cand, eq, word)
   return (num(cand[word]) and cand[word] or 0) - (num(eq[word]) and eq[word] or 0)
 end
 
+-- fInst — KEEP (option A of the SS cast-cadence card §6). The table is the
+-- blend weight on the instant-strike channel priced at
+-- P.INSTANT_STRIKE_RATE × the main-hand's per-swing damage; it is NOT a share
+-- of output. The instant channel moved from the worn weapon's swing rate to the
+-- constant cast cadence (sEq × rate of its old level), so the weight now
+-- multiplies a smaller channel: at 1.8 s with fInst 0.35 the channel is 0.45×
+-- its old level (an implied ~19.5% of baseDps if the channel were 0.45× white).
+-- Re-deriving fInst' = fInst / (sNorm × rate) was rejected: it pushes the rogue
+-- weight to 0.82, multiplies the rogue band ×6.5, and needs a speed to divide
+-- by — reintroducing the speed dependence this change removes. No table
+-- values move.
 local function meleeInstantShare(prof, level)
   local wp = type(prof) == "table" and prof.weaponProfile or nil
   local lvl = num(level) and level or 60
@@ -1037,6 +1116,12 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
   if whiteShare < 0 then whiteShare = 0 elseif whiteShare > 1 then whiteShare = 1 end
 
   local level = num(phys.level) and phys.level or 60
+  -- Per-character instant-strike rate resolved in resolvePhysicalSetup
+  -- (spec.efficientStrikesRank / spec.ssEnergyCost); the baked fallback
+  -- P.INSTANT_STRIKE_RATE when no input arrived. Perturbations scale it
+  -- through p.instantCadenceScale at each site below.
+  local baseInstRate = (type(phys.instantStrikeRate) == "number" and phys.instantStrikeRate > 0)
+    and phys.instantStrikeRate or P.INSTANT_STRIKE_RATE
   local agiPerCrit = prof.agiPerCrit60 * (level / 60)
   if agiPerCrit < 1 then agiPerCrit = 1 end
   local agiCritSlope = (1 / agiPerCrit) * (p.agiCritScale or 1.0)
@@ -1057,8 +1142,6 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
   if isCrossConfig then
     local cfg = (type(d) == "table" and type(d.weaponCfg) == "table") and d.weaponCfg or weaponCtx.baseCfg
     if not isValidWeaponCfg(cfg) then return nil end
-    local sRef = weaponCtx.refSpeed
-    if not num(sRef) or sRef <= 0 then return nil end
     activeDW = (cfg.activeDW == true)
     local dWhiteMh = cfg.mhDps + (ap / 14) * apWeight
     local dWhiteOh = cfg.hasOH and (P.DW_OH_PENALTY * (cfg.ohDps + (ap / 14) * apWeight)) or 0
@@ -1076,7 +1159,8 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
           sNorm = sNorm * p.normSpeedScale
         end
       end
-      local dInstMh = (cfg.mhDps * cfg.mhSpeed + (ap / 14) * sNorm * apWeight) / sRef
+      local instRate = baseInstRate * (p.instantCadenceScale or 1.0)
+      local dInstMh = (cfg.mhDps * cfg.mhSpeed + (ap / 14) * sNorm * apWeight) * instRate
       meleeBaseDps = (1 - fInst) * (dWhiteMh + dWhiteOh) + fInst * dInstMh
     end
     retSpeed = cfg.mhSpeed
@@ -1095,7 +1179,8 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
     local fInst = meleeInstantShare(prof, level) * (p.instantShareScale or 1.0)
     if fInst < 0 then fInst = 0 elseif fInst > 1 then fInst = 1 end
     local sNorm = weaponCtx.mhNormSpeed or 2.4
-    local dInstMh = (mhDps * mhSpeed + (ap / 14) * sNorm * apWeight) / mhSpeed
+    local instRate = baseInstRate * (p.instantCadenceScale or 1.0)
+    local dInstMh = (mhDps * mhSpeed + (ap / 14) * sNorm * apWeight) * instRate
     retSpeed = mhSpeed
     baseDps = (1 - fInst) * (dWhiteMh + dWhiteOh) + fInst * dInstMh
   elseif weaponCtx == nil or prof.feral == true then
@@ -1134,7 +1219,8 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
       elseif p.normSpeedScale then
         sNorm = sNorm * p.normSpeedScale
       end
-      local dInst = (wdps * sActual + (ap / 14) * sNorm * apWeight) / sBase
+      local instRate = baseInstRate * (p.instantCadenceScale or 1.0)
+      local dInst = (wdps * sActual + (ap / 14) * sNorm * apWeight) * instRate
       meleeBaseDps = (1 - fInst) * dWhite + fInst * dInst
     end
     retSpeed = sActual
@@ -1306,6 +1392,16 @@ local function perturbations(phys, d, prof, weaponCtx)
     out[#out + 1] = { name = "Agi->Crit level extrapolation -30%", p = { agiCritScale = 1 - pt.levelScale } }
   end
   if weaponCtx ~= nil and type(prof) == "table" then
+    -- Constant instant-strike cadence is itself a declared baseline (passive
+    -- Energy regen ÷ SS cost only: Relentless Strikes, Shank, Adrenaline Rush
+    -- and pooling are ignored). A build with those talents casts faster, so the
+    -- baseline reads the instant channel low on such a build; perturb the
+    -- cadence ±25% on every melee instant channel (cross-config, main-hand
+    -- speed swap, off-hand alike) and never present the baseline as measured.
+    if not prof.feral and meleeInstantShare(prof, level) > 0 then
+      out[#out + 1] = { name = "instant strike cadence +25% (energy-return talents ignored)", p = { instantCadenceScale = 1 + pt.instantCadence } }
+      out[#out + 1] = { name = "instant strike cadence -25% (energy-return talents ignored)", p = { instantCadenceScale = 1 - pt.instantCadence } }
+    end
     if weaponCtx.crossConfig == true then
       local cfg = (type(d) == "table" and type(d.weaponCfg) == "table") and d.weaponCfg or weaponCtx.baseCfg
       local baseCfg = weaponCtx.baseCfg
@@ -1603,6 +1699,44 @@ local function buildWeaponCtx(prof, effPhys, mode, eq)
   }, nil, nil
 end
 
+-- Instant-strike provenance for one evaluation: which path produced the
+-- rate (live rank / explicit cost / baked fallback), the rank it used,
+-- the effective SS cost, and the rate/cadence in effect. The regen leg is
+-- always flagged candidate (P.ENERGY_REGEN_IS_CANDIDATE).
+local function instantStrikeProvenance(effPhys)
+  local rate = (type(effPhys.instantStrikeRate) == "number" and effPhys.instantStrikeRate > 0)
+    and effPhys.instantStrikeRate or P.INSTANT_STRIKE_RATE
+  return {
+    rate = rate,
+    cadence = rate > 0 and (1 / rate) or nil,
+    source = effPhys.instantStrikeRateSource or "fallback",
+    efficientStrikesRank = effPhys.efficientStrikesRank,
+    ssEnergyCost = effPhys.ssEnergyCost,
+    energyRegenPerSec = P.ENERGY_REGEN_PER_SEC,
+    regenCandidate = P.ENERGY_REGEN_IS_CANDIDATE == true,
+  }
+end
+
+-- Resolve the instant-strike rate input for one evaluation, PURE: only
+-- reads spec fields, never the client. Returns rank, effectiveCost,
+-- source, rate (nil rate = use P.INSTANT_STRIKE_RATE, the fallback).
+--   spec.ssEnergyCost > 0          -> source "cost", that cost directly
+--   spec.efficientStrikesRank 0..2 -> source "rank", cost via -3/-5
+--   anything else / absent          -> source "fallback", baked rank 2
+local function resolveInstantStrikeInput(spec)
+  if type(spec) == "table" and type(spec.ssEnergyCost) == "number" and spec.ssEnergyCost > 0 then
+    local rate = P.instantStrikeRateForCost(spec.ssEnergyCost)
+    if rate then return nil, spec.ssEnergyCost, "cost", rate end
+  end
+  if type(spec) == "table" and type(spec.efficientStrikesRank) == "number"
+    and P.efficientStrikesCost(spec.efficientStrikesRank) ~= nil then
+    local rank = spec.efficientStrikesRank
+    return rank, P.efficientStrikesCost(rank), "rank", P.instantStrikeRateForRank(rank)
+  end
+  local fb = P.EFFICIENT_STRIKES_FALLBACK_RANK
+  return fb, P.efficientStrikesCost(fb), "fallback", nil
+end
+
 local function resolvePhysicalSetup(spec, totals)
   local prof = resolveProfile(spec)
   if prof == nil then return nil, nil, nil, nil, "spec is not a physical DPS profile", "not_physical_spec" end
@@ -1618,6 +1752,16 @@ local function resolvePhysicalSetup(spec, totals)
   if effPhys.level == nil then
     effPhys.level = num(totals.level) and totals.level or (num(spec.level) and spec.level or 60)
   end
+
+  -- Instant-strike cadence: rank/cost input (PlayerTraits live read, or a
+  -- test's explicit input) or the baked fallback. Recorded on effPhys so
+  -- computeOutput prices this evaluation at its own rate and the judge /
+  -- scorer provenance can state the path taken.
+  local instRank, instCost, instSource, instRate = resolveInstantStrikeInput(spec)
+  effPhys.efficientStrikesRank = instRank
+  effPhys.ssEnergyCost = instCost
+  effPhys.instantStrikeRateSource = instSource
+  if instRate then effPhys.instantStrikeRate = instRate end
 
   local ctxKey = (type(spec.context) == "string" and P.CONTEXTS[spec.context]) and spec.context or "leveling"
   local ctx = P.CONTEXTS[ctxKey]
@@ -1768,6 +1912,7 @@ function P.prepareScorer(spec, totals, mode)
     baseM = baseM,
     baseMeta = baseMeta,
     pricedWords = pricedWords,
+    instantStrike = instantStrikeProvenance(effPhys),
     scoreDelta = scoreDelta,
     evaluateDelta = evaluateDelta,
   }
@@ -1842,6 +1987,7 @@ function P.judge(candStats, eqStats, spec, totals, mode)
     byContext = byContext,
     flip = flip,
     breakdown = verdict.breakdown,
+    instantStrike = instantStrikeProvenance(effPhys),
     buffed = totals.buffed == true,
   }
   -- S3 D8: the ignored words ride the result ONLY when the caller asked for
