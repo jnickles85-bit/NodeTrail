@@ -63,6 +63,27 @@ local function getPI()
   return (type(pkg) == "table" and pkg.ProofInspector) or rawget(_G, "MightiePackProofInspector")
 end
 
+local function getTieBreak()
+  local m = type(pkg) == "table" and pkg.Models or nil
+  if type(m) == "table" and type(m.TieBreak) == "table" then return m.TieBreak end
+  local mp = rawget(_G, "MightiePack")
+  if type(mp) == "table" and type(mp.Models) == "table" and type(mp.Models.TieBreak) == "table" then
+    return mp.Models.TieBreak
+  end
+  local V = rawget(_G, "Verdict")
+  if type(V) == "table" and type(V.tieBreak) == "table" then return V.tieBreak end
+  return nil
+end
+
+local RUNG_LABELS = {
+  modeled_lean = "Modeled Lean",
+  off_track_lean = "Off-Track Lean",
+  weapon_metric = "Weapon Metric",
+  priority_stat = "Priority Stat",
+  stamina = "Stamina",
+  incumbent = "Incumbent",
+}
+
 local function safeIsSecret(v)
   if v == nil then return false end
   local fn = rawget(_G, "issecretvalue")
@@ -150,7 +171,8 @@ local function verdictToken(verdictWord, mode)
   end
   if verdictWord == "Upgrade" then
     return "ledgerUpgrade"
-  elseif verdictWord == "Trade-off" or verdictWord == "Sidegrade" then
+  elseif verdictWord == "Trade-off" or verdictWord == "Sidegrade"
+    or (type(verdictWord) == "string" and verdictWord:sub(1, 10) == "About even") then
     return "ledgerTradeoff"
   elseif verdictWord == "Not an upgrade" then
     return "ledgerNoUpgrade"
@@ -781,6 +803,7 @@ local function ensureFrame()
       if type(T.HeadingFont) == "function" then T.HeadingFont(verdictWordFS) end
       call(verdictWordFS, "SetPoint", "TOPLEFT", verdictStrip, "TOPLEFT", 0, 0)
       call(verdictWordFS, "SetJustifyH", "LEFT")
+      call(verdictWordFS, "SetWordWrap", true)
     end
 
     marginBandFS = T.Text(verdictStrip, "body", "text", "")
@@ -939,9 +962,11 @@ end
 local function renderVerdictAndBanner(proof)
   local T = getTheme()
   local pad = T.space.sm + T.space.xs
+  local stripW = PANEL_W - pad * 2
 
   if type(proof) ~= "table" then
     if type(verdictWordFS) == "table" then
+      call(verdictWordFS, "SetWidth", stripW)
       call(verdictWordFS, "SetText", "Ready to inspect")
       setTextToken(verdictWordFS, "textMuted")
     end
@@ -949,9 +974,17 @@ local function renderVerdictAndBanner(proof)
       call(marginBandFS, "SetText", "")
     end
     if type(contextRoleFS) == "table" then
+      call(contextRoleFS, "ClearAllPoints")
+      call(contextRoleFS, "SetPoint", "TOPLEFT", verdictStrip, "TOPLEFT", 0, -T.space.lg)
+      call(contextRoleFS, "SetPoint", "TOPRIGHT", verdictStrip, "TOPRIGHT", 0, -T.space.lg)
       call(contextRoleFS, "SetText", "No item selected")
     end
-    call(bannerBox, "Hide")
+    if type(bannerBox) == "table" then
+      call(bannerBox, "ClearAllPoints")
+      call(bannerBox, "SetPoint", "TOPLEFT", verdictStrip, "TOPLEFT", 0, -(T.space.lg + T.space.md + 2))
+      call(bannerBox, "SetPoint", "TOPRIGHT", verdictStrip, "TOPRIGHT", 0, -(T.space.lg + T.space.md + 2))
+      call(bannerBox, "Hide")
+    end
     if type(verdictRule) == "table" then
       call(verdictRule, "ClearAllPoints")
       call(verdictRule, "SetPoint", "TOPLEFT", frame, "TOPLEFT", pad, -150)
@@ -969,24 +1002,51 @@ local function renderVerdictAndBanner(proof)
   end
 
   local vWord = safeStr(proof.verdictWord) and proof.verdictWord or tostring(proof.verdict or "")
-  if type(verdictWordFS) == "table" then
-    call(verdictWordFS, "SetText", vWord)
-    setTextToken(verdictWordFS, verdictToken(vWord, proof.mode))
-  end
+  local vTok = verdictToken(vWord, proof.mode)
 
+  local hasMarginBand = (proof.mode == "MODEL" or proof.mode == "WEAPON_MODEL") and safeNum(proof.margin)
+  local marginReserve = 0
   if type(marginBandFS) == "table" then
-    if (proof.mode == "MODEL" or proof.mode == "WEAPON_MODEL") and safeNum(proof.margin) then
+    if hasMarginBand then
       local mb = formatSignedPct(proof.margin) .. " (\194\177" .. formatAbsPct(proof.band or 0) .. " band)"
       call(marginBandFS, "SetText", mb)
-      setTextToken(marginBandFS, verdictToken(vWord, proof.mode))
+      setTextToken(marginBandFS, vTok)
+      local gw = 0
+      if type(marginBandFS.GetStringWidth) == "function" then
+        local okW, w = pcall(marginBandFS.GetStringWidth, marginBandFS)
+        if okW and safeNum(w) and w > gw then gw = w end
+      end
+      if type(marginBandFS.GetWidth) == "function" then
+        local okW, w = pcall(marginBandFS.GetWidth, marginBandFS)
+        if okW and safeNum(w) and w > gw then gw = w end
+      end
+      marginReserve = math.max(144, math.ceil(gw)) + T.space.sm
     else
       call(marginBandFS, "SetText", "")
     end
   end
 
+  local verdictW = (marginReserve > 0) and math.max(160, stripW - marginReserve) or stripW
+  local verdictH = 0
+  if type(verdictWordFS) == "table" then
+    call(verdictWordFS, "SetWidth", verdictW)
+    call(verdictWordFS, "SetText", vWord)
+    setTextToken(verdictWordFS, vTok)
+    if type(verdictWordFS.GetHeight) == "function" then
+      local okH, h = pcall(verdictWordFS.GetHeight, verdictWordFS)
+      if okH and safeNum(h) and h > 0 then verdictH = math.ceil(h) end
+    end
+  end
+
+  local contextY = math.max(T.space.lg, verdictH + T.space.xs)
+  local extraY = math.max(0, contextY - T.space.lg)
+
   if type(contextRoleFS) == "table" then
     local ctx = safeStr(proof.contextLabel) and proof.contextLabel or "Leveling"
     local role = safeStr(proof.roleLabel) and proof.roleLabel or "Character"
+    call(contextRoleFS, "ClearAllPoints")
+    call(contextRoleFS, "SetPoint", "TOPLEFT", verdictStrip, "TOPLEFT", 0, -contextY)
+    call(contextRoleFS, "SetPoint", "TOPRIGHT", verdictStrip, "TOPRIGHT", 0, -contextY)
     call(contextRoleFS, "SetText", ctx .. " \194\183 " .. role)
   end
 
@@ -994,6 +1054,10 @@ local function renderVerdictAndBanner(proof)
   local hasHist = safeStr(proof.historicalNote)
   local showBanner = hasCombat or hasHist
   if type(bannerBox) == "table" and type(bannerTextFS) == "table" then
+    local bannerY = T.space.lg + T.space.md + 2 + extraY
+    call(bannerBox, "ClearAllPoints")
+    call(bannerBox, "SetPoint", "TOPLEFT", verdictStrip, "TOPLEFT", 0, -bannerY)
+    call(bannerBox, "SetPoint", "TOPRIGHT", verdictStrip, "TOPRIGHT", 0, -bannerY)
     if showBanner then
       local msg
       if hasCombat and hasHist then
@@ -1010,10 +1074,10 @@ local function renderVerdictAndBanner(proof)
     end
   end
 
-  local ruleY = showBanner and 178 or 150
+  local ruleY = (showBanner and 178 or 150) + extraY
   local bodyTop = ruleY + T.space.sm
   if type(verdictStrip) == "table" then
-    call(verdictStrip, "SetHeight", showBanner and 68 or 46)
+    call(verdictStrip, "SetHeight", (showBanner and 68 or 46) + extraY)
   end
   if type(verdictRule) == "table" then
     call(verdictRule, "ClearAllPoints")
@@ -1026,6 +1090,70 @@ local function renderVerdictAndBanner(proof)
     call(scrollFrame, "SetPoint", "BOTTOMRIGHT", frame, "BOTTOMRIGHT", -pad, pad)
   end
   return bodyTop
+end
+
+local function renderTieBreakBlock(tb, addLine, T)
+  if type(tb) ~= "table" then return end
+  local TB = getTieBreak()
+  local basis = type(tb.basis) == "table" and tb.basis or {}
+  local heading = (basis.postAblation == true)
+    and "Band Tie-Break (post-ablation)"
+    or "Band Tie-Break"
+  addLine(heading, "ledgerTradeoff", "body", 0)
+
+  -- Winner summary line (direct read from tb — never re-derived)
+  local detailLine = nil
+  if type(TB) == "table" and type(TB.formatDetailLine) == "function" then
+    local okD, d = pcall(TB.formatDetailLine, tb)
+    if okD and safeStr(d) then detailLine = d end
+  end
+  if detailLine then
+    addLine(detailLine, "text", "small", T.space.sm)
+  else
+    local wItem = safeStr(tb.winnerItem) and tb.winnerItem
+      or ((tb.winner == "candidate") and "candidate" or "equipped item")
+    local action = (tb.winner == "candidate") and ("lean: " .. wItem) or ("keep " .. wItem)
+    addLine("Winner: " .. action, "text", "small", T.space.sm)
+  end
+
+  -- Rung-by-rung evaluation trace in exact order
+  if type(tb.rungsEvaluated) == "table" then
+    for i, entry in ipairs(tb.rungsEvaluated) do
+      if type(entry) == "table" then
+        local label = RUNG_LABELS[entry.rung] or tostring(entry.rung or "rung")
+        local status = safeStr(entry.status) and entry.status or "evaluated"
+        local note = safeStr(entry.note) and (": " .. entry.note) or ""
+        local tok = (status == "decided") and "text" or "textMuted"
+        addLine(string.format("%d. %s [%s]%s", i, label, status, note), tok, "small", T.space.sm)
+      end
+    end
+  end
+
+  -- Unmeasured-leg caveat when measuredOnly == true
+  if basis.measuredOnly == true then
+    local caveat = nil
+    if type(TB) == "table" and type(TB.formatCaveat) == "function" then
+      local okC, c = pcall(TB.formatCaveat, tb)
+      if okC and safeStr(c) then caveat = c end
+    end
+    if not caveat then
+      local loser = safeStr(tb.loserItem) and tb.loserItem or "other item"
+      local legs = type(basis.unmeasuredLegs) == "table" and basis.unmeasuredLegs or {}
+      local legTxt = (#legs > 0) and table.concat(legs, ", ") or "effect"
+      caveat = "measured stats only \226\128\148 " .. loser .. " has unmeasured " .. legTxt
+    end
+    addLine("Caveat: " .. caveat, "warning", "small", T.space.sm)
+  end
+
+  -- Calibration nudge naming exact leg(s) and whether it favors the losing item
+  if type(tb.calibrationNudge) == "table" then
+    local cn = tb.calibrationNudge
+    local legs = type(cn.legs) == "table" and cn.legs or {}
+    local legList = (#legs > 0) and table.concat(legs, ", ")
+      or (safeStr(cn.primaryLeg) and cn.primaryLeg or "character scaling")
+    local suffix = (cn.favorsLoser == true) and " (favors losing item)" or ""
+    addLine("Calibration nudge: Calibrate " .. legList .. " to confirm" .. suffix, "accent", "small", T.space.sm)
+  end
 end
 
 local function renderBody(proof, bodyTop)
@@ -1178,6 +1306,11 @@ local function renderBody(proof, bodyTop)
       y = y + rulerH + T.space.xs
     end
 
+    if type(proof.tieBreak) == "table" then
+      renderTieBreakBlock(proof.tieBreak, addLine, T)
+      y = y + T.space.xs
+    end
+
     -- Section 3: WOULD CONTEXT CHANGE IT? (Context Strip)
     local strip = type(proof.contextStrip) == "table" and proof.contextStrip or {}
     if #strip > 0 then
@@ -1250,6 +1383,10 @@ local function renderBody(proof, bodyTop)
           addLine("\226\128\162 " .. r, "textMuted", "small", T.space.sm)
         end
       end
+    end
+    if type(proof.tieBreak) == "table" then
+      y = y + T.space.xs
+      renderTieBreakBlock(proof.tieBreak, addLine, T)
     end
   else
     -- REFUSAL mode (UNKNOWN / BLOCKED)

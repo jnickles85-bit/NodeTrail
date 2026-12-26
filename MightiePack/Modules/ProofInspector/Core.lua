@@ -146,6 +146,28 @@ local function modelsTable()
   return nil
 end
 
+local function getTieBreak()
+  local m = modelsTable()
+  if type(m) == "table" and type(m.TieBreak) == "table" then return m.TieBreak end
+  local V = rawget(_G, "Verdict")
+  if type(V) == "table" and type(V.tieBreak) == "table" then return V.tieBreak end
+  return nil
+end
+
+local function formatTieBreakHeadline(tb)
+  if type(tb) ~= "table" then return nil end
+  local TB = getTieBreak()
+  if type(TB) == "table" and type(TB.formatHeadline) == "function" then
+    local ok, h = pcall(TB.formatHeadline, tb, { compact = true })
+    if ok and type(h) == "string" and h ~= "" then return h end
+  end
+  local w = (type(tb.winnerItem) == "string" and tb.winnerItem ~= "")
+    and tb.winnerItem
+    or ((tb.winner == "candidate") and "candidate" or "equipped item")
+  local action = (tb.winner == "candidate") and ("lean: " .. w) or ("keep " .. w)
+  return "About even \226\128\148 " .. action
+end
+
 local function statLabel(word)
   if type(word) ~= "string" then return tostring(word) end
   local V = rawget(_G, "Verdict")
@@ -277,6 +299,7 @@ local function baseProofTable(snapshot, opts, authority)
     contextStrip = {},
     ladder = nil,
     refusal = nil,
+    tieBreak = nil,
     historicalNote = buildHistoricalNote(opts),
     inCombatReadOnly = false,
   }
@@ -882,7 +905,13 @@ local function buildOrderProof(snapshot, opts)
   proof.mode = "ORDER"
   proof.bars = {}
   local v = snapshot.verdict
-  if v == "UPGRADE" then
+  local d = type(snapshot.detail) == "table" and snapshot.detail or {}
+  local tieBreak = (type(d.tieBreak) == "table") and d.tieBreak or nil
+  proof.tieBreak = tieBreak
+
+  if type(tieBreak) == "table" and v == "NOT_UPGRADE" then
+    proof.verdictWord = formatTieBreakHeadline(tieBreak) or "Not an upgrade"
+  elseif v == "UPGRADE" then
     proof.verdictWord = "Upgrade"
   elseif v == "TRADE_OFF" then
     proof.verdictWord = "Trade-off"
@@ -890,7 +919,6 @@ local function buildOrderProof(snapshot, opts)
     proof.verdictWord = "Not an upgrade"
   end
 
-  local d = type(snapshot.detail) == "table" and snapshot.detail or {}
   local fallbackWhy = (type(d.physicalFallback) == "table" and d.physicalFallback.why)
     or (type(d.casterFallback) == "table" and d.casterFallback.why)
     or (type(d.healerFallback) == "table" and d.healerFallback.why)
@@ -1043,6 +1071,10 @@ local function buildModeledProof(snapshot, opts, authorityKind, auth)
   local candStats = type(snapshot.candStats) == "table" and snapshot.candStats or {}
   local eqStats = type(snapshot.eqStats) == "table" and snapshot.eqStats or {}
   local detail = type(snapshot.detail) == "table" and snapshot.detail or {}
+  local tieBreak = (type(detail.tieBreak) == "table" and detail.tieBreak)
+    or (type(auth) == "table" and type(auth.tieBreak) == "table" and auth.tieBreak)
+    or nil
+  proof.tieBreak = tieBreak
   local Models = modelsTable()
 
   local winfo = detectWeaponDetails(snapshot)
@@ -1137,7 +1169,9 @@ local function buildModeledProof(snapshot, opts, authorityKind, auth)
     proof.calibration = buildCalibration(proof.bandSource, proof.confidence, snapshot.totals)
     proof.contextStrip = buildContextStrip(rawTrack.byContext, proof.margin, bandVal, "asymmetric_a2")
 
-    if snapshot.verdict == "UPGRADE" then
+    if type(proof.tieBreak) == "table" and snapshot.verdict == "NOT_UPGRADE" then
+      proof.verdictWord = formatTieBreakHeadline(proof.tieBreak) or "Sidegrade"
+    elseif snapshot.verdict == "UPGRADE" then
       proof.verdictWord = "Upgrade"
     elseif activeTrack.state == "neu" or (surv.state == "neu" and thrt.state == "neu") then
       proof.verdictWord = "Sidegrade"
@@ -1166,7 +1200,9 @@ local function buildModeledProof(snapshot, opts, authorityKind, auth)
     proof.calibration = buildCalibration(proof.bandSource, proof.confidence, snapshot.totals)
     proof.contextStrip = buildContextStrip(auth.byContext, auth.margin, bandVal, "symmetric_1pct")
 
-    if snapshot.verdict == "UPGRADE" then
+    if type(proof.tieBreak) == "table" and snapshot.verdict == "NOT_UPGRADE" then
+      proof.verdictWord = formatTieBreakHeadline(proof.tieBreak) or "Sidegrade"
+    elseif snapshot.verdict == "UPGRADE" then
       proof.verdictWord = "Upgrade"
     elseif auth.state == "SIDEGRADE" or auth.state == "neu" then
       proof.verdictWord = "Sidegrade"
@@ -1205,7 +1241,9 @@ local function buildModeledProof(snapshot, opts, authorityKind, auth)
   proof.calibration = buildCalibration(proof.bandSource, proof.confidence, snapshot.totals)
   proof.contextStrip = buildContextStrip(auth.byContext, auth.margin, bandVal, "asymmetric_a2")
 
-  if snapshot.verdict == "UPGRADE" then
+  if type(proof.tieBreak) == "table" and snapshot.verdict == "NOT_UPGRADE" then
+    proof.verdictWord = formatTieBreakHeadline(proof.tieBreak) or "Sidegrade"
+  elseif snapshot.verdict == "UPGRADE" then
     proof.verdictWord = "Upgrade"
   elseif auth.state == "neu" then
     proof.verdictWord = "Sidegrade"
