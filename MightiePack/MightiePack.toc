@@ -16,6 +16,7 @@ Modules.lua
 Theme.lua
 Modules/Forager/Data.lua
 Modules/Forager/Core.lua
+Modules/NodeSparkles/Core.lua
 Modules/XpOverlay/Core.lua
 Modules/LootRoll/Core.lua
 Modules/OnTheGrind/PriceSources.lua

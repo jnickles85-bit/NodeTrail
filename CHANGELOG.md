@@ -8,6 +8,14 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Added
+
+- **Node Sparkles (`Modules/NodeSparkles/Core.lua`, new module, on by default).** The herb or ore node your Interact key would pick gets animated sparkles at its base, like the sparkle guide addons put on NPCs (owner: "within 15 yards would be great"). Addons cannot list game objects or draw in the world, so the module turns on soft interact targeting (`SoftTargetInteract` 3, `SoftTargetInteractRange` 15 — the client clamps it, `SoftTargetInteractArc` 2, `SoftTargetNameplateInteract` 1) and draws on the `softinteract` nameplate: one node at a time, only a `GameObject` GUID whose name is a Forager herb or ends in ` Vein` / ` Deposit`. Blizzard's node sparkle art (file 984391, a stock star as fallback), green for herbs and orange for ore, an orbiting twinkle with no per-frame work while no node is targeted. The player's own values for those four CVars are saved under `MightiePackDB.nodeSparkles.savedCVars` before anything is written and restored on the reload that turns the module off; a CVar the client lacks is never created. Hidden in combat and in instances; forbidden plates are skipped; nothing is written onto Blizzard's frames. Settings live in `MightiePackDB.nodeSparkles` (per-kind on/off, colours, count, size, height). New `tests/node_sparkles_spec.lua`.
+
+### Fixed
+
+- **`tests/pack_settings_spec.lua` — the 8px-grid check compares within a hundredth.** The mock client's `Rect` sums float offsets, so a fifth module row put the card at 256.00000000000006 and failed a card that is exactly on the grid.
+
 ## [0.4.45] - 2026-12-26
 
 ### Added
