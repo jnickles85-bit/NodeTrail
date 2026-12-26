@@ -488,7 +488,7 @@ local function deriveModes(authorityKind, snapshot, winfo, eqStats, Models)
           modeledWeapon = true,
           weaponSlot = "oh",
           is2H = false,
-          isDagger = winfo.eqIsDagger or winfo.candIsDagger,
+          isDagger = false,
           eqIsDagger = winfo.eqIsDagger,
           candIsDagger = winfo.candIsDagger,
           wornWeapon = wornWeapon,
@@ -502,7 +502,7 @@ local function deriveModes(authorityKind, snapshot, winfo, eqStats, Models)
           unmeasured = true,
           modeledWeapon = true,
           is2H = winfo.is2H,
-          isDagger = winfo.eqIsDagger or winfo.candIsDagger,
+          isDagger = false,
           eqIsDagger = winfo.eqIsDagger,
           candIsDagger = winfo.candIsDagger,
           wornWeapon = wornWeapon,
@@ -602,7 +602,7 @@ local function computeDeltas(candStats, eqStats, detail)
   return totalDelta, itemDelta, setBonus, setDelta
 end
 
-local function formatWeaponDeltaText(weaponDelta, winfo)
+local function formatWeaponDeltaText(weaponDelta, winfo, authorityKind)
   local parts = {}
   if num(weaponDelta.WandDps) and math.abs(weaponDelta.WandDps) > ZERO_EPS then
     parts[#parts + 1] = formatSignedNumber(weaponDelta.WandDps) .. " Wand DPS"
@@ -615,7 +615,7 @@ local function formatWeaponDeltaText(weaponDelta, winfo)
   if num(weaponDelta.WeaponSpeed) and math.abs(weaponDelta.WeaponSpeed) > ZERO_EPS then
     parts[#parts + 1] = formatSignedNumber(weaponDelta.WeaponSpeed) .. " spd"
   end
-  if winfo.eqIsDagger ~= winfo.candIsDagger then
+  if authorityKind == "physical" and winfo.eqIsDagger ~= winfo.candIsDagger then
     parts[#parts + 1] = winfo.candIsDagger and "Non-dagger -> Dagger" or "Dagger -> Non-dagger"
   end
   return table.concat(parts, ", ")
@@ -631,7 +631,8 @@ local function ablateTrack(scorer, statScorer, itemDelta, setBonus, setDelta, wi
 
   local statWords = {}
   local weaponDelta = {}
-  local hasWeaponMove = isWeaponMode and (winfo.eqIsDagger ~= winfo.candIsDagger)
+  local daggerSwap = (authorityKind == "physical") and (winfo.eqIsDagger ~= winfo.candIsDagger)
+  local hasWeaponMove = isWeaponMode and daggerSwap
   for w, d in pairs(itemDelta) do
     if WEAPON_KEYS[w] then
       weaponDelta[w] = d
@@ -669,15 +670,15 @@ local function ablateTrack(scorer, statScorer, itemDelta, setBonus, setDelta, wi
 
   if isWeaponMode and hasWeaponMove then
     local okW, wres = pcall(scorer.evaluateDelta, weaponDelta)
-    if okW and type(wres) == "table" and num(wres.margin) and (math.abs(wres.margin) >= BAR_EPS or winfo.eqIsDagger ~= winfo.candIsDagger) then
+    if okW and type(wres) == "table" and num(wres.margin) and (math.abs(wres.margin) >= BAR_EPS or daggerSwap) then
       bars[#bars + 1] = {
         kind = "weapon",
         word = "WeaponProfile",
         label = "Weapon profile (DPS / speed)",
         delta = nil,
-        deltaText = formatWeaponDeltaText(weaponDelta, winfo),
+        deltaText = formatWeaponDeltaText(weaponDelta, winfo, authorityKind),
         margin = wres.margin,
-        note = (winfo.eqIsDagger ~= winfo.candIsDagger) and "Includes weapon normalization shift" or nil,
+        note = daggerSwap and "Includes weapon normalization shift" or nil,
       }
     end
   end
