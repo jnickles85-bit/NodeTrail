@@ -254,6 +254,31 @@ do
   eq(sameSpecCappedFwd.winnerItem, sameSpecCappedRev.winnerItem, "same-spec over-cap flip symmetric")
   ok(sameSpecCappedFwd.basis.statWord ~= "Hit", "same-spec over-cap skipped Hit")
 
+  -- Realistic single-item Hit (+20/+10 rating = 2%/1%, raid cap 8%) with swapped-spec
+  -- current (8.5% -> 9.5%) so Verdict.clampedWindowDelta clamps directly (neither item >= 8%)
+  local hitClampedFwd = TB.resolveSingleTrack({
+    candStats = { Hit = 20, Crit = 5 },
+    eqStats = { Hit = 10, Crit = 12 },
+    candName = "Alpha",
+    wornName = "Beta",
+    spec = { class = "WARRIOR", weightsKey = "arms", role = "melee", context = "raid", level = 60,
+      playerHitPercent = 8.5, playerExpertisePercent = 7 },
+    margin = 0.0, band = 0.015, axisLabel = "physical DPS",
+  })
+  local hitClampedRev = TB.resolveSingleTrack({
+    candStats = { Hit = 10, Crit = 12 },
+    eqStats = { Hit = 20, Crit = 5 },
+    candName = "Beta",
+    wornName = "Alpha",
+    spec = { class = "WARRIOR", weightsKey = "arms", role = "melee", context = "raid", level = 60,
+      playerHitPercent = 9.5, playerExpertisePercent = 7 },
+    margin = 0.0, band = 0.015, axisLabel = "physical DPS",
+  })
+  eq(hitClampedFwd.winnerItem, "Beta", "clampedWindowDelta Hit (+20/+10) skips to Crit fwd")
+  eq(hitClampedRev.winnerItem, "Beta", "clampedWindowDelta Hit (+20/+10) skips to Crit rev")
+  ok(hitClampedFwd.basis.statWord ~= "Hit" and hitClampedRev.basis.statWord ~= "Hit",
+    "clampedWindowDelta Hit skipped symmetrically")
+
   -- Same-spec capped items (both items individually >= cap 8%)
   local bothItemsAtCapFwd = TB.resolveSingleTrack({
     candStats = { Hit = 100, Crit = 5 },
@@ -276,6 +301,30 @@ do
   eq(bothItemsAtCapFwd.winnerItem, bothItemsAtCapRev.winnerItem, "both items >= cap symmetric")
   ok(bothItemsAtCapFwd.basis.statWord ~= "Hit", "both items >= cap skipped Hit")
 
+  -- Mixed Expertise (percent) vs ExpertiseRating (rating) skips cleanly and symmetrically
+  local expMixFwd = TB.resolveSingleTrack({
+    candStats = { Expertise = 2, Crit = 5 },
+    eqStats = { ExpertiseRating = 20, Crit = 12 },
+    candName = "MixA",
+    wornName = "MixB",
+    spec = { class = "WARRIOR", weightsKey = "arms", role = "melee", context = "raid", level = 60,
+      playerHitPercent = 4, playerExpertisePercent = 2 },
+    margin = 0.0, band = 0.015, axisLabel = "physical DPS",
+  })
+  local expMixRev = TB.resolveSingleTrack({
+    candStats = { ExpertiseRating = 20, Crit = 12 },
+    eqStats = { Expertise = 2, Crit = 5 },
+    candName = "MixB",
+    wornName = "MixA",
+    spec = { class = "WARRIOR", weightsKey = "arms", role = "melee", context = "raid", level = 60,
+      playerHitPercent = 4, playerExpertisePercent = 2 },
+    margin = 0.0, band = 0.015, axisLabel = "physical DPS",
+  })
+  eq(expMixFwd.winnerItem, "MixB", "mixed Expertise units skip to Crit fwd")
+  eq(expMixRev.winnerItem, "MixB", "mixed Expertise units skip to Crit rev")
+  ok(expMixFwd.basis.statWord ~= "Expertise" and expMixFwd.basis.statWord ~= "ExpertiseRating",
+    "mixed Expertise skipped symmetrically")
+
   -- Stamina skipped in priority_stat so rung is "stamina" on non-tank specs
   local staOnly = TB.resolveSingleTrack({
     candStats = { Intellect = 10, Stamina = 12 },
@@ -291,27 +340,30 @@ do
   eq(TB.formatDetailLine(staOnly), "tie-break: Hardy Cord (wins on Stamina)", "stamina detail line")
   assertPayloadClean(staOnly, "stamina", TB)
 
-  -- Defense cap skip in priority_stat (Prot Paladin leveling/dungeon/raid via single-track fallback)
+  -- Realistic single-item Defense (+15/+5, dungeon cap 435) with swapped-spec
+  -- current (440 -> 450) so Verdict.clampedWindowDelta clamps directly
   local defCapFwd = TB.resolveSingleTrack({
-    candStats = { Defense = 460, Stamina = 10, Armor = 100, Agility = 4 },
-    eqStats = { Defense = 445, Stamina = 10, Armor = 100, Agility = 12 },
+    candStats = { Defense = 15, Stamina = 10, Armor = 100, Agility = 4 },
+    eqStats = { Defense = 5, Stamina = 10, Armor = 100, Agility = 12 },
     candName = "DefA",
     wornName = "DefB",
     spec = { class = "PALADIN", weightsKey = "prot", role = "spell", clientRole = "TANK", context = "dungeon", level = 60,
-      playerDefense = 445, playerHitPercent = 8, playerExpertisePercent = 8 },
+      playerDefense = 440, playerHitPercent = 8, playerExpertisePercent = 8 },
     margin = 0.0, band = 0.015, axisLabel = "survival",
   })
   local defCapRev = TB.resolveSingleTrack({
-    candStats = { Defense = 445, Stamina = 10, Armor = 100, Agility = 12 },
-    eqStats = { Defense = 460, Stamina = 10, Armor = 100, Agility = 4 },
+    candStats = { Defense = 5, Stamina = 10, Armor = 100, Agility = 12 },
+    eqStats = { Defense = 15, Stamina = 10, Armor = 100, Agility = 4 },
     candName = "DefB",
     wornName = "DefA",
     spec = { class = "PALADIN", weightsKey = "prot", role = "spell", clientRole = "TANK", context = "dungeon", level = 60,
-      playerDefense = 445, playerHitPercent = 8, playerExpertisePercent = 8 },
+      playerDefense = 450, playerHitPercent = 8, playerExpertisePercent = 8 },
     margin = 0.0, band = 0.015, axisLabel = "survival",
   })
-  eq(defCapFwd.winnerItem, defCapRev.winnerItem, "defense cap skip symmetric")
-  ok(defCapFwd.basis.statWord ~= "Defense", "defense at/above cap skipped")
+  eq(defCapFwd.winnerItem, "DefB", "clampedWindowDelta Defense (+15/+5) skips to Agility fwd")
+  eq(defCapRev.winnerItem, "DefB", "clampedWindowDelta Defense (+15/+5) skips to Agility rev")
+  ok(defCapFwd.basis.statWord ~= "Defense" and defCapRev.basis.statWord ~= "Defense",
+    "defense at/above cap skipped symmetrically via clampedWindowDelta")
 end
 
 -- ── 4. Dead-heat weapon_metric ────────────────────────────────────────────
@@ -569,6 +621,49 @@ do
   })
   eq(tInc.rung, "incumbent", "tank dead tie goes to incumbent")
   eq(tInc.symmetric, false, "tank incumbent symmetric == false")
+
+  -- Tank effect/proc set bonus skips priority_stat -> stamina -> incumbent
+  local tFxSta = TB.resolveTank({
+    candStats = { Defense = 20, Armor = 400, Stamina = 6 },
+    eqStats = { Defense = 5, Armor = 100, Stamina = 18 },
+    candName = "ProcTank", wornName = "StaTank",
+    spec = PROT_PAL_SPEC,
+    posture = "balanced",
+    hasEffectSetBonus = true,
+    sMargin = 0.0, sBand = 0.015,
+    tMargin = 0.0, tBand = 0.015,
+  })
+  eq(tFxSta.rung, "stamina", "tank effect set bonus falls to stamina")
+  eq(tFxSta.winner, "worn", "tank effect set bonus picks higher Stamina")
+  local tFxSkipped = false
+  for _, r in ipairs(tFxSta.rungsEvaluated) do
+    if r.rung == "priority_stat" and r.status == "skipped" then tFxSkipped = true end
+  end
+  ok(tFxSkipped, "tank effect set bonus marks priority_stat skipped")
+
+  -- All Threat.lua posture aliases match exactly
+  local postureCases = {
+    { posture = "threat_first", axis = "threat", sec = "survival" },
+    { posture = "t-first", axis = "threat", sec = "survival" },
+    { posture = "survival_first", axis = "survival", sec = "threat" },
+    { posture = "s-first", axis = "survival", sec = "threat" },
+  }
+  for _, pc in ipairs(postureCases) do
+    local tp = TB.resolveTank({
+      candStats = {}, eqStats = {}, candName = "A", wornName = "B",
+      spec = PROT_PAL_SPEC, posture = pc.posture,
+      sMargin = 0.0, sBand = 0.015, tMargin = 0.0, tBand = 0.015,
+    })
+    eq(tp.basis.axisLabel, pc.axis, "posture alias " .. pc.posture .. " primary axis")
+    eq(tp.basis.secondaryAxisLabel, pc.sec, "posture alias " .. pc.posture .. " secondary axis")
+  end
+
+  -- Tank dual-track formatHeadline includes secondaryDeltaPct
+  local tHl = TB.formatHeadline(t2)
+  eq(tHl,
+    "About even " .. EMDASH .. " lean: Spiked Shield (survival +0.1% " .. MIDDOT .. " band " .. PLUSMINUS .. "1.5% " .. MIDDOT .. " threat +0.7%)",
+    "tank dual-track headline includes secondaryDeltaPct")
+  assertPayloadClean(tFxSta, "tank effect set", TB)
 end
 
 -- ── 7. Set-tier crossings ─────────────────────────────────────────────────
@@ -704,6 +799,49 @@ do
   })
   eq(truthCal.calibrationNudge, nil, "truth.spiritSlope suppresses calibrationNudge")
 
+  -- Legacy top-level slopes suppress calibrationNudge (SpiritCal / Healer / Caster parity)
+  local legacySpi = TB.resolveSingleTrack({
+    candStats = { Spirit = 4 }, eqStats = { Spirit = 12 },
+    candName = "Cand", wornName = "Worn",
+    spec = RESTO_SPEC, totals = { spiritSlope = 0.25 },
+    margin = 0.009, band = 0.015, bandSource = "Spirit regen slope high", axisLabel = "healing",
+  })
+  eq(legacySpi.calibrationNudge, nil, "totals.spiritSlope suppresses calibrationNudge")
+
+  local legacySpiZero = TB.resolveSingleTrack({
+    candStats = { Spirit = 4 }, eqStats = { Spirit = 12 },
+    candName = "Cand", wornName = "Worn",
+    spec = RESTO_SPEC, totals = { spiritSlope = 0 },
+    margin = 0.009, band = 0.015, bandSource = "Spirit regen slope low", axisLabel = "healing",
+  })
+  eq(legacySpiZero.calibrationNudge, nil, "totals.spiritSlope == 0 suppresses calibrationNudge")
+
+  local legacySpiCast = TB.resolveSingleTrack({
+    candStats = { Spirit = 4 }, eqStats = { Spirit = 12 },
+    candName = "Cand", wornName = "Worn",
+    spec = RESTO_SPEC, totals = { spiritSlopeCasting = 0.20 },
+    margin = 0.009, band = 0.015, bandSource = "Spirit regen slope high", axisLabel = "healing",
+  })
+  eq(legacySpiCast.calibrationNudge, nil, "totals.spiritSlopeCasting suppresses calibrationNudge")
+
+  local legacyIntCrit = TB.resolveSingleTrack({
+    candStats = { Intellect = 4 }, eqStats = { Intellect = 12 },
+    candName = "Cand", wornName = "Worn",
+    spec = RESTO_SPEC, totals = { intCritSlope = 0.02 },
+    margin = 0.009, band = 0.015, bandSource = "Int->Crit level extrapolation +30%", axisLabel = "healing",
+  })
+  eq(legacyIntCrit.calibrationNudge, nil, "totals.intCritSlope suppresses calibrationNudge")
+
+  -- favorsLoser == false when winner has more of the moving stat
+  local favorsWinner = TB.resolveSingleTrack({
+    candStats = { Intellect = 12 }, eqStats = { Intellect = 4 },
+    candName = "Cand", wornName = "Worn",
+    spec = RESTO_SPEC, totals = {},
+    margin = 0.009, band = 0.015, bandSource = "Int->Crit level extrapolation +30%", axisLabel = "healing",
+  })
+  ok(type(favorsWinner.calibrationNudge) == "table", "winner-favored uncalibrated leg still nudges")
+  eq(favorsWinner.calibrationNudge.favorsLoser, false, "favorsLoser == false when winner has more Intellect")
+
   -- Narrow uncalibrated pair does NOT fire
   local narrow = TB.resolveSingleTrack({
     candStats = { Intellect = 4 }, eqStats = { Intellect = 12 },
@@ -735,6 +873,10 @@ do
   eq(tb2.winner, "worn", "order tie incumbent keeps worn")
   eq(tb2.winnerItem, "B", "order tie winnerItem B")
   eq(tb2.symmetric, false, "order tie incumbent symmetric == false")
+  eq(TB.formatHeadline(tb1), "About even " .. EMDASH .. " lean: A", "order tie headline has no empty parens")
+  eq(TB.formatHeadline(tb2), "About even " .. EMDASH .. " keep B", "order tie incumbent headline has no empty parens")
+  assertPayloadClean(tb1, "order tie stamina", TB)
+  assertPayloadClean(tb2, "order tie incumbent", TB)
 end
 
 -- ── 11. Required Invariant 1: Flip Symmetry sweep ─────────────────────────
@@ -835,6 +977,46 @@ do
   local _, or_ = TB.resolveOrderTie({ Stamina = 7 }, { Stamina = 11 }, "OrdB", "OrdA")
   eq(of.winnerItem, or_.winnerItem, "flip symmetry order tiebreak_stamina")
   ok(of.symmetric == true and or_.symmetric == true, "symmetric flags true order tiebreak_stamina")
+
+  -- Tank priority_stat flip symmetry (Defense, Armor, SpellPower)
+  local tankSymCases = {
+    {
+      label = "Defense",
+      posture = "balanced",
+      specFwd = { class = "PALADIN", weightsKey = "prot", role = "spell", clientRole = "TANK", context = "raid", level = 60, playerDefense = 415 },
+      specRev = { class = "PALADIN", weightsKey = "prot", role = "spell", clientRole = "TANK", context = "raid", level = 60, playerDefense = 421 },
+      a = { Defense = 12, Armor = 100 }, b = { Defense = 6, Armor = 100 },
+    },
+    {
+      label = "Armor",
+      posture = "survival_first",
+      specFwd = { class = "PALADIN", weightsKey = "prot", role = "spell", clientRole = "TANK", context = "raid", level = 60, playerDefense = 450 },
+      specRev = { class = "PALADIN", weightsKey = "prot", role = "spell", clientRole = "TANK", context = "raid", level = 60, playerDefense = 455 },
+      a = { Defense = 15, Armor = 250, BonusArmor = 100 }, b = { Defense = 10, Armor = 300 },
+    },
+    {
+      label = "SpellPower",
+      posture = "threat_first",
+      specFwd = { class = "PALADIN", weightsKey = "prot", role = "spell", clientRole = "TANK", context = "raid", level = 60, playerHitPercent = 10, playerExpertisePercent = 8 },
+      specRev = { class = "PALADIN", weightsKey = "prot", role = "spell", clientRole = "TANK", context = "raid", level = 60, playerHitPercent = 11, playerExpertisePercent = 9 },
+      a = { Hit = 20, Expertise = 2, SpellPower = 18 }, b = { Hit = 10, Expertise = 1, SpellPower = 10 },
+    },
+  }
+  for _, tc in ipairs(tankSymCases) do
+    local tF = TB.resolveTank({
+      candStats = tc.a, eqStats = tc.b, candName = "TankA", wornName = "TankB",
+      spec = tc.specFwd, posture = tc.posture,
+      sMargin = 0.0, sBand = 0.015, tMargin = 0.0, tBand = 0.015,
+    })
+    local tR = TB.resolveTank({
+      candStats = tc.b, eqStats = tc.a, candName = "TankB", wornName = "TankA",
+      spec = tc.specRev, posture = tc.posture,
+      sMargin = 0.0, sBand = 0.015, tMargin = 0.0, tBand = 0.015,
+    })
+    eq(tF.winnerItem, tR.winnerItem, "flip symmetry tank priority_stat " .. tc.label)
+    eq(tF.basis.statWord, tc.label, "tank priority_stat word " .. tc.label)
+    ok(tF.symmetric == true and tR.symmetric == true, "symmetric flags true tank " .. tc.label)
+  end
 end
 
 -- ── 12. Required Invariant 2: No Sign Inversion sweep ─────────────────────
