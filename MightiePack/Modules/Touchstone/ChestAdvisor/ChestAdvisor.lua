@@ -9611,7 +9611,7 @@ do
 			if isOffHandWeapon and Verdict and type(Verdict.offHandGate) == "function" then
 				local ohDecline = Verdict.offHandGate(equipLoc, wornOffLoc, mainHandLoc, offHandSpec)
 				if ohDecline ~= nil then
-					return offHandGateVerdict(ohDecline), ohDecline, nil, wLink, wLines, wFilled, nil, nil, nil
+					return ChestAdvisor._offHandGateVerdict(ohDecline), ohDecline, nil, wLink, wLines, wFilled, nil, nil, nil
 				end
 			end
 			ctx = { offHand = true }
@@ -9624,7 +9624,7 @@ do
 				end
 				local ohLink = wornLinks[17]
 				local ohLines = ohLink and itemLines(ohLink) or nil
-				local side, failV, failR, notes = twoHandCombinedWorn(
+				local side, failV, failR, notes = ChestAdvisor._twoHandCombinedWorn(
 					wLink ~= nil, wLines, true, ohLines, wornOffLoc)
 				if failV ~= nil then
 					return failV, failR, nil, wLink, wLines, wFilled, nil, nil, nil
@@ -9796,7 +9796,7 @@ do
 				offHandDecline = Verdict.offHandGate(equipLoc, wornOffLoc, mainHandLoc, offHandSpec)
 			end
 			if offHandDecline ~= nil then
-				verdict, reason = offHandGateVerdict(offHandDecline), offHandDecline
+				verdict, reason = ChestAdvisor._offHandGateVerdict(offHandDecline), offHandDecline
 			elseif specSnapshot.order == nil then
 				local roleLabel = specSnapshot.role
 				if roleLabel == nil or roleLabel == "class" then
