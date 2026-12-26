@@ -98,21 +98,32 @@ check(#createdFrames == 0, "zero frames created by chrome skins while master OFF
 
 -- Enable master -> skin GameTooltip & ChatFrame1.
 pkg.SetModuleEnabled("CalmUI", true)
-check(C.Tooltips.SkinTooltip(_G.GameTooltip) == true, "SkinTooltip returns true when enabled")
-check(_G.GameTooltip._calmSkin ~= nil, "GameTooltip receives _calmSkin backdrop frame")
+check(C.Tooltips.ApplyAll() == true, "Tooltips.ApplyAll returns true when enabled")
+local ttSkin = C.Tooltips.GetSkin(_G.GameTooltip)
+check(ttSkin ~= nil, "GameTooltip skin stored in weak-keyed registry")
+check(rawget(_G.GameTooltip, "_calmSkin") == nil, "GameTooltip frame table is NOT mutated with _calmSkin (N-10)")
+local sbSkin = C.Tooltips.GetBarSkin(_G.GameTooltipStatusBar)
+check(sbSkin ~= nil, "GameTooltipStatusBar skin stored in weak-keyed registry")
+check(rawget(_G.GameTooltipStatusBar, "_calmBarSkin") == nil,
+  "GameTooltipStatusBar frame table is NOT mutated with _calmBarSkin (N-10)")
 check(_G.GameTooltip.NineSlice._alpha == 0, "GameTooltip NineSlice muted cleanly")
 local wr, wg, wb = T.Craft("woodDeep", 0.94)
-local bg = _G.GameTooltip._calmSkin._bg
+local bg = ttSkin and ttSkin._bg
 check(bg and math.abs(bg._r - wr) < 0.005 and math.abs(bg._g - wg) < 0.005 and math.abs(bg._b - wb) < 0.005,
   "GameTooltip backdrop uses Theme woodDeep craft colour")
-check(_G.GameTooltip._calmSkin._outer ~= nil and _G.GameTooltip._calmSkin._inner ~= nil,
+check(ttSkin and ttSkin._outer ~= nil and ttSkin._inner ~= nil,
   "GameTooltip has double gold outer+inner border")
 
 check(C.Chat.SkinChatFrame(_G.ChatFrame1, _G.ChatFrame1Tab) == true, "SkinChatFrame returns true when enabled")
-check(_G.ChatFrame1._calmSkin ~= nil, "ChatFrame1 receives _calmSkin backdrop")
-check(_G.ChatFrame1._calmSkin._isLayerBg == true, "Chat backdrop uses direct BACKGROUND layer (safe even at frame level 0)")
-check(_G.GameTooltip._calmSkin._isLayerBg == true, "Tooltip backdrop uses direct BACKGROUND layer (safe even at frame level 0)")
-check(_G.ChatFrame1Tab._calmTabBg ~= nil, "ChatFrame1Tab receives walnut/gold tab skin")
+local chSkin = C.Chat.GetFrameSkin(_G.ChatFrame1)
+local tabSkin = C.Chat.GetTabSkin(_G.ChatFrame1Tab)
+check(chSkin ~= nil, "ChatFrame1 skin stored in weak-keyed registry")
+check(rawget(_G.ChatFrame1, "_calmSkin") == nil, "ChatFrame1 frame table is NOT mutated with _calmSkin (N-10)")
+check(chSkin and chSkin._isLayerBg == true, "Chat backdrop uses direct BACKGROUND layer (safe even at frame level 0)")
+check(ttSkin and ttSkin._isLayerBg == true, "Tooltip backdrop uses direct BACKGROUND layer (safe even at frame level 0)")
+check(tabSkin ~= nil and tabSkin._bg ~= nil, "ChatFrame1Tab walnut/gold skin stored in weak-keyed registry")
+check(rawget(_G.ChatFrame1Tab, "_calmTabBg") == nil and rawget(_G.ChatFrame1Tab, "_calmTabEdge") == nil,
+  "ChatFrame1Tab frame table is NOT mutated with _calmTabBg/_calmTabEdge (N-10)")
 check(channelColorCalls == 0, "Chat skin never calls ChangeChatColor")
 check(setFontCalls == 0, "Tooltips and Chat skins make ZERO SetFont calls (Fonts owns fonts)")
 

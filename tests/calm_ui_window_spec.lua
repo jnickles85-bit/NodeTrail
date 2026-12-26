@@ -38,11 +38,46 @@ check(W.NAV_BY_KEY.calm_ui ~= nil and W.NAV_BY_KEY.calm_ui.tab == "calm_ui",
   "Window.NAV includes calm_ui entry")
 check(W.TAB_LABELS.calm_ui == "Calm UI", "TAB_LABELS.calm_ui is 'Calm UI'")
 
+local T = pkg.Theme
+local buttonBuilds = 0
+local origButton = T.Button
+T.Button = function(...)
+  buttonBuilds = buttonBuilds + 1
+  return origButton(...)
+end
+
 -- Build and open the Calm UI tab.
 W.Open("calm_ui")
 local tab = assert(W.CalmUITab, "Window.CalmUITab exported")
 check(tab._built == true, "CalmUITab built on open")
 check(tab._enableBtn ~= nil, "Master Enable button rendered while CalmUI is OFF")
+check(buttonBuilds == 14, "all 14 CalmUITab buttons built through T.Button (got " .. buttonBuilds .. ")")
+check(tab._enableBtn:GetScript("OnEnter") ~= nil
+  and tab._enableBtn:GetScript("OnMouseDown") ~= nil
+  and tab._enableBtn:GetScript("OnDisable") ~= nil,
+  "header button carries T.Button hover/pushed/disabled handlers")
+check(tab._enableBtn._label and tab._enableBtn._label:GetText() == "Enable Calm UI",
+  "header button reads 'Enable Calm UI' while CalmUI is OFF")
+
+-- Clicking header button toggles Calm UI ON -> keeps button shown as 'Disable Calm UI'.
+tab._enableBtn:GetScript("OnClick")(tab._enableBtn)
+check(C.IsMasterEnabled() == true, "clicking header button enables Calm UI")
+check(tab._enableBtn:IsShown() == true, "header button remains visible when Calm UI is ON")
+check(tab._enableBtn._label and tab._enableBtn._label:GetText() == "Disable Calm UI",
+  "header button reads 'Disable Calm UI' while CalmUI is ON")
+
+-- Clicking header button again toggles Calm UI OFF -> 'Enable Calm UI'.
+tab._enableBtn:GetScript("OnClick")(tab._enableBtn)
+check(C.IsMasterEnabled() == false, "clicking header button again disables Calm UI")
+check(tab._enableBtn._label and tab._enableBtn._label:GetText() == "Enable Calm UI",
+  "header button returns to 'Enable Calm UI' after disabling")
+
+-- Static hygiene pins (audit N-09): no hand-rolled makeButton or dead cb._mark branch.
+local fh = assert(io.open("MightiePack/Window/CalmUITab.lua", "r"))
+local src = fh:read("*a")
+fh:close()
+check(src:find("makeButton", 1, true) == nil, "CalmUITab.lua removes hand-rolled makeButton")
+check(src:find("cb._mark", 1, true) == nil, "CalmUITab.lua removes dead cb._mark branch")
 
 -- Count the 7 sub-toggle checkboxes and 3 font slot controls.
 local subCount = 0

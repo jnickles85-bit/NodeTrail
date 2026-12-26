@@ -12,6 +12,19 @@ local CH = {}
 C.Chat = CH
 CH._tabHooked = false
 
+-- Private weak-keyed chrome registries (matches Nameplates.lua taint hygiene,
+-- audit N-10): never write custom fields onto Blizzard ChatFrame/Tab tables.
+local FRAME_SKINS = setmetatable({}, { __mode = "k" })
+local TAB_SKINS = setmetatable({}, { __mode = "k" })
+
+function CH.GetFrameSkin(frame)
+  return FRAME_SKINS[frame]
+end
+
+function CH.GetTabSkin(tab)
+  return TAB_SKINS[tab]
+end
+
 local TAB_ART_KEYS = {
   "Left", "Middle", "Right",
   "ActiveLeft", "ActiveMiddle", "ActiveRight",
@@ -55,24 +68,25 @@ local function makeBorderSet(host, pad, r, g, b, a)
 end
 
 local function paintTabState(tab, selected)
-  if type(tab) ~= "table" or not tab._calmTabBg then return end
+  local ts = type(tab) == "table" and TAB_SKINS[tab] or nil
+  if not ts or not ts._bg then return end
   local r, g, b, a
   if selected then
     r, g, b, a = T.Craft("wood", 0.94)
   else
     r, g, b, a = T.Craft("woodDeep", 0.78)
   end
-  if type(tab._calmTabBg.SetColorTexture) == "function" then
-    pcall(tab._calmTabBg.SetColorTexture, tab._calmTabBg, r, g, b, a)
+  if type(ts._bg.SetColorTexture) == "function" then
+    pcall(ts._bg.SetColorTexture, ts._bg, r, g, b, a)
   end
-  if tab._calmTabEdge and type(tab._calmTabEdge.SetColorTexture) == "function" then
+  if ts._edge and type(ts._edge.SetColorTexture) == "function" then
     local er, eg, eb, ea = T.Craft(selected and "gold" or "goldDim", 1)
-    pcall(tab._calmTabEdge.SetColorTexture, tab._calmTabEdge, er, eg, eb, ea)
+    pcall(ts._edge.SetColorTexture, ts._edge, er, eg, eb, ea)
   end
 end
 
 local function skinTab(tab)
-  if type(tab) ~= "table" or tab._calmTabBg then return end
+  if type(tab) ~= "table" or TAB_SKINS[tab] then return end
   for _, k in ipairs(TAB_ART_KEYS) do
     local reg = tab[k]
     if type(reg) == "table" and type(reg.SetAlpha) == "function" then
@@ -86,7 +100,7 @@ local function skinTab(tab)
     pcall(bg.SetPoint, bg, "TOPLEFT", tab, "TOPLEFT", 2, -4)
     pcall(bg.SetPoint, bg, "BOTTOMRIGHT", tab, "BOTTOMRIGHT", -2, 0)
   end
-  tab._calmTabBg = bg
+  local ts = { _bg = bg }
   local okE, edge = pcall(tab.CreateTexture, tab, nil, "BORDER")
   if okE and type(edge) == "table" then
     if type(edge.SetPoint) == "function" then
@@ -94,8 +108,9 @@ local function skinTab(tab)
       pcall(edge.SetPoint, edge, "TOPRIGHT", bg, "TOPRIGHT", 0, 0)
     end
     if type(edge.SetHeight) == "function" then pcall(edge.SetHeight, edge, 1) end
-    tab._calmTabEdge = edge
+    ts._edge = edge
   end
+  TAB_SKINS[tab] = ts
   paintTabState(tab, true)
 end
 
@@ -105,7 +120,7 @@ local function ensureTabHook()
   local hsf = rawget(_G, "hooksecurefunc")
   if type(hsf) == "function" and type(rawget(_G, "FCFTab_UpdateColors")) == "function" then
     pcall(hsf, "FCFTab_UpdateColors", function(tab, selected)
-      if C.IsSubEnabled("chat") and type(tab) == "table" and tab._calmTabBg then
+      if C.IsSubEnabled("chat") and type(tab) == "table" and TAB_SKINS[tab] then
         paintTabState(tab, selected == true)
       end
     end)
@@ -120,7 +135,7 @@ function CH.SkinChatFrame(frame, tab)
     return false
   end
   ensureTabHook()
-  if not frame._calmSkin then
+  if not FRAME_SKINS[frame] then
     if type(frame.CreateTexture) ~= "function" then return false end
     local skin = { _isLayerBg = true }
     local okB, bg = pcall(frame.CreateTexture, frame, nil, "BACKGROUND")
@@ -137,7 +152,7 @@ function CH.SkinChatFrame(frame, tab)
     skin._outer = makeBorderSet(frame, 6, or1, og1, ob1, oa1)
     local ir1, ig1, ib1, ia1 = T.Craft("goldDim", 1)
     skin._inner = makeBorderSet(frame, 3, ir1, ig1, ib1, ia1)
-    frame._calmSkin = skin
+    FRAME_SKINS[frame] = skin
   end
   if type(tab) == "table" then
     skinTab(tab)
