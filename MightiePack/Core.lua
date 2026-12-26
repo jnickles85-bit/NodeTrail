@@ -936,6 +936,14 @@ SlashCmdList.MIGHTIEPACK = function(msg)
         pkg.ReportCaughtError("the /mp status probe (AH upgrades)", line)
       end
     end
+    if type(pkg.PlannerProbeLine) == "function" then
+      local ok, line = pcall(pkg.PlannerProbeLine)
+      if ok and type(line) == "string" and line ~= "" then
+        pkg.Print(line)
+      elseif not ok and type(pkg.ReportCaughtError) == "function" then
+        pkg.ReportCaughtError("the /mp status probe (Planner)", line)
+      end
+    end
     -- The answer is read into a local, NOT through an and/or idiom
     -- (H-1): `cond and f() or nil` turns a false return into nil, so a
     -- detector that answered "not installed" printed as "installed
@@ -1044,6 +1052,12 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     else
       pkg.Print("AH upgrades unavailable (AuctionUpgrades module did not load)")
     end
+  elseif first == "plan" or first == "planner" then
+    if type(pkg.Planner) == "table" and type(pkg.Planner.HandleSlash) == "function" then
+      pkg.Planner.HandleSlash(rest)
+    else
+      pkg.Print("upgrade planner unavailable (Planner module did not load)")
+    end
   elseif first == "ui" then
     local W = pkg.Window
     if type(W) == "table" and type(W.Open) == "function" then
@@ -1069,6 +1083,7 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     pkg.Print(cmd .. " source <link|id> — where this client says an item comes from (or `audit`)")
     pkg.Print(cmd .. " offspec [spec|off] — pick a secondary spec for off-spec upgrade hints")
     pkg.Print(cmd .. " ah — toggle or scan the Auction House upgrades panel")
+    pkg.Print(cmd .. " plan [open|probe|status] — open Upgrade Planner or probe quest-log attribution")
     pkg.Print(cmd .. " texcheck — report which Phase 2 art textures this client carries")
     pkg.Print(cmd .. " bug — open the bug report form (no upload — copy and paste into Discord)")
     pkg.Print(cmd .. " idea — open the idea form (no upload — copy and paste into Discord)")

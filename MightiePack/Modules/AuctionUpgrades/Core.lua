@@ -35,6 +35,7 @@ AU.MAX_SUFFIX_QUERIES = 25
 AU.MAX_LINKS_PER_KEY = 6
 AU.PICKER_SELECT_DELAY_SEC = 0.1
 AU.PICKER_TIMEOUT_SEC = 3.0
+AU.SNAPSHOT_TTL_SEC = 4 * 3600
 
 local handleSettingsChanged
 local onOverrideSpecChanged
@@ -75,6 +76,69 @@ local function playerClass()
   local ok, _, token = pcall(fn, "player")
   if ok and type(token) == "string" and not safeIsSecret(token) and token ~= "" then
     return token
+  end
+  return nil
+end
+
+local function nowSec()
+  local tf = rawget(_G, "time")
+  if type(tf) == "function" then
+    local ok, t = pcall(tf)
+    if ok and not safeIsSecret(t) and num(t) and t > 0 then
+      return math.floor(t)
+    end
+  end
+  local osTbl = rawget(_G, "os")
+  if type(osTbl) == "table" and type(osTbl.time) == "function" then
+    local ok, t = pcall(osTbl.time)
+    if ok and not safeIsSecret(t) and num(t) and t > 0 then
+      return math.floor(t)
+    end
+  end
+  return 0
+end
+
+local function currentJudgeEpoch()
+  local ca = rawget(_G, "ChestAdvisor")
+  if type(ca) == "table" and not safeIsSecret(ca) and num(ca._judgeEpoch) then
+    return ca._judgeEpoch
+  end
+  return nil
+end
+
+local function currentPlayerLevel()
+  local fn = rawget(_G, "UnitLevel")
+  if type(fn) ~= "function" then return nil end
+  local ok, lvl = pcall(fn, "player")
+  if ok and not safeIsSecret(lvl) and num(lvl) and lvl > 0 then
+    return math.floor(lvl)
+  end
+  return nil
+end
+
+local function currentSpecKey(specTable)
+  local ca = rawget(_G, "ChestAdvisor")
+  if type(ca) == "table" and not safeIsSecret(ca) and type(ca.gearForKey) == "function" then
+    local okK, key = pcall(ca.gearForKey)
+    if okK and not safeIsSecret(key) and type(key) == "string" and key ~= "" then
+      return key
+    end
+  end
+  local spec = specTable
+  if type(spec) ~= "table" and type(ca) == "table" and not safeIsSecret(ca)
+    and type(ca.buildSpec) == "function" then
+    local okS, s = pcall(ca.buildSpec)
+    if okS and not safeIsSecret(s) and type(s) == "table" then
+      spec = s
+    end
+  end
+  if type(spec) == "table" and not safeIsSecret(spec) then
+    for _, field in ipairs({ "spec", "weightsKey", "key", "name", "role" }) do
+      local v = spec[field]
+      if not safeIsSecret(v) and type(v) == "string" and v ~= "" then
+        return v
+      end
+    end
   end
   return nil
 end
@@ -816,8 +880,11 @@ function AU.BuildEvalContext(overrideKey)
     isOverride = true
   end
 
+  local specKey = overrideKey or currentSpecKey(evalSpec) or specName
+
   return {
     spec = evalSpec,
+    specKey = specKey,
     specName = specName,
     isOverride = isOverride,
     wornLinks = wornLinks,
@@ -972,6 +1039,141 @@ local lastCache = {
   resolvedSuffix = {},
   priceByKey = {},
 }
+
+local lastSnapshot = nil
+
+local function cloneTableShallow(tbl)
+  if type(tbl) ~= "table" or safeIsSecret(tbl) then return nil end
+  local copy = {}
+  for k, v in pairs(tbl) do
+    if not safeIsSecret(v) then
+      copy[k] = v
+    end
+  end
+  return copy
+end
+
+local function cloneUpgradeRow(row)
+  if type(row) ~= "table" or safeIsSecret(row) then return nil end
+  local copy = {
+    itemID = (not safeIsSecret(row.itemID) and num(row.itemID)) and row.itemID or nil,
+    link = (not safeIsSecret(row.link) and type(row.link) == "string") and row.link or nil,
+    name = (not safeIsSecret(row.name) and type(row.name) == "string") and row.name or nil,
+    icon = (not safeIsSecret(row.icon)) and row.icon or nil,
+    equipLoc = (not safeIsSecret(row.equipLoc) and type(row.equipLoc) == "string") and row.equipLoc or nil,
+    slotLabel = (not safeIsSecret(row.slotLabel) and type(row.slotLabel) == "string") and row.slotLabel or nil,
+    verdict = (not safeIsSecret(row.verdict) and type(row.verdict) == "string") and row.verdict or nil,
+    reason = (not safeIsSecret(row.reason) and type(row.reason) == "string") and row.reason or nil,
+    gainText = (not safeIsSecret(row.gainText) and type(row.gainText) == "string") and row.gainText or nil,
+    buyout = (not safeIsSecret(row.buyout) and num(row.buyout)) and row.buyout or nil,
+    minBid = (not safeIsSecret(row.minBid) and num(row.minBid)) and row.minBid or nil,
+    bid = (not safeIsSecret(row.bid) and num(row.bid)) and row.bid or nil,
+    bidOnly = (not safeIsSecret(row.bidOnly) and type(row.bidOnly) == "boolean") and row.bidOnly or nil,
+    price = (not safeIsSecret(row.price) and num(row.price)) and row.price or nil,
+    qty = (not safeIsSecret(row.qty) and num(row.qty)) and row.qty or nil,
+    keyStr = (not safeIsSecret(row.keyStr) and type(row.keyStr) == "string") and row.keyStr or nil,
+    specName = (not safeIsSecret(row.specName) and type(row.specName) == "string") and row.specName or nil,
+  }
+  if type(row.rank) == "table" and not safeIsSecret(row.rank) then
+    copy.rank = {
+      tier = num(row.rank.tier) and row.rank.tier or 0,
+      primary = num(row.rank.primary) and row.rank.primary or 0,
+      secondary = num(row.rank.secondary) and row.rank.secondary or 0,
+    }
+  end
+  if type(row.qrow) == "table" and not safeIsSecret(row.qrow) then
+    local qcopy = cloneTableShallow(row.qrow)
+    if type(qcopy) == "table" and type(row.qrow.arbitration) == "table"
+      and not safeIsSecret(row.qrow.arbitration) then
+      qcopy.arbitration = cloneTableShallow(row.qrow.arbitration)
+    end
+    copy.qrow = qcopy
+  end
+  if type(row.itemKey) == "table" and not safeIsSecret(row.itemKey) then
+    copy.itemKey = cloneTableShallow(row.itemKey)
+  end
+  return copy
+end
+
+local function cloneUpgradeList(list)
+  local out = {}
+  if type(list) ~= "table" then return out end
+  for _, row in ipairs(list) do
+    local c = cloneUpgradeRow(row)
+    if c ~= nil then
+      out[#out + 1] = c
+    end
+  end
+  return out
+end
+
+local function captureSnapshot()
+  if type(scan.ctx) ~= "table" or scan.ctx.isOverride == true then return end
+  local specKey = (type(scan.ctx.specKey) == "string" and scan.ctx.specKey ~= "" and scan.ctx.specKey)
+    or currentSpecKey(scan.ctx.spec) or scan.ctx.specName
+  lastSnapshot = {
+    scannedAt = nowSec(),
+    judgeEpoch = currentJudgeEpoch(),
+    specKey = specKey,
+    specName = scan.ctx.specName,
+    level = currentPlayerLevel(),
+    upgrades = cloneUpgradeList(scan.upgrades),
+  }
+end
+
+function AU.ClearLastSnapshot()
+  lastSnapshot = nil
+end
+
+function AU._setLastSnapshotForTest(snap)
+  if snap == nil then
+    lastSnapshot = nil
+    return
+  end
+  if type(snap) ~= "table" then return end
+  lastSnapshot = {
+    scannedAt = num(snap.scannedAt) and snap.scannedAt or 0,
+    judgeEpoch = num(snap.judgeEpoch) and snap.judgeEpoch or nil,
+    specKey = (type(snap.specKey) == "string" and snap.specKey ~= "") and snap.specKey or nil,
+    specName = (type(snap.specName) == "string" and snap.specName ~= "") and snap.specName or nil,
+    level = num(snap.level) and snap.level or nil,
+    upgrades = cloneUpgradeList(snap.upgrades),
+  }
+end
+
+function AU.GetLastSnapshot()
+  if lastSnapshot == nil then return nil, "none" end
+  local now = nowSec()
+  if now > 0 and num(lastSnapshot.scannedAt) and lastSnapshot.scannedAt > 0
+    and (now - lastSnapshot.scannedAt) > AU.SNAPSHOT_TTL_SEC then
+    return nil, "stale"
+  end
+  local liveEpoch = currentJudgeEpoch()
+  if liveEpoch ~= nil and lastSnapshot.judgeEpoch ~= nil and liveEpoch ~= lastSnapshot.judgeEpoch then
+    return nil, "epoch_changed"
+  end
+  if not inCombat() then
+    local liveLevel = currentPlayerLevel()
+    if liveLevel ~= nil and lastSnapshot.level ~= nil and liveLevel ~= lastSnapshot.level then
+      return nil, "level_changed"
+    end
+    local liveSpecKey = currentSpecKey(nil)
+    if liveSpecKey ~= nil and lastSnapshot.specKey ~= nil and liveSpecKey ~= lastSnapshot.specKey then
+      return nil, "spec_changed"
+    end
+  end
+  local ageSeconds = (now > 0 and num(lastSnapshot.scannedAt) and lastSnapshot.scannedAt > 0)
+    and math.max(0, now - lastSnapshot.scannedAt) or 0
+  return {
+    scannedAt = lastSnapshot.scannedAt,
+    ageSeconds = ageSeconds,
+    judgeEpoch = lastSnapshot.judgeEpoch,
+    specKey = lastSnapshot.specKey,
+    specName = lastSnapshot.specName,
+    level = lastSnapshot.level,
+    upgrades = lastSnapshot.upgrades,
+  }
+end
 
 local function clearLastCache()
   lastCache.browse = {}
@@ -1781,6 +1983,7 @@ local function runNextDetail(gen, qIndex)
     scan.phase = "done"
     scan.activeDetail = nil
     unregisterScannerEvents()
+    captureSnapshot()
     notifyListeners()
     return
   end
@@ -1792,6 +1995,7 @@ local function runNextDetail(gen, qIndex)
       scan.phase = "done"
       scan.activeDetail = nil
       unregisterScannerEvents()
+      captureSnapshot()
       notifyListeners()
       return
     end
@@ -1878,6 +2082,7 @@ startDetails = function(gen)
   if #queue == 0 or not canSearch then
     scan.phase = "done"
     unregisterScannerEvents()
+    captureSnapshot()
     notifyListeners()
     return
   end
@@ -2094,6 +2299,7 @@ local function onScanEvent(_, event, arg1)
       scan.phase = "done"
       scan.activeDetail = nil
       unregisterScannerEvents()
+      captureSnapshot()
       notifyListeners()
     else
       notifyListeners()
@@ -2299,6 +2505,7 @@ function AU.RescoreCached()
   table.sort(newUpgrades, AU.CompareUpgradeRows)
   scan.upgrades = newUpgrades
   scan.upgradesByKey = newByKey
+  captureSnapshot()
   notifyListeners()
   return #scan.upgrades
 end
@@ -2540,6 +2747,10 @@ local function onRuntimeEvent(_, event)
     end
   elseif event == "AUCTION_HOUSE_CLOSED" then
     AU._deferredShow = false
+    if (scan.phase == "done" or scan.phase == "details" or scan.phase == "stopped")
+      and type(scan.upgrades) == "table" and #scan.upgrades > 0 then
+      captureSnapshot()
+    end
     AU.StopScan(false)
     cancelPicker()
     if type(AU.Panel) == "table" and type(AU.Panel.OnAuctionHouseClosed) == "function" then
