@@ -8,6 +8,12 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Calm UI — remaining Neon v3.2 audit polish (`N-09`, `N-10`).**
+  - **Calm UI tab controls (`Window/CalmUITab.lua`, `N-09`):** Migrated all 14 hand-rolled `makeButton` buttons (`Enable/Disable Calm UI`, `Reset Bar`, and the 3 × 4 Font/Size/Outline controls) onto `T.Button` so they share borders and hover/pushed/disabled states with the rest of the kit, deleted the dead pre-V31-07 `cb._mark` branch, kept the header button visible as an in-tab `"Enable Calm UI"` / `"Disable Calm UI"` toggle (prompting for reload when active reload-required subs are turned off), and routed layout offsets through `T.space`.
+  - **Tooltips & Chat frame taint hygiene (`Modules/CalmUI/Tooltips.lua`, `Modules/CalmUI/Chat.lua`, `N-10`):** Moved `_calmSkin`, `_calmBarSkin`, `_calmTabBg`, and `_calmTabEdge` off Blizzard's global tooltip/status-bar/chat/tab frame tables into module-local weak-keyed registries (`setmetatable({}, { __mode = "k" })`) with read-only `GetSkin`/`GetBarSkin`/`GetFrameSkin`/`GetTabSkin` accessors, matching `Nameplates.lua`'s zero-mutation taint posture.
+
 ## [0.4.43] - 2026-12-26
 
 ### Added
