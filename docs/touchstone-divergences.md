@@ -591,9 +591,16 @@ tier lands on and is disclosed through `d.setBonus` + the arithmetic tag; a
 **named-not-priced** word (a resistance, Haste, a status-resist sentence) leaves
 the pair judged on its own stats and stays in the partial-read channel; an
 **effect** (proc, activated sentence, chrome, anything unplaceable) still fails
-closed, naming that crossing tier line. Live character totals and `gearStats`
-attribution are deliberately NOT touched (the sheet totals already include
-active set bonuses); weapon sets and an empty worn side stay refused.
+closed, naming that crossing tier line. Live character totals are deliberately
+NOT touched (the sheet totals already include active set bonuses); weapon sets
+and an empty worn side stay refused. `gearStats` attribution was REOPENED once,
+for ACTIVE worn tiers only (card t_0a571ca5, 2026-12-25 — the worn-completeness
+read of PR #414 had kept tier stats out on purpose): each worn set's ACTIVE
+tiers (`k` ≤ the header's equipped count) are priced by the same Phase 2B tier
+reader (`Verdict.wornSetTierAttribution`) and folded into `gearStats` ONCE PER
+SET, an active tier that does not price fails the worn completeness read by
+name instead of being silently omitted, and inactive tiers stay chrome.
+`statTable`, the pair path and `apiStatsOf` are unchanged.
 
 **Where it lives.** `ChestAdvisor/Verdict.lua` and `ChestAdvisor/ChestAdvisor.lua`
 — both already PATCH-lane, so `--verify-shipped` still reads COPY 4 / PATCH 12.
@@ -601,9 +608,11 @@ active set bonuses); weapon sets and an empty worn side stay refused.
 **Pinned by.** `tests/touchstone_set_block_plan_2a_spec.lua` (the planner),
 `tests/touchstone_set_block_2b_spec.lua` (pricing, the fold, the disclosure and
 the tooltip tag), `tests/touchstone_inactive_set_carveout_spec.lua` (Phase 1
-pins, updated where 2B deliberately superseded them) and
+pins, updated where 2B deliberately superseded them),
 `tests/touchstone_worn_completeness_named_families_spec.lua` (the worn-read
-completeness half).
+completeness half) and `tests/touchstone_active_set_tier_gearstats_spec.lua`
+(active-tier `gearStats` attribution, once per set, unpriced active tier
+flagged).
 
 **What it would take to retire.** Upstream gaining a set-bonus source (a set
 API, or a priced tier table) and pricing set tiers itself; until then every
