@@ -932,44 +932,56 @@ function O.RepriceSession(preferredKey)
 end
 
 -- ── Read models for the window and tests ──────────────────────────────────
---- The rows the loot list shows, newest first in detail mode and by total
---- value (desc) in summary mode. Returns (rows, totalEntryCount).
+--- The rows the loot list shows: ONE stacked row per distinct item — the
+--- total count looted and the summed value — in both views (owner request,
+--- Dec 26, 2026: "we need to have similar items stack in the list").
+--- Order: detail view = most recent activity first (a re-looted item's
+--- stack grows and its row moves back to the top, where a new row would
+--- land today); summary view = total value, desc. The header totals keep
+--- counting the raw loot entries (itemCount / liv) — this is display
+--- grouping only. Returns (rows, totalEntryCount).
 function O.ViewRows(limit)
   local s = O.current
   local out = {}
   if not s then return out, 0 end
   local n = tonumber(limit) or tonumber(O.Settings().listRows) or 8
   local loot = s.loot or {}
-  if O.Settings().summaryMode then
-    local agg, order = {}, {}
-    for _, e in ipairs(loot) do
-      local key = e.itemID
-      local a = agg[key]
-      if not a then
-        a = {
-          itemID = e.itemID, itemName = e.itemName, quality = e.quality,
-          quantity = 0, value = 0, itemLink = e.itemLink, summary = true,
-        }
-        agg[key] = a
-        order[#order + 1] = key
-      end
-      a.quantity = a.quantity + (e.quantity or 0)
-      a.value = a.value + (e.value or 0)
+  local agg, order = {}, {}
+  for i, e in ipairs(loot) do
+    local key = e.itemID
+    local a = agg[key]
+    if not a then
+      a = {
+        itemID = e.itemID, itemName = e.itemName, quality = e.quality,
+        quantity = 0, value = 0, itemLink = e.itemLink, summary = true,
+      }
+      agg[key] = a
+      order[#order + 1] = key
     end
-    for _, k in ipairs(order) do out[#out + 1] = agg[k] end
+    if e.itemName ~= nil then a.itemName = e.itemName end
+    if e.quality ~= nil then a.quality = e.quality end
+    if type(e.itemLink) == "string" and e.itemLink ~= "" then a.itemLink = e.itemLink end
+    a.quantity = a.quantity + (e.quantity or 0)
+    a.value = a.value + (e.value or 0)
+    a.lastIndex = i
+  end
+  for _, k in ipairs(order) do out[#out + 1] = agg[k] end
+  if O.Settings().summaryMode then
     table.sort(out, function(a, b)
       if a.value == b.value then
         return tostring(a.itemName or "") < tostring(b.itemName or "")
       end
       return a.value > b.value
     end)
-    while #out > n do out[#out] = nil end
   else
-    for i = #loot, 1, -1 do
-      out[#out + 1] = loot[i]
-      if #out >= n then break end
-    end
+    table.sort(out, function(a, b)
+      if a.lastIndex == b.lastIndex then
+        return tostring(a.itemName or "") < tostring(b.itemName or "")
+      end
+      return (a.lastIndex or 0) > (b.lastIndex or 0)
+    end)
   end
+  while #out > n do out[#out] = nil end
   return out, #loot
 end
 
