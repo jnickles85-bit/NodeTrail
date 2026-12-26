@@ -4498,6 +4498,57 @@ priceSetTier = function(line)
 	return { kind = "effect", line = line, body = tierBody }
 end
 
+-- ── Truth Layer: active worn set-tier attribution (Dec 25 2026, card t_0a571ca5) ──
+-- ChestAdvisor._totals builds gearStats from the worn items' own tooltip lines.
+-- A worn set piece's tooltip also carries its set block, whose ACTIVE tiers
+-- (k <= the header's equipped count) are stats the character sheet includes.
+-- This helper reads ONE worn item's lines and reports that item's set block:
+-- its identity (so the caller can attribute each set ONCE — every piece of a
+-- set carries the same block), its active PRICED tiers (the stats to fold in),
+-- and its active tiers that do NOT price (the completeness read must flag those
+-- by name, never silently omit them). Inactive tiers (k > count) are inert
+-- chrome and stay out of both lists.
+--
+-- Reuses Phase 2A/2B unchanged: Verdict.extractSetBlock for the block and
+-- priceSetTier (parseLine_ with the narrow "Equip: " retry) for each active
+-- tier, so "priced" means exactly what a crossing tier means in a pair verdict.
+-- Fail-closed: a malformed block is reported, never attributed.
+--
+-- Returns nil when the lines carry no set block; else
+--   { malformed = true, reason } or
+--   { key, name, displayName, count, size,
+--     priced   = { { k, line, stats, word }, ... },
+--     unpriced = { { k, line, kind }, ... } }
+function Verdict.wornSetTierAttribution(lines)
+	local block = Verdict.extractSetBlock(lines)
+	if block == nil then return nil end
+	if type(block) == "table" and block.malformed then
+		return { malformed = true, reason = block.reason }
+	end
+	local out = {
+		key = tostring(block.name) .. "\0" .. tostring(block.size),
+		name = block.name, displayName = block.displayName or block.name,
+		count = block.count, size = block.size,
+		priced = {}, unpriced = {},
+	}
+	for _, t in ipairs(block.tiers or {}) do
+		if type(t.k) == "number" and t.k <= block.count then
+			local p = priceSetTier(t.line)
+			if p.kind == "priced" and type(p.stats) == "table"
+				and next(p.stats) ~= nil then
+				out.priced[#out.priced + 1] = {
+					k = t.k, line = t.line, stats = p.stats, word = p.word,
+				}
+			else
+				out.unpriced[#out.unpriced + 1] = {
+					k = t.k, line = t.line, kind = p.kind,
+				}
+			end
+		end
+	end
+	return out
+end
+
 -- ── THE PROOF'S PRICED TERMS (card t_da23ec75) ──────────────────────────────
 --
 -- "Order = wording, priced set = proof." This is the second half of that

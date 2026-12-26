@@ -4039,14 +4039,27 @@ local function readTotals()
 	-- lines, and an "Equip:" sentence carrying no priced-stat
 	-- assignment (the Cursed Murloc Eye family). The helper is called
 	-- ONLY here — parseSide and the pair verdicts are untouched, so a
-	-- worn set piece still refuses a pair (Phase 2). Completeness
-	-- only: tier stats are still not attributed (apiStatsOf reads the
-	-- bare item id — the base template, no bonus — and gearStats is
-	-- summed from statTable's stats alone), and the consumers stay
-	-- fail-closed without them: learnPoolFloorsImpl's residue goes
-	-- positive on a missing active bonus and holds the floor back,
-	-- and SpiritCal / TruthLayer read gearStats.MP5 / Crit only
-	-- behind gearComplete.
+	-- worn set piece still refuses a pair (Phase 2).
+	-- (Dec 25 2026, Truth Layer card t_0a571ca5 — REOPENS the PR #414
+	-- "tier stats stay out" point, for ACTIVE tiers only.) The
+	-- character sheet includes an ACTIVE set tier's stats (the (k)
+	-- lines the header's equipped count has reached), while
+	-- apiStatsOf reads the bare item id — the base template, no
+	-- bonus — so gearStats undercounted the real equipped baseline
+	-- and learnPoolFloorsImpl's residue went positive on a missing
+	-- active bonus (holding the floor back). Each worn set's ACTIVE
+	-- tiers are now priced with the Phase 2B tier reader
+	-- (Verdict.wornSetTierAttribution -> priceSetTier) and folded
+	-- into gearStats ONCE PER SET (every piece carries the same
+	-- block; summing per piece would double-count). An ACTIVE tier
+	-- that does not price (a resistance / Haste word, a proc or an
+	-- activated sentence) fails the completeness read by name instead
+	-- of being silently omitted, and a malformed worn set block still
+	-- fails closed. Inactive tiers stay chrome; the live totals, the
+	-- pair verdicts (pairStatTables already prices a crossing tier)
+	-- and the fail-closed posture for genuinely unknown lines are
+	-- untouched. SpiritCal / TruthLayer still read gearStats.MP5 /
+	-- Crit only behind gearComplete.
 	-- Completeness is judged against the COMPARATOR's read, no
 	-- wider: the client's API read rides along only as the parse's
 	-- explainer input, exactly as it does for the verdicts, so a
@@ -4064,6 +4077,7 @@ local function readTotals()
 	-- unattributed column is not a clean one.
 	do
 		local gear, complete, incompleteWhy = {}, true, nil
+		local setCounts = {}
 		local function incomplete(why)
 			complete = false
 			if incompleteWhy == nil then incompleteWhy = why end
@@ -4133,6 +4147,46 @@ local function readTotals()
 							for w, v in pairs(stats) do
 								if type(v) == "number" then
 									gear[w] = (gear[w] or 0) + v
+								end
+							end
+							-- Active set-tier attribution (card t_0a571ca5):
+							-- the tiers a worn set's header count has
+							-- reached are stats the sheet includes.
+							-- Attribute each set's priced active tiers ONCE
+							-- PER SET (every piece carries the same block;
+							-- per piece would double-count). An active tier
+							-- that does not price fails the completeness
+							-- read by name instead of being omitted.
+							local setInfo = (Verdict
+								and type(Verdict.wornSetTierAttribution) == "function")
+								and Verdict.wornSetTierAttribution(wlines) or nil
+							if type(setInfo) == "table" then
+								if setInfo.malformed then
+									incomplete("the item in the " .. slotWord
+										.. " slot: its set block could not be read ("
+										.. tostring(setInfo.reason) .. ")")
+								elseif setCounts[setInfo.key] == nil then
+									setCounts[setInfo.key] = setInfo.count
+									for _, p in ipairs(setInfo.priced) do
+										for w, v in pairs(p.stats) do
+											if type(v) == "number" then
+												gear[w] = (gear[w] or 0) + v
+											end
+										end
+									end
+									for _, u in ipairs(setInfo.unpriced) do
+										incomplete("the item in the " .. slotWord
+											.. " slot: the (" .. tostring(u.k)
+											.. ") Set tier of " .. setInfo.displayName
+											.. " could not be priced ("
+											.. tostring(u.line) .. ")")
+									end
+								elseif setCounts[setInfo.key] ~= setInfo.count then
+									incomplete("the item in the " .. slotWord
+										.. " slot: the " .. setInfo.displayName
+										.. " pieces disagree on the equipped count ("
+										.. tostring(setCounts[setInfo.key]) .. " vs "
+										.. tostring(setInfo.count) .. ")")
 								end
 							end
 						end
