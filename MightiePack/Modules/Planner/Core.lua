@@ -371,11 +371,8 @@ function PL.GetClientEnv()
       if safeIsSecret(b) then b = nil end
       if safeIsSecret(c) then c = nil end
       if safeIsSecret(d) then d = nil end
-      if type(a) == "string" and a:find("%d+%.%d+") then
-        if b ~= nil and tostring(b) ~= "" then build = tostring(b) end
-        if d ~= nil and tostring(d) ~= "" then iface = tostring(d) end
-      elseif type(a) == "string" and type(b) == "string" and type(c) == "string"
-        and a ~= "" and not a:find("%s") then
+      if type(a) == "string" and type(b) == "string" and type(c) == "string"
+        and a ~= "" and not a:find("%d+%.%d+") and not a:find("%s") then
         if d ~= nil and tostring(d) ~= "" then build = tostring(d) end
       else
         if b ~= nil and tostring(b) ~= "" then build = tostring(b) end
@@ -420,12 +417,6 @@ function PL.ProbeQuestLogAPI()
   local choiceInfoFn = rawget(_G, "GetQuestLogChoiceInfo")
   local numRewardsFn = rawget(_G, "GetNumQuestLogRewards")
   local rewardInfoFn = rawget(_G, "GetQuestLogRewardInfo")
-
-  local selectedQid = nil
-  if type(cq) == "table" and type(cq.GetSelectedQuest) == "function" then
-    local okS, sel = pcall(cq.GetSelectedQuest)
-    if okS and num(sel) and sel > 0 then selectedQid = sel end
-  end
 
   local questCount = 0
   local rewardQuests = {}
@@ -486,23 +477,13 @@ function PL.ProbeQuestLogAPI()
   else
     local distinctSigs = {}
     local distinctCount = 0
-    local hasNonSelectedDistinct = false
-    local selectedSig = nil
-    for _, rq in ipairs(rewardQuests) do
-      if rq.questID == selectedQid then
-        selectedSig = rq.sig
-      end
-    end
     for _, rq in ipairs(rewardQuests) do
       if not distinctSigs[rq.sig] then
         distinctSigs[rq.sig] = true
         distinctCount = distinctCount + 1
       end
-      if selectedQid ~= nil and rq.questID ~= selectedQid and selectedSig ~= nil and rq.sig ~= selectedSig then
-        hasNonSelectedDistinct = true
-      end
     end
-    if distinctCount >= 2 or hasNonSelectedDistinct then
+    if distinctCount >= 2 then
       status = "passed"
       summary = "16001 quest-log qid verified (" .. tostring(distinctCount)
         .. " distinct reward sets). In-progress quest scan enabled."
@@ -1066,9 +1047,9 @@ function PL.CompareCandidates(a, b)
   local rpb = routePriority(b)
   if rpa ~= rpb then return rpa < rpb end
 
-  local pa = positivePrice(a)
-  local pb = positivePrice(b)
-  if pa ~= nil and pb ~= nil and pa ~= pb then return pa < pb end
+  local pa = positivePrice(a) or math.huge
+  local pb = positivePrice(b) or math.huge
+  if pa ~= pb then return pa < pb end
 
   local idA = (type(a) == "table" and num(a.itemID)) and a.itemID or math.huge
   local idB = (type(b) == "table" and num(b.itemID)) and b.itemID or math.huge

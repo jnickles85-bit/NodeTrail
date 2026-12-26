@@ -210,7 +210,6 @@ local mockWorn = {
   [16] = makeLink(16),
 }
 
-local judgeCalls = 0
 local function installMockTouchstone()
   ChestAdvisor._judgeEpoch = 10
   ChestAdvisor.gearForKey = function() return mockGearForKey end
@@ -232,7 +231,6 @@ local function installMockTouchstone()
     return nil
   end
   ChestAdvisor._judgeQuestReward = function(link, _, id)
-    judgeCalls = judgeCalls + 1
     local j = mockJudgements[id] or mockJudgements[link]
     if j then
       return j.verdict, j.reason or "", j.qrow
@@ -688,6 +686,22 @@ do
   plan = PL.BuildPlan()
   check(#plan.upgrades == 1 and plan.upgrades[1].route == "bag",
     "4e. Same itemID in Bag and AH deduplicates to Bag")
+
+  -- 4f. Strict weak ordering in PL.CompareCandidates when one tied item has price = nil
+  do
+    local lowP  = { itemID = 401, name = "Low",  route = "ah", rank = { tier = 2, primary = 3.0, secondary = 5 }, price = 1000 }
+    local nilP  = { itemID = 400, name = "Nil",  route = "ah", rank = { tier = 2, primary = 3.0, secondary = 5 }, price = nil }
+    local highP = { itemID = 402, name = "High", route = "ah", rank = { tier = 2, primary = 3.0, secondary = 5 }, price = 50000 }
+    check(PL.CompareCandidates(lowP, highP) == true, "4f. low < high")
+    check(PL.CompareCandidates(highP, nilP) == true, "4f. high < nilPrice (math.huge)")
+    check(PL.CompareCandidates(lowP, nilP) == true, "4f. transitivity: low < nilPrice")
+    check(PL.CompareCandidates(nilP, highP) == false and PL.CompareCandidates(nilP, lowP) == false,
+      "4f. asymmetry: nilPrice is never before priced items")
+    local list = { nilP, highP, lowP }
+    table.sort(list, PL.CompareCandidates)
+    check(list[1] == lowP and list[2] == highP and list[3] == nilP,
+      "4f. table.sort orders tied candidates strictly as low, high, nilPrice")
+  end
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════════
