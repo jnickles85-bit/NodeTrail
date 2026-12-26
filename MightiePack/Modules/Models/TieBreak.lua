@@ -102,10 +102,14 @@ local function numOr0(v)
 end
 
 local function inCombat()
+  if type(pkg) == "table" and type(pkg.InCombat) == "function" then
+    return pkg.InCombat()
+  end
   local fn = rawget(_G, "InCombatLockdown")
   if type(fn) ~= "function" then return false end
-  local ok, c = pcall(fn)
-  return ok and c == true
+  local ok, res = pcall(fn)
+  if not ok or res then return true end
+  return false
 end
 
 local function verdictTable()

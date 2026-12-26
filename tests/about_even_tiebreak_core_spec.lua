@@ -1103,20 +1103,41 @@ end
 do
   local origCombat = _G.InCombatLockdown
   local origHit = _G.GetCombatRatingBonus
-  local touched = false
-  _G.InCombatLockdown = function() return true end
-  _G.GetCombatRatingBonus = function() touched = true; return 0 end
-  local tb = TB.resolveSingleTrack({
-    candStats = { Hit = 10, Crit = 5 },
-    eqStats = { Hit = 20, Crit = 5 },
-    candName = "A", wornName = "B",
-    spec = { class = "WARRIOR", weightsKey = "arms", role = "melee", context = "raid", level = 60 },
-    margin = 0.0, band = 0.015, axisLabel = "physical DPS",
-  })
+  local origPkgInCombat = pkg.InCombat
+  local function runCombatCase(label, setupFn)
+    local touched = false
+    pkg.InCombat = nil
+    _G.InCombatLockdown = nil
+    _G.GetCombatRatingBonus = function() touched = true; return 0 end
+    setupFn()
+    local tb = TB.resolveSingleTrack({
+      candStats = { Hit = 10, Crit = 5 },
+      eqStats = { Hit = 20, Crit = 5 },
+      candName = "A", wornName = "B",
+      spec = { class = "WARRIOR", weightsKey = "arms", role = "melee", context = "raid", level = 60 },
+      margin = 0.0, band = 0.015, axisLabel = "physical DPS",
+    })
+    eq(touched, false, label .. ": no live WoW API called")
+    ok(tb.winner ~= nil, label .. ": still returns a winner")
+  end
+
+  runCombatCase("InCombatLockdown true", function()
+    _G.InCombatLockdown = function() return true end
+  end)
+  runCombatCase("InCombatLockdown truthy (1)", function()
+    _G.InCombatLockdown = function() return 1 end
+  end)
+  runCombatCase("InCombatLockdown throws (fail-closed)", function()
+    _G.InCombatLockdown = function() error("secret lockdown") end
+  end)
+  runCombatCase("pkg.InCombat delegation", function()
+    pkg.InCombat = function() return true end
+    _G.InCombatLockdown = function() return false end
+  end)
+
+  pkg.InCombat = origPkgInCombat
   _G.InCombatLockdown = origCombat
   _G.GetCombatRatingBonus = origHit
-  eq(touched, false, "no live WoW API called during combat lockdown")
-  ok(tb.winner ~= nil, "still returns a winner in combat")
 end
 
 -- ── 15. classRoleOrder fallback when profileFor returns nil ───────────────
