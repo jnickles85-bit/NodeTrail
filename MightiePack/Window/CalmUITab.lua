@@ -19,24 +19,22 @@ local function call(obj, name, ...)
   return true, r
 end
 
-local function makeButton(parent, label, w, h, onClick)
-  local btn = T.NewFrame("Button", nil, parent)
+local function buildButton(parent, label, w, h, onClick)
+  local btn = T.Button(parent, label, {
+    font = "small",
+    onClick = onClick,
+  })
   if type(btn) ~= "table" then return nil end
   call(btn, "SetSize", w, h)
-  local bg = T.Swatch(btn, "cardBg", w, h)
-  if type(bg) == "table" then call(bg, "SetAllPoints", btn) end
-  local txt = T.Label(btn, T.font.small or "GameFontHighlightSmall", label)
-  if type(txt) == "table" then
-    local r, g, b, a = T.R("hearthCream")
-    call(txt, "SetTextColor", r, g, b, a)
-    call(txt, "SetPoint", "CENTER", btn, "CENTER", 0, 0)
-  end
-  btn._label = txt
-  btn._bg = bg
-  if type(onClick) == "function" then
-    call(btn, "SetScript", "OnClick", onClick)
-  end
   return btn
+end
+
+local function setButtonLabel(btn, text)
+  if type(btn) ~= "table" then return end
+  call(btn, "SetText", text)
+  if type(btn._label) == "table" then
+    call(btn._label, "SetText", text)
+  end
 end
 
 local function showReloadConfirm(label)
@@ -119,7 +117,8 @@ function TAB.Refresh()
         or "Calm UI is OFF (opt-in). Enable it to apply warm walnut chrome, soft fonts, and combat clarity.")
   end
   if TAB._enableBtn then
-    if masterOn then call(TAB._enableBtn, "Hide") else call(TAB._enableBtn, "Show") end
+    setButtonLabel(TAB._enableBtn, masterOn and "Disable Calm UI" or "Enable Calm UI")
+    call(TAB._enableBtn, "Show")
   end
   local cfg = C.GetConfig()
   for _, key in ipairs(C.SUB_ORDER) do
@@ -127,9 +126,6 @@ function TAB.Refresh()
     if cb then
       local on = cfg.subs[key] == true
       call(cb, "SetChecked", on)
-      if cb._mark then
-        call(cb._mark, "SetText", on and "[x]" or "[ ]")
-      end
     end
   end
   local F = C.Fonts
@@ -138,15 +134,15 @@ function TAB.Refresh()
       local row = TAB._fontControls[slot]
       local sc = cfg.fonts and cfg.fonts[slot]
       if row and sc then
-        if row.fontBtn and row.fontBtn._label then
-          call(row.fontBtn._label, "SetText", fontLabelFor(sc.font))
+        if row.fontBtn then
+          setButtonLabel(row.fontBtn, fontLabelFor(sc.font))
         end
         if row.sizeText then
           local d = tonumber(sc.sizeDelta) or 0
           call(row.sizeText, "SetText", (d >= 0 and ("+" .. d) or tostring(d)))
         end
-        if row.outlineBtn and row.outlineBtn._label then
-          call(row.outlineBtn._label, "SetText", F.OUTLINE_LABELS[sc.outline or ""] or "None")
+        if row.outlineBtn then
+          setButtonLabel(row.outlineBtn, F.OUTLINE_LABELS[sc.outline or ""] or "None")
         end
       end
     end
@@ -161,24 +157,58 @@ function TAB.Build(host)
   if type(host) ~= "table" then return false end
   TAB._host = host
 
-  local y = -16
+  local sp = T.space
+  local padX = sp.md
+  local btnH = sp.lg
+  local colFont = padX + sp.xl * 5
+  local fontW = sp.xl * 4
+  local colMinus = colFont + fontW + sp.sm
+  local stepW = sp.lg
+  local colSize = colMinus + stepW + sp.sm
+  local colPlus = colSize + sp.lg
+  local colOutline = colPlus + stepW + sp.sm
+  local outlineW = sp.xl * 2 + sp.sm
+  local toggleW = sp.xl * 4 + sp.sm
+  local resetW = sp.xl * 2 + sp.md
+
+  local y = -sp.md
   local title = T.Label(host, T.font.heading or "GameFontNormalLarge", "Calm UI")
   if type(title) == "table" then
     local r, g, b, a = T.R("hearthCream")
     call(title, "SetTextColor", r, g, b, a)
-    call(title, "SetPoint", "TOPLEFT", host, "TOPLEFT", 18, y)
+    call(title, "SetPoint", "TOPLEFT", host, "TOPLEFT", padX, y)
   end
-  y = y - 26
+  y = y - sp.lg
 
-  local enableBtn = makeButton(host, "Enable Calm UI", 124, 24, function()
-    if type(pkg.SetModuleEnabled) == "function" then
-      pkg.SetModuleEnabled("CalmUI", true)
+  local enableBtn = buildButton(host, "Enable Calm UI", toggleW, btnH, function()
+    if C.IsMasterEnabled() then
+      local cfg = C.GetConfig()
+      local needsReload = false
+      for _, k in ipairs(C.SUB_ORDER) do
+        local impl = C._subs and C._subs[k]
+        if cfg.subs[k] == true and type(impl) == "table" and impl.needsReloadOnDisable == true then
+          needsReload = true
+          break
+        end
+      end
+      if type(pkg.SetModuleEnabled) == "function" then
+        pkg.SetModuleEnabled("CalmUI", false)
+      end
+      C.DisableAll()
+      TAB.Refresh()
+      if needsReload then
+        showReloadConfirm("Calm UI")
+      end
+    else
+      if type(pkg.SetModuleEnabled) == "function" then
+        pkg.SetModuleEnabled("CalmUI", true)
+      end
+      C.EnableAll()
+      TAB.Refresh()
     end
-    C.EnableAll()
-    TAB.Refresh()
   end)
   if enableBtn then
-    call(enableBtn, "SetPoint", "TOPRIGHT", host, "TOPRIGHT", -18, y + 4)
+    call(enableBtn, "SetPoint", "TOPRIGHT", host, "TOPRIGHT", -padX, y + sp.xs)
   end
   TAB._enableBtn = enableBtn
 
@@ -186,14 +216,14 @@ function TAB.Build(host)
   if type(status) == "table" then
     local r, g, b, a = T.R("ledgerMuted")
     call(status, "SetTextColor", r, g, b, a)
-    call(status, "SetPoint", "TOPLEFT", host, "TOPLEFT", 18, y)
+    call(status, "SetPoint", "TOPLEFT", host, "TOPLEFT", padX, y)
     if enableBtn then
-      call(status, "SetPoint", "RIGHT", enableBtn, "LEFT", -12, 0)
+      call(status, "SetPoint", "RIGHT", enableBtn, "LEFT", -(sp.sm + sp.xs), 0)
     end
     call(status, "SetJustifyH", "LEFT")
   end
   TAB._statusText = status
-  y = y - 34
+  y = y - sp.xl
 
   -- Independent sub-toggles — built through the kit checkbox, like every
   -- other toggle surface in the pack (V31-07). The config stays the
@@ -218,31 +248,31 @@ function TAB.Build(host)
       })
     end
     if type(cb) == "table" then
-      call(cb, "SetPoint", "TOPLEFT", host, "TOPLEFT", 20, y)
+      call(cb, "SetPoint", "TOPLEFT", host, "TOPLEFT", padX, y)
       TAB._subChecks[subKey] = cb
       if subKey == "buffAlerts" then
-        local resetBtn = makeButton(host, "Reset Bar", 76, 20, function()
+        local resetBtn = buildButton(host, "Reset Bar", resetW, btnH, function()
           if type(C.BuffAlerts) == "table" and type(C.BuffAlerts.ResetPosition) == "function" then
             C.BuffAlerts.ResetPosition()
           end
         end)
         if resetBtn then
-          call(resetBtn, "SetPoint", "TOPLEFT", host, "TOPLEFT", 312, y - 1)
+          call(resetBtn, "SetPoint", "TOPLEFT", host, "TOPLEFT", colMinus, y)
           TAB._resetBuffBarBtn = resetBtn
         end
       end
     end
-    y = y - 26
+    y = y - (sp.lg + sp.xs)
   end
 
-  y = y - 14
+  y = y - sp.md
   local fHead = T.Label(host, T.font.heading or "GameFontNormal", "Fonts (3 Slots)")
   if type(fHead) == "table" then
     local r, g, b, a = T.R("navGroupText")
     call(fHead, "SetTextColor", r, g, b, a)
-    call(fHead, "SetPoint", "TOPLEFT", host, "TOPLEFT", 18, y)
+    call(fHead, "SetPoint", "TOPLEFT", host, "TOPLEFT", padX, y)
   end
-  y = y - 24
+  y = y - sp.lg
 
   TAB._fontControls = {}
   local F = C.Fonts
@@ -253,27 +283,27 @@ function TAB.Build(host)
       if type(lbl) == "table" then
         local r, g, b, a = T.R("ledgerText")
         call(lbl, "SetTextColor", r, g, b, a)
-        call(lbl, "SetPoint", "TOPLEFT", host, "TOPLEFT", 20, y - 4)
+        call(lbl, "SetPoint", "TOPLEFT", host, "TOPLEFT", padX, y - sp.xs)
       end
 
-      local fontBtn = makeButton(host, "Nunito", 130, 22, function() TAB.CycleFont(slotKey) end)
-      if fontBtn then call(fontBtn, "SetPoint", "TOPLEFT", host, "TOPLEFT", 175, y) end
+      local fontBtn = buildButton(host, "Nunito", fontW, btnH, function() TAB.CycleFont(slotKey) end)
+      if fontBtn then call(fontBtn, "SetPoint", "TOPLEFT", host, "TOPLEFT", colFont, y) end
 
-      local minusBtn = makeButton(host, "-", 22, 22, function() TAB.StepSize(slotKey, -1) end)
-      if minusBtn then call(minusBtn, "SetPoint", "TOPLEFT", host, "TOPLEFT", 312, y) end
+      local minusBtn = buildButton(host, "-", stepW, btnH, function() TAB.StepSize(slotKey, -1) end)
+      if minusBtn then call(minusBtn, "SetPoint", "TOPLEFT", host, "TOPLEFT", colMinus, y) end
 
       local sizeText = T.Label(host, T.font.small or "GameFontHighlightSmall", "+0")
       if type(sizeText) == "table" then
         local r, g, b, a = T.R("hearthCream")
         call(sizeText, "SetTextColor", r, g, b, a)
-        call(sizeText, "SetPoint", "TOPLEFT", host, "TOPLEFT", 340, y - 4)
+        call(sizeText, "SetPoint", "TOPLEFT", host, "TOPLEFT", colSize, y - sp.xs)
       end
 
-      local plusBtn = makeButton(host, "+", 22, 22, function() TAB.StepSize(slotKey, 1) end)
-      if plusBtn then call(plusBtn, "SetPoint", "TOPLEFT", host, "TOPLEFT", 368, y) end
+      local plusBtn = buildButton(host, "+", stepW, btnH, function() TAB.StepSize(slotKey, 1) end)
+      if plusBtn then call(plusBtn, "SetPoint", "TOPLEFT", host, "TOPLEFT", colPlus, y) end
 
-      local outlineBtn = makeButton(host, "None", 68, 22, function() TAB.CycleOutline(slotKey) end)
-      if outlineBtn then call(outlineBtn, "SetPoint", "TOPLEFT", host, "TOPLEFT", 398, y) end
+      local outlineBtn = buildButton(host, "None", outlineW, btnH, function() TAB.CycleOutline(slotKey) end)
+      if outlineBtn then call(outlineBtn, "SetPoint", "TOPLEFT", host, "TOPLEFT", colOutline, y) end
 
       TAB._fontControls[slotKey] = {
         fontBtn = fontBtn,
@@ -282,7 +312,7 @@ function TAB.Build(host)
         plusBtn = plusBtn,
         outlineBtn = outlineBtn,
       }
-      y = y - 28
+      y = y - sp.xl
     end
   end
 
