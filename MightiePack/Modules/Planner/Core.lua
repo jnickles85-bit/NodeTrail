@@ -1736,6 +1736,16 @@ function PL.ExecuteAction(row)
       pcall(fg.OpenLookup, row.material)
       return true
     end
+    if action == "craft" and type(pkg.Print) == "function" and (safeStr(row.profession) or safeStr(row.name)) then
+      local name = safeStr(row.name) or "item"
+      local prof = safeStr(row.profession) or "Profession"
+      if row.craftableNow == true then
+        pkg.Print(("Craft %s in %s (materials ready in bags)."):format(name, prof))
+      else
+        pkg.Print(("Open %s to craft %s."):format(prof, name))
+      end
+      return true
+    end
     if type(W) == "table" and type(W.SelectNav) == "function" then
       return W.SelectNav("forager")
     end
