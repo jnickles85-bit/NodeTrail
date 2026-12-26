@@ -2723,9 +2723,24 @@ end
 -- applied that rule: `arb.survivalVerdict` is "candidate", "equipped" or nil,
 -- and the reason line was rewritten to match before it reached this renderer.
 -- This renderer only prints it.
+--- The tie-break payload carried by a row (either top-level or under judgement).
+function TOOLTIP_UI.tieBreakOf(row)
+	if type(row) ~= "table" then return nil end
+	if type(row.tieBreak) == "table" then return row.tieBreak end
+	if type(row.judgement) == "table" and type(row.judgement.tieBreak) == "table" then
+		return row.judgement.tieBreak
+	end
+	return nil
+end
+
 --- The player word for a ROW: the one words table (S4 retires the
 --- arbitration override — a SIDEGRADE reads "Not an upgrade").
+--- About-even tie-broken rows read "About even" while keeping verdict == "NOT_UPGRADE".
 function TOOLTIP_UI.wordFor(row)
+	if type(row) == "table" and row.verdict == "NOT_UPGRADE"
+		and TOOLTIP_UI.tieBreakOf(row) ~= nil then
+		return "About even"
+	end
 	return TOOLTIP_UI.word(type(row) == "table" and row.verdict or row)
 end
 
@@ -3414,6 +3429,28 @@ function TOOLTIP_UI.rowText(row)
 	if type(v) ~= "string" or v == "UNKNOWN" or v == "BLOCKED" then return nil end
 	local j = type(row.judgement) == "table" and row.judgement or nil
 
+	if v == "NOT_UPGRADE" then
+		local tb = TOOLTIP_UI.tieBreakOf(row)
+		local tbMod = (tb ~= nil and Verdict and type(Verdict.tieBreak) == "table"
+			and type(Verdict.tieBreak.formatHeadline) == "function")
+			and Verdict.tieBreak or nil
+		if tbMod ~= nil then
+			local head = tbMod.formatHeadline(tb, { omitPrefix = true })
+			if type(head) == "string" and head ~= "" then
+				local parts = {}
+				if type(tbMod.formatDetailLine) == "function" then
+					local dl = tbMod.formatDetailLine(tb)
+					if type(dl) == "string" and dl ~= "" then parts[#parts + 1] = dl end
+				end
+				if type(tbMod.formatCaveat) == "function" then
+					local cv = tbMod.formatCaveat(tb)
+					if type(cv) == "string" and cv ~= "" then parts[#parts + 1] = cv end
+				end
+				return head, (#parts > 0 and table.concat(parts, " \194\183 ") or nil)
+			end
+		end
+	end
+
 	-- The sized trade, from the terms: "+33 Healing Power" /
 	-- "−1 Spirit", gains vs losses.
 	local gainsText, lossesText = nil, nil
@@ -3570,6 +3607,9 @@ function TOOLTIP_UI.rowText(row)
 		end
 	end
 	local decidedBy = (j ~= nil and j.decidedBy) or row.decidedBy
+	if decidedBy == "tiebreak_stamina" or decidedBy == "tiebreak_incumbent" then
+		decidedBy = nil
+	end
 	local orderOutcome = (j ~= nil and j.orderOutcome) or row.orderOutcome
 	if headline == nil then
 		if v == "UPGRADE" then
@@ -5390,7 +5430,12 @@ function TOOLTIP_UI.weighted(row, order, profile)
 	local word, head
 	-- Order-only profiles have no numeric total; the deciding tier is the
 	-- sentence (e.g. "decided by Hit (below 9% cap)").
-	if type(row.decidedBy) == "string" and row.decidedBy ~= "" then
+	-- Order-path tie-break provenance tokens ("tiebreak_stamina",
+	-- "tiebreak_incumbent") are rendered by the tie-break display branch, not
+	-- as raw "decided by tiebreak_*" strings.
+	if type(row.decidedBy) == "string" and row.decidedBy ~= ""
+		and row.decidedBy ~= "tiebreak_stamina"
+		and row.decidedBy ~= "tiebreak_incumbent" then
 		word = TOOLTIP_UI.word(row.verdict)
 		-- S4 fix (card t_06d60235): the dead `orderOutcome == "no change"`
 		-- head branch is gone. An order row with that outcome never carries a
@@ -5482,7 +5527,9 @@ local function pairAltLine(row, order, profile)
 		and type(alt.tradeOffText) == "string" and alt.tradeOffText ~= "" then
 		bits[#bits + 1] = alt.tradeOffText
 	end
-	if type(alt.decidedBy) == "string" and alt.decidedBy ~= "" then
+	if type(alt.decidedBy) == "string" and alt.decidedBy ~= ""
+		and alt.decidedBy ~= "tiebreak_stamina"
+		and alt.decidedBy ~= "tiebreak_incumbent" then
 		bits[#bits + 1] = "decided by " .. alt.decidedBy
 	end
 	if (type(alt.tankAuthority) == "table" or type(alt.healerAuthority) == "table"
@@ -5562,8 +5609,33 @@ local function verdictLines(row, order, profile)
 		-- card puts it behind the modifier key without exception.
 		arbitrated = TOOLTIP_UI.arbitratedLines(row, showDetail and TOOLTIP_UI.shiftHeld(), note)
 	end
+	local tb = (row.verdict == "NOT_UPGRADE") and TOOLTIP_UI.tieBreakOf(row) or nil
+	local tbMod = (tb ~= nil and Verdict and type(Verdict.tieBreak) == "table"
+		and type(Verdict.tieBreak.formatHeadline) == "function")
+		and Verdict.tieBreak or nil
+	local tbHeadline = (tbMod ~= nil) and tbMod.formatHeadline(tb) or nil
+	if type(tbHeadline) ~= "string" or tbHeadline == "" then tbHeadline = nil end
 	if arbitrated ~= nil then
 		out = arbitrated
+	elseif tbHeadline ~= nil then
+		out[#out + 1] = {
+			text = TOOLTIP_AMBER .. TOOLTIP_PREFIX .. tbHeadline,
+			colour = "amber",
+		}
+		if showDetail then
+			if type(tbMod.formatDetailLine) == "function" then
+				local detailLine = tbMod.formatDetailLine(tb)
+				if type(detailLine) == "string" and detailLine ~= "" then
+					out[#out + 1] = { text = TOOLTIP_GREY .. detailLine, colour = "grey" }
+				end
+			end
+			if type(tbMod.formatCaveat) == "function" then
+				local caveatLine = tbMod.formatCaveat(tb)
+				if type(caveatLine) == "string" and caveatLine ~= "" then
+					out[#out + 1] = { text = TOOLTIP_GREY .. caveatLine, colour = "grey" }
+				end
+			end
+		end
 	elseif weighted ~= nil then
 		-- Card t_3a744b4a: a row whose outcome came from the weights quotes the
 		-- number and the profile it came from. SECOND, deliberately, behind the
@@ -5810,6 +5882,9 @@ local function tooltipHasOurLine(tip)
 		-- a verdict word appearing inside some other line never matches.
 		if ok2 and type(text) == "string" then
 			local plain = text:gsub("^%|c%x%x%x%x%x%x%x%x", ""):gsub("^%|r", "")
+			if plain:sub(1, #"About even — ") == "About even — " then
+				return true
+			end
 			for _, word in pairs(TOOLTIP_UI.words) do
 				local marker = word .. " — "
 				if plain:sub(1, #marker) == marker then
@@ -7251,6 +7326,9 @@ local function pairAltRecord(j)
 		-- (Phase 2B) the losing judgement's own priced set-bonus crossing, if it
 		-- judged one — nil otherwise.
 		setBonus = det and det.setBonus or nil,
+		-- About-even tie-break payload, if the losing judgement settled on a
+		-- tie-broken about-even pair — nil otherwise.
+		tieBreak = det and det.tieBreak or nil,
 	}
 end
 
@@ -7815,6 +7893,8 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 			row.poolFloor = weighted.poolFloor
 			-- (Phase 2B) the priced set-bonus crossing (see the bag row's note).
 			row.setBonus = weighted.setBonus
+			-- About-even tie-break payload (computed once in Verdict, read-only in UI).
+			row.tieBreak = (type(weighted.tieBreak) == "table") and weighted.tieBreak or nil
 		end
 		return v, reason, row
 	end
@@ -12265,6 +12345,7 @@ ChestAdvisor.scan = function()
 								weaponReliefHeld = arbDet.weaponReliefHeld,
 								poolFloor = arbDet.poolFloor,
 								sized = arbDet.sized,
+								tieBreak = (type(arbDet.tieBreak) == "table") and arbDet.tieBreak or nil,
 							} or nil,
 							role = roleLabel,
 							-- Card t_3a744b4a: the weighted total this row was decided on
@@ -12295,6 +12376,11 @@ ChestAdvisor.scan = function()
 							setBonus = (type(arbDet) == "table"
 								and type(arbDet.setBonus) == "table")
 								and arbDet.setBonus or nil,
+							-- About-even tie-break payload (computed once in Verdict;
+							-- UI reads this directly without re-deriving a winner).
+							tieBreak = (type(arbDet) == "table"
+								and type(arbDet.tieBreak) == "table")
+								and arbDet.tieBreak or nil,
 							-- The two-opponent fold (Jeremy, Dec 5, 2026): the
 							-- LOSING judgement of a pair fold — a pair-slot
 							-- candidate judged against both worn members, or

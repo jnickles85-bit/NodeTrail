@@ -641,6 +641,9 @@ local function buildRows(verdicts)
         -- composer's fallbacks (a weighted row's total and tiebreak)
         -- read the same values the tooltip reads.
         judgement = (type(row.judgement) == "table") and row.judgement or nil,
+        tieBreak = (type(row.tieBreak) == "table") and row.tieBreak
+          or (type(row.judgement) == "table" and type(row.judgement.tieBreak) == "table" and row.judgement.tieBreak)
+          or nil,
         weighted = row.weighted,
         tiebreak = (type(row.tiebreak) == "string") and row.tiebreak or nil,
         decidedBy = (type(row.decidedBy) == "string") and row.decidedBy or nil,
@@ -810,7 +813,7 @@ function SF.UpgradesTabState()
       link = r.link, verdict = r.verdict, reason = r.reason,
       slotWord = r.slotWord, name = r.name, rank = r.rank,
       headline = r.headline, detail = r.detailText,
-      equipSlot = r.equipSlot,
+      equipSlot = r.equipSlot, tieBreak = r.tieBreak,
     }
   end
   for i, r in ipairs(state.rendered) do
@@ -818,7 +821,7 @@ function SF.UpgradesTabState()
       link = r.link, verdict = r.verdict, reason = r.reason,
       slotWord = r.slotWord, name = r.name, rank = r.rank,
       headline = r.headline, detail = r.detailText,
-      equipSlot = r.equipSlot,
+      equipSlot = r.equipSlot, tieBreak = r.tieBreak,
     }
   end
   -- The toggle's label and the section head's count line, as drawn:
@@ -1675,6 +1678,13 @@ local function repopulate(host)
           row.pillCapL:SetVertexColor(vr, vg, vb, 1)
           row.pillCapR:SetVertexColor(vr, vg, vb, 1)
           row.pillMid:SetVertexColor(vr, vg, vb, 1)
+          local pr, pg, pb, pa = ledgerColor("pillText", C.bg)
+          row.verdictWord:SetTextColor(pr, pg, pb, pa)
+        elseif r.verdict == "NOT_UPGRADE" and type(r.tieBreak) == "table" then
+          local tr, tg, tb = ledgerColor("ledgerTradeoff", C.warning)
+          row.pillCapL:SetVertexColor(tr, tg, tb, 1)
+          row.pillCapR:SetVertexColor(tr, tg, tb, 1)
+          row.pillMid:SetVertexColor(tr, tg, tb, 1)
           local pr, pg, pb, pa = ledgerColor("pillText", C.bg)
           row.verdictWord:SetTextColor(pr, pg, pb, pa)
         else
