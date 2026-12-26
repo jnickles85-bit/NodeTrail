@@ -3185,6 +3185,29 @@ local function setLineName(line)
 	return deColour_(line):lower():gsub("^%s+", ""):gsub("%s+$", "")
 end
 
+-- The header's own spelling of the set name, for the player-facing clause
+-- ("— breaks (3) Rotmender's Raiment"). setHeaderInfo lower-cases because its
+-- matching is case-insensitive; the disclosure must print the name the tooltip
+-- printed, so this reads the de-coloured line without folding case.
+local function setHeaderDisplayName(line)
+	if type(line) ~= "string" then return nil end
+	local plain = deColour_(line):gsub("^%s+", ""):gsub("%s+$", "")
+	local name = plain:match("^(.-)%s*%(%s*%d+%s*/%s*%d+%s*%)$")
+	if name == nil then return nil end
+	name = name:gsub("%s+$", "")
+	if name == "" then return nil end
+	return name
+end
+
+-- One tier line's identity, normalised exactly the way parseSide's carve-out
+-- reads a block line: de-coloured, lower-cased, trimmed. The priced-tier
+-- exclusion (Phase 2B) keys on THIS string, so the carve that discloses the
+-- block and the fold that prices a tier can never disagree about one line.
+local function tierLineKey(line)
+	if type(line) ~= "string" then return nil end
+	return (deColour_(line):lower():gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
 -- ── Set-block planner (Phase 2A, Dec 25 2026) ───────────────────────────────
 -- `extractSetBlock` parses ONE side. `setBlockPlan` decides the PAIR.
 --
@@ -3264,6 +3287,7 @@ function Verdict.extractSetBlock(lines)
 	end
 	return {
 		name = info.name, count = info.count, size = info.size,
+		displayName = setHeaderDisplayName(kept[headerIdx]) or info.name,
 		headerIdx = headerIdx, firstTier = firstTier, lastTier = lastTier,
 		span = { first = headerIdx, last = lastTier },
 		pieces = pieces, tiers = tiers,
@@ -3279,9 +3303,71 @@ local function crossedTiers(lo, hi, size)
 	return out
 end
 
-local function sideDescriptor(block, side)
+-- `plan` (OPTIONAL, Phase 2B) is the pair-level plan this descriptor was cut
+-- from. Its pricedTiers list names the crossing tier lines that were FOLDED
+-- into a side's stats: parseSide must not also disclose them as ignored (a
+-- line that was priced is not a line that was skipped). Nil keeps the Phase 1
+-- / 2A shape byte-for-byte.
+local function sideDescriptor(block, side, plan)
 	if block == nil then return nil end
-	return { name = block.name, size = block.size, count = block.count, side = side }
+	local priced = nil
+	if type(plan) == "table" and type(plan.pricedTiers) == "table" then
+		for _, p in ipairs(plan.pricedTiers) do
+			if p.side == side then
+				local key = tierLineKey(p.line)
+				if key ~= nil then
+					priced = priced or {}
+					priced[key] = true
+				end
+			end
+		end
+	end
+	return { name = block.name, size = block.size, count = block.count,
+		side = side, priced = priced }
+end
+
+-- ── Phase 2B: crossing-tier pricing (Dec 25 2026) ───────────────────────────
+-- `priceSetTier` is defined below, AFTER WEIGHT_KEY_FOR_WORD — the schema map
+-- that decides whether a named stat word can be priced by any table at all.
+local priceSetTier
+
+-- Price every crossing tier `ks` of one set block. The three buckets are the
+-- owner-ruled Option A:
+--   priced — the tier body reads as a stat word a weight table prices
+--            (WEIGHT_KEY_FOR_WORD has a key for it). Its stats fold into the
+--            side the tier lands on (gained -> candStats, lost -> eqStats) and
+--            the tier is disclosed by d.setBonus, never as an ignored line.
+--   named  — the tier NAMES a stat the engine cannot price (a resistance, a
+--            profession, a status-resist sentence: a KNOWN word with no weight
+--            key, or parseLine_'s "named" kind). The pair is judged on the
+--            item's own stats and the tier stays in the ignored / partial-read
+--            channel, exactly as Phase 2A disclosed a block.
+--   effect — anything else: a proc, an activated sentence, an unplaceable
+--            body. Fails the pair closed and names THIS line.
+-- Returns (pricedList, namedList, blockingTier).
+local function buildCrossing(block, side, direction, ks)
+	local priced, named, blocking = {}, {}, nil
+	for _, k in ipairs(ks) do
+		local tierLine = nil
+		for _, t in ipairs(block.tiers or {}) do
+			if t.k == k then tierLine = t.line; break end
+		end
+		local p = (tierLine ~= nil) and priceSetTier(tierLine) or { kind = "effect" }
+		if p.kind == "priced" then
+			priced[#priced + 1] = {
+				k = k, line = tierLine, side = side, direction = direction,
+				stats = p.stats, word = p.word,
+			}
+		elseif p.kind == "named" then
+			named[#named + 1] = { k = k, line = tierLine, word = p.word }
+		elseif blocking == nil then
+			blocking = {
+				k = k, side = side, direction = direction,
+				line = tierLine or ("(" .. tostring(k) .. ") Set:"),
+			}
+		end
+	end
+	return priced, named, blocking
 end
 
 local function namesInPieces(kept, block)
@@ -3297,10 +3383,17 @@ end
 -- The pair-level transition. Pure: reads the two line lists only, no
 -- client state. Returns nil only for an unreadable side (non-table or
 -- empty); otherwise a plan table { allowed, reason, cand, worn,
--- crossingTiers, pre, post, name, size } where cand/worn are the
--- `extractSetBlock` blocks (nil for a non-set side, a malformed table
--- for a malformed one). 2A gate: allowed is true only when every
--- guard passes and #crossingTiers == 0.
+-- crossingTiers, pricedTiers, namedTiers, blockingTier, pre, post, name,
+-- size } where cand/worn are the `extractSetBlock` blocks (nil for a
+-- non-set side, a malformed table for a malformed one).
+--
+-- Phase 2A admitted a pair only when #crossingTiers == 0. Phase 2B fills the
+-- crossing branch: every crossed tier is PRICED (see buildCrossing) and the
+-- plan allows the pair when none of them is an effect the parser cannot read.
+-- `pricedTiers` is the fold list (stats add into the side the tier lands on),
+-- `namedTiers` is the disclose-only list (the tier stays in the ignored /
+-- partial-read channel), and `blockingTier` names the first crossing tier
+-- that fails the pair closed — the refusal quotes exactly that line.
 function Verdict.setBlockPlan(candLines, wornLines)
 	if type(candLines) ~= "table" or #candLines == 0 then return nil end
 	if type(wornLines) ~= "table" or #wornLines == 0 then return nil end
@@ -3308,31 +3401,33 @@ function Verdict.setBlockPlan(candLines, wornLines)
 	local worn = Verdict.extractSetBlock(wornLines)
 	if type(cand) == "table" and cand.malformed then
 		return { allowed = false, reason = "malformed candidate set block: " .. tostring(cand.reason),
-			cand = cand, worn = worn, crossingTiers = {} }
+			cand = cand, worn = worn, crossingTiers = {}, pricedTiers = {}, namedTiers = {} }
 	end
 	if type(worn) == "table" and worn.malformed then
 		return { allowed = false, reason = "malformed worn set block: " .. tostring(worn.reason),
-			cand = cand, worn = worn, crossingTiers = {} }
+			cand = cand, worn = worn, crossingTiers = {}, pricedTiers = {}, namedTiers = {} }
 	end
 	if cand == nil and worn == nil then
-		return { allowed = true, cand = nil, worn = nil, crossingTiers = {} }
+		return { allowed = true, cand = nil, worn = nil, crossingTiers = {},
+			pricedTiers = {}, namedTiers = {} }
 	end
 	if cand ~= nil and worn ~= nil then
 		if cand.name ~= worn.name or cand.size ~= worn.size then
 			return { allowed = false, reason = "different sets on the two sides",
-				cand = cand, worn = worn, crossingTiers = {} }
+				cand = cand, worn = worn, crossingTiers = {}, pricedTiers = {}, namedTiers = {} }
 		end
 		if worn.count == 0 then
 			return { allowed = false, reason = "worn set header reads (0/M)",
-				cand = cand, worn = worn, crossingTiers = {} }
+				cand = cand, worn = worn, crossingTiers = {}, pricedTiers = {}, namedTiers = {} }
 		end
 		if cand.count ~= worn.count then
 			return { allowed = false, reason = "same-set counts differ between headers",
-				cand = cand, worn = worn, crossingTiers = {} }
+				cand = cand, worn = worn, crossingTiers = {}, pricedTiers = {}, namedTiers = {} }
 		end
 		-- Both headers describe the same pre-swap count; swapping one
 		-- piece for another leaves it unchanged — no tier can cross.
 		return { allowed = true, cand = cand, worn = worn, crossingTiers = {},
+			pricedTiers = {}, namedTiers = {},
 			pre = cand.count, post = cand.count, name = cand.name, size = cand.size }
 	end
 	if cand ~= nil then
@@ -3342,30 +3437,51 @@ function Verdict.setBlockPlan(candLines, wornLines)
 		local kept = Verdict.splitForeign(wornLines)
 		if namesInPieces(kept, cand) then
 			return { allowed = false, reason = "worn item is a piece of the candidate set",
-				cand = cand, worn = worn, crossingTiers = {} }
+				cand = cand, worn = worn, crossingTiers = {}, pricedTiers = {}, namedTiers = {} }
 		end
 		local crossing = crossedTiers(0, cand.count + 1, cand.size)
-		return { allowed = #crossing == 0,
-			reason = (#crossing ~= 0) and "candidate set crosses a bonus tier" or nil,
+		local priced, named, blocking = {}, {}, nil
+		if #crossing > 0 then
+			-- Gained tiers: the count rises to cand.count + 1, so every
+			-- crossed tier ACTIVATES on the candidate side.
+			priced, named, blocking = buildCrossing(cand, "candidate", "gained", crossing)
+		end
+		return { allowed = (blocking == nil),
+			reason = (blocking ~= nil)
+				and ("set bonus tier cannot be priced: " .. tostring(blocking.line)) or nil,
 			cand = cand, worn = worn, crossingTiers = crossing,
-			pre = 0, post = cand.count + 1, name = cand.name, size = cand.size }
+			pricedTiers = priced, namedTiers = named, blockingTier = blocking,
+			pre = 0, post = cand.count + 1, name = cand.name, size = cand.size,
+			displayName = cand.displayName }
 	end
 	-- Worn-only: symmetric — the candidate must not be a piece of the
 	-- worn set, and the worn piece itself must count (n_w >= 1).
 	if worn.count == 0 then
 		return { allowed = false, reason = "worn set header reads (0/M)",
-			cand = cand, worn = worn, crossingTiers = {} }
+			cand = cand, worn = worn, crossingTiers = {}, pricedTiers = {}, namedTiers = {} }
 	end
 	local kept = Verdict.splitForeign(candLines)
 	if namesInPieces(kept, worn) then
 		return { allowed = false, reason = "candidate item is a piece of the worn set",
-			cand = cand, worn = worn, crossingTiers = {} }
+			cand = cand, worn = worn, crossingTiers = {}, pricedTiers = {}, namedTiers = {} }
 	end
 	local crossing = crossedTiers(worn.count - 1, worn.count, worn.size)
-	return { allowed = #crossing == 0,
-		reason = (#crossing ~= 0) and "worn set crosses a bonus tier" or nil,
+	local priced, named, blocking = {}, {}, nil
+	if #crossing > 0 then
+		-- Lost tiers: the count falls to worn.count - 1, so every crossed
+		-- tier DEACTIVATES. Its stats add into eqStats (never subtracted
+		-- from candStats) — the worn item brings its own stats PLUS the
+		-- bonus it loses, which is the physical truth and keeps every
+		-- stat non-negative for dominance / weightedTotal / poolFloor.
+		priced, named, blocking = buildCrossing(worn, "worn", "lost", crossing)
+	end
+	return { allowed = (blocking == nil),
+		reason = (blocking ~= nil)
+			and ("set bonus tier cannot be priced: " .. tostring(blocking.line)) or nil,
 		cand = cand, worn = worn, crossingTiers = crossing,
-		pre = worn.count, post = worn.count - 1, name = worn.name, size = worn.size }
+		pricedTiers = priced, namedTiers = named, blockingTier = blocking,
+		pre = worn.count, post = worn.count - 1, name = worn.name, size = worn.size,
+		displayName = worn.displayName }
 end
 
 -- Backwards-compatible shim over the planner: the CANDIDATE-side view
@@ -3377,7 +3493,7 @@ end
 function Verdict.setBlockCarveOut(candLines, wornLines)
 	local plan = Verdict.setBlockPlan(candLines, wornLines)
 	if plan == nil or not plan.allowed or plan.cand == nil then return nil end
-	return sideDescriptor(plan.cand, "candidate")
+	return sideDescriptor(plan.cand, "candidate", plan)
 end
 
 -- ── Worn-side completeness: named-not-priced families (Dec 25 2026) ─────
@@ -3608,9 +3724,17 @@ local parseSide = function(lines, side, apiWords, carveOut)
 			and line ~= "Unknown"
 		if carveLo ~= nil and i >= carveLo and i <= carveHi then
 			-- Inactive-set carve-out (see the ruling above): the lines of a
-			-- qualified (0/M) candidate set block are inert chrome —
-			-- disclosed as ignored, never classified and never a suppression.
-			if nonblank(line) then ignored[#ignored + 1] = line end
+			-- qualified set block are inert chrome — disclosed as ignored,
+			-- never classified and never a suppression.
+			-- Phase 2B: EXCEPT a crossing tier the plan PRICED. Its stats
+			-- were folded into this side's table by pairStatTables, so it is
+			-- not a skipped line — disclosing it as ignored would contradict
+			-- the arithmetic the same line now appears in. (A named-not-priced
+			-- crossing tier is NOT in `priced` and stays disclosed here.)
+			local isPricedTier = type(carveOut) == "table"
+				and type(carveOut.priced) == "table"
+				and carveOut.priced[tierLineKey(line) or ""] == true
+			if nonblank(line) and not isPricedTier then ignored[#ignored + 1] = line end
 		elseif isNameShape then
 			-- The name line: exempt, never a suppression.
 		else
@@ -3911,6 +4035,162 @@ local parseSide = function(lines, side, apiWords, carveOut)
 	return stats, procWord, unknown, ignored, foreign
 end
 
+-- ── Phase 2B: the pair's stat tables, once, for every consumer ───────────────
+-- Runs setBlockPlan + parseSide per side + the crossing-tier fold in ONE place
+-- so the verdict, the disclosure and the tooltip arithmetic cannot disagree
+-- about what a set item's stats are. Phase 2A did not need this (nothing was
+-- folded); Phase 2B does, or the tooltip numbers contradict the verdict.
+--
+-- The fold is the owner-ruled shape: a GAINED tier adds into candStats, a LOST
+-- tier adds into eqStats — never a subtraction from candStats. Every stat stays
+-- non-negative for dominance / weightedTotal / poolFloor; the lost bonus is
+-- added AFTER parseSide, so it stays out of wornEnchantBonus and the
+-- enchant-forgiveness rule can never wave a lost set tier off.
+--
+-- `noSetFold` (OPTIONAL, internal): the set-bonus ablation's "without the
+-- delta" arm. The plan is still returned (and the carved block still excludes
+-- the priced tier line from `ignored`), but no stat is folded.
+--
+-- Returns: candStats, eqStats, plan, candProc, candUnknown, eqProc, eqUnknown.
+-- `apiSideResolve` is declared below (the refusal-wording section); forward
+-- declared here so the pair reader can resolve the api read the same way.
+local apiSideResolve
+function Verdict.pairStatTables(candLines, wornLines, apiBySide, noSetFold)
+	local api = type(apiBySide) == "table" and apiBySide or nil
+	local plan = Verdict.setBlockPlan(candLines, wornLines)
+	local candCarve, wornCarve = nil, nil
+	if plan ~= nil and plan.allowed then
+		candCarve = sideDescriptor(plan.cand, "candidate", plan)
+		wornCarve = sideDescriptor(plan.worn, "worn", plan)
+	end
+	local candWords = apiSideResolve(api and rawget(api, "candidate"))
+	local wornWords = apiSideResolve(api and rawget(api, "worn"))
+	local candStats, candProc, candUnknown =
+		parseSide(candLines, "candidate", candWords, candCarve)
+	local eqStats, eqProc, eqUnknown =
+		parseSide(wornLines, "worn", wornWords, wornCarve)
+	if plan ~= nil and plan.allowed and noSetFold ~= true
+		and type(plan.pricedTiers) == "table" then
+		for _, p in ipairs(plan.pricedTiers) do
+			local target = (p.direction == "gained") and candStats or eqStats
+			if type(target) == "table" and type(p.stats) == "table" then
+				for w, v in pairs(p.stats) do
+					if type(v) == "number" then
+						target[w] = (target[w] or 0) + v
+					end
+				end
+			end
+		end
+	end
+	return candStats, eqStats, plan, candProc, candUnknown, eqProc, eqUnknown
+end
+
+-- ── Phase 2B: the set-bonus disclosure record ───────────────────────────────
+-- One record for the priced crossing tiers of a pair (nil when none priced —
+-- a zero-delta pair, a named-not-priced-only crossing, or a refused plan, so
+-- every non-set and every zero-delta output is byte-identical).
+--
+--   setName    — the header's own spelling ("Rotmender's Raiment")
+--   direction  — "gained" | "lost" (uniform: a pair is candidate-only or
+--                worn-only, and both kinds of crossing move the same way)
+--   tier       — the HIGHEST priced crossing tier k (the tier the headline
+--                clause names; `tiers` carries every one of them)
+--   fromCount, toCount — the equipped-piece transition (1 -> 2, 2 -> 1 …)
+--   stats      — the signed delta, candidate's side: +10 = gained,
+--                -10 = lost. THIS is what the arithmetic tag prints.
+--   statText   — that delta in player words ("-10 Int")
+--   tiers      — array of { tier, line, stats, statText }, one per priced tier
+--   tipped     — set by Verdict.evaluate: did the ablation change the verdict?
+--   baseVerdict — the verdict without the delta (nil when the ablation failed)
+function Verdict.setBonusRecord(plan)
+	if type(plan) ~= "table" or plan.allowed ~= true then return nil end
+	local priced = plan.pricedTiers
+	if type(priced) ~= "table" or #priced == 0 then return nil end
+	local direction = priced[1].direction
+	if direction ~= "lost" and direction ~= "gained" then return nil end
+	local sign = (direction == "lost") and -1 or 1
+	local function textOf(stats)
+		local words = {}
+		for w in pairs(stats) do words[#words + 1] = w end
+		table.sort(words)
+		local bits = {}
+		for _, w in ipairs(words) do
+			bits[#bits + 1] = Verdict.numText(stats[w]) .. " " .. Verdict.statLabel(w)
+		end
+		return table.concat(bits, ", ")
+	end
+	local stats, tiers, topTier = {}, {}, nil
+	for _, p in ipairs(priced) do
+		local tierStats = {}
+		for w, v in pairs(p.stats or {}) do
+			if type(v) == "number" then
+				tierStats[w] = sign * v
+				stats[w] = (stats[w] or 0) + sign * v
+			end
+		end
+		tiers[#tiers + 1] = {
+			tier = p.k, line = p.line, stats = tierStats, statText = textOf(tierStats),
+		}
+		if topTier == nil or p.k > topTier then topTier = p.k end
+		-- A tier whose body priced to no number at all cannot be disclosed as a
+		-- priced delta; the record would claim a stat the tooltip never printed.
+		if next(tierStats) == nil then return nil end
+	end
+	if topTier == nil or next(stats) == nil then return nil end
+	return {
+		setName = plan.displayName or plan.name,
+		direction = direction,
+		tier = topTier,
+		fromCount = plan.pre,
+		toCount = plan.post,
+		stats = stats,
+		statText = textOf(stats),
+		tiers = tiers,
+	}
+end
+
+-- "(3)" for one priced tier, "(2), (3)" for several — the same list the tag
+-- and the clause name.
+local function setBonusTierText(record)
+	local out = {}
+	for _, t in ipairs(record.tiers or {}) do
+		out[#out + 1] = "(" .. tostring(t.tier) .. ")"
+	end
+	if #out == 0 then return "(" .. tostring(record.tier) .. ")" end
+	return table.concat(out, ", ")
+end
+
+-- The compact tag the detail arithmetic line carries whenever priced set stats
+-- are present: " (incl. -10 Int from (3) Set)". "" on every other pair, so a
+-- non-set or zero-delta tooltip is byte-identical. Accepts a plan OR a record.
+function Verdict.setBonusTag(recordOrPlan)
+	local record = recordOrPlan
+	if type(record) == "table" and type(record.pricedTiers) == "table" then
+		record = Verdict.setBonusRecord(record)
+	end
+	if type(record) ~= "table" or type(record.statText) ~= "string"
+		or record.statText == "" then
+		return ""
+	end
+	return " (incl. " .. record.statText .. " from "
+		.. setBonusTierText(record) .. " Set)"
+end
+
+-- The headline clause a tipped set bonus adds to the verdict reason:
+-- " — breaks (3) Rotmender's Raiment (-10 Int)" (the worn item loses a tier)
+-- " — completes (3) Violet Sorcerer's Vestments (+10 Int)" (the candidate
+-- activates one). "" unless the record is tipped.
+function Verdict.setBonusClause(record)
+	if type(record) ~= "table" or record.tipped ~= true then return "" end
+	local verb = (record.direction == "lost") and "breaks" or "completes"
+	return " — " .. verb .. " " .. setBonusTierText(record) .. " "
+		.. tostring(record.setName) .. " (" .. tostring(record.statText) .. ")"
+end
+
+-- True while the set-bonus ablation's "without the delta" re-run of evaluate is
+-- in flight: the re-run prices the pair's own lines only, and cannot recurse.
+local setBonusAblating = false
+
 -- Compare two sides along an ordered list of stat names.
 --   "wins"     — the candidate is strictly better at the first differing stat
 --   "loses"    — the candidate is strictly worse  at the first differing stat
@@ -4156,6 +4436,67 @@ local WEIGHT_WORD = {
 local WEIGHT_KEY_FOR_WORD = {}
 for key, word in pairs(WEIGHT_WORD) do WEIGHT_KEY_FOR_WORD[word] = key end
 WEIGHT_KEY_FOR_WORD.SpellDamage = "SPOW"
+
+-- ── Phase 2B: pricing ONE set-bonus tier line ───────────────────────────────
+-- The tier line is "(k) Set: <body>" (or a bare "Set: <body>"). <body> is the
+-- tooltip's own sentence, lower-cased, without the tier prefix.
+--
+-- WHY THE RETRY: several stat grammars anchor on "^equip:" while a set bonus
+-- prints its body without the prefix ("+10 Intellect", "Increases healing done
+-- by up to 30."), so a body that reads as nothing on its own is re-read once as
+-- "Equip: <body>". The retry is deliberately narrow — only when the body has
+-- no equip:/use:/set: prefix of its own, so a proc or activated sentence is
+-- never re-framed into something it is not.
+--
+-- Returns { kind = "priced"|"named"|"effect", line, body, stats, word }:
+--   priced — the body reads as a KNOWN stat word that WEIGHT_KEY_FOR_WORD can
+--            key (so some table prices it); `stats` is the word->number map
+--            the read produced, `also` halves included.
+--   named  — the body names something the engine recognises and cannot price:
+--            a KNOWN word with no weight key (a resistance, a profession,
+--            Haste, Expertise …) or parseLine_'s "named" sentence kind.
+--   effect — a proc token ("Equip:X"), an activated sentence, structural
+--            chrome or an unplaceable body: nothing priceable was named.
+priceSetTier = function(line)
+	-- The body keeps the tooltip's own casing: parseLine_ returns the stat
+	-- word as the line spelled it ("Intellect"), and KNOWN is case-sensitive.
+	local plain = deColour_(line or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	local low = plain:lower()
+	local bodyStart = low:match("^%(%s*%d+%s*%)%s*set%s*:%s*()")
+	if bodyStart == nil then bodyStart = low:match("^set%s*:%s*()") end
+	local tierBody = (bodyStart ~= nil) and plain:sub(bodyStart) or ""
+	tierBody = tierBody:gsub("%s+$", "")
+	if tierBody == "" then return { kind = "effect", line = line, body = tierBody } end
+	local function attempt(text)
+		local num, word, kind, also = parseLine_(text)
+		if type(num) == "number" and type(word) == "string" and KNOWN[word] then
+			local stats = { [word] = num }
+			if type(also) == "table" then
+				for w, v in pairs(also) do
+					if KNOWN[w] and type(v) == "number" then stats[w] = v end
+				end
+			end
+			return "stat", word, stats
+		end
+		if word == "Unknown" and kind == "named" then return "named" end
+		return nil
+	end
+	local outcome, word, stats = attempt(tierBody)
+	if outcome == nil
+		and not tierBody:match("^equip%s*:")
+		and not tierBody:match("^use%s*:")
+		and not tierBody:match("^set%s*:") then
+		outcome, word, stats = attempt("Equip: " .. tierBody)
+	end
+	if outcome == "stat" then
+		local kind = (WEIGHT_KEY_FOR_WORD[word] ~= nil) and "priced" or "named"
+		return { kind = kind, line = line, body = tierBody, stats = stats, word = word }
+	end
+	if outcome == "named" then
+		return { kind = "named", line = line, body = tierBody }
+	end
+	return { kind = "effect", line = line, body = tierBody }
+end
 
 -- ── THE PROOF'S PRICED TERMS (card t_da23ec75) ──────────────────────────────
 --
@@ -12094,7 +12435,7 @@ Verdict.LEGACY_DOMINANCE_DECIDES = false
 -- unmapped = <sorted array of keys|nil> }. Both resolve the same way, so a
 -- caller that prints the read (Verdict.statTable) and the verdict (evaluate)
 -- never diverge on it. A non-table side is "no data", exactly like a nil side.
-local function apiSideResolve(side)
+apiSideResolve = function(side)
 	if type(side) ~= "table" then return nil, nil end
 	local words = rawget(side, "words")
 	if type(words) == "table" then
@@ -12681,8 +13022,8 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 	-- these labels the worn fold is unreachable dead code — the defect
 	-- this card exists for.
 	local api = type(apiBySide) == "table" and apiBySide or nil
-	local candWords, candUnmapped = apiSideResolve(api and rawget(api, "candidate"))
-	local wornWords, wornUnmapped = apiSideResolve(api and rawget(api, "worn"))
+	local _, candUnmapped = apiSideResolve(api and rawget(api, "candidate"))
+	local _, wornUnmapped = apiSideResolve(api and rawget(api, "worn"))
 	-- The scoped AC-C partition (see scopedUnmapped): a priced key
 	-- refuses at gates 5a/8a below; an unpriced key is disclosed on the
 	-- judged answer through withIgnored. The profile is the one in
@@ -12690,23 +13031,43 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 	-- prices by.
 	local pricedCandKey, pricedWornKey, ignoredSuffix, ignoredLabels =
 		scopedUnmapped(candUnmapped, wornUnmapped, Verdict.profileFor(spec_))
+	-- Phase 2B: the pair's plan, assigned below once pairStatTables has run.
+	-- withIgnored reads it as an upvalue so EVERY judged return path attaches
+	-- the set-bonus disclosure and the tipped clause, not just the tail.
+	local setPlan = nil
 	local function withIgnored(v, r, d)
 		if ignoredSuffix ~= "" and v ~= "UNKNOWN" then
 			r = tostring(r or "") .. ignoredSuffix
 			if type(d) == "table" then d.unverifiedIgnored = ignoredLabels end
 		end
+		if setPlan ~= nil and not setBonusAblating
+			and v ~= "UNKNOWN" and v ~= "BLOCKED" then
+			local record = Verdict.setBonusRecord(setPlan)
+			if record ~= nil then
+				-- Tipped check: the same ablation shape poolFloorAttribution
+				-- uses — the verdict WITH the delta against the verdict
+				-- WITHOUT it (pairStatTables' noSetFold arm). One extra
+				-- evaluate, only when a priced tier actually crossed; the
+				-- guard above keeps the re-run from recursing.
+				local baseVerdict = nil
+				setBonusAblating = true
+				local ok, bv = pcall(Verdict.evaluate, candidate, equipped, spec,
+					apiBySide, slotWord, totals)
+				setBonusAblating = false
+				if ok then baseVerdict = bv end
+				record.tipped = (baseVerdict ~= nil and baseVerdict ~= v)
+				record.baseVerdict = baseVerdict
+				if type(d) ~= "table" then d = {} end
+				d.setBonus = record
+				local clause = Verdict.setBonusClause(record)
+				if clause ~= "" then r = tostring(r or "") .. clause end
+			end
+		end
 		return v, r, d
 	end
-	local plan = Verdict.setBlockPlan(candLines, eqLines)
-	local candCarve, wornCarve = nil, nil
-	if plan ~= nil and plan.allowed then
-		candCarve = sideDescriptor(plan.cand, "candidate")
-		wornCarve = sideDescriptor(plan.worn, "worn")
-	end
-	local candStats, candProc, candUnknown =
-		parseSide(candLines, "candidate", candWords, candCarve)
-	local eqStats,   eqProc,   eqUnknown   =
-		parseSide(eqLines,   "worn",      wornWords, wornCarve)
+	local candStats, eqStats, plan, candProc, candUnknown, eqProc, eqUnknown =
+		Verdict.pairStatTables(candLines, eqLines, apiBySide, setBonusAblating)
+	setPlan = plan
 
 	-- Gate (1) — nothing on either side to compare.
 	if not isReadable(candLines) and not isReadable(eqLines) then
@@ -12774,6 +13135,22 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 		end
 		return "UNKNOWN", "eligibility unconfirmed (fail-closed): " .. detail
 		.. " — the client did not affirmatively confirm this character can use this item"
+	end
+
+	-- Gate (4) — a set-bonus tier this swap CROSSES that cannot be priced
+	--     (Phase 2B, the owner-ruled Option A). setBlockPlan prices every
+	--     crossing tier; a proc / activated sentence / unplaceable body is
+	--     the "effect" bucket and fails the pair closed HERE, naming the
+	--     exact crossing tier line (not the header, and not whichever line
+	--     happened to sit first in the tooltip). A priced tier is folded into
+	--     the side it lands on and a named-not-priced one is disclosed in the
+	--     partial-read note — neither reaches this gate. Placement is gate
+	--     3's own: after eligibility, before the suppression gates, so it is
+	--     the same answer in both slot states.
+	if plan ~= nil and plan.blockingTier ~= nil then
+		local bt = plan.blockingTier
+		return cannotClassify(bt.side or "candidate", bt.line,
+			"a set bonus tier this addon cannot price")
 	end
 
 	-- Gate (5a) — the client's own stat read for the CANDIDATE returns a key
@@ -16406,8 +16783,8 @@ function Verdict.ignoredLines(candLines, wornLines, apiBySide)
 	local plan = Verdict.setBlockPlan(candLines, wornLines)
 	local candCarve, wornCarve = nil, nil
 	if plan ~= nil and plan.allowed then
-		candCarve = sideDescriptor(plan.cand, "candidate")
-		wornCarve = sideDescriptor(plan.worn, "worn")
+		candCarve = sideDescriptor(plan.cand, "candidate", plan)
+		wornCarve = sideDescriptor(plan.worn, "worn", plan)
 	end
 	local _, _, candIgnored =
 		Verdict.statTable(candLines, "candidate", api and api.candidate or nil, candCarve)

@@ -141,18 +141,25 @@ do
     and p.worn ~= nil and p.cand == nil,
     "B2. owner's live case: worn (1/5) vs non-set candidate allowed, 1 -> 0")
   p = plan(ARUGAL, withHeader(SASH, "Rotmender's Raiment (2/5)", "(1/5)"))
-  check(p ~= nil and p.allowed == false and #p.crossingTiers == 1 and p.crossingTiers[1] == 2,
-    "B3. worn (2/5) vs non-set refuses, crossing tier (2) (Phase 2B)")
+  check(p ~= nil and p.allowed == true and #p.crossingTiers == 1 and p.crossingTiers[1] == 2
+    and #p.pricedTiers == 1 and p.pricedTiers[1].k == 2
+    and p.pricedTiers[1].direction == "lost",
+    "B3. worn (2/5) vs non-set PRICES crossing tier (2) (Phase 2B; 2A refused it)")
   p = plan(ARUGAL, withHeader(SASH, "Rotmender's Raiment (3/5)", "(1/5)"))
-  check(p ~= nil and p.allowed == false and #p.crossingTiers == 1 and p.crossingTiers[1] == 3,
-    "B4. worn (3/5) vs non-set refuses, crossing tier (3) only")
+  check(p ~= nil and p.allowed == false and #p.crossingTiers == 1 and p.crossingTiers[1] == 3
+    and p.blockingTier ~= nil and p.blockingTier.k == 3
+    and tostring(p.blockingTier.line):find("Restores 30 mana", 1, true) ~= nil,
+    "B4. worn (3/5) crosses tier (3) — an effect — so it refuses naming that tier line")
   p = plan(withHeader(SANDALS, "Violet Sorcerer's Vestments (1/5)"), SLIPPERS)
-  check(p ~= nil and p.allowed == false and #p.crossingTiers == 1 and p.crossingTiers[1] == 2,
-    "B5. candidate (1/5) vs non-set refuses, crossing tier (2)")
+  check(p ~= nil and p.allowed == true and #p.crossingTiers == 1 and p.crossingTiers[1] == 2
+    and #p.pricedTiers == 0 and #p.namedTiers == 1 and p.namedTiers[1].k == 2,
+    "B5. candidate (1/5) crosses tier (2) — named-not-priced — and judges on stats (Phase 2B)")
   p = plan(withHeader(SANDALS, "Violet Sorcerer's Vestments (2/5)"), SLIPPERS)
-  check(p ~= nil and p.allowed == false and #p.crossingTiers == 2
-    and p.crossingTiers[1] == 2 and p.crossingTiers[2] == 3,
-    "B6. candidate (2/5) vs non-set refuses, crossing tiers (2),(3)")
+  check(p ~= nil and p.allowed == true and #p.crossingTiers == 2
+    and p.crossingTiers[1] == 2 and p.crossingTiers[2] == 3
+    and #p.pricedTiers == 1 and p.pricedTiers[1].k == 3
+    and #p.namedTiers == 1 and p.namedTiers[1].k == 2,
+    "B6. candidate (2/5) crosses tiers (2),(3): (2) named-not-priced, (3) priced")
   p = plan(withHeader(SANDALS, "Violet Sorcerer's Vestments (2/5)"), MANTLE_25)
   check(p ~= nil and p.allowed == true and #p.crossingTiers == 0 and p.pre == 2 and p.post == 2,
     "B7. same-set (2/5) vs (2/5): count unchanged, allowed")
@@ -198,10 +205,18 @@ do
   local bare = { "Rotmender's Sash", "Waist", "27 Armor", "+5 Intellect", "+3 Spirit" }
   local vb, rb = V.evaluate(ARUGAL, bare, SP, nil, "Waist")
   check(vb == v and rb == r, "D2. TEETH: the block-less worn twin lands on the same verdict")
-  local v2, r2 = V.evaluate(PLAIN_WAIST, withHeader(SASH, "Rotmender's Raiment (2/5)", "(1/5)"), SP, nil, "Waist")
-  check(v2 == "UNKNOWN" and type(r2) == "string"
-    and r2:find("cannot classify: Rotmender's Raiment (2/5)", 1, true) ~= nil,
-    "D3. worn (2/5) vs non-set still refuses naming the header")
+  -- SUPERSEDED (Phase 2B, Dec 25 2026): the worn (2/5) pair crosses tier (2)
+  -- ("+10 Intellect"), which PRICES — so it judges with the lost tier added
+  -- into the equipped side instead of refusing naming the header.
+  local v2, r2, d2 = V.evaluate(PLAIN_WAIST, withHeader(SASH, "Rotmender's Raiment (2/5)", "(1/5)"), SP, nil, "Waist")
+  check(v2 == "NOT_UPGRADE" and type(r2) == "string"
+    and r2:find("cannot classify", 1, true) == nil
+    and type(d2) == "table" and type(d2.setBonus) == "table"
+    and d2.setBonus.tier == 2 and d2.setBonus.direction == "lost"
+    and d2.setBonus.statText == "-10 Int"
+    and d2.setBonus.fromCount == 2 and d2.setBonus.toCount == 1,
+    "D3. worn (2/5) vs non-set prices the lost tier (2) instead of refusing (got "
+      .. tostring(v2) .. " | " .. tostring(r2) .. ")")
   local v3, r3 = V.evaluate(withHeader(SANDALS, "Violet Sorcerer's Vestments (2/5)"), MANTLE_25, SP, nil, "Feet")
   check(v3 ~= "UNKNOWN" and type(r3) == "string" and not r3:find("cannot classify", 1, true),
     "D4. same-set (2/5) swap judges (got " .. tostring(v3) .. " | " .. tostring(r3) .. ")")
