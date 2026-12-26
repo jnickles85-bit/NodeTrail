@@ -177,7 +177,9 @@ _G.C_SpellBook = {
   GetSpellBookItemInfo = function(slot)
     local sp = state.spellbook[slot]
     if not sp then return nil end
-    return { itemType = sp.future and 2 or 1, spellID = sp.id or slot, iconID = sp.icon or 135987, name = sp.name }
+    local info = { itemType = sp.future and 2 or 1, spellID = sp.id or slot, iconID = sp.icon or 135987, name = sp.name }
+    if sp.passive ~= nil then info.isPassive = sp.passive end
+    return info
   end,
   GetSpellBookItemName = function(slot)
     local sp = state.spellbook[slot]
@@ -646,6 +648,136 @@ do
     "N-06: all events are unregistered once deferred hide completes out of combat")
 
   C.SetSubEnabled("buffAlerts", false)
+end
+
+-- ═══ Passive spells (owner report 2026-12-26): Missing Buff Alerts offered a passive
+-- talent (Omen of Clarity) as a click-to-cast pill. Passives share the spellbook with the
+-- castable buffs, so the scan must exclude them; the DRUID_OMEN rule for a passive talent
+-- is gone too. A real, missing, castable buff still alerts. ═══
+do
+  state.inCombat = false
+  state.encounter = false
+  state.resting = false
+  state.inInstance = false
+  state.dead = false
+  state.taxi = false
+  state.inGroup = false
+  state.groupUnits = {}
+  state.auras = { player = {} }
+  C.SetSubEnabled("buffAlerts", true)
+
+  -- C-01: the Omen of Clarity case by name — a Resto druid whose spellbook carries the
+  -- passive talent. No alert, and only the two real castable buffs are still missing.
+  state.classTok = "DRUID"
+  state.spellbook = {
+    { id = 16864, name = "Omen of Clarity", icon = 136129, passive = true },
+    { id = 1126,  name = "Mark of the Wild", icon = 136074 },
+    { id = 467,   name = "Thorns", icon = 136104 },
+  }
+  BA.ScanSpellbook()
+  check(BA._knownSpells["Omen of Clarity"] == nil,
+    "C-01: Omen of Clarity is not a click-to-cast candidate")
+  check((BA._passiveSpells or {})["Omen of Clarity"] == true,
+    "C-01: Omen of Clarity is recorded as passive")
+  missing = BA.ComputeMissing()
+  byKey = {}
+  for _, m in ipairs(missing) do byKey[m.key] = m end
+  check(byKey["DRUID_OMEN"] == nil, "C-01: no DRUID_OMEN alert for a passive talent")
+  local omenAlert = nil
+  for _, m in ipairs(missing) do
+    if m.fullName == "Omen of Clarity" or m.castSpell == "Omen of Clarity" then omenAlert = m end
+  end
+  check(omenAlert == nil, "C-01: Omen of Clarity appears in no alert item at all")
+  check(byKey["DRUID_MARK"] ~= nil and byKey["DRUID_MARK"].castSpell == "Mark of the Wild",
+    "C-01: genuinely missing Mark of the Wild still alerts")
+  check(byKey["DRUID_THORNS"] ~= nil and byKey["DRUID_THORNS"].castSpell == "Thorns",
+    "C-01: genuinely missing Thorns still alerts")
+  check(#missing == 2, "C-01: exactly the two castable buffs are reported missing")
+
+  -- C-02: the filter is general — a passive carrying a rule's buff name (synthetic: a
+  -- passive 'Inner Fire') produces no alert, while a castable missing buff still does.
+  state.classTok = "PRIEST"
+  state.spellbook = {
+    { id = 588,   name = "Inner Fire", icon = 135926, passive = true },
+    { id = 1243,  name = "Power Word: Fortitude", icon = 135987 },
+  }
+  BA.ScanSpellbook()
+  missing = BA.ComputeMissing()
+  byKey = {}
+  for _, m in ipairs(missing) do byKey[m.key] = m end
+  check(byKey["PRIEST_INNER_FIRE"] == nil,
+    "C-02: a passive spell named like a buff rule produces no alert")
+  check(BA._knownSpells["Inner Fire"] == nil and (BA._passiveSpells or {})["Inner Fire"] == true,
+    "C-02: passive Inner Fire is recorded passive, not castable")
+  check(byKey["PRIEST_FORTITUDE"] ~= nil and byKey["PRIEST_FORTITUDE"].castSpell == "Power Word: Fortitude",
+    "C-02: the castable missing Fortitude still alerts")
+
+  -- C-03: struct without isPassive -> the classic-era global IsPassiveSpell(slot, "spell")
+  -- is the fallback, and it excludes the passive there too.
+  local origIsPassiveSpell = _G.IsPassiveSpell
+  local origCsbItemInfo = _G.C_SpellBook.GetSpellBookItemInfo
+  _G.IsPassiveSpell = function(slot, bookType)
+    if bookType ~= "spell" then return false end
+    local sp = state.spellbook[slot]
+    return sp ~= nil and sp.passive == true
+  end
+  _G.C_SpellBook.GetSpellBookItemInfo = function(slot)
+    local sp = state.spellbook[slot]
+    if not sp then return nil end
+    return { itemType = sp.future and 2 or 1, spellID = sp.id or slot, iconID = sp.icon or 135987, name = sp.name }
+  end
+  state.classTok = "DRUID"
+  state.spellbook = {
+    { id = 16864, name = "Omen of Clarity", icon = 136129, passive = true },
+    { id = 467,   name = "Thorns", icon = 136104 },
+  }
+  BA.ScanSpellbook()
+  missing = BA.ComputeMissing()
+  byKey = {}
+  for _, m in ipairs(missing) do byKey[m.key] = m end
+  check(BA._knownSpells["Omen of Clarity"] == nil and (BA._passiveSpells or {})["Omen of Clarity"] == true,
+    "C-03: IsPassiveSpell(slot, \"spell\") fallback excludes a passive when the struct omits isPassive")
+  check(byKey["DRUID_THORNS"] ~= nil, "C-03: the castable buff still alerts under the fallback")
+  _G.IsPassiveSpell = origIsPassiveSpell
+  _G.C_SpellBook.GetSpellBookItemInfo = origCsbItemInfo
+
+  -- C-04: legacy spellbook path (no C_SpellBook) honours IsPassiveSpell too.
+  local origCSpellBook = _G.C_SpellBook
+  _G.C_SpellBook = nil
+  _G.IsPassiveSpell = function(slot, bookType)
+    if bookType ~= "spell" then return false end
+    local sp = state.spellbook[slot]
+    return sp ~= nil and sp.passive == true
+  end
+  _G.GetNumSpellTabs = function() return 1 end
+  _G.GetSpellTabInfo = function() return "Druid", 1, 0, #state.spellbook, 0, nil end
+  _G.GetSpellBookItemInfo = function(slot, bookType)
+    if bookType ~= "spell" then return nil end
+    local sp = state.spellbook[slot]
+    if not sp then return nil end
+    return "SPELL", sp.id or slot
+  end
+  _G.GetSpellBookItemName = function(slot, bookType)
+    if bookType ~= "spell" then return nil end
+    local sp = state.spellbook[slot]
+    return sp and sp.name or nil
+  end
+  _G.GetSpellBookItemTexture = function(slot, bookType)
+    if bookType ~= "spell" then return nil end
+    local sp = state.spellbook[slot]
+    return sp and (sp.icon or 135987) or nil
+  end
+  BA.ScanSpellbook()
+  check(BA._knownSpells["Omen of Clarity"] == nil and (BA._passiveSpells or {})["Omen of Clarity"] == true,
+    "C-04: legacy spellbook path excludes the passive via IsPassiveSpell")
+  check(BA._knownSpells["Thorns"] == true, "C-04: legacy spellbook path keeps the castable buff")
+  _G.C_SpellBook = origCSpellBook
+  _G.IsPassiveSpell = origIsPassiveSpell
+  _G.GetNumSpellTabs = nil
+  _G.GetSpellTabInfo = nil
+  _G.GetSpellBookItemInfo = nil
+  _G.GetSpellBookItemName = nil
+  _G.GetSpellBookItemTexture = nil
 end
 
 if fails > 0 then
