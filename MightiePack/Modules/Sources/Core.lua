@@ -251,6 +251,10 @@ function SRC.Item(itemID)
       if not safeIsSecret(r[5]) and type(r[5]) == "string" and r[5] ~= "" then
         facts.equipLoc = r[5]
       end
+      if facts.icon == nil and not safeIsSecret(r[6])
+        and ((safeNum(r[6]) ~= nil and r[6] > 0) or (type(r[6]) == "string" and r[6] ~= "")) then
+        facts.icon = r[6]
+      end
       local c7, c8 = safeNum(r[7]), safeNum(r[8])
       if c7 ~= nil then facts.classID = c7 end
       if c8 ~= nil then facts.subclassID = c8 end
@@ -277,6 +281,10 @@ function SRC.Item(itemID)
       if facts.reqLevel == nil and rl ~= nil then facts.reqLevel = rl end
       if facts.equipLoc == nil and not safeIsSecret(r[10])
         and type(r[10]) == "string" and r[10] ~= "" then facts.equipLoc = r[10] end
+      if facts.icon == nil and not safeIsSecret(r[11])
+        and ((safeNum(r[11]) ~= nil and r[11] > 0) or (type(r[11]) == "string" and r[11] ~= "")) then
+        facts.icon = r[11]
+      end
       -- sellPrice is the client's own vendor value. It is NOT a vendor location
       -- and is never reported as one.
       local sp = safeNum(r[12])
@@ -364,12 +372,14 @@ function SRC.Record(itemID, name, sourceKind, zone)
       s.observed.dropped = s.observed.dropped + 1
     end
     byKey[key] = { kind = kind, name = name, zone = zone, n = 1, first = t, last = t }
+    if type(pkg.Planner) == "table" then pkg.Planner._dirty = true end
     return true
   end
 
   rec.n = (type(rec.n) == "number" and rec.n or 0) + 1
   rec.last = t
   if not rec.first then rec.first = t end
+  if type(pkg.Planner) == "table" then pkg.Planner._dirty = true end
   return true
 end
 
@@ -721,6 +731,213 @@ function SRC.All(itemID)
   end)
   return out
 end
+
+-- ── Reverse slot query (Upgrade Planner Phase 4) ──────────────────────────
+local COMBAT_EQUIP_LOCS = {
+  INVTYPE_HEAD           = true,
+  INVTYPE_NECK           = true,
+  INVTYPE_SHOULDER       = true,
+  INVTYPE_CLOAK          = true,
+  INVTYPE_CHEST          = true,
+  INVTYPE_ROBE           = true,
+  INVTYPE_WRIST          = true,
+  INVTYPE_HAND           = true,
+  INVTYPE_WAIST          = true,
+  INVTYPE_LEGS           = true,
+  INVTYPE_FEET           = true,
+  INVTYPE_FINGER         = true,
+  INVTYPE_TRINKET        = true,
+  INVTYPE_WEAPON         = true,
+  INVTYPE_2HWEAPON       = true,
+  INVTYPE_WEAPONMAINHAND = true,
+  INVTYPE_SHIELD         = true,
+  INVTYPE_HOLDABLE       = true,
+  INVTYPE_WEAPONOFFHAND  = true,
+  INVTYPE_RANGED         = true,
+  INVTYPE_RANGEDRIGHT    = true,
+  INVTYPE_THROWN         = true,
+  INVTYPE_RELIC          = true,
+}
+
+local function isCombatEquipLoc(loc)
+  if safeIsSecret(loc) or type(loc) ~= "string" or loc == "" then return false end
+  local au = pkg.AuctionUpgrades
+  if type(au) == "table" and type(au.IsCombatEquipLoc) == "function" then
+    local ok, res = pcall(au.IsCombatEquipLoc, loc)
+    if ok then return res == true end
+  end
+  return COMBAT_EQUIP_LOCS[loc] == true
+end
+
+local function nonEmptyStr(v)
+  if safeIsSecret(v) or type(v) ~= "string" then return nil end
+  if v:match("^%s*$") then return nil end
+  return v
+end
+
+--- Reverse slot query returning truth-grounded drop candidates from:
+---   1. Observed loot (`MightiePackDB.sources.seen`, named records only)
+---   2. Validated drop rows (`pkg.SourceData.rows` via `SD.Validate`)
+--- Never fabricates Classic tables and fails closed in combat.
+function SRC.CandidateItemsForSlot(equipLoc, playerLevel)
+  if inCombat() then return {} end
+
+  local targetLoc = nil
+  if equipLoc ~= nil then
+    targetLoc = nonEmptyStr(equipLoc)
+    if not targetLoc or not isCombatEquipLoc(targetLoc) then
+      return {}
+    end
+  end
+
+  local maxLevel = nil
+  if playerLevel ~= nil then
+    local lvl = safePosID(playerLevel)
+    if lvl then maxLevel = math.floor(lvl) end
+  end
+
+  local byItem = {}
+  local function addSource(id, entry)
+    local list = byItem[id]
+    if not list then
+      list = {}
+      byItem[id] = list
+    end
+    list[#list + 1] = entry
+  end
+
+  local s = store()
+  if s and type(s.seen) == "table" then
+    for rawID, byKey in pairs(s.seen) do
+      local id = safePosID(rawID)
+      if id and type(byKey) == "table" and not safeIsSecret(byKey) then
+        id = math.floor(id)
+        for _, rec in pairs(byKey) do
+          if type(rec) == "table" and not safeIsSecret(rec) then
+            local srcName = nonEmptyStr(rec.name)
+            if srcName then
+              local rawKind = nonEmptyStr(rec.kind)
+              local kind = rawKind or "drop"
+              local place = nonEmptyStr(rec.zone)
+              local rawCount = safePosID(rec.n)
+              local count = rawCount and math.floor(rawCount) or 1
+              local basis = place
+                and ("observed: looted %dx from %s (%s)"):format(count, srcName, place)
+                or ("observed: looted %dx from %s"):format(count, srcName)
+              addSource(id, {
+                kind       = kind,
+                sourceName = srcName,
+                place      = place,
+                chance     = nil,
+                count      = count,
+                last       = safeNum(rec.last) or 0,
+                basis      = basis,
+                origin     = "observed",
+              })
+            end
+          end
+        end
+      end
+    end
+  end
+
+  local SD = pkg.SourceData
+  if type(SD) == "table" and type(SD.rows) == "table" and type(SD.Validate) == "function" then
+    for rawID, rows in pairs(SD.rows) do
+      local idKey = safePosID(rawID)
+      if idKey and type(rows) == "table" and not safeIsSecret(rows) then
+        for _, row in ipairs(rows) do
+          if type(row) == "table" and not safeIsSecret(row)
+            and not safeIsSecret(row.kind) and not safeIsSecret(row.basis)
+            and not safeIsSecret(row.itemID) and not safeIsSecret(row.name)
+            and not safeIsSecret(row.chance) then
+            local okV, valid = pcall(SD.Validate, row)
+            if okV and valid == true and row.kind == "drop" then
+              local rowID = safePosID(row.itemID)
+              if rowID then
+                rowID = math.floor(rowID)
+                local srcName = nonEmptyStr(row.name)
+                local place = nonEmptyStr(row.place) or nonEmptyStr(row.zone)
+                local chance = safeNum(row.chance)
+                addSource(rowID, {
+                  kind       = "drop",
+                  sourceName = srcName,
+                  place      = place,
+                  chance     = chance,
+                  count      = nil,
+                  last       = 0,
+                  basis      = row.basis,
+                  origin     = "cited",
+                })
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+
+  local itemIDs = {}
+  for id in pairs(byItem) do
+    itemIDs[#itemIDs + 1] = id
+  end
+  table.sort(itemIDs)
+
+  local out = {}
+  for _, id in ipairs(itemIDs) do
+    local facts = SRC.Item(id)
+    local link = facts and nonEmptyStr(facts.link) or nil
+    local loc = facts and nonEmptyStr(facts.equipLoc) or nil
+    local minLvl = facts and safeNum(facts.reqLevel) or nil
+    local slotOk = loc ~= nil and isCombatEquipLoc(loc) and (targetLoc == nil or loc == targetLoc)
+    local levelOk = not (maxLevel ~= nil and minLvl ~= nil and minLvl > 0 and minLvl > maxLevel)
+    if link and slotOk and levelOk then
+      local sourceList = byItem[id]
+      table.sort(sourceList, function(a, b)
+        if a.origin ~= b.origin then
+          return a.origin == "observed"
+        end
+        local ca = a.count or 0
+        local cb = b.count or 0
+        if ca ~= cb then return ca > cb end
+        local la = a.last or 0
+        local lb = b.last or 0
+        if la ~= lb then return la > lb end
+        local cha = a.chance or -1
+        local chb = b.chance or -1
+        if cha ~= chb then return cha > chb end
+        if (a.sourceName or "") ~= (b.sourceName or "") then
+          return (a.sourceName or "") < (b.sourceName or "")
+        end
+        return (a.basis or "") < (b.basis or "")
+      end)
+      local best = sourceList[1]
+      local linkName = link:match("%[(.-)%]")
+      local itemName = (facts and nonEmptyStr(facts.name))
+        or (type(linkName) == "string" and linkName ~= "" and linkName)
+        or ("Item #" .. tostring(id))
+      out[#out + 1] = {
+        itemID     = id,
+        link       = link,
+        name       = itemName,
+        icon       = facts and facts.icon or nil,
+        equipLoc   = loc,
+        minLevel   = minLvl,
+        sourceName = best.sourceName,
+        place      = best.place,
+        chance     = best.chance,
+        count      = best.count,
+        basis      = best.basis,
+        origin     = best.origin,
+        sources    = sourceList,
+      }
+    end
+  end
+
+  return out
+end
+
+SRC.ForSlot = SRC.CandidateItemsForSlot
 
 -- ── Plain words ────────────────────────────────────────────────────────────
 --- One line, in the words a player uses. Never states a chance it was not given.

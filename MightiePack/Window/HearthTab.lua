@@ -152,6 +152,11 @@ local function showPlannerRowTooltip(owner, row)
       local sr, sg, sb = T.R("success")
       call(gt, "AddLine", gain, sr, sg, sb)
     end
+    local detail = safeStr(row.detail)
+    if detail then
+      local mr, mg, mb = T.R("textMuted")
+      call(gt, "AddLine", detail, mr, mg, mb, true)
+    end
     local badge = safeStr(row.milestoneBadge) or safeStr(row.badge)
     if badge then
       local ar, ag, ab = T.R("accent")
