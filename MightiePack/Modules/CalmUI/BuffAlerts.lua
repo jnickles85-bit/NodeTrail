@@ -32,7 +32,6 @@ local SHORT_LABELS = {
   ["Mage Armor"]            = "Mage Armor",
   ["Mark of the Wild"]      = "Mark",
   ["Thorns"]                = "Thorns",
-  ["Omen of Clarity"]       = "Omen",
   ["Righteous Fury"]        = "Right. Fury",
   ["Devotion Aura"]         = "Devo Aura",
   ["Retribution Aura"]      = "Ret Aura",
@@ -128,12 +127,6 @@ local CLASS_RULES = {
       kind = "self",
       spells = { "Thorns" },
       satisfiedBy = makeSet({ "Thorns" }),
-    },
-    {
-      key = "DRUID_OMEN",
-      kind = "self",
-      spells = { "Omen of Clarity" },
-      satisfiedBy = makeSet({ "Omen of Clarity" }),
     },
   },
   PALADIN = {
@@ -262,6 +255,7 @@ local POISON_PREFIXES = {
 
 BA._knownSpells = {}
 BA._knownIcons = {}
+BA._passiveSpells = {}
 BA._enabled = false
 BA._pending = false
 BA._pendingHide = false
@@ -375,9 +369,31 @@ local function resolveSpellNameAndIcon(spellID)
   return nil, nil
 end
 
+-- Passive spells (talents like Omen of Clarity) sit in the spellbook next to the castable
+-- ones, but a passive can never be satisfied by a click — it must never become an alert
+-- candidate. 16001 answers on the item struct this file already reads:
+-- C_SpellBook.GetSpellBookItemInfo(slot, bank).isPassive (the same field shipped addons
+-- read on this client — Mastercraft Fishing.lua, Zygor Skills-RankUpgrade.lua). The
+-- classic-era global IsPassiveSpell(slot, "spell") is the fallback for the legacy
+-- spellbook path (or a client that omits the field). If neither answers, the item counts
+-- as castable — the pre-existing behaviour, never a silently hidden real buff.
+local function spellItemIsPassive(info, slot)
+  if type(info) == "table" then
+    local flag = info.isPassive
+    if flag ~= nil and not isSecret(flag) then return flag == true end
+  end
+  local fn = rawget(_G, "IsPassiveSpell")
+  if type(fn) == "function" then
+    local ok, res = pcall(fn, slot, "spell")
+    if ok and not isSecret(res) then return res == true end
+  end
+  return false
+end
+
 function BA.ScanSpellbook()
   local known = {}
   local icons = {}
+  local passive = {}
 
   local csb = rawget(_G, "C_SpellBook")
   local enumTbl = rawget(_G, "Enum")
@@ -417,8 +433,12 @@ function BA.ScanSpellbook()
                   if not icon then icon = ri end
                 end
                 if type(name) == "string" and name ~= "" then
-                  known[name] = true
-                  if icon and not icons[name] then icons[name] = icon end
+                  if spellItemIsPassive(info, slot) then
+                    passive[name] = true
+                  else
+                    known[name] = true
+                    if icon and not icons[name] then icons[name] = icon end
+                  end
                 end
               end
             end
@@ -445,10 +465,14 @@ function BA.ScanSpellbook()
               if okB and bookType == "SPELL" then
                 local okNm, nm = pcall(itemNameFn, slot, "spell")
                 if okNm and type(nm) == "string" and nm ~= "" then
-                  known[nm] = true
-                  if type(itemTexFn) == "function" and not icons[nm] then
-                    local okIc, ic = pcall(itemTexFn, slot, "spell")
-                    if okIc and ic then icons[nm] = ic end
+                  if spellItemIsPassive(nil, slot) then
+                    passive[nm] = true
+                  else
+                    known[nm] = true
+                    if type(itemTexFn) == "function" and not icons[nm] then
+                      local okIc, ic = pcall(itemTexFn, slot, "spell")
+                      if okIc and ic then icons[nm] = ic end
+                    end
                   end
                 end
               end
@@ -461,6 +485,7 @@ function BA.ScanSpellbook()
 
   BA._knownSpells = known
   BA._knownIcons = icons
+  BA._passiveSpells = passive
   return known
 end
 
