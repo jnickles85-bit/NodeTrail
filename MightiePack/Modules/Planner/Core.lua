@@ -1750,6 +1750,28 @@ function PL.ExecuteAction(row)
       return W.SelectNav("forager")
     end
     return false
+  elseif action == "drop" then
+    if type(pkg.Print) == "function" then
+      local itemText = safeStr(row.link) or safeStr(row.name) or "Item"
+      local srcName = safeStr(row.sourceName) or "Observed source"
+      local place = safeStr(row.place)
+      local where = place and (" in " .. place) or ""
+      local prov
+      if safeStr(row.origin) == "observed" then
+        local cnt = num(row.observedCount) and math.floor(row.observedCount) or 1
+        prov = "observed " .. tostring(cnt) .. "x"
+      elseif num(row.chance) then
+        prov = ("%.0f%%"):format(row.chance * 100)
+      else
+        prov = "chance not stated"
+      end
+      local basis = safeStr(row.basis)
+      local basisSuffix = basis and (" [" .. basis .. "]") or ""
+      pkg.Print(("Drop lead: %s %s %s%s (%s)%s"):format(
+        itemText, DOT, srcName, where, prov, basisSuffix))
+      return true
+    end
+    return false
   elseif action == "radar" then
     if type(W) == "table" and type(W.SelectNav) == "function" then
       return W.SelectNav("radar")
