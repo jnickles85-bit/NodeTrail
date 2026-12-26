@@ -178,12 +178,18 @@ do
   check(vb == v and rb == r,
     "Phase 2A TEETH: the block-less worn twin lands on the same verdict "
       .. "(got " .. tostring(vb) .. " | " .. tostring(rb) .. ")")
-  -- A crossing tier still refuses: worn (2/5) against a non-set
-  -- candidate moves 2 -> 1, crossing tier (2).
-  local v2, r2 = V.evaluate(plainWaist, withHeader(SASH, "Rotmender's Raiment (2/5)"), SP, nil, "Waist")
-  check(v2 == "UNKNOWN" and type(r2) == "string"
-    and r2:find("cannot classify: Rotmender's Raiment (2/5)", 1, true) ~= nil,
-    "Phase 2A: a worn (2/5) piece still refuses a pair naming the header (got "
+  -- SUPERSEDED (Phase 2B, Dec 25 2026): a worn (2/5) piece moves 2 -> 1,
+  -- crossing tier (2) = "+10 Intellect". That tier PRICES, so the pair is
+  -- judged with the lost tier added into the equipped side — it no longer
+  -- refuses naming the header. The disclosure says which tier it priced.
+  local v2, r2, d2 = V.evaluate(plainWaist, withHeader(SASH, "Rotmender's Raiment (2/5)"), SP, nil, "Waist")
+  check(v2 == "NOT_UPGRADE" and type(r2) == "string"
+    and r2:find("cannot classify", 1, true) == nil
+    and type(d2) == "table" and type(d2.setBonus) == "table"
+    and d2.setBonus.tier == 2 and d2.setBonus.direction == "lost"
+    and d2.setBonus.statText == "-10 Int" and d2.setBonus.tipped == false
+    and type(d2.setBonus.baseVerdict) == "string",
+    "Phase 2B: a worn (2/5) piece prices the lost tier (2) and discloses it (got "
     .. tostring(v2) .. " | " .. tostring(r2) .. ")")
   local plainTrinket = { "Plain Charm", "Trinket", "+4 Spirit" }
   local v3, r3 = V.evaluate(plainTrinket, MURLOC, SP, nil, "Trinket")
