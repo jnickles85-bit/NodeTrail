@@ -434,6 +434,16 @@ function PA.decide(cand, eq, spec, totals, slotWord, weaponMeta)
   local Physical = physicalModel()
   local candT = type(cand) == "table" and cand or {}
   local eqT = type(eq) == "table" and eq or {}
+  -- Live Efficient Strikes rank for rogues (PlayerTraits, outside the pure
+  -- model). EnrichSpec returns a shallow copy and leaves the spec
+  -- untouched on any failure, so Physical's baked fallback applies and
+  -- reports source = "fallback". Non-rogues pass through unchanged.
+  local PTModels = type(pkg) == "table" and pkg.Models or nil
+  local PT = type(PTModels) == "table" and PTModels.PlayerTraits or nil
+  if type(PT) == "table" and type(PT.EnrichSpec) == "function" then
+    local okE, enriched = pcall(PT.EnrichSpec, spec)
+    if okE and type(enriched) == "table" then spec = enriched end
+  end
   local ctx = (type(spec) == "table" and type(spec.context) == "string")
     and spec.context or "leveling"
   if Physical ~= nil and type(Physical.CONTEXTS) == "table"
@@ -570,6 +580,7 @@ function PA.decide(cand, eq, spec, totals, slotWord, weaponMeta)
       byContext = j.byContext,
       flip = j.flip,
       marginBreakdown = j.breakdown,
+      instantStrike = j.instantStrike,
       stamp = Physical.STAMP,
     },
   }

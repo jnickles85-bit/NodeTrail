@@ -1293,9 +1293,12 @@ do
 
   -- W1-W5 through compareWeapon: Phase 1A modeled weapons (W1-W4) are judged
   -- by physicalAuthority; W5 (WeaponSkill) refuses and falls back to the ladder.
+  -- Re-baselined (SS cast-cadence divisor): the constant cast cadence shrinks the
+  -- instant channel, so W1 "Slow vs Old" reads physical DPS +20.8% (was +20.9%)
+  -- and the Phase 1B Ret 2H pin below reads +13.5% (was +13.7%); verdicts unchanged.
   local WANT = {
     { label = "W1 2H dps swap (Slow vs Old)",
-      hasAuth = true, v = "UPGRADE", r = "physical DPS +20.9%",
+      hasAuth = true, v = "UPGRADE", r = "physical DPS +20.8%",
       ctrlV = "UPGRADE", ctrlR = "decided by Weapon DPS [Arms]", ctrlArb = nil },
     { label = "W2 2H equal dps Str vs Crit",
       hasAuth = true, v = "UPGRADE", r = "physical DPS +3.6%",
@@ -1356,12 +1359,14 @@ do
     end
   end
   -- Phase 1B: Ret Paladin 2H vs 2H is judged by physicalAuthority; refused / cross-config remain off.
+  -- Re-pinned on the 94abbff rebase (ret spell component, b006c09): +13.5% (pre-rebase cadence
+  -- build) / +12.6% (main alone) -> +12.4% with both landed.
   do
     local w1 = WEAPON_FIXTURES[1]
     local retSpec = specFor("PALADIN", "ret", "dungeon", 49)
     local vr, rr, dr = V.compareWeapon(w1.cand, w1.eq, true, retSpec, true, nil, nil, base49())
     check(vr == "UPGRADE" and type(dr) == "table" and type(dr.physicalAuthority) == "table"
-        and dr.physicalFallback == nil and rr == "physical DPS +12.6%",
+        and dr.physicalFallback == nil and rr == "physical DPS +12.4%",
       "H. PALADIN ret 2H vs 2H judged by physicalAuthority -> UPGRADE (Phase 1B) (got " .. fmt(vr, rr) .. ")")
 
     local proc2H = { "Proc 2H", "Two-Hand Sword", "100 - 150 Damage  Speed 3.60", "(34.7 damage per second)",

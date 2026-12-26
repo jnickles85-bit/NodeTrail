@@ -29,6 +29,7 @@ Modules/Models/Healer.lua
 Modules/Models/HealerAuthority.lua
 Modules/Models/Physical.lua
 Modules/Models/PhysicalAuthority.lua
+Modules/Models/PlayerTraits.lua
 Modules/Models/SpiritCal.lua
 Modules/Models/StatFocus.lua
 Modules/Models/Tank.lua
