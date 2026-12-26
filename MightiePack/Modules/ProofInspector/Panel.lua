@@ -31,7 +31,8 @@ local ICON_SIZE = 36
 local DROP_H = 56
 local SWITCH_W = 136
 local CAL_BTN_W = 136
-local TILE_H = 52
+local TILE_H = 78
+local RULER_MIN_H = 100
 local BAR_ROW_H = 26
 local SECTION_H = 24
 local EMPTY_PROMPT = "Drop any item here, click Why? on a row, or use /mp why"
@@ -467,7 +468,7 @@ local function ensureRulerBlock(parent, contentW)
   local T = getTheme()
   local rf = T.NewFrame("Frame", nil, parent)
   if type(rf) ~= "table" then return nil end
-  call(rf, "SetSize", contentW, 86)
+  call(rf, "SetSize", contentW, RULER_MIN_H)
 
   local bar = T.Bar(rf, {
     width = RULER_W,
@@ -543,10 +544,11 @@ local function ensureContextTile(idx, parent, tileW)
 
   local verdictFS = T.Text(card, "small", "text", "")
   if type(verdictFS) == "table" then
-    call(verdictFS, "SetPoint", "LEFT", card, "LEFT", T.space.xs + 2, -2)
-    call(verdictFS, "SetPoint", "RIGHT", card, "RIGHT", -(T.space.xs + 2), -2)
+    local verdictY = T.space.xs + 18
+    call(verdictFS, "SetPoint", "TOPLEFT", card, "TOPLEFT", T.space.xs + 2, -verdictY)
+    call(verdictFS, "SetPoint", "TOPRIGHT", card, "TOPRIGHT", -(T.space.xs + 2), -verdictY)
     call(verdictFS, "SetJustifyH", "LEFT")
-    call(verdictFS, "SetWordWrap", false)
+    call(verdictFS, "SetWordWrap", true)
   end
 
   local flipFS = T.Text(card, "small", "warning", "Flips!")
@@ -719,11 +721,12 @@ local function ensureFrame()
       call(switchSlotBtn, "Hide")
     end
 
+    local initialTextW = PANEL_W - pad * 2 - ICON_SIZE - T.space.sm * 3
     itemNameFS = T.Text(dropSlot, "body", "text", "")
     if type(itemNameFS) == "table" then
       call(itemNameFS, "SetPoint", "TOPLEFT", itemIconBox or dropSlot,
-        itemIconBox and "TOPRIGHT" or "TOPLEFT", T.space.sm, -T.space.xs)
-      call(itemNameFS, "SetPoint", "RIGHT", dropSlot, "RIGHT", -T.space.sm, 0)
+        itemIconBox and "TOPRIGHT" or "TOPLEFT", T.space.sm, 0)
+      call(itemNameFS, "SetWidth", initialTextW)
       call(itemNameFS, "SetJustifyH", "LEFT")
       call(itemNameFS, "SetWordWrap", false)
       call(itemNameFS, "Hide")
@@ -733,7 +736,7 @@ local function ensureFrame()
     if type(wornFS) == "table" then
       call(wornFS, "SetPoint", "TOPLEFT", itemNameFS or dropSlot,
         itemNameFS and "BOTTOMLEFT" or "TOPLEFT", 0, -T.space.xs)
-      call(wornFS, "SetPoint", "RIGHT", dropSlot, "RIGHT", -T.space.sm, 0)
+      call(wornFS, "SetWidth", initialTextW)
       call(wornFS, "SetJustifyH", "LEFT")
       call(wornFS, "SetWordWrap", false)
       call(wornFS, "Hide")
@@ -834,6 +837,9 @@ local function ensureFrame()
   frame.headerBar = headerBar
   frame.closeBtn = closeBtn
   frame.dropSlot = dropSlot
+  frame.itemIconBox = itemIconBox
+  frame.itemNameFS = itemNameFS
+  frame.wornFS = wornFS
   frame.emptyPromptFS = emptyPromptFS
   frame.switchSlotBtn = switchSlotBtn
   frame.verdictStrip = verdictStrip
@@ -890,14 +896,15 @@ local function renderDropSlot(proof)
     end
   end
 
-  local rightAnchor = (hasSwitch and type(switchSlotBtn) == "table") and switchSlotBtn or dropSlot
-  local rightPoint = hasSwitch and "LEFT" or "RIGHT"
+  local pad = T.space.sm + T.space.xs
+  local textW = PANEL_W - pad * 2 - ICON_SIZE - T.space.sm * 3
+    - (hasSwitch and (SWITCH_W + T.space.sm) or 0)
 
   if type(itemNameFS) == "table" then
     call(itemNameFS, "ClearAllPoints")
     call(itemNameFS, "SetPoint", "TOPLEFT", itemIconBox or dropSlot,
-      itemIconBox and "TOPRIGHT" or "TOPLEFT", T.space.sm, -T.space.xs)
-    call(itemNameFS, "SetPoint", "RIGHT", rightAnchor, rightPoint, -T.space.sm, 0)
+      itemIconBox and "TOPRIGHT" or "TOPLEFT", T.space.sm, 0)
+    call(itemNameFS, "SetWidth", textW)
     local nameTxt = safeStr(item.name) and item.name
       or (safeStr(item.link) and item.link)
       or "Inspected Item"
@@ -915,7 +922,7 @@ local function renderDropSlot(proof)
     call(wornFS, "ClearAllPoints")
     call(wornFS, "SetPoint", "TOPLEFT", itemNameFS or dropSlot,
       itemNameFS and "BOTTOMLEFT" or "TOPLEFT", 0, -T.space.xs)
-    call(wornFS, "SetPoint", "RIGHT", rightAnchor, rightPoint, -T.space.sm, 0)
+    call(wornFS, "SetWidth", textW)
     local wornTxt
     if safeStr(worn.name) then
       wornTxt = "vs Worn: " .. worn.name
@@ -949,6 +956,9 @@ local function renderVerdictAndBanner(proof)
       call(verdictRule, "ClearAllPoints")
       call(verdictRule, "SetPoint", "TOPLEFT", frame, "TOPLEFT", pad, -150)
       call(verdictRule, "SetPoint", "TOPRIGHT", frame, "TOPRIGHT", -pad, -150)
+    end
+    if type(verdictStrip) == "table" then
+      call(verdictStrip, "SetHeight", 46)
     end
     if type(scrollFrame) == "table" then
       call(scrollFrame, "ClearAllPoints")
@@ -1002,6 +1012,9 @@ local function renderVerdictAndBanner(proof)
 
   local ruleY = showBanner and 178 or 150
   local bodyTop = ruleY + T.space.sm
+  if type(verdictStrip) == "table" then
+    call(verdictStrip, "SetHeight", showBanner and 68 or 46)
+  end
   if type(verdictRule) == "table" then
     call(verdictRule, "ClearAllPoints")
     call(verdictRule, "SetPoint", "TOPLEFT", frame, "TOPLEFT", pad, -ruleY)
@@ -1139,11 +1152,16 @@ local function renderBody(proof, bodyTop)
       end
 
       local cal = type(proof.calibration) == "table" and proof.calibration or nil
+      local calTextH = 0
       if type(rb.calFS) == "table" then
         local calMsg = (cal and safeStr(cal.text)) and cal.text or ""
         local showBtn = (cal ~= nil and cal.canOpenSettings == true)
         call(rb.calFS, "SetWidth", showBtn and (contentW - CAL_BTN_W - T.space.sm) or contentW)
         call(rb.calFS, "SetText", calMsg)
+        if type(rb.calFS.GetHeight) == "function" then
+          local okH, h = pcall(rb.calFS.GetHeight, rb.calFS)
+          if okH and safeNum(h) then calTextH = math.ceil(h) end
+        end
       end
       if type(rb.calBtn) == "table" then
         if cal and cal.canOpenSettings == true then
@@ -1153,8 +1171,11 @@ local function renderBody(proof, bodyTop)
         end
       end
 
+      local rulerTopToCal = RULER_H + T.space.lg + T.space.xs
+      local rulerH = math.max(RULER_MIN_H, rulerTopToCal + calTextH + T.space.sm)
+      call(rb.frame, "SetSize", contentW, rulerH)
       call(rb.frame, "Show")
-      y = y + 90
+      y = y + rulerH + T.space.xs
     end
 
     -- Section 3: WOULD CONTEXT CHANGE IT? (Context Strip)

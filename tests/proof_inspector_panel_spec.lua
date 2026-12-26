@@ -578,6 +578,135 @@ do
   IN_COMBAT = false
 end
 
+-- ── 9. Geometry checks (C.Drawn & C.Overlaps via wowclient.lua) ───────────
+do
+  local geomProof = {
+    mode = "MODEL",
+    verdict = "UPGRADE",
+    verdictWord = "Upgrade",
+    roleLabel = "Protection Paladin",
+    contextKey = "dungeon",
+    contextLabel = "Dungeon",
+    item = { link = "|Hitem:7777|h[Signet of Deep Geometry]|h", name = "Signet of Deep Geometry", icon = 133344, slotWord = "finger" },
+    worn = { link = "|Hitem:7776|h[Old Copper Band]|h", name = "Old Copper Band", icon = 133300 },
+    activeSlot = 11,
+    dualSlots = {
+      { slot = 11, label = "Ring 1" },
+      { slot = 12, label = "Ring 2" },
+    },
+    margin = 0.021,
+    band = 0.004,
+    gate = { kind = "asymmetric_a2", lossFloor = -0.004, gainFloor = 0.005 },
+    bars = {
+      { kind = "stat", word = "Stamina", label = "Stamina", deltaText = "+12 Stamina", margin = 0.015 },
+      { kind = "stat", word = "Intellect", label = "Intellect", deltaText = "+8 Intellect", margin = 0.006 },
+    },
+    calibration = {
+      status = "uncalibrated",
+      text = "Wide band: Agi->Dodge and Int->Crit scaling on this character are currently estimated from level curves. Open Calibration in Pack Settings to measure your true character ratios.",
+      canOpenSettings = true,
+    },
+    contextStrip = {
+      { key = "leveling", label = "Leveling", margin = -0.100, band = 0.004, verdictWord = "Not an upgrade", flipped = true },
+      { key = "dungeon",  label = "Dungeon",  margin = 0.021,  band = 0.004, verdictWord = "Upgrade",        flipped = false },
+      { key = "raid",     label = "Raid",     margin = 0.025,  band = 0.004, verdictWord = "Upgrade",        flipped = false },
+    },
+    historicalNote = "Re-inspected against current gear & spec (logged verdict was: Sidegrade)",
+  }
+
+  Panel.Show(geomProof)
+  local f = Panel.GetFrame()
+  local st = Panel._GetState()
+
+  -- Drop-slot FontStrings + icon + dual-slot switcher
+  local rDrop = C.Rect(f.dropSlot)
+  local rName = C.Rect(f.itemNameFS)
+  local rWorn = C.Rect(f.wornFS)
+  check(C.Drawn(f.itemNameFS) == true and rName.height > 0,
+    "geometry: itemNameFS is Drawn with positive height (got " .. tostring(rName.height) .. ")")
+  check(C.Drawn(f.wornFS) == true and rWorn.height > 0,
+    "geometry: wornFS is Drawn with positive height (got " .. tostring(rWorn.height) .. ")")
+  check(rName.bottom >= rDrop.bottom and rWorn.bottom >= rDrop.bottom,
+    "geometry: itemNameFS and wornFS stay inside dropSlot vertically")
+  check(not C.Overlaps(f.itemNameFS, f.wornFS), "geometry: itemNameFS and wornFS do not overlap")
+  check(not C.Overlaps(f.itemNameFS, f.itemIconBox), "geometry: itemNameFS does not overlap icon")
+  check(not C.Overlaps(f.wornFS, f.itemIconBox), "geometry: wornFS does not overlap icon")
+  check(not C.Overlaps(f.itemNameFS, f.switchSlotBtn), "geometry: itemNameFS does not overlap switchSlotBtn")
+  check(not C.Overlaps(f.wornFS, f.switchSlotBtn), "geometry: wornFS does not overlap switchSlotBtn")
+
+  -- Verdict & Banner strip
+  check(C.Drawn(f.verdictWordFS) == true, "geometry: verdictWordFS is Drawn")
+  check(C.Drawn(f.marginBandFS) == true, "geometry: marginBandFS is Drawn")
+  check(C.Drawn(f.contextRoleFS) == true, "geometry: contextRoleFS is Drawn")
+  check(C.Drawn(f.bannerText) == true, "geometry: bannerText is Drawn")
+  check(not C.Overlaps(f.verdictWordFS, f.contextRoleFS), "geometry: verdictWordFS and contextRoleFS do not overlap")
+  check(not C.Overlaps(f.contextRoleFS, f.bannerBox), "geometry: contextRoleFS and bannerBox do not overlap")
+
+  -- Waterfall bar rows
+  for idx, row in ipairs(st.bars) do
+    if row.frame and row.frame:IsShown() then
+      check(C.Drawn(row.labelFS) == true, "geometry: bar " .. idx .. " labelFS Drawn")
+      check(C.Drawn(row.deltaFS) == true, "geometry: bar " .. idx .. " deltaFS Drawn")
+      check(C.Drawn(row.pctFS) == true, "geometry: bar " .. idx .. " pctFS Drawn")
+      check(not C.Overlaps(row.labelFS, row.deltaFS), "geometry: bar " .. idx .. " labelFS/deltaFS no overlap")
+      check(not C.Overlaps(row.deltaFS, row.bar.cavity), "geometry: bar " .. idx .. " deltaFS/cavity no overlap")
+      check(not C.Overlaps(row.bar.cavity, row.pctFS), "geometry: bar " .. idx .. " cavity/pctFS no overlap")
+    end
+  end
+
+  -- Uncertainty Ruler (3-line calibration text + Open Calibration button)
+  local rb = st.ruler
+  local rRuler = C.Rect(rb.frame)
+  local rCal = C.Rect(rb.calFS)
+  check(C.Drawn(rb.frame) == true, "geometry: rulerBlock frame is Drawn")
+  check(C.Drawn(rb.summaryFS) == true, "geometry: ruler summaryFS is Drawn")
+  check(C.Drawn(rb.calFS) == true, "geometry: ruler 3-line calFS is Drawn")
+  check(C.Drawn(rb.calBtn) == true, "geometry: ruler calBtn is Drawn")
+  check(not C.Overlaps(rb.summaryFS, rb.calFS), "geometry: ruler summaryFS and calFS do not overlap")
+  check(not C.Overlaps(rb.calFS, rb.calBtn), "geometry: ruler calFS and calBtn do not overlap")
+  check(rCal.bottom >= rRuler.bottom,
+    "geometry: 3-line calFS fits inside rulerBlock.frame (calBottom=" .. tostring(rCal.bottom)
+      .. " >= rulerBottom=" .. tostring(rRuler.bottom) .. ")")
+  local ctxSection = st.sections[3]
+  check(ctxSection ~= nil and not C.Overlaps(rb.frame, ctxSection.frame),
+    "geometry: rulerBlock does not overlap Context Strip section header")
+
+  -- Context Strip tiles (including 2-line verdict + Flips! badge)
+  for idx = 1, 3 do
+    local tile = st.contextTiles[idx]
+    local rTile = C.Rect(tile.frame)
+    local rFlip = C.Rect(tile.flipFS)
+    check(C.Drawn(tile.frame) == true, "geometry: contextTile " .. idx .. " is Drawn")
+    check(C.Drawn(tile.labelFS) == true, "geometry: contextTile " .. idx .. " labelFS is Drawn")
+    check(C.Drawn(tile.verdictFS) == true, "geometry: contextTile " .. idx .. " verdictFS is Drawn")
+    check(not C.Overlaps(tile.labelFS, tile.verdictFS),
+      "geometry: contextTile " .. idx .. " labelFS/verdictFS do not overlap")
+    if idx == 1 then
+      check(C.Drawn(tile.flipFS) == true, "geometry: flipped tile flipFS is Drawn")
+      check(not C.Overlaps(tile.verdictFS, tile.flipFS),
+        "geometry: flipped tile verdictFS and flipFS do not overlap")
+      check(rFlip.bottom >= rTile.bottom,
+        "geometry: flipFS stays inside contextTile bounds")
+    end
+  end
+  check(not C.Overlaps(st.contextTiles[1].frame, st.contextTiles[2].frame),
+    "geometry: contextTile 1 and 2 do not overlap")
+  check(not C.Overlaps(st.contextTiles[2].frame, st.contextTiles[3].frame),
+    "geometry: contextTile 2 and 3 do not overlap")
+
+  -- Also check dropSlot without dual-slot switcher
+  geomProof.dualSlots = nil
+  Panel.Show(geomProof)
+  local rNameNoSwitch = C.Rect(f.itemNameFS)
+  local rWornNoSwitch = C.Rect(f.wornFS)
+  check(C.Drawn(f.itemNameFS) == true and rNameNoSwitch.height > 0,
+    "geometry: itemNameFS Drawn without switchSlotBtn")
+  check(C.Drawn(f.wornFS) == true and rWornNoSwitch.height > 0,
+    "geometry: wornFS Drawn without switchSlotBtn")
+  check(not C.Overlaps(f.itemNameFS, f.wornFS),
+    "geometry: itemNameFS and wornFS do not overlap without switchSlotBtn")
+end
+
 if failed == 0 then
   print(("proof_inspector_panel_spec: %d check(s), 0 failed"):format(checks))
   print("proof_inspector_panel_spec: ok")
