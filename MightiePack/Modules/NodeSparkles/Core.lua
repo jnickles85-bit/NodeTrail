@@ -280,11 +280,9 @@ local function ensureFrame()
   for i = 1, 16 do
     local okT, tex = pcall(f.CreateTexture, f, nil, "OVERLAY")
     if okT and type(tex) == "table" then
-      local set = false
       if type(tex.SetTexture) == "function" then
         local okS, res = pcall(tex.SetTexture, tex, NS.TEXTURE_ID)
-        set = okS and res ~= false
-        if not set then pcall(tex.SetTexture, tex, NS.TEXTURE_FALLBACK) end
+        if not okS or res == false then pcall(tex.SetTexture, tex, NS.TEXTURE_FALLBACK) end
       end
       if type(tex.SetBlendMode) == "function" then pcall(tex.SetBlendMode, tex, "ADD") end
       pcall(tex.Hide, tex)
