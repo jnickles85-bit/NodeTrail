@@ -489,7 +489,10 @@ end
 
 -- ── Weapon base-metric check ───────────────────────────────────────────────
 
-local function isBundleComparison(weaponMeta)
+local function isBundleComparison(weaponMeta, opts)
+  if type(opts) == "table" and (opts.isBundle == true or opts.crossConfig == true) then
+    return true
+  end
   if type(weaponMeta) ~= "table" then return false end
   if weaponMeta.isBundle == true or weaponMeta.crossConfig == true then return true end
   if weaponMeta.candConfig ~= nil and weaponMeta.wornConfig ~= nil
@@ -499,8 +502,8 @@ local function isBundleComparison(weaponMeta)
   return false
 end
 
-local function isSlowTopEndSpec(spec, slotWord, weaponMeta)
-  if type(spec) ~= "table" or isBundleComparison(weaponMeta) then return false end
+local function isSlowTopEndSpec(spec, slotWord, weaponMeta, opts)
+  if type(spec) ~= "table" or isBundleComparison(weaponMeta, opts) then return false end
   local slot = (type(slotWord) == "string") and slotWord:lower() or ""
   if OFFHAND_SLOTS[slot] then return false end
   if type(weaponMeta) == "table" and weaponMeta.isOffHand == true then return false end
@@ -552,7 +555,7 @@ local function evalWeaponMetric(opts, candStats, eqStats)
       { rung = "weapon_metric", status = "skipped", winner = nil, note = "no weapon DPS available" }
   end
 
-  if isSlowTopEndSpec(opts.spec, opts.slotWord, opts.weaponMeta) then
+  if isSlowTopEndSpec(opts.spec, opts.slotWord, opts.weaponMeta, opts) then
     local candMax = wnCand and wnCand.maxDamage or nil
     local wornMax = wnWorn and wnWorn.maxDamage or nil
     if num(candMax) and num(wornMax) then
@@ -567,7 +570,7 @@ local function evalWeaponMetric(opts, candStats, eqStats)
     end
   end
 
-  local note = isBundleComparison(opts.weaponMeta)
+  local note = isBundleComparison(opts.weaponMeta, opts)
     and "combined bundle DPS tied"
     or "Weapon DPS tied"
   return nil, nil, nil, nil,
@@ -805,6 +808,15 @@ local function evalTankStatWord(word, candStats, eqStats, spec)
     return nil, 0, "tied"
   end
 
+  if word == "SpellPower" then
+    local dSP = (numOr0(candStats.SpellPower) + numOr0(candStats.SpellDamage) + numOr0(candStats.HolyPower))
+      - (numOr0(eqStats.SpellPower) + numOr0(eqStats.SpellDamage) + numOr0(eqStats.HolyPower))
+    if ranksAsDifferent(dSP) then
+      return (dSP > 0) and "candidate" or "worn", dSP, "below"
+    end
+    return nil, 0, "tied"
+  end
+
   if word == "Defense" or word == "Hit" or word == "Expertise" then
     local tier = findProfileTierForWord(spec, word)
     if tier then
@@ -827,7 +839,7 @@ local function tankPostureStats(posture, spec)
   if posture == "threat-first" then
     local class = type(spec) == "table" and type(spec.class) == "string" and spec.class:upper() or nil
     if class == "PALADIN" then
-      return { "Hit", "Expertise", "SpellPower", "SpellDamage", "HolyPower" }
+      return { "Hit", "Expertise", "SpellPower" }
     end
     return { "Hit", "Expertise", "Strength", "Agility", "Crit", "AttackPower" }
   end

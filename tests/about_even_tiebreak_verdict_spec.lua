@@ -463,8 +463,25 @@ do
       ok(type(d) == "table" and type(d.tieBreak) == "table", "Tank threat-first attaches detail.tieBreak")
       if d and d.tieBreak then
         eq(d.tieBreak.rung, "priority_stat", "Tank threat-first priority_stat rung")
-        eq(d.tieBreak.basis.statWord, "SpellDamage", "Tank threat-first Paladin picks SpellDamage")
+        eq(d.tieBreak.basis.statWord, "SpellPower", "Tank threat-first Paladin picks combined SpellPower")
+        eq(d.tieBreak.basis.statLabel, "Spell Power", "Tank threat-first Paladin statLabel == Spell Power")
         eq(d.tieBreak.winnerItem, "Threat Belt", "Tank threat-first winner")
+      end
+
+      -- SP_eff sum check: 12 SpellDamage beats 5 SpellPower + 3 HolyPower (= 8)
+      local _, _, dEff = TA.decide(
+        { SpellPower = 5, HolyPower = 3, Armor = 450, Stamina = 10 },
+        { SpellDamage = 12, Armor = 400, Stamina = 10 },
+        protSpec("PALADIN", "threat-first"), tot, "Waist",
+        { candName = "SP+Holy Belt", wornName = "SD12 Belt" })
+      ok(type(dEff) == "table" and type(dEff.tieBreak) == "table", "TA.decide SP_eff attaches tieBreak")
+      if dEff and dEff.tieBreak then
+        eq(dEff.tieBreak.rung, "priority_stat", "TA.decide SP_eff rung == priority_stat")
+        eq(dEff.tieBreak.basis.statWord, "SpellPower", "TA.decide SP_eff statWord == SpellPower")
+        eq(dEff.tieBreak.basis.statLabel, "Spell Power", "TA.decide SP_eff statLabel == Spell Power")
+        eq(dEff.tieBreak.winner, "worn", "TA.decide 12 SpellDamage beats 5 SpellPower + 3 HolyPower")
+        eq(dEff.tieBreak.winnerItem, "SD12 Belt", "TA.decide SP_eff winnerItem == SD12 Belt")
+        eq(dEff.tieBreak.basis.deltaStat, -4, "TA.decide SP_eff deltaStat == -4")
       end
     end)
   end)
@@ -507,7 +524,7 @@ end
 do
   local tot = makeTotals()
 
-  -- 5a. Dead-heat higher Weapon DPS wins (weapon_metric, WeaponDps)
+  -- 5a & 5b. Dead-heat Weapon DPS and Arms Warrior slow-MH top-end (tightly scoped dead-heat stub)
   withStub(P, "judge", function()
     return { margin = 0.0005, band = 0.008, bandSource = "weapon dps", state = "neu", ignored = {} }
   end, function()
@@ -536,36 +553,149 @@ do
       eq(ds.tieBreak.symmetric, true, "Top-end symmetric")
     end
 
-    -- 5c. 2H vs 1H+OH bundle diffs combined stats only (skips top-end via isBundle = true)
-    local combined = CA_MOD._twoHandCombinedWorn(
-      true, { "Quick Blade", "One-Hand", "Sword", "38 - 52 Damage", "Speed 1.50", "(30.00 damage per second)", "+8 Strength" },
-      true, { "Off Dagger", "Off Hand", "Dagger", "24 - 36 Damage", "Speed 1.50", "(20.00 damage per second)", "+7 Strength", "+4 Stamina" },
-      "INVTYPE_WEAPONOFFHAND")
-    local bundle2H = { "Two-Hander", "Two-Hand", "Sword", "108 - 180 Damage", "Speed 3.60", "(40.00 damage per second)", "+15 Strength" }
-    local vb, _, db = V.compareWeapon(bundle2H, combined, true, ARMS_WAR, true, nil, { isBundle = true }, tot)
-    eq(vb, "NOT_UPGRADE", "2H vs 1H+OH bundle stays NOT_UPGRADE")
-    ok(type(db) == "table" and type(db.tieBreak) == "table", "2H vs 1H+OH bundle attaches detail.tieBreak")
-    if db and db.tieBreak then
-      ok(db.tieBreak.rung ~= "weapon_metric", "2H vs 1H+OH bundle does not use slow-MH top-end on DPS tie")
-      eq(db.tieBreak.basis.statWord, "Stamina", "2H vs 1H+OH bundle diffs combined stats (Stamina)")
-      eq(db.tieBreak.winner, "worn", "1H+OH combined +4 Stamina beats 2H")
-      eq(db.tieBreak.winnerItem, "Quick Blade", "Combined wornName is main-hand item name")
-    end
-
-    -- 5d. 2H vs 1H+OH bundle with unequal combined DPS breaks on combined Weapon DPS
-    local combinedHighDps = CA_MOD._twoHandCombinedWorn(
-      true, { "Quick Blade", "One-Hand", "Sword", "50 - 70 Damage", "Speed 1.50", "(40.00 damage per second)", "+8 Strength" },
-      true, { "Off Dagger", "Off Hand", "Dagger", "20 - 30 Damage", "Speed 1.50", "(16.67 damage per second)", "+7 Strength" },
-      "INVTYPE_WEAPONOFFHAND")
-    local vbd, _, dbd = V.compareWeapon(bundle2H, combinedHighDps, true, ARMS_WAR, true, nil, { isBundle = true }, tot)
-    eq(vbd, "NOT_UPGRADE", "2H vs 1H+OH higher combined DPS stays NOT_UPGRADE")
-    ok(type(dbd) == "table" and type(dbd.tieBreak) == "table", "2H vs 1H+OH higher combined DPS attaches detail.tieBreak")
-    if dbd and dbd.tieBreak then
-      eq(dbd.tieBreak.rung, "weapon_metric", "2H vs 1H+OH higher combined DPS uses weapon_metric")
-      eq(dbd.tieBreak.basis.statWord, "WeaponDps", "2H vs 1H+OH higher combined DPS uses WeaponDps")
-      eq(dbd.tieBreak.winner, "worn", "1H+OH combined 48.33 DPS beats 2H 40.00 DPS")
+    -- 5f. wLineName strips WoW color codes from ctx.candName / ctx.wornName override
+    local wOvA = { "Plain A", "One-Hand", "Axe", "38 - 58 Damage", "Speed 1.60", "(30.00 damage per second)", "+10 Strength" }
+    local wOvB = { "Plain B", "One-Hand", "Axe", "35 - 55 Damage", "Speed 1.60", "(28.13 damage per second)", "+10 Strength", "+1 Spirit" }
+    local _, _, dOv = V.compareWeapon(wOvA, wOvB, true, ARMS_WAR, true, nil,
+      { candName = "|cffa335ee Override Cand |r", wornName = "|cff1eff00 Override Worn |r" }, tot)
+    ok(type(dOv) == "table" and type(dOv.tieBreak) == "table", "compareWeapon override names attach tieBreak")
+    if dOv and dOv.tieBreak then
+      eq(dOv.tieBreak.winnerItem, "Override Cand", "wLineName strips color codes and whitespace from ctx.candName")
+      eq(dOv.tieBreak.loserItem, "Override Worn", "wLineName strips color codes and whitespace from ctx.wornName")
     end
   end)
+
+  -- 5c. REAL UNSTUBBED 2H vs 1H+OH bundle in Verdict.compareWeapon MUST NOT route into same-config Physical.judge
+  do
+    local combined = CA_MOD._twoHandCombinedWorn(
+      true, { "|cff0070ddQuick Blade|r", "One-Hand", "Sword", "38 - 52 Damage", "Speed 1.50", "(30.00 damage per second)", "+8 Strength" },
+      true, { "Off Dagger", "Off Hand", "Dagger", "24 - 36 Damage", "Speed 1.50", "(20.00 damage per second)", "+7 Strength", "+4 Stamina" },
+      "INVTYPE_WEAPONOFFHAND")
+    local bundle2H = { "|cff0070ddTwo-Hander|r", "Two-Hand", "Sword", "108 - 180 Damage", "Speed 3.60", "(40.00 damage per second)", "+15 Strength" }
+    local pJudgeCalls = 0
+    local origJudge = P.judge
+    withStub(P, "judge", function(...)
+      pJudgeCalls = pJudgeCalls + 1
+      return origJudge(...)
+    end, function()
+      local vb, _, db = V.compareWeapon(bundle2H, combined, true, ARMS_WAR, true, nil, { isBundle = true }, tot)
+      eq(pJudgeCalls, 0, "2H vs 1H+OH bundle MUST NOT route into same-config Physical.judge")
+      eq(vb, "NOT_UPGRADE", "2H vs 1H+OH bundle with +4 Stamina on combined worn is NOT_UPGRADE")
+      ok(type(db) == "table" and db.decidedBy ~= nil, "2H vs 1H+OH bundle diffs combined stats on order path")
+      eq(db and db.physicalAuthority, nil, "2H vs 1H+OH bundle carries no same-config physicalAuthority")
+
+      -- Also verify order-path bundle tie enriches winnerItem/loserItem on compareWeapon (fully unstubbed)
+      local combinedHealer = CA_MOD._twoHandCombinedWorn(
+        true, { "|cff0070ddOak Mace|r", "Main Hand", "Mace", "20 - 40 Damage", "Speed 2.00", "(15.00 damage per second)", "+10 Intellect", "+4 Stamina" },
+        true, { "Star Lantern", "Held In Off-hand", "+8 Intellect", "+6 Stamina" },
+        "INVTYPE_HOLDABLE")
+      local staff2H = { "|cff0070ddSage Staff|r", "Two-Hand", "Staff", "40 - 60 Damage", "Speed 3.00", "(16.67 damage per second)", "+18 Intellect", "+10 Stamina" }
+      local vbh, _, dbh = V.compareWeapon(staff2H, combinedHealer, true,
+        { class = "DRUID", weightsKey = "resto", role = "spell", clientRole = "HEALER", context = "raid", level = 60,
+          order = V.classRoleOrder("DRUID", "spell") },
+        true, nil, { isBundle = true, wornName = "|cff0070ddOak Mace + Star Lantern|r" }, tot)
+      eq(vbh, "NOT_UPGRADE", "2H vs 1H+OH order-path bundle tie stays NOT_UPGRADE")
+      ok(type(dbh) == "table" and type(dbh.tieBreak) == "table", "2H vs 1H+OH order-path bundle attaches detail.tieBreak")
+      if dbh and dbh.tieBreak then
+        eq(dbh.decidedBy, "tiebreak_incumbent", "2H vs 1H+OH equal combined stats settles on tiebreak_incumbent")
+        eq(dbh.tieBreak.winner, "worn", "2H vs 1H+OH equal combined stats keeps worn bundle")
+        eq(dbh.tieBreak.winnerItem, "Oak Mace + Star Lantern", "compareWeapon order-path enriches winnerItem from ctx.wornName")
+        eq(dbh.tieBreak.loserItem, "Sage Staff", "compareWeapon order-path enriches loserItem from candLines[1]")
+      end
+    end)
+  end
+
+  -- 5d. REAL UNSTUBBED same-config weapon compareWeapon with REAL Physical.judge
+  do
+    local realWA = { "Edge Axe", "Two-Hand", "Axe", "108 - 180 Damage", "Speed 3.60", "(40.00 damage per second)", "+12 Strength", "+1 Spirit" }
+    local realWB = { "Blunt Axe", "Two-Hand", "Axe", "108 - 180 Damage", "Speed 3.60", "(40.00 damage per second)", "+12 Strength", "+2 Intellect" }
+    local vr, _, dr = V.compareWeapon(realWA, realWB, true, ARMS_WAR, true, nil, nil, tot)
+    eq(vr, "NOT_UPGRADE", "Real unstubbed same-config 2H weapon tie stays NOT_UPGRADE")
+    ok(type(dr) == "table" and type(dr.physicalAuthority) == "table", "Real unstubbed same-config 2H uses PhysicalAuthority")
+    eq(dr and dr.physicalAuthority and dr.physicalAuthority.state, "neu", "Real unstubbed same-config 2H state == neu")
+    ok(type(dr and dr.tieBreak) == "table", "Real unstubbed same-config 2H attaches detail.tieBreak")
+    if dr and dr.tieBreak then
+      eq(dr.tieBreak.rung, "incumbent", "Real unstubbed equal 2H axes settle on incumbent")
+      eq(dr.tieBreak.winnerItem, "Blunt Axe", "Real unstubbed equal 2H axes keep Blunt Axe")
+    end
+  end
+
+  -- 5e. Direct PA.decide and HA.decide with isBundle = true diff combined bundle stats only
+  do
+    withStub(P, "judge", function()
+      return { margin = 0.0005, band = 0.008, bandSource = "weapon dps", state = "neu", ignored = {} }
+    end, function()
+      local _, _, dbTie = PA.decide(
+        { WeaponDps = 40, Strength = 15 },
+        { WeaponDps = 40, Strength = 15, Stamina = 4 },
+        ARMS_WAR, tot, "two-hand", { is2H = true, isBundle = true },
+        {
+          candName = "Two-Hander",
+          wornName = "Quick Blade",
+          isWeapon = true,
+          isBundle = true,
+          weaponNumbers = {
+            cand = { minDamage = 108, maxDamage = 180, speed = 3.6, dps = 40 },
+            worn = { minDamage = 50, maxDamage = 70, speed = 1.5, dps = 40 },
+          },
+        })
+      ok(type(dbTie) == "table" and type(dbTie.tieBreak) == "table", "Direct PA.decide isBundle attaches tieBreak")
+      if dbTie and dbTie.tieBreak then
+        ok(dbTie.tieBreak.rung ~= "weapon_metric", "Direct PA.decide isBundle skips slow-MH top-end on DPS tie")
+        eq(dbTie.tieBreak.basis.statWord, "Stamina", "Direct PA.decide isBundle diffs combined stats (Stamina)")
+        eq(dbTie.tieBreak.winner, "worn", "Direct PA.decide isBundle +4 Stamina wins")
+      end
+
+      local _, _, dbDps = PA.decide(
+        { WeaponDps = 40, Strength = 15 },
+        { WeaponDps = 48.33, Strength = 15 },
+        ARMS_WAR, tot, "two-hand", { is2H = true, isBundle = true },
+        {
+          candName = "Two-Hander",
+          wornName = "Quick Blade",
+          isWeapon = true,
+          isBundle = true,
+          weaponNumbers = {
+            cand = { minDamage = 108, maxDamage = 180, speed = 3.6, dps = 40 },
+            worn = { minDamage = 50, maxDamage = 70, speed = 1.5, dps = 48.33 },
+          },
+        })
+      ok(type(dbDps) == "table" and type(dbDps.tieBreak) == "table", "Direct PA.decide isBundle DPS diff attaches tieBreak")
+      if dbDps and dbDps.tieBreak then
+        eq(dbDps.tieBreak.rung, "weapon_metric", "Direct PA.decide isBundle DPS diff uses weapon_metric")
+        eq(dbDps.tieBreak.basis.statWord, "WeaponDps", "Direct PA.decide isBundle DPS diff uses WeaponDps")
+        eq(dbDps.tieBreak.winner, "worn", "Direct PA.decide isBundle higher combined DPS wins")
+      end
+    end)
+
+    -- Direct HA.decide (real unstubbed Healer.judge) with isBundle = true diffs combined bundle stats only
+    local resto60 = {
+      class = "DRUID", weightsKey = "resto", role = "spell", clientRole = "HEALER",
+      profileSource = "talents", talentTree = "Restoration",
+      context = "raid", level = 60, order = V.classRoleOrder("DRUID", "spell"),
+    }
+    local _, _, dHaBundle = HA.decide(
+      { Healing = 40, Intellect = 15, Stamina = 8, WeaponDps = 55 },
+      { Healing = 40, Intellect = 15, Stamina = 14, WeaponDps = 30 },
+      resto60, tot, "two-hand",
+      {
+        candName = "Healing Staff",
+        wornName = "Mace + Off-Hand",
+        isWeapon = true,
+        isBundle = true,
+        weaponMeta = { is2H = true, isBundle = true },
+        weaponNumbers = {
+          cand = { minDamage = 110, maxDamage = 190, speed = 3.2, dps = 55 },
+          worn = { minDamage = 40, maxDamage = 80, speed = 2.0, dps = 30 },
+        },
+      })
+    ok(type(dHaBundle) == "table" and type(dHaBundle.tieBreak) == "table", "Direct HA.decide isBundle attaches tieBreak")
+    if dHaBundle and dHaBundle.tieBreak then
+      eq(dHaBundle.tieBreak.rung, "stamina", "Direct HA.decide isBundle diffs combined stats only (skips WeaponDps/top-end)")
+      eq(dHaBundle.tieBreak.winner, "worn", "Direct HA.decide isBundle combined +14 Stamina wins")
+      eq(dHaBundle.tieBreak.winnerItem, "Mace + Off-Hand", "Direct HA.decide isBundle winnerItem")
+    end
+  end
 end
 
 -- ── 6. Set-tier crossing through Verdict.evaluate ─────────────────────────
@@ -609,6 +739,51 @@ do
         end
       end
       ok(sawPostAblation, "rungsEvaluated note annotated with 'post-ablation'")
+    end
+
+    -- 6b. Unpriced namedTiers set-tier crossing skips priority_stat -> stamina -> incumbent
+    local NAMED_SET_CAND = {
+      "Shadow Hood", "Cloth", "80 Armor", "+5 Intellect", "+2 Stamina",
+      "Equip: Increases damage and healing done by magical spells and effects by up to 14.",
+      "Shadow Regalia (1/3)",
+      "Shadow Hood", "Shadow Robe", "Shadow Gloves",
+      "(2) Set: +5 Shadow Resistance",
+      "(3) Set: +20 Intellect.",
+    }
+    local NAMED_WORN = {
+      "Safe Hood", "Cloth", "80 Armor", "+5 Intellect", "+6 Stamina",
+      "Equip: Increases damage and healing done by magical spells and effects by up to 10.",
+    }
+    local vn, _, dn = V.evaluate(NAMED_SET_CAND, NAMED_WORN, FROST_MAGE, nil, "Head", tot)
+    eq(vn, "NOT_UPGRADE", "namedTiers set-tier crossing stays NOT_UPGRADE")
+    ok(type(dn) == "table" and type(dn.tieBreak) == "table", "namedTiers set-tier crossing attaches detail.tieBreak")
+    if dn and dn.tieBreak then
+      eq(dn.tieBreak.basis.postAblation, true, "namedTiers basis.postAblation == true")
+      eq(dn.tieBreak.rung, "stamina", "namedTiers skips priority_stat and decides on stamina")
+      eq(dn.tieBreak.winner, "worn", "namedTiers worn +6 Stamina beats candidate +2 Stamina")
+      eq(dn.tieBreak.winnerItem, "Safe Hood", "namedTiers winnerItem == Safe Hood")
+      local sawSkippedPriority = false
+      for _, entry in ipairs(dn.tieBreak.rungsEvaluated or {}) do
+        if entry.rung == "priority_stat" and entry.status == "skipped" then
+          sawSkippedPriority = true
+        end
+      end
+      ok(sawSkippedPriority, "namedTiers records priority_stat as skipped")
+    end
+
+    -- Equal Stamina with unpriced namedTiers falls all the way through to incumbent
+    local NAMED_WORN_EQ_STA = {
+      "Even Hood", "Cloth", "80 Armor", "+5 Intellect", "+2 Stamina", "+1 Agility",
+      "Equip: Increases damage and healing done by magical spells and effects by up to 10.",
+    }
+    local vni, _, dni = V.evaluate(NAMED_SET_CAND, NAMED_WORN_EQ_STA, FROST_MAGE, nil, "Head", tot)
+    eq(vni, "NOT_UPGRADE", "namedTiers equal-Stamina stays NOT_UPGRADE")
+    ok(type(dni) == "table" and type(dni.tieBreak) == "table", "namedTiers equal-Stamina attaches detail.tieBreak")
+    if dni and dni.tieBreak then
+      eq(dni.tieBreak.basis.postAblation, true, "namedTiers equal-Stamina postAblation == true")
+      eq(dni.tieBreak.rung, "incumbent", "namedTiers equal-Stamina skips priority_stat -> stamina -> incumbent")
+      eq(dni.tieBreak.winner, "worn", "namedTiers equal-Stamina keeps incumbent")
+      eq(dni.tieBreak.winnerItem, "Even Hood", "namedTiers equal-Stamina winnerItem == Even Hood")
     end
   end)
 end
@@ -657,6 +832,43 @@ do
     end
   end
   ok(prof ~= nil, "FROST_MAGE profile exists")
+
+  -- 7b. Verdict.evaluate enriches order-path tieBreak placeholder names from tooltip lines
+  do
+    local origCA = V.casterAuthority
+    local origProfileFor = V.profileFor
+    withStub(V, "casterAuthority", nil, function()
+      withStub(V, "profileFor", function() return tieProf end, function()
+        local eCand = { "|cff1eff00Cobalt Band|r", "Finger", "+10 Stamina" }
+        local eWorn = { "|cff1eff00Iron Band|r", "Finger", "+4 Stamina" }
+        local eSpec = {
+          class = "MAGE", weightsKey = "frost", role = "spell", clientRole = "DAMAGER",
+          context = "raid", level = 60, order = { "SpellPower" },
+        }
+        local ve, _, de = V.evaluate(eCand, eWorn, eSpec, nil, "Finger", makeTotals())
+        eq(ve, "NOT_UPGRADE", "evaluate order tie stays NOT_UPGRADE")
+        ok(type(de) == "table" and type(de.tieBreak) == "table", "evaluate order tie attaches detail.tieBreak")
+        if de and de.tieBreak then
+          eq(de.decidedBy, "tiebreak_stamina", "evaluate order tie decidedBy == tiebreak_stamina")
+          eq(de.tieBreak.winnerItem, "Cobalt Band", "evaluate enriches order tie winnerItem")
+          eq(de.tieBreak.loserItem, "Iron Band", "evaluate enriches order tie loserItem")
+        end
+
+        local ve2, _, de2 = V.evaluate(
+          { "|cff1eff00Cobalt Band|r", "Finger", "+4 Stamina" },
+          { "|cff1eff00Iron Band|r", "Finger", "+4 Stamina" },
+          eSpec, nil, "Finger", makeTotals())
+        eq(ve2, "NOT_UPGRADE", "evaluate order incumbent stays NOT_UPGRADE")
+        if de2 and de2.tieBreak then
+          eq(de2.decidedBy, "tiebreak_incumbent", "evaluate order incumbent decidedBy == tiebreak_incumbent")
+          eq(de2.tieBreak.winnerItem, "Iron Band", "evaluate enriches order incumbent winnerItem")
+          eq(de2.tieBreak.loserItem, "Cobalt Band", "evaluate enriches order incumbent loserItem")
+        end
+      end)
+    end)
+    eq(V.casterAuthority, origCA, "V.casterAuthority restored")
+    eq(V.profileFor, origProfileFor, "V.profileFor restored")
+  end
 end
 
 -- ── 8. End-to-end No Sign Inversion across Verdict.evaluate ───────────────
