@@ -173,7 +173,9 @@ check(type(card) == "table" and (card:GetParent() == panel or (scrollChild ~= ni
   "the module rows live in a card inside the panel")
 local cardRect = C.Rect(card or panel)
 check(cardRect.height > 0, "the card has a height it computed itself")
-check(cardRect.height % T.space.grid == 0,
+-- Compared within a hundredth: the mock client's Rect sums float offsets, so a
+-- card exactly on the grid can come back as 256.00000000000006.
+check(math.abs(cardRect.height - T.space.grid * math.floor(cardRect.height / T.space.grid + 0.5)) < 0.01,
   ("the card's height is on the 8px grid (%.0f)"):format(cardRect.height))
 
 local pad = T.space.md

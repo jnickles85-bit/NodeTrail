@@ -50,7 +50,7 @@ What that means for you:
 
 ## Modules
 
-Three modules can be switched on and off in Pack Settings, and all three are **on by
+Four modules can be switched on and off in Pack Settings, and all four are **on by
 default** — a fresh install works out of the box; untick one if you don't want it.
 
 | Module | Description | Default |
@@ -58,6 +58,7 @@ default** — a fresh install works out of the box; untick one if you don't want
 | Touchstone (formerly StatForge) | Gear upgrade advice (vendored Touchstone 0.8.3) | On |
 | Forager | Where to find herbs, ore, cloth and leather: a sourced zone guide plus your own remembered finds, shared across your characters | On |
 | On the Grind (`OnTheGrind`) | Session loot valuation ledger: prices every drop from Auctionator or TSM, shows gold/hour live, saves sessions to history; changing the price source mid-session reprices the open session, unsellable drops (no market or vendor price) are left out, and the running session + window survive `/reload`. Its own small floating window (collapsible to a one-line strip), opened with `/otg` | On |
+| Node Sparkles (`NodeSparkles`) | Sparkles at the herb or ore node in front of you (the game's soft interact target, up to 15 yards): green for herbs, orange for ore. Turns on soft interact targeting and its nameplate; your own values for those settings are saved first and put back when the module is turned off. Hidden in combat and in instances | On |
 
 The rest ships inside the window, on the pages below, with a switch of its own
 where it has one:
@@ -213,6 +214,7 @@ MightiePack/Modules/Models/Threat.lua
 MightiePack/Modules/Models/TieBreak.lua
 MightiePack/Modules/Models/TooltipPhrasing.lua
 MightiePack/Modules/Models/TruthLayer.lua
+MightiePack/Modules/NodeSparkles/Core.lua
 MightiePack/Modules/OffSpec/Core.lua
 MightiePack/Modules/OnTheGrind/Core.lua
 MightiePack/Modules/OnTheGrind/PriceSources.lua
