@@ -2604,6 +2604,36 @@ local function parseLine_(line)
 		or stat_sentence:match(
 		"^reduces the duration of [%a][%a,%-%s]* effects inflicted on you by %d+%.?%d*%%$")
 	if namedResist then return nil, "Unknown", "named" end
+	-- ── NAMED-NOT-PRICED: THE STEALTH-DETECTION SENTENCE (2026-12-26) ────
+	-- The same family, measured live on the owner's L26 druid (Dec 26, 2026):
+	-- the hovered Girdle of the Blindwatcher prints
+	--   "Equip: Increases your effective stealth detection level by 1."
+	-- and the pair read UNKNOWN ("cannot classify: Equip: Increases your
+	-- effective stealth detection level by 1. (on the hovered item)") over
+	-- it, refusing a real healer trade (+7 spell damage/healing vs +5 Int
+	-- and +5 Spi). Forever's item pool prints this sentence with the
+	-- integer levels 1, 2 and 3 (Girdle of the Blindwatcher, Premier
+	-- Beasthide Gloves, Catseye Ultra Goggles); the old Classic wording
+	-- ("Slightly increases your stealth detection.") is gone on this
+	-- client. No client stat API carries a stealth-detection level and no
+	-- profile prices one, so the number can never be folded into a stat:
+	-- the line is CLASSIFIED, NAMED, NOT PRICED and set aside into the
+	-- ignored channel (disclosed on the partial-read note, never a
+	-- suppression), exactly like the status-resist family above.
+	--
+	-- The SHAPE is the whole sentence (stat_sentence already stripped an
+	-- optional "equip:" prefix and the trailing period), the number is a
+	-- bare integer, and the words are the client's own. A near miss
+	-- (a trailing "for 10 sec", a percent, a different verb, a missing
+	-- "effective" or "level") still falls through to the unplaceable tail
+	-- and fails closed, unchanged. The "Use:" line the pool prints on
+	-- trinkets ("Use: Increases your effective stealth detection level by
+	-- 4 for 10 sec.") never reaches this clause: it carries the Use:
+	-- prefix and a trailing duration, and the Use: channel treats it as
+	-- activated prose exactly as before.
+	local namedStealth = stat_sentence:match(
+		"^increases your effective stealth detection level by %d+$")
+	if namedStealth then return nil, "Unknown", "named" end
 	-- A non-blank line we cannot place. Returning "Unknown" (a word) rather
 	-- than nil keeps it in the same channel as procs, so parseSide routes
 	-- it to the suppression bucket exactly like any other unknown word.
