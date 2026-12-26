@@ -157,6 +157,7 @@ local WINDOW_FILES = {
   "Modules/LootRoll/Core.lua",
   "Modules/Models/SpiritCal.lua",
   "Modules/QuestRewards/Core.lua",
+  "Modules/ProofInspector/Panel.lua",
 }
 
 -- An INTEGER colour triple at a colour call site: `AddLine(text, 1, 1, 1,

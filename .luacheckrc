@@ -17,7 +17,7 @@ max_line_length = false     -- long lines are formatting, not behaviour
 unused_args = false         -- WoW callbacks and slash handlers get fixed signatures
 
 globals = {
-    AddonCompartmentFrame = { other_fields = true }, BugGrabber = { other_fields = true }, CANCEL = { other_fields = true }, C_AddOns = { other_fields = true },
+    AddonCompartmentFrame = { other_fields = true }, BINDING_HEADER_MIGHTIEPACK = { other_fields = true }, BINDING_NAME_MIGHTIEPACK_PROOF_INSPECT = { other_fields = true }, BugGrabber = { other_fields = true }, CANCEL = { other_fields = true }, C_AddOns = { other_fields = true },
     C_Container = { other_fields = true }, C_Item = { other_fields = true }, C_Map = { other_fields = true },
     C_Minimap = { other_fields = true }, C_PlayerInfo = { other_fields = true }, C_QuestLog = { other_fields = true }, C_SpecializationInfo = { other_fields = true },
     C_Timer = { other_fields = true }, C_TooltipInfo = { other_fields = true }, C_TradeSkillUI = { other_fields = true },

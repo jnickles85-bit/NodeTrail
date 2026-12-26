@@ -435,6 +435,7 @@ for _, line in ipairs(toc) do
     addShipped("MightiePack/" .. line)
   end
 end
+addShipped("MightiePack/Bindings.xml")
 addShipped("MightiePack/Fonts/OFL.txt")
 addShipped("CHANGELOG.md")
 addShipped("LICENSE")

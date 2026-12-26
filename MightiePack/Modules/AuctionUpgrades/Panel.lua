@@ -776,8 +776,48 @@ function P.EnsureUI()
       name = nameFS,
       gain = gainFS,
       price = priceFS,
+      whyBtn = nil,
       entry = nil,
     }
+
+    if type(T.Button) == "function" then
+      local whyBtn = T.Button(card, "Why?", {
+        font = "small",
+        textColor = "accent",
+        onClick = function()
+          if type(rowSlot.entry) ~= "table" or not safeStr(rowSlot.entry.link) then return end
+          local PI = pkg.ProofInspector or rawget(_G, "MightiePackProofInspector")
+          if type(PI) == "table" and type(PI.InspectLink) == "function" then
+            pcall(PI.InspectLink, rowSlot.entry.link, {
+              source = "ah",
+              slotOverride = rowSlot.entry.slot,
+            })
+          end
+        end,
+        onEnter = function(self)
+          local gt = rawget(_G, "GameTooltip")
+          if type(gt) ~= "table" then return end
+          call(gt, "SetOwner", self, "ANCHOR_RIGHT")
+          call(gt, "ClearLines")
+          local ar, ag, ab = T.R("accent")
+          local mr, mg, mb = T.R("textMuted")
+          call(gt, "SetText", "Why? Proof", ar, ag, ab)
+          call(gt, "AddLine", "Inspect how Touchstone judged this listing.", mr, mg, mb, true)
+          call(gt, "Show")
+        end,
+        onLeave = function()
+          if type(T) == "table" and type(T.HideTooltip) == "function" then
+            T.HideTooltip()
+          end
+        end,
+      })
+      if type(whyBtn) == "table" then
+        call(whyBtn, "SetSize", 38, 15)
+        call(whyBtn, "SetPoint", "BOTTOMRIGHT", card, "BOTTOMRIGHT", -T.space.sm, T.space.xs)
+        call(whyBtn, "Hide")
+        rowSlot.whyBtn = whyBtn
+      end
+    end
 
     call(card, "SetScript", "OnClick", function()
       local curAU = getAU()
@@ -907,7 +947,25 @@ function P.Refresh()
           setTextToken(slot.gain, "ledgerUpgrade")
         end
 
+        local PI = pkg.ProofInspector or rawget(_G, "MightiePackProofInspector")
+        local piEnabled = type(PI) == "table"
+          and (type(PI.Enabled) ~= "function" or PI.Enabled() == true)
+        local showWhy = type(slot.whyBtn) == "table" and safeStr(entry.link) and piEnabled
+        if type(slot.whyBtn) == "table" then
+          if showWhy then
+            call(slot.whyBtn, "Show")
+          else
+            call(slot.whyBtn, "Hide")
+          end
+        end
+
         if type(slot.price) == "table" then
+          call(slot.price, "ClearAllPoints")
+          if showWhy then
+            call(slot.price, "SetPoint", "TOPRIGHT", slot.card, "TOPRIGHT", -T.space.sm, -T.space.xs)
+          else
+            call(slot.price, "SetPoint", "RIGHT", slot.card, "RIGHT", -T.space.sm, 0)
+          end
           local copper, pending, bidOnly = entryPriceInfo(entry)
           local money = copper and P.FormatMoney(copper, pending, bidOnly) or ""
           call(slot.price, "SetText", money)
@@ -917,6 +975,7 @@ function P.Refresh()
         call(slot.card, "Show")
       else
         slot.entry = nil
+        if type(slot.whyBtn) == "table" then call(slot.whyBtn, "Hide") end
         call(slot.card, "Hide")
       end
     end

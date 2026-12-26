@@ -287,6 +287,15 @@ local function modeForSlot(prof, slotWord, weaponMeta)
   return PHYSICAL_MODE
 end
 
+--- Read-only mode table for `(spec, slotWord, weaponMeta)` (used by ProofInspector).
+function PA.ModeForSlot(spec, slotWord, weaponMeta)
+  local prof = profileOf(spec, physicalModule())
+  local m = modeForSlot(prof, slotWord, weaponMeta)
+  local copy = {}
+  for k, v in pairs(m) do copy[k] = v end
+  return copy
+end
+
 -- The words the pair moves, sorted alphabetically (one deterministic order for
 -- the refused-word walk).
 local function movedWords(cand, eq)
@@ -440,7 +449,8 @@ function PA.decide(cand, eq, spec, totals, slotWord, weaponMeta)
   -- reports source = "fallback". Non-rogues pass through unchanged.
   local PTModels = type(pkg) == "table" and pkg.Models or nil
   local PT = type(PTModels) == "table" and PTModels.PlayerTraits or nil
-  if type(PT) == "table" and type(PT.EnrichSpec) == "function" then
+  if type(PT) == "table" and type(PT.EnrichSpec) == "function"
+    and not (type(spec) == "table" and spec._traitsSnapshot == true) then
     local okE, enriched = pcall(PT.EnrichSpec, spec)
     if okE and type(enriched) == "table" then spec = enriched end
   end

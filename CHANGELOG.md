@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Added
+
+- **Proof Inspector — Stage 1 (`Modules/ProofInspector/Core.lua`, `Modules/ProofInspector/Panel.lua`, `Bindings.xml`).** Adds a floating popout `Why?` proof inspector (`MightiePackProofFrame`, Escape-closable, draggable, combat fail-closed) backed by pure counterfactual stat ablation over the Touchstone snapshot seam (`Verdict.parsePairSnapshot`, `ChestAdvisor._inspectPair`). Supports four honest modes (Modeled counterfactual bars with residual audit, Order-based step explanation, Arbitration breakdown, and Fail-closed Refusal), an Uncertainty Ruler (`±band` vs `[ -band, +max(band, 0.005) ]` with a Pack Settings Calibration link), a live Context Strip (`Leveling / Dungeon / Raid`), a dual-slot switcher (`Finger 1/2`, `Trinket 1/2`, `Main/Off Hand`), and Option A discoverable entry points (`Why?` buttons on Upgrades, Log, Road Ahead planner, and Auction Upgrades rows, Upgrades header `Proof Inspector` button, drag-and-drop slot, `/mp why [link]`, optional `Key Bindings -> MightiePack` hover keybind, and Pack Settings `Proof Inspector` toggle + `Open` button).
+
 ## [0.4.44] - 2026-12-26
 
 ### Added

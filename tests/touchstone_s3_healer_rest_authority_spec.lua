@@ -264,8 +264,8 @@ do
   local haKeys = {}
   for k in pairs(HA) do haKeys[#haKeys + 1] = k end
   table.sort(haKeys)
-  check(join(haKeys) == "FLOOR,OWNED_KEYS,decide,gate,name,owns,weightsFor",
-    "A. the HA surface is OWNED_KEYS in place of the two scalars, no new constant (got " .. join(haKeys) .. ")")
+  check(join(haKeys) == "FLOOR,ModeForSlot,OWNED_KEYS,decide,gate,name,owns,weightsFor",
+    "A. the HA surface is OWNED_KEYS in place of the two scalars + ModeForSlot, no new constant (got " .. join(haKeys) .. ")")
 
   local trueCases, falseCases = {}, {}
   for _, p in ipairs(PROFILES) do

@@ -73,6 +73,8 @@ Modules/AuctionUpgrades/Core.lua
 Modules/Planner/Core.lua
 Modules/Planner/CraftRoute.lua
 Modules/Planner/DropRoute.lua
+Modules/ProofInspector/Core.lua
+Modules/ProofInspector/Panel.lua
 BugReport.lua
 Options.lua
 Window.lua
