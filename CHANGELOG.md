@@ -8,9 +8,13 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.45] - 2026-12-26
+
 ### Added
 
 - **Proof Inspector — Stage 1 (`Modules/ProofInspector/Core.lua`, `Modules/ProofInspector/Panel.lua`, `Bindings.xml`).** Adds a floating popout `Why?` proof inspector (`MightiePackProofFrame`, Escape-closable, draggable, combat fail-closed) backed by pure counterfactual stat ablation over the Touchstone snapshot seam (`Verdict.parsePairSnapshot`, `ChestAdvisor._inspectPair`). Supports four honest modes (Modeled counterfactual bars with residual audit, Order-based step explanation, Arbitration breakdown, and Fail-closed Refusal), an Uncertainty Ruler (`±band` vs `[ -band, +max(band, 0.005) ]` with a Pack Settings Calibration link), a live Context Strip (`Leveling / Dungeon / Raid`), a dual-slot switcher (`Finger 1/2`, `Trinket 1/2`, `Main/Off Hand`), and Option A discoverable entry points (`Why?` buttons on Upgrades, Log, Road Ahead planner, and Auction Upgrades rows, Upgrades header `Proof Inspector` button, drag-and-drop slot, `/mp why [link]`, optional `Key Bindings -> MightiePack` hover keybind, and Pack Settings `Proof Inspector` toggle + `Open` button).
+
+- **About-Even Tie-Break (`Modules/Models/TieBreak.lua`, the four `*Authority.lua` models, vendored `ChestAdvisor/Verdict.lua` + `ChestAdvisor.lua` + `UpgradesTab.lua`, patch lane).** A modeled pair landing inside its uncertainty band no longer ends in a symmetric shrug (owner, on Belt of Arugal vs Scaled Leather Belt of the Owl at L26: "we need something that breaks the tie for sure"). The verdict stays about even (`isUpgrade` false, no bag arrow) and gains a `tieBreak` payload resolved by a declared ladder — modeled lean at a fixed 0.25% dead-heat floor → weapon base metric / first uncapped priority stat in the dead-heat core → Stamina → the worn item — rendered as "About even — lean: [Item]" or "About even — keep [Worn]" in a neutral amber, with the Proof Inspector showing a Band Tie-Break step under the Uncertainty Ruler. Tank pairs never tie-break across a Tradeoff verdict; set-tier crossings lean on the post-ablation margin; order-path pairs keep their own decider (an explicit order tie falls to Stamina → Incumbent). New specs `tests/about_even_tiebreak_*_spec.lua` (1,647 checks, incl. flip-symmetry and no-sign-inversion invariants).
 
 ### Fixed
 
