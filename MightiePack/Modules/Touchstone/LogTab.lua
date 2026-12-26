@@ -42,6 +42,9 @@ local CARD_PAD    = LIST.cardPad or 10
 local PILL_H      = LIST.pillH or 16
 local PILL_SIZE   = LIST.pillSize or 11
 local PILL_GAP    = 3
+local WHY_W       = 46
+local WHY_H       = 16
+local WHY_GAP     = 3
 local ROW_W_FALLBACK = 780   -- the pre-rail list width; fallback only
 local BODY_PAD    = (type(MightiePackTheme) == "table"
   and type(MightiePackTheme.size) == "table"
@@ -219,6 +222,7 @@ local function readRows()
         stamp   = formatStamp(e.at, e),
         slot    = (type(e.slotName) == "string") and e.slotName
                     or ("slot " .. tostring(e.slot)),
+        rawSlot = e.slot,
         link    = e.link,
         name    = itemName(e.link),
         verdict = tostring(e.verdict),
@@ -466,6 +470,55 @@ local function buildRow(parent, index)
   stamp:SetTextColor(sr, sg, sb, sa)
   row.stamp = stamp
 
+  local whyBtn = CreateFrame("Button", nil, card, "BackdropTemplate")
+  whyBtn:SetSize(WHY_W, WHY_H)
+  whyBtn:SetPoint("TOPRIGHT", stamp, "BOTTOMRIGHT", 0, -WHY_GAP)
+  if type(whyBtn.SetBackdrop) == "function" then
+    whyBtn:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
+  end
+  local wbr, wbg, wbb, wba = ledgerColor("cardBgHover", C.surface)
+  if type(whyBtn.SetBackdropColor) == "function" then
+    whyBtn:SetBackdropColor(wbr, wbg, wbb, wba)
+  end
+  local whyLabel = whyBtn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  ledgerFont(whyLabel, PILL_SIZE)
+  whyLabel:SetPoint("CENTER", whyBtn, "CENTER", 0, 0)
+  whyLabel:SetText("Why?")
+  local wlr, wlg, wlb, wla = ledgerColor("accent", C.accent)
+  whyLabel:SetTextColor(wlr, wlg, wlb, wla)
+  whyBtn.label = whyLabel
+  whyBtn:Hide()
+  row.whyBtn, row.whyLabel = whyBtn, whyLabel
+
+  whyBtn:SetScript("OnClick", function(self)
+    local r = self.__row
+    if type(r) ~= "table" or type(r.link) ~= "string" or r.link == "" then return end
+    local pi = rawget(_G, "MightiePackProofInspector")
+    if type(pi) == "table" and type(pi.InspectLink) == "function" then
+      pcall(pi.InspectLink, r.link, {
+        source = "log",
+        historicalVerdict = r.verdictWord,
+        slotOverride = r.rawSlot,
+      })
+    end
+  end)
+  whyBtn:SetScript("OnEnter", function()
+    paintCard(row, true)
+    if GameTooltip then
+      GameTooltip:SetOwner(whyBtn, "ANCHOR_RIGHT")
+      GameTooltip:ClearLines()
+      local ar, ag, ab = ledgerColor("accent", C.accent)
+      GameTooltip:SetText("Why? Proof", ar, ag, ab)
+      local mr, mg, mb = ledgerColor("ledgerMuted", C.textMuted)
+      GameTooltip:AddLine("Re-inspect against current gear & spec", mr, mg, mb, true)
+      GameTooltip:Show()
+    end
+  end)
+  whyBtn:SetScript("OnLeave", function()
+    paintCard(row, false)
+    if GameTooltip then GameTooltip:Hide() end
+  end)
+
   -- Hover: the card lifts, as Upgrades' does (the audit's missing hover
   -- background). A log row has no tooltip; its one click is SHIFT-click,
   -- which puts the logged item's link in chat (shiftLink, above) — the
@@ -520,6 +573,9 @@ local function rowHeight(row)
   local textH = PILL_H + PILL_GAP + (row.itemName:GetHeight() or 0)
     + NAME_GAP + (row.reason:GetHeight() or 0)
   local changeH = (row.change:GetHeight() or 0) + NAME_GAP + (row.stamp:GetHeight() or 0)
+  if type(row.whyBtn) == "table" and row.whyBtn:IsShown() then
+    changeH = changeH + WHY_GAP + (row.whyBtn:GetHeight() or 0)
+  end
   local inner = textH
   if changeH > inner then inner = changeH end
   local h = PAD_TOP + inner + PAD_BOTTOM + CARD_GAP
@@ -655,7 +711,9 @@ local function repopulate(host)
         -- A trade-off — the one verdict the old drawing marked here — gets the
         -- bright amber pill with the dark word; every other entry gets the dim
         -- bronze pill with the paper word.
-        row.verdictWord:SetText(playerWord(r))
+        local pWord = playerWord(r)
+        r.verdictWord = pWord
+        row.verdictWord:SetText(pWord)
         local pillW = (row.verdictWord:GetStringWidth() or 0) + PILL_H + 8
         if pillW < 54 then pillW = 54 end
         row.pill:SetWidth(pillW)
@@ -683,7 +741,24 @@ local function repopulate(host)
           row.verdictWord:SetTextColor(tr, tg, tb, ta)
         end
         row.reason:SetText(r.reason)
+        if type(row.whyBtn) == "table" then
+          row.whyBtn.__row = r
+          local pi = rawget(_G, "MightiePackProofInspector")
+          local piEnabled = type(pi) == "table"
+            and (type(pi.Enabled) ~= "function" or pi.Enabled() == true)
+          if type(r.link) == "string" and r.link ~= "" and piEnabled then
+            row.whyBtn:Show()
+          else
+            row.whyBtn:Hide()
+          end
+        end
         row:SetHeight(rowHeight(row))
+      else
+        row.__link = nil
+        if type(row.whyBtn) == "table" then
+          row.whyBtn.__row = nil
+          row.whyBtn:Hide()
+        end
       end
     end
 

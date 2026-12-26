@@ -97,6 +97,7 @@ registers `/touchstone`, `/sf`, and `/statforge` on one handler, and `/ts`,
 |---------|-------------|
 | `/mp` or `/mp options` or `/mp config` | Open the MightiePack window on its **Pack Settings** tab |
 | `/mp status` | Print pack version, interface, client build, and module on/off state, plus the source layer's counters |
+| `/mp why [itemlink]` | Open the floating **Why? Proof Inspector** for a pasted item link or the item under your cursor |
 | `/mp source <itemlink\|id>` | Where this client says an item comes from — an observation with a count and a date, a cited shipped row, or a named refusal. `/mp source audit` counts how much of what you carry the pack can explain; `/mp source probe` reads both loot-source call shapes on an open window and records nothing; `/mp source loot` re-reads the open loot window |
 | `/mp texcheck` **(diag)** | Report which Phase 2 art textures this client carries, per art slot |
 | `/mp bug` | Open the bug report popup (no upload — copy and paste into Discord) |
@@ -157,6 +158,7 @@ Shipping addon (the CurseForge zip contains this folder only):
 
 ```
 MightiePack/MightiePack.toc
+MightiePack/Bindings.xml
 MightiePack/BugReport.lua
 MightiePack/Core.lua
 MightiePack/ErrorHandler.lua
@@ -217,6 +219,8 @@ MightiePack/Modules/OnTheGrind/Window.lua
 MightiePack/Modules/Planner/Core.lua
 MightiePack/Modules/Planner/CraftRoute.lua
 MightiePack/Modules/Planner/DropRoute.lua
+MightiePack/Modules/ProofInspector/Core.lua
+MightiePack/Modules/ProofInspector/Panel.lua
 MightiePack/Modules/QuestRewards/Core.lua
 MightiePack/Modules/Sources/Core.lua
 MightiePack/Modules/Sources/Data.lua
