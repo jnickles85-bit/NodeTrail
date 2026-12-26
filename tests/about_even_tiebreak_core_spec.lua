@@ -597,6 +597,52 @@ do
   eq(tThrPal.basis.statWord, "SpellPower", "Prot Paladin threat stat is SpellPower after capped Hit/Exp")
   eq(tThrPal.winner, "candidate", "higher SpellPower wins for Prot Paladin")
 
+  -- Prot Paladin threat-first sums SP_eff = SpellPower + SpellDamage + HolyPower
+  local palCapSpec = {
+    class = "PALADIN", weightsKey = "prot", role = "spell", clientRole = "TANK", context = "raid", level = 60,
+    playerHitPercent = 12, playerExpertisePercent = 9,
+  }
+  local tPalSpEff1 = TB.resolveTank({
+    candStats = { SpellPower = 5, Stamina = 10 },
+    eqStats = { SpellDamage = 12, Stamina = 10 },
+    candName = "SP5 Item", wornName = "SD12 Item",
+    spec = palCapSpec,
+    posture = "threat-first",
+    sMargin = 0.0, sBand = 0.015,
+    tMargin = 0.0, tBand = 0.015,
+  })
+  eq(tPalSpEff1.rung, "priority_stat", "Prot Paladin SP_eff uses priority_stat")
+  eq(tPalSpEff1.basis.statWord, "SpellPower", "Prot Paladin SP_eff statWord == SpellPower")
+  eq(tPalSpEff1.basis.statLabel, "Spell Power", "Prot Paladin SP_eff statLabel == Spell Power")
+  eq(tPalSpEff1.winner, "worn", "Prot Paladin 12 SpellDamage beats 5 SpellPower")
+  eq(tPalSpEff1.winnerItem, "SD12 Item", "Prot Paladin 12 SpellDamage winnerItem")
+  eq(tPalSpEff1.basis.deltaStat, -7, "Prot Paladin 5 SP - 12 SD == -7")
+
+  local tPalSpEffRev = TB.resolveTank({
+    candStats = { SpellDamage = 12, Stamina = 10 },
+    eqStats = { SpellPower = 5, Stamina = 10 },
+    candName = "SD12 Item", wornName = "SP5 Item",
+    spec = palCapSpec,
+    posture = "threat-first",
+    sMargin = 0.0, sBand = 0.015,
+    tMargin = 0.0, tBand = 0.015,
+  })
+  eq(tPalSpEffRev.winner, "candidate", "Prot Paladin SP_eff flip symmetry: 12 SpellDamage wins as candidate")
+  eq(tPalSpEffRev.winnerItem, "SD12 Item", "Prot Paladin SP_eff flip symmetry winnerItem")
+  eq(tPalSpEffRev.basis.deltaStat, 7, "Prot Paladin 12 SD - 5 SP == +7")
+
+  local tPalSpEffSum = TB.resolveTank({
+    candStats = { SpellPower = 5, HolyPower = 8, Stamina = 10 },
+    eqStats = { SpellDamage = 12, Stamina = 10 },
+    candName = "SP5+Holy8", wornName = "SD12",
+    spec = palCapSpec,
+    posture = "threat-first",
+    sMargin = 0.0, sBand = 0.015,
+    tMargin = 0.0, tBand = 0.015,
+  })
+  eq(tPalSpEffSum.winner, "candidate", "Prot Paladin 5 SpellPower + 8 HolyPower (13) beats 12 SpellDamage")
+  eq(tPalSpEffSum.basis.deltaStat, 1, "Prot Paladin 13 SP_eff - 12 SP_eff == +1")
+
   local tThrWar = TB.resolveTank({
     candStats = { Hit = 20, Strength = 18, Stamina = 2 },
     eqStats = { Hit = 10, Strength = 10, Stamina = 30 },

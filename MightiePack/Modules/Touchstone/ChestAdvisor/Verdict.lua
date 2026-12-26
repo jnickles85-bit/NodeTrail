@@ -13157,6 +13157,27 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 			r = tostring(r or "") .. ignoredSuffix
 			if type(d) == "table" then d.unverifiedIgnored = ignoredLabels end
 		end
+		if type(d) == "table" and type(d.tieBreak) == "table"
+			and type(d.tieBreak.basis) == "table" and d.tieBreak.basis.axisLabel == "order"
+			and not setBonusAblating then
+			local function enrName(lines, fallback)
+				if type(lines) == "table" and type(lines[1]) == "string" then
+					local n = deColour_(lines[1]):gsub("^%s+", ""):gsub("%s+$", "")
+					if n ~= "" then return n end
+				end
+				return fallback
+			end
+			local cn = enrName(candLines, "candidate")
+			local wn = enrName(eqLines, "equipped item")
+			local tb = d.tieBreak
+			if tb.winner == "candidate" then
+				if tb.winnerItem == "candidate" then tb.winnerItem = cn end
+				if tb.loserItem == "equipped item" then tb.loserItem = wn end
+			else
+				if tb.winnerItem == "equipped item" then tb.winnerItem = wn end
+				if tb.loserItem == "candidate" then tb.loserItem = cn end
+			end
+		end
 		if setPlan ~= nil and not setBonusAblating
 			and v ~= "UNKNOWN" and v ~= "BLOCKED" then
 			local record = Verdict.setBonusRecord(setPlan)
@@ -16271,7 +16292,6 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			and (not seen.onHit)
 			and candFamily == "thrown" and wornFamily == "thrown"
 			and tierCand.WandDps == nil and tierEq.WandDps == nil
-		local isBundleCtx = type(ctx) == "table" and (ctx.isBundle == true or ctx.crossConfig == true)
 		local weaponAuthoritySameConfig = (not Verdict.LEGACY_DOMINANCE_DECIDES)
 			and (not seen.onHit)
 			and candSlot ~= nil and wornSlot ~= nil
@@ -16280,7 +16300,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			and tierCand.WandDps == nil and tierEq.WandDps == nil
 			and (
 				(candSlot ~= "ranged" and wornSlot ~= "ranged"
-					and (((candSlot == "two-hand") == (wornSlot == "two-hand")) or isBundleCtx))
+					and ((candSlot == "two-hand") == (wornSlot == "two-hand")))
 				or (candSlot == "ranged" and wornSlot == "ranged")
 			)
 		local wSlotWord
@@ -16310,7 +16330,10 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 		local wTieCtx
 		do
 			local function wLineName(lines, override, fallback)
-				if type(override) == "string" and override ~= "" then return override end
+				if type(override) == "string" then
+					local n = deColour_(override):gsub("^%s+", ""):gsub("%s+$", "")
+					if n ~= "" then return n end
+				end
 				if type(lines) == "table" and type(lines[1]) == "string" then
 					local n = deColour_(lines[1]):gsub("^%s+", ""):gsub("%s+$", "")
 					if n ~= "" then return n end
@@ -16322,6 +16345,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 				wornName = wLineName(wornLines, type(ctx) == "table" and ctx.wornName or nil, "worn"),
 				weaponNumbers = { cand = candNumbers, worn = wornNumbers },
 				isWeapon = not thrownSameConfig,
+				isBundle = weaponMeta.isBundle == true,
 				slotWord = wandSameConfig and "wand" or (thrownSameConfig and "thrown" or wSlotWord),
 				weaponMeta = weaponMeta,
 			}
@@ -16570,6 +16594,19 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 		if wAuthorityFallback ~= nil and wAuthorityKey ~= nil then
 			td = (type(td) == "table") and td or {}
 			td[wAuthorityKey] = wAuthorityFallback
+		end
+		if type(td) == "table" and type(td.tieBreak) == "table"
+			and type(td.tieBreak.basis) == "table" and td.tieBreak.basis.axisLabel == "order" then
+			local tb = td.tieBreak
+			local cn = (type(wTieCtx) == "table" and wTieCtx.candName ~= "candidate") and wTieCtx.candName or nil
+			local wn = (type(wTieCtx) == "table" and wTieCtx.wornName ~= "worn") and wTieCtx.wornName or nil
+			if tb.winner == "candidate" then
+				if cn and tb.winnerItem == "candidate" then tb.winnerItem = cn end
+				if wn and tb.loserItem == "equipped item" then tb.loserItem = wn end
+			else
+				if wn and tb.winnerItem == "equipped item" then tb.winnerItem = wn end
+				if cn and tb.loserItem == "candidate" then tb.loserItem = cn end
+			end
 		end
 		local av, ar = answer(tv, tr, td)
 		return av, ar, td

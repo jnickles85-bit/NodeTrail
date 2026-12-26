@@ -555,6 +555,7 @@ function HA.decide(cand, eq, spec, totals, slotWord, tieCtx)
           postAblation = tc.postAblation,
           hasEffectSetBonus = tc.hasEffectSetBonus,
           isWeapon = isWep,
+          isBundle = tc.isBundle == true,
           weaponNumbers = tc.weaponNumbers,
           slotWord = tc.slotWord or slotWord,
           weaponMeta = tc.weaponMeta,
