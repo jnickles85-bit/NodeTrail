@@ -8,6 +8,8 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.44] - 2026-12-26
+
 ### Added
 
 - **Full-Character Upgrade Planner — Phase 4: Drop Route (`Modules/Sources/Core.lua`, `Modules/Planner/DropRoute.lua`, `Modules/Planner/Core.lua`).** Adds a non-breaking reverse slot query `Sources.CandidateItemsForSlot(equipLoc, playerLevel)` (`Sources.ForSlot`) over observed player loot (`MightiePackDB.sources.seen`, named records only) and validated `SourceData.rows` (`SD.Validate`, `kind == "drop"` only, keeping `Sources/Data.lua` empty with zero fabricated Classic drop tables). Adds `PlannerDrop` (`Modules/Planner/DropRoute.lua`), judging every drop candidate strictly through `Planner.JudgeLink` (Contract 1 & 7), formatting factual provenance (`FormatEffort` / `FormatDetail`, preserving `nil` chance as `"chance not stated"`), displaying `row.detail` in Home-tab hover tooltips (`Window/HearthTab.lua`), printing factual drop provenance on click via `Planner.ExecuteAction`, and adding `tests/planner_drop_route_spec.lua`.
