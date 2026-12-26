@@ -746,6 +746,24 @@ local function buildCandDelta(cand, eq, soFActive, modeledWeapon)
   }
 end
 
+local function combatActiveNow()
+  if type(pkg) == "table" and type(pkg.InCombat) == "function" then
+    local ok, v = pcall(pkg.InCombat)
+    if not ok or v then return true end
+  end
+  local icl = rawget(_G, "InCombatLockdown")
+  if type(icl) == "function" then
+    local ok, v = pcall(icl)
+    if not ok or v then return true end
+  end
+  local uac = rawget(_G, "UnitAffectingCombat")
+  if type(uac) == "function" then
+    local ok, v = pcall(uac, "player")
+    if not ok or v then return true end
+  end
+  return false
+end
+
 local function armorMitigation(armor, attackerLevel, mitFn, playerLevel)
   if armor < 0 then armor = 0 end
   if (playerLevel == nil or attackerLevel == playerLevel) and type(mitFn) == "function" then
@@ -757,7 +775,8 @@ local function armorMitigation(armor, attackerLevel, mitFn, playerLevel)
   -- ChestAdvisor binds totals.mitigation to playerLevel (ctx.levelOffset == 0).
   -- For dungeon (+2) and raid (+3) targets, query C_PaperDollInfo directly with
   -- attackerLevel before falling back to the Classic formula (audit T-10).
-  if (playerLevel ~= nil and attackerLevel ~= playerLevel) or type(mitFn) ~= "function" then
+  if ((playerLevel ~= nil and attackerLevel ~= playerLevel) or type(mitFn) ~= "function")
+    and not combatActiveNow() then
     local pdi = rawget(_G, "C_PaperDollInfo")
     local fn = type(pdi) == "table" and pdi.GetArmorEffectiveness or nil
     if type(fn) == "function" then

@@ -9484,6 +9484,508 @@ ChestAdvisor.lootRollState = function()
 	}
 end
 
+-- ---- Proof Inspector (Stage 1, Seam A): frozen pair snapshot ---------------
+-- Own `do ... end` scope: Lua 5.1 caps a chunk at 200 locals, so zero new
+-- file-level locals are added here. Captures every client read out of combat
+-- once and runs the exact same comparator path as judgeQuestReward / scan.
+do
+	local function readItemMeta(lnk)
+		local id = itemIDOf(lnk)
+		local name, icon, quality, loc = nil, nil, nil, nil
+		if C_Item and type(C_Item.GetItemInfo) == "function" then
+			local ok, n, _, q, _, _, _, _, _, eqLoc, tex = pcall(C_Item.GetItemInfo, lnk)
+			if ok then
+				if type(n) == "string" and n ~= "" and not safeIsSecret(n) then name = n end
+				if type(q) == "number" and not safeIsSecret(q) then quality = q end
+				if type(eqLoc) == "string" and eqLoc ~= "" and not safeIsSecret(eqLoc) then loc = eqLoc end
+				if not safeIsSecret(tex) and (type(tex) == "number" or (type(tex) == "string" and tex ~= "")) then
+					icon = tex
+				end
+			end
+		end
+		if C_Item and type(C_Item.GetItemInfoInstant) == "function" then
+			local arg = (type(id) == "number") and id or lnk
+			local ok, instId, _, _, eqLoc, instIcon = pcall(C_Item.GetItemInfoInstant, arg)
+			if ok then
+				if id == nil and type(instId) == "number" and not safeIsSecret(instId) then id = instId end
+				if loc == nil and type(eqLoc) == "string" and eqLoc ~= "" and not safeIsSecret(eqLoc) then
+					loc = eqLoc
+				end
+				if icon == nil and not safeIsSecret(instIcon)
+					and (type(instIcon) == "number" or (type(instIcon) == "string" and instIcon ~= "")) then
+					icon = instIcon
+				end
+			end
+		end
+		if icon == nil and type(id) == "number" and C_Item and type(C_Item.GetItemIconByID) == "function" then
+			local ok, tex = pcall(C_Item.GetItemIconByID, id)
+			if ok and not safeIsSecret(tex) and (type(tex) == "number" or (type(tex) == "string" and tex ~= "")) then
+				icon = tex
+			end
+		end
+		if name == nil then
+			local bracket = lnk:match("%[(.-)%]")
+			if bracket and bracket ~= "" then name = bracket end
+		end
+		return id, name, icon, quality, loc
+	end
+
+	local function buildSpecSnapshot(models)
+		local rawSpec = buildSpec()
+		local snap = {}
+		if type(rawSpec) == "table" then
+			for k, v in pairs(rawSpec) do snap[k] = v end
+		end
+		local hitKind = (snap.class == "HUNTER") and "ranged" or "melee"
+		if snap.level == nil and Verdict and type(Verdict.playerLevel) == "function" then
+			local okL, lv = pcall(Verdict.playerLevel, snap)
+			if okL and type(lv) == "number" then snap.level = lv end
+		end
+		if snap.playerHitPercent == nil and Verdict and type(Verdict.playerHitPercent) == "function" then
+			local okH, hv = pcall(Verdict.playerHitPercent, hitKind)
+			if okH and type(hv) == "number" then snap.playerHitPercent = hv end
+		end
+		if snap.playerSpellHitPercent == nil and Verdict and type(Verdict.playerHitPercent) == "function" then
+			local okSH, shv = pcall(Verdict.playerHitPercent, "spell")
+			if okSH and type(shv) == "number" then snap.playerSpellHitPercent = shv end
+		end
+		if snap.playerExpertisePercent == nil and Verdict and type(Verdict.playerExpertisePercent) == "function" then
+			local okE, ev = pcall(Verdict.playerExpertisePercent)
+			if okE and type(ev) == "number" then snap.playerExpertisePercent = ev end
+		end
+		if snap.playerDefense == nil and Verdict and type(Verdict.playerDefenseSkill) == "function" then
+			local okD, dv = pcall(Verdict.playerDefenseSkill)
+			if okD and type(dv) == "number" then snap.playerDefense = dv end
+		end
+		if snap.playerWeaponSkill == nil and Verdict and type(Verdict.playerWeaponSkill) == "function" then
+			local okW, wv = pcall(Verdict.playerWeaponSkill)
+			if okW and type(wv) == "number" then snap.playerWeaponSkill = wv end
+		end
+		local pt = type(models) == "table" and models.PlayerTraits or nil
+		if type(pt) == "table" and type(pt.EnrichSpec) == "function" then
+			local okEn, enriched = pcall(pt.EnrichSpec, snap)
+			if okEn and type(enriched) == "table" then snap = enriched end
+		end
+		snap._traitsSnapshot = true
+		return snap
+	end
+
+	local function buildTotalsSnapshot(models, specSnapshot)
+		local rawTotals = ChestAdvisor._totals()
+		if type(rawTotals) ~= "table" then return nil end
+		local snap = {}
+		for k, v in pairs(rawTotals) do snap[k] = v end
+		if type(rawTotals.truth) == "table" then
+			local truthCopy = {}
+			for k, v in pairs(rawTotals.truth) do truthCopy[k] = v end
+			snap.truth = truthCopy
+		end
+		if snap.secret ~= true and type(models) == "table" then
+			if snap.physical == nil and type(models.Physical) == "table"
+				and type(models.Physical.ReadTotals) == "function" then
+				local okP, resP = pcall(models.Physical.ReadTotals, specSnapshot)
+				if okP and type(resP) == "table" then snap.physical = resP end
+			end
+			if snap.caster == nil and type(models.Caster) == "table"
+				and type(models.Caster.ReadTotals) == "function" then
+				local okC, resC = pcall(models.Caster.ReadTotals, specSnapshot)
+				if okC and type(resC) == "table" then snap.caster = resC end
+			end
+			if snap.tank == nil and type(models.Tank) == "table"
+				and type(models.Tank.ReadTotals) == "function" then
+				local okT, resT = pcall(models.Tank.ReadTotals, specSnapshot)
+				if okT and type(resT) == "table" then snap.tank = resT end
+			end
+		end
+		return snap
+	end
+
+	local function evalWeaponSlot(slotNum, isOffHandSlot, isOffHandWeapon, link, itemID, equipLoc,
+		candLines, canUseV, wornLinks, offHandSpec, mainHandLoc, wornOffLoc, specSnapshot, totalsSnapshot)
+		local wLink = wornLinks[slotNum]
+		local wLines = wLink and itemLines(wLink) or nil
+		local wFilled = (wLink ~= nil) or pairSlotFilled(slotNum)
+		local wNotes = nil
+		local ctx = nil
+		if isOffHandSlot then
+			if isOffHandWeapon and Verdict and type(Verdict.offHandGate) == "function" then
+				local ohDecline = Verdict.offHandGate(equipLoc, wornOffLoc, mainHandLoc, offHandSpec)
+				if ohDecline ~= nil then
+					return offHandGateVerdict(ohDecline), ohDecline, nil, wLink, wLines, wFilled, nil, nil, nil
+				end
+			end
+			ctx = { offHand = true }
+		else
+			local wdecline = (Verdict and type(Verdict.weaponGate) == "function")
+				and Verdict.weaponGate(equipLoc, wornOffLoc, offHandSpec) or nil
+			if wdecline ~= nil then
+				if wdecline ~= Verdict.REASON.W0 then
+					return "UNKNOWN", wdecline, nil, wLink, wLines, wFilled, nil, nil, nil
+				end
+				local ohLink = wornLinks[17]
+				local ohLines = ohLink and itemLines(ohLink) or nil
+				local side, failV, failR, notes = twoHandCombinedWorn(
+					wLink ~= nil, wLines, true, ohLines, wornOffLoc)
+				if failV ~= nil then
+					return failV, failR, nil, wLink, wLines, wFilled, nil, nil, nil
+				end
+				wLines = side
+				wFilled = true
+				wNotes = notes
+			end
+			if wNotes == nil and Verdict and type(Verdict.offHandHoldsWeapon) == "function"
+				and (Verdict.offHandHoldsWeapon(offHandSpec) or Verdict.offHandHoldsWeapon(specSnapshot)) then
+				local ohLink = wornLinks[17]
+				ctx = {
+					offFilled = (ohLink ~= nil) or pairSlotFilled(17),
+					offLines = ohLink and itemLines(ohLink) or nil,
+				}
+			end
+		end
+		if canUseV ~= true then
+			if canUseV == false then
+				local ceReason = Verdict.cannotEquipReason(candLines, specSnapshot)
+				if type(Verdict.cannotEquipLevel) == "function"
+					and Verdict.cannotEquipLevel(candLines, specSnapshot) ~= nil then
+					return "BLOCKED", ceReason, nil, wLink, wLines, wFilled, nil, ctx, wNotes
+				end
+				return "UNKNOWN", ceReason, nil, wLink, wLines, wFilled, nil, ctx, wNotes
+			elseif safeIsSecret(canUseV) then
+				return "UNKNOWN", "the client returned the secret-value sentinel", nil, wLink, wLines, wFilled, nil, ctx, wNotes
+			end
+			return "UNKNOWN", "the client could not classify this weapon", nil, wLink, wLines, wFilled, nil, ctx, wNotes
+		end
+		local api = apiBySideOf(itemID, wLink and itemIDOf(wLink) or nil)
+		local v, r, d
+		if Verdict and type(Verdict.compareWeapon) == "function" then
+			v, r, d = Verdict.compareWeapon(
+				candLines, wLines, wFilled, specSnapshot, canUseV, api, ctx, totalsSnapshot)
+		else
+			v, r = Verdict.compareDPS(
+				Verdict.weaponNumbers(candLines),
+				wLink and Verdict.weaponNumbers(wLines) or nil,
+				wFilled,
+				specSnapshot)
+		end
+		if type(r) == "string" and wNotes ~= nil then
+			for _, n in ipairs(wNotes) do
+				r = r .. " " .. n
+			end
+		end
+		return v, r, d, wLink, wLines, wFilled, api, ctx, wNotes
+	end
+
+	ChestAdvisor._inspectPair = function(link, slotOverride)
+		if totalsCombatNow() then
+			return nil, "in_combat", "Finish combat to inspect a new item."
+		end
+		if safeIsSecret(link) or type(link) ~= "string" or link == "" then
+			return nil, "invalid_link", "No valid item link to inspect."
+		end
+		local itemID, name, icon, quality, equipLoc = readItemMeta(link)
+		local invSlot = (type(equipLoc) == "string" and equipLoc ~= "") and wornSlotFor(equipLoc) or nil
+		if invSlot == nil then
+			return nil, "not_equippable", "This item is not equippable gear."
+		end
+
+		local mp = rawget(_G, "MightiePack")
+		local models = type(mp) == "table" and mp.Models or nil
+		local specSnapshot = buildSpecSnapshot(models)
+		local totalsSnapshot = buildTotalsSnapshot(models, specSnapshot)
+		local wornLinks = readWornLinks()
+
+		local offHandSpec, mainHandLoc, wornOffLoc = nil, nil, nil
+		if Verdict and type(Verdict.offHandGate) == "function" then
+			offHandSpec = readOffHandSpec()
+			local ml = wornLinks[16]
+			if ml then
+				local mid = itemIDOf(ml)
+				if type(mid) == "number" then mainHandLoc = equipLocation(mid) end
+			end
+			local ol = wornLinks[17]
+			if ol then
+				local oid = itemIDOf(ol)
+				if type(oid) == "number" then wornOffLoc = equipLocation(oid) end
+			end
+		end
+
+		local isWeapon = Verdict
+			and type(Verdict.WEAPON_TOKENS) == "table"
+			and Verdict.WEAPON_TOKENS[equipLoc] == true
+		local isOffHandWeapon = false
+		if not isWeapon and type(equipLoc) == "string"
+			and type(Verdict.OFF_HAND_WEAPON_TOKENS) == "table"
+			and Verdict.OFF_HAND_WEAPON_TOKENS[equipLoc] == true
+			and type(Verdict.offHandHoldsWeapon) == "function" then
+			isOffHandWeapon = Verdict.offHandHoldsWeapon(offHandSpec)
+				or Verdict.offHandHoldsWeapon(specSnapshot)
+		end
+		if isOffHandWeapon then isWeapon = true end
+
+		local dualSlots = nil
+		if equipLoc == "INVTYPE_FINGER" then
+			dualSlots = {
+				{ slot = 11, label = "Ring 1", wornLink = wornLinks[11] },
+				{ slot = 12, label = "Ring 2", wornLink = wornLinks[12] },
+			}
+		elseif equipLoc == "INVTYPE_TRINKET" then
+			dualSlots = {
+				{ slot = 13, label = "Trinket 1", wornLink = wornLinks[13] },
+				{ slot = 14, label = "Trinket 2", wornLink = wornLinks[14] },
+			}
+		elseif equipLoc == "INVTYPE_WEAPON"
+			and Verdict and type(Verdict.offHandHoldsWeapon) == "function"
+			and (Verdict.offHandHoldsWeapon(offHandSpec) or Verdict.offHandHoldsWeapon(specSnapshot)) then
+			dualSlots = {
+				{ slot = 16, label = "Main Hand", wornLink = wornLinks[16] },
+				{ slot = 17, label = "Off Hand", wornLink = wornLinks[17] },
+			}
+		end
+
+		local overrideSlot = nil
+		if dualSlots ~= nil and type(slotOverride) == "number" then
+			if slotOverride == dualSlots[1].slot or slotOverride == dualSlots[2].slot then
+				overrideSlot = slotOverride
+			end
+		end
+
+		local candLines = itemLines(link)
+		local canUseV = canUse(itemID)
+		local targetSlot = invSlot
+		local wornLnk, wornLines, wornFilled, apiBySide, wctx, w0Notes = nil, nil, false, nil, nil, nil
+		local verdict, reason, detail = nil, nil, nil
+
+		if isWeapon then
+			if isOffHandWeapon then
+				targetSlot = 17
+				verdict, reason, detail, wornLnk, wornLines, wornFilled, apiBySide, wctx, w0Notes =
+					evalWeaponSlot(17, true, true, link, itemID, equipLoc, candLines, canUseV,
+						wornLinks, offHandSpec, mainHandLoc, wornOffLoc, specSnapshot, totalsSnapshot)
+			elseif overrideSlot ~= nil then
+				targetSlot = overrideSlot
+				verdict, reason, detail, wornLnk, wornLines, wornFilled, apiBySide, wctx, w0Notes =
+					evalWeaponSlot(targetSlot, targetSlot == 17, false, link, itemID, equipLoc, candLines, canUseV,
+						wornLinks, offHandSpec, mainHandLoc, wornOffLoc, specSnapshot, totalsSnapshot)
+			else
+				targetSlot = invSlot
+				verdict, reason, detail, wornLnk, wornLines, wornFilled, apiBySide, wctx, w0Notes =
+					evalWeaponSlot(invSlot, false, false, link, itemID, equipLoc, candLines, canUseV,
+						wornLinks, offHandSpec, mainHandLoc, wornOffLoc, specSnapshot, totalsSnapshot)
+				if equipLoc == "INVTYPE_WEAPON" and dualSlots ~= nil and w0Notes == nil and canUseV == true then
+					local ohLink = wornLinks[17]
+					if ohLink ~= nil and ohLink ~= wornLnk
+						and (wornOffLoc == "INVTYPE_WEAPON" or wornOffLoc == "INVTYPE_WEAPONOFFHAND") then
+						local ov, oreason, oarb, owLink, owLines, owFilled, oApi, oCtx =
+							evalWeaponSlot(17, true, false, link, itemID, equipLoc, candLines, canUseV,
+								wornLinks, offHandSpec, mainHandLoc, wornOffLoc, specSnapshot, totalsSnapshot)
+						local win = pairFoldJudgements(
+							{ v = verdict, r = reason, det = detail, link = wornLnk, lines = wornLines, slot = invSlot },
+							{ v = ov, r = oreason, det = oarb, link = owLink, lines = owLines, slot = 17 },
+							candLines, specSnapshot)
+						if win.slot == 17 then
+							targetSlot = 17
+							verdict, reason, detail = ov, oreason, oarb
+							wornLnk, wornLines, wornFilled, apiBySide, wctx = owLink, owLines, owFilled, oApi, oCtx
+						end
+					end
+				end
+			end
+		else
+			local offHandDecline = nil
+			if Verdict and type(Verdict.offHandGate) == "function" then
+				offHandDecline = Verdict.offHandGate(equipLoc, wornOffLoc, mainHandLoc, offHandSpec)
+			end
+			if offHandDecline ~= nil then
+				verdict, reason = offHandGateVerdict(offHandDecline), offHandDecline
+			elseif specSnapshot.order == nil then
+				local roleLabel = specSnapshot.role
+				if roleLabel == nil or roleLabel == "class" then
+					verdict, reason = "UNKNOWN",
+						"no role resolved for this class (the client spec read gave no usable role); run /up role <melee|spell>"
+				else
+					verdict, reason = "UNKNOWN", "no stat order resolved for this character"
+				end
+			elseif overrideSlot ~= nil then
+				targetSlot = overrideSlot
+				wornLnk = wornLinks[targetSlot]
+				if not wornLnk and pairSlotFilled(targetSlot) then
+					verdict, reason = "UNKNOWN", PAIR_UNREADABLE_REASON
+				else
+					wornLines = wornLnk and itemLines(wornLnk) or nil
+					wornFilled = wornLnk ~= nil
+					apiBySide = apiBySideOf(itemID, wornLnk and itemIDOf(wornLnk) or nil)
+					verdict, reason, detail = Verdict.evaluate(
+						{ canUse = canUseV, line = candLines },
+						{ line = wornLines },
+						specSnapshot,
+						apiBySide,
+						slotWord(targetSlot, equipLoc),
+						totalsSnapshot
+					)
+				end
+			elseif PAIR_SLOTS[equipLoc] ~= nil then
+				local pair = PAIR_SLOTS[equipLoc]
+				local s1, s2 = pair[1], pair[2]
+				local l1, l2 = wornLinks[s1], wornLinks[s2]
+				if not l1 or not l2 then
+					if (not l1 and pairSlotFilled(s1)) or (not l2 and pairSlotFilled(s2)) then
+						targetSlot = (not l1 and pairSlotFilled(s1)) and s1 or s2
+						verdict, reason = "UNKNOWN", PAIR_UNREADABLE_REASON
+					else
+						targetSlot = (not l1) and s1 or s2
+						wornLnk = nil
+						wornLines = nil
+						wornFilled = false
+						apiBySide = apiBySideOf(itemID, nil)
+						verdict, reason, detail = Verdict.evaluate(
+							{ canUse = canUseV, line = candLines },
+							{ line = nil },
+							specSnapshot,
+							apiBySide,
+							slotWord(targetSlot, equipLoc),
+							totalsSnapshot
+						)
+					end
+				else
+					local l1Lines = itemLines(l1)
+					local l2Lines = itemLines(l2)
+					if pairBothUnreadable(l1Lines, l1, l2Lines, l2) then
+						targetSlot = s1
+						verdict, reason = "UNKNOWN", PAIR_UNREADABLE_REASON
+					elseif pairMemberReadable(l1Lines, l1) and pairMemberReadable(l2Lines, l2) then
+						local aapi = apiBySideOf(itemID, itemIDOf(l1))
+						local av, ar, adet = Verdict.evaluate(
+							{ canUse = canUseV, line = candLines },
+							{ line = l1Lines },
+							specSnapshot,
+							aapi,
+							slotWord(s1, equipLoc),
+							totalsSnapshot
+						)
+						local bapi = apiBySideOf(itemID, itemIDOf(l2))
+						local bv, br, bdet = Verdict.evaluate(
+							{ canUse = canUseV, line = candLines },
+							{ line = l2Lines },
+							specSnapshot,
+							bapi,
+							slotWord(s2, equipLoc),
+							totalsSnapshot
+						)
+						local win = pairFoldJudgements(
+							{ v = av, r = ar, det = adet, link = l1, lines = l1Lines, slot = s1 },
+							{ v = bv, r = br, det = bdet, link = l2, lines = l2Lines, slot = s2 },
+							candLines, specSnapshot)
+						targetSlot = win.slot
+						wornLnk = win.link
+						wornLines = win.lines
+						wornFilled = true
+						apiBySide = (win.slot == s1) and aapi or bapi
+						verdict, reason, detail = win.v, win.r, win.det
+					else
+						local v12 = Verdict.evaluate(
+							{ canUse = true, line = l1Lines },
+							{ line = l2Lines },
+							specSnapshot,
+							nil,
+							nil,
+							totalsSnapshot
+						)
+						if v12 == "UPGRADE" then
+							targetSlot, wornLnk, wornLines = s2, l2, l2Lines
+						else
+							targetSlot, wornLnk, wornLines = s1, l1, l1Lines
+						end
+						wornFilled = true
+						apiBySide = apiBySideOf(itemID, itemIDOf(wornLnk))
+						verdict, reason, detail = Verdict.evaluate(
+							{ canUse = canUseV, line = candLines },
+							{ line = wornLines },
+							specSnapshot,
+							apiBySide,
+							slotWord(targetSlot, equipLoc),
+							totalsSnapshot
+						)
+					end
+				end
+			else
+				targetSlot = invSlot
+				wornLnk = wornLinks[targetSlot]
+				wornLines = wornLnk and itemLines(wornLnk) or nil
+				wornFilled = (wornLnk ~= nil) or pairSlotFilled(targetSlot)
+				apiBySide = apiBySideOf(itemID, wornLnk and itemIDOf(wornLnk) or nil)
+				verdict, reason, detail = Verdict.evaluate(
+					{ canUse = canUseV, line = candLines },
+					{ line = wornLines },
+					specSnapshot,
+					apiBySide,
+					slotWord(targetSlot, equipLoc),
+					totalsSnapshot
+				)
+			end
+		end
+
+		local wornName, wornIcon = nil, nil
+		if type(wornLnk) == "string" and wornLnk ~= "" then
+			local _, wn, wi = readItemMeta(wornLnk)
+			wornName = wn or itemNameOf(wornLnk)
+			wornIcon = wi
+		end
+
+		local parsed = nil
+		if Verdict and type(Verdict.parsePairSnapshot) == "function" then
+			parsed = Verdict.parsePairSnapshot(candLines, wornLines, apiBySide)
+		end
+
+		local weaponMeta = nil
+		if isWeapon and Verdict and type(Verdict.weaponType) == "function" then
+			local candSlot, candFamily = Verdict.weaponType(candLines)
+			local _, wornFamily = Verdict.weaponType(wornLines)
+			weaponMeta = {
+				is2H = (candSlot == "two-hand"),
+				eqIsDagger = (wornFamily == "dagger"),
+				candIsDagger = (candFamily == "dagger"),
+				isOffHand = (targetSlot == 17),
+			}
+		end
+
+		local sw = slotWord(targetSlot, equipLoc)
+		return {
+			link = link,
+			itemID = itemID,
+			name = name,
+			icon = icon,
+			quality = quality,
+			equipLoc = equipLoc,
+			slot = targetSlot,
+			slotWord = sw,
+			dualSlots = dualSlots,
+			wornLink = wornLnk,
+			wornName = wornName,
+			wornIcon = wornIcon,
+			candLines = candLines,
+			wornLines = wornLines,
+			wornSlotFilled = wornFilled,
+			apiBySide = apiBySide,
+			candStats = parsed and parsed.candStats or nil,
+			eqStats = parsed and parsed.eqStats or nil,
+			wornEnchant = parsed and parsed.wornEnchant or nil,
+			setPlan = parsed and parsed.plan or nil,
+			candProc = parsed and parsed.candProc or nil,
+			candUnknown = parsed and parsed.candUnknown or nil,
+			weaponMeta = weaponMeta,
+			wctx = wctx,
+			w0Notes = w0Notes,
+			isWeapon = isWeapon,
+			spec = specSnapshot,
+			totals = totalsSnapshot,
+			verdict = verdict,
+			reason = reason,
+			detail = detail,
+			capturedAt = (type(GetTime) == "function") and GetTime() or 0,
+		}
+	end
+end
+
 -- Fold (MightiePack Touchstone module): deferred to ChestAdvisor.Enable(),
 -- then re-attempted on every scan event (the frames are created lazily).
 
