@@ -42,6 +42,7 @@ Modules/OnTheGrind/Core.lua
 Modules/OnTheGrind/PriceSources.lua
 Modules/OnTheGrind/Window.lua
 Modules/Planner/Core.lua
+Modules/Planner/CraftRoute.lua
 Modules/QuestRewards/Core.lua
 Modules/Sources/Core.lua
 Modules/Sources/Data.lua
