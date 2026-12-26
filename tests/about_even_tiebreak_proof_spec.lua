@@ -539,10 +539,98 @@ do
       end
     end
   end
+  -- Also verify calibrationNudge with favorsLoser == false omits "(favors losing item)"
+  richProof.tieBreak.calibrationNudge = {
+    legs = { "Spirit" },
+    metricIds = { "spiritSlope" },
+    favorsLoser = false,
+    primaryLeg = "Spirit",
+  }
+  Panel.Show(richProof)
+  local textsNoFavor = collectVisibleTexts(Panel._GetState())
+  local idxNudge2 = findTextIndex(textsNoFavor, "Calibration nudge:")
+  check(idxNudge2 ~= nil
+    and textsNoFavor[idxNudge2]:find("Spirit", 1, true) ~= nil
+    and textsNoFavor[idxNudge2]:find("favors losing item", 1, true) == nil,
+    "Calibration nudge with favorsLoser == false names leg and omits 'favors losing item' (got: "
+    .. tostring(idxNudge2 and textsNoFavor[idxNudge2]) .. ")")
+
+  -- Hidden-frame GetStringHeight() test: simulate WoW live client where
+  -- GetHeight() returns 0 before Show() while GetStringHeight() returns 36
+  Panel.Hide()
+  local origGetHeight = f.verdictWordFS.GetHeight
+  local origGetStringHeight = f.verdictWordFS.GetStringHeight
+  f.verdictWordFS.GetHeight = function() return 0 end
+  f.verdictWordFS.GetStringHeight = function() return 36 end
+  Panel.Show(richProof)
+  local _, _, _, _, ctxOffY = f.contextRoleFS:GetPoint(1)
+  local rStrip = C.Rect(f.verdictStrip)
+  local rCtx = C.Rect(f.contextRoleFS)
+  check(ctxOffY == -40,
+    "hidden-frame GetStringHeight()==36 with GetHeight()==0 shifts contextRoleFS to -40 (got "
+    .. tostring(ctxOffY) .. ")")
+  check(rCtx.top <= rStrip.top - 36,
+    "contextRoleFS sits cleanly below 36px verdictWordFS with zero overlap (ctxTop="
+    .. tostring(rCtx.top) .. ", stripTop-36=" .. tostring(rStrip.top - 36) .. ")")
+  check(not C.Overlaps(f.contextRoleFS, f.bannerBox),
+    "hidden-frame shift keeps contextRoleFS and bannerBox overlap-free")
+
+  -- Fallback line-wrap estimate when both GetStringHeight() and GetHeight() return 0
+  Panel.Hide()
+  f.verdictWordFS.GetStringHeight = function() return 0 end
+  Panel.Show(richProof)
+  local _, _, _, _, ctxOffYFallback = f.contextRoleFS:GetPoint(1)
+  check(type(ctxOffYFallback) == "number" and ctxOffYFallback < -24,
+    "line-wrap fallback shifts contextRoleFS when both GetHeight and GetStringHeight return 0 (got "
+    .. tostring(ctxOffYFallback) .. ")")
+  f.verdictWordFS.GetHeight = origGetHeight
+  f.verdictWordFS.GetStringHeight = origGetStringHeight
 end
 
 -- ── 7. Order-path tie renders Band Tie-Break with Stamina / Incumbent ─────
 do
+  -- 7a. Order-path tie decided by Stamina
+  local decidedBySta, orderStaTB = TB.resolveOrderTie(
+    { Intellect = 5, Stamina = 8 },
+    { Intellect = 5, Stamina = 4 },
+    "Stamina Sash",
+    "Worn Sash"
+  )
+  check(decidedBySta == "tiebreak_stamina" and type(orderStaTB) == "table",
+    "TB.resolveOrderTie produced stamina tieBreak")
+  local orderStaProof = PI.BuildProof({
+    link = "|Hitem:9000|h[Stamina Sash]|h",
+    name = "Stamina Sash",
+    slot = 6, slotWord = "waist",
+    wornLink = "|Hitem:9002|h[Worn Sash]|h",
+    wornName = "Worn Sash",
+    candStats = { Intellect = 5, Stamina = 8 },
+    eqStats = { Intellect = 5, Stamina = 4 },
+    spec = { class = "MAGE", role = "spell", level = 14, context = "leveling", order = { "Intellect", "Spirit", "Stamina" } },
+    verdict = "NOT_UPGRADE",
+    reason = "about even",
+    detail = {
+      decidedBy = decidedBySta,
+      tieBreak = orderStaTB,
+    },
+  })
+  check(orderStaProof.mode == "ORDER" and orderStaProof.tieBreak == orderStaTB,
+    "order stamina tie proof preserves tieBreak in ORDER mode")
+  check(orderStaProof.verdictWord == "About even " .. EMDASH .. " lean: Stamina Sash",
+    "order stamina tie verdictWord == 'About even — lean: Stamina Sash' (got: " .. tostring(orderStaProof.verdictWord) .. ")")
+  Panel.Show(orderStaProof)
+  local textsSta = collectVisibleTexts(Panel._GetState())
+  check(findTextIndex(textsSta, "Band Tie-Break") ~= nil, "ORDER stamina tie renders 'Band Tie-Break'")
+  check(findTextIndex(textsSta, "Stamina [decided]") ~= nil, "ORDER stamina tie renders Stamina [decided]")
+  check(findTextIndex(textsSta, "higher Stamina") ~= nil, "ORDER stamina tie renders higher Stamina note")
+  check(findTextIndex(textsSta, "tie-break: Stamina Sash (wins on Stamina)") ~= nil,
+    "ORDER stamina tie renders detail line")
+  for _, line in ipairs(textsSta) do
+    check(not line:find("%", 1, true),
+      "ORDER stamina tie renders zero '%' strings (saw: " .. tostring(line) .. ")")
+  end
+
+  -- 7b. Order-path tie decided by Incumbent
   local decidedBy, orderTB = TB.resolveOrderTie(
     { Intellect = 5, Stamina = 4 },
     { Intellect = 5, Stamina = 4 },

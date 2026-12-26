@@ -1032,9 +1032,21 @@ local function renderVerdictAndBanner(proof)
     call(verdictWordFS, "SetWidth", verdictW)
     call(verdictWordFS, "SetText", vWord)
     setTextToken(verdictWordFS, vTok)
+    local gotSH = 0
+    if type(verdictWordFS.GetStringHeight) == "function" then
+      local okH, h = pcall(verdictWordFS.GetStringHeight, verdictWordFS)
+      if okH and safeNum(h) and h > 0 then gotSH = math.ceil(h) end
+    end
+    local gotH = 0
     if type(verdictWordFS.GetHeight) == "function" then
       local okH, h = pcall(verdictWordFS.GetHeight, verdictWordFS)
-      if okH and safeNum(h) and h > 0 then verdictH = math.ceil(h) end
+      if okH and safeNum(h) and h > 0 then gotH = math.ceil(h) end
+    end
+    verdictH = math.max(gotSH, gotH)
+    if verdictH == 0 and #vWord > 0 then
+      local charsPerLine = math.max(16, math.floor(verdictW / 8))
+      local estLines = math.max(1, math.ceil(#vWord / charsPerLine))
+      verdictH = estLines * (T.space.md + T.space.xs)
     end
   end
 
