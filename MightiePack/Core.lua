@@ -3,6 +3,13 @@ local addonName, pkg = ...
 MightiePack = pkg
 pkg.addonName = addonName
 
+if rawget(_G, "BINDING_HEADER_MIGHTIEPACK") == nil then
+  BINDING_HEADER_MIGHTIEPACK = "MightiePack"
+end
+if rawget(_G, "BINDING_NAME_MIGHTIEPACK_PROOF_INSPECT") == nil then
+  BINDING_NAME_MIGHTIEPACK_PROOF_INSPECT = "Inspect hovered item (Why? Proof)"
+end
+
 function pkg.Print(msg)
   local frame = rawget(_G, "DEFAULT_CHAT_FRAME")
   if type(frame) ~= "table" or type(frame.AddMessage) ~= "function" then
@@ -1058,6 +1065,19 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     else
       pkg.Print("upgrade planner unavailable (Planner module did not load)")
     end
+  elseif first == "why" then
+    local pi = pkg.ProofInspector or rawget(_G, "MightiePackProofInspector")
+    if type(pi) ~= "table" then
+      pkg.Print("proof inspector unavailable (ProofInspector module did not load)")
+    elseif rest ~= "" and (rest:find("^|c") or rest:find("^|H") or rest:find("item:%d+")) then
+      if type(pi.InspectLink) == "function" then
+        pi.InspectLink(rest, { source = "slash" })
+      end
+    else
+      if type(pi.InspectHovered) == "function" then
+        pi.InspectHovered()
+      end
+    end
   elseif first == "ui" then
     local W = pkg.Window
     if type(W) == "table" and type(W.Open) == "function" then
@@ -1084,6 +1104,7 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     pkg.Print(cmd .. " offspec [spec|off] — pick a secondary spec for off-spec upgrade hints")
     pkg.Print(cmd .. " ah — toggle or scan the Auction House upgrades panel")
     pkg.Print(cmd .. " plan [open|probe|status] — open Upgrade Planner or probe quest-log attribution")
+    pkg.Print(cmd .. " why [itemlink] — open Why? Proof Inspector for hovered item or link")
     pkg.Print(cmd .. " texcheck — report which Phase 2 art textures this client carries")
     pkg.Print(cmd .. " bug — open the bug report form (no upload — copy and paste into Discord)")
     pkg.Print(cmd .. " idea — open the idea form (no upload — copy and paste into Discord)")

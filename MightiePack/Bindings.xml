@@ -1,0 +1,7 @@
+<Bindings>
+  <Binding name="MIGHTIEPACK_PROOF_INSPECT" header="MIGHTIEPACK">
+    if MightiePack and MightiePack.ProofInspector and MightiePack.ProofInspector.InspectHovered then
+      MightiePack.ProofInspector.InspectHovered()
+    end
+  </Binding>
+</Bindings>

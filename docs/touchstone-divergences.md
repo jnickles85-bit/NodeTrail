@@ -657,6 +657,33 @@ Item tooltip; until then this entry and the patch stand.
 
 ---
 
+## 14. Proof Inspector Stage 1 patch-lane seams — **additive, by design**
+
+**What differs.** Four additive seams in the PATCH lane feed the pack's
+Proof Inspector without altering Touchstone's verdict math or tooltip output:
+
+- **`Verdict.parsePairSnapshot` (`ChestAdvisor/Verdict.lua`):** exposes the
+  already-parsed per-side stat tables (`candStats`, `eqStats`, `itemDelta`,
+  `setBonus`, `setDelta`, `ignored`) from a pair without re-parsing tooltips.
+- **`ChestAdvisor._inspectPair(link, slotOverride)` (`ChestAdvisor/ChestAdvisor.lua`):**
+  captures a frozen out-of-combat snapshot (verdict, detail, model authority
+  records, per-context margins, dual-slot alternates, and totals) for pure-Lua
+  counterfactual ablation in `Modules/ProofInspector/Core.lua`, failing closed
+  in combat.
+- **`UpgradesTab.lua` & `LogTab.lua` `Why?` triggers:** add per-row `Why?`
+  buttons in the right-hand column (preserving Shift-click chat linking and
+  growing `rowHeight` for the button) plus an Upgrades header `"Proof Inspector"`
+  button.
+
+**Where it lives.** `ChestAdvisor__Verdict.lua.patch`,
+`ChestAdvisor__ChestAdvisor.lua.patch`, `UpgradesTab.lua.patch`, and
+`LogTab.lua.patch`; `--verify-shipped` stays COPY 4 / PATCH 12.
+
+**Pinned by.** `tests/proof_inspector_seam_spec.lua` and
+`tests/proof_inspector_entries_spec.lua`.
+
+---
+
 ## Keeping this document true
 
 - A new behaviour divergence needs an entry here **in the same commit** as the patch

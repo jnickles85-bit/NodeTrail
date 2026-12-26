@@ -483,6 +483,7 @@ local lootRollRow, lootRollBox
 local questRewardsRow, questRewardsBox
 local auctionUpgradesRow, auctionUpgradesBox
 local offSpecRow, offSpecLabel, offSpecBtn
+local proofRow, proofBox, proofOpenBtn
 
 local function xpOverlayOn()
   if type(pkg.XpOverlay) == "table" and type(pkg.XpOverlay.Enabled) == "function" then
@@ -533,6 +534,15 @@ local function refreshOffSpecButton()
   setButtonLabel(offSpecBtn, offSpecLabelText())
 end
 pkg.RefreshOffSpecUI = refreshOffSpecButton
+
+local function proofInspectorOn()
+  local pi = pkg.ProofInspector or rawget(_G, "MightiePackProofInspector")
+  if type(pi) == "table" and type(pi.Enabled) == "function" then
+    local ok, v = pcall(pi.Enabled)
+    if ok then return v ~= false end
+  end
+  return type(MightiePackDB) ~= "table" or MightiePackDB.proofInspector ~= false
+end
 
 local function buildXpSection()
   if type(xpHeading) ~= "table" then
@@ -761,6 +771,69 @@ local function buildXpSection()
     end
   end
   refreshOffSpecButton()
+
+  if type(proofRow) ~= "table" then
+    proofRow = T.NewFrame("Frame", nil, content)
+    if type(proofRow) == "table" then
+      call(proofRow, "SetHeight", T.size.rowPitch)
+      call(proofRow, "SetPoint", "TOPLEFT", offSpecRow or auctionUpgradesRow or questRewardsRow or lootRollRow or xpRow or xpHeading or subtitle, "BOTTOMLEFT", 0, 0)
+      call(proofRow, "SetPoint", "TOPRIGHT", offSpecRow or auctionUpgradesRow or questRewardsRow or lootRollRow or xpRow or xpHeading or subtitle, "BOTTOMRIGHT", 0, 0)
+    end
+  end
+  local function proofTip(self)
+    tip(self, "Proof Inspector", "Click Why? on rows, drag an item into the inspector, bind a hover key in Key Bindings -> MightiePack, or type /mp why.")
+  end
+  if type(proofRow) == "table" and not proofBox then
+    local cb = nil
+    if type(T.Checkbox) == "function" then
+      cb = T.Checkbox(proofRow, {
+        label = "Proof Inspector",
+        onClick = function(_, on)
+          local pi = pkg.ProofInspector or rawget(_G, "MightiePackProofInspector")
+          if type(pi) == "table" and type(pi.SetEnabled) == "function" then
+            pcall(pi.SetEnabled, on)
+          elseif type(MightiePackDB) == "table" then
+            MightiePackDB.proofInspector = (on ~= false)
+          end
+        end,
+        onEnter = proofTip,
+        onLeave = function()
+          hideTip()
+        end,
+      })
+    end
+    if type(cb) == "table" then
+      call(cb, "SetPoint", "LEFT", proofRow, "LEFT", 0, 0)
+      proofBox = cb
+      boxes.ProofInspector = cb
+    end
+  end
+  if type(proofRow) == "table" and not proofOpenBtn then
+    local openBtn = makeButton(proofRow, "Open", {
+      font = "small",
+      onClick = function()
+        local panelMod = pkg.ProofInspectorPanel or rawget(_G, "MightiePackProofInspectorPanel")
+        local pi = pkg.ProofInspector or rawget(_G, "MightiePackProofInspector")
+        if type(panelMod) == "table" and type(panelMod.Show) == "function" then
+          local last = (type(pi) == "table" and type(pi.LastProof) == "function") and pi.LastProof() or nil
+          pcall(panelMod.Show, last)
+        end
+      end,
+      onEnter = proofTip,
+      onLeave = function()
+        hideTip()
+      end,
+    })
+    if type(openBtn) == "table" then
+      call(openBtn, "SetSize", T.space.xl * 2, T.space.lg)
+      call(openBtn, "SetPoint", "RIGHT", proofRow, "RIGHT", 0, 0)
+      proofOpenBtn = openBtn
+      boxes.ProofInspectorOpen = openBtn
+    end
+  end
+  if type(proofBox) == "table" then
+    call(proofBox, "SetChecked", proofInspectorOn())
+  end
 end
 
 -- ── CALIBRATION: plug-and-play Truth Layer + Spirit calibration controls ──
@@ -893,7 +966,7 @@ local function buildCalibrationSection()
   if type(calHeading) ~= "table" then
     calHeading = label(content, "small", "textDim", "CALIBRATION")
     if type(calHeading) == "table" then
-      local prev = offSpecRow or auctionUpgradesRow or questRewardsRow or lootRollRow or xpRow or moduleCard or subtitle
+      local prev = proofRow or offSpecRow or auctionUpgradesRow or questRewardsRow or lootRollRow or xpRow or moduleCard or subtitle
       call(calHeading, "SetPoint", "TOPLEFT", prev, "BOTTOMLEFT", 0, -T.size.sectionGap)
       call(calHeading, "SetPoint", "TOPRIGHT", prev, "BOTTOMRIGHT", 0, -T.size.sectionGap)
       call(calHeading, "SetJustifyH", "LEFT")
@@ -1180,7 +1253,7 @@ local function buildFeedback()
   if type(feedbackHeading) ~= "table" then
     feedbackHeading = label(content, "small", "textDim", "FEEDBACK")
     if type(feedbackHeading) == "table" then
-      local prev = calBtnRow2 or calBtnRow or offSpecRow or lootRollRow or xpRow or moduleCard or subtitle
+      local prev = calBtnRow2 or calBtnRow or proofRow or offSpecRow or lootRollRow or xpRow or moduleCard or subtitle
       call(feedbackHeading, "SetPoint", "TOPLEFT", prev, "BOTTOMLEFT", 0, -T.size.sectionGap)
       call(feedbackHeading, "SetPoint", "TOPRIGHT", prev, "BOTTOMRIGHT", 0, -T.size.sectionGap)
       call(feedbackHeading, "SetJustifyH", "LEFT")
@@ -1282,7 +1355,7 @@ local function computeContentHeight()
   local lineH = T.space.md
   local subH = measureTextH(subtitle, lineH)
   local featuresH = T.size.sectionGap + lineH + T.space.sm
-    + 5 * T.size.rowPitch + T.space.xs
+    + 6 * T.size.rowPitch + T.space.xs
   local calIntH = measureTextH(calIntCritFS, lineH)
   local calSpiH = measureTextH(calSpiritFS, lineH)
   local calAgiCritH = measureTextH(calAgiCritFS, lineH)

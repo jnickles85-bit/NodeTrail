@@ -44,6 +44,8 @@ Modules/OnTheGrind/Window.lua
 Modules/Planner/Core.lua
 Modules/Planner/CraftRoute.lua
 Modules/Planner/DropRoute.lua
+Modules/ProofInspector/Core.lua
+Modules/ProofInspector/Panel.lua
 Modules/QuestRewards/Core.lua
 Modules/Sources/Core.lua
 Modules/Sources/Data.lua

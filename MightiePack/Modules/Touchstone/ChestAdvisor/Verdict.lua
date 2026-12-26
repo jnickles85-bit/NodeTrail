@@ -4085,6 +4085,33 @@ function Verdict.pairStatTables(candLines, wornLines, apiBySide, noSetFold)
 	return candStats, eqStats, plan, candProc, candUnknown, eqProc, eqUnknown
 end
 
+-- Proof Inspector (Stage 1, Seam A): parse-and-snapshot helper that captures
+-- the same pair stat tables + set plan without altering verdict math, and
+-- exposes a fresh shallow copy of `wornEnchantBonus[eqStats]` so callers can
+-- never mutate the internal weak table.
+function Verdict.parsePairSnapshot(candLines, wornLines, apiBySide)
+	local candStats, eqStats, plan, candProc, candUnknown, eqProc, eqUnknown =
+		Verdict.pairStatTables(candLines, wornLines, apiBySide, false)
+	local rawWornEnchant = type(eqStats) == "table" and rawget(wornEnchantBonus, eqStats) or nil
+	local wornEnchant = nil
+	if type(rawWornEnchant) == "table" and next(rawWornEnchant) ~= nil then
+		wornEnchant = {}
+		for k, v in pairs(rawWornEnchant) do
+			wornEnchant[k] = v
+		end
+	end
+	return {
+		candStats = candStats,
+		eqStats = eqStats,
+		plan = plan,
+		wornEnchant = wornEnchant,
+		candProc = candProc,
+		candUnknown = candUnknown,
+		eqProc = eqProc,
+		eqUnknown = eqUnknown,
+	}
+end
+
 -- ── Phase 2B: the set-bonus disclosure record ───────────────────────────────
 -- One record for the priced crossing tiers of a pair (nil when none priced —
 -- a zero-delta pair, a named-not-priced-only crossing, or a refused plan, so

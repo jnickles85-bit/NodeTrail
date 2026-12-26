@@ -229,6 +229,14 @@ local function modeForSlot(slotWord)
   return HEALER_MODE
 end
 
+--- Read-only mode table for `slotWord` (used by ProofInspector).
+function HA.ModeForSlot(spec, slotWord)
+  local m = modeForSlot(slotWord)
+  local copy = {}
+  for k, v in pairs(m) do copy[k] = v end
+  return copy
+end
+
 -- The words the pair moves, sorted alphabetically (one deterministic order for
 -- the refused-word walk). SpellDamage compares as the EXCESS over the side's
 -- own Healing, the same combined-line gate Healer.lua's checkPair applies, so a

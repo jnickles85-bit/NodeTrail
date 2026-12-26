@@ -63,6 +63,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 
 # T-12: pre-click cursor guard and stale bag-slot check in equipRow
 # Best in Bags: minimal BestSetMount hook and exported equipRow seam
+# Proof Inspector Stage 1: per-row Why? trigger and header Proof Inspector button
 --- a/UpgradesTab.lua
 +++ b/UpgradesTab.lua
 @@ -15,9 +15,11 @@
@@ -156,7 +157,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
  
  -- The verdict the advisor reports for a genuine trade-off. Read off the
  -- comparator when it is present (never a second hard-coded truth), with the bare
-@@ -56,43 +117,107 @@
+@@ -56,44 +117,108 @@
    return "TRADE_OFF"
  end
  
@@ -189,8 +190,9 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
  -- to these; everything else is the "no change" tail.
  local function isMarked(v)
 -  return verdictRank(v) <= 2
--end
--
++  return v == "UPGRADE"
+ end
+ 
 --- The client's own rarity colour, with a local fallback table so a client that
 --- does not expose GetItemQualityColor still colours the name instead of
 --- crashing. Index 1 is the client's "unknown rarity" (white).
@@ -208,14 +210,6 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 -    local ok, r, g, b = pcall(GetItemQualityColor, quality)
 -    if ok and type(r) == "number" and type(g) == "number" and type(b) == "number" then
 -      return r, g, b
--    end
--  end
--  local c = FALLBACK_QUALITY[quality or 1] or FALLBACK_QUALITY[1]
--  return c[1], c[2], c[3]
--end
-+  return v == "UPGRADE"
-+end
-+
 +-- The verdict's COLOUR is the information (card t_07f778ca, PART B): green when
 +-- equipping is right, amber when it is a trade-off, grey when it is refused.
 +-- One function, so the marker glyph and the verdict word beside it can never be
@@ -248,8 +242,10 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +    if type(ui.word) == "function" then
 +      local word = ui.word(token)
 +      if word ~= nil then return tostring(word) end
-+    end
-+  end
+     end
+   end
+-  local c = FALLBACK_QUALITY[quality or 1] or FALLBACK_QUALITY[1]
+-  return c[1], c[2], c[3]
 +  return tostring(token)
 +end
 +
@@ -265,8 +261,8 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +    if type(text) == "string" then return text end
 +  end
 +  return (type(row) == "table" and type(row.reason) == "string") and row.reason or ""
-+end
-+
+ end
+ 
 +-- The row's HEADLINE and DETAIL (Jeremy, Dec 5, 2026): the advisor
 +-- composes both from the row's structured fields (TOOLTIP_UI.rowText —
 +-- the decider first, the sized trade and notes after), so this tab
@@ -288,9 +284,10 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +-- lines, which is the "panel of panels" look the reshape card ended. The name is
 +-- the anchor in the ledger's text colour; the verdict is the only coloured word.
 +-- (The rarity is still recorded on the row — `quality` — it is just not painted.)
- 
++
  -- The item's name and rarity from the client's own read. Never fabricated: a
  -- miss falls back to the link's own bracket text, and only then to a literal.
+ local function itemIdentity(link)
 @@ -116,22 +241,69 @@
    return name, quality
  end
@@ -371,7 +368,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    for _, name in ipairs(OPENERS) do
      local fn = rawget(_G, name)
      if type(fn) == "function" then
-@@ -142,25 +314,338 @@
+@@ -142,25 +314,365 @@
    return false
  end
  
@@ -436,6 +433,9 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +local EQUIP_GAP      = 3    -- slot word -> button
 +local EQUIP_NOTE_GAP = 2    -- button -> the one-line reason, when it has one
 +local EQUIP_LABEL    = "Equip"
++local WHY_W          = 46
++local WHY_H          = 16
++local WHY_GAP        = 3
 +
 +-- The last equip attempt, for the in-client report and a spec: the row's bag
 +-- and slot, the destination slot, the API names that answered, and why a
@@ -655,6 +655,30 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  end
 +end
 +
++local function bindWhy(row, r)
++  local btn = row.whyBtn
++  if type(btn) ~= "table" then return end
++  btn.__row = r
++  local pi = rawget(_G, "MightiePackProofInspector")
++  local piEnabled = type(pi) == "table"
++    and (type(pi.Enabled) ~= "function" or pi.Enabled() == true)
++  if type(r) ~= "table" or type(r.link) ~= "string" or r.link == "" or not piEnabled then
++    btn:Hide()
++    return
++  end
++  btn:ClearAllPoints()
++  if type(row.equip) == "table" and row.equip:IsShown() then
++    if type(row.equipNote) == "table" and row.equipNote:IsShown() then
++      btn:SetPoint("TOPRIGHT", row.equipNote, "BOTTOMRIGHT", 0, -WHY_GAP)
++    else
++      btn:SetPoint("TOPRIGHT", row.equip, "BOTTOMRIGHT", 0, -WHY_GAP)
++    end
++  else
++    btn:SetPoint("TOPRIGHT", row.change, "BOTTOMRIGHT", 0, -WHY_GAP)
++  end
++  btn:Show()
++end
++
  local function buildRows(verdicts)
    local rows = {}
    if type(verdicts) ~= "table" then return rows end
@@ -711,7 +735,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
      end
    end
    table.sort(rows, function(a, b)
-@@ -168,54 +653,127 @@
+@@ -168,54 +680,127 @@
      if a.name ~= b.name then return a.name < b.name end
      return tostring(a.link) < tostring(b.link)
    end)
@@ -774,7 +798,12 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    host     = nil,
    layout   = nil,
  }
-+
+ 
+--- A read-only snapshot for the tests. Mirrors the toastState() convention: the
+--- tab exposes what it drew, it does not re-derive it.
+---   * `rows`    — every row, in the card's sort order (the full verdict set);
+---   * `admitted`— the rows the toggle currently admits (a subset of `rows`);
+---   * `shown`   — how many of the admitted rows are inside the visible window.
 +-- The toggle's label for a filter value: the state named, never the
 +-- action. The trade-off label is keyed by the comparator's own token.
 +local function filterLabel(filter)
@@ -784,7 +813,13 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  if filter == "UNKNOWN" then return "Showing: Can't judge" end
 +  return "Showing: All"
 +end
-+
+ 
+-local function summaryText()
+-  local total = #state.rows
+-  if total == 0 then return "" end
+-  local n = 0
+-  for _, r in ipairs(state.rows) do
+-    if r.verdict == "UPGRADE" then n = n + 1 end
 +-- Does the current filter admit this row? The REFUSED bucket mirrors
 +-- the summary's counting exactly (W.Summary in the pack window): a
 +-- row that is not an upgrade, a trade-off or a can't-judge — and not
@@ -796,7 +831,14 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  local v = row.verdict
 +  if f == "NOTUPGRADE" then
 +    return v ~= "UPGRADE" and v ~= "UNKNOWN" and v ~= "BLOCKED"
-+  end
+   end
+-  local shown = #state.rendered
+-  local lead = (n == 0) and "nothing worth taking" or (n .. " worth taking")
+-  local s = lead .. "  ·  " .. shown .. " of " .. total
+-    .. " item" .. (total == 1 and "" or "s")
+-  if shown > VISIBLE then
+-    s = s .. "  ·  rows " .. tostring(state.offset + 1) .. "-"
+-      .. tostring(math.min(state.offset + VISIBLE, shown))
 +  return v == f
 +end
 +
@@ -809,7 +851,8 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  local w = 0
 +  if type(h) == "table" and type(h.GetWidth) == "function" then
 +    w = h:GetWidth() or 0
-+  end
+   end
+-  return s
 +  if type(w) ~= "number" or w <= 0 then return ROW_W_FALLBACK end
 +  return math.max(320, w - BODY_PAD * 2)
 +end
@@ -827,32 +870,12 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  local w = listWidth() - ROW_INSET * 2 - textLeft - CHANGE_W - CARD_PAD - 8
 +  if w < 120 then w = 120 end
 +  return w
-+end
+ end
  
- -- A read-only snapshot for the tests. Mirrors the toastState() convention: the
- -- tab exposes what it drew, it does not re-derive it.
- --   * `rows`    — every row, in the card's sort order (the full verdict set);
- --   * `admitted`— the rows the toggle currently admits (a subset of `rows`);
----   * `shown`   — how many of the admitted rows are inside the visible window.
--
--local function summaryText()
--  local total = #state.rows
--  if total == 0 then return "" end
--  local n = 0
--  for _, r in ipairs(state.rows) do
--    if r.verdict == "UPGRADE" then n = n + 1 end
--  end
--  local shown = #state.rendered
--  local lead = (n == 0) and "nothing worth taking" or (n .. " worth taking")
--  local s = lead .. "  ·  " .. shown .. " of " .. total
--    .. " item" .. (total == 1 and "" or "s")
--  if shown > VISIBLE then
--    s = s .. "  ·  rows " .. tostring(state.offset + 1) .. "-"
--      .. tostring(math.min(state.offset + VISIBLE, shown))
--  end
--  return s
--end
--
++-- A read-only snapshot for the tests. Mirrors the toastState() convention: the
++-- tab exposes what it drew, it does not re-derive it.
++--   * `rows`    — every row, in the card's sort order (the full verdict set);
++--   * `admitted`— the rows the toggle currently admits (a subset of `rows`);
 +--   * `shown`   — how many of the admitted rows the layout placed on the page.
  function SF.UpgradesTabState()
    local out = {
@@ -866,7 +889,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
      offset   = state.offset,
      rows     = {},
      rendered = {},
-@@ -224,149 +782,654 @@
+@@ -224,149 +809,705 @@
      out.rows[i] = {
        link = r.link, verdict = r.verdict, reason = r.reason,
        slotWord = r.slotWord, name = r.name, rank = r.rank,
@@ -1071,8 +1094,6 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 -  row:SetHeight(ROW_H)
 -  row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -((index - 1) * ROW_H))
 -  row:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -((index - 1) * ROW_H))
--
--  local icon = row:CreateTexture(nil, "ARTWORK")
 +  row:SetHeight(CARD_MIN)
 +  -- No pitch baked in here (card t_4e5ad8a4). The row's own height is set from
 +  -- its measured text and it is PLACED by the stacking pass (SF.StackRow), so a
@@ -1118,7 +1139,8 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  local wr, wg, wb = ledgerColor("pillText", C.bg)
 +  well:SetColorTexture(wr, wg, wb, 0.9)
 +  row.iconWell = well
-+
+ 
+-  local icon = row:CreateTexture(nil, "ARTWORK")
 +  local icon = card:CreateTexture(nil, "OVERLAY")
    icon:SetSize(ICON, ICON)
 -  icon:SetPoint("LEFT", ROW_INSET, 0)
@@ -1286,6 +1308,54 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +    if GameTooltip then GameTooltip:Hide() end
 +  end)
 +
++  local whyBtn = CreateFrame("Button", nil, card, "BackdropTemplate")
++  whyBtn:SetSize(WHY_W, WHY_H)
++  whyBtn:SetPoint("TOPRIGHT", change, "BOTTOMRIGHT", 0, -WHY_GAP)
++  if type(whyBtn.SetBackdrop) == "function" then
++    whyBtn:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
++  end
++  local wbr, wbg, wbb, wba = ledgerColor("cardBgHover", C.surface)
++  if type(whyBtn.SetBackdropColor) == "function" then
++    whyBtn:SetBackdropColor(wbr, wbg, wbb, wba)
++  end
++  local whyLabel = whyBtn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
++  ledgerFont(whyLabel, PILL_SIZE)
++  whyLabel:SetPoint("CENTER", whyBtn, "CENTER", 0, 0)
++  whyLabel:SetText("Why?")
++  local wlr, wlg, wlb, wla = ledgerColor("accent", C.accent)
++  whyLabel:SetTextColor(wlr, wlg, wlb, wla)
++  whyBtn.label = whyLabel
++  whyBtn:Hide()
++  row.whyBtn, row.whyLabel = whyBtn, whyLabel
++
++  whyBtn:SetScript("OnClick", function(self)
++    local r = self.__row
++    if type(r) ~= "table" or type(r.link) ~= "string" or r.link == "" then return end
++    local pi = rawget(_G, "MightiePackProofInspector")
++    if type(pi) == "table" and type(pi.InspectLink) == "function" then
++      pcall(pi.InspectLink, r.link, {
++        source = "upgrades",
++        slotOverride = r.invSlot or r.equipSlot,
++      })
++    end
++  end)
++  whyBtn:SetScript("OnEnter", function()
++    paintCard(row, true)
++    if GameTooltip then
++      GameTooltip:SetOwner(whyBtn, "ANCHOR_RIGHT")
++      GameTooltip:ClearLines()
++      local ar, ag, ab = ledgerColor("accent", C.accent)
++      GameTooltip:SetText("Why? Proof", ar, ag, ab)
++      local mr, mg, mb = ledgerColor("ledgerMuted", C.textMuted)
++      GameTooltip:AddLine("Inspect how Touchstone judged this item.", mr, mg, mb, true)
++      GameTooltip:Show()
++    end
++  end)
++  whyBtn:SetScript("OnLeave", function()
++    paintCard(row, false)
++    if GameTooltip then GameTooltip:Hide() end
++  end)
++
 +  -- Hover: the card lifts (the audit's missing hover background) AND the
 +  -- client's own tooltip opens on the item's own link. The advisor's existing
 +  -- post-call adds the Touchstone verdict line to it on the live client; no
@@ -1435,6 +1505,9 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +      changeH = changeH + EQUIP_NOTE_GAP + (row.equipNote:GetHeight() or 0)
 +    end
 +  end
++  if type(row.whyBtn) == "table" and row.whyBtn:IsShown() then
++    changeH = changeH + WHY_GAP + (row.whyBtn:GetHeight() or 0)
++  end
 +  local inner = WELL
 +  if textH > inner then inner = textH end
 +  if changeH > inner then inner = changeH end
@@ -1507,7 +1580,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +    SF.UpgradesTabToggleFilter()
    end)
    host.toggle = toggle
-+
+ 
 +  -- The column-label line: ITEM AND REASON / SLOT, at 10px uppercase.
 +  -- Uppercase IS the client's substitute for letter-spacing (a FontString has
 +  -- none); the labels sit on the same columns as the cards, so a column cannot
@@ -1545,7 +1618,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  host.colChange:SetPoint("TOPRIGHT", labels, "TOPRIGHT", -ROW_INSET * 2, 0)
 +  host.colChange:SetWidth(CHANGE_W)
 +  host.columns = labels
- 
++
    -- The viewport. A plain frame with a wheel handler: no UIPanelScrollFrameTemplate,
    -- no second named scroll global, no new art. Rows live in a child frame that is
    -- sized once and re-positioned by the wheel handler.
@@ -1568,7 +1641,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 -  rowParent:SetSize(780, VISIBLE * ROW_H)
 +  rowParent:SetWidth(listWidth(host))
    host.rowParent = rowParent
--
+ 
 -  -- Column header over the slot text. Anchored to rowParent, not the viewport:
 -  -- row slot text sits at rowParent's right edge minus 10, and rowParent is a
 -  -- fixed 780 wide while the viewport stretches with the window. The viewport's
@@ -1581,7 +1654,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 -  colSlot:SetText("SLOT")
 -  colSlot:Hide()
 -  host.colSlot = colSlot
- 
+-
    local function scrollBy(delta)
      if type(delta) ~= "number" or delta == 0 then return end
      local shown = #state.rendered
@@ -1592,17 +1665,42 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
      state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
      if state.layout then state.layout() end
    end
-@@ -382,6 +1445,9 @@
+@@ -382,6 +1523,34 @@
    host.empty = empty
  
    state.host = host
 +  if type(SF.BestSetMount) == "table" and type(SF.BestSetMount.build) == "function" then
 +    pcall(SF.BestSetMount.build, host)
 +  end
++
++  local proofBtn = SF.UI_CreateButton(host, "Proof Inspector", 108, 24)
++  if type(host.bestSetBtn) == "table" then
++    proofBtn:SetPoint("RIGHT", host.bestSetBtn, "LEFT", -8, 0)
++    if type(host.bestSetCombatNote) == "table" then
++      host.bestSetCombatNote:ClearAllPoints()
++      host.bestSetCombatNote:SetPoint("RIGHT", proofBtn, "LEFT", -8, 0)
++    end
++  else
++    proofBtn:SetPoint("RIGHT", toggle, "LEFT", -8, 0)
++  end
++  proofBtn:SetScript("OnClick", function()
++    local panel = rawget(_G, "MightiePackProofInspectorPanel")
++    local pi = rawget(_G, "MightiePackProofInspector")
++    if type(panel) == "table" and type(panel.Show) == "function" then
++      local last = (type(pi) == "table" and type(pi.LastProof) == "function") and pi.LastProof() or nil
++      pcall(panel.Show, last)
++    end
++  end)
++  host.proofInspectorBtn = proofBtn
++  if type(count) == "table" then
++    count:SetJustifyH("LEFT")
++    if type(count.SetWordWrap) == "function" then count:SetWordWrap(false) end
++    count:SetPoint("RIGHT", proofBtn, "LEFT", -8, 0)
++  end
  end
  
  -- ---------------------------------------------------------------------------
-@@ -390,12 +1456,24 @@
+@@ -390,14 +1559,26 @@
  -- ---------------------------------------------------------------------------
  local function repopulate(host)
    state.rows = buildRows(ChestAdvisor and ChestAdvisor.getVerdicts())
@@ -1613,8 +1711,8 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +    if filterAdmits(r) then
        state.rendered[#state.rendered + 1] = r
      end
-+  end
-+
+   end
+ 
 +  -- The card-border slot resolves BEFORE any pooled row is built
 +  -- (Dec 5, 2026, the first-row fix): the slot's first read runs the
 +  -- theme's one-time probe — a scratch frame and texture created inside
@@ -1626,10 +1724,12 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  -- simply never drew). Later rows read the remembered answer.
 +  if THEME and type(THEME.ArtFile) == "function" then
 +    pcall(THEME.ArtFile, "cardBorder")
-   end
- 
++  end
++
    local n = #state.rendered
-@@ -405,42 +1483,197 @@
+   for i = 1, n do
+     if not state.pool[i] then
+@@ -405,42 +1586,199 @@
      end
    end
  
@@ -1664,8 +1764,6 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +      if r then
          row.__link = r.link
 -        row.slot:SetText(r.slotWord)
--
--        local qr, qg, qb = qualityColor(r.quality)
 +        -- The change column: what this verdict would change (the advisor's own
 +        -- slot word — the same word its tooltip uses), dim and right-aligned.
 +        row.change:SetText(r.slotWord or "")
@@ -1673,26 +1771,18 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +        -- measured, so a row that shows the button (or its one-line reason)
 +        -- makes room for it. Only an Upgrade row gets one.
 +        bindEquip(row, r)
-+
++        bindWhy(row, r)
+ 
+-        local qr, qg, qb = qualityColor(r.quality)
 +        -- The name is the anchor: one line, the ledger's text colour (PART B).
 +        -- The verdict, not the item's rarity, carries the colour.
          row.itemName:SetText(r.name)
 -        row.itemName:SetTextColor(qr, qg, qb)
 -        row.reason:SetText(r.reason)
--
--        row.icon:SetTexture(itemIcon(r.id))
--
--        if r.verdict == "UPGRADE" then
--          row.mark:SetTexture(SF.AssetPath("marker.tga"))
--          row.mark:Show()
--        elseif r.verdict == tradeOffWord() then
--          row.mark:SetTexture(nil)
--          local tc = SF.VerdictColour("tradeoff")
--          row.mark:SetColorTexture(tc[1], tc[2], tc[3], 0.9)
--          row.mark:Show()
 +        local nr, ng, nb, na = ledgerColor("ledgerText", C.text)
 +        row.itemName:SetTextColor(nr, ng, nb, na)
-+
+ 
+-        row.icon:SetTexture(itemIcon(r.id))
 +        -- The reason: its OWN line under the name, muted — secondary, but
 +        -- readable; never dimmed into the background and never beside the name.
 +        -- Dec 5, 2026: the line is the HEADLINE (the decider, composed
@@ -1708,12 +1798,9 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +          -- advisor's text, as it always has — this note is the list's.
 +          row.reason:SetText(displayReason(r)
 +            .. " Usable with " .. r.usableWith .. ".")
-         else
--          row.mark:Hide()
++        else
 +          row.reason:SetText(displayReason(r))
-         end
--
--        row:Show()
++        end
 +        local rr, rg, rb, ra = ledgerColor("ledgerMuted", C.textMuted)
 +        row.reason:SetTextColor(rr, rg, rb, ra)
 +        if type(row.detail) == "table" then
@@ -1763,7 +1850,15 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +          local tr, tg, tb, ta = ledgerColor("ledgerText", C.text)
 +          row.verdictWord:SetTextColor(tr, tg, tb, ta)
 +        end
-+
+ 
+-        if r.verdict == "UPGRADE" then
+-          row.mark:SetTexture(SF.AssetPath("marker.tga"))
+-          row.mark:Show()
+-        elseif r.verdict == tradeOffWord() then
+-          row.mark:SetTexture(nil)
+-          local tc = SF.VerdictColour("tradeoff")
+-          row.mark:SetColorTexture(tc[1], tc[2], tc[3], 0.9)
+-          row.mark:Show()
 +        -- The icon: the toast's own guarded read. The item id comes from the
 +        -- row's recorded id when it carries one, else from the row's own LINK
 +        -- (a live hyperlink carries item:<id> — the same parse the advisor's
@@ -1815,15 +1910,18 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +        if iconTex ~= nil then
 +          row.icon:SetTexture(iconTex)
 +          row.icon:Show()
-+        else
+         else
+-          row.mark:Hide()
 +          row.icon:Hide()
-+        end
-+
+         end
+ 
+-        row:Show()
 +        row:SetHeight(rowHeight(row))
        else
          row.__link = nil
 -        row:Hide()
 +        bindEquip(row, nil)
++        bindWhy(row, nil)
        end
      end
 +
@@ -1850,7 +1948,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    end
    state.layout()
  end
-@@ -452,29 +1685,95 @@
+@@ -452,29 +1790,95 @@
  
    repopulate(host)
  
