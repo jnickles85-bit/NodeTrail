@@ -430,6 +430,24 @@ do
     "Review Focus #1: +10 Agi bar equals pure Agi contribution without dagger-norm jump ("
     .. tostring(agiBar and agiBar.margin) .. " vs " .. tostring(pureAgi and pureAgi.margin) .. ")")
 
+  -- Verify WeaponProfile bar captures the exact joint DPS + speed + 1.7->2.4 normalization shift
+  local fullWepScorer = P.prepareScorer(spec, totals, {
+    unmeasured = true,
+    modeledWeapon = true,
+    is2H = false,
+    isDagger = false,
+    eqIsDagger = true,
+    candIsDagger = false,
+    wornWeapon = { dps = 50, speed = 1.7 },
+  })
+  local pureWep = fullWepScorer.evaluateDelta({ WeaponDps = 10, WeaponSpeed = 0.7 })
+  check(wepBar ~= nil and pureWep ~= nil and approx(wepBar.margin, pureWep.margin, 1e-9),
+    "Dagger->Sword WeaponProfile bar matches exact normalization shift ("
+    .. tostring(wepBar and wepBar.margin) .. " vs " .. tostring(pureWep and pureWep.margin) .. ")")
+  check(math.abs(proof.residual or 0) < 0.005,
+    "Dagger->Sword Synergy residual is tiny (< 0.005), not dumped normalization shift (got "
+    .. tostring(proof.residual) .. ")")
+
   -- And full bars + synergy == headline margin
   check(approx(sumBarMargins(proof.bars), proof.margin, 0.001),
     "WEAPON_MODEL bars + synergy sum to headline margin within 0.001")
@@ -437,6 +455,49 @@ do
     check(approx(sumBarMargins(proof.bars) + (proof.residual or 0), proof.margin, 1e-9),
       "WEAPON_MODEL bars + residual == headline margin")
   end
+
+  -- Sword (2.4) -> Dagger (1.7) negative normalization shift test
+  local totalsSw = {
+    level = 60,
+    physical = {
+      attackPower = 850, weaponDps = 50, weaponSpeed = 2.4,
+      crit = 22, hit = 5, expertise = 2, haste = 0, level = 60,
+    },
+  }
+  local swCand = { WeaponDps = 50, WeaponSpeed = 1.7, Agility = 20 }
+  local swEq   = { WeaponDps = 50, WeaponSpeed = 2.4, Agility = 10 }
+  local swMeta = { is2H = false, eqIsDagger = false, candIsDagger = true, isOffHand = false }
+  local spt, spr, spd = PA.decide(swCand, swEq, spec, totalsSw, "main hand", swMeta)
+  check(spt ~= nil and type(spd) == "table", "Rogue Sword->Dagger PA.decide succeeded")
+  local swProof = PI.BuildProof({
+    link = "|Hitem:5103|h[Perdition's Blade]|h", name = "Perdition's Blade",
+    equipLoc = "INVTYPE_WEAPONMAINHAND", slot = 16, slotWord = "main hand",
+    wornLink = "|Hitem:5104|h[Brutality Blade]|h", wornName = "Brutality Blade",
+    candStats = swCand, eqStats = swEq, weaponMeta = swMeta,
+    isWeapon = true, spec = spec, totals = totalsSw,
+    verdict = spt, reason = spr, detail = spd,
+  })
+  local swAgiBar = findBar(swProof.bars, "Agility")
+  local swWepBar = findBar(swProof.bars, "WeaponProfile")
+  local swStatScorer = P.prepareScorer(spec, totalsSw, {
+    unmeasured = true, modeledWeapon = true,
+    is2H = false, isDagger = false, eqIsDagger = false, candIsDagger = false,
+    wornWeapon = { dps = 50, speed = 2.4 },
+  })
+  local swPureAgi = swStatScorer.evaluateDelta({ Agility = 10 })
+  check(swAgiBar ~= nil and swPureAgi ~= nil and approx(swAgiBar.margin, swPureAgi.margin, 1e-9),
+    "Sword->Dagger +10 Agi bar matches pure Sword-baseline Agi contribution")
+  local swFullScorer = P.prepareScorer(spec, totalsSw, {
+    unmeasured = true, modeledWeapon = true,
+    is2H = false, isDagger = false, eqIsDagger = false, candIsDagger = true,
+    wornWeapon = { dps = 50, speed = 2.4 },
+  })
+  local swPureWep = swFullScorer.evaluateDelta({ WeaponDps = 0, WeaponSpeed = -0.7 })
+  check(swWepBar ~= nil and swPureWep ~= nil and approx(swWepBar.margin, swPureWep.margin, 1e-9) and swWepBar.margin < 0,
+    "Sword->Dagger WeaponProfile bar captures exact negative normalization shift ("
+    .. tostring(swWepBar and swWepBar.margin) .. " vs " .. tostring(swPureWep and swPureWep.margin) .. ")")
+  check(math.abs(swProof.residual or 0) < 0.005,
+    "Sword->Dagger Synergy residual is tiny (< 0.005, got " .. tostring(swProof.residual) .. ")")
 end
 
 -- ── 3. Healer MODEL: Combined Healing + SpellDamage (Review Focus #2) ───────
