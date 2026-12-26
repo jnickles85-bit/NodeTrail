@@ -56,6 +56,7 @@ Modules/Models/Physical.lua
 Modules/Models/PlayerTraits.lua
 Modules/Models/Tank.lua
 Modules/Models/Threat.lua
+Modules/Models/TieBreak.lua
 Modules/Models/TankAuthority.lua
 Modules/Models/Caster.lua
 Modules/Models/CasterAuthority.lua
