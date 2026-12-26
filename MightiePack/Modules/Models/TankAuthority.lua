@@ -127,6 +127,15 @@ local function threatModel()
   return T
 end
 
+local function tieBreakModel()
+  local Models = type(pkg) == "table" and pkg.Models or nil
+  local TB = type(Models) == "table" and Models.TieBreak or nil
+  if type(TB) == "table" then return TB end
+  local V = verdictTable()
+  if V ~= nil and type(V.tieBreak) == "table" then return V.tieBreak end
+  return nil
+end
+
 -- The spec's weights key, resolved the way both models resolve their own
 -- profile: the spec's own weightsKey first, then Verdict.weightsKeyFor.
 local function weightsKeyOf(spec)
@@ -430,7 +439,7 @@ end
 ---   Priced:   token ("UPGRADE" | "NOT_UPGRADE"), clause, detail, nil
 ---   Fallback: nil, nil, nil, fallback
 ---     fallback = { axis, word, cause, why, posture, suffix }
-function TA.decide(cand, eq, spec, totals, slotWord)
+function TA.decide(cand, eq, spec, totals, slotWord, tieCtx)
   if not TA.owns(spec, slotWord) then return nil, nil, nil, nil end
 
   local Tank = tankModel()
@@ -582,6 +591,38 @@ function TA.decide(cand, eq, spec, totals, slotWord)
       },
     },
   }
+  if not gate.upgrade and not gate.sNeg and not gate.tNeg
+    and not (gate.sPos and gate.tNeg) and not (gate.sNeg and gate.tPos) then
+    local tc = type(tieCtx) == "table" and tieCtx or {}
+    if tc.skip ~= true then
+      local TB = tieBreakModel()
+      if TB ~= nil and type(TB.resolveTank) == "function" then
+        local tb = TB.resolveTank({
+          candStats = candT,
+          eqStats = eqT,
+          candName = tc.candName,
+          wornName = tc.wornName,
+          spec = spec,
+          totals = tankTotals,
+          posture = gate.posture or posture,
+          sMargin = s.margin,
+          sBand = s.band,
+          sBandSource = s.bandSource,
+          tMargin = t.margin,
+          tBand = t.band,
+          tBandSource = t.bandSource,
+          ignored = Ignored,
+          setPlan = tc.setPlan,
+          postAblation = tc.postAblation,
+          hasEffectSetBonus = tc.hasEffectSetBonus,
+          candProc = tc.candProc,
+          eqProc = tc.eqProc,
+        })
+        detail.tieBreak = tb
+        detail.tankAuthority.tieBreak = tb
+      end
+    end
+  end
   return token, clause, detail, nil
 end
 
