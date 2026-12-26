@@ -3346,7 +3346,7 @@ function Verdict.setBlockPlan(candLines, wornLines)
 		end
 		local crossing = crossedTiers(0, cand.count + 1, cand.size)
 		return { allowed = #crossing == 0,
-			reason = #crossing == 0 and nil or "candidate set crosses a bonus tier",
+			reason = (#crossing ~= 0) and "candidate set crosses a bonus tier" or nil,
 			cand = cand, worn = worn, crossingTiers = crossing,
 			pre = 0, post = cand.count + 1, name = cand.name, size = cand.size }
 	end
@@ -3363,7 +3363,7 @@ function Verdict.setBlockPlan(candLines, wornLines)
 	end
 	local crossing = crossedTiers(worn.count - 1, worn.count, worn.size)
 	return { allowed = #crossing == 0,
-		reason = #crossing == 0 and nil or "worn set crosses a bonus tier",
+		reason = (#crossing ~= 0) and "worn set crosses a bonus tier" or nil,
 		cand = cand, worn = worn, crossingTiers = crossing,
 		pre = worn.count, post = worn.count - 1, name = worn.name, size = worn.size }
 end
