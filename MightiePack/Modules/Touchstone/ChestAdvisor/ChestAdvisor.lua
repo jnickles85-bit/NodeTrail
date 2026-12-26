@@ -5091,6 +5091,30 @@ local function fallbackSentence(reason)
 end
 ChestAdvisor._fallbackSentence = fallbackSentence
 
+-- Phase 2B: the pair's stat tables, the way the verdict read them — setBlockPlan
+-- + parseSide + the crossing-tier fold in ONE call (Verdict.pairStatTables), so
+-- a tooltip arithmetic line can never print numbers the verdict did not judge.
+-- Falls back to the per-side statTable reads when the comparator predates
+-- pairStatTables (a re-pin that moved it costs the set tag, not the tooltip).
+local function pairTablesFor(candLines, wornLines, api)
+	if type(Verdict.pairStatTables) == "function" then
+		local cand, eq, plan = Verdict.pairStatTables(candLines, wornLines, api)
+		return cand, eq, plan
+	end
+	local cand = Verdict.statTable(candLines, "candidate", api and api.candidate or nil)
+	local eq   = Verdict.statTable(wornLines, "worn", api and api.worn or nil)
+	return cand, eq, nil
+end
+
+-- The compact tag the detail arithmetic line carries whenever priced set stats
+-- are present: " (incl. -10 Int from (3) Set)". "" on every other pair, so a
+-- non-set or zero-delta tooltip line is byte-identical.
+local function setBonusDetailTag(plan)
+	if type(plan) ~= "table" then return "" end
+	if not (Verdict and type(Verdict.setBonusTag) == "function") then return "" end
+	return Verdict.setBonusTag(Verdict.setBonusRecord(plan)) or ""
+end
+
 -- The explanation for an UPGRADE row: the arithmetic the card asks for, e.g.
 --     better on Strength (+2 Str, -1 Sta vs Barkeeper's Cloak)
 -- The stat word is read out of the row's OWN reason (evaluate's two win shapes:
@@ -5152,8 +5176,7 @@ local function describeUpgradeParts(row, order, profile)
 	-- number while the verdict rested on another.
 	local api = apiBySideOf(row.id, type(row.wornLink) == "string"
 		and itemIDOf(row.wornLink) or nil)
-	local cand = Verdict.statTable(row.lines, "candidate", api and api.candidate or nil)
-	local eq   = Verdict.statTable(row.chestWornLines, "worn", api and api.worn or nil)
+	local cand, eq, sbPlan = pairTablesFor(row.lines, row.chestWornLines, api)
 	local deltas = Verdict.statDeltas(cand, eq, order, profile)
 	local dtext = Verdict.deltaText(deltas, TOOLTIP_DELTA_MAX)
 	if dtext == "" then
@@ -5168,7 +5191,10 @@ local function describeUpgradeParts(row, order, profile)
 	end
 	-- (card t_6f0c7eaf) …and the engine's clause rides the arithmetic headline
 	-- exactly as it rides the reason-only one above.
-	return (word and ("better on " .. word) or shown) .. clause .. fallback, (dtext .. vs)
+	-- (Phase 2B) the set-bonus tag rides the DETAIL line: the delta above
+	-- already includes the priced crossing tier, so the line says so.
+	return (word and ("better on " .. word) or shown) .. clause .. fallback,
+		(dtext .. vs .. setBonusDetailTag(sbPlan))
 end
 
 -- ---- The partial-read disclosure (card t_b7a9e7a5, AC-E) ---------------------
@@ -5352,8 +5378,7 @@ function TOOLTIP_UI.weighted(row, order, profile)
 		and type(Verdict.deltaText) == "function" then
 		local api = apiBySideOf(row.id, type(row.wornLink) == "string"
 			and itemIDOf(row.wornLink) or nil)
-		local cand = Verdict.statTable(row.lines, "candidate", api and api.candidate or nil)
-		local eq = Verdict.statTable(row.chestWornLines, "worn", api and api.worn or nil)
+		local cand, eq, sbPlan = pairTablesFor(row.lines, row.chestWornLines, api)
 		-- The row's own stat order when this caller did not pass one: the bag walk
 		-- stores the character's class and role word, so the arithmetic reads in the
 		-- order the player's profile ranks — "-4 Str, +3 Sta, -3 Armor, -2 Spi" —
@@ -5365,7 +5390,7 @@ function TOOLTIP_UI.weighted(row, order, profile)
 			deltaOrder = Verdict.classRoleOrder(row.class, row.role)
 		end
 		local dtext = Verdict.deltaText(Verdict.statDeltas(cand, eq, deltaOrder, profile), TOOLTIP_DELTA_MAX)
-		if dtext ~= "" then detail = dtext end
+		if dtext ~= "" then detail = dtext .. setBonusDetailTag(sbPlan) end
 	end
 	return { word = word, head = head, detail = detail }
 end
@@ -5411,10 +5436,9 @@ local function pairAltLine(row, order, profile)
 		and type(Verdict.deltaText) == "function" then
 		local api = apiBySideOf(row.id, type(alt.wornLink) == "string"
 			and itemIDOf(alt.wornLink) or nil)
-		local cand = Verdict.statTable(row.lines, "candidate", api and api.candidate or nil)
-		local eq = Verdict.statTable(alt.wornLines, "worn", api and api.worn or nil)
+		local cand, eq, sbPlan = pairTablesFor(row.lines, alt.wornLines, api)
 		local dtext = Verdict.deltaText(Verdict.statDeltas(cand, eq, order, profile), TOOLTIP_DELTA_MAX)
-		if dtext ~= "" then bits[#bits + 1] = dtext end
+		if dtext ~= "" then bits[#bits + 1] = dtext .. setBonusDetailTag(sbPlan) end
 	end
 	return table.concat(bits, " — ")
 end
@@ -5567,15 +5591,14 @@ local function verdictLines(row, order, profile)
 			and type(Verdict.deltaText) == "function" then
 			local api = apiBySideOf(row.id, type(row.wornLink) == "string"
 				and itemIDOf(row.wornLink) or nil)
-			local cand = Verdict.statTable(row.lines, "candidate", api and api.candidate or nil)
-			local eq   = Verdict.statTable(row.chestWornLines, "worn", api and api.worn or nil)
+			local cand, eq, sbPlan = pairTablesFor(row.lines, row.chestWornLines, api)
 			local dtext = Verdict.deltaText(Verdict.statDeltas(cand, eq, order, profile), TOOLTIP_DELTA_MAX)
 			if dtext ~= "" then
 				local vs = ""
 				if type(row.wornLink) == "string" then
 					vs = " vs " .. itemNameOf(row.wornLink)
 				end
-				detail = dtext .. vs
+				detail = dtext .. vs .. setBonusDetailTag(sbPlan)
 			end
 		end
 		-- A8 (card t_eff0caec): a pair the model was ASKED and turned away says so,
@@ -7130,6 +7153,9 @@ local function pairAltRecord(j)
 		tradeOffText = det and det.tradeOffText or nil,
 		orderOutcome = det and det.orderOutcome or nil,
 		caveat = det and det.caveat or nil,
+		-- (Phase 2B) the losing judgement's own priced set-bonus crossing, if it
+		-- judged one — nil otherwise.
+		setBonus = det and det.setBonus or nil,
 	}
 end
 
@@ -7692,6 +7718,8 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 			-- The pool floor's attribution rides the same way, so the
 			-- reward tooltip's detail line can name a deciding floor.
 			row.poolFloor = weighted.poolFloor
+			-- (Phase 2B) the priced set-bonus crossing (see the bag row's note).
+			row.setBonus = weighted.setBonus
 		end
 		return v, reason, row
 	end
@@ -11438,6 +11466,15 @@ ChestAdvisor.scan = function()
 							-- two-scalar economy as `weighted`/`profile`: one
 							-- short string, and only on tiebroken rows).
 							tiebreak = w2 and w2.tiebreak or nil,
+							-- (Phase 2B) the priced set-bonus crossing this row's
+							-- verdict judged on, when one crossed — nil on every
+							-- non-set and zero-delta pair, so those rows are
+							-- byte-identical. The headline clause is already in
+							-- `reason` (evaluate appends it); the tooltip's
+							-- arithmetic tag is re-derived from the same plan.
+							setBonus = (type(arbDet) == "table"
+								and type(arbDet.setBonus) == "table")
+								and arbDet.setBonus or nil,
 							-- The two-opponent fold (Jeremy, Dec 5, 2026): the
 							-- LOSING judgement of a pair fold — a pair-slot
 							-- candidate judged against both worn members, or
