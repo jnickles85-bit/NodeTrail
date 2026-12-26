@@ -102,10 +102,11 @@ do
       .. tostring(q and q.name) .. ")")
   check(carve(SLIPPERS, SANDALS) == nil,
     "A2. the same pair REVERSED does not qualify — the worn side carries the set block (v1 out of scope)")
-  check(carve(withHeader(SANDALS, "Violet Sorcerer's Vestments (1/5)"), SLIPPERS) == nil,
-    "A3. candidate at (1/5) does not qualify")
-  check(carve(withHeader(SANDALS, "Violet Sorcerer's Vestments (2/5)"), SLIPPERS) == nil,
-    "A4. candidate at (2/5) does not qualify")
+  check(carve(withHeader(SANDALS, "Violet Sorcerer's Vestments (1/5)"), SLIPPERS) ~= nil,
+    "A3. candidate at (1/5) now qualifies — Phase 2B prices crossing tier (2) "
+      .. "(a named-not-priced resistance, judged on stats and disclosed in the partial-read note)")
+  check(carve(withHeader(SANDALS, "Violet Sorcerer's Vestments (2/5)"), SLIPPERS) ~= nil,
+    "A4. candidate at (2/5) now qualifies — Phase 2B prices crossing tiers (2) and (3)")
   check(carve(withHeader(SANDALS, "Violet Sorcerer's Vestments (0)"), SLIPPERS) == nil,
     "A5. a malformed header (no /M) does not qualify")
   check(carve(withHeader(SANDALS, "Violet Sorcerer's Vestments (x/5)"), SLIPPERS) == nil,
@@ -163,12 +164,26 @@ local function refused(label, cand, worn, needle)
     label .. " (got " .. tostring(v) .. " | " .. tostring(r) .. ")")
 end
 
-refused("C1. candidate (1/5) refuses",
-  withHeader(SANDALS, "Violet Sorcerer's Vestments (1/5)"), SLIPPERS,
-  "cannot classify: Violet Sorcerer's Vestments (1/5)")
-refused("C2. candidate (2/5) refuses",
-  withHeader(SANDALS, "Violet Sorcerer's Vestments (2/5)"), SLIPPERS,
-  "cannot classify: Violet Sorcerer's Vestments (2/5)")
+-- SUPERSEDED (Phase 2B, Dec 25 2026): a candidate at (1/5) crosses tier (2)
+-- ("+5 Shadow Resistance" — named, not priced) and a candidate at (2/5)
+-- crosses tiers (2) and (3) ("+10 Intellect" — priced). Both now JUDGE: the
+-- priced tier folds into the candidate's stats, the named one is disclosed in
+-- the partial-read note. The old pins demanded "cannot classify: <header>".
+do
+  local v1, r1 = V.evaluate(withHeader(SANDALS, "Violet Sorcerer's Vestments (1/5)"), SLIPPERS, SP, nil, "Feet")
+  check(v1 == "UPGRADE" and r1 == "decided by Intellect [Holy]",
+    "C1. candidate (1/5) judges on stats — crossing tier (2) is named-not-priced (got "
+      .. tostring(v1) .. " | " .. tostring(r1) .. ")")
+  local v2, r2, d2 = V.evaluate(withHeader(SANDALS, "Violet Sorcerer's Vestments (2/5)"), SLIPPERS, SP, nil, "Feet")
+  check(v2 == "UPGRADE" and r2 == "decided by Intellect [Holy]",
+    "C2. candidate (2/5) judges — crossing tier (3) prices +10 Intellect (got "
+      .. tostring(v2) .. " | " .. tostring(r2) .. ")")
+  check(type(d2) == "table" and type(d2.setBonus) == "table"
+    and d2.setBonus.tier == 3 and d2.setBonus.direction == "gained"
+    and d2.setBonus.statText == "+10 Int" and d2.setBonus.tipped == false
+    and d2.setBonus.fromCount == 0 and d2.setBonus.toCount == 3,
+    "C2b. the priced tier rides d.setBonus (not tipped: the verdict is unchanged)")
+end
 do
   local wornSet = copy(SLIPPERS)
   wornSet[#wornSet + 1] = "Glinteye Raiment (1/5)"
@@ -244,17 +259,26 @@ do
   local ia = V.ignoredLines(a, b)
   check(#(ia or {}) == 2 and ia[1] == "Cloth" and ia[2] == "Cloth",
     "E2. an ordinary pair's ignored list is unchanged (Cloth x2)")
-  -- A pair that carries a set header on the candidate AND is refused for an
-  -- unrelated blocker has the same blocked-before verdict as before this card:
-  -- the (1/5) refusal above IS that assertion (C1), and the ignored list must
-  -- not disclose a block it did not carve.
+  -- SUPERSEDED (Phase 2B): the (2/5) pair is no longer refused — tier (3)
+  -- PRICES (+10 Intellect), so its line is EXCLUDED from ignoredLines (never
+  -- claim ignored what you priced), while the named-not-priced crossing tier
+  -- (2) and the inert tiers stay disclosed. The (1/5) pair crosses only the
+  -- named tier, so its whole block is still disclosed as ignored.
+  local ign2 = V.ignoredLines(withHeader(SANDALS, "Violet Sorcerer's Vestments (2/5)"), SLIPPERS)
+  local seen2 = {}
+  for _, l in ipairs(ign2 or {}) do seen2[l] = true end
+  check(seen2["(3) Set: +10 Intellect"] == nil,
+    "E3. a PRICED crossing tier line is NOT disclosed as ignored (tier (3), +10 Intellect)")
+  check(seen2["(2) Set: +5 Shadow Resistance"] == true
+    and seen2["Violet Sorcerer's Vestments (2/5)"] == true,
+    "E4. the named-not-priced crossing tier and the header stay disclosed (the partial-read note)")
   local ign1 = V.ignoredLines(withHeader(SANDALS, "Violet Sorcerer's Vestments (1/5)"), SLIPPERS)
   local seen1 = {}
   for _, l in ipairs(ign1 or {}) do seen1[l] = true end
-  check(seen1["Violet Sorcerer's Vestments (1/5)"] == nil,
-    "E3. a refused (1/5) block is NOT disclosed as ignored — it still suppresses")
-  check(seen1["(3) Set: +10 Intellect"] == nil,
-    "E4. a refused (1/5) block's tier lines still suppress (not ignored)")
+  check(seen1["Violet Sorcerer's Vestments (1/5)"] == true
+    and seen1["(2) Set: +5 Shadow Resistance"] == true
+    and seen1["(3) Set: +10 Intellect"] == true,
+    "E4b. the (1/5) pair prices nothing, so its crossed named tier and inert tiers are all disclosed")
 end
 
 if failed == 0 then

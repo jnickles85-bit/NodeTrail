@@ -568,6 +568,50 @@ stand.
 
 ---
 
+## 12. Set-bonus blocks are read, and a crossing tier is priced or disclosed — **permanent, by owner decision (2026-12-24 Phase 1 / 2026-12-25 Phases 2A and 2B)**
+
+**What the pin does.** Every non-blank tooltip line must be classified or it
+suppresses the pair, and `Verdict.reconciliationSafe` answers false for any
+`Set: …` line (gate C1 / AC-E8): a set header carries digits and matches no
+clause, the piece names are digit-free chrome, and the `(k) Set:` tier lines are
+suppressive BY DESIGN. On this client there is no set API, so a pin-side pair
+touching a set item always refuses with `cannot classify: <the block's first
+unplaceable line>`.
+
+**What the pack does instead.** Three phases of one owner-ruled feature:
+Phase 1 (2026-12-24) made a provably INACTIVE `(0/M)` candidate block inert
+chrome; Phase 2A (2026-12-25) generalised it into a pair-level planner
+(`Verdict.extractSetBlock` / `Verdict.setBlockPlan`) that admitted zero-delta
+swaps; Phase 2B (2026-12-25, the owner-ruled **Option A**) fills the crossing
+branch. Every crossed tier is priced from the tooltip's own text through the
+same `parseLine_` the item's stats use (one retry as `"Equip: " .. body` when
+the body carries no `equip:`/`use:`/`set:` prefix), and lands in one of three
+buckets: a **priced** stat word (one with a weight key) folds into the side the
+tier lands on and is disclosed through `d.setBonus` + the arithmetic tag; a
+**named-not-priced** word (a resistance, Haste, a status-resist sentence) leaves
+the pair judged on its own stats and stays in the partial-read channel; an
+**effect** (proc, activated sentence, chrome, anything unplaceable) still fails
+closed, naming that crossing tier line. Live character totals and `gearStats`
+attribution are deliberately NOT touched (the sheet totals already include
+active set bonuses); weapon sets and an empty worn side stay refused.
+
+**Where it lives.** `ChestAdvisor/Verdict.lua` and `ChestAdvisor/ChestAdvisor.lua`
+— both already PATCH-lane, so `--verify-shipped` still reads COPY 4 / PATCH 12.
+
+**Pinned by.** `tests/touchstone_set_block_plan_2a_spec.lua` (the planner),
+`tests/touchstone_set_block_2b_spec.lua` (pricing, the fold, the disclosure and
+the tooltip tag), `tests/touchstone_inactive_set_carveout_spec.lua` (Phase 1
+pins, updated where 2B deliberately superseded them) and
+`tests/touchstone_worn_completeness_named_families_spec.lua` (the worn-read
+completeness half).
+
+**What it would take to retire.** Upstream gaining a set-bonus source (a set
+API, or a priced tier table) and pricing set tiers itself; until then every
+set-bonus pair the pin refuses is judged (or disclosed) here, and this entry and
+the two patches stand.
+
+---
+
 ## Keeping this document true
 
 - A new behaviour divergence needs an entry here **in the same commit** as the patch
