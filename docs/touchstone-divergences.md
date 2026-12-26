@@ -612,6 +612,42 @@ the two patches stand.
 
 ---
 
+## 13. The loot-roll tooltip judges the rolled item on the hover — **permanent, by design (2026-12-25, card t_c5218d74)**
+
+**What the pin does.** Nothing. A rolled item is not in the bags, so the pin's
+tooltip surfaces — all keyed by a row the bag scan, the quest reward refresh or
+the auction hover built — have no row for it; the roll window's tooltip (a
+`SetLootRollItem(rollID)` tooltip that dispatches as `Enum.TooltipDataType.Item`,
+with the link readable through `tip:GetItem()`) printed nothing at all.
+
+**What the pack does instead.** `ChestAdvisor._lootRollRowFor` is the auction
+surface's on-demand builder (`_ahRowFor`), second instance: it judges an
+uncached link through the same `judgeQuestReward` comparator while a shown
+`GroupLootFrame1..N` owns the link (`frame.rollID` → `GetLootRollItemLink`),
+caches the decided row under the judge epoch (served only while a shown roll
+frame still owns the link, dropped on `LOOT_ROLLS_COMPLETE`), never stores an
+UNKNOWN row, and leaves out-of-scope rolls (a potion, a recipe: no judged slot)
+silent. When the tooltip's owner is a shown roll frame (or a child of one) and
+the seam cannot be read, `_lootRollRefusalRow` returns an unstored
+`{ verdict = "UNKNOWN", reason = … }` row, which the pin's own renderer words
+as "Can't judge — <reason>". `Modules/LootRoll/Core.lua` is untouched: the
+badges' guardrail 2 (no comms, no GameTooltip taint) still holds literally.
+
+**Where it lives.** `ChestAdvisor/ChestAdvisor.lua` (PATCH lane);
+`--verify-shipped` still reads COPY 4 / PATCH 12.
+
+**Pinned by.** `tests/touchstone_loot_roll_tooltip_spec.lua` (the verdict line
+for the owner's reported pair, an upgrade roll, every fail-closed refusal, the
+epoch/cache/`LOOT_ROLLS_COMPLETE` lifecycle, the no-tooltip-mutation and
+no-duplicated-math pins, and the bag/AH/quest hover lines byte-for-byte against
+the base commit).
+
+**What it would take to retire.** Upstream gaining a loot-roll hover surface of
+its own — or the roll window ceasing to render through a `TooltipDataProcessor`
+Item tooltip; until then this entry and the patch stand.
+
+---
+
 ## Keeping this document true
 
 - A new behaviour divergence needs an entry here **in the same commit** as the patch
