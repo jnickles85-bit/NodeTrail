@@ -375,6 +375,9 @@ local EQUIP_H        = 16   -- small: it sits under the slot word
 local EQUIP_GAP      = 3    -- slot word -> button
 local EQUIP_NOTE_GAP = 2    -- button -> the one-line reason, when it has one
 local EQUIP_LABEL    = "Equip"
+local WHY_W          = 46
+local WHY_H          = 16
+local WHY_GAP        = 3
 
 -- The last equip attempt, for the in-client report and a spec: the row's bag
 -- and slot, the destination slot, the API names that answered, and why a
@@ -592,6 +595,30 @@ local function bindEquip(row, r)
       row.equipNote:Hide()
     end
   end
+end
+
+local function bindWhy(row, r)
+  local btn = row.whyBtn
+  if type(btn) ~= "table" then return end
+  btn.__row = r
+  local pi = rawget(_G, "MightiePackProofInspector")
+  local piEnabled = type(pi) == "table"
+    and (type(pi.Enabled) ~= "function" or pi.Enabled() == true)
+  if type(r) ~= "table" or type(r.link) ~= "string" or r.link == "" or not piEnabled then
+    btn:Hide()
+    return
+  end
+  btn:ClearAllPoints()
+  if type(row.equip) == "table" and row.equip:IsShown() then
+    if type(row.equipNote) == "table" and row.equipNote:IsShown() then
+      btn:SetPoint("TOPRIGHT", row.equipNote, "BOTTOMRIGHT", 0, -WHY_GAP)
+    else
+      btn:SetPoint("TOPRIGHT", row.equip, "BOTTOMRIGHT", 0, -WHY_GAP)
+    end
+  else
+    btn:SetPoint("TOPRIGHT", row.change, "BOTTOMRIGHT", 0, -WHY_GAP)
+  end
+  btn:Show()
 end
 
 local function buildRows(verdicts)
@@ -1155,6 +1182,54 @@ local function buildRow(parent, index)
     if GameTooltip then GameTooltip:Hide() end
   end)
 
+  local whyBtn = CreateFrame("Button", nil, card, "BackdropTemplate")
+  whyBtn:SetSize(WHY_W, WHY_H)
+  whyBtn:SetPoint("TOPRIGHT", change, "BOTTOMRIGHT", 0, -WHY_GAP)
+  if type(whyBtn.SetBackdrop) == "function" then
+    whyBtn:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
+  end
+  local wbr, wbg, wbb, wba = ledgerColor("cardBgHover", C.surface)
+  if type(whyBtn.SetBackdropColor) == "function" then
+    whyBtn:SetBackdropColor(wbr, wbg, wbb, wba)
+  end
+  local whyLabel = whyBtn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  ledgerFont(whyLabel, PILL_SIZE)
+  whyLabel:SetPoint("CENTER", whyBtn, "CENTER", 0, 0)
+  whyLabel:SetText("Why?")
+  local wlr, wlg, wlb, wla = ledgerColor("accent", C.accent)
+  whyLabel:SetTextColor(wlr, wlg, wlb, wla)
+  whyBtn.label = whyLabel
+  whyBtn:Hide()
+  row.whyBtn, row.whyLabel = whyBtn, whyLabel
+
+  whyBtn:SetScript("OnClick", function(self)
+    local r = self.__row
+    if type(r) ~= "table" or type(r.link) ~= "string" or r.link == "" then return end
+    local pi = rawget(_G, "MightiePackProofInspector")
+    if type(pi) == "table" and type(pi.InspectLink) == "function" then
+      pcall(pi.InspectLink, r.link, {
+        source = "upgrades",
+        slotOverride = r.invSlot or r.equipSlot,
+      })
+    end
+  end)
+  whyBtn:SetScript("OnEnter", function()
+    paintCard(row, true)
+    if GameTooltip then
+      GameTooltip:SetOwner(whyBtn, "ANCHOR_RIGHT")
+      GameTooltip:ClearLines()
+      local ar, ag, ab = ledgerColor("accent", C.accent)
+      GameTooltip:SetText("Why? Proof", ar, ag, ab)
+      local mr, mg, mb = ledgerColor("ledgerMuted", C.textMuted)
+      GameTooltip:AddLine("Inspect how Touchstone judged this item.", mr, mg, mb, true)
+      GameTooltip:Show()
+    end
+  end)
+  whyBtn:SetScript("OnLeave", function()
+    paintCard(row, false)
+    if GameTooltip then GameTooltip:Hide() end
+  end)
+
   -- Hover: the card lifts (the audit's missing hover background) AND the
   -- client's own tooltip opens on the item's own link. The advisor's existing
   -- post-call adds the Touchstone verdict line to it on the live client; no
@@ -1300,6 +1375,9 @@ local function rowHeight(row)
     if type(row.equipNote) == "table" and row.equipNote:IsShown() then
       changeH = changeH + EQUIP_NOTE_GAP + (row.equipNote:GetHeight() or 0)
     end
+  end
+  if type(row.whyBtn) == "table" and row.whyBtn:IsShown() then
+    changeH = changeH + WHY_GAP + (row.whyBtn:GetHeight() or 0)
   end
   local inner = WELL
   if textH > inner then inner = textH end
@@ -1448,6 +1526,31 @@ local function build(host)
   if type(SF.BestSetMount) == "table" and type(SF.BestSetMount.build) == "function" then
     pcall(SF.BestSetMount.build, host)
   end
+
+  local proofBtn = SF.UI_CreateButton(host, "Proof Inspector", 108, 24)
+  if type(host.bestSetBtn) == "table" then
+    proofBtn:SetPoint("RIGHT", host.bestSetBtn, "LEFT", -8, 0)
+    if type(host.bestSetCombatNote) == "table" then
+      host.bestSetCombatNote:ClearAllPoints()
+      host.bestSetCombatNote:SetPoint("RIGHT", proofBtn, "LEFT", -8, 0)
+    end
+  else
+    proofBtn:SetPoint("RIGHT", toggle, "LEFT", -8, 0)
+  end
+  proofBtn:SetScript("OnClick", function()
+    local panel = rawget(_G, "MightiePackProofInspectorPanel")
+    local pi = rawget(_G, "MightiePackProofInspector")
+    if type(panel) == "table" and type(panel.Show) == "function" then
+      local last = (type(pi) == "table" and type(pi.LastProof) == "function") and pi.LastProof() or nil
+      pcall(panel.Show, last)
+    end
+  end)
+  host.proofInspectorBtn = proofBtn
+  if type(count) == "table" then
+    count:SetJustifyH("LEFT")
+    if type(count.SetWordWrap) == "function" then count:SetWordWrap(false) end
+    count:SetPoint("RIGHT", proofBtn, "LEFT", -8, 0)
+  end
 end
 
 -- ---------------------------------------------------------------------------
@@ -1517,6 +1620,7 @@ local function repopulate(host)
         -- measured, so a row that shows the button (or its one-line reason)
         -- makes room for it. Only an Upgrade row gets one.
         bindEquip(row, r)
+        bindWhy(row, r)
 
         -- The name is the anchor: one line, the ledger's text colour (PART B).
         -- The verdict, not the item's rarity, carries the colour.
@@ -1651,6 +1755,7 @@ local function repopulate(host)
       else
         row.__link = nil
         bindEquip(row, nil)
+        bindWhy(row, nil)
       end
     end
 

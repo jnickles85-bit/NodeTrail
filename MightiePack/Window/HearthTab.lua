@@ -687,6 +687,33 @@ local function ensurePanel()
           call(chevFS, "SetPoint", "RIGHT", rowBtn, "RIGHT", -T.space.xs, 0)
         end
 
+        local whyBtn = nil
+        if type(T.Button) == "function" then
+          whyBtn = T.Button(rowBtn, "Why?", {
+            font = "small",
+            textColor = "accent",
+            onEnter = function(self)
+              local gt = rawget(_G, "GameTooltip")
+              if type(gt) ~= "table" then return end
+              call(gt, "SetOwner", self, "ANCHOR_RIGHT")
+              call(gt, "ClearLines")
+              local ar, ag, ab = T.R("accent")
+              local mr, mg, mb = T.R("textMuted")
+              call(gt, "SetText", "Why? Proof", ar, ag, ab)
+              call(gt, "AddLine", "Inspect how Touchstone judged this item.", mr, mg, mb, true)
+              call(gt, "Show")
+            end,
+            onLeave = function()
+              hideTooltip()
+            end,
+          })
+          if type(whyBtn) == "table" then
+            call(whyBtn, "SetSize", 34, 16)
+            call(whyBtn, "SetPoint", "RIGHT", rowBtn, "RIGHT", -18, 0)
+            call(whyBtn, "Hide")
+          end
+        end
+
         local entry = {
           btn = rowBtn,
           rankFS = rankFS,
@@ -696,9 +723,24 @@ local function ensurePanel()
           gainFS = gainFS,
           effortFS = effortFS,
           chevFS = chevFS,
+          whyBtn = whyBtn,
           data = nil,
           hovered = false,
         }
+        if type(whyBtn) == "table" then
+          call(whyBtn, "SetScript", "OnClick", function()
+            if type(entry.data) ~= "table" or entry.data.isGap == true then return end
+            local link = safeStr(entry.data.link)
+            if not link then return end
+            local PI = pkg.ProofInspector or rawget(_G, "MightiePackProofInspector")
+            if type(PI) == "table" and type(PI.InspectLink) == "function" then
+              pcall(PI.InspectLink, link, {
+                source = "planner",
+                slotOverride = entry.data.slot,
+              })
+            end
+          end)
+        end
         call(rowBtn, "SetScript", "OnEnter", function(self)
           entry.hovered = true
           paintPanelHover(self, true)
@@ -1096,11 +1138,29 @@ function TAB.Refresh(snapshotOverride, modelStale)
           call(e.effortFS, "SetText", safeStr(rowData.effortText) or "")
           setTextColor(e.effortFS, isGap and "textMuted" or "accent")
 
+          local PI = pkg.ProofInspector or rawget(_G, "MightiePackProofInspector")
+          local piEnabled = type(PI) == "table"
+            and (type(PI.Enabled) ~= "function" or PI.Enabled() == true)
+          local showWhy = (type(e.whyBtn) == "table") and (not isGap)
+            and (safeStr(rowData.link) ~= nil) and piEnabled
+          if type(e.whyBtn) == "table" then
+            if showWhy then
+              call(e.whyBtn, "Show")
+            else
+              call(e.whyBtn, "Hide")
+            end
+          end
+          if type(e.effortFS) == "table" then
+            call(e.effortFS, "ClearAllPoints")
+            call(e.effortFS, "SetPoint", "RIGHT", e.btn, "RIGHT", showWhy and -56 or -20, 0)
+          end
+
           paintPanelHover(e.btn, e.hovered == true)
           call(e.btn, "Show")
         else
           e.data = nil
           e.hovered = false
+          if type(e.whyBtn) == "table" then call(e.whyBtn, "Hide") end
           call(e.btn, "Hide")
         end
       end
@@ -1142,6 +1202,7 @@ function TAB.Refresh(snapshotOverride, modelStale)
         local e = plannerRows[i]
         e.data = nil
         e.hovered = false
+        if type(e.whyBtn) == "table" then call(e.whyBtn, "Hide") end
         call(e.btn, "Hide")
       end
       if type(plannerEmptyFS) == "table" then
