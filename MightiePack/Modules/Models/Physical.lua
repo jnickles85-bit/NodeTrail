@@ -211,6 +211,7 @@ P.PERTURB = {
   critMultAlt    = 2.20,
   levelScale     = 0.30,
   instantCadence = 0.25,
+  measured       = 0.02, -- +/-2% residual floor on a TruthLayer-calibrated slope
 }
 
 -- Parser rating units matching Verdict.statTable (Verdict.lua).
@@ -1091,7 +1092,7 @@ local EMPTY_STATS = {}
 local ZERO_DELTA = {
   dAP = 0, dAgi = 0, dHitPct = 0, dCritPct = 0, dExpPct = 0, dHastePct = 0,
   dWeaponDps = 0, dWeaponSpeed = 0, dOhWeaponDps = 0, dOhWeaponSpeed = 0,
-  dSpellEff = 0,
+  dSpellEff = 0, dIntAP = 0,
 }
 
 local function isValidWeaponCfg(cfg)
@@ -1122,11 +1123,20 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
   -- through p.instantCadenceScale at each site below.
   local baseInstRate = (type(phys.instantStrikeRate) == "number" and phys.instantStrikeRate > 0)
     and phys.instantStrikeRate or P.INSTANT_STRIKE_RATE
-  local agiPerCrit = prof.agiPerCrit60 * (level / 60)
-  if agiPerCrit < 1 then agiPerCrit = 1 end
-  local agiCritSlope = (1 / agiPerCrit) * (p.agiCritScale or 1.0)
+  -- Agility -> physical crit: a TruthLayer-measured slope (phys.agiCritSlope,
+  -- set by resolvePhysicalSetup from totals.truth) replaces the declared
+  -- per-level law; uncalibrated, the law is byte-identical to before.
+  local critScale = p.agiCritScale or 1.0
+  local agiCritSlope
+  if num(phys.agiCritSlope) and phys.agiCritSlope > 0 then
+    agiCritSlope = phys.agiCritSlope * critScale
+  else
+    local agiPerCrit = prof.agiPerCrit60 * (level / 60)
+    if agiPerCrit < 1 then agiPerCrit = 1 end
+    agiCritSlope = (1 / agiPerCrit) * critScale
+  end
 
-  local ap = phys.attackPower + d.dAP
+  local ap = phys.attackPower + d.dAP + (d.dIntAP or 0) * (p.apIntScale or 1)
   if ap < 0 then ap = 0 end
   local isCrossConfig = type(weaponCtx) == "table" and weaponCtx.crossConfig == true
   local isOhSlot = type(weaponCtx) == "table" and weaponCtx.slot == "oh"
@@ -1266,7 +1276,8 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
   -- includes the baseline spell DPS and a spell move is priced against
   -- the whole output, not against a melee-only denominator.
   if type(prof.spellK) == "number" then
-    local spEff = (num(phys.spellPower) and phys.spellPower or 0) + (d.dSpellEff or 0)
+    local spEff = (num(phys.spellPower) and phys.spellPower or 0)
+      + (d.dSpellEff or 0) - (d.dIntSpell or 0) + (d.dIntSpell or 0) * (p.spIntScale or 1.0)
     if spEff < 0 then spEff = 0 end
     spellDps = P.enhSpellBase(level) * (p.enhBaseScale or 1.0)
       + spEff * prof.spellK * (p.spKScale or 1.0)
@@ -1383,11 +1394,35 @@ local function perturbations(phys, d, prof, weaponCtx)
       out[#out + 1] = { name = "Holy Strike cadence -25% (declared sketch)", p = { hsRateScale = 0.75 } }
     end
     if (d.dIntRaw or 0) ~= 0 then
-      out[#out + 1] = { name = "Champion of the Light 5/5 -> 0/5", p = { cotlScale = 0 } }
+      if prof.spPerIntMeasured then
+        local meas = pt.measured or 0.02
+        out[#out + 1] = { name = "Int->SP measured residual +2%", p = { cotlScale = 1 + meas } }
+        out[#out + 1] = { name = "Int->SP measured residual -2%", p = { cotlScale = 1 - meas } }
+      else
+        out[#out + 1] = { name = "Champion of the Light 5/5 -> 0/5", p = { cotlScale = 0 } }
+      end
+    end
+  end
+  -- A TruthLayer-measured Intellect conversion replaces its declared talent
+  -- constant, so the declared rank alternative is replaced by a +/-2% residual
+  -- floor on the measured value (same precedent as the measured Int->Crit leg).
+  if type(prof) == "table" and (d.dIntRaw or 0) ~= 0 then
+    local meas = pt.measured or 0.02
+    if prof.spPerIntMeasured and prof.retSpell ~= true then
+      out[#out + 1] = { name = "Int->SP measured residual +2%", p = { spIntScale = 1 + meas } }
+      out[#out + 1] = { name = "Int->SP measured residual -2%", p = { spIntScale = 1 - meas } }
+    end
+    if prof.apPerIntMeasured then
+      out[#out + 1] = { name = "Int->AP measured residual +2%", p = { apIntScale = 1 + meas } }
+      out[#out + 1] = { name = "Int->AP measured residual -2%", p = { apIntScale = 1 - meas } }
     end
   end
   local level = num(phys.level) and phys.level or 60
-  if d.dAgi ~= 0 and level ~= 60 then
+  if d.dAgi ~= 0 and num(phys.agiCritSlope) and phys.agiCritSlope > 0 then
+    local meas = pt.measured or 0.02
+    out[#out + 1] = { name = "Agi->Crit measured residual +2%", p = { agiCritScale = 1 + meas } }
+    out[#out + 1] = { name = "Agi->Crit measured residual -2%", p = { agiCritScale = 1 - meas } }
+  elseif d.dAgi ~= 0 and level ~= 60 then
     out[#out + 1] = { name = "Agi->Crit level extrapolation +30%", p = { agiCritScale = 1 + pt.levelScale } }
     out[#out + 1] = { name = "Agi->Crit level extrapolation -30%", p = { agiCritScale = 1 - pt.levelScale } }
   end
@@ -1627,7 +1662,8 @@ local function buildCandDelta(cand, eq, prof, mode)
   end
   local weaponCfg = (type(cand) == "table" and type(cand._weaponCfg) == "table") and cand._weaponCfg or nil
   return {
-    dAP            = dStr * prof.apPerStr + dAgi * prof.apPerAgi + dIntAP + dAPDirect,
+    dAP            = dStr * prof.apPerStr + dAgi * prof.apPerAgi + dAPDirect,
+    dIntAP         = dIntAP,
     dAgi           = dAgi,
     dHitPct        = delta(cand, eq, "Hit") / P.HIT_RATING_PER_PCT,
     dCritPct       = delta(cand, eq, "Crit") / P.CRIT_RATING_PER_PCT,
@@ -1737,6 +1773,22 @@ local function resolveInstantStrikeInput(spec)
   return fb, P.efficientStrikesCost(fb), "fallback", nil
 end
 
+-- One TruthLayer-measured slope off totals.truth (zero-vendored-edit
+-- injection). `channel` is the channel the model is asking for: a tagged
+-- metric is only accepted when the record's channel matches, so a ranged
+-- Hunter record can never price a melee model (and the reverse).
+local function truthSlope(totals, id, channelKey, channel)
+  local t = type(totals) == "table" and totals.truth or nil
+  if type(t) ~= "table" then return nil end
+  local raw = t[id]
+  if safeIsSecret(raw) or not num(raw) or raw <= 0 then return nil end
+  if channel ~= nil then
+    local ch = t[channelKey]
+    if safeIsSecret(ch) or ch ~= channel then return nil end
+  end
+  return raw
+end
+
 local function resolvePhysicalSetup(spec, totals)
   local prof = resolveProfile(spec)
   if prof == nil then return nil, nil, nil, nil, "spec is not a physical DPS profile", "not_physical_spec" end
@@ -1753,6 +1805,29 @@ local function resolvePhysicalSetup(spec, totals)
     effPhys.level = num(totals.level) and totals.level or (num(spec.level) and spec.level or 60)
   end
 
+  -- Truth Layer slopes (Phase 3): agiCrit is channel-gated (ranged Hunter
+  -- profiles read the ranged crit slope, melee profiles the melee one); the
+  -- Intellect conversions (spPerInt, apPerInt) override the declared talent
+  -- constant ONLY on a profile that carries that conversion.
+  local channel = prof.ranged and "ranged" or "melee"
+  effPhys.agiCritSlope = truthSlope(totals, "agiCritSlope", "agiCritChannel", channel)
+  local spPerInt = truthSlope(totals, "spPerInt", nil, nil)
+  local apPerInt = truthSlope(totals, "apPerInt", "apPerIntChannel", channel)
+  local effProf = prof
+  if (spPerInt ~= nil and type(prof.spPerInt) == "number")
+    or (apPerInt ~= nil and type(prof.apPerInt) == "number") then
+    effProf = {}
+    for k, v in pairs(prof) do effProf[k] = v end
+    if spPerInt ~= nil and type(prof.spPerInt) == "number" then
+      effProf.spPerInt = spPerInt
+      effProf.spPerIntMeasured = true
+    end
+    if apPerInt ~= nil and type(prof.apPerInt) == "number" then
+      effProf.apPerInt = apPerInt
+      effProf.apPerIntMeasured = true
+    end
+  end
+
   -- Instant-strike cadence: rank/cost input (PlayerTraits live read, or a
   -- test's explicit input) or the baked fallback. Recorded on effPhys so
   -- computeOutput prices this evaluation at its own rate and the judge /
@@ -1765,7 +1840,7 @@ local function resolvePhysicalSetup(spec, totals)
 
   local ctxKey = (type(spec.context) == "string" and P.CONTEXTS[spec.context]) and spec.context or "leveling"
   local ctx = P.CONTEXTS[ctxKey]
-  return prof, effPhys, ctxKey, ctx, nil, nil
+  return effProf, effPhys, ctxKey, ctx, nil, nil
 end
 
 --- Prepare a cached counterfactual physical DPS scorer (Best in Bags v2).

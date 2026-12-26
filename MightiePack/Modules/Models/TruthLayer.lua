@@ -1,10 +1,13 @@
--- MightiePack / Models / TruthLayer — Self-Calibrating Truth Layer (Slice 1).
+-- MightiePack / Models / TruthLayer — Self-Calibrating Truth Layer.
 --
 -- Measures character-specific linear response slopes out of combat from live
 -- gear swaps (passive LRU baseline ring + guided capture), stores them
 -- version-stamped per character in MightiePackCharDB.truthLayer, injects them
 -- onto ChestAdvisor._totals().truth without editing vendored Touchstone files,
 -- and exports MPX v0.2 snapshots.
+--
+-- Metrics: intCritSlope (Slice 1), spiritSlope (SpiritCal bridge),
+-- agiCritSlope, agiDodgeSlope, spPerInt, apPerInt (Phase 3 expansion).
 
 local addonName, pkg = ...
 
@@ -56,9 +59,88 @@ TL.METRICS = {
     confounders = { "MP5" },
     reopenOnChange = { "mp5" },
   },
+  -- Phase 3 metric #2 (design §5.1): % physical crit per 1 Agility.
+  -- Channel-tagged: the melee channel reads GetCritChance(), the ranged
+  -- channel reads GetRangedCritChance() (Hunter). A record is only consumed
+  -- by a model asking for the same channel.
+  agiCritSlope = {
+    id = "agiCritSlope",
+    label = "Agility -> Physical Crit",
+    unit = "pct_per_agi",
+    xField = "agility",
+    yField = "physCrit",
+    minDelta = 5,
+    minSlope = 0.005,
+    maxSlope = 0.50,
+    driftTolerance = 0.001,
+    confounders = { "Crit" },
+    requireChannel = true,
+  },
+  -- Phase 3 metric #3 (design §5.1): % dodge per 1 Agility. TWO confounders:
+  -- gear dodge AND gear defense both move GetDodgeChance() on their own.
+  agiDodgeSlope = {
+    id = "agiDodgeSlope",
+    label = "Agility -> Dodge",
+    unit = "pct_per_agi",
+    xField = "agility",
+    yField = "dodge",
+    minDelta = 5,
+    minSlope = 0.005,
+    maxSlope = 0.50,
+    driftTolerance = 0.001,
+    confounders = { "Dodge", "Defense" },
+  },
+  -- Phase 3 metric #4 (design §4 Phase 3 line): spell power per 1 Intellect.
+  -- Every gear word that raises spell power on its own is a confounder.
+  spPerInt = {
+    id = "spPerInt",
+    label = "Intellect -> Spell Power",
+    unit = "sp_per_int",
+    xField = "intellect",
+    yField = "spellPower",
+    minDelta = 5,
+    minSlope = 0.05,
+    maxSlope = 2.0,
+    driftTolerance = 0.01,
+    confounders = { "SpellPower", "SpellDamage", "Healing", "HolyPower",
+      "FirePower", "FrostPower", "NaturePower", "ShadowPower", "ArcanePower" },
+  },
+  -- Phase 3 metric #4 (design §4 Phase 3 line): attack power per 1 Intellect.
+  -- Channel-tagged like agiCritSlope: Hunter reads Ranged Attack Power, every
+  -- other class melee Attack Power.
+  apPerInt = {
+    id = "apPerInt",
+    label = "Intellect -> Attack Power",
+    unit = "ap_per_int",
+    xField = "intellect",
+    yField = "attackPower",
+    minDelta = 5,
+    minSlope = 0.05,
+    maxSlope = 5.0,
+    driftTolerance = 0.01,
+    confounders = { "AttackPower", "RangedAttackPower", "FeralAttackPower",
+      "Strength", "Agility" },
+    requireChannel = true,
+  },
 }
 
-TL.METRIC_ORDER = { "intCritSlope", "spiritSlope" }
+TL.METRIC_ORDER = { "intCritSlope", "spiritSlope", "agiCritSlope",
+  "agiDodgeSlope", "spPerInt", "apPerInt" }
+
+-- Metrics whose two-point slope the passive equipment-change capture drives.
+-- spiritSlope keeps its own SpiritCal capture path and is deliberately absent.
+TL.PASSIVE_METRICS = { "intCritSlope", "agiCritSlope", "agiDodgeSlope",
+  "spPerInt", "apPerInt" }
+
+-- Swap instruction per metric (guided capture + pending status line).
+TL.METRIC_HINT = {
+  intCritSlope = "+Intellect swap (no Crit)",
+  spiritSlope = "+Spirit swap (no MP5)",
+  agiCritSlope = "+Agility swap (no crit)",
+  agiDodgeSlope = "+Agility swap (no dodge or defense)",
+  spPerInt = "+Intellect swap (no spell power or healing)",
+  apPerInt = "+Intellect swap (no attack power, strength or agility)",
+}
 
 pkg.Models = pkg.Models or {}
 pkg.Models.TruthLayer = TL
@@ -496,6 +578,69 @@ local function readSpellCrit(classToken)
   return nil, nil, false
 end
 
+-- The crit channel a character reads on: Hunter samples the ranged crit
+-- figure (GetRangedCritChance), every other class the melee one
+-- (GetCritChance). Both APIs are already read out of combat by Physical.lua's
+-- own totals reader; a missing or secret read leaves the field nil (the point
+-- simply has no agi-crit pair, and the metric fails closed).
+local function critChannelFor(classToken)
+  return (classToken == "HUNTER") and "ranged" or "melee"
+end
+
+local function readAgiCrit(classToken)
+  local channel = critChannelFor(classToken)
+  local fn = rawget(_G, channel == "ranged" and "GetRangedCritChance" or "GetCritChance")
+  if type(fn) ~= "function" then return nil, channel, false end
+  local ok, v = pcall(fn)
+  if not ok then return nil, channel, false end
+  if safeIsSecret(v) then return nil, channel, true end
+  if num(v) then return v, channel, false end
+  return nil, channel, false
+end
+
+local function readDodge()
+  local fn = rawget(_G, "GetDodgeChance")
+  if type(fn) ~= "function" then return nil, false end
+  local ok, v = pcall(fn)
+  if not ok then return nil, false end
+  if safeIsSecret(v) then return nil, true end
+  if num(v) then return v, false end
+  return nil, false
+end
+
+-- Spell power (bonus damage) every school sees: the MINIMUM across the six
+-- spell schools 2..7, the same read ChestAdvisor._totals uses for its own
+-- bonusDamage (a generic +damage line lands on every school; a school-only
+-- line inflates one school and would otherwise masquerade as an Intellect
+-- conversion). A secret in any school refuses the sample.
+local function readSpellPower()
+  local fn = rawget(_G, "GetSpellBonusDamage")
+  if type(fn) ~= "function" then return nil, false end
+  local best = nil
+  for school = 2, 7 do
+    local ok, v = pcall(fn, school)
+    if ok then
+      if safeIsSecret(v) then return nil, true end
+      if num(v) and (best == nil or v < best) then best = v end
+    end
+  end
+  return best, false
+end
+
+-- Attack power on the character's own channel: Hunter reads Ranged Attack
+-- Power, every other class melee Attack Power (the same split Physical.lua's
+-- totals reader makes). Base + positive + negative, as Physical.lua sums it.
+local function readAttackPower(classToken)
+  local channel = critChannelFor(classToken)
+  local fn = rawget(_G, channel == "ranged" and "UnitRangedAttackPower" or "UnitAttackPower")
+  if type(fn) ~= "function" then return nil, false end
+  local ok, base, pos, neg = pcall(fn, "player")
+  if not ok then return nil, false end
+  if safeIsSecret(base) or safeIsSecret(pos) or safeIsSecret(neg) then return nil, true end
+  if not num(base) then return nil, false end
+  return base + (num(pos) and pos or 0) + (num(neg) and neg or 0), false
+end
+
 function TL.ReadPoint()
   if inCombat() then return nil, "in combat" end
 
@@ -506,7 +651,7 @@ function TL.ReadPoint()
   if secretLevel then return nil, "level is secret" end
   if level == nil then return nil, "could not read level" end
 
-  local intellect, spirit = nil, nil
+  local intellect, spirit, agility = nil, nil, nil
   local UnitStat = rawget(_G, "UnitStat")
   if type(UnitStat) == "function" then
     local okInt, _, effInt = pcall(UnitStat, "player", 4)
@@ -519,10 +664,27 @@ function TL.ReadPoint()
       if safeIsSecret(effSpi) then return nil, "spirit is secret" end
       if num(effSpi) then spirit = effSpi end
     end
+    local okAgi, _, effAgi = pcall(UnitStat, "player", 2)
+    if okAgi then
+      if safeIsSecret(effAgi) then return nil, "agility is secret" end
+      if num(effAgi) then agility = effAgi end
+    end
   end
 
   local spellCrit, spellCritSchool, secretCrit = readSpellCrit(classToken)
   if secretCrit then return nil, "spell crit is secret" end
+
+  local physCrit, channel, secretPhysCrit = readAgiCrit(classToken)
+  if secretPhysCrit then return nil, "physical crit is secret" end
+
+  local dodge, secretDodge = readDodge()
+  if secretDodge then return nil, "dodge is secret" end
+
+  local spellPower, secretSP = readSpellPower()
+  if secretSP then return nil, "spell power is secret" end
+
+  local attackPower, secretAP = readAttackPower(classToken)
+  if secretAP then return nil, "attack power is secret" end
 
   local base, casting = nil, nil
   local GetManaRegen = rawget(_G, "GetManaRegen")
@@ -535,9 +697,13 @@ function TL.ReadPoint()
     end
   end
 
-  local haveIntPair = num(intellect) and num(spellCrit)
-  local haveSpiPair = num(spirit) and num(casting)
-  if not haveIntPair and not haveSpiPair then
+  local haveAnyPair = (num(intellect) and num(spellCrit))
+    or (num(spirit) and num(casting))
+    or (num(agility) and num(physCrit))
+    or (num(agility) and num(dodge))
+    or (num(intellect) and num(spellPower))
+    or (num(intellect) and num(attackPower))
+  if not haveAnyPair then
     return nil, "could not read character stats"
   end
 
@@ -551,14 +717,16 @@ function TL.ReadPoint()
     TL._inReadPoint = false
     if ok and type(t) == "table" and not safeIsSecret(t) and t.secret ~= true then
       if type(t.gearStats) == "table" and not safeIsSecret(t.gearStats) then
-        if num(t.gearStats.MP5) and not safeIsSecret(t.gearStats.MP5) then
-          mp5 = t.gearStats.MP5
-          gearStats.MP5 = mp5
+        -- Copy EVERY numeric worn-gear word the comparator reported: the
+        -- confounders read below by name (Crit, MP5, Dodge, Defense, the
+        -- spell words, the AP words) come from this table.
+        for k, v in pairs(t.gearStats) do
+          if type(k) == "string" and num(v) and not safeIsSecret(v) then
+            gearStats[k] = v
+          end
         end
-        if num(t.gearStats.Crit) and not safeIsSecret(t.gearStats.Crit) then
-          gearCrit = t.gearStats.Crit
-          gearStats.Crit = gearCrit
-        end
+        if num(gearStats.MP5) then mp5 = gearStats.MP5 end
+        if num(gearStats.Crit) then gearCrit = gearStats.Crit end
       end
       gearComplete = (t.gearComplete ~= false)
     end
@@ -576,6 +744,12 @@ function TL.ReadPoint()
     spirit = spirit,
     base = base,
     casting = casting,
+    agility = agility,
+    physCrit = physCrit,
+    channel = channel,
+    dodge = dodge,
+    spellPower = spellPower,
+    attackPower = attackPower,
     talents = TL.ReadTalentFingerprint(),
     auraHash = TL.ReadAuraHash(),
     mp5 = mp5,
@@ -627,6 +801,9 @@ function TL.ComputeSlope(metricId, p1, p2)
   end
   if metric.requireSameSchool and p1.spellCritSchool ~= p2.spellCritSchool then
     return nil, "spell crit school changed between samples"
+  end
+  if metric.requireChannel and p1.channel ~= p2.channel then
+    return nil, "channel changed between samples"
   end
 
   for _, ckey in ipairs(metric.confounders or {}) do
@@ -703,6 +880,18 @@ local function buildMetricMeta(metricId, p1, p2, source, driftReplaces)
     meta.spirit = p2.spirit
     meta.base = p2.base
     meta.casting = p2.casting
+  elseif metricId == "agiCritSlope" then
+    meta.channel = p2.channel
+    meta.gearCrit = readConfounder(p2, "Crit")
+  elseif metricId == "agiDodgeSlope" then
+    meta.gearDodge = readConfounder(p2, "Dodge")
+    meta.gearDefense = readConfounder(p2, "Defense")
+  elseif metricId == "spPerInt" then
+    meta.gearSpellPower = readConfounder(p2, "SpellPower")
+    meta.gearHealing = readConfounder(p2, "Healing")
+  elseif metricId == "apPerInt" then
+    meta.channel = p2.channel
+    meta.gearAttackPower = readConfounder(p2, "AttackPower")
   end
   return meta
 end
@@ -756,6 +945,12 @@ function TL.StoreMetric(metricId, value, meta)
     spirit = num(meta.spirit) and meta.spirit or nil,
     base = num(meta.base) and meta.base or nil,
     casting = num(meta.casting) and meta.casting or nil,
+    channel = (type(meta.channel) == "string" and meta.channel ~= "") and meta.channel or nil,
+    gearDodge = num(meta.gearDodge) and meta.gearDodge or nil,
+    gearDefense = num(meta.gearDefense) and meta.gearDefense or nil,
+    gearSpellPower = num(meta.gearSpellPower) and meta.gearSpellPower or nil,
+    gearHealing = num(meta.gearHealing) and meta.gearHealing or nil,
+    gearAttackPower = num(meta.gearAttackPower) and meta.gearAttackPower or nil,
   }
 
   t.metrics[metricId] = rec
@@ -832,6 +1027,13 @@ function TL.Get(metricId, level, talents)
   local rec = TL.GetRecord(metricId, level, talents)
   if rec == nil then return nil end
   return rec.value
+end
+
+-- value, channel of one metric record (nil, nil when unmeasured/invalid).
+local function truthMetric(metricId, level, talents)
+  local rec = TL.GetRecord(metricId, level, talents)
+  if rec == nil then return nil, nil end
+  return rec.value, rec.channel
 end
 
 local function clearBaselines()
@@ -924,6 +1126,10 @@ function TL.Install(ca)
       local talents = TL.ReadTalentFingerprint()
       local intSlope = TL.Get("intCritSlope", value.level, talents)
       local spiSlope = TL.Get("spiritSlope", value.level, talents)
+      local agiCrit, agiCritChannel = truthMetric("agiCritSlope", value.level, talents)
+      local agiDodge = TL.Get("agiDodgeSlope", value.level, talents)
+      local spPerInt = TL.Get("spPerInt", value.level, talents)
+      local apPerInt, apPerIntChannel = truthMetric("apPerInt", value.level, talents)
       if type(value.truth) ~= "table" then value.truth = {} end
       if num(intSlope) then
         value.truth.intCritSlope = intSlope
@@ -933,6 +1139,24 @@ function TL.Install(ca)
         if value.spiritSlopeCasting == nil and value.spiritSlope == nil then
           value.spiritSlopeCasting = spiSlope
           value.spiritSlope = spiSlope
+        end
+      end
+      if num(agiCrit) then
+        value.truth.agiCritSlope = agiCrit
+        if type(agiCritChannel) == "string" and agiCritChannel ~= "" then
+          value.truth.agiCritChannel = agiCritChannel
+        end
+      end
+      if num(agiDodge) then
+        value.truth.agiDodgeSlope = agiDodge
+      end
+      if num(spPerInt) then
+        value.truth.spPerInt = spPerInt
+      end
+      if num(apPerInt) then
+        value.truth.apPerInt = apPerInt
+        if type(apPerIntChannel) == "string" and apPerIntChannel ~= "" then
+          value.truth.apPerIntChannel = apPerIntChannel
         end
       end
       if not num(intSlope) and not inAnyReadPoint() and not inCombat()
@@ -967,7 +1191,12 @@ local function isCleanBaseline(p)
   if type(p) ~= "table" or p.gearComplete == false or not num(p.level) then
     return false
   end
-  return (num(p.intellect) and num(p.spellCrit)) or (num(p.spirit) and num(p.casting))
+  return (num(p.intellect) and num(p.spellCrit))
+    or (num(p.spirit) and num(p.casting))
+    or (num(p.agility) and num(p.physCrit))
+    or (num(p.agility) and num(p.dodge))
+    or (num(p.intellect) and num(p.spellPower))
+    or (num(p.intellect) and num(p.attackPower))
 end
 
 local function recordBaseline(p)
@@ -1005,7 +1234,14 @@ end
 
 function TL.ScheduleReseed(delay)
   if inAnyReadPoint() or inCombat() then return false end
-  if TL.Get("intCritSlope", nil, nil) ~= nil then return false end
+  local anyUnmeasured = false
+  for _, mid in ipairs(TL.PASSIVE_METRICS) do
+    if TL.Get(mid, nil, nil) == nil then
+      anyUnmeasured = true
+      break
+    end
+  end
+  if not anyUnmeasured then return false end
   TL._reseedGen = (TL._reseedGen or 0) + 1
   local myGen = TL._reseedGen
   local function run()
@@ -1060,10 +1296,31 @@ function TL.StartGuided(metricId)
       p1.level, math.floor(p1.intellect + 0.5), p1.spellCrit))
     say("Unequip (or swap) one +Intellect piece with NO Spell Crit for 1 second — calibration completes automatically (or type "
       .. typedCommand() .. " cal cancel).")
-  else
+  elseif metricId == "spiritSlope" then
     say(string.format("Spirit calibration point 1: L%d, Spirit %d, casting %.4f mana/s.",
       p1.level, math.floor(p1.spirit + 0.5), p1.casting))
     say("Unequip (or swap) one +Spirit piece with NO MP5 for 1 second — calibration completes automatically (or type "
+      .. typedCommand() .. " cal cancel).")
+  elseif metricId == "agiCritSlope" then
+    say(string.format("Agility -> Physical Crit calibration point 1: L%d, Agi %d, %s crit %.2f%%.",
+      p1.level, math.floor(p1.agility + 0.5), tostring(p1.channel or "melee"), p1.physCrit))
+    say("Unequip (or swap) one +Agility piece with NO crit for 1 second — calibration completes automatically (or type "
+      .. typedCommand() .. " cal cancel).")
+  elseif metricId == "agiDodgeSlope" then
+    say(string.format("Agility -> Dodge calibration point 1: L%d, Agi %d, dodge %.2f%%.",
+      p1.level, math.floor(p1.agility + 0.5), p1.dodge))
+    say("Unequip (or swap) one +Agility piece with NO dodge and NO defense for 1 second — calibration completes automatically (or type "
+      .. typedCommand() .. " cal cancel).")
+  elseif metricId == "spPerInt" then
+    say(string.format("Intellect -> Spell Power calibration point 1: L%d, Int %d, spell power %d.",
+      p1.level, math.floor(p1.intellect + 0.5), math.floor(p1.spellPower + 0.5)))
+    say("Unequip (or swap) one +Intellect piece with NO spell power and NO healing for 1 second — calibration completes automatically (or type "
+      .. typedCommand() .. " cal cancel).")
+  else
+    say(string.format("Intellect -> Attack Power calibration point 1: L%d, Int %d, %s attack power %d.",
+      p1.level, math.floor(p1.intellect + 0.5), tostring(p1.channel or "melee"),
+      math.floor(p1.attackPower + 0.5)))
+    say("Unequip (or swap) one +Intellect piece with NO attack power, strength or agility for 1 second — calibration completes automatically (or type "
       .. typedCommand() .. " cal cancel).")
   end
   TL.NotifyChange("guidedStart", metricId)
@@ -1088,6 +1345,59 @@ function TL.PendingGuided()
   return nil
 end
 
+-- Calm chat line for a saved guided measurement, per metric. Keeps the
+-- Slice 1 intCrit / spirit wordings byte-identical.
+local function guidedSavedText(mid, slope, pt)
+  if mid == "intCritSlope" then
+    return string.format(
+      "Intellect -> Spell Crit calibration saved: %.4f%% crit per Int (%.1f Int per 1%%) at L%d (you can re-equip your item now).",
+      slope, slope > 0 and (1 / slope) or 0, pt.level)
+  elseif mid == "spiritSlope" then
+    return string.format(
+      "Spirit calibration saved: %.4f mana/s per Spirit at L%d (you can re-equip your item now).",
+      slope, pt.level)
+  elseif mid == "agiCritSlope" then
+    return string.format(
+      "Agility -> Physical Crit calibration saved: %.4f%% crit per Agi (%.1f Agi per 1%%, %s) at L%d (you can re-equip your item now).",
+      slope, slope > 0 and (1 / slope) or 0, tostring(pt.channel or "melee"), pt.level)
+  elseif mid == "agiDodgeSlope" then
+    return string.format(
+      "Agility -> Dodge calibration saved: %.4f%% dodge per Agi (%.1f Agi per 1%%) at L%d (you can re-equip your item now).",
+      slope, slope > 0 and (1 / slope) or 0, pt.level)
+  elseif mid == "spPerInt" then
+    return string.format(
+      "Intellect -> Spell Power calibration saved: %.2f SP per Int at L%d (you can re-equip your item now).",
+      slope, pt.level)
+  end
+  return string.format(
+    "Intellect -> Attack Power calibration saved: %.2f AP per Int (%s) at L%d (you can re-equip your item now).",
+    slope, tostring(pt.channel or "melee"), pt.level)
+end
+
+-- Passive auto-calibration notice, per metric. The intCrit wording is the
+-- Slice 1 one, unchanged.
+local function passiveSavedText(mid, slope, pt)
+  if mid == "intCritSlope" then
+    return string.format(
+      "Intellect -> Spell Crit calibrated automatically: %.4f%% crit per Int (%.1f Int per 1%%) at L%d.",
+      slope, slope > 0 and (1 / slope) or 0, pt.level)
+  elseif mid == "agiCritSlope" then
+    return string.format(
+      "Agility -> Physical Crit calibrated automatically: %.4f%% crit per Agi (%.1f Agi per 1%%, %s) at L%d.",
+      slope, slope > 0 and (1 / slope) or 0, tostring(pt.channel or "melee"), pt.level)
+  elseif mid == "agiDodgeSlope" then
+    return string.format(
+      "Agility -> Dodge calibrated automatically: %.4f%% dodge per Agi (%.1f Agi per 1%%) at L%d.",
+      slope, slope > 0 and (1 / slope) or 0, pt.level)
+  elseif mid == "spPerInt" then
+    return string.format(
+      "Intellect -> Spell Power calibrated automatically: %.2f SP per Int at L%d.", slope, pt.level)
+  end
+  return string.format(
+    "Intellect -> Attack Power calibrated automatically: %.2f AP per Int (%s) at L%d.",
+    slope, tostring(pt.channel or "melee"), pt.level)
+end
+
 function TL.OnEquipmentChanged()
   if inCombat() then return false end
   local p2 = TL.ReadPoint()
@@ -1107,15 +1417,7 @@ function TL.OnEquipmentChanged()
           TL._pendingGuided = nil
           clearBaselines()
           TL.InvalidateJudgements()
-          if mid == "intCritSlope" then
-            say(string.format(
-              "Intellect -> Spell Crit calibration saved: %.4f%% crit per Int (%.1f Int per 1%%) at L%d (you can re-equip your item now).",
-              slope, slope > 0 and (1 / slope) or 0, p2.level))
-          else
-            say(string.format(
-              "Spirit calibration saved: %.4f mana/s per Spirit at L%d (you can re-equip your item now).",
-              slope, p2.level))
-          end
+          say(guidedSavedText(mid, slope, p2))
           return true
         end
         return false
@@ -1135,25 +1437,36 @@ function TL.OnEquipmentChanged()
     basePt = TL._lastPassive
   end
 
-  if basePt ~= nil and num(p2.intellect) and num(p2.spellCrit) then
-    local slope = TL.ComputeSlope("intCritSlope", basePt, p2)
-    if slope ~= nil then
-      local metric = TL.METRICS.intCritSlope
-      local rec = TL.GetRecord("intCritSlope", p2.level, p2.talents)
-      if rec == nil or math.abs(slope - rec.value) > metric.driftTolerance then
-        local replaces = (rec ~= nil)
-          and ((num(rec.driftReplaces) and rec.driftReplaces or 0) + 1) or 0
-        local saved = TL.StoreMetric(
-          "intCritSlope", slope, buildMetricMeta("intCritSlope", basePt, p2, "passive", replaces))
-        if saved then
-          clearBaselines()
-          TL.InvalidateJudgements()
-          say(string.format(
-            "Intellect -> Spell Crit calibrated automatically: %.4f%% crit per Int (%.1f Int per 1%%) at L%d.",
-            slope, slope > 0 and (1 / slope) or 0, p2.level))
-          return true
+  -- Passive capture drives every two-point metric from the same baseline
+  -- pair: one clean swap can settle more than one slope (a pure +Agility
+  -- piece moves crit and dodge together when no Crit/Dodge/Defense gear moved).
+  if basePt ~= nil then
+    local savedAny = false
+    for _, mid in ipairs(TL.PASSIVE_METRICS) do
+      local metric = TL.METRICS[mid]
+      if type(metric) == "table"
+        and num(basePt[metric.xField]) and num(basePt[metric.yField])
+        and num(p2[metric.xField]) and num(p2[metric.yField]) then
+        local slope = TL.ComputeSlope(mid, basePt, p2)
+        if slope ~= nil then
+          local rec = TL.GetRecord(mid, p2.level, p2.talents)
+          if rec == nil or math.abs(slope - rec.value) > metric.driftTolerance then
+            local replaces = (rec ~= nil)
+              and ((num(rec.driftReplaces) and rec.driftReplaces or 0) + 1) or 0
+            local saved = TL.StoreMetric(
+              mid, slope, buildMetricMeta(mid, basePt, p2, "passive", replaces))
+            if saved then
+              savedAny = true
+              say(passiveSavedText(mid, slope, p2))
+            end
+          end
         end
       end
+    end
+    if savedAny then
+      clearBaselines()
+      TL.InvalidateJudgements()
+      return true
     end
   end
 
@@ -1699,6 +2012,12 @@ function TL.Serialize(snapshot, opts)
         addPair(segs, mid .. ".mp5", rec.mp5, false)
         addPair(segs, mid .. ".baseSlope", rec.baseSlope, false)
         addPair(segs, mid .. ".castingRatio", rec.castingRatio, false)
+        addPair(segs, mid .. ".channel", rec.channel, false)
+        addPair(segs, mid .. ".gearDodge", rec.gearDodge, false)
+        addPair(segs, mid .. ".gearDefense", rec.gearDefense, false)
+        addPair(segs, mid .. ".gearSpellPower", rec.gearSpellPower, false)
+        addPair(segs, mid .. ".gearHealing", rec.gearHealing, false)
+        addPair(segs, mid .. ".gearAttackPower", rec.gearAttackPower, false)
       end
     end
   end
@@ -1735,16 +2054,33 @@ function TL.StatusText(metricId)
   local pendId = TL.PendingGuided()
   local pending = (pendId == metricId)
   if pending then
-    if metricId == "intCritSlope" then
-      return metric.label .. ": waiting for +Intellect swap (no Crit)..."
+    local hint = TL.METRIC_HINT[metricId]
+    if type(hint) == "string" then
+      return metric.label .. ": waiting for " .. hint .. "..."
     end
-    return metric.label .. ": waiting for +Spirit swap (no MP5)..."
+    return metric.label .. ": waiting..."
   end
   if rec ~= nil then
     if metricId == "intCritSlope" then
       local inv = rec.value > 0 and (1 / rec.value) or 0
       return string.format("%s: %.4f%%/Int (%.1f Int/%%, L%s, %s)",
         metric.label, rec.value, inv, tostring(rec.level), tostring(rec.source or "passive"))
+    elseif metricId == "agiCritSlope" then
+      local inv = rec.value > 0 and (1 / rec.value) or 0
+      return string.format("%s: %.4f%%/Agi (%.1f Agi/%%, L%s, %s, %s)",
+        metric.label, rec.value, inv, tostring(rec.level), tostring(rec.source or "passive"),
+        tostring(rec.channel or "melee"))
+    elseif metricId == "agiDodgeSlope" then
+      local inv = rec.value > 0 and (1 / rec.value) or 0
+      return string.format("%s: %.4f%% dodge/Agi (%.1f Agi/%% dodge, L%s, %s)",
+        metric.label, rec.value, inv, tostring(rec.level), tostring(rec.source or "passive"))
+    elseif metricId == "spPerInt" then
+      return string.format("%s: %.2f SP/Int (L%s, %s)",
+        metric.label, rec.value, tostring(rec.level), tostring(rec.source or "passive"))
+    elseif metricId == "apPerInt" then
+      return string.format("%s: %.2f AP/Int (L%s, %s, %s)",
+        metric.label, rec.value, tostring(rec.level), tostring(rec.source or "passive"),
+        tostring(rec.channel or "melee"))
     end
     return string.format("%s: %.4f mana/s/Spi (L%s, %s)",
       metric.label, rec.value, tostring(rec.level), tostring(rec.source or "manual"))
@@ -1791,6 +2127,10 @@ end
 function TL.ProbeLine()
   local intRec = TL.GetRecord("intCritSlope", nil, nil)
   local spiRec = TL.GetRecord("spiritSlope", nil, nil)
+  local agiCritRec = TL.GetRecord("agiCritSlope", nil, nil)
+  local agiDodgeRec = TL.GetRecord("agiDodgeSlope", nil, nil)
+  local spIntRec = TL.GetRecord("spPerInt", nil, nil)
+  local apIntRec = TL.GetRecord("apPerInt", nil, nil)
 
   local intPart
   if intRec ~= nil then
@@ -1808,7 +2148,43 @@ function TL.ProbeLine()
     spiPart = "unmeasured"
   end
 
+  local agiCritPart
+  if agiCritRec ~= nil then
+    agiCritPart = string.format("%.4f%%/Agi (%s, L%s, %s)",
+      agiCritRec.value, tostring(agiCritRec.channel or "melee"),
+      tostring(agiCritRec.level), tostring(agiCritRec.source or "passive"))
+  else
+    agiCritPart = "unmeasured"
+  end
+
+  local agiDodgePart
+  if agiDodgeRec ~= nil then
+    agiDodgePart = string.format("%.4f%% dodge/Agi (L%s, %s)",
+      agiDodgeRec.value, tostring(agiDodgeRec.level), tostring(agiDodgeRec.source or "passive"))
+  else
+    agiDodgePart = "unmeasured"
+  end
+
+  local spIntPart
+  if spIntRec ~= nil then
+    spIntPart = string.format("%.2f SP/Int (L%s, %s)",
+      spIntRec.value, tostring(spIntRec.level), tostring(spIntRec.source or "passive"))
+  else
+    spIntPart = "unmeasured"
+  end
+
+  local apIntPart
+  if apIntRec ~= nil then
+    apIntPart = string.format("%.2f AP/Int (%s, L%s, %s)",
+      apIntRec.value, tostring(apIntRec.channel or "melee"),
+      tostring(apIntRec.level), tostring(apIntRec.source or "passive"))
+  else
+    apIntPart = "unmeasured"
+  end
+
   return "truth cal: intCrit " .. intPart .. " | spirit " .. spiPart
+    .. " | agiCrit " .. agiCritPart .. " | agiDodge " .. agiDodgePart
+    .. " | spPerInt " .. spIntPart .. " | apPerInt " .. apIntPart
 end
 
 function TL.HandleSlash(rest)
@@ -1821,13 +2197,29 @@ function TL.HandleSlash(rest)
     TL.StartGuided("spiritSlope")
     return
   end
+  if cmd == "agi" or cmd == "agicrit" then
+    TL.StartGuided("agiCritSlope")
+    return
+  end
+  if cmd == "dodge" or cmd == "agidodge" then
+    TL.StartGuided("agiDodgeSlope")
+    return
+  end
+  if cmd == "spint" or cmd == "spperint" then
+    TL.StartGuided("spPerInt")
+    return
+  end
+  if cmd == "apint" or cmd == "apperint" then
+    TL.StartGuided("apPerInt")
+    return
+  end
   if cmd == "export" then
     TL.OpenExportPopup()
     return
   end
   if cmd == "resetall" then
     TL.ClearAll()
-    say("All calibrations cleared — Intellect crit and Spirit regen are unmeasured again.")
+    say("All calibrations cleared — every measured slope is unmeasured again.")
     return
   end
   if cmd == "status" then
@@ -1850,7 +2242,7 @@ function TL.HandleSlash(rest)
       return
     end
   end
-  say("Usage: " .. typedCommand() .. " cal [start|int|status|export|clear|resetall|cancel]")
+  say("Usage: " .. typedCommand() .. " cal [start|int|agi|dodge|spint|apint|status|export|clear|resetall|cancel]")
 end
 
 -- ---------------------------------------------------------------------------
