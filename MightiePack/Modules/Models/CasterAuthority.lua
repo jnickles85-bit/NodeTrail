@@ -202,6 +202,14 @@ local function modeForSlot(slotWord)
   return CASTER_MODE
 end
 
+--- Read-only mode table for `slotWord` (used by ProofInspector).
+function CA.ModeForSlot(spec, slotWord)
+  local m = modeForSlot(slotWord)
+  local copy = {}
+  for k, v in pairs(m) do copy[k] = v end
+  return copy
+end
+
 -- The words the pair moves, sorted alphabetically (one deterministic order for
 -- the refused-word walk). Healing compares as the EXCESS over the side's own
 -- SpellDamage, the same combined-line gate Caster.lua's checkPair applies, so

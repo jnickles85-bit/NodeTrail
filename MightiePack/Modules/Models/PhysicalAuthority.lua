@@ -287,6 +287,15 @@ local function modeForSlot(prof, slotWord, weaponMeta)
   return PHYSICAL_MODE
 end
 
+--- Read-only mode table for `(spec, slotWord, weaponMeta)` (used by ProofInspector).
+function PA.ModeForSlot(spec, slotWord, weaponMeta)
+  local prof = profileOf(spec, physicalModule())
+  local m = modeForSlot(prof, slotWord, weaponMeta)
+  local copy = {}
+  for k, v in pairs(m) do copy[k] = v end
+  return copy
+end
+
 -- The words the pair moves, sorted alphabetically (one deterministic order for
 -- the refused-word walk).
 local function movedWords(cand, eq)

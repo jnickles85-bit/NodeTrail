@@ -43,26 +43,6 @@ local WEAPON_KEYS = {
   WandDps = true,
 }
 
-local RANGED_STAT_STICK_SLOTS = {
-  thrown = true,
-  bow = true,
-  gun = true,
-  crossbow = true,
-}
-
-local RANGED_STAT_STICK_PROFILES = {
-  arms = true,
-  fury = true,
-  rogue = true,
-}
-
-local HUNTER_STAT_STICK_SLOTS = {
-  ["main hand"] = true,
-  ["one-hand"] = true,
-  ["two-hand"] = true,
-  ["off hand weapon"] = true,
-}
-
 local ARB_WORDS = {
   Intellect = true,
   Spirit = true,
@@ -445,112 +425,100 @@ local function detectWeaponDetails(snapshot)
   }
 end
 
+local function resolveAuthoritySlotWord(snapshot, winfo)
+  if winfo.isWand then return "wand" end
+  if winfo.isThrown then return "thrown" end
+  if winfo.isRanged then
+    if winfo.candFam == "bow" or winfo.candFam == "gun" or winfo.candFam == "crossbow" then
+      return winfo.candFam
+    end
+    if winfo.slotWord == "bow" or winfo.slotWord == "gun" or winfo.slotWord == "crossbow" then
+      return winfo.slotWord
+    end
+    return "bow"
+  end
+  if snapshot.isWeapon == true then
+    if winfo.isOffHandWeapon then return "off hand weapon" end
+    if winfo.is2H then return "two-hand" end
+    if winfo.slotWord ~= "" then return winfo.slotWord end
+    return "main hand"
+  end
+  if winfo.slotWord ~= "" then return winfo.slotWord end
+  return snapshot.slotWord
+end
+
 local function deriveModes(authorityKind, snapshot, winfo, eqStats, Models)
   local spec = type(snapshot.spec) == "table" and snapshot.spec or {}
-  local isWeapon = snapshot.isWeapon == true
   local eqDps = num(eqStats.WeaponDps) and eqStats.WeaponDps or (num(eqStats.RangedDps) and eqStats.RangedDps or nil)
   local eqSpeed = num(eqStats.WeaponSpeed) and eqStats.WeaponSpeed or nil
   local eqWandDps = num(eqStats.WandDps) and eqStats.WandDps or (num(eqStats.WeaponDps) and eqStats.WeaponDps or nil)
+  local effSlotWord = resolveAuthoritySlotWord(snapshot, winfo)
+  local weaponMeta = {
+    is2H = winfo.is2H,
+    eqIsDagger = winfo.eqIsDagger,
+    candIsDagger = winfo.candIsDagger,
+  }
 
   if authorityKind == "physical" then
-    local prof = nil
-    local Phys = Models and Models.Physical or nil
-    if Phys and type(Phys.profileFor) == "function" then
-      local ok, p = pcall(Phys.profileFor, spec)
-      if ok and type(p) == "table" then prof = p end
-    end
-    local profName = prof and prof.weaponProfile or nil
-    local isRangedProf = prof and prof.ranged == true
-    local canDW = prof and prof.canDW == true
-    local weapon1A = prof and prof.weapon1A == true
-
-    if winfo.isThrown and RANGED_STAT_STICK_PROFILES[profName] then
-      return { unmeasured = true, thrownStatStick = true }, nil
-    end
-    if winfo.isRanged and RANGED_STAT_STICK_PROFILES[profName] then
-      return { unmeasured = true, rangedStatStick = true }, nil
-    end
-    if isRangedProf and isWeapon then
-      if winfo.isRanged then
-        local wornWeapon = (eqDps or eqSpeed) and { dps = eqDps, speed = eqSpeed } or nil
-        local m = { unmeasured = true, modeledWeapon = true, wornWeapon = wornWeapon }
-        return m, nil
-      end
-      if HUNTER_STAT_STICK_SLOTS[winfo.slotWord] or snapshot.slot == 16 or snapshot.slot == 17 then
-        return { unmeasured = true, statStick = true }, nil
-      end
-    end
-    if weapon1A and isWeapon and not winfo.isWand then
+    local PA = Models and Models.PhysicalAuthority or nil
+    local base = (PA and type(PA.ModeForSlot) == "function")
+      and PA.ModeForSlot(spec, effSlotWord, weaponMeta)
+      or {}
+    local fullMode = shallowCopy(base)
+    if fullMode.modeledWeapon == true then
       local wornWeapon = (eqDps or eqSpeed) and { dps = eqDps, speed = eqSpeed } or nil
-      if winfo.isOffHandWeapon and canDW then
-        local fullMode = {
-          unmeasured = true,
-          modeledWeapon = true,
-          weaponSlot = "oh",
-          is2H = false,
-          isDagger = false,
-          eqIsDagger = winfo.eqIsDagger,
-          candIsDagger = winfo.candIsDagger,
-          wornWeapon = wornWeapon,
-        }
-        local statMode = shallowCopy(fullMode)
-        statMode.candIsDagger = winfo.eqIsDagger
-        statMode.isDagger = winfo.eqIsDagger
-        return fullMode, statMode
-      elseif not winfo.isOffHandWeapon then
-        local fullMode = {
-          unmeasured = true,
-          modeledWeapon = true,
-          is2H = winfo.is2H,
-          isDagger = false,
-          eqIsDagger = winfo.eqIsDagger,
-          candIsDagger = winfo.candIsDagger,
-          wornWeapon = wornWeapon,
-        }
+      if wornWeapon then
+        fullMode.wornWeapon = wornWeapon
+      end
+      local Phys = Models and Models.Physical or nil
+      local prof = nil
+      if Phys and type(Phys.profileFor) == "function" then
+        local ok, p = pcall(Phys.profileFor, spec)
+        if ok and type(p) == "table" then prof = p end
+      end
+      if type(prof) == "table" and prof.weapon1A == true and not winfo.isWand then
+        fullMode.isDagger = false
+        fullMode.eqIsDagger = winfo.eqIsDagger
+        fullMode.candIsDagger = winfo.candIsDagger
         local statMode = shallowCopy(fullMode)
         statMode.candIsDagger = winfo.eqIsDagger
         statMode.isDagger = winfo.eqIsDagger
         return fullMode, statMode
       end
     end
-    return { unmeasured = true }, nil
+    return fullMode, nil
   end
 
   if authorityKind == "caster" or authorityKind == "healer" then
-    if isWeapon then
-      if winfo.isWand then
-        local m = {
-          unmeasured = true,
-          wand = true,
-          wornWand = eqWandDps and { dps = eqWandDps } or nil,
-        }
-        return m, nil
-      end
-      return { unmeasured = true, statStick = true }, nil
+    local Auth = (authorityKind == "caster")
+      and (Models and Models.CasterAuthority or nil)
+      or (Models and Models.HealerAuthority or nil)
+    local base = (Auth and type(Auth.ModeForSlot) == "function")
+      and Auth.ModeForSlot(spec, effSlotWord)
+      or {}
+    local fullMode = shallowCopy(base)
+    if fullMode.wand == true and eqWandDps then
+      fullMode.wornWand = { dps = eqWandDps }
     end
-    return { unmeasured = true }, nil
+    return fullMode, nil
   end
 
   if authorityKind == "tank" then
-    local isWarriorRanged = spec.class == "WARRIOR" and (
-      winfo.isThrown or winfo.isRanged or RANGED_STAT_STICK_SLOTS[winfo.slotWord]
-    )
-    if isWarriorRanged then
-      return {
-        tankMode = { am1 = true, unmeasured = true, rangedStatStick = true },
-        threatMode = { rangedStatStick = true },
-      }, nil
-    end
-    if isWeapon and not winfo.isOffHandWeapon and not winfo.isWand then
-      local wornWeapon = (eqDps or eqSpeed) and { dps = eqDps, speed = eqSpeed } or nil
-      return {
-        tankMode = { am1 = true, unmeasured = true, modeledWeapon = true, wornWeapon = wornWeapon },
-        threatMode = { modeledWeapon = true, wornWeapon = wornWeapon },
-      }, nil
+    local TA = Models and Models.TankAuthority or nil
+    local base = (TA and type(TA.ModeForSlot) == "function")
+      and TA.ModeForSlot(spec, effSlotWord, weaponMeta)
+      or {}
+    local tankMode = type(base.tankMode) == "table" and shallowCopy(base.tankMode) or {}
+    local threatMode = type(base.threatMode) == "table" and shallowCopy(base.threatMode) or nil
+    if (tankMode.modeledWeapon == true or (threatMode and threatMode.modeledWeapon == true))
+      and (eqDps or eqSpeed) then
+      local wornWeapon = { dps = eqDps, speed = eqSpeed }
+      if tankMode.modeledWeapon == true then tankMode.wornWeapon = wornWeapon end
+      if threatMode and threatMode.modeledWeapon == true then threatMode.wornWeapon = wornWeapon end
     end
     return {
-      tankMode = { am1 = true, unmeasured = true },
-      threatMode = nil,
+      tankMode = tankMode,
+      threatMode = threatMode,
     }, nil
   end
 

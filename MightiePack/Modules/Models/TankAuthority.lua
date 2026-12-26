@@ -314,6 +314,41 @@ local THREAT_RANGED_STAT_STICK_MODE = { rangedStatStick = true }
 local BEAR_WEAPON_DOMINANCE_IGNORED = { WeaponSpeed = true }
 local RANGED_STAT_STICK_DOMINANCE_IGNORED = { WeaponDps = true, RangedDps = true, WeaponSpeed = true }
 
+local function tankModeFor(spec, slotWord)
+  if isRangedStatStickSlot(spec, slotWord) then
+    return TANK_RANGED_STAT_STICK_MODE
+  end
+  if isModeledWeaponSlot(spec, slotWord) then
+    return TANK_WEAPON_MODE
+  end
+  return TANK_MODE
+end
+
+local function threatModeFor(spec, slotWord)
+  if isRangedStatStickSlot(spec, slotWord) then
+    return THREAT_RANGED_STAT_STICK_MODE
+  end
+  if isModeledWeaponSlot(spec, slotWord) then
+    return THREAT_WEAPON_MODE
+  end
+  return nil
+end
+
+local function shallowCopyMode(m)
+  if type(m) ~= "table" then return nil end
+  local copy = {}
+  for k, v in pairs(m) do copy[k] = v end
+  return copy
+end
+
+--- Read-only mode tables for `(spec, slotWord, weaponMeta)` (used by ProofInspector).
+function TA.ModeForSlot(spec, slotWord, weaponMeta)
+  return {
+    tankMode = shallowCopyMode(tankModeFor(spec, slotWord)),
+    threatMode = shallowCopyMode(threatModeFor(spec, slotWord)),
+  }
+end
+
 -- The first moved word the refusing axis does not measure (the A3 sentence's
 -- word). Walked through the models' own classifiers — never parsed out of the
 -- models' English `why`.
@@ -406,10 +441,8 @@ function TA.decide(cand, eq, spec, totals, slotWord)
 
   local rangedStatStick = isRangedStatStickSlot(spec, slotWord)
   local modeledWeapon = isModeledWeaponSlot(spec, slotWord)
-  local tankMode = rangedStatStick and TANK_RANGED_STAT_STICK_MODE
-    or (modeledWeapon and TANK_WEAPON_MODE or TANK_MODE)
-  local threatMode = rangedStatStick and THREAT_RANGED_STAT_STICK_MODE
-    or (modeledWeapon and THREAT_WEAPON_MODE or nil)
+  local tankMode = tankModeFor(spec, slotWord)
+  local threatMode = threatModeFor(spec, slotWord)
 
   -- S5: the words the survival axis ignored (canonical Tank.UNMEASURED_ORDER);
   -- {} until a judge result carries them, and carried on a fallback record too.

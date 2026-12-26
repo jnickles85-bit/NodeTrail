@@ -9801,7 +9801,7 @@ do
 				local roleLabel = specSnapshot.role
 				if roleLabel == nil or roleLabel == "class" then
 					verdict, reason = "UNKNOWN",
-						"no role resolved for this class (the client spec read gave no usable role); run /up role <melee|spell>"
+						"No role resolved for this class — choose your role in Settings (Gear for)."
 				else
 					verdict, reason = "UNKNOWN", "no stat order resolved for this character"
 				end
