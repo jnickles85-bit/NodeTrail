@@ -293,6 +293,40 @@ if type(CA) == "table" then
       "A. apiStatsOf untouched: the bare-id read carries no set-bonus words")
   end
 
+  -- A2. TWO different sets worn at once: each set attributes its own active
+  -- priced tiers exactly once, and neither set's count key collides.
+  do
+    local B1, B2 = 9741, 9742
+    local function ashenPiece(name, slotType, armor, int)
+      return {
+        name, slotType, armor, "+" .. int .. " Intellect",
+        "Ashen Raiment (2/3)", "Ashen Gloves", "Ashen Leggings", "Ashen Boots",
+        "(2) Set: +6 Intellect",
+        "(3) Set: Restores 40 mana over 10 sec.",
+        "Requires Level 28",
+      }
+    end
+    local savedState, savedLines = slotState, LINES
+    setWorn({ [5] = ROBES_ID, [6] = SASH_ID, [8] = SANDALS_ID,
+      [7] = B2, [10] = B1 }, {
+      [SASH_ID] = SASH, [SANDALS_ID] = SANDALS, [ROBES_ID] = ROBES,
+      [B1] = ashenPiece("Ashen Gloves", "Hands", "15 Armor", 2),
+      [B2] = ashenPiece("Ashen Leggings", "Legs", "25 Armor", 3),
+    })
+    local a2 = freshTotals()
+    check(type(a2) == "table" and a2.gearComplete == true
+      and a2.gearIncompleteWhy == nil
+      and type(a2.gearStats) == "table"
+      and a2.gearStats.Intellect == 36 and a2.gearStats.Spirit == 14
+      and a2.gearStats.Armor == 127,
+      "A2. two sets worn at once: Rotmender (+10 Int / +5 Spi) and Ashen (+6 Int)"
+        .. " each attributed once (got Int="
+        .. tostring(a2 and a2.gearStats and a2.gearStats.Intellect)
+        .. ", Spi=" .. tostring(a2 and a2.gearStats and a2.gearStats.Spirit)
+        .. ", Armor=" .. tostring(a2 and a2.gearStats and a2.gearStats.Armor) .. ")")
+    slotState, LINES = savedState, savedLines
+  end
+
   -- B. ONE piece, header (1/5): no active tier, nothing attributed.
   setWorn({ [6] = SASH_ID }, {
     [SASH_ID] = withBlock({ "Rotmender's Sash", "Waist", "27 Armor",
