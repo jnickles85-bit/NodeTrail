@@ -210,6 +210,7 @@ MightiePack/Modules/Models/StatFocus.lua
 MightiePack/Modules/Models/Tank.lua
 MightiePack/Modules/Models/TankAuthority.lua
 MightiePack/Modules/Models/Threat.lua
+MightiePack/Modules/Models/TieBreak.lua
 MightiePack/Modules/Models/TooltipPhrasing.lua
 MightiePack/Modules/Models/TruthLayer.lua
 MightiePack/Modules/OffSpec/Core.lua

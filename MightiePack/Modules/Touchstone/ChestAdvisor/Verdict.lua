@@ -11861,6 +11861,15 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 		end
 		-- An unranked speed difference is reported
 		-- but does not become an upgrade or a downgrade.
+		if type(Verdict.tieBreak) == "table"
+			and type(Verdict.tieBreak.resolveOrderTie) == "function" then
+			local otbKind, otb = Verdict.tieBreak.resolveOrderTie(cand, eq)
+			local fv, fr, fd = finish("NOT_UPGRADE",
+				Verdict.orderReason(profile, "no change", nil, src, speedNote),
+				otbKind, "no change")
+			if type(fd) == "table" then fd.tieBreak = otb end
+			return fv, fr, fd
+		end
 		return finish("NOT_UPGRADE",
 			Verdict.orderReason(profile, "no change", nil, src, speedNote),
 			nil, "no change")
@@ -13148,6 +13157,27 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 			r = tostring(r or "") .. ignoredSuffix
 			if type(d) == "table" then d.unverifiedIgnored = ignoredLabels end
 		end
+		if type(d) == "table" and type(d.tieBreak) == "table"
+			and type(d.tieBreak.basis) == "table" and d.tieBreak.basis.axisLabel == "order"
+			and not setBonusAblating then
+			local function enrName(lines, fallback)
+				if type(lines) == "table" and type(lines[1]) == "string" then
+					local n = deColour_(lines[1]):gsub("^%s+", ""):gsub("%s+$", "")
+					if n ~= "" then return n end
+				end
+				return fallback
+			end
+			local cn = enrName(candLines, "candidate")
+			local wn = enrName(eqLines, "equipped item")
+			local tb = d.tieBreak
+			if tb.winner == "candidate" then
+				if tb.winnerItem == "candidate" then tb.winnerItem = cn end
+				if tb.loserItem == "equipped item" then tb.loserItem = wn end
+			else
+				if tb.winnerItem == "equipped item" then tb.winnerItem = wn end
+				if tb.loserItem == "candidate" then tb.loserItem = cn end
+			end
+		end
 		if setPlan ~= nil and not setBonusAblating
 			and v ~= "UNKNOWN" and v ~= "BLOCKED" then
 			local record = Verdict.setBonusRecord(setPlan)
@@ -13719,13 +13749,49 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 			end
 		end
 	end
+	local evalTieCtx
+	if setBonusAblating then
+		evalTieCtx = { skip = true }
+	else
+		local function lineItemName(lines, fallback)
+			if type(lines) == "table" and type(lines[1]) == "string" then
+				local n = deColour_(lines[1]):gsub("^%s+", ""):gsub("%s+$", "")
+				if n ~= "" then return n end
+			end
+			return fallback
+		end
+		local hasCrossing = type(setPlan) == "table"
+			and type(setPlan.crossingTiers) == "table" and #setPlan.crossingTiers > 0
+		local hasEffectSet = hasCrossing
+			and type(setPlan.namedTiers) == "table" and #setPlan.namedTiers > 0
+		local swl = type(effSlotWord) == "string" and effSlotWord:lower() or ""
+		local isWepSlot = (swl == "main hand" or swl == "one-hand" or swl == "two-hand"
+			or swl == "off hand weapon" or swl == "ranged" or swl == "bow"
+			or swl == "gun" or swl == "crossbow" or swl == "wand")
+		local wepNums = nil
+		if isWepSlot and type(Verdict.weaponNumbers) == "function" then
+			wepNums = { cand = Verdict.weaponNumbers(candLines), worn = Verdict.weaponNumbers(eqLines) }
+		end
+		evalTieCtx = {
+			candName = lineItemName(candLines, "candidate"),
+			wornName = lineItemName(eqLines, "worn"),
+			setPlan = hasCrossing and setPlan or nil,
+			hasEffectSetBonus = hasEffectSet,
+			weaponNumbers = wepNums,
+			isWeapon = isWepSlot,
+			candProc = candProc,
+			eqProc = eqProc,
+			slotWord = effSlotWord,
+			weaponMeta = evalWeaponMeta,
+		}
+	end
 	local TA = Verdict.tankAuthority
 	local authorityOwns = (not evalWeaponConfigBlocked)
 		and type(TA) == "table" and type(TA.owns) == "function"
 		and TA.owns(spec_, effSlotWord) == true
 	local authorityFallback = nil
 	if authorityOwns and type(TA.decide) == "function" then
-		local at, ar, ad, afb = TA.decide(candStats, eqStats, spec_, totals, effSlotWord)
+		local at, ar, ad, afb = TA.decide(candStats, eqStats, spec_, totals, effSlotWord, evalTieCtx)
 		if at ~= nil then
 			local fv, fr = allow(at, ar)
 			return withIgnored(fv, fr, ad)
@@ -13757,7 +13823,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 		and HA.owns(spec_, effSlotWord) == true
 	local healerFallback = nil
 	if healerAuthorityOwns and type(HA.decide) == "function" then
-		local ht, hr, hd, hfb = HA.decide(candStats, eqStats, spec_, totals, effSlotWord)
+		local ht, hr, hd, hfb = HA.decide(candStats, eqStats, spec_, totals, effSlotWord, evalTieCtx)
 		if ht ~= nil then
 			local fv, fr = allow(ht, hr)
 			return withIgnored(fv, fr, hd)
@@ -13792,7 +13858,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 		and CA.owns(spec_, effSlotWord) == true
 	local casterFallback = nil
 	if casterAuthorityOwns and type(CA.decide) == "function" then
-		local ct, cr, cd, cfb = CA.decide(candStats, eqStats, spec_, totals, effSlotWord)
+		local ct, cr, cd, cfb = CA.decide(candStats, eqStats, spec_, totals, effSlotWord, evalTieCtx)
 		if ct ~= nil then
 			local fv, fr = allow(ct, cr)
 			return withIgnored(fv, fr, cd)
@@ -13829,7 +13895,7 @@ if not Verdict.LEGACY_DOMINANCE_DECIDES then
 		and PY.owns(spec_, effSlotWord) == true
 	local physicalFallback = nil
 	if physicalAuthorityOwns and type(PY.decide) == "function" then
-		local pt, pr, pd, pfb = PY.decide(candStats, eqStats, spec_, totals, effSlotWord, evalWeaponMeta)
+		local pt, pr, pd, pfb = PY.decide(candStats, eqStats, spec_, totals, effSlotWord, evalWeaponMeta, evalTieCtx)
 		if pt ~= nil then
 			local fv, fr = allow(pt, pr)
 			return withIgnored(fv, fr, pd)
@@ -16257,6 +16323,33 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			eqIsDagger = (wornFamily == "dagger"),
 			candIsDagger = (candFamily == "dagger"),
 		}
+		if (type(ctx) == "table" and (ctx.isBundle == true or ctx.combinedWorn == true or ctx.crossConfig == true))
+			or (candSlot ~= nil and wornSlot ~= nil and (candSlot == "two-hand") ~= (wornSlot == "two-hand")) then
+			weaponMeta.isBundle = true
+		end
+		local wTieCtx
+		do
+			local function wLineName(lines, override, fallback)
+				if type(override) == "string" then
+					local n = deColour_(override):gsub("^%s+", ""):gsub("%s+$", "")
+					if n ~= "" then return n end
+				end
+				if type(lines) == "table" and type(lines[1]) == "string" then
+					local n = deColour_(lines[1]):gsub("^%s+", ""):gsub("%s+$", "")
+					if n ~= "" then return n end
+				end
+				return fallback
+			end
+			wTieCtx = {
+				candName = wLineName(candLines, type(ctx) == "table" and ctx.candName or nil, "candidate"),
+				wornName = wLineName(wornLines, type(ctx) == "table" and ctx.wornName or nil, "worn"),
+				weaponNumbers = { cand = candNumbers, worn = wornNumbers },
+				isWeapon = not thrownSameConfig,
+				isBundle = weaponMeta.isBundle == true,
+				slotWord = wandSameConfig and "wand" or (thrownSameConfig and "thrown" or wSlotWord),
+				weaponMeta = weaponMeta,
+			}
+		end
 		local wAuthorityFallback = nil
 		local wAuthorityKey = nil
 		if wandSameConfig then
@@ -16270,7 +16363,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			local HA = Verdict.healerAuthority
 			if type(HA) == "table" and type(HA.owns) == "function"
 				and HA.owns(spec, "wand") == true and type(HA.decide) == "function" then
-				local ht, hr, hd, hfb = HA.decide(wandCand, wandEq, spec, totals, "wand")
+				local ht, hr, hd, hfb = HA.decide(wandCand, wandEq, spec, totals, "wand", wTieCtx)
 				if ht ~= nil then
 					local av, ar = answer(ht, hr, hd)
 					return av, ar, hd
@@ -16280,7 +16373,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 				local CA = Verdict.casterAuthority
 				if type(CA) == "table" and type(CA.owns) == "function"
 					and CA.owns(spec, "wand") == true and type(CA.decide) == "function" then
-					local ct, cr, cd, cfb = CA.decide(wandCand, wandEq, spec, totals, "wand")
+					local ct, cr, cd, cfb = CA.decide(wandCand, wandEq, spec, totals, "wand", wTieCtx)
 					if ct ~= nil then
 						local av, ar = answer(ct, cr, cd)
 						return av, ar, cd
@@ -16292,7 +16385,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			local TA = Verdict.tankAuthority
 			if type(TA) == "table" and type(TA.owns) == "function"
 				and TA.owns(spec, "thrown") == true and type(TA.decide) == "function" then
-				local at, ar, ad, afb = TA.decide(tierCand, tierEq, spec, totals, "thrown")
+				local at, ar, ad, afb = TA.decide(tierCand, tierEq, spec, totals, "thrown", wTieCtx)
 				if at ~= nil then
 					local av, ar2 = answer(at, ar, ad)
 					return av, ar2, ad
@@ -16302,7 +16395,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 				local PY = Verdict.physicalAuthority
 				if type(PY) == "table" and type(PY.owns) == "function"
 					and PY.owns(spec, "thrown") == true and type(PY.decide) == "function" then
-					local pt, pr, pd, pfb = PY.decide(tierCand, tierEq, spec, totals, "thrown")
+					local pt, pr, pd, pfb = PY.decide(tierCand, tierEq, spec, totals, "thrown", nil, wTieCtx)
 					if pt ~= nil then
 						local av, ar = answer(pt, pr, pd)
 						return av, ar, pd
@@ -16314,7 +16407,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			local TA = Verdict.tankAuthority
 			if type(TA) == "table" and type(TA.owns) == "function"
 				and TA.owns(spec, wSlotWord) == true and type(TA.decide) == "function" then
-				local at, ar, ad, afb = TA.decide(tierCand, tierEq, spec, totals, wSlotWord)
+				local at, ar, ad, afb = TA.decide(tierCand, tierEq, spec, totals, wSlotWord, wTieCtx)
 				if at ~= nil then
 					local av, ar2 = answer(at, ar, ad)
 					return av, ar2, ad
@@ -16324,7 +16417,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 				local HA = Verdict.healerAuthority
 				if type(HA) == "table" and type(HA.owns) == "function"
 					and HA.owns(spec, wSlotWord) == true and type(HA.decide) == "function" then
-					local ht, hr, hd, hfb = HA.decide(tierCand, tierEq, spec, totals, wSlotWord)
+					local ht, hr, hd, hfb = HA.decide(tierCand, tierEq, spec, totals, wSlotWord, wTieCtx)
 					if ht ~= nil then
 						local av, ar = answer(ht, hr, hd)
 						return av, ar, hd
@@ -16334,7 +16427,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 					local CA = Verdict.casterAuthority
 					if type(CA) == "table" and type(CA.owns) == "function"
 						and CA.owns(spec, wSlotWord) == true and type(CA.decide) == "function" then
-						local ct, cr, cd, cfb = CA.decide(tierCand, tierEq, spec, totals, wSlotWord)
+						local ct, cr, cd, cfb = CA.decide(tierCand, tierEq, spec, totals, wSlotWord, wTieCtx)
 						if ct ~= nil then
 							local av, ar = answer(ct, cr, cd)
 							return av, ar, cd
@@ -16344,7 +16437,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 						local PY = Verdict.physicalAuthority
 						if type(PY) == "table" and type(PY.owns) == "function"
 							and PY.owns(spec, wSlotWord) == true and type(PY.decide) == "function" then
-							local pt, pr, pd, pfb = PY.decide(tierCand, tierEq, spec, totals, wSlotWord, weaponMeta)
+							local pt, pr, pd, pfb = PY.decide(tierCand, tierEq, spec, totals, wSlotWord, weaponMeta, wTieCtx)
 							if pt ~= nil then
 								local av, ar = answer(pt, pr, pd)
 								return av, ar, pd
@@ -16501,6 +16594,19 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 		if wAuthorityFallback ~= nil and wAuthorityKey ~= nil then
 			td = (type(td) == "table") and td or {}
 			td[wAuthorityKey] = wAuthorityFallback
+		end
+		if type(td) == "table" and type(td.tieBreak) == "table"
+			and type(td.tieBreak.basis) == "table" and td.tieBreak.basis.axisLabel == "order" then
+			local tb = td.tieBreak
+			local cn = (type(wTieCtx) == "table" and wTieCtx.candName ~= "candidate") and wTieCtx.candName or nil
+			local wn = (type(wTieCtx) == "table" and wTieCtx.wornName ~= "worn") and wTieCtx.wornName or nil
+			if tb.winner == "candidate" then
+				if cn and tb.winnerItem == "candidate" then tb.winnerItem = cn end
+				if wn and tb.loserItem == "equipped item" then tb.loserItem = wn end
+			else
+				if wn and tb.winnerItem == "equipped item" then tb.winnerItem = wn end
+				if cn and tb.loserItem == "candidate" then tb.loserItem = cn end
+			end
 		end
 		local av, ar = answer(tv, tr, td)
 		return av, ar, td
