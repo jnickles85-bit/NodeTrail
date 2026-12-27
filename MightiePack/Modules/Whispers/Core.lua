@@ -1,0 +1,772 @@
+-- MightiePack / Modules / Whispers / Core.lua
+--
+-- The Whispers module runtime (P1a engine; Window.lua is P1b). Spec §3 / §5 /
+-- §6 / §9 / §14 / §15 / §16 / §20.
+--
+-- `Enable(def)` is the module's single init point (pkg.RegisterModule in
+-- Modules.lua). Sequence, in order (§5):
+--   1. standalone guard — the standalone WhisperMessenger folder present, or
+--      detection unknown => def.inert = true, print, return false. Nothing else
+--      runs: no store, no event frame. The guard enumerates installed addons
+--      (never IsAddOnLoaded — MightiePack loads before WhisperMessenger).
+--   2. corruption guards on BOTH SavedVariables (keep the bad value under
+--      `_corrupt`, print once, reset).
+--   3. seed stores + fill settings defaults (fill-only-nil).
+--   4. build the runtime `rt` (§6) — store.conversations IS the saved table.
+--   5. one Store.ExpireAll.
+--   6. register the event frame; 7. register /wm; 8. Filters.Sync().
+--
+-- A5: the SavedVariables are MightiePackWhisperDB / MightiePackWhisperCharDB.
+-- A8: sound coupling — with hideFromDefaultChat on, playSoundOnWhisper
+--     defaults ON (an explicit saved false still wins; see
+--     EffectivePlaySoundOnWhisper).
+-- A4: no queued state, no lock predicate — only the combat guard on auto-open
+--     (rt.isChatLocked).
+
+local _, pkg = ...
+pkg = pkg or {}
+local W = pkg.Whispers or {}
+pkg.Whispers = W
+
+local Identity = W.Identity
+local Store = W.Store
+local Ingest = W.Ingest
+local Filters = W.Filters
+
+-- ── Settings (§5 / §9) ──────────────────────────────────────────────────────
+-- D1: hideFromDefaultChat defaults OFF — P1 must not change how whispers look
+-- in default chat on first login. The module itself defaults ON in Pack
+-- Settings (pkg.moduleDefaults in Core.lua).
+W.SETTINGS_DEFAULTS = {
+  hideFromDefaultChat = false,
+  maxMessagesPerConversation = 200,
+  maxConversations = 100,
+  messageMaxAge = 2592000,       -- 30 days
+  conversationMaxAge = 2592000,  -- 30 days
+  autoOpenIncoming = false,
+  autoOpenOutgoing = false,
+  playSoundOnWhisper = false,    -- base default; A8 coupling via EffectivePlaySoundOnWhisper
+  playSoundOnSend = false,
+  flashTaskbarOnWhisper = true,
+  requestSound = "ping",
+  sentSound = "chime",
+}
+
+-- Fill order for the keys that are actually written at Enable. playSoundOnWhisper
+-- is deliberately NOT filled: nil means "use the A8 default", and a saved
+-- false is an explicit choice that wins.
+W.SETTINGS_FILL_KEYS = {
+  "hideFromDefaultChat",
+  "maxMessagesPerConversation",
+  "maxConversations",
+  "messageMaxAge",
+  "conversationMaxAge",
+  "autoOpenIncoming",
+  "autoOpenOutgoing",
+  "playSoundOnSend",
+  "flashTaskbarOnWhisper",
+  "requestSound",
+  "sentSound",
+}
+
+function W.FillSettingsDefaults(settings)
+  for _, key in ipairs(W.SETTINGS_FILL_KEYS) do
+    if settings[key] == nil then
+      settings[key] = W.SETTINGS_DEFAULTS[key]
+    end
+  end
+  return settings
+end
+
+-- A8 — effective playSoundOnWhisper:
+--   explicit saved value always wins;
+--   nil => true when hideFromDefaultChat is on (Blizzard's ding is suppressed
+--          in that mode, so the module's own sound is the only cue), else false.
+function W.EffectivePlaySoundOnWhisper(settings)
+  if type(settings) ~= "table" then
+    return false
+  end
+  if settings.playSoundOnWhisper ~= nil then
+    return settings.playSoundOnWhisper == true
+  end
+  return settings.hideFromDefaultChat == true
+end
+
+-- ── Character store defaults (§5) ───────────────────────────────────────────
+W.CHARACTER_DEFAULTS = {
+  window = {
+    anchorPoint = "CENTER", relativePoint = "CENTER", x = 0, y = 0,
+    width = 900, height = 560, contactsWidth = 300,
+    contactsCollapsed = false, minimized = false,
+  },
+  icon = { anchorPoint = "CENTER", relativePoint = "CENTER", x = 0, y = 0 },
+}
+
+function W.FillCharacterDefaults(character)
+  character.window = type(character.window) == "table" and character.window or {}
+  for key, value in pairs(W.CHARACTER_DEFAULTS.window) do
+    if character.window[key] == nil then
+      character.window[key] = value
+    end
+  end
+  character.icon = type(character.icon) == "table" and character.icon or {}
+  for key, value in pairs(W.CHARACTER_DEFAULTS.icon) do
+    if character.icon[key] == nil then
+      character.icon[key] = value
+    end
+  end
+  if character.contactsTabMode == nil then
+    character.contactsTabMode = "whispers"
+  end
+  return character
+end
+
+-- ── Standalone duplicate-load guard (spec §3, probe 3) ──────────────────────
+-- The standalone WhisperMessenger addon folder must not run beside this
+-- module (two copies registering whisper filters would double-record every
+-- line). Detection is FOLDER EXISTENCE, never load state: MightiePack loads
+-- before WhisperMessenger, so IsAddOnLoaded would answer false at our load
+-- time even with the folder installed. Providers, in order:
+--   1. enumeration — walk the installed addon list (GetNumAddOns/GetAddOnName,
+--      the pack's own template in Core.lua's slash-owner scan);
+--   2. C_AddOns.DoesAddOnExist;
+--   3. GetAddOnInfo (nil for a folder that is not installed).
+-- No detector answered => "unknown" and INERT — never a guess.
+W.STANDALONE_ADDON = "WhisperMessenger"
+
+local function sameAddonName(name)
+  if type(name) ~= "string" then
+    return false
+  end
+  local ok, lower = pcall(string.lower, name)
+  return ok and lower == string.lower(W.STANDALONE_ADDON)
+end
+
+local function viaEnumeration()
+  local api = rawget(_G, "C_AddOns")
+  local numFn = (type(api) == "table" and type(api.GetNumAddOns) == "function" and api.GetNumAddOns)
+    or rawget(_G, "GetNumAddOns")
+  local nameFn = (type(api) == "table" and type(api.GetAddOnName) == "function" and api.GetAddOnName)
+    or rawget(_G, "GetAddOnName")
+  if type(numFn) ~= "function" or type(nameFn) ~= "function" then
+    return nil
+  end
+  local okN, count = pcall(numFn)
+  if not okN or type(count) ~= "number" or count < 1 or count > 5000 then
+    return nil
+  end
+  for index = 1, math.floor(count) do
+    local okI, name = pcall(nameFn, index)
+    if okI and sameAddonName(name) then
+      return true
+    end
+  end
+  return false
+end
+
+local function viaDoesAddOnExist()
+  local api = rawget(_G, "C_AddOns")
+  if type(api) ~= "table" or type(api.DoesAddOnExist) ~= "function" then
+    return nil
+  end
+  local ok, exists = pcall(api.DoesAddOnExist, W.STANDALONE_ADDON)
+  if not ok then
+    return nil
+  end
+  return exists and true or false
+end
+
+local function viaGetAddOnInfo()
+  local api = rawget(_G, "GetAddOnInfo")
+  if type(api) ~= "function" then
+    return nil
+  end
+  local ok, name = pcall(api, W.STANDALONE_ADDON)
+  if not ok then
+    return nil
+  end
+  return name ~= nil
+end
+
+-- Returns path, present (true/false/nil). nil = unknown => inert.
+function W.DetectStandalone()
+  local path, present = "C_AddOns.GetAddOnName enumeration", viaEnumeration()
+  if present == nil then
+    path, present = "C_AddOns.DoesAddOnExist", viaDoesAddOnExist()
+  end
+  if present == nil then
+    path, present = "GetAddOnInfo", viaGetAddOnInfo()
+  end
+  if present == nil then
+    return "unknown", nil
+  end
+  return path, present
+end
+
+-- ── Corruption guards (§3) ──────────────────────────────────────────────────
+-- A non-table store keeps its old value under `_corrupt`, prints once, and is
+-- reset. Applied to both stores. Returns the two stores.
+function W.GuardStores()
+  if MightiePackWhisperDB ~= nil and type(MightiePackWhisperDB) ~= "table" then
+    local bad = MightiePackWhisperDB
+    MightiePackWhisperDB = { _corrupt = bad }
+    pkg.Print("MightiePackWhisperDB was not a table; the old value was kept under "
+      .. "MightiePackWhisperDB._corrupt and the store was reset.")
+  end
+  if type(MightiePackWhisperDB) ~= "table" then
+    MightiePackWhisperDB = {}
+  end
+  if MightiePackWhisperCharDB ~= nil and type(MightiePackWhisperCharDB) ~= "table" then
+    local bad = MightiePackWhisperCharDB
+    MightiePackWhisperCharDB = { _corrupt = bad }
+    pkg.Print("MightiePackWhisperCharDB was not a table; the old value was kept under "
+      .. "MightiePackWhisperCharDB._corrupt and the store was reset.")
+  end
+  if type(MightiePackWhisperCharDB) ~= "table" then
+    MightiePackWhisperCharDB = {}
+  end
+  return MightiePackWhisperDB, MightiePackWhisperCharDB
+end
+
+-- Seeds the account store's shape without replacing a saved value.
+function W.SeedAccountStore(account)
+  if account.schemaVersion == nil then
+    account.schemaVersion = 1
+  end
+  if account.conversations ~= nil and type(account.conversations) ~= "table" then
+    local bad = account.conversations
+    account.conversations = {}
+    if type(account._corrupt) == "table" then
+      account._corrupt.conversations = bad
+    else
+      account._corrupt = { conversations = bad }
+    end
+    pkg.Print("MightiePackWhisperDB.conversations was not a table; the old value was kept under "
+      .. "MightiePackWhisperDB._corrupt.conversations and the history was reset.")
+  end
+  if type(account.conversations) ~= "table" then
+    account.conversations = {}
+  end
+  if type(account.settings) ~= "table" then
+    account.settings = {}
+  end
+  return account
+end
+
+-- ── Session sound + taskbar flash (§14) ─────────────────────────────────────
+-- The SoundPlayer keys P1 uses (IncomingAlerts.lua:13-14 built-in ids).
+W.SOUND_IDS = {
+  whisper = 3081, ping = 5274, chime = 6674, bell = 5275,
+  raid_warning = 8959, ready = 23404, queue = 31578, alert = 54129,
+  sigil = 111370, map = 1210, ding = 12889, glyph = 18019,
+  orb = 32585, spark = 38326, echo = 39516, pulse = 40033,
+}
+
+function W.PlaySoundKey(key)
+  local play = rawget(_G, "PlaySound")
+  if type(play) ~= "function" then
+    return false
+  end
+  local id = W.SOUND_IDS[key or ""] or W.SOUND_IDS.ping
+  local ok = pcall(play, id, "Master")
+  return ok
+end
+
+function W.FlashTaskbar()
+  local flash = rawget(_G, "FlashClientIcon")
+  if type(flash) == "function" then
+    pcall(flash)
+  end
+end
+
+-- Alert window per conversation (IncomingAlerts.lua:73-88): at most one alert
+-- per 2 seconds. No alert when the conversation is open (the window is the
+-- alert). A8: the effective playSoundOnWhisper decides the sound.
+W.ALERT_WINDOW_SECONDS = 2
+
+function W.AlertIncoming(rt, conversationKey, message, isActive)
+  if type(message) ~= "table" or conversationKey == nil then
+    return false
+  end
+  if not (message.kind == "user" and message.direction == "in") then
+    return false
+  end
+  if isActive then
+    return false
+  end
+  local now = type(rt.now) == "function" and rt.now() or 0
+  rt.lastAlertAtByConversation = type(rt.lastAlertAtByConversation) == "table" and rt.lastAlertAtByConversation or {}
+  local last = rt.lastAlertAtByConversation[conversationKey]
+  if last ~= nil and now >= last and now - last < W.ALERT_WINDOW_SECONDS then
+    return false
+  end
+  rt.lastAlertAtByConversation[conversationKey] = now
+
+  local settings = type(rt.accountState) == "table" and rt.accountState.settings or nil
+  if type(settings) ~= "table" then
+    return true
+  end
+  if W.EffectivePlaySoundOnWhisper(settings) then
+    W.PlaySoundKey(settings.requestSound or "ping")
+  end
+  if settings.flashTaskbarOnWhisper ~= false then
+    W.FlashTaskbar()
+  end
+  return true
+end
+
+function W.PlaySentSound(rt)
+  local settings = type(rt) == "table" and type(rt.accountState) == "table" and rt.accountState.settings or nil
+  if type(settings) ~= "table" or settings.playSoundOnSend ~= true then
+    return false
+  end
+  return W.PlaySoundKey(settings.sentSound or "chime")
+end
+
+-- ── Perf counters (§16) ─────────────────────────────────────────────────────
+-- Session-only. ORDER is the stable /wm perf line list; P1 populates only
+-- `refreshes` and `snapshotBuilds` (P1b's snapshot builder calls
+-- W.NoteSnapshotBuild).
+local PerfCounters = {}
+W.PerfCounters = PerfCounters
+
+PerfCounters.ORDER = {
+  "groupLines", "channelLines", "unknownChannelIDs", "ignored",
+  "ruleBlocked", "collapsed", "refreshes", "snapshotBuilds",
+}
+
+local OTHER_SOURCE = "other"
+local perfCounts = {}
+local perfBySource = {}
+local perfActiveSource = {}
+
+function PerfCounters.Increment(name)
+  perfCounts[name] = (perfCounts[name] or 0) + 1
+end
+
+function PerfCounters.IncrementBySource(name)
+  perfCounts[name] = (perfCounts[name] or 0) + 1
+  local sources = perfBySource[name]
+  if sources == nil then
+    sources = {}
+    perfBySource[name] = sources
+  end
+  local source = perfActiveSource[name] or OTHER_SOURCE
+  sources[source] = (sources[source] or 0) + 1
+end
+
+local function finishCounter(counter, previous, ...)
+  perfActiveSource[counter] = previous
+  return ...
+end
+
+-- Runs fn(...) with `source` active for `counter`; the outermost call wins.
+function PerfCounters.Attribute(counter, source, fn, ...)
+  local previous = perfActiveSource[counter]
+  if previous == nil then
+    perfActiveSource[counter] = source
+  end
+  return finishCounter(counter, previous, fn(...))
+end
+
+function PerfCounters.Get(name)
+  return perfCounts[name] or 0
+end
+
+function PerfCounters.GetSource(name, source)
+  local sources = perfBySource[name]
+  return sources and sources[source] or 0
+end
+
+function PerfCounters.Reset()
+  perfCounts = {}
+  perfBySource = {}
+  perfActiveSource = {}
+end
+
+local function sourceSuffix(name)
+  local sources = perfBySource[name]
+  if sources == nil then
+    return ""
+  end
+  local names = {}
+  for source in pairs(sources) do
+    names[#names + 1] = source
+  end
+  table.sort(names, function(a, b)
+    if sources[a] ~= sources[b] then
+      return sources[a] > sources[b]
+    end
+    return a < b
+  end)
+  for index, source in ipairs(names) do
+    names[index] = source .. " " .. sources[source]
+  end
+  return " (" .. table.concat(names, ", ") .. ")"
+end
+
+-- getConversations: optional function returning the saved conversations map.
+function PerfCounters.Lines(getConversations)
+  local lines = {}
+  for _, counter in ipairs(PerfCounters.ORDER) do
+    lines[#lines + 1] = counter .. ": " .. PerfCounters.Get(counter) .. sourceSuffix(counter)
+  end
+  local conversations = type(getConversations) == "function" and getConversations() or nil
+  if type(conversations) == "table" then
+    local chats, messages = 0, 0
+    for _, conversation in pairs(conversations) do
+      chats = chats + 1
+      if type(conversation.messages) == "table" then
+        messages = messages + #conversation.messages
+      end
+    end
+    lines[#lines + 1] = "stored messages: " .. messages .. " in " .. chats .. " chats"
+  end
+  return lines
+end
+
+function W.NoteSnapshotBuild(source)
+  PerfCounters.Attribute("snapshotBuilds", source or "window", PerfCounters.IncrementBySource, "snapshotBuilds")
+end
+
+-- ── Runtime (§6) ────────────────────────────────────────────────────────────
+local function noop() end
+
+local function returnFalse()
+  return false
+end
+
+local function defaultNow()
+  if type(_G.time) == "function" then
+    return _G.time()
+  end
+  return os.time()
+end
+
+local function localPlayerName()
+  local unitName = rawget(_G, "UnitName")
+  if type(unitName) == "function" then
+    local ok, name = pcall(unitName, "player")
+    if ok and type(name) == "string" then
+      return name
+    end
+  end
+  return nil
+end
+
+local function localPlayerGUID()
+  local unitGUID = rawget(_G, "UnitGUID")
+  if type(unitGUID) == "function" then
+    local ok, guid = pcall(unitGUID, "player")
+    if ok and type(guid) == "string" then
+      return guid
+    end
+  end
+  return nil
+end
+
+local function localPlayerClassTag()
+  local unitClass = rawget(_G, "UnitClass")
+  if type(unitClass) == "function" then
+    local ok, _, classTag = pcall(unitClass, "player")
+    if ok and type(classTag) == "string" then
+      return classTag
+    end
+  end
+  return nil
+end
+
+local function localBnetAccountID()
+  local getInfo = rawget(_G, "BNGetInfo")
+  if type(getInfo) == "function" then
+    local ok, id = pcall(getInfo)
+    if ok and id ~= nil then
+      return id
+    end
+  end
+  return nil
+end
+
+local function chatLocked()
+  -- The pack's one combat read (Core.lua pkg.InCombat, fail-closed). Fallback
+  -- for a harness that loads this module without the pack core: the same
+  -- fail-closed truthy shape (never `return ok and value == true` — that reads
+  -- a truthy-not-true answer as "not in combat", the opposite of safe).
+  if type(pkg.InCombat) == "function" then return pkg.InCombat() end
+  local lockdown = rawget(_G, "InCombatLockdown")
+  if type(lockdown) == "function" then
+    local ok, value = pcall(lockdown)
+    if not ok or value then
+      return true
+    end
+  end
+  return false
+end
+
+-- Builds the session runtime. Session-only; never saved.
+function W.BuildRuntime(opts)
+  opts = type(opts) == "table" and opts or {}
+  local account = opts.accountState or MightiePackWhisperDB
+  local character = opts.characterState or MightiePackWhisperCharDB
+  local settings = type(account) == "table" and type(account.settings) == "table" and account.settings or {}
+
+  local config = {
+    maxMessagesPerConversation = tonumber(settings.maxMessagesPerConversation) or W.SETTINGS_DEFAULTS.maxMessagesPerConversation,
+    maxConversations = tonumber(settings.maxConversations) or W.SETTINGS_DEFAULTS.maxConversations,
+    messageMaxAge = tonumber(settings.messageMaxAge) or W.SETTINGS_DEFAULTS.messageMaxAge,
+    conversationMaxAge = tonumber(settings.conversationMaxAge) or W.SETTINGS_DEFAULTS.conversationMaxAge,
+  }
+
+  local rt = {
+    accountState = account,
+    characterState = character,
+    localProfileId = opts.localProfileId or Identity.ResolveLocalProfileId(opts),
+    localPlayerGuid = opts.localPlayerGuid or localPlayerGUID(),
+    localBnetAccountID = opts.localBnetAccountID or localBnetAccountID(),
+    localPlayerName = opts.localPlayerName or localPlayerName(),
+    localPlayerClassTag = opts.localPlayerClassTag or localPlayerClassTag(),
+    now = opts.now or defaultNow,
+    chatApi = opts.chatApi or rawget(_G, "C_ChatInfo") or {},
+    bnetApi = opts.bnetApi or rawget(_G, "C_BattleNet") or {},
+    playerInfoByGUID = opts.playerInfoByGUID or rawget(_G, "GetPlayerInfoByGUID"),
+
+    -- Session caches (never saved)
+    pendingOutgoing = {},
+    sendStatusByConversation = {},
+    availabilityByGUID = {},
+    lastAlertAtByConversation = {},
+    messageReactionWireSequence = 0,
+    collapseIndex = {},
+    bnetIDByBattleTag = {},
+    unresolvedKeyByBnetID = {},
+    ingestErrorCount = 0,
+    filtersDisabled = false,
+    filtersRegistered = false,
+
+    -- Callbacks bound by Window.lua in P1b; noop/returnFalse until then.
+    toggle = noop,
+    setWindowVisible = returnFalse,
+    refreshWindow = noop,
+    scheduleRefresh = function(source)
+      PerfCounters.Attribute("refreshes", source or "ingest", PerfCounters.IncrementBySource, "refreshes")
+    end,
+    isConversationOpen = returnFalse,
+    isWindowVisible = returnFalse,
+    startConversation = noop,
+  }
+
+  -- Predicates: no isLocked / queue predicate (A4). isHidingWhispers reads
+  -- the Filters registration state; isChatLocked is the combat lockdown.
+  rt.isChatLocked = function()
+    return chatLocked()
+  end
+  rt.isRestricted = function()
+    return false
+  end
+  rt.isHidingWhispers = function()
+    return Filters ~= nil and type(Filters.AreRegistered) == "function" and Filters.AreRegistered() == true
+  end
+
+  local store = Store.New(config, rt.now)
+  store.conversations = account.conversations
+  store.transient = {}
+  rt.store = store
+
+  rt.onConversationRemoved = function(key, conversation, reason)
+    rt.sendStatusByConversation[key] = nil
+    rt.lastAlertAtByConversation[key] = nil
+    local charState = rt.characterState
+    if type(charState) == "table" and charState.activeConversationKey == key then
+      charState.activeConversationKey = nil
+    end
+    if type(rt.scheduleRefresh) == "function" then
+      rt.scheduleRefresh("store")
+    end
+    if type(rt.refreshWindow) == "function" then
+      rt.refreshWindow()
+    end
+    -- reason (capacity | explicit | retention) is informational here.
+  end
+  rt.onConversationGUIDChanged = function()
+    if type(rt.scheduleRefresh) == "function" then
+      rt.scheduleRefresh("store")
+    end
+  end
+  store.onConversationRemoved = function(key, conversation, reason)
+    rt.onConversationRemoved(key, conversation, reason)
+  end
+  store.onConversationGUIDChanged = function(key, oldGuid, newGuid)
+    rt.onConversationGUIDChanged(key, oldGuid, newGuid)
+  end
+
+  rt.alertIncoming = function(conversationKey, message, isActive)
+    return W.AlertIncoming(rt, conversationKey, message, isActive)
+  end
+
+  return rt
+end
+
+-- ── Slash (/wm — §15) ───────────────────────────────────────────────────────
+W.HELP_LINES = {
+  "/wm — toggle the Whispers window",
+  "/wm hide <on|off> — hide whispers from the default chat frames",
+  "/wm reply — open the most recent incoming whisper",
+  "/wm perf — print session performance counters",
+  "/wm clear — remove the active conversation",
+}
+
+local function printHelp()
+  for _, line in ipairs(W.HELP_LINES) do
+    pkg.Print(line)
+  end
+end
+
+local function mostRecentIncoming(rt)
+  local bestKey, bestAt = nil, nil
+  Store.ForEachConversation(rt.store, function(key, conversation)
+    local at = tonumber(conversation.lastIncomingAt)
+    if at ~= nil and at > 0 then
+      if bestAt == nil or at > bestAt then
+        bestAt = at
+        bestKey = key
+      end
+    end
+  end)
+  return bestKey
+end
+
+function W.SetHideFromDefaultChat(rt, on)
+  local settings = rt.accountState.settings
+  settings.hideFromDefaultChat = on and true or false
+  if Filters and type(Filters.Sync) == "function" then
+    Filters.Sync(rt)
+  end
+  return settings.hideFromDefaultChat
+end
+
+function W.Slash(msg)
+  local rt = W.runtime
+  if type(rt) ~= "table" then
+    pkg.Print("Whispers is not running.")
+    return
+  end
+  local text = tostring(msg or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  local lower = string.lower(text)
+  if lower == "" then
+    if type(rt.toggle) == "function" then
+      rt.toggle()
+    end
+    return
+  end
+  local command, rest = string.match(lower, "^(%S+)%s*(.*)$")
+  if command == "hide" then
+    local arg = rest
+    if arg == "on" or arg == "off" then
+      W.SetHideFromDefaultChat(rt, arg == "on")
+      pkg.Print("hide from default chat: " .. (arg == "on" and "on" or "off"))
+    else
+      local state = rt.accountState.settings.hideFromDefaultChat == true and "on" or "off"
+      pkg.Print("/wm hide <on|off> — hide whispers from the default chat (currently " .. state .. ")")
+    end
+    return
+  end
+  if command == "reply" then
+    local key = mostRecentIncoming(rt)
+    if key == nil then
+      pkg.Print("Whispers: no whispers yet.")
+      return
+    end
+    if type(rt.characterState) == "table" then
+      rt.characterState.activeConversationKey = key
+    end
+    if type(rt.startConversation) == "function" then
+      rt.startConversation(key)
+    end
+    if type(rt.setWindowVisible) == "function" then
+      rt.setWindowVisible(true)
+    end
+    if type(rt.refreshWindow) == "function" then
+      rt.refreshWindow()
+    end
+    return
+  end
+  if command == "perf" then
+    for _, line in ipairs(PerfCounters.Lines(function()
+      return rt.store and rt.store.conversations
+    end)) do
+      pkg.Print(line)
+    end
+    return
+  end
+  if command == "clear" then
+    local activeKey = type(rt.characterState) == "table" and rt.characterState.activeConversationKey or nil
+    if activeKey == nil or Store.Find(rt.store, activeKey) == nil then
+      pkg.Print("Whispers: no active conversation to clear.")
+      return
+    end
+    Store.Remove(rt.store, activeKey)
+    rt.characterState.activeConversationKey = nil
+    pkg.Print("Whispers: cleared the active conversation.")
+    return
+  end
+  printHelp()
+end
+
+-- The one global write outside the two SavedVariables (spec §4): /wm.
+function W.RegisterSlash()
+  SLASH_WM1 = "/wm"
+  local list = rawget(_G, "SlashCmdList")
+  if type(list) == "table" then
+    list.WM = function(msg)
+      W.Slash(msg)
+    end
+  end
+  return true
+end
+
+-- ── Enable (the module's single init point) ─────────────────────────────────
+function W.Enable(def)
+  def = type(def) == "table" and def or (pkg.modules and pkg.modules.Whispers) or {}
+
+  -- 1. Standalone guard — before a single store or frame exists.
+  local path, present = W.DetectStandalone()
+  W.detection = { path = path, present = present, skip = present ~= false }
+  if present ~= false then
+    def.inert = true
+    if present == true then
+      pkg.Print("Whispers stays inert: the standalone WhisperMessenger addon is still installed (detected via "
+        .. tostring(path) .. "). Remove that folder from AddOns, then reload.")
+    else
+      pkg.Print("Whispers stays inert: could not tell whether the standalone WhisperMessenger addon is installed "
+        .. "(detection: unknown). It will not risk a duplicate window.")
+    end
+    return false
+  end
+  def.inert = nil
+  if W.runtime ~= nil then
+    return true
+  end
+
+  -- 2. Corruption guards
+  W.GuardStores()
+  local account = MightiePackWhisperDB
+  local character = MightiePackWhisperCharDB
+
+  -- 3. Seed stores + fill defaults (fill-only-nil)
+  W.SeedAccountStore(account)
+  W.FillCharacterDefaults(character)
+  W.FillSettingsDefaults(account.settings)
+
+  -- 4. Runtime
+  local rt = W.BuildRuntime({ accountState = account, characterState = character })
+  W.runtime = rt
+
+  -- 5. One full expire pass at load
+  Store.ExpireAll(rt.store, rt.now())
+
+  -- 6. Event frame; 7. slash; 8. filters
+  Ingest.CreateEventFrame(rt)
+  W.RegisterSlash()
+  Filters.Sync(rt)
+  return true
+end

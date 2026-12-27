@@ -65,7 +65,7 @@ local function sortedKeys(tbl)
 end
 
 local actual = table.concat(sortedKeys(found), " ")
-local expected = "/chestadvice /mightiepack /mp /mpack /otg /sf /statforge /touchstone /ts /up /upgrade"
+local expected = "/chestadvice /mightiepack /mp /mpack /otg /sf /statforge /touchstone /ts /up /upgrade /wm"
 check(actual == expected,
   "the pack registers exactly the shipped alias set\n    expected: " .. expected
     .. "\n    actual:   " .. actual)
@@ -100,6 +100,12 @@ StatForgeDB = { ui = { scale = 1 }, firstUse = false }
 -- answer sensibly rather than assuming it is there.
 IsAddOnLoaded = function() return false end
 C_AddOns = nil
+-- The client's installed-addon enumeration (its own globals): the Whispers
+-- standalone-folder guard reads it and answers "absent", so the module starts
+-- and /wm registers. (The Touchstone guard does not consult this list, so its
+-- own inert scenario is untouched.)
+GetNumAddOns = function() return 1 end
+GetAddOnName = function(i) return i == 1 and "MightiePack" or nil end
 
 for _, rel in ipairs(shipped) do loadFile(rel) end
 check(pcall(pkg.EnableModules), "the enabled modules start")
@@ -113,8 +119,17 @@ check(type(pkg.SlashAliases) == "table", "the pack publishes pkg.SlashAliases")
 local listed = {}
 for _, group in ipairs(pkg.SlashAliases or {}) do
   if group.window then
-    check(group.window == "onTheGrind" and type(pkg.OnTheGrindWindow) == "table",
-      "alias group '" .. tostring(group.window) .. "' names the On the Grind window")
+    if group.window == "onTheGrind" then
+      check(type(pkg.OnTheGrindWindow) == "table",
+        "alias group 'onTheGrind' names the On the Grind window")
+    elseif group.window == "whispers" then
+      -- P1a ships the Whispers engine only: the module exists and owns /wm,
+      -- its floating window arrives in P1b.
+      check(type(pkg.Whispers) == "table" and type(pkg.modules.Whispers) == "table",
+        "alias group 'whispers' names the Whispers module")
+    else
+      check(false, "alias group '" .. tostring(group.window) .. "' names no known window")
+    end
     for _, alias in ipairs(group.aliases or {}) do
       listed[alias] = group.window
     end
@@ -153,6 +168,8 @@ local families = {
     aliases = { "/touchstone", "/sf", "/statforge" } },
   { handlers = { "ONTHEGRIND" }, window = true, windowKey = "onTheGrind",
     aliases = { "/otg" } },
+  { handlers = { "WM" }, window = true, windowKey = "whispers", engineOnly = true,
+    aliases = { "/wm" } },
 }
 local driven = 0
 for _, family in ipairs(families) do
@@ -161,7 +178,20 @@ for _, family in ipairs(families) do
     check(type(handler) == "function",
       "SlashCmdList." .. handlerName .. " is registered (the alias family is live)")
     if type(handler) == "function" then
-      if family.window then
+      if family.window and family.engineOnly then
+        -- Whispers P1a: the engine is live and the runtime owns the toggle
+        -- (the callback the P1b window binds); driving the alias must not
+        -- raise, and the alias is credited to the whispers window family.
+        check(type(pkg.Whispers) == "table" and pkg.Whispers.runtime ~= nil,
+          "the Whispers runtime exists before driving " .. handlerName)
+        local ok, err = pcall(handler, "")
+        driven = driven + 1
+        check(ok, "driving " .. handlerName .. " does not raise: " .. tostring(err))
+        for _, alias in ipairs(family.aliases) do
+          check(listed[alias] == family.windowKey,
+            alias .. " is listed as opening " .. family.windowKey)
+        end
+      elseif family.window then
         local OW = pkg.OnTheGrindWindow
         check(type(OW) == "table", "the On the Grind window exists")
         if type(OW) == "table" then OW.Close() end
@@ -199,7 +229,7 @@ for _, family in ipairs(families) do
     end
   end
 end
-check(driven == 4, "all four alias families were driven (got " .. driven .. ")")
+check(driven == 5, "all five alias families were driven (got " .. driven .. ")")
 
 -- ── The retired subcommand answers with a sentence, not usage text ────────
 W.Open("settings")

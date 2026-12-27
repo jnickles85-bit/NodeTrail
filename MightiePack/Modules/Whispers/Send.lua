@@ -1,0 +1,484 @@
+-- MightiePack / Modules / Whispers / Send.lua
+--
+-- Outgoing whispers (spec §11). Ported from WhisperMessenger v2.2.5
+-- Core/Bootstrap/SendHandler.lua, SendParts.lua and Model/OutgoingDelivery.lua.
+--
+-- Gate order (Send.Handle) — A4: there is NO lock predicate and NO queued
+-- state. §11.1:
+--   1. Availability. BN needs a RESOLVED BattleTag (A2): a stored tag that
+--      disagrees with the payload, or a resolved account whose tag differs,
+--      aborts. Unavailable => status "Send unavailable", no record, false.
+--   2. Normalize text: P1 sends text as typed — no quest-link rewrite
+--      (D4: clickable quest links degrade to plain text until WMQL/P3).
+--   3. Split (§11.4). Parts => long-send path (§11.2).
+--   4. Single send: wireId, Pending.Record BEFORE the gateway call, send.
+--      A gateway-reported failure pops the pending entry and records
+--      `delivery = "failed"`.
+--
+-- A3: no wire protocol. Pending-based pairing of our OWN sent parts is the
+-- whole of it — no WMRX, no manifest, no receiver reassembly.
+-- D4: text goes out as typed.
+--
+-- OutgoingDelivery lives here (spec §4 has no OutgoingDelivery.lua): the
+-- delivery record shape, the read-only bubble action lists (failed =>
+-- Retry/Discard, blocked => Discard only — never Send-now) and Discard's
+-- activity recompute.
+
+local _, pkg = ...
+pkg = pkg or {}
+local W = pkg.Whispers or {}
+pkg.Whispers = W
+
+local Identity = W.Identity
+local TextLimits = W.TextLimits
+local MessageSplit = W.MessageSplit
+local Store = W.Store
+local Transport = W.Transport
+local Pending = W.Pending
+
+local Send = {}
+W.Send = Send
+
+-- ── OutgoingDelivery ────────────────────────────────────────────────────────
+local OutgoingDelivery = {}
+Send.OutgoingDelivery = OutgoingDelivery
+
+-- `delivery` on a stored outgoing line is only ever "failed" (the game
+-- positively reported the whisper undeliverable) or "blocked" (legacy, never
+-- sent). A normal send has NO delivery field. A4: "queued" does not exist.
+local STATUS = {
+  blocked = "notSent",
+  failed = "notSent",
+}
+
+function OutgoingDelivery.Status(message)
+  if type(message) ~= "table" or message.direction ~= "out" then
+    return nil
+  end
+  return STATUS[message.delivery]
+end
+
+-- Read-only action lists shared across every bubble render. A4: no send_now.
+local DISCARD_ONLY = { "discard" }
+local RETRY_OR_DISCARD = { "retry", "discard" }
+local NO_ACTIONS = {}
+
+function OutgoingDelivery.Actions(message)
+  local status = OutgoingDelivery.Status(message)
+  if status == "notSent" then
+    if message.delivery == "failed" then
+      return RETRY_OR_DISCARD
+    end
+    return DISCARD_ONLY
+  end
+  return NO_ACTIONS
+end
+
+local function lastChatLine(messages)
+  for index = #messages, 1, -1 do
+    if messages[index].kind ~= "system" then
+      return messages[index]
+    end
+  end
+  return nil
+end
+
+-- After a line is removed the record describes the newest lines left: the
+-- preview shows the newest line; the activity time comes from the newest chat
+-- line (system lines are not activity). With no chat line left the
+-- conversation keeps its age so retention can still expire it.
+local function refreshActivity(conversation, messages)
+  local last = messages[#messages]
+  conversation.lastPreview = last and last.text or nil
+  local chat = lastChatLine(messages)
+  if chat then
+    conversation.lastActivityAt = chat.lastSeenAt or chat.sentAt
+    conversation.lastActivityLineID = chat.lineID
+  else
+    conversation.lastActivityLineID = nil
+  end
+end
+
+local function refreshIncoming(conversation, messages)
+  local MessageMetadata = Store.MessageMetadata
+  for index = #messages, 1, -1 do
+    if MessageMetadata.IsIncomingUser(messages[index]) then
+      MessageMetadata.ApplyIncoming(conversation, messages[index])
+      return
+    end
+  end
+  conversation.lastIncomingPreview, conversation.lastIncomingAt, conversation.lastIncomingLineID = nil, nil, nil
+  conversation.lastIncomingSender = nil
+end
+
+function OutgoingDelivery.Remove(store, conversationKey, message)
+  local conversation = Store.Find(store, conversationKey)
+  if conversation == nil or message == nil then
+    return false
+  end
+  local messages = conversation.messages or {}
+  for index = #messages, 1, -1 do
+    if messages[index] == message then
+      table.remove(messages, index)
+      refreshActivity(conversation, messages)
+      if Store.MessageMetadata.IsIncomingUser(message) then
+        refreshIncoming(conversation, messages)
+      end
+      return true
+    end
+  end
+  return false
+end
+
+-- Ids stay unique for records built in the same second.
+local recordSequence = 0
+
+-- fields: the send payload (target, displayName, channel, guid, text, ...).
+-- profileId is the writing character (rt.localProfileId), so "You — <char>"
+-- survives relogging to another character.
+function OutgoingDelivery.BuildRecord(rt, fields, now, delivery, reason)
+  recordSequence = recordSequence + 1
+  return {
+    id = tostring(now) .. "-" .. recordSequence,
+    direction = "out",
+    kind = "user",
+    text = fields.text,
+    sentAt = now,
+    guid = fields.guid,
+    target = fields.target,
+    playerName = fields.displayName or fields.playerName or fields.target,
+    channel = fields.channel or "WOW",
+    bnetAccountID = fields.bnetAccountID,
+    gameAccountName = fields.gameAccountName,
+    replyTo = fields.replyTo,
+    delivery = delivery,
+    blockedReason = reason,
+    profileId = rt and rt.localProfileId or nil,
+  }
+end
+
+-- ── Wire ids (session-local pairing only — A3) ──────────────────────────────
+local BASE36_DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+local function base36(value)
+  local n = math.floor(tonumber(value) or 0)
+  if n < 0 then
+    n = 0
+  end
+  if n == 0 then
+    return "0"
+  end
+  local digits = {}
+  while n > 0 do
+    local remainder = n % 36
+    digits[#digits + 1] = string.sub(BASE36_DIGITS, remainder + 1, remainder + 1)
+    n = math.floor(n / 36)
+  end
+  return string.reverse(table.concat(digits))
+end
+
+local function wireIdInUse(state, wireId)
+  local used = false
+  if type(state) ~= "table" then
+    return false
+  end
+  Store.ForEachConversation(state, function(_, conversation)
+    if used then
+      return
+    end
+    for _, message in ipairs(conversation.messages or {}) do
+      if message.wireId == wireId then
+        used = true
+        return
+      end
+    end
+  end)
+  return used
+end
+
+-- base36(now) + base36(sequence), bumped until unique across stored messages.
+function Send.NewWireId(rt)
+  local now = type(rt.now) == "function" and rt.now() or 0
+  local sequence = (tonumber(rt.messageReactionWireSequence) or 0) + 1
+  rt.messageReactionWireSequence = sequence
+  local id = base36(now) .. "-" .. base36(sequence)
+  while wireIdInUse(rt.store, id) do
+    sequence = sequence + 1
+    rt.messageReactionWireSequence = sequence
+    id = base36(now) .. "-" .. base36(sequence)
+  end
+  return id
+end
+
+-- ── Splitting ───────────────────────────────────────────────────────────────
+local function partBytesFor(channel)
+  if channel == "BN" then
+    return TextLimits.BNET_PART_BYTES
+  end
+  return TextLimits.MESSAGE_MAX_BYTES
+end
+Send.PartBytesFor = partBytesFor
+
+-- The parts of payload.text, or nil when it fits one whisper.
+function Send.SplitParts(payload)
+  local text = payload and payload.text
+  if type(text) ~= "string" then
+    return nil
+  end
+  local partBytes = partBytesFor(payload.channel)
+  if #text <= partBytes then
+    return nil
+  end
+  if (payload.channel or "WOW") == "BN" then
+    -- A Battle.net whisper carries a whole long message in ONE part: there
+    -- is nothing to split into, so an over-long BN text is one oversize part
+    -- (and the send path refuses it rather than guessing).
+    return { { text = text } }
+  end
+  return MessageSplit.Split(text, partBytes)
+end
+
+-- ── Transport + delivery bookkeeping ───────────────────────────────────────
+local function transmit(rt, payload, text)
+  if (payload.channel or "WOW") == "BN" then
+    return Transport.SendBattleNetWhisper(rt.bnetApi, payload.bnetAccountID, text)
+  end
+  -- Called directly, never under pcall (spec §0.4).
+  Transport.SendCharacterWhisper(rt.chatApi, payload.target, text)
+  return true
+end
+
+local function playSentSound(rt)
+  if type(W.PlaySentSound) == "function" then
+    W.PlaySentSound(rt)
+  end
+end
+
+local function refresh(rt)
+  if type(rt.refreshWindow) == "function" then
+    rt.refreshWindow()
+  end
+end
+
+-- Record an unsent outgoing line (delivery "failed" or "blocked"). Returns
+-- the stored record.
+function Send.RecordDelivery(rt, payload, delivery, reason)
+  if type(payload) ~= "table" or payload.conversationKey == nil then
+    return nil
+  end
+  local now = type(rt.now) == "function" and rt.now() or 0
+  local record = OutgoingDelivery.BuildRecord(rt, payload, now, delivery, reason)
+  Store.AppendOutgoing(rt.store, payload.conversationKey, record)
+  return record
+end
+
+local function popPending(rt, conversationKey)
+  local pending = rt.pendingOutgoing and rt.pendingOutgoing[conversationKey]
+  if type(pending) == "table" and #pending > 0 then
+    table.remove(pending, #pending)
+    if #pending == 0 then
+      rt.pendingOutgoing[conversationKey] = nil
+    end
+  end
+end
+
+-- ── Battle.net target (A2) ──────────────────────────────────────────────────
+local function isBattleTag(value)
+  return type(value) == "string" and string.match(value, "^[^#]+#%d+$") ~= nil
+end
+
+-- Resolves the live bnetIDAccount for a Battle.net send and fills
+-- payload.bnetAccountID. False when there is no resolved BattleTag, when the
+-- tags disagree, or when no account id can be resolved.
+function Send.PrepareBattleNetTarget(rt, payload, conversationKey)
+  local conversation = Store.Find(rt.store, conversationKey)
+  local storedBattleTag = conversation and conversation.battleTag or nil
+  local payloadBattleTag = payload.battleTag
+  if Transport.TagsDiffer(storedBattleTag, payloadBattleTag) then
+    return false
+  end
+  local expectedBattleTag = storedBattleTag or payloadBattleTag
+  if expectedBattleTag == nil and isBattleTag(payload.displayName) then
+    expectedBattleTag = payload.displayName
+  end
+  if expectedBattleTag == nil then
+    return false
+  end
+
+  local oldBnetAccountID = payload.bnetAccountID or (conversation and conversation.bnetAccountID)
+  local guid = payload.guid or (conversation and conversation.guid)
+
+  local accountInfo
+  if oldBnetAccountID ~= nil then
+    accountInfo = Transport.ResolveAccountInfo(rt.bnetApi, oldBnetAccountID, guid, expectedBattleTag)
+  end
+  if accountInfo ~= nil and accountInfo.battleTag ~= nil
+    and not Transport.TagsEqual(accountInfo.battleTag, expectedBattleTag) then
+    -- Stored tag and the resolved account disagree: abort, never mis-address.
+    return false
+  end
+  if accountInfo == nil then
+    accountInfo = Transport.ResolveFriendByBattleTag(rt.bnetApi, expectedBattleTag, guid)
+  end
+  if accountInfo ~= nil and accountInfo.battleTag ~= nil
+    and not Transport.TagsEqual(accountInfo.battleTag, expectedBattleTag) then
+    return false
+  end
+
+  local resolvedBnetAccountID
+  if accountInfo ~= nil then
+    resolvedBnetAccountID = Transport.SanitizeAccountID(accountInfo.bnetAccountID)
+  end
+  if type(resolvedBnetAccountID) ~= "number" then
+    -- The session map battleTag -> live bnetIDAccount (A2).
+    resolvedBnetAccountID = Transport.ResolveBattleNetIDForTag(rt, expectedBattleTag)
+  end
+  if type(resolvedBnetAccountID) ~= "number" then
+    return false
+  end
+
+  payload.bnetAccountID = resolvedBnetAccountID
+  if conversation then
+    conversation.bnetAccountID = resolvedBnetAccountID
+  end
+  Transport.RememberBnetID(rt.bnetIDByBattleTag, expectedBattleTag, resolvedBnetAccountID)
+  return true
+end
+
+-- ── Long sends (our own parts only — A3) ────────────────────────────────────
+function Send.SendLong(rt, payload, parts)
+  local partBytes = partBytesFor(payload.channel)
+  if MessageSplit.HasOversizePart(parts, partBytes) then
+    -- An uncuttable over-limit unit: send nothing, record the whole text as
+    -- failed.
+    Send.RecordDelivery(rt, payload, "failed", "Message too long")
+    refresh(rt)
+    return false
+  end
+  local wireId = payload.wireId or Send.NewWireId(rt)
+  payload.wireId = wireId
+  local partCount = #parts
+  for index, part in ipairs(parts) do
+    Pending.Record(rt, payload, part.text, {
+      wireId = wireId,
+      replyTo = payload.replyTo,
+      partIndex = index,
+      partCount = partCount,
+      join = part.join,
+      fullText = payload.text,
+    })
+    if not transmit(rt, payload, part.text) then
+      Pending.DropWire(rt, wireId)
+      Send.RecordDelivery(rt, payload, "failed", "Send failed")
+      refresh(rt)
+      return false
+    end
+  end
+  playSentSound(rt)
+  refresh(rt)
+  return true
+end
+
+-- ── Send.Handle ─────────────────────────────────────────────────────────────
+function Send.Handle(rt, payload)
+  if type(rt) ~= "table" or type(payload) ~= "table" then
+    return false
+  end
+  local text = payload.text
+  if type(text) ~= "string" or TextLimits.Trim(text) == nil then
+    return false
+  end
+  local channel = payload.channel or "WOW"
+  payload.channel = channel
+
+  local conversationKey = payload.conversationKey
+  if conversationKey == nil then
+    local contact
+    if channel == "BN" then
+      contact = Identity.FromBattleNet(payload.bnetAccountID, payload.accountInfo or payload)
+    else
+      contact = Identity.FromWhisper(payload.displayName or payload.target, payload.guid, payload)
+    end
+    conversationKey = Identity.BuildConversationKey(rt.localProfileId, contact.contactKey)
+    payload.conversationKey = conversationKey
+  end
+
+  -- 1. Availability
+  local available
+  if channel == "BN" then
+    available = Send.PrepareBattleNetTarget(rt, payload, conversationKey)
+    if available then
+      available = Transport.CanSendBattleNetWhisper(rt.bnetApi)
+    end
+  else
+    available = Transport.CanSendCharacterWhisper(rt.chatApi)
+  end
+  rt.sendStatusByConversation = type(rt.sendStatusByConversation) == "table" and rt.sendStatusByConversation or {}
+  if not available then
+    rt.sendStatusByConversation[conversationKey] = Transport.FromStatus("Send unavailable")
+    refresh(rt)
+    return false
+  end
+  rt.sendStatusByConversation[conversationKey] = nil
+
+  -- 2. Normalize text: as typed (D4).
+  payload.text = text
+
+  -- 3. Split
+  local parts = Send.SplitParts(payload)
+  if parts ~= nil then
+    return Send.SendLong(rt, payload, parts)
+  end
+
+  -- 4. Single send
+  local wireId = payload.wireId or Send.NewWireId(rt)
+  payload.wireId = wireId
+  Pending.Record(rt, payload, text, { wireId = wireId, replyTo = payload.replyTo })
+  if not transmit(rt, payload, text) then
+    popPending(rt, conversationKey)
+    Send.RecordDelivery(rt, payload, "failed", "Send failed")
+    refresh(rt)
+    return false
+  end
+  playSentSound(rt)
+  refresh(rt)
+  return true
+end
+
+-- ── Bubble actions (engine side; P1b binds the buttons) ─────────────────────
+-- Retry re-enters Send.Handle with the stored fields; when the gateway takes
+-- it the failed line is removed (the echo records the real one).
+function Send.Retry(rt, conversationKey, message)
+  if type(rt) ~= "table" or type(message) ~= "table" then
+    return false
+  end
+  local conversation = Store.Find(rt.store, conversationKey)
+  local payload = {
+    conversationKey = conversationKey,
+    channel = message.channel or (conversation and conversation.channel) or "WOW",
+    target = message.target,
+    displayName = message.playerName,
+    guid = message.guid,
+    bnetAccountID = message.bnetAccountID,
+    gameAccountName = message.gameAccountName,
+    replyTo = message.replyTo,
+    text = message.text,
+  }
+  local ok = Send.Handle(rt, payload)
+  if ok then
+    OutgoingDelivery.Remove(rt.store, conversationKey, message)
+  end
+  return ok
+end
+
+-- Discard removes the line and recomputes activity/previews from the rest.
+function Send.Discard(rt, conversationKey, message)
+  if type(rt) ~= "table" then
+    return false
+  end
+  local removed = OutgoingDelivery.Remove(rt.store, conversationKey, message)
+  if removed then
+    refresh(rt)
+  end
+  return removed
+end

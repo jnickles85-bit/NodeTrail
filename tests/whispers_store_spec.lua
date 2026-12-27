@@ -1,0 +1,361 @@
+-- whispers_store_spec.lua — the Whispers store + retention (spec §8, §17,
+-- amendments A4 / A7).
+--
+-- Pins:
+--   S1  caps: 200 lines per conversation, 100 conversations, 30-day age limits;
+--   S2  pinned conversations are exempt from trim / expire / evict — and the
+--       queued state does not exist at all (A4: no IsQueued, no exemption);
+--   S3  A7 — an append whose id already exists in the conversation is ignored
+--       (no unread bump, no activity move);
+--   S4  EvictOldest drops the least-recently-active non-retained conversation,
+--       tie-break by smaller key; unused conversations are never evicted;
+--   S5  unread increments only when the conversation is not active; MarkUnread
+--       recomputes from the unanswered run; MarkRead clears;
+--   S6  compaction drops exactly the §8.2 fields and never touches a line
+--       with `delivery`;
+--   S7  chronological insert keeps preview/activity on the newest line and
+--       never rolls them back; activeStatus is cleared only by a superseding
+--       incoming user line;
+--   S8  MigrateConversation merges lines chronologically (deduped) and retires
+--       the old record through onConversationRemoved.
+--
+-- Run from the repo root:  lua5.1 tests/whispers_store_spec.lua
+
+local src = debug.getinfo(1, "S").source:gsub("^@", "")
+local root = src:match("^(.*)[/\\]tests[/\\][^/\\]+$") or "."
+
+local failed, checks = 0, 0
+local function check(cond, msg)
+  checks = checks + 1
+  if not cond then
+    failed = failed + 1
+    io.stderr:write("FAIL: " .. tostring(msg) .. "\n")
+  end
+end
+
+local H = dofile(root .. "/tests/support/whispers.lua")
+local pkg, W = H.Load(root)
+local Store = W.Store
+local Retention = W.Retention
+local MM = Store.MessageMetadata
+
+local NOW = 2000000000
+local DAY = 86400
+
+local function newStore(config)
+  local state = Store.New(config or {
+    maxMessagesPerConversation = 200,
+    maxConversations = 100,
+    messageMaxAge = 30 * DAY,
+    conversationMaxAge = 30 * DAY,
+  }, function()
+    return NOW
+  end)
+  state.removed = {}
+  state.onConversationRemoved = function(key, conversation, reason)
+    state.removed[#state.removed + 1] = { key = key, reason = reason, conversation = conversation }
+  end
+  state.guidChanges = {}
+  state.onConversationGUIDChanged = function(key, oldGuid, newGuid)
+    state.guidChanges[#state.guidChanges + 1] = { key = key, oldGuid = oldGuid, newGuid = newGuid }
+  end
+  return state
+end
+
+local seq = 0
+local function msg(overrides)
+  seq = seq + 1
+  local m = {
+    id = tostring(1000 + seq),
+    direction = "in",
+    kind = "user",
+    text = "line " .. seq,
+    sentAt = NOW,
+    channel = "WOW",
+    lineID = 1000 + seq,
+    playerName = "Bob",
+  }
+  for k, v in pairs(overrides or {}) do
+    m[k] = v
+  end
+  return m
+end
+
+-- ── S1: caps ────────────────────────────────────────────────────────────────
+local state = newStore()
+local key = "wow::WOW::bob"
+for i = 1, 250 do
+  Store.AppendIncoming(state, key, msg({ id = "cap" .. i, lineID = i, sentAt = NOW - 1 }), true)
+end
+local conv = Store.Find(state, key)
+check(#conv.messages == 200, "200 lines cap enforced (got " .. #conv.messages .. ")")
+check(conv.messages[1].id == "cap51", "trim drops the oldest lines, keeps the newest 200")
+check(conv.messages[200].id == "cap250", "the newest line is the last one")
+
+-- 100 conversations cap
+local capState = newStore()
+for i = 1, 105 do
+  Store.AppendIncoming(capState, "wow::WOW::c" .. string.format("%03d", i), msg({ id = "c" .. i, sentAt = NOW - 1000 + i }), true)
+end
+local count = 0
+for _ in pairs(capState.conversations) do
+  count = count + 1
+end
+check(count == 100, "100 conversations cap enforced (got " .. count .. ")")
+check(Store.Find(capState, "wow::WOW::c001") == nil, "the oldest conversation was evicted")
+check(Store.Find(capState, "wow::WOW::c105") ~= nil, "the newest conversation survived")
+
+-- 30-day age limits: a conversation whose last activity is older than 30 days
+-- expires on the next sweep (Apply/ExpireAll), and old lines expire inside a
+-- live conversation.
+local ageState = newStore()
+Store.AppendIncoming(ageState, "wow::WOW::old", msg({ id = "old1", sentAt = NOW - 31 * DAY }), true)
+Store.AppendIncoming(ageState, "wow::WOW::fresh", msg({ id = "fresh1", sentAt = NOW - 1 * DAY }), true)
+Store.ExpireAll(ageState, NOW)
+check(Store.Find(ageState, "wow::WOW::old") == nil, "a conversation idle past conversationMaxAge expires")
+check(Store.Find(ageState, "wow::WOW::fresh") ~= nil, "a conversation inside the age limit survives")
+
+local mixState = newStore()
+Store.AppendIncoming(mixState, "wow::WOW::mix", msg({ id = "m-old", sentAt = NOW - 31 * DAY }), true)
+Store.AppendIncoming(mixState, "wow::WOW::mix", msg({ id = "m-new", sentAt = NOW - 1 }), true)
+Store.ExpireAll(mixState, NOW)
+local mix = Store.Find(mixState, "wow::WOW::mix")
+check(mix ~= nil, "the conversation survives while it has a fresh line")
+check(#mix.messages == 1 and mix.messages[1].id == "m-new",
+  "a line older than messageMaxAge is expired inside a live conversation")
+
+check(Retention.IsExpired(nil, 30 * DAY, NOW) == false, "unknown age (nil) is not expired")
+check(Retention.IsExpired(0, 30 * DAY, NOW) == false, "unknown age (0) is not expired")
+check(Retention.IsExpired(NOW - 31 * DAY, 30 * DAY, NOW) == true, "31 days is expired")
+check(Retention.IsExpired(NOW - 29 * DAY, 30 * DAY, NOW) == false, "29 days is not expired")
+check(Retention.IsExpired(NOW - 999 * DAY, nil, NOW) == false, "a non-number maxAge never expires")
+check(Retention.FOREVER_SECONDS == 100 * 365 * 86400, "FOREVER_SECONDS is a century, not 0/nil")
+
+-- ── S2: pinned exemption; A4 no queued state ────────────────────────────────
+check(Retention.IsQueued == nil, "A4: there is no IsQueued predicate in the module at all")
+check(Store.StoreRetention.IsRetained({ pinned = true }) == true, "pinned is the retention exemption")
+check(Store.StoreRetention.IsRetained({ pinned = false, messages = { { delivery = "failed" } } }) == false,
+  "A4: no message delivery state exempts a conversation — only pinned does")
+
+local pinState = newStore()
+Store.AppendIncoming(pinState, "wow::WOW::pinned", msg({ id = "p1", sentAt = NOW - 60 * DAY }), true)
+Store.Pin(pinState, "wow::WOW::pinned")
+Store.ExpireAll(pinState, NOW)
+check(Store.Find(pinState, "wow::WOW::pinned") ~= nil, "a pinned conversation survives conversationMaxAge")
+for i = 1, 220 do
+  Store.AppendIncoming(pinState, "wow::WOW::pinned", msg({ id = "p" .. i, sentAt = NOW - 60 * DAY }), true)
+end
+local pinned = Store.Find(pinState, "wow::WOW::pinned")
+check(#pinned.messages > 200, "a pinned conversation is exempt from the 200-line trim too (got " .. #pinned.messages .. ")")
+Store.ExpireAll(pinState, NOW)
+check(#pinned.messages > 200, "a pinned conversation's old lines survive messageMaxAge too")
+
+-- Pinned conversations are never evicted while unpinned ones exist.
+local pinEvict = newStore({ maxMessagesPerConversation = 200, maxConversations = 2, messageMaxAge = 30 * DAY, conversationMaxAge = 30 * DAY })
+Store.AppendIncoming(pinEvict, "wow::WOW::pinned", msg({ id = "pe-p", sentAt = NOW - 5000 }), true)
+Store.Pin(pinEvict, "wow::WOW::pinned")
+Store.AppendIncoming(pinEvict, "wow::WOW::a", msg({ id = "pe-a", sentAt = NOW - 4000 }), true)
+Store.AppendIncoming(pinEvict, "wow::WOW::b", msg({ id = "pe-b", sentAt = NOW - 3000 }), true)
+check(Store.Find(pinEvict, "wow::WOW::pinned") ~= nil, "a pinned conversation is never evicted (oldest but pinned)")
+check(Store.Find(pinEvict, "wow::WOW::a") == nil, "the least-recently-active unpinned conversation was evicted")
+
+-- ── S3: A7 dedupe by message id ─────────────────────────────────────────────
+local dupState = newStore()
+local dkey = "wow::WOW::bob"
+Store.AppendIncoming(dupState, dkey, msg({ id = "7001", lineID = 7001, text = "hello" }), false)
+local before = Store.Find(dupState, dkey)
+check(before.unreadCount == 1, "the first incoming line counted one unread")
+check(Store.AppendIncoming(dupState, dkey, msg({ id = "7001", lineID = 7001, text = "hello" }), false) == false,
+  "A7: an append whose id already exists returns false")
+check(#before.messages == 1, "A7: the duplicate was not inserted")
+check(before.unreadCount == 1, "A7: the duplicate moved no unread")
+check(Store.AppendIncoming(dupState, dkey, msg({ id = "7002", lineID = 7002, text = "second" }), false) ~= false,
+  "a new id still appends")
+check(Store.AppendOutgoing(dupState, dkey, msg({ id = "7002", lineID = 7002, direction = "out", text = "echo" })) == false,
+  "A7: the outgoing path dedupes by the same id (a self-whisper echo pair)")
+check(Store.InsertIncomingChronological(dupState, dkey, msg({ id = "7001", lineID = 7001, text = "hello" }), false) == false,
+  "A7: the chronological-insert path dedupes by the same id")
+check(#Store.Find(dupState, dkey).messages == 2, "two distinct lines remain")
+
+-- ── S4: EvictOldest tie-break by smaller key; unused never evicted ──────────
+local tieState = newStore({ maxMessagesPerConversation = 200, maxConversations = 10, messageMaxAge = 30 * DAY, conversationMaxAge = 30 * DAY })
+Store.AppendIncoming(tieState, "wow::WOW::zed", msg({ id = "t1", sentAt = NOW - 500 }), true)
+Store.AppendIncoming(tieState, "wow::WOW::amy", msg({ id = "t2", sentAt = NOW - 500 }), true)
+Store.AppendIncoming(tieState, "wow::WOW::mid", msg({ id = "t3", sentAt = NOW - 400 }), true)
+tieState.config.maxConversations = 2
+-- tie on lastActivityAt: the smaller key ("amy") goes first
+local evicted = Store.StoreRetention.EvictOldest(tieState, nil)
+check(evicted == "wow::WOW::amy", "EvictOldest tie-break picks the smaller key, got " .. tostring(evicted))
+check(Store.Find(tieState, "wow::WOW::zed") ~= nil, "the larger key survived the tie")
+check(Store.Find(tieState, "wow::WOW::mid") ~= nil, "the most recent conversation survived")
+
+-- Unused conversations take no place at the limit and are never evicted.
+local unusedState = newStore({ maxMessagesPerConversation = 200, maxConversations = 1, messageMaxAge = 30 * DAY, conversationMaxAge = 30 * DAY })
+Store.EnsureConversation(unusedState, "wow::WOW::empty")           -- no messages, lastActivityAt 0
+Store.EnsureConversation(unusedState, "wow::WOW::empty2", nil)
+Store.AppendIncoming(unusedState, "wow::WOW::real", msg({ id = "u1", sentAt = NOW - 10 }), true)
+check(Store.Find(unusedState, "wow::WOW::empty") ~= nil, "an unused conversation is never evicted")
+check(Store.Find(unusedState, "wow::WOW::real") ~= nil, "the real conversation counts as the one allowed")
+check(Store.StoreRetention.EvictOldest(unusedState, nil) == nil, "no eviction while only unused + 1 real exist")
+
+-- EvictOldest exempts the protected key (soft overflow instead of dropping the
+-- line being appended) and skips a retired record.
+local protState = newStore({ maxMessagesPerConversation = 200, maxConversations = 1, messageMaxAge = 30 * DAY, conversationMaxAge = 30 * DAY })
+Store.AppendIncoming(protState, "wow::WOW::a", msg({ id = "pa", sentAt = NOW - 100 }), true)
+Store.AppendIncoming(protState, "wow::WOW::b", msg({ id = "pb", sentAt = NOW - 50 }), true)
+check(Store.Find(protState, "wow::WOW::b") ~= nil, "the protected (just created) conversation is never evicted")
+check(Store.Find(protState, "wow::WOW::a") == nil, "the older conversation was evicted to make room")
+
+-- ── S5: unread semantics ────────────────────────────────────────────────────
+local unreadState = newStore()
+local ukey = "wow::WOW::bob"
+Store.AppendIncoming(unreadState, ukey, msg({ id = "r1", lineID = 1 }), false)
+Store.AppendIncoming(unreadState, ukey, msg({ id = "r2", lineID = 2 }), true)
+local uconv = Store.Find(unreadState, ukey)
+check(uconv.unreadCount == 1, "unread increments only when the conversation is not active")
+
+Store.MarkRead(unreadState, ukey)
+check(uconv.unreadCount == 0 and uconv.unreadActivityCount == 0, "MarkRead clears the counters")
+
+-- MarkUnread walks back from the newest line: incoming user lines until an
+-- outgoing user line with no delivery.
+Store.AppendIncoming(unreadState, ukey, msg({ id = "r3", lineID = 3 }), true)
+Store.AppendIncoming(unreadState, ukey, msg({ id = "r4", lineID = 4 }), true)
+Store.AppendOutgoing(unreadState, ukey, msg({ id = "r5", lineID = 5, direction = "out", text = "my reply" }))
+Store.AppendIncoming(unreadState, ukey, msg({ id = "r6", lineID = 6 }), true)
+Store.MarkUnread(unreadState, ukey)
+check(uconv.unreadCount == 1, "MarkUnread counts the unanswered incoming run after our last reply, got " .. uconv.unreadCount)
+
+-- A failed outgoing line (delivery set) is not a delivered reply: the walk
+-- keeps counting past it.
+Store.AppendIncoming(unreadState, ukey, msg({ id = "r7", lineID = 7 }), true)
+Store.AppendOutgoing(unreadState, ukey, msg({ id = "r8", lineID = 8, direction = "out", text = "failed", delivery = "failed" }))
+Store.MarkUnread(unreadState, ukey)
+check(uconv.unreadCount == 2, "a failed outgoing line does not stop the unanswered run, got " .. uconv.unreadCount)
+
+-- ── S6: compaction ──────────────────────────────────────────────────────────
+local compactState = newStore()
+local ckey = "wow::WOW::bob"
+compactState.conversations[ckey] = Store.NewRecord.New(ckey, { channel = "WOW", displayName = "Bob", classTag = "MAGE" })
+local cconv = compactState.conversations[ckey]
+local incoming = {
+  id = "c1", direction = "in", kind = "user", text = "hi", sentAt = NOW, channel = "WOW",
+  eventName = "CHAT_MSG_WHISPER", className = "Mage", raceName = "Human", raceTag = "Human",
+  factionName = "Alliance", isCensored = false, guid = "Player-1", bnetAccountID = 5,
+  battleTag = "Bob#1", gameAccountName = "Bob-Realm", classTag = "MAGE", playerName = "Bob",
+}
+Store.AppendIncoming(compactState, ckey, incoming, true)
+for _, field in ipairs({ "eventName", "className", "raceName", "raceTag", "factionName", "guid", "bnetAccountID", "battleTag", "gameAccountName", "isCensored" }) do
+  check(incoming[field] == nil, "compaction dropped " .. field .. " off a plain WOW line")
+end
+check(incoming.classTag == nil, "compaction dropped classTag when it equals the conversation's")
+check(incoming.playerName == "Bob", "compaction kept playerName on an incoming line")
+check(incoming.text == "hi" and incoming.sentAt == NOW and incoming.channel == "WOW", "compaction kept text/sentAt/channel")
+
+local keepState = newStore()
+local kkey = "wow::WOW::bob"
+keepState.conversations[kkey] = Store.NewRecord.New(kkey, { channel = "WOW", displayName = "Bob", classTag = "MAGE" })
+local censored = {
+  id = "c2", direction = "in", kind = "user", text = "!!", sentAt = NOW, channel = "WOW",
+  isCensored = true, playerName = "Bob",
+}
+Store.AppendIncoming(keepState, kkey, censored, true)
+check(censored.isCensored == true, "compaction keeps isCensored when it is true")
+local earlier = Store.Find(keepState, kkey).messages[1]
+local reclass = {
+  id = "c2b", direction = "in", kind = "user", text = "new class", sentAt = NOW + 1, channel = "WOW",
+  classTag = "WARRIOR", playerName = "Bob",
+}
+Store.AppendIncoming(keepState, kkey, reclass, true)
+check(Store.Find(keepState, kkey).classTag == "WARRIOR", "a class change moves the conversation's classTag")
+check(earlier.classTag == "MAGE", "the earlier incoming line inherited the old classTag")
+check(reclass.classTag == nil, "compaction dropped the new line's classTag once the conversation holds it")
+
+local outState = newStore()
+local okey = "wow::WOW::bob"
+outState.conversations[okey] = Store.NewRecord.New(okey, { channel = "WOW", displayName = "Bob", classTag = "MAGE" })
+local outgoing = {
+  id = "c3", direction = "out", kind = "user", text = "yo", sentAt = NOW, channel = "WOW",
+  playerName = "Bob", classTag = "MAGE", senderName = "Tester", senderClassTag = "MAGE",
+}
+Store.AppendOutgoing(outState, okey, outgoing)
+check(outgoing.playerName == nil and outgoing.classTag == nil and outgoing.channel == nil,
+  "compaction drops playerName/classTag/channel on an outgoing line")
+check(outgoing.senderName == "Tester" and outgoing.senderClassTag == "MAGE",
+  "compaction keeps the sending character's senderName/senderClassTag")
+
+local failState = newStore()
+local fkey = "wow::WOW::bob"
+failState.conversations[fkey] = Store.NewRecord.New(fkey, { channel = "WOW", displayName = "Bob" })
+local failedLine = {
+  id = "c4", direction = "out", kind = "user", text = "lost", sentAt = NOW, channel = "WOW",
+  delivery = "failed", blockedReason = "Player not found", target = "Bob", guid = "Player-1",
+  playerName = "Bob", classTag = "MAGE",
+}
+Store.AppendOutgoing(failState, fkey, failedLine)
+check(failedLine.delivery == "failed" and failedLine.blockedReason == "Player not found",
+  "a line with delivery is never compacted")
+check(failedLine.target == "Bob" and failedLine.guid == "Player-1" and failedLine.playerName == "Bob"
+  and failedLine.classTag == "MAGE" and failedLine.channel == "WOW",
+  "a delivery line keeps every field a resend needs")
+check(failedLine.eventName == nil and failedLine.className == nil,
+  "even a delivery line drops the always-dropped bookkeeping fields")
+
+-- ── S7: chronological insert + activeStatus ──────────────────────────────────
+local histState = newStore()
+local hkey = "wow::WOW::bob"
+Store.AppendIncoming(histState, hkey, msg({ id = "h2", lineID = 20, sentAt = NOW - 10, text = "newest" }), true)
+local hconv = Store.Find(histState, hkey)
+Store.InsertIncomingChronological(histState, hkey, msg({ id = "h1", lineID = 10, sentAt = NOW - 100, text = "older" }), true)
+check(#hconv.messages == 2, "the older line was inserted")
+check(hconv.messages[1].id == "h1" and hconv.messages[2].id == "h2", "lines are ordered by (sentAt, lineID)")
+check(hconv.lastPreview == "newest", "an older replay does not roll the preview back")
+check(hconv.lastActivityAt == NOW - 10, "an older replay does not roll activity back")
+check(hconv.lastActivityLineID == 20, "activity line id stays on the newest line")
+
+-- A newer chronological insert moves the preview/activity forward.
+Store.InsertIncomingChronological(histState, hkey, msg({ id = "h3", lineID = 30, sentAt = NOW, text = "latest" }), true)
+check(hconv.lastPreview == "latest", "a newer insert moves the preview")
+check(hconv.lastActivityAt == NOW and hconv.lastActivityLineID == 30, "a newer insert moves activity")
+
+-- activeStatus: set, not cleared by an older/same-time line, cleared by a
+-- superseding incoming user line.
+Store.SetActiveStatus(histState, hkey, { eventName = "CHAT_MSG_AFK", text = "", sentAt = NOW - 5, lineID = 25 })
+check(hconv.activeStatus ~= nil, "SetActiveStatus attached the status")
+Store.InsertIncomingChronological(histState, hkey, msg({ id = "h4", lineID = 22, sentAt = NOW - 6, text = "older than status" }), true)
+check(hconv.activeStatus ~= nil, "a line older than the status does not clear it")
+Store.InsertIncomingChronological(histState, hkey, msg({ id = "h5", lineID = 26, sentAt = NOW - 5, text = "same second, higher lineID" }), true)
+check(hconv.activeStatus == nil, "a superseding incoming user line clears activeStatus")
+
+-- AppendIncoming clears the status on a new user line as well.
+Store.SetActiveStatus(histState, hkey, { eventName = "CHAT_MSG_DND", text = "", sentAt = NOW, lineID = 40 })
+Store.AppendIncoming(histState, hkey, msg({ id = "h6", lineID = 41, sentAt = NOW + 1 }), true)
+check(hconv.activeStatus == nil, "AppendIncoming clears activeStatus on an incoming user line")
+
+-- ── S8: migration ───────────────────────────────────────────────────────────
+local migState = newStore()
+local qkey = "quarantine::bob"
+local rkey = "wow::WOW::bob"
+Store.AppendIncoming(migState, qkey, msg({ id = "q1", lineID = 5, sentAt = NOW - 50, text = "first" }), false)
+Store.AppendIncoming(migState, rkey, msg({ id = "r1", lineID = 8, sentAt = NOW - 20, text = "third" }), false)
+local target = Store.MigrateConversation(migState, qkey, rkey)
+check(target == Store.Find(migState, rkey), "migration returns the surviving conversation")
+check(Store.Find(migState, qkey) == nil, "the old record is retired")
+check(target ~= nil and #target.messages == 2, "both lines are on the surviving record")
+check(target.messages[1].id == "q1" and target.messages[2].id == "r1",
+  "migrated lines are merged in chronological order")
+check(target.unreadCount == 2, "unread counts were folded together")
+check(migState.removed[1] ~= nil and migState.removed[1].key == qkey,
+  "onConversationRemoved fired for the retired record")
+
+-- Migrating again with a duplicate id is a no-op merge.
+Store.AppendIncoming(migState, qkey, msg({ id = "q1", lineID = 5, sentAt = NOW - 50, text = "first" }), false)
+Store.MigrateConversation(migState, qkey, rkey)
+check(#Store.Find(migState, rkey).messages == 2, "a duplicate id is not inserted twice during migration")
+
+if failed == 0 then
+  print(("whispers_store_spec: ok (%d checks)"):format(checks))
+else
+  print(("whispers_store_spec: %d failure(s)"):format(failed))
+  os.exit(1)
+end

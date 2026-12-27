@@ -241,6 +241,7 @@ pkg.moduleDefaults = {
   OnTheGrind = true,
   NodeSparkles = true,
   CalmUI = false,
+  Whispers = true,
 }
 
 function pkg.GetSettings()
@@ -387,6 +388,9 @@ pkg.SlashAliases = {
   -- registered by the module's Enable, listed here so the inventory stays
   -- exhaustive (tests/slash_retirement_spec.lua).
   { aliases = { "/otg" }, window = "onTheGrind", owner = "onthegrind" },
+  -- Whispers' own window (P1a ships the engine, /wm and the hide toggle; the
+  -- floating window is P1b). Registered by the module's Enable like /otg.
+  { aliases = { "/wm" }, window = "whispers", owner = "whispers" },
 }
 
 pkg.RetiredSlashAliases = {
