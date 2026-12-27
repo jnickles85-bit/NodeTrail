@@ -1176,18 +1176,26 @@ local function computeWarriorThreat(snap, sheet, ctx, d, p)
   local hsCap = p.hsRateCap or T.WARRIOR_HS_RATE_CAP
   local hsRate = 1 / speed
   if hsRate > hsCap then hsRate = hsCap end
+  local hasShield = (d.ohIsShield ~= false)
 
   local total, terms = 0, {}
   for _, a in ipairs(sheet.abilities) do
     if top >= (a.unlockTop or 1) then
       local id = a.id
       local rate
-      if a.rateKind == "white" then
+      if id == "shield_slam" and not hasShield then
+        rate = 0
+      elseif a.rateKind == "white" then
         rate = 1 / speed - hsRate
       elseif a.rateKind == "hs" then
         rate = hsRate
       elseif a.rateKind == "revenge" then
-        rate = sheet.revengeRate or 0
+        if not hasShield then
+          rate = math.min(T.WARRIOR_REVENGE_RATE_CAP,
+            ((sheet.reference.dodge or 4) + (sheet.reference.parry or 5)) / 100)
+        else
+          rate = sheet.revengeRate or 0
+        end
       else
         rate = a.rate or 0
       end
@@ -2948,20 +2956,28 @@ local function computeThreat(snap, sheet, ctx, d, p)
   local weaponDamage = mainDPS * weaponSpeed
   local normWeaponDamage = wdn * weaponSpeed + (ap / 14) * T.PALADIN_1H_NORM_SPEED
 
-  local bcPct = (snap.blockChance or sheet.reference.blockChance or 0)
-    + ((d.dBlockChanceRating or 0) / T.BLOCK_RATING_PER_PCT)
-    + ((d.dDefense or 0) * T.DEFENSE_BLOCK_PCT)
-  if bcPct < 0 then bcPct = 0 elseif bcPct > 100 then bcPct = 100 end
-
+  local hasShield = (d.ohIsShield ~= false)
   local incoming = (ctx.incomingSwingsPerSec or 1.0) * (p.incomingScale or 1.0)
   local hsCharges = p.hsCharges or T.HS_CHARGES
-  local blockEvents = 0
-  if tal.holyShield then
-    blockEvents = (bcPct / 100) * incoming
-    local cap = hsCharges / T.HS_DURATION
-    if blockEvents > cap then blockEvents = cap end
+  local blockEvents, reckonEvents = 0, 0
+  if hasShield then
+    local baseBC
+    if d.baseOhIsShield == false and (not num(snap.blockChance) or snap.blockChance <= 0) then
+      baseBC = sheet.reference.blockChance or 5
+    else
+      baseBC = snap.blockChance or sheet.reference.blockChance or 0
+    end
+    local bcPct = baseBC
+      + ((d.dBlockChanceRating or 0) / T.BLOCK_RATING_PER_PCT)
+      + ((d.dDefense or 0) * T.DEFENSE_BLOCK_PCT)
+    if bcPct < 0 then bcPct = 0 elseif bcPct > 100 then bcPct = 100 end
+    if tal.holyShield then
+      blockEvents = (bcPct / 100) * incoming
+      local cap = hsCharges / T.HS_DURATION
+      if blockEvents > cap then blockEvents = cap end
+    end
+    reckonEvents = (bcPct / 100) * incoming * 0.08 * (tal.reckoning or 0)
   end
-  local reckonEvents = (bcPct / 100) * incoming * 0.08 * (tal.reckoning or 0)
 
   local total, terms = 0, {}
   for _, a in ipairs(sheet.abilities) do
@@ -3334,7 +3350,13 @@ function T.prepareScorer(spec, totals, mode)
     and contexts[spec.context]) and spec.context or "leveling"
   local ctx = contexts[ctxKey]
 
-  local baseM, baseMeta = kit.compute(snap, sheet, ctx, kit.zeroDelta, nil)
+  local baseOhIsShield = (type(mode) ~= "table" or mode.baseOhIsShield ~= false)
+  local baseZeroDelta = {}
+  for k, v in pairs(kit.zeroDelta) do baseZeroDelta[k] = v end
+  baseZeroDelta.ohIsShield = baseOhIsShield
+  baseZeroDelta.baseOhIsShield = baseOhIsShield
+
+  local baseM, baseMeta = kit.compute(snap, sheet, ctx, baseZeroDelta, nil)
   if baseM == nil or not num(baseM) or baseM <= 0 then
     return nil, "the threat model could not produce a positive output", "no_output"
   end
@@ -3343,7 +3365,7 @@ function T.prepareScorer(spec, totals, mode)
   local perturbEntries = {}
   local baseProduced = 0
   for i, item in ipairs(kit.buildPerturbations(sheet, ctx, snap, perturbSeed) or {}) do
-    local e = kit.compute(snap, sheet, ctx, kit.zeroDelta, item.p)
+    local e = kit.compute(snap, sheet, ctx, baseZeroDelta, item.p)
     local validBase = (e ~= nil and num(e) and e > 0) and e or nil
     if validBase ~= nil and not item.speedOnly then baseProduced = baseProduced + 1 end
     perturbEntries[i] = { name = item.name, p = item.p, base = validBase, speedOnly = item.speedOnly == true }
@@ -3364,8 +3386,15 @@ function T.prepareScorer(spec, totals, mode)
 
   local activeMode = mw and { modeledWeapon = true } or nil
   local function deltaFromNet(netStatDelta)
-    if type(netStatDelta) ~= "table" then return kit.zeroDelta end
-    return kit.buildDelta(netStatDelta, EMPTY_STATS, activeMode)
+    if type(netStatDelta) ~= "table" then return baseZeroDelta end
+    local d = kit.buildDelta(netStatDelta, EMPTY_STATS, activeMode)
+    if type(netStatDelta._weaponCfg) == "table" and netStatDelta._weaponCfg.ohIsShield ~= nil then
+      d.ohIsShield = (netStatDelta._weaponCfg.ohIsShield == true)
+    else
+      d.ohIsShield = baseOhIsShield
+    end
+    d.baseOhIsShield = baseOhIsShield
+    return d
   end
 
   local function scoreDelta(netStatDelta)
