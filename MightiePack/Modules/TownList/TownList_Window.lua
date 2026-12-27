@@ -67,6 +67,18 @@ local function adapter()
   return type(tl) == "table" and tl.Adapter or nil
 end
 
+--- The trigger machine's state once the runtime exists (nil before Enable).
+--- The window owns the frame, so it tells the machine whenever the frame goes
+--- up or down: Trigger.Update reads state.visible for both the auto-pop and
+--- combat's auto-hide, so a window opened by hand with /shop must be visible
+--- to it and every close must clear it (Ruth's Card-2 audit R1).
+local function triggerState()
+  local tl = pkg.TownList
+  local rt = type(tl) == "table" and type(tl.Runtime) == "function" and tl.Runtime() or nil
+  if type(rt) ~= "table" or type(rt.trigger) ~= "table" then return nil end
+  return rt.trigger
+end
+
 -- ── A single-line edit box (the kit's T.EditBox is multiline by design) ──────
 
 local function newEdit(parent, opts)
@@ -570,6 +582,8 @@ function W.Open()
   local f = W._Ensure()
   if type(f) ~= "table" then return false end
   call(f, "Show")
+  local tr = triggerState()
+  if tr then tr.visible = true end
   local tl = pkg.TownList
   if type(tl) == "table" and type(tl.Refresh) == "function" then
     tl.Refresh()
@@ -579,13 +593,25 @@ function W.Open()
   return true
 end
 
+--- The raw hide: takes the frame down and tells the trigger machine the window
+--- is no longer up. This is the leg combat's "hide" action and the × fallback
+--- use; a user close goes through Core's T.Dismiss, which latches the zone
+--- too (audit R1).
 function W.Close()
   if type(W.frame) == "table" then call(W.frame, "Hide") end
+  local tr = triggerState()
+  if tr then tr.visible = false end
 end
 
 function W.Toggle()
   if W.IsShown() then
-    W.Close()
+    -- a /shop toggle-off is a user close: same latch as the × (audit R1)
+    local tl = pkg.TownList
+    if type(tl) == "table" and type(tl.Dismiss) == "function" then
+      tl.Dismiss()
+    else
+      W.Close()
+    end
     return false
   end
   return W.Open()

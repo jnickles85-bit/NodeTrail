@@ -216,6 +216,15 @@ function T.Redraw()
   callWindow("Refresh")
 end
 
+--- Is the floating frame on screen right now?
+local function windowShown()
+  local W = T.Window
+  if type(W) == "table" and type(W.IsShown) == "function" then
+    return callWindow("IsShown") == true
+  end
+  return false
+end
+
 local function hasUnresolved(db, charKey)
   local function scan(rows)
     for _, entry in ipairs(rows) do
@@ -387,28 +396,47 @@ end
 --- One step of the trigger machine against the live client, then apply its
 --- action to the window: "show" opens it, "hide" closes it (combat), and a
 --- no-op re-draws it if it is already open (the bags moved).
+---
+--- The trigger machine's "hide" is combat's hide and nothing else (only the
+--- in-combat branch clears state.visible), and it is temporary: whatever the
+--- fight took off screen — an auto-pop or a window the player opened by hand
+--- with /shop — comes back when the fight ends, even where the auto-pop
+--- conditions would not fire (out in the field, not rested). Without that,
+--- combat silently ate a manually-opened window (Ruth's Card-2 audit R1).
 function T.Update(opts)
   local rt = T.runtime
   if type(rt) ~= "table" then return "none" end
   local facts = T.GatherFacts(opts)
   local action = Trigger.Update(rt.trigger, facts)
   if action == "show" then
+    rt.hiddenByCombat = nil
     callWindow("Open")
   elseif action == "hide" then
+    rt.hiddenByCombat = true
     callWindow("Close")
-  elseif type(T.Window) == "table" and type(T.Window.IsShown) == "function" then
-    if callWindow("IsShown") == true then T.Redraw() end
+  elseif rt.hiddenByCombat and not facts.inCombat then
+    rt.hiddenByCombat = nil
+    if not windowShown() then
+      callWindow("Open")
+      action = "show"
+    end
+  elseif windowShown() then
+    T.Redraw()
   end
   rt.lastAction = action
   return action
 end
 
---- The player dismissed the window (× or Escape). Latches the dismiss to the
---- major zone through the trigger machine and hides the window.
+--- A user close: latches the dismiss to the major zone through the trigger
+--- machine (so nothing re-pops here) and hides the window. Every close the
+--- player asks for lands here — the ×, `/shop close|hide` and a `/shop`
+--- toggle-off — because the trigger machine tracks state.visible and a close
+--- that skipped it left the list unable to auto-open again (audit R1).
 function T.Dismiss()
   local rt = T.runtime
   if type(rt) ~= "table" then return end
   Trigger.Dismiss(rt.trigger, Adapter.Zone())
+  rt.hiddenByCombat = nil
   callWindow("Close")
 end
 
@@ -519,7 +547,11 @@ function T.Slash(msg)
     end
     callWindow("Open")
   elseif cmd == "close" or cmd == "hide" then
-    callWindow("Close")
+    if type(T.runtime) == "table" then
+      T.Dismiss()
+    else
+      callWindow("Close")
+    end
   elseif cmd == "auto" then
     local arg = rest:lower()
     if arg == "on" or arg == "off" then
