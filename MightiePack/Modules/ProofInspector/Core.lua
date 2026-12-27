@@ -199,6 +199,42 @@ local function formatStatDelta(word, val)
   return formatSignedNumber(val) .. " " .. statLabel(word)
 end
 
+--- The worn side's enchant, said out loud (owner request, Dec 26 2026: the
+--- panel leaned to the candidate and never said the worn item's readable
+--- enchant was inside its numbers). snapshot.wornEnchant is a copy of the
+--- part of the worn stats that came from a readable "Enchanted:" line —
+--- already folded into the worn numbers before the % is computed, so this
+--- is disclosure only: no verdict number moves. Empty/absent = no line; an
+--- unreadable payload is not in wornEnchant (it stays in the ignored
+--- channel) and is never reported twice.
+local function buildWornEnchantLine(snapshot)
+  if type(snapshot) ~= "table" then return nil end
+  local ench = snapshot.wornEnchant
+  if type(ench) ~= "table" then return nil end
+  local words = {}
+  for w, v in pairs(ench) do
+    if type(w) == "string" and num(v) and math.abs(v) > ZERO_EPS then
+      words[#words + 1] = w
+    end
+  end
+  if #words == 0 then return nil end
+  table.sort(words)
+  local parts = {}
+  for _, w in ipairs(words) do
+    parts[#parts + 1] = formatStatDelta(w, ench[w])
+  end
+  local subject
+  if type(snapshot.wornName) == "string" and snapshot.wornName ~= "" then
+    subject = "Worn " .. snapshot.wornName
+  elseif type(snapshot.slotWord) == "string" and snapshot.slotWord ~= "" then
+    subject = "Worn " .. snapshot.slotWord .. " item"
+  else
+    subject = "The worn item"
+  end
+  return subject .. ": its enchant adds " .. table.concat(parts, ", ")
+    .. " \226\128\148 counted in the numbers above."
+end
+
 local function formatFlatStats(stats)
   local out = {}
   if type(stats) ~= "table" then return out end
@@ -300,6 +336,7 @@ local function baseProofTable(snapshot, opts, authority)
     ladder = nil,
     refusal = nil,
     tieBreak = nil,
+    wornEnchantLine = nil,
     historicalNote = buildHistoricalNote(opts),
     inCombatReadOnly = false,
   }
@@ -1068,6 +1105,9 @@ end
 
 local function buildModeledProof(snapshot, opts, authorityKind, auth)
   local proof = baseProofTable(snapshot, opts, auth)
+  -- Disclosure only: the worn side's readable enchant is already inside the
+  -- numbers the model just used — say so on the panel.
+  proof.wornEnchantLine = buildWornEnchantLine(snapshot)
   local candStats = type(snapshot.candStats) == "table" and snapshot.candStats or {}
   local eqStats = type(snapshot.eqStats) == "table" and snapshot.eqStats or {}
   local detail = type(snapshot.detail) == "table" and snapshot.detail or {}
