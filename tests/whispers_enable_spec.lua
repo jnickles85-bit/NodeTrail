@@ -295,6 +295,79 @@ check(type(_G.MightiePackWhisperDB._corrupt) == "table"
   and _G.MightiePackWhisperDB._corrupt.conversations == "broken",
   "the old conversations value is kept under _corrupt.conversations")
 
+-- ── F2: malformed saved conversation records (Ruth's #439 audit F2) ─────────
+-- A conversation record that is not a table, or a table with no messages
+-- table, must not raise inside Enable's ExpireAll: it is kept under
+-- _corrupt.conversationRecords, dropped from the history, reported once — and
+-- the module still enables fully (event frame, /wm, filters).
+resetClient()
+installAddons({ "MightiePack" })
+_G.ChatFrameUtil = {
+  AddMessageEventFilter = function() end,
+  RemoveMessageEventFilter = function() end,
+}
+_G.MightiePackWhisperDB = {
+  schemaVersion = 1,
+  conversations = {
+    ["wow::WOW::nomsg"] = { displayName = "NoMsg" },
+    ["wow::WOW::string"] = "garbage",
+    ["wow::WOW::badmsg"] = { displayName = "BadMsg", messages = "oops", lastActivityAt = 1700000000 - 60 },
+    ["wow::WOW::good"] = { messages = { { id = "9", direction = "in", kind = "user", text = "kept", sentAt = 1700000000 - 60, channel = "WOW" } }, unreadCount = 0, unreadActivityCount = 0, lastActivityAt = 1700000000 - 60, conversationKey = "wow::WOW::good", channel = "WOW", displayName = "Good" },
+  },
+  settings = { hideFromDefaultChat = true },
+}
+_G.MightiePackWhisperCharDB = { window = {} }
+local pkgBadRec, WBadRec = H.Load(root)
+local defBadRec = {}
+local okEnable, enableResult = pcall(WBadRec.Enable, defBadRec)
+check(okEnable, "F2: Enable does not raise over malformed saved conversation records: " .. tostring(enableResult))
+check(okEnable and enableResult == true, "F2: Enable reports success over malformed records")
+local badRT = WBadRec.runtime
+check(badRT ~= nil, "F2: the runtime was built")
+check(okEnable and _G.MightiePackWhisperDB.conversations["wow::WOW::nomsg"] == nil
+  and _G.MightiePackWhisperDB.conversations["wow::WOW::string"] == nil
+  and _G.MightiePackWhisperDB.conversations["wow::WOW::badmsg"] == nil,
+  "F2: the malformed records were dropped from the history")
+check(okEnable and _G.MightiePackWhisperDB.conversations["wow::WOW::good"] ~= nil
+  and #_G.MightiePackWhisperDB.conversations["wow::WOW::good"].messages == 1,
+  "F2: the well-formed conversation survived")
+check(okEnable and type(_G.MightiePackWhisperDB._corrupt) == "table"
+  and type(_G.MightiePackWhisperDB._corrupt.conversationRecords) == "table"
+  and type(_G.MightiePackWhisperDB._corrupt.conversationRecords["wow::WOW::nomsg"]) == "table"
+  and _G.MightiePackWhisperDB._corrupt.conversationRecords["wow::WOW::string"] == "garbage"
+  and type(_G.MightiePackWhisperDB._corrupt.conversationRecords["wow::WOW::badmsg"]) == "table"
+  and _G.MightiePackWhisperDB._corrupt.conversationRecords["wow::WOW::badmsg"].messages == "oops",
+  "F2: the malformed records are quarantined under _corrupt.conversationRecords")
+local printedBadRec = false
+for _, msg in ipairs(pkgBadRec.printed) do
+  if msg:find("malformed", 1, true) then printedBadRec = true end
+end
+check(printedBadRec, "F2: the malformed records were reported")
+check(okEnable and badRT ~= nil and badRT.eventFrame ~= nil and createdFrames[1] ~= nil,
+  "F2: the event frame was created at Enable")
+check(okEnable and createdFrames[1] ~= nil and createdFrames[1].events["CHAT_MSG_WHISPER"] == true
+  and createdFrames[1].events["CHAT_MSG_SYSTEM"] == true,
+  "F2: the event frame registered the ingest events")
+check(okEnable and _G.SlashCmdList.WM ~= nil and _G.SLASH_WM1 == "/wm", "F2: /wm was registered")
+check(okEnable and badRT ~= nil and badRT.filtersRegistered == true, "F2: Filters.Sync ran at Enable (hide on)")
+check(WBadRec.Enable(defBadRec) == true and #createdFrames == 1,
+  "F2: a second Enable is idempotent (no half-enabled runtime)")
+
+-- A malformed record met at run time (an append into it) is quarantined the
+-- same way and the line lands in a fresh record, never a raise.
+_G.MightiePackWhisperDB.conversations["wow::WOW::late"] = { displayName = "Late" }
+local okLate, lateErr = pcall(WBadRec.Store.AppendIncoming, badRT.store, "wow::WOW::late", {
+  id = "late1", direction = "in", kind = "user", text = "after the bad record", sentAt = 1700000000 - 5, channel = "WOW",
+}, false)
+check(okLate, "F2: an append into a malformed record does not raise: " .. tostring(lateErr))
+local lateConv = WBadRec.Store.Find(badRT.store, "wow::WOW::late")
+check(lateConv ~= nil and type(lateConv.messages) == "table" and #lateConv.messages == 1
+  and lateConv.messages[1].text == "after the bad record",
+  "F2: the appended line landed in a fresh record")
+check(type(_G.MightiePackWhisperDB._corrupt.conversationRecords["wow::WOW::late"]) == "table",
+  "F2: the run-time malformed record is kept under _corrupt.conversationRecords")
+_G.ChatFrameUtil = nil
+
 -- ── N5/N6: the happy-path Enable sequence ───────────────────────────────────
 resetClient()
 installAddons({ "MightiePack", "BugSack" })
