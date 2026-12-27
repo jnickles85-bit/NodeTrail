@@ -98,6 +98,21 @@ globals = {
     CursorHasItem = { other_fields = true },
     GetShapeshiftForm = { other_fields = true }, GetShapeshiftFormID = { other_fields = true },
     GetShapeshiftFormInfo = { other_fields = true }, NUM_BAG_SLOTS = { other_fields = true },
+    -- Whispers (Modules/Whispers): the two namespaced SavedVariables (A5), the
+    -- /wm alias, and the chat/Battle.net client surface the engine calls.
+    MightiePackWhisperDB = { other_fields = true }, MightiePackWhisperCharDB = { other_fields = true },
+    SLASH_WM1 = { other_fields = true },
+    C_ChatInfo = { other_fields = true }, C_BattleNet = { other_fields = true },
+    Ambiguate = { other_fields = true }, SendChatMessage = { other_fields = true },
+    BNSendWhisper = { other_fields = true }, BNGetNumFriends = { other_fields = true },
+    PlaySound = { other_fields = true }, FlashClientIcon = { other_fields = true },
+    ChatFrame_AddMessageEventFilter = { other_fields = true },
+    ChatFrame_RemoveMessageEventFilter = { other_fields = true },
+    ChatFrameUtil = { other_fields = true }, securecall = { other_fields = true },
+    ERR_CHAT_PLAYER_NOT_FOUND_S = { other_fields = true },
+    GetAddOnInfo = { other_fields = true }, GetNumAddOns = { other_fields = true },
+    GetAddOnName = { other_fields = true }, GetNormalizedRealmName = { other_fields = true },
+    UnitFullName = { other_fields = true }, BNGetInfo = { other_fields = true },
 }
 
 -- Vendored Touchstone: the fold copies upstream files verbatim (see

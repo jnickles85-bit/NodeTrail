@@ -69,6 +69,17 @@ Modules/Touchstone/Probe.lua
 Modules/Touchstone/UI.lua
 Modules/Touchstone/UpgradesTab.lua
 Modules/Touchstone/Weights.lua
+Modules/Whispers/Core.lua
+Modules/Whispers/Filters.lua
+Modules/Whispers/Identity.lua
+Modules/Whispers/Ingest.lua
+Modules/Whispers/MessageSplit.lua
+Modules/Whispers/Pending.lua
+Modules/Whispers/Retention.lua
+Modules/Whispers/Send.lua
+Modules/Whispers/Store.lua
+Modules/Whispers/TextLimits.lua
+Modules/Whispers/Transport.lua
 Modules/Window/BestSetView.lua
 Modules/XpOverlay/Core.lua
 Options.lua
