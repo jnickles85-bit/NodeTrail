@@ -28,8 +28,8 @@
 --   E12 zero WoW globals: both files load and run under a bare stdlib
 --       environment (tests/support/townlist.lua SandboxEnv).
 --   E13 SetTarget (the window's target edit): restock target edit is stateless,
---       a oneoff follows the same latch/re-arm rule as an add, notes have no
---       target.
+--       a oneoff follows the same latch/re-arm rule as an add (the SAME
+--       target never re-arms a latched row), notes have no target.
 --
 -- Run from the repo root:  lua5.1 tests/townlist_engine_spec.lua
 
@@ -446,6 +446,32 @@ check(oneoffEdit.done == true and oneoffEdit.doneAt == 9703, "E13: the covered o
 Engine.SetTarget(tdb2, oneoffEdit.id, 9, countsOf({ 2840, 5 }), 9704)
 check(oneoffEdit.done == false and oneoffEdit.doneAt == nil,
   "E13: raising a latched oneoff above what is owned re-arms it")
+
+-- E13 (F1 pin — Ruth's audit t_ba924e04): SetTarget with the SAME target must
+-- not re-arm a latched oneoff, exactly like Add with the same target. RED on
+-- base 4ca1560: SetTarget re-armed on `target > owned` alone.
+local f1db = Engine.NewDB()
+local latchFix = add(f1db, CHAR_A, linkOf(2840, "Copper Bar") .. " 5", countsOf({ 2840, 5 }), 9710).entry
+check(latchFix.done == true and latchFix.doneAt == 9710, "E13: a oneoff added at its target latches (F1 setup)")
+Engine.Refresh(f1db, CHAR_A, countsOf({ 2840, 2 }), 9711)
+check(latchFix.done == true and latchFix.doneAt == 9710, "E13: the latch holds when the bags drop")
+local sameAdd = add(f1db, CHAR_A, linkOf(2840, "Copper Bar") .. " 5", countsOf({ 2840, 2 }), 9712)
+check(sameAdd.action == "unchanged" and sameAdd.rearmed == nil and latchFix.done == true
+  and latchFix.doneAt == 9710, "E13: Add with the same target still holds the latch (control)")
+local sameEdit2 = Engine.SetTarget(f1db, latchFix.id, 5, countsOf({ 2840, 2 }), 9713)
+check(sameEdit2 == latchFix and latchFix.target == 5, "E13: an unchanged SetTarget still returns the entry")
+check(latchFix.done == true and latchFix.doneAt == 9710,
+  "E13: SetTarget with the SAME target does not re-arm a latched oneoff")
+Engine.SetTarget(f1db, latchFix.id, 9, countsOf({ 2840, 2 }), 9714)
+check(latchFix.done == false and latchFix.doneAt == nil and latchFix.target == 9,
+  "E13: a real target raise still re-arms the latched oneoff")
+-- control: Add re-arms when the target really changes to a value above owned
+local f1b = Engine.NewDB()
+local addRearm = add(f1b, CHAR_A, linkOf(2840, "Copper Bar") .. " 5", countsOf({ 2840, 5 }), 9720).entry
+check(addRearm.done == true, "E13: the Add control row latches (F1 setup)")
+local raised = add(f1b, CHAR_A, linkOf(2840, "Copper Bar") .. " 20", countsOf({ 2840, 2 }), 9721)
+check(raised.rearmed == true and addRearm.target == 20 and addRearm.done == false and addRearm.doneAt == nil,
+  "E13: Add re-arms on a real target raise (control, unchanged)")
 
 local noteRow = add(tdb2, CHAR_A, "just a note", {}, 9705).entry
 local noteEdit, noteEditErr = Engine.SetTarget(tdb2, noteRow.id, 2, {}, 9706)
