@@ -124,10 +124,27 @@ function NP.ClassifyUnit(unit, cachedCaster)
     end
   end
 
-  -- 1. Mana / Caster cue (non-secret UnitPowerType == 0, verified against UnitPowerMax if non-secret).
-  -- On Forever 16001 UnitPowerMax turns secret in combat, so preserve the plate's
-  -- last non-secret classification (N-02) and default false only when never observed
-  -- non-secretly (V31-03).
+  -- 1. Mana / Caster cue (non-secret UnitPowerType == 0, verified against UnitPowerMax when
+  -- it IS readable).
+  --
+  -- LIVE EVIDENCE (Jeremy, Dec 26 2026, dungeon, out of combat, casters targeted):
+  --   UnitPowerType("nameplateN") = 0 (a clean number, not secret);
+  --   UnitPowerMax("nameplateN") = 1750 but issecretvalue() = true.
+  -- Inside an instance UnitPowerMax is secret for a nameplate unit even OUT of
+  -- combat, so the old rule — "confirm the caster with a non-secret UnitPowerMax
+  -- > 0" — could never pass: isCaster stayed false, casterKnown never set, and
+  -- every dungeon nameplate fell through to plateNormal terracotta (casters never
+  -- showed blue + MANA, in or out of combat). That supersedes V31-03's in-combat
+  -- reading of the same secret, and N-02's cache cannot rescue it either — in an
+  -- instance there is never a non-secret pMax read to cache.
+  -- The power type IS the caster signal and it is clean the whole time: when pMax
+  -- is secret or unreadable, classify on the power type (caster). A readable pMax
+  -- still decides (pMax > 0), so the zero-pool guard stays wherever the client
+  -- lets us read it; a plate whose non-secret read was already cached keeps that
+  -- answer (so a zero-pool mob read non-secretly before an instance keeps its
+  -- non-caster answer there — a zero-pool mob FIRST seen inside the instance
+  -- still paints caster, the card's trade); the pType-secret path below is
+  -- unchanged.
   local okP, pType = safeCall("UnitPowerType", unit)
   if okP and not isSecret(pType) then
     if pType == 0 then
@@ -138,7 +155,9 @@ function NP.ClassifyUnit(unit, cachedCaster)
       elseif cachedCaster ~= nil then
         state.isCaster = (cachedCaster == true)
       else
-        state.isCaster = false
+        -- pMax secret or unreadable, nothing cached: the power type decides.
+        state.isCaster = true
+        state.casterKnown = true
       end
     else
       state.isCaster = false
@@ -431,7 +450,11 @@ function NP.ApplyUnitFrame(uf, unitOverride, plate, applyFonts)
   end
 
   local prevChrome = CHROME[uf]
-  local cachedCaster = (type(prevChrome) == "table") and prevChrome._isCaster or nil
+  -- `or nil` used to erase a cached FALSE (a plate the client already read as a
+  -- zero-pool non-caster), so the instance-time secret pMax could not tell
+  -- "known non-caster" from "never read". Keep the cached boolean as it is.
+  local cachedCaster = nil
+  if type(prevChrome) == "table" then cachedCaster = prevChrome._isCaster end
   local state = NP.ClassifyUnit(unit, cachedCaster)
   if not state.isEnemy then
     hideChrome(uf)
