@@ -242,6 +242,7 @@ pkg.moduleDefaults = {
   NodeSparkles = true,
   CalmUI = false,
   Whispers = true,
+  TownList = true,
 }
 
 function pkg.GetSettings()
@@ -391,6 +392,9 @@ pkg.SlashAliases = {
   -- Whispers' own window (P1a ships the engine, /wm and the hide toggle; the
   -- floating window is P1b). Registered by the module's Enable like /otg.
   { aliases = { "/wm" }, window = "whispers", owner = "whispers" },
+  -- TownList's own floating window, opened with /shop (and /mp shop through
+  -- the pack's dispatcher). Registered by the module's Enable like /otg.
+  { aliases = { "/shop" }, window = "townlist", owner = "townlist" },
 }
 
 pkg.RetiredSlashAliases = {
@@ -956,6 +960,14 @@ SlashCmdList.MIGHTIEPACK = function(msg)
         pkg.ReportCaughtError("the /mp status probe (Planner)", line)
       end
     end
+    if type(pkg.TownListProbeLine) == "function" then
+      local ok, line = pcall(pkg.TownListProbeLine)
+      if ok and type(line) == "string" and line ~= "" then
+        pkg.Print(line)
+      elseif not ok and type(pkg.ReportCaughtError) == "function" then
+        pkg.ReportCaughtError("the /mp status probe (TownList)", line)
+      end
+    end
     -- The answer is read into a local, NOT through an and/or idiom
     -- (H-1): `cond and f() or nil` turns a false return into nil, so a
     -- detector that answered "not installed" printed as "installed
@@ -1070,6 +1082,16 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     else
       pkg.Print("upgrade planner unavailable (Planner module did not load)")
     end
+  elseif first == "shop" then
+    -- TownList's console surface: the same handler /shop registers, so
+    -- `/mp shop` and `/shop` can never disagree. Bare `/mp shop` toggles the
+    -- list; `/mp shop add 5 Linen Cloth`, `auto on|off`, `all`, `clear`,
+    -- `probe` route through the module's own handler.
+    if type(pkg.TownList) == "table" and type(pkg.TownList.HandleSlash) == "function" then
+      pkg.TownList.HandleSlash(rest)
+    else
+      pkg.Print("TownList unavailable (TownList module did not load)")
+    end
   elseif first == "why" then
     local pi = pkg.ProofInspector or rawget(_G, "MightiePackProofInspector")
     if type(pi) ~= "table" then
@@ -1109,6 +1131,7 @@ SlashCmdList.MIGHTIEPACK = function(msg)
     pkg.Print(cmd .. " offspec [spec|off] — pick a secondary spec for off-spec upgrade hints")
     pkg.Print(cmd .. " ah — toggle or scan the Auction House upgrades panel")
     pkg.Print(cmd .. " plan [open|probe|status] — open Upgrade Planner or probe quest-log attribution")
+    pkg.Print(cmd .. " shop — open the TownList shopping list (or /shop)")
     pkg.Print(cmd .. " why [itemlink] — open Why? Proof Inspector for hovered item or link")
     pkg.Print(cmd .. " texcheck — report which Phase 2 art textures this client carries")
     pkg.Print(cmd .. " bug — open the bug report form (no upload — copy and paste into Discord)")

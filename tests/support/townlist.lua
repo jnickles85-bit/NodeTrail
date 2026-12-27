@@ -53,4 +53,35 @@ function H.Load(root, opts)
   return pkg, pkg.TownList
 end
 
+-- The Card 2 files: the adapter (client reads), the runtime and the window.
+-- H.Load above stays the Card 1 contract (Parse + Engine only, zero WoW
+-- globals); these helpers load the rest for the adapter / core / window specs.
+H.MODULE_FILES = {
+  "TownList_Parse.lua",
+  "TownList_Engine.lua",
+  "TownList_Adapter.lua",
+  "TownList_Core.lua",
+}
+
+--- Loads `files` (default H.MODULE_FILES — the window is loaded only by the
+--- window spec, which installs the fake client and Theme.lua first) into a
+--- fresh pkg whose Print collects into pkg.printed. No client emulator: the
+--- adapter reads rawget(_G, ...) at call time, so a spec installs only the
+--- globals its scenario answers.
+function H.LoadModule(root, opts)
+  opts = opts or {}
+  local pkg = { addonName = "MightiePack", printed = {} }
+  pkg.Print = function(msg)
+    pkg.printed[#pkg.printed + 1] = tostring(msg)
+  end
+  for _, name in ipairs(opts.files or H.MODULE_FILES) do
+    local path = root .. "/MightiePack/Modules/TownList/" .. name
+    local chunk, err = loadfile(path)
+    assert(chunk, "loadfile(" .. path .. "): " .. tostring(err))
+    local ok, runErr = pcall(chunk, "MightiePack", pkg)
+    assert(ok, "load " .. path .. ": " .. tostring(runErr))
+  end
+  return pkg, pkg.TownList
+end
+
 return H
