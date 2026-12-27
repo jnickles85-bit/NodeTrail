@@ -108,6 +108,34 @@ local function fontLabelFor(fontId)
   return tostring(fontId)
 end
 
+-- The sub-toggle's label colour: its normal token while the sub can be
+-- used, the muted ledger token while the master switch vetoes it.
+TAB.SUB_LABEL_TOKEN = "text"
+TAB.SUB_LABEL_OFF_TOKEN = "ledgerMuted"
+
+--- Grey a sub-toggle out (or back in) when the master switch vetoes it
+--- (owner ruling, Dec 26 2026: with Calm UI off the sub-toggles still read
+--- as on and clickable while the master was off, so a user with every sub
+--- ON and the master OFF saw an alerts panel that never fired — the
+--- options page lied). Disabled is visible-but-dead: the box cannot be
+--- clicked, its label greys, and its STORED value is never touched here —
+--- the checked state still paints from the config, so turning the master
+--- back on shows every sub exactly as the player left it.
+function TAB.SetSubUsable(cb, label, usable)
+  if type(cb) ~= "table" then return end
+  if usable then
+    call(cb, "Enable")
+    call(cb, "EnableMouse", true)
+  else
+    call(cb, "Disable")
+    call(cb, "EnableMouse", false)
+  end
+  if type(label) == "table" then
+    local r, g, b, a = T.R(usable and TAB.SUB_LABEL_TOKEN or TAB.SUB_LABEL_OFF_TOKEN)
+    call(label, "SetTextColor", r, g, b, a)
+  end
+end
+
 function TAB.Refresh()
   if not TAB._built then return end
   local masterOn = C.IsMasterEnabled()
@@ -125,7 +153,11 @@ function TAB.Refresh()
     local cb = TAB._subChecks and TAB._subChecks[key]
     if cb then
       local on = cfg.subs[key] == true
+      -- The stored value always paints, greyed or not: the master switch
+      -- never erases a sub's on/off state.
       call(cb, "SetChecked", on)
+      local label = TAB._subLabels and TAB._subLabels[key]
+      TAB.SetSubUsable(cb, label, masterOn)
     end
   end
   local F = C.Fonts
@@ -230,14 +262,22 @@ function TAB.Build(host)
   -- source of truth: the click re-reads it, and Refresh repaints the
   -- checked state from it.
   TAB._subChecks = {}
+  TAB._subLabels = {}
   for _, key in ipairs(C.SUB_ORDER) do
     local subKey = key
     local label = C.SUB_LABELS[subKey] or subKey
-    local cb = nil
+    local cb, cbLabel = nil, nil
     if type(T.Checkbox) == "function" then
-      cb = T.Checkbox(host, {
+      cb, cbLabel = T.Checkbox(host, {
         label = label,
         onClick = function()
+          -- A greyed box cannot be clicked in game; if anything ever does
+          -- fire this while the master is off, the master wins and the
+          -- stored value is left exactly as it was.
+          if not C.IsMasterEnabled() then
+            TAB.Refresh()
+            return
+          end
           local cur = C.GetConfig().subs[subKey] == true
           local needsReload = C.SetSubEnabled(subKey, not cur)
           TAB.Refresh()
@@ -250,6 +290,7 @@ function TAB.Build(host)
     if type(cb) == "table" then
       call(cb, "SetPoint", "TOPLEFT", host, "TOPLEFT", padX, y)
       TAB._subChecks[subKey] = cb
+      TAB._subLabels[subKey] = cbLabel
       if subKey == "buffAlerts" then
         local resetBtn = buildButton(host, "Reset Bar", resetW, btnH, function()
           if type(C.BuffAlerts) == "table" and type(C.BuffAlerts.ResetPosition) == "function" then
