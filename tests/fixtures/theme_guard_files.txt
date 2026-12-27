@@ -38,6 +38,7 @@ Modules/Models/Threat.lua
 Modules/Models/TieBreak.lua
 Modules/Models/TooltipPhrasing.lua
 Modules/Models/TruthLayer.lua
+Modules/NodeSparkles/Core.lua
 Modules/OffSpec/Core.lua
 Modules/OnTheGrind/Core.lua
 Modules/OnTheGrind/PriceSources.lua
