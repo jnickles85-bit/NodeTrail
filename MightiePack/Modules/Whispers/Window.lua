@@ -1213,6 +1213,39 @@ showFrameOnly = function()
   return true
 end
 
+-- The "+ New" strip must draw ABOVE the transcript. It is a shallow child of
+-- the window frame, while the transcript lives deeper in the tree (pane →
+-- scroll frame → scroll child → pooled bubble row → bubble), so by the
+-- client's default child-level rule every pooled bubble row paints over the
+-- strip — the live "recipient box renders behind the transcript" defect on
+-- 7e1b7b6. The scroll cue rides list.frame + 5 and a pooled bubble row rides
+-- list.frame + 2 (its bubble + 3), so lifting the strip to list.frame + 8
+-- clears the whole subtree; the entry is a sibling on the window frame, so it
+-- is lifted alongside (one level above the strip). Run on every layout, so a
+-- relayout or a resize keeps the order.
+local NEW_TARGET_LEVEL_CLEARANCE = 8
+
+local function raiseNewTargetAboveTranscript()
+  local bg = W.newTargetBg
+  if type(bg) ~= "table" then
+    return
+  end
+  local list = W.transcriptList
+  local listFrame = (type(list) == "table" and type(list.frame) == "table") and list.frame or nil
+  if listFrame == nil then
+    return
+  end
+  local ok, listLevel = call(listFrame, "GetFrameLevel")
+  if not ok or type(listLevel) ~= "number" then
+    return
+  end
+  local stripLevel = listLevel + NEW_TARGET_LEVEL_CLEARANCE
+  call(bg, "SetFrameLevel", stripLevel)
+  if type(W.newTargetEntry) == "table" then
+    call(W.newTargetEntry, "SetFrameLevel", stripLevel + 1)
+  end
+end
+
 -- ── Layout application ──────────────────────────────────────────────────────
 function Win.Relayout()
   local f = W.frame
@@ -1320,6 +1353,7 @@ function Win.Relayout()
     call(W.newTargetBg, "SetPoint", "TOP", f, "TOP", 0, -(M.TOP_BAR_HEIGHT + T.space.xs))
     call(W.newTargetBg, "SetSize", M.TARGET_WIDTH, M.TARGET_HEIGHT)
   end
+  raiseNewTargetAboveTranscript()
   return layout
 end
 
