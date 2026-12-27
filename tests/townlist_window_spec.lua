@@ -26,6 +26,13 @@
 --   W10 the module registration pins: Modules.lua registers TownList, the
 --       TOC declares MightiePack_TownListDB and ships the five files in
 --       order, Core.lua defaults it ON and routes `/mp shop`.
+--   W11 audit R1 (the /shop-side close): `/shop close`, `/shop hide` and a
+--       `/shop` toggle-off each clear the trigger's state.visible and latch
+--       the major zone like the ×, so a new-zone rested edge pops the window
+--       again (auto-open stays alive); the × path is unchanged. A window
+--       opened by hand with `/shop` is mirrored into the trigger, so combat
+--       start hides it and combat end gives it back; a bare W.Close() also
+--       clears trigger.visible.
 --
 -- Run from the repo root:  lua5.1 tests/townlist_window_spec.lua
 
@@ -364,6 +371,136 @@ TL.HandleEvent("PLAYER_UPDATE_RESTING")
 rested = true
 check(TL.HandleEvent("PLAYER_UPDATE_RESTING") == "show" and W.IsShown() == true,
   "W9: the inn pops when something is actionable")
+
+-- ── W11: audit R1 — the /shop-side close + the manual open ─────────────────
+-- The trigger machine tracks state.visible: a close that skipped it left
+-- auto-open dead for the session, and a hand-opened window combat could not
+-- hide. Driven on the real Core + Window against the fake client (the same
+-- sequences Ruth's probe ran: B, C, D, F, with the × as the control, A).
+local function freshTownList(opts)
+  opts = opts or {}
+  MightiePack_TownListDB = nil
+  TL.runtime = nil
+  W.Close()
+  bags = opts.bags or { [1] = { itemID = 2589, count = 5 } }
+  rested, zone, inCombat, onTaxi = opts.rested or false, opts.zone or "Goldshire", false, false
+  TL.Enable()
+  TL.Slash("add restock 20 Linen Cloth")
+  TL.HandleEvent("PLAYER_ENTERING_WORLD", false, false) -- the trigger sees the zone
+end
+
+local function trig() return TL.Runtime().trigger end
+
+-- leave the inn and come back in `newZone` (nil: the same zone): the rested
+-- edge, with ZONE_CHANGED first when the zone really changes
+local function restedEdge(newZone)
+  if newZone then
+    zone = newZone
+    TL.HandleEvent("ZONE_CHANGED")
+  end
+  rested = false
+  TL.HandleEvent("PLAYER_UPDATE_RESTING")
+  rested = true
+  return TL.HandleEvent("PLAYER_UPDATE_RESTING")
+end
+
+local function sameZoneEdge()
+  rested = false
+  TL.HandleEvent("PLAYER_UPDATE_RESTING")
+  rested = true
+  return TL.HandleEvent("PLAYER_UPDATE_RESTING")
+end
+
+freshTownList({ zone = "Goldshire" })
+check(W.IsShown() == false and trig().visible == false,
+  "W11: a fresh list is down and the trigger agrees")
+check(restedEdge() == "show" and W.IsShown() == true,
+  "W11: the rested edge pops the window (setup)")
+check(trig().visible == true, "W11: the trigger knows the popped window is up")
+
+-- B: /shop close
+TL.Slash("close")
+check(W.IsShown() == false, "W11: /shop close hides the window")
+check(trig().visible == false, "W11: /shop close clears trigger.visible (audit R1, B2)")
+check(trig().dismissedZone == "Goldshire",
+  "W11: /shop close latches the major zone, same as the ×")
+check(sameZoneEdge() == "none" and not W.IsShown(),
+  "W11: the closed list stays closed in the same zone (latched)")
+check(restedEdge("Stormwind") == "show" and W.IsShown() == true,
+  "W11: after /shop close a new-zone rested edge pops the window again (B3)")
+
+-- B2: /shop hide
+TL.Slash("hide")
+check(W.IsShown() == false and trig().visible == false,
+  "W11: /shop hide clears trigger.visible too")
+check(trig().dismissedZone == "Stormwind", "W11: /shop hide latches the zone like the ×")
+check(restedEdge("Ironforge") == "show" and W.IsShown() == true,
+  "W11: after /shop hide a new-zone rested edge pops the window again")
+
+-- C: bare /shop toggle-off
+check(trig().visible == true, "W11: the trigger agrees the window is up before the toggle")
+TL.Slash("")
+check(W.IsShown() == false, "W11: /shop toggle closes the open window (C1)")
+check(trig().visible == false, "W11: the /shop toggle-off clears trigger.visible (C1)")
+check(trig().dismissedZone == "Ironforge", "W11: the /shop toggle-off latches the zone like the ×")
+check(restedEdge("Darnassus") == "show" and W.IsShown() == true,
+  "W11: after a /shop toggle-off a new-zone rested edge pops the window again (C2)")
+
+-- A: the × control path is unchanged
+C.FireScript(W.closeBtn, "OnClick")
+check(W.IsShown() == false and trig().visible == false
+  and trig().dismissedZone == "Darnassus",
+  "W11: the × still dismisses, clears and latches (control, A2)")
+check(sameZoneEdge() == "none" and not W.IsShown(),
+  "W11: the same-zone rested edge stays latched after the ×")
+check(restedEdge("The Exodar") == "show" and W.IsShown() == true,
+  "W11: the next new-zone rested edge pops again after the × (A3)")
+
+-- D: a window opened by hand with /shop is visible to the trigger machine
+freshTownList({ zone = "Westfall" })
+check(W.IsShown() == false, "W11: nothing pops out in the field")
+TL.Slash("open")
+check(W.IsShown() == true and trig().visible == true,
+  "W11: a manual /shop open is mirrored into the trigger (audit R1, D1)")
+inCombat = true
+check(TL.HandleEvent("PLAYER_REGEN_DISABLED") == "hide" and W.IsShown() == false,
+  "W11: combat start hides the manually-opened window (audit R1, D1)")
+check(trig().dismissedZone == nil, "W11: combat's hide latches nothing")
+inCombat = false
+check(TL.HandleEvent("PLAYER_REGEN_ENABLED") == "show" and W.IsShown() == true,
+  "W11: combat end gives the manually-opened window back (out of a rested zone)")
+check(trig().visible == true, "W11: the restored window is mirrored into the trigger again")
+
+-- a /shop toggle-open is mirrored too, and its toggle-off is a latched user close
+TL.Slash("")
+check(W.IsShown() == false and trig().visible == false,
+  "W11: /shop toggle-off clears trigger.visible")
+check(trig().dismissedZone == "Westfall", "W11: the /shop toggle-off latches the zone")
+TL.Slash("")
+check(W.IsShown() == true and trig().visible == true,
+  "W11: a /shop toggle-open is mirrored into the trigger")
+
+-- F: a bare W.Close() takes the trigger's copy down with the frame
+freshTownList({ zone = "Silverpine" })
+check(restedEdge() == "show" and W.IsShown() == true and trig().visible == true,
+  "W11: the trigger popped the window (F setup)")
+W.Close()
+check(W.IsShown() == false and trig().visible == false,
+  "W11: a bare W.Close() clears trigger.visible (audit R1, F1)")
+check(restedEdge("Redridge") == "show" and W.IsShown() == true,
+  "W11: after a bare W.Close() a new-zone rested edge pops the window again")
+
+-- a dismissed window is not resurrected by a combat cycle (the flag clears on
+-- Dismiss; combat only gives back a window it hid)
+C.FireScript(W.closeBtn, "OnClick")
+check(W.IsShown() == false and trig().dismissedZone == "Redridge",
+  "W11: the × dismisses again (setup)")
+inCombat = true
+check(TL.HandleEvent("PLAYER_REGEN_DISABLED") == "none" and W.IsShown() == false,
+  "W11: combat opens nothing on its own")
+inCombat = false
+check(TL.HandleEvent("PLAYER_REGEN_ENABLED") == "none" and W.IsShown() == false,
+  "W11: a dismissed window is not resurrected when combat ends")
 
 -- ── W10: module registration pins ──────────────────────────────────────────
 local toc = readFile(root .. "/MightiePack/MightiePack.toc") or ""
