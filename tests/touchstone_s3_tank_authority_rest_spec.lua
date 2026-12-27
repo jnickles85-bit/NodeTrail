@@ -720,11 +720,12 @@ do
       ["threat-first"] = same(tok, clause) }
   end
 
-  -- Phase 1B re-pin: Paladin threat margins shifted by Hammer removal & Holy Strike normalization/rank curve.
+  -- t_0acffaae re-pin: Paladin threat margins moved again with the
+  -- target-avoidance channel (and Expertise priced); Phase 1B was 5.3%/5.4%/0.6%.
   -- row 1: survival positive, threat positive (BlockRating vs Str, leveling).
   row("row1 sPos+tPos (BlockRating vs Str, leveling)", BCR, STR6, "Shoulder", 48, "leveling", {
-    prot_defensive = all("UPGRADE", "survival +0.9% · damage/threat +5.3%"),
-    prot_offensive = all("UPGRADE", "survival +1.1% · damage/threat +5.3%"),
+    prot_defensive = all("UPGRADE", "survival +0.9% · damage/threat +5.5%"),
+    prot_offensive = all("UPGRADE", "survival +1.1% · damage/threat +5.5%"),
   })
   -- row 2: survival positive, threat neutral (Sta15 vs Sta5).
   row("row2 sPos+tNeu (Sta15 vs Sta5)", STA15, STA5, "Shoulder", 48, "dungeon", {
@@ -748,27 +749,27 @@ do
   -- row 4: threat-first promotion (BlockRating vs Str, dungeon).
   row("row4 threat-first promotion (BlockRating vs Str)", BCR, STR6, "Shoulder", 48, "dungeon", {
     prot_defensive = {
-      ["survival-first"] = same("NOT_UPGRADE", "about even (survival +0.3% · threat +5.4%)"),
-      ["balanced"] = same("NOT_UPGRADE", "about even (survival +0.3% · threat +5.4%)"),
-      ["threat-first"] = same("UPGRADE", "threat +5.4% · survival about even (+0.3%)"),
+      ["survival-first"] = same("NOT_UPGRADE", "about even (survival +0.3% · threat +5.8%)"),
+      ["balanced"] = same("NOT_UPGRADE", "about even (survival +0.3% · threat +5.8%)"),
+      ["threat-first"] = same("UPGRADE", "threat +5.8% · survival about even (+0.3%)"),
     },
     prot_offensive = {
-      ["survival-first"] = same("NOT_UPGRADE", "about even (survival +0.4% · threat +5.4%)"),
-      ["balanced"] = same("NOT_UPGRADE", "about even (survival +0.4% · threat +5.4%)"),
-      ["threat-first"] = same("UPGRADE", "threat +5.4% · survival about even (+0.4%)"),
+      ["survival-first"] = same("NOT_UPGRADE", "about even (survival +0.4% · threat +5.8%)"),
+      ["balanced"] = same("NOT_UPGRADE", "about even (survival +0.4% · threat +5.8%)"),
+      ["threat-first"] = same("UPGRADE", "threat +5.8% · survival about even (+0.4%)"),
     },
   })
   -- row 6: threat-first — survival loss, threat gain (Hit10 vs Agi8).
   row("row6 sNeg+tPos (Hit10 vs Agi8)", HIT10, AGI8, "Shoulder", 48, "dungeon", {
     prot_defensive = {
-      ["survival-first"] = same("NOT_UPGRADE", "net loss (survival -0.5% · threat +0.6%)"),
-      ["balanced"] = same("NOT_UPGRADE", "net loss (survival -0.5% · threat +0.6%)"),
-      ["threat-first"] = same("NOT_UPGRADE", "better on threat (+0.6%), costs survival (-0.5%)"),
+      ["survival-first"] = same("NOT_UPGRADE", "net loss (survival -0.5% · threat +0.7%)"),
+      ["balanced"] = same("NOT_UPGRADE", "net loss (survival -0.5% · threat +0.7%)"),
+      ["threat-first"] = same("NOT_UPGRADE", "better on threat (+0.7%), costs survival (-0.5%)"),
     },
     prot_offensive = {
-      ["survival-first"] = same("NOT_UPGRADE", "net loss (survival -0.6% · threat +0.6%)"),
-      ["balanced"] = same("NOT_UPGRADE", "net loss (survival -0.6% · threat +0.6%)"),
-      ["threat-first"] = same("NOT_UPGRADE", "better on threat (+0.6%), costs survival (-0.6%)"),
+      ["survival-first"] = same("NOT_UPGRADE", "net loss (survival -0.6% · threat +0.7%)"),
+      ["balanced"] = same("NOT_UPGRADE", "net loss (survival -0.6% · threat +0.7%)"),
+      ["threat-first"] = same("NOT_UPGRADE", "better on threat (+0.7%), costs survival (-0.6%)"),
     },
   })
   -- row 7: survival loss (sNeg) — Def8 vs Sta10.
@@ -799,32 +800,36 @@ end
 -- D. THE ehWeight SPREAD (AC4) — three keys x five anchors, four decimals
 -- ═══════════════════════════════════════════════════════════════════════════
 do
+  -- t_0acffaae re-pin: the paladin threat column moved with the
+  -- target-avoidance channel (Phase 1B values were -0.4754/0.0670,
+  -- -0.4656/0.0671, 0.1483/0.0288, -2.0224/0.1430, -0.3965/0.0268). The
+  -- survival column is untouched.
   local ANCHORS = {
     { label = "Mantle real, leveling",
       cand = KHAN, eq = PADS, slot = "Shoulder", lv = 48, ctx = "leveling",
       s = { prot = { -0.0126, 0.1808 }, prot_defensive = { -0.0409, 0.1626 },
             prot_offensive = { 0.0158, 0.1989 } },
-      t = { -0.4754, 0.0670 } },
+      t = { -0.4981, 0.0646 } },
     { label = "Mantle real, dungeon",
       cand = KHAN, eq = PADS, slot = "Shoulder", lv = 48, ctx = "dungeon",
       s = { prot = { 0.0422, 0.1482 }, prot_defensive = { 0.0034, 0.1333 },
             prot_offensive = { 0.0811, 0.1631 } },
-      t = { -0.4656, 0.0671 } },
+      t = { -0.5043, 0.0630 } },
     { label = "Cape pure-tank, dungeon",
       cand = PURE_CAPE, eq = PURE_CLOAK, slot = "Back", lv = 48, ctx = "dungeon",
       s = { prot = { -0.6990, 0.0733 }, prot_defensive = { -0.7234, 0.0730 },
             prot_offensive = { -0.6747, 0.0806 } },
-      t = { 0.1483, 0.0288 } },
+      t = { 0.1350, 0.0262 } },
     { label = "Sta15 vs SP20, dungeon",
       cand = STA15, eq = SP20, slot = "Shoulder", lv = 48, ctx = "dungeon",
       s = { prot = { 7.4176, 0.1560 }, prot_defensive = { 7.4489, 0.1404 },
             prot_offensive = { 7.3864, 0.1715 } },
-      t = { -2.0224, 0.1430 } },
+      t = { -2.0431, 0.1297 } },
     { label = "Ring L49, dungeon",
       cand = RING, eq = VANA, slot = "Finger", lv = 49, ctx = "dungeon",
       s = { prot = { -0.8750, 0.0356 }, prot_defensive = { -0.8810, 0.0321 },
             prot_offensive = { -0.8690, 0.0392 } },
-      t = { -0.3965, 0.0268 } },
+      t = { -0.4014, 0.0260 } },
   }
   local EPS = 0.0001
   for _, an in ipairs(ANCHORS) do
@@ -1894,8 +1899,8 @@ do
     check(wtok == "NOT_UPGRADE" and wclause == "about even (survival +0.0% · damage/threat +0.0%)",
       "K. collision prot_defensive WARRIOR Intellect pair: threat +0.0%, no tail (got " .. fmt(wtok, wclause) .. ")")
     check(type(pa) == "table" and type(wa) == "table"
-        and near(pa.threat.margin * 100, 0.0276, 0.0001) and wa.threat.margin == 0,
-      "K. collision prot_defensive: paladin threat margin 0.0276%, warrior 0.0000% (got "
+        and near(pa.threat.margin * 100, 0.029135, 0.0001) and wa.threat.margin == 0,
+      "K. collision prot_defensive: paladin threat margin 0.0291%, warrior 0.0000% (got "
         .. string.format("%.6f / %.6f", (pa and pa.threat.margin or -1) * 100, (wa and wa.threat.margin or -1) * 100) .. ")")
   end
   -- Cross-class key leak: PALADIN and WARRIOR never own the bear keys, and the

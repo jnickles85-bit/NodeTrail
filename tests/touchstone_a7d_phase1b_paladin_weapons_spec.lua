@@ -288,7 +288,11 @@ do
     spPal49, totRune49, THREAT_WEP_MODE
   )
   check(type(jRune) == "table", "1b. L49 Rune Sword T.judge succeeds: " .. tostring(jRuneWhy))
-  local hitFactor49 = (100 - (6 - 3)) / 100 -- dungeon melee cap 6% - 3% hit = 0.97
+  -- t_0acffaae: the melee-tagged terms now roll the target-avoidance channel
+  -- (the shared declared T.WARRIOR_CONTEXTS row: dungeon dodge 5.5 / parry 11,
+  -- a declared placeholder), so the melee hit factor is miss (6-3) + dodge +
+  -- parry = 19.5% off, not miss-only 3% off.
+  local hitFactor49 = (100 - (6 - 3) - 5.5 - 11) / 100 -- 0.805
   local critFactor49 = 1 + (10 / 100) * (2.0 - 1.0)
   local rf49 = 1.80
   local ic49 = 1 + 0.05 * 5

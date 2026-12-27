@@ -371,10 +371,11 @@ do
     "B. Tank band is about 0.036% (got " .. string.format("%.4f", s.band * 100) .. ")")
   check(s.state == "SIDEGRADE", "B. Tank.judge's own state is SIDEGRADE (1% floor) (got " .. tostring(s.state) .. ")")
   local t = TH.judge(cand, eq, spec, T49)
-  -- Phase 1B re-pin (Hammer removal + Holy Strike normalization): margin -0.397%, band 0.027%.
-  check(type(t) == "table" and near(t.margin * 100, -0.397, 0.001) and near(t.band * 100, 0.027, 0.001)
+  -- t_0acffaae re-pin (paladin target-avoidance channel): margin -0.401%,
+  -- band 0.026% (was -0.397% / 0.027% after Phase 1B).
+  check(type(t) == "table" and near(t.margin * 100, -0.401, 0.001) and near(t.band * 100, 0.026, 0.001)
       and t.state == "neg",
-    "B. Threat.judge: margin about -0.397%, band 0.027%, state neg (got "
+    "B. Threat.judge: margin about -0.401%, band 0.026%, state neg (got "
       .. string.format("%.3f / %.3f / %s", t.margin * 100, t.band * 100, tostring(t.state)) .. ")")
 
   local tok, clause, d = TA.decide(cand, eq, spec, T49, "Finger")
@@ -536,12 +537,13 @@ do
     "Not an upgrade — about even (survival +0.3% · threat +2.0%)", "Not an upgrade")
   evalRow("P2 threat-first promo", SP20, STR1, "threat-first", "UPGRADE",
     "Upgrade — threat +2.0% · survival about even (+0.3%)", "Upgrade")
-  -- BlockChance pair: sNeu +0.3%, tPos +5.7%.
+  -- BlockChance pair: sNeu +0.3%, tPos +6.1% (t_0acffaae re-pin: the
+  -- paladin target-avoidance channel lowers the melee denominator; was +5.7%).
   local BCR = { "Test Shoulder E", "Plate", "400 Armor", "+25 Block Rating" }
   evalRow("BlockChance balanced", BCR, STR1, "balanced", "NOT_UPGRADE",
-    "Not an upgrade — about even (survival +0.3% · threat +5.7%)", "Not an upgrade")
+    "Not an upgrade — about even (survival +0.3% · threat +6.1%)", "Not an upgrade")
   evalRow("BlockChance threat-first", BCR, STR1, "threat-first", "UPGRADE",
-    "Upgrade — threat +5.7% · survival about even (+0.3%)", "Upgrade")
+    "Upgrade — threat +6.1% · survival about even (+0.3%)", "Upgrade")
   -- Pure survival gain with the threat axis neutral, and a pure survival loss.
   evalRow("Stamina gain, threat neutral", STA15, STA5, "balanced", "UPGRADE",
     "Upgrade — survival +5.2% · threat +0.0% (about even)", "Upgrade")
@@ -700,11 +702,13 @@ do
     "UPGRADE", "survival +2.6% · threat +0.0% (about even)")
   answered("Hit", { "T", "Plate", "400 Armor", "+10 Hit Rating" }, { "E", "Plate", "400 Armor" },
     specFor("dungeon", 48), "Shoulder", T48,
-    "NOT_UPGRADE", "about even (survival +0.0% · threat +0.8%)")
+    -- t_0acffaae re-pin: Hit threat +0.9% (was +0.8% pre-avoidance-channel).
+    "NOT_UPGRADE", "about even (survival +0.0% · threat +0.9%)")
   answered("Crit", { "T", "Plate", "400 Armor",
       "Equip: Improves your chance to get a critical strike by 1%." }, { "E", "Plate", "400 Armor" },
     specFor("dungeon", 48), "Shoulder", T48,
-    "NOT_UPGRADE", "about even (survival +0.0% · threat +0.8%)")
+    -- t_0acffaae re-pin: Crit threat +0.7% (was +0.8%).
+    "NOT_UPGRADE", "about even (survival +0.0% · threat +0.7%)")
 
   -- The Threat-refused words still fall back: ladder + the A3 sentence, now on
   -- the THREAT axis with the ignored word on the fallback record (S5: the

@@ -55,7 +55,10 @@
 -- THE WORD CLASSES (design §3, updated Dec 19):
 --   PRICED   SpellPower, HolyPower, SpellDamage,
 --            Intellect, Crit, Hit, Strength, AttackPower, Agility,
---            BlockChance, Defense (0.04% block chance per point only).
+--            BlockChance, Defense (0.04% block chance per point only),
+--            Expertise (the percent word: off the target's dodge AND parry on
+--            the melee-tagged terms — card t_0acffaae, parity with the
+--            warrior/bear kits).
 --   ZERO     Healing (retired from damage/SP fold Dec 18-19; ZERO not REFUSED
 --            so combined "+damage and healing" items stay priced on SpellDamage),
 --            Stamina, Armor, BonusArmor, Block (block value), Dodge, Parry,
@@ -66,7 +69,8 @@
 --            A declared zero means "no threat effect" — the pair does NOT
 --            fall back on this axis.
 --   REFUSED  WeaponDps, WeaponSpeed, WeaponSkill (A7(d) owns weapons),
---            Expertise, ExpertiseRating, Haste, SpellPenetration (no weight
+--            ExpertiseRating (no sourced rating->percent conversion),
+--            Haste, SpellPenetration (no weight
 --            key), Spirit and MP5 below 20-24 (mana sub-model unmeasured, §7.8),
 --            and any word the parser knows but this model does not classify.
 --            A refused word makes the pair fall back (fail-closed).
@@ -122,8 +126,23 @@
 --        each landed melee swing that triggers the Seal's Holy damage builds
 --        the shield. Not a threat term in this model (the amount banked per
 --        swing is tagged declared); the survival model does not price it yet.
---   §7.11 Expertise/Haste still refused (no keys); §7.12 the perturbation list
---        above is the declared band sheet.
+--   §7.11 Haste still refused (no key); Expertise is PRICED from card
+--        t_0acffaae (Dec 27 2026) — threat axis only, wide band: the target
+--        avoidance table is the warrior/bear kits' declared one
+--        (T.WARRIOR_CONTEXTS, ONE definition: leveling 5/5, dungeon 5.5/11
+--        placeholder-unverified, raid 6.5/14 verified), the melee-tagged terms
+--        (white, Seal of Fury, Holy Strike both parts, Reckoning) see target
+--        dodge AND parry, the dodge-only reading is the band leg
+--        `expOnParry = false`, every point past the 6.5 pp soft cap counts
+--        half (dossier conflict C-17: one source prints 6%; 6.5 is used), and
+--        both channels clamp at the target bases. ExpertiseRating stays
+--        refused everywhere (no conversion invented). Parry haste (fewer boss
+--        parries -> fewer hasted swings) is real on this client, tiny, and
+--        NOT modelled: disclosed, no weight term. The survival axis never
+--        sees Expertise (Tank.lua UNMEASURED_ORDER), so the posture veto
+--        cannot be outvoted by it, and the authority's threat tail
+--        auto-corrects via TankAuthority.dropThreatPriced. §7.12 the
+--        perturbation list above is the declared band sheet.
 --
 -- The per-bracket reference character (design §4.2) is the owner's live L47
 -- read scaled by level/47: Int 130, Spirit 95, Healing 200, SpellPower 159,
@@ -310,6 +329,12 @@ T.CRIT_MULT = 2.0          -- declared, §4.3; perturbed +-0.2
 T.RF_MULT = 1.80           -- Righteous Fury, Dec 7 hotfix [C4]; +80%
 T.HS_CHARGES = 4           -- Holy Shield charges per 10 s
 T.HS_DURATION = 10
+-- Expertise soft cap, percentage points removed from target dodge/parry.
+-- Dossier conflict C-17: one source prints 6%, the other three (and the
+-- Verdict cap window, capPercent = 6.5) print 6.5 — 6.5 is used here. Every
+-- point past it counts half (the Wowhead rule "any value gained past 6% is
+-- cut in half"); the hard cap is the target's own base (dodge/parry clamp at 0).
+T.EXPERTISE_SOFT_CAP = 6.5
 -- Owner-measured Dec 19, 2026: normalized 1H speed 2.4 predicts 41-49 vs
 -- observed 43-50 on 1.60 Rune Sword (actual-speed 30-39 refuted).
 T.PALADIN_1H_NORM_SPEED = 2.4
@@ -362,6 +387,7 @@ T.PERTURB = {
   critMult        = 0.20, -- critMult +-0.2
   uptime          = 0.25, -- every rotation rate +-25%
   incoming        = 0.25, -- incomingSwingsPerSec +-25%
+  avoid           = 0.25, -- target avoidance table +-25% (Expertise channel)
   intCrit         = 0.30, -- sub-60 Int->crit level scaling +-30%
   intCritMeasured = 0.02, -- +/-2% residual measurement floor when intCritSlope is TruthLayer-calibrated
   agiCritMeasured = 0.02, -- +/-2% residual measurement floor when agiCritSlope is TruthLayer-calibrated
@@ -2576,10 +2602,12 @@ local PRICED_WORDS = {
   SpellPower = true, HolyPower = true, SpellDamage = true,
   Intellect = true, Crit = true, Hit = true, Strength = true,
   AttackPower = true, Agility = true, BlockChance = true, Defense = true,
+  Expertise = true,
 }
 local PRICED_ORDER = {
   "SpellPower", "SpellDamage", "HolyPower", "Intellect", "Crit",
   "Hit", "Strength", "AttackPower", "Agility", "BlockChance", "Defense",
+  "Expertise",
 }
 
 local DECLARED_ZERO_WORDS = {
@@ -2614,12 +2642,12 @@ local ZERO_ORDER = {
 
 local REFUSED_WORDS = {
   WeaponDps = true, WeaponSpeed = true, WeaponSkill = true,
-  Expertise = true, ExpertiseRating = true, Haste = true,
+  ExpertiseRating = true, Haste = true,
   SpellPenetration = true,
 }
 local REFUSED_ORDER = {
   "WeaponDps", "WeaponSpeed", "WeaponSkill",
-  "Expertise", "ExpertiseRating", "Haste", "SpellPenetration",
+  "ExpertiseRating", "Haste", "SpellPenetration",
 }
 
 local function classifyWord(word, top, mode)
@@ -2675,13 +2703,16 @@ local function buildDelta(cand, eq, mode)
     dAP = delta(cand, eq, "AttackPower") + 2 * dStr,
     dBlockChanceRating = delta(cand, eq, "BlockChance"),
     dDefense = delta(cand, eq, "Defense"),
+    -- Expertise is the parser's percentage-point word (Verdict.lua:2204-2216);
+    -- ExpertiseRating is refused and never converted (card t_0acffaae).
+    dExp = delta(cand, eq, "Expertise"),
     dWDN = (mode == nil or mw) and delta(cand, eq, "WeaponDps") or 0,
     dWeaponSpeed = mw and delta(cand, eq, "WeaponSpeed") or 0,
   }
 end
 local ZERO_DELTA = {
   dSP_eff = 0, dInt = 0, dAgi = 0, dCritRating = 0, dHitRating = 0,
-  dAP = 0, dBlockChanceRating = 0, dDefense = 0, dWDN = 0, dWeaponSpeed = 0,
+  dAP = 0, dBlockChanceRating = 0, dDefense = 0, dExp = 0, dWDN = 0, dWeaponSpeed = 0,
 }
 
 local function checkPair(cand, eq, top, mode)
@@ -2729,7 +2760,7 @@ local function resolveThreatTotals(spec, totals, sheet)
     for _, k in ipairs({ "spellPower", "holyPower", "spellDamage", "bonusHealing",
       "intellect", "strength", "agility", "crit", "meleeCrit", "hit",
       "attackPower", "blockChance", "weaponDps", "weaponSpeed", "manaPool",
-      "intCritSlope" }) do
+      "intCritSlope", "expertise" }) do
       if safeIsSecret(ts[k]) then
         return nil, "totals are secret: the client would not hand them over", "secret_totals"
       end
@@ -2752,6 +2783,9 @@ local function resolveThreatTotals(spec, totals, sheet)
       weaponSpeed = num(ts.weaponSpeed) and ts.weaponSpeed or nil,
       manaPool = num(ts.manaPool) and ts.manaPool or 0,
       intCritSlope = (num(ts.intCritSlope) and ts.intCritSlope > 0) and ts.intCritSlope or nil,
+      -- Expertise baseline (percentage points); the reference character has
+      -- none unless totals say so (card t_0acffaae).
+      expertise = num(ts.expertise) and ts.expertise or nil,
     }
   else
     local stats = type(totals.stats) == "table" and totals.stats or {}
@@ -2841,6 +2875,7 @@ local function resolveThreatTotals(spec, totals, sheet)
       weaponDps = nil,
       weaponSpeed = nil,
       manaPool = num(totals.pool) and totals.pool or 0,
+      expertise = num(totals.expertise) and totals.expertise or nil,
     }
     local live = T.ReadTotals(spec)
     if type(live) == "table" then
@@ -2848,6 +2883,7 @@ local function resolveThreatTotals(spec, totals, sheet)
       snap.weaponSpeed = live.weaponSpeed
       snap.attackPower = snap.attackPower or live.attackPower
       snap.meleeCrit = snap.meleeCrit or live.crit
+      snap.expertise = snap.expertise or live.expertise
     end
   end
 
@@ -2869,7 +2905,8 @@ local function resolveThreatTotals(spec, totals, sheet)
   -- in arithmetic — and must never be cached).
   for _, k in ipairs({ "spellPower", "holyPower", "spellDamage", "bonusHealing",
     "intellect", "strength", "agility", "crit", "meleeCrit", "hit", "attackPower",
-    "blockChance", "weaponDps", "weaponSpeed", "manaPool", "intCritSlope", "agiCritSlope" }) do
+    "blockChance", "weaponDps", "weaponSpeed", "manaPool", "intCritSlope",
+    "agiCritSlope", "expertise" }) do
     if safeIsSecret(snap[k]) then
       return nil, "totals are secret: the client would not hand them over", "secret_totals"
     end
@@ -2889,6 +2926,7 @@ local function resolveThreatTotals(spec, totals, sheet)
   if snap.weaponDps == nil then snap.weaponDps = ref.weaponDps end
   if snap.weaponSpeed == nil then snap.weaponSpeed = ref.weaponSpeed end
   if snap.attackPower == nil then snap.attackPower = 2 * snap.strength end
+  if snap.expertise == nil or not num(snap.expertise) then snap.expertise = 0 end
   return snap, nil, nil
 end
 
@@ -2942,6 +2980,33 @@ local function computeThreat(snap, sheet, ctx, d, p)
 
   local spellCap = ctx.hitCaps.spell
   if ctx.key == "dungeon" and p.spellDungeonCap then spellCap = p.spellDungeonCap end
+
+  -- Expertise (the percent word, card t_0acffaae) and the target-avoidance
+  -- channel. The target dodge/parry table is the warrior/bear kits' declared
+  -- one (T.WARRIOR_CONTEXTS — ONE definition per context; leveling 5/5,
+  -- dungeon 5.5/11 declared placeholder pending a threat-meter sitting,
+  -- raid 6.5/14 verified against three dated Wowhead class pages). The
+  -- paladin's melee hit roll was miss-only before this channel.
+  -- dExp / expertise are in PERCENTAGE POINTS and come off target dodge AND
+  -- parry on the melee-tagged terms; the dodge-only reading is the band
+  -- perturbation expOnParry = false. Past the soft cap (T.EXPERTISE_SOFT_CAP
+  -- = 6.5 pp, dossier C-17) every point counts half; both channels clamp at
+  -- the target bases (never below 0). No weight term is added for parry haste
+  -- (fewer boss parries -> fewer hasted swings): real on this client, tiny,
+  -- unmodelled — disclosed, not weighted.
+  local exp = (snap.expertise or 0) + (d.dExp or 0)
+  if exp < 0 then exp = 0 end
+  local expEff = exp
+  local softCap = T.EXPERTISE_SOFT_CAP
+  if expEff > softCap then expEff = softCap + (expEff - softCap) * 0.5 end
+  local avoidCtx = T.WARRIOR_CONTEXTS[ctx.key]
+  local avoidScale = (p.avoidOff == true) and 0 or (p.avoidScale or 1)
+  local dodgePct = (avoidCtx and avoidCtx.dodge or 0) * avoidScale - expEff
+  if dodgePct < 0 then dodgePct = 0 end
+  local parryPct = (avoidCtx and avoidCtx.parry or 0) * avoidScale
+    - ((p.expOnParry == false) and 0 or expEff)
+  if parryPct < 0 then parryPct = 0 end
+  local meleeAvoid = dodgePct + parryPct
 
   local spEff = (snap.spellPower or 0) + (snap.holyPower or 0)
     + (snap.spellDamage or 0)
@@ -3005,7 +3070,13 @@ local function computeThreat(snap, sheet, ctx, d, p)
       if hitType == "spell" then cap = spellCap end
       local miss = cap - hitPct
       if miss < 0 then miss = 0 elseif miss > 100 then miss = 100 end
-      hitFactor = (100 - miss) / 100
+      -- A melee attack rolls the melee table: miss + target dodge + target
+      -- parry (the Expertise channel above). Ranged / spell terms keep the
+      -- miss-only roll.
+      local avoidPct = 0
+      if hitType == "melee" then avoidPct = meleeAvoid end
+      hitFactor = (100 - miss - avoidPct) / 100
+      if hitFactor < 0 then hitFactor = 0 end
     end
 
     local critFactor = 1.0
@@ -3115,6 +3186,31 @@ local function buildPerturbations(sheet, ctx, snap)
   if ctx.key == "dungeon" then
     add("dungeon spell-hit cap 6%", { spellDungeonCap = 6 })
   end
+  -- Expertise / target-avoidance legs (card t_0acffaae, mirroring the
+  -- warrior/bear band): the shared declared target dodge/parry table +-25%,
+  -- the dodge-only reading (Exp. on dodge, not parry), and the melee-tagged
+  -- share of the rotation +-25% (which of the paladin's terms actually ride
+  -- the melee attack table). The table itself is T.WARRIOR_CONTEXTS — ONE
+  -- definition; dungeon parry 11 is a declared placeholder (unverified).
+  add("target avoidance +25%", { avoidScale = 1 + P.avoid })
+  add("target avoidance -25%", { avoidScale = 1 - P.avoid })
+  -- The paladin kit had NO target avoidance before this card: the whole
+  -- channel is a declared addition (and the dungeon 5.5/11 row is a declared
+  -- placeholder, a fourth-domain sim prints 6/6). Carrying the pre-card
+  -- miss-only hit roll as the low end of the band keeps a lone 1% Expertise
+  -- line (about +1.2% of reference TPS at 45-49 dungeon) from clearing the
+  -- gain gate on its own.
+  add("target avoidance off (pre-t_0acffaae miss-only hit roll)", { avoidOff = true })
+  add("expertise reduces dodge only", { expOnParry = false })
+  local meleeUp, meleeDown = {}, {}
+  for _, a in ipairs(sheet.abilities) do
+    if a.hitType == "melee" then
+      meleeUp[a.id] = 1 + P.uptime
+      meleeDown[a.id] = 1 - P.uptime
+    end
+  end
+  add("melee-tagged rotation share +25%", { rateScale = meleeUp })
+  add("melee-tagged rotation share -25%", { rateScale = meleeDown })
   return out
 end
 
