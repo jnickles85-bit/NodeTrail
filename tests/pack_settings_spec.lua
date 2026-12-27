@@ -128,6 +128,8 @@ check(type(boxes) == "table", "optionsBoxes exists")
 check(boxes.Touchstone ~= nil, "the Touchstone module row exists")
 check(boxes.Forager ~= nil, "the Forager module row exists (the pack's second module)")
 check(boxes.OnTheGrind ~= nil, "the On the Grind module row exists (the pack's third module)")
+check(boxes.TownList ~= nil, "the Town List module row exists (driven by pkg.moduleOrder)")
+check(boxes.TownListAuto ~= nil, "the Town List 'Auto-open in rested zones' toggle exists")
 for _, dead in ipairs({ "NodeTrail", "Skinning", "AutoRefresh", "SkinRoute", "Recipes" }) do
   check(boxes[dead] == nil, "there is no " .. dead .. " widget in the panel")
 end
@@ -185,7 +187,8 @@ local pitch = T.size.rowPitch
 -- card is driven by pkg.moduleOrder, so a new module legitimately adds a row.
 local rows = #pkg.moduleOrder
 check(rows >= 2, "the module list is populated (" .. tostring(rows) .. ")")
-local subRows = (boxes.GearFor and boxes.GearFor:IsShown()) and 1 or 0
+local subRows = ((boxes.GearFor and boxes.GearFor:IsShown()) and 1 or 0)
+  + ((boxes.TownListAuto and boxes.TownListAuto:IsShown()) and 1 or 0)
 local expected = pad + pitch + (rows + subRows) * pitch + pad
 check(math.abs(cardRect.height - expected) < 0.5,
   ("the card is exactly as tall as its rows need (%.0f, expected %.0f)")

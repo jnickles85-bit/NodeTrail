@@ -280,3 +280,21 @@ pkg.RegisterModule("Whispers", {
     return false
   end,
 })
+
+-- TownList: the rested-zone shopping list (design brief settled Dec 27, 2026).
+-- Logic in Modules/TownList/ (TownList_Parse / TownList_Engine from Card 1, the
+-- Adapter, the Core runtime, the Window); its floating window is its own frame
+-- (not a pack-window tab), opened with /shop or /mp shop. On by default —
+-- plug-and-play: a fresh install sees the list when it walks into an inn with
+-- something to buy. Enable is the single init point, as with Touchstone.
+pkg.RegisterModule("TownList", {
+  title = "Town List",
+  notes = "A shopping list that pops when you enter a rested zone (an inn) and there is something actionable: one-off buys, restock targets, and notes. Silent when nothing is actionable. On by default.",
+  Enable = function()
+    local tl = pkg.TownList
+    if type(tl) == "table" and type(tl.Enable) == "function" then
+      return tl.Enable()
+    end
+    return false
+  end,
+})

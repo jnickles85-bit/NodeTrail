@@ -49,9 +49,9 @@ local function loadFile(path)
   check(ok, "load " .. path .. ": " .. tostring(e))
 end
 
--- Forager / OnTheGrind / Whispers are pinned off here: this spec's panel-wide
--- "on" checks are scoped to the Touchstone row, and all three default ON now.
-MightiePackDB = { modules = { Touchstone = true, Forager = false, OnTheGrind = false, Whispers = false }, seen = { firstRun = true }, bugCount = 0 }
+-- Forager / OnTheGrind / Whispers / TownList are pinned off here: this spec's panel-wide
+-- "on" checks are scoped to the Touchstone row, and all four default ON now.
+MightiePackDB = { modules = { Touchstone = true, Forager = false, OnTheGrind = false, Whispers = false, TownList = false }, seen = { firstRun = true }, bugCount = 0 }
 
 loadFile("Core.lua")
 loadFile("Modules.lua")
