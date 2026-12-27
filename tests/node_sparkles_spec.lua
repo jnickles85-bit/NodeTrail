@@ -203,6 +203,69 @@ check(type(_G.MightiePackDB.nodeSparkles) == "table", "corrupt store reset to a 
 check(type(_G.MightiePackDB._corrupt) == "table" and _G.MightiePackDB._corrupt.nodeSparkles == "junk",
   "corrupt value kept under _corrupt")
 
+-- Can-harvest filter (owner ruling, Dec 26, 2026): sparkles only on
+-- nodes this character can pick. Requirements ride Forager's floor
+-- data; the profession read is Forager's.
+check(NS.RequirementFor("herb", "Peacebloom") == 1, "Peacebloom asks Herbalism 1")
+check(NS.RequirementFor("herb", "Earthroot") == 15, "Earthroot asks Herbalism 15")
+check(NS.RequirementFor("ore", "Copper Vein") == 1, "Copper Vein asks Mining 1")
+check(NS.RequirementFor("ore", "Tin Vein") == 65, "Tin Vein asks Mining 65")
+check(NS.RequirementFor("ore", "Rich Thorium Vein") == 245, "Rich Thorium asks Mining 245")
+check(NS.RequirementFor("ore", "Ooze Covered Rich Thorium Vein") == 245,
+  "prefixed Thorium reads as Thorium")
+check(NS.RequirementFor("ore", "Dark Iron Deposit") == 230, "Dark Iron asks Mining 230")
+check(NS.RequirementFor("ore", "Incendicite Mineral Vein") == 65, "Incendicite asks Mining 65")
+check(NS.RequirementFor("ore", "Lesser Bloodstone Deposit") == 75, "Lesser Bloodstone asks Mining 75")
+check(NS.RequirementFor("ore", "Fel Iron Vein") == nil, "an unlisted node has no known requirement")
+
+-- No profession read in this environment (Forager's logic is not
+-- loaded, and neither profession API exists): fail open.
+target = { guid = "GameObject-0-1-2-3-1617-000", name = "Earthroot" }
+check(NS.Refresh() == "herb", "unreadable professions -> fail open, Earthroot sparkles")
+
+-- Make a read possible: the modern API surface exists (readability),
+-- and Forager's cached read answers the scenario's table.
+_G.GetProfessions = function() return 1, 2 end
+_G.GetProfessionInfo = function() return nil end
+local profsStub = { Herbalism = 1 }
+pkg.Forager = {
+  GATHER_PROF = { herb = "Herbalism", ore = "Mining", leather = "Skinning" },
+  Professions = function() return profsStub end,
+  RefreshProfessions = function() return profsStub end,
+}
+
+-- Has the profession, rank meets the requirement.
+target = { guid = "GameObject-0-1-2-3-1617-000", name = "Peacebloom" }
+check(NS.Refresh() == "herb", "Herbalism 1 can pick Peacebloom (asks 1)")
+-- Rank below the requirement.
+target = { guid = "GameObject-0-1-2-3-1618-000", name = "Earthroot" }
+check(NS.Refresh() == "cant", "Herbalism 1 cannot pick Earthroot (asks 15)")
+check(NS._frame.shown == false, "frame hidden for a node the character cannot pick")
+-- No gathering profession at all for the kind.
+profsStub = { Mining = 300 }
+target = { guid = "GameObject-0-1-2-3-1617-000", name = "Peacebloom" }
+check(NS.Refresh() == "cant", "a miner without Herbalism gets no herb sparkles")
+-- Ore: rank exactly at, below, and above the requirement.
+target = { guid = "GameObject-0-1-2-3-1732-000", name = "Tin Vein" }
+profsStub = { Mining = 65 }
+check(NS.Refresh() == "ore", "Mining 65 can mine Tin (asks 65)")
+profsStub = { Mining = 64 }
+check(NS.Refresh() == "cant", "Mining 64 cannot mine Tin (asks 65)")
+target = { guid = "GameObject-0-1-2-3-1733-000", name = "Iron Deposit" }
+check(NS.Refresh() == "cant", "Mining 64 cannot mine Iron (asks 125)")
+target = { guid = "GameObject-0-1-2-3-1731-000", name = "Copper Vein" }
+check(NS.Refresh() == "ore", "Mining 64 can mine Copper (asks 1)")
+-- Unknown requirement fails open even with a readable read.
+target = { guid = "GameObject-0-1-2-3-1734-000", name = "Fel Iron Vein" }
+profsStub = {}
+check(NS.Refresh() == "ore", "unknown requirement -> sparkles (fail open)")
+-- A read that errors is unreadable: fail open.
+pkg.Forager.Professions = function() error("boom") end
+target = { guid = "GameObject-0-1-2-3-1618-000", name = "Earthroot" }
+check(NS.Refresh() == "herb", "an erroring profession read -> fail open")
+pkg.Forager = nil
+check(NS.CanHarvest("herb", "Earthroot") == true, "no Forager read -> fail open")
+
 -- TOC load order: after Forager's data, before the window.
 local toc = {}
 for line in io.lines("MightiePack/MightiePack.toc") do toc[#toc + 1] = line end

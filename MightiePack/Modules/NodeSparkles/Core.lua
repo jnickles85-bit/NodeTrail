@@ -10,6 +10,11 @@
 --     range (asked for at 15 yards; the client clamps it to what it allows);
 --   * herbs and ore only — the soft target must be a GameObject whose name is
 --     a known herb, or a mining node (… Vein / … Deposit);
+--   * and only nodes this character can actually harvest (owner ruling,
+--     Dec 26, 2026): the gathering profession must be known and its rank
+--     must meet the node's requirement. Anything unknown — a node's
+--     requirement, or the character's professions themselves — fails
+--     OPEN, so new content never goes dark by accident;
 --   * nothing in the world is revealed that the client was not already
 --     offering to the Interact key.
 --
@@ -74,11 +79,27 @@ NS.HERB_FALLBACK = {
   "Mountain Silversage", "Plaguebloom", "Icecap", "Black Lotus",
 }
 
+-- The gathering profession each kind asks for — the same mapping as
+-- Forager's FG.GATHER_PROF (herb/ore are the kinds this module draws).
+NS.PROF_FOR_KIND = { herb = "Herbalism", ore = "Mining" }
+
+-- Ore nodes Forager's floor carries no material row for, keyed by the
+-- node's core name (see oreCore), with their Classic requirements:
+-- Dark Iron Deposit asks 230, Incendicite Mineral Vein 65, Lesser
+-- Bloodstone Deposit 75. Anything not listed here or in Forager's data
+-- is an unknown requirement and fails open.
+NS.ORE_REQ_EXTRA = {
+  ["Dark Iron"] = 230,
+  ["Incendicite"] = 65,
+  ["Lesser Bloodstone"] = 75,
+}
+
 NS._enabled = false
 NS._frame = nil
 NS._eventFrame = nil
 NS._kind = nil
 NS._herbSet = nil
+NS._reqMaps = nil
 
 -- ── helpers ──────────────────────────────────────────────────────────────
 
@@ -221,8 +242,122 @@ function NS.KindForName(name)
   return nil
 end
 
+-- ── can this character harvest it? ───────────────────────────────────────
+
+-- A vein's core name: "Ooze Covered Rich Thorium Vein" -> "Thorium",
+-- "Incendicite Mineral Vein" -> "Incendicite", "Dark Iron Deposit" ->
+-- "Dark Iron". Forager's ore materials are keyed by item ("Thorium
+-- Ore"); the core is the shared stem.
+local function oreCore(name)
+  local core = name:gsub(" Vein$", ""):gsub(" Deposit$", "")
+  local prev
+  repeat
+    prev = core
+    core = core:gsub("^Rich ", ""):gsub("^Small ", ""):gsub("^Ooze Covered ", "")
+  until core == prev
+  core = core:gsub(" Mineral$", "")
+  return core
+end
+
+-- Requirement maps from Forager's floor data, which carries the
+-- gathering skill per material (`skill` in Modules/Forager/Data.lua):
+-- herbs keyed by node name (a herb node's name IS the herb), ore keyed
+-- by core name. Built once; the data is static for the session.
+local function requirementMaps()
+  if NS._reqMaps then return NS._reqMaps end
+  local herb, ore = {}, {}
+  local D = pkg.ForagerData
+  if type(D) == "table" and type(D.Materials) == "table" then
+    for _, m in ipairs(D.Materials) do
+      if type(m) == "table" and type(m.name) == "string"
+        and type(m.skill) == "number" then
+        if m.kind == "herb" then
+          herb[m.name] = m.skill
+        elseif m.kind == "ore" then
+          ore[(m.name:gsub(" Ore$", ""))] = m.skill
+        end
+      end
+    end
+  end
+  for core, req in pairs(NS.ORE_REQ_EXTRA) do
+    if ore[core] == nil then ore[core] = req end
+  end
+  NS._reqMaps = { herb = herb, ore = ore }
+  return NS._reqMaps
+end
+
+--- The gathering skill a node asks for, or nil when unknown.
+function NS.RequirementFor(kind, name)
+  if type(name) ~= "string" then return nil end
+  local maps = requirementMaps()
+  if kind == "herb" then return maps.herb[name] end
+  if kind == "ore" then return maps.ore[oreCore(name)] end
+  return nil
+end
+
+-- A profession read is only possible when one of the two API surfaces
+-- Forager's read is built on exists (the modern GetProfessions pair, or
+-- the legacy skill-line pair it falls back to). With neither, there is
+-- no read to trust — the caller fails open.
+local function professionsReadable()
+  if type(rawget(_G, "GetProfessions")) == "function"
+    and type(rawget(_G, "GetProfessionInfo")) == "function" then
+    return true
+  end
+  if type(rawget(_G, "GetNumSkillLines")) == "function"
+    and type(rawget(_G, "GetSkillLineInfo")) == "function" then
+    return true
+  end
+  return false
+end
+
+--- The character's professions { [name] = rank } through Forager's read
+--- — the pack's one profession surface (FG.Professions, cached there
+--- and refreshed on SKILL_LINES_CHANGED). Returns nil when no read is
+--- possible at all; the caller fails open on nil.
+function NS.PlayerProfessions()
+  local FG = pkg.Forager
+  if type(FG) ~= "table" or type(FG.Professions) ~= "function" then
+    return nil
+  end
+  if not professionsReadable() then return nil end
+  local ok, profs = pcall(FG.Professions)
+  if not ok or type(profs) ~= "table" then return nil end
+  return profs
+end
+
+--- Ask Forager to re-read the character's professions (its cache is
+--- the one truth; this module keeps no second copy).
+function NS.RefreshProfessions()
+  local FG = pkg.Forager
+  if type(FG) == "table" and type(FG.RefreshProfessions) == "function" then
+    pcall(FG.RefreshProfessions)
+  end
+end
+
+--- Owner ruling (Dec 26, 2026): sparkles only on nodes this character
+--- can harvest. Known-unharvestable hides — no gathering profession, or
+--- a rank below the node's requirement. Anything unknown fails OPEN:
+--- an unlisted node's requirement, an unreadable profession read, a
+--- rank the client will not show. New content never goes dark.
+function NS.CanHarvest(kind, name)
+  local req = NS.RequirementFor(kind, name)
+  if req == nil then return true end
+  local profName = NS.PROF_FOR_KIND[kind]
+  if profName == nil then return true end
+  local profs = NS.PlayerProfessions()
+  if profs == nil then return true end
+  local rank = profs[profName]
+  if rank == nil then return false end -- read worked; profession absent
+  if isSecret(rank) then return true end
+  rank = tonumber(rank)
+  if rank == nil then return true end
+  return rank >= req
+end
+
 --- The kind of the current soft interact target, or nil. NPCs, players and
---- corpses are not nodes: only a GameObject GUID passes.
+--- corpses are not nodes: only a GameObject GUID passes. Second return
+--- is the node's name (nil when there is no kind).
 function NS.CurrentKind()
   local okE, exists = safeCall("UnitExists", NS.UNIT)
   if not okE or isSecret(exists) or not exists then return nil end
@@ -231,7 +366,9 @@ function NS.CurrentKind()
   if guid:sub(1, 10) ~= "GameObject" then return nil end
   local okN, name = safeCall("UnitName", NS.UNIT)
   if not okN then return nil end
-  return NS.KindForName(name)
+  local kind = NS.KindForName(name)
+  if not kind then return nil end
+  return kind, name
 end
 
 local function inInstance()
@@ -310,7 +447,8 @@ end
 
 --- Re-read the soft target and show or hide the sparkles. Returns what it
 --- did, for the spec: "off", "combat", "instance", "none", "noplate",
---- "skip" (that kind is turned off) or "herb"/"ore".
+--- "skip" (that kind is turned off), "cant" (this character cannot
+--- harvest it) or "herb"/"ore".
 function NS.Refresh()
   if not NS._enabled then NS.Hide(); return "off" end
   local cfg = NS.GetConfig()
@@ -318,11 +456,12 @@ function NS.Refresh()
   if cfg.hideInCombat and inCombat() then NS.Hide(); return "combat" end
   if cfg.hideInInstances and inInstance() then NS.Hide(); return "instance" end
 
-  local kind = NS.CurrentKind()
+  local kind, name = NS.CurrentKind()
   if not kind then NS.Hide(); return "none" end
   if (kind == "herb" and not cfg.herbs) or (kind == "ore" and not cfg.ore) then
     NS.Hide(); return "skip"
   end
+  if not NS.CanHarvest(kind, name) then NS.Hide(); return "cant" end
 
   local cnp = rawget(_G, "C_NamePlate")
   if type(cnp) ~= "table" or type(cnp.GetNamePlateForUnit) ~= "function" then
@@ -362,10 +501,16 @@ local EVENTS = {
   "PLAYER_REGEN_DISABLED",
   "PLAYER_REGEN_ENABLED",
   "PLAYER_ENTERING_WORLD",
+  "SKILL_LINES_CHANGED",
 }
 
 local function onEvent(_, event)
   if not NS._enabled then return end
+  if event == "SKILL_LINES_CHANGED" or event == "PLAYER_ENTERING_WORLD" then
+    -- A skill-up can make the node in front of you harvestable; keep
+    -- Forager's profession cache (the read CanHarvest consults) fresh.
+    NS.RefreshProfessions()
+  end
   if event == "PLAYER_REGEN_DISABLED" then
     local cfg = NS.GetConfig()
     if type(cfg) == "table" and cfg.hideInCombat then NS.Hide() end
@@ -424,7 +569,7 @@ end
 if type(pkg.RegisterModule) == "function" then
   pkg.RegisterModule("NodeSparkles", {
     title = "Node Sparkles",
-    notes = "Sparkles at the herb or ore node in front of you, up to 15 yards: green for herbs, orange for ore. Uses the game's soft interact targeting; your own settings come back when you turn it off.",
+    notes = "Sparkles at the herb or ore node in front of you that you can harvest, up to 15 yards: green for herbs, orange for ore. Uses the game's soft interact targeting; your own settings come back when you turn it off.",
     Enable = function() return NS.Enable() end,
     Disable = function() NS.Disable() end,
   })
