@@ -68,6 +68,7 @@ C_TooltipInfo = { GetHyperlink = function() return nil end }
 local pkg = {}
 _G.MightiePack = pkg
 local function loadRel(rel)
+  if not rel:match("%.lua$") then return end -- harness: skip non-.lua TOC entries (client loads .xml)
   local chunk, err = loadfile(root .. "/MightiePack/" .. rel)
   check(chunk ~= nil, "loadfile " .. rel .. ": " .. tostring(err))
   if not chunk then return end

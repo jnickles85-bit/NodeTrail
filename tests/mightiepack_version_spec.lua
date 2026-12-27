@@ -115,12 +115,14 @@ local function build(version, provider)
   local pkg = {}
   _G.MightiePack = pkg
   for _, f in ipairs(files) do
+    if f:match("%.lua$") then -- harness: skip non-.lua TOC entries (client loads .xml)
     local chunk, err = loadfile(root .. "/MightiePack/" .. f)
     check(chunk ~= nil, "loadfile " .. f .. ": " .. tostring(err))
     if not chunk then return nil end
     local ok, e = pcall(chunk, "MightiePack", pkg)
     check(ok, "load " .. f .. ": " .. tostring(e))
     if not ok then return nil end
+    end
   end
   local W = pkg.Window
   check(type(W) == "table", "pkg.Window exists")
