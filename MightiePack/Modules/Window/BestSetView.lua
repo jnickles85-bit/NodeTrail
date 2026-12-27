@@ -45,6 +45,7 @@ local state = {
   summaryText = nil,
   ignoredText = nil,
   enchantNote = nil,
+  weaponNote = nil,
   renderedRows = {},
 }
 
@@ -472,6 +473,20 @@ local function renderPanel(host)
       panel.ignoredLabel:Hide()
     end
 
+    local weaponNote = (type(res.weaponNote) == "string" and res.weaponNote ~= "") and res.weaponNote or nil
+    state.weaponNote = weaponNote
+    if weaponNote ~= nil then
+      panel.weaponNoteLabel:ClearAllPoints()
+      panel.weaponNoteLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, y)
+      panel.weaponNoteLabel:SetWidth(w)
+      panel.weaponNoteLabel:SetText(weaponNote)
+      panel.weaponNoteLabel:Show()
+      y = y - 18
+    else
+      panel.weaponNoteLabel:SetText("")
+      panel.weaponNoteLabel:Hide()
+    end
+
     local enchantNote = (type(res.enchantNote) == "string" and res.enchantNote ~= "")
       and res.enchantNote or ENCHANT_NOTE_DEFAULT
     state.enchantNote = enchantNote
@@ -490,10 +505,13 @@ local function renderPanel(host)
     panel.gainLabel:Hide()
     panel.ignoredLabel:SetText("")
     panel.ignoredLabel:Hide()
+    panel.weaponNoteLabel:SetText("")
+    panel.weaponNoteLabel:Hide()
     panel.enchantLabel:SetText("")
     panel.enchantLabel:Hide()
     state.ignoredText = nil
     state.enchantNote = nil
+    state.weaponNote = (type(res) == "table" and type(res.weaponNote) == "string" and res.weaponNote ~= "") and res.weaponNote or nil
 
     local msg
     if status == "about_even" then
@@ -728,6 +746,12 @@ function BSV.build(host)
   ignoredLabel:Hide()
   panel.ignoredLabel = ignoredLabel
 
+  local weaponNoteLabel = SF.UI_CreateLabel(panel, "", "GameFontNormalSmall")
+  weaponNoteLabel:SetJustifyH("LEFT")
+  weaponNoteLabel:SetTextColor(wr, wg, wb, wa)
+  weaponNoteLabel:Hide()
+  panel.weaponNoteLabel = weaponNoteLabel
+
   local enchantLabel = SF.UI_CreateLabel(panel, "", "GameFontNormalSmall")
   enchantLabel:SetJustifyH("LEFT")
   local lr, lg, lb, la = tokenColor("ledgerDim")
@@ -796,6 +820,7 @@ function BSV.State()
     summaryText = state.summaryText,
     enchantNote = state.enchantNote,
     ignoredText = state.ignoredText,
+    weaponNote = state.weaponNote,
     staleText = state.stale and (state.staleText or STALE_DEFAULT) or nil,
     rows = rowsCopy,
   }

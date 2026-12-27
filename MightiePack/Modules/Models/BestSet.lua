@@ -17,6 +17,8 @@ BS.DEFAULT_BEAM_WIDTH = 16
 BS.DEFAULT_PRUNE_EPS = 0.001
 BS.DEFAULT_PRUNE_BUDGET = 0.0025
 BS.ENCHANT_NOTE = "New enchants/gems not counted (enchants already on your worn gear stay counted against bag pieces — the gain shown is a floor)."
+BS.TANK_2H_NO_WEAPONS_NOTE = "Weapons weren't judged: you're wearing a two-hander and have no one-hander or shield in your bags"
+BS.TANK_2H_NO_1H_NOTE = "Weapons weren't judged: you're wearing a two-hander and have no one-hander in your bags"
 
 -- One canonical mode table for Best in Bags (mirrors TankAuthority's single
 -- TANK_MODE constant so the S5 unmeasured-flag allow-list records BestSet.lua once).
@@ -835,6 +837,9 @@ local function dominatesSingle(a, b, pricedList)
       return false
     end
   end
+  if (a.isShield == true) ~= (b.isShield == true) then
+    return false
+  end
   local strictlyBetter = false
   for _, w in ipairs(pricedList) do
     local av = a.pricedVec[w] or 0
@@ -1578,6 +1583,7 @@ local function weaponCfgsCompatibleForDom(wa, wb)
   if (wa.isDagger == true) ~= (wb.isDagger == true) then return false end
   if (wa.hasOH == true) ~= (wb.hasOH == true) then return false end
   if (wa.activeDW == true) ~= (wb.activeDW == true) then return false end
+  if (wa.ohIsShield == true) ~= (wb.ohIsShield == true) then return false end
   if wa.mhDps ~= wb.mhDps or wa.mhSpeed ~= wb.mhSpeed then return false end
   if wa.ohDps ~= wb.ohDps or wa.ohSpeed ~= wb.ohSpeed then return false end
   return true
@@ -1657,10 +1663,33 @@ local function pruneBundleOptions(options, pricedList)
   return out
 end
 
+local function scanBagsForTank2H(rawBags)
+  local hasAny1H, hasAnyOH = false, false
+  if type(rawBags) ~= "table" then return false, false end
+  for _, raw in ipairs(rawBags) do
+    if type(raw) == "table" and raw.canUse ~= false then
+      local loc = raw.equipLoc
+      local slotHint = raw.equipSlot or (loc and BS.EQUIP_SLOTS[loc])
+      local isRangedOrRelic = (loc == "INVTYPE_RANGED" or loc == "INVTYPE_RANGEDRIGHT"
+        or loc == "INVTYPE_THROWN" or loc == "INVTYPE_RELIC" or slotHint == 18)
+      if not isRangedOrRelic and not linesHaveWandOrThrown(raw.lines) then
+        local candIs2H = (loc == "INVTYPE_2HWEAPON") or (loc == nil and linesHaveTwoHand(raw.lines))
+        if (loc == "INVTYPE_WEAPON" or loc == "INVTYPE_WEAPONMAINHAND")
+          or (loc == nil and slotHint == 16 and not candIs2H) then
+          hasAny1H = true
+        elseif loc == "INVTYPE_HOLDABLE" or loc == "INVTYPE_SHIELD" then
+          hasAnyOH = true
+        end
+      end
+    end
+  end
+  return hasAny1H, hasAnyOH
+end
+
 local function makeWeaponBundleStage(
   worn16, worn17, worn16Is2H, worn17IsWeapon,
   bundle2H, bundle1HMH, bundleOHWeapon, bundleOHArmour,
-  pricedList, isPhysicalBundle, allow2H, canDW, baseWeaponCfg
+  pricedList, isPhysicalBundle, allow2H, canDW, baseWeaponCfg, isTank2HBundle
 )
   local w16 = worn16 or buildEmptyWorn(16)
   local w17 = worn17 or buildEmptyWorn(17)
@@ -1837,6 +1866,10 @@ local function makeWeaponBundleStage(
                 ohSpeed = item17IsWeapon and item17.stats.WeaponSpeed or nil,
                 activeDW = item17IsWeapon and canDW,
               }
+            elseif isTank2HBundle then
+              weaponCfg = {
+                ohIsShield = (not ohEntry.isEmpty) and (ohEntry.item.isShield == true),
+              }
             end
 
             options[#options + 1] = {
@@ -1945,6 +1978,7 @@ local function makeBaseResult(authority, context, posture, lockedSlots)
     ignored = {},
     ignoredText = nil,
     enchantNote = BS.ENCHANT_NOTE,
+    weaponNote = nil,
     lockedSlots = lockedSlots or {},
     stats = { evaluatedStates = 0, rawSwapCount = 0, prunedSwaps = 0 },
     stale = false,
@@ -2059,9 +2093,12 @@ function BS.FindBestSet(input)
   local rangedStatStickSlot18 = false
   local rangedStatStickFamily18 = nil
   local usePhysicalBundle = false
+  local useTank2HBundle = false
+  local weaponBlocker = nil
   local preParsedBundle16 = nil
   local preParsedBundle17 = nil
   local baseWeaponCfg = nil
+  local wornWeapon = nil
 
   local classifier = makeWordClassifier(authority, spec, totals, nil, M)
 
@@ -2176,11 +2213,42 @@ function BS.FindBestSet(input)
     if type(raw16) == "table" and not worn16Is2H then
       modeledSlot16 = true
       slot16Mode = "1h"
+      if worn17IsWeapon then
+        lockedSlots[17] = "weapon_locked"
+      end
+    elseif type(raw16) == "table" and worn16Is2H then
+      local item16 = parseItem(raw16, "worn", true)
+      if item16 == nil or item16.secret or item16.unreadable then
+        lockedSlots[16] = "unreadable_worn"
+        lockedSlots[17] = "weapon_locked"
+      elseif item16.sup ~= nil then
+        lockedSlots[16] = "suppressive_worn"
+        lockedSlots[17] = "weapon_locked"
+      elseif not num(item16.stats.WeaponDps) or item16.stats.WeaponDps <= 0
+        or not num(item16.stats.WeaponSpeed) or item16.stats.WeaponSpeed <= 0 then
+        local hasAny1H, hasAnyOH = scanBagsForTank2H(input.bagItems)
+        if not hasAny1H then
+          lockedSlots[16] = "weapon_locked"
+          lockedSlots[17] = "weapon_locked"
+          weaponBlocker = hasAnyOH and BS.TANK_2H_NO_1H_NOTE or BS.TANK_2H_NO_WEAPONS_NOTE
+        else
+          lockedSlots[16] = "unreadable_worn"
+          lockedSlots[17] = "weapon_locked"
+        end
+      elseif not classifier.inspectItem(item16.stats, "modeled") then
+        lockedSlots[16] = "refused_worn"
+        lockedSlots[17] = "weapon_locked"
+      else
+        preParsedBundle16 = item16
+        useTank2HBundle = true
+        baseWeaponCfg = { ohIsShield = false }
+        wornWeapon = { dps = item16.stats.WeaponDps, speed = item16.stats.WeaponSpeed, is2H = true, isDagger = false }
+      end
     else
       lockedSlots[16] = "weapon_locked"
-    end
-    if worn16Is2H or worn17IsWeapon then
-      lockedSlots[17] = "weapon_locked"
+      if worn16Is2H or worn17IsWeapon then
+        lockedSlots[17] = "weapon_locked"
+      end
     end
   else
     lockedSlots[16] = "weapon_locked"
@@ -2223,7 +2291,6 @@ function BS.FindBestSet(input)
   end
 
   local preParsedModeled = nil
-  local wornWeapon = nil
   local modeledSlot = modeledSlot16 and 16 or (modeledSlot18 and 18 or nil)
   if modeledSlot ~= nil then
     if modeledSlot == 16 and preParsedBundle16 ~= nil then
@@ -2349,15 +2416,33 @@ function BS.FindBestSet(input)
       primaryScorer, prepErr, prepCause = M.Healer.prepareScorer(spec, totals, BEST_SET_MODE)
     end
   elseif authority == "tank" then
-    local tankMode = hasModeled
-      and { am1 = true, unmeasured = BEST_SET_MODE.unmeasured, modeledWeapon = true, wornWeapon = wornWeapon }
-      or BEST_SET_TANK_MODE
-    local threatMode = hasModeled and { modeledWeapon = true, wornWeapon = wornWeapon } or nil
+    local tankMode, threatMode
+    if useTank2HBundle then
+      tankMode = { am1 = true, unmeasured = BEST_SET_MODE.unmeasured, modeledWeapon = true, wornWeapon = wornWeapon, baseOhIsShield = false }
+      threatMode = { modeledWeapon = true, wornWeapon = wornWeapon, baseOhIsShield = false }
+    elseif hasModeled then
+      tankMode = { am1 = true, unmeasured = BEST_SET_MODE.unmeasured, modeledWeapon = true, wornWeapon = wornWeapon }
+      threatMode = { modeledWeapon = true, wornWeapon = wornWeapon }
+    else
+      tankMode = BEST_SET_TANK_MODE
+      threatMode = nil
+    end
     primaryScorer, prepErr, prepCause = M.Tank.prepareScorer(spec, totals, tankMode)
     if primaryScorer ~= nil then
       threatScorer, prepErr, prepCause = M.Threat.prepareScorer(spec, totals, threatMode)
     end
-    if hasModeled and (primaryScorer == nil or threatScorer == nil)
+    if useTank2HBundle and (primaryScorer == nil or threatScorer == nil) and prepCause == "incomplete_totals" then
+      lockedSlots[16] = "unreadable_worn"
+      lockedSlots[17] = "weapon_locked"
+      useTank2HBundle = false
+      preParsedBundle16 = nil
+      baseWeaponCfg = nil
+      threatScorer = nil
+      primaryScorer, prepErr, prepCause = M.Tank.prepareScorer(spec, totals, BEST_SET_TANK_MODE)
+      if primaryScorer ~= nil then
+        threatScorer, prepErr, prepCause = M.Threat.prepareScorer(spec, totals, nil)
+      end
+    elseif hasModeled and (primaryScorer == nil or threatScorer == nil)
       and prepCause == "incomplete_totals" and modeledSlot ~= nil then
       lockedSlots[modeledSlot] = "unreadable_worn"
       if modeledSlot == 16 then modeledSlot16 = false else modeledSlot18 = false end
@@ -2414,6 +2499,12 @@ function BS.FindBestSet(input)
           item.isModeledWeapon = true
           item.pricedVec = buildPricedVec(item.stats, pricedList, true, false)
           parsedWorn[16] = item
+        elseif s == 16 and useTank2HBundle and preParsedBundle16 ~= nil then
+          local item = preParsedBundle16
+          item.equipSlot = 16
+          item.isModeledWeapon = true
+          item.pricedVec = buildPricedVec(item.stats, pricedList, false, false)
+          parsedWorn[16] = item
         elseif isPhysB17 and preParsedBundle17 ~= nil then
           local item = preParsedBundle17
           item.equipSlot = 17
@@ -2463,7 +2554,7 @@ function BS.FindBestSet(input)
       useStatStickBundle = true
     end
   end
-  local useWeaponBundle = useStatStickBundle or usePhysicalBundle
+  local useWeaponBundle = useStatStickBundle or usePhysicalBundle or useTank2HBundle
 
   -- Parse & filter bag candidates
   local rawBags = type(input.bagItems) == "table" and input.bagItems or {}
@@ -2577,6 +2668,15 @@ function BS.FindBestSet(input)
                 item.bagKey = bk
                 bundle1HMH[#bundle1HMH + 1] = item
               end
+            elseif useTank2HBundle then
+              if candIs1HMH and num(item.stats.WeaponDps) and item.stats.WeaponDps > 0
+                and num(item.stats.WeaponSpeed) and item.stats.WeaponSpeed > 0
+                and classifier.inspectItem(item.stats, "modeled") then
+                item.isModeledWeapon = true
+                item.pricedVec = buildPricedVec(item.stats, pricedList, false, false)
+                item.bagKey = bk
+                bundle1HMH[#bundle1HMH + 1] = item
+              end
             elseif num(item.stats.WeaponDps) and item.stats.WeaponDps > 0
               and num(item.stats.WeaponSpeed) and item.stats.WeaponSpeed > 0 then
               local okMH = candIs1HMH and classifier.inspectItem(item.stats, "modeled")
@@ -2592,10 +2692,11 @@ function BS.FindBestSet(input)
             end
           end
         elseif candIsOHArmour then
-          if useStatStickBundle or isCrossConfigMelee then
+          if useStatStickBundle or isCrossConfigMelee or useTank2HBundle then
             local item = parseItem(raw, "candidate", false)
             if item ~= nil and not item.secret and not item.unreadable and item.sup == nil then
               if classifier.inspectItem(item.stats, "armour") then
+                item.isShield = (loc == "INVTYPE_SHIELD")
                 item.pricedVec = buildPricedVec(item.stats, pricedList, false, false)
                 item.bagKey = (raw.bag ~= nil and raw.slot ~= nil)
                   and ("b" .. tostring(raw.bag) .. "s" .. tostring(raw.slot))
@@ -2741,14 +2842,20 @@ function BS.FindBestSet(input)
   end
 
   if useWeaponBundle then
-    local allow2H = useStatStickBundle or isCrossConfigMelee
-    local bundleStage = makeWeaponBundleStage(
-      parsedWorn[16], parsedWorn[17], worn16Is2H, worn17IsWeapon,
-      bundle2H, bundle1HMH, bundleOHWeapon, bundleOHArmour,
-      pricedList, usePhysicalBundle, allow2H, canDW, baseWeaponCfg
-    )
-    if #bundleStage.options > 1 then
-      stages[#stages + 1] = bundleStage
+    if useTank2HBundle and #bundle1HMH == 0 then
+      lockedSlots[16] = "weapon_locked"
+      lockedSlots[17] = "weapon_locked"
+      weaponBlocker = (#bundleOHArmour > 0) and BS.TANK_2H_NO_1H_NOTE or BS.TANK_2H_NO_WEAPONS_NOTE
+    else
+      local allow2H = useStatStickBundle or isCrossConfigMelee
+      local bundleStage = makeWeaponBundleStage(
+        parsedWorn[16], parsedWorn[17], worn16Is2H, worn17IsWeapon,
+        bundle2H, bundle1HMH, bundleOHWeapon, bundleOHArmour,
+        pricedList, usePhysicalBundle, allow2H, canDW, baseWeaponCfg, useTank2HBundle
+      )
+      if #bundleStage.options > 1 then
+        stages[#stages + 1] = bundleStage
+      end
     end
   end
 
@@ -2802,7 +2909,8 @@ function BS.FindBestSet(input)
     local r = makeBaseResult(authority, ctxKey, posture, lockedSlots)
     r.status = "nothing_searchable"
     r.cause = "no_bag_items"
-    r.reason = "No equippable bag items found for searchable slots."
+    r.reason = weaponBlocker or "No equippable bag items found for searchable slots."
+    r.weaponNote = weaponBlocker
     return r
   end
 
@@ -2828,7 +2936,7 @@ function BS.FindBestSet(input)
   end
 
   local initNet = {}
-  if usePhysicalBundle and baseWeaponCfg ~= nil then
+  if (usePhysicalBundle or useTank2HBundle) and baseWeaponCfg ~= nil then
     initNet._weaponCfg = baseWeaponCfg
   end
 
@@ -3023,6 +3131,10 @@ function BS.FindBestSet(input)
     r.status = "about_even"
     r.cause = "under_gate"
     r.reason = "No swap set cleared the downside perturbation gate — keep what you're wearing."
+    if weaponBlocker ~= nil then
+      r.reason = r.reason .. " " .. weaponBlocker
+    end
+    r.weaponNote = weaponBlocker
     if authority == "tank" and bestFailedEv and bestFailedThreatEv then
       r.eval = {
         survival = formatSingleEval(bestFailedEv),
@@ -3048,7 +3160,7 @@ function BS.FindBestSet(input)
     local origCritCapped = (authority == "tank" and winner.meta_surv and winner.meta_surv.critTakenPct == 0)
 
     local function revertWeaponCfgForDrop(net, entry)
-      if not usePhysicalBundle or type(baseWeaponCfg) ~= "table" then return end
+      if not (usePhysicalBundle or useTank2HBundle) or type(baseWeaponCfg) ~= "table" then return end
       if entry.isCrossConfigBundle then
         net._weaponCfg = baseWeaponCfg
         return
@@ -3256,6 +3368,7 @@ function BS.FindBestSet(input)
   res.swaps = swapsOut
   res.ignored = ignoredAll
   res.ignoredText = ignoredText
+  res.weaponNote = weaponBlocker
   res.stats = {
     evaluatedStates = evaluatedStates,
     rawSwapCount = rawSwapCount,
