@@ -8,6 +8,8 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.46] - 2026-12-27
+
 ### Added
 
 - **Forager — the Materials page has a search box (owner request, Dec 26 2026: "I need a search bar for the materials page in Forager look up").** A one-line box at the top of the material list, sitting in a `T.Panel` field (recessed surface + hairline edge) so the strip reads as a search field before the first keystroke, with a muted "Search materials" hint shown while it is empty; built from the pack's own edit-box kit (`T.EditBox`, the bug popup's box, multiline off), so it is just there — no setting, no slash command. Typing filters the list live on a case-insensitive substring of the material name (trimmed); the list scroll hangs below the box, a category with no match hides its header, the "not your professions" divider shows only when that group still has a match, and matches keep the page's own order. Clearing the box (or a blank query) restores the list exactly as it was; a query that matches nothing renders an empty list with no error. Selection, rows and the answer panel behave on filtered rows as they do unfiltered, and the box hides with the module when Forager is off. New `tests/forager_search_spec.lua` (78 checks fail on the pre-change file).
