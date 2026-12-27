@@ -158,6 +158,8 @@ local WINDOW_FILES = {
   "Modules/Models/SpiritCal.lua",
   "Modules/QuestRewards/Core.lua",
   "Modules/ProofInspector/Panel.lua",
+  -- TownList's floating window (Card 2, Dec 27, 2026): same one-palette rule.
+  "Modules/TownList/TownList_Window.lua",
 }
 
 -- An INTEGER colour triple at a colour call site: `AddLine(text, 1, 1, 1,

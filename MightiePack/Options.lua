@@ -158,6 +158,23 @@ local function touchstoneOn()
   return false
 end
 
+-- Whether TownList's own sub-option ("Auto-open in rested zones") is on show:
+-- the module is enabled and did not refuse to run. Same reading as the
+-- Touchstone row's sub-option, through the pack's own checks.
+local function townListOn()
+  local def = pkg.modules and pkg.modules.TownList
+  if type(def) ~= "table" then return false end
+  if type(pkg.IsModuleInert) == "function" then
+    local okI, inert = pcall(pkg.IsModuleInert, "TownList")
+    if okI and inert then return false end
+  end
+  if type(pkg.IsModuleEnabled) == "function" then
+    local ok, on = pcall(pkg.IsModuleEnabled, "TownList")
+    if ok then return on == true end
+  end
+  return false
+end
+
 -- ── The panel's own furniture, built once ─────────────────────────────────
 local function label(parent, fontToken, colorToken, text)
   if type(C) ~= "table" or type(C.Text) ~= "function" then return nil end
@@ -238,7 +255,7 @@ local function layoutModuleCard()
     return 0
   end
   local defs = moduleList()
-  local subRows = touchstoneOn() and 1 or 0
+  local subRows = (touchstoneOn() and 1 or 0) + (townListOn() and 1 or 0)
   local pad = T.space.md
   local headingH = T.size.rowPitch
   local height = pad + headingH + (#defs + subRows) * T.size.rowPitch + pad
@@ -465,6 +482,68 @@ local function buildModuleRows()
           end
         end
         if showGear then y = y + T.size.rowPitch end
+      end
+
+      -- TownList's own sub-option, indented under its row: the brief's
+      -- "Auto-open in rested zones" toggle (default ON; the module stays
+      -- silent when nothing is actionable — that silence is the module's own
+      -- rule, not this box's). Shown only while TownList is on, the same
+      -- shape Touchstone's sub-option takes.
+      if name == "TownList" then
+        local showAuto = on and not inert
+        if not boxes.TownListAutoRow then
+          local row = T.NewFrame("Frame", nil, moduleCard)
+          if type(row) == "table" then
+            call(row, "SetHeight", T.size.rowPitch)
+            boxes.TownListAutoRow = row
+          end
+        end
+        if not boxes.TownListAuto and type(boxes.TownListAutoRow) == "table"
+          and type(T.Checkbox) == "function" then
+          local function autoTip(self)
+            tip(self, "Auto-open in rested zones",
+              "Open the TownList window by itself when you enter a rested zone (an inn) and there is at least one item to buy. Silent when nothing is actionable.")
+          end
+          local autoCb = T.Checkbox(boxes.TownListAutoRow, {
+            label = "Auto-open in rested zones",
+            onClick = function(self)
+              local now = self:GetChecked() and true or false
+              if type(pkg.TownList) == "table"
+                and type(pkg.TownList.SetAutoPopup) == "function" then
+                pkg.TownList.SetAutoPopup(now)
+              end
+            end,
+            onEnter = autoTip,
+            onLeave = function() hideTip() end,
+          })
+          if type(autoCb) == "table" then
+            boxes.TownListAuto = autoCb
+            -- The row band answers the hover too (the Gear-for row's rule):
+            -- a FontString is never a mouse target.
+            call(boxes.TownListAutoRow, "EnableMouse", true)
+            call(boxes.TownListAutoRow, "SetScript", "OnEnter", autoTip)
+            call(boxes.TownListAutoRow, "SetScript", "OnLeave", function() hideTip() end)
+          end
+        end
+        local tlRow, tlCb = boxes.TownListAutoRow, boxes.TownListAuto
+        if type(tlRow) == "table" then
+          call(tlRow, "ClearAllPoints")
+          call(tlRow, "SetPoint", "TOPLEFT", moduleCard, "TOPLEFT",
+            pad + T.size.subIndent, -y)
+          call(tlRow, "SetPoint", "TOPRIGHT", moduleCard, "TOPRIGHT", -pad, -y)
+          if showAuto then call(tlRow, "Show") else call(tlRow, "Hide") end
+        end
+        if type(tlCb) == "table" then
+          call(tlCb, "ClearAllPoints")
+          call(tlCb, "SetPoint", "LEFT", tlRow or moduleCard, "LEFT", 0, 0)
+          local autoOn = true
+          if type(pkg.TownList) == "table" and type(pkg.TownList.AutoPopup) == "function" then
+            autoOn = pkg.TownList.AutoPopup() and true or false
+          end
+          call(tlCb, "SetChecked", autoOn)
+          if showAuto then call(tlCb, "Show") else call(tlCb, "Hide") end
+        end
+        if showAuto then y = y + T.size.rowPitch end
       end
     end
   end
