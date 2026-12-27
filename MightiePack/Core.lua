@@ -239,6 +239,7 @@ pkg.moduleDefaults = {
   Touchstone = true,
   Forager = true,
   OnTheGrind = true,
+  NodeSparkles = true,
   CalmUI = false,
 }
 
