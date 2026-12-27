@@ -1,0 +1,34 @@
+Third-party notices — MightiePack Whispers module
+==================================================
+
+The Whispers module (MightiePack/Modules/Whispers/) ports mechanics from
+WhisperMessenger v2.2.5, an MIT-licensed World of Warcraft addon by
+F0rty_tw0 (GitHub F0rty-Tw0/WhisperMessenger, CurseForge 1494311, Wago
+jK8gze6y). The code in this module is a re-implementation written in
+MightiePack's own style, not a copy of the addon's files; the design and
+mechanics derive from it, and its copyright and licence notice are carried
+here as the MIT licence requires.
+
+---------------------------------------------------------------------------
+WhisperMessenger — MIT License
+
+Copyright (c) 2025 WhisperMessenger Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+---------------------------------------------------------------------------

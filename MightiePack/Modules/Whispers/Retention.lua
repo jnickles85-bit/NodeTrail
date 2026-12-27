@@ -1,0 +1,86 @@
+-- MightiePack / Modules / Whispers / Retention.lua
+--
+-- Age and count limits for stored whisper lines (ported from WhisperMessenger
+-- v2.2.5 Model/Retention.lua). Spec §8.5.
+--
+-- A4: the queued delivery state is cut entirely — there is no IsQueued
+-- predicate and no retention exemption for an unsent message. Only pinned
+-- conversations are exempt from every limit (Store.lua, StoreRetention).
+
+local _, pkg = ...
+pkg = pkg or {}
+local W = pkg.Whispers or {}
+pkg.Whispers = W
+
+local Retention = {}
+W.Retention = Retention
+
+-- "Forever" retention: a century, not 0 or nil, so an age check needs no
+-- special case and an older addon version still reads it as a max age.
+Retention.FOREVER_SECONDS = 100 * 365 * 86400
+
+local function resolveNow(now)
+  if now ~= nil then
+    return now
+  end
+  if type(_G.time) == "function" then
+    return _G.time()
+  end
+  return os.time()
+end
+
+-- False when maxAge is not a number, or the timestamp is unknown (nil/0):
+-- unknown age is not infinite age — keep the line.
+function Retention.IsExpired(timestamp, maxAgeSeconds, now)
+  if type(maxAgeSeconds) ~= "number" then
+    return false
+  end
+  if timestamp == nil or timestamp == 0 then
+    return false
+  end
+  now = resolveNow(now)
+  return now - timestamp > maxAgeSeconds
+end
+
+-- Single O(n) compaction keeping the newest maxMessages lines.
+function Retention.TrimMessages(messages, maxMessages)
+  if type(maxMessages) ~= "number" or maxMessages < 1 then
+    return messages
+  end
+  local total = #messages
+  local excess = total - maxMessages
+  if excess <= 0 then
+    return messages
+  end
+  local writeIndex = 1
+  for readIndex = excess + 1, total do
+    messages[writeIndex] = messages[readIndex]
+    writeIndex = writeIndex + 1
+  end
+  for index = writeIndex, total do
+    messages[index] = nil
+  end
+  return messages
+end
+
+-- Drops lines whose sentAt is older than maxAgeSeconds (nothing when maxAge
+-- is not a number).
+function Retention.ExpireMessages(messages, maxAgeSeconds, now)
+  if type(maxAgeSeconds) ~= "number" then
+    return messages
+  end
+  now = resolveNow(now)
+  local total = #messages
+  local writeIndex = 1
+  for readIndex = 1, total do
+    local message = messages[readIndex]
+    if not Retention.IsExpired(message.sentAt, maxAgeSeconds, now) then
+      messages[writeIndex] = message
+      writeIndex = writeIndex + 1
+    end
+  end
+  for index = writeIndex, total do
+    messages[index] = nil
+  end
+  return messages
+end
