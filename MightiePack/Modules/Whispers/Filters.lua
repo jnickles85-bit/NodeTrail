@@ -38,7 +38,6 @@ Filters.EVENTS = {
 }
 
 local registered = false
-local registeredAdd, registeredRemove = nil, nil
 
 -- ── FilterApi: Blizzard filter-table mutations through securecall ───────────
 -- ChatFrameUtil is the current API; the ChatFrame_* globals are the legacy
@@ -117,7 +116,6 @@ local function registerAll()
     Filters.Add(eventName, chatFilter)
   end
   registered = true
-  registeredAdd, registeredRemove = chatFilter, chatFilter
   return true
 end
 
@@ -128,10 +126,9 @@ local function unregisterAll()
   -- Unregister is idempotent: every Remove is attempted even if one is a
   -- no-op on this client.
   for _, eventName in ipairs(Filters.EVENTS) do
-    Filters.Remove(eventName, registeredRemove or chatFilter)
+    Filters.Remove(eventName, chatFilter)
   end
   registered = false
-  registeredAdd, registeredRemove = nil, nil
   return true
 end
 Filters.Register = registerAll
