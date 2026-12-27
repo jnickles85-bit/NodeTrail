@@ -141,8 +141,10 @@ function NP.ClassifyUnit(unit, cachedCaster)
   -- is secret or unreadable, classify on the power type (caster). A readable pMax
   -- still decides (pMax > 0), so the zero-pool guard stays wherever the client
   -- lets us read it; a plate whose non-secret read was already cached keeps that
-  -- answer (the zero-pool mob stays non-caster in the instance); the pType-secret
-  -- path below is unchanged.
+  -- answer (so a zero-pool mob read non-secretly before an instance keeps its
+  -- non-caster answer there — a zero-pool mob FIRST seen inside the instance
+  -- still paints caster, the card's trade); the pType-secret path below is
+  -- unchanged.
   local okP, pType = safeCall("UnitPowerType", unit)
   if okP and not isSecret(pType) then
     if pType == 0 then
