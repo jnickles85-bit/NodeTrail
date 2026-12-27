@@ -645,9 +645,29 @@ local function newFrame(kind, name, parent, template)
       end
       measure(self)
     end
+    -- The client lays the string out inside the width the FontString currently
+    -- carries: a pooled FontString that still holds the previous text's
+    -- SetWidth answers GetStringWidth with that narrow width for a longer new
+    -- string. C.widthAwareStringWidth turns that behaviour on for specs that
+    -- pin measure-after-reset (the Whispers bubble lane); the default stays the
+    -- model's older natural-width answer so the rest of the suite is unmoved.
+    -- With word wrap off the string renders on one line, so its string width
+    -- is the natural width whatever width the FontString carries.
     function fs:GetStringWidth()
       if not self.fontPath then return 0 end
-      return #self.text * (self.size or C.defaultFontSize) * C.charWidth
+      local natural = #self.text * (self.size or C.defaultFontSize) * C.charWidth
+      if not C.widthAwareStringWidth then
+        return natural
+      end
+      if self.wordWrap == false then
+        return natural
+      end
+      local limit = tonumber(self.explicitWidth)
+      if not limit or limit <= 0 then limit = C.Rect(self).width end
+      if limit and limit > 0 then
+        return math.min(natural, limit)
+      end
+      return natural
     end
     -- The client's GetStringHeight: the height the text renders at given
     -- the string's CURRENT width — for an anchored string, the width its
