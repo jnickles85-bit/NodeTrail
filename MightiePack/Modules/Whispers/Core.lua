@@ -764,6 +764,13 @@ function W.Enable(def)
   -- 5. One full expire pass at load
   Store.ExpireAll(rt.store, rt.now())
 
+  -- 5b. P1b: the window binds the §6 callbacks (Window.lua loads after this
+  -- file in the TOC). A harness that loads the engine alone leaves the
+  -- noop/returnFalse defaults standing.
+  if type(W.Window) == "table" and type(W.Window.Bind) == "function" then
+    W.Window.Bind(rt)
+  end
+
   -- 6. Event frame; 7. slash; 8. filters
   Ingest.CreateEventFrame(rt)
   W.RegisterSlash()

@@ -279,6 +279,7 @@ MightiePack/Modules/Whispers/Send.lua
 MightiePack/Modules/Whispers/Store.lua
 MightiePack/Modules/Whispers/TextLimits.lua
 MightiePack/Modules/Whispers/Transport.lua
+MightiePack/Modules/Whispers/Window.lua
 MightiePack/Modules/XpOverlay/Core.lua
 MightiePack/Options.lua
 MightiePack/Theme.lua
