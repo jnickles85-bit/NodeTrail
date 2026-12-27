@@ -1,0 +1,513 @@
+-- whispers_enable_spec.lua — module registration, the standalone guard, the
+-- stores and the Enable sequence (spec §3, §5, §6, §9, §15, §17, amendments
+-- A4 / A5 / A8).
+--
+-- Pins:
+--   N1  A5 — the TOC declares MightiePackWhisperDB / MightiePackWhisperCharDB
+--       (never bare WhisperDB / WhisperCharDB), and the 11 engine files load
+--       in the §4 order; Modules.lua registers Whispers after OnTheGrind;
+--       pkg.moduleDefaults has Whispers = true;
+--   N2  a fresh install gets Whispers = true; a saved false is never
+--       overwritten (real pkg.GetSettings from MightiePack/Core.lua);
+--   N3  standalone guard: present OR unknown => def.inert = true, Enable
+--       returns false, and NOTHING is built (no store, no event frame, no
+--       slash). Detection is the enumeration-based folder test — IsAddOnLoaded
+--       answering false does not fool it;
+--   N4  corrupt stores are preserved under `_corrupt`, printed once, reset;
+--   N5  store.conversations IS MightiePackWhisperDB.conversations (alias, not
+--       a copy); ExpireAll runs at Enable; the event frame registers the 11
+--       ingest events; /wm registers; Filters.Sync runs;
+--   N6  fill-only-nil: a saved false / a saved setting survives Enable;
+--       a fresh store gets the §5 defaults (hide off, 200 / 100 / 30 days);
+--   N7  A8 — sound coupling (effective playSoundOnWhisper);
+--   N8  A4 — the runtime has no isLocked / queue predicate; isChatLocked is
+--       the combat lockdown;
+--   N9  rt shape (§6) + onConversationRemoved clears the per-chat session
+--       state and the active key;
+--   N10 /wm: bare toggles, perf prints the counters, reply with no whispers
+--       says so, clear removes the active conversation;
+--   N11 Transport.ProbeApis reports the 71619 probe-2 surfaces.
+--
+-- Run from the repo root:  lua5.1 tests/whispers_enable_spec.lua
+
+local src = debug.getinfo(1, "S").source:gsub("^@", "")
+local root = src:match("^(.*)[/\\]tests[/\\][^/\\]+$") or "."
+
+local failed, checks = 0, 0
+local function check(cond, msg)
+  checks = checks + 1
+  if not cond then
+    failed = failed + 1
+    io.stderr:write("FAIL: " .. tostring(msg) .. "\n")
+  end
+end
+
+local function readFile(path)
+  local f = io.open(path, "r")
+  if not f then
+    return nil
+  end
+  local content = f:read("*a")
+  f:close()
+  return content
+end
+
+local H = dofile(root .. "/tests/support/whispers.lua")
+
+-- ── N1: TOC + Modules.lua + moduleDefaults ──────────────────────────────────
+local toc = readFile(root .. "/MightiePack/MightiePack.toc") or ""
+local savedVars = toc:match("## SavedVariables: ([^\r\n]+)") or ""
+local savedVarsChar = toc:match("## SavedVariablesPerCharacter: ([^\r\n]+)") or ""
+check(savedVars:find("MightiePackWhisperDB", 1, true) ~= nil,
+  "A5: the TOC SavedVariables names MightiePackWhisperDB")
+check(savedVarsChar:find("MightiePackWhisperCharDB", 1, true) ~= nil,
+  "A5: the TOC SavedVariablesPerCharacter names MightiePackWhisperCharDB")
+check(savedVars:find("WhisperDB", 1, true) == nil or savedVars:find("MightiePackWhisperDB", 1, true) ~= nil,
+  "A5: no bare WhisperDB is declared")
+for field in savedVars:gmatch("[^,]+") do
+  local name = field:match("^%s*(.-)%s*$")
+  check(name ~= "WhisperDB", "A5: the bare name WhisperDB is NOT in SavedVariables")
+end
+for field in savedVarsChar:gmatch("[^,]+") do
+  local name = field:match("^%s*(.-)%s*$")
+  check(name ~= "WhisperCharDB", "A5: the bare name WhisperCharDB is NOT in SavedVariablesPerCharacter")
+end
+
+local tocLines = {}
+for line in toc:gmatch("[^\r\n]+") do
+  local trimmed = line:match("^%s*(.-)%s*$")
+  if trimmed ~= "" and not trimmed:match("^#") and trimmed:match("%.lua$") then
+    tocLines[#tocLines + 1] = trimmed
+  end
+end
+local tocIndex = {}
+for index, entry in ipairs(tocLines) do
+  tocIndex[entry] = index
+end
+local WHISPER_ORDER = {
+  "Modules/Whispers/Identity.lua",
+  "Modules/Whispers/TextLimits.lua",
+  "Modules/Whispers/MessageSplit.lua",
+  "Modules/Whispers/Retention.lua",
+  "Modules/Whispers/Store.lua",
+  "Modules/Whispers/Transport.lua",
+  "Modules/Whispers/Pending.lua",
+  "Modules/Whispers/Ingest.lua",
+  "Modules/Whispers/Send.lua",
+  "Modules/Whispers/Filters.lua",
+  "Modules/Whispers/Core.lua",
+}
+for index, entry in ipairs(WHISPER_ORDER) do
+  check(tocIndex[entry] ~= nil, "the TOC lists " .. entry)
+  if index > 1 and tocIndex[entry] ~= nil and tocIndex[WHISPER_ORDER[index - 1]] ~= nil then
+    check(tocIndex[entry] == tocIndex[WHISPER_ORDER[index - 1]] + 1,
+      entry .. " loads immediately after " .. WHISPER_ORDER[index - 1] .. " (spec §4 order)")
+  end
+  local exists = readFile(root .. "/MightiePack/" .. entry) ~= nil
+  check(exists, "the shipped file exists: " .. entry)
+end
+check(tocIndex["Modules/Whispers/Window.lua"] == nil, "no Window.lua ships in P1a (that is P1b)")
+check(tocIndex["Modules/Whispers/Protocol.lua"] == nil, "no Protocol.lua ships in P1 (A3: WMRX is P2)")
+check(readFile(root .. "/MightiePack/Modules/Whispers/LICENSE_WHISPERS") ~= nil,
+  "the notices file ships in the module (LICENSE_WHISPERS)")
+
+local modulesSrc = readFile(root .. "/MightiePack/Modules.lua") or ""
+local whispersAt = modulesSrc:find('RegisterModule%("Whispers"')
+check(whispersAt ~= nil, "Modules.lua registers the Whispers module")
+local onTheGrindAt = modulesSrc:find('RegisterModule%("OnTheGrind"')
+check(onTheGrindAt ~= nil and whispersAt ~= nil and whispersAt > onTheGrindAt,
+  "Whispers is registered after OnTheGrind")
+
+-- ── N2: the pack's settings defaults (real Core.lua + Modules.lua) ──────────
+_G.SlashCmdList = {}
+_G.DEFAULT_CHAT_FRAME = { AddMessage = function() end }
+local packPkg = {}
+for _, rel in ipairs({ "Core.lua", "Modules.lua" }) do
+  local chunk, err = loadfile(root .. "/MightiePack/" .. rel)
+  check(chunk ~= nil, "loadfile " .. rel .. ": " .. tostring(err))
+  if chunk then
+    local ok, loadErr = pcall(chunk, "MightiePack", packPkg)
+    check(ok, "load " .. rel .. ": " .. tostring(loadErr))
+  end
+end
+check(packPkg.moduleDefaults and packPkg.moduleDefaults.Whispers == true,
+  "pkg.moduleDefaults has Whispers = true (module on by default)")
+check(packPkg.modules and packPkg.modules.Whispers ~= nil, "pkg.modules carries Whispers")
+check(packPkg.modules and packPkg.modules.Whispers.inertWord ~= nil,
+  "the module declares its inert word for the Pack Settings row")
+
+_G.MightiePackDB = nil
+local settingsFresh = packPkg.GetSettings()
+check(settingsFresh.modules.Whispers == true, "a fresh install gets Whispers = true")
+_G.MightiePackDB = { modules = { Whispers = false } }
+local settingsSaved = packPkg.GetSettings()
+check(settingsSaved.modules.Whispers == false, "a saved false is never forced back on")
+check(packPkg.IsModuleEnabled("Whispers") == false, "IsModuleEnabled follows the saved false")
+_G.MightiePackDB = { modules = { Whispers = true } }
+check(packPkg.IsModuleEnabled("Whispers") == true, "IsModuleEnabled follows the saved true")
+
+-- ── The stub client for the Enable scenarios ────────────────────────────────
+local createdFrames = {}
+_G.CreateFrame = function(kind)
+  local frame = { kind = kind, events = {}, scripts = {} }
+  function frame.RegisterEvent(self, eventName)
+    self.events[eventName] = true
+  end
+  function frame.UnregisterEvent(self, eventName)
+    self.events[eventName] = nil
+  end
+  function frame.SetScript(self, scriptName, fn)
+    self.scripts[scriptName] = fn
+  end
+  createdFrames[#createdFrames + 1] = frame
+  return frame
+end
+local combat = false
+_G.InCombatLockdown = function() return combat end
+_G.GetRealmName = function() return "Testrealm" end
+_G.UnitName = function() return "Tester" end
+_G.UnitClass = function() return "Mage", "MAGE" end
+_G.UnitGUID = function() return "Player-1-1" end
+_G.BNGetInfo = function() return 14 end
+_G.time = function() return 1700000000 end
+
+local function resetClient()
+  createdFrames = {}
+  _G.SlashCmdList = {}
+  _G.SLASH_WM1 = nil
+  _G.MightiePackWhisperDB = nil
+  _G.MightiePackWhisperCharDB = nil
+end
+
+local function installAddons(names)
+  _G.C_AddOns = {
+    GetNumAddOns = function() return #names end,
+    GetAddOnName = function(index) return names[index] end,
+  }
+end
+
+-- ── N3: the standalone guard (enumeration-based, never IsAddOnLoaded) ───────
+resetClient()
+installAddons({ "MightiePack", "WhisperMessenger", "BugSack" })
+_G.IsAddOnLoaded = function() return false end -- must NOT be consulted
+local pkgPresent, WPresent = H.Load(root)
+local defPresent = {}
+check(WPresent.Enable(defPresent) == false, "Enable returns false when the standalone folder is present")
+check(defPresent.inert == true, "def.inert is set when the standalone folder is present")
+check(createdFrames[1] == nil, "no event frame is created when inert")
+check(_G.MightiePackWhisperDB == nil, "no account store is created when inert")
+check(_G.SLASH_WM1 == nil, "no /wm slash is registered when inert")
+check(WPresent.runtime == nil, "no runtime is built when inert")
+check(WPresent.detection ~= nil and WPresent.detection.present == true, "the detection record says present")
+check(WPresent.detection.path:find("GetAddOnName", 1, true) ~= nil,
+  "detection came from the installed-addon enumeration, got " .. tostring(WPresent.detection.path))
+local printedInert = false
+for _, msg in ipairs(pkgPresent.printed) do
+  if msg:find("standalone WhisperMessenger", 1, true) and msg:find("Remove that folder", 1, true) then
+    printedInert = true
+  end
+end
+check(printedInert, "the inert message tells the player to remove the standalone folder, then reload")
+
+-- Legacy globals enumeration (GetNumAddOns / GetAddOnName without C_AddOns).
+resetClient()
+_G.C_AddOns = nil
+_G.GetNumAddOns = function() return 2 end
+_G.GetAddOnName = function(i) return i == 1 and "MightiePack" or "WhisperMessenger" end
+local pkgLegacy, WLegacy = H.Load(root)
+local defLegacy = {}
+check(WLegacy.Enable(defLegacy) == false and defLegacy.inert == true,
+  "the legacy GetNumAddOns/GetAddOnName enumeration detects the standalone too")
+_G.GetNumAddOns, _G.GetAddOnName = nil, nil
+
+-- No detector at all => unknown => inert (never a guess).
+resetClient()
+_G.C_AddOns = nil
+_G.GetAddOnInfo = nil
+local pkgUnknown, WUnknown = H.Load(root)
+local defUnknown = {}
+check(WUnknown.Enable(defUnknown) == false, "Enable returns false when detection is unknown")
+check(defUnknown.inert == true, "def.inert is set when detection is unknown")
+check(WUnknown.detection ~= nil and WUnknown.detection.path == "unknown", "the detection records 'unknown'")
+check(createdFrames[1] == nil, "no event frame when detection is unknown")
+local printedUnknown = false
+for _, msg in ipairs(pkgUnknown.printed) do
+  if msg:find("could not tell", 1, true) then
+    printedUnknown = true
+  end
+end
+check(printedUnknown, "the unknown-detection message says so")
+
+-- C_AddOns.DoesAddOnExist answers when there is no enumeration.
+resetClient()
+_G.C_AddOns = { DoesAddOnExist = function(name) return name == "WhisperMessenger" end }
+local pkgExist, WExist = H.Load(root)
+local defExist = {}
+check(WExist.Enable(defExist) == false and defExist.inert == true, "DoesAddOnExist answers present")
+check(WExist.detection.path == "C_AddOns.DoesAddOnExist", "the provider is recorded")
+_G.C_AddOns = { DoesAddOnExist = function() return false end }
+local pkgExistOff, WExistOff = H.Load(root)
+local defExistOff = {}
+check(WExistOff.Enable(defExistOff) == true, "DoesAddOnExist answering false lets the module start")
+check(WExistOff.detection.path == "C_AddOns.DoesAddOnExist", "the provider is recorded on the start too")
+
+-- GetAddOnInfo is the third provider.
+resetClient()
+_G.C_AddOns = nil
+_G.GetAddOnInfo = function(name) return name == "WhisperMessenger" and "WhisperMessenger" or nil end
+local pkgInfo, WInfo = H.Load(root)
+local defInfo = {}
+check(WInfo.Enable(defInfo) == false and defInfo.inert == true, "GetAddOnInfo answers present")
+check(WInfo.detection.path == "GetAddOnInfo", "the GetAddOnInfo provider is recorded")
+_G.GetAddOnInfo = nil
+
+-- ── N4: corruption guards ───────────────────────────────────────────────────
+resetClient()
+installAddons({ "MightiePack" })
+_G.MightiePackWhisperDB = "not a table"
+_G.MightiePackWhisperCharDB = 42
+local pkgCorrupt, WCorrupt = H.Load(root)
+local defCorrupt = {}
+check(WCorrupt.Enable(defCorrupt) == true, "Enable survives corrupt stores and starts")
+check(type(_G.MightiePackWhisperDB) == "table", "the corrupt account store was reset to a table")
+check(_G.MightiePackWhisperDB._corrupt == "not a table",
+  "the old account value is preserved under MightiePackWhisperDB._corrupt")
+check(type(_G.MightiePackWhisperCharDB) == "table", "the corrupt character store was reset to a table")
+check(_G.MightiePackWhisperCharDB._corrupt == 42,
+  "the old character value is preserved under MightiePackWhisperCharDB._corrupt")
+local printedCorrupt = 0
+for _, msg in ipairs(pkgCorrupt.printed) do
+  if msg:find("was not a table", 1, true) then
+    printedCorrupt = printedCorrupt + 1
+  end
+end
+check(printedCorrupt == 2, "both corrupt stores were reported once each, got " .. printedCorrupt)
+
+-- A corrupt conversations sub-table is preserved too and the history reset.
+resetClient()
+installAddons({ "MightiePack" })
+_G.MightiePackWhisperDB = { conversations = "broken", settings = {} }
+local pkgSub, WSub = H.Load(root)
+local defSub = {}
+check(WSub.Enable(defSub) == true, "Enable survives a corrupt conversations sub-table")
+check(type(_G.MightiePackWhisperDB.conversations) == "table", "conversations was reset to a table")
+check(type(_G.MightiePackWhisperDB._corrupt) == "table"
+  and _G.MightiePackWhisperDB._corrupt.conversations == "broken",
+  "the old conversations value is kept under _corrupt.conversations")
+
+-- ── N5/N6: the happy-path Enable sequence ───────────────────────────────────
+resetClient()
+installAddons({ "MightiePack", "BugSack" })
+-- a stored conversation idle for 40 days: the Enable-time ExpireAll drops it
+_G.MightiePackWhisperDB = {
+  schemaVersion = 1,
+  conversations = {
+    ["wow::WOW::old"] = { messages = { { id = "1", direction = "in", kind = "user", text = "old", sentAt = 1700000000 - 40 * 86400, channel = "WOW" } }, unreadCount = 0, unreadActivityCount = 0, lastActivityAt = 1700000000 - 40 * 86400, conversationKey = "wow::WOW::old", channel = "WOW", displayName = "Old" },
+    ["wow::WOW::fresh"] = { messages = { { id = "2", direction = "in", kind = "user", text = "fresh", sentAt = 1700000000 - 60, channel = "WOW" } }, unreadCount = 0, unreadActivityCount = 0, lastActivityAt = 1700000000 - 60, conversationKey = "wow::WOW::fresh", channel = "WOW", displayName = "Fresh" },
+  },
+  settings = { hideFromDefaultChat = false, maxMessagesPerConversation = 150, playSoundOnSend = false },
+}
+_G.MightiePackWhisperCharDB = { window = { width = 1000 }, activeConversationKey = "wow::WOW::fresh" }
+local pkgGood, WGood = H.Load(root)
+local defGood = {}
+_G.ChatFrameUtil = {
+  AddMessageEventFilter = function() end,
+  RemoveMessageEventFilter = function() end,
+}
+check(WGood.Enable(defGood) == true, "Enable starts on a clean client")
+check(defGood.inert == nil, "def.inert is cleared on a successful Enable")
+local rt = WGood.runtime
+check(rt ~= nil, "the runtime was built")
+check(rt.store.conversations == _G.MightiePackWhisperDB.conversations,
+  "store.conversations IS MightiePackWhisperDB.conversations (an alias, not a copy)")
+check(rt.accountState == _G.MightiePackWhisperDB, "rt.accountState aliases the account store")
+check(rt.characterState == _G.MightiePackWhisperCharDB, "rt.characterState aliases the character store")
+check(WGood.Enable(defGood) == true, "a second Enable is idempotent")
+check(#createdFrames == 1, "the second Enable did not create a second event frame")
+
+check(rt.store.conversations["wow::WOW::old"] == nil, "the Enable-time ExpireAll dropped the 40-day-old conversation")
+check(rt.store.conversations["wow::WOW::fresh"] ~= nil, "the fresh conversation survived")
+
+local eventFrame = createdFrames[1]
+check(eventFrame ~= nil, "an event frame exists after Enable")
+local frameEventCount = 0
+for eventName in pairs(eventFrame.events) do
+  frameEventCount = frameEventCount + 1
+  check(WGood.Ingest.EVENTS ~= nil, "Ingest.EVENTS exists")
+end
+check(frameEventCount == #WGood.Ingest.EVENTS and frameEventCount == 11,
+  "the event frame registered the 11 ingest events, got " .. frameEventCount)
+check(eventFrame.events["CHAT_MSG_ADDON"] == nil, "A3: no addon-comm event on the frame")
+check(type(eventFrame.scripts.OnEvent) == "function", "the frame has an OnEvent script")
+check(_G.SlashCmdList.WM ~= nil and _G.SLASH_WM1 == "/wm", "/wm is registered at Enable")
+check(rawget(_G, "MightiePackWhisperDB") == rt.accountState, "the SavedVariable global is the store")
+
+-- N6: fill-only-nil
+local settings = _G.MightiePackWhisperDB.settings
+check(settings.hideFromDefaultChat == false, "D1: hideFromDefaultChat defaults false")
+check(settings.maxMessagesPerConversation == 150, "a saved setting survives (150)")
+check(settings.maxConversations == 100, "maxConversations default filled to 100")
+check(settings.messageMaxAge == 2592000 and settings.conversationMaxAge == 2592000,
+  "the 30-day age defaults are filled")
+check(settings.playSoundOnSend == false, "a saved false survives fill-only-nil")
+check(settings.autoOpenIncoming == false and settings.autoOpenOutgoing == false, "auto-open defaults off")
+check(settings.flashTaskbarOnWhisper == true, "flashTaskbarOnWhisper defaults true")
+check(settings.requestSound == "ping" and settings.sentSound == "chime", "sound keys are ping / chime")
+check(rt.store.config.maxMessagesPerConversation == 150, "the store config reads the saved cap")
+check(rt.store.config.maxConversations == 100, "the store config reads the cap default")
+check(rt.store.config.messageMaxAge == 2592000, "the store config reads messageMaxAge")
+check(rt.store.config.conversationMaxAge == 2592000, "the store config reads conversationMaxAge")
+
+local charState = _G.MightiePackWhisperCharDB
+check(charState.window.width == 1000, "a saved window width survives fill-only-nil")
+check(charState.window.height == 560, "the missing window height is filled (560)")
+check(charState.window.anchorPoint == "CENTER" and charState.window.contactsWidth == 300,
+  "the character window defaults are filled")
+check(charState.contactsTabMode == "whispers", "contactsTabMode defaults to whispers")
+check(charState.activeConversationKey == "wow::WOW::fresh", "a saved active key survives")
+check(charState.icon ~= nil and charState.icon.x == 0, "the icon geometry defaults are filled")
+
+-- ── N7: A8 sound coupling ───────────────────────────────────────────────────
+local fresh = {}
+WGood.FillSettingsDefaults(fresh)
+check(fresh.playSoundOnWhisper == nil,
+  "A8: FillSettingsDefaults leaves playSoundOnWhisper nil (nil = use the effective default)")
+check(WGood.EffectivePlaySoundOnWhisper(fresh) == false,
+  "A8: with hiding off the effective default of playSoundOnWhisper is false")
+fresh.hideFromDefaultChat = true
+check(WGood.EffectivePlaySoundOnWhisper(fresh) == true,
+  "A8: with hiding on the effective default of playSoundOnWhisper is TRUE")
+fresh.playSoundOnWhisper = false
+check(WGood.EffectivePlaySoundOnWhisper(fresh) == false,
+  "A8: an explicit saved false still wins with hiding on")
+fresh.hideFromDefaultChat = false
+fresh.playSoundOnWhisper = true
+check(WGood.EffectivePlaySoundOnWhisper(fresh) == true,
+  "A8: an explicit true stays true with hiding off")
+check(WGood.EffectivePlaySoundOnWhisper(nil) == false, "no settings table => false")
+
+-- ── N8/N9: the runtime shape ────────────────────────────────────────────────
+check(rt.isLocked == nil, "A4: there is no isLocked predicate on the runtime")
+check(type(rt.isChatLocked) == "function", "rt.isChatLocked exists")
+combat = false
+check(rt.isChatLocked() == false, "rt.isChatLocked is false out of combat")
+combat = true
+check(rt.isChatLocked() == true, "rt.isChatLocked reads InCombatLockdown")
+combat = false
+check(type(rt.isHidingWhispers) == "function" and rt.isHidingWhispers() == false,
+  "rt.isHidingWhispers reads the Filters state (off)")
+check(type(rt.isRestricted) == "function" and rt.isRestricted() == false, "rt.isRestricted defaults false")
+
+for _, field in ipairs({
+  "accountState", "characterState", "localProfileId", "localPlayerGuid", "localBnetAccountID",
+  "now", "chatApi", "bnetApi", "store", "pendingOutgoing", "sendStatusByConversation",
+  "availabilityByGUID", "lastAlertAtByConversation", "messageReactionWireSequence",
+  "collapseIndex", "toggle", "setWindowVisible", "refreshWindow", "scheduleRefresh",
+  "isConversationOpen", "isWindowVisible", "startConversation",
+  "onConversationRemoved", "onConversationGUIDChanged",
+}) do
+  check(rt[field] ~= nil, "rt carries the §6 field " .. field)
+end
+check(rt.localProfileId == "tester-testrealm", "rt.localProfileId derives from the unit + realm")
+check(type(rt.now) == "function" and rt.now() == 1700000000, "rt.now is injectable time()")
+check(rt.isConversationOpen("any") == false, "rt.isConversationOpen defaults to false (Window binds it in P1b)")
+check(rt.isWindowVisible() == false, "rt.isWindowVisible defaults to false")
+check(type(rt.toggle) == "function" and rt.toggle() == nil, "rt.toggle defaults to a noop")
+
+-- onConversationRemoved clears the per-chat session state and the active key.
+rt.sendStatusByConversation["wow::WOW::fresh"] = { status = "Send unavailable" }
+rt.lastAlertAtByConversation["wow::WOW::fresh"] = 12345
+rt.characterState.activeConversationKey = "wow::WOW::fresh"
+WGood.Store.Remove(rt.store, "wow::WOW::fresh")
+check(rt.sendStatusByConversation["wow::WOW::fresh"] == nil, "removal cleared sendStatusByConversation")
+check(rt.lastAlertAtByConversation["wow::WOW::fresh"] == nil, "removal cleared lastAlertAtByConversation")
+check(rt.characterState.activeConversationKey == nil, "removal cleared the active conversation key when it was the removed one")
+
+-- ── N10: /wm ────────────────────────────────────────────────────────────────
+WGood.runtime = rt
+local toggled = 0
+rt.toggle = function() toggled = toggled + 1 end
+WGood.Slash("")
+check(toggled == 1, "bare /wm calls rt.toggle")
+
+pkgGood.printed = {}
+WGood.Slash("reply")
+check(pkgGood.printed[#pkgGood.printed] ~= nil
+  and pkgGood.printed[#pkgGood.printed]:find("no whispers yet", 1, true) ~= nil,
+  "/wm reply with no incoming whispers says so")
+
+-- the most recent incoming whisper wins
+rt.store.conversations["wow::WOW::alice"] = WGood.Store.NewRecord.New("wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
+rt.store.conversations["wow::WOW::alice"].lastIncomingAt = 1700000100
+rt.store.conversations["wow::WOW::bob"] = WGood.Store.NewRecord.New("wow::WOW::bob", { channel = "WOW", displayName = "Bob" })
+rt.store.conversations["wow::WOW::bob"].lastIncomingAt = 1700000500
+local openedKey = nil
+rt.startConversation = function(key) openedKey = key end
+rt.setWindowVisible = function() return true end
+WGood.Slash("reply")
+check(openedKey == "wow::WOW::bob", "/wm reply opens the most recent incoming whisper's conversation, got " .. tostring(openedKey))
+check(rt.characterState.activeConversationKey == "wow::WOW::bob", "/wm reply sets the active conversation key")
+
+pkgGood.printed = {}
+WGood.Slash("perf")
+local sawRefreshes, sawStored = false, false
+for _, msg in ipairs(pkgGood.printed) do
+  if msg:find("refreshes:", 1, true) then sawRefreshes = true end
+  if msg:find("stored messages:", 1, true) then sawStored = true end
+end
+check(sawRefreshes, "/wm perf prints the counter lines (refreshes among them)")
+check(sawStored, "/wm perf prints 'stored messages: N in M chats'")
+check(#pkgGood.printed == #WGood.PerfCounters.ORDER + 1, "/wm perf prints every ORDER counter plus the stored line")
+
+pkgGood.printed = {}
+WGood.Slash("clear")
+check(rt.store.conversations["wow::WOW::bob"] == nil, "/wm clear removes the active conversation")
+check(rt.characterState.activeConversationKey == nil, "/wm clear clears the active key")
+check(pkgGood.printed[#pkgGood.printed]:find("cleared", 1, true) ~= nil, "/wm clear reports")
+WGood.Slash("clear")
+check(pkgGood.printed[#pkgGood.printed]:find("no active conversation", 1, true) ~= nil,
+  "/wm clear with nothing active says so")
+
+-- ── N11: Transport.ProbeApis (build-71619 probe 2 helper) ───────────────────
+_G.C_AddOns = {
+  GetNumAddOns = function() return 1 end,
+  GetAddOnName = function() return "MightiePack" end,
+  GetAddOnEnableState = function(name) return 2 end,
+  DoesAddOnExist = function() return false end,
+}
+_G.C_BattleNet = {
+  GetAccountInfoByID = function() end,
+  GetFriendAccountInfo = function() end,
+  GetAccountInfoByGUID = function() end,
+  GetNumFriends = function() return 0 end,
+}
+local probe = WGood.Transport.ProbeApis()
+check(probe.getAddOnEnableState == "name-first", "ProbeApis reports a name-first GetAddOnEnableState")
+check(probe.getAccountInfoByID == true and probe.getFriendAccountInfo == true,
+  "ProbeApis reports C_BattleNet lookups present")
+check(probe.doesAddOnExist == true, "ProbeApis reports DoesAddOnExist present")
+
+_G.C_AddOns = {
+  GetNumAddOns = function() return 1 end,
+  GetAddOnName = function() return "MightiePack" end,
+}
+probe = WGood.Transport.ProbeApis()
+check(probe.getAddOnEnableState == "missing", "ProbeApis reports a missing GetAddOnEnableState")
+
+_G.C_AddOns = nil
+_G.GetNumAddOns = function() return 1 end
+_G.GetAddOnName = function() return "MightiePack" end
+_G.GetAddOnEnableState = function(charIndex, addonIndex) return 2 end
+probe = WGood.Transport.ProbeApis()
+check(probe.getAddOnEnableState == "legacy", "ProbeApis recognises the legacy char-first GetAddOnEnableState")
+_G.GetAddOnEnableState = nil
+_G.GetNumAddOns, _G.GetAddOnName = nil, nil
+_G.C_BattleNet = nil
+_G.ChatFrameUtil = nil
+
+if failed == 0 then
+  print(("whispers_enable_spec: ok (%d checks)"):format(checks))
+else
+  print(("whispers_enable_spec: %d failure(s)"):format(failed))
+  os.exit(1)
+end

@@ -260,3 +260,23 @@ pkg.RegisterModule("OnTheGrind", {
     return false
   end,
 })
+
+-- Whispers: every character and Battle.net whisper in one messenger window
+-- (spec: Agent's Vault, Tech/Whispers Module — Design Spec). Logic in
+-- Modules/Whispers/; the engine only in P1a — its floating window is P1b.
+-- On by default; refuses to run while the standalone WhisperMessenger addon
+-- folder is installed (two copies registering whisper filters would
+-- double-record every line). Enable is the single init point, as with
+-- Touchstone; it runs the standalone guard before anything else exists.
+pkg.RegisterModule("Whispers", {
+  title = "Whispers",
+  inertWord = "inactive, standalone WhisperMessenger installed",
+  notes = "Every character and Battle.net whisper in one window: account-wide history, unread badges, AFK/DND status, opt-in hiding from the default chat. On by default; refuses to run while the standalone WhisperMessenger addon folder is installed.",
+  Enable = function(def)
+    local wh = pkg.Whispers
+    if type(wh) == "table" and type(wh.Enable) == "function" then
+      return wh.Enable(def)
+    end
+    return false
+  end,
+})

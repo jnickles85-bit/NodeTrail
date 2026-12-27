@@ -1,0 +1,858 @@
+-- MightiePack / Modules / Whispers / Store.lua
+--
+-- The whisper history store (spec §8). Ported from WhisperMessenger v2.2.5
+-- Model/ConversationStore.lua and the four behaviours it is built from:
+-- NewRecord, MessageMetadata, ChronologicalInsert and StoreRetention. The
+-- spec asks that the four stay separate behaviours rather than one merged
+-- write path, so each keeps its own named sub-table here (the TOC load order
+-- gives Whispers one Store.lua):
+--
+--   Store.NewRecord            the shape of a fresh conversation record
+--   Store.MessageMetadata      how a line updates its conversation + compaction
+--   Store.StoreRetention       age/count limits, capacity eviction, removal
+--   Store.ChronologicalInsert  inserting a line at its real time
+--
+-- A store state is `Store.New(config, nowFn)`:
+--   state.conversations   the SAVED table — aliased onto
+--                         MightiePackWhisperDB.conversations by Core, never a
+--                         copy (a copy silently forks history)
+--   state.transient       session-only conversations: the unresolved Battle.net
+--                         threads of A2. Never saved; a `bnet::<number>` key
+--                         must never reach SavedVariables.
+--   state.config          maxMessagesPerConversation / maxConversations /
+--                         messageMaxAge / conversationMaxAge
+--   state.now             injectable time()
+--   state.messageRetentionAt  per-conversation earliest-expiry boundary cache
+--
+-- A4: no queued state anywhere. Pinned conversations are the only retention
+-- exemption.
+-- A7: every append path ignores a message whose id already exists in that
+-- conversation (a self-whisper echo pair never double-inserts).
+
+local _, pkg = ...
+pkg = pkg or {}
+local W = pkg.Whispers or {}
+pkg.Whispers = W
+
+local Retention = W.Retention
+local Identity = W.Identity
+
+local Store = {}
+W.Store = Store
+
+-- ── State helpers ───────────────────────────────────────────────────────────
+function Store.New(config, nowFn)
+  return {
+    config = type(config) == "table" and config or {},
+    conversations = {},
+    transient = {},
+    now = nowFn,
+    messageRetentionAt = {},
+  }
+end
+
+local function isEphemeralKey(key)
+  return Identity ~= nil and type(Identity.IsEphemeralKey) == "function" and Identity.IsEphemeralKey(key) == true
+end
+
+-- The bucket a key lives in: the saved table, or the session-only one for the
+-- A2 unresolved Battle.net keys.
+local function bucketFor(state, key)
+  if isEphemeralKey(key) then
+    if type(state.transient) ~= "table" then
+      state.transient = {}
+    end
+    return state.transient
+  end
+  if type(state.conversations) ~= "table" then
+    state.conversations = {}
+  end
+  return state.conversations
+end
+Store.Bucket = bucketFor
+
+function Store.Find(state, key)
+  if type(state) ~= "table" or key == nil then
+    return nil
+  end
+  return bucketFor(state, key)[key]
+end
+
+-- Visits every conversation: saved first, then the session-only ones.
+function Store.ForEachConversation(state, fn)
+  if type(state) ~= "table" or type(fn) ~= "function" then
+    return
+  end
+  for key, conversation in pairs(state.conversations or {}) do
+    fn(key, conversation)
+  end
+  for key, conversation in pairs(state.transient or {}) do
+    fn(key, conversation)
+  end
+end
+
+-- ── NewRecord ───────────────────────────────────────────────────────────────
+local NewRecord = {}
+Store.NewRecord = NewRecord
+
+local CONVERSATION_METADATA_FIELDS = {
+  "channel", "displayName", "contactDisplayName", "guid", "bnetAccountID",
+  "battleTag", "gameAccountName", "className", "classTag", "raceName",
+  "raceTag", "factionName", "conversationID", "lastActivityAt",
+}
+
+local function newConversation(key)
+  return {
+    messages = {},
+    unreadCount = 0,
+    unreadActivityCount = 0,
+    lastPreview = nil,
+    lastActivityAt = 0,
+    lastActivityLineID = nil,
+    lastIncomingSender = nil,
+    lastIncomingPreview = nil,
+    lastIncomingAt = nil,
+    lastIncomingLineID = nil,
+    guid = nil,
+    bnetAccountID = nil,
+    battleTag = nil,
+    gameAccountName = nil,
+    className = nil,
+    classTag = nil,
+    raceName = nil,
+    raceTag = nil,
+    factionName = nil,
+    conversationKey = key,
+  }
+end
+
+-- A fresh conversation record carrying metadata's known fields. It is not
+-- stored: the caller stores it. Only the listed fields may be seeded.
+function NewRecord.New(key, metadata)
+  local conversation = newConversation(key)
+  if type(metadata) == "table" then
+    for _, field in ipairs(CONVERSATION_METADATA_FIELDS) do
+      if metadata[field] ~= nil then
+        conversation[field] = metadata[field]
+      end
+    end
+  end
+  return conversation
+end
+
+-- ── MessageMetadata ─────────────────────────────────────────────────────────
+local MessageMetadata = {}
+Store.MessageMetadata = MessageMetadata
+
+local WHISPER_CHANNELS = { WOW = true, BN = true }
+
+function MessageMetadata.IsIncomingUser(message)
+  return message ~= nil and message.kind == "user" and message.direction == "in"
+end
+
+function MessageMetadata.IsOutgoingUser(message)
+  return message ~= nil and message.kind == "user" and message.direction == "out"
+end
+
+-- A character's line kept in its Battle.net friend's chat keeps what marks it
+-- as the character's, and leaves the chat's identity alone so replies still
+-- go out over Battle.net.
+local function isCharacterLineInBnetChat(conversation, message)
+  return conversation ~= nil and conversation.channel == "BN" and message.channel == "WOW"
+end
+
+-- Drops what the conversation already holds and nothing reads off the line
+-- (spec §8.2). Never compacts a line with `delivery` — a resend needs its
+-- fields.
+function MessageMetadata.Compact(message, conversation)
+  message.eventName = nil
+  message.className = nil
+  message.raceName = nil
+  message.raceTag = nil
+  message.factionName = nil
+  if message.isCensored ~= true then
+    message.isCensored = nil
+  end
+  if not WHISPER_CHANNELS[message.channel] or message.delivery ~= nil then
+    return
+  end
+  message.guid = nil
+  message.bnetAccountID = nil
+  message.battleTag = nil
+  message.gameAccountName = nil
+  if isCharacterLineInBnetChat(conversation, message) then
+    return
+  end
+  if message.direction == "out" then
+    -- The recipient and channel are the conversation's; a sent line shows
+    -- only the character that sent it (senderName / senderClassTag).
+    message.playerName = nil
+    message.classTag = nil
+    message.channel = nil
+  elseif message.channel == "WOW" and conversation ~= nil and message.classTag == conversation.classTag then
+    message.classTag = nil
+  end
+end
+
+-- A character conversation whose class changes (the name now belongs to a new
+-- character) first gives the old class to the lines that left it off.
+local function keepEarlierClass(conversation, newClassTag)
+  local oldClassTag = conversation.classTag
+  if conversation.channel ~= "WOW" or oldClassTag == nil or newClassTag == nil or newClassTag == oldClassTag then
+    return
+  end
+  for _, line in ipairs(conversation.messages or {}) do
+    if line.direction == "in" and line.kind == "user" and line.classTag == nil then
+      line.classTag = oldClassTag
+    end
+  end
+end
+
+-- Only real chat is activity. A status line leaves list order and the
+-- retention clock on the last real message, except in a dialog with no
+-- activity yet, which must still age out.
+function MessageMetadata.MovesActivity(conversation, message)
+  return message.kind ~= "system" or (tonumber(conversation.lastActivityAt) or 0) == 0
+end
+
+function MessageMetadata.ApplyMoves(conversation, message, movesPreview, movesActivity)
+  if movesPreview then
+    conversation.lastPreview = message.text
+  end
+  if movesActivity then
+    conversation.lastActivityAt = message.sentAt
+    conversation.lastActivityLineID = message.lineID
+  end
+end
+
+function MessageMetadata.ApplyActivity(conversation, message)
+  MessageMetadata.ApplyMoves(conversation, message, true, MessageMetadata.MovesActivity(conversation, message))
+end
+
+function MessageMetadata.ApplyIncoming(conversation, message)
+  conversation.lastIncomingSender = message.playerName or conversation.lastIncomingSender
+  conversation.lastIncomingPreview = message.text
+  conversation.lastIncomingAt = message.sentAt
+  conversation.lastIncomingLineID = message.lineID
+end
+
+function MessageMetadata.ApplyContact(state, key, conversation, message)
+  if isCharacterLineInBnetChat(conversation, message) then
+    return
+  end
+  local oldGuid = conversation.guid
+  conversation.displayName = message.playerName or conversation.displayName
+  conversation.guid = message.guid or conversation.guid
+  conversation.className = message.className or conversation.className
+  keepEarlierClass(conversation, message.classTag)
+  conversation.classTag = message.classTag or conversation.classTag
+  conversation.raceName = message.raceName or conversation.raceName
+  conversation.raceTag = message.raceTag or conversation.raceTag
+  conversation.factionName = message.factionName or conversation.factionName
+  conversation.channel = message.channel or conversation.channel or "WOW"
+  conversation.bnetAccountID = message.bnetAccountID or conversation.bnetAccountID
+  conversation.battleTag = message.battleTag or conversation.battleTag
+  conversation.gameAccountName = message.gameAccountName or conversation.gameAccountName
+  if oldGuid ~= nil and conversation.guid ~= oldGuid and type(state.onConversationGUIDChanged) == "function" then
+    state.onConversationGUIDChanged(key, oldGuid, conversation.guid)
+  end
+end
+
+function MessageMetadata.Apply(state, key, conversation, message)
+  MessageMetadata.ApplyActivity(conversation, message)
+  if MessageMetadata.IsIncomingUser(message) then
+    MessageMetadata.ApplyIncoming(conversation, message)
+  end
+  MessageMetadata.ApplyContact(state, key, conversation, message)
+end
+
+-- Greater sentAt, or equal and lineID >= latest (nil lineID either side =>
+-- latest).
+function MessageMetadata.IsLatest(message, latestAt, latestLineID)
+  local sentAt = tonumber(message.sentAt) or 0
+  local latestSentAt = tonumber(latestAt) or 0
+  if sentAt ~= latestSentAt then
+    return sentAt > latestSentAt
+  end
+  local lineID = tonumber(message.lineID)
+  local latestLineIDNumber = tonumber(latestLineID)
+  return lineID == nil or latestLineIDNumber == nil or lineID >= latestLineIDNumber
+end
+
+-- What a line that is not simply appended moves, as (movesPreview,
+-- movesActivity). The preview shows the newest line of any kind; activity
+-- follows the newest real line wherever it sits in the transcript.
+function MessageMetadata.Moves(conversation, message, isNewestLine)
+  local newerThanActivity = MessageMetadata.IsLatest(message, conversation.lastActivityAt, conversation.lastActivityLineID)
+  local movesActivity = MessageMetadata.MovesActivity(conversation, message) and newerThanActivity
+  return isNewestLine and newerThanActivity, movesActivity
+end
+
+-- ── StoreRetention ──────────────────────────────────────────────────────────
+local StoreRetention = {}
+Store.StoreRetention = StoreRetention
+
+StoreRetention.REASON_CAPACITY = "capacity"
+StoreRetention.REASON_EXPLICIT = "explicit"
+StoreRetention.REASON_RETENTION = "retention"
+StoreRetention.SWEEP_INTERVAL = 60
+
+function StoreRetention.Remove(state, key, reason)
+  local bucket = bucketFor(state, key)
+  local conversation = bucket[key]
+  if conversation == nil then
+    return nil
+  end
+  if state.messageRetentionAt then
+    state.messageRetentionAt[key] = nil
+  end
+  bucket[key] = nil
+  if type(state.onConversationRemoved) == "function" then
+    state.onConversationRemoved(key, conversation, reason)
+  end
+  return conversation
+end
+
+-- Pinning is the only "keep forever" switch (A4: no queued exemption).
+local function isRetained(conversation)
+  return conversation.pinned == true
+end
+StoreRetention.IsRetained = isRetained
+
+function StoreRetention.IsExpired(state, conversation, lastActivityAt, now)
+  return Retention.IsExpired(lastActivityAt, state.config.conversationMaxAge, now) and not isRetained(conversation)
+end
+
+-- A conversation that never held anything takes no place at the limit, so it
+-- is never evicted either.
+local function isUnused(conversation)
+  local messages = conversation.messages
+  return (messages == nil or #messages == 0) and (conversation.lastActivityAt or 0) == 0
+end
+
+-- Removes the least recently active non-retained conversation while over
+-- capacity. isNew: protectedKey was just created for a line, so it counts
+-- while unused. Returns the removed key, or nil when nothing was evicted.
+function StoreRetention.EvictOldest(state, protectedKey, isNew)
+  local maxConversations = state.config and state.config.maxConversations
+  if type(maxConversations) ~= "number" or maxConversations < 1 then
+    return nil
+  end
+  local count = 0
+  Store.ForEachConversation(state, function(key, conversation)
+    if (isNew and key == protectedKey) or not isUnused(conversation) then
+      count = count + 1
+    end
+  end)
+  if count <= maxConversations then
+    return nil
+  end
+
+  local oldestKey = nil
+  local oldestTime = math.huge
+  Store.ForEachConversation(state, function(key, conversation)
+    -- Retained conversations are exempt. The key being appended is protected
+    -- so an all-retained history soft-overflows instead of dropping the line.
+    if key ~= protectedKey and not isUnused(conversation) and not isRetained(conversation) then
+      local activity = tonumber(conversation.lastActivityAt) or 0
+      if activity < oldestTime or (activity == oldestTime and (oldestKey == nil or key < oldestKey)) then
+        oldestTime = activity
+        oldestKey = key
+      end
+    end
+  end)
+  if oldestKey then
+    StoreRetention.Remove(state, oldestKey, StoreRetention.REASON_CAPACITY)
+    return oldestKey
+  end
+  return nil
+end
+
+local function earlierBoundary(current, timestamp, maxAge)
+  if type(timestamp) ~= "number" or timestamp == 0 or type(maxAge) ~= "number" then
+    return current
+  end
+  local candidate = timestamp + maxAge
+  if current == nil or candidate < current then
+    return candidate
+  end
+  return current
+end
+
+local function findMessageRetentionBoundary(conversation, maxAge)
+  local boundary
+  for _, message in ipairs(conversation.messages or {}) do
+    boundary = earlierBoundary(boundary, message.sentAt, maxAge)
+  end
+  return boundary or math.huge
+end
+
+local function expireConversationMessages(state, key, conversation, now, force)
+  state.messageRetentionAt = type(state.messageRetentionAt) == "table" and state.messageRetentionAt or {}
+  if conversation.pinned then
+    state.messageRetentionAt[key] = nil
+    return
+  end
+  local boundary = state.messageRetentionAt[key]
+  if boundary == nil then
+    boundary = findMessageRetentionBoundary(conversation, state.config.messageMaxAge)
+  end
+  if force or type(now) ~= "number" or now > boundary then
+    Retention.ExpireMessages(conversation.messages, state.config.messageMaxAge, now)
+    boundary = findMessageRetentionBoundary(conversation, state.config.messageMaxAge)
+  end
+  state.messageRetentionAt[key] = boundary
+end
+
+-- Runs after every append to conversation `key`.
+function StoreRetention.AfterAppend(state, key, conversation, message)
+  local now = type(state.now) == "function" and state.now() or message.sentAt
+  -- Pinned conversations are exempt from EVERY limit (isRetained) — the line
+  -- count trim included, not only expiry and eviction (spec §8.5 / §17).
+  if not conversation.pinned then
+    Retention.TrimMessages(conversation.messages, state.config.maxMessagesPerConversation)
+  end
+
+  state.messageRetentionAt = type(state.messageRetentionAt) == "table" and state.messageRetentionAt or {}
+  local trackedBoundary = state.messageRetentionAt[key]
+  if not conversation.pinned and trackedBoundary ~= nil then
+    state.messageRetentionAt[key] = earlierBoundary(trackedBoundary, message.sentAt, state.config.messageMaxAge)
+  end
+
+  -- The cross-conversation sweep is throttled (60s); Apply / ExpireAll do the
+  -- full pass on load / window open / status tick.
+  local lastSweepAt = state.lastRetentionSweepAt
+  if lastSweepAt ~= nil and type(now) == "number" and now >= lastSweepAt and now - lastSweepAt < StoreRetention.SWEEP_INTERVAL then
+    expireConversationMessages(state, key, conversation, now, false)
+    return
+  end
+  state.lastRetentionSweepAt = now
+
+  local expired = {}
+  Store.ForEachConversation(state, function(conversationKey, candidate)
+    if conversationKey ~= key and StoreRetention.IsExpired(state, candidate, candidate.lastActivityAt, now) then
+      expired[#expired + 1] = conversationKey
+    else
+      expireConversationMessages(state, conversationKey, candidate, now, false)
+    end
+  end)
+  for _, conversationKey in ipairs(expired) do
+    StoreRetention.Remove(state, conversationKey, StoreRetention.REASON_RETENTION)
+  end
+
+  local evicted = StoreRetention.EvictOldest(state, key)
+  while evicted ~= nil do
+    evicted = StoreRetention.EvictOldest(state, key)
+  end
+end
+
+-- Full pass (load, window open, status tick). Returns the removed keys.
+function StoreRetention.Apply(state, now, protectedKey)
+  state.conversations = type(state.conversations) == "table" and state.conversations or {}
+  state.messageRetentionAt = {}
+  local removed = {}
+  local expired = {}
+  Store.ForEachConversation(state, function(key, conversation)
+    if StoreRetention.IsExpired(state, conversation, conversation.lastActivityAt, now) then
+      expired[#expired + 1] = key
+    else
+      local messages = conversation.messages
+      if messages then
+        if not conversation.pinned then
+          Retention.TrimMessages(messages, state.config.maxMessagesPerConversation)
+        end
+        expireConversationMessages(state, key, conversation, now, true)
+      end
+    end
+  end)
+  for _, key in ipairs(expired) do
+    StoreRetention.Remove(state, key, StoreRetention.REASON_RETENTION)
+    removed[key] = true
+  end
+  while true do
+    local key = StoreRetention.EvictOldest(state, protectedKey)
+    if key == nil then
+      break
+    end
+    removed[key] = true
+  end
+  return removed
+end
+
+function StoreRetention.ExpireAll(state, now)
+  state.messageRetentionAt = {}
+  local expired = {}
+  Store.ForEachConversation(state, function(key, conversation)
+    if StoreRetention.IsExpired(state, conversation, conversation.lastActivityAt, now) then
+      expired[#expired + 1] = key
+    else
+      if not conversation.pinned then
+        Retention.TrimMessages(conversation.messages, state.config.maxMessagesPerConversation)
+      end
+      expireConversationMessages(state, key, conversation, now, true)
+    end
+  end)
+  for _, key in ipairs(expired) do
+    StoreRetention.Remove(state, key, StoreRetention.REASON_RETENTION)
+  end
+end
+
+-- ── ChronologicalInsert ─────────────────────────────────────────────────────
+local ChronologicalInsert = {}
+Store.ChronologicalInsert = ChronologicalInsert
+
+-- Index where a message sent at sentAt (tie-broken by lineID) belongs, and
+-- whether that is the end of the transcript.
+function ChronologicalInsert.FindIndex(messages, sentAt, lineID)
+  sentAt = tonumber(sentAt) or 0
+  lineID = tonumber(lineID)
+  local insertAt = #messages + 1
+  for index, existing in ipairs(messages) do
+    local existingSentAt = tonumber(existing.sentAt) or 0
+    local existingLineID = tonumber(existing.lineID)
+    if existingSentAt > sentAt or (existingSentAt == sentAt and lineID and existingLineID and existingLineID > lineID) then
+      insertAt = index
+      break
+    end
+  end
+  return insertAt, insertAt == #messages + 1
+end
+
+local function indexOf(messages, message)
+  for index, candidate in ipairs(messages) do
+    if candidate == message then
+      return index
+    end
+  end
+  return nil
+end
+
+local function currentTime(state, message)
+  return type(state.now) == "function" and state.now() or message.sentAt
+end
+
+-- Inserts message into the conversation at its real time and applies
+-- retention. Returns: conversation, isNewest, kept, movesPreview, movesActivity.
+function ChronologicalInsert.Insert(state, key, conversation, message)
+  local messages = conversation.messages
+  local insertAt, isNewest = ChronologicalInsert.FindIndex(messages, message.sentAt, message.lineID)
+  table.insert(messages, insertAt, message)
+
+  StoreRetention.AfterAppend(state, key, conversation, message)
+  local storedConversation = Store.Find(state, key)
+  if storedConversation ~= conversation then
+    return storedConversation, isNewest, false, false, false
+  end
+
+  local messageIndex = indexOf(conversation.messages, message)
+  if messageIndex == nil then
+    if StoreRetention.IsExpired(state, conversation, conversation.lastActivityAt, currentTime(state, message)) then
+      StoreRetention.Remove(state, key, StoreRetention.REASON_RETENTION)
+    end
+    return Store.Find(state, key), isNewest, false, false, false
+  end
+
+  local movesPreview, movesActivity = MessageMetadata.Moves(conversation, message, isNewest)
+  local prospectiveLastActivityAt = conversation.lastActivityAt
+  if movesActivity then
+    prospectiveLastActivityAt = message.sentAt
+  end
+  if StoreRetention.IsExpired(state, conversation, prospectiveLastActivityAt, currentTime(state, message)) then
+    table.remove(messages, messageIndex)
+    StoreRetention.Remove(state, key, StoreRetention.REASON_RETENTION)
+    return nil, isNewest, false, false, false
+  end
+  return conversation, isNewest, true, movesPreview, movesActivity
+end
+
+-- The player's own message, inserted at its real time. An older message never
+-- rolls the preview or list order back past a newer one; unread is untouched.
+function ChronologicalInsert.Outgoing(ensureConversation, state, key, message)
+  local conversation = ensureConversation(state, key)
+  local result, isNewest, kept, movesPreview, movesActivity = ChronologicalInsert.Insert(state, key, conversation, message)
+  if not kept then
+    return result, isNewest
+  end
+  MessageMetadata.ApplyMoves(conversation, message, movesPreview, movesActivity)
+  -- Contact data is current only on the newest line.
+  if isNewest and movesActivity then
+    MessageMetadata.ApplyContact(state, key, conversation, message)
+  end
+  MessageMetadata.Compact(message, conversation)
+  return conversation, isNewest
+end
+
+-- ── Store ───────────────────────────────────────────────────────────────────
+function Store.EnsureConversation(state, key, metadata)
+  local bucket = bucketFor(state, key)
+  local conversation = bucket[key]
+  if conversation ~= nil then
+    return conversation, false
+  end
+  conversation = NewRecord.New(key, metadata)
+  bucket[key] = conversation
+  if not isEphemeralKey(key) then
+    StoreRetention.EvictOldest(state, key, true)
+  end
+  return conversation, true
+end
+
+-- A7: true when this conversation already holds a line with that id.
+function Store.HasMessageId(conversation, id)
+  if type(conversation) ~= "table" or id == nil then
+    return false
+  end
+  for _, existing in ipairs(conversation.messages or {}) do
+    if existing.id == id then
+      return true
+    end
+  end
+  return false
+end
+
+-- Returns the conversation when the line was stored, false when the id was
+-- already there (no unread, no activity move).
+function Store.AppendIncoming(state, key, message, isActive)
+  if type(state) ~= "table" or key == nil or type(message) ~= "table" then
+    return false
+  end
+  local existing = Store.Find(state, key)
+  if existing ~= nil and Store.HasMessageId(existing, message.id) then
+    return false
+  end
+  local conversation = Store.EnsureConversation(state, key)
+  table.insert(conversation.messages, message)
+  MessageMetadata.Apply(state, key, conversation, message)
+  MessageMetadata.Compact(message, conversation)
+  StoreRetention.AfterAppend(state, key, conversation, message)
+
+  if message.kind == "user" and message.direction == "in" then
+    conversation.activeStatus = nil
+  end
+  if not isActive and MessageMetadata.IsIncomingUser(message) then
+    conversation.unreadCount = (conversation.unreadCount or 0) + 1
+    if message.mention then
+      conversation.hasUnreadMention = true
+    end
+  end
+  return conversation
+end
+
+-- Replayed / late lines: insert by (sentAt, lineID) instead of appending.
+function Store.InsertIncomingChronological(state, key, message, isActive)
+  if type(state) ~= "table" or key == nil or type(message) ~= "table" then
+    return false
+  end
+  local existing = Store.Find(state, key)
+  if existing ~= nil and Store.HasMessageId(existing, message.id) then
+    return false
+  end
+  local conversation = Store.EnsureConversation(state, key)
+  local sentAt = tonumber(message.sentAt) or 0
+  local lineID = tonumber(message.lineID)
+  local result, isNewest, kept, movesPreview, movesActivity = ChronologicalInsert.Insert(state, key, conversation, message)
+  if not kept then
+    return result
+  end
+
+  MessageMetadata.ApplyMoves(conversation, message, movesPreview, movesActivity)
+  if isNewest or movesActivity then
+    if MessageMetadata.IsIncomingUser(message)
+      and MessageMetadata.IsLatest(message, conversation.lastIncomingAt, conversation.lastIncomingLineID) then
+      MessageMetadata.ApplyIncoming(conversation, message)
+    end
+  end
+  -- Contact data is current only on the newest line.
+  if isNewest then
+    MessageMetadata.ApplyContact(state, key, conversation, message)
+  end
+  local activeStatus = conversation.activeStatus
+  local statusSentAt = type(activeStatus) == "table" and tonumber(activeStatus.sentAt) or nil
+  local statusLineID = type(activeStatus) == "table" and tonumber(activeStatus.lineID) or nil
+  local supersedesStatus = statusSentAt == nil
+    or sentAt > statusSentAt
+    or (sentAt == statusSentAt and (lineID == nil or statusLineID == nil or lineID >= statusLineID))
+  if supersedesStatus and message.kind == "user" and message.direction == "in" then
+    conversation.activeStatus = nil
+  end
+  MessageMetadata.Compact(message, conversation)
+  if not isActive and MessageMetadata.IsIncomingUser(message) then
+    conversation.unreadCount = (conversation.unreadCount or 0) + 1
+  end
+  return conversation
+end
+
+function Store.AppendOutgoing(state, key, message)
+  if type(state) ~= "table" or key == nil or type(message) ~= "table" then
+    return false
+  end
+  local existing = Store.Find(state, key)
+  if existing ~= nil and Store.HasMessageId(existing, message.id) then
+    return false
+  end
+  local conversation = Store.EnsureConversation(state, key)
+  -- Writing to someone accepts their message request (P2 key; cleared here as
+  -- the upstream store does so a stale request never survives a reply).
+  conversation.request = nil
+  table.insert(conversation.messages, message)
+  MessageMetadata.Apply(state, key, conversation, message)
+  MessageMetadata.Compact(message, conversation)
+  StoreRetention.AfterAppend(state, key, conversation, message)
+  return conversation
+end
+
+function Store.InsertOutgoingChronological(state, key, message)
+  if type(state) ~= "table" or key == nil or type(message) ~= "table" then
+    return false, false
+  end
+  local existing = Store.Find(state, key)
+  if existing ~= nil and Store.HasMessageId(existing, message.id) then
+    return false, false
+  end
+  local conversation = Store.EnsureConversation(state, key)
+  conversation.request = nil
+  return ChronologicalInsert.Outgoing(Store.EnsureConversation, state, key, message)
+end
+
+-- AFK / DND / offline: not a message, no unread.
+function Store.SetActiveStatus(state, key, status)
+  local conversation = Store.EnsureConversation(state, key)
+  conversation.activeStatus = status
+  return conversation
+end
+
+function Store.MarkRead(state, key)
+  local conversation = Store.EnsureConversation(state, key)
+  conversation.unreadCount = 0
+  conversation.unreadActivityCount = 0
+  conversation.hasUnreadMention = nil
+  return conversation
+end
+
+-- Walks back from the newest line: counts incoming user lines until an
+-- outgoing user line with no delivery (a real, delivered reply).
+function Store.CountUnansweredIncoming(conversation)
+  if type(conversation) ~= "table" then
+    return 0
+  end
+  local count = 0
+  local messages = conversation.messages or {}
+  for index = #messages, 1, -1 do
+    local message = messages[index]
+    if MessageMetadata.IsOutgoingUser(message) and message.delivery == nil then
+      break
+    end
+    if MessageMetadata.IsIncomingUser(message) then
+      count = count + 1
+    end
+  end
+  return count
+end
+
+function Store.MarkUnread(state, key)
+  local conversation = Store.EnsureConversation(state, key)
+  conversation.unreadCount = Store.CountUnansweredIncoming(conversation) + (tonumber(conversation.unreadActivityCount) or 0)
+  return conversation
+end
+
+function Store.Pin(state, key)
+  local conversation = Store.Find(state, key)
+  if conversation then
+    conversation.pinned = true
+    if state.messageRetentionAt then
+      state.messageRetentionAt[key] = nil
+    end
+  end
+  return conversation
+end
+
+function Store.Unpin(state, key)
+  local conversation = Store.Find(state, key)
+  if conversation then
+    conversation.pinned = false
+    Store.ExpireAll(state)
+    StoreRetention.EvictOldest(state)
+  end
+  return conversation
+end
+
+function Store.IsPinned(state, key)
+  local conversation = Store.Find(state, key)
+  return conversation ~= nil and conversation.pinned == true
+end
+
+function Store.Remove(state, key)
+  return StoreRetention.Remove(state, key, StoreRetention.REASON_EXPLICIT)
+end
+
+function Store.SetSortOrder(state, key, order)
+  local conversation = Store.Find(state, key)
+  if conversation then
+    conversation.sortOrder = order
+  end
+end
+
+Store.ApplyRetention = StoreRetention.Apply
+Store.ExpireAll = StoreRetention.ExpireAll
+
+-- Moves every line and the visible metadata of `fromKey` onto `toKey`
+-- (chronological merge, ids deduped), then retires the old record. Used when
+-- an A1 quarantine thread or an A2 unresolved Battle.net conversation finds
+-- its real key; nothing is orphaned.
+function Store.MigrateConversation(state, fromKey, toKey)
+  if type(state) ~= "table" or fromKey == nil or toKey == nil or fromKey == toKey then
+    return nil
+  end
+  local fromBucket = bucketFor(state, fromKey)
+  local source = fromBucket[fromKey]
+  if type(source) ~= "table" then
+    return nil
+  end
+  local metadata = {}
+  for _, field in ipairs(CONVERSATION_METADATA_FIELDS) do
+    metadata[field] = source[field]
+  end
+  local target = bucketFor(state, toKey)[toKey]
+  if target == nil then
+    target = Store.EnsureConversation(state, toKey, metadata)
+  end
+
+  for _, message in ipairs(source.messages or {}) do
+    if not Store.HasMessageId(target, message.id) then
+      local insertAt = ChronologicalInsert.FindIndex(target.messages, message.sentAt, message.lineID)
+      table.insert(target.messages, insertAt, message)
+    end
+  end
+  if (tonumber(source.lastActivityAt) or 0) > (tonumber(target.lastActivityAt) or 0) then
+    target.lastPreview = source.lastPreview
+    target.lastActivityAt = source.lastActivityAt
+    target.lastActivityLineID = source.lastActivityLineID
+  end
+  if (tonumber(source.lastIncomingAt) or 0) > (tonumber(target.lastIncomingAt) or 0) then
+    target.lastIncomingSender = source.lastIncomingSender
+    target.lastIncomingPreview = source.lastIncomingPreview
+    target.lastIncomingAt = source.lastIncomingAt
+    target.lastIncomingLineID = source.lastIncomingLineID
+  end
+  target.unreadCount = (tonumber(target.unreadCount) or 0) + (tonumber(source.unreadCount) or 0)
+  target.unreadActivityCount = (tonumber(target.unreadActivityCount) or 0) + (tonumber(source.unreadActivityCount) or 0)
+  if source.hasUnreadMention then
+    target.hasUnreadMention = true
+  end
+  if source.pinned then
+    target.pinned = true
+  end
+  if target.activeStatus == nil then
+    target.activeStatus = source.activeStatus
+  end
+  target.needsResolution = nil
+
+  if state.messageRetentionAt then
+    state.messageRetentionAt[fromKey] = nil
+  end
+  fromBucket[fromKey] = nil
+  if type(state.onConversationRemoved) == "function" then
+    state.onConversationRemoved(fromKey, source, StoreRetention.REASON_EXPLICIT)
+  end
+  return target
+end
