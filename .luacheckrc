@@ -102,6 +102,10 @@ globals = {
     -- /wm alias, and the chat/Battle.net client surface the engine calls.
     MightiePackWhisperDB = { other_fields = true }, MightiePackWhisperCharDB = { other_fields = true },
     SLASH_WM1 = { other_fields = true },
+    -- TownList (Modules/TownList): its own SavedVariable (the TOC declares it)
+    -- and the /shop alias its Enable registers (Adapter.RegisterSlash).
+    MightiePack_TownListDB = { other_fields = true },
+    SLASH_TOWNLIST1 = { other_fields = true },
     C_ChatInfo = { other_fields = true }, C_BattleNet = { other_fields = true },
     Ambiguate = { other_fields = true }, SendChatMessage = { other_fields = true },
     BNSendWhisper = { other_fields = true }, BNGetNumFriends = { other_fields = true },

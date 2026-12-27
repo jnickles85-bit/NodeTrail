@@ -1,10 +1,11 @@
 # MightiePack — Touchstone (and the NodeTrail hand-over)
 
 MightiePack is an umbrella addon for WoW Forever Classic (Interface 16001). It
-ships **five switchable modules** — **Touchstone** (gear upgrade advice; formerly
+ships **six switchable modules** — **Touchstone** (gear upgrade advice; formerly
 StatForge), **Forager** (where to find herbs, ore, cloth and leather), **On the
 Grind** (a session loot ledger), **Node Sparkles** (the herb or ore node in front
-of you) and **Whispers** (every whisper in one messenger window) — and
+of you), **Whispers** (every whisper in one messenger window) and **Town List**
+(the rested-zone shopping list, `/shop`) — and
 the one window they live in, which also carries the home dashboard, the gear
 radar, dungeon loot-roll badges, off-spec hints, quest-reward marks and the
 turn-in XP overlay. It holds the door open for **NodeTrail**, which is its own
@@ -52,7 +53,7 @@ What that means for you:
 
 ## Modules
 
-Five modules can be switched on and off in Pack Settings, and all five are **on by
+Six modules can be switched on and off in Pack Settings, and all six are **on by
 default** — a fresh install works out of the box; untick one if you don't want it.
 
 | Module | Description | Default |
@@ -62,6 +63,7 @@ default** — a fresh install works out of the box; untick one if you don't want
 | On the Grind (`OnTheGrind`) | Session loot valuation ledger: prices every drop from Auctionator or TSM, shows gold/hour live, saves sessions to history; changing the price source mid-session reprices the open session, unsellable drops (no market or vendor price) are left out, and the running session + window survive `/reload`. Its own small floating window (collapsible to a one-line strip), opened with `/otg` | On |
 | Node Sparkles (`NodeSparkles`) | Sparkles at the herb or ore node in front of you (the game's soft interact target, up to 15 yards): green for herbs, orange for ore. Turns on soft interact targeting and its nameplate; your own values for those settings are saved first and put back when the module is turned off. Hidden in combat and in instances | On |
 | Whispers (`Whispers`) | Every character and Battle.net whisper in one messenger window: account-wide history shared across your characters, unread badges, AFK/DND status, and an opt-in "hide from the default chat" (GM/DEV-flagged lines are never hidden) that lets the module's own sound cover the cue. `/wm` toggles the window; its chat-bubble transcript, contacts rail, composer and thread controls live in the window, a draggable floating speech-bubble button (unread badge, shift-click marks all read) sits at the screen edge, and a new whisper shows a short toast preview beside it. On by default; refuses to run while the standalone WhisperMessenger addon folder is installed (two copies would double-record every whisper). Its third-party notices (WhisperMessenger, MIT) live in `MightiePack/Modules/Whispers/LICENSE_WHISPERS` | On |
+| Town List (`TownList`) | The rested-zone shopping list: one-off buys, restock targets (keep at least N in your bags, per character) and free-text notes. Its own small floating window pops when you enter a rested zone (an inn) and something is actionable — silent when nothing is — opened any time with `/shop` or `/mp shop`; dismissed it stays closed in that zone. Settings carry an "Auto-open in rested zones" toggle (default on). Keeps its own store in `MightiePack_TownListDB` | On |
 
 The rest ships inside the window, on the pages below, with a switch of its own
 where it has one:
@@ -139,6 +141,7 @@ registers `/touchstone`, `/sf`, and `/statforge` on one handler, and `/ts`,
 | `/wm reply` | Whispers: open the most recent incoming whisper's conversation |
 | `/wm perf` **(diag)** | Print the Whispers session counters and stored-message count |
 | `/wm clear` | Whispers: remove the active conversation |
+| `/shop` or `/mp shop` | TownList: open the shopping list (`toggle`, `open`, `close`, `auto on\|off`, `all`, `clear`, `probe`) |
 
 Retired Touchstone words (`/touchstone export`, `/touchstone gear`) print that
 those features are retired; they are not silently ignored. The retired pack
@@ -162,6 +165,7 @@ they moved out of the pack with NodeTrail, and the reply says so.
 - `/nt` and `/nodetrail` belong to the separate NodeTrail addon. `/mp skindiag` is retired and answers where those diagnostics went.
 - `/otg` toggles the On the Grind window (`/otg start|pause|new|show|hide|collapse|status` for the rest).
 - `/wm` is Whispers' own command (see the slash table): `/wm hide on|off` turns the default-chat hiding on or off, `/wm reply` opens the latest incoming whisper, `/wm perf` prints the counters and `/wm clear` removes the active conversation. Whispers keeps its own settings in `MightiePackWhisperDB` / `MightiePackWhisperCharDB`, apart from the pack's other stores. Its floating speech-bubble button sits at the right screen edge on first launch (drag it anywhere; the position is saved per character), shows a badge with the total unread and toggles the window on click — a shift-click marks every conversation read — and a new whisper from a chat that is not open shows a short toast preview beside it (never in combat).
+- `/shop` (or `/mp shop`) opens the TownList shopping list — `/shop add <item, qty, or note>` quick-adds a row, `/shop auto on|off` sets the "Auto-open in rested zones" toggle (also a Pack Settings sub-option under the Town List row), `/shop all` peeks the done rows, `/shop clear` clears done rows and `/shop probe` prints its diagnostics. The list keeps its own store in `MightiePack_TownListDB`.
 
 ## Layout
 Shipping addon (the CurseForge zip contains this folder only):
@@ -267,6 +271,11 @@ MightiePack/Modules/Touchstone/Probe.lua
 MightiePack/Modules/Touchstone/UI.lua
 MightiePack/Modules/Touchstone/UpgradesTab.lua
 MightiePack/Modules/Touchstone/Weights.lua
+MightiePack/Modules/TownList/TownList_Adapter.lua
+MightiePack/Modules/TownList/TownList_Core.lua
+MightiePack/Modules/TownList/TownList_Engine.lua
+MightiePack/Modules/TownList/TownList_Parse.lua
+MightiePack/Modules/TownList/TownList_Window.lua
 MightiePack/Modules/Window/BestSetView.lua
 MightiePack/Modules/Whispers/Core.lua
 MightiePack/Modules/Whispers/Filters.lua

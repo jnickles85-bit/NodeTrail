@@ -389,6 +389,42 @@ _G.ChatFrame_AddMessageEventFilter = nil
 _G.ChatFrame_RemoveMessageEventFilter = nil
 Filters.Unregister()
 
+-- ── G11: F1 — the active selection follows a migrating thread ───────────────
+-- (Ruth's #439 audit F1.) The wrapper must re-point the active selection at
+-- the surviving key; Store.MigrateConversation retires the old record through
+-- onConversationRemoved, which clears the active key first.
+local rtActive = H.NewRuntime(W)
+rtActive.store.conversations["wow::WOW::bob-elwynn"] = Store.NewRecord.New("wow::WOW::bob-elwynn", { channel = "WOW", displayName = "Bob-Elwynn" })
+rtActive.store.conversations["wow::WOW::bob-stormwind"] = Store.NewRecord.New("wow::WOW::bob-stormwind", { channel = "WOW", displayName = "Bob-Stormwind" })
+local qConvF1, qInfoF1 = Ingest.HandlePayload(rtActive, "CHAT_MSG_WHISPER", { text = "who am i", playerName = "Bob", lineID = 130, guid = "Player-1-2" })
+check(qInfoF1 ~= nil and qInfoF1.conversationKey == "quarantine::bob" and qConvF1 ~= nil,
+  "F1 setup: the ambiguous sender lands in quarantine::bob")
+rtActive.characterState.activeConversationKey = "quarantine::bob"
+local _, resInfoF1 = Ingest.HandlePayload(rtActive, "CHAT_MSG_WHISPER", { text = "it's me, Elwynn", playerName = "Bob-Elwynn", lineID = 131, guid = "Player-1-2" })
+check(resInfoF1 ~= nil and resInfoF1.conversationKey == "wow::WOW::bob-elwynn",
+  "F1 setup: the qualified whisper resolves to the real thread")
+local elwynnF1 = Store.Find(rtActive.store, "wow::WOW::bob-elwynn")
+check(elwynnF1 ~= nil and #elwynnF1.messages == 2, "F1: both lines sit on the surviving thread after migration")
+check(Store.Find(rtActive.store, "quarantine::bob") == nil, "F1: the quarantine record was retired")
+check(rtActive.characterState.activeConversationKey == "wow::WOW::bob-elwynn",
+  "F1: the active selection follows the migration onto the surviving key, got "
+    .. tostring(rtActive.characterState.activeConversationKey))
+
+-- A migration while a DIFFERENT conversation is active leaves that selection
+-- alone.
+local rtOther = H.NewRuntime(W)
+rtOther.store.conversations["wow::WOW::bob-elwynn"] = Store.NewRecord.New("wow::WOW::bob-elwynn", { channel = "WOW", displayName = "Bob-Elwynn" })
+rtOther.store.conversations["wow::WOW::bob-stormwind"] = Store.NewRecord.New("wow::WOW::bob-stormwind", { channel = "WOW", displayName = "Bob-Stormwind" })
+rtOther.store.conversations["wow::WOW::alice"] = Store.NewRecord.New("wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
+Ingest.HandlePayload(rtOther, "CHAT_MSG_WHISPER", { text = "who am i", playerName = "Bob", lineID = 132, guid = "Player-1-2" })
+rtOther.characterState.activeConversationKey = "wow::WOW::alice"
+local _, resInfoOther = Ingest.HandlePayload(rtOther, "CHAT_MSG_WHISPER", { text = "it's me, Elwynn", playerName = "Bob-Elwynn", lineID = 133, guid = "Player-1-2" })
+check(resInfoOther ~= nil and resInfoOther.conversationKey == "wow::WOW::bob-elwynn", "F1: the other-active migration ran")
+check(Store.Find(rtOther.store, "wow::WOW::bob-elwynn") ~= nil and #Store.Find(rtOther.store, "wow::WOW::bob-elwynn").messages == 2,
+  "F1: the quarantine lines moved while a different conversation was active")
+check(rtOther.characterState.activeConversationKey == "wow::WOW::alice",
+  "F1: a migration leaves a different active selection alone, got " .. tostring(rtOther.characterState.activeConversationKey))
+
 if failed == 0 then
   print(("whispers_ingest_spec: ok (%d checks)"):format(checks))
 else

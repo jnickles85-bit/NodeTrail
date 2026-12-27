@@ -65,7 +65,7 @@ local function sortedKeys(tbl)
 end
 
 local actual = table.concat(sortedKeys(found), " ")
-local expected = "/chestadvice /mightiepack /mp /mpack /otg /sf /statforge /touchstone /ts /up /upgrade /wm"
+local expected = "/chestadvice /mightiepack /mp /mpack /otg /sf /shop /statforge /touchstone /ts /up /upgrade /wm"
 check(actual == expected,
   "the pack registers exactly the shipped alias set\n    expected: " .. expected
     .. "\n    actual:   " .. actual)
@@ -127,6 +127,11 @@ for _, group in ipairs(pkg.SlashAliases or {}) do
       -- its floating window arrives in P1b.
       check(type(pkg.Whispers) == "table" and type(pkg.modules.Whispers) == "table",
         "alias group 'whispers' names the Whispers module")
+    elseif group.window == "townlist" then
+      -- TownList's floating window is its own frame (pkg.TownList.Window),
+      -- registered by the module's Enable like On the Grind's.
+      check(type(pkg.TownList) == "table" and type(pkg.TownList.Window) == "table",
+        "alias group 'townlist' names the TownList window")
     else
       check(false, "alias group '" .. tostring(group.window) .. "' names no known window")
     end
@@ -170,6 +175,8 @@ local families = {
     aliases = { "/otg" } },
   { handlers = { "WM" }, window = true, windowKey = "whispers", engineOnly = true,
     aliases = { "/wm" } },
+  { handlers = { "TOWNLIST" }, window = true, windowKey = "townlist",
+    aliases = { "/shop" } },
 }
 local driven = 0
 for _, family in ipairs(families) do
@@ -192,17 +199,19 @@ for _, family in ipairs(families) do
             alias .. " is listed as opening " .. family.windowKey)
         end
       elseif family.window then
-        local OW = pkg.OnTheGrindWindow
-        check(type(OW) == "table", "the On the Grind window exists")
+        local OW = family.windowKey == "townlist"
+          and (type(pkg.TownList) == "table" and pkg.TownList.Window or nil)
+          or pkg.OnTheGrindWindow
+        check(type(OW) == "table", "the " .. tostring(family.windowKey) .. " window exists")
         if type(OW) == "table" then OW.Close() end
         check(not (type(OW) == "table" and OW.IsShown()),
-          "precondition: the On the Grind window is closed before driving " .. handlerName)
+          "precondition: the " .. tostring(family.windowKey) .. " window is closed before driving " .. handlerName)
         C.ClearChat()
         local ok, err = pcall(handler, "")
         driven = driven + 1
         check(ok, "driving " .. handlerName .. " does not raise: " .. tostring(err))
         check(type(OW) == "table" and OW.IsShown(),
-          handlerName .. " opens the On the Grind window")
+          handlerName .. " opens the " .. tostring(family.windowKey) .. " window")
         for _, alias in ipairs(family.aliases) do
           check(listed[alias] == family.windowKey,
             alias .. " is listed as opening " .. family.windowKey)
@@ -229,7 +238,7 @@ for _, family in ipairs(families) do
     end
   end
 end
-check(driven == 5, "all five alias families were driven (got " .. driven .. ")")
+check(driven == 6, "all six alias families were driven (got " .. driven .. ")")
 
 -- ── The retired subcommand answers with a sentence, not usage text ────────
 W.Open("settings")

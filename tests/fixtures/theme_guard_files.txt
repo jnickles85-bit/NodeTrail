@@ -69,6 +69,11 @@ Modules/Touchstone/Probe.lua
 Modules/Touchstone/UI.lua
 Modules/Touchstone/UpgradesTab.lua
 Modules/Touchstone/Weights.lua
+Modules/TownList/TownList_Adapter.lua
+Modules/TownList/TownList_Core.lua
+Modules/TownList/TownList_Engine.lua
+Modules/TownList/TownList_Parse.lua
+Modules/TownList/TownList_Window.lua
 Modules/Whispers/Core.lua
 Modules/Whispers/Filters.lua
 Modules/Whispers/Identity.lua
