@@ -243,18 +243,37 @@ check(casterPlate.UnitFrame.healthBar._barG == 1 and casterPlate.UnitFrame.healt
   "recycled friendly plate allows Blizzard friendly green untouched")
 env.isFriend = false; env.canAttack = true
 
--- Fake powerType=0 with powerMax=0 (e.g. non-caster beast) stays normal melee!
+-- (b) powerType=0 with a READABLE powerMax=0 (e.g. a zero-pool mob) is not a
+-- caster — the zero-pool guard holds wherever the client lets us read it.
 env.powerType = 0; env.powerMax = 0
 local stateFakeMana = NP.ClassifyUnit("nameplate2")
 check(stateFakeMana.isCaster == false, "powerType=0 with powerMax=0 is NOT misclassified as caster")
+check(stateFakeMana.casterKnown == true, "powerType=0 with powerMax=0 is a KNOWN non-caster")
 
--- V31-03: powerType=0 with a SECRET powerMax (an in-combat read) must not
--- guess "caster" either — when the verification read can't be trusted,
--- the stock plate is the honest default.
-env.powerMax = makeSecret("number")
+-- (a) THE LIVE DUNGEON CASE (Jeremy, Dec 26 2026): powerType=0 (clean number,
+-- not secret) with a SECRET powerMax — in an instance UnitPowerMax is secret
+-- for a nameplate unit even out of combat, so the old "confirm with a
+-- non-secret UnitPowerMax > 0" rule could never pass and every dungeon plate
+-- fell to plateNormal. The power type decides: caster, known.
+env.powerType = 0; env.powerMax = makeSecret("number")
 local stateSecretMana = NP.ClassifyUnit("nameplate2")
-check(stateSecretMana.isCaster == false, "powerType=0 with SECRET powerMax is NOT classified as caster")
+check(stateSecretMana.isCaster == true,
+  "powerType=0 with SECRET powerMax classifies as caster on the power type alone")
+check(stateSecretMana.casterKnown == true,
+  "powerType=0 with SECRET powerMax sets casterKnown (so the MANA tag shows and the cache records it)")
+check(stateSecretMana.isEnemy == true and stateSecretMana.isNeutral == false
+  and stateSecretMana.isAggroAlert == false,
+  "the live-evidence classifier state: isEnemy true, neutral false, aggro alert false")
 env.powerMax = 0
+
+-- (c) powerType non-zero (rage/focus/energy...) is a KNOWN non-caster.
+env.powerType = 1; env.powerMax = 0
+local stateRage = NP.ClassifyUnit("nameplate2")
+check(stateRage.isCaster == false and stateRage.casterKnown == true,
+  "powerType non-zero -> not a caster, known")
+check(NP.ClassifyUnit("nameplate2", true).isCaster == false,
+  "powerType non-zero is not a caster even with a true cached caster")
+env.powerType = 0
 
 -- 4. Review Focus #4: Solo non-Tank vs. Solo with Pet vs. Group DPS vs. Group Tank aggro!
 env.powerType = 1; env.powerMax = 0; env.threat = 3; env.inGroup = false; env.hasPet = false
@@ -361,25 +380,44 @@ do
     and casterCombatChrome._manaTag._shown == true,
     "N-02: cached mana caster keeps plateCaster blue and MANA tag when UnitPowerMax turns secret in combat")
 
-  -- Never-seen mob in combat with secret UnitPowerMax -> stays plateNormal and MANA hidden (V31-03).
+  -- Never-seen MANA mob (powerType 0) with a secret UnitPowerMax: the power
+  -- type decides (owner-live Dec 26 2026) — plateCaster blue + MANA tag, even
+  -- with no cache to fall back on (the dungeon case: there is never a
+  -- non-secret pMax read in an instance to cache).
   local neverSeenPlate = makeMockPlate("nameplate7")
   NP.ApplyPlate(neverSeenPlate, "nameplate7")
   local neverSeenChrome = NP.GetChrome(neverSeenPlate.UnitFrame)
-  check(math.abs(neverSeenPlate.UnitFrame.healthBar._barR - nr) < 0.005
-    and math.abs(neverSeenPlate.UnitFrame.healthBar._barG - ng) < 0.005
-    and neverSeenChrome and neverSeenChrome._manaTag._shown == false,
-    "N-02: never-seen mob in combat with secret UnitPowerMax stays plateNormal with MANA hidden (V31-03)")
+  check(math.abs(neverSeenPlate.UnitFrame.healthBar._barR - cr) < 0.005
+    and math.abs(neverSeenPlate.UnitFrame.healthBar._barB - cb2) < 0.005
+    and neverSeenChrome and neverSeenChrome._manaTag._shown == true,
+    "live fix: a MANA mob with secret UnitPowerMax paints plateCaster and shows MANA with no cache")
 
-  -- Recycling to friendly clears the cache so reusing as enemy with secret powerMax stays plateNormal.
+  -- A zero-pool mob whose non-secret read WAS cached (powerType 0, powerMax 0)
+  -- stays a known non-caster when the same plate later reads a secret pMax.
+  local zeroPoolPlate = makeMockPlate("nameplate8")
+  env.powerMax = 0; env.inCombatUnit = false
+  NP.ApplyPlate(zeroPoolPlate, "nameplate8")
+  local zeroPoolChrome = NP.GetChrome(zeroPoolPlate.UnitFrame)
+  check(zeroPoolChrome and zeroPoolChrome._manaTag._shown == false,
+    "zero-pool setup: powerMax 0 out of combat -> no MANA tag")
+  env.powerMax = makeSecret("number"); env.inCombatUnit = true
+  NP.ApplyPlate(zeroPoolPlate, "nameplate8")
+  check(math.abs(zeroPoolPlate.UnitFrame.healthBar._barR - nr) < 0.005
+    and math.abs(zeroPoolPlate.UnitFrame.healthBar._barG - ng) < 0.005
+    and zeroPoolChrome._manaTag._shown == false,
+    "zero-pool guard: a cached non-caster stays plateNormal when its pMax turns secret")
+
+  -- Recycling to a friendly clears the chrome; read again as a MANA enemy with
+  -- secret powerMax, the power type decides — plateCaster blue + MANA again.
   env.isFriend = true; env.canAttack = false
   NP.ApplyPlate(casterCombatPlate, "nameplate6")
   env.isFriend = false; env.canAttack = true; env.isEnemy = true
   env.powerType = 0; env.powerMax = makeSecret("number"); env.inCombatUnit = true
   NP.ApplyPlate(casterCombatPlate, "nameplate6")
-  check(math.abs(casterCombatPlate.UnitFrame.healthBar._barR - nr) < 0.005
-    and math.abs(casterCombatPlate.UnitFrame.healthBar._barG - ng) < 0.005
-    and casterCombatChrome._manaTag._shown == false,
-    "N-02: recycling plate to friendly clears isCaster cache (stays plateNormal on secret powerMax)")
+  check(math.abs(casterCombatPlate.UnitFrame.healthBar._barR - cr) < 0.005
+    and math.abs(casterCombatPlate.UnitFrame.healthBar._barB - cb2) < 0.005
+    and casterCombatChrome._manaTag._shown == true,
+    "live fix: a recycled plate read as a MANA enemy with secret powerMax paints plateCaster again")
 
   -- Also verify NAME_PLATE_UNIT_REMOVED clears the cache.
   env.powerType = 0; env.powerMax = 2400; env.inCombatUnit = false
@@ -396,10 +434,10 @@ do
   _G.C_NamePlate.GetNamePlateForUnit = origGetNamePlateForUnit
   env.powerType = 0; env.powerMax = makeSecret("number"); env.inCombatUnit = true
   NP.ApplyPlate(casterCombatPlate, "nameplate6")
-  check(math.abs(casterCombatPlate.UnitFrame.healthBar._barR - nr) < 0.005
-    and math.abs(casterCombatPlate.UnitFrame.healthBar._barG - ng) < 0.005
-    and casterCombatChrome._manaTag._shown == false,
-    "N-02: NAME_PLATE_UNIT_REMOVED clears isCaster cache (stays plateNormal on secret powerMax)")
+  check(math.abs(casterCombatPlate.UnitFrame.healthBar._barR - cr) < 0.005
+    and math.abs(casterCombatPlate.UnitFrame.healthBar._barB - cb2) < 0.005
+    and casterCombatChrome._manaTag._shown == true,
+    "live fix: after NAME_PLATE_UNIT_REMOVED a MANA mob with secret powerMax still paints plateCaster")
 end
 
 -- ═══ N-04: refreshUnitNextFrame does not latch NP._deferredUnits[unit] if C_Timer.After throws ═══
