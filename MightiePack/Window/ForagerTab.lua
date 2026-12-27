@@ -23,6 +23,7 @@ TAB.COVERAGE_LINE = "Where to find what you need. The zone guide covers the leve
 TAB.GAP_LINE = "No zone guide for this one yet — your own finds will still be remembered."
 TAB.NO_SPOT_LINE = "No farming spot marked here yet — yours will be remembered when you find one."
 TAB.NO_PROF_LINE = "Forager speaks to a character's professions: learn Herbalism, Mining, Skinning, or a craft that uses these materials, and this page answers for them."
+TAB.SEARCH_HINT = "Search materials"
 
 -- The answer panel's header band: the selected material's name sits on
 -- it, over a brass rule with a centre diamond (the decoration pass).
@@ -454,14 +455,46 @@ local function build(host)
   -- list again.
   local searchH = 0
   w.searchBox = nil
+  w.searchField = nil
+  w.searchHint = nil
   if type(T.EditBox) == "function" then
-    local edit = T.EditBox(listHost, {})
+    -- The field the box sits in. A templateless edit box has no backdrop of
+    -- its own, so an empty one draws nothing at all: the strip has to read
+    -- as a search field before the first keystroke. The panel's own kit
+    -- paints it (T.Panel, the recessed surface token pair).
+    local field = nil
+    if type(C.Panel) == "function" then
+      field = C.Panel(listHost, { bg = "surface", edge = "border" })
+    end
+    if type(field) == "table" then
+      call(field, "SetPoint", "TOPLEFT", listHost, "TOPLEFT", T.space.sm, -T.space.sm)
+      call(field, "SetWidth", LIST_W)
+      call(field, "SetHeight", SEARCH_H)
+      w.searchField = field
+    end
+    local boxHost = type(field) == "table" and field or listHost
+    local edit = T.EditBox(boxHost, {})
     if type(edit) == "table" then
       call(edit, "SetMultiLine", false)
       call(edit, "SetAutoFocus", false)
-      call(edit, "SetHeight", SEARCH_H)
-      call(edit, "SetWidth", LIST_W)
-      call(edit, "SetPoint", "TOPLEFT", listHost, "TOPLEFT", T.space.sm, -T.space.sm)
+      if type(field) == "table" then
+        call(edit, "SetAllPoints", field)
+      else
+        call(edit, "SetHeight", SEARCH_H)
+        call(edit, "SetWidth", LIST_W)
+        call(edit, "SetPoint", "TOPLEFT", listHost, "TOPLEFT", T.space.sm, -T.space.sm)
+      end
+      -- The hint (the empty box says what it is for): a plain label over
+      -- the box, shown only while the box is empty. Render keeps it in
+      -- step with the box's text.
+      local hint = C.Label(boxHost, "body", TAB.SEARCH_HINT)
+      if type(hint) == "table" then
+        setText(hint, TAB.SEARCH_HINT, "textMuted")
+        call(hint, "SetPoint", "LEFT", boxHost, "LEFT",
+          sizeToken("editInset", 6) + T.space.xs, 0)
+        call(hint, "SetJustifyH", "LEFT")
+        w.searchHint = hint
+      end
       if type(edit.SetScript) == "function" then
         pcall(edit.SetScript, edit, "OnTextChanged", function(self)
           local text = ""
@@ -837,6 +870,8 @@ function TAB.Render()
       if type(TAB.widgets.answerPanel) == "table" then call(TAB.widgets.answerPanel, "Hide") end
       if type(TAB.widgets.band) == "table" then call(TAB.widgets.band, "Hide") end
       if type(TAB.widgets.searchBox) == "table" then call(TAB.widgets.searchBox, "Hide") end
+      if type(TAB.widgets.searchField) == "table" then call(TAB.widgets.searchField, "Hide") end
+      if type(TAB.widgets.searchHint) == "table" then call(TAB.widgets.searchHint, "Hide") end
     end
     sayOff(host)
     return false
@@ -853,6 +888,10 @@ function TAB.Render()
       if okQ then TAB.searchQuery = type(txt) == "string" and txt or "" end
     end
     call(w.searchBox, "Show")
+    if type(w.searchHint) == "table" then
+      if TAB.searchQuery == "" then call(w.searchHint, "Show")
+      else call(w.searchHint, "Hide") end
+    end
   end
   TAB.SyncOnTheGrindToggle()
   if type(w.scroll) == "table" then call(w.scroll, "Show") end

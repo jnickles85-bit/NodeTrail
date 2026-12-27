@@ -152,16 +152,24 @@ check(type(w.searchBox) == "table" and w.searchBox:IsShown(), "the search box is
 check(type(w.scroll) == "table", "the list scroll exists")
 check(type(T.EditBox) == "function", "the box came from the pack's T.EditBox kit")
 
--- the box sits at the top of the list panel and the list scroll hangs below it
-if type(w.searchBox) == "table" and type(w.scroll) == "table" then
-  local bx, _, _, bpx, by = w.searchBox:GetPoint(1)
-  check(bx == "TOPLEFT" and type(by) == "number" and by < 0,
-    "the search box is anchored at the list panel's top (" .. tostring(bx) .. ", " .. tostring(by) .. ")")
+-- the field sits at the top of the list panel, the box fills it, the scroll hangs below
+if type(w.searchBox) == "table" and type(w.searchField) == "table" and type(w.scroll) == "table" then
+  local fx, _, _, fpx, fy = w.searchField:GetPoint(1)
+  check(fx == "TOPLEFT" and type(fy) == "number" and fy < 0,
+    "the search field is anchored at the list panel's top (" .. tostring(fx) .. ", " .. tostring(fy) .. ")")
+  check(w.searchBox:GetAllPoints() == w.searchField,
+    "the edit box fills the field (SetAllPoints on the field)")
   local sx, _, _, spx, sy = w.scroll:GetPoint(1)
-  check(sx == "TOPLEFT" and type(sy) == "number" and sy < by,
-    "the list scroll starts BELOW the search box (box y=" .. tostring(by) .. ", scroll y=" .. tostring(sy) .. ")")
+  check(sx == "TOPLEFT" and type(sy) == "number" and sy < fy,
+    "the list scroll starts BELOW the search field (field y=" .. tostring(fy) .. ", scroll y=" .. tostring(sy) .. ")")
 else
-  check(false, "no search box / scroll to lay out")
+  check(false, "no search field / box / scroll to lay out")
+end
+check(type(w.searchField) == "table" and w.searchField:IsShown(), "the search field is shown (visible before the first keystroke)")
+check(type(w.searchHint) == "table", "the empty box carries a hint label")
+if type(w.searchHint) == "table" then
+  check(w.searchHint:GetText() == TAB.SEARCH_HINT, "the hint reads: " .. tostring(TAB.SEARCH_HINT))
+  check(w.searchHint:IsShown(), "the hint shows while the box is empty")
 end
 
 local function rowLabels()
@@ -184,12 +192,14 @@ if type(w.searchBox) ~= "table" then
 else
 local before = rowLabels()
 check(#before > 5, "rows painted before typing (" .. #before .. ")")
+check(type(w.searchHint) == "table" and w.searchHint:IsShown(), "the hint shows with the empty box")
 
 -- type: the box's text is the filter; OnTextChanged repaints
 w.searchBox:SetText("linen")
 C.FireScript(w.searchBox, "OnTextChanged")
 local after = rowLabels()
 check(#after < #before and #after > 0, "typing narrows the painted rows (" .. #after .. " < " .. #before .. ")")
+check(type(w.searchHint) == "table" and w.searchHint:IsShown() == false, "the hint hides once there is text")
 local hasLinen, onlyLinen = false, true
 for _, t in ipairs(after) do
   if t == "Linen Cloth" then hasLinen = true end
@@ -203,6 +213,7 @@ w.searchBox:SetText("")
 C.FireScript(w.searchBox, "OnTextChanged")
 local restored = rowLabels()
 check(labelsEqual(restored, before), "clearing the box restores the list exactly as it was")
+check(type(w.searchHint) == "table" and w.searchHint:IsShown(), "the hint comes back when the box is cleared")
 
 -- a query that matches nothing: no rows, no error
 w.searchBox:SetText("zzzz-nothing-matches")
@@ -240,6 +251,8 @@ pkg.IsModuleEnabled = function() return false end
 TAB.Render()
 check(type(w.searchBox) == "table" and w.searchBox:IsShown() == false,
   "the search box hides when Forager is off")
+check(type(w.searchField) == "table" and w.searchField:IsShown() == false,
+  "the search field hides when Forager is off")
 pkg.IsModuleEnabled = function() return true end
 TAB.Render()
 check(type(w.searchBox) == "table" and w.searchBox:IsShown() == true,
