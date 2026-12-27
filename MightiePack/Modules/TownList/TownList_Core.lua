@@ -308,10 +308,17 @@ function T.ClearDone()
   return removed
 end
 
---- Edits a row's target (the window's restock target edit).
+--- Edits a row's target (the window's restock target edit). The 1..Parse.MAX_QTY
+--- bound is stated here as well as in the parser: the target edit box is a
+--- second door into Engine.SetTarget, and the parser's cap must not be
+--- bypassable from the window (Ruth's Card-1 audit F3).
 function T.SetTarget(entryID, target, now)
   local rt = T.runtime
   if type(rt) ~= "table" then return nil, "TownList is not running" end
+  target = tonumber(target)
+  if not target or target < 1 or target > Parse.MAX_QTY then
+    return nil, ("target must be between 1 and %d"):format(Parse.MAX_QTY)
+  end
   local counts = Adapter.Counts()
   rt.counts = counts
   local entry, err = Engine.SetTarget(rt.db, entryID, target, counts, now or Adapter.Now())

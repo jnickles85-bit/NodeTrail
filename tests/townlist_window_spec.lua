@@ -201,6 +201,8 @@ check(W.rows[3].noteMark:IsShown() and not W.rows[3].iconBox:IsShown(),
   "W2: a note row shows the marker instead of an icon")
 check(W.rows[1].targetBtn:IsShown() and not W.rows[1].check:IsShown(),
   "W2: a restock row offers the target edit, not a note check")
+check(not W.rows[2].targetBtn:IsShown() and not W.rows[2].check:IsShown(),
+  "W2: a oneoff row offers neither (target edit is restock-only, Card-1 audit F1)")
 check(W.rows[3].check:IsShown() and not W.rows[3].targetBtn:IsShown(),
   "W2: a note row offers the check, not a target edit")
 check(not W.rows[4]:IsShown(), "W2: the pool's spare rows stay hidden")
@@ -223,6 +225,14 @@ W.rows[1].targetEdit:SetText("999")
 C.FireScript(W.rows[1].targetEdit, "OnEscapePressed")
 check(not W.rows[1].targetEdit:IsShown() and txt(W.rows[1].qty) == "5/30 need 25",
   "W3: Escape cancels the edit and keeps the target")
+-- the window is a second door into SetTarget: the parser's 1..9999 bound holds
+pkg.printed = {}
+C.FireScript(W.rows[1].targetBtn, "OnClick")
+W.rows[1].targetEdit:SetText("50000")
+C.FireScript(W.rows[1].targetEdit, "OnEnterPressed")
+check(txt(W.rows[1].qty) == "5/30 need 25",
+  "W3: an out-of-range target is refused (got " .. tostring(txt(W.rows[1].qty)) .. ")")
+check(printedHas("between 1 and 9999"), "W3: the refusal says the bound in words")
 
 -- ── W4: the note check + [All] peek ────────────────────────────────────────
 W.rows[3].check:SetChecked(true)
