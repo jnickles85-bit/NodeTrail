@@ -322,7 +322,9 @@ end
 do
   local vD, rD, dD = V.evaluate(D_CAND, A_EQ, prot48(), nil, "Shoulder", totals48())
   check(vD == "NOT_UPGRADE", "D. Prot D — better on survival, costs threat — is NOT_UPGRADE (got " .. fmt(vD, rD) .. ")")
-  check(rD == "better on survival (+2.4%), costs threat (-0.4%)",
+  -- t_0acffaae re-pin: the paladin target-avoidance channel turned the D-pair
+  -- threat loss from -0.4% into -0.3% (the melee denominator is smaller).
+  check(rD == "better on survival (+2.4%), costs threat (-0.3%)",
     "D. clause is the gate's sentence minus its lead-in (got " .. tostring(rD) .. ")")
   check(type(dD) == "table" and type(dD.tankAuthority) == "table"
       and dD.tankAuthority.upgrade == false and dD.tankAuthority.verdict == "Not an upgrade",
