@@ -1219,6 +1219,13 @@ local function renderBody(proof, bodyTop)
       addLine("No modeled stat differences on this slot.", "textMuted", "small", 0)
     end
 
+    -- The worn side's readable enchant was inside the bars just above: say
+    -- so (snapshot.wornEnchant -> proof.wornEnchantLine; nil on every pair
+    -- without one, so those panels render exactly as before).
+    if type(proof.wornEnchantLine) == "string" and proof.wornEnchantLine ~= "" then
+      addLine(proof.wornEnchantLine, "textMuted", "small", 0)
+    end
+
     if type(proof.unmeasured) == "table" and #proof.unmeasured > 0 then
       addLine("Not counted here: " .. table.concat(proof.unmeasured, ", "), "textMuted", "small", 0)
     end
