@@ -96,6 +96,8 @@ local WHISPER_ORDER = {
   "Modules/Whispers/Send.lua",
   "Modules/Whispers/Filters.lua",
   "Modules/Whispers/Core.lua",
+  -- P1b ships the window immediately after the core that binds it.
+  "Modules/Whispers/Window.lua",
 }
 for index, entry in ipairs(WHISPER_ORDER) do
   check(tocIndex[entry] ~= nil, "the TOC lists " .. entry)
@@ -106,7 +108,7 @@ for index, entry in ipairs(WHISPER_ORDER) do
   local exists = readFile(root .. "/MightiePack/" .. entry) ~= nil
   check(exists, "the shipped file exists: " .. entry)
 end
-check(tocIndex["Modules/Whispers/Window.lua"] == nil, "no Window.lua ships in P1a (that is P1b)")
+check(tocIndex["Modules/Whispers/Window.lua"] ~= nil, "Window.lua ships with P1b, right after Core.lua")
 check(tocIndex["Modules/Whispers/Protocol.lua"] == nil, "no Protocol.lua ships in P1 (A3: WMRX is P2)")
 check(readFile(root .. "/MightiePack/Modules/Whispers/LICENSE_WHISPERS") ~= nil,
   "the notices file ships in the module (LICENSE_WHISPERS)")
@@ -438,7 +440,10 @@ check(charState.window.anchorPoint == "CENTER" and charState.window.contactsWidt
   "the character window defaults are filled")
 check(charState.contactsTabMode == "whispers", "contactsTabMode defaults to whispers")
 check(charState.activeConversationKey == "wow::WOW::fresh", "a saved active key survives")
-check(charState.icon ~= nil and charState.icon.x == 0, "the icon geometry defaults are filled")
+check(charState.icon ~= nil and charState.icon.anchorPoint == "RIGHT"
+  and charState.icon.relativePoint == "RIGHT" and charState.icon.x == -40
+  and charState.icon.y == 0,
+  "the icon geometry defaults are filled (P1b: the floating button's first-launch anchor is the right screen edge)")
 
 -- ── N7: A8 sound coupling ───────────────────────────────────────────────────
 local fresh = {}

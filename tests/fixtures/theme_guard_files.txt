@@ -85,6 +85,7 @@ Modules/Whispers/Send.lua
 Modules/Whispers/Store.lua
 Modules/Whispers/TextLimits.lua
 Modules/Whispers/Transport.lua
+Modules/Whispers/Window.lua
 Modules/Window/BestSetView.lua
 Modules/XpOverlay/Core.lua
 Options.lua

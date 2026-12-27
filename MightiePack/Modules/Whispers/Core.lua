@@ -99,7 +99,13 @@ W.CHARACTER_DEFAULTS = {
     width = 900, height = 560, contactsWidth = 300,
     contactsCollapsed = false, minimized = false,
   },
-  icon = { anchorPoint = "CENTER", relativePoint = "CENTER", x = 0, y = 0 },
+  -- P1b scope change (Jeremy's ruling, Dec 27 2026): the floating speech-bubble
+  -- button is pulled forward out of P2. §5's icon row carried the upstream
+  -- schema's CENTER/CENTER/0/0, which lands the button in the middle of the
+  -- player's screen on a fresh character; the approved reference art sits it at
+  -- the right screen edge, so the first-launch default is RIGHT/RIGHT/-40/0 and
+  -- a dragged position (saved on drag stop) always wins.
+  icon = { anchorPoint = "RIGHT", relativePoint = "RIGHT", x = -40, y = 0 },
 }
 
 function W.FillCharacterDefaults(character)
@@ -646,8 +652,16 @@ function W.BuildRuntime(opts)
     rt.onConversationGUIDChanged(key, oldGuid, newGuid)
   end
 
+  -- One gate, two surfaces: the alert (sound + taskbar flash) and the P1b toast
+  -- preview ride the same firing — the toast therefore inherits the 2s
+  -- per-conversation throttle and the "no alert while the conversation is open"
+  -- rule, and Window.Toast adds the combat-lockdown veto and the preview.
   rt.alertIncoming = function(conversationKey, message, isActive)
-    return W.AlertIncoming(rt, conversationKey, message, isActive)
+    local fired = W.AlertIncoming(rt, conversationKey, message, isActive)
+    if fired and type(W.Window) == "table" and type(W.Window.Toast) == "function" then
+      W.Window.Toast(conversationKey, message, isActive)
+    end
+    return fired
   end
 
   return rt
@@ -810,6 +824,13 @@ function W.Enable(def)
 
   -- 5. One full expire pass at load
   Store.ExpireAll(rt.store, rt.now())
+
+  -- 5b. P1b: the window binds the §6 callbacks (Window.lua loads after this
+  -- file in the TOC). A harness that loads the engine alone leaves the
+  -- noop/returnFalse defaults standing.
+  if type(W.Window) == "table" and type(W.Window.Bind) == "function" then
+    W.Window.Bind(rt)
+  end
 
   -- 6. Event frame; 7. slash; 8. filters
   Ingest.CreateEventFrame(rt)
