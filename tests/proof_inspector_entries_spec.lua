@@ -45,8 +45,13 @@ check(type(bindingsXml) == "string" and bindingsXml ~= "", "1: MightiePack/Bindi
 if type(bindingsXml) == "string" then
   check(bindingsXml:find('name="MIGHTIEPACK_PROOF_INSPECT"', 1, true) ~= nil,
     "1: Bindings.xml declares MIGHTIEPACK_PROOF_INSPECT")
-  check(bindingsXml:find('header="MIGHTIEPACK"', 1, true) ~= nil,
-    "1: Bindings.xml declares header=\"MIGHTIEPACK\"")
+  -- R-01 (bindings) root cause: a binding with only `header=` registers no Key
+  -- Bindings section on this client (the only one of the nine installed
+  -- Bindings.xml files with no `category=`). The `category=` attribute names
+  -- the section the row lands under.
+  local bindingTag = bindingsXml:match("<Binding[^>]*MIGHTIEPACK_PROOF_INSPECT[^>]*>")
+  check(bindingTag ~= nil and bindingTag:find('category="MightiePack"', 1, true) ~= nil,
+    "1: Bindings.xml binding carries category=\"MightiePack\" (registers the Key Bindings section)")
   check(bindingsXml:find("MightiePack.ProofInspector.InspectHovered()", 1, true) ~= nil,
     "1: Bindings.xml calls MightiePack.ProofInspector.InspectHovered()")
 end
