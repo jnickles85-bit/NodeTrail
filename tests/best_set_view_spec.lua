@@ -615,5 +615,80 @@ do
   pkg.ReportCaughtError = origReport
 end
 
+-- ═══ 13. Tank 2H weaponNote disclosure on proposal + clear on reset ═════════
+do
+  local NOTE = "Weapons weren't judged: you're wearing a two-hander and have no one-hander or shield in your bags"
+  nextSearchResult = {
+    status = "proposal",
+    swaps = { {
+      equipSlot = 12, slotWord = "finger",
+      bag = 0, slot = 1, link = R_CAND, name = "Ring 13", id = 9703,
+      wornLink = R_WEAK, wornName = "Cracked Band", wornId = 9702,
+    } },
+    gainText = "survival +2.0%",
+    weaponNote = NOTE,
+    enchantNote = ENCHANT_NOTE,
+  }
+  C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+  flushTimers()
+  local st13 = BSV.State()
+  eq(st13.weaponNote, NOTE, "13: BSV.State().weaponNote carries proposal weaponNote")
+  local wnLabel = host and host.bestSetPanel and host.bestSetPanel.weaponNoteLabel
+  check(type(wnLabel) == "table", "13: panel carries weaponNoteLabel")
+  if wnLabel then
+    check(wnLabel:IsShown(), "13: weaponNoteLabel is shown on proposal with weaponNote")
+    eq(wnLabel:GetText(), NOTE, "13: weaponNoteLabel displays exact weaponNote")
+  end
+
+  -- Clear on clean proposal (weaponNote == nil)
+  nextSearchResult = {
+    status = "proposal",
+    swaps = { {
+      equipSlot = 12, slotWord = "finger",
+      bag = 0, slot = 1, link = R_CAND, name = "Ring 13b", id = 9703,
+      wornLink = R_WEAK, wornName = "Cracked Band", wornId = 9702,
+    } },
+    gainText = "survival +2.0%",
+    weaponNote = nil,
+    enchantNote = ENCHANT_NOTE,
+  }
+  C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+  flushTimers()
+  eq(BSV.State().weaponNote, nil, "13: clean proposal clears BSV.State().weaponNote")
+  if wnLabel then
+    check(not wnLabel:IsShown(), "13: weaponNoteLabel hidden on clean proposal")
+    eq(wnLabel:GetText(), "", "13: weaponNoteLabel cleared on clean proposal")
+  end
+
+  -- Re-show then clear on about_even with weaponNote == nil
+  nextSearchResult = {
+    status = "proposal",
+    swaps = { {
+      equipSlot = 12, slotWord = "finger",
+      bag = 0, slot = 1, link = R_CAND, name = "Ring 13c", id = 9703,
+      wornLink = R_WEAK, wornName = "Cracked Band", wornId = 9702,
+    } },
+    gainText = "survival +2.0%",
+    weaponNote = NOTE,
+    enchantNote = ENCHANT_NOTE,
+  }
+  C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+  flushTimers()
+  eq(BSV.State().weaponNote, NOTE, "13: weaponNote re-armed before about_even")
+
+  nextSearchResult = {
+    status = "about_even",
+    reason = "Margin is within perturbation tolerance.",
+    weaponNote = nil,
+  }
+  C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+  flushTimers()
+  eq(BSV.State().weaponNote, nil, "13: about_even without weaponNote clears BSV.State().weaponNote")
+  if wnLabel then
+    check(not wnLabel:IsShown(), "13: weaponNoteLabel hidden on about_even")
+    eq(wnLabel:GetText(), "", "13: weaponNoteLabel cleared on about_even")
+  end
+end
+
 print(("best_set_view_spec: %d checks, %d failures"):format(checks, failed))
 if failed > 0 then os.exit(1) end
