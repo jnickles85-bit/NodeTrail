@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Proof Inspector — the `Key Bindings -> MightiePack` keybind now actually registers.** `MightiePack/Bindings.xml` shipped and declared `MIGHTIEPACK_PROOF_INSPECT` since [0.4.45], but `MightiePack/MightiePack.toc` never listed it — and the client only loads XML named in the TOC, so the binding never appeared and the advertised keybind could not exist. The TOC now lists `Bindings.xml` before `Core.lua`. `tests/proof_inspector_entries_spec.lua` now pins the TOC entry (and its order before `Core.lua`) so it cannot drop out again.
+
 ## [0.4.46] - 2026-12-27
 
 ### Added

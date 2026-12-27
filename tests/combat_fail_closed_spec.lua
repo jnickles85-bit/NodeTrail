@@ -138,7 +138,7 @@ do
   toc:close()
   for line in tocText:gmatch("[^\r\n]+") do
     local t = line:gsub("^%s+", ""):gsub("%s+$", "")
-    if t ~= "" and not t:match("^##") then
+    if t ~= "" and not t:match("^##") and t:match("%.lua$") then -- harness: skip non-.lua TOC entries (client loads .xml)
       local c = assert(loadfile(root .. "/MightiePack/" .. t))
       local ok, e = pcall(c, "MightiePack", pkg)
       check(ok, "C setup: load " .. t .. ": " .. tostring(e))
