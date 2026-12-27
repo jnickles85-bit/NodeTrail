@@ -91,6 +91,8 @@ check(view.rows[1].dim == false and view.rows[2].dim == false and view.rows[3].d
   "V1: actionable rows are not dimmed")
 check(view.rows[1].canEditTarget == true and view.rows[1].canCheck == false,
   "V1: a restock row can edit its target, not tick a check")
+check(view.rows[2].canEditTarget == false and view.rows[2].canCheck == false,
+  "V1: a oneoff row has no target edit (the target edit is restock-only — so the window never reaches Engine.SetTarget's oneoff latch path, Card-1 audit F1)")
 check(view.rows[3].canCheck == true and view.rows[3].canEditTarget == false,
   "V1: a note row can be ticked, not target-edited")
 check(view.rows[1].target == 20 and view.rows[1].remaining == 15 and view.rows[1].owned == 5,
@@ -340,6 +342,14 @@ check(T.HandleEvent("PLAYER_CONTROL_GAINED") == "none" and win.opens == 0,
 -- ── T2: bag refresh, the last item done, the BAG_UPDATE debounce ────────────
 freshRuntime({ resting = true, counts = {} })
 T.AddFromText("restock 5 " .. LINK_LINEN, 100)
+local targetID = Engine.Rows(T.runtime.db, CHAR, fake.counts)[1].id
+local badEntry, badErr = T.SetTarget(targetID, 50000)
+check(badEntry == nil and type(badErr) == "string" and badErr:find("between 1 and 9999", 1, true) ~= nil,
+  "T2: SetTarget refuses a target over the parser's 9999 cap (Card-1 audit F3)")
+check(T.SetTarget(targetID, 0) == nil, "T2: SetTarget refuses a target below 1")
+local goodEntry = T.SetTarget(targetID, 7)
+check(goodEntry ~= nil and goodEntry.target == 7, "T2: an in-range target commits")
+T.SetTarget(targetID, 5)
 T.HandleEvent("PLAYER_ENTERING_WORLD", true, false)
 check(win.shown == true, "T2: the restock pop opened the window")
 fake.counts = { [2589] = 5 } -- the bags now hold the whole target
