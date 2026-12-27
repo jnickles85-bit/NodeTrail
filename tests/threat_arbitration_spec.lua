@@ -415,7 +415,9 @@ do
           .. tostring(cause) .. " / " .. tostring(why) .. ")")
     end
   end
-  expectRefused({ "WeaponDps", "WeaponSpeed", "WeaponSkill", "Expertise",
+  -- Expertise is PRICED from card t_0acffaae (Dec 27 2026) — the paladin kit
+  -- now carries the target-avoidance channel; ExpertiseRating stays refused.
+  expectRefused({ "WeaponDps", "WeaponSpeed", "WeaponSkill",
     "ExpertiseRating", "Haste", "SpellPenetration", "Bananas" }, l48Spec, l48Totals,
     "D. 45-49")
 
@@ -799,13 +801,18 @@ do
     for _, v in pairs(refProbe.terms) do tot = tot + v end
     local share = (refProbe.terms.consecration or 0) / tot
     -- Phase 1B re-pin (Hammer removal + Holy Strike 2.4x norm / holy = true): Consecration ~20.04% of TPS.
-    check(tot > 0 and near(share, 0.2004, 0.0005),
-      "H. 45-49 Consecration is ~20.0% of TPS (got "
+    -- t_0acffaae re-pin: the paladin melee terms now roll target dodge/parry
+    -- (the shared declared target-avoidance table), so the melee share of
+    -- reference TPS is smaller and the spell side is a larger share. Was
+    -- 0.2004 before the avoidance channel.
+    check(tot > 0 and near(share, 0.2199, 0.0005),
+      "H. 45-49 Consecration is ~22.0% of TPS (got "
         .. string.format("%.2f%%", share * 100) .. ")")
   end
-  -- Phase 1B re-pin (Hammer removal + Holy Strike normalization): dungeon SP weight ~0.0010037.
-  check(near(t4549.contexts.dungeon.SpellPower, 0.0010037, 5e-7),
-    "H. 45-49 dungeon SP weight is ~0.0010037 (got "
+  -- t_0acffaae re-pin: dungeon SP weight after the target-avoidance channel
+  -- (was 0.0010037; the smaller melee-threat denominator raises it).
+  check(near(t4549.contexts.dungeon.SpellPower, 0.0010148, 5e-7),
+    "H. 45-49 dungeon SP weight is ~0.0010148 (got "
       .. tostring(t4549.contexts.dungeon.SpellPower) .. ")")
 
   -- §7.2 Consecration ticks can crit — owner-reported / community source, NOT

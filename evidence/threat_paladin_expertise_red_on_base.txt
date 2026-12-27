@@ -1,0 +1,41 @@
+threat_paladin_expertise_spec: 39 of 64 check(s) failed
+FAIL: A. wordClass(Expertise, 48) is priced on the paladin kit (got refused)
+FAIL: A. wordClass(Expertise, 48, paladinSpec) is priced
+FAIL: A. Expertise is priced in bracket 1-4
+FAIL: A. Expertise is priced in bracket 5-9
+FAIL: A. Expertise is priced in bracket 10-14
+FAIL: A. Expertise is priced in bracket 15-19
+FAIL: A. Expertise is priced in bracket 20-24
+FAIL: A. Expertise is priced in bracket 25-29
+FAIL: A. Expertise is priced in bracket 30-34
+FAIL: A. Expertise is priced in bracket 35-39
+FAIL: A. Expertise is priced in bracket 40-44
+FAIL: A. Expertise is priced in bracket 45-49
+FAIL: A. Expertise is priced in bracket 50-54
+FAIL: A. Expertise is priced in bracket 55-59
+FAIL: A. Expertise is priced in bracket 60
+FAIL: A. PRICED_ORDER carries Expertise and REFUSED_ORDER does not
+FAIL: A. weightTable(45-49): Expertise is neither refused nor declared zero
+FAIL: A. 45-49 dungeon Expertise weight is +1.1917% of reference TPS per point (got nil)
+FAIL: A. 45-49 leveling / raid Expertise weights pinned
+FAIL: A. 60 dungeon Expertise weight pinned
+FAIL: B. judge({Expertise=1}) returns a verdict, not a refusal (got the pair moves Expertise, which the tank threat model does not price / moves_unpriced)
+FAIL: B. repeated calls are deterministic
+FAIL: B. reverse direction (baseline 1% worn, candidate 0%) is a loss (got nil)
+FAIL: B. +1% over a worn 1% prices the same gain (got nil)
+FAIL: B. totals.threat shape prices Expertise (+1.1715%)
+FAIL: B. {Expertise=1} vs {Stamina=15} prices the Expertise delta on the threat axis
+FAIL: C. band sheet carries the leg 'target avoidance +25%'
+FAIL: C. band sheet carries the leg 'target avoidance -25%'
+FAIL: C. band sheet carries the leg 'expertise reduces dodge only'
+FAIL: C. band sheet carries the leg 'melee-tagged rotation share +25%'
+FAIL: C. band sheet carries the leg 'melee-tagged rotation share -25%'
+FAIL: C. band sheet carries the leg 'target avoidance off (pre-t_0acffaae miss-only hit roll)'
+FAIL: C. T.PERTURB.avoid is the +-25% avoidance leg
+FAIL: D. T.EXPERTISE_SOFT_CAP is 6.5 pp (dossier C-17; got nil)
+FAIL: D. dungeon margins at 1 / 4.5 / 5.5 / 6 / 6.5 / 7 pp pinned
+FAIL: E. the mutation probe judges cleanly
+FAIL: F. dropThreatPriced drops Expertise because Threat.wordClass calls it priced
+FAIL: G. the PALADIN Expertise skip is gone (paladin keeps the probe)
+FAIL: G. the live paladin StatFocus reading reports an Expertise row (it was skipped before)
+rc=1

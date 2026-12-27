@@ -232,8 +232,10 @@ do
     local cls = T.wordClass(w, 49)
     if c[cls] then c[cls] = c[cls] + 1 end
   end
-  check(c.priced == 11 and c.zero == 36 and c.refused == 7,
-    "B. 2-arg wordClass counts 11/36/7 (got " .. c.priced .. "/" .. c.zero .. "/" .. c.refused .. ")")
+  -- t_0acffaae re-pin: Expertise is PRICED for the paladin kit (was refused),
+  -- so the 2-arg paladin counts move 11/36/7 -> 12/36/6.
+  check(c.priced == 12 and c.zero == 36 and c.refused == 6,
+    "B. 2-arg wordClass counts 12/36/6 (got " .. c.priced .. "/" .. c.zero .. "/" .. c.refused .. ")")
   check(T.wordClass("Intellect", 49) == "priced" and T.wordClass("Spirit", 15) == "refused",
     "B. 2-arg wordClass keeps the paladin answers")
 end
@@ -256,19 +258,23 @@ do
   local mp = T.judge(mantlePure, {}, l48Spec, l48Totals)
   local mr = T.judge(mantleReal, {}, l48Spec, l48Totals)
   local cr = T.judge(capeReal, {}, l48Spec, l48Totals)
-  -- Phase 1B re-pin (Hammer removal + Holy Strike 2.4x norm / rank curve / holy = true).
-  check(type(mp) == "table" and near(mp.margin, 0.002970907785, 1e-9)
-    and near(mp.band, 0.000576140857, 1e-9) and mp.state == "neu"
+  -- t_0acffaae re-pin (paladin target-avoidance channel / Expertise priced):
+  -- the paladin melee terms now roll the shared declared target dodge/parry
+  -- table, so every melee-moving margin and band moves (Phase 1B anchors were
+  -- 0.002970907785/0.000576140857, -0.004609548091/0.000669874537,
+  -- -0.001798770474/0.000302104610).
+  check(type(mp) == "table" and near(mp.margin, 0.002704750162, 1e-9)
+    and near(mp.band, 0.000524949694, 1e-9) and mp.state == "neu"
     and mp.driving == "white swings" and mp.kit == "prot_paladin",
-    "B. paladin mantlePure anchor matches Phase 1B (margin/band/state/driving)")
-  check(type(mr) == "table" and near(mr.margin, -0.004609548091, 1e-9)
-    and near(mr.band, 0.000669874537, 1e-9) and mr.state == "neg"
+    "B. paladin mantlePure anchor matches t_0acffaae (margin/band/state/driving)")
+  check(type(mr) == "table" and near(mr.margin, -0.004998313104, 1e-9)
+    and near(mr.band, 0.000629170041, 1e-9) and mr.state == "neg"
     and mr.driving == "Consecration",
-    "B. paladin mantleReal anchor matches Phase 1B")
-  check(type(cr) == "table" and near(cr.margin, -0.001798770474, 1e-9)
-    and near(cr.band, 0.000302104610, 1e-9) and cr.state == "neg"
+    "B. paladin mantleReal anchor matches t_0acffaae")
+  check(type(cr) == "table" and near(cr.margin, -0.001988581485, 1e-9)
+    and near(cr.band, 0.000288059705, 1e-9) and cr.state == "neg"
     and cr.driving == "Consecration",
-    "B. paladin capeReal anchor matches Phase 1B")
+    "B. paladin capeReal anchor matches t_0acffaae")
 end
 
 -- 2-arg weightTable pins (re-pinned for Phase 1B: Hammer removal + Holy Strike normalization).
@@ -277,14 +283,17 @@ do
   check(type(t) == "table" and t.stamp == T.STAMP and t.unit == T.UNIT,
     "B. 2-arg weightTable still returns the paladin table")
   local r = t.contexts.dungeon
-  check(near(r.SpellPower, 0.001003664805, 5e-12)
-    and near(r.Hit, 0.000833375634, 5e-12)
-    and near(r.Strength, 0.000657336792, 5e-12)
-    and near(r.BlockChance, 0.002266083999, 5e-12),
-    "B. paladin 45-49 dungeon weight pins match Phase 1B")
+  -- t_0acffaae re-pin: the target-avoidance channel lowers the melee
+  -- denominator (weights were 0.001003664805 / 0.000833375634 /
+  -- 0.000657336792 / 0.002266083999 and 60 SP 0.000766412269).
+  check(near(r.SpellPower, 0.001014790662, 5e-12)
+    and near(r.Hit, 0.000915310526, 5e-12)
+    and near(r.Strength, 0.000599155769, 5e-12)
+    and near(r.BlockChance, 0.002415112887, 5e-12),
+    "B. paladin 45-49 dungeon weight pins match t_0acffaae")
   local r60 = T.weightTable("60").contexts.dungeon
-  check(near(r60.SpellPower, 0.000766412269, 5e-12),
-    "B. paladin 60 dungeon SpellPower pin matches Phase 1B")
+  check(near(r60.SpellPower, 0.000773429964, 5e-12),
+    "B. paladin 60 dungeon SpellPower pin matches t_0acffaae")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════
