@@ -1,6 +1,9 @@
 -- MightiePack / Modules / Whispers / Window.lua
 --
--- The Whispers floating window (P1b — spec §13, §20 A10).
+-- The Whispers floating window, its floating speech-bubble button and the
+-- incoming-whisper toast preview (P1b — spec §13, §20 A10; Jeremy's ruling of
+-- Dec 27 2026: chat bubbles + the floating icon with an unread badge + the
+-- toast preview).
 --
 -- One movable frame built from the pack's Theme tokens only (T.Fill / T.Panel /
 -- T.Button / T.EditBox / T.Text / T.ScrollList; no inline colour, no texture
@@ -17,22 +20,49 @@
 --                    time, the unread badge and the AFK/DND/offline glyph.
 --                    Dragging the divider collapses the pane to the 46px rail
 --                    below 110 and expands it again past 125 (hysteresis).
---   transcript pane  the content column above the composer. ITS VISUAL SHAPE
---                    IS JEREMY'S CALL (a simple scrolling frame vs chat
---                    bubbles) and is deliberately NOT built here: the pane is
---                    the style-neutral region the transcript will live in and
---                    nothing in this file paints a message row.
+--   transcript pane  a scrolling column of chat BUBBLES (the owner's choice):
+--                    incoming left, outgoing right, each bubble sized to its
+--                    text (measured from the FontString, clamped to 72% of the
+--                    column). Above a bubble: the sender name (class-coloured
+--                    when known) + the clock time for an incoming line, the
+--                    time + "You" for an outgoing one, and — on the newest
+--                    outgoing line the contact has answered — the "Seen <time>
+--                    You" read line, derived from the conversation's stored
+--                    lastIncomingAt (no new store field). Links in the text are
+--                    live: click opens via SetItemRef, shift-click inserts the
+--                    link into OUR composer (ChatEdit_InsertLink is never
+--                    called). A failed / blocked outgoing line carries its
+--                    §11.6 actions under the bubble: failed ⇒ Retry + Discard,
+--                    blocked ⇒ Discard. System lines (offline notices) paint as
+--                    one centred muted line, not a bubble.
 --   composer         EditBox:SetMaxBytes(800) (799 + terminator); on every
 --                    change MessageSplit.Count must stay ≤ 4 parts or the text
 --                    is restored to the last accepted text + cursor (upstream
 --                    ComposerLimit.lua); Enter sends, Shift-Enter a newline;
 --                    blank text sends nothing; a send routes through
 --                    Send.Handle with the selected conversation's target.
+--   floating icon    a draggable speech-bubble button parented to UIParent
+--                    (scope change vs §13, pulled forward by the owner's word:
+--                    the spec had a minimap icon in P2). Click toggles the
+--                    window (the same toggle as /wm), shift-click marks every
+--                    conversation read, the tooltip carries the two bindings.
+--                    A numeric badge on its corner shows the total unread across
+--                    conversations and hides at zero. Its position is saved per
+--                    character in MightiePackWhisperCharDB.icon.
+--   toast preview    sender name + message preview beside the icon on a new
+--                    incoming whisper, with a × to dismiss and click-to-open;
+--                    fades and hides itself after TOAST_SECONDS. It rides the
+--                    alert gate (Core.alertIncoming → W.AlertIncoming), so the
+--                    per-conversation 2s throttle, the "no alert while the
+--                    conversation is open" rule and the A8 sound coupling are
+--                    the alert's own; the toast adds only the combat-lockdown
+--                    veto and the preview.
 --
 -- Refresh scheduling (§13): ingest and store mutations set a dirty flag; the
--- frame's OnUpdate flushes AT MOST ONCE per frame. Nothing rebuilds inside an
--- event handler — the window's rt.scheduleRefresh / rt.refreshWindow both only
--- mark dirty (and check auto-open), the flush paints.
+-- window frame's OnUpdate — and the floating icon's, so the badge keeps up
+-- while the window is closed — flush AT MOST ONCE per frame. Nothing rebuilds
+-- inside an event handler — the window's rt.scheduleRefresh / rt.refreshWindow
+-- both only mark dirty (and check auto-open), the flush paints.
 --
 -- A10, all in this file: the new-whisper target entry; transcript hyperlink
 -- clicks (SetItemRef) and shift-click link insert straight into our own
@@ -43,8 +73,9 @@
 -- (Win.CLEAR_FOCUS_ON_COMBAT_START).
 --
 -- Session state only: nothing here is saved except the geometry, which lives in
--- MightiePackWhisperCharDB.window (persisted on drag stop and on resize end,
--- restored at first open).
+-- MightiePackWhisperCharDB.window and .icon (window geometry persisted on drag
+-- stop and on resize end; icon position on its drag stop; window restored at
+-- first open).
 
 local _, pkg = ...
 pkg = pkg or {}
@@ -113,6 +144,41 @@ local M = {
   HEADER_BUTTON_HEIGHT = 22,
   TARGET_WIDTH = 280,
   TARGET_HEIGHT = 30,
+  -- Transcript bubbles (Jeremy's ruling: option B).
+  TRANSCRIPT_PAD = 10,
+  BUBBLE_MAX_FRACTION = 0.72,
+  BUBBLE_PAD_H = 10,
+  BUBBLE_PAD_V = 6,
+  BUBBLE_MIN_INNER = 24,
+  BUBBLE_GAP = 8,
+  META_HEIGHT = 14,
+  META_GAP = 3,
+  META_PART_GAP = 6,
+  SEEN_HEIGHT = 12,
+  SEEN_GAP = 2,
+  SYSTEM_HEIGHT = 16,
+  ACTION_HEIGHT = 20,
+  ACTION_GAP = 4,
+  ACTION_RETRY_WIDTH = 46,
+  ACTION_DISCARD_WIDTH = 58,
+  BUBBLE_POOL = 64,
+  TRANSCRIPT_SCROLL_STEP = 24,
+  -- Floating speech-bubble button + unread badge (P1b scope change).
+  ICON_SIZE = 44,
+  ICON_BUBBLE_WIDTH = 30,
+  ICON_BUBBLE_HEIGHT = 22,
+  ICON_BADGE_WIDTH = 24,
+  ICON_BADGE_HEIGHT = 16,
+  ICON_BADGE_OVERHANG = 4,
+  -- Toast preview (rides the alert gate).
+  TOAST_WIDTH = 240,
+  TOAST_HEIGHT = 46,
+  TOAST_AVATAR = 24,
+  TOAST_CLOSE = 18,
+  TOAST_GAP = 6,
+  TOAST_PREVIEW_MAX = 90,
+  TOAST_SECONDS = 5,
+  TOAST_FADE = 0.6,
 }
 M.SEARCH_TOTAL_HEIGHT = M.CONTACT_SEARCH_HEIGHT + M.CONTACT_SEARCH_MARGIN * 2
 Win.METRICS = M
@@ -185,6 +251,9 @@ function Win.CalculateLayout(state, width, height, requestedContactsWidth)
     contentHeight = contentHeight,
     composerHeight = composerHeight,
     threadHeight = threadHeight,
+    -- The transcript's own column: the content column minus the scroll cue's
+    -- gutter, so a right-hand bubble never sits under the cue.
+    threadWidth = math.max(40, contentWidth - T.size.scrollCueGutter),
     searchTotalHeight = M.SEARCH_TOTAL_HEIGHT,
     contactsListHeight = contactsListHeight,
   }
@@ -302,6 +371,146 @@ function Win.RelativeTime(thenValue, nowValue)
     return math.floor(delta / 3600) .. "h"
   end
   return math.floor(delta / 86400) .. "d"
+end
+
+-- ── Transcript helpers (§13 bubbles; §11.6 delivery actions) ────────────────
+-- The clock the reference draws beside a sender name: H:MM AM/PM. The client's
+-- `date` answers in the player's own timezone; a harness without it falls back
+-- to the UTC arithmetic so the format is still pinned.
+function Win.FormatClock(sentAt)
+  local stamp = tonumber(sentAt)
+  if stamp == nil or stamp <= 0 then
+    return ""
+  end
+  local dateFn = rawget(_G, "date")
+  if type(dateFn) == "function" then
+    local ok, text = pcall(dateFn, "%I:%M %p", stamp)
+    if ok and type(text) == "string" and text ~= "" then
+      return (string.gsub(text, "^0", ""))
+    end
+  end
+  local seconds = math.floor(stamp) % 86400
+  local hour = math.floor(seconds / 3600)
+  local minute = math.floor((seconds % 3600) / 60)
+  local suffix = hour >= 12 and "PM" or "AM"
+  local hour12 = hour % 12
+  if hour12 == 0 then
+    hour12 = 12
+  end
+  return string.format("%d:%02d %s", hour12, minute, suffix)
+end
+
+-- §11.6: failed ⇒ Retry / Discard; blocked ⇒ Discard only; a normal send carries
+-- no delivery field at all (A4: the queued state is cut).
+function Win.DeliveryActions(delivery)
+  if delivery == "failed" then
+    return { "Retry", "Discard" }
+  end
+  if delivery == "blocked" then
+    return { "Discard" }
+  end
+  return nil
+end
+
+-- The read line belongs on the newest outgoing line the contact has answered:
+-- the highest stored index that is a normal outgoing send at or before the
+-- conversation's stored lastIncomingAt. Nothing new is persisted — the mark is
+-- derived from what P1a already writes on every incoming whisper.
+function Win.ReadMarkerIndex(conversation)
+  if type(conversation) ~= "table" or type(conversation.messages) ~= "table" then
+    return nil
+  end
+  local answeredAt = tonumber(conversation.lastIncomingAt)
+  if answeredAt == nil or answeredAt <= 0 then
+    return nil
+  end
+  local messages = conversation.messages
+  for index = #messages, 1, -1 do
+    local message = messages[index]
+    if type(message) == "table" and message.direction == "out" and message.kind == "user"
+      and message.delivery == nil then
+      local sentAt = tonumber(message.sentAt)
+      if sentAt ~= nil and sentAt <= answeredAt then
+        return index
+      end
+    end
+  end
+  return nil
+end
+
+-- One descriptor per stored message, in stored order. Pure data: the paint pass
+-- measures and places, these fields are what a spec pins.
+function Win.TranscriptRows(conversation, clashes)
+  local rows = {}
+  if type(conversation) ~= "table" or type(conversation.messages) ~= "table" then
+    return rows
+  end
+  local markerIndex = Win.ReadMarkerIndex(conversation)
+  local fallbackName = conversation.displayName or conversation.contactDisplayName
+    or conversation.battleTag or ""
+  for index, message in ipairs(conversation.messages) do
+    if type(message) == "table" then
+      local isSystem = message.kind == "system"
+      local direction = message.direction == "out" and "out" or "in"
+      local sender = ""
+      if direction == "out" then
+        sender = "You"
+      else
+        local rawName = message.playerName or fallbackName
+        sender = Win.DisplayName(tostring(rawName or ""), clashes)
+      end
+      rows[#rows + 1] = {
+        index = index,
+        id = message.id,
+        kind = isSystem and "system" or "bubble",
+        direction = direction,
+        text = tostring(message.text or ""),
+        sender = sender,
+        classTag = (direction == "in") and (message.classTag or conversation.classTag) or nil,
+        time = Win.FormatClock(message.sentAt),
+        sentAt = tonumber(message.sentAt),
+        seenAt = (index == markerIndex) and tonumber(conversation.lastIncomingAt) or nil,
+        delivery = message.delivery,
+        blockedReason = message.blockedReason,
+        actions = Win.DeliveryActions(message.delivery),
+        message = message,
+      }
+    end
+  end
+  return rows
+end
+
+-- The bubble's width for a text that measured textWidth: never narrower than
+-- the small floor, never wider than the column's share (72% by default). The
+-- text inside then wraps at width - 2×BUBBLE_PAD_H.
+function Win.BubbleWidth(textWidth, columnWidth)
+  local column = math.max(M.BUBBLE_MIN_INNER + M.BUBBLE_PAD_H * 2,
+    tonumber(columnWidth) or 0)
+  local maxBubble = math.max(M.BUBBLE_MIN_INNER + M.BUBBLE_PAD_H * 2,
+    math.floor(column * M.BUBBLE_MAX_FRACTION))
+  local maxInner = maxBubble - M.BUBBLE_PAD_H * 2
+  local inner = math.ceil(tonumber(textWidth) or 0)
+  if inner < M.BUBBLE_MIN_INNER then
+    inner = M.BUBBLE_MIN_INNER
+  end
+  if inner > maxInner then
+    inner = maxInner
+  end
+  return inner + M.BUBBLE_PAD_H * 2, inner, maxInner
+end
+
+-- The toast's one-line preview: newlines folded, trimmed, cut at
+-- TOAST_PREVIEW_MAX with an ellipsis.
+function Win.ToastPreviewText(text)
+  if type(text) ~= "string" then
+    return ""
+  end
+  local flat = string.gsub(text, "%s+", " ")
+  local trimmed = string.match(flat, "^%s*(.-)%s*$") or ""
+  if #trimmed <= M.TOAST_PREVIEW_MAX then
+    return trimmed
+  end
+  return string.sub(trimmed, 1, M.TOAST_PREVIEW_MAX) .. "..."
 end
 
 -- ── Rail ordering and filtering (DataBuilder.lua:13-42) ─────────────────────
@@ -784,6 +993,9 @@ local function ensureFrame()
   end)
   call(f, "SetScript", "OnSizeChanged", function()
     Win.Relayout()
+    -- A resize re-wraps every bubble: mark dirty and let the next frame's
+    -- OnUpdate paint (never rebuild inside OnSizeChanged).
+    Win.RequestRefresh("window")
   end)
   call(f, "SetScript", "OnUpdate", function()
     if W._dividerDrag == true then
@@ -870,10 +1082,16 @@ local function ensureFrame()
     end)
   end
 
-  -- The transcript pane: the style-neutral region the transcript will live in.
-  -- NOTHING is painted into it here — the transcript's shape (scrolling frame
-  -- vs chat bubbles) is Jeremy's call and comes with its own build.
+  -- The transcript pane: a scrolling column of chat bubbles (Jeremy's ruling,
+  -- option B). T.ScrollList owns the wheel and the cue; the rows are pooled
+  -- frames laid out by Win.PaintTranscript.
   W.transcriptPane = T.Fill(f, "panelDeep", { kind = "Frame" })
+  local transcriptList = T.ScrollList(W.transcriptPane, { step = M.TRANSCRIPT_SCROLL_STEP })
+  W.transcriptList = transcriptList
+  W.transcriptRows = {}
+  if type(transcriptList) == "table" and type(transcriptList.frame) == "table" then
+    call(transcriptList.frame, "SetClipsChildren", true)
+  end
 
   -- Composer.
   local composer = T.EditBox(f, {
@@ -1049,6 +1267,12 @@ function Win.Relayout()
       layout.contactsWidth + M.DIVIDER, -M.TOP_BAR_HEIGHT)
     call(pane, "SetSize", layout.contentWidth, layout.threadHeight)
   end
+  local transcriptList = W.transcriptList
+  if type(transcriptList) == "table" and type(transcriptList.frame) == "table" then
+    call(transcriptList.frame, "ClearAllPoints")
+    call(transcriptList.frame, "SetPoint", "TOPLEFT", pane, "TOPLEFT", 0, 0)
+    call(transcriptList.frame, "SetSize", layout.contentWidth, layout.threadHeight)
+  end
   local composer = W.composer
   if type(composer) == "table" then
     call(composer, "ClearAllPoints")
@@ -1142,6 +1366,378 @@ function Win.PaintRail(entries)
   return count
 end
 
+-- ── Transcript painting (§13 bubbles) ───────────────────────────────────────
+local function stringWidthOf(fs, fallbackText)
+  if type(fs) ~= "table" then
+    return 0
+  end
+  local ok, width = call(fs, "GetStringWidth")
+  if ok and type(width) == "number" then
+    return width
+  end
+  return #tostring(fallbackText or "") * 6
+end
+
+local function stringHeightOf(fs, fallback)
+  if type(fs) == "table" then
+    local ok, height = call(fs, "GetStringHeight")
+    if ok and type(height) == "number" then
+      return height
+    end
+  end
+  return fallback or M.META_HEIGHT
+end
+
+local function buildTranscriptRow(parent)
+  local row = T.NewFrame("Frame", nil, parent)
+  if type(row) ~= "table" then
+    return nil
+  end
+  row._seen = T.Text(row, "small", "textDim", "")
+  row._sender = T.Text(row, "small", "text", "")
+  row._time = T.Text(row, "small", "textDim", "")
+  row._system = T.Text(row, "small", "textMuted", "")
+  if type(row._system) == "table" then
+    call(row._system, "SetJustifyH", "CENTER")
+    call(row._system, "SetWordWrap", true)
+  end
+  local bubble = T.Fill(row, "panelBg", { kind = "Frame", edge = "cardLine" })
+  row._bubble = bubble
+  if type(bubble) == "table" then
+    local fs = T.Text(bubble, "body", "text", "")
+    row._text = fs
+    if type(fs) == "table" then
+      call(fs, "SetWordWrap", true)
+      call(fs, "SetJustifyH", "LEFT")
+      call(fs, "SetJustifyV", "TOP")
+      -- Live item/spell links in the bubble text (A10): click opens via
+      -- SetItemRef, shift-click inserts into our own composer.
+      call(fs, "SetHyperlinksEnabled", true)
+      call(fs, "SetScript", "OnHyperlinkClick", Win.OnHyperlinkClick)
+    end
+  end
+  local function onActionClick(button)
+    local host = type(button) == "table" and button._row or nil
+    if type(host) ~= "table" or host._messageId == nil then
+      return
+    end
+    if button == host._retry then
+      Win.RetryMessage(host._messageId)
+    else
+      Win.DiscardMessage(host._messageId)
+    end
+  end
+  row._retry = T.Button(row, "Retry", { font = "small", onClick = onActionClick })
+  row._discard = T.Button(row, "Discard", { font = "small", onClick = onActionClick })
+  if type(row._retry) == "table" then
+    row._retry._row = row
+    call(row._retry, "Hide")
+  end
+  if type(row._discard) == "table" then
+    row._discard._row = row
+    call(row._discard, "Hide")
+  end
+  for _, key in ipairs({ "_seen", "_sender", "_time", "_system" }) do
+    if type(row[key]) == "table" then
+      call(row[key], "Hide")
+    end
+  end
+  if type(bubble) == "table" then
+    call(bubble, "Hide")
+  end
+  return row
+end
+
+-- Lays one message out inside its pooled row and returns the row's height.
+-- Incoming: sender (class-coloured) + time over a left bubble. Outgoing: the
+-- "Seen <time> You" read line when this is the answered line, then time + "You"
+-- over a right bubble, then the §11.6 actions under it.
+local function layoutBubbleRow(row, descriptor, columnWidth)
+  local pad = M.TRANSCRIPT_PAD
+  local outgoing = descriptor.direction == "out"
+  local y = 0
+
+  if type(row._system) == "table" then
+    call(row._system, "Hide")
+  end
+
+  -- Read line (outgoing only).
+  if outgoing and descriptor.seenAt ~= nil then
+    setText(row._seen, "Seen " .. Win.FormatClock(descriptor.seenAt) .. "   You")
+    call(row._seen, "SetJustifyH", "RIGHT")
+    call(row._seen, "SetWidth", math.max(40, columnWidth - pad * 2))
+    call(row._seen, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -pad, -y)
+    call(row._seen, "Show")
+    y = y + math.max(M.SEEN_HEIGHT, math.ceil(stringHeightOf(row._seen))) + M.SEEN_GAP
+  else
+    setText(row._seen, "")
+    call(row._seen, "Hide")
+  end
+
+  -- Sender + time line.
+  setText(row._sender, descriptor.sender or "")
+  call(row._sender, "SetJustifyH", outgoing and "RIGHT" or "LEFT")
+  if outgoing then
+    call(row._sender, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -pad, -y)
+    -- "You" wears the pack's muted text, not a class colour.
+    local tr, tg, tb, ta = T.R("textMuted")
+    call(row._sender, "SetTextColor", tr, tg, tb, ta)
+  else
+    call(row._sender, "SetPoint", "TOPLEFT", row, "TOPLEFT", pad, -y)
+    local r, g, b = nil
+    if descriptor.classTag ~= nil then
+      r, g, b = T.ClassColor(descriptor.classTag)
+    end
+    if r ~= nil then
+      call(row._sender, "SetTextColor", r, g, b, 1)
+    else
+      local tr, tg, tb, ta = T.R("text")
+      call(row._sender, "SetTextColor", tr, tg, tb, ta)
+    end
+  end
+  call(row._sender, "Show")
+  setText(row._time, descriptor.time or "")
+  call(row._time, "SetJustifyH", outgoing and "RIGHT" or "LEFT")
+  if outgoing then
+    call(row._time, "SetPoint", "TOPRIGHT", row._sender, "TOPLEFT", -M.META_PART_GAP, 0)
+  else
+    call(row._time, "SetPoint", "TOPLEFT", row._sender, "TOPRIGHT", M.META_PART_GAP, 0)
+  end
+  call(row._time, "Show")
+  y = y + math.max(M.META_HEIGHT, math.ceil(stringHeightOf(row._sender))) + M.META_GAP
+
+  -- The bubble: sized to its text, clamped to the column's share.
+  local bubble = row._bubble
+  local textFs = row._text
+  local text = tostring(descriptor.text or "")
+  local bubbleHeight = 0
+  if type(bubble) == "table" and type(textFs) == "table" then
+    local side = outgoing and "out" or "in"
+    if row._bubbleSide ~= side then
+      row._bubbleSide = side
+      if outgoing then
+        -- Yours wears the raised panel tone + the brass edge; theirs the flat
+        -- panel + the gold hairline, so direction reads at a glance.
+        T.FillBackdrop(bubble, "cardBgHover", { edge = "brassEdge" })
+      else
+        T.FillBackdrop(bubble, "panelBg", { edge = "cardLine" })
+      end
+    end
+    setText(textFs, text)
+    call(textFs, "SetWordWrap", true)
+    local bubbleWidth, inner = Win.BubbleWidth(stringWidthOf(textFs, text), columnWidth)
+    call(textFs, "SetWidth", inner)
+    local textHeight = math.max(1, math.ceil(stringHeightOf(textFs, M.META_HEIGHT)))
+    bubbleHeight = textHeight + M.BUBBLE_PAD_V * 2
+    call(bubble, "ClearAllPoints")
+    if outgoing then
+      call(bubble, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -pad, -y)
+    else
+      call(bubble, "SetPoint", "TOPLEFT", row, "TOPLEFT", pad, -y)
+    end
+    call(bubble, "SetSize", bubbleWidth, bubbleHeight)
+    call(bubble, "Show")
+    call(textFs, "ClearAllPoints")
+    call(textFs, "SetPoint", "TOPLEFT", bubble, "TOPLEFT", M.BUBBLE_PAD_H, -M.BUBBLE_PAD_V)
+    call(textFs, "SetWidth", inner)
+    call(textFs, "Show")
+  end
+  y = y + bubbleHeight
+
+  -- §11.6 actions under a failed / blocked line.
+  local actions = descriptor.actions
+  local wantRetry, wantDiscard = false, false
+  if type(actions) == "table" then
+    for _, action in ipairs(actions) do
+      if action == "Retry" then
+        wantRetry = true
+      elseif action == "Discard" then
+        wantDiscard = true
+      end
+    end
+  end
+  if wantRetry or wantDiscard then
+    y = y + M.ACTION_GAP
+    local right = -pad
+    if type(row._discard) == "table" then
+      if wantDiscard then
+        call(row._discard, "ClearAllPoints")
+        call(row._discard, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", right, -y)
+        call(row._discard, "SetSize", M.ACTION_DISCARD_WIDTH, M.ACTION_HEIGHT)
+        call(row._discard, "Show")
+        right = right - M.ACTION_DISCARD_WIDTH - T.space.xs
+      else
+        call(row._discard, "Hide")
+      end
+    end
+    if type(row._retry) == "table" then
+      if wantRetry then
+        call(row._retry, "ClearAllPoints")
+        call(row._retry, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", right, -y)
+        call(row._retry, "SetSize", M.ACTION_RETRY_WIDTH, M.ACTION_HEIGHT)
+        call(row._retry, "Show")
+      else
+        call(row._retry, "Hide")
+      end
+    end
+    y = y + M.ACTION_HEIGHT
+  else
+    if type(row._retry) == "table" then
+      call(row._retry, "Hide")
+    end
+    if type(row._discard) == "table" then
+      call(row._discard, "Hide")
+    end
+  end
+
+  return y + M.BUBBLE_GAP
+end
+
+-- A system line (offline notice): one centred muted line, no bubble.
+local function layoutSystemRow(row, descriptor, columnWidth)
+  local pad = M.TRANSCRIPT_PAD
+  if type(row._seen) == "table" then call(row._seen, "Hide") end
+  if type(row._sender) == "table" then call(row._sender, "Hide") end
+  if type(row._time) == "table" then call(row._time, "Hide") end
+  if type(row._bubble) == "table" then call(row._bubble, "Hide") end
+  if type(row._retry) == "table" then call(row._retry, "Hide") end
+  if type(row._discard) == "table" then call(row._discard, "Hide") end
+  local line = row._system
+  if type(line) == "table" then
+    setText(line, descriptor.text or "")
+    call(line, "SetPoint", "TOP", row, "TOP", 0, 0)
+    call(line, "SetWidth", math.max(40, columnWidth - pad * 2))
+    call(line, "SetJustifyH", "CENTER")
+    call(line, "Show")
+  end
+  return M.SYSTEM_HEIGHT + M.BUBBLE_GAP
+end
+
+-- Paints the active conversation's bubbles into the pooled rows. Called from
+-- Win.Refresh only (the dirty-flag flush), never straight from a handler.
+function Win.PaintTranscript()
+  local list = W.transcriptList
+  if type(list) ~= "table" or type(list.child) ~= "table" then
+    return 0
+  end
+  local pool = type(W.transcriptRows) == "table" and W.transcriptRows or {}
+  W.transcriptRows = pool
+  local layout = W.layout
+  local columnWidth = tonumber(layout and layout.threadWidth) or 0
+  if columnWidth <= 0 then
+    columnWidth = math.max(120, (tonumber(layout and layout.contentWidth) or 0) - T.size.scrollCueGutter)
+  end
+  local viewHeight = tonumber(layout and layout.threadHeight) or 0
+  local rt = W.rt
+  local hasStore = type(rt) == "table" and type(rt.store) == "table"
+  local key = hasStore and Win.ActiveKey() or nil
+  local conversation = (key ~= nil and hasStore) and Store.Find(rt.store, key) or nil
+  local clashes = hasStore and Win.CollectClashingBattleTags(rt.store) or {}
+  local descriptors = Win.TranscriptRows(conversation, clashes)
+  local offset = (type(list.GetOffset) == "function" and tonumber(list:GetOffset())) or 0
+  local previousMax = tonumber(list.max) or 0
+  local atBottom = previousMax <= 0 or offset >= previousMax - 1
+
+  local y = 0
+  local painted = 0
+  for index, descriptor in ipairs(descriptors) do
+    if index > M.BUBBLE_POOL then
+      break
+    end
+    local row = pool[index]
+    if type(row) ~= "table" then
+      row = buildTranscriptRow(list.child)
+      pool[index] = row
+    end
+    if type(row) == "table" then
+      row._messageId = descriptor.id
+      row._kind = descriptor.kind
+      local rowHeight
+      if descriptor.kind == "system" then
+        rowHeight = layoutSystemRow(row, descriptor, columnWidth)
+      else
+        rowHeight = layoutBubbleRow(row, descriptor, columnWidth)
+      end
+      call(row, "ClearAllPoints")
+      call(row, "SetPoint", "TOPLEFT", list.child, "TOPLEFT", 0, -y)
+      call(row, "SetSize", columnWidth, math.max(1, rowHeight))
+      call(row, "Show")
+      y = y + rowHeight
+      painted = painted + 1
+    end
+  end
+  for index = painted + 1, #pool do
+    local row = pool[index]
+    if type(row) == "table" then
+      row._messageId = nil
+      row._kind = nil
+      call(row, "Hide")
+    end
+  end
+
+  if type(list.SetContent) == "function" then
+    call(list, "SetContent", columnWidth, math.max(1, y))
+  end
+  local range = math.max(0, y - viewHeight)
+  if type(list.SetRange) == "function" then
+    call(list, "SetRange", range)
+  end
+  local keyChanged = W._transcriptKey ~= key
+  W._transcriptKey = key
+  if type(list.SetOffset) == "function" then
+    if atBottom or keyChanged then
+      call(list, "SetOffset", range)
+    else
+      call(list, "SetOffset", offset)
+    end
+  end
+  return painted
+end
+
+-- The active conversation's stored line with this id (the delivery actions
+-- carry the id, never the record, so a repaint between click and lookup is
+-- harmless).
+function Win.FindActiveMessage(messageId)
+  local rt = W.rt
+  local key = Win.ActiveKey()
+  if type(rt) ~= "table" or type(rt.store) ~= "table" or key == nil or messageId == nil then
+    return nil, nil
+  end
+  local conversation = Store.Find(rt.store, key)
+  if type(conversation) ~= "table" or type(conversation.messages) ~= "table" then
+    return nil, key
+  end
+  for _, message in ipairs(conversation.messages) do
+    if type(message) == "table" and message.id == messageId then
+      return message, key
+    end
+  end
+  return nil, key
+end
+
+-- §11.6 Retry: re-enters Send.Handle with the stored fields; on success the
+-- failed line is removed (the echo records the real one).
+function Win.RetryMessage(messageId)
+  local message, key = Win.FindActiveMessage(messageId)
+  if type(message) ~= "table" or key == nil then
+    return false
+  end
+  local ok = Send.Retry(W.rt, key, message)
+  Win.RequestRefresh("window")
+  return ok
+end
+
+-- §11.6 Discard: removes the line and recomputes activity/previews.
+function Win.DiscardMessage(messageId)
+  local message, key = Win.FindActiveMessage(messageId)
+  if type(message) ~= "table" or key == nil then
+    return false
+  end
+  local removed = Send.Discard(W.rt, key, message)
+  Win.RequestRefresh("window")
+  return removed
+end
+
 -- ── Paint ───────────────────────────────────────────────────────────────────
 function Win.Refresh()
   local f = W.frame
@@ -1149,6 +1745,12 @@ function Win.Refresh()
     return false
   end
   W._dirty = false
+  -- The badge is cheap and belongs to the icon, not the window: it keeps up
+  -- while the window is closed (the icon's own OnUpdate drives the flush).
+  Win.UpdateIcon()
+  if not Win.IsVisible() then
+    return true
+  end
   local layout = Win.Relayout()
   local rt = W.rt
   local entries = Win.BuildEntries(rt, W._search)
@@ -1176,6 +1778,7 @@ function Win.Refresh()
     setText(W.pinBtn._label, pinned and "Unpin" or "Pin")
     call(W.pinBtn, "SetText", pinned and "Unpin" or "Pin")
   end
+  Win.PaintTranscript()
   W.layout = layout
   return true
 end
@@ -1193,6 +1796,10 @@ function Win.Select(key, deferPaint)
     rt.characterState.activeConversationKey = key
   end
   Store.MarkRead(rt.store, key)
+  -- Opening the conversation the toast is previewing retires the toast.
+  if W._toastKey == key then
+    Win.HideToast()
+  end
   if deferPaint == true then
     Win.RequestRefresh("window")
   elseif type(W.frame) == "table" then
@@ -1597,6 +2204,432 @@ function Win.UpdateDividerDrag()
   return Win.SetContactsWidth(cursorX - left)
 end
 
+-- ── Floating speech-bubble button + unread badge (P1b scope change) ─────────
+-- Jeremy's ruling, Dec 27 2026: pulled forward out of §2's P2 minimap icon. A
+-- draggable token-dressed button parented to UIParent (it lives with the window
+-- closed): click toggles the window (the /wm toggle), shift-click marks every
+-- conversation read, the corner badge shows the total unread across
+-- conversations and hides at zero. Its position is saved per character in
+-- MightiePackWhisperCharDB.icon.
+local function iconState()
+  local rt = W.rt
+  local char = type(rt) == "table" and rt.characterState or nil
+  if type(char) ~= "table" then
+    return nil
+  end
+  char.icon = type(char.icon) == "table" and char.icon or {}
+  return char.icon
+end
+
+-- Saved values win; Core's W.CHARACTER_DEFAULTS.icon (RIGHT/RIGHT/-40/0 — the
+-- reference's screen-edge placement) fills anything missing.
+function Win.IconAnchor()
+  local state = iconState() or {}
+  local defaults = (type(W.CHARACTER_DEFAULTS) == "table" and W.CHARACTER_DEFAULTS.icon) or {}
+  local anchorPoint = type(state.anchorPoint) == "string" and state.anchorPoint
+    or (type(defaults.anchorPoint) == "string" and defaults.anchorPoint) or "RIGHT"
+  local relativePoint = type(state.relativePoint) == "string" and state.relativePoint or anchorPoint
+  local x = tonumber(state.x) or tonumber(defaults.x) or 0
+  local y = tonumber(state.y) or tonumber(defaults.y) or 0
+  return anchorPoint, relativePoint, x, y
+end
+
+-- Total unread across every conversation (saved and session-only): the number
+-- the icon's badge shows.
+function Win.UnreadTotal()
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" then
+    return 0
+  end
+  local total = 0
+  Store.ForEachConversation(rt.store, function(_, conversation)
+    if type(conversation) == "table" then
+      local unread = tonumber(conversation.unreadCount) or 0
+      if unread > 0 then
+        total = total + unread
+      end
+    end
+  end)
+  return total
+end
+
+-- Shift-click on the icon: every conversation marked read. Returns how many
+-- conversations actually carried unread lines.
+function Win.MarkAllRead()
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" then
+    return 0
+  end
+  local cleared = 0
+  Store.ForEachConversation(rt.store, function(key, conversation)
+    if type(conversation) == "table" and (tonumber(conversation.unreadCount) or 0) > 0 then
+      Store.MarkRead(rt.store, key)
+      cleared = cleared + 1
+    end
+  end)
+  Win.RequestRefresh("window")
+  return cleared
+end
+
+-- Drag stop: the icon's anchor lives in MightiePackWhisperCharDB.icon.
+function Win.SaveIconGeometry()
+  local btn = W.icon
+  local state = iconState()
+  if type(btn) ~= "table" or type(state) ~= "table" then
+    return false
+  end
+  local okP, point, _, relativePoint, x, y = pcall(btn.GetPoint, btn, 1)
+  if okP and type(point) == "string" then
+    state.anchorPoint = point
+    state.relativePoint = type(relativePoint) == "string" and relativePoint or point
+    state.x = tonumber(x) or 0
+    state.y = tonumber(y) or 0
+    return true
+  end
+  return false
+end
+
+-- The reference's tooltip, in the pack's tokens: the title, then the two
+-- bindings the button answers to.
+function Win.ShowIconTooltip(owner)
+  local tip = rawget(_G, "GameTooltip")
+  if type(tip) ~= "table" or type(owner) ~= "table" then
+    return false
+  end
+  if type(tip.SetOwner) == "function" then
+    if not pcall(tip.SetOwner, tip, owner, "ANCHOR_RIGHT") then
+      return false
+    end
+  end
+  if type(tip.ClearLines) == "function" then
+    pcall(tip.ClearLines, tip)
+  end
+  local ar, ag, ab, aa = T.R("accent")
+  if type(tip.SetText) == "function" then
+    pcall(tip.SetText, tip, "Whispers", ar, ag, ab, aa)
+  end
+  if type(tip.AddLine) == "function" then
+    local r, g, b = T.R("text")
+    pcall(tip.AddLine, tip, "Open/close: /wm", r, g, b, true)
+    pcall(tip.AddLine, tip, "Shift-click: mark all as read", r, g, b, true)
+  end
+  if type(tip.Show) == "function" then
+    pcall(tip.Show, tip)
+  end
+  return true
+end
+
+-- Paints the badge: the total unread across conversations, hidden at zero.
+function Win.UpdateIcon()
+  local btn = W.icon
+  if type(btn) ~= "table" then
+    return false
+  end
+  local badgeText = Win.BadgeText(Win.UnreadTotal())
+  if type(W.iconBadge) == "table" then
+    if badgeText ~= nil then
+      setText(W.iconBadgeText, badgeText)
+      call(W.iconBadge, "Show")
+    else
+      setText(W.iconBadgeText, "")
+      call(W.iconBadge, "Hide")
+    end
+  end
+  return true
+end
+
+local function ensureIcon()
+  if type(W.icon) == "table" then
+    return W.icon
+  end
+  local parent = rawget(_G, "UIParent")
+  if type(parent) ~= "table" then
+    return nil
+  end
+  local btn = T.Fill(parent, "cardBg", {
+    name = "MightiePackWhispersIcon", kind = "Button", edge = "brassEdge",
+  })
+  if type(btn) ~= "table" then
+    return nil
+  end
+  W.icon = btn
+  call(btn, "SetSize", M.ICON_SIZE, M.ICON_SIZE)
+  call(btn, "SetFrameStrata", "MEDIUM")
+  call(btn, "SetClampedToScreen", true)
+  call(btn, "SetMovable", true)
+  call(btn, "EnableMouse", true)
+  call(btn, "RegisterForClicks", "LeftButtonUp")
+  call(btn, "RegisterForDrag", "LeftButton")
+  local anchorPoint, relativePoint, x, y = Win.IconAnchor()
+  call(btn, "SetPoint", anchorPoint, parent, relativePoint, x, y)
+  call(btn, "SetScript", "OnDragStart", function(self)
+    call(self, "StartMoving")
+  end)
+  call(btn, "SetScript", "OnDragStop", function(self)
+    call(self, "StopMovingOrSizing")
+    Win.SaveIconGeometry()
+  end)
+  call(btn, "SetScript", "OnClick", function(_, mouseButton)
+    if mouseButton ~= nil and mouseButton ~= "LeftButton" then
+      return
+    end
+    if type(IsShiftKeyDown) == "function" and IsShiftKeyDown() then
+      Win.MarkAllRead()
+      return
+    end
+    Win.Toggle()
+  end)
+  call(btn, "SetScript", "OnEnter", function(self)
+    Win.ShowIconTooltip(self)
+  end)
+  call(btn, "SetScript", "OnLeave", function()
+    if type(T.HideTooltip) == "function" then
+      T.HideTooltip()
+    end
+  end)
+
+  -- The bubble face. The pack ships no chat-bubble art, so the glyph is three
+  -- dots inside a token-dressed bubble plate — no colour or texture literal of
+  -- this file's own.
+  local bubble = T.Fill(btn, "panelDeep", { kind = "Frame", edge = "cardLine" })
+  if type(bubble) == "table" then
+    call(bubble, "SetSize", M.ICON_BUBBLE_WIDTH, M.ICON_BUBBLE_HEIGHT)
+    call(bubble, "SetPoint", "CENTER", btn, "CENTER", 0, 0)
+    local dots = T.Text(bubble, "heading", "accent", "...")
+    if type(dots) == "table" then
+      call(dots, "SetPoint", "CENTER", bubble, "CENTER", 0, 0)
+      call(dots, "SetJustifyH", "CENTER")
+    end
+    W.iconBubble = bubble
+  end
+
+  local badge = T.Fill(btn, "crimsonBg", { kind = "Frame", edge = "brassEdge" })
+  if type(badge) == "table" then
+    call(badge, "SetSize", M.ICON_BADGE_WIDTH, M.ICON_BADGE_HEIGHT)
+    call(badge, "SetPoint", "TOPRIGHT", btn, "TOPRIGHT",
+      M.ICON_BADGE_OVERHANG, M.ICON_BADGE_OVERHANG)
+    local badgeText = T.Text(badge, "small", "hearthCream", "")
+    if type(badgeText) == "table" then
+      call(badgeText, "SetPoint", "CENTER", badge, "CENTER", 0, 0)
+      call(badgeText, "SetJustifyH", "CENTER")
+    end
+    call(badge, "Hide")
+    W.iconBadge = badge
+    W.iconBadgeText = badgeText
+  end
+
+  -- The icon's own flush: the window frame's OnUpdate never runs while the
+  -- window is hidden, and the badge has to keep up with unread arrivals then.
+  call(btn, "SetScript", "OnUpdate", function()
+    Win.Flush()
+  end)
+  Win.UpdateIcon()
+  return btn
+end
+
+-- ── Toast preview (rides the alert gate) ────────────────────────────────────
+-- Core.alertIncoming calls Win.Toast only when W.AlertIncoming fired, so the
+-- per-conversation 2s throttle, the "no alert while the conversation is open"
+-- rule and the A8 sound coupling are the alert's own. The toast adds the
+-- combat-lockdown veto, the preview content and its own lifetime.
+local function ensureToast()
+  if type(W.toast) == "table" then
+    return W.toast
+  end
+  local parent = rawget(_G, "UIParent")
+  if type(parent) ~= "table" then
+    return nil
+  end
+  local toast = T.Fill(parent, "panelBg", {
+    name = "MightiePackWhispersToast", kind = "Button", edge = "cardLine",
+  })
+  if type(toast) ~= "table" then
+    return nil
+  end
+  W.toast = toast
+  local avatarSize = M.TOAST_AVATAR
+  local textWidth = math.max(60,
+    M.TOAST_WIDTH - avatarSize - M.TOAST_CLOSE - T.space.xs * 3 - T.space.sm)
+  call(toast, "SetSize", M.TOAST_WIDTH, M.TOAST_HEIGHT)
+  call(toast, "SetFrameStrata", "MEDIUM")
+  call(toast, "EnableMouse", true)
+  call(toast, "SetScript", "OnClick", function()
+    Win.OpenToastConversation()
+  end)
+
+  local avatar = T.Fill(toast, "cardBg", { kind = "Frame", edge = "hairline" })
+  W.toastAvatar = avatar
+  if type(avatar) == "table" then
+    call(avatar, "SetSize", avatarSize, avatarSize)
+    call(avatar, "SetPoint", "LEFT", toast, "LEFT", T.space.sm, 0)
+    W.toastAvatarText = T.Text(avatar, "small", "hearthCream", "")
+    if type(W.toastAvatarText) == "table" then
+      call(W.toastAvatarText, "SetPoint", "CENTER", avatar, "CENTER", 0, 0)
+      call(W.toastAvatarText, "SetJustifyH", "CENTER")
+    end
+  end
+
+  local textLeft = avatarSize + T.space.sm * 2
+  W.toastName = T.Text(toast, "small", "whisperRose", "")
+  if type(W.toastName) == "table" then
+    call(W.toastName, "SetPoint", "TOPLEFT", toast, "TOPLEFT", textLeft, -T.space.xs)
+    call(W.toastName, "SetJustifyH", "LEFT")
+    call(W.toastName, "SetWordWrap", false)
+    call(W.toastName, "SetWidth", textWidth)
+  end
+  W.toastPreview = T.Text(toast, "small", "textMuted", "")
+  if type(W.toastPreview) == "table" then
+    call(W.toastPreview, "SetPoint", "BOTTOMLEFT", toast, "BOTTOMLEFT", textLeft, T.space.xs)
+    call(W.toastPreview, "SetJustifyH", "LEFT")
+    call(W.toastPreview, "SetWordWrap", false)
+    call(W.toastPreview, "SetWidth", textWidth)
+  end
+
+  W.toastClose = T.Button(toast, "x", { font = "small", onClick = function() Win.HideToast() end })
+  if type(W.toastClose) == "table" then
+    call(W.toastClose, "SetSize", M.TOAST_CLOSE, M.TOAST_CLOSE)
+    call(W.toastClose, "SetPoint", "TOPRIGHT", toast, "TOPRIGHT", -T.space.xs, -T.space.xs)
+  end
+
+  call(toast, "SetScript", "OnUpdate", function(_, elapsed)
+    Win.UpdateToast(elapsed)
+  end)
+  call(toast, "Hide")
+  return toast
+end
+
+-- Beside the icon: to its left when the icon hugs a right edge (the reference),
+-- otherwise to its right.
+function Win.PositionToast()
+  local toast = W.toast
+  if type(toast) ~= "table" then
+    return false
+  end
+  call(toast, "ClearAllPoints")
+  local icon = W.icon
+  if type(icon) ~= "table" then
+    local parent = rawget(_G, "UIParent")
+    if type(parent) ~= "table" then
+      return false
+    end
+    call(toast, "SetPoint", "RIGHT", parent, "RIGHT", -(M.ICON_SIZE + T.space.md), 0)
+    return true
+  end
+  local point = nil
+  local okP, p = pcall(icon.GetPoint, icon, 1)
+  if okP then
+    point = p
+  end
+  if type(point) == "string" and string.find(point, "RIGHT", 1, true) ~= nil then
+    call(toast, "SetPoint", "RIGHT", icon, "LEFT", -M.TOAST_GAP, 0)
+  else
+    call(toast, "SetPoint", "LEFT", icon, "RIGHT", M.TOAST_GAP, 0)
+  end
+  return true
+end
+
+-- Shows the preview for one incoming whisper. Called only from
+-- Core.alertIncoming (after the alert gate fired). Never in combat lockdown,
+-- never while the conversation is open in the window.
+function Win.Toast(conversationKey, message, isActive)
+  local rt = W.rt
+  if type(rt) ~= "table" or type(message) ~= "table" then
+    return false
+  end
+  if message.kind ~= "user" or message.direction ~= "in" then
+    return false
+  end
+  if isActive == true then
+    return false
+  end
+  if conversationKey ~= nil and Win.IsConversationOpen(conversationKey) then
+    return false
+  end
+  if type(rt.isChatLocked) == "function" and rt.isChatLocked() then
+    return false
+  end
+  local toast = ensureToast()
+  if type(toast) ~= "table" then
+    return false
+  end
+  local hasStore = type(rt.store) == "table"
+  local conversation = (conversationKey ~= nil and hasStore) and Store.Find(rt.store, conversationKey) or nil
+  local clashes = hasStore and Win.CollectClashingBattleTags(rt.store) or {}
+  local rawName = message.playerName
+  if type(rawName) ~= "string" or rawName == "" then
+    rawName = (type(conversation) == "table"
+      and (conversation.displayName or conversation.contactDisplayName or conversation.battleTag))
+      or "Whisper"
+  end
+  local name = Win.DisplayName(rawName, clashes)
+  local classTag = (type(conversation) == "table" and conversation.classTag) or message.classTag
+  W._toastKey = conversationKey
+  W._toastRemaining = M.TOAST_SECONDS
+  setText(W.toastName, name)
+  setText(W.toastPreview, Win.ToastPreviewText(message.text))
+  if type(W.toastAvatar) == "table" then
+    local r, g, b = T.ClassColor(classTag)
+    if r == nil then
+      local dr, dg, db = T.R("cardBg")
+      r, g, b = dr, dg, db
+    end
+    call(W.toastAvatar, "SetBackdropColor", r, g, b, 1)
+  end
+  setText(W.toastAvatarText, string.upper(string.sub(name, 1, 1)))
+  Win.PositionToast()
+  call(toast, "SetAlpha", 1)
+  call(toast, "Show")
+  return true
+end
+
+-- The toast's lifetime: TOAST_SECONDS, fading over the last TOAST_FADE. Returns
+-- the seconds left (0 when hidden).
+function Win.UpdateToast(elapsed)
+  local toast = W.toast
+  if type(toast) ~= "table" then
+    return 0
+  end
+  local okShown, shown = call(toast, "IsShown")
+  if not (okShown and shown) then
+    return 0
+  end
+  local remaining = (tonumber(W._toastRemaining) or 0) - (tonumber(elapsed) or 0)
+  W._toastRemaining = remaining
+  if remaining <= 0 then
+    Win.HideToast()
+    return 0
+  end
+  if remaining < M.TOAST_FADE then
+    call(toast, "SetAlpha", math.max(0, remaining / M.TOAST_FADE))
+  end
+  return remaining
+end
+
+function Win.HideToast()
+  if type(W.toast) == "table" then
+    call(W.toast, "Hide")
+    call(W.toast, "SetAlpha", 1)
+  end
+  W._toastKey = nil
+  W._toastRemaining = 0
+  return true
+end
+
+-- Clicking the toast opens the window on its conversation.
+function Win.OpenToastConversation()
+  local key = W._toastKey
+  Win.HideToast()
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" then
+    return false
+  end
+  Win.Show()
+  if key ~= nil and Store.Find(rt.store, key) ~= nil then
+    Win.Select(key)
+  end
+  return true
+end
+
 -- ── Combat-start focus clear (A10) ──────────────────────────────────────────
 function Win.AttachCombatWatcher()
   if W._combatFrame ~= nil then
@@ -1651,6 +2684,7 @@ function Win.Bind(rt)
     return Win.StartConversation(key)
   end
   ensureFrame()
+  ensureIcon()
   Win.WatermarkActivity()
   Win.AttachCombatWatcher()
   return true

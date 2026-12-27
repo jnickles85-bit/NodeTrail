@@ -367,7 +367,10 @@ check(charState.window.anchorPoint == "CENTER" and charState.window.contactsWidt
   "the character window defaults are filled")
 check(charState.contactsTabMode == "whispers", "contactsTabMode defaults to whispers")
 check(charState.activeConversationKey == "wow::WOW::fresh", "a saved active key survives")
-check(charState.icon ~= nil and charState.icon.x == 0, "the icon geometry defaults are filled")
+check(charState.icon ~= nil and charState.icon.anchorPoint == "RIGHT"
+  and charState.icon.relativePoint == "RIGHT" and charState.icon.x == -40
+  and charState.icon.y == 0,
+  "the icon geometry defaults are filled (P1b: the floating button's first-launch anchor is the right screen edge)")
 
 -- ── N7: A8 sound coupling ───────────────────────────────────────────────────
 local fresh = {}

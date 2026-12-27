@@ -28,8 +28,23 @@
 --       NO ChatEdit_InsertLink anywhere in the file, focus discipline (never
 --       auto-focus on incoming, Esc clears composer focus before closing, the
 --       combat-start clear);
---   W10 the transcript is deliberately absent: nothing paints a message row
---       (the transcript style is Jeremy's call).
+--   W10 divider drag, rail collapse, expand;
+--   W11 the transcript — chat BUBBLES (Jeremy's ruling, Dec 27 2026 — option B):
+--       clock format, bubble width (sized to text, floored, clamped to 72%),
+--       incoming left / outgoing right, sender + time lines, class-coloured
+--       names, the Seen read line from lastIncomingAt, system lines without a
+--       bubble, live links, the §11.6 actions (failed => Retry + Discard,
+--       blocked => Discard) wired to Send.Retry / Send.Discard, scrolling that
+--       follows the bottom, the 64-row pool, resize re-wrap;
+--   W12 the floating speech-bubble button (scope change, Jeremy's word):
+--       UIParent, right-edge default, drag persistence in
+--       MightiePackWhisperCharDB.icon, click toggles, shift-click marks all
+--       read, the unread badge (total, 99+, hidden at zero), the badge flush
+--       with the window closed, the hover tooltip's two bindings;
+--   W13 the toast preview: rides the alert gate (2s throttle, no toast while
+--       the conversation is open, never in combat lockdown, A8 sound coupling
+--       unchanged), sender + preview + ×, click-to-open, lifetime + fade;
+--   W14 Enable wires the window (Core.Enable → Window.Bind).
 --
 -- Run from the repo root:  lua5.1 tests/whispers_window_spec.lua
 
@@ -89,6 +104,22 @@ CreateFrame = function(kind, name, parent, template)
   local f = baseCreateFrame(kind, name, parent, template)
   if kind == "EditBox" then
     addEditBoxSurface(f)
+  end
+  if type(f.CreateFontString) == "function" and f._hyperlinkSurface ~= true then
+    -- The client's FontString carries SetHyperlinksEnabled / OnHyperlinkClick
+    -- (A10's transcript links); the model does not, so the spec records them.
+    f._hyperlinkSurface = true
+    local baseCreateFontString = f.CreateFontString
+    f.CreateFontString = function(self, ...)
+      local fs = baseCreateFontString(self, ...)
+      if type(fs) == "table" and fs.SetHyperlinksEnabled == nil then
+        fs.hyperlinksEnabled = false
+        fs.SetHyperlinksEnabled = function(s, flag)
+          s.hyperlinksEnabled = flag and true or false
+        end
+      end
+      return fs
+    end
   end
   return f
 end
@@ -874,30 +905,474 @@ do
   _G.GetCursorPosition = nil
 end
 
--- ── W11: the transcript is deliberately not built (Jeremy's call) ───────────
+-- ── W11: the transcript — chat bubbles (Jeremy's ruling, option B) ──────────
 do
-  local world = freshWorld()
+  _G.RAID_CLASS_COLORS = { MAGE = { r = 0.25, g = 0.78, b = 0.92 } }
+  local world = freshWorld({ clock = { now = 5000 } })
   local Win, rt, W, Store = world.Win, world.rt, world.W, world.Store
+  local M = Win.METRICS
   Win.Bind(rt)
-  local conversation = addConversation(world, "wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
+
+  -- FormatClock — the reference's H:MM AM/PM.
+  _G.date = nil
+  check(Win.FormatClock(3780) == "1:03 AM",
+    "FormatClock: 3780s -> 1:03 AM (got " .. tostring(Win.FormatClock(3780)) .. ")")
+  check(Win.FormatClock(13 * 3600 + 5 * 60) == "1:05 PM", "FormatClock: afternoon reads 1:05 PM")
+  check(Win.FormatClock(900) == "12:15 AM", "FormatClock: past midnight reads 12:xx AM")
+  check(Win.FormatClock(0) == "" and Win.FormatClock(nil) == "", "FormatClock: no stamp, no clock")
+  _G.date = function()
+    return "01:03 AM"
+  end
+  check(Win.FormatClock(3780) == "1:03 AM",
+    "FormatClock trusts the client's date() and strips its leading zero")
+  _G.date = nil
+
+  -- BubbleWidth — sized to the text, floored, clamped to 72% of the column.
+  local pad = M.BUBBLE_PAD_H
+  local shortW, shortInner = Win.BubbleWidth(60, 500)
+  check(shortW == 60 + 2 * pad and shortInner == 60, "a short text sets the bubble width (text + 2×pad)")
+  check(Win.BubbleWidth(3, 500) == M.BUBBLE_MIN_INNER + 2 * pad,
+    "a tiny text floors at the minimum bubble width")
+  local clamped, clampedInner, maxInner = Win.BubbleWidth(4000, 500)
+  check(clamped == math.floor(500 * M.BUBBLE_MAX_FRACTION) and clampedInner == maxInner,
+    "a long text clamps to 72% of the column")
+
+  local longText = string.rep("word ", 80)
+  local conversation = addConversation(world, "wow::WOW::alice", {
+    channel = "WOW", displayName = "Alice", classTag = "MAGE",
+  })
+  conversation.lastIncomingAt = 3900
   conversation.messages = {
-    { id = "1", direction = "in", kind = "user", text = "hello", sentAt = 900 },
-    { id = "2", direction = "out", kind = "user", text = "hi back", sentAt = 950, delivery = "failed" },
+    { id = "m1", direction = "in", kind = "user", text = "hello", sentAt = 900,
+      playerName = "Alice", classTag = "MAGE" },
+    { id = "m2", direction = "out", kind = "user", text = "hi back", sentAt = 3700 },
+    { id = "m3", direction = "in", kind = "system", text = "Alice is offline.", sentAt = 3720 },
+    { id = "m4", direction = "out", kind = "user", text = "you there?", sentAt = 3800,
+      delivery = "failed", blockedReason = "offline", target = "Alice", channel = "WOW" },
+    { id = "m5", direction = "in", kind = "user", text = "back", sentAt = 3900, playerName = "Alice" },
+    { id = "m6", direction = "in", kind = "user", text = longText, sentAt = 3950, playerName = "Alice" },
   }
+
+  local clashes = Win.CollectClashingBattleTags(rt.store)
+  local rows = Win.TranscriptRows(conversation, clashes)
+  check(#rows == 6, "one transcript descriptor per stored message")
+  check(rows[1].kind == "bubble" and rows[1].direction == "in" and rows[1].sender == "Alice"
+    and rows[1].time == "12:15 AM" and rows[1].classTag == "MAGE",
+    "an incoming row carries sender, class tag and clock time")
+  check(rows[2].direction == "out" and rows[2].sender == "You", "an outgoing row reads You")
+  check(rows[3].kind == "system" and rows[3].text == "Alice is offline.",
+    "a system line is its own row kind (no bubble)")
+  check(rows[2].seenAt == 3900 and rows[1].seenAt == nil,
+    "the read marker lands on the newest answered outgoing line only")
+  check(rows[4].seenAt == nil, "a failed line never takes the read marker")
+  check(rows[5].seenAt == nil and rows[6].seenAt == nil, "incoming lines carry no read marker")
+  check(rows[4].actions ~= nil and rows[4].actions[1] == "Retry" and rows[4].actions[2] == "Discard",
+    "a failed line carries Retry + Discard (§11.6)")
+  check(rows[2].actions == nil, "a normal send carries no delivery actions")
+  local blocked = Win.DeliveryActions("blocked")
+  check(blocked ~= nil and #blocked == 1 and blocked[1] == "Discard",
+    "a blocked line carries Discard only")
+  check(Win.DeliveryActions(nil) == nil, "no delivery field, no actions (A4: no queued state)")
+
   Win.Show()
   Win.Select("wow::WOW::alice")
-  check(W.transcriptPane ~= nil, "the transcript pane exists as the style-neutral region")
-  check(W.transcriptPane.GetNumChildren ~= nil and W.transcriptPane:GetNumChildren() == 0,
-    "nothing is painted into the transcript pane (the style decision is open)")
-  check(W.retryBtn == nil and W.discardBtn == nil,
-    "no delivery-action buttons exist yet (they ride the transcript rows)")
-  check(world.Win.OnHyperlinkClick ~= nil and world.Win.HandleHyperlinkClick ~= nil,
-    "the transcript link handler is already in place for the rows to carry")
-  local rowPaints = 0
-  for _, frame in ipairs(W.railRows or {}) do
-    if frame._key == nil then rowPaints = rowPaints + 1 end
+  local pool = W.transcriptRows
+  check(pool[1] ~= nil and pool[6] ~= nil and pool[7] == nil,
+    "the transcript paints one pooled row per message")
+  local column = W.layout.threadWidth
+
+  local row1 = pool[1]
+  local inPoint, _, inRel, inX = row1._bubble:GetPoint(1)
+  check(inPoint == "TOPLEFT" and inRel == "TOPLEFT" and inX == M.TRANSCRIPT_PAD,
+    "an incoming bubble anchors on the left (got " .. tostring(inPoint) .. ")")
+  local row2 = pool[2]
+  local outPoint, _, outRel, outX = row2._bubble:GetPoint(1)
+  check(outPoint == "TOPRIGHT" and outRel == "TOPRIGHT" and outX == -M.TRANSCRIPT_PAD,
+    "an outgoing bubble anchors on the right")
+
+  local expectedShort = Win.BubbleWidth(row1._text:GetStringWidth(), column)
+  check(row1._bubble:GetWidth() == expectedShort,
+    "the bubble is sized to its text (got " .. tostring(row1._bubble:GetWidth())
+      .. " vs " .. tostring(expectedShort) .. ")")
+  check(row1._bubble:GetWidth() < pool[6]._bubble:GetWidth(), "a longer text makes a wider bubble")
+  check(pool[6]._bubble:GetWidth() == math.floor(column * M.BUBBLE_MAX_FRACTION),
+    "a very long text clamps to the column's share")
+  check(pool[6]._text:GetWidth() == pool[6]._bubble:GetWidth() - 2 * M.BUBBLE_PAD_H,
+    "the text wraps at the bubble's inner width")
+  check(pool[6]._bubble:GetHeight() > row1._bubble:GetHeight(),
+    "a long text wraps taller than a short one")
+  local _, _, _, _, outY = pool[2]._bubble:GetPoint(1)
+  check(type(outY) == "number" and outY < 0,
+    "the bubble drops below its meta line (y " .. tostring(outY) .. ")")
+
+  check(row1._sender:GetText() == "Alice" and row1._time:GetText() == "12:15 AM",
+    "incoming meta line: sender name + clock")
+  check(row1._sender.color ~= nil and row1._sender.color[1] == 0.25
+    and row1._sender.color[2] == 0.78 and row1._sender.color[3] == 0.92,
+    "the incoming sender name is class-coloured")
+  check(row2._sender:GetText() == "You" and row2._time:GetText() == "1:01 AM",
+    "outgoing meta line: clock + You")
+  check(row2._seen:IsShown() == true and row2._seen:GetText() == "Seen 1:05 AM   You",
+    "the answered outgoing line carries the Seen read line (got "
+      .. tostring(row2._seen:GetText()) .. ")")
+  check(row1._seen:IsShown() == false, "no read line before the contact answered")
+
+  -- Live links (A10): enabled on the bubble text, click opens, shift-click inserts.
+  check(row1._text.hyperlinksEnabled == true, "bubble text enables hyperlinks")
+  local hyperlink = row1._text:GetScript("OnHyperlinkClick")
+  check(type(hyperlink) == "function", "bubble text carries an OnHyperlinkClick script")
+  local refs = {}
+  _G.SetItemRef = function(link)
+    refs[#refs + 1] = link
   end
-  check(rowPaints == 0, "the rail paints only contacts")
+  local link = "|cff1eff00|Hitem:1001:0:0:0:0:0:0:0|h[Linen Cloth]|h|r"
+  _G.IsShiftKeyDown = function() return false end
+  hyperlink(row1._text, link, "[Linen Cloth]", "LeftButton")
+  check(#refs == 1 and refs[1] == link, "a bubble link click opens through SetItemRef")
+  _G.IsShiftKeyDown = function() return true end
+  hyperlink(row1._text, link, "[Linen Cloth]", "LeftButton")
+  check(#refs == 1 and W.composer:GetText() == link,
+    "shift-click on a bubble link inserts it into the composer")
+  _G.IsShiftKeyDown = nil
+  _G.SetItemRef = nil
+  W.composer:SetText("")
+
+  -- System line, and the §11.6 actions under a failed bubble.
+  check(pool[3]._bubble:IsShown() == false and pool[3]._system:IsShown() == true
+    and pool[3]._system:GetText() == "Alice is offline.",
+    "a system line paints centred text, not a bubble")
+  check(pool[4]._retry:IsShown() == true and pool[4]._discard:IsShown() == true,
+    "a failed line shows Retry + Discard under its bubble")
+  check(pool[2]._retry:IsShown() == false and pool[2]._discard:IsShown() == false,
+    "a normal send shows no delivery actions")
+  check(pool[1]._retry:IsShown() == false, "an incoming bubble shows no delivery actions")
+
+  -- A repaint with nothing left to show clears the pool.
+  conversation.messages = {}
+  Win.Refresh()
+  check(W.transcriptRows[1] == nil or W.transcriptRows[1]:IsShown() == false,
+    "an empty thread paints nothing")
+  _G.RAID_CLASS_COLORS = nil
+end
+
+-- ── W11b: the §11.6 delivery actions on the bubble ──────────────────────────
+do
+  local world = freshWorld({ clock = { now = 5000 } })
+  local Win, rt, W, Store, Send = world.Win, world.rt, world.W, world.Store, world.W.Send
+  Win.Bind(rt)
+  addConversation(world, "wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
+  local failed = Send.RecordDelivery(rt, {
+    conversationKey = "wow::WOW::alice", channel = "WOW", target = "Alice",
+    displayName = "Alice", text = "are you there",
+  }, "failed", "Send failed")
+  check(failed ~= nil and failed.delivery == "failed", "precondition: a failed record is stored")
+  local blocked = Send.RecordDelivery(rt, {
+    conversationKey = "wow::WOW::alice", channel = "WOW", target = "Alice",
+    displayName = "Alice", text = "blocked one",
+  }, "blocked", "offline")
+  check(blocked ~= nil and blocked.delivery == "blocked", "precondition: a blocked record is stored")
+  Win.Show()
+  Win.Select("wow::WOW::alice")
+  local pool = W.transcriptRows
+  local failedRow, blockedRow
+  for index = 1, 2 do
+    local row = pool[index]
+    if type(row) == "table" and row._messageId == failed.id then failedRow = row end
+    if type(row) == "table" and row._messageId == blocked.id then blockedRow = row end
+  end
+  check(failedRow ~= nil and blockedRow ~= nil, "both delivery lines painted")
+  check(failedRow._retry:IsShown() == true and failedRow._discard:IsShown() == true,
+    "failed => Retry + Discard")
+  check(blockedRow._retry:IsShown() == false and blockedRow._discard:IsShown() == true,
+    "blocked => Discard only")
+
+  -- Discard removes the blocked line, and the next frame repaints around it.
+  blockedRow._discard:GetScript("OnClick")(blockedRow._discard)
+  local f = frameOf(world)
+  f:GetScript("OnUpdate")(f, 0.016)
+  local remaining = Store.Find(rt.store, "wow::WOW::alice").messages
+  local blockedGone = true
+  for _, message in ipairs(remaining) do
+    if message.id == blocked.id then blockedGone = false end
+  end
+  check(blockedGone == true, "Discard removes the blocked line")
+  check(W.transcriptRows[1]._messageId == failed.id,
+    "the transcript repainted around the discarded line")
+
+  -- Retry re-enters Send.Handle with the stored fields.
+  world.sent = {}
+  _G.SendChatMessage = function(text, chatType, lang, target)
+    world.sent[#world.sent + 1] = { text = text, chatType = chatType, target = target }
+  end
+  local retryRow = W.transcriptRows[1]
+  retryRow._retry:GetScript("OnClick")(retryRow._retry)
+  check(#world.sent == 1 and world.sent[1].text == "are you there", "Retry re-sends the stored text")
+  check(world.sent[1].chatType == "WHISPER" and world.sent[1].target == "Alice",
+    "Retry targets the conversation")
+  local afterRetry = Store.Find(rt.store, "wow::WOW::alice").messages
+  check(#afterRetry == 0, "a successful Retry removes the failed line (the echo records the real one)")
+  _G.SendChatMessage = nil
+  check(Win.RetryMessage("no such id") == false and Win.DiscardMessage("no such id") == false,
+    "an unknown message id touches nothing")
+end
+
+-- ── W11c: the transcript scrolls and follows the newest line ────────────────
+do
+  local world = freshWorld({ clock = { now = 5000 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  Win.Bind(rt)
+  local many = addConversation(world, "wow::WOW::many", { channel = "WOW", displayName = "Many" })
+  many.messages = {}
+  for index = 1, 30 do
+    many.messages[#many.messages + 1] = {
+      id = "s" .. index, direction = (index % 2 == 0) and "out" or "in",
+      kind = "user", text = "line " .. index, sentAt = 4000 + index, playerName = "Many",
+    }
+  end
+  Win.Show()
+  Win.Select("wow::WOW::many")
+  local list = W.transcriptList
+  check(list ~= nil and list.frame ~= nil, "the transcript pane carries a scroll list")
+  check(list.max > 0, "a long thread overflows the viewport (range " .. tostring(list.max) .. ")")
+  check(list:GetOffset() == list.max, "the transcript opens on the newest line (pinned to bottom)")
+
+  -- A reader who scrolled up keeps their place across a repaint.
+  list:SetOffset(10)
+  Win.Refresh()
+  check(list:GetOffset() == 10, "a reader who scrolled up keeps their place on the next paint")
+
+  -- At the bottom, a new line keeps following the bottom.
+  list:SetOffset(list.max)
+  many.messages[#many.messages + 1] = {
+    id = "s31", direction = "in", kind = "user", text = "newest", sentAt = 5000, playerName = "Many",
+  }
+  Win.Refresh()
+  check(list:GetOffset() == list.max, "a new line follows the bottom when the reader is at the bottom")
+
+  -- Switching conversation jumps to that thread's newest line.
+  local other = addConversation(world, "wow::WOW::other", { channel = "WOW", displayName = "Other" })
+  other.messages = {}
+  for index = 1, 20 do
+    other.messages[#other.messages + 1] = {
+      id = "o" .. index, direction = "in", kind = "user", text = "other " .. index,
+      sentAt = 4000 + index, playerName = "Other",
+    }
+  end
+  Win.Select("wow::WOW::other")
+  check(W.transcriptList:GetOffset() == W.transcriptList.max,
+    "selecting another conversation opens on its newest line")
+
+  -- The bubble pool is capped at BUBBLE_POOL rows.
+  for index = 21, 70 do
+    other.messages[#other.messages + 1] = {
+      id = "o" .. index, direction = "in", kind = "user", text = "other " .. index,
+      sentAt = 4000 + index, playerName = "Other",
+    }
+  end
+  Win.Refresh()
+  check(W.transcriptRows[64] ~= nil and W.transcriptRows[65] == nil,
+    "the bubble pool caps at 64 rows")
+
+  -- A resize re-wraps: OnSizeChanged marks dirty, the next frame repaints.
+  local f = frameOf(world)
+  f:SetSize(640, 480)
+  f:GetScript("OnSizeChanged")(f)
+  check(W._dirty == true, "a resize marks the window dirty (no rebuild inside OnSizeChanged)")
+  f:GetScript("OnUpdate")(f, 0.016)
+  check(W._dirty == false and W.layout.threadWidth == Win.CalculateLayout(world.character.window, 640, 480, world.character.window.contactsWidth).threadWidth,
+    "the next frame repaints at the narrower column")
+end
+
+-- ── W12: the floating speech-bubble button + unread badge (scope change) ────
+do
+  local world = freshWorld({ clock = { now = 5000 } })
+  local Win, rt, W, Store, Ingest = world.Win, world.rt, world.W, world.Store, world.W.Ingest
+  Win.Bind(rt)
+  local icon = W.icon
+  check(type(icon) == "table", "Bind builds the floating icon")
+  check(icon:GetName() == "MightiePackWhispersIcon", "the icon is named MightiePackWhispersIcon")
+  check(icon:GetWidth() == Win.METRICS.ICON_SIZE and icon:GetHeight() == Win.METRICS.ICON_SIZE,
+    "the icon is a 44×44 button")
+  check(icon:GetParent() == UIParent, "the icon lives on UIParent, not inside the window")
+  local point, rel, relPoint, x, y = icon:GetPoint(1)
+  check(point == "RIGHT" and rel == UIParent and relPoint == "RIGHT" and x == -40 and y == 0,
+    "first launch anchors the icon at the right screen edge")
+  check(icon.hasBackdrop == true, "the icon is a Theme fill (tokens only)")
+  check(icon:GetScript("OnClick") ~= nil and icon:GetScript("OnDragStart") ~= nil
+    and icon:GetScript("OnDragStop") ~= nil and icon:GetScript("OnEnter") ~= nil
+    and icon:GetScript("OnLeave") ~= nil, "the icon answers click, drag and hover")
+  check(type(icon:GetScript("OnUpdate")) == "function", "the icon has its own OnUpdate (badge flush)")
+  check(W.iconBubble ~= nil and W.iconBubble:IsShown() == true, "the speech-bubble face is built")
+
+  -- Badge hidden at zero.
+  check(W.iconBadge ~= nil and W.iconBadge:IsShown() == false, "no unread, no badge")
+  check(Win.UnreadTotal() == 0, "UnreadTotal is 0 with nothing unread")
+
+  local alice = addConversation(world, "wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
+  alice.unreadCount = 2
+  local bob = addConversation(world, "wow::WOW::bob", { channel = "WOW", displayName = "Bob" })
+  bob.unreadCount = 3
+  check(Win.UnreadTotal() == 5, "UnreadTotal sums every conversation's unread count")
+  Win.Refresh()
+  check(W.iconBadge:IsShown() == true and W.iconBadgeText:GetText() == "5",
+    "the badge shows the total unread (got " .. tostring(W.iconBadgeText:GetText()) .. ")")
+  bob.unreadCount = 150
+  Win.Refresh()
+  check(W.iconBadgeText:GetText() == "99+", "the badge caps at 99+")
+
+  -- Click toggles the window (the /wm toggle).
+  _G.IsShiftKeyDown = function() return false end
+  icon:GetScript("OnClick")(icon, "LeftButton")
+  check(rt.isWindowVisible() == true, "click toggles the window open")
+  icon:GetScript("OnClick")(icon, "LeftButton")
+  check(rt.isWindowVisible() == false, "a second click closes it")
+
+  -- Shift-click marks everything read and clears the badge.
+  _G.IsShiftKeyDown = function() return true end
+  icon:GetScript("OnClick")(icon, "LeftButton")
+  check(rt.isWindowVisible() == false, "shift-click does not toggle the window")
+  check(alice.unreadCount == 0 and bob.unreadCount == 0, "shift-click marks every conversation read")
+  icon:GetScript("OnUpdate")(icon, 0.016)
+  check(W.iconBadge:IsShown() == false and Win.UnreadTotal() == 0, "the badge hides at zero")
+  _G.IsShiftKeyDown = nil
+
+  -- A whisper arriving with the window CLOSED lands on the badge via the
+  -- icon's own flush (the window frame's OnUpdate never runs while hidden).
+  Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER", whisperArgs("hey", "Alice", 77, "Player-1-1"))
+  check(W.iconBadge:IsShown() == false,
+    "the badge does not jump inside the event handler (dirty flag only)")
+  icon:GetScript("OnUpdate")(icon, 0.016)
+  check(W.iconBadge:IsShown() == true and W.iconBadgeText:GetText() == "1",
+    "the icon's own flush paints the badge with the window closed")
+  check(rt.isWindowVisible() == false, "the badge arriving does not open the window")
+  Win.HideToast()
+
+  -- Drag stop persists the anchor to MightiePackWhisperCharDB.icon.
+  icon:ClearAllPoints()
+  icon:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 300, -200)
+  icon:GetScript("OnDragStop")(icon)
+  check(world.character.icon.anchorPoint == "TOPLEFT" and world.character.icon.relativePoint == "TOPLEFT"
+    and world.character.icon.x == 300 and world.character.icon.y == -200,
+    "drag stop persists the icon anchor to MightiePackWhisperCharDB.icon")
+
+  -- A saved position is restored on the next build.
+  local restored = freshWorld({
+    characterState = {
+      icon = { anchorPoint = "BOTTOMLEFT", relativePoint = "BOTTOMLEFT", x = 12, y = 34 },
+    },
+  })
+  restored.Win.Bind(restored.rt)
+  local rp, _, rrp, rx, ry = restored.W.icon:GetPoint(1)
+  check(rp == "BOTTOMLEFT" and rrp == "BOTTOMLEFT" and rx == 12 and ry == 34,
+    "a saved icon position wins over the default")
+
+  -- The tooltip carries the reference's two bindings.
+  local tipLines, tipShown, tipOwner, tipAnchor = {}, false, nil, nil
+  local realSetOwner, realSetText = GameTooltip.SetOwner, GameTooltip.SetText
+  local realAddLine, realShow, realHide = GameTooltip.AddLine, GameTooltip.Show, GameTooltip.Hide
+  GameTooltip.SetOwner = function(_, owner, anchor) tipOwner = owner; tipAnchor = anchor end
+  GameTooltip.SetText = function(_, text) tipLines[#tipLines + 1] = text end
+  GameTooltip.AddLine = function(_, text) tipLines[#tipLines + 1] = text end
+  GameTooltip.Show = function() tipShown = true end
+  GameTooltip.Hide = function() tipShown = false end
+  icon:GetScript("OnEnter")(icon)
+  check(tipOwner == icon and tipAnchor == "ANCHOR_RIGHT", "the tooltip owns the icon")
+  check(tipShown == true and tipLines[1] == "Whispers", "the tooltip titles Whispers")
+  check(tipLines[2] == "Open/close: /wm", "the tooltip states the open/close binding")
+  check(tipLines[3] == "Shift-click: mark all as read", "the tooltip states the shift-click binding")
+  icon:GetScript("OnLeave")(icon)
+  check(tipShown == false, "leaving the icon hides the tooltip")
+  GameTooltip.SetOwner, GameTooltip.SetText = realSetOwner, realSetText
+  GameTooltip.AddLine, GameTooltip.Show, GameTooltip.Hide = realAddLine, realShow, realHide
+end
+
+-- ── W13: the toast preview (rides the alert gate) ───────────────────────────
+do
+  local world = freshWorld({ clock = { now = 5000 } })
+  local Win, rt, W, Ingest = world.Win, world.rt, world.W, world.Ingest
+  Win.Bind(rt)
+  check(W.toast == nil, "no toast frame is built until the first whisper")
+
+  -- Window hidden: a whisper shows the preview beside the right-edge icon.
+  Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER", whisperArgs("well thank you", "Alice", 11, "Player-1-1"))
+  local toast = W.toast
+  check(type(toast) == "table", "the first incoming whisper builds the toast")
+  check(toast:GetName() == "MightiePackWhispersToast" and toast:IsShown() == true,
+    "the toast is shown on an incoming whisper")
+  check(W.toastName:GetText() == "Alice", "the toast names the sender")
+  check(W.toastPreview:GetText() == "well thank you", "the toast previews the message")
+  check(W._toastKey == "wow::WOW::alice", "the toast remembers its conversation")
+  local tPoint, tRel, tRelPoint, tx = toast:GetPoint(1)
+  check(tPoint == "RIGHT" and tRel == W.icon and tRelPoint == "LEFT" and tx == -Win.METRICS.TOAST_GAP,
+    "the toast sits to the left of a right-edge icon (the reference)")
+
+  -- × dismisses it.
+  W.toastClose:GetScript("OnClick")(W.toastClose)
+  check(toast:IsShown() == false, "the × closes the toast")
+  check(W._toastKey == nil, "the dismissed toast forgets its conversation")
+
+  -- Click opens the conversation in the window.
+  world.clock.now = 5100
+  Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER", whisperArgs("second", "Bob", 12, "Player-1-2"))
+  check(W.toast:IsShown() == true and W._toastKey == "wow::WOW::bob", "a new whisper replaces the toast")
+  toast:GetScript("OnClick")(toast)
+  check(rt.isWindowVisible() == true and world.character.activeConversationKey == "wow::WOW::bob",
+    "clicking the toast opens its conversation")
+  check(W.toast:IsShown() == false, "opening from the toast dismisses it")
+
+  -- While the conversation is open in the window: no toast at all.
+  world.clock.now = 5300
+  Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER", whisperArgs("while open", "Bob", 13, "Player-1-2"))
+  check(W.toast:IsShown() == false, "no toast while that conversation is open in the window")
+
+  -- The 2s per-conversation throttle is the alert's own.
+  Win.Hide()
+  world.clock.now = 5400
+  Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER", whisperArgs("one", "Carol", 14, "Player-1-3"))
+  check(W.toast:IsShown() == true and W._toastKey == "wow::WOW::carol",
+    "a closed-chat whisper toasts")
+  Win.HideToast()
+  world.clock.now = 5401
+  Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER", whisperArgs("two", "Carol", 15, "Player-1-3"))
+  check(W.toast:IsShown() == false, "a second whisper inside the 2s window does not toast again")
+  world.clock.now = 7402
+  Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER", whisperArgs("three", "Carol", 16, "Player-1-3"))
+  check(W.toast:IsShown() == true, "past 2s the next whisper toasts again")
+
+  -- Never in combat lockdown.
+  Win.HideToast()
+  _G.InCombatLockdown = function() return true end
+  world.clock.now = 9400
+  Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER", whisperArgs("in combat", "Dave", 17, "Player-1-4"))
+  check(W.toast:IsShown() == false, "no toast in combat lockdown")
+  _G.InCombatLockdown = function() return false end
+
+  -- A8 unchanged: with hiding on, the alert's own sound still plays.
+  local sounds = 0
+  _G.PlaySound = function() sounds = sounds + 1 end
+  world.account.settings.hideFromDefaultChat = true
+  world.account.settings.playSoundOnWhisper = nil
+  world.clock.now = 11400
+  Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER", whisperArgs("tick tock", "Eve", 18, "Player-1-5"))
+  check(sounds == 1 and W.toast:IsShown() == true,
+    "A8: the alert sound still plays with hiding on, and the toast still shows")
+  _G.PlaySound = nil
+
+  -- Lifetime: TOAST_SECONDS with a fade over the last TOAST_FADE.
+  check(Win.UpdateToast(1) == Win.METRICS.TOAST_SECONDS - 1, "the toast counts down by elapsed")
+  check(W.toast:GetAlpha() == 1, "no fade until the tail")
+  local remaining = Win.UpdateToast(Win.METRICS.TOAST_SECONDS - 1 - 0.2)
+  check(remaining > 0 and remaining < Win.METRICS.TOAST_FADE, "the toast fades over its last moments")
+  check(W.toast:GetAlpha() < 1 and W.toast:GetAlpha() > 0, "the fade dims the frame")
+  check(Win.UpdateToast(1) == 0 and W.toast:IsShown() == false, "the toast hides when its time is up")
+
+  check(Win.ToastPreviewText(string.rep("a", 200)) == string.rep("a", 90) .. "...",
+    "a long preview is cut with an ellipsis")
+  check(Win.ToastPreviewText("  two\nlines  ") == "two lines", "newlines fold into one preview line")
+  check(Win.Toast("wow::WOW::eve", { kind = "system", direction = "in", text = "x" }, false) == false,
+    "a system line never toasts")
+  check(Win.Toast("wow::WOW::eve", { kind = "user", direction = "in", text = "x" }, true) == false,
+    "isActive=true never toasts")
 end
 
 -- ── W12: Enable wires the window (Core.Enable → Window.Bind) ────────────────

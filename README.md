@@ -61,7 +61,7 @@ default** — a fresh install works out of the box; untick one if you don't want
 | Forager | Where to find herbs, ore, cloth and leather: a sourced zone guide plus your own remembered finds, shared across your characters | On |
 | On the Grind (`OnTheGrind`) | Session loot valuation ledger: prices every drop from Auctionator or TSM, shows gold/hour live, saves sessions to history; changing the price source mid-session reprices the open session, unsellable drops (no market or vendor price) are left out, and the running session + window survive `/reload`. Its own small floating window (collapsible to a one-line strip), opened with `/otg` | On |
 | Node Sparkles (`NodeSparkles`) | Sparkles at the herb or ore node in front of you (the game's soft interact target, up to 15 yards): green for herbs, orange for ore. Turns on soft interact targeting and its nameplate; your own values for those settings are saved first and put back when the module is turned off. Hidden in combat and in instances | On |
-| Whispers (`Whispers`) | Every character and Battle.net whisper in one messenger window: account-wide history shared across your characters, unread badges, AFK/DND status, and an opt-in "hide from the default chat" (GM/DEV-flagged lines are never hidden) that lets the module's own sound cover the cue. `/wm` toggles it. On by default; refuses to run while the standalone WhisperMessenger addon folder is installed (two copies would double-record every whisper). P1a ships the engine, `/wm` and the hide toggle; its floating window follows in P1b. Its third-party notices (WhisperMessenger, MIT) live in `MightiePack/Modules/Whispers/LICENSE_WHISPERS` | On |
+| Whispers (`Whispers`) | Every character and Battle.net whisper in one messenger window: account-wide history shared across your characters, unread badges, AFK/DND status, and an opt-in "hide from the default chat" (GM/DEV-flagged lines are never hidden) that lets the module's own sound cover the cue. `/wm` toggles the window; its chat-bubble transcript, contacts rail, composer and thread controls live in the window, a draggable floating speech-bubble button (unread badge, shift-click marks all read) sits at the screen edge, and a new whisper shows a short toast preview beside it. On by default; refuses to run while the standalone WhisperMessenger addon folder is installed (two copies would double-record every whisper). Its third-party notices (WhisperMessenger, MIT) live in `MightiePack/Modules/Whispers/LICENSE_WHISPERS` | On |
 
 The rest ships inside the window, on the pages below, with a switch of its own
 where it has one:
@@ -134,7 +134,7 @@ registers `/touchstone`, `/sf`, and `/statforge` on one handler, and `/ts`,
 | `/up rescan` | Re-scan bags now |
 | `/up probe` **(diag)** | Run the Phase D probes (read-only) |
 | `/up diag` **(diag)** | Write a SavedVariables + global diag record; print rows to chat |
-| `/wm` | Whispers: toggle the window (P1a has the engine only — see `/wm perf` / `/wm hide`) |
+| `/wm` | Whispers: toggle the messenger window (the floating speech-bubble button toggles it too; shift-click that button marks every conversation read) |
 | `/wm hide <on\|off>` | Whispers: hide whispers (and the AFK/DND status lines) from the default chat; GM/DEV-flagged lines are never hidden |
 | `/wm reply` | Whispers: open the most recent incoming whisper's conversation |
 | `/wm perf` **(diag)** | Print the Whispers session counters and stored-message count |
@@ -161,7 +161,7 @@ they moved out of the pack with NodeTrail, and the reply says so.
 - `/up`, `/upgrade`, `/chestadvice`, `/ts`, `/touchstone`, `/sf`, `/statforge` open the window on Touchstone.
 - `/nt` and `/nodetrail` belong to the separate NodeTrail addon. `/mp skindiag` is retired and answers where those diagnostics went.
 - `/otg` toggles the On the Grind window (`/otg start|pause|new|show|hide|collapse|status` for the rest).
-- `/wm` is Whispers' own command (see the slash table): `/wm hide on|off` turns the default-chat hiding on or off, `/wm reply` opens the latest incoming whisper, `/wm perf` prints the counters and `/wm clear` removes the active conversation. Whispers keeps its own settings in `MightiePackWhisperDB` / `MightiePackWhisperCharDB`, apart from the pack's other stores.
+- `/wm` is Whispers' own command (see the slash table): `/wm hide on|off` turns the default-chat hiding on or off, `/wm reply` opens the latest incoming whisper, `/wm perf` prints the counters and `/wm clear` removes the active conversation. Whispers keeps its own settings in `MightiePackWhisperDB` / `MightiePackWhisperCharDB`, apart from the pack's other stores. Its floating speech-bubble button sits at the right screen edge on first launch (drag it anywhere; the position is saved per character), shows a badge with the total unread and toggles the window on click — a shift-click marks every conversation read — and a new whisper from a chat that is not open shows a short toast preview beside it (never in combat).
 
 ## Layout
 Shipping addon (the CurseForge zip contains this folder only):
