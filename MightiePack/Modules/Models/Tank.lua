@@ -851,10 +851,22 @@ local function computeOutput(tk, prof, ctx, d, p, mitFn)
   local avoidFactor = 1 - (avoidPct / 100)
   if avoidFactor <= 0 then return nil end
 
-  -- Block mitigation (shield tanks only)
+  -- Block mitigation (shield tanks only, gated on ohIsShield)
+  local baseHasShield = (tk.baseOhIsShield ~= false)
+  local hasShield
+  if d.ohIsShield ~= nil then
+    hasShield = (d.ohIsShield == true)
+  else
+    hasShield = baseHasShield
+  end
   local blockFactor = 1.0
-  if prof.canBlock then
-    local bcPct = (num(tk.blockChance) and tk.blockChance or 0) + d.dBlockChancePct + d.dDefense * 0.04
+  if prof.canBlock and hasShield then
+    local bcPct
+    if not baseHasShield and (not num(tk.blockChance) or tk.blockChance <= 0) then
+      bcPct = math.max(0, 5.0 + 0.04 * (defSkill - 5 * attackerLevel)) + d.dBlockChancePct
+    else
+      bcPct = (num(tk.blockChance) and tk.blockChance or 0) + d.dBlockChancePct + d.dDefense * 0.04
+    end
     if bcPct < 0 then bcPct = 0 elseif bcPct > 100 then bcPct = 100 end
     local bv = (num(tk.blockValue) and tk.blockValue or 0) + d.dBlock + d.dStr * prof.strPerBV
     if bv < 0 then bv = 0 end
@@ -869,12 +881,13 @@ local function computeOutput(tk, prof, ctx, d, p, mitFn)
   local absorbTerm = 1.0
   local ttd = eh / (avoidFactor * blockFactor)
   -- Seal of Fury absorb (AM1): a damage-rate factor on TTD beside block,
-  -- Paladin shield profiles level >= T.SOF.minLevel only (tk.soFActive).
+  -- Paladin shield profiles level >= T.SOF.minLevel only (tk.soFActive),
+  -- gated on ohIsShield (a shield is required).
   --   perSwing   = baseline per-swing absorb + d.dSoFPerSwing
   --   grantRate  = min(swings/s x uptime, 1 / boss swing interval)
   --   postDps    = (boss swing / interval) x avoidFactor x blockFactor
   --   absorbFrac = clamp(absorbDps / postDps, 0, absorbCap)
-  if tk.soFActive then
+  if tk.soFActive and hasShield then
     local S = T.SOF
     local slopeScale = p.soFSlopeScale or 1
     local baseScale = p.soFBaseScale or 1
@@ -941,7 +954,9 @@ local function perturbations(tk, prof, d)
     out[#out + 1] = { name = "crit spike risk low",  p = { critSpikeWeight = pt.critSpikeLow } }
     out[#out + 1] = { name = "crit spike risk high", p = { critSpikeWeight = pt.critSpikeHigh } }
   end
-  if prof.canBlock and (d.dBlock ~= 0 or d.dBlockChancePct ~= 0 or d.dStr ~= 0 or d.dDefense ~= 0) then
+  local baseHasShield = (tk.baseOhIsShield ~= false)
+  local shieldChanged = (d.ohIsShield ~= nil) and ((d.ohIsShield == true) ~= baseHasShield)
+  if prof.canBlock and (shieldChanged or d.dBlock ~= 0 or d.dBlockChancePct ~= 0 or d.dStr ~= 0 or d.dDefense ~= 0) then
     out[#out + 1] = { name = "boss swing +25%", p = { swingScale = 1 + pt.swingScale } }
     out[#out + 1] = { name = "boss swing -25%", p = { swingScale = 1 - pt.swingScale } }
   end
@@ -955,8 +970,8 @@ local function perturbations(tk, prof, d)
     out[#out + 1] = { name = "Agi->Dodge level extrapolation -30%", p = { agiDodgeScale = 1 - pt.levelScale } }
   end
   -- Seal of Fury perturbations (AM1, design §5.2): one at a time through the
-  -- same computeOutput path, when the pair moves a spell-power word or weapon speed.
-  if tk.soFActive and (d.dSoFPerSwing ~= 0 or (d.dWeaponSpeed or 0) ~= 0) then
+  -- same computeOutput path, when the pair moves a spell-power word, weapon speed, or shield state.
+  if tk.soFActive and (shieldChanged or d.dSoFPerSwing ~= 0 or (d.dWeaponSpeed or 0) ~= 0) then
     out[#out + 1] = { name = "SoF slope -50%", p = { soFSlopeScale = pt.soFSlopeLow } }
     out[#out + 1] = { name = "SoF slope +50%", p = { soFSlopeScale = pt.soFSlopeHigh } }
     out[#out + 1] = { name = "SoF swing rate x0.6", p = { soFRateScale = pt.soFRateLow } }
@@ -1107,6 +1122,8 @@ function T.prepareScorer(spec, totals, mode)
   local prof, effTk, mitFn, ctxKey, ctx, why, cause = resolveTankSetup(spec, totals, am1)
   if prof == nil then return nil, why, cause end
 
+  effTk.baseOhIsShield = (type(mode) ~= "table" or mode.baseOhIsShield ~= false)
+
   if modeledWeapon and effTk.soFActive then
     effTk.weaponSpeed = (type(mode.wornWeapon) == "table" and num(mode.wornWeapon.speed) and mode.wornWeapon.speed > 0)
       and mode.wornWeapon.speed or effTk.weaponSpeed
@@ -1140,15 +1157,23 @@ function T.prepareScorer(spec, totals, mode)
     return cached or nil
   end
 
-  local function scoreDelta(netStatDelta)
+  local function deltaFromNet(netStatDelta)
     local net = type(netStatDelta) == "table" and netStatDelta or nil
-    local candD = net and buildCandDelta(net, nil, effTk.soFActive, modeledWeapon) or ZERO_DELTA
-    return computeOutput(effTk, prof, ctx, candD, nil, mitFn)
+    local candD = buildCandDelta(net or {}, nil, effTk.soFActive, modeledWeapon)
+    if net ~= nil and type(net._weaponCfg) == "table" and net._weaponCfg.ohIsShield ~= nil then
+      candD.ohIsShield = (net._weaponCfg.ohIsShield == true)
+    else
+      candD.ohIsShield = effTk.baseOhIsShield
+    end
+    return candD
+  end
+
+  local function scoreDelta(netStatDelta)
+    return computeOutput(effTk, prof, ctx, deltaFromNet(netStatDelta), nil, mitFn)
   end
 
   local function evaluateDelta(netStatDelta)
-    local net = type(netStatDelta) == "table" and netStatDelta or nil
-    local candD = net and buildCandDelta(net, nil, effTk.soFActive, modeledWeapon) or ZERO_DELTA
+    local candD = deltaFromNet(netStatDelta)
     local c0, cp = computeOutput(effTk, prof, ctx, candD, nil, mitFn)
     if c0 == nil then
       return nil, "the tank model could not produce a positive output", "no_output"
