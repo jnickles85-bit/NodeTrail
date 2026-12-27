@@ -54,7 +54,19 @@
 --       unchanged), sender + preview + ×, click-to-open, lifetime + fade;
 --   W13b the toast retires when the icon toggle opens its conversation (not
 --       only when Win.Select does);
---   W14 Enable wires the window (Core.Enable → Window.Bind).
+--   W14 Enable wires the window (Core.Enable → Window.Bind);
+--   W15 the Search box filters the rail through the REAL handler path (the
+--       box's OnTextChanged against the real Win table — the path that raised
+--       "attempt to call a nil value" at Window.lua:1062 on 2935c5e):
+--       case-insensitive substring on the display name and the contact's
+--       BattleTag / raw name, rail order kept, unread badge kept, active
+--       selection and title kept when filtered out, empty / whitespace-only
+--       query restores the full rail, Esc clears the box, W._searchBusy
+--       stops a programmatic SetText re-entering the handler;
+--   W15b a filtered rail loses no rows — the 100-row pool comes back whole;
+--   W16 every colour token the Whispers module hands the theme resolves to a
+--       real colour, not the white fallback (class-level pin: `panelDeep`
+--       was a T.craft entry, not a T.pack token, and painted white live).
 --
 -- Run from the repo root:  lua5.1 tests/whispers_window_spec.lua
 
@@ -1636,6 +1648,341 @@ do
   _G.MightiePackWhisperDB = nil
   _G.MightiePackWhisperCharDB = nil
   _G.C_AddOns = nil
+end
+
+-- ── W15: the Search box filters the rail — the REAL handler path ────────────
+-- Live-client defect 1 (card t_d9f5b030): the box's OnTextChanged called
+-- Win.SetSearch, which did not exist, so every keystroke raised "attempt to
+-- call a nil value" (Window.lua:1062) on the installed client while this
+-- suite stayed green — the handler was never fired against the real Win
+-- table. These checks drive the box the way the client does: the harness's
+-- EditBox:SetText fires the box's own OnTextChanged script.
+do
+  local world = freshWorld({ clock = { now = 5000 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  Win.Bind(rt)
+  local function convo(key, displayName, activity, extra)
+    local conversation = addConversation(world, key, { channel = "WOW", displayName = displayName })
+    conversation.lastActivityAt = activity
+    for field, value in pairs(extra or {}) do
+      conversation[field] = value
+    end
+    return conversation
+  end
+  local alice = convo("wow::WOW::alice", "Alice", 400)
+  alice.unreadCount = 2
+  convo("wow::WOW::bob", "Bob", 300)
+  convo("bnet::BN::alina#1234", "Alina#1234", 200, { channel = "BN", battleTag = "Alina#1234" })
+  convo("wow::WOW::carol", "Carol", 100)
+
+  Win.Show()
+  local box = W.searchBox
+  check(type(box) == "table", "W15. the contacts pane carries the Search box")
+  check(type(Win.SetSearch) == "function",
+    "W15. Win.SetSearch exists (the box's OnTextChanged handler calls it)")
+  check(type(box:GetScript("OnTextChanged")) == "function",
+    "W15. the box's OnTextChanged handler is wired")
+
+  -- Fire the box the way the client does, reporting the error instead of
+  -- aborting the spec (on 2935c5e every typing step raises).
+  local function setBox(text)
+    local ok, err = pcall(function() box["SetText"](box, text) end)
+    check(ok, "W15. the box accepted '" .. tostring(text) .. "' without error — " .. tostring(err))
+    return ok
+  end
+  local function searchQuery()
+    if type(Win.SearchQuery) ~= "function" then return "<missing>" end
+    return Win["SearchQuery"](Win)
+  end
+  check(searchQuery() == "", "W15. the rail starts unfiltered")
+
+  local function visibleKeys()
+    local keys = {}
+    for _, row in ipairs(W.railRows) do
+      if type(row) == "table" and row._key ~= nil and row:IsShown() == true then
+        keys[#keys + 1] = row._key
+      end
+    end
+    return table.concat(keys, ",")
+  end
+  check(visibleKeys() == "wow::WOW::alice,wow::WOW::bob,bnet::BN::alina#1234,wow::WOW::carol",
+    "W15. precondition: the full rail paints in rail order — got " .. visibleKeys())
+
+  -- Typing. The handler runs on the real Win table (the 2935c5e crash).
+  check(setBox("al"), "W15. typing in the Search box does not error")
+  check(searchQuery() == "al",
+    "W15. the query is kept on the window state (got " .. tostring(searchQuery()) .. ")")
+  check(visibleKeys() == "wow::WOW::alice,bnet::BN::alina#1234",
+    "W15. typing filters the rail to the matches, keeping rail order — got " .. visibleKeys())
+  check(W.railRows[1]._badge:IsShown() == true and W.railRows[1]._badgeText:GetText() == "2",
+    "W15. a filtered row keeps its unread badge")
+  check(type(W.railRows[3]) == "table" and W.railRows[3]:IsShown() == false,
+    "W15. the surplus pooled row is hidden, not destroyed")
+
+  -- Case-insensitive substring.
+  setBox("AL")
+  check(visibleKeys() == "wow::WOW::alice,bnet::BN::alina#1234",
+    "W15. the match is case-insensitive — got " .. visibleKeys())
+
+  -- The BattleTag finds a contact whose rail row hides the #number.
+  setBox("1234")
+  check(visibleKeys() == "bnet::BN::alina#1234",
+    "W15. a BattleTag number matches the contact whose row shows the short name — got " .. visibleKeys())
+
+  -- Empty query restores the full rail.
+  setBox("")
+  check(searchQuery() == "", "W15. an empty query clears the filter")
+  check(visibleKeys() == "wow::WOW::alice,wow::WOW::bob,bnet::BN::alina#1234,wow::WOW::carol",
+    "W15. clearing the query restores every row in rail order — got " .. visibleKeys())
+
+  -- Whitespace-only is the empty query.
+  setBox("   ")
+  check(searchQuery() == "", "W15. a whitespace-only query is the empty query")
+  check(visibleKeys() == "wow::WOW::alice,wow::WOW::bob,bnet::BN::alina#1234,wow::WOW::carol",
+    "W15. whitespace-only restores the full rail — got " .. visibleKeys())
+
+  -- A query that matches nothing paints an empty rail without error.
+  setBox("zzz")
+  check(visibleKeys() == "", "W15. a query that matches nothing hides every row")
+  setBox("")
+
+  -- Selection and title survive a filter that hides the open conversation.
+  W.railRows[1]:GetScript("OnClick")(W.railRows[1])
+  check(world.character.activeConversationKey == "wow::WOW::alice",
+    "W15. precondition: Alice is the open conversation")
+  setBox("bob")
+  check(visibleKeys() == "wow::WOW::bob", "W15. the filter narrows the rail to Bob")
+  check(world.character.activeConversationKey == "wow::WOW::alice",
+    "W15. filtering does not clear the open conversation")
+  check(W.title:GetText() == "Alice",
+    "W15. the title keeps the open contact while the rail is filtered (got "
+      .. tostring(W.title:GetText()) .. ")")
+  setBox("")
+
+  -- Esc in the box empties box + query (T.EditBox's OnEscapePressed path).
+  setBox("carol")
+  check(visibleKeys() == "wow::WOW::carol", "W15. precondition: Carol's query narrows the rail")
+  local escape = box:GetScript("OnEscapePressed")
+  check(type(escape) == "function", "W15. the box carries the kit's OnEscapePressed script")
+  if type(escape) == "function" then
+    local okEsc, escErr = pcall(escape, box)
+    check(okEsc, "W15. Esc in the box does not error — " .. tostring(escErr))
+  end
+  check(box:GetText() == "", "W15. Esc empties the box text")
+  check(searchQuery() == "", "W15. Esc empties the query")
+  check(visibleKeys() == "wow::WOW::alice,wow::WOW::bob,bnet::BN::alina#1234,wow::WOW::carol",
+    "W15. Esc restores the full rail — got " .. visibleKeys())
+  check(W._searchBusy == false, "W15. the busy flag is released after the programmatic re-set")
+
+  -- The flag itself: while it is held the handler is inert, so a programmatic
+  -- SetText cannot re-enter SetSearch.
+  setBox("al")
+  W._searchBusy = true
+  box["SetText"](box, "zzz")
+  check(searchQuery() == "al",
+    "W15. W._searchBusy stops a programmatic SetText re-entering the handler")
+  W._searchBusy = false
+  setBox("")
+end
+
+-- ── W15b: a filtered rail loses no rows — the 100-row pool round-trip ───────
+do
+  local world = freshWorld({ clock = { now = 5000 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  Win.Bind(rt)
+  for index = 1, 100 do
+    local conversation = addConversation(world, "wow::WOW::c" .. index, {
+      channel = "WOW", displayName = string.format("Contact%03d", index),
+    })
+    conversation.lastActivityAt = 5000 + index
+  end
+  Win.Show()
+  local box = W.searchBox
+  local function setBox(text)
+    local ok, err = pcall(function() box["SetText"](box, text) end)
+    check(ok, "W15b. the box accepted '" .. tostring(text) .. "' without error — " .. tostring(err))
+    return ok
+  end
+  local function visibleCount()
+    local n = 0
+    for _, row in ipairs(W.railRows) do
+      if type(row) == "table" and row._key ~= nil and row:IsShown() == true then
+        n = n + 1
+      end
+    end
+    return n
+  end
+  check(visibleCount() == 100, "W15b. precondition: all 100 conversations paint")
+  setBox("Contact01")
+  check(visibleCount() == 10,
+    "W15b. the query filters the 100-row rail to its 10 matches (got " .. visibleCount() .. ")")
+  setBox("")
+  check(visibleCount() == 100,
+    "W15b. clearing the query brings all 100 rows back (got " .. visibleCount() .. ")")
+  local list = W.railList
+  local viewHeight = W.layout.contactsListHeight
+  check(list.max == 100 * Win.METRICS.ROW_PITCH - viewHeight,
+    "W15b. the rail's scroll range is back to all 100 rows after the round-trip (max "
+      .. tostring(list.max) .. ")")
+  check(W.railRows[100]:IsShown() == true and W.railRows[100]._key == "wow::WOW::c1",
+    "W15b. the 100th pooled row (the oldest conversation — the rail sorts newest first) is painted, keyed and shown again after the filter clears (got "
+      .. tostring(W.railRows[100]._key) .. ")")
+end
+
+-- ── W16: every colour token the Whispers module hands the theme resolves ────
+-- Live-client defect 2 (card t_d9f5b030), pinned as the whole class: a pack
+-- token name that does not exist falls through T.R → T.Dim (no brand colour
+-- of that name) → T.fallback.white, so the surface paints SOLID WHITE on the
+-- live client while the mock suite stays green — every mock Fill/Panel is a
+-- stub that records the token name, never the colour it becomes. `panelDeep`
+-- is a T.craft entry, not a T.pack token, so T.R("panelDeep") was white.
+--
+-- Scans the shipped Whispers files (the TOC's own list — no hand-kept list to
+-- go stale) for every LITERAL colour token passed to T.Fill / T.FillBackdrop
+-- (the colour argument), T.Panel (its bg), any opts.edge, and the other
+-- colour-taking primitives (T.Text's colour, T.R, T.Rule, T.Swatch), then
+-- asserts each one names a declared colour and T.R resolves it to something
+-- other than the white fallback. RED on 2935c5e for `panelDeep` at all four
+-- call sites (Window.lua:1043, 1097, 1141, 2423).
+do
+  local T = freshWorld().pkg.Theme
+  local tocText = readFile(root .. "/MightiePack/MightiePack.toc") or ""
+  local files = {}
+  for line in tocText:gmatch("[^\r\n]+") do
+    local rel = line:match("^%s*(.-)%s*$")
+    if rel:match("^Modules/Whispers/.*%.lua$") then
+      files[#files + 1] = rel
+    end
+  end
+  check(#files >= 12,
+    "W16. the scan read the Whispers file list from the TOC (got " .. tostring(#files) .. ")")
+
+  local function trim(s) return (s:match("^%s*(.-)%s*$")) end
+  local function splitArgs(text)
+    local args, depth, cur, i, n = {}, 0, {}, 1, #text
+    local inStr, q = false, nil
+    while i <= n do
+      local ch = text:sub(i, i)
+      if inStr then
+        cur[#cur + 1] = ch
+        if ch == q then inStr = false end
+      elseif ch == '"' or ch == "'" then
+        inStr, q = true, ch
+        cur[#cur + 1] = ch
+      elseif ch == "(" or ch == "{" or ch == "[" then
+        depth = depth + 1
+        cur[#cur + 1] = ch
+      elseif ch == ")" or ch == "}" or ch == "]" then
+        depth = depth - 1
+        cur[#cur + 1] = ch
+      elseif ch == "," and depth == 0 then
+        args[#args + 1] = table.concat(cur)
+        cur = {}
+      else
+        cur[#cur + 1] = ch
+      end
+      i = i + 1
+    end
+    args[#args + 1] = table.concat(cur)
+    return args
+  end
+
+  local tokens, order, sites = {}, {}, 0
+  local function add(fn, tok, rel, lineNo)
+    if type(tok) ~= "string" or tok == "" then return end
+    local key = fn .. "|" .. tok
+    if not tokens[key] then
+      tokens[key] = { fn = fn, tok = tok, where = {} }
+      order[#order + 1] = key
+    end
+    sites = sites + 1
+    tokens[key].where[#tokens[key].where + 1] = rel .. ":" .. lineNo
+  end
+  local function literalArg(arg)
+    if type(arg) ~= "string" then return nil end
+    local text = trim(arg)
+    return text:match('^"(.-)"$')
+  end
+
+  local CALLS = { "T.Fill", "T.FillBackdrop", "T.Panel", "T.Text", "T.R", "T.Rule", "T.Swatch" }
+  for _, rel in ipairs(files) do
+    local raw = readFile(root .. "/MightiePack/" .. rel) or ""
+    -- Comment-only lines are dropped (the newlines stay, so a call site's line
+    -- number is unchanged): a token named in prose is not a call site.
+    local src = raw:gsub("(\n[ \t]*%-%-[^\n]*)", "\n")
+    for _, fn in ipairs(CALLS) do
+      local init = 1
+      while true do
+        local s = src:find(fn .. "(", init, true)
+        if not s then break end
+        local before = src:sub(math.max(1, s - 12), s - 1)
+        if before:match("function%s*$") then
+          init = s + 1
+        else
+          -- the call's own argument text: walk to the matching close paren,
+          -- stepping over string literals so a ")" inside one cannot end it.
+          local depth, i, inStr, q = 0, s + #fn, false, nil
+          while i <= #src do
+            local ch = src:sub(i, i)
+            if inStr then
+              if ch == q then inStr = false end
+            elseif ch == '"' or ch == "'" then
+              inStr, q = true, ch
+            elseif ch == "(" then
+              depth = depth + 1
+            elseif ch == ")" then
+              depth = depth - 1
+              if depth == 0 then break end
+            end
+            i = i + 1
+          end
+          local args = splitArgs(src:sub(s + #fn + 1, i - 1))
+          local _, nl = src:sub(1, s):gsub("\n", "\n")
+          local lineNo = nl + 1
+          if fn == "T.Fill" or fn == "T.FillBackdrop" then
+            add(fn, literalArg(args[2]), rel, lineNo)
+          elseif fn == "T.Panel" then
+            for _, a in ipairs(args) do add(fn, a:match('bg%s*=%s*"(.-)"'), rel, lineNo) end
+          elseif fn == "T.Text" then
+            add(fn, literalArg(args[3]), rel, lineNo)
+          elseif fn == "T.R" then
+            add(fn, literalArg(args[1]), rel, lineNo)
+          else
+            add(fn, literalArg(args[2]), rel, lineNo)
+          end
+          for _, a in ipairs(args) do
+            add(fn, a:match('edge%s*=%s*"(.-)"'), rel, lineNo)
+          end
+          init = i + 1
+        end
+      end
+    end
+  end
+
+  local brand = type(T.Brand) == "function" and T.Brand() or nil
+  for _, key in ipairs(order) do
+    local entry = tokens[key]
+    local declared = (type(T.pack[entry.tok]) == "table")
+      or (type(brand) == "table" and brand[entry.tok] ~= nil)
+      or (type(T.fallback) == "table" and T.fallback[entry.tok] ~= nil)
+    local r, g, b = T.R(entry.tok)
+    local white = (r == 1 and g == 1 and b == 1)
+    local where = table.concat(entry.where, ", ")
+    check(declared, "W16. " .. entry.fn .. '("' .. entry.tok
+      .. '") names a declared colour token (' .. where .. ")")
+    check(not white, "W16. " .. entry.fn .. '("' .. entry.tok
+      .. '") resolves to a real colour, not the white fallback (' .. where .. ")")
+  end
+  check(sites >= 15,
+    "W16. the scan judged real colour call sites (non-vacuity, got " .. tostring(sites) .. ")")
+
+  -- The defect itself, named: the deep sheet of the transcript pane, the
+  -- search strip, the new-target strip and the icon's face.
+  local pr, pg, pb = T.R("panelDeep")
+  local cr, cg, cb = T.Craft("panelDeep")
+  check(pr == cr and pg == cg and pb == cb and not (pr == 1 and pg == 1 and pb == 1),
+    "W16. T.R('panelDeep') is the craft deep sheet, not white (got "
+      .. tostring(pr) .. ", " .. tostring(pg) .. ", " .. tostring(pb) .. ")")
 end
 
 if failed == 0 then

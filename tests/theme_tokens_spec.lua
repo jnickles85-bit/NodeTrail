@@ -720,6 +720,25 @@ do
     "A6. the list font sizes are whole pixels (audit Bruce-V9)")
 end
 
+-- ── The deep sheet is a PACK TOKEN (card t_d9f5b030, Dec 27 2026) ──────────
+-- `panelDeep` is a T.craft entry; handing the bare name to T.Fill / T.Panel
+-- used to fall through T.pack → T.Dim (the brand has no such colour) → the
+-- white fallback, and the Whispers surfaces painted solid white in the live
+-- client while the mock suite stayed green. T.pack now carries the name,
+-- reading the craft sheet, so T.R("panelDeep") is the deep sheet.
+if type(T.pack) == "table" and type(T.craftPalette) == "table" then
+  local spec = T.pack.panelDeep
+  check(type(spec) == "table" and spec.craft == "panelDeep",
+    "T.pack.panelDeep reads the craft palette's deep sheet")
+  local r, g, b = T.R("panelDeep")
+  local cr, cg, cb = T.Craft("panelDeep")
+  check(r == cr and g == cg and b == cb,
+    "T.R('panelDeep') resolves to the craft deep sheet, not the white fallback (got "
+      .. tostring(r) .. ", " .. tostring(g) .. ", " .. tostring(b) .. ")")
+  check(r < 0.2 and g < 0.2 and b < 0.2,
+    "the deep sheet is dark (got " .. tostring(r) .. ", " .. tostring(g) .. ", " .. tostring(b) .. ")")
+end
+
 if failed == 0 then
   print("theme_tokens_spec: ok")
 else

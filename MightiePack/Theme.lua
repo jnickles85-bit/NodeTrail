@@ -158,6 +158,16 @@ T.pack = {
   cardBgHover     = { craft = "panelRaised" },
   cardLine        = { craft = "goldDim" },
   cardLineHover   = { craft = "gold" },
+  -- The deep sheet — the Whispers transcript pane, search strip, new-target
+  -- strip and the floating icon's face (card t_d9f5b030, Dec 27 2026).
+  -- `panelDeep` is a T.craft entry, NOT a pack token: a caller that handed the
+  -- bare name to T.Fill / T.Panel had T.pack.panelDeep == nil, so T.R fell
+  -- through T.Dim (the brand has no such colour) to the white fallback and
+  -- those surfaces painted solid white in the live client while the mock
+  -- suite stayed green. Declared here under the craft entry's own name (the
+  -- way hearthCream is), so the tokens a caller passes state a pack colour
+  -- and T.R("panelDeep") resolves the deep sheet.
+  panelDeep       = { craft = "panelDeep" },
   pillText        = { craft = "panelDeep" },
   -- Dark backdrop for off-spec icon pills (OS+ / OS?) on Quest Rewards and
   -- Group Loot Rolls. Declared in T.pack so T.R("offSpecPillBg") resolves to
