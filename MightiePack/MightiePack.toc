@@ -11,6 +11,7 @@
 ## DefaultState: enabled
 
 ErrorHandler.lua
+Bindings.xml
 Core.lua
 Modules.lua
 Theme.lua

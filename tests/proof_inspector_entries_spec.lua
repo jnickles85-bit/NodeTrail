@@ -69,6 +69,14 @@ local tsEndIdx = tocIndex["Modules/Touchstone/BootstrapEnd.lua"]
 local modelsIdx = tocIndex["Modules/Models/BestSet.lua"]
 local optionsIdx = tocIndex["Options.lua"]
 local windowIdx = tocIndex["Window.lua"]
+local bindingsIdx = tocIndex["Bindings.xml"]
+local coreIdx = tocIndex["Core.lua"]
+
+check(bindingsIdx ~= nil,
+  "2: MightiePack.toc lists Bindings.xml (the client only loads XML listed in the TOC)")
+if bindingsIdx and coreIdx then
+  check(bindingsIdx < coreIdx, "2: Bindings.xml loads before Core.lua")
+end
 
 check(piCoreIdx ~= nil, "2: MightiePack.toc lists Modules/ProofInspector/Core.lua")
 check(piPanelIdx ~= nil, "2: MightiePack.toc lists Modules/ProofInspector/Panel.lua")
@@ -140,11 +148,15 @@ AuctionHouseFrame = {
 
 local pkg = {}
 for _, rel in ipairs(tocFiles) do
-  local chunk, err = loadfile(root .. "/MightiePack/" .. rel)
-  check(chunk ~= nil, "loadfile " .. rel .. ": " .. tostring(err))
-  if chunk then
-    local ok, e = pcall(chunk, "MightiePack", pkg)
-    check(ok, "load " .. rel .. ": " .. tostring(e))
+  -- The harness executes Lua only; the client loads .xml entries (e.g.
+  -- Bindings.xml) itself, so skip non-.lua TOC entries here.
+  if rel:match("%.lua$") then
+    local chunk, err = loadfile(root .. "/MightiePack/" .. rel)
+    check(chunk ~= nil, "loadfile " .. rel .. ": " .. tostring(err))
+    if chunk then
+      local ok, e = pcall(chunk, "MightiePack", pkg)
+      check(ok, "load " .. rel .. ": " .. tostring(e))
+    end
   end
 end
 
