@@ -314,6 +314,56 @@ local refusalProof = PI.BuildProof({
 check(refusalProof.mode == "REFUSAL", "fixture: refusal proof is REFUSAL mode")
 check(refusalProof.wornEnchantLine == nil, "REFUSAL mode carries no wornEnchantLine")
 
+-- ── 6. WEAPON_MODEL never carries the line (audit B1) ────────────────────
+-- Verdict.compareWeapon deliberately does not price the equipped weapon's
+-- enchant — its own reason says "unpriced enchant on the equipped weapon" —
+-- so "counted in the numbers above" would be a false claim under a score
+-- that excludes it. The proof for a weapon pair must carry NO line, even
+-- when the snapshot's wornEnchant is populated.
+do
+  local wspec = {
+    class = "ROGUE", weightsKey = "combat", level = 60,
+    context = "dungeon", role = "melee", clientRole = "DAMAGER",
+    name = "Combat", classDisplay = "Rogue",
+    playerHitPercent = 5.0, playerExpertisePercent = 2.0,
+    efficientStrikesRank = 2,
+    _traitsSnapshot = true,
+  }
+  local wtotals = {
+    level = 60,
+    physical = {
+      attackPower = 850, weaponDps = 50, weaponSpeed = 1.7,
+      crit = 22, hit = 5, expertise = 2, haste = 0, level = 60,
+    },
+  }
+  local PA = pkg.Models.PhysicalAuthority
+  local wcand = { WeaponDps = 60, WeaponSpeed = 2.4, Agility = 20 }
+  local weq   = { WeaponDps = 50, WeaponSpeed = 1.7, Agility = 10 }
+  local wmeta = { is2H = false, eqIsDagger = true, candIsDagger = false, isOffHand = false }
+  local wt, wr, wd = PA.decide(wcand, weq, wspec, wtotals, "main hand", wmeta)
+  check(type(wd) == "table", "fixture: weapon decide succeeded")
+  local wproof = PI.BuildProof({
+    link = "|Hitem:5101|h[Krol Blade]|h", name = "Krol Blade", icon = 555101,
+    equipLoc = "INVTYPE_WEAPONMAINHAND", slot = 16, slotWord = "main hand",
+    wornLink = "|Hitem:5102|h[Heartseeker]|h", wornName = "Heartseeker", wornIcon = 555102,
+    candStats = wcand, eqStats = weq, weaponMeta = wmeta, isWeapon = true,
+    wornEnchant = { Agility = 7 },
+    spec = wspec, totals = wtotals, verdict = wt, reason = wr, detail = wd,
+  })
+  check(wproof.mode == "WEAPON_MODEL", "fixture: weapon proof is WEAPON_MODEL (got " .. tostring(wproof.mode) .. ")")
+  check(wproof.wornEnchantLine == nil,
+    "WEAPON_MODEL carries no worn-enchant line even with wornEnchant populated (got "
+    .. tostring(wproof.wornEnchantLine) .. ")")
+end
+
+-- the no-name fallback reads "The worn item: ..." (audit N1)
+do
+  local noName = PI.BuildProof(snapWith({ wornEnchant = { Agility = 7 }, wornName = "" }))
+  local line = type(noName.wornEnchantLine) == "string" and noName.wornEnchantLine or ""
+  check(line:find("^The worn item: its enchant adds %+7 Agility", 1) ~= nil,
+    "no worn name -> 'The worn item: ...' (got " .. tostring(noName.wornEnchantLine) .. ")")
+end
+
 if failed > 0 then
   io.stderr:write(failed .. " of " .. tostring(checks) .. " checks failed\n")
   os.exit(1)
