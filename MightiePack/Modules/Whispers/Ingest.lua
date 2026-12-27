@@ -246,14 +246,18 @@ function Ingest.BuildConversationContact(rt, payload)
 end
 
 -- Moves a quarantine / unresolved record onto its real key and keeps the
--- active selection pointing at the surviving conversation.
+-- active selection pointing at the surviving conversation. The selection is
+-- read BEFORE the migration: Store.MigrateConversation retires the old record
+-- through onConversationRemoved, which clears activeConversationKey when it
+-- names fromKey — so a check after the call would be reading nil.
 function Ingest.MigrateConversation(rt, fromKey, toKey)
   if fromKey == nil or toKey == nil or fromKey == toKey then
     return nil
   end
-  local target = Store.MigrateConversation(rt.store, fromKey, toKey)
   local charState = rt.characterState
-  if type(charState) == "table" and charState.activeConversationKey == fromKey then
+  local wasActive = type(charState) == "table" and charState.activeConversationKey == fromKey
+  local target = Store.MigrateConversation(rt.store, fromKey, toKey)
+  if target ~= nil and wasActive then
     charState.activeConversationKey = toKey
   end
   return target
