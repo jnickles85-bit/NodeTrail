@@ -24,6 +24,14 @@
 -- module is off, finds the saved values and puts them back. Nothing else in
 -- the pack writes these CVars.
 --
+-- The plate a NODE gets comes from SoftTargetIconGameObject (the object
+-- cvar), not from SoftTargetNameplateInteract (the unit cvar, which only
+-- raises a friendly NPC's own plate) — owner report Dec 26, 2026: vendors
+-- showed big coloured plates and herb nodes showed nothing. So the module
+-- writes the object cvar and holds the unit cvar quiet at "0". A cvar the
+-- client will not answer for at load is re-read and re-written on the next
+-- event (or by a one-shot timer) instead of silently writing nothing.
+--
 -- Zero-taint rules (same as Calm UI): never write fields onto Blizzard's plate
 -- frames, never reparent them, skip forbidden plates, do no frame work in
 -- combat. Our sparkle frame is our own, parented to UIParent and only
@@ -41,14 +49,26 @@ NS.UNIT = "softinteract"
 -- the fallback when the client refuses the file ID.
 NS.TEXTURE_ID = 984391
 NS.TEXTURE_FALLBACK = "Interface\\Cooldown\\star4"
+-- Tried in order on every sprite; the first that loads wins. The file ID
+-- was refused on build 71619 (live: the star fallback is what actually
+-- drew on screen), so the stock star is the floor and today's real art.
+NS.TEXTURES = { NS.TEXTURE_ID, NS.TEXTURE_FALLBACK }
+NS._texture = nil
 
 -- The CVars this module writes, and the value it wants for each. A CVar the
 -- client does not have is skipped (GetCVar answers nil), never invented.
 NS.CVARS = {
-  { name = "SoftTargetInteract",          want = "3" },  -- always on (keyboard + mouse)
-  { name = "SoftTargetInteractRange",     want = "15" }, -- yards; the client clamps
-  { name = "SoftTargetInteractArc",       want = "2" },  -- widest pick arc
-  { name = "SoftTargetNameplateInteract", want = "1" },  -- the plate we draw on
+  { name = "SoftTargetInteract",             want = "3" },  -- always on (keyboard + mouse)
+  { name = "SoftTargetInteractRange",        want = "15" }, -- yards; the client clamps
+  { name = "SoftTargetInteractArc",          want = "2" },  -- widest pick arc
+  -- The plate a NODE gets is the OBJECT cvar: a game object's plate comes
+  -- from SoftTargetIconGameObject, never from the unit cvar below.
+  { name = "SoftTargetIconGameObject",       want = "1" },
+  { name = "nameplateGameObjectMaxDistance", want = "40" }, -- node plates at range
+  { name = "SoftTargetInteractOnlyInRange",  want = "0" },  -- pick before gather range
+  -- The unit cvar stays QUIET at "0": with it on, a faced vendor or trainer
+  -- raises their own friendly plate (owner report, Dec 26, 2026).
+  { name = "SoftTargetNameplateInteract",    want = "0" },
 }
 
 NS.DEFAULTS = {
@@ -184,24 +204,27 @@ end
 function NS.ApplyCVars()
   local cfg = NS.GetConfig()
   if type(cfg) ~= "table" then return false end
-  -- Save the player's own values only if nothing is saved yet: a second
-  -- Enable (or a crash between Enable and restore) must not save OUR values
-  -- as theirs.
-  if type(cfg.savedCVars) ~= "table" then
-    local saved = {}
-    for _, c in ipairs(NS.CVARS) do
+  -- Save the player's own values before writing anything: a second Enable
+  -- (or a crash between Enable and restore) must not save OUR values as
+  -- theirs. A name we have not saved yet is read now — that is the first
+  -- Enable, and it is also an upgrade from an older CVar set (the player's
+  -- originals kept under the old names stay saved and restore as they are).
+  if type(cfg.savedCVars) ~= "table" then cfg.savedCVars = {} end
+  local saved = cfg.savedCVars
+  for _, c in ipairs(NS.CVARS) do
+    if saved[c.name] == nil then
       local v = readCVar(c.name)
       if v ~= nil and not isSecret(v) then saved[c.name] = tostring(v) end
     end
-    cfg.savedCVars = saved
   end
   local wrote = 0
   for _, c in ipairs(NS.CVARS) do
-    if cfg.savedCVars[c.name] ~= nil then
+    if saved[c.name] ~= nil then
       if writeCVar(c.name, c.want) then wrote = wrote + 1 end
     end
   end
-  return wrote > 0
+  NS._cvarsApplied = wrote > 0
+  return NS._cvarsApplied
 end
 
 function NS.RestoreCVars()
@@ -211,7 +234,28 @@ function NS.RestoreCVars()
     writeCVar(name, v)
   end
   cfg.savedCVars = nil
+  NS._cvarsApplied = false
   return true
+end
+
+-- The client may not have its CVars loaded when the module registers: every
+-- read answers nil, nothing is saved, nothing is written. That used to be
+-- silent (savedCVars = {}). Now: the reads are retried on the next world
+-- event and by a one-shot timer until something is actually applied.
+local CVAR_RETRIES = 5
+
+function NS.RetryCVars(attempts)
+  if not NS._enabled or NS._cvarsApplied then return false end
+  if NS.ApplyCVars() then return true end
+  attempts = tonumber(attempts) or 0
+  if attempts <= 0 then return false end
+  local timer = rawget(_G, "C_Timer")
+  if type(timer) == "table" and type(timer.After) == "function" then
+    pcall(timer.After, 1, function()
+      if NS._enabled then pcall(NS.RetryCVars, attempts - 1) end
+    end)
+  end
+  return false
 end
 
 -- ── what is the soft target? ─────────────────────────────────────────────
@@ -358,17 +402,90 @@ end
 --- The kind of the current soft interact target, or nil. NPCs, players and
 --- corpses are not nodes: only a GameObject GUID passes. Second return
 --- is the node's name (nil when there is no kind).
+---
+--- No UnitExists gate (owner report Dec 26, 2026): a game object is not a
+--- unit on this client, so UnitExists("softinteract") answers false at a
+--- node — the name and the GUID decide (the shape the working NodeGlow on
+--- this client uses). An NPC answers with a Creature GUID and still never
+--- passes, and its name is not a node name either.
 function NS.CurrentKind()
-  local okE, exists = safeCall("UnitExists", NS.UNIT)
-  if not okE or isSecret(exists) or not exists then return nil end
+  local okN, name = safeCall("UnitName", NS.UNIT)
+  if not okN or type(name) ~= "string" or name == "" or isSecret(name) then return nil end
   local okG, guid = safeCall("UnitGUID", NS.UNIT)
   if not okG or type(guid) ~= "string" or isSecret(guid) then return nil end
   if guid:sub(1, 10) ~= "GameObject" then return nil end
-  local okN, name = safeCall("UnitName", NS.UNIT)
-  if not okN then return nil end
   local kind = NS.KindForName(name)
   if not kind then return nil end
   return kind, name
+end
+
+-- ── whose plate is it? ───────────────────────────────────────────────────
+
+-- The unit a plate frame is showing. Blizzard's own soft target driver asks
+-- the frame the same question (UnitIsUnit(frame:GetUnit(), "softinteract")).
+local function plateUnit(plate)
+  if type(plate) ~= "table" then return nil end
+  local getUnit = rawget(plate, "GetUnit")
+  if type(getUnit) == "function" then
+    local ok, unit = pcall(getUnit, plate)
+    if ok and type(unit) == "string" and unit ~= "" and not isSecret(unit) then return unit end
+  end
+  for _, key in ipairs({ "unitToken", "namePlateUnitToken" }) do
+    local unit = rawget(plate, key)
+    if type(unit) == "string" and unit ~= "" and not isSecret(unit) then return unit end
+  end
+  local uf = rawget(plate, "UnitFrame")
+  if type(uf) == "table" then
+    local unit = rawget(uf, "unit")
+    if type(unit) == "string" and unit ~= "" and not isSecret(unit) then return unit end
+  end
+  return nil
+end
+
+--- Is this plate showing the soft interact target right now? A plate frame
+--- is recycled between units — the plate we anchored to a moment ago can be
+--- someone else's plate now — so the plate is never trusted on its own.
+--- Unreadable answers fail closed (not the soft target).
+function NS.PlateIsSoftTarget(plate)
+  local unit = plateUnit(plate)
+  if unit == nil then return false end
+  local ok, same = safeCall("UnitIsUnit", unit, NS.UNIT)
+  if not ok or isSecret(same) then return false end
+  return same == true
+end
+
+-- The plate the soft interact target is on, if any: the game's own lookup
+-- first, then a scan of the live plates whose unit IS the soft target.
+local function findPlate()
+  local cnp = rawget(_G, "C_NamePlate")
+  if type(cnp) ~= "table" then return nil end
+  local plate
+  if type(cnp.GetNamePlateForUnit) == "function" then
+    local ok, p = pcall(cnp.GetNamePlateForUnit, NS.UNIT)
+    if ok and type(p) == "table" then plate = p end
+  end
+  if plate then return plate end
+  if type(cnp.GetNamePlates) == "function" then
+    local ok, plates = pcall(cnp.GetNamePlates)
+    if ok and type(plates) == "table" then
+      for _, p in ipairs(plates) do
+        if type(p) == "table" and NS.PlateIsSoftTarget(p) then return p end
+      end
+    end
+  end
+  return nil
+end
+
+--- While the sparkles are up: the plate must still be the soft target's and
+--- the soft target must still be a node. Anything else takes the frame down
+--- at once (the OnUpdate tick calls this every quarter second).
+function NS.VerifyAnchor()
+  local f = NS._frame
+  if not f then return false end
+  local plate = NS._plate
+  if plate == nil or not NS.PlateIsSoftTarget(plate) then NS.Hide(); return false end
+  if NS.CurrentKind() == nil then NS.Hide(); return false end
+  return true
 end
 
 local function inInstance()
@@ -378,8 +495,17 @@ end
 
 -- ── the sparkle frame ────────────────────────────────────────────────────
 
+local SPARKLE_TICK = 0.25
+
 local function animate(frame, elapsed)
   frame._t = (frame._t or 0) + (elapsed or 0)
+  frame._tick = (frame._tick or 0) + (elapsed or 0)
+  if frame._tick >= SPARKLE_TICK then
+    frame._tick = 0
+    -- Quarter-second anchor check: a plate recycled to another unit, or a
+    -- soft target that stopped being a node, drops the frame right here.
+    pcall(NS.VerifyAnchor)
+  end
   local t = frame._t
   local sprites = frame._sprites or {}
   local n = frame._count or #sprites
@@ -418,8 +544,10 @@ local function ensureFrame()
     local okT, tex = pcall(f.CreateTexture, f, nil, "OVERLAY")
     if okT and type(tex) == "table" then
       if type(tex.SetTexture) == "function" then
-        local okS, res = pcall(tex.SetTexture, tex, NS.TEXTURE_ID)
-        if not okS or res == false then pcall(tex.SetTexture, tex, NS.TEXTURE_FALLBACK) end
+        for _, cand in ipairs(NS.TEXTURES) do
+          local okS, res = pcall(tex.SetTexture, tex, cand)
+          if okS and res ~= false then NS._texture = cand; break end
+        end
       end
       if type(tex.SetBlendMode) == "function" then pcall(tex.SetBlendMode, tex, "ADD") end
       pcall(tex.Hide, tex)
@@ -438,6 +566,7 @@ end
 
 function NS.Hide()
   NS._kind = nil
+  NS._plate = nil
   local f = NS._frame
   if f then
     pcall(f.Hide, f)
@@ -447,8 +576,8 @@ end
 
 --- Re-read the soft target and show or hide the sparkles. Returns what it
 --- did, for the spec: "off", "combat", "instance", "none", "noplate",
---- "skip" (that kind is turned off), "cant" (this character cannot
---- harvest it) or "herb"/"ore".
+--- "staleplate" (the plate is showing some other unit), "skip" (that kind
+--- is turned off), "cant" (this character cannot harvest it) or "herb"/"ore".
 function NS.Refresh()
   if not NS._enabled then NS.Hide(); return "off" end
   local cfg = NS.GetConfig()
@@ -463,16 +592,15 @@ function NS.Refresh()
   end
   if not NS.CanHarvest(kind, name) then NS.Hide(); return "cant" end
 
-  local cnp = rawget(_G, "C_NamePlate")
-  if type(cnp) ~= "table" or type(cnp.GetNamePlateForUnit) ~= "function" then
-    NS.Hide(); return "noplate"
-  end
-  local okP, plate = pcall(cnp.GetNamePlateForUnit, NS.UNIT)
-  if not okP or type(plate) ~= "table" then NS.Hide(); return "noplate" end
+  local plate = findPlate()
+  if plate == nil then NS.Hide(); return "noplate" end
   if type(plate.IsForbidden) == "function" then
     local okF, forbidden = pcall(plate.IsForbidden, plate)
     if not okF or forbidden then NS.Hide(); return "noplate" end
   end
+  -- The plate is not trusted on its own: it must be showing the soft
+  -- interact target RIGHT NOW (plates are recycled between units).
+  if not NS.PlateIsSoftTarget(plate) then NS.Hide(); return "staleplate" end
 
   local f = ensureFrame()
   if not f then return "noplate" end
@@ -489,6 +617,7 @@ function NS.Refresh()
   pcall(f.SetPoint, f, "CENTER", plate, "BOTTOM", 0, tonumber(cfg.height) or 0)
   pcall(f.Show, f)
   NS._kind = kind
+  NS._plate = plate
   return kind
 end
 
@@ -511,6 +640,11 @@ local function onEvent(_, event)
     -- Forager's profession cache (the read CanHarvest consults) fresh.
     NS.RefreshProfessions()
   end
+  if event == "PLAYER_ENTERING_WORLD" and not NS._cvarsApplied then
+    -- The client's CVars were not readable when the module enabled:
+    -- read and write them now that the world is up.
+    pcall(NS.ApplyCVars)
+  end
   if event == "PLAYER_REGEN_DISABLED" then
     local cfg = NS.GetConfig()
     if type(cfg) == "table" and cfg.hideInCombat then NS.Hide() end
@@ -525,7 +659,7 @@ end
 function NS.Enable()
   if NS._enabled then return true end
   NS.GetConfig()
-  NS.ApplyCVars()
+  NS._cvarsApplied = false
   if not NS._eventFrame then
     local cf = rawget(_G, "CreateFrame")
     if type(cf) ~= "function" then return false end
@@ -539,6 +673,11 @@ function NS.Enable()
     NS._eventFrame = ef
   end
   NS._enabled = true
+  if not NS.ApplyCVars() then
+    -- Settings not loaded yet: retry on a one-shot timer (and on the next
+    -- PLAYER_ENTERING_WORLD) instead of silently writing nothing.
+    NS.RetryCVars(CVAR_RETRIES)
+  end
   pcall(NS.Refresh)
   return true
 end
@@ -547,6 +686,7 @@ function NS.Disable()
   NS._enabled = false
   NS.Hide()
   NS.RestoreCVars()
+  NS._cvarsApplied = false
 end
 
 -- Turning the module off reloads the UI without calling Disable. On that
