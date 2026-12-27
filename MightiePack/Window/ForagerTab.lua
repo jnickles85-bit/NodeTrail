@@ -23,6 +23,7 @@ TAB.COVERAGE_LINE = "Where to find what you need. The zone guide covers the leve
 TAB.GAP_LINE = "No zone guide for this one yet — your own finds will still be remembered."
 TAB.NO_SPOT_LINE = "No farming spot marked here yet — yours will be remembered when you find one."
 TAB.NO_PROF_LINE = "Forager speaks to a character's professions: learn Herbalism, Mining, Skinning, or a craft that uses these materials, and this page answers for them."
+TAB.SEARCH_HINT = "Search materials"
 
 -- The answer panel's header band: the selected material's name sits on
 -- it, over a brass rule with a centre diamond (the decoration pass).
@@ -43,6 +44,9 @@ end
 TAB.HEADER_BAND_H = sizeToken("foragerBandH", 22)
 
 local ROW_H = sizeToken("foragerRowH", 18)
+-- The search box row above the material list: its own height, and the
+-- gap it takes off the list's top.
+local SEARCH_H = sizeToken("foragerSearchH", 20)
 local MAX_ROWS = sizeToken("foragerListRows", 80)
 local PANEL_X = sizeToken("foragerPanelX", 216)
 local LIST_W = sizeToken("foragerListW", 192)
@@ -89,18 +93,43 @@ local function paintRowHover(btn, hover)
   end
 end
 
+--- Does a material name match the search box? Case-insensitive substring,
+--- the query trimmed of surrounding space. An empty (or blank) query
+--- matches everything, so clearing the box restores the list exactly as it
+--- is without a query.
+function TAB.MatchesQuery(name, query)
+  if type(query) ~= "string" then return true end
+  local q = query:match("^%s*(.-)%s*$")
+  if q == "" then return true end
+  if type(name) ~= "string" then return false end
+  return name:lower():find(q:lower(), 1, true) ~= nil
+end
+
 --- The row model the list draws: headers, material rows, one divider.
 --- Ordering is FG.OrderedMaterials'; this only flattens it for paint.
-function TAB.ListRows(profs)
+--- With a query set (the Materials page's search box, Dec 26, 2026) only
+--- matching materials reach the rows: a category with no match hides its
+--- header, the "not your professions" divider appears only when that group
+--- still has a match, and the matches keep the page's own order. No query
+--- is the list as it always was.
+function TAB.ListRows(profs, query)
   local rows = {}
   if type(FG) ~= "table" then return rows end
   local relevant, other = FG.OrderedMaterials(profs)
+  local function anyMatch(list)
+    for _, mat in ipairs(list) do
+      if TAB.MatchesQuery(mat.name, query) then return true end
+    end
+    return false
+  end
   local function addGroup(list, dimmed)
     local byKind = {}
     for _, mat in ipairs(list) do
-      byKind[mat.kind] = byKind[mat.kind] or {}
-      local bucket = byKind[mat.kind]
-      bucket[#bucket + 1] = mat
+      if TAB.MatchesQuery(mat.name, query) then
+        byKind[mat.kind] = byKind[mat.kind] or {}
+        local bucket = byKind[mat.kind]
+        bucket[#bucket + 1] = mat
+      end
     end
     for _, kind in ipairs({ "herb", "ore", "cloth", "leather", "fish" }) do
       local bucket = byKind[kind]
@@ -113,7 +142,7 @@ function TAB.ListRows(profs)
     end
   end
   addGroup(relevant, false)
-  if #other > 0 then
+  if #other > 0 and anyMatch(other) then
     rows[#rows + 1] = { divider = true }
     addGroup(other, true)
   end
@@ -416,6 +445,72 @@ local function build(host)
   -- its anchoring and states the range in Render from the rows it
   -- actually painted. If the kit cannot build the surface the rows
   -- keep the host itself, the original no-scroll fallback.
+  -- The search box above the material list (owner request, Dec 26, 2026:
+  -- "I need a search bar for the materials page in Forager look up").
+  -- The pack's own edit-box kit (T.EditBox, the bug popup's box), the
+  -- multiline flag turned off for a one-line filter. Typing narrows the
+  -- list below live (OnTextChanged -> Render); Render reads the box's
+  -- text back, so the box is the one source of truth. No setting, no
+  -- slash command: the box is just there, and clearing it shows the full
+  -- list again.
+  local searchH = 0
+  w.searchBox = nil
+  w.searchField = nil
+  w.searchHint = nil
+  if type(T.EditBox) == "function" then
+    -- The field the box sits in. A templateless edit box has no backdrop of
+    -- its own, so an empty one draws nothing at all: the strip has to read
+    -- as a search field before the first keystroke. The panel's own kit
+    -- paints it (T.Panel, the recessed surface token pair).
+    local field = nil
+    if type(C.Panel) == "function" then
+      field = C.Panel(listHost, { bg = "surface", edge = "border" })
+    end
+    if type(field) == "table" then
+      call(field, "SetPoint", "TOPLEFT", listHost, "TOPLEFT", T.space.sm, -T.space.sm)
+      call(field, "SetWidth", LIST_W)
+      call(field, "SetHeight", SEARCH_H)
+      w.searchField = field
+    end
+    local boxHost = type(field) == "table" and field or listHost
+    local edit = T.EditBox(boxHost, {})
+    if type(edit) == "table" then
+      call(edit, "SetMultiLine", false)
+      call(edit, "SetAutoFocus", false)
+      if type(field) == "table" then
+        call(edit, "SetAllPoints", field)
+      else
+        call(edit, "SetHeight", SEARCH_H)
+        call(edit, "SetWidth", LIST_W)
+        call(edit, "SetPoint", "TOPLEFT", listHost, "TOPLEFT", T.space.sm, -T.space.sm)
+      end
+      -- The hint (the empty box says what it is for): a plain label over
+      -- the box, shown only while the box is empty. Render keeps it in
+      -- step with the box's text.
+      local hint = C.Label(boxHost, "body", TAB.SEARCH_HINT)
+      if type(hint) == "table" then
+        setText(hint, TAB.SEARCH_HINT, "textMuted")
+        call(hint, "SetPoint", "LEFT", boxHost, "LEFT",
+          sizeToken("editInset", 6) + T.space.xs, 0)
+        call(hint, "SetJustifyH", "LEFT")
+        w.searchHint = hint
+      end
+      if type(edit.SetScript) == "function" then
+        pcall(edit.SetScript, edit, "OnTextChanged", function(self)
+          local text = ""
+          if type(self.GetText) == "function" then
+            local okT, t = pcall(self.GetText, self)
+            if okT and type(t) == "string" then text = t end
+          end
+          TAB.searchQuery = text
+          TAB.Render()
+        end)
+      end
+      w.searchBox = edit
+      searchH = SEARCH_H + T.space.xs
+    end
+  end
+
   local listSl = nil
   if type(T.ScrollList) == "function" then
     listSl = T.ScrollList(listHost, { step = ROW_H * 3 })
@@ -425,7 +520,7 @@ local function build(host)
   w.scroll = scroll
   local content = listHost
   if type(scroll) == "table" then
-    call(scroll, "SetPoint", "TOPLEFT", listHost, "TOPLEFT", T.space.sm, -T.space.sm)
+    call(scroll, "SetPoint", "TOPLEFT", listHost, "TOPLEFT", T.space.sm, -(T.space.sm + searchH))
     call(scroll, "SetPoint", "BOTTOMLEFT", listHost, "BOTTOMLEFT", T.space.sm, T.space.sm)
     call(scroll, "SetWidth", LIST_W)
     if type(listSl.child) == "table" then
@@ -774,6 +869,9 @@ function TAB.Render()
       if type(TAB.widgets.listPanel) == "table" then call(TAB.widgets.listPanel, "Hide") end
       if type(TAB.widgets.answerPanel) == "table" then call(TAB.widgets.answerPanel, "Hide") end
       if type(TAB.widgets.band) == "table" then call(TAB.widgets.band, "Hide") end
+      if type(TAB.widgets.searchBox) == "table" then call(TAB.widgets.searchBox, "Hide") end
+      if type(TAB.widgets.searchField) == "table" then call(TAB.widgets.searchField, "Hide") end
+      if type(TAB.widgets.searchHint) == "table" then call(TAB.widgets.searchHint, "Hide") end
     end
     sayOff(host)
     return false
@@ -783,13 +881,29 @@ function TAB.Render()
   if not w then return false end
   if type(w.coverage) == "table" then call(w.coverage, "Show") end
   if type(w.otgCheck) == "table" then call(w.otgCheck, "Show") end
+  if type(w.searchBox) == "table" then
+    -- The field is the box's and the hint's parent: the module-off branch
+    -- hides it, so the on-branch has to bring it back (the children alone
+    -- would stay invisible behind it).
+    if type(w.searchField) == "table" then call(w.searchField, "Show") end
+    -- The box is the filter's one source of truth: read what is in it.
+    if type(w.searchBox.GetText) == "function" then
+      local okQ, txt = pcall(w.searchBox.GetText, w.searchBox)
+      if okQ then TAB.searchQuery = type(txt) == "string" and txt or "" end
+    end
+    call(w.searchBox, "Show")
+    if type(w.searchHint) == "table" then
+      if TAB.searchQuery == "" then call(w.searchHint, "Show")
+      else call(w.searchHint, "Hide") end
+    end
+  end
   TAB.SyncOnTheGrindToggle()
   if type(w.scroll) == "table" then call(w.scroll, "Show") end
   if type(w.listPanel) == "table" then call(w.listPanel, "Show") end
   if type(w.answerPanel) == "table" then call(w.answerPanel, "Show") end
 
   local profs = FG.Professions()
-  local rows = TAB.ListRows(profs)
+  local rows = TAB.ListRows(profs, TAB.searchQuery)
   local selected = FG.SelectedMaterial()
   if not selected then
     local relevant = FG.OrderedMaterials(profs)
