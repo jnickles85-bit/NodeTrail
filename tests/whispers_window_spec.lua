@@ -35,7 +35,15 @@
 --       names, the Seen read line from lastIncomingAt, system lines without a
 --       bubble, live links, the §11.6 actions (failed => Retry + Discard,
 --       blocked => Discard) wired to Send.Retry / Send.Discard, scrolling that
---       follows the bottom, the 64-row pool, resize re-wrap;
+--       follows the bottom (the WHOLE stored thread — every stored line up to
+--       the 200-message store cap is painted and its 200th message is reachable
+--       by scrolling), resize re-wrap;
+--   W11d a reused bubble row measures its text fresh (no width left over from
+--       the previous line) — the client-like width-aware GetStringWidth mode;
+--   W11e the Seen marker follows store order, not `sentAt <= lastIncomingAt`
+--       (a same-second reply cannot mark a send made after it);
+--   W11f the contacts rail paints every conversation (up to the 100 cap), not
+--       just the first 64 rows;
 --   W12 the floating speech-bubble button (scope change, Jeremy's word):
 --       UIParent, right-edge default, drag persistence in
 --       MightiePackWhisperCharDB.icon, click toggles, shift-click marks all
@@ -44,6 +52,8 @@
 --   W13 the toast preview: rides the alert gate (2s throttle, no toast while
 --       the conversation is open, never in combat lockdown, A8 sound coupling
 --       unchanged), sender + preview + ×, click-to-open, lifetime + fade;
+--   W13b the toast retires when the icon toggle opens its conversation (not
+--       only when Win.Select does);
 --   W14 Enable wires the window (Core.Enable → Window.Bind).
 --
 -- Run from the repo root:  lua5.1 tests/whispers_window_spec.lua
@@ -1162,16 +1172,90 @@ do
   check(W.transcriptList:GetOffset() == W.transcriptList.max,
     "selecting another conversation opens on its newest line")
 
-  -- The bubble pool is capped at BUBBLE_POOL rows.
+  -- F1: the transcript paints the WHOLE stored thread — not the first 64 rows.
+  local function paintedById()
+    local byId = {}
+    for _, row in ipairs(W.transcriptRows) do
+      if type(row) == "table" and row._messageId ~= nil and row:IsShown() then
+        byId[row._messageId] = row
+      end
+    end
+    return byId
+  end
+  -- The lines visible inside the viewport at scroll offset `off` (content
+  -- coordinates: a row's top is how far below the content's top it sits).
+  local function visibleAt(off, viewHeight)
+    local seen = {}
+    for id, row in pairs(paintedById()) do
+      local _, _, _, _, y = row:GetPoint(1)
+      local top = -(tonumber(y) or 0)
+      local bottom = top + (tonumber(row:GetHeight()) or 0)
+      if bottom > off + 0.001 and top < off + viewHeight - 0.001 then
+        seen[id] = true
+      end
+    end
+    return seen
+  end
   for index = 21, 70 do
     other.messages[#other.messages + 1] = {
       id = "o" .. index, direction = "in", kind = "user", text = "other " .. index,
       sentAt = 4000 + index, playerName = "Other",
     }
   end
-  Win.Refresh()
-  check(W.transcriptRows[64] ~= nil and W.transcriptRows[65] == nil,
-    "the bubble pool caps at 64 rows")
+  Win.Select("wow::WOW::other")
+  local viewHeight = W.layout.threadHeight
+  local painted70 = paintedById()
+  check(painted70["o70"] ~= nil, "the newest line (o70) is painted past the old 64-row cap")
+  check(painted70["o1"] ~= nil and painted70["o64"] ~= nil and painted70["o65"] ~= nil,
+    "every stored line is painted, including the ones past 64")
+  local paintedCount = 0
+  for _ in pairs(painted70) do paintedCount = paintedCount + 1 end
+  check(paintedCount == 70, "one painted row per stored message (got " .. paintedCount .. ")")
+  local content70 = W.transcriptList.child:GetHeight()
+  check(W.transcriptList.max == content70 - viewHeight,
+    "the scroll range covers every descriptor (max " .. tostring(W.transcriptList.max)
+      .. " vs " .. tostring(content70 - viewHeight) .. ")")
+  check(W.transcriptList:GetOffset() == W.transcriptList.max,
+    "the 70-line thread opens pinned to the bottom")
+  check(visibleAt(W.transcriptList:GetOffset(), viewHeight)["o70"] == true,
+    "the newest line is on screen when the thread opens")
+  -- A reader can scroll all the way back up to the first line.
+  W.transcriptList:SetOffset(0)
+  local top70 = visibleAt(0, viewHeight)
+  check(top70["o1"] == true, "scrolling to the top reaches the first stored line")
+  check(top70["o70"] == nil, "the newest line is off-screen at the top (the thread overflows)")
+
+  -- Up to the 200-message store cap: every line painted, the 200th reachable.
+  for index = 71, 200 do
+    other.messages[#other.messages + 1] = {
+      id = "o" .. index, direction = "in", kind = "user", text = "other " .. index,
+      sentAt = 4000 + index, playerName = "Other",
+    }
+  end
+  Win.Select("wow::WOW::many")
+  Win.Select("wow::WOW::other")
+  local painted200 = paintedById()
+  local painted200Count = 0
+  for _ in pairs(painted200) do painted200Count = painted200Count + 1 end
+  check(painted200Count == 200, "all 200 stored messages are painted (got " .. painted200Count .. ")")
+  check(painted200["o200"] ~= nil and painted200["o1"] ~= nil,
+    "the 200th stored message is painted alongside the first")
+  check(W.transcriptRows[200] ~= nil and W.transcriptRows[201] == nil,
+    "the pool grows to the stored count and no further")
+  local content200 = W.transcriptList.child:GetHeight()
+  check(W.transcriptList.max == content200 - viewHeight,
+    "the scroll range covers all 200 descriptors")
+  check(W.transcriptList:GetOffset() == W.transcriptList.max,
+    "the 200-line thread opens pinned to the bottom")
+  check(visibleAt(W.transcriptList:GetOffset(), viewHeight)["o200"] == true,
+    "the newest line is the one the thread opens on (o200)")
+  W.transcriptList:SetOffset(0)
+  check(visibleAt(0, viewHeight)["o1"] == true, "the first line is reachable at the top")
+  W.transcriptList:SetOffset(W.transcriptList.max)
+  check(visibleAt(W.transcriptList:GetOffset(), viewHeight)["o200"] == true,
+    "scrolling to the bottom reaches the 200th message")
+  Win.Select("wow::WOW::other")
+  W.transcriptList:SetOffset(W.transcriptList.max)
 
   -- A resize re-wraps: OnSizeChanged marks dirty, the next frame repaints.
   local f = frameOf(world)
@@ -1181,6 +1265,133 @@ do
   f:GetScript("OnUpdate")(f, 0.016)
   check(W._dirty == false and W.layout.threadWidth == Win.CalculateLayout(world.character.window, 640, 480, world.character.window.contactsWidth).threadWidth,
     "the next frame repaints at the narrower column")
+end
+
+-- ── W11d: a reused bubble row measures its text fresh (F2) ──────────────────
+-- The client's GetStringWidth lays the string out inside the width the
+-- FontString currently carries — a pooled row that still holds the previous
+-- line's SetWidth answers narrow for a longer new line. The mock's
+-- width-aware mode (C.widthAwareStringWidth) models that; the paint must clear
+-- the old width BEFORE measuring.
+do
+  local world = freshWorld({ clock = { now = 5000 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  local M = Win.METRICS
+  Win.Bind(rt)
+  local pat = addConversation(world, "wow::WOW::pat", { channel = "WOW", displayName = "Pat" })
+  pat.messages = {
+    { id = "p1", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "Pat" },
+  }
+  Win.Show()
+  Win.Select("wow::WOW::pat")
+  local row = W.transcriptRows[1]
+  local shortWidth = row._bubble:GetWidth()
+  check(shortWidth == M.BUBBLE_MIN_INNER + 2 * M.BUBBLE_PAD_H,
+    "precondition: the short line sets the floor bubble width (got " .. tostring(shortWidth) .. ")")
+  local column = W.layout.threadWidth
+  local fontSize = row._text.size or C.defaultFontSize
+  local longText = "the quick brown fox jumps over the lazy dog again"
+  local naturalWidth = #longText * fontSize * C.charWidth
+  local expectedWide = Win.BubbleWidth(naturalWidth, column)
+  check(expectedWide > shortWidth, "precondition: the long line measures wider than the short one")
+
+  C.widthAwareStringWidth = true
+  pat.messages = {
+    { id = "p1b", direction = "in", kind = "user", text = longText, sentAt = 101, playerName = "Pat" },
+  }
+  Win.Refresh()
+  check(W.transcriptRows[1] == row, "the pooled row is reused for the new line")
+  check(row._bubble:GetWidth() == expectedWide,
+    "a long line on a reused row sizes to its own text, not the previous bubble width (got "
+      .. tostring(row._bubble:GetWidth()) .. " vs " .. tostring(expectedWide) .. ")")
+  check(row._text:GetWidth() == expectedWide - 2 * M.BUBBLE_PAD_H,
+    "the reused row's text wraps at the new bubble's inner width")
+
+  -- Shrinking back is measured fresh too (a long row reused for a short line).
+  pat.messages = {
+    { id = "p2", direction = "in", kind = "user", text = "ok", sentAt = 102, playerName = "Pat" },
+  }
+  Win.Refresh()
+  check(row._bubble:GetWidth() == M.BUBBLE_MIN_INNER + 2 * M.BUBBLE_PAD_H,
+    "a short line on a reused long row shrinks back to the floor (got "
+      .. tostring(row._bubble:GetWidth()) .. ")")
+  C.widthAwareStringWidth = false
+end
+
+-- ── W11e: the Seen marker follows store order (F4) ──────────────────────────
+-- `sentAt <= lastIncomingAt` false-positives on a send made in the same second
+-- as the contact's reply, AFTER the reply was stored. Order decides: the marker
+-- sits on the newest normal outgoing line stored BEFORE the last incoming line.
+do
+  local world = freshWorld({ clock = { now = 5000 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  Win.Bind(rt)
+  local sam = addConversation(world, "wow::WOW::sam", { channel = "WOW", displayName = "Sam" })
+  sam.messages = {
+    { id = "a1", direction = "out", kind = "user", text = "yo", sentAt = 90 },
+    { id = "a2", direction = "in", kind = "user", text = "hey", sentAt = 100, playerName = "Sam" },
+    { id = "a3", direction = "out", kind = "user", text = "got a sec?", sentAt = 100 },
+  }
+  sam.lastIncomingAt = 100
+  local rows = Win.TranscriptRows(sam, {})
+  check(rows[1].seenAt == 100, "the line the reply answered takes the Seen marker")
+  check(rows[3].seenAt == nil,
+    "a send made in the same second AFTER the reply is not marked Seen (same-second false positive)")
+  check(rows[2].seenAt == nil, "an incoming line never takes the marker")
+  check(Win.ReadMarkerIndex(sam) == 1, "the marker index is the answered line before the reply (order)")
+
+  -- A same-second reply to my send still marks that send: order, not the clock.
+  local kim = addConversation(world, "wow::WOW::kim", { channel = "WOW", displayName = "Kim" })
+  kim.messages = {
+    { id = "b1", direction = "out", kind = "user", text = "ping", sentAt = 200 },
+    { id = "b2", direction = "in", kind = "user", text = "pong", sentAt = 200, playerName = "Kim" },
+  }
+  kim.lastIncomingAt = 200
+  local kimRows = Win.TranscriptRows(kim, {})
+  check(kimRows[1].seenAt == 200, "a same-second reply still marks the line it answers")
+
+  -- Nothing answered yet, and a failed line never takes the marker.
+  local lee = addConversation(world, "wow::WOW::lee", { channel = "WOW", displayName = "Lee" })
+  lee.messages = {
+    { id = "c1", direction = "out", kind = "user", text = "hello?", sentAt = 300, delivery = "failed" },
+    { id = "c2", direction = "in", kind = "user", text = "back", sentAt = 310, playerName = "Lee" },
+  }
+  lee.lastIncomingAt = 310
+  local leeRows = Win.TranscriptRows(lee, {})
+  check(leeRows[1].seenAt == nil, "a failed line never takes the Seen marker")
+  check(Win.ReadMarkerIndex(lee) == nil, "no delivered outgoing before the reply, no marker")
+end
+
+-- ── W11f: the contacts rail paints every conversation (F3) ──────────────────
+do
+  local world = freshWorld({ clock = { now = 5000 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  Win.Bind(rt)
+  for index = 1, 100 do
+    local conversation = addConversation(world, "wow::WOW::c" .. index, {
+      channel = "WOW", displayName = string.format("Contact%03d", index),
+    })
+    conversation.lastActivityAt = 5000 + index
+  end
+  Win.Show()
+  local list = W.railList
+  check(W.railRows[100] ~= nil and W.railRows[100]._key ~= nil,
+    "all 100 conversations get a rail row (the 100th is painted, not cut at 64)")
+  check(W.railRows[101] == nil, "no row is built past the conversation count")
+  local viewHeight = W.layout.contactsListHeight
+  check(list.max == 100 * Win.METRICS.ROW_PITCH - viewHeight,
+    "the rail's scroll range covers all 100 rows (max " .. tostring(list.max) .. ")")
+  list:SetOffset(list.max)
+  check(list:GetOffset() == list.max, "the rail scrolls to the bottom")
+  local lastRow = W.railRows[100]
+  if lastRow ~= nil then
+    local _, _, _, _, lastY = lastRow:GetPoint(1)
+    local lastTop = -(tonumber(lastY) or 0)
+    check(lastTop < list:GetOffset() + viewHeight and lastTop + Win.METRICS.ROW_HEIGHT > list:GetOffset(),
+      "the 100th conversation is on screen at the bottom of the rail")
+  else
+    check(false, "the 100th conversation row exists to be scrolled to")
+  end
 end
 
 -- ── W12: the floating speech-bubble button + unread badge (scope change) ────
@@ -1373,6 +1584,28 @@ do
     "a system line never toasts")
   check(Win.Toast("wow::WOW::eve", { kind = "user", direction = "in", text = "x" }, true) == false,
     "isActive=true never toasts")
+end
+
+-- ── W13b: the icon toggle retires the toast of the conversation it opens (F5) ─
+do
+  local world = freshWorld({ clock = { now = 5000 } })
+  local Win, rt, W, Ingest = world.Win, world.rt, world.W, world.Ingest
+  Win.Bind(rt)
+  local alice = addConversation(world, "wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
+  alice.lastActivityAt = 100
+  Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER", whisperArgs("hey there", "Alice", 31, "Player-2-1"))
+  check(W.toast ~= nil and W.toast:IsShown() == true and W._toastKey == "wow::WOW::alice",
+    "precondition: the whisper raised a toast for its conversation")
+  check(rt.isWindowVisible() == false, "precondition: the window is closed")
+  world.character.activeConversationKey = nil
+  -- Click the floating icon: the window opens on the toast's conversation.
+  _G.IsShiftKeyDown = function() return false end
+  W.icon:GetScript("OnClick")(W.icon, "LeftButton")
+  _G.IsShiftKeyDown = nil
+  check(rt.isWindowVisible() == true and world.character.activeConversationKey == "wow::WOW::alice",
+    "the icon toggle opens the window on the toast's conversation")
+  check(W.toast:IsShown() == false and W._toastKey == nil,
+    "opening the conversation retires the toast (not only Win.Select does)")
 end
 
 -- ── W12: Enable wires the window (Core.Enable → Window.Bind) ────────────────

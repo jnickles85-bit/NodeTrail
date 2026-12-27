@@ -135,7 +135,6 @@ local M = {
   CONTACT_SEARCH_MARGIN = 10,
   ROW_HEIGHT = 40,
   ROW_PITCH = 42,
-  ROW_POOL = 64,
   SEND_BUTTON_WIDTH = 64,
   GRIP_SIZE = 18,
   DIVIDER_HANDLE_WIDTH = 8,
@@ -161,7 +160,6 @@ local M = {
   ACTION_GAP = 4,
   ACTION_RETRY_WIDTH = 46,
   ACTION_DISCARD_WIDTH = 58,
-  BUBBLE_POOL = 64,
   TRANSCRIPT_SCROLL_STEP = 24,
   -- Floating speech-bubble button + unread badge (P1b scope change).
   ICON_SIZE = 44,
@@ -413,9 +411,12 @@ function Win.DeliveryActions(delivery)
 end
 
 -- The read line belongs on the newest outgoing line the contact has answered:
--- the highest stored index that is a normal outgoing send at or before the
--- conversation's stored lastIncomingAt. Nothing new is persisted — the mark is
--- derived from what P1a already writes on every incoming whisper.
+-- the newest normal outgoing send stored BEFORE the conversation's last
+-- incoming user line. Store order decides, not `sentAt <= lastIncomingAt`: a
+-- reply landing in the same second as your send would otherwise mark a line
+-- that was itself sent after the reply (the store orders same-second lines by
+-- lineID, and ChronologicalInsert keeps messages in that order). Nothing new
+-- is persisted — the mark is derived from lines P1a already stores.
 function Win.ReadMarkerIndex(conversation)
   if type(conversation) ~= "table" or type(conversation.messages) ~= "table" then
     return nil
@@ -425,14 +426,22 @@ function Win.ReadMarkerIndex(conversation)
     return nil
   end
   local messages = conversation.messages
+  local replyIndex = nil
   for index = #messages, 1, -1 do
+    local message = messages[index]
+    if type(message) == "table" and message.direction == "in" and message.kind == "user" then
+      replyIndex = index
+      break
+    end
+  end
+  if replyIndex == nil then
+    return nil
+  end
+  for index = replyIndex - 1, 1, -1 do
     local message = messages[index]
     if type(message) == "table" and message.direction == "out" and message.kind == "user"
       and message.delivery == nil then
-      local sentAt = tonumber(message.sentAt)
-      if sentAt ~= nil and sentAt <= answeredAt then
-        return index
-      end
+      return index
     end
   end
   return nil
@@ -1311,7 +1320,10 @@ function Win.PaintRail(entries)
   local rowWidth = math.max(40, paneWidth - T.space.sm * 2 - T.size.scrollCueGutter)
   local rt = W.rt
   local now = nowOf(rt)
-  local count = math.min(#entries, M.ROW_POOL)
+  -- Rows are pooled on demand and follow the entry count: the rail must show
+  -- every conversation the store holds (up to the maxConversations cap), so
+  -- there is no first-N paint cap — the scroll range below covers them all.
+  local count = #entries
   for index = 1, count do
     local entry = entries[index]
     local row = W.railRows[index]
@@ -1523,9 +1535,19 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
         T.FillBackdrop(bubble, "panelBg", { edge = "cardLine" })
       end
     end
+    -- A pooled row is laid out fresh every paint. The client's GetStringWidth
+    -- lays the string out inside the width the FontString currently carries, so
+    -- a reused row still holding the previous line's SetWidth would measure a
+    -- longer new line against the old narrow bubble (and keep its narrow width).
+    -- Clear the width and turn word wrap off BEFORE measuring — one line, so
+    -- the string width is the natural width — then wrap and measure the height
+    -- at the bubble's own inner width.
+    call(textFs, "SetWidth", 0)
+    call(textFs, "SetWordWrap", false)
     setText(textFs, text)
+    local textWidth = stringWidthOf(textFs, text)
     call(textFs, "SetWordWrap", true)
-    local bubbleWidth, inner = Win.BubbleWidth(stringWidthOf(textFs, text), columnWidth)
+    local bubbleWidth, inner = Win.BubbleWidth(textWidth, columnWidth)
     call(textFs, "SetWidth", inner)
     local textHeight = math.max(1, math.ceil(stringHeightOf(textFs, M.META_HEIGHT)))
     bubbleHeight = textHeight + M.BUBBLE_PAD_V * 2
@@ -1539,7 +1561,6 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
     call(bubble, "Show")
     call(textFs, "ClearAllPoints")
     call(textFs, "SetPoint", "TOPLEFT", bubble, "TOPLEFT", M.BUBBLE_PAD_H, -M.BUBBLE_PAD_V)
-    call(textFs, "SetWidth", inner)
     call(textFs, "Show")
   end
   y = y + bubbleHeight
@@ -1615,6 +1636,10 @@ end
 
 -- Paints the active conversation's bubbles into the pooled rows. Called from
 -- Win.Refresh only (the dirty-flag flush), never straight from a handler.
+-- Rows are pooled on demand and follow the stored thread: EVERY stored line is
+-- painted (the store's own maxMessagesPerConversation trim bounds the count —
+-- 200 by default), the scroll range covers them all, and the newest line is
+-- the one the thread opens on. There is no first-64 paint cap.
 function Win.PaintTranscript()
   local list = W.transcriptList
   if type(list) ~= "table" or type(list.child) ~= "table" then
@@ -1641,9 +1666,6 @@ function Win.PaintTranscript()
   local y = 0
   local painted = 0
   for index, descriptor in ipairs(descriptors) do
-    if index > M.BUBBLE_POOL then
-      break
-    end
     local row = pool[index]
     if type(row) ~= "table" then
       row = buildTranscriptRow(list.child)
@@ -1750,6 +1772,13 @@ function Win.Refresh()
   Win.UpdateIcon()
   if not Win.IsVisible() then
     return true
+  end
+  -- A toast never outlives its conversation becoming open in view, whichever
+  -- path opened it: Win.Select retires it directly, and this covers the icon
+  -- toggle / /wm / auto-open, where the window opens on the active or most
+  -- recent conversation without a Select.
+  if W._toastKey ~= nil and Win.IsConversationOpen(W._toastKey) then
+    Win.HideToast()
   end
   local layout = Win.Relayout()
   local rt = W.rt
