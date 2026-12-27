@@ -4,7 +4,8 @@
 -- Verifies:
 --   1. Bindings.xml & Core.lua: binding globals + /mp why (hover & link) + help text.
 --   2. MightiePack.toc: ProofInspector Core & Panel load after Theme/Touchstone/Models
---      and before Options.lua / Window.lua.
+--      and before Options.lua / Window.lua; Bindings.xml is NOT a TOC entry (it is
+--      auto-loaded by name — a TOC-listed .xml is parsed as UI XML, #438 revert).
 --   3. Options.lua: 6th FEATURES row ("Proof Inspector"), checkbox toggles PI.SetEnabled,
 --      "Open" button calls Panel.Show(LastProof), 6-row height scaling, zero overlap.
 --   4. HearthTab.lua: Why? button on non-gap plannerRows calls PI.InspectLink without
@@ -70,13 +71,12 @@ local modelsIdx = tocIndex["Modules/Models/BestSet.lua"]
 local optionsIdx = tocIndex["Options.lua"]
 local windowIdx = tocIndex["Window.lua"]
 local bindingsIdx = tocIndex["Bindings.xml"]
-local coreIdx = tocIndex["Core.lua"]
 
-check(bindingsIdx ~= nil,
-  "2: MightiePack.toc lists Bindings.xml (the client only loads XML listed in the TOC)")
-if bindingsIdx and coreIdx then
-  check(bindingsIdx < coreIdx, "2: Bindings.xml loads before Core.lua")
-end
+-- Revert of #438 (R-01 was a false positive): Bindings.xml is auto-loaded by
+-- name and must NOT be a TOC entry. A TOC-listed .xml is parsed as UI XML,
+-- and <Binding> is not a UI element — the client errors on every load.
+check(bindingsIdx == nil,
+  "2: MightiePack.toc does NOT list Bindings.xml (auto-loaded by name; a TOC-listed .xml is parsed as UI XML)")
 
 check(piCoreIdx ~= nil, "2: MightiePack.toc lists Modules/ProofInspector/Core.lua")
 check(piPanelIdx ~= nil, "2: MightiePack.toc lists Modules/ProofInspector/Panel.lua")
