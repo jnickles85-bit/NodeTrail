@@ -253,10 +253,18 @@ check(type(w.searchBox) == "table" and w.searchBox:IsShown() == false,
   "the search box hides when Forager is off")
 check(type(w.searchField) == "table" and w.searchField:IsShown() == false,
   "the search field hides when Forager is off")
+check(type(w.searchBox) == "table" and w.searchBox:IsVisible() == false,
+  "nothing of the search bar is visible while Forager is off (parent-aware)")
 pkg.IsModuleEnabled = function() return true end
 TAB.Render()
 check(type(w.searchBox) == "table" and w.searchBox:IsShown() == true,
   "the search box comes back when Forager is on")
+check(type(w.searchField) == "table" and w.searchField:IsShown() == true,
+  "the search field (the box's parent) is shown again after off -> on")
+check(type(w.searchBox) == "table" and w.searchBox:IsVisible() == true,
+  "the search box is really on screen after off -> on (parent-aware)")
+check(type(w.searchHint) == "table" and w.searchHint:IsVisible() == true,
+  "the hint is on screen again after off -> on")
 
 if failed > 0 then
   io.stderr:write(failed .. " failure(s)\n")

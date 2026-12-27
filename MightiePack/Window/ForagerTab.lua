@@ -882,6 +882,10 @@ function TAB.Render()
   if type(w.coverage) == "table" then call(w.coverage, "Show") end
   if type(w.otgCheck) == "table" then call(w.otgCheck, "Show") end
   if type(w.searchBox) == "table" then
+    -- The field is the box's and the hint's parent: the module-off branch
+    -- hides it, so the on-branch has to bring it back (the children alone
+    -- would stay invisible behind it).
+    if type(w.searchField) == "table" then call(w.searchField, "Show") end
     -- The box is the filter's one source of truth: read what is in it.
     if type(w.searchBox.GetText) == "function" then
       local okQ, txt = pcall(w.searchBox.GetText, w.searchBox)
