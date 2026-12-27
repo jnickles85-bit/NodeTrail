@@ -71,6 +71,14 @@ local function bucketFor(state, key)
 end
 Store.Bucket = bucketFor
 
+-- A conversation record the store can read and write: a table carrying a
+-- messages table. A hand-edited or truncated saved record (a bare string, or
+-- a table with no messages table) is not one — it raises inside the retention
+-- sweep and on any append — so every reader checks this first.
+function Store.IsUsableConversation(conversation)
+  return type(conversation) == "table" and type(conversation.messages) == "table"
+end
+
 function Store.Find(state, key)
   if type(state) ~= "table" or key == nil then
     return nil
@@ -324,10 +332,14 @@ function StoreRetention.IsExpired(state, conversation, lastActivityAt, now)
 end
 
 -- A conversation that never held anything takes no place at the limit, so it
--- is never evicted either.
+-- is never evicted either. A malformed record (not a table, or no messages
+-- table) has nothing to read and counts as unused.
 local function isUnused(conversation)
+  if type(conversation) ~= "table" then
+    return true
+  end
   local messages = conversation.messages
-  return (messages == nil or #messages == 0) and (conversation.lastActivityAt or 0) == 0
+  return (type(messages) ~= "table" or #messages == 0) and (tonumber(conversation.lastActivityAt) or 0) == 0
 end
 
 -- Removes the least recently active non-retained conversation while over
@@ -430,6 +442,11 @@ function StoreRetention.AfterAppend(state, key, conversation, message)
 
   local expired = {}
   Store.ForEachConversation(state, function(conversationKey, candidate)
+    -- A malformed record is quarantined at Enable and replaced on append;
+    -- the cross-conversation sweep skips one instead of raising.
+    if not Store.IsUsableConversation(candidate) then
+      return
+    end
     if conversationKey ~= key and StoreRetention.IsExpired(state, candidate, candidate.lastActivityAt, now) then
       expired[#expired + 1] = conversationKey
     else
@@ -453,16 +470,19 @@ function StoreRetention.Apply(state, now, protectedKey)
   local removed = {}
   local expired = {}
   Store.ForEachConversation(state, function(key, conversation)
+    -- A malformed record is quarantined at Enable (Core's SeedAccountStore
+    -- sweep); a sweep over one never raises.
+    if not Store.IsUsableConversation(conversation) then
+      return
+    end
     if StoreRetention.IsExpired(state, conversation, conversation.lastActivityAt, now) then
       expired[#expired + 1] = key
     else
       local messages = conversation.messages
-      if messages then
-        if not conversation.pinned then
-          Retention.TrimMessages(messages, state.config.maxMessagesPerConversation)
-        end
-        expireConversationMessages(state, key, conversation, now, true)
+      if not conversation.pinned then
+        Retention.TrimMessages(messages, state.config.maxMessagesPerConversation)
       end
+      expireConversationMessages(state, key, conversation, now, true)
     end
   end)
   for _, key in ipairs(expired) do
@@ -483,6 +503,11 @@ function StoreRetention.ExpireAll(state, now)
   state.messageRetentionAt = {}
   local expired = {}
   Store.ForEachConversation(state, function(key, conversation)
+    -- Same guard as Apply: a malformed record (not a table, or no messages
+    -- table) is dropped at Enable; the load-time sweep must never raise.
+    if not Store.IsUsableConversation(conversation) then
+      return
+    end
     if StoreRetention.IsExpired(state, conversation, conversation.lastActivityAt, now) then
       expired[#expired + 1] = key
     else
@@ -587,7 +612,19 @@ function Store.EnsureConversation(state, key, metadata)
   local bucket = bucketFor(state, key)
   local conversation = bucket[key]
   if conversation ~= nil then
-    return conversation, false
+    if Store.IsUsableConversation(conversation) then
+      return conversation, false
+    end
+    -- A malformed record (see Store.IsUsableConversation) cannot be written
+    -- to: it is kept aside under the _corrupt convention and the conversation
+    -- starts fresh instead of raising on the append that follows.
+    bucket[key] = nil
+    if type(state.onCorruptRecord) == "function" then
+      state.onCorruptRecord(key, conversation)
+    else
+      state.corruptRecords = type(state.corruptRecords) == "table" and state.corruptRecords or {}
+      state.corruptRecords[key] = conversation
+    end
   end
   conversation = NewRecord.New(key, metadata)
   bucket[key] = conversation
@@ -813,7 +850,7 @@ function Store.MigrateConversation(state, fromKey, toKey)
     metadata[field] = source[field]
   end
   local target = bucketFor(state, toKey)[toKey]
-  if target == nil then
+  if target == nil or not Store.IsUsableConversation(target) then
     target = Store.EnsureConversation(state, toKey, metadata)
   end
 

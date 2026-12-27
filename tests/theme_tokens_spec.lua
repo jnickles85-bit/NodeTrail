@@ -160,6 +160,8 @@ local WINDOW_FILES = {
   "Modules/ProofInspector/Panel.lua",
   -- Whispers' floating window (P1b, Dec 27, 2026): same one-palette rule.
   "Modules/Whispers/Window.lua",
+  -- TownList's floating window (Card 2, Dec 27, 2026): same one-palette rule.
+  "Modules/TownList/TownList_Window.lua",
 }
 
 -- An INTEGER colour triple at a colour call site: `AddLine(text, 1, 1, 1,

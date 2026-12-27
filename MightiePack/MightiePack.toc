@@ -4,7 +4,7 @@
 ## Author: Mightie
 ## Version: @project-version@
 ## X-Curse-Project-ID: 1788533
-## SavedVariables: MightiePackDB, NodeTrailDB, StatForgeDB, ForagerDB, OnTheGrindDB, MightiePackWhisperDB
+## SavedVariables: MightiePackDB, NodeTrailDB, StatForgeDB, ForagerDB, OnTheGrindDB, MightiePackWhisperDB, MightiePack_TownListDB
 ## SavedVariablesPerCharacter: ChestAdvisorDB, MightiePackCharDB, MightiePackWhisperCharDB
 ## Assets: Modules/Touchstone/ChestAdvisor/marker.tga, Modules/Touchstone/ChestAdvisor/card-edge.tga, Modules/Touchstone/ChestAdvisor/pill-cap.tga, Modules/Touchstone/ChestAdvisor/shadow.tga, Modules/Touchstone/ChestAdvisor/compass.tga, Modules/Touchstone/ChestAdvisor/rail-upgrades.tga, Modules/Touchstone/ChestAdvisor/rail-log.tga, Modules/Touchstone/ChestAdvisor/rail-settings.tga, Modules/Touchstone/ChestAdvisor/panel-edge.tga, Modules/Touchstone/ChestAdvisor/panel-fill.tga, Modules/Touchstone/ChestAdvisor/panel-band.tga, Modules/Touchstone/ChestAdvisor/medallion-ring.tga, Modules/Touchstone/ChestAdvisor/medallion-mask.tga, Fonts/EBGaramond-SemiBold.ttf, Fonts/Nunito-Bold.ttf, Fonts/ComicNeue-Bold.ttf, Fonts/Fredoka-SemiBold.ttf, Fonts/Quicksand-Bold.ttf, Fonts/OFL-Nunito.txt, Fonts/OFL-ComicNeue.txt, Fonts/OFL-Fredoka.txt, Fonts/OFL-Quicksand.txt, Media/crest.tga, Media/hearth-scene.tga, Media/wood-tile.tga, Media/leather-tile.tga, Media/filigree-corner.tga, Media/plaque-bg.tga, Media/nav-sep.tga, Media/bar-fill.tga
 ## OptionalDeps: GatherMate2, BugGrabber
@@ -34,6 +34,11 @@ Modules/Whispers/Send.lua
 Modules/Whispers/Filters.lua
 Modules/Whispers/Core.lua
 Modules/Whispers/Window.lua
+Modules/TownList/TownList_Parse.lua
+Modules/TownList/TownList_Engine.lua
+Modules/TownList/TownList_Adapter.lua
+Modules/TownList/TownList_Core.lua
+Modules/TownList/TownList_Window.lua
 Modules/OffSpec/Core.lua
 Modules/QuestRewards/Core.lua
 Modules/GearRadar/Core.lua

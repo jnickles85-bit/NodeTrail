@@ -1,0 +1,516 @@
+-- MightiePack / Modules / TownList / TownList_Adapter.lua
+--
+-- The ONE file in TownList that reads WoW client globals: the bag scan, item
+-- info, the rested / zone / taxi / combat reads the trigger machine steps on,
+-- the InsertLink hook, the slash registration and the event frame. Everything
+-- else in the module — Parse, Engine, the Core's rules, the Window's drawing —
+-- goes through this table (or through pkg.Theme), and the pure files keep
+-- their zero-WoW-globals sandbox pin.
+--
+-- Every read resolves the client global AT CALL TIME (rawget(_G, name)) and
+-- every call is pcall'd: a client (or a spec) that lacks an API answers nil
+-- rather than raising, and a provider installed after load is honoured.
+--
+-- The provider chains follow what Forever 16001 carries, as the pack's own
+-- probes recorded (docs/AUDIT_FINDINGS.md): C_Container.GetContainerItemInfo
+-- returns { iconFileID, stackCount, hyperlink, itemID, ... } and C_Item
+-- provides the item reads where the legacy GetItemInfo global is absent. The
+-- legacy names are kept as fallbacks for any client that carries them.
+--
+-- The six design probes (brief § "Probes before the design freezes") and what
+-- this adapter answers for each:
+--   1. PLAYER_ENTERING_WORLD args      — passed straight through (Core reads
+--                                        arg1/arg2 as initial-login / reload);
+--                                        live-confirm is an open acceptance item.
+--   2. IsResting / PLAYER_UPDATE_RESTING / UnitOnTaxi — read live every step;
+--                                        taxi flyover is accepted as the brief's
+--                                        default (on-taxi suppresses the pop).
+--   3. GetItemCount semantics / C_Container vs legacy / reagent bag — the bag
+--                                        scan reads C_Container first, legacy
+--                                        globals second; bags only (reagent bag
+--                                        deferred: Adapter.INCLUDE_REAGENT_BAG).
+--                                        Charge-bearing stacks: these APIs do
+--                                        not expose charges, so `charges` stays
+--                                        nil (Engine.StackOwned already honours
+--                                        it the day a live read supplies it).
+--   4. BAG_UPDATE_DELAYED vs debounced BAG_UPDATE — both registered; the
+--                                        debounce timer is C_Timer.After.
+--   5. ChatEdit_InsertLink vs ChatFrameUtil.InsertLink — both providers are
+--                                        hooked on demand, restored on blur.
+--   6. GetItemInfo vs C_Item.GetItemInfo + GET_ITEM_INFO_RECEIVED — provider
+--                                        chain here; Core refreshes on the event.
+
+local _, pkg = ...
+pkg = pkg or {}
+local T = pkg.TownList or {}
+pkg.TownList = T
+
+local Adapter = {}
+T.Adapter = Adapter
+
+-- ── Resolving client globals (never cached) ─────────────────────────────────
+
+local function api(name)
+  return rawget(_G, name)
+end
+
+--- pcall a client function looked up by name. Returns its first result (or
+--- nil when the global is missing or the call threw).
+local function callApi(name, ...)
+  local fn = api(name)
+  if type(fn) ~= "function" then return nil end
+  local ok, a = pcall(fn, ...)
+  if not ok then return nil end
+  return a
+end
+
+-- ── The trigger's live facts ────────────────────────────────────────────────
+
+--- IsResting() — a throwing or missing read answers "not resting" (no pop).
+function Adapter.Resting()
+  return callApi("IsResting") == true
+end
+
+--- The MAJOR zone the dismiss latch is keyed to (GetZoneText). Falls back to
+--- the real zone name when the major-zone read is absent or empty.
+function Adapter.Zone()
+  local zone = callApi("GetZoneText")
+  if type(zone) ~= "string" or zone == "" then
+    zone = callApi("GetRealZoneText")
+  end
+  return type(zone) == "string" and zone or ""
+end
+
+--- UnitOnTaxi("player") — a missing read answers "not on a taxi".
+function Adapter.OnTaxi()
+  return callApi("UnitOnTaxi", "player") == true
+end
+
+--- The pack's one combat read (pkg.InCombat, fail-closed), with the raw client
+--- calls as the fallback so the adapter still answers when Core.lua is not the
+--- one that loaded it. A read that THROWS answers "in combat" (fail-closed).
+function Adapter.InCombat()
+  if type(pkg.InCombat) == "function" then
+    local ok, v = pcall(pkg.InCombat)
+    if ok then return v == true end
+    return true
+  end
+  local lock = api("InCombatLockdown")
+  if type(lock) == "function" then
+    local ok, v = pcall(lock)
+    if not ok or v then return true end
+  end
+  local uac = api("UnitAffectingCombat")
+  if type(uac) == "function" then
+    local ok, v = pcall(uac, "player")
+    if not ok or v then return true end
+  end
+  return false
+end
+
+--- The wall clock the engine stamps rows with (time() on the client; os.time in
+--- a headless spec).
+function Adapter.Now()
+  local t = callApi("time")
+  if type(t) == "number" then return t end
+  return os.time()
+end
+
+--- "Name-Realm" — the chars[] partition key (Engine.CharKey folds the parts).
+function Adapter.CharKey()
+  local name = callApi("UnitName", "player")
+  if type(name) ~= "string" or name == "" then
+    name = callApi("GetUnitName", "player")
+  end
+  local realm = callApi("GetRealmName")
+  return T.Engine.CharKey(name, realm)
+end
+
+-- ── Bags (bags only; charges excluded by the engine's rules) ────────────────
+
+--- Scan the reagent bag too? Off for v1: the settled brief counts bags only,
+--- and the reagent-bag probe (brief probe 3) is a live read Jeremy has to take.
+Adapter.INCLUDE_REAGENT_BAG = false
+
+--- How many bag slots to walk: NUM_BAG_SLOTS on the client (4 in the classic
+--- clients), 4 when the global is missing (so a headless spec still scans the
+--- four it faked).
+function Adapter.BagCount()
+  local n = tonumber(api("NUM_BAG_SLOTS"))
+  if not n or n < 0 then return 4 end
+  return n
+end
+
+local function linkItemID(link)
+  if type(link) ~= "string" then return nil end
+  local id = tonumber(link:match("|Hitem:(%d+)"))
+  if id then return id end
+  return tonumber(link:match("item:(%d+)"))
+end
+
+local function linkName(link)
+  if type(link) ~= "string" then return nil end
+  return link:match("|h%[([^%]]*)%]|h") or link:match("%[([^%]]+)%]")
+end
+
+--- One bag slot, normalised to { itemID, count } (or nil). Modern provider
+--- (C_Container.GetContainerItemInfo) answers a table; the legacy global
+--- answers (texture, count, locked, quality, readable, lootable, itemLink, ...).
+--- The item id comes from the modern field, then GetContainerItemID, then the
+--- link. Charges are not exposed by these APIs — see the header.
+local function slotStack(modernInfo, legacyResults)
+  local itemID, count, link
+  if type(modernInfo) == "table" then
+    itemID = tonumber(modernInfo.itemID)
+    count = tonumber(modernInfo.stackCount)
+    if not count then count = tonumber(modernInfo.count) end
+    link = modernInfo.hyperlink
+  elseif type(legacyResults) == "table" then
+    -- results[1] is pcall's ok; [2] texture, [3] count, [8] itemLink
+    count = tonumber(legacyResults[3])
+    link = legacyResults[8]
+    itemID = tonumber(legacyResults[12])
+  end
+  if not itemID then itemID = linkItemID(link) end
+  if not itemID then return nil end
+  if not count or count < 0 then count = 1 end
+  return { itemID = itemID, count = count, link = type(link) == "string" and link or nil }
+end
+
+local function bagSlots(bag)
+  local cc = api("C_Container")
+  local modern = type(cc) == "table" and type(cc.GetContainerNumSlots) == "function"
+    and cc.GetContainerNumSlots or nil
+  local legacy = api("GetContainerNumSlots")
+  local fn = modern or (type(legacy) == "function" and legacy or nil)
+  if type(fn) ~= "function" then return 0 end
+  local ok, slots = pcall(fn, bag)
+  if not ok or type(slots) ~= "number" then return 0 end
+  return slots
+end
+
+local function bagSlotInfo(bag, slot)
+  local cc = api("C_Container")
+  local modern = type(cc) == "table" and type(cc.GetContainerItemInfo) == "function"
+    and cc.GetContainerItemInfo or nil
+  local legacy = api("GetContainerItemInfo")
+  local results
+  if modern then
+    local ok, info = pcall(modern, bag, slot)
+    if ok and type(info) == "table" then
+      return slotStack(info, nil)
+    end
+  end
+  if type(legacy) == "function" then
+    results = { pcall(legacy, bag, slot) }
+    if results[1] ~= true then return nil end
+    local stack = slotStack(nil, results)
+    if stack and stack.itemID then return stack end
+  end
+  -- item id via the legacy one-value read, then the link
+  local id = tonumber(callApi("GetContainerItemID", bag, slot))
+  local link = callApi("GetContainerItemLink", bag, slot)
+  if not link and results then link = results[8] end
+  if not id then id = linkItemID(link) end
+  if not id then return nil end
+  local count = results and tonumber(results[3]) or nil
+  if not count or count < 0 then count = 1 end
+  return { itemID = id, count = count, link = type(link) == "string" and link or nil }
+end
+
+--- Every bag stack the engine's BuildCounts folds:
+---   { { itemID = <n>, count = <n> }, ... } — bags only (0 .. NUM_BAG_SLOTS).
+function Adapter.ScanBags()
+  local stacks = {}
+  local lastBag = Adapter.BagCount()
+  if Adapter.INCLUDE_REAGENT_BAG then
+    lastBag = lastBag + 1
+  end
+  for bag = 0, lastBag do
+    local slots = bagSlots(bag)
+    for slot = 1, slots do
+      local stack = bagSlotInfo(bag, slot)
+      if stack then
+        stacks[#stacks + 1] = { itemID = stack.itemID, count = stack.count }
+      end
+    end
+  end
+  return stacks
+end
+
+--- The owned-count map (Engine.BuildCounts).
+function Adapter.Counts()
+  return T.Engine.BuildCounts(Adapter.ScanBags())
+end
+
+-- ── Item reads (C_Item first, legacy globals second) ───────────────────────
+
+local function itemInfoFn()
+  local ci = api("C_Item")
+  if type(ci) == "table" and type(ci.GetItemInfo) == "function" then return ci.GetItemInfo end
+  local legacy = api("GetItemInfo")
+  if type(legacy) == "function" then return legacy end
+  return nil
+end
+
+--- name, link for an item id (nil when the client has not answered yet —
+--- GET_ITEM_INFO_RECEIVED is the event that re-asks).
+function Adapter.ItemInfo(itemID)
+  itemID = tonumber(itemID)
+  local fn = itemInfoFn()
+  if not itemID or type(fn) ~= "function" then return nil end
+  local ok, name, link = pcall(fn, itemID)
+  if not ok then return nil end
+  if type(name) ~= "string" or name == "" then return nil end
+  return name, (type(link) == "string" and link ~= "" and link) or nil
+end
+
+--- The icon path for an item id: C_Item.GetItemIconByID → GetItemIcon →
+--- GetItemInfoInstant's 5th return → GetItemInfo's 10th. Nil when unknown.
+function Adapter.ItemIcon(itemID)
+  itemID = tonumber(itemID)
+  if not itemID then return nil end
+  local ci = api("C_Item")
+  if type(ci) == "table" and type(ci.GetItemIconByID) == "function" then
+    local ok, icon = pcall(ci.GetItemIconByID, itemID)
+    if ok and icon ~= nil and icon ~= "" then return icon end
+  end
+  local getIcon = api("GetItemIcon")
+  if type(getIcon) == "function" then
+    local ok, icon = pcall(getIcon, itemID)
+    if ok and icon ~= nil and icon ~= "" then return icon end
+  end
+  local instant = api("GetItemInfoInstant")
+  if type(instant) == "function" then
+    local r = { pcall(instant, itemID) }
+    if r[1] == true and r[6] ~= nil and r[6] ~= "" then return r[6] end
+  end
+  local fn = itemInfoFn()
+  if type(fn) == "function" then
+    local r = { pcall(fn, itemID) }
+    if r[1] == true and r[12] ~= nil and r[12] ~= "" then return r[12] end
+  end
+  return nil
+end
+
+--- The folded-name -> itemID map the engine's ResolveNames promotes typed
+--- names from: every item the bags hold whose name the client can answer.
+function Adapter.NameMatches(counts)
+  local out = {}
+  local Engine = T.Engine
+  for itemID in pairs(counts or {}) do
+    local name = Adapter.ItemInfo(itemID)
+    local key = name and Engine.NameKey(name)
+    if key and not out[key] then out[key] = itemID end
+  end
+  return out
+end
+
+-- ── The cursor (drag-and-drop adds) ────────────────────────────────────────
+
+--- A synthetic link for an item id, when the cursor read answers an id but
+--- no link (the Parse.ExtractLink shape: |Hitem:<id>...|h[Name]|h).
+function Adapter.MakeLink(itemID, name)
+  itemID = tonumber(itemID)
+  if not itemID then return nil end
+  return ("|cffffffff|Hitem:%d::::::::1|h[%s]|h|r"):format(itemID, name or ("item " .. itemID))
+end
+
+--- itemID, link, name for the item riding the cursor (nil when the cursor
+--- holds no item). GetCursorInfo first; GetCursorItem second.
+function Adapter.CursorItem()
+  local itemID, link, name
+  local gci = api("GetCursorInfo")
+  if type(gci) == "function" then
+    local r = { pcall(gci) }
+    if r[1] == true and r[2] == "item" then
+      itemID = tonumber(r[3])
+      link = type(r[4]) == "string" and r[4] or nil
+    end
+  end
+  if not itemID and not link then
+    local gcu = api("GetCursorItem")
+    if type(gcu) == "function" then
+      local r = { pcall(gcu) }
+      if r[1] == true then
+        itemID = tonumber(r[2])
+        if type(r[3]) == "string" then link = r[3] end
+      end
+    end
+  end
+  if not itemID and not link then return nil end
+  if not itemID then itemID = linkItemID(link) end
+  if itemID then
+    name = Adapter.ItemInfo(itemID)
+    if not name and type(link) == "string" then name = linkName(link) end
+    if not link then link = Adapter.MakeLink(itemID, name) end
+  end
+  return itemID, link, name
+end
+
+--- Drop whatever the cursor holds (after a drag-and-drop add was accepted).
+function Adapter.ClearCursor()
+  local fn = api("ClearCursor")
+  if type(fn) == "function" then pcall(fn) end
+end
+
+-- ── The InsertLink hook (only while the quick-add box is focused) ──────────
+
+--- Installs the shift-click item hook: a link insert is routed to `onLink`
+--- (the focused quick-add box) instead of the chat edit frame. Both client
+--- providers are hooked when present — the global ChatEdit_InsertLink and
+--- ChatFrameUtil.InsertLink — and UnhookInsertLink restores exactly what was
+--- there. Calling Hook twice only retargets the callback (never double-wraps).
+function Adapter.HookInsertLink(onLink)
+  if type(onLink) ~= "function" then return false end
+  local state = Adapter._insertHook
+  if type(state) == "table" then
+    state.onLink = onLink
+    return true
+  end
+  state = { onLink = onLink }
+  local hooked = false
+
+  local origGlobal = rawget(_G, "ChatEdit_InsertLink")
+  if origGlobal == nil or type(origGlobal) == "function" then
+    state.savedGlobal = origGlobal
+    state.globalInstalled = true
+    _G.ChatEdit_InsertLink = function(link, ...)
+      local cur = Adapter._insertHook
+      if cur and type(cur.onLink) == "function" then
+        local handled = cur.onLink(link)
+        if handled ~= false then return true end
+      end
+      if type(origGlobal) == "function" then
+        return origGlobal(link, ...)
+      end
+      return false
+    end
+    hooked = true
+  end
+
+  local cfu = rawget(_G, "ChatFrameUtil")
+  if type(cfu) == "table" and type(cfu.InsertLink) == "function" then
+    state.savedCfu = cfu.InsertLink
+    state.cfuTable = cfu
+    local origCfu = cfu.InsertLink
+    cfu.InsertLink = function(...)
+      local cur = Adapter._insertHook
+      if cur and type(cur.onLink) == "function" then
+        local handled = cur.onLink(...)
+        if handled ~= false then return true end
+      end
+      return origCfu(...)
+    end
+    hooked = true
+  end
+
+  if not hooked then return false end
+  Adapter._insertHook = state
+  return true
+end
+
+--- Restores the InsertLink providers saved by HookInsertLink.
+function Adapter.UnhookInsertLink()
+  local state = Adapter._insertHook
+  if type(state) ~= "table" then return false end
+  Adapter._insertHook = nil
+  if state.cfuTable then
+    state.cfuTable.InsertLink = state.savedCfu
+  end
+  if state.globalInstalled then
+    -- Restore exactly what was there before HookInsertLink ran: the original
+    -- function, or nil when the client carried none.
+    _G.ChatEdit_InsertLink = state.savedGlobal
+  end
+  return true
+end
+
+--- Is the shift-click hook installed right now?
+function Adapter.InsertHookActive()
+  return type(Adapter._insertHook) == "table"
+end
+
+-- ── Slash registration (/shop) ─────────────────────────────────────────────
+
+--- The one global write for the alias: SLASH_TOWNLIST1 = "/shop" (listed in
+--- pkg.SlashAliases in Core.lua, checked by tests/slash_retirement_spec.lua).
+function Adapter.RegisterSlash(handler)
+  if type(handler) ~= "function" then return false end
+  SLASH_TOWNLIST1 = "/shop"
+  local list = rawget(_G, "SlashCmdList")
+  if type(list) ~= "table" then return false end
+  list.TOWNLIST = function(msg)
+    handler(msg)
+  end
+  return true
+end
+
+-- ── Event frame + timers ───────────────────────────────────────────────────
+
+--- A guarded event frame: registers `events`, routes OnEvent(event, ...) to
+--- `onEvent`. Returns the frame (or nil on a client that refused one).
+function Adapter.CreateEventFrame(events, onEvent)
+  local cf = api("CreateFrame")
+  if type(cf) ~= "function" or type(onEvent) ~= "function" then return nil end
+  local ok, f = pcall(cf, "Frame")
+  if not ok or type(f) ~= "table" then return nil end
+  if type(f.RegisterEvent) == "function" then
+    for _, ev in ipairs(events or {}) do
+      pcall(f.RegisterEvent, f, ev)
+    end
+  end
+  if type(f.SetScript) == "function" then
+    pcall(f.SetScript, f, "OnEvent", function(_, event, ...)
+      onEvent(event, ...)
+    end)
+  end
+  return f
+end
+
+--- C_Timer.After when the client has it. Returns true when the timer was
+--- scheduled; false when the client carries no timer (the caller falls back).
+function Adapter.After(seconds, fn)
+  local timer = api("C_Timer")
+  if type(timer) == "table" and type(timer.After) == "function"
+    and type(fn) == "function" then
+    local ok = pcall(timer.After, seconds, fn)
+    if ok then return true end
+  end
+  return false
+end
+
+-- ── The probe surface (/mp status line) ────────────────────────────────────
+
+--- What the live client answered for each provider this adapter uses.
+function Adapter.Probe()
+  local cc = api("C_Container")
+  local modernContainers = type(cc) == "table"
+    and type(cc.GetContainerItemInfo) == "function"
+  local legacyContainers = type(api("GetContainerItemInfo")) == "function"
+  local ci = api("C_Item")
+  local modernItems = type(ci) == "table" and type(ci.GetItemInfo) == "function"
+  local legacyItems = type(api("GetItemInfo")) == "function"
+  local cfu = api("ChatFrameUtil")
+  local insertVia = "none"
+  if type(api("ChatEdit_InsertLink")) == "function" then
+    insertVia = "ChatEdit_InsertLink"
+  elseif type(cfu) == "table" and type(cfu.InsertLink) == "function" then
+    insertVia = "ChatFrameUtil.InsertLink"
+  end
+  return {
+    resting = Adapter.Resting(),
+    zone = Adapter.Zone(),
+    onTaxi = Adapter.OnTaxi(),
+    inCombat = Adapter.InCombat(),
+    containers = modernContainers and "C_Container"
+      or (legacyContainers and "legacy" or "none"),
+    items = modernItems and "C_Item.GetItemInfo"
+      or (legacyItems and "GetItemInfo" or "none"),
+    insertLink = insertVia,
+    bagSlots = Adapter.BagCount(),
+    timer = type(api("C_Timer")) == "table",
+  }
+end
+
+return Adapter
