@@ -1746,6 +1746,39 @@ local function parseLine_(line)
 	-- structural when the card rule says Set: must suppress (AC-E8, the gate
 	-- run-63).
 	local plain = deColour_(low)
+	-- ── NAMED-NOT-PRICED: CREATURE-CONDITIONAL DAMAGE SENTENCES (2026-12-26) ──
+	-- The Forever pool prints three "Equip:" sentence families that carry a
+	-- real number but are conditional on the TARGET's creature type. The
+	-- pack has no target-type context — a pair verdict cannot know what the
+	-- player is about to hit — so none of these can be honestly priced:
+	--   "Equip: Increases damage done to Humanoids by magical spells and
+	--    effects by up to 10."            (Courier's Clasp, owner report
+	--                                       Dec 26, 2026 — "cannot classify")
+	--   "Equip: Increases your damage against Undead by 1%."
+	--                                       (Tenets of the Silver Hand)
+	--   "Equip: +33 Attack Power against Beasts."  (Beastslayer's Trident)
+	-- The pool names several types (Humanoids, Undead, Beasts, Elementals,
+	-- Demons) and a two-type list reads "<Type> and <Type>" (Mark of the
+	-- Champion, caster: "to Undead and Demons ... by up to 85"), so the
+	-- type span is letters and spaces. The Classic "when fighting <type>"
+	-- and the beta "Attack power against <type> increased by N" wordings do
+	-- NOT occur on this client and are deliberately not matched.
+	-- They are CLASSIFIED, NAMED, NOT PRICED — the doctrine seat the
+	-- status-resist and stealth-detection sentences sit in — and set aside
+	-- into the ignored channel (disclosed on the partial-read note, never a
+	-- suppression). The AP-against clause is placed HERE, ahead of the
+	-- "Equip: +N Word" proc clause below, which otherwise files the line as
+	-- the bare "Equip:Attack" proc token and the pair still refused.
+	-- Shape is the whole sentence; a near miss (a percent on the spell
+	-- sentence, a trailing clause, an unobserved wording) still falls
+	-- through to the unplaceable tail and fails closed, unchanged.
+	local namedCond = plain:match(
+		"^equip:%s*increases damage done to [%a][%a%s]* by magical spells and effects by up to %d+%.?$")
+		or plain:match(
+		"^equip:%s*increases your damage against [%a][%a%s]* by %d+%.?%d*%%%.?$")
+		or plain:match(
+		"^equip:%s*%+%s*%d+%s+attack power against [%a][%a%s]*%.?$")
+	if namedCond then return nil, "Unknown", "named" end
 	-- "+12 Agility" -> num + word. The prefix class is only signs and
 	-- whitespace (never digits) so the captured number is the whole value.
 	-- A chest's bare armor line ("12 Armor") lands here too and reads as
