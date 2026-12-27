@@ -590,5 +590,107 @@ do
   check(findSwap(resWar1H, 16) == nil, "8b Prot War 1H+Sh: ignores bagged 2H")
 end
 
+-- ── 9. Regression: wornWeapon local scope (no global leak, reaches prepareScorer) ──
+do
+  local seenTankMode, seenThreatMode = nil, nil
+  local origTankPrep = Tank.prepareScorer
+  local origThreatPrep = Threat.prepareScorer
+  Tank.prepareScorer = function(spec, totals, mode)
+    seenTankMode = mode
+    return origTankPrep(spec, totals, mode)
+  end
+  Threat.prepareScorer = function(spec, totals, mode)
+    seenThreatMode = mode
+    return origThreatPrep(spec, totals, mode)
+  end
+
+  local worn2H = make2H({ equipSlot = 16, id = 3801, name = "Heavy Greathammer", dps = 75, speed = 3.6, extras = { "+25 Strength", "+25 Stamina" } })
+  local cand1H = make1H({ bag = 0, slot = 1, id = 3802, name = "Fast Tank Sword", dps = 45, speed = 1.8, extras = { "+10 Strength", "+10 Stamina" } })
+  local candSh = makeItem({ bag = 0, slot = 2, equipLoc = "INVTYPE_SHIELD", id = 3803, name = "Iron Wall", stats = { Armor = 1800, Stamina = 15, Defense = 10, Block = 45 } })
+
+  -- Prot Paladin: totals.tank.weaponSpeed is nil and totals.threat is omitted
+  local palTotNoSpeed = protPalTotals2H(60, 3.6)
+  palTotNoSpeed.tank.weaponSpeed = nil
+  palTotNoSpeed.threat = nil
+
+  rawset(_G, "wornWeapon", nil)
+  local okPal, resPal = pcall(BS.FindBestSet, {
+    spec = protPalSpec(60, "balanced", "dungeon"),
+    totals = palTotNoSpeed,
+    wornBySlot = { [16] = worn2H },
+    bagItems = { cand1H, candSh },
+  })
+  local globalAfterPal = rawget(_G, "wornWeapon")
+
+  -- Prot Warrior: totals.tank.weaponSpeed is nil and totals.threat carries wrong DPS/speed
+  local seenWarTankMode, seenWarThreatMode = nil, nil
+  Tank.prepareScorer = function(spec, totals, mode)
+    seenWarTankMode = mode
+    return origTankPrep(spec, totals, mode)
+  end
+  Threat.prepareScorer = function(spec, totals, mode)
+    seenWarThreatMode = mode
+    return origThreatPrep(spec, totals, mode)
+  end
+
+  local warTotWrongWep = protWarTotals2H(60, 3.6, 10, {})
+  warTotWrongWep.tank.weaponSpeed = nil
+  warTotWrongWep.threat.weaponDps = 10
+  warTotWrongWep.threat.weaponSpeed = 1.5
+
+  local okWar, resWar = pcall(BS.FindBestSet, {
+    spec = protWarSpec(60, "balanced", "dungeon"),
+    totals = warTotWrongWep,
+    wornBySlot = { [16] = worn2H },
+    bagItems = { cand1H, candSh },
+  })
+  local globalAfterWar = rawget(_G, "wornWeapon")
+
+  Tank.prepareScorer = origTankPrep
+  Threat.prepareScorer = origThreatPrep
+
+  check(okPal and type(resPal) == "table", "9a Prot Pal no weaponSpeed: FindBestSet succeeds")
+  eq(globalAfterPal, nil, "9a Prot Pal: _G.wornWeapon is nil after FindBestSet")
+  check(type(seenTankMode) == "table" and type(seenTankMode.wornWeapon) == "table",
+    "9a Prot Pal: Tank.prepareScorer received non-nil wornWeapon")
+  if type(seenTankMode) == "table" and type(seenTankMode.wornWeapon) == "table" then
+    eq(seenTankMode.wornWeapon.dps, 75, "9a Prot Pal: Tank wornWeapon.dps == 75")
+    eq(seenTankMode.wornWeapon.speed, 3.6, "9a Prot Pal: Tank wornWeapon.speed == 3.6")
+    eq(seenTankMode.wornWeapon.is2H, true, "9a Prot Pal: Tank wornWeapon.is2H == true")
+  end
+  check(type(seenThreatMode) == "table" and type(seenThreatMode.wornWeapon) == "table",
+    "9a Prot Pal: Threat.prepareScorer received non-nil wornWeapon")
+  if type(seenThreatMode) == "table" and type(seenThreatMode.wornWeapon) == "table" then
+    eq(seenThreatMode.wornWeapon.dps, 75, "9a Prot Pal: Threat wornWeapon.dps == 75")
+    eq(seenThreatMode.wornWeapon.speed, 3.6, "9a Prot Pal: Threat wornWeapon.speed == 3.6")
+  end
+
+  check(okWar and type(resWar) == "table", "9b Prot War mismatched threat weapon: FindBestSet succeeds")
+  eq(globalAfterWar, nil, "9b Prot War: _G.wornWeapon is nil after FindBestSet")
+  check(type(seenWarTankMode) == "table" and type(seenWarTankMode.wornWeapon) == "table"
+    and seenWarTankMode.wornWeapon.dps == 75 and seenWarTankMode.wornWeapon.speed == 3.6,
+    "9b Prot War: Tank.prepareScorer received worn 2H dps=75, speed=3.6")
+  check(type(seenWarThreatMode) == "table" and type(seenWarThreatMode.wornWeapon) == "table"
+    and seenWarThreatMode.wornWeapon.dps == 75 and seenWarThreatMode.wornWeapon.speed == 3.6,
+    "9b Prot War: Threat.prepareScorer received worn 2H dps=75, speed=3.6")
+  if type(resWar) == "table" and type(resWar.eval) == "table" and type(resWar.eval.threat) == "table" then
+    local expectedSc = assert(Threat.prepareScorer(protWarSpec(60, "balanced", "dungeon"), warTotWrongWep, {
+      modeledWeapon = true, wornWeapon = { dps = 75, speed = 3.6, is2H = true }, baseOhIsShield = false,
+    }))
+    local wrongSc = assert(Threat.prepareScorer(protWarSpec(60, "balanced", "dungeon"), warTotWrongWep, {
+      modeledWeapon = true, baseOhIsShield = false,
+    }))
+    local net = { Strength = -15, Stamina = 5, Defense = 10, Block = 45, WeaponDps = -30, WeaponSpeed = -1.8, _weaponCfg = { ohIsShield = true } }
+    local expEv = expectedSc.evaluateDelta(net)
+    local wrongEv = wrongSc.evaluateDelta(net)
+    check(math.abs(resWar.eval.threat.margin - expEv.margin) < 1e-9,
+      "9b Prot War: threat margin matches worn 2H tooltip (dps=75, speed=3.6)")
+    check(wrongEv == nil or math.abs(resWar.eval.threat.margin - wrongEv.margin) > 0.01,
+      "9b Prot War: threat margin differs from stale totals (dps=10, speed=1.5)")
+  else
+    check(false, "9b Prot War: resWar.eval.threat populated for margin check")
+  end
+end
+
 print(string.format("best_set_tank_2h_swap_spec: %d/%d checks passed (%d failures)", checks - failed, checks, failed))
 if failed > 0 then os.exit(1) end

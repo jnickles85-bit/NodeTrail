@@ -2098,6 +2098,7 @@ function BS.FindBestSet(input)
   local preParsedBundle16 = nil
   local preParsedBundle17 = nil
   local baseWeaponCfg = nil
+  local wornWeapon = nil
 
   local classifier = makeWordClassifier(authority, spec, totals, nil, M)
 
@@ -2290,7 +2291,6 @@ function BS.FindBestSet(input)
   end
 
   local preParsedModeled = nil
-  local wornWeapon = nil
   local modeledSlot = modeledSlot16 and 16 or (modeledSlot18 and 18 or nil)
   if modeledSlot ~= nil then
     if modeledSlot == 16 and preParsedBundle16 ~= nil then
