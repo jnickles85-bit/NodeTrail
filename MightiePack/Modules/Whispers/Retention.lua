@@ -44,7 +44,7 @@ end
 
 -- Single O(n) compaction keeping the newest maxMessages lines.
 function Retention.TrimMessages(messages, maxMessages)
-  if type(maxMessages) ~= "number" or maxMessages < 1 then
+  if type(messages) ~= "table" or type(maxMessages) ~= "number" or maxMessages < 1 then
     return messages
   end
   local total = #messages
@@ -66,7 +66,7 @@ end
 -- Drops lines whose sentAt is older than maxAgeSeconds (nothing when maxAge
 -- is not a number).
 function Retention.ExpireMessages(messages, maxAgeSeconds, now)
-  if type(maxAgeSeconds) ~= "number" then
+  if type(messages) ~= "table" or type(maxAgeSeconds) ~= "number" then
     return messages
   end
   now = resolveNow(now)
