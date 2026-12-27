@@ -353,6 +353,38 @@ Store.AppendIncoming(migState, qkey, msg({ id = "q1", lineID = 5, sentAt = NOW -
 Store.MigrateConversation(migState, qkey, rkey)
 check(#Store.Find(migState, rkey).messages == 2, "a duplicate id is not inserted twice during migration")
 
+-- ── S9: F2 — a malformed saved record never raises ──────────────────────────
+-- (Ruth's #439 audit F2.) A record that is not a table, or a table with no
+-- messages table, must not raise in the retention sweeps or on an append.
+local badState = newStore()
+badState.conversations["wow::WOW::nomsg"] = { displayName = "NoMsg" }
+badState.conversations["wow::WOW::string"] = "garbage"
+badState.conversations["wow::WOW::badmsg"] = { displayName = "BadMsg", messages = "oops", lastActivityAt = NOW - 10 }
+local okExpire, errExpire = pcall(Store.ExpireAll, badState, NOW)
+check(okExpire, "F2: ExpireAll does not raise over a malformed record: " .. tostring(errExpire))
+local okApply, errApply = pcall(Store.ApplyRetention, badState, NOW)
+check(okApply, "F2: the retention Apply pass does not raise over a malformed record: " .. tostring(errApply))
+local okTrim, errTrim = pcall(Retention.TrimMessages, nil, 200)
+check(okTrim, "F2: Retention.TrimMessages tolerates a missing messages table: " .. tostring(errTrim))
+
+-- An append into a malformed record replaces it with a fresh record (the bad
+-- one is kept aside) instead of raising on table.insert.
+local okAppend, errAppend = pcall(Store.AppendIncoming, badState, "wow::WOW::nomsg",
+  msg({ id = "f1", lineID = 201, sentAt = NOW, text = "after the bad record" }), false)
+check(okAppend, "F2: an append into a record with no messages table does not raise: " .. tostring(errAppend))
+local recovered = Store.Find(badState, "wow::WOW::nomsg")
+check(recovered ~= nil and type(recovered.messages) == "table" and #recovered.messages == 1
+  and recovered.messages[1].text == "after the bad record",
+  "F2: the line lands in a fresh record for that conversation")
+check(type(badState.corruptRecords) == "table" and type(badState.corruptRecords["wow::WOW::nomsg"]) == "table",
+  "F2: the malformed record was kept aside under state.corruptRecords")
+local okAppendStr, errAppendStr = pcall(Store.AppendIncoming, badState, "wow::WOW::string",
+  msg({ id = "f2", lineID = 202, sentAt = NOW, text = "after the bad string" }), false)
+check(okAppendStr, "F2: an append into a non-table record does not raise: " .. tostring(errAppendStr))
+local recoveredStr = Store.Find(badState, "wow::WOW::string")
+check(recoveredStr ~= nil and type(recoveredStr.messages) == "table" and #recoveredStr.messages == 1,
+  "F2: the non-table record was replaced by a fresh record")
+
 if failed == 0 then
   print(("whispers_store_spec: ok (%d checks)"):format(checks))
 else

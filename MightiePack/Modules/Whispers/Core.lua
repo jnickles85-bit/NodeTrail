@@ -228,6 +228,40 @@ function W.GuardStores()
   return MightiePackWhisperDB, MightiePackWhisperCharDB
 end
 
+-- A saved conversation record must be a usable record (a table carrying a
+-- messages table — Store.IsUsableConversation). A hand-edited or truncated
+-- record (a bare string, or a table with no messages table) raises inside the
+-- Enable-time ExpireAll and on any append, so each is kept under
+-- MightiePackWhisperDB._corrupt.conversationRecords and dropped from the
+-- history, reported once.
+function W.QuarantineMalformedConversations(account)
+  local bad, count = nil, 0
+  for key, conversation in pairs(account.conversations) do
+    if not Store.IsUsableConversation(conversation) then
+      bad = bad or {}
+      bad[key] = conversation
+      account.conversations[key] = nil
+      count = count + 1
+    end
+  end
+  if bad == nil then
+    return 0
+  end
+  if type(account._corrupt) ~= "table" then
+    account._corrupt = {}
+  end
+  if type(account._corrupt.conversationRecords) ~= "table" then
+    account._corrupt.conversationRecords = {}
+  end
+  for key, conversation in pairs(bad) do
+    account._corrupt.conversationRecords[key] = conversation
+  end
+  pkg.Print("MightiePackWhisperDB.conversations held " .. count
+    .. " malformed record(s); each was kept under "
+    .. "MightiePackWhisperDB._corrupt.conversationRecords and dropped.")
+  return count
+end
+
 -- Seeds the account store's shape without replacing a saved value.
 function W.SeedAccountStore(account)
   if account.schemaVersion == nil then
@@ -250,6 +284,7 @@ function W.SeedAccountStore(account)
   if type(account.settings) ~= "table" then
     account.settings = {}
   end
+  W.QuarantineMalformedConversations(account)
   return account
 end
 
@@ -570,6 +605,18 @@ function W.BuildRuntime(opts)
   local store = Store.New(config, rt.now)
   store.conversations = account.conversations
   store.transient = {}
+  -- A malformed record met at run time (a saved record can only be corrupted
+  -- by hand) is kept under the same _corrupt.conversationRecords map the
+  -- Enable sweep uses, never discarded.
+  store.onCorruptRecord = function(key, record)
+    if type(account._corrupt) ~= "table" then
+      account._corrupt = {}
+    end
+    if type(account._corrupt.conversationRecords) ~= "table" then
+      account._corrupt.conversationRecords = {}
+    end
+    account._corrupt.conversationRecords[key] = record
+  end
   rt.store = store
 
   rt.onConversationRemoved = function(key, conversation, reason)
