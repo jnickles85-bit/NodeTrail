@@ -31,9 +31,8 @@ end
 local tocLines = readToc()
 check(#tocLines > 0, "TOC has lines")
 check(tocLines[1] == "ErrorHandler.lua", "TOC first is ErrorHandler.lua, got " .. tostring(tocLines[1]))
-check(tocLines[2] == "Bindings.xml", "TOC second is Bindings.xml, got " .. tostring(tocLines[2]))
-check(tocLines[3] == "Core.lua", "TOC third is Core.lua, got " .. tostring(tocLines[3]))
-check(tocLines[4] == "Modules.lua", "TOC fourth is Modules.lua, got " .. tostring(tocLines[4]))
+check(tocLines[2] == "Core.lua", "TOC second is Core.lua, got " .. tostring(tocLines[2]))
+check(tocLines[3] == "Modules.lua", "TOC third is Modules.lua, got " .. tostring(tocLines[3]))
 check(tocLines[#tocLines] == "Modules/AuctionUpgrades/Panel.lua",
   "TOC last is Modules/AuctionUpgrades/Panel.lua, got " .. tostring(tocLines[#tocLines]))
 -- Card t_a5de2f16: the ONE window's shell loads before its tab files, and both

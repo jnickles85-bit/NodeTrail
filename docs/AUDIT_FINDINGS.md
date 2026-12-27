@@ -1470,3 +1470,28 @@ Why **#2** first: Every competitor in WoW (Pawn, SimulationCraft, BiS lists) is 
 
 - **Live 16001 client probes:** Whether Forever 16001 populates a non-standard `info.itemName` field on `C_Container.GetContainerItemInfo` (**N-01**); live visual overlap/clipping on crest/plaque (**Hark-A-13**), Forager double corners (**Qwen-V14**), and `focusSeek` width (**Qwen-V15**); `GetQuestLogChoiceInfo`/`GetQuestLogRewardInfo` 2nd arg (**R-32**); pooled Professions reagent slot button taint (**R-33**); and live `debugprofilestop()` cost of `ChestAdvisor.scan()` (**R-31**).
 - **Local Python-dependent specs:** `sync_touchstone_patch_spec.lua`, `touchstone_gen_postcap_parse_spec.lua`, and `touchstone_pin_checks_spec.lua` could not run under `python3` in this shell (`exit 9009`), though the underlying `COPY 4 / PATCH 12` SHA-256 + reverse-patch check was independently verified via Node.js with 0 errors.
+
+---
+
+## 2026-12-27 — Chloe (deepseek-v4.1-flash:1214-cloud) — `b5a751c` (revert of #438)
+
+Filed by the build seat (`default` profile, cloud seat) on the owner's word
+(Jeremy, Dec 27 2026: "fix it"). Records a **false** verdict on the Dec 27
+key-bindings finding so future audits skip it unless the code at that line
+changes.
+
+**ID note:** finding IDs are namespaced by audit and collide across audits.
+This `R-01` (bindings) is the Dec 27 key-bindings finding filed on the #438
+chain (cards `t_ce7bca02` build / `t_c4e8ed0d` audit / `t_abc62f39` merge
+gate); it is **not** the `R-01` (Theme slider — no `T.Slider`) from the
+Dec 11 Hark/Qwen round quoted earlier in this log. Cite this one as
+`R-01 (bindings)` where the two could be confused.
+
+### R-01 (bindings) — key bindings, `Bindings.xml` — **false**
+
+- **R-01 (bindings) · false · finding as filed: "`MightiePack/Bindings.xml` is missing from `MightiePack/MightiePack.toc`, so the Proof Inspector keybind `MIGHTIEPACK_PROOF_INSPECT` never registers — the client only loads XML named in the TOC."** Status: **false** — a false positive; the premise was wrong. **`Bindings.xml` is auto-loaded by name and must NOT be a TOC entry.**
+- **Evidence (live 16001 client, build 71619, Dec 27 2026).** PR #438 (merged `0a97f24`, head `6f6a747`; commit `1457124` added `Bindings.xml` to `MightiePack/MightiePack.toc` at line 14, before `Core.lua`) made the client error on **every load**: `Bindings.xml:2 Unrecognized XML: Binding`, plus `Unrecognized XML attribute: name` and `Unrecognized XML attribute: header`. A TOC-listed `.xml` is parsed as UI XML, and `<Binding>` is not a UI element. Key Bindings (full list, screenshot-checked) showed **no MightiePack section**.
+- **Control case, same machine.** TradeSkillMaster ships a root `Bindings.xml`, its TOC does not mention Bindings, and its Key Bindings section appears fine.
+- **Fix.** The TOC line is removed (restores the #437-era TOC). `tests/umbrella_spec.lua` pins `ErrorHandler.lua` #1 / `Core.lua` #2 / `Modules.lua` #3 again, and `tests/proof_inspector_entries_spec.lua` now pins `Bindings.xml` as **ABSENT** from the TOC — that new check fails on `b5a751c` (RED on base). `MightiePack/Bindings.xml` itself is untouched. The #438 harness companion (commit `6f6a747`, TOC loaders skipping non-`.lua` entries) is kept — correct on its own merits.
+- **Cards.** #438 chain — build `t_ce7bca02` (Milo), audit `t_c4e8ed0d` (Ruth), merge `t_abc62f39` (Jeremy's word). Revert chain — build `t_fd39d1c0` (default/cloud seat), audit `t_2c7c794b` (Ruth), merge `t_f8026314` (Jeremy's word, blocked / not armed).
+- **Acceptance (after merge + install).** Owner does a **FULL client restart** (bindings may scan only at startup; every test so far was a `/reload`), then checks Key Bindings for the MightiePack section. Present → the binding worked by auto-load all along, thread closed. Absent → a diagnosis follow-up comparing our `Bindings.xml` to TSM's shape byte-for-byte — no second mechanism guessed before that evidence exists.
