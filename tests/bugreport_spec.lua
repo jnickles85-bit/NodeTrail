@@ -269,13 +269,14 @@ pkg.RegisterModule("TouchTest", {
 -- Enabled, so the report has a module to list (the default table no longer seeds
 -- NodeTrail: it is a separate addon now). Touchstone is set OFF explicitly: it
 -- is this spec's disabled-module example, and its default is on now.
--- Forager / OnTheGrind / Whispers are pinned off too (all default on now):
+-- Forager / OnTheGrind / Whispers / TownList are pinned off too (all default on now):
 -- TouchTest must be the ONLY enabled module for the "Module(s): TouchTest" line.
 pkg.GetSettings().modules.TouchTest = true
 pkg.GetSettings().modules.Touchstone = false
 pkg.GetSettings().modules.Forager = false
 pkg.GetSettings().modules.OnTheGrind = false
 pkg.GetSettings().modules.Whispers = false
+pkg.GetSettings().modules.TownList = false
 
 for _, f in ipairs(frames) do
   if f.events.ADDON_LOADED and f.scripts.OnEvent then
