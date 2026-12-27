@@ -182,6 +182,8 @@ T.pack = {
   crimsonBg       = { craft = "crimson" },
   crimsonBgHover  = { craft = "crimsonHover" },
   barCavity       = { craft = "barCavity" },
+  -- The Whispers toast preview's sender name (Whispers P1b, Dec 27 2026).
+  whisperRose     = { craft = "whisperRose" },
   -- The turn-in XP overlay's segment (Modules/XpOverlay): the craft
   -- gold family, stated warm and near-opaque so it can never be read
   -- as the rested-XP shading, which is a pale blue extension of the
@@ -323,6 +325,11 @@ T.craftPalette = {
   crimson      = { 0.380, 0.125, 0.094 },  -- #612018  crimson-wax button base
   crimsonHover = { 0.486, 0.165, 0.125 },  -- #7C2A20  crimson-wax button hover
   barCavity    = { 0.043, 0.031, 0.024 },  -- #0B0806  sunken progress cavity
+  -- Whispers P1b (Jeremy's ruling, Dec 27 2026): the toast preview's sender
+  -- name wears the reference messenger's pink. The pack palette carried no
+  -- pink, and a literal in Window.lua would be a second palette, so the one
+  -- value is stated here and reached through T.R("whisperRose").
+  whisperRose  = { 0.949, 0.478, 0.663 },  -- #F27AA9  toast sender name
   -- Off-spec verdict colours (audit A-08): the one cool pair in the palette,
   -- stated here once. The OffSpec tooltip line and the OS+ / OS? pills in
   -- LootRoll and QuestRewards read them through the offSpecUp / offSpecTrade

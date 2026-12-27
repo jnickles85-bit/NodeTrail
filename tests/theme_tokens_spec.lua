@@ -158,6 +158,8 @@ local WINDOW_FILES = {
   "Modules/Models/SpiritCal.lua",
   "Modules/QuestRewards/Core.lua",
   "Modules/ProofInspector/Panel.lua",
+  -- Whispers' floating window (P1b, Dec 27, 2026): same one-palette rule.
+  "Modules/Whispers/Window.lua",
   -- TownList's floating window (Card 2, Dec 27, 2026): same one-palette rule.
   "Modules/TownList/TownList_Window.lua",
 }
