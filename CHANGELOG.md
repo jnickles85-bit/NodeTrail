@@ -14,7 +14,7 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ### Fixed
 
-- **Proof Inspector — the `Key Bindings -> MightiePack` keybind now actually registers.** `MightiePack/Bindings.xml` shipped and declared `MIGHTIEPACK_PROOF_INSPECT` since [0.4.45], but `MightiePack/MightiePack.toc` never listed it — and the client only loads XML named in the TOC, so the binding never appeared and the advertised keybind could not exist. The TOC now lists `Bindings.xml` before `Core.lua`. `tests/proof_inspector_entries_spec.lua` now pins the TOC entry (and its order before `Core.lua`) so it cannot drop out again.
+- **Proof Inspector — `Bindings.xml` is out of `MightiePack.toc` again (reverts #438; R-01 was a false positive).** #438 listed `MightiePack/Bindings.xml` in `MightiePack/MightiePack.toc` on the premise that the client only loads XML named in the TOC. That premise was wrong: a TOC-listed `.xml` is parsed as UI XML, and `<Binding>` is not a UI element, so the client errored on every load (`Bindings.xml:2 Unrecognized XML: Binding`, plus `Unrecognized XML attribute: name` / `header`). `Bindings.xml` is auto-loaded by name — same shape as TradeSkillMaster's root `Bindings.xml`, which is not in its TOC and whose Key Bindings section appears fine — so it must NOT be a TOC entry. The line is removed; `tests/umbrella_spec.lua` pins `ErrorHandler.lua` #1 / `Core.lua` #2 / `Modules.lua` #3 again, and `tests/proof_inspector_entries_spec.lua` now pins `Bindings.xml` as ABSENT from the TOC. The #438 harness change (TOC loaders skipping non-`.lua` entries) is kept.
 
 ## [0.4.46] - 2026-12-27
 
