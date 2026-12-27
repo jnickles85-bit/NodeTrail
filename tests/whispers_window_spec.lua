@@ -28,6 +28,12 @@
 --       NO ChatEdit_InsertLink anywhere in the file, focus discipline (never
 --       auto-focus on incoming, Esc clears composer focus before closing, the
 --       combat-start clear);
+--   W9d the new-whisper strip draws ABOVE the transcript (the live 7e1b7b6
+--       z-order defect): the strip and its entry out-rank every pooled bubble
+--       row and the scroll cue, the entry owns the mouse across the strip's
+--       whole rect, a resize keeps the order, Esc hides the box and leaves
+--       the transcript (rows, bubbles, scroll offset) exactly as it was, and
+--       Enter on a typed name still starts and selects the conversation;
 --   W10 divider drag, rail collapse, expand;
 --   W11 the transcript — chat BUBBLES (Jeremy's ruling, Dec 27 2026 — option B):
 --       clock format, bubble width (sized to text, floored, clamped to 72%),
@@ -765,6 +771,180 @@ do
   entry:GetScript("OnEscapePressed")(entry)
   check(W._newTargetOpen == false and W.newTargetBg:IsShown() == false, "Esc closes the target entry")
   check(entry.focused == false, "Esc clears the entry's focus")
+end
+
+-- ── W9d: the new-whisper strip draws ABOVE the transcript (z-order) ─────────
+-- The live defect on 7e1b7b6: "+ New" opened the recipient box BEHIND the
+-- transcript. The strip is a shallow child of the window frame while the
+-- pooled bubble rows live under the scroll frame's content, so by the
+-- client's default child-level rule every bubble row paints over it. These
+-- pins assert the DRAW ORDER the client model computes (strata, level,
+-- creation order) and the mouse owner across the strip — not just that the
+-- frames exist.
+do
+  local world = freshWorld({ clock = { now = 5000 } })
+  local Win, rt, W, Store = world.Win, world.rt, world.W, world.Store
+  Win.Bind(rt)
+  local alice = addConversation(world, "wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
+  alice.lastActivityAt = 1000
+  alice.messages = {}
+  for index = 1, 20 do
+    alice.messages[#alice.messages + 1] = {
+      id = "z" .. index, direction = (index % 2 == 0) and "out" or "in",
+      kind = "user", text = "line " .. index .. " from Alice", sentAt = 400000 + index,
+      playerName = "Alice",
+    }
+  end
+  Win.Show()
+  Win.Select("wow::WOW::alice")
+
+  local list = W.transcriptList
+  local stripBg, stripEntry = W.newTargetBg, W.newTargetEntry
+  local rows = W.transcriptRows
+  local top = rows[1]
+  check(list ~= nil and list.frame ~= nil and type(top) == "table" and type(top._bubble) == "table",
+    "the transcript painted pooled bubble rows under the scroll list")
+  check(stripBg ~= nil and stripEntry ~= nil, "the + New strip and its entry exist")
+
+  -- The transcript as the reader left it: rows + bubbles + scroll offset.
+  local function snapshot()
+    local ids, bubbles = {}, 0
+    for _, row in ipairs(W.transcriptRows) do
+      if type(row) == "table" and row._messageId ~= nil and row:IsShown() then
+        ids[#ids + 1] = row._messageId
+        if type(row._bubble) == "table" and row._bubble:IsShown() then
+          bubbles = bubbles + 1
+        end
+      end
+    end
+    return table.concat(ids, ","), list:GetOffset(), list.max, bubbles
+  end
+  list:SetOffset(math.min(40, list.max))
+  local scrolledOffset = list:GetOffset()
+  local beforeIds, beforeOffset, beforeMax, beforeBubbles = snapshot()
+  check(beforeBubbles > 0, "the snapshot sees painted bubbles")
+
+  -- Open the strip over the transcript.
+  check(Win.ToggleNewTarget() == true and stripBg:IsShown() == true and stripEntry.focused == true,
+    "the + New strip opens (shown + focused) over the transcript")
+
+  -- Draw order: the strip and its entry out-rank the whole transcript
+  -- subtree (pane → scroll frame → cue → pooled rows → bubbles).
+  check(C.DrawsAbove(stripBg, list.frame) == true,
+    "the strip draws above the transcript's scroll frame")
+  check(C.DrawsAbove(stripBg, list.cue) == true,
+    "the strip draws above the transcript's scroll cue")
+  check(C.DrawsAbove(stripBg, top) == true,
+    "the strip draws above the first pooled bubble row")
+  check(C.DrawsAbove(stripBg, top._bubble) == true,
+    "the strip draws above the first bubble")
+  check(C.DrawsAbove(stripEntry, top) == true and C.DrawsAbove(stripEntry, top._bubble) == true,
+    "the target entry draws above the transcript rows and their bubbles")
+  check(stripBg:GetFrameLevel() > list.frame:GetFrameLevel(),
+    "the strip's frame level is above the transcript list frame's")
+  check(stripEntry:GetFrameLevel() > stripBg:GetFrameLevel(),
+    "the entry rides above the strip's own background")
+  local shadowed, shadowedBy = 0, nil
+  for _, row in ipairs(rows) do
+    if type(row) == "table" and row:IsShown() then
+      if not C.DrawsAbove(stripBg, row) then
+        shadowed, shadowedBy = shadowed + 1, "row"
+      end
+      if type(row._bubble) == "table" and row._bubble:IsShown()
+        and not C.DrawsAbove(stripEntry, row._bubble) then
+        shadowed, shadowedBy = shadowed + 1, "bubble"
+      end
+    end
+  end
+  check(shadowed == 0, "no pooled transcript row or bubble draws above the strip (shadowed "
+    .. shadowed .. " " .. tostring(shadowedBy) .. ")")
+
+  -- Clickable: the entry owns the mouse across the strip's whole rect, and no
+  -- mouse-enabled frame draws above it at those points.
+  local rect = C.Rect(stripEntry)
+  local points = {
+    { (rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2 },
+    { rect.left + 2, rect.top - 2 },
+    { rect.right - 2, rect.top - 2 },
+    { rect.left + 2, rect.bottom + 2 },
+    { rect.right - 2, rect.bottom + 2 },
+  }
+  local ownerMisses, clickShadow = 0, 0
+  for _, p in ipairs(points) do
+    if C.MouseOwnerAt(p[1], p[2]) ~= stripEntry then
+      ownerMisses = ownerMisses + 1
+    end
+    for _, frame in ipairs(C.MouseStack(p[1], p[2])) do
+      if frame ~= stripEntry and C.DrawsAbove(frame, stripEntry) then
+        clickShadow = clickShadow + 1
+      end
+    end
+  end
+  check(ownerMisses == 0, "the recipient entry owns the click across the whole strip (misses "
+    .. ownerMisses .. ")")
+  check(clickShadow == 0, "no mouse-enabled frame draws above the entry at the strip (shadowed "
+    .. clickShadow .. ")")
+
+  -- Esc cancels: focus clears, the box hides, no conversation starts.
+  local conversationsBefore = 0
+  for _ in pairs(rt.store.conversations) do conversationsBefore = conversationsBefore + 1 end
+  stripEntry:GetScript("OnEscapePressed")(stripEntry)
+  check(W._newTargetOpen == false and stripBg:IsShown() == false, "Esc closes the recipient box")
+  check(stripEntry.focused == false, "Esc clears the entry's focus")
+  local conversationsAfter = 0
+  for _ in pairs(rt.store.conversations) do conversationsAfter = conversationsAfter + 1 end
+  check(conversationsAfter == conversationsBefore, "Esc starts no conversation")
+
+  -- Hiding the box restores the transcript exactly: same rows, same bubbles,
+  -- same scroll offset, no lost lines.
+  local afterIds, afterOffset, afterMax, afterBubbles = snapshot()
+  check(afterIds == beforeIds, "the transcript rows are unchanged after Esc")
+  check(afterBubbles == beforeBubbles, "every painted bubble is still there after Esc ("
+    .. afterBubbles .. " vs " .. beforeBubbles .. ")")
+  check(afterOffset == scrolledOffset and beforeOffset == scrolledOffset,
+    "the transcript scroll offset is unchanged after Esc (" .. tostring(afterOffset)
+      .. " vs " .. tostring(scrolledOffset) .. ")")
+  check(afterMax == beforeMax, "the transcript's scroll range is unchanged after Esc")
+
+  -- A resize while the box is open keeps the order: OnSizeChanged relayouts
+  -- and marks dirty, the next frame repaints the re-wrapped bubbles.
+  local f = world.W.frame
+  local anchorPoint, _, anchorRel, anchorX, anchorY = stripBg:GetPoint(1)
+  Win.ToggleNewTarget(true)
+  f:SetSize(1040, 600)
+  f:GetScript("OnSizeChanged")(f)
+  f:GetScript("OnUpdate")(f, 0.016)
+  local resizedPoint, _, resizedRel, resizedX, resizedY = stripBg:GetPoint(1)
+  check(resizedPoint == anchorPoint and resizedRel == anchorRel
+    and resizedX == anchorX and resizedY == anchorY,
+    "a resize keeps the strip's relayout anchor")
+  local resizedTop = rows[1]
+  check(stripBg:IsShown() == true and C.DrawsAbove(stripBg, resizedTop) == true
+    and C.DrawsAbove(stripEntry, resizedTop._bubble) == true,
+    "a resize keeps the strip above the re-wrapped transcript rows")
+  check(stripBg:GetFrameLevel() > list.frame:GetFrameLevel(),
+    "a resize keeps the strip's level above the transcript list frame")
+  Win.ToggleNewTarget(false)
+  check(W._newTargetOpen == false and stripBg:IsShown() == false, "the box closes again after the resize")
+
+  -- Typing a name + Enter still starts the conversation through the real
+  -- handler path, selects it, hides the box and hands focus to the composer.
+  Win.ToggleNewTarget(true)
+  stripEntry:SetText("Carol")
+  check(W.newTargetHint:IsShown() == false, "typing hides the hint")
+  stripEntry:GetScript("OnEnterPressed")(stripEntry)
+  check(Store.Find(rt.store, "wow::WOW::carol") ~= nil, "Enter starts a conversation with the typed name")
+  check(world.character.activeConversationKey == "wow::WOW::carol", "the new conversation is selected")
+  check(W._newTargetOpen == false and stripBg:IsShown() == false, "the box hides once the conversation starts")
+  check(stripEntry:GetText() == "", "the entry clears after starting")
+  check(W.composer.focused == true, "the composer takes focus for the message")
+
+  -- A fresh layout keeps the order too (the level is applied on every
+  -- Win.Relayout, not only at build time).
+  Win.Relayout()
+  check(C.DrawsAbove(stripBg, W.transcriptList.frame) == true
+    and C.DrawsAbove(stripEntry, W.transcriptList.cue) == true,
+    "a plain relayout keeps the strip above the transcript subtree")
 end
 
 -- ── W9c: hyperlinks (A10) — SetItemRef, shift-click insert, no taint ────────
