@@ -565,8 +565,9 @@ end
 
 -- Edits a row's target (the window's restock target edit). Notes have no
 -- target. A oneoff follows the same latch rule as an add: an explicit raise
--- above what is owned re-arms a latched row, and a target already covered
--- latches it. Returns the entry (or nil, err).
+-- (a target that CHANGED to a value above what is owned) re-arms a latched
+-- row, and a target already covered latches it. Setting the SAME target
+-- never clears the latch. Returns the entry (or nil, err).
 function Engine.SetTarget(db, entryID, target, counts, now)
   db = Engine.Ensure(db)
   local entry = Engine.Find(db, entryID)
@@ -581,11 +582,15 @@ function Engine.SetTarget(db, entryID, target, counts, now)
     return nil, "target must be at least 1"
   end
   now = tonumber(now) or os.time()
+  local oldTarget = tonumber(entry.target)
   entry.target = target
   if entry.kind == "oneoff" then
     local owned = Engine.Owned(entry, counts)
     if entry.done then
-      if target > owned then
+      -- Mirror Add's `targetChanged` guard: only a target that changed to a
+      -- value above what is owned re-arms a latched row. Re-setting the same
+      -- target — or lowering it — never clears the latch.
+      if target ~= oldTarget and target > owned then
         entry.done = false
         entry.doneAt = nil
       end
