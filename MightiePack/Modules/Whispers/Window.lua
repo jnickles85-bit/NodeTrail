@@ -15,8 +15,13 @@
 --   contacts rail    search box (30 high + 2×10 margins) over a sorted list:
 --                    pinned first, sortOrder ascending (0 = unset sorts last),
 --                    then lastActivityAt descending, then displayName
---                    ascending. A row shows the display name (class-coloured
---                    when classTag is known), the last preview, the relative
+--                    ascending. Typing in the box filters the rail live on a
+--                    case-insensitive substring of the contact's display name
+--                    or its raw name / BattleTag (Win.SetSearch), keeping the
+--                    rail's order; an empty or whitespace-only query — or Esc
+--                    in the box — restores the full rail. A row shows the
+--                    display name (class-coloured when classTag is known), the
+--                    last preview, the relative
 --                    time, the unread badge and the AFK/DND/offline glyph.
 --                    Dragging the divider collapses the pane to the 46px rail
 --                    below 110 and expands it again past 125 (hysteresis).
@@ -582,7 +587,14 @@ function Win.BuildEntries(rt, query)
     local rawName = conversation.displayName or conversation.contactDisplayName
       or conversation.battleTag or key
     local displayName = Win.DisplayName(rawName, clashes)
-    if matchesQuery(displayName, trimmed) then
+    -- The query matches what the row shows (its display name) or the
+    -- contact's own identity — the raw name and BattleTag it was derived
+    -- from — so "sam#1234" finds a Sam whose row reads "Sam". An empty
+    -- query matches everything (matchesQuery's first line).
+    local identity = conversation.displayName or conversation.contactDisplayName
+      or conversation.battleTag
+    if matchesQuery(displayName, trimmed) or matchesQuery(identity, trimmed)
+      or matchesQuery(conversation.battleTag, trimmed) then
       entries[#entries + 1] = {
         key = key,
         conversation = conversation,
@@ -1044,7 +1056,7 @@ local function ensureFrame()
     W.searchBg = searchBg
     local search = T.EditBox(contacts, {
       name = "MightiePackWhispersSearch",
-      onEscape = function() end,
+      onEscape = function() Win.ClearSearch() end,
     })
     W.searchBox = search
     if type(search) == "table" then
@@ -1180,6 +1192,9 @@ local function ensureFrame()
   W._dividerDrag = false
   W._dirty = false
   W._newTargetOpen = false
+  -- The rail filter's query (Win.SetSearch): empty = the full rail.
+  W._search = type(W._search) == "string" and W._search or ""
+  W._searchBusy = false
   Win.Relayout()
   call(f, "Hide")
   return f
@@ -1810,6 +1825,51 @@ function Win.Refresh()
   Win.PaintTranscript()
   W.layout = layout
   return true
+end
+
+-- ── Search — the rail filter the "Search chats" box drives ──────────────────
+-- The box's OnTextChanged calls SetSearch with the box's text (the handler is
+-- wired at the frame build above); Esc in the box calls ClearSearch. The
+-- query is trimmed and kept on the window state, which Win.Refresh feeds to
+-- Win.BuildEntries — so an empty (or whitespace-only) query restores the
+-- full rail, a match keeps the rail's own sort order, and the unread badge /
+-- active selection are the ones the entries already carry (a filtered-out
+-- active conversation keeps its thread and its title).
+--
+-- SetSearch repaints the rail ALONE (one keystroke is one rail paint, not a
+-- whole-transcript re-wrap). The rows are pooled — Win.PaintRail hides the
+-- surplus past the match count and re-shows it when the query clears — so a
+-- filter can never lose a row (W11f's 100-row rail included).
+function Win.SetSearch(query)
+  local text = ""
+  if type(query) == "string" then
+    text = string.match(query, "^%s*(.-)%s*$") or ""
+  end
+  W._search = text
+  local rt = W.rt
+  if Win.IsVisible() and type(rt) == "table" and type(rt.store) == "table" then
+    Win.PaintRail(Win.BuildEntries(rt, text))
+  end
+  return text
+end
+
+-- The query the rail was last filtered by ("" = the full rail).
+function Win.SearchQuery()
+  return type(W._search) == "string" and W._search or ""
+end
+
+-- Esc in the box: empty the box and the query together. A programmatic
+-- SetText fires OnTextChanged on this client too, so W._searchBusy is held
+-- while the box is re-set and the handler returns without re-entering
+-- SetSearch — one paint for the clear, not two.
+function Win.ClearSearch()
+  local box = W.searchBox
+  if type(box) == "table" then
+    W._searchBusy = true
+    call(box, "SetText", "")
+    W._searchBusy = false
+  end
+  return Win.SetSearch("")
 end
 
 -- ── Selection and window visibility ─────────────────────────────────────────
