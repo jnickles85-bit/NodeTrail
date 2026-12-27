@@ -125,6 +125,7 @@ GetSubZoneText = function() return "" end
 -- ── Load the pack in TOC order ────────────────────────────────────────
 local pkg = {}
 local function loadFile(path)
+  if not path:match("%.lua$") then return end -- harness: skip non-.lua TOC entries (client loads .xml)
   local chunk, err = loadfile(root .. "/MightiePack/" .. path)
   check(chunk ~= nil, "loadfile " .. path .. ": " .. tostring(err))
   if not chunk then return end

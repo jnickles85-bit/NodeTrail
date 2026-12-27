@@ -94,7 +94,7 @@ StatForgeDB = { ui = { scale = 1 }, firstUse = false }
 local pkg = {}
 for line in tocText:gmatch("[^\r\n]+") do
   local t = line:gsub("^%s+", ""):gsub("%s+$", "")
-  if t ~= "" and not t:match("^##") then
+  if t ~= "" and not t:match("^##") and t:match("%.lua$") then -- harness: skip non-.lua TOC entries (client loads .xml)
     local chunk, err = loadfile(root .. "/MightiePack/" .. t)
     check(chunk ~= nil, "loadfile " .. t .. ": " .. tostring(err))
     if chunk then

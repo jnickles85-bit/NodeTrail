@@ -65,6 +65,7 @@ end
 
 local pkg = {}
 local function loadFile(path)
+  if not path:match("%.lua$") then return end -- harness: skip non-.lua TOC entries (client loads .xml)
   local chunk, err = loadfile(root .. "/MightiePack/" .. path)
   assert(chunk, "loadfile " .. path .. ": " .. tostring(err))
   local ok, e = pcall(chunk, "MightiePack", pkg)

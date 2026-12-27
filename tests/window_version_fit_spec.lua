@@ -65,11 +65,13 @@ StatForgeDB = { ui = { scale = 1 }, firstUse = false }
 local pkg = {}
 _G.MightiePack = pkg
 for _, f in ipairs(files) do
-  local chunk, err = loadfile(root .. "/MightiePack/" .. f)
-  check(chunk ~= nil, "loadfile " .. f .. ": " .. tostring(err))
-  if chunk then
-    local ok, e = pcall(chunk, "MightiePack", pkg)
-    check(ok, "load " .. f .. ": " .. tostring(e))
+  if f:match("%.lua$") then -- harness: skip non-.lua TOC entries (client loads .xml)
+    local chunk, err = loadfile(root .. "/MightiePack/" .. f)
+    check(chunk ~= nil, "loadfile " .. f .. ": " .. tostring(err))
+    if chunk then
+      local ok, e = pcall(chunk, "MightiePack", pkg)
+      check(ok, "load " .. f .. ": " .. tostring(e))
+    end
   end
 end
 local W = pkg.Window
