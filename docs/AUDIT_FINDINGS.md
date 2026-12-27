@@ -1487,7 +1487,11 @@ gate); it is **not** the `R-01` (Theme slider — no `T.Slider`) from the
 Dec 11 Hark/Qwen round quoted earlier in this log. Cite this one as
 `R-01 (bindings)` where the two could be confused.
 
-### R-01 (bindings) — key bindings, `Bindings.xml` — **false**
+### R-01 (bindings) — key bindings, `Bindings.xml` — **false** *(the TOC premise only — see final disposition at the end of this log)*
+
+> **Final disposition (Dec 27 2026, later the same day).** The *finding* was real — the keybind never registered — but not for the reason filed. The **false** verdict above stands only for the TOC premise (PR #438, reverted by #440). **Root cause: the binding carried no `category=` attribute.** See "R-01 (bindings) — final disposition" at the end of this log.
+
+
 
 - **R-01 (bindings) · false · finding as filed: "`MightiePack/Bindings.xml` is missing from `MightiePack/MightiePack.toc`, so the Proof Inspector keybind `MIGHTIEPACK_PROOF_INSPECT` never registers — the client only loads XML named in the TOC."** Status: **false** — a false positive; the premise was wrong. **`Bindings.xml` is auto-loaded by name and must NOT be a TOC entry.**
 - **Evidence (live 16001 client, build 71619, Dec 27 2026).** PR #438 (merged `0a97f24`, head `6f6a747`; commit `1457124` added `Bindings.xml` to `MightiePack/MightiePack.toc` at line 14, before `Core.lua`) made the client error on **every load**: `Bindings.xml:2 Unrecognized XML: Binding`, plus `Unrecognized XML attribute: name` and `Unrecognized XML attribute: header`. A TOC-listed `.xml` is parsed as UI XML, and `<Binding>` is not a UI element. Key Bindings (full list, screenshot-checked) showed **no MightiePack section**.
@@ -1495,3 +1499,24 @@ Dec 11 Hark/Qwen round quoted earlier in this log. Cite this one as
 - **Fix.** The TOC line is removed (restores the #437-era TOC). `tests/umbrella_spec.lua` pins `ErrorHandler.lua` #1 / `Core.lua` #2 / `Modules.lua` #3 again, and `tests/proof_inspector_entries_spec.lua` now pins `Bindings.xml` as **ABSENT** from the TOC — that new check fails on `b5a751c` (RED on base). `MightiePack/Bindings.xml` itself is untouched. The #438 harness companion (commit `6f6a747`, TOC loaders skipping non-`.lua` entries) is kept — correct on its own merits.
 - **Cards.** #438 chain — build `t_ce7bca02` (Milo), audit `t_c4e8ed0d` (Ruth), merge `t_abc62f39` (Jeremy's word). Revert chain — build `t_fd39d1c0` (default/cloud seat), audit `t_2c7c794b` (Ruth), merge `t_f8026314` (Jeremy's word, blocked / not armed).
 - **Acceptance (after merge + install).** Owner does a **FULL client restart** (bindings may scan only at startup; every test so far was a `/reload`), then checks Key Bindings for the MightiePack section. Present → the binding worked by auto-load all along, thread closed. Absent → a diagnosis follow-up comparing our `Bindings.xml` to TSM's shape byte-for-byte — no second mechanism guessed before that evidence exists.
+
+---
+
+## 2026-12-27 — Chloe (deepseek-v4.1-flash:1214-cloud) — base `97036ad` (fix on `fix/bindings-category-attr`)
+
+Filed by the build seat (`default` profile, cloud seat) on the card note from
+Bruce (Dec 27 2026). Cards: build `t_c6d9ec5e`, audit `t_496c9234` (Ruth),
+merge gate `t_10e2d9e8` (unassigned, blocked, **not armed** — Jeremy's word
+merges it). Records the **final disposition of `R-01 (bindings)`**; read it
+with the revert entry above (`b5a751c`), whose **false** verdict covered the
+*filed premise* only.
+
+### R-01 (bindings) — key bindings, `Bindings.xml` — **confirmed** (fix built, not yet merged)
+
+- **Disposition.** Original finding **real** — the Proof Inspector keybind `MIGHTIEPACK_PROOF_INSPECT` did not register (no MightiePack section in Key Bindings). First fix **wrong** — `Bindings.xml` listed in `MightiePack.toc` (PR #438, reverted by #440). **Root cause: the binding carries no `category=` attribute** — the client takes the Key Bindings section name from `category=`, and a binding with only `header=` registers nothing.
+- **Evidence (owner acceptance, live 16001 client, build 71619, FULL client restart Dec 27 2026 ~12:47 ET, after #440 was installed).** No Lua/XML errors on load (#440 confirmed good); **no MightiePack section in Key Bindings** — owner scrolled the full list; sections present include AddOns, OpenMap, TradeSkillMaster, Zygor Guides Viewer.
+- **Evidence (read of all nine `Bindings.xml` files installed on that machine, Bruce, Dec 27 2026).** MightiePack was the **only** file of the nine with no `category=` attribute: TradeSkillMaster `<Binding name="TSMDestroyBtn" category="TradeSkillMaster">` ✅; Zygor Guides Viewer `header="ZYGORGUIDES" category="Zygor Guides Viewer"` ✅; OpenMap `category="OpenMap"` ✅; ForeverDungeonJournal / LayerSwap / WhisperMessenger `category="<name>"` (same shape); Mastercraft `header="MASTERCRAFT" category="ADDONS"` → lands under `ADDONS`; RXPGuides `category="BINDING_HEADER_RXP..."` on every binding. MightiePack: `<Binding name="MIGHTIEPACK_PROOF_INSPECT" header="MIGHTIEPACK">` — header only ❌. **Mastercraft is the control:** it carries both attributes and its bindings land under the category `category=` names, not under its `header=`.
+- **Caveat.** Evidence-backed diagnosis, not yet proven in the client — the proof is the owner's full-restart test after the fix is installed.
+- **Fix.** `MightiePack/Bindings.xml` binding line → `<Binding name="MIGHTIEPACK_PROOF_INSPECT" category="MightiePack">`; the inert `header=` attribute dropped (Zygors keeps one beside `category=` and registers fine, so dropping is simplification, not a requirement); binding body unchanged. `Core.lua` untouched — `BINDING_NAME_MIGHTIEPACK_PROOF_INSPECT` stays (it is the row label) and `BINDING_HEADER_MIGHTIEPACK` stays. `MightiePack.toc` untouched (`Bindings.xml` remains out of it).
+- **Spec.** `tests/proof_inspector_entries_spec.lua` — the `header="MIGHTIEPACK"` static check is replaced by a `category="MightiePack"` check on the `<Binding ... MIGHTIEPACK_PROOF_INSPECT ...>` tag (1 check RED on `97036ad`, the base file). The #440 pin (`bindingsIdx == nil` — `Bindings.xml` NOT in the TOC) and the umbrella TOC-order pins are untouched. Full suite 351 specs / 7 pre-existing failures (same seven at base); `luac5.1 -p` clean over `MightiePack/**/*.lua`; `tools/sync_touchstone.py --verify-shipped` COPY 4 / PATCH 12.
+- **Acceptance (after merge + install, FULL client restart — a `/reload` cannot prove it, bindings enumerate at startup).** **Pass** = no XML errors on load AND a MightiePack section in Key Bindings AND binding a key there and pressing it on a hovered item opens the Proof Inspector. **Fail** = section still absent → stop, no new mechanism guessed; bring the result back to Bruce/Jeremy first.
