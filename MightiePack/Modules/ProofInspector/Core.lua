@@ -223,13 +223,9 @@ local function buildWornEnchantLine(snapshot)
   for _, w in ipairs(words) do
     parts[#parts + 1] = formatStatDelta(w, ench[w])
   end
-  local subject
+  local subject = "The worn item"
   if type(snapshot.wornName) == "string" and snapshot.wornName ~= "" then
     subject = "Worn " .. snapshot.wornName
-  elseif type(snapshot.slotWord) == "string" and snapshot.slotWord ~= "" then
-    subject = "Worn " .. snapshot.slotWord .. " item"
-  else
-    subject = "The worn item"
   end
   return subject .. ": its enchant adds " .. table.concat(parts, ", ")
     .. " \226\128\148 counted in the numbers above."
@@ -1105,9 +1101,6 @@ end
 
 local function buildModeledProof(snapshot, opts, authorityKind, auth)
   local proof = baseProofTable(snapshot, opts, auth)
-  -- Disclosure only: the worn side's readable enchant is already inside the
-  -- numbers the model just used — say so on the panel.
-  proof.wornEnchantLine = buildWornEnchantLine(snapshot)
   local candStats = type(snapshot.candStats) == "table" and snapshot.candStats or {}
   local eqStats = type(snapshot.eqStats) == "table" and snapshot.eqStats or {}
   local detail = type(snapshot.detail) == "table" and snapshot.detail or {}
@@ -1124,6 +1117,16 @@ local function buildModeledProof(snapshot, opts, authorityKind, auth)
 
   proof.mode = isWeaponMode and "WEAPON_MODEL" or "MODEL"
   proof.authorityKind = authorityKind
+  -- Disclosure only: the worn side's readable enchant is already inside the
+  -- numbers the model just used — say so on the panel. NOT on the weapon
+  -- path: Verdict.compareWeapon deliberately does not price the equipped
+  -- weapon's enchant (its own reason says "unpriced enchant on the equipped
+  -- weapon"), so "counted in the numbers above" would be a false claim under
+  -- a score that excludes it (audit B1). The armor path folds it in and the
+  -- line is true there.
+  if proof.mode == "MODEL" then
+    proof.wornEnchantLine = buildWornEnchantLine(snapshot)
+  end
 
   local totalDelta, itemDelta, setBonus, setDelta = computeDeltas(candStats, eqStats, detail)
 
