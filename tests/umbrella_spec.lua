@@ -31,8 +31,9 @@ end
 local tocLines = readToc()
 check(#tocLines > 0, "TOC has lines")
 check(tocLines[1] == "ErrorHandler.lua", "TOC first is ErrorHandler.lua, got " .. tostring(tocLines[1]))
-check(tocLines[2] == "Core.lua", "TOC second is Core.lua, got " .. tostring(tocLines[2]))
-check(tocLines[3] == "Modules.lua", "TOC third is Modules.lua, got " .. tostring(tocLines[3]))
+check(tocLines[2] == "Bindings.xml", "TOC second is Bindings.xml, got " .. tostring(tocLines[2]))
+check(tocLines[3] == "Core.lua", "TOC third is Core.lua, got " .. tostring(tocLines[3]))
+check(tocLines[4] == "Modules.lua", "TOC fourth is Modules.lua, got " .. tostring(tocLines[4]))
 check(tocLines[#tocLines] == "Modules/AuctionUpgrades/Panel.lua",
   "TOC last is Modules/AuctionUpgrades/Panel.lua, got " .. tostring(tocLines[#tocLines]))
 -- Card t_a5de2f16: the ONE window's shell loads before its tab files, and both
@@ -220,12 +221,14 @@ local function loadPackage(savedDB, savedNT)
   frames = {}
   local pkg = {}
   for _, l in ipairs(tocLines) do
-    local p = root .. "/MightiePack/" .. l
-    local chunk, err = loadfile(p)
-    check(chunk ~= nil, "loadfile " .. l .. ": " .. tostring(err))
-    if chunk then
-      local ok, e2 = pcall(chunk, "MightiePack", pkg)
-      check(ok, "load " .. l .. ": " .. tostring(e2))
+    if l:match("%.lua$") then -- harness: skip non-.lua TOC entries (client loads .xml)
+      local p = root .. "/MightiePack/" .. l
+      local chunk, err = loadfile(p)
+      check(chunk ~= nil, "loadfile " .. l .. ": " .. tostring(err))
+      if chunk then
+        local ok, e2 = pcall(chunk, "MightiePack", pkg)
+        check(ok, "load " .. l .. ": " .. tostring(e2))
+      end
     end
   end
   for _, f in ipairs(frames) do

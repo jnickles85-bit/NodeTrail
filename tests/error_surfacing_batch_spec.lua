@@ -46,6 +46,7 @@ local function check(cond, msg)
 end
 
 local function loadInto(path, pkg)
+  if not path:match("%.lua$") then return end -- harness: skip non-.lua TOC entries (client loads .xml)
   local chunk = assert(loadfile(root .. "/MightiePack/" .. path), "loadfile " .. path)
   local ok, err = pcall(chunk, "MightiePack", pkg)
   check(ok, "load " .. path .. ": " .. tostring(err))
@@ -170,6 +171,7 @@ ForagerDB = {}
 
 local pkg = {}
 local function loadFile(path)
+  if not path:match("%.lua$") then return end -- harness: skip non-.lua TOC entries (client loads .xml)
   local chunk, err = loadfile(root .. "/MightiePack/" .. path)
   check(chunk ~= nil, "loadfile " .. path .. ": " .. tostring(err))
   if not chunk then return end
