@@ -452,7 +452,7 @@ function Win.TranscriptRows(conversation, clashes)
     if type(message) == "table" then
       local isSystem = message.kind == "system"
       local direction = message.direction == "out" and "out" or "in"
-      local sender = ""
+      local sender
       if direction == "out" then
         sender = "You"
       else
@@ -1025,7 +1025,7 @@ local function ensureFrame()
   W.deleteBtn, xOffset = headerButton(f, "Del", 34, xOffset, function() Win.DeleteActive() end)
   W.readBtn, xOffset = headerButton(f, "Read", 44, xOffset, function() Win.MarkReadActive() end)
   W.pinBtn, xOffset = headerButton(f, "Pin", 38, xOffset, function() Win.TogglePin() end)
-  W.newBtn, xOffset = headerButton(f, "+ New", 54, xOffset, function() Win.ToggleNewTarget() end)
+  W.newBtn = headerButton(f, "+ New", 54, xOffset, function() Win.ToggleNewTarget() end)
 
   -- Contacts pane: search over the sorted list.
   local contacts = T.Fill(f, "panelBg", { kind = "Frame", edge = "hairline" })
@@ -1848,7 +1848,7 @@ function Win.MostRecentKey()
       local at = tonumber(conversation.lastActivityAt) or 0
       local name = tostring(conversation.displayName or conversation.contactDisplayName
         or conversation.battleTag or key)
-      local better = false
+      local better
       if bestKey == nil then
         better = true
       elseif at ~= bestAt then
@@ -2011,7 +2011,7 @@ function Win.ToggleNewTarget(show)
   end
   local want = show
   if want == nil then
-    want = not (W._newTargetOpen == true)
+    want = W._newTargetOpen ~= true
   end
   W._newTargetOpen = want and true or false
   if want then
