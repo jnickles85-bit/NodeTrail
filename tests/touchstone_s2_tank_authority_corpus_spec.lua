@@ -511,11 +511,11 @@ do
     local answered = {
       ["fallback: Intellect"] = { "NOT_UPGRADE",
         "about even (survival +0.0% · threat +0.0%)", "" },
-      -- Phase 1B re-pin (Hammer removal + Holy Strike normalization): Hit threat +0.8%.
+      -- t_0acffaae re-pin (paladin target-avoidance channel): Hit +0.9%, Crit +0.7%.
       ["fallback: Hit"] = { "NOT_UPGRADE",
-        "about even (survival +0.0% · threat +0.8%)", "" },
+        "about even (survival +0.0% · threat +0.9%)", "" },
       ["fallback: Crit"] = { "NOT_UPGRADE",
-        "about even (survival +0.0% · threat +0.8%)", "" },
+        "about even (survival +0.0% · threat +0.7%)", "" },
     }
     for label, want in pairs(answered) do
       local rr = res(label, "balanced")

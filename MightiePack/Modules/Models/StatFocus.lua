@@ -132,11 +132,7 @@ SF.PROBES = {
       end },
     { key = "Hit",         label = "Hit",         amount = 10 },
     { key = "Crit",        label = "Crit",        amount = 10 },
-    { key = "Expertise",   label = "Expertise",   amount = 1,
-      -- Paladin threat sheet refuses Expertise; Warrior and Bear price it.
-      skip = function(spec)
-        return tostringSafe(spec.class) == "PALADIN"
-      end },
+    { key = "Expertise",   label = "Expertise",   amount = 1 },
   },
 
   caster = {
