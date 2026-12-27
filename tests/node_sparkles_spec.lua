@@ -30,9 +30,21 @@ local cvars = {
   SoftTargetInteractRange = "10",
   SoftTargetInteractArc = "0",
   SoftTargetNameplateInteract = "0",
+  SoftTargetIconGameObject = "0",
+  nameplateGameObjectMaxDistance = "20",
+  SoftTargetInteractOnlyInRange = "1",
 }
 _G.GetCVar = function(n) return cvars[n] end
 _G.SetCVar = function(n, v) if cvars[n] ~= nil then cvars[n] = tostring(v) end end
+
+-- C_Timer mock: retries are captured, run by the spec when it wants them.
+local timers = {}
+_G.C_Timer = { After = function(sec, fn) timers[#timers + 1] = fn end }
+local function runTimers()
+  local pending = timers
+  timers = {}
+  for _, fn in ipairs(pending) do fn() end
+end
 
 -- The soft target.
 local target = nil -- { guid = ..., name = ... }
@@ -40,21 +52,36 @@ _G.UnitExists = function(u) return u == "softinteract" and target ~= nil end
 _G.UnitGUID = function(u) return u == "softinteract" and target and target.guid or nil end
 _G.UnitName = function(u) return u == "softinteract" and target and target.name or nil end
 
-local plate = { IsForbidden = function() return false end }
+-- The plate frame a soft target sits on: a frame object the client RECYCLES
+-- between units. plate.unit is the unit the frame is showing right now.
+local plate = { unit = "nameplate1", IsForbidden = function() return false end }
 local plateForbidden = false
+local plateLookup = true        -- C_NamePlate.GetNamePlateForUnit answers
+local plateIsSoft = true        -- UnitIsUnit(plate.unit, "softinteract")
 plate.IsForbidden = function() return plateForbidden end
+plate.GetUnit = function(self) return self.unit end
+_G.UnitIsUnit = function(a, b)
+  if b == "softinteract" then return plateIsSoft and a == plate.unit or false end
+  return a == b
+end
 _G.C_NamePlate = {
   GetNamePlateForUnit = function(u)
-    if u == "softinteract" and target then return plate end
+    if u == "softinteract" and target and plateLookup then return plate end
     return nil
   end,
+  GetNamePlates = function() return { plate } end,
 }
 
 -- Minimal frame mock.
 local frames = {}
+local textureRefusesId = true   -- build 71619 refuses file ID 984391
 local function newTexture()
   local t = { shown = false }
-  function t:SetTexture(v) self.tex = v; return true end
+  function t:SetTexture(v)
+    if type(v) == "number" and textureRefusesId then return false end
+    self.tex = v
+    return true
+  end
   function t:SetBlendMode() end
   function t:SetVertexColor(r, g, b) self.color = { r, g, b } end
   function t:ClearAllPoints() end
@@ -117,7 +144,10 @@ check(type(cfg.savedCVars) == "table" and cfg.savedCVars.SoftTargetInteractRange
   "player's own range saved before writing")
 check(cvars.SoftTargetInteract == "3", "SoftTargetInteract set to 3")
 check(cvars.SoftTargetInteractRange == "15", "range set to 15 yards")
-check(cvars.SoftTargetNameplateInteract == "1", "soft interact nameplate on")
+check(cvars.SoftTargetIconGameObject == "1", "the OBJECT plate cvar is on (a node's plate)")
+check(cvars.nameplateGameObjectMaxDistance == "40", "node plates up to 40 yards")
+check(cvars.SoftTargetInteractOnlyInRange == "0", "nodes picked before gather range")
+check(cvars.SoftTargetNameplateInteract == "0", "the UNIT plate cvar stays quiet (no friendly NPC plates)")
 
 -- A second Enable must not save our values as theirs.
 NS._enabled = false
@@ -177,6 +207,9 @@ check(cvars.SoftTargetInteract == "1", "SoftTargetInteract restored")
 check(cvars.SoftTargetInteractRange == "10", "range restored")
 check(cvars.SoftTargetInteractArc == "0", "arc restored")
 check(cvars.SoftTargetNameplateInteract == "0", "nameplate CVar restored")
+check(cvars.SoftTargetIconGameObject == "0", "object plate CVar restored")
+check(cvars.nameplateGameObjectMaxDistance == "20", "node plate distance restored")
+check(cvars.SoftTargetInteractOnlyInRange == "1", "only-in-range restored")
 check(cfg.savedCVars == nil, "saved values cleared after restore")
 check(NS._frame.shown == false, "frame hidden after Disable")
 
@@ -265,6 +298,154 @@ target = { guid = "GameObject-0-1-2-3-1618-000", name = "Earthroot" }
 check(NS.Refresh() == "herb", "an erroring profession read -> fail open")
 pkg.Forager = nil
 check(NS.CanHarvest("herb", "Earthroot") == true, "no Forager read -> fail open")
+
+-- ══ THE DEC 26, 2026 FIX — the cvar set, the plate anchor, both leak routes
+-- (owner live check: herb nodes got nothing; NPC Dar sparkled with the star
+-- fallback art; faced vendors got big friendly plates. Diagnosis card
+-- t_1e73fa28.)
+
+local function isShown()
+  return NS._frame ~= nil and NS._frame.shown == true
+end
+local function resetCVars()
+  cvars.SoftTargetInteract = "1"
+  cvars.SoftTargetInteractRange = "10"
+  cvars.SoftTargetInteractArc = "0"
+  cvars.SoftTargetNameplateInteract = "0"
+  cvars.SoftTargetIconGameObject = "0"
+  cvars.nameplateGameObjectMaxDistance = "20"
+  cvars.SoftTargetInteractOnlyInRange = "1"
+end
+local function freshStore()
+  NS._enabled = false
+  NS.Hide()
+  _G.MightiePackDB.nodeSparkles = {}
+  resetCVars()
+end
+
+-- (a) the cvar set: the OBJECT plate cvar is on, the UNIT cvar is quiet.
+freshStore()
+check(NS.Enable() == true, "Enable (fresh store, new cvar set)")
+local cfgA = NS.GetConfig()
+check(cvars.SoftTargetIconGameObject == "1", "SoftTargetIconGameObject=1 — the plate a node gets")
+check(cvars.SoftTargetNameplateInteract == "0", "SoftTargetNameplateInteract held at 0 — no friendly NPC plates")
+check(cvars.nameplateGameObjectMaxDistance == "40", "nameplateGameObjectMaxDistance at 40 yards")
+check(cvars.SoftTargetInteractOnlyInRange == "0", "SoftTargetInteractOnlyInRange=0 — picked before gather range")
+check(cfgA.savedCVars.SoftTargetIconGameObject == "0", "the player's own object-cvar value is saved")
+check(cfgA.savedCVars.nameplateGameObjectMaxDistance == "20", "the player's own plate distance is saved")
+NS.Disable()
+check(cvars.SoftTargetIconGameObject == "0" and cvars.nameplateGameObjectMaxDistance == "20"
+  and cvars.SoftTargetInteractOnlyInRange == "1" and cvars.SoftTargetNameplateInteract == "0",
+  "Disable puts the player's own values back (new set too)")
+
+-- (b) upgrade: a store saved by the OLD cvar set still restores, and gains the
+-- new names (their originals read now, never our values).
+freshStore()
+_G.MightiePackDB.nodeSparkles = { savedCVars = {
+  SoftTargetInteract = "1", SoftTargetInteractRange = "10",
+  SoftTargetInteractArc = "0", SoftTargetNameplateInteract = "0",
+} }
+check(NS.Enable() == true, "Enable on an old-set store")
+local cfgB = NS.GetConfig()
+check(cvars.SoftTargetInteract == "3", "upgrade: the new set is written")
+check(cvars.SoftTargetIconGameObject == "1", "upgrade: the object cvar is written")
+check(cfgB.savedCVars.SoftTargetInteract == "1", "upgrade: the old saved original is kept (not ours)")
+check(cfgB.savedCVars.SoftTargetIconGameObject == "0", "upgrade: the new name's original is read and saved")
+check(cfgB.savedCVars.nameplateGameObjectMaxDistance == "20", "upgrade: plate distance original saved")
+NS.Disable()
+check(cvars.SoftTargetInteract == "1" and cvars.SoftTargetInteractRange == "10"
+  and cvars.SoftTargetInteractArc == "0" and cvars.SoftTargetNameplateInteract == "0"
+  and cvars.SoftTargetIconGameObject == "0" and cvars.nameplateGameObjectMaxDistance == "20"
+  and cvars.SoftTargetInteractOnlyInRange == "1",
+  "upgrade: Disable restores the old set AND the new set")
+check(NS.GetConfig().savedCVars == nil, "upgrade: saved table cleared after restore")
+
+-- (c) readiness: settings not loaded at Enable — nothing is saved or written
+-- silently; a retry lands when they answer, and the world event re-applies.
+local cvarsLoaded = false
+local plainGet, plainSet = function(n) return cvars[n] end,
+  function(n, v) if cvars[n] ~= nil then cvars[n] = tostring(v) end end
+_G.GetCVar = function(n) if not cvarsLoaded then return nil end return cvars[n] end
+_G.SetCVar = function(n, v) if cvarsLoaded and cvars[n] ~= nil then cvars[n] = tostring(v) end end
+freshStore()
+timers = {}
+NS.Enable()
+check(next(NS.GetConfig().savedCVars) == nil, "not loaded: nothing saved yet (not a fake saved table)")
+check(cvars.SoftTargetIconGameObject == "0", "not loaded: nothing written yet")
+check(#timers >= 1, "not loaded: a retry is scheduled instead of silently writing nothing")
+cvarsLoaded = true
+runTimers()
+check(cvars.SoftTargetIconGameObject == "1", "retry: the set is written once the settings answer")
+check(NS.GetConfig().savedCVars.SoftTargetIconGameObject == "0", "retry: the player's original is saved then")
+check(#timers == 0, "retry: no further retries once applied")
+-- the world event path, with no timer to help
+freshStore()
+cvarsLoaded = false
+NS.Enable()
+timers = {}
+cvarsLoaded = true
+NS._eventFrame.scripts.OnEvent(NS._eventFrame, "PLAYER_ENTERING_WORLD")
+check(cvars.SoftTargetIconGameObject == "1", "PLAYER_ENTERING_WORLD re-applies when the load-time read failed")
+_G.GetCVar, _G.SetCVar = plainGet, plainSet
+
+-- (d) classifier: no UnitExists gate — a game object is not a unit.
+freshStore()
+_G.UnitExists = function() return false end
+plate.unit = "nameplate1"; plateIsSoft = true; plateLookup = true
+target = { guid = "GameObject-0-1-2-3-1617-000", name = "Peacebloom" }
+check(NS.Enable() == true, "Enable for the classifier checks")
+local k, n = NS.CurrentKind()
+check(k == "herb" and n == "Peacebloom",
+  "classifier: name + GameObject GUID decide with UnitExists false")
+check(NS.Refresh() == "herb", "a herb node sparkles even though UnitExists('softinteract') is false")
+check(isShown(), "frame shown for the node")
+
+-- (e) leak route 1 — an NPC soft target with no node anywhere draws nothing.
+target = { guid = "Creature-0-1-2-3-999-000", name = "Dar" }
+check(NS.Refresh() == "none", "route 1: an NPC soft target is no kind")
+check(not isShown(), "route 1: nothing drawn on the NPC's plate")
+target = { guid = "Creature-0-1-2-3-999-000", name = "Peacebloom" }
+check(NS.Refresh() == "none", "route 1: a Creature GUID with a herb name never sparkles")
+
+-- (f) leak route 2 — the plate was the node's and gets recycled to another
+-- unit: the quarter-second tick drops the sparkle at once.
+target = { guid = "GameObject-0-1-2-3-1617-000", name = "Peacebloom" }
+plate.unit = "nameplate1"; plateIsSoft = true
+check(NS.Refresh() == "herb", "node sparkles on its own plate")
+local fr = NS._frame
+fr.scripts.OnUpdate(fr, 0.3)
+check(fr.shown == true, "tick: an anchor that is still the soft target's keeps the sparkles")
+plate.unit = "nameplate7"; plateIsSoft = false      -- the client recycled it
+fr.scripts.OnUpdate(fr, 0.3)
+check(fr.shown == false, "route 2: a plate recycled to another unit drops the sparkle on the tick")
+check(NS._kind == nil and NS._plate == nil, "route 2: no kind and no plate left after the drop")
+
+-- (g) Refresh refuses a plate that is not the soft target's.
+plate.unit = "nameplate1"; plateIsSoft = false
+local okFresh = NS.Refresh() == "staleplate"
+check(okFresh, "Refresh: a plate whose unit is not the soft target is refused (staleplate)")
+check(not isShown(), "staleplate hides the frame")
+plateIsSoft = true
+
+-- (h) plate lookup falls back to scanning the live plates.
+plateLookup = false
+check(NS.Refresh() == "herb", "plate found by scanning live plates (GetNamePlateForUnit answered nil)")
+check(NS._frame ~= nil and NS._frame.anchor == plate, "anchored to the scanned plate")
+check(isShown(), "shown on the scanned plate")
+plateLookup = true
+
+-- (i) texture: the file ID is refused on build 71619; the stock star draws.
+textureRefusesId = true
+NS._frame = nil; NS._texture = nil
+check(NS.Refresh() == "herb", "Refresh rebuilds the frame for the texture check")
+check(NS._texture == "Interface\\Cooldown\\star4", "ID refused -> the star fallback is what renders")
+check(NS._frame ~= nil and NS._frame._sprites[1].tex == "Interface\\Cooldown\\star4", "the sprites carry the star texture")
+textureRefusesId = false
+NS._frame = nil; NS._texture = nil
+check(NS.Refresh() == "herb", "Refresh rebuilds the frame again")
+check(NS._texture == 984391, "when the client accepts the file ID it wins")
+textureRefusesId = true
+NS.Disable()
 
 -- TOC load order: after Forager's data, before the window.
 local toc = {}
