@@ -18,8 +18,11 @@
 -- units). The thread header replaces the window title: rail toggle, the
 -- contact's class icon + name (in the class colour when it clears 4.5:1 on the
 -- header base, else the warm cream), the presence glyph in a reserved 32px
--- slot (for /who later), the "..." thread menu and the close x. Pin / Read /
--- Del leave the header for a rail-row hover strip and the "..." menu; "+ New"
+-- slot (for /who later) and the close x. Pin / Read / Del / the game actions
+-- live on the right-click CONTACT CONTEXT MENU (WhisperMessenger parity Card
+-- 1, Dec 28 2026 — a sectioned, cursor-anchored T.Dropdown opened by a
+-- right-click on a rail contact or on the thread-header name; the old "..." header button and
+-- the rail-row hover strip are gone); "+ New"
 -- becomes a pencil in the rail's search row. Tab toggles the rail ONLY while
 -- one of the window's own EditBoxes holds focus; the rail auto-opens on new
 -- unread on another thread, never in combat lockdown (§2.3). Saved geometry
@@ -312,9 +315,10 @@ local M = {
   WINDOW_MAX_HEIGHT_FRACTION = 0.60,
   LAYOUT_VERSION = 2,          -- the saved-state marker (window.layoutVersion)
   -- Header (§2.4.1) — layout B: toggle 24 | class icon 16 + name + 32 status
-  -- slot ... "..." 24 | 12px clearance | close x 24.
+  -- slot | 12px clearance | close x 24. (Parity Card 1, Dec 28 2026: the "..."
+  -- thread-menu button and the rail-row hover strip are GONE — the right-click
+  -- context menu replaced both.)
   HEADER_TOGGLE_WIDTH = 24,
-  HEADER_MENU_WIDTH = 24,
   HEADER_CLOSE_CLEARANCE = 12,
   HEADER_ICON_SIZE = 16,
   HEADER_TITLE_GAP = 8,
@@ -323,17 +327,8 @@ local M = {
   -- The rail's search row + pencil.
   SEARCH_PENCIL_SIZE = 24,
   SEARCH_PENCIL_GAP = 8,
-  -- The rail row's hover action strip (§2.4.4): Pin 40 + 4 + Read 40 + 8 +
-  -- Del 32 = 124, inside a 144 x 24 opaque plate at the row's bottom-right.
-  ROW_ACTION_PIN_WIDTH = 40,
-  ROW_ACTION_READ_WIDTH = 40,
-  ROW_ACTION_DEL_WIDTH = 32,
-  ROW_ACTION_HEIGHT = 24,
-  ROW_ACTION_GAP = 4,
-  ROW_ACTION_DANGER_GAP = 8,
-  ROW_ACTION_STRIP = 124,
-  ROW_ACTION_MASK = 144,
-  -- The "..." thread menu.
+  -- The contact context menu (Parity Card 1): 160 wide, 24px rows, a 0.35 rule
+  -- between sections — the kit's T.Dropdown, cursor-anchored.
   MENU_WIDTH = 160,
   MENU_ROW_HEIGHT = 24,
   MENU_RULE_ALPHA = 0.35,
@@ -341,7 +336,6 @@ local M = {
   -- guaranteed ellipsis or multiplication sign); the close stays the shipped x.
   GLYPH_RAIL_CLOSED = ">",
   GLYPH_RAIL_OPEN = "<",
-  GLYPH_MENU = "...",
   GLYPH_CLOSE = "x",
   TOP_BAR_HEIGHT = 32,
   COMPOSER_HEIGHT = 48,
@@ -441,10 +435,6 @@ local M = {
 }
 M.SEARCH_TOTAL_HEIGHT = M.CONTACT_SEARCH_HEIGHT + M.CONTACT_SEARCH_MARGIN * 2
 M.SEND_RIGHT_INSET = M.GRIP_SIZE + 4
--- Derived, never literals at call sites (§3.1).
-M.ROW_ACTION_STRIP = M.ROW_ACTION_PIN_WIDTH + M.ROW_ACTION_GAP + M.ROW_ACTION_READ_WIDTH
-  + M.ROW_ACTION_DANGER_GAP + M.ROW_ACTION_DEL_WIDTH
-M.ROW_ACTION_MASK = M.ROW_ACTION_STRIP + T.space.sm + M.ROW_PAD_X
 Win.METRICS = M
 
 local function isFiniteNumber(v)
@@ -504,6 +494,17 @@ end
 -- 360 closed / 581 open — the resizable floor, tracking the rail.
 function Win.WindowMinWidth(open)
   return M.COLUMN_MIN_WIDTH + Win.RailPart(open ~= false)
+end
+
+-- The ONE width decision (Layout B Defect 2, Dec 28 2026): a window is EXACTLY
+-- its conversation column plus the rail part (221 open / 0 closed); the column
+-- is clamped into [COLUMN_MIN_WIDTH, WINDOW_MAX_WIDTH - railPart]. Pure and
+-- headless-testable; returns the outer width and the column it lands on.
+function Win.WindowWidthFor(columnWidth, railOpen)
+  local part = Win.RailPart(railOpen ~= false)
+  local col = clampNumber(columnWidth, M.COLUMN_MIN_WIDTH, M.WINDOW_MAX_WIDTH - part,
+    M.COLUMN_WIDTH)
+  return col + part, col
 end
 
 -- The header's left cluster: the thread header always belongs to the
@@ -1509,6 +1510,10 @@ function Win.SetRailOpen(open, reason)
     local delta = Win.RailPart(want) - Win.RailPart(was)
     local newWidth = clampNumber(width + delta, Win.WindowMinWidth(want), M.WINDOW_MAX_WIDTH,
       Win.WindowDefaultWidth(want))
+    -- The bounds for the NEW rail state go on BEFORE the resize: a client whose
+    -- SetWidth respects the resize bounds would otherwise clamp the shrink to
+    -- the OLD state's floor (Defect 2 follow-through, Dec 28 2026).
+    Win.ApplyResizeBounds()
     local rightBefore = frameRight(f)
     call(f, "SetWidth", newWidth)
     local rightAfter = frameRight(f)
@@ -1533,7 +1538,6 @@ function Win.SetRailOpen(open, reason)
       state.width = newWidth
     end
     state.height = tonumber(state.height) or M.WINDOW_DEFAULT_HEIGHT
-    Win.ApplyResizeBounds()
   end
   if not want then
     -- Closing the rail while the search box holds the filter clears it, so
@@ -1589,6 +1593,51 @@ function Win.SaveGeometry()
   if okH and type(height) == "number" and height > 0 then
     state.height = height
   end
+  return true
+end
+
+-- ── The exact-width seam (Layout B Defect 2, Dec 28 2026) ───────────────────
+-- The window's total width must be EXACTLY the conversation column + the rail
+-- part in every state (first draw, across the toggle, on login with any saved
+-- size). The client's own layout cache is the path that broke it: a named,
+-- movable frame that StartMoving flagged user-placed has its cached anchor and
+-- W/H (the old two-pane 900x560, or a drag-resized 858x687) restored at
+-- PLAYER_LOGIN AFTER ensureFrame's SetSize — so the frame came up 900 wide
+-- while Win.Relayout read that width and Win.CalculateLayout clamped the layout
+-- to 660, leaving a ~240px empty panel right of the transcript until a rail
+-- toggle re-sized the frame. Two layers keep it impossible now:
+--   1. ensureFrame / the drag stop call SetUserPlaced(false) so the client's
+--      layout cache never owns the frame's geometry (our saved table is the
+--      only source of truth);
+--   2. Win.Relayout re-asserts the frame's width to the layout's width every
+--      pass — whatever put it elsewhere (a cache restore, an opposing anchor
+--      pair, a hand-edited save), the frame is set back to column + railPart.
+-- Returns true when the width had to change.
+function Win.EnforceFrameWidth(f, targetWidth)
+  if type(f) ~= "table" or type(targetWidth) ~= "number" or targetWidth <= 0 then
+    return false
+  end
+  local okW, current = call(f, "GetWidth")
+  if okW and type(current) == "number" and math.abs(current - targetWidth) < 0.001 then
+    return false
+  end
+  call(f, "SetWidth", targetWidth)
+  local okW2, after = call(f, "GetWidth")
+  if okW2 and type(after) == "number" and math.abs(after - targetWidth) < 0.001 then
+    return true
+  end
+  -- Still mismatched: an opposing anchor pair fixes the width (a dragged frame,
+  -- a layout-cache restore with two points). Collapse to the ONE saved anchor
+  -- point, then set the width again.
+  local state = activeState() or {}
+  local anchorPoint = type(state.anchorPoint) == "string" and state.anchorPoint or "CENTER"
+  local relativePoint = type(state.relativePoint) == "string" and state.relativePoint
+    or anchorPoint
+  local parent = rawget(_G, "UIParent")
+  call(f, "ClearAllPoints")
+  call(f, "SetPoint", anchorPoint, parent, relativePoint, tonumber(state.x) or 0,
+    tonumber(state.y) or 0)
+  call(f, "SetWidth", targetWidth)
   return true
 end
 
@@ -1705,16 +1754,10 @@ local GHOST_REST = { bg = "windowBg", bgAlpha = 0, edge = "cardLine", edgeAlpha 
 local GHOST_HOVER = { bg = "tabHover", bgAlpha = 0.55, edge = "cardLine", edgeAlpha = 1, label = "textPrimary" }
 local BUTTON_FACES = {
   ghost = { rest = GHOST_REST, hover = GHOST_HOVER },
-  -- Pin: a ghost that goes gold while the thread is pinned — the gold is the
-  -- wash and the edge, the word stays textPrimary.
-  pin = {
-    rest = GHOST_REST,
-    hover = GHOST_HOVER,
-    active = { bg = "goldDim", bgAlpha = 0.15, edge = "goldDim", edgeAlpha = 0.65, label = "textPrimary" },
-    activeHover = { bg = "goldDim", bgAlpha = 0.24, edge = "goldDim", edgeAlpha = 0.85, label = "textPrimary" },
-  },
-  -- Del / the row strip's Del: the danger hover — the danger wash + edge, the
-  -- word textPrimary.
+  -- Del / the toast's x / the danger row: the danger hover — the danger wash +
+  -- edge, the word textPrimary. (The pinned-face gold pair retired with the
+  -- rail-row hover strip, Parity Card 1: the context menu's pin row flips its
+  -- label instead of wearing an active face.)
   danger = {
     rest = GHOST_REST,
     hover = { bg = "dangerMuted", bgAlpha = 0.14, edge = "dangerMuted", edgeAlpha = 0.65, label = "textPrimary" },
@@ -1808,70 +1851,13 @@ local function paintRailRow(row)
   end
 end
 
--- §2.4.4 — the row's hover action strip. Shown on OnEnter: an OPAQUE plate
--- (the row's own state colour pre-blended over the pane — the wash itself is
--- translucent and would ghost the preview through) above the preview text and
--- the pill, with Pin / Read / Del one level above it so they keep the mouse.
--- The unread pill hides while the strip is up (it lives in the same band).
-local function paintRailActions(row)
-  if type(row) ~= "table" then
-    return
-  end
-  local strip = row._strip
-  if type(strip) ~= "table" then
-    return
-  end
-  local show = row._hover == true and row._key ~= nil
-  if show then
-    local r, g, b
-    if row._selected == true then
-      r, g, b = T.Wash("windowBg", "goldDim", 0.15)
-    else
-      -- tabHover IS leather @0.55 (T.R("tabHover") resolves the craft leather
-      -- rgb), so this pre-blends the row's hover plate to an opaque colour.
-      r, g, b = T.Wash("windowBg", "tabHover", 0.55)
-    end
-    call(strip, "SetBackdropColor", r, g, b, 1)
-    call(strip, "Show")
-    if type(row._badge) == "table" then
-      call(row._badge, "Hide")
-    end
-  else
-    call(strip, "Hide")
-    -- The pill returns only if this row actually carries unread lines.
-    if type(row._badge) == "table" and (tonumber(row._unreadCount) or 0) > 0
-      and type(row._badgeText) == "table" and tostring(row._badgeText:GetText() or "") ~= "" then
-      call(row._badge, "Show")
-    end
-  end
-  for _, btn in ipairs({ row._stripPin, row._stripRead, row._stripDel }) do
-    if type(btn) == "table" then
-      if show then call(btn, "Show") else call(btn, "Hide") end
-    end
-  end
-end
-Win.PaintRailActions = paintRailActions
-
--- Is the mouse over the row or one of its strip buttons? (A child Button
--- receives its own OnLeave, so the row's strip would drop as soon as the
--- cursor moved onto Pin/Read/Del without this check.)
-local function rowStripHovered(row)
-  local focusFn = rawget(_G, "GetMouseFocus")
-  if type(focusFn) ~= "function" then
-    return false
-  end
-  local ok, over = pcall(focusFn)
-  if not ok or type(over) ~= "table" then
-    return false
-  end
-  return over == row or over == row._strip or over == row._stripPin
-    or over == row._stripRead or over == row._stripDel
-end
-
+-- WhisperMessenger parity Card 1 (Dec 28 2026): the rail row's hover action
+-- strip is GONE. A row hovers to its state wash and nothing else — every Pin /
+-- Read / Del / game action lives on the right-click context menu (one menu,
+-- one place, Del separated and confirmed).
 local function setRowHover(row, hovered)
-  row._hover = hovered == true or rowStripHovered(row)
+  row._hover = hovered == true
   paintRailRow(row)
-  paintRailActions(row)
 end
 
 local function buildRow(parent, index, rowWidth)
@@ -1982,79 +1968,19 @@ local function buildRow(parent, index, rowWidth)
       Win.Select(self._key)
     end
   end)
+  -- Parity Card 1: right-click a rail contact → the contact context menu (the
+  -- one menu, cursor-anchored). Left-click still selects.
+  call(row, "SetScript", "OnMouseDown", function(self, button)
+    if button == "RightButton" and type(self._key) == "string" then
+      Win.OpenContextMenu(self._key, "rail")
+    end
+  end)
   call(row, "SetScript", "OnEnter", function(self)
     setRowHover(self, true)
   end)
   call(row, "SetScript", "OnLeave", function(self)
     setRowHover(self, false)
   end)
-  -- §2.4.4 — the hover action strip: an opaque plate (ROW_ACTION_MASK 144 x
-  -- ROW_ACTION_HEIGHT 24) at the row's bottom-right, covering the preview line
-  -- and the pill; the three 24px buttons (Pin 40 / Read 40 / Del 32, gaps 4
-  -- and the danger 8, inset ROW_PAD_X 12) ride one level above it. All pooled
-  -- children of the row, built once here; paintRailActions shows / hides them.
-  local strip = T.Fill(row, "windowBg", { kind = "Frame" })
-  local stripPin, stripRead, stripDel
-  if type(strip) == "table" then
-    call(strip, "SetSize", M.ROW_ACTION_MASK, M.ROW_ACTION_HEIGHT)
-    call(strip, "SetPoint", "BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
-    call(strip, "EnableMouse", false)
-    local okL, rowLevel = call(row, "GetFrameLevel")
-    if okL and type(rowLevel) == "number" then
-      call(strip, "SetFrameLevel", rowLevel + 1)
-    end
-    call(strip, "Hide")
-    local function stripButton(label, width, faces, offsetRight)
-      local btn = headerButton(strip, label, width, faces, nil, M.ROW_ACTION_HEIGHT)
-      if type(btn) ~= "table" then
-        return nil
-      end
-      call(btn, "SetPoint", "BOTTOMRIGHT", strip, "BOTTOMRIGHT", -offsetRight, 0)
-      local okB, stripLevel = call(strip, "GetFrameLevel")
-      if okB and type(stripLevel) == "number" then
-        call(btn, "SetFrameLevel", stripLevel + 1)
-      end
-      call(btn, "SetScript", "OnEnter", function(self)
-        self._hover = true
-        paintHeaderButton(self)
-        setRowHover(row, true)
-      end)
-      call(btn, "SetScript", "OnLeave", function(self)
-        self._hover = false
-        paintHeaderButton(self)
-        setRowHover(row, false)
-      end)
-      call(btn, "Hide")
-      return btn
-    end
-    local delOffset = M.ROW_PAD_X
-    local readOffset = delOffset + M.ROW_ACTION_DEL_WIDTH + M.ROW_ACTION_DANGER_GAP
-    local pinOffset = readOffset + M.ROW_ACTION_READ_WIDTH + M.ROW_ACTION_GAP
-    stripDel = stripButton("Del", M.ROW_ACTION_DEL_WIDTH, BUTTON_FACES.danger, delOffset)
-    stripRead = stripButton("Read", M.ROW_ACTION_READ_WIDTH, BUTTON_FACES.ghost, readOffset)
-    stripPin = stripButton("Pin", M.ROW_ACTION_PIN_WIDTH, BUTTON_FACES.pin, pinOffset)
-    if type(stripDel) == "table" then
-      call(stripDel, "SetScript", "OnClick", function(self)
-        if type(row._key) == "string" then
-          Win.ConfirmDeleteKey(row._key)
-        end
-      end)
-    end
-    if type(stripRead) == "table" then
-      call(stripRead, "SetScript", "OnClick", function()
-        if type(row._key) == "string" then
-          Win.MarkReadKey(row._key)
-        end
-      end)
-    end
-    if type(stripPin) == "table" then
-      call(stripPin, "SetScript", "OnClick", function()
-        if type(row._key) == "string" then
-          Win.TogglePinFor(row._key)
-        end
-      end)
-    end
-  end
   row._glyph = glyph
   row._unresolved = unresolved
   row._classIcon = classIcon
@@ -2066,10 +1992,6 @@ local function buildRow(parent, index, rowWidth)
   row._pin = pin
   row._bar = bar
   row._split = split
-  row._strip = strip
-  row._stripPin = stripPin
-  row._stripRead = stripRead
-  row._stripDel = stripDel
   row._selected = false
   row._hover = false
   row._unreadCount = 0
@@ -2347,39 +2269,136 @@ local function onEditKeyDown(self, key)
 end
 Win.OnEditKeyDown = onEditKeyDown
 
--- The "..." thread menu's rows (§2.4.2): Pin / Unpin, Mark read, then the
--- danger-separated Delete…; a held "+ New" draft offers only "Discard draft"
--- (there is no record to pin or mark); no active thread → no rows, and the
--- face is hidden.
-local function threadMenuOptions()
-  local key = Win.ActiveKey()
-  if key == nil then
+-- ── The contact context menu (WhisperMessenger parity Card 1, Dec 28 2026) ───
+-- One pooled, cursor-anchored T.Dropdown (opts.cursor + closeOnOutsideClick),
+-- opened by a right-click on a rail contact or on the thread-header name. The
+-- rows come from the data-driven model in Actions.MenuOptions (sections: game
+-- actions · conversation actions · Delete), rebuilt on every open so each
+-- label and disabled state follows the live client + thread state. The header
+-- "..." button and the rail-row hover strip that used to carry these actions
+-- are gone.
+function Win.ContextMenuOptions(key)
+  local rt = W.rt
+  local Actions = W.Actions
+  if type(rt) ~= "table" or type(Actions) ~= "table"
+    or type(Actions.MenuOptions) ~= "function" then
     return {}
   end
-  if Win.PendingTarget(key) ~= nil then
-    return {
-      { value = "discard", label = "Discard draft", danger = true },
-    }
+  local state = { draft = false, pinned = false, unread = false }
+  local contact = Actions.ContactOf(rt, key)
+  if contact == nil then
+    if type(key) ~= "string" or Win.PendingTarget(key) == nil then
+      return {}
+    end
+    state.draft = true
+  else
+    state.pinned = type(rt.store) == "table" and Store.IsPinned(rt.store, key) or false
+    state.unread = (tonumber(contact.conversation.unreadCount) or 0) > 0
   end
-  local rt = W.rt
-  local pinned = type(rt) == "table" and type(rt.store) == "table" and Store.IsPinned(rt.store, key)
-  return {
-    { value = "pin", label = pinned and "Unpin" or "Pin" },
-    { value = "read", label = "Mark read" },
-    { value = "delete", label = "Delete...", danger = true },
-  }
+  return Actions.MenuOptions(rt, contact, state)
 end
 
-local function threadMenuSelect(entry)
+function Win.ContextMenuSelect(entry, key)
   local value = type(entry) == "table" and entry.value or nil
-  if value == "pin" then
-    return Win.TogglePin()
-  elseif value == "read" then
-    return Win.MarkReadActive()
-  elseif value == "delete" then
-    return Win.ConfirmDeleteActive()
+  if value == nil or type(key) ~= "string" then
+    return false
+  end
+  if value == "delete" then
+    return Win.ConfirmDeleteKey(key)
   elseif value == "discard" then
-    return Win.DeleteActive()
+    return Win.DeleteKey(key)
+  elseif value == "pin" then
+    return Win.TogglePinFor(key)
+  elseif value == "toggle_read" then
+    local rt = W.rt
+    local conversation = type(rt) == "table" and type(rt.store) == "table"
+      and Store.Find(rt.store, key) or nil
+    if (tonumber(type(conversation) == "table" and conversation.unreadCount) or 0) > 0 then
+      return Win.MarkReadKey(key)
+    end
+    return Win.MarkUnreadKey(key)
+  end
+  local Actions = W.Actions
+  if type(Actions) == "table" and type(Actions.SelectGame) == "function" then
+    return Actions.SelectGame(W.rt, key, value)
+  end
+  return false
+end
+
+-- Open the one context menu for a contact at a point (rail right-click) or at
+-- the mouse (thread-header right-click). Any menu already open closes first
+-- (the kit's one-open-menu rule); the rows are rebuilt on every open.
+function Win.OpenContextMenu(key, source, x, y)
+  if type(key) ~= "string" then
+    return false
+  end
+  local menu = W.contextMenu
+  if type(menu) ~= "table" or type(menu.OpenAt) ~= "function" then
+    return false
+  end
+  local opts = Win.ContextMenuOptions(key)
+  if type(opts) ~= "table" or #opts == 0 then
+    return false
+  end
+  if menu:IsOpen() then
+    menu:Close()
+  end
+  W._contextMenuKey = key
+  W._contextMenuSource = source or "rail"
+  if type(x) ~= "number" or type(y) ~= "number" then
+    x, y = T.CursorPosition()
+  end
+  return menu:OpenAt(x, y) == true
+end
+
+function Win.CloseContextMenu()
+  local menu = W.contextMenu
+  if type(menu) == "table" and type(menu.Close) == "function" then
+    menu:Close()
+  end
+  W._contextMenuKey = nil
+end
+
+-- Is a point over the thread-header name cluster (class icon + name + status
+-- slot, left of the close x)? The frame's own right-click opens the context
+-- menu only there — the header's buttons keep their own mouse.
+function Win.IsOverHeaderThread(cx, cy)
+  local header = W.header
+  local hl = W.headerLayout
+  if type(hl) ~= "table" or type(header) ~= "table" then
+    return false
+  end
+  if type(cx) ~= "number" or type(cy) ~= "number" then
+    cx, cy = T.CursorPosition()
+  end
+  if type(cx) ~= "number" or type(cy) ~= "number" then
+    return false
+  end
+  local okL, left = call(header, "GetLeft")
+  local okT, top = call(header, "GetTop")
+  local okB, bottom = call(header, "GetBottom")
+  if not (okL and okT and okB) then
+    return false
+  end
+  if type(left) ~= "number" or type(top) ~= "number" or type(bottom) ~= "number" then
+    return false
+  end
+  if cy > top or cy < bottom then
+    return false
+  end
+  local x = cx - left
+  return x >= hl.threadLeft and x <= hl.groupRight
+end
+
+-- The window frame's own right-click: the thread-header name opens the same
+-- menu for the open thread. Anywhere else on the window a right-click does
+-- nothing (the game's own cursor menu stays available on the game world).
+function Win.HandleWindowRightClick(cx, cy)
+  if Win.IsOverHeaderThread(cx, cy) then
+    local key = Win.ActiveKey()
+    if key ~= nil then
+      return Win.OpenContextMenu(key, "header", cx, cy)
+    end
   end
   return false
 end
@@ -2414,6 +2433,13 @@ local function ensureFrame()
   local anchorPoint = type(state.anchorPoint) == "string" and state.anchorPoint or "CENTER"
   local relativePoint = type(state.relativePoint) == "string" and state.relativePoint or anchorPoint
   call(f, "SetPoint", anchorPoint, parent, relativePoint, tonumber(state.x) or 0, tonumber(state.y) or 0)
+  -- Defect 2 (Dec 28 2026): the frame is a NAMED, movable frame created before
+  -- PLAYER_LOGIN, so without this the client's own layout cache restores the
+  -- frame's cached anchor + W/H at PLAYER_LOGIN (MightiePackWhispers …
+  -- W: 900 H: 560, the old two-pane size) over the size we set — the window
+  -- then renders wider than the column + rail it lays out. Not user-placed: our
+  -- saved table (MightiePackWhisperCharDB.window) is the only geometry source.
+  call(f, "SetUserPlaced", false)
   call(f, "SetClampedToScreen", true)
   call(f, "SetResizable", true)
   -- The window stays resizable, its bounds tracking the rail (§2.5): width
@@ -2427,6 +2453,10 @@ local function ensureFrame()
   end)
   call(f, "SetScript", "OnDragStop", function(self)
     call(self, "StopMovingOrSizing")
+    -- StartMoving flags the frame user-placed (the client's layout cache would
+    -- then own its geometry); clear it again so our saved table stays the only
+    -- source (Defect 2).
+    call(self, "SetUserPlaced", false)
     Win.SaveGeometry()
   end)
   call(f, "SetScript", "OnSizeChanged", function()
@@ -2443,8 +2473,14 @@ local function ensureFrame()
   end)
   call(f, "SetScript", "OnHide", function()
     Win.ClearComposerFocus()
-    if type(W.threadMenu) == "table" and type(W.threadMenu.Close) == "function" then
-      pcall(W.threadMenu.Close, W.threadMenu)
+    Win.CloseContextMenu()
+  end)
+  -- Right-click on the thread-header name → the same contact context menu
+  -- (Parity Card 1). The header's buttons own their own rects; this fires only
+  -- where the mouse fell through to the frame (the name cluster).
+  call(f, "SetScript", "OnMouseDown", function(_, button)
+    if button == "RightButton" then
+      Win.HandleWindowRightClick()
     end
   end)
   call(f, "SetScript", "OnKeyDown", onKeyDown)
@@ -2549,34 +2585,28 @@ local function ensureFrame()
       call(W.headerStatus, "SetPoint", "LEFT", header, "LEFT", 0, 0)
       call(W.headerStatus, "SetWordWrap", false)
     end
-    -- Right cluster: the "..." thread menu, 12px clearance, the close x.
+    -- Right cluster: the close x (12px clearance to its left is kept — the
+    -- "..." thread-menu button is GONE, Parity Card 1: the right-click context
+    -- menu replaced it).
     W.closeBtn = headerButton(header, M.GLYPH_CLOSE, M.BUTTON_CLOSE_WIDTH, BUTTON_FACES.close,
       function() Win.Hide() end, M.HEADER_BUTTON_HEIGHT,
       { title = "Close", body = "Close the Whispers window. /wm opens it again." })
     if type(W.closeBtn) == "table" then
       call(W.closeBtn, "SetPoint", "TOPRIGHT", header, "TOPRIGHT", -M.HEADER_PAD_X, headerInsetY)
     end
-    W.menuBtn = headerButton(header, M.GLYPH_MENU, M.HEADER_MENU_WIDTH, BUTTON_FACES.ghost,
-      nil, M.HEADER_BUTTON_HEIGHT,
-      { title = "Thread", body = "Pin, mark read or delete this conversation." })
-    if type(W.menuBtn) == "table" then
-      call(W.menuBtn, "SetPoint", "TOPRIGHT", header, "TOPRIGHT",
-        -(M.HEADER_PAD_X + M.BUTTON_CLOSE_WIDTH + M.HEADER_CLOSE_CLEARANCE), headerInsetY)
-    end
-    -- The "..." menu: the kit's own T.Dropdown on our header face (opts.face),
-    -- with the danger row's rule (entry.danger) — the widget's furniture, one
-    -- menu at a time, Escape closes, never a protected call in combat.
-    if type(W.menuBtn) == "table" then
-      W.threadMenu = T.Dropdown(header, {
-        face = W.menuBtn,
-        width = M.MENU_WIDTH,
-        -- The face's own glyph: T.Dropdown refreshes the face label on every
-        -- select, and the "..." face must keep its glyph.
-        getLabel = function() return M.GLYPH_MENU end,
-        getOptions = function() return threadMenuOptions() end,
-        onSelect = function(entry) return threadMenuSelect(entry) end,
-      })
-    end
+    -- The contact context menu (Parity Card 1): the kit's own T.Dropdown in
+    -- cursor-anchored mode (opts.cursor + closeOnOutsideClick + alignLeft) —
+    -- no face button, one pooled menu, Escape closes and consumes the press, a
+    -- click elsewhere closes, one open menu at a time. Parented to the window
+    -- frame so it hides with the window.
+    W.contextMenu = T.Dropdown(f, {
+      cursor = true,
+      closeOnOutsideClick = true,
+      width = M.MENU_WIDTH,
+      alignLeft = true,
+      getOptions = function() return Win.ContextMenuOptions(W._contextMenuKey) end,
+      onSelect = function(entry) return Win.ContextMenuSelect(entry, W._contextMenuKey) end,
+    })
     local headerRule = rule(header, "cardLine", 1)
     W.headerRule = headerRule
     if type(headerRule) == "table" then
@@ -3025,6 +3055,16 @@ function Win.Relayout()
     layoutState.composerLines = lines
     layout = Win.CalculateLayout(layoutState, width, height)
   end
+  -- Layout B Defect 2 (Dec 28 2026): the frame's width is never trusted to
+  -- match the layout. Whatever put it elsewhere — the client's own layout cache
+  -- restoring a cached 900px size, an opposing anchor pair, a hand-edited save
+  -- — the frame is set to EXACTLY column + railPart and the layout recomputed,
+  -- so no empty panel can ever render right of the transcript.
+  if Win.EnforceFrameWidth(f, layout.width) then
+    local okW2, w2 = call(f, "GetWidth")
+    width = (okW2 and type(w2) == "number") and w2 or layout.width
+    layout = Win.CalculateLayout(layoutState, width, height)
+  end
   W.layout = layout
 
   -- Header: the full width, 32px, on the frame's top edge. The thread cluster
@@ -3038,7 +3078,7 @@ function Win.Relayout()
     call(W.header, "SetHeight", M.TOP_BAR_HEIGHT)
   end
   local groupRight = layout.width - M.HEADER_PAD_X - M.BUTTON_CLOSE_WIDTH
-    - M.HEADER_CLOSE_CLEARANCE - M.HEADER_MENU_WIDTH - M.HEADER_BUTTON_GAP
+    - M.HEADER_CLOSE_CLEARANCE
   local threadLeft = Win.ThreadLeft(layout.railOpen)
   local nameLeft = threadLeft + M.HEADER_ICON_SIZE + M.HEADER_TITLE_GAP
   local statusLeft = groupRight - M.HEADER_STATUS_SLOT
@@ -3295,17 +3335,6 @@ function Win.PaintRail(entries)
         end
       end
       setText(row._pin, entry.pinned and "PIN" or "")
-      -- The hover strip's Pin button flips its label and its gold face with the
-      -- thread too (active while pinned — the pin faces, not the ghost).
-      if type(row._stripPin) == "table" then
-        local stripLabel = entry.pinned and "Unpin" or "Pin"
-        if type(row._stripPin._label) == "table" then
-          setText(row._stripPin._label, stripLabel)
-        end
-        call(row._stripPin, "SetText", stripLabel)
-        row._stripPin._active = entry.pinned == true
-        paintHeaderButton(row._stripPin)
-      end
       local badgeText = Win.BadgeText(entry.unread)
       local pillWidth = 0
       if type(row._badge) == "table" then
@@ -3327,7 +3356,6 @@ function Win.PaintRail(entries)
       row._unreadCount = tonumber(entry.unread) or 0
       row._selected = activeKey ~= nil and entry.key == activeKey
       paintRailRow(row)
-      paintRailActions(row)
     end
   end
   for index = count + 1, #(W.railRows or {}) do
@@ -4107,13 +4135,6 @@ function Win.PaintHeaderThread()
   if type(W.headerStatus) == "table" then
     setText(W.headerStatus, hasThread and (Win.GlyphText(statusKind) or "") or "")
   end
-  if type(W.menuBtn) == "table" then
-    if key ~= nil then
-      call(W.menuBtn, "Show")
-    else
-      call(W.menuBtn, "Hide")
-    end
-  end
   return true
 end
 
@@ -4349,6 +4370,29 @@ function Win.MarkReadKey(key)
     return false
   end
   Store.MarkRead(rt.store, key)
+  Win.Refresh()
+  return true
+end
+
+-- WhisperMessenger parity Card 1 (Dec 28 2026): the context menu's "Mark as
+-- unread" row. The store's unread fields are the module's own unread truth
+-- (unreadCount feeds the rail pill and the toggle badge), so marking unread
+-- sets both of them to at least 1; an open thread is deselected first — an
+-- "unread" thread that stays selected would be marked read on the next Select.
+function Win.MarkUnreadKey(key)
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" or type(key) ~= "string" then
+    return false
+  end
+  local conversation = Store.Find(rt.store, key)
+  if type(conversation) ~= "table" then
+    return false
+  end
+  if type(rt.characterState) == "table" and rt.characterState.activeConversationKey == key then
+    rt.characterState.activeConversationKey = nil
+  end
+  conversation.unreadCount = math.max(1, tonumber(conversation.unreadCount) or 0)
+  conversation.unreadActivityCount = math.max(1, tonumber(conversation.unreadActivityCount) or 0)
   Win.Refresh()
   return true
 end

@@ -277,6 +277,7 @@ MightiePack/Modules/TownList/TownList_Engine.lua
 MightiePack/Modules/TownList/TownList_Parse.lua
 MightiePack/Modules/TownList/TownList_Window.lua
 MightiePack/Modules/Window/BestSetView.lua
+MightiePack/Modules/Whispers/Actions.lua
 MightiePack/Modules/Whispers/Core.lua
 MightiePack/Modules/Whispers/Filters.lua
 MightiePack/Modules/Whispers/Identity.lua
