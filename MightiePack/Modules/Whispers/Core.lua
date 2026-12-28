@@ -765,6 +765,14 @@ function W.Slash(msg)
       pkg.Print("Whispers: no active conversation to clear.")
       return
     end
+    -- W-05: deleting a whole thread is permanent, so the slash asks through the
+    -- same contact-naming StaticPopup the header Del button uses (Window.lua).
+    -- A host with no popup surface (the engine loaded alone) clears directly.
+    local Window = W.Window
+    if type(Window) == "table" and type(Window.ConfirmDelete) == "function"
+      and Window.ConfirmDelete(activeKey) then
+      return
+    end
     Store.Remove(rt.store, activeKey)
     rt.characterState.activeConversationKey = nil
     pkg.Print("Whispers: cleared the active conversation.")

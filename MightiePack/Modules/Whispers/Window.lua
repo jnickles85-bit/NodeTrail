@@ -127,6 +127,25 @@
 -- inside an event handler — the window's rt.scheduleRefresh / rt.refreshWindow
 -- both only mark dirty (and check auto-open), the flush paints.
 --
+-- FINISH PASS (Dec 28 2026 — Jia's whole-feature audit, W-01/W-02/W-04/W-05/
+-- W-06/#10):
+--   W-01   a refused send is never silent: rt.sendStatusByConversation[key]
+--          (status + the short reason Send.Handle records) is read by the
+--          window and shown under the composer; the footer grows 16px and the
+--          well gives it up; a send that proceeds clears it. A failed line
+--          paints the dangerMuted edge @0.6 and a textPrimary "Not sent —
+--          <reason>" caption beside Retry / Discard.
+--   W-02   a word is text: the rail's preview / clock / PIN and every button
+--          label render in textSecondary or textPrimary, clearing 4.5:1 in
+--          every state; goldDim / whisperRose / dangerMuted stay on bars,
+--          edges and washes.
+--   W-04   a blank transcript shows one centred muted line (+ New, /wm hide).
+--   W-05   the header Del and /wm clear confirm through one StaticPopup naming
+--          the contact (MIGHTIEPACK_WHISPERS_DELETE_CONVERSATION).
+--   W-06   META_PART_GAP and TOAST_GAP snapped to 8 (the between-items step).
+--   #10    the icon tooltip lists unread senders / counts while the badge is
+--          non-zero.
+--
 -- A10, all in this file: the new-whisper target entry; transcript hyperlink
 -- clicks (SetItemRef) and shift-click link insert straight into our own
 -- composer (ChatEdit_InsertLink is never called — it touches the secure chat
@@ -284,6 +303,9 @@ local M = {
   BUTTON_CLOSE_WIDTH = 24,
   TARGET_WIDTH = 280,
   TARGET_HEIGHT = 30,
+  -- The composer status line (W-01): the footer grows by this Carbon band under
+  -- the box while a refused send's status shows, and the well gives it up.
+  STATUS_LINE_HEIGHT = 16,
   -- Transcript bubbles (Jeremy's ruling: option B; Card B polish).
   TRANSCRIPT_PAD = 12,
   BUBBLE_MAX_FRACTION = 0.72,
@@ -294,7 +316,13 @@ local M = {
   BUBBLE_GAP_IN_GROUP = 4,
   META_HEIGHT = 14,
   META_GAP = 4,
-  META_PART_GAP = 6,
+  -- W-06: the two pure gaps snapped to the Carbon scale (4 / 8 / 12 / 16 / 24
+  -- / 32 / 48). 8 rather than 4: 4 is the pack's step INSIDE one cluster (the
+  -- in-group bubble gap, the meta line's own META_GAP, the action button gap,
+  -- the header button gap), while META_PART_GAP separates two distinct meta
+  -- parts (sender name vs clock) and TOAST_GAP separates two floating things
+  -- (the toast card from the medallion) — the between-items step is 8.
+  META_PART_GAP = 8,
   SEEN_HEIGHT = 14,
   SEEN_GAP = 4,
   SYSTEM_HEIGHT = 16,
@@ -311,12 +339,16 @@ local M = {
   ICON_BADGE_INSET = 4,
   ICON_BADGE_MIN_WIDTH = 16,
   ICON_BADGE_RIM = 1,
+  -- The icon tooltip lists at most this many unread senders before summarising
+  -- the rest on one "+N more" line (#10).
+  ICON_TOOLTIP_UNREAD_MAX = 4,
   -- Toast preview (rides the alert gate; 280 wide per the target shot).
   TOAST_WIDTH = 280,
   TOAST_HEIGHT = 48,
   TOAST_AVATAR = 24,
   TOAST_CLOSE = 18,
-  TOAST_GAP = 6,
+  -- W-06: 6 -> 8, the between-items Carbon step (see META_PART_GAP).
+  TOAST_GAP = 8,
   TOAST_BAR = 2,
   TOAST_PAD_X = 12,
   TOAST_PREVIEW_MAX = 90,
@@ -400,13 +432,17 @@ function Win.CalculateLayout(state, width, height, requestedContactsWidth)
   local contentHeight = contactsHeight
   local composerLines = Win.ComposerVisibleLines(state.composerLines)
   local composerExtra = (composerLines - 1) * M.COMPOSER_LINE_HEIGHT
-  local composerHeight = M.COMPOSER_HEIGHT + composerExtra
+  -- W-01: while a refused send's status line shows under the box the footer
+  -- carries one STATUS_LINE_HEIGHT band more and the well gives it up.
+  local composerStatus = state.sendStatus == true and M.STATUS_LINE_HEIGHT or 0
+  local composerHeight = M.COMPOSER_HEIGHT + composerExtra + composerStatus
   if composerHeight > contentHeight - M.DIVIDER then
     composerHeight = math.max(M.COMPOSER_HEIGHT, contentHeight - M.DIVIDER)
   end
   -- The box keeps its 8px top + 8px bottom padding inside the footer: one line
-  -- is 48 - 16 = 32, each extra line adds COMPOSER_LINE_HEIGHT to both.
-  local composerEditHeight = composerHeight - (M.COMPOSER_HEIGHT - M.COMPOSER_EDIT_HEIGHT)
+  -- is 48 - 16 = 32, each extra line adds COMPOSER_LINE_HEIGHT to both. The
+  -- status band never grows the box — it sits under it.
+  local composerEditHeight = M.COMPOSER_EDIT_HEIGHT + composerExtra
   local threadHeight = contentHeight - composerHeight - M.DIVIDER
   if threadHeight < 0 then threadHeight = 0 end
   local contactsListHeight = math.max(0, contactsHeight - M.SEARCH_TOTAL_HEIGHT)
@@ -422,6 +458,7 @@ function Win.CalculateLayout(state, width, height, requestedContactsWidth)
     composerHeight = composerHeight,
     composerLines = composerLines,
     composerEditHeight = composerEditHeight,
+    composerStatusHeight = composerStatus,
     threadHeight = threadHeight,
     -- The transcript's own column: the content column minus the scroll cue's
     -- gutter, so a right-hand bubble never sits under the cue.
@@ -511,6 +548,12 @@ function Win.GlyphText(kind)
   return GLYPH_TEXT[kind]
 end
 
+-- W-04: the blank transcript's one centred muted line — what to do on first
+-- open (and what /wm hide is). Painted in textMeta on the panelDeep well
+-- (4.77:1) only while nothing is painted.
+Win.EMPTY_TRANSCRIPT_TEXT =
+  "No whispers yet — press + New to start one.  /wm hide toggles whispers in your default chat."
+
 function Win.BadgeText(count)
   local n = tonumber(count) or 0
   if n <= 0 then
@@ -582,6 +625,20 @@ function Win.DeliveryActions(delivery)
     return { "Discard" }
   end
   return nil
+end
+
+-- W-01 (Improvement #2): the caption beside Retry / Discard on a failed line —
+-- the words "Not sent" plus the record's own stored reason when it carries one
+-- ("Send failed", "Message too long"). nil for any line that is not failed.
+function Win.NotSentText(descriptor)
+  if type(descriptor) ~= "table" or descriptor.delivery ~= "failed" then
+    return nil
+  end
+  local reason = descriptor.blockedReason
+  if type(reason) ~= "string" or reason == "" then
+    return "Not sent"
+  end
+  return "Not sent — " .. reason
 end
 
 -- The read line belongs on the newest outgoing line the contact has answered:
@@ -828,6 +885,33 @@ function Win.ActiveKey()
     return nil
   end
   return key
+end
+
+-- W-01: the availability refusal Send.Handle recorded for a conversation (nil
+-- when there is none). The window reads this table — nothing else did before.
+function Win.SendStatus(key)
+  local rt = W.rt
+  local statuses = type(rt) == "table" and rt.sendStatusByConversation or nil
+  if type(statuses) ~= "table" or key == nil then
+    return nil
+  end
+  return statuses[key]
+end
+
+-- The one-line composer status for a refusal record: the status word the
+-- record carries plus its short reason ("Send unavailable — BattleTag
+-- mismatch"). nil when there is no record.
+function Win.SendStatusText(record)
+  if type(record) ~= "table" then
+    return nil
+  end
+  local status = type(record.status) == "string" and record.status ~= "" and record.status
+    or "Send unavailable"
+  local reason = type(record.reason) == "string" and record.reason ~= "" and record.reason or nil
+  if reason == nil then
+    return status
+  end
+  return status .. " — " .. reason
 end
 
 -- isConversationOpen(key) = window visible AND selected key — the isActive
@@ -1097,6 +1181,11 @@ end
 
 -- The faces the Whispers chrome wears. A ghost is transparent at rest with no
 -- border (alpha 0 on a cardLine edge) and rowHover + cardLine on hover.
+--
+-- W-02 (owner ruling: a word is text): any face whose label reads as a WORD —
+-- "Pin"/"Unpin", "Del", the close x, "Send" — carries a text token that clears
+-- 4.5:1 in every state (textSecondary at rest, textPrimary on hover / while
+-- pinned). goldDim / dangerMuted stay on the fills and edges as decoration.
 local GHOST_REST = { bg = "panel", bgAlpha = 0, edge = "cardLine", edgeAlpha = 0, label = "textSecondary" }
 local GHOST_HOVER = { bg = "rowHover", bgAlpha = 1, edge = "cardLine", edgeAlpha = 1, label = "textPrimary" }
 local BUTTON_FACES = {
@@ -1106,25 +1195,33 @@ local BUTTON_FACES = {
     hover = { bg = "whisperRose", bgAlpha = 0.24, edge = "whisperRose", edgeAlpha = 0.65, label = "textPrimary" },
   },
   ghost = { rest = GHOST_REST, hover = GHOST_HOVER },
-  -- Pin: a ghost that goes gold while the thread is pinned.
+  -- Pin: a ghost that goes gold while the thread is pinned — the gold is the
+  -- wash and the edge, the word stays textPrimary (was goldDim on a goldDim
+  -- wash: 2.78 / 2.54:1).
   pin = {
     rest = GHOST_REST,
     hover = GHOST_HOVER,
-    active = { bg = "goldDim", bgAlpha = 0.15, edge = "goldDim", edgeAlpha = 0.65, label = "goldDim" },
-    activeHover = { bg = "goldDim", bgAlpha = 0.24, edge = "goldDim", edgeAlpha = 0.85, label = "goldDim" },
+    active = { bg = "goldDim", bgAlpha = 0.15, edge = "goldDim", edgeAlpha = 0.65, label = "textPrimary" },
+    activeHover = { bg = "goldDim", bgAlpha = 0.24, edge = "goldDim", edgeAlpha = 0.85, label = "textPrimary" },
   },
-  -- Del / the close x: the ghost's danger hover.
+  -- Del / the close x: the ghost's danger hover — the danger wash + edge, the
+  -- word in textPrimary (was dangerMuted on its own wash: 3.78 / 3.69:1).
   danger = {
     rest = GHOST_REST,
-    hover = { bg = "dangerMuted", bgAlpha = 0.14, edge = "dangerMuted", edgeAlpha = 0.65, label = "dangerMuted" },
+    hover = { bg = "dangerMuted", bgAlpha = 0.14, edge = "dangerMuted", edgeAlpha = 0.65, label = "textPrimary" },
   },
-  -- Send: idle while the box is empty, ready when it holds text.
+  -- Send: idle while the box is empty, ready when it holds text. The idle
+  -- label is textSecondary (was textMeta on sendIdle: 4.43:1, under the floor).
   send = {
-    rest = { bg = "sendIdle", bgAlpha = 1, edge = "sendIdle", edgeAlpha = 1, label = "textMeta" },
+    rest = { bg = "sendIdle", bgAlpha = 1, edge = "sendIdle", edgeAlpha = 1, label = "textSecondary" },
     active = { bg = "bubbleOut", bgAlpha = 1, edge = "whisperRose", edgeAlpha = 0.65, label = "textPrimary" },
     activeHover = { bg = "whisperRose", bgAlpha = 0.30, edge = "whisperRose", edgeAlpha = 0.65, label = "textPrimary" },
   },
 }
+
+-- The faces are published on Win so the contrast spec can compute every
+-- state's label-over-wash pair from the real table (W-02).
+Win.BUTTON_FACES = BUTTON_FACES
 
 -- ── Rail rows (Card B) ──────────────────────────────────────────────────────
 -- 48px tall, 12×8 padding, the name and the preview on ONE left x (both clear
@@ -1212,13 +1309,17 @@ local function buildRow(parent, index, rowWidth)
     call(name, "SetWidth", math.max(20,
       rowWidth - M.ROW_PAD_X * 2 - RAIL_GLYPH_COLUMN - RAIL_TIME_SLOT))
   end
-  local stamp = T.Text(row, "small", "textMeta", "")
+  -- W-02: the rail's meta words (preview, clock, the PIN label) are text, not
+  -- accent trim — textSecondary clears 4.5:1 in every row state (rest 6.32,
+  -- hover 5.93, selected 5.74, unread wash 5.66); goldDim stays the selected
+  -- bar and whisperRose the unread bar / wash / count pill.
+  local stamp = T.Text(row, "small", "textSecondary", "")
   if type(stamp) == "table" then
     sizeText(stamp, M.LABEL_SIZE)
     call(stamp, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -M.ROW_PAD_X, -M.ROW_PAD_Y)
     call(stamp, "SetJustifyH", "RIGHT")
   end
-  local preview = T.Text(row, "small", "textMeta", "")
+  local preview = T.Text(row, "small", "textSecondary", "")
   if type(preview) == "table" then
     sizeText(preview, M.LABEL_SIZE)
     -- Same left x as the name, by construction: it hangs off the name's
@@ -1228,7 +1329,7 @@ local function buildRow(parent, index, rowWidth)
     call(preview, "SetWordWrap", false)
     call(preview, "SetWidth", math.max(20, rowWidth - M.ROW_PAD_X * 2 - RAIL_GLYPH_COLUMN))
   end
-  local pin = T.Text(row, "small", "goldDim", "")
+  local pin = T.Text(row, "small", "textSecondary", "")
   if type(pin) == "table" then
     sizeText(pin, M.LABEL_SIZE)
     call(pin, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -(M.ROW_PAD_X + RAIL_TIME_SLOT), -M.ROW_PAD_Y)
@@ -1576,7 +1677,7 @@ local function ensureFrame()
       function() Win.MarkReadActive() end)
     placeButton(W.readBtn, M.BUTTON_READ_WIDTH)
     W.deleteBtn = headerButton(header, "Del", M.BUTTON_DEL_WIDTH, BUTTON_FACES.danger,
-      function() Win.DeleteActive() end)
+      function() Win.ConfirmDeleteActive() end)
     placeButton(W.deleteBtn, M.BUTTON_DEL_WIDTH)
     W.pinBtn = headerButton(header, "Pin", M.BUTTON_PIN_WIDTH, BUTTON_FACES.pin,
       function() Win.TogglePin() end)
@@ -1688,6 +1789,21 @@ local function ensureFrame()
   if type(transcriptList) == "table" and type(transcriptList.frame) == "table" then
     call(transcriptList.frame, "SetClipsChildren", true)
   end
+  -- W-04: the empty state. Its own host frame above the pooled rows (which
+  -- ride list.frame + 2 / + 3, see NEW_TARGET_LEVEL_CLEARANCE), centred in the
+  -- well while nothing is painted.
+  local emptyHost = T.NewFrame("Frame", nil, W.transcriptPane)
+  W.emptyHost = emptyHost
+  if type(emptyHost) == "table" then
+    W.emptyState = T.Text(emptyHost, "small", "textMeta", Win.EMPTY_TRANSCRIPT_TEXT)
+    if type(W.emptyState) == "table" then
+      sizeText(W.emptyState, M.LABEL_SIZE)
+      call(W.emptyState, "SetPoint", "CENTER", emptyHost, "CENTER", 0, 0)
+      call(W.emptyState, "SetJustifyH", "CENTER")
+      call(W.emptyState, "SetWordWrap", true)
+      call(W.emptyState, "Hide")
+    end
+  end
 
   -- Composer footer: a band of `panel` with a cardLine hairline along its top
   -- (well/composer), padding 8×12. The box is 32px on panelDeep with a
@@ -1760,6 +1876,21 @@ local function ensureFrame()
   end
   W.sendBtn = headerButton(footer, "Send", M.SEND_BUTTON_WIDTH, BUTTON_FACES.send,
     function() Win.SendComposer() end, M.COMPOSER_EDIT_HEIGHT)
+
+  -- W-01: the send-status line under the composer. It sits in the footer's
+  -- own bottom band (the footer grows by STATUS_LINE_HEIGHT while it shows —
+  -- See Win.CalculateLayout / Win.Relayout) and reads in textPrimary: the
+  -- availability refusal is a sentence, and dangerMuted on `panel` measures
+  -- 4.36:1, under the word floor, so the red is not carried into the word.
+  W.sendStatusLine = T.Text(footer, "small", "textPrimary", "")
+  if type(W.sendStatusLine) == "table" then
+    sizeText(W.sendStatusLine, M.LABEL_SIZE)
+    call(W.sendStatusLine, "SetPoint", "BOTTOMLEFT", footer, "BOTTOMLEFT",
+      M.COMPOSER_PAD_X, M.COMPOSER_PAD_Y)
+    call(W.sendStatusLine, "SetJustifyH", "LEFT")
+    call(W.sendStatusLine, "SetWordWrap", false)
+    call(W.sendStatusLine, "Hide")
+  end
 
   -- Resize grip (OnTheGrind's shape): drag sizes the frame; the release
   -- settles it and saves the geometry to MightiePackWhisperCharDB.window.
@@ -1898,6 +2029,9 @@ function Win.Relayout()
     contactsCollapsed = state.contactsCollapsed,
     contactsWidth = state.contactsWidth,
     composerLines = W.composerLines or 1,
+    -- W-01: the footer carries the status band while the active conversation
+    -- has a refused-send record to show.
+    sendStatus = Win.SendStatus(Win.ActiveKey()) ~= nil,
   }
   local layout = Win.CalculateLayout(layoutState, width, height, state.contactsWidth)
   -- A resize changes how the composer's text wraps: re-measure at the laid-out
@@ -1989,6 +2123,22 @@ function Win.Relayout()
     call(transcriptList.frame, "SetPoint", "TOPLEFT", pane, "TOPLEFT", 0, 0)
     call(transcriptList.frame, "SetSize", layout.contentWidth, layout.threadHeight)
   end
+  -- W-04: the empty state covers the same well, above every pooled row.
+  if type(W.emptyHost) == "table" then
+    call(W.emptyHost, "ClearAllPoints")
+    call(W.emptyHost, "SetPoint", "TOPLEFT", pane, "TOPLEFT", 0, 0)
+    call(W.emptyHost, "SetSize", layout.contentWidth, layout.threadHeight)
+    if type(transcriptList) == "table" and type(transcriptList.frame) == "table" then
+      local okL, listLevel = call(transcriptList.frame, "GetFrameLevel")
+      if okL and type(listLevel) == "number" then
+        -- Pooled rows ride list.frame + 2 (the bubble + 3): +4 clears them.
+        call(W.emptyHost, "SetFrameLevel", listLevel + 4)
+      end
+    end
+    if type(W.emptyState) == "table" then
+      call(W.emptyState, "SetWidth", math.max(40, layout.contentWidth - M.TRANSCRIPT_PAD * 2))
+    end
+  end
   -- Composer footer: the content column's bottom band (one line 48 tall, one
   -- COMPOSER_LINE_HEIGHT per extra visible line to the COMPOSER_MAX_LINES cap);
   -- the well stops one hairline above it. Inside: the box at 8x12 padding (32
@@ -2013,6 +2163,11 @@ function Win.Relayout()
     call(W.sendBtn, "ClearAllPoints")
     call(W.sendBtn, "SetPoint", "TOPRIGHT", footer, "TOPRIGHT", -M.SEND_RIGHT_INSET, -M.COMPOSER_PAD_Y)
     call(W.sendBtn, "SetSize", M.SEND_BUTTON_WIDTH, layout.composerEditHeight)
+  end
+  -- W-01: the status line runs the footer's width beside the box's margins.
+  if type(W.sendStatusLine) == "table" then
+    call(W.sendStatusLine, "SetWidth", math.max(40, layout.contentWidth - M.COMPOSER_PAD_X * 2
+      - M.SEND_RIGHT_INSET - M.SEND_BUTTON_WIDTH - M.SEND_BUTTON_GAP))
   end
   if type(W.grip) == "table" then
     call(W.grip, "ClearAllPoints")
@@ -2188,6 +2343,15 @@ local function buildTranscriptRow(parent)
   end
   row._retry = T.Button(row, "Retry", { font = "small", onClick = onActionClick })
   row._discard = T.Button(row, "Discard", { font = "small", onClick = onActionClick })
+  -- W-01 (Improvement #2): the "Not sent" caption beside the Retry / Discard
+  -- actions, in textPrimary (14.24:1 on the panelDeep well) — the dangerMuted
+  -- edge on the bubble is the decoration, the word is text.
+  row._notSent = T.Text(row, "small", "textPrimary", "")
+  if type(row._notSent) == "table" then
+    sizeText(row._notSent, M.LABEL_SIZE)
+    call(row._notSent, "SetJustifyH", "LEFT")
+    call(row._notSent, "Hide")
+  end
   if type(row._retry) == "table" then
     row._retry._row = row
     call(row._retry, "Hide")
@@ -2269,11 +2433,20 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
   local bubbleHeight = 0
   if type(bubble) == "table" and type(textFs) == "table" then
     local side = outgoing and "out" or "in"
-    if row._bubbleSide ~= side then
-      row._bubbleSide = side
+    -- W-01: a failed line wears the dangerMuted edge @0.6 instead of the rose
+    -- one, so an unsent bubble reads differently while scrolling; the words
+    -- ("Not sent — <reason>") sit beside Retry / Discard.
+    local failed = descriptor.delivery == "failed"
+    local look = side .. (failed and ":failed" or "")
+    if row._bubbleSide ~= look then
+      row._bubbleSide = look
       if outgoing then
-        -- Yours: the raised bubble tone + the rose edge at 0.38.
-        dress(bubble, "bubbleOut", { edge = "whisperRose", edgeAlpha = 0.38 })
+        if failed then
+          dress(bubble, "bubbleOut", { edge = "dangerMuted", edgeAlpha = 0.6 })
+        else
+          -- Yours: the raised bubble tone + the rose edge at 0.38.
+          dress(bubble, "bubbleOut", { edge = "whisperRose", edgeAlpha = 0.38 })
+        end
       else
         -- Theirs: the deeper bubble tone + the cardLine hairline at 0.85.
         dress(bubble, "bubbleIn", { edge = "cardLine", edgeAlpha = 0.85 })
@@ -2360,6 +2533,22 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
         call(row._retry, "Hide")
       end
     end
+    -- W-01: the "Not sent" caption rides the same line as the actions, at the
+    -- left margin, so a failed bubble says why in words beside its buttons.
+    if type(row._notSent) == "table" then
+      local caption = Win.NotSentText(descriptor)
+      if caption ~= nil then
+        setText(row._notSent, caption)
+        call(row._notSent, "ClearAllPoints")
+        call(row._notSent, "SetPoint", "TOPLEFT", row, "TOPLEFT", pad, -y)
+        call(row._notSent, "SetWidth", math.max(40, columnWidth - pad * 2
+          - M.ACTION_RETRY_WIDTH - M.ACTION_DISCARD_WIDTH - T.space.xs * 2 - pad))
+        call(row._notSent, "Show")
+      else
+        setText(row._notSent, "")
+        call(row._notSent, "Hide")
+      end
+    end
     y = y + M.ACTION_HEIGHT
   else
     if type(row._retry) == "table" then
@@ -2367,6 +2556,10 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
     end
     if type(row._discard) == "table" then
       call(row._discard, "Hide")
+    end
+    if type(row._notSent) == "table" then
+      setText(row._notSent, "")
+      call(row._notSent, "Hide")
     end
   end
 
@@ -2382,6 +2575,10 @@ local function layoutSystemRow(row, descriptor, columnWidth)
   if type(row._bubble) == "table" then call(row._bubble, "Hide") end
   if type(row._retry) == "table" then call(row._retry, "Hide") end
   if type(row._discard) == "table" then call(row._discard, "Hide") end
+  if type(row._notSent) == "table" then
+    setText(row._notSent, "")
+    call(row._notSent, "Hide")
+  end
   local line = row._system
   if type(line) == "table" then
     setText(line, descriptor.text or "")
@@ -2461,6 +2658,16 @@ function Win.PaintTranscript()
     end
   end
 
+  -- W-04: a blank transcript explains itself — the one centred muted line
+  -- ("press + New … /wm hide …") shows only while nothing was painted.
+  if type(W.emptyState) == "table" then
+    if painted == 0 then
+      call(W.emptyState, "Show")
+    else
+      call(W.emptyState, "Hide")
+    end
+  end
+
   if type(list.SetContent) == "function" then
     call(list, "SetContent", columnWidth, math.max(1, y))
   end
@@ -2525,6 +2732,26 @@ function Win.DiscardMessage(messageId)
 end
 
 -- ── Paint ───────────────────────────────────────────────────────────────────
+-- W-01: the composer's status line. Reads rt.sendStatusByConversation for the
+-- open conversation — written by Send.Handle on an availability refusal and
+-- cleared by the next send that proceeds — and shows the status with its short
+-- reason under the box; hides when there is nothing to say.
+local function paintSendStatus(key)
+  local line = W.sendStatusLine
+  if type(line) ~= "table" then
+    return nil
+  end
+  local text = Win.SendStatusText(Win.SendStatus(key))
+  if text == nil then
+    setText(line, "")
+    call(line, "Hide")
+    return nil
+  end
+  setText(line, text)
+  call(line, "Show")
+  return text
+end
+
 function Win.Refresh()
   local f = W.frame
   if type(f) ~= "table" then
@@ -2577,6 +2804,7 @@ function Win.Refresh()
   -- The composer's chrome (Send readiness, the Enter-to-send placeholder)
   -- belongs to whatever the box holds right now.
   refreshComposerChrome()
+  paintSendStatus(activeKey)
   Win.PaintTranscript()
   W.layout = layout
   return true
@@ -2772,20 +3000,100 @@ function Win.MarkReadActive()
   return true
 end
 
-function Win.DeleteActive()
+-- Remove one conversation now (no confirm): the store's retention callback
+-- fires and clears the active key (rt.onConversationRemoved). Used by the
+-- popup's OnAccept, by Win.DeleteActive and by /wm clear's headless fallback.
+function Win.DeleteKey(key)
   local rt = W.rt
-  local key = Win.ActiveKey()
-  if key == nil then
+  if type(rt) ~= "table" or type(rt.store) ~= "table" or type(key) ~= "string" then
     return false
   end
-  -- Explicit removal: the store's retention callback fires and clears the
-  -- active key (rt.onConversationRemoved).
+  if Store.Find(rt.store, key) == nil then
+    return false
+  end
   Store.Remove(rt.store, key)
   if type(rt.characterState) == "table" and rt.characterState.activeConversationKey == key then
     rt.characterState.activeConversationKey = nil
   end
   Win.Refresh()
   return true
+end
+
+function Win.DeleteActive()
+  return Win.DeleteKey(Win.ActiveKey())
+end
+
+-- ── Delete confirmation (W-05) ──────────────────────────────────────────────
+-- A whole thread is permanent; the pack confirms lesser things (see
+-- MIGHTIEPACK_DISABLE_MODULE in Options.lua). Both the header Del button and
+-- /wm clear (Core.lua) ask through this one dialog, which names the contact.
+local DELETE_DIALOG = "MIGHTIEPACK_WHISPERS_DELETE_CONVERSATION"
+
+-- The dialog, registered once on the client's StaticPopupDialogs table. The
+-- data it carries is `{ key = <conversation key> }` — the name is the message
+-- argument, exactly as MIGHTIEPACK_DISABLE_MODULE takes the module title.
+local function ensureDeleteDialog()
+  local registry = rawget(_G, "StaticPopupDialogs")
+  if type(registry) ~= "table" then
+    return nil
+  end
+  if type(registry[DELETE_DIALOG]) ~= "table" then
+    registry[DELETE_DIALOG] = {
+      text = "Delete the whole conversation with %s?\nThis cannot be undone.",
+      button1 = rawget(_G, "DELETE") or "Delete",
+      button2 = rawget(_G, "CANCEL") or "Cancel",
+      OnAccept = function(_, data)
+        if type(data) == "table" and data.key ~= nil then
+          Win.DeleteKey(data.key)
+        end
+      end,
+      timeout = 0,
+      whileDead = true,
+      hideOnEscape = true,
+      preferredIndex = 3,
+    }
+  end
+  return registry[DELETE_DIALOG]
+end
+
+-- Show the contact-naming confirm for one conversation. True when the popup
+-- went up; false when the host has no StaticPopup surface (a headless run) —
+-- the caller then deletes directly so the action still works.
+function Win.ConfirmDelete(key)
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" or type(key) ~= "string" then
+    return false
+  end
+  local conversation = Store.Find(rt.store, key)
+  if conversation == nil then
+    return false
+  end
+  local show = rawget(_G, "StaticPopup_Show")
+  if type(show) ~= "function" then
+    return false
+  end
+  local dialog = ensureDeleteDialog()
+  if dialog == nil then
+    return false
+  end
+  local clashes = Win.CollectClashingBattleTags(rt.store)
+  local name = Win.DisplayName(conversation.displayName or conversation.contactDisplayName
+    or conversation.battleTag or key, clashes)
+  local ok = pcall(show, DELETE_DIALOG, name, nil, { key = key })
+  return ok
+end
+
+-- The header Del button: confirm, and fall back to the direct delete only when
+-- no popup surface exists.
+function Win.ConfirmDeleteActive()
+  local key = Win.ActiveKey()
+  if key == nil then
+    return false
+  end
+  if Win.ConfirmDelete(key) then
+    return true
+  end
+  return Win.DeleteKey(key)
 end
 
 -- ── New-whisper target entry (A10) ──────────────────────────────────────────
@@ -3143,8 +3451,37 @@ function Win.SaveIconGeometry()
   return false
 end
 
--- The reference's tooltip, in the pack's tokens: the title, then the two
--- bindings the button answers to.
+-- #10: the tooltip's unread lines — one per unread sender ("Alice — 2
+-- unread") in rail order, capped at ICON_TOOLTIP_UNREAD_MAX with a "+N more"
+-- line for the rest. Empty when nothing is unread, so the tooltip stays the
+-- two bindings alone while the badge is hidden.
+function Win.UnreadTooltipLines(limit)
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" then
+    return {}
+  end
+  local maxLines = tonumber(limit) or M.ICON_TOOLTIP_UNREAD_MAX
+  local lines, shown, more = {}, 0, 0
+  for _, entry in ipairs(Win.BuildEntries(rt, "")) do
+    local unread = tonumber(entry.unread) or 0
+    if unread > 0 then
+      if shown < maxLines then
+        shown = shown + 1
+        lines[#lines + 1] = string.format("%s — %d unread", tostring(entry.displayName), unread)
+      else
+        more = more + 1
+      end
+    end
+  end
+  if more > 0 then
+    lines[#lines + 1] = "+" .. more .. " more"
+  end
+  return lines
+end
+
+-- The reference's tooltip, in the pack's tokens: the title, the unread
+-- senders/counts while the badge is non-zero (#10), then the two bindings the
+-- button answers to.
 function Win.ShowIconTooltip(owner)
   local tip = rawget(_G, "GameTooltip")
   if type(tip) ~= "table" or type(owner) ~= "table" then
@@ -3164,6 +3501,9 @@ function Win.ShowIconTooltip(owner)
   end
   if type(tip.AddLine) == "function" then
     local r, g, b = T.R("text")
+    for _, line in ipairs(Win.UnreadTooltipLines()) do
+      pcall(tip.AddLine, tip, line, r, g, b, true)
+    end
     pcall(tip.AddLine, tip, "Open/close: /wm", r, g, b, true)
     pcall(tip.AddLine, tip, "Shift-click: mark all as read", r, g, b, true)
   end
