@@ -126,6 +126,13 @@
 --       (whisper-grip.tga, no square outline, GRIP_SIZE / SEND_RIGHT_INSET
 --       kept); the group time dimmed to 45% (textTime) with names full and the
 --       Seen line untouched; burst pitch 4 / 12 pinned literally.
+--   W34 (W-10) the needsResolution rail marker: a quarantine / unresolved
+--       thread (conversation.needsResolution) wears a quiet 11px "?" token in
+--       textSecondary at the row's bottom-left; an ordinary thread shows
+--       nothing and a pooled row clears it when reused. (W-11, the first-open
+--       empty state, is already W26 — the #454 EMPTY_TRANSCRIPT_TEXT line
+--       shows whenever the transcript well is blank, including a fresh store
+--       with no conversations — so no second empty state was built.)
 --
 -- Run from the repo root:  lua5.1 tests/whispers_window_spec.lua
 
@@ -330,52 +337,81 @@ local function clearClassIconCoords()
   _G.CLASS_ICON_TCOORDS = nil
 end
 
--- ── W1: layout math (spec §13) ──────────────────────────────────────────────
+-- ── W1: layout math (Layout B §1.4, §3) ──────────────────────────────────────
 do
   local world = freshWorld()
   local Win = world.Win
   local M = Win.METRICS
   check(type(Win) == "table", "pkg.Whispers.Window exists")
-  check(M.WINDOW_MIN_WIDTH == 640, "min window width is 640")
-  check(M.CONTACTS_MIN_WIDTH == 180, "contacts min width is 180")
-  check(M.CONTACTS_RAIL_WIDTH == 46, "rail width is 46")
-  check(M.RAIL_COLLAPSE_BELOW == 110, "collapse point is 110")
-  check(M.RAIL_EXPAND_ABOVE == 125, "expand point is 125")
+  -- Layout B: the two-pane desktop constants are gone; the column + drawer are.
+  check(M.WINDOW_MIN_WIDTH == nil and M.CONTACTS_MIN_WIDTH == nil
+    and M.CONTACTS_RAIL_WIDTH == nil and M.RAIL_COLLAPSE_BELOW == nil
+    and M.RAIL_EXPAND_ABOVE == nil and M.DIVIDER == nil
+    and M.DIVIDER_HANDLE_WIDTH == nil,
+    "Layout B: the old two-pane constants retired (window min 640, contacts 180 / 46, hysteresis, drag divider)")
+  check(M.COLUMN_WIDTH == 420, "column default is 420")
+  check(M.COLUMN_MIN_WIDTH == 360, "column floor is 360")
+  check(M.WINDOW_MAX_WIDTH == 660, "the total-width cap is 660")
+  check(M.RAIL_WIDTH == 220 and M.RAIL_DIVIDER == 1, "the rail is 220 wide behind a 1px hairline")
+  check(M.WINDOW_DEFAULT_HEIGHT == 560 and M.WINDOW_MIN_HEIGHT == 320
+    and M.WINDOW_MAX_HEIGHT_FRACTION == 0.60, "height 560 default / 320 floor / 60% cap")
+  check(M.LAYOUT_VERSION == 2, "the saved-state marker is 2")
+  check(M.HEADER_TOGGLE_WIDTH == 24 and M.HEADER_MENU_WIDTH == 24
+    and M.HEADER_CLOSE_CLEARANCE == 12 and M.HEADER_ICON_SIZE == 16
+    and M.HEADER_TITLE_GAP == 8 and M.HEADER_STATUS_SLOT == 32
+    and M.HEADER_RAIL_CAPTION == "Contacts", "header constants (§2.4.1)")
+  check(M.SEARCH_PENCIL_SIZE == 24 and M.SEARCH_PENCIL_GAP == 8, "the pencil is 24 with an 8px gap")
+  check(M.ROW_ACTION_PIN_WIDTH == 40 and M.ROW_ACTION_READ_WIDTH == 40
+    and M.ROW_ACTION_DEL_WIDTH == 32 and M.ROW_ACTION_HEIGHT == 24
+    and M.ROW_ACTION_GAP == 4 and M.ROW_ACTION_DANGER_GAP == 8
+    and M.ROW_ACTION_STRIP == 124 and M.ROW_ACTION_MASK == 144,
+    "the row action strip: 40+4+40+8+32 = 124 in a 144 x 24 plate")
+  check(M.MENU_WIDTH == 160 and M.MENU_ROW_HEIGHT == 24 and M.MENU_RULE_ALPHA == 0.35,
+    "the thread menu: 160 wide, 24px rows, a 0.35 rule")
+  check(M.TARGET_HEIGHT == 32, "the new-target strip is 32 tall (was 30)")
+  check(M.GLYPH_RAIL_CLOSED == ">" and M.GLYPH_RAIL_OPEN == "<"
+    and M.GLYPH_MENU == "..." and M.GLYPH_CLOSE == "x", "the header glyphs are the ASCII constants")
   check(M.CONTACT_SEARCH_HEIGHT == 32 and M.CONTACT_SEARCH_MARGIN == 8,
     "Card B: search box 32 + 2×8 margins")
   check(M.SEARCH_TOTAL_HEIGHT == 48, "Card B: search strip total is 48")
+  -- The derived geometry (§3.1).
+  check(Win.RailPart(true) == 221 and Win.RailPart(false) == 0, "rail part 221 open / 0 closed")
+  check(Win.WindowDefaultWidth(true) == 641 and Win.WindowDefaultWidth(false) == 420,
+    "window default 641 open / 420 closed")
+  check(Win.WindowMinWidth(true) == 581 and Win.WindowMinWidth(false) == 360,
+    "window min 581 open / 360 closed")
+  check(Win.ThreadLeft(true) == 233 and Win.ThreadLeft(false) == 40,
+    "header thread cluster at 233 open / 40 closed")
 
-  local layout = Win.CalculateLayout({}, 900, 560, 300)
-  check(layout.contactsWidth == 300, "default contacts pane is 300")
-  check(layout.contactsHeight == 560 - M.TOP_BAR_HEIGHT,
-    "contactsHeight = height - topBarHeight (got " .. tostring(layout.contactsHeight) .. ")")
-  check(layout.contentWidth == 900 - 300 - 1, "contentWidth = width - contactsWidth - 1")
-  check(layout.threadHeight == layout.contentHeight - layout.composerHeight - 1,
+  local open = Win.CalculateLayout({}, 641, 560)
+  check(open.railOpen == true and open.railWidth == 220 and open.railPart == 221,
+    "a fresh layout has the rail open at 220")
+  check(open.columnWidth == 420 and open.contentWidth == 420, "the conversation column is 641 - 221 = 420")
+  check(open.contactsHeight == 560 - M.TOP_BAR_HEIGHT, "contactsHeight = height - topBarHeight")
+  check(open.threadHeight == open.contentHeight - open.composerHeight - 1,
     "threadHeight = contentHeight - composerHeight - 1")
-  check(layout.contactsListHeight == layout.contactsHeight - M.SEARCH_TOTAL_HEIGHT,
+  check(open.contactsListHeight == open.contactsHeight - M.SEARCH_TOTAL_HEIGHT,
     "contactsListHeight = contactsHeight - search strip")
-  check(layout.collapsed == false, "an expanded pane is not collapsed")
+  check(open.threadWidth == 408, "threadWidth = the 420 column - the 12px scroll cue gutter = 408")
+  check(open.railRowWidth == 220 - 12, "a rail row is 220 - 12 = 208 wide")
 
-  local rail = Win.CalculateLayout({ contactsCollapsed = true }, 900, 560, 300)
-  check(rail.contactsWidth == 46, "a collapsed pane lays out at the 46px rail")
-  check(rail.contentWidth == 900 - 46 - 1, "collapsed content width uses the rail")
-  check(rail.expandedContactsWidth == 300, "collapsed keeps the expanded width it returns to")
+  local closed = Win.CalculateLayout({ railOpen = false }, 420, 560)
+  check(closed.railOpen == false and closed.railWidth == 0 and closed.railPart == 0,
+    "a closed rail takes no width")
+  check(closed.columnWidth == 420, "the closed column is the whole 420 window")
+  check(closed.contactsWidth == 0, "a closed rail lays out at 0px (the pane hidden)")
 
-  local minWindow = Win.CalculateLayout({}, 640, 400, 300)
-  check(minWindow.contactsWidth == 300, "at min width a 300px pane still fits")
-  check(minWindow.contentWidth == 640 - 300 - 1, "min-window content width")
-  check(Win.ClampContactsWidth(640, 560, false) == 300,
-    "contacts width clamps so the chat column keeps its minimum")
-  check(Win.ClampContactsWidth(900, 560, false) == 560, "a wide pane fits in a 900px window")
-  check(Win.ClampContactsWidth(900, 50, false) == 180, "contacts width never drops below 180")
-  check(Win.ClampContactsWidth(900, 50, true) == 180, "collapsed clamp still floors at 180")
-
-  check(Win.NextCollapsed(false, 109) == true, "below 110 collapses an expanded pane")
-  check(Win.NextCollapsed(false, 110) == false, "at 110 the pane stays expanded")
-  check(Win.NextCollapsed(true, 125) == true, "at 125 a rail stays collapsed")
-  check(Win.NextCollapsed(true, 126) == false, "past 125 the rail expands")
-  check(Win.ExpandedWindowWidth(300) == 640, "expanded window width floors at 640")
-  check(Win.ExpandedWindowWidth(400) == 400 + 1 + 339, "expanded window width grows the window")
+  -- Defence in depth: the function clamps what it is handed.
+  local huge = Win.CalculateLayout({ railOpen = true }, 900, 560)
+  check(huge.width == 660 and huge.columnWidth == 660 - 221,
+    "a 900px request clamps to the 660 cap; the column is 439")
+  check(huge.threadWidth == 439 - 12, "bubble column 427 at the 439 cap")
+  local tiny = Win.CalculateLayout({ railOpen = false }, 200, 100)
+  check(tiny.width == 360 and tiny.height == 320, "a too-small request clamps to 360 x 320")
+  local narrow = Win.CalculateLayout({ railOpen = false }, 360, 560)
+  check(narrow.threadWidth == 348, "bubble column 348 at the 360 floor")
+  local bad = Win.CalculateLayout({ railOpen = true }, "abc", -5)
+  check(bad.width == 641 and bad.height == 320, "garbage width/height fall back / clamp, never throw")
 end
 
 -- ── W2: Bind — the §6 callbacks ─────────────────────────────────────────────
@@ -398,7 +434,7 @@ do
   check(rt.isWindowVisible() == false, "setWindowVisible(false) hides it again")
 end
 
--- ── W3: the frame, geometry restore and save ────────────────────────────────
+-- ── W3: the frame, geometry restore and save (Layout B) ──────────────────────
 do
   local world = freshWorld()
   local Win, rt = world.Win, world.rt
@@ -406,7 +442,10 @@ do
   local f = frameOf(world)
   check(type(f) == "table", "Bind builds the frame")
   check(f:GetName() == "MightiePackWhispers", "the frame is named MightiePackWhispers")
-  check(f:GetWidth() == 900 and f:GetHeight() == 560, "default frame size is 900×560")
+  check(f:GetWidth() == 641 and f:GetHeight() == 560,
+    "Layout B: the fresh default frame is 641x560 (rail open, column 420)")
+  check(world.character.window.railOpen == true and world.character.window.layoutVersion == 2,
+    "Bind -> ensureFrame migrates: railOpen true, layoutVersion 2")
   check(f:IsShown() == false, "the frame starts hidden")
   check(type(f:GetScript("OnUpdate")) == "function", "the frame has an OnUpdate (dirty flush)")
   check(type(f:GetScript("OnDragStart")) == "function" and type(f:GetScript("OnDragStop")) == "function",
@@ -414,58 +453,61 @@ do
   check(type(f:GetScript("OnKeyDown")) == "function", "the frame handles Esc (OnKeyDown)")
   check(f.hasBackdrop == true, "the frame is a Theme fill (backdrop)")
   check(type(f.backdropColor) == "table" and type(f.backdropBorderColor) == "table",
-    "the frame paints windowBg + hairline from Theme tokens")
+    "the frame paints windowBg + cardLine from Theme tokens")
 
   Win.Show()
   local layout = world.W.layout
-  check(layout ~= nil and layout.contentWidth == 599, "layout is computed at show (599 content)")
-  check(world.W.contactsPane:GetWidth() == 300 and world.W.contactsPane:GetHeight() == 528,
-    "contacts pane is 300×528")
-  check(world.W.transcriptPane:GetWidth() == 599
+  check(layout ~= nil and layout.contentWidth == 420, "layout is computed at show (420 column)")
+  check(world.W.contactsPane:GetWidth() == 220 and world.W.contactsPane:GetHeight() == 528,
+    "Layout B: contacts pane is 220 x 528")
+  check(world.W.transcriptPane:GetWidth() == 420
     and world.W.transcriptPane:GetHeight() == 528 - world.Win.METRICS.COMPOSER_HEIGHT - 1,
-    "Card B: the well is 599 × (contacts height − composer footer − the hairline)")
+    "Layout B: the well is 420 x (contacts height - composer footer - the hairline)")
   check(world.W.composerBg:GetHeight() == world.Win.METRICS.COMPOSER_EDIT_HEIGHT
-    and world.W.composerBg:GetWidth() == 599 - world.Win.METRICS.COMPOSER_PAD_X
+    and world.W.composerBg:GetWidth() == 420 - world.Win.METRICS.COMPOSER_PAD_X
       - world.Win.METRICS.SEND_RIGHT_INSET - world.Win.METRICS.SEND_BUTTON_GAP
       - world.Win.METRICS.SEND_BUTTON_WIDTH,
-    "Card B: the composer box is 32 tall, inset 12 left and clear of Send + the grip")
+    "the composer box is 32 tall, inset 12 left and clear of Send + the grip")
   check(world.W.composerFooter:GetHeight() == world.Win.METRICS.COMPOSER_HEIGHT
-    and world.W.composerFooter:GetWidth() == 599,
-    "Card B: the composer footer spans the content column at 48")
+    and world.W.composerFooter:GetWidth() == 420,
+    "the composer footer spans the conversation column at 48")
   check(world.W.sendBtn:GetHeight() == world.W.composerBg:GetHeight()
     and world.W.sendBtn:GetWidth() == world.Win.METRICS.SEND_BUTTON_WIDTH,
-    "Card B: Send is exactly the EditBox height (32) and 56 wide")
+    "Send is exactly the EditBox height (32) and 56 wide")
   check(world.W.header:GetHeight() == world.Win.METRICS.TOP_BAR_HEIGHT
-    and world.W.header:GetWidth() == 900,
-    "Card B: the header is 32 tall across the window")
+    and world.W.header:GetWidth() == 641,
+    "the header is 32 tall across the window")
   check(world.W.grip ~= nil and world.W.grip:GetWidth() == 18 and world.W.grip:GetHeight() == 18,
     "the window carries a bottom-right resize grip")
   local sizingPoint = nil
   f.StartSizing = function(self, point) sizingPoint = point; self.sizing = true end
   world.W.grip:GetScript("OnMouseDown")(world.W.grip, "LeftButton")
   check(sizingPoint == "BOTTOMRIGHT", "the grip starts sizing the frame from BOTTOMRIGHT")
-  f:SetSize(1040, 600)
+  f:SetSize(660, 600)
   world.W.grip:GetScript("OnMouseUp")(world.W.grip)
   check(f.sizing == true, "the grip released sizing")
-  check(world.character.window.width == 1040 and world.character.window.height == 600,
+  check(world.character.window.width == 660 and world.character.window.height == 600,
     "resize end persists the new size to MightiePackWhisperCharDB.window")
-  f:SetSize(900, 560)
+  f:SetSize(641, 560)
   local paneLeft, _, paneRel, paneX, paneY = world.W.transcriptPane:GetPoint(1)
-  check(paneLeft == "TOPLEFT" and paneRel == "TOPLEFT" and paneX == 301 and paneY == -32,
-    "the transcript pane sits right of the contacts pane, under the top bar")
+  check(paneLeft == "TOPLEFT" and paneRel == "TOPLEFT" and paneX == 221 and paneY == -32,
+    "the transcript pane sits right of the 220 rail + 1px hairline, under the 32px header")
 
   -- Drag stop persists geometry to MightiePackWhisperCharDB.window.
   f:ClearAllPoints()
   f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 120, -80)
-  f:SetSize(1000, 620)
+  f:SetSize(660, 620)
   f:GetScript("OnDragStop")(f)
   local state = world.character.window
   check(state.anchorPoint == "TOPLEFT" and state.relativePoint == "TOPLEFT",
     "drag stop saves the anchor points")
   check(state.x == 120 and state.y == -80, "drag stop saves the offsets")
-  check(state.width == 1000 and state.height == 620, "drag stop saves the size")
+  check(state.width == 660 and state.height == 620, "drag stop saves the size")
 
-  -- Restore at first open.
+  -- The ONE-TIME migration of a saved two-pane window (§2.5): a 1040x600 /
+  -- 260 pane table with no layoutVersion lands on the Layout B default for its
+  -- rail state — 641 (RESET, never clamped to 660), rail open, layoutVersion 2,
+  -- contactsWidth / contactsCollapsed dropped; the position is kept.
   local restored = freshWorld({
     characterState = {
       window = {
@@ -476,13 +518,39 @@ do
   })
   restored.Win.Bind(restored.rt)
   local rf = frameOf(restored)
-  check(rf:GetWidth() == 1040 and rf:GetHeight() == 600, "saved size is restored at first open")
+  check(rf:GetWidth() == 641 and rf:GetHeight() == 600,
+    "migration: a saved 1040 resets to 641 (rail open); the 600 height is kept")
+  local rstate = restored.character.window
+  check(rstate.layoutVersion == 2 and rstate.railOpen == true
+    and rstate.contactsWidth == nil and rstate.contactsCollapsed == nil,
+    "migration: layoutVersion 2, railOpen true, the old pane fields dropped")
   local rp, _, rrp, rx, ry = rf:GetPoint(1)
   check(rp == "TOPLEFT" and rrp == "TOPLEFT" and rx == 64 and ry == -48,
     "saved position is restored at first open")
   restored.Win.Show()
-  check(restored.W.layout.contactsWidth == 260, "saved contacts width is restored")
-  check(restored.W.layout.contentWidth == 1040 - 260 - 1, "restored layout math uses the saved pane")
+  check(restored.W.layout.railOpen == true and restored.W.layout.contactsWidth == 220
+    and restored.W.layout.contentWidth == 420, "the restored layout runs the Layout B column")
+  -- An old collapsed (46px strip) character lands on the closed drawer: 420.
+  local strip = freshWorld({
+    characterState = {
+      window = {
+        anchorPoint = "CENTER", relativePoint = "CENTER", x = 0, y = 0,
+        width = 900, height = 560, contactsWidth = 300, contactsCollapsed = true,
+      },
+    },
+  })
+  strip.Win.Bind(strip.rt)
+  local sf = frameOf(strip)
+  check(sf:GetWidth() == 420 and strip.character.window.railOpen == false,
+    "migration: an old collapsed (46px strip) character lands on railOpen false / 420")
+  -- A character whose height exceeds 60% of the screen clamps to it.
+  local short = freshWorld({
+    characterState = { window = { width = 641, height = 900, railOpen = true, layoutVersion = 2 } },
+  })
+  local maxH = math.floor(UIParent:GetHeight() * 0.60)
+  check(short.Win.MaxHeight() == maxH, "MaxHeight is 60% of UIParent:GetHeight() (UI units)")
+  short.Win.Bind(short.rt)
+  check(frameOf(short):GetHeight() == maxH, "a saved height above the cap clamps to 60% of the screen")
 end
 
 -- ── W4: the contacts rail — data, sort, filter, glyphs ──────────────────────
@@ -801,9 +869,25 @@ do
   Win.Select("wow::WOW::alice")
 
   check(Win.TogglePin() == true and alice.pinned == true, "Pin pins the active thread")
-  check(W.pinBtn._label:GetText() == "Unpin", "the Pin button reads Unpin while pinned")
+  -- Layout B: the header Pin/Read/Del buttons are gone — the thread menu's
+  -- rows and the rail row's hover strip carry them.
+  check(W.pinBtn == nil and W.readBtn == nil and W.deleteBtn == nil and W.newBtn == nil,
+    "Layout B: the five header buttons retire (no pinBtn / readBtn / deleteBtn / newBtn)")
+  local menu = W.threadMenu
+  check(type(menu) == "table" and type(menu.menu) == "table",
+    "the \"...\" thread menu is a T.Dropdown on the header face")
+  -- Open the menu through the face's own click: the rows reflect the thread.
+  W.menuBtn:GetScript("OnClick")(W.menuBtn)
+  local rows = menu.rows or {}
+  check(type(rows[1]) == "table" and rows[1]:GetText() == "Unpin",
+    "the menu's first row reads Unpin while pinned")
+  check(type(rows[2]) == "table" and rows[2]:GetText() == "Mark read", "the menu's second row is Mark read")
+  check(type(rows[3]) == "table" and rows[3]:GetText() == "Delete...", "the menu's third row is Delete...")
+  check(rows[3] and rows[3]._entry ~= nil and rows[3]._entry.danger == true, "the Delete row is the danger row")
+  check(W.menuBtn._active == true, "the \"...\" face takes its active face while the menu is open")
+  W.menuBtn:GetScript("OnClick")(W.menuBtn)
+  check(W.menuBtn._active == false, "clicking the face again closes the menu")
   check(Win.TogglePin() == false and alice.pinned == false, "a second press unpins")
-  check(W.pinBtn._label:GetText() == "Pin", "the button reads Pin again after unpinning")
 
   alice.unreadCount = 4
   check(Win.MarkReadActive() == true and alice.unreadCount == 0, "Mark-Read clears the unread count")
@@ -1161,61 +1245,78 @@ do
   Win.ClearComposerFocus()
 end
 
--- ── W10: divider drag, rail collapse, expand ────────────────────────────────
+-- ── W10: the rail drawer — ToggleRail / SetRailOpen (Layout B §2.2, §2.5) ─────
 do
   local world = freshWorld()
   local Win, rt, W = world.Win, world.rt, world.W
   Win.Bind(rt)
   Win.Show()
   local f = frameOf(world)
+  local M = Win.METRICS
+  check(Win.SetContactsWidth == nil and Win.ExpandRail == nil and Win.UpdateDividerDrag == nil,
+    "Layout B: the divider drag and its hysteresis retire")
+  check(W.layout.railOpen == true and W.layout.contactsWidth == 220
+    and W.layout.contentWidth == 420 and f:GetWidth() == 641,
+    "the drawer starts open: 220 rail + 420 column = 641")
 
-  local width, collapsed = Win.SetContactsWidth(250)
-  check(width == 250 and collapsed == false, "dragging the divider sets the pane width")
-  check(W.layout.contactsWidth == 250 and W.layout.contentWidth == 900 - 250 - 1,
-    "the layout follows the dragged pane")
-  check(world.character.window.contactsWidth == 250, "the pane width is persisted")
+  -- Closing: the window shrinks by the rail part (221) and the RIGHT edge holds
+  -- still, so the conversation column does not move on screen. The shipped
+  -- CENTER/CENTER anchor shifts the saved x by +110.5 (grows right by half).
+  local rightBefore = f:GetRight()
+  check(Win.ToggleRail("toggle") == false, "the toggle closes the open rail")
+  local rightAfter = f:GetRight()
+  check(f:GetWidth() == 420, "closing the rail shrinks the frame by 221 (641 -> 420)")
+  check(math.abs(rightAfter - rightBefore) < 0.001,
+    "closing holds the window's right edge still (the column does not move)")
+  check(math.abs((world.character.window.x or 0) - 110.5) < 0.001,
+    "the saved x shifts by the right-edge delta (+110.5 at CENTER/CENTER) — got "
+      .. tostring(world.character.window.x))
+  check(world.character.window.railOpen == false and world.character.window.width == 420
+    and world.character.window.layoutVersion == 2,
+    "railOpen false + the new width + layoutVersion 2 are written to the saved table")
+  check(W.layout.railOpen == false and W.layout.railWidth == 0 and W.layout.contentWidth == 420,
+    "the closed drawer takes 0px: the column is the whole 420 window")
+  check(W.contactsPane:IsShown() == false and W.searchBg:IsShown() == false
+    and W.searchBox:IsShown() == false and W.searchPencil:IsShown() == false
+    and W.railList.frame:IsShown() == false, "a closed rail hides the pane, search, pencil and list")
+  check(W.divider:IsShown() == false, "a closed rail hides the rail/column hairline")
+  check(W.transcriptPane:GetWidth() == 420, "the transcript well is the full 420 column")
+  check(W.railToggle._label:GetText() == ">", "the toggle reads \">\" when the rail is closed")
+  check(W.railCaption:IsShown() == false, "the \"Contacts\" caption hides while the rail is closed")
 
-  width, collapsed = Win.SetContactsWidth(100)
-  check(collapsed == true and W.layout.contactsWidth == 46,
-    "below 110 the pane collapses to the 46px rail")
-  check(world.character.window.contactsCollapsed == true, "the collapsed state is persisted")
-  check(world.character.window.contactsWidth == 250, "collapsing keeps the expanded width")
-  check(W.layout.contentWidth == 900 - 46 - 1, "the chat column takes the collapsed width")
-  check(W.railExpand:IsShown() == true and W.searchBg:IsShown() == false,
-    "the rail shows its expand button and hides the search box")
-  check(W.railList.frame:IsShown() == false, "the rail hides the contacts list")
+  -- Opening again: back to 641, right edge still held, the column kept.
+  rightBefore = f:GetRight()
+  check(Win.ToggleRail("toggle") == true, "the toggle opens the closed rail")
+  rightAfter = f:GetRight()
+  check(f:GetWidth() == 641, "opening the rail grows the frame by 221 (420 -> 641)")
+  check(math.abs(rightAfter - rightBefore) < 0.001, "opening holds the right edge still too")
+  check(math.abs(rightBefore - rightAfter) < 0.001 and world.character.window.railOpen == true,
+    "railOpen true written back")
+  check(math.abs((world.character.window.x or 0)) < 0.001,
+    "the saved x returns to its original offset — got " .. tostring(world.character.window.x))
+  check(W.contactsPane:IsShown() == true and W.searchBg:IsShown() == true
+    and W.railList.frame:IsShown() == true, "an open rail shows the pane, search and list")
+  check(W.railToggle._label:GetText() == "<", "the toggle reads \"<\" with the rail open")
+  check(W.railCaption:IsShown() == true and W.railCaption:GetText() == "Contacts",
+    "the \"Contacts\" caption shows while the rail is open")
 
-  width, collapsed = Win.SetContactsWidth(125)
-  check(collapsed == true, "at 125 the rail stays collapsed")
-  width, collapsed = Win.SetContactsWidth(126)
-  check(collapsed == false, "past 125 the pane expands again")
-  check(width == 180, "an expanded drag clamps to the 180 minimum — got " .. tostring(width))
-  check(W.searchBg:IsShown() == true and W.railExpand:IsShown() == false,
-    "expanding shows the search box and hides the expand button")
+  -- Closing while a search filter is up clears it, so the drawer reopens
+  -- unfiltered (§2.2).
+  Win.SetSearch("ali")
+  check(Win.SearchQuery() == "ali", "the search filter is live")
+  Win.SetRailOpen(false, "toggle")
+  check(Win.SearchQuery() == "" and W.searchBox:GetText() == "",
+    "closing the rail clears the search so it reopens unfiltered")
+  Win.SetRailOpen(true, "toggle")
 
-  -- The rail's expand button un-snaps and grows a narrow window to fit.
-  world.character.window.contactsWidth = 400
-  world.character.window.contactsCollapsed = true
-  f:SetWidth(640)
-  Win.ExpandRail()
-  check(world.character.window.contactsCollapsed == false, "the expand button un-snaps the pane")
-  check(f:GetWidth() == 740, "un-snapping grows the window to fit the expanded pane (got "
-    .. tostring(f:GetWidth()) .. ")")
-
-  -- A live divider drag reads the cursor against the frame's left edge.
-  local left = f:GetLeft()
-  W._dividerDrag = true
-  _G.IsMouseButtonDown = function() return true end
-  _G.GetCursorPosition = function() return left + 200 end
-  f:GetScript("OnUpdate")(f, 0.016)
-  check(world.character.window.contactsWidth == 200, "the divider drag follows the cursor (got "
-    .. tostring(world.character.window.contactsWidth) .. ")")
-  _G.IsMouseButtonDown = function() return false end
-  f:GetScript("OnUpdate")(f, 0.016)
-  check(W._dividerDrag == false, "releasing the mouse ends the divider drag")
-  W._dividerDrag = false
-  _G.IsMouseButtonDown = nil
-  _G.GetCursorPosition = nil
+  -- The 660 cap: opening the rail on a 900px-wide frame clamps to 660 and the
+  -- column to 439.
+  f:SetWidth(900)
+  world.character.window.railOpen = false
+  Win.Relayout()
+  local layout = Win.SetRailOpen(true, "toggle") and W.layout or nil
+  check(layout ~= nil and layout.width == 660 and layout.columnWidth == 439
+    and f:GetWidth() == 660, "opening the rail clamps a wide column to the 660 cap (column 439)")
 end
 
 -- ── W11: the transcript — chat bubbles (Jeremy's ruling, option B) ──────────
@@ -2317,9 +2418,15 @@ do
       "W17. the face token '" .. tok .. "' resolves to a real colour, not the white fallback")
   end
   check(counted >= 8, "W17. the scan judged the face tokens (got " .. tostring(counted) .. ")")
-  for _, tok in ipairs({ "bubbleIn", "bubbleOut", "rowHover", "rowSelected", "toastCard",
-    "textPrimary", "textSecondary", "textMeta", "statusGreen", "sendIdle", "dangerMuted",
-    "panel", "goldDim" }) do
+  -- A1: the faces now name the pack's own tokens (windowBg, cardBg, tabHover,
+  -- tabUnder, goldDim, hearthCream, text, dangerMuted, cardLine) alongside the
+  -- Whispers tonal set; the retired sendIdle/rowHover/rowSelected washes are
+  -- no longer face colours (rowHover / rowSelected retired from the rail row;
+  -- sendIdle stays a T.pack token but the Send face is the pack's now).
+  for _, tok in ipairs({ "bubbleIn", "bubbleOut", "toastCard",
+    "textPrimary", "textSecondary", "textMeta", "statusGreen", "dangerMuted",
+    "panel", "goldDim", "windowBg", "cardBg", "tabHover", "tabUnder",
+    "hearthCream", "text", "cardLine" }) do
     check(source:find('"' .. tok .. '"', 1, true) ~= nil,
       "W17. Window.lua names the T.pack token '" .. tok .. "'")
   end
@@ -2463,12 +2570,14 @@ do
   check(send:GetHeight() == W.composerBg:GetHeight(),
     "W19. Send's height is the EditBox's height, not the footer's")
   check(send._active == false, "W19. Send is idle while the box is empty")
-  local ir = T.R("sendIdle")
+  -- A1: idle Send = the pack's quiet secondary face — dark warm cardBg fill,
+  -- cardLine edge, the cream brand `text` label (14.53:1 on panel).
+  local ir = T.R("cardBg")
   check(near(send.backdropColor[1], ir) and near(send.backdropColor[4], 1),
-    "W19. the empty Send wears #181615 (sendIdle)")
-  local mr = T.R("textSecondary")
+    "W19. the empty Send wears the pack's cardBg face (dark warm fill)")
+  local mr = T.R("text")
   check(near(send._label.color[1], mr),
-    "W19. the empty Send's label is textSecondary (W-02: a word is text — 6.24:1 on sendIdle)")
+    "W19. the empty Send's label is the cream brand text token (A1: a word is text)")
   check(W.composerPlaceholder:IsShown() == true
     and W.composerPlaceholder:GetText() == "Enter to send",
     "W19. an empty box shows 'Enter to send'")
@@ -2477,17 +2586,18 @@ do
   composer:SetText("hello")
   check(send._active == true, "W19. typing readies Send")
   local br = T.R("bubbleOut")
-  local rr = T.R("whisperRose")
+  local gold = T.R("tabUnder")
   check(near(send.backdropColor[1], br) and near(send.backdropColor[4], 1),
     "W19. a ready Send wears bubbleOut")
-  check(near(send.backdropBorderColor[1], rr) and near(send.backdropBorderColor[4], 0.65),
-    "W19. a ready Send's border is whisperRose @0.65")
-  local ptr = T.R("textPrimary")
-  check(near(send._label.color[1], ptr), "W19. a ready Send's label is textPrimary")
+  check(near(send.backdropBorderColor[1], gold) and near(send.backdropBorderColor[4], 0.85),
+    "W19. a ready Send's border is the GOLD tabUnder edge @0.85 (A1: gold is the primary's)")
+  local ptr = T.R("hearthCream")
+  check(near(send._label.color[1], ptr), "W19. a ready Send's label is the warm cream tier")
   check(W.composerPlaceholder:IsShown() == false, "W19. typing hides the placeholder")
   send:GetScript("OnEnter")(send)
-  check(near(send.backdropColor[1], rr) and near(send.backdropColor[4], 0.30),
-    "W19. hovering a ready Send washes whisperRose @0.30")
+  local gd = T.R("goldDim")
+  check(near(send.backdropColor[1], gd) and near(send.backdropColor[4], 0.24),
+    "W19. hovering a ready Send washes goldDim @0.24")
   send:GetScript("OnLeave")(send)
   check(near(send.backdropColor[1], br), "W19. leaving returns a ready Send to bubbleOut")
 
@@ -2508,6 +2618,7 @@ do
   local world = freshWorld({ clock = { now = 1060 } })
   local Win, rt, W = world.Win, world.rt, world.W
   local T = world.pkg.Theme
+  local M = Win.METRICS
   Win.Bind(rt)
   local alice = addConversation(world, "wow::WOW::alice", {
     channel = "WOW", displayName = "Alice", classTag = "MAGE",
@@ -2546,12 +2657,21 @@ do
   check(near(bobRow.backdropColor[4], 0), "W20. a resting row paints nothing")
   check(bobRow._bar:IsShown() == false, "W20. no state bar on a resting row")
   check(bobRow._badge:IsShown() == false, "W20. no pill on a read row")
-  -- Hover.
+  -- Hover (A1): the pack nav's leather plate (tabHover @0.55), not rowHover.
   bobRow:GetScript("OnEnter")(bobRow)
-  local hr = T.R("rowHover")
-  check(near(bobRow.backdropColor[1], hr) and near(bobRow.backdropColor[4], 1),
-    "W20. a hovered row wears rowHover")
+  local hr = T.R("tabHover")
+  check(near(bobRow.backdropColor[1], hr) and near(bobRow.backdropColor[4], 0.55),
+    "W20. a hovered row wears the pack's tabHover leather plate @0.55 (A1)")
+  -- Hovering shows the action strip above the preview and hides the pill.
+  check(bobRow._strip ~= nil and bobRow._strip:IsShown() == true,
+    "W20. hovering a row shows its action strip")
+  check(bobRow._strip:GetWidth() == M.ROW_ACTION_MASK and bobRow._strip:GetHeight() == 24,
+    "W20. the strip plate is 144 x 24 at the row's bottom-right")
+  check(bobRow._stripPin:IsShown() == true and bobRow._stripRead:IsShown() == true
+    and bobRow._stripDel:IsShown() == true, "W20. the strip carries Pin, Read and Del")
   bobRow:GetScript("OnLeave")(bobRow)
+  check(bobRow._strip:IsShown() == false and bobRow._stripPin:IsShown() == false,
+    "W20. leaving hides the strip")
   check(near(bobRow.backdropColor[4], 0), "W20. leaving a row returns it to rest")
   -- Unread: rose @0.08 wash, rose bar, 16px rose pill with an 11px count.
   local wr = T.R("whisperRose")
@@ -2567,15 +2687,16 @@ do
   check(aliceRow._badgeText:GetText() == "3", "W20. the pill counts the unread lines")
   check(aliceRow._preview:GetWidth() < bobRow._preview:GetWidth(),
     "W20. the preview clears the pill (narrower while the pill shows)")
-  -- Selected: rowSelected + the goldDim bar; selecting clears the unread state.
+  -- Selected (A1): the pack rail's treatment — a warm goldDim @0.15 wash and
+  -- the 2px tabUnder GOLD tick (was rowSelected + a goldDim bar).
   aliceRow:GetScript("OnClick")(aliceRow)
   Win.Refresh()
-  local sr = T.R("rowSelected")
-  local gr = T.R("goldDim")
-  check(near(aliceRow.backdropColor[1], sr) and near(aliceRow.backdropColor[4], 1),
-    "W20. the selected row wears rowSelected")
+  local sr = T.R("goldDim")
+  local gr = T.R("tabUnder")
+  check(near(aliceRow.backdropColor[1], sr) and near(aliceRow.backdropColor[4], 0.15),
+    "W20. the selected row wears the warm goldDim @0.15 wash (A1)")
   check(aliceRow._bar:IsShown() == true and near(aliceRow._bar.colorTexture[1], gr),
-    "W20. the selected row's bar is goldDim")
+    "W20. the selected row's bar is the tabUnder gold tick")
   check(aliceRow._badge:IsShown() == false, "W20. selecting clears the unread pill")
   check(aliceRow._preview:GetWidth() == bobRow._preview:GetWidth(),
     "W20. with the pill gone the preview takes the full row back")
@@ -2788,10 +2909,10 @@ do
     "W22. Send stays aligned with the grown box (top + height), bottom-fixed with the footer")
   check(grown2.boxTop == base.boxTop + LINE and grown2.boxBottom == base.boxBottom,
     "W22. the box rises by one step and keeps its bottom edge")
-  check(f:GetWidth() == 900 and f:GetHeight() == 560,
+  check(f:GetWidth() == 641 and f:GetHeight() == 560,
     "W22. growth does not move the window's outer frame")
-  check(W.contactsPane:GetWidth() == 300 and W.contactsPane:GetHeight() == 528
-    and W.header:GetWidth() == 900 and W.header:GetHeight() == 32,
+  check(W.contactsPane:GetWidth() == 220 and W.contactsPane:GetHeight() == 528
+    and W.header:GetWidth() == 641 and W.header:GetHeight() == 32,
     "W22. growth does not move the rail or the header")
   check(W.sendBtn:GetWidth() == M.SEND_BUTTON_WIDTH, "W22. Send keeps its 56 width")
 
@@ -2803,7 +2924,7 @@ do
       .. ", well " .. tostring(grown3.thread))
   check(grown3.send == grown3.box and grown3.sendTop == grown3.boxTop,
     "W22. Send is still aligned at the cap")
-  check(f:GetWidth() == 900 and f:GetHeight() == 560 and W.contactsPane:GetWidth() == 300
+  check(f:GetWidth() == 641 and f:GetHeight() == 560 and W.contactsPane:GetWidth() == 220
     and W.contactsPane:GetHeight() == 528,
     "W22. at the cap the frame and rail are still where they were")
 
@@ -2847,15 +2968,18 @@ do
     and cleared.thread == base.thread and cleared.sendTop == base.sendTop,
     "W22. clearing returns the box to one line and the well to 479 exactly")
 
-  -- A resize re-wraps the same text: the layout re-measures at the laid-out width.
-  composer:SetText(string.rep("a", 100))
-  check(W.layout.composerLines == 2, "W22. 100 glyphs is two lines in the 900px window")
-  f:SetSize(640, 560)
+  -- A resize re-wraps the same text: the layout re-measures at the laid-out
+  -- width. 80 glyphs is two lines in the 641px window (322px box) and three in
+  -- the 581px minimum (360px column, 262px box).
+  composer:SetText(string.rep("a", 80))
+  check(W.layout.composerLines == 2, "W22. 80 glyphs is two lines in the 641px window (got "
+    .. tostring(W.layout.composerLines) .. ")")
+  f:SetSize(581, 560)
   Win.Relayout()
   check(W.layout.composerLines == 3 and bg:GetHeight() == M.COMPOSER_EDIT_HEIGHT + 2 * LINE,
-    "W22. the same text in a 640px window wraps to three lines (got "
+    "W22. the same text in the 581px minimum wraps to three lines (got "
       .. tostring(W.layout.composerLines) .. ")")
-  f:SetSize(900, 560)
+  f:SetSize(641, 560)
   Win.Relayout()
   check(W.layout.composerLines == 2 and bg:GetHeight() == M.COMPOSER_EDIT_HEIGHT + LINE,
     "W22. widening back returns it to two lines")
@@ -2895,7 +3019,7 @@ do
       "W22. the box never exceeds the cap (" .. label .. ": " .. tostring(boxH) .. ")")
     check(send:GetHeight() == boxH and send:GetTop() == bg:GetTop(),
       "W22. Send stays on the grown box at any length (" .. label .. ")")
-    check(f:GetWidth() == 900 and f:GetHeight() == 560, "W22. the frame stays still (" .. label .. ")")
+    check(f:GetWidth() == 641 and f:GetHeight() == 560, "W22. the frame stays still (" .. label .. ")")
   end
   local full = string.rep("a", W.TextLimits.LONG_INPUT_MAX_BYTES)
   check(W.TextLimits.LONG_INPUT_MAX_BYTES == 800, "precondition: the composer's byte cap is 800")
@@ -3199,12 +3323,15 @@ do
       and math.abs(c[2] - want[2]) < 0.002 and math.abs(c[3] - want[3]) < 0.002
   end
 
-  local panel = token("panel")
+  -- A1: the rail pane is the pack's warm panel (windowBg); the row states are
+  -- the warm goldDim wash (selected), the leather tabHover plate (hover) and
+  -- the rose unread wash — every word pair re-run on the new base.
+  local paneBase = token("windowBg")
   local rowStates = {
-    rest = panel,
-    hover = token("rowHover"),
-    selected = token("rowSelected"),
-    unread = blend(token("whisperRose"), panel, 0.08),
+    rest = paneBase,
+    hover = blend(token("tabHover"), paneBase, 0.55),
+    selected = blend(token("goldDim"), paneBase, 0.15),
+    unread = blend(token("whisperRose"), paneBase, 0.08),
   }
   for state, bg in pairs(rowStates) do
     local ratio = contrast(token("textSecondary"), bg)
@@ -3213,7 +3340,45 @@ do
     local primary = contrast(token("textPrimary"), bg)
     check(primary >= 4.5,
       ("W-02. textPrimary clears 4.5:1 on the rail's %s state (%.2f:1)"):format(state, primary))
+    local cream = contrast(token("hearthCream"), bg)
+    check(cream >= 4.5,
+      ("W-02. hearthCream clears 4.5:1 on the rail's %s state (%.2f:1)"):format(state, cream))
   end
+  -- The header base (windowBg) carries the name: textSecondary caption and
+  -- the title's cream / accent words.
+  check(contrast(token("textSecondary"), paneBase) >= 4.5,
+    "W-02. the \"Contacts\" caption (textSecondary) clears 4.5:1 on the warm header")
+  check(contrast(token("accent"), paneBase) >= 4.5,
+    "W-02. the \"Whispers\" title (accent gold) clears 4.5:1 on the warm header")
+  check(contrast(token("hearthCream"), paneBase) >= 4.5,
+    "W-02. the cream name fallback clears 4.5:1 on the warm header")
+  -- §5.2 / A1: the 13-class header-name table on the NEW base (windowBg).
+  -- Retail build-71619 RAID_CLASS_COLORS values; the three that fall under
+  -- 4.5:1 fall back to the cream tier (the class icon still carries the class).
+  local CLASSES = {
+    WARRIOR = "#C69B6D", PALADIN = "#F48CBA", HUNTER = "#AAD372", ROGUE = "#FFF468",
+    PRIEST = "#FFFFFF", MAGE = "#3FC7EB", WARLOCK = "#8788EE", MONK = "#00FF98",
+    DRUID = "#FF7C0A", EVOKER = "#33937F", DEATHKNIGHT = "#C41E3A", SHAMAN = "#0070DD",
+    DEMONHUNTER = "#A330C9",
+  }
+  local function hex(h)
+    return { tonumber(h:sub(2, 3), 16) / 255, tonumber(h:sub(4, 5), 16) / 255,
+      tonumber(h:sub(6, 7), 16) / 255 }
+  end
+  local FALLBACK = { DEATHKNIGHT = true, SHAMAN = true, DEMONHUNTER = true }
+  local classCount = 0
+  for tag, h in pairs(CLASSES) do
+    classCount = classCount + 1
+    local ratio = contrast(hex(h), paneBase)
+    if FALLBACK[tag] then
+      check(ratio < 4.5,
+        ("W-02. §5.2: %s falls under 4.5:1 on the header base and falls back (%.2f:1)"):format(tag, ratio))
+    else
+      check(ratio >= 4.5,
+        ("W-02. §5.2: %s clears 4.5:1 on the header base and keeps its class colour (%.2f:1)"):format(tag, ratio))
+    end
+  end
+  check(classCount == 13, "W-02. §5.2: the class table covers all 13 classes")
 
   -- The tokens the rail's words actually wear (rest / hover / selected / unread
   -- all keep the same label token — the row never recolours its words).
@@ -3251,13 +3416,18 @@ do
   bRow:GetScript("OnLeave")(bRow)
 
   -- Every button face's label clears 4.5:1 over its own wash, on the two
-  -- surfaces a face can sit on (the panel chrome and the toast card), and is a
-  -- text token — never gold / rose / danger.
-  local bases = { panel = panel, toastCard = token("toastCard") }
+  -- surfaces a face can sit on (the warm shell pane and the toast card), and is
+  -- a text token — never gold / rose / danger. A1 adds the pack's warm cream
+  -- text tier: brand `text` and `hearthCream`.
+  local bases = { windowBg = paneBase, toastCard = token("toastCard") }
+  local function isTextToken(name)
+    return name == "textPrimary" or name == "textSecondary" or name == "text"
+      or name == "hearthCream"
+  end
   local judged = 0
   for name, face in pairs(Win.BUTTON_FACES) do
     for stateName, state in pairs(face) do
-      check(state.label == "textPrimary" or state.label == "textSecondary",
+      check(isTextToken(state.label),
         "W-02. the " .. name .. " " .. stateName .. " label is a text token (got "
           .. tostring(state.label) .. ")")
       for baseName, base in pairs(bases) do
@@ -3275,37 +3445,56 @@ do
   local labels = 0
   for tok in source:gmatch('label%s*=%s*"([%w_]+)"') do
     labels = labels + 1
-    check(tok == "textPrimary" or tok == "textSecondary",
+    check(isTextToken(tok),
       "W-02. every face label in Window.lua is a text token (found " .. tok .. ")")
   end
   check(labels >= 8, "W-02. the source scan saw the face labels (got " .. tostring(labels) .. ")")
 
-  -- The live frames wear those tokens: pinned Pin and hovered Del keep a
-  -- legible word over the gold / danger wash.
+  -- The live frames wear those tokens: a pinned thread's row-strip Pin keeps a
+  -- legible word over the gold wash, and its hovered Del keeps one over the
+  -- danger wash (Layout B: the header buttons are gone — the strip and the
+  -- thread menu carry Pin / Read / Del).
   local alice = addConversation(world, "wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
+  alice.lastActivityAt = 1100
   Win.Select("wow::WOW::alice")
   Win.TogglePin()
   local pri = token("textPrimary")
   local gold = token("goldDim")
-  check(W.pinBtn._active == true and same(W.pinBtn._label.color, pri),
-    "W-02. a pinned Pin button's word is textPrimary (was goldDim on gold: 2.78:1)")
-  check(math.abs(W.pinBtn.backdropColor[1] - gold[1]) < 0.002
-    and math.abs(W.pinBtn.backdropColor[4] - 0.15) < 0.002,
-    "W-02. the gold stays on the pinned wash")
-  W.pinBtn:GetScript("OnEnter")(W.pinBtn)
-  check(same(W.pinBtn._label.color, pri)
-    and math.abs(W.pinBtn.backdropColor[4] - 0.24) < 0.002,
+  local aRow = rowFor("wow::WOW::alice")
+  aRow:GetScript("OnEnter")(aRow)
+  local pinBtn, delBtn = aRow._stripPin, aRow._stripDel
+  check(aRow._strip:IsShown() == true and type(pinBtn) == "table",
+    "W-02. the hovered row shows its Pin / Read / Del strip")
+  check(pinBtn._active == true and pinBtn:GetText() == "Unpin" and same(pinBtn._label.color, pri),
+    "W-02. a pinned Pin's word is textPrimary")
+  pinBtn:GetScript("OnEnter")(pinBtn)
+  check(math.abs(pinBtn.backdropColor[1] - gold[1]) < 0.002
+    and math.abs(pinBtn.backdropColor[4] - 0.24) < 0.002
+    and same(pinBtn._label.color, pri),
     "W-02. pinned + hover keeps textPrimary over the goldDim @0.24 wash")
-  W.pinBtn:GetScript("OnLeave")(W.pinBtn)
-  W.deleteBtn:GetScript("OnEnter")(W.deleteBtn)
+  pinBtn:GetScript("OnLeave")(pinBtn)
+  aRow:GetScript("OnEnter")(aRow)
+  delBtn:GetScript("OnEnter")(delBtn)
   local dm = token("dangerMuted")
-  check(same(W.deleteBtn._label.color, pri),
-    "W-02. a hovered Del's word is textPrimary (was dangerMuted on danger: 3.78:1)")
-  check(math.abs(W.deleteBtn.backdropColor[1] - dm[1]) < 0.002
-    and math.abs(W.deleteBtn.backdropColor[4] - 0.14) < 0.002,
+  check(same(delBtn._label.color, pri),
+    "W-02. a hovered Del's word is textPrimary (the danger stays on the wash)")
+  check(math.abs(delBtn.backdropColor[1] - dm[1]) < 0.002
+    and math.abs(delBtn.backdropColor[4] - 0.14) < 0.002,
     "W-02. the danger stays on the hover wash")
-  W.deleteBtn:GetScript("OnLeave")(W.deleteBtn)
-  -- The toast's close x sits on toastCard: same face, same legible word.
+  delBtn:GetScript("OnLeave")(delBtn)
+  aRow:GetScript("OnLeave")(aRow)
+  -- The row strip's labels rest on the opaque plate (the state colour over the
+  -- pane): textSecondary on the hover plate and on the selected plate.
+  check(contrast(token("textSecondary"), blend(token("tabHover"), paneBase, 0.55)) >= 4.5,
+    "W-02. a strip label (textSecondary) clears 4.5:1 on the hover plate")
+  check(contrast(token("textSecondary"), blend(token("goldDim"), paneBase, 0.15)) >= 4.5,
+    "W-02. a strip label (textSecondary) clears 4.5:1 on the selected plate")
+  check(contrast(pri, blend(token("dangerMuted"), blend(token("tabHover"), paneBase, 0.55), 0.14)) >= 4.5,
+    "W-02. the strip's Del hover clears 4.5:1 over the danger wash on the plate")
+  -- The menu's danger row: textPrimary on the dangerMuted @0.14 wash over cardBg.
+  check(contrast(pri, blend(dm, token("cardBg"), 0.14)) >= 4.5,
+    "W-02. the menu's Delete row clears 4.5:1 over its danger wash")
+  -- The toast's close x sits on toastCard: same danger face, same legible word.
   local toastBase = token("toastCard")
   check(contrast(pri, blend(dm, toastBase, 0.14)) >= 4.5,
     "W-02. the toast close x clears 4.5:1 over its danger wash on toastCard")
@@ -3322,9 +3511,10 @@ do
   check(type(empty) == "table", "W-04. the transcript builds an empty-state line")
   check(empty:IsShown() == true, "W-04. a fresh install's blank transcript explains itself")
   check(empty:GetText() == Win.EMPTY_TRANSCRIPT_TEXT, "W-04. the empty state is the module's one line")
-  check(string.find(empty:GetText(), "+ New", 1, true) ~= nil
+  check(string.find(empty:GetText(), "Contacts", 1, true) ~= nil
+    and string.find(empty:GetText(), "pencil", 1, true) ~= nil
     and string.find(empty:GetText(), "/wm hide", 1, true) ~= nil,
-    "W-04. the line says what to do (+ New) and what /wm hide is")
+    "W-04. the line says what to do (open Contacts, use the pencil) and what /wm hide is")
   check(empty.size == Win.METRICS.LABEL_SIZE, "W-04. the empty state is an 11px label")
   local tm = { T.R("textMeta") }
   check(empty.color ~= nil and math.abs(empty.color[1] - tm[1]) < 0.002,
@@ -3362,8 +3552,15 @@ do
   _G.StaticPopup_Show = function(which, a1, a2, data)
     calls[#calls + 1] = { which = which, a1 = a1, data = data }
   end
-  W.deleteBtn:GetScript("OnClick")(W.deleteBtn)
-  check(#calls == 1, "W-05. the header Del button asks before deleting")
+  -- Layout B: the header Del button is gone — the "..." menu's danger row and
+  -- the rail row's hover strip carry Del. Both go through the same confirm.
+  W.menuBtn:GetScript("OnClick")(W.menuBtn)
+  local menuRows = W.threadMenu.rows
+  local delRow = menuRows[#menuRows]
+  check(type(delRow) == "table" and delRow._entry ~= nil and delRow._entry.value == "delete",
+    "W-05. the thread menu's last row is Delete...")
+  delRow:GetScript("OnClick")(delRow)
+  check(#calls == 1, "W-05. the menu's Delete row asks before deleting")
   check(calls[1].which == "MIGHTIEPACK_WHISPERS_DELETE_CONVERSATION",
     "W-05. Del shows the Whispers delete dialog (got " .. tostring(calls[1].which) .. ")")
   local registry = rawget(_G, "StaticPopupDialogs")
@@ -4172,6 +4369,745 @@ do
     ("W33. burst pitch is 4 in-group / 12 between groups (got %s / %s)")
       :format(tostring(M.BUBBLE_GAP_IN_GROUP), tostring(M.BUBBLE_GAP)))
   _G.RAID_CLASS_COLORS = nil
+end
+
+-- ── W34: Layout B — the migration seam, the shell, the states (Rev 2 §2.5 etc.) ──
+do
+  local world = freshWorld()
+  local Win, rt, W = world.Win, world.rt, world.W
+  local T = world.pkg.Theme
+  local M = Win.METRICS
+  local function near(a, b)
+    return a ~= nil and math.abs(a - b) < 0.002
+  end
+  local function rgb(name)
+    local r, g, b = T.R(name)
+    return { r, g, b }
+  end
+  -- (1) The defaults table seeds NO railOpen / layoutVersion, so the fill can
+  -- never defeat the migration (§2.5 order of operations).
+  local defaults = world.W.CHARACTER_DEFAULTS.window
+  check(defaults.railOpen == nil and defaults.layoutVersion == nil,
+    "W34. CHARACTER_DEFAULTS.window seeds no railOpen / layoutVersion (the migration is the only writer)")
+  check(defaults.width == 641 and defaults.height == 560
+    and defaults.contactsWidth == nil and defaults.contactsCollapsed == nil,
+    "W34. the window defaults are width 641 (open rail) / height 560, no old pane fields")
+  local filled = world.W.FillCharacterDefaults({})
+  check(filled.window.railOpen == nil and filled.window.layoutVersion == nil
+    and filled.window.width == 641,
+    "W34. FillCharacterDefaults (fill-only-nil) still leaves railOpen / layoutVersion nil")
+  local migrated = Win.NormalizeWindowState(filled.window, 1080)
+  check(migrated == filled.window and migrated.railOpen == true
+    and migrated.layoutVersion == 2 and migrated.width == 641,
+    "W34. NormalizeWindowState mutates in place and lands a fresh fill on railOpen true / 641 / v2")
+  check(Win.NormalizeWindowState(migrated, 1080).width == 641 and migrated.layoutVersion == 2,
+    "W34. the migration is idempotent (a v2 table is only re-clamped)")
+  -- An old 900 is RESET to the Layout B default, never clamped to the 660 cap.
+  local old = Win.NormalizeWindowState({
+    anchorPoint = "TOPLEFT", relativePoint = "TOPLEFT", x = 12, y = -34,
+    width = 900, height = 560, contactsWidth = 300, contactsCollapsed = false,
+  }, 1080)
+  check(old.width == 641 and old.railOpen == true and old.layoutVersion == 2
+    and old.contactsWidth == nil and old.contactsCollapsed == nil,
+    "W34. an old 900px two-pane window RESETS to 641 (not clamped to 660), rail open, v2")
+  check(old.anchorPoint == "TOPLEFT" and old.x == 12 and old.y == -34,
+    "W34. the saved anchor and offsets are kept through the migration")
+  local oldCollapsed = Win.NormalizeWindowState({
+    width = 900, height = 560, contactsWidth = 300, contactsCollapsed = true,
+  }, 1080)
+  check(oldCollapsed.width == 420 and oldCollapsed.railOpen == false,
+    "W34. an old collapsed (46px strip) window lands on railOpen false / 420")
+  -- Write-back throws on nothing, whatever a hand-edited save holds.
+  local cases = {
+    { { width = "abc", height = "xyz" }, 641 },
+    { { width = 0 / 0, height = 0 / 0 }, 641 },
+    { { width = -5, height = -5 }, 641 },
+    { { width = math.huge, height = math.huge }, 641 },
+    { { width = {}, height = {} }, 641 },
+    { { width = 900, height = 900, layoutVersion = 2, railOpen = true }, 660 },
+    { { width = 100, height = 100, layoutVersion = 2, railOpen = false }, 360 },
+  }
+  for i, case in ipairs(cases) do
+    local ok, state = pcall(Win.NormalizeWindowState, case[1], 1080)
+    check(ok and type(state) == "table" and state.width == case[2],
+      "W34. NormalizeWindowState survives a garbage save (case " .. i .. ": width "
+        .. tostring(ok and state.width or "threw") .. ")")
+  end
+  local okNil, nilState = pcall(Win.NormalizeWindowState, nil, 1080)
+  check(okNil and type(nilState) == "table" and nilState.railOpen == true
+    and nilState.width == 641, "W34. NormalizeWindowState(nil) returns the fresh Layout B state")
+  -- The 60 % cap is UI units from UIParent:GetHeight().
+  local capped = Win.NormalizeWindowState({ width = 641, height = 900, railOpen = true, layoutVersion = 2 }, 768)
+  check(capped.height == math.floor(768 * 0.60),
+    "W34. the height clamps to 60% of the screen height handed in (460 at 768)")
+
+  -- (2) The Enable order: step 3a migrates the RAW table before the defaults
+  -- fill can write a nil over it (the B1 fix).
+  local src = readFile(root .. "/MightiePack/Modules/Whispers/Core.lua") or ""
+  local iSeed = src:find("W.SeedAccountStore(account)", 1, true)
+  local iMigrate = src:find("W.Window.NormalizeWindowState(character.window)", 1, true)
+  local iFill = iMigrate and src:find("W.FillCharacterDefaults(character)", iMigrate, true) or nil
+  check(iSeed ~= nil and iMigrate ~= nil and iFill ~= nil
+    and iSeed < iMigrate and iMigrate < iFill,
+    "W34. Core.Enable migrates the raw saved window at step 3a — after SeedAccountStore, before FillCharacterDefaults")
+
+  -- (3) The shell: header, toggle, pill, caption, icon, name, status, menu, close.
+  _G.CLASS_ICON_TCOORDS = { MAGE = { 0.25, 0.5, 0, 0.25 }, DEATHKNIGHT = { 0, 0.25, 0, 0.25 },
+    SHAMAN = { 0.5, 0.75, 0.25, 0.5 }, DEMONHUNTER = { 0.75, 1, 0.5, 0.75 } }
+  _G.RAID_CLASS_COLORS = {
+    MAGE = { r = 0.25, g = 0.78, b = 0.92 },
+    DEATHKNIGHT = { r = 0.77, g = 0.12, b = 0.23 },
+    SHAMAN = { r = 0.0, g = 0.44, b = 0.87 },
+    DEMONHUNTER = { r = 0.64, g = 0.19, b = 0.79 },
+  }
+  local w2 = freshWorld()
+  local Win2, rt2, W2 = w2.Win, w2.rt, w2.W
+  Win2.Bind(rt2)
+  Win2.Show()
+  check(W2.railToggle ~= nil and W2.railToggle:GetWidth() == M.HEADER_TOGGLE_WIDTH
+    and W2.railToggle:GetHeight() == M.HEADER_BUTTON_HEIGHT,
+    "W34. the rail toggle is a 24x24 GhostButton in the header")
+  local tp, trel, trelPoint, tx = W2.railToggle:GetPoint(1)
+  check(tp == "LEFT" and trel == W2.header and tx == M.HEADER_PAD_X,
+    "W34. the toggle sits at x = HEADER_PAD_X (12), far left of the header — it never moves")
+  check(W2.menuBtn:GetWidth() == 24 and W2.closeBtn:GetWidth() == 24,
+    "W34. the \"...\" menu and the close x are 24x24 header buttons")
+  check(W2.menuBtn:GetText() == M.GLYPH_MENU and W2.menuBtn._label:GetText() == "..." ,
+    "W34. the \"...\" face keeps its glyph (the dropdown's face refresh must not blank it)")
+  check(W2.closeBtn:GetText() == M.GLYPH_CLOSE, "W34. the close x keeps the ASCII glyph")
+  local cp, crel, crelPoint, cx, cy = W2.closeBtn:GetPoint(1)
+  check(cp == "TOPRIGHT" and crel == W2.header and cx == -M.HEADER_PAD_X and cy == -4,
+    "W34. the close x is at the header's right edge, vertically centred (4px air)")
+  local mp, mrel, mrelPoint, mx, my = W2.menuBtn:GetPoint(1)
+  check(mp == "TOPRIGHT" and mx == -(M.HEADER_PAD_X + M.BUTTON_CLOSE_WIDTH + M.HEADER_CLOSE_CLEARANCE),
+    "W34. the \"...\" menu sits 12px clear of the close x (isolated, not 4)")
+  check(W2.closeBtn._faces == Win2.BUTTON_FACES.close
+    and W2.closeBtn.backdropColor ~= nil and near(W2.closeBtn.backdropColor[4], 1),
+    "W34. the close x is a real pack button at rest (cardBg fill + cardLine edge), not a bare glyph")
+  check(W2.railCaption:IsShown() == true and W2.railCaption:GetText() == "Contacts",
+    "W34. the rail caption \"Contacts\" shows while the rail is open")
+  local lp, lrel, lrelPoint, lx = W2.title:GetPoint(1)
+  check(lp == "LEFT" and lx == Win2.ThreadLeft(true),
+    "W34. with no thread selected the title starts at the column's left edge (233, rail open)")
+  check(W2.title:GetText() == "Whispers" and near(W2.title.color[1], rgb("accent")[1]),
+    "W34. the no-thread title reads \"Whispers\" in accent gold")
+  check(W2.title.size == M.HEADER_TITLE_SIZE + 2,
+    "W34. the header title takes the pack's heading face (size +2 — got " .. tostring(W2.title.size) .. ")")
+  check(W2.menuBtn:IsShown() == false, "W34. the \"...\" menu hides when no thread is selected")
+  -- A thread: class icon + name in the class colour (MAGE passes the floor),
+  -- the presence glyph in its reserved slot, the menu shown.
+  local alice = addConversation(w2, "wow::WOW::alice", {
+    channel = "WOW", displayName = "Alice", classTag = "MAGE",
+    activeStatus = { eventName = "CHAT_MSG_AFK" },
+  })
+  alice.messages = { { id = "b1", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "Alice" } }
+  Win2.Select("wow::WOW::alice")
+  check(W2.title:GetText() == "Alice", "W34. the thread header names the open contact")
+  local mG, mR, mB = T.ClassColor("MAGE")
+  check(near(W2.title.color[1], mG) and near(W2.title.color[2], mR),
+    "W34. a class colour that clears 4.5:1 paints the header name (MAGE)")
+  check(W2.headerClassIcon:IsShown() == true and W2.headerClassIcon:GetWidth() == M.HEADER_ICON_SIZE,
+    "W34. the class icon 16px draws in the header cluster")
+  local ip, irel, irelPoint, ix = W2.headerClassIcon:GetPoint(1)
+  check(ip == "LEFT" and ix == Win2.ThreadLeft(true), "W34. the class icon heads the thread cluster")
+  local np, nrel, nrelPoint, nx = W2.title:GetPoint(1)
+  check(np == "LEFT" and nx == Win2.ThreadLeft(true) + M.HEADER_ICON_SIZE + M.HEADER_TITLE_GAP,
+    "W34. the name starts 8px after the class icon")
+  local hl = W2.headerLayout
+  check(hl.nameWidth == 268,
+    "W34. the name's width cap at 641 is 268 (groupRight 565 - nameLeft 257 - gap 8 - slot 32) — got "
+      .. tostring(hl.nameWidth))
+  check(W2.headerStatus:GetText() == "AFK", "W34. the presence glyph paints in its reserved slot")
+  local sp, srel, srelPoint, sx = W2.headerStatus:GetPoint(1)
+  check(sp == "LEFT" and sx == hl.groupRight - M.HEADER_STATUS_SLOT,
+    "W34. the presence glyph sits in the reserved 32px slot left of the right cluster")
+  check(W2.menuBtn:IsShown() == true, "W34. the \"...\" menu shows once a thread is selected")
+  -- §5.2: the class-colour floor — DK / Shaman / DH fall back to the warm cream.
+  for _, tag in ipairs({ "DEATHKNIGHT", "SHAMAN", "DEMONHUNTER" }) do
+    local conv = addConversation(w2, "wow::WOW::" .. string.lower(tag), {
+      channel = "WOW", displayName = "C" .. tag, classTag = tag,
+    })
+    conv.messages = { { id = "x" .. tag, direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "x" } }
+    Win2.Select(conv.conversationKey)
+    check(Win2.ClassHeaderColor(tag) == nil,
+      "W34. §5.2: " .. tag .. " falls under 4.5:1 on the header base — no class colour")
+    check(near(W2.title.color[1], rgb("hearthCream")[1]),
+      "W34. §5.2: the " .. tag .. " header name falls back to the warm cream tier")
+    check(W2.headerClassIcon:IsShown() == true,
+      "W34. §5.2: the class icon still carries the " .. tag .. " class")
+  end
+  check(Win2.ClassHeaderColor("MAGE") ~= nil, "W34. §5.2: MAGE clears the floor")
+  check(Win2.ClassHeaderColor("GARBAGE") == nil, "W34. §5.2: an unknown class is no class colour")
+  -- A classless thread: no icon, cream name.
+  local bnet = addConversation(w2, "wow::BN::bnet#1", { channel = "BN", displayName = "Bnet" })
+  bnet.messages = { { id = "bn1", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "Bnet" } }
+  Win2.Select(bnet.conversationKey)
+  check(W2.headerClassIcon:IsShown() == false, "W34. a classless thread draws no header icon (no placeholder)")
+  check(near(W2.title.color[1], rgb("hearthCream")[1]), "W34. a classless thread's name is the warm cream")
+
+  -- (4) The toggle pill = UnreadTotal() while the rail is closed; hidden at 0
+  -- and hidden while the rail is open (the rows carry it).
+  check(W2.togglePill:IsShown() == false, "W34. no pill at zero unread")
+  local carol = addConversation(w2, "wow::WOW::carol", { channel = "WOW", displayName = "Carol" })
+  carol.unreadCount = 3
+  local dave = addConversation(w2, "wow::WOW::dave", { channel = "WOW", displayName = "Dave" })
+  dave.unreadCount = 2
+  -- These arrive while the rail is open: the ingest path snapshots them (a
+  -- rail already open is never "auto-opened").
+  Win2.RequestRefresh("ingest")
+  Win2.Flush()
+  check(W2.togglePill:IsShown() == false,
+    "W34. the pill hides while the rail is open (the rows carry the counts)")
+  Win2.SetRailOpen(false, "toggle")
+  check(W2.togglePill:IsShown() == true and W2.togglePillText:GetText() == tostring(Win2.UnreadTotal())
+    and Win2.UnreadTotal() == 5,
+    "W34. the toggle pill counts Win.UnreadTotal() (5) while the rail is closed")
+  check(W2.togglePill:GetHeight() == 16 and near(W2.togglePill.backdropColor[1], rgb("whisperRose")[1]),
+    "W34. the pill is 16px tall, whisperRose, panelDeep text (the medallion badge's recipe)")
+  check(W2.transcriptPane:GetWidth() == 420 and W2.contactsPane:IsShown() == false,
+    "W34. the closed rail leaves the column the full 420")
+  Win2.MarkAllRead()
+  Win2.Refresh()
+  check(W2.togglePill:IsShown() == false, "W34. the pill hides again once the unread is drained")
+
+  -- (5) The rail's auto-open (§2.3): closed + new unread on another thread
+  -- opens it; deferred in combat lockdown and restored on PLAYER_REGEN_ENABLED;
+  -- a deliberate collapse is honoured until the next NEW unread.
+  local w3 = freshWorld()
+  local Win3, rt3, W3, Store3 = w3.Win, w3.rt, w3.W, w3.Store
+  Win3.Bind(rt3)
+  local t1 = addConversation(w3, "wow::WOW::t1", { channel = "WOW", displayName = "T1" })
+  t1.messages = { { id = "m1", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "T1" } }
+  local t2 = addConversation(w3, "wow::WOW::t2", { channel = "WOW", displayName = "T2" })
+  t2.messages = { { id = "m2", direction = "in", kind = "user", text = "yo", sentAt = 100, playerName = "T2" } }
+  Win3.Show()
+  Win3.Select("wow::WOW::t1")
+  Win3.SetRailOpen(false, "toggle")
+  check(W3.layout.railOpen == false, "precondition: the rail is deliberately closed")
+  -- A refresh with nothing new does NOT re-open a deliberate collapse.
+  Win3.Refresh()
+  check(W3.layout.railOpen == false, "W34. a deliberate collapse is honoured by a plain refresh")
+  -- New unread on ANOTHER thread: the rail opens.
+  t2.unreadCount = 1
+  Win3.RequestRefresh("ingest")
+  check(W3.layout.railOpen == true,
+    "W34. a new unread on another thread auto-opens the rail (same railOpen boolean)")
+  Win3.SetRailOpen(false, "toggle")
+  -- Combat: the delta is held, not lost. Lock through the runtime's own guard.
+  rt3.isChatLocked = function() return true end
+  t2.unreadCount = 2
+  Win3.RequestRefresh("ingest")
+  check(W3.layout.railOpen == false, "W34. no rail auto-open in combat lockdown")
+  check(W3.togglePill:IsShown() == true,
+    "W34. the locked unread still counts on the toggle pill")
+  -- Regen enabled: the unlocked watcher marks dirty and the check runs (the
+  -- deferred Flush paints). Still locked, nothing happens.
+  local cf = W3._combatFrame
+  check(type(cf) == "table" and cf._registered ~= nil and cf._registered.PLAYER_REGEN_ENABLED == true,
+    "W34. the combat watcher also listens for PLAYER_REGEN_ENABLED")
+  cf:GetScript("OnEvent")(cf, "PLAYER_REGEN_ENABLED")
+  check(W3.layout.railOpen == false,
+    "W34. PLAYER_REGEN_ENABLED while still locked opens nothing")
+  rt3.isChatLocked = function() return false end
+  cf:GetScript("OnEvent")(cf, "PLAYER_REGEN_ENABLED")
+  check(W3.layout.railOpen == true,
+    "W34. after combat the regen-enabled check opens the rail for the unread still waiting")
+  Win3.Flush()
+  -- Drain: if the unread is gone by regen, nothing opens.
+  Win3.SetRailOpen(false, "toggle")
+  t2.unreadCount = 3
+  rt3.isChatLocked = function() return true end
+  Win3.RequestRefresh("ingest")
+  rt3.isChatLocked = function() return false end
+  Store3.MarkRead(rt3.store, "wow::WOW::t2")
+  cf:GetScript("OnEvent")(cf, "PLAYER_REGEN_ENABLED")
+  Win3.Flush()
+  check(W3.layout.railOpen == false,
+    "W34. queued unread that drained in the meantime opens nothing (no separate queue)")
+
+  -- (6) Tab semantics (§2.2): swallowed ONLY inside a Whispers EditBox, never
+  -- stolen unfocused; combat never touches the protected setter.
+  local w4 = freshWorld()
+  local Win4, rt4, W4 = w4.Win, w4.rt, w4.W
+  Win4.Bind(rt4)
+  Win4.Show()
+  local composer4 = W4.composer
+  local before = W4.layout.railOpen
+  composer4.focused = true
+  composer4:GetScript("OnKeyDown")(composer4, "A")
+  check(composer4:GetPropagateKeyboardInput() == true,
+    "W34. a non-Tab key re-arms keyboard propagation on the EditBox")
+  composer4:GetScript("OnKeyDown")(composer4, "TAB")
+  check(W4.layout.railOpen ~= before and composer4.focused == true,
+    "W34. Tab inside the focused composer toggles the rail and keeps the focus")
+  check(composer4:GetPropagateKeyboardInput() == false,
+    "W34. the Tab press is swallowed (propagation off for that press)")
+  composer4:GetScript("OnKeyDown")(composer4, "B")
+  check(composer4:GetPropagateKeyboardInput() == true,
+    "W34. the next key re-arms propagation (the Dropdown lesson)")
+  -- Unfocused: the frame's handler ignores TAB entirely.
+  composer4.focused = false
+  local railBefore = W4.layout.railOpen
+  check(W4.frame:GetScript("OnKeyDown") ~= nil, "precondition: the frame keeps its Esc handler")
+  W4.frame:GetScript("OnKeyDown")(W4.frame, "TAB")
+  check(W4.layout.railOpen == railBefore and W4.frame:IsShown(),
+    "W34. Tab on the unfocused window is the game's targeting key — nothing changes")
+  -- Combat: the handler does nothing and never calls the protected setter.
+  local callsBefore = composer4.propagateCalls or 0
+  _G.InCombatLockdown = function() return true end
+  composer4:GetScript("OnKeyDown")(composer4, "TAB")
+  check((composer4.propagateCalls or 0) == callsBefore,
+    "W34. in combat the Tab handler makes no SetPropagateKeyboardInput call")
+  _G.InCombatLockdown = nil
+  -- Search box + target entry carry the same handler.
+  check(type(W4.searchBox:GetScript("OnKeyDown")) == "function"
+    and type(W4.newTargetEntry:GetScript("OnKeyDown")) == "function",
+    "W34. the search box and the new-target entry carry the Tab handler too")
+
+  -- (7) The row hover strip: plate at row+1, buttons at row+2; the unread pill
+  -- hides while the strip is up; the menu's held-draft row is "Discard draft".
+  local w5 = freshWorld()
+  local Win5, rt5, W5, Store5 = w5.Win, w5.rt, w5.W, w5.Store
+  Win5.Bind(rt5)
+  local e1 = addConversation(w5, "wow::WOW::e1", { channel = "WOW", displayName = "E1" })
+  e1.messages = { { id = "e1m", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "E1" } }
+  Win5.Show()
+  local row = nil
+  for _, r in ipairs(W5.railRows) do
+    if type(r) == "table" and r._key == "wow::WOW::e1" then row = r end
+  end
+  check(row ~= nil and row._strip ~= nil, "W34. a rail row builds its action strip")
+  check(row._strip:GetFrameLevel() == row:GetFrameLevel() + 1
+    and row._stripPin:GetFrameLevel() == row:GetFrameLevel() + 2
+    and row._stripRead:GetFrameLevel() == row:GetFrameLevel() + 2
+    and row._stripDel:GetFrameLevel() == row:GetFrameLevel() + 2,
+    "W34. the plate rides row+1 and the three buttons row+2 (above the preview text)")
+  check(row._stripPin:GetWidth() == M.ROW_ACTION_PIN_WIDTH
+    and row._stripRead:GetWidth() == M.ROW_ACTION_READ_WIDTH
+    and row._stripDel:GetWidth() == M.ROW_ACTION_DEL_WIDTH,
+    "W34. the strip buttons are Pin 40 / Read 40 / Del 32")
+  check(row._stripPin:GetHeight() == M.ROW_ACTION_HEIGHT and row._stripDel:GetHeight() == 24,
+    "W34. the strip buttons are 24 tall")
+  local dp, drel, drelPoint, dx = row._stripDel:GetPoint(1)
+  local rp2, rrel, rrelPoint, rx2 = row._stripRead:GetPoint(1)
+  local pp, prel, prelPoint, px = row._stripPin:GetPoint(1)
+  check(dp == "BOTTOMRIGHT" and dx == -M.ROW_PAD_X, "W34. Del sits ROW_PAD_X (12) from the row's right edge")
+  check(rp2 == "BOTTOMRIGHT" and dx - rx2 == M.ROW_ACTION_DEL_WIDTH + M.ROW_ACTION_DANGER_GAP,
+    "W34. the 16px step separates Del from Read (8 gap)")
+  check(pp == "BOTTOMRIGHT" and rx2 - px == M.ROW_ACTION_READ_WIDTH + M.ROW_ACTION_GAP,
+    "W34. Pin and Read keep the intra-cluster 4 gap")
+  -- Unread row: the pill hides while the strip is up and returns on leave.
+  e1.unreadCount = 2
+  Win5.Refresh()
+  for _, r in ipairs(W5.railRows) do
+    if type(r) == "table" and r._key == "wow::WOW::e1" then row = r end
+  end
+  check(row._badge:IsShown() == true, "precondition: the unread pill shows at rest")
+  row:GetScript("OnEnter")(row)
+  check(row._badge:IsShown() == false, "W34. the unread pill hides while the action strip is up")
+  check(near(row._strip.backdropColor[4], 1), "W34. the strip plate is OPAQUE (no ghosted preview)")
+  row:GetScript("OnLeave")(row)
+  check(row._badge:IsShown() == true, "W34. the pill returns on leave")
+  -- The strip's Pin / Read / Del act on the row's own key.
+  row:GetScript("OnEnter")(row)
+  row._stripPin:GetScript("OnClick")(row._stripPin)
+  check(Store5.IsPinned(rt5.store, "wow::WOW::e1") == true, "W34. the strip's Pin pins that row's thread")
+  row._stripRead:GetScript("OnClick")(row._stripRead)
+  check(e1.unreadCount == 0, "W34. the strip's Read marks that row's thread read")
+  -- A held "+ New" draft: the menu offers only "Discard draft" (danger).
+  local draftKey = Win5.StartConversationWith("Newguy")
+  check(draftKey ~= nil, "precondition: a held draft target exists")
+  W5.menuBtn:GetScript("OnClick")(W5.menuBtn)
+  local draftRows = W5.threadMenu.rows
+  check(#draftRows == 1 and draftRows[1]:GetText() == "Discard draft"
+    and draftRows[1]._entry.danger == true,
+    "W34. a held draft's menu carries one row: \"Discard draft\" (danger)")
+  draftRows[1]:GetScript("OnClick")(draftRows[1])
+  check(W5._draft == nil and Store5.Find(rt5.store, draftKey) == nil,
+    "W34. Discard draft drops the held target without persisting a record")
+
+  -- (8) The §2.6 empty-state paints (HOLD fix, card t_46370578): the rail's
+  -- "No chats yet" line at zero entries (B1) and the composer's "No chat
+  -- selected" placeholder with no active thread (B2).
+  local w6 = freshWorld()
+  local Win6, rt6, W6 = w6.Win, w6.rt, w6.W
+  local function near6(a, b)
+    return a ~= nil and b ~= nil and math.abs(a - b) < 0.002
+  end
+  Win6.Bind(rt6)
+  Win6.Show()
+  local railEmpty = W6.railEmpty
+  check(type(railEmpty) == "table", "W34. B1: the rail builds its empty-state line")
+  if type(railEmpty) ~= "table" then
+    -- RED on a build without the rail empty state (50d2c21): a stub lets the
+    -- pins below each report FAIL instead of aborting the whole spec.
+    railEmpty = {
+      GetText = function() return "" end, IsShown = function() return false end,
+      GetPoint = function() return nil end, GetFrameLevel = function() return -1 end,
+      color = {}, justify = nil, size = nil,
+    }
+  end
+  check(railEmpty:GetText() == "No chats yet" and railEmpty:GetText() == Win6.EMPTY_RAIL_TEXT,
+    "W34. B1: the rail's empty state reads \"No chats yet\" (§2.6(1)) — got "
+      .. tostring(railEmpty:GetText()))
+  check(railEmpty.size == M.LABEL_SIZE, "W34. B1: the rail's empty line is 11px")
+  local tsr = { T.R("textSecondary") }
+  check(railEmpty.color ~= nil and near6(railEmpty.color[1], tsr[1])
+    and near6(railEmpty.color[2], tsr[2]) and near6(railEmpty.color[3], tsr[3]),
+    "W34. B1: the rail's empty line is textSecondary (6.36:1 on windowBg — not textMeta)")
+  check(railEmpty.justify == "CENTER",
+    "W34. B1: the rail's empty line is centred (got " .. tostring(railEmpty.justify) .. ")")
+  check(W6.layout.railOpen == true and railEmpty:IsShown() == true,
+    "W34. B1: a fresh character (rail open by default, zero conversations) paints \"No chats yet\"")
+  local reP, reRel, reRelPoint, reX, reY = railEmpty:GetPoint(1)
+  check(reP == "CENTER" and reRel == W6.contactsPane and reRelPoint == "TOP" and reX == 0
+    and near6(reY, -(M.SEARCH_TOTAL_HEIGHT + W6.layout.contactsListHeight / 2)),
+    "W34. B1: the line centres in the rail's list area, below the search row (got "
+      .. tostring(reP) .. "/" .. tostring(reRelPoint) .. " " .. tostring(reX) .. ","
+      .. tostring(reY) .. ")")
+  check(railEmpty:GetFrameLevel() > W6.railList.frame:GetFrameLevel() + 4,
+    "W34. B1: the rail's empty line draws above the rail list (and its cue)")
+
+  -- B2: no thread selected → "No chat selected"; a thread → "Enter to send".
+  check(W6.composerPlaceholder:GetText() == "No chat selected"
+    and W6.composerPlaceholder:GetText() == Win6.COMPOSER_PLACEHOLDER_NO_THREAD
+    and W6.composerPlaceholder:IsShown() == true,
+    "W34. B2: with no thread selected the empty composer reads \"No chat selected\" (§2.6(1)) — got "
+      .. tostring(W6.composerPlaceholder:GetText()))
+  check(W6.composerPlaceholder.size == M.LABEL_SIZE, "W34. B2: the placeholder is 11px")
+
+  -- One conversation: the rail's empty line hides, and selecting the thread
+  -- returns the composer to the shipped "Enter to send".
+  local gina = addConversation(w6, "wow::WOW::gina", { channel = "WOW", displayName = "Gina" })
+  gina.messages = { { id = "g1", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "Gina" } }
+  Win6.Refresh()
+  check(railEmpty:IsShown() == false,
+    "W34. B1: once the rail has a conversation, \"No chats yet\" hides")
+  Win6.Select("wow::WOW::gina")
+  check(W6.composerPlaceholder:GetText() == "Enter to send"
+    and W6.composerPlaceholder:GetText() == Win6.COMPOSER_PLACEHOLDER
+    and W6.composerPlaceholder:IsShown() == true,
+    "W34. B2: with a thread open the placeholder is the shipped \"Enter to send\" — got "
+      .. tostring(W6.composerPlaceholder:GetText()))
+  -- A closed rail paints no empty line even at zero entries; reopening with
+  -- the conversation still there keeps it hidden.
+  Win6.SetRailOpen(false, "toggle")
+  Win6.Flush()
+  check(railEmpty:IsShown() == false, "W34. B1: a closed rail shows no empty line")
+  Win6.SetRailOpen(true, "toggle")
+  Win6.Flush()
+  check(railEmpty:IsShown() == false,
+    "W34. B1: reopening the rail with a conversation still paints no empty line")
+  -- A vanished thread (deleted elsewhere): ActiveKey() nil → the composer says
+  -- "No chat selected" again (§2.6(5)).
+  rt6.characterState.activeConversationKey = "wow::WOW::ghost"
+  Win6.Refresh()
+  check(Win6.ActiveKey() == nil
+    and W6.composerPlaceholder:GetText() == "No chat selected"
+    and W6.composerPlaceholder:IsShown() == true,
+    "W34. B2: a vanished thread's composer falls back to \"No chat selected\" (§2.6(5))")
+  -- Typing still hides the placeholder whatever the copy; clearing brings the
+  -- no-thread copy back.
+  W6.composer:SetText("hello")
+  check(W6.composerPlaceholder:IsShown() == false,
+    "W34. B2: typing hides the placeholder")
+  W6.composer:SetText("")
+  check(W6.composerPlaceholder:IsShown() == true
+    and W6.composerPlaceholder:GetText() == "No chat selected",
+    "W34. B2: clearing with no thread shows \"No chat selected\" again")
+  -- A search that matches nothing empties the rail: the zero-entry paint
+  -- stands in for the rows (the only rail empty state the spec paints).
+  Win6.Select("wow::WOW::gina")
+  Win6.SetSearch("zzzz-no-such-chat")
+  Win6.Refresh()
+  check(railEmpty:IsShown() == true,
+    "W34. B1: a search that empties the rail paints \"No chats yet\"")
+  Win6.SetSearch("")
+  Win6.Refresh()
+  check(railEmpty:IsShown() == false,
+    "W34. B1: clearing the search brings the rows back and hides the empty line")
+  _G.CLASS_ICON_TCOORDS = nil
+  _G.RAID_CLASS_COLORS = nil
+end
+
+-- ── W35: AMENDMENT A1 — Whispers converges to the pack theme ────────────────
+do
+  local world = freshWorld()
+  local Win, rt, W = world.Win, world.rt, world.W
+  local T = world.pkg.Theme
+  local M = Win.METRICS
+  local function near(a, b)
+    return a ~= nil and math.abs(a - b) < 0.002
+  end
+  local function rgb(name)
+    local r, g, b = T.R(name)
+    return { r, g, b }
+  end
+  Win.Bind(rt)
+  Win.Show()
+  -- Surfaces: the shell panes are the pack's warm panel (windowBg / woodDeep);
+  -- the transcript well stays the dark panelDeep.
+  for _, pair in ipairs({ { W.header, "header" }, { W.contactsPane, "contacts rail" },
+    { W.composerFooter, "composer footer" }, { W.transcriptPane, "transcript well" } }) do
+    local frame, label = pair[1], pair[2]
+    local want = (label == "transcript well") and rgb("panelDeep") or rgb("windowBg")
+    check(frame ~= nil and near(frame.backdropColor[1], want[1])
+      and near(frame.backdropColor[2], want[2]) and near(frame.backdropColor[3], want[3]),
+      "W35. A1: the " .. label .. " wears "
+        .. (label == "transcript well" and "the dark panelDeep well (transcript stays dark)"
+          or "the pack's warm panel brown (windowBg / woodDeep)"))
+  end
+  check(W.dividerLine ~= nil and near(W.dividerLine.colorTexture[1], rgb("cardLine")[1]),
+    "W35. A1: the rail/column hairline is the pack's cardLine rule")
+  -- The bubble bases are untouched (the transcript stays dark; the class washes
+  -- composite over these two bases).
+  check(near(rgb("bubbleIn")[1], 0.110) and near(rgb("bubbleOut")[1], 0.137),
+    "W35. A1: bubbleIn / bubbleOut keep their values — the class washes are unchanged")
+  -- Chrome: the ghost hover is the pack nav's leather plate (tabHover), not a
+  -- neutral rowHover; the close x is a pack button; the Send is the primary.
+  local ghost = Win.BUTTON_FACES.ghost
+  check(ghost.hover.bg == "tabHover" and near(ghost.hover.bgAlpha, 0.55),
+    "W35. A1: a ghost hover wears the pack nav's tabHover leather plate @0.55")
+  check(ghost.rest.bg == "windowBg" and ghost.rest.bgAlpha == 0,
+    "W35. A1: a ghost rests transparent on the warm pane")
+  check(Win.BUTTON_FACES.close.rest.bg == "cardBg"
+    and Win.BUTTON_FACES.close.rest.label == "text",
+    "W35. A1: the close x is a real pack button at rest (cardBg + cream text), not a bare glyph")
+  check(Win.BUTTON_FACES.close.hover.bg == "dangerMuted"
+    and near(Win.BUTTON_FACES.close.hover.bgAlpha, 0.14),
+    "W35. A1: the close x still turns danger under the mouse")
+  check(Win.BUTTON_FACES.send.rest.bg == "cardBg" and Win.BUTTON_FACES.send.rest.label == "text",
+    "W35. A1: idle Send is the pack's quiet secondary face (dark warm fill, cream text)")
+  check(Win.BUTTON_FACES.send.active.edge == "tabUnder"
+    and Win.BUTTON_FACES.send.active.label == "hearthCream",
+    "W35. A1: the ready Send is the primary — GOLD tabUnder edge, cream label")
+  check(Win.BUTTON_FACES.new == nil, "W35. A1: the retired + New face is gone")
+  -- The header title takes the pack's heading face (the mock's T.HeadingFont
+  -- reads the size and adds 2).
+  check(W.title.size == M.HEADER_TITLE_SIZE + 2 and type(W.title:GetFont()) == "string"
+    and W.title:GetFont():find("EBGaramond", 1, true) ~= nil,
+    "W35. A1: the header title wears the pack's heading face (EB Garamond, +2) — got "
+      .. tostring(W.title:GetFont()))
+  -- The pencil: the module's own media, 24x24 ghost button at the search row's
+  -- right end, + New demoted to it.
+  check(W.searchPencil ~= nil and W.searchPencil:GetWidth() == M.SEARCH_PENCIL_SIZE
+    and W.searchPencil:GetHeight() == M.SEARCH_PENCIL_SIZE,
+    "W35. the pencil is a 24x24 ghost button in the search row")
+  local pp, prel, prelPoint, px, py = W.searchPencil:GetPoint(1)
+  check(pp == "TOPRIGHT" and rel == nil and px == -M.CONTACT_SEARCH_MARGIN
+    and py == -(M.CONTACT_SEARCH_MARGIN + T.space.xs),
+    "W35. the pencil anchors TOPRIGHT of the rail's search band at (-8, -12)")
+  check(W.searchPencilGlyph ~= nil
+    and W.searchPencilGlyph.vertexColor[1] ~= nil
+    and near(W.searchPencilGlyph.vertexColor[1], rgb("textSecondary")[1]),
+    "W35. the pencil glyph is tinted textSecondary at rest")
+  check(T.whispersMedia.pencil == "whisper-pencil.tga" and type(T.WhispersMediaPath("whisper-pencil.tga")) == "string",
+    "W35. the pencil media is registered on T.whispersMedia")
+  -- N1 (HOLD fix, card t_46370578): the pencil's own art renders at the
+  -- spec's 16px — the glyph is drawn at 16px, so the 32x32 mask's ink must
+  -- fill its canvas (it sat in an 18x18 box, so a 16px draw rendered ~9px).
+  check(W.searchPencilGlyph:GetWidth() == M.HEADER_ICON_SIZE
+    and W.searchPencilGlyph:GetHeight() == M.HEADER_ICON_SIZE,
+    "W35. N1: the pencil glyph draws at 16px inside the 24px button — got "
+      .. tostring(W.searchPencilGlyph:GetWidth()) .. "x" .. tostring(W.searchPencilGlyph:GetHeight()))
+  do
+    local fh = io.open(root .. "/MightiePack/Modules/Whispers/Media/whisper-pencil.tga", "rb")
+    local data = fh and fh:read("*a") or nil
+    if fh then fh:close() end
+    local artW, artH, artBpp = 0, 0, 0
+    local inkMinX, inkMaxX, inkMinY, inkMaxY = nil, nil, nil, nil
+    if type(data) == "string" and #data >= 18 then
+      artW = string.byte(data, 13) + string.byte(data, 14) * 256
+      artH = string.byte(data, 15) + string.byte(data, 16) * 256
+      artBpp = string.byte(data, 17)
+      local off = 18 + string.byte(data, 2)
+      if artBpp == 32 and #data >= off + artW * artH * 4 then
+        for y = 0, artH - 1 do
+          for x = 0, artW - 1 do
+            local a = string.byte(data, off + (y * artW + x) * 4 + 4) or 0
+            if a >= 128 then
+              inkMinX = inkMinX and math.min(inkMinX, x) or x
+              inkMaxX = inkMaxX and math.max(inkMaxX, x) or x
+              inkMinY = inkMinY and math.min(inkMinY, y) or y
+              inkMaxY = inkMaxY and math.max(inkMaxY, y) or y
+            end
+          end
+        end
+      end
+    end
+    check(artW == 32 and artH == 32 and artBpp == 32,
+      "W35. N1: the pencil mask is a 32x32 32bpp TGA — got " .. tostring(artW) .. "x"
+        .. tostring(artH) .. " " .. tostring(artBpp) .. "bpp")
+    check(inkMinX ~= nil and (inkMaxX - inkMinX + 1) >= 30 and (inkMaxY - inkMinY + 1) >= 30,
+      "W35. N1: the pencil's ink fills its 32x32 canvas (drawn 16px it renders 16px, not ~9) — ink "
+        .. tostring(inkMinX) .. ".." .. tostring(inkMaxX) .. " x "
+        .. tostring(inkMinY) .. ".." .. tostring(inkMaxY))
+  end
+  -- The search box narrows for the pencil (220 rail: box 172 wide).
+  check(W.searchBg:GetWidth() == 220 - M.CONTACT_SEARCH_MARGIN * 2 - M.SEARCH_PENCIL_GAP
+    - M.SEARCH_PENCIL_SIZE,
+    "W35. the search box ends 8 + 24 + 8 short of the rail's right edge (172 wide) — got "
+      .. tostring(W.searchBg:GetWidth()))
+  -- The pencil opens the new-target strip, which is re-homed to the column:
+  -- columnWidth - 24 wide, 32 tall, 4px under the header, above the transcript.
+  W.searchPencil:GetScript("OnClick")(W.searchPencil)
+  check(W._newTargetOpen == true and W.newTargetBg:IsShown() == true,
+    "W35. the pencil opens the new-target strip")
+  check(W.newTargetBg:GetWidth() == 420 - M.TRANSCRIPT_PAD * 2
+    and W.newTargetBg:GetHeight() == M.TARGET_HEIGHT,
+    "W35. the target strip is columnWidth - 24 wide and 32 tall — got "
+      .. tostring(W.newTargetBg:GetWidth()) .. " x " .. tostring(W.newTargetBg:GetHeight()))
+  local np, nrel, nrelPoint, nx, ny = W.newTargetBg:GetPoint(1)
+  check(np == "TOP" and nrel == W.transcriptPane and ny == -T.space.xs,
+    "W35. the target strip anchors TOP of the transcript pane, 4px under the header")
+  check(W.newTargetBg:GetFrameLevel() > W.transcriptList.frame:GetFrameLevel() + 3,
+    "W35. the target strip still draws above every pooled bubble row")
+  W.searchPencil:GetScript("OnClick")(W.searchPencil)
+  -- The pencil's hover is the ghost face: the glyph brightens to textPrimary.
+  W.searchPencil:GetScript("OnEnter")(W.searchPencil)
+  check(near(W.searchPencilGlyph.vertexColor[1], rgb("textPrimary")[1])
+    and near(W.searchPencil.backdropColor[4], 0.55),
+    "W35. the pencil hovers to textPrimary over the warm tabHover plate")
+  W.searchPencil:GetScript("OnLeave")(W.searchPencil)
+  -- The toggle's tooltip / the close tooltip come from the header faces.
+  check(type(W.railToggle._tip) == "table" and W.railToggle._tip.title == "Contacts"
+    and W.railToggle._tip.body:find("Tab", 1, true) ~= nil,
+    "W35. the toggle's tooltip names Contacts and Tab")
+  -- T.Dropdown's two A1-era options: opts.face (our header control) + entry.danger.
+  check(type(W.threadMenu) == "table" and W.threadMenu.button == W.menuBtn,
+    "W35. T.Dropdown runs on the caller's face (opts.face = the header \"...\" button)")
+  local d2face = T.Button(W.header, "", {})
+  local d2 = T.Dropdown(W.header, {
+    face = d2face, width = 120,
+    getOptions = function()
+      return { { value = "a", label = "Safe" }, { value = "b", label = "Danger", danger = true } }
+    end,
+  })
+  d2face:GetScript("OnClick")(d2face)
+  local drows = d2.rows
+  check(type(drows[2]) == "table" and drows[2]._entry.danger == true,
+    "W35. T.Dropdown: an entry.danger row is built with the danger faces")
+  check(near(drows[2].backdropColor[4], 0) or drows[2].backdropColor ~= nil,
+    "precondition: the danger row painted")
+  drows[2]:GetScript("OnEnter")(drows[2])
+  check(near(drows[2].backdropColor[1], rgb("dangerMuted")[1])
+    and near(drows[2].backdropColor[4], 0.14),
+    "W35. T.Dropdown: the danger row hovers to the dangerMuted @0.14 wash")
+  check(near(drows[2]._label.color[1], rgb("textPrimary")[1]),
+    "W35. T.Dropdown: the danger row's word is textPrimary")
+  drows[2]:GetScript("OnLeave")(drows[2])
+  d2:Close()
+  check(type(d2.menu) == "table" and d2.menu:IsShown() == false, "W35. T.Dropdown still closes")
+  -- The menu's rule: the thread menu's Delete row draws the 1px cardLine @0.35
+  -- rule above it with 4px above and 4px below — so the danger row sits 9px
+  -- lower than the plain (xs + (i-1)*lg) stack would put it.
+  local conv = addConversation(world, "wow::WOW::zed", { channel = "WOW", displayName = "Zed" })
+  conv.messages = { { id = "z1", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "Zed" } }
+  Win.Select("wow::WOW::zed")
+  W.menuBtn:GetScript("OnClick")(W.menuBtn)
+  local mrows = W.threadMenu.rows
+  check(type(mrows[3]) == "table" and mrows[3]._entry.value == "delete",
+    "precondition: the Delete row is built")
+  local _, _, _, _, dy = mrows[3]:GetPoint(1)
+  local _, _, _, _, py2 = mrows[2]:GetPoint(1)
+  check(py2 == -(T.space.xs + T.space.lg),
+    "precondition: the second row sits at the plain stack pitch (xs + lg)")
+  check(dy == -(py2 * -1 + T.space.lg + T.space.xs + T.space.hair + T.space.xs),
+    "W35. the rule pushes the Delete row down by 4 + 1 + 4 = 9px (4 above, 1px rule, 4 below) — got "
+      .. tostring(dy))
+  W.menuBtn:GetScript("OnClick")(W.menuBtn)
+  -- N4 (HOLD fix, card t_46370578): opts.face's OnHide is CHAINED, not
+  -- replaced — hiding the face closes the menu AND still runs the header
+  -- button's own hover reset (a face hidden while hovered came back painted
+  -- hovered).
+  W.menuBtn:GetScript("OnEnter")(W.menuBtn)
+  check(W.menuBtn._hover == true, "precondition: the header face is hovered")
+  W.menuBtn:GetScript("OnClick")(W.menuBtn)
+  check(W.threadMenu.menu:IsShown() == true, "precondition: the thread menu is open")
+  W.menuBtn:Hide()
+  check(W.threadMenu.menu:IsShown() == false,
+    "W35. N4: hiding the dropdown's face still closes its menu")
+  check(W.menuBtn._hover == false,
+    "W35. N4: the face's own OnHide still runs (the hover reset is chained, not replaced)")
+  W.menuBtn:Show()
+  check(W.menuBtn:IsShown() == true and W.threadMenu.menu:IsShown() == false,
+    "W35. N4: the face shows again with its menu still closed")
+
+end
+
+-- ── W36: W-10 — the needsResolution rail marker (on the Layout B rail) ──────
+-- Ruth's W-10: quarantine / unresolved (needsResolution) threads rendered as
+-- ordinary contacts. A quiet 11px "?" in the textSecondary token at the row's
+-- bottom-left marks them; an ordinary thread shows nothing and a pooled row
+-- clears the marker when reused.
+do
+  local world = freshWorld({ clock = { now = 4000 } })
+  local Win, rt, W, Store = world.Win, world.rt, world.W, world.Store
+  local T = world.pkg.Theme
+  local M = Win.METRICS
+  Win.Bind(rt)
+  local q = addConversation(world, "quarantine::bob", { channel = "WOW", displayName = "Bob", needsResolution = true })
+  q.lastActivityAt = 3900
+  local alice = addConversation(world, "wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
+  alice.lastActivityAt = 3800
+
+  local entries = {}
+  for _, entry in ipairs(Win.BuildEntries(rt, nil)) do entries[entry.key] = entry end
+  check(entries["quarantine::bob"] ~= nil and entries["quarantine::bob"].needsResolution == true,
+    "W-10. the rail entry carries needsResolution for a quarantine thread")
+  check(entries["wow::WOW::alice"] ~= nil and entries["wow::WOW::alice"].needsResolution ~= true,
+    "W-10. an ordinary thread carries no needsResolution flag")
+  check(type(Win.UNRESOLVED_MARKER) == "string" and #Win.UNRESOLVED_MARKER > 0,
+    "W-10. the marker text is one named token, not a literal in the paint code")
+
+  Win.Show()
+  local function rowByKey(key)
+    for _, row in ipairs(W.railRows or {}) do
+      if type(row) == "table" and row._key == key and row:IsShown() == true then
+        return row
+      end
+    end
+    return nil
+  end
+  local qRow = rowByKey("quarantine::bob")
+  check(qRow ~= nil, "precondition: the quarantine row is painted")
+  local marker = qRow and qRow._unresolved or nil
+  check(type(marker) == "table", "W-10. the rail row builds its unresolved marker")
+  check(type(marker) == "table" and marker:IsShown() == true,
+    "W-10. a needsResolution thread shows the rail marker")
+  check(type(marker) == "table" and marker:GetText() == Win.UNRESOLVED_MARKER,
+    "W-10. the marker reads the module's marker token (got "
+      .. tostring(type(marker) == "table" and marker:GetText()) .. ")")
+  check(type(marker) == "table" and marker.size == M.LABEL_SIZE and M.LABEL_SIZE == 11,
+    "W-10. the marker respects the 11px type floor")
+  local sr, sg, sb = T.R("textSecondary")
+  check(type(marker) == "table" and marker.color ~= nil
+    and math.abs(marker.color[1] - sr) < 0.002 and math.abs(marker.color[2] - sg) < 0.002
+    and math.abs(marker.color[3] - sb) < 0.002,
+    "W-10. the marker is painted in the textSecondary token (4.5:1+ in every row state)")
+  local mp, mrel, mx, my
+  if type(marker) == "table" then
+    local rel
+    mp, _, rel, mx, my = marker:GetPoint(1)
+    mrel = rel
+  end
+  check(mp == "BOTTOMLEFT" and mrel == "BOTTOMLEFT" and mx == M.ROW_PAD_X and my == M.ROW_PAD_Y,
+    "W-10. the marker sits at the row's bottom-left, clear of the status glyph and the name column")
+
+  local aRow = rowByKey("wow::WOW::alice")
+  local aMarker = aRow and aRow._unresolved or nil
+  check(aRow ~= nil and type(aMarker) == "table" and aMarker:IsShown() == false
+    and aMarker:GetText() == "",
+    "W-10. an ordinary thread shows no unresolved marker")
+
+  -- A pooled row reused for an ordinary thread clears the marker.
+  rt.store.conversations["quarantine::bob"] = nil
+  Win.Refresh()
+  local reused = rowByKey("wow::WOW::alice")
+  local reusedMarker = reused and reused._unresolved or nil
+  check(reused ~= nil and type(reusedMarker) == "table" and reusedMarker:IsShown() == false
+    and reusedMarker:GetText() == "",
+    "W-10. a pooled row clears the marker when reused for an ordinary thread")
 end
 
 if failed == 0 then

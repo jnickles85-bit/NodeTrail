@@ -472,6 +472,76 @@ check(leadConv ~= nil and #leadConv.messages == 2
   and leadConv.messages[1].text == "valid" and leadConv.messages[2].text == "after",
   "W-01: the valid line before a bad entry survives the append")
 
+-- ── S11 (Ruth's N1): a message entry whose sentAt is not a number is unusable ─
+-- A table entry with a non-number sentAt ({}, "yesterday", true) passed the
+-- old table-only check and then raised inside Retention.IsExpired at Enable.
+-- The sanitizer now treats it as an unusable entry and quarantines it under
+-- the _corrupt convention, keeping the valid lines in order.
+local N1_KEY = "wow::WOW::mixed"
+local function mixedConversation(badSentAt)
+  return {
+    conversationKey = N1_KEY, channel = "WOW", displayName = "Mixed",
+    unreadCount = 0, unreadActivityCount = 0, lastActivityAt = NOW - 60,
+    messages = {
+      { id = "n1", direction = "in", kind = "user", text = "kept line", sentAt = NOW - 60, channel = "WOW", lineID = 1 },
+      { id = "n2", direction = "in", kind = "user", text = "bad sentAt", sentAt = badSentAt, channel = "WOW", lineID = 2 },
+      { id = "n3", direction = "in", kind = "user", text = "kept line 3", sentAt = NOW - 50, channel = "WOW", lineID = 3 },
+    },
+  }
+end
+check(Store.IsUsableMessage({ sentAt = NOW }) == true, "N1: an entry with a numeric sentAt is usable")
+for index, bad in ipairs({ {}, "yesterday", true }) do
+  check(Store.IsUsableMessage({ id = "n" .. index, text = "x", sentAt = bad }) == false,
+    "N1: an entry whose sentAt is not a number (" .. type(bad) .. ") is unusable")
+end
+check(Store.IsUsableMessage({ id = "n4", text = "x" }) == false, "N1: an entry with no sentAt is unusable")
+check(Store.IsUsableMessage("garbage") == false and Store.IsUsableMessage(42) == false,
+  "N1: a non-table entry is still unusable")
+
+local n1State = newStore()
+local n1Quarantine = {}
+n1State.onCorruptMessages = function(key, entries)
+  n1Quarantine[key] = n1Quarantine[key] or {}
+  for _, entry in ipairs(entries) do
+    table.insert(n1Quarantine[key], entry)
+  end
+end
+n1State.conversations[N1_KEY] = mixedConversation({})
+local okN1Expire, errN1Expire = pcall(Store.ExpireAll, n1State, NOW)
+check(okN1Expire, "N1: ExpireAll does not raise over a non-number sentAt entry: " .. tostring(errN1Expire))
+local n1Conv = Store.Find(n1State, N1_KEY)
+check(n1Conv ~= nil and #n1Conv.messages == 2
+  and n1Conv.messages[1].text == "kept line" and n1Conv.messages[2].text == "kept line 3",
+  "N1: the valid lines survive in order and only the bad-sentAt entry is removed")
+check(type(n1Quarantine[N1_KEY]) == "table" and #n1Quarantine[N1_KEY] == 1
+  and n1Quarantine[N1_KEY][1].id == "n2" and n1Quarantine[N1_KEY][1].sentAt ~= nil,
+  "N1: the bad entry is quarantined aside whole (never silently dropped)")
+
+-- The other bad sentAt shapes raise the same way and are quarantined the same.
+for _, bad in ipairs({ "yesterday", true }) do
+  local state = newStore()
+  state.conversations[N1_KEY] = mixedConversation(bad)
+  local ok, err = pcall(Store.ApplyRetention, state, NOW)
+  local conv = Store.Find(state, N1_KEY)
+  check(ok and conv ~= nil and #conv.messages == 2
+    and type(state.corruptMessageEntries) == "table"
+    and type(state.corruptMessageEntries[N1_KEY]) == "table"
+    and #state.corruptMessageEntries[N1_KEY] == 1,
+    "N1: a " .. type(bad) .. " sentAt is quarantined without raising (" .. tostring(err) .. ")")
+end
+
+-- A fresh append into a conversation carrying a bad-sentAt entry does not
+-- raise either, and the new line lands.
+local n1AppendState = newStore()
+n1AppendState.conversations[N1_KEY] = mixedConversation("yesterday")
+local okN1Append, errN1Append = pcall(Store.AppendIncoming, n1AppendState, N1_KEY,
+  msg({ id = "n9", lineID = 9, sentAt = NOW - 10, text = "after the bad entry" }), true)
+local n1Appended = Store.Find(n1AppendState, N1_KEY)
+check(okN1Append and n1Appended ~= nil and #n1Appended.messages == 3
+  and n1Appended.messages[1].text == "kept line" and n1Appended.messages[2].text == "kept line 3"
+  and n1Appended.messages[3].text == "after the bad entry",
+  "N1: an append over a bad-sentAt entry keeps the valid lines and stores the new one: " .. tostring(errN1Append))
+
 if failed == 0 then
   print(("whispers_store_spec: ok (%d checks)"):format(checks))
 else
