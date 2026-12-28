@@ -92,6 +92,158 @@ function W.EffectivePlaySoundOnWhisper(settings)
   return settings.hideFromDefaultChat == true
 end
 
+-- ── Settings write path — the Pack Settings page and /wm (W-03) ─────────────
+-- Pack doctrine: user-facing settings live on the pack Settings page. The
+-- page writes the ONE settings table the engine reads
+-- (MightiePackWhisperDB.settings) through these setters — never a second
+-- store — and each setter applies the same live effect the slash command
+-- does, so a change from the page behaves exactly like one from /wm and
+-- nothing waits for a reload.
+--
+-- The storage caps (maxMessagesPerConversation, maxConversations) and the
+-- sound ids (requestSound, sentSound) are deliberately NOT on this list:
+-- the caps are tuning constants, not settings.
+W.USER_SETTINGS = {
+  "hideFromDefaultChat",
+  "autoOpenIncoming",
+  "autoOpenOutgoing",
+  "playSoundOnWhisper",
+  "playSoundOnSend",
+  "flashTaskbarOnWhisper",
+}
+
+W.DAY_SECONDS = 86400
+
+-- The settings table the engine reads: rt's account store when one is given
+-- (or running), else the account SavedVariable. nil when no store exists.
+function W.ActiveSettings(rt)
+  local account = type(rt) == "table" and rt.accountState or nil
+  if type(account) ~= "table" and type(W.runtime) == "table" then
+    account = W.runtime.accountState
+  end
+  if type(account) ~= "table" then
+    account = rawget(_G, "MightiePackWhisperDB")
+  end
+  if type(account) ~= "table" then
+    return nil
+  end
+  if type(account.settings) ~= "table" then
+    account.settings = {}
+  end
+  return account.settings
+end
+
+-- The page re-reads what it shows when a setting changes underneath it (a
+-- /wm command, or its own write). Options.lua supplies the function; a
+-- harness that loads the engine alone has none.
+function W.NotifySettingsChanged()
+  if type(pkg.SyncOptionsRows) == "function" then
+    pcall(pkg.SyncOptionsRows)
+  end
+end
+
+-- Writes one user-facing flag and returns the saved value. Keys outside
+-- W.USER_SETTINGS are refused.
+function W.SetUserSetting(key, on)
+  local allowed = false
+  for _, name in ipairs(W.USER_SETTINGS) do
+    if name == key then
+      allowed = true
+      break
+    end
+  end
+  if not allowed then
+    return nil
+  end
+  if key == "hideFromDefaultChat" then
+    return W.SetHideFromDefaultChat(W.runtime, on)
+  end
+  local settings = W.ActiveSettings()
+  if type(settings) ~= "table" then
+    return nil
+  end
+  -- Explicit true/false, always: playSoundOnWhisper's nil means "the A8
+  -- default", and a choice made on the page is a choice, not a default.
+  settings[key] = on and true or false
+  W.NotifySettingsChanged()
+  return settings[key]
+end
+
+-- Retention: the engine stores messageMaxAge and conversationMaxAge in
+-- seconds; the page offers ONE days control that writes BOTH (the two age
+-- fields answer the same question for a player — how long a whisper is
+-- kept). "forever" is the module's own FOREVER_SECONDS.
+local function retentionSeconds(days)
+  if days == "forever" or days == math.huge then
+    return (W.Retention and W.Retention.FOREVER_SECONDS) or (100 * 365 * W.DAY_SECONDS)
+  end
+  days = tonumber(days)
+  if days == nil or days <= 0 then
+    return nil
+  end
+  return math.floor(days * W.DAY_SECONDS + 0.5)
+end
+
+-- The days the saved settings state, or nil when the two age fields disagree
+-- or are not numbers (a hand-edited store). "forever" for FOREVER_SECONDS.
+function W.RetentionDays(settings)
+  settings = type(settings) == "table" and settings or W.ActiveSettings()
+  if type(settings) ~= "table" then
+    return nil
+  end
+  local messageAge = tonumber(settings.messageMaxAge)
+  local conversationAge = tonumber(settings.conversationMaxAge)
+  if messageAge == nil or conversationAge == nil or messageAge ~= conversationAge then
+    return nil
+  end
+  local forever = W.Retention and W.Retention.FOREVER_SECONDS or nil
+  if forever ~= nil and messageAge >= forever then
+    return "forever"
+  end
+  return messageAge / W.DAY_SECONDS
+end
+
+-- The running store snapshots the age limits into state.config at
+-- BuildRuntime; this writes the settings table's values into it in place and
+-- runs the expiry pass, so a new retention applies now, not at a reload.
+-- Returns true when the running store was updated.
+function W.ApplyRetention(rt)
+  rt = type(rt) == "table" and rt or W.runtime
+  if type(rt) ~= "table" or type(rt.store) ~= "table" then
+    return false
+  end
+  local settings = W.ActiveSettings(rt)
+  local config = rt.store.config
+  if type(settings) ~= "table" or type(config) ~= "table" then
+    return false
+  end
+  config.messageMaxAge = tonumber(settings.messageMaxAge) or W.SETTINGS_DEFAULTS.messageMaxAge
+  config.conversationMaxAge = tonumber(settings.conversationMaxAge) or W.SETTINGS_DEFAULTS.conversationMaxAge
+  if type(Store) == "table" and type(Store.ExpireAll) == "function" then
+    local now = type(rt.now) == "function" and rt.now() or nil
+    Store.ExpireAll(rt.store, now)
+  end
+  return true
+end
+
+-- Returns the seconds written (both age fields), or nil for a value that is
+-- not a positive number of days / "forever".
+function W.SetRetentionDays(days)
+  local seconds = retentionSeconds(days)
+  if seconds == nil then
+    return nil
+  end
+  local settings = W.ActiveSettings()
+  if type(settings) ~= "table" then
+    return nil
+  end
+  settings.messageMaxAge = seconds
+  settings.conversationMaxAge = seconds
+  W.ApplyRetention()
+  W.NotifySettingsChanged()
+  return seconds
+end
+
 -- ── Character store defaults (§5) ───────────────────────────────────────────
 W.CHARACTER_DEFAULTS = {
   window = {
@@ -696,12 +848,21 @@ local function mostRecentIncoming(rt)
   return bestKey
 end
 
+-- One setter for both surfaces: /wm hide and the Pack Settings checkbox.
+-- Writes the settings table the engine reads, re-syncs the chat filters, and
+-- tells the Settings page to re-read so the checkbox and the slash command
+-- can never disagree.
 function W.SetHideFromDefaultChat(rt, on)
-  local settings = rt.accountState.settings
+  rt = type(rt) == "table" and rt or W.runtime
+  local settings = W.ActiveSettings(rt)
+  if type(settings) ~= "table" then
+    return nil
+  end
   settings.hideFromDefaultChat = on and true or false
-  if Filters and type(Filters.Sync) == "function" then
+  if type(rt) == "table" and Filters and type(Filters.Sync) == "function" then
     Filters.Sync(rt)
   end
+  W.NotifySettingsChanged()
   return settings.hideFromDefaultChat
 end
 
