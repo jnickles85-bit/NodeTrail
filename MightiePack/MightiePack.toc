@@ -33,6 +33,7 @@ Modules/Whispers/Ingest.lua
 Modules/Whispers/Send.lua
 Modules/Whispers/Filters.lua
 Modules/Whispers/Core.lua
+Modules/Whispers/Actions.lua
 Modules/Whispers/Window.lua
 Modules/TownList/TownList_Parse.lua
 Modules/TownList/TownList_Engine.lua

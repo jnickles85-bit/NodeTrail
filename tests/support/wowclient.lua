@@ -471,6 +471,23 @@ local function newFrame(kind, name, parent, template)
   function f:Lower() end
   function f:SetToplevel() end
   function f:SetClampedToScreen() end
+  -- SetUserPlaced (client layout-cache ownership — Layout B Defect 2): record
+  -- the flag so a spec can require the frame to opt OUT of the layout cache
+  -- (StartMoving sets it; the client restores a user-placed named frame's cached
+  -- anchor + size at PLAYER_LOGIN).
+  function f:SetUserPlaced(v)
+    self.userPlaced = v and true or false
+    self.userPlacedCalls = (self.userPlacedCalls or 0) + 1
+  end
+  -- The frame's resize bounds: the modern 4-arg SetResizeBounds (and the legacy
+  -- SetMinResize / SetMaxResize pair) are recorded so a spec can require the
+  -- bounds to match the rail state at the moment the width changes.
+  function f:SetResizeBounds(minW, minH, maxW, maxH)
+    self.resizeBounds = { minW, minH, maxW, maxH }
+    self.resizeBoundCalls = (self.resizeBoundCalls or 0) + 1
+  end
+  function f:SetMinResize(minW, minH) self.minResize = { minW, minH } end
+  function f:SetMaxResize(maxW, maxH) self.maxResize = { maxW, maxH } end
   function f:SetMovable() end
   function f:RegisterForDrag() end
   function f:StartMoving() end
