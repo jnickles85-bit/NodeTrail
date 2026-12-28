@@ -1414,6 +1414,13 @@ ChestAdvisor.GEAR_SPECS = {
 		{ key = "prot_offensive", name = "Protection (Offensive)", role = "TANK",
 		  weightsKey = "prot_offensive", orderWord = "spell" },
 		{ key = "ret",  name = "Retribution", role = "DAMAGER", weightsKey = "ret",  orderWord = "melee" },
+		-- Shockadin (card t_42499400): a Ret-tree damage build (Holy Shock + deep
+		-- Retribution, 23/0/28) with its own order-only kit
+		-- (Verdict.WEIGHTS.PALADIN.shockadin). An EXPLICIT pick only: Auto reads
+		-- tree points and keeps resolving a Shockadin's Ret-heavy tree to
+		-- Retribution. orderWord = melee: the build swings a seal-carrying
+		-- weapon and its kit ranks Spell Damage above Strength itself.
+		{ key = "shockadin", name = "Shockadin", role = "DAMAGER", weightsKey = "shockadin", orderWord = "melee" },
 	},
 	DRUID = {
 		{ key = "balance",    name = "Balance",      role = "DAMAGER", weightsKey = "balance",    orderWord = "spell" },
@@ -1462,6 +1469,7 @@ local GEAR_ALIASES = {
 	prot_offensive = { "protection offensive", "prot offensive", "offensive" },
 	holy           = { "heal", "healer" },
 	ret            = { "retribution" },
+	shockadin      = { "shock", "shock paladin" },
 	resto          = { "restoration", "heal", "healer" },
 	feral_cat      = { "cat", "feral cat", "cat form", "kitty" },
 	feral_bear     = { "bear", "feral bear", "bear form", "feral bear defensive", "bear defensive" },
