@@ -26,7 +26,14 @@
 --     recording; only hiding stops.
 --
 -- `delivery`-free outgoing lines come from the `_INFORM` echo, never written
--- optimistically (settled, do not "fix").
+-- optimistically (settled, do not "fix"). The echo pairs with its pending
+-- entry FIRST and stores the line in the conversation that entry was recorded
+-- under — the one the composer sent into — because the echo's own contact
+-- resolution reads live data again and can disagree with it (a Battle.net
+-- account id the API no longer answers for lands on the session-only
+-- `unresolved::bn:<id>` thread, or on another friend's thread when the numeric
+-- id has shifted). A stock-chat echo (no pending entry) keeps resolving its
+-- key exactly as before.
 
 local _, pkg = ...
 pkg = pkg or {}
@@ -429,14 +436,147 @@ function Ingest.HandleIncoming(rt, eventName, payload)
   }
 end
 
+-- The stored line IS this send (not a different line reusing its chat line
+-- id). Chat line ids restart every UI session, so id + direction + text can
+-- point at an older send of the same words; the send's own identity is the
+-- tell: the stored line's wireId (minted unique across the store by
+-- Send.NewWireId) when it carries one, otherwise the send time.
+local function storedLineIsThisSend(existing, outgoing, entry)
+  if existing == nil or existing.direction ~= "out" or existing.text ~= outgoing.text then
+    return false
+  end
+  if existing.wireId ~= nil then
+    return existing.wireId == entry.wireId
+  end
+  return existing.sentAt ~= nil and existing.sentAt == outgoing.sentAt
+end
+
+-- A self-whisper fires the incoming line and its `_INFORM` echo for the SAME
+-- chat line: the stored "in" side shares the id, and A7's settled behaviour
+-- is one line for the pair. A line from an earlier session cannot be it — its
+-- send time is outside the window between the composer's send (the pending
+-- entry's createdAt) and the echo.
+local function storedIncomingIsSameLine(existing, entry, outgoing)
+  if existing == nil or existing.direction ~= "in" or existing.text ~= outgoing.text then
+    return false
+  end
+  local storedAt, recordedAt, echoAt = existing.sentAt, entry.createdAt, outgoing.sentAt
+  if type(storedAt) ~= "number" or type(recordedAt) ~= "number" or type(echoAt) ~= "number" then
+    return false
+  end
+  return storedAt >= recordedAt - 1 and storedAt <= echoAt + 1
+end
+
+-- Insert under a fresh id. A replayed echo keeps its real time (N3): the
+-- chronological insert, not an append at the end.
+local function insertPairedOutgoing(rt, conversationKey, outgoing, chronological)
+  if chronological then
+    local _, insertedNewest = Store.InsertOutgoingChronological(rt.store, conversationKey, outgoing)
+    local stored = Store.HasMessageId(Store.Find(rt.store, conversationKey), outgoing.id)
+    return stored, insertedNewest ~= false
+  end
+  return Store.AppendOutgoing(rt.store, conversationKey, outgoing) ~= false, true
+end
+
+-- A7 drops a line whose id the conversation already holds. When the line came
+-- from a pending send that is only right when the stored line IS this send:
+-- then the pending metadata is stamped onto it. A reused chat line id (chat
+-- line ids restart every UI session) points at a DIFFERENT line — even when
+-- it carries the same text — so the new message gets its own id instead of
+-- being swallowed. Returns (stored, isNewest): true when the conversation
+-- holds the line afterwards.
+local function storePairedOutgoing(rt, conversationKey, outgoing, entry, chronological)
+  local conversation = Store.Find(rt.store, conversationKey)
+  if conversation == nil then
+    return false, false
+  end
+  local existing
+  for _, message in ipairs(conversation.messages or {}) do
+    if message.id == outgoing.id then
+      existing = message
+      break
+    end
+  end
+  if storedLineIsThisSend(existing, outgoing, entry) then
+    if existing.wireId == nil then
+      existing.wireId = entry.wireId
+    end
+    if existing.replyTo == nil then
+      existing.replyTo = entry.replyTo
+    end
+    if existing.partIndex == nil then
+      existing.partIndex = entry.partIndex
+    end
+    if existing.partCount == nil then
+      existing.partCount = entry.partCount
+    end
+    if existing.join == nil then
+      existing.join = entry.join
+    end
+    return true, false
+  end
+  if storedIncomingIsSameLine(existing, entry, outgoing) then
+    return true, false
+  end
+  if existing == nil then
+    return false, false
+  end
+  local baseId = tostring(outgoing.id)
+  local candidate = baseId .. "-out"
+  local suffix = 1
+  while Store.HasMessageId(conversation, candidate) do
+    suffix = suffix + 1
+    candidate = baseId .. "-out" .. tostring(suffix)
+  end
+  outgoing.id = candidate
+  return insertPairedOutgoing(rt, conversationKey, outgoing, chronological)
+end
+
+-- The contact a stored conversation describes — what a composer-paired echo
+-- stamps on its line when the echo's own resolution could not name the
+-- contact (a Battle.net account the live API no longer answers for).
+local function contactFromConversation(conversation)
+  if type(conversation) ~= "table" then
+    return nil
+  end
+  return {
+    channel = conversation.channel,
+    displayName = conversation.displayName or conversation.contactDisplayName,
+    guid = conversation.guid,
+    bnetAccountID = conversation.bnetAccountID,
+    battleTag = conversation.battleTag,
+    gameAccountName = conversation.gameAccountName,
+    className = conversation.className,
+    classTag = conversation.classTag,
+    raceName = conversation.raceName,
+    raceTag = conversation.raceTag,
+    factionName = conversation.factionName,
+  }
+end
+
 function Ingest.HandleOutgoing(rt, eventName, payload)
-  local contact, conversationKey = Ingest.BuildConversationContact(rt, payload)
+  local contact, resolvedKey = Ingest.BuildConversationContact(rt, payload)
   local sentAt = type(payload.replayedAt) == "number" and payload.replayedAt
     or (type(rt.now) == "function" and rt.now() or 0)
 
-  Ingest.ConfirmWhisperAvailability(rt, payload, contact)
+  local fromPending, pendingText, entry, pendingKey = Pending.Resolve(rt, resolvedKey, payload, sentAt)
+  -- The pending entry knows the conversation the composer sent into. The
+  -- echo's own resolution reads live data again (the name, the Battle.net
+  -- account id on the event) and can disagree with it — an unresolved
+  -- `unresolved::bn:<id>` thread, or another friend's thread when the numeric
+  -- id has shifted. A consumed pending entry must never leave the line in a
+  -- conversation the window is not showing: promote it into the pending
+  -- entry's conversation.
+  local conversationKey = resolvedKey
+  if entry ~= nil and pendingKey ~= nil and pendingKey ~= resolvedKey then
+    local pendingConversation = Store.Find(rt.store, pendingKey)
+    if pendingConversation ~= nil then
+      conversationKey = pendingKey
+      contact = contactFromConversation(pendingConversation) or contact
+    end
+  end
 
-  local fromPending, pendingText, entry = Pending.Resolve(rt, conversationKey, payload, sentAt)
+  Ingest.ConfirmWhisperAvailability(rt, payload, contact)
   local informPayload = payload
   if pendingText ~= nil and pendingText ~= payload.text then
     -- Classic can strip a quest-link envelope from the echo; the pending text
@@ -459,11 +599,20 @@ function Ingest.HandleOutgoing(rt, eventName, payload)
 
   -- A replayed reply older than the newest message leaves unread alone.
   local isNewest = true
+  local appended
   if payload.replayedAt then
-    local _, insertedNewest = Store.InsertOutgoingChronological(rt.store, conversationKey, outgoing)
+    local storedConversation, insertedNewest = Store.InsertOutgoingChronological(rt.store, conversationKey, outgoing)
     isNewest = insertedNewest ~= false
+    appended = type(storedConversation) == "table"
   else
-    Store.AppendOutgoing(rt.store, conversationKey, outgoing)
+    appended = Store.AppendOutgoing(rt.store, conversationKey, outgoing) ~= false
+  end
+  if not appended and entry ~= nil then
+    local stored, fallbackNewest = storePairedOutgoing(rt, conversationKey, outgoing, entry,
+      payload.replayedAt ~= nil)
+    if stored and payload.replayedAt then
+      isNewest = fallbackNewest == true
+    end
   end
   if isNewest then
     Store.MarkRead(rt.store, conversationKey)
