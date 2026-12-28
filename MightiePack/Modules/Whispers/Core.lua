@@ -248,8 +248,18 @@ end
 W.CHARACTER_DEFAULTS = {
   window = {
     anchorPoint = "CENTER", relativePoint = "CENTER", x = 0, y = 0,
-    width = 900, height = 560, contactsWidth = 300,
-    contactsCollapsed = false, minimized = false,
+    -- Layout B (Dec 28 2026): the window is a ~420px conversation column with
+    -- a <=220px collapsible contacts rail. `width` is the OPEN-rail width
+    -- (COLUMN_WIDTH 420 + RAIL_WIDTH 220 + RAIL_DIVIDER 1 = 641), the fresh
+    -- character's rail state, so the fallback can never lay out a 420 frame
+    -- carrying an open rail. `railOpen` and `layoutVersion` are NOT seeded
+    -- here: Win.NormalizeWindowState is the only writer of those, and it runs
+    -- at Enable step 3a on the RAW saved table BEFORE this fill (a default
+    -- that filled them would read as the player's own saved state and the
+    -- migration would never fire). contactsWidth / contactsCollapsed are gone
+    -- — the rail's width is a constant now.
+    width = 641, height = 560,
+    minimized = false,
   },
   -- P1b scope change (Jeremy's ruling, Dec 27 2026): the floating speech-bubble
   -- button is pulled forward out of P2. §5's icon row carried the upstream
@@ -1047,6 +1057,16 @@ function W.Enable(def)
 
   -- 3. Seed stores + fill defaults (fill-only-nil)
   W.SeedAccountStore(account)
+  -- 3a. Layout B: migrate the RAW saved window before a default can fill a nil
+  -- over it — Win.NormalizeWindowState is the only writer of railOpen and
+  -- layoutVersion (CHARACTER_DEFAULTS.window seeds neither), so a previously
+  -- saved 900px two-pane window is reset to the Layout B default for its rail
+  -- state here, once. Window.lua loads after this file in the TOC (the same
+  -- assumption step 5b makes about Window.Bind); the type guard covers an
+  -- engine-only harness.
+  if type(W.Window) == "table" and type(W.Window.NormalizeWindowState) == "function" then
+    character.window = W.Window.NormalizeWindowState(character.window)
+  end
   W.FillCharacterDefaults(character)
   W.FillSettingsDefaults(account.settings)
 
