@@ -73,6 +73,14 @@
 --   W16 every colour token the Whispers module hands the theme resolves to a
 --       real colour, not the white fallback (class-level pin: `panelDeep`
 --       was a T.craft entry, not a T.pack token, and painted white live).
+--   W22 composer growth (live defect on 691d4fe): the box grows with its text —
+--       wrapped lines and Shift-Enter newlines — to a cap of 3 visible lines
+--       and the transcript well shrinks by exactly that much (on the
+--       CalculateLayout seam, state.composerLines); past the cap the height
+--       stays and the client's EditBox scrolls its own text; an emptied box is
+--       one line again with the well restored; Send stays on the box's top; the
+--       frame, header and rail never move; no content length (800 bytes, N
+--       newlines) overflows the box geometry.
 --
 -- Run from the repo root:  lua5.1 tests/whispers_window_spec.lua
 
@@ -2570,9 +2578,323 @@ do
   _G.RAID_CLASS_COLORS = nil
 end
 
+-- ── W22: composer growth — the box grows to 3 lines, then scrolls inside ─────
+-- Live defect on 691d4fe (Jeremy, in use): the composer is multi-line by design
+-- (Shift-Enter newlines, wrapped text — the header comment's contract) but the
+-- shell gave it a fixed one-line home: CalculateLayout read COMPOSER_HEIGHT as
+-- a constant, the footer was SetHeight(composerHeight), the box
+-- SetHeight(COMPOSER_EDIT_HEIGHT) and Send SetSize(..., COMPOSER_EDIT_HEIGHT) —
+-- so a long message painted its lines below the panel.
+--
+-- Pins: the growth math on the CalculateLayout seam (state.composerLines ->
+-- composerHeight -> composerEditHeight -> threadHeight: 1 line = today's 48px
+-- footer, each extra line +COMPOSER_LINE_HEIGHT, capped at COMPOSER_MAX_LINES);
+-- the live window growing and the well giving up exactly that much; the box
+-- clearing back to one line on send / clear with the well restored exactly;
+-- the clamp at the height floor; Send's top on the box's top; the frame, header
+-- and rail never moving; a resize re-wrapping the same text; and the geometry
+-- at any content length (800 bytes, N newlines) never shorter than the lines
+-- the client lays out and never taller than the cap. What the harness CANNOT
+-- model is an EditBox's internal scroll: past the cap the box height is pinned
+-- and the client's own multi-line EditBox scrolls its text to the caret — that
+-- half is the owner's in-client check.
+do
+  local world = freshWorld()
+  local Win, rt, W = world.Win, world.rt, world.W
+  local T, M = world.pkg.Theme, world.Win.METRICS
+  _G.SendChatMessage = function(text, chatType, lang, target)
+    world.sent[#world.sent + 1] = { text = text, chatType = chatType, target = target }
+  end
+  Win.Bind(rt)
+  local alice = addConversation(world, "wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
+  alice.lastActivityAt = 1000
+  Win.Show()
+  Win.Select("wow::WOW::alice")
+
+  local f = frameOf(world)
+  local bg, footer, send = W.composerBg, W.composerFooter, W.sendBtn
+  local pane, composer = W.transcriptPane, W.composer
+  local RAW_LINE, RAW_CAP = M.COMPOSER_LINE_HEIGHT, M.COMPOSER_MAX_LINES
+  check(RAW_CAP == 3, "W22. the shell declares a 3-line composer cap (COMPOSER_MAX_LINES)")
+  check(type(RAW_LINE) == "number" and RAW_LINE >= T.size.editFont * C.lineHeight,
+    "W22. the shell declares a line step that holds a full text line of the box font ("
+      .. tostring(RAW_LINE) .. " >= " .. tostring(T.size.editFont * C.lineHeight) .. ")")
+  -- Fallbacks keep the rest of the block arithmetic-safe on a shell without the
+  -- metrics (691d4fe): every pin below then fails cleanly instead of erroring.
+  local LINE = (type(RAW_LINE) == "number") and RAW_LINE or 18
+  local CAP = (type(RAW_CAP) == "number") and RAW_CAP or 3
+
+  -- The CalculateLayout seam: composerLines -> composerHeight ->
+  -- composerEditHeight -> threadHeight.
+  local function L(lines, w, h)
+    return Win.CalculateLayout({ composerLines = lines }, w or 900, h or 560, 300)
+  end
+  local one, two, three = L(1), L(2), L(3)
+  check(one.composerHeight == M.COMPOSER_HEIGHT and one.composerEditHeight == M.COMPOSER_EDIT_HEIGHT,
+    "W22. one line is today's 48px footer with the 32px box")
+  check(two.composerHeight == M.COMPOSER_HEIGHT + LINE
+    and two.composerEditHeight == M.COMPOSER_EDIT_HEIGHT + LINE,
+    "W22. two lines step the footer and the box by one line height")
+  check(three.composerHeight == M.COMPOSER_HEIGHT + 2 * LINE
+    and three.composerEditHeight == M.COMPOSER_EDIT_HEIGHT + 2 * LINE,
+    "W22. three lines step by two")
+  local capped = true
+  for lines = 3, 12 do
+    local l = L(lines)
+    if l.composerHeight ~= three.composerHeight or l.composerEditHeight ~= three.composerEditHeight
+      or l.composerLines ~= CAP then
+      capped = false
+    end
+  end
+  check(capped, "W22. past the cap (3..12 lines) the height stays at three lines")
+  check(L(nil).composerHeight == M.COMPOSER_HEIGHT and L(0).composerHeight == M.COMPOSER_HEIGHT,
+    "W22. no composer line count (or zero) is one line")
+  for _, l in ipairs({ one, two, three }) do
+    check(l.threadHeight == l.contentHeight - l.composerHeight - 1,
+      "W22. threadHeight = contentHeight - composerHeight - 1 at every line count")
+    check(l.threadWidth == one.threadWidth and l.contentWidth == one.contentWidth
+      and l.contactsWidth == one.contactsWidth,
+      "W22. the column and the rail do not change with the composer")
+  end
+  check(one.threadHeight - two.threadHeight == LINE and two.threadHeight - three.threadHeight == LINE,
+    "W22. the well gives up exactly the line height the composer took")
+
+  -- The clamp: at the minimum window height the layout never goes negative.
+  local floorThree = L(3, 640, M.WINDOW_MIN_HEIGHT)
+  check(floorThree.composerHeight == M.COMPOSER_HEIGHT + 2 * LINE,
+    "W22. at the 640×320 floor the grown composer still gets its three lines")
+  check(floorThree.threadHeight == floorThree.contentHeight - floorThree.composerHeight - 1
+    and floorThree.threadHeight > 0,
+    "W22. at the floor the well stays positive (got " .. tostring(floorThree.threadHeight) .. ")")
+  local negative = 0
+  for h = 1, 320 do
+    for lines = 1, 5 do
+      if L(lines, 640, h).threadHeight < 0 then negative = negative + 1 end
+    end
+  end
+  check(negative == 0, "W22. no height (1..320) and line count drives threadHeight below 0")
+  check(L(3, 640, 100).height == M.WINDOW_MIN_HEIGHT, "W22. a height under the minimum floors to 320")
+
+  -- The live window: one line by default, as on 691d4fe.
+  local function snap()
+    return { box = bg:GetHeight(), footer = footer:GetHeight(), send = send:GetHeight(),
+      thread = pane:GetHeight(), sendTop = send:GetTop(), boxTop = bg:GetTop(),
+      sendBottom = send:GetBottom(), boxBottom = bg:GetBottom() }
+  end
+  local base = snap()
+  check(base.box == M.COMPOSER_EDIT_HEIGHT and base.footer == M.COMPOSER_HEIGHT
+    and base.send == M.COMPOSER_EDIT_HEIGHT,
+    "W22. an empty composer is one line: 48 footer, 32 box, 32 Send")
+  check(base.thread == 528 - M.COMPOSER_HEIGHT - 1 and base.thread == W.layout.threadHeight,
+    "W22. the well is 479 tall at one line")
+  check(base.sendTop == base.boxTop, "W22. Send's top is the box's top")
+
+  -- Wrapped text grows the box: 70 glyphs is two lines in a 501px box, 160 is three.
+  composer:SetText(string.rep("a", 70))
+  local grown2 = snap()
+  check(W.layout.composerLines == 2 and grown2.box == M.COMPOSER_EDIT_HEIGHT + LINE
+    and grown2.footer == M.COMPOSER_HEIGHT + LINE,
+    "W22. a wrapped two-line message grows the box and footer by one step (box "
+      .. tostring(grown2.box) .. ", footer " .. tostring(grown2.footer) .. ")")
+  check(grown2.thread == base.thread - LINE and pane:GetHeight() == W.layout.threadHeight,
+    "W22. the well shrinks by exactly that step")
+  check(grown2.send == grown2.box and grown2.sendTop == grown2.boxTop
+    and grown2.sendBottom == base.sendBottom,
+    "W22. Send stays aligned with the grown box (top + height), bottom-fixed with the footer")
+  check(grown2.boxTop == base.boxTop + LINE and grown2.boxBottom == base.boxBottom,
+    "W22. the box rises by one step and keeps its bottom edge")
+  check(f:GetWidth() == 900 and f:GetHeight() == 560,
+    "W22. growth does not move the window's outer frame")
+  check(W.contactsPane:GetWidth() == 300 and W.contactsPane:GetHeight() == 528
+    and W.header:GetWidth() == 900 and W.header:GetHeight() == 32,
+    "W22. growth does not move the rail or the header")
+  check(W.sendBtn:GetWidth() == M.SEND_BUTTON_WIDTH, "W22. Send keeps its 56 width")
+
+  composer:SetText(string.rep("a", 160))
+  local grown3 = snap()
+  check(W.layout.composerLines == 3 and grown3.box == M.COMPOSER_EDIT_HEIGHT + 2 * LINE
+    and grown3.footer == M.COMPOSER_HEIGHT + 2 * LINE and grown3.thread == base.thread - 2 * LINE,
+    "W22. a three-line message is the cap: box " .. tostring(grown3.box)
+      .. ", well " .. tostring(grown3.thread))
+  check(grown3.send == grown3.box and grown3.sendTop == grown3.boxTop,
+    "W22. Send is still aligned at the cap")
+  check(f:GetWidth() == 900 and f:GetHeight() == 560 and W.contactsPane:GetWidth() == 300
+    and W.contactsPane:GetHeight() == 528,
+    "W22. at the cap the frame and rail are still where they were")
+
+  -- Shift-Enter newlines grow the box line by line and stop at the cap.
+  _G.IsShiftKeyDown = function() return true end
+  composer:SetText("line one")
+  check(W.layout.composerLines == 1 and bg:GetHeight() == M.COMPOSER_EDIT_HEIGHT,
+    "W22. a short line is one line again")
+  composer:GetScript("OnEnterPressed")(composer)
+  check(composer:GetText() == "line one\n" and W.layout.composerLines == 2
+    and bg:GetHeight() == M.COMPOSER_EDIT_HEIGHT + LINE,
+    "W22. Shift-Enter adds a newline and the box grows to two lines")
+  composer:GetScript("OnEnterPressed")(composer)
+  check(W.layout.composerLines == 3 and bg:GetHeight() == M.COMPOSER_EDIT_HEIGHT + 2 * LINE,
+    "W22. a third line reaches the cap")
+  composer:GetScript("OnEnterPressed")(composer)
+  composer:GetScript("OnEnterPressed")(composer)
+  check(W.layout.composerLines == 3 and bg:GetHeight() == M.COMPOSER_EDIT_HEIGHT + 2 * LINE
+    and footer:GetHeight() == M.COMPOSER_HEIGHT + 2 * LINE,
+    "W22. a fourth and a fifth newline keep the box at the cap")
+
+  -- Enter sends: the emptied box is one line again and the well is whole.
+  _G.IsShiftKeyDown = function() return false end
+  local beforeSend = #world.sent
+  composer:GetScript("OnEnterPressed")(composer)
+  check(#world.sent == beforeSend + 1 and composer:GetText() == "",
+    "W22. Enter still sends the multi-line text and clears the box")
+  local afterSend = snap()
+  check(W.layout.composerLines == 1 and afterSend.box == base.box
+    and afterSend.footer == base.footer and afterSend.send == base.send
+    and afterSend.thread == base.thread,
+    "W22. sending returns the composer to one line and the transcript reclaims the height exactly")
+  _G.IsShiftKeyDown = nil
+
+  -- Clearing without sending shrinks back exactly too.
+  composer:SetText(string.rep("a", 300))
+  check(bg:GetHeight() == M.COMPOSER_EDIT_HEIGHT + 2 * LINE, "precondition: 300 glyphs is three lines")
+  composer:SetText("")
+  local cleared = snap()
+  check(W.layout.composerLines == 1 and cleared.box == base.box and cleared.footer == base.footer
+    and cleared.thread == base.thread and cleared.sendTop == base.sendTop,
+    "W22. clearing returns the box to one line and the well to 479 exactly")
+
+  -- A resize re-wraps the same text: the layout re-measures at the laid-out width.
+  composer:SetText(string.rep("a", 100))
+  check(W.layout.composerLines == 2, "W22. 100 glyphs is two lines in the 900px window")
+  f:SetSize(640, 560)
+  Win.Relayout()
+  check(W.layout.composerLines == 3 and bg:GetHeight() == M.COMPOSER_EDIT_HEIGHT + 2 * LINE,
+    "W22. the same text in a 640px window wraps to three lines (got "
+      .. tostring(W.layout.composerLines) .. ")")
+  f:SetSize(900, 560)
+  Win.Relayout()
+  check(W.layout.composerLines == 2 and bg:GetHeight() == M.COMPOSER_EDIT_HEIGHT + LINE,
+    "W22. widening back returns it to two lines")
+  composer:SetText("")
+  Win.Relayout()
+
+  -- No overflow at any content length. The harness models the box's text the
+  -- way the client lays it out inside the box: the inner width is the box minus
+  -- the EditBox's 6px insets each side, a glyph of the measure font (13px) is
+  -- 0.55 × size wide, paragraphs break on "\n" and each wraps at the glyphs that
+  -- fit. This is the geometry the mock can honestly check (line count + height);
+  -- the EditBox's INTERNAL scroll past the cap stays for the in-client check.
+  local GLYPH = T.size.editFont * C.charWidth
+  local LINEBOX = T.size.editFont * C.lineHeight
+  local function modelLines(text, innerWidth)
+    local perLine = math.max(1, math.floor(innerWidth / GLYPH))
+    local lines = 0
+    for para in string.gmatch(text .. "\n", "(.-)\n") do
+      lines = lines + math.max(1, math.ceil(#para / perLine))
+    end
+    return math.max(1, lines)
+  end
+  local function probe(label, text)
+    composer:SetText(text)
+    local inner = bg:GetWidth() - 2 * T.size.editInset
+    local needed = modelLines(text, inner)
+    local visible = math.min(needed, CAP)
+    local boxH = bg:GetHeight()
+    local lastBottom = T.size.editInset + visible * LINEBOX
+    check(boxH >= M.COMPOSER_EDIT_HEIGHT + (visible - 1) * LINE,
+      "W22. the box holds the lines the client lays out (" .. label .. ": needs " .. tostring(needed)
+        .. " lines, holds " .. tostring(visible) .. " in " .. tostring(boxH) .. ")")
+    check(lastBottom <= boxH,
+      "W22. the last text line ends inside the box (" .. label .. ": bottom "
+        .. tostring(lastBottom) .. " <= box " .. tostring(boxH) .. ")")
+    check(boxH <= M.COMPOSER_EDIT_HEIGHT + (CAP - 1) * LINE,
+      "W22. the box never exceeds the cap (" .. label .. ": " .. tostring(boxH) .. ")")
+    check(send:GetHeight() == boxH and send:GetTop() == bg:GetTop(),
+      "W22. Send stays on the grown box at any length (" .. label .. ")")
+    check(f:GetWidth() == 900 and f:GetHeight() == 560, "W22. the frame stays still (" .. label .. ")")
+  end
+  local full = string.rep("a", W.TextLimits.LONG_INPUT_MAX_BYTES)
+  check(W.TextLimits.LONG_INPUT_MAX_BYTES == 800, "precondition: the composer's byte cap is 800")
+  probe("800 bytes", full)
+  check(modelLines(full, bg:GetWidth() - 2 * T.size.editInset) > CAP,
+    "W22. the 800-byte message is taller than three lines — the cap is really hit")
+  check(bg:GetHeight() == M.COMPOSER_EDIT_HEIGHT + 2 * LINE and W.layout.composerLines == CAP,
+    "W22. at 800 bytes the box sits at the cap and scrolls (in the client)")
+  probe("800 bytes of words", string.rep("word ", 160))
+  probe("400 newlines", string.rep("x\n", 400))
+  local newlineSweep = true
+  for n = 1, 30 do
+    composer:SetText(string.rep("ab\n", n))
+    local needed = modelLines(string.rep("ab\n", n), bg:GetWidth() - 2 * T.size.editInset)
+    local expect = M.COMPOSER_EDIT_HEIGHT + (math.min(needed, CAP) - 1) * LINE
+    if bg:GetHeight() < expect then newlineSweep = false end
+  end
+  check(newlineSweep, "W22. 1..30 newline lines always get the box they need")
+  for n = 1, 800, 37 do
+    probe(string.rep("a", n), n .. " glyphs")
+  end
+  composer:SetText("")
+  check(bg:GetHeight() == base.box and pane:GetHeight() == base.thread,
+    "W22. after the sweep the composer is back to one line")
+
+  -- The growth seam itself: the clamp and the no-measure fallback.
+  local VisibleLines = type(Win.ComposerVisibleLines) == "function" and Win.ComposerVisibleLines
+    or function() return nil end
+  local LineCount = type(Win.ComposerLineCount) == "function" and Win.ComposerLineCount
+    or function() return nil end
+  check(VisibleLines(0) == 1 and VisibleLines(nil) == 1
+    and VisibleLines(2) == 2 and VisibleLines(9) == CAP,
+    "W22. ComposerVisibleLines clamps to 1..3")
+  check(LineCount("", 489) == 1 and LineCount("hello", 489) == 1,
+    "W22. empty and short text are one line")
+  local savedMeasure = W.composerMeasure
+  W.composerMeasure = nil
+  local fallback160 = LineCount(string.rep("a", 160), 489)
+  local fallback800 = LineCount(string.rep("a", 800), 489)
+  W.composerMeasure = savedMeasure
+  check(type(fallback160) == "number" and fallback160 >= 3,
+    "W22. without a measure string the fallback never under-counts (160 glyphs -> "
+      .. tostring(fallback160) .. " lines)")
+  check(type(fallback800) == "number" and fallback800 >= 4,
+    "W22. and an 800-byte line counts past the cap (" .. tostring(fallback800) .. " lines)")
+
+  -- The transcript stays pinned to its bottom when the box grows under a reader
+  -- who was at the bottom, and a reader who scrolled up keeps their place.
+  local many = addConversation(world, "wow::WOW::many", { channel = "WOW", displayName = "Many" })
+  many.messages = {}
+  for index = 1, 30 do
+    many.messages[#many.messages + 1] = {
+      id = "g" .. index, direction = (index % 2 == 0) and "out" or "in",
+      kind = "user", text = "line " .. index, sentAt = 4000 + index, playerName = "Many",
+    }
+  end
+  Win.Select("wow::WOW::many")
+  local list = W.transcriptList
+  -- Let the newly selected thread settle on its own paint first (the first
+  -- paint after a thread switch measures a little tall, as on 691d4fe), so the
+  -- pins below measure the composer's growth and nothing else.
+  Win.Refresh()
+  check(list.max > 0 and list:GetOffset() == list.max, "precondition: the long thread sits at the bottom")
+  local oldMax = list.max
+  composer:SetText(string.rep("a", 160))
+  check(W.layout.composerLines == 3 and list.max == oldMax + 2 * LINE
+    and list:GetOffset() == list.max,
+    "W22. growing the composer shrinks the well by two steps (the range grows by 36) and stays pinned to the bottom")
+  list:SetOffset(10)
+  composer:SetText(string.rep("a", 70))
+  check(W.layout.composerLines == 2 and list:GetOffset() == 10,
+    "W22. a reader who scrolled up keeps their place while the box grows")
+  composer:SetText("")
+  Win.Refresh()
+  check(bg:GetHeight() == base.box and list:GetOffset() == 10,
+    "W22. and keeps it when the box clears back to one line")
+  _G.SendChatMessage = nil
+end
+
 if failed == 0 then
   print(("whispers_window_spec: ok (%d checks)"):format(checks))
 else
   print(("whispers_window_spec: %d failure(s) of %d checks"):format(failed, checks))
   os.exit(1)
 end
+
+
