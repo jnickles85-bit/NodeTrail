@@ -1,7 +1,7 @@
 ---
 version: alpha
 name: MightiePack
-description: Warm, dark, tonal UI craft for WoW Forever (build 71619) — tonal elevation instead of gold wireframes, a Carbon spacing scale, an 11px type floor, and a rule that anything reading as a word clears 4.5:1 in every state.
+description: Warm, dark, tonal UI craft for WoW Forever (build 71619) — tonal elevation instead of gold wireframes, a Carbon spacing scale, an 11px type floor, and a rule that anything reading as a word clears 4.5:1 in every state (the below-floor deltas are recorded, not hidden).
 colors:
   # primary is the spec-required primary accent: the gold #DAB05D (craft `gold`),
   # reached in code as T.pack `tabUnder` / `navGroupText` / `cardLineHover`.
@@ -25,6 +25,9 @@ colors:
   # Whispers tonal set — the exemplar of tonal elevation
   bubbleIn: "#1C1A18"
   bubbleOut: "#23171C"
+  bubbleWashIn: "#1C1A1833"
+  bubbleWashOut: "#23171C52"
+  bubbleWashFailed: "#C9585847"
   rowHover: "#1E1B1A"
   rowSelected: "#241D1B"
   toastCard: "#191716F5"
@@ -33,6 +36,7 @@ colors:
   textPrimary: "#EDE8E1"
   textSecondary: "#9E978E"
   textMeta: "#847D73"
+  textTime: "#847D7373"
   hearthCream: "#F8E7BF"
   navActiveText: "#F8E7BF"
   navGroupText: "#DAB05D"
@@ -124,6 +128,7 @@ colors:
     goldDim24Panel: "#2E271B"
     dangerMuted14Panel: "#2F1E1D"
     dangerMuted14Toast: "#32201F"
+    dangerMuted28BubbleOut: "#51292D"
 typography:
   heading:
     fontFamily: GameFontNormal
@@ -374,6 +379,24 @@ components:
     typography: "{typography.body}"
     rounded: "{rounded.bubble}"
     padding: "8px 12px"
+  bubble-class-in:
+    backgroundColor: "{colors.bubbleWashIn}"
+    textColor: "{colors.textPrimary}"
+    typography: "{typography.body}"
+    rounded: "{rounded.bubble}"
+    padding: "8px 12px"
+  bubble-class-out:
+    backgroundColor: "{colors.bubbleWashOut}"
+    textColor: "{colors.textPrimary}"
+    typography: "{typography.body}"
+    rounded: "{rounded.bubble}"
+    padding: "8px 12px"
+  bubble-class-failed:
+    backgroundColor: "{colors.wash.dangerMuted28BubbleOut}"
+    textColor: "{colors.textPrimary}"
+    typography: "{typography.body}"
+    rounded: "{rounded.bubble}"
+    padding: "8px 12px"
   seen-line:
     backgroundColor: "{colors.panelDeep}"
     textColor: "{colors.statusGreen}"
@@ -385,6 +408,10 @@ components:
   bubble-meta:
     backgroundColor: "{colors.panelDeep}"
     textColor: "{colors.textMeta}"
+    typography: "{typography.label}"
+  group-time:
+    backgroundColor: "{colors.panelDeep}"
+    textColor: "{colors.textTime}"
     typography: "{typography.label}"
   composer-box:
     backgroundColor: "{colors.panelDeep}"
@@ -585,8 +612,9 @@ client's UI scale). A `13px` title is `SetFont(path, 13, flags)`; a `12px` gap i
 may be converted to `em`/`rem`.
 
 **Source of truth.** The values here were extracted from `MightiePack/Theme.lua`
-at commit `f9e5686` and re-verified by script (`T.pack`, `T.craftPalette`,
-`T.ledgerPalette`, `T.Brand()` = `StatForge.Colors`). Theme.lua wins if the two
+at commit `b9126f6` (main, after PR #460 landed the borderless class-tinted
+bubbles) and re-verified by script: all **85** `T.pack` entries, `T.craftPalette`,
+`T.ledgerPalette` and `T.Brand()` = `StatForge.Colors`. Theme.lua wins if the two
 ever disagree — a stale number in this file is a bug in this file.
 
 **Token layers.** Three layers, in this order:
@@ -608,9 +636,10 @@ ever disagree — a stale number in this file is a bug in this file.
   through `T.R(name[, alpha])`. `tests/theme_tokens_spec.lua` (W16) fails on a
   literal, and pins that every token a module hands the theme resolves to a real
   colour.
-- **Alpha is a call-site argument.** `T.R("whisperRose", 0.38)` is the rose at
-  38%; a token's own `alpha` in `T.pack` is its default when the caller passes
-  none. The `#RRGGBBAA` hex in the YAML front matter carries that standing alpha.
+- **Alpha is a call-site argument.** `T.R("goldDim", 0.15)` is the gold-brown at
+  15% (the active Pin wash); a token's own `alpha` in `T.pack` is its default when
+  the caller passes none. The `#RRGGBBAA` hex in the YAML front matter carries
+  that standing alpha.
 - **Derived washes.** `colors.wash.*` in the front matter are not palette entries:
   they are `token @ alpha` pre-blended over a named base into an opaque sRGB hex
   so a machine (and the linter) can compute WCAG contrast. Module code never
@@ -663,8 +692,11 @@ shell at 960 × 640: `windowBg` field + `sidebarBg` sidebar, `panel` content wit
 
 | Token | Hex | Lua floats (r, g, b) | α | Role |
 |---|---|---|---|---|
-| `bubbleIn` | `#1C1A18` | 0.11, 0.102, 0.094 | 1 | Incoming chat bubble fill. |
-| `bubbleOut` | `#23171C` | 0.137, 0.09, 0.11 | 1 | Outgoing chat bubble / quiet-primary fill. |
+| `bubbleIn` | `#1C1A18` | 0.11, 0.102, 0.094 | 1 | Incoming chat bubble — the dark base the sender's class is washed over, and the neutral fill when no class is known. |
+| `bubbleOut` | `#23171C` | 0.137, 0.09, 0.11 | 1 | Outgoing chat bubble base (your own class washes over it) / quiet-primary fill. |
+| `bubbleWashIn` | `#1C1A18` | 0.11, 0.102, 0.094 | 0.20 | Incoming-bubble wash: the sender's class colour at **0.20** over `bubbleIn` (composed by `T.ClassWash`). |
+| `bubbleWashOut` | `#23171C` | 0.137, 0.09, 0.11 | 0.32 | Outgoing-bubble wash: the player's own class at **0.32** over `bubbleOut` — the deeper of the two. |
+| `bubbleWashFailed` | `#C95858` | 0.788, 0.345, 0.345 | 0.28 | Failed-line wash: `dangerMuted` at **0.28** over the direction's base (`T.Wash`) — tinted, never stroked. |
 | `rowHover` | `#1E1B1A` | 0.118, 0.106, 0.102 | 1 | Rail row, hovered. |
 | `rowSelected` | `#241D1B` | 0.141, 0.114, 0.106 | 1 | Rail row, selected. |
 | `toastCard` | `#191716` | 0.098, 0.09, 0.086 | 0.96 | Toast card fill — the token carries its own 0.96 alpha. |
@@ -675,13 +707,27 @@ tone, not by borders. `bubbleOut` is the only one with a warm cast (0.137, 0.090
 0.110) — the outgoing side is never identical to the incoming side even in
 silhouette.
 
+Since Whispers polish #2 (PR #460) the two bubble bases are only the **start** of
+a bubble fill: each bubble is its speaker's class colour washed over the base at
+the direction's own alpha (`bubbleWashIn` 0.20 over `bubbleIn` incoming,
+`bubbleWashOut` 0.32 over `bubbleOut` outgoing), composed at paint time by
+`T.ClassWash(washToken, classToken)` so no per-class colour is ever stated in the
+doc or in a call site. The three wash tokens carry the base's own floats plus
+their wash strength; with no class known (a Battle.net thread, a legacy record, a
+token the client's `RAID_CLASS_COLORS` does not name) the base fill is painted
+untouched — never a guessed class. A failed line takes `bubbleWashFailed`
+(`dangerMuted` @0.28) over the same base instead. The rose is no longer the
+outgoing tint: `whisperRose` stays on the Send states, the rail's unread wash /
+bar / pill, the floating icon and the toast.
+
 ### Text tiers
 
 | Token | Hex | Lua floats (r, g, b) | α | Role |
 |---|---|---|---|---|
 | `textPrimary` | `#EDE8E1` | 0.929, 0.91, 0.882 | 1 | Bubble body, button labels, front glyph of the icon. |
 | `textSecondary` | `#9E978E` | 0.62, 0.592, 0.557 | 1 | Ghost labels, rail preview and clock, "You", toast preview. |
-| `textMeta` | `#847D73` | 0.518, 0.49, 0.451 | 1 | Timestamps, placeholders, the empty-state line — **panelDeep only** (see below). |
+| `textMeta` | `#847D73` | 0.518, 0.49, 0.451 | 1 | Placeholders, system lines, the empty-state line, the new-target hint — **panelDeep only** (see below). |
+| `textTime` | `#847D73` | 0.518, 0.49, 0.451 | 0.45 | The burst's group clock — `textMeta` at 45%, on the transcript well only. Measured 1.87:1: a recorded below-floor delta. |
 | `hearthCream` | `#F8E7BF` | 0.973, 0.906, 0.749 | 1 | Candlelit cream: the active nav entry, crimson-button labels. |
 | `navActiveText` | `#F8E7BF` | 0.973, 0.906, 0.749 | 1 | The current nav entry's word (craft `hearthCream`). |
 | `navGroupText` | `#DAB05D` | 0.855, 0.69, 0.365 | 1 | Sidebar group headers (craft `gold`). |
@@ -700,6 +746,17 @@ silhouette.
 - `ledgerDim` measures 4.39:1 on `ledgerBg` — a recorded below-floor delta in the
   vendored ledger pages, kept for parity and flagged in **Do's and Don'ts**. Do
   not copy it for new work.
+- **`textTime` is a recorded below-floor delta by ruling** (Whispers polish #2, PR
+  #460): Jeremy's direction was that the burst's clock dims while the sender name
+  keeps full strength, so the group timestamp is `textMeta` at 45%. It measures
+  **1.87:1** on `panelDeep` (`textMeta` @0.45 composited over the `#0E0D0C` well
+  is `#433F3A`), far under the floor. It is a *secondary* mark beside a
+  full-strength name and is never the only thing that carries the time: the rail
+  row's own clock and the `Seen <time>` line are `textSecondary` / `statusGreen`
+  at 1.0.
+  Never reuse `textTime` for a word a player must read on its own — and never
+  raise it back to `textMeta` @1 without Jeremy's say, because the dim is his
+  look ruling.
 - The brand's `textDim` measures 3.16:1 on `panel`; it is a legacy "off"/rank
   word in the older tabs, not a word colour for new surfaces.
 
@@ -752,15 +809,18 @@ Rules:
 A hairline is a **1px rule** (`T.space.hair`), drawn as a flat texture or a
 backdrop edge — never a ring around every nested frame. Use it at pane splits
 (header/body, rail/pane, well/composer), for the row split inside the rail
-(`cardLine @0.35`), for the incoming bubble's edge (`cardLine @0.85`) and for the
-focus ring. Everything else separates by tone.
+(`cardLine @0.35`) and for the focus ring. Everything else separates by tone.
+**A bubble carries no rule at all** — it is a single borderless fill (see
+**Shapes** and **Bubbles**); the pre-#460 1px rim the incoming / outgoing /
+failed bubbles wore (`cardLine @0.85`, `whisperRose @0.38`, `dangerMuted @0.6`)
+is gone.
 
 ### Semantic states and verdict words
 
 | Token | Hex | Lua floats (r, g, b) | α | Role |
 |---|---|---|---|---|
 | `statusGreen` | `#68B878` | 0.408, 0.722, 0.471 | 1 | The Seen read line; also a passing state. |
-| `dangerMuted` | `#C95858` | 0.788, 0.345, 0.345 | 1 | Whispers Del / close-x hover wash and edge — **not** the brand danger. |
+| `dangerMuted` | `#C95858` | 0.788, 0.345, 0.345 | 1 | Whispers Del / close-x hover wash and edge, and the failed-bubble wash (`bubbleWashFailed`, @0.28) — **not** the brand danger. |
 | `ledgerUpgrade` | `#22C55E` | 0.133, 0.773, 0.369 | 1 | Ledger verdict: upgrade (brand `success`). |
 | `ledgerTradeoff` | `#F59E0B` | 0.961, 0.62, 0.043 | 1 | Ledger verdict: trade-off (brand `warning`). |
 | `ledgerNoUpgrade` | `#9A8C74` | 0.604, 0.549, 0.455 | 1 | Ledger verdict: not an upgrade (warm grey). |
@@ -770,8 +830,8 @@ focus ring. Everything else separates by tone.
 The ledger status set is the pack's one vocabulary for "how did this item
 judge": upgrade, trade-off, not-an-upgrade, blocked, refused. `refused` is a
 pill **tint**, not a word colour (panelDeep over it measures 2.54:1 — do not put
-a word on it). `dangerMuted` is the Whispers Del / close-x hover wash and edge;
-`statusGreen` is the Seen read line.
+a word on it). `dangerMuted` is the Whispers Del / close-x hover wash and edge and
+the failed-bubble wash; `statusGreen` is the Seen read line.
 
 ### Ledger surfaces
 
@@ -790,7 +850,7 @@ read through `T.Ledger(name)`), not derived from the brand.
 
 | Token | Hex | Lua floats (r, g, b) | α | Role |
 |---|---|---|---|---|
-| `whisperRose` | `#F27AA9` | 0.949, 0.478, 0.663 | 1 | Whispers: outgoing accent, unread wash, badge, toast sender name, focus border. |
+| `whisperRose` | `#F27AA9` | 0.949, 0.478, 0.663 | 1 | Whispers: unread wash / bar / pill, Send hover, badge, toast sender name, focus border — no longer the outgoing bubble tint (superseded by the class wash, PR #460). |
 | `goldDim` | `#7A6233` | 0.48, 0.385, 0.2 | 1 | Restrained selection accent: selected bar, active Pin wash, card edge at rest. |
 | `tabUnder` | `#DAB05D` | 0.855, 0.69, 0.365 | 1 | The active nav entry's underline (craft `gold`). |
 | `tabGlow` | `#DAB05D` | 0.855, 0.69, 0.365 | 0.24 | The active nav entry's flat gold wash (craft `gold` @0.24). |
@@ -804,8 +864,10 @@ read through `T.Ledger(name)`), not derived from the brand.
 | `dotExpireBorder` | `#F59E0B` | 0.961, 0.62, 0.043 | 1 | Calm UI: expiring DoT border highlight (brand `warning`). |
 
 **Who owns what.** `whisperRose` and the Whispers tonal set belong to
-`Modules/Whispers` (outgoing accent, unread wash, badge, toast sender name,
-focus border). The gold family is pack chrome: `gold` (the brand `accent`) and
+`Modules/Whispers` (unread wash / bar / pill, Send hover, badge, toast sender
+name, focus border — the outgoing bubble's tint is the speaker's own class since
+PR #460, not the rose). The gold family is pack chrome: `gold` (the brand
+`accent`) and
 `goldDim` are restrained — active selection bar, key focus, card edge at rest,
 active Pin wash — never a word and never a wash on body text. `brassEdge`,
 `crimsonBg` / `crimsonBgHover` and `hearthCream` belong to the Hearth & Walnut
@@ -863,6 +925,7 @@ label takes its own treatment (outline/shadow), never a word token on the bar.
 | `wash.goldDim24Panel` | `goldDim` @ 0.24 over `panel` | `#2E271B` | 12.06:1 / 5.09:1 | Pin active + hover wash. |
 | `wash.dangerMuted14Panel` | `dangerMuted` @ 0.14 over `panel` | `#2F1E1D` | 12.97:1 / 5.47:1 | Del / close-x hover wash on the header. |
 | `wash.dangerMuted14Toast` | `dangerMuted` @ 0.14 over `toastCard` | `#32201F` | 12.66:1 / 5.34:1 | Toast close-x hover wash on the card. |
+| `wash.dangerMuted28BubbleOut` | `dangerMuted` @ 0.28 over `bubbleOut` | `#51292D` | 10.07:1 / 4.25:1 | Failed-line bubble wash (`bubbleWashFailed`) — never a secondary word. |
 
 ## Typography
 
@@ -886,7 +949,7 @@ size.
 |---|---|---|---|
 | `heading` | `GameFontNormal` (`T.font.heading`) | 13px | Window title ("Whispers", or the open contact), section headings, tab labels |
 | `body` | `GameFontNormal` (`T.font.body`) | 12px | Bubble body, rail row names, ledger reasons, toast sender |
-| `label` | `GameFontNormalSmall` (`T.font.small`) | 11px | Labels, timestamps, counts, badges, the Seen line, placeholders |
+| `label` | `GameFontNormalSmall` (`T.font.small`) | 11px | Labels, timestamps (the burst clock wears `textTime`), counts, badges, the Seen line, placeholders |
 | `input` | `ChatFontNormal` (fallback `GameFontHighlight`, `GameFontNormal`) | 13px | Every `T.EditBox` — composer, search, new-target entry (`T.size.editFont`) |
 | `serif-heading` | EB Garamond SemiBold (`T.headingFont`) | 16px | Pack page titles (inherited size + 2) |
 | `ledger-name` | `GameFontNormal` | 15px | The ledger row's item name (`T.list.nameSize`) |
@@ -912,6 +975,13 @@ size.
   `panelDeep` box, inset `T.size.editInset` (6) — the same inset the EditBox's
   own text carries, so the placeholder and the first typed character sit on one
   x. "Enter to send", "Search chats", "Name or BattleTag".
+- **The group clock dims, the name does not.** The burst's timestamp (the
+  `Time` beside `Name` coming in, the `Time` beside `You` going out) is
+  `textTime` — `textMeta` at 45%, 11px — while the sender name is painted at full
+  strength and the `Seen` line stays `statusGreen` @1.0 (Whispers polish #2, PR
+  #460). Measured 1.87:1 on the `panelDeep` well: a recorded below-floor delta by
+  Jeremy's ruling, listed in the contrast table and in **Do's and Don'ts**. Do
+  not reach for `textTime` anywhere a word has to stand on its own.
 
 ## Layout
 
@@ -977,18 +1047,19 @@ system:
 | 1 | `panelDeep` `#0E0D0C` | the well: transcript, search box, composer box, medallion face |
 | 2 | `panel` `#161513` | the shell: header, rail, composer footer, cards |
 | 3 | `panelRaised` `#201E1B` (`cardBgHover`) | a raised / hovered card |
-| 4 | `bubbleIn` `#1C1A18` | their bubble — one step off the well |
+| 4 | `bubbleIn` `#1C1A18` | their bubble's base — one step off the well, then the sender's class over it (`bubbleWashIn` @0.20) |
 | 5 | `rowHover` `#1E1B1A` / `rowSelected` `#241D1B` | a rail row under the mouse / open |
-| 6 | `bubbleOut` `#23171C` | your bubble — raised and warm |
+| 6 | `bubbleOut` `#23171C` | your bubble's base — raised and warm, then your own class over it (`bubbleWashOut` @0.32, the deeper wash) |
 | 7 | `toastCard` `#191716` @0.96 | a floating card above the game world |
 
 - **Rules stay on the seams.** A 1px `cardLine` rule is drawn where two surfaces
   meet: under the header, above the composer footer, at the rail/pane divider
-  (`cardLine @1`), and at `@0.35` between two resting rail rows. An incoming
-  bubble wears a `cardLine @0.85` edge because it sits on the well; an outgoing
-  bubble wears `whisperRose @0.38`; a failed outgoing bubble wears
-  `dangerMuted @0.6`. A bubble inside a bubble, or a frame around every row, is
-  the ban-list pattern.
+  (`cardLine @1`), and at `@0.35` between two resting rail rows. A **bubble wears
+  no rule at all** — incoming, outgoing and failed alike are one borderless fill
+  on the well (the pre-#460 `cardLine @0.85` / `whisperRose @0.38` /
+  `dangerMuted @0.6` rims are gone; polish #2, PR #460). Depth is tonal: the fill
+  carries the speaker's class, and a failed line carries the `dangerMuted` wash.
+  A bubble inside a bubble, or a frame around every row, is the ban-list pattern.
 - **One focus ring.** A focused EditBox (search, composer) turns its box border
   from `cardLine @1` to `whisperRose @0.65`; its box is always `panelDeep`.
 - **No frame shadows.** There is no blur. A floating element (toast, medallion)
@@ -1008,19 +1079,22 @@ way to fake one. Roundness in MightiePack therefore comes from **art**:
 1. **The nine-slice mask (rounded bubbles).** A 24 × 24 32-bit TGA — white RGB,
    alpha carries the rounded-rect silhouette — sliced into thirds: the four 8px
    corners `(0, 1/3) (2/3, 1) × (0, 1/3) (2/3, 1)`, the four straights, and the
-   centre. Nine textures per layer, two layers per plate: the **border** layer
-   draws the full rect tinted with the edge token at its alpha (so what shows
-   around the fill is the 1px rim), and the **fill** layer draws the same slices
-   inset by `BUBBLE_RIM = 1`, tinted with the plate token. Corners are anchored
+   centre. Nine textures, **one layer per plate** (the `fill` layer, inset 0):
+   since Whispers polish #2 (PR #460) the bubble is **borderless** — there is no
+   `border` layer, no `BUBBLE_RIM` and no edge token; the nine slices are tinted
+   with the bubble's one opaque fill (the class wash, below). Corners are anchored
    to the frame's corners, straights and centre between them, so a resized bubble
    needs no re-layout; the nine textures are built once per pooled row and the
-   text sits on the frame's `OVERLAY` layer above both plate layers (`ARTWORK`
-   sub-levels 0 and 1).
-   - The shipped precedent is `MightiePack/Modules/Whispers/Media/whisper-bubble.tga`
-     with `BUBBLE_CORNER = 8`, `BUBBLE_RIM = 1` (`Window.lua`), landing with the
-     Whispers polish branch (PR #458) — **not** on `main` at the base commit of
-     this draft (`f9e5686`). Until it merges, the bubble plate on `main` is a
-     flat `T.Fill` with a 1px edge.
+   text sits on the frame's `OVERLAY` layer above the plate (`ARTWORK` sub-level
+   0).
+   - The shipped mask is `MightiePack/Modules/Whispers/Media/whisper-bubble.tga`
+     with `BUBBLE_CORNER = 8` (`Window.lua`) — **on `main`** since PR #460
+     (`b9126f6`), where the rim was dropped. The plate is drawn on a plain frame
+     with no backdrop and no edge (`W33` pins both).
+   - The second Whispers mask is `whisper-grip.tga` — 18 × 18, three diagonal
+     ticks in the bottom-right corner — the resize grip's hover-only glyph
+     (`GRIP_SIZE` 18, tinted `textMeta`, hidden at rest over an invisible
+     `panel @0` hit box; no `cardLine` outline on the grip, polish #2).
    - New media rule: own or MIT-licensed art only, a notice in the module's
      `LICENSE_*`, the file listed in `MightiePack.toc`'s `## Assets` line and the
      README fence, and a spec pin on the media name / TOC entry.
@@ -1046,7 +1120,7 @@ pack surface should build.
 | Constructor | Rest | Hover | Where |
 |---|---|---|---|
 | **PrimaryButton** (`button-primary`) | fill `bubbleOut`, edge `whisperRose @0.45`, label `textPrimary` | fill `whisperRose @0.24`, edge `whisperRose @0.65`, label `textPrimary` | Whispers `+ New` — the quiet primary, one per view |
-| **PrimaryButton, loud** (`button-primary-crimson`) | fill `crimsonBg`, edge `brassEdge`, label `hearthCream` | fill `crimsonBgHover`, edge `brassEdge`, label `hearthCream` | `T.Button(style = "crimson")` — the pack's crimson-wax primary |
+| **PrimaryButton, loud** (`button-primary-crimson`) | fill `crimsonBg`, edge `brassEdge`, label `hearthCream` | fill `crimsonBgHover`, edge **`cardLineHover`** (gold `#DAB05D`), label `hearthCream` | `T.Button(style = "crimson")` — the pack's crimson-wax primary |
 | **SecondaryButton** (`button-secondary`) | fill `cardBg` (`panel`), edge `cardLine`, label brand `text` | fill `cardBgHover` (`panelRaised`), edge `cardLineHover` (gold), label brand `accent` | `T.Button` default — settings rows, dialogs |
 | **GhostButton** (`button-ghost`) | transparent (effective `panel`), no edge, label `textSecondary` | fill `rowHover`, edge `cardLine`, label `textPrimary` | Whispers `Read` tick, `Pin`/`Unpin`, `Del`, the close `x` |
 | **DangerAction** (`button-danger-hover`) | Ghost rest | fill `dangerMuted @0.14`, edge `dangerMuted @0.65`, label `textPrimary` | `Del`, the close `x`, the toast's `x` — separated from the safe controls by at least one non-danger button |
@@ -1065,6 +1139,12 @@ pack surface should build.
 - **Pin** (`button-pin-active`): active = `goldDim @0.15` wash, edge
   `goldDim @0.65`, label `textPrimary`; active + hover = `goldDim @0.24` wash,
   edge `@0.85`. The gold is the wash and the edge; the word stays `textPrimary`.
+- **`T.Button`'s hover edge is `cardLineHover` for every style**
+  (`hoverEdge = opts.edgeHover or "cardLineHover"`), and none of the three
+  crimson callers (`Modules/AuctionUpgrades/Panel.lua`,
+  `Modules/ProofInspector/Panel.lua`, `Window/ForagerTab.lua`) passes
+  `edgeHover`. The crimson primary's edge therefore goes brass → gold `#DAB05D`
+  under the mouse (and stays gold while pressed); `brassEdge` is its rest edge.
 
 ### Send — three states
 
@@ -1080,21 +1160,43 @@ grip. It is never raw text.
 
 ### Bubbles
 
+Borderless and class-tinted since Whispers polish #2 (PR #460): the plate is one
+fill layer, and the fill is the speaker's class colour washed over the direction's
+dark base at the direction's own alpha (`T.ClassWash`). There is **no edge** — not
+a rim layer, not a backdrop, not a 1px rule — on any bubble.
+
 | | Incoming | Outgoing | Failed outgoing |
 |---|---|---|---|
-| Fill | `bubbleIn` | `bubbleOut` | `bubbleOut` |
-| Edge | `cardLine @0.85` | `whisperRose @0.38` | `dangerMuted @0.6` |
+| Fill | `bubbleWashIn` — the sender's class @**0.20** over `bubbleIn` | `bubbleWashOut` — the player's own class @**0.32** over `bubbleOut` | `bubbleWashFailed` — `dangerMuted` @**0.28** over the direction's base (`bubbleOut` here) |
+| Fill, no class known | `bubbleIn` untouched (neutral) | `bubbleOut` untouched (neutral) | `dangerMuted @0.28` over `bubbleOut` |
+| Edge | none | none | none |
 | Text | `textPrimary` 12px | `textPrimary` 12px | `textPrimary` 12px |
-| Shape | 8px nine-slice, padding 12 × 8 | same | same |
+| Shape | 8px nine-slice, one fill layer, padding 12 × 8 | same | same |
 
+- **Whose class is whose.** Incoming wears the **sender's** class — the
+  descriptor's `bubbleClassTag`, the line's own `classTag` when it carries one,
+  else the contact record's. Outgoing wears the **player's own** class
+  (`rt.localPlayerClassTag`, the character being played), falling back to the
+  line's stored `senderClassTag` when the runtime has none. When both sides share
+  a class, the deeper outgoing alpha plus the left/right side still carry it.
+- **No class known ⇒ the neutral base.** A Battle.net thread, a legacy record, a
+  token the client's `RAID_CLASS_COLORS` does not name: `T.ClassWash` returns the
+  base fill untouched. Never a guessed class, and the outgoing side of a classless
+  thread still wears the player's own class.
+- **The rose is not the outgoing tint any more.** `whisperRose @0.38` was the
+  pre-#460 outgoing edge; the rose now lives on the Send states, the rail's unread
+  wash / bar / pill, the floating icon and the toast. `dangerMuted` stays the
+  failed line's wash (tinted, never stroked) with the "Not sent — <reason>"
+  caption and Retry / Discard beneath it.
 - Shrink-wrapped to the text: width = measured text + 24, minimum 48, cap **72%
   of the column**, transcript margin 12 each side. Incoming left, outgoing right.
 - **Burst grouping.** Consecutive same-sender bubbles group: the name/time line
   paints on the first bubble of a burst only, 4px above it — incoming
   "Name (class colour) + Time" left-aligned; outgoing "Time + You" right-aligned
-  with "You" in `textSecondary` (never a class colour). `META_PART_GAP` 8 between
-  name and clock; `BUBBLE_GAP_IN_GROUP` 4 inside a burst, `BUBBLE_GAP` 12 on
-  sender switch. A system line breaks a burst.
+  with "You" in `textSecondary` (never a class colour). The **clock is `textTime`**
+  (`textMeta` @0.45 — it dims; the name keeps full strength); `META_PART_GAP` 8
+  between name and clock; `BUBBLE_GAP_IN_GROUP` 4 inside a burst, `BUBBLE_GAP` 12
+  on sender switch. A system line breaks a burst.
 - **Seen line.** 11px `statusGreen`, right-aligned, 4px **under** the last read
   outgoing bubble ("Seen 21:04"), on the `panelDeep` well (8.06:1).
 - **System lines** (offline notices) are one centred `textMeta` line, not a
@@ -1107,8 +1209,12 @@ grip. It is never raw text.
 ### Rail rows, inputs, toast, medallion
 
 - **Rail row** (`rail-row`): 48px, 12 × 8 padding, name `textPrimary` 12px,
-  preview and clock `textSecondary` 11px on one left x beyond the 20px glyph
-  column, `PIN` in `textSecondary`, the time in a 40px right slot. States:
+  preview and clock `textSecondary` 11px on one left x beyond the 20px status
+  glyph column and the 20px class column (a 16px client class icon at
+  `CLASS_ICON_TCOORDS[classTag]` through `T.ClassIcon` + a 4px gap, reserved on
+  every row so names share one left edge; no icon, never a placeholder, when no
+  class is known — PR #460), `PIN` in `textSecondary`, the time in a 40px right
+  slot. States:
   rest transparent over `panel`; hover `rowHover`; selected `rowSelected` + a 2px
   `goldDim` bar; unread a `whisperRose @0.08` wash + a 2px `whisperRose` bar + a
   16px `whisperRose` count pill with `panelDeep` text (hidden at zero, 99+ cap).
@@ -1132,16 +1238,27 @@ grip. It is never raw text.
 
 ### Contrast — the shipped pairs, computed
 
-WCAG 2.x relative luminance on the sRGB hex, alpha composited in sRGB (the same
-maths as `tests/whispers_window_spec.lua` W25). Every **word** pair must clear
-**4.5:1** in every state it can be in.
+WCAG 2.x relative luminance on the stated **8-bit sRGB hex**: each wash is the
+named token's 8-bit hex alpha-composited in sRGB over the base token's 8-bit hex
+(channel blend in float on those bytes — no re-quantisation), which is the maths
+`tests/whispers_window_spec.lua` W25 runs. The class washes blend the client's
+`RAID_CLASS_COLORS` entry over the base hex at the wash token's own alpha, exactly
+as `T.ClassWash` does; W33 sweeps all 13 classes. Every **word** pair must clear
+**4.5:1** in every state it can be in — the two rows marked *recorded delta* are
+below it by an owner ruling, not by oversight.
 
 | Pair | Ratio | Verdict |
 |---|---|---|
 | `textPrimary` on `panel` / `rowHover` / `rowSelected` / unread wash | 14.97 / 14.04 / 13.60 / 13.41 | pass |
 | `textSecondary` on `panel` / `rowHover` / `rowSelected` / unread wash | 6.32 / 5.93 / 5.74 / 5.66 | pass |
-| `textPrimary` on `bubbleIn` / `bubbleOut` | 14.24 / 14.23 | pass |
-| `textSecondary` on `bubbleIn` / `bubbleOut` | 6.01 / 6.01 | pass |
+| `textPrimary` on `bubbleIn` / `bubbleOut` (neutral bubble, no class known) | 14.24 / 14.23 | pass |
+| `textSecondary` on `bubbleIn` / `bubbleOut` (neutral bubble) | 6.01 / 6.01 | pass |
+| `textPrimary` on `bubbleWashIn` — the sender's class @0.20 over `bubbleIn`, all 13 classes | 7.50 (Priest) … 12.50 (Death Knight) | pass — the worst class clears the floor |
+| `textPrimary` on `bubbleWashOut` — your own class @0.32 over `bubbleOut`, all 13 classes | 4.91 (Priest) … 10.96 (Death Knight) | pass — this pair sets the outgoing alpha ceiling |
+| `textSecondary` on the class washes (worst class: `bubbleWashIn` / `bubbleWashOut`) | 3.17 / 2.07 | **fail** — never a secondary word on a class bubble |
+| `textPrimary` on `bubbleWashFailed` (`dangerMuted` @0.28 over `bubbleIn` / `bubbleOut`) | 10.17 / 10.07 | pass — the failed line stays readable (`wash.dangerMuted28BubbleOut`) |
+| `textSecondary` on `panelDeep` (the "You" on the outgoing meta line) | 6.72 | pass |
+| `textTime` on `panelDeep` (the group clock) | 1.87 | **fail** — *recorded delta*: the clock dims by Jeremy's ruling (PR #460) |
 | `textPrimary` on `whisperRose @0.24` / `@0.30` over `panel` (New / Send hover) | 9.95 / 8.76 | pass (label stays `textPrimary`) |
 | `textSecondary` on `whisperRose @0.24` / `@0.30` over `panel` | 4.20 / 3.70 | **fail** — never a secondary label on a rose wash |
 | `textPrimary` on `goldDim @0.15` / `@0.24` over `panel` (Pin active) | 13.21 / 12.06 | pass |
@@ -1158,6 +1275,32 @@ maths as `tests/whispers_window_spec.lua` W25). Every **word** pair must clear
 | brand `textDim` on `panel` (legacy "off"/rank words) | 3.16 | **fail** — legacy, do not copy |
 | `ledgerDim` on `ledgerBg` | 4.39 | **fail** — recorded delta in the vendored ledger pages |
 | `panelDeep` on `ledgerRefused` | 2.54 | **fail** — `refused` is a pill tint, not a word surface |
+
+**Class wash fills — the 13 `RAID_CLASS_COLORS` classes.** The fill hex is the base
+blended with the class at the wash alpha (`T.ClassWash`), rounded to `#RRGGBB`;
+the ratio is `textPrimary` `#EDE8E1` over that fill. Incoming at 0.20 over
+`bubbleIn` `#1C1A18`; outgoing at 0.32 over `bubbleOut` `#23171C`.
+
+| Class | Incoming fill | In ratio | Outgoing fill | Out ratio |
+|---|---|---|---|---|
+| PRIEST | `#494846` | 7.50 | `#696165` | **4.91** |
+| ROGUE | `#494628` | 7.88 | `#695E34` | 5.29 |
+| MONK | `#164831` | 8.61 | `#186143` | 6.07 |
+| HUNTER | `#393F2A` | 8.98 | `#4E5338` | 6.54 |
+| MAGE | `#233D42` | 9.52 | `#2C4F5E` | 7.19 |
+| PALADIN | `#473138` | 9.76 | `#663D4F` | 7.38 |
+| WARRIOR | `#3E3429` | 9.97 | `#574136` | 7.73 |
+| DRUID | `#492E15` | 10.23 | `#693816` | 7.92 |
+| WARLOCK | `#342F3B` | 10.68 | `#473954` | 8.68 |
+| EVOKER | `#21322D` | 11.02 | `#283F3C` | 9.23 |
+| SHAMAN | `#162B40` | 11.83 | `#18345A` | 10.32 |
+| DEMONHUNTER | `#371E3B` | 12.16 | `#4C1F54` | 10.56 |
+| DEATHKNIGHT | `#3E1B1F` | 12.50 | `#571926` | 10.96 |
+
+The failed-line wash is not a class wash: `dangerMuted` `#C95858` @0.28 over
+`bubbleOut` is `#51292D` — the front matter's `wash.dangerMuted28BubbleOut`
+(10.07:1 for `textPrimary`); over `bubbleIn` it is `#4C2B2A` (10.17:1, recorded in
+the table above). Both clear the floor with room to spare.
 
 ### WoW Forever ergonomics (build 71619)
 
@@ -1192,6 +1335,9 @@ maths as `tests/whispers_window_spec.lua` W25). Every **word** pair must clear
   contrast floor).
 - Do group consecutive same-sender bubbles, and put the Seen line under the last
   read outgoing bubble.
+- Do let the speaker's class tint a bubble — `T.ClassWash(washToken, classTag)`
+  over the direction's base, the neutral base when no class is known — and keep
+  the bubble borderless (one fill layer, no edge token).
 - Do keep destructive actions muted at rest, red only on hover, and apart from
   safe controls.
 - Do check a new token against the contrast table and the 4.5:1 floor before
@@ -1200,6 +1346,9 @@ maths as `tests/whispers_window_spec.lua` W25). Every **word** pair must clear
 **Don't**
 
 - ❌ No 1px gold/amber border around every nested frame, panel, row or bubble.
+- ❌ No edge, rim, backdrop or 1px rule on a bubble — the pre-#460
+  `cardLine` / `whisperRose` / `dangerMuted` outlines are gone; the fill carries
+  the state (class wash, or the `dangerMuted` wash when a send fails).
 - ❌ No box-in-box borders as the primary hierarchy device.
 - ❌ No raw-text primary buttons (Send, Add, Confirm).
 - ❌ No destructive button placed identically beside a safe toggle.
@@ -1210,7 +1359,11 @@ maths as `tests/whispers_window_spec.lua` W25). Every **word** pair must clear
   (the `panelDeep` white-fallback defect).
 - ❌ No word label under 4.5:1 in any state (rest, hover, selected, unread,
   focus); accents stay on bars, edges and washes. `textMeta` never on `panel` or
-  `toastCard`; `goldDim`, `whisperRose`, `dangerMuted` never as a word.
+  `toastCard`; `goldDim`, `whisperRose`, `dangerMuted` never as a word; a
+  `textSecondary` word never on a class wash (worst 3.17:1 incoming / 2.07:1
+  outgoing). The only below-floor words are the recorded deltas: `textMeta` @0.45
+  as `textTime` on the group clock (1.87:1, Jeremy's dim-by-ruling) and
+  `ledgerDim` on `ledgerBg` (4.39:1, vendored parity).
 - ❌ No type under 11px (the sidebar version stamp at 9px and the vendored
   ledger's 10px column label are recorded legacy deltas, not precedents).
 - ❌ No unpainted state — a hover, selected, unread, empty or error state left to
