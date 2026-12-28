@@ -55,6 +55,8 @@ colors:
   # Semantic states and verdict words
   statusGreen: "#68B878"
   dangerMuted: "#C95858"
+  dangerWash: "#C9585824"
+  dangerEdge: "#C95858A6"
   ledgerUpgrade: "#22C55E"
   ledgerTradeoff: "#F59E0B"
   ledgerNoUpgrade: "#9A8C74"
@@ -121,12 +123,13 @@ colors:
   # Derived washes: token@alpha painted over a stated base, pre-blended to an opaque
   # sRGB hex so a machine can compute contrast. Never repaint them at a new alpha.
   wash:
-    whisperRose08Panel: "#281D1F"
-    whisperRose24Panel: "#4B2D37"
-    whisperRose30Panel: "#583340"
-    goldDim15Panel: "#252118"
-    goldDim24Panel: "#2E271B"
-    dangerMuted14Panel: "#2F1E1D"
+    tabHover55WindowBg: "#392919"
+    goldDim15WindowBg: "#292014"
+    goldDim24WindowBg: "#322717"
+    whisperRose08WindowBg: "#2C1C1A"
+    dangerWashCardBg: "#2F1E1D"
+    dangerMuted14WindowBg: "#331E18"
+    dangerMuted14RowPlate: "#4D2F22"
     dangerMuted14Toast: "#32201F"
     dangerMuted28BubbleOut: "#51292D"
 typography:
@@ -176,19 +179,19 @@ spacing:
   s24: 24px
   s32: 32px
 components:
-  # ── Buttons — the four constructors and their states ─────────────────────
+  # ── Buttons — the constructors and their states ───────────────────────────
   button-primary:
     backgroundColor: "{colors.bubbleOut}"
-    textColor: "{colors.textPrimary}"
+    textColor: "{colors.hearthCream}"
     typography: "{typography.label}"
     rounded: "{rounded.none}"
-    height: 24px
-    width: 48px
+    height: 32px
+    width: 56px
   button-primary-hover:
-    backgroundColor: "{colors.wash.whisperRose24Panel}"
-    textColor: "{colors.textPrimary}"
-    height: 24px
-    width: 48px
+    backgroundColor: "{colors.wash.goldDim24WindowBg}"
+    textColor: "{colors.hearthCream}"
+    height: 32px
+    width: 56px
   button-primary-crimson:
     backgroundColor: "{colors.crimsonBg}"
     textColor: "{colors.hearthCream}"
@@ -215,30 +218,30 @@ components:
     typography: "{typography.body}"
     height: 24px
   button-ghost:
-    backgroundColor: "{colors.panel}"
+    backgroundColor: "{colors.windowBg}"
     textColor: "{colors.textSecondary}"
     typography: "{typography.label}"
     rounded: "{rounded.none}"
     height: 24px
     width: 40px
   button-ghost-hover:
-    backgroundColor: "{colors.rowHover}"
+    backgroundColor: "{colors.wash.tabHover55WindowBg}"
     textColor: "{colors.textPrimary}"
     height: 24px
     width: 40px
   button-pin-active:
-    backgroundColor: "{colors.wash.goldDim15Panel}"
+    backgroundColor: "{colors.wash.goldDim15WindowBg}"
     textColor: "{colors.textPrimary}"
     typography: "{typography.label}"
     height: 24px
     width: 40px
   button-pin-active-hover:
-    backgroundColor: "{colors.wash.goldDim24Panel}"
+    backgroundColor: "{colors.wash.goldDim24WindowBg}"
     textColor: "{colors.textPrimary}"
     height: 24px
     width: 40px
   button-danger-hover:
-    backgroundColor: "{colors.wash.dangerMuted14Panel}"
+    backgroundColor: "{colors.wash.dangerMuted14WindowBg}"
     textColor: "{colors.textPrimary}"
     typography: "{typography.label}"
     height: 24px
@@ -249,22 +252,55 @@ components:
     typography: "{typography.label}"
     height: 18px
     width: 18px
-  button-send:
-    backgroundColor: "{colors.sendIdle}"
+  button-close:
+    backgroundColor: "{colors.cardBg}"
+    textColor: "{colors.brand.text}"
+    typography: "{typography.label}"
+    rounded: "{rounded.none}"
+    height: 24px
+    width: 24px
+  button-close-hover:
+    backgroundColor: "{colors.wash.dangerMuted14WindowBg}"
+    textColor: "{colors.textPrimary}"
+    height: 24px
+    width: 24px
+  menu-danger-row:
+    backgroundColor: "{colors.cardBg}"
+    textColor: "{colors.textPrimary}"
+    typography: "{typography.label}"
+    height: 24px
+    width: 160px
+  menu-danger-row-hover:
+    backgroundColor: "{colors.wash.dangerWashCardBg}"
+    textColor: "{colors.textPrimary}"
+    height: 24px
+    width: 160px
+  rail-search-pencil:
+    backgroundColor: "{colors.windowBg}"
     textColor: "{colors.textSecondary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.none}"
+    size: 24px
+  rail-search-pencil-hover:
+    backgroundColor: "{colors.wash.tabHover55WindowBg}"
+    textColor: "{colors.textPrimary}"
+    size: 24px
+  button-send:
+    backgroundColor: "{colors.cardBg}"
+    textColor: "{colors.brand.text}"
     typography: "{typography.label}"
     rounded: "{rounded.none}"
     height: 32px
     width: 56px
   button-send-ready:
     backgroundColor: "{colors.bubbleOut}"
-    textColor: "{colors.textPrimary}"
+    textColor: "{colors.hearthCream}"
     typography: "{typography.label}"
     height: 32px
     width: 56px
   button-send-hover:
-    backgroundColor: "{colors.wash.whisperRose30Panel}"
-    textColor: "{colors.textPrimary}"
+    backgroundColor: "{colors.wash.goldDim24WindowBg}"
+    textColor: "{colors.hearthCream}"
     typography: "{typography.label}"
     height: 32px
     width: 56px
@@ -331,24 +367,24 @@ components:
     backgroundColor: "{colors.brassEdge}"
   # ── Whispers: rail, bubbles, inputs, toast, medallion ────────────────────
   rail-row:
-    backgroundColor: "{colors.panel}"
+    backgroundColor: "{colors.windowBg}"
     textColor: "{colors.textSecondary}"
     height: 48px
     padding: "8px 12px"
   rail-row-hover:
-    backgroundColor: "{colors.rowHover}"
+    backgroundColor: "{colors.wash.tabHover55WindowBg}"
     textColor: "{colors.textSecondary}"
     height: 48px
   rail-row-selected:
-    backgroundColor: "{colors.rowSelected}"
+    backgroundColor: "{colors.wash.goldDim15WindowBg}"
     textColor: "{colors.textSecondary}"
     height: 48px
   rail-row-unread:
-    backgroundColor: "{colors.wash.whisperRose08Panel}"
+    backgroundColor: "{colors.wash.whisperRose08WindowBg}"
     textColor: "{colors.textSecondary}"
     height: 48px
   rail-selected-bar:
-    backgroundColor: "{colors.goldDim}"
+    backgroundColor: "{colors.tabUnder}"
     width: 2px
     height: 48px
   rail-unread-pill:
@@ -612,8 +648,9 @@ client's UI scale). A `13px` title is `SetFont(path, 13, flags)`; a `12px` gap i
 may be converted to `em`/`rem`.
 
 **Source of truth.** The values here were extracted from `MightiePack/Theme.lua`
-at commit `b9126f6` (main, after PR #460 landed the borderless class-tinted
-bubbles) and re-verified by script: all **85** `T.pack` entries, `T.craftPalette`,
+at commit `bcadd30` (main, after PR #461 merged Layout B + Amendment A1 at
+`da7a712`; PR #462 and PR #463 merged after it and left Theme.lua unchanged) and
+re-verified by script: all **87** `T.pack` entries, `T.craftPalette`,
 `T.ledgerPalette` and `T.Brand()` = `StatForge.Colors`. Theme.lua wins if the two
 ever disagree — a stale number in this file is a bug in this file.
 
@@ -668,9 +705,9 @@ surface that owns it.
 
 | Token | Hex | Lua floats (r, g, b) | α | Role |
 |---|---|---|---|---|
-| `windowBg` | `#1B140E` | 0.106, 0.078, 0.055 | 0.97 | The window field under everything else — craft `woodDeep` at 0.97. |
+| `windowBg` | `#1B140E` | 0.106, 0.078, 0.055 | 0.97 | The window field under everything else — craft `woodDeep` at 0.97; since Amendment A1 also the Whispers shell (header, contacts rail, composer footer). |
 | `sidebarBg` | `#37281A` | 0.216, 0.157, 0.102 | 1 | The sidebar column — craft `wood`. |
-| `panel` | `#161513` | 0.086, 0.082, 0.075 | 1 | Flat pack chrome: header, contacts rail, composer footer (craft `panel`). |
+| `panel` | `#161513` | 0.086, 0.082, 0.075 | 1 | Flat pack chrome — `T.Button` faces, cards, the "..." thread menu field (craft `panel`). |
 | `panelBg` | `#161513` | 0.086, 0.082, 0.075 | 0.85 | Pack Settings card surface (craft `panel` @0.85). |
 | `panelFill` | `#161513` | 0.086, 0.082, 0.075 | 0.9 | Forager list-panel fill (brand `surface` @0.90). |
 | `panelBand` | `#523A22` | 0.322, 0.227, 0.133 | 1 | Forager answer-panel header band (craft `leather`). |
@@ -682,11 +719,13 @@ surface that owns it.
 | `pillText` | `#0E0D0C` | 0.055, 0.052, 0.047 | 1 | The word on a coloured pill — craft `panelDeep` used as TEXT. |
 | `offSpecPillBg` | `#0E0D0C` | 0.055, 0.052, 0.047 | 0.92 | OS+ / OS? pill backdrop (`panelDeep` @0.92). |
 
-The Whispers window is the reference build of the tonal shell: a `panel` frame
-(header 32px, contacts rail, composer footer) around a `panelDeep` transcript
-well, all sitting on the `windowBg` field. The pack window proper is the same
-shell at 960 × 640: `windowBg` field + `sidebarBg` sidebar, `panel` content with
-`panelBg` cards.
+The Whispers window is the reference build of the tonal shell. Since Amendment A1
+(PR #461, `da7a712`) its shell — header 32px, contacts rail (the drawer), composer
+footer — is the pack's own warm panel brown `windowBg` around a `panelDeep`
+transcript well, with 1px `cardLine` hairlines at every seam and `panel` /
+`cardBg` on its buttons and the "..." thread menu. The pack window proper is the
+same shell at 960 × 640: `windowBg` field + `sidebarBg` sidebar, `panel` content
+with `panelBg` cards.
 
 ### Whispers tonal set — the exemplar of tonal elevation
 
@@ -697,10 +736,10 @@ shell at 960 × 640: `windowBg` field + `sidebarBg` sidebar, `panel` content wit
 | `bubbleWashIn` | `#1C1A18` | 0.11, 0.102, 0.094 | 0.20 | Incoming-bubble wash: the sender's class colour at **0.20** over `bubbleIn` (composed by `T.ClassWash`). |
 | `bubbleWashOut` | `#23171C` | 0.137, 0.09, 0.11 | 0.32 | Outgoing-bubble wash: the player's own class at **0.32** over `bubbleOut` — the deeper of the two. |
 | `bubbleWashFailed` | `#C95858` | 0.788, 0.345, 0.345 | 0.28 | Failed-line wash: `dangerMuted` at **0.28** over the direction's base (`T.Wash`) — tinted, never stroked. |
-| `rowHover` | `#1E1B1A` | 0.118, 0.106, 0.102 | 1 | Rail row, hovered. |
-| `rowSelected` | `#241D1B` | 0.141, 0.114, 0.106 | 1 | Rail row, selected. |
+| `rowHover` | `#1E1B1A` | 0.118, 0.106, 0.102 | 1 | Registered tonal token — retired from the Whispers rail row at Amendment A1 (hover is the `tabHover` leather plate @0.55); no current caller. |
+| `rowSelected` | `#241D1B` | 0.141, 0.114, 0.106 | 1 | Registered tonal token — retired from the Whispers rail row at Amendment A1 (selected is the `goldDim` @0.15 wash + the 2px `tabUnder` tick); no current caller. |
 | `toastCard` | `#191716` | 0.098, 0.09, 0.086 | 0.96 | Toast card fill — the token carries its own 0.96 alpha. |
-| `sendIdle` | `#181615` | 0.094, 0.086, 0.082 | 1 | Send button at rest, box empty. |
+| `sendIdle` | `#181615` | 0.094, 0.086, 0.082 | 1 | Registered — retired as the Send idle face at Amendment A1 (the Send now rests on `cardBg`); no current caller. |
 
 Six steps, close in value on purpose: the messenger separates its surfaces by
 tone, not by borders. `bubbleOut` is the only one with a warm cast (0.137, 0.090,
@@ -717,8 +756,16 @@ their wash strength; with no class known (a Battle.net thread, a legacy record, 
 token the client's `RAID_CLASS_COLORS` does not name) the base fill is painted
 untouched — never a guessed class. A failed line takes `bubbleWashFailed`
 (`dangerMuted` @0.28) over the same base instead. The rose is no longer the
-outgoing tint: `whisperRose` stays on the Send states, the rail's unread wash /
-bar / pill, the floating icon and the toast.
+outgoing tint: `whisperRose` stays on the rail's unread wash / bar / pill, the
+floating icon, the toast and the focus ring.
+
+Amendment A1 (PR #461, `da7a712`) moved the messenger's shell off neutral `panel`
+onto the pack's warm `windowBg` and its rail-row states onto the pack's own
+language: hover is the nav's leather plate (`tabHover` @0.55), selected is the
+warm `goldDim` @0.15 wash + the 2px `tabUnder` gold tick, unread stays the
+`whisperRose` @0.08 wash — all over `windowBg` now, so the contrast rows below
+are re-run on that base. `rowHover`, `rowSelected` and `sendIdle` remain `T.pack`
+tokens but no longer have a Whispers caller.
 
 ### Text tiers
 
@@ -738,11 +785,11 @@ bar / pill, the floating icon and the toast.
 
 - **The 4.5:1 floor is a floor for words.** `textPrimary` is the default word;
   `textSecondary` is the quiet word; `textMeta` is the *third* tier and it is
-  **panelDeep-only** — measured 4.77:1 on `panelDeep` but 4.49:1 on `panel` and
-  4.39:1 on `toastCard`, both under the floor. Never paint `textMeta` on the
-  chrome. (The Whispers polish spec's original metadata grey, `#6E6861`, measured
-  3.53:1 on `panelDeep` and was rejected outright — that is why `textMeta` is
-  `#847D73`, not that grey.)
+  **panelDeep-only** — measured 4.77:1 on `panelDeep` but 4.49:1 on `panel`,
+  4.48:1 on the warm shell `windowBg` and 4.39:1 on `toastCard`, all under the
+  floor. Never paint `textMeta` on the chrome. (The Whispers polish spec's
+  original metadata grey, `#6E6861`, measured 3.53:1 on `panelDeep` and was
+  rejected outright — that is why `textMeta` is `#847D73`, not that grey.)
 - `ledgerDim` measures 4.39:1 on `ledgerBg` — a recorded below-floor delta in the
   vendored ledger pages, kept for parity and flagged in **Do's and Don'ts**. Do
   not copy it for new work.
@@ -820,7 +867,9 @@ is gone.
 | Token | Hex | Lua floats (r, g, b) | α | Role |
 |---|---|---|---|---|
 | `statusGreen` | `#68B878` | 0.408, 0.722, 0.471 | 1 | The Seen read line; also a passing state. |
-| `dangerMuted` | `#C95858` | 0.788, 0.345, 0.345 | 1 | Whispers Del / close-x hover wash and edge, and the failed-bubble wash (`bubbleWashFailed`, @0.28) — **not** the brand danger. |
+| `dangerMuted` | `#C95858` | 0.788, 0.345, 0.345 | 1 | Whispers' own red: the failed-bubble wash (`bubbleWashFailed`, @0.28) and the base of `dangerWash` / `dangerEdge` — **not** the brand danger. |
+| `dangerWash` | `#C95858` | 0.788, 0.345, 0.345 | 0.14 | The danger hover wash as a token (`dangerMuted` @0.14) — `T.Button`'s danger face: the "..." menu's danger row, the row strip's `Del`, the close `x`. |
+| `dangerEdge` | `#C95858` | 0.788, 0.345, 0.345 | 0.65 | The same hover's edge (`dangerMuted` @0.65). |
 | `ledgerUpgrade` | `#22C55E` | 0.133, 0.773, 0.369 | 1 | Ledger verdict: upgrade (brand `success`). |
 | `ledgerTradeoff` | `#F59E0B` | 0.961, 0.62, 0.043 | 1 | Ledger verdict: trade-off (brand `warning`). |
 | `ledgerNoUpgrade` | `#9A8C74` | 0.604, 0.549, 0.455 | 1 | Ledger verdict: not an upgrade (warm grey). |
@@ -830,8 +879,8 @@ is gone.
 The ledger status set is the pack's one vocabulary for "how did this item
 judge": upgrade, trade-off, not-an-upgrade, blocked, refused. `refused` is a
 pill **tint**, not a word colour (panelDeep over it measures 2.54:1 — do not put
-a word on it). `dangerMuted` is the Whispers Del / close-x hover wash and edge and
-the failed-bubble wash; `statusGreen` is the Seen read line.
+a word on it). `dangerMuted` is the base of the danger faces (`dangerWash` /
+`dangerEdge`) and the failed-bubble wash; `statusGreen` is the Seen read line.
 
 ### Ledger surfaces
 
@@ -850,7 +899,7 @@ read through `T.Ledger(name)`), not derived from the brand.
 
 | Token | Hex | Lua floats (r, g, b) | α | Role |
 |---|---|---|---|---|
-| `whisperRose` | `#F27AA9` | 0.949, 0.478, 0.663 | 1 | Whispers: unread wash / bar / pill, Send hover, badge, toast sender name, focus border — no longer the outgoing bubble tint (superseded by the class wash, PR #460). |
+| `whisperRose` | `#F27AA9` | 0.949, 0.478, 0.663 | 1 | Whispers: unread wash / bar / pill, badge, toast sender name and bar, the medallion's back glyph, the focus ring — no longer the outgoing bubble tint (superseded by the class wash, PR #460) and no longer the Send hover (Amendment A1). |
 | `goldDim` | `#7A6233` | 0.48, 0.385, 0.2 | 1 | Restrained selection accent: selected bar, active Pin wash, card edge at rest. |
 | `tabUnder` | `#DAB05D` | 0.855, 0.69, 0.365 | 1 | The active nav entry's underline (craft `gold`). |
 | `tabGlow` | `#DAB05D` | 0.855, 0.69, 0.365 | 0.24 | The active nav entry's flat gold wash (craft `gold` @0.24). |
@@ -864,10 +913,10 @@ read through `T.Ledger(name)`), not derived from the brand.
 | `dotExpireBorder` | `#F59E0B` | 0.961, 0.62, 0.043 | 1 | Calm UI: expiring DoT border highlight (brand `warning`). |
 
 **Who owns what.** `whisperRose` and the Whispers tonal set belong to
-`Modules/Whispers` (unread wash / bar / pill, Send hover, badge, toast sender
-name, focus border — the outgoing bubble's tint is the speaker's own class since
-PR #460, not the rose). The gold family is pack chrome: `gold` (the brand
-`accent`) and
+`Modules/Whispers` (unread wash / bar / pill, badge, toast sender name and bar,
+the medallion's back glyph, the focus ring — the outgoing bubble's tint is the
+speaker's own class since PR #460, not the rose, and the Send hover is gold since
+Amendment A1). The gold family is pack chrome: `gold` (the brand `accent`) and
 `goldDim` are restrained — active selection bar, key focus, card edge at rest,
 active Pin wash — never a word and never a wash on body text. `brassEdge`,
 `crimsonBg` / `crimsonBgHover` and `hearthCream` belong to the Hearth & Walnut
@@ -918,12 +967,13 @@ label takes its own treatment (outline/shadow), never a word token on the bar.
 
 | Wash token | Composition | Hex | Word over it (textPrimary / textSecondary) | Why |
 |---|---|---|---|---|
-| `wash.whisperRose08Panel` | `whisperRose` @ 0.08 over `panel` | `#281D1F` | 13.41:1 / 5.66:1 | Rail row unread wash. |
-| `wash.whisperRose24Panel` | `whisperRose` @ 0.24 over `panel` | `#4B2D37` | 9.95:1 / 4.20:1 | Primary button (`+ New`) hover wash. |
-| `wash.whisperRose30Panel` | `whisperRose` @ 0.30 over `panel` | `#583340` | 8.76:1 / 3.70:1 | Send hover wash (box holds text). |
-| `wash.goldDim15Panel` | `goldDim` @ 0.15 over `panel` | `#252118` | 13.21:1 / 5.57:1 | Pin active wash. |
-| `wash.goldDim24Panel` | `goldDim` @ 0.24 over `panel` | `#2E271B` | 12.06:1 / 5.09:1 | Pin active + hover wash. |
-| `wash.dangerMuted14Panel` | `dangerMuted` @ 0.14 over `panel` | `#2F1E1D` | 12.97:1 / 5.47:1 | Del / close-x hover wash on the header. |
+| `wash.tabHover55WindowBg` | `tabHover` (leather) @ 0.55 over `windowBg` | `#392919` | 11.45:1 / 4.83:1 | Rail row hovered, ghost hover plate, pencil hover — the worst word pair on the rail. |
+| `wash.goldDim15WindowBg` | `goldDim` @ 0.15 over `windowBg` | `#292014` | 13.17:1 / 5.56:1 | Rail row selected; Pin active in the row strip. |
+| `wash.goldDim24WindowBg` | `goldDim` @ 0.24 over `windowBg` | `#322717` | 12.02:1 / 5.07:1 | Pin active + hover; Send ready + hover. |
+| `wash.whisperRose08WindowBg` | `whisperRose` @ 0.08 over `windowBg` | `#2C1C1A` | 13.35:1 / 5.63:1 | Rail row unread wash. |
+| `wash.dangerWashCardBg` | `dangerWash` (`dangerMuted` @ 0.14) over `cardBg` | `#2F1E1D` | 12.97:1 / 5.47:1 | The "..." menu's danger row hover (`cardBg` is `panel` `#161513`, so the hex equals the old panel wash). |
+| `wash.dangerMuted14WindowBg` | `dangerMuted` @ 0.14 over `windowBg` | `#331E18` | 12.89:1 / 5.44:1 | Danger face on the warm shell — the close `x` hovered. |
+| `wash.dangerMuted14RowPlate` | `dangerMuted` @ 0.14 over the hover plate (`tabHover` @ 0.55 / `windowBg`) | `#4D2F22` | 9.81:1 / 4.14:1 | The strip's `Del` hovered on a hovered row — never a secondary word there. |
 | `wash.dangerMuted14Toast` | `dangerMuted` @ 0.14 over `toastCard` | `#32201F` | 12.66:1 / 5.34:1 | Toast close-x hover wash on the card. |
 | `wash.dangerMuted28BubbleOut` | `dangerMuted` @ 0.28 over `bubbleOut` | `#51292D` | 10.07:1 / 4.25:1 | Failed-line bubble wash (`bubbleWashFailed`) — never a secondary word. |
 
@@ -962,6 +1012,12 @@ size.
   `HEADER_TITLE_SIZE = 13` (Whispers `METRICS`).
 - **Header buttons stay 24px tall** (pack mouse density, deliberate): a 32px
   header holds a 24px button with 4px of air above and below.
+- **The thread header wears the pack's heading face.** Whispers' header title is
+  `T.HeadingFont` at `HEADER_TITLE_SIZE` + 2 = **15px** (EB Garamond SemiBold) —
+  the pack's page-title face on the warm cream tier; it paints in the class
+  colour while that class colour clears 4.5:1 on `windowBg`, else `hearthCream`,
+  and "Whispers" in `accent` gold when no thread is selected (Amendment A1,
+  `W35`).
 - **Recorded sub-floor legacy values** (kept for parity, not precedents): the
   sidebar's version stamp is set at `T.size.versionSize = 9`, and the vendored
   ledger list's uppercase column-label line reads `T.list.labelSize = 10`
@@ -1016,26 +1072,61 @@ footer) — it is a `height` in the component table, never a spacing step.
   the named constant (`M.TRANSCRIPT_PAD`, `M.ROW_PAD_X`, `M.COMPOSER_PAD_X`,
   `M.BUBBLE_PAD_H`, `M.META_PART_GAP`, `M.TOAST_GAP`, `M.HEADER_PAD_X`,
   `M.HEADER_BUTTON_GAP`, `M.BUBBLE_GAP`, `M.BUBBLE_GAP_IN_GROUP`, `M.META_GAP`,
-  `M.SEEN_GAP`, `M.ACTION_GAP`). If a value cannot be hit on the scale, say so in
+  `M.SEEN_GAP`, `M.ACTION_GAP`; Layout B adds `M.COLUMN_WIDTH`,
+  `M.COLUMN_MIN_WIDTH`, `M.RAIL_WIDTH`, `M.RAIL_DIVIDER`, `M.WINDOW_MAX_WIDTH`,
+  `M.WINDOW_DEFAULT_HEIGHT`, `M.WINDOW_MIN_HEIGHT`,
+  `M.WINDOW_MAX_HEIGHT_FRACTION`, `M.HEADER_TOGGLE_WIDTH`, `M.HEADER_MENU_WIDTH`,
+  `M.HEADER_CLOSE_CLEARANCE`, `M.HEADER_ICON_SIZE`, `M.HEADER_TITLE_GAP`,
+  `M.HEADER_STATUS_SLOT`, `M.SEARCH_PENCIL_SIZE`, `M.SEARCH_PENCIL_GAP`, the
+  `M.ROW_ACTION_*` strip, `M.MENU_WIDTH`, `M.MENU_ROW_HEIGHT` and
+  `M.MENU_RULE_ALPHA`). If a value cannot be hit on the scale, say so in
   the PR body with the reason — never silently substitute it. Existing recorded
   exceptions: `T.size.rowPadTop = 11` and `T.size.rowPadBottom = 12` on the ledger
   rows, `T.size.bodyPad = 20` (the window's content inset and the ledger's body
   inset), `T.size.editInset = 6` (EditBox text inset), and `T.list.cardGap = 6` /
   `cardPad = 10`.
 
-**Window geometry.**
+**Window geometry (Layout B + Amendment A1 — PR #461, `da7a712`).**
+
+Whispers is no longer a 900 × 560 two-pane desktop. It is a **conversation
+column** (420 default, floor 360) with a **collapsible contacts rail** — the
+drawer: 220 open behind a 1px `cardLine` hairline, or closed; two states, never a
+drag or a width — capped at 660 wide and 60% of the screen tall. The old two-pane
+constants (`WINDOW_MIN_WIDTH 640`, `CONTACTS_MIN_WIDTH 180`, `CONTACTS_RAIL_WIDTH
+46`, `RAIL_COLLAPSE_BELOW 110` / `RAIL_EXPAND_ABOVE 125`, `DIVIDER`,
+`DIVIDER_HANDLE_WIDTH`, and the header button widths `+ New 48` / `Pin 40` /
+`Read 40` / `Del 32`) are deleted from `Window.lua`.
 
 | Surface | Value |
 |---|---|
-| Whispers default / minimum | 900 × 560 · min 640 × 320; contacts pane 300 (min 180) |
-| Collapsed contacts rail | 46px; collapse below 110, expand above 125 (hysteresis) |
+| Whispers default / minimum | 641 × 560 open (220 rail + 1 hairline + 420 column) · 420 × 560 closed; floor 581 × 320 open (360 column) · 360 × 320 closed; hard cap **660** wide (column 439 open) and **60% of `UIParent:GetHeight()`** tall (`WINDOW_MAX_HEIGHT_FRACTION` 0.60, UI units — the 560 default clamps to ~460 on a 1080p auto-scaled client), default height 560, floor 320 |
+| Contacts rail (the drawer) | 220 wide, `RAIL_DIVIDER` 1px `cardLine` hairline (a rule, not a handle); open by default for a fresh character; the closed drawer takes 0px (the column is the whole 420 window); `Tab` toggles it ONLY while a Whispers EditBox holds focus; it auto-opens on new unread on another thread, never in combat lockdown (deferred to `PLAYER_REGEN_ENABLED`); toggling holds the window's right edge; saved geometry gains `railOpen` + `layoutVersion` 2, and a pre-Layout-B table (width 900 / `contactsWidth` 300 / `contactsCollapsed` 46) resets its width to the default for its rail state (641 open / 420 closed) once |
 | Pack window | 960 × 640; sidebar 200 (brand, nav, settings at its foot) |
-| Header band | 32px; title 13px at `HEADER_PAD_X` 12; header buttons 24px tall, 4px apart, widths + New 48 · Pin 40 · Read 40 · Del 32 · close 24 |
-| Rail row | 48px tall, 12 × 8 padding, one left x for name and preview, time top-right, unread pill bottom-right |
-| Composer | One line: 48px footer, 8 × 12 padding, 32px box, Send 32 × 56, box grows 18px per extra visible line to a cap of 3 (box 32 / 50 / 68, footer 48 → 84), then the EditBox scrolls; empty → one line again |
+| Header band | 32px full width on `windowBg`, `cardLine @1` rule along its foot. Left to right: rail toggle 24 × 24 at `HEADER_PAD_X` 12 (GhostButton, `>` closed / `<` open, unread pill at its top-right while the rail is closed — 16px tall `whisperRose`, `panelDeep` text, 1px `panelDeep` knockout rim, `Win.UnreadTotal()`, 99+ cap); rail caption "Contacts" 11px `textSecondary` at 44 while the rail is open; the thread cluster starting at the column's left edge — `ThreadLeft` 233 open (220 + 1 + 12) / 40 closed (12 + 24 + 4) — class icon 16 + `HEADER_TITLE_GAP` 8 + name (15px heading face, width cap 268 at 641) + the presence glyph 11px `textSecondary` in a reserved `HEADER_STATUS_SLOT` 32 (where /who goes later); right cluster: the "..." thread menu 24 × 24 with `HEADER_CLOSE_CLEARANCE` 12, then the close `x` 24 × 24 at −12 |
+| Rail search row | 48px band (32px box + 2 × 8 margin): search box at (8, −8), `172` wide — it ends `SEARCH_PENCIL_GAP` 8 + `SEARCH_PENCIL_SIZE` 24 short of the rail's right margin; the pencil 24 × 24 at the band's top-right (−8, −12) |
+| Rail row | 48px tall, 12 × 8 padding (208 wide in a 220 rail after the 12px scroll-cue gutter), one left x for name and preview, time top-right, unread pill bottom-right; the hover strip is an opaque 144 × 24 plate at the row's bottom-right with Pin 40 · 4 · Read 40 · 8 · Del 32 (strip 124, inset `ROW_PAD_X` 12), the buttons one frame level above the plate |
+| "..." thread menu | `MENU_WIDTH` 160, `MENU_ROW_HEIGHT` 24, rows `Pin`/`Unpin`, `Mark read`, then a 1px `cardLine @0.35` rule (`MENU_RULE_ALPHA`, 4px above and below) and the danger row `Delete...` (a held draft: one row, `Discard draft`) |
+| Composer | One line: 48px footer on `windowBg` (cardLine top hairline), 8 × 12 padding, 32px box, Send 32 × 56 at `SEND_RIGHT_INSET` (`GRIP_SIZE` 18 + 4) from the right; the box grows 18px per extra visible line to a cap of 3 (box 32 / 50 / 68, footer 48 → 66 → 84, plus a 16px status band while a refused send shows), then the EditBox scrolls; empty → one line again |
+| New-target strip | `columnWidth − 24` wide (396 at 420), 32 tall, `panelDeep` + `cardLine`, centred on the transcript pane's top edge, 4px under the header, above every bubble row |
 | Toast | 280 × 48, 24px avatar, 18px close, 2px left bar, `TOAST_PAD_X` 12 |
 | Floating medallion | 40px (2px ring + 38px face), 26px glyph canvas (visible glyph 20px), 16px badge at `-4, -4` |
-| Bubble | max 72% of the column, min inner 24 (min bubble 48), padding 12 × 8, transcript margin 12 |
+| Bubble | max 72% of the column (302 at 420), min inner 24 (min bubble 48), padding 12 × 8, transcript margin 12; the bubble column is the 420 column minus the 12px scroll-cue gutter (408) |
+
+- **The drawer is a state, not a width.** The old divider drag and its 110 / 125
+  hysteresis are gone: the rail is open (220 + 1 hairline) or closed (0), and
+  `Win.CalculateLayout` clamps width into `[windowMinWidth(railOpen), 660]` and
+  height into `[320, 60% of the screen]` — so a hand-edited or half-migrated
+  SavedVariables table can never lay out a 900px frame. Opening the rail grows
+  the window by 221 and clamps a wide column back to the 660 cap; closing it
+  shrinks the window by 221.
+- **The header is the thread header.** With no thread selected the title reads
+  "Whispers" in `accent` gold; with a thread it reads the contact's name —
+  class-coloured while the class colour clears 4.5:1 on `windowBg` (Evoker passes
+  at 4.87:1; Death Knight, Shaman and Demon Hunter fall back to `hearthCream`),
+  the 16px class icon still carrying the class. The presence glyph (AFK / DND /
+  off) sits in its reserved 32px slot. The "..." menu hides with no thread. Pin /
+  Read / Del left the header for the rail-row hover strip and the "..." menu;
+  `+ New` became the pencil in the rail's search row.
 
 ## Elevation & Depth
 
@@ -1044,13 +1135,14 @@ system:
 
 | Step | Token | Reads as |
 |---|---|---|
-| 1 | `panelDeep` `#0E0D0C` | the well: transcript, search box, composer box, medallion face |
-| 2 | `panel` `#161513` | the shell: header, rail, composer footer, cards |
-| 3 | `panelRaised` `#201E1B` (`cardBgHover`) | a raised / hovered card |
-| 4 | `bubbleIn` `#1C1A18` | their bubble's base — one step off the well, then the sender's class over it (`bubbleWashIn` @0.20) |
-| 5 | `rowHover` `#1E1B1A` / `rowSelected` `#241D1B` | a rail row under the mouse / open |
-| 6 | `bubbleOut` `#23171C` | your bubble's base — raised and warm, then your own class over it (`bubbleWashOut` @0.32, the deeper wash) |
-| 7 | `toastCard` `#191716` @0.96 | a floating card above the game world |
+| 1 | `panelDeep` `#0E0D0C` | the well: transcript, search box, composer box, new-target strip, medallion face |
+| 2 | `windowBg` `#1B140E` @0.97 | the Whispers shell (Amendment A1): header, contacts rail (the drawer), composer footer — the pack's warm wood-deep panel |
+| 3 | `panel` `#161513` (`cardBg`) | the pack's flat chrome and cards: `T.Button` faces, the "..." thread menu panel, settings cards |
+| 4 | `panelRaised` `#201E1B` (`cardBgHover`) | a raised / hovered card |
+| 5 | `bubbleIn` `#1C1A18` | their bubble's base — one step off the well, then the sender's class over it (`bubbleWashIn` @0.20) |
+| 6 | `tabHover` @0.55 / `goldDim` @0.15 over step 2 | a rail row under the mouse / open (the hover plate `#392919` / the selected wash `#292014`) |
+| 7 | `bubbleOut` `#23171C` | your bubble's base — raised and warm, then your own class over it (`bubbleWashOut` @0.32, the deeper wash) |
+| 8 | `toastCard` `#191716` @0.96 | a floating card above the game world |
 
 - **Rules stay on the seams.** A 1px `cardLine` rule is drawn where two surfaces
   meet: under the header, above the composer footer, at the rail/pane divider
@@ -1088,13 +1180,19 @@ way to fake one. Roundness in MightiePack therefore comes from **art**:
    text sits on the frame's `OVERLAY` layer above the plate (`ARTWORK` sub-level
    0).
    - The shipped mask is `MightiePack/Modules/Whispers/Media/whisper-bubble.tga`
-     with `BUBBLE_CORNER = 8` (`Window.lua`) — **on `main`** since PR #460
-     (`b9126f6`), where the rim was dropped. The plate is drawn on a plain frame
-     with no backdrop and no edge (`W33` pins both).
+     with `BUBBLE_CORNER = 8` (`Window.lua`). The mask itself landed with **PR
+     #458** (`deee69d`); **PR #460** (`b9126f6`) dropped `BUBBLE_RIM` and made the
+     plate one borderless fill layer. The plate is drawn on a plain frame with no
+     backdrop and no edge (`W33` pins both).
    - The second Whispers mask is `whisper-grip.tga` — 18 × 18, three diagonal
      ticks in the bottom-right corner — the resize grip's hover-only glyph
      (`GRIP_SIZE` 18, tinted `textMeta`, hidden at rest over an invisible
-     `panel @0` hit box; no `cardLine` outline on the grip, polish #2).
+     `windowBg @0` hit box; no `cardLine` outline on the grip, polish #2).
+   - The third is `whisper-pencil.tga` — 32 × 32, 32bpp, white RGB + alpha with
+     the ink filling its canvas — the "New whisper" pencil that replaced `+ New`
+     (Layout B, PR #461 / `da7a712`): drawn at 16px inside a 24 × 24 ghost button
+     in the rail's search row, tinted `textSecondary` → `textPrimary` on hover
+     (`W35` pins the 16px draw, the ink fill and the tint).
    - New media rule: own or MIT-licensed art only, a notice in the module's
      `LICENSE_*`, the file listed in `MightiePack.toc`'s `## Assets` line and the
      README fence, and a spec pin on the media name / TOC entry.
@@ -1112,31 +1210,38 @@ way to fake one. Roundness in MightiePack therefore comes from **art**:
 Component entries in the front matter use token refs and the property whitelist
 (`backgroundColor`, `textColor`, `typography`, `rounded`, `padding`, `size`,
 `height`, `width`); variants are separate entries (`button-ghost` /
-`button-ghost-hover`). The four buttons below are the only button constructors a
-pack surface should build.
+`button-ghost-hover`). The faces below are the pack's button language: two
+`T.Button` constructors (Secondary default, loud crimson) and the Whispers
+chrome faces the module builds on `T.Fill` (`BUTTON_FACES` in `Window.lua`:
+ghost, pin, danger, close, send), all resting on the warm shell `windowBg`.
 
-### Buttons — the four constructors
+### Buttons — the constructors
 
 | Constructor | Rest | Hover | Where |
 |---|---|---|---|
-| **PrimaryButton** (`button-primary`) | fill `bubbleOut`, edge `whisperRose @0.45`, label `textPrimary` | fill `whisperRose @0.24`, edge `whisperRose @0.65`, label `textPrimary` | Whispers `+ New` — the quiet primary, one per view |
+| **PrimaryButton — the quiet primary** (`button-primary`, the Send face) | fill `bubbleOut`, edge `cardLine`, label `textSecondary` / brand `text` (idle); edge `tabUnder` (gold) @0.85, label `hearthCream` (ready) | fill `goldDim @0.24` over `windowBg` (`#322717`), edge `tabUnder` (gold), label `hearthCream` | Whispers `Send` — the one gold primary, one per view (Amendment A1) |
 | **PrimaryButton, loud** (`button-primary-crimson`) | fill `crimsonBg`, edge `brassEdge`, label `hearthCream` | fill `crimsonBgHover`, edge **`cardLineHover`** (gold `#DAB05D`), label `hearthCream` | `T.Button(style = "crimson")` — the pack's crimson-wax primary |
-| **SecondaryButton** (`button-secondary`) | fill `cardBg` (`panel`), edge `cardLine`, label brand `text` | fill `cardBgHover` (`panelRaised`), edge `cardLineHover` (gold), label brand `accent` | `T.Button` default — settings rows, dialogs |
-| **GhostButton** (`button-ghost`) | transparent (effective `panel`), no edge, label `textSecondary` | fill `rowHover`, edge `cardLine`, label `textPrimary` | Whispers `Read` tick, `Pin`/`Unpin`, `Del`, the close `x` |
-| **DangerAction** (`button-danger-hover`) | Ghost rest | fill `dangerMuted @0.14`, edge `dangerMuted @0.65`, label `textPrimary` | `Del`, the close `x`, the toast's `x` — separated from the safe controls by at least one non-danger button |
+| **SecondaryButton** (`button-secondary`) | fill `cardBg` (`panel`), edge `cardLine`, label brand `text` | fill `cardBgHover` (`panelRaised`), edge `cardLineHover` (gold), label brand `accent` | `T.Button` default — settings rows, dialogs, the bubble `Retry` / `Discard` |
+| **GhostButton** (`button-ghost`) | transparent over `windowBg`, no edge, label `textSecondary` | fill `tabHover` leather @0.55 (`#392919`), edge `cardLine`, label `textPrimary` | the header rail toggle and `...`, the row strip's `Read`, the search-row pencil |
+| **DangerAction** (`button-danger-hover`) | Ghost rest | fill `dangerMuted @0.14` (`dangerWash`), edge `dangerMuted @0.65` (`dangerEdge`), label `textPrimary` | the row strip's `Del`, the "..." menu's danger row, the toast's `x` — separated from the safe controls by at least one non-danger button |
+| **Close** (`button-close`) | fill `cardBg`, edge `cardLine`, label brand `text` | fill `dangerMuted @0.14` over `windowBg`, edge `dangerMuted @0.65`, label `textPrimary` | the header close `x` — a real pack button at rest, danger under the mouse (Amendment A1) |
+| **Pin, active** (`button-pin-active`) | fill `goldDim @0.15` over `windowBg`, edge `goldDim @0.65`, label `textPrimary` | fill `goldDim @0.24` over `windowBg`, edge `@0.85`, label `textPrimary` | the row strip's `Pin` on a pinned thread |
 
-- **A word is text.** Every face's label is `textPrimary` or `textSecondary` —
-  never gold, rose or danger. The danger / gold / rose stay on the wash and the
-  edge as decoration: `dangerMuted` as a word on its own hover wash measured
-  3.78:1 and `goldDim` on its active wash 2.78:1, both under the floor, which is
-  why the shipped faces (and `tests/whispers_window_spec.lua` W25) pin the label
-  to a text token. An earlier draft of the craft rule said "danger label on
-  hover"; the shipped, tested rule is the wash, not the word.
-- **Destructive controls are never dressed like safe ones**: `Del` and the close
-  `x` are ghosts that only turn red under the mouse, and never sit immediately
-  beside a same-styled toggle.
+- **A word is text.** Every face's label is `textPrimary`, `textSecondary`, brand
+  `text`, or `hearthCream` — never gold, rose or danger. The danger / gold / rose
+  stay on the wash and the edge as decoration: `dangerMuted` as a word on its own
+  hover wash measured 3.78:1 and `goldDim` on its active wash 2.78:1, both under
+  the floor, which is why the shipped faces (and `tests/whispers_window_spec.lua`
+  W25 / W-02) pin the label to a text token. An earlier draft of the craft rule
+  said "danger label on hover"; the shipped, tested rule is the wash, not the
+  word. Gold is reserved for the primary: the ready `Send`'s `tabUnder` edge and
+  `hearthCream` word.
+- **Destructive controls are never dressed like safe ones**: `Del` is a ghost
+  that only turns red under the mouse; the close `x` rests as a quiet pack button
+  (`cardBg` + `cardLine` + brand `text`) and turns the danger wash on hover;
+  neither sits immediately beside a same-styled toggle.
 - **Disabled** (`T.Button` only) paints `textMuted` at `T.alpha.disabled` (0.55).
-- **Pin** (`button-pin-active`): active = `goldDim @0.15` wash, edge
+- **Pin** (`button-pin-active`): active = `goldDim @0.15` over `windowBg`, edge
   `goldDim @0.65`, label `textPrimary`; active + hover = `goldDim @0.24` wash,
   edge `@0.85`. The gold is the wash and the edge; the word stays `textPrimary`.
 - **`T.Button`'s hover edge is `cardLineHover` for every style**
@@ -1145,18 +1250,22 @@ pack surface should build.
   `Modules/ProofInspector/Panel.lua`, `Window/ForagerTab.lua`) passes
   `edgeHover`. The crimson primary's edge therefore goes brass → gold `#DAB05D`
   under the mouse (and stays gold while pressed); `brassEdge` is its rest edge.
+  The `T.Dropdown` danger row is a `T.Button` too, and passes its own
+  `bgHover = "dangerWash"` / `edgeHover = "dangerEdge"` (the alphas live on the
+  tokens).
 
 ### Send — three states
 
 | State | Fill | Edge | Label |
 |---|---|---|---|
-| Idle (box empty) `button-send` | `sendIdle` `#181615` | `sendIdle` | `textSecondary` (6.24:1) |
-| Ready (box holds text) `button-send-ready` | `bubbleOut` | `whisperRose @0.65` | `textPrimary` (14.23:1) |
-| Hover `button-send-hover` | `whisperRose @0.30` wash | `whisperRose @0.65` | `textPrimary` (8.76:1) |
+| Idle (box empty) `button-send` | `cardBg` `#161513` | `cardLine` | brand `text` `#EAE5DA` (14.53:1) |
+| Ready (box holds text) `button-send-ready` / `button-primary` | `bubbleOut` `#23171C` | `tabUnder` gold @0.85 | `hearthCream` `#F8E7BF` (14.18:1) |
+| Hover, ready `button-send-hover` | `goldDim @0.24` over `windowBg` `#322717` | `tabUnder` gold @1.0 | `hearthCream` (11.98:1) |
 
 Send is the composer box's own height (32px, and 50 / 68 as the box grows), 56px
 wide, 8px gap to the box, `SEND_RIGHT_INSET = GRIP_SIZE + 4` clear of the resize
-grip. It is never raw text.
+grip. It is never raw text. The idle (empty box) face has no hover: hovering a
+Send that cannot fire does not repaint it.
 
 ### Bubbles
 
@@ -1184,10 +1293,11 @@ a rim layer, not a backdrop, not a 1px rule — on any bubble.
   base fill untouched. Never a guessed class, and the outgoing side of a classless
   thread still wears the player's own class.
 - **The rose is not the outgoing tint any more.** `whisperRose @0.38` was the
-  pre-#460 outgoing edge; the rose now lives on the Send states, the rail's unread
-  wash / bar / pill, the floating icon and the toast. `dangerMuted` stays the
-  failed line's wash (tinted, never stroked) with the "Not sent — <reason>"
-  caption and Retry / Discard beneath it.
+  pre-#460 outgoing edge; the rose now lives on the rail's unread wash / bar /
+  pill, the floating icon, the toast and the focus ring (the Send states are gold
+  + cream since Amendment A1). `dangerMuted` stays the failed line's wash
+  (tinted, never stroked) with the "Not sent — <reason>" caption and Retry /
+  Discard beneath it.
 - Shrink-wrapped to the text: width = measured text + 24, minimum 48, cap **72%
   of the column**, transcript margin 12 each side. Incoming left, outgoing right.
 - **Burst grouping.** Consecutive same-sender bubbles group: the name/time line
@@ -1208,24 +1318,59 @@ a rim layer, not a backdrop, not a 1px rule — on any bubble.
 
 ### Rail rows, inputs, toast, medallion
 
-- **Rail row** (`rail-row`): 48px, 12 × 8 padding, name `textPrimary` 12px,
-  preview and clock `textSecondary` 11px on one left x beyond the 20px status
-  glyph column and the 20px class column (a 16px client class icon at
+- **Rail row** (`rail-row`): 48px, 12 × 8 padding, 208 wide in a 220 rail (after
+  the 12px scroll-cue gutter). The name is 12px — the contact's class colour
+  when known, else `hearthCream` (the warm cream tier) — and the preview and
+  clock are 11px `textSecondary` on one left x beyond the 20px status glyph
+  column and the 20px class column (a 16px client class icon at
   `CLASS_ICON_TCOORDS[classTag]` through `T.ClassIcon` + a 4px gap, reserved on
   every row so names share one left edge; no icon, never a placeholder, when no
   class is known — PR #460), `PIN` in `textSecondary`, the time in a 40px right
-  slot. States:
-  rest transparent over `panel`; hover `rowHover`; selected `rowSelected` + a 2px
-  `goldDim` bar; unread a `whisperRose @0.08` wash + a 2px `whisperRose` bar + a
-  16px `whisperRose` count pill with `panelDeep` text (hidden at zero, 99+ cap).
-  Rows are split by `cardLine @0.35`, not by a box around each row.
-- **Search field**: 32px tall on `panelDeep`, `cardLine` border → `whisperRose
-  @0.65` on focus, placeholder `textMeta` 11px, inset 6; the rail's own 46px
-  collapse rail below 110px.
+  slot. States (Amendment A1, PR #461): rest transparent over `windowBg`; hover
+  the nav's leather plate `tabHover @0.55` (`#392919`); selected a `goldDim @0.15`
+  warm wash (`#292014`) + a 2px `tabUnder` gold tick; unread a `whisperRose @0.08`
+  wash (`#2C1C1A`) + a 2px `whisperRose` bar + a 16px `whisperRose` count pill
+  with `panelDeep` text (hidden at zero, 99+ cap). A `cardLine @0.35` hairline
+  splits one row from the next, not a box around each row. A quarantine /
+  unresolved (`needsResolution`) thread wears a quiet 11px `?` in `textSecondary`
+  at the row's bottom-left (W-10 / W36).
+- **Rail row action strip** (§2.4.4): on hover the row's bottom-right band is
+  covered by an OPAQUE 144 × 24 plate — the row's own state colour pre-blended
+  over the pane (`tabHover @0.55` over `windowBg`, or `goldDim @0.15` when the
+  row is selected) — and three 24px buttons ride one frame level above it: `Pin`
+  40 · 4 · `Read` 40 · 8 (danger gap) · `Del` 32, inset `ROW_PAD_X` 12 (strip 124
+  wide). `Del` is the danger face (`dangerMuted @0.14` wash / `@0.65` edge under
+  the mouse); `Pin` takes the gold active face while pinned; `Read` is a ghost.
+  The unread pill hides while the strip is up and returns on leave. `Del` asks
+  through the delete `StaticPopup` naming the contact.
+- **Search row**: 32px tall on `panelDeep`, `cardLine` border → `whisperRose
+  @0.65` on focus, placeholder `textMeta` 11px, inset 6, at (8, −8) in the rail
+  and `172` wide — it ends `SEARCH_PENCIL_GAP` 8 + `SEARCH_PENCIL_SIZE` 24 short
+  of the rail's right margin. **The pencil** (the old `+ New`, demoted): a 24 ×
+  24 ghost button at the search row's top-right (−8, −12), the module's own
+  `whisper-pencil.tga` drawn at 16px, tinted `textSecondary` at rest →
+  `textPrimary` on the `tabHover @0.55` plate, tooltip "New whisper"; click opens
+  the new-target strip, re-homed to the column (396 × 32 at 420, `panelDeep` +
+  `cardLine`, 4px under the header, above every bubble row). The rail's empty
+  state is one centred 11px `textSecondary` line — "No chats yet" (`textMeta`
+  would sit on the 4.5:1 line on the warm pane).
+- **Thread header** (§2.4.1): left to right the rail toggle 24 × 24 (`>` closed /
+  `<` open, unread pill at its top-right while the rail is closed), the rail
+  caption "Contacts" while the drawer is open, then the thread cluster — class
+  icon 16 + 8 + name + the presence glyph in its reserved 32px slot — and on the
+  right the "..." thread menu and the close `x` (see Layout).
+- **"..." thread menu** (§2.4.2): the kit's `T.Dropdown` on the header face, 160
+  wide, 24px rows: `Pin` / `Unpin`, `Mark read`, then a 1px `cardLine @0.35` rule
+  (4px above, 4px below) and the danger row `Delete...` — or, for a held `+ New`
+  draft, that single danger row is `Discard draft` (there is no record to pin or
+  mark). The danger row rests transparent (`tabOff`) and wears the `dangerWash`
+  (`dangerMuted @0.14`) wash + `dangerEdge` (`dangerMuted @0.65`) edge with a
+  `textPrimary` word under the mouse; no thread → the face hides and the menu has
+  no rows. One menu at a time; Escape closes it.
 - **Composer**: `panelDeep` box with the same border treatment, multi-line,
   `Enter` sends and `Shift-Enter` breaks the line, blank sends nothing;
   `SetMaxBytes(800)` with the 4-part split cap. The placeholder shows only while
-  the box is empty.
+  the box is empty — "Enter to send" with a thread, "No chat selected" with none.
 - **Toast** (`toast-card`): 280 × 48, `toastCard @0.96`, a 2px `whisperRose` left
   bar, a 24px `panelDeep` avatar, the sender at 12px `whisperRose` over the
   preview at 11px `textSecondary`, the `×` (`button-danger-hover-toast`, 18px)
@@ -1243,14 +1388,30 @@ named token's 8-bit hex alpha-composited in sRGB over the base token's 8-bit hex
 (channel blend in float on those bytes — no re-quantisation), which is the maths
 `tests/whispers_window_spec.lua` W25 runs. The class washes blend the client's
 `RAID_CLASS_COLORS` entry over the base hex at the wash token's own alpha, exactly
-as `T.ClassWash` does; W33 sweeps all 13 classes. Every **word** pair must clear
-**4.5:1** in every state it can be in — the two rows marked *recorded delta* are
-below it by an owner ruling, not by oversight.
+as `T.ClassWash` does; W33 sweeps all 13 classes. Amendment A1 (PR #461) moved the
+Whispers shell onto `windowBg` (`#1B140E`), so every rail and chrome word pair
+below is re-run on that base. Every **word** pair must clear **4.5:1** in every
+state it can be in — the rows marked *recorded delta* are below it by an owner
+ruling, not by oversight.
 
 | Pair | Ratio | Verdict |
 |---|---|---|
-| `textPrimary` on `panel` / `rowHover` / `rowSelected` / unread wash | 14.97 / 14.04 / 13.60 / 13.41 | pass |
-| `textSecondary` on `panel` / `rowHover` / `rowSelected` / unread wash | 6.32 / 5.93 / 5.74 / 5.66 | pass |
+| `textPrimary` on `windowBg` (the warm shell) | 14.94 | pass |
+| `textPrimary` on the rail states — hover `tabHover @0.55` / selected `goldDim @0.15` / unread `whisperRose @0.08` | 11.45 / 13.17 / 13.35 | pass |
+| `textSecondary` on `windowBg` (rail rest, the "Contacts" caption, the rail's empty line) | 6.31 | pass |
+| `textSecondary` on the rail states — hover / selected / unread | 4.83 / 5.56 / 5.63 | pass — hover is the worst word pair on the rail |
+| `hearthCream` on `windowBg` / hover / selected / unread (the classless row name) | 14.89 / 11.41 / 13.13 / 13.30 | pass |
+| `accent` on `windowBg` (the no-thread title "Whispers") | 8.98 | pass |
+| `textPrimary` on `panel` / `cardBg` (menu field, pack cards) | 14.97 | pass |
+| `textSecondary` on `panel` / `cardBg` | 6.32 | pass |
+| brand `text` on `cardBg` (close `x` at rest, idle Send) | 14.53 | pass |
+| brand `accent` on `cardBgHover` (Secondary hover label) | 8.19 | pass |
+| `hearthCream` on `crimsonBg` / `crimsonBgHover` (loud primary rest / hover) | 9.94 / 7.77 | pass |
+| `hearthCream` on `bubbleOut` (ready Send) | 14.18 | pass |
+| `hearthCream` on `goldDim @0.24` over `windowBg` (ready Send hover) | 11.98 | pass |
+| `textPrimary` on `goldDim @0.15` / `@0.24` over `windowBg` (Pin active / active hover) | 13.17 / 12.02 | pass |
+| `textPrimary` on `dangerMuted @0.14` over `cardBg` (menu `Delete...`) / `windowBg` (close `x`) / the hover plate (strip `Del`) / `toastCard` (toast `x`) | 12.97 / 12.89 / 9.81 / 12.66 | pass — the danger face's word is `textPrimary` everywhere |
+| `textSecondary` on `dangerMuted @0.14` over the hover plate (strip `Del` hovered) | 4.14 | **fail** — never a secondary word on the danger face |
 | `textPrimary` on `bubbleIn` / `bubbleOut` (neutral bubble, no class known) | 14.24 / 14.23 | pass |
 | `textSecondary` on `bubbleIn` / `bubbleOut` (neutral bubble) | 6.01 / 6.01 | pass |
 | `textPrimary` on `bubbleWashIn` — the sender's class @0.20 over `bubbleIn`, all 13 classes | 7.50 (Priest) … 12.50 (Death Knight) | pass — the worst class clears the floor |
@@ -1259,18 +1420,13 @@ below it by an owner ruling, not by oversight.
 | `textPrimary` on `bubbleWashFailed` (`dangerMuted` @0.28 over `bubbleIn` / `bubbleOut`) | 10.17 / 10.07 | pass — the failed line stays readable (`wash.dangerMuted28BubbleOut`) |
 | `textSecondary` on `panelDeep` (the "You" on the outgoing meta line) | 6.72 | pass |
 | `textTime` on `panelDeep` (the group clock) | 1.87 | **fail** — *recorded delta*: the clock dims by Jeremy's ruling (PR #460) |
-| `textPrimary` on `whisperRose @0.24` / `@0.30` over `panel` (New / Send hover) | 9.95 / 8.76 | pass (label stays `textPrimary`) |
-| `textSecondary` on `whisperRose @0.24` / `@0.30` over `panel` | 4.20 / 3.70 | **fail** — never a secondary label on a rose wash |
-| `textPrimary` on `goldDim @0.15` / `@0.24` over `panel` (Pin active) | 13.21 / 12.06 | pass |
-| `textPrimary` on `dangerMuted @0.14` over `panel` / `toastCard` (Del, ×) | 12.97 / 12.66 | pass |
-| `textSecondary` on `sendIdle` (Send idle) | 6.24 | pass |
 | `textMeta` on `panelDeep` (meta, hints, placeholders) | 4.77 | pass — the floor of the palette |
-| `textMeta` on `panel` | 4.49 | **fail** — why `textMeta` is panelDeep-only |
-| `textMeta` on `toastCard` | 4.39 | **fail** — use `textSecondary` (6.19) there |
+| `textMeta` on `panel` / `windowBg` / `toastCard` | 4.49 / 4.48 / 4.39 | **fail** — why `textMeta` is panelDeep-only |
 | `#6E6861` on `panelDeep` (the rejected metadata grey) | 3.53 | **rejected** |
 | `statusGreen` on `panelDeep` (Seen line) | 8.06 | pass |
 | `panelDeep` on `whisperRose` (count pill, badge) | 7.52 | pass |
 | `whisperRose` on `toastCard` (toast sender) | 6.92 | pass |
+| `whisperRose` on `windowBg` (the unread bar) | 7.05 | pass — a bar, never a word |
 | brand `danger` `#EF4444` on `panel` | 4.85 | pass — a verdict word, still not a chrome accent |
 | brand `textDim` on `panel` (legacy "off"/rank words) | 3.16 | **fail** — legacy, do not copy |
 | `ledgerDim` on `ledgerBg` | 4.39 | **fail** — recorded delta in the vendored ledger pages |
@@ -1302,14 +1458,46 @@ The failed-line wash is not a class wash: `dangerMuted` `#C95858` @0.28 over
 (10.07:1 for `textPrimary`); over `bubbleIn` it is `#4C2B2A` (10.17:1, recorded in
 the table above). Both clear the floor with room to spare.
 
+**Header name — the 13 `RAID_CLASS_COLORS` classes on `windowBg`.** `Win.ClassHeaderColor`
+paints the thread header's name in the class colour only while that colour clears
+4.5:1 on the warm shell `#1B140E` (Amendment A1, §5.2, pinned by `W-02` / `W34`);
+the classes that do not fall back to `hearthCream` `#F8E7BF` (14.89:1), and the
+16px class icon still carries the class.
+
+| Class | Colour | Ratio on `windowBg` | Header name |
+|---|---|---|---|
+| PRIEST | `#FFFFFF` | 18.21 | class colour |
+| ROGUE | `#FFF468` | 15.95 | class colour |
+| MONK | `#00FF98` | 13.67 | class colour |
+| HUNTER | `#AAD372` | 10.64 | class colour |
+| MAGE | `#3FC7EB` | 9.18 | class colour |
+| PALADIN | `#F48CBA` | 8.07 | class colour |
+| WARRIOR | `#C69B6D` | 7.21 | class colour |
+| DRUID | `#FF7C0A` | 7.06 | class colour |
+| WARLOCK | `#8788EE` | 5.89 | class colour |
+| EVOKER | `#33937F` | 4.87 | class colour — the worst class that clears the floor |
+| SHAMAN | `#0070DD` | 3.78 | **fallback `hearthCream`** |
+| DEMONHUNTER | `#A330C9` | 3.32 | **fallback `hearthCream`** |
+| DEATHKNIGHT | `#C41E3A` | 3.12 | **fallback `hearthCream`** |
+
+The **rail row** name paints the class colour for every known class without that
+floor — the module's own recorded below-floor delta (§8.1): Death Knight (3.12
+rest), Shaman (3.78) and Demon Hunter (3.32) sit under 4.5:1 in every row state
+and Evoker clears at rest (4.87) only to drop to 3.73 on the hover plate; the
+worst pair is Death Knight on the hover plate at 2.39:1. The header applies the
+floor; the rail row keeps the class tint as a recorded delta, the icon and the
+name still carrying the class.
+
 ### WoW Forever ergonomics (build 71619)
 
-- **Five states for every surface**: empty (a centred `textMeta` line that says
-  what to do — "No whispers yet. Start one with + New, or /wm hide."), populated
-  / overflow (scroll, cap, pin), hover / selected / focus (painted, never
-  assumed), combat-locked / disabled (no protected call in lockdown), error (a
-  visible reason — a refused send shows "Not sent — <reason>", never a silent
-  refusal).
+- **Five states for every surface**: empty (the transcript's centred `textMeta`
+  line on the well — "No whispers yet — open Contacts and use the pencil by
+  Search to start one.  /wm hide toggles whispers in your default chat."; the
+  rail's centred `textSecondary` "No chats yet"; the composer's `textMeta` "No
+  chat selected" / "Enter to send"), populated / overflow (scroll, cap, pin),
+  hover / selected / focus (painted, never assumed), combat-locked / disabled (no
+  protected call in lockdown), error (a visible reason — a refused send shows
+  "Not sent — <reason>", never a silent refusal).
 - **Escape** releases an EditBox's focus cleanly and never traps movement keys;
   the composer clears focus before the window closes; combat start clears the
   focus (`CLEAR_FOCUS_ON_COMBAT_START`). Never auto-focus on an incoming whisper.
@@ -1328,8 +1516,8 @@ the table above). Both clear the floor with room to spare.
   or the focus ring.
 - Do read every colour through `T.R(name[, alpha])` from a `T.pack` token, and
   every offset from `T.space` / the surface's named metric constant.
-- Do state the type size per surface (`11px` floor, `12px` body, `13px` title,
-  `24px` header buttons).
+- Do state the type size per surface (`11px` floor, `12px` body, `13px` title —
+  `15px` on the Whispers thread header's heading face — `24px` header buttons).
 - Do paint every state a control can be in — rest, hover, selected, unread,
   disabled, error — and pin it in a spec (W16 for token resolution, W25 for the
   contrast floor).
@@ -1358,12 +1546,16 @@ the table above). Both clear the floor with room to spare.
   `SetTextColor` literals, or bare `T.craftPalette` names handed to the theme
   (the `panelDeep` white-fallback defect).
 - ❌ No word label under 4.5:1 in any state (rest, hover, selected, unread,
-  focus); accents stay on bars, edges and washes. `textMeta` never on `panel` or
-  `toastCard`; `goldDim`, `whisperRose`, `dangerMuted` never as a word; a
-  `textSecondary` word never on a class wash (worst 3.17:1 incoming / 2.07:1
-  outgoing). The only below-floor words are the recorded deltas: `textMeta` @0.45
-  as `textTime` on the group clock (1.87:1, Jeremy's dim-by-ruling) and
-  `ledgerDim` on `ledgerBg` (4.39:1, vendored parity).
+  focus); accents stay on bars, edges and washes. `textMeta` never on `panel`,
+  `windowBg` or `toastCard`; `goldDim`, `whisperRose`, `dangerMuted` never as a
+  word; a `textSecondary` word never on a class wash (worst 3.17:1 incoming /
+  2.07:1 outgoing) or on the danger face's hover plate (4.14:1). The only
+  below-floor words are the recorded deltas: `textMeta` @0.45 as `textTime` on
+  the group clock (1.87:1, Jeremy's dim-by-ruling), `ledgerDim` on `ledgerBg`
+  (4.39:1, vendored parity), and the Whispers rail row's class-coloured name
+  (Death Knight 3.12:1 on the pane, 2.39:1 hovered; Shaman 3.78:1; Demon Hunter
+  3.32:1; Evoker 4.87:1 at rest, 3.73:1 hovered — the header applies the floor,
+  the rail row does not, §8.1).
 - ❌ No type under 11px (the sidebar version stamp at 9px and the vendored
   ledger's 10px column label are recorded legacy deltas, not precedents).
 - ❌ No unpainted state — a hover, selected, unread, empty or error state left to
