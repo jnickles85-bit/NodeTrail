@@ -163,20 +163,22 @@ end
 
 -- Try a matcher across the conversation's queue first, then spill into the
 -- other queues (an echo may land on a conversation key built differently).
+-- Returns the entry AND the conversation key it was recorded under — the
+-- key the composer sent into, which is where the echo's line belongs.
 local function consumeWithMatcher(rt, conversationKey, payload, sentAt, matchFn)
   local entry = consumeAtKey(rt, conversationKey, payload, sentAt, matchFn)
   if entry ~= nil then
-    return entry
+    return entry, conversationKey
   end
   for key in pairs(rt.pendingOutgoing) do
     if key ~= conversationKey then
       entry = consumeAtKey(rt, key, payload, sentAt, matchFn)
       if entry ~= nil then
-        return entry
+        return entry, key
       end
     end
   end
-  return nil
+  return nil, nil
 end
 
 -- ── Record / resolve ────────────────────────────────────────────────────────
@@ -239,16 +241,18 @@ function Pending.DropWire(rt, wireId)
 end
 
 -- Resolve a CHAT_MSG_*_INFORM echo against the pending queue.
--- Returns (fromPending, pendingText, entry); the matched entry is consumed.
+-- Returns (fromPending, pendingText, entry, pendingKey); the matched entry is
+-- consumed. pendingKey is the conversation the pending entry was recorded
+-- under — the one the composer sent into.
 function Pending.Resolve(rt, conversationKey, payload, sentAt)
-  local entry = consumeWithMatcher(rt, conversationKey, payload, sentAt, pendingMatchesOutgoing)
+  local entry, entryKey = consumeWithMatcher(rt, conversationKey, payload, sentAt, pendingMatchesOutgoing)
   if entry == nil then
-    entry = consumeWithMatcher(rt, conversationKey, payload, sentAt, Pending.TargetMatches)
+    entry, entryKey = consumeWithMatcher(rt, conversationKey, payload, sentAt, Pending.TargetMatches)
   end
   if entry == nil then
-    return false, nil, nil
+    return false, nil, nil, nil
   end
-  return true, entry.text, entry
+  return true, entry.text, entry, entryKey
 end
 
 -- Remove and return the oldest pending entry the predicate accepts, with its
