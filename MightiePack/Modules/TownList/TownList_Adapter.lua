@@ -374,7 +374,17 @@ end
 --     named frame (`ContainerFrame1` = backpack). Bank bags carry ids above
 --     NUM_BAG_SLOTS and the keyring a negative one, so both are outside;
 --   * in combat lockdown the hook does nothing and the client's own handler
---     runs: no new combat behaviour, no error, no window.
+--     runs: no new combat behaviour, no error, no window;
+--   * Jeremy's ruling (Dec 28 2026): a chat edit box holding focus stands the
+--     hook down. SHIFT+LEFT on a bag item while any chat edit box is focused
+--     falls straight through to the client's own handler byte for byte, so
+--     chat item-linking keeps working exactly as it always has (the client
+--     inserts the link into the focused chat box as before). The read is the
+--     client's own focus state — ChatEdit_GetActiveWindow() first, then the
+--     chat edit boxes' HasFocus() (ChatFrameEditBox / ChatFrame<N>EditBox) on
+--     a client that carries no such accessor (Adapter.ChatEditFocused).
+--     TownList's own quick-add box having focus is NOT chat focus: with it
+--     focused the link still appends to the box, as pinned.
 
 --- The link for one live bag slot: C_Container's info hyperlink first, then
 --- C_Item's link for the id, then the legacy / modern link reads. A slot that
@@ -438,12 +448,44 @@ local function shiftChord()
   return true
 end
 
+--- Is a chat edit box focused right now? (Jeremy's ruling, Dec 28 2026 — the
+--- bag shift-click stands down while a chat box has focus, so chat
+--- item-linking keeps working exactly as it always has.) Reads the client's
+--- OWN focus state, never a guess: ChatEdit_GetActiveWindow() first, then the
+--- chat edit boxes' own HasFocus() — the default ChatFrameEditBox and
+--- ChatFrame<N>EditBox — when the accessor is absent or throws. A client that
+--- answers neither (a headless spec, a stripped UI) reads as "no chat focus"
+--- and the hook behaves exactly as it did before the guard. TownList's own
+--- quick-add box is not a chat edit box and is never consulted here.
+function Adapter.ChatEditFocused()
+  local getActive = api("ChatEdit_GetActiveWindow")
+  if type(getActive) == "function" then
+    local ok, win = pcall(getActive)
+    if ok and win ~= nil and win ~= false then return true end
+  end
+  local function boxFocused(box)
+    if type(box) ~= "table" then return false end
+    local hasFocus = box.HasFocus
+    if type(hasFocus) ~= "function" then return false end
+    local okH, v = pcall(hasFocus, box)
+    return okH and v == true
+  end
+  if boxFocused(api("ChatFrameEditBox")) then return true end
+  local windows = tonumber(callApi("NUM_CHAT_WINDOWS")) or 10
+  for i = 1, windows do
+    if boxFocused(api("ChatFrame" .. i .. "EditBox")) then return true end
+  end
+  return false
+end
+
 --- Installs the bag-frame shift-click hook: SHIFT+LEFT on a bag slot button
 --- hands the slot's link to `onItem(link, bag, slot)`; when it answers true
 --- the click is swallowed (the client's chat insert never runs), otherwise
---- the client's own handler runs. Calling it twice only retargets the single
---- wrapper. Returns false when the client carries no container modified-click
---- handler (nothing is installed then).
+--- the client's own handler runs. A chat edit box holding focus stands the
+--- hook down before anything else is read (Adapter.ChatEditFocused): the
+--- client's handler runs untouched, so the item link lands in the chat box.
+--- Calling it twice only retargets the single wrapper. Returns false when the
+--- client carries no container modified-click handler (nothing is installed).
 function Adapter.HookBagShift(onItem)
   if type(onItem) ~= "function" then return false end
   local state = Adapter._bagShiftHook
@@ -460,7 +502,7 @@ function Adapter.HookBagShift(onItem)
     if cur and type(cur.onItem) == "function" then
       local bag, slot = bagButtonSlot(button)
       if bag and slot and (whichButton == nil or whichButton == "LeftButton")
-        and shiftChord() and not Adapter.InCombat() then
+        and shiftChord() and not Adapter.InCombat() and not Adapter.ChatEditFocused() then
         local link = Adapter.BagSlotLink(bag, slot)
         if type(link) == "string" and link ~= "" then
           local okCall, handled = pcall(cur.onItem, link, bag, slot)

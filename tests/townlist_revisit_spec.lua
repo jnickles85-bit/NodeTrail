@@ -15,6 +15,15 @@
 --       through to the client; an empty slot and combat lockdown are quiet;
 --       ChatEdit_InsertLink is never called and never wrapped outside the
 --       focused box; the hook restores exactly.
+--   N2  Jeremy's ruling (Dec 28 2026): while a chat edit box holds focus the
+--       bag hook stands down — the client's own modified-click handler runs
+--       with the same arguments and its return value passes back, TownList
+--       neither opens nor focuses, and chat item-linking works exactly as it
+--       always has. The read is the client's own focus state:
+--       ChatEdit_GetActiveWindow(), and the chat edit boxes' HasFocus() on a
+--       client with no such accessor. Without chat focus the gesture is
+--       unchanged (opens/focuses prefilled), and the quick-add box having
+--       focus is NOT chat focus (R2's append pin stands).
 --   R3  the resize grip: the Whispers ghost glyph (shared texture, hover-only,
 --       textMeta), BOTTOMRIGHT sizing, the size persists in
 --       MightiePack_TownListDB and restores next session, the floor clamps,
@@ -115,10 +124,16 @@ IsControlKeyDown = function() return ctrlDown end
 IsAltKeyDown = function() return altDown end
 
 -- The client's bag item-button modified-click leaf (the one real global the
--- bag hook wraps). A caller counts; nothing is inserted into chat.
+-- bag hook wraps). A caller counts; nothing is inserted into chat. It records
+-- the arguments it was handed and answers a sentinel, so the N2 pins can show
+-- the wrapper passes the client's own call through untouched.
 local bagHandlerCalls = 0
+local bagHandlerLastButton, bagHandlerLastWhich = nil, nil
+local bagHandlerSentinel = {}
 local bagHandlerOrig = function(button, whichButton)
   bagHandlerCalls = bagHandlerCalls + 1
+  bagHandlerLastButton, bagHandlerLastWhich = button, whichButton
+  return bagHandlerSentinel
 end
 ContainerFrameItemButton_OnModifiedClick = bagHandlerOrig
 
@@ -130,6 +145,27 @@ local chatSpy = function(link)
   return false
 end
 ChatEdit_InsertLink = chatSpy
+
+-- ── The chat edit boxes: the client's own chat-focus reads (N2) ─────────────
+-- ChatEdit_GetActiveWindow() answers the chat edit box that holds focus (nil
+-- when none does). A client with no such accessor is read through the chat
+-- edit boxes' own HasFocus() — the default ChatFrameEditBox, then
+-- ChatFrame<N>EditBox.
+local chatActiveWindow = nil
+local function chatGetActive() return chatActiveWindow end
+ChatEdit_GetActiveWindow = chatGetActive
+local chatBox = C.NewFrame("EditBox", "ChatFrameEditBox", UIParent)
+ChatFrameEditBox = chatBox
+local chatEditWindow = C.NewFrame("EditBox", "ChatFrame1EditBox", UIParent)
+-- Focus a chat box through whatever the fake client's EditBox carries (the
+-- focus methods are a lane addition to wowclient.lua, so the base tree has
+-- none — the base RED run must FAIL its pins, not throw here).
+local function chatFocus(box, on)
+  if type(box) ~= "table" then return end
+  local fn
+  if on then fn = box.SetFocus else fn = box.ClearFocus end
+  if type(fn) == "function" then fn(box) end
+end
 
 -- ── The bag frames: the backpack, a bank bag, and the bank itself ───────────
 local function bagButton(frameIndex, bagID, slot)
@@ -198,6 +234,11 @@ local function fresh(opts)
   cursorItem = nil
   shiftDown, ctrlDown, altDown = false, false, false
   bagHandlerCalls, cursorCleared = 0, 0
+  bagHandlerLastButton, bagHandlerLastWhich = nil, nil
+  chatActiveWindow = nil
+  ChatEdit_GetActiveWindow = chatGetActive
+  chatFocus(chatBox, false)
+  chatBox:SetText("")
   for i = #chatInserts, 1, -1 do chatInserts[i] = nil end
   TL.Enable()
   TL.HandleEvent("PLAYER_ENTERING_WORLD", false, false)
@@ -235,7 +276,13 @@ local function box() return type(W.addEdit) == "table" and W.addEdit or nil end
 local function boxText() return txt(box()) end
 local function boxSet(text) local e = box() if e then e:SetText(text) end end
 local function boxFire(script) local e = box() if e then C.FireScript(e, script) end end
-local function boxFocus(on) local e = box() if e then if on then e:SetFocus() else e:ClearFocus() end end end
+local function boxFocus(on)
+  local e = box()
+  if not e then return end
+  local fn
+  if on then fn = e.SetFocus else fn = e.ClearFocus end
+  if type(fn) == "function" then fn(e) end
+end
 local function boxFocused() local e = box() return e ~= nil and e.focused == true end
 local function boxCursor() local e = box() return e and e.cursorPos end
 
@@ -449,6 +496,121 @@ check(adapterSrc:find("_G.ContainerFrameItemButton_OnModifiedClick = function", 
   "R2: the adapter's only always-on hook is the bag item-button modified-click leaf")
 check(adapterSrc:find("HandleModifiedItemClick", 1, true) == nil,
   "R2: the adapter never wraps HandleModifiedItemClick (a global, all-UI hook)")
+
+-- ══ R2-N2 — Jeremy's ruling (Dec 28 2026): the bag shift-click STANDS DOWN
+-- while a chat edit box has focus, so chat item-linking keeps working exactly
+-- as it always has. The guard reads the client's own focus state:
+-- ChatEdit_GetActiveWindow() first, then the chat boxes' own HasFocus().
+fresh()
+shiftDown = true
+chatActiveWindow = chatEditWindow
+bagHandlerCalls = 0
+bagShiftClick(backpackItem1)
+check(bagHandlerCalls == 1,
+  "N2: with a chat box focused, SHIFT+LEFT on a bag item falls through to the client's own handler")
+check(W.IsShown() == false,
+  "N2: with a chat box focused, the bag shift-click does not open TownList")
+check(W.addEdit == nil or (boxText() == "" and boxFocused() == false),
+  "N2: with a chat box focused, nothing is prefilled and the quick-add box is not focused")
+check(bagHookActive() == true and _G.ContainerFrameItemButton_OnModifiedClick ~= bagHandlerOrig,
+  "N2: the hook stayed installed — it stood down for this click, it did not unhook")
+
+-- the original runs with the client's own arguments and its answer comes back
+bagHandlerCalls = 0
+local okPass, retPass = pcall(_G.ContainerFrameItemButton_OnModifiedClick, backpackItem1, "LeftButton")
+check(okPass and bagHandlerCalls == 1 and retPass == bagHandlerSentinel,
+  "N2: the original's own return value passes straight back through the wrapper (got "
+    .. tostring(retPass) .. ")")
+check(bagHandlerLastButton == backpackItem1 and bagHandlerLastWhich == "LeftButton",
+  "N2: the original receives the same button and mouse-button the client gave the hook")
+check(#chatInserts == 0 and _G.ChatEdit_InsertLink == chatSpy,
+  "N2: the stand-down never calls or wraps ChatEdit_InsertLink — the client's own handler owns the insert")
+
+-- with the window already open and its box unfocused, the click leaves it be
+fresh()
+TL.Slash("open")
+boxSet("")
+boxFocus(false)
+chatActiveWindow = chatEditWindow
+shiftDown = true
+bagHandlerCalls = 0
+bagShiftClick(backpackItem1)
+check(bagHandlerCalls == 1 and boxFocused() == false and (boxText() or "") == "",
+  "N2: with a chat box focused, a bag shift-click neither focuses the quick-add box nor writes the link into it")
+check(W.IsShown() == true and #chatInserts == 0 and _G.ChatEdit_InsertLink == chatSpy,
+  "N2: the open window is left as it was, and ChatEdit_InsertLink is still neither called nor wrapped")
+
+-- control: release the chat focus and the very same click opens the window
+fresh()
+chatActiveWindow = chatEditWindow
+shiftDown = true
+bagHandlerCalls = 0
+bagShiftClick(backpackItem1)
+check(bagHandlerCalls == 1 and W.IsShown() == false,
+  "N2 (setup): with a chat box focused the window stays closed and the client's handler runs")
+chatActiveWindow = nil
+bagHandlerCalls = 0
+bagShiftClick(backpackItem1)
+check(bagHandlerCalls == 0 and W.IsShown() == true and boxText() == linkFor(2589)
+  and boxFocused() == true and boxCursor() == 0,
+  "N2: without chat focus the same bag shift-click opens the window prefilled, focused, caret at 0 (unchanged)")
+
+-- the focus read itself
+if type(A.ChatEditFocused) == "function" then
+  chatActiveWindow = chatEditWindow
+  check(A.ChatEditFocused() == true,
+    "N2: Adapter.ChatEditFocused reads true from ChatEdit_GetActiveWindow")
+  chatActiveWindow = nil
+  check(A.ChatEditFocused() == false,
+    "N2: Adapter.ChatEditFocused reads false with no chat box focused")
+else
+  check(false, "N2: the adapter carries Adapter.ChatEditFocused (missing on the old head)")
+end
+
+-- a client with no ChatEdit_GetActiveWindow accessor: the chat edit boxes'
+-- own HasFocus() is the read (ChatFrameEditBox, then ChatFrame<N>EditBox)
+fresh()
+ChatEdit_GetActiveWindow = nil
+local savedNumChatWindows = NUM_CHAT_WINDOWS
+NUM_CHAT_WINDOWS = 2
+local box2 = C.NewFrame("EditBox", "ChatFrame2EditBox", UIParent)
+ChatFrame2EditBox = box2
+shiftDown = true
+chatFocus(chatBox, true)
+bagHandlerCalls = 0
+bagShiftClick(backpackItem1)
+check(bagHandlerCalls == 1 and W.IsShown() == false,
+  "N2: without the accessor, a focused ChatFrameEditBox stands the hook down (the box's own HasFocus)")
+chatFocus(chatBox, false)
+chatFocus(box2, true)
+bagHandlerCalls = 0
+bagShiftClick(backpackItem1)
+check(bagHandlerCalls == 1 and W.IsShown() == false,
+  "N2: without the accessor, a focused ChatFrame2EditBox stands the hook down too")
+chatFocus(box2, false)
+bagHandlerCalls = 0
+bagShiftClick(backpackItem1)
+check(bagHandlerCalls == 0 and W.IsShown() == true and boxText() == linkFor(2589) and boxFocused() == true,
+  "N2: without the accessor and no chat box focused the bag shift-click opens the window as before")
+ChatFrame2EditBox = nil
+NUM_CHAT_WINDOWS = savedNumChatWindows
+ChatEdit_GetActiveWindow = chatGetActive
+chatActiveWindow = nil
+-- the quick-add box holding focus is NOT chat focus (R2's append pin stands)
+fresh()
+shiftDown = true
+bagHandlerCalls = 0
+bagShiftClick(backpackItem1)
+boxSet("5 ")
+boxFocus(true)
+check(type(A.ChatEditFocused) == "function" and A.ChatEditFocused() == false,
+  "N2: the quick-add box holding focus does not read as chat focus")
+bagHandlerCalls = 0
+bagShiftClick(backpackItem2)
+check(bagHandlerCalls == 0 and boxText() == "5 " .. linkFor(2447),
+  "N2: with the quick-add box focused the bag shift-click still appends to it (unchanged)")
+boxSet("")
+boxFocus(false)
 
 -- ══ R3 — the resize grip, persistence, the floor and the scroll ═════════════
 fresh()
