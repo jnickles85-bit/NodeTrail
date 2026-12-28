@@ -105,6 +105,27 @@
 --       variables after a reload), the first send or first ingest creates the
 --       thread, a refused first send creates nothing, and the A1 quarantine
 --       flow still lands unresolved lines in their real thread.
+--   W30 (Item 1, Dec 28 2026) the transcript well's top and bottom air — both
+--       edges TRANSCRIPT_PAD (12), and the scroll range / bottom pin / top
+--       offset honour them;
+--   W31 (Item 2, Jeremy's look ruling) the rounded bubble plate — nine sliced
+--       textures x two layers from whisper-bubble.tga, no backdrop, the rim
+--       tint / fill tint, text above both layers, the nine slices tiling the
+--       bubble exactly, and the geometry the ruling must not cost (widths,
+--       padding, sides);
+--   W32 (Item 3) the class icon beside the name in the rail — a record with a
+--       stored class draws the client's class sheet at its CLASS_ICON_TCOORDS
+--       cell (data path: entry -> row -> texture), a classless / Battle.net /
+--       garbage record draws NO icon and throws nothing, pooled rows clear it.
+--   W33 (polish #2, Dec 28 2026) borderless class-tinted bubbles — no rim
+--       layer, incoming = the sender's class wash (bubbleWashIn @0.20 over
+--       bubbleIn), outgoing = the player's own class (rt.localPlayerClassTag)
+--       at the deeper bubbleWashOut @0.32 over bubbleOut, neutral base on an
+--       unknown class, dangerMuted wash on a failed line, textPrimary clears
+--       4.5:1 on every class at both alphas; the hover-only grip glyph
+--       (whisper-grip.tga, no square outline, GRIP_SIZE / SEND_RIGHT_INSET
+--       kept); the group time dimmed to 45% (textTime) with names full and the
+--       Seen line untouched; burst pitch 4 / 12 pinned literally.
 --
 -- Run from the repo root:  lua5.1 tests/whispers_window_spec.lua
 
@@ -273,6 +294,40 @@ end
 
 local function frameOf(world)
   return world.W.frame
+end
+
+-- Item 2 / polish #2: the rounded bubble plate's fill. A pooled bubble row
+-- carries the sliced mask on ONE layer (`_bubblePlate.fill`; the 1px rim layer
+-- is gone — borderless bubbles); every one of the nine slices of the layer
+-- wears the one tint, so reading the centre slice reads the layer. Returns the
+-- vertex colour { r, g, b, a } or nil.
+local function plateTint(row, layerKey)
+  local plate = type(row) == "table" and row._bubblePlate or nil
+  if type(plate) ~= "table" or type(plate[layerKey]) ~= "table" then
+    return nil
+  end
+  local tex = plate[layerKey].center
+  return type(tex) == "table" and tex.vertexColor or nil
+end
+
+-- Item 3: the rail row's class icon texture (nil on a row that never built one).
+local function classIconOf(row)
+  return type(row) == "table" and row._classIcon or nil
+end
+
+-- The client's own class-icon table, as the live client publishes it: the
+-- english class token -> the cell's { left, right, top, bottom }. Only the
+-- specs stub it; the module reads it through T.ClassIcon (rawget CLASS_ICON_TCOORDS).
+local function stubClassIconCoords()
+  _G.CLASS_ICON_TCOORDS = {
+    MAGE = { 0.25, 0.5, 0, 0.25 },
+    PALADIN = { 0.5, 0.75, 0.25, 0.5 },
+    WARRIOR = { 0, 0.25, 0, 0.25 },
+  }
+end
+
+local function clearClassIconCoords()
+  _G.CLASS_ICON_TCOORDS = nil
 end
 
 -- ── W1: layout math (spec §13) ──────────────────────────────────────────────
@@ -2369,29 +2424,17 @@ do
     and math.abs(marker._seen.color[3] - gb) < 0.002,
     "W18. the Seen line is statusGreen")
 
-  -- Bubble type + dressing: 12px textPrimary body, bubbleIn/cardLine @0.85 in,
-  -- bubbleOut/whisperRose @0.38 out.
+  -- Bubble type + dressing (polish #2): 12px textPrimary body over the class
+  -- wash — the borderless, class-tinted fills are pinned in W33; the Seen line
+  -- above stays statusGreen @1 (untouched by the polish pass).
   check(pool[1]._text.size == M.BODY_SIZE, "W18. bubble body type is 12px")
   local pr, _, pb = T.R("textPrimary")
   check(math.abs(pool[1]._text.color[1] - pr) < 0.002
     and math.abs(pool[1]._text.color[3] - pb) < 0.002, "W18. bubble body is textPrimary")
-  local inR = T.R("bubbleIn")
-  check(math.abs(pool[1]._bubble.backdropColor[1] - inR) < 0.002,
-    "W18. an incoming bubble is filled bubbleIn")
-  local clR = T.R("cardLine")
-  check(math.abs(pool[1]._bubble.backdropBorderColor[1] - clR) < 0.002
-    and math.abs(pool[1]._bubble.backdropBorderColor[4] - 0.85) < 0.002,
-    "W18. an incoming bubble's border is cardLine @0.85")
-  local outR = T.R("bubbleOut")
-  check(math.abs(pool[4]._bubble.backdropColor[1] - outR) < 0.002,
-    "W18. an outgoing bubble is filled bubbleOut")
-  local roseR, _, _, roseA = T.R("whisperRose")
-  check(math.abs(pool[4]._bubble.backdropBorderColor[1] - roseR) < 0.002
-    and math.abs(pool[4]._bubble.backdropBorderColor[4] - 0.38) < 0.002,
-    "W18. an outgoing bubble's border is whisperRose @0.38")
+  check(plateTint(pool[1], "border") == nil and plateTint(pool[4], "border") == nil,
+    "W18. the bubble plate has no rim layer (borderless bubbles)")
   check(pool[1]._sender.size == M.LABEL_SIZE and pool[1]._time.size == M.LABEL_SIZE,
     "W18. the meta line is 11px")
-  check(math.abs(roseA - 1) < 0.002, "precondition: whisperRose states alpha 1")
   _G.RAID_CLASS_COLORS = nil
 end
 
@@ -3049,9 +3092,11 @@ do
 end
 
 -- ── W24: W-01 Improvement #2 — a failed line is visibly "Not sent" ──────────
--- A failed line wears the dangerMuted edge @0.6 and says "Not sent — <its own
--- stored reason>" beside its Retry / Discard buttons; a blocked line and a
--- delivered one do not.
+-- A failed line wears the dangerMuted WASH (polish #2: a tinted bubble, no
+-- stroke) and says "Not sent — <its own stored reason>" beside its Retry /
+-- Discard buttons; a blocked line and a delivered one do not. The failure
+-- state never leaned on the rim: the wash + the words + the two actions carry
+-- it now that the bubble is borderless.
 do
   local world = freshWorld({ clock = { now = 5000 } })
   local Win, rt, W = world.Win, world.rt, world.W
@@ -3070,10 +3115,18 @@ do
   Win.Select("wow::WOW::lee")
   local pool = W.transcriptRows
   check(pool[1]._kind == "bubble" and pool[1]._messageId == "f1", "precondition: the failed line is row 1")
-  local dm = T.R("dangerMuted")
-  check(math.abs(pool[1]._bubble.backdropBorderColor[1] - dm) < 0.002
-    and math.abs(pool[1]._bubble.backdropBorderColor[4] - 0.6) < 0.002,
-    "W-01b. a failed bubble wears the dangerMuted edge @0.6")
+  local dmR, dmG, dmB
+  do
+    local _, _, _, fa = T.R("bubbleWashFailed")
+    dmR, dmG, dmB = T.Wash("bubbleOut", "dangerMuted", fa)
+  end
+  local failedFill = plateTint(pool[1], "fill")
+  check(failedFill ~= nil and math.abs(failedFill[1] - dmR) < 0.002
+    and math.abs(failedFill[2] - dmG) < 0.002 and math.abs(failedFill[3] - dmB) < 0.002
+    and failedFill[4] == 1,
+    "W-01b. a failed bubble wears the dangerMuted wash over bubbleOut (no stroke)")
+  check(plateTint(pool[1], "border") == nil,
+    "W-01b. a failed bubble carries no rim layer — the state is not an outline")
   check(pool[1]._notSent:IsShown() == true
     and pool[1]._notSent:GetText() == "Not sent — Send failed",
     "W-01b. the failed line says 'Not sent' with its stored reason (got "
@@ -3081,21 +3134,24 @@ do
   check(pool[1]._notSent.size == M.LABEL_SIZE, "W-01b. the caption is an 11px label")
   local ptr = T.R("textPrimary")
   check(math.abs(pool[1]._notSent.color[1] - ptr) < 0.002,
-    "W-01b. the caption word is textPrimary — danger stays on the edge")
+    "W-01b. the caption word is textPrimary — the danger stays on the wash")
   check(pool[1]._retry:IsShown() == true and pool[1]._discard:IsShown() == true,
     "W-01b. Retry / Discard still sit on a failed line")
   local _, _, _, _, cy = pool[1]._notSent:GetPoint(1)
   local rp, _, _, _, ry = pool[1]._retry:GetPoint(1)
   check(rp == "TOPRIGHT" and cy == ry,
     "W-01b. the caption rides the actions' own line beside Retry / Discard")
-  -- Blocked: Discard only, no caption, rose edge as before.
-  local rose = T.R("whisperRose")
+  -- Blocked: Discard only, no caption, and the ordinary outgoing fill — no
+  -- class known here (RAID_CLASS_COLORS is nil), so the neutral bubbleOut.
   check(pool[2]._notSent:IsShown() == false and pool[2]._discard:IsShown() == true
     and pool[2]._retry:IsShown() == false,
     "W-01b. a blocked line keeps Discard alone, with no Not sent caption")
-  check(math.abs(pool[2]._bubble.backdropBorderColor[1] - rose) < 0.002
-    and math.abs(pool[2]._bubble.backdropBorderColor[4] - 0.38) < 0.002,
-    "W-01b. a blocked line keeps the whisperRose @0.38 edge")
+  local outR = T.R("bubbleOut")
+  local blockedFill = plateTint(pool[2], "fill")
+  check(blockedFill ~= nil and math.abs(blockedFill[1] - outR) < 0.002
+    and blockedFill[4] == 1,
+    "W-01b. a blocked line keeps the neutral outgoing fill (no class known)")
+  check(plateTint(pool[2], "border") == nil, "W-01b. a blocked line has no rim either")
   -- Delivered: nothing of the sort.
   check(pool[3]._notSent:IsShown() == false and pool[3]._retry:IsShown() == false
     and pool[3]._discard:IsShown() == false,
@@ -3561,6 +3617,561 @@ do
     "W-03. A1: the quarantine thread was retired")
   check(StoreA.Find(rtA.store, bobDraftKey) == nil and type(WinA.PendingTarget(bobDraftKey)) == "table",
     "W-03. A1: the held draft captured nothing and stays a draft")
+end
+
+-- ── W30: Item 1 — the transcript well's top and bottom air ──────────────────
+-- Jeremy, in client: the first messages in a thread sat against the top edge
+-- of the chat box (the well had no top air), and the trailing air was short
+-- (Ruth's #450 audit). Both edges now carry TRANSCRIPT_PAD (12, the well's
+-- inset rhythm), and the scroll range / bottom pin honour the trailing pad.
+do
+  local world = freshWorld({ clock = { now = 100000 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  local M = Win.METRICS
+  Win.Bind(rt)
+  local air = addConversation(world, "wow::WOW::airhead", { channel = "WOW", displayName = "Air" })
+  for index = 1, 24 do
+    air.messages[#air.messages + 1] = {
+      id = "a" .. index,
+      direction = index % 2 == 0 and "out" or "in",
+      kind = "user",
+      text = "line " .. index,
+      sentAt = 1000 + index,
+      playerName = "Air",
+    }
+  end
+  Win.Show()
+  Win.Select("wow::WOW::airhead")
+  local pool = W.transcriptRows
+  local function rowTop(row)
+    local _, _, _, _, y = row:GetPoint(1)
+    return -(tonumber(y) or 0)
+  end
+  local viewHeight = W.layout.threadHeight
+  local contentHeight = W.transcriptList.child:GetHeight()
+  check(W.transcriptList.max > 0,
+    "W30. precondition: the 24-line thread overflows the well (max " .. tostring(W.transcriptList.max) .. ")")
+  check(rowTop(pool[1]) == M.TRANSCRIPT_PAD,
+    "W30. the first row starts TRANSCRIPT_PAD below the content top (got "
+      .. tostring(rowTop(pool[1])) .. ")")
+  local last = pool[24]
+  local lastBottom = rowTop(last) + last:GetHeight()
+  check(contentHeight - lastBottom == M.TRANSCRIPT_PAD,
+    "W30. the content ends TRANSCRIPT_PAD below the last row (got "
+      .. tostring(contentHeight - lastBottom) .. ")")
+  check(rowTop(pool[1]) == contentHeight - lastBottom,
+    "W30. the top air and the bottom air are the same value")
+  check(W.transcriptList.max == contentHeight - viewHeight,
+    "W30. the scroll range is the padded content (max " .. tostring(W.transcriptList.max)
+      .. " vs " .. tostring(contentHeight - viewHeight) .. ")")
+  -- At the bottom pin the newest line sits pad above the viewport's foot.
+  check(W.transcriptList:GetOffset() == W.transcriptList.max,
+    "W30. the thread opens pinned to the bottom")
+  local offset = W.transcriptList:GetOffset()
+  check((lastBottom - offset) == viewHeight - M.TRANSCRIPT_PAD,
+    "W30. at the bottom pin the newest line ends TRANSCRIPT_PAD above the well's foot (got "
+      .. tostring(viewHeight - (lastBottom - offset)) .. ")")
+  -- Scrolled to the top, the first line sits pad below the viewport's top.
+  W.transcriptList:SetOffset(0)
+  check(rowTop(pool[1]) - W.transcriptList:GetOffset() == M.TRANSCRIPT_PAD,
+    "W30. scrolled to the top, the first line sits TRANSCRIPT_PAD below the well's top")
+  W.transcriptList:SetOffset(W.transcriptList.max)
+end
+
+-- ── W31: Item 2 — the rounded bubble plate (Jeremy's look ruling) ───────────
+-- Rounded corners are the look; the square bubbles go. On this client the
+-- backdrop cannot hold a corner radius and its edgeFile tiling mangles a
+-- corner ring, so the bubble frame carries a hand-sliced plate: the module
+-- mask whisper-bubble.tga (a 24x24 rounded rect, 8px corners on its thirds)
+-- sliced into nine textures on ONE layer — fill (polish #2: the 1px rim layer
+-- is gone, borderless bubbles; the fill is the class wash, pinned in W33) —
+-- with no backdrop at all.
+do
+  local world = freshWorld({ clock = { now = 2000 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  local T = world.pkg.Theme
+  local M = Win.METRICS
+  Win.Bind(rt)
+  local conv = addConversation(world, "wow::WOW::rounded", { channel = "WOW", displayName = "Rounded", classTag = "MAGE" })
+  conv.messages = {
+    { id = "r1", direction = "in", kind = "user", text = "hello there", sentAt = 1500, playerName = "Rounded" },
+    { id = "r2", direction = "out", kind = "user", text = "hi back", sentAt = 1510 },
+  }
+  Win.Show()
+  Win.Select("wow::WOW::rounded")
+  local row = W.transcriptRows[1]
+  check(row ~= nil and type(row._bubble) == "table", "precondition: row 1 carries its bubble frame")
+  local plate = row._bubblePlate
+  check(type(plate) == "table", "W31. the bubble row carries the rounded plate")
+  check(row._bubble.backdrop == nil and row._bubble.hasBackdrop ~= true,
+    "W31. the square-cornered backdrop is gone — the bubble frame carries no backdrop")
+  local path = T.WhispersMediaPath("whisper-bubble.tga")
+  local thirds = { 0, 1 / 3, 2 / 3, 1 }
+  -- Every plate check runs inside a pcall so a base build without the plate
+  -- reports each failure instead of aborting the run on a nil index.
+  local okPlate, plateErr = pcall(function()
+    check(plate.corner == M.BUBBLE_CORNER and M.BUBBLE_CORNER == 8,
+      "W31. the corner radius is the Carbon 8 (got " .. tostring(plate.corner) .. ")")
+    check(plate.border == nil and M.BUBBLE_RIM == nil,
+      "W31. the 1px rim is gone — no border layer, no BUBBLE_RIM constant")
+    local pieces = plate.fill
+    local count = 0
+    for _ in pairs(pieces) do count = count + 1 end
+    check(count == 9, "W31. the fill layer is nine slices (got " .. tostring(count) .. ")")
+    local cornerTex = pieces.tl
+    check(cornerTex:GetTexture() == path,
+      "W31. the fill slices are the whisper-bubble mask (got "
+        .. tostring(cornerTex:GetTexture()) .. ")")
+    check(cornerTex:GetWidth() == M.BUBBLE_CORNER and cornerTex:GetHeight() == M.BUBBLE_CORNER,
+      "W31. a corner slice is drawn 1:1 at the 8px radius")
+    local tc = cornerTex.texCoord
+    check(type(tc) == "table" and tc[1] == thirds[1] and tc[2] == thirds[2]
+      and tc[3] == thirds[1] and tc[4] == thirds[2],
+      "W31. the top-left slice takes the art's first third")
+    local trTc = pieces.tr.texCoord
+    check(type(trTc) == "table" and trTc[1] == thirds[3] and trTc[2] == thirds[4],
+      "W31. the top-right slice takes the art's last third")
+    local cTc = pieces.center.texCoord
+    check(type(cTc) == "table" and cTc[1] == thirds[2] and cTc[2] == thirds[3]
+      and cTc[3] == thirds[2] and cTc[4] == thirds[3],
+      "W31. the centre slice is the art's middle third")
+    -- One layer, ARTWORK sublevel 0, below the text (OVERLAY).
+    check(plate.fill.tl:GetDrawLayer() == "ARTWORK" and plate.fill.tl.sublevel == 0,
+      "W31. the fill is ARTWORK sublevel 0")
+    -- The full silhouette: no inset (the rim used to inset it by 1px).
+    local fp, _, frel, fx, fy = plate.fill.tl:GetPoint(1)
+    check(fp == "TOPLEFT" and frel == "TOPLEFT" and fx == 0 and fy == 0,
+      "W31. the fill layer is the full silhouette at inset 0 (got " .. tostring(fx) .. ", " .. tostring(fy) .. ")")
+    -- Every slice of the layer wears the one tint (not just the centre).
+    local first = pieces.tl.vertexColor
+    local fillOk = type(first) == "table"
+    for _, slice in ipairs({ "tl", "tr", "bl", "br", "top", "bottom", "left", "right", "center" }) do
+      local fv = pieces[slice].vertexColor
+      if type(fv) ~= "table" or type(first) ~= "table"
+        or math.abs(fv[1] - first[1]) > 0.002 or math.abs(fv[2] - first[2]) > 0.002
+        or math.abs(fv[3] - first[3]) > 0.002 or fv[4] ~= 1 then
+        fillOk = false
+      end
+    end
+    check(fillOk, "W31. every fill slice wears the one opaque tint")
+    -- The nine slices TILE the bubble exactly: their rects partition the
+    -- frame (area sum == bubble area, every slice inside it, no two overlap).
+    local bubbleRect = C.Rect(row._bubble)
+    local bw, bh = bubbleRect.width, bubbleRect.height
+    local slices = {}
+    local areaSum = 0
+    local inBounds = true
+    for _, slice in ipairs({ "tl", "tr", "bl", "br", "top", "bottom", "left", "right", "center" }) do
+      local r = C.Rect(plate.fill[slice])
+      slices[#slices + 1] = r
+      areaSum = areaSum + r.width * r.height
+      if r.left < bubbleRect.left - 0.001 or r.right > bubbleRect.right + 0.001
+        or r.top > bubbleRect.top + 0.001 or r.bottom < bubbleRect.bottom - 0.001 then
+        inBounds = false
+      end
+    end
+    check(bw > 0 and bh > 0 and inBounds, "W31. every slice sits inside its bubble")
+    check(math.abs(areaSum - bw * bh) < 0.01,
+      ("W31. the nine slices tile the bubble exactly (area %.1f vs %.1f)"):format(areaSum, bw * bh))
+    local overlapped = false
+    for i = 1, #slices do
+      for j = i + 1, #slices do
+        local a, b = slices[i], slices[j]
+        local ow = math.min(a.right, b.right) - math.max(a.left, b.left)
+        local oh = math.min(a.top, b.top) - math.max(a.bottom, b.bottom)
+        if ow > 0.01 and oh > 0.01 then overlapped = true end
+      end
+    end
+    check(not overlapped, "W31. no two slices overlap")
+  end)
+  check(okPlate, "W31. the plate detail checks ran (" .. tostring(plateErr) .. ")")
+  check(row._text.drawLayer == "OVERLAY",
+    "W31. the bubble text stays on OVERLAY, above the plate (got "
+      .. tostring(row._text.drawLayer) .. ")")
+  -- Geometry the ruling must not cost: shrink-wrap, the 72% cap, the 12x8
+  -- padding and the incoming/outgoing side.
+  local column = W.layout.threadWidth
+  check(row._bubble:GetWidth() == Win.BubbleWidth(row._text:GetStringWidth(), column),
+    "W31. the rounded bubble still shrink-wraps its text")
+  check(row._text:GetWidth() == row._bubble:GetWidth() - 2 * M.BUBBLE_PAD_H,
+    "W31. the 12px horizontal padding survives")
+  local _, _, _, _, padY = row._text:GetPoint(1)
+  check(padY == -M.BUBBLE_PAD_V, "W31. the 8px vertical padding survives")
+  local inPoint, _, inRel = row._bubble:GetPoint(1)
+  local outPoint, _, outRel = W.transcriptRows[2]._bubble:GetPoint(1)
+  check(inPoint == "TOPLEFT" and inRel == "TOPLEFT" and outPoint == "TOPRIGHT" and outRel == "TOPRIGHT",
+    "W31. incoming still anchors left and outgoing right")
+end
+
+-- ── W32: Item 3 — the class icon beside the name in the rail ────────────────
+-- The rail draws the client's own class icon beside the name when the
+-- conversation carries a class the client's CLASS_ICON_TCOORDS names. No class
+-- known (a Battle.net thread, a saved record from before classes were kept) or
+-- a garbage value: no icon at all — no placeholder, never a guessed class, and
+-- nothing thrown. Specs the DATA PATH (descriptor -> row -> texture); the
+-- pixels are Jeremy's screenshot.
+do
+  stubClassIconCoords()
+  local world = freshWorld({ clock = { now = 3000 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  local T = world.pkg.Theme
+  local M = Win.METRICS
+  Win.Bind(rt)
+  local mage = addConversation(world, "wow::WOW::alice", { channel = "WOW", displayName = "Alice", classTag = "MAGE" })
+  mage.lastActivityAt = 2500
+  local bn = addConversation(world, "bnet::BN::bob#1234", { channel = "BN", displayName = "Bob#1234", battleTag = "Bob#1234" })
+  bn.lastActivityAt = 2400
+  local legacy = addConversation(world, "wow::WOW::old", { channel = "WOW", displayName = "Old" })
+  legacy.lastActivityAt = 2300
+  local junk = addConversation(world, "wow::WOW::junk", { channel = "WOW", displayName = "Junk", classTag = "GARBAGE" })
+  junk.lastActivityAt = 2200
+  local numJunk = addConversation(world, "wow::WOW::numjunk", { channel = "WOW", displayName = "Numjunk", classTag = 42 })
+  numJunk.lastActivityAt = 2100
+
+  -- The descriptor carries the class the record holds (the data path's first leg).
+  local entries = {}
+  for _, entry in ipairs(Win.BuildEntries(rt, nil)) do entries[entry.key] = entry end
+  check(entries["wow::WOW::alice"] ~= nil and entries["wow::WOW::alice"].classTag == "MAGE",
+    "W32. the rail entry carries the record's classTag")
+  check(entries["bnet::BN::bob#1234"] ~= nil and entries["bnet::BN::bob#1234"].classTag == nil,
+    "W32. a Battle.net entry carries no classTag")
+
+  Win.Show()
+  Win.Select("wow::WOW::alice")
+  local function rowByKey(key)
+    for _, row in ipairs(W.railRows or {}) do
+      if type(row) == "table" and row._key == key and row:IsShown() == true then
+        return row
+      end
+    end
+    return nil
+  end
+  local aliceRow = rowByKey("wow::WOW::alice")
+  local icon = classIconOf(aliceRow)
+  check(type(icon) == "table", "W32. the rail row builds its class icon texture")
+  check(type(icon) == "table" and icon:IsShown() == true,
+    "W32. a record with a stored class shows the class icon")
+  check(type(icon) == "table" and icon:GetTexture() == T.tex.classIcon,
+    "W32. the icon is the client's class sheet (got " .. tostring(type(icon) == "table" and icon:GetTexture()) .. ")")
+  local tc = type(icon) == "table" and icon.texCoord or nil
+  check(type(tc) == "table" and tc[1] == 0.25 and tc[2] == 0.5 and tc[3] == 0 and tc[4] == 0.25,
+    "W32. the icon is cut at the class's own CLASS_ICON_TCOORDS cell")
+  check(type(icon) == "table" and icon:GetWidth() == 16 and icon:GetHeight() == 16,
+    "W32. the class icon is 16px")
+  local ip, _, irel, ix, iy = nil, nil, nil, nil, nil
+  if type(icon) == "table" then ip, _, irel, ix, iy = icon:GetPoint(1) end
+  check(ip == "TOPLEFT" and irel == "TOPLEFT" and ix == M.ROW_PAD_X + 20 and iy == -M.ROW_PAD_Y,
+    "W32. the icon sits in the class column beside the name (got " .. tostring(ix) .. ")")
+  local np, _, nrel, nx = aliceRow._name:GetPoint(1)
+  check(np == "TOPLEFT" and nrel == "TOPLEFT" and nx == M.ROW_PAD_X + 20 + 20,
+    "W32. the name clears the class icon column (got " .. tostring(nx) .. ")")
+
+  -- No class known: no icon. Garbage: no icon, nothing thrown.
+  local function hiddenRow(key, what)
+    local row = rowByKey(key)
+    check(row ~= nil, "precondition: " .. what .. " row is painted")
+    local tex = classIconOf(row)
+    check(type(tex) == "table" and tex:IsShown() == false,
+      "W32. " .. what .. " shows no class icon (no placeholder, no guessed class)")
+  end
+  hiddenRow("bnet::BN::bob#1234", "a Battle.net thread")
+  hiddenRow("wow::WOW::old", "a record with no class kept")
+  hiddenRow("wow::WOW::junk", "a record with a garbage class token")
+  hiddenRow("wow::WOW::numjunk", "a record with a non-string class value")
+
+  -- Pooled rows: the same row that wore Alice's icon must clear it for Bob.
+  Win.Select("bnet::BN::bob#1234")
+  local bobRow = rowByKey("bnet::BN::bob#1234")
+  check(bobRow ~= nil and classIconOf(bobRow) ~= nil and classIconOf(bobRow):IsShown() == false,
+    "W32. a pooled row clears the class icon when it is reused for a classless thread")
+
+  -- T.ClassIcon itself: a declared cell answers the sheet + cell; anything
+  -- else answers nil (never a guessed class, never a throw).
+  local okMage, p, l, rgt, t, b = pcall(T.ClassIcon, "MAGE")
+  check(okMage and p == T.tex.classIcon and l == 0.25 and rgt == 0.5 and t == 0 and b == 0.25,
+    "W32. T.ClassIcon('MAGE') answers the sheet and the cell")
+  local okWar, warAnswer = pcall(T.ClassIcon, "WARRIOR")
+  check(okWar and warAnswer ~= nil, "W32. T.ClassIcon resolves every class the client's table names")
+  for _, bad in ipairs({ "GARBAGE", "mage", "", 42, false }) do
+    local okCall, answer = pcall(T.ClassIcon, bad)
+    check(okCall and answer == nil, "W32. T.ClassIcon(" .. tostring(bad) .. ") answers nil, no throw")
+  end
+  local okNil, nilAnswer = pcall(T.ClassIcon, nil)
+  check(okNil and nilAnswer == nil, "W32. T.ClassIcon(nil) answers nil")
+  -- A client that does not publish CLASS_ICON_TCOORDS: no icon, no throw.
+  clearClassIconCoords()
+  local okRefresh = pcall(Win.Refresh)
+  Win.Select("wow::WOW::alice")
+  local noTableRow = rowByKey("wow::WOW::alice")
+  check(okRefresh and noTableRow ~= nil and classIconOf(noTableRow) ~= nil
+    and classIconOf(noTableRow):IsShown() == false,
+    "W32. without the client's CLASS_ICON_TCOORDS the icon hides and nothing throws")
+  -- A malformed cell (not four numbers) is not a guess either.
+  _G.CLASS_ICON_TCOORDS = { MAGE = { "nope" } }
+  local okJunk = pcall(Win.Refresh)
+  local junkCellRow = rowByKey("wow::WOW::alice")
+  check(okJunk and junkCellRow ~= nil and classIconOf(junkCellRow) ~= nil
+    and classIconOf(junkCellRow):IsShown() == false,
+    "W32. a malformed CLASS_ICON_TCOORDS cell draws no icon and throws nothing")
+  clearClassIconCoords()
+  -- Alice's name is still class-coloured with the icon present.
+  stubClassIconCoords()
+  Win.Refresh()
+  check(aliceRow ~= nil and aliceRow._name.color ~= nil,
+    "precondition: the name colour path is untouched")
+  clearClassIconCoords()
+end
+
+-- ── W33: Whispers polish #2 — borderless class-tinted bubbles, the hover grip
+--        glyph, the dimmed group timestamp, and the burst pitch (Dec 28 2026) ─
+-- Jeremy's rulings from rendered samples: borderless bubbles, fills relate to
+-- class colours, the green Seen line stays. Specs pin the data path and the
+-- exact colour each plate slice wears; the pixels are Jeremy's screenshots.
+do
+  -- The client's class-colour table (RAID_CLASS_COLORS) as the live client
+  -- publishes it — every class, r/g/b in 0..1.
+  local ALL_CLASSES = {
+    DEATHKNIGHT = { r = 0.77, g = 0.12, b = 0.23 },
+    DEMONHUNTER = { r = 0.64, g = 0.19, b = 0.79 },
+    DRUID       = { r = 1.00, g = 0.49, b = 0.04 },
+    EVOKER      = { r = 0.20, g = 0.58, b = 0.50 },
+    HUNTER      = { r = 0.67, g = 0.83, b = 0.45 },
+    MAGE        = { r = 0.25, g = 0.78, b = 0.92 },
+    MONK        = { r = 0.00, g = 1.00, b = 0.59 },
+    PALADIN     = { r = 0.96, g = 0.55, b = 0.73 },
+    PRIEST      = { r = 1.00, g = 1.00, b = 1.00 },
+    ROGUE       = { r = 1.00, g = 0.96, b = 0.41 },
+    SHAMAN      = { r = 0.00, g = 0.44, b = 0.87 },
+    WARLOCK     = { r = 0.58, g = 0.51, b = 0.79 },
+    WARRIOR     = { r = 0.78, g = 0.61, b = 0.43 },
+  }
+  _G.RAID_CLASS_COLORS = ALL_CLASSES
+  local world = freshWorld({ clock = { now = 2100 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  local T = world.pkg.Theme
+  local M = Win.METRICS
+  -- The player is a WARRIOR this session (freshWorld's runtime defaults to
+  -- MAGE), so the outgoing side is visibly a different class from the mage
+  -- contact — and the same-class case is a third conversation below.
+  rt.localPlayerClassTag = "WARRIOR"
+  Win.Bind(rt)
+
+  -- An independent recompute of the wash from the token table (never through
+  -- T.ClassWash): base + (class - base) * wash alpha.
+  local function wash(washToken, classToken)
+    local br, bg, bb, a = T.R(washToken)
+    local c = ALL_CLASSES[classToken]
+    if c == nil then return br, bg, bb end
+    return br + (c.r - br) * a, bg + (c.g - bg) * a, bb + (c.b - bb) * a
+  end
+  local function near3(tint, r, g, b, what)
+    check(tint ~= nil and math.abs(tint[1] - r) < 0.002 and math.abs(tint[2] - g) < 0.002
+      and math.abs(tint[3] - b) < 0.002 and tint[4] == 1, what)
+  end
+
+  local alice = addConversation(world, "wow::WOW::w33alice", {
+    channel = "WOW", displayName = "Alice", classTag = "MAGE",
+  })
+  alice.messages = {
+    { id = "a1", direction = "in", kind = "user", text = "in from a mage", sentAt = 100, playerName = "Alice" },
+    { id = "a2", direction = "out", kind = "user", text = "out from me", sentAt = 110 },
+    -- A line that carries its own class (the contact's class changed): the
+    -- message's classTag wins over the record's for THAT bubble.
+    { id = "a3", direction = "in", kind = "user", text = "now a priest", sentAt = 120, playerName = "Alice", classTag = "PRIEST" },
+    -- A stored senderClassTag other than the live character: the character
+    -- being played (rt.localPlayerClassTag) is the outgoing class.
+    { id = "a4", direction = "out", kind = "user", text = "own class wins", sentAt = 130, senderClassTag = "PALADIN" },
+  }
+  local same = addConversation(world, "wow::WOW::w33same", {
+    channel = "WOW", displayName = "Warr", classTag = "WARRIOR",
+  })
+  same.messages = {
+    { id = "s1", direction = "in", kind = "user", text = "warrior to warrior", sentAt = 140, playerName = "Warr" },
+    { id = "s2", direction = "out", kind = "user", text = "same class, deeper side", sentAt = 150 },
+  }
+  local bn = addConversation(world, "bnet::BN::w33bob#1234", {
+    channel = "BN", displayName = "Bob#1234", battleTag = "Bob#1234",
+  })
+  bn.messages = {
+    { id = "bn1", direction = "in", kind = "user", text = "hi from bnet", sentAt = 160, playerName = "Bob#1234" },
+    { id = "bn2", direction = "out", kind = "user", text = "hi back", sentAt = 170 },
+  }
+
+  -- ── Item 1 — borderless, class-tinted bubbles ────────────────────────────
+  Win.Show()
+  Win.Select("wow::WOW::w33alice")
+  local pool = W.transcriptRows
+  for i = 1, 4 do
+    check(pool[i]._bubblePlate ~= nil and pool[i]._bubblePlate.border == nil,
+      "W33. row " .. i .. " bubble has no rim layer (borderless)")
+    check(pool[i]._bubble.backdrop == nil and pool[i]._bubble.hasBackdrop ~= true,
+      "W33. row " .. i .. " bubble carries no backdrop border either")
+  end
+  local mr, mg, mb = wash("bubbleWashIn", "MAGE")
+  near3(plateTint(pool[1], "fill"), mr, mg, mb,
+    "W33. an incoming bubble is the sender's class washed over bubbleIn (MAGE @0.20)")
+  local baseInR = T.R("bubbleIn")
+  check(not (math.abs(plateTint(pool[1], "fill")[1] - baseInR) < 0.002),
+    "W33. the incoming wash is a tint, not the neutral base (MAGE moves it)")
+  local wr, wg, wb = wash("bubbleWashOut", "WARRIOR")
+  near3(plateTint(pool[2], "fill"), wr, wg, wb,
+    "W33. an outgoing bubble is the player's OWN class washed over bubbleOut (WARRIOR @0.32)")
+  local pr, pg, pb = wash("bubbleWashIn", "PRIEST")
+  near3(plateTint(pool[3], "fill"), pr, pg, pb,
+    "W33. an incoming line's own classTag wins over the record's class (PRIEST)")
+  near3(plateTint(pool[4], "fill"), wr, wg, wb,
+    "W33. the live character's class wins over a stored senderClassTag (WARRIOR, not PALADIN)")
+  -- No class wash is opaque: alpha 1 on every slice, and the outgoing wash is
+  -- the deeper of the two alphas.
+  local _, _, _, inA = T.R("bubbleWashIn")
+  local _, _, _, outA = T.R("bubbleWashOut")
+  check(inA ~= nil and outA ~= nil and inA > 0 and outA > inA and outA < 1,
+    ("W33. the outgoing wash is deeper than incoming (in %.2f < out %.2f)"):format(
+      tonumber(inA) or -1, tonumber(outA) or -1))
+  check(plateTint(pool[1], "fill")[4] == 1, "W33. the plate is painted opaque (the wash is composed in the colour)")
+
+  -- Same class on both sides (paladin talking to paladin): depth + side carry
+  -- it — incoming is the paler wash, outgoing the deeper, and the sides differ.
+  Win.Select("wow::WOW::w33same")
+  local sr, sg, sb = wash("bubbleWashIn", "WARRIOR")
+  near3(plateTint(pool[1], "fill"), sr, sg, sb,
+    "W33. same-class thread: the incoming bubble is the paler WARRIOR wash")
+  near3(plateTint(pool[2], "fill"), wr, wg, wb,
+    "W33. same-class thread: the outgoing bubble is the deeper WARRIOR wash")
+  local inSidePoint, _, inSideRel = pool[1]._bubble:GetPoint(1)
+  local outSidePoint, _, outSideRel = pool[2]._bubble:GetPoint(1)
+  check(inSidePoint == "TOPLEFT" and inSideRel == "TOPLEFT"
+    and outSidePoint == "TOPRIGHT" and outSideRel == "TOPRIGHT",
+    "W33. same-class thread: the sides still separate the speakers (left / right)")
+  check(not (math.abs(plateTint(pool[1], "fill")[1] - plateTint(pool[2], "fill")[1]) < 0.002),
+    "W33. same-class thread: depth still distinguishes the two fills")
+
+  -- Unknown class (Battle.net thread / legacy record): the neutral base fill.
+  -- The outgoing side is the PLAYER's own class whoever the thread is with.
+  Win.Select("bnet::BN::w33bob#1234")
+  local bnInR, bnInG, bnInB = T.R("bubbleIn")
+  near3(plateTint(pool[1], "fill"), bnInR, bnInG, bnInB,
+    "W33. a classless incoming bubble falls back to the neutral bubbleIn fill")
+  near3(plateTint(pool[2], "fill"), wr, wg, wb,
+    "W33. an outgoing bubble on a classless thread still wears the player's own class")
+
+  -- The outgoing class fallback when the runtime carries no character class:
+  -- the stored senderClassTag (Ingest.BuildMessage) is the next source, and
+  -- with neither, no class at all.
+  local savedOwn = rt.localPlayerClassTag
+  rt.localPlayerClassTag = nil
+  local desc = Win.TranscriptRows(alice, {})
+  local bnOutR, bnOutG, bnOutB = T.R("bubbleOut")
+  check(desc[1].bubbleClassTag == "MAGE" and desc[3].bubbleClassTag == "PRIEST",
+    "W33. incoming descriptors carry the sender's class (message over record)")
+  check(desc[2].bubbleClassTag == nil and desc[4].bubbleClassTag == "PALADIN",
+    "W33. with no live character class an outgoing line falls back to its stored senderClassTag")
+  local cr, cg, cb = T.ClassWash("bubbleWashOut", desc[2].bubbleClassTag)
+  check(math.abs(cr - bnOutR) < 0.002 and math.abs(cg - bnOutG) < 0.002 and math.abs(cb - bnOutB) < 0.002,
+    "W33. T.ClassWash with no class returns the neutral base untouched")
+  local pr2, pg2, pb2 = T.ClassWash("bubbleWashOut", "PALADIN")
+  check(math.abs(pr2 - wr) > 0.002 or math.abs(pg2 - wg) > 0.002 or math.abs(pb2 - wb) > 0.002,
+    "W33. T.ClassWash with a class composes the wash (PALADIN differs from WARRIOR)")
+  rt.localPlayerClassTag = savedOwn
+
+  -- The class-level text pin: textPrimary clears 4.5:1 on EVERY class at BOTH
+  -- alphas — the alpha came down, never the text colour.
+  local function channel(v)
+    if v <= 0.03928 then return v / 12.92 end
+    return ((v + 0.055) / 1.055) ^ 2.4
+  end
+  local function lum(c)
+    return 0.2126 * channel(c[1]) + 0.7152 * channel(c[2]) + 0.0722 * channel(c[3])
+  end
+  local function contrast(a, b)
+    local la, lb = lum(a), lum(b)
+    if la < lb then la, lb = lb, la end
+    return (la + 0.05) / (lb + 0.05)
+  end
+  local textR, textG, textB = T.R("textPrimary")
+  local textCol = { textR, textG, textB }
+  local judged, worstIn, worstOut = 0, 99, 99
+  for name in pairs(ALL_CLASSES) do
+    local ir, ig, ib = wash("bubbleWashIn", name)
+    local or_, og, ob = wash("bubbleWashOut", name)
+    local ratioIn = contrast(textCol, { ir, ig, ib })
+    local ratioOut = contrast(textCol, { or_, og, ob })
+    judged = judged + 1
+    check(ratioIn >= 4.5,
+      ("W33. textPrimary clears 4.5:1 on the %s incoming wash (%.2f:1)"):format(name, ratioIn))
+    check(ratioOut >= 4.5,
+      ("W33. textPrimary clears 4.5:1 on the %s outgoing wash (%.2f:1)"):format(name, ratioOut))
+    if ratioIn < worstIn then worstIn = ratioIn end
+    if ratioOut < worstOut then worstOut = ratioOut end
+  end
+  check(judged == 13, "W33. the contrast sweep judged every class (got " .. tostring(judged) .. ")")
+  check(worstIn >= 4.5 and worstOut >= 4.5,
+    ("W33. the worst class wash clears 4.5:1 (in %.2f:1, out %.2f:1)"):format(worstIn, worstOut))
+  check(pool[1]._text.color ~= nil and math.abs(pool[1]._text.color[1] - textR) < 0.002
+    and math.abs(pool[1]._text.color[2] - textG) < 0.002
+    and math.abs(pool[1]._text.color[3] - textB) < 0.002,
+    "W33. the bubble text stays textPrimary — the alpha gave way, not the text")
+
+  -- ── Item 2 — the resize grip: a hover-only corner glyph, no square outline ─
+  local grip = W.grip
+  check(grip ~= nil and grip:GetWidth() == M.GRIP_SIZE and grip:GetHeight() == M.GRIP_SIZE
+    and M.GRIP_SIZE == 18, "W33. the grip keeps its 18px hit box")
+  check(M.SEND_RIGHT_INSET == M.GRIP_SIZE + 4,
+    "W33. SEND_RIGHT_INSET keeps Send clear of the grip (GRIP_SIZE + 4)")
+  check(grip.backdrop ~= nil and grip.backdrop.edgeFile == nil,
+    "W33. the grip has NO square outline (no edgeFile)")
+  check(grip.backdropBorderColor == nil, "W33. the grip paints no border colour")
+  check(grip.backdropColor ~= nil and grip.backdropColor[4] == 0,
+    "W33. the grip's hit box is invisible at rest (panel @0)")
+  local glyph = W.gripGlyph
+  check(type(glyph) == "table", "W33. the grip carries its corner glyph")
+  check(glyph:GetTexture() == T.WhispersMediaPath("whisper-grip.tga"),
+    "W33. the grip glyph is the whisper-grip mask (got " .. tostring(glyph:GetTexture()) .. ")")
+  check(glyph:GetDrawLayer() == "ARTWORK", "W33. the glyph draws on ARTWORK")
+  local tmR, tmG, tmB = T.R("textMeta")
+  check(glyph.vertexColor ~= nil and math.abs(glyph.vertexColor[1] - tmR) < 0.002
+    and math.abs(glyph.vertexColor[2] - tmG) < 0.002
+    and math.abs(glyph.vertexColor[3] - tmB) < 0.002,
+    "W33. the grip glyph is tinted textMeta (a token, not a literal)")
+  check(glyph:IsShown() == false, "W33. the grip glyph is hidden at rest (hover-only)")
+  grip:GetScript("OnEnter")(grip)
+  check(glyph:IsShown() == true, "W33. hovering the grip reveals the glyph")
+  grip:GetScript("OnLeave")(grip)
+  check(glyph:IsShown() == false, "W33. leaving the grip hides the glyph again")
+  check(type(grip:GetScript("OnMouseDown")) == "function" and type(grip:GetScript("OnMouseUp")) == "function",
+    "W33. the grip's drag scripts are intact")
+
+  -- ── Item 3 — the group timestamp dims to 45%; names stay full ────────────
+  local timeR, timeG, timeB, timeA = T.R("textTime")
+  local metaR, metaG, metaB = T.R("textMeta")
+  check(math.abs(timeR - metaR) < 0.002 and math.abs(timeG - metaG) < 0.002
+    and math.abs(timeB - metaB) < 0.002 and math.abs(timeA - 0.45) < 0.002,
+    "W33. textTime is the timestamp token at 45% (textMeta @0.45)")
+  local tcol = pool[1]._time.color
+  check(pool[1]._time:IsShown() == true and tcol ~= nil
+    and math.abs(tcol[1] - metaR) < 0.002 and math.abs(tcol[4] - 0.45) < 0.002,
+    "W33. a painted group time wears textMeta at 45%")
+  local scol = pool[1]._sender.color
+  check(scol ~= nil and scol[4] == 1,
+    "W33. the sender name keeps full strength beside the dimmed time")
+  -- Seen is untouched: statusGreen, alpha 1 (W18 pins its position and text).
+  local gR = T.R("statusGreen")
+  Win.Select("wow::WOW::w33alice")
+  alice.lastIncomingAt = 135
+  Win.Refresh()
+  local seenRow = nil
+  for i = 1, 4 do
+    if pool[i]._seen:IsShown() and pool[i]._seen:GetText() ~= "" then seenRow = pool[i] end
+  end
+  check(seenRow ~= nil and seenRow._seen.color ~= nil
+    and math.abs(seenRow._seen.color[1] - gR) < 0.002 and math.abs(seenRow._seen.color[4] - 1) < 0.002,
+    "W33. the green Seen line is untouched (statusGreen @1)")
+
+  -- ── Item 4 — burst pitch: intra-group 4, inter-group 12 ───────────────────
+  check(M.BUBBLE_GAP == 12 and M.BUBBLE_GAP_IN_GROUP == 4,
+    ("W33. burst pitch is 4 in-group / 12 between groups (got %s / %s)")
+      :format(tostring(M.BUBBLE_GAP_IN_GROUP), tostring(M.BUBBLE_GAP)))
+  _G.RAID_CLASS_COLORS = nil
 end
 
 if failed == 0 then

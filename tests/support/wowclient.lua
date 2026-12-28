@@ -576,10 +576,14 @@ local function newFrame(kind, name, parent, template)
     if hazard then C.reparentHazards[#C.reparentHazards + 1] = hazard end
   end
 
-  function f:CreateFontString(_, _, fontTemplate)
+  function f:CreateFontString(_, layer, fontTemplate)
     local fs = newFrame("FontString", nil, f)
     fs.text = ""
     fs.mouse = false
+    -- The draw layer is recorded (the client's CreateFontString takes one, and
+    -- T.Label always passes "OVERLAY"): a plate drawn on ARTWORK can then be
+    -- told apart from the text above it (Item 2).
+    fs.drawLayer = layer or "ARTWORK"
     if type(fontTemplate) == "string" then
       fs.fontPath, fs.size, fs.fontFlags = fontTemplate, C.defaultFontSize, ""
     end

@@ -200,6 +200,21 @@ T.pack = {
   -- panelDeep defect is what a bare craft name at a call site costs).
   bubbleIn        = { craft = "bubbleIn" },
   bubbleOut       = { craft = "bubbleOut" },
+  -- Whispers polish #2 (Dec 28 2026): borderless, class-tinted bubbles. Each
+  -- wash token states its dark base fill AND the class wash strength: incoming
+  -- = the sender's class washed over bubbleIn at 0.20, outgoing = the player's
+  -- own class washed over bubbleOut at 0.32 (deeper — his side is the richer
+  -- colour of the two). Both alphas hold textPrimary above 4.5:1 over the
+  -- brightest RAID_CLASS_COLORS entry (W33 computes every class).
+  bubbleWashIn    = { craft = "bubbleIn", alpha = 0.20 },
+  bubbleWashOut   = { craft = "bubbleOut", alpha = 0.32 },
+  -- The failed-line wash: dangerMuted at 0.28 over the outgoing base. The
+  -- failed bubble is TINTED, not outlined — the rim is gone; the words ("Not
+  -- sent — <reason>") and the Retry / Discard buttons carry the state.
+  bubbleWashFailed = { craft = "dangerMuted", alpha = 0.28 },
+  -- Group timestamp: the clock beside the sender name is the timestamp token
+  -- at 45% — the time dims, the names keep full strength.
+  textTime        = { craft = "textMeta", alpha = 0.45 },
   rowHover        = { craft = "rowHover" },
   rowSelected     = { craft = "rowSelected" },
   toastCard       = { craft = "toastCard", alpha = 0.96 },
@@ -607,6 +622,10 @@ T.tex = {
   -- The icon bevel crop T.IconFrame applies, as data, so a bare icon
   -- texture (Gear Radar's list rows) crops from the same statement.
   iconCrop = { 0.08, 0.92, 0.08, 0.92 },
+  -- The client's class-icon sheet (Item 3, Dec 28 2026): every class icon is
+  -- one cell of this sheet, cut by the client's own CLASS_ICON_TCOORDS — read
+  -- only through T.ClassIcon, never named at a call site.
+  classIcon = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES",
 }
 
 -- ── Blizzard art (Phase 2 groundwork, Jeremy's go Dec 5, 2026) ────────────
@@ -935,6 +954,64 @@ function T.ClassColor(classToken)
   return nil
 end
 
+--- The class-coloured bubble wash (Whispers polish #2, Dec 28 2026): a
+--- borderless bubble's fill is the speaker's class colour washed over the dark
+--- base fill at the wash token's own alpha. `washToken` states BOTH the base
+--- fill and the wash strength (bubbleWashIn: bubbleIn @0.20, bubbleWashOut:
+--- bubbleOut @0.32); `classToken` comes from the conversation record / the
+--- character's runtime and is read through T.ClassColor. No class known — a
+--- Battle.net thread, a legacy record, a token the client's table does not
+--- name — returns the base fill untouched (the neutral fallback), never a
+--- guessed class. Returns r, g, b, 1: one opaque colour for the plate.
+function T.ClassWash(washToken, classToken)
+  local br, bg, bb, wa = T.R(washToken)
+  local cr, cg, cb = T.ClassColor(classToken)
+  if cr == nil then
+    return br, bg, bb, 1
+  end
+  return br + (cr - br) * wa, bg + (cg - bg) * wa, bb + (cb - bb) * wa, 1
+end
+
+--- A flat wash: `overToken` at `alpha` over `baseToken` — the failed-send
+--- bubble fill (dangerMuted over the dark base; no stroke). Returns r, g, b, 1.
+function T.Wash(baseToken, overToken, alpha)
+  local br, bg, bb = T.R(baseToken)
+  local wr, wg, wb = T.R(overToken)
+  local a = tonumber(alpha) or 1
+  return br + (wr - br) * a, bg + (wg - bg) * a, bb + (wb - bb) * a, 1
+end
+
+--- The client's class-icon sheet and the cell for a class token (Item 3,
+--- Dec 28 2026): the rail draws the standard class icon beside a contact's
+--- name. The sheet is T.tex.classIcon; the cell is the client's own
+--- CLASS_ICON_TCOORDS[classTag] (english class token -> { left, right, top,
+--- bottom }), read through rawget so a headless harness stays unaffected and
+--- this module never reaches for the global itself.
+---
+--- Answers `path, left, right, top, bottom`, or nil for anything the client's
+--- table does not name: a Battle.net thread, a saved record from before
+--- classes were kept, a hand-edited or garbage value, a non-string, a value
+--- that is not a four-number cell. A nil answer means NO icon — never a
+--- placeholder, never a guessed class.
+function T.ClassIcon(classTag)
+  if type(classTag) ~= "string" or classTag == "" then
+    return nil
+  end
+  local coords = rawget(_G, "CLASS_ICON_TCOORDS")
+  if type(coords) ~= "table" then
+    return nil
+  end
+  local cell = coords[classTag]
+  if type(cell) ~= "table" then
+    return nil
+  end
+  local left, right, top, bottom = tonumber(cell[1]), tonumber(cell[2]), tonumber(cell[3]), tonumber(cell[4])
+  if left == nil or right == nil or top == nil or bottom == nil then
+    return nil
+  end
+  return T.tex.classIcon, left, right, top, bottom
+end
+
 --- A FontString. `fontToken` is a T.font key (or a raw client font-object name,
 --- for the vendored body's own callers).
 function T.Label(parent, fontToken, text)
@@ -1179,10 +1256,19 @@ end
 ---                              Modules/Whispers/LICENSE_WHISPERS)
 ---   whisper-disc               the white circular alpha mask the medallion's
 ---                              ring and its face are both drawn from
+---   whisper-bubble             the white rounded-rectangle mask the transcript
+---                              bubbles are sliced from (Item 2: 24x24, 8px
+---                              corner radius — the corners at the art's
+---                              thirds)
+---   whisper-grip               the resize grip's corner glyph (polish #2: 18x18,
+---                              three diagonal ticks in the bottom-right corner;
+---                              hover-only, tinted from a theme token)
 T.whispersMedia = {
   glyphBack = "whisper-glyph-back.tga",
   glyphFront = "whisper-glyph-front.tga",
   disc = "whisper-disc.tga",
+  bubble = "whisper-bubble.tga",
+  grip = "whisper-grip.tga",
 }
 
 --- Resolve a Whispers module media texture path.
