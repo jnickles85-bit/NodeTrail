@@ -224,7 +224,7 @@ end
 local ENGINE_FILES = {
   "Identity.lua", "TextLimits.lua", "MessageSplit.lua", "Retention.lua",
   "Store.lua", "Transport.lua", "Pending.lua", "Ingest.lua", "Send.lua",
-  "Filters.lua", "Core.lua",
+  "Filters.lua", "Core.lua", "Actions.lua",
 }
 
 local function freshWorld(opts)
@@ -356,21 +356,24 @@ do
   check(M.WINDOW_DEFAULT_HEIGHT == 560 and M.WINDOW_MIN_HEIGHT == 320
     and M.WINDOW_MAX_HEIGHT_FRACTION == 0.60, "height 560 default / 320 floor / 60% cap")
   check(M.LAYOUT_VERSION == 2, "the saved-state marker is 2")
-  check(M.HEADER_TOGGLE_WIDTH == 24 and M.HEADER_MENU_WIDTH == 24
+  check(M.HEADER_TOGGLE_WIDTH == 24
     and M.HEADER_CLOSE_CLEARANCE == 12 and M.HEADER_ICON_SIZE == 16
     and M.HEADER_TITLE_GAP == 8 and M.HEADER_STATUS_SLOT == 32
     and M.HEADER_RAIL_CAPTION == "Contacts", "header constants (§2.4.1)")
   check(M.SEARCH_PENCIL_SIZE == 24 and M.SEARCH_PENCIL_GAP == 8, "the pencil is 24 with an 8px gap")
-  check(M.ROW_ACTION_PIN_WIDTH == 40 and M.ROW_ACTION_READ_WIDTH == 40
-    and M.ROW_ACTION_DEL_WIDTH == 32 and M.ROW_ACTION_HEIGHT == 24
-    and M.ROW_ACTION_GAP == 4 and M.ROW_ACTION_DANGER_GAP == 8
-    and M.ROW_ACTION_STRIP == 124 and M.ROW_ACTION_MASK == 144,
-    "the row action strip: 40+4+40+8+32 = 124 in a 144 x 24 plate")
+  -- Parity Card 1 (Dec 28 2026): the header menu button and the rail-row hover
+  -- strip are GONE; the context menu keeps the 160 width.
+  check(M.HEADER_MENU_WIDTH == nil and M.ROW_ACTION_PIN_WIDTH == nil
+    and M.ROW_ACTION_READ_WIDTH == nil and M.ROW_ACTION_DEL_WIDTH == nil
+    and M.ROW_ACTION_HEIGHT == nil and M.ROW_ACTION_GAP == nil
+    and M.ROW_ACTION_DANGER_GAP == nil and M.ROW_ACTION_STRIP == nil
+    and M.ROW_ACTION_MASK == nil and M.GLYPH_MENU == nil,
+    "Parity Card 1: the menu button + row-strip constants retire")
   check(M.MENU_WIDTH == 160 and M.MENU_ROW_HEIGHT == 24 and M.MENU_RULE_ALPHA == 0.35,
-    "the thread menu: 160 wide, 24px rows, a 0.35 rule")
+    "the contact context menu: 160 wide, 24px rows, a 0.35 rule")
   check(M.TARGET_HEIGHT == 32, "the new-target strip is 32 tall (was 30)")
   check(M.GLYPH_RAIL_CLOSED == ">" and M.GLYPH_RAIL_OPEN == "<"
-    and M.GLYPH_MENU == "..." and M.GLYPH_CLOSE == "x", "the header glyphs are the ASCII constants")
+    and M.GLYPH_CLOSE == "x", "the header glyphs are the ASCII constants")
   check(M.CONTACT_SEARCH_HEIGHT == 32 and M.CONTACT_SEARCH_MARGIN == 8,
     "Card B: search box 32 + 2×8 margins")
   check(M.SEARCH_TOTAL_HEIGHT == 48, "Card B: search strip total is 48")
@@ -869,24 +872,55 @@ do
   Win.Select("wow::WOW::alice")
 
   check(Win.TogglePin() == true and alice.pinned == true, "Pin pins the active thread")
-  -- Layout B: the header Pin/Read/Del buttons are gone — the thread menu's
-  -- rows and the rail row's hover strip carry them.
-  check(W.pinBtn == nil and W.readBtn == nil and W.deleteBtn == nil and W.newBtn == nil,
-    "Layout B: the five header buttons retire (no pinBtn / readBtn / deleteBtn / newBtn)")
-  local menu = W.threadMenu
+  -- Layout B + Parity Card 1: the header Pin/Read/Del buttons are gone, and so
+  -- are the header menu button and the rail-row hover strip — one right-click
+  -- context menu carries the game + conversation actions.
+  check(W.pinBtn == nil and W.readBtn == nil and W.deleteBtn == nil and W.newBtn == nil
+    and W.menuBtn == nil and W.threadMenu == nil and Win.PaintRailActions == nil,
+    "Parity Card 1: the header buttons, the header menu and the row strip retire")
+  local menu = W.contextMenu
   check(type(menu) == "table" and type(menu.menu) == "table",
-    "the \"...\" thread menu is a T.Dropdown on the header face")
-  -- Open the menu through the face's own click: the rows reflect the thread.
-  W.menuBtn:GetScript("OnClick")(W.menuBtn)
+    "the contact context menu is a pooled T.Dropdown")
+  -- Open it through the real rail right-click path: the rows reflect the thread.
+  local row = nil
+  for _, r in ipairs(W.railRows or {}) do
+    if type(r) == "table" and r._key == "wow::WOW::alice" then row = r end
+  end
+  check(type(row) == "table" and type(row:GetScript("OnMouseDown")) == "function",
+    "a rail row carries its right-click handler")
+  if type(row) == "table" and type(row:GetScript("OnMouseDown")) == "function" then
+  row:GetScript("OnMouseDown")(row, "LeftButton")
+  check(menu:IsOpen() == false, "a LEFT press on a rail row opens nothing")
+  row:GetScript("OnMouseDown")(row, "RightButton")
+  check(menu:IsOpen() == true and menu.menu:IsShown() == true,
+    "right-clicking a rail contact opens the context menu")
   local rows = menu.rows or {}
-  check(type(rows[1]) == "table" and rows[1]:GetText() == "Unpin",
-    "the menu's first row reads Unpin while pinned")
-  check(type(rows[2]) == "table" and rows[2]:GetText() == "Mark read", "the menu's second row is Mark read")
-  check(type(rows[3]) == "table" and rows[3]:GetText() == "Delete...", "the menu's third row is Delete...")
-  check(rows[3] and rows[3]._entry ~= nil and rows[3]._entry.danger == true, "the Delete row is the danger row")
-  check(W.menuBtn._active == true, "the \"...\" face takes its active face while the menu is open")
-  W.menuBtn:GetScript("OnClick")(W.menuBtn)
-  check(W.menuBtn._active == false, "clicking the face again closes the menu")
+  check(type(rows[1]) == "table" and rows[1]:GetText() == "Invite to Party",
+    "the menu's first row is Invite to Party (game actions section first)")
+  local labels = {}
+  for i, r in ipairs(rows) do labels[i] = r:GetText() end
+  check(table.concat(labels, "|")
+    == "Invite to Party|Invite to Guild|Target|Add Friend|Ignore|Mark as unread|Unpin|Delete",
+    "the full menu order by state — got " .. table.concat(labels, "|"))
+  check(rows[6]:GetText() == "Mark as unread",
+    "the open (selected) thread is read, so the row offers Mark as unread")
+  alice.unreadCount = 4
+  menu:Close()
+  row:GetScript("OnMouseDown")(row, "RightButton")
+  rows = menu.rows
+  check(rows[6]:GetText() == "Mark read", "an unread thread offers Mark read")
+  check(rows[7]:GetText() == "Unpin", "a pinned thread offers Unpin")
+  check(rows[6]._entry.section == true, "the conversation section opens with a rule")
+  check(rows[8] and rows[8]._entry ~= nil and rows[8]._entry.danger == true,
+    "the Delete row is the danger row (a rule above it)")
+  -- Every game row is DISABLED in the mock: no client predicates answer.
+  for i = 1, 5 do
+    check(rows[i]:IsEnabled() == false,
+      "fail closed: row " .. i .. " (" .. tostring(labels[i]) .. ") is disabled with no client answer")
+  end
+  menu:Close()
+  check(menu:IsOpen() == false, "closing the context menu ends its open state")
+  end
   check(Win.TogglePin() == false and alice.pinned == false, "a second press unpins")
 
   alice.unreadCount = 4
@@ -2662,16 +2696,13 @@ do
   local hr = T.R("tabHover")
   check(near(bobRow.backdropColor[1], hr) and near(bobRow.backdropColor[4], 0.55),
     "W20. a hovered row wears the pack's tabHover leather plate @0.55 (A1)")
-  -- Hovering shows the action strip above the preview and hides the pill.
-  check(bobRow._strip ~= nil and bobRow._strip:IsShown() == true,
-    "W20. hovering a row shows its action strip")
-  check(bobRow._strip:GetWidth() == M.ROW_ACTION_MASK and bobRow._strip:GetHeight() == 24,
-    "W20. the strip plate is 144 x 24 at the row's bottom-right")
-  check(bobRow._stripPin:IsShown() == true and bobRow._stripRead:IsShown() == true
-    and bobRow._stripDel:IsShown() == true, "W20. the strip carries Pin, Read and Del")
+  -- Parity Card 1: hovering a row paints the wash and shows NO action strip —
+  -- the row carries no strip children at all, and the pill stays put.
+  check(bobRow._strip == nil and bobRow._stripPin == nil and bobRow._stripRead == nil
+    and bobRow._stripDel == nil,
+    "W20. the hover action strip is gone (Parity Card 1: the right-click menu replaced it)")
+  check(bobRow._badge:IsShown() == false, "W20. the read row keeps no pill on hover")
   bobRow:GetScript("OnLeave")(bobRow)
-  check(bobRow._strip:IsShown() == false and bobRow._stripPin:IsShown() == false,
-    "W20. leaving hides the strip")
   check(near(bobRow.backdropColor[4], 0), "W20. leaving a row returns it to rest")
   -- Unread: rose @0.08 wash, rose bar, 16px rose pill with an 11px count.
   local wr = T.R("whisperRose")
@@ -3440,7 +3471,7 @@ do
       end
     end
   end
-  check(judged >= 20, "W-02. the face scan judged every state (got " .. tostring(judged) .. ")")
+  check(judged >= 18, "W-02. the face scan judged every state (got " .. tostring(judged) .. ")")
   local source = readFile(root .. "/MightiePack/Modules/Whispers/Window.lua") or ""
   local labels = 0
   for tok in source:gmatch('label%s*=%s*"([%w_]+)"') do
@@ -3450,47 +3481,50 @@ do
   end
   check(labels >= 8, "W-02. the source scan saw the face labels (got " .. tostring(labels) .. ")")
 
-  -- The live frames wear those tokens: a pinned thread's row-strip Pin keeps a
-  -- legible word over the gold wash, and its hovered Del keeps one over the
-  -- danger wash (Layout B: the header buttons are gone — the strip and the
-  -- thread menu carry Pin / Read / Del).
+  -- The live frames wear those tokens: the context menu's Delete row is the
+  -- danger face (textPrimary word over the dangerMuted wash on hover), and the
+  -- menu's disabled rows paint the kit's textMuted @ T.alpha.disabled face
+  -- (Parity Card 1: the row strip that used to carry Pin / Read / Del is gone).
   local alice = addConversation(world, "wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
   alice.lastActivityAt = 1100
   Win.Select("wow::WOW::alice")
   Win.TogglePin()
   local pri = token("textPrimary")
-  local gold = token("goldDim")
-  local aRow = rowFor("wow::WOW::alice")
-  aRow:GetScript("OnEnter")(aRow)
-  local pinBtn, delBtn = aRow._stripPin, aRow._stripDel
-  check(aRow._strip:IsShown() == true and type(pinBtn) == "table",
-    "W-02. the hovered row shows its Pin / Read / Del strip")
-  check(pinBtn._active == true and pinBtn:GetText() == "Unpin" and same(pinBtn._label.color, pri),
-    "W-02. a pinned Pin's word is textPrimary")
-  pinBtn:GetScript("OnEnter")(pinBtn)
-  check(math.abs(pinBtn.backdropColor[1] - gold[1]) < 0.002
-    and math.abs(pinBtn.backdropColor[4] - 0.24) < 0.002
-    and same(pinBtn._label.color, pri),
-    "W-02. pinned + hover keeps textPrimary over the goldDim @0.24 wash")
-  pinBtn:GetScript("OnLeave")(pinBtn)
-  aRow:GetScript("OnEnter")(aRow)
-  delBtn:GetScript("OnEnter")(delBtn)
   local dm = token("dangerMuted")
+  local aRow = rowFor("wow::WOW::alice")
+  check(type(aRow) == "table" and aRow._strip == nil,
+    "W-02. the rail row no longer carries a Pin / Read / Del strip")
+  local menuSeam = type(Win.OpenContextMenu) == "function" and type(W.contextMenu) == "table"
+  check(menuSeam, "W-02. the contact context menu seam exists (Parity Card 1)")
+  if menuSeam then
+  check(Win.OpenContextMenu("wow::WOW::alice", "rail", 300, 500) == true,
+    "W-02. the context menu opens for the pinned thread")
+  local mrows = W.contextMenu.rows
+  local delBtn = mrows[#mrows]
+  check(type(delBtn) == "table" and delBtn._entry ~= nil and delBtn._entry.danger == true,
+    "W-02. the menu's last row is the danger Delete row")
   check(same(delBtn._label.color, pri),
-    "W-02. a hovered Del's word is textPrimary (the danger stays on the wash)")
+    "W-02. the Delete row's word is textPrimary at rest")
+  delBtn:GetScript("OnEnter")(delBtn)
+  check(same(delBtn._label.color, pri),
+    "W-02. a hovered Delete row's word is textPrimary (the danger stays on the wash)")
   check(math.abs(delBtn.backdropColor[1] - dm[1]) < 0.002
     and math.abs(delBtn.backdropColor[4] - 0.14) < 0.002,
-    "W-02. the danger stays on the hover wash")
+    "W-02. the danger stays on the hover wash (dangerWash = dangerMuted @0.14)")
   delBtn:GetScript("OnLeave")(delBtn)
-  aRow:GetScript("OnLeave")(aRow)
-  -- The row strip's labels rest on the opaque plate (the state colour over the
-  -- pane): textSecondary on the hover plate and on the selected plate.
-  check(contrast(token("textSecondary"), blend(token("tabHover"), paneBase, 0.55)) >= 4.5,
-    "W-02. a strip label (textSecondary) clears 4.5:1 on the hover plate")
-  check(contrast(token("textSecondary"), blend(token("goldDim"), paneBase, 0.15)) >= 4.5,
-    "W-02. a strip label (textSecondary) clears 4.5:1 on the selected plate")
-  check(contrast(pri, blend(token("dangerMuted"), blend(token("tabHover"), paneBase, 0.55), 0.14)) >= 4.5,
-    "W-02. the strip's Del hover clears 4.5:1 over the danger wash on the plate")
+  check(mrows[7]:GetText() == "Unpin" and mrows[7]._label.color ~= nil
+    and math.abs(mrows[7]._label.color[1] - token("text")[1]) < 0.002,
+    "W-02. the pinned row offers Unpin in the plain text tier (gold stays on washes)")
+  -- A disabled row (the mock has no client predicates) paints the kit's
+  -- textMuted @ T.alpha.disabled face — never a dead click that still reads lit.
+  local tm = token("textMuted")
+  check(mrows[1]:IsEnabled() == false, "W-02. an unavailable game row is a disabled Button")
+  check(mrows[1]._label.color ~= nil
+    and math.abs(mrows[1]._label.color[1] - tm[1]) < 0.002
+    and math.abs(mrows[1]._label.color[4] - T.alpha.disabled) < 0.002,
+    "W-02. a disabled row paints textMuted @ T.alpha.disabled")
+  W.contextMenu:Close()
+  end
   -- The menu's danger row: textPrimary on the dangerMuted @0.14 wash over cardBg.
   check(contrast(pri, blend(dm, token("cardBg"), 0.14)) >= 4.5,
     "W-02. the menu's Delete row clears 4.5:1 over its danger wash")
@@ -3552,19 +3586,25 @@ do
   _G.StaticPopup_Show = function(which, a1, a2, data)
     calls[#calls + 1] = { which = which, a1 = a1, data = data }
   end
-  -- Layout B: the header Del button is gone — the "..." menu's danger row and
-  -- the rail row's hover strip carry Del. Both go through the same confirm.
-  W.menuBtn:GetScript("OnClick")(W.menuBtn)
-  local menuRows = W.threadMenu.rows
+  -- Parity Card 1: the header Del button is gone — the context menu's danger
+  -- row carries Del (one confirm, naming the contact).
+  local delSeam = type(Win.OpenContextMenu) == "function" and type(W.contextMenu) == "table"
+  check(delSeam, "W-05. the contact context menu seam exists (Parity Card 1)")
+  if delSeam then
+  Win.OpenContextMenu("wow::WOW::alice", "rail", 300, 500)
+  local menuRows = W.contextMenu.rows
   local delRow = menuRows[#menuRows]
   check(type(delRow) == "table" and delRow._entry ~= nil and delRow._entry.value == "delete",
-    "W-05. the thread menu's last row is Delete...")
+    "W-05. the context menu's last row is Delete")
   delRow:GetScript("OnClick")(delRow)
+  end
   check(#calls == 1, "W-05. the menu's Delete row asks before deleting")
+  local dialog = nil
+  if #calls == 1 then
   check(calls[1].which == "MIGHTIEPACK_WHISPERS_DELETE_CONVERSATION",
     "W-05. Del shows the Whispers delete dialog (got " .. tostring(calls[1].which) .. ")")
   local registry = rawget(_G, "StaticPopupDialogs")
-  local dialog = type(registry) == "table" and registry["MIGHTIEPACK_WHISPERS_DELETE_CONVERSATION"]
+  dialog = type(registry) == "table" and registry["MIGHTIEPACK_WHISPERS_DELETE_CONVERSATION"]
   check(type(dialog) == "table", "W-05. the dialog is registered on StaticPopupDialogs")
   check(type(dialog.text) == "string" and dialog.text:find("%s", 1, true) ~= nil
     and dialog.text:find("Delete", 1, true) ~= nil,
@@ -3580,6 +3620,7 @@ do
   dialog.OnAccept(nil, calls[1].data)
   check(Store.Find(rt.store, "wow::WOW::alice") == nil, "W-05. accepting the dialog deletes the thread")
   check(rt.characterState.activeConversationKey == nil, "W-05. accepting clears the active key")
+  end
 
   -- /wm clear asks through the same dialog.
   local bob = addConversation(world, "wow::WOW::bob", { channel = "WOW", displayName = "Bob" })
@@ -3594,7 +3635,9 @@ do
   check(calls[1].a1 == "Bob", "W-05. /wm clear names the contact (got " .. tostring(calls[1].a1) .. ")")
   check(Store.Find(rt.store, "wow::WOW::bob") ~= nil,
     "W-05. /wm clear does not delete before the dialog is accepted")
-  dialog.OnAccept(nil, calls[1].data)
+  if dialog ~= nil and #calls == 1 then
+    dialog.OnAccept(nil, calls[1].data)
+  end
   check(Store.Find(rt.store, "wow::WOW::bob") == nil,
     "W-05. accepting /wm clear's dialog deletes the thread")
 
@@ -4470,17 +4513,14 @@ do
   local tp, trel, trelPoint, tx = W2.railToggle:GetPoint(1)
   check(tp == "LEFT" and trel == W2.header and tx == M.HEADER_PAD_X,
     "W34. the toggle sits at x = HEADER_PAD_X (12), far left of the header — it never moves")
-  check(W2.menuBtn:GetWidth() == 24 and W2.closeBtn:GetWidth() == 24,
-    "W34. the \"...\" menu and the close x are 24x24 header buttons")
-  check(W2.menuBtn:GetText() == M.GLYPH_MENU and W2.menuBtn._label:GetText() == "..." ,
-    "W34. the \"...\" face keeps its glyph (the dropdown's face refresh must not blank it)")
+  check(W2.closeBtn:GetWidth() == 24,
+    "W34. the close x is a 24x24 header button")
+  check(W2.menuBtn == nil and W2.threadMenu == nil,
+    "W34. the header menu button and its dropdown are gone (Parity Card 1: the right-click menu)")
   check(W2.closeBtn:GetText() == M.GLYPH_CLOSE, "W34. the close x keeps the ASCII glyph")
   local cp, crel, crelPoint, cx, cy = W2.closeBtn:GetPoint(1)
   check(cp == "TOPRIGHT" and crel == W2.header and cx == -M.HEADER_PAD_X and cy == -4,
     "W34. the close x is at the header's right edge, vertically centred (4px air)")
-  local mp, mrel, mrelPoint, mx, my = W2.menuBtn:GetPoint(1)
-  check(mp == "TOPRIGHT" and mx == -(M.HEADER_PAD_X + M.BUTTON_CLOSE_WIDTH + M.HEADER_CLOSE_CLEARANCE),
-    "W34. the \"...\" menu sits 12px clear of the close x (isolated, not 4)")
   check(W2.closeBtn._faces == Win2.BUTTON_FACES.close
     and W2.closeBtn.backdropColor ~= nil and near(W2.closeBtn.backdropColor[4], 1),
     "W34. the close x is a real pack button at rest (cardBg fill + cardLine edge), not a bare glyph")
@@ -4493,9 +4533,12 @@ do
     "W34. the no-thread title reads \"Whispers\" in accent gold")
   check(W2.title.size == M.HEADER_TITLE_SIZE + 2,
     "W34. the header title takes the pack's heading face (size +2 — got " .. tostring(W2.title.size) .. ")")
-  check(W2.menuBtn:IsShown() == false, "W34. the \"...\" menu hides when no thread is selected")
+  -- Header geometry re-check (Parity Card 1): groupRight no longer subtracts a
+  -- menu button — only the close x + its 12px clearance: 641 - 12 - 24 - 12 = 593.
+  check(W2.headerLayout.groupRight == 593,
+    "W34. groupRight at 641 is 593 (no menu term) — got " .. tostring(W2.headerLayout.groupRight))
   -- A thread: class icon + name in the class colour (MAGE passes the floor),
-  -- the presence glyph in its reserved slot, the menu shown.
+  -- the presence glyph in its reserved slot.
   local alice = addConversation(w2, "wow::WOW::alice", {
     channel = "WOW", displayName = "Alice", classTag = "MAGE",
     activeStatus = { eventName = "CHAT_MSG_AFK" },
@@ -4514,14 +4557,16 @@ do
   check(np == "LEFT" and nx == Win2.ThreadLeft(true) + M.HEADER_ICON_SIZE + M.HEADER_TITLE_GAP,
     "W34. the name starts 8px after the class icon")
   local hl = W2.headerLayout
-  check(hl.nameWidth == 268,
-    "W34. the name's width cap at 641 is 268 (groupRight 565 - nameLeft 257 - gap 8 - slot 32) — got "
+  check(hl.nameWidth == 296 and hl.groupRight == 593
+    and hl.nameLeft == Win2.ThreadLeft(true) + M.HEADER_ICON_SIZE + M.HEADER_TITLE_GAP,
+    "W34. the name's width cap at 641 is 296 (groupRight 593 - nameLeft 257 - gap 8 - slot 32) — got "
       .. tostring(hl.nameWidth))
+  check(hl.nameLeft + hl.nameWidth + M.HEADER_TITLE_GAP + M.HEADER_STATUS_SLOT <= hl.groupRight,
+    "W34. the name cannot collide with the right cluster (name + gaps + status slot fit inside groupRight)")
   check(W2.headerStatus:GetText() == "AFK", "W34. the presence glyph paints in its reserved slot")
   local sp, srel, srelPoint, sx = W2.headerStatus:GetPoint(1)
   check(sp == "LEFT" and sx == hl.groupRight - M.HEADER_STATUS_SLOT,
     "W34. the presence glyph sits in the reserved 32px slot left of the right cluster")
-  check(W2.menuBtn:IsShown() == true, "W34. the \"...\" menu shows once a thread is selected")
   -- §5.2: the class-colour floor — DK / Shaman / DH fall back to the warm cream.
   for _, tag in ipairs({ "DEATHKNIGHT", "SHAMAN", "DEMONHUNTER" }) do
     local conv = addConversation(w2, "wow::WOW::" .. string.lower(tag), {
@@ -4664,67 +4709,68 @@ do
     and type(W4.newTargetEntry:GetScript("OnKeyDown")) == "function",
     "W34. the search box and the new-target entry carry the Tab handler too")
 
-  -- (7) The row hover strip: plate at row+1, buttons at row+2; the unread pill
-  -- hides while the strip is up; the menu's held-draft row is "Discard draft".
+  -- (7) Parity Card 1: the rail row's hover strip is GONE; a right-click opens
+  -- the contact context menu for that row's key, and the menu's conversation
+  -- rows act on it through the store. A held draft's menu carries one row:
+  -- "Discard draft" (danger).
   local w5 = freshWorld()
   local Win5, rt5, W5, Store5 = w5.Win, w5.rt, w5.W, w5.Store
   Win5.Bind(rt5)
   local e1 = addConversation(w5, "wow::WOW::e1", { channel = "WOW", displayName = "E1" })
   e1.messages = { { id = "e1m", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "E1" } }
+  e1.unreadCount = 2
   Win5.Show()
   local row = nil
   for _, r in ipairs(W5.railRows) do
     if type(r) == "table" and r._key == "wow::WOW::e1" then row = r end
   end
-  check(row ~= nil and row._strip ~= nil, "W34. a rail row builds its action strip")
-  check(row._strip:GetFrameLevel() == row:GetFrameLevel() + 1
-    and row._stripPin:GetFrameLevel() == row:GetFrameLevel() + 2
-    and row._stripRead:GetFrameLevel() == row:GetFrameLevel() + 2
-    and row._stripDel:GetFrameLevel() == row:GetFrameLevel() + 2,
-    "W34. the plate rides row+1 and the three buttons row+2 (above the preview text)")
-  check(row._stripPin:GetWidth() == M.ROW_ACTION_PIN_WIDTH
-    and row._stripRead:GetWidth() == M.ROW_ACTION_READ_WIDTH
-    and row._stripDel:GetWidth() == M.ROW_ACTION_DEL_WIDTH,
-    "W34. the strip buttons are Pin 40 / Read 40 / Del 32")
-  check(row._stripPin:GetHeight() == M.ROW_ACTION_HEIGHT and row._stripDel:GetHeight() == 24,
-    "W34. the strip buttons are 24 tall")
-  local dp, drel, drelPoint, dx = row._stripDel:GetPoint(1)
-  local rp2, rrel, rrelPoint, rx2 = row._stripRead:GetPoint(1)
-  local pp, prel, prelPoint, px = row._stripPin:GetPoint(1)
-  check(dp == "BOTTOMRIGHT" and dx == -M.ROW_PAD_X, "W34. Del sits ROW_PAD_X (12) from the row's right edge")
-  check(rp2 == "BOTTOMRIGHT" and dx - rx2 == M.ROW_ACTION_DEL_WIDTH + M.ROW_ACTION_DANGER_GAP,
-    "W34. the 16px step separates Del from Read (8 gap)")
-  check(pp == "BOTTOMRIGHT" and rx2 - px == M.ROW_ACTION_READ_WIDTH + M.ROW_ACTION_GAP,
-    "W34. Pin and Read keep the intra-cluster 4 gap")
-  -- Unread row: the pill hides while the strip is up and returns on leave.
-  e1.unreadCount = 2
-  Win5.Refresh()
-  for _, r in ipairs(W5.railRows) do
-    if type(r) == "table" and r._key == "wow::WOW::e1" then row = r end
-  end
+  check(row ~= nil and row._strip == nil and row._stripPin == nil and row._stripRead == nil
+    and row._stripDel == nil,
+    "W34. a rail row builds NO action strip (Parity Card 1)")
   check(row._badge:IsShown() == true, "precondition: the unread pill shows at rest")
   row:GetScript("OnEnter")(row)
-  check(row._badge:IsShown() == false, "W34. the unread pill hides while the action strip is up")
-  check(near(row._strip.backdropColor[4], 1), "W34. the strip plate is OPAQUE (no ghosted preview)")
+  check(row._badge:IsShown() == true,
+    "W34. hovering a row no longer hides its unread pill (there is no strip to cover it)")
   row:GetScript("OnLeave")(row)
-  check(row._badge:IsShown() == true, "W34. the pill returns on leave")
-  -- The strip's Pin / Read / Del act on the row's own key.
-  row:GetScript("OnEnter")(row)
-  row._stripPin:GetScript("OnClick")(row._stripPin)
-  check(Store5.IsPinned(rt5.store, "wow::WOW::e1") == true, "W34. the strip's Pin pins that row's thread")
-  row._stripRead:GetScript("OnClick")(row._stripRead)
-  check(e1.unreadCount == 0, "W34. the strip's Read marks that row's thread read")
+  -- Right-click the row: the menu's conversation rows act on THAT row's key.
+  local seam5 = type(Win5.OpenContextMenu) == "function" and type(W5.contextMenu) == "table"
+    and type(row) == "table" and type(row.GetScript) == "function"
+    and row:GetScript("OnMouseDown") ~= nil
+  check(seam5, "W34. the row right-click seam exists (Parity Card 1)")
+  if seam5 then
+  row:GetScript("OnMouseDown")(row, "RightButton")
+  check(W5.contextMenu:IsOpen() == true, "W34. right-clicking the row opens the context menu")
+  local rowMenu = W5.contextMenu.rows
+  local pinRow5, readRow5 = rowMenu[7], rowMenu[6]
+  check(pinRow5 ~= nil and pinRow5:GetText() == "Pin to top" and readRow5:GetText() == "Mark read",
+    "W34. an unpinned, unread thread offers Pin to top + Mark read")
+  pinRow5:GetScript("OnClick")(pinRow5)
+  check(Store5.IsPinned(rt5.store, "wow::WOW::e1") == true, "W34. the menu's Pin pins that row's thread")
+  check(W5.contextMenu:IsOpen() == false, "W34. choosing a row closes the menu")
+  row:GetScript("OnMouseDown")(row, "RightButton")
+  rowMenu = W5.contextMenu.rows
+  check(rowMenu[7]:GetText() == "Unpin", "W34. the pinned thread's row now reads Unpin")
+  rowMenu[6]:GetScript("OnClick")(rowMenu[6])
+  check(e1.unreadCount == 0, "W34. the menu's Mark read marks that row's thread read")
+  -- Mark as unread flips the label and the state back.
+  row:GetScript("OnMouseDown")(row, "RightButton")
+  rowMenu = W5.contextMenu.rows
+  check(rowMenu[6]:GetText() == "Mark as unread", "W34. a read thread offers Mark as unread")
+  rowMenu[6]:GetScript("OnClick")(rowMenu[6])
+  check(e1.unreadCount == 1, "W34. Mark as unread sets the unread count")
   -- A held "+ New" draft: the menu offers only "Discard draft" (danger).
   local draftKey = Win5.StartConversationWith("Newguy")
   check(draftKey ~= nil, "precondition: a held draft target exists")
-  W5.menuBtn:GetScript("OnClick")(W5.menuBtn)
-  local draftRows = W5.threadMenu.rows
+  check(Win5.OpenContextMenu(draftKey, "header", 300, 500) == true,
+    "W34. the context menu opens on a held draft too")
+  local draftRows = W5.contextMenu.rows
   check(#draftRows == 1 and draftRows[1]:GetText() == "Discard draft"
     and draftRows[1]._entry.danger == true,
-    "W34. a held draft's menu carries one row: \"Discard draft\" (danger)")
+    "W34. a held draft's menu carries one row: Discard draft (danger)")
   draftRows[1]:GetScript("OnClick")(draftRows[1])
   check(W5._draft == nil and Store5.Find(rt5.store, draftKey) == nil,
     "W34. Discard draft drops the held target without persisting a record")
+  end
 
   -- (8) The §2.6 empty-state paints (HOLD fix, card t_46370578): the rail's
   -- "No chats yet" line at zero entries (B1) and the composer's "No chat
@@ -4973,9 +5019,12 @@ do
   check(type(W.railToggle._tip) == "table" and W.railToggle._tip.title == "Contacts"
     and W.railToggle._tip.body:find("Tab", 1, true) ~= nil,
     "W35. the toggle's tooltip names Contacts and Tab")
-  -- T.Dropdown's two A1-era options: opts.face (our header control) + entry.danger.
-  check(type(W.threadMenu) == "table" and W.threadMenu.button == W.menuBtn,
-    "W35. T.Dropdown runs on the caller's face (opts.face = the header \"...\" button)")
+  -- T.Dropdown's options (Layout B + Parity Card 1): opts.face + entry.danger
+  -- (kept for the kit's own callers), and the context menu's cursor-anchored
+  -- mode (opts.cursor + closeOnOutsideClick + alignLeft + entry.section).
+  check(type(W.contextMenu) == "table" and W.contextMenu:IsOpen() == false
+    and type(W.contextMenu.menu) == "table",
+    "W35. the contact context menu is a pooled T.Dropdown, closed at rest")
   local d2face = T.Button(W.header, "", {})
   local d2 = T.Dropdown(W.header, {
     face = d2face, width = 120,
@@ -4998,39 +5047,67 @@ do
   drows[2]:GetScript("OnLeave")(drows[2])
   d2:Close()
   check(type(d2.menu) == "table" and d2.menu:IsShown() == false, "W35. T.Dropdown still closes")
-  -- The menu's rule: the thread menu's Delete row draws the 1px cardLine @0.35
-  -- rule above it with 4px above and 4px below — so the danger row sits 9px
-  -- lower than the plain (xs + (i-1)*lg) stack would put it.
+  -- The context menu's sections: a rule opens the conversation section (row 6)
+  -- and the danger row (row 8) draws its own — each pushes its row down by
+  -- 4 + 1 + 4 = 9px, the rule drawn ONCE between the two sections.
   local conv = addConversation(world, "wow::WOW::zed", { channel = "WOW", displayName = "Zed" })
   conv.messages = { { id = "z1", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "Zed" } }
   Win.Select("wow::WOW::zed")
-  W.menuBtn:GetScript("OnClick")(W.menuBtn)
-  local mrows = W.threadMenu.rows
-  check(type(mrows[3]) == "table" and mrows[3]._entry.value == "delete",
+  local seam35 = type(Win.OpenContextMenu) == "function" and type(W.contextMenu) == "table"
+  check(seam35, "W35. the contact context menu seam exists (Parity Card 1)")
+  if seam35 then
+  check(Win.OpenContextMenu("wow::WOW::zed", "rail", 300, 500) == true,
+    "W35. the context menu opens at a point (cursor-anchored)")
+  local mrows = W.contextMenu.rows
+  check(type(mrows[8]) == "table" and mrows[8]._entry.value == "delete",
     "precondition: the Delete row is built")
-  local _, _, _, _, dy = mrows[3]:GetPoint(1)
-  local _, _, _, _, py2 = mrows[2]:GetPoint(1)
-  check(py2 == -(T.space.xs + T.space.lg),
-    "precondition: the second row sits at the plain stack pitch (xs + lg)")
-  check(dy == -(py2 * -1 + T.space.lg + T.space.xs + T.space.hair + T.space.xs),
-    "W35. the rule pushes the Delete row down by 4 + 1 + 4 = 9px (4 above, 1px rule, 4 below) — got "
-      .. tostring(dy))
-  W.menuBtn:GetScript("OnClick")(W.menuBtn)
-  -- N4 (HOLD fix, card t_46370578): opts.face's OnHide is CHAINED, not
-  -- replaced — hiding the face closes the menu AND still runs the header
-  -- button's own hover reset (a face hidden while hovered came back painted
-  -- hovered).
-  W.menuBtn:GetScript("OnEnter")(W.menuBtn)
-  check(W.menuBtn._hover == true, "precondition: the header face is hovered")
-  W.menuBtn:GetScript("OnClick")(W.menuBtn)
-  check(W.threadMenu.menu:IsShown() == true, "precondition: the thread menu is open")
-  W.menuBtn:Hide()
-  check(W.threadMenu.menu:IsShown() == false,
+  local _, _, _, _, r5y = mrows[5]:GetPoint(1)
+  local _, _, _, _, r6y = mrows[6]:GetPoint(1)
+  local _, _, _, _, r7y = mrows[7]:GetPoint(1)
+  local _, _, _, _, r8y = mrows[8]:GetPoint(1)
+  check(r5y == -(T.space.xs + 4 * T.space.lg),
+    "precondition: the game-action rows sit at the plain stack pitch (xs + (i-1)*lg)")
+  check(r6y == -(T.space.xs + 5 * T.space.lg + T.space.xs + T.space.hair + T.space.xs),
+    "W35. the conversation section's rule pushes its first row down by 4 + 1 + 4 = 9px — got "
+      .. tostring(r6y))
+  check(r7y == r6y - T.space.lg, "W35. the rows inside one section keep the 24px pitch")
+  check(r8y == r7y - T.space.lg - T.space.xs - T.space.hair - T.space.xs,
+    "W35. the Delete row's own danger rule pushes it down by 9px — got " .. tostring(r8y))
+  check(W.contextMenu.menu:GetWidth() == M.MENU_WIDTH,
+    "W35. the context menu is MENU_WIDTH (160) wide")
+  -- The menu closes through Escape (consuming the press), a click elsewhere,
+  -- and the window hiding; the rows are pooled (no new frames per open).
+  local menuFrame = W.contextMenu.menu
+  W.contextMenu.menu:GetScript("OnKeyDown")(W.contextMenu.menu, "ESCAPE")
+  check(W.contextMenu:IsOpen() == false, "W35. Escape closes the context menu")
+  check(menuFrame:GetPropagateKeyboardInput() == false,
+    "W35. Escape consumes its press (propagation off for that keystroke)")
+  check(Win.OpenContextMenu("wow::WOW::zed", "rail", 300, 500) == true,
+    "W35. reopening works after Escape")
+  check(menuFrame:GetPropagateKeyboardInput() == true,
+    "W35. the next open re-arms keyboard propagation (the Dropdown lesson)")
+  W.contextMenu:Close()
+  end
+  -- N4 (HOLD fix, card t_46370578): a caller-built face's OnHide is CHAINED,
+  -- not replaced — hiding the face closes the menu AND still runs the header
+  -- button's own hover reset. (The kit's opts.face path; the context menu has
+  -- no face at all, so the same chain is pinned on a T.Button face here.)
+  local face3 = T.Button(W.header, "", {})
+  local hovered3 = false
+  face3:SetScript("OnHide", function() hovered3 = true end)
+  local d3 = T.Dropdown(W.header, {
+    face = face3, width = 120,
+    getOptions = function() return { { value = "a", label = "Safe" } } end,
+  })
+  face3:GetScript("OnClick")(face3)
+  check(d3.menu:IsShown() == true, "precondition: the face dropdown is open")
+  face3:Hide()
+  check(d3.menu:IsShown() == false,
     "W35. N4: hiding the dropdown's face still closes its menu")
-  check(W.menuBtn._hover == false,
+  check(hovered3 == true,
     "W35. N4: the face's own OnHide still runs (the hover reset is chained, not replaced)")
-  W.menuBtn:Show()
-  check(W.menuBtn:IsShown() == true and W.threadMenu.menu:IsShown() == false,
+  face3:Show()
+  check(face3:IsShown() == true and d3.menu:IsShown() == false,
     "W35. N4: the face shows again with its menu still closed")
 
 end
@@ -5108,6 +5185,427 @@ do
   check(reused ~= nil and type(reusedMarker) == "table" and reusedMarker:IsShown() == false
     and reusedMarker:GetText() == "",
     "W-10. a pooled row clears the marker when reused for an ordinary thread")
+end
+
+-- ── W37: WhisperMessenger parity Card 1 — the contact context menu ───────────
+-- The sectioned, cursor-anchored right-click menu on a rail contact AND on the
+-- thread-header name: contents, order, availability rules derived from the
+-- client (with injected client predicates), the actions themselves, fail-closed
+-- behaviour, pooling, one-open-menu, Escape, the outside click, and no dead
+-- rows for the later-card features.
+do
+  local world = freshWorld({ clock = { now = 5000 } })
+  local Win, rt, W, Actions = world.Win, world.rt, world.W, world.W.Actions
+  Win.Bind(rt)
+  check(type(Actions) == "table" and type(Actions.MenuOptions) == "function",
+    "W37. the context menu model ships as W.Actions")
+  local alice = addConversation(world, "wow::WOW::alice", {
+    channel = "WOW", displayName = "Alice", contactDisplayName = "Alice",
+    factionName = "Alliance",
+  })
+  alice.messages = { { id = "a1", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "Alice" } }
+  local bob = addConversation(world, "wow::WOW::bob", {
+    channel = "WOW", displayName = "Bob", contactDisplayName = "Bob", factionName = "Alliance",
+  })
+  bob.messages = { { id = "b1", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "Bob" } }
+  local carol = addConversation(world, "wow::WOW::carol", {
+    channel = "WOW", displayName = "Carol", contactDisplayName = "Carol", factionName = "Horde",
+  })
+  carol.messages = { { id = "c1", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "Carol" } }
+  local dan = addConversation(world, "wow::WOW::dan", {
+    channel = "WOW", displayName = "Dan", contactDisplayName = "Dan", factionName = "Alliance",
+  })
+  dan.messages = { { id = "d1", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "Dan" } }
+  local me = addConversation(world, "wow::WOW::tester", {
+    channel = "WOW", displayName = "Tester", contactDisplayName = "Tester", factionName = "Alliance",
+  })
+  me.messages = { { id = "t1", direction = "in", kind = "user", text = "hi", sentAt = 100 } }
+  local bn = addConversation(world, "bnet::BN::sam#1234", {
+    channel = "BN", displayName = "Sam#1234", battleTag = "Sam#1234",
+    bnetAccountID = 14, gameAccountName = "Samchar-Arrowroot", factionName = "Alliance",
+  })
+  bn.messages = { { id = "s1", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "Sam" } }
+  Win.Show()
+  local seam37 = type(Actions) == "table" and type(W.contextMenu) == "table"
+    and type(Win.OpenContextMenu) == "function"
+  check(seam37, "W37. the contact context menu seam exists (pooled cursor menu + rail/header right-click)")
+  if seam37 then
+
+  -- A helper: open the menu for a key and map value → row.
+  local function menuRowsFor(key)
+    check(Win.OpenContextMenu(key, "rail", 300, 500) == true, "precondition: menu opens for " .. key)
+    local byValue, order = {}, {}
+    for i, row in ipairs(W.contextMenu.rows or {}) do
+      local v = row._entry and row._entry.value or "?"
+      byValue[v] = row
+      order[i] = v
+    end
+    return byValue, order
+  end
+  local function enabled(rowsOrRow, v)
+    -- one arg = a row; two args = (map, value)
+    if v == nil and type(rowsOrRow) == "table" and rowsOrRow._entry ~= nil then
+      return rowsOrRow:IsEnabled() == true
+    end
+    return type(rowsOrRow) == "table" and type(rowsOrRow[v]) == "table"
+      and rowsOrRow[v]:IsEnabled() == true
+  end
+
+  -- ── Fail closed: with NO client surface every game row is disabled and the
+  -- conversation rows still work. Nothing throws.
+  local rows, order = menuRowsFor("wow::WOW::alice")
+  check(table.concat(order, ",") == "invite_party,invite_guild,target,add_friend,ignore,toggle_read,pin,delete",
+    "W37. the menu model is sectioned in order — got " .. table.concat(order, ","))
+  for _, v in ipairs({ "invite_party", "invite_guild", "target", "add_friend", "ignore" }) do
+    check(enabled(rows, v) == false, "W37. fail closed: " .. v .. " is disabled with no client predicates")
+    check(Actions.SelectGame(rt, "wow::WOW::alice", v) == false,
+      "W37. fail closed: running " .. v .. " with no client API returns false without throwing")
+  end
+  check(rows.ignore:GetText() == "Ignore", "W37. the Ignore row reads Ignore when the state is unknown")
+  check(enabled(rows.toggle_read) and rows.toggle_read:GetText() == "Mark as unread",
+    "W37. Mark as unread is the label for a read thread and is always available")
+  check(enabled(rows.pin) and rows.pin:GetText() == "Pin to top",
+    "W37. Pin to top is the label for an unpinned thread and is always available")
+  check(enabled(rows.delete) and rows.delete._entry.danger == true,
+    "W37. Delete is always available and wears the danger treatment")
+  for _, row in pairs(rows) do
+    local label = row:GetText()
+    for _, later in ipairs({ "Mute", "nickname", "note", "Notify", "Export" }) do
+      check(string.find(label, later, 1, true) == nil,
+        "W37. no dead row for a later parity card (found " .. label .. ")")
+    end
+  end
+  W.contextMenu:Close()
+
+  -- ── Inject the client's own surfaces.
+  local api = { invited = {}, guildInvited = {}, targeted = {}, addedFriends = {}, ignoredAdds = {}, ignoredDels = {} }
+  local friends = {
+    Alice = { connected = true },
+    Bob = { connected = false },
+  }
+  local ignored = { Carol = true }
+  local canGuild = true
+  _G.C_FriendList = {
+    GetFriendInfo = function(_, name) return friends[name] end,
+    IsIgnored = function(_, name) return ignored[name] == true end,
+    AddFriend = function(_, name) api.addedFriends[#api.addedFriends + 1] = name; return true end,
+    AddIgnore = function(_, name) api.ignoredAdds[#api.ignoredAdds + 1] = name; return true end,
+    DelIgnore = function(_, name) api.ignoredDels[#api.ignoredDels + 1] = name; return true end,
+  }
+  _G.CanGuildInvite = function() return canGuild end
+  _G.InviteUnit = function(name) api.invited[#api.invited + 1] = name end
+  _G.GuildInvite = function(name) api.guildInvited[#api.guildInvited + 1] = name end
+  _G.TargetUnit = function(name) api.targeted[#api.targeted + 1] = name end
+  _G.UnitName = function(unit) if unit == "player" then return "Tester" end return nil end
+  _G.UnitFactionGroup = function(unit) if unit == "player" then return "Alliance" end return nil end
+  -- Blizzard's own chat-name read: Dan is not a friend but answers online.
+  _G.UnitIsConnected = function(name) if name == "Dan" then return true end return nil end
+
+  -- ── Alice: a character friend who is online, same faction.
+  rows = menuRowsFor("wow::WOW::alice")
+  check(enabled(rows.invite_party) == true, "W37. Invite to Party is enabled for an online same-faction friend")
+  check(enabled(rows.invite_guild) == true, "W37. Invite to Guild is enabled with CanGuildInvite + character + online + same faction")
+  check(enabled(rows.target) == true, "W37. Target is enabled for an online character contact")
+  check(enabled(rows.add_friend) == false, "W37. Add Friend is disabled when the contact is already a friend")
+  check(enabled(rows.ignore) == true and rows.ignore:GetText() == "Ignore",
+    "W37. Ignore is offered (not yet ignored) once the friend list answers")
+  rows.invite_party:GetScript("OnClick")(rows.invite_party)
+  check(#api.invited == 1 and api.invited[1] == "Alice", "W37. Invite to Party calls InviteUnit(name)")
+  rows = menuRowsFor("wow::WOW::alice")
+  rows.invite_guild:GetScript("OnClick")(rows.invite_guild)
+  check(#api.guildInvited == 1 and api.guildInvited[1] == "Alice", "W37. Invite to Guild calls GuildInvite(name)")
+  rows = menuRowsFor("wow::WOW::alice")
+  rows.ignore:GetScript("OnClick")(rows.ignore)
+  check(#api.ignoredAdds == 1 and api.ignoredAdds[1] == "Alice", "W37. Ignore calls C_FriendList.AddIgnore(name)")
+
+  -- ── Bob: a friend who is OFFLINE — the invites and Target stay disabled.
+  rows = menuRowsFor("wow::WOW::bob")
+  check(enabled(rows.invite_party) == false, "W37. Invite to Party is disabled for an offline contact")
+  check(enabled(rows.invite_guild) == false, "W37. Invite to Guild is disabled for an offline contact")
+  check(enabled(rows.target) == false, "W37. Target is disabled for an offline contact")
+
+  -- ── Carol: Horde (other faction) and ignored → Unignore label, faction rule.
+  rows = menuRowsFor("wow::WOW::carol")
+  check(rows.ignore:GetText() == "Unignore" and enabled(rows.ignore) == true,
+    "W37. the Ignore row reads Unignore when the contact is ignored")
+  rows.ignore:GetScript("OnClick")(rows.ignore)
+  check(#api.ignoredDels == 1 and api.ignoredDels[1] == "Carol", "W37. Unignore calls C_FriendList.DelIgnore(name)")
+  check(enabled(rows.invite_party) == false, "W37. a different-faction contact cannot be invited to the party")
+
+  -- ── Dan: a non-friend character who answers online → Add Friend offered.
+  rows = menuRowsFor("wow::WOW::dan")
+  check(enabled(rows.add_friend) == true, "W37. Add Friend is offered for a contact who is not already a friend")
+  check(enabled(rows.invite_party) == true, "W37. Invite to Party works for a non-friend online same-faction character")
+  check(enabled(rows.target) == true, "W37. Target works for a non-friend online character")
+  rows.add_friend:GetScript("OnClick")(rows.add_friend)
+  check(#api.addedFriends == 1 and api.addedFriends[1] == "Dan", "W37. Add Friend calls C_FriendList.AddFriend(name)")
+  rows = menuRowsFor("wow::WOW::dan")
+  rows.target:GetScript("OnClick")(rows.target)
+  check(#api.targeted == 1 and api.targeted[1] == "Dan", "W37. Target calls TargetUnit(name)")
+
+  -- ── Guild rights: CanGuildInvite false → Invite to Guild disabled.
+  canGuild = false
+  rows = menuRowsFor("wow::WOW::alice")
+  check(enabled(rows.invite_guild) == false, "W37. no guild-invite rights → Invite to Guild disabled")
+  check(Actions.InviteToGuild(rt, Actions.ContactOf(rt, "wow::WOW::alice")) == false,
+    "W37. the action refuses without guild rights")
+  canGuild = true
+
+  -- ── Never self.
+  rows = menuRowsFor("wow::WOW::tester")
+  check(enabled(rows.invite_party) == false and enabled(rows.invite_guild) == false,
+    "W37. a contact who is the player is never invited (self)")
+
+  -- ── A Battle.net account: never a character action; invites only when the
+  -- client exposes an invitable character.
+  rows = menuRowsFor("bnet::BN::sam#1234")
+  check(enabled(rows.invite_guild) == false, "W37. Invite to Guild is disabled for a Battle.net contact")
+  check(enabled(rows.target) == false, "W37. Target is disabled for a Battle.net contact")
+  check(enabled(rows.add_friend) == false, "W37. Add Friend is disabled for a Battle.net contact")
+  check(enabled(rows.ignore) == false, "W37. Ignore is not offered for a Battle.net contact")
+  -- the stored game account name is an invitable character the client exposed;
+  -- make it online via the friend list and the party invite enables
+  friends.Samchar = { connected = true }
+  rows = menuRowsFor("bnet::BN::sam#1234")
+  check(enabled(rows.invite_party) == true,
+    "W37. a Battle.net contact invites the character the client exposes for it")
+  W.contextMenu:Close()
+  friends.Samchar = nil
+
+  -- ── Header-name right-click opens the same menu for the open thread.
+  Win.Select("wow::WOW::alice")
+  local f = frameOf(world)
+  local hl = W.headerLayout
+  local hleft, htop = W.header:GetLeft(), W.header:GetTop()
+  _G.GetCursorPosition = function() return hleft + hl.nameLeft + 4, htop - 8 end
+  f:GetScript("OnMouseDown")(f, "RightButton")
+  check(W.contextMenu:IsOpen() == true and W._contextMenuKey == "wow::WOW::alice"
+    and W._contextMenuSource == "header",
+    "W37. right-clicking the thread-header name opens the same menu for that thread's contact")
+  -- A right-click elsewhere on the window opens nothing.
+  W.contextMenu:Close()
+  _G.GetCursorPosition = function() return hleft + 4, htop - 200 end
+  f:GetScript("OnMouseDown")(f, "RightButton")
+  check(W.contextMenu:IsOpen() == false, "W37. a right-click off the name cluster opens nothing")
+  -- The close x rect: a right-click inside the right cluster's right side does nothing.
+  _G.GetCursorPosition = function() return hleft + hl.groupRight + 6, htop - 8 end
+  f:GetScript("OnMouseDown")(f, "RightButton")
+  check(W.contextMenu:IsOpen() == false, "W37. a right-click right of the name cluster opens nothing")
+  _G.GetCursorPosition = nil
+
+  -- ── One menu at a time: right-clicking another contact re-targets the single
+  -- pool; opening the menu closes any other open dropdown.
+  Win.OpenContextMenu("wow::WOW::alice", "rail", 300, 500)
+  local other = world.pkg.Theme.Dropdown(W.header, {
+    face = world.pkg.Theme.Button(W.header, "", {}), width = 120,
+    getOptions = function() return { { value = "x", label = "X" } } end,
+  })
+  other.button:GetScript("OnClick")(other.button)
+  check(other:IsOpen() == true or other.menu:IsShown() == true, "precondition: a second dropdown is open? (kit closes it)")
+  Win.OpenContextMenu("wow::WOW::bob", "rail", 300, 500)
+  check(other.menu:IsShown() == false, "W37. one open menu at a time (the kit closes the other dropdown)")
+  check(W.contextMenu:IsOpen() == true and W._contextMenuKey == "wow::WOW::bob",
+    "W37. the context menu re-targets the newly right-clicked contact")
+  Win.OpenContextMenu("wow::WOW::alice", "rail", 300, 500)
+  check(W.contextMenu:IsOpen() == true and W._contextMenuKey == "wow::WOW::alice",
+    "W37. right-clicking another contact keeps ONE menu and re-targets it")
+
+  -- ── Pooled: no new frames per open.
+  local before = C.createCount
+  for _ = 1, 5 do
+    W.contextMenu:Close()
+    Win.OpenContextMenu("wow::WOW::alice", "rail", 300, 500)
+  end
+  check(C.createCount == before, "W37. the menu is pooled — five opens create no frames (created "
+    .. tostring(C.createCount - before) .. ")")
+
+  -- ── A click elsewhere closes: the pooled full-screen catcher under the menu.
+  local catcher = nil
+  for _, fr in ipairs(C.allFrames or {}) do
+    if type(fr) == "table" and fr.kind == "Button" and fr:GetParent() == UIParent
+      and fr:GetAllPoints() == UIParent and type(fr.GetScript) == "function"
+      and fr:GetScript("OnMouseDown") ~= nil then
+      catcher = fr
+    end
+  end
+  check(catcher ~= nil and catcher:IsShown() == true,
+    "W37. an open menu shows the pooled full-screen click catcher")
+  catcher:GetScript("OnMouseDown")(catcher, "LeftButton")
+  check(W.contextMenu:IsOpen() == false and catcher:IsShown() == false,
+    "W37. a click elsewhere closes the menu (and hides the catcher)")
+
+  -- ── The window hiding closes the menu too.
+  Win.OpenContextMenu("wow::WOW::alice", "rail", 300, 500)
+  Win.Hide()
+  check(W.contextMenu:IsOpen() == false, "W37. hiding the window closes the context menu")
+  Win.Show()
+
+  -- ── The menu is cursor-anchored: its TOPLEFT is the click point.
+  Win.OpenContextMenu("wow::WOW::alice", "rail", 321, 654)
+  local pt, rel, relPt, ox, oy = W.contextMenu.menu:GetPoint(1)
+  check(pt == "TOPLEFT" and rel == UIParent and relPt == "BOTTOMLEFT" and ox == 321
+    and oy == 654 - world.pkg.Theme.space.xs,
+    "W37. the menu anchors at the cursor point (UI units), one tiny step below it")
+  check(W.contextMenu.menu:GetFrameStrata() == "FULLSCREEN_DIALOG",
+    "W37. the menu rides the FULLSCREEN_DIALOG strata")
+  W.contextMenu:Close()
+
+  _G.GetCursorPosition = nil
+  end
+end
+
+-- ── W38: Layout B Defect 2 — the phantom right panel / exact width geometry ──
+-- The window's total width is EXACTLY column + railPart in both rail states —
+-- on first draw, across the toggle, on login with any saved size, and after the
+-- client's own layout cache restores an old two-pane size at PLAYER_LOGIN (the
+-- path that produced Jeremy's phantom panel: MightiePackWhispers … W: 900
+-- H: 560 restored over SetSize(641), Relayout read 900, CalculateLayout clamped
+-- to 660 → a 240px empty windowBg strip right of the transcript).
+do
+  local world = freshWorld()
+  local Win, rt, W = world.Win, world.rt, world.W
+  local M = Win.METRICS
+  -- The decision pins run on the base tree too (no new seam needed): force the
+  -- frame to the cached 900px two-pane width (the client's layout cache restores
+  -- it at PLAYER_LOGIN), relayout, and require the exact column + rail geometry.
+  Win.Bind(rt)
+  Win.Show()
+  local f0 = frameOf(world)
+  check(f0.userPlaced == false and (f0.userPlacedCalls or 0) >= 1,
+    "W38. the frame opts out of the client's layout cache (SetUserPlaced(false)) at creation")
+  f0:SetSize(900, 560)
+  check(f0:GetWidth() == 900, "precondition: the frame is left at the cached 900px width")
+  Win.Relayout()
+  local gap0 = f0:GetRight() - W.transcriptPane:GetRight()
+  check(f0:GetWidth() == 660 and math.abs(gap0) < 0.001,
+    "W38. a 900px layout-cache restore relayouts to the exact 660 / 439 geometry (frame "
+      .. tostring(f0:GetWidth()) .. ", gap " .. tostring(gap0) .. ")")
+  -- back to the fresh 641 / 420 open geometry for the seam block below
+  world.character.window.width = 641
+  f0:SetWidth(641)
+  Win.Relayout()
+  local seam38 = type(Win.WindowWidthFor) == "function" and type(Win.EnforceFrameWidth) == "function"
+  check(seam38, "W38. the exact-width seam exists (Win.WindowWidthFor + Win.EnforceFrameWidth)")
+  if seam38 then
+  -- The pure width decision.
+  local w1, c1 = Win.WindowWidthFor(420, true)
+  check(w1 == 641 and c1 == 420, "W38. the width decision: 420 column + open rail = 641 (column 420)")
+  local w2, c2 = Win.WindowWidthFor(439, true)
+  check(w2 == 660 and c2 == 439, "W38. the width decision: the 660 cap leaves a 439 column open")
+  local w3, c3 = Win.WindowWidthFor(420, false)
+  check(w3 == 420 and c3 == 420, "W38. the width decision: a 420 column with the rail closed = 420")
+  local w4, c4 = Win.WindowWidthFor(900, true)
+  check(w4 == 660 and c4 == 439, "W38. the width decision clamps an oversized column into the 660 cap")
+  local w5, c5 = Win.WindowWidthFor(10, false)
+  check(w5 == 360 and c5 == 360, "W38. the width decision floors the column at 360")
+  for _, railOpen in ipairs({ true, false }) do
+    for _, probe in ipairs({ 10, 360, 420, 439, 660, 900 }) do
+      local w, c = Win.WindowWidthFor(probe, railOpen)
+      check(w == c + Win.RailPart(railOpen) and w <= M.WINDOW_MAX_WIDTH
+        and c >= M.COLUMN_MIN_WIDTH,
+        ("W38. width == column + railPart always (railOpen=%s probe=%d → w=%s c=%s)")
+          :format(tostring(railOpen), probe, tostring(w), tostring(c)))
+    end
+  end
+
+  Win.Bind(rt)
+  Win.Show()
+  local f = frameOf(world)
+  local function gapRight()
+    local pr, fr = W.transcriptPane:GetRight(), f:GetRight()
+    return fr - pr
+  end
+  local function exact(label)
+    local layout = W.layout
+    check(f:GetWidth() == layout.width and layout.width == layout.columnWidth + layout.railPart,
+      label .. ": frame width == layout.width == column + railPart — got frame "
+        .. tostring(f:GetWidth()) .. ", layout " .. tostring(layout.width) .. ", column "
+        .. tostring(layout.columnWidth) .. ", rail " .. tostring(layout.railPart))
+    check(math.abs(gapRight()) < 0.001,
+      label .. ": the transcript pane reaches the frame's right edge (gap " .. tostring(gapRight()) .. ")")
+    check(math.abs(W.header:GetWidth() - f:GetWidth()) < 0.001,
+      label .. ": the header spans the full frame width")
+  end
+
+  -- (1) First draw: exact, with the layout cache opted OUT.
+  exact("W38. first draw")
+  check(f.userPlaced == false and (f.userPlacedCalls or 0) >= 1,
+    "W38. ensureFrame calls SetUserPlaced(false): the client's layout cache never owns the frame's geometry")
+  -- (2) Across the toggle, in the new order: the bounds for the NEW rail state
+  -- are on before SetWidth runs.
+  local boundsAtWidth = {}
+  local baseSetWidth = f.SetWidth
+  f.SetWidth = function(self, w)
+    boundsAtWidth[#boundsAtWidth + 1] = self.resizeBounds and self.resizeBounds[1] or nil
+    return baseSetWidth(self, w)
+  end
+  Win.SetRailOpen(false, "toggle")
+  exact("W38. after closing the rail")
+  check(f:GetWidth() == 420 and W.layout.columnWidth == 420,
+    "W38. closing the rail lands on 420 (column 420) — got " .. tostring(f:GetWidth()))
+  Win.SetRailOpen(true, "toggle")
+  exact("W38. after opening the rail")
+  check(f:GetWidth() == 641 and W.layout.columnWidth == 420,
+    "W38. opening the rail lands on 641 (column 420) — got " .. tostring(f:GetWidth()))
+  check(boundsAtWidth[1] == 360 and boundsAtWidth[2] == 581,
+    "W38. the resize bounds for the NEW rail state are applied BEFORE SetWidth (360 closing, 581 opening) — got "
+      .. tostring(boundsAtWidth[1]) .. ", " .. tostring(boundsAtWidth[2]))
+  f.SetWidth = baseSetWidth
+
+  -- (3) The drag stop clears the user-placed flag StartMoving sets.
+  f.userPlaced = true
+  f:GetScript("OnDragStop")(f)
+  check(f.userPlaced == false, "W38. OnDragStop clears user-placed (StartMoving sets it; the cache would own the frame)")
+
+  -- (4) The client's layout cache restores an old two-pane size at PLAYER_LOGIN
+  -- (MightiePackWhispers W: 900 H: 560): the next Relayout puts the frame back
+  -- to exactly the column + rail it lays out — no empty panel right of the
+  -- transcript.
+  f:SetSize(900, 560)
+  check(f:GetWidth() == 900, "precondition: the frame was left at the cached 900px width")
+  Win.Relayout()
+  exact("W38. after a layout-cache restore (900px)")
+  check(f:GetWidth() == 660 and W.layout.columnWidth == 439,
+    "W38. the 900px restore is pulled back to the 660 cap (column 439) — got " .. tostring(f:GetWidth()))
+  -- (5) An opposing anchor pair pins the width: Relayout collapses back to the
+  -- one saved anchor point and sets the exact width.
+  f:ClearAllPoints()
+  f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
+  f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -100, 100)
+  check(f:GetWidth() > 660, "precondition: two opposing anchors pin the width wide (got " .. tostring(f:GetWidth()) .. ")")
+  Win.Relayout()
+  check(f:GetNumPoints() == 1, "W38. an opposing anchor pair is collapsed to ONE saved point")
+  exact("W38. after an anchor-pinned width")
+  -- (6) Login with any saved size: every variant lands exact.
+  local variants = {
+    { "fresh", nil },
+    { "legacy 900 open", { window = { anchorPoint = "CENTER", relativePoint = "CENTER",
+      x = 0, y = 0, width = 900, height = 560, contactsWidth = 300, contactsCollapsed = false } } },
+    { "legacy 900 collapsed", { window = { anchorPoint = "CENTER", relativePoint = "CENTER",
+      x = 0, y = 0, width = 900, height = 560, contactsWidth = 300, contactsCollapsed = true } } },
+    { "legacy 1040 topleft", { window = { anchorPoint = "TOPLEFT", relativePoint = "TOPLEFT",
+      x = 64, y = -48, width = 1040, height = 600, contactsWidth = 260 } } },
+    { "v2 open 641", { window = { width = 641, height = 460, railOpen = true, layoutVersion = 2 } } },
+    { "v2 open 660", { window = { width = 660, height = 460, railOpen = true, layoutVersion = 2 } } },
+    { "v2 closed 420", { window = { width = 420, height = 460, railOpen = false, layoutVersion = 2 } } },
+    { "v2 closed 660", { window = { width = 660, height = 460, railOpen = false, layoutVersion = 2 } } },
+    { "v2 open 900", { window = { width = 900, height = 460, railOpen = true, layoutVersion = 2 } } },
+    { "v2 garbage", { window = { width = "abc", height = -5, railOpen = true, layoutVersion = 2 } } },
+  }
+  for _, variant in ipairs(variants) do
+    local w = freshWorld({ characterState = variant[2] and { window = variant[2].window } or nil })
+    w.Win.Bind(w.rt)
+    w.Win.Show()
+    local vf = frameOf(w)
+    local layout = w.W.layout
+    local vgap = vf:GetRight() - w.W.transcriptPane:GetRight()
+    check(vf:GetWidth() == layout.width and layout.width == layout.columnWidth + layout.railPart
+      and math.abs(vgap) < 0.001,
+      ("W38. login with a saved size (%s): frame %s, layout %s, column %s, rail %s, gap %s")
+        :format(variant[1], tostring(vf:GetWidth()), tostring(layout.width),
+          tostring(layout.columnWidth), tostring(layout.railPart), tostring(vgap)))
+  end
+  end
 end
 
 if failed == 0 then
