@@ -1801,14 +1801,47 @@ end
 --- current value — getOptions returns { value, label, current }
 --- entries, onSelect receives the chosen entry — the widget owns the
 --- furniture. Rows are pooled on the menu, rebuilt at each opening.
+--- The mouse cursor in UI units (what a cursor-anchored menu hangs off), or
+--- nil when the host has no cursor read (a headless spec). GetCursorPosition
+--- answers in SCREEN pixels, so it is divided by the UI scale.
+function T.CursorPosition()
+  local getCursor = rawget(_G, "GetCursorPosition")
+  if type(getCursor) ~= "function" then return nil end
+  local ok, cx, cy = pcall(getCursor)
+  if not ok or type(cx) ~= "number" or type(cy) ~= "number" then return nil end
+  local scale = 1
+  local ui = rawget(_G, "UIParent")
+  if type(ui) == "table" then
+    local s = nil
+    if type(ui.GetEffectiveScale) == "function" then
+      local okE, v = pcall(ui.GetEffectiveScale, ui)
+      if okE and type(v) == "number" and v > 0 then s = v end
+    elseif type(ui.GetScale) == "function" then
+      local okS, v = pcall(ui.GetScale, ui)
+      if okS and type(v) == "number" and v > 0 then s = v end
+    end
+    if type(s) == "number" then scale = s end
+  end
+  return cx / scale, cy / scale
+end
+
 local openDropdown = nil
 function T.Dropdown(parent, opts)
   opts = opts or {}
   local menu
   local rows = {}
+  local rowPool = {}
   local ruleTex
   local handle = {}
   local isOpen = false
+  -- WhisperMessenger parity Card 1 (Dec 28 2026): a CURSOR-anchored menu
+  -- (opts.cursor = true) has no button face — the caller opens it at a point
+  -- (handle:OpenAt(x, y), or at the mouse through T.CursorPosition), and a
+  -- full-screen click catcher (opts.closeOnOutsideClick = true) closes it on
+  -- any click that missed the menu. Both are opt-in: every existing dropdown
+  -- caller behaves exactly as before.
+  local cursorAnchor = {}
+  local catcher = nil
   local function faceText()
     local lbl = type(opts.getLabel) == "function" and opts.getLabel() or ""
     return type(lbl) == "string" and lbl or ""
@@ -1826,8 +1859,35 @@ function T.Dropdown(parent, opts)
   local function closeMenu()
     isOpen = false
     if type(menu) == "table" then call(menu, "Hide") end
+    if type(catcher) == "table" then call(catcher, "Hide") end
     if openDropdown == handle then openDropdown = nil end
     setFaceActive(false)
+  end
+  -- The outside-click catcher: ONE pooled full-screen transparent button under
+  -- the menu (same FULLSCREEN_DIALOG strata, one level below it) whose only job
+  -- is "a click elsewhere closes the menu". Created on the first open, never
+  -- per open; opt-in (opts.closeOnOutsideClick) so existing dropdowns keep
+  -- their exact old click behaviour.
+  local function ensureCatcher()
+    if opts.closeOnOutsideClick ~= true then return nil end
+    if type(catcher) == "table" then return catcher end
+    local ui = rawget(_G, "UIParent")
+    if type(ui) ~= "table" then return nil end
+    local c = T.Fill(ui, "windowBg", { kind = "Button", alpha = 0 })
+    if type(c) ~= "table" then return nil end
+    call(c, "SetAllPoints", ui)
+    call(c, "SetFrameStrata", "FULLSCREEN_DIALOG")
+    local menuLvl = 0
+    if type(menu) == "table" and type(menu.GetFrameLevel) == "function" then
+      local okL, v = pcall(menu.GetFrameLevel, menu)
+      if okL and type(v) == "number" then menuLvl = v end
+    end
+    call(c, "SetFrameLevel", math.max(0, menuLvl - 1))
+    call(c, "SetScript", "OnMouseDown", function() closeMenu() end)
+    call(c, "SetScript", "OnMouseWheel", function() closeMenu() end)
+    call(c, "Hide")
+    catcher = c
+    return c
   end
   -- The menu drops below the face by default. When the face sits low in
   -- its window there is no room below: the menu is parented to the page
@@ -1838,6 +1898,19 @@ function T.Dropdown(parent, opts)
   -- and above fits inside it. The window is the face's highest
   -- ancestor short of UIParent; any read that fails keeps the drop.
   local function placeMenu()
+    -- A cursor-anchored menu hangs off the mouse point, clamped to the screen:
+    -- TOPLEFT of the menu at the cursor in UIParent space, one hairline below
+    -- it. The face is an invisible anchor frame in that mode, never a button.
+    if opts.cursor == true then
+      local ui = rawget(_G, "UIParent")
+      if type(ui) == "table" and type(cursorAnchor.x) == "number"
+        and type(cursorAnchor.y) == "number" then
+        call(menu, "ClearAllPoints")
+        call(menu, "SetPoint", "TOPLEFT", ui, "BOTTOMLEFT", cursorAnchor.x,
+          cursorAnchor.y - T.space.xs)
+        return
+      end
+    end
     -- The face is reached through the handle: it is built after this
     -- function's definition, so the local cannot be captured directly.
     local face = handle.button
@@ -1905,14 +1978,32 @@ function T.Dropdown(parent, opts)
     -- (entry.danger = true) — the quiet danger faces at rest, the dangerMuted
     -- wash and edge under the mouse, its label textPrimary — and a 1px
     -- cardLine @0.35 rule is drawn above it with T.space.xs above and below.
-    -- Rows are re-anchored on every open so the rule's 9px of space pushes
-    -- the rows under it down; with no danger row the geometry is exactly the
-    -- old (xs + (i-1) * lg) stack.
+    -- WhisperMessenger parity Card 1 (Dec 28 2026) adds SECTIONS to the same
+    -- widget (never a second menu widget):
+    --   entry.section = true  — a rule above the row opens a new section; the
+    --                           danger row's own rule is the same rule, drawn
+    --                           once (a section's first row never doubles it).
+    --   entry.disabled = true — the row is a disabled T.Button (the kit's
+    --                           textMuted @ T.alpha.disabled face), and its
+    --                           click does nothing (the menu stays open).
+    --   opts.alignLeft = true — the row labels are left-aligned inside the
+    --                           row (a context menu reads as a list of words;
+    --                           the settings dropdowns keep their centred look).
+    -- Rows are pooled per (kind, index): a danger row and a normal row carry
+    -- different faces (two different T.Buttons), so a menu whose first open was
+    -- a danger row (a held draft's "Discard draft") can later reuse that index
+    -- for a normal row without inheriting the danger faces.
     local y = T.space.xs
     local ruleShown = false
+    local used = {}
+    local lastWasRule = false
+    for k in pairs(rows) do rows[k] = nil end
     for i, entry in ipairs(options) do
       local isDanger = type(entry) == "table" and entry.danger == true
-      if isDanger then
+      local isDisabled = type(entry) == "table" and entry.disabled == true
+      local wantsRule = type(entry) == "table"
+        and (entry.section == true or isDanger == true) and i > 1
+      if wantsRule and not lastWasRule then
         y = y + T.space.xs
         if type(ruleTex) ~= "table" and type(menu.CreateTexture) == "function" then
           ruleTex = T.Rule(menu, "cardLine", T.space.hair)
@@ -1926,12 +2017,17 @@ function T.Dropdown(parent, opts)
           ruleShown = true
         end
         y = y + T.space.hair + T.space.xs
+        lastWasRule = true
+      else
+        lastWasRule = false
       end
-      local row = rows[i]
+      local rowKey = (isDanger and "d" or "n") .. tostring(i)
+      local row = rowPool[rowKey]
       if type(row) ~= "table" then
         local rowOpts = {
-          onClick = function()
-            local e = row._entry
+          onClick = function(self)
+            local e = self._entry
+            if type(e) == "table" and e.disabled == true then return end
             closeMenu()
             if type(opts.onSelect) == "function" and type(e) == "table" then
               opts.onSelect(e)
@@ -1953,10 +2049,18 @@ function T.Dropdown(parent, opts)
         row = T.Button(menu, "", rowOpts)
         if type(row) == "table" then
           call(row, "SetHeight", T.space.lg)
-          rows[i] = row
+          if opts.alignLeft == true and type(row._label) == "table" then
+            call(row._label, "ClearAllPoints")
+            call(row._label, "SetPoint", "LEFT", row, "LEFT", T.space.sm, 0)
+            call(row._label, "SetJustifyH", "LEFT")
+            call(row._label, "SetWordWrap", false)
+          end
+          rowPool[rowKey] = row
         end
       end
       if type(row) == "table" then
+        used[rowKey] = true
+        rows[i] = row
         call(row, "ClearAllPoints")
         call(row, "SetPoint", "TOPLEFT", menu, "TOPLEFT", T.space.xs, -y)
         call(row, "SetPoint", "TOPRIGHT", menu, "TOPRIGHT", -T.space.xs, -y)
@@ -1964,12 +2068,17 @@ function T.Dropdown(parent, opts)
         local txt = (entry.current and "> " or "") .. tostring(entry.label or "")
         if type(row._label) == "table" then call(row._label, "SetText", txt) end
         call(row, "SetText", txt)
+        if isDisabled then
+          call(row, "Disable")
+        else
+          call(row, "Enable")
+        end
         call(row, "Show")
         y = y + T.space.lg
       end
     end
-    for i = #options + 1, #rows do
-      if type(rows[i]) == "table" then call(rows[i], "Hide") end
+    for key, row in pairs(rowPool) do
+      if not used[key] and type(row) == "table" then call(row, "Hide") end
     end
     if type(ruleTex) == "table" and not ruleShown then call(ruleTex, "Hide") end
     call(menu, "SetSize", w, y + T.space.xs)
@@ -1983,6 +2092,10 @@ function T.Dropdown(parent, opts)
     -- is combat-protected, so an open in combat makes none.
     setPropagate(true)
     call(menu, "Show")
+    if opts.closeOnOutsideClick == true then
+      local c = ensureCatcher()
+      if type(c) == "table" then call(c, "Show") end
+    end
     isOpen = true
     openDropdown = handle
     setFaceActive(true)
@@ -1996,6 +2109,17 @@ function T.Dropdown(parent, opts)
       pcall(face.SetScript, face, "OnClick", function()
         if isOpen then closeMenu() else openMenu() end
       end)
+    end
+  elseif opts.cursor == true then
+    -- A cursor-anchored menu has NO face button: an invisible 0x0 anchor
+    -- frame keeps the widget's layering maths (the menu rides the face's level
+    -- + 10) without drawing or catching anything. The menu opens only through
+    -- handle:OpenAt.
+    face = T.NewFrame("Frame", nil, parent)
+    if type(face) == "table" then
+      call(face, "SetSize", T.space.hair, T.space.hair)
+      call(face, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 0, 0)
+      call(face, "Hide")
     end
   else
     face = T.Button(parent, "", {
@@ -2073,8 +2197,9 @@ function T.Dropdown(parent, opts)
   end
   -- The caret is its own label riding the face's right edge, so the
   -- face's own text stays exactly the current choice's name. A caller-built
-  -- face (Layout B's header control) carries its own glyph and gets none.
-  if type(opts.face) ~= "table" then
+  -- face (Layout B's header control) carries its own glyph and gets none; a
+  -- cursor menu has no face at all.
+  if type(opts.face) ~= "table" and opts.cursor ~= true then
     local caret = T.Text(face, "body", "textMuted", "v")
     if type(caret) == "table" then
       call(caret, "SetPoint", "RIGHT", face, "RIGHT", -T.space.sm, 0)
@@ -2091,6 +2216,24 @@ function T.Dropdown(parent, opts)
   end
   function handle:Close()
     closeMenu()
+  end
+  -- Cursor-anchored open (opts.cursor = true): the caller passes the point in
+  -- UI units (T.CursorPosition()); a bare OpenAt() reads the mouse itself. The
+  -- menu closes the same ways as every other dropdown — a row, Escape, a face
+  -- hide, the outside click (opts.closeOnOutsideClick), handle:Close().
+  function handle:OpenAt(x, y)
+    if opts.cursor ~= true then return false end
+    if type(x) ~= "number" or type(y) ~= "number" then
+      x, y = T.CursorPosition()
+    end
+    if type(x) == "number" and type(y) == "number" then
+      cursorAnchor.x, cursorAnchor.y = x, y
+    end
+    openMenu()
+    return isOpen
+  end
+  function handle:IsOpen()
+    return isOpen == true
   end
   handle:Refresh()
   return handle
