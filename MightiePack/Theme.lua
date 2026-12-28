@@ -194,6 +194,27 @@ T.pack = {
   barCavity       = { craft = "barCavity" },
   -- The Whispers toast preview's sender name (Whispers P1b, Dec 27 2026).
   whisperRose     = { craft = "whisperRose" },
+  -- ── Whispers visual polish (Card B, Dec 27 2026) ─────────────────────────
+  -- Neon's tonal-elevation set, Bruce-amended: every colour the restyled
+  -- messenger hands the theme, as a token (W16 guards the call sites; the
+  -- panelDeep defect is what a bare craft name at a call site costs).
+  bubbleIn        = { craft = "bubbleIn" },
+  bubbleOut       = { craft = "bubbleOut" },
+  rowHover        = { craft = "rowHover" },
+  rowSelected     = { craft = "rowSelected" },
+  toastCard       = { craft = "toastCard", alpha = 0.96 },
+  textPrimary     = { craft = "textPrimary" },
+  textSecondary   = { craft = "textSecondary" },
+  textMeta        = { craft = "textMeta" },
+  statusGreen     = { craft = "statusGreen" },
+  sendIdle        = { craft = "sendIdle" },
+  dangerMuted     = { craft = "dangerMuted" },
+  -- The two craft entries the polish pass names directly (Bruce's amendment 1:
+  -- `panel` = frame/rail/header/footer, `goldDim` = selected bar / active Pin).
+  -- Neither had a T.pack token before — T.R("panel") resolved to the WHITE
+  -- fallback exactly the way `panelDeep` used to (W16 caught both).
+  panel           = { craft = "panel" },
+  goldDim         = { craft = "goldDim" },
   -- The turn-in XP overlay's segment (Modules/XpOverlay): the craft
   -- gold family, stated warm and near-opaque so it can never be read
   -- as the rested-XP shading, which is a pale blue extension of the
@@ -340,6 +361,29 @@ T.craftPalette = {
   -- pink, and a literal in Window.lua would be a second palette, so the one
   -- value is stated here and reached through T.R("whisperRose").
   whisperRose  = { 0.949, 0.478, 0.663 },  -- #F27AA9  toast sender name
+  -- Whispers visual polish (Card B, Dec 27 2026) — Neon's tonal-elevation set
+  -- as Bruce amended it against the pack. The messenger separates its surfaces
+  -- by TONE, not by borders, so its dark room needs its own steps; every one is
+  -- stated here, reached through a T.pack token and never written at a call
+  -- site (the panelDeep lesson, see Whispers/Window.lua's header).
+  bubbleIn     = { 0.110, 0.102, 0.094 },  -- #1C1A18  incoming bubble
+  bubbleOut    = { 0.137, 0.090, 0.110 },  -- #23171C  outgoing bubble / quiet-primary
+  rowHover     = { 0.118, 0.106, 0.102 },  -- #1E1B1A  rail row, hovered
+  rowSelected  = { 0.141, 0.114, 0.106 },  -- #241D1B  rail row, selected
+  toastCard    = { 0.098, 0.090, 0.086 },  -- #191716  toast card fill
+  textPrimary  = { 0.929, 0.910, 0.882 },  -- #EDE8E1  bubble body, front glyph
+  textSecondary= { 0.620, 0.592, 0.557 },  -- #9E978E  ghost button labels
+  -- Bruce's amendment 2: the spec's metadata grey (#6E6861) measured ~3.5:1 on
+  -- panelDeep — under the 4.5:1 floor. #847D73 is ~4.8:1 on the same sheet.
+  textMeta     = { 0.518, 0.490, 0.451 },  -- #847D73  timestamps, previews, hints
+  statusGreen  = { 0.408, 0.722, 0.471 },  -- #68B878  the Seen read line
+  -- Whispers' red is NOT the brand's danger (#EF4444): registering the spec's
+  -- #C95858 as T.pack.danger would have shadowed StatForge.Colors.danger for
+  -- every T.R("danger") caller in the pack (GearRadar's urgent tint,
+  -- ProofInspector, BestSetView, the status dots), so it is named for its one
+  -- home instead. Same value, no pack-wide repaint.
+  dangerMuted  = { 0.788, 0.345, 0.345 },  -- #C95858  Del / x hover
+  sendIdle     = { 0.094, 0.086, 0.082 },  -- #181615  Send button at rest, box empty
   -- Off-spec verdict colours (audit A-08): the one cool pair in the palette,
   -- stated here once. The OffSpec tooltip line and the OS+ / OS? pills in
   -- LootRoll and QuestRewards read them through the offSpecUp / offSpecTrade
@@ -1123,6 +1167,29 @@ function T.MediaPath(name)
   if type(name) ~= "string" or name == "" then return nil end
   return "Interface\\AddOns\\" .. tostring(pkg.addonName or "MightiePack")
     .. "\\Media\\" .. name
+end
+
+--- ── Whispers' own media (Card B, Dec 27 2026) ────────────────────────────
+--- The floating icon's glyph and its medallion disc live with the module
+--- (`MightiePack/Modules/Whispers/Media/`), not in the pack's shared Media
+--- folder: they are the messenger's one vendored exception. Named here for the
+--- same reason T.media is — no call site spells a .tga, and the guard in
+--- tests/theme_tokens_spec.lua holds both tables to the same rule.
+---   whisper-glyph-back/ front  WhisperMessenger's own glyph (MIT; see
+---                              Modules/Whispers/LICENSE_WHISPERS)
+---   whisper-disc               the white circular alpha mask the medallion's
+---                              ring and its face are both drawn from
+T.whispersMedia = {
+  glyphBack = "whisper-glyph-back.tga",
+  glyphFront = "whisper-glyph-front.tga",
+  disc = "whisper-disc.tga",
+}
+
+--- Resolve a Whispers module media texture path.
+function T.WhispersMediaPath(name)
+  if type(name) ~= "string" or name == "" then return nil end
+  return "Interface\\AddOns\\" .. tostring(pkg.addonName or "MightiePack")
+    .. "\\Modules\\Whispers\\Media\\" .. name
 end
 
 local function disablePixelSnap(tex)

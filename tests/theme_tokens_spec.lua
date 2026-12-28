@@ -680,9 +680,15 @@ do
     -- is the one place the literals belong.
     local scan = src
     if rel == "Theme.lua" then
-      local a = scan:find("T.media = {", 1, true)
-      local b = a and scan:find("\n}\n", a)
-      if a and b then scan = scan:sub(1, a) .. scan:sub(b + 3) end
+      -- Both media tables are where the filenames belong: the pack's own
+      -- eight, and Whispers' three module files (Card B).
+      for _ = 1, 2 do
+        local a = scan:find("T.media = {", 1, true) or scan:find("T.whispersMedia = {", 1, true)
+        if not a then break end
+        local b = scan:find("\n}\n", a)
+        if not (a and b) then break end
+        scan = scan:sub(1, a) .. scan:sub(b + 3)
+      end
     end
     for _, line in ipairs(lines(scan)) do
       if line:find('%.tga"') and not line:find("AssetPath", 1, true)
@@ -737,6 +743,101 @@ if type(T.pack) == "table" and type(T.craftPalette) == "table" then
       .. tostring(r) .. ", " .. tostring(g) .. ", " .. tostring(b) .. ")")
   check(r < 0.2 and g < 0.2 and b < 0.2,
     "the deep sheet is dark (got " .. tostring(r) .. ", " .. tostring(g) .. ", " .. tostring(b) .. ")")
+end
+
+-- ── The Whispers polish palette is a set of PACK TOKENS (Card B, Dec 27 2026)
+-- Bruce's amendment 1: every colour the restyled messenger uses is a T.pack
+-- token, never a module-local constant — the `panelDeep` bypass (a craft name
+-- with no pack token, painting white) is what that rule exists to stop. Each
+-- value is Neon's hex as Bruce amended it: metadata grey #847D73 (amendment 2,
+-- the 4.5:1 floor), and `panel` / `goldDim` — the two craft entries the spec
+-- names directly — are tokens too (neither was, and both fell to the white
+-- fallback; W16 in whispers_window_spec.lua caught them on the first run).
+do
+  local function hex(r, g, b)
+    return string.format("#%02X%02X%02X", math.floor(r * 255 + 0.5),
+      math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
+  end
+  local POLISH = {
+    bubbleIn = "#1C1A18", bubbleOut = "#23171C", rowHover = "#1E1B1A",
+    rowSelected = "#241D1B", toastCard = "#191716", textPrimary = "#EDE8E1",
+    textSecondary = "#9E978E", textMeta = "#847D73", statusGreen = "#68B878",
+    dangerMuted = "#C95858", sendIdle = "#181615",
+    panel = "#161513", goldDim = "#7A6233",
+  }
+  for name, want in pairs(POLISH) do
+    check(type(T.pack[name]) == "table",
+      "Card B: T.pack." .. name .. " is a declared token")
+    local r, g, b = T.R(name)
+    local got = hex(r, g, b)
+    check(got == want, "Card B: T.R('" .. name .. "') is " .. want .. " (got " .. got .. ")")
+  end
+  -- toastCard carries Bruce's stated 0.96 alpha on the token itself.
+  local _, _, _, toastAlpha = T.R("toastCard")
+  check(math.abs(toastAlpha - 0.96) < 0.001,
+    "Card B: T.R('toastCard') states alpha 0.96 (got " .. tostring(toastAlpha) .. ")")
+  -- Amendment 2: the metadata grey clears the 4.5:1 floor on panelDeep.
+  local function lum(c)
+    local function channel(v)
+      if v <= 0.03928 then return v / 12.92 end
+      return ((v + 0.055) / 1.055) ^ 2.4
+    end
+    return 0.2126 * channel(c[1]) + 0.7152 * channel(c[2]) + 0.0722 * channel(c[3])
+  end
+  local function contrast(a, b)
+    local la, lb = lum(a), lum(b)
+    if la < lb then la, lb = lb, la end
+    return (la + 0.05) / (lb + 0.05)
+  end
+  local deep = { T.R("panelDeep") }
+  local ratio = contrast({ T.R("textMeta") }, deep)
+  check(ratio >= 4.5,
+    ("Card B: textMeta clears 4.5:1 on panelDeep (got %.2f:1)"):format(ratio))
+  check(contrast({ 0.431, 0.408, 0.380 }, deep) < 4.5,
+    "precondition: the grey Bruce rejected (#6E6861) is under the 4.5:1 floor")
+  -- `danger` itself must NOT have been registered: T.pack.danger would shadow
+  -- StatForge.Colors.danger (#EF4444) for every T.R("danger") caller pack-wide.
+  check(T.pack.danger == nil,
+    "Card B: the Whispers red is dangerMuted — T.pack.danger stays the brand's")
+  local dr, dg, db = T.R("danger")
+  local brandDanger = StatForge.Colors.danger
+  check(dr == brandDanger[1] and dg == brandDanger[2] and db == brandDanger[3],
+    "the brand danger is untouched by Card B")
+end
+
+-- ── Whispers' module media (Card B) ────────────────────────────────────────
+do
+  check(type(T.whispersMedia) == "table",
+    "T.whispersMedia publishes the module's media names")
+  local want = {
+    glyphBack = "whisper-glyph-back.tga",
+    glyphFront = "whisper-glyph-front.tga",
+    disc = "whisper-disc.tga",
+  }
+  for key, file in pairs(want) do
+    check(T.whispersMedia[key] == file, "T.whispersMedia." .. key .. " names " .. file)
+    local fh = io.open(root .. "/MightiePack/Modules/Whispers/Media/" .. file, "rb")
+    check(fh ~= nil, "T.whispersMedia." .. key .. " names a real file (" .. file .. ")")
+    if fh then fh:close() end
+    check(T.WhispersMediaPath(file) ==
+      "Interface\\AddOns\\MightiePack\\Modules\\Whispers\\Media\\" .. file,
+      "T.whispersMedia." .. key .. " resolves to its module media path")
+  end
+  -- The glyph art is the vendored WhisperMessenger pair (MIT) and the disc is
+  -- ours: both are noticed in the module's own licence file.
+  local licence = readFile(root .. "/MightiePack/Modules/Whispers/LICENSE_WHISPERS") or ""
+  check(licence:find("whisper-glyph-back.tga", 1, true) ~= nil
+    and licence:find("whisper-glyph-front.tga", 1, true) ~= nil,
+    "the vendored glyph art is noticed in LICENSE_WHISPERS")
+  check(licence:find("whisper-disc.tga", 1, true) ~= nil,
+    "the authored disc mask is noticed in LICENSE_WHISPERS")
+  -- The TOC's Assets line ships them (the packager reads that line).
+  local tocText = readFile(root .. "/MightiePack/MightiePack.toc") or ""
+  for key, file in pairs(want) do
+    check(tocText:find("Modules/Whispers/Media/" .. file, 1, true) ~= nil,
+      "MightiePack.toc ## Assets lists Modules/Whispers/Media/" .. file
+        .. " (" .. key .. ")")
+  end
 end
 
 if failed == 0 then
