@@ -1041,6 +1041,61 @@ for _, id in ipairs({
   "grid|with|PRIEST|shadow|dungeon|M|full|l5|g30|sd1|o6"
 }) do FIXTURE[id] = true end
 
+-- The SHOCKADIN growth (card t_42499400, Dec 27 2026): the new
+-- PALADIN.shockadin kit (a hand-written order-only pack outside the
+-- generated region) adds 42 sweep pairs, every one a Shockadin
+-- LEVELING pair whose loss is a spell word (SpellDamage / HolyPower) at
+-- or below the spell family's floor, the same mechanism THE FLOOR'S
+-- AMENDMENT and THE STACKED CENSUS describe. Measured from a dump of the
+-- corpora on this board, never predicted: 693 -> 735. The grid corpus grew
+-- 108,288 -> 111,744 cases and the sweep 61,732 -> 62,902 (both construction
+-- counts gain the new pack's own cases); the sweep's walk x mirror
+-- population went 627 -> 677, the grid's stands. No existing pair moved.
+for _, id in ipairs({
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi2|ls=0.08|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi2|ls=0.08|gs=0.05",
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi2|ls=0.12|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi2|ls=0.12|gs=0.05",
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi2|ls=0.12|gs=0.08",
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi2|ls=0.16|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi2|ls=0.16|gs=0.05",
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi2|ls=0.16|gs=0.08",
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi2|ls=0.2|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi2|ls=0.2|gs=0.05",
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi2|ls=0.2|gs=0.08",
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi3|ls=0.08|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi3|ls=0.12|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi3|ls=0.16|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi3|ls=0.16|gs=0.05",
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi3|ls=0.2|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi3|ls=0.2|gs=0.05",
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi4|ls=0.12|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi4|ls=0.16|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi4|ls=0.2|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi4|ls=0.2|gs=0.05",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi2|ls=0.08|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi2|ls=0.08|gs=0.05",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi2|ls=0.12|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi2|ls=0.12|gs=0.05",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi2|ls=0.12|gs=0.08",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi2|ls=0.16|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi2|ls=0.16|gs=0.05",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi2|ls=0.16|gs=0.08",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi2|ls=0.2|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi2|ls=0.2|gs=0.05",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi2|ls=0.2|gs=0.08",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi3|ls=0.08|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi3|ls=0.12|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi3|ls=0.16|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi3|ls=0.16|gs=0.05",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi3|ls=0.2|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi3|ls=0.2|gs=0.05",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi4|ls=0.12|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi4|ls=0.16|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi4|ls=0.2|gs=0.03",
+  "sweep|PALADIN|shockadin|leveling|loss=SpellDamage|set=hi4|ls=0.2|gs=0.05"
+}) do FIXTURE[id] = true end
+
 -- ── corpus accounting ──
 local sharedBothUp = {}   -- set of case ids, both directions Upgrade at shared totals
 local pdBothUpCount = { grid = 0, sweep = 0 }
@@ -1339,10 +1394,10 @@ end
 -- ═══════════════════════════════════════════════════════════════════
 -- THE CORPUS ASSERTIONS
 -- ═══════════════════════════════════════════════════════════════════
-check(caseCount.grid == 108288,
-  "grid corpus construction: 108,288 cases (got " .. caseCount.grid .. ")")
-check(caseCount.sweep == 61732,
-  "sweep corpus construction: 61,732 cases (got " .. caseCount.sweep .. ")")
+check(caseCount.grid == 111744,
+  "grid corpus construction: 111,744 cases (got " .. caseCount.grid .. ")")
+check(caseCount.sweep == 62902,
+  "sweep corpus construction: 62,902 cases (got " .. caseCount.sweep .. ")")
 check(classACount == 0,
   "decided-by property: no Upgrade names a stat the candidate loses "
   .. "(got " .. classACount .. " across the corpora)")
@@ -1355,9 +1410,9 @@ for id in pairs(sharedBothUp) do
 end
 local fixtureTotal = 0
 for _ in pairs(FIXTURE) do fixtureTotal = fixtureTotal + 1 end
-check(fixtureTotal == 693, "the fixture holds 693 pairs (got " .. fixtureTotal .. ")")
-check(fixtureSeen == 693,
-  "shared totals: all 693 fixture pairs still stand (saw " .. fixtureSeen .. ")")
+check(fixtureTotal == 735, "the fixture holds 735 pairs (got " .. fixtureTotal .. ")")
+check(fixtureSeen == 735,
+  "shared totals: all 735 fixture pairs still stand (saw " .. fixtureSeen .. ")")
 
 check(pdCollisionCount == 0,
   "per-direction totals: no mirror x lift both-Upgrade pair (got "
@@ -1368,9 +1423,9 @@ check(pdShapeBad == 0,
 check(pdBothUpCount.grid == 184,
   "per-direction totals: the grid's walk x mirror population "
   .. "is 184 (got " .. pdBothUpCount.grid .. ")")
-check(pdBothUpCount.sweep == 627,
+check(pdBothUpCount.sweep == 677,
   "per-direction totals: the sweep's walk x mirror population "
-  .. "is 627 (got " .. pdBothUpCount.sweep .. ")")
+  .. "is 677 (got " .. pdBothUpCount.sweep .. ")")
 
 -- ═══════════════════════════════════════════════════════════════════
 -- THE NAMED PAIR (Protection (Balanced), L41)

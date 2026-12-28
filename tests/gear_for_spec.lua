@@ -167,7 +167,7 @@ check(okEnable, "ChestAdvisor.Enable runs: " .. tostring(enableErr))
 -- ── Registry completeness ──────────────────────────────────────────
 local REQUIRED = {
   WARRIOR = { "arms", "fury", "prot", "prot_defensive", "prot_offensive" },
-  PALADIN = { "holy", "prot", "prot_defensive", "prot_offensive", "ret" },
+  PALADIN = { "holy", "prot", "prot_defensive", "prot_offensive", "ret", "shockadin" },
   DRUID   = { "balance", "feral_cat", "feral_bear", "feral_bear_offensive", "resto" },
   SHAMAN  = { "elemental", "enhancement", "resto" },
   PRIEST  = { "holy", "disc", "shadow" },
@@ -221,6 +221,12 @@ check(entry("PALADIN", "holy") and entry("PALADIN", "holy").role == "HEALER",
   "Paladin Holy is HEALER")
 check(entry("PALADIN", "ret") and entry("PALADIN", "ret").weightsKey == "ret",
   "Paladin Retribution uses the ret weights key")
+-- (card t_42499400) Shockadin: an explicit DAMAGER pick with its own kit.
+check(entry("PALADIN", "shockadin") and entry("PALADIN", "shockadin").role == "DAMAGER",
+  "Paladin Shockadin is DAMAGER")
+check(entry("PALADIN", "shockadin") and entry("PALADIN", "shockadin").name == "Shockadin"
+    and entry("PALADIN", "shockadin").weightsKey == "shockadin",
+  "Paladin Shockadin is named Shockadin and uses the shockadin weights key")
 check(entry("WARRIOR", "prot") and entry("WARRIOR", "prot").role == "TANK",
   "Warrior Protection is TANK")
 check(entry("DRUID", "feral_cat") and entry("DRUID", "feral_cat").role == "DAMAGER",
@@ -236,13 +242,37 @@ check(entry("PRIEST", "shadow") and entry("PRIEST", "shadow").role == "DAMAGER",
 
 -- ── WEIGHTS source field; no guessed packs ─────────────────────────
 check(type(Verdict.WEIGHTS) == "table", "Verdict.WEIGHTS exists")
-local unsourced, sourced = 0, 0
+local unsourced, sourced, shockadinPack = 0, 0, nil
 for class, byRole in pairs(Verdict.WEIGHTS) do
   check(type(byRole) == "table", "WEIGHTS[" .. tostring(class) .. "] is a table")
   for word, pack in pairs(byRole) do
     check(type(pack) == "table", class .. "." .. tostring(word) .. " is a profile")
     check(type(pack.source) == "string" and pack.source ~= "",
         class .. "." .. tostring(word) .. " source is a non-empty citation")
+    if class == "PALADIN" and word == "shockadin" then
+      -- (card t_42499400) The Shockadin kit is hand-written outside the
+      -- generated WEIGHTS region (no approved site publishes a Shockadin
+      -- page), so it anchors on the Retribution stat page and records the
+      -- dossier read date, not the 2026-11-29 Wowhead fetch. Its own contract
+      -- is pinned here; the 33 Wowhead packs keep theirs untouched.
+      check(pack.kind == "order" and type(pack.tiers) == "table" and #pack.tiers > 0,
+        "PALADIN.shockadin is an order-only kit")
+      check(pack.w == nil, "PALADIN.shockadin does not invent numeric weights")
+      check(pack.url == "https://www.wowhead.com/forever/guide/classes/paladin/retribution/stat-priority-pve-dps",
+        "PALADIN.shockadin anchors on the Wowhead Retribution stat page")
+      check(pack.updated == "2026-11-23", "PALADIN.shockadin records the anchor page date 2026-11-23")
+      check(pack.fetched == "2026-12-22", "PALADIN.shockadin records the dossier read date 2026-12-22")
+      check(type(pack.source) == "string" and pack.source:find("wowhead.com/forever/guide/classes/", 1, true),
+        "PALADIN.shockadin source cites the Wowhead page")
+      check(type(pack.source) == "string" and pack.source:find("DIRECTIONAL", 1, true),
+        "PALADIN.shockadin source says the order is directional")
+      check(type(pack.source) == "string" and pack.source:find("Order-only", 1, true),
+        "PALADIN.shockadin source says the kit is order-only")
+      check(type(pack.source) == "string" and pack.source:find("foreverdb", 1, true) == nil,
+        "PALADIN.shockadin does not cite ForeverDB")
+      check(pack.tiebreak == nil, "PALADIN.shockadin has no tiebreak list")
+      shockadinPack = pack
+    else
       check(pack.kind == "order" and type(pack.tiers) == "table" and #pack.tiers > 0,
         class .. "." .. tostring(word) .. " is an order-only Wowhead profile")
       check(pack.w == nil, class .. "." .. tostring(word) .. " does not invent numeric weights")
@@ -252,20 +282,22 @@ for class, byRole in pairs(Verdict.WEIGHTS) do
         class .. "." .. tostring(word) .. " records the page updated date")
       check(pack.fetched == "2026-11-29",
         class .. "." .. tostring(word) .. " records fetched 2026-11-29")
-      check(pack.source:find("wowhead.com/forever/guide/classes/", 1, true),
+      check(type(pack.source) == "string" and pack.source:find("wowhead.com/forever/guide/classes/", 1, true),
         class .. "." .. tostring(word) .. " source cites the Wowhead page")
-      check(pack.source:find("updated " .. pack.updated, 1, true)
+      check(type(pack.source) == "string" and pack.source:find("updated " .. pack.updated, 1, true)
           and pack.source:find("fetched 2026-11-29", 1, true),
         class .. "." .. tostring(word) .. " source records updated + fetched dates")
-      check(pack.source:find("Order-only", 1, true),
+      check(type(pack.source) == "string" and pack.source:find("Order-only", 1, true),
         class .. "." .. tostring(word) .. " source says the profile is order-only")
-      check(pack.source:find("foreverdb", 1, true) == nil,
+      check(type(pack.source) == "string" and pack.source:find("foreverdb", 1, true) == nil,
         class .. "." .. tostring(word) .. " does not cite ForeverDB")
       check(pack.tiebreak == nil,
         class .. "." .. tostring(word) .. " has no tiebreak list")
       sourced = sourced + 1
+    end
   end
 end
+check(shockadinPack ~= nil, "the hand-written PALADIN.shockadin kit ships beside the 33 Wowhead packs")
 local ret = Verdict.WEIGHTS.PALADIN and Verdict.WEIGHTS.PALADIN.ret
 check(ret ~= nil and type(ret.source) == "string" and ret.source ~= "",
   "Retribution (PALADIN.ret) has a non-empty source citation")

@@ -42,7 +42,14 @@ for class, byKey in pairs(V.WEIGHTS) do
   for key, pack in pairs(byKey) do
     packs = packs + 1
     local id = class .. "." .. key
-    check(pack.fetched == "2026-11-29", id .. " endgame list fetched 2026-11-29 (got " .. tostring(pack.fetched) .. ")")
+    if class == "PALADIN" and key == "shockadin" then
+      -- (card t_42499400) The Shockadin kit is hand-written outside the
+      -- generated region and anchors on the Retribution pages; its record date
+      -- is the dossier read (2026-12-22), not the 2026-11-29 Wowhead fetch.
+      check(pack.fetched == "2026-12-22", id .. " endgame list records the dossier read 2026-12-22 (got " .. tostring(pack.fetched) .. ")")
+    else
+      check(pack.fetched == "2026-11-29", id .. " endgame list fetched 2026-11-29 (got " .. tostring(pack.fetched) .. ")")
+    end
     check(type(pack.url) == "string" and pack.url:find("wowhead.com/forever/guide/classes/", 1, true),
       id .. " endgame list is the Wowhead page")
     check(pack.context == nil, id .. " endgame list carries no context word")
@@ -52,7 +59,7 @@ for class, byKey in pairs(V.WEIGHTS) do
     if pack.leveling ~= nil then withLeveling = withLeveling + 1 end
   end
 end
-check(packs == 33, "33 endgame packs (got " .. packs .. ")")
+check(packs == 34, "34 endgame packs: 33 Wowhead packs + the hand-written Shockadin kit (got " .. packs .. ")")
 
 local gen = io.popen("cd '" .. root .. "' && python3 tools/gen_wowhead_priorities.py --check 2>&1; echo rc=$?")
 local genOut = gen and gen:read("*a") or ""
@@ -86,7 +93,7 @@ check(enh.caveat == "Hit past the listed 8% melee minimum is not scored.",
   "the stale Mental Dexterity caveat is gone from Enhancement")
 
 -- ---- 2. the leveling lists -------------------------------------------------
-check(withLeveling == 33, "all 33 packs carry a Leveling list (got " .. withLeveling .. ")")
+check(withLeveling == 34, "all 34 packs carry a Leveling list (got " .. withLeveling .. ")")
 local SPELL_KEYS = { holy = true, balance = true, resto = true, elemental = true, disc = true, shadow = true,
   arcane = true, fire = true, frost = true, affliction = true, demonology = true, destruction = true }
 for class, byKey in pairs(V.WEIGHTS) do
@@ -104,13 +111,28 @@ for class, byKey in pairs(V.WEIGHTS) do
       elseif class == "DRUID" and (key == "feral_bear" or key == "feral_bear_offensive") then
         check(lv.url == "docs/forever-l60-stat-priorities-2026-11-29.txt",
           id .. " has no original page; it names the doc")
+      elseif class == "PALADIN" and key == "shockadin" then
+        -- (card t_42499400) The hand-written Shockadin leveling list: its
+        -- order is the Retribution line of the priorities doc with the
+        -- Shockadin lift, and its page record is W21 (Retribution leveling
+        -- tips), the page that prints the Shockadin gear direction.
+        check(lv.listSource == "Mightie stat priority doc"
+            and lv.url == "https://www.wowhead.com/forever/guide/classes/paladin/retribution/dps-leveling-tips",
+          id .. " names the priorities doc as its list source and W21 as its page")
       else
         check(lv.listSource == "Icy Veins" and lv.url:find("icy-veins.com/wow-forever/", 1, true),
           id .. " keeps Icy Veins as its original source")
       end
       check(lv.source:find("Leveling context below 60 only", 1, true) ~= nil, id .. " source says when it applies")
-      check(lv.source:find("Order from Mightie's WoW Forever level 60", 1, true) ~= nil,
-        id .. " source cites the doc line its order comes from")
+      if class == "PALADIN" and key == "shockadin" then
+        check(lv.source:find("DIRECTIONAL", 1, true) ~= nil,
+          id .. " source says the spell-power lift is directional")
+        check(lv.source:find("Mightie's WoW Forever level 60", 1, true) ~= nil,
+          id .. " source cites the doc line its order comes from")
+      else
+        check(lv.source:find("Order from Mightie's WoW Forever level 60", 1, true) ~= nil,
+          id .. " source cites the doc line its order comes from")
+      end
       -- Caps (Mightie, 2026-11-30): Hit, Expertise and Defense only, at the
       -- doc's numbers. A second Hit or Expertise tier is the line's second
       -- window, starting at the first cap.
