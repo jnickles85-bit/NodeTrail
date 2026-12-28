@@ -684,6 +684,41 @@ Proof Inspector without altering Touchstone's verdict math or tooltip output:
 
 ---
 
+## 15. A Shockadin's spell-damage gain decides before opposing Strength and Stamina — **pending, needs the owner's word (card t_3086d661)**
+
+**What differs.** `Verdict.STAT_DOMINANCE.PALADIN.shockadin` (PATCH lane,
+`ChestAdvisor__Verdict.lua.patch`, inside the existing `Verdict.STAT_DOMINANCE`
+table) names the Spell Damage tier (`SpellPower`, `SpellDamage`, `HolyPower`)
+as dominant over `Strength` and `Stamina`, the way the table already names
+Warrior Strength over Agility. A Shockadin pair whose candidate gains spell
+damage therefore has an opposing Strength/Stamina difference set aside before
+the tier walk, and the pair reads **UPGRADE decided by Spell Damage** where the
+pin (and the pack before this card) read a Trade-off — the tooltip word "Not an
+upgrade". The named map is **unfenced** (amounts do not matter), exactly like
+the Warriors' Nov 29 entry; the generalised profile-derived rollout's 10% pool
+fence and the gain fence's summed-loss share both refuse an 11-point Strength
+loss, so the generalised map could not deliver the owner's finding.
+
+**Scope.** Keyed by `weightsKey = "shockadin"` only — Retribution, Holy and the
+three Protection kits return the same tokens on the same pairs. Agility is NOT
+dominated (Supple Scorpid Leggings vs Warbear Woolies must stay a non-upgrade,
+and Agility is what holds it: strip the worn Agility line and the pair reads
+Upgrade), and Intellect is NOT dominated (the Champion-of-the-Light bridge
+stays priced).
+
+**Status: pending.** The named form is amounts-blind (+1 Spell Power against
+−50 Strength is an Upgrade), which sits against the owner's Nov 30 pool-fence
+ruling ("+10 Stamina vs -20 Strength shouldn't be an upgrade"); the finding
+(Dec 28 2026) is his report that these three trades read "Not an upgrade", so
+the ruling is his. If he wants the pool-fence proportions instead, delete this
+entry and the table's PALADIN row together.
+
+**Pinned by.** `tests/touchstone_shockadin_dungeon_sp_spec.lua` (the four live
+pairs, the negative control, the other paladin kits, the Proof ladder) and
+`tests/touchstone_shockadin_spec.lua` (the SP-vs-Str pair re-pinned UPGRADE).
+
+---
+
 ## Keeping this document true
 
 - A new behaviour divergence needs an entry here **in the same commit** as the patch

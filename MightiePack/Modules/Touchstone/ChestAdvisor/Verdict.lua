@@ -9295,6 +9295,43 @@ Verdict.STAT_DOMINANCE = {
 		arms = { Strength = { "Agility" } },
 		fury = { Strength = { "Agility" } },
 	},
+	-- SHOCKADIN (card t_3086d661, Jeremy's live finding Dec 28 2026 — Mightie
+	-- Fixturechar, 54 Shockadin, Dungeon): a Shockadin's spell-damage gain decides
+	-- before opposing Strength and Stamina, the two stats a spell-power piece
+	-- trades away. The kit already ranks Spell Damage ABOVE Strength (W15 /
+	-- W21: "Shockadins will also tend to favor the spell power options",
+	-- "Aim for spell power on gear"), but an order-only walk with a first-tier
+	-- gain and any ranked loss below it answers Trade-off — the tooltip word
+	-- "Not an upgrade" — and the pack's profile-derived dominance picks the
+	-- kit's highest UNCAPPED tier, which on these lists is Weapon DPS: no
+	-- armour carries it, so Spell Damage dominated nothing on an armour pair.
+	-- Keyed by weightsKey "shockadin" alone, so Retribution, Holy and the
+	-- three Protection kits are untouched (their weightsKeys are ret / holy /
+	-- prot / prot_*).
+	--
+	-- ONLY Strength and Stamina are dominated, on purpose:
+	--   * Agility is NOT dominated. The negative control (Supple Scorpid
+	--     Leggings vs Warbear Woolies: +12 Spell Power, +10 Strength, +16
+	--     Stamina against +28 Strength, +18 Agility, +12 Stamina) must stay a
+	--     non-upgrade; Agility is what blocks it. Dominating Agility turns
+	--     that pair into an Upgrade (measured, Dec 28 2026).
+	--   * Intellect is NOT dominated. It is the Champion-of-the-Light bridge
+	--     (0.9 x Strength at 3/5, 1.08 at 5/5 per the Dec 24 sim research),
+	--     close enough to Spell Damage that a spell-power gain must not
+	--     overrule any Intellect loss whatever its size.
+	--   * Spirit is unranked on the Shockadin raid and dungeon lists, so it
+	--     never decides either way; naming it would change nothing.
+	-- All three words of the Spell Damage tier (SpellPower, SpellDamage,
+	-- HolyPower) are keys, so a "+N Spell Power" line, a "damage and healing
+	-- ... by up to N" sentence and a "+N Holy Damage" line each dominate the
+	-- same two stats.
+	PALADIN = {
+		shockadin = {
+			SpellPower  = { "Strength", "Stamina" },
+			SpellDamage = { "Strength", "Stamina" },
+			HolyPower   = { "Strength", "Stamina" },
+		},
+	},
 }
 
 --- The dominance map for `spec` ({ [word] = { dominatedWord, ... } }) or nil.
